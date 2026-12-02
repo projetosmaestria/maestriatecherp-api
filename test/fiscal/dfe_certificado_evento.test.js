@@ -100,8 +100,10 @@ describe('eventos assinados', () => {
 });
 
 describe('leitura dos documentos da distribuição', () => {
-	const docs = sim.documentosDe(CNPJ, new Date('2026-11-29T10:00:00'));
-	const fila = (tipo) => require('../../demo/sefaz_dfe_simulado').criar().destinatario(CNPJ).filas[tipo];
+	// A mesma data fixa nas duas pontas: a chave leva o ano e o mês da emissão (com a data de hoje o teste quebrava na virada do mês)
+	const DATA = new Date('2026-11-29T10:00:00');
+	const docs = sim.documentosDe(CNPJ, DATA);
+	const fila = (tipo) => sim.criar({ hoje: () => DATA }).destinatario(CNPJ).filas[tipo];
 
 	test('resNFe, procNFe e o cancelamento (resEvento 110111)', () => {
 		const itens = fila('NFE').map((f) => documentos.interpretar(f.xml(), f.schema));

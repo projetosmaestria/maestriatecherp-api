@@ -208,6 +208,10 @@ const TELAS = {
 		const f = require('../vendas/caixa_padrao_filtros');
 		return { nome: 'Caixas padronizadas', campos: f.campos(), permitido: f.permitido };
 	},
+	composicao_despesas: () => {
+		const f = require('../vendas/composicao_despesa_filtros');
+		return { nome: 'Composição de outras despesas', campos: f.campos(), permitido: f.permitido };
+	},
 	seguradoras: () => {
 		const f = require('../vendas/seguradora_filtros');
 		return { nome: 'Seguradoras', campos: f.campos(), permitido: f.permitido };

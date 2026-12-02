@@ -135,7 +135,7 @@ function classificarVenda(grupo, { pedidos = [], titulosManuais = new Map(), emp
     const datas = movs.map((m) => m.data).filter(Boolean).sort();
     const principal = (v.vendas[0] || pendentes[0] || movs[0] || {});
     // Pedido do número (para mostrar também nas vendas conciliadas, devolvidas...): o único ou o da empresa não cancelado
-    const candidatos = grupo.numero ? pedidos.filter((p) => String(p.numero || '').trim() === grupo.numero) : [];
+    const candidatos = grupo.numero ? pedidos.filter((p) => [p.numero, ...(p.numeros || [])].some((n) => String(n || '').trim() === grupo.numero)) : [];
     const doNumero = candidatos.length === 1 ? candidatos[0]
         : (candidatos.filter((p) => Number(p.filial) === Number(empresaId) && String(p.situacao || '').toUpperCase() !== 'CA').length === 1
             ? candidatos.find((p) => Number(p.filial) === Number(empresaId) && String(p.situacao || '').toUpperCase() !== 'CA') : null);

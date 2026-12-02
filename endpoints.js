@@ -290,6 +290,7 @@ module.exports = function (app) {
     app.use('/tipo_pedido', require('./routes/vendas/tipo_pedido'));
     app.use('/serie', require('./routes/vendas/serie'));
     app.use('/seguradora', require('./routes/vendas/seguradora'));
+    app.use('/composicao_despesa', require('./routes/vendas/composicao_despesa'));
     app.use('/mdfe', require('./routes/vendas/mdfe'));
     app.use('/expedicao', require('./routes/vendas/expedicao'));
     // Venda e Faturamento > Faturamento > Expedição (TForm_Expedicoes do desktop; /expedicao acima é a das entregas do responsável)

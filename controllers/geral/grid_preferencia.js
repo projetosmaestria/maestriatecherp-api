@@ -234,6 +234,11 @@ const TELAS = {
 		const f = require('../vendas/caixa_padrao_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Vendas > Cadastros > Composição de outras despesas acessórias
+	composicao_despesas: () => {
+		const f = require('../vendas/composicao_despesa_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Cadastros > Seguradoras
 	seguradoras: () => {
 		const f = require('../vendas/seguradora_filtros');
