@@ -1,0 +1,11 @@
+{
+  "ignore": [
+    "dados/*",
+    "uploads/*",
+    "logs/*",
+    "demo/*.json",
+    "test/*",
+    "coverage/*",
+    "*.test.js"
+  ]
+}
