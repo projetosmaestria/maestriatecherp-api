@@ -672,6 +672,8 @@ function parar() {
 
 module.exports = {
 	ErroAtualizacao, iniciar, parar, verificar, situacao, scriptsCentrais, atualizarBanco, pendentesDoBanco,
+	// Também usados pelo Backup de banco de dados (services/geral/backup_banco.js)
+	bancoDaEmpresa, chamarApiCliente,
 	_teste: {
 		renomearBancos, comandos, ignoraFalha, titulo, executar, servidorDe, blocoSemMarcador,
 		limpar: () => { tarefa = null; verificacao = null; resultados.clear(); },

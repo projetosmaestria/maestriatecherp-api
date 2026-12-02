@@ -26,6 +26,30 @@ router.post('/verificar', (req, res) => {
 	atualizarBanco.verificar(req, res);
 });
 
+router.get('/backup', (req, res) => {
+	/* #swagger.tags = ['Geral'] */
+	/* #swagger.description = `Situação do Backup de banco de dados (header <code>x-chave-atualizacao</code>): <code>situacao</code> (nenhuma, aguardando o download, executando, concluido, cancelado, erro, expirado), empresa, prefixo, <code>atual</code> (etapa), <code>bancos</code> (cada um com situacao: aguardando, exportando, exportado, aviso, inexistente, erro, cancelado; bytes), <code>arquivo</code> (nome do .zip) e <code>tamanho</code> enviado. 401 sem chave válida.` */
+	atualizarBanco.backupSituacao(req, res);
+});
+
+router.post('/backup/iniciar', (req, res) => {
+	/* #swagger.tags = ['Geral'] */
+	/* #swagger.description = `Inicia o backup de uma empresa { email, senha, cnpj, xlog } (e-mail e senha do Acesso restrito, conferidos na Xkey; a empresa precisa estar na lista dele; <code>xlog: false</code> deixa o banco _xlog de fora, sem o campo ele entra): mysqldump de cada banco do prefixo que existir (_financeiro, _pedagogico, _principal, _producao, _publico, _sped_efd, _xlog, _shopping), compactados num .zip com um .sql por banco, como o Utilitário. Um backup por vez. Servidor próprio (url_node): feito pela API do cliente (POST &lt;url_node&gt;/atualizar_banco/backup/iniciar com <code>remoto: true</code>). Responde 202 com a situação, a <code>chave</code> (acompanhar e cancelar) e o <code>codigo</code> do download (GET /atualizar_banco/backup/download/:codigo, uso único, 2 minutos). Nada é gravado no servidor. 409 com outro em andamento; 401 sem acesso na Xkey; 422 empresa fora da lista ou sem banco; 503 sem o mysqldump (procurado no PATH e nas instalações comuns do Windows e do Linux).` */
+	atualizarBanco.backupIniciar(req, res);
+});
+
+router.post('/backup/cancelar', (req, res) => {
+	/* #swagger.tags = ['Geral'] */
+	/* #swagger.description = `Cancela o backup em andamento (o download é interrompido) ou o que espera o download. Header <code>x-chave-atualizacao</code>; 409 sem backup em andamento.` */
+	atualizarBanco.backupCancelar(req, res);
+});
+
+router.get('/backup/download/:codigo', (req, res) => {
+	/* #swagger.tags = ['Geral'] */
+	/* #swagger.description = `Download do backup direto no navegador, sem arquivo no servidor: com o <code>codigo</code> devolvido pelo iniciar (uso único, 2 minutos), faz o mysqldump de cada banco já compactando no .zip que vai sendo enviado. Falha no meio interrompe a conexão (o navegador mostra o download como falho); fechar o download cancela o backup. Código inválido ou vencido: 410 com uma página que avisa a tela (postMessage).` */
+	atualizarBanco.backupDownload(req, res);
+});
+
 router.post('/parar', (req, res) => {
 	/* #swagger.tags = ['Geral'] */
 	/* #swagger.description = `Para a atualização depois do banco que está sendo atualizado (as empresas seguintes ficam como "parado"). Header <code>x-chave-atualizacao</code>; 401 sem chave válida; 409 sem atualização em andamento.` */
