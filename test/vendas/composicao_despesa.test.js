@@ -230,3 +230,46 @@ describe('controller', () => {
 		expect(sqls().find((s) => /nf\.NUMERO_NF numero/.test(s))).toMatch(/nf\.FILIAL IN \(1\)/);
 	});
 });
+
+describe('composição de um faturamento (etapa 2)', () => {
+	test('despesas da nota com subtotais por tipo, total e despesa excluída', async () => {
+		quando(/FROM dp_principal\.cad_nf nf WHERE nf\.CODIGO = :codigo/, [{ codigo: 80, numero: 7001, serie: 1, outras_despesas: '476.65', despesa_aduaneira: '366.63', iof: '38.10' }]);
+		quando(/FROM dp_principal\.desp_fatur df LEFT JOIN/, [
+			{ codigo: 2, descricao: 'AFRMM', tipo: 'A', situacao: 'A', valor: '212.40' },
+			{ codigo: 6, descricao: 'IOF sobre câmbio', tipo: 'I', situacao: 'A', valor: '38.10' },
+			{ codigo: 7, descricao: 'PIS-Importação', tipo: 'O', situacao: 'I', valor: '71.92' },
+			{ codigo: 1, descricao: 'Taxa Siscomex', tipo: 'A', situacao: 'A', valor: '154.23' },
+			{ codigo: 9, descricao: null, tipo: 'O', situacao: 'A', valor: '0' },
+		]);
+		const r = await composicao.doFaturamento('80', { condicaoNf: ' AND nf.FILIAL IN (1)' });
+		expect(r).toMatchObject({ numero: 7001, outras_despesas: 476.65, total: 476.65, diferenca: 0, subtotais: { aduaneira: 366.63, iof: 38.1, outra: 71.92 } });
+		expect(r.despesas[2]).toMatchObject({ descricao: 'PIS-Importação', tipo_nome: 'Outra', situacao: 'I', valor: 71.92 });
+		expect(r.despesas[4]).toMatchObject({ descricao: 'Despesa 9 (excluída)', valor: 0 });
+		expect(sqls().find((s) => /desp_fatur df LEFT JOIN/.test(s))).not.toMatch(/CONCAT|IFNULL\(d\.DESCRICAO/);
+		expect(sqls().find((s) => /FROM dp_principal\.cad_nf nf WHERE/.test(s))).toMatch(/nf\.FILIAL IN \(1\)/);
+	});
+
+	test('nota fora da visibilidade (ou inexistente): 404', async () => {
+		await expect(composicao.doFaturamento('99', { condicaoNf: '' })).rejects.toMatchObject({ tipo: 'nao_encontrado' });
+	});
+
+	test('valor de outras despesas diferente da composição aparece em "diferenca"; nota sem composição não tem diferença', async () => {
+		quando(/FROM dp_principal\.cad_nf nf WHERE nf\.CODIGO = :codigo/, [{ codigo: 5, numero: 10, serie: 1, outras_despesas: '100.00', despesa_aduaneira: '0', iof: '0' }]);
+		quando(/FROM dp_principal\.desp_fatur df LEFT JOIN/, [{ codigo: 1, descricao: 'Taxa', tipo: 'O', situacao: 'A', valor: '90.00' }]);
+		expect((await composicao.doFaturamento('5', { condicaoNf: '' })).diferenca).toBe(10);
+		quando(/FROM dp_principal\.desp_fatur df LEFT JOIN/, []);
+		expect(await composicao.doFaturamento('5', { condicaoNf: '' })).toMatchObject({ despesas: [], total: 0, diferenca: 0 });
+	});
+
+	test('controller: sem 033.01 responde 403; com ela, aplica a visibilidade do Gerenciador', async () => {
+		helper.verificarPermissao.mockResolvedValue(false);
+		const res = resposta();
+		await controller.doFaturamento({ params: { id: '80' }, userId: 5 }, res);
+		expect(res.statusCode).toBe(403);
+		helper.verificarPermissao.mockResolvedValue(true);
+		const res2 = resposta();
+		await controller.doFaturamento({ params: { id: '80' }, userId: 5 }, res2);
+		expect(res2.statusCode).toBe(404);
+		expect(sqls().find((s) => /FROM dp_principal\.cad_nf nf WHERE/.test(s))).toMatch(/nf\.FILIAL IN \(1\)/);
+	});
+});

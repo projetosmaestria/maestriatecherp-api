@@ -29,6 +29,15 @@ router.get('/filtros', verificarjwt, (req, res) => {
     composicao.filtros(req, res);
 });
 
+/* GET composição das outras despesas de um faturamento (antes de /:id) */
+router.get('/faturamento/:id', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Vendas'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Composição das outras despesas acessórias de um faturamento (só leitura): despesas gravadas na nota com o valor de cada uma, subtotais por tipo (aduaneira, IOF, outra), total e os valores da nota (outras despesas, despesa aduaneira e IOF). Mesma visibilidade do Gerenciador de faturamentos (404 fora dela). Exige a permissão 033.01.<br><br>
+        <b>Exemplo</b>: <code>GET /composicao_despesa/faturamento/1</code>` */
+    composicao.doFaturamento(req, res);
+});
+
 /* GET faturamentos que usam a despesa */
 router.get('/:id/faturamentos', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Vendas'] */

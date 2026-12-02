@@ -98,18 +98,36 @@ module.exports.delete = async function (req, res) {
 	}
 };
 
+/** 403 sem a permissão Consultar do Gerenciador de faturamentos (033.01); null quando pode. */
+async function barrarSemConsultarFaturamentos(req, res) {
+	if (await helper.verificarPermissao('033.01', req.userId)) return null;
+	return res.status(403).json({
+		message: `Você não tem permissão para consultar faturamentos.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Faturamento &gt; 033 - Gerenciador de faturamentos &gt; Marcar Consultar (033.01)</small>`,
+		permissao: '033.01',
+	});
+}
+
+/**
+ * GET /composicao_despesa/faturamento/:id — composição das outras despesas de um faturamento (só leitura), com a
+ * visibilidade do Gerenciador de faturamentos (404 fora dela); exige 033.01.
+ */
+module.exports.doFaturamento = async function (req, res) {
+	try {
+		if (await barrarSemConsultarFaturamentos(req, res)) return;
+		const condicaoNf = await acoesFaturamento.condicao(req, 'nf');
+		res.json(await composicao.doFaturamento(req.params.id, { condicaoNf }));
+	} catch (erro) {
+		responderErro(res, erro, 'carregar a composição das outras despesas do faturamento');
+	}
+};
+
 /**
  * GET /composicao_despesa/:id/faturamentos — faturamentos que usam a despesa (Mais ações), com a visibilidade do
  * Gerenciador de faturamentos; exige 033.01 (Consultar faturamentos).
  */
 module.exports.faturamentos = async function (req, res) {
 	try {
-		if (!(await helper.verificarPermissao('033.01', req.userId))) {
-			return res.status(403).json({
-				message: `Você não tem permissão para consultar faturamentos.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Faturamento &gt; 033 - Gerenciador de faturamentos &gt; Marcar Consultar (033.01)</small>`,
-				permissao: '033.01',
-			});
-		}
+		if (await barrarSemConsultarFaturamentos(req, res)) return;
 		const [condicaoNf, modo] = await Promise.all([acoesFaturamento.condicao(req, 'nf'), acoesFaturamento.modoNome(req)]);
 		res.json(await composicao.faturamentos(req.params.id, req.query, { condicaoNf, modo, sqlNome: acoesFaturamento.sqlNome }));
 	} catch (erro) {

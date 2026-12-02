@@ -298,4 +298,44 @@ async function faturamentos(id, q, { condicaoNf, sqlNome, modo }) {
 	};
 }
 
-module.exports = { ErroComposicao, TIPOS, SITUACOES, lerDados, validar, ler: lerOuFalhar, listar, incluir, alterar, usos, excluir, faturamentos };
+/**
+ * Composição das outras despesas de um faturamento (só leitura), como a Consulta de faturamentos do desktop
+ * (EditOutrasDesp em modo consulta): as despesas gravadas na nota com o valor de cada uma, os subtotais por tipo e os
+ * valores da nota (outras despesas, despesa aduaneira e IOF). `condicaoNf` é a visibilidade do Gerenciador de
+ * faturamentos: nota fora dela responde 404, como a leitura do faturamento.
+ */
+async function doFaturamento(id, { condicaoNf }) {
+	const codigo = codigoReal(id);
+	const { situacao } = await estrutura();
+	const [nota] = codigo ? await consultar(`SELECT nf.CODIGO codigo, nf.NUMERO_NF numero, nf.SERIE serie, nf.VALOR_OUTRAS_DESPESAS outras_despesas,
+		nf.DESP_ADUAN despesa_aduaneira, nf.IOF iof FROM ${P()}.cad_nf nf WHERE nf.CODIGO = :codigo${condicaoNf}`, { codigo }) : [];
+	if (!nota) throw new ErroComposicao('nao_encontrado', 'Faturamento não encontrado.');
+	// Sem misturar textos na consulta (as colunas são latin1): a despesa que não existe mais é nomeada aqui
+	const linhas = await consultar(`SELECT df.DESPESA codigo, d.DESCRICAO descricao, IFNULL(d.TIPO, 'O') tipo, ${situacao ? "IFNULL(d.SITUACAO, 'A')" : "'A'"} situacao, df.VALOR valor
+		FROM ${P()}.desp_fatur df LEFT JOIN ${P()}.comp_outras_desp d ON d.CODIGO = df.DESPESA
+		WHERE df.FATUR = :codigo ORDER BY d.DESCRICAO IS NULL, d.DESCRICAO`, { codigo });
+	const centavos = (v) => Math.round((Number(v) || 0) * 100);
+	const porTipo = { A: 0, I: 0, O: 0 };
+	const despesas = linhas.map((l) => {
+		const tipo = TIPOS[l.tipo] ? l.tipo : 'O';
+		porTipo[tipo] += centavos(l.valor);
+		const descricao = l.descricao === null || l.descricao === undefined ? `Despesa ${l.codigo} (excluída)` : l.descricao;
+		return { ...formatar({ ...l, descricao, tipo }), valor: centavos(l.valor) / 100 };
+	});
+	const total = porTipo.A + porTipo.I + porTipo.O;
+	return {
+		faturamento: helper.verificarCodificarPk(nota.codigo),
+		numero: Number(nota.numero) || 0,
+		serie: Number(nota.serie) || 0,
+		outras_despesas: centavos(nota.outras_despesas) / 100,
+		despesa_aduaneira: centavos(nota.despesa_aduaneira) / 100,
+		iof: centavos(nota.iof) / 100,
+		despesas,
+		subtotais: { aduaneira: porTipo.A / 100, iof: porTipo.I / 100, outra: porTipo.O / 100 },
+		total: total / 100,
+		// A nota foi alterada depois de compor (ou o valor foi digitado sem a composição): o total não bate
+		diferenca: despesas.length ? (centavos(nota.outras_despesas) - total) / 100 : 0,
+	};
+}
+
+module.exports = { ErroComposicao, TIPOS, SITUACOES, lerDados, validar, ler: lerOuFalhar, listar, incluir, alterar, usos, excluir, faturamentos, doFaturamento };
