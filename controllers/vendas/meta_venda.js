@@ -18,6 +18,7 @@ const servico = require('../../services/vendas/meta_venda');
  *   PUT    /meta_venda/:id            alterar (393.03)
  *   PATCH  /meta_venda/:ids/situacao  ativar ou inativar (393.03)
  *   DELETE /meta_venda/:ids           excluir, tudo ou nada (393.04)
+ *   GET    /meta_venda/dashboard/metas      metas para o seletor do dashboard (393.06)
  *   GET    /meta_venda/:id/dashboard        Dashboard de metas (393.06; sem 033.17 só o próprio vendedor)
  *   GET    /meta_venda/:id/dashboard/notas  notas que compõem o realizado (393.06)
  */
@@ -152,11 +153,19 @@ module.exports.delete = async function (req, res) {
 	}
 };
 
+/** Metas visíveis: as de todas as empresas e as das empresas liberadas. */
+async function filiaisDaMeta(req) {
+	const lista = await filiais.permitidas(req);
+	if (lista === null) return '';
+	return lista.length ? ` AND m.LIG_ID_FILIAL IN (0, ${lista.join(',')})` : ' AND m.LIG_ID_FILIAL = 0';
+}
+
 /* Dashboard de metas: empresas liberadas ao usuário e a trava da 033.17 valem na API, não só na tela. */
 async function contextoDashboard(req) {
 	return {
 		restrito: !(await helper.verificarPermissao(VER_OUTROS_VENDEDORES, req.userId)), usuario: Number(req.userId) || 0,
 		filiais: await filiais.condicao(req, 'CN.FILIAL'), filiaisEmpresa: await filiais.condicao(req, 'e.FILIAL'),
+		filiaisMeta: await filiaisDaMeta(req),
 		empresaLiberada: (codigo) => filiais.liberada(req, codigo),
 	};
 }
@@ -180,5 +189,14 @@ module.exports.dashboardNotas = async function (req, res) {
 		res.json(r);
 	} catch (erro) {
 		responderErro(res, erro, 'carregar as notas da meta');
+	}
+};
+
+module.exports.dashboardMetas = async function (req, res) {
+	if (!await permitido(req, res, 'dashboard')) return;
+	try {
+		res.json(await servico.dashboard.metasDoDashboard(await contextoDashboard(req)));
+	} catch (erro) {
+		responderErro(res, erro, 'carregar as metas do dashboard');
 	}
 };

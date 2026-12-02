@@ -9,6 +9,7 @@ jest.mock('../../utils/banco_empresa', () => ({ banco: (n) => n, prefixo: () => 
 
 const dr = require('../../services/vendas/meta_venda/dashboard_regras');
 const dashboard = require('../../services/vendas/meta_venda/dashboard');
+const db = require('../../databases/sq_financeiro');
 
 const HOJE = new Date(2026, 10, 18); // quarta-feira, 18/11/2026
 const NOV = dr.calendario('2026-11-01', '2026-11-30', HOJE);
@@ -177,5 +178,26 @@ describe('montar', () => {
 		const s = montar(dr.normalizarFiltros({ serie: 'departamento:20' })).serie;
 		expect(s).toMatchObject({ tipo: 'departamento', codigo: 20, titulo: 'Externo', meta: 0 });
 		expect(s.pontos.find((x) => x.dia === '2026-11-18').realizado_acumulado).toBe(300);
+	});
+});
+
+describe('metas do seletor', () => {
+	const linha = (codigo, ini, fim, ativo = 'S') => ({ codigo, descricao: `M${codigo}`, ativo, filial: 0, DATA_INICIAL: ini, DATA_FINAL: fim, nome_empresa: null });
+	test('sugere a ativa vigente hoje; sem ela, a mais recente já iniciada', async () => {
+		db.query.mockResolvedValueOnce([linha(3, '2026-12-01', '2026-12-31'), linha(2, '2026-11-01', '2026-11-30', 'N'), linha(1, '2026-10-01', '2026-10-31')]);
+		const r = await dashboard.metasDoDashboard({ filiaisMeta: '', restrito: false }, HOJE);
+		expect(r.atual).toBe(2); // a vigente está inativa: vale a mais recente já iniciada (a própria 2; a 3 ainda não começou)
+		expect(r.data.map((m) => m.codigo)).toEqual([3, 2, 1]);
+		expect(r.data[0]).toMatchObject({ texto_empresa: 'Todas', periodo: { situacao: expect.any(String) } });
+		db.query.mockResolvedValueOnce([linha(3, '2026-12-01', '2026-12-31'), linha(2, '2026-11-01', '2026-11-30')]);
+		expect((await dashboard.metasDoDashboard({ filiaisMeta: '' }, HOJE)).atual).toBe(2);
+	});
+	test('sem a 033.17 só as metas com o próprio vendedor; empresas liberadas no SQL', async () => {
+		db.query.mockResolvedValueOnce([]);
+		await dashboard.metasDoDashboard({ filiaisMeta: ' AND m.LIG_ID_FILIAL IN (0, 1)', restrito: true, usuario: 7 }, HOJE);
+		const [sql, opcoes] = db.query.mock.calls[db.query.mock.calls.length - 1];
+		expect(sql).toContain('mv.LIG_ID_VENDEDOR = :usuario');
+		expect(sql).toContain('AND m.LIG_ID_FILIAL IN (0, 1)');
+		expect(opcoes.replacements).toEqual({ usuario: 7 });
 	});
 });

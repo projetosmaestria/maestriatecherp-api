@@ -1,4 +1,4 @@
-# Dashboard de metas de vendas (393.06) — etapa 1: cálculo na API
+# Dashboard de metas de vendas (393.06): cálculo na API e tela
 
 Migração do `TFRM_DashboardMetasVendas` do desktop (`VENDAS/forms_consulta/u_dashboardMetasVendas.pas`, menu
 Vendas > Faturamento > Dashboard Metas e botão "Dashboard" da consulta de metas). O cadastro de metas (393.01–.05) já
@@ -9,11 +9,14 @@ liberada a etapa 1 (serviço na API + conferência com o desktop).
 
 ## Etapas
 
-1. **API (esta)**: `services/vendas/meta_venda/dashboard.js` + `dashboard_regras.js`, rotas `GET /meta_venda/:id/dashboard`
+1. **API** (enviada em 02/12/2026): `services/vendas/meta_venda/dashboard.js` + `dashboard_regras.js`, rotas `GET /meta_venda/:id/dashboard`
    e `GET /meta_venda/:id/dashboard/notas`, testes (`test/vendas/meta_venda_dashboard.test.js`) e a conferência com o desktop
    (`docs/metas/conferencia_desktop.js`).
-2. Tela "Dashboard de metas" no SAX Web (cards, ranking de vendedores, departamentos, gráfico acumulado × meta, notas,
-   exportação, celular) + "Dashboard" no "Mais ações" das metas.
+2. **Tela** (02/12/2026): `general/sales_goals/dashboard[/<meta>]` no SAX Web (menu Vendas > Dashboard de metas), com
+   seletor da meta, empresa, vendedor e visão (vendedores/departamentos), cards, tabela, gráfico acumulado × meta (clique
+   na linha para ver um vendedor/departamento), notas que compõem o realizado, exportação XLSX/CSV/PDF, tela cheia e
+   celular; "Dashboard da meta" no "Mais ações" das metas. Endpoint `GET /meta_venda/dashboard/metas` para o seletor
+   (quem tem só a 393.06 não lista metas pela 393.01). No demo: `demo/dados/metas_vendas.js`.
 3. Dashboard de vendedores (`financial/dashboard_sellers`, hoje pelo `/metas` antigo) passa a usar o mesmo cálculo.
 4. Post da wiki e marcação no artefato da refatoração.
 
@@ -60,11 +63,16 @@ O desconto **não** é descontado em dobro: `mvto_produtos.TOTAL` é o valor bru
   com vendas/devoluções (bruto, desconto, frete, impostos, notas, valor) e o realizado por empresa.
 - `totais`: dos vendedores com meta, dos departamentos com meta e o geral (todos os vendedores).
 - `serie`: um ponto por dia (meta acumulada em dias úteis, realizado do dia e acumulado; sem realizado depois de hoje).
-- `empresas`: as liberadas ao usuário (para o filtro).
+- `empresas`: as liberadas ao usuário (para o filtro); `empresas_limitadas`: o usuário não tem todas as empresas
+  liberadas, então o realizado conta só as liberadas (a tela avisa).
 - Sem a 033.17: só o próprio vendedor (filtro e série fixos), sem departamentos.
 
 `GET /meta_venda/:id/dashboard/notas?vendedor=&departamento=&dia=&empresa=` (393.06): notas de venda e de devolução que
 compõem o realizado (até 2.000), com os valores e o efeito no realizado.
+
+`GET /meta_venda/dashboard/metas` (393.06): metas para o seletor da tela (até 300, das empresas liberadas ou de todas;
+sem a 033.17, só as que têm meta para o próprio vendedor) e `atual`: a ativa vigente hoje ou, sem ela, a mais recente
+já iniciada.
 
 ## Conferência com o desktop (02/12/2026, servidor de testes, só leitura)
 

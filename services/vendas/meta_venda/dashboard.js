@@ -161,6 +161,8 @@ async function painel(id, q, ctx, hoje = new Date()) {
 		calendario: cal,
 		...r,
 		empresas: filialMeta ? opcoesEmpresas.filter((e) => e.codigo === filialMeta) : opcoesEmpresas,
+		// Sem todas as empresas liberadas, o realizado conta só as liberadas (a tela avisa quais)
+		empresas_limitadas: Boolean(ctx.filiais),
 	};
 }
 
@@ -208,4 +210,29 @@ async function notas(id, q, ctx) {
 	return { total: Math.min(data.length, LIMITE_NOTAS), limite: data.length > LIMITE_NOTAS, data: data.slice(0, LIMITE_NOTAS) };
 }
 
-module.exports = { LIMITE_NOTAS, transacoesDaMeta, condicoes, itens, somar, painel, notas };
+/**
+ * Metas para o seletor do dashboard (393.06, sem depender da 393.01 do cadastro): das empresas liberadas (ou de
+ * todas), as mais recentes primeiro; sem a 033.17, só as que têm meta para o próprio vendedor. `atual` = a meta ativa
+ * vigente hoje (a mais recente), senão a mais recente já iniciada.
+ */
+async function metasDoDashboard(ctx, hoje = new Date()) {
+	const permitidas = ctx.filiaisMeta || '';
+	const doVendedor = ctx.restrito ? `AND EXISTS (SELECT 1 FROM ${b.PRI()}.metas_vendedor mv WHERE mv.LIG_ID_META = m.ID_META AND mv.LIG_ID_VENDEDOR = :usuario)` : '';
+	const linhas = await b.consultar(`SELECT m.ID_META AS codigo, m.DESCRICAO AS descricao, m.ATIVO AS ativo, m.LIG_ID_FILIAL AS filial, m.DATA_INICIAL, m.DATA_FINAL,
+			TRIM(COALESCE(NULLIF(TRIM(e.NOME_REDUZ), ''), e.NOME_FANTASIA)) AS nome_empresa
+		FROM ${b.PRI()}.metas m LEFT JOIN ${b.PRI()}.empresas e ON e.FILIAL = m.LIG_ID_FILIAL
+		WHERE m.ID_META <> 0 ${permitidas} ${doVendedor}
+		ORDER BY m.DATA_INICIAL DESC, m.ID_META DESC LIMIT 300`, { usuario: Number(ctx.usuario) || 0 });
+	const h = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}-${String(hoje.getDate()).padStart(2, '0')}`;
+	const data = linhas.map((l) => {
+		const filial = Number(l.filial) || 0;
+		return {
+			codigo: Number(l.codigo), descricao: l.descricao || '', ativo: l.ativo === 'N' ? 'N' : 'S', filial,
+			texto_empresa: filial ? `${filial} - ${l.nome_empresa || ''}` : 'Todas', periodo: consulta.periodo(l),
+		};
+	});
+	const vigente = data.find((m) => m.ativo === 'S' && m.periodo.inicial <= h && h <= m.periodo.final) || data.find((m) => m.periodo.inicial <= h) || data[0];
+	return { atual: vigente ? vigente.codigo : 0, data };
+}
+
+module.exports = { LIMITE_NOTAS, transacoesDaMeta, condicoes, itens, somar, painel, notas, metasDoDashboard };

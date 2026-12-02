@@ -11,10 +11,11 @@ jest.mock('../../utils/helper.util', () => ({
 jest.mock('../../utils/filiais_usuario', () => ({
 	condicao: jest.fn(async (req, coluna) => ` AND ${coluna} IN (1)`),
 	liberada: jest.fn(async () => true),
+	permitidas: jest.fn(async () => [1, 3]),
 }));
 jest.mock('../../utils/auditoria', () => ({ registrar: jest.fn() }));
 jest.mock('../../services/vendas/meta_venda', () => ({
-	dashboard: { painel: jest.fn(), notas: jest.fn() },
+	dashboard: { painel: jest.fn(), notas: jest.fn(), metasDoDashboard: jest.fn() },
 	catalogo: {},
 }));
 
@@ -70,5 +71,14 @@ describe('dashboard', () => {
 		await controller.dashboardNotas({ params: { id: '5' }, query: { vendedor: '3' }, userId: 7 }, res);
 		expect(res.statusCode).toBe(200);
 		expect(servico.dashboard.notas.mock.calls[0][2]).toMatchObject({ restrito: true, usuario: 7 });
+	});
+
+	test('metas do seletor: metas de todas as empresas e das liberadas', async () => {
+		permissoes(['393.06']);
+		servico.dashboard.metasDoDashboard.mockResolvedValue({ atual: 0, data: [] });
+		const res = resposta();
+		await controller.dashboardMetas({ query: {}, userId: 7 }, res);
+		expect(res.statusCode).toBe(200);
+		expect(servico.dashboard.metasDoDashboard.mock.calls[0][0]).toMatchObject({ restrito: true, filiaisMeta: ' AND m.LIG_ID_FILIAL IN (0, 1,3)' });
 	});
 });
