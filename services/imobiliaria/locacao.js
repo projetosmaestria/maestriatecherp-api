@@ -3,6 +3,7 @@ const principal = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
 const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avancado');
 const colunasGrid = require('../../utils/colunas_grid');
+const { rtfParaTexto } = require('../../utils/rtf_texto');
 const filtros = require('../../controllers/imobiliaria/locacao_filtros');
 const calculo = require('./locacao_calculo');
 
@@ -1017,7 +1018,8 @@ async function observacoes(id, liberadas = null) {
 		IF(x.TIPO_REGISTRO = 'M', 'Manual', 'Automático') tipo, x.MENSAGEM mensagem, x.LIG_ID_USUARIO usuario, TRIM(v.APELIDO) usuario_nome
 		FROM locacao_auditoria x LEFT JOIN ${filtros.publico()}.cad_vend v ON v.CODIGO = x.LIG_ID_USUARIO
 		WHERE x.LIG_ID_LOCACAO = :n ORDER BY x.DATA_REGISTRO DESC, x.HORA_REGISTRO DESC, x.ID_AUDITORIA DESC`, { n: numeroLocacao });
-	return linhas.map((l) => ({ ...l, mensagem: l.mensagem || '', usuario_nome: l.usuario_nome || '' }));
+	// O texto manual gravado pelo desktop está em RTF: a tela recebe o texto simples (como o Histórico de locações)
+	return linhas.map((l) => ({ ...l, mensagem: rtfParaTexto(l.mensagem || '').replace(/\u0000/g, '').replace(/\r\n?/g, '\n').trim(), usuario_nome: l.usuario_nome || '' }));
 }
 
 /** Registrar observação manual no histórico do contrato. */

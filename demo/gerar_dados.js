@@ -62,6 +62,7 @@ const ETAPAS = [
   ['Imobiliária: faturamento de loja (3 locações com mínimo e %, meses faturados, em prévia e em aberto, 13º dobrado, abaixo do mínimo)', require('./dados/faturamento_loja')],
   ['Imobiliária: serviços e parâmetros do faturamento das ordens de aluguel (prévia e definitivo)', require('./dados/ordens_aluguel')],
   ['Imobiliária: ordem de aluguel faturada para os estornos (parcelas do mês seguinte das lojas demo, criada e faturada pela API)', require('./dados/ordens_locacao_estornos')],
+  ['Imobiliária: histórico de locações (observações manuais nas lojas demo 80 a 83, uma delas alterada, gravadas pela API)', require('./dados/historico_locacoes')],
   ['Imobiliária: parâmetros gerais (plano de contas e históricos contábeis demo, empresa 1 completa com contas, históricos e extras, empresa 2 só com os serviços, empresa 4 sem parâmetros)', require('./dados/parametros_imobiliaria')],
   ['Imobiliária: ordens de repasse (salas administradas com proprietários, contratos comuns e garantidos, aluguéis pagos, extras, faturamento de loja; ordem faturada e ordem em aberto)', require('./dados/ordens_repasse')],
   ['Imobiliária: recibos do proprietário (ordens faturadas com recibos emitidos, enviados e não emitidos, proprietária sem e-mail e ordem da empresa 2)', require('./dados/recibos_proprietario')],
