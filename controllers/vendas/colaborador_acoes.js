@@ -127,7 +127,9 @@ module.exports.resumo = async function (req, res) {
 module.exports.senha = async function (req, res) {
 	if (!exigirSupervisor(req, res, 'alterar a senha de outro usuário')) return;
 	try {
-		const r = await acesso.definirSenha(req, codigoDe(req), (req.body || {}).senha);
+		const corpo = req.body || {};
+		const trocar = corpo.trocar_proximo_acesso === true || String(corpo.trocar_proximo_acesso || '').toUpperCase() === 'S';
+		const r = await acesso.definirSenha(req, codigoDe(req), corpo.senha, trocar);
 		res.status(r.ok ? 200 : r.status).json({ message: r.mensagem });
 	} catch (erro) { falha(res, erro, 'alterar a senha'); }
 };

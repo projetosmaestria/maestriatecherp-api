@@ -9,7 +9,7 @@ const filtros = require('../../controllers/imobiliaria/ordem_locacao_filtros');
  * Imobiliária > Ordens de Faturamento > Aluguéis (SAX desktop: IMOBILIARIA/forms_consulta/u_consultaordenslocacoes.pas,
  * forms_cadastro/u_cadastroordenslocacoes.pas e data_module/u_dm_ordens_locacoes.pas): regras, sem HTTP. Fase 1 do
  * SAX Web: listagem, cadastro (com o "Filtrar"), exclusão e consultas. Prévia e faturamento definitivo:
- * ordem_locacao_faturamento.js. Estornos continuam no SAX desktop.
+ * ordem_locacao_faturamento.js. Estornos e ajustes da ordem faturada: ordem_locacao_estorno.js.
  *   - a ordem fica em principal.ordens_locacao_parcelas (apesar do nome, é o cabeçalho); as locações do filtro em
  *     ordens_locacao_filtro (chave estrangeira para a ordem: a ordem é gravada antes do filtro);
  *   - os itens (parcelas, 13º, extras e faturamento de loja) são ligados pela coluna LIG_ID_ORDEM das tabelas deles;
@@ -657,7 +657,7 @@ async function gravar(id, corpo = {}, { filtroFilial = '', liberada } = {}) {
 	const codigoAntes = id ? codigoReal(id) : 0;
 	const antes = codigoAntes ? await lerCompleto(codigoAntes, filtroFilial) : null;
 	if (antes && (antes.situacao === 'F' || antes.situacao === 'C')) {
-		throw new ErroOrdem('em_uso', `A ordem ${antes.codigo} está ${antes.situacao === 'F' ? 'faturada' : 'cancelada'} e não pode ser alterada.${antes.situacao === 'F' ? ' Para mudar, estorne o faturamento no SAX desktop.' : ''}`);
+		throw new ErroOrdem('em_uso', `A ordem ${antes.codigo} está ${antes.situacao === 'F' ? 'faturada' : 'cancelada'} e não pode ser alterada.${antes.situacao === 'F' ? ' Para mudar, estorne o faturamento (Mais ações > Estornar ordem).' : ''}`);
 	}
 	const { d, escolhidos, totais, avisos } = await validar(corpo, { antes, liberada });
 	const novos = Object.fromEntries(CHAVES_TIPOS.map((c) => [c, escolhidos[c].map((i) => i.id)]));
@@ -728,7 +728,7 @@ async function impedimentos(ordens) {
 	]);
 	return ordens.map((o) => {
 		const usos = [];
-		if (o.situacao === 'F') usos.push('já foi faturada (estorne no SAX desktop)');
+		if (o.situacao === 'F') usos.push('já foi faturada (estorne antes: Mais ações > Estornar ordem)');
 		const itensFaturados = faturados.reduce((t, m) => t + (m.get(o.numero) || 0), 0);
 		if (itensFaturados) usos.push(`tem ${itensFaturados} item(ns) faturado(s)`);
 		if (titulos.get(o.numero)) usos.push(`tem ${titulos.get(o.numero)} título(s) gerado(s) no contas a receber`);
