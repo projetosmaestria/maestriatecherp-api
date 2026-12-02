@@ -3,6 +3,8 @@ const publico = require('../../databases/sq_publico');
 const senhas = require('../../utils/senha_sax');
 const parametrosCliente = require('../../utils/parametros_cliente');
 const auditoria = require('../../utils/auditoria');
+const bancoEmpresa = require('../../utils/banco_empresa');
+const { temColuna } = require('../ppcp/roteiro');
 
 /*
  * Regras de acesso dos colaboradores, iguais às do SAX desktop (u_login.pas, uUsuarioUtils.pas, ALTERARSENHA.pas),
@@ -17,7 +19,10 @@ const auditoria = require('../../utils/auditoria');
  *     senha em branco (colaborador novo, que o desktop grava já vencida) — o login responde troca_senha = true e
  *     a troca é feita por POST /auth/trocar_senha antes de entrar;
  *   - "Exigir senhas fortes" (ATIVAR_SENHAS_FORTES) na senha nova; a troca grava SHA-256, ULT_SENHA = hoje e
- *     zera as tentativas.
+ *     zera as tentativas;
+ *   - "Trocar a senha no próximo acesso" (cad_vend.TROCAR_SENHA = 'S', marcada pelo supervisor ao definir a senha
+ *     em Mais ações > Alterar senha): o login pede a troca (motivo 'definida') até o próprio colaborador trocar.
+ *     Coluna do SAX Web (script_trocar_senha.sql); sem ela na base, a marca é ignorada e não é gravada.
  */
 
 const LIMITE_TENTATIVAS = 5;
@@ -43,13 +48,20 @@ const COLUNAS = `CODIGO codigo, APELIDO apelido, SENHA senha, ATIVO ativo, ACESS
 	IF(DATA_BLOQUEIO_SENHA_ERRADA IS NULL, NULL, TIMESTAMPDIFF(MINUTE, DATA_BLOQUEIO_SENHA_ERRADA, NOW())) minutos_bloqueio,
 	DATEDIFF(CURDATE(), IF(ULT_SENHA > '1900-01-01', ULT_SENHA, '1900-01-01')) dias_senha`;
 
+/** Base com a coluna TROCAR_SENHA (script_trocar_senha.sql)? Consulta guardada por 5 minutos. */
+const temMarcaTroca = () => temColuna(`${bancoEmpresa.banco('publico')}.cad_vend`, 'TROCAR_SENHA');
+
+async function colunas() {
+	return `${COLUNAS}, ${(await temMarcaTroca()) ? 'COALESCE(TROCAR_SENHA, \'N\')' : '\'N\''} trocar_senha`;
+}
+
 /** Colaboradores com o apelido (o MySQL compara sem diferenciar maiúsculas, como no desktop), ativos e com acesso. */
-function porApelido(apelido) {
-	return consultar(`SELECT ${COLUNAS} FROM cad_vend WHERE APELIDO = :apelido AND ATIVO = 'S' AND ACESSO = 'S' ORDER BY CODIGO`, { apelido: String(apelido || '').trim() });
+async function porApelido(apelido) {
+	return consultar(`SELECT ${await colunas()} FROM cad_vend WHERE APELIDO = :apelido AND ATIVO = 'S' AND ACESSO = 'S' ORDER BY CODIGO`, { apelido: String(apelido || '').trim() });
 }
 
 async function porCodigo(codigo) {
-	const [linha] = await consultar(`SELECT ${COLUNAS} FROM cad_vend WHERE CODIGO = :codigo`, { codigo: Number(codigo) || 0 });
+	const [linha] = await consultar(`SELECT ${await colunas()} FROM cad_vend WHERE CODIGO = :codigo`, { codigo: Number(codigo) || 0 });
 	return linha || null;
 }
 
@@ -87,18 +99,22 @@ async function registrarSenhaErrada(u, p) {
  */
 function mensagemTroca(motivo, origem) {
 	if (String(origem || '').toLowerCase() === 'saxweb') {
-		return motivo === 'inicial'
-			? 'Primeiro acesso: crie a sua senha nos campos abaixo. Depois de gravar, entre com ela.'
-			: 'A sua senha expirou: informe a senha atual e crie uma senha nova nos campos abaixo.';
+		if (motivo === 'inicial') return 'Primeiro acesso: crie a sua senha nos campos abaixo. Depois de gravar, entre com ela.';
+		if (motivo === 'definida') return 'A sua senha foi definida por um supervisor: informe a senha que recebeu e crie uma senha nova nos campos abaixo.';
+		return 'A sua senha expirou: informe a senha atual e crie uma senha nova nos campos abaixo.';
 	}
-	return motivo === 'inicial'
-		? 'Primeiro acesso: crie a sua senha na tela de login do SAX Web e depois entre aqui com ela.'
-		: 'A sua senha expirou: crie uma senha nova na tela de login do SAX Web e depois entre aqui com ela.';
+	if (motivo === 'inicial') return 'Primeiro acesso: crie a sua senha na tela de login do SAX Web e depois entre aqui com ela.';
+	if (motivo === 'definida') return 'A sua senha foi definida por um supervisor: crie uma senha nova na tela de login do SAX Web e depois entre aqui com ela.';
+	return 'A sua senha expirou: crie uma senha nova na tela de login do SAX Web e depois entre aqui com ela.';
 }
 
-/** Senha vencida pelo prazo do parâmetro (isSenhaUsuarioExpirada) ou em branco (primeiro acesso). */
+/**
+ * Senha em branco (primeiro acesso), marcada pelo supervisor para trocar no próximo acesso ou vencida pelo prazo
+ * do parâmetro (isSenhaUsuarioExpirada).
+ */
 function motivoTroca(u, senhaDigitada, p) {
 	if (!String(senhaDigitada ?? '')) return 'inicial';
+	if (sim(u.trocar_senha)) return 'definida';
 	if (p.diasTroca > 0 && Number(u.dias_senha) > p.diasTroca) return 'vencida';
 	return null;
 }
@@ -138,14 +154,26 @@ async function verificarLogin(apelido, senha, origem = '') {
 	return { ok: true, codigo: usuario.codigo };
 }
 
-/** Grava a senha nova (SHA-256), a data da troca e zera as tentativas; registra no log de alterações. */
-async function gravarSenha(req, codigo, senhaNova, descricao) {
+/**
+ * Grava a senha nova (SHA-256), a data da troca e zera as tentativas; registra no log de alterações.
+ * trocarNoProximo: true quando o supervisor define a senha e pede a troca no próximo acesso; nas trocas feitas
+ * pelo próprio colaborador vai false (a marca é apagada). Sem a coluna na base, a marca não é gravada.
+ */
+async function gravarSenha(req, codigo, senhaNova, descricao, trocarNoProximo = false, marcaAntes = 'N') {
+	const comMarca = await temMarcaTroca();
+	const marca = trocarNoProximo ? 'S' : 'N';
 	await executar(`UPDATE cad_vend SET SENHA = :senha, ULT_SENHA = CURDATE(), TENTATIVAS_SENHA_ERRADA = 0, DATA_BLOQUEIO_SENHA_ERRADA = NULL
-		WHERE CODIGO = :codigo`, { senha: senhas.sha256(senhaNova), codigo });
+		${comMarca ? ', TROCAR_SENHA = :marca' : ''} WHERE CODIGO = :codigo`, { senha: senhas.sha256(senhaNova), marca, codigo });
 	// A senha nunca vai para o log: só o registro de que foi alterada
+	const antes = { senha: 'anterior' };
+	const depois = { senha: 'alterada' };
+	if (comMarca && (sim(marcaAntes) ? 'S' : 'N') !== marca) {
+		antes.trocar_senha = sim(marcaAntes) ? 'S' : 'N';
+		depois.trocar_senha = marca;
+	}
 	await auditoria.registrar(req, {
-		tabela: 'cad_vend', entidade: 'Colaborador', registroId: codigo, acao: 'A',
-		antes: { senha: 'anterior' }, depois: { senha: 'alterada' }, rotulos: { senha: 'Senha' }, descricao,
+		tabela: 'cad_vend', entidade: 'Colaborador', registroId: codigo, acao: 'A', antes, depois,
+		rotulos: { senha: 'Senha', trocar_senha: 'Trocar a senha no próximo acesso' }, descricao,
 	});
 }
 
@@ -175,7 +203,7 @@ async function trocarSenhaVencida(req, { usuario: apelido, senha_atual: atual, s
 
 	req.userId = usuario.codigo;
 	req.origemAuditoria = req.origemAuditoria || 'LOGIN';
-	await gravarSenha(req, usuario.codigo, nova, 'troca no login');
+	await gravarSenha(req, usuario.codigo, nova, 'troca no login', false, usuario.trocar_senha);
 	return { ok: true, mensagem: 'Senha alterada com sucesso.' };
 }
 
@@ -187,20 +215,29 @@ async function trocarPropriaSenha(req, { senha_antiga: antiga, senha: nova }) {
 	if (!senhas.confere(String(antiga ?? ''), u.senha)) return { ok: false, mensagem: 'A senha antiga não confere.', campo: 'senha_atual' };
 	const fraca = validarNova(nova, p);
 	if (fraca) return { ok: false, mensagem: fraca, campo: 'senha_nova' };
-	await gravarSenha(req, u.codigo, nova, 'troca pelo próprio usuário');
+	await gravarSenha(req, u.codigo, nova, 'troca pelo próprio usuário', false, u.trocar_senha);
 	return { ok: true, mensagem: 'Senha alterada com sucesso.' };
 }
 
-/** Supervisor define a senha de outro colaborador (Mais ações > Alterar senha). */
-async function definirSenha(req, codigo, nova) {
+/**
+ * Supervisor define a senha de outro colaborador (Mais ações > Alterar senha). trocarNoProximo (padrão na tela:
+ * marcado) obriga o colaborador a criar a própria senha no próximo acesso.
+ */
+async function definirSenha(req, codigo, nova, trocarNoProximo = false) {
 	const p = await parametros();
 	const u = await porCodigo(codigo);
 	if (!u) return { ok: false, status: 404, mensagem: 'Colaborador não encontrado.' };
 	if (String(u.apelido).toUpperCase() === 'XKEYSTI') return { ok: false, status: 403, mensagem: 'A senha do usuário XKEYSTI não é alterada pelo SAX Web.' };
 	const fraca = validarNova(nova, p);
 	if (fraca) return { ok: false, status: 422, mensagem: fraca };
-	await gravarSenha(req, u.codigo, nova, 'senha definida pelo supervisor');
-	return { ok: true, mensagem: 'Senha alterada. Informe a senha nova ao colaborador.' };
+	const exigir = !!trocarNoProximo && (await temMarcaTroca());
+	await gravarSenha(req, u.codigo, nova, 'senha definida pelo supervisor', exigir, u.trocar_senha);
+	return {
+		ok: true,
+		mensagem: exigir
+			? 'Senha alterada. Informe a senha nova ao colaborador: no próximo acesso ele vai criar a própria senha.'
+			: 'Senha alterada. Informe a senha nova ao colaborador.',
+	};
 }
 
 /** Situação do acesso para a prévia e a tela (sem a senha). */
@@ -209,11 +246,12 @@ async function situacao(codigo) {
 	const u = await porCodigo(codigo);
 	if (!u) return null;
 	const emBranco = senhas.confere('', u.senha);
-	const vencida = emBranco || (p.diasTroca > 0 && Number(u.dias_senha) > p.diasTroca);
+	const marcada = !emBranco && sim(u.trocar_senha);
+	const vencida = emBranco || marcada || (p.diasTroca > 0 && Number(u.dias_senha) > p.diasTroca);
 	const bloqueadoTentativas = p.bloquearErradas && Number(u.tentativas) >= LIMITE_TENTATIVAS
 		&& (u.minutos_bloqueio === null || Number(u.minutos_bloqueio) <= MINUTOS_BLOQUEIO);
 	return {
-		ultima_troca: u.ult_senha, primeiro_acesso: emBranco, troca_obrigatoria: vencida,
+		ultima_troca: u.ult_senha, primeiro_acesso: emBranco, troca_obrigatoria: vencida, troca_proximo_acesso: marcada,
 		tentativas: Number(u.tentativas) || 0, bloqueado_tentativas: bloqueadoTentativas,
 		formato_antigo: senhas.formatoAntigo(u.senha),
 	};
