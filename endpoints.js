@@ -217,6 +217,7 @@ module.exports = function (app) {
     app.use('/comissao_gerenciador', require('./routes/vendas/comissao_gerenciador'));
     // Vendas > Relatórios gerenciais > Produtos pendentes (025)
     app.use('/produtos_pendentes', require('./routes/vendas/produtos_pendentes'));
+    app.use('/produtos_sem_movimento', require('./routes/vendas/produtos_sem_movimento'));
     app.use('/regra_desconto', require('./routes/vendas/regra_desconto'));
     app.use('/excecao_bloqueio', require('./routes/vendas/excecao_bloqueio'));
     app.use('/bloqueio_venda', require('./routes/vendas/bloqueio_venda'));

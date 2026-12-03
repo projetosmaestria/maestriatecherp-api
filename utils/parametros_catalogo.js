@@ -659,6 +659,15 @@ const PENDENTES_EMPRESA = {
 	DECIMAL_PROD_UNIT_VENDAS: { ...ETIQUETAS_EMPRESA.DECIMAL_PROD_UNIT_VENDAS, ajuda: `Casas decimais dos valores unitários (preços e custos) nas vendas desta empresa.${NOS_PENDENTES} (SAX desktop e SAX Web), é o número de casas do último custo; em branco, vale a casa decimal do valor unitário da empresa. No SAX Web vale a empresa do CNPJ do login (ou a primeira ativa).` },
 	SISTEMA: { ...SISTEMA_EMPRESA, ajuda: `${SISTEMA_EMPRESA.ajuda}${NOS_PENDENTES} (SAX desktop e SAX Web), com "Livraria" o filtro, a coluna e o campo de marca passam a se chamar "Editora/Marca".` },
 };
+const NOS_SEM_MOVIMENTO = ' No relatório de produtos sem movimentação';
+const SEM_MOVIMENTO_SISTEMA = {
+	DESCRICAO_IDENTIFICACAO_1: { ...PRODUTOS_SISTEMA.DESCRICAO_IDENTIFICACAO_1, ajuda: `${PRODUTOS_SISTEMA.DESCRICAO_IDENTIFICACAO_1.ajuda}${NOS_SEM_MOVIMENTO} (SAX Web), é o nome da coluna e do campo do filtro avançado; em branco, "Identificação 1".` },
+	DESCRICAO_IDENTIFICACAO_2: { ...PRODUTOS_SISTEMA.DESCRICAO_IDENTIFICACAO_2, ajuda: `${PRODUTOS_SISTEMA.DESCRICAO_IDENTIFICACAO_2.ajuda}${NOS_SEM_MOVIMENTO} (SAX Web), é o nome da coluna e do campo do filtro avançado; em branco, "Identificação 2".` },
+};
+const SEM_MOVIMENTO_EMPRESA = {
+	DECIMAL_PROD_QTDE_VENDAS: { ...ESTOQUE_EMPRESA.DECIMAL_PROD_QTDE_VENDAS, ajuda: `${ESTOQUE_EMPRESA.DECIMAL_PROD_QTDE_VENDAS.ajuda}${NOS_SEM_MOVIMENTO} (SAX Web), é o número de casas das quantidades (estoque atual e anterior, compras, vendas e outras saídas, na unidade base); em branco, vale a casa decimal da quantidade da empresa. Vale a empresa do CNPJ do login (ou a primeira ativa). O relatório não tem regra própria: o desktop só usa a razão social no cabeçalho.` },
+	SISTEMA: { ...SISTEMA_EMPRESA, ajuda: `${SISTEMA_EMPRESA.ajuda}${NOS_SEM_MOVIMENTO} (SAX Web), com "Livraria" o filtro, a coluna e o campo de marca passam a se chamar "Editora/Marca".` },
+};
 
 // Relatório de pedidos por produto (VENDAS/PedidosProduto.pas do desktop; Vendas > Relatórios gerenciais > Pedidos por produto do SAX Web)
 const NOS_PEDIDOS_PRODUTO = ' No relatório de pedidos por produto';
@@ -750,6 +759,7 @@ const ASSUNTOS = {
 	conferencia_recebimento: { rotulo: 'Compras: conferência do recebimento', icone: 'fa-clipboard-check', sistema: CONFERENCIA_SISTEMA, empresa: CONFERENCIA_EMPRESA },
 	avaliacao_fornecedores: { rotulo: 'Compras: avaliação de fornecedores', icone: 'fa-star-half-alt', sistema: AVALIACAO_SISTEMA },
 	produtos_pendentes: { rotulo: 'Vendas: relatório de produtos pendentes', icone: 'fa-hourglass-half', sistema: PENDENTES_SISTEMA, empresa: PENDENTES_EMPRESA },
+	produtos_sem_movimento: { rotulo: 'Vendas: relatório de produtos sem movimentação', icone: 'fa-archive', sistema: SEM_MOVIMENTO_SISTEMA, empresa: SEM_MOVIMENTO_EMPRESA },
 	necessidade_compra: { rotulo: 'Compras: necessidade de compra', icone: 'fa-cart-arrow-down', sistema: NECESSIDADE_SISTEMA, empresa: NECESSIDADE_EMPRESA },
 	imobiliaria: { rotulo: 'Imobiliária', icone: 'fa-building', sistema: IMOBILIARIA_SISTEMA },
 	projetos: { rotulo: 'Projetos (obras)', icone: 'fa-hard-hat', sistema: PROJETOS_SISTEMA },
