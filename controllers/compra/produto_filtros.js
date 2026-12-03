@@ -6,6 +6,7 @@ const { PRINCIPAL } = require('../../utils/usos');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const { TIPOS, sqlNomeTipo } = require('../../utils/produto_tipos');
 const extensoes = require('../../utils/extensoes_produto');
+const modulosCliente = require('../../utils/modulos_cliente');
 const unidadesEstoque = require('../../services/estoque/unidades');
 
 /*
@@ -327,6 +328,32 @@ const VALOR_TEXTO = (n) => `(SELECT TRIM(cp.VALOR) ${VINCULO(n)})`;
 const POSSUI = (n, numero) => `EXISTS (SELECT 1 ${VINCULO(n)} AND TRIM(COALESCE(cp.VALOR, '')) <> ''${numero ? " AND cp.VALOR NOT REGEXP '^[0.,]*$'" : ''})`;
 const rotuloCaracteristica = (c) => `${c.descricao}${c.unidade && c.unidade.toUpperCase() !== 'UND' ? ` (${c.unidade})` : ''}`;
 
+/*
+ * Autores do produto (autores_edicao_produto: fornecedor + % de comissão de direitos autorais), como a aba Edição >
+ * Autores do desktop. Só entram nos catálogos com o módulo Editora contratado (empresas_liberacao).
+ */
+const AUTORES = 'FROM autores_edicao_produto ap WHERE ap.PRODUTO_ID = p.CODIGO';
+const NOME_FORN = "IF(f.NOME_FANTASIA REGEXP '[0-9A-Za-zÀ-ú]', TRIM(f.NOME_FANTASIA), TRIM(f.RAZAO_SOCIAL))";
+const CAMPOS_EDITORA = {
+	autor_produto: {
+		rotulo: 'Autor', grupo: 'Editora', tipo: 'lista', sql: 'p.CODIGO', ajuda: 'Autores cadastrados no produto (seção Autores do cadastro).',
+		emLista: (valores) => `EXISTS (SELECT 1 ${AUTORES} AND ap.AUTOR_ID IN (${valores}))`, semValor: `(NOT EXISTS (SELECT 1 ${AUTORES}))`,
+		busca: { endpoint: '/fornecedor/', titulo: 'Selecionar autor' },
+	},
+	comissao_autores: {
+		rotulo: 'Comissão total dos autores (%)', grupo: 'Editora', tipo: 'numero', unidade: '%',
+		sql: `(SELECT COALESCE(SUM(ap.COMISSAO), 0) ${AUTORES})`,
+	},
+};
+const COLUNAS_EDITORA = {
+	autores_produto: {
+		rotulo: 'Autores', grupo: 'Editora', tipo: 'texto',
+		sql: `(SELECT GROUP_CONCAT(CONCAT(${NOME_FORN}, ' (', REPLACE(FORMAT(ap.COMISSAO, 2), '.', ','), '%)') ORDER BY ap.AUTOR_ID SEPARATOR ', ') FROM autores_edicao_produto ap JOIN cad_forn f ON f.CODIGO = ap.AUTOR_ID WHERE ap.PRODUTO_ID = p.CODIGO)`,
+	},
+	comissao_autores: { rotulo: 'Comissão dos autores (%)', grupo: 'Editora', tipo: 'numero', sql: CAMPOS_EDITORA.comissao_autores.sql },
+};
+const editora = () => modulosCliente.ativo('editora').catch(() => false);
+
 /** Campos do filtro avançado: os fixos + um por característica da engenharia. */
 /**
  * Catálogo completo do filtro avançado. Com `unidade` (só a listagem de produtos), os campos de estoque comparam na
@@ -347,7 +374,7 @@ async function camposCompletos(unidade) {
 			: { rotulo: rotuloCaracteristica(c), grupo: GRUPO_CARACTERISTICAS, tipo: 'texto', sql: VALOR_TEXTO(c.codigo), semValor: `(NOT ${POSSUI(c.codigo, false)})` };
 	}
 	// Campos dos módulos instalados ativos na empresa (licença + colunas na base; utils/extensoes_produto.js)
-	return { ...CAMPOS, ...(unidade ? camposEstoque(unidadeEstoque(unidade)) : {}), ...extras, ...await extensoes.camposFiltro() };
+	return { ...CAMPOS, ...(unidade ? camposEstoque(unidadeEstoque(unidade)) : {}), ...(await editora() ? CAMPOS_EDITORA : {}), ...extras, ...await extensoes.camposFiltro() };
 }
 
 /** Colunas da grid: as fixas + uma por característica da engenharia. */
@@ -360,7 +387,7 @@ async function colunasCompletas() {
 		};
 	}
 	// Colunas dos módulos instalados ativos na empresa (licença + colunas na base; utils/extensoes_produto.js)
-	return { ...COLUNAS, ...extras, ...await extensoes.colunasGrid() };
+	return { ...COLUNAS, ...(await editora() ? COLUNAS_EDITORA : {}), ...extras, ...await extensoes.colunasGrid() };
 }
 
 /** (chave, campo) => o usuário pode usar o campo. */
