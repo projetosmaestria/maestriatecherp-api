@@ -1,0 +1,9 @@
+{
+  "titulo": "Ranqueamento de vendas em tempo real",
+  "descricao": "O ranking de vendas de hoje, da semana ou do mês (ou do período de uma meta), para deixar aberto na TV da equipe: atualiza sozinho a cada 1 a 10 minutos, pode alternar os períodos e abre em tela cheia.\nCada vendedor aparece com a venda, a meta do período e o percentual atingido, a média por dia útil, a estimativa até o fim do período, os pedidos e os clientes da carteira. Quem fica abaixo do mínimo esperado até hoje aparece em vermelho. Também dá para ver o ranking por departamento e exportar em Excel, CSV ou PDF.\nOnde fica: Venda e Faturamento > Ranqueamento em Tempo Real. As regras (devoluções, frete, transações que entram, mínimo fixo ou pela meta) ficam em Parâmetros e Configurações > Parâmetros do sistema, assunto \"Vendas: ranqueamento de vendas\", e valem também no SAX desktop.",
+  "modulo": 1,
+  "data_inicio": "2026-12-03",
+  "data_fim": "2027-01-02",
+  "link_wiki": "",
+  "imagens": ["1.jpg", "2.jpg"]
+}

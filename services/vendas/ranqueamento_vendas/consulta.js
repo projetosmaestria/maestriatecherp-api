@@ -18,8 +18,10 @@ async function lerParametros() {
 	// SELECT *: bases antigas não têm todas as colunas (ex.: SOMAR_FRETE), e algumas nem a tabela; aí valem os padrões
 	const semTabela = (e) => /doesn't exist|ER_NO_SUCH_TABLE/.test(String(e && e.message));
 	const [linha] = await b.consultar(`SELECT * FROM ${b.PRI()}.parametros_ranquevendas LIMIT 1`).catch((e) => { if (semTabela(e)) return []; throw e; });
-	const [tr] = await b.consultar(`SELECT COUNT(*) AS qtd FROM ${b.PRI()}.parametros_ranquevendas_transacao`).catch((e) => { if (semTabela(e)) return [{ qtd: 0 }]; throw e; });
-	return regras.parametros(linha, Number(tr && tr.qtd) > 0);
+	const [tr] = await b.consultar(`SELECT COUNT(*) AS qtd, IFNULL(SUM(t.TIPO = 'D' AND t.ENT_SAI = 'E'), 0) AS devolucoes
+		FROM ${b.PRI()}.parametros_ranquevendas_transacao mt
+		LEFT JOIN ${b.PRI()}.transacoes t ON t.CODIGO = mt.LIG_ID_TRANSACAO AND t.FILIAL = mt.FILIAL_TRANSACAO`).catch((e) => { if (semTabela(e)) return [{ qtd: 0, devolucoes: 0 }]; throw e; });
+	return regras.parametros(linha, Number(tr && tr.qtd) > 0, Number(tr && tr.devolucoes) > 0);
 }
 
 /** Vendedor do usuário logado (cad_vend) com o departamento. */
@@ -60,7 +62,8 @@ const TRANSACAO_DO_RANQUE = () => `EXISTS (SELECT 1 FROM ${b.PRI()}.parametros_r
 async function somar(f, ctx, p, { devolucao }) {
 	const { cond, params, filiais } = condicoes(f, ctx);
 	cond.push(devolucao ? `T.ENT_SAI = 'E' AND T.TIPO IN ('P', 'D')` : `T.ENT_SAI = 'S' AND T.TIPO = 'V'`);
-	if (p.com_transacoes) cond.push(`${TRANSACAO_DO_RANQUE()}${devolucao ? ` AND T.TIPO = 'D'` : ''}`);
+	// Devoluções pela lista só quando ela tem transações de devolução (senão, todas as devoluções de venda)
+	if (devolucao ? p.devolucoes_da_lista : p.com_transacoes) cond.push(`${TRANSACAO_DO_RANQUE()}${devolucao ? ` AND T.TIPO = 'D'` : ''}`);
 	const frete = p.somar_frete ? ' + MP.FRETE' : '';
 	const chave = f.visao === 'departamento' ? 'IFNULL(CV.DEPARTAMENTO_ID, 0)' : 'CN.VEND1';
 	const valores = devolucao
@@ -159,4 +162,4 @@ async function ranking(f, ctx) {
 	return { filtros: f, parametros: p, linhas, totais: regras.totais(linhas), metas: minimos.size };
 }
 
-module.exports = { lerParametros, lerUsuario, opcoes, ranking, minimosPelasMetas, participantes };
+module.exports = { lerParametros, lerUsuario, opcoes, ranking, minimosPelasMetas, participantes, somar, nomesFaltando };

@@ -40,7 +40,7 @@ describe('parametros', () => {
 	});
 	test('valor mínimo dividido pelo divisor, como o desktop; S/N e tipo', () => {
 		const p = regras.parametros({ DESCONTAR_DEVOLUCOES: 'S', QTDE_CASAS_DECIMAIS: 0, DIVISOR_EXIBICAO_VALORES: 1000, VALOR_MINIMO_VENDA: 50000, EXIBIR_APELIDO_VENDEDOR: 'S', SOMAR_FRETE: 'N', TIPO_VENDA_PROPORCIONAL: 'CADASTRO_METAS' }, true);
-		expect(p).toEqual({ casas_decimais: 0, divisor: 1000, valor_minimo: 50, tipo_minimo: 'CADASTRO_METAS', exibir_apelido: true, descontar_devolucoes: true, somar_frete: false, com_transacoes: true });
+		expect(p).toEqual({ casas_decimais: 0, divisor: 1000, valor_minimo: 50, tipo_minimo: 'CADASTRO_METAS', exibir_apelido: true, descontar_devolucoes: true, somar_frete: false, com_transacoes: true, devolucoes_da_lista: true });
 		expect(regras.parametros({ DIVISOR_EXIBICAO_VALORES: 0, TIPO_VENDA_PROPORCIONAL: 'X' }).divisor).toBe(1);
 	});
 });
