@@ -244,6 +244,7 @@ module.exports = function (app) {
     app.use('/locacao', require('./routes/imobiliaria/locacao'));
     app.use('/contrato_adm_extra', require('./routes/imobiliaria/contrato_adm_extra'));
     app.use('/locacao_extra', require('./routes/imobiliaria/locacao_extra'));
+    app.use('/locacao_historico', require('./routes/imobiliaria/locacao_historico'));
     app.use('/locacao_faturloja', require('./routes/imobiliaria/locacao_faturloja'));
     app.use('/ordem_locacao', require('./routes/imobiliaria/ordem_locacao'));
     app.use('/ordem_repasse', require('./routes/imobiliaria/ordem_repasse'));
