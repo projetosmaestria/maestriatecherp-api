@@ -40,6 +40,7 @@ const PEDIDOS = [
     pedido(9, 109, [titulo(19, 64.9, { baixado: true, saldo: 0 })]),
     pedido(10, 110, [titulo(101, 64.95, { parcela: 1 }), titulo(102, 64.95, { parcela: 2, vencimento: '2026-11-10' })]),
     pedido(11, 111, [], { situacao: 'CA' }),
+    pedido(12, 112, [titulo(112, 159)]),
 ];
 
 function vendas(opcoes = {}) {
@@ -47,7 +48,10 @@ function vendas(opcoes = {}) {
     const grupos = conc.agrupar(comoNoBanco(lido.movimentos));
     if (opcoes.ajustar) opcoes.ajustar(grupos);
     return Object.fromEntries(grupos.map((g) => {
-        const v = conc.classificarVenda(g, { pedidos: PEDIDOS, empresaId: 1, tolerancia: 0.05, titulosManuais: opcoes.manuais || new Map() });
+        const v = conc.classificarVenda(g, {
+            pedidos: opcoes.pedidos || PEDIDOS, empresaId: 1, tolerancia: 0.05, titulosManuais: opcoes.manuais || new Map(),
+            descontoComoDespesa: opcoes.descontoComoDespesa !== false,
+        });
         return [v.numero || v.tipo, v];
     }));
 }
@@ -57,8 +61,8 @@ describe('leitor: relatório do painel em português', () => {
         const r = leitor.lerArquivo(CSV, NOME);
         expect(r.layout).toBe('PT');
         expect(r.numeroConta).toBe('9876543210');
-        expect(r.conferencia).toEqual({ saldoInicial: 1500, creditos: 2440.2, debitos: 888.5, saldoFinal: 3051.7, calculado: 3051.7, confere: true });
-        expect(r.movimentos).toHaveLength(22);
+        expect(r.conferencia).toEqual({ saldoInicial: 1500, creditos: 2549.97, debitos: 888.5, saldoFinal: 3161.47, calculado: 3161.47, confere: true });
+        expect(r.movimentos).toHaveLength(23);
         expect(r.avisos).toEqual([]);
         const desconto = r.movimentos.find((m) => m.pedidoExterno === P(102));
         expect(desconto).toMatchObject({ tipo: 'venda', valorBruto: 159, cupomVendedor: -10, tarifaMarketplace: -19.08, tarifaFrete: -21.45, valorCredito: 108.47, grupo: P(102) });
@@ -78,7 +82,7 @@ describe('leitor: relatório do painel em português', () => {
     });
 
     test('conferência que não fecha vira aviso', () => {
-        const texto = CSV.toString('utf8').replace(',0.00,3051.70,', ',0.00,3000.00,');
+        const texto = CSV.toString('utf8').replace(',0.00,3161.47,', ',0.00,3000.00,');
         const r = leitor.lerArquivo(Buffer.from(texto), NOME);
         expect(r.conferencia.confere).toBe(false);
         expect(r.avisos.join(' ')).toMatch(/não fecha/);
@@ -150,7 +154,7 @@ describe('leitor: relatório do painel em inglês e títulos misturados', () => 
         const r = leitor.lerArquivo(XLSX.write(livro, { type: 'buffer', bookType: 'xlsx' }), NOME.replace('.csv', '.xlsx'));
         expect(r.layout).toBe('PI');
         expect(r.conferencia.confere).toBe(true);
-        expect(r.movimentos).toHaveLength(22);
+        expect(r.movimentos).toHaveLength(23);
     });
 
     test('títulos nos dois idiomas no mesmo cabeçalho são lidos (o idioma com mais títulos decide o formato)', () => {
@@ -196,6 +200,60 @@ describe('situação de cada venda do arquivo', () => {
     test('venda com desconto: baixa pelo bruto + desconto (o valor do título)', () => {
         expect(v[P(102)]).toMatchObject({ situacao: 'CONCILIAVEL', valor_bruto: 159, desconto: -10, valor_titulo: 149, liquido: 108.47 });
         expect(v[P(102)].despesas).toMatchObject({ comissao: 19.08, frete: 21.45 });
+    });
+
+    test('venda com desconto e título pelo preço cheio: o custo de oferecer desconto vira despesa (título a pagar baixado)', () => {
+        const pedidos = PEDIDOS.map((p) => (p.id === 2 ? pedido(2, 102, [titulo(12, 159)]) : p));
+        const cheio = vendas({ pedidos })[P(102)];
+        expect(cheio).toMatchObject({
+            situacao: 'CONCILIAVEL', valor_bruto: 159, desconto: -10, valor_titulo: 159, liquido: 108.47, desconto_como_despesa: true,
+            despesas: { comissao: 19.08, frete: 21.45, cupom: 10 }, total_despesas: 50.53,
+        });
+        expect(cheio.baixas).toEqual([expect.objectContaining({ tituloId: 12, valor: 159, desconto: 0, acrescimo: 0, parcial: false })]);
+        expect(cheio.motivo).toContain('custo de oferecer desconto (R$ 10,00)');
+        // a conta fecha: título − despesas = líquido liberado
+        expect(Math.round((cheio.valor_titulo - cheio.total_despesas) * 100) / 100).toBe(cheio.liquido);
+        // o mesmo caso no arquivo (pedido 112 do demo)
+        expect(v[P(112)]).toMatchObject({ situacao: 'CONCILIAVEL', valor_titulo: 159, liquido: 109.77, despesas: { comissao: 17.88, frete: 21.35, cupom: 10 } });
+        // título já com o desconto continua como antes (sem despesa de desconto)
+        expect(v[P(102)].despesas.cupom).toBeUndefined();
+        expect(v[P(102)].desconto_como_despesa).toBeUndefined();
+    });
+
+    test('título pelo preço cheio sem o plano do custo de desconto: fica em diferença com o aviso', () => {
+        const pedidos = PEDIDOS.map((p) => (p.id === 2 ? pedido(2, 102, [titulo(12, 159)]) : p));
+        const semPlano = vendas({ pedidos, descontoComoDespesa: false })[P(102)];
+        expect(semPlano).toMatchObject({ situacao: 'DIFERENCA', valor_titulo: 149, aviso_parametro: 'cupom' });
+        expect(semPlano.motivo).toContain('Custo de oferecer desconto');
+        expect(semPlano.acoes).toEqual(['aceitar_diferenca', 'vincular', 'ignorar']);
+        // aceita a diferença: baixa 149 com desconto de 10 no título (não lança a despesa)
+        const aceita = vendas({ pedidos, descontoComoDespesa: false, ajustar: (gs) => gs.filter((g) => g.numero === P(102)).forEach((g) => g.movimentos.forEach((m) => { m.aceitarDiferenca = true; })) })[P(102)];
+        expect(aceita).toMatchObject({ situacao: 'CONCILIAVEL', valor_titulo: 149 });
+        expect(aceita.baixas).toEqual([expect.objectContaining({ valor: 149, desconto: 10 })]);
+    });
+
+    test('pendência do plano do custo de desconto na baixa', () => {
+        const pedidos = PEDIDOS.map((p) => (p.id === 2 ? pedido(2, 102, [titulo(12, 159)]) : p));
+        const cheio = vendas({ pedidos })[P(102)];
+        const ok = Object.fromEntries(conc.TIPOS_PARAMETRO.map((t) => [t, { rotulo: t, plano: 1, centro: 0, fornecedor: 2, tipo_pagamento: 3 }]));
+        expect(conc.pendenciasDaBaixa(cheio, { conta_movimento_id: 5 }, ok)).toEqual([]);
+        expect(conc.pendenciasDaBaixa(cheio, { conta_movimento_id: 5 }, { ...ok, cupom: { rotulo: 'cupom', plano: 0, fornecedor: 2, tipo_pagamento: 3 } }))
+            .toEqual(['cupom: plano financeiro']);
+    });
+
+    test('devolução: o reembolso do custo de oferecer desconto é separado no parâmetro do desconto', () => {
+        const linha = (id, tipo, credito, debito, extra = {}) => conc.movimentoDaLinha({
+            ID: id, GRUPO: P(199), TIPO: tipo, DESCRICAO: tipo, DATA_LIBERACAO: '2026-10-20 10:00:00', VALOR_BRUTO: 0, VALOR_CREDITO: credito, VALOR_DEBITO: debito,
+            TARIFA_MARKETPLACE: 0, TARIFA_PARCELAMENTO: 0, TARIFA_FRETE: 0, IMPOSTOS: 0, CUPOM_VENDEDOR: 0, SITUACAO: 'P', TITULOS_VINCULADOS: '', ...extra,
+        });
+        const venda = { movimentos: [
+            linha(1, 'venda', 109.77, 0, { VALOR_BRUTO: 159, TARIFA_MARKETPLACE: -17.88, TARIFA_FRETE: -21.35, CUPOM_VENDEDOR: -10 }),
+            linha(2, 'devolucao', 49.23, 0, { TARIFA_MARKETPLACE: 17.88, TARIFA_FRETE: 21.35, CUPOM_VENDEDOR: 10 }),
+            linha(3, 'reclamacao', 0, 159),
+        ] };
+        expect(conc.lancamentosDaDevolucao(venda).map((x) => [x.natureza, x.parametro, x.valor])).toEqual([
+            ['C', 'venda', 109.77], ['C', 'comissao', 17.88], ['C', 'frete', 21.35], ['C', 'cupom', 10], ['D', 'devolucao', 159],
+        ]);
     });
 
     test('parcelamento sem juros é despesa do vendedor', () => {

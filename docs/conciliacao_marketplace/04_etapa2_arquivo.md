@@ -45,6 +45,14 @@ como `MERCADO_LIVRE` com `MARKETPLACE_CONTA_ID`; título em mais de um lote conf
   tarifas), Outros créditos/débitos, Conciliada, Ignorada. A API devolve as ações possíveis de cada uma e confere de novo ao gravar.
 - **Valores**: valor do título = Σ (bruto + custo de desconto) das linhas "Pagamento"; despesas = −Σ tarifa, −Σ envio,
   −Σ parcelamento, −Σ impostos; o líquido do relatório tem de fechar com (título − despesas) em até R$ 0,01.
+- **Custo de oferecer desconto com título pelo preço cheio** (decisão de 03/12/2026, caso real: pedido ML 2000018877135634
+  da DP, título de R$ 159,00 e custo de R$ 10,00 na coluna E do painel): a escolha é por venda. Se o título vale bruto +
+  desconto, segue a regra acima. Se vale o bruto (o pedido no SAX está pelo preço cheio), o título é baixado pelo bruto e o
+  custo vira título a pagar já baixado com o parâmetro "Custo de oferecer desconto" (tipo `cupom`, vínculo `DESCONTO` no
+  desktop), como as tarifas. Sem o plano desse parâmetro a venda fica em **Diferença** com o aviso (o usuário pode aceitar a
+  diferença como desconto no título). Diferença já aceita pelo usuário não troca de regra. Na DP (arquivo de 03/12/2026):
+  24 vendas com custo de desconto, 9 com o título já descontado, 11 pelo preço cheio, 3 do Full sem título.
+  Na "Conciliar devolução", o reembolso desse custo é separado no mesmo parâmetro.
 - **Devolvida**: há linha de devolução/mediação/chargeback e o líquido pendente do pedido fica em até a tolerância (zero no
   caso real). Só devolução no período (sem a venda) também é "Devolvida". Líquido maior que a tolerância com a venda no período:
   **Devolução parcial** (nada automático; o usuário vincula, lança avulso ou ignora). Movimentos que chegam depois da venda

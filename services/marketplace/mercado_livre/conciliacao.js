@@ -14,7 +14,10 @@ const b = baixa.banco;
  * situação é calculada na hora (classificarVenda, função pura) a partir dos movimentos pendentes, do pedido do SAX e
  * dos títulos; só "Conciliada" (SITUACAO C, com o lote) e "Ignorada" (I) ficam gravadas.
  *
- *   Valor da baixa = bruto + custo de desconto (o que o comprador pagou = valor do título). Tarifa do Mercado Livre /
+ *   Valor da baixa = bruto + custo de desconto (o que o comprador pagou = valor do título). Quando o título do pedido
+ *   está pelo preço cheio (= bruto), o custo de oferecer desconto (coluna E do painel) é a parte do vendedor numa
+ *   campanha: o título é baixado pelo bruto e o custo vira título a pagar já baixado com o parâmetro "cupom" (decisão
+ *   de 03/12/2026; sem o plano, a venda fica em "Diferença" com o aviso). A escolha é por venda. Tarifa do Mercado Livre /
  *   Mercado Pago, custo de envio, parcelamento e impostos viram títulos a pagar já baixados (baixa.gerarPagamentoBaixado),
  *   com fornecedor, plano, centro de custo e tipo de pagamento dos parâmetros por tipo; na conta movimento do Mercado
  *   Pago fica o líquido (crédito da baixa − débitos das despesas). Data = data de liberação.
@@ -64,9 +67,13 @@ const DESPESAS = [
     { tipo: 'parcelamento', campo: 'tarifaParcelamento', desktop: 'TARIFA' },
     { tipo: 'impostos', campo: 'impostos', desktop: 'TARIFA' },
 ];
+// Custo de oferecer desconto: despesa só quando o título está pelo preço cheio (classificarVenda); na devolução, o
+// reembolso dele é separado como o das tarifas
+const DESPESA_CUPOM = { tipo: 'cupom', campo: 'cupomVendedor', desktop: 'DESCONTO' };
+const DESPESAS_LANCADAS = [...DESPESAS, DESPESA_CUPOM];
 const DEVOLUCOES = new Set(['devolucao', 'reclamacao', 'chargeback', 'frete_devolucao']);
 // Tipos que aparecem nos parâmetros da conta (plano, centro, fornecedor, tipo de pagamento)
-const TIPOS_PARAMETRO = ['comissao', 'frete', 'parcelamento', 'impostos', 'venda', 'cobranca', 'credito_avulso', 'devolucao', 'outro'];
+const TIPOS_PARAMETRO = ['comissao', 'frete', 'parcelamento', 'impostos', 'cupom', 'venda', 'cobranca', 'credito_avulso', 'devolucao', 'outro'];
 
 const r2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
 const soma = (lista, f) => r2(lista.reduce((s, x) => s + (Number(f(x)) || 0), 0));
@@ -150,7 +157,7 @@ function lancamentosDaDevolucao(venda) {
             item(m, 'C', 'venda', liquido, 'Venda (liberação do pagamento)');
         } else {
             let resto = liquido;
-            for (const d of DESPESAS) {
+            for (const d of DESPESAS_LANCADAS) {
                 const tarifa = r2(m[d.campo]);
                 if (tarifa > 0 && tarifa <= resto) {
                     item(m, 'C', d.tipo, tarifa, `Reembolso - ${(TIPOS[d.tipo] || TIPOS.outro).rotulo}`);
@@ -186,7 +193,7 @@ function pendenciasDaDevolucao(venda, conta, params) {
  * localizacao.pedidosPorNumero; titulosManuais: Map chave → títulos (localizacao.titulosPorCodigo).
  * Devolve o grupo com situacao, motivo, valores, pedido, títulos, baixas (proposta) e ações.
  */
-function classificarVenda(grupo, { pedidos = [], titulosManuais = new Map(), empresaId, tolerancia = 0.05 } = {}) {
+function classificarVenda(grupo, { pedidos = [], titulosManuais = new Map(), empresaId, tolerancia = 0.05, descontoComoDespesa = true } = {}) {
     const tol = Math.max(0, r2(tolerancia));
     const movs = grupo.movimentos;
     const pendentes = movs.filter((m) => m.situacao === 'P' || m.situacao === 'D');
@@ -256,6 +263,23 @@ function classificarVenda(grupo, { pedidos = [], titulosManuais = new Map(), emp
         const r = casamento.distribuir(v.valorTitulo, titulos, aceitar ? Number.POSITIVE_INFINITY : tol);
         const extra = { pedido, titulos, baixas: r.baixas, diferenca: r.diferenca, valor_aberto: r.valorAberto };
         if (titulos.length && titulos.every((t) => t.baixado || r2(t.saldo) <= 0)) return fim('JA_BAIXADA', 'Os títulos desta venda já estão baixados (baixa feita fora da conciliação): marque como tratada.', extra);
+        const custo = r2(-v.desconto);
+        if (r.situacao !== 'CASADO' && !aceitar && custo > 0) {
+            // Título pelo preço cheio: o custo de oferecer desconto é despesa do vendedor, não abatimento do título
+            const cheio = casamento.distribuir(v.bruto, titulos, tol);
+            if (cheio.situacao === 'CASADO') {
+                const aviso = `O título está pelo preço cheio (R$ ${moedaBr(v.bruto)}): o custo de oferecer desconto (R$ ${moedaBr(custo)}) é do vendedor`;
+                if (!descontoComoDespesa) {
+                    return fim('DIFERENCA', `${aviso}. Para lançá-lo como despesa, preencha o plano de "Custo de oferecer desconto" em Contas e parâmetros; ou aceite a diferença como desconto no título.`,
+                        { ...extra, aviso_parametro: 'cupom' });
+                }
+                const despesas = { ...v.despesas, cupom: custo };
+                return fim('CONCILIAVEL', `Pronta para baixar. ${aviso} e vira título a pagar já pago.${cheio.motivo ? ` ${cheio.motivo}` : ''}`, {
+                    pedido, titulos, baixas: cheio.baixas, diferenca: cheio.diferenca, valor_aberto: cheio.valorAberto,
+                    valor_titulo: v.bruto, despesas, total_despesas: r2(v.totalDespesas + custo), desconto_como_despesa: true,
+                });
+            }
+        }
         if (r.situacao === 'CASADO') {
             const nota = aceitar && r.diferenca ? ` Diferença de R$ ${moedaBr(Math.abs(r.diferenca))} aceita (${r.diferenca > 0 ? 'acréscimo' : 'desconto'}).` : (r.motivo ? ` ${r.motivo}` : '');
             return fim('CONCILIAVEL', `Pronta para baixar.${nota}`, extra);
@@ -322,7 +346,7 @@ async function parametros(conta, t) {
 function pendenciasDaBaixa(venda, conta, params) {
     const faltam = [];
     if (!(Number(conta.conta_movimento_id) > 0)) faltam.push('a conta movimento do Mercado Pago (cadastro da conta)');
-    for (const d of DESPESAS) {
+    for (const d of DESPESAS_LANCADAS) {
         if (!(venda.despesas[d.tipo] > 0)) continue;
         const p = params[d.tipo];
         const n = [];
@@ -382,8 +406,9 @@ async function montarVendas(conta, filtro, t) {
     }
     const tol = await tolerancia(conta, t);
     const params = await parametros(conta, t);
+    const descontoComoDespesa = params.cupom.plano > 0;
     const vendas = grupos.map((g) => {
-        const v = classificarVenda(g, { pedidos, titulosManuais: manuais, empresaId: conta.empresa_id, tolerancia: tol });
+        const v = classificarVenda(g, { pedidos, titulosManuais: manuais, empresaId: conta.empresa_id, tolerancia: tol, descontoComoDespesa });
         if (v.situacao === 'CONCILIAVEL') v.pendencias = pendenciasDaBaixa(v, conta, params);
         else if (v.acoes.includes('conciliar_devolucao')) v.pendencias = pendenciasDaDevolucao(v, conta, params);
         return v;
@@ -593,7 +618,7 @@ async function baixar(conta, { chaves, usuarioId }) {
             }
             await vinculoDesktop(t, { lote, mv: r.lancamento, tipo: 'BAIXA', movimento: mov.id });
             const despesas = [];
-            for (const d of DESPESAS) {
+            for (const d of DESPESAS_LANCADAS) {
                 const valor = v.despesas[d.tipo];
                 if (!(valor > 0)) continue;
                 const p = params[d.tipo];
@@ -892,7 +917,7 @@ async function detalheLote(conta, lote) {
 }
 
 module.exports = {
-    SITUACOES, ACOES, DESPESAS, TIPOS_PARAMETRO, ErroConciliacao,
+    SITUACOES, ACOES, DESPESAS, DESPESA_CUPOM, TIPOS_PARAMETRO, ErroConciliacao,
     movimentoDaLinha, agrupar, valoresDaVenda, classificarVenda, pendenciasDaBaixa, lancamentosDaDevolucao, pendenciasDaDevolucao,
     parametros, tolerancia, montarVendas, listar, importar, baixar, conciliarDevolucao, lancarAvulso, vincular, aceitarDiferenca, ignorar,
     lotes, estornar, detalheLote,

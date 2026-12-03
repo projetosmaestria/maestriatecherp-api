@@ -63,6 +63,7 @@ function linhasRelatorio(datas) {
   mov(P(111), 0, 'reserve_for_dispute', 0, 0, 259.00, 0, -1, '07:55:53', P(111));
   mov(P(111), -31.08, 'Pagamento', -25.55, 0, 259.00, 0, -1, '07:55:56', P(111));
   mov(P(111), 31.08, 'Devolução de dinheiro', 25.55, 0, 0, 0, -1, '07:55:57', P(111));
+  mov(P(112), -17.88, 'Pagamento', -21.35, -10.00, 159.00, 0, -1, '15:15:18', P(112));       // desconto do vendedor com título pelo preço cheio
   // Totais (sem data): líquido creditado = saldo final; o bruto soma o saldo inicial, como no painel
   linhas.push(['', v2(totais.tarifa), '', v2(totais.envio), '', v2(r2(totais.bruto + 1500)), v2(totais.parc), '', '0.00', v2(saldo), '']);
   return [CABECALHO, ...linhas];
@@ -158,6 +159,7 @@ async function gerar(ctx) {
     venda: await plano('Venda de mercadorias no Mercado Livre', 'Venda de mercadorias no balcão'),
     outras: await plano('Outras receitas do Mercado Pago', 'Venda de mercadorias no balcão'),
     devolucao: await plano('Devoluções de vendas do Mercado Livre', 'Tarifas bancárias'),
+    desconto: await plano('Descontos de campanhas do Mercado Livre', 'Tarifas bancárias'),
   };
   const [centro] = await u.sql(`SELECT CODIGO c FROM ${T('principal', 'centro_custo')} WHERE NOME = 'Vendas externas' LIMIT 1`);
   const [tipoPix] = await u.sql(`SELECT CODIGO c FROM ${T('financeiro', 'tip_rece')} WHERE NOME = 'PIX' LIMIT 1`);
@@ -172,6 +174,7 @@ async function gerar(ctx) {
   const PEDIDOS = [
     [101, [200.00]], [102, [149.00]], [103, [300.00]], [104, [120.00]], [105, [250.00]],
     [107, [180.00]], [108, [], true], [109, [64.90], false, true], [110, [64.95, 64.95]], [111, [], false, false, 'CA'],
+    [112, [159.00]],
   ];
   for (const [i, [n, titulos, full, baixado, situacao]] of PEDIDOS.entries()) {
     const cliente = clientes[i % clientes.length];
@@ -202,7 +205,7 @@ async function gerar(ctx) {
   const t = (pl, extra = {}) => ({ plano: pl, centro: centro.c, ...extra });
   await u.api('PUT', `/conciliacao_marketplace/contas/${contaId}/parametros`, {
     tipos: {
-      comissao: t(P.tarifa), frete: t(P.frete), parcelamento: t(P.parcelamento), impostos: t(P.tarifa),
+      comissao: t(P.tarifa), frete: t(P.frete), parcelamento: t(P.parcelamento), impostos: t(P.tarifa), cupom: t(P.desconto),
       venda: t(P.venda, { tipo_pagamento: tipoPix.c }), cobranca: t(P.tarifa), credito_avulso: t(P.outras), devolucao: t(P.devolucao), outro: t(P.outras),
     },
   });
