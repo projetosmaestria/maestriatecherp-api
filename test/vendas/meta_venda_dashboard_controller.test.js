@@ -16,6 +16,7 @@ jest.mock('../../utils/filiais_usuario', () => ({
 jest.mock('../../utils/auditoria', () => ({ registrar: jest.fn() }));
 jest.mock('../../services/vendas/meta_venda', () => ({
 	dashboard: { painel: jest.fn(), notas: jest.fn(), metasDoDashboard: jest.fn() },
+	periodo: { periodo: jest.fn() },
 	catalogo: {},
 }));
 
@@ -80,5 +81,35 @@ describe('dashboard', () => {
 		await controller.dashboardMetas({ query: {}, userId: 7 }, res);
 		expect(res.statusCode).toBe(200);
 		expect(servico.dashboard.metasDoDashboard.mock.calls[0][0]).toMatchObject({ restrito: true, filiaisMeta: ' AND m.LIG_ID_FILIAL IN (0, 1,3)' });
+	});
+});
+
+describe('metas do Dashboard de vendedores (periodo)', () => {
+	beforeEach(() => servico.periodo.periodo.mockReset().mockResolvedValue({ resumo: {} }));
+
+	test('sem 721.01 e sem 393.06: 403 com o caminho do Dashboard de vendedores', async () => {
+		permissoes([]);
+		const res = resposta();
+		await controller.periodo({ query: {}, userId: 7 }, res);
+		expect(res.statusCode).toBe(403);
+		expect(res.corpo).toMatchObject({ permissao: '721.01' });
+		expect(servico.periodo.periodo).not.toHaveBeenCalled();
+	});
+
+	test('só com 721.01: só o próprio vendedor e o próprio departamento', async () => {
+		permissoes(['721.01']);
+		const res = resposta();
+		await controller.periodo({ query: { mes: '11' }, userId: 7 }, res);
+		expect(res.statusCode).toBe(200);
+		expect(servico.periodo.periodo.mock.calls[0][1]).toMatchObject({ usuario: 7, vendedorRestrito: true, departamentoRestrito: true, filiais: ' AND CN.FILIAL IN (1)' });
+	});
+
+	test('393.06 com 017.13: outros vendedores do departamento; com 017.83: todos', async () => {
+		permissoes(['393.06', '017.13']);
+		await controller.periodo({ query: {}, userId: 7 }, resposta());
+		expect(servico.periodo.periodo.mock.calls[0][1]).toMatchObject({ vendedorRestrito: false, departamentoRestrito: true });
+		permissoes(['721.01', '017.83']);
+		await controller.periodo({ query: {}, userId: 7 }, resposta());
+		expect(servico.periodo.periodo.mock.calls[1][1]).toMatchObject({ vendedorRestrito: false, departamentoRestrito: false });
 	});
 });

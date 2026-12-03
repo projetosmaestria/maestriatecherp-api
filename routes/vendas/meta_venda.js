@@ -25,6 +25,12 @@ router.get('/busca/:lista', verificarjwt, (req, res) => {
 	   #swagger.description = 'Busca de vendedores, departamentos (ativos) ou transações (?filial=): texto, offset, limit. Devolve { total, data: [{ codigo, aux, nome, detalhe }] }.' */
 	meta.busca(req, res);
 });
+
+// Metas no Dashboard de vendedores (721.01 ou 393.06): meta e realizado do mês e do ano
+router.get('/periodo', verificarjwt, (req, res) => {
+	meta.periodo(req, res);
+});
+
 router.get('/dashboard/metas', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Metas de vendas']
 	   #swagger.description = 'Metas para o seletor do Dashboard de metas (empresas liberadas; sem a 033.17 só as com meta do próprio vendedor), as mais recentes primeiro, e a vigente hoje em atual. Exige 393.06.' */

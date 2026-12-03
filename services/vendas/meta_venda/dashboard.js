@@ -32,7 +32,7 @@ function transacoesDaMeta(id) {
 const NA_LISTA = () => `EXISTS (SELECT 1 FROM ${b.PRI()}.metas_transacao mt WHERE mt.LIG_ID_META = :meta AND mt.LIG_ID_TRANSACAO = CN.TRANSACAO AND mt.FILIAL_TRANSACAO = CN.FILIAL)`;
 
 /**
- * Condições das notas (vendas ou devoluções). o = { meta, ini, fim, empresa, vendedor, departamento, dia, criterio, devolucao }.
+ * Condições das notas (vendas ou devoluções). o = { meta, ini, fim, empresa, vendedor, vendedores, departamento, dia, criterio, devolucao }.
  * Devolve { sql, params } para o WHERE (apelidos CN = cad_nf, T = transacoes).
  */
 function condicoes(o, filiais = '') {
@@ -50,6 +50,7 @@ function condicoes(o, filiais = '') {
 	}
 	if (o.empresa) { cond.push('CN.FILIAL = :empresa'); params.empresa = o.empresa; }
 	if (o.vendedor) { cond.push('CN.VEND1 = :vendedor'); params.vendedor = o.vendedor; }
+	if (Array.isArray(o.vendedores) && o.vendedores.length) { cond.push('CN.VEND1 IN (:vendedores)'); params.vendedores = o.vendedores; }
 	if (o.departamento !== undefined && o.departamento !== null) {
 		cond.push(`CN.VEND1 IN (SELECT v.CODIGO FROM ${b.PUB()}.cad_vend v WHERE IFNULL(v.DEPARTAMENTO_ID, 0) = :departamento)`);
 		params.departamento = o.departamento;
@@ -235,4 +236,4 @@ async function metasDoDashboard(ctx, hoje = new Date()) {
 	return { atual: vigente ? vigente.codigo : 0, data };
 }
 
-module.exports = { LIMITE_NOTAS, transacoesDaMeta, condicoes, itens, somar, painel, notas, metasDoDashboard };
+module.exports = { LIMITE_NOTAS, transacoesDaMeta, condicoes, itens, somar, nomes, painel, notas, metasDoDashboard };

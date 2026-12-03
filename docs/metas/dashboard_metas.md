@@ -17,7 +17,10 @@ liberada a etapa 1 (serviço na API + conferência com o desktop).
    na linha para ver um vendedor/departamento), notas que compõem o realizado, exportação XLSX/CSV/PDF, tela cheia e
    celular; "Dashboard da meta" no "Mais ações" das metas. Endpoint `GET /meta_venda/dashboard/metas` para o seletor
    (quem tem só a 393.06 não lista metas pela 393.01). No demo: `demo/dados/metas_vendas.js`.
-3. Dashboard de vendedores (`financial/dashboard_sellers`, hoje pelo `/metas` antigo) passa a usar o mesmo cálculo.
+3. **Dashboard de vendedores** (02/12/2026): `sales/dashboard_sellers` passa a usar `GET /meta_venda/periodo` (abaixo)
+   no lugar do `/metas` antigo (marcado como obsoleto) nos números de meta: card Meta, "Realizado da meta" e situação,
+   termômetro, linhas do gráfico do mês, gráfico anual (realizado da meta, faltante, teto e a linha do faturamento) e as
+   colunas Meta, Realizado da meta e % atingido da tabela. Faturamento, clientes, carteira, pedidos e saldo não mudam.
 4. Post da wiki e marcação no artefato da refatoração.
 
 ## Como o desktop calcula
@@ -70,6 +73,15 @@ O desconto **não** é descontado em dobro: `mvto_produtos.TOTAL` é o valor bru
 `GET /meta_venda/:id/dashboard/notas?vendedor=&departamento=&dia=&empresa=` (393.06): notas de venda e de devolução que
 compõem o realizado (até 2.000), com os valores e o efeito no realizado.
 
+`GET /meta_venda/periodo?ano=&mes=&empresa=&vendedores=1,2|-1&departamento=` (721.01 ou 393.06): metas do Dashboard
+de vendedores. A meta de cada vendedor é distribuída pelos dias úteis do período da meta (o mês recebe a parte dos dias
+úteis que caem nele; meta de mês cheio não muda; meta só de fim de semana, pelos dias corridos); o realizado segue as regras
+de cada meta e só conta quem tem meta nela, no período dela, até hoje. Metas ativas e inativas (a dp inativa as metas
+passadas). Devolve `resumo` do mês (como o do Dashboard de metas, com o esperado até hoje pela meta dos dias úteis já
+passados), `vendedores`, `dias` (meta e realizado acumulados), `meses` (meta e realizado de cada mês do ano) e `metas`
+do mês. Travas: sem 017.83, 017.13 ou 001.18 só o próprio vendedor; sem 017.83 só o departamento do usuário (quando
+ele tem um); empresas liberadas. Regras puras em `periodo_regras.js`, testes em `test/vendas/meta_venda_periodo.test.js`.
+
 `GET /meta_venda/dashboard/metas` (393.06): metas para o seletor da tela (até 300, das empresas liberadas ou de todas;
 sem a 033.17, só as que têm meta para o próprio vendedor) e `atual`: a ativa vigente hoje ou, sem ela, a mais recente
 já iniciada.
@@ -113,3 +125,27 @@ empresa + meta) conferidos na dp; sem órfãos nem repetidos. `metas_analise` co
 
 Não alterado (só consulta, será descontinuado): o dashboard do desktop continua com os defeitos acima, então os números
 do SAX Web e do desktop ficam diferentes nas bases medidas. Explicar no post da wiki.
+
+## Conferência do Dashboard de vendedores (02/12/2026, servidor de testes, só leitura)
+
+`node docs/metas/conferencia_periodo.js <base> <ano> [meses]` compara o painel antigo (meta = toda meta que toca o mês,
+inteira; realizado = TOTAL_NF das notas de cliente das transações com GERAR_BI, de todos os vendedores) com o novo.
+
+| Base | Mês | Meta antes | Meta depois | Realizado antes | Realizado depois | % antes | % depois |
+|---|---|---|---|---|---|---|---|
+| aguia | set/2026 | 1.750.000,00 | 1.750.000,00 | 4.114.139,53 | 1.112.315,93 | 235,1% | 63,6% |
+| aguia | out/2026 | 1.750.000,00 | 1.750.000,00 | 3.696.231,39 | 829.505,06 | 211,2% | 47,4% |
+| dp | set/2026 | 5.550.008,00 | 5.550.008,00 | 6.372.138,21 | 4.764.845,09 | 114,8% | 85,9% |
+| dp | out/2026 | 5.210.008,00 | 5.210.008,00 | 6.040.553,10 | 4.702.746,02 | 115,9% | 90,3% |
+| dp | nov/2026 | 5.210.008,00 | 5.210.008,00 | 4.873.741,49 | 4.265.272,92 | 93,5% | 81,9% |
+| zangraf_xkey | set/2026 | 1.682.000,00 | 1.682.000,00 | 1.260.949,38 | 823.385,83 | 75,0% | 49,0% |
+| zangraf_xkey | out/2026 | 1.682.000,00 | 1.682.000,00 | 1.262.131,43 | 818.276,30 | 75,0% | 48,6% |
+| faprint | abr/2026 | 835.000,00 | 835.000,00 | 899.001,07 | 835.637,46 | 107,7% | 100,1% |
+
+- Meta: igual nas quatro bases, porque todas cadastram metas de mês cheio; a diferença aparece só em meta que cruza meses.
+- Realizado depois: o mesmo do Dashboard de metas (tabela acima, ao centavo). A queda vem sobretudo de o painel antigo somar
+  todos os vendedores, com ou sem meta (aguia, out/2026: R$ 2.770.841,52 de 288 notas de vendedores sem meta contra
+  R$ 925.389,87 de quem tem meta), e o TOTAL_NF (IPI, ST e frete); depois, as regras D1–D14.
+- faprint tem metas de R$ 1.765,00 (mai/2026) e R$ 975,00 (jun/2026): parece erro de digitação no cadastro (% acima de 50.000%).
+- Tempo do serviço: 0,3 a 1,9 s (ano inteiro + mês).
+
