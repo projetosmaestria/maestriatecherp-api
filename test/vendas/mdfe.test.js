@@ -99,7 +99,7 @@ describe('exclusão', () => {
 		quando(/FOR UPDATE/, [{ codigo: 1 }, { codigo: 2 }]);
 		await mdfes.excluir('1,2', liberada);
 		expect(deletes()).toEqual([
-			'DELETE FROM cad_mdfe_condutor', 'DELETE FROM cad_mdfe_ciot', 'DELETE FROM cad_mdfe_xml', 'DELETE FROM cad_mdfe_trajeto',
+			'DELETE FROM cad_mdfe_condutor', 'DELETE FROM cad_mdfe_ciot', 'DELETE FROM cad_mdfe_xml', 'DELETE FROM cad_mdfe_trajeto', 'DELETE FROM cad_mdfe_mun_descarga',
 			'DELETE FROM mdfe_seguros', 'DELETE FROM xml_mdfe', 'DELETE FROM cad_mdfe',
 		]);
 	});
