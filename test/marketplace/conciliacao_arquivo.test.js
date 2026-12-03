@@ -39,6 +39,7 @@ const PEDIDOS = [
     pedido(8, 108, [], { fulfillment: true }),
     pedido(9, 109, [titulo(19, 64.9, { baixado: true, saldo: 0 })]),
     pedido(10, 110, [titulo(101, 64.95, { parcela: 1 }), titulo(102, 64.95, { parcela: 2, vencimento: '2026-11-10' })]),
+    pedido(11, 111, [], { situacao: 'CA' }),
 ];
 
 function vendas(opcoes = {}) {
@@ -56,8 +57,8 @@ describe('leitor: relatório do painel em português', () => {
         const r = leitor.lerArquivo(CSV, NOME);
         expect(r.layout).toBe('PT');
         expect(r.numeroConta).toBe('9876543210');
-        expect(r.conferencia).toEqual({ saldoInicial: 1500, creditos: 1922.2, debitos: 370.5, saldoFinal: 3051.7, calculado: 3051.7, confere: true });
-        expect(r.movimentos).toHaveLength(17);
+        expect(r.conferencia).toEqual({ saldoInicial: 1500, creditos: 2440.2, debitos: 888.5, saldoFinal: 3051.7, calculado: 3051.7, confere: true });
+        expect(r.movimentos).toHaveLength(22);
         expect(r.avisos).toEqual([]);
         const desconto = r.movimentos.find((m) => m.pedidoExterno === P(102));
         expect(desconto).toMatchObject({ tipo: 'venda', valorBruto: 159, cupomVendedor: -10, tarifaMarketplace: -19.08, tarifaFrete: -21.45, valorCredito: 108.47, grupo: P(102) });
@@ -149,7 +150,7 @@ describe('leitor: relatório do painel em inglês e títulos misturados', () => 
         const r = leitor.lerArquivo(XLSX.write(livro, { type: 'buffer', bookType: 'xlsx' }), NOME.replace('.csv', '.xlsx'));
         expect(r.layout).toBe('PI');
         expect(r.conferencia.confere).toBe(true);
-        expect(r.movimentos).toHaveLength(17);
+        expect(r.movimentos).toHaveLength(22);
     });
 
     test('títulos nos dois idiomas no mesmo cabeçalho são lidos (o idioma com mais títulos decide o formato)', () => {
@@ -205,6 +206,48 @@ describe('situação de cada venda do arquivo', () => {
         expect(v[P(104)]).toMatchObject({ situacao: 'DEVOLVIDA', liquido: 0 });
         expect(v[P(104)].baixas).toEqual([]);
         expect(v[P(104)].acoes).not.toContain('baixar');
+    });
+
+    test('devolvida com a venda: conciliar devolução lança as linhas do extrato, que se anulam', () => {
+        const d = v[P(104)];
+        expect(d.acoes).toEqual(['conciliar_devolucao', 'avulso', 'ignorar']);
+        expect(d.lancamentos_devolucao.map((x) => [x.natureza, x.parametro, x.valor])).toEqual([
+            ['D', 'devolucao', 120], // mediação
+            ['C', 'venda', 89.7], // liberação da venda (120 − 14,40 − 15,90)
+            ['C', 'comissao', 14.4], // reembolso da tarifa
+            ['C', 'frete', 15.9], // reembolso do frete
+        ]);
+        const saldo = d.lancamentos_devolucao.reduce((s, x) => s + (x.natureza === 'C' ? x.valor : -x.valor), 0);
+        expect(Math.round(saldo * 100) / 100).toBe(0);
+        // pedido faturado com título em aberto: concilia do mesmo jeito e avisa
+        expect(d.aviso).toMatch(/pedido 4 tem título a receber em aberto \(ML-14\)/);
+    });
+
+    test('devolvida de pedido cancelado antes do faturamento (sem título): sem aviso, com o pedido no motivo', () => {
+        const d = v[P(111)];
+        expect(d).toMatchObject({ situacao: 'DEVOLVIDA', liquido: 0, aviso: '', pedido: { id: 11, situacao: 'CA' } });
+        expect(d.motivo).toMatch(/pedido 11 no SAX, cancelado/);
+        expect(d.acoes).toContain('conciliar_devolucao');
+        // como no extrato do Mercado Pago: −259,00, +202,37 e o reembolso (31,08 + 25,55)
+        expect(d.lancamentos_devolucao.map((x) => [x.natureza, x.parametro, x.valor])).toEqual([
+            ['D', 'devolucao', 259], ['C', 'venda', 202.37], ['C', 'comissao', 31.08], ['C', 'frete', 25.55],
+        ]);
+    });
+
+    test('pendências dos parâmetros para conciliar a devolução', () => {
+        const vazio = Object.fromEntries(conc.TIPOS_PARAMETRO.map((t) => [t, { rotulo: t, plano: 0, centro: 0, fornecedor: 0, tipo_pagamento: 0 }]));
+        expect(conc.pendenciasDaDevolucao(v[P(104)], { conta_movimento_id: 0 }, vazio)).toEqual([
+            'a conta movimento do Mercado Pago (cadastro da conta)', 'devolucao: plano financeiro, fornecedor, tipo de pagamento',
+            'venda: plano financeiro', 'comissao: plano financeiro', 'frete: plano financeiro',
+        ]);
+        const ok = Object.fromEntries(conc.TIPOS_PARAMETRO.map((t) => [t, { rotulo: t, plano: 1, centro: 0, fornecedor: 2, tipo_pagamento: 3 }]));
+        expect(conc.pendenciasDaDevolucao(v[P(104)], { conta_movimento_id: 5 }, ok)).toEqual([]);
+    });
+
+    test('só devolução no período (sem a venda): não oferece conciliar devolução', () => {
+        const r = vendas({ ajustar: (gs) => { const g = gs.find((x) => x.numero === P(104)); g.movimentos = g.movimentos.filter((m) => m.tipo !== 'venda'); } });
+        expect(r[P(104)].situacao).toBe('DEVOLVIDA');
+        expect(r[P(104)].acoes).not.toContain('conciliar_devolucao');
     });
 
     test('devolução parcial: pendente para o usuário decidir', () => {

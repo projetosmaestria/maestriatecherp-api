@@ -4,7 +4,8 @@
 //   demo/reserve-release-9876543210-manual-demo.xlsx  (o número da conta no nome é o da conta cadastrada)
 // Casos do arquivo: saldo inicial e totais, venda simples, venda com desconto, com parcelamento, parcelada em 2 títulos,
 // devolvida (mediação + reserve_for_dispute + devolução de dinheiro: líquido zero), devolução parcial, cobrança
-// MELIPAYMENTS, crédito sem referência, venda sem pedido no SAX, diferença de valor, Full sem título e já baixada.
+// MELIPAYMENTS, crédito sem referência, venda sem pedido no SAX, diferença de valor, Full sem título, já baixada e
+// devolvida de pedido cancelado antes do faturamento (sem título: "Conciliar devolução" lança as linhas do extrato).
 // Tudo fictício. Sozinho: node demo/dados/conciliacao_marketplace.js [--limpar]   (com a API demo no ar)
 const fs = require('fs');
 const path = require('path');
@@ -57,6 +58,11 @@ function linhasRelatorio(datas) {
   mov(P(108), -10.79, 'Pagamento', 0, 0, 89.90, 0, -4, '14:22:18', P(108));                   // Full sem título
   mov(P(109), -7.79, 'Pagamento', 0, 0, 64.90, 0, -3, '10:05:41', P(109));                    // já baixada
   mov(P(110), -15.59, 'Pagamento', -18.90, 0, 129.90, 0, -2, '18:43:41', P(110));            // parcelada em 2 títulos
+  mov(P(111), 0, 'Mediação', 0, 0, -259.00, 0, -1, '07:55:53', P(111));                     // devolvida: pedido cancelado sem título
+  mov(P(111), 0, 'reserve_for_dispute', 0, 0, -259.00, 0, -1, '07:55:53', P(111));
+  mov(P(111), 0, 'reserve_for_dispute', 0, 0, 259.00, 0, -1, '07:55:53', P(111));
+  mov(P(111), -31.08, 'Pagamento', -25.55, 0, 259.00, 0, -1, '07:55:56', P(111));
+  mov(P(111), 31.08, 'Devolução de dinheiro', 25.55, 0, 0, 0, -1, '07:55:57', P(111));
   // Totais (sem data): líquido creditado = saldo final; o bruto soma o saldo inicial, como no painel
   linhas.push(['', v2(totais.tarifa), '', v2(totais.envio), '', v2(r2(totais.bruto + 1500)), v2(totais.parc), '', '0.00', v2(saldo), '']);
   return [CABECALHO, ...linhas];
@@ -162,15 +168,15 @@ async function gerar(ctx) {
   const clientes = (await u.sql(`SELECT CODIGO c FROM ${T('publico', 'cad_clie')} ORDER BY CODIGO LIMIT 12`)).map((l) => l.c);
   const cols = (await u.sql("SELECT COLUMN_NAME c FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'cad_nf'", [`${u.PREFIXO}_principal`])).map((x) => x.c);
   let numeroNf = 990100;
-  // [pedido, títulos (valores), full, baixado]
+  // [pedido, títulos (valores), full, baixado, situação]
   const PEDIDOS = [
     [101, [200.00]], [102, [149.00]], [103, [300.00]], [104, [120.00]], [105, [250.00]],
-    [107, [180.00]], [108, [], true], [109, [64.90], false, true], [110, [64.95, 64.95]],
+    [107, [180.00]], [108, [], true], [109, [64.90], false, true], [110, [64.95, 64.95]], [111, [], false, false, 'CA'],
   ];
-  for (const [i, [n, titulos, full, baixado]] of PEDIDOS.entries()) {
+  for (const [i, [n, titulos, full, baixado, situacao]] of PEDIDOS.entries()) {
     const cliente = clientes[i % clientes.length];
     const pedido = await copiar('principal', 'cad_orca', 'CODIGO', pedBase.c, {
-      PEDIDO_PARCEIRO_PRECODE: num(n), MARKETPLACE: 'S', MERCADOLIVRE_FULFILLMENT: full ? 'S' : 'N', FILIAL: empresa, CLIENTE: cliente, SITUACAO: 'FI',
+      PEDIDO_PARCEIRO_PRECODE: num(n), MARKETPLACE: 'S', MERCADOLIVRE_FULFILLMENT: full ? 'S' : 'N', FILIAL: empresa, CLIENTE: cliente, SITUACAO: situacao || 'FI',
     });
     if (!titulos.length) continue;
     const sobreNf = { PEDIDO: pedido, CANCELADA: 'N', FILIAL: empresa };

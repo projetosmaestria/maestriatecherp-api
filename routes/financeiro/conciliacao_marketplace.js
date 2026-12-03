@@ -76,6 +76,12 @@ router.post('/contas/:id/baixar', verificarjwt, (req, res) => {
         /* #swagger.description = `Baixa as vendas conciliáveis num lote (tudo ou nada): título pelo bruto + desconto na data de liberação, na conta do Mercado Pago; tarifa, frete, parcelamento e impostos como títulos a pagar já baixados. Venda em outra situação ou parâmetros faltando: 409 com a lista. Corpo: vendas [chaves]. Permissão 465.02.` */
     etapa2.baixar(req, res);
 });
+router.post('/contas/:id/devolucao', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Concilia as vendas devolvidas com líquido zero num lote (tudo ou nada): lança na conta do Mercado Pago as linhas do extrato — crédito da venda (plano Venda), crédito do reembolso das tarifas (plano de cada tarifa) e débito da devolução ao comprador (título a pagar baixado, plano Devolução) — e grava o pedido do SAX nos movimentos; não baixa título (título em aberto volta em avisos). Outra situação ou parâmetros faltando: 409 com a lista. Corpo: vendas [chaves]. Permissão 465.02.` */
+    etapa2.devolucao(req, res);
+});
 router.post('/contas/:id/avulso', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */

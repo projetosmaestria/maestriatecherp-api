@@ -18,7 +18,10 @@ const b = baixa.banco;
  *   Mercado Pago, custo de envio, parcelamento e impostos viram títulos a pagar já baixados (baixa.gerarPagamentoBaixado),
  *   com fornecedor, plano, centro de custo e tipo de pagamento dos parâmetros por tipo; na conta movimento do Mercado
  *   Pago fica o líquido (crédito da baixa − débitos das despesas). Data = data de liberação.
- *   Venda devolvida (mediação/devolução no mesmo pedido, líquido zero): não baixa nem lança tarifas.
+ *   Venda devolvida (mediação/devolução no mesmo pedido, líquido zero): não baixa o título. "Conciliar devolução"
+ *   (decisões de 03/12/2026) lança na conta do Mercado Pago as linhas do extrato — crédito da venda (plano Venda),
+ *   crédito do reembolso das tarifas (plano de cada tarifa) e débito da devolução ao comprador (título a pagar baixado,
+ *   plano Devolução) —, que se anulam, e grava o pedido do SAX nos movimentos; título do pedido em aberto só é avisado.
  *   Devolução parcial, venda sem pedido, linhas sem pedido: pendentes para o usuário decidir (vincular a títulos,
  *   lançamento avulso ou ignorar).
  *
@@ -45,7 +48,7 @@ const ACOES = {
     CONCILIAVEL: ['baixar', 'ignorar', 'vincular'],
     DIFERENCA: ['aceitar_diferenca', 'vincular', 'ignorar'],
     SEM_PEDIDO: ['vincular', 'avulso', 'ignorar'],
-    DEVOLVIDA: ['avulso', 'ignorar'],
+    DEVOLVIDA: ['avulso', 'ignorar'], // com a venda e o líquido zero também 'conciliar_devolucao' (classificarVenda)
     DEVOLUCAO_PARCIAL: ['avulso', 'vincular', 'ignorar'],
     JA_BAIXADA: ['ignorar'],
     VERIFICAR: ['vincular', 'avulso', 'ignorar'],
@@ -119,6 +122,65 @@ function valoresDaVenda(pendentes) {
     };
 }
 
+const pendente = (m) => m.situacao === 'P' || m.situacao === 'D';
+
+/**
+ * Lançamentos da venda devolvida com líquido zero na conta do Mercado Pago (função pura), um por linha do extrato:
+ *   - liberação da venda: crédito do líquido liberado, parâmetro "venda";
+ *   - devolução de dinheiro (reembolso de tarifa e frete): crédito separado por tarifa (parâmetro de cada uma); o que
+ *     sobrar, parâmetro "devolucao";
+ *   - mediação/reclamação/devolução com débito: débito, parâmetro "devolucao" (título a pagar baixado);
+ *   - reservas de disputa (entram e saem sem aparecer no extrato): só o saldo delas, se sobrar, como devolução.
+ * → [{ movimento, data, natureza: 'C'|'D', parametro, valor, texto }]
+ */
+function lancamentosDaDevolucao(venda) {
+    const itens = [];
+    let reserva = 0;
+    let reservaMov = null;
+    const item = (m, natureza, parametro, valor, texto) => itens.push({ movimento: m.id, data: String(m.data || '').slice(0, 10), natureza, parametro, valor: r2(valor), texto });
+    for (const m of venda.movimentos.filter(pendente)) {
+        const liquido = r2(m.valorCredito - m.valorDebito);
+        if (!liquido) continue;
+        if (m.tipo === 'reserva') {
+            reserva = r2(reserva + liquido);
+            reservaMov = reservaMov || m;
+        } else if (liquido < 0) {
+            item(m, 'D', 'devolucao', -liquido, `Devolução ao comprador (${m.descricao || (TIPOS[m.tipo] || TIPOS.devolucao).rotulo})`);
+        } else if (m.tipo === 'venda') {
+            item(m, 'C', 'venda', liquido, 'Venda (liberação do pagamento)');
+        } else {
+            let resto = liquido;
+            for (const d of DESPESAS) {
+                const tarifa = r2(m[d.campo]);
+                if (tarifa > 0 && tarifa <= resto) {
+                    item(m, 'C', d.tipo, tarifa, `Reembolso - ${(TIPOS[d.tipo] || TIPOS.outro).rotulo}`);
+                    resto = r2(resto - tarifa);
+                }
+            }
+            if (resto > 0) item(m, 'C', 'devolucao', resto, 'Reembolso da devolução');
+        }
+    }
+    if (reserva) item(reservaMov, reserva > 0 ? 'C' : 'D', 'devolucao', Math.abs(reserva), 'Reserva de disputa');
+    return itens;
+}
+
+/** O que falta nos parâmetros para conciliar a devolução (lista de textos; vazia = pode conciliar). */
+function pendenciasDaDevolucao(venda, conta, params) {
+    const faltam = [];
+    if (!(Number(conta.conta_movimento_id) > 0)) faltam.push('a conta movimento do Mercado Pago (cadastro da conta)');
+    const usados = new Map();
+    for (const x of venda.lancamentos_devolucao || []) usados.set(x.parametro, usados.get(x.parametro) || x.natureza === 'D');
+    for (const [tipo, debito] of usados) {
+        const p = params[tipo];
+        const n = [];
+        if (!p.plano) n.push('plano financeiro');
+        if (debito && !p.fornecedor) n.push('fornecedor');
+        if (debito && !p.tipo_pagamento) n.push('tipo de pagamento');
+        if (n.length) faltam.push(`${p.rotulo}: ${n.join(', ')}`);
+    }
+    return faltam;
+}
+
 /**
  * Situação de uma venda (função pura). grupo: { chave, numero, movimentos }; pedidos: saída de
  * localizacao.pedidosPorNumero; titulosManuais: Map chave → títulos (localizacao.titulosPorCodigo).
@@ -148,7 +210,7 @@ function classificarVenda(grupo, { pedidos = [], titulosManuais = new Map(), emp
         vinculo_manual: movs.some((m) => m.titulosVinculados.length), aceitar_diferenca: pendentes.some((m) => m.aceitarDiferenca),
         lotes: [...new Set(conciliados.map((m) => m.loteId).filter(Boolean))], motivo: '',
     };
-    const fim = (situacao, motivo, extra = {}) => ({ ...saida, ...extra, situacao, situacao_texto: SITUACOES[situacao], motivo, acoes: ACOES[situacao] || [] });
+    const fim = (situacao, motivo, extra = {}) => ({ ...saida, ...extra, situacao, situacao_texto: SITUACOES[situacao], motivo, acoes: extra.acoes || ACOES[situacao] || [] });
 
     if (!pendentes.length) {
         if (conciliados.length) return fim('CONCILIADA', `Conciliada no lote ${saida.lotes.join(', ')}.`);
@@ -168,7 +230,17 @@ function classificarVenda(grupo, { pedidos = [], titulosManuais = new Map(), emp
         return fim('OUTROS', motivo);
     }
     if (temDevolucao) {
-        if (Math.abs(v.liquido) <= tol) return fim('DEVOLVIDA', 'A venda foi devolvida (o líquido do pedido no Mercado Pago é zero): o título não é baixado e as tarifas não são lançadas. Trate a devolução ou o cancelamento no SAX.');
+        if (Math.abs(v.liquido) <= tol) {
+            const lancamentos = v.vendas.length ? lancamentosDaDevolucao(grupo) : [];
+            if (!lancamentos.length) return fim('DEVOLVIDA', 'A venda foi devolvida (o líquido do pedido no Mercado Pago é zero): o título não é baixado e as tarifas não são lançadas. Trate a devolução ou o cancelamento no SAX.');
+            const abertos = (saida.titulos || []).filter((x) => !x.baixado && r2(x.saldo ?? x.valor) > 0);
+            const aviso = abertos.length
+                ? `O pedido ${saida.pedido.id} tem título a receber em aberto (${abertos.map((x) => x.documento || x.id).join(', ')}): faça a devolução ou o cancelamento no SAX.`
+                : '';
+            const doPedido = saida.pedido ? ` (pedido ${saida.pedido.id} no SAX${String(saida.pedido.situacao || '').toUpperCase() === 'CA' ? ', cancelado' : ''})` : '';
+            return fim('DEVOLVIDA', `A venda foi devolvida${doPedido}: o líquido no Mercado Pago é zero e o título não é baixado. "Conciliar devolução" lança na conta do Mercado Pago a venda, o reembolso das tarifas e a devolução ao comprador, como no extrato.${aviso ? ` ${aviso}` : ''}`,
+                { acoes: ['conciliar_devolucao', ...ACOES.DEVOLVIDA], lancamentos_devolucao: lancamentos, aviso });
+        }
         if (!v.vendas.length) return fim('DEVOLVIDA', `Só há devolução deste pedido no período (líquido de R$ ${moedaBr(v.liquido)}): trate a devolução no SAX ou lance o valor como avulso.`);
         return fim('DEVOLUCAO_PARCIAL', `Devolução parcial: o comprador recebeu parte do dinheiro de volta (líquido de R$ ${moedaBr(v.liquido)}). Nada é baixado automaticamente: vincule a títulos, lance como avulso ou ignore.`);
     }
@@ -313,6 +385,7 @@ async function montarVendas(conta, filtro, t) {
     const vendas = grupos.map((g) => {
         const v = classificarVenda(g, { pedidos, titulosManuais: manuais, empresaId: conta.empresa_id, tolerancia: tol });
         if (v.situacao === 'CONCILIAVEL') v.pendencias = pendenciasDaBaixa(v, conta, params);
+        else if (v.acoes.includes('conciliar_devolucao')) v.pendencias = pendenciasDaDevolucao(v, conta, params);
         return v;
     });
     return { vendas, tolerancia: tol, parametros: params };
@@ -541,6 +614,62 @@ async function baixar(conta, { chaves, usuarioId }) {
     }));
 }
 
+/**
+ * Concilia as vendas devolvidas com líquido zero (decisões de 03/12/2026), tudo ou nada num lote: as linhas do extrato
+ * (lancamentosDaDevolucao) entram na conta do Mercado Pago — créditos como receita conciliada, débitos como título a
+ * pagar já baixado — e os movimentos ficam conciliados com o pedido do SAX. Nada é baixado: título do pedido em aberto
+ * volta em "avisos" para a devolução ou o cancelamento no SAX. O estorno do lote desfaz tudo.
+ */
+async function conciliarDevolucao(conta, { chaves, usuarioId }) {
+    return b.comTravaCodBaixa(() => b.emTransacao(null, async (t) => {
+        const { vendas, params } = await vendasNaTransacao(conta, chaves, t);
+        const erros = [];
+        for (const v of vendas) {
+            if (!v.acoes.includes('conciliar_devolucao')) erros.push(`${v.numero || v.chave}: ${v.situacao_texto} — só a venda devolvida com líquido zero é conciliada como devolução.`);
+            else {
+                const p = pendenciasDaDevolucao(v, conta, params);
+                if (p.length) erros.push(`${v.numero || v.chave}: falta nos parâmetros ${p.join('; ')}`);
+            }
+        }
+        if (erros.length) throw new ErroConciliacao(409, `Nenhuma devolução foi conciliada. Resolva antes:<br>${erros.slice(0, 20).join('<br>')}${erros.length > 20 ? `<br>… e mais ${erros.length - 20}` : ''}`, { erros });
+
+        const lote = await inserirLote(t, conta, params, { usuarioId });
+        const contaMov = Number(conta.conta_movimento_id);
+        const feitos = [];
+        for (const v of vendas) {
+            const doPedido = v.pedido ? ` (pedido SAX ${v.pedido.id})` : '';
+            const lancamentos = [];
+            for (const x of v.lancamentos_devolucao) {
+                const p = params[x.parametro];
+                const data = x.data || dataDe(v);
+                const texto = `${x.texto} - ${historicoVenda(v)}${doPedido}`;
+                const historico = `${texto} - conciliação marketplace (lote ${lote})`;
+                if (x.natureza === 'C') {
+                    await conferirCodigos(t, { plano: p.plano, centro: p.centro }, { plano: true });
+                    const mv = await baixa.conta.lancar(t, { conta: contaMov, tipo: 'C', valor: x.valor, plano: p.plano, centro: p.centro, data, conciliacao: data, historico, extras: { COMPETENCIA: b.competencia(data), LANCAMENTO_DIRETO: 'S' } });
+                    await registrarLancamento(t, { lote, conta, grupo: v.chave, movimento: x.movimento, tipo: 'RECEITA', despesaTipo: x.parametro, mv, valor: x.valor, usuarioId });
+                    await vinculoDesktop(t, { lote, mv, tipo: x.parametro === 'comissao' ? 'COMISSAO_RESSARCIMENTO' : 'RESSARCIMENTO', movimento: x.movimento });
+                    lancamentos.push({ ...x, lancamento: mv });
+                } else {
+                    await conferirCodigos(t, { plano: p.plano, centro: p.centro, fornecedor: p.fornecedor, tipoPagamento: p.tipo_pagamento }, { plano: true, fornecedor: true, tipoPagamento: true });
+                    const codigo = await baixa.gerarPagamentoBaixado(t, [], {
+                        data, dataLancamento: data, valor: x.valor, plano: p.plano, centro: p.centro, filial: conta.empresa_id, fornecedor: p.fornecedor,
+                        conta: contaMov, tipoPagamento: p.tipo_pagamento, documento: String(v.numero).slice(-20), historico: texto, historicoLancamento: historico,
+                    });
+                    const [vinc] = await baixa.titulo.vinculosConta(t, 'P', codigo);
+                    await registrarLancamento(t, { lote, conta, grupo: v.chave, movimento: x.movimento, tipo: 'DESPESA', despesaTipo: x.parametro, pagar: codigo, mv: vinc ? vinc.lancamento : null, valor: x.valor, usuarioId });
+                    await vinculoDesktop(t, { lote, mv: vinc && vinc.lancamento, tipo: 'DEVOLUCAO', movimento: x.movimento });
+                    lancamentos.push({ ...x, conta_pagar: codigo });
+                }
+            }
+            await marcarConciliados(t, v, { lote, usuarioId, pedidoId: v.pedido ? v.pedido.id : null });
+            feitos.push({ chave: v.chave, numero: v.numero, pedido: v.pedido ? v.pedido.id : null, lancamentos, aviso: v.aviso || '' });
+        }
+        const soma = (natureza) => r2(feitos.reduce((s, f) => s + f.lancamentos.filter((x) => x.natureza === natureza).reduce((s2, x) => s2 + x.valor, 0), 0));
+        return { lote, vendas: feitos, creditos: soma('C'), debitos: soma('D'), avisos: feitos.map((f) => f.aviso).filter(Boolean) };
+    }));
+}
+
 /** Confere os códigos informados (422 com a lista). */
 async function conferirCodigos(t, { plano, centro, fornecedor, tipoPagamento, contaSaque }, exigir) {
     const erros = [];
@@ -764,7 +893,7 @@ async function detalheLote(conta, lote) {
 
 module.exports = {
     SITUACOES, ACOES, DESPESAS, TIPOS_PARAMETRO, ErroConciliacao,
-    movimentoDaLinha, agrupar, valoresDaVenda, classificarVenda, pendenciasDaBaixa,
-    parametros, tolerancia, montarVendas, listar, importar, baixar, lancarAvulso, vincular, aceitarDiferenca, ignorar,
+    movimentoDaLinha, agrupar, valoresDaVenda, classificarVenda, pendenciasDaBaixa, lancamentosDaDevolucao, pendenciasDaDevolucao,
+    parametros, tolerancia, montarVendas, listar, importar, baixar, conciliarDevolucao, lancarAvulso, vincular, aceitarDiferenca, ignorar,
     lotes, estornar, detalheLote,
 };
