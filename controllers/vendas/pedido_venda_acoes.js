@@ -127,7 +127,7 @@ async function anexarPdfEmail(r) {
 /** GET /pedidos_venda/parametros */
 module.exports.parametros = async function (req, res) {
 	try {
-		res.json(await regrasVenda.regrasTela(req));
+		res.json(await regrasVenda.regrasTela(req, req.query.filial));
 	} catch (erro) {
 		console.error('Erro ao ler parâmetros de vendas:', erro);
 		res.status(500).json({ message: 'Erro ao ler os parâmetros de vendas.' });

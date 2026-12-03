@@ -152,6 +152,7 @@ const VENDAS_COMPRAS_EMPRESA = {
 const SO_DESKTOP_VENDAS = ' (Só no SAX desktop: a tela de vendas do SAX Web não tem este campo.)';
 const VENDAS_SISTEMA = {
 	PERMISSAO_FILIAL_SETOR: { tipo: 'lista', opcoes: { FILIAL: 'Só empresas liberadas', SETOR: 'Empresa e setor liberados (setor obrigatório)', FILIAL_E_SETOR: 'Empresa e setor liberados', FILIAL_OU_SETOR: 'Empresa ou setor liberado' }, rotulo: 'Quem vê os orçamentos, OS e pedidos', ajuda: 'Para quem não é supervisor. No SAX Web vale sempre a empresa liberada em Liberação de filial; com as opções de setor, o colaborador vê só os registros dos setores liberados a ele. No SAX desktop, "Empresa ou setor liberado" também mostra registros de outras empresas pelo setor. Registros sem empresa ou sem setor aparecem para todos.' },
+	SETOR_ESTOQU_FILIAL_SELECIONADA: { ...SN, rotulo: 'Setor de estoque só da empresa do orçamento', ajuda: 'Com "Sim", a busca do setor de estoque no orçamento, na ordem de serviço e no pedido mostra só os setores da empresa escolhida (quem tem a permissão Setores > "Selecionar setor de filial distinta da venda/faturamento", 050.08, vê todos). Com "Não", mostra os setores de todas as empresas liberadas ao usuário. Vale no SAX desktop e no SAX Web.' },
 	TIPO_PEDIDO_PADRAO_ID: { tipo: 'numero', min: 0, max: 99999, rotulo: 'Tipo de pedido padrão (código)', ajuda: 'Tipo de pedido que já vem preenchido em um orçamento novo. Zero = nenhum.' },
 	TIPO_PEDIDO_OBRIGATORIO: { ...SN, rotulo: 'Exigir tipo de pedido', ajuda: 'O orçamento só é gravado com o tipo de pedido informado.' },
 	EXIGIR_CONTATO: { ...SN, rotulo: 'Exigir contato no orçamento', ajuda: 'O orçamento só é gravado com o nome do contato preenchido.' },
@@ -180,8 +181,8 @@ const VENDAS_SISTEMA = {
 const VENDAS_EMPRESA = {
 	DIAS_VALIDADE_ORCAMENTO: { tipo: 'numero', min: 0, max: 365, rotulo: 'Validade do orçamento (dias)', ajuda: 'A validade do orçamento novo é a data de cadastro mais estes dias. Zero = sem validade.' },
 	CENTRO_CUSTO_OBRIGATORIO: { ...SN, rotulo: 'Centro de custo obrigatório', ajuda: 'O orçamento (não a OS) e os títulos a pagar e a receber só são gravados com o centro de custo informado, nesta empresa.' },
-	PROJETO_OBRIGATORIO: { ...SN, rotulo: 'Projeto obrigatório no orçamento', ajuda: `O orçamento só é gravado com um projeto.${SO_DESKTOP_VENDAS}` },
-	ATIVIDADE_OBRIGATORIA: { ...SN, rotulo: 'Atividade obrigatória no orçamento', ajuda: `O orçamento só é gravado com uma atividade do projeto.${SO_DESKTOP_VENDAS}` },
+	PROJETO_OBRIGATORIO: { ...SN, rotulo: 'Projeto obrigatório no orçamento', ajuda: 'O orçamento desta empresa só é gravado com um projeto (não vale para ordem de serviço nem contrato). Só com o módulo Projetos liberado. Vale no SAX desktop e no SAX Web.' },
+	ATIVIDADE_OBRIGATORIA: { ...SN, rotulo: 'Atividade obrigatória no orçamento', ajuda: 'O orçamento desta empresa só é gravado com uma atividade do projeto (não vale para ordem de serviço nem contrato). Só com o módulo Projetos liberado. Vale no SAX desktop e no SAX Web.' },
 	CLIENTE_PADRAO: { tipo: 'numero', min: 0, max: 99999999, rotulo: 'Cliente padrão (código)', ajuda: 'Cliente que já vem no orçamento novo e no lançamento novo de Financeiro > Clientes > Créditos de clientes. Zero = nenhum.' },
 	TABELA_PRECO_PADRAO_ID: { tipo: 'numero', min: 0, max: 99999, rotulo: 'Tabela de preços padrão (código)', ajuda: 'Tabela de preços usada no orçamento novo sem tabela.' },
 	VER_CLIENTE_INATIVO: { ...SN, rotulo: 'Bloquear cliente inativo', ajuda: 'Não deixa usar cliente inativo no orçamento ("Este Cliente está Inativo!").' },
