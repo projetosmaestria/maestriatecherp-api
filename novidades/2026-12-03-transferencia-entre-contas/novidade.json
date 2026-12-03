@@ -1,0 +1,9 @@
+{
+  "titulo": "Transferência entre contas no SAX Web",
+  "descricao": "Agora dá para transferir valores entre contas movimento pelo SAX Web: escolha a conta de origem e a de destino (com os saldos e como ficam depois), o valor, a data, o plano financeiro e, se quiser, o centro de custo, um histórico e se a transferência já entra conciliada. Os saldos das duas contas são acertados juntos e o recibo sai em PDF.\nOnde fica: Financeiro > Transferência entre contas.\nPara caixa/balcão, use as transferências do Resumo de caixa.",
+  "modulo": 3,
+  "data_inicio": "2026-12-03",
+  "data_fim": "2027-01-02",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-transferencia-entre-contas/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

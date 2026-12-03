@@ -169,6 +169,7 @@ module.exports = function (app) {
     app.use('/agrupamento_titulos', require('./routes/financeiro/agrupamento_titulos.js'));
     app.use('/recalculo', require('./routes/financeiro/recalculos.js'));
     app.use('/recibo_avulso', require('./routes/financeiro/recibo_avulso.js'));
+    app.use('/transferencia_contas', require('./routes/financeiro/transferencia_contas.js'));
     app.use('/emprestimo', require('./routes/financeiro/emprestimo.js'));
 
     //parâmetro
