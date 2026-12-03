@@ -6,7 +6,9 @@
 //   - pedido faturado em parte (FP): o pedido tem o dobro da quantidade da nota, que leva metade da comissão;
 //   - pedido com a comissão da nota já paga (não muda ao gerar);
 //   - pedido baixado à mão (BM), sem nota;
-//   - pedido sem vendedor gravado (vend_orca vazio), que o gerador pula.
+//   - pedido de integração (código externo) sem vendedor gravado (vend_orca vazio), que o gerador pula ("Sem vendedor");
+//   - pedido gravado pela web antes da lista de vendedores (vend_orca vazio, sem código externo): o gerador cria a lista com
+//     o vendedor do pedido (decisão 12, item 9).
 // Liga o parâmetro "Comissão calculada sobre" = pedido (COMIS_ORC = S), que mostra o seletor Pedidos/Faturamentos.
 // Reexecutável: apaga e recria o que gerou (pedidos e linhas com SINCRONIZADO = 9).
 // Rodar sozinho: node demo/dados/comissoes_pedido.js — depois de comissoes.js e faturamento_acoes.js.
@@ -59,12 +61,12 @@ async function gerar(ctx = { contagem: {}, avisos: [] }) {
 
   const pedidos = [];
   /** Pedido com os itens da nota (fator = quantas vezes a quantidade da nota o pedido tem). */
-  async function novoPedido({ nota = null, cliente, situacao, baixa, vendedor, fator = 1 }) {
+  async function novoPedido({ nota = null, cliente, situacao, baixa, vendedor, fator = 1, lista = true, externo = 0 }) {
     const cab = { ...modelo };
     delete cab.CODIGO;
     Object.assign(cab, {
       CLIENTE: cliente, VENDEDOR: vendedor || modelo.VENDEDOR, SITUACAO: situacao, SINCRONIZADO: MARCA, DATA_BAIXA: baixa, HORA_BAIXA: '10:00:00',
-      DATA_PEDIDO: mes(1), DATA_APROV: mes(1), LOTE_PED: 0,
+      DATA_PEDIDO: mes(1), DATA_APROV: mes(1), LOTE_PED: 0, COD_EXTERNO: externo,
     });
     const codigo = await u.inserir('principal', 'cad_orca', [cab]);
     const itens = nota
@@ -94,7 +96,7 @@ async function gerar(ctx = { contagem: {}, avisos: [] }) {
     })));
     const parcelas = [{ id: idParcela, seq: 1, valor: metade }, { id: idParcela + 1, seq: 2, valor: r2(total - metade) }];
     if (nota) await u.inserir('principal', 'pedidos_nf', [{ PEDIDO: codigo, NF: nota, COMP_VEND: 'V' }]);
-    if (vendedor) {
+    if (vendedor && lista) {
       await u.inserir('principal', 'vend_orca', [{ ORCAMENTO: codigo, VENDEDOR: vendedor, SEQ: 1, BASE_PROD: 0, BASE_SERV: 0, COMIS_PROD: 0, COMIS_SERV: 0, COMISSIONADO: 'S', SINCRONIZADO: MARCA }]);
       // O faturamento do desktop leva o vendedor do pedido para a nota
       if (nota) {
@@ -138,7 +140,8 @@ async function gerar(ctx = { contagem: {}, avisos: [] }) {
   const p4 = await novoPedido({ nota: n4.nota, cliente: n4.cliente, situacao: 'FI', baixa: baixa(1), vendedor: PATRICIA });
   await gravarComissao(p4, { vendedor: PATRICIA, percentual: 5, nota: n4.nota, paga: true });
   await novoPedido({ cliente: n5.cliente, situacao: 'BM', baixa: baixa(7), vendedor: CARLA });
-  await novoPedido({ nota: n5.nota, cliente: n5.cliente, situacao: 'FI', baixa: baixa(8), vendedor: 0 });
+  await novoPedido({ nota: n5.nota, cliente: n5.cliente, situacao: 'FI', baixa: baixa(8), vendedor: 0, externo: 100231 });
+  await novoPedido({ cliente: n2.cliente, situacao: 'BM', baixa: baixa(9), vendedor: CARLA, lista: false });
 
   // Comissão calculada sobre o pedido (Parâmetros do sistema): mostra o seletor Pedidos/Faturamentos no gerador
   await u.sql(`UPDATE ${T('principal', 'parametros')} SET COMIS_ORC = 'S'`);

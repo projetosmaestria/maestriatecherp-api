@@ -132,4 +132,4 @@ Itens com comissão zero aparecem com base diferente (o desktop gravava a base m
 ## 9. Pendências
 
 - Quem confere os valores da rolmar2015 no teste dourado.
-- Decisão 12 (etapa separada): a gravação do pedido pela web e pelo aplicativo passar a gravar `vend_orca` e a comissão do pedido.
+- Decisão 12 (etapa separada): a gravação do pedido pela web e pelo aplicativo passar a gravar `vend_orca` e a comissão do pedido. Levantamento e decisões de 03/12/2026 em `gravacao_pedido.md`.

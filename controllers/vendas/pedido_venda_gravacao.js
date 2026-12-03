@@ -17,6 +17,7 @@ const codigosFiscais = require('../../services/fiscal/tributacao/codigos');
 const pedidoVersao = require('../../services/vendas/pedido_versao');
 const anexosVenda = require('../../services/vendas/anexos_venda');
 const custoItem = require('../../services/vendas/custo_item_venda');
+const vendedoresPedido = require('../../services/vendas/comissao_motor/pedido_vendedores');
 
 /*
  * Gravação do formulário de Vendas (orçamento, ordem de serviço e pedido) do SAX Web:
@@ -35,7 +36,10 @@ const custoItem = require('../../services/vendas/custo_item_venda');
  * (FOR UPDATE): diferente = 409 { codigo: 'alterado' } (outra pessoa alterou) ou { codigo: 'situacao' } (mudou de
  * situação, ex.: aprovado e virou pedido), sem gravar nada. Sem `versao` no corpo, como antes.
  *
- * Tudo numa transação (cad_orca + pro_orca + ser_orca + par_orca), com o usuário logado, auditoria e log_status.
+ * Tudo numa transação (cad_orca + pro_orca + ser_orca + par_orca + vend_orca), com o usuário logado, auditoria e log_status.
+ * Vendedores do pedido (vend_orca) sempre, como o desktop; com a comissão sobre o pedido (COMIS_ORC = S), a comissão dos
+ * itens é calculada logo depois, fora da transação: se falhar, o registro fica gravado e a resposta avisa (decisão 12 do
+ * Gerador sobre pedido, docs/comissoes/gravacao_pedido.md; services/vendas/comissao_motor/pedido_vendedores.js).
  * Só entram as colunas listadas aqui (e que existem no banco do cliente). Os totais são recalculados como o desktop:
  * TOTAL_PRODUTOS/TOTAL_SERVICOS = soma bruta dos itens, DESC_PROD/DESC_SERV = soma dos descontos dos itens (o desconto
  * geral da tela é rateado nos itens), TOTAL_LIQ = bruto - desconto; as parcelas precisam fechar com o total geral.
@@ -736,6 +740,7 @@ module.exports.criar = async function (req, res) {
 			if (parcelas.length) await gravarParcelas(id, parcelas, transaction, erros);
 			if (erros.length) throw Object.assign(new Error('validacao'), { erros });
 			await gravarImpostosItens(id, imp, transaction);
+			await vendedoresPedido.gravarVendedores(transaction, { codigo: id, vendedor: cab.VENDEDOR, cliente: cab.CLIENTE, usuario, novo: true });
 			avisosImpostos = imp.avisos;
 			if (statusValido) await registrarStatus(id, status, statusValido.d, usuario, quando, transaction, origem.computador);
 			return id;
@@ -747,6 +752,7 @@ module.exports.criar = async function (req, res) {
 		if (codigo.erros) return erro422(res, codigo.erros, finalizar ? 'finalizar' : 'salvar');
 		if (codigo.autorizacao) return precosVenda.pedirAutorizacao(res, codigo.autorizacao);
 		const textosDesc = precosVenda.textosDescontoVendedor(descVendedor);
+		const avisoComissao = await comissaoDoPedido(codigo, finalizar);
 
 		const depois = await resumoParaLog(codigo);
 		await auditoria.registrar(req, {
@@ -756,7 +762,7 @@ module.exports.criar = async function (req, res) {
 		const nome = contrato ? 'Contrato' : finalizar ? 'Pedido' : (os ? 'Ordem de serviço' : 'Orçamento');
 		// VERIFICA_ORCAMENTO_ABERTO: só informa os outros orçamentos/pedidos em aberto do cliente
 		const avisoAberto = await regrasVenda.avisoOrcamentoAberto(req, cab.CLIENTE, codigo).catch(() => '');
-		const aviso = [avisoAberto, textosDesc.aviso].filter(Boolean).join(' ');
+		const aviso = [avisoAberto, textosDesc.aviso, avisoComissao].filter(Boolean).join(' ');
 		res.status(201).json({
 			message: `${nome} ${codigo} ${os && !finalizar ? 'incluída' : 'incluído'}.${aviso ? ` ${aviso}` : ''}`,
 			codigo, situacao: finalizar ? 'AI' : 'EA', total_geral: t.TOTAL_GERAL, aviso, avisos_impostos: avisosImpostos,
@@ -767,6 +773,21 @@ module.exports.criar = async function (req, res) {
 		res.status(500).json({ message: 'Erro ao salvar. Nada foi gravado; os dados continuam na tela.' });
 	}
 };
+
+/**
+ * Comissão do pedido depois da gravação (só com COMIS_ORC = S; senão nada). Falha não desfaz o registro gravado: vira um aviso
+ * para recalcular pelo Gerador (decisão 6). Comissão por parcela sem parcelas só é avisada no pedido (finalizado).
+ */
+async function comissaoDoPedido(codigo, pedido) {
+	try {
+		const r = await vendedoresPedido.calcularComissao(codigo);
+		return pedido && r.calculada && r.avisos.includes('pedido_sem_parcelas')
+			? 'Comissão por parcela e o pedido não tem parcelas: os itens ficaram sem comissão.' : '';
+	} catch (e) {
+		console.error(`Erro ao calcular a comissão do pedido ${codigo}:`, e);
+		return 'A comissão do pedido não foi calculada: recalcule pelo Gerador de comissões (modo Pedidos).';
+	}
+}
 
 function validarPagamento({ finalizar, os, contrato = false, produtos, servicos, parcelas, total, forma }, erros) {
 	if (finalizar && !produtos.length && !servicos.length) erros.push('Inclua ao menos um produto ou serviço para finalizar.');
@@ -956,6 +977,9 @@ async function alterarOuFinalizar(req, res, { somenteFinalizar = false, atualiza
 			if (listas.parcelas || (parcelasNovas && parcelasNovas.mudou)) await gravarParcelas(codigo, parcelas, transaction, erros);
 			if (erros.length) throw Object.assign(new Error('validacao'), { erros });
 			await gravarImpostosItens(codigo, imp, transaction);
+			// Vendedores do pedido: a lista que falta é criada; com ela, só o 1º acompanha a troca do vendedor (decisão 4)
+			const [quem] = await consultar(`SELECT VENDEDOR v, CLIENTE c FROM ${prin()}.cad_orca WHERE CODIGO = :codigo`, { codigo }, transaction);
+			await vendedoresPedido.gravarVendedores(transaction, { codigo, vendedor: quem && quem.v, cliente: quem && quem.c, usuario });
 			if (atualizacao && atualizacao.depoisDeGravar) await atualizacao.depoisDeGravar(transaction);
 			return { status: 200, situacao: finalizar ? 'AI' : 'EA', total_geral: t.TOTAL_GERAL, avisos_impostos: imp.avisos };
 		}).catch((e) => {
@@ -967,7 +991,9 @@ async function alterarOuFinalizar(req, res, { somenteFinalizar = false, atualiza
 		if (resultado.status === 422) return erro422(res, erros, finalizar ? 'finalizar' : 'salvar');
 		if (resultado.status !== 200) return res.status(resultado.status).json(resultado.corpo || { message: resultado.message });
 		const textosDesc = precosVenda.textosDescontoVendedor(descVendedor);
-		const aviso = [avisoFrete, textosDesc.aviso].filter(Boolean).join(' ');
+		// Pedido aprovado edita só dados gerais: itens e parcelas não mudam, a comissão do pedido fica (decisão 8)
+		const avisoComissao = aprovado ? '' : await comissaoDoPedido(codigo, resultado.situacao === 'AI');
+		const aviso = [avisoFrete, textosDesc.aviso, avisoComissao].filter(Boolean).join(' ');
 
 		const depois = await resumoParaLog(codigo);
 		await auditoria.registrar(req, {
