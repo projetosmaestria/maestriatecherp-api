@@ -58,6 +58,8 @@ const codigos = (v) => [...new Set((Array.isArray(v) ? v : String(v ?? '').split
 const dataIso = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '');
 const dias = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000);
 
+/** Nota sem pedido de venda (ou devolução): as do modo Faturamentos quando a comissão é sobre o pedido. */
+const SEM_PEDIDO = () => `(T.TIPO = 'D' OR NOT EXISTS (SELECT 1 FROM ${PRI()}.pedidos_nf PN WHERE PN.NF = N.CODIGO AND PN.COMP_VEND = 'V'))`;
 const NOME_CLIENTE = "COALESCE(NULLIF(TRIM(C.NOME), ''), TRIM(C.APELIDO))";
 const PAGA = "(CP.DATA_PGTO > '1900-01-01' OR IFNULL(CP.comis_paga, 0) <> 0)";
 const CANCELADA = "(N.CANCELADA = 'S' OR N.SITUACAO_NFE IN ('C', 'D'))";
@@ -84,7 +86,7 @@ function ordem(q) {
  * Condições da listagem (e do "gerar todas as filtradas"). Período pela data de saída/entrada, como o desktop, obrigatório
  * e de até um ano. Lança ErroPedido 422 com a lista dos problemas.
  */
-async function condicoes(req, q) {
+async function condicoes(req, q, sobrePedido = null) {
 	const erros = [];
 	const inicio = dataIso(q.data_inicial);
 	const fim = dataIso(q.data_final);
@@ -96,6 +98,8 @@ async function condicoes(req, q) {
 	if (erros.length) throw new ErroPedido(422, erros.join(' '), erros);
 
 	const where = [dadosMotor.CONDICAO_TRANSACAO, 'N.DATA_SAIDA_ENTRADA BETWEEN :inicio AND :fim'];
+	// Comissão sobre o pedido: a nota que veio de pedido é recalculada pelo modo Pedidos (decisão 1 do levantamento_pedido.md)
+	if (sobrePedido === null ? (await parametros()).sobre_pedido : sobrePedido) where.push(SEM_PEDIDO());
 	const repl = { inicio: `${inicio} 00:00:00`, fim: `${fim} 23:59:59` };
 	const condFilial = await filiais.condicao(req, 'N.FILIAL');
 	if (condFilial) where.push(condFilial.replace(/^ AND /, ''));
@@ -122,6 +126,8 @@ async function parametros() {
 	return {
 		tipo: p.TIPO_PGTO_COMIS === 'P' ? 'P' : 'F', liberacao: p.LIBER_COMIS || 'AF', faixa: p.COMISSAO_POR_FAIXA_DE_VALOR === 'S',
 		regras: ctx.catalogo.regras.length,
+		// Comissão sobre o pedido (COMIS_ORC): o modo Pedidos é o padrão e o modo Faturamentos trata só notas sem pedido e devoluções
+		sobre_pedido: p.COMIS_ORC === 'S', devolucoes: p.COMISSAO_PEDIDO_FATURAMENTO === 'S',
 	};
 }
 
@@ -261,6 +267,8 @@ async function detalhar(resultado) {
 	};
 }
 
+const temValor = (v) => v !== undefined && v !== null && v !== '';
+
 function corpoDe(req) {
 	const corpo = req.body && typeof req.body === 'object' ? req.body : {};
 	return corpo;
@@ -271,6 +279,8 @@ module.exports.simular = async function (req, res) {
 	try {
 		if (!(await exigir(req, res))) return;
 		const corpo = corpoDe(req);
+		// "Recalcular" do Gerenciador com a comissão sobre o pedido: as notas que vieram de pedido recalculam pelo pedido (decisão 11)
+		if (temValor(corpo.comissoes) && (await parametros()).sobre_pedido) return require('./comissao_gerador_pedido').simular(req, res);
 		const notas = await notasDoPedido(req, corpo);
 		const resultado = await motor.gerar({ notas, vendedor: vendedorDoPedido(corpo), simular: true });
 		return res.json({ ...(await detalhar(resultado)), parametros: await parametros(), limite_na_hora: LIMITE_NA_HORA });
@@ -290,6 +300,7 @@ module.exports.gerar = async function (req, res) {
 	try {
 		if (!(await exigir(req, res))) return;
 		const corpo = corpoDe(req);
+		if (temValor(corpo.comissoes) && (await parametros()).sobre_pedido) return require('./comissao_gerador_pedido').gerar(req, res);
 		const notas = await notasDoPedido(req, corpo);
 		const vendedor = vendedorDoPedido(corpo);
 		if (notas.length <= LIMITE_NA_HORA) {
@@ -329,4 +340,8 @@ module.exports.gerar = async function (req, res) {
 	}
 };
 
-module.exports._interno = { condicoes, notasDoPedido, detalhar, ordem, LIMITE_NA_HORA, LIMITE_SIMULAR, PERMISSAO };
+module.exports._interno = {
+	condicoes, notasDoPedido, detalhar, ordem, LIMITE_NA_HORA, LIMITE_SIMULAR, PERMISSAO, MAX_DIAS,
+	// Usados pelo modo Pedidos (comissao_gerador_pedido.js)
+	exigir, responderErro, ErroPedido, parametros, codigo, codigos, dataIso, dias, textoSituacoes, temValor, corpoDe, NOME_CLIENTE, PAGA,
+};

@@ -145,7 +145,10 @@ async function processarPedido(tx, ctx, codigo, vend, simular) {
 			continue;
 		}
 		const partes = pc.partesDaNota(itensPedidos.filter((p) => x.pedidos.includes(p.pedido)), await pd.itensDaNota(tx, x.nota));
-		const doPedido = gerorca.filter((l) => x.pedidos.includes(n(l.pedido)));
+		// Nota de vários pedidos: todos pelos valores arredondados (os dos outros pedidos vêm gravados assim), para o resultado não
+		// depender de qual pedido foi processado por último
+		const doPedido = gerorca.filter((l) => x.pedidos.includes(n(l.pedido)))
+			.map((l) => (x.pedidos.length > 1 ? { ...l, base_exata: l.base, comissao_exata: l.comissao } : l));
 		const resNota = pc.calcularNotaDoPedido(nota, doPedido, partes, { parametros: ctx.parametros, vendedor: vend });
 		const naNota = new Set((nota.vendedores || []).map((v) => n(v.vendedor)));
 		if (novas.some((l) => n(l.comissao) && !naNota.has(n(l.vendedor))) && !avisos.includes('vendedor_fora_da_nota')) avisos.push('vendedor_fora_da_nota');
