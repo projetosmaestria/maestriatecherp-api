@@ -79,9 +79,25 @@ describe('baixa', () => {
 	test('pagamento pelo caixa é débito em dinheiro', async () => {
 		tituloNoBanco('ct_pagar', titulo({ codigo: 20 }));
 		caixaAberto(sessao());
+		// O pagamento sai do dinheiro do caixa: a sessão precisa ter saldo (senão a baixa é recusada, como no desktop)
+		jest.spyOn(require('../../services/financeiro/caixa_balcao'), 'saldosDaSessao').mockResolvedValueOnce({ dinheiro: 1000 });
 		await baixa.baixar({ tipo: 'P', titulos: [20] }, { usuario: 7 });
 		expect(falso.gravados(/INSERT INTO fin\.mv_caixa/)[0].repl).toMatchObject({ tipo: 'D', especie: 'D', valor: 100 });
 		expect(falso.gravados(/UPDATE fin\.ct_pagar SET DATA_PGTO/)[0].repl).toMatchObject({ data: HOJE, caixa: 50 });
+	});
+
+	test('pagamento pelo caixa maior que o dinheiro da sessão é recusado (422), sem gravar nada', async () => {
+		tituloNoBanco('ct_pagar', titulo({ codigo: 20 }));
+		caixaAberto(sessao());
+		jest.spyOn(require('../../services/financeiro/caixa_balcao'), 'saldosDaSessao').mockResolvedValueOnce({ dinheiro: 50 });
+		await expect(baixa.baixar({ tipo: 'P', titulos: [20] }, { usuario: 7 })).rejects.toMatchObject({ status: 422, message: expect.stringMatching(/Saldo em dinheiro insuficiente/) });
+		expect(falso.gravados(/INSERT INTO fin\.mv_caixa/)).toHaveLength(0);
+	});
+
+	test('pagamento sem caixa em data diferente de hoje exige 115.14', async () => {
+		tituloNoBanco('ct_pagar', titulo({ codigo: 20 }));
+		await expect(baixa.baixar({ tipo: 'P', titulos: [20], data: '2026-01-05', conta: 4 }, { usuario: 7, podeAlterarData: false, avisoData: 'sem 115.14' }))
+			.rejects.toMatchObject({ status: 403, message: 'sem 115.14' });
 	});
 
 	test('Pix pelo caixa: lançamento X no caixa e crédito na conta do Pix, os dois vinculados ao título', async () => {

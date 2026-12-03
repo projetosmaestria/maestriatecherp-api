@@ -89,6 +89,8 @@ describe('comissão na baixa de títulos a receber', () => {
 		falso.quando(/FROM fin\.ct_pagar WHERE CODIGO = :codigo/, [titulo({ codigo: 20 })]);
 		caixaAberto();
 		comissaoParam('P', 'AP');
+		// O pagamento sai do dinheiro do caixa: a sessão precisa ter saldo (senão a baixa é recusada, como no desktop)
+		jest.spyOn(require('../../services/financeiro/caixa_balcao'), 'saldosDaSessao').mockResolvedValueOnce({ dinheiro: 1000 });
 		await baixa.baixar({ tipo: 'P', titulos: [20] }, { usuario: 7 });
 		expect(falso.gravados(/comis_pgto/)).toHaveLength(0);
 	});

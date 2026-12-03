@@ -207,6 +207,11 @@ async function baixarTitulos(t, ctx, l, conta, pedido, logs, acao) {
 	for (const x of feito.titulos) {
 		logs.push(logTitulo(x.tipo, x.codigo, x.antes, x.depois, `baixa pela conciliação bancária (linha ${l.codigo} do extrato, ${valorBr(l.valor)} em ${b.dataBr(l.data)})${x.parcial ? `; baixa parcial: restante de ${valorBr(x.parcial.restante)} no título ${x.parcial.novo}` : ''}`));
 		if (x.parcial) logs.push(logTitulo(x.tipo, x.parcial.novo, null, { valor: x.parcial.restante, documento: x.documento }, `título com o restante da baixa parcial do título ${x.codigo}`, 'I'));
+		// Título a pagar gerado por agrupamento/desmembramento: os originadores foram baixados junto (proporcionalmente)
+		for (const o of (x.agrupamento && x.agrupamento.originadores) || []) {
+			logs.push(logTitulo(x.tipo, o.codigo, o.antes, o.depois, `baixa proporcional pela baixa do título ${x.codigo} gerado por agrupamento/desmembramento (linha ${l.codigo} do extrato)`));
+			if (o.restante) logs.push(logTitulo(x.tipo, o.restante.codigo, null, { valor: o.restante.valor, documento: o.documento }, `título com o restante do original ${o.codigo} do agrupamento/desmembramento`, 'I'));
+		}
 	}
 	return { mv: feito.lancamento, titulos: feito.titulos.map((x) => ({ tipo: x.tipo, codigo: x.codigo, parcial: x.parcial })) };
 }
