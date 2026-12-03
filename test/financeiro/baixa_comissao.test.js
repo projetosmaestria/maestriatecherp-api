@@ -143,3 +143,19 @@ describe('regras da baixa de títulos a receber', () => {
 		expect(falso.estado.gravacoes).toHaveLength(0);
 	});
 });
+
+describe('comissão na conciliação do depósito de cheques', () => {
+	test('"ao compensar o cheque" (ACC) libera com a data da conciliação; "ao compensar" (AC) com a de hoje, como o desktop', async () => {
+		comissaoParam('P', 'ACC');
+		falso.quando(/FROM fin\.cheques WHERE CHAVE_MVTO = :mv/, [{ codigo: 900 }]);
+		await baixa.comissao.liberarNaConciliacao('T', 321, '2026-10-15');
+		const [acc] = falso.gravados(/comis_pgto/);
+		expect(acc.repl).toMatchObject({ dia: '2026-10-15', cheques: [900] });
+
+		falso.limpar();
+		comissaoParam('P', 'ACC');
+		falso.quando(/FROM fin\.cheques WHERE CHAVE_MVTO = :mv/, [{ codigo: 900 }]);
+		await baixa.comissao.liberarNaConciliacao('T', 321);
+		expect(falso.gravados(/comis_pgto/)[0].repl.dia).toBe(b.agora().data);
+	});
+});

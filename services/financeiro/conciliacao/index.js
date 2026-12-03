@@ -360,7 +360,7 @@ async function confirmar(ctx, { conta: contaId, itens }) {
 				if (mv.tipo !== l.tipo) throw erro(422, `Linha ${l.codigo}: o lançamento ${mv.id} é ${mv.tipo === 'C' ? 'uma entrada' : 'uma saída'} e a linha, ${l.tipo === 'C' ? 'uma entrada' : 'uma saída'}.`);
 				if (Math.abs(b.r2(mv.valor) - l.valor) > 0.004) throw erro(409, `Linha ${l.codigo}: o lançamento ${mv.id} é de ${valorBr(mv.valor)} e o banco, de ${valorBr(l.valor)}. Ajuste o lançamento ou escolha outro.`);
 				await baixa.conta.conciliar(t, mv.id, l.data);
-				await baixa.comissao.liberarNaConciliacao(t, mv.id);
+				await baixa.comissao.liberarNaConciliacao(t, mv.id, l.data);
 				await marcarConciliada(t, l, { mv: mv.id, acao: 'L', usuario: ctx.usuario });
 				logs.push(logMv(mv.id, 'A', { conciliado: 'N', data_conciliacao: '' }, { conciliado: 'S', data_conciliacao: l.data }, `conciliação pelo extrato bancário (linha ${l.codigo}: ${l.descricao})`));
 				r = { mv: mv.id };
@@ -541,7 +541,7 @@ async function conciliarLancamentos(ctx, { lancamentos, data }) {
 		for (const id of lista.sort((x, y) => x - y)) {
 			await lancamentoPermitido(t, ctx, id);
 			const antes = await baixa.conta.conciliar(t, id, dia);
-			await baixa.comissao.liberarNaConciliacao(t, id);
+			await baixa.comissao.liberarNaConciliacao(t, id, dia);
 			logs.push(logMv(id, 'A', { conciliado: 'N', data_conciliacao: '' }, { conciliado: 'S', data_conciliacao: dia }, `conciliação: ${antes.tipo === 'C' ? 'entrada' : 'saída'} de ${valorBr(antes.valor)} (${String(antes.historico || '').slice(0, 80)})`));
 		}
 		return { conciliados: lista.length, logs };
