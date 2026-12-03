@@ -38,10 +38,15 @@ async function contexto(tx) {
 	return { parametros, catalogo: regras.preparar(lista, itens, faixas), marcas, clienteDoVendedor };
 }
 
+/**
+ * Nota que o gerador processa (cad_nf N, transação T, transação da nota de origem D): só a devolução que referencia herda
+ * a comissão da origem (D27/D28); as demais seguem a própria transação. Usada também pela listagem da tela do gerador.
+ */
+const CONDICAO_TRANSACAO = `((NOT (T.REFERENCIAR = 'S' AND T.TIPO = 'D') AND T.COMISSAO = 'S') OR (T.REFERENCIAR = 'S' AND T.TIPO = 'D' AND D.COMISSAO = 'S'))`;
+
 /** Notas para o gerador: período pela data de saída, vendedor opcional (como a tela do desktop), empresas liberadas. */
 async function listarNotas(tx, { inicio, fim, vendedor = 0, filiais = null, notas = null }) {
-	// Só a devolução que referencia herda a comissão da origem (D27/D28); as demais seguem a própria transação
-	const where = [`((NOT (T.REFERENCIAR = 'S' AND T.TIPO = 'D') AND T.COMISSAO = 'S') OR (T.REFERENCIAR = 'S' AND T.TIPO = 'D' AND D.COMISSAO = 'S'))`];
+	const where = [CONDICAO_TRANSACAO];
 	const repl = {};
 	if (inicio) { where.push('N.DATA_SAIDA_ENTRADA >= :inicio'); repl.inicio = inicio; }
 	if (fim) { where.push('N.DATA_SAIDA_ENTRADA <= :fim'); repl.fim = fim; }
@@ -199,4 +204,4 @@ async function basesDoPeriodo(tx, ctx, { vendedores, meses, excluirNotas }) {
 		GROUP BY VEND, DATE_FORMAT(${campo}, '%Y-%m')`, { vendedores, meses, excluir: excluirNotas }, tx);
 }
 
-module.exports = { contexto, listarNotas, carregarNota, comissoesGravadas, creditosDaNota, basesDoPeriodo, CAMPO_PERIODO, PARAMETROS };
+module.exports = { CONDICAO_TRANSACAO, contexto, listarNotas, carregarNota, comissoesGravadas, creditosDaNota, basesDoPeriodo, CAMPO_PERIODO, PARAMETROS };

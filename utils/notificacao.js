@@ -128,4 +128,16 @@ async function criar(usuarioId, dados = {}) {
 	return id;
 }
 
-module.exports = { criar, linkValido, texto, agora, garantirEstrutura };
+/**
+ * Conclui a notificação de uma rotina em segundo plano (situação C = concluída ou E = erro), com o título e o texto
+ * finais; volta a aparecer como não lida no sino.
+ */
+async function concluir(id, { situacao = 'C', titulo, mensagem }) {
+	await xlog.query(
+		`UPDATE avisoslog SET SITUACAO = :situacao, TITULO = :titulo, HISTORICO = :mensagem, VISUALIZADO_USUARIO = 'N', USUARIO_ALERTADO = 'N'
+		 WHERE ID = :id`,
+		{ replacements: { id: Number(id) || 0, situacao: situacao === 'E' ? 'E' : 'C', titulo: texto(titulo, 150), mensagem: texto(mensagem || titulo, 5000) } },
+	);
+}
+
+module.exports = { criar, concluir, linkValido, texto, agora, garantirEstrutura };
