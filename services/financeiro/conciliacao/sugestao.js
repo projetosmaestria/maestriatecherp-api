@@ -306,6 +306,110 @@ function parearJaConciliadas(linhas, lancamentos) {
 	return escolhidos;
 }
 
+const MAX_TITULOS_GRUPO = 4;
+const MAX_GRUPOS_CANDIDATOS = 30;
+
+/**
+ * Pares das linhas pendentes com GRUPOS de lançamentos já conciliados, somados por título: a baixa de um título com juros
+ * gera no desktop um lançamento do título e outro dos juros ("LANÇAMENTO DE JUROS NA BAIXA DO DOCUMENTO"), e o banco
+ * credita a soma numa linha só; uma linha também pode juntar vários títulos (ex.: crédito de cobrança com 2 boletos).
+ * Grupo = lançamentos ligados ao mesmo título (contas_mvtos) com a mesma data de movimento (lançamento ligado a vários
+ * títulos une os grupos). Só entra grupo completo (todos os lançamentos dele conciliados, livres e da mesma natureza) e a
+ * até DIAS_SUGERIDA dias da linha. A linha é ligada só quando há UMA combinação de até MAX_TITULOS_GRUPO grupos que soma
+ * o valor exato: primeiro com os grupos do mesmo dia da linha (movimento ou conciliação); sem nenhuma, com a janela toda;
+ * duas ou mais combinações deixam a linha como está (o usuário escolhe pelo Buscar). Cada grupo serve a uma linha só.
+ * Função pura: linhas [{ codigo, tipo, data, valor }], lancamentos [{ id, tipo, data, data_conciliacao?, valor }] (os
+ * conciliados livres da janela), vinculos [{ mv, titulo, data }] (todos os lançamentos dos títulos envolvidos, com a data
+ * do movimento, inclusive os que não estão em `lancamentos`). Devolve Map(linha → [ids dos lançamentos]).
+ */
+function parearPorTitulo(linhas, lancamentos, vinculos) {
+	const dataValida = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '').slice(0, 10)) && String(v).slice(0, 10) > '1900-01-01';
+	const livres = new Map(lancamentos.map((mv) => [Number(mv.id), mv]));
+	// União dos lançamentos pelos títulos (chave título + data do movimento)
+	const pai = new Map();
+	const raiz = (x) => { let r = x; while (pai.get(r) !== r) r = pai.get(r); pai.set(x, r); return r; };
+	const unir = (a, c) => { const ra = raiz(a); const rc = raiz(c); if (ra !== rc) pai.set(ra, rc); };
+	for (const v of vinculos) {
+		const mv = `m${Number(v.mv)}`;
+		const chave = `t${v.titulo}|${String(v.data || '').slice(0, 10)}`;
+		[mv, chave].forEach((n) => { if (!pai.has(n)) pai.set(n, n); });
+		unir(mv, chave);
+	}
+	const componentes = new Map();
+	for (const n of pai.keys()) {
+		if (!n.startsWith('m')) continue;
+		const r = raiz(n);
+		if (!componentes.has(r)) componentes.set(r, []);
+		componentes.get(r).push(Number(n.slice(1)));
+	}
+	const grupos = [];
+	for (const ids of componentes.values()) {
+		const mvs = ids.map((id) => livres.get(id));
+		if (mvs.some((mv) => !mv)) continue; // grupo incompleto: algum lançamento não está conciliado, livre ou na janela
+		const tipo = mvs[0].tipo;
+		if (mvs.some((mv) => mv.tipo !== tipo)) continue;
+		const total = mvs.reduce((s, mv) => s + cent(mv.valor), 0);
+		if (!(total > 0)) continue;
+		// Data da conciliação comum a todos os lançamentos do grupo (null se diferem): vários títulos só se juntam no mesmo dia
+		const concs = [...new Set(mvs.map((mv) => (dataValida(mv.data_conciliacao) ? String(mv.data_conciliacao).slice(0, 10) : '')))];
+		grupos.push({ ids: ids.sort((x, y) => x - y), tipo, total, mvs, conc: concs.length === 1 && concs[0] ? concs[0] : null });
+	}
+	if (!grupos.length) return new Map();
+	const distancia = (g, data) => Math.max(...g.mvs.map((mv) => {
+		const d = [];
+		if (dataValida(mv.data)) d.push(dias(data, mv.data));
+		if (dataValida(mv.data_conciliacao)) d.push(dias(data, mv.data_conciliacao));
+		return d.length ? Math.min(...d) : Infinity;
+	}));
+	/** Até 2 combinações de grupos que somam o alvo (2 = ambíguo), com no mínimo `minimo` grupos. */
+	const somas = (cands, alvo, minimo, achadas) => {
+		const ordem = [...cands].sort((x, y) => y.total - x.total);
+		const busca = (inicio, resto, escolhidos) => {
+			if (achadas.length > 1) return;
+			if (resto === 0) { if (escolhidos.length >= minimo) achadas.push([...escolhidos]); return; }
+			if (escolhidos.length >= MAX_TITULOS_GRUPO) return;
+			for (let i = inicio; i < ordem.length; i += 1) {
+				if (ordem[i].total > resto) continue;
+				escolhidos.push(ordem[i]);
+				busca(i + 1, resto - ordem[i].total, escolhidos);
+				escolhidos.pop();
+				if (achadas.length > 1) return;
+			}
+		};
+		busca(0, alvo, []);
+	};
+	/**
+	 * Combinações para a linha: um título sozinho (baixa + juros) ou vários títulos conciliados no mesmo dia (o lote que o
+	 * desktop conciliou junto). Títulos de dias de conciliação diferentes não se juntam: em 12/2026, na base do cliente,
+	 * somas por coincidência juntavam títulos de clientes e dias diferentes (ex.: resgate de aplicação = 3 boletos).
+	 */
+	const combinacoes = (cands, alvo) => {
+		const achadas = cands.filter((g) => g.total === alvo).map((g) => [g]);
+		const porDia = new Map();
+		cands.filter((g) => g.conc).forEach((g) => { if (!porDia.has(g.conc)) porDia.set(g.conc, []); porDia.get(g.conc).push(g); });
+		for (const lista of porDia.values()) {
+			if (achadas.length > 1) break;
+			if (lista.length > 1) somas(lista, alvo, 2, achadas);
+		}
+		return achadas;
+	};
+	const usados = new Set();
+	const escolhidos = new Map();
+	for (const l of [...linhas].sort((x, y) => String(x.data).localeCompare(String(y.data)) || x.codigo - y.codigo)) {
+		const alvo = cent(l.valor);
+		const cands = grupos.filter((g) => !usados.has(g) && g.tipo === l.tipo && g.total <= alvo)
+			.map((g) => ({ g, d: distancia(g, l.data) })).filter((x) => x.d <= DIAS_SUGERIDA)
+			.sort((x, y) => x.d - y.d || x.g.ids[0] - y.g.ids[0]).slice(0, MAX_GRUPOS_CANDIDATOS);
+		if (!cands.length) continue;
+		let achadas = combinacoes(cands.filter((x) => x.d === 0).map((x) => ({ ...x.g, ref: x.g })), alvo);
+		if (!achadas.length) achadas = combinacoes(cands.map((x) => ({ ...x.g, ref: x.g })), alvo);
+		if (achadas.length !== 1) continue;
+		achadas[0].forEach((g) => usados.add(g.ref));
+		escolhidos.set(l.codigo, achadas[0].flatMap((g) => g.ids).sort((x, y) => x - y));
+	}
+	return escolhidos;
+}
+
 /**
  * Só o reconhecimento das linhas já conciliadas fora (sem recalcular as sugestões): roda ao carregar a lista do extrato,
  * para a linha passar a "Conciliadas" assim que a conta é aberta. Devolve quantas linhas foram ligadas.
@@ -361,13 +465,29 @@ async function reconhecerJaConciliadas(t, { conta, linhas, inicio, fim, reservad
 	if (!lancamentos.length) return new Map();
 	const pares = parearJaConciliadas(linhas, lancamentos);
 	const hora = `${b.agora().data} ${b.agora().hora}`;
-	for (const [linha, mv] of pares) {
-		await b.executar(`UPDATE ${b.PUB()}.cad_extratobanco_linhas SET CONCILIADO = 'S', MV_CONTA_ID = :mv, CONCILIACAO_ACAO = 'J', CONCILIACAO_USUARIO = NULL,
+	const ligar = (linha, mv) => b.executar(`UPDATE ${b.PUB()}.cad_extratobanco_linhas SET CONCILIADO = 'S', MV_CONTA_ID = :mv, CONCILIACAO_ACAO = 'J', CONCILIACAO_USUARIO = NULL,
 			CONCILIACAO_EM = :hora, SUGESTAO_TIPO = NULL, SUGESTAO_ID = NULL, SUGESTAO_PAGAR_RECEB = NULL, SUGESTAO_NIVEL = NULL, SUGESTAO_DIFERENCA = NULL, SUGESTAO_MOTIVO = NULL
 			WHERE CODIGO = :linha AND IFNULL(CONCILIADO, 'N') <> 'S' AND SUGESTAO_MANUAL <> 'S'`, { mv: String(mv), hora, linha }, t);
+	for (const [linha, mv] of pares) {
+		await ligar(linha, mv);
 		reservados.lancamentos.add(mv);
+	}
+	// Linhas que sobraram: lançamentos somados por título (baixa + juros) e linhas com vários títulos
+	const restantes = linhas.filter((l) => !pares.has(l.codigo));
+	const livres = lancamentos.filter((mv) => !reservados.lancamentos.has(Number(mv.id)));
+	if (!restantes.length || !livres.length) return pares;
+	const vinculos = await b.consultar(`SELECT y.MVTO_CONTA AS mv, CONCAT(y.PAGAR_RECEB, y.CT_PAGAR_RECEB) AS titulo, DATE_FORMAT(m.DATA_MVTO, '%Y-%m-%d') AS data
+		FROM ${b.FIN()}.contas_mvtos x
+		INNER JOIN ${b.FIN()}.contas_mvtos y ON y.PAGAR_RECEB = x.PAGAR_RECEB AND y.CT_PAGAR_RECEB = x.CT_PAGAR_RECEB
+		INNER JOIN ${b.FIN()}.mv_conta m ON m.CODIGO = y.MVTO_CONTA AND m.CONTA = :conta
+		WHERE x.MVTO_CONTA IN (:ids)`, { conta, ids: livres.map((mv) => Number(mv.id)) }, t);
+	const grupos = parearPorTitulo(restantes, livres, vinculos);
+	for (const [linha, ids] of grupos) {
+		await ligar(linha, ids.join('; '));
+		ids.forEach((id) => reservados.lancamentos.add(id));
+		pares.set(linha, ids.join('; '));
 	}
 	return pares;
 }
 
-module.exports = { sugerir, documentoDaLinha, documentoValido, recalcular, reprocessar, lerRegras, parearJaConciliadas, reconhecerNoPeriodo, somaDias, DIAS_SUGERIDA, PERCENTUAL_REVISAR, digitosConta };
+module.exports = { sugerir, documentoDaLinha, documentoValido, recalcular, reprocessar, lerRegras, parearJaConciliadas, parearPorTitulo, reconhecerNoPeriodo, somaDias, DIAS_SUGERIDA, PERCENTUAL_REVISAR, digitosConta };
