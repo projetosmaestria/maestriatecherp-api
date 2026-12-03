@@ -76,8 +76,8 @@ compõem o realizado (até 2.000), com os valores e o efeito no realizado.
 `GET /meta_venda/periodo?ano=&mes=&empresa=&vendedores=1,2|-1&departamento=` (721.01 ou 393.06): metas do Dashboard
 de vendedores. A meta de cada vendedor é distribuída pelos dias úteis do período da meta (o mês recebe a parte dos dias
 úteis que caem nele; meta de mês cheio não muda; meta só de fim de semana, pelos dias corridos); o realizado segue as regras
-de cada meta e só conta quem tem meta nela, no período dela, até hoje. Metas ativas e inativas (a dp inativa as metas
-passadas). Devolve `resumo` do mês (como o do Dashboard de metas, com o esperado até hoje pela meta dos dias úteis já
+de cada meta e só conta quem tem meta nela, no período dela, até hoje. Meta inativa não vale enquanto está em andamento
+ou no futuro; depois de encerrada continua no histórico (a dp inativa as metas passadas). Devolve `resumo` do mês (como o do Dashboard de metas, com o esperado até hoje pela meta dos dias úteis já
 passados), `vendedores`, `dias` (meta e realizado acumulados), `meses` (meta e realizado de cada mês do ano) e `metas`
 do mês. Travas: sem 017.83, 017.13 ou 001.18 só o próprio vendedor; sem 017.83 só o departamento do usuário (quando
 ele tem um); empresas liberadas. Regras puras em `periodo_regras.js`, testes em `test/vendas/meta_venda_periodo.test.js`.

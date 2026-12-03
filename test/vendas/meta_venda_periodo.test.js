@@ -110,3 +110,16 @@ describe('filtros', () => {
 		await expect(periodo.filtros({ empresa: '9' }, { empresaLiberada: async () => false }, hoje)).rejects.toMatchObject({ status: 403 });
 	});
 });
+
+describe('metasDoAno', () => {
+	beforeEach(() => db.query.mockReset());
+
+	test('meta inativa só entra depois de encerrada; a empresa escolhida leva as metas de todas as empresas também', async () => {
+		db.query.mockResolvedValueOnce([]);
+		await periodo.metasDoAno({ ano: 2026, empresa: 3, vendedores: null }, { filiaisMeta: '' }, new Date(2026, 11, 2));
+		const [sql, opcoes] = db.query.mock.calls[0];
+		expect(sql).toContain("(IFNULL(m.ATIVO, 'S') <> 'N' OR m.DATA_FINAL < :hoje)");
+		expect(sql).toContain('m.LIG_ID_FILIAL IN (0, :empresa)');
+		expect(opcoes.replacements).toMatchObject({ hoje: '2026-12-02', empresa: 3, ini: '2026-01-01', fim: '2026-12-31' });
+	});
+});

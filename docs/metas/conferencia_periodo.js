@@ -4,7 +4,7 @@
  *   antes   meta = soma inteira de toda meta que toca o mês (ativa ou não); gráfico anual = meta no mês em que começa;
  *           realizado = soma do TOTAL_NF das notas de cliente das transações com GERAR_BI = 'S' (chaves de impostos e
  *           frete marcadas, o padrão da tela), de todos os vendedores
- *   depois  meta distribuída pelos dias úteis de cada meta (ativa ou não); realizado pelas regras de cada meta, só de quem tem meta
+ *   depois  meta distribuída pelos dias úteis de cada meta (inativa só depois de encerrada); realizado pelas regras de cada meta, só de quem tem meta
  * Visão de quem vê tudo (017.83), sem filtro de empresa, vendedor ou departamento.
  *
  * Uso: node docs/metas/conferencia_periodo.js <base> <ano> [<mês> ...]   (sem meses: os 12)

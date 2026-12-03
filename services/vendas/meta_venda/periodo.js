@@ -44,18 +44,19 @@ async function filtros(q = {}, ctx = {}, hoje = new Date()) {
 }
 
 /**
- * Metas que tocam o ano, das empresas visíveis (e da empresa escolhida ou de todas), com os vendedores. Ativas e inativas:
- * há quem inative a meta quando o período acaba (dp: 64 inativas), e o histórico do gráfico anual depende delas.
+ * Metas que tocam o ano, das empresas visíveis (e da empresa escolhida ou de todas), com os vendedores. Meta inativa não
+ * vale enquanto está em andamento ou no futuro (é o jeito de tirá-la do dashboard); depois de encerrada continua no
+ * histórico, porque há quem inative a meta quando o período acaba (dp: 64 inativas).
  */
-async function metasDoAno(f, ctx) {
+async function metasDoAno(f, ctx, hoje = new Date()) {
 	const ini = `${f.ano}-01-01`;
 	const fim = `${f.ano}-12-31`;
 	const daEmpresa = f.empresa ? 'AND m.LIG_ID_FILIAL IN (0, :empresa)' : '';
 	const metas = await b.consultar(`SELECT m.ID_META, m.DESCRICAO, m.DATA_INICIAL, m.DATA_FINAL, m.LIG_ID_FILIAL, m.CONSIDERAR_IMPOSTOS,
 			m.CONSIDERAR_DEVOLUCOES, m.CONSIDERAR_FRETES
 		FROM ${b.PRI()}.metas m
-		WHERE m.ID_META <> 0 AND m.DATA_INICIAL <= :fim AND m.DATA_FINAL >= :ini ${ctx.filiaisMeta || ''} ${daEmpresa}
-		ORDER BY m.DATA_INICIAL, m.ID_META`, { ini, fim, empresa: f.empresa });
+		WHERE m.ID_META <> 0 AND (IFNULL(m.ATIVO, 'S') <> 'N' OR m.DATA_FINAL < :hoje) AND m.DATA_INICIAL <= :fim AND m.DATA_FINAL >= :ini ${ctx.filiaisMeta || ''} ${daEmpresa}
+		ORDER BY m.DATA_INICIAL, m.ID_META`, { ini, fim, empresa: f.empresa, hoje: dr.calendario(ini, fim, hoje).hoje });
 	if (!metas.length || (Array.isArray(f.vendedores) && !f.vendedores.length)) return [];
 	const valores = await b.consultar(`SELECT LIG_ID_META AS meta, LIG_ID_VENDEDOR AS vendedor, VALOR_META AS valor
 		FROM ${b.PRI()}.metas_vendedor WHERE LIG_ID_META IN (:ids)`, { ids: metas.map((m) => Number(m.ID_META)) });
@@ -95,7 +96,7 @@ async function realizado(metas, f, ctx, hoje) {
 /** Meta e realizado do mês (resumo, por vendedor, dia a dia) e de cada mês do ano. */
 async function periodo(q, ctx, hoje = new Date()) {
 	const f = await filtros(q, ctx, hoje);
-	const metas = await metasDoAno(f, ctx);
+	const metas = await metasDoAno(f, ctx, hoje);
 	await realizado(metas, f, ctx, hoje);
 	const r = pr.montar({ ano: f.ano, mes: f.mes, metas, hoje });
 	const { pessoas } = r.vendedores.length ? await dashboard.nomes(r.vendedores.map((v) => v.codigo), []) : { pessoas: new Map() };
