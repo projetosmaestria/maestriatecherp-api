@@ -49,8 +49,9 @@ const ORDENS_IMPRESSAO = {
 	proprietario: 'Proprietário',
 };
 const TIPOS = { P: 'Parcela', F: 'Fatur. loja', FT: 'Fatur. loja', EX: 'Extra', E: 'Extra', D: '13º', O: 'Outro', X: 'Taxa adm.', IR: 'Imposto de renda', R: 'Res sperata' };
-// Lançamentos que geram título no contas a receber (os que o desktop procura o título)
-const COM_TITULO = new Set(['P', 'FT', 'EX', 'R']);
+// Lançamentos que geram título no contas a receber (os que o desktop procura o título; o faturamento de loja F entrou
+// na V.41 do .fr3)
+const COM_TITULO = new Set(['P', 'F', 'FT', 'EX', 'R']);
 
 /** Opções escolhidas na janela, só as válidas. */
 function lerOpcoes(q = {}) {

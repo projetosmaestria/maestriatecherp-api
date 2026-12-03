@@ -92,6 +92,21 @@ describe('valores e totais', () => {
 		expect(linhas.find((l) => l.id === 1).observacao).toBe(''); // sem "histórico de observação"
 	});
 
+	test('faturamento de loja (F) mostra o título, como a V.41 do desktop; extra E e outros não', async () => {
+		quando(/FROM mvto_locacoes M JOIN locacoes A/, [
+			lanc({ id: 1, tipo: 'F', valor: 300, servico: 3, servico_nome: 'FATUR LOJA' }),
+			lanc({ id: 2, tipo: 'E', valor: 40, servico: 5, servico_nome: 'EXTRA' }),
+			lanc({ id: 3, tipo: 'O', valor: 10, servico: 8, servico_nome: 'OUTRO' }),
+		]);
+		quando(/FROM locacao_ct_receb a/, [{ proprietario: 7, locacao: 100, imovel: 30, decimo: 'N', codigo: 601, documento: 'L-01/002' }]);
+		const r = await relatorio.movimento(50, { ordem: 'imovel' }, { verTitulos: true });
+		const linhas = r.grupos[0].proprietarios[0].locacoes[0].linhas;
+		expect(linhas.find((l) => l.id === 1).titulos).toEqual([{ codigo: 601, documento: 'L-01/002' }]);
+		expect(linhas.find((l) => l.id === 2).titulos).toEqual([]);
+		expect(linhas.find((l) => l.id === 3).titulos).toEqual([]);
+		expect(r.qtd_titulos).toBe(1);
+	});
+
 	test('com "exibir taxa" e "observação": a linha da taxa aparece e a observação vem', async () => {
 		quando(/FROM mvto_locacoes M JOIN locacoes A/, LINHAS);
 		const r = await relatorio.movimento(50, { ordem: 'imovel', taxa: 'S', observacao: 'S' }, { verTitulos: false });
