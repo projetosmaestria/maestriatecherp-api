@@ -5,7 +5,7 @@ const ordens = require('./ordem_locacao');
 
 /*
  * Imobiliária > Ordens de faturamento > Aluguéis > Mais ações > Movimento das locações (PDF): o relatório
- * relatorioMvtoOrdemLocacoes.fr3 (V.40) do SAX desktop, que a consulta das ordens imprime (u_consultaordenslocacoes.pas,
+ * relatorioMvtoOrdemLocacoes.fr3 (V.41) do SAX desktop, que a consulta das ordens imprime (u_consultaordenslocacoes.pas,
  * btnImprimirClick, permissão 455.05). Regras, sem HTTP; o PDF é montado pelo front.
  *
  * Opções da janela do desktop: ordem de impressão (imóvel, razão social do locatário, fantasia do locatário ou
@@ -21,13 +21,15 @@ const ordens = require('./ordem_locacao');
  * Grupos: o da ordem de impressão (com os totais), dentro dele o proprietário (subtotal opcional) e a locação (com o
  * 13º separado), com o texto "locatário / proprietário / imóveis" do desktop.
  *
- * Diferenças em relação ao desktop (defeitos do .fr3 corrigidos aqui):
+ * Defeitos do .fr3 até a V.40, corrigidos aqui e no desktop a partir da V.41:
  *   - o título gerado era buscado depois de imprimir a linha, e cada linha mostrava o título da linha anterior;
  *   - a consulta usava DISTINCT sobre os campos do lançamento, juntando dois lançamentos iguais da mesma locação;
  *   - "Total de locações" contava os grupos da ordem de impressão (imóveis, locatários...), não as locações;
- *   - "Qtde títulos gerados" contava o mesmo título várias vezes; aqui são os títulos distintos;
- *   - sem o código do título no lançamento, o desktop procurava pelo nome do locatário no histórico; aqui vale só a
- *     ligação do título com a ordem (locacao_ct_receb).
+ *   - "Qtde títulos gerados" contava o mesmo título várias vezes; aqui são os títulos distintos.
+ * Diferenças que continuam em relação ao desktop:
+ *   - sem o código do título no lançamento, o desktop procura pelo nome do locatário no histórico; aqui vale só a
+ *     ligação do título com a ordem (locacao_ct_receb);
+ *   - com mais de um título na mesma linha, o desktop mostra só o último; aqui aparecem todos.
  * Os títulos só aparecem para quem pode consultar o contas a receber (102.01), como a janela "Títulos gerados".
  */
 
