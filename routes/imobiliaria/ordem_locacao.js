@@ -111,6 +111,29 @@ router.get('/:id/titulos', verificarjwt, (req, res) => {
     ordem.titulos(req, res);
 });
 
+router.get('/:id/relatorio_movimento/opcoes', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Imobiliária'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Opções da janela do relatório "Movimento das locações" (relatorioMvtoOrdemLocacoes.fr3 do desktop): ordens de impressão e os locatários, proprietários e imóveis da ordem. Exige 455.05.` */
+    ordem.relatorioOpcoes(req, res);
+});
+
+router.get('/:id/relatorio_movimento', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Imobiliária'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Dados do relatório "Movimento das locações" da ordem: cabeçalho da ordem, grupos (pela ordem de impressão), proprietários, locações e lançamentos com bruto, desconto, valor, repassar e títulos gerados (só com 102.01), e os totais (bruto, desconto, locação, outros, I.R. e taxa). Exige 455.05.` */
+    /* #swagger.parameters['ordem'] = { in: 'query', type: 'string', description: 'imovel (padrão), locatario, fantasia ou proprietario.', example: 'imovel' } */
+    /* #swagger.parameters['subtotal_proprietario'] = { in: 'query', type: 'string', description: 'S para subtotal por proprietário.' } */
+    /* #swagger.parameters['observacao'] = { in: 'query', type: 'string', description: 'S para mostrar o histórico de observação de cada lançamento.' } */
+    /* #swagger.parameters['taxa'] = { in: 'query', type: 'string', description: 'S para mostrar a taxa de administração.' } */
+    /* #swagger.parameters['decimo'] = { in: 'query', type: 'string', description: 'S para só o 13º.' } */
+    /* #swagger.parameters['irrf'] = { in: 'query', type: 'string', description: 'S para só as locações que tiveram imposto de renda.' } */
+    /* #swagger.parameters['locatario'] = { in: 'query', type: 'integer', description: 'Só este locatário.' } */
+    /* #swagger.parameters['proprietario'] = { in: 'query', type: 'integer', description: 'Só este proprietário.' } */
+    /* #swagger.parameters['imovel'] = { in: 'query', type: 'integer', description: 'Só as locações que têm este imóvel.' } */
+    ordem.relatorioMovimento(req, res);
+});
+
 router.get('/:id/locacoes', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Imobiliária'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
