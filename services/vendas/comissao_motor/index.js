@@ -99,7 +99,7 @@ async function gravar(tx, nota, resultado) {
 	const cab = nota.cabecalho;
 	const codigo = n(cab.codigo);
 	await inserirVarias(tx, `${b.PRI()}.comis_ger`, ['COD_PED', 'COD_NF', 'VEND', 'ITEM', 'CHAVE', 'TIPO', 'BASE', 'COMISSAO', 'CONTA_RECEBER_ID'],
-		resultado.itens.map((l) => [0, codigo, l.vendedor, l.item, l.chave, l.tipo, l.base, l.comissao, l.conta_receber]));
+		resultado.itens.map((l) => [n(l.cod_ped), codigo, l.vendedor, l.item, l.chave, l.tipo, l.base, l.comissao, l.conta_receber]));
 	await inserirVarias(tx, `${b.PRI()}.comis_pgto`,
 		['COD_NF', 'VEND', 'COD_REC', 'DATA_CADASTRO', 'VENCIMENTO', 'BASE', 'COMISSAO', 'comis_paga', 'TIPO_LIB', 'DATA_LIB', 'LIBERADO'],
 		resultado.pagamentos.map((p) => [codigo, p.vendedor, p.cod_rec, cab.data_saida, p.vencimento || cab.data_saida, p.base, p.comissao, 0, 'A',
@@ -219,4 +219,8 @@ async function registrarLog(req, um) {
 	await auditoria.logDesktop(req, '5', `(RE)GRAVAÇÃO DAS COMISSÕES DO FATURAMENTO - Faturamento: ${um.numero} (SAX Web)`);
 }
 
-module.exports = { gerar, situacao, comparar, MOTIVOS, listarNotas: (filtros) => dados.listarNotas(null, filtros) };
+module.exports = {
+	gerar, situacao, comparar, resumir, MOTIVOS, listarNotas: (filtros) => dados.listarNotas(null, filtros),
+	// Usados pelo motor do pedido (pedido.js)
+	limpar, gravar, inserirVarias, registrarLog, numeroNota,
+};
