@@ -129,6 +129,18 @@ router.get('/lancamentos/:id(\\d+)', verificarjwt, (req, res) => {
 	c.lancamento(req, res);
 });
 
+router.get('/lancamentos/:id(\\d+)/resumo', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.description = 'Prévia do lançamento (painel lateral da tela): dados da grid, empresa, saldo da conta depois dele (conciliados), títulos baixados (bloqueado sem 120.08), origem (bloqueado sem 120.09) e linhas do extrato ligadas. Permissão 120.01.' */
+	c.resumoLancamento(req, res);
+});
+
+router.get('/extrato/linhas/:id(\\d+)/resumo', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.description = 'Prévia da linha do extrato: a linha (sugestão ou vínculo), a importação de onde veio e, nas pendentes, outros pares com o mesmo valor (títulos em aberto das empresas liberadas e lançamentos não conciliados). Permissão 120.01.' */
+	c.resumoLinha(req, res);
+});
+
 router.get('/lancamentos/:id/detalhes', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
 	/* #swagger.description = 'Títulos e baixa do lançamento. Permissão 120.08.' */

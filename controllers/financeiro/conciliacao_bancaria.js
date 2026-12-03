@@ -12,6 +12,7 @@ const acesso = require('../../services/financeiro/conciliacao/acesso');
 const conciliacao = require('../../services/financeiro/conciliacao');
 const extrato = require('../../services/financeiro/conciliacao/extrato');
 const listagem = require('../../services/financeiro/conciliacao/listagem');
+const resumo = require('../../services/financeiro/conciliacao/resumo');
 const sugestao = require('../../services/financeiro/conciliacao/sugestao');
 const regras = require('../../services/financeiro/conciliacao/regras');
 const saldos = require('../../services/financeiro/conciliacao/saldos');
@@ -174,6 +175,32 @@ module.exports.lancamento = rota('120.01', 'carregar o lançamento', async (req,
 	if (!mv) return res.status(404).json({ message: 'Lançamento não encontrado (pode ter sido excluído).' });
 	const conta = await contaDaRequisicao(req, mv.conta);
 	res.json({ ...mv, conta });
+});
+
+/**
+ * Prévia do lançamento (painel lateral): mesma permissão da tela (120.01); títulos e origem só com 120.08 / 120.09 —
+ * sem elas o bloco volta bloqueado, com a mensagem do caminho da permissão.
+ */
+module.exports.resumoLancamento = rota('120.01', 'carregar a prévia do lançamento', async (req, res) => {
+	const [mv] = await b.consultar(`SELECT CONTA AS conta FROM ${b.FIN()}.mv_conta WHERE CODIGO = :id`, { id: Number(req.params.id) || 0 });
+	if (!mv) return res.status(404).json({ message: 'Lançamento não encontrado (pode ter sido excluído).' });
+	const conta = await contaDaRequisicao(req, mv.conta);
+	const aviso = async (codigo) => ((await helper.verificarPermissao(codigo, req.userId)) ? '' : avisoPermissao(codigo));
+	const permissoes = { detalhes: await aviso('120.08'), origem: await aviso('120.09') };
+	const r = await resumo.lancamento(await contexto(req), conta, Number(req.params.id), permissoes);
+	if (!r) return res.status(404).json({ message: 'Lançamento não encontrado nesta conta.' });
+	res.json(r);
+});
+
+/** Prévia da linha do extrato: a linha, a importação de onde veio e, nas pendentes, outros pares com o mesmo valor. */
+module.exports.resumoLinha = rota('120.01', 'carregar a prévia da linha', async (req, res) => {
+	const [x] = await b.consultar(`SELECT COALESCE(l.CT_MOVTO_ID, tb.CT_MOVTO_ID) AS conta FROM ${b.PUB()}.cad_extratobanco_linhas l
+		LEFT JOIN ${b.PUB()}.cad_extratobanco_tabela tb ON tb.CODIGO = l.CAD_EXTRATOBANCO_ID WHERE l.CODIGO = :id`, { id: Number(req.params.id) || 0 });
+	if (!x) return res.status(404).json({ message: 'Linha do extrato não encontrada.' });
+	const conta = await contaDaRequisicao(req, x.conta);
+	const r = await resumo.linha(conta, Number(req.params.id), await filiais.condicao(req, 't.FILIAL'));
+	if (!r) return res.status(404).json({ message: 'Linha não encontrada nesta conta.' });
+	res.json(r);
 });
 
 /** Importação do OFX: multipart (campo arquivo/file/ofx + conta) ou JSON { conteudo, arquivo, conta }. */

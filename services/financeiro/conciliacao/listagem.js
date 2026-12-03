@@ -180,6 +180,8 @@ async function lancamentos(conta, q) {
 	if (dataOk(q.data_inicial)) { where += ` AND ${campoData} >= :ini`; repl.ini = q.data_inicial; }
 	if (dataOk(q.data_final)) { where += ` AND ${campoData} <= :fim`; repl.fim = q.data_final; }
 	if (q.tipo === 'C' || q.tipo === 'D') { where += ' AND MC.CREDITO_DEBITO = :tipo'; repl.tipo = q.tipo; }
+	// Um lançamento só (prévia do registro)
+	if (Number(q.lancamento) > 0) { where += ' AND MC.CODIGO = :lancamento'; repl.lancamento = Number(q.lancamento); }
 	const texto = String(q.texto || '').trim();
 	if (texto) {
 		const valor = valorDaBusca(texto);
