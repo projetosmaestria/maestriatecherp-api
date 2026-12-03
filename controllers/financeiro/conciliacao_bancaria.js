@@ -313,12 +313,25 @@ module.exports.titulos = rota('120.01', 'buscar os títulos', async (req, res) =
 	res.json({ total: Number(tot.total) || 0, data: data.map((x) => ({ ...x, valor: r2(x, 'valor'), valor_titulo: r2(x, 'valor_titulo'), desconto: r2(x, 'desconto'), juros: r2(x, 'juros'), multa: r2(x, 'multa'), acrescimo: r2(x, 'acrescimo'), tipo })) });
 });
 
-/** Lançamentos não conciliados da conta (para escolher como sugestão da linha). */
+/**
+ * Lançamentos não conciliados da conta (para escolher como sugestão da linha). Com `conciliados=1`, também os já conciliados
+ * (no desktop ou na aba Lançamentos) que não estão ligados a nenhuma linha do extrato, para ligar a linha a eles sem mexer
+ * na conciliação (ex.: um crédito do banco que no SAX foi baixado em vários lançamentos, título + juros de cada título).
+ * `referencia` (AAAA-MM-DD, a data da linha): os mais próximos dessa data vêm primeiro.
+ */
 module.exports.lancamentosAbertos = rota('120.01', 'buscar os lançamentos', async (req, res) => {
 	const conta = await contaDaRequisicao(req, req.query.conta);
 	const texto = String(req.query.texto || '').trim();
 	const repl = { conta: conta.codigo, limite: Math.min(Number(req.query.limit) || 30, 100), offset: Math.max(Number(req.query.offset) || 0, 0) };
 	let filtro = '';
+	let situacao = "IFNULL(CONCILIADO, 'N') <> 'S'";
+	if (String(req.query.conciliados) === '1') {
+		const ligados = await b.consultar(`SELECT MV_CONTA_ID AS mv FROM ${b.PUB()}.cad_extratobanco_linhas WHERE CT_MOVTO_ID = :conta AND IFNULL(MV_CONTA_ID, '') <> ''`, { conta: conta.codigo });
+		repl.ligados = [0, ...new Set(ligados.flatMap((v) => String(v.mv).split(/[;,\s]+/).map(Number).filter((n) => n > 0)))];
+		situacao = `(${situacao} OR (CONCILIADO = 'S' AND CODIGO NOT IN (:ligados)))`;
+	}
+	const referencia = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.referencia || '')) && b.dataValida(String(req.query.referencia)) ? String(req.query.referencia) : null;
+	if (referencia) repl.referencia = referencia;
 	if (req.query.tipo === 'C' || req.query.tipo === 'D') { filtro += ' AND CREDITO_DEBITO = :tipo'; repl.tipo = req.query.tipo; }
 	if (texto) {
 		const valor = listagem.valorDaBusca(texto);
@@ -328,11 +341,15 @@ module.exports.lancamentosAbertos = rota('120.01', 'buscar os lançamentos', asy
 		if (valor !== null) repl.valor = valor;
 	}
 	filtro += periodo(req.query, 'DATA_MVTO', repl);
-	const base = `FROM ${b.FIN()}.mv_conta WHERE CONTA = :conta AND IFNULL(CONCILIADO, 'N') <> 'S' ${filtro}`;
+	const base = `FROM ${b.FIN()}.mv_conta WHERE CONTA = :conta AND ${situacao} ${filtro}`;
 	const [tot] = await b.consultar(`SELECT COUNT(*) AS total ${base}`, repl);
-	const data = await b.consultar(`SELECT CODIGO AS id, DATE_FORMAT(DATA_MVTO, '%Y-%m-%d') AS data, CREDITO_DEBITO AS tipo, VALOR AS valor, CONVERT(HISTORICO USING utf8) AS historico
-		${base} ORDER BY DATA_MVTO DESC, CODIGO DESC LIMIT :offset, :limite`, repl);
-	res.json({ total: Number(tot.total) || 0, data });
+	const ordem = referencia
+		? 'ABS(DATEDIFF(IF(CONCILIADO = \'S\' AND DATA_CONCILIACAO > \'1900-01-01\', DATA_CONCILIACAO, DATA_MVTO), :referencia)), DATA_MVTO DESC, CODIGO DESC'
+		: 'DATA_MVTO DESC, CODIGO DESC';
+	const data = await b.consultar(`SELECT CODIGO AS id, DATE_FORMAT(DATA_MVTO, '%Y-%m-%d') AS data, CREDITO_DEBITO AS tipo, VALOR AS valor, CONVERT(HISTORICO USING utf8) AS historico,
+		IF(CONCILIADO = 'S', 'S', 'N') AS conciliado, IF(CONCILIADO = 'S' AND DATA_CONCILIACAO > '1900-01-01', DATE_FORMAT(DATA_CONCILIACAO, '%Y-%m-%d'), NULL) AS data_conciliacao
+		${base} ORDER BY ${ordem} LIMIT :offset, :limite`, repl);
+	res.json({ total: Number(tot.total) || 0, data: data.map((x) => ({ ...x, valor: b.r2(x.valor) })) });
 });
 
 module.exports.conciliarLancamentos = rota('120.06', 'conciliar os lançamentos', async (req, res) => {

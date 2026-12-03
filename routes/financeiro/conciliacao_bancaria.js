@@ -54,7 +54,7 @@ router.get('/lancamentos', verificarjwt, (req, res) => {
 
 router.get('/lancamentos_abertos', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
-	/* #swagger.description = 'Lançamentos não conciliados da conta, para escolher como par de uma linha (conta, tipo, texto). Permissão 120.01.' */
+	/* #swagger.description = 'Lançamentos não conciliados da conta, para escolher como par de uma linha (conta, tipo, texto, data_inicio, data_fim). conciliados=1 inclui os já conciliados que não estão ligados a nenhuma linha do extrato; referencia (AAAA-MM-DD) põe os mais próximos dessa data primeiro. Permissão 120.01.' */
 	c.lancamentosAbertos(req, res);
 });
 
@@ -87,7 +87,7 @@ router.post('/reprocessar', verificarjwt, (req, res) => {
 
 router.post('/confirmar', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
-	/* #swagger.description = `Confirma linhas do extrato, tudo ou nada: { conta, itens: [{ linha, acao: sugestao|lancamento|titulos|regra|novo|transferencia, lancamento, titulos: [{ tipo, codigo, valor }],
+	/* #swagger.description = `Confirma linhas do extrato, tudo ou nada: { conta, itens: [{ linha, acao: sugestao|lancamento|lancamentos|titulos|regra|novo|transferencia, lancamento, lancamentos: [ids] (vários lançamentos somando a linha; os já conciliados só são ligados), titulos: [{ tipo, codigo, valor }],
 		diferenca: juros|multa|desconto|parcial, vencimento_restante, regra, novo: { pessoa, plano, centro, filial, documento, historico, tipo_recebimento }, transferencia: { conta, plano, centro, historico } }] }.
 		Baixa pelo serviço único (saldo da conta, saldo conciliado, COD_BAIXA, comissão). Permissões: 120.06 + baixa (102.08/115.07) e as da ação. 409 com o motivo quando alguma linha não pode.` */
 	c.confirmar(req, res);

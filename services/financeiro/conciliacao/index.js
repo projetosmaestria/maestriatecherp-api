@@ -211,6 +211,49 @@ async function baixarTitulos(t, ctx, l, conta, pedido, logs, acao) {
 	return { mv: feito.lancamento, titulos: feito.titulos.map((x) => ({ tipo: x.tipo, codigo: x.codigo, parcial: x.parcial })) };
 }
 
+/**
+ * Vários lançamentos da conta para uma linha (acao 'lancamentos'): ex.: um crédito do banco que no SAX foi baixado em
+ * vários lançamentos (título + juros de cada título). A soma precisa fechar com a linha. Os lançamentos em aberto são
+ * conciliados na data do banco; os já conciliados (no desktop ou na aba Lançamentos) só são ligados à linha, sem mudar a
+ * data da conciliação nem o saldo conciliado. Nenhum pode estar ligado a outra linha do extrato.
+ * A linha fica com a ação J (todos já estavam conciliados) ou L (algum foi conciliado aqui).
+ */
+async function ligarLancamentos(t, ctx, l, conta, ids, logs) {
+	const lista = [...new Set((Array.isArray(ids) ? ids : [ids]).map(Number).filter((n) => n > 0))];
+	if (!lista.length) throw erro(422, `Linha ${l.codigo}: escolha ao menos um lançamento.`);
+	if (lista.length > 50) throw erro(422, `Linha ${l.codigo}: escolha até 50 lançamentos.`);
+	const ligados = new Map();
+	const outras = await b.consultar(`SELECT CODIGO AS codigo, MV_CONTA_ID AS mv FROM ${b.PUB()}.cad_extratobanco_linhas
+		WHERE CT_MOVTO_ID = :conta AND CODIGO <> :linha AND IFNULL(MV_CONTA_ID, '') <> ''`, { conta: conta.codigo, linha: l.codigo }, t);
+	outras.forEach((o) => mvsDaLinha(o).forEach((id) => ligados.set(id, o.codigo)));
+	const mvs = [];
+	const problemas = [];
+	for (const id of lista) {
+		const mv = await baixa.conta.ler(t, id);
+		if (!mv || Number(mv.conta) !== Number(conta.codigo)) { problemas.push(`o lançamento ${id} não foi encontrado nesta conta`); continue; }
+		if (mv.tipo !== l.tipo) { problemas.push(`o lançamento ${id} é ${mv.tipo === 'C' ? 'uma entrada' : 'uma saída'} e a linha, ${l.tipo === 'C' ? 'uma entrada' : 'uma saída'}`); continue; }
+		if (ligados.has(id)) { problemas.push(`o lançamento ${id} já está ligado à linha ${ligados.get(id)} do extrato`); continue; }
+		mvs.push(mv);
+	}
+	if (problemas.length) throw erro(422, `Linha ${l.codigo}: ${problemas.join('; ')}.`, { problemas });
+	const soma = b.r2(mvs.reduce((s, mv) => s + b.r2(mv.valor), 0));
+	if (Math.abs(soma - l.valor) > 0.004) {
+		throw erro(409, `Linha ${l.codigo}: os lançamentos escolhidos somam ${valorBr(soma)} e o banco, ${valorBr(l.valor)} (${soma > l.valor ? 'sobram' : 'faltam'} ${valorBr(Math.abs(l.valor - soma))}).`, { linha: l.codigo, diferenca: b.r2(l.valor - soma) });
+	}
+	let conciliadosAqui = 0;
+	for (const mv of mvs) {
+		if (mv.conciliado === 'S') continue;
+		await baixa.conta.conciliar(t, mv.id, l.data);
+		await baixa.comissao.liberarNaConciliacao(t, mv.id);
+		conciliadosAqui += 1;
+		logs.push(logMv(mv.id, 'A', { conciliado: 'N', data_conciliacao: '' }, { conciliado: 'S', data_conciliacao: l.data }, `conciliação pelo extrato bancário (linha ${l.codigo}: ${l.descricao})`));
+	}
+	const ids2 = mvs.map((mv) => mv.id);
+	await marcarConciliada(t, l, { mv: ids2.join('; '), acao: conciliadosAqui ? 'L' : 'J', usuario: ctx.usuario });
+	await b.executar(`DELETE FROM ${b.PUB()}.cad_extratobanco_desvinculados WHERE LINHA_ID = :l`, { l: l.codigo }, t).catch(() => 0);
+	return { mv: ids2.join('; '), lancamentos: ids2, ja_conciliados: ids2.length - conciliadosAqui };
+}
+
 /** Regra de texto: tarifa com conta a pagar já baixada (P) ou lançamento direto (D). */
 async function aplicarRegra(t, ctx, l, conta, regraId, logs) {
 	const [regra] = await b.consultar(`SELECT x.CODIGO AS codigo, CONVERT(x.DESCRICAO USING utf8) AS descricao, x.CENTRO_CUSTO AS plano, x.LIG_ID_CENTROCUSTO AS centro,
@@ -323,8 +366,8 @@ async function transferencia(t, ctx, l, conta, dados, logs) {
 }
 
 /**
- * Confirma linhas do extrato (tudo ou nada). itens: [{ linha, acao?: 'sugestao'|'lancamento'|'titulos'|'regra'|'novo'|'transferencia',
- * lancamento?, titulos?: [{ tipo, codigo, valor? }], diferenca?: 'juros'|'multa'|'desconto'|'parcial', ajuste?: { desconto, juros, multa,
+ * Confirma linhas do extrato (tudo ou nada). itens: [{ linha, acao?: 'sugestao'|'lancamento'|'lancamentos'|'titulos'|'regra'|'novo'|'transferencia',
+ * lancamento?, lancamentos?: [ids] (vários lançamentos, inclusive já conciliados, somando o valor da linha), titulos?: [{ tipo, codigo, valor? }], diferenca?: 'juros'|'multa'|'desconto'|'parcial', ajuste?: { desconto, juros, multa,
  * acrescimo } (valores finais do título, com diferenca 'parcial' quando sobra saldo), vencimento_restante?, regra?, novo?, transferencia? }]
  */
 async function confirmar(ctx, { conta: contaId, itens }) {
@@ -364,7 +407,8 @@ async function confirmar(ctx, { conta: contaId, itens }) {
 				await marcarConciliada(t, l, { mv: mv.id, acao: 'L', usuario: ctx.usuario });
 				logs.push(logMv(mv.id, 'A', { conciliado: 'N', data_conciliacao: '' }, { conciliado: 'S', data_conciliacao: l.data }, `conciliação pelo extrato bancário (linha ${l.codigo}: ${l.descricao})`));
 				r = { mv: mv.id };
-			} else if (acao === 'titulos') r = await baixarTitulos(t, ctx, l, conta, pedido, logs, 'T');
+			} else if (acao === 'lancamentos') r = await ligarLancamentos(t, ctx, l, conta, pedido.lancamentos, logs);
+			else if (acao === 'titulos') r = await baixarTitulos(t, ctx, l, conta, pedido, logs, 'T');
 			else if (acao === 'regra') r = await aplicarRegra(t, ctx, l, conta, pedido.regra, logs);
 			else if (acao === 'novo') r = await tituloNovo(t, ctx, l, conta, pedido.novo, logs);
 			else if (acao === 'transferencia') r = await transferencia(t, ctx, l, conta, pedido.transferencia, logs);
