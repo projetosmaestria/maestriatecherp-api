@@ -1,4 +1,5 @@
 const helper = require('../../utils/helper.util');
+const filiais = require('../../utils/filiais_usuario');
 const auditoria = require('../../utils/auditoria');
 const colunasGrid = require('../../utils/colunas_grid');
 const { ErroFiltro, catalogoPublico } = require('../../utils/filtro_avancado');
@@ -17,6 +18,10 @@ const servico = require('../../services/vendas/meta_venda');
  *   PUT    /meta_venda/:id            alterar (393.03)
  *   PATCH  /meta_venda/:ids/situacao  ativar ou inativar (393.03)
  *   DELETE /meta_venda/:ids           excluir, tudo ou nada (393.04)
+ *   GET    /meta_venda/dashboard/metas      metas para o seletor do dashboard (393.06)
+ *   GET    /meta_venda/:id/dashboard        Dashboard de metas (393.06; sem 033.17 só o próprio vendedor)
+ *   GET    /meta_venda/:id/dashboard/notas  notas que compõem o realizado (393.06)
+ *   GET    /meta_venda/periodo              metas do Dashboard de vendedores (721.01 ou 393.06)
  */
 
 const PERMISSOES = {
@@ -24,7 +29,14 @@ const PERMISSOES = {
 	nova: ['393.02', 'Nova', 'cadastrar metas de vendas'],
 	alterar: ['393.03', 'Alterar', 'alterar metas de vendas'],
 	excluir: ['393.04', 'Excluir', 'excluir metas de vendas'],
+	dashboard: ['393.06', 'Dashboard de Metas', 'ver o dashboard de metas'],
 };
+// Faturamento > Consultas > 033.17: sem ela o dashboard mostra só as vendas do próprio vendedor (como no desktop)
+const VER_OUTROS_VENDEDORES = '033.17';
+// Dashboard de vendedores (Dashboard gerencial > Vendedores, 721.01): as mesmas travas da tela
+const DASHBOARD_VENDEDORES = '721.01';
+const VER_TODOS_DEPARTAMENTOS = '017.83'; // qualquer departamento e vendedor
+const VER_VENDEDORES_DO_DEPARTAMENTO = ['017.13', '001.18']; // outros vendedores do próprio departamento
 const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Faturamento &gt; 393 - Metas de Vendas';
 
 const ROTULOS = {
@@ -143,5 +155,81 @@ module.exports.delete = async function (req, res) {
 		res.json({ message: `${excluidas.length} meta(s) de vendas excluída(s).`, excluidas: excluidas.map((r) => r.codigo) });
 	} catch (erro) {
 		responderErro(res, erro, 'excluir as metas de vendas');
+	}
+};
+
+/** Metas visíveis: as de todas as empresas e as das empresas liberadas. */
+async function filiaisDaMeta(req) {
+	const lista = await filiais.permitidas(req);
+	if (lista === null) return '';
+	return lista.length ? ` AND m.LIG_ID_FILIAL IN (0, ${lista.join(',')})` : ' AND m.LIG_ID_FILIAL = 0';
+}
+
+/* Dashboard de metas: empresas liberadas ao usuário e a trava da 033.17 valem na API, não só na tela. */
+async function contextoDashboard(req) {
+	return {
+		restrito: !(await helper.verificarPermissao(VER_OUTROS_VENDEDORES, req.userId)), usuario: Number(req.userId) || 0,
+		filiais: await filiais.condicao(req, 'CN.FILIAL'), filiaisEmpresa: await filiais.condicao(req, 'e.FILIAL'),
+		filiaisMeta: await filiaisDaMeta(req),
+		empresaLiberada: (codigo) => filiais.liberada(req, codigo),
+	};
+}
+
+module.exports.dashboard = async function (req, res) {
+	if (!await permitido(req, res, 'dashboard')) return;
+	try {
+		const r = await servico.dashboard.painel(codigoDe(req.params.id), req.query, await contextoDashboard(req));
+		if (!r) return res.status(404).json({ message: 'Meta de vendas não encontrada.' });
+		res.json(r);
+	} catch (erro) {
+		responderErro(res, erro, 'montar o dashboard da meta');
+	}
+};
+
+module.exports.dashboardNotas = async function (req, res) {
+	if (!await permitido(req, res, 'dashboard')) return;
+	try {
+		const r = await servico.dashboard.notas(codigoDe(req.params.id), req.query, await contextoDashboard(req));
+		if (!r) return res.status(404).json({ message: 'Meta de vendas não encontrada.' });
+		res.json(r);
+	} catch (erro) {
+		responderErro(res, erro, 'carregar as notas da meta');
+	}
+};
+
+module.exports.dashboardMetas = async function (req, res) {
+	if (!await permitido(req, res, 'dashboard')) return;
+	try {
+		res.json(await servico.dashboard.metasDoDashboard(await contextoDashboard(req)));
+	} catch (erro) {
+		responderErro(res, erro, 'carregar as metas do dashboard');
+	}
+};
+
+/*
+ * Metas no Dashboard de vendedores: meta e realizado do mês e do ano com o cálculo do Dashboard de metas. Vale a
+ * permissão do Dashboard de vendedores (721.01) ou a do Dashboard de metas (393.06); sem 017.83, 017.13 ou 001.18 só o
+ * próprio vendedor; sem 017.83, só o departamento do usuário.
+ */
+module.exports.periodo = async function (req, res) {
+	const pode = async (codigo) => helper.verificarPermissao(codigo, req.userId);
+	if (!(await pode(DASHBOARD_VENDEDORES)) && !(await pode(PERMISSOES.dashboard[0]))) {
+		return res.status(403).json({
+			message: 'Você não tem permissão para ver as metas do Dashboard de vendedores.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Dashboard Gerencial &gt; Vendedores &gt; Marcar Visualizar (721.01)</small>',
+			permissao: DASHBOARD_VENDEDORES,
+		});
+	}
+	try {
+		const todos = await pode(VER_TODOS_DEPARTAMENTOS);
+		let doDepartamento = todos;
+		for (const c of VER_VENDEDORES_DO_DEPARTAMENTO) if (!doDepartamento) doDepartamento = await pode(c);
+		const ctx = {
+			usuario: Number(req.userId) || 0, vendedorRestrito: !doDepartamento, departamentoRestrito: !todos,
+			filiais: await filiais.condicao(req, 'CN.FILIAL'), filiaisMeta: await filiaisDaMeta(req),
+			empresaLiberada: (codigo) => filiais.liberada(req, codigo),
+		};
+		res.json(await servico.periodo.periodo(req.query, ctx));
+	} catch (erro) {
+		responderErro(res, erro, 'calcular as metas do período');
 	}
 };
