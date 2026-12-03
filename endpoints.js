@@ -215,6 +215,8 @@ module.exports = function (app) {
     app.use('/padronizado_cadastro', require('./routes/vendas/padronizado_cadastro'));
     app.use('/regra_comissao', require('./routes/vendas/regra_comissao'));
     app.use('/comissao_gerenciador', require('./routes/vendas/comissao_gerenciador'));
+    // Relatórios gerenciais > Comissões (TForm_RelComis do desktop)
+    app.use('/relatorio_comissoes', require('./routes/vendas/relatorio_comissoes'));
     // Vendas > Relatórios gerenciais > Produtos pendentes (025)
     app.use('/produtos_pendentes', require('./routes/vendas/produtos_pendentes'));
     app.use('/produtos_sem_movimento', require('./routes/vendas/produtos_sem_movimento'));
