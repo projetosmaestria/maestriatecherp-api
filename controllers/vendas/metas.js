@@ -3,6 +3,8 @@ const Metas = require("../../models/vendas/metas");
 const MetasVendedor = require("../../models/vendas/metas_vendedor");
 
 // Controller responsavel pela consulta, cadastro e manutencao das metas de vendas
+// OBSOLETO desde 02/12/2026: nenhuma tela usa mais (o Dashboard de vendedores passou para GET /meta_venda/periodo e o
+// cadastro para /meta_venda); não confere permissão nem empresas liberadas. Remover depois de confirmar que nada externo chama.
 module.exports.index = async function (req, res) {
     try {
         let where = {};

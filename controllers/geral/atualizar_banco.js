@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const atualizacao = require('../../services/geral/atualizar_banco');
+const acessoRestrito = require('../../services/geral/acesso_restrito');
 
 /*
  * Atualizar banco de dados de todas as empresas (services/geral/atualizar_banco.js), na tela do Acesso restrito que
@@ -112,15 +113,38 @@ module.exports._teste = { assinar, lerChave };
 /* ---------- Backup de banco de dados (services/geral/backup_banco.js), com a mesma chave do Acesso restrito ---------- */
 const backup = require('../../services/geral/backup_banco');
 
-/** GET /atualizar_banco/backup: situação do backup (header x-chave-atualizacao). */
+/** Erro do backup: o 409 de banco ocupado leva também `ocupado` (quem está fazendo o backup). */
+function erroBackup(res, e, contexto) {
+	if (e && e.status) return res.status(e.status).json({ message: e.message, ...(e.dados || {}) });
+	return erro(res, e, contexto);
+}
+
+/** GET /atualizar_banco/backup: o último backup de quem pede e os dos outros usuários em andamento (header x-chave-atualizacao). */
 module.exports.backupSituacao = async function (req, res) {
 	if (semChave(req, res)) return;
-	res.json(backup.situacao());
+	res.json(backup.situacao(lerChave(req)));
 };
 
 /**
- * POST /atualizar_banco/backup/iniciar { email, senha, cnpj, remoto? }: prepara o backup de uma empresa da lista do Acesso
- * restrito e devolve a situação, a chave (acompanhar e cancelar) e o código do download (uso único, 2 minutos).
+ * POST /atualizar_banco/backup/acesso { email, senha }: confere o acesso na Xkey e devolve a chave e a situação, para a
+ * tela mostrar os backups em andamento antes de pedir um.
+ */
+module.exports.backupAcesso = async function (req, res) {
+	try {
+		const b = req.body || {};
+		const email = String(b.email || '').trim();
+		const senha = String(b.senha ?? '');
+		if (!email || !senha) return res.status(422).json({ message: 'Informe o e-mail e a senha do Acesso restrito.' });
+		await acessoRestrito.listarEmpresas(email, senha);
+		res.json({ ...backup.situacao(email), chave: assinar(email) });
+	} catch (e) {
+		erroBackup(res, e, 'Backup: acesso');
+	}
+};
+
+/**
+ * POST /atualizar_banco/backup/iniciar { email, senha, cnpj, xlog?, remoto? }: começa a gerar no servidor o backup de uma
+ * empresa da lista do Acesso restrito e devolve a situação, a chave (acompanhar e cancelar) e o código do download.
  */
 module.exports.backupIniciar = async function (req, res) {
 	try {
@@ -138,25 +162,25 @@ module.exports.backupIniciar = async function (req, res) {
 		console.log(`[Backup de banco] Pedido por ${email}${b.remoto === true ? ' (pela API central)' : ''}: ${situacao.nome} (${situacao.prefixo})`);
 		res.status(202).json({ ...situacao, codigo, chave: assinar(email) });
 	} catch (e) {
-		erro(res, e, 'Backup: iniciar');
+		erroBackup(res, e, 'Backup: iniciar');
 	}
 };
 
-/** POST /atualizar_banco/backup/cancelar (header x-chave-atualizacao). */
+/** POST /atualizar_banco/backup/cancelar (header x-chave-atualizacao): cancela o backup de quem pede. */
 module.exports.backupCancelar = async function (req, res) {
 	if (semChave(req, res)) return;
 	try {
-		const r = backup.cancelar();
+		const r = backup.cancelar(lerChave(req));
 		console.log(`[Backup de banco] Cancelado por ${lerChave(req)}`);
 		res.json(r);
 	} catch (e) {
-		erro(res, e, 'Backup: cancelar');
+		erroBackup(res, e, 'Backup: cancelar');
 	}
 };
 
 /**
- * GET /atualizar_banco/backup/download/:codigo: o .zip indo direto para o navegador (aberto num iframe oculto da tela).
- * Sem código válido, responde uma página que avisa a tela (postMessage) com a mensagem.
+ * GET /atualizar_banco/backup/download/:codigo: o .zip gerado no servidor, aberto num iframe oculto da tela; apagado
+ * do servidor quando o envio termina. Sem código válido, responde uma página que avisa a tela (postMessage).
  */
 module.exports.backupDownload = async function (req, res) {
 	try {
