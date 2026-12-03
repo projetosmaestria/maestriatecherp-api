@@ -268,6 +268,10 @@ const TELAS = {
 		const f = require('../imobiliaria/locacao_faturloja_filtros');
 		return { nome: 'Faturamento de loja', campos: f.campos(), permitido: f.permitido };
 	},
+	historico_locacao: () => {
+		const f = require('../imobiliaria/locacao_historico_filtros');
+		return { nome: 'Histórico de locações', campos: f.campos(), permitido: f.permitido };
+	},
 	ordens_locacao: () => {
 		const f = require('../imobiliaria/ordem_locacao_filtros');
 		return { nome: 'Ordens de faturamento de aluguel', campos: f.campos(), permitido: f.permitido };
@@ -358,6 +362,11 @@ const TELAS = {
 	produtos_pendentes: () => {
 		const f = require('../vendas/produtos_pendentes_filtros');
 		return { nome: 'Produtos pendentes', campos: f.campos(), permitido: f.permitido };
+	},
+	// Vendas > Produtos sem movimentação: filtro aplicado em memória (campos com valor(), utils/filtro_avancado_memoria.js)
+	produtos_sem_movimento: () => {
+		const f = require('../vendas/produtos_sem_movimento_filtros');
+		return { nome: 'Produtos sem movimentação', campos: f.campos(), permitido: f.permitido };
 	},
 	contas_receber: () => {
 		const f = require('../financeiro/contas_receber_filtros');

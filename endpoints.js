@@ -218,6 +218,7 @@ module.exports = function (app) {
     app.use('/comissao_gerador', require('./routes/vendas/comissao_gerador'));
     // Vendas > Relatórios gerenciais > Produtos pendentes (025)
     app.use('/produtos_pendentes', require('./routes/vendas/produtos_pendentes'));
+    app.use('/produtos_sem_movimento', require('./routes/vendas/produtos_sem_movimento'));
     app.use('/regra_desconto', require('./routes/vendas/regra_desconto'));
     app.use('/excecao_bloqueio', require('./routes/vendas/excecao_bloqueio'));
     app.use('/bloqueio_venda', require('./routes/vendas/bloqueio_venda'));
@@ -243,6 +244,7 @@ module.exports = function (app) {
     app.use('/locacao', require('./routes/imobiliaria/locacao'));
     app.use('/contrato_adm_extra', require('./routes/imobiliaria/contrato_adm_extra'));
     app.use('/locacao_extra', require('./routes/imobiliaria/locacao_extra'));
+    app.use('/locacao_historico', require('./routes/imobiliaria/locacao_historico'));
     app.use('/locacao_faturloja', require('./routes/imobiliaria/locacao_faturloja'));
     app.use('/ordem_locacao', require('./routes/imobiliaria/ordem_locacao'));
     app.use('/ordem_repasse', require('./routes/imobiliaria/ordem_repasse'));

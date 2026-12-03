@@ -303,6 +303,11 @@ const TELAS = {
 		const f = require('../imobiliaria/locacao_extra_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Imobiliária > Histórico de locações
+	historico_locacao: () => {
+		const f = require('../imobiliaria/locacao_historico_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Imobiliária > Faturamento de loja
 	faturamento_loja: () => {
 		const f = require('../imobiliaria/locacao_faturloja_filtros');
@@ -415,6 +420,11 @@ const TELAS = {
 	// Vendas > Relatórios gerenciais > Produtos pendentes (nomes de Identificação 1/2 e marca pelos parâmetros)
 	produtos_pendentes: () => {
 		const f = require('../vendas/produtos_pendentes_filtros');
+		return { colunas: f.colunasComRotulos, permitido: f.permitido };
+	},
+	// Vendas > Relatórios gerenciais > Produtos sem movimentação (nomes de Identificação 1/2 e marca pelos parâmetros)
+	produtos_sem_movimento: () => {
+		const f = require('../vendas/produtos_sem_movimento_filtros');
 		return { colunas: f.colunasComRotulos, permitido: f.permitido };
 	},
 	contas_receber: () => {
