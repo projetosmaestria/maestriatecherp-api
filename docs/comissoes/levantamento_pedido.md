@@ -122,8 +122,14 @@ Itens com comissão zero aparecem com base diferente (o desktop gravava a base m
 - Recalcular do Gerenciador (`POST /comissao_gerador/simular|gerar` com `comissoes`): com a comissão sobre o pedido, troca as notas pelos pedidos delas e vai pelo cálculo do pedido; nota sem pedido e devolução seguem pelo motor do faturamento (decisão 11).
 - Tela: seletor Pedidos/Faturamentos (só aparece com a comissão sobre o pedido; Pedidos é o modo inicial e fica guardado com os filtros), grid própria de cada modo, "Baixa de" no lugar de "Saída de", simulação por pedido com as notas e a seção de devoluções, e exportação XLSX/CSV/PDF do modo Pedidos.
 
-## 8. Pendências
+## 8. Etapa 3: demo, testes e ajuda (03/12/2026)
 
-- Etapa 3: dados do demo (pedidos com `vend_orca`, faturamento parcial, comissão paga), testes de tela, revisão do post 8410, artefato d130 e pull requests.
+- Demo: `demo/dados/comissoes_pedido.js` (pedidos faturados como o desktop deixa: situação, data de baixa, vínculo com a nota, parcelas e vendedor na nota; comissão gravada a 4% contra a regra de 5%, faturamento parcial, comissão paga, baixa sem nota e pedido sem vendedor) e liga a comissão sobre o pedido no demo. O faturamento de pedidos só existe no desktop, por isso os dados são gravados direto.
+- Conferido na tela (desktop e 390px) contra o demo; gravar e simular de novo dá diferença zero. Testes de tela do Gerador e do Gerenciador verdes.
+- Simulação: pedido sem nota mostra a comissão dos itens do pedido.
+- Post 8410 revisado (seção 3, Recalcular, Pontos de atenção) e novidade `novidades/2026-12-03-gerador-comissoes-pedido/`.
+
+## 9. Pendências
+
 - Quem confere os valores da rolmar2015 no teste dourado.
 - Decisão 12 (etapa separada): a gravação do pedido pela web e pelo aplicativo passar a gravar `vend_orca` e a comissão do pedido.
