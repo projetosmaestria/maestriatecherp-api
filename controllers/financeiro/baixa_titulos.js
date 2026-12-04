@@ -45,11 +45,48 @@ async function auditarOriginadores(req, f, data) {
 	}
 }
 
-function semPermissao(res, [codigo, grupo, item, funcao], acao) {
-	return res.status(403).json({
+function corpoSemPermissao([codigo, grupo, item, funcao], acao) {
+	return {
 		message: `Você não tem permissão para ${acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; ${grupo} &gt; Lançamentos/baixas &gt; ${item} &gt; Marcar ${funcao} (${codigo})</small>`,
 		permissao: codigo,
-	});
+	};
+}
+
+function semPermissao(res, regra, acao) {
+	return res.status(403).json(corpoSemPermissao(regra, acao));
+}
+
+/**
+ * Liberação por supervisor (Responsavel.pas com edtUsuario.Tag = 1): colaborador ativo, com acesso e supervisor, com a
+ * senha do login (mesmas regras e tentativas). Devolve { ok, codigo, apelido, nome } ou { ok: false, mensagem }.
+ */
+async function liberacaoSupervisor(dados) {
+	const apelido = String((dados && dados.usuario) || '').trim();
+	const senha = String((dados && dados.senha) ?? '');
+	if (!apelido || !senha) return { ok: false, mensagem: 'Informe o usuário e a senha do supervisor que libera o pagamento.' };
+	const acesso = require('../../services/vendas/colaborador_acesso');
+	const r = await acesso.verificarLogin(apelido, senha, 'liberacao');
+	// Senha certa mas vencida ou a trocar: vale para a liberação (a troca é feita no login dele)
+	let codigo = r && r.ok ? Number(r.codigo) : 0;
+	if (!codigo && r && r.troca_senha) {
+		const [x] = await baixa.banco.consultar(`SELECT CODIGO AS codigo FROM ${baixa.banco.PUB()}.cad_vend WHERE APELIDO = :a AND ATIVO = 'S' AND ACESSO = 'S' ORDER BY CODIGO LIMIT 1`, { a: r.apelido || apelido });
+		codigo = x ? Number(x.codigo) : 0;
+	}
+	if (!codigo) return { ok: false, mensagem: (r && r.mensagem) || 'Usuário ou senha inválidos.' };
+	const [u] = await baixa.banco.consultar(`SELECT CODIGO AS codigo, TRIM(APELIDO) AS apelido, TRIM(NOME) AS nome, SUPERVISOR AS supervisor, ATIVO AS ativo, ACESSO AS acesso
+		FROM ${baixa.banco.PUB()}.cad_vend WHERE CODIGO = :c`, { c: codigo });
+	if (!u || String(u.ativo).toUpperCase() !== 'S' || String(u.acesso).toUpperCase() !== 'S') return { ok: false, mensagem: 'O colaborador informado está inativo ou sem acesso ao sistema.' };
+	if (String(u.supervisor).toUpperCase() !== 'S') return { ok: false, mensagem: `${u.apelido} não é supervisor: só um supervisor libera o pagamento de título ainda não aprovado.` };
+	return { ok: true, codigo: u.codigo, apelido: u.apelido, nome: u.nome };
+}
+
+/** Lotes contábeis das baixas de um título a pagar (prévia do estorno). */
+async function lotesContabeisDoTitulo(codigo) {
+	const v = [...(await baixa.titulo.vinculosCaixa(null, 'P', codigo)), ...(await baixa.titulo.vinculosConta(null, 'P', codigo))];
+	const cods = [...new Set(v.map((x) => Number(x.cod_baixa)).filter((c) => c > 0))];
+	const lotes = [];
+	for (const c of cods) lotes.push(...(await baixa.pagarContabil._internos.lotesDaBaixa(null, c).catch(() => [])));
+	return lotes.map((l) => ({ id: l.id, total: baixa.banco.r2(l.total), encerrado: l.status === 'E' || l.competencia_status === 'E' }));
 }
 
 function responderErro(res, erro, acao) {
@@ -120,8 +157,13 @@ module.exports.baixar = async function (req, res) {
 			}
 			if (tipo === 'P' && t.liberado === 'N') precisaAprovacao = true;
 		}
+		let liberadoPor = null;
 		if (precisaAprovacao && !(await helper.verificarPermissao(p.semAprovacao[0], req.userId))) {
-			return semPermissao(res, p.semAprovacao, 'baixar pagamentos ainda não aprovados');
+			// Como o desktop (PAGAR.pas + Responsavel.pas): sem a 115.15, um supervisor libera com usuário e senha (fica no log)
+			if (!d.liberacao) return res.status(403).json({ ...corpoSemPermissao(p.semAprovacao, 'baixar pagamentos ainda não aprovados'), liberacao_supervisor: true });
+			const lib = await liberacaoSupervisor(d.liberacao);
+			if (!lib.ok) return res.status(403).json({ message: lib.mensagem, liberacao_supervisor: true, liberacao_recusada: true });
+			liberadoPor = lib;
 		}
 		if (pedido.conta || pedido.contaPix) {
 			for (const c of [pedido.conta, pedido.contaPix].filter(Boolean)) {
@@ -145,6 +187,9 @@ module.exports.baixar = async function (req, res) {
 
 		// Data diferente de hoje (sem caixa aberto) só com 115.14, como o desktop (BAIXAR_PAGAR.pas, dtDataPagtoChange)
 		const podeAlterarData = await helper.verificarPermissao(p.alterarData[0], req.userId);
+		if (liberadoPor) {
+			await auditoria.logDesktop(req, '5', `LIBERAÇÃO DE PAGAMENTO DE CONTA REALIZADA PELO RESPONSÁVEL: ${liberadoPor.codigo} (${liberadoPor.apelido}) - Títulos: ${pedido.titulos.map((x) => x.codigo).join(', ')}`);
+		}
 		const r = await baixa.baixar(pedido, { usuario: req.userId, podeAlterarData, avisoData: textoSemPermissao(p.alterarData, 'alterar a data na baixa de pagamento') });
 		const n = NOMES[tipo];
 		for (const f of r.titulos) {
@@ -185,6 +230,9 @@ module.exports.baixar = async function (req, res) {
 			cod_baixa: r.cod_baixa, destino: { ...r.destino, saldos: undefined },
 			total: r.total, pago: r.pago, troco: r.troco, parcial: !!r.parcial, credito_gerado: r.credito_gerado || 0, credito_usado: r.credito_usado || 0, formas: r.formas,
 			cheques_emitidos: r.cheques_emitidos || [], cheques_recebidos: r.cheques_recebidos || [],
+			liberado_por: liberadoPor ? { codigo: liberadoPor.codigo, nome: liberadoPor.nome } : null,
+			// Integração contábil ativa: a tela pergunta "Deseja fazer o lançamento na contabilidade neste momento?"
+			contabil: await baixa.pagarContabil.sugestao(r.cod_baixa).catch(() => ({ integrar: false })),
 			titulos: r.titulos.map((f) => ({
 				codigo: helper.verificarCodificarPk(f.codigo), documento: f.documento, valor_pago: f.valor_pago, lancamento_caixa: f.lancamento_caixa || null, lancamento_conta: f.lancamento_conta || null,
 				lancamentos_separados: f.lancamentos_separados || [],
@@ -228,6 +276,7 @@ module.exports.estornar = async function (req, res) {
 					tipo: v.emit_rec === 'E' ? 'emitido' : 'recebido', numero: v.numero, valor: baixa.banco.r2(v.valor), vencimento: v.vencimento, situacao: v.situacao,
 				})),
 				antecipado: antecipado ? baixa.banco.r2(t.valor_pago) : 0,
+				lotes_contabeis: await lotesContabeisDoTitulo(t.codigo),
 				originadores: origs.map((o) => ({ codigo: helper.verificarCodificarPk(o.codigo), documento: o.documento, valor: baixa.banco.r2(o.valor), valor_pago: baixa.banco.r2(o.valor_pago) })),
 			});
 		}
@@ -252,12 +301,14 @@ module.exports.estornar = async function (req, res) {
 		const ch = r.cheques || { emitidos: [], recebidos: [] };
 		for (const c of ch.emitidos) await auditoria.logDesktop(req, '3', `CHEQUE EMITIDO - Cód.: ${c.codigo} - VIA ESTORNO DE PAGAMENTO - Cód.: ${r.codigo}; Documento: ${r.documento || r.codigo}; Valor: ${baixa.banco.moeda(c.valor)}`);
 		for (const c of ch.recebidos) await auditoria.logDesktop(req, '2', `CHEQUE RECEBIDO - Cód.: ${c.codigo} - VIA ESTORNO DE PAGAMENTO - Cód.: ${r.codigo}; Documento: ${r.documento || r.codigo}; Valor: ${baixa.banco.moeda(c.valor)}`);
+		for (const l of r.lotes_contabeis || []) await auditoria.logDesktop(req, '5', `LOTE CONTÁBIL ${l.id} EXCLUÍDO - VIA ESTORNO DE PAGAMENTO - Cód.: ${r.codigo}; Valor: ${baixa.banco.moeda(l.total)}`);
 		const qtd = (r.originadores || []).length;
 		const creditos = (r.creditos || []).length;
 		const partes = [
 			creditos ? 'o crédito do fornecedor da baixa foi desfeito' : '',
 			ch.emitidos.length ? `${ch.emitidos.length === 1 ? 'a folha do cheque emitido voltou' : `as ${ch.emitidos.length} folhas dos cheques emitidos voltaram`} a ficar em branco` : '',
 			ch.recebidos.length ? `${ch.recebidos.length === 1 ? 'o cheque recebido voltou' : `os ${ch.recebidos.length} cheques recebidos voltaram`} para a carteira` : '',
+			(r.lotes_contabeis || []).length ? `o lote contábil ${r.lotes_contabeis.map((l) => l.id).join(', ')} foi excluído` : '',
 		].filter(Boolean);
 		res.json({
 			message: `Baixa estornada: o título voltou a ficar em aberto${qtd ? `, junto com ${qtd === 1 ? 'o título original' : `os ${qtd} títulos originais`} do agrupamento` : ''}${partes.length ? `; ${partes.join('; ')}` : ''}.`,
@@ -393,8 +444,9 @@ async function prepararPagamento(req, res) {
 		else {
 			const a = await alcada.bloqueioDoTitulo(t.codigo);
 			if (a) bloqueio = a.mensagem;
-			else if (t.liberado === 'N' && !podeSemAprovacao) bloqueio = `${ident} ainda não foi aprovado para pagamento (115.15 - Baixar pagamento sem aprovação).`;
 		}
+		// Sem a 115.15, o título não aprovado continua na baixa: um supervisor libera com usuário e senha (PAGAR.pas)
+		const liberacao = !bloqueio && t.liberado === 'N' && !podeSemAprovacao;
 		const agrupado = Number(t.agrup_origem) > 0 && !(await baixa.grupoDeFaturaCartao(null, t.agrup_origem));
 		const origs = agrupado ? (await baixa.titulo.originadores(null, t.agrup_origem, { tipo: 'P' })).filter((o) => o.codigo !== t.codigo) : [];
 		titulos.push({
@@ -405,7 +457,7 @@ async function prepararPagamento(req, res) {
 			// "Antecipar" já marcado: pelo tipo de pagamento (USA_PAG_REC_ANTECIPADO) ou pelo título (BAIXAR_PAGAR.pas)
 			antecipado: String(regra.antecipado || '').toUpperCase() === 'S' || !!(dados.get(t.codigo) || {}).antecipado,
 			originadores: origs.map((o) => ({ codigo: cod(o.codigo), documento: o.documento, valor: B.r2(o.valor), vencimento: o.vencimento })),
-			bloqueio,
+			bloqueio, liberacao_supervisor: liberacao,
 		});
 	}
 	const abertos = lidos.filter((t, i) => !titulos[i].bloqueio);
@@ -634,3 +686,54 @@ async function estornarRecebimento(req, res, d) {
 		titulos: r.titulos.map((t) => cod(t.codigo)), originadores: (r.originadores || []).map((o) => cod(o.codigo)), sessoes: r.sessoes, lancamentos_excluidos: r.lancamentos_excluidos, cheques: r.cheques, cartoes: r.cartoes, creditos: r.creditos,
 	});
 }
+
+// ------------------------------------------------------------------------------------- lote contábil da baixa
+
+/** GET /baixa_titulos/pagar/contabil?cod_baixa= — sugestão do lote contábil da baixa (integração, competência, crédito). */
+module.exports.contabilPagar = async function (req, res) {
+	try {
+		const p = PERMISSOES.P;
+		if (!(await helper.verificarPermissao(p.baixar[0], req.userId))) return semPermissao(res, p.baixar, 'baixar pagamentos');
+		const codBaixa = Number(req.query.cod_baixa) || 0;
+		if (!codBaixa) return res.status(422).json({ message: 'Informe o código da baixa.' });
+		const s = await baixa.pagarContabil.sugestao(codBaixa);
+		res.json(s.integrar ? { ...s, titulos: s.titulos.map((x) => ({ ...x, codigo: helper.verificarCodificarPk(x.codigo) })) } : s);
+	} catch (erro) {
+		return responderErro(res, erro, 'ler a contabilização da baixa');
+	}
+};
+
+/** GET /baixa_titulos/pagar/contabil/contas?busca=&limit=&offset= — contas analíticas ativas do plano contábil. */
+module.exports.contasContabeis = async function (req, res) {
+	try {
+		const p = PERMISSOES.P;
+		if (!(await helper.verificarPermissao(p.baixar[0], req.userId))) return semPermissao(res, p.baixar, 'baixar pagamentos');
+		res.json(await baixa.pagarContabil.contas({ busca: req.query.texto || req.query.busca || '', limit: req.query.limit, offset: req.query.offset }));
+	} catch (erro) {
+		return responderErro(res, erro, 'listar as contas contábeis');
+	}
+};
+
+/**
+ * POST /baixa_titulos/pagar/contabil — { cod_baixa, historico, lancamentos: [{ debito, credito, valor, historico }] }
+ * grava o lote; { cod_baixa, recusar: true } registra no log que o usuário não quis contabilizar agora (como o desktop).
+ */
+module.exports.gravarContabilPagar = async function (req, res) {
+	try {
+		const p = PERMISSOES.P;
+		if (!(await helper.verificarPermissao(p.baixar[0], req.userId))) return semPermissao(res, p.baixar, 'baixar pagamentos');
+		const d = req.body || {};
+		const codBaixa = Number(d.cod_baixa) || 0;
+		if (!codBaixa) return res.status(422).json({ message: 'Informe o código da baixa.' });
+		if (d.recusar === true || d.recusar === 'S') {
+			const s = await baixa.pagarContabil.sugestao(codBaixa);
+			await auditoria.logDesktop(req, '5', `NÃO GEROU ${s.historico || `O LOTE CONTÁBIL DA BAIXA ${codBaixa}`} POR OPÇÃO DO USUÁRIO`);
+			return res.json({ message: 'Baixa sem lote contábil: o lançamento pode ser feito depois no SAX desktop (Pagamentos > Gerar contabilidade).' });
+		}
+		const r = await baixa.pagarContabil.gravar(codBaixa, d);
+		await auditoria.logDesktop(req, '5', `BAIXA PAGAR/INTEGRAÇÃO CONTABILIDADE - Lote: ${r.id}; Documento: ${r.titulos.length > 1 ? 'BAIXA MÚLTIPLA' : (r.titulos[0].documento || r.titulos[0].codigo)}; Valor Pago: ${baixa.banco.moeda(r.total)}; Código Baixa: ${codBaixa}`);
+		res.status(201).json({ message: `Lote contábil ${r.id} gravado (${r.lancamentos} lançamento(s), ${baixa.banco.moeda(r.total)}).`, id: r.id, total: r.total });
+	} catch (erro) {
+		return responderErro(res, erro, 'gravar o lote contábil');
+	}
+};

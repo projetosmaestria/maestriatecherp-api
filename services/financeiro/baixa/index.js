@@ -16,6 +16,8 @@ const rateio = require('../rateio');
 const juros = require('./juros');
 // Formas da baixa de pagamentos além do dinheiro: crédito do fornecedor, cheques emitidos e cheques recebidos repassados
 const pagarFormas = require('./pagar_formas');
+// Lote contábil da baixa de pagamentos (contabil_lote; integração da estrutura contábil com a baixa)
+const pagarContabil = require('./pagar_contabil');
 
 /*
  * Serviço único de baixa de títulos (contas a receber e a pagar). Regra do api/CLAUDE.md ("Baixa de títulos"):
@@ -40,7 +42,8 @@ const pagarFormas = require('./pagar_formas');
  *                     título a pagar gerado por agrupamento, desfaz também a dos títulos originais (o original não é estornado sozinho); o crédito do fornecedor gerado pela baixa
  *                     (valor a mais, "Antecipar") é desfeito, com recusa se já foi usado; o crédito usado volta ao saldo, a folha
  *                     do cheque emitido volta a ficar em branco (recusa se já compensado) e o cheque recebido volta à carteira
- *                     (recusa se a situação mudou), só no estorno do último título da baixa ligado a eles
+ *                     (recusa se a situação mudou), só no estorno do último título da baixa ligado a eles;
+ *                     o lote contábil aberto da baixa é excluído e o encerrado bloqueia o estorno (pagar_contabil.js)
  *   gerarPagamentoBaixado / excluirPagamentoGerado   título a pagar já baixado e conciliado (taxas da conciliadora)
  *   baixarPeloExtrato                                baixa pela conciliação do extrato (OFX/Open Finance): lançamento
  *                                                    conciliado + títulos (juros, desconto ou parcial)
@@ -724,6 +727,9 @@ async function estornarNaTransacao({ tipo, codigo }, { transaction = null, resta
 			}
 		}
 
+		// Lote contábil da baixa: encerrado bloqueia; aberto é excluído junto (pagar_contabil.js)
+		const lotesContabeis = tipo === 'P' ? await pagarContabil.conferirNoEstorno(t, ident, [...vCaixa, ...vConta].map((v) => v.cod_baixa)) : [];
+
 		// Os originadores usam os mesmos lançamentos (mesmo COD_BAIXA): tiro os vínculos deles antes de excluir os lançamentos
 		if (grupoP) await titulo.desvincularOriginadores(t, { tipo: 'P', grupo: grupoP, codBaixas: [...vCaixa, ...vConta].map((v) => v.cod_baixa) });
 		const desfeitos = { caixa: [], conta: [] };
@@ -743,6 +749,7 @@ async function estornarNaTransacao({ tipo, codigo }, { transaction = null, resta
 		}
 		const creditosDesfeitos = await desfazerCreditoNoEstorno(t, tit, vCredito, efeitoCredito);
 		const chequesDesfeitos = await pagarFormas.desfazerChequesNoEstorno(t, efeitoCheques);
+		const lotesExcluidos = await pagarContabil.excluirNoEstorno(t, lotesContabeis);
 		await titulo.limparBaixa(t, tipo, tit.codigo);
 		if (grupoP) await titulo.limparOriginadoresPagar(t, grupoP);
 		if (restaurar) await titulo.restaurarAjustes(t, tipo, tit.codigo, restaurar);
@@ -750,7 +757,7 @@ async function estornarNaTransacao({ tipo, codigo }, { transaction = null, resta
 		const saldos = {};
 		for (const s of sessoes) saldos[s] = await caixa.gravarSaldos(t, s);
 		return {
-			codigo: tit.codigo, documento: tit.documento, sessoes, lancamentos_excluidos: desfeitos, saldos, comissao: comissaoEstorno, creditos: creditosDesfeitos, cheques: chequesDesfeitos,
+			codigo: tit.codigo, documento: tit.documento, sessoes, lancamentos_excluidos: desfeitos, saldos, comissao: comissaoEstorno, creditos: creditosDesfeitos, cheques: chequesDesfeitos, lotes_contabeis: lotesExcluidos,
 			antes: { data_pagamento: tit.data_pagamento, valor_pago: b.r2(tit.valor_pago), caixa: Number(tit.cod_caixa) || '' },
 			depois: { data_pagamento: '', valor_pago: '', caixa: '' },
 			originadores: originadoresP.map((o) => ({
@@ -916,6 +923,7 @@ async function baixarPeloRetornoBancario(t, { conta: contaId, codigo, data, valo
 }
 
 module.exports = {
+	pagarContabil,
 	banco: b, conta, titulo, caixa, credito: creditoCliente, creditoFornecedor, pagarFormas, ErroBaixa: b.ErroBaixa, receber,
 	totalDevido, normalizarPedido, conferirTitulos, conferirBaixaMultipla, conferirAceite, baixar, estornar, comissao,
 	gerarPagamentoBaixado, excluirPagamentoGerado, baixarPeloExtrato, baixarPeloRetornoBancario,

@@ -1,0 +1,9 @@
+{
+  "titulo": "Baixa de pagamentos completa, como no SAX desktop",
+  "descricao": "A janela Pagar títulos agora tem os recursos da baixa do SAX desktop.\n- Formas de pagamento juntas na mesma baixa: dinheiro, crédito do fornecedor (inclusive de outro fornecedor, quando o parâmetro permite), cheque emitido com a folha em branco do talão e cheques recebidos em carteira repassados ao fornecedor.\n- Baixa parcial, pagamento a mais (vira crédito do fornecedor), troco e Antecipar.\n- Título ainda não aprovado: quem não tem a permissão para baixar sem aprovação pede a liberação de um supervisor, com usuário e senha, registrada no log.\n- Com a integração contábil ligada, depois da baixa você já faz o lote contábil.\n- O estorno desfaz tudo: o cheque volta para a carteira, a folha volta a ficar em branco, o crédito volta para o fornecedor e o lote contábil aberto é excluído.\nOnde fica: Financeiro > Pagamentos > marque os títulos > Baixar selecionados (ou Baixar no menu da linha).",
+  "modulo": 3,
+  "data_inicio": "2026-12-04",
+  "data_fim": "2027-01-03",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-pagamentos/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
