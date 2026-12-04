@@ -25,14 +25,24 @@ router.get('/cartoes/simular', verificarjwt, (req, res) => {
 	/* #swagger.description = 'Recebíveis de um cartão na baixa: ?cartao=&valor=&parcelas=&vencimento=&data= (valor bruto, líquido e data de crédito de cada parcela).' */
 	baixa.simularCartao(req, res);
 });
+router.get('/pagar/cheques', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.description = 'Cheques para a baixa de pagamentos: ?tipo=contas (contas com talão liberadas: texto, limit, offset) | folhas&conta= (folhas em branco do talão) | recebidos (cheques recebidos em carteira para repassar: texto, limit, offset). Permissão 115.07.' */
+	baixa.chequesPagar(req, res);
+});
+router.get('/pagar/credito', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.description = 'Saldo de crédito de um fornecedor para usar na baixa de pagamentos: ?fornecedor=. Permissão 115.07.' */
+	baixa.creditoFornecedor(req, res);
+});
 router.post('/', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
-	/* #swagger.description = 'Baixa títulos. A receber (R): { tipo: R, titulos: [{ codigo, desconto, juros, multa }], data, conta (sem caixa), conciliar, antecipar, parcial, troco, historico, formas: { dinheiro, pix: { valor, conta }, cheques: [{ banco, agencia, conta, numero, valor, juros, vencimento, emitente, filial_deposito }], cartoes: [{ cartao, valor, parcelas, vencimento, doc, autorizacao }], credito: { cliente, valor } } } (sem formas: { especie: D|X, conta_pix } baixa o total). A pagar (P): { tipo: P, titulos, data, especie: D|X, conta, historico }. Com o caixa do usuário aberto, entra no caixa; sem caixa, na conta. Permissões 102.08 (e 102.17, 102.22, 102.24, 102.25, 102.37) e 115.07 (115.15 para não aprovados).' */
+	/* #swagger.description = 'Baixa títulos. A receber (R): { tipo: R, titulos: [{ codigo, desconto, juros, multa }], data, conta (sem caixa), conciliar, antecipar, parcial, troco, historico, formas: { dinheiro, pix: { valor, conta }, cheques: [{ banco, agencia, conta, numero, valor, juros, vencimento, emitente, filial_deposito }], cartoes: [{ cartao, valor, parcelas, vencimento, doc, autorizacao }], credito: { cliente, valor } } } (sem formas: { especie: D|X, conta_pix } baixa o total). A pagar (P): { tipo: P, titulos, data, especie: D|X, conta, historico, conciliar, valor (sem formas), troco, antecipar, parcial, superior, formas: { dinheiro, credito: { valor, fornecedor }, cheques_emitidos: [{ folha, valor, vencimento }], cheques_recebidos: [codigo] } }. Com o caixa do usuário aberto, entra no caixa; sem caixa, na conta. Permissões 102.08 (e 102.17, 102.22, 102.24, 102.25, 102.37) e 115.07 (115.15 para não aprovados).' */
 	baixa.baixar(req, res);
 });
 router.post('/estorno', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
-	/* #swagger.description = 'Estorna a baixa de um título: { tipo: R|P, codigo, simular? }. A receber: desfaz a baixa inteira (títulos baixados juntos, cheques, cartões e créditos); com simular, só devolve o que seria desfeito. Permissões 102.09 (receber) e 115.08 (pagar).' */
+	/* #swagger.description = 'Estorna a baixa de um título: { tipo: R|P, codigo, simular? }. A receber: desfaz a baixa inteira (títulos baixados juntos, cheques, cartões e créditos). A pagar: desfaz o título (e os originais do agrupamento), o crédito do fornecedor e os cheques emitidos/recebidos que nenhum outro título da baixa usa. Com simular, só devolve o que seria desfeito. Permissões 102.09 (receber) e 115.08 (pagar).' */
 	baixa.estornar(req, res);
 });
 
