@@ -1,0 +1,9 @@
+{
+  "titulo": "Módulo Contábil e Escrita e Competências no SAX Web",
+  "descricao": "O SAX Web ganhou o módulo Contábil e Escrita, com o menu igual ao do SAX desktop (as telas que ainda não estão na web aparecem com a marca \"desktop\" e o clique mostra onde ficam). A primeira tela é Competências: os meses contábeis de cada empresa, abertos para lançamentos ou encerrados pela apuração de resultados. Dá para buscar por mês/ano, ano, mês ou empresa, filtrar por empresa e situação, usar o filtro avançado, escolher as colunas e exportar. No cadastro, empresa, mês e ano (com 4 dígitos) são obrigatórios e não se repetem; competência encerrada não é alterada e, com lotes ou saldos, não muda de período nem de empresa. Em Mais ações, quem tem a permissão da Apuração de Resultados pode estornar o encerramento.\nOnde fica: Contábil e Escrita > Contabilidade > Competências.",
+  "modulo": 4,
+  "data_inicio": "2026-12-04",
+  "data_fim": "2027-01-03",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-competencias-contabeis/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
