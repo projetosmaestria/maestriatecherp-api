@@ -18,7 +18,8 @@ module.exports.index = function(req, res) {
         <head>
             <meta charset="UTF-8">
             <meta name="viewport" content="width=device-width, initial-scale=1.0">
-            <title>API Sax - Status</title>
+            <title>MaestriaTech API - Status</title>
+            <link rel="icon" type="image/png" href="/maestriatech-logo.png">
             <link rel="preconnect" href="https://fonts.googleapis.com">
             <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
             <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -31,7 +32,7 @@ module.exports.index = function(req, res) {
                 
                 body {
                     font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
-                    background: linear-gradient(135deg, #375265 0%, #516480 50%, #758DA6 100%);
+                    background: linear-gradient(135deg, #1e1d3f 0%, #2d2b5c 55%, #19b3a3 100%);
                     display: flex;
                     justify-content: center;
                     align-items: center;
@@ -62,12 +63,20 @@ module.exports.index = function(req, res) {
                     left: 0;
                     right: 0;
                     height: 6px;
-                    background: linear-gradient(90deg, #375265, #516480, #758DA6);
+                    background: linear-gradient(90deg, #1e1d3f, #19b3a3);
                 }
-                
+
                 .status-header {
                     margin-bottom: 40px;
                     position: relative;
+                }
+
+                .logo {
+                    display: block;
+                    max-width: 260px;
+                    width: 70%;
+                    height: auto;
+                    margin: 0 auto 30px;
                 }
                 
                 .status-icon {
@@ -97,19 +106,19 @@ module.exports.index = function(req, res) {
                 }
                 
                 h1 {
-                    color: #375265;
-                    font-size: 2.8rem;
+                    color: #1e1d3f;
+                    font-size: 2.4rem;
                     font-weight: 700;
                     margin-bottom: 10px;
                     letter-spacing: -0.5px;
-                    background: linear-gradient(135deg, #375265, #516480);
+                    background: linear-gradient(135deg, #1e1d3f, #2d2b5c);
                     -webkit-background-clip: text;
                     -webkit-text-fill-color: transparent;
                     background-clip: text;
                 }
                 
                 .status-subtitle {
-                    color: #516480;
+                    color: #4a4970;
                     font-size: 1.1rem;
                     font-weight: 500;
                     opacity: 0.9;
@@ -168,7 +177,7 @@ module.exports.index = function(req, res) {
                 
                 .label {
                     font-weight: 600;
-                    color: #516480;
+                    color: #4a4970;
                     font-size: 0.85rem;
                     text-transform: uppercase;
                     letter-spacing: 0.5px;
@@ -179,7 +188,7 @@ module.exports.index = function(req, res) {
                 
                 .label::before {
                     content: '•';
-                    color: #758DA6;
+                    color: #19b3a3;
                     font-size: 1.2rem;
                 }
                 
@@ -191,7 +200,7 @@ module.exports.index = function(req, res) {
                 }
                 
                 .value.highlight {
-                    color: #375265;
+                    color: #1e1d3f;
                     font-weight: 600;
                 }
                 
@@ -207,14 +216,14 @@ module.exports.index = function(req, res) {
                     margin-top: 40px;
                     padding-top: 25px;
                     border-top: 1px solid #e9ecef;
-                    color: #758DA6;
+                    color: #6b6a8c;
                     font-size: 0.9rem;
                     font-weight: 500;
                     letter-spacing: 0.3px;
                 }
                 
                 .footer span {
-                    color: #375265;
+                    color: #1e1d3f;
                     font-weight: 600;
                 }
                 
@@ -245,8 +254,9 @@ module.exports.index = function(req, res) {
         <body>
             <div class="status-card">
                 <div class="status-header">
+                    <img class="logo" src="/maestriatech-logo.png" alt="MaestriaTech">
                     <div class="status-icon"></div>
-                    <h1>API Sax</h1>
+                    <h1>MaestriaTech API</h1>
                     <div class="status-subtitle">Status do Serviço</div>
                     <div class="status-badge">ONLINE & OPERACIONAL</div>
                 </div>
@@ -287,7 +297,7 @@ module.exports.index = function(req, res) {
                 </div>
                 
                 <div class="footer">
-                    <span>API Sax</span> | Xkey STI © ${new Date().getFullYear()}
+                    <span>MaestriaTech API</span> | MaestriaTech © ${new Date().getFullYear()}
                     <div class="timestamp">
                         Última verificação: ${new Date().toLocaleTimeString('pt-BR')}
                     </div>
@@ -330,7 +340,7 @@ module.exports.index = function(req, res) {
     res.json({
         status: "success",
         data: {
-            service: "API Sax",
+            service: "MaestriaTech API",
             status: "online",
             uptime: process.uptime(),
             environment: process.env.NODE_ENV || "development",
