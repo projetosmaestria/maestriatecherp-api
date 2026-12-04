@@ -45,8 +45,9 @@ function baixado(titulo) {
 // Colunas a mais que a baixa de recebimentos do desktop grava no título (BAIXAR_RECEBER.pas: CARTORIO, CAUCAO e
 // INADIMPLENCIA zerados, RECEBIMENTO_ANTECIPADO, CLIENTE_CREDITO_ID e VALOR_ORIGINAL)
 const EXTRAS_RECEBER = ['RECEBIMENTO_ANTECIPADO', 'CLIENTE_CREDITO_ID', 'CARTORIO', 'CAUCAO', 'INADIMPLENCIA', 'VALOR_ORIGINAL'];
-// Baixa de pagamentos (BAIXAR_PAGAR.pas): INADIMPLENCIA zerada e o HISTORICO da janela (um título só)
-const EXTRAS_PAGAR = ['INADIMPLENCIA', 'HISTORICO'];
+// Baixa de pagamentos (BAIXAR_PAGAR.pas): INADIMPLENCIA zerada, o HISTORICO da janela (um título só) e
+// PAGAMENTO_ANTECIPADO (opção "Antecipar")
+const EXTRAS_PAGAR = ['INADIMPLENCIA', 'HISTORICO', 'PAGAMENTO_ANTECIPADO'];
 
 async function gravarBaixa(t, tipo, codigo, { data, valorPago, desconto, juros, multa, acrescimo, codCaixa, extras = {} }) {
 	const dia = b.dataValida(data);
@@ -221,7 +222,7 @@ async function colunas(t, tipo) {
  * informado. Só para título sem rateio e (a receber) sem comissão lançada: nesses casos o desktop também refaz o
  * rateio e divide a comissão, o que a conciliação do SAX Web ainda não faz (409). Devolve o código do título novo.
  */
-async function dividirParcial(t, tipo, tit, { pago, vencimentoRestante, agrupado = false, cartao = false }) {
+async function dividirParcial(t, tipo, tit, { pago, vencimentoRestante, agrupado = false, cartao = false, refazerRateio = false }) {
 	const ident = `O título ${tipo === 'R' ? 'a receber' : 'a pagar'} ${tit.codigo}${tit.documento ? ` (doc. ${tit.documento})` : ''}`;
 	const devido = b.r2((Number(tit.valor) || 0) - (Number(tit.desconto) || 0) + (Number(tit.juros) || 0) + (Number(tit.multa) || 0) + (Number(tit.acrescimo) || 0));
 	const restante = b.r2(devido - b.r2(pago));
@@ -236,7 +237,8 @@ async function dividirParcial(t, tipo, tit, { pago, vencimentoRestante, agrupado
 	}
 	if (Number(tit.agrup_origem) > 0 && !agrupado && !cartao) throw new b.ErroBaixa(409, `${ident} foi gerado por agrupamento: a baixa parcial dele é feita pela baixa de recebimentos.`);
 	const [rateio] = await b.consultar(`SELECT COUNT(*) AS qtd FROM ${b.FIN()}.ct_rateio WHERE ${tipo === 'R' ? 'RECEBER_ID' : 'PAGAR_ID'} = :c`, { c: tit.codigo }, t);
-	if (Number(rateio && rateio.qtd) > 0 && !cartao) throw new b.ErroBaixa(409, `${ident} é rateado: a baixa parcial dele é feita no SAX desktop (que refaz o rateio). Use desconto ou baixe no desktop.`);
+	// Baixa de pagamentos pela janela (refazerRateio): divide o rateio como o desktop (BAIXAR_PAGAR.pas, "Rateio")
+	if (Number(rateio && rateio.qtd) > 0 && !cartao && !(refazerRateio && tipo === 'P')) throw new b.ErroBaixa(409, `${ident} é rateado: a baixa parcial dele é feita no SAX desktop (que refaz o rateio). Use desconto ou baixe no desktop.`);
 	if (tipo === 'R') {
 		const [comis] = await b.consultar(`SELECT COUNT(*) AS qtd FROM ${b.PRI()}.comis_pgto WHERE COD_REC = :c`, { c: tit.codigo }, t);
 		if (Number(comis && comis.qtd) > 0) throw new b.ErroBaixa(409, `${ident} tem comissão lançada: a baixa parcial dele é feita no SAX desktop (que divide a comissão). Use desconto ou baixe no desktop.`);
@@ -268,7 +270,7 @@ async function dividirParcial(t, tipo, tit, { pago, vencimentoRestante, agrupado
 	}
 	const novo = feito.id;
 	const valorOriginal = feito.valor;
-	if (cartao && Number(rateio && rateio.qtd) > 0) await dividirRateio(t, tit.codigo, novo, { valorOriginal, restante });
+	if ((cartao || (refazerRateio && tipo === 'P')) && Number(rateio && rateio.qtd) > 0) await dividirRateio(t, tit.codigo, novo, { valorOriginal, restante });
 	// ProJuris: anota o título do restante (o ProJuris cria uma parcela nova com ele, que é ligada a este título)
 	if (tipo === 'R') await projuris().marcar(t, { codigos: [tit.codigo], evento: 'baixa', residual: novo });
 	return { novo, restante, vencimento: venc, valor_original: valorOriginal };
@@ -285,7 +287,7 @@ function valoresPorPercentual(linhas, total) {
 }
 
 /**
- * Rateio da baixa parcial da fatura do cartão (como o desktop refaz o rateio): o título pago fica com as linhas
+ * Rateio da baixa parcial (fatura do cartão e baixa de pagamentos; como o desktop refaz o rateio): o título pago fica com as linhas
  * recalculadas sobre o valor dele e o título do restante ganha a cópia das linhas (mesmos percentuais) sobre o restante.
  */
 async function dividirRateio(t, original, novo, { valorOriginal, restante }) {

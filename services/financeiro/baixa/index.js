@@ -29,9 +29,12 @@ const juros = require('./juros');
  *                     lançamentos à parte quando o tipo de pagamento (tip_rece) tem plano próprio; histórico "… Tip.Pag:"
  *                     (HISTORICO_ORIGINAL_BAIXA_MULTIP); multa só no VALOR_PAGO (sem VALOR_MULTA); título gerado por
  *                     agrupamento baixa em proporção os títulos originais (baixarAgrupamentoPagar; fora a fatura do cartão
- *                     corporativo), também pelo extrato e pelo retorno bancário
+ *                     corporativo), também pelo extrato e pelo retorno bancário; valor menor que o total = baixa parcial (um
+ *                     título, com confirmação; o restante vai para um título novo e o rateio é refeito), maior = troco e/ou
+ *                     crédito do fornecedor (com confirmação), "Antecipar" = o valor pago vira crédito do fornecedor
  *   estornar()        desfaz a baixa: tira do caixa (e regrava os saldos da sessão, aberta ou fechada) e/ou da conta; no
- *                     título a pagar gerado por agrupamento, desfaz também a dos títulos originais (o original não é estornado sozinho)
+ *                     título a pagar gerado por agrupamento, desfaz também a dos títulos originais (o original não é estornado sozinho); o crédito do fornecedor gerado pela baixa
+ *                     (valor a mais, "Antecipar") é desfeito, com recusa se já foi usado
  *   gerarPagamentoBaixado / excluirPagamentoGerado   título a pagar já baixado e conciliado (taxas da conciliadora)
  *   baixarPeloExtrato                                baixa pela conciliação do extrato (OFX/Open Finance): lançamento
  *                                                    conciliado + títulos (juros, desconto ou parcial)
@@ -64,7 +67,7 @@ function totalDevido(t, ajuste = {}) {
  * Confere o pedido de baixa (sem banco): tipo, data, espécie, títulos e ajustes. Devolve o pedido normalizado ou
  * lança ErroBaixa 422 com todos os problemas.
  */
-function normalizarPedido({ tipo, titulos, data, especie = 'D', conta: contaBaixa, contaPix, historico = '', conciliar = false }) {
+function normalizarPedido({ tipo, titulos, data, especie = 'D', conta: contaBaixa, contaPix, historico = '', conciliar = false, valor, troco, antecipar = false, parcial = false, superior = false }) {
 	const erros = [];
 	if (!NOME[tipo]) erros.push('Tipo de título inválido (R = a receber, P = a pagar).');
 	const lista = (Array.isArray(titulos) ? titulos : []).map((x) => (typeof x === 'object' && x ? x : { codigo: x }))
@@ -84,10 +87,20 @@ function normalizarPedido({ tipo, titulos, data, especie = 'D', conta: contaBaix
 	if (!['D', 'X'].includes(especie)) erros.push('A baixa pelo SAX Web aceita dinheiro (D) ou Pix (X); cheque, cartão e crédito ainda são baixados no SAX desktop.');
 	if (especie === 'X' && !(Number(contaPix) > 0)) erros.push('Informe a conta que recebe o Pix.');
 	if (especie === 'X' && tipo === 'P') erros.push('Pagamento com Pix é lançado na conta: informe a conta da baixa (sem caixa aberto).');
+	// Pagamentos: valor entregue (menor que o total = baixa parcial; maior = troco e/ou crédito do fornecedor)
+	const numero = (v) => (v === undefined || v === null || v === '' ? undefined : Number(v));
+	const valorEntregue = numero(valor);
+	const trocoInformado = numero(troco);
+	if (valorEntregue !== undefined && !(valorEntregue > 0)) erros.push('Informe o valor pago.');
+	if (trocoInformado !== undefined && !(trocoInformado >= 0)) erros.push('Valor inválido no troco.');
+	const sim = (v) => v === true || v === 'S';
+	if (tipo !== 'P' && (valorEntregue !== undefined || trocoInformado > 0 || sim(antecipar))) erros.push('Valor pago, troco e "Antecipar" são da baixa de pagamentos; recebimentos usam a janela de recebimentos.');
 	if (erros.length) throw new b.ErroBaixa(422, erros.join(' '), { erros });
 	return {
 		tipo, titulos: lista, data: dia, dataInformada: !!data, especie, conta: Number(contaBaixa) || 0, contaPix: Number(contaPix) || 0,
 		historico: String(historico || '').trim(), conciliar: conciliar === true || conciliar === 'S',
+		valor: valorEntregue === undefined ? undefined : b.r2(valorEntregue), troco: b.r2(trocoInformado || 0),
+		antecipar: sim(antecipar), parcial: sim(parcial), superior: sim(superior),
 	};
 }
 
@@ -190,13 +203,15 @@ async function parametrosPagar(t, filiais = []) {
 
 const textoBlob = (v) => (Buffer.isBuffer(v) ? v.toString('latin1') : String(v ?? '')).replace(/\s+$/g, '').trim();
 
-/** Histórico gravado e ID_INTERNA de títulos a pagar: Map(codigo → { historico, id_interna }). */
+/** Histórico gravado, ID_INTERNA e PAGAMENTO_ANTECIPADO de títulos a pagar: Map(codigo → { historico, id_interna, antecipado }). */
 async function dadosPagar(t, codigos) {
 	const lista = [...new Set(codigos.map(Number).filter((n) => n > 0))];
 	if (!lista.length) return new Map();
-	const linhas = await b.consultar(`SELECT CODIGO AS codigo, HISTORICO AS historico, IFNULL(ID_INTERNA, 0) AS id_interna
-		FROM ${b.FIN()}.ct_pagar WHERE CODIGO IN (:lista)`, { lista }, t);
-	return new Map(linhas.map((l) => [Number(l.codigo), { historico: textoBlob(l.historico), id_interna: Number(l.id_interna) || 0 }]));
+	const linhas = await b.consultar(`SELECT CODIGO AS codigo, HISTORICO AS historico, IFNULL(ID_INTERNA, 0) AS id_interna,
+		IFNULL(PAGAMENTO_ANTECIPADO, 'N') AS antecipado FROM ${b.FIN()}.ct_pagar WHERE CODIGO IN (:lista)`, { lista }, t);
+	return new Map(linhas.map((l) => [Number(l.codigo), {
+		historico: textoBlob(l.historico), id_interna: Number(l.id_interna) || 0, antecipado: String(l.antecipado || '').trim().toUpperCase() === 'S',
+	}]));
 }
 
 /**
@@ -219,7 +234,7 @@ function historicoPadraoPagar(titulos, dados, regras) {
  * outro título do grupo antigo, agrupado de novo, já esteja pago (bContinue do desktop). A última parte leva a sobra
  * dos centavos. Os vínculos da baixa (lançamentos com o mesmo COD_BAIXA) também ficam nos originadores.
  */
-async function baixarAgrupamentoPagar(t, { tit, desconto = 0, juros: jurosTit = 0, data, vencimentoRestante, codBaixa, idInterna = 0 }) {
+async function baixarAgrupamentoPagar(t, { tit, desconto = 0, juros: jurosTit = 0, data, vencimentoRestante, codBaixa, idInterna = 0, parcial = false, pago = 0 }) {
 	const { ratear } = require('./receber');
 	const antigo = Number(tit.agrup_origem);
 	// Fatura do cartão corporativo usa o mesmo grupo para ligar as compras: elas não são baixadas com a fatura
@@ -228,8 +243,9 @@ async function baixarAgrupamentoPagar(t, { tit, desconto = 0, juros: jurosTit = 
 	await titulo.mudarAgrupOrigem(t, tit.codigo, novo, 'P');
 	const origs = (await titulo.originadores(t, antigo, { travar: true, tipo: 'P' })).filter((o) => o.codigo !== tit.codigo);
 	const continuar = !(await titulo.segundoAgrupamentoPago(t, antigo, tit.codigo, 'P'));
-	const valor = b.r2(tit.valor);
-	const valorPago = b.r2(valor - (Number(desconto) || 0) + (Number(jurosTit) || 0));
+	// Baixa parcial: VALOR = VALOR_PAGO = o valor pago, repartido entre os originadores (desktop: "VALOR := ValorPgo")
+	const valor = parcial ? b.r2(pago) : b.r2(tit.valor);
+	const valorPago = parcial ? b.r2(pago) : b.r2(valor - (Number(desconto) || 0) + (Number(jurosTit) || 0));
 	const pesos = origs.map((o) => Number(o.valor) || 0);
 	const partes = ratear(valor, pesos);
 	const pagos = ratear(valorPago, pesos);
@@ -278,9 +294,55 @@ async function vencimentoRestantePagar(t, tit, data) {
  */
 function extrasTitulo(pedido, tit, dados, regras) {
 	if (pedido.tipo !== 'P') return {};
-	const extras = { INADIMPLENCIA: '0000-00-00' };
+	const extras = { INADIMPLENCIA: '0000-00-00', PAGAMENTO_ANTECIPADO: pedido.antecipar ? 'S' : 'N' };
 	if (pedido.titulos.length === 1 && pedido.historico && pedido.historico !== historicoPadraoPagar([tit], dados, regras)) extras.HISTORICO = b.ascii(pedido.historico);
 	return extras;
+}
+
+/**
+ * Valores da baixa de pagamentos (BAIXAR_PAGAR.pas, Totaliza e btnBaixarClick): o valor entregue (padrão: o total),
+ * menos o troco, é o valor pago. Menor que o total: baixa parcial (um título só, com confirmação `parcial`); maior: a
+ * diferença vira crédito do fornecedor (títulos de um só fornecedor, com confirmação `superior`); o troco só existe
+ * quando o valor entregue passa do total. "Antecipar": o valor pago vira crédito do fornecedor, além da baixa.
+ * `partes`: o valor entregue (conta) e o valor pago (caixa) repartidos entre os títulos pelo total de cada um.
+ */
+function planejarPagamento(pedido, lidos) {
+	const { ratear } = require('./receber');
+	const TOL = 0.004;
+	const linhas = pedido.titulos.map((x) => ({ x, tit: lidos.get(x.codigo), devido: totalDevido(lidos.get(x.codigo), x) }));
+	const total = b.r2(linhas.reduce((soma, l) => soma + l.devido, 0));
+	const entregue = pedido.valor !== undefined ? pedido.valor : total;
+	const troco = pedido.troco;
+	const pago = b.r2(entregue - troco);
+	if (troco > 0 && pago < total - TOL) {
+		throw new b.ErroBaixa(422, `O troco só existe quando o valor pago passa do total (R$ ${b.moeda(total)}): zere o troco ou corrija o valor pago.`);
+	}
+	if (!(pago > 0)) throw new b.ErroBaixa(422, 'Informe o valor a ser pago.');
+	const sobra = b.r2(pago - total);
+	const parcial = sobra < -TOL;
+	const fornecedores = [...new Set(linhas.map((l) => Number(l.tit.pessoa)).filter((n) => n > 0))];
+	if (parcial) {
+		if (linhas.length > 1) throw new b.ErroBaixa(422, `Não é possível fazer baixa parcial de vários títulos: o valor pago (R$ ${b.moeda(pago)}) é menor que o total (R$ ${b.moeda(total)}).`);
+		if (!pedido.parcial) {
+			throw new b.ErroBaixa(409, `O valor pago (R$ ${b.moeda(pago)}) é menor que o total do título (R$ ${b.moeda(total)}). Confirme a baixa parcial: o restante de R$ ${b.moeda(-sobra)} fica em um título novo.`,
+				{ parcial: true, falta: b.r2(-sobra) });
+		}
+	}
+	const credito = sobra > TOL ? sobra : 0;
+	if (credito > 0) {
+		if (pedido.antecipar) throw new b.ErroBaixa(422, `Com "Antecipar", o valor pago vira crédito do fornecedor: informe o valor a mais (R$ ${b.moeda(credito)}) como troco.`);
+		if (fornecedores.length > 1) throw new b.ErroBaixa(422, 'Não é possível pagar a mais na baixa de títulos de vários fornecedores: informe o valor a mais como troco.');
+		if (!pedido.superior) {
+			throw new b.ErroBaixa(409, `O valor pago (R$ ${b.moeda(pago)}) é maior que o total (R$ ${b.moeda(total)}). Confirme: a diferença de R$ ${b.moeda(credito)} vira crédito do fornecedor.`,
+				{ superior: true, sobra: credito });
+		}
+	}
+	if (pedido.antecipar && fornecedores.length > 1) throw new b.ErroBaixa(422, 'Com "Antecipar", baixe títulos de um só fornecedor.');
+	const pesos = linhas.map((l) => l.devido);
+	return {
+		total, entregue, troco, pago, parcial, credito, fornecedor: fornecedores.length === 1 ? fornecedores[0] : 0,
+		partes: { conta: ratear(entregue, pesos), caixa: ratear(pago, pesos) },
+	};
 }
 
 /**
@@ -290,7 +352,9 @@ function extrasTitulo(pedido, tit, dados, regras) {
  * aberto, lança na conta informada (mv_conta + saldo da conta + contas_mvtos). Sem caixa nem conta: 422.
  *
  * pedido: { tipo: 'R'|'P', titulos: [{ codigo, desconto?, juros?, multa?, valor_pago? }], data?, especie?: 'D'|'X',
- *           conta?, contaPix?, historico? }; usuario: código do colaborador (caixa aberto dele).
+ *           conta?, contaPix?, historico?, conciliar?, e nos pagamentos valor? (entregue), troco?, antecipar?,
+ *           parcial? (confirma a baixa parcial), superior? (confirma o crédito do valor a mais) };
+ *           usuario: código do colaborador (caixa aberto dele).
  * Devolve { cod_baixa, destino: { tipo: 'caixa', sessao, caixa_nome } | { tipo: 'conta', conta, conta_nome }, titulos: [...] }.
  */
 async function baixar(pedidoBruto, { usuario, transaction = null, podeAlterarData = true, avisoData = '' } = {}) {
@@ -328,14 +392,21 @@ async function baixar(pedidoBruto, { usuario, transaction = null, podeAlterarDat
 				throw new b.ErroBaixa(403, avisoData || 'Você não tem permissão para alterar a data na baixa de pagamento (115.14).', { permissao: '115.14' });
 			}
 		}
+		// Pagamentos: parcial, a maior (crédito), troco e antecipar (planejarPagamento)
+		const plano = pagar ? planejarPagamento(pedido, lidos) : null;
+		if (plano && plano.parcial) {
+			const tit = lidos.get(pedido.titulos[0].codigo);
+			if (Number(tit.agrup_origem) > 0 && (await grupoDeFaturaCartao(t, tit.agrup_origem))) {
+				throw new b.ErroBaixa(409, `O título ${tit.codigo} é de uma fatura do cartão corporativo: o pagamento parcial da fatura é feito em Financeiro > Cartão corporativo > Faturas.`);
+			}
+		}
 		let destino;
 		if (sessao) {
 			destino = { tipo: 'caixa', sessao: sessao.id, caixa_nome: sessao.caixa_nome };
 			if (pagar && pedido.especie === 'D') {
 				// Saldo em dinheiro do caixa (BAIXAR_PAGAR.pas: "Saldo em dinheiro insuficiente no caixa")
-				const total = b.r2(pedido.titulos.reduce((soma, x) => soma + totalDevido(lidos.get(x.codigo), x), 0));
 				const saldo = b.r2((await caixa.saldosDaSessao(t, sessao.id)).dinheiro);
-				if (total > saldo + 0.004) throw new b.ErroBaixa(422, `Saldo em dinheiro insuficiente no caixa ${sessao.caixa_nome}: há ${b.moeda(saldo)} e o pagamento é de ${b.moeda(total)}.`);
+				if (plano.pago > saldo + 0.004) throw new b.ErroBaixa(422, `Saldo em dinheiro insuficiente no caixa ${sessao.caixa_nome}: há ${b.moeda(saldo)} e o pagamento é de ${b.moeda(plano.pago)}.`);
 			}
 			if (pedido.especie === 'X') {
 				const pix = await conta.dados(t, pedido.contaPix);
@@ -354,9 +425,11 @@ async function baixar(pedidoBruto, { usuario, transaction = null, podeAlterarDat
 
 		const codBaixa = await b.proximoCodigoBaixa(t);
 		const feitos = [];
-		for (const x of pedido.titulos) {
+		for (const [i, x] of pedido.titulos.entries()) {
 			const tit = lidos.get(x.codigo);
-			const valor = totalDevido(tit, x);
+			// valor: o que fica como pago no título; dinheiro: o que sai do caixa (pago) ou da conta (entregue, o troco volta à parte)
+			const valor = plano && plano.parcial ? plano.pago : totalDevido(tit, x);
+			const dinheiro = plano ? plano.partes[sessao ? 'caixa' : 'conta'][i] : valor;
 			let historico = historicoDaBaixa(pedido, tit, valor);
 			if (pagar) {
 				// Desktop: o texto da janela (histórico do título + tipo de pagamento); vários títulos com o parâmetro
@@ -369,10 +442,20 @@ async function baixar(pedidoBruto, { usuario, transaction = null, podeAlterarDat
 			const ajustes = { desconto: x.desconto, juros: x.juros, multa: x.multa };
 			Object.keys(ajustes).forEach((k) => (ajustes[k] === undefined || ajustes[k] === null || ajustes[k] === '') && delete ajustes[k]);
 			const feito = { codigo: tit.codigo, documento: tit.documento, valor_pago: valor, antes: { data_pagamento: tit.data_pagamento, valor_pago: b.r2(tit.valor_pago), caixa: Number(tit.cod_caixa) || '' } };
+			// Baixa parcial (pagamentos): o título fica com o valor pago e o restante vai para um título novo, com o rateio
+			// refeito nos dois (BAIXAR_PAGAR.pas); vencimento do restante pelo parâmetro ATUAL_DATA_PAGAR
+			if (plano && plano.parcial) {
+				feito.antes.valor = b.r2(tit.valor);
+				const efetivo = { ...tit };
+				for (const k of ['desconto', 'juros', 'multa']) if (ajustes[k] !== undefined) efetivo[k] = b.r2(ajustes[k]);
+				feito.parcial = await titulo.dividirParcial(t, 'P', efetivo, {
+					pago: plano.pago, vencimentoRestante: params.atual_data_pagar ? pedido.data : tit.vencimento, agrupado: Number(tit.agrup_origem) > 0, refazerRateio: true,
+				});
+			}
 			if (destino.tipo === 'caixa') {
 				const credito = pedido.tipo === 'R' ? 'C' : 'D';
 				const especie = pedido.especie === 'X' ? 'X' : 'D';
-				const mc = await caixa.lancar(t, { sessao: destino.sessao, tipo: credito, especie, valor, historico, contaPix: especie === 'X' ? destino.conta_pix : 0 });
+				const mc = await caixa.lancar(t, { sessao: destino.sessao, tipo: credito, especie, valor: dinheiro, historico, contaPix: especie === 'X' ? destino.conta_pix : 0 });
 				await titulo.vincularCaixa(t, { tipo: pedido.tipo, titulo: tit.codigo, lancamento: mc, codBaixa });
 				feito.lancamento_caixa = mc;
 				if (especie === 'X') {
@@ -397,9 +480,9 @@ async function baixar(pedidoBruto, { usuario, transaction = null, podeAlterarDat
 					if (v('multa') > 0 && Number(r.plano_multa) > 0) separados.push({ tipo: 'D', valor: v('multa'), plano: r.plano_multa, centro: r.centro_multa, historico: 'LANÇAMENTO DE MULTAS E ACRESCIMOS NA BAIXA DO DOCUMENTO' });
 					if (v('desconto') > 0 && Number(r.plano_desconto) > 0) separados.push({ tipo: 'C', valor: v('desconto'), plano: r.plano_desconto, centro: r.centro_desconto, historico: 'LANÇAMENTO DE DESCONTOS NA BAIXA DO DOCUMENTO' });
 				}
-				let principal = b.r2(valor - separados.reduce((soma, x) => soma + (x.tipo === 'D' ? x.valor : -x.valor), 0));
+				let principal = b.r2(dinheiro - separados.reduce((soma, x) => soma + (x.tipo === 'D' ? x.valor : -x.valor), 0));
 				const usados = principal > 0 ? separados : [];
-				if (!usados.length) principal = valor;
+				if (!usados.length) principal = dinheiro;
 				feito.lancamentos_separados = [];
 				for (const x of usados) {
 					const mvSep = await conta.lancar(t, { conta: destino.conta, tipo: x.tipo, valor: x.valor, plano: x.plano, centro: x.centro, data: pedido.data, conciliacao, historico: `${x.historico} ${tit.documento || tit.codigo}`, extras: extrasMv });
@@ -420,14 +503,105 @@ async function baixar(pedidoBruto, { usuario, transaction = null, podeAlterarDat
 				feito.agrupamento = await baixarAgrupamentoPagar(t, {
 					tit, desconto: ajustes.desconto !== undefined ? ajustes.desconto : tit.desconto, juros: ajustes.juros !== undefined ? ajustes.juros : tit.juros,
 					data: pedido.data, vencimentoRestante: params.atual_data_pagar ? pedido.data : tit.vencimento, codBaixa, idInterna: (dados.get(tit.codigo) || {}).id_interna,
+					parcial: plano.parcial, pago: plano.pago,
 				});
 			}
-			feito.depois = { data_pagamento: pedido.data, valor_pago: valor, caixa: destino.tipo === 'caixa' ? destino.sessao : (Number(tit.cod_caixa) || '') };
+			feito.depois = { data_pagamento: pedido.data, valor_pago: valor, caixa: destino.tipo === 'caixa' ? destino.sessao : (Number(tit.cod_caixa) || ''), ...(feito.parcial ? { valor: feito.parcial.valor_original } : {}) };
 			feitos.push(feito);
 		}
+		const extras = plano ? await fecharPagamento(t, { pedido, plano, lidos, destino, codBaixa, feitos, regras }) : {};
 		if (destino.tipo === 'caixa') destino.saldos = await caixa.gravarSaldos(t, destino.sessao);
-		return { cod_baixa: codBaixa, data: pedido.data, destino, titulos: feitos };
+		return { cod_baixa: codBaixa, data: pedido.data, destino, titulos: feitos, ...extras };
 	}));
+}
+
+/**
+ * Fim da baixa de pagamentos (BAIXAR_PAGAR.pas): troco, crédito do valor pago a mais e "Antecipar".
+ *   Troco: sem caixa, volta à conta num lançamento de crédito ("TROCO Referente à ..."); no caixa o lançamento de
+ *     dinheiro já sai pelo valor pago (o desktop também não lança o troco no caixa).
+ *   Valor a mais: crédito do fornecedor (cred_forn C, "Crédito restante da baixa ...") ligado a todos os títulos
+ *     (contas_cred / caixas_cred); no caixa também o lançamento "Crédito com o fornecedor" (espécie F).
+ *   Antecipar: o valor pago vira crédito do fornecedor (cred_forn C, sem vínculo com a baixa, como o desktop).
+ */
+async function fecharPagamento(t, { pedido, plano, lidos, destino, codBaixa, feitos, regras }) {
+	const primeiro = lidos.get(pedido.titulos[0].codigo);
+	const docs = pedido.titulos.map((x) => { const tit = lidos.get(x.codigo); return tit.documento || tit.codigo; }).join(', ');
+	const umDoc = pedido.titulos.length === 1;
+	const ref = umDoc ? `ref. a baixa do documento ${docs}` : `ref. as baixas dos documentos: ${docs}`;
+	const fornecedor = plano.fornecedor ? await creditoFornecedor.ler(t, plano.fornecedor) : null;
+	const nomeForn = fornecedor ? `${fornecedor.codigo}-${fornecedor.nome || ''}` : '';
+	const r = { total: plano.total, pago: plano.pago, troco: plano.troco, parcial: plano.parcial, credito_gerado: plano.credito, creditos: [] };
+	if (plano.troco > 0 && destino.tipo === 'conta') {
+		const mv = await conta.lancar(t, {
+			conta: destino.conta, tipo: 'C', valor: plano.troco, plano: primeiro.plano, centro: primeiro.centro, data: pedido.data,
+			conciliacao: pedido.conciliar ? pedido.data : '', historico: `TROCO Referente à ${pedido.historico || `baixa: ${docs}`}`,
+			extras: { ID_PROJETO: primeiro.projeto || null, ID_ATIVIDADE: primeiro.atividade || null },
+		});
+		await titulo.vincularConta(t, { tipo: 'P', titulo: primeiro.codigo, lancamento: mv, codBaixa });
+		feitos[0].lancamento_troco = mv;
+	}
+	if (plano.credito > 0) {
+		if (destino.tipo === 'caixa') {
+			const mc = await caixa.lancar(t, { sessao: destino.sessao, tipo: 'C', especie: 'F', valor: plano.credito,
+				historico: `Crédito com o fornecedor ${nomeForn} ${ref}${umDoc ? ` valor ${b.moeda(primeiro.valor)}` : ''}` });
+			await titulo.vincularCaixa(t, { tipo: 'P', titulo: primeiro.codigo, lancamento: mc, codBaixa });
+			feitos[0].lancamento_credito_caixa = mc;
+		}
+		const id = await creditoFornecedor.lancar(t, { fornecedor: plano.fornecedor, tipo: 'C', valor: plano.credito, data: pedido.data,
+			historico: `Crédito restante da baixa ${umDoc ? 'do documento' : 'dos documentos'} ${docs}, Valor ${b.moeda(plano.total)}, Fornecedor ${nomeForn}` });
+		for (const x of pedido.titulos) await creditoFornecedor.vincular(t, { destino: destino.tipo, titulo: x.codigo, credito: id, codBaixa });
+		r.creditos.push({ id, fornecedor: plano.fornecedor, tipo: 'C', valor: plano.credito });
+	}
+	if (pedido.antecipar) {
+		const regra = regras.get(Number(primeiro.tipo_recebimento)) || {};
+		const id = await creditoFornecedor.lancar(t, { fornecedor: plano.fornecedor, tipo: 'C', valor: plano.pago, data: pedido.data,
+			historico: `Crédito gerado pela baixa do documento ${docs}, Valor ${b.moeda(plano.pago)}, Fornecedor ${nomeForn} - Tipo Recebimento ${regra.nome || ''} Hist ${pedido.historico}` });
+		r.creditos.push({ id, fornecedor: plano.fornecedor, tipo: 'C', valor: plano.pago, antecipado: true });
+	}
+	return r;
+}
+
+/**
+ * Crédito do fornecedor no estorno de um pagamento (PAGAR.pas): o lançamento gerado pelo valor pago a mais sai quando
+ * nenhum outro título da baixa ainda o usa; no título "Antecipar" (PAGAMENTO_ANTECIPADO = 'S') entra o débito
+ * "Estorno de crédito" com o valor pago. Recusa (409) quando o saldo do fornecedor ficaria negativo: o crédito gerado
+ * já foi usado (o desktop deixaria o saldo negativo). Devolve { porFornecedor, sair, antecipado }.
+ */
+async function conferirCreditoNoEstorno(t, tit, vCredito) {
+	if (tit.tipo !== 'P') return null;
+	const sair = [];
+	for (const v of vCredito.filter((x) => Number(x.credito) > 0)) {
+		if ((await creditoFornecedor.vinculosDoLancamento(t, v.credito)) <= 1) sair.push(v);
+	}
+	const antecipado = ((await dadosPagar(t, [tit.codigo])).get(tit.codigo) || {}).antecipado ? b.r2(tit.valor_pago) : 0;
+	const efeito = new Map();
+	const somar = (f, v) => efeito.set(Number(f), b.r2((efeito.get(Number(f)) || 0) + v));
+	for (const v of sair) somar(v.fornecedor, -Number(v.valor));
+	if (antecipado > 0) somar(tit.pessoa, -antecipado);
+	for (const [f, delta] of efeito) {
+		const c = await creditoFornecedor.ler(t, f, { travar: true });
+		if (c && b.r2(c.credito + delta) < -0.004) {
+			throw new b.ErroBaixa(409, `O crédito gerado nesta baixa para ${c.nome || `o fornecedor ${f}`} (R$ ${b.moeda(-delta)}) já foi usado: o saldo atual é R$ ${b.moeda(c.credito)}. Estorne antes o que usou o crédito.`);
+		}
+	}
+	return { sair, antecipado };
+}
+
+/** Desfaz o crédito conferido por conferirCreditoNoEstorno (vínculos, lançamentos e saldo do fornecedor). */
+async function desfazerCreditoNoEstorno(t, tit, vCredito, efeito) {
+	if (!efeito) return [];
+	const feitos = [];
+	for (const v of vCredito) await creditoFornecedor.desvincular(t, v);
+	for (const v of efeito.sair) {
+		await creditoFornecedor.excluirLancamento(t, { credito: v.credito, fornecedor: v.fornecedor, tipo: v.tipo, valor: v.valor });
+		feitos.push({ codigo: Number(v.credito), fornecedor: v.fornecedor, tipo: 'C', valor: b.r2(v.valor), excluido: true });
+	}
+	if (efeito.antecipado > 0) {
+		const id = await creditoFornecedor.lancar(t, { fornecedor: tit.pessoa, tipo: 'D', valor: efeito.antecipado, data: tit.data_pagamento || b.agora().data,
+			historico: `Estorno de crédito - Data : ${b.dataBr(b.agora().data)}` });
+		feitos.push({ codigo: id, fornecedor: tit.pessoa, tipo: 'D', valor: efeito.antecipado, antecipado: true });
+	}
+	return feitos;
 }
 
 /**
@@ -466,9 +640,15 @@ async function estornarNaTransacao({ tipo, codigo }, { transaction = null, resta
 			       (SELECT COUNT(*) FROM ${b.FIN()}.caixas_cred WHERE CT_PAGAR_RECEB = :c AND PAGAR_RECEB = :tipo) AS creditos_caixa,
 			       (SELECT COUNT(*) FROM ${b.FIN()}.contas_cred WHERE CT_PAGAR_RECEB = :c AND PAGAR_RECEB = :tipo) AS creditos_conta,
 			       ${tipo === 'R' ? `(SELECT COUNT(*) FROM ${b.FIN()}.contas_cartoes WHERE CT_RECEB = :c)` : '0'} AS cartoes`, { c: tit.codigo, tipo }, t);
-		const especiais = [['cheques', 'cheque'], ['cartoes', 'cartão'], ['creditos_caixa', 'crédito'], ['creditos_conta', 'crédito']]
+		// Pagamentos: o crédito do fornecedor gerado pela baixa (valor a mais) é desfeito aqui; o crédito usado como
+		// forma de pagamento ainda é estornado no SAX desktop
+		const vCredito = tipo === 'P' ? await creditoFornecedor.vinculos(t, [tit.codigo]) : [];
+		const creditoUsado = vCredito.some((v) => String(v.tipo || '').toUpperCase() !== 'C');
+		const especiais = [['cheques', 'cheque'], ['cartoes', 'cartão'], ...(tipo === 'P' ? [] : [['creditos_caixa', 'crédito'], ['creditos_conta', 'crédito']])]
 			.filter(([k]) => Number(outros[k]) > 0).map(([, n]) => n);
+		if (creditoUsado) especiais.push('crédito do fornecedor');
 		if (especiais.length) throw new b.ErroBaixa(409, `${ident} foi baixado com ${[...new Set(especiais)].join(' e ')}: o estorno dessa baixa ainda é feito no SAX desktop.`);
+		const efeitoCredito = await conferirCreditoNoEstorno(t, tit, vCredito);
 
 		const vCaixa = await titulo.vinculosCaixa(t, tipo, tit.codigo);
 		const sessoes = [...new Set(vCaixa.map((v) => Number(v.sessao)).filter((s) => s > 0))];
@@ -503,6 +683,7 @@ async function estornarNaTransacao({ tipo, codigo }, { transaction = null, resta
 				if (mv) desfeitos.conta.push(mv.id);
 			} else await rateio.excluirMovimentoTitulo(t, { tipo, titulo: tit.codigo, lancamento: v.lancamento });
 		}
+		const creditosDesfeitos = await desfazerCreditoNoEstorno(t, tit, vCredito, efeitoCredito);
 		await titulo.limparBaixa(t, tipo, tit.codigo);
 		if (grupoP) await titulo.limparOriginadoresPagar(t, grupoP);
 		if (restaurar) await titulo.restaurarAjustes(t, tipo, tit.codigo, restaurar);
@@ -510,7 +691,7 @@ async function estornarNaTransacao({ tipo, codigo }, { transaction = null, resta
 		const saldos = {};
 		for (const s of sessoes) saldos[s] = await caixa.gravarSaldos(t, s);
 		return {
-			codigo: tit.codigo, documento: tit.documento, sessoes, lancamentos_excluidos: desfeitos, saldos, comissao: comissaoEstorno,
+			codigo: tit.codigo, documento: tit.documento, sessoes, lancamentos_excluidos: desfeitos, saldos, comissao: comissaoEstorno, creditos: creditosDesfeitos,
 			antes: { data_pagamento: tit.data_pagamento, valor_pago: b.r2(tit.valor_pago), caixa: Number(tit.cod_caixa) || '' },
 			depois: { data_pagamento: '', valor_pago: '', caixa: '' },
 			originadores: originadoresP.map((o) => ({
