@@ -37,7 +37,7 @@ async function situacao(codigo, transaction) {
 
 /** Por que a marca não pode mudar ('' quando pode). */
 function bloqueio(sit) {
-	if (sit.grade > 0) return 'Produto de grade: o controle de lote/série não é alterado no cadastro do produto (como no SAX desktop).';
+	if (sit.grade > 0) return 'Produto de grade: o controle de lote/série não é alterado no cadastro do produto (como no MaestriaTech desktop).';
 	if (sit.estoque > 0) return `Não é possível alterar o controle de lote/série com estoque maior que zero (o produto tem ${qtd(sit.estoque)} em estoque).`;
 	return '';
 }

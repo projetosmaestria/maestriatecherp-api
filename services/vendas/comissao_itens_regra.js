@@ -26,9 +26,9 @@ const MOTIVOS_FORA = {
 	sem_vendedor_comissionado: 'Nenhum vendedor deste faturamento é comissionado hoje (cadastro do colaborador).',
 };
 const AVISOS = {
-	faixa_de_valor: 'A regra usa faixa de valores e o "Calcular a comissão por faixa de valores" está ligado: o % da faixa depende do total do mês, que só o Gerador de comissões do SAX desktop recalcula. Aqui vale o % da regra sem a faixa; rode o Gerador depois para acertar a faixa.',
-	empate_de_regras: 'Mais de uma regra com a mesma prioridade atende a algum item: foi usada a de menor código (o SAX desktop pode escolher outra). Revise as regras de comissão.',
-	credito_cliente: 'A regra de algum item gera crédito ao cliente em vez de comissão: no recálculo, esse item fica sem comissão (o crédito continua sendo lançado só pelo SAX desktop).',
+	faixa_de_valor: 'A regra usa faixa de valores e o "Calcular a comissão por faixa de valores" está ligado: o % da faixa depende do total do mês, que só o Gerador de comissões do MaestriaTech desktop recalcula. Aqui vale o % da regra sem a faixa; rode o Gerador depois para acertar a faixa.',
+	empate_de_regras: 'Mais de uma regra com a mesma prioridade atende a algum item: foi usada a de menor código (o MaestriaTech desktop pode escolher outra). Revise as regras de comissão.',
+	credito_cliente: 'A regra de algum item gera crédito ao cliente em vez de comissão: no recálculo, esse item fica sem comissão (o crédito continua sendo lançado só pelo MaestriaTech desktop).',
 	pedido_sem_parcelas: 'O pedido não tem parcelas e a comissão é por parcela: o Gerador s/pedido não calcula os itens.',
 };
 

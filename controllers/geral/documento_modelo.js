@@ -65,7 +65,7 @@ function responderErro(res, erro, contexto) {
 	if (erro instanceof modelos.ErroModelo) return res.status(STATUS_DO_ERRO[erro.tipo] || 422).json({ message: erro.message, ...erro.detalhes });
 	if (erro instanceof venda.ErroProvedor) return res.status(erro.status || 422).json({ message: erro.message, ...erro.extra });
 	if (erro && erro.parent && erro.parent.errno === 1146) {
-		return res.status(409).json({ message: 'As tabelas dos modelos de documentos ainda não existem nesta base: aplique scripts_banco/script_modelos_documentos.sql (ou a versão do script do SAX desktop).' });
+		return res.status(409).json({ message: 'As tabelas dos modelos de documentos ainda não existem nesta base: aplique scripts_banco/script_modelos_documentos.sql (ou a versão do script do MaestriaTech desktop).' });
 	}
 	console.error(`Modelos de documentos: erro ao ${contexto}:`, erro);
 	return res.status(500).json({ message: `Erro ao ${contexto}.` });
@@ -127,7 +127,7 @@ module.exports.create = async function (req, res) {
 	try {
 		if (await barrarSemPermissao(req, res, 'cadastrar modelos de documentos', PERMISSAO.novo)) return;
 		// Importado do desktop: precisa também da 1034.06
-		if (String((req.body || {}).origem) === 'desktop' && (await barrarSemPermissao(req, res, 'importar modelos do SAX desktop', PERMISSAO.importar))) return;
+		if (String((req.body || {}).origem) === 'desktop' && (await barrarSemPermissao(req, res, 'importar modelos do MaestriaTech desktop', PERMISSAO.importar))) return;
 		const m = await modelos.incluir(req, req.body || {});
 		await auditoria.registrar(req, { ...LOG, registroId: m.id, acao: 'I', depois: paraLog(m), descricao: m.descricao });
 		res.status(201).json(m);
@@ -190,17 +190,17 @@ module.exports.restaurar = async function (req, res) {
 /** GET /documento_modelo/desktop?tipo= — modelos HTML do desktop que podem ser importados. */
 module.exports.desktop = async function (req, res) {
 	try {
-		if (await barrarSemPermissao(req, res, 'importar modelos do SAX desktop', PERMISSAO.importar)) return;
+		if (await barrarSemPermissao(req, res, 'importar modelos do MaestriaTech desktop', PERMISSAO.importar)) return;
 		res.json({ data: await modelos.desktopLista(req, String(req.query.tipo || '')) });
-	} catch (erro) { responderErro(res, erro, 'listar os modelos do SAX desktop'); }
+	} catch (erro) { responderErro(res, erro, 'listar os modelos do MaestriaTech desktop'); }
 };
 
 /** GET /documento_modelo/desktop/:codigo — o modelo do desktop convertido (sem gravar). */
 module.exports.desktopConverter = async function (req, res) {
 	try {
-		if (await barrarSemPermissao(req, res, 'importar modelos do SAX desktop', PERMISSAO.importar)) return;
+		if (await barrarSemPermissao(req, res, 'importar modelos do MaestriaTech desktop', PERMISSAO.importar)) return;
 		res.json(await modelos.desktopConverter(req, req.params.codigo));
-	} catch (erro) { responderErro(res, erro, 'converter o modelo do SAX desktop'); }
+	} catch (erro) { responderErro(res, erro, 'converter o modelo do MaestriaTech desktop'); }
 };
 
 // ------------------------------------------------------------------------------------- dados e impressão
@@ -209,7 +209,7 @@ module.exports.desktopConverter = async function (req, res) {
 async function dadosDoRegistro(req, registro) {
 	const { dados, registro: r } = await venda.carregar(req, registro);
 	const tipo = venda.tipoDoRegistro(r);
-	if (!tipo) throw new venda.ErroProvedor(422, `${r.entidade || 'Este registro'} ainda não tem modelo de documento no SAX Web (só orçamentos, pedidos, contratos, ordens de serviço e devoluções de venda).`);
+	if (!tipo) throw new venda.ErroProvedor(422, `${r.entidade || 'Este registro'} ainda não tem modelo de documento no MaestriaTech (só orçamentos, pedidos, contratos, ordens de serviço e devoluções de venda).`);
 	const finalizado = ['AI', 'AP', 'FP', 'FI', 'BM'].includes(r.situacao) || (r.situacao === 'CA' && !!r.data_pedido);
 	// Fase de pedido (aprovado em diante): 019.08, como o desktop ('P'); OS, contrato e devolução seguem a fase do registro
 	const pedido = tipo === 'pedido_venda' || (['contrato_venda', 'ordem_servico', 'devolucao_venda'].includes(tipo) && finalizado);
@@ -254,7 +254,7 @@ module.exports.disponiveis = async function (req, res) {
 			const { registro: r } = await venda.carregar(req, req.query.registro);
 			tipo = venda.tipoDoRegistro(r);
 			filial = r.filial;
-			if (!tipo) return res.json({ tipo: null, data: [], message: `${r.entidade || 'Este registro'} ainda não tem modelo de documento no SAX Web.` });
+			if (!tipo) return res.json({ tipo: null, data: [], message: `${r.entidade || 'Este registro'} ainda não tem modelo de documento no MaestriaTech.` });
 		}
 		if (!catalogo.TIPOS[tipo]) return res.status(422).json({ message: 'Informe o registro ou o tipo de documento.' });
 		const lista = await modelos.disponiveis(req, tipo, filial);

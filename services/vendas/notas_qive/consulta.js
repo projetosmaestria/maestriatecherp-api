@@ -131,7 +131,7 @@ const CRITERIOS = {
 	codigo_barras: 'P.NUM_FABRICANTE = :v', numero_original: 'P.NUM_ORIGINAL = :v',
 };
 const ROTULOS_CRITERIO = {
-	codigo: 'código do SAX', outro_codigo: 'outro código', codigo_fornecedor: 'código no fornecedor', codigo_barras: 'código de barras', numero_original: 'nº original',
+	codigo: 'código do MaestriaTech', outro_codigo: 'outro código', codigo_fornecedor: 'código no fornecedor', codigo_barras: 'código de barras', numero_original: 'nº original',
 };
 
 /** Busca do produto como o desktop (mesmas junções; até 2 linhas basta para saber se achou um ou mais). */
@@ -212,7 +212,7 @@ async function pdfDoDanfe(chave, conteudo) {
 		throw new ErroBaixa(422, `O XML desta nota não pôde ser lido (${e.message}).`);
 	}
 	const pdf = await new Promise((resolve, reject) => {
-		const doc = new PDFDocument({ size: 'A4', margin: 0, bufferPages: true, autoFirstPage: false, info: { Title: `NF-e ${chave}`, Producer: 'SAX Web' } });
+		const doc = new PDFDocument({ size: 'A4', margin: 0, bufferPages: true, autoFirstPage: false, info: { Title: `NF-e ${chave}`, Producer: 'MaestriaTech' } });
 		const partes = [];
 		doc.on('data', (p) => partes.push(p));
 		doc.on('end', () => resolve(Buffer.concat(partes)));

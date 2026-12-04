@@ -58,9 +58,9 @@ function interpretar(item) {
  */
 async function consultar(link) {
 	const p = await parametros(link.empresa_id);
-	if (!p) throw new ErroLink(409, 'O XKEY Pagamentos não está configurado para a empresa deste link (Integrações > XKEY Pagamentos no SAX desktop).');
-	if (!p.url) throw new ErroLink(409, 'A URL de integração do XKEY Pagamentos (e-commerce) não está configurada.');
-	if (!p.hash) throw new ErroLink(409, 'O acesso da API XKEY Pagamentos (hash) não está configurado.');
+	if (!p) throw new ErroLink(409, 'O MaestriaTech Pagamentos não está configurado para a empresa deste link (Integrações > MaestriaTech Pagamentos no MaestriaTech desktop).');
+	if (!p.url) throw new ErroLink(409, 'A URL de integração do MaestriaTech Pagamentos (e-commerce) não está configurada.');
+	if (!p.hash) throw new ErroLink(409, 'O acesso da API MaestriaTech Pagamentos (hash) não está configurado.');
 	const controle = new AbortController();
 	const tempo = setTimeout(() => controle.abort(), TEMPO_LIMITE_MS);
 	let resposta;
@@ -72,7 +72,7 @@ async function consultar(link) {
 			signal: controle.signal,
 		});
 	} catch (erro) {
-		throw new ErroLink(502, `XKEY Pagamentos indisponível: ${erro.name === 'AbortError' ? 'tempo esgotado' : (erro.code || erro.message)}`);
+		throw new ErroLink(502, `MaestriaTech Pagamentos indisponível: ${erro.name === 'AbortError' ? 'tempo esgotado' : (erro.code || erro.message)}`);
 	} finally {
 		clearTimeout(tempo);
 	}
@@ -81,11 +81,11 @@ async function consultar(link) {
 	try { dados = corpo ? JSON.parse(corpo) : null; } catch (e) { dados = null; }
 	if (!resposta.ok) {
 		const detalhe = (dados && (dados.message || dados.mensagem || dados.error)) || corpo.slice(0, 200);
-		throw new ErroLink(502, `O XKEY Pagamentos respondeu ${resposta.status}${detalhe ? `: ${detalhe}` : ''}`);
+		throw new ErroLink(502, `O MaestriaTech Pagamentos respondeu ${resposta.status}${detalhe ? `: ${detalhe}` : ''}`);
 	}
 	const itens = Array.isArray(dados && dados.items) ? dados.items : [];
 	const item = itens.find((i) => String(i.slug || '') === link.slug) || itens[0];
-	if (!item) throw new ErroLink(502, `O XKEY Pagamentos não encontrou o link ${link.slug}.`);
+	if (!item) throw new ErroLink(502, `O MaestriaTech Pagamentos não encontrou o link ${link.slug}.`);
 	const lido = interpretar(item);
 	const mudou = lido.status !== link.status;
 	if (mudou || (lido.metodo && lido.metodo !== link.metodo)) {

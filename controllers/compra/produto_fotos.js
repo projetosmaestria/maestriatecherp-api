@@ -118,8 +118,8 @@ function formatosAceitos(cfg) {
 /** Mensagem do 422 quando o formato não é lido pelo desktop no modo atual. */
 function recusaFormato(cfg) {
 	return cfg.modo === 'I'
-		? 'Envie a foto em JPG: com as fotos gravadas no banco de dados (Parâmetros > Parâmetros do sistema > Como gravar as fotos dos produtos), o SAX desktop só exibe fotos JPG.'
-		: 'Envie a foto em JPG ou PNG: são os formatos que o SAX desktop abre na pasta de fotos.';
+		? 'Envie a foto em JPG: com as fotos gravadas no banco de dados (Parâmetros > Parâmetros do sistema > Como gravar as fotos dos produtos), o MaestriaTech desktop só exibe fotos JPG.'
+		: 'Envie a foto em JPG ou PNG: são os formatos que o MaestriaTech desktop abre na pasta de fotos.';
 }
 
 /** Situação para a tela: onde a foto fica e o aviso quando o desktop não vai enxergá-la. */
@@ -128,14 +128,14 @@ function situacao(cfg) {
 	if (cfg.modo === 'I') {
 		return {
 			modo: 'I', acessivel: cfg.acessivel, formatos, accept: 'image/jpeg',
-			texto: `As fotos ficam gravadas no banco de dados, como no SAX desktop${cfg.copia ? (cfg.acessivel ? ', com uma cópia na pasta de fotos' : '') : ''}.`,
-			aviso: cfg.copia && !cfg.acessivel ? 'O parâmetro "Salvar também uma cópia da foto na pasta" está ligado, mas o servidor do SAX Web não tem acesso à pasta de fotos: a cópia em disco só é feita quando a foto é gravada pelo SAX desktop.' : '',
+			texto: `As fotos ficam gravadas no banco de dados, como no MaestriaTech desktop${cfg.copia ? (cfg.acessivel ? ', com uma cópia na pasta de fotos' : '') : ''}.`,
+			aviso: cfg.copia && !cfg.acessivel ? 'O parâmetro "Salvar também uma cópia da foto na pasta" está ligado, mas o servidor do MaestriaTech não tem acesso à pasta de fotos: a cópia em disco só é feita quando a foto é gravada pelo MaestriaTech desktop.' : '',
 		};
 	}
 	return {
 		modo: 'C', acessivel: cfg.acessivel, formatos, accept: 'image/jpeg,image/png',
-		texto: cfg.acessivel ? 'As fotos são copiadas para a pasta de fotos do SAX desktop, como ele faz.' : '',
-		aviso: cfg.acessivel ? '' : 'Com as fotos gravadas como arquivo na pasta (Parâmetros > Parâmetros do sistema > Como gravar as fotos dos produtos), o servidor do SAX Web não tem acesso à pasta de fotos: as fotos incluídas aqui ficam gravadas no banco de dados e o SAX desktop não as exibe. Para o desktop exibir, inclua a foto pelo SAX desktop ou peça ao suporte para dar acesso à pasta ao servidor do SAX Web.',
+		texto: cfg.acessivel ? 'As fotos são copiadas para a pasta de fotos do MaestriaTech desktop, como ele faz.' : '',
+		aviso: cfg.acessivel ? '' : 'Com as fotos gravadas como arquivo na pasta (Parâmetros > Parâmetros do sistema > Como gravar as fotos dos produtos), o servidor do MaestriaTech não tem acesso à pasta de fotos: as fotos incluídas aqui ficam gravadas no banco de dados e o MaestriaTech desktop não as exibe. Para o desktop exibir, inclua a foto pelo MaestriaTech desktop ou peça ao suporte para dar acesso à pasta ao servidor do MaestriaTech.',
 	};
 }
 

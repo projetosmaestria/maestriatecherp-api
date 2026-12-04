@@ -25,7 +25,7 @@ const PERMISSOES = {
 	excluir: ['380.04', 'Excluir', 'excluir itens da NBS'],
 };
 const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Legislações &gt; Municipais &gt; 380 - Cadastro';
-const SEM_TABELA = 'Este banco ainda não tem a tabela da NBS. Atualize o SAX desktop e abra a tela de novo.';
+const SEM_TABELA = 'Este banco ainda não tem a tabela da NBS. Atualize o MaestriaTech desktop e abra a tela de novo.';
 
 const ROTULOS = { codigo_servico_nbs: 'Código NBS', descricao: 'Descrição' };
 const LOG = { tabela: 'lista_servicos_nbs', entidade: 'Item da NBS', rotulos: ROTULOS };

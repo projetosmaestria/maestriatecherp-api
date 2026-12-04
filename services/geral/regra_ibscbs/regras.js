@@ -230,7 +230,7 @@ function condicoesNfe(d, ctx, p) {
 	const serv = d.servicos || {};
 	colunas.APLICACAO_SERVICO = umDe(serv.tipo, chaves(t.APLICACOES_SERVICO), 'G', 'Aplicação nos serviços', p);
 	colunas.SUBAPLICACAO_SERVICO = 'S';
-	if (ctx.servico === false && colunas.APLICACAO_SERVICO !== 'G') p.push('Este banco ainda não tem a aplicação por serviços. Atualize o SAX desktop.');
+	if (ctx.servico === false && colunas.APLICACAO_SERVICO !== 'G') p.push('Este banco ainda não tem a aplicação por serviços. Atualize o MaestriaTech desktop.');
 	if (colunas.APLICACAO_SERVICO === 'C') {
 		const lidas = itensDaLista(serv.itens, (x) => `${x.tipo}/${x.codigo}`, (x) => ({ tipo: texto(x.tipo).toUpperCase() }));
 		if (!lidas.length) p.push('Serviços: inclua ao menos um serviço, item da lista de serviços ou NBS (aplicação específica).');
@@ -242,7 +242,7 @@ function condicoesNfe(d, ctx, p) {
 	if (colunas.APLICACAO_PRODUTO === 'N' && colunas.APLICACAO_SERVICO === 'N') p.push('A regra precisa valer para produtos e/ou serviços.');
 	// Grupo e CEST já têm o aviso do script; os outros tipos fora do ENUM (2 bancos antigos não têm S, I e B)
 	const foraDoEnum = [...new Set(itens.map((x) => x.tipo).filter((tipo) => !t.LISTAS_PRODUTO[tipo] && !ctx.tiposItem.includes(tipo)))];
-	if (foraDoEnum.length) p.push(`Este banco ainda não grava itens do tipo ${foraDoEnum.join(', ')} nas regras. Atualize o SAX desktop.`);
+	if (foraDoEnum.length) p.push(`Este banco ainda não grava itens do tipo ${foraDoEnum.join(', ')} nas regras. Atualize o MaestriaTech desktop.`);
 
 	const ativ = d.atividades || {};
 	colunas.APLICACAO_ATIVIDADE = umDe(ativ.tipo, chaves(t.APLICACOES_ATIVIDADE), 'G', 'Aplicação nas atividades', p);
@@ -268,7 +268,7 @@ function normalizar(d, ctx, anterior = null) {
 	if (!descricao) p.push('Informe a descrição.');
 	if (descricao.length > TAMANHO_DESCRICAO) p.push(`A descrição vai até ${TAMANHO_DESCRICAO} caracteres.`);
 	const documento = umDe(d.documento, chaves(t.DOCUMENTOS), 'NFE', 'Documento fiscal', p);
-	if (ctx.documentos && !ctx.documentos.includes(documento)) p.push('Este banco ainda não tem as regras de CT-e. Atualize o SAX desktop.');
+	if (ctx.documentos && !ctx.documentos.includes(documento)) p.push('Este banco ainda não tem as regras de CT-e. Atualize o MaestriaTech desktop.');
 	if (anterior && anterior.DOCUMENTO_FISCAL && anterior.DOCUMENTO_FISCAL !== documento) p.push('O documento fiscal (NF-e ou CT-e) da regra não muda; cadastre outra regra.');
 
 	const base = { DESCRICAO: descricao, EMPRESA_ID: inteiro(d.empresa), DOCUMENTO_FISCAL: documento, UF_DESTINATARIO: (anterior && anterior.UF_DESTINATARIO) || '*', CTM: (anterior && anterior.CTM) || '' };

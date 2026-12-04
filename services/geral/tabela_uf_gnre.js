@@ -51,7 +51,7 @@ function criarCadastroGnre({ model, tabela, colunaUso, filtros, nome, titulo, ti
 	const nomeMaiusculo = nome.charAt(0).toUpperCase() + nome.slice(1);
 	// Concordância: g('o', 'a') devolve a forma do gênero do cadastro
 	const g = (masculino, femininoForma) => (feminino ? femininoForma : masculino);
-	const SEM_TABELA = `O banco desta empresa não tem o cadastro de ${tituloPlural}. Atualize o banco pelo SAX desktop e tente de novo.`;
+	const SEM_TABELA = `O banco desta empresa não tem o cadastro de ${tituloPlural}. Atualize o banco pelo MaestriaTech desktop e tente de novo.`;
 	const USOS = [
 		{ tabela: 'gnre', nome: 'guia(s) GNRe' },
 		{ tabela: 'parametro_gnre_padrao_estado', nome: 'parâmetro(s) GNRe por estado' },

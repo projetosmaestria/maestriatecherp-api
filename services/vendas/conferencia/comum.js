@@ -98,7 +98,7 @@ function marcarOrigem(req) {
 	if (!req) return;
 	const { estacao: e } = estacao(req);
 	req.origemAuditoria = 'SAX_SEPARACAO';
-	req.computadorAuditoria = cortar(`SAX SEPARACAO ${e}`, 30);
+	req.computadorAuditoria = cortar(`MaestriaTech SEPARACAO ${e}`, 30);
 }
 
 /** Data e hora local para o banco (o servidor da API usa o fuso da empresa, como o restante da API). */
@@ -118,7 +118,7 @@ async function logDesktop(t, req, apelido, acao, historico) {
 	const d = new Date();
 	const [data, hora] = agoraSql(d).split(' ');
 	await executar(`INSERT INTO ${XLOG()}.log (APELIDO, COMPUTADOR, DATA, HORA, ACAO, HISTORICO) VALUES (:apelido, :computador, :data, :hora, :acao, :historico)`, {
-		apelido: cortar(apelido, 20), computador: cortar((req && req.computadorAuditoria) || 'SAX SEPARACAO', 30), data, hora, acao: String(acao), historico,
+		apelido: cortar(apelido, 20), computador: cortar((req && req.computadorAuditoria) || 'MaestriaTech SEPARACAO', 30), data, hora, acao: String(acao), historico,
 	}, t);
 }
 
@@ -144,12 +144,12 @@ const NOMES_PADRAO = {
 	'580.02': '580 - Vendas - Separação de pedidos > Finalizar a separação de mercadorias sem separar todos os produtos do pedido',
 	'580.04': '580 - Vendas - Separação de pedidos > Separar pedido fora dos status disponíveis',
 	'580.05': '580 - Vendas - Separação de pedidos > Digitar o código do produto na conferência',
-	'433.113': '433 - Integrações SAX > Permitir informar volumes na cotação de frete',
+	'433.113': '433 - Integrações MaestriaTech > Permitir informar volumes na cotação de frete',
 };
 async function nomePermissao(codigo) {
 	try {
 		const r = await primeira(`SELECT ITEM_CODIGO, ITEM_NOME, ITEM FROM ${PRI()}.permissoes_funcoes WHERE ITEM_IDX = :c LIMIT 1`, { c: codigo });
-		if (r && texto(r.ITEM)) return `${texto(r.ITEM_CODIGO)} - ${texto(r.ITEM_NOME) || 'Integrações SAX'} > ${texto(r.ITEM)}`;
+		if (r && texto(r.ITEM)) return `${texto(r.ITEM_CODIGO)} - ${texto(r.ITEM_NOME) || 'Integrações MaestriaTech'} > ${texto(r.ITEM)}`;
 	} catch (e) { /* catálogo indisponível: vale o nome conhecido */ }
 	return NOMES_PADRAO[codigo] || codigo;
 }

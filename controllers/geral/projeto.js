@@ -740,7 +740,7 @@ module.exports.delete = async function (req, res) {
 		res.json({ message: `${projetos.length} projeto(s) removido(s).` });
 	} catch (erro) {
 		const tabela = referenciaBloqueada(erro);
-		if (tabela) return res.status(409).json({ message: `O projeto não pode ser excluído porque ainda é usado na tabela ${tabela} do SAX desktop; inative o cadastro.` });
+		if (tabela) return res.status(409).json({ message: `O projeto não pode ser excluído porque ainda é usado na tabela ${tabela} do MaestriaTech desktop; inative o cadastro.` });
 		console.log(erro);
 		res.status(500).send({ erro: erro.message || erro });
 	}

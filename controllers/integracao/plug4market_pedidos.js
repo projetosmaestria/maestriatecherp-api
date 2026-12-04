@@ -32,15 +32,15 @@ const texto = (v) => String(v ?? '').trim();
 const dataHora = (c) => `DATE_FORMAT(${c}, '%Y-%m-%d %H:%i:%s')`;
 
 const CAMINHO_1014 = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Supervisor &gt; 1014 - Parâmetros das integrações';
-const CAMINHO_433 = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Configurações &gt; 433 - Integrações SAX';
+const CAMINHO_433 = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Configurações &gt; 433 - Integrações MaestriaTech';
 const PERMISSOES = {
     consultar: { codigos: ['1014.01'], caminho: `${CAMINHO_1014} &gt; Marcar Consultar (1014.01)` },
     sincronizar: { codigos: ['433.75'], caminho: `${CAMINHO_433} &gt; Marcar Sincronizar Pedidos Plug4Market (433.75)` },
     descartar: { codigos: ['433.76'], caminho: `${CAMINHO_433} &gt; Marcar Excluir Pendências Plug4Market (433.76)` },
 };
 const LOG = {
-    tabela: 'pedido_plug4market', entidade: 'Xkey Marketplace: pedido',
-    rotulos: { situacao: 'Situação da importação', pendencia: 'Pendência', pedido: 'Pedido no SAX' },
+    tabela: 'pedido_plug4market', entidade: 'MaestriaTech Marketplace: pedido',
+    rotulos: { situacao: 'Situação da importação', pendencia: 'Pendência', pedido: 'Pedido no MaestriaTech' },
 };
 const NAO_LIBERADA = 'Empresa não encontrada ou não liberada para você (Cadastros > Colaboradores > Liberação de filial).';
 
@@ -140,11 +140,11 @@ async function consultarPedidos(req, { todas = false } = {}) {
 
 module.exports.listar = async function (req, res) {
     try {
-        if (!await pode(req, 'consultar')) return semPermissao(res, 'consultar os pedidos do Xkey Marketplace', 'consultar');
+        if (!await pode(req, 'consultar')) return semPermissao(res, 'consultar os pedidos do MaestriaTech Marketplace', 'consultar');
         res.json(await consultarPedidos(req));
     } catch (erro) {
         if (erro instanceof ErroAvancado) return res.status(422).json({ message: erro.message, erros: [erro.message] });
-        erroInterno(res, 'listar', erro, 'Erro ao consultar os pedidos do Xkey Marketplace.');
+        erroInterno(res, 'listar', erro, 'Erro ao consultar os pedidos do MaestriaTech Marketplace.');
     }
 };
 
@@ -158,7 +158,7 @@ module.exports.filtros = async function (req, res) {
 
 module.exports.detalhe = async function (req, res) {
     try {
-        if (!await pode(req, 'consultar')) return semPermissao(res, 'consultar os pedidos do Xkey Marketplace', 'consultar');
+        if (!await pode(req, 'consultar')) return semPermissao(res, 'consultar os pedidos do MaestriaTech Marketplace', 'consultar');
         const [l] = await consultar(`SELECT ${SELECT_LINHA()}, p.RESUMO resumo, p.MENSAGEM mensagem,
                 ${dataHora("IF(o.DATA_PEDIDO > '1900-01-01', o.DATA_PEDIDO, NULL)")} pedido_data
             FROM ${P()}_principal.pedido_plug4market p ${JUNCOES()} WHERE p.ID = :id ${await filiais.condicao(req, 'p.EMPRESA_ID')}`, { id: n(req.params.id) });
@@ -182,7 +182,7 @@ async function registrosLiberados(req, ids) {
 }
 
 module.exports.reprocessar = async function (req, res) {
-    if (!await pode(req, 'sincronizar')) return semPermissao(res, 'reprocessar pedidos do Xkey Marketplace', 'sincronizar');
+    if (!await pode(req, 'sincronizar')) return semPermissao(res, 'reprocessar pedidos do MaestriaTech Marketplace', 'sincronizar');
     try {
         const ids = lerIds(req.body);
         if (!ids.length) return res.status(422).json({ message: 'Escolha os pedidos a reprocessar.', erros: ['Escolha os pedidos a reprocessar.'] });
@@ -197,7 +197,7 @@ module.exports.reprocessar = async function (req, res) {
         for (const empresaId of [...new Set(linhas.map((l) => n(l.EMPRESA_ID)))]) {
             const conf = await configuracao.configuracao(empresaId);
             if (!conf || !conf.ativo || conf.processadoPor !== 'WEB') {
-                return res.status(409).json({ message: `A integração Xkey Marketplace da empresa ${empresaId} está desligada ou é processada pelo SAX desktop: nada foi reprocessado.` });
+                return res.status(409).json({ message: `A integração MaestriaTech Marketplace da empresa ${empresaId} está desligada ou é processada pelo MaestriaTech desktop: nada foi reprocessado.` });
             }
             resultados.push(...await pedidos.reprocessar(conf, linhas.filter((l) => n(l.EMPRESA_ID) === empresaId), { req }));
         }
@@ -215,7 +215,7 @@ module.exports.reprocessar = async function (req, res) {
 };
 
 module.exports.descartar = async function (req, res) {
-    if (!await pode(req, 'descartar')) return semPermissao(res, 'descartar pendências do Xkey Marketplace', 'descartar');
+    if (!await pode(req, 'descartar')) return semPermissao(res, 'descartar pendências do MaestriaTech Marketplace', 'descartar');
     try {
         const ids = lerIds(req.body);
         if (!ids.length) return res.status(422).json({ message: 'Escolha os pedidos.', erros: ['Escolha os pedidos.'] });
@@ -245,20 +245,20 @@ module.exports.descartar = async function (req, res) {
 };
 
 module.exports.sincronizar = async function (req, res) {
-    if (!await pode(req, 'sincronizar')) return semPermissao(res, 'sincronizar os pedidos do Xkey Marketplace', 'sincronizar');
+    if (!await pode(req, 'sincronizar')) return semPermissao(res, 'sincronizar os pedidos do MaestriaTech Marketplace', 'sincronizar');
     const empresaId = req.params.id;
     try {
         if (!/^\d+$/.test(String(empresaId)) || !(await filiais.liberada(req, Number(empresaId)))) return res.status(404).json({ message: NAO_LIBERADA });
         const conf = await configuracao.configuracao(empresaId);
-        if (!conf) return res.status(409).json({ message: 'Configure a integração Xkey Marketplace desta empresa antes de sincronizar.' });
+        if (!conf) return res.status(409).json({ message: 'Configure a integração MaestriaTech Marketplace desta empresa antes de sincronizar.' });
         const r = await pedidos.importar(conf, { req });
-        await auditoria.logDesktop(req, '5', `XKEY MARKETPLACE: PEDIDOS SINCRONIZADOS PELO SAX WEB (EMPRESA ${empresaId}): ${r.lidos} LIDOS, ${r.importados} IMPORTADOS, ${r.com_erro} COM ERRO`).catch(() => {});
+        await auditoria.logDesktop(req, '5', `MaestriaTech Marketplace: PEDIDOS SINCRONIZADOS PELO MaestriaTech (EMPRESA ${empresaId}): ${r.lidos} LIDOS, ${r.importados} IMPORTADOS, ${r.com_erro} COM ERRO`).catch(() => {});
         res.json({ message: `${r.lidos} pedido(s) lido(s): ${r.importados} importado(s), ${r.aprovados} aprovado(s), ${r.cancelados} cancelado(s), ${r.ja_importados} já importado(s) antes, ${r.repetidos} repetido(s), ${r.com_erro} com erro, ${r.com_pendencia} com pendência.`, ...r });
     } catch (erro) {
         if (erro instanceof pedidos.ErroImportacao) return res.status(erro.status).json({ message: erro.message });
         if (erro instanceof pedidos.Pendencia) return res.status(409).json({ message: erro.message });
         if (erro instanceof ErroPlug4Market) return res.status(502).json({ message: `Não foi possível ler os pedidos: ${erro.message}.` });
-        erroInterno(res, 'sincronizar', erro, 'Erro ao sincronizar os pedidos do Xkey Marketplace.');
+        erroInterno(res, 'sincronizar', erro, 'Erro ao sincronizar os pedidos do MaestriaTech Marketplace.');
     }
 };
 

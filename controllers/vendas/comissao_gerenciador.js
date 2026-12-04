@@ -323,7 +323,7 @@ module.exports.index = async function (req, res) {
 			base_exibida: cond.base, vendedor: cond.vendedor, vendedor_travado: cond.travado, restritos,
 			tipo_pgto_comis: p.tipo, liberacao: p.liberacao,
 			// COMISSAO_POR_FAIXA_DE_VALOR = S: os valores dependem de rodar o Gerador de comissões no desktop (aviso do desktop ao filtrar)
-			aviso_faixa: p.faixa ? 'A comissão é calculada por faixa de valores: rode o Gerador de comissões (SAX desktop) antes de conferir, porque os valores podem estar desatualizados.' : null,
+			aviso_faixa: p.faixa ? 'A comissão é calculada por faixa de valores: rode o Gerador de comissões (MaestriaTech desktop) antes de conferir, porque os valores podem estar desatualizados.' : null,
 			avisos: cond.avisos,
 		});
 	} catch (erro) {
@@ -918,7 +918,7 @@ function respostaAnalise(res, x) {
 	if (x.naoComissao) { res.status(409).json({ message: `Os títulos a pagar ${x.naoComissao.join(', ')} não são pagamento de comissões (ou não existem).`, erros: x.naoComissao }); return true; }
 	if (x.semPagamento) { res.status(409).json({ message: `As comissões ${x.semPagamento.join(', ')} não têm pagamento gerado.`, erros: x.semPagamento }); return true; }
 	if (x.semTitulo) {
-		res.status(409).json({ message: 'Não há título a pagar ligado a estas comissões (pagamento gerado fora do gerenciador ou título já excluído). Ajuste pelo SAX desktop.' });
+		res.status(409).json({ message: 'Não há título a pagar ligado a estas comissões (pagamento gerado fora do gerenciador ou título já excluído). Ajuste pelo MaestriaTech desktop.' });
 		return true;
 	}
 	return false;

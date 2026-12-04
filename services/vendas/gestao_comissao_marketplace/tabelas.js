@@ -12,7 +12,7 @@ const TIPOS = {
 	COMISSAO_RESSARCIMENTO: 'Comissão sobre ressarcimento', DEVOLUCAO: 'Devolução', CANCELAMENTO_LOJISTA: 'Cancelamento pelo lojista', CUPOM: 'Cupom',
 };
 // comissao_marketplace.API_INTEGRACAO (o desktop mostra PLUG4MARKET como "XKEY MARKETPLACE")
-const APIS = { PRECODE: 'Precode', PLUG4MARKET: 'Xkey Marketplace', ANYMARKET: 'AnyMarket' };
+const APIS = { PRECODE: 'Precode', PLUG4MARKET: 'MaestriaTech Marketplace', ANYMARKET: 'AnyMarket' };
 
 // Origem do lançamento: regra (cálculo, sem tipo de lançamento), manual (tipo de lançamento manual) ou conciliação
 const ORIGENS = { regra: 'Regra de comissão', manual: 'Lançamento manual', conciliacao: 'Conciliação' };

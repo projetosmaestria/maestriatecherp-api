@@ -38,18 +38,18 @@ const paraLog = (r) => (r ? {
 async function podeConsultar(req) { return (await xk.pode(req, 'cobranca')) || (await xk.pode(req, 'consultar')); }
 
 async function inicio(req, res) {
-    if (!await podeConsultar(req)) { xk.semPermissao(res, 'consultar a cobrança automática pelo XKEYchat', 'cobranca'); return false; }
+    if (!await podeConsultar(req)) { xk.semPermissao(res, 'consultar a cobrança automática pelo MaestriaTech Chat', 'cobranca'); return false; }
     if (!await xk.empresaLiberada(req, req.params.empresa)) { res.status(404).json({ message: NAO_LIBERADA }); return false; }
     return true;
 }
 async function inicioGravar(req, res) {
-    if (!await xk.pode(req, 'cobranca')) { xk.semPermissao(res, 'alterar a cobrança automática pelo XKEYchat', 'cobranca'); return false; }
+    if (!await xk.pode(req, 'cobranca')) { xk.semPermissao(res, 'alterar a cobrança automática pelo MaestriaTech Chat', 'cobranca'); return false; }
     if (!await xk.empresaLiberada(req, req.params.empresa)) { res.status(404).json({ message: NAO_LIBERADA }); return false; }
     return true;
 }
 function erroInterno(res, onde, erro) {
     console.error(`Erro em xkeychat_cobranca.${onde}:`, erro);
-    if (!res.headersSent) res.status(500).json({ message: 'Erro na cobrança automática pelo XKEYchat.' });
+    if (!res.headersSent) res.status(500).json({ message: 'Erro na cobrança automática pelo MaestriaTech Chat.' });
 }
 
 module.exports.obter = async function (req, res) {
@@ -77,15 +77,15 @@ module.exports.configurar = async function (req, res) {
         const depois = await servico.configuracao(empresa);
         await auditoria.registrar(req, {
             // Mesmo registro da configuração (integracao_helena, por empresa): aparece no histórico da tela do XKEYchat
-            tabela: 'integracao_helena', entidade: 'Cobrança automática (XKEYchat)', registroId: empresa, acao: 'A',
-            rotulos: { ligada: 'Cobrança automática pelo SAX Web', hora_inicio: 'Início', hora_fim: 'Fim' },
+            tabela: 'integracao_helena', entidade: 'Cobrança automática (MaestriaTech Chat)', registroId: empresa, acao: 'A',
+            rotulos: { ligada: 'Cobrança automática pelo MaestriaTech', hora_inicio: 'Início', hora_fim: 'Fim' },
             antes: { ligada: antes.ligada ? 'S' : 'N', hora_inicio: antes.hora_inicio, hora_fim: antes.hora_fim },
             depois: { ligada: depois.ligada ? 'S' : 'N', hora_inicio: depois.hora_inicio, hora_fim: depois.hora_fim }, descricao: `empresa ${empresa}`,
         });
         if (antes.ligada !== depois.ligada) {
-            await auditoria.logDesktop(req, '5', `COBRANCA AUTOMATICA DA EMPRESA ${empresa} ${depois.ligada ? 'PASSOU PARA O SAX WEB (XKEYCHAT): REGRAS DE WHATSAPP INATIVAS NO DESKTOP' : 'VOLTOU PARA O SAX DESKTOP'}`);
+            await auditoria.logDesktop(req, '5', `COBRANCA AUTOMATICA DA EMPRESA ${empresa} ${depois.ligada ? 'PASSOU PARA O MaestriaTech (MaestriaTech Chat): REGRAS DE WHATSAPP INATIVAS NO DESKTOP' : 'VOLTOU PARA O MaestriaTech desktop'}`);
         }
-        res.json({ message: depois.ligada ? 'Cobrança automática ligada no SAX Web. As regras de WhatsApp desta empresa deixam de ser enviadas pelo SAX desktop.' : 'Cobrança automática desligada no SAX Web. As regras voltaram para o SAX desktop como estavam.', ...depois, regras: await servico.regras(empresa) });
+        res.json({ message: depois.ligada ? 'Cobrança automática ligada no MaestriaTech. As regras de WhatsApp desta empresa deixam de ser enviadas pelo MaestriaTech desktop.' : 'Cobrança automática desligada no MaestriaTech. As regras voltaram para o MaestriaTech desktop como estavam.', ...depois, regras: await servico.regras(empresa) });
     } catch (erro) { erroInterno(res, 'configurar', erro); }
 };
 
@@ -123,7 +123,7 @@ module.exports.executar = async function (req, res) {
         const r = await servico.executarEmpresa(n(req.params.empresa), { manual: true, usuarioId: req.userId });
         if (r.ocupado) return res.status(409).json({ message: 'A cobrança automática desta empresa já está sendo executada. Tente de novo em instantes.' });
         if (r.ignorado) return res.status(409).json({ message: `Nada foi executado: ${r.ignorado}.` });
-        await auditoria.logDesktop(req, '5', `COBRANCA AUTOMATICA (XKEYCHAT) EXECUTADA PELO SAX WEB NA EMPRESA ${n(req.params.empresa)}: ${r.mensagem}`.slice(0, 1000));
+        await auditoria.logDesktop(req, '5', `COBRANCA AUTOMATICA (MaestriaTech Chat) EXECUTADA PELO MaestriaTech NA EMPRESA ${n(req.params.empresa)}: ${r.mensagem}`.slice(0, 1000));
         res.json({ message: r.mensagem, ...r });
     } catch (erro) { erroInterno(res, 'executar', erro); }
 };

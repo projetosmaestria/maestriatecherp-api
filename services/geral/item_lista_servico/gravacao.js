@@ -65,7 +65,7 @@ async function gravar(id, dados) {
 		const gravado = id ? await consulta.bruta(id, tr, { travar: true }) : null;
 		if (id && !gravado) throw regras.erro(404, `Item da lista de serviços ${id} não encontrado.`);
 		const e = await consulta.estrutura(tr);
-		if (item.tributacoes.length && !e.tributacao) throw regras.erro(422, 'Este banco ainda não tem os códigos de tributação do município. Atualize o SAX desktop para usá-los.');
+		if (item.tributacoes.length && !e.tributacao) throw regras.erro(422, 'Este banco ainda não tem os códigos de tributação do município. Atualize o MaestriaTech desktop para usá-los.');
 		if (novo) {
 			const repetido = await consulta.mesmoCodigo(item.colunas.CODIGO_SERVICO, 0, tr);
 			if (repetido) throw regras.erro(409, `O item ${item.colunas.CODIGO_SERVICO} já está cadastrado (código ${repetido.codigo} - ${repetido.descricao}).`, { conflito: repetido.codigo });

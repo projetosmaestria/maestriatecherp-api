@@ -708,7 +708,7 @@ async function prepararGravacao(req, b, codigo = 0, { app = false } = {}) {
 	if (pedido && !(await lerPedido(req, pedido))) problemas.push(`O pedido ${pedido} não existe ou é de uma empresa não liberada para você.`);
 	const producao = pk(b.producao);
 	if (!producao && !(await tem(req, P.OP_DISPENSADA))) {
-		problemas.push(`Informe a ordem de produção: ela é obrigatória para você (sem a permissão 053.12, como no SAX desktop).`);
+		problemas.push(`Informe a ordem de produção: ela é obrigatória para você (sem a permissão 053.12, como no MaestriaTech desktop).`);
 	}
 	const itens = Array.isArray(b.itens) ? b.itens : [];
 	if (!itens.length) problemas.push('Informe ao menos um produto.');
@@ -737,7 +737,7 @@ module.exports.criar = async function (req, res) {
 			const conf = await conferirSaldo(dados.origem, linhas, 0);
 			saldo = { avisos: [...conf.insuficientes.map((t) => `Estoque insuficiente hoje: ${t}`), ...conf.abaixoReservado] };
 			const semLote = linhas.filter((l) => l.controlaLote === 'S').map((l) => `${l.produto} - ${l.descricao}`);
-			if (semLote.length) saldo.avisos.push(`Controla lote/série (os lotes da origem são escolhidos no SAX Web antes de efetuar): ${semLote.join(', ')}.`);
+			if (semLote.length) saldo.avisos.push(`Controla lote/série (os lotes da origem são escolhidos no MaestriaTech antes de efetuar): ${semLote.join(', ')}.`);
 		} else {
 			saldo = await regraDoSaldo(req, { origem: dados.origem, itens: linhas, codigo: 0, confirmado: !!b.confirmar_saldo, acao: 'gravar a transferência' });
 		}
@@ -787,7 +787,7 @@ async function conferirBalanco(itens, setores, transaction) {
 module.exports.efetuar = async function (req, res) {
 	try {
 		if (!await exigir(req, res, P.EFETUAR, 'efetuar transferências entre setores')) return;
-		if (!await exigir(req, res, P.RESPONSAVEL, 'efetuar a transferência sendo o responsável (o SAX Web não pede a senha de outro usuário)')) return;
+		if (!await exigir(req, res, P.RESPONSAVEL, 'efetuar a transferência sendo o responsável (o MaestriaTech não pede a senha de outro usuário)')) return;
 		const codigo = pk(req.params.codigo);
 		const t = await lerTransferencia(req, codigo);
 		if (!t) return res.status(404).json({ message: `Transferência ${codigo} não encontrada ou de um setor de empresa não liberada para você.` });
@@ -809,7 +809,7 @@ module.exports.bipar = async function (req, res) {
 	try {
 		marcarOrigemApp(req); // aplicativo (canal: 'APP'): vai para a auditoria e o log
 		if (!await exigir(req, res, P.EFETUAR, 'efetuar transferências entre setores')) return;
-		if (!await exigir(req, res, P.RESPONSAVEL, 'efetuar a transferência sendo o responsável (o SAX Web não pede a senha de outro usuário)')) return;
+		if (!await exigir(req, res, P.RESPONSAVEL, 'efetuar a transferência sendo o responsável (o MaestriaTech não pede a senha de outro usuário)')) return;
 		const lido = texto((req.body || {}).codigo);
 		if (!/^\d{1,10}$/.test(lido) || !numero(lido)) return res.status(422).json({ message: 'Código de barras inválido: bipe o código da requisição impressa (só números).', problemas: ['codigo'] });
 		if (!(await colunasOpcionais()).has('RECEBEDOR_ID')) {
@@ -834,7 +834,7 @@ async function efetuarTransferencia(req, res, t, { recebedor = 0, bip = false })
 		// Revalida tudo como na gravação (setores e produtos ativos, unidade, casas, lotes, OP), com o que está gravado
 		const problemas = [];
 		const setores = await conferirSetores(req, t.origem, t.destino, problemas, 'efetuar');
-		if (!t.producao && !(await tem(req, P.OP_DISPENSADA))) problemas.push('Informe a ordem de produção antes de efetuar: ela é obrigatória para você (sem a permissão 053.12, como no SAX desktop). Altere a transferência.');
+		if (!t.producao && !(await tem(req, P.OP_DISPENSADA))) problemas.push('Informe a ordem de produção antes de efetuar: ela é obrigatória para você (sem a permissão 053.12, como no MaestriaTech desktop). Altere a transferência.');
 		const casas = setores.origem ? await casasDaEmpresa(setores.origem.filial) : 7;
 		const itens = t.itens.map((it) => ({ produto: it.produto, quantidade: it.quantidade, unidade: it.unidade, ordem_producao: it.ordem_producao, lotes: it.lotes.map((l) => ({ lote_serie_id: l.lote_serie, quantidade: l.quantidade })) }));
 		const linhas = itens.length ? await conferirItens(req, { itens, casas, producao: t.producao, codigo, problemas, contexto: 'efetuar' }) : [];

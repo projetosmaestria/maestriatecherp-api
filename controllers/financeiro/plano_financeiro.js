@@ -124,7 +124,7 @@ const USOS = () => {
 		conta('cliente(s)', 'cad_clie', ['LIG_ID_PLANO_FINANCEIRO']),
 		conta('colaborador(es) (comissão)', 'cad_vend', ['COMISSAO_PLANO_CONTAS_ID']),
 		conta('lançamento(s) de comissão de marketplace', `${P}.tipo_lancamento_comis_marketplace`, ['PLANO_FINANCEIRO_ID']),
-		conta('liberação(ões) da API SAX (pedido de compra)', `${P}.parametro_api_sax_pedido_compra`, ['PLANO_FINANCEIRO_ID', 'PLANO_FINANCEIRO_VENDA_ID']),
+		conta('liberação(ões) da MaestriaTech API (pedido de compra)', `${P}.parametro_api_sax_pedido_compra`, ['PLANO_FINANCEIRO_ID', 'PLANO_FINANCEIRO_VENDA_ID']),
 		conta('conciliação(ões) de marketplace', `${P}.conciliacao_financeiro_marketplace`, ['PLANO_FINANCEIRO_FRETE_ID', 'PLANO_FINANCEIRO_CANC_LOJA_ID', 'PLANO_FINANCEIRO_DEVOLUCAO_ID',
 			'PLANO_FINANCEIRO_RESS_COMISS_ID', 'PLANO_FINANCEIRO_RESSARCIMEN_ID', 'PLANO_FINANCEIRO_DESCONTO_ID', 'PLANO_FINANCEIRO_TARIFAS_ID', 'PLANO_FINANCEIRO_COMISSAO_ID', 'PLANO_FINANCEIRO_BAIXA_ID']),
 		conta('parâmetro(s) da empresa', `${P}.empresas`, ['PLANO_CHAMADACAP_ID', 'PLANO_MAGALU_FULFILL_PRECODE_ID', 'PLANO_B2W_FULFILL_PRECODE_ID', 'PLANO_ML_FULFILL_PRECODE_ID',
@@ -484,7 +484,7 @@ module.exports.delete = async function (req, res) {
 		res.json({ message: `${antes.length} plano(s) financeiro(s) excluído(s).` });
 	} catch (erro) {
 		const tabela = referenciaBloqueada(erro);
-		if (tabela) return res.status(409).json({ message: `O plano financeiro não pode ser excluído porque ainda é usado na tabela ${tabela} do SAX desktop; inative o cadastro. Nada foi excluído.` });
+		if (tabela) return res.status(409).json({ message: `O plano financeiro não pode ser excluído porque ainda é usado na tabela ${tabela} do MaestriaTech desktop; inative o cadastro. Nada foi excluído.` });
 		console.log(erro);
 		res.status(500).send({ erro: erro.message || erro });
 	}

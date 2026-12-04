@@ -275,7 +275,7 @@ module.exports.gerar = async function (req, res) {
 module.exports.corrigirLigacoes = async function (req, res) {
 	try {
 		if (!(req.restrito || helper.ehSupervisor(req.supervisor))) {
-			return res.status(403).json({ message: 'Só um supervisor pode corrigir as ligações (como no SAX desktop).<br><br><b>Peça a um supervisor que faça a correção.</b>', permissao: 'supervisor' });
+			return res.status(403).json({ message: 'Só um supervisor pode corrigir as ligações (como no MaestriaTech desktop).<br><br><b>Peça a um supervisor que faça a correção.</b>', permissao: 'supervisor' });
 		}
 		if (await barrar(req, res, PERMISSOES.gerar, 'corrigir as ligações do movimento Dimob')) return;
 		const acesso = await acessoDe(req);

@@ -16,7 +16,7 @@ const cache = bancoEmpresa.porEmpresa(() => ({ aceitos: null }));
 async function lerAceitos() {
 	const linhas = await b.consultar(`SELECT COLUMN_NAME AS c, COLUMN_TYPE AS t FROM information_schema.COLUMNS
 		WHERE TABLE_SCHEMA = :banco AND TABLE_NAME = 'tipo_lancamento_comis_marketplace'`, { banco: semCrase(b.PRI()) });
-	if (!linhas.length) throw regras.erro(422, 'Este banco ainda não tem a tabela de tipos de lançamento de comissão marketplace. Atualize o SAX desktop.');
+	if (!linhas.length) throw regras.erro(422, 'Este banco ainda não tem a tabela de tipos de lançamento de comissão marketplace. Atualize o MaestriaTech desktop.');
 	return regras.valoresDoBanco(Object.fromEntries(linhas.map((l) => [l.c, l.t])));
 }
 /** { campo: Map(código -> literal) } deste banco. */

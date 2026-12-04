@@ -81,7 +81,7 @@ const gravacao = () => require('../../../controllers/vendas/pedido_venda_gravaca
 const vendas = () => require('../../../controllers/vendas/pedido_venda').interno;
 const consultar = (sql, replacements = {}, transaction = null) => db().query(sql, { type: QueryTypes.SELECT, replacements, transaction });
 const executar = (sql, replacements = {}, transaction = null) => db().query(sql, { replacements, transaction });
-const reqSistema = (req) => req || { userId: 0, headers: {}, origemAuditoria: 'SAXWEB PLUG4MARKET' };
+const reqSistema = (req) => req || { userId: 0, headers: {}, origemAuditoria: 'MaestriaTech PLUG4MARKET' };
 
 /** Data da Plug4Market (ISO, UTC) → 'AAAA-MM-DD HH:MM:SS' (UTC); null quando vazia. */
 function dataMarketplace(v) {
@@ -296,13 +296,13 @@ async function transportadoraDoPedido(conf, pedido, ufEntrega) {
         const [t] = await consultar(`SELECT cf.CODIGO AS codigo FROM ${B('publico')}.cad_forn cf JOIN ${B('publico')}.fornecedor_plug4market_estados e ON e.FORNECEDOR_ID = cf.CODIGO
             WHERE UPPER(TRIM(e.ESTADO)) = :uf ORDER BY cf.CODIGO LIMIT 1`, { uf: ufEntrega }).catch(() => []);
         if (t) return { codigo: n(t.codigo) };
-        return { problema: `Transportadora para o estado ${ufEntrega} não encontrada (cadastre a transportadora por estado do Xkey Marketplace)` };
+        return { problema: `Transportadora para o estado ${ufEntrega} não encontrada (cadastre a transportadora por estado do MaestriaTech Marketplace)` };
     }
     const nome = texto(pedido.shipping && pedido.shipping.shippingName);
     if (nome) {
         const [t] = await consultar(`SELECT CODIGO AS codigo FROM ${B('publico')}.cad_forn WHERE TRIM(PLUG4MARKET_ID) = :nome ORDER BY CODIGO LIMIT 1`, { nome });
         if (t) return { codigo: n(t.codigo) };
-        if (!conf.codigos.transportador_padrao_id) return { problema: `Transportadora "${nome}" não encontrada (informe o nome do envio no campo Xkey Marketplace da transportadora ou a transportadora padrão da integração)` };
+        if (!conf.codigos.transportador_padrao_id) return { problema: `Transportadora "${nome}" não encontrada (informe o nome do envio no campo MaestriaTech Marketplace da transportadora ou a transportadora padrão da integração)` };
     }
     if (conf.codigos.transportador_padrao_id) return { codigo: conf.codigos.transportador_padrao_id };
     return { problema: 'Transportadora padrão não cadastrada na integração' };
@@ -352,12 +352,12 @@ async function resolverCliente(dados, req) {
             await auditoria.registrar(reqSistema(req), {
                 tabela: 'cad_clie', entidade: 'Cliente', registroId: atual.codigo, acao: 'A', rotulos: ROTULOS_CLIENTE,
                 antes: Object.fromEntries(chaves.map((k) => [k, atual[k] || ''])), depois: Object.fromEntries(chaves.map((k) => [k, novos[k]])),
-                descricao: `${atual.apelido || atual.nome}: endereço atualizado pelo pedido do Xkey Marketplace`,
+                descricao: `${atual.apelido || atual.nome}: endereço atualizado pelo pedido do MaestriaTech Marketplace`,
             });
         }
         return { codigo: Number(atual.codigo), criado: false, atualizado: Object.keys(novos).length > 0 };
     }
-    if (!dados.docDigitos) throw new Pendencia(`Cliente sem CPF/CNPJ e sem cadastro pelo e-mail ${dados.email}: o SAX não cadastra cliente sem documento`);
+    if (!dados.docDigitos) throw new Pendencia(`Cliente sem CPF/CNPJ e sem cadastro pelo e-mail ${dados.email}: o MaestriaTech não cadastra cliente sem documento`);
     const Cliente = require('../../../models/geral/cliente');
     const regras = await require('../../../utils/parametros_cliente').regras().catch(() => ({}));
     const novo = {
@@ -376,7 +376,7 @@ async function resolverCliente(dados, req) {
     await auditoria.registrar(reqSistema(req), {
         tabela: 'cad_clie', entidade: 'Cliente', registroId: codigo, acao: 'I', antes: null, rotulos: ROTULOS_CLIENTE,
         depois: Object.fromEntries(Object.keys(ROTULOS_CLIENTE).map((k) => [k, novo[k]])),
-        descricao: `${dados.nome}: cadastrado pelo pedido do Xkey Marketplace`,
+        descricao: `${dados.nome}: cadastrado pelo pedido do MaestriaTech Marketplace`,
     });
     return { codigo, criado: true, atualizado: false };
 }
@@ -405,7 +405,7 @@ async function montar(conf, pedido) {
     if (!vendedor) problemas.push(`Vendedor do canal ${canal || '(sem canal)'} não encontrado: ligue o canal a um vendedor em "Vendedores por canal" da integração`);
     else if (!v && canal) avisos.push(`Canal ${canal} sem vendedor em "Vendedores por canal": usado o vendedor padrão`);
     const intermediador = canal ? await intermediadorDoCanal(canal) : 0;
-    if (!intermediador) problemas.push(`Fornecedor marketplace/intermediador do canal ${canal || '(sem canal)'} não encontrado (cadastre o canal no fornecedor, em Marketplaces, como Xkey Marketplace)`);
+    if (!intermediador) problemas.push(`Fornecedor marketplace/intermediador do canal ${canal || '(sem canal)'} não encontrado (cadastre o canal no fornecedor, em Marketplaces, como MaestriaTech Marketplace)`);
     const t = await transportadoraDoPedido(conf, pedido, end.estado);
     if (t.problema) problemas.push(t.problema);
     const tipo = (v && v.tipo) || conf.codigos.tipo_recebimento_pedido_id || 0;
@@ -415,7 +415,7 @@ async function montar(conf, pedido) {
     const transacao = await require('../../fiscal/tributacao/transacao_venda').codigoDoParametro(conf.empresaId);
     if (situacao === 'AI' && !transacao) problemas.push('Pedido aprovado sem transação de venda: preencha a transação padrão em Empresas > Parâmetros da empresa > Vendas');
     if (!(conf.codigos.setor_estoque_pedido_id)) avisos.push('Sem setor de estoque dos pedidos na integração: usado o setor 1, como o desktop');
-    if (conf.flags.calcular_ipi_pedido) avisos.push('"Calcular o IPI no pedido" ligado: os impostos foram calculados pelo SAX sobre o preço do marketplace; confira o total');
+    if (conf.flags.calcular_ipi_pedido) avisos.push('"Calcular o IPI no pedido" ligado: os impostos foram calculados pelo MaestriaTech sobre o preço do marketplace; confira o total');
     if (problemas.length) throw new Pendencia(problemas);
 
     // Itens (padronizado → itens do padronizado, rateando o preço pelo valor de cada item, como o desktop)
@@ -510,7 +510,7 @@ async function gravarNovo(conf, pedido, registro, m, ctx) {
         let parcelas = m.parcelas;
         const soma = r2(parcelas.reduce((s, p) => s + p.valor, 0));
         if (Math.abs(soma - totais.TOTAL_GERAL) > 0.05) {
-            avisos.push(`Total no SAX (${totais.TOTAL_GERAL.toFixed(2).replace('.', ',')}) diferente do total do marketplace (${soma.toFixed(2).replace('.', ',')}): confira os impostos e a parcela`);
+            avisos.push(`Total no MaestriaTech (${totais.TOTAL_GERAL.toFixed(2).replace('.', ',')}) diferente do total do marketplace (${soma.toFixed(2).replace('.', ',')}): confira os impostos e a parcela`);
             parcelas = ajustarParcelas(parcelas, totais.TOTAL_GERAL);
         }
         const aprovado = m.situacao === 'AI';
@@ -537,9 +537,9 @@ async function gravarNovo(conf, pedido, registro, m, ctx) {
     const resumoLog = await gravacao().resumoParaLog(codigo).catch(() => null);
     await require('../../../utils/auditoria').registrar(reqSistema(ctx.req), {
         ...v.LOG, entidade: m.situacao === 'AI' ? 'Pedido de venda' : 'Orçamento de venda', registroId: codigo, acao: 'I', depois: resumoLog,
-        descricao: `nº ${codigo} incluído pela integração Xkey Marketplace (pedido ${pedido.orderId} do canal ${texto(pedido.saleChannelName) || texto(pedido.saleChannel)})${cliente.criado ? '; cliente cadastrado' : ''}`,
+        descricao: `nº ${codigo} incluído pela integração MaestriaTech Marketplace (pedido ${pedido.orderId} do canal ${texto(pedido.saleChannelName) || texto(pedido.saleChannel)})${cliente.criado ? '; cliente cadastrado' : ''}`,
     });
-    await require('../../../utils/auditoria').logDesktop(reqSistema(ctx.req), '5', `PEDIDO CADASTRADO PELA IMPORTACAO DE PEDIDOS XKEY MARKETPLACE (SAX WEB) CODIGO SAX: ${codigo} CODIGO XKEY MARKETPLACE: ${pedido.orderId}`).catch(() => {});
+    await require('../../../utils/auditoria').logDesktop(reqSistema(ctx.req), '5', `PEDIDO CADASTRADO PELA IMPORTACAO DE PEDIDOS MaestriaTech Marketplace (MaestriaTech) CODIGO MaestriaTech: ${codigo} CODIGO MaestriaTech Marketplace: ${pedido.orderId}`).catch(() => {});
     return { resultado: 'importado', pedido_id: codigo, situacao: m.situacao, cliente_criado: cliente.criado, pendencia: textoPendencia(avisos) };
 }
 
@@ -561,7 +561,7 @@ async function aprovarNoSax(conf, pedido, registro, existente, ctx) {
     await require('../../../utils/auditoria').registrar(reqSistema(ctx.req), {
         ...v.LOG, entidade: 'Pedido de venda', registroId: codigo, acao: 'A',
         antes: { situacao: v.SITUACOES.EA, data_pedido: '' }, depois: { situacao: v.SITUACOES.AI, data_pedido: v.dataBr(quando.data) },
-        descricao: `nº ${codigo} aprovado pela integração Xkey Marketplace: orçamento atualizado para pedido (pedido ${pedido.orderId} aprovado no marketplace)`,
+        descricao: `nº ${codigo} aprovado pela integração MaestriaTech Marketplace: orçamento atualizado para pedido (pedido ${pedido.orderId} aprovado no marketplace)`,
     });
     return { resultado: 'aprovado', pedido_id: codigo };
 }
@@ -573,11 +573,11 @@ async function cancelarNoSax(conf, pedido, registro, existente, ctx) {
     const quando = v.agora();
     const r = await db().transaction(async (t) => {
         const atual = await v.registroParaAcao(codigo, t);
-        if (!atual) return { aviso: `Cancelado no marketplace, mas o pedido ${codigo} não existe mais no SAX` };
+        if (!atual) return { aviso: `Cancelado no marketplace, mas o pedido ${codigo} não existe mais no MaestriaTech` };
         if (atual.situacao === 'CA') return { ja: true };
-        if (!['EA', 'AI'].includes(atual.situacao) || Number(atual.faturado) > 0) return { aviso: `Pedido cancelado no marketplace já faturado no SAX (pedido ${codigo}): cancele ou devolva a nota fiscal e cancele o pedido` };
+        if (!['EA', 'AI'].includes(atual.situacao) || Number(atual.faturado) > 0) return { aviso: `Pedido cancelado no marketplace já faturado no MaestriaTech (pedido ${codigo}): cancele ou devolva a nota fiscal e cancele o pedido` };
         await v.executar(`UPDATE ${B('principal')}.cad_orca SET SITUACAO = 'CA', DATA_CANCELAMENTO = :data WHERE CODIGO = :codigo AND SITUACAO IN ('EA', 'AI')`, { data: quando.data, codigo }, t);
-        await v.gravarObservacao(codigo, Number(ctx.req && ctx.req.userId) || 0, `Motivo do cancelamento : pedido ${pedido.orderId} cancelado no Xkey Marketplace`, quando, t);
+        await v.gravarObservacao(codigo, Number(ctx.req && ctx.req.userId) || 0, `Motivo do cancelamento : pedido ${pedido.orderId} cancelado no MaestriaTech Marketplace`, quando, t);
         await marcar(registro.ID, { PEDIDO_ID: codigo, SITUACAO: 'C', PENDENCIA: null, UPDATED_AT_PLUG4MARKET: dataMarketplace(pedido.updatedAt) }, t);
         return { cancelado: true, antes: atual };
     });
@@ -589,8 +589,8 @@ async function cancelarNoSax(conf, pedido, registro, existente, ctx) {
     await require('../../../utils/auditoria').registrar(reqSistema(ctx.req), {
         ...v.LOG, entidade: v.entidade(r.antes), registroId: codigo, acao: 'A',
         antes: { situacao: v.SITUACOES[r.antes.situacao], motivo: '' },
-        depois: { situacao: v.SITUACOES.CA, data_cancelamento: v.dataBr(quando.data), motivo: `Pedido ${pedido.orderId} cancelado no Xkey Marketplace` },
-        descricao: `nº ${codigo} cancelado pela integração Xkey Marketplace (cancelado no marketplace)`,
+        depois: { situacao: v.SITUACOES.CA, data_cancelamento: v.dataBr(quando.data), motivo: `Pedido ${pedido.orderId} cancelado no MaestriaTech Marketplace` },
+        descricao: `nº ${codigo} cancelado pela integração MaestriaTech Marketplace (cancelado no marketplace)`,
     });
     return { resultado: 'cancelado', pedido_id: codigo };
 }
@@ -605,9 +605,9 @@ async function marcarJaImportado(registro, pedido, codigo, motivo = 'pedido já 
     const novo = !Number(registro.PEDIDO_ID);
     await marcar(registro.ID, {
         PEDIDO_ID: codigo, SITUACAO: registro.SITUACAO === 'C' ? 'C' : 'I', TENTATIVAS: 0, PROXIMA_TENTATIVA: null,
-        ...(novo ? { MENSAGEM: `${motivo} (pedido ${codigo} no SAX)` } : {}), UPDATED_AT_PLUG4MARKET: dataMarketplace(pedido.updatedAt),
+        ...(novo ? { MENSAGEM: `${motivo} (pedido ${codigo} no MaestriaTech)` } : {}), UPDATED_AT_PLUG4MARKET: dataMarketplace(pedido.updatedAt),
     });
-    return { resultado: novo ? 'ja_importado' : 'sem_mudanca', pedido_id: codigo, pendencia: novo ? `${motivo} (pedido ${codigo} no SAX)` : null };
+    return { resultado: novo ? 'ja_importado' : 'sem_mudanca', pedido_id: codigo, pendencia: novo ? `${motivo} (pedido ${codigo} no MaestriaTech)` : null };
 }
 
 /**
@@ -636,7 +636,7 @@ async function processarPedido(conf, pedido, ctx = {}) {
         }
         // Fulfillment do Mercado Livre antes de faturado: o desktop não importa (o faturamento fulfillment é a etapa 5)
         if (Number(pedido.OrderType || pedido.orderType) === 1 && n(pedido.saleChannel) === 7) {
-            await marcar(registro.ID, { SITUACAO: 'G', PENDENCIA: 'Fulfillment do Mercado Livre: importado só depois de faturado (pelo SAX desktop até a etapa 5)', UPDATED_AT_PLUG4MARKET: alteradoEm });
+            await marcar(registro.ID, { SITUACAO: 'G', PENDENCIA: 'Fulfillment do Mercado Livre: importado só depois de faturado (pelo MaestriaTech desktop até a etapa 5)', UPDATED_AT_PLUG4MARKET: alteradoEm });
             return { resultado: 'ignorado', pendencia: 'pedido fulfillment com status anterior a faturado não importado' };
         }
         const m = await montar(conf, pedido);
@@ -690,8 +690,8 @@ async function gravarDatas(conf, { cancelados = null, sucesso = false } = {}) {
  * Devolve o resumo (relatório: lidos, importados, já importados, repetidos, com erro...).
  */
 async function importar(conf, { req = null, http = null } = {}) {
-    if (!conf || !conf.ativo) throw new ErroImportacao('A integração Xkey Marketplace desta empresa está desligada.');
-    if (conf.processadoPor !== 'WEB') throw new ErroImportacao('Os pedidos desta empresa são importados pelo SAX desktop. Para importar pelo SAX Web, escolha "SAX Web" em "Quem processa" na tela da integração.');
+    if (!conf || !conf.ativo) throw new ErroImportacao('A integração MaestriaTech Marketplace desta empresa está desligada.');
+    if (conf.processadoPor !== 'WEB') throw new ErroImportacao('Os pedidos desta empresa são importados pelo MaestriaTech desktop. Para importar pelo MaestriaTech, escolha "MaestriaTech" em "Quem processa" na tela da integração.');
     const chave = `${prefixo()}:${conf.empresaId}`;
     if (emAndamento.has(chave)) throw new ErroImportacao('A importação de pedidos desta empresa já está em andamento. Aguarde alguns instantes.');
     emAndamento.add(chave);

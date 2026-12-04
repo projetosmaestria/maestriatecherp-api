@@ -88,7 +88,7 @@ async function excluir(id, ctx, { transaction = null } = {}) {
 				await b.executar(`DELETE FROM ${b.PRI()}.cad_orca WHERE CODIGO = :p`, { p: p.codigo }, tr);
 			} catch (e) {
 				if (/foreign key/i.test(String(e.message || (e.parent && e.parent.message)))) {
-					throw new ErroBaixa(409, `O pedido ${p.codigo} tem outros registros ligados (histórico, observações ou movimentos) e não pode ser excluído por aqui. Exclua-o pelo SAX desktop antes.`);
+					throw new ErroBaixa(409, `O pedido ${p.codigo} tem outros registros ligados (histórico, observações ou movimentos) e não pode ser excluído por aqui. Exclua-o pelo MaestriaTech desktop antes.`);
 				}
 				throw e;
 			}

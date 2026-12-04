@@ -201,7 +201,7 @@ function analisarTrocaVendedor({ linhas = [], titulo, de, para, tipo }) {
 		return { mover: [], bloqueio: 'a comissão deste título já foi paga ao vendedor atual (o vendedor fica como está)', aviso: null, valor };
 	}
 	if (antigas.length && novas.length) {
-		return { mover: [], bloqueio: 'o vendedor novo já tem comissão neste título (nota com mais de um vendedor): ajuste a comissão pelo SAX desktop', aviso: null, valor };
+		return { mover: [], bloqueio: 'o vendedor novo já tem comissão neste título (nota com mais de um vendedor): ajuste a comissão pelo MaestriaTech desktop', aviso: null, valor };
 	}
 	if (antigas.length) return { mover: antigas, bloqueio: null, aviso: null, valor };
 	if (String(tipo || '').toUpperCase() === 'F') {

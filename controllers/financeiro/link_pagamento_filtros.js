@@ -107,7 +107,7 @@ async function catalogo(req, res) {
 		const listas = {
 			situacao: opcoes(SITUACOES),
 			liquidacao: opcoes(LIQUIDACOES),
-			tipo: [{ valor: 'pix', texto: 'PIX Sicredi' }, { valor: 'gateway', texto: 'Link de pagamento (XKEY Pagamentos)' }],
+			tipo: [{ valor: 'pix', texto: 'PIX Sicredi' }, { valor: 'gateway', texto: 'Link de pagamento (MaestriaTech Pagamentos)' }],
 			origem: [{ valor: 'RECEBER', texto: 'Contas a receber' }, { valor: 'ORCAMENTO', texto: 'Orçamento/pedido' }],
 			metodo: opcoes(METODOS),
 		};

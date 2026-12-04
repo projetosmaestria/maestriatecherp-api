@@ -33,7 +33,7 @@ async function conteudo(foto, { lerArquivo = null } = {}) {
     if (c.tipo === 'imagem') return { buffer: c.buffer, mime: c.mime };
     if (c.tipo === 'arquivo') {
         const lido = await (lerArquivo || fotosSax.lerArquivo)(c.nome);
-        if (!lido) throw new ErroFoto(`a foto ${foto.seq} (${c.nome}) não foi encontrada na pasta de fotos, ou o servidor do SAX Web não tem acesso à pasta (Parâmetros do sistema > Pasta das fotos)`);
+        if (!lido) throw new ErroFoto(`a foto ${foto.seq} (${c.nome}) não foi encontrada na pasta de fotos, ou o servidor do MaestriaTech não tem acesso à pasta (Parâmetros do sistema > Pasta das fotos)`);
         return { buffer: lido.buffer, mime: lido.mime };
     }
     throw new ErroFoto(`a foto ${foto.seq} está vazia no cadastro do produto`);

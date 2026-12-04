@@ -41,14 +41,14 @@ function textoHistorico({ codigo, de, para, descricaoDe, descricaoPara, origem }
 }
 
 /** Só a linha do log_status (para quem já fez o UPDATE, ex.: inclusão do pedido já com status). */
-async function registrar(transaction, { codigo, de = null, para, apelido = '', computador = 'SAX Web', origem = '', descricaoPara = null, descricaoDe = null }) {
+async function registrar(transaction, { codigo, de = null, para, apelido = '', computador = 'MaestriaTech', origem = '', descricaoPara = null, descricaoDe = null }) {
 	const quando = agora();
 	const dPara = descricaoPara !== null ? descricaoPara : await descricaoStatus(para, transaction);
 	const dDe = de === null || de === undefined ? null : (descricaoDe !== null ? descricaoDe : await descricaoStatus(de, transaction));
 	await executar(`
 		INSERT INTO ${P()}_xlog.log_status (APELIDO, COMPUTADOR, DATA, HORA, STATUS, HISTORICO, ORC_OS_PED)
 		VALUES (:apelido, :computador, :data, :hora, :status, :historico, :codigo)`, {
-		apelido: paraLatin1(apelido).slice(0, 20), computador: paraLatin1(computador || 'SAX Web').slice(0, 30), data: quando.data, hora: quando.hora,
+		apelido: paraLatin1(apelido).slice(0, 20), computador: paraLatin1(computador || 'MaestriaTech').slice(0, 30), data: quando.data, hora: quando.hora,
 		status: Number(para) || 0, codigo: Number(codigo),
 		historico: paraLatin1(textoHistorico({ codigo, de, para, descricaoDe: dDe, descricaoPara: dPara, origem })),
 	}, transaction);
@@ -59,7 +59,7 @@ async function registrar(transaction, { codigo, de = null, para, apelido = '', c
  * Troca o status com a linha no log (na transação recebida; o pedido é travado com FOR UPDATE). Sem mudança
  * (mesmo status) não grava nada.
  */
-async function trocar(transaction, { codigo, para, apelido = '', computador = 'SAX Web', origem = '' }) {
+async function trocar(transaction, { codigo, para, apelido = '', computador = 'MaestriaTech', origem = '' }) {
 	const [r] = await consultar(`SELECT STATUS AS status FROM ${P()}_principal.cad_orca WHERE CODIGO = :c FOR UPDATE`, { c: Number(codigo) }, transaction);
 	if (!r) return { mudou: false, inexistente: true };
 	const de = Number(r.status) || 0;

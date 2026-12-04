@@ -11,8 +11,8 @@ const loginXkey = require('../geral/login_xkey');
  * sistema") e em Mais ações > Usuário Xkey. Sem a coluna (script_cad_vend_xkey_usuario.sql) o vínculo fica indisponível.
  */
 
-const MSG_SEM_COLUNA = 'O vínculo com o usuário da Xkey ainda não está disponível nesta base (falta atualizar o banco de dados).';
-const MSG_SEM_CNPJ = 'O vínculo com a Xkey precisa do login com o CNPJ da empresa.';
+const MSG_SEM_COLUNA = 'O vínculo com o usuário da MaestriaTech ainda não está disponível nesta base (falta atualizar o banco de dados).';
+const MSG_SEM_CNPJ = 'O vínculo com a MaestriaTech precisa do login com o CNPJ da empresa.';
 
 class ErroVinculo extends Error {
 	constructor(status, message, erros) {
@@ -57,11 +57,11 @@ async function conferir(cnpj, id, codigo = 0, lista = null) {
 	if (!cnpj) throw new ErroVinculo(422, MSG_SEM_CNPJ);
 	const outro = (lista || await vinculos()).find((v) => Number(v.xkey) === id && Number(v.codigo) !== Number(codigo));
 	if (outro) {
-		throw new ErroVinculo(409, `Este usuário da Xkey já está vinculado ao colaborador ${apelidoDe(outro)} (código ${outro.codigo}). Tire o vínculo de lá antes.`);
+		throw new ErroVinculo(409, `Este usuário da MaestriaTech já está vinculado ao colaborador ${apelidoDe(outro)} (código ${outro.codigo}). Tire o vínculo de lá antes.`);
 	}
 	const usuario = (await loginXkey.usuariosDoCnpj(cnpj)).find((u) => u.id === id);
 	if (!usuario) {
-		throw new ErroVinculo(422, 'Usuário da Xkey não encontrado nesta empresa.', ['Usuário Xkey: o usuário não está ligado ao CNPJ desta empresa na Xkey.']);
+		throw new ErroVinculo(422, 'Usuário da MaestriaTech não encontrado nesta empresa.', ['Usuário MaestriaTech: o usuário não está ligado ao CNPJ desta empresa na Xkey.']);
 	}
 	return usuario;
 }

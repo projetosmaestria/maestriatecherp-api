@@ -51,7 +51,7 @@ module.exports.update = async function (req, res) {
 			campo = await ParametroCampos.create({ ...padrao, descricao: def[1], ativo });
 		}
 		await auditoria.registrar(req, {
-			tabela: 'empresas', entidade: 'Empresa', registroId: empresa, acao: 'A', descricao: `campos do SAX Web da empresa ${empresa}`,
+			tabela: 'empresas', entidade: 'Empresa', registroId: empresa, acao: 'A', descricao: `campos do MaestriaTech da empresa ${empresa}`,
 			rotulos: { [campo.campo]: `Campo dos pedidos: ${campo.descricao}` }, antes: { [campo.campo]: antes ?? '' }, depois: { [campo.campo]: ativo },
 		});
 		res.json(campo);

@@ -11,7 +11,7 @@ const c = require('./comum');
 const dataValida = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(c.texto(v)) ? c.texto(v) : null);
 
 async function listar(req, q = {}) {
-	await c.exigirPermissao(req, '019.35', 'separar e conferir pedidos com leitor no SAX Separação');
+	await c.exigirPermissao(req, '019.35', 'separar e conferir pedidos com leitor no MaestriaTech Separação');
 	const r = {};
 	let where = await filiais.condicao(req, 'd.EMPRESA_ID');
 	const empresa = c.inteiro(q.empresa);

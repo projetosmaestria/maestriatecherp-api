@@ -19,7 +19,7 @@ const fila = require('../../services/integracao/plug4market/fila');
  */
 
 const CAMINHO_1014 = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Supervisor &gt; 1014 - Parâmetros das integrações';
-const CAMINHO_433 = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Configurações &gt; 433 - Integrações SAX';
+const CAMINHO_433 = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Configurações &gt; 433 - Integrações MaestriaTech';
 const PERMISSOES = {
     consultar: { codigos: ['1014.01'], caminho: `${CAMINHO_1014} &gt; Marcar Consultar (1014.01)` },
     enviar: { codigos: ['433.74'], caminho: `${CAMINHO_433} &gt; Marcar Sincronizar Dados Plug4Market (433.74)` },
@@ -28,7 +28,7 @@ const PERMISSOES = {
 };
 const NAO_LIBERADA = 'Empresa não encontrada ou não liberada para você (Cadastros > Colaboradores > Liberação de filial).';
 const LOG = {
-    tabela: 'pendencias_integracao', entidade: 'Xkey Marketplace: pendência de envio',
+    tabela: 'pendencias_integracao', entidade: 'MaestriaTech Marketplace: pendência de envio',
     rotulos: { objeto: 'O que enviar', id_objeto: 'Código', resultado: 'Último resultado', tentativas: 'Tentativas' },
 };
 
@@ -56,7 +56,7 @@ function erroInterno(res, onde, erro, mensagem) {
 async function confDaWeb(res, empresa) {
     const conf = await configuracao.configuracao(empresa);
     if (!conf || !conf.ativo || conf.processadoPor !== 'WEB') {
-        res.status(409).json({ message: 'A integração Xkey Marketplace desta empresa está desligada ou é processada pelo SAX desktop: a fila é enviada por lá (Integrações SAX).' });
+        res.status(409).json({ message: 'A integração MaestriaTech Marketplace desta empresa está desligada ou é processada pelo MaestriaTech desktop: a fila é enviada por lá (Integrações MaestriaTech).' });
         return null;
     }
     return conf;
@@ -64,15 +64,15 @@ async function confDaWeb(res, empresa) {
 
 module.exports.listar = async function (req, res) {
     try {
-        if (!await pode(req, 'consultar')) return semPermissao(res, 'consultar a fila do Xkey Marketplace', 'consultar');
+        if (!await pode(req, 'consultar')) return semPermissao(res, 'consultar a fila do MaestriaTech Marketplace', 'consultar');
         const empresa = await empresaLiberada(req);
         if (!empresa) return res.status(404).json({ message: NAO_LIBERADA });
         res.json(await fila.listar(empresa, req.query || {}));
-    } catch (erro) { erroInterno(res, 'listar', erro, 'Erro ao consultar a fila do Xkey Marketplace.'); }
+    } catch (erro) { erroInterno(res, 'listar', erro, 'Erro ao consultar a fila do MaestriaTech Marketplace.'); }
 };
 
 module.exports.reenviar = async function (req, res) {
-    if (!await pode(req, 'enviar')) return semPermissao(res, 'enviar as pendências do Xkey Marketplace', 'enviar');
+    if (!await pode(req, 'enviar')) return semPermissao(res, 'enviar as pendências do MaestriaTech Marketplace', 'enviar');
     try {
         const empresa = await empresaLiberada(req);
         if (!empresa) return res.status(404).json({ message: NAO_LIBERADA });
@@ -82,32 +82,32 @@ module.exports.reenviar = async function (req, res) {
         if (linhas.length !== ids.length) return res.status(404).json({ message: 'Alguma pendência não existe mais (já foi enviada ou excluída). Atualize a lista.' });
         const catalogo = linhas.filter((l) => !fila.OBJETOS_WEB.includes(l.objeto));
         if (catalogo.length) {
-            return res.status(409).json({ message: `Nada foi enviado: ${catalogo.length} pendência(s) (${[...new Set(catalogo.map((l) => fila.NOMES_OBJETO[l.objeto] || l.objeto))].join(', ')}) do catálogo ainda são enviadas pelo SAX desktop. Desmarque-as.`, ids: catalogo.map((l) => Number(l.id)) });
+            return res.status(409).json({ message: `Nada foi enviado: ${catalogo.length} pendência(s) (${[...new Set(catalogo.map((l) => fila.NOMES_OBJETO[l.objeto] || l.objeto))].join(', ')}) do catálogo ainda são enviadas pelo MaestriaTech desktop. Desmarque-as.`, ids: catalogo.map((l) => Number(l.id)) });
         }
         if (!await confDaWeb(res, empresa)) return;
         const r = await fila.processar({ empresaId: empresa, ids, manual: true, req });
-        if (r.ocupado) return res.status(409).json({ message: 'A fila do Xkey Marketplace está sendo enviada agora pela rotina automática. Tente de novo em instantes.' });
-        await auditoria.logDesktop(req, '5', `PENDENCIAS PLUG4MARKET REENVIADAS PELO SAX WEB (EMPRESA ${empresa}): ${ids.join(',')} - ${r.enviadas} ENVIADA(S), ${r.erros} COM ERRO`.slice(0, 1000)).catch(() => {});
+        if (r.ocupado) return res.status(409).json({ message: 'A fila do MaestriaTech Marketplace está sendo enviada agora pela rotina automática. Tente de novo em instantes.' });
+        await auditoria.logDesktop(req, '5', `PENDENCIAS PLUG4MARKET REENVIADAS PELO MaestriaTech (EMPRESA ${empresa}): ${ids.join(',')} - ${r.enviadas} ENVIADA(S), ${r.erros} COM ERRO`.slice(0, 1000)).catch(() => {});
         res.json({ message: `${r.enviadas} de ${r.processadas} pendência(s) enviada(s).`, ...r });
-    } catch (erro) { erroInterno(res, 'reenviar', erro, 'Erro ao enviar as pendências do Xkey Marketplace.'); }
+    } catch (erro) { erroInterno(res, 'reenviar', erro, 'Erro ao enviar as pendências do MaestriaTech Marketplace.'); }
 };
 
 module.exports.enviar = async function (req, res) {
-    if (!await pode(req, 'enviar')) return semPermissao(res, 'enviar a fila do Xkey Marketplace', 'enviar');
+    if (!await pode(req, 'enviar')) return semPermissao(res, 'enviar a fila do MaestriaTech Marketplace', 'enviar');
     try {
         const empresa = await empresaLiberada(req);
         if (!empresa) return res.status(404).json({ message: NAO_LIBERADA });
         const conf = await confDaWeb(res, empresa);
         if (!conf) return;
         const r = await fila.rodada(conf, { pedidos: false, req });
-        if (r.fila.ocupado) return res.status(409).json({ message: 'A fila do Xkey Marketplace está sendo enviada agora pela rotina automática. Tente de novo em instantes.' });
+        if (r.fila.ocupado) return res.status(409).json({ message: 'A fila do MaestriaTech Marketplace está sendo enviada agora pela rotina automática. Tente de novo em instantes.' });
         res.json({ message: `${r.fila.enviadas} enviada(s), ${r.fila.erros} com erro, ${r.fila.aguardando} aguardando${r.fila.processadas ? '' : ' (nada a enviar agora)'}.`, varredura: r.varredura, ...r.fila });
-    } catch (erro) { erroInterno(res, 'enviar', erro, 'Erro ao enviar a fila do Xkey Marketplace.'); }
+    } catch (erro) { erroInterno(res, 'enviar', erro, 'Erro ao enviar a fila do MaestriaTech Marketplace.'); }
 };
 
 /** "Sincronizar agora": a mesma rodada da rotina — pedidos (só com a 433.75) antes do estoque, varredura e fila. */
 module.exports.sincronizar = async function (req, res) {
-    if (!await pode(req, 'enviar')) return semPermissao(res, 'sincronizar os dados com o Xkey Marketplace', 'enviar');
+    if (!await pode(req, 'enviar')) return semPermissao(res, 'sincronizar os dados com o MaestriaTech Marketplace', 'enviar');
     try {
         const empresa = await empresaLiberada(req);
         if (!empresa) return res.status(404).json({ message: NAO_LIBERADA });
@@ -115,19 +115,19 @@ module.exports.sincronizar = async function (req, res) {
         if (!conf) return;
         const comPedidos = await pode(req, 'pedidos');
         const r = await fila.rodada(conf, { pedidos: comPedidos, req });
-        if (r.fila.ocupado) return res.status(409).json({ message: 'A fila do Xkey Marketplace está sendo enviada agora pela rotina automática. Tente de novo em instantes.' });
+        if (r.fila.ocupado) return res.status(409).json({ message: 'A fila do MaestriaTech Marketplace está sendo enviada agora pela rotina automática. Tente de novo em instantes.' });
         const partes = [];
         if (r.pedidos && r.pedidos.erro) partes.push(`Pedidos: ${r.pedidos.erro}`);
         else if (r.pedidos) partes.push(`Pedidos: ${r.pedidos.lidos} lido(s), ${r.pedidos.importados} importado(s), ${r.pedidos.ja_importados} já importado(s) antes, ${r.pedidos.com_erro} com erro`);
         else partes.push(comPedidos ? 'Pedidos: importação desligada na integração' : 'Pedidos: não lidos (falta a permissão 433.75)');
         partes.push(`Fila: ${r.fila.enviadas} enviada(s), ${r.fila.erros} com erro, ${r.fila.aguardando} aguardando`);
-        await auditoria.logDesktop(req, '5', `XKEY MARKETPLACE: SINCRONIZADO PELO SAX WEB (EMPRESA ${empresa}). ${partes.join('. ')}`.slice(0, 1000)).catch(() => {});
+        await auditoria.logDesktop(req, '5', `MaestriaTech Marketplace: SINCRONIZADO PELO MaestriaTech (EMPRESA ${empresa}). ${partes.join('. ')}`.slice(0, 1000)).catch(() => {});
         res.json({ message: `${partes.join('. ')}.`, ...r });
-    } catch (erro) { erroInterno(res, 'sincronizar', erro, 'Erro ao sincronizar com o Xkey Marketplace.'); }
+    } catch (erro) { erroInterno(res, 'sincronizar', erro, 'Erro ao sincronizar com o MaestriaTech Marketplace.'); }
 };
 
 module.exports.excluir = async function (req, res) {
-    if (!await pode(req, 'excluir')) return semPermissao(res, 'excluir pendências do Xkey Marketplace', 'excluir');
+    if (!await pode(req, 'excluir')) return semPermissao(res, 'excluir pendências do MaestriaTech Marketplace', 'excluir');
     try {
         const empresa = await empresaLiberada(req);
         if (!empresa) return res.status(404).json({ message: NAO_LIBERADA });
@@ -142,9 +142,9 @@ module.exports.excluir = async function (req, res) {
                 antes: { objeto: fila.NOMES_OBJETO[l.objeto] || l.objeto, id_objeto: Number(l.id_objeto), resultado: l.resultado || '', tentativas: fila.tentativasDe(l) },
             });
         }
-        await auditoria.logDesktop(req, '5', `PENDENCIAS PLUG4MARKET EXCLUIDAS MANUALMENTE PELO SAX WEB (EMPRESA ${empresa}): ${ids.join(',')}`.slice(0, 1000)).catch(() => {});
+        await auditoria.logDesktop(req, '5', `PENDENCIAS PLUG4MARKET EXCLUIDAS MANUALMENTE PELO MaestriaTech (EMPRESA ${empresa}): ${ids.join(',')}`.slice(0, 1000)).catch(() => {});
         res.json({ message: `${linhas.length} pendência(s) excluída(s).` });
-    } catch (erro) { erroInterno(res, 'excluir', erro, 'Erro ao excluir as pendências do Xkey Marketplace.'); }
+    } catch (erro) { erroInterno(res, 'excluir', erro, 'Erro ao excluir as pendências do MaestriaTech Marketplace.'); }
 };
 
 module.exports.PERMISSOES = PERMISSOES;

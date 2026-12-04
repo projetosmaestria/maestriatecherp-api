@@ -24,7 +24,7 @@ async function conferirCadastros(tr, c) {
 	if (!await existe(`SELECT 1 FROM ${b.PUB()}.cad_vend WHERE CODIGO = :c`, { c: c.RESPONSAVEL })) p.push(`Responsável ${c.RESPONSAVEL} não encontrado.`);
 	if (c.VENDEDOR && !await existe(`SELECT 1 FROM ${b.PUB()}.cad_vend WHERE CODIGO = :c`, { c: c.VENDEDOR })) p.push(`Vendedor ${c.VENDEDOR} não encontrado.`);
 	if (c.TRANSPORTADORA && !await existe(`SELECT 1 FROM ${b.PUB()}.cad_forn WHERE CODIGO = :c AND ATIV_EMPR = 'P'`, { c: c.TRANSPORTADORA })) {
-		p.push(`Transportadora ${c.TRANSPORTADORA} não encontrada (o fornecedor precisa ter a atividade "Prestadora de serviços", como no SAX desktop).`);
+		p.push(`Transportadora ${c.TRANSPORTADORA} não encontrada (o fornecedor precisa ter a atividade "Prestadora de serviços", como no MaestriaTech desktop).`);
 	}
 	if (c.VEICULO && !await existe(`SELECT 1 FROM ${b.PUB()}.cad_veic WHERE CODIGO = :v AND TRANSPORTADORA = :t`, { v: c.VEICULO, t: c.TRANSPORTADORA })) {
 		p.push('O veículo escolhido não é da transportadora do mapa.');
@@ -93,7 +93,7 @@ async function mudarSituacao(codigo, acao) {
 		let retirados = [];
 		if (acao === 'entregar') {
 			const par = await consulta.parametros(tr);
-			if (par.separar_caixas && mapa.SIT_SEPAR !== 'I') throw regras.erro(409, 'Você deve separar as caixas para alterar a situação desse mapa de carga (no SAX desktop).');
+			if (par.separar_caixas && mapa.SIT_SEPAR !== 'I') throw regras.erro(409, 'Você deve separar as caixas para alterar a situação desse mapa de carga (no MaestriaTech desktop).');
 			await b.executar(`UPDATE ${b.PRI()}.mapa_carga SET SITUACAO = 'E' WHERE CODIGO = :codigo`, { codigo }, tr);
 			// Entregue1Click: o pedido entregue sai de qualquer outro mapa ainda aguardando entrega
 			const pedidos = (await b.consultar(`SELECT PEDIDO AS p FROM ${b.PRI()}.pedido_mapa_carga WHERE MAPA = :codigo`, { codigo }, tr)).map((x) => Number(x.p));

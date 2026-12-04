@@ -166,7 +166,7 @@ async function tabelasExistentes(t = null) {
 async function integracoes(codigo, t = null) {
 	const existe = await tabelasExistentes(t);
 	const consultas = [
-		['Xkey Marketplace (Plug4Market)', 'publico', 'padronizado_plug4market_anuncio', 'INTEGRAR_PLUG4MARKET'],
+		['MaestriaTech Marketplace (Plug4Market)', 'publico', 'padronizado_plug4market_anuncio', 'INTEGRAR_PLUG4MARKET'],
 		['Magento 2', 'principal', 'padronizado_magento2_filial', 'INTEGRAR_MAGENTO2'],
 		['Tray', 'publico', 'padronizado_tray_filial', 'INTEGRAR_TRAY'],
 		['Loja Integrada', 'publico', 'padronizado_lojaintegrada_filial', 'INTEGRAR_LOJAINTEGRADA'],

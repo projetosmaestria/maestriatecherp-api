@@ -179,7 +179,7 @@ function descreverUsos(u) {
 	if (u.integracoes) partes.push(quantos(u.integracoes, 'integração de pagamento (BB Pay/Increazy)', 'integrações de pagamento (BB Pay/Increazy)'));
 	if (u.cartas) partes.push(quantos(u.cartas, 'carta enviada', 'cartas enviadas'));
 	if (u.boletos) partes.push(quantos(u.boletos, 'envio de boleto', 'envios de boleto'));
-	if (u.xkeychat) partes.push(quantos(u.xkeychat, 'envio no XKEYchat', 'envios no XKEYchat'));
+	if (u.xkeychat) partes.push(quantos(u.xkeychat, 'envio no MaestriaTech Chat', 'envios no MaestriaTech Chat'));
 	return partes;
 }
 
@@ -276,7 +276,7 @@ async function validar(req, corpo = {}, atual = null) {
 	if (!dados.descricao) problemas.push('Informe a descrição do modelo.');
 	else if (dados.descricao.length > TAMANHO.descricao) problemas.push(`A descrição deve ter até ${TAMANHO.descricao} caracteres.`);
 	const ruinsDescricao = caracteresInvalidos(dados.descricao);
-	if (ruinsDescricao.length) problemas.push(`A descrição tem caracteres que o SAX desktop não guarda: ${ruinsDescricao.join(' ')}. Tire-os (emojis e símbolos especiais).`);
+	if (ruinsDescricao.length) problemas.push(`A descrição tem caracteres que o MaestriaTech desktop não guarda: ${ruinsDescricao.join(' ')}. Tire-os (emojis e símbolos especiais).`);
 	if (!FORMATOS[formato]) problemas.push('Escolha o formato do modelo (e-mail, WhatsApp texto, WhatsApp oficial ou modelo de mensagem).');
 
 	if (!dados.filial) problemas.push('Escolha a empresa do modelo.');
@@ -290,12 +290,12 @@ async function validar(req, corpo = {}, atual = null) {
 		if (!t(dados.texto)) problemas.push(formato === 'EMAIL_HTML' ? 'Escreva o texto (HTML) da carta.' : 'Escreva o texto da mensagem.');
 		else if (dados.texto.length > TAMANHO.texto) problemas.push(`O texto deve ter até ${TAMANHO.texto.toLocaleString('pt-BR')} caracteres.`);
 		const ruins = caracteresInvalidos(dados.texto);
-		if (ruins.length) problemas.push(`O texto tem caracteres que o SAX desktop não guarda: ${ruins.join(' ')}. Tire-os (emojis e símbolos especiais; ¤ e ¥ são usados pelo sistema).`);
+		if (ruins.length) problemas.push(`O texto tem caracteres que o MaestriaTech desktop não guarda: ${ruins.join(' ')}. Tire-os (emojis e símbolos especiais; ¤ e ¥ são usados pelo sistema).`);
 	}
 	if (ehModelo) {
-		if (!dados.template_id) problemas.push('Escolha o modelo aprovado do XKEYchat.');
-		else if (dados.template_id.length > 100) problemas.push('Código do modelo do XKEYchat inválido.');
-		if (dados.canal_id.length > 100) problemas.push('Código do canal do XKEYchat inválido.');
+		if (!dados.template_id) problemas.push('Escolha o modelo aprovado do MaestriaTech Chat.');
+		else if (dados.template_id.length > 100) problemas.push('Código do modelo do MaestriaTech Chat inválido.');
+		if (dados.canal_id.length > 100) problemas.push('Código do canal do MaestriaTech Chat inválido.');
 		if (!ANEXOS[dados.anexo]) problemas.push('Escolha o anexo: sem anexo ou boleto bancário.');
 		if (dados.variaveis.length > TAMANHO.variaveis) problemas.push(`O modelo pode ter até ${TAMANHO.variaveis} variáveis.`);
 		const vazias = dados.variaveis.filter((v) => !t(v.valor)).map((v) => v.id);
@@ -303,7 +303,7 @@ async function validar(req, corpo = {}, atual = null) {
 		const longas = dados.variaveis.filter((v) => v.valor.length > TAMANHO.variavel).map((v) => v.id);
 		if (longas.length) problemas.push(`O valor de cada variável deve ter até ${TAMANHO.variavel} caracteres: ${longas.join(', ')}.`);
 		const ruins = caracteresInvalidos(dados.variaveis.map((v) => v.valor).join(''));
-		if (ruins.length) problemas.push(`As variáveis têm caracteres que o SAX desktop não guarda: ${ruins.join(' ')}.`);
+		if (ruins.length) problemas.push(`As variáveis têm caracteres que o MaestriaTech desktop não guarda: ${ruins.join(' ')}.`);
 	}
 
 	if (!problemas.length) {

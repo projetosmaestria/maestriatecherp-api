@@ -11,7 +11,7 @@ const { catalogoPublico } = require('../../utils/filtro_avancado');
 const NCM = "LPAD(x.CODIGO_NCM, 8, '0')";
 // Origens do produto consideradas importadas pela regra dos 4% da emissão de notas do desktop
 const ORIGENS_IMPORTADAS = ['1', '2', '3', '6', '7', '8'];
-const TIPOS = { M: 'Manual', S: 'Script do SAX' };
+const TIPOS = { M: 'Manual', S: 'Script do MaestriaTech' };
 
 /** Campos do filtro avançado. */
 function campos() {
@@ -23,7 +23,7 @@ function campos() {
 		aliquota: { rotulo: 'Alíquota (%)', grupo: 'Identificação', tipo: 'numero', sql: 'x.ALIQUOTA', unidade: '%' },
 		tipo: {
 			rotulo: 'Origem do registro', grupo: 'Identificação', tipo: 'lista', valorTexto: true, sql: "COALESCE(NULLIF(TRIM(x.TIPO), ''), 'S')",
-			ajuda: 'Manual: incluído pela tela. Script do SAX: carregado pela atualização da tabela no SAX desktop.',
+			ajuda: 'Manual: incluído pela tela. Script do MaestriaTech: carregado pela atualização da tabela no MaestriaTech desktop.',
 		},
 		produtos: { rotulo: 'Produtos com o NCM', grupo: 'Uso', tipo: 'numero', sql: 'COALESCE(u.produtos, 0)' },
 		importados: {

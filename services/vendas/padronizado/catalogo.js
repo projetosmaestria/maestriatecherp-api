@@ -40,7 +40,7 @@ function campos(tipo = 'P') {
 		cadastro: { rotulo: 'Data de cadastro', grupo: 'Padronizado', tipo: 'data', sql: "IF(p.DATA_CADASTRO > '1900-01-01', p.DATA_CADASTRO, NULL)" },
 		valor_total: { rotulo: 'Valor total', grupo: 'Padronizado', tipo: 'numero', unidade: 'R$', sql: 'p.VALOR_TOTAL' },
 		ativo: { rotulo: 'Ativo', grupo: 'Padronizado', tipo: 'sn', sql: "IF(p.ATIVO = 'N', 'N', 'S')" },
-		permitir_venda_sax: { rotulo: 'Permite venda no SAX', grupo: 'Padronizado', tipo: 'sn', sql: "IF(p.PERMITIR_VENDA_SAX = 'N', 'N', 'S')" },
+		permitir_venda_sax: { rotulo: 'Permite venda no MaestriaTech', grupo: 'Padronizado', tipo: 'sn', sql: "IF(p.PERMITIR_VENDA_SAX = 'N', 'N', 'S')" },
 		codigo_barras: { rotulo: 'Código de barras', grupo: 'Padronizado', tipo: 'texto', sql: 'p.NUM_FABRICANTE' },
 		numero_original: { rotulo: 'Nº original', grupo: 'Padronizado', tipo: 'texto', sql: 'p.NUM_ORIGINAL' },
 		outro_codigo: { rotulo: 'Outro código', grupo: 'Padronizado', tipo: 'texto', sql: 'p.OUTRO_COD' },
@@ -59,7 +59,7 @@ function campos(tipo = 'P') {
 		ecommerce: { rotulo: 'Com descrição ou informação para o e-commerce', grupo: 'E-commerce', tipo: 'sn', sql: ECOMMERCE },
 		destacar: { rotulo: 'Destacar no site', grupo: 'E-commerce', tipo: 'sn', sql: "IF(p.DESTACAR = 'S', 'S', 'N')" },
 		integrar_wapstore: { rotulo: 'Integrar com a Wapstore', grupo: 'E-commerce', tipo: 'sn', sql: "IF(p.INTEGRAR_WAPSTORE = 'S', 'S', 'N')" },
-		plug4market: { rotulo: 'Anunciado na Xkey Marketplace (Plug4Market)', grupo: 'E-commerce', tipo: 'sn', sql: ANUNCIO_PLUG4MARKET() },
+		plug4market: { rotulo: 'Anunciado na MaestriaTech Marketplace (Plug4Market)', grupo: 'E-commerce', tipo: 'sn', sql: ANUNCIO_PLUG4MARKET() },
 	};
 }
 
@@ -85,9 +85,9 @@ function colunas(tipo = 'P') {
 		subgrupo: { rotulo: 'Subgrupo', grupo: 'Classificação', tipo: 'texto', sql: SUBGRUPO },
 		peso: { rotulo: 'Peso (kg)', grupo: 'Classificação', tipo: 'numero', sql: 'IFNULL(p.PESO, 0)' },
 		qtd_fotos: { rotulo: 'Fotos', grupo: 'E-commerce', tipo: 'numero', sql: QTD_FOTOS() },
-		permitir_venda_sax: { rotulo: 'Venda no SAX', grupo: 'Padronizado', tipo: 'sn', sql: "IF(p.PERMITIR_VENDA_SAX = 'N', 'N', 'S')" },
+		permitir_venda_sax: { rotulo: 'Venda no MaestriaTech', grupo: 'Padronizado', tipo: 'sn', sql: "IF(p.PERMITIR_VENDA_SAX = 'N', 'N', 'S')" },
 		destacar: { rotulo: 'Destacar', grupo: 'E-commerce', tipo: 'sn', sql: "IF(p.DESTACAR = 'S', 'S', 'N')" },
-		plug4market: { rotulo: 'Xkey Marketplace', grupo: 'E-commerce', tipo: 'sn', sql: ANUNCIO_PLUG4MARKET() },
+		plug4market: { rotulo: 'MaestriaTech Marketplace', grupo: 'E-commerce', tipo: 'sn', sql: ANUNCIO_PLUG4MARKET() },
 		em_vendas: { rotulo: 'Usado em vendas', grupo: 'Padronizado', tipo: 'sn', sql: EM_VENDAS(tipo) },
 	};
 }
@@ -100,8 +100,8 @@ const ORDENACOES = () => ({
 const ATALHOS = [
 	{ nome: 'Sem foto', definicao: { op: 'E', itens: [{ campo: 'qtd_fotos', operador: 'igual', valor: 0 }] } },
 	{ nome: 'Com descrição para o e-commerce', definicao: { op: 'E', itens: [{ campo: 'ecommerce', operador: 'sim' }] } },
-	{ nome: 'Anunciados na Xkey Marketplace', definicao: { op: 'E', itens: [{ campo: 'plug4market', operador: 'sim' }] } },
-	{ nome: 'Não liberados para venda no SAX', definicao: { op: 'E', itens: [{ campo: 'permitir_venda_sax', operador: 'nao' }] } },
+	{ nome: 'Anunciados na MaestriaTech Marketplace', definicao: { op: 'E', itens: [{ campo: 'plug4market', operador: 'sim' }] } },
+	{ nome: 'Não liberados para venda no MaestriaTech', definicao: { op: 'E', itens: [{ campo: 'permitir_venda_sax', operador: 'nao' }] } },
 	{ nome: 'Nunca usados em vendas', definicao: { op: 'E', itens: [{ campo: 'em_vendas', operador: 'nao' }] } },
 ];
 

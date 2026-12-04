@@ -21,17 +21,17 @@ function htmlDoSax(codigo, configuracao, totais) {
 			let dados = '';
 			res.on('data', (parte) => { dados += parte; });
 			res.on('end', () => {
-				if (res.statusCode >= 400) return falha(new Error(`o SAX respondeu ${res.statusCode}`));
+				if (res.statusCode >= 400) return falha(new Error(`o MaestriaTech respondeu ${res.statusCode}`));
 				// O serviço devolve o HTML puro ou um JSON de erro ({ erro, mensagem })
 				try {
 					const json = JSON.parse(dados);
-					if (json && typeof json === 'object' && (json.erro || json.mensagem)) return falha(new Error(json.mensagem || 'erro do SAX'));
+					if (json && typeof json === 'object' && (json.erro || json.mensagem)) return falha(new Error(json.mensagem || 'erro do MaestriaTech'));
 					if (typeof json === 'string') return ok(json);
 				} catch (e) { /* não é JSON: é o HTML */ }
-				return dados.trim() ? ok(dados) : falha(new Error('o SAX não devolveu a impressão'));
+				return dados.trim() ? ok(dados) : falha(new Error('o MaestriaTech não devolveu a impressão'));
 			});
 		});
-		req.setTimeout(TEMPO_LIMITE, () => req.destroy(new Error(`sem resposta do SAX em ${TEMPO_LIMITE / 1000} s`)));
+		req.setTimeout(TEMPO_LIMITE, () => req.destroy(new Error(`sem resposta do MaestriaTech em ${TEMPO_LIMITE / 1000} s`)));
 		req.on('error', falha);
 		req.end();
 	});

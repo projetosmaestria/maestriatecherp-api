@@ -83,7 +83,7 @@ async function calcular(codigo, transaction) {
 	return { versao: montar({ situacao, atualizacao, produtos, servicos, parcelas }), situacao, atualizacao };
 }
 
-const ORIGENS = { SAXWEB: 'SAX Web', APP: 'aplicativo' };
+const ORIGENS = { SAXWEB: 'MaestriaTech', APP: 'aplicativo' };
 const NOMES_SITUACAO = {
 	EA: 'em aberto', RE: 'reprovado', AI: 'aprovado', AP: 'aprovado parcial', FP: 'faturado parcial', FI: 'faturado', BM: 'baixado', CA: 'cancelado',
 };
@@ -105,7 +105,7 @@ async function quemAlterou(codigo, atualizacao) {
 		 ORDER BY ID DESC LIMIT 1`, { registro: String(codigo), desde }).catch(() => []);
 	if (log) {
 		const quem = log.apelido || 'outro usuário';
-		const onde = ORIGENS[String(log.origem || '').toUpperCase()] || log.origem || 'SAX Web';
+		const onde = ORIGENS[String(log.origem || '').toUpperCase()] || log.origem || 'MaestriaTech';
 		return { quem, onde, quando: dataHoraBr(log.data_hora) };
 	}
 	const [st] = await consultar(`
@@ -114,10 +114,10 @@ async function quemAlterou(codigo, atualizacao) {
 		 ORDER BY CODIGO DESC LIMIT 1`, { codigo, desde }).catch(() => []);
 	if (st) {
 		const pc = String(st.computador || '');
-		const onde = /^SAX Web/i.test(pc) ? 'SAX Web' : /^SAX App/i.test(pc) ? 'aplicativo' : `SAX desktop${pc ? ` (${pc})` : ''}`;
+		const onde = /^SAX Web/i.test(pc) ? 'MaestriaTech' : /^SAX App/i.test(pc) ? 'aplicativo' : `MaestriaTech desktop${pc ? ` (${pc})` : ''}`;
 		return { quem: st.apelido || 'outro usuário', onde, quando: dataHoraBr(st.data_hora) };
 	}
-	return { quem: '', onde: 'SAX desktop ou outra rotina', quando: desde ? dataHoraBr(desde) : '' };
+	return { quem: '', onde: 'MaestriaTech desktop ou outra rotina', quando: desde ? dataHoraBr(desde) : '' };
 }
 
 /**

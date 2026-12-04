@@ -625,7 +625,7 @@ async function decidir(req, res, { aprovar }) {
 	}
 	const codigo = Number(helper.verificarDecodificarPk(req.params.id)) || 0;
 	const motivo = String((req.body && req.body.motivo) || '').trim();
-	const onde = req.body && req.body.origem === 'web' ? 'pelo SAX Web' : 'pelo aplicativo';
+	const onde = req.body && req.body.origem === 'web' ? 'pelo MaestriaTech' : 'pelo aplicativo';
 	if (!aprovar && !motivo) return res.status(422).json({ message: 'Informe o motivo da reprovação.', erros: ['Informe o motivo da reprovação.'] });
 	if (motivo.length > 500) return res.status(422).json({ message: 'O motivo deve ter até 500 caracteres.', erros: ['O motivo deve ter até 500 caracteres.'] });
 
@@ -972,7 +972,7 @@ async function montarOrcamento(corpo, { unitarioZero = false } = {}) {
 		const p = produtos.get(produto);
 		if (!produto) { erros.push(`${rotulo}: escolha o produto.`); return null; }
 		if (!p) { erros.push(`${rotulo}: produto ${produto} não encontrado.`); return null; }
-		if (Number(p.grade) > 0) erros.push(`${rotulo}: ${produto} - ${p.nome} tem grade; lance este produto pelo SAX desktop.`);
+		if (Number(p.grade) > 0) erros.push(`${rotulo}: ${produto} - ${p.nome} tem grade; lance este produto pelo MaestriaTech desktop.`);
 		if (param.bloquear_inativo && p.ativo === 'N') erros.push(`${rotulo}: o produto ${produto} - ${p.nome} está inativo.`);
 		const lista = unidades.get(produto) || [{ item: 1, sigla: 'UND', fator_qtde: 1, fator_val: 1 }];
 		const unidade = lista.find((u) => u.item === inteiro(i.item_unidade)) || (i.item_unidade ? null : lista[0]);

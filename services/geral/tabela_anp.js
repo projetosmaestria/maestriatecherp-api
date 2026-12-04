@@ -31,7 +31,7 @@ class ErroTabelaAnp extends Error {
 	}
 }
 
-const SEM_TABELA = 'O banco desta empresa não tem a tabela ANP. Atualize o banco pelo SAX desktop e tente de novo.';
+const SEM_TABELA = 'O banco desta empresa não tem a tabela ANP. Atualize o banco pelo MaestriaTech desktop e tente de novo.';
 const ORDENACOES = { id: 'a.ID', codigo_anp: 'a.CODIGO_ANP', descricao: 'a.DESCRICAO' };
 const PRODUTOS = filtros.PRODUTOS;
 

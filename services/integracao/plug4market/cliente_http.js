@@ -157,9 +157,9 @@ function criarCliente(conf, opcoes = {}) {
     let ultimaOrigemToken = null;
 
     function conferirAcesso() {
-        if (!conf || !conf.urlBase) throw new ErroPlug4Market('O endereço da Xkey Marketplace não foi configurado.', 0, { configuracao: true });
+        if (!conf || !conf.urlBase) throw new ErroPlug4Market('O endereço da MaestriaTech Marketplace não foi configurado.', 0, { configuracao: true });
         if (!chamadaPermitida(conf.urlBase, env)) {
-            throw new ErroPlug4Market('As chamadas à Xkey Marketplace estão desligadas neste servidor (falta liberar no servidor da API: PLUG4MARKET_LIBERADO=S).', 0, { desligado: true });
+            throw new ErroPlug4Market('As chamadas à MaestriaTech Marketplace estão desligadas neste servidor (falta liberar no servidor da API: PLUG4MARKET_LIBERADO=S).', 0, { desligado: true });
         }
     }
 
@@ -199,7 +199,7 @@ function criarCliente(conf, opcoes = {}) {
             const r = await fn(tentativa);
             if (r.rede) {
                 if (repetirFalhas && tentativa < TENTATIVAS) { await esperar(esperaAntes(tentativa)); continue; }
-                throw new ErroPlug4Market(`não foi possível conectar à Xkey Marketplace (${r.motivo})`, 0, { rede: true });
+                throw new ErroPlug4Market(`não foi possível conectar à MaestriaTech Marketplace (${r.motivo})`, 0, { rede: true });
             }
             if (r.status === 429 && tentativa < TENTATIVAS) { await esperar(esperaAntes(tentativa, r.resposta, true)); continue; }
             if (r.status >= 500 && repetirFalhas && tentativa < TENTATIVAS) { await esperar(esperaAntes(tentativa, r.resposta)); continue; }
@@ -225,30 +225,30 @@ function criarCliente(conf, opcoes = {}) {
     async function renovarPorRefresh(refreshToken) {
         const r = await comRepeticao((tentativa) => requisitar('POST', 'auth/refresh', { corpo: { refreshToken }, rotaLog: 'auth/refresh', tentativa }), { repetirFalhas: false });
         if (r.ok && r.json && r.json.accessToken) return { accessToken: String(r.json.accessToken), refreshToken: String(r.json.refreshToken || refreshToken) };
-        if (r.status >= 500) throw new ErroPlug4Market(`a Xkey Marketplace respondeu ${r.status} ao renovar o acesso: ${mensagemDaApi(r.json, r.texto)}`, r.status);
+        if (r.status >= 500) throw new ErroPlug4Market(`a MaestriaTech Marketplace respondeu ${r.status} ao renovar o acesso: ${mensagemDaApi(r.json, r.texto)}`, r.status);
         return null;
     }
 
     /** Login do usuário + token da loja (CNPJ da empresa). */
     async function login() {
         if (!conf.usuario || !conf.senha) {
-            throw new ErroPlug4Market('Informe o usuário e a senha da Xkey Marketplace (o acesso gravado expirou ou ainda não foi feito).', 0, { configuracao: true, etapa: 'acesso' });
+            throw new ErroPlug4Market('Informe o usuário e a senha da MaestriaTech Marketplace (o acesso gravado expirou ou ainda não foi feito).', 0, { configuracao: true, etapa: 'acesso' });
         }
-        if (!conf.cnpjEmpresa) throw new ErroPlug4Market('A empresa não tem CNPJ cadastrado: a Xkey Marketplace identifica a loja pelo CNPJ.', 0, { configuracao: true, etapa: 'loja' });
+        if (!conf.cnpjEmpresa) throw new ErroPlug4Market('A empresa não tem CNPJ cadastrado: a MaestriaTech Marketplace identifica a loja pelo CNPJ.', 0, { configuracao: true, etapa: 'loja' });
         const r = await comRepeticao((tentativa) => requisitar('POST', 'auth/login', { corpo: { login: conf.usuario, password: conf.senha }, rotaLog: 'auth/login', tentativa }), { repetirFalhas: false });
         if (!r.ok || !r.json || !r.json.accessToken) {
             if (r.status === 401 || r.status === 400 || r.status === 403 || r.status === 404) {
-                throw new ErroPlug4Market('a Xkey Marketplace recusou o usuário ou a senha', r.status, { etapa: 'login' });
+                throw new ErroPlug4Market('a MaestriaTech Marketplace recusou o usuário ou a senha', r.status, { etapa: 'login' });
             }
-            throw new ErroPlug4Market(`a Xkey Marketplace respondeu ${r.status} no login: ${mensagemDaApi(r.json, r.texto)}`, r.status, { etapa: 'login' });
+            throw new ErroPlug4Market(`a MaestriaTech Marketplace respondeu ${r.status} no login: ${mensagemDaApi(r.json, r.texto)}`, r.status, { etapa: 'login' });
         }
         const caminho = `stores/${conf.cnpjEmpresa}/software-houses/${cnpjSoftwareHouse(env)}/token`;
         const l = await comRepeticao((tentativa) => requisitar('GET', caminho, { query: { notEncoded: 'true' }, bearer: String(r.json.accessToken), rotaLog: 'stores/:cnpj/software-houses/:cnpj/token', tentativa }));
         if (!l.ok || !l.json || !l.json.accessToken) {
             if (l.status === 404 || l.status === 401 || l.status === 403) {
-                throw new ErroPlug4Market('a Xkey Marketplace não liberou a loja desta empresa para a Xkey (confira se o CNPJ da empresa é o da loja e se a loja autorizou a Xkey como software house)', l.status, { etapa: 'loja' });
+                throw new ErroPlug4Market('a MaestriaTech Marketplace não liberou a loja desta empresa para a MaestriaTech (confira se o CNPJ da empresa é o da loja e se a loja autorizou a MaestriaTech como software house)', l.status, { etapa: 'loja' });
             }
-            throw new ErroPlug4Market(`a Xkey Marketplace respondeu ${l.status} ao gerar o token da loja: ${mensagemDaApi(l.json, l.texto)}`, l.status, { etapa: 'loja' });
+            throw new ErroPlug4Market(`a MaestriaTech Marketplace respondeu ${l.status} ao gerar o token da loja: ${mensagemDaApi(l.json, l.texto)}`, l.status, { etapa: 'loja' });
         }
         return { accessToken: String(l.json.accessToken), refreshToken: String(l.json.refreshToken || '') };
     }
@@ -298,7 +298,7 @@ function criarCliente(conf, opcoes = {}) {
             const r = await requisitar(m, caminho, { query, corpo, bearer, rotaLog, tentativa, binario });
             if (r.rede) {
                 if (m === 'GET' && tentativa < TENTATIVAS) { await esperar(esperaAntes(tentativa)); continue; }
-                throw new ErroPlug4Market(`não foi possível conectar à Xkey Marketplace (${r.motivo})`, 0, { rede: true });
+                throw new ErroPlug4Market(`não foi possível conectar à MaestriaTech Marketplace (${r.motivo})`, 0, { rede: true });
             }
             if (r.ok) {
                 if (!binario) return r.json;
@@ -315,9 +315,9 @@ function criarCliente(conf, opcoes = {}) {
             }
             if (r.status === 429 && tentativa < TENTATIVAS) { await esperar(esperaAntes(tentativa, r.resposta, true)); continue; }
             if (r.status >= 500 && m === 'GET' && tentativa < TENTATIVAS) { await esperar(esperaAntes(tentativa, r.resposta)); continue; }
-            if (r.status === 401) throw new ErroPlug4Market('a Xkey Marketplace recusou o acesso (401) mesmo com um token novo', 401, { corpo: r.json });
-            if (r.status === 429) throw new ErroPlug4Market('a Xkey Marketplace continua recusando por excesso de requisições (429); tente de novo em alguns minutos', 429, { corpo: r.json });
-            throw new ErroPlug4Market(`a Xkey Marketplace respondeu ${r.status}: ${mensagemDaApi(r.json, r.texto) || `HTTP ${r.status}`}`, r.status, { corpo: r.json });
+            if (r.status === 401) throw new ErroPlug4Market('a MaestriaTech Marketplace recusou o acesso (401) mesmo com um token novo', 401, { corpo: r.json });
+            if (r.status === 429) throw new ErroPlug4Market('a MaestriaTech Marketplace continua recusando por excesso de requisições (429); tente de novo em alguns minutos', 429, { corpo: r.json });
+            throw new ErroPlug4Market(`a MaestriaTech Marketplace respondeu ${r.status}: ${mensagemDaApi(r.json, r.texto) || `HTTP ${r.status}`}`, r.status, { corpo: r.json });
         }
     }
 

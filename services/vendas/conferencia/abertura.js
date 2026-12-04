@@ -46,7 +46,7 @@ function observacoesDoPedido(cab) {
 function recusaPedido(cab, pedido, empresa) {
 	const tipo = c.texto(cab.TIPO);
 	const sit = c.texto(cab.SITUACAO);
-	if (tipo === '5') return `O pedido ${pedido} é uma devolução. Nesta etapa a aplicação separa só pedidos de venda; separe a devolução no SAX desktop.`;
+	if (tipo === '5') return `O pedido ${pedido} é uma devolução. Nesta etapa a aplicação separa só pedidos de venda; separe a devolução no MaestriaTech desktop.`;
 	if (tipo === '4') return `O número ${pedido} é um contrato. Esta aplicação separa só pedidos de venda.`;
 	if (!['1', '2', '3'].includes(tipo)) return `O número ${pedido} não é um pedido de venda.`;
 	if (sit === 'CA') return `O pedido ${pedido} está cancelado.`;
@@ -135,12 +135,12 @@ async function iniciarCarrinho(t, informado, pedido, empresa, usuario) {
 	const historicoId = await c.inserir(`INSERT INTO ${c.PRI()}.caixa_carrinho_historico (caixa_id, empresa_id, usuario_id, pedido_id, data_inicio, data_fim, status, observacao, data_cadastro)
 		VALUES (:caixa, :empresa, :usuario, :pedido, NOW(), NULL, 'INICIADO', :obs, NOW())`, {
 		caixa: cx.id, empresa: cx.empresa_id, usuario: usuario.codigo, pedido,
-		obs: `Conferência iniciada no SAX Separação pelo usuário ID ${usuario.codigo} (${usuario.apelido}) para o pedido #${pedido}`,
+		obs: `Conferência iniciada no MaestriaTech Separação pelo usuário ID ${usuario.codigo} (${usuario.apelido}) para o pedido #${pedido}`,
 	}, t);
 	const movs = await c.consultar(`SELECT ID, SEQUENCIA FROM ${c.PRI()}.movimento_pro_orca WHERE ORCAMENTO_ID = :p AND CAIXA_ID = :cx AND SITUACAO = 'A' ORDER BY ID FOR UPDATE`, { p: pedido, cx: cx.id }, t);
 	const sequencia = movs.length ? Number(movs[0].SEQUENCIA) || 1 : 1;
 	await historicoSeparacao(t, pedido, sequencia, usuario.codigo, 'INICIO_CONFERENCIA_SAX_SEPARACAO', 'A', 'A',
-		`Conferência iniciada no SAX Separação. ${rot}: ${cx.nome} (ID: ${cx.id}), Usuário ID: ${usuario.codigo}`);
+		`Conferência iniciada no MaestriaTech Separação. ${rot}: ${cx.nome} (ID: ${cx.id}), Usuário ID: ${usuario.codigo}`);
 	return { id: cx.id, codigo: cx.codigo, nome: cx.nome, historico_id: historicoId, sequencia, movimentos: movs.map((m) => Number(m.ID)) };
 }
 
@@ -152,7 +152,7 @@ function historicoSeparacao(t, pedido, sequencia, usuarioId, acao, anterior, nov
 /** POST /conferencia/sessoes */
 async function abrir(req, corpo = {}) {
 	c.marcarOrigem(req);
-	await c.exigirPermissao(req, '019.35', 'separar e conferir pedidos com leitor no SAX Separação');
+	await c.exigirPermissao(req, '019.35', 'separar e conferir pedidos com leitor no MaestriaTech Separação');
 	const empresa = await ctx.empresaLiberada(req, corpo.empresa);
 	const { estacao, versao } = c.estacao(req);
 	const usuario = { codigo: Number(req.userId) || 0, apelido: await c.apelidoDe(req.userId) };
@@ -168,7 +168,7 @@ async function abrir(req, corpo = {}) {
 	if (!cab0) {
 		const compra = await c.primeira(`SELECT CODIGO FROM ${c.PRI()}.cad_comp WHERE CODIGO = :p`, { p: pedido });
 		throw new c.ErroConferencia(compra ? 422 : 404, compra ? 'recusado' : 'nao_encontrado', compra
-			? `O número ${pedido} não é de um pedido de venda (existe um pedido de compra com esse número). Esta aplicação separa só pedidos de venda; a separação de pedido de compra continua no SAX desktop.`
+			? `O número ${pedido} não é de um pedido de venda (existe um pedido de compra com esse número). Esta aplicação separa só pedidos de venda; a separação de pedido de compra continua no MaestriaTech desktop.`
 			: `Pedido ${pedido} não encontrado.`);
 	}
 	const recusa0 = recusaPedido(cab0, pedido, empresa);
@@ -216,8 +216,8 @@ async function abrir(req, corpo = {}) {
 		if (lock && lock.conexao) {
 			const s = await c.primeira(`SELECT APELIDO, ESTACAO, INICIO FROM ${c.XLOG()}.separacao_sessao WHERE ORCAMENTO = :p AND RESULTADO = 'A' ORDER BY ID DESC LIMIT 1`, { p: pedido }, t).catch(() => null);
 			throw new c.ErroConferencia(409, 'em_uso', s
-				? `O pedido ${pedido} já está sendo separado por ${c.texto(s.APELIDO)}${c.texto(s.ESTACAO) ? ` na estação ${c.texto(s.ESTACAO)}` : ''} (SAX Separação, versão antiga).`
-				: `O pedido ${pedido} já está aberto para separação em outra estação (SAX Separação, versão antiga).`,
+				? `O pedido ${pedido} já está sendo separado por ${c.texto(s.APELIDO)}${c.texto(s.ESTACAO) ? ` na estação ${c.texto(s.ESTACAO)}` : ''} (MaestriaTech Separação, versão antiga).`
+				: `O pedido ${pedido} já está aberto para separação em outra estação (MaestriaTech Separação, versão antiga).`,
 			{ origem: 'SAX_SEPARACAO_ANTIGO', por: s ? c.texto(s.APELIDO) : '', estacao: s ? c.texto(s.ESTACAO) : '', desde: s ? c.dataSql(s.INICIO) : null });
 		}
 		// Trava válida de outra estação: 409 já aqui, antes de gravar a sessão
@@ -259,15 +259,15 @@ async function abrir(req, corpo = {}) {
 		const { chave, anterior } = await trava.pegar(t, { pedido, sessaoId, usuarioId: usuario.codigo, apelido: usuario.apelido, estacao, empresa: empresa.filial, dados });
 		if (anterior && anterior.dados && anterior.dados.carrinho && anterior.dados.carrinho.historico_id) {
 			await c.executar(`UPDATE ${c.PRI()}.caixa_carrinho_historico SET data_fim = NOW(), status = 'CANCELADO', observacao = :obs WHERE id = :id AND data_fim IS NULL`, {
-				id: anterior.dados.carrinho.historico_id, obs: `Conferência interrompida no SAX Separação (sem sinal da estação ${anterior.estacao || ''} por mais de ${c.VALIDADE_S / 60} minutos); reaberta pelo usuário ID ${usuario.codigo}. Nada foi gravado.`,
+				id: anterior.dados.carrinho.historico_id, obs: `Conferência interrompida no MaestriaTech Separação (sem sinal da estação ${anterior.estacao || ''} por mais de ${c.VALIDADE_S / 60} minutos); reaberta pelo usuário ID ${usuario.codigo}. Nada foi gravado.`,
 			}, t);
 		}
 
 		await c.logDesktop(t, req, usuario.apelido, '5', carrinho
-			? `ABRIU A CONFERENCIA DA SEPARACAO DO PEDIDO ${pedido} COM LEITOR (SAX SEPARAÇÃO) - ${ped.rotulo(empresa).toUpperCase()} ${carrinho.codigo}`
-			: `ABRIU A SEPARACAO DE PRODUTOS DO PEDIDO COM LEITOR ${pedido} (SAX SEPARAÇÃO)`);
+			? `ABRIU A CONFERENCIA DA SEPARACAO DO PEDIDO ${pedido} COM LEITOR (MaestriaTech Separação) - ${ped.rotulo(empresa).toUpperCase()} ${carrinho.codigo}`
+			: `ABRIU A SEPARACAO DE PRODUTOS DO PEDIDO COM LEITOR ${pedido} (MaestriaTech Separação)`);
 		if (foraDosStatus && !somenteStatus) {
-			await c.logDesktop(t, req, usuario.apelido, '5', `SAX SEPARAÇÃO: PEDIDO ${pedido} ABERTO FORA DOS STATUS DISPONÍVEIS PARA CONFERÊNCIA (STATUS ${status}; 580.04${autorizador && autorizador.codigo !== usuario.codigo ? `, autorizado por ${autorizador.apelido}` : ''})`);
+			await c.logDesktop(t, req, usuario.apelido, '5', `MaestriaTech Separação: PEDIDO ${pedido} ABERTO FORA DOS STATUS DISPONÍVEIS PARA CONFERÊNCIA (STATUS ${status}; 580.04${autorizador && autorizador.codigo !== usuario.codigo ? `, autorizado por ${autorizador.apelido}` : ''})`);
 		}
 		await t.commit();
 

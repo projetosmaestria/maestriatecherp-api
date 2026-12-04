@@ -28,7 +28,7 @@ const semPermissao = (res, acao, funcao) => res.status(403).json({
     message: `Você não tem permissão para ${acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO} &gt; Marcar ${funcao}</small>`,
 });
 const NAO_LIBERADA = 'Empresa não encontrada ou não liberada para você (Cadastros > Colaboradores > Liberação de filial).';
-const SEM_TABELA = 'A Loja de integrações ainda não foi preparada no banco desta empresa. Peça ao suporte da Xkey para aplicar a atualização do banco (script da Loja de integrações).';
+const SEM_TABELA = 'A Loja de integrações ainda não foi preparada no banco desta empresa. Peça ao suporte da MaestriaTech para aplicar a atualização do banco (script da Loja de integrações).';
 
 const LOG = {
     tabela: 'integracao_empresa', entidade: 'Integração da empresa',
@@ -107,7 +107,7 @@ async function conferir(req, res, acao) {
     if (integracao.web === 'informativa' || (['a_refatorar', 'descontinuada'].includes(integracao.web) && acao === 'ativar')) {
         const onde = integracao.web === 'informativa'
             ? `Ela não é ativada por empresa: fica configurada em ${integracao.local}.`
-            : integracao.aviso || `Esta integração ainda é configurada no SAX desktop (${integracao.caminhoDesktop}) e será refeita no SAX Web em breve.`;
+            : integracao.aviso || `Esta integração ainda é configurada no MaestriaTech desktop (${integracao.caminhoDesktop}) e será refeita no MaestriaTech em breve.`;
         res.status(422).json({ message: `${integracao.nome}: ${onde}`, campos: ['integracao'] });
         return null;
     }

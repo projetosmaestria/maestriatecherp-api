@@ -34,7 +34,7 @@ const PERMISSOES = {
 	historico_incluir: ['202.02', 'incluir históricos no colaborador', `${CAMINHO}Aba Venda e Faturamento &gt; Cadastros &gt; Funcionários &gt; 202 - Histórico`, 'Inclui Histórico (202.02)'],
 	historico_excluir: ['202.03', 'excluir históricos do colaborador', `${CAMINHO}Aba Venda e Faturamento &gt; Cadastros &gt; Funcionários &gt; 202 - Histórico`, 'Exclui Histórico (202.03)'],
 	// Usuário Xkey: quem cadastra colaborador (supervisor e acesso restrito passam pela verificarPermissao)
-	xkey: ['003.02', 'vincular o colaborador ao usuário da Xkey', `${CAMINHO}Aba Venda e Faturamento &gt; Cadastros &gt; Funcionários &gt; 003 - Funcionários / Indicações`, 'Novo (003.02)'],
+	xkey: ['003.02', 'vincular o colaborador ao usuário da MaestriaTech', `${CAMINHO}Aba Venda e Faturamento &gt; Cadastros &gt; Funcionários &gt; 003 - Funcionários / Indicações`, 'Novo (003.02)'],
 };
 async function exigir(req, res, chave) {
 	const [codigo, acao, caminho, funcao] = PERMISSOES[chave];
@@ -140,7 +140,7 @@ module.exports.bloquear = async function (req, res) {
 		if (!c) return res.status(404).json({ message: 'Colaborador não encontrado.' });
 		const novo = String((req.body || {}).bloqueado || '').toUpperCase() === 'S' ? 'S' : 'N';
 		if (novo === 'S' && String(codigo) === String(req.userId)) return res.status(422).json({ message: 'Você não pode bloquear o seu próprio usuário.' });
-		if (novo === 'S' && String(c.apelido).toUpperCase() === 'XKEYSTI') return res.status(422).json({ message: 'O usuário XKEYSTI não pode ser bloqueado.' });
+		if (novo === 'S' && String(c.apelido).toUpperCase() === 'XKEYSTI') return res.status(422).json({ message: 'O usuário MaestriaTech não pode ser bloqueado.' });
 		const antes = String(c.bloqueado || 'N').toUpperCase() === 'S' ? 'S' : 'N';
 		if (antes !== novo) {
 			await executar('UPDATE cad_vend SET BLOQUEADO = :novo WHERE CODIGO = :codigo', { novo, codigo });
@@ -482,7 +482,7 @@ module.exports.usuariosXkey = async function (req, res) {
 		res.json({ disponivel: true, usuarios: await colaboradorXkey.usuarios(req.empresa.cnpj) });
 	} catch (erro) {
 		if (erro.status) return res.status(erro.status).json({ message: erro.message });
-		falha(res, erro, 'consultar os usuários da Xkey');
+		falha(res, erro, 'consultar os usuários da MaestriaTech');
 	}
 };
 
@@ -503,7 +503,7 @@ module.exports.lerXkeyUsuario = async function (req, res) {
 		res.json({ disponivel: true, vinculo, usuarios });
 	} catch (erro) {
 		if (erro.status) return res.status(erro.status).json({ message: erro.message });
-		falha(res, erro, 'consultar os usuários da Xkey');
+		falha(res, erro, 'consultar os usuários da MaestriaTech');
 	}
 };
 
@@ -516,7 +516,7 @@ module.exports.gravarXkeyUsuario = async function (req, res) {
 		if (!c) return res.status(404).json({ message: 'Colaborador não encontrado.' });
 		if (!(await colaboradorXkey.disponivel())) return res.status(409).json({ message: colaboradorXkey.MSG_SEM_COLUNA });
 		const novo = colaboradorXkey.idInformado((req.body || {}).xkey_usuario_id);
-		if (novo === null) return res.status(422).json({ message: 'Usuário da Xkey inválido.', erros: ['Usuário Xkey: informe um usuário da lista.'] });
+		if (novo === null) return res.status(422).json({ message: 'Usuário da MaestriaTech inválido.', erros: ['Usuário MaestriaTech: informe um usuário da lista.'] });
 
 		const vinculos = await colaboradorXkey.vinculos();
 		const atual = vinculos.find((v) => Number(v.codigo) === codigo);
@@ -527,17 +527,17 @@ module.exports.gravarXkeyUsuario = async function (req, res) {
 		try {
 			await executar('UPDATE cad_vend SET XKEY_USUARIO_ID = :novo WHERE CODIGO = :codigo', { novo: novo || null, codigo });
 		} catch (erro) {
-			if (colaboradorXkey.duplicado(erro)) return res.status(409).json({ message: 'Este usuário da Xkey já está vinculado a outro colaborador.' });
+			if (colaboradorXkey.duplicado(erro)) return res.status(409).json({ message: 'Este usuário da MaestriaTech já está vinculado a outro colaborador.' });
 			throw erro;
 		}
 		await auditoria.registrar(req, {
 			...LOG, registroId: codigo, acao: 'A',
 			antes: { xkey_usuario: antesId ? `id ${antesId}` : '' }, depois: { xkey_usuario: usuario ? colaboradorXkey.descricao(usuario) : '' },
-			rotulos: { xkey_usuario: 'Usuário Xkey' }, descricao: nomeLog(c),
+			rotulos: { xkey_usuario: 'Usuário MaestriaTech' }, descricao: nomeLog(c),
 		});
-		res.json({ message: novo ? 'Colaborador vinculado ao usuário da Xkey: ele já pode entrar com o e-mail e a senha da Xkey.' : 'Vínculo com o usuário da Xkey removido.', xkey_usuario_id: novo || null, vinculo: usuario });
+		res.json({ message: novo ? 'Colaborador vinculado ao usuário da MaestriaTech: ele já pode entrar com o e-mail e a senha da Xkey.' : 'Vínculo com o usuário da MaestriaTech removido.', xkey_usuario_id: novo || null, vinculo: usuario });
 	} catch (erro) {
 		if (erro.status) return res.status(erro.status).json({ message: erro.message, erros: erro.erros });
-		falha(res, erro, 'gravar o vínculo com o usuário da Xkey');
+		falha(res, erro, 'gravar o vínculo com o usuário da MaestriaTech');
 	}
 };

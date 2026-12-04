@@ -43,7 +43,7 @@ const menor = (a, c) => { for (let i = 0; i < a.length; i += 1) if (a[i] !== c[i
 
 const CATEGORIAS = {
 	sem_par: { ordem: 1, rotulo: 'No banco e não no sistema', explicacao: 'Linha do extrato sem conciliar e sem par sugerido: lance, baixe o título ou use uma regra.', atalho: { aba: 'extrato', situacao: 'sem_par' } },
-	sugerida: { ordem: 2, rotulo: 'Sugerida, ainda não confirmada', explicacao: 'O SAX Web achou o par da linha, mas falta confirmar.', atalho: { aba: 'extrato', situacao: 'pendentes' } },
+	sugerida: { ordem: 2, rotulo: 'Sugerida, ainda não confirmada', explicacao: 'O MaestriaTech achou o par da linha, mas falta confirmar.', atalho: { aba: 'extrato', situacao: 'pendentes' } },
 	so_sistema: { ordem: 3, rotulo: 'No sistema e não no banco', explicacao: 'Lançamento não conciliado sem linha do mesmo valor no extrato em até 3 dias (cheque não compensado, lançamento em duplicidade ou na conta errada). Só mexe no lançado.', atalho: { aba: 'lancamentos', situacao: 'pendentes' } },
 	sem_extrato: { ordem: 4, rotulo: 'Conciliado sem linha do extrato', explicacao: 'Lançamento conciliado nesta data sem estar ligado a uma linha do extrato (conciliado à mão ou em data errada).', atalho: { aba: 'lancamentos', situacao: 'conciliados' } },
 	valor: { ordem: 5, rotulo: 'Valor diferente', explicacao: 'Linha conciliada com lançamentos de valor diferente do banco.', atalho: { aba: 'extrato', situacao: 'conciliadas' } },

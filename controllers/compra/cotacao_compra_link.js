@@ -30,7 +30,7 @@ const { interno: acoes } = require('./cotacao_compra_acoes');
 
 const P = () => bancoEmpresa.prefixo();
 const { consultar, executar, agora, dataHoraBr } = c;
-const CANAIS = { W: 'WhatsApp', X: 'WhatsApp pelo XKEYchat', C: 'link copiado', E: 'e-mail' };
+const CANAIS = { W: 'WhatsApp', X: 'WhatsApp pelo MaestriaTech Chat', C: 'link copiado', E: 'e-mail' };
 const LINK_FORMATO = /^https?:\/\/[^\s"'<>]{1,400}\/cotacao\/[A-Za-z0-9_-]{60,200}$/;
 
 const codigoDe = (req) => Number(helper.verificarDecodificarPk(req.params.id)) || 0;
@@ -179,7 +179,7 @@ async function whatsapp(req, res) {
 		if (!podeTerLink(res, k, f)) return;
 		if (!f.link.ativo) return res.status(409).json({ message: `${f.nome} não tem link ativo. Gere o link antes de enviar.` });
 		if (!k.filial || !(await xkeychat.ativo(k.filial))) {
-			return res.status(409).json({ message: `O XKEYchat não está ativo para a empresa ${k.filial || 'da cotação'}: o envio abre o WhatsApp Web.`, sem_xkeychat: true });
+			return res.status(409).json({ message: `O MaestriaTech Chat não está ativo para a empresa ${k.filial || 'da cotação'}: o envio abre o WhatsApp Web.`, sem_xkeychat: true });
 		}
 		const link = String((req.body && req.body.link) || '').trim();
 		if (!LINK_FORMATO.test(link)) return res.status(422).json({ message: 'Link da cotação inválido. Gere o link de novo.' });
@@ -193,16 +193,16 @@ async function whatsapp(req, res) {
 			empresaId: k.filial, origem: 'cotacao', registroTabela: 'cad_cota', registroId: k.codigo, fornecedorId: f.fornecedor,
 			destinatario: f.nome, telefone, texto: mensagem, opcoes: { vendedor: k.comprador_codigo || 0, ocultar_links: true },
 		}], { usuarioId: req.userId });
-		if (!r || r.situacao !== 'PENDENTE') return res.status(422).json({ message: (r && r.motivo) || 'O XKEYchat não aceitou o envio.' });
+		if (!r || r.situacao !== 'PENDENTE') return res.status(422).json({ message: (r && r.motivo) || 'O MaestriaTech Chat não aceitou o envio.' });
 		fila.processarAgora(r.ids || [r.id]);
 		await gravarEnvio(req, k, f, 'X', telefone);
 		res.json({
-			message: `Link na fila de envio do XKEYchat para ${f.nome} (${telefone}). Acompanhe em Integrações > Envios do XKEYchat.`,
+			message: `Link na fila de envio do MaestriaTech Chat para ${f.nome} (${telefone}). Acompanhe em Integrações > Envios do MaestriaTech Chat.`,
 			envio: r.id, para: telefone, xkeychat: true,
 		});
 	} catch (erro) {
-		console.error('Erro ao enviar o link da cotação pelo XKEYchat:', erro);
-		res.status(500).json({ message: 'Erro ao enviar o link pelo XKEYchat.' });
+		console.error('Erro ao enviar o link da cotação pelo MaestriaTech Chat:', erro);
+		res.status(500).json({ message: 'Erro ao enviar o link pelo MaestriaTech Chat.' });
 	}
 }
 
@@ -253,7 +253,7 @@ async function email(req, res) {
 		const smtp = k.filial ? await smtpDaEmpresa(k.filial) : { erro: 'A cotação não tem empresa.' };
 		if (smtp.erro) {
 			return res.status(422).json({
-				message: 'A empresa da cotação não tem o envio de e-mail configurado no SAX desktop (Empresa > E-mail: servidor, porta, usuário e senha).',
+				message: 'A empresa da cotação não tem o envio de e-mail configurado no MaestriaTech desktop (Empresa > E-mail: servidor, porta, usuário e senha).',
 				sem_smtp: true, assunto, corpo: mensagem, para: para.join(','),
 			});
 		}
@@ -271,7 +271,7 @@ async function email(req, res) {
 			});
 		} catch (erroEnvio) {
 			console.error('E-mail do link da cotação:', erroEnvio.message);
-			return res.status(502).json({ message: `O servidor de e-mail da empresa não aceitou o envio: ${erroEnvio.message}. Confira a configuração em Empresa > E-mail no SAX desktop.` });
+			return res.status(502).json({ message: `O servidor de e-mail da empresa não aceitou o envio: ${erroEnvio.message}. Confira a configuração em Empresa > E-mail no MaestriaTech desktop.` });
 		}
 		await gravarEnvio(req, k, f, 'E', para.join(', '));
 		res.json({ message: `Link enviado por e-mail para ${para.join(', ')}${copia && !para.includes(copia) ? ` (cópia para ${copia})` : ''}.`, para, copia: copia || null });

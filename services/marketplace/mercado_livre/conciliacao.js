@@ -30,11 +30,11 @@ const b = baixa.banco;
 const SITUACOES = {
     CONCILIAVEL: 'Conciliável',
     DIFERENCA: 'Diferença de valor',
-    SEM_PEDIDO: 'Sem pedido no SAX',
+    SEM_PEDIDO: 'Sem pedido no MaestriaTech',
     DEVOLVIDA: 'Devolvida',
     DEVOLUCAO_PARCIAL: 'Devolução parcial',
     JA_BAIXADA: 'Já baixada',
-    VERIFICAR: 'Verificar no SAX',
+    VERIFICAR: 'Verificar no MaestriaTech',
     OUTROS: 'Outros créditos/débitos',
     CONCILIADA: 'Conciliada',
     IGNORADA: 'Ignorada',
@@ -157,7 +157,7 @@ function classificarVenda(grupo, { pedidos = [], titulosManuais = new Map(), emp
     const temDevolucao = pendentes.some((m) => DEVOLUCOES.has(m.tipo));
     if (conciliados.length) {
         // Débitos/créditos que chegaram depois da conciliação da venda (decisão 9: a baixa não é desfeita)
-        return fim(temDevolucao ? 'DEVOLVIDA' : 'OUTROS', `A venda já foi conciliada no lote ${saida.lotes.join(', ')}; estes movimentos chegaram depois${temDevolucao ? ' (devolução): trate a devolução no SAX ou lance o valor como avulso' : ''}.`);
+        return fim(temDevolucao ? 'DEVOLVIDA' : 'OUTROS', `A venda já foi conciliada no lote ${saida.lotes.join(', ')}; estes movimentos chegaram depois${temDevolucao ? ' (devolução): trate a devolução no MaestriaTech ou lance o valor como avulso' : ''}.`);
     }
     if (!grupo.numero) {
         const t = principal.tipo;
@@ -169,7 +169,7 @@ function classificarVenda(grupo, { pedidos = [], titulosManuais = new Map(), emp
     }
     if (temDevolucao) {
         if (Math.abs(v.liquido) <= tol) return fim('DEVOLVIDA', 'A venda foi devolvida (o líquido do pedido no Mercado Pago é zero): o título não é baixado e as tarifas não são lançadas. Trate a devolução ou o cancelamento no SAX.');
-        if (!v.vendas.length) return fim('DEVOLVIDA', `Só há devolução deste pedido no período (líquido de R$ ${moedaBr(v.liquido)}): trate a devolução no SAX ou lance o valor como avulso.`);
+        if (!v.vendas.length) return fim('DEVOLVIDA', `Só há devolução deste pedido no período (líquido de R$ ${moedaBr(v.liquido)}): trate a devolução no MaestriaTech ou lance o valor como avulso.`);
         return fim('DEVOLUCAO_PARCIAL', `Devolução parcial: o comprador recebeu parte do dinheiro de volta (líquido de R$ ${moedaBr(v.liquido)}). Nada é baixado automaticamente: vincule a títulos, lance como avulso ou ignore.`);
     }
     if (!v.vendas.length) return fim('OUTROS', 'Movimentos do pedido sem a liberação da venda no período.');
@@ -207,7 +207,7 @@ function classificarVenda(grupo, { pedidos = [], titulosManuais = new Map(), emp
             return fim('JA_BAIXADA', g.motivo, { pedido: resumoPedido, titulos: pedido.titulos });
         case 'SEM_VENDA':
         case 'SEM_NUMERO':
-            return fim('SEM_PEDIDO', `Nenhum pedido do SAX com o número ${grupo.numero}: vincule a um título em aberto, lance como receita avulsa ou deixe para depois.`, { pedido: null, titulos: [] });
+            return fim('SEM_PEDIDO', `Nenhum pedido do MaestriaTech com o número ${grupo.numero}: vincule a um título em aberto, lance como receita avulsa ou deixe para depois.`, { pedido: null, titulos: [] });
         case 'SEM_VALOR':
             return fim('DEVOLVIDA', g.motivo, { pedido: resumoPedido });
         default:
@@ -661,7 +661,7 @@ async function ignorar(conta, { chaves, motivo = '', voltar = false, usuarioId }
     const lista = [...new Set((Array.isArray(chaves) ? chaves : []).map((c) => String(c || '').trim()).filter(Boolean))];
     if (!lista.length) throw new ErroConciliacao(422, 'Escolha ao menos uma venda.');
     const texto = String(motivo || '').trim();
-    if (!voltar && texto.length < 3) throw new ErroConciliacao(422, 'Informe o motivo (ex.: "devolução tratada no SAX", "baixada no desktop").');
+    if (!voltar && texto.length < 3) throw new ErroConciliacao(422, 'Informe o motivo (ex.: "devolução tratada no MaestriaTech", "baixada no desktop").');
     return b.emTransacao(null, async (t) => {
         const feitos = [];
         for (const chave of lista) {

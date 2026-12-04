@@ -138,7 +138,7 @@ function campos() {
 		codigo: { rotulo: 'Número', grupo: 'Identificação', tipo: 'numero', sql: 'u.codigo' },
 		tipo: { rotulo: 'Tipo do item', grupo: 'Identificação', tipo: 'lista', valorTexto: true, sql: 'u.tipo' },
 		situacao: { rotulo: 'Situação', grupo: 'Identificação', tipo: 'lista', valorTexto: true, sql: 'u.sc' },
-		situacao_gravada: { rotulo: 'Situação gravada (a que o SAX desktop mostra)', grupo: 'Identificação', tipo: 'lista', valorTexto: true, sql: 'u.situacao' },
+		situacao_gravada: { rotulo: 'Situação gravada (a que o MaestriaTech desktop mostra)', grupo: 'Identificação', tipo: 'lista', valorTexto: true, sql: 'u.situacao' },
 		filial: { rotulo: 'Empresa', grupo: 'Identificação', tipo: 'lista', sql: 'u.filial', semValor: '(u.filial = 0)' },
 		solicitante: { rotulo: 'Solicitante', grupo: 'Identificação', tipo: 'lista', sql: 'u.solicitante', semValor: '(u.solicitante = 0)' },
 		geracao: { rotulo: 'Origem', grupo: 'Identificação', tipo: 'lista', valorTexto: true, sql: 'u.geracao' },

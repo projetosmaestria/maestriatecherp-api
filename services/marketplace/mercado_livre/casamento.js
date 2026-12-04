@@ -24,13 +24,13 @@
 const SITUACOES = {
     CASADO: 'Pronto para baixar',
     DIVERGENTE: 'Valor diferente do título',
-    SEM_VENDA: 'Pedido não encontrado no SAX',
+    SEM_VENDA: 'Pedido não encontrado no MaestriaTech',
     SEM_NUMERO: 'Movimento sem número de pedido',
     SEM_TITULO: 'Pedido sem título a receber (sem nota ou não faturado)',
     FULL_SEM_TITULO: 'Venda do Full sem título a receber',
     BAIXADO: 'Títulos do pedido já baixados',
     OUTRA_EMPRESA: 'Pedido de outra empresa',
-    AMBIGUO: 'Mais de um pedido do SAX com o mesmo número',
+    AMBIGUO: 'Mais de um pedido do MaestriaTech com o mesmo número',
     SEM_VALOR: 'Sem valor a baixar (devolução no mesmo período)',
 };
 
@@ -133,14 +133,14 @@ function casar(movimentos, pedidos, { empresaId, tolerancia = 0 } = {}) {
         delete g._pedidos;
         const base = { ...g, valorAberto: 0, diferenca: 0, baixas: [] };
         if (!g.numero) saida.push({ ...base, situacao: 'SEM_NUMERO', motivo: SITUACOES.SEM_NUMERO });
-        else if (!pedidosDoGrupo.length) saida.push({ ...base, situacao: 'SEM_VENDA', motivo: `Nenhum pedido do SAX com o número ${g.numero} (vincule manualmente).` });
-        else if (pedidosDoGrupo.length > 1) saida.push({ ...base, situacao: 'AMBIGUO', motivo: `${pedidosDoGrupo.length} pedidos do SAX com o número ${g.numero}: escolha na tela.` });
+        else if (!pedidosDoGrupo.length) saida.push({ ...base, situacao: 'SEM_VENDA', motivo: `Nenhum pedido do MaestriaTech com o número ${g.numero} (vincule manualmente).` });
+        else if (pedidosDoGrupo.length > 1) saida.push({ ...base, situacao: 'AMBIGUO', motivo: `${pedidosDoGrupo.length} pedidos do MaestriaTech com o número ${g.numero}: escolha na tela.` });
         else {
             const p = pedidosDoGrupo[0];
             const titulos = p.titulos || [];
             if (Number(p.filial) !== Number(empresaId)) saida.push({ ...base, situacao: 'OUTRA_EMPRESA', motivo: `O pedido ${p.id} é da empresa ${p.filial}, não da empresa da conta (${empresaId}).` });
             else if (g.valor <= 0) saida.push({ ...base, situacao: 'SEM_VALOR', motivo: SITUACOES.SEM_VALOR });
-            else if (!titulos.length && p.fulfillment) saida.push({ ...base, situacao: 'FULL_SEM_TITULO', motivo: `O pedido ${p.id} é do Full e não tem título a receber (no SAX as vendas do Full não geram conta a receber): defina na tela como lançar.` });
+            else if (!titulos.length && p.fulfillment) saida.push({ ...base, situacao: 'FULL_SEM_TITULO', motivo: `O pedido ${p.id} é do Full e não tem título a receber (no MaestriaTech as vendas do Full não geram conta a receber): defina na tela como lançar.` });
             else if (!titulos.length) saida.push({ ...base, situacao: 'SEM_TITULO', motivo: `O pedido ${p.id} não tem título a receber (sem nota fiscal ou não faturado).` });
             else if (titulos.every((t) => t.baixado || r2(t.saldo ?? t.valor) <= 0)) saida.push({ ...base, situacao: 'BAIXADO', motivo: `Os títulos do pedido ${p.id} já estão baixados.` });
             else saida.push({ ...base, ...distribuir(g.valor, titulos, tol) });

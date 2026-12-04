@@ -74,7 +74,7 @@ function erroDoToken(erro, acao) {
         return new ErroOAuth('Quem autoriza precisa ser o administrador da conta do Mercado Livre (não um operador ou colaborador).', { status: 409, codigo, reautorizar: true });
     }
     if (codigo === 'invalid_client' || codigo === 'unauthorized_client') {
-        return new ErroOAuth('A aplicação da Xkey no Mercado Livre foi recusada (client id ou secret). Avise o suporte da Xkey.', { status: 503, codigo });
+        return new ErroOAuth('A aplicação da MaestriaTech no Mercado Livre foi recusada (client id ou secret). Avise o suporte da Xkey.', { status: 503, codigo });
     }
     return new ErroOAuth(`Não foi possível ${acao} no Mercado Livre${erro && erro.status ? ` (${erro.status})` : ''}. Tente de novo em alguns minutos.`, { status: 502, codigo });
 }

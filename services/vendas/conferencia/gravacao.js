@@ -74,7 +74,7 @@ function montarItens(dados, enviados, separarAcima) {
 		let sep = porSeq.has(i.s) ? porSeq.get(i.s) : (dados.cega ? 0 : i.sep);
 		if (i.ls) {
 			// Lote/série: a quantidade é separada com os lotes (SAX desktop / SAX Web); aqui não muda
-			if (porSeq.has(i.s) && !dados.cega && Math.abs(sep - i.sep) > c.EPSILON) problemas.push(`item ${i.s} (${i.d}): produto com lote/série não é separado no SAX Separação`);
+			if (porSeq.has(i.s) && !dados.cega && Math.abs(sep - i.sep) > c.EPSILON) problemas.push(`item ${i.s} (${i.d}): produto com lote/série não é separado no MaestriaTech Separação`);
 			sep = i.sep;
 		}
 		if (sep < -c.EPSILON) problemas.push(`item ${i.s} (${i.d}): quantidade negativa`);
@@ -198,12 +198,12 @@ async function gravarCarrinho(t, req, tr, empresa, itens, fim) {
 	await c.executar(`UPDATE ${c.PRI()}.caixa_carrinho_historico SET data_fim = NOW(), status = 'FINALIZADO', observacao = :obs WHERE id = :id`, {
 		id: cs.historico_id,
 		obs: fim
-			? `Conferência concluída no SAX Separação pelo usuário ID ${usuario}; ${rot.toLowerCase()} liberado. Itens pendentes: ${faltam}`
-			: `Conferência parcial gravada no SAX Separação pelo usuário ID ${usuario}; o ${rot.toLowerCase()} continua aguardando conferência. Itens pendentes: ${faltam}`,
+			? `Conferência concluída no MaestriaTech Separação pelo usuário ID ${usuario}; ${rot.toLowerCase()} liberado. Itens pendentes: ${faltam}`
+			: `Conferência parcial gravada no MaestriaTech Separação pelo usuário ID ${usuario}; o ${rot.toLowerCase()} continua aguardando conferência. Itens pendentes: ${faltam}`,
 	}, t);
 	await historicoSeparacao(t, tr.pedido, cs.sequencia || 1, usuario, fim ? 'CONFERENCIA' : 'CONFERENCIA_PARCIAL_SAX_SEPARACAO', 'A', fim ? 'AL' : 'A', fim
-		? `Quantidades efetivas conferidas no SAX Separação (${ids.length} itens). Separação alterada para Aguardando Liberação; ${rot} ${cs.codigo} liberado. Itens pendentes: ${faltam}.`
-		: `Conferência parcial gravada no SAX Separação. Itens pendentes: ${faltam}.`);
+		? `Quantidades efetivas conferidas no MaestriaTech Separação (${ids.length} itens). Separação alterada para Aguardando Liberação; ${rot} ${cs.codigo} liberado. Itens pendentes: ${faltam}.`
+		: `Conferência parcial gravada no MaestriaTech Separação. Itens pendentes: ${faltam}.`);
 }
 
 const ROTULOS_AUDITORIA = { sit_separ: 'Situação da separação', status: 'Status', setor: 'Setor' };
@@ -212,11 +212,11 @@ const sitTexto = (v) => SIT_SEPAR_TEXTO[v] || v;
 
 /** POST /conferencia/sessoes/:id/gravar */
 async function gravar(req, sessaoId, corpo = {}) {
-	await c.exigirPermissao(req, '019.35', 'separar e conferir pedidos com leitor no SAX Separação');
+	await c.exigirPermissao(req, '019.35', 'separar e conferir pedidos com leitor no MaestriaTech Separação');
 	c.marcarOrigem(req);
 	const id = c.inteiro(sessaoId);
 	const idGravacao = c.texto(corpo.id_gravacao);
-	if (!idGravacao || idGravacao.length > 64) throw new c.ErroConferencia(422, 'campos_invalidos', 'Informe o identificador da gravação (id_gravacao, UUID gerado pelo SAX Separação).');
+	if (!idGravacao || idGravacao.length > 64) throw new c.ErroConferencia(422, 'campos_invalidos', 'Informe o identificador da gravação (id_gravacao, UUID gerado pelo MaestriaTech Separação).');
 
 	// Idempotência: a mesma gravação repetida (tempo esgotado, rede) devolve o resultado já gravado
 	const s = await sessaoDoUsuario(req, id);
@@ -258,7 +258,7 @@ async function gravar(req, sessaoId, corpo = {}) {
 			}
 		}
 		if (mudou.length) {
-			throw new c.ErroConferencia(409, 'alterado_por_fora', `O pedido ${pedido} foi alterado por fora (ex.: no SAX desktop) durante a separação: ${mudou.map((m) => `item ${m.sequencia} (${m.descricao})${m.motivo === 'saiu do pedido' ? ' saiu do pedido' : ''}`).join('; ')}. Nada foi gravado; abra o pedido de novo.`, { itens: mudou });
+			throw new c.ErroConferencia(409, 'alterado_por_fora', `O pedido ${pedido} foi alterado por fora (ex.: no MaestriaTech desktop) durante a separação: ${mudou.map((m) => `item ${m.sequencia} (${m.descricao})${m.motivo === 'saiu do pedido' ? ' saiu do pedido' : ''}`).join('; ')}. Nada foi gravado; abra o pedido de novo.`, { itens: mudou });
 		}
 
 		const { itens, problemas } = montarItens(d, corpo.itens, params.separar_acima);
@@ -327,14 +327,14 @@ async function gravar(req, sessaoId, corpo = {}) {
 		for (const i of itens) {
 			if (i.ls || !i.alterado) continue;
 			await c.executar(`UPDATE ${c.PRI()}.pro_orca SET QTDE_SEPARADA = (CAST(:v AS SIGNED) / 100000) WHERE ORCAMENTO = :p AND SEQUENCIA = :s`, { v: centMilesimos(i.sep_final), p: pedido, s: i.s }, t);
-			await c.logDesktop(t, req, usuario.apelido, '5', `ATUALIZAÇÃO DA QUANTIDADE SEPARADA COM LEITOR; PEDIDO=${pedido}; SEQUENCIA=${i.s}; QTDE_SEPARADA=${c.formatarQtde(i.sep_final, empresa.casas_qtde)} (SAX SEPARAÇÃO)`);
+			await c.logDesktop(t, req, usuario.apelido, '5', `ATUALIZAÇÃO DA QUANTIDADE SEPARADA COM LEITOR; PEDIDO=${pedido}; SEQUENCIA=${i.s}; QTDE_SEPARADA=${c.formatarQtde(i.sep_final, empresa.casas_qtde)} (MaestriaTech Separação)`);
 		}
 		let statusTrocado = null;
 		if (mudarStatus) {
 			// Troca do status com a linha do "Log de status" (rotina única; o texto do desktop vai como origem)
 			statusTrocado = await require('../status_pedido').trocar(t, {
 				codigo: pedido, para: empresa.status_finalizada, apelido: usuario.apelido, computador: req.computadorAuditoria,
-				origem: `ATUALIZAÇÃO DE STATUS AUTOMÁTICA NA SEPARAÇÃO DO PEDIDO (conferência no SAX Separação por ${usuario.apelido})`,
+				origem: `ATUALIZAÇÃO DE STATUS AUTOMÁTICA NA SEPARAÇÃO DO PEDIDO (conferência no MaestriaTech Separação por ${usuario.apelido})`,
 			});
 		}
 		if (d.carrinho) await gravarCarrinho(t, req, tr, empresa, itens, terminou);
@@ -343,16 +343,16 @@ async function gravar(req, sessaoId, corpo = {}) {
 		if (vol.volumes) {
 			await gravarVolumes(t, pedido, vol.volumes);
 			const peso = vol.volumes.reduce((x, v) => x + v.peso, 0);
-			await c.logDesktop(t, req, usuario.apelido, '5', `SAX SEPARAÇÃO: VOLUMES DA COTAÇÃO DE FRETE DO PEDIDO ${pedido}: ${vol.volumes.length} VOLUME(S), PESO TOTAL ${c.formatarQtde(peso, 2)} KG`);
+			await c.logDesktop(t, req, usuario.apelido, '5', `MaestriaTech Separação: VOLUMES DA COTAÇÃO DE FRETE DO PEDIDO ${pedido}: ${vol.volumes.length} VOLUME(S), PESO TOTAL ${c.formatarQtde(peso, 2)} KG`);
 			const quando = new Date();
 			observacaoVolumes = textoVolumes(usuario.apelido, quando, vol.volumes, empresa.unidade_dimensao);
 			await movimento.anotarObservacao(t, pedido, usuario.codigo, observacaoVolumes, quando, 600);
 		}
 		if (encerrar) {
 			const faltam = itens.filter((i) => falta(i, i.sep_final) > c.EPSILON).map((i) => `item ${i.s} falta ${c.formatarQtde(falta(i, i.sep_final), empresa.casas_qtde)}`).join(', ');
-			await c.logDesktop(t, req, usuario.apelido, '5', `SAX SEPARAÇÃO: SEPARAÇÃO ENCERRADA SEM SEPARAR TODOS OS PRODUTOS (580.02${autorizador && autorizador.codigo !== usuario.codigo ? `, autorizado por ${autorizador.apelido}` : ''}) - PEDIDO ${pedido}: ${faltam}`);
+			await c.logDesktop(t, req, usuario.apelido, '5', `MaestriaTech Separação: SEPARAÇÃO ENCERRADA SEM SEPARAR TODOS OS PRODUTOS (580.02${autorizador && autorizador.codigo !== usuario.codigo ? `, autorizado por ${autorizador.apelido}` : ''}) - PEDIDO ${pedido}: ${faltam}`);
 		}
-		await c.logDesktop(t, req, usuario.apelido, '2', `SEPARAÇÃO DO CONTRATO/DEVOLUÇÃO/PEDIDO DE VENDA - Cód.: ${pedido} (SAX SEPARAÇÃO)`);
+		await c.logDesktop(t, req, usuario.apelido, '2', `SEPARAÇÃO DO CONTRATO/DEVOLUÇÃO/PEDIDO DE VENDA - Cód.: ${pedido} (MaestriaTech Separação)`);
 		if (diferencas.length) await gravarDiferencas(t, req, tr, diferencas, true);
 
 		const etiqueta = vol.volumes && vol.volumes.length ? await modeloEtiquetaVolumes(empresa.filial) : null;
@@ -380,13 +380,13 @@ async function gravar(req, sessaoId, corpo = {}) {
 		if (diferencasRecusadas && trCega) await gravarDiferencas(null, req, trCega, diferencasRecusadas, false).catch((x) => console.error('Conferência: não foi possível gravar as diferenças', x.message || x));
 		throw e;
 	}
-	await auditoria.registrar(req, { tabela: 'cad_orca', entidade: 'Pedido de venda', registroId: resposta.pedido, acao: 'A', antes, depois, rotulos: ROTULOS_AUDITORIA, descricao: 'conferência no SAX Separação' });
+	await auditoria.registrar(req, { tabela: 'cad_orca', entidade: 'Pedido de venda', registroId: resposta.pedido, acao: 'A', antes, depois, rotulos: ROTULOS_AUDITORIA, descricao: 'conferência no MaestriaTech Separação' });
 	return resposta;
 }
 
 /** POST /conferencia/sessoes/:id/estoque — pré-conferência do estoque para a mensagem (não grava). */
 async function estoque(req, sessaoId, corpo = {}) {
-	await c.exigirPermissao(req, '019.35', 'separar e conferir pedidos com leitor no SAX Separação');
+	await c.exigirPermissao(req, '019.35', 'separar e conferir pedidos com leitor no MaestriaTech Separação');
 	const id = c.inteiro(sessaoId);
 	await sessaoDoUsuario(req, id);
 	const tr = await trava.daSessao(id);
@@ -403,7 +403,7 @@ async function estoque(req, sessaoId, corpo = {}) {
 
 /** GET /conferencia/sessoes/:id/volumes — volumes já informados para o pedido (menor cotação do pedido). */
 async function volumes(req, sessaoId) {
-	await c.exigirPermissao(req, '019.35', 'separar e conferir pedidos com leitor no SAX Separação');
+	await c.exigirPermissao(req, '019.35', 'separar e conferir pedidos com leitor no MaestriaTech Separação');
 	const s = await sessaoDoUsuario(req, c.inteiro(sessaoId));
 	const l = await c.consultar(`SELECT i.ITEM, i.PESO, i.LARGURA, i.ALTURA, i.COMPRIMENTO, i.CAIXA_PADRAO_ID FROM ${c.PRI()}.item_cotacao_frete_pedido i
 		WHERE i.COTACAO_FRETE_PEDIDO_ID = (SELECT MIN(x.ID) FROM ${c.PRI()}.cotacao_frete_pedido x WHERE x.PEDIDO_ID = :p) ORDER BY i.ITEM`, { p: Number(s.ORCAMENTO) });

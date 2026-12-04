@@ -32,7 +32,7 @@ const USOS = () => [
 	{ nome: 'regra(s) de desconto', sql: 'SELECT COUNT(*) qtd FROM regras_desconto WHERE MARCA_ID = :codigo' },
 	{ nome: 'padronizado(s)', sql: 'SELECT COUNT(*) qtd FROM cad_padr WHERE MARCA_ID = :codigo' },
 	{ nome: 'produto(s) de cliente', sql: 'SELECT COUNT(*) qtd FROM prod_clie WHERE MARCA_ID = :codigo' },
-	{ nome: 'liberação(ões) da API SAX', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.parametro_api_sax_marca WHERE MARCA_ID = :codigo` },
+	{ nome: 'liberação(ões) da MaestriaTech API', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.parametro_api_sax_marca WHERE MARCA_ID = :codigo` },
 	{ nome: 'balanço(s)', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.balancos WHERE MARCA = :codigo` },
 	{ nome: 'vendedor(es) de dropshipping', sql: 'SELECT COUNT(*) qtd FROM vendedor_marca_dropship WHERE MARCA_PRODUTO_ID = :codigo' },
 ];
@@ -223,7 +223,7 @@ module.exports.delete = async function (req, res) {
 	} catch (erro) {
 		// Chave estrangeira do banco (ex.: balanços do desktop) ainda aponta para o registro
 		const tabela = referenciaBloqueada(erro);
-		if (tabela) return res.status(409).json({ message: `A marca não pode ser excluída porque ainda é usada na tabela ${tabela} do SAX desktop; inative o cadastro.` });
+		if (tabela) return res.status(409).json({ message: `A marca não pode ser excluída porque ainda é usada na tabela ${tabela} do MaestriaTech desktop; inative o cadastro.` });
 		console.log(erro);
 		res.status(500).send({ erro: erro.message || erro });
 	}

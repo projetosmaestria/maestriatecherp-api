@@ -61,7 +61,7 @@ const gravacao = () => require('../../../controllers/vendas/pedido_venda_gravaca
 const vendas = () => require('../../../controllers/vendas/pedido_venda').interno;
 const consultar = (sql, replacements = {}, transaction = null) => db().query(sql, { type: QueryTypes.SELECT, replacements, transaction });
 const executar = (sql, replacements = {}, transaction = null) => db().query(sql, { replacements, transaction });
-const reqSistema = (req) => req || { userId: 0, headers: {}, origemAuditoria: 'SAXWEB MAGENTO2' };
+const reqSistema = (req) => req || { userId: 0, headers: {}, origemAuditoria: 'MaestriaTech MAGENTO2' };
 
 function agoraUtc(somaMin = 0) {
     const d = new Date(Date.now() + somaMin * 60000);
@@ -305,7 +305,7 @@ async function montar(conf, pedido, ctx) {
     const { porSku, problemas: pSku } = await produtosDosSkus(conf.empresaId, itens);
     problemas.push(...pSku);
     const vendedor = await vendedorDoPedido(conf, pedido);
-    if (!vendedor) problemas.push('Sem vendedor: configure o vendedor padrão na integração (ou o vendedor da loja no SAX desktop)');
+    if (!vendedor) problemas.push('Sem vendedor: configure o vendedor padrão na integração (ou o vendedor da loja no MaestriaTech desktop)');
     const setor = await setorDoPedido(conf);
     if (!setor) problemas.push('Sem setor de estoque: configure o setor dos pedidos na integração');
     const situacaoLoja = conversao.situacaoDaLoja(pedido);
@@ -374,7 +374,7 @@ async function gravarNovo(conf, pedido, registro, m, ctx) {
         let parcelas = m.parcelas;
         const soma = r2(parcelas.reduce((s, p) => s + p.valor, 0));
         if (Math.abs(soma - totais.TOTAL_GERAL) > 0.05) {
-            avisos.push(`Total no SAX (${totais.TOTAL_GERAL.toFixed(2).replace('.', ',')}) diferente do total da loja (${soma.toFixed(2).replace('.', ',')}): confira os impostos e as parcelas`);
+            avisos.push(`Total no MaestriaTech (${totais.TOTAL_GERAL.toFixed(2).replace('.', ',')}) diferente do total da loja (${soma.toFixed(2).replace('.', ',')}): confira os impostos e as parcelas`);
             parcelas = ajustarParcelas(parcelas, totais.TOTAL_GERAL);
         }
         const aprovado = m.situacao === 'AI';
@@ -418,9 +418,9 @@ async function aprovarNoSax(conf, pedido, registro, ctx) {
     const versao = await require('../../vendas/pedido_versao').calcular(codigo).catch(() => null);
     const alterado = !versao || !registro.VERSAO_PEDIDO || versao.versao !== registro.VERSAO_PEDIDO;
     const r = await v.registroParaAcao(codigo);
-    if (!r) return marcarAviso(registro, pedido, `Pago na loja, mas o orçamento ${codigo} não existe mais no SAX`);
+    if (!r) return marcarAviso(registro, pedido, `Pago na loja, mas o orçamento ${codigo} não existe mais no MaestriaTech`);
     if (r.situacao !== 'EA') return marcarImportado(registro, pedido);
-    if (alterado) return marcarAviso(registro, pedido, `Pago na loja, mas o orçamento ${codigo} foi alterado no SAX depois da importação: aprove-o pela tela de Orçamentos`);
+    if (alterado) return marcarAviso(registro, pedido, `Pago na loja, mas o orçamento ${codigo} foi alterado no MaestriaTech depois da importação: aprove-o pela tela de Orçamentos`);
     if (!ctx.regras) ctx.regras = await pagamento.regrasDaEmpresa(conf.empresaId, { configuracao: conf });
     const pg = pagamento.calcular(pedido, ctx.regras, { hoje: (conversao.dataLoja(pedido.created_at) || agoraUtc()).slice(0, 10) });
     const quando = v.agora();
@@ -455,13 +455,13 @@ async function cancelarNoSax(conf, pedido, registro, ctx) {
     const quando = v.agora();
     const r = await db().transaction(async (t) => {
         const atual = await v.registroParaAcao(codigo, t);
-        if (!atual) return { aviso: `Cancelado na loja, mas o pedido ${codigo} não existe mais no SAX` };
+        if (!atual) return { aviso: `Cancelado na loja, mas o pedido ${codigo} não existe mais no MaestriaTech` };
         if (['CA', 'RE'].includes(atual.situacao)) return { ja: true };
         if (!['EA', 'AI', 'AP'].includes(atual.situacao) || Number(atual.faturado) > 0) {
-            return { aviso: `Cancelado na loja, mas o pedido ${codigo} já foi faturado no SAX: cancele ou devolva a nota fiscal e cancele o pedido` };
+            return { aviso: `Cancelado na loja, mas o pedido ${codigo} já foi faturado no MaestriaTech: cancele ou devolva a nota fiscal e cancele o pedido` };
         }
         if ((atual.separacao && atual.separacao !== 'N') || Number(atual.separado) > 0) {
-            return { aviso: `Cancelado na loja, mas o pedido ${codigo} já teve produtos separados no SAX: estorne a separação e cancele o pedido` };
+            return { aviso: `Cancelado na loja, mas o pedido ${codigo} já teve produtos separados no MaestriaTech: estorne a separação e cancele o pedido` };
         }
         await v.executar(`UPDATE ${B('principal')}.cad_orca SET SITUACAO = 'CA', DATA_CANCELAMENTO = :data WHERE CODIGO = :codigo AND SITUACAO IN ('EA', 'AI', 'AP')`,
             { data: quando.data, codigo }, t);
@@ -515,7 +515,7 @@ async function processarPedido(conf, pedido, ctx = {}) {
             return await marcarImportado(registro, pedido);
         }
         if (situacaoLoja === 'cancelado') {
-            await marcar(registro.ID, { SITUACAO: 'C', PENDENCIA: null, PROXIMA_TENTATIVA: null, MENSAGEM: 'Cancelado na loja antes de entrar no SAX', UPDATED_AT_MAGENTO: alteradoEm });
+            await marcar(registro.ID, { SITUACAO: 'C', PENDENCIA: null, PROXIMA_TENTATIVA: null, MENSAGEM: 'Cancelado na loja antes de entrar no MaestriaTech', UPDATED_AT_MAGENTO: alteradoEm });
             return { resultado: 'cancelado', pedido_id: null };
         }
         const m = await montar(conf, pedido, ctx);
@@ -565,7 +565,7 @@ class ErroImportacao extends Error {
 
 async function importar(conf, { req = null, http = null, agora = null } = {}) {
     if (!conf || !conf.ativo) throw new ErroImportacao('A integração Magento 2 desta empresa está desligada.');
-    if (conf.processadoPor !== 'WEB') throw new ErroImportacao('Os pedidos desta empresa são importados pelo SAX desktop. Para importar pelo SAX Web, escolha "SAX Web" em "Quem processa" na tela da integração.');
+    if (conf.processadoPor !== 'WEB') throw new ErroImportacao('Os pedidos desta empresa são importados pelo MaestriaTech desktop. Para importar pelo MaestriaTech, escolha "MaestriaTech" em "Quem processa" na tela da integração.');
     const chave = `${prefixo()}:${conf.empresaId}`;
     if (emAndamento.has(chave)) throw new ErroImportacao('A importação de pedidos desta empresa já está em andamento. Aguarde alguns instantes.');
     emAndamento.add(chave);

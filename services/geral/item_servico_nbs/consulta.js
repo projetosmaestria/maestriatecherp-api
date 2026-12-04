@@ -23,7 +23,7 @@ const cacheEstrutura = bancoEmpresa.porEmpresa(() => ({ promessa: null }));
 async function lerEstrutura(tr) {
 	const linhas = await b.consultar(`SELECT COLUMN_NAME AS coluna, CHARACTER_MAXIMUM_LENGTH AS tamanho FROM information_schema.COLUMNS
 		WHERE TABLE_SCHEMA = :pub AND TABLE_NAME = 'lista_servicos_nbs'`, { pub: semCrase(PUB()) }, tr);
-	if (!linhas.length) throw regras.erro(422, 'Este banco ainda não tem a tabela da NBS. Atualize o SAX desktop e abra a tela de novo.');
+	if (!linhas.length) throw regras.erro(422, 'Este banco ainda não tem a tabela da NBS. Atualize o MaestriaTech desktop e abra a tela de novo.');
 	const tam = (c, padrao) => Number((linhas.find((l) => l.coluna === c) || {}).tamanho) || padrao;
 	return { tamanhoDescricao: Math.min(tam('DESCRICAO', regras.TAMANHO_DESCRICAO_PADRAO), regras.TAMANHO_DESCRICAO_PADRAO), tamanhoCodigo: tam('CODIGO_SERVICO_NBS', 12) };
 }

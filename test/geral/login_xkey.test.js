@@ -87,9 +87,13 @@ beforeEach(() => {
 	jest.clearAllMocks();
 	mockExecutados.length = 0;
 	process.env.SECRET = 'segredo-de-teste';
+	delete process.env.MAESTRIA_LOGIN_URL;
+	delete process.env.MAESTRIA_USUARIOS_URL;
+	delete process.env.MAESTRIA_EMPRESA_URL;
+	delete process.env.MAESTRIA_EMPRESA_ID;
 	delete process.env.XKEY_LOGIN_URL;
 	delete process.env.XKEY_USUARIOS_URL;
-	process.env.XKEY_EMPRESA_URL = 'https://app.xkeysti.com.br/v2/saxweb_app/banco';
+	process.env.XKEY_EMPRESA_URL = 'https://app.maestriatech.com.br/saxweb_app/banco';
 	mockBancos.alfa = { cad_vend: [{ codigo: 5, nome: 'MARIA SOUZA', apelido: 'MARIA', bloqueado: 'N', xkey: 7 }, { codigo: 6, nome: 'JOAO', apelido: 'JOAO', bloqueado: 'N', xkey: null }] };
 	mockBancos.beta = { cad_vend: [{ codigo: 9, nome: 'MARIA', apelido: 'MSOUZA', bloqueado: 'N', xkey: 7 }] };
 	mockBancos.gama = { cad_vend: [] };
@@ -103,12 +107,14 @@ beforeEach(() => {
 	helper.verificarPermissao.mockResolvedValue(true);
 });
 
-describe('conferência na Xkey', () => {
-	test('URL: troca o /banco do XKEY_EMPRESA_URL por /login e /usuarios; as variáveis próprias têm prioridade', () => {
-		expect(loginXkey.urlXkey('login', 'XKEY_LOGIN_URL')).toBe('https://app.xkeysti.com.br/v2/saxweb_app/login');
-		expect(loginXkey.urlXkey('usuarios', 'XKEY_USUARIOS_URL')).toBe('https://app.xkeysti.com.br/v2/saxweb_app/usuarios');
-		process.env.XKEY_LOGIN_URL = 'http://localhost/saxwebv2/saxweb_app/login';
-		expect(loginXkey.urlXkey('login', 'XKEY_LOGIN_URL')).toBe('http://localhost/saxwebv2/saxweb_app/login');
+describe('conferência na MaestriaTech', () => {
+	test('URL: login usa app.maestriatech.com.br/api/login.php (ignora xkeysti.com.br); MAESTRIA_LOGIN_URL tem prioridade', () => {
+		expect(loginXkey.urlXkey('login', 'XKEY_LOGIN_URL')).toBe('https://app.maestriatech.com.br/api/login.php');
+		expect(loginXkey.urlXkey('usuarios', 'XKEY_USUARIOS_URL')).toBe('https://app.maestriatech.com.br/saxweb_app/usuarios');
+		process.env.XKEY_LOGIN_URL = 'https://app.xkeysti.com.br/v2/saxweb_app/login';
+		expect(loginXkey.urlXkey('login', 'XKEY_LOGIN_URL')).toBe('https://app.maestriatech.com.br/api/login.php');
+		process.env.MAESTRIA_LOGIN_URL = 'http://localhost/maestriatech/api/login.php';
+		expect(loginXkey.urlXkey('login', 'XKEY_LOGIN_URL')).toBe('http://localhost/maestriatech/api/login.php');
 	});
 
 	test('envia e-mail e senha; devolve o usuário e os CNPJs válidos sem repetir', async () => {
@@ -119,8 +125,10 @@ describe('conferência na Xkey', () => {
 		expect(r).toEqual({ usuario: { id: 7, nome: 'Maria', email: 'maria@x.com' }, empresas: [{ cnpj: '11222333000181', nome: 'Alfa', servidor_proprio: false }] });
 	});
 
-	test('senha errada: 401 com a mensagem da Xkey; tentativas demais: 429; fora do ar ou resposta estranha: 503; em branco não consulta', async () => {
+	test('senha errada: 401 (HTTP 401 ou HTTP 200 login failure); tentativas demais: 429; fora do ar ou resposta estranha: 503; em branco não consulta', async () => {
 		fetch.mockResolvedValue(respostaXkey(401, { login: 'failure', msg: 'E-mail ou senha inválidos.' }));
+		await expect(loginXkey.conferirXkey('a@b.com', 'x')).rejects.toMatchObject({ status: 401, message: 'E-mail ou senha inválidos.' });
+		fetch.mockResolvedValue(respostaXkey(200, { login: 'failure' }));
 		await expect(loginXkey.conferirXkey('a@b.com', 'x')).rejects.toMatchObject({ status: 401, message: 'E-mail ou senha inválidos.' });
 		fetch.mockResolvedValue(respostaXkey(429, { msg: 'Muitas tentativas com senha errada.' }));
 		await expect(loginXkey.conferirXkey('a@b.com', 'x')).rejects.toMatchObject({ status: 429 });
@@ -257,7 +265,7 @@ describe('servidor próprio (url_node): a API do cliente confere o vínculo e fa
 	function rotas({ cliente, clienteEmpresa, empresasXkey = ['11222333000181', '60746948000112'] }) {
 		fetch.mockImplementation(async (url, opcoes) => {
 			const corpo = JSON.parse(opcoes.body);
-			if (url.endsWith('/saxweb_app/login')) return XKEY_LOGIN(empresasXkey);
+			if (url.endsWith('/api/login.php')) return XKEY_LOGIN(empresasXkey);
 			if (url === `${API_GAMA}/auth/xkey`) return cliente(corpo);
 			if (url === `${API_GAMA}/auth/xkey/empresa`) return clienteEmpresa(corpo);
 			throw new Error(`URL inesperada ${url}`);
@@ -366,7 +374,7 @@ describe('vínculo no Cadastro de colaboradores', () => {
 		expect(res.statusCode).toBe(200);
 		expect(mockBancos.alfa.cad_vend[1].xkey).toBe(8);
 		expect(auditoria.registrar).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
-			tabela: 'cad_vend', registroId: 6, acao: 'A', depois: { xkey_usuario: 'João Lima <joao@cliente.com.br> (id 8)' }, rotulos: { xkey_usuario: 'Usuário Xkey' },
+			tabela: 'cad_vend', registroId: 6, acao: 'A', depois: { xkey_usuario: 'João Lima <joao@cliente.com.br> (id 8)' }, rotulos: { xkey_usuario: 'Usuário MaestriaTech' },
 		}));
 
 		res = await pedir(acoes.gravarXkeyUsuario, { params: { id: '6' }, body: { xkey_usuario_id: 99 } });

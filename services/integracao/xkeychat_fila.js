@@ -106,7 +106,7 @@ async function enfileirar(lista, { usuarioId = null, lote = null } = {}) {
         const item = lista[i];
         const empresaId = n(item.empresaId);
         if (!empresas.has(empresaId)) empresas.set(empresaId, await xkeychat.ativo(empresaId));
-        if (!empresas.get(empresaId)) { resultado.push({ indice: i, situacao: 'RECUSADO', motivo: `O XKEYchat não está ativo para a empresa ${empresaId}.` }); continue; }
+        if (!empresas.get(empresaId)) { resultado.push({ indice: i, situacao: 'RECUSADO', motivo: `O MaestriaTech Chat não está ativo para a empresa ${empresaId}.` }); continue; }
         const tel = xkeychat.telefone(item.telefone);
         const base = {
             EMPRESA_ID: empresaId, ORIGEM: texto(item.origem).slice(0, 30), REGISTRO_TABELA: texto(item.registroTabela).slice(0, 40), REGISTRO_ID: n(item.registroId),
@@ -239,7 +239,7 @@ async function pendencia(envio, erro) {
         VALUES (:objeto, :idObjeto, :agora, NULL, :agora, 'XKEYCHAT', :resultado, 1, :empresa, :valor, :json)
         ON DUPLICATE KEY UPDATE DATA_INTEGRACAO = VALUES(DATA_INTEGRACAO), RESULTADO = VALUES(RESULTADO)`,
     { objeto, idObjeto, agora: agora(), resultado, empresa: envio.EMPRESA_ID, valor: `E${envio.ID}`, json: JSON.stringify({ envio: envio.ID, origem: envio.ORIGEM }) }).catch((e) => {
-        console.error('[xkeychat] pendência de integração não gravada:', e.message);
+        console.error('[MaestriaTech Chat] pendência de integração não gravada:', e.message);
     });
 }
 const apagarPendencia = (envio) => executar(`DELETE FROM ${P()}_principal.pendencias_integracao WHERE API = 'XKEYCHAT' AND VALOR = :valor`, { valor: `E${envio.ID}` }).catch(() => {});
@@ -305,7 +305,7 @@ async function enviarUm(envio) {
         }
         const canalPadrao = (await telefoneDoCanal(conf, opcoes.canal_id)) || (conf.canal ? xkeychat.telefone(conf.canal) || conf.canal : '');
         const r = await xkeychat.enviarMensagem(conf, payload(envio, opcoes, { canalPadrao, atendente: await atendente(opcoes, envio), arquivoId }));
-        if (texto(r.status).toUpperCase() === 'FAILED') throw new xkeychat.ErroXkeychat(`O XKEYchat recusou a mensagem: ${r.falha || 'FAILED'}`, 422);
+        if (texto(r.status).toUpperCase() === 'FAILED') throw new xkeychat.ErroXkeychat(`O MaestriaTech Chat recusou a mensagem: ${r.falha || 'FAILED'}`, 422);
         await executar(`UPDATE ${T.envio()} SET SITUACAO = 'ENVIADO', TENTATIVAS = :t, MENSAGEM_ID = :m, SESSAO_ID = :s, ERRO = NULL, DATA_ENVIO = :a, DATA_SITUACAO = :a, PROXIMA_TENTATIVA = NULL
             WHERE ID = :id`, { id: envio.ID, t: tentativa, m: r.id, s: r.sessionId, a: agora() });
         await executar(`DELETE FROM ${T.arquivo()} WHERE ENVIO_ID = :id`, { id: envio.ID });
@@ -378,7 +378,7 @@ function processarAgora(ids, tentativa = 0) {
     // Fila ocupada (outra execução): tenta de novo em 3 s, até 10 vezes (a rotina agendada pega o que sobrar)
     const rodar = () => processar({ ids }).then((r) => {
         if (r && r.ocupado && tentativa < 10) processarAgora(ids, tentativa + 1);
-    }).catch((erro) => console.error('[xkeychat] fila:', erro.message));
+    }).catch((erro) => console.error('[MaestriaTech Chat] fila:', erro.message));
     if (tentativa) setTimeout(rodar, 3000); else setImmediate(rodar);
 }
 
@@ -399,7 +399,7 @@ async function atualizarPorWebhook(empresaId, corpo) {
         if (!id || !DO_XKEYCHAT[status]) return { ignorado: 'mensagem sem id ou situação' };
         return await aplicarSituacao(empresaId, id, status, msg.failureReason || msg.failedReason || c.failureReason || null);
     } catch (erro) {
-        console.error('[xkeychat] webhook de situação:', erro.message);
+        console.error('[MaestriaTech Chat] webhook de situação:', erro.message);
         return { erro: erro.message };
     }
 }
@@ -423,7 +423,7 @@ async function aplicarSituacao(empresaId, mensagemId, status, falha) {
 /** Consulta a situação no XKEYchat (botão "Atualizar situação"). */
 async function consultarSituacao(id) {
     const [envio] = await consultar(`SELECT * FROM ${T.envio()} WHERE ID = :id`, { id: n(id) });
-    if (!envio || !envio.MENSAGEM_ID) return { ignorado: 'sem mensagem no XKEYchat' };
+    if (!envio || !envio.MENSAGEM_ID) return { ignorado: 'sem mensagem no MaestriaTech Chat' };
     const conf = await xkeychat.confAtiva(envio.EMPRESA_ID);
     const r = await xkeychat.situacaoMensagem(conf, envio.MENSAGEM_ID);
     if (!DO_XKEYCHAT[texto(r.status).toUpperCase()]) return { envio: envio.ID, situacao: envio.SITUACAO };

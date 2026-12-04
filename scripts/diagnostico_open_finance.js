@@ -64,7 +64,7 @@ async function chamar(rotulo, cabecalhos) {
 	}
 
 	const comuns = { cnpjsh: cnpjSh, tokensh: token, payercpfcnpj: cnpj, Accept: 'application/json' };
-	await chamar('com User-Agent SaxWeb/1.0 (como a API chama)', { ...comuns, 'User-Agent': 'SaxWeb/1.0' });
+	await chamar('com User-Agent MaestriaTech/1.0 (como a API chama)', { ...comuns, 'User-Agent': 'MaestriaTech/1.0' });
 	await chamar('sem User-Agent (para comparar)', comuns);
 
 	console.log('\nComo ler:');

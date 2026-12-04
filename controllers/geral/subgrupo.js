@@ -45,7 +45,7 @@ const LOG = {
 	entidade: 'Subgrupo de produtos',
 	rotulos: {
 		descricao: 'Descrição', descricao_reduzida: 'Descrição reduzida', cod_grupo: 'Grupo', codigo: 'Código no grupo', ativo: 'Situação',
-		no_site: 'Site (integrações)', plug4market_id: 'Código no Xkey Marketplace',
+		no_site: 'Site (integrações)', plug4market_id: 'Código no MaestriaTech Marketplace',
 	},
 	ignorar: ['id', 'grupo', 'grupo_nome', 'qtd_produtos', 'data_cadastro'],
 };
@@ -99,7 +99,7 @@ async function montarDados(body, atual = null) {
 	// Código no Xkey Marketplace: só quando a tela o mostrou (integração ligada); sem ele, fica como está
 	if (body.plug4market_id !== undefined) {
 		const externo = String(body.plug4market_id ?? '').trim();
-		if (externo.length > 50) problemas.push('O código no Xkey Marketplace deve ter até 50 caracteres');
+		if (externo.length > 50) problemas.push('O código no MaestriaTech Marketplace deve ter até 50 caracteres');
 		dados.plug4market_id = externo || null;
 	}
 	// Precisa de código novo: subgrupo novo ou o sem grupo que ganhou um
@@ -252,7 +252,7 @@ module.exports.update = async function (req, res) {
 		if (duplicado(res, erro)) return;
 		// Chave estrangeira do banco (ex.: balanços do desktop) ainda aponta para o registro
 		const tabela = referenciaBloqueada(erro);
-		if (tabela) return res.status(409).json({ message: `O subgrupo não pode ser alterado porque ainda é usado na tabela ${tabela} do SAX desktop; inative o cadastro.` });
+		if (tabela) return res.status(409).json({ message: `O subgrupo não pode ser alterado porque ainda é usado na tabela ${tabela} do MaestriaTech desktop; inative o cadastro.` });
 		console.log(erro);
 		res.status(500).send({ erro: erro.message || erro });
 	}
@@ -286,7 +286,7 @@ module.exports.delete = async function (req, res) {
 	} catch (erro) {
 		// Chave estrangeira do banco (ex.: balanços do desktop) ainda aponta para o registro
 		const tabela = referenciaBloqueada(erro);
-		if (tabela) return res.status(409).json({ message: `O subgrupo não pode ser excluído porque ainda é usado na tabela ${tabela} do SAX desktop; inative o cadastro.` });
+		if (tabela) return res.status(409).json({ message: `O subgrupo não pode ser excluído porque ainda é usado na tabela ${tabela} do MaestriaTech desktop; inative o cadastro.` });
 		console.log(erro);
 		res.status(500).send({ erro: erro.message || erro });
 	}

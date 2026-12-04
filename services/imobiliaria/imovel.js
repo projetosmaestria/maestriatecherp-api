@@ -554,7 +554,7 @@ async function copiarParaShoppingExterno(imovel) {
 			[imovel.area_interna, imovel.area_frontal, imovel.coef_condominio, imovel.coef_publicidade, imovel.codigo_externo]);
 		if (!r.affectedRows) return [`O imóvel ${imovel.codigo_externo} não foi encontrado na base externa do shopping.`];
 		await conexao.execute(`INSERT INTO \`${String(parametros.banco).trim()}_vendas\`.log (APELIDO, COMPUTADOR, DATA, HORA, ACAO, HISTORICO) VALUES (?, ?, ?, ?, '5', ?)`,
-			['SAXWEB', 'SAX Web', hoje(), agoraHora(), `O BOX ${imovel.codigo_externo} FOI ATUALIZADO PELO SAX EXTERNO.`]).catch(() => null);
+			['SAXWEB', 'MaestriaTech', hoje(), agoraHora(), `O BOX ${imovel.codigo_externo} FOI ATUALIZADO PELO MaestriaTech EXTERNO.`]).catch(() => null);
 		return [];
 	} catch (erro) {
 		return [`Não foi possível atualizar o imóvel na base externa do shopping: ${erro.message}`];

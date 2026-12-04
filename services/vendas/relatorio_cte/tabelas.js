@@ -19,6 +19,6 @@ const PAPEIS = {
 /** Grupo "Tomador" do desktop: interno é o tomador com o mesmo CPF/CNPJ do emitente. */
 const ORIGENS_TOMADOR = { todos: 'Todos', interno: 'Interno', externo: 'Externo' };
 /** Grupo "Notas Fiscais" do desktop: interno é o CT-e emitido no SAX, externo o importado do XML. */
-const ORIGENS_CTE = { todos: 'Todos', interno: 'Emitido no SAX', externo: 'Importado do XML' };
+const ORIGENS_CTE = { todos: 'Todos', interno: 'Emitido no MaestriaTech', externo: 'Importado do XML' };
 
 module.exports = { SITUACOES, TIPOS_CTE, MODAIS, TIPOS_SERVICO, TOMADORES, PAPEIS, ORIGENS_TOMADOR, ORIGENS_CTE };

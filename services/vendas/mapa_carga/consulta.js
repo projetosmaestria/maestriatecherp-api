@@ -42,7 +42,7 @@ async function lerEstrutura(tr) {
 	{ pri: semCrase(PRI()) }, tr);
 	const de = (tabela) => new Set(linhas.filter((l) => l.tabela === tabela).map((l) => l.coluna));
 	const mapa = de('mapa_carga');
-	if (!mapa.size) throw regras.erro(422, 'Este banco ainda não tem os mapas de carga. Atualize o SAX desktop e abra a tela de novo.');
+	if (!mapa.size) throw regras.erro(422, 'Este banco ainda não tem os mapas de carga. Atualize o MaestriaTech desktop e abra a tela de novo.');
 	return { colunas: mapa, sequencia: de('pedido_mapa_carga').has('SEQUENCIA'), parametros: [...de('parametros')] };
 }
 /** Estrutura do banco (lida uma vez por empresa): { colunas, sequencia, parametros }. */

@@ -25,7 +25,7 @@ class ErroStatusOrdemServico extends Error {
 	}
 }
 
-const SEM_TABELA = 'O banco desta empresa não tem a parametrização de status da ordem de serviço. Atualize o banco pelo SAX desktop e tente de novo.';
+const SEM_TABELA = 'O banco desta empresa não tem a parametrização de status da ordem de serviço. Atualize o banco pelo MaestriaTech desktop e tente de novo.';
 const MAX_PARES = 10000;
 
 const consultar = (sql, replacements) => publico.query(sql, { replacements, type: QueryTypes.SELECT });

@@ -27,7 +27,7 @@ const URL_PRODUCAO = 'https://api.arquivei.com.br';
 const URL_HOMOLOGACAO = 'https://sandbox-api.arquivei.com.br';
 const TEMPO_LIMITE_MS = 60000;
 const TENTATIVAS_429 = 3;
-const CONFIGURAR = 'Confira no SAX desktop em Supervisor > Cadastro/parâmetros de empresas > clique com o botão direito na empresa > Integrações > Qive.';
+const CONFIGURAR = 'Confira no MaestriaTech desktop em Supervisor > Cadastro/parâmetros de empresas > clique com o botão direito na empresa > Integrações > Qive.';
 
 /** Campos das NFS-e pedidos à Qive: o id, o XML original e o XML no padrão ABRASF (o desktop também pede esses). */
 const CAMPOS_NFSE = ['id', 'xmlAbrasf', 'originalXml'];

@@ -30,13 +30,13 @@ const { compilar, ErroFiltro } = require('../../utils/filtro_avancado');
 
 const P = () => bancoEmpresa.prefixo();
 const texto = (v) => String(v ?? '').trim();
-const CAMINHO_433 = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Configurações &gt; 433 - Integrações SAX';
+const CAMINHO_433 = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Configurações &gt; 433 - Integrações MaestriaTech';
 const PERMISSOES = {
     consultar: { codigos: ['433.108', '433.112', '1014.01'], funcao: 'Dados ProJuris (433.108)', caminho: CAMINHO_433 },
     reprocessar: { codigos: ['433.108'], funcao: 'Dados ProJuris (433.108)', caminho: CAMINHO_433 },
     excluir: { codigos: ['433.112'], funcao: 'Excluir Pendências ProJuris (433.112)', caminho: CAMINHO_433 },
 };
-const NOMES_API = { XKEYCHAT: 'XKEYchat', PROJURIS: 'ProJuris', XKEY: 'SAX Web (antigo)', MERCOS: 'Mercos', CONCILIADORA: 'Conciliadora', ONVIO: 'Onvio' };
+const NOMES_API = { XKEYCHAT: 'XKEYchat', PROJURIS: 'ProJuris', XKEY: 'MaestriaTech (antigo)', MERCOS: 'Mercos', CONCILIADORA: 'Conciliadora', ONVIO: 'Onvio' };
 const NOMES_OBJETO_FIXOS = { CONTA_RECEBER: 'Título a receber', CONTA_PAGAR: 'Título a pagar', CLIENTE: 'Cliente', PRODUTO: 'Produto', NOTA_FISCAL: 'Nota fiscal', PEDIDO_VENDA: 'Pedido de venda',
 	CARACTERISTICA_GRADE: 'Característica de grade', ESTOQUE_PRODUTO: 'Estoque do produto', GRADE: 'Grade', PRECO_PRODUTO: 'Preço do produto', PEDIDO: 'Pedido',
 	ORCAMENTO: 'Orçamento', MENSAGEM: 'Mensagem', COBRANCA: 'Cobrança', FATURAMENTO: 'Faturamento', LINK_PAGAMENTO: 'Link de pagamento', FORNECEDOR: 'Fornecedor' };
@@ -138,7 +138,7 @@ async function consultar(req, { todas = false } = {}) {
             id: l.id, api: l.api, api_nome: nomeApi(l.api), objeto: l.objeto, objeto_nome: nomeObjeto(l.api, l.objeto), id_objeto: l.id_objeto,
             empresa: l.empresa, empresa_nome: l.empresa_nome || '', data_cadastro: l.data_cadastro, data_integracao: l.data_integracao,
             situacao: texto(l.resultado) ? 'erro' : 'aguardando', resultado: texto(l.resultado), tentativas: Number(conteudo.tentativas) || 0,
-            origem: conteudo.origem === 'SAXWEB' || l.api === 'XKEYCHAT' || pendenciasModulos.porApi(l.api) ? 'SAX Web' : 'SAX desktop', ultimo_evento: eventos.length ? eventos[eventos.length - 1].evento : '',
+            origem: conteudo.origem === 'SAXWEB' || l.api === 'XKEYCHAT' || pendenciasModulos.porApi(l.api) ? 'MaestriaTech' : 'MaestriaTech desktop', ultimo_evento: eventos.length ? eventos[eventos.length - 1].evento : '',
             documento: l.documento || '', cliente_nome: l.cliente_nome || '', valor: l.valor === null ? null : Number(l.valor), valor_pago: Number(l.valor_pago) || 0, vencimento: l.vencimento,
             reprocessa_na_web: (l.api === 'PROJURIS' && l.objeto === 'CONTA_RECEBER') || typeof (pendenciasModulos.porApi(l.api) || {}).reprocessar === 'function',
         };
@@ -220,7 +220,7 @@ async function reprocessarDoModulo(req, res, def, ids, linhas) {
     if (typeof def.reprocessar !== 'function') return res.status(422).json({ message: `As pendências do ${def.nome} não são reenviadas por aqui: resolva a causa na tela do ${def.nome}.` });
     if (!await podeNoModulo(req, def, 'reprocessar')) return semPermissaoModulo(res, def, 'reprocessar');
     const r = await def.reprocessar(req, linhas);
-    await auditoria.logDesktop(req, '5', `PENDENCIAS ${def.api} REPROCESSADAS PELO SAX WEB: ${ids.join(',')} - ${r.enviadas || 0} ENVIADA(S), ${r.erros || 0} COM ERRO`.slice(0, 1000));
+    await auditoria.logDesktop(req, '5', `PENDENCIAS ${def.api} REPROCESSADAS PELO MaestriaTech: ${ids.join(',')} - ${r.enviadas || 0} ENVIADA(S), ${r.erros || 0} COM ERRO`.slice(0, 1000));
     return res.json({ message: r.message || `${r.enviadas || 0} pendência(s) reenviada(s)${r.erros ? `, ${r.erros} com erro (veja o motivo na lista)` : ''}.`, ...r });
 }
 
@@ -235,11 +235,11 @@ module.exports.reprocessar = async function (req, res) {
         if (linhas.length !== ids.length) return res.status(404).json({ message: 'Alguma pendência não existe mais ou é de empresa não liberada para você. Atualize a lista.' });
         const outras = linhas.filter((l) => !(l.api === 'PROJURIS' && l.objeto === 'CONTA_RECEBER'));
         if (outras.length) {
-            return res.status(422).json({ message: `Pelo SAX Web só são enviadas as pendências do ProJuris. As de ${[...new Set(outras.map((l) => nomeApi(l.api)))].join(', ')} continuam no SAX desktop (Integrações SAX)${outras.some((l) => l.api === 'XKEYCHAT') ? '; as do XKEYchat são reenviadas em Integrações > Envios do XKEYchat' : ''}.`, ids: outras.map((l) => l.id) });
+            return res.status(422).json({ message: `Pelo MaestriaTech só são enviadas as pendências do ProJuris. As de ${[...new Set(outras.map((l) => nomeApi(l.api)))].join(', ')} continuam no MaestriaTech desktop (Integrações MaestriaTech)${outras.some((l) => l.api === 'XKEYCHAT') ? '; as do MaestriaTech Chat são reenviadas em Integrações > Envios do MaestriaTech Chat' : ''}.`, ids: outras.map((l) => l.id) });
         }
         const r = await fila.processar({ ids, manual: true, req });
         if (r.ocupado) return res.status(409).json({ message: 'A fila do ProJuris está sendo enviada agora pela rotina automática. Tente de novo em instantes.' });
-        await auditoria.logDesktop(req, '5', `PENDENCIAS PROJURIS REPROCESSADAS PELO SAX WEB: ${ids.join(',')} - ${r.enviadas} ENVIADA(S), ${r.erros} COM ERRO`.slice(0, 1000));
+        await auditoria.logDesktop(req, '5', `PENDENCIAS PROJURIS REPROCESSADAS PELO MaestriaTech: ${ids.join(',')} - ${r.enviadas} ENVIADA(S), ${r.erros} COM ERRO`.slice(0, 1000));
         res.json({ message: `${r.enviadas} pendência(s) enviada(s)${r.erros ? `, ${r.erros} com erro (veja o motivo na lista)` : ''}.`, ...r });
     } catch (erro) {
         console.error('Erro em pendencias_integracao.reprocessar:', erro);
@@ -262,7 +262,7 @@ module.exports.excluir = async function (req, res) {
         if (outras.length) {
             // Tudo ou nada: nenhuma é excluída
             return res.status(409).json({
-                message: `Nenhuma pendência foi excluída: pelo SAX Web só são excluídas as do ProJuris. Desmarque as de ${[...new Set(outras.map((l) => nomeApi(l.api)))].join(', ')} (excluídas no SAX desktop, Integrações SAX).`,
+                message: `Nenhuma pendência foi excluída: pelo MaestriaTech só são excluídas as do ProJuris. Desmarque as de ${[...new Set(outras.map((l) => nomeApi(l.api)))].join(', ')} (excluídas no MaestriaTech desktop, Integrações MaestriaTech).`,
                 ids: outras.map((l) => l.id),
             });
         }
@@ -273,7 +273,7 @@ module.exports.excluir = async function (req, res) {
                 antes: { integracao: nomeApi(l.api), objeto: l.objeto, codigo: l.id_objeto, empresa: l.empresa, resultado: l.resultado },
                 rotulos: { integracao: 'Integração', objeto: 'Objeto', codigo: 'Código', empresa: 'Empresa', resultado: 'Resultado' },
             });
-            await auditoria.logDesktop(req, '5', `O OBJETO ${l.objeto} - ID: ${l.id_objeto}MENSAGEM: ${texto(l.resultado).slice(0, 300)} -${def ? def.nome : 'ProJuris'}-  FOI EXCLUIDO MANUALMENTE (SAX WEB)`.slice(0, 1000));
+            await auditoria.logDesktop(req, '5', `O OBJETO ${l.objeto} - ID: ${l.id_objeto}MENSAGEM: ${texto(l.resultado).slice(0, 300)} -${def ? def.nome : 'ProJuris'}-  FOI EXCLUIDO MANUALMENTE (MaestriaTech)`.slice(0, 1000));
         }
         res.json({ message: def ? `${linhas.length} pendência(s) do ${def.nome} excluída(s).` : `${linhas.length} pendência(s) excluída(s). Os títulos não serão mais enviados ao ProJuris por elas.` });
     } catch (erro) {

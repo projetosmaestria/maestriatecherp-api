@@ -25,7 +25,7 @@ const b = baixa.banco;
 const ROT_LINHA = { conciliado: 'Conciliado', lancamento: 'Lançamento de conta', titulo: 'Título vinculado', acao: 'Como foi conciliada', ignorada: 'Ignorada', motivo: 'Motivo', sugestao: 'Sugestão' };
 const ROT_MV = { conciliado: 'Conciliado', data_conciliacao: 'Data da conciliação', historico: 'Histórico', plano: 'Plano financeiro', centro: 'Centro de custo', valor: 'Valor', conta: 'Conta', data: 'Data' };
 const ROT_TITULO = { data_pagamento: 'Data do pagamento', valor_pago: 'Valor pago', desconto: 'Desconto', juros: 'Juros', multa: 'Multa', acrescimo: 'Outros valores (acréscimo)', valor: 'Valor', documento: 'Documento' };
-const ACOES = { L: 'Lançamento já existente', J: 'Já conciliado no SAX', T: 'Baixa de título', N: 'Título novo', D: 'Lançamento direto (regra)', P: 'Conta a pagar da regra (tarifa)', X: 'Transferência' };
+const ACOES = { L: 'Lançamento já existente', J: 'Já conciliado no MaestriaTech', T: 'Baixa de título', N: 'Título novo', D: 'Lançamento direto (regra)', P: 'Conta a pagar da regra (tarifa)', X: 'Transferência' };
 const NOME_TIPO = { R: 'a receber', P: 'a pagar' };
 
 const PERM = {

@@ -12,7 +12,7 @@ const PERFIS = {
 
 function perfil(codigo) {
 	const p = PERFIS[String(codigo || '').replace(/\D/g, '').slice(0, 3)];
-	if (!p) throw new ErroCobranca(422, `O banco ${codigo} ainda não tem cobrança registrada pelo SAX Web.`);
+	if (!p) throw new ErroCobranca(422, `O banco ${codigo} ainda não tem cobrança registrada pelo MaestriaTech.`);
 	return p;
 }
 

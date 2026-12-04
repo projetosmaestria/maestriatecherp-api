@@ -161,7 +161,7 @@ module.exports.relatorio = async function (req, res) {
 		const op = await consulta.lerOrdem(id);
 		if (!op) return consulta.interno.naoEncontrada(res, req.params.id);
 
-		const DESCRICAO = 'SAX Web - Ordem de produção';
+		const DESCRICAO = 'MaestriaTech - Ordem de produção';
 		const [anterior] = await consultar(dbPrincipal, `SELECT COUNT(*) qtd FROM impressao_relatorios
 			WHERE MODULO = 'PCP' AND REGISTRO_ID = :registro AND FILTRO_ID = 'codigo' AND (DESCRICAO_RELATORIO = :descricao OR DESCRICAO_RELATORIO LIKE '%rdem de Produ%')`,
 		{ registro: String(id), descricao: DESCRICAO }).catch(() => [{ qtd: 0 }]);

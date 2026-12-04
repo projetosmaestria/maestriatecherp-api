@@ -35,7 +35,7 @@ const NOMES_OBJETO = {
     RASTREIO_TRANSPORTADORA_ENTREGUE: 'Entregue', PRODUTO: 'Produto', ANUNCIO_PRODUTO: 'Anúncio do produto', FOTO_PRODUTO: 'Fotos do produto',
     PADRONIZADO: 'Serviço padronizado', ANUNCIO_PADRONIZADO: 'Anúncio do padronizado', FOTO_PADRONIZADO: 'Fotos do padronizado',
 };
-const CAMINHO_TELA = 'Parâmetros > Integrações > Xkey Marketplace > Fila de envio';
+const CAMINHO_TELA = 'Parâmetros > Integrações > MaestriaTech Marketplace > Fila de envio';
 
 const db = () => require('../../../databases/sq_principal');
 const bancoEmpresa = () => require('../../../utils/banco_empresa');
@@ -43,7 +43,7 @@ const B = (nome) => bancoEmpresa().banco(nome);
 const consultar = (sql, replacements = {}) => db().query(sql, { type: QueryTypes.SELECT, replacements });
 const executar = (sql, replacements = {}) => db().query(sql, { replacements });
 const texto = (v) => String(v ?? '').trim();
-const reqSistema = (req) => req || { userId: 0, headers: {}, origemAuditoria: 'SAXWEB PLUG4MARKET' };
+const reqSistema = (req) => req || { userId: 0, headers: {}, origemAuditoria: 'MaestriaTech PLUG4MARKET' };
 
 function lerJson(v) {
     try { const o = JSON.parse(texto(Buffer.isBuffer(v) ? v.toString('utf8') : v) || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; }
@@ -103,7 +103,7 @@ async function registrar(p, r, req) {
     if (r.ok) {
         await executar(`DELETE FROM ${B('principal')}.pendencias_integracao WHERE ID = :id AND DATA_CADASTRO = :cadastro`, { id: p.id, cadastro: p.data_cadastro });
         if (!r.nada) {
-            await require('../../../utils/auditoria').logDesktop(reqSistema(req), '5', `O OBJETO ${p.objeto} - ID: ${p.id_objeto} -Plug4Market- FOI INTEGRADO COM SUCESSO (SAX WEB): ${r.mensagem}`.slice(0, 1000)).catch(() => {});
+            await require('../../../utils/auditoria').logDesktop(reqSistema(req), '5', `O OBJETO ${p.objeto} - ID: ${p.id_objeto} -Plug4Market- FOI INTEGRADO COM SUCESSO (MaestriaTech): ${r.mensagem}`.slice(0, 1000)).catch(() => {});
         }
         return false;
     }
@@ -131,12 +131,12 @@ async function notificarEsgotadas(empresa, linhas) {
         if (!usuarios.length) return 0;
         const notificacao = require('../../../utils/notificacao');
         const lista = linhas.slice(0, 10).map((l) => `- ${NOMES_OBJETO[l.p.objeto] || l.p.objeto} ${l.p.id_objeto}: ${l.r.mensagem}`).join('\n');
-        const titulo = `Xkey Marketplace: ${linhas.length} envio(s) com erro (empresa ${empresa})`;
+        const titulo = `MaestriaTech Marketplace: ${linhas.length} envio(s) com erro (empresa ${empresa})`;
         let n = 0;
         for (const { usuario } of usuarios) {
             await notificacao.criar(usuario, {
                 tipo: 'PLUG4MARKET_FILA', titulo, link: `param/integracoes/xkey-marketplace/${Number(empresa)}`, registroTabela: 'pendencias_integracao', registroId: String(linhas[0].p.id),
-                mensagem: `${linhas.length} pendência(s) da fila de envio à Xkey Marketplace esgotaram as tentativas automáticas e esperam você reenviar ou excluir (${CAMINHO_TELA}):\n${lista}${linhas.length > 10 ? `\n... e mais ${linhas.length - 10}` : ''}`,
+                mensagem: `${linhas.length} pendência(s) da fila de envio à MaestriaTech Marketplace esgotaram as tentativas automáticas e esperam você reenviar ou excluir (${CAMINHO_TELA}):\n${lista}${linhas.length > 10 ? `\n... e mais ${linhas.length - 10}` : ''}`,
             });
             n += 1;
         }
@@ -167,7 +167,7 @@ async function enviarLinha(conf, http, p) {
             case 'NOTA_FISCAL': return await retorno.processarNota(conf, http, id, p);
             case 'RASTREIO_TRANSPORTADORA': return await retorno.processarRastreio(conf, http, id);
             case 'RASTREIO_TRANSPORTADORA_ENTREGUE': return await retorno.processarEntregue(conf, http, id);
-            default: return { ok: false, definitivo: true, mensagem: 'objeto ainda enviado pelo SAX desktop' };
+            default: return { ok: false, definitivo: true, mensagem: 'objeto ainda enviado pelo MaestriaTech desktop' };
         }
     } catch (erro) {
         if (erro instanceof estoque.ErroEstoque && erro.configuracao) return { ok: false, definitivo: true, mensagem: `Não enviado: ${erro.message}.` };
@@ -201,7 +201,7 @@ async function processar({ empresaId = 0, ids = [], manual = false, req = null, 
             if (!conf || !conf.ativo || conf.processadoPor !== 'WEB') {
                 if (manual) {
                     resumo.processadas += 1; resumo.erros += 1;
-                    resumo.itens.push({ id: p.id, objeto: p.objeto, id_objeto: Number(p.id_objeto), empresa: Number(p.empresa), ok: false, mensagem: 'A integração desta empresa está desligada ou é processada pelo SAX desktop.' });
+                    resumo.itens.push({ id: p.id, objeto: p.objeto, id_objeto: Number(p.id_objeto), empresa: Number(p.empresa), ok: false, mensagem: 'A integração desta empresa está desligada ou é processada pelo MaestriaTech desktop.' });
                 }
                 continue;
             }
@@ -228,7 +228,7 @@ function paraTela(p) {
         id: Number(p.id), objeto: p.objeto, objeto_nome: NOMES_OBJETO[p.objeto] || p.objeto, id_objeto: Number(p.id_objeto), empresa: Number(p.empresa),
         prioridade: Number(p.prioridade) || 0, resultado: texto(p.resultado), data_cadastro: p.data_cadastro, data_integracao: p.data_integracao,
         tentativas: tentativasDe(p), situacao: s, descricao: texto(p.descricao),
-        situacao_nome: { aguardando: 'Aguardando envio', com_erro: 'Com erro (nova tentativa automática)', esgotada: 'Com erro (aguarda você)', catalogo: 'Catálogo: ainda enviado pelo SAX desktop' }[s],
+        situacao_nome: { aguardando: 'Aguardando envio', com_erro: 'Com erro (nova tentativa automática)', esgotada: 'Com erro (aguarda você)', catalogo: 'Catálogo: ainda enviado pelo MaestriaTech desktop' }[s],
         pode_reenviar: s !== 'catalogo',
     };
 }

@@ -157,8 +157,8 @@ module.exports.enviar = async function (req, res) {
 		const detalhe = await detalheVisivel(req, idDa(req));
 		const link = await servico.lerLink(null, detalhe.id);
 		const r = await servico.exclusao.enviar(link, detalhe.cliente_celular, { clienteId: Number(detalhe.cliente) || null, destinatario: detalhe.cliente_nome || '', usuarioId: req.userId });
-		await servico.logDesktop(req, `LINK DE PAGAMENTO ${link.id} (SLUG ${link.slug}) ENVIADO PELO WHATSAPP (XKEYCHAT, ENVIO ${r.id}) PARA ${r.telefone}`);
-		res.json({ message: 'Mensagem na fila de envio do XKEYchat (acompanhe em Integrações > Envios do XKEYchat).', telefone: r.telefone, envio: r.id });
+		await servico.logDesktop(req, `LINK DE PAGAMENTO ${link.id} (SLUG ${link.slug}) ENVIADO PELO WHATSAPP (MaestriaTech Chat, ENVIO ${r.id}) PARA ${r.telefone}`);
+		res.json({ message: 'Mensagem na fila de envio do MaestriaTech Chat (acompanhe em Integrações > Envios do MaestriaTech Chat).', telefone: r.telefone, envio: r.id });
 	} catch (erro) {
 		responderErro(res, erro, 'enviar o link de pagamento');
 	}

@@ -37,14 +37,14 @@ const PERMISSOES = {
     canais_alterar: { codigos: ['489.03'], caminho: `${CAMINHO_489} &gt; Marcar Alterar (489.03)` },
     canais_excluir: { codigos: ['489.04'], caminho: `${CAMINHO_489} &gt; Marcar Excluir (489.04)` },
 };
-const NOME = 'Xkey Marketplace';
+const NOME = 'MaestriaTech Marketplace';
 const NAO_LIBERADA = 'Empresa não encontrada ou não liberada para você (Cadastros > Colaboradores > Liberação de filial).';
 const P = () => bancoEmpresa.prefixo();
 const texto = (v) => String(v ?? '').trim();
 const inteiroOuNulo = (v) => (v === null || v === undefined || texto(v) === '' || texto(v) === '0' ? null : (/^\d+$/.test(texto(v)) ? Number(texto(v)) : NaN));
 
 const ROTULOS = {
-    ativo: 'Integração ativa', processado_por: 'Processada por', url: 'Endereço da Xkey Marketplace', usuario: 'Usuário', senha: 'Senha',
+    ativo: 'Integração ativa', processado_por: 'Processada por', url: 'Endereço da MaestriaTech Marketplace', usuario: 'Usuário', senha: 'Senha',
     fotos_origem: 'Fotos dos produtos', integracao_automatica: 'Integração automática',
     sku_produto: 'SKU do produto', campo_descricao_produto: 'Descrição do produto', tabela_preco_produto_id: 'Tabela de preços do produto',
     integrar_preco: 'Enviar os preços', caracteristica_largura_id: 'Característica da largura', caracteristica_altura_id: 'Característica da altura',
@@ -68,9 +68,9 @@ const ROTULOS = {
     seller_id_mercado_livre: 'Seller ID do Mercado Livre', vendedores: 'Vendedores por canal', canais: 'Canais de venda usados',
     faturamento: 'Faturamento por canal',
 };
-const LOG = { tabela: 'integracao_plug4market', entidade: 'Integração Xkey Marketplace', rotulos: ROTULOS };
+const LOG = { tabela: 'integracao_plug4market', entidade: 'Integração MaestriaTech Marketplace', rotulos: ROTULOS };
 const LOG_CANAL = {
-    tabela: 'canais_vendas_plug4market', entidade: 'Xkey Marketplace: canal de venda',
+    tabela: 'canais_vendas_plug4market', entidade: 'MaestriaTech Marketplace: canal de venda',
     rotulos: { canal_venda_id: 'Código do canal no marketplace', descricao: 'Descrição', ativo: 'Ativo', tipo_listagem: 'Tipo de anúncio', tabela_preco_id: 'Tabela de preços', importar_valor_frete: 'Importar o valor do frete' },
 };
 
@@ -177,7 +177,7 @@ async function validar(b, antes, conf, req) {
     v.ativo = texto(valor('ativo')).toUpperCase() === 'S' ? 'S' : 'N';
     v.processado_por = texto(valor('processado_por')).toUpperCase() === 'WEB' ? 'WEB' : 'DESKTOP';
     v.url = texto(valor('url')).replace(/\/+$/, '');
-    if (v.url && (!/^https?:\/\/[^\s/]+/i.test(v.url) || v.url.length > 200)) problemas.push('Endereço da Xkey Marketplace inválido (comece com https:// e use até 200 caracteres)');
+    if (v.url && (!/^https?:\/\/[^\s/]+/i.test(v.url) || v.url.length > 200)) problemas.push('Endereço da MaestriaTech Marketplace inválido (comece com https:// e use até 200 caracteres)');
     v.usuario = texto(valor('usuario'));
     if (v.usuario.length > 200) problemas.push('Usuário aceita no máximo 200 caracteres');
     const senhaNova = b.senha !== undefined && b.senha !== null ? String(b.senha) : '';
@@ -308,15 +308,15 @@ async function validar(b, antes, conf, req) {
     // Regras ao ligar
     const temAcesso = !!((v.usuario && (senhaNova || (conf && conf.senha))) || (conf && conf.tokenWeb && conf.tokenWeb.refreshToken) || (conf && conf.tokenDesktop.refreshToken));
     if (v.ativo === 'S') {
-        if (!v.url) problemas.push('Para ligar, informe o endereço da Xkey Marketplace');
-        if (!temAcesso) problemas.push('Para ligar, informe o usuário e a senha da Xkey Marketplace');
+        if (!v.url) problemas.push('Para ligar, informe o endereço da MaestriaTech Marketplace');
+        if (!temAcesso) problemas.push('Para ligar, informe o usuário e a senha da MaestriaTech Marketplace');
     }
     if (v.ativo === 'S' && v.processado_por === 'WEB') {
         if ((v.sincronizar_pedidos === 'S' || v.sincronizar_orcamentos === 'S') && !(v.tipo_recebimento_pedido_id > 0)) {
-            problemas.push('Para importar os pedidos pelo SAX Web, escolha o tipo de recebimento padrão');
+            problemas.push('Para importar os pedidos pelo MaestriaTech, escolha o tipo de recebimento padrão');
         }
         const setores = listas.setores || (antes.setores_estoque || []).map((x) => x.setor);
-        if (v.integrar_estoque === 'S' && !setores.length) problemas.push('Para enviar o estoque pelo SAX Web, marque ao menos um setor de estoque');
+        if (v.integrar_estoque === 'S' && !setores.length) problemas.push('Para enviar o estoque pelo MaestriaTech, marque ao menos um setor de estoque');
     }
     return { problemas, valores: v, senhaNova, listas };
 }
@@ -356,7 +356,7 @@ module.exports.salvar = async function (req, res) {
 
         const cols = await configuracao.colunas('principal', 'integracao_plug4market');
         if (!cols.has('PROCESSADO_POR') || !cols.has('CREDENCIAIS_WEB')) {
-            return res.status(409).json({ message: 'A base ainda não tem as colunas da integração no SAX Web (script_integracao_plug4market.sql). Fale com o suporte da Xkey.' });
+            return res.status(409).json({ message: 'A base ainda não tem as colunas da integração no MaestriaTech (script_integracao_plug4market.sql). Fale com o suporte da Xkey.' });
         }
         const sets = {
             ATIVO: v.ativo, PROCESSADO_POR: v.processado_por, URL: v.url || null, CREDENCIAIS_WEB: cifradas, FOTOS_ORIGEM: v.fotos_origem,
@@ -431,7 +431,7 @@ module.exports.salvar = async function (req, res) {
         });
         if (v.ativo === 'S') {
             await require('../parametro/integracoes').registrarAtivacao(req, empresaId, 'plug4market')
-                .catch((e) => console.error('Xkey Marketplace: falha ao registrar a ativação na loja de integrações:', e.message));
+                .catch((e) => console.error('MaestriaTech Marketplace: falha ao registrar a ativação na loja de integrações:', e.message));
         }
         res.json({ message: `Integração ${NOME} salva.`, data: depois });
     } catch (erro) {
@@ -449,7 +449,7 @@ module.exports.testar = async function (req, res) {
     try {
         if (!await empresaExiste(empresaId, req)) return res.status(404).json({ message: NAO_LIBERADA });
         const url = texto(b.url).replace(/\/+$/, '');
-        if (url && !/^https?:\/\/[^\s/]+/i.test(url)) return res.status(422).json({ message: 'Revise os campos: endereço da Xkey Marketplace inválido.', campos: ['Endereço da Xkey Marketplace inválido'] });
+        if (url && !/^https?:\/\/[^\s/]+/i.test(url)) return res.status(422).json({ message: 'Revise os campos: endereço da MaestriaTech Marketplace inválido.', campos: ['Endereço da MaestriaTech Marketplace inválido'] });
         const gravada = (await configuracao.configuracao(empresaId)) || configuracao.montar({ EMPRESA_ID: empresaId, ATIVO: 'N' });
         if (!gravada.cnpjEmpresa) gravada.cnpjEmpresa = await configuracao.cnpjDaEmpresa(empresaId);
         const digitou = !!(texto(b.usuario) && texto(b.usuario) !== gravada.usuario) || !!(b.senha && String(b.senha)) || !!(url && url !== gravada.urlBase);
@@ -533,7 +533,7 @@ async function lerCanal(id) {
 
 module.exports.canais = async function (req, res) {
     try {
-        if (!await temPermissao(req, 'canais_consultar')) return semPermissao(res, 'consultar os canais de venda da Xkey Marketplace', 'canais_consultar');
+        if (!await temPermissao(req, 'canais_consultar')) return semPermissao(res, 'consultar os canais de venda da MaestriaTech Marketplace', 'canais_consultar');
         const linhas = await consulta(`SELECT c.*, TRIM(t.DESCRICAO) TABELA_NOME,
                 (SELECT COUNT(*) FROM ${P()}_principal.integracao_plug4market_canais ic WHERE ic.CANAL_VENDA_ID = c.ID) USOS
               FROM ${P()}_principal.canais_vendas_plug4market c LEFT JOIN ${P()}_publico.tab_precos t ON t.CODIGO = c.TABELA_PRECO_ID ORDER BY c.DESCRICAO`);
@@ -565,7 +565,7 @@ async function validarCanal(b, id = null) {
 }
 
 module.exports.criarCanal = async function (req, res) {
-    if (!await temPermissao(req, 'canais_novo')) return semPermissao(res, 'cadastrar canais de venda da Xkey Marketplace', 'canais_novo');
+    if (!await temPermissao(req, 'canais_novo')) return semPermissao(res, 'cadastrar canais de venda da MaestriaTech Marketplace', 'canais_novo');
     try {
         const { problemas, v } = await validarCanal(req.body || {});
         if (problemas.length) return res.status(422).json({ message: `Revise os campos: ${problemas.join('; ')}.`, campos: problemas });
@@ -583,7 +583,7 @@ module.exports.criarCanal = async function (req, res) {
 };
 
 module.exports.alterarCanal = async function (req, res) {
-    if (!await temPermissao(req, 'canais_alterar')) return semPermissao(res, 'alterar canais de venda da Xkey Marketplace', 'canais_alterar');
+    if (!await temPermissao(req, 'canais_alterar')) return semPermissao(res, 'alterar canais de venda da MaestriaTech Marketplace', 'canais_alterar');
     try {
         const atual = await lerCanal(req.params.id);
         if (!atual) return res.status(404).json({ message: 'Canal de venda não encontrado.' });
@@ -604,7 +604,7 @@ module.exports.alterarCanal = async function (req, res) {
 };
 
 module.exports.excluirCanal = async function (req, res) {
-    if (!await temPermissao(req, 'canais_excluir')) return semPermissao(res, 'excluir canais de venda da Xkey Marketplace', 'canais_excluir');
+    if (!await temPermissao(req, 'canais_excluir')) return semPermissao(res, 'excluir canais de venda da MaestriaTech Marketplace', 'canais_excluir');
     try {
         const atual = await lerCanal(req.params.id);
         if (!atual) return res.status(404).json({ message: 'Canal de venda não encontrado.' });

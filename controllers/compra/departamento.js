@@ -49,7 +49,7 @@ const USOS = () => [
 const LOG = {
 	tabela: 'departamento',
 	entidade: 'Departamento',
-	rotulos: { descricao: 'Descrição', cor: 'Cor', ativo: 'Situação', xkeychat_equipe: 'Equipe no XKEYchat' },
+	rotulos: { descricao: 'Descrição', cor: 'Cor', ativo: 'Situação', xkeychat_equipe: 'Equipe no MaestriaTech Chat' },
 	ignorar: ['qtd_colaboradores', 'data_cadastro', 'sincronizado'],
 };
 

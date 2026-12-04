@@ -80,7 +80,7 @@ async function historicoDoTitulo(codigo) {
 /** 2ª via com o PDF do banco (Base64). */
 async function segundaViaDoBanco(codigo) {
 	const atual = await registro.boletoAtual(null, codigo);
-	if (!atual || !['REGISTRADO', 'LIQUIDADO'].includes(atual.SITUACAO)) throw new ErroCobranca(409, 'O título não tem boleto registrado no banco pelo SAX Web.');
+	if (!atual || !['REGISTRADO', 'LIQUIDADO'].includes(atual.SITUACAO)) throw new ErroCobranca(409, 'O título não tem boleto registrado no banco pelo MaestriaTech.');
 	const [cv] = await b.consultar(`SELECT TIPO_RECEBIMENTO_ID AS tipo FROM ${T.convenio()} WHERE ID = :id`, { id: atual.CONVENIO_ID });
 	const conv = await convenios.ler(cv.tipo);
 	const { api } = await convenios.cliente(conv);

@@ -25,7 +25,7 @@ const PERMISSOES = {
 	excluir: ['716.04', 'Excluir', 'excluir regras de IBS e CBS'],
 };
 const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Legislações &gt; Federais &gt; 716 - Regras IBS/CBS';
-const SEM_TABELA = 'Este banco ainda não tem as tabelas das regras de IBS e CBS. Atualize o SAX desktop e abra a tela de novo.';
+const SEM_TABELA = 'Este banco ainda não tem as tabelas das regras de IBS e CBS. Atualize o MaestriaTech desktop e abra a tela de novo.';
 
 const ROTULOS = {
 	descricao: 'Descrição', documento: 'Documento fiscal', operacao: 'Operação', empresa: 'Empresa', emitente: 'Emitente', destinatario: 'Destinatário',

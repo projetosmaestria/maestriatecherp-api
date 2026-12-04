@@ -95,7 +95,7 @@ const CAMPOS = [
 	sn('FATURAR_ENGENHARIA_PRODUTO', 'configuracao', 'Faturar a engenharia dos produtos', 'Fatura os itens da engenharia (composição) em vez do produto.'),
 	sn('IMPORTAR_XML_NFE', 'configuracao', 'Importar XML da NF-e', 'Permite importar o XML da nota do fornecedor (só no tipo Compra).'),
 	sn('FULFILLMENT', 'configuracao', 'Fulfillment', 'Transação usada nas notas de fulfillment (estoque no marketplace).'),
-	sn('FATURAR_AUTOMATICO', 'configuracao', 'Faturar automático', 'O SAX desktop fatura sozinho os pedidos aprovados desta transação. Só nos tipos Complemento e Venda; exige a série 1 com numeração automática e o plano de contas, e usa só a série 1. Com o parâmetro do sistema "Faturamento automático de pedidos" ligado, fica sempre marcado nesses tipos.'),
+	sn('FATURAR_AUTOMATICO', 'configuracao', 'Faturar automático', 'O MaestriaTech desktop fatura sozinho os pedidos aprovados desta transação. Só nos tipos Complemento e Venda; exige a série 1 com numeração automática e o plano de contas, e usa só a série 1. Com o parâmetro do sistema "Faturamento automático de pedidos" ligado, fica sempre marcado nesses tipos.'),
 	lista('FATPRODUTOS', 'configuracao', 'Faturamento de produtos', 'Quais produtos (origem) esta transação fatura.', { TODOS: 'Todos', CONVENCIONAL: 'Convencional', ASSINATURA: 'Assinatura', CORTESIA: 'Cortesia', GARANTIA: 'Garantia' }, 'TODOS', { editora: true }),
 	sn('REENVIO_PRODUTO_EDICOES', 'configuracao', 'Reenvio de produtos/edições', 'Nota de reenvio de edições: com "Sim" não movimenta o financeiro.', 'N', { editora: true }),
 	sn('FATURAR_SERVICO_VALOR_RECEBIMENTO', 'configuracao', 'Faturar serviços pelo valor do recebimento', 'Fatura os serviços pelo valor recebido (editora).', 'S', { editora: true }),
@@ -202,19 +202,19 @@ const CAMPOS = [
 
 /* Só consulta no SAX Web (decisões 7, 8, 9 e 11): mostrados com o valor e a nota "configurado no SAX desktop". */
 const SO_LEITURA = [
-	lista('TERM_CAIXA', 'configuracao', 'Venda rápida', 'Configurado no SAX desktop.', SN, 'N'),
-	lista('UTILIZA_VENDA_AMBULANTE', 'adicionais', 'Utiliza venda ambulante', 'Configurado no SAX desktop.', SN, 'N'),
-	lista('FOCO', 'adicionais', 'Foco do leitor de código de barras', 'Configurado no SAX desktop.', { 0: 'Campo a campo', 1: 'Produto e preço unitário', 2: 'Produto e quantidade', 3: 'Apenas o produto', 4: 'Produto e total (terminal de caixa)' }, '0'),
-	lista('IMPRIMIR_NF_AUTOMATICAMENTE', 'configuracao', 'Imprimir o faturamento automaticamente', 'Configurado no SAX desktop.', SN, 'N'),
-	{ coluna: 'IMPRESSORA_PADRAO_AUTOMATICO', secao: 'configuracao', rotulo: 'Impressora padrão', ajuda: 'Configurado no SAX desktop.', tipo: 'texto' },
-	lista('IMPRESSORA_EXTERNA', 'configuracao', 'Impressora externa', 'Configurado no SAX desktop.', SN, 'N'),
-	lista('ENVIAR_COBRANCA_EMAIL_FATURAR', 'financeiro', 'Ao faturar, enviar cobranças por e-mail', 'Configurado no SAX desktop.', { ENVIAR_AUTOMATICAMENTE: 'Enviar automaticamente', PERGUNTAR_USUARIO: 'Perguntar ao usuário', NAO_ENVIAR_AUTOMATICAMENTE: 'Não enviar automaticamente' }, 'NAO_ENVIAR_AUTOMATICAMENTE'),
-	{ coluna: 'ID_RELATORIO_COBRANCA', secao: 'financeiro', rotulo: 'Relatório de cobrança (e-mail)', ajuda: 'Configurado no SAX desktop.', tipo: 'numero' },
-	lista('ENVIAR_COBRANCA_WHATSAPP_FATURA', 'financeiro', 'Ao faturar, enviar cobranças por WhatsApp', 'Configurado no SAX desktop.', { ENVIAR_AUTOMATICAMENTE: 'Enviar automaticamente', PERGUNTAR_USUARIO: 'Perguntar ao usuário', NAO_ENVIAR_AUTOMATICAMENTE: 'Não enviar automaticamente' }, 'NAO_ENVIAR_AUTOMATICAMENTE'),
-	{ coluna: 'RELATORIO_COBRANCA_WHATSAPP_ID', secao: 'financeiro', rotulo: 'Relatório de cobrança (WhatsApp)', ajuda: 'Configurado no SAX desktop.', tipo: 'numero' },
-	{ coluna: 'RELATORIO_ID_PENDENCIAS_CLIENTE', secao: 'financeiro', rotulo: 'Relatório de pendências do cliente após o faturamento', ajuda: 'Configurado no SAX desktop.', tipo: 'numero' },
-	{ coluna: 'ID_RELATORIO_COMPROVANTE', secao: 'financeiro', rotulo: 'Relatório comprovante após o faturamento', ajuda: 'Configurado no SAX desktop.', tipo: 'numero' },
-	lista('TRAT_DESCONTO_PRODUTOS', 'integracao', 'Tratamento de desconto dos produtos', 'Configurado no SAX desktop.', { D: 'Destacado separadamente', S: 'Subtraído do valor líquido' }, 'D'),
+	lista('TERM_CAIXA', 'configuracao', 'Venda rápida', 'Configurado no MaestriaTech desktop.', SN, 'N'),
+	lista('UTILIZA_VENDA_AMBULANTE', 'adicionais', 'Utiliza venda ambulante', 'Configurado no MaestriaTech desktop.', SN, 'N'),
+	lista('FOCO', 'adicionais', 'Foco do leitor de código de barras', 'Configurado no MaestriaTech desktop.', { 0: 'Campo a campo', 1: 'Produto e preço unitário', 2: 'Produto e quantidade', 3: 'Apenas o produto', 4: 'Produto e total (terminal de caixa)' }, '0'),
+	lista('IMPRIMIR_NF_AUTOMATICAMENTE', 'configuracao', 'Imprimir o faturamento automaticamente', 'Configurado no MaestriaTech desktop.', SN, 'N'),
+	{ coluna: 'IMPRESSORA_PADRAO_AUTOMATICO', secao: 'configuracao', rotulo: 'Impressora padrão', ajuda: 'Configurado no MaestriaTech desktop.', tipo: 'texto' },
+	lista('IMPRESSORA_EXTERNA', 'configuracao', 'Impressora externa', 'Configurado no MaestriaTech desktop.', SN, 'N'),
+	lista('ENVIAR_COBRANCA_EMAIL_FATURAR', 'financeiro', 'Ao faturar, enviar cobranças por e-mail', 'Configurado no MaestriaTech desktop.', { ENVIAR_AUTOMATICAMENTE: 'Enviar automaticamente', PERGUNTAR_USUARIO: 'Perguntar ao usuário', NAO_ENVIAR_AUTOMATICAMENTE: 'Não enviar automaticamente' }, 'NAO_ENVIAR_AUTOMATICAMENTE'),
+	{ coluna: 'ID_RELATORIO_COBRANCA', secao: 'financeiro', rotulo: 'Relatório de cobrança (e-mail)', ajuda: 'Configurado no MaestriaTech desktop.', tipo: 'numero' },
+	lista('ENVIAR_COBRANCA_WHATSAPP_FATURA', 'financeiro', 'Ao faturar, enviar cobranças por WhatsApp', 'Configurado no MaestriaTech desktop.', { ENVIAR_AUTOMATICAMENTE: 'Enviar automaticamente', PERGUNTAR_USUARIO: 'Perguntar ao usuário', NAO_ENVIAR_AUTOMATICAMENTE: 'Não enviar automaticamente' }, 'NAO_ENVIAR_AUTOMATICAMENTE'),
+	{ coluna: 'RELATORIO_COBRANCA_WHATSAPP_ID', secao: 'financeiro', rotulo: 'Relatório de cobrança (WhatsApp)', ajuda: 'Configurado no MaestriaTech desktop.', tipo: 'numero' },
+	{ coluna: 'RELATORIO_ID_PENDENCIAS_CLIENTE', secao: 'financeiro', rotulo: 'Relatório de pendências do cliente após o faturamento', ajuda: 'Configurado no MaestriaTech desktop.', tipo: 'numero' },
+	{ coluna: 'ID_RELATORIO_COMPROVANTE', secao: 'financeiro', rotulo: 'Relatório comprovante após o faturamento', ajuda: 'Configurado no MaestriaTech desktop.', tipo: 'numero' },
+	lista('TRAT_DESCONTO_PRODUTOS', 'integracao', 'Tratamento de desconto dos produtos', 'Configurado no MaestriaTech desktop.', { D: 'Destacado separadamente', S: 'Subtraído do valor líquido' }, 'D'),
 ];
 
 const POR_COLUNA = Object.fromEntries(CAMPOS.map((c) => [c.coluna, c]));

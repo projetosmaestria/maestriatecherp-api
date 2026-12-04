@@ -40,7 +40,7 @@ function estrutura() {
 
 async function exigirTabela() {
 	const e = await estrutura();
-	if (!e.pesagem.size) throw new ErroBaixa(409, 'A pesagem não existe neste banco de dados. Atualize o banco pelo SAX desktop antes de usar a tela.');
+	if (!e.pesagem.size) throw new ErroBaixa(409, 'A pesagem não existe neste banco de dados. Atualize o banco pelo MaestriaTech desktop antes de usar a tela.');
 	return e;
 }
 

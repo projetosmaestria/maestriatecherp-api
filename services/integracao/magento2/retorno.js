@@ -131,7 +131,7 @@ async function processarNota(conf, http, idNota) {
     let faturaId = texto(ped.fatura);
     const pedidoFaturado = ped.situacao === 'FI' || ped.situacao === 'BM';
     if (conf.enviarFatura && !faturaId) {
-        if (!pedidoFaturado) partes.push('fatura na loja só quando o pedido estiver todo faturado no SAX');
+        if (!pedidoFaturado) partes.push('fatura na loja só quando o pedido estiver todo faturado no MaestriaTech');
         else if (faturadoNaLoja(ordem)) { faturaId = 'loja'; partes.push('a loja já tinha a fatura'); }
         else {
             const id = await http.chamar('POST', `order/${ped.entity}/invoice`, { corpo: { capture: false, notify: !!conf.notificarCliente } });
@@ -193,7 +193,7 @@ async function processarEntregue(conf, http, idRastreio) {
 async function processarCancelamento(conf, http, codigo) {
     const ped = await pedidoDaLoja(codigo);
     if (!ped || ped.magento2 !== 'S') return { ok: true, nada: true, mensagem: 'não é pedido da loja Magento 2: nada a enviar' };
-    if (ped.situacao !== 'CA') return { ok: true, nada: true, mensagem: `o pedido ${ped.codigo} não está mais cancelado no SAX: nada enviado` };
+    if (ped.situacao !== 'CA') return { ok: true, nada: true, mensagem: `o pedido ${ped.codigo} não está mais cancelado no MaestriaTech: nada enviado` };
     if (!ped.entity) return definitivo(`o pedido ${ped.codigo} não tem o identificador do pedido na loja (entity_id)`);
     if (!conf.enviarCancelamento) {
         await marcarRetorno(ped.registro, { RETORNO_CANCELADO: new Date() });

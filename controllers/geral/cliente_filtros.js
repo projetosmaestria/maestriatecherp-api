@@ -53,7 +53,7 @@ const contexto = (req) => compras.contexto(req);
 const CTX_PADRAO = { verData: true, verOutros: true, userId: 0, filialNf: '' };
 
 // Ajuda dos campos de compra
-const AJUDA_CADASTRO = 'Data gravada no cadastro pelo SAX desktop a cada faturamento (a data do dia, que não volta no cancelamento da nota). Com o parâmetro "Atualizar a última compra de toda a rede/grupo" (ATUALIZA_DATA_COMPRA_REDE_GRUPO), a compra de um cliente atualiza todos da mesma rede/grupo. O SAX Web não altera esta data: para a data real pelas notas, use "Última compra (notas)".';
+const AJUDA_CADASTRO = 'Data gravada no cadastro pelo MaestriaTech desktop a cada faturamento (a data do dia, que não volta no cancelamento da nota). Com o parâmetro "Atualizar a última compra de toda a rede/grupo" (ATUALIZA_DATA_COMPRA_REDE_GRUPO), a compra de um cliente atualiza todos da mesma rede/grupo. O MaestriaTech não altera esta data: para a data real pelas notas, use "Última compra (notas)".';
 const AJUDA_NOTAS = 'Pelas notas fiscais de saída não canceladas emitidas para o cliente até hoje, só nas empresas liberadas para você. Quem comprou só em outra empresa aparece sem compra.';
 
 /** Campos do filtro avançado. `ctx` vem de contexto(req). */
@@ -155,7 +155,7 @@ function campos(ctx = CTX_PADRAO) {
 
 		// Integração com o ProJuris (a sincronização liga o cliente à pessoa do ProJuris)
 		projuris_id: { projuris: true, rotulo: 'Código no ProJuris', grupo: 'Integração', tipo: 'texto', sql: 'CAST(NULLIF(cad_clie.PROJURIS_ID, 0) AS CHAR)', ajuda: 'Código da pessoa no ProJuris. Vazio: cliente não ligado ao ProJuris.' },
-		nao_receber_whatsapp: { rotulo: 'Não receber mensagens por WhatsApp', grupo: 'Integração', tipo: 'sn', sql: "IF(cad_clie.NAO_RECEBER_WHATSAPP = 'S', 'S', 'N')", ajuda: 'O cliente pediu para não receber mensagens por WhatsApp (XKEYchat).' },
+		nao_receber_whatsapp: { rotulo: 'Não receber mensagens por WhatsApp', grupo: 'Integração', tipo: 'sn', sql: "IF(cad_clie.NAO_RECEBER_WHATSAPP = 'S', 'S', 'N')", ajuda: 'O cliente pediu para não receber mensagens por WhatsApp (MaestriaTech Chat).' },
 	};
 }
 
@@ -241,7 +241,7 @@ function colunas(ctx = CTX_PADRAO) {
 		data_ult_contato: { permissao: '482.07', rotulo: 'Último contato', grupo: 'Comercial', tipo: 'data', sql: dataSql('cad_clie.DATA_ULT_CONTATO') },
 		exibir_preco_api_ecommerce: { loja: true, rotulo: 'Exibe preço no e-commerce', grupo: 'Integração', tipo: 'sn', sql: "IF(cad_clie.EXIBIR_PRECO_API_ECOMMERCE = 'S', 'S', 'N')" },
 		cod_site: { loja: true, rotulo: 'Código no site', grupo: 'Integração', tipo: 'numero', sql: 'NULLIF(cad_clie.COD_SITE, 0)' },
-		id_saxweb: { loja: true, rotulo: 'Código SAX Web (site)', grupo: 'Integração', tipo: 'numero', sql: 'NULLIF(cad_clie.id_saxweb, 0)' },
+		id_saxweb: { loja: true, rotulo: 'Código MaestriaTech (site)', grupo: 'Integração', tipo: 'numero', sql: 'NULLIF(cad_clie.id_saxweb, 0)' },
 		projuris_id: { projuris: true, rotulo: 'Código no ProJuris', grupo: 'Integração', tipo: 'texto', sql: 'NULLIF(cad_clie.PROJURIS_ID, 0)' },
 		nao_receber_whatsapp: { rotulo: 'Não recebe WhatsApp', grupo: 'Integração', tipo: 'sn', sql: "IF(cad_clie.NAO_RECEBER_WHATSAPP = 'S', 'S', 'N')" },
 	};

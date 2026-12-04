@@ -37,7 +37,7 @@ const PRI = () => b.PRI();
 const FIN = () => b.FIN();
 const PUB = () => b.PUB();
 const texto = (v) => String(v ?? '').trim();
-const reqSistema = (req) => req || { userId: 0, headers: {}, origemAuditoria: 'SAXWEB PROJURIS' };
+const reqSistema = (req) => req || { userId: 0, headers: {}, origemAuditoria: 'MaestriaTech PROJURIS' };
 const p2 = (n) => String(n).padStart(2, '0');
 const dataHora = (d) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
 
@@ -540,10 +540,10 @@ async function conferir(conf, { empresas = [conf.empresaId], limite = TITULOS_CO
                         achadas.push(['BAIXADO_PROJURIS', { ...base, valorPj: c.r2(c.numero(p.valorBaixa) || valorPj), vencPj: c.msParaData(p.dataBaixa), detalhe: 'Baixada no ProJuris e em aberto no SAX.' }]);
                     }
                     if (String(tit.parcial).toUpperCase() !== 'S' && Math.abs(valorPj - c.r2(tit.valor)) > 0.009) {
-                        achadas.push(['VALOR', { ...base, valorPj, vencPj, detalhe: `Valor no SAX R$ ${b.moeda(tit.valor)}, no ProJuris R$ ${b.moeda(valorPj)}.` }]);
+                        achadas.push(['VALOR', { ...base, valorPj, vencPj, detalhe: `Valor no MaestriaTech R$ ${b.moeda(tit.valor)}, no ProJuris R$ ${b.moeda(valorPj)}.` }]);
                     }
                     if (vencPj && vencPj !== tit.vencimento) {
-                        achadas.push(['VENCIMENTO', { ...base, valorPj, vencPj, detalhe: `Vencimento no SAX ${b.dataBr(tit.vencimento)}, no ProJuris ${b.dataBr(vencPj)}.` }]);
+                        achadas.push(['VENCIMENTO', { ...base, valorPj, vencPj, detalhe: `Vencimento no MaestriaTech ${b.dataBr(tit.vencimento)}, no ProJuris ${b.dataBr(vencPj)}.` }]);
                     }
                 }
             }

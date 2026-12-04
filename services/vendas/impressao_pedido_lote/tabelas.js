@@ -34,7 +34,7 @@ const DATAS = { cadastro: 'Data de cadastro', pedido: 'Data do pedido' };
 const CANAIS = {
 	precode: { rotulo: 'Precode', coluna: 'PRECODE' },
 	mkx: { rotulo: 'MKX', coluna: 'MKX' },
-	xkey: { rotulo: 'XKEY (SAX Web)', coluna: 'SAXWEB_ID', numerica: true },
+	xkey: { rotulo: 'MaestriaTech', coluna: 'SAXWEB_ID', numerica: true },
 	mercos: { rotulo: 'Mercos', coluna: 'MERCOS' },
 	magento: { rotulo: 'Magento', coluna: 'MAGENTO' },
 	wapstore: { rotulo: 'Wapstore', coluna: 'WAPSTORE' },

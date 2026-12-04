@@ -182,7 +182,7 @@ async function preparar(amb, { mov, entSai, produto, setor, quantidadeSetor, opc
 	if (!temLista) {
 		const doc = mov.documento || opcoes.documento || {};
 		const fluxo = FLUXOS[String(doc.tipo || '').toUpperCase()] || opcoes.fluxo || 'esta operação';
-		throw new ErroEstoque(422, `${rotulo} controla lote/série e ${fluxo} do SAX Web ainda não informa os lotes: faça pelo SAX desktop.`, [{ produto, setor, motivo: 'lote/série não informado' }]);
+		throw new ErroEstoque(422, `${rotulo} controla lote/série e ${fluxo} do MaestriaTech ainda não informa os lotes: faça pelo MaestriaTech desktop.`, [{ produto, setor, motivo: 'lote/série não informado' }]);
 	}
 	const cfg = await configuracao(amb);
 	const problemas = conferirDistribuicao({ quantidade: mov.quantidade, lotes: mov.lotes, tipo: cfg.tipo, rotulo });

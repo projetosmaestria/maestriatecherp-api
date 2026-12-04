@@ -74,7 +74,7 @@ async function configuracao(filial) {
 function publica(conf) {
 	if (!conf) return { ativa: false, plataforma: null };
 	return {
-		ativa: true, plataforma: conf.plataforma, nome: conf.plataforma === 'XKEY' ? 'XKEY Assinatura' : 'D4Sign',
+		ativa: true, plataforma: conf.plataforma, nome: conf.plataforma === 'XKEY' ? 'MaestriaTech Assinatura' : 'D4Sign',
 		liberada: chamadaPermitida(conf.url), simulador: enderecoLocal(conf.url), baixa_assinado: conf.plataforma === 'D4SIGN',
 	};
 }
@@ -197,7 +197,7 @@ async function reenviar(conf, { documento, chave, email, mensagem }) {
 
 async function cancelar(conf, { documento, chave }) {
 	if (conf.plataforma === 'XKEY') return chamar(conf, '/requests/cancelled', { metodo: 'POST', json: { signing_key: chave } });
-	return chamar(conf, doc('/cancel', documento), { metodo: 'POST', json: { comment: 'Cancelado pelo SAX Web' } });
+	return chamar(conf, doc('/cancel', documento), { metodo: 'POST', json: { comment: 'Cancelado pelo MaestriaTech' } });
 }
 
 /** Situação na plataforma (só D4Sign tem consulta; XKEY depende do retorno). Devolve ENVIADO|ASSINADO|CANCELADO ou null. */

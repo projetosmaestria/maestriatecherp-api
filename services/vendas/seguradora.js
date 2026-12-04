@@ -34,7 +34,7 @@ class ErroSeguradora extends Error {
 	}
 }
 
-const SEM_TABELA = 'O banco desta empresa não tem o cadastro de seguradoras. Atualize o banco pelo SAX desktop e tente de novo.';
+const SEM_TABELA = 'O banco desta empresa não tem o cadastro de seguradoras. Atualize o banco pelo MaestriaTech desktop e tente de novo.';
 const ORDENACOES = ['codigo', 'nome', 'nome_responsavel', 'numero_apolice', 'numero_averbacao', 'cpf_responsavel', 'data_cadastro'];
 
 const codigoReal = (valor) => Number(helper.verificarDecodificarPk(valor)) || 0;

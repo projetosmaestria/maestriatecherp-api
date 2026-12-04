@@ -35,7 +35,7 @@ const cacheEstrutura = bancoEmpresa.porEmpresa(() => ({ promessa: null }));
 async function lerEstrutura(tr) {
 	const linhas = await b.consultar(`SELECT COLUMN_NAME AS coluna, COLUMN_TYPE AS tipo, CHARACTER_MAXIMUM_LENGTH AS tamanho FROM information_schema.COLUMNS
 		WHERE TABLE_SCHEMA = :banco AND TABLE_NAME = 'regras_icms'`, { banco: semCrase(PUB()) }, tr);
-	if (!linhas.length) throw regras.erro(422, 'Este banco ainda não tem a tabela das regras de ICMS. Atualize o SAX desktop e abra a tela de novo.');
+	if (!linhas.length) throw regras.erro(422, 'Este banco ainda não tem a tabela das regras de ICMS. Atualize o MaestriaTech desktop e abra a tela de novo.');
 	const tipo = (c) => (linhas.find((l) => l.coluna === c) || {}).tipo;
 	const origem = linhas.find((l) => l.coluna === 'ORIGEM_CST');
 	return {

@@ -199,9 +199,9 @@ async function lerTitulos(t, codigos) {
 		const ident = `O título a receber ${tit.codigo}${tit.documento ? ` (doc. ${tit.documento})` : ''}`;
 		if (tit.baixado) erros.push(`${ident} já está baixado${tit.data_pagamento ? ` em ${b.dataBr(tit.data_pagamento)}` : ''}.`);
 		if (Number(tit.agrup_destino) > 0) erros.push(`${ident} foi agrupado ou desmembrado e não é baixado diretamente.`);
-		if (Number(tit.boleto_api) > 0) erros.push(`${ident} tem boleto registrado no banco pela API: baixe-o pelo SAX desktop, que também comunica a baixa ao banco.`);
+		if (Number(tit.boleto_api) > 0) erros.push(`${ident} tem boleto registrado no banco pela API: baixe-o pelo MaestriaTech desktop, que também comunica a baixa ao banco.`);
 		// Como o desktop (u_consultaReceber, baixa): título descontado no banco não entra na baixa de recebimentos
-		if (!tit.baixado && Number(tit.conta_desconto) > 0) erros.push(`${ident} foi descontado no banco (Desconto de duplicatas) e não é baixado pela baixa de recebimentos, como no SAX desktop. Se o banco devolveu o título, cancele o desconto dele antes.`);
+		if (!tit.baixado && Number(tit.conta_desconto) > 0) erros.push(`${ident} foi descontado no banco (Desconto de duplicatas) e não é baixado pela baixa de recebimentos, como no MaestriaTech desktop. Se o banco devolveu o título, cancele o desconto dele antes.`);
 		if (!tit.baixado && !(Number(tit.agrup_origem) > 0) && Number(tit.cartoes) > 0) erros.push(`${ident} é de venda no cartão: a baixa dele é feita pela conciliação de cartões.`);
 	}
 	if (erros.length) throw new b.ErroBaixa(409, erros.join(' '), { erros });
@@ -279,7 +279,7 @@ async function preparar({ codigos, data, usuario }) {
 			let bloqueio = '';
 			if (tit.baixado) bloqueio = `${ident} já está baixado.`;
 			else if (Number(tit.agrup_destino) > 0) bloqueio = `${ident} foi agrupado ou desmembrado e não é baixado diretamente.`;
-			else if (Number(tit.boleto_api) > 0) bloqueio = `${ident} tem boleto registrado no banco pela API: baixe-o pelo SAX desktop.`;
+			else if (Number(tit.boleto_api) > 0) bloqueio = `${ident} tem boleto registrado no banco pela API: baixe-o pelo MaestriaTech desktop.`;
 			else if (Number(tit.conta_desconto) > 0) bloqueio = `${ident} foi descontado no banco e não é baixado por aqui (se o banco devolveu o título, cancele o desconto antes).`;
 			else if (Number(tit.cartoes) > 0) bloqueio = `${ident} é de venda no cartão: a baixa é feita pela conciliação de cartões.`;
 			return {
@@ -441,7 +441,7 @@ async function baixar(pedidoBruto, { usuario, permissoes = null, transaction = n
 		if (sessao) {
 			destino = { tipo: 'caixa', sessao: sessao.id, caixa_nome: sessao.caixa_nome };
 		} else {
-			if (f.pix.valor > 0) throw new b.ErroBaixa(422, 'Pix só é recebido com o caixa aberto (Financeiro > Movimento de caixa/balcão), como no SAX desktop. Sem caixa, informe o valor como dinheiro na conta que recebeu o Pix.');
+			if (f.pix.valor > 0) throw new b.ErroBaixa(422, 'Pix só é recebido com o caixa aberto (Financeiro > Movimento de caixa/balcão), como no MaestriaTech desktop. Sem caixa, informe o valor como dinheiro na conta que recebeu o Pix.');
 			if (!pedido.conta) throw new b.ErroBaixa(422, 'Abra o caixa (Financeiro > Movimento de caixa/balcão) ou informe a conta em que a baixa será lançada.');
 			const c = await conta.dados(t, pedido.conta);
 			if (!c) throw new b.ErroBaixa(422, `Conta movimento ${pedido.conta} não encontrada.`);
@@ -469,13 +469,13 @@ async function baixar(pedidoBruto, { usuario, permissoes = null, transaction = n
 			if (!cad || String(cad.ativo).toUpperCase() === 'N') throw new b.ErroBaixa(422, `Cartão ${i + 1}: cartão ${c.cartao} não encontrado ou inativo.`);
 			const emp = params.empresas.get(Number(cad.filial)) || (await parametros(t, [cad.filial])).empresas.get(Number(cad.filial)) || {};
 			const integrar = String(cad.integrar_conciliadora).toUpperCase() === 'S' && (await cartao.integracaoAtiva(t, cad.filial));
-			if (!c.doc && (emp.doc_obrigatorio || integrar)) throw new b.ErroBaixa(422, `Cartão ${i + 1} (${cad.nome}): informe o DOC${integrar ? ' (exigido pela integração XKEY Conciliação)' : ''}.`);
+			if (!c.doc && (emp.doc_obrigatorio || integrar)) throw new b.ErroBaixa(422, `Cartão ${i + 1} (${cad.nome}): informe o DOC${integrar ? ' (exigido pela integração MaestriaTech Conciliação)' : ''}.`);
 			cartoes.push({ ...c, cad, integrar, recebiveis: cartao.parcelas(cad, { valor: c.valor, quantidade: c.parcelas, vencimento: c.vencimento, data: pedido.data }) });
 		}
 		// Comissão "pela conciliação do cartão" (ACC) com cheque ou cartão: o desktop divide a comissão por recebível
 		if (params.liberacao_comissao === 'ACC' && params.tipo_comissao === 'P' && (totalCheques > 0 || totalCartoes > 0)) {
 			const [c] = await b.consultar(`SELECT COUNT(*) AS qtd FROM ${b.PRI()}.comis_pgto WHERE COD_REC IN (:codigos)`, { codigos: [...lidos.keys()] }, t);
-			if (Number(c && c.qtd) > 0) throw new b.ErroBaixa(409, 'Com a comissão liberada pela conciliação do cartão, a baixa com cheque ou cartão de título com comissão ainda é feita no SAX desktop (que divide a comissão por cheque e por parcela do cartão).');
+			if (Number(c && c.qtd) > 0) throw new b.ErroBaixa(409, 'Com a comissão liberada pela conciliação do cartão, a baixa com cheque ou cartão de título com comissão ainda é feita no MaestriaTech desktop (que divide a comissão por cheque e por parcela do cartão).');
 		}
 
 		const codBaixa = await b.proximoCodigoBaixa(t);
@@ -780,7 +780,7 @@ async function estornarNaTransacao({ codigo }, { simular = false, transaction = 
 		}
 		const chequesFora = vCheques.filter((c) => c.situacao && !['C', 'X'].includes(String(c.situacao).toUpperCase()));
 		if (chequesFora.length) {
-			erros.push(`Os cheques recebidos tiveram a situação alterada (${[...new Map(chequesFora.map((c) => [c.cheque, c])).values()].map((c) => `cheque ${c.numero}, R$ ${b.moeda(c.valor)}: ${cheque.SITUACOES[c.situacao] || c.situacao}`).join('; ')}). Desfaça o depósito/repasse no SAX desktop antes.`);
+			erros.push(`Os cheques recebidos tiveram a situação alterada (${[...new Map(chequesFora.map((c) => [c.cheque, c])).values()].map((c) => `cheque ${c.numero}, R$ ${b.moeda(c.valor)}: ${cheque.SITUACOES[c.situacao] || c.situacao}`).join('; ')}). Desfaça o depósito/repasse no MaestriaTech desktop antes.`);
 		}
 		const cartoesFora = vCartoes.filter((c) => String(c.baixado).toUpperCase() !== 'N' || Number(c.antecipacao) !== 0);
 		if (cartoesFora.length) {

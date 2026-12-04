@@ -37,7 +37,7 @@ const PERMISSOES = {
     titulos: ['433.107'],
 };
 const CAMINHO_1014 = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Supervisor &gt; 1014 - Parâmetros das integrações';
-const CAMINHO_433 = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Configurações &gt; 433 - Integrações SAX';
+const CAMINHO_433 = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Configurações &gt; 433 - Integrações MaestriaTech';
 const FUNCOES = {
     consultar: `${CAMINHO_1014} &gt; Marcar Consultar (1014.01)`, alterar: `${CAMINHO_1014} &gt; Marcar Alterar (1014.03)`,
     testar: `${CAMINHO_1014} &gt; Marcar Testar conexão (1014.06)`, clientes: `${CAMINHO_433} &gt; Marcar Sincronizar Clientes ProJuris (433.106)`,
@@ -198,7 +198,7 @@ module.exports.testar = async function (req, res) {
         const outro = ['client_id', 'client_secret', 'usuario', 'senha'].some((k) => texto(b[k]));
         if (!http.acessoCompleto(conf)) return res.json({ ok: false, etapa: 'acesso', motivo: 'Informe client ID, client secret, usuário e senha do ProJuris.' });
         if (!http.chamadaPermitida(http.urlApi())) {
-            return res.json({ ok: false, etapa: 'servidor', motivo: 'As chamadas ao ProJuris estão desligadas neste servidor da API (liberação feita pelo suporte da Xkey).' });
+            return res.json({ ok: false, etapa: 'servidor', motivo: 'As chamadas ao ProJuris estão desligadas neste servidor da API (liberação feita pelo suporte da MaestriaTech).' });
         }
         // Acesso digitado na tela: token só em memória (não grava o token de um acesso ainda não salvo)
         if (outro || !gravada.id) conf.id = 0;
@@ -258,10 +258,10 @@ module.exports.sincronizar = async function (req, res) {
         const conf = await http.configuracao(empresaId);
         if (!conf || !conf.ativo) return res.status(409).json({ message: 'Ligue a integração com o ProJuris desta empresa antes de sincronizar.' });
         if (!http.acessoCompleto(conf)) return res.status(409).json({ message: 'Configure o acesso ao ProJuris (client ID, client secret, usuário e senha) antes de sincronizar.' });
-        if (!http.chamadaPermitida(http.urlApi())) return res.status(409).json({ message: 'As chamadas ao ProJuris estão desligadas neste servidor da API (liberação feita pelo suporte da Xkey).' });
+        if (!http.chamadaPermitida(http.urlApi())) return res.status(409).json({ message: 'As chamadas ao ProJuris estão desligadas neste servidor da API (liberação feita pelo suporte da MaestriaTech).' });
 
         const usuario = Number(req.userId) || 0;
-        const reqFundo = { userId: req.userId, headers: req.headers || {}, ip: req.ip, origemAuditoria: 'SAXWEB PROJURIS' };
+        const reqFundo = { userId: req.userId, headers: req.headers || {}, ip: req.ip, origemAuditoria: 'MaestriaTech PROJURIS' };
         // Segue no contexto da requisição (empresa/banco do cliente) depois da resposta
         const tarefa = new Promise((ok, falha) => setImmediate(() => sinc.rodar(conf, { tipos, req: reqFundo, periodo, avisarErros: false }).then(ok, falha)));
         tarefa.then(async (r) => {
@@ -336,7 +336,7 @@ module.exports.reprocessarTitulos = async function (req, res) {
 			WHERE e.ID IN (:ids) ${await filiais.condicao(req, 'e.EMPRESA_ID')}`, { type: QueryTypes.SELECT, replacements: { ids } });
         if (!linhas.length) return res.status(404).json({ message: 'Títulos não encontrados ou de empresa não liberada para você.' });
         const r = { importados: 0, ligados: 0, ja: 0, erros: 0 };
-        const reqLog = { ...req, origemAuditoria: 'SAXWEB PROJURIS' };
+        const reqLog = { ...req, origemAuditoria: 'MaestriaTech PROJURIS' };
         const feitos = new Set();
         for (const l of linhas) {
             const conf = await http.configuracao(l.empresa);
@@ -355,7 +355,7 @@ module.exports.reprocessarTitulos = async function (req, res) {
 };
 
 const TIPOS_DIFERENCA = {
-    NAO_ENCONTRADO: 'Título não existe mais no ProJuris', PARCELA_REMOVIDA: 'Parcela não existe mais no ProJuris', BAIXADO_PROJURIS: 'Baixado no ProJuris e aberto no SAX',
+    NAO_ENCONTRADO: 'Título não existe mais no ProJuris', PARCELA_REMOVIDA: 'Parcela não existe mais no ProJuris', BAIXADO_PROJURIS: 'Baixado no ProJuris e aberto no MaestriaTech',
     VALOR: 'Valor diferente', VENCIMENTO: 'Vencimento diferente',
 };
 

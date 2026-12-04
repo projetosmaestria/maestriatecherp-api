@@ -82,7 +82,7 @@ async function confirmar(codigo, lista, usuario) {
 	const itens = regras.confirmacoes(lista);
 	return b.emTransacao(null, async (tr) => {
 		const e = await consulta.estrutura(tr);
-		if (!e.confirmacao) throw regras.erro(422, 'Este banco ainda não tem a confirmação de pedidos do lote. Atualize o SAX desktop.');
+		if (!e.confirmacao) throw regras.erro(422, 'Este banco ainda não tem a confirmação de pedidos do lote. Atualize o MaestriaTech desktop.');
 		const lote = await consulta.bruta(codigo, tr, { travar: true });
 		if (!lote) throw regras.erro(404, `Lote ${codigo} não encontrado.`);
 		regras.exigir('confirmar', lote);

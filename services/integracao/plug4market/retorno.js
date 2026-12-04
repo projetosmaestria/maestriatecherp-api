@@ -109,15 +109,15 @@ const cancelado = (erro) => /cancelad/i.test(String(erro && erro.message));
 /** STATUS_PEDIDO: confirma a importação do pedido no marketplace. */
 async function processarConfirmacao(conf, http, codigo) {
     const ped = await pedidoDoMarketplace(codigo);
-    if (naoEhDoMarketplace(ped)) return { ok: true, nada: true, mensagem: 'não é pedido do Xkey Marketplace: nada a enviar' };
+    if (naoEhDoMarketplace(ped)) return { ok: true, nada: true, mensagem: 'não é pedido do MaestriaTech Marketplace: nada a enviar' };
     try {
         await http.chamar('POST', caminho(ped, 'confirm'), { corpo: { orderIdStore: String(ped.codigo) } });
     } catch (erro) {
-        if (erro.status === 404) return definitivo(`o pedido ${ped.numero} não existe mais no Xkey Marketplace`);
+        if (erro.status === 404) return definitivo(`o pedido ${ped.numero} não existe mais no MaestriaTech Marketplace`);
         throw erro;
     }
     await marcarRetorno(ped.registro, { RETORNO_CONFIRMADO: new Date() });
-    return { ok: true, mensagem: `pedido ${ped.numero}: importação confirmada no Xkey Marketplace (pedido ${ped.codigo} no SAX)` };
+    return { ok: true, mensagem: `pedido ${ped.numero}: importação confirmada no MaestriaTech Marketplace (pedido ${ped.codigo} no MaestriaTech)` };
 }
 
 // ------------------------------------------------------------------------------------------------ etiqueta
@@ -170,7 +170,7 @@ async function processarNota(conf, http, idNota, p = null) {
     const nota = await notaFiscal(idNota);
     if (!nota) return { ok: true, nada: true, mensagem: 'nota fiscal excluída: nada a enviar' };
     const ped = await pedidoDoMarketplace(nota.pedido);
-    if (naoEhDoMarketplace(ped)) return { ok: true, nada: true, mensagem: 'a nota não é de pedido do Xkey Marketplace: nada a enviar' };
+    if (naoEhDoMarketplace(ped)) return { ok: true, nada: true, mensagem: 'a nota não é de pedido do MaestriaTech Marketplace: nada a enviar' };
     if (nota.cancelada === 'S' || nota.situacao_nfe === 'C') return { ok: true, nada: true, mensagem: `nota ${nota.numero} cancelada: nada enviado ao marketplace` };
     if (nota.situacao_nfe !== 'A') return aguardar(`aguardando a autorização da NF-e ${nota.numero} para avisar o marketplace`);
     if (!/^\d{44}$/.test(texto(nota.chave))) return definitivo(`a NF-e ${nota.numero} está autorizada mas sem a chave de acesso de 44 dígitos`);
@@ -187,13 +187,13 @@ async function processarNota(conf, http, idNota, p = null) {
         } catch (erro) {
             if (cancelado(erro)) {
                 await marcarRetorno(ped.registro, { RETORNO_NOTA_ID: Math.max(Number(ped.nota_avisada) || 0, Number(nota.codigo)) });
-                return definitivo(`o pedido ${ped.numero} está cancelado no Xkey Marketplace: a nota ${nota.numero} não foi aceita`);
+                return definitivo(`o pedido ${ped.numero} está cancelado no MaestriaTech Marketplace: a nota ${nota.numero} não foi aceita`);
             }
             throw erro;
         }
         await marcarRetorno(ped.registro, { RETORNO_NOTA_ID: Math.max(Number(ped.nota_avisada) || 0, Number(nota.codigo)) });
     }
-    const partes = [jaEnviada ? `nota ${nota.numero} já enviada` : `nota ${nota.numero} do pedido ${ped.numero} enviada ao Xkey Marketplace${xml ? '' : ' (sem o XML, que não foi encontrado)'}`];
+    const partes = [jaEnviada ? `nota ${nota.numero} já enviada` : `nota ${nota.numero} do pedido ${ped.numero} enviada ao MaestriaTech Marketplace${xml ? '' : ' (sem o XML, que não foi encontrado)'}`];
     if (pedeEtiqueta(conf, ped) && !(await etiquetaGravada(nota.codigo))) {
         const e = await buscarEtiqueta(http, ped, nota);
         if (!e.ok) {
@@ -223,14 +223,14 @@ async function processarRastreio(conf, http, id) {
     const r = await rastreio(id);
     if (!r) return { ok: true, nada: true, mensagem: 'rastreio excluído: nada a enviar' };
     const { nota, ped } = await pedidoDoRastreio(r);
-    if (naoEhDoMarketplace(ped)) return { ok: true, nada: true, mensagem: 'o rastreio não é de pedido do Xkey Marketplace: nada a enviar' };
+    if (naoEhDoMarketplace(ped)) return { ok: true, nada: true, mensagem: 'o rastreio não é de pedido do MaestriaTech Marketplace: nada a enviar' };
     if (!r.cod) return { ok: true, nada: true, mensagem: 'rastreio sem código: nada enviado (volta à fila quando o código for informado)' };
     const t = await transportadora(nota && nota.transportadora);
     try {
         await http.chamar('POST', caminho(ped, 'shipment'), { corpo: { trackingNumber: r.cod, shippingCarrier: t.nome, trackingUrl: t.site } });
     } catch (erro) {
-        if (erro.status === 400 && /faturad|INVOICED/i.test(erro.message)) return aguardar(`o pedido ${ped.numero} ainda não está faturado no Xkey Marketplace: o rastreio vai depois da nota`);
-        if (cancelado(erro)) return definitivo(`o pedido ${ped.numero} está cancelado no Xkey Marketplace: rastreio não aceito`);
+        if (erro.status === 400 && /faturad|INVOICED/i.test(erro.message)) return aguardar(`o pedido ${ped.numero} ainda não está faturado no MaestriaTech Marketplace: o rastreio vai depois da nota`);
+        if (cancelado(erro)) return definitivo(`o pedido ${ped.numero} está cancelado no MaestriaTech Marketplace: rastreio não aceito`);
         throw erro;
     }
     await marcarRetorno(ped.registro, { RETORNO_RASTREIO_ID: r.codigo, RETORNO_RASTREIO: r.cod.slice(0, 60) });
@@ -242,13 +242,13 @@ async function processarEntregue(conf, http, id) {
     const r = await rastreio(id);
     if (!r) return { ok: true, nada: true, mensagem: 'rastreio excluído: nada a enviar' };
     const { ped } = await pedidoDoRastreio(r);
-    if (naoEhDoMarketplace(ped)) return { ok: true, nada: true, mensagem: 'o rastreio não é de pedido do Xkey Marketplace: nada a enviar' };
+    if (naoEhDoMarketplace(ped)) return { ok: true, nada: true, mensagem: 'o rastreio não é de pedido do MaestriaTech Marketplace: nada a enviar' };
     if (!valida(r.entrega)) return aguardar('aguardando a data de entrega no rastreio para avisar o marketplace');
     try {
         await http.chamar('POST', caminho(ped, 'delivered'), { corpo: { deliveredAt: r.entrega } });
     } catch (erro) {
-        if (erro.status === 400 && /enviado|SHIPPED/i.test(erro.message)) return aguardar(`o pedido ${ped.numero} ainda não está enviado no Xkey Marketplace: a entrega vai depois do rastreio`);
-        if (cancelado(erro)) return definitivo(`o pedido ${ped.numero} está cancelado no Xkey Marketplace: entrega não aceita`);
+        if (erro.status === 400 && /enviado|SHIPPED/i.test(erro.message)) return aguardar(`o pedido ${ped.numero} ainda não está enviado no MaestriaTech Marketplace: a entrega vai depois do rastreio`);
+        if (cancelado(erro)) return definitivo(`o pedido ${ped.numero} está cancelado no MaestriaTech Marketplace: entrega não aceita`);
         throw erro;
     }
     await marcarRetorno(ped.registro, { RETORNO_ENTREGUE: new Date() });

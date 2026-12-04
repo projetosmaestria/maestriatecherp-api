@@ -153,7 +153,7 @@ async function abertos(codigo, transaction) {
 		const pago = numero(t.pago) > 0 || (dataIso(t.pagamento) !== null);
 		if (pago) { baixados.push(t); continue; }
 		if (t.remessa === 'S') impedem.push({ ...t, motivo: 'está em remessa de cobrança no banco' });
-		else if (numero(t.boleto_registrado) > 0) impedem.push({ ...t, motivo: 'tem boleto registrado no banco (baixe o boleto pelo SAX desktop, que comunica a baixa ao banco)' });
+		else if (numero(t.boleto_registrado) > 0) impedem.push({ ...t, motivo: 'tem boleto registrado no banco (baixe o boleto pelo MaestriaTech desktop, que comunica a baixa ao banco)' });
 		else if (numero(t.agrupado) > 0 || numero(t.agrupou) > 0) impedem.push({ ...t, motivo: 'faz parte de um agrupamento de títulos' });
 		else emAberto.push(t);
 	}

@@ -19,7 +19,7 @@ const VALIDADE_S = 300;
 const TIPO = 'autorizacao_conferencia';
 
 async function emitir(req, corpo = {}) {
-	await c.exigirPermissao(req, '019.35', 'separar e conferir pedidos com leitor no SAX Separação');
+	await c.exigirPermissao(req, '019.35', 'separar e conferir pedidos com leitor no MaestriaTech Separação');
 	const permissao = c.texto(corpo.permissao);
 	if (!AUTORIZAVEIS[permissao]) {
 		throw new c.ErroConferencia(422, 'permissao_invalida', `A autorização na hora vale só para ${Object.keys(AUTORIZAVEIS).join(' e ')}.`);

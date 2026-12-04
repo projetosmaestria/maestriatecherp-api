@@ -462,7 +462,7 @@ module.exports.delete = async function (req, res) {
 		res.status(404).json({ message: `Veículo(s) ${id} não encontrado(s).` });
 	} catch (erro) {
 		if (erro && erro.name === 'SequelizeForeignKeyConstraintError') {
-			return res.status(409).json({ message: 'Veículo em uso em outro cadastro do SAX; não pode ser excluído.' });
+			return res.status(409).json({ message: 'Veículo em uso em outro cadastro do MaestriaTech; não pode ser excluído.' });
 		}
 		console.log(erro);
 		res.status(500).json({ message: erro.message || 'Erro ao excluir veículos.' });

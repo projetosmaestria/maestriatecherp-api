@@ -36,7 +36,7 @@ function campos() {
 		valor: { rotulo: 'Valor', grupo: 'Lançamento', tipo: 'numero', unidade: 'R$', sql: 'cr.VALOR' },
 		historico: { rotulo: 'Histórico', grupo: 'Lançamento', tipo: 'texto', sql: HISTORICO },
 		origem: { rotulo: 'Origem', grupo: 'Lançamento', tipo: 'lista', valorTexto: true, sql: ORIGEM, ajuda: 'Gerado ou usado numa baixa de pagamento, gerado por uma nota fiscal (reconhecido pelo histórico) ou lançado à mão.' },
-		moeda: { rotulo: 'Lançado em outra moeda', grupo: 'Lançamento', tipo: 'sn', sql: "IF(IFNULL(cr.MOEDA_ID, 0) > 0, 'S', 'N')", ajuda: 'Lançamentos com moeda e cotação (várias moedas, feitos no SAX desktop).' },
+		moeda: { rotulo: 'Lançado em outra moeda', grupo: 'Lançamento', tipo: 'sn', sql: "IF(IFNULL(cr.MOEDA_ID, 0) > 0, 'S', 'N')", ajuda: 'Lançamentos com moeda e cotação (várias moedas, feitos no MaestriaTech desktop).' },
 
 		// Fornecedor
 		fornecedor: { rotulo: 'Fornecedor', grupo: 'Fornecedor', tipo: 'lista', sql: 'cr.FORNECEDOR', busca: { endpoint: '/fornecedor/', titulo: 'Selecionar fornecedor' } },
@@ -65,7 +65,7 @@ function colunas() {
 		saldo_apos: { rotulo: 'Saldo do fornecedor', grupo: 'Lançamento', tipo: 'moeda', padrao: true, dado: 'saldo_apos', ajuda: 'Saldo do fornecedor logo depois deste lançamento.' },
 		historico: { rotulo: 'Histórico', grupo: 'Lançamento', tipo: 'historico', padrao: true, dado: 'historico' },
 		origem: { rotulo: 'Origem', grupo: 'Lançamento', tipo: 'origem', padrao: true, dado: 'origem', ordem: 'origem' },
-		moeda: { rotulo: 'Moeda', grupo: 'Lançamento', tipo: 'moeda_lanc', dado: 'moeda', ajuda: 'Moeda e cotação do lançamento feito em outra moeda no SAX desktop.' },
+		moeda: { rotulo: 'Moeda', grupo: 'Lançamento', tipo: 'moeda_lanc', dado: 'moeda', ajuda: 'Moeda e cotação do lançamento feito em outra moeda no MaestriaTech desktop.' },
 
 		fornecedor_documento: { rotulo: 'CNPJ/CPF', grupo: 'Fornecedor', tipo: 'texto', sql: "NULLIF(TRIM(fo.CNPJ), '')" },
 		fornecedor_cidade: { rotulo: 'Cidade/UF', grupo: 'Fornecedor', tipo: 'texto', sql: "NULLIF(CONCAT_WS('/', NULLIF(TRIM(fo.CIDADE), ''), NULLIF(TRIM(fo.ESTADO), '')), '')" },

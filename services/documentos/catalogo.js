@@ -48,7 +48,7 @@ function listas(tipo) {
 // [chave, rótulo, tipo, descrição, extras]
 const GRUPOS = [
 	{ grupo: 'Empresa', itens: [
-		['empresa.logo', 'Logomarca', 'imagem', 'Logomarca da empresa do documento (Empresas > logomarca do SAX desktop).'],
+		['empresa.logo', 'Logomarca', 'imagem', 'Logomarca da empresa do documento (Empresas > logomarca do MaestriaTech desktop).'],
 		['empresa.razao_social', 'Razão social', 'texto'],
 		['empresa.nome_fantasia', 'Nome fantasia', 'texto'],
 		['empresa.cnpj', 'CNPJ', 'documento'],

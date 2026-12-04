@@ -206,7 +206,7 @@ module.exports.delete = async function(req, res) {
 		res.status(404).json({ message: `Tipo(s) de pedido ${id} não encontrado(s).` });
 	} catch (erro) {
 		if (erro && erro.name === 'SequelizeForeignKeyConstraintError') {
-			return res.status(409).json({ message: 'Tipo de pedido em uso em outro módulo do SAX; inative-o em vez de excluir.' });
+			return res.status(409).json({ message: 'Tipo de pedido em uso em outro módulo do MaestriaTech; inative-o em vez de excluir.' });
 		}
 		console.log(erro);
 		res.status(500).send({ erro: erro.message || erro });

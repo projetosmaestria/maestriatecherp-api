@@ -326,7 +326,7 @@ module.exports.atualizar = async function (codigo, corpo, { supervisor }) {
 
 	// CNPJ: ninguém troca pelo SAX Web (define a empresa do login multiempresa e o cabeçalho dos documentos)
 	const trocaCnpj = corpo.cnpj !== undefined && dig(corpo.cnpj) !== dig(atual.cnpj);
-	if (trocaCnpj) throw new ErroValidacao(['O CNPJ da empresa não pode ser alterado pelo SAX Web: ele define a empresa usada no login e sai no cabeçalho de notas, boletos e relatórios. A troca de CNPJ é feita pelo suporte da Xkey']);
+	if (trocaCnpj) throw new ErroValidacao(['O CNPJ da empresa não pode ser alterado pelo MaestriaTech: ele define a empresa usada no login e sai no cabeçalho de notas, boletos e relatórios. A troca de CNPJ é feita pelo suporte da MaestriaTech']);
 	delete colunas.CNPJ;
 	final.cnpj = atual.cnpj;
 	// Situação: só supervisor (uma empresa inativa deixa de aparecer nas telas e no login)

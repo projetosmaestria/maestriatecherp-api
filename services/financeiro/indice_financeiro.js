@@ -31,7 +31,7 @@ class ErroIndice extends Error {
 	}
 }
 
-const SEM_TABELA = 'O banco desta empresa não tem o cadastro de índices financeiros. Atualize o banco pelo SAX desktop e tente de novo.';
+const SEM_TABELA = 'O banco desta empresa não tem o cadastro de índices financeiros. Atualize o banco pelo MaestriaTech desktop e tente de novo.';
 const TAMANHO_DESCRICAO = 50;
 const MAX_MESES = 1200;
 const ATIVO = -1; // BoolToStr(True) do desktop

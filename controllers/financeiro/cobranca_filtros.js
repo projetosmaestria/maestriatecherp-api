@@ -113,8 +113,8 @@ function campos() {
 		get ultima_carta() { return { rotulo: 'Última carta de cobrança', grupo: 'Cobrança', tipo: 'data', sql: `DATE(${ULTIMA_CARTA()})` }; },
 		get boleto_banco() {
 			return {
-				rotulo: 'Boleto no banco (cobrança registrada pelo SAX Web)', grupo: 'Cobrança', tipo: 'lista', valorTexto: true, sql: BOLETO_BANCO(),
-				semValor: `(${BOLETO_BANCO()} IS NULL)`, ajuda: 'Situação do boleto registrado pelo SAX Web na API do banco. "Sem valor" = título sem boleto do SAX Web.',
+				rotulo: 'Boleto no banco (cobrança registrada pelo MaestriaTech)', grupo: 'Cobrança', tipo: 'lista', valorTexto: true, sql: BOLETO_BANCO(),
+				semValor: `(${BOLETO_BANCO()} IS NULL)`, ajuda: 'Situação do boleto registrado pelo MaestriaTech na API do banco. "Sem valor" = título sem boleto do MaestriaTech.',
 			};
 		},
 		// Filtros da tela do desktop que ficam no filtro avançado

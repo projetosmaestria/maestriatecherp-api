@@ -72,7 +72,7 @@ function normalizarPedido({ tipo, titulos, data, especie = 'D', conta: contaBaix
 	}
 	const dia = data ? b.dataValida(data) : b.agora().data;
 	if (!dia) erros.push('Data do pagamento inválida.');
-	if (!['D', 'X'].includes(especie)) erros.push('A baixa pelo SAX Web aceita dinheiro (D) ou Pix (X); cheque, cartão e crédito ainda são baixados no SAX desktop.');
+	if (!['D', 'X'].includes(especie)) erros.push('A baixa pelo MaestriaTech aceita dinheiro (D) ou Pix (X); cheque, cartão e crédito ainda são baixados no MaestriaTech desktop.');
 	if (especie === 'X' && !(Number(contaPix) > 0)) erros.push('Informe a conta que recebe o Pix.');
 	if (especie === 'X' && tipo === 'P') erros.push('Pagamento com Pix é lançado na conta: informe a conta da baixa (sem caixa aberto).');
 	if (erros.length) throw new b.ErroBaixa(422, erros.join(' '), { erros });
@@ -90,11 +90,11 @@ function conferirTitulos(pedido, lidos) {
 		if (t.baixado) erros.push(`${ident} já está baixado${t.data_pagamento ? ` em ${b.dataBr(t.data_pagamento)}` : ''}.`);
 		if (Number(t.agrup_destino) > 0) erros.push(`${ident} foi agrupado ou desmembrado e não é baixado diretamente.`);
 		// O desktop baixa junto os títulos de origem do agrupamento (proporcionalmente); a baixa do SAX Web ainda não faz isso
-		if (pedido.tipo === 'R' && Number(t.agrup_origem) > 0) erros.push(`${ident} foi gerado por agrupamento/desmembramento: a baixa dele ainda é feita no SAX desktop.`);
+		if (pedido.tipo === 'R' && Number(t.agrup_origem) > 0) erros.push(`${ident} foi gerado por agrupamento/desmembramento: a baixa dele ainda é feita no MaestriaTech desktop.`);
 		const devido = totalDevido(t, x);
 		if (!(devido > 0)) erros.push(`${ident} não tem valor a baixar.`);
 		const pago = x.valor_pago !== undefined && x.valor_pago !== null && x.valor_pago !== '' ? b.r2(x.valor_pago) : devido;
-		if (Math.abs(pago - devido) > 0.004) erros.push(`${ident}: o valor pago (R$ ${b.moeda(pago)}) é diferente do total (R$ ${b.moeda(devido)}); baixa parcial ainda é feita no SAX desktop.`);
+		if (Math.abs(pago - devido) > 0.004) erros.push(`${ident}: o valor pago (R$ ${b.moeda(pago)}) é diferente do total (R$ ${b.moeda(devido)}); baixa parcial ainda é feita no MaestriaTech desktop.`);
 	}
 	if (erros.length) throw new b.ErroBaixa(409, erros.join(' '), { erros });
 }
@@ -267,7 +267,7 @@ async function estornarNaTransacao({ tipo, codigo }, { transaction = null, resta
 		if (!tit) throw new b.ErroBaixa(404, `${NOME[tipo].titulo[0].toUpperCase()}${NOME[tipo].titulo.slice(1)} ${codigo} não encontrado.`);
 		const ident = `O ${NOME[tipo].titulo} ${tit.codigo}${tit.documento ? ` (doc. ${tit.documento})` : ''}`;
 		if (!tit.baixado) throw new b.ErroBaixa(409, `${ident} não está baixado.`);
-		if (tipo === 'R' && Number(tit.agrup_origem) > 0) throw new b.ErroBaixa(409, `${ident} foi gerado por agrupamento/desmembramento: o estorno da baixa dele ainda é feito no SAX desktop.`);
+		if (tipo === 'R' && Number(tit.agrup_origem) > 0) throw new b.ErroBaixa(409, `${ident} foi gerado por agrupamento/desmembramento: o estorno da baixa dele ainda é feito no MaestriaTech desktop.`);
 
 		const [outros] = await b.consultar(`
 			SELECT (SELECT COUNT(*) FROM ${b.FIN()}.contas_cheques WHERE CT_PAGAR_RECEB = :c AND PAGAR_RECEB = :tipo) AS cheques,
@@ -276,7 +276,7 @@ async function estornarNaTransacao({ tipo, codigo }, { transaction = null, resta
 			       ${tipo === 'R' ? `(SELECT COUNT(*) FROM ${b.FIN()}.contas_cartoes WHERE CT_RECEB = :c)` : '0'} AS cartoes`, { c: tit.codigo, tipo }, t);
 		const especiais = [['cheques', 'cheque'], ['cartoes', 'cartão'], ['creditos_caixa', 'crédito'], ['creditos_conta', 'crédito']]
 			.filter(([k]) => Number(outros[k]) > 0).map(([, n]) => n);
-		if (especiais.length) throw new b.ErroBaixa(409, `${ident} foi baixado com ${[...new Set(especiais)].join(' e ')}: o estorno dessa baixa ainda é feito no SAX desktop.`);
+		if (especiais.length) throw new b.ErroBaixa(409, `${ident} foi baixado com ${[...new Set(especiais)].join(' e ')}: o estorno dessa baixa ainda é feito no MaestriaTech desktop.`);
 
 		const vCaixa = await titulo.vinculosCaixa(t, tipo, tit.codigo);
 		const sessoes = [...new Set(vCaixa.map((v) => Number(v.sessao)).filter((s) => s > 0))];
@@ -371,7 +371,7 @@ async function baixarPeloExtrato(t, { conta: contaId, tipoLancamento, data, valo
 		const ident = `O ${nome} ${tit.codigo}${tit.documento ? ` (doc. ${tit.documento})` : ''}`;
 		if (tit.baixado) throw new b.ErroBaixa(409, `${ident} já está baixado${tit.data_pagamento ? ` em ${b.dataBr(tit.data_pagamento)}` : ''}.`);
 		if (Number(tit.agrup_destino) > 0) throw new b.ErroBaixa(409, `${ident} foi agrupado ou desmembrado e não é baixado diretamente.`);
-		if (x.tipo === 'R' && Number(tit.agrup_origem) > 0) throw new b.ErroBaixa(409, `${ident} foi gerado por agrupamento/desmembramento: a baixa dele ainda é feita no SAX desktop.`);
+		if (x.tipo === 'R' && Number(tit.agrup_origem) > 0) throw new b.ErroBaixa(409, `${ident} foi gerado por agrupamento/desmembramento: a baixa dele ainda é feita no MaestriaTech desktop.`);
 		if (x.tipo === 'R') {
 			const [cartao] = await b.consultar(`SELECT COUNT(*) AS qtd FROM ${b.FIN()}.contas_cartoes WHERE CT_RECEB = :c`, { c: tit.codigo }, t);
 			if (Number(cartao && cartao.qtd) > 0) throw new b.ErroBaixa(409, `${ident} é de venda no cartão: a baixa dele é feita pela conciliação de cartões.`);

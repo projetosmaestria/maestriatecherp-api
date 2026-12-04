@@ -172,7 +172,7 @@ async function xml(id, tipo, ctx) {
 	const tabs = await tabelas();
 	const coluna = tipo === 'carta' ? 'XML_CARTA' : 'XML_CTE';
 	const [l] = tabs.has('xml_cte') ? await b.consultar(`SELECT ${coluna} AS conteudo FROM ${b.PRI()}.xml_cte WHERE LIG_ID_CTE = :id AND IFNULL(${coluna}, '') <> '' ORDER BY ID DESC LIMIT 1`, { id: cte.id }) : [];
-	if (!l) throw new ErroBaixa(404, tipo === 'carta' ? 'Este CT-e não tem o XML de carta de correção guardado.' : 'Este CT-e não tem o XML guardado no SAX (ainda não foi gerado ou foi transmitido por outro sistema).');
+	if (!l) throw new ErroBaixa(404, tipo === 'carta' ? 'Este CT-e não tem o XML de carta de correção guardado.' : 'Este CT-e não tem o XML guardado no MaestriaTech (ainda não foi gerado ou foi transmitido por outro sistema).');
 	const nome = `${cte.chave || `cte-${cte.id}`}${tipo === 'carta' ? '-carta-correcao' : '-cte'}.xml`;
 	return { nome, conteudo: Buffer.isBuffer(l.conteudo) ? l.conteudo.toString('utf8') : String(l.conteudo) };
 }

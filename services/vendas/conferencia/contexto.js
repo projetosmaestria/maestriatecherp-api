@@ -137,7 +137,7 @@ async function permissoes(req) {
 
 /** GET /conferencia/contexto?empresa= */
 async function contexto(req, filialInformada) {
-	await c.exigirPermissao(req, '019.35', 'separar e conferir pedidos com leitor no SAX Separação');
+	await c.exigirPermissao(req, '019.35', 'separar e conferir pedidos com leitor no MaestriaTech Separação');
 	const e = await empresaLiberada(req, filialInformada);
 	const perms = await permissoes(req);
 	return {
@@ -155,7 +155,7 @@ async function contexto(req, filialInformada) {
 
 /** GET /conferencia/empresas: só as ativas e liberadas para o usuário. */
 async function empresas(req) {
-	await c.exigirPermissao(req, '019.35', 'separar e conferir pedidos com leitor no SAX Separação');
+	await c.exigirPermissao(req, '019.35', 'separar e conferir pedidos com leitor no MaestriaTech Separação');
 	const cond = await filiais.condicao(req, 'FILIAL');
 	const l = await c.consultar(`SELECT FILIAL, NOME_FANTASIA, RAZAO_SOCIAL FROM ${c.PRI()}.empresas WHERE ATIVO = 'S'${cond} ORDER BY FILIAL`);
 	return l.map((r) => ({ filial: Number(r.FILIAL), nome: c.texto(r.NOME_FANTASIA) || c.texto(r.RAZAO_SOCIAL) }));
@@ -163,7 +163,7 @@ async function empresas(req) {
 
 /** GET /conferencia/setores: setores ativos. */
 async function setores(req) {
-	await c.exigirPermissao(req, '019.35', 'separar e conferir pedidos com leitor no SAX Separação');
+	await c.exigirPermissao(req, '019.35', 'separar e conferir pedidos com leitor no MaestriaTech Separação');
 	const l = await c.consultar(`SELECT CODIGO, NOME FROM ${c.PRI()}.setores WHERE ATIVO = 'S' ORDER BY CODIGO`);
 	return l.map((r) => ({ codigo: Number(r.CODIGO), nome: c.texto(r.NOME) }));
 }

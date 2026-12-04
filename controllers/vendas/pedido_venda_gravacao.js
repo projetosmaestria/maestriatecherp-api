@@ -646,7 +646,7 @@ async function enderecoDoCliente(cliente) {
 function marcarOrigem(req) {
 	const app = String((req.body && req.body.origem) || req.headers['x-origem'] || '').toUpperCase() === 'APP';
 	if (app) req.origemAuditoria = 'APP';
-	return app ? { nome: 'aplicativo', computador: 'SAX App' } : { nome: 'SAX Web', computador: 'SAX Web' };
+	return app ? { nome: 'aplicativo', computador: 'MaestriaTech App' } : { nome: 'MaestriaTech', computador: 'MaestriaTech' };
 }
 
 /**
@@ -676,7 +676,7 @@ module.exports.criar = async function (req, res) {
 		let regrasDoContrato = null;
 		if (contrato) {
 			regrasDoContrato = await require('./contrato_venda').parametros(cab.FILIAL);
-			if (regrasDoContrato.educacao) return res.status(409).json({ message: 'Contrato de empresa Educação (pedagógico): o cadastro continua no SAX desktop.' });
+			if (regrasDoContrato.educacao) return res.status(409).json({ message: 'Contrato de empresa Educação (pedagógico): o cadastro continua no MaestriaTech desktop.' });
 			regrasContrato(corpo, cab, cab, erros);
 		}
 		const { produtos = [], servicos = [], parcelas = [] } = Object.fromEntries(Object.entries(lerListas(corpo, erros)).map(([k, v]) => [k, v || []]));
@@ -784,7 +784,7 @@ function validarPagamento({ finalizar, os, contrato = false, produtos, servicos,
 	if (!os && !forma && parcelas.length) erros.push('Informe a forma de pagamento.');
 }
 
-async function registrarStatus(codigo, status, descricao, usuario, quando, transaction, computador = 'SAX Web') {
+async function registrarStatus(codigo, status, descricao, usuario, quando, transaction, computador = 'MaestriaTech') {
 	// Inclusão já com status: linha do "Log de status" pela rotina única (sem status anterior)
 	const quem = await apelidoUsuario(usuario);
 	await require('../../services/vendas/status_pedido').registrar(transaction, {

@@ -32,7 +32,7 @@ const PERMISSAO = { novo: '003.02', alterar: '003.03', excluir: '003.04', ativac
 const CAMINHO_003 = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Funcionários &gt; 003 - Funcionários / Indicações';
 const CAMINHO_1011 = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Funcionários &gt; 1011 - Dados de RH do colaborador';
 
-const LOG = { tabela: 'cad_vend', entidade: 'Colaborador', rotulos: { ...cadastro.ROTULOS, senha: 'Senha', foto_perfil: 'Foto do perfil', xkey_usuario: 'Usuário Xkey' } };
+const LOG = { tabela: 'cad_vend', entidade: 'Colaborador', rotulos: { ...cadastro.ROTULOS, senha: 'Senha', foto_perfil: 'Foto do perfil', xkey_usuario: 'Usuário MaestriaTech' } };
 const descricaoLog = (c) => (c ? String(c.apelido || c.nome || '').trim() : '');
 const sim = (v) => String(v || '').trim().toUpperCase() === 'S';
 const hoje = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -152,7 +152,7 @@ async function prepararGravacao(req, corpo, antes) {
 	}
 	if (antes && String(antes.apelido || '').trim().toUpperCase() === 'XKEYSTI') {
 		const travados = ['apelido', 'tipo', 'ativo', 'acesso', 'gerar_pagamento', 'bloqueado'].filter((c) => dados[c] !== undefined);
-		if (travados.length) return { status: 422, message: 'O usuário XKEYSTI é do suporte do sistema: apelido, tipo, ativo, acesso, gerar crédito e bloqueado não podem ser alterados.', erros: [] };
+		if (travados.length) return { status: 422, message: 'O usuário MaestriaTech é do suporte do sistema: apelido, tipo, ativo, acesso, gerar crédito e bloqueado não podem ser alterados.', erros: [] };
 	}
 	if (antes && String(antes.codigo) === String(req.userId)) {
 		if (dados.ativo === 'N' || dados.acesso === 'N' || dados.bloqueado === 'S') {
@@ -203,14 +203,14 @@ async function gravarPermissoesAntigas(req, codigo, lista) {
  */
 async function usuarioXkeyDoNovo(req, corpo, dados) {
 	const id = colaboradorXkey.idInformado(corpo.xkey_usuario_id);
-	if (id === null) return { status: 422, message: 'Revise os campos: Usuário Xkey: escolha um usuário da lista.', erros: ['Usuário Xkey: escolha um usuário da lista.'] };
+	if (id === null) return { status: 422, message: 'Revise os campos: Usuário MaestriaTech: escolha um usuário da lista.', erros: ['Usuário MaestriaTech: escolha um usuário da lista.'] };
 	const cnpj = req.empresa && req.empresa.cnpj;
 	if (!cnpj || !(await colaboradorXkey.disponivel())) {
 		return id ? { status: 409, message: cnpj ? colaboradorXkey.MSG_SEM_COLUNA : colaboradorXkey.MSG_SEM_CNPJ } : {};
 	}
 	if (!id) {
 		if (dados.acesso !== 'S') return {};
-		const msg = 'Usuário Xkey: obrigatório para colaborador com acesso ao sistema (ele entra com o e-mail e a senha da conta Xkey). Se ele não aparece na lista, cadastre-o na Xkey ligado a esta empresa.';
+		const msg = 'Usuário MaestriaTech: obrigatório para colaborador com acesso ao sistema (ele entra com o e-mail e a senha da conta MaestriaTech). Se ele não aparece na lista, cadastre-o na MaestriaTech ligado a esta empresa.';
 		return { status: 422, message: `Revise os campos: ${msg}`, erros: [msg] };
 	}
 	try {
@@ -245,7 +245,7 @@ module.exports.create = async function (req, res) {
 			codigo = await cadastro.inserir(dados, extras);
 		} catch (erro) {
 			// Outro cadastro vinculou o mesmo usuário da Xkey entre a conferência e a gravação (índice único)
-			if (xkey.usuario && colaboradorXkey.duplicado(erro)) return res.status(409).json({ message: 'Este usuário da Xkey já está vinculado a outro colaborador.' });
+			if (xkey.usuario && colaboradorXkey.duplicado(erro)) return res.status(409).json({ message: 'Este usuário da MaestriaTech já está vinculado a outro colaborador.' });
 			throw erro;
 		}
 		// Código de barras do colaborador: o código com 13 dígitos, como o desktop preenche
@@ -411,7 +411,7 @@ module.exports.delete = async function (req, res) {
 				});
 			} catch (erro) {
 				const tabela = referenciaBloqueada(erro);
-				if (tabela) return res.status(409).json({ message: `O colaborador ${c.codigo} - ${descricaoLog(c)} não pode ser excluído porque ainda é usado na tabela ${tabela} do SAX desktop; inative o cadastro.` });
+				if (tabela) return res.status(409).json({ message: `O colaborador ${c.codigo} - ${descricaoLog(c)} não pode ser excluído porque ainda é usado na tabela ${tabela} do MaestriaTech desktop; inative o cadastro.` });
 				throw erro;
 			}
 			const [antesLog] = ocultarRh(c, null);

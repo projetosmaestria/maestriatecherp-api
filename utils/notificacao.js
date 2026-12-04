@@ -24,10 +24,10 @@ const bancoEmpresa = require('./banco_empresa');
  * no desktop). Quem lê ou grava as colunas novas espera com `await notificacao.garantirEstrutura()`.
  */
 const COLUNAS = [
-	['TIPO', "VARCHAR(30) NOT NULL DEFAULT '' COMMENT 'Vazio = aviso do desktop; RELATORIO, ... = SAX Web'"],
+	['TIPO', "VARCHAR(30) NOT NULL DEFAULT '' COMMENT 'Vazio = aviso do desktop; RELATORIO, ... = MaestriaTech'"],
 	['TITULO', "VARCHAR(150) NOT NULL DEFAULT '' COMMENT 'Título no sino (o texto fica em HISTORICO)'"],
-	['LINK', "VARCHAR(255) NOT NULL DEFAULT '' COMMENT 'Tela do SAX Web aberta ao clicar (caminho relativo)'"],
-	['ARQUIVO', "VARCHAR(255) NOT NULL DEFAULT '' COMMENT 'Arquivo gerado para baixar (nome no servidor do SAX Web)'"],
+	['LINK', "VARCHAR(255) NOT NULL DEFAULT '' COMMENT 'Tela do MaestriaTech aberta ao clicar (caminho relativo)'"],
+	['ARQUIVO', "VARCHAR(255) NOT NULL DEFAULT '' COMMENT 'Arquivo gerado para baixar (nome no servidor do MaestriaTech)'"],
 	['NOME_ARQUIVO', "VARCHAR(150) NOT NULL DEFAULT '' COMMENT 'Nome do arquivo ao baixar'"],
 	['REGISTRO_TABELA', "VARCHAR(64) NOT NULL DEFAULT '' COMMENT 'Tabela do registro de origem'"],
 	['REGISTRO_ID', "VARCHAR(50) NOT NULL DEFAULT '' COMMENT 'Código do registro de origem'"],

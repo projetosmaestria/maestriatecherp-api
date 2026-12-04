@@ -167,7 +167,7 @@ module.exports.liberar = async function (req, res) {
         const id = parseInt(helper.verificarDecodificarPk(req.params.id), 10);
         const antes = await paraLog(id);
         const r = await service.liberarManual({
-            caixaId: id, usuarioId: req.userId, motivo: (req.body || {}).motivo, origem: 'SAX Web', computador: 'SAX WEB',
+            caixaId: id, usuarioId: req.userId, motivo: (req.body || {}).motivo, origem: 'MaestriaTech', computador: 'MaestriaTech',
             empresasLiberadas: await filiais.permitidas(req),
         });
         if (antes) await auditoria.registrar(req, { ...LOG, registroId: id, acao: 'A', antes, depois: await paraLog(id), descricao: `${antes.nome}: liberado manualmente. Motivo: ${String(req.body.motivo || '').trim()}` });

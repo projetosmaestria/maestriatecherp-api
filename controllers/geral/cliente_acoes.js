@@ -322,7 +322,7 @@ module.exports.registrarTrocaVendedor = async function (req, cliente, anterior, 
 		VALUES (:cliente, :novo, :obs, NOW(), :usuario)`, {
 		replacements: {
 			cliente, novo: Number(novo) || 0, usuario: Number(req.userId) || 0,
-			obs: observacao || `VENDEDOR ${Number(anterior) || 0} ALTERADO PARA O VENDEDOR ${Number(novo) || 0} MANUALMENTE NO CADASTRO DO CLIENTE ${cliente} (SAX WEB)`,
+			obs: observacao || `VENDEDOR ${Number(anterior) || 0} ALTERADO PARA O VENDEDOR ${Number(novo) || 0} MANUALMENTE NO CADASTRO DO CLIENTE ${cliente} (MaestriaTech)`,
 		},
 		transaction,
 	});

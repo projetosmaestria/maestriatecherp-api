@@ -874,7 +874,7 @@ async function excluir(ids, { liberadas = null, usuario = 0 } = {}) {
 
 	await principal.transaction(async (transaction) => {
 		for (const r of registros) {
-			await registrarAuditoria(r.numero, usuario, 'Exclusão do contrato de locação (SAX Web).', transaction);
+			await registrarAuditoria(r.numero, usuario, 'Exclusão do contrato de locação (MaestriaTech).', transaction);
 			// Libera os imóveis só se o contrato estava ativo (o inativo/cancelado já liberou; o imóvel pode estar em outra locação)
 			if (r.ativo === 'S') await statusImoveis(r.imoveis, 0, r.numero, transaction);
 		}
@@ -1000,8 +1000,8 @@ async function duplicar(id, corpo, { liberadas = null, usuario = 0 } = {}) {
 		}
 		await statusImoveis(origem.imoveis, 1, numeroNovo, transaction);
 		await executar('UPDATE locacoes SET DATA_DUPLICACAO = :hoje WHERE ID_LOCACAO = :origem', { hoje: hoje(), origem: numeroOrigem }, transaction);
-		await registrarAuditoria(numeroOrigem, usuario, `Contrato duplicado no contrato ${numeroNovo} (SAX Web).`, transaction);
-		await registrarAuditoria(numeroNovo, usuario, `Contrato criado pela duplicação do contrato ${numeroOrigem} (SAX Web).`, transaction);
+		await registrarAuditoria(numeroOrigem, usuario, `Contrato duplicado no contrato ${numeroNovo} (MaestriaTech).`, transaction);
+		await registrarAuditoria(numeroNovo, usuario, `Contrato criado pela duplicação do contrato ${numeroOrigem} (MaestriaTech).`, transaction);
 		return numeroNovo;
 	});
 	return { origem, registro: await lerOuFalhar(novo) };

@@ -235,10 +235,10 @@ async function dividirParcial(t, tipo, tit, { pago, vencimentoRestante, agrupado
 	}
 	if (Number(tit.agrup_origem) > 0 && !agrupado && !cartao) throw new b.ErroBaixa(409, `${ident} foi gerado por agrupamento: a baixa parcial dele é feita pela baixa de recebimentos.`);
 	const [rateio] = await b.consultar(`SELECT COUNT(*) AS qtd FROM ${b.FIN()}.ct_rateio WHERE ${tipo === 'R' ? 'RECEBER_ID' : 'PAGAR_ID'} = :c`, { c: tit.codigo }, t);
-	if (Number(rateio && rateio.qtd) > 0 && !cartao) throw new b.ErroBaixa(409, `${ident} é rateado: a baixa parcial dele é feita no SAX desktop (que refaz o rateio). Use desconto ou baixe no desktop.`);
+	if (Number(rateio && rateio.qtd) > 0 && !cartao) throw new b.ErroBaixa(409, `${ident} é rateado: a baixa parcial dele é feita no MaestriaTech desktop (que refaz o rateio). Use desconto ou baixe no desktop.`);
 	if (tipo === 'R') {
 		const [comis] = await b.consultar(`SELECT COUNT(*) AS qtd FROM ${b.PRI()}.comis_pgto WHERE COD_REC = :c`, { c: tit.codigo }, t);
-		if (Number(comis && comis.qtd) > 0) throw new b.ErroBaixa(409, `${ident} tem comissão lançada: a baixa parcial dele é feita no SAX desktop (que divide a comissão). Use desconto ou baixe no desktop.`);
+		if (Number(comis && comis.qtd) > 0) throw new b.ErroBaixa(409, `${ident} tem comissão lançada: a baixa parcial dele é feita no MaestriaTech desktop (que divide a comissão). Use desconto ou baixe no desktop.`);
 	}
 	const venc = b.dataValida(vencimentoRestante) || b.dataValida(tit.vencimento) || b.agora().data;
 	const cols = (await colunas(t, tipo)).filter((c) => c !== 'CODIGO');

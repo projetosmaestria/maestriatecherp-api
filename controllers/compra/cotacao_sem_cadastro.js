@@ -470,12 +470,12 @@ async function bloqueioDoAlvo(k, item, alvo, { novo = false } = {}) {
 	if (item.tipo === 'S') {
 		if (!alvo) return 'serviço não encontrado no cadastro';
 		if (!novo && alvo.ativo === 'N') return `o serviço ${alvo.codigo} - ${alvo.descricao} está inativo`;
-		if ((k.servicos || []).some((x) => x.servico === alvo.codigo)) return `o serviço ${alvo.codigo} - ${alvo.descricao} já está nesta cotação (a cotação tem uma linha por serviço, como o SAX desktop): ajuste a quantidade e o escopo do serviço que já está nela e retire este item`;
+		if ((k.servicos || []).some((x) => x.servico === alvo.codigo)) return `o serviço ${alvo.codigo} - ${alvo.descricao} já está nesta cotação (a cotação tem uma linha por serviço, como o MaestriaTech desktop): ajuste a quantidade e o escopo do serviço que já está nela e retire este item`;
 		return '';
 	}
 	if (!alvo) return 'produto não encontrado no cadastro';
 	if (!novo && alvo.ativo === 'N') return `o produto ${alvo.codigo} - ${alvo.descricao} está inativo`;
-	if (Number(alvo.grade) > 0) return `o produto ${alvo.codigo} - ${alvo.descricao} tem grade e é cotado pelo SAX desktop`;
+	if (Number(alvo.grade) > 0) return `o produto ${alvo.codigo} - ${alvo.descricao} tem grade e é cotado pelo MaestriaTech desktop`;
 	if ((k.itens || []).some((x) => x.produto === alvo.codigo)) return `o produto ${alvo.codigo} - ${alvo.descricao} já está nesta cotação (um item por produto): ajuste a quantidade do item que já está nela e retire este`;
 	return '';
 }

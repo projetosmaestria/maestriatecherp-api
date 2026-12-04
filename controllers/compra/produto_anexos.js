@@ -80,7 +80,7 @@ const dataIso = (v) => {
 };
 // Base sem as tabelas do desktop (anexos_produto / anexos_produto_itens): avisa em vez de erro interno
 const semTabela = (erro) => !!erro && [erro, erro.original, erro.parent].some((e) => e && (e.errno === 1146 || e.code === 'ER_NO_SUCH_TABLE'));
-const SEM_TABELA = 'O banco desta empresa não tem as tabelas de anexos de produtos do SAX desktop (anexos_produto). Peça ao suporte para atualizar a estrutura do banco.';
+const SEM_TABELA = 'O banco desta empresa não tem as tabelas de anexos de produtos do MaestriaTech desktop (anexos_produto). Peça ao suporte para atualizar a estrutura do banco.';
 const tratarErro = (res, onde) => (erro) => {
 	if (erro && erro.status) return res.status(erro.status).json({ message: erro.message });
 	if (semTabela(erro)) return res.status(422).json({ message: SEM_TABELA });

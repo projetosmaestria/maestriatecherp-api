@@ -75,15 +75,15 @@ function opcoesImpressao(b = {}) {
  * nota: { tipo_impressao, origem, situacao_nfe, tem_xml }.
  */
 function motivoSemDanfe(nota) {
-	if (nota.tipo_impressao === 'PE') return 'impressão personalizada da série: imprima pelo SAX desktop';
-	if (nota.tipo_impressao === 'DS') return 'DANFSe (nota de serviço): imprima pelo SAX desktop';
+	if (nota.tipo_impressao === 'PE') return 'impressão personalizada da série: imprima pelo MaestriaTech desktop';
+	if (nota.tipo_impressao === 'DS') return 'DANFSe (nota de serviço): imprima pelo MaestriaTech desktop';
 	if (nota.tipo_impressao !== 'DN') return 'a série não imprime DANFE';
 	if (nota.origem === 'T') return 'NF-e de terceiros: o DANFE fica com quem a emitiu';
 	if (nota.situacao_nfe === 'N' || nota.situacao_nfe === 'P') return 'NF-e ainda não transmitida';
 	if (nota.situacao_nfe === 'R') return 'NF-e rejeitada';
 	if (nota.situacao_nfe === 'T') return 'NF-e aguardando o retorno da Receita';
 	if (!['A', 'C', 'D'].includes(nota.situacao_nfe)) return 'NF-e sem autorização';
-	if (!nota.tem_xml) return 'o XML autorizado não está guardado no banco (exporte-o pelo SAX desktop)';
+	if (!nota.tem_xml) return 'o XML autorizado não está guardado no banco (exporte-o pelo MaestriaTech desktop)';
 	return '';
 }
 

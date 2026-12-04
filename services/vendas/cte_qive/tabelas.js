@@ -13,8 +13,8 @@ const TIPO_PADRAO = 'tomador';
 /** CT-e já lançados no SAX (cad_nf.CHAVE_NFE com a chave do CT-e, gravada pelo faturamento do desktop). */
 const SITUACOES_SAX = {
 	todas: 'Todas',
-	fora_sax: 'Ainda não lançados no SAX',
-	no_sax: 'Já lançados no SAX',
+	fora_sax: 'Ainda não lançados no MaestriaTech',
+	no_sax: 'Já lançados no MaestriaTech',
 };
 
 /** Quem é o tomador no CT-e (ide/toma3/toma ou toma4). */

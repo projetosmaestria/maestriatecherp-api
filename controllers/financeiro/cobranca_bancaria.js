@@ -54,7 +54,7 @@ const LOG = {
 const paraLog = (c) => ({
 	banco: c.banco, ambiente: c.ambiente === 'T' ? 'Testes' : 'Produção', numero_cliente: c.numero_cliente, modalidade: c.modalidade, conta_corrente: c.conta_corrente,
 	registro: c.registro === 'M' ? 'Manual' : 'Automático', registrar_a_partir_de: c.registrar_a_partir_de, pix: c.pix === 'S' ? 'Sim' : 'Não', enviar_pdf: c.enviar_pdf === 'S' ? 'Sim' : 'Não',
-	quem_nosso_numero: c.quem_nosso_numero === 'B' ? 'Banco' : 'SAX Web', proximo_nosso_numero: c.proximo_nosso_numero, ativo: c.ativo ? 'Ativa' : 'Desligada',
+	quem_nosso_numero: c.quem_nosso_numero === 'B' ? 'Banco' : 'MaestriaTech', proximo_nosso_numero: c.proximo_nosso_numero, ativo: c.ativo ? 'Ativa' : 'Desligada',
 	certificado_origem: c.certificado_origem === 'D' ? 'O da empresa (MD-e)' : 'Próprio do convênio',
 	client_id: c.credenciais.client_id ? 'Informado' : '', certificado: c.credenciais.certificado_enviado ? `${c.credenciais.titular} (validade ${data(c.credenciais.validade)})` : '',
 });
@@ -95,7 +95,7 @@ module.exports.webhook = async (req, res) => {
 	try {
 		if (!await exigir(req, res, PERM.configurar)) return;
 		const c = await servico.convenios.ler(tipoDe(req));
-		if (!c.ativo) throw new ErroCobranca(422, 'Ative a cobrança pelo SAX Web antes de ligar o aviso de pagamento.');
+		if (!c.ativo) throw new ErroCobranca(422, 'Ative a cobrança pelo MaestriaTech antes de ligar o aviso de pagamento.');
 		res.json(await servico.conferencia.ativarWebhook(c, cnpjEmpresa()));
 	} catch (e) { responderErro(res, e, 'cadastrar o aviso de pagamento no banco'); }
 };
@@ -186,7 +186,7 @@ module.exports.prorrogar = async (req, res) => {
 			if (!tit) throw new ErroCobranca(404, 'Título não encontrado.');
 			if (n(tit.pago) > 0) throw new ErroCobranca(409, 'O título já está baixado.');
 			const boleto = await servico.registro.boletoAtual(t, codigo);
-			if (!boleto || boleto.SITUACAO !== 'REGISTRADO') throw new ErroCobranca(409, 'O título não tem boleto registrado no banco pelo SAX Web.');
+			if (!boleto || boleto.SITUACAO !== 'REGISTRADO') throw new ErroCobranca(409, 'O título não tem boleto registrado no banco pelo MaestriaTech.');
 			await b.executar(`UPDATE ${T.receber()} SET VENCIMENTO = :v WHERE CODIGO = :c`, { v: vencimento, c: codigo }, t);
 			return tit;
 		});

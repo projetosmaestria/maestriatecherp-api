@@ -160,7 +160,7 @@ module.exports.read = async function (req, res) {
   }
 };
 
-const GRAVACAO_FECHADA = 'Os cheques recebidos são cadastrados na baixa do recebimento (Financeiro > Recebimentos > Baixar) e o depósito, a devolução e a exclusão são feitos no SAX desktop.';
+const GRAVACAO_FECHADA = 'Os cheques recebidos são cadastrados na baixa do recebimento (Financeiro > Recebimentos > Baixar) e o depósito, a devolução e a exclusão são feitos no MaestriaTech desktop.';
 
 /*
  * Gravação fechada: cheques recebidos (financeiro.cheques) só são gravados pela baixa de títulos a receber (serviço único services/financeiro/baixa/,

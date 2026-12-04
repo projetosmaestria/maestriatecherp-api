@@ -57,10 +57,10 @@ async function analisar(linhas, tr = null) {
 		const r = { ...l, erros: [...l.erros], avisos: [...l.avisos] };
 		if (importados.has(l.pedido)) r.erros.push(`pedido já importado na planilha ${importados.get(l.pedido)}`);
 		const s = servicos.get(l.servico);
-		if (!s) r.erros.push(`serviço "${l.servico}" não encontrado no SAX (cadastre o serviço com essa aplicação)`);
+		if (!s) r.erros.push(`serviço "${l.servico}" não encontrado no MaestriaTech (cadastre o serviço com essa aplicação)`);
 		r.servico_sax = s ? Number(s.codigo) : 0;
 		r.servico_nome = s ? s.nome : '';
-		if (l.cliente && !clientes.get(l.cliente)) r.erros.push(`cliente ${l.cliente} (nova filial) não encontrado no SAX`);
+		if (l.cliente && !clientes.get(l.cliente)) r.erros.push(`cliente ${l.cliente} (nova filial) não encontrado no MaestriaTech`);
 		else if (clienteSugerido && l.cliente && l.cliente !== primeiro.cliente) r.avisos.push(`cliente ${l.cliente} diferente da primeira linha: a planilha é faturada para um cliente só`);
 		r.centro_custo_id = l.centro_custo ? centros.get(l.centro_custo) || 0 : 0;
 		if (l.centro_custo && !r.centro_custo_id) r.avisos.push(`centro de custo "${l.centro_custo}" não encontrado`);

@@ -33,7 +33,7 @@ const USOS = [
 	{ nome: 'grade(s)', sql: 'SELECT GARANTIA_ID codigo, COUNT(*) qtd FROM grades WHERE GARANTIA_ID IN (:codigos) GROUP BY GARANTIA_ID' },
 ];
 const TABELA_AUSENTE = ['ER_NO_SUCH_TABLE', 'ER_BAD_FIELD_ERROR', 'ER_BAD_DB_ERROR'];
-const SEM_TABELA = 'O banco desta empresa não tem o cadastro de garantias. Atualize o banco pelo SAX desktop e tente de novo.';
+const SEM_TABELA = 'O banco desta empresa não tem o cadastro de garantias. Atualize o banco pelo MaestriaTech desktop e tente de novo.';
 
 const ORDENACOES = { codigo: 'codigo', descricao: 'descricao' };
 

@@ -30,7 +30,7 @@ const { compilar, ErroFiltro } = require('../../utils/filtro_avancado');
  *   POST /xkeychat/mensagem                         mensagem (com anexos) para vários clientes               1032.03
  */
 
-const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Configurações &gt; 1032 - XKEYchat';
+const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Configurações &gt; 1032 - MaestriaTech Chat';
 const PERMISSOES = {
     consultar: { codigos: ['1032.01', '1032.02', '1014.01', '315.01'], funcao: 'Consultar envios (1032.01)' },
     configurar: { codigos: ['1032.02', '1014.03', '315.03'], funcao: 'Configurar a integração (1032.02)' },
@@ -63,7 +63,7 @@ async function empresaLiberada(req, id) {
     return !!e;
 }
 function erroInterno(res, onde, erro, mensagem) {
-    console.error(`Erro em xkeychat.${onde}:`, erro);
+    console.error(`Erro em MaestriaTech Chat.${onde}:`, erro);
     if (!res.headersSent) res.status(500).json({ message: mensagem });
 }
 const lerIds = (body) => [...new Set((Array.isArray(body && body.ids) ? body.ids : String((body && body.ids) || '').split(',')).map(n).filter(Boolean))];
@@ -104,21 +104,21 @@ async function paraTela(req, empresaId) {
 }
 
 const LOG = {
-    tabela: 'integracao_helena', entidade: 'Integração XKEYchat',
+    tabela: 'integracao_helena', entidade: 'Integração MaestriaTech Chat',
     rotulos: { ativo: 'Integração ativa', url: 'Endereço da API', token: 'Token de acesso', canal: 'Canal padrão', nome_contato: 'Nome do contato' },
 };
 const paraLog = (t, tokenTrocado) => (t ? { ativo: t.ativo, url: t.url, token: tokenTrocado ? 'alterado' : (t.possui_token ? 'configurado' : ''), canal: t.canal || '', nome_contato: t.nome_contato || '' } : null);
 
 module.exports.obter = async function (req, res) {
     try {
-        if (!await pode(req, 'consultar')) return semPermissao(res, 'consultar a integração com o XKEYchat', 'consultar');
+        if (!await pode(req, 'consultar')) return semPermissao(res, 'consultar a integração com o MaestriaTech Chat', 'consultar');
         if (!await empresaLiberada(req, req.params.id)) return res.status(404).json({ message: NAO_LIBERADA });
         res.json(await paraTela(req, req.params.id));
-    } catch (erro) { erroInterno(res, 'obter', erro, 'Erro ao consultar a integração com o XKEYchat.'); }
+    } catch (erro) { erroInterno(res, 'obter', erro, 'Erro ao consultar a integração com o MaestriaTech Chat.'); }
 };
 
 module.exports.salvar = async function (req, res) {
-    if (!await pode(req, 'configurar')) return semPermissao(res, 'alterar a integração com o XKEYchat', 'configurar');
+    if (!await pode(req, 'configurar')) return semPermissao(res, 'alterar a integração com o MaestriaTech Chat', 'configurar');
     const empresaId = req.params.id;
     try {
         if (!await empresaLiberada(req, empresaId)) return res.status(404).json({ message: NAO_LIBERADA });
@@ -145,12 +145,12 @@ module.exports.salvar = async function (req, res) {
         }
         const depois = await paraTela(req, empresaId);
         await auditoria.registrar(req, { ...LOG, registroId: Number(empresaId), acao: antes.configurado ? 'A' : 'I', antes: paraLog(antes.configurado ? antes : null), depois: paraLog(depois, !!token), descricao: `empresa ${empresaId}` });
-        res.json({ message: 'Integração com o XKEYchat gravada.', ...depois });
-    } catch (erro) { erroInterno(res, 'salvar', erro, 'Erro ao gravar a integração com o XKEYchat.'); }
+        res.json({ message: 'Integração com o MaestriaTech Chat gravada.', ...depois });
+    } catch (erro) { erroInterno(res, 'salvar', erro, 'Erro ao gravar a integração com o MaestriaTech Chat.'); }
 };
 
 module.exports.testar = async function (req, res) {
-    if (!await pode(req, 'configurar')) return semPermissao(res, 'testar a integração com o XKEYchat', 'configurar');
+    if (!await pode(req, 'configurar')) return semPermissao(res, 'testar a integração com o MaestriaTech Chat', 'configurar');
     try {
         if (!await empresaLiberada(req, req.params.id)) return res.status(404).json({ message: NAO_LIBERADA });
         const b = req.body || {};
@@ -160,11 +160,11 @@ module.exports.testar = async function (req, res) {
             token: texto(b.token).replace(/^Bearer\s+/i, '') || (gravada && gravada.token) || '',
         };
         if (!conf.token) return res.status(422).json({ message: 'Informe o token de acesso para testar.' });
-        if (!xkeychat.chamadaPermitida(conf.url)) return res.status(409).json({ message: 'As chamadas ao XKEYchat estão desligadas neste servidor (XKEYCHAT_LIBERADO). Fale com o suporte da Xkey.' });
+        if (!xkeychat.chamadaPermitida(conf.url)) return res.status(409).json({ message: 'As chamadas ao MaestriaTech Chat estão desligadas neste servidor (XKEYCHAT_LIBERADO). Fale com o suporte da Xkey.' });
         const r = await xkeychat.testarConexao(conf);
-        if (!r.ok) return res.status(422).json({ message: `Não foi possível falar com o XKEYchat: ${r.erro}`, ok: false });
+        if (!r.ok) return res.status(422).json({ message: `Não foi possível falar com o MaestriaTech Chat: ${r.erro}`, ok: false });
         res.json({ ok: true, message: `Conexão certa: ${r.canais} canal(is) de WhatsApp na conta.`, canais: r.canais });
-    } catch (erro) { erroInterno(res, 'testar', erro, 'Erro ao testar a integração com o XKEYchat.'); }
+    } catch (erro) { erroInterno(res, 'testar', erro, 'Erro ao testar a integração com o MaestriaTech Chat.'); }
 };
 
 const cacheCadastros = bancoEmpresa.porEmpresa(() => new Map());
@@ -187,7 +187,7 @@ module.exports.cadastros = async function (req, res) {
         res.json({ data: dados });
     } catch (erro) {
         if (erro instanceof xkeychat.ErroXkeychat) return res.status(erro.desligado ? 409 : 502).json({ message: erro.message, data: [] });
-        erroInterno(res, 'cadastros', erro, 'Erro ao consultar o XKEYchat.');
+        erroInterno(res, 'cadastros', erro, 'Erro ao consultar o MaestriaTech Chat.');
     }
 };
 
@@ -204,7 +204,7 @@ module.exports.ativo = async function (req, res) {
             WHERE x.ATIVO = 'S' AND IFNULL(x.TOKEN, '') <> '' ${await filiais.condicao(req, 'x.EMPRESA_ID')}`);
         // empresas: só os códigos (formato usado pelas telas); empresas_nomes: código e nome para as listas de escolha
         res.json({ ativo: linhas.length > 0, empresas: linhas.map((l) => n(l.e)), empresas_nomes: linhas.map((l) => ({ codigo: n(l.e), nome: l.nome || '' })) });
-    } catch (erro) { erroInterno(res, 'ativo', erro, 'Erro ao consultar o XKEYchat.'); }
+    } catch (erro) { erroInterno(res, 'ativo', erro, 'Erro ao consultar o MaestriaTech Chat.'); }
 };
 
 // ------------------------------------------------------------------------------------------------ envios
@@ -287,11 +287,11 @@ module.exports.ErroAvancado = ErroAvancado;
 
 module.exports.envios = async function (req, res) {
     try {
-        if (!await pode(req, 'consultar')) return semPermissao(res, 'consultar os envios do XKEYchat', 'consultar');
+        if (!await pode(req, 'consultar')) return semPermissao(res, 'consultar os envios do MaestriaTech Chat', 'consultar');
         res.json(await consultarEnvios(req));
     } catch (erro) {
         if (erro instanceof ErroAvancado) return res.status(422).json({ message: erro.message, erros: [erro.message] });
-        erroInterno(res, 'envios', erro, 'Erro ao consultar os envios do XKEYchat.');
+        erroInterno(res, 'envios', erro, 'Erro ao consultar os envios do MaestriaTech Chat.');
     }
 };
 
@@ -304,7 +304,7 @@ module.exports.filtros = async function (req, res) {
 
 module.exports.envio = async function (req, res) {
     try {
-        if (!await pode(req, 'consultar')) return semPermissao(res, 'consultar os envios do XKEYchat', 'consultar');
+        if (!await pode(req, 'consultar')) return semPermissao(res, 'consultar os envios do MaestriaTech Chat', 'consultar');
         const [l] = await consultar(`SELECT x.*, ${dataHora('x.DATA_CADASTRO')} cadastro, ${dataHora('x.DATA_ENVIO')} envio, ${dataHora('x.DATA_SITUACAO')} situacao_em
             FROM ${P()}_principal.xkeychat_envio x WHERE x.ID = :id ${await filiais.condicao(req, 'x.EMPRESA_ID')}`, { id: n(req.params.id) });
         if (!l) return res.status(404).json({ message: 'Envio não encontrado.' });
@@ -326,7 +326,7 @@ async function idsLiberados(req, ids) {
 }
 
 module.exports.reenviar = async function (req, res) {
-    if (!await pode(req, 'reenviar')) return semPermissao(res, 'reenviar mensagens do XKEYchat', 'reenviar');
+    if (!await pode(req, 'reenviar')) return semPermissao(res, 'reenviar mensagens do MaestriaTech Chat', 'reenviar');
     try {
         const ids = lerIds(req.body);
         if (!ids.length) return res.status(422).json({ message: 'Escolha os envios a reenviar.' });
@@ -336,14 +336,14 @@ module.exports.reenviar = async function (req, res) {
         if (r.invalidos) {
             return res.status(409).json({ message: `Nenhum envio voltou para a fila: só os com falha ou cancelados podem ser reenviados. Desmarque: ${r.invalidos.map((i) => `${i.id} (${i.motivo})`).join(', ')}.`, invalidos: r.invalidos });
         }
-        await auditoria.logDesktop(req, '5', `XKEYCHAT: ENVIOS REENVIADOS PELO SAX WEB: ${ids.join(',')}`.slice(0, 1000));
+        await auditoria.logDesktop(req, '5', `MaestriaTech Chat: ENVIOS REENVIADOS PELO MaestriaTech: ${ids.join(',')}`.slice(0, 1000));
         fila.processarAgora(ids);
         res.json({ message: `${ids.length} envio(s) de volta na fila.`, reenviados: r.reenviados });
     } catch (erro) { erroInterno(res, 'reenviar', erro, 'Erro ao reenviar.'); }
 };
 
 module.exports.cancelar = async function (req, res) {
-    if (!await pode(req, 'reenviar')) return semPermissao(res, 'cancelar envios do XKEYchat', 'reenviar');
+    if (!await pode(req, 'reenviar')) return semPermissao(res, 'cancelar envios do MaestriaTech Chat', 'reenviar');
     try {
         const ids = lerIds(req.body);
         if (!ids.length) return res.status(422).json({ message: 'Escolha os envios a cancelar.' });
@@ -353,21 +353,21 @@ module.exports.cancelar = async function (req, res) {
         if (r.invalidos) {
             return res.status(409).json({ message: `Nenhum envio foi cancelado: só os que ainda estão na fila podem ser cancelados. Desmarque: ${r.invalidos.map((i) => `${i.id} (${i.motivo})`).join(', ')}.`, invalidos: r.invalidos });
         }
-        await auditoria.logDesktop(req, '5', `XKEYCHAT: ENVIOS CANCELADOS PELO SAX WEB: ${ids.join(',')}`.slice(0, 1000));
+        await auditoria.logDesktop(req, '5', `MaestriaTech Chat: ENVIOS CANCELADOS PELO MaestriaTech: ${ids.join(',')}`.slice(0, 1000));
         res.json({ message: `${ids.length} envio(s) cancelado(s).`, cancelados: r.cancelados });
     } catch (erro) { erroInterno(res, 'cancelar', erro, 'Erro ao cancelar.'); }
 };
 
 module.exports.situacao = async function (req, res) {
     try {
-        if (!await pode(req, 'consultar')) return semPermissao(res, 'consultar os envios do XKEYchat', 'consultar');
+        if (!await pode(req, 'consultar')) return semPermissao(res, 'consultar os envios do MaestriaTech Chat', 'consultar');
         const [ok] = await idsLiberados(req, [n(req.params.id)]);
         if (!ok) return res.status(404).json({ message: 'Envio não encontrado.' });
         const r = await fila.consultarSituacao(ok);
         res.json({ ...r, situacao_nome: fila.NOMES_SITUACAO[r.situacao] || r.situacao || '' });
     } catch (erro) {
         if (erro instanceof xkeychat.ErroXkeychat) return res.status(502).json({ message: erro.message });
-        erroInterno(res, 'situacao', erro, 'Erro ao consultar a situação no XKEYchat.');
+        erroInterno(res, 'situacao', erro, 'Erro ao consultar a situação no MaestriaTech Chat.');
     }
 };
 
@@ -381,12 +381,12 @@ const LIMITE_MENSAGEM = 500;
  * usada pelos aniversariantes. Variáveis no texto: {nome}, {apelido}, {primeiro_nome}.
  */
 module.exports.mensagem = async function (req, res) {
-    if (!await pode(req, 'enviar')) return semPermissao(res, 'enviar mensagens pelo XKEYchat', 'enviar');
+    if (!await pode(req, 'enviar')) return semPermissao(res, 'enviar mensagens pelo MaestriaTech Chat', 'enviar');
     try {
         const b = req.body || {};
         const empresa = n(b.empresa);
         if (!empresa || !(await filiais.liberada(req, empresa))) return res.status(422).json({ message: 'Escolha a empresa que envia a mensagem.' });
-        if (!(await xkeychat.ativo(empresa))) return res.status(409).json({ message: 'O XKEYchat não está ativo para esta empresa (Parâmetros > Integrações > XKEYchat).' });
+        if (!(await xkeychat.ativo(empresa))) return res.status(409).json({ message: 'O MaestriaTech Chat não está ativo para esta empresa (Parâmetros > Integrações > MaestriaTech Chat).' });
         const clientes = [...new Set((Array.isArray(b.clientes) ? b.clientes : []).map((c) => n(helper.verificarDecodificarPk(c))).filter(Boolean))];
         if (!clientes.length) return res.status(422).json({ message: 'Escolha os clientes.' });
         if (clientes.length > LIMITE_MENSAGEM) return res.status(422).json({ message: `Envie para até ${LIMITE_MENSAGEM} clientes por vez.` });
@@ -419,7 +419,7 @@ module.exports.mensagem = async function (req, res) {
         const naFila = new Set(r.filter((x) => x.situacao === 'PENDENTE').map((x) => lista[x.indice].clienteId)).size;
         const falhas = r.filter((x) => x.situacao !== 'PENDENTE').map((x) => ({ cliente: lista[x.indice].clienteId, destinatario: lista[x.indice].destinatario, motivo: x.motivo, situacao: x.situacao }));
         const semCadastro = clientes.filter((c) => !linhas.some((l) => n(l.codigo) === c));
-        await auditoria.logDesktop(req, '5', `XKEYCHAT: MENSAGEM PARA ${clientes.length} CLIENTE(S) PELO SAX WEB (${naFila} NA FILA)`.slice(0, 1000));
+        await auditoria.logDesktop(req, '5', `MaestriaTech Chat: MENSAGEM PARA ${clientes.length} CLIENTE(S) PELO MaestriaTech (${naFila} NA FILA)`.slice(0, 1000));
         res.status(naFila ? 200 : 422).json({
             message: `${naFila} cliente(s) na fila de envio.${falhas.length ? ` ${new Set(falhas.map((f) => f.cliente)).size} não receberão (veja o motivo).` : ''}`,
             na_fila: naFila, falhas: [...falhas, ...semCadastro.map((c) => ({ cliente: c, motivo: 'Cliente não encontrado.' }))],

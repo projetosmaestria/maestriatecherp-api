@@ -166,8 +166,8 @@ async function responderComUsuario(req, res, usuario, empresaReq, extra = {}) {
 /* ---------- Login pelo usuário da Xkey (saxwebv2) ---------- */
 
 const ESCOLHA_XKEY = 'escolha_xkey';
-const MSG_SEM_VINCULO = 'Seu usuário da Xkey ainda não está vinculado a um colaborador com acesso ao SAX Web. Use "Acesso por usuário e senha" ou peça a um supervisor para fazer o vínculo no Cadastro de colaboradores.';
-const MSG_BLOQUEADO = 'O colaborador vinculado ao seu usuário da Xkey está bloqueado, inativo ou sem acesso ao sistema no cadastro de colaboradores. Procure um supervisor.';
+const MSG_SEM_VINCULO = 'Seu usuário da MaestriaTech ainda não está vinculado a um colaborador com acesso ao MaestriaTech. Use "Acesso por usuário e senha" ou peça a um supervisor para fazer o vínculo no Cadastro de colaboradores.';
+const MSG_BLOQUEADO = 'O colaborador vinculado ao seu usuário da MaestriaTech está bloqueado, inativo ou sem acesso ao sistema no cadastro de colaboradores. Procure um supervisor.';
 const MSG_EXPIROU = 'A escolha da empresa expirou. Entre de novo com o seu e-mail e senha.';
 const MSG_PROPRIO = 'Esta empresa tem servidor próprio: entre por usuário e senha.';
 
@@ -175,7 +175,7 @@ const recusa = (res, status, mensagem, extra = {}) => res.status(status).json({ 
 
 function erroLogin(res, erro, onde) {
     if (erro.status) return recusa(res, erro.status, erro.message, erro.restrito ? { restrito: true } : {});
-    console.error(`[Login Xkey] ${onde}:`, erro.message || erro);
+    console.error(`[Login MaestriaTech] ${onde}:`, erro.message || erro);
     return recusa(res, 503, 'Não foi possível entrar agora. Tente novamente em instantes.');
 }
 

@@ -486,7 +486,7 @@ async function mudarSituacao(req, res, nome) {
 			data_pedido: dataBr(antes.data_pedido), data_aprovacao: dataBr(antes.data_aprovacao), data_cancelamento: dataBr(antes.data_cancelamento),
 		},
 		depois: { data_pedido: dataBr(antes.data_pedido), data_aprovacao: dataBr(antes.data_aprovacao), data_cancelamento: dataBr(antes.data_cancelamento), ...depois },
-		descricao: `nº ${codigo} ${acao.feito} pelo SAX Web${avisoSupervisor}`,
+		descricao: `nº ${codigo} ${acao.feito} pelo MaestriaTech${avisoSupervisor}`,
 	});
 	// Nome depois da ação (aprovado vira pedido; estornado volta a orçamento/OS), com a concordância de "ordem de serviço"
 	const nomeDepois = entidade({ ...antes, situacao: acao.para }).replace(' de venda', '');
@@ -537,7 +537,7 @@ async function trocarStatus(req, codigo, status, { verificarAcesso = true, apeli
 		// Linha do "Log de status" pela rotina única (services/vendas/status_pedido.js): novo, anterior e origem
 		await statusPedido.registrar(transaction, {
 			codigo, de: Number(r.status) || 0, para: status, descricaoPara: novo.descricao, apelido: quem.apelido,
-			computador: req.computadorAuditoria || 'SAX Web', origem: origem || 'alterado pelo usuário',
+			computador: req.computadorAuditoria || 'MaestriaTech', origem: origem || 'alterado pelo usuário',
 		});
 		return { status: 200 };
 	});
@@ -632,7 +632,7 @@ module.exports.excluir = async function (req, res) {
 				const tabela = (String(erro.parent.sqlMessage || '').match(/`[^`]+`\.`([^`]+)`, CONSTRAINT/) || [])[1] || 'outro cadastro';
 				return res.status(409).json({
 					message: codigos.length > 1 ? 'Nenhum registro foi excluído.' : 'O registro não foi excluído.',
-					bloqueados: [{ codigo: codigos.join(', '), motivo: `está ligado a ${tabela} no SAX desktop` }],
+					bloqueados: [{ codigo: codigos.join(', '), motivo: `está ligado a ${tabela} no MaestriaTech desktop` }],
 				});
 			}
 			throw erro;

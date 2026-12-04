@@ -36,7 +36,7 @@ const bancoEmpresa = require('../../utils/banco_empresa');
 
 // Cadastros > Colaboradores > Permissões de Acesso > Aba Venda e Faturamento > Configurações > 433 - Integrações SAX
 const PERMISSAO_CONSULTAR = '433.87';
-const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Configurações &gt; 433 - Integrações SAX';
+const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Configurações &gt; 433 - Integrações MaestriaTech';
 
 const P = () => bancoEmpresa.prefixo();
 const FIN = () => `${P()}_financeiro`;
@@ -50,7 +50,7 @@ const consultar = (sql, replacements) => db_principal.query(sql, { type: QueryTy
 
 function semPermissao(res) {
     return res.status(403).json({
-        message: `Você não tem permissão para consultar a conciliação de cartões.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_PERMISSAO} &gt; Marcar Conciliar Dados XKEY Conciliação (${PERMISSAO_CONSULTAR})</small>`,
+        message: `Você não tem permissão para consultar a conciliação de cartões.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_PERMISSAO} &gt; Marcar Conciliar Dados MaestriaTech Conciliação (${PERMISSAO_CONSULTAR})</small>`,
     });
 }
 
@@ -235,7 +235,7 @@ async function validarVinculo(req, res) {
         return res.status(403).json({ message: 'Esta empresa não tem a integração com a Conciliadora ativa ou não está liberada para você.' }), null;
     }
     if (!(await vinculoManual.existeTabela())) {
-        return res.status(409).json({ message: 'Esta base ainda não tem a tabela de vínculo manual da Conciliadora. Atualize o SAX desktop.' }), null;
+        return res.status(409).json({ message: 'Esta base ainda não tem a tabela de vínculo manual da Conciliadora. Atualize o MaestriaTech desktop.' }), null;
     }
     const previas = previasComPagamento(empresa, id);
     if (!previas.length) return res.status(409).json({ message: 'A prévia deste período não está mais guardada. Clique em "Consultar de novo" e tente outra vez.' }), null;
@@ -345,7 +345,7 @@ module.exports.desvincular = async function (req, res) {
 
 // Estorno: as duas permissões que o desktop confere (Integrações SAX e Movimento de cartões > Conciliar)
 const PERMISSOES_ESTORNO = [
-    ['433.88', 'Aba Venda e Faturamento &gt; Configurações &gt; 433 - Integrações SAX', 'Estornar Dados XKEY Conciliação'],
+    ['433.88', 'Aba Venda e Faturamento &gt; Configurações &gt; 433 - Integrações MaestriaTech', 'Estornar Dados MaestriaTech Conciliação'],
     ['158.03', 'Aba Financeiro &gt; Movimentação &gt; Movimento de cartões &gt; 158 - Conciliar', 'Estornar'],
 ];
 const CAMINHO_BASE = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; ';
@@ -505,7 +505,7 @@ const LOG_AJUSTES = {
 
 function semPermissaoLancar(res) {
     return res.status(403).json({
-        message: `Você não tem permissão para lançar os ajustes da adquirente como despesa.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_PERMISSAO} &gt; Marcar Conciliar Dados XKEY Conciliação (${PERMISSAO_CONSULTAR})</small>`,
+        message: `Você não tem permissão para lançar os ajustes da adquirente como despesa.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_PERMISSAO} &gt; Marcar Conciliar Dados MaestriaTech Conciliação (${PERMISSAO_CONSULTAR})</small>`,
     });
 }
 

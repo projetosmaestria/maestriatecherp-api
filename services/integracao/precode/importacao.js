@@ -83,9 +83,9 @@ async function consultar(filial, codigo, tipoBusca, ctx, api, tr = null) {
 	const avisos = [];
 	if (!p.titulo) problemas.push('A Precode não informou o título do produto.');
 	if (!p.ncm) problemas.push(`A Precode não informou um NCM válido (${regras.texto(json.produto && json.produto.NCM) || 'vazio'}).`);
-	else if (!mapa.ncm) problemas.push(`O NCM ${p.ncm} não está cadastrado no SAX: cadastre-o (Tributações > NCM) e consulte de novo.`);
+	else if (!mapa.ncm) problemas.push(`O NCM ${p.ncm} não está cadastrado no MaestriaTech: cadastre-o (Tributações > NCM) e consulte de novo.`);
 	if (!p.subcategoria) problemas.push('A Precode não informou a subcategoria, que vira o grupo do produto no SAX.');
-	mapa.caracs.filter((c) => !c.codigo).forEach((c) => problemas.push(`A característica de grade "${c.tipo}" não existe no SAX: cadastre-a (Produtos > Características de grade) e consulte de novo.`));
+	mapa.caracs.filter((c) => !c.codigo).forEach((c) => problemas.push(`A característica de grade "${c.tipo}" não existe no MaestriaTech: cadastre-a (Produtos > Características de grade) e consulte de novo.`));
 	if (classe.tipo === 'grade' && p.atributos.some((a) => !a.nome_x && !a.nome_y)) problemas.push('Há variações sem valor de grade na Precode.');
 
 	const skuProduto = classe.tipo === 'produto' ? (p.atributos[0] && p.atributos[0].sku) || p.codigo_agrupador : '';
@@ -97,7 +97,7 @@ async function consultar(filial, codigo, tipoBusca, ctx, api, tr = null) {
 		fotos: a.fotos.length, produto_existente: ja.get(cima(a.sku)) || 0,
 	})) : [];
 	const existentes = classe.tipo === 'produto' ? (ja.get(cima(skuProduto)) ? [ja.get(cima(skuProduto))] : []) : variacoes.filter((v) => v.produto_existente).map((v) => v.produto_existente);
-	if (existentes.length) problemas.push(`Já cadastrado no SAX: produto(s) ${[...new Set(existentes)].slice(0, 10).join(', ')} com o mesmo SKU.`);
+	if (existentes.length) problemas.push(`Já cadastrado no MaestriaTech: produto(s) ${[...new Set(existentes)].slice(0, 10).join(', ')} com o mesmo SKU.`);
 	if (p.atributos.length > 1 && classe.tipo === 'grade' && new Set(variacoes.map((v) => mapa.caracs.map((c) => cima(v.valores[c.tipo])).join('|'))).size !== variacoes.length) {
 		problemas.push('A Precode tem variações com os mesmos valores de grade.');
 	}

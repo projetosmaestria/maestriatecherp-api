@@ -691,7 +691,7 @@ async function gerar(ordem, escopoPedido = {}, opcoes = {}) {
 		return await principal.transaction(async (transaction) => {
 			const db = banco(transaction);
 			const [trava] = await db.consultar('SELECT GET_LOCK(:nome, 5) ok', { nome: chave });
-			if (!trava || n(trava.ok) !== 1) throw new ErroGeracao('bloqueado', `Já há uma geração do movimento de ${o.ano} da empresa ${o.filial} em andamento (em outra sessão ou no SAX desktop). Tente de novo quando ela terminar.`);
+			if (!trava || n(trava.ok) !== 1) throw new ErroGeracao('bloqueado', `Já há uma geração do movimento de ${o.ano} da empresa ${o.filial} em andamento (em outra sessão ou no MaestriaTech desktop). Tente de novo quando ela terminar.`);
 			try {
 				return await executarGeracao(transaction);
 			} finally {

@@ -37,7 +37,7 @@ async function usosDoBanco(def) {
 /** Confere se o banco tem a tabela do cadastro (422 com o aviso para atualizar o desktop). */
 async function conferirTabela(def) {
 	const tabelas = await tabelasDoBanco();
-	if (!tabelas.has(`principal.${def.tabelaLog}`)) throw regras.erro(422, `Este banco ainda não tem o cadastro de ${def.plural} do Xkey Marketplace. Atualize o SAX desktop e abra a tela de novo.`);
+	if (!tabelas.has(`principal.${def.tabelaLog}`)) throw regras.erro(422, `Este banco ainda não tem o cadastro de ${def.plural} do MaestriaTech Marketplace. Atualize o MaestriaTech desktop e abra a tela de novo.`);
 }
 
 const selecaoUsos = (usos) => usos.map((u) => `, ${u.sql} AS uso_${u.chave}`).join('');

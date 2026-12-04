@@ -87,7 +87,7 @@ function desenharBoleto(doc, b) {
 
 	// ---- Recibo do pagador
 	let y = pt(10);
-	doc.font('Helvetica').fontSize(7).fillColor('#555').text('2ª via emitida pelo SAX Web', x, y, { width: largura, align: 'right' });
+	doc.font('Helvetica').fontSize(7).fillColor('#555').text('2ª via emitida pelo MaestriaTech', x, y, { width: largura, align: 'right' });
 	y = cabecalhoBanco(doc, x, y + 6, largura, banco, 'Recibo do Pagador');
 	const h = pt(8.5);
 	const c1 = largura * 0.5;
@@ -163,7 +163,7 @@ function desenharBoleto(doc, b) {
 /** Gera o PDF (Buffer) com um boleto por página. */
 function gerar(boletos, { titulo = 'Boleto' } = {}) {
 	return new Promise((resolve, reject) => {
-		const doc = new PDFDocument({ size: 'A4', margin: 0, autoFirstPage: false, info: { Title: titulo, Producer: 'SAX Web' } });
+		const doc = new PDFDocument({ size: 'A4', margin: 0, autoFirstPage: false, info: { Title: titulo, Producer: 'MaestriaTech' } });
 		const partes = [];
 		doc.on('data', (p) => partes.push(p));
 		doc.on('end', () => resolve(Buffer.concat(partes)));

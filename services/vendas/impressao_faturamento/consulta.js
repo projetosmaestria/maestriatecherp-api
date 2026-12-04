@@ -128,7 +128,7 @@ function resumo(l, modo, xmls) {
 		total: r2(l.TOTAL_NF), impresso: l.IMPRESSO === 'S', texto_impresso: l.IMPRESSO === 'S' ? 'Sim' : 'Não',
 		situacao_nfe: l.SITUACAO_NFE || '', texto_situacao_nfe: l.TIPO_IMPR === 'DN' ? (t.SITUACOES_NFE[l.SITUACAO_NFE] || '') : '',
 		tipo_impressao: l.TIPO_IMPR, imprime: !motivo, motivo,
-		texto_impressao: motivo ? `No SAX desktop: ${motivo}` : 'DANFE',
+		texto_impressao: motivo ? `No MaestriaTech desktop: ${motivo}` : 'DANFE',
 	};
 }
 

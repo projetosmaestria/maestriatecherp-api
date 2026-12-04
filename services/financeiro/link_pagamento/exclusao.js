@@ -30,7 +30,7 @@ async function conferirAntesDeExcluir(link) {
 		if (link.pix && !r.consultado && r.cobranca && r.cobranca.status === 'ATIVA') {
 			const expira = r.cobranca.expira_em ? new Date(r.cobranca.expira_em.replace(' ', 'T')) : null;
 			if (!expira || expira > new Date()) {
-				throw new ErroLink(409, `Este PIX ainda pode ser pago${expira ? ` até ${b.dataBr(r.cobranca.expira_em)} ${r.cobranca.expira_em.slice(11, 16)}` : ''} e a situação não pôde ser conferida no Sicredi agora. Aguarde a expiração ou exclua pelo SAX desktop.`);
+				throw new ErroLink(409, `Este PIX ainda pode ser pago${expira ? ` até ${b.dataBr(r.cobranca.expira_em)} ${r.cobranca.expira_em.slice(11, 16)}` : ''} e a situação não pôde ser conferida no Sicredi agora. Aguarde a expiração ou exclua pelo MaestriaTech desktop.`);
 			}
 		}
 	} catch (erro) {
@@ -100,7 +100,7 @@ async function enviar(link, celular, { clienteId = null, destinatario = '', usua
 	if (!telefone) throw new ErroLink(422, 'Cliente sem telefone celular válido no cadastro.');
 	const texto = textoDoLink(link);
 	if (!texto) throw new ErroLink(409, 'O link não tem endereço nem Pix Copia e Cola para enviar.');
-	if (!(await xkeychat.ativo(link.empresa_id))) throw new ErroLink(409, 'O XKEYchat não está ativo para a empresa do link (Parâmetros > Integrações > XKEYchat).');
+	if (!(await xkeychat.ativo(link.empresa_id))) throw new ErroLink(409, 'O MaestriaTech Chat não está ativo para a empresa do link (Parâmetros > Integrações > MaestriaTech Chat).');
 	const [r] = await fila.enfileirar([{
 		empresaId: link.empresa_id, origem: 'link_pagamento', registroTabela: 'link_pagamento', registroId: link.id, clienteId, destinatario, telefone, texto,
 	}], { usuarioId });

@@ -26,7 +26,7 @@ async function sessaoDoUsuario(req, sessaoId, t = null) {
 
 /** Abre a transação e confere a trava da sessão (chave + usuário). */
 async function comTrava(req, sessaoId, corpo, fn) {
-	await c.exigirPermissao(req, '019.35', 'separar e conferir pedidos com leitor no SAX Separação');
+	await c.exigirPermissao(req, '019.35', 'separar e conferir pedidos com leitor no MaestriaTech Separação');
 	c.marcarOrigem(req);
 	const id = c.inteiro(sessaoId);
 	const t = await c.transacao();
@@ -64,7 +64,7 @@ function sinal(req, sessaoId, corpo = {}) {
  * pode esvaziar depois da gravação), desde que a sessão seja do usuário.
  */
 async function ocorrencias(req, sessaoId, corpo = {}) {
-	await c.exigirPermissao(req, '019.35', 'separar e conferir pedidos com leitor no SAX Separação');
+	await c.exigirPermissao(req, '019.35', 'separar e conferir pedidos com leitor no MaestriaTech Separação');
 	const id = c.inteiro(sessaoId);
 	const s = await sessaoDoUsuario(req, id);
 	const lista = Array.isArray(corpo) ? corpo : (Array.isArray(corpo.ocorrencias) ? corpo.ocorrencias : []);
@@ -96,7 +96,7 @@ async function ocorrencias(req, sessaoId, corpo = {}) {
  * "código não encontrado". 404 nao_encontrado.
  */
 async function codigo(req, sessaoId, codigoLido) {
-	await c.exigirPermissao(req, '019.35', 'separar e conferir pedidos com leitor no SAX Separação');
+	await c.exigirPermissao(req, '019.35', 'separar e conferir pedidos com leitor no MaestriaTech Separação');
 	const s = await sessaoDoUsuario(req, c.inteiro(sessaoId));
 	const cod = c.texto(codigoLido);
 	if (!cod) throw new c.ErroConferencia(422, 'campos_invalidos', 'Informe o código lido.');
@@ -156,7 +156,7 @@ async function encerrarSemGravar(t, req, tr, { motivoCarrinho, motivoHistorico, 
 
 /** POST /conferencia/sessoes/:id/cancelar { chave } — sai sem gravar. Repetir depois de cancelada não dá erro. */
 async function cancelar(req, sessaoId, corpo = {}) {
-	await c.exigirPermissao(req, '019.35', 'separar e conferir pedidos com leitor no SAX Separação');
+	await c.exigirPermissao(req, '019.35', 'separar e conferir pedidos com leitor no MaestriaTech Separação');
 	const id = c.inteiro(sessaoId);
 	const atual = await trava.daSessao(id);
 	if (!atual) {
@@ -165,9 +165,9 @@ async function cancelar(req, sessaoId, corpo = {}) {
 	}
 	return comTrava(req, id, corpo, async (t, tr) => {
 		await encerrarSemGravar(t, req, tr, {
-			motivoCarrinho: `Conferência cancelada no SAX Separação pelo usuário ID ${req.userId}; nada foi gravado.`,
-			motivoHistorico: 'Conferência cancelada no SAX Separação sem gravar.',
-			logTexto: `CANCELOU A SEPARACAO DE PRODUTOS DO PEDIDO COM LEITOR ${tr.pedido} (SAX SEPARAÇÃO)`,
+			motivoCarrinho: `Conferência cancelada no MaestriaTech Separação pelo usuário ID ${req.userId}; nada foi gravado.`,
+			motivoHistorico: 'Conferência cancelada no MaestriaTech Separação sem gravar.',
+			logTexto: `CANCELOU A SEPARACAO DE PRODUTOS DO PEDIDO COM LEITOR ${tr.pedido} (MaestriaTech Separação)`,
 		});
 		return { cancelada: true };
 	});
@@ -189,9 +189,9 @@ async function liberarTrava(req, pedidoInformado) {
 		await encerrarSemGravar(t, req, tr, {
 			motivoCarrinho: `Conferência liberada pelo supervisor ${apelido} (estava com ${tr.apelido} na estação ${tr.estacao}); nada foi gravado.`,
 			motivoHistorico: `Conferência liberada pelo supervisor ${apelido} sem gravar.`,
-			logTexto: `CANCELOU A SEPARACAO DE PRODUTOS DO PEDIDO COM LEITOR ${pedido} (SAX SEPARAÇÃO)`,
+			logTexto: `CANCELOU A SEPARACAO DE PRODUTOS DO PEDIDO COM LEITOR ${pedido} (MaestriaTech Separação)`,
 		});
-		await c.logDesktop(t, req, apelido, '5', `SAX SEPARAÇÃO: CONFERÊNCIA DO PEDIDO ${pedido} LIBERADA PELO SUPERVISOR (ESTAVA COM ${tr.apelido} NA ESTAÇÃO ${tr.estacao || '-'})`);
+		await c.logDesktop(t, req, apelido, '5', `MaestriaTech Separação: CONFERÊNCIA DO PEDIDO ${pedido} LIBERADA PELO SUPERVISOR (ESTAVA COM ${tr.apelido} NA ESTAÇÃO ${tr.estacao || '-'})`);
 		await t.commit();
 		return { liberada: true, estava_com: trava.quem(tr) };
 	} catch (e) {

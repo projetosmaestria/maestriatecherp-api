@@ -59,7 +59,7 @@ function campos() {
 		centro_custo: { rotulo: 'Centro de custo', grupo: 'Identificação', tipo: 'lista', sql: 'c.CENTRO_CUSTO', semValor: '(c.CENTRO_CUSTO = 0)' },
 		observacoes: { rotulo: 'Observação interna', grupo: 'Identificação', tipo: 'texto', sql: 'c.OBSERVACOES' },
 		mensagem: { rotulo: 'Mensagem ao fornecedor', grupo: 'Identificação', tipo: 'texto', sql: 'cp.MENSAGEM_FORNECEDOR' },
-		feita_na_web: { rotulo: 'Criada no SAX Web', grupo: 'Identificação', tipo: 'sn', sql: "IF(cp.CRIADO_EM IS NOT NULL, 'S', 'N')" },
+		feita_na_web: { rotulo: 'Criada no MaestriaTech', grupo: 'Identificação', tipo: 'sn', sql: "IF(cp.CRIADO_EM IS NOT NULL, 'S', 'N')" },
 
 		// Produtos
 		produto: {

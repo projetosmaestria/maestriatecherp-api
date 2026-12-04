@@ -29,9 +29,9 @@ function campos() {
         valor_total: { rotulo: 'Total na loja', grupo: 'Loja', tipo: 'numero', sql: 'p.VALOR_TOTAL' },
         cliente: { rotulo: 'Cliente', grupo: 'Cliente', tipo: 'texto', sql: SQL.CLIENTE },
         documento: { rotulo: 'CPF/CNPJ', grupo: 'Cliente', tipo: 'texto', sql: 'p.CLIENTE_DOCUMENTO' },
-        pedido_sax: { rotulo: 'Código do pedido no SAX', grupo: 'SAX', tipo: 'numero', sql: 'p.PEDIDO_ID' },
-        situacao_sax: { rotulo: 'Situação no SAX', grupo: 'SAX', tipo: 'lista', valorTexto: true, sql: 'o.SITUACAO' },
-        total_sax: { rotulo: 'Total no SAX', grupo: 'SAX', tipo: 'numero', sql: 'o.TOTAL_GERAL' },
+        pedido_sax: { rotulo: 'Código do pedido no MaestriaTech', grupo: 'SAX', tipo: 'numero', sql: 'p.PEDIDO_ID' },
+        situacao_sax: { rotulo: 'Situação no MaestriaTech', grupo: 'SAX', tipo: 'lista', valorTexto: true, sql: 'o.SITUACAO' },
+        total_sax: { rotulo: 'Total no MaestriaTech', grupo: 'SAX', tipo: 'numero', sql: 'o.TOTAL_GERAL' },
     };
 }
 
@@ -42,20 +42,20 @@ function colunas() {
         cliente: { rotulo: 'Cliente', grupo: 'Cliente', tipo: 'cliente_m2', padrao: true, dado: 'cliente_nome', ordem: 'cliente' },
         valor_total: { rotulo: 'Total', grupo: 'Loja', tipo: 'moeda', padrao: true, dado: 'valor_total', ordem: 'valor_total' },
         situacao: { rotulo: 'Situação', grupo: 'Importação', tipo: 'situacao_m2', padrao: true, dado: 'situacao', ordem: 'situacao' },
-        pedido_sax: { rotulo: 'No SAX', grupo: 'SAX', tipo: 'pedido_sax', padrao: true, dado: 'pedido_id', ordem: 'pedido_id' },
+        pedido_sax: { rotulo: 'No MaestriaTech', grupo: 'SAX', tipo: 'pedido_sax', padrao: true, dado: 'pedido_id', ordem: 'pedido_id' },
         status_loja: { rotulo: 'Status na loja', grupo: 'Loja', tipo: 'texto', dado: 'status_magento', ordem: 'status_loja' },
         metodo_pagamento: { rotulo: 'Pagamento', grupo: 'Loja', tipo: 'texto', dado: 'metodo_pagamento', ordem: 'metodo_pagamento' },
         documento: { rotulo: 'CPF/CNPJ', grupo: 'Cliente', tipo: 'texto', dado: 'cliente_documento' },
         tentativas: { rotulo: 'Tentativas', grupo: 'Importação', tipo: 'numero', dado: 'tentativas', ordem: 'tentativas' },
         pendencia: { rotulo: 'Pendência', grupo: 'Importação', tipo: 'texto', dado: 'pendencia' },
-        total_sax: { rotulo: 'Total no SAX', grupo: 'SAX', tipo: 'moeda', dado: 'pedido_total', ordem: 'total_sax' },
+        total_sax: { rotulo: 'Total no MaestriaTech', grupo: 'SAX', tipo: 'moeda', dado: 'pedido_total', ordem: 'total_sax' },
         data_cadastro: { rotulo: 'Lido em', grupo: 'Importação', tipo: 'datahora', dado: 'data_cadastro', ordem: 'data_cadastro' },
         empresa: { rotulo: 'Empresa', grupo: 'Importação', tipo: 'numero', dado: 'empresa', ordem: 'empresa' },
     };
 }
 
 const ATALHOS = [
-    { nome: 'Com erro (não entraram no SAX)', definicao: { op: 'E', itens: [{ campo: 'situacao', operador: 'em', valor: ['E'] }] } },
+    { nome: 'Com erro (não entraram no MaestriaTech)', definicao: { op: 'E', itens: [{ campo: 'situacao', operador: 'em', valor: ['E'] }] } },
     { nome: 'Com pendência', definicao: { op: 'E', itens: [{ campo: 'com_pendencia', operador: 'sim' }] } },
     { nome: 'Orçamentos aguardando pagamento', definicao: { op: 'E', itens: [{ campo: 'situacao_sax', operador: 'em', valor: ['EA'] }] } },
     { nome: 'Cancelados', definicao: { op: 'E', itens: [{ campo: 'situacao', operador: 'em', valor: ['C'] }] } },

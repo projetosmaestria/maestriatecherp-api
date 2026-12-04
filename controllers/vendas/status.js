@@ -290,7 +290,7 @@ module.exports.delete = async function (req, res) {
 	} catch (erro) {
 		// Chave estrangeira de outro módulo (CRM, pedagógico, editora...) bloqueou a exclusão
 		if (erro && erro.name === 'SequelizeForeignKeyConstraintError') {
-			return res.status(409).json({ message: 'Status em uso em outro módulo do SAX; inative-o em vez de excluir.' })
+			return res.status(409).json({ message: 'Status em uso em outro módulo do MaestriaTech; inative-o em vez de excluir.' })
 		}
 		console.log(erro)
 		res.status(500).send({ erro: erro.message || erro })

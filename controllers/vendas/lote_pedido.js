@@ -31,7 +31,7 @@ const PERMISSOES = {
 	fechar: ['331.07', 'Fechar/reabrir lote', 'fechar ou reabrir lotes de pedidos'],
 };
 const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Venda &gt; 331 - Lotes de Orçamentos/Pedidos';
-const SEM_TABELA = 'Este banco ainda não tem os lotes de pedidos. Atualize o SAX desktop e abra a tela de novo.';
+const SEM_TABELA = 'Este banco ainda não tem os lotes de pedidos. Atualize o MaestriaTech desktop e abra a tela de novo.';
 
 const ROTULOS = {
 	descricao: 'Descrição', situacao: 'Situação', entregador: 'Entregador', motorista: 'Motorista', responsavel: 'Responsável', veiculo: 'Veículo',

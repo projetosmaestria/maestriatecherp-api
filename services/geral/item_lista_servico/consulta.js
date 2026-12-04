@@ -26,7 +26,7 @@ async function lerEstrutura(tr) {
 		WHERE (TABLE_SCHEMA = :pub AND TABLE_NAME = 'lista_servicos') OR (TABLE_SCHEMA = :pri AND TABLE_NAME = 'tributacao_municipio')`,
 	{ pub: semCrase(PUB()), pri: semCrase(PRI()) }, tr);
 	const colunas = new Set(linhas.filter((l) => l.tabela === 'lista_servicos').map((l) => l.coluna));
-	if (!colunas.size) throw regras.erro(422, 'Este banco ainda não tem a lista de serviços. Atualize o SAX desktop e abra a tela de novo.');
+	if (!colunas.size) throw regras.erro(422, 'Este banco ainda não tem a lista de serviços. Atualize o MaestriaTech desktop e abra a tela de novo.');
 	return { colunas, municipio: colunas.has('CODIGO_SERVICO_MUNICIPIO'), tributacao: linhas.some((l) => l.tabela === 'tributacao_municipio') };
 }
 /** Estrutura do banco (lida uma vez por empresa): { colunas, municipio, tributacao }. */

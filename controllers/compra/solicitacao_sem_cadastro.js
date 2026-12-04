@@ -341,7 +341,7 @@ async function associar(req, res) {
 		const codigo = base.inteiro(req.body && req.body.produto);
 		const [p] = codigo ? await consultar(`SELECT CODIGO codigo, TRIM(DESCRICAO) descricao, ATIVO ativo, COALESCE(GRADE, 0) grade FROM ${PUB()}.cad_prod WHERE CODIGO = :codigo`, { codigo }) : [];
 		const erro = !codigo ? 'Escolha o produto do cadastro.' : (!p ? `Produto ${codigo} não encontrado.` : (p.ativo === 'N' ? `O produto ${codigo} - ${p.descricao} está inativo.`
-			: (Number(p.grade) > 0 ? `O produto ${codigo} - ${p.descricao} tem grade (solicitado pelo SAX desktop).` : '')));
+			: (Number(p.grade) > 0 ? `O produto ${codigo} - ${p.descricao} tem grade (solicitado pelo MaestriaTech desktop).` : '')));
 		if (erro) return res.status(422).json({ message: erro, erros: [erro] });
 		const usuario = Number(req.userId) || 0;
 		let nova = 0;

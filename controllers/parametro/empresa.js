@@ -245,7 +245,7 @@ function lerLogos(corpo, problemas) {
 module.exports.create = async function (req, res) {
 	res.status(403).json({
 		codigo: 'criacao_bloqueada',
-		message: 'A criação de empresas ainda não é feita pelo SAX Web: ela envolve o certificado digital, as séries, as transações e a liberação do CNPJ no login. Peça ao suporte da Xkey ou cadastre pelo SAX desktop.',
+		message: 'A criação de empresas ainda não é feita pelo MaestriaTech: ela envolve o certificado digital, as séries, as transações e a liberação do CNPJ no login. Peça ao suporte da MaestriaTech ou cadastre pelo MaestriaTech desktop.',
 	});
 };
 
@@ -267,7 +267,7 @@ module.exports.update = async function (req, res) {
 		} catch (erro) {
 			if (erro.supervisor) {
 				return res.status(403).json({
-					message: 'Só um supervisor pode ativar ou inativar a empresa: uma empresa inativa deixa de aparecer nas telas e no login do SAX Web. Peça a um supervisor para fazer a alteração.',
+					message: 'Só um supervisor pode ativar ou inativar a empresa: uma empresa inativa deixa de aparecer nas telas e no login do MaestriaTech. Peça a um supervisor para fazer a alteração.',
 				});
 			}
 			if (erro instanceof EmpresaService.ErroValidacao) return res.status(422).json({ message: erro.message, erros: erro.problemas });
@@ -318,7 +318,7 @@ module.exports.delete = async function (req, res) {
 	} catch (erro) {
 		const original = erro && erro.original;
 		if (original && ['ER_ROW_IS_REFERENCED_2', 'ER_ROW_IS_REFERENCED'].includes(original.code)) {
-			return res.status(409).json({ message: 'A empresa ainda é usada em outra tabela do SAX desktop e não pode ser excluída; peça a um supervisor para inativá-la.' });
+			return res.status(409).json({ message: 'A empresa ainda é usada em outra tabela do MaestriaTech desktop e não pode ser excluída; peça a um supervisor para inativá-la.' });
 		}
 		console.error('Excluir empresa:', erro);
 		res.status(500).json({ message: 'Erro ao excluir a empresa.' });

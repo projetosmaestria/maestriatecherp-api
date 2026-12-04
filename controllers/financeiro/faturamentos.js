@@ -784,7 +784,7 @@ module.exports.delete = async function (req, res) {
       const bloqueados = bloqueios.map(({ nota, motivos }) => `${descricaoNota(nota)}: ${motivos.join(", ")}`);
       const nenhum = notas.length > 1 ? " Nenhum dos selecionados foi excluído." : "";
       return res.status(409).json({
-        message: `Faturamento com NF-e transmitida, título pago ou outro movimento não pode ser excluído pelo SAX Web.${nenhum} ${bloqueados.join("; ")}`,
+        message: `Faturamento com NF-e transmitida, título pago ou outro movimento não pode ser excluído pelo MaestriaTech.${nenhum} ${bloqueados.join("; ")}`,
         bloqueados,
       });
     }
@@ -818,7 +818,7 @@ module.exports.delete = async function (req, res) {
     const msg = String((erro && erro.parent && erro.parent.sqlMessage) || (erro && erro.message) || "");
     if (/foreign key constraint fails/i.test(msg)) {
       const tabela = (msg.match(/`[^`]+`\.`([^`]+)`/) || [])[1];
-      return res.status(409).json({ message: `O faturamento não pode ser excluído porque ainda é usado${tabela ? ` na tabela ${tabela}` : ""} do SAX desktop. Nada foi excluído.` });
+      return res.status(409).json({ message: `O faturamento não pode ser excluído porque ainda é usado${tabela ? ` na tabela ${tabela}` : ""} do MaestriaTech desktop. Nada foi excluído.` });
     }
     console.error("Erro ao excluir faturamento:", erro);
     res.status(500).json({ message: "Erro ao excluir o faturamento. Nada foi excluído." });

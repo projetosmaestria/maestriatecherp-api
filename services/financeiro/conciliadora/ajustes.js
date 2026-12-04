@@ -65,7 +65,7 @@ const documentoDe = (i) => `AJ ${texto(i.resumo_venda) || texto(i.id)}`.slice(0,
 const valorDe = (i) => r2(Math.abs(Number(i.valor_bruto) || 0));
 const dataDe = (i) => i.data_pagamento || i.data_prevista || null;
 const historicoDe = (i) => ['Ajuste da adquirente', texto(i.tipo_transacao), texto(i.observacao),
-    texto(i.resumo_venda) ? `resumo de venda ${texto(i.resumo_venda)}` : `Id ${texto(i.id)}`, 'XKEY CONCILIAÇÃO'].filter(Boolean).join(' - ');
+    texto(i.resumo_venda) ? `resumo de venda ${texto(i.resumo_venda)}` : `Id ${texto(i.id)}`, 'MaestriaTech Conciliação'].filter(Boolean).join(' - ');
 
 /**
  * Ajustes da empresa já lançados como despesa, por chaveId do ajuste: { lote, status, lote_estornado, ct_pagar,
@@ -169,7 +169,7 @@ async function lancar({ empresa, inicio, fim, itens, conta: contaId }) {
                     data, centro: conta.centro_id, valor, plano: conta.plano_id, filial: Number(empresa), fornecedor: conta.fornecedor_id,
                     conta: conta.id, tipoPagamento: conta.tipo_pagamento_id, documento, historico: historicoDe(i),
                 });
-                logs.push(['1', `DESPESA DE AJUSTE DA ADQUIRENTE - XKEY CONCILIAÇÃO - Título: ${ctPagar}; Documento: ${documento}; Data do pagamento: ${dataBr(data)}; Valor: ${moeda(valor)}; Conciliadora ID: ${i.id}`]);
+                logs.push(['1', `DESPESA DE AJUSTE DA ADQUIRENTE - MaestriaTech Conciliação - Título: ${ctPagar}; Documento: ${documento}; Data do pagamento: ${dataBr(data)}; Valor: ${moeda(valor)}; Conciliadora ID: ${i.id}`]);
                 feitos.push({ item: i, ct_pagar: ctPagar, valor, documento });
             }
             const json = jsonAscii({
@@ -180,7 +180,7 @@ async function lancar({ empresa, inicio, fim, itens, conta: contaId }) {
                 INSERT INTO ${PRI()}.conciliacao_conciliadora (EMPRESA_ID, DATA_PAGAMENTO_INICIO, DATA_PAGAMENTO_FINAL, DATA_PROCESSAMENTO, CONTEUDO_JSON, STATUS)
                 VALUES (:empresa, :inicio, :fim, :agora, :json, 'PROCESSADO')
             `, { empresa, inicio, fim, agora: agora(), json }, t);
-            logs.push(['1', `LANÇAMENTO DE AJUSTES DA ADQUIRENTE XKEY - ${lote}`]);
+            logs.push(['1', `LANÇAMENTO DE AJUSTES DA ADQUIRENTE MaestriaTech - ${lote}`]);
             await t.commit();
             return {
                 conciliacao_id: lote, logs, conta,
@@ -231,7 +231,7 @@ async function estornarItens(t, json, logs) {
         const [tit] = await consultar(`SELECT CODIGO AS codigo FROM ${FIN()}.ct_pagar WHERE CODIGO = :ct FOR UPDATE`, { ct }, t);
         if (!tit) continue;
         await baixa.excluirPagamentoGerado(t, ct);
-        logs.push(['3', `EXCLUSÃO DA DESPESA DE AJUSTE DA ADQUIRENTE - XKEY CONCILIAÇÃO - Título: ${ct}; Documento: ${texto(i.documento)}; Valor: ${moeda(i.valor_despesa)}; Conciliadora ID: ${texto(i.id)}`]);
+        logs.push(['3', `EXCLUSÃO DA DESPESA DE AJUSTE DA ADQUIRENTE - MaestriaTech Conciliação - Título: ${ct}; Documento: ${texto(i.documento)}; Valor: ${moeda(i.valor_despesa)}; Conciliadora ID: ${texto(i.id)}`]);
         desfeitos.push(ct);
     }
     return desfeitos;

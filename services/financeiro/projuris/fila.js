@@ -242,7 +242,7 @@ async function vincularRestante(conf, tit, v, conteudo) {
     let restante = conteudo && conteudo.residual ? await acharTituloRestante(tit, v.restante, conteudo.residual) : null;
     if (!restante) restante = await acharTituloRestante(tit, v.restante);
     if (candidatas.length !== 1 || !restante) {
-        return `baixa parcial enviada, mas o restante de R$ ${b.moeda(v.restante)} não foi ligado automaticamente (${candidatas.length !== 1 ? `${candidatas.length} parcela(s) candidata(s) no ProJuris` : 'título do restante não encontrado no SAX'}): ligue pelo "Vínculo ProJuris" do título do restante`;
+        return `baixa parcial enviada, mas o restante de R$ ${b.moeda(v.restante)} não foi ligado automaticamente (${candidatas.length !== 1 ? `${candidatas.length} parcela(s) candidata(s) no ProJuris` : 'título do restante não encontrado no MaestriaTech'}): ligue pelo "Vínculo ProJuris" do título do restante`;
     }
     const nova = candidatas[0];
     await b.inserir(`INSERT INTO ${FIN()}.ct_receb_projuris (CONTA_RECEBER_ID, PROJURIS_ID, PARCELA_PROJURIS_ID, JSON) VALUES (:conta, :id, :parcela, :json)`,
@@ -263,7 +263,7 @@ async function enviarTitulo(conf, codigo, conteudo = {}) {
     }
     const pago = Number(tit.valor_pago) > 0 && !!tit.data_pagamento;
     if (pago && tit.data_baixa_projuris) return { ok: true, acao: 'nenhuma', mensagem: 'já baixado no ProJuris' };
-    if (!pago && !tit.data_baixa_projuris) return { ok: true, acao: 'nenhuma', mensagem: 'em aberto no SAX e no ProJuris: nada a enviar' };
+    if (!pago && !tit.data_baixa_projuris) return { ok: true, acao: 'nenhuma', mensagem: 'em aberto no MaestriaTech e no ProJuris: nada a enviar' };
 
     let json = c.lerJson(tit.json);
     if (!json || !c.parcela(json, tit.parcela_id)) json = await atualizarJson(conf, tit);
@@ -329,7 +329,7 @@ function podeRepetir(p, conteudo, agora = Date.now()) {
 }
 
 /** Usuário fictício das rotinas (auditoria/log do desktop). */
-const reqSistema = (req) => req || { userId: 0, headers: {}, origemAuditoria: 'SAXWEB PROJURIS' };
+const reqSistema = (req) => req || { userId: 0, headers: {}, origemAuditoria: 'MaestriaTech PROJURIS' };
 
 /**
  * Processa a fila. opcoes: { empresaId, ids (pendências escolhidas na tela), manual (tela: tenta mesmo as com erro),
@@ -367,7 +367,7 @@ async function processar({ empresaId = 0, ids = [], manual = false, req = null }
                 resumo.enviadas += 1;
                 await b.executar(`DELETE FROM ${PRI()}.pendencias_integracao WHERE ID = :id`, { id: p.id });
                 if (r.acao !== 'nenhuma') {
-                    await auditoria.logDesktop(reqSistema(req), '5', `O OBJETO CONTA_RECEBER - ID: ${p.codigo} -ProJuris- FOI INTEGRADO COM SUCESSO (SAX WEB): ${r.mensagem}`.slice(0, 1000));
+                    await auditoria.logDesktop(reqSistema(req), '5', `O OBJETO CONTA_RECEBER - ID: ${p.codigo} -ProJuris- FOI INTEGRADO COM SUCESSO (MaestriaTech): ${r.mensagem}`.slice(0, 1000));
                 }
             } else {
                 resumo.erros += 1;

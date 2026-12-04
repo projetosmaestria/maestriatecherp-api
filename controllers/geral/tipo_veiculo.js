@@ -19,7 +19,7 @@ const servico = require('../../services/geral/tipo_veiculo');
  */
 
 const LOG = { tabela: 'cad_tipoveiculo', entidade: 'Tipo de veículo', rotulos: { descricao: 'Descrição', valor_km: 'Valor por km' } };
-const SEM_TABELA = 'Este banco ainda não tem o cadastro de tipos de veículo. Atualize o SAX desktop e abra a tela de novo.';
+const SEM_TABELA = 'Este banco ainda não tem o cadastro de tipos de veículo. Atualize o MaestriaTech desktop e abra a tela de novo.';
 
 function responderErro(res, erro, contexto) {
 	if (erro instanceof ErroBaixa) {

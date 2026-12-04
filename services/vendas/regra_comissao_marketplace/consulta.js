@@ -21,9 +21,9 @@ async function lerEstrutura() {
 	{ banco: semCrase(b.PRI()) });
 	const e = {};
 	linhas.forEach((l) => { (e[l.t] = e[l.t] || new Set()).add(l.c); });
-	if (!e.regra_comis_marketplace) throw regras.erro(422, 'Este banco ainda não tem as tabelas de regras de comissão marketplace. Atualize o SAX desktop.');
+	if (!e.regra_comis_marketplace) throw regras.erro(422, 'Este banco ainda não tem as tabelas de regras de comissão marketplace. Atualize o MaestriaTech desktop.');
 	const faltam = t.LISTAS.filter((l) => !e[l.tabela]).map((l) => l.tabela);
-	if (faltam.length) throw regras.erro(422, `Este banco não tem as tabelas ${faltam.join(', ')}. Atualize o SAX desktop.`);
+	if (faltam.length) throw regras.erro(422, `Este banco não tem as tabelas ${faltam.join(', ')}. Atualize o MaestriaTech desktop.`);
 	return e;
 }
 function estrutura() {

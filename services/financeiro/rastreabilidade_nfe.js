@@ -36,11 +36,11 @@ const qtd = (v) => (Number(v) || 0).toLocaleString('pt-BR', { maximumFractionDig
 function montarRastro({ lotes = [], quantidade = 0, rotulo = 'O item' } = {}) {
 	const comLote = (lotes || []).filter((l) => String(l.lote || '').trim());
 	if (!comLote.length) return { linha: null, aviso: '' };
-	const comoInformar = 'informe o rastro pelo SAX desktop (nota fiscal > Alterar a rastreabilidade) antes de transmitir';
+	const comoInformar = 'informe o rastro pelo MaestriaTech desktop (nota fiscal > Alterar a rastreabilidade) antes de transmitir';
 	// Séries do mesmo lote (controle "lote e série") contam como um lote só
 	const numeros = new Set(comLote.map((l) => `${String(l.lote).trim().toLowerCase()}|${dataIso(l.fabricacao)}|${dataIso(l.validade)}`));
 	if (numeros.size > 1 || comLote.length !== (lotes || []).length) {
-		return { linha: null, aviso: `${rotulo} saiu de ${numeros.size > 1 ? numeros.size : lotes.length} lotes e a NF-e do SAX leva um rastro por item: ${comoInformar}.` };
+		return { linha: null, aviso: `${rotulo} saiu de ${numeros.size > 1 ? numeros.size : lotes.length} lotes e a NF-e do MaestriaTech leva um rastro por item: ${comoInformar}.` };
 	}
 	const l = comLote[0];
 	const numeroLote = String(l.lote).trim();

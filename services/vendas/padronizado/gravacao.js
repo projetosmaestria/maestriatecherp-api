@@ -156,7 +156,7 @@ async function motivoParaManter(t, p, existe) {
 	}
 	if (existe('publico', 'padronizado_plug4market_anuncio')) {
 		const [x] = await b.consultar(`SELECT COUNT(*) AS q FROM ${PUB()}.padronizado_plug4market_anuncio WHERE PADRONIZADO_ID = :c AND IFNULL(PLUG4MARKET_ID, '') NOT IN ('', '0')`, { c: p.codigo }, t);
-		if (Number(x.q)) return 'já foi anunciado na Xkey Marketplace';
+		if (Number(x.q)) return 'já foi anunciado na MaestriaTech Marketplace';
 	}
 	return '';
 }

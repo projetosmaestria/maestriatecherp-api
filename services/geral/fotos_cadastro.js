@@ -53,11 +53,11 @@ function descricaoFoto(digitada, nomeOriginal) {
 
 /** Onde as fotos ficam, para o aviso da tela (parâmetro GRAVAR_FOTO). */
 function situacao(cfg) {
-	if (cfg.modo === 'I') return { modo: 'I', texto: 'As fotos ficam gravadas no banco de dados, como no SAX desktop (convertidas para JPG, o formato que o desktop exibe).', aviso: '' };
-	if (cfg.acessivel) return { modo: 'C', texto: 'As fotos são copiadas para a pasta de fotos do SAX desktop, como ele faz.', aviso: '' };
+	if (cfg.modo === 'I') return { modo: 'I', texto: 'As fotos ficam gravadas no banco de dados, como no MaestriaTech desktop (convertidas para JPG, o formato que o desktop exibe).', aviso: '' };
+	if (cfg.acessivel) return { modo: 'C', texto: 'As fotos são copiadas para a pasta de fotos do MaestriaTech desktop, como ele faz.', aviso: '' };
 	return {
 		modo: 'C', texto: '',
-		aviso: 'Com as fotos gravadas como arquivo na pasta (Parâmetros > Parâmetros do sistema > Como gravar as fotos), o servidor do SAX Web não tem acesso à pasta de fotos: as fotos incluídas aqui ficam no banco de dados e o SAX desktop não as exibe. Para o desktop exibir, inclua a foto pelo SAX desktop ou peça ao suporte para dar acesso à pasta ao servidor do SAX Web.',
+		aviso: 'Com as fotos gravadas como arquivo na pasta (Parâmetros > Parâmetros do sistema > Como gravar as fotos), o servidor do MaestriaTech não tem acesso à pasta de fotos: as fotos incluídas aqui ficam no banco de dados e o MaestriaTech desktop não as exibe. Para o desktop exibir, inclua a foto pelo MaestriaTech desktop ou peça ao suporte para dar acesso à pasta ao servidor do MaestriaTech.',
 	};
 }
 
@@ -134,7 +134,7 @@ function criar({ tabela, coluna, prefixo, noRegistro, log }) {
 			if (c.tipo === 'imagem') img = { buffer: c.buffer, mime: c.mime };
 			else if (c.tipo === 'arquivo') img = await fotosProduto.lerArquivo(c.nome);
 			if (!img) {
-				return res.status(404).json({ message: c.tipo === 'arquivo' ? `A foto está na pasta de fotos do SAX desktop (${c.nome}) e o servidor do SAX Web não tem acesso a ela.` : 'Foto sem imagem.' });
+				return res.status(404).json({ message: c.tipo === 'arquivo' ? `A foto está na pasta de fotos do MaestriaTech desktop (${c.nome}) e o servidor do MaestriaTech não tem acesso a ela.` : 'Foto sem imagem.' });
 			}
 			return await miniatura.responder(req, res, img);
 		} catch (e) { tratador(res, log, 'abrir a foto')(e); }

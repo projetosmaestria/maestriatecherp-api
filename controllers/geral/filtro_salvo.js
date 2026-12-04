@@ -35,7 +35,7 @@ const TELAS = {
 	},
 	plug4market_pedidos: () => {
 		const f = require('../integracao/plug4market_filtros');
-		return { nome: 'Pedidos do Xkey Marketplace', campos: f.campos(), permitido: f.permitido };
+		return { nome: 'Pedidos do MaestriaTech Marketplace', campos: f.campos(), permitido: f.permitido };
 	},
 	magento2_pedidos: () => {
 		const f = require('../integracao/magento2_filtros');
@@ -43,7 +43,7 @@ const TELAS = {
 	},
 	xkeychat_envios: () => {
 		const f = require('../integracao/xkeychat_filtros');
-		return { nome: 'Envios do XKEYchat', campos: f.campos(), permitido: f.permitido };
+		return { nome: 'Envios do MaestriaTech Chat', campos: f.campos(), permitido: f.permitido };
 	},
 	pendencias_integracao: () => {
 		const f = require('./pendencias_integracao_filtros');

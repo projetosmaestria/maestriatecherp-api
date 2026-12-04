@@ -22,7 +22,7 @@ async function lerEstrutura() {
 			OR (TABLE_NAME = 'cad_orca' AND COLUMN_NAME IN ('PRECODE', 'ANYMARKET', 'PLUG4MARKET_ID', 'ID_INTERNA', 'VALOR_FRETE', 'FORMA_PAGAMENTO')))`, { banco });
 	const e = {};
 	linhas.forEach((l) => { (e[l.t] = e[l.t] || new Set()).add(l.c.toUpperCase()); });
-	if (!e.comissao_marketplace) throw regras.erro(422, 'Este banco ainda não tem as tabelas de comissão marketplace. Atualize o SAX desktop.');
+	if (!e.comissao_marketplace) throw regras.erro(422, 'Este banco ainda não tem as tabelas de comissão marketplace. Atualize o MaestriaTech desktop.');
 	return {
 		tipos: !!e.tipo_lancamento_comis_marketplace, itens: !!e.item_comissao_produto_marketplace && !!e.item_comissao_frete_marketplace,
 		fornecedores: !!e.for_prod, pedido: e.cad_orca || new Set(),

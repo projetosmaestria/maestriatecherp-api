@@ -256,7 +256,7 @@ module.exports.arquivo = async function (req, res) {
 		if (!d || !String(d.caminho || '').startsWith(homologacao.PREFIXO_ANEXO)) return res.status(404).json({ message: 'Arquivo do documento não encontrado.' });
 		const id = parseInt(String(d.caminho).slice(homologacao.PREFIXO_ANEXO.length), 10) || 0;
 		const [a] = await consultar(`SELECT TIPO_ARQUIVO tipo, BLOB_ANEXO conteudo FROM ${PRI()}.anexos_fornecedor WHERE ID_ANEXO = :id AND LIG_ID_FORNECEDOR = :codigo`, { id, codigo });
-		if (!a || !a.conteudo) return res.status(404).json({ message: 'Arquivo do documento não encontrado (pode ter sido apagado nos anexos do fornecedor no SAX desktop).' });
+		if (!a || !a.conteudo) return res.status(404).json({ message: 'Arquivo do documento não encontrado (pode ter sido apagado nos anexos do fornecedor no MaestriaTech desktop).' });
 		const nome = (d.nome_arquivo || `documento${String(a.tipo || '').toLowerCase()}`).replace(/"/g, '');
 		res.setHeader('Content-Type', MIME[String(a.tipo || '').toUpperCase()] || 'application/octet-stream');
 		res.setHeader('Content-Disposition', `${req.query.baixar ? 'attachment' : 'inline'}; filename="${encodeURIComponent(nome)}"`);

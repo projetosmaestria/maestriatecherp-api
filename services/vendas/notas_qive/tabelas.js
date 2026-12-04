@@ -14,8 +14,8 @@ const TIPO_PADRAO = 'recebidas';
 /** Notas já lançadas no SAX (cad_nf com a mesma chave), como a coluna "Nota fiscal SAX" do desktop. */
 const SITUACOES_SAX = {
 	todas: 'Todas',
-	fora_sax: 'Ainda não lançadas no SAX',
-	no_sax: 'Já lançadas no SAX',
+	fora_sax: 'Ainda não lançadas no MaestriaTech',
+	no_sax: 'Já lançadas no MaestriaTech',
 };
 
 /** O desktop abre com os últimos 10 dias. */

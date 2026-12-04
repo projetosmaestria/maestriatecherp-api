@@ -33,7 +33,7 @@ class ErroCampoExtraGnre extends Error {
 	}
 }
 
-const SEM_TABELA = 'O banco desta empresa não tem o cadastro de campos extras GNRe. Atualize o banco pelo SAX desktop e tente de novo.';
+const SEM_TABELA = 'O banco desta empresa não tem o cadastro de campos extras GNRe. Atualize o banco pelo MaestriaTech desktop e tente de novo.';
 const ORDENACOES = ['codigo', 'uf', 'receita', 'codigo_gnre', 'descricao', 'tipo'];
 
 const codigoReal = (valor) => Number(helper.verificarDecodificarPk(valor)) || 0;

@@ -158,7 +158,7 @@ function motivoSemXml(nota, xml, envio = false) {
 	if (nota.serie_origem === 'T') return 'Esta NF-e não é de emissão própria (série de terceiros): o XML fica com quem a emitiu.';
 	if (envio && nota.situacao_nfe !== 'A') return 'Só é possível enviar por e-mail uma NF-e autorizada.';
 	if (!['A', 'C', 'D'].includes(nota.situacao_nfe)) return 'Só é possível baixar o XML de uma NF-e autorizada, denegada ou cancelada.';
-	if (!xml || !xml.nfe) return 'O XML desta NF-e não está guardado no banco de dados. Exporte-o pelo SAX desktop (pasta NF-e Emitidas) ou fale com o suporte.';
+	if (!xml || !xml.nfe) return 'O XML desta NF-e não está guardado no banco de dados. Exporte-o pelo MaestriaTech desktop (pasta NF-e Emitidas) ou fale com o suporte.';
 	return '';
 }
 
@@ -336,9 +336,9 @@ async function smtpDaEmpresa(filial) {
 		TLS_FISCAL tls, TRIM(TLS_FISCAL_TIPO) tls_tipo, TRIM(NOME_EMAIL) nome, TRIM(EMAIL) email,
 		COALESCE(NULLIF(TRIM(NOME_FANTASIA), ''), NULLIF(TRIM(NOME_REDUZ), ''), TRIM(RAZAO_SOCIAL)) empresa
 		FROM ${PRI()}.empresas WHERE FILIAL = :filial`, { filial });
-	if (!e || !texto(e.host)) return { erro: 'A empresa da nota não tem o servidor de e-mail configurado. Configure-o no SAX desktop (Empresa > E-mail: servidor, porta, usuário e senha) e tente de novo.' };
+	if (!e || !texto(e.host)) return { erro: 'A empresa da nota não tem o servidor de e-mail configurado. Configure-o no MaestriaTech desktop (Empresa > E-mail: servidor, porta, usuário e senha) e tente de novo.' };
 	const remetente = String(e.email || e.usuario || '').replace(/=/g, '@').split(/[;,]/)[0].trim();
-	if (!EMAIL_VALIDO.test(remetente)) return { erro: 'O e-mail da empresa da nota não está preenchido corretamente no SAX desktop (Empresa > E-mail).' };
+	if (!EMAIL_VALIDO.test(remetente)) return { erro: 'O e-mail da empresa da nota não está preenchido corretamente no MaestriaTech desktop (Empresa > E-mail).' };
 	const porta = n(e.porta) || 25;
 	// Desktop: porta 25 sem criptografia; demais com SSL/TLS (implícito quando TLS_FISCAL_TIPO = utUseImplicitTLS ou porta 465)
 	const implicito = porta === 465 || (String(e.tls).toUpperCase() === 'S' && e.tls_tipo === 'utUseImplicitTLS');
@@ -391,7 +391,7 @@ module.exports.email = async function (req, res) {
 			});
 		} catch (erroEnvio) {
 			console.error('E-mail da NF-e:', erroEnvio.message);
-			return res.status(502).json({ message: `O servidor de e-mail da empresa não aceitou o envio: ${erroEnvio.message}. Confira a configuração em Empresa > E-mail no SAX desktop.` });
+			return res.status(502).json({ message: `O servidor de e-mail da empresa não aceitou o envio: ${erroEnvio.message}. Confira a configuração em Empresa > E-mail no MaestriaTech desktop.` });
 		}
 
 		// Como o desktop: grava a data do envio na nota e o log
@@ -424,7 +424,7 @@ module.exports.whatsapp = async function (req, res) {
 			return res.status(403).json({ message: aviso('enviar a NF-e pelo WhatsApp', PERMISSOES.nfe) });
 		}
 		const xk = require('../integracao/xkeychat')._interno;
-		if (!(await xk.pode(req, 'enviar'))) return xk.semPermissao(res, 'enviar mensagens pelo XKEYchat', 'enviar');
+		if (!(await xk.pode(req, 'enviar'))) return xk.semPermissao(res, 'enviar mensagens pelo MaestriaTech Chat', 'enviar');
 		const nota = await notaDaRota(req, res);
 		if (!nota) return;
 		if (nota.cli_for !== 'C') return res.status(422).json({ message: 'Só é possível enviar pelo WhatsApp a NF-e de um cliente.' });
@@ -432,7 +432,7 @@ module.exports.whatsapp = async function (req, res) {
 		const motivo = motivoSemXml(nota, { nfe: !!(x && x.xml) }, true);
 		if (motivo) return res.status(422).json({ message: motivo.replace('por e-mail', 'pelo WhatsApp') });
 		const xkeychat = require('../../services/integracao/xkeychat');
-		if (!(await xkeychat.ativo(nota.filial))) return res.status(409).json({ message: 'O XKEYchat não está ativo para a empresa da nota (Parâmetros > Integrações > XKEYchat).' });
+		if (!(await xkeychat.ativo(nota.filial))) return res.status(409).json({ message: 'O MaestriaTech Chat não está ativo para a empresa da nota (Parâmetros > Integrações > MaestriaTech Chat).' });
 		const [cli] = await consultar(`SELECT CODIGO codigo, TRIM(NOME) nome, TRIM(CELULAR) celular, VENDEDOR vendedor FROM ${P()}_publico.cad_clie WHERE CODIGO = :c`, { c: nota.codigo_cli_for });
 		if (!cli) return res.status(422).json({ message: 'Cliente da nota não encontrado.' });
 		const numero = String(nota.numero);
@@ -446,8 +446,8 @@ module.exports.whatsapp = async function (req, res) {
 		}], { usuarioId: req.userId });
 		if (r.situacao !== 'PENDENTE') return res.status(r.situacao === 'BLOQUEADO' ? 409 : 422).json({ message: r.motivo });
 		fila.processarAgora(r.ids);
-		await auditoria.logDesktop(req, '5', `NF-E ${numero} (EMPRESA ${nota.filial}) ENVIADA PELO WHATSAPP (XKEYCHAT) AO CLIENTE ${cli.codigo}`);
-		res.json({ message: `XML da NF-e nº ${numero} na fila de envio do XKEYchat para ${cli.nome}.`, envio: r.id });
+		await auditoria.logDesktop(req, '5', `NF-E ${numero} (EMPRESA ${nota.filial}) ENVIADA PELO WHATSAPP (MaestriaTech Chat) AO CLIENTE ${cli.codigo}`);
+		res.json({ message: `XML da NF-e nº ${numero} na fila de envio do MaestriaTech Chat para ${cli.nome}.`, envio: r.id });
 	} catch (erro) {
 		console.error('WhatsApp do faturamento:', erro);
 		res.status(500).json({ message: 'Erro ao enviar a NF-e pelo WhatsApp.' });

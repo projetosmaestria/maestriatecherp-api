@@ -128,7 +128,7 @@ async function estornarOrdem(id, { req } = {}) {
 		(SELECT COUNT(*) FROM mvto_lotes_series WHERE PRODUCAO_ID = :id AND CHAVE_MVTO = :id AND TIPO IN ('P', 'PU')) web,
 		(SELECT COUNT(*) FROM lotes_series_empenho WHERE LIG_ID_PRODUCAO = :id) empenhos`, { id }).catch(() => [{ desktop: 0, web: 0, empenhos: 0 }]);
 	if (numero(lotes.desktop) > 0 || (numero(lotes.empenhos) > 0 && !numero(lotes.web))) {
-		throw new ErroOrdem(409, 'Esta ordem de produção movimentou lotes/séries. O estorno com lote/série ainda é feito só no SAX desktop (PPCP > Ordem de Produção > Estornar).');
+		throw new ErroOrdem(409, 'Esta ordem de produção movimentou lotes/séries. O estorno com lote/série ainda é feito só no MaestriaTech desktop (PPCP > Ordem de Produção > Estornar).');
 	}
 
 	// Movimentos do encerramento (lote de montagem — P/PU com o código do lote em CHAVE_MVTO —, retalhos e perdas do
@@ -211,7 +211,7 @@ async function motivosDeUso(id, op) {
 	if (numero(p.entradas)) motivos.push(`tem ${numero(p.entradas)} entrada(s) em operações`);
 	if (numero(p.paradas)) motivos.push(`tem ${numero(p.paradas)} pausa(s) apontada(s)`);
 	if (numero(p.movimentos)) motivos.push(`tem ${numero(p.movimentos)} movimento(s) de estoque (encerramento ou encerramento parcial)`);
-	if (numero(p.separado) > 0) motivos.push('tem estoque separado (estorne a separação no SAX desktop)');
+	if (numero(p.separado) > 0) motivos.push('tem estoque separado (estorne a separação no MaestriaTech desktop)');
 	if (numero(p.lotes)) motivos.push('movimentou lotes/séries');
 	if (numero(p.arvores)) motivos.push('faz parte de uma árvore de produção');
 	return motivos;

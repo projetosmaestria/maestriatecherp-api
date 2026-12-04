@@ -147,7 +147,7 @@ function decifrarCredenciais(empresaId, valor, env = process.env) {
         if (obj.senha !== undefined && String(obj.senha) !== '') r.senha = String(obj.senha);
         return r;
     } catch (e) {
-        throw new ErroConfiguracao('Não foi possível ler o acesso gravado da Xkey Marketplace (chave de criptografia diferente). Informe o usuário e a senha de novo.', { credenciais: true });
+        throw new ErroConfiguracao('Não foi possível ler o acesso gravado da MaestriaTech Marketplace (chave de criptografia diferente). Informe o usuário e a senha de novo.', { credenciais: true });
     }
 }
 

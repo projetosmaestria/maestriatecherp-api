@@ -853,7 +853,7 @@ async function gravar(id, corpo = {}, { filtroFilial = '', liberada } = {}) {
 	const desfazerPrevia = !!antes && antes.situacao === 'P' && itensMudaram;
 	if (desfazerPrevia) {
 		const [comNota] = await consultar('SELECT COUNT(*) n FROM prenota_servico WHERE LIG_ID_ORDEM_ADM = :c AND LIG_CODIGO_NF > 0', { c: antes.numero });
-		if (Number(comNota.n)) throw new ErroOrdem('em_uso', `A ordem ${antes.codigo} já tem NFS-e gerada na prévia: os itens não podem ser mudados aqui. Use o SAX desktop.`);
+		if (Number(comNota.n)) throw new ErroOrdem('em_uso', `A ordem ${antes.codigo} já tem NFS-e gerada na prévia: os itens não podem ser mudados aqui. Use o MaestriaTech desktop.`);
 	}
 
 	const valores = {

@@ -97,7 +97,7 @@ function instrucoes(titulo, tipo) {
 function motivoSemBoleto(titulo) {
 	if (n(titulo.valor_pago) > 0 || dataIso(titulo.data_pagamento)) return 'o título já foi recebido';
 	const linha = t(titulo.linha_digitavel).replace(/\D/g, '');
-	if (!linha) return 'o boleto ainda não foi gerado (gere pelo SAX desktop, em Recebimentos > Cobranças)';
+	if (!linha) return 'o boleto ainda não foi gerado (gere pelo MaestriaTech desktop, em Recebimentos > Cobranças)';
 	try {
 		boletoUtil.linhaDigitavelParaCodigoBarras(linha);
 	} catch (erro) {

@@ -234,7 +234,7 @@ module.exports.update = async function (req, res) {
         const dados = { ...req.body };
         const proibidos = ['situacao', 'data_efetuacao', 'responsavel'].filter((c) => dados[c] !== undefined && String(dados[c]) !== String(found[c] ?? ''));
         if (proibidos.length) {
-            return res.status(422).json({ success: false, message: 'A situação da movimentação interna não é alterada pelo SAX Web: efetue ou cancele pelo SAX desktop (Requisições e transferências entre setores), que movimenta o estoque.', campos: proibidos });
+            return res.status(422).json({ success: false, message: 'A situação da movimentação interna não é alterada pelo MaestriaTech: efetue ou cancele pelo MaestriaTech desktop (Requisições e transferências entre setores), que movimenta o estoque.', campos: proibidos });
         }
         ['situacao', 'data_efetuacao', 'responsavel', 'codigo'].forEach((c) => delete dados[c]);
         if (found.situacao === 'E') {

@@ -105,9 +105,9 @@ async function parametros(filial) {
 /** Motivo de só consulta (empresa Educação ou condições de parcelamento por item) ou ''. */
 async function somenteConsulta(codigo, filial) {
 	const p = await parametros(filial);
-	if (p.educacao) return 'Contrato de empresa Educação (pedagógico): no SAX Web ele só pode ser consultado; o cadastro e as ações continuam no SAX desktop.';
+	if (p.educacao) return 'Contrato de empresa Educação (pedagógico): no MaestriaTech ele só pode ser consultado; o cadastro e as ações continuam no MaestriaTech desktop.';
 	const [x] = await consultar(`SELECT COUNT(*) n FROM ${PRI()}.condicoes_orcamento WHERE ORCAMENTO = :codigo`, { codigo }).catch(() => [{ n: 0 }]);
-	if (Number(x && x.n) > 0) return 'Este contrato tem condições de parcelamento por item (cadastradas no SAX desktop): no SAX Web ele só pode ser consultado.';
+	if (Number(x && x.n) > 0) return 'Este contrato tem condições de parcelamento por item (cadastradas no MaestriaTech desktop): no MaestriaTech ele só pode ser consultado.';
 	return '';
 }
 
@@ -275,7 +275,7 @@ module.exports.aprovar = async function (req, res) {
 				if (!g.gerados.length) return { status: 409, message: `Os títulos do contrato ${r.codigo} já foram gerados (${g.jaTinham}). Nada foi repetido.` };
 				gerados = g.gerados;
 			}
-			await gravarObservacao(r.codigo, usuario, `Contrato aprovado pelo SAX Web${gerados.length ? ` - ${gerados.length} título(s) a receber gerado(s)` : ''}`, quando, transaction);
+			await gravarObservacao(r.codigo, usuario, `Contrato aprovado pelo MaestriaTech${gerados.length ? ` - ${gerados.length} título(s) a receber gerado(s)` : ''}`, quando, transaction);
 			return { status: 200, gerados };
 		});
 		if (resultado.status !== 200) return res.status(resultado.status).json({ message: resultado.message });
@@ -587,7 +587,7 @@ module.exports.renovar = async function (req, res) {
 			await executar(`UPDATE ${PRI()}.cad_orca SET QTDE_PARCELAS = :n${fator !== 1 ? ', ULTIMO_REAJUSTE = :data' : ''} WHERE CODIGO = :novo`, { n: geradas.parcelas.length, novo, data: quando.data }, transaction);
 			await executar(`UPDATE ${PRI()}.cad_orca SET STATUS_RENOVACAO_CONTRATO = 'RENOVADO' WHERE CODIGO = :codigo`, { codigo: r.codigo }, transaction);
 			const reaj = percentual ? ` com reajuste de ${String(percentual).replace('.', ',')}%${indice ? ` (${indice})` : ''}` : '';
-			await gravarObservacao(r.codigo, usuario, `Contrato renovado pelo SAX Web: novo contrato ${novo}, vigência ${dataBr(inicio)} a ${dataBr(fim)}${reaj}`, quando, transaction);
+			await gravarObservacao(r.codigo, usuario, `Contrato renovado pelo MaestriaTech: novo contrato ${novo}, vigência ${dataBr(inicio)} a ${dataBr(fim)}${reaj}`, quando, transaction);
 			await gravarObservacao(novo, usuario, `Renovação do contrato ${r.codigo}${reaj}`, quando, transaction);
 			if (fator !== 1) await reajuste.registrarHistorico({ contrato: novo, usuario, quando, percentual, indice, antes: numero(c.total), depois: valor, parcelas: geradas.parcelas.length, titulos: 0, observacao: `Renovação do contrato ${r.codigo}` }, transaction);
 			let gerados = [];
@@ -650,7 +650,7 @@ async function previaDe(req, id, p, transaction) {
 	if (!r || !(await podeVer(req, r)) || String(r.tipo) !== '4') return { codigo: id, bloqueio: 'contrato não encontrado' };
 	if (vigencia.ENCERRADAS.includes(r.situacao)) return { codigo: id, bloqueio: `está ${String(SITUACOES[r.situacao]).toLowerCase()}` };
 	const so = await somenteConsulta(id, r.filial);
-	if (so) return { codigo: id, bloqueio: 'só consulta no SAX Web (pedagógico ou condições por item)' };
+	if (so) return { codigo: id, bloqueio: 'só consulta no MaestriaTech (pedagógico ou condições por item)' };
 	return { codigo: id, ...(await reajuste.calcular(id, { fator: 1 + p.percentual / 100, aPartir: p.aPartir }, transaction)) };
 }
 
@@ -768,7 +768,7 @@ async function excluir(req, res, codigos, motivo) {
 		const r = await registroParaAcao(codigo);
 		if (!r || !(await podeVer(req, r))) { bloqueados.push({ codigo, motivo: 'não encontrado' }); continue; }
 		const so = await somenteConsulta(codigo, r.filial);
-		if (so) { bloqueados.push({ codigo, motivo: 'só consulta no SAX Web (pedagógico ou condições por item)' }); continue; }
+		if (so) { bloqueados.push({ codigo, motivo: 'só consulta no MaestriaTech (pedagógico ou condições por item)' }); continue; }
 		if (['AI', 'AP', 'FP', 'FI', 'BM'].includes(r.situacao)) { bloqueados.push({ codigo, motivo: `${String(SITUACOES[r.situacao]).toLowerCase()} — use Cancelar contrato` }); continue; }
 		if (numero(r.faturado) > 0) { bloqueados.push({ codigo, motivo: 'tem itens ou parcelas faturados (nota)' }); continue; }
 		const [v] = await consultar(`SELECT (SELECT COUNT(*) FROM ${PRI()}.cad_orca a WHERE a.CODIGO_ORCAMENTO_PAI = :c) adendos,
@@ -803,7 +803,7 @@ async function excluir(req, res, codigos, motivo) {
 		if (erro.conflito) return res.status(409).json({ message: 'Nenhum contrato foi excluído.', bloqueados: [{ codigo: erro.conflito, motivo: 'um título mudou enquanto você excluía; atualize a tela' }] });
 		if (erro && erro.parent && erro.parent.errno === 1451) {
 			const tabela = (String(erro.parent.sqlMessage || '').match(/`[^`]+`\.`([^`]+)`, CONSTRAINT/) || [])[1] || 'outro cadastro';
-			return res.status(409).json({ message: 'Nenhum contrato foi excluído.', bloqueados: [{ codigo: codigos.join(', '), motivo: `está ligado a ${tabela} no SAX desktop` }] });
+			return res.status(409).json({ message: 'Nenhum contrato foi excluído.', bloqueados: [{ codigo: codigos.join(', '), motivo: `está ligado a ${tabela} no MaestriaTech desktop` }] });
 		}
 		throw erro;
 	}

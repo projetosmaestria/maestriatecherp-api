@@ -565,7 +565,7 @@ async function incluir(corpo, { liberadas = null, usuario = 0 } = {}) {
 		await gravarAnexos(novo, dados, transaction);
 		if (origem) {
 			await executar('UPDATE contrato_adm SET DATA_DUPLICACAO = :hoje WHERE ID_CONTRATO = :origem', { hoje: hoje(), origem: dados.duplicado_de }, transaction);
-			await registrarAuditoria(dados.duplicado_de, usuario, `Contrato duplicado no contrato ${novo} (SAX Web).`, transaction);
+			await registrarAuditoria(dados.duplicado_de, usuario, `Contrato duplicado no contrato ${novo} (MaestriaTech).`, transaction);
 		}
 		return novo;
 	});
@@ -671,7 +671,7 @@ async function excluir(ids, { liberadas = null, usuario = 0 } = {}) {
 	}
 
 	await principal.transaction(async (transaction) => {
-		for (const codigo of codigos) await registrarAuditoria(codigo, usuario, 'Exclusão do Contrato de Administração (SAX Web).', transaction);
+		for (const codigo of codigos) await registrarAuditoria(codigo, usuario, 'Exclusão do Contrato de Administração (MaestriaTech).', transaction);
 		await executar('DELETE FROM contrato_adm_repasse WHERE LIG_ID_CONTRATO IN (:codigos)', { codigos }, transaction);
 		await executar('DELETE FROM contrato_adm_extras WHERE LIG_ID_CONTRATO IN (:codigos)', { codigos }, transaction).catch(semTabela(null));
 		await executar('DELETE FROM anexos_contrato_adm WHERE LIG_ID_CONTRATO IN (:codigos)', { codigos }, transaction).catch(semTabela(null));

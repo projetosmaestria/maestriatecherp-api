@@ -34,7 +34,7 @@ async function lerEstrutura(tr) {
 	const linhas = await b.consultar(`SELECT TABLE_NAME AS tabela, COLUMN_NAME AS coluna FROM information_schema.COLUMNS
 		WHERE TABLE_SCHEMA = :pub AND TABLE_NAME IN ('regras_cofins', 'itens_regra_cofins_uf')`, { pub: semCrase(PUB()) }, tr);
 	const colunas = new Set(linhas.filter((l) => l.tabela === 'regras_cofins').map((l) => l.coluna));
-	if (!colunas.size) throw regras.erro(422, 'Este banco ainda não tem as regras de Cofins, PIS/Pasep e CSLL. Atualize o SAX desktop e abra a tela de novo.');
+	if (!colunas.size) throw regras.erro(422, 'Este banco ainda não tem as regras de Cofins, PIS/Pasep e CSLL. Atualize o MaestriaTech desktop e abra a tela de novo.');
 	return { colunas, uf: linhas.some((l) => l.tabela === 'itens_regra_cofins_uf'), ausentes: Object.keys(OPCIONAIS).filter((c) => !colunas.has(c)) };
 }
 /** Estrutura do banco (lida uma vez por empresa): { colunas: Set, uf: tem itens_regra_cofins_uf, ausentes: colunas opcionais que faltam }. */

@@ -25,7 +25,7 @@ const PERMISSOES = {
 	excluir: ['357.04', 'Excluir', 'excluir regras de IPI e II'],
 };
 const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Legislações &gt; Federais &gt; 357 - Regras de tributação do IPI e II';
-const SEM_TABELA = 'Este banco ainda não tem as tabelas das regras de IPI e II. Atualize o SAX desktop e abra a tela de novo.';
+const SEM_TABELA = 'Este banco ainda não tem as tabelas das regras de IPI e II. Atualize o MaestriaTech desktop e abra a tela de novo.';
 
 const ROTULOS = {
 	descricao: 'Descrição', operacao: 'Operação', empresa: 'Empresa', emitente: 'Emitente', destinatario: 'Destinatário', destino: 'UFs e cidades',

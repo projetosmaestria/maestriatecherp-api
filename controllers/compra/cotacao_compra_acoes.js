@@ -384,7 +384,7 @@ async function corpoDoOrcamento(k, grupo, tipoRecebimento, unidades) {
 	const prazoEntrega = numero(r.prazo_entrega_dias) || prazoItens || numero(f.prazo_cadastro);
 	const tipoFrete = r.tipo_frete === 'C' || r.tipo_frete === 'F' ? r.tipo_frete : (numero(r.valor_frete) > 0 ? 'F' : 'S');
 	const { prazos } = calculo.lerPrazos(r.prazos_dias);
-	const obs = [`Orçamento gerado a partir da cotação ${k.codigo} (SAX Web).`];
+	const obs = [`Orçamento gerado a partir da cotação ${k.codigo} (MaestriaTech).`];
 	if (r.condicao_pagamento) obs.push(`Condição de pagamento: ${r.condicao_pagamento}`);
 	if (r.validade_proposta) obs.push(`Validade da proposta: ${dataBr(r.validade_proposta)}`);
 	if (r.observacao) obs.push(`Observação do fornecedor: ${r.observacao}`);

@@ -38,7 +38,7 @@ const LOG = {
 	rotulos: {
 		sigla: 'Sigla', descricao: 'Descrição', sigla_unidade_tributaria: 'Sigla tributária', descricao_unidade_tributaria: 'Descrição tributária',
 		tipo_medida: 'Tipo de medida (CT-e)', utiliza_balanca: 'Usa balança', unidade_balanca: 'Venda na balança', ativo: 'Situação',
-		poscontrole_id: 'Unidade no XKEY PDV (código)', poscontrole_name: 'Unidade no XKEY PDV (nome)',
+		poscontrole_id: 'Unidade no MaestriaTech PDV (código)', poscontrole_name: 'Unidade no MaestriaTech PDV (nome)',
 	},
 	ignorar: ['qtd_produtos', 'qtd_grades', 'data_cadastro'],
 };
@@ -102,8 +102,8 @@ async function montarDados(body, atual = null) {
 	if (dados.descricao_unidade_tributaria.length > 100) problemas.push('A descrição tributária deve ter até 100 caracteres');
 	if (!!dados.sigla_unidade_tributaria !== !!dados.descricao_unidade_tributaria) problemas.push('Informe a sigla e a descrição da unidade tributária juntas (ou deixe as duas em branco)');
 	if (dados.tipo_medida.length > 50) problemas.push('O tipo de medida deve ter até 50 caracteres');
-	if ((dados.poscontrole_id || '').length > 50) problemas.push('O código da unidade no XKEY PDV deve ter até 50 caracteres');
-	if ((dados.poscontrole_name || '').length > 10) problemas.push('O nome da unidade no XKEY PDV deve ter até 10 caracteres');
+	if ((dados.poscontrole_id || '').length > 50) problemas.push('O código da unidade no MaestriaTech PDV deve ter até 50 caracteres');
+	if ((dados.poscontrole_name || '').length > 10) problemas.push('O nome da unidade no MaestriaTech PDV deve ter até 10 caracteres');
 	return { dados, problemas };
 }
 
@@ -285,7 +285,7 @@ module.exports.delete = async function (req, res) {
 	} catch (erro) {
 		// Chave estrangeira do banco (ex.: balanços do desktop) ainda aponta para o registro
 		const tabela = referenciaBloqueada(erro);
-		if (tabela) return res.status(409).json({ message: `A unidade de medida não pode ser excluída porque ainda é usada na tabela ${tabela} do SAX desktop; inative o cadastro.` });
+		if (tabela) return res.status(409).json({ message: `A unidade de medida não pode ser excluída porque ainda é usada na tabela ${tabela} do MaestriaTech desktop; inative o cadastro.` });
 		console.log(erro);
 		res.status(500).send({ erro: erro.message || erro });
 	}

@@ -55,7 +55,7 @@ function responderErro(res, erro, contexto) {
 	if (erro instanceof ErroFiltro) return res.status(422).json({ message: erro.message, erros: [erro.message] });
 	// Bancos que ainda não receberam as tabelas das regras de desconto (atualização do SAX desktop)
 	if (/regras?_desconto|empresas_regra_desconto/.test(String(erro && erro.message)) && /doesn't exist|ER_NO_SUCH_TABLE/.test(String(erro && (erro.message + (erro.original ? erro.original.code : ''))))) {
-		const message = 'Este banco ainda não tem as tabelas das regras de desconto. Atualize o SAX desktop e abra a tela de novo.';
+		const message = 'Este banco ainda não tem as tabelas das regras de desconto. Atualize o MaestriaTech desktop e abra a tela de novo.';
 		return res.status(422).json({ message, erros: [message] });
 	}
 	console.error(`Regras de desconto: erro ao ${contexto}:`, erro);

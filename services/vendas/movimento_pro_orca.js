@@ -1165,7 +1165,7 @@ module.exports.iniciarSeparacaoApp = async function (dados, usuarioId, { podeAss
         if (outro) {
             const desde = outro.desde ? ` desde ${dataHoraBr(outro.desde)}` : '';
             if (outro.origem === 'SAX_SEPARACAO') {
-                throw new ErroSeparacao(409, `O pedido ${orcamentoId} está em conferência por ${outro.nome}${outro.estacao ? ` na estação ${outro.estacao}` : ''}${desde} (SAX Separação).`, { em_separacao: outro, pode_assumir: false });
+                throw new ErroSeparacao(409, `O pedido ${orcamentoId} está em conferência por ${outro.nome}${outro.estacao ? ` na estação ${outro.estacao}` : ''}${desde} (MaestriaTech Separação).`, { em_separacao: outro, pode_assumir: false });
             }
             const querAssumir = dados.assumir === true || dados.assumir === 'true' || dados.assumir === 'S';
             if (!querAssumir || !podeAssumir) {
@@ -1345,7 +1345,7 @@ module.exports.encerrarSeparacaoApp = async function (dados, usuarioId) {
         await database.query('SELECT CODIGO FROM cad_orca WHERE CODIGO = ? FOR UPDATE', { replacements: [orcamentoId], transaction: t });
         const outro = await separacaoDeOutro(t, orcamentoId, idUsuario);
         if (outro) {
-            throw new ErroSeparacao(409, `O pedido ${orcamentoId} está sendo separado por ${outro.nome}${outro.desde ? ` desde ${dataHoraBr(outro.desde)}` : ''}${outro.origem === 'SAX_SEPARACAO' ? ' (conferência no SAX Separação)' : ''}: a separação não foi finalizada.`, { em_separacao: outro });
+            throw new ErroSeparacao(409, `O pedido ${orcamentoId} está sendo separado por ${outro.nome}${outro.desde ? ` desde ${dataHoraBr(outro.desde)}` : ''}${outro.origem === 'SAX_SEPARACAO' ? ' (conferência no MaestriaTech Separação)' : ''}: a separação não foi finalizada.`, { em_separacao: outro });
         }
 
         const EmpresaParametros = require('../../models/parametro/empresa_parametros');

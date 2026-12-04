@@ -44,7 +44,7 @@ const USOS = () => [
 	{ nome: 'rede(s)/grupo(s)', sql: 'SELECT COUNT(*) qtd FROM redes_grupos WHERE CENTRO_CUSTO_ID = :codigo' },
 	{ nome: 'tipo(s) de pagamento/recebimento', sql: `SELECT COUNT(*) qtd FROM ${FINANCEIRO}.tip_rece WHERE :codigo IN (CENTRO_TAR, CENTRO_CUSTO_JUROS_ID, CENTRO_CUSTO_MULTA_ID, CENTRO_CUSTO_DESCONTO_ID)` },
 	{ nome: 'conta(s) movimento', sql: `SELECT COUNT(*) qtd FROM ${FINANCEIRO}.ct_mvto WHERE CENTRO_CUSTO_CONCILIADORA_ID = :codigo` },
-	{ nome: 'liberação(ões) da API SAX', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.parametro_api_sax_centro_custo WHERE CENTRO_CUSTO_ID = :codigo` },
+	{ nome: 'liberação(ões) da MaestriaTech API', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.parametro_api_sax_centro_custo WHERE CENTRO_CUSTO_ID = :codigo` },
 ];
 
 const LOG = { tabela: 'centro_custo', entidade: 'Centro de custo', rotulos: { nome: 'Descrição', ativo: 'Situação', projuris_id: projuris.ROTULO }, ignorar: ['data_cadastro', 'data_alteracao', 'qtd_lancamentos'] };
@@ -221,7 +221,7 @@ module.exports.delete = async function (req, res) {
 		res.json({ message: `${centros.length} centro(s) de custo removido(s).` });
 	} catch (erro) {
 		const tabela = referenciaBloqueada(erro);
-		if (tabela) return res.status(409).json({ message: `O centro de custo não pode ser excluído porque ainda é usado na tabela ${tabela} do SAX desktop; inative o cadastro.` });
+		if (tabela) return res.status(409).json({ message: `O centro de custo não pode ser excluído porque ainda é usado na tabela ${tabela} do MaestriaTech desktop; inative o cadastro.` });
 		console.log(erro);
 		res.status(500).send({ erro: erro.message || erro });
 	}

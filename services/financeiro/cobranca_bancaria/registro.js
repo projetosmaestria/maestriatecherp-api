@@ -76,9 +76,9 @@ async function pedirRegistro(codigos, usuario) {
 			if (!tit) { resultado.push({ codigo, ok: false, mensagem: 'Título não encontrado.' }); continue; }
 			const conv = await convenios.ativoDoTipo(tit.TIPO_RECEBIMENTO, t);
 			const ident = `${tit.DOCUMENTO || codigo}`;
-			if (!conv) { resultado.push({ codigo, documento: ident, ok: false, mensagem: 'O tipo de recebimento do título não tem cobrança registrada pelo SAX Web.' }); continue; }
+			if (!conv) { resultado.push({ codigo, documento: ident, ok: false, mensagem: 'O tipo de recebimento do título não tem cobrança registrada pelo MaestriaTech.' }); continue; }
 			if (texto(tit.NUM_BLOQUETO) && !(await boletoAtual(t, codigo)) && !(await jaFoiDoSaxWeb(t, codigo))) {
-				resultado.push({ codigo, documento: ident, ok: false, mensagem: `O título já tem o boleto ${tit.NUM_BLOQUETO} gerado pelo SAX desktop ou por remessa.` });
+				resultado.push({ codigo, documento: ident, ok: false, mensagem: `O título já tem o boleto ${tit.NUM_BLOQUETO} gerado pelo MaestriaTech desktop ou por remessa.` });
 				continue;
 			}
 			try {
@@ -105,7 +105,7 @@ async function pedirComando(codigo, operacao, dados, usuario) {
 	if (!['ALTERAR', 'BAIXAR'].includes(operacao)) throw new ErroCobranca(422, 'Operação inválida.');
 	const r = await b.emTransacao(null, async (t) => {
 		const boleto = await boletoAtual(t, codigo);
-		if (!boleto || boleto.SITUACAO !== 'REGISTRADO') throw new ErroCobranca(409, 'O título não tem boleto registrado no banco pelo SAX Web.');
+		if (!boleto || boleto.SITUACAO !== 'REGISTRADO') throw new ErroCobranca(409, 'O título não tem boleto registrado no banco pelo MaestriaTech.');
 		const conv = await convenios.ler(await tipoDoConvenio(t, boleto.CONVENIO_ID), t);
 		return enfileirar(t, { convenio: conv, cobrancaTitulo: boleto.ID, contaReceber: codigo, operacao, dados, usuario });
 	});
@@ -320,7 +320,7 @@ async function registrar(conv, perfil, api, boleto, item) {
 		});
 	} catch (e) {
 		// O boleto já está no banco: a nova tentativa consulta pelo nosso número e grava, sem registrar de novo
-		throw new ErroCobranca(500, `Registrado no banco (nosso número ${nt}), mas não gravado no SAX: ${e.message}`, { transitorio: true });
+		throw new ErroCobranca(500, `Registrado no banco (nosso número ${nt}), mas não gravado no MaestriaTech: ${e.message}`, { transitorio: true });
 	}
 	if (resp.pixCopiaCola) await gravarPix(boleto.CONTA_RECEBER_ID, { emv: resp.pixCopiaCola, provedor: perfil.nome, tipo: conv.tipo, valor: bol.valor, nn });
 	return `Registrado no banco: nosso número ${nt}.`;

@@ -104,7 +104,7 @@ module.exports.desconectar = async function (req, res) {
         const depois = await ml.contas.obter(antes.id);
         await auditoria.registrar(req, { ...LOG, registroId: antes.id, acao: 'A', antes: paraLog(antes), depois: paraLog(depois), descricao: antes.apelido || antes.nome_externo });
         if (antes.manual === 'S') return res.json({ message: 'Conta inativada. Os movimentos e lotes continuam; para voltar a importar, reative no cadastro da conta.' });
-        res.json({ message: 'Conta desconectada. Os acessos foram apagados do SAX; para revogar também no Mercado Livre, remova a aplicação da Xkey em Minha conta > Configurações > Segurança > Aplicativos conectados.' });
+        res.json({ message: 'Conta desconectada. Os acessos foram apagados do MaestriaTech; para revogar também no Mercado Livre, remova a aplicação da MaestriaTech em Minha conta > Configurações > Segurança > Aplicativos conectados.' });
     } catch (erro) {
         erroHttp(res, erro, 'Erro ao desconectar a conta do marketplace.');
     }
@@ -116,7 +116,7 @@ function pagina(res, status, titulo, mensagem) {
     res.status(status).type('html').send(`<!doctype html><html lang="pt-br"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(titulo)}</title><style>body{font-family:Arial,sans-serif;background:#f4f6f8;color:#1f2d3a;margin:0;padding:32px 16px}
 main{max-width:520px;margin:0 auto;background:#fff;border-radius:12px;padding:24px;box-shadow:0 1px 4px rgba(0,0,0,.08)}h1{font-size:20px;margin:0 0 12px}</style></head>
-<body><main><h1>${esc(titulo)}</h1><p>${esc(mensagem)}</p><p>Pode fechar esta janela e voltar ao SAX Web.</p></main></body></html>`);
+<body><main><h1>${esc(titulo)}</h1><p>${esc(mensagem)}</p><p>Pode fechar esta janela e voltar ao MaestriaTech.</p></main></body></html>`);
 }
 
 function voltar(res, dados, ok, mensagem) {
@@ -141,7 +141,7 @@ module.exports.retornoMercadoLivre = async function (req, res) {
     const previa = ml.estado.lerSemConferir(q.state);
     if (previa && previa.i && previa.i !== conf.instalacao) {
         const destino = conf.instalacoes[previa.i];
-        if (!destino) return pagina(res, 400, 'Não foi possível conectar', 'O retorno da autorização é de uma instalação do SAX que não está cadastrada neste servidor. Avise o suporte da Xkey.');
+        if (!destino) return pagina(res, 400, 'Não foi possível conectar', 'O retorno da autorização é de uma instalação do MaestriaTech que não está cadastrada neste servidor. Avise o suporte da Xkey.');
         const u = new URL(destino);
         for (const campo of ['code', 'state', 'error', 'error_description']) if (q[campo]) u.searchParams.set(campo, String(q[campo]));
         return res.redirect(302, u.toString());

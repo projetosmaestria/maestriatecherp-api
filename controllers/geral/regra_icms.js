@@ -25,7 +25,7 @@ const PERMISSOES = {
 	excluir: ['034.04', 'Excluir', 'excluir regras de ICMS'],
 };
 const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Legislações &gt; Estaduais &gt; 034 - Regras de tributação do ICMS';
-const SEM_TABELA = 'Este banco ainda não tem as tabelas das regras de ICMS. Atualize o SAX desktop e abra a tela de novo.';
+const SEM_TABELA = 'Este banco ainda não tem as tabelas das regras de ICMS. Atualize o MaestriaTech desktop e abra a tela de novo.';
 
 const ROTULOS = {
 	descricao: 'Descrição', operacao: 'Operação', empresa: 'Empresa', emitente: 'Emitente', destinatario: 'Destinatário', origens: 'Origem da mercadoria',

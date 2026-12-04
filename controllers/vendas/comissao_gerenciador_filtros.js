@@ -79,7 +79,7 @@ function campos() {
 		base: { rotulo: 'Base de cálculo efetiva', grupo: 'Comissão', tipo: 'numero', unidade: 'R$', sql: 'CP.BASE', permissao: '072.05' },
 		comissao: { rotulo: 'Valor da comissão', grupo: 'Comissão', tipo: 'numero', unidade: 'R$', sql: 'CP.COMISSAO', permissao: RESTRITOS },
 		percentual: { rotulo: '% da comissão (sobre a base efetiva)', grupo: 'Comissão', tipo: 'numero', unidade: '%', sql: SQL.PERCENTUAL('CP.BASE'), permissao: RESTRITOS },
-		paga: { rotulo: 'Pagamento gerado', grupo: 'Comissão', tipo: 'sn', sql: sn(SQL.PAGA), ajuda: 'Comissão com o título já gerado no contas a pagar (como no SAX desktop, "paga" quer dizer pagamento gerado).' },
+		paga: { rotulo: 'Pagamento gerado', grupo: 'Comissão', tipo: 'sn', sql: sn(SQL.PAGA), ajuda: 'Comissão com o título já gerado no contas a pagar (como no MaestriaTech desktop, "paga" quer dizer pagamento gerado).' },
 		data_pgto: { rotulo: 'Pagamento gerado em', grupo: 'Comissão', tipo: 'data', sql: data('CP.DATA_PGTO') },
 		comissao_paga: { rotulo: 'Valor pago', grupo: 'Comissão', tipo: 'numero', unidade: 'R$', sql: 'CP.comis_paga', permissao: RESTRITOS },
 		liberada: { rotulo: 'Liberada', grupo: 'Liberação', tipo: 'sn', sql: sn(SQL.LIBERADA) },
@@ -108,7 +108,7 @@ function campos() {
 		cliente_fantasia: { rotulo: 'Nome fantasia / apelido', grupo: 'Cliente', tipo: 'texto', sql: 'C.APELIDO' },
 		cliente_cidade: { rotulo: 'Cidade do cliente', grupo: 'Cliente', tipo: 'texto', sql: 'C.CIDADE' },
 		cliente_uf: { rotulo: 'UF do cliente', grupo: 'Cliente', tipo: 'lista', valorTexto: true, sql: 'C.ESTADO' },
-		atacado_varejo: { rotulo: 'Atacado ou varejo (cliente)', grupo: 'Cliente', tipo: 'lista', valorTexto: true, sql: 'C.ATAC_VAREJO', ajuda: 'Classificação do cliente no cadastro (Atacado ou Varejo), como o filtro do relatório de comissões do SAX desktop.' },
+		atacado_varejo: { rotulo: 'Atacado ou varejo (cliente)', grupo: 'Cliente', tipo: 'lista', valorTexto: true, sql: 'C.ATAC_VAREJO', ajuda: 'Classificação do cliente no cadastro (Atacado ou Varejo), como o filtro do relatório de comissões do MaestriaTech desktop.' },
 
 		// Título a receber
 		parcela: { rotulo: 'Nº da parcela', grupo: 'Título a receber', tipo: 'numero', sql: 'R.PARCELA' },

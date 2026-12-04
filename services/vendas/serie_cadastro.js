@@ -86,7 +86,7 @@ const inteiro = (valor) => (valor === '' || valor === null || valor === undefine
 
 // Colunas e tabela que bancos muito antigos não têm (o cadastro exige; o desktop atualiza o banco)
 const COLUNAS_EXIGIDAS = ['DADOS_ADICIONAIS_SERVICO', 'IMPRIMIR_NOTA_MANUAL', 'IMPRIMIR_CONVENIO_93_2015', 'COD_IMPRESSORA_ECF'];
-const BANCO_DESATUALIZADO = 'O banco desta empresa está desatualizado para o cadastro de séries. Atualize o banco pelo SAX desktop e tente de novo.';
+const BANCO_DESATUALIZADO = 'O banco desta empresa está desatualizado para o cadastro de séries. Atualize o banco pelo MaestriaTech desktop e tente de novo.';
 
 /**
  * Estrutura de principal.series que muda entre versões do banco (lida uma vez por empresa): modelos aceitos
@@ -248,7 +248,7 @@ async function problemasNoBanco(dados, atual, { filialLiberada }) {
 		else if (!(await filialLiberada(dados.filial))) problemas.push(`Você não tem acesso à empresa ${dados.filial}.`);
 	}
 	if (tabelas.MODELOS[dados.mod_sintegra] && !modelos.includes(dados.mod_sintegra)) {
-		problemas.push(`O banco desta empresa não aceita o modelo ${dados.mod_sintegra}. Atualize o banco pelo SAX desktop.`);
+		problemas.push(`O banco desta empresa não aceita o modelo ${dados.mod_sintegra}. Atualize o banco pelo MaestriaTech desktop.`);
 	}
 	if (!itemLista) dados.item_lista_obrigatorio = null;
 

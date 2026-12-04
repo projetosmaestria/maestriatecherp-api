@@ -88,9 +88,9 @@ const ordenacao = (f) => `${ORDENACOES[f.ordem.campo]} ${f.ordem.direcao === 'as
 function bloqueiosExclusao(cte, titulos = []) {
 	const motivos = [];
 	if (cte.cancelada || cte.situacao === 'C') motivos.push('está cancelado');
-	else if (cte.situacao === 'A') motivos.push('já foi autorizado pela SEFAZ (cancele pelo SAX desktop)');
+	else if (cte.situacao === 'A') motivos.push('já foi autorizado pela SEFAZ (cancele pelo MaestriaTech desktop)');
 	else if (cte.situacao === 'D') motivos.push('foi denegado pela SEFAZ (o número fica usado)');
-	else if (!t.EXCLUIVEIS.includes(cte.situacao)) motivos.push('foi transmitido e aguarda o retorno da SEFAZ (consulte a situação pelo SAX desktop)');
+	else if (!t.EXCLUIVEIS.includes(cte.situacao)) motivos.push('foi transmitido e aguarda o retorno da SEFAZ (consulte a situação pelo MaestriaTech desktop)');
 	const baixados = titulos.filter((x) => x.baixado).map((x) => x.codigo);
 	if (baixados.length) motivos.push(`tem título recebido (${baixados.join(', ')}): estorne a baixa antes`);
 	return motivos;

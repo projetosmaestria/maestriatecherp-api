@@ -29,7 +29,7 @@ const consultarFin = (sql, replacements) => financeiro.query(sql, { replacements
 
 /** Variáveis que o sistema calcula (identificador -> descrição). As demais são digitadas no DRE. */
 const CALCULADAS = {
-	cmv: 'Custo das mercadorias vendidas: custo dos produtos das notas de venda do período, das transações da variável (as marcadas com "Gerar BI" ou a lista própria), menos as devoluções (como no SAX desktop).',
+	cmv: 'Custo das mercadorias vendidas: custo dos produtos das notas de venda do período, das transações da variável (as marcadas com "Gerar BI" ou a lista própria), menos as devoluções (como no MaestriaTech desktop).',
 	faturamento: 'Faturamento: valor dos produtos (total do item menos o desconto) das notas de venda do período, das transações da variável (as marcadas com "Gerar BI" ou a lista própria), menos as devoluções.',
 	frete: 'Frete: frete dos produtos (rateado nos itens) das notas de venda do período, das transações da variável (as marcadas com "Gerar BI" ou a lista própria), menos as devoluções.',
 };

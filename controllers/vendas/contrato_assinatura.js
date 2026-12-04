@@ -37,7 +37,7 @@ const PRI = () => `${P()}_principal`;
 const PUB = () => `${P()}_publico`;
 const PERM = { codigo: '017.86', nome: 'Enviar contrato para assinatura eletrônica', caminho: require('./pedido_venda').interno.PERMISSAO.novo.caminho };
 const NOMES = { ENVIADO: 'Enviado para assinatura', ASSINADO: 'Assinado', RECUSADO: 'Recusado', CANCELADO: 'Cancelado', ERRO: 'Erro no envio' };
-const NOME_PLATAFORMA = { XKEY: 'XKEY Assinatura', D4SIGN: 'D4Sign' };
+const NOME_PLATAFORMA = { XKEY: 'MaestriaTech Assinatura', D4SIGN: 'D4Sign' };
 const ROTULOS = { assinatura: 'Assinatura eletrônica' };
 const emailValido = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(e || '').trim());
 const limpo = (t) => String(t ?? '').replace(/\0/g, '').trim();
@@ -115,7 +115,7 @@ module.exports.enviar = async function (req, res) {
 		signatarios.forEach((s, i) => { if (!emailValido(s.email)) erros.push(`E-mail inválido no signatário ${i + 1}${s.nome ? ` (${s.nome})` : ''}.`); });
 		if (erros.length) return res.status(422).json({ message: `Corrija antes de enviar:<br>• ${erros.join('<br>• ')}`, erros });
 		const conf = await cliente.configuracao(r.filial);
-		if (!conf) return res.status(409).json({ message: 'Nenhuma plataforma de assinatura eletrônica ativa para esta empresa (XKEY Assinatura ou D4Sign, em Integrações no SAX desktop).' });
+		if (!conf) return res.status(409).json({ message: 'Nenhuma plataforma de assinatura eletrônica ativa para esta empresa (MaestriaTech Assinatura ou D4Sign, em Integrações no MaestriaTech desktop).' });
 		const atual = await situacaoAtual(r.codigo);
 		if (atual && atual.situacao === 'ENVIADO') return res.status(409).json({ message: `O contrato ${r.codigo} já está aguardando assinatura: use Reenviar ou Cancelar a solicitação antes de enviar de novo.` });
 

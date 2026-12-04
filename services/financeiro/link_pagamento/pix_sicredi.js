@@ -63,7 +63,7 @@ async function configuracao(tipoRecebimento) {
 	};
 	if (!conf.clientId || !conf.clientSecret) return { ok: false, motivo: 'Client ID ou Client Secret do PIX Sicredi não informado no tipo de recebimento.' };
 	if (!conf.cert || !conf.key) {
-		return { ok: false, motivo: 'O certificado do PIX Sicredi fica na máquina do SAX desktop e não está acessível no servidor da API (configure PIX_SICREDI_CERTIFICADOS com a pasta dos arquivos PEM).' };
+		return { ok: false, motivo: 'O certificado do PIX Sicredi fica na máquina do MaestriaTech desktop e não está acessível no servidor da API (configure PIX_SICREDI_CERTIFICADOS com a pasta dos arquivos PEM).' };
 	}
 	return { ok: true, ...conf };
 }

@@ -285,7 +285,7 @@ module.exports.delete = async function(req, res) {
 	}catch(erro){
 		// Chave estrangeira do banco (tabela do SAX desktop) ainda aponta para o fornecedor
 		const tabela = referenciaBloqueada(erro)
-		if (tabela) return res.status(409).json({ message: `O fornecedor não pode ser excluído porque ainda é usado na tabela ${tabela} do SAX desktop; inative o cadastro.` })
+		if (tabela) return res.status(409).json({ message: `O fornecedor não pode ser excluído porque ainda é usado na tabela ${tabela} do MaestriaTech desktop; inative o cadastro.` })
 		console.log(erro)
 		res.status(500).send({ erro: erro.message || erro })
 	}

@@ -66,7 +66,7 @@ async function itemDaCobranca({ titulos, modelo, anexarBoleto, origem, apoio, op
         }
     }
     if (modelo && modelo.modelo_aprovado) {
-        if (!modelo.template_id) return { motivo: `O modelo "${modelo.descricao}" não tem o modelo aprovado do XKEYchat escolhido.` };
+        if (!modelo.template_id) return { motivo: `O modelo "${modelo.descricao}" não tem o modelo aprovado do MaestriaTech Chat escolhido.` };
         return { item: { ...base, modelo: { id: modelo.template_id, parametros: await carta.parametrosDoModelo(modelo, x) }, texto: modelo.template_nome || null, arquivo } };
     }
     let texto = modelo ? await carta.cartaDoTitulo(modelo, x) : '';
@@ -106,7 +106,7 @@ async function regras(empresaId) {
             agrupa: r.AGRUPA_TITULOS === 'S' ? 'S' : 'N', dias_uteis: r.ENVIO_EM_DIAS === 'UTEIS' ? 'S' : 'N', retroativo: r.ENVIO_RETROATIVO === 'S' ? 'S' : 'N',
             atendente: t(r.USUARIO_HELENA_ID), atendente_nome: t(r.USUARIO_HELENA_DESCRICAO), equipe: t(r.EQUIPE_HELENA_ID), equipe_nome: t(r.EQUIPE_HELENA_DESCRICAO),
             robo: t(r.CHATBOT_HELENA_ID), robo_nome: t(r.CHATBOT_HELENA_DESCRICAO), descricao: descricaoRegra(r),
-            pela_web: daWeb, motivo_desktop: daWeb ? '' : (r.formato === 'EMAIL_HTML' ? 'Regra de e-mail: continua no SAX desktop.' : 'Regra de cartório: continua no SAX desktop.'),
+            pela_web: daWeb, motivo_desktop: daWeb ? '' : (r.formato === 'EMAIL_HTML' ? 'Regra de e-mail: continua no MaestriaTech desktop.' : 'Regra de cartório: continua no MaestriaTech desktop.'),
         };
     });
 }
@@ -229,8 +229,8 @@ async function titulosDaRegra(r, empresaId, periodo) {
  */
 async function executarEmpresa(empresaId, { manual = false, usuarioId = null } = {}) {
     const conf = await configuracao(empresaId);
-    if (!conf.ligada) return { ignorado: 'cobrança automática desligada no SAX Web' };
-    if (!(await xkeychat.ativo(empresaId))) return { ignorado: 'XKEYchat inativo para a empresa' };
+    if (!conf.ligada) return { ignorado: 'cobrança automática desligada no MaestriaTech' };
+    if (!(await xkeychat.ativo(empresaId))) return { ignorado: 'MaestriaTech Chat inativo para a empresa' };
     const agoraHm = agora().slice(11, 16);
     if (!manual) {
         if (conf.ultima_cobranca === hoje()) return { ignorado: 'já executada hoje' };
@@ -309,7 +309,7 @@ async function executarTodas() {
     const empresas = await consultar(`SELECT EMPRESA_ID e FROM ${PRI()}.xkeychat_configuracao WHERE COBRANCA_AUTOMATICA = 'S'`).catch(() => []);
     const saida = [];
     for (const { e } of empresas) {
-        try { saida.push({ empresa: n(e), ...(await executarEmpresa(e)) }); } catch (erro) { console.error(`[xkeychat] cobrança automática da empresa ${e}:`, erro.message); }
+        try { saida.push({ empresa: n(e), ...(await executarEmpresa(e)) }); } catch (erro) { console.error(`[MaestriaTech Chat] cobrança automática da empresa ${e}:`, erro.message); }
     }
     return saida;
 }

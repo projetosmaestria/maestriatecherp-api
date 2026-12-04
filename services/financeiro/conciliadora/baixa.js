@@ -35,7 +35,7 @@ const P = () => bancoEmpresa.prefixo();
 const FIN = () => `${P()}_financeiro`;
 const PRI = () => `${P()}_principal`;
 
-const HISTORICO = 'CONCILIAÇÃO EFETUADA ATRAVÉS DA XKEY CONCILIAÇÃO';
+const HISTORICO = 'CONCILIAÇÃO EFETUADA ATRAVÉS DA MaestriaTech Conciliação';
 
 const consultar = (sql, replacements, transaction) => db_financeiro.query(sql, { type: QueryTypes.SELECT, replacements, transaction });
 const executar = (sql, replacements, transaction) => db_financeiro.query(sql, { replacements, transaction });
@@ -138,7 +138,7 @@ async function conciliar({ empresa, inicio, fim, itens, conteudoJson }) {
                     INSERT INTO ${PRI()}.item_conciliacao_conciliadora (CONCILIACAO_CONCILIADORA_ID, MOVIMENTO_CARTAO_ID, REGISTRO_CONCILIADORA_ID, CONTA_PAGAR_ANTECIPACAO_ID)
                     VALUES (:lote, :mov, :registro, :antecipacao)
                 `, { lote, mov: l.id, registro: i.id, antecipacao: pagarAntecipacao || null }, t);
-                logs.push(['1', `BAIXA DE CARTÃO RECEBIDO - XKEY CONCILIAÇÃO - Código: ${l.id}; Data da conciliação.: ${dataBr(data)}; Valor: ${moeda(i.valor_bruto)}`
+                logs.push(['1', `BAIXA DE CARTÃO RECEBIDO - MaestriaTech Conciliação - Código: ${l.id}; Data da conciliação.: ${dataBr(data)}; Valor: ${moeda(i.valor_bruto)}`
                     + ` Título Original: ${l.conta_receber_id} / Plano: ${l.plano_financeiro_id} / Centro Custo: ${l.centro_custo_id} Conciliadora ID: ${i.id}`]);
                 if (comissao) {
                     await executar(`UPDATE ${PRI()}.comis_pgto SET LIBERADO = 'S', DATA_LIB = :data WHERE CARTAO_MVTOS_ID = :mov`, { data, mov: l.id }, t);
@@ -147,7 +147,7 @@ async function conciliar({ empresa, inicio, fim, itens, conteudoJson }) {
                     .catch((e) => { if (!/doesn't exist/i.test(e.message)) throw e; });
                 feitos.push({ id: i.id, movimento_cartao_id: l.id, mv_conta: mvBruto, ct_pagar_taxa: pagarTaxa, ct_pagar_antecipacao: pagarAntecipacao });
             }
-            logs.push(['1', `CONCILIAÇÃO XKEY EFETUADA - ${lote}`]);
+            logs.push(['1', `CONCILIAÇÃO MaestriaTech EFETUADA - ${lote}`]);
             await t.commit();
             return { conciliacao_id: lote, itens: feitos, logs };
         } catch (erro) {
@@ -196,7 +196,7 @@ async function estornar(lote) {
         if (conc.json_ajustes) {
             const titulos = await ajustes.estornarItens(t, conc.json_ajustes, logs);
             await executar(`UPDATE ${PRI()}.conciliacao_conciliadora SET STATUS = 'ESTORNADO' WHERE ID = :lote`, { lote }, t);
-            logs.push(['5', `ESTORNO DOS AJUSTES DA ADQUIRENTE XKEY - ${lote}`]);
+            logs.push(['5', `ESTORNO DOS AJUSTES DA ADQUIRENTE MaestriaTech - ${lote}`]);
             await t.commit();
             return { itens: titulos, logs, ajustes: true };
         }
@@ -218,7 +218,7 @@ async function estornar(lote) {
                 await executar(`UPDATE ${PRI()}.item_conciliacao_conciliadora SET CONTA_PAGAR_ANTECIPACAO_ID = NULL WHERE ID = :item`, { item: i.item_id }, t);
                 await desfazerPagamento(t, i.antecipacao);
             }
-            logs.push(['3', `EXCLUSÃO DO PAGAMENTO DE JUROS REFERENTE AO ESTORNO DO CARTAO - XKEY CONCILIAÇÃO - Código: ${i.mov}; Valor: ${moeda(i.valor_bruto)}`]);
+            logs.push(['3', `EXCLUSÃO DO PAGAMENTO DE JUROS REFERENTE AO ESTORNO DO CARTAO - MaestriaTech Conciliação - Código: ${i.mov}; Valor: ${moeda(i.valor_bruto)}`]);
             await executar(`UPDATE ${FIN()}.cartao_mvtos SET BAIXADO = 'N', MVTO_DIN = 0, MVTO_JUR = 0 WHERE CODIGO = :id`, { id: i.mov }, t);
             logs.push(['5', `ESTORNO DA BAIXA DO CARTÃO - Código: ${i.mov}; Valor: ${moeda(i.valor_bruto)}`]);
             if (comissao) {
@@ -227,7 +227,7 @@ async function estornar(lote) {
             estornados.push(i.mov);
         }
         await executar(`UPDATE ${PRI()}.conciliacao_conciliadora SET STATUS = 'ESTORNADO' WHERE ID = :lote`, { lote }, t);
-        logs.push(['5', `ESTORNO DA CONCILIAÇÃO XKEY - ${lote}`]);
+        logs.push(['5', `ESTORNO DA CONCILIAÇÃO MaestriaTech - ${lote}`]);
         await t.commit();
         return { itens: estornados, logs };
     } catch (erro) {

@@ -48,7 +48,7 @@ function validarItem(bruto, produto, { rotulo = 'Produto', hoje = '' } = {}) {
 	else if (!produto) erros.push(`${rotulo}: produto ${codigo} não encontrado.`);
 	else {
 		if (produto.ativo === 'N') erros.push(`${rotulo}: o produto ${codigo} está inativo.`);
-		if (Number(produto.grade) > 0) erros.push(`${rotulo}: produtos com grade (tamanho, cor...) ainda são solicitados pelo SAX desktop.`);
+		if (Number(produto.grade) > 0) erros.push(`${rotulo}: produtos com grade (tamanho, cor...) ainda são solicitados pelo MaestriaTech desktop.`);
 	}
 	if (!Number.isFinite(quantidade) || quantidade <= 0) erros.push(`${rotulo}: informe a quantidade (maior que zero).`);
 	else if (quantidade > MAX_QUANTIDADE) erros.push(`${rotulo}: quantidade acima do limite.`);

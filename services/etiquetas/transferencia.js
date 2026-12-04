@@ -50,7 +50,7 @@ function paraArquivo(m) {
 /** Envelope do arquivo com os modelos (lista de modelos da API, com layout). */
 function envelope(lista, agora = new Date()) {
 	const itens = lista.map(paraArquivo);
-	return { formato: FORMATO, versao: VERSAO, aplicacao: 'SAX Web', exportado_em: dataHoraLocal(agora), quantidade: itens.length, modelos: itens };
+	return { formato: FORMATO, versao: VERSAO, aplicacao: 'MaestriaTech', exportado_em: dataHoraLocal(agora), quantidade: itens.length, modelos: itens };
 }
 
 /** Nome do arquivo sugerido: etiqueta-<nome>.json (um modelo) ou etiquetas-<n>-modelos-<data>.json. */
@@ -83,11 +83,11 @@ function conferirEnvelope(arq, bytes) {
 	const tamanho = Number(bytes) > 0 ? Number(bytes) : Buffer.byteLength(JSON.stringify(arq ?? null) || '', 'utf8');
 	if (tamanho > MAX_BYTES) return [`Arquivo grande demais: ${(tamanho / 1024 / 1024).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} MB (até 2 MB por arquivo). Exporte menos modelos por vez`];
 	if (!arq || typeof arq !== 'object' || Array.isArray(arq) || arq.formato !== FORMATO) {
-		return ['O arquivo não é uma configuração de etiquetas exportada pelo SAX Web (use "Exportar configuração" na tela de origem)'];
+		return ['O arquivo não é uma configuração de etiquetas exportada pelo MaestriaTech (use "Exportar configuração" na tela de origem)'];
 	}
 	const versao = Number(arq.versao);
 	if (!Number.isInteger(versao) || versao < 1) return ['Versão do arquivo inválida'];
-	if (versao > VERSAO) return [`O arquivo foi gerado por uma versão mais nova do SAX Web (formato ${versao}; esta instalação lê até o ${VERSAO}). Atualize esta instalação para importar`];
+	if (versao > VERSAO) return [`O arquivo foi gerado por uma versão mais nova do MaestriaTech (formato ${versao}; esta instalação lê até o ${VERSAO}). Atualize esta instalação para importar`];
 	if (!Array.isArray(arq.modelos) || !arq.modelos.length) return ['O arquivo não tem modelos de etiqueta'];
 	if (arq.modelos.length > MAX_MODELOS) return [`No máximo ${MAX_MODELOS} modelos por arquivo (este tem ${arq.modelos.length}). Exporte em partes`];
 	return [];

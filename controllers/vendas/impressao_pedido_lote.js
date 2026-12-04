@@ -88,7 +88,7 @@ module.exports.html = async function (req, res) {
 		const codigos = await servico.visiveis(req, servico.regras.pedidos(corpo.pedidos));
 		const { documentos, falhas } = await servico.htmlDosPedidos(codigos, opcoes.configuracao, opcoes.totais);
 		if (!documentos.length) {
-			return res.status(502).json({ message: `O SAX não gerou a impressão de nenhum pedido (${falhas[0] ? falhas[0].motivo : 'sem resposta'}). Confira se o SAX desktop está no ar e a configuração de impressão.`, falhas });
+			return res.status(502).json({ message: `O MaestriaTech não gerou a impressão de nenhum pedido (${falhas[0] ? falhas[0].motivo : 'sem resposta'}). Confira se o MaestriaTech desktop está no ar e a configuração de impressão.`, falhas });
 		}
 		// Só os que o SAX imprimiu ficam marcados, como o desktop
 		const marcados = opcoes.marcar ? await servico.marcar(documentos.map((d) => d.pedido)) : [];

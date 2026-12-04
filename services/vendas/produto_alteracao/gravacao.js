@@ -154,7 +154,7 @@ function resumoDesktop(r, alterados) {
 	add('descricao', 'ALTERAÇÃO MÚLTIPLA DA DESCRIÇÃO DE PRODUTOS PELO MODELO');
 	if (a.cross_docking) add('cross_docking', `ALTERAÇÃO MÚLTIPLA DE CROSS-DOCKING DE PRODUTOS FILIAL=${a.cross_docking.empresa}`);
 	add('skus_precode', 'ALTERAÇÃO MÚLTIPLA DE PRODUTOS/SKUS PRECODE');
-	return linhas.map((l) => `[cad_prod] ${l} - ALTERAÇÃO DINÂMICA DE PRODUTOS (SAX WEB). PRODUTOS (${alterados.join(',')})`.slice(0, 5000));
+	return linhas.map((l) => `[cad_prod] ${l} - ALTERAÇÃO DINÂMICA DE PRODUTOS (MaestriaTech). PRODUTOS (${alterados.join(',')})`.slice(0, 5000));
 }
 
 /** POST /produto_alteracao — grava tudo numa transação. */
@@ -219,17 +219,17 @@ async function pendencias(req, body = {}) {
 	if (!m) throw new ErroBaixa(422, 'Escolha qual pendência gerar.');
 	const empresas = m.api === 'PRECODE' ? await consulta.empresasPrecode() : await consulta.empresasPlug4();
 	const empresa = empresas.find((x) => x.filial === Number(body.empresa));
-	if (!empresa) throw new ErroBaixa(422, `Escolha uma filial com a integração ${m.api === 'PRECODE' ? 'Precode' : 'Xkey Marketplace'} ativa.`);
+	if (!empresa) throw new ErroBaixa(422, `Escolha uma filial com a integração ${m.api === 'PRECODE' ? 'Precode' : 'MaestriaTech Marketplace'} ativa.`);
 	const codigos = await resolverSelecao(req, body.selecao || {});
 	if (!codigos.length) throw new ErroBaixa(422, 'Selecione ao menos um produto.');
 	if (codigos.length > regras.LIMITE) throw new ErroBaixa(422, `As pendências manuais atendem até ${regras.LIMITE} produtos por vez; a seleção tem ${codigos.length}. Refine os filtros.`);
 	const r = await publico.transaction((t) => integracoes.gerarManual(req, t, tipo, codigos, empresa.filial));
-	if (r.linhas) await auditoria.logDesktop(req, '5', `${LOG_MANUAL[tipo]} (SAX WEB). FILIAL ${empresa.filial}. PRODUTOS: ${codigos.join(',')}`.slice(0, 5000));
+	if (r.linhas) await auditoria.logDesktop(req, '5', `${LOG_MANUAL[tipo]} (MaestriaTech). FILIAL ${empresa.filial}. PRODUTOS: ${codigos.join(',')}`.slice(0, 5000));
 	return {
 		...r, filial: empresa,
 		message: r.linhas
 			? `${r.linhas.toLocaleString('pt-BR')} pendência(s) de ${m.rotulo} gerada(s) para a filial ${empresa.nome}.`
-			: `Nenhum dos ${codigos.length} produto(s) está marcado para ${m.api === 'PRECODE' ? 'a Precode' : 'o Xkey Marketplace'} na filial ${empresa.nome}; nenhuma pendência foi gerada.`,
+			: `Nenhum dos ${codigos.length} produto(s) está marcado para ${m.api === 'PRECODE' ? 'a Precode' : 'o MaestriaTech Marketplace'} na filial ${empresa.nome}; nenhuma pendência foi gerada.`,
 	};
 }
 

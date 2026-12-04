@@ -30,7 +30,7 @@ const texto = (v) => String(v ?? '').trim();
 const dataHora = (c) => `DATE_FORMAT(${c}, '%Y-%m-%d %H:%i:%s')`;
 
 const CAMINHO_1014 = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Supervisor &gt; 1014 - Parâmetros das integrações';
-const CAMINHO_433 = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Configurações &gt; 433 - Integrações SAX';
+const CAMINHO_433 = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Configurações &gt; 433 - Integrações MaestriaTech';
 const PERMISSOES = {
     consultar: { codigos: ['1014.01', '315.01'], caminho: `${CAMINHO_1014} &gt; Marcar Consultar (1014.01)` },
     sincronizar: { codigos: ['433.69'], caminho: `${CAMINHO_433} &gt; Marcar Sincronizar Pedidos Magento2 (433.69)` },
@@ -38,7 +38,7 @@ const PERMISSOES = {
 };
 const LOG = {
     tabela: 'pedido_magento2', entidade: 'Magento 2: pedido da loja',
-    rotulos: { situacao: 'Situação da importação', pendencia: 'Pendência', pedido: 'Pedido no SAX' },
+    rotulos: { situacao: 'Situação da importação', pendencia: 'Pendência', pedido: 'Pedido no MaestriaTech' },
 };
 const NAO_LIBERADA = 'Empresa não encontrada ou não liberada para você (Cadastros > Colaboradores > Liberação de filial).';
 
@@ -191,7 +191,7 @@ module.exports.reprocessar = async function (req, res) {
         for (const empresaId of [...new Set(linhas.map((l) => n(l.EMPRESA_ID)))]) {
             const conf = await configuracao.configuracao(empresaId);
             if (!conf || !conf.ativo || conf.processadoPor !== 'WEB') {
-                return res.status(409).json({ message: `A integração Magento 2 da empresa ${empresaId} está desligada ou é processada pelo SAX desktop: nada foi reprocessado.` });
+                return res.status(409).json({ message: `A integração Magento 2 da empresa ${empresaId} está desligada ou é processada pelo MaestriaTech desktop: nada foi reprocessado.` });
             }
             resultados.push(...await pedidos.reprocessar(conf, linhas.filter((l) => n(l.EMPRESA_ID) === empresaId), { req }));
         }
@@ -246,7 +246,7 @@ module.exports.sincronizar = async function (req, res) {
         const conf = await configuracao.configuracao(empresaId);
         if (!conf) return res.status(409).json({ message: 'Configure a integração Magento 2 desta empresa antes de sincronizar.' });
         const r = await pedidos.importar(conf, { req });
-        await auditoria.logDesktop(req, '5', `MAGENTO2: PEDIDOS SINCRONIZADOS PELO SAX WEB (EMPRESA ${empresaId}): ${r.lidos} LIDOS, ${r.importados} IMPORTADOS, ${r.com_erro} COM ERRO`).catch(() => {});
+        await auditoria.logDesktop(req, '5', `MAGENTO2: PEDIDOS SINCRONIZADOS PELO MaestriaTech (EMPRESA ${empresaId}): ${r.lidos} LIDOS, ${r.importados} IMPORTADOS, ${r.com_erro} COM ERRO`).catch(() => {});
         res.json({ message: `${r.lidos} pedido(s) lido(s): ${r.importados} importado(s), ${r.aprovados} aprovado(s), ${r.cancelados} cancelado(s), ${r.com_erro} com erro, ${r.com_pendencia} com pendência.`, ...r });
     } catch (erro) {
         if (erro instanceof pedidos.ErroImportacao) return res.status(erro.status).json({ message: erro.message });

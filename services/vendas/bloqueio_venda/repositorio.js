@@ -22,7 +22,7 @@ function colunas(tr = null) {
 	if (!cache.promessa) {
 		cache.promessa = b.consultar(`SELECT COLUMN_NAME AS coluna FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = :banco AND TABLE_NAME = 'bloq_venda'`, { banco: semCrase(b.PRI()) }, tr)
 			.then((linhas) => {
-				if (!linhas.length) throw regras.erro(422, 'Este banco ainda não tem a tabela dos parâmetros de bloqueio de vendas. Atualize o SAX desktop e abra a tela de novo.');
+				if (!linhas.length) throw regras.erro(422, 'Este banco ainda não tem a tabela dos parâmetros de bloqueio de vendas. Atualize o MaestriaTech desktop e abra a tela de novo.');
 				return new Set(linhas.map((l) => l.coluna));
 			})
 			.catch((e) => { cache.promessa = null; throw e; });

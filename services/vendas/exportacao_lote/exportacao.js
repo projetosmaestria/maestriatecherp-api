@@ -118,10 +118,10 @@ function arquivosXml(d) {
 	else if (d.modelo === '59') arquivos = [...um(`${base}.xml`, d.xml.XML_CFE), ...(d.cancelada ? um(`${base}-procEventoCFE.xml`, d.xml.XML_CFE_CANCELADO) : [])];
 	else if (d.modelo === '99') arquivos = um(`${base}-nfse.xml`, d.xml.XML_NFSE);
 	else if (d.modelo === '62') arquivos = um(`${base}-NFCom.xml`, d.xml_nfcom);
-	else return { motivo: 'nota de comunicação/telecomunicação (modelo 21/22) não tem XML: imprima pelo SAX desktop' };
+	else return { motivo: 'nota de comunicação/telecomunicação (modelo 21/22) não tem XML: imprima pelo MaestriaTech desktop' };
 	// Sem o XML do documento (só o do evento, ou nenhum), não há o que exportar
 	if (!arquivos.some((a) => !/-procEvento/.test(a.nome))) {
-		return { motivo: 'o XML autorizado não está guardado no banco (recupere-o pelo SAX desktop)' };
+		return { motivo: 'o XML autorizado não está guardado no banco (recupere-o pelo MaestriaTech desktop)' };
 	}
 	const temEvento = d.documento === 'mdfe' || ['55', '65', '59'].includes(d.modelo);
 	const semEvento = d.cancelada && temEvento && !arquivos.some((a) => /-procEvento/.test(a.nome));
@@ -131,7 +131,7 @@ function arquivosXml(d) {
 
 /** DANFE em PDF (só NF-e modelo 55 de série própria que imprime DANFE) ou o motivo de não haver. */
 async function arquivoPdf(d) {
-	if (d.documento !== 'notas' || d.modelo !== '55') return { motivo: `o SAX Web gera o PDF só do DANFE da NF-e (modelo 55); exporte o ${d.modelo_nome} em XML` };
+	if (d.documento !== 'notas' || d.modelo !== '55') return { motivo: `o MaestriaTech gera o PDF só do DANFE da NF-e (modelo 55); exporte o ${d.modelo_nome} em XML` };
 	const nota = {
 		codigo: d.id, numero: d.numero, serie: d.serie_nome, tipo_impressao: d.tipo_impressao, origem: d.origem, situacao_nfe: d.situacao, cancelada: d.cancelada,
 		xml: textoXml(d.xml.XML_NFE), tem_xml: Boolean(textoXml(d.xml.XML_NFE)),

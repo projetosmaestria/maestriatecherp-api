@@ -25,7 +25,7 @@ const PERMISSOES = {
 	excluir: ['380.04', 'Excluir', 'excluir itens da lista de serviços'],
 };
 const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Legislações &gt; Municipais &gt; 380 - Cadastro';
-const SEM_TABELA = 'Este banco ainda não tem a lista de serviços. Atualize o SAX desktop e abra a tela de novo.';
+const SEM_TABELA = 'Este banco ainda não tem a lista de serviços. Atualize o MaestriaTech desktop e abra a tela de novo.';
 
 const ROTULOS = { codigo_servico: 'Item da LC 116', descricao: 'Descrição', codigo_servico_municipio: 'Código no município', tributacoes: 'Códigos de tributação do município' };
 const LOG = { tabela: 'lista_servicos', entidade: 'Item da lista de serviços', rotulos: ROTULOS };

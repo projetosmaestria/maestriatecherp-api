@@ -185,7 +185,7 @@ async function atualizarBanco(servidor, prefixo, scripts, aoAvancar = () => {}) 
 				}
 			}
 			falhas += falhasVersao;
-			const log = `SAX Web: versão aplicada pela atualização de todas as empresas${falhasVersao ? ` (${falhasVersao} falha(s) ignorada(s))` : ''}`;
+			const log = `MaestriaTech: versão aplicada pela atualização de todas as empresas${falhasVersao ? ` (${falhasVersao} falha(s) ignorada(s))` : ''}`;
 			try {
 				await conexao.query("INSERT INTO versao_script_sax (autor, versao, criado_em, script, log) VALUES (?, ?, NOW(), ' ', ?)", [s.autor, s.versao, log]);
 			} catch (erro) {
@@ -450,7 +450,7 @@ async function executar(t, scripts, credenciais = {}) {
 				e.situacao = 'parado';
 				continue;
 			}
-			t.atual = { cnpj: e.cnpj, nome: e.nome, etapa: 'Consultando o banco na Xkey' };
+			t.atual = { cnpj: e.cnpj, nome: e.nome, etapa: 'Consultando o banco na MaestriaTech' };
 			let servidor;
 			try {
 				const b = await bancoDaEmpresa(e.cnpj, credenciais.remoto);
@@ -575,11 +575,11 @@ async function verificar({ email, senha, usuario, cnpjs = null, remoto = false }
 
 /** Empresas da lista do Acesso restrito, só as escolhidas (`cnpjs`; sem ela, todas). CNPJ fora da lista não entra. */
 function escolher(lista, cnpjs) {
-	if (!lista.length) throw new ErroAtualizacao('Nenhuma empresa habilitada no SaxWeb na Xkey.', 422);
+	if (!lista.length) throw new ErroAtualizacao('Nenhuma empresa habilitada no MaestriaTech na Xkey.', 422);
 	if (!Array.isArray(cnpjs)) return lista;
 	const escolhidas = new Set(cnpjs.map((c) => empresasXkey.normalizarCnpj(c)));
 	const filtrada = lista.filter((e) => escolhidas.has(empresasXkey.normalizarCnpj(e.cnpj)));
-	if (!filtrada.length) throw new ErroAtualizacao('Nenhuma das empresas escolhidas está habilitada no SaxWeb na Xkey.', 422);
+	if (!filtrada.length) throw new ErroAtualizacao('Nenhuma das empresas escolhidas está habilitada no MaestriaTech na Xkey.', 422);
 	return filtrada;
 }
 

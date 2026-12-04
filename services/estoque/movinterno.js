@@ -264,7 +264,7 @@ async function estornar(codigo, { transaction, req, responsavel, motivo, liberar
 			FATOR_VAL fator_val, TRIM(UNIDADE) unidade, ITEM_UNID item_unid, CUSTO_MEDIO custo_medio, ULT_CUSTO ult_custo
 		FROM ${amb.PRI}.mvto_produtos WHERE CHAVE_MVTO = :codigo AND TIPO = :tipo AND CANCELADA = 'N' AND IFNULL(COMPLEMENTO, '') NOT LIKE 'ESTORNO DA %'
 		ORDER BY ITEM, ENT_SAI DESC`, { codigo: mov.codigo, tipo: mov.tipo_mov });
-	if (!originais.length) throw new ErroEstoque(422, `A ${rotulo} ${mov.codigo} não tem movimentos de estoque para estornar (pode ter sido estornada pelo SAX desktop).`);
+	if (!originais.length) throw new ErroEstoque(422, `A ${rotulo} ${mov.codigo} não tem movimentos de estoque para estornar (pode ter sido estornada pelo MaestriaTech desktop).`);
 	const [maior] = await amb.q(`SELECT IFNULL(MAX(ITEM), 0) n FROM ${amb.PRI}.mvto_produtos WHERE CHAVE_MVTO = :codigo AND TIPO = :tipo`, { codigo: mov.codigo, tipo: mov.tipo_mov });
 	const deslocamento = numero(maior && maior.n);
 	const controla = new Map(mov.itens.map((it) => [numero(it.produto), it]));

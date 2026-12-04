@@ -68,8 +68,8 @@ function campos() {
 			rotulo: 'Código no ProJuris', grupo: 'Integração', tipo: 'texto', sql: "NULLIF(NULLIF(TRIM(cad_vend.PROJURIS_ID), '0'), '')",
 			ajuda: 'Usuário do ProJuris ligado ao colaborador. Vazio: sem vínculo.',
 		},
-		xkeychat_atendente: { rotulo: 'Tem atendente no XKEYchat', grupo: 'Integração', tipo: 'sn', sql: "IF(IFNULL(CONVERT(cad_vend.HELENA_ID USING utf8), '') <> '', 'S', 'N')" },
-		xkeychat_carteira: { rotulo: 'Tem carteira no XKEYchat', grupo: 'Integração', tipo: 'sn', sql: "IF(IFNULL(CONVERT(cad_vend.CARTEIRA_HELENA_ID USING utf8), '') <> '', 'S', 'N')" },
+		xkeychat_atendente: { rotulo: 'Tem atendente no MaestriaTech Chat', grupo: 'Integração', tipo: 'sn', sql: "IF(IFNULL(CONVERT(cad_vend.HELENA_ID USING utf8), '') <> '', 'S', 'N')" },
+		xkeychat_carteira: { rotulo: 'Tem carteira no MaestriaTech Chat', grupo: 'Integração', tipo: 'sn', sql: "IF(IFNULL(CONVERT(cad_vend.CARTEIRA_HELENA_ID USING utf8), '') <> '', 'S', 'N')" },
 	};
 }
 
@@ -104,7 +104,7 @@ function colunas() {
 		data_cadastro: { rotulo: 'Cadastro', grupo: 'Datas e observações', tipo: 'data', dado: 'data_cadastro', ordem: 'data_cadastro' },
 		data_ativacao: { rotulo: 'Ativação', grupo: 'Datas e observações', tipo: 'data', dado: 'data_ativacao', ordem: 'data_ativacao' },
 		projuris_id: { projuris: true, rotulo: 'Código no ProJuris', grupo: 'Integração', tipo: 'texto', sql: "NULLIF(NULLIF(TRIM(cad_vend.PROJURIS_ID), '0'), '')" },
-		xkeychat_atendente: { rotulo: 'Atendente no XKEYchat', grupo: 'Integração', tipo: 'sn', sql: "IF(IFNULL(CONVERT(cad_vend.HELENA_ID USING utf8), '') <> '', 'S', 'N')" },
+		xkeychat_atendente: { rotulo: 'Atendente no MaestriaTech Chat', grupo: 'Integração', tipo: 'sn', sql: "IF(IFNULL(CONVERT(cad_vend.HELENA_ID USING utf8), '') <> '', 'S', 'N')" },
 	};
 }
 

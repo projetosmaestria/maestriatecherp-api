@@ -181,7 +181,7 @@ module.exports.anexo = async function (req, res) {
 		const a = await anexoDaRota(req, cliente);
 		if (!a) return res.status(404).json({ message: 'Anexo não encontrado.' });
 		if (String(a.armazenamento || '').toUpperCase() === 'CAMINHO') {
-			return res.status(422).json({ message: `Este anexo não está no banco de dados: o SAX desktop o gravou como arquivo guardado no computador: ${regras.caminhoAnexo(a)}. Abra-o pelo SAX desktop no computador onde ele foi incluído.` });
+			return res.status(422).json({ message: `Este anexo não está no banco de dados: o MaestriaTech desktop o gravou como arquivo guardado no computador: ${regras.caminhoAnexo(a)}. Abra-o pelo MaestriaTech desktop no computador onde ele foi incluído.` });
 		}
 		const [c] = await consultar(`SELECT BLOB_ANEXO conteudo FROM ${PRI()}.anexos_cliente WHERE ID_ANEXO = :id`, { id: a.id });
 		const conteudo = c && c.conteudo ? (Buffer.isBuffer(c.conteudo) ? c.conteudo : Buffer.from(c.conteudo)) : null;

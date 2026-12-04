@@ -11,7 +11,7 @@ function colunas() {
 		remetente: { rotulo: 'Remetente', grupo: 'Partes', tipo: 'pessoa', padrao: true, dado: 'remetente', ordem: 'remetente' },
 		destinatario: { rotulo: 'Destinatário', grupo: 'Partes', tipo: 'pessoa', padrao: true, dado: 'destinatario', ordem: 'destinatario' },
 		valor: { rotulo: 'Valor (R$)', grupo: 'Valores', tipo: 'moeda', padrao: true, dado: 'valor', ordem: 'valor' },
-		nota_sax: { rotulo: 'Faturamento SAX', grupo: 'SAX', tipo: 'nota_sax', padrao: true, dado: 'nota_sax', ordem: 'nota_sax' },
+		nota_sax: { rotulo: 'Faturamento MaestriaTech', grupo: 'SAX', tipo: 'nota_sax', padrao: true, dado: 'nota_sax', ordem: 'nota_sax' },
 		tomador: { rotulo: 'Tomador', grupo: 'Partes', tipo: 'pessoa', dado: 'tomador', ordem: 'tomador' },
 		percurso: { rotulo: 'Origem → destino', grupo: 'Transporte', tipo: 'texto', dado: 'percurso' },
 		chave: { rotulo: 'Chave de acesso', grupo: 'Conhecimento', tipo: 'texto', dado: 'chave', ordem: 'chave' },

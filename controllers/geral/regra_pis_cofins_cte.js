@@ -26,7 +26,7 @@ const PERMISSOES = {
 };
 // 713 entra na árvore de Permissões de Acesso do SAX Web pelo scripts_banco/script_permissoes_cte_itens_servico.sql
 const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Legislações &gt; Federais &gt; 713 - Regras de PIS/COFINS do CT-e';
-const SEM_TABELA = 'Este banco ainda não tem as tabelas das regras de PIS/COFINS do CT-e. Atualize o SAX desktop e abra a tela de novo.';
+const SEM_TABELA = 'Este banco ainda não tem as tabelas das regras de PIS/COFINS do CT-e. Atualize o MaestriaTech desktop e abra a tela de novo.';
 
 const ROTULOS = { descricao: 'Descrição', empresa: 'Empresa', aliquotas: 'Alíquotas', emitente: 'Emitente', destinatario: 'Destinatário', ufs: 'UFs de fim' };
 const LOG = { tabela: 'regra_pis_cofins_cte', entidade: 'Regra de PIS/COFINS do CT-e', rotulos: ROTULOS };

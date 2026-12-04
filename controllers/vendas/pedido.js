@@ -336,10 +336,10 @@ module.exports.configuracao_impressao = async function (req, res) {
 		});
 
 		// SAX desktop fora do ar ou sem resposta em 20 s: responde em vez de deixar a tela esperando
-		request.setTimeout(20000, () => request.destroy(new Error('sem resposta do SAX em 20 s')));
+		request.setTimeout(20000, () => request.destroy(new Error('sem resposta do MaestriaTech em 20 s')));
 		request.on('error', function (e) {
 			console.log('Problem with request: ' + e.message);
-			if (!res.headersSent) res.status(502).json({ erro: true, message: 'O SAX não respondeu ao buscar os modelos de impressão.' });
+			if (!res.headersSent) res.status(502).json({ erro: true, message: 'O MaestriaTech não respondeu ao buscar os modelos de impressão.' });
 		});
 
 		// post the data
@@ -379,15 +379,15 @@ module.exports.imprimir = async function (req, res) {
                     if (!res.headersSent) res.json('');
                 }
                 if (enviarWhatsapp && data) {
-                    enviarImpressaoWhatsapp(req, data).catch((erro) => console.error('Pedido por WhatsApp (XKEYchat):', erro.message));
+                    enviarImpressaoWhatsapp(req, data).catch((erro) => console.error('Pedido por WhatsApp (MaestriaTech Chat):', erro.message));
                 }
             });
         });
 
-        request.setTimeout(20000, () => request.destroy(new Error('sem resposta do SAX em 20 s')));
+        request.setTimeout(20000, () => request.destroy(new Error('sem resposta do MaestriaTech em 20 s')));
         request.on('error', function (e) {
             console.log('Problem with request: ' + e.message);
-            if (!res.headersSent) res.status(502).json({ erro: true, message: 'O SAX não respondeu ao imprimir o pedido.' });
+            if (!res.headersSent) res.status(502).json({ erro: true, message: 'O MaestriaTech não respondeu ao imprimir o pedido.' });
         });
 
         request.write(JSON.stringify(req.body));

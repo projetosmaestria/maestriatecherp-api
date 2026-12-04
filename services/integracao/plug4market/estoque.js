@@ -129,7 +129,7 @@ async function enviarItem(conf, http, id, { padronizado = false, ...opcoes } = {
     formulaDoCalculo(conf);
     const lista = anunciosValidos(opcoes.anuncios || await anuncios(conf.empresaId, id, { padronizado }));
     const nome = padronizado ? `serviço padronizado ${id}` : `produto ${id}`;
-    if (!lista.length) return { ok: true, nada: true, mensagem: `${nome} sem anúncio com SKU ligado ao Xkey Marketplace nesta empresa: nada a enviar` };
+    if (!lista.length) return { ok: true, nada: true, mensagem: `${nome} sem anúncio com SKU ligado ao MaestriaTech Marketplace nesta empresa: nada a enviar` };
     const precisaSaldo = lista.some((a) => texto(a.tipo_saldo).toUpperCase() !== 'DISPONIVEL');
     let saldo = 0;
     if (precisaSaldo) {
@@ -148,7 +148,7 @@ async function enviarItem(conf, http, id, { padronizado = false, ...opcoes } = {
             enviados.push(`${a.sku}: ${String(stock).replace('.', ',')}`);
         } catch (erro) {
             if (jaIntegrado(erro)) { enviados.push(`${a.sku}: já integrado pela grade`); continue; }
-            const motivo = erro.status === 404 ? `o SKU ${a.sku} não existe no Xkey Marketplace` : erro.message;
+            const motivo = erro.status === 404 ? `o SKU ${a.sku} não existe no MaestriaTech Marketplace` : erro.message;
             return { ok: false, mensagem: `Não foi possível enviar o estoque do ${nome}: ${motivo}` };
         }
     }

@@ -122,7 +122,7 @@ function paraTela(c, { cnpj = '' } = {}) {
 const ROTULOS = {
 	banco: 'Banco', ambiente: 'Ambiente', numero_cliente: 'Código do beneficiário', modalidade: 'Modalidade', conta_corrente: 'Conta corrente',
 	registro: 'Registro no banco', registrar_a_partir_de: 'Registrar títulos lançados a partir de', pix: 'Pix no boleto', enviar_pdf: 'PDF do banco',
-	quem_nosso_numero: 'Quem gera o nosso número', proximo_nosso_numero: 'Próximo nosso número', ativo: 'Cobrança pelo SAX Web',
+	quem_nosso_numero: 'Quem gera o nosso número', proximo_nosso_numero: 'Próximo nosso número', ativo: 'Cobrança pelo MaestriaTech',
 	certificado_origem: 'Certificado', client_id: 'Client ID', certificado: 'Certificado digital',
 };
 
@@ -252,7 +252,7 @@ async function certificadoDoDfe(filial) {
 const abertos = new Map();
 async function cliente(c) {
 	const perfil = bancos.perfil(c.banco);
-	if (!perfil.criarCliente) throw new ErroCobranca(422, `O ${perfil.nome} não tem registro por API no SAX Web.`);
+	if (!perfil.criarCliente) throw new ErroCobranca(422, `O ${perfil.nome} não tem registro por API no MaestriaTech.`);
 	const clientId = cofre.decifrar('CLIENT_ID', c.tipo, c.cifrado.clientId);
 	let pem;
 	if (c.certificado_origem === 'D') pem = await certificadoDoDfe(c.filial);

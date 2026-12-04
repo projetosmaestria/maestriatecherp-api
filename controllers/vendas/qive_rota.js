@@ -8,7 +8,7 @@ const { ErroBaixa } = require('../../services/financeiro/baixa/banco');
  *   module.exports.index = rota('consultar as notas', async (req, res) => res.json(...));
  */
 
-const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Configurações &gt; 433 - Integrações SAX';
+const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Configurações &gt; 433 - Integrações MaestriaTech';
 
 function criarRota({ permissao, tela, acao }) {
 	async function permitido(req, res) {

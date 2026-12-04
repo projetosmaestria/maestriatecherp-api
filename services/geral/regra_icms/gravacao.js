@@ -25,7 +25,7 @@ async function conferir(tr, nova, e) {
 	const problemas = [];
 	const c = nova.colunas;
 	if (e.colunas.has('BASE_CALCULO_ALIQUOTA_ICMSST') && !e.basesSt.includes(c.BASE_CALCULO_ALIQUOTA_ICMSST)) {
-		problemas.push(`Este banco ainda não aceita a base do ICMS/ST "${t.BASES_ST[c.BASE_CALCULO_ALIQUOTA_ICMSST]}". Atualize o SAX desktop ou use outra base.`);
+		problemas.push(`Este banco ainda não aceita a base do ICMS/ST "${t.BASES_ST[c.BASE_CALCULO_ALIQUOTA_ICMSST]}". Atualize o MaestriaTech desktop ou use outra base.`);
 	}
 	if (c.ORIGEM_CST.length > e.tamanhoOrigem) problemas.push('Este banco só guarda uma origem da mercadoria por regra. Escolha uma origem ou todas.');
 	if (c.FILIAL) {

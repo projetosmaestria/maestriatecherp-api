@@ -36,9 +36,9 @@ const LOG = {
         mensagem_whatsapp_faturamento: 'Mensagem do WhatsApp',
         foto_obrigatoria_faturamento_entrada: 'Foto obrigatória no faturamento de entrada (app)',
         status_separacao: 'Status disponíveis para separação (aplicativo de celular)',
-        status_conferencia: 'Status disponíveis para conferência (SAX Separação)',
-        conferencia_aceita_digitacao: 'Conferência: aceitar código digitado (SAX Separação)',
-        conferencia_cega: 'Conferência às cegas (SAX Separação)',
+        status_conferencia: 'Status disponíveis para conferência (MaestriaTech Separação)',
+        conferencia_aceita_digitacao: 'Conferência: aceitar código digitado (MaestriaTech Separação)',
+        conferencia_cega: 'Conferência às cegas (MaestriaTech Separação)',
     },
 };
 
@@ -93,7 +93,7 @@ module.exports.novaChaveWebhook = async function (req, res) {
         if (!(await podeGravar(req, res, req.params.empresa_id))) return;
         const resultado = await service.novaChaveWebhook(req.params.empresa_id, baseUrl(req));
         await auditoria.registrar(req, {
-            ...LOG, registroId: resultado.empresa_id, acao: 'A', rotulos: { chave_webhook: 'Chave do webhook do XKEYchat' },
+            ...LOG, registroId: resultado.empresa_id, acao: 'A', rotulos: { chave_webhook: 'Chave do webhook do MaestriaTech Chat' },
             antes: { chave_webhook: 'anterior' }, depois: { chave_webhook: 'nova chave gerada' }, descricao: `empresa ${resultado.empresa_id}`,
         });
         res.json(resultado);

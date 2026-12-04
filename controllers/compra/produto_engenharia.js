@@ -119,7 +119,7 @@ function conferirTroca({ antigo, novo, selecionados, usos, componente, atual = n
 	if (!componente) return { problemas: [`Novo componente ${novo} não encontrado.`], avisos, linhas: [] };
 	const nome = nomeProduto(componente);
 	if (!componente.base) problemas.push(`${nome}: o novo componente precisa ter a unidade padrão de saída com fator 1 (Unidades de medida do cadastro dele).`);
-	if (!(componente.custo_medio > 0)) problemas.push(`${nome}: o novo componente está sem custo médio; informe o custo dele antes de usá-lo nas estruturas (como no SAX desktop).`);
+	if (!(componente.custo_medio > 0)) problemas.push(`${nome}: o novo componente está sem custo médio; informe o custo dele antes de usá-lo nas estruturas (como no MaestriaTech desktop).`);
 	const marcados = [...new Set((selecionados || []).map(Number).filter(Boolean))];
 	if (!marcados.length) problemas.push('Marque ao menos um produto para trocar o componente.');
 

@@ -73,7 +73,7 @@ async function gravarConferencia(idEmpresa, dados) {
         const valor = simNao(dados[c]);
         if (!existentes.has(c)) {
             if (valor === CONFERENCIA[c]) continue;
-            const erro = new Error('Esta base ainda não tem os parâmetros da conferência do SAX Separação. Peça ao suporte para aplicar o script do banco (script_conferencia_api.sql).');
+            const erro = new Error('Esta base ainda não tem os parâmetros da conferência do MaestriaTech Separação. Peça ao suporte para aplicar o script do banco (script_conferencia_api.sql).');
             erro.status = 422;
             throw erro;
         }
@@ -89,7 +89,7 @@ async function gravarConferencia(idEmpresa, dados) {
  */
 const LISTAS_STATUS = {
     status_separacao: { tabela: statusEmpresa.TABELAS.separacao, rotulo: 'Status disponíveis para separação (aplicativo de celular)' },
-    status_conferencia: { tabela: statusEmpresa.TABELAS.conferencia, rotulo: 'Status disponíveis para conferência (SAX Separação)' },
+    status_conferencia: { tabela: statusEmpresa.TABELAS.conferencia, rotulo: 'Status disponíveis para conferência (MaestriaTech Separação)' },
 };
 
 async function lerListasStatus(idEmpresa) {

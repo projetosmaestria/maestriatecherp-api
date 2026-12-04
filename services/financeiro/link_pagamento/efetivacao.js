@@ -185,12 +185,12 @@ async function avisosDeBoleto(t, origens, novos = []) {
 	if (origens.length) {
 		const comBoleto = await b.consultar(`SELECT CODIGO AS codigo, TRIM(DOCUMENTO) AS documento FROM ${b.FIN()}.ct_receb
 			WHERE CODIGO IN (:lista) AND DATA_REGISTRO_BOLETO_API > '1900-01-01' AND IFNULL(BAIXADO_API, 'N') <> 'S'`, { lista: origens }, t).catch(() => []);
-		for (const c of comBoleto) avisos.push(`ATENÇÃO: o boleto do título ${texto(c.documento)} está registrado no banco pela API. Comunique a baixa ao banco pelo SAX desktop (Contas a receber).`);
+		for (const c of comBoleto) avisos.push(`ATENÇÃO: o boleto do título ${texto(c.documento)} está registrado no banco pela API. Comunique a baixa ao banco pelo MaestriaTech desktop (Contas a receber).`);
 	}
 	if (novos.length) {
 		const comCobranca = await b.consultar(`SELECT R.CODIGO AS codigo, TRIM(R.DOCUMENTO) AS documento FROM ${b.FIN()}.ct_receb R JOIN ${b.FIN()}.tip_rece T ON T.CODIGO = R.TIPO_RECEBIMENTO
 			WHERE R.CODIGO IN (:lista) AND T.COBRANCA = 'S'`, { lista: novos }, t).catch(() => []);
-		for (const c of comCobranca) avisos.push(`O título gerado ${c.codigo} (${texto(c.documento)}) tem tipo de recebimento com cobrança: registre o boleto no banco pelo SAX desktop ou inclua-o na remessa.`);
+		for (const c of comCobranca) avisos.push(`O título gerado ${c.codigo} (${texto(c.documento)}) tem tipo de recebimento com cobrança: registre o boleto no banco pelo MaestriaTech desktop ou inclua-o na remessa.`);
 	}
 	return avisos;
 }
@@ -230,8 +230,8 @@ async function efetivarOrcamento(link, cartaoId, logs) {
 	const [p] = await b.consultar(`SELECT TIPO_RECEBIMENTO_CREDITO_ORCAMENTO_ID AS tipo, PLANO_FINANCEIRO_CREDITO_ORCAMENTO_ID AS plano,
 			CENTRO_CUSTO_CREDITO_ORCAMENTO_ID AS centro, PROJETO_CREDITO_ORCAMENTO_ID AS projeto, ATIVIDADE_CREDITO_ORCAMENTO_ID AS atividade
 		FROM ${b.PRI()}.integracao_increazy WHERE EMPRESA_ID = :f ORDER BY ID DESC LIMIT 1`, { f: n(orc.filial) });
-	if (!p) throw new ErroLink(409, `Parâmetros do XKEY Pagamentos não encontrados para a empresa ${orc.filial}.`);
-	if (!(n(p.tipo) > 0)) throw new ErroLink(409, 'O tipo de recebimento para crédito de orçamento não está configurado nos parâmetros do XKEY Pagamentos.');
+	if (!p) throw new ErroLink(409, `Parâmetros do MaestriaTech Pagamentos não encontrados para a empresa ${orc.filial}.`);
+	if (!(n(p.tipo) > 0)) throw new ErroLink(409, 'O tipo de recebimento para crédito de orçamento não está configurado nos parâmetros do MaestriaTech Pagamentos.');
 	const [cli] = await b.consultar(`SELECT TRIM(NOME) AS nome FROM ${b.PUB()}.cad_clie WHERE CODIGO = :c`, { c: n(orc.cliente) });
 	return b.comTravaCodBaixa(() => b.emTransacao(null, async (t) => {
 		const atual = await relerTravado(t, link, 'orcamento');

@@ -133,19 +133,19 @@ function converter(textoDesktop, { tipoDoc, tipoWeb } = {}) {
 			const dentroDeMarca = linha.lastIndexOf('<', m.index) > linha.lastIndexOf('>', m.index);
 			saida += linha.slice(ultimo, m.index);
 			ultimo = m.index + inteiro.length;
-			if (Number(largura) > 0) avisos.add('A largura fixa dos marcadores ([010], [040]...) não vale no SAX Web: o valor sai inteiro. Ajuste a largura pelas colunas da tabela.');
+			if (Number(largura) > 0) avisos.add('A largura fixa dos marcadores ([010], [040]...) não vale no MaestriaTech: o valor sai inteiro. Ajuste a largura pelas colunas da tabela.');
 			let chave = (repeticao && NA_REPETICAO[repeticao][codigo]) || mapa[codigo];
 			let motivo = '';
 			// Variável de lista fora da linha repetida, ou que não existe no tipo do documento: revisar
 			if (chave && /^(item|servico|parcela|checklist)\./.test(chave) && !repeticao) { motivo = 'fora da linha repetida'; chave = null; }
 			if (chave && variaveis && !variaveis[chave]) { motivo = 'não existe neste tipo de documento'; chave = null; }
-			if (!chave && repeticao && !motivo) motivo = 'sem equivalente no SAX Web';
+			if (!chave && repeticao && !motivo) motivo = 'sem equivalente no MaestriaTech';
 			if (chave) {
 				traduzidos++;
 				usadas.add(chave);
 				saida += `{{${chave}}}`;
 			} else {
-				pendente(inteiro, codigo, motivo || 'sem equivalente no SAX Web');
+				pendente(inteiro, codigo, motivo || 'sem equivalente no MaestriaTech');
 				saida += dentroDeMarca ? '' : `<span class="doc-revisar" data-revisar="${html.escapar(inteiro)}">${html.escapar(inteiro)}</span>`;
 			}
 		}
@@ -167,7 +167,7 @@ function converter(textoDesktop, { tipoDoc, tipoWeb } = {}) {
 		if (!repeticao) {
 			if (nome === 'VEND') avisos.add('A repetição de vendedores (»»[VEND]) virou o vendedor do documento.');
 			else {
-				pendente(`»»[${nome}]`, nome, `repetição de ${NOMES_REPETICAO[nome] || nome} sem equivalente no SAX Web`);
+				pendente(`»»[${nome}]`, nome, `repetição de ${NOMES_REPETICAO[nome] || nome} sem equivalente no MaestriaTech`);
 			}
 			saida.push(traduzirLinha(seguinte, null));
 			continue;

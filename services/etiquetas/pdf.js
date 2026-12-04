@@ -256,7 +256,7 @@ function desenharElemento(doc, e, valores, lx, ly, contexto) {
 function gerarPdf({ midia, layout, etiquetas = [], posicaoInicial = 1, ajuste = {}, imagens = {}, calibracao = false, titulo = 'Etiquetas', registrar = false }) {
 	return new Promise((resolve, reject) => {
 		try {
-			const doc = new PDFDocument({ size: [pt(midia.papel.largura), pt(midia.papel.altura)], margin: 0, autoFirstPage: false, info: { Title: titulo, Author: 'SAX Web', Creator: 'SAX Web - etiquetas' } });
+			const doc = new PDFDocument({ size: [pt(midia.papel.largura), pt(midia.papel.altura)], margin: 0, autoFirstPage: false, info: { Title: titulo, Author: 'MaestriaTech', Creator: 'MaestriaTech - etiquetas' } });
 			const partes = [];
 			doc.on('data', (p) => partes.push(p));
 			const contexto = {

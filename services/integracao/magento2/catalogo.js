@@ -157,7 +157,7 @@ function criarCatalogo(conf, http, dados = require('./catalogo_dados'), opcoes =
 
     async function enviarMarca(codigo) {
         const m = await dados.marca(codigo);
-        if (!m) return { ok: true, nada: true, mensagem: 'a marca não existe mais no SAX: nada a enviar' };
+        if (!m) return { ok: true, nada: true, mensagem: 'a marca não existe mais no MaestriaTech: nada a enviar' };
         if (!conf.atributoMarca) return { ok: true, nada: true, mensagem: 'o atributo da marca está desligado na integração' };
         const rotulo = m.descricao.slice(0, 250);
         const atual = await dados.vinculo(empresa, 'MARCA', m.codigo);
@@ -220,7 +220,7 @@ function criarCatalogo(conf, http, dados = require('./catalogo_dados'), opcoes =
 
     async function enviarGrupo(codigo) {
         const g = await dados.grupo(codigo);
-        if (!g) return { ok: true, nada: true, mensagem: 'o grupo não existe mais no SAX: nada a enviar' };
+        if (!g) return { ok: true, nada: true, mensagem: 'o grupo não existe mais no MaestriaTech: nada a enviar' };
         return enviarCategoria('GRUPO', g.codigo, g.descricao, g.ativo, conf.categoriaRaiz || 2);
     }
 
@@ -231,9 +231,9 @@ function criarCatalogo(conf, http, dados = require('./catalogo_dados'), opcoes =
 
     async function enviarSubgrupo(id) {
         const s = await dados.subgrupo({ id });
-        if (!s) return { ok: true, nada: true, mensagem: 'o subgrupo não existe mais no SAX: nada a enviar' };
+        if (!s) return { ok: true, nada: true, mensagem: 'o subgrupo não existe mais no MaestriaTech: nada a enviar' };
         const pai = await categoriaDoGrupo(s.grupo);
-        if (!pai) throw definitivo(`o grupo ${s.grupo} do subgrupo não existe no SAX`);
+        if (!pai) throw definitivo(`o grupo ${s.grupo} do subgrupo não existe no MaestriaTech`);
         return enviarCategoria('SUBGRUPO', s.id, s.descricao, s.ativo, pai);
     }
 
@@ -309,7 +309,7 @@ function criarCatalogo(conf, http, dados = require('./catalogo_dados'), opcoes =
 
     async function enviarProduto(codigo) {
         const p = await dados.produto(codigo);
-        if (!p) return { ok: true, nada: true, mensagem: 'o produto não existe mais no SAX: nada a enviar' };
+        if (!p) return { ok: true, nada: true, mensagem: 'o produto não existe mais no MaestriaTech: nada a enviar' };
         if (p.grade) {
             const gf = await dados.gradeFilial(empresa, p.grade);
             if (gf && gf.integrar === 'S') {
@@ -345,7 +345,7 @@ function criarCatalogo(conf, http, dados = require('./catalogo_dados'), opcoes =
 
     async function enviarGrade(codigo) {
         const g = await dados.grade(codigo);
-        if (!g) return { ok: true, nada: true, mensagem: 'a grade não existe mais no SAX: nada a enviar' };
+        if (!g) return { ok: true, nada: true, mensagem: 'a grade não existe mais no MaestriaTech: nada a enviar' };
         const gf = await dados.gradeFilial(empresa, g.codigo);
         if (!gf || gf.integrar !== 'S') return { ok: true, nada: true, mensagem: 'grade desmarcada para a loja nesta empresa: nada a enviar' };
         const todas = await dados.variacoes(g.codigo);
@@ -441,7 +441,7 @@ function criarCatalogo(conf, http, dados = require('./catalogo_dados'), opcoes =
 
     async function enviarCaracteristica(codigo) {
         const c = await dados.caracteristicaGrade(codigo);
-        if (!c) return { ok: true, nada: true, mensagem: 'a característica não existe mais no SAX: nada a enviar' };
+        if (!c) return { ok: true, nada: true, mensagem: 'a característica não existe mais no MaestriaTech: nada a enviar' };
         const depara = await (opcoes.atributosGrade || require('./configuracao').atributosGrade)(empresa);
         const codigoAtributo = await atributoDaCaracteristica(c.codigo, c.descricao, depara);
         const valores = [...new Set((await dados.valoresCaracteristica(c.codigo)).map((v) => limparOpcao(v.valor)).filter(Boolean))];
@@ -454,7 +454,7 @@ function criarCatalogo(conf, http, dados = require('./catalogo_dados'), opcoes =
     async function enviarFotosProduto(codigo) {
         if (!conf.enviarFotos) return { ok: true, nada: true, mensagem: 'envio de fotos desligado na integração' };
         const p = await dados.produto(codigo);
-        if (!p) return { ok: true, nada: true, mensagem: 'o produto não existe mais no SAX: nada a enviar' };
+        if (!p) return { ok: true, nada: true, mensagem: 'o produto não existe mais no MaestriaTech: nada a enviar' };
         const sku = await dados.sku(empresa, 'produto', p.codigo);
         if (!sku) throw new ErroCatalogo('o produto ainda não foi enviado à loja (sem SKU): as fotos vão depois do produto');
         const r = await fotos.sincronizar(conf, http, dados, { sku, produto: p.codigo, nome: p.descricao }, opcoes);
@@ -464,7 +464,7 @@ function criarCatalogo(conf, http, dados = require('./catalogo_dados'), opcoes =
     async function enviarFotosGrade(codigo) {
         if (!conf.enviarFotos) return { ok: true, nada: true, mensagem: 'envio de fotos desligado na integração' };
         const g = await dados.grade(codigo);
-        if (!g) return { ok: true, nada: true, mensagem: 'a grade não existe mais no SAX: nada a enviar' };
+        if (!g) return { ok: true, nada: true, mensagem: 'a grade não existe mais no MaestriaTech: nada a enviar' };
         const sku = await dados.sku(empresa, 'grade', g.codigo);
         if (!sku) throw new ErroCatalogo('a grade ainda não foi enviada à loja (sem SKU): as fotos vão depois da grade');
         const fonte = (await dados.variacoes(g.codigo)).find((v) => v.ativo !== 'N');
@@ -481,7 +481,7 @@ function criarCatalogo(conf, http, dados = require('./catalogo_dados'), opcoes =
     /** Processa uma pendência de catálogo. Devolve { ok, nada?, definitivo?, mensagem }. */
     async function processar(objeto, id) {
         const fn = FUNCOES[objeto];
-        if (!fn) return { ok: false, definitivo: true, mensagem: `objeto ${objeto} não é enviado pelo SAX Web` };
+        if (!fn) return { ok: false, definitivo: true, mensagem: `objeto ${objeto} não é enviado pelo MaestriaTech` };
         try {
             return await fn(Number(id));
         } catch (erro) {

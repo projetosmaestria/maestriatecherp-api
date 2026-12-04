@@ -193,7 +193,7 @@ async function processos(req, res) {
 		const tabelas = await consultar(`SELECT TABLE_NAME nome FROM information_schema.TABLES WHERE TABLE_SCHEMA = :banco AND TABLE_NAME IN ('proces_grade', 'processos')`, { banco });
 		const nomes = new Set(tabelas.map((t) => t.nome));
 		if (!nomes.has('proces_grade')) {
-			return res.json({ grade: g, data: [], total: 0, aviso: 'Esta base não tem o cadastro de processos por grade (módulo de produção do SAX desktop).' });
+			return res.json({ grade: g, data: [], total: 0, aviso: 'Esta base não tem o cadastro de processos por grade (módulo de produção do MaestriaTech desktop).' });
 		}
 		const descricao = nomes.has('processos') ? `TRIM(pr.DESCRICAO)` : 'NULL';
 		const juncao = nomes.has('processos') ? `LEFT JOIN \`${banco}\`.processos pr ON pr.CODIGO = pg.PROCESSO` : '';

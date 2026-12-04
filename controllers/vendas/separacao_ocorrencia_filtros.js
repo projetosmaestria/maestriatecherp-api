@@ -51,7 +51,7 @@ function campos() {
 		// Sessão
 		resultado: { rotulo: 'Resultado da separação', grupo: 'Sessão de separação', tipo: 'lista', valorTexto: true, sql: "COALESCE(s.RESULTADO, '')" },
 		sessao_ocorrencias: { rotulo: 'Ocorrências na mesma separação', grupo: 'Sessão de separação', tipo: 'numero', sql: 'COALESCE(s.OCORRENCIAS, 0)' },
-		versao_app: { rotulo: 'Versão do SAX Separação', grupo: 'Sessão de separação', tipo: 'texto', sql: "COALESCE(s.VERSAO_APP, '')" },
+		versao_app: { rotulo: 'Versão do MaestriaTech Separação', grupo: 'Sessão de separação', tipo: 'texto', sql: "COALESCE(s.VERSAO_APP, '')" },
 	};
 }
 
@@ -81,7 +81,7 @@ function colunas() {
 		estacao: { rotulo: 'Computador', grupo: 'Ocorrência', tipo: 'texto', dado: 'estacao', ordem: 'estacao' },
 		resultado: { rotulo: 'Resultado da separação', grupo: 'Sessão de separação', tipo: 'texto', dado: 'resultado_rotulo', ordem: 'resultado' },
 		sessao_id: { rotulo: 'Nº da separação', grupo: 'Sessão de separação', tipo: 'numero', dado: 'sessao_id', ordem: 'sessao_id' },
-		versao_app: { rotulo: 'Versão do SAX Separação', grupo: 'Sessão de separação', tipo: 'texto', dado: 'versao_app', ordem: false },
+		versao_app: { rotulo: 'Versão do MaestriaTech Separação', grupo: 'Sessão de separação', tipo: 'texto', dado: 'versao_app', ordem: false },
 	};
 }
 

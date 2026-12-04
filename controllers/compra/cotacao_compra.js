@@ -824,7 +824,7 @@ async function montarCotacao(req, corpo, atual = null) {
 		if (!p) { erros.push(`${rotulo}: produto ${produto} não encontrado.`); return null; }
 		if (vistos.has(produto)) { erros.push(`O produto ${produto} - ${p.nome} está repetido: deixe uma linha só e some as quantidades.`); return null; }
 		vistos.add(produto);
-		if (Number(p.grade) > 0) erros.push(`${rotulo}: ${produto} - ${p.nome} tem grade; cote este produto pelo SAX desktop.`);
+		if (Number(p.grade) > 0) erros.push(`${rotulo}: ${produto} - ${p.nome} tem grade; cote este produto pelo MaestriaTech desktop.`);
 		if (param.bloquear_inativo && p.ativo === 'N' && !itensAtuais.has(produto)) erros.push(`${rotulo}: o produto ${produto} - ${p.nome} está inativo.`);
 		const quantidade = Number(String(i.quantidade ?? '').replace(',', '.'));
 		if (!Number.isFinite(quantidade) || quantidade <= 0 || quantidade > 999999999) erros.push(`${rotulo}: a quantidade de ${produto} - ${p.nome} deve ser maior que zero.`);

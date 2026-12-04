@@ -563,7 +563,7 @@ async function efetivar(req, res) {
 					await executar('UPDATE cad_clie SET VENDEDOR = :v, DATA_ATRIBUICAO_VENDEDOR = :data, DATA_RECAD = :data WHERE CODIGO IN (:c)', { v: r.alteracoes.vendedor, data, c: mudou.vendedor }, transaction);
 					const porCodigo = new Map(r.clientes.map((c) => [Number(c.codigo), c]));
 					const historico = mudou.vendedor.map((codigo) => [codigo, r.alteracoes.vendedor,
-						`VENDEDOR ${Number(porCodigo.get(codigo).vendedor) || 0} ALTERADO PARA O VENDEDOR ${r.alteracoes.vendedor} NA ALTERAÇÃO DINÂMICA DE CLIENTES (SAX WEB)`,
+						`VENDEDOR ${Number(porCodigo.get(codigo).vendedor) || 0} ALTERADO PARA O VENDEDOR ${r.alteracoes.vendedor} NA ALTERAÇÃO DINÂMICA DE CLIENTES (MaestriaTech)`,
 						Number(req.userId) || 0]);
 					await executar(`INSERT INTO historico_vendedor_cliente (CLIENTE_ID, VENDEDOR_ID, OBSERVACAO, DATA, USUARIO_ALTERACAO_ID) VALUES ${historico.map(() => '(?, ?, ?, NOW(), ?)').join(', ')}`,
 						historico.flat(), transaction);
@@ -606,7 +606,7 @@ async function efetivar(req, res) {
 			if (resultado.mudou.rede.length) resumo.push(`REDE/GRUPO - Novo rede/grupo Cód.: ${resultado.alteracoes.rede} (${resultado.mudou.rede.length} cliente(s))`);
 			if (resultado.mudou.tabela.length) resumo.push(`TABELAS DE PREÇO - Tabela Cód.: ${resultado.alteracoes.tabela} (${resultado.mudou.tabela.length} cliente(s))`);
 			if (resultado.mudou.ativo.length) resumo.push(`SITUAÇÃO - ${resultado.alteracoes.ativo === 'S' ? 'ATIVO' : 'INATIVO'} (${resultado.mudou.ativo.length} cliente(s))`);
-			for (const linha of resumo) await auditoria.logDesktop(req, 'A', `[cad_clie] ALTERAÇÃO MÚLTIPLA DE ${linha} - ALTERAÇÃO DINÂMICA DE CLIENTES (SAX WEB)`.slice(0, 5000));
+			for (const linha of resumo) await auditoria.logDesktop(req, 'A', `[cad_clie] ALTERAÇÃO MÚLTIPLA DE ${linha} - ALTERAÇÃO DINÂMICA DE CLIENTES (MaestriaTech)`.slice(0, 5000));
 		}
 
 		const alterados = resultado.alterados.length;

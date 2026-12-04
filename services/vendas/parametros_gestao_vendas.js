@@ -29,7 +29,7 @@ async function ler(tr = null, { travar = false } = {}) {
 		if (!l) return { ...PADRAO };
 		return { id: Number(l.id), qtde_minima_etiquetas: Number(l.qtde) || 0, registrar_contato_venda: l.registrar === 'S' ? 'S' : 'N' };
 	} catch (e) {
-		if (semTabela(e)) throw new ErroBaixa(409, 'Os parâmetros da Gestão de Vendas não existem neste banco de dados. Atualize o banco pelo SAX desktop antes de usar a tela.');
+		if (semTabela(e)) throw new ErroBaixa(409, 'Os parâmetros da Gestão de Vendas não existem neste banco de dados. Atualize o banco pelo MaestriaTech desktop antes de usar a tela.');
 		throw e;
 	}
 }

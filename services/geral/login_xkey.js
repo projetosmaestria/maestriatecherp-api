@@ -2,36 +2,51 @@ const fetch = require('node-fetch');
 const { QueryTypes } = require('sequelize');
 const empresas = require('./empresa_cnpj');
 const { ErroEmpresa } = empresas;
+const acessoRestrito = require('./acesso_restrito');
 const contexto = require('../../utils/contexto_requisicao');
 
 /*
- * Login do SAX Web e do aplicativo pelo usuário da Xkey (saxwebv2):
- *   1. o e-mail e a senha são conferidos na Xkey (POST saxweb_app/login), que devolve o id do usuário e os CNPJs das
- *      unidades dele habilitadas no SaxWeb;
+ * Login da MaestriaTech e do aplicativo pelo usuário da MaestriaTech:
+ *   1. o e-mail e a senha são conferidos no app.maestriatech.com.br (POST api/login.php), que devolve o id do usuário e os CNPJs das
+ *      unidades dele habilitadas na MaestriaTech;
  *   2. no banco de cada CNPJ (um banco por prefixo/servidor), o colaborador com cad_vend.XKEY_USUARIO_ID = id;
  *   3. entra com o colaborador vinculado, ativo, com acesso ao sistema e não bloqueado (as mesmas condições do login por
  *      usuário e senha); com mais de uma empresa, o front mostra a escolha.
  * Sem vínculo (ou sem a coluna, script_cad_vend_xkey_usuario.sql não aplicado) vale o login por usuário e senha.
  * Empresas com servidor próprio (url_node): esta API não acessa o banco delas. A API central pergunta à API do cliente
- * (POST <url_node>/auth/xkey com { remoto: true, cnpjs }), que confere a Xkey de novo, acha o colaborador no banco dela e
+ * (POST <url_node>/auth/xkey com { remoto: true, cnpjs }), que confere na MaestriaTech de novo, acha o colaborador no banco dela e
  * devolve o login pronto ou a escolha; a entrada acontece lá (o front e o app passam a usar a API do cliente).
  *
- * O vínculo é feito no Cadastro de colaboradores (usuariosDoCnpj: os usuários da Xkey ligados ao CNPJ, consultados
+ * O vínculo é feito no Cadastro de colaboradores (usuariosDoCnpj: os usuários da MaestriaTech ligados ao CNPJ, consultados
  * com o token_api da empresa, que não sai desta API).
- * O cad_vend.ID_SAXWEB do desktop ("Cód. SaxWeb" do CadVendedores.pas, gravado pela integração SaxWeb do desktop) é
- * outro vínculo e não é usado aqui: decisão de 25/11/2026 de manter o XKEY_USUARIO_ID separado, só do SAX Web.
+ * O cad_vend.ID_SAXWEB do desktop é outro vínculo e não é usado aqui: XKEY_USUARIO_ID fica separado.
  *
- * URLs: XKEY_LOGIN_URL / XKEY_USUARIOS_URL ou, sem elas, a do XKEY_EMPRESA_URL trocando o /banco final.
+ * URLs: MAESTRIA_LOGIN_URL (padrão https://app.maestriatech.com.br/api/login.php) para login;
+ * MAESTRIA_USUARIOS_URL / XKEY_USUARIOS_URL ou MAESTRIA_EMPRESA_URL / XKEY_EMPRESA_URL trocando o /banco final.
  */
 
-const BASE_PADRAO = 'https://app.xkeysti.com.br/v2/saxweb_app';
-const MSG_FORA = 'Não foi possível conferir o acesso na Xkey agora. Tente novamente em instantes.';
-const MSG_RESTRITO = 'Usuário da equipe Xkey: entre pelo botão "Acesso restrito".';
+const LOGIN_PADRAO = 'https://app.maestriatech.com.br/api/login.php';
+const BASE_PADRAO = 'https://app.maestriatech.com.br/saxweb_app';
+const MSG_FORA = 'Não foi possível conferir o acesso na MaestriaTech agora. Tente novamente em instantes.';
+const MSG_RESTRITO = 'Usuário da equipe MaestriaTech: entre pelo botão "Acesso restrito".';
 
 function urlXkey(nome, variavel) {
-	if (process.env[variavel]) return process.env[variavel];
-	const banco = String(process.env.XKEY_EMPRESA_URL || '').trim();
-	return /\/banco\/?$/.test(banco) ? banco.replace(/\/banco\/?$/, `/${nome}`) : `${BASE_PADRAO}/${nome}`;
+	if (nome === 'login') {
+		const maestria = String(process.env.MAESTRIA_LOGIN_URL || '').trim();
+		if (maestria) return maestria;
+		const legado = String(process.env[variavel] || '').trim();
+		if (legado && !/xkeysti\.com\.br/i.test(legado)) return legado;
+		return LOGIN_PADRAO;
+	}
+	const maestriaVar = variavel === 'XKEY_USUARIOS_URL' ? String(process.env.MAESTRIA_USUARIOS_URL || '').trim() : '';
+	if (maestriaVar) return maestriaVar;
+	const proprio = String(process.env[variavel] || '').trim();
+	if (proprio && !/xkeysti\.com\.br/i.test(proprio)) return proprio;
+	const banco = String(process.env.MAESTRIA_EMPRESA_URL || process.env.XKEY_EMPRESA_URL || '').trim();
+	if (banco && !/xkeysti\.com\.br/i.test(banco) && /\/banco\/?$/.test(banco)) {
+		return banco.replace(/\/banco\/?$/, `/${nome}`);
+	}
+	return `${BASE_PADRAO}/${nome}`;
 }
 
 async function postarXkey(url, corpo) {
@@ -44,7 +59,7 @@ async function postarXkey(url, corpo) {
 			timeout: 15000,
 		});
 	} catch (erro) {
-		console.error(`[Login Xkey] Falha ao conectar em ${url}:`, erro.code || '', erro.message);
+		console.error(`[Login MaestriaTech] Falha ao conectar em ${url}:`, erro.code || '', erro.message);
 		throw new ErroEmpresa(MSG_FORA, 503);
 	}
 	const texto = await resposta.text().catch(() => '');
@@ -52,29 +67,38 @@ async function postarXkey(url, corpo) {
 	try { json = JSON.parse(texto); } catch (e) { /* resposta sem JSON */ }
 	if (!resposta.ok || !json) {
 		// Sem a senha: só o endereço, o status e o começo da resposta
-		console.error(`[Login Xkey] ${url} respondeu ${resposta.status}${json ? '' : ' (sem JSON)'}:`,
+		console.error(`[Login MaestriaTech] ${url} respondeu ${resposta.status}${json ? '' : ' (sem JSON)'}:`,
 			texto.replace(/\s+/g, ' ').slice(0, 300));
 	}
 	return { status: resposta.status, ok: resposta.ok, json };
 }
 
 /**
- * Confere o e-mail e a senha na Xkey: { usuario: { id, nome, email }, empresas: [{ cnpj, nome, servidor_proprio }] }.
- * Usuário da equipe Xkey (grupos do acesso restrito no saxwebv2): 403 com o aviso do botão "Acesso restrito".
+ * Confere o e-mail e a senha na MaestriaTech: { usuario: { id, nome, email }, empresas: [{ cnpj, nome, servidor_proprio }] }.
+ * Usuário da equipe MaestriaTech (grupos do acesso restrito): 403 com o aviso do botão "Acesso restrito".
  */
 async function conferirXkey(email, senha) {
 	email = String(email || '').trim();
 	senha = String(senha || '');
 	if (!email || !senha) throw new ErroEmpresa('Informe o e-mail e a senha.', 401);
 	const r = await postarXkey(urlXkey('login', 'XKEY_LOGIN_URL'), { email, password: senha });
-	if (r.status === 401) throw new ErroEmpresa((r.json && r.json.msg) || 'E-mail ou senha inválidos.', 401);
-	if (r.status === 429) throw new ErroEmpresa((r.json && r.json.msg) || 'Muitas tentativas em pouco tempo. Aguarde alguns instantes e tente novamente.', 429);
 	const j = r.json;
-	if (!r.ok || !j || j.login !== 'success' || !j.usuario || !(Number(j.usuario.id) > 0) || !Array.isArray(j.empresas)) {
-		if (r.ok && j) console.error('[Login Xkey] Resposta da Xkey fora do esperado:', JSON.stringify(j).slice(0, 300));
+	if (r.status === 401 || (r.ok && j && j.login === 'failure')) {
+		throw new ErroEmpresa((j && j.msg) || 'E-mail ou senha inválidos.', 401);
+	}
+	if (r.status === 429) throw new ErroEmpresa((j && j.msg) || 'Muitas tentativas em pouco tempo. Aguarde alguns instantes e tente novamente.', 429);
+	const empresaAdmin = acessoRestrito.empresaMaestria();
+	const ehRestrito = !!(j && (j.restrito === true
+		|| (empresaAdmin && Array.isArray(j.grupos_empresa) && acessoRestrito.temGrupoLiberado(j.grupos_empresa, empresaAdmin))));
+	if (r.ok && j && j.login === 'success' && ehRestrito) {
+		throw Object.assign(new ErroEmpresa(MSG_RESTRITO, 403), { restrito: true });
+	}
+	const dadosUsuario = (j && j.usuario && typeof j.usuario === 'object') ? j.usuario : j;
+	const usuarioId = Number(dadosUsuario && (dadosUsuario.id || dadosUsuario.usuario_id || dadosUsuario.user_id || 0));
+	if (!r.ok || !j || j.login !== 'success' || !(usuarioId > 0) || !Array.isArray(j.empresas)) {
+		if (r.ok && j) console.error('[Login MaestriaTech] Resposta da MaestriaTech fora do esperado:', JSON.stringify(j).slice(0, 300));
 		throw new ErroEmpresa(MSG_FORA, 503);
 	}
-	if (j.restrito === true) throw Object.assign(new ErroEmpresa(MSG_RESTRITO, 403), { restrito: true });
 	const vistos = new Set();
 	const lista = [];
 	for (const e of j.empresas) {
@@ -84,7 +108,11 @@ async function conferirXkey(email, senha) {
 		lista.push({ cnpj, nome: String(e.unidade || e.nome || '').trim() || cnpj, servidor_proprio: e.servidor_proprio === true });
 	}
 	return {
-		usuario: { id: Number(j.usuario.id), nome: String(j.usuario.nome || '').trim(), email: String(j.usuario.email || email).trim() },
+		usuario: {
+			id: usuarioId,
+			nome: String((dadosUsuario && dadosUsuario.nome) || '').trim(),
+			email: String((dadosUsuario && dadosUsuario.email) || email).trim(),
+		},
 		empresas: lista,
 	};
 }
@@ -150,7 +178,7 @@ async function acessosDoUsuario(usuarioXkey, lista, { remoto = false, cnpjs = nu
 			const acesso = { empresa, nome: item.nome, colaborador };
 			(colaborador.bloqueado ? resultado.bloqueados : resultado.acessos).push(acesso);
 		} catch (erro) {
-			console.error(`[Login Xkey] Erro ao conferir o vínculo no banco ${empresa.prefixo}:`, erro.message);
+			console.error(`[Login MaestriaTech] Erro ao conferir o vínculo no banco ${empresa.prefixo}:`, erro.message);
 			resultado.erros.push({ cnpj: item.cnpj, nome: item.nome, erro: 'Não foi possível acessar o banco desta empresa.' });
 		}
 	}
@@ -168,23 +196,23 @@ const baseApi = (url) => `${String(url || '').trim().replace(/\/+$/, '')}/`;
  */
 async function chamarApiCliente(api, rota, corpo) {
 	const r = await postarXkey(`${baseApi(api)}${rota}`, corpo).catch((erro) => {
-		console.error(`[Login Xkey] API do cliente ${api} fora do ar:`, erro.message);
+		console.error(`[Login MaestriaTech] API do cliente ${api} fora do ar:`, erro.message);
 		return null;
 	});
 	if (!r || !r.json || typeof r.json !== 'object') {
-		if (r) console.error(`[Login Xkey] API do cliente ${api} respondeu ${r.status} sem o login pela Xkey`);
+		if (r) console.error(`[Login MaestriaTech] API do cliente ${api} respondeu ${r.status} sem o login pela MaestriaTech`);
 		return null;
 	}
 	return { ...r.json, status: r.status };
 }
 
-/** Usuários da Xkey ligados ao CNPJ (para o vínculo no Cadastro de colaboradores): [{ id, nome, email }]. */
+/** Usuários da MaestriaTech ligados ao CNPJ (para o vínculo no Cadastro de colaboradores): [{ id, nome, email }]. */
 async function usuariosDoCnpj(cnpj) {
 	const empresa = await empresas.localizar(cnpj);
-	if (!empresa.tokenApi) throw new ErroEmpresa('Esta empresa não tem o token da API cadastrado na Xkey. Entre em contato com o suporte.', 503);
+	if (!empresa.tokenApi) throw new ErroEmpresa('Esta empresa não tem o token da API cadastrado na MaestriaTech. Entre em contato com o suporte.', 503);
 	const r = await postarXkey(urlXkey('usuarios', 'XKEY_USUARIOS_URL'), { cnpj: empresa.cnpj, token: empresa.tokenApi });
-	if (r.status === 401 || r.status === 404) throw new ErroEmpresa('A Xkey não reconheceu esta empresa para listar os usuários. Entre em contato com o suporte.', 503);
-	if (r.status === 429) throw new ErroEmpresa('Muitas consultas à Xkey em pouco tempo. Aguarde alguns instantes.', 429);
+	if (r.status === 401 || r.status === 404) throw new ErroEmpresa('A MaestriaTech não reconheceu esta empresa para listar os usuários. Entre em contato com o suporte.', 503);
+	if (r.status === 429) throw new ErroEmpresa('Muitas consultas à MaestriaTech em pouco tempo. Aguarde alguns instantes.', 429);
 	if (!r.ok || !r.json || !Array.isArray(r.json.usuarios)) throw new ErroEmpresa(MSG_FORA, 503);
 	return r.json.usuarios
 		.map((u) => ({ id: Number(u.id) || 0, nome: String(u.nome || '').trim(), email: String(u.email || '').trim() }))

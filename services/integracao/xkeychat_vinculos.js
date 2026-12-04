@@ -38,7 +38,7 @@ const gravarCliente = (codigo, valor) => gravar(`UPDATE ${P()}_publico.cad_clie 
 
 // -------------------------------------------------------------------------------------------- colaborador
 
-const ROTULOS_COLABORADOR = { xkeychat_atendente: 'Atendente no XKEYchat', xkeychat_carteira: 'Carteira no XKEYchat' };
+const ROTULOS_COLABORADOR = { xkeychat_atendente: 'Atendente no MaestriaTech Chat', xkeychat_carteira: 'Carteira no MaestriaTech Chat' };
 
 async function lerColaborador(codigo) {
     const l = await ler(`SELECT CONVERT(HELENA_ID USING utf8) a, CONVERT(CARTEIRA_HELENA_ID USING utf8) c FROM ${P()}_publico.cad_vend WHERE CODIGO = :c`, { c: Number(codigo) || 0 });
@@ -51,7 +51,7 @@ function colaboradorDoCorpo(body) {
     for (const [campo, coluna] of [['xkeychat_atendente', 'HELENA_ID'], ['xkeychat_carteira', 'CARTEIRA_HELENA_ID']]) {
         if (!veio(body, campo)) continue;
         const v = texto(body[campo]);
-        if (v && !ID.test(v)) problema = `${ROTULOS_COLABORADOR[campo]}: escolha um item da lista do XKEYchat.`;
+        if (v && !ID.test(v)) problema = `${ROTULOS_COLABORADOR[campo]}: escolha um item da lista do MaestriaTech Chat.`;
         else campos[coluna] = v || null;
     }
     return { campos, problema };

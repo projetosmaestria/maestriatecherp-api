@@ -86,7 +86,7 @@ function campos() {
 		qtde_produzida: { rotulo: 'Quantidade produzida (total)', grupo: 'Produção', tipo: 'numero', get sql() { return SQL.QTDE_PRODUZIDA(); } },
 		perc_produzido: { rotulo: '% produzido', grupo: 'Produção', tipo: 'numero', unidade: '%', get sql() { return SQL.PERC(); } },
 		com_producao: { rotulo: 'Com produção (algum produto já produzido)', grupo: 'Produção', tipo: 'sn', get sql() { return SQL.COM_PRODUCAO(); } },
-		producao_parcial: { rotulo: 'Com produção parcial', grupo: 'Produção', tipo: 'sn', get sql() { return SQL.PARCIAL(); }, ajuda: 'Algum produto já produzido e algum ainda por produzir (produção pelo SAX desktop).' },
+		producao_parcial: { rotulo: 'Com produção parcial', grupo: 'Produção', tipo: 'sn', get sql() { return SQL.PARCIAL(); }, ajuda: 'Algum produto já produzido e algum ainda por produzir (produção pelo MaestriaTech desktop).' },
 	};
 }
 

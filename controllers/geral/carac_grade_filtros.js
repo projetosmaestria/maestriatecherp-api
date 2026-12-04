@@ -47,7 +47,7 @@ function campos() {
 		// Integrações
 		site: { rotulo: 'Enviar para o site', grupo: 'Integrações', tipo: 'sn', sql: 'c.SITE' },
 		caracteristica_visual: { rotulo: 'Característica visual', grupo: 'Integrações', tipo: 'sn', sql: 'c.CARACTERISTICA_VISUAL' },
-		tipo_xplug: { rotulo: 'Tipo no Xkey Marketplace / Mercos', grupo: 'Integrações', tipo: 'lista', valorTexto: true, sql: 'c.CARACTERISTICA_PLUG4MARKET', semValor: '(c.CARACTERISTICA_PLUG4MARKET IS NULL)' },
+		tipo_xplug: { rotulo: 'Tipo no MaestriaTech Marketplace / Mercos', grupo: 'Integrações', tipo: 'lista', valorTexto: true, sql: 'c.CARACTERISTICA_PLUG4MARKET', semValor: '(c.CARACTERISTICA_PLUG4MARKET IS NULL)' },
 	};
 }
 

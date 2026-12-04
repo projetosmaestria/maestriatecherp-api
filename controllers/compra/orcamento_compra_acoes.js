@@ -562,7 +562,7 @@ module.exports.baixar = async function (req, res) {
 			// Lotes/séries do pedido sem movimento e sem estoque nos setores saem do cadastro e a separação de lotes é
 			// apagada, como no desktop (Baixar1Click), pela rotina de lotes (services/estoque/lotes.js::lotesPedidoCompra)
 			await estoque.lotesPedidoCompra({ ordem: codigo, acao: 'baixar' }, { transaction: t, req });
-			await inserirObservacao(codigo, Number(req.userId) || 0, 'PEDIDO DE COMPRA BAIXADO MANUALMENTE pelo SAX Web', t);
+			await inserirObservacao(codigo, Number(req.userId) || 0, 'PEDIDO DE COMPRA BAIXADO MANUALMENTE pelo MaestriaTech', t);
 		});
 		await auditoria.registrar(req, {
 			...LOG, registroId: codigo, acao: 'A',
@@ -602,7 +602,7 @@ module.exports.reabrir = async function (req, res) {
 			const situacao = await situacaoAprovada(codigo, t);
 			const sitSepar = await separacao(codigo, params.separar_automatico, t);
 			await executar(`UPDATE ${PRI()}.cad_comp SET SITUACAO = :situacao, SIT_SEPAR = :sitSepar WHERE CODIGO = :codigo`, { situacao, sitSepar, codigo }, t);
-			await inserirObservacao(codigo, Number(req.userId) || 0, 'PEDIDO DE COMPRA REABERTO pelo SAX Web', t);
+			await inserirObservacao(codigo, Number(req.userId) || 0, 'PEDIDO DE COMPRA REABERTO pelo MaestriaTech', t);
 			depois = { situacao, sitSepar };
 		});
 		await auditoria.registrar(req, {
@@ -642,7 +642,7 @@ module.exports.cancelar = async function (req, res) {
 			}
 			antes = c;
 			await executar(`UPDATE ${PRI()}.cad_comp SET SITUACAO = 'CA', DATA_CANCELAMENTO = :quando WHERE CODIGO = :codigo`, { quando: quando.dataHora, codigo }, t);
-			await inserirObservacao(codigo, Number(req.userId) || 0, `PEDIDO CANCELADO MANUALMENTE pelo SAX Web. Motivo: ${motivo}`, t);
+			await inserirObservacao(codigo, Number(req.userId) || 0, `PEDIDO CANCELADO MANUALMENTE pelo MaestriaTech. Motivo: ${motivo}`, t);
 			// As solicitações de compra ligadas voltam para aguardando na hora (decisão 5 de 13/11/2026)
 			devolvidas = await require('./solicitacao_compra_vinculo').devolverDoOrcamento(codigo, t);
 		});

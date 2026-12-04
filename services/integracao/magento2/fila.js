@@ -42,7 +42,7 @@ const B = (nome) => bancoEmpresa().banco(nome);
 const consultar = (sql, replacements = {}) => db().query(sql, { type: QueryTypes.SELECT, replacements });
 const executar = (sql, replacements = {}) => db().query(sql, { replacements });
 const texto = (v) => String(v ?? '').trim();
-const reqSistema = (req) => req || { userId: 0, headers: {}, origemAuditoria: 'SAXWEB MAGENTO2' };
+const reqSistema = (req) => req || { userId: 0, headers: {}, origemAuditoria: 'MaestriaTech MAGENTO2' };
 
 function lerJson(v) {
     try { const o = JSON.parse(texto(Buffer.isBuffer(v) ? v.toString('utf8') : v) || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; }
@@ -103,7 +103,7 @@ async function registrar(p, r, req) {
     if (r.ok) {
         await executar(`DELETE FROM ${B('principal')}.pendencias_integracao WHERE ID = :id AND DATA_CADASTRO = :cadastro`, { id: p.id, cadastro: p.data_cadastro });
         if (!r.nada) {
-            await require('../../../utils/auditoria').logDesktop(reqSistema(req), '5', `O OBJETO ${p.objeto} - ID: ${p.id_objeto} -Magento2- FOI INTEGRADO COM SUCESSO (SAX WEB): ${r.mensagem}`.slice(0, 1000)).catch(() => {});
+            await require('../../../utils/auditoria').logDesktop(reqSistema(req), '5', `O OBJETO ${p.objeto} - ID: ${p.id_objeto} -Magento2- FOI INTEGRADO COM SUCESSO (MaestriaTech): ${r.mensagem}`.slice(0, 1000)).catch(() => {});
         }
         return;
     }
@@ -220,7 +220,7 @@ async function processar({ empresaId = 0, ids = [], manual = false, req = null, 
             if (!conf || !conf.ativo || conf.processadoPor !== 'WEB') {
                 if (manual) {
                     resumo.processadas += 1; resumo.erros += 1;
-                    resumo.itens.push({ id: p.id, objeto: p.objeto, id_objeto: Number(p.id_objeto), empresa: Number(p.empresa), ok: false, mensagem: 'A integração desta empresa está desligada ou é processada pelo SAX desktop.' });
+                    resumo.itens.push({ id: p.id, objeto: p.objeto, id_objeto: Number(p.id_objeto), empresa: Number(p.empresa), ok: false, mensagem: 'A integração desta empresa está desligada ou é processada pelo MaestriaTech desktop.' });
                 }
                 continue;
             }
@@ -287,7 +287,7 @@ function paraTela(p) {
         id: Number(p.id), objeto: p.objeto, objeto_nome: NOMES_OBJETO[p.objeto] || p.objeto, id_objeto: Number(p.id_objeto), empresa: Number(p.empresa),
         prioridade: Number(p.prioridade) || 0, valor: p.valor || '', resultado: texto(p.resultado), data_cadastro: p.data_cadastro, data_integracao: p.data_integracao,
         tentativas: tentativasDe(p), situacao: s, descricao: p.descricao || '',
-        situacao_nome: { aguardando: 'Aguardando envio', com_erro: 'Com erro (nova tentativa automática)', esgotada: 'Com erro (aguarda você)', catalogo: 'Serviço padronizado: ainda enviado pelo SAX desktop' }[s],
+        situacao_nome: { aguardando: 'Aguardando envio', com_erro: 'Com erro (nova tentativa automática)', esgotada: 'Com erro (aguarda você)', catalogo: 'Serviço padronizado: ainda enviado pelo MaestriaTech desktop' }[s],
         pode_reenviar: s !== 'catalogo',
     };
 }

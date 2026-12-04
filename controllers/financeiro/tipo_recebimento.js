@@ -412,7 +412,7 @@ module.exports.delete = async function (req, res) {
 	} catch (erro) {
 		// Chave estrangeira do banco ainda aponta para o registro
 		const tabela = referenciaBloqueada(erro);
-		if (tabela) return res.status(409).json({ message: `Nenhum tipo de pagamento/recebimento foi excluído: um deles ainda é usado na tabela ${tabela} do SAX desktop; desmarque-o ou inative o cadastro.` });
+		if (tabela) return res.status(409).json({ message: `Nenhum tipo de pagamento/recebimento foi excluído: um deles ainda é usado na tabela ${tabela} do MaestriaTech desktop; desmarque-o ou inative o cadastro.` });
 		console.log(erro);
 		res.status(500).send({ erro: erro.message || erro });
 	}

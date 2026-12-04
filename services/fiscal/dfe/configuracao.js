@@ -167,7 +167,7 @@ function paraTela(c, agora = new Date()) {
 function motivosDesktop(c, agora = new Date()) {
 	const m = [];
 	if (c.qiveAtiva) m.push('A empresa tem a integração Qive ativa: a Qive já busca os documentos na SEFAZ com o certificado da empresa, e duas buscas no mesmo CNPJ fazem a SEFAZ bloquear as consultas (656). Fica no desktop/Qive até a Qive confirmar como consome.');
-	if (!c.certificado) m.push('Envie o certificado digital A1 (.pfx) da empresa. Certificado A3 (cartão ou token) não funciona no servidor: a empresa continua no SAX desktop.');
+	if (!c.certificado) m.push('Envie o certificado digital A1 (.pfx) da empresa. Certificado A3 (cartão ou token) não funciona no servidor: a empresa continua no MaestriaTech desktop.');
 	else if (c.certificado.validade && c.certificado.validade < agora) m.push('O certificado digital está vencido.');
 	if (!c.cnpj) m.push('A empresa não tem CNPJ no cadastro.');
 	if (!c.cUF) m.push('A empresa não tem a UF no cadastro (a SEFAZ pede a UF do interessado).');
@@ -207,7 +207,7 @@ async function gravar(filial, dados, usuario) {
 	const problemas = [];
 	const sn = (v, atual) => (v === undefined ? atual : v === true || v === 'S' || v === 1 || v === '1');
 	const processadoPor = dados.processado_por === undefined ? antes.processadoPor : String(dados.processado_por).toUpperCase();
-	if (!['DESKTOP', 'WEB'].includes(processadoPor)) problemas.push('Escolha quem processa: SAX desktop ou SAX Web.');
+	if (!['DESKTOP', 'WEB'].includes(processadoPor)) problemas.push('Escolha quem processa: MaestriaTech desktop ou MaestriaTech.');
 	const ambiente = dados.ambiente === undefined ? antes.ambiente : Number(dados.ambiente);
 	if (![1, 2].includes(ambiente)) problemas.push('Escolha o ambiente: produção ou homologação.');
 	const agendado = sn(dados.agendado, antes.agendado);
@@ -261,7 +261,7 @@ async function gravarCertificado(filial, pfx, senha, usuario, { env = process.en
 async function removerCertificado(filial, usuario) {
 	const antes = await ler(filial);
 	if (!antes) throw new ErroConfiguracao(404, 'Empresa não encontrada.');
-	if (antes.processadoPor === 'WEB') throw new ErroConfiguracao(409, 'A empresa está sendo processada pelo SAX Web: volte-a para o SAX desktop antes de remover o certificado.');
+	if (antes.processadoPor === 'WEB') throw new ErroConfiguracao(409, 'A empresa está sendo processada pelo MaestriaTech: volte-a para o MaestriaTech desktop antes de remover o certificado.');
 	await b.executar(`UPDATE ${PRI()}.dfe_configuracao SET CERTIFICADO_PFX = NULL, CERTIFICADO_SENHA = NULL, CERTIFICADO_TITULAR = NULL, CERTIFICADO_CNPJ = NULL,
 		CERTIFICADO_EMISSOR = NULL, CERTIFICADO_SERIE = NULL, CERTIFICADO_VALIDO_DE = NULL, CERTIFICADO_VALIDADE = NULL, AVISO_VENCIMENTO = NULL,
 		DATA_ALTERACAO_WEB = NOW(), ALTERADO_POR = :u WHERE FILIAL = :f`, { u: Number(usuario) || null, f: Number(filial) });

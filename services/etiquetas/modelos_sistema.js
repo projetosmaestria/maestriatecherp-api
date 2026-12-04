@@ -121,7 +121,7 @@ const DANFE = {
 		t('transp', 3, 106, L, 8, 'Espécie: {nota.especie}    Transportadora: {transporte.transportadora}', { tamanho: 8, linhas_max: 2 }),
 		t('extra1', 3, 115, L, 4.5, '{extra.texto1}', { tamanho: 9, ...B, ajuste: 'cortar' }),
 		t('extra2', 3, 119.5, L, 9, '{extra.texto2}  {extra.texto3}', { tamanho: 8, linhas_max: 2 }),
-		t('rodape', 3, 134.5, L, 3, 'Emitida em {geral.data} {geral.hora} - SAX Web', { tamanho: 6, alinhamento: 'direita' }),
+		t('rodape', 3, 134.5, L, 3, 'Emitida em {geral.data} {geral.hora} - MaestriaTech', { tamanho: 6, alinhamento: 'direita' }),
 	],
 };
 

@@ -31,7 +31,7 @@ const PERMISSOES = {
 	situacao: ['356.06', 'Alterar situação', 'alterar a situação dos mapas de carga'],
 };
 const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Venda &gt; 356 - Mapas de entrega';
-const SEM_TABELA = 'Este banco ainda não tem os mapas de carga. Atualize o SAX desktop e abra a tela de novo.';
+const SEM_TABELA = 'Este banco ainda não tem os mapas de carga. Atualize o MaestriaTech desktop e abra a tela de novo.';
 
 const ROTULOS = {
 	situacao: 'Situação', responsavel: 'Responsável', vendedor: 'Vendedor', transportadora: 'Transportadora', veiculo: 'Veículo',

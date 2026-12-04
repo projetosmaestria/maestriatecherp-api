@@ -34,7 +34,7 @@ async function executar(nome, rotina) {
                 if (!(await temIntegracao())) return;
                 await rotina();
             } catch (erro) {
-                console.error(`[xkeychat] ${nome}:`, erro.message);
+                console.error(`[MaestriaTech Chat] ${nome}:`, erro.message);
             }
         });
     } finally {
@@ -48,7 +48,7 @@ function iniciarCron() {
         cron.schedule('* * * * *', () => executar('fila', () => require('./xkeychat_fila').processar({})), { scheduled: true, timezone: 'America/Sao_Paulo' }),
         cron.schedule('*/5 * * * *', () => executar('cobranca', () => require('./xkeychat_cobranca').executarTodas({})), { scheduled: true, timezone: 'America/Sao_Paulo' }),
     ];
-    console.log('[xkeychat] rotinas agendadas ligadas (fila a cada minuto, cobrança automática a cada 5 minutos)');
+    console.log('[MaestriaTech Chat] rotinas agendadas ligadas (fila a cada minuto, cobrança automática a cada 5 minutos)');
     return tarefas;
 }
 

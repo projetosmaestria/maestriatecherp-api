@@ -341,7 +341,7 @@ module.exports.prontidao = async function (req, res) {
              WHERE TABLE_SCHEMA = :banco AND COLUMN_NAME IN ('PLANO_ANTECIPA_CONCILIADORA_ID', 'MEIO_CAPTURA_CONCILIADORA_ID')
         `, { type: QueryTypes.SELECT, replacements: { banco: FINANCEIRO() } });
         if (!(Number(colunasBase.conta) && Number(colunasBase.cartao))) {
-            pendencias.push({ tipo: 'base', texto: 'Esta base ainda não tem os campos da Conciliadora nas contas movimento e nos cartões (atualize o SAX desktop).' });
+            pendencias.push({ tipo: 'base', texto: 'Esta base ainda não tem os campos da Conciliadora nas contas movimento e nos cartões (atualize o MaestriaTech desktop).' });
             return res.json({ pronta: false, contas_integrando: 0, pendencias });
         }
 

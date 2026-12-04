@@ -106,7 +106,7 @@ const ROTULOS = {
 	nivel: 'Nível', usar_desc: 'Usar desconto máximo', indexado: 'Indexado', msg_produto: 'Mensagem ao vender', aplicacao: 'Informações',
 	observacoes: 'Observação 1', observacoes2: 'Observação 2', observacoes3: 'Observação 3', destacar: 'Destacar no site',
 	descricao_ecommerce: 'Descrição para e-commerce', descricao_ecommerce_lingua_2: 'Descrição para e-commerce (2ª língua)', informacao_html: 'Informações (HTML)',
-	integrar_saxweb: 'Integrar com o SAX Web (loja)', integrar_corpem: 'Integrar com a CorpEM', integrar_wapstore: 'Integrar com a Wapstore',
+	integrar_saxweb: 'Integrar com o MaestriaTech (loja)', integrar_corpem: 'Integrar com a CorpEM', integrar_wapstore: 'Integrar com a Wapstore',
 	integrar_skyhub: 'Integrar com a Skyhub', crossdocking_skyhub: 'Crossdocking Skyhub (dias)', id_projeto: 'Projeto', id_atividade: 'Atividade do projeto',
 	custo_medio: 'Custo médio', ult_custo: 'Último custo', unidades: 'Unidades', precos: 'Preços', variacoes: 'Variações', etiquetas: 'Etiquetas',
 };
@@ -914,7 +914,7 @@ module.exports.update = async function (req, res) {
 	} catch (erro) {
 		if (erro && erro.status) return res.status(erro.status).json({ message: erro.message, produto: erro.produto });
 		const tabela = referenciaBloqueada(erro);
-		if (tabela) return res.status(409).json({ message: `Um item removido ainda é usado na tabela ${tabela} do SAX desktop.` });
+		if (tabela) return res.status(409).json({ message: `Um item removido ainda é usado na tabela ${tabela} do MaestriaTech desktop.` });
 		console.log(erro);
 		res.status(500).send({ erro: erro.message || erro });
 	}
@@ -962,7 +962,7 @@ module.exports.delete = async function (req, res) {
 		res.json({ message: `${grades.length} grade(s) removida(s).` });
 	} catch (erro) {
 		const tabela = referenciaBloqueada(erro);
-		if (tabela) return res.status(409).json({ message: `A grade não pode ser excluída porque ainda é usada na tabela ${tabela} do SAX desktop; inative a grade.` });
+		if (tabela) return res.status(409).json({ message: `A grade não pode ser excluída porque ainda é usada na tabela ${tabela} do MaestriaTech desktop; inative a grade.` });
 		console.log(erro);
 		res.status(500).send({ erro: erro.message || erro });
 	}

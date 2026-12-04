@@ -856,7 +856,7 @@ module.exports.update = async function (req, res) {
 	} catch (erro) {
 		if (erro && erro.status) return res.status(erro.status).json({ message: erro.message });
 		const tabela = referenciaBloqueada(erro);
-		if (tabela) return res.status(409).json({ message: `Uma unidade removida ainda é usada na tabela ${tabela} do SAX desktop; mantenha a unidade.` });
+		if (tabela) return res.status(409).json({ message: `Uma unidade removida ainda é usada na tabela ${tabela} do MaestriaTech desktop; mantenha a unidade.` });
 		console.log(erro);
 		res.status(500).send({ erro: erro.message || erro });
 	}
@@ -907,7 +907,7 @@ module.exports.delete = async function (req, res) {
 		res.json({ message: `${produtos.length} produto(s) removido(s).` });
 	} catch (erro) {
 		const tabela = referenciaBloqueada(erro);
-		if (tabela) return res.status(409).json({ message: `O produto não pode ser excluído porque ainda é usado na tabela ${tabela} do SAX desktop; inative o cadastro.` });
+		if (tabela) return res.status(409).json({ message: `O produto não pode ser excluído porque ainda é usado na tabela ${tabela} do MaestriaTech desktop; inative o cadastro.` });
 		console.log(erro);
 		res.status(500).send({ erro: erro.message || erro });
 	}

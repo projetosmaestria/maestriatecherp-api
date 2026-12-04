@@ -221,7 +221,7 @@ module.exports.excluirVendedor = async function (req, res) {
 		const moeda = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 		res.json({
 			message: `${linha.nome || 'Vendedor'} excluído da ${nota.descricao}. A comissão dele foi redistribuída entre os demais vendedores.`
-				+ (descartada > 0 ? ` ${moeda(descartada)} da comissão dele estava em itens sem comissão dos outros vendedores e não foi repassada (como no SAX desktop).` : ''),
+				+ (descartada > 0 ? ` ${moeda(descartada)} da comissão dele estava em itens sem comissão dos outros vendedores e não foi repassada (como no MaestriaTech desktop).` : ''),
 			comissao_descartada: descartada,
 		});
 	} catch (erro) {
@@ -593,7 +593,7 @@ module.exports.alterarChave = async function (req, res) {
 		const nota = await carregar(req, res);
 		if (!nota) return;
 		if (!['N', ''].includes(nota.situacao_nfe)) {
-			return res.status(422).json({ message: 'Esta nota tem NF-e transmitida pelo SAX: a chave é a do documento autorizado e não pode ser alterada.' });
+			return res.status(422).json({ message: 'Esta nota tem NF-e transmitida pelo MaestriaTech: a chave é a do documento autorizado e não pode ser alterada.' });
 		}
 		const v = regras.chaveNfeValida(req.body && req.body.chave_nfe);
 		if (!v.valida) return res.status(422).json({ message: v.motivo });

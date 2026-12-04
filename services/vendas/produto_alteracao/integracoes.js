@@ -201,9 +201,9 @@ async function avisarAlterados(req, t, codigos) {
 const PLUG4 = { integracao: 'integracao_plug4market', tabela: 'produto_plug4market_anuncio', marca: "x.INTEGRAR_PLUG4MARKET = 'S'" };
 const MANUAIS = {
 	// Xkey Marketplace (Plug4Market): só a filial escolhida
-	plug4_produto: { api: 'PLUG4MARKET', rotulo: 'produto e anúncio do Xkey Marketplace', objetos: [['PRODUTO', 1], ['ANUNCIO_PRODUTO', 5]] },
-	plug4_foto: { api: 'PLUG4MARKET', rotulo: 'fotos do Xkey Marketplace', objetos: [['FOTO_PRODUTO', 4]] },
-	plug4_estoque: { api: 'PLUG4MARKET', rotulo: 'estoque do Xkey Marketplace', objetos: [['ESTOQUE_PRODUTO', 3]], estoque: true },
+	plug4_produto: { api: 'PLUG4MARKET', rotulo: 'produto e anúncio do MaestriaTech Marketplace', objetos: [['PRODUTO', 1], ['ANUNCIO_PRODUTO', 5]] },
+	plug4_foto: { api: 'PLUG4MARKET', rotulo: 'fotos do MaestriaTech Marketplace', objetos: [['FOTO_PRODUTO', 4]] },
+	plug4_estoque: { api: 'PLUG4MARKET', rotulo: 'estoque do MaestriaTech Marketplace', objetos: [['ESTOQUE_PRODUTO', 3]], estoque: true },
 	precode_estoque: { api: 'PRECODE', rotulo: 'estoque da Precode' },
 };
 

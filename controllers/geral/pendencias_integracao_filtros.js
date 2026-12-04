@@ -12,13 +12,13 @@ const { catalogoPublico } = require('../../utils/filtro_avancado');
 const SQL = {
     SITUACAO: "IF(IFNULL(p.RESULTADO, '') <> '', 'erro', 'aguardando')",
     // SAX Web: marcadas pela web (ProJuris) ou de integração que só a web envia (XKEYchat)
-    ORIGEM: "IF(p.API = 'XKEYCHAT' OR IFNULL(p.CONTEUDO_JSON, '') LIKE '%\"origem\":\"SAXWEB\"%', 'SAXWEB', 'DESKTOP')",
+    ORIGEM: "IF(p.API = 'MaestriaTech Chat' OR IFNULL(p.CONTEUDO_JSON, '') LIKE '%\"origem\":\"MaestriaTech\"%', 'MaestriaTech', 'DESKTOP')",
     CLIENTE: "IFNULL(NULLIF(TRIM(cl.APELIDO), ''), cl.NOME)",
     RECEBIDO: "IF(IFNULL(cr.VALOR_PAGO, 0) > 0, 'S', 'N')",
 };
 
 const NOMES_SITUACAO = { erro: 'Com erro', aguardando: 'Aguardando envio' };
-const NOMES_ORIGEM = { SAXWEB: 'SAX Web', DESKTOP: 'SAX desktop' };
+const NOMES_ORIGEM = { SAXWEB: 'MaestriaTech', DESKTOP: 'MaestriaTech desktop' };
 
 /** Campos do filtro avançado. */
 function campos() {
@@ -29,7 +29,7 @@ function campos() {
         empresa: { rotulo: 'Empresa', grupo: 'Pendência', tipo: 'lista', sql: 'p.EMPRESA_ID' },
         situacao: { rotulo: 'Situação', grupo: 'Envio', tipo: 'lista', valorTexto: true, sql: SQL.SITUACAO },
         mensagem: { rotulo: 'Mensagem do último envio', grupo: 'Envio', tipo: 'texto', sql: 'p.RESULTADO' },
-        origem: { rotulo: 'Origem', grupo: 'Envio', tipo: 'lista', valorTexto: true, sql: SQL.ORIGEM, ajuda: 'Onde a pendência foi criada: SAX Web ou SAX desktop.' },
+        origem: { rotulo: 'Origem', grupo: 'Envio', tipo: 'lista', valorTexto: true, sql: SQL.ORIGEM, ajuda: 'Onde a pendência foi criada: MaestriaTech ou MaestriaTech desktop.' },
         data_cadastro: { rotulo: 'Pendente desde', grupo: 'Envio', tipo: 'data', sql: 'p.DATA_CADASTRO' },
         data_integracao: { rotulo: 'Última tentativa', grupo: 'Envio', tipo: 'data', sql: "NULLIF(p.DATA_INTEGRACAO, '0000-00-00 00:00:00')" },
         documento: { rotulo: 'Documento do título', grupo: 'Título a receber', tipo: 'texto', sql: 'TRIM(cr.DOCUMENTO)' },

@@ -58,7 +58,7 @@ function configuracao() {
 
 // Nome e versão do sistema no User-Agent de toda chamada à TecnoSpeed: exigência da segurança deles (23/11/2026) para não
 // bloquear as requisições. Valor fixo; o Xkey Chamados (saxwebv2, libraries/Tecnospeed_open_finance.php) usa "XkeyChamados/1.0".
-const USER_AGENT = 'SaxWeb/1.0';
+const USER_AGENT = 'MaestriaTech/1.0';
 
 /** Cabeçalhos da TecnoSpeed (credenciais da configuração). Lança 503 se o Open Finance não estiver configurado. */
 function cabecalhos(cnpjPagador) {
@@ -187,7 +187,7 @@ async function registrarSituacaoBanco(conta, resultado, { aposVinculo = false } 
 			titulo = `Open Finance ${recusa ? 'não liberado' : 'pendente'}: ${nome}`;
 			mensagem = recusa
 				? `O banco não liberou o Open Finance da conta ${nome} (situação: ${rotuloSituacao(situacao)}). Confira o vínculo em Financeiro > Contas movimento > Open Finance.`
-				: `O Open Finance da conta ${nome} está ${rotuloSituacao(situacao)}. O SAX Web confere de novo a cada 30 minutos e avisa aqui quando a situação mudar; até lá o extrato não é importado.`;
+				: `O Open Finance da conta ${nome} está ${rotuloSituacao(situacao)}. O MaestriaTech confere de novo a cada 30 minutos e avisa aqui quando a situação mudar; até lá o extrato não é importado.`;
 			sit = recusa ? 'E' : 'P';
 		}
 		for (const usuario of await destinatariosSituacao()) {
@@ -608,7 +608,7 @@ async function lerSaldo(codigo, { usuario = null, contaLida = null, provedor = f
 		if (!ultimo) throw new ErroOpenFinance(409, `A sincronização automática ainda não trouxe o saldo da conta ${conta.nome}. ${proxima}`);
 		return {
 			lido: false, ponto: ultimo, proxima: ultimo.proxima,
-			mensagem: `Saldo trazido pela sincronização automática: R$ ${b.moeda(ultimo.saldo)} em ${b.dataBr(ultimo.momento)} ${String(ultimo.momento).slice(11, 16)}. O SAX Web busca o saldo no banco só nas sincronizações automáticas. ${proxima}`,
+			mensagem: `Saldo trazido pela sincronização automática: R$ ${b.moeda(ultimo.saldo)} em ${b.dataBr(ultimo.momento)} ${String(ultimo.momento).slice(11, 16)}. O MaestriaTech busca o saldo no banco só nas sincronizações automáticas. ${proxima}`,
 		};
 	}
 	if (ultimo && ultimo.proxima && ultimo.proxima > agoraSp()) {

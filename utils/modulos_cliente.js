@@ -90,7 +90,7 @@ function exigir(modulo, rotulo) {
 	return async (req, res, next) => {
 		try {
 			if (await licenciado(modulo)) return next();
-			return res.status(403).json({ message: `O módulo ${rotulo || modulo} não está disponível para a licença desta empresa. Fale com a XKEY para contratar.`, licenca: false });
+			return res.status(403).json({ message: `O módulo ${rotulo || modulo} não está disponível para a licença desta empresa. Fale com a MaestriaTech para contratar.`, licenca: false });
 		} catch (erro) { return next(erro); }
 	};
 }

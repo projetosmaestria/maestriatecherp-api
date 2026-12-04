@@ -34,7 +34,7 @@ function campos() {
 		codigo: { rotulo: 'Código', grupo: 'Identificação', tipo: 'numero', sql: `${T}.ID` },
 		ativo: { rotulo: 'Ativo', grupo: 'Identificação', tipo: 'sn', sql: ATIVO },
 		cor_definida: { rotulo: 'Cor escolhida', grupo: 'Identificação', tipo: 'sn', sql: COR_DEFINIDA, ajuda: 'Departamentos com uma cor diferente da padrão (preto).' },
-		xkeychat: { rotulo: 'Com equipe no XKEYchat', grupo: 'Identificação', tipo: 'sn', sql: XKEYCHAT },
+		xkeychat: { rotulo: 'Com equipe no MaestriaTech Chat', grupo: 'Identificação', tipo: 'sn', sql: XKEYCHAT },
 		data_cadastro: { rotulo: 'Data de cadastro', grupo: 'Datas', tipo: 'data', sql: DATA_CADASTRO },
 		colaboradores: {
 			rotulo: 'Quantidade de colaboradores', grupo: 'Uso', tipo: 'numero', sql: COLABORADORES(),
@@ -60,7 +60,7 @@ function colunas() {
 		data_cadastro: { rotulo: 'Cadastro', grupo: 'Datas', tipo: 'data', padrao: true, dado: 'data_cadastro', ordem: 'data_cadastro' },
 		ativo: { rotulo: 'Situação', grupo: 'Identificação', tipo: 'situacao', padrao: true, dado: 'ativo', ordem: 'ativo' },
 		cor: { rotulo: 'Cor', grupo: 'Identificação', tipo: 'cor', dado: 'cor', ordem: false },
-		xkeychat: { rotulo: 'Equipe no XKEYchat', grupo: 'Identificação', tipo: 'sn', sql: XKEYCHAT },
+		xkeychat: { rotulo: 'Equipe no MaestriaTech Chat', grupo: 'Identificação', tipo: 'sn', sql: XKEYCHAT },
 		colaboradores_ativos: { rotulo: 'Colaboradores ativos', grupo: 'Uso', tipo: 'contagem', sql: COLABORADORES_ATIVOS() },
 		colaboradores: { rotulo: 'Nomes dos colaboradores', grupo: 'Uso', tipo: 'texto', sql: NOMES_COLABORADORES() },
 		tarefas: { rotulo: 'Tarefas do CRM', grupo: 'Uso', tipo: 'contagem', sql: TAREFAS },
@@ -76,7 +76,7 @@ const ATALHOS = [
 		{ campo: 'colaboradores', operador: 'igual', valor: 0 }, { campo: 'tarefas', operador: 'igual', valor: 0 },
 		{ campo: 'lotes', operador: 'igual', valor: 0 }, { campo: 'metas', operador: 'igual', valor: 0 },
 	] } },
-	{ nome: 'Sem equipe no XKEYchat', definicao: { op: 'E', itens: [{ campo: 'xkeychat', operador: 'nao' }] } },
+	{ nome: 'Sem equipe no MaestriaTech Chat', definicao: { op: 'E', itens: [{ campo: 'xkeychat', operador: 'nao' }] } },
 ];
 
 /** Todos os campos valem para quem consulta a tela. */

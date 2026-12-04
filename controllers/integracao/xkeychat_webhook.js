@@ -11,7 +11,7 @@ module.exports.webhook = async function (req, res) {
     try {
         empresaId = await WhatsappAprovacao.empresaDaChave(req.params.chave);
     } catch (erro) {
-        console.error('Webhook XKEYchat: erro ao localizar a chave', erro.message);
+        console.error('Webhook MaestriaTech Chat: erro ao localizar a chave', erro.message);
         return res.status(500).json({ message: 'Erro ao processar o webhook.' });
     }
     if (!empresaId) return res.status(404).json({ message: 'Webhook não encontrado.' });
@@ -24,6 +24,6 @@ module.exports.webhook = async function (req, res) {
         const resultado = evento === 'MESSAGE_RECEIVED'
             ? await WhatsappAprovacao.processarWebhook(empresaId, corpo)
             : await fila.atualizarPorWebhook(empresaId, corpo);
-        if (resultado && resultado.erro) console.log('Webhook XKEYchat (empresa ' + empresaId + '):', JSON.stringify(resultado));
+        if (resultado && resultado.erro) console.log('Webhook MaestriaTech Chat (empresa ' + empresaId + '):', JSON.stringify(resultado));
     });
 };

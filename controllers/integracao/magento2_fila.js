@@ -20,7 +20,7 @@ const retorno = require('../../services/integracao/magento2/retorno');
  */
 
 const CAMINHO_1014 = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Supervisor &gt; 1014 - Parâmetros das integrações';
-const CAMINHO_433 = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Configurações &gt; 433 - Integrações SAX';
+const CAMINHO_433 = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Configurações &gt; 433 - Integrações MaestriaTech';
 const PERMISSOES = {
     consultar: { codigos: ['1014.01', '315.01'], caminho: `${CAMINHO_1014} &gt; Marcar Consultar (1014.01)` },
     enviar: { codigos: ['433.68'], caminho: `${CAMINHO_433} &gt; Marcar Sincronizar Dados Magento2 (433.68)` },
@@ -56,7 +56,7 @@ function erroInterno(res, onde, erro, mensagem) {
 async function confDaWeb(res, empresa) {
     const conf = await configuracao.configuracao(empresa);
     if (!conf || !conf.ativo || conf.processadoPor !== 'WEB') {
-        res.status(409).json({ message: 'A integração Magento 2 desta empresa está desligada ou é processada pelo SAX desktop: a fila é enviada por lá (Integrações SAX).' });
+        res.status(409).json({ message: 'A integração Magento 2 desta empresa está desligada ou é processada pelo MaestriaTech desktop: a fila é enviada por lá (Integrações MaestriaTech).' });
         return null;
     }
     return conf;
@@ -82,12 +82,12 @@ module.exports.reenviar = async function (req, res) {
         if (linhas.length !== ids.length) return res.status(404).json({ message: 'Alguma pendência não existe mais (já foi enviada ou excluída). Atualize a lista.' });
         const catalogo = linhas.filter((l) => !fila.OBJETOS_WEB.includes(l.objeto));
         if (catalogo.length) {
-            return res.status(409).json({ message: `Nada foi enviado: ${catalogo.length} pendência(s) (${[...new Set(catalogo.map((l) => fila.NOMES_OBJETO[l.objeto] || l.objeto))].join(', ')}) ainda são enviadas pelo SAX desktop (serviço padronizado). Desmarque-as.`, ids: catalogo.map((l) => l.id) });
+            return res.status(409).json({ message: `Nada foi enviado: ${catalogo.length} pendência(s) (${[...new Set(catalogo.map((l) => fila.NOMES_OBJETO[l.objeto] || l.objeto))].join(', ')}) ainda são enviadas pelo MaestriaTech desktop (serviço padronizado). Desmarque-as.`, ids: catalogo.map((l) => l.id) });
         }
         if (!await confDaWeb(res, empresa)) return;
         const r = await fila.processar({ empresaId: empresa, ids, manual: true, req });
         if (r.ocupado) return res.status(409).json({ message: 'A fila do Magento 2 está sendo enviada agora pela rotina automática. Tente de novo em instantes.' });
-        await auditoria.logDesktop(req, '5', `PENDENCIAS MAGENTO2 REENVIADAS PELO SAX WEB (EMPRESA ${empresa}): ${ids.join(',')} - ${r.enviadas} ENVIADA(S), ${r.erros} COM ERRO`.slice(0, 1000)).catch(() => {});
+        await auditoria.logDesktop(req, '5', `PENDENCIAS MAGENTO2 REENVIADAS PELO MaestriaTech (EMPRESA ${empresa}): ${ids.join(',')} - ${r.enviadas} ENVIADA(S), ${r.erros} COM ERRO`.slice(0, 1000)).catch(() => {});
         res.json({ message: `${r.enviadas} de ${r.processadas} pendência(s) enviada(s).`, ...r });
     } catch (erro) { erroInterno(res, 'reenviar', erro, 'Erro ao enviar as pendências do Magento 2.'); }
 };
@@ -114,7 +114,7 @@ module.exports.conferir = async function (req, res) {
         const conf = await confDaWeb(res, empresa);
         if (!conf) return;
         const r = await fila.conferir(conf);
-        await auditoria.logDesktop(req, '5', `MAGENTO2: ESTOQUE E PRECO DE TODOS OS PRODUTOS POSTOS NA FILA PELO SAX WEB (EMPRESA ${empresa}): ${r.estoque} ESTOQUE(S), ${r.preco} PRECO(S)`).catch(() => {});
+        await auditoria.logDesktop(req, '5', `MAGENTO2: ESTOQUE E PRECO DE TODOS OS PRODUTOS POSTOS NA FILA PELO MaestriaTech (EMPRESA ${empresa}): ${r.estoque} ESTOQUE(S), ${r.preco} PRECO(S)`).catch(() => {});
         res.json({ message: `${r.estoque} estoque(s) e ${r.preco} preço(s) na fila: a loja recebe nos próximos minutos.`, ...r });
     } catch (erro) { erroInterno(res, 'conferir', erro, 'Erro ao pôr o estoque e o preço na fila.'); }
 };
@@ -171,12 +171,12 @@ module.exports.enviarProduto = async function (req, res) {
             enviadas.push({ empresa: Number(e.empresa), grade: !!grade, por: String(e.processado).toUpperCase() === 'WEB' ? 'WEB' : 'DESKTOP' });
         }
         if (!enviadas.length) {
-            return res.status(409).json({ message: `O produto ${produto.codigo}${produto.grade ? ` (e a grade ${produto.grade})` : ''} não está marcado para a loja Magento 2 em nenhuma empresa liberada para você. A marcação fica no SAX desktop (Produtos > botão direito > Integrações > Magento 2).` });
+            return res.status(409).json({ message: `O produto ${produto.codigo}${produto.grade ? ` (e a grade ${produto.grade})` : ''} não está marcado para a loja Magento 2 em nenhuma empresa liberada para você. A marcação fica no MaestriaTech desktop (Produtos > botão direito > Integrações > Magento 2).` });
         }
-        await auditoria.logDesktop(req, '5', `MAGENTO2: PRODUTO ${produto.codigo} POSTO NA FILA PELO SAX WEB (EMPRESA(S) ${enviadas.map((e) => e.empresa).join(',')})`).catch(() => {});
+        await auditoria.logDesktop(req, '5', `MAGENTO2: PRODUTO ${produto.codigo} POSTO NA FILA PELO MaestriaTech (EMPRESA(S) ${enviadas.map((e) => e.empresa).join(',')})`).catch(() => {});
         const desktop = enviadas.filter((e) => e.por === 'DESKTOP').map((e) => e.empresa);
         res.json({
-            message: `Produto ${produto.codigo}${enviadas.some((e) => e.grade) ? ` (com a grade ${produto.grade})` : ''} na fila da loja Magento 2 da(s) empresa(s) ${enviadas.map((e) => e.empresa).join(', ')}: vai à loja nos próximos minutos${desktop.length ? ` (empresa(s) ${desktop.join(', ')}: pelo SAX desktop)` : ''}.`,
+            message: `Produto ${produto.codigo}${enviadas.some((e) => e.grade) ? ` (com a grade ${produto.grade})` : ''} na fila da loja Magento 2 da(s) empresa(s) ${enviadas.map((e) => e.empresa).join(', ')}: vai à loja nos próximos minutos${desktop.length ? ` (empresa(s) ${desktop.join(', ')}: pelo MaestriaTech desktop)` : ''}.`,
             empresas: enviadas,
         });
     } catch (erro) { erroInterno(res, 'enviarProduto', erro, 'Erro ao pôr o produto na fila do Magento 2.'); }

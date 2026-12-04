@@ -31,7 +31,7 @@ const PERMISSAO = { novo: '057.02', alterar: '057.03', excluir: '057.04' };
 const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Produtos &gt; Grades &gt; 057 - Características';
 const ROTULOS = {
 	descricao: 'Descrição', descricao_reduzida: 'Descrição reduzida', ordem: 'Ordem', site: 'Enviar para o site',
-	caracteristica_visual: 'Característica visual', tipo_xplug: 'Tipo no Xkey Marketplace / Mercos', valores: 'Valores',
+	caracteristica_visual: 'Característica visual', tipo_xplug: 'Tipo no MaestriaTech Marketplace / Mercos', valores: 'Valores',
 	valores_reduzidos: 'Valores reduzidos', ids_externos: 'ID externo dos valores', estruturas: 'Estrutura dos itens',
 	variacoes: 'Variações das grades atualizadas', modelos: 'Modelos de nome das grades', substituicao: 'Valor fora da lista substituído',
 };
@@ -54,7 +54,7 @@ function semPermissao(res, acao, funcao) {
 function falha(res, erro) {
 	if (erro && erro.status) return res.status(erro.status).json({ message: erro.message, ...(erro.extra || {}) });
 	const tabela = referenciaBloqueada(erro);
-	if (tabela) return res.status(409).json({ message: `O valor ainda é usado na tabela ${tabela} do SAX desktop.` });
+	if (tabela) return res.status(409).json({ message: `O valor ainda é usado na tabela ${tabela} do MaestriaTech desktop.` });
 	console.log(erro);
 	return res.status(500).send({ erro: (erro && erro.message) || erro });
 }
@@ -247,7 +247,7 @@ async function usosDosValores(carac, valores, transaction) {
 		const estrutura = await contarOpcional(`SELECT COUNT(*) qtd FROM ${PRI()}.estrutura_item_caracteristica WHERE ITEM_CARACTERISTICA_ID = :codigo`, v, transaction);
 		if (estrutura) usos.push(`estrutura do item com ${qtdTexto(estrutura, 'subproduto', 'subprodutos')} (retire a estrutura antes)`);
 		const revestimento = await contarOpcional(`SELECT COUNT(*) qtd FROM ${PRI()}.revestimento WHERE ID_ITEM_CARAC = :codigo`, v, transaction);
-		if (revestimento) usos.push(`${qtdTexto(revestimento, 'revestimento', 'revestimentos')} do SAX desktop`);
+		if (revestimento) usos.push(`${qtdTexto(revestimento, 'revestimento', 'revestimentos')} do MaestriaTech desktop`);
 		const mercos = await contarOpcional('SELECT COUNT(*) qtd FROM item_caracteristica_grade_mercos WHERE CARACTERISTICA_ID = :codigo', v, transaction);
 		if (mercos) usos.push('código na Mercos (integração)');
 		if (usos.length) usados.push({ codigo: v.codigo, valor: texto(v.valor), usos });

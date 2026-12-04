@@ -382,7 +382,7 @@ async function paraCotacao(req, res) {
 		for (const s of lista) {
 			if (s.situacao !== 'W') impedidas.push(impedimento('P', s.codigo, `está ${s.situacao_nome.toLowerCase()}`));
 			else if (s.em_cotacao) impedidas.push(impedimento('P', s.codigo, `já está na cotação ${s.cotacao}`));
-			else if (comGrade.has(Number(s.produto))) impedidas.push(impedimento('P', s.codigo, 'produto com grade (cotado pelo SAX desktop)'));
+			else if (comGrade.has(Number(s.produto))) impedidas.push(impedimento('P', s.codigo, 'produto com grade (cotado pelo MaestriaTech desktop)'));
 		}
 		// Serviço: só aguardando, sem cotação e associado ao cadastro; o mesmo serviço em várias solicitações vira uma
 		// linha da cotação (quantidades somadas e escopos juntados)

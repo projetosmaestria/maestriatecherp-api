@@ -16,7 +16,7 @@ async function testarConexao(conf, opcoes = {}) {
         return { ok: false, etapa: 'acesso', motivo: conf && conf.autenticacao === 'OAUTH' ? 'Informe a URL da loja e as 4 chaves OAuth da integração.' : 'Informe a URL da loja e o token de integração.' };
     }
     if (!chamadaPermitida(conf.urlRest, opcoes.env)) {
-        return { ok: false, etapa: 'servidor', motivo: 'As chamadas à loja Magento estão desligadas neste servidor da API (liberação feita pelo suporte da Xkey).' };
+        return { ok: false, etapa: 'servidor', motivo: 'As chamadas à loja Magento estão desligadas neste servidor da API (liberação feita pelo suporte da MaestriaTech).' };
     }
     const cliente = criarCliente(conf, { ...opcoes, origem: 'testar' });
     let websites;

@@ -477,7 +477,7 @@ module.exports.vincular = async function (dados, usuarioId) {
         // Carrinho separado no celular espera a conferência (SAX Separação): fica bloqueado até a conferência terminar ou
         // ser liberado lá (tecla de atalho); o separador já está livre para outra separação com outro carrinho
         if (sitCaixa === 'AC') {
-            throw new Error(`O caixa/carrinho '${caixa.nome}' (${caixa.codigo}) está aguardando a conferência${caixa.pedido_atual_id ? ` do pedido ${caixa.pedido_atual_id}` : ''}. Ele só fica livre depois da conferência no SAX Separação (ou da liberação feita lá). Use outro carrinho.`);
+            throw new Error(`O caixa/carrinho '${caixa.nome}' (${caixa.codigo}) está aguardando a conferência${caixa.pedido_atual_id ? ` do pedido ${caixa.pedido_atual_id}` : ''}. Ele só fica livre depois da conferência no MaestriaTech Separação (ou da liberação feita lá). Use outro carrinho.`);
         }
         if (sitCaixa === 'M') {
             throw new Error(`O caixa/carrinho '${caixa.nome}' (${caixa.codigo}) está em manutenção.`);
@@ -674,7 +674,7 @@ module.exports.obterHistorico = async function (caixaId) {
  *                   computador, somenteAguardando, empresasLiberadas: null | [filiais] })
  *   → { caixa: { id, codigo, nome, empresa_id }, situacao_anterior, pedido, usuario_anterior }
  */
-module.exports.liberarManual = async function ({ caixaId = null, codigo = null, empresaId = null, usuarioId, motivo, origem = 'SAX Web', computador = null, somenteAguardando = false, empresasLiberadas = null }) {
+module.exports.liberarManual = async function ({ caixaId = null, codigo = null, empresaId = null, usuarioId, motivo, origem = 'MaestriaTech', computador = null, somenteAguardando = false, empresasLiberadas = null }) {
     const texto = String(motivo || '').trim().slice(0, 200);
     if (texto.length < 3) throw erroComStatus('Informe o motivo da liberação (ex.: "pedido cancelado", "carrinho esvaziado sem conferir").', 422);
     const P = bancoEmpresa.prefixo();

@@ -70,7 +70,7 @@ function validar(body = {}, ctx = {}) {
 		const mesma = outras.find((o) => Number(o.ordem) === dados.ordem);
 		if (mesma) problemas.push(`A ordem ${dados.ordem} já é usada pela característica ${texto(mesma.descricao)}; use outra (a próxima livre é ${Number(ctx.proximaOrdem) || 1})`);
 	}
-	if (dados.tipo_xplug && !TIPOS_XPLUG[dados.tipo_xplug]) problemas.push('Tipo no Xkey Marketplace inválido');
+	if (dados.tipo_xplug && !TIPOS_XPLUG[dados.tipo_xplug]) problemas.push('Tipo no MaestriaTech Marketplace inválido');
 
 	const atuais = new Set((ctx.atuais || []).map((a) => Number(a.codigo)));
 	const produtos = ctx.produtos || new Map();

@@ -416,7 +416,7 @@ module.exports.delete = async function (req, res) {
 	} catch (erro) {
 		const msg = String((erro && erro.parent && erro.parent.sqlMessage) || (erro && erro.message) || '');
 		if (/foreign key constraint fails/i.test(msg)) {
-			return res.status(409).json({ message: 'A forma de pagamento ainda é usada em outro cadastro do SAX; inative-a em vez de excluir. Nada foi excluído.' });
+			return res.status(409).json({ message: 'A forma de pagamento ainda é usada em outro cadastro do MaestriaTech; inative-a em vez de excluir. Nada foi excluído.' });
 		}
 		console.error('Erro ao excluir forma de pagamento:', erro);
 		res.status(500).json({ message: 'Erro ao excluir a forma de pagamento. Nada foi excluído.' });

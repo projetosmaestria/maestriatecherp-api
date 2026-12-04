@@ -657,7 +657,7 @@ async function gravar(id, corpo = {}, { filtroFilial = '', liberada } = {}) {
 	const codigoAntes = id ? codigoReal(id) : 0;
 	const antes = codigoAntes ? await lerCompleto(codigoAntes, filtroFilial) : null;
 	if (antes && (antes.situacao === 'F' || antes.situacao === 'C')) {
-		throw new ErroOrdem('em_uso', `A ordem ${antes.codigo} está ${antes.situacao === 'F' ? 'faturada' : 'cancelada'} e não pode ser alterada.${antes.situacao === 'F' ? ' Para mudar, estorne o faturamento no SAX desktop.' : ''}`);
+		throw new ErroOrdem('em_uso', `A ordem ${antes.codigo} está ${antes.situacao === 'F' ? 'faturada' : 'cancelada'} e não pode ser alterada.${antes.situacao === 'F' ? ' Para mudar, estorne o faturamento no MaestriaTech desktop.' : ''}`);
 	}
 	const { d, escolhidos, totais, avisos } = await validar(corpo, { antes, liberada });
 	const novos = Object.fromEntries(CHAVES_TIPOS.map((c) => [c, escolhidos[c].map((i) => i.id)]));
@@ -728,7 +728,7 @@ async function impedimentos(ordens) {
 	]);
 	return ordens.map((o) => {
 		const usos = [];
-		if (o.situacao === 'F') usos.push('já foi faturada (estorne no SAX desktop)');
+		if (o.situacao === 'F') usos.push('já foi faturada (estorne no MaestriaTech desktop)');
 		const itensFaturados = faturados.reduce((t, m) => t + (m.get(o.numero) || 0), 0);
 		if (itensFaturados) usos.push(`tem ${itensFaturados} item(ns) faturado(s)`);
 		if (titulos.get(o.numero)) usos.push(`tem ${titulos.get(o.numero)} título(s) gerado(s) no contas a receber`);

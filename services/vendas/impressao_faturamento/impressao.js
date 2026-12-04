@@ -28,7 +28,7 @@ async function boletosDaNota(nota) {
 
 function gerarBuffer(desenhar) {
 	return new Promise((resolve, reject) => {
-		const doc = new PDFDocument({ size: 'A4', margin: 0, bufferPages: true, autoFirstPage: false, info: { Title: 'Faturamentos', Producer: 'SAX Web' } });
+		const doc = new PDFDocument({ size: 'A4', margin: 0, bufferPages: true, autoFirstPage: false, info: { Title: 'Faturamentos', Producer: 'MaestriaTech' } });
 		const partes = [];
 		doc.on('data', (p) => partes.push(p));
 		doc.on('end', () => resolve(Buffer.concat(partes)));
@@ -71,7 +71,7 @@ async function gerarPdf(notas, { boletos: comBoletos = false } = {}) {
 		if (!impressas.length) doc.addPage(); // o PDF precisa de uma página; é descartado abaixo
 	});
 	if (!impressas.length) {
-		throw regras.erro(422, `Nenhum faturamento pôde ser impresso pelo SAX Web: ${falhas.slice(0, 5).map((f) => `${f.nota} (${f.motivo})`).join('; ')}${falhas.length > 5 ? '...' : ''}.`, { falhas });
+		throw regras.erro(422, `Nenhum faturamento pôde ser impresso pelo MaestriaTech: ${falhas.slice(0, 5).map((f) => `${f.nota} (${f.motivo})`).join('; ')}${falhas.length > 5 ? '...' : ''}.`, { falhas });
 	}
 	return { pdf, impressas, falhas, boletos };
 }

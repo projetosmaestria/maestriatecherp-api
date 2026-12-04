@@ -121,7 +121,7 @@ function gerarFicticio({ razao = 'EMPRESA FICTICIA LTDA', cnpj = '11222333000181
 	cert.validity.notAfter = new Date(inicio.getTime() + diasValidade * 86400000);
 	const subject = [{ name: 'commonName', value: `${razao}:${cnpj}` }, { name: 'countryName', value: 'BR' }, { name: 'organizationName', value: 'ICP-Brasil (FICTICIO)' }];
 	cert.setSubject(subject);
-	cert.setIssuer([{ name: 'commonName', value: 'AC FICTICIA SAX WEB (SOMENTE TESTES)' }, { name: 'countryName', value: 'BR' }]);
+	cert.setIssuer([{ name: 'commonName', value: 'AC FICTICIA MaestriaTech (SOMENTE TESTES)' }, { name: 'countryName', value: 'BR' }]);
 	cert.setExtensions([{ name: 'basicConstraints', cA: false }, { name: 'keyUsage', digitalSignature: true, keyEncipherment: true }, { name: 'extKeyUsage', clientAuth: true }]);
 	cert.sign(chaves.privateKey, forge.md.sha256.create());
 	const p12 = forge.pkcs12.toPkcs12Asn1(chaves.privateKey, [cert], senha, { algorithm: '3des' });

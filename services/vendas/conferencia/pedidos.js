@@ -82,7 +82,7 @@ async function listar(filial, { todos = false, cliente = null, excluir = null } 
 
 /** GET /conferencia/pedidos */
 async function pedidos(req, q = {}) {
-	await c.exigirPermissao(req, '019.35', 'separar e conferir pedidos com leitor no SAX Separação');
+	await c.exigirPermissao(req, '019.35', 'separar e conferir pedidos com leitor no MaestriaTech Separação');
 	const e = await ctx.empresaLiberada(req, q.empresa);
 	return listar(e.filial, {
 		todos: c.marcado(q.todos),
@@ -115,7 +115,7 @@ function recusaCarrinho(cx, { codigoLido, empresa, rotulo: rot, empresaDoCarrinh
 	if (cx.empresa_id !== empresa) return `O ${nome} ${descricao(cx)} é da empresa ${cx.empresa_id}; esta estação confere os pedidos da empresa ${empresa}.`;
 	if (!cx.ativo) return `O ${nome} ${descricao(cx)} está inativo.`;
 	if (cx.situacao === 'AC') return null;
-	if (cx.situacao === 'M') return `O ${nome} ${descricao(cx)} está em manutenção. Use outro ou libere-o no SAX Web.`;
+	if (cx.situacao === 'M') return `O ${nome} ${descricao(cx)} está em manutenção. Use outro ou libere-o no MaestriaTech.`;
 	if (cx.situacao === 'U') {
 		return `O ${nome} ${descricao(cx)} ainda está em separação no aplicativo de celular${apelidoUsuario ? ` por ${apelidoUsuario}` : ''}${temPedido(cx) ? ` (pedido ${cx.pedido_atual_id})` : ''}. A conferência começa depois que a separação for encerrada no aplicativo.`;
 	}
@@ -127,7 +127,7 @@ const COLUNAS_CARRINHO = 'id, empresa_id, codigo, nome, situacao, usuario_atual_
 
 /** GET /conferencia/carrinhos: carrinhos da empresa aguardando conferência, mais antigos primeiro. */
 async function carrinhos(req, q = {}) {
-	await c.exigirPermissao(req, '019.35', 'separar e conferir pedidos com leitor no SAX Separação');
+	await c.exigirPermissao(req, '019.35', 'separar e conferir pedidos com leitor no MaestriaTech Separação');
 	const e = await ctx.empresaLiberada(req, q.empresa);
 	const l = await c.consultar(`SELECT cx.id, cx.codigo, cx.nome, cx.pedido_atual_id, cx.data_alteracao AS DESDE, COALESCE(cl.NOME, '') AS CLIENTE,
 			IS_USED_LOCK(CONCAT(:lock, cx.pedido_atual_id)) AS LOCK_CON
@@ -164,14 +164,14 @@ async function localizarPeloCodigo(codigoLido, empresa, t = null) {
 		pedido = m && Number(m.ORCAMENTO_ID) > 0 ? Number(m.ORCAMENTO_ID) : null;
 	}
 	if (!pedido) {
-		throw new c.ErroConferencia(422, 'recusado', `O ${rot.toLowerCase()} ${descricao(cx)} está aguardando conferência, mas não tem pedido ligado. Confira no SAX Web (Caixas / Carrinhos).`);
+		throw new c.ErroConferencia(422, 'recusado', `O ${rot.toLowerCase()} ${descricao(cx)} está aguardando conferência, mas não tem pedido ligado. Confira no MaestriaTech (Caixas / Carrinhos).`);
 	}
 	return { carrinho: cx, pedido };
 }
 
 /** GET /conferencia/carrinhos/:codigo */
 async function carrinhoPeloCodigo(req, codigo, q = {}) {
-	await c.exigirPermissao(req, '019.35', 'separar e conferir pedidos com leitor no SAX Separação');
+	await c.exigirPermissao(req, '019.35', 'separar e conferir pedidos com leitor no MaestriaTech Separação');
 	const e = await ctx.empresaLiberada(req, q.empresa);
 	const r = await localizarPeloCodigo(codigo, e);
 	return { carrinho: { id: r.carrinho.id, codigo: r.carrinho.codigo, nome: r.carrinho.nome, situacao: r.carrinho.situacao }, pedido: r.pedido };
@@ -208,14 +208,14 @@ async function carrinhoParaAbrir(t, informado, empresa) {
  */
 async function liberarCarrinho(req, codigo, corpo = {}) {
 	c.marcarOrigem(req);
-	await c.exigirPermissao(req, '019.35', 'separar e conferir pedidos com leitor no SAX Separação');
+	await c.exigirPermissao(req, '019.35', 'separar e conferir pedidos com leitor no MaestriaTech Separação');
 	const e = await ctx.empresaLiberada(req, corpo.empresa);
 	// Rotina única de liberação (services/vendas/caixa_carrinho.js liberarManual): aqui só o carrinho aguardando conferência
 	const CODIGOS = { 404: 'nao_encontrado', 409: 'em_uso', 422: 'recusado' };
 	try {
 		const r = await require('../caixa_carrinho').liberarManual({
 			codigo: c.texto(codigo), empresaId: e.filial, usuarioId: req.userId, motivo: corpo.motivo,
-			origem: 'SAX Separação', computador: req.computadorAuditoria, somenteAguardando: true,
+			origem: 'MaestriaTech Separação', computador: req.computadorAuditoria, somenteAguardando: true,
 		});
 		return { liberado: true, carrinho: { id: r.caixa.id, codigo: r.caixa.codigo, nome: r.caixa.nome }, pedido: r.pedido };
 	} catch (err) {

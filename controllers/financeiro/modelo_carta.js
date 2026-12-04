@@ -25,8 +25,8 @@ const STATUS_DO_ERRO = { invalido: 422, nao_encontrado: 404, em_uso: 409 };
 const LOG = {
 	tabela: 'configuracao_carta_cobranca', entidade: 'Modelo de carta de cobrança',
 	rotulos: {
-		descricao: 'Descrição', empresa: 'Empresa', formato: 'Formato', texto: 'Texto da carta', modelo: 'Modelo aprovado do XKEYchat',
-		canal: 'Canal do XKEYchat', variaveis: 'Variáveis do modelo', anexo: 'Anexo', situacao: 'Situação',
+		descricao: 'Descrição', empresa: 'Empresa', formato: 'Formato', texto: 'Texto da carta', modelo: 'Modelo aprovado do MaestriaTech Chat',
+		canal: 'Canal do MaestriaTech Chat', variaveis: 'Variáveis do modelo', anexo: 'Anexo', situacao: 'Situação',
 	},
 };
 function paraLog(m) {
@@ -83,7 +83,7 @@ module.exports.xkeychat = async function (req, res) {
 		const filial = Number(req.query.filial) || 0;
 		if (!filial || !(await filiais.liberada(req, filial))) return res.status(404).json({ message: 'Empresa não encontrada ou não liberada para você (Cadastros > Colaboradores > Liberação de filial).' });
 		if (!(await xkeychat.ativo(filial))) {
-			return res.json({ ativo: false, canais: [], modelos: [], message: `O XKEYchat não está ativo para a empresa ${filial} (Parâmetros > Integrações > XKEYchat). Os modelos aprovados são buscados nele.` });
+			return res.json({ ativo: false, canais: [], modelos: [], message: `O MaestriaTech Chat não está ativo para a empresa ${filial} (Parâmetros > Integrações > MaestriaTech Chat). Os modelos aprovados são buscados nele.` });
 		}
 		let conf;
 		try { conf = await xkeychat.confAtiva(filial); } catch (erro) { return res.status(409).json({ message: erro.message, canais: [], modelos: [] }); }
@@ -92,7 +92,7 @@ module.exports.xkeychat = async function (req, res) {
 		res.json({ ativo: true, canais, modelos: modelos.TIPOS_CANAL[formato] ? modelos.templatesDoFormato(templates, canais, formato) : templates.filter((x) => x.ativo !== false) });
 	} catch (erro) {
 		if (erro instanceof xkeychat.ErroXkeychat) return res.status(erro.desligado ? 409 : 502).json({ message: `XKEYchat: ${erro.message}`, canais: [], modelos: [] });
-		responderErro(res, erro, 'consultar o XKEYchat');
+		responderErro(res, erro, 'consultar o MaestriaTech Chat');
 	}
 };
 

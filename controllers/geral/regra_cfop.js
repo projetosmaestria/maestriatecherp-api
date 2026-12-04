@@ -25,7 +25,7 @@ const PERMISSOES = {
 	excluir: ['036.04', 'Excluir', 'excluir regras de CFOP'],
 };
 const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Legislações &gt; Federais &gt; 036 - Regras de aplicação de CFOPs';
-const SEM_TABELA = 'Este banco ainda não tem as tabelas das regras de CFOP. Atualize o SAX desktop e abra a tela de novo.';
+const SEM_TABELA = 'Este banco ainda não tem as tabelas das regras de CFOP. Atualize o MaestriaTech desktop e abra a tela de novo.';
 
 const ROTULOS = {
 	cfop: 'CFOP', descricao: 'Descrição', aplicacao: 'Aplicação', situacao: 'Situação', condicoes: 'Condições', produtos: 'Produtos', servicos: 'Serviços',

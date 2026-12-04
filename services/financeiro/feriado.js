@@ -32,8 +32,8 @@ class ErroFeriado extends Error {
 	}
 }
 
-const SEM_TABELA = 'O banco desta empresa não tem o cadastro de feriados (banco do Pedagógico). Atualize o banco pelo SAX desktop e tente de novo.';
-const SO_DESKTOP = 'feriado do Pedagógico (turmas e pré-pauta): altere ou exclua pelo SAX desktop, que recalcula a pré-pauta das aulas';
+const SEM_TABELA = 'O banco desta empresa não tem o cadastro de feriados (banco do Pedagógico). Atualize o banco pelo MaestriaTech desktop e tente de novo.';
+const SO_DESKTOP = 'feriado do Pedagógico (turmas e pré-pauta): altere ou exclua pelo MaestriaTech desktop, que recalcula a pré-pauta das aulas';
 const TAMANHO_DESCRICAO = 100;
 
 const PED = () => bancoEmpresa.banco('pedagogico');

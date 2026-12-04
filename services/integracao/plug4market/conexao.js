@@ -13,12 +13,12 @@ const maiuscula = (t) => `${String(t).charAt(0).toUpperCase()}${String(t).slice(
 
 async function testarConexao(conf, opcoes = {}) {
     const avisos = [];
-    if (!conf || !conf.urlBase) return { ok: false, etapa: 'acesso', motivo: 'Informe o endereço da Xkey Marketplace.' };
+    if (!conf || !conf.urlBase) return { ok: false, etapa: 'acesso', motivo: 'Informe o endereço da MaestriaTech Marketplace.' };
     if (!(conf.usuario && conf.senha) && !(conf.tokenWeb && conf.tokenWeb.refreshToken) && !(conf.processadoPor === 'WEB' && conf.tokenDesktop && conf.tokenDesktop.refreshToken)) {
-        return { ok: false, etapa: 'acesso', motivo: 'Informe o usuário e a senha da Xkey Marketplace.' };
+        return { ok: false, etapa: 'acesso', motivo: 'Informe o usuário e a senha da MaestriaTech Marketplace.' };
     }
     if (!chamadaPermitida(conf.urlBase, opcoes.env)) {
-        return { ok: false, etapa: 'servidor', motivo: 'As chamadas à Xkey Marketplace estão desligadas neste servidor da API (liberação feita pelo suporte da Xkey).' };
+        return { ok: false, etapa: 'servidor', motivo: 'As chamadas à MaestriaTech Marketplace estão desligadas neste servidor da API (liberação feita pelo suporte da MaestriaTech).' };
     }
     const cliente = criarCliente(conf, { ...opcoes, origem: 'testar' });
     let validade = null;
@@ -39,7 +39,7 @@ async function testarConexao(conf, opcoes = {}) {
         if (!(erro instanceof ErroPlug4Market)) throw erro;
         return { ok: false, etapa: 'pedidos', motivo: `O acesso foi aceito, mas a consulta dos pedidos falhou: ${erro.message}.`, status: erro.status };
     }
-    if (conf.processadoPor !== 'WEB') avisos.push('A integração desta empresa é processada pelo SAX desktop: o teste não gravou o token.');
+    if (conf.processadoPor !== 'WEB') avisos.push('A integração desta empresa é processada pelo MaestriaTech desktop: o teste não gravou o token.');
     return {
         ok: true,
         token: { origem: origemToken, validade: validade ? new Date(validade).toISOString() : null },

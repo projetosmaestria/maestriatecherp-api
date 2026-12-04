@@ -455,7 +455,7 @@ async function efetivar(tipo, pedido, { usuario = 0, escopo = '' } = {}) {
 	const T = tipoDe(tipo);
 	const p = await parametros();
 	if (T.codigo === 'R' && p.atualizarIndice) {
-		throw new ErroAgrupamento(409, 'Com o parâmetro "Atualizar títulos por índice financeiro" ligado, o agrupamento de recebimentos (valor atualizado e honorários) é feito no SAX desktop.');
+		throw new ErroAgrupamento(409, 'Com o parâmetro "Atualizar títulos por índice financeiro" ligado, o agrupamento de recebimentos (valor atualizado e honorários) é feito no MaestriaTech desktop.');
 	}
 	const pedidos = inteiros(pedido.codigos);
 	const previos = pedidos.length ? (await titulos(T.codigo, { codigos: pedidos }, { escopo })).data.filter((x) => x.selecionavel) : [];

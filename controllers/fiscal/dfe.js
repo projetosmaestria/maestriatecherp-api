@@ -285,7 +285,7 @@ module.exports.configuracao = async function (req, res) {
 };
 
 const paraLog = (t) => (t ? {
-	processado_por: t.processado_por === 'WEB' ? 'SAX Web' : 'SAX desktop', ambiente: t.ambiente_rotulo, agendado: t.agendado ? 'S' : 'N', consultar_cte: t.consultar_cte ? 'S' : 'N',
+	processado_por: t.processado_por === 'WEB' ? 'MaestriaTech' : 'MaestriaTech desktop', ambiente: t.ambiente_rotulo, agendado: t.agendado ? 'S' : 'N', consultar_cte: t.consultar_cte ? 'S' : 'N',
 	prazos_reduzidos: t.prazos_reduzidos ? 'S' : 'N', prazo_conclusiva_dias: t.prazo_conclusiva_dias || '',
 	certificado: t.certificado ? `${t.certificado.titular} (${t.certificado.cnpj}), válido até ${String(t.certificado.validade || '').slice(0, 10).split('-').reverse().join('/')}` : '',
 } : null);

@@ -109,7 +109,7 @@ module.exports.apontamentoLote = async function (req, res) {
 			const contextos = new Map();
 			for (const opId of opIds) {
 				const ctx = await servico.contexto({ operacaoId: opId }, { req, t, travar: true });
-				if (!ctx) throw new servico.ErroApontamento(422, `A operação ${opId} não tem o registro de apontamento (cabeçalho): abra a ordem de produção no SAX desktop ou recrie as operações. Nada foi gravado.`);
+				if (!ctx) throw new servico.ErroApontamento(422, `A operação ${opId} não tem o registro de apontamento (cabeçalho): abra a ordem de produção no MaestriaTech desktop ou recrie as operações. Nada foi gravado.`);
 				contextos.set(opId, ctx);
 				const feito = { ctx, antes: { situacao: servico.nomeSituacao(ctx.SITUACAO), recurso: ctx.RECURSO_NOME || '', celula: ctx.CELULA_NOME || '' }, trocas: [] };
 

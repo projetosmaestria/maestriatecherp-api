@@ -23,7 +23,7 @@ const servico = require('../../services/vendas/pre_lista_postagem');
 const { PERMISSOES, NOMES_PERMISSOES, SITUACOES, DIAS_PERIODO } = servico.tabelas;
 const tela = criarTela({
 	nome: 'Pré-Lista de Postagem',
-	caminho: 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; 433 - Integrações SAX',
+	caminho: 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; 433 - Integrações MaestriaTech',
 	permissoes: { acessar: PERMISSOES.acessar },
 	nomes: NOMES_PERMISSOES,
 	usuarioDaTela: async (codigo, pode) => ({ codigo: Number(codigo) || 0, pode }),

@@ -75,7 +75,7 @@ const CAMPOS_LISTA = () => `n.ID, n.EMPRESA, n.CHAVE_NFE, n.CNPJ, n.NOME, n.IE, 
 	TRIM(e.NOME_REDUZ) AS EMPRESA_NOME, ${cat.SQL.nota_lancada()} AS NOTA_LANCADA, ${cat.SQL.xml_completo()} AS XML_COMPLETO,
 	(SELECT GROUP_CONCAT(x.TIPO) FROM ${cat.PRI()}.dfe_documento_xml x WHERE x.NFE_DESTINADAS_ID = n.ID) AS XML_GRAVADO`;
 
-const MOTIVO_SEM_XML = 'O XML deste documento não está gravado no SAX Web (documentos buscados pelo SAX desktop ficam com o XML no desktop).';
+const MOTIVO_SEM_XML = 'O XML deste documento não está gravado no MaestriaTech (documentos buscados pelo MaestriaTech desktop ficam com o XML no desktop).';
 const MOTIVO_SEM_DANFE = 'O DANFE precisa do XML completo da nota. Baixe o XML completo antes (ele exige a ciência ou a confirmação da operação).';
 
 /** Motivo de cada manifestação não valer para o documento ({ ciencia: '', ... }; '' = pode), pelas mesmas regras da API. */
@@ -174,7 +174,7 @@ async function eventos(id) {
 		return {
 			evento: Number(l.EVENTO), rotulo: def ? def.rotulo : (l.DESCR_EVENTO || String(l.EVENTO)), cstat: Number(l.STATUS) || null, mensagem: l.MSG_RETORNO || '',
 			quando: dataIso(l.DATA_HORA_EVENTO) || (dataIso(l.DATA_EVENTO) ? String(dataIso(l.DATA_EVENTO)).slice(0, 10) : null), protocolo: l.PROTOCOLO && String(l.PROTOCOLO) !== '0' ? String(l.PROTOCOLO) : '',
-			justificativa: l.JUSTIFICATIVA || '', origem: l.ORIGEM === 'WEB' ? 'SAX Web' : l.ORIGEM === 'SEFAZ' ? 'Distribuição DF-e' : 'SAX desktop', usuario: l.USUARIO || '',
+			justificativa: l.JUSTIFICATIVA || '', origem: l.ORIGEM === 'WEB' ? 'MaestriaTech' : l.ORIGEM === 'SEFAZ' ? 'Distribuição DF-e' : 'MaestriaTech desktop', usuario: l.USUARIO || '',
 		};
 	});
 }
@@ -212,7 +212,7 @@ async function detalhe(req, id) {
 	const [evs, xml, lancada] = await Promise.all([eventos(d.id), distribuicao.xmlGravado(d.id, 'COMPLETO'), nota(d.nota_lancada)]);
 	const r = {
 		...d, eventos: evs, xml_completo: !!xml, nota: lancada,
-		empresa_web: !!c && c.processadoPor === 'WEB' && !c.qiveAtiva, motivo_desktop: c && c.processadoPor !== 'WEB' ? 'Empresa processada pelo SAX desktop: manifeste e baixe o XML por lá.' : (c && c.qiveAtiva ? configuracao.motivosDesktop(c)[0] : ''),
+		empresa_web: !!c && c.processadoPor === 'WEB' && !c.qiveAtiva, motivo_desktop: c && c.processadoPor !== 'WEB' ? 'Empresa processada pelo MaestriaTech desktop: manifeste e baixe o XML por lá.' : (c && c.qiveAtiva ? configuracao.motivosDesktop(c)[0] : ''),
 		permitido: permitidos(d),
 		itens: [], fornecedor: null, pendencias: [], cte: null, documentos_cte: [],
 	};
@@ -251,7 +251,7 @@ async function xmlParaBaixar(req, id) {
 /** DANFE em PDF (NF-e com o XML completo). */
 async function danfe(req, id) {
 	const d = await lerDocumento(req, id);
-	if (d.tipo !== 'NFE') throw new ErroConsulta(422, 'O DANFE é só da NF-e. O DACTE do CT-e ainda não existe no SAX Web: baixe o XML.');
+	if (d.tipo !== 'NFE') throw new ErroConsulta(422, 'O DANFE é só da NF-e. O DACTE do CT-e ainda não existe no MaestriaTech: baixe o XML.');
 	const xml = await distribuicao.xmlGravado(d.id, 'COMPLETO');
 	if (!xml) throw new ErroConsulta(409, MOTIVO_SEM_DANFE);
 	try { lerDanfe(xml); } catch (e) { throw new ErroConsulta(422, `O XML desta nota não pôde ser lido (${e.message}).`); }

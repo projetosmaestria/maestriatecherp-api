@@ -14,7 +14,7 @@ const servico = require('../../services/integracao/mercos');
 const { PERMISSOES, NOMES_PERMISSOES } = servico.tabelas;
 const tela = criarTela({
 	nome: 'Integração Mercos',
-	caminho: 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; 433 - Integrações SAX',
+	caminho: 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; 433 - Integrações MaestriaTech',
 	permissoes: { acessar: PERMISSOES.mercos },
 	nomes: NOMES_PERMISSOES,
 	usuarioDaTela: async (codigo, pode) => ({ codigo: Number(codigo) || 0, pode }),

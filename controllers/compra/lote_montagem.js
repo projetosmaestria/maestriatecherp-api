@@ -702,7 +702,7 @@ module.exports.reabrir = async function (req, res) {
     recusarAutomatico(atual);
     if (atual.situacao !== "F") throw new ErroLote(409, `O lote de montagem ${codigo} não está finalizado.`);
     if (atual.fatur_entrada || atual.fatur_saida) {
-      throw new ErroLote(409, `O lote de montagem ${codigo} tem faturamentos gerados na finalização pelo SAX desktop (${[atual.fatur_entrada ? `entrada ${atual.fatur_entrada}` : "", atual.fatur_saida ? `saída ${atual.fatur_saida}` : ""].filter(Boolean).join(", ")}): reabra-o pelo SAX desktop, que exclui esses faturamentos.`);
+      throw new ErroLote(409, `O lote de montagem ${codigo} tem faturamentos gerados na finalização pelo MaestriaTech desktop (${[atual.fatur_entrada ? `entrada ${atual.fatur_entrada}` : "", atual.fatur_saida ? `saída ${atual.fatur_saida}` : ""].filter(Boolean).join(", ")}): reabra-o pelo MaestriaTech desktop, que exclui esses faturamentos.`);
     }
     await dbPrincipal.transaction(async (transaction) => {
       const [trava] = await consultar(`SELECT SITUACAO FROM ${PRI()}.cad_lote WHERE CODIGO = :codigo FOR UPDATE`, { codigo }, transaction);

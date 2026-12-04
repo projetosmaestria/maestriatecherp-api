@@ -28,7 +28,7 @@ class ErroTipoServico extends Error {
 	}
 }
 
-const SEM_TABELA = 'O banco desta empresa não tem o cadastro de tipos de serviços. Atualize o banco pelo SAX desktop e tente de novo.';
+const SEM_TABELA = 'O banco desta empresa não tem o cadastro de tipos de serviços. Atualize o banco pelo MaestriaTech desktop e tente de novo.';
 const ORDENACOES = { codigo: 't.CODIGO', cod_lista: 'LPAD(TRIM(t.COD_LISTA), 5, \'0\')', descricao: 't.DESCRICAO' };
 
 const codigoReal = (valor) => Number(helper.verificarDecodificarPk(valor)) || 0;

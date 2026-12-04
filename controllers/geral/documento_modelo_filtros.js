@@ -12,7 +12,7 @@ const catalogoDocumentos = require('../../services/documentos/catalogo');
  */
 
 const P = () => bancoEmpresa.prefixo();
-const ORIGENS = { web: 'Criado no SAX Web', desktop: 'Importado do SAX desktop', arquivo: 'Importado de arquivo' };
+const ORIGENS = { web: 'Criado no MaestriaTech', desktop: 'Importado do MaestriaTech desktop', arquivo: 'Importado de arquivo' };
 
 const SQL = {
 	USUARIOS: () => `(SELECT COUNT(*) FROM ${P()}_principal.documento_modelo_usuario mu WHERE mu.MODELO_ID = m.ID)`,

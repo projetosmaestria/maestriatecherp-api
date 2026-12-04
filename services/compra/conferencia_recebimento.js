@@ -704,7 +704,7 @@ async function enviarFotos(req, ordem, dados = {}) {
 		try {
 			caminho = await salvarImagemNoSistema(String(foto), nome);
 		} catch (e) {
-			throw new ErroConferencia(422, 'Não foi possível gravar a foto: confira a pasta de fotos em Parâmetros > Parâmetros do sistema (pasta das fotos) no SAX desktop.');
+			throw new ErroConferencia(422, 'Não foi possível gravar a foto: confira a pasta de fotos em Parâmetros > Parâmetros do sistema (pasta das fotos) no MaestriaTech desktop.');
 		}
 		const [id] = await db_principal.query(`INSERT INTO ${PRI()}.fotos_separacao (MOVIMENTO_PRO_ORCA_ID, ORCAMENTO_ID, TIPO_PEDIDO, SEQUENCIA, NOME_ARQUIVO, CAMINHO_ARQUIVO)
 			VALUES (0, :ordem, 'C', :sequencia, :nome, :caminho)`, { replacements: { ordem, sequencia, nome, caminho }, type: QueryTypes.INSERT });

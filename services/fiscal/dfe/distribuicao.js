@@ -36,7 +36,7 @@ const conclusivo = (s) => [1, 3, 4].includes(Number(s));
 /** A empresa pode ser consultada pela web agora? Lança ErroDistribuicao com o motivo. */
 function conferirEmpresa(c) {
 	if (!c) throw new ErroDistribuicao(404, 'Empresa não encontrada.');
-	if (c.processadoPor !== 'WEB') throw new ErroDistribuicao(409, 'Esta empresa é processada pelo SAX desktop: a busca na SEFAZ é feita por lá. Para usar o SAX Web, mude em "Certificado digital e configuração".');
+	if (c.processadoPor !== 'WEB') throw new ErroDistribuicao(409, 'Esta empresa é processada pelo MaestriaTech desktop: a busca na SEFAZ é feita por lá. Para usar o MaestriaTech, mude em "Certificado digital e configuração".');
 	if (c.qiveAtiva) throw new ErroDistribuicao(409, configuracao.motivosDesktop(c)[0]);
 	if (!c.certificado) throw new ErroDistribuicao(422, 'A empresa ainda não tem o certificado digital enviado.');
 	if (!c.cUF) throw new ErroDistribuicao(422, 'A empresa não tem a UF no cadastro.');

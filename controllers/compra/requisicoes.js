@@ -674,7 +674,7 @@ async function conferirSetorBaixa(req, codigo, problemas) {
 	if (!liberados.some((x) => numero(x.codigo) === numero(s.codigo))) {
 		const filialOk = await filiais.liberada(req, s.filial);
 		throw new ErroReq(403, filialOk
-			? `Você não tem acesso ao setor ${s.codigo} - ${s.nome} para dar baixa: libere o setor no seu cadastro em Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Setores (como no SAX desktop, o supervisor tem acesso a todos).`
+			? `Você não tem acesso ao setor ${s.codigo} - ${s.nome} para dar baixa: libere o setor no seu cadastro em Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Setores (como no MaestriaTech desktop, o supervisor tem acesso a todos).`
 			: `Você não tem acesso ao setor ${s.codigo} - ${s.nome} (empresa ${s.filial}): ele é de uma empresa não liberada para você em Colaboradores &gt; Liberação de filial.`);
 	}
 	return s;
@@ -698,7 +698,7 @@ function conferirLotes(linhas, enviados, problemas) {
 module.exports.efetuar = async function (req, res) {
 	try {
 		marcarOrigem(req);
-		if (!await exigir(req, res, P.EFETUAR, 'efetuar requisições (o responsável é quem efetua: o SAX Web não pede a senha de outro usuário)')) return;
+		if (!await exigir(req, res, P.EFETUAR, 'efetuar requisições (o responsável é quem efetua: o MaestriaTech não pede a senha de outro usuário)')) return;
 		const codigo = pk(req.params.codigo);
 		const r = await lerRequisicao(req, codigo);
 		if (!r) return res.status(404).json({ message: naoEncontrada(codigo) });
@@ -792,7 +792,7 @@ module.exports.estornar = async function (req, res) {
 		if (r.situacao !== 'E') return res.status(409).json({ message: `A requisição ${codigo} está ${situacaoTexto(r.situacao)}: só é possível estornar uma requisição efetuada${pode(r.situacao).cancelar ? ' (a em aberto é cancelada)' : ''}.` });
 		if (!motivo) return res.status(422).json({ message: 'Informe o motivo do estorno.', campos: ['motivo'] });
 		if (motivo.length > 200) return res.status(422).json({ message: 'O motivo aceita até 200 caracteres.', campos: ['motivo'] });
-		if (!r.origem) return res.status(422).json({ message: `A requisição ${codigo} não tem o setor da baixa: não é possível estornar pelo SAX Web.` });
+		if (!r.origem) return res.status(422).json({ message: `A requisição ${codigo} não tem o setor da baixa: não é possível estornar pelo MaestriaTech.` });
 		const produtos = await apoio().dadosProdutos(r.itens.map((i) => i.produto), 0);
 		const itensBalanco = produtos.map((p) => ({ produto: p.codigo, descricao: p.descricao, marca: p.marca, grupo: p.grupo }));
 		const bloqueios = await apoio().conferirBalanco(itensBalanco, [r.origem]);

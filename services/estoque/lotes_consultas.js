@@ -253,7 +253,7 @@ async function recusarSeControla(produtos, fluxo = 'esta operação') {
 	const lista = await consultar(`SELECT CODIGO, TRIM(DESCRICAO) DESCRICAO FROM ${PUB()}.cad_prod WHERE CODIGO IN (:ids) AND CONTR_LOTE_SERIE = 'S'`, { ids });
 	if (!lista.length) return;
 	const nomes = lista.map((p) => `${p.CODIGO} - ${p.DESCRICAO}`);
-	throw new ErroEstoque(422, `${nomes.length > 1 ? 'Os produtos' : 'O produto'} ${nomes.join(', ')} ${nomes.length > 1 ? 'controlam' : 'controla'} lote/série e ${fluxo} do SAX Web ainda não informa os lotes: faça pelo SAX desktop.`,
+	throw new ErroEstoque(422, `${nomes.length > 1 ? 'Os produtos' : 'O produto'} ${nomes.join(', ')} ${nomes.length > 1 ? 'controlam' : 'controla'} lote/série e ${fluxo} do MaestriaTech ainda não informa os lotes: faça pelo MaestriaTech desktop.`,
 		lista.map((p) => ({ produto: numero(p.CODIGO), motivo: 'lote/série não informado' })));
 }
 

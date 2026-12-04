@@ -109,7 +109,7 @@ async function enviarItem(conf, http, produto, opcoes = {}) {
     if (!conf.flags || !conf.flags.integrar_preco) return { ok: true, nada: true, mensagem: 'envio do preço desligado na integração' };
     const estoque = require('./estoque');
     const lista = estoque.anunciosValidos(opcoes.anuncios || await estoque.anuncios(conf.empresaId, produto));
-    if (!lista.length) return { ok: true, nada: true, mensagem: `produto ${produto} sem anúncio com SKU ligado ao Xkey Marketplace nesta empresa: nada a enviar` };
+    if (!lista.length) return { ok: true, nada: true, mensagem: `produto ${produto} sem anúncio com SKU ligado ao MaestriaTech Marketplace nesta empresa: nada a enviar` };
     const ctx = opcoes.ctx !== undefined ? opcoes.ctx : await require('../../precos').tabelas.contexto(Number(produto));
     if (!ctx) return { ok: true, nada: true, mensagem: `produto ${produto} não existe mais: nada a enviar` };
     const grade = opcoes.skuGrade !== undefined ? opcoes.skuGrade : await estoque.skuDaGrade(conf, produto);
@@ -123,7 +123,7 @@ async function enviarItem(conf, http, produto, opcoes = {}) {
             enviados.push(`${a.sku}: ${m.corpo.price.toFixed(2).replace('.', ',')}${m.corpo.salePrice ? ` (promoção ${m.corpo.salePrice.toFixed(2).replace('.', ',')})` : ''}`);
         } catch (erro) {
             if (jaIntegrado(erro)) { enviados.push(`${a.sku}: já integrado pela grade`); continue; }
-            const motivo = erro.status === 404 ? `o SKU ${a.sku} não existe no Xkey Marketplace` : erro.message;
+            const motivo = erro.status === 404 ? `o SKU ${a.sku} não existe no MaestriaTech Marketplace` : erro.message;
             return { ok: false, mensagem: `Não foi possível enviar o preço do produto ${produto}: ${motivo}` };
         }
     }

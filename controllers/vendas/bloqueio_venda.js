@@ -65,7 +65,7 @@ module.exports.update = async function (req, res) {
 	try {
 		const { antes, depois } = await servico.gravar(req.body || {});
 		await auditoria.registrar(req, { ...LOG, registroId: 1, acao: antes ? 'A' : 'I', antes: paraLog(antes), depois: paraLog(depois), descricao: 'Parâmetros de bloqueio de vendas' });
-		res.json({ message: 'Parâmetros de bloqueio de vendas gravados. Valem no SAX Web e no SAX desktop.' });
+		res.json({ message: 'Parâmetros de bloqueio de vendas gravados. Valem no MaestriaTech e no MaestriaTech desktop.' });
 	} catch (erro) {
 		responderErro(res, erro, 'gravar os parâmetros de bloqueio de vendas');
 	}

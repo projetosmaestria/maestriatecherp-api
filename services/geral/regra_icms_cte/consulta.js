@@ -28,7 +28,7 @@ const PADROES = { CST: "'SIMPLES NACIONAL'", CODIGO_BENEFICIO_FISCAL: 'NULL', DE
 const cacheEstrutura = bancoEmpresa.porEmpresa(() => ({ promessa: null }));
 async function lerEstrutura(tr) {
 	const linhas = await b.consultar(`SELECT COLUMN_NAME AS coluna FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = :banco AND TABLE_NAME = 'regra_icms_cte'`, { banco: semCrase(PRI()) }, tr);
-	if (!linhas.length) throw regras.erro(422, 'Este banco ainda não tem a tabela das regras de ICMS do CT-e. Atualize o SAX desktop e abra a tela de novo.');
+	if (!linhas.length) throw regras.erro(422, 'Este banco ainda não tem a tabela das regras de ICMS do CT-e. Atualize o MaestriaTech desktop e abra a tela de novo.');
 	return { colunas: new Set(linhas.map((l) => l.coluna)) };
 }
 /** Estrutura do banco (lida uma vez por empresa): { colunas }. */

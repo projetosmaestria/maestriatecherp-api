@@ -252,7 +252,7 @@ module.exports.atualizarCusto = async function (req, res) {
 		res.json({
 			alterado: r.alterado, custo_novo: verCustos ? r.novoCusto : null, tabelas: r.tabelas.length, compostos: r.compostos.length, pendencia: !!r.pendencia,
 			message: r.alterado
-				? `Custo médio atualizado pela composição. ${r.tabelas.length} tabela(s) de preço recalculada(s)${r.compostos.length ? ` e ${r.compostos.length} produto(s) que usam este na estrutura` : ''}${r.pendencia ? '; os produtos que usam este na estrutura serão recalculados pelo serviço do SAX' : ''}.`
+				? `Custo médio atualizado pela composição. ${r.tabelas.length} tabela(s) de preço recalculada(s)${r.compostos.length ? ` e ${r.compostos.length} produto(s) que usam este na estrutura` : ''}${r.pendencia ? '; os produtos que usam este na estrutura serão recalculados pelo serviço do MaestriaTech' : ''}.`
 				: 'O custo médio já é igual ao custo pela composição; nada foi alterado.',
 		});
 	} catch (erro) {

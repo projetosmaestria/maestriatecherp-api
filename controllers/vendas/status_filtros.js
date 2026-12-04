@@ -46,7 +46,7 @@ function campos() {
 		encerra_estrategia: { rotulo: 'CRM: encerra a estratégia', grupo: 'Outros módulos', tipo: 'sn', sql: verdadeiro('ENCERRA_ESTRATEGIA') },
 		motivo_pausa: {
 			rotulo: 'PPCP: motivo de pausa', grupo: 'Outros módulos', tipo: 'sn', sql: verdadeiro('MOSTRAR_MOTIVO_PAUSA'),
-			ajuda: 'Status oferecido como motivo ao pausar um apontamento de produção (marcado no SAX desktop).',
+			ajuda: 'Status oferecido como motivo ao pausar um apontamento de produção (marcado no MaestriaTech desktop).',
 		},
 		orcamentos: {
 			rotulo: 'Orçamentos, pedidos e O.S. com o status', grupo: 'Uso', tipo: 'numero', sql: ORCAMENTOS(),

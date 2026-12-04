@@ -54,7 +54,7 @@ function chamadaPermitida(url) {
 
 function conferirLiberacao(url) {
     if (!chamadaPermitida(url)) {
-        throw new ErroXkeychat('As chamadas ao XKEYchat estão desligadas neste servidor (falta liberar no servidor da API: XKEYCHAT_LIBERADO=S).', 0, { desligado: true });
+        throw new ErroXkeychat('As chamadas ao MaestriaTech Chat estão desligadas neste servidor (falta liberar no servidor da API: XKEYCHAT_LIBERADO=S).', 0, { desligado: true });
     }
 }
 
@@ -120,9 +120,9 @@ async function ativo(empresaId) {
 
 async function confAtiva(empresaId) {
     const conf = await configuracao(empresaId);
-    if (!conf) throw new ErroXkeychat('O XKEYchat não está configurado para a empresa.', 0, { configuracao: true });
-    if (!conf.ativo) throw new ErroXkeychat('O XKEYchat está inativo para a empresa.', 0, { configuracao: true });
-    if (!conf.tokenConfigurado) throw new ErroXkeychat('O XKEYchat da empresa está sem o token de acesso.', 0, { configuracao: true });
+    if (!conf) throw new ErroXkeychat('O MaestriaTech Chat não está configurado para a empresa.', 0, { configuracao: true });
+    if (!conf.ativo) throw new ErroXkeychat('O MaestriaTech Chat está inativo para a empresa.', 0, { configuracao: true });
+    if (!conf.tokenConfigurado) throw new ErroXkeychat('O MaestriaTech Chat da empresa está sem o token de acesso.', 0, { configuracao: true });
     return conf;
 }
 
@@ -154,7 +154,7 @@ function espera(conta, agora = Date.now()) {
 async function aguardarVez(conta) {
     let ms = espera(conta);
     if (ms > ESPERA_MAXIMA_MS) {
-        throw new ErroXkeychat('Limite de envios do XKEYchat atingido; a mensagem segue na fila.', 429, { esperaSegundos: Math.ceil(ms / 1000), limitador: true });
+        throw new ErroXkeychat('Limite de envios do MaestriaTech Chat atingido; a mensagem segue na fila.', 429, { esperaSegundos: Math.ceil(ms / 1000), limitador: true });
     }
     if (ms > 0) await esperar(ms);
     ms = espera(conta);
@@ -209,7 +209,7 @@ async function chamar(conf, metodo, caminho, opcoes = {}) {
     try {
         resposta = await fetch(url, { method: metodo, headers, body, signal: controle.signal });
     } catch (erro) {
-        throw new ErroXkeychat(`XKEYchat indisponível: ${erro.name === 'AbortError' ? 'tempo esgotado' : (erro.code || 'falha de rede')}`, 0, { rede: true });
+        throw new ErroXkeychat(`MaestriaTech Chat indisponível: ${erro.name === 'AbortError' ? 'tempo esgotado' : (erro.code || 'falha de rede')}`, 0, { rede: true });
     } finally {
         clearTimeout(tempo);
     }
@@ -219,11 +219,11 @@ async function chamar(conf, metodo, caminho, opcoes = {}) {
     if (resposta.status === 429) {
         const segundos = retryAfter(resposta.headers.get('retry-after'));
         pararConta(conta, segundos);
-        throw new ErroXkeychat(`O XKEYchat pediu para esperar ${segundos} s (limite de requisições).`, 429, { esperaSegundos: segundos });
+        throw new ErroXkeychat(`O MaestriaTech Chat pediu para esperar ${segundos} s (limite de requisições).`, 429, { esperaSegundos: segundos });
     }
     if (!resposta.ok) {
         const detalhe = mensagemDeErro(dados).replace(conf.token, '***');
-        throw new ErroXkeychat(`O XKEYchat respondeu ${resposta.status}${detalhe ? `: ${detalhe.slice(0, 300)}` : ''}`, resposta.status);
+        throw new ErroXkeychat(`O MaestriaTech Chat respondeu ${resposta.status}${detalhe ? `: ${detalhe.slice(0, 300)}` : ''}`, resposta.status);
     }
     return dados || {};
 }
@@ -299,10 +299,10 @@ async function enviarArquivo(conf, conteudo, nome, tipo = 'application/pdf') {
     const dados = await chamar(conf, 'GET', `/core/v2/file?type=UNDEFINED&Name=${encodeURIComponent(nome)}`);
     const urlUpload = dados.urlUpload || dados.uploadUrl;
     const temporario = dados.tempFileId || dados.id;
-    if (!urlUpload || !temporario) throw new ErroXkeychat('O XKEYchat não devolveu o endereço para enviar o arquivo.', 502);
+    if (!urlUpload || !temporario) throw new ErroXkeychat('O MaestriaTech Chat não devolveu o endereço para enviar o arquivo.', 502);
     await chamar(conf, 'PUT', '', { urlCompleta: urlUpload, binario: conteudo, tipoConteudo: tipo, semAutorizacao: true, tempoMs: 60000 });
     const salvo = await chamar(conf, 'POST', '/core/v2/file', { corpo: { tempFileId: temporario } });
-    if (!salvo.id) throw new ErroXkeychat('O XKEYchat não confirmou o arquivo enviado.', 502);
+    if (!salvo.id) throw new ErroXkeychat('O MaestriaTech Chat não confirmou o arquivo enviado.', 502);
     return salvo.id;
 }
 

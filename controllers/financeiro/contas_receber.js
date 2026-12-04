@@ -782,7 +782,7 @@ async function bloqueiosExclusao(req, titulos) {
     if (baixado(t)) m.push("já foi recebido (estorne a baixa antes)");
     else if (conta.has(Number(t.codigo)) || caixa.has(Number(t.codigo))) m.push("tem lançamento de baixa no caixa ou em conta");
     if (n(t.agrup_destino) > 0) m.push("foi agrupado/desmembrado em outro título");
-    if (n(t.agrup_origem) > 0) m.push("foi gerado por agrupamento/desmembramento (cancele o agrupamento no SAX desktop)");
+    if (n(t.agrup_origem) > 0) m.push("foi gerado por agrupamento/desmembramento (cancele o agrupamento no MaestriaTech desktop)");
     if (n(t.chave_mvto) > 0) {
       const nota = nf.get(n(t.chave_mvto));
       if (!nota || String(nota.situacao || "").toUpperCase() !== "R") m.push(`foi gerado pelo faturamento ${nota && nota.numero ? `nº ${nota.numero}` : t.chave_mvto} (exclua ou altere pelo faturamento)`);

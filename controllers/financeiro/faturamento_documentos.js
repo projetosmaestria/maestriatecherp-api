@@ -88,18 +88,18 @@ function documentoEletronico(nota) {
 	return '';
 }
 
-const ERRO_GRAVACAO = 'Ocorreu um erro durante a gravação deste faturamento no SAX desktop. Ele deve ser excluído e refeito.';
+const ERRO_GRAVACAO = 'Ocorreu um erro durante a gravação deste faturamento no MaestriaTech desktop. Ele deve ser excluído e refeito.';
 
 /** Motivo pelo qual o faturamento não pode ser impresso pelo SAX Web ('' se pode), na ordem do desktop (imprFaturamentoClick). */
 function motivoSemImpressao(nota) {
 	const eletronico = documentoEletronico(nota);
-	if (eletronico === 'NFS-e') return 'Esta nota é uma NFS-e: o DANFSe continua sendo impresso pelo SAX desktop (Gerenciador de faturamentos > Imprimir) ou pelo site da prefeitura.';
+	if (eletronico === 'NFS-e') return 'Esta nota é uma NFS-e: o DANFSe continua sendo impresso pelo MaestriaTech desktop (Gerenciador de faturamentos > Imprimir) ou pelo site da prefeitura.';
 	if (nota.erro_grav === 'S') return ERRO_GRAVACAO;
-	if (String(nota.tipo_impr || '').trim() === 'N') return 'A série deste faturamento não está configurada para impressão. Ajuste o tipo de impressão da série no SAX desktop (Cadastros > Séries).';
+	if (String(nota.tipo_impr || '').trim() === 'N') return 'A série deste faturamento não está configurada para impressão. Ajuste o tipo de impressão da série no MaestriaTech desktop (Cadastros > Séries).';
 	if (nota.origem === 'T') return 'Este faturamento não é de emissão própria (série de terceiros).';
 	if (eletronico) {
 		if (['R', 'T'].includes(nota.situacao_nfe)) return `Não é possível imprimir uma ${eletronico} rejeitada ou aguardando autorização.`;
-		return `Esta nota tem documento fiscal eletrônico (${eletronico}). O DANFE continua sendo impresso pelo SAX desktop (Gerenciador de faturamentos > Imprimir); no SAX Web você pode baixar ou enviar o XML.`;
+		return `Esta nota tem documento fiscal eletrônico (${eletronico}). O DANFE continua sendo impresso pelo MaestriaTech desktop (Gerenciador de faturamentos > Imprimir); no MaestriaTech você pode baixar ou enviar o XML.`;
 	}
 	return '';
 }
@@ -289,7 +289,7 @@ async function dadosFaturamento(req, nota) {
 async function dadosDeclaracao(nota) {
 	const [cfg] = await consultar(`SELECT CONFIG_DECLAR modelo, FORMA_DECLAR forma FROM ${PRI()}.empresas WHERE FILIAL = :filial`, { filial: nota.filial });
 	if (!cfg || !String(cfg.modelo || '').trim()) {
-		return { erro: 'A empresa da nota não tem o texto da declaração configurado. Configure-o no SAX desktop (configuração da Declaração de CSLL e PIS/Pasep da empresa) e tente de novo.' };
+		return { erro: 'A empresa da nota não tem o texto da declaração configurado. Configure-o no MaestriaTech desktop (configuração da Declaração de CSLL e PIS/Pasep da empresa) e tente de novo.' };
 	}
 	const [nf] = await consultar(`SELECT DATA_EMISSAO data_emissao FROM ${PRI()}.cad_nf WHERE CODIGO = :c`, { c: nota.codigo });
 	const [cliente] = await consultar(`SELECT CODIGO codigo, NOME nome, APELIDO apelido, ENDERECO endereco, NUMERO numero, COMPLEMENTO complemento, BAIRRO bairro,
@@ -401,7 +401,7 @@ module.exports.impresso = async function (req, res) {
 			descricao: descricaoNota(nota),
 		});
 		// Mesmo texto do desktop (imprFaturamentoClick)
-		await auditoria.logDesktop(req, '5', `IMPRESSÃO/REIMPRESSÃO DE FATURAMENTO - Fatur.: ${nota.serie_nome || nota.serie}-${String(nota.numero).padStart(9, '0')} (SAX WEB)`);
+		await auditoria.logDesktop(req, '5', `IMPRESSÃO/REIMPRESSÃO DE FATURAMENTO - Fatur.: ${nota.serie_nome || nota.serie}-${String(nota.numero).padStart(9, '0')} (MaestriaTech)`);
 		res.json({ message: 'Faturamento marcado como impresso.', reimpressao: nota.impresso === 'S' });
 	} catch (erro) {
 		console.error('Impressão do faturamento:', erro);
@@ -487,7 +487,7 @@ module.exports.email = async function (req, res) {
 		} catch (erroEnvio) {
 			console.error('E-mail do faturamento:', erroEnvio.message);
 			await auditoria.logDesktop(req, '5', `FALHA NO ENVIO POR E-MAIL${textoDesktop}\n${erroEnvio.message}`);
-			return res.status(502).json({ message: `O servidor de e-mail da empresa não aceitou o envio: ${erroEnvio.message}. Confira a configuração em Empresa > E-mail no SAX desktop.` });
+			return res.status(502).json({ message: `O servidor de e-mail da empresa não aceitou o envio: ${erroEnvio.message}. Confira a configuração em Empresa > E-mail no MaestriaTech desktop.` });
 		}
 
 		const hoje = new Date().toISOString().slice(0, 10);
@@ -579,7 +579,7 @@ async function tributos(req, res, espelho) {
 		res.json({
 			codigo: nota.codigo, numero: nota.numero, serie: nota.serie_nome || String(nota.serie), filial: nota.filial,
 			cancelada: nota.cancelada === 'S' || nota.situacao_nfe === 'C', espelho: !!espelho,
-			aviso: 'Consulta só para leitura: a alteração dos tributos continua no SAX desktop (Gerenciador de faturamentos > Alterar tributos).',
+			aviso: 'Consulta só para leitura: a alteração dos tributos continua no MaestriaTech desktop (Gerenciador de faturamentos > Alterar tributos).',
 			...dados,
 		});
 	} catch (erro) {
@@ -814,7 +814,7 @@ module.exports.impostosXml = async function (req, res) {
 				tabela: 'cad_nf', entidade: 'Faturamento', registroId: l.nota.codigo, acao: 'A', rotulos: impostosXml.ROTULOS,
 				antes: l.antes, depois: l.depois, descricao: `${descricaoNota(l.nota)} - impostos atualizados via XML`,
 			});
-			await auditoria.logDesktop(req, '5', `NOTA FISCAL ${l.nota.serie_nome || l.nota.serie}-${l.nota.numero} TEVE SEUS VALORES DE IMPOSTOS ATUALIZADOS VIA XML (SAX WEB)`);
+			await auditoria.logDesktop(req, '5', `NOTA FISCAL ${l.nota.serie_nome || l.nota.serie}-${l.nota.numero} TEVE SEUS VALORES DE IMPOSTOS ATUALIZADOS VIA XML (MaestriaTech)`);
 		}
 
 		const saida = resumo.map((l) => ({

@@ -18,12 +18,12 @@ const PUB = () => bancoEmpresa.banco('publico');
 
 const ATIVO = { coluna: 'ATIVO', rotulo: 'Ativo', tipo: 'sn', padrao: 'S' };
 const DATA_CADASTRO = { coluna: 'DATA_CADASTRO', rotulo: 'Data de cadastro', tipo: 'data', padrao: 'hoje' };
-const XKEY_ID = { coluna: 'PLUG4MARKET_ID', rotulo: 'Id Xkey Marketplace', tipo: 'texto', max: 50, ajuda: 'Código da categoria no Xkey Marketplace.' };
+const XKEY_ID = { coluna: 'PLUG4MARKET_ID', rotulo: 'Id MaestriaTech Marketplace', tipo: 'texto', max: 50, ajuda: 'Código da categoria no MaestriaTech Marketplace.' };
 
 const DEFINICOES = {
 	categorias: {
-		chave: 'categorias', singular: 'categoria', plural: 'categorias', novo: 'Nova categoria', titulo: 'Categorias Xkey Marketplace',
-		entidade: 'Categoria Xkey Marketplace', tabela: () => `${PRI()}.categoria_plug4market`, tabelaLog: 'categoria_plug4market',
+		chave: 'categorias', singular: 'categoria', plural: 'categorias', novo: 'Nova categoria', titulo: 'Categorias MaestriaTech Marketplace',
+		entidade: 'Categoria MaestriaTech Marketplace', tabela: () => `${PRI()}.categoria_plug4market`, tabelaLog: 'categoria_plug4market',
 		campos: {
 			descricao: { coluna: 'DESCRICAO', rotulo: 'Descrição', tipo: 'texto', max: 50, obrigatorio: true },
 			ativo: ATIVO,
@@ -38,8 +38,8 @@ const DEFINICOES = {
 		permissoes: null,
 	},
 	subcategorias: {
-		chave: 'subcategorias', singular: 'subcategoria', plural: 'subcategorias', novo: 'Nova subcategoria', titulo: 'SubCategorias Xkey Marketplace',
-		entidade: 'Subcategoria Xkey Marketplace', tabela: () => `${PRI()}.subcategoria_plug4market`, tabelaLog: 'subcategoria_plug4market',
+		chave: 'subcategorias', singular: 'subcategoria', plural: 'subcategorias', novo: 'Nova subcategoria', titulo: 'SubCategorias MaestriaTech Marketplace',
+		entidade: 'Subcategoria MaestriaTech Marketplace', tabela: () => `${PRI()}.subcategoria_plug4market`, tabelaLog: 'subcategoria_plug4market',
 		campos: {
 			categoria: {
 				coluna: 'CATEGORIA_PLUG4MARKET_ID', rotulo: 'Categoria', tipo: 'referencia', obrigatorio: true,
@@ -47,7 +47,7 @@ const DEFINICOES = {
 			},
 			descricao: { coluna: 'DESCRICAO', rotulo: 'Descrição', tipo: 'texto', max: 50, obrigatorio: true },
 			ativo: ATIVO,
-			xkey_id: { ...XKEY_ID, ajuda: 'Código da subcategoria no Xkey Marketplace.' },
+			xkey_id: { ...XKEY_ID, ajuda: 'Código da subcategoria no MaestriaTech Marketplace.' },
 			data_cadastro: DATA_CADASTRO,
 		},
 		busca: { texto: ['x.DESCRICAO', 'c.DESCRICAO'], numero: ['x.ID'] },
@@ -58,12 +58,12 @@ const DEFINICOES = {
 		permissoes: null,
 	},
 	canais: {
-		chave: 'canais', singular: 'canal de venda', plural: 'canais de venda', novo: 'Novo canal de venda', titulo: 'Canais Vendas Xkey Marketplace',
-		entidade: 'Canal de Venda Xkey Marketplace', tabela: () => `${PRI()}.canais_vendas_plug4market`, tabelaLog: 'canais_vendas_plug4market',
+		chave: 'canais', singular: 'canal de venda', plural: 'canais de venda', novo: 'Novo canal de venda', titulo: 'Canais Vendas MaestriaTech Marketplace',
+		entidade: 'Canal de Venda MaestriaTech Marketplace', tabela: () => `${PRI()}.canais_vendas_plug4market`, tabelaLog: 'canais_vendas_plug4market',
 		campos: {
 			codigo_marketplace: {
-				coluna: 'CANAL_VENDA_ID', rotulo: 'Código Xkey Marketplace', tipo: 'inteiro', obrigatorio: true,
-				ajuda: 'Código do canal no Xkey Marketplace (o mesmo código pode ter mais de um cadastro, como o Mercado Livre clássico e premium).',
+				coluna: 'CANAL_VENDA_ID', rotulo: 'Código MaestriaTech Marketplace', tipo: 'inteiro', obrigatorio: true,
+				ajuda: 'Código do canal no MaestriaTech Marketplace (o mesmo código pode ter mais de um cadastro, como o Mercado Livre clássico e premium).',
 			},
 			descricao: { coluna: 'DESCRICAO', rotulo: 'Descrição', tipo: 'texto', max: 255, obrigatorio: true },
 			ativo: ATIVO,

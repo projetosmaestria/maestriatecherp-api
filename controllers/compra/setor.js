@@ -74,7 +74,7 @@ const USOS = () => [
 	{ nome: 'lote(s)/série(s) no setor', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.lote_serie_setor WHERE SETOR = :codigo` },
 	{ nome: 'empenho(s) de produção', sql: `SELECT COUNT(*) qtd FROM ${PRODUCAO}.ajuste_empenho WHERE SETOR = :codigo` },
 	{ nome: 'operação(ões) de produção', sql: `SELECT COUNT(*) qtd FROM ${PRODUCAO}.operacoes WHERE SETOR = :codigo` },
-	{ nome: 'configuração(ões) da API SAX', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.parametro_api_sax_setor WHERE SETOR_ESTOQUE_ID = :codigo` },
+	{ nome: 'configuração(ões) da MaestriaTech API', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.parametro_api_sax_setor WHERE SETOR_ESTOQUE_ID = :codigo` },
 	...INTEGRACOES.map(([tabela, nome]) => ({ nome: `configuração(ões) da integração ${nome}`, sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.${tabela} WHERE SETOR_ESTOQUE_ID = :codigo` })),
 ];
 

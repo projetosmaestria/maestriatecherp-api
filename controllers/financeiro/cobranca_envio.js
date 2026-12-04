@@ -71,9 +71,9 @@ async function modeloParaEnvio(id, canal, filiais) {
 	if (!m) return { erro: 'Modelo de carta de cobrança não encontrado.' };
 	if (m.ativo === false) return { erro: `O modelo "${m.descricao}" está inativo. Escolha um modelo ativo (ou reative-o em Financeiro > Modelos de carta de cobrança).` };
 	if (!t(m.texto)) return { erro: `O modelo "${m.descricao}" está vazio. Preencha o texto em Financeiro > Modelos de carta de cobrança.` };
-	if (!carta.FORMATOS_WEB.includes(m.formato)) return { erro: `O modelo "${m.descricao}" é do formato ${m.formato_nome}, que o SAX Web não envia.` };
+	if (!carta.FORMATOS_WEB.includes(m.formato)) return { erro: `O modelo "${m.descricao}" é do formato ${m.formato_nome}, que o MaestriaTech não envia.` };
 	if (canal === 'whatsapp' && !carta.FORMATOS_WHATSAPP.includes(m.formato)) return { erro: `O modelo "${m.descricao}" é de e-mail (HTML). Para WhatsApp, escolha um modelo de WhatsApp.` };
-	if (canal === 'email' && m.modelo_aprovado) return { erro: `O modelo "${m.descricao}" é um modelo aprovado do XKEYchat (só WhatsApp). Para e-mail, escolha um modelo de e-mail ou de texto.` };
+	if (canal === 'email' && m.modelo_aprovado) return { erro: `O modelo "${m.descricao}" é um modelo aprovado do MaestriaTech Chat (só WhatsApp). Para e-mail, escolha um modelo de e-mail ou de texto.` };
 	const outras = [...new Set(filiais.filter((f) => f !== m.filial))];
 	if (outras.length) return { erro: `O modelo "${m.descricao}" é da empresa ${m.filial} e há títulos da empresa ${outras.join(', ')}. Envie cada empresa com um modelo dela.` };
 	return m;
@@ -99,7 +99,7 @@ async function prepararLote(req, res, canal) {
 		const inativas = [];
 		for (const f of [...new Set(titulos.map((x) => n(x.filial)))]) if (!(await xkeychat.ativo(f))) inativas.push(f);
 		if (inativas.length) {
-			res.status(422).json({ message: `O envio por WhatsApp usa o XKEYchat, que não está ativo para a empresa ${inativas.join(', ')} (Parâmetros > Integrações > XKEYchat).` });
+			res.status(422).json({ message: `O envio por WhatsApp usa o MaestriaTech Chat, que não está ativo para a empresa ${inativas.join(', ')} (Parâmetros > Integrações > MaestriaTech Chat).` });
 			return null;
 		}
 	}
@@ -163,8 +163,8 @@ async function enviarPeloXkeychat(req, res, { titulos, apoio, modelo, anexarBole
 			rotulos: objeto === 'carta' ? { carta_cobranca: 'Carta de cobrança enviada', data_ultima_cobranca: 'Última cobrança' } : { boleto_enviado: 'Boleto enviado' },
 			antes: objeto === 'carta' ? { carta_cobranca: '', data_ultima_cobranca: dados.dataIso(x.data_ultima_cobranca) || '' } : { boleto_enviado: '' },
 			depois: objeto === 'carta'
-				? { carta_cobranca: `${modelo.id}/${modelo.descricao} por WhatsApp (XKEYchat) para ${destino}`, data_ultima_cobranca: hoje }
-				: { boleto_enviado: `2ª via por WhatsApp (XKEYchat) para ${destino}${modelo ? ` (modelo ${modelo.id}/${modelo.descricao})` : ''}` },
+				? { carta_cobranca: `${modelo.id}/${modelo.descricao} por WhatsApp (MaestriaTech Chat) para ${destino}`, data_ultima_cobranca: hoje }
+				: { boleto_enviado: `2ª via por WhatsApp (MaestriaTech Chat) para ${destino}${modelo ? ` (modelo ${modelo.id}/${modelo.descricao})` : ''}` },
 			descricao: `doc. ${t(x.documento)} - Cobranças`,
 		});
 		enviados.push({ codigo: n(x.codigo), titulo: nomeTitulo(x), para: destino, envio: r.id });
@@ -172,7 +172,7 @@ async function enviarPeloXkeychat(req, res, { titulos, apoio, modelo, anexarBole
 	if (ids.length) fila.processarAgora(ids);
 	const a = objeto === 'carta' ? 'a' : 'o';
 	const partes = [];
-	if (enviados.length) partes.push(`${enviados.length === 1 ? `1 ${objeto} na fila de envio do XKEYchat` : `${enviados.length} ${objeto}s na fila de envio do XKEYchat`} (acompanhe em Integrações > Envios do XKEYchat).`);
+	if (enviados.length) partes.push(`${enviados.length === 1 ? `1 ${objeto} na fila de envio do MaestriaTech Chat` : `${enviados.length} ${objeto}s na fila de envio do MaestriaTech Chat`} (acompanhe em Integrações > Envios do MaestriaTech Chat).`);
 	if (falhas.length) partes.push(`${falhas.length === 1 ? `1 não será enviad${a}` : `${falhas.length} não serão enviad${a}s`}.`);
 	res.status(enviados.length ? 200 : 422).json({ message: partes.join(' '), enviados, falhas, xkeychat: true });
 }
@@ -202,7 +202,7 @@ module.exports.previa = async function (req, res) {
 		const bloqueados = await fila.clientesBloqueados(titulos.map((x) => x.cliente));
 		for (const x of titulos) {
 			const texto = m.modelo_aprovado
-				? `Modelo aprovado do XKEYchat: ${m.template_nome || m.template_id}\n${Object.entries(await carta.parametrosDoModelo(m, x)).map(([k, v]) => `${k}: ${v}`).join('\n')}`
+				? `Modelo aprovado do MaestriaTech Chat: ${m.template_nome || m.template_id}\n${Object.entries(await carta.parametrosDoModelo(m, x)).map(([k, v]) => `${k}: ${v}`).join('\n')}`
 				: await carta.cartaDoTitulo(m, x);
 			const c = apoio.clientes.get(n(x.cliente)) || {};
 			lista.push({

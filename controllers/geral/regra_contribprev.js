@@ -26,7 +26,7 @@ const PERMISSOES = {
 	excluir: ['378.04', 'Excluir', 'excluir regras de contribuição previdenciária'],
 };
 const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Legislações &gt; Federais &gt; 378 - Regras Contribuição Previdenciária s/Receita Bruta';
-const SEM_TABELA = 'Este banco ainda não tem as tabelas das regras de contribuição previdenciária. Atualize o SAX desktop e abra a tela de novo.';
+const SEM_TABELA = 'Este banco ainda não tem as tabelas das regras de contribuição previdenciária. Atualize o MaestriaTech desktop e abra a tela de novo.';
 
 const ROTULOS = {
 	descricao: 'Descrição', aliquota: 'Alíquota', vigencia: 'Vigência', operacao: 'Tipo de transação', emitente: 'Emitente', destinatario: 'Destinatário',

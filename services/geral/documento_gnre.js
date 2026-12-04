@@ -32,7 +32,7 @@ class ErroDocumentoGnre extends Error {
 	}
 }
 
-const SEM_TABELA = 'O banco desta empresa não tem o cadastro de documentos GNRe. Atualize o banco pelo SAX desktop e tente de novo.';
+const SEM_TABELA = 'O banco desta empresa não tem o cadastro de documentos GNRe. Atualize o banco pelo MaestriaTech desktop e tente de novo.';
 const ORDENACOES = { codigo: 'd.ID', uf: 'd.UF', receita: 'd.RECEITA', codigo_gnre: 'd.CODIGO', descricao: 'd.DESCRICAO', tipo_documento: 'd.TIPO_DOCUMENTO' };
 const USOS = [
 	{ tabela: 'gnre', nome: 'guia(s) GNRe' },

@@ -548,7 +548,7 @@ async function efetivar(req, res) {
     // Resumo no log do desktop, como ele grava nesta rotina
     const campos = Object.entries(resultado.porCampo).filter(([, q]) => q > 0)
       .map(([c, q]) => `${ROTULOS[c].toUpperCase()} = ${String(resultado.novos[c] || "").toUpperCase()} (${q})`);
-    await auditoria.logDesktop(req, "5", `CONTAS A RECEBER ALTERAÇÃO DINÂMICA (SAX WEB) - ${campos.join("; ")}${resultado.comissoesMovidas ? `; COMISSÕES TRANSFERIDAS = ${resultado.comissoesMovidas}` : ""} - CODIGOS=${codigos.join(",")}`.slice(0, 5000));
+    await auditoria.logDesktop(req, "5", `CONTAS A RECEBER ALTERAÇÃO DINÂMICA (MaestriaTech) - ${campos.join("; ")}${resultado.comissoesMovidas ? `; COMISSÕES TRANSFERIDAS = ${resultado.comissoesMovidas}` : ""} - CODIGOS=${codigos.join(",")}`.slice(0, 5000));
 
     const alterados = codigos.length;
     res.json({

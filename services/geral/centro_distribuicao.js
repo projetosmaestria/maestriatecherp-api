@@ -34,7 +34,7 @@ class ErroCentroDistribuicao extends Error {
 	}
 }
 
-const SEM_TABELA = 'O banco desta empresa não tem o cadastro de centros de distribuição. Atualize o banco pelo SAX desktop e tente de novo.';
+const SEM_TABELA = 'O banco desta empresa não tem o cadastro de centros de distribuição. Atualize o banco pelo MaestriaTech desktop e tente de novo.';
 const PRINCIPAL = () => bancoEmpresa.banco('principal');
 
 /*

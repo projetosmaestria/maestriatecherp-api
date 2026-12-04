@@ -112,9 +112,9 @@ async function podeEnviar(empresaId) {
     const param = await parametros(empresaId);
     if (param.whatsapp_faturamento_entrada !== 'S') return { ok: false, motivo: 'Envio de WhatsApp desligado nos parâmetros da empresa.' };
     const conf = await xkeychat.configuracao(empresaId);
-    if (!conf) return { ok: false, motivo: 'Integração XKEYchat não cadastrada para a empresa.' };
-    if (!conf.ativo) return { ok: false, motivo: 'Integração XKEYchat inativa para a empresa.' };
-    if (!conf.tokenConfigurado) return { ok: false, motivo: 'Integração XKEYchat sem token.' };
+    if (!conf) return { ok: false, motivo: 'Integração MaestriaTech Chat não cadastrada para a empresa.' };
+    if (!conf.ativo) return { ok: false, motivo: 'Integração MaestriaTech Chat inativa para a empresa.' };
+    if (!conf.tokenConfigurado) return { ok: false, motivo: 'Integração MaestriaTech Chat sem token.' };
     return { ok: true, modelo: param.mensagem_whatsapp_faturamento };
 }
 
@@ -176,8 +176,8 @@ async function enviar({ nfId, empresaId, usuarioId, modelo }) {
         }
         try {
             const enviado = await xkeychat.enviarTexto({ empresaId, telefone, texto });
-            if (!enviado.id) throw new xkeychat.ErroXkeychat(`O XKEYchat não devolveu o id da mensagem${enviado.failedReason ? `: ${enviado.failedReason}` : ''}.`);
-            if (enviado.status === 'FAILED') throw new xkeychat.ErroXkeychat(`O XKEYchat recusou o envio: ${enviado.failedReason || 'FAILED'}`);
+            if (!enviado.id) throw new xkeychat.ErroXkeychat(`O MaestriaTech Chat não devolveu o id da mensagem${enviado.failedReason ? `: ${enviado.failedReason}` : ''}.`);
+            if (enviado.status === 'FAILED') throw new xkeychat.ErroXkeychat(`O MaestriaTech Chat recusou o envio: ${enviado.failedReason || 'FAILED'}`);
             return registrarEnvio({ ...base, telefone, texto, status: 'ENVIADO', mensagemId: enviado.id, sessionId: enviado.sessionId });
         } catch (erro) {
             return registrarEnvio({ ...base, telefone, texto, status: 'FALHA', erro: erro.message || String(erro) });
@@ -336,12 +336,12 @@ async function processarWebhook(empresaId, corpo) {
         try {
             confirmada = await xkeychat.obterMensagem(empresaId, msg.id);
         } catch (erro) {
-            if (erro.status === 404) return { ignorado: 'mensagem não encontrada no XKEYchat' };
+            if (erro.status === 404) return { ignorado: 'mensagem não encontrada no MaestriaTech Chat' };
             await liberar(msg.id); // falha temporária: uma nova entrega do webhook pode reprocessar
-            return { erro: `não foi possível confirmar a mensagem no XKEYchat: ${erro.message}` };
+            return { erro: `não foi possível confirmar a mensagem no MaestriaTech Chat: ${erro.message}` };
         }
-        if (!confirmada || String(confirmada.id || msg.id) !== msg.id) return { ignorado: 'mensagem diferente no XKEYchat' };
-        if (confirmada.direction && confirmada.direction !== 'TO_HUB') return { ignorado: 'mensagem não foi enviada pelo contato (XKEYchat)' };
+        if (!confirmada || String(confirmada.id || msg.id) !== msg.id) return { ignorado: 'mensagem diferente no MaestriaTech Chat' };
+        if (confirmada.direction && confirmada.direction !== 'TO_HUB') return { ignorado: 'mensagem não foi enviada pelo contato (MaestriaTech Chat)' };
         const sessaoConfirmada = confirmada.sessionId || msg.sessionId || null;
         if (envio.SESSION_ID && sessaoConfirmada && String(sessaoConfirmada) !== String(envio.SESSION_ID)) {
             return { ignorado: 'mensagem de outra conversa' };

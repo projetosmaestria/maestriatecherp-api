@@ -29,7 +29,7 @@ function responderErro(res, erro, contexto) {
 		return res.status(erro.status).json({ message: erro.message, erros: Array.isArray(erro.detalhes) ? erro.detalhes : [erro.message], ...extra });
 	}
 	if (erro instanceof ErroFiltro) return res.status(422).json({ message: erro.message, erros: [erro.message] });
-	console.error(`Xkey Marketplace: erro ao ${contexto}:`, erro);
+	console.error(`MaestriaTech Marketplace: erro ao ${contexto}:`, erro);
 	return res.status(500).json({ message: `Não foi possível ${contexto}.` });
 }
 

@@ -40,10 +40,10 @@ function campos() {
 		preenchido: { rotulo: 'Preenchido (texto ou modelo escolhido)', grupo: 'Modelo', tipo: 'sn', sql: SQL.PREENCHIDO },
 		texto: { rotulo: 'Texto da carta', grupo: 'Texto', tipo: 'texto', sql: SQL.TEXTO },
 		lacos: { rotulo: 'Repete os títulos vencidos/a vencer', grupo: 'Texto', tipo: 'sn', sql: SQL.LACOS },
-		modelo: { rotulo: 'Modelo aprovado do XKEYchat', grupo: 'XKEYchat', tipo: 'texto', sql: SQL.MODELO },
+		modelo: { rotulo: 'Modelo aprovado do MaestriaTech Chat', grupo: 'XKEYchat', tipo: 'texto', sql: SQL.MODELO },
 		anexo: { rotulo: 'Anexo do modelo aprovado', grupo: 'XKEYchat', tipo: 'lista', valorTexto: true, sql: "IFNULL(m.WHATSAPP_OFICIAL_ANEXO, 'SEM_ANEXO')" },
 		regras: { rotulo: 'Regras de cobrança automática', grupo: 'Uso', tipo: 'numero', sql: SQL.REGRAS() },
-		envios: { rotulo: 'Envios (cartas, boletos e XKEYchat)', grupo: 'Uso', tipo: 'numero', sql: SQL.ENVIOS() },
+		envios: { rotulo: 'Envios (cartas, boletos e MaestriaTech Chat)', grupo: 'Uso', tipo: 'numero', sql: SQL.ENVIOS() },
 		codigo: { rotulo: 'Código', grupo: 'Modelo', tipo: 'numero', sql: 'm.ID' },
 	};
 }
@@ -55,7 +55,7 @@ function colunas() {
 		descricao: { rotulo: 'Modelo', grupo: 'Modelo', tipo: 'modelo_carta', fixa: true, padrao: true, dado: 'descricao', ordem: 'descricao' },
 		formato: { rotulo: 'Formato', grupo: 'Modelo', tipo: 'formato_carta', padrao: true, dado: 'formato_nome', ordem: 'formato' },
 		empresa: { rotulo: 'Empresa', grupo: 'Modelo', tipo: 'empresa', padrao: true, dado: 'empresa_nome', ordem: 'empresa' },
-		modelo: { rotulo: 'Modelo do XKEYchat', grupo: 'XKEYchat', tipo: 'texto', padrao: true, dado: 'template_nome', ordem: 'modelo' },
+		modelo: { rotulo: 'Modelo do MaestriaTech Chat', grupo: 'XKEYchat', tipo: 'texto', padrao: true, dado: 'template_nome', ordem: 'modelo' },
 		anexo: { rotulo: 'Anexo', grupo: 'XKEYchat', tipo: 'texto', dado: 'anexo_nome' },
 		regras: { rotulo: 'Regras automáticas', grupo: 'Uso', tipo: 'contagem', padrao: true, dado: 'regras', ordem: 'regras' },
 		envios: { rotulo: 'Envios', grupo: 'Uso', tipo: 'contagem', padrao: true, sql: SQL.ENVIOS() },

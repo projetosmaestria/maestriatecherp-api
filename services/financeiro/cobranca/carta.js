@@ -27,7 +27,7 @@ const n = (v) => Number(v) || 0;
 const t = (v) => String(v === undefined || v === null ? '' : v).trim();
 
 const FORMATOS = {
-	EMAIL_HTML: 'E-mail (HTML)', WHATSAPP_TEXT: 'WhatsApp (texto)', WHATSAPP_OFICIAL: 'WhatsApp oficial (XKEYchat)', WHATSAPP_MODELO_MENSAGEM: 'WhatsApp modelo de mensagem (XKEYchat)',
+	EMAIL_HTML: 'E-mail (HTML)', WHATSAPP_TEXT: 'WhatsApp (texto)', WHATSAPP_OFICIAL: 'WhatsApp oficial (MaestriaTech Chat)', WHATSAPP_MODELO_MENSAGEM: 'WhatsApp modelo de mensagem (MaestriaTech Chat)',
 };
 const FORMATOS_WEB = ['EMAIL_HTML', 'WHATSAPP_TEXT', 'WHATSAPP_OFICIAL', 'WHATSAPP_MODELO_MENSAGEM'];
 const FORMATOS_MODELO = ['WHATSAPP_OFICIAL', 'WHATSAPP_MODELO_MENSAGEM'];

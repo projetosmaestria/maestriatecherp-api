@@ -49,7 +49,7 @@ const LOG = {
 	entidade: 'Grupo de produtos',
 	rotulos: {
 		nome: 'Nome', nome_reduzido: 'Nome reduzido', categoria_produto_id: 'Categoria', ativo: 'Situação', no_site: 'Site (integrações)',
-		gerar_loteproducao: 'Gera lote de produção', plug4market_id: 'Código no Xkey Marketplace',
+		gerar_loteproducao: 'Gera lote de produção', plug4market_id: 'Código no MaestriaTech Marketplace',
 	},
 	ignorar: ['qtd_produtos', 'qtd_subgrupos', 'data_cadastro', 'categoria_nome'],
 };
@@ -103,7 +103,7 @@ async function montarDados(body, codigoAtual = null) {
 	// Código no Xkey Marketplace: só quando a tela o mostrou (integração ligada); sem ele, fica como está
 	if (body.plug4market_id !== undefined) {
 		const externo = String(body.plug4market_id ?? '').trim();
-		if (externo.length > 50) problemas.push('O código no Xkey Marketplace deve ter até 50 caracteres');
+		if (externo.length > 50) problemas.push('O código no MaestriaTech Marketplace deve ter até 50 caracteres');
 		dados.plug4market_id = externo || null;
 	}
 	return { dados, problemas };
@@ -239,7 +239,7 @@ module.exports.delete = async function (req, res) {
 	} catch (erro) {
 		// Chave estrangeira do banco (ex.: balanços do desktop) ainda aponta para o registro
 		const tabela = referenciaBloqueada(erro);
-		if (tabela) return res.status(409).json({ message: `O grupo não pode ser excluído porque ainda é usado na tabela ${tabela} do SAX desktop; inative o cadastro.` });
+		if (tabela) return res.status(409).json({ message: `O grupo não pode ser excluído porque ainda é usado na tabela ${tabela} do MaestriaTech desktop; inative o cadastro.` });
 		console.log(erro);
 		res.status(500).send({ erro: erro.message || erro });
 	}

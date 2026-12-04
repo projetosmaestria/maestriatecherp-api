@@ -40,7 +40,7 @@ const TAMANHO_MAX_FOTO = 5 * 1024 * 1024;
 const LOG = {
 	tabela: 'cad_padr', entidade: 'Padronizado',
 	rotulos: {
-		descricao: 'Descrição', identificacao: 'Identificação', ativo: 'Ativo', permitir_venda_sax: 'Permite venda no SAX', destacar: 'Destacar no site',
+		descricao: 'Descrição', identificacao: 'Identificação', ativo: 'Ativo', permitir_venda_sax: 'Permite venda no MaestriaTech', destacar: 'Destacar no site',
 		integrar_wapstore: 'Integrar com a Wapstore', codigo_barras: 'Código de barras', numero_original: 'Nº original', outro_codigo: 'Outro código',
 		marca: 'Marca', grupo: 'Grupo', subgrupo: 'Subgrupo', garantia: 'Garantia (meses)', peso: 'Peso (kg)', classificacao_fiscal: 'Classificação fiscal',
 		origem: 'Origem', descricao_ecommerce: 'Descrição para o e-commerce', informacao: 'Informação (HTML)', aplicacao: 'Aplicação',
@@ -248,7 +248,7 @@ module.exports.fotoAlterar = async function (req, res) {
 	try {
 		const r = await padronizados.fotos.alterar(codigoDe(req.params.id), Number(req.params.foto) || 0, req.body || {});
 		const depois = r.lista.find((f) => f.codigo === r.antes.codigo) || {};
-		const marcas = (f) => `${f.descricao} (Xkey Marketplace ${f.plug4market}, API SAX ${f.api_sax}, Wapstore ${f.wapstore})`;
+		const marcas = (f) => `${f.descricao} (MaestriaTech Marketplace ${f.plug4market}, MaestriaTech API ${f.api_sax}, Wapstore ${f.wapstore})`;
 		await aposFotos(req, r.padronizado, marcas(r.antes), marcas(depois));
 		res.json({ data: r.lista });
 	} catch (erro) {

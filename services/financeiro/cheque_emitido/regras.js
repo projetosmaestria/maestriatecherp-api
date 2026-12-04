@@ -50,7 +50,7 @@ function acoes(c) {
 	const sim = { pode: true, motivo: '' };
 	const nao = (motivo) => ({ pode: false, motivo });
 	const compartilhado = c.mvto_compartilhado > 0
-		? nao(`O lançamento de conta deste cheque é o mesmo de outro(s) ${c.mvto_compartilhado} cheque(s) (cadastro antigo com número repetido). Acerte pelo SAX desktop para não tirar o débito dos outros.`)
+		? nao(`O lançamento de conta deste cheque é o mesmo de outro(s) ${c.mvto_compartilhado} cheque(s) (cadastro antigo com número repetido). Acerte pelo MaestriaTech desktop para não tirar o débito dos outros.`)
 		: null;
 
 	const alterar = (() => {
@@ -94,7 +94,7 @@ function acoes(c) {
 		if (ALINEAS_SEM_REAPRESENTACAO.includes(Number(c.alinea))) return nao('Este cheque tem uma alínea que não permite reapresentação.');
 		return sim;
 	})();
-	return { alterar, excluir, cancelar, descontar, devolver, reapresentar, destino: sim, imprimir: nao('A impressão de cheques usa a impressora matricial configurada na conta: faça pelo SAX desktop.') };
+	return { alterar, excluir, cancelar, descontar, devolver, reapresentar, destino: sim, imprimir: nao('A impressão de cheques usa a impressora matricial configurada na conta: faça pelo MaestriaTech desktop.') };
 }
 
 /**

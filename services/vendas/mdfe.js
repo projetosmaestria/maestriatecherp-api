@@ -30,7 +30,7 @@ class ErroMdfe extends Error {
 	}
 }
 
-const SEM_TABELA = 'O banco desta empresa não tem o MDF-e. Atualize o banco pelo SAX desktop e tente de novo.';
+const SEM_TABELA = 'O banco desta empresa não tem o MDF-e. Atualize o banco pelo MaestriaTech desktop e tente de novo.';
 const PUBLICO = () => bancoEmpresa.banco('publico');
 const TABELA_AUSENTE = ['ER_NO_SUCH_TABLE', 'ER_BAD_FIELD_ERROR', 'ER_BAD_DB_ERROR'];
 // Tabelas filhas apagadas junto na exclusão (como o desktop) e a do XML guardado
@@ -294,7 +294,7 @@ async function xml(id, tipo, opcoes) {
 		{ codigo: codigoReal(id) });
 	if (!x || !x.xml) {
 		throw new ErroMdfe('sem_xml', cancelamento ? 'Não há XML de cancelamento guardado para este MDF-e.'
-			: 'Não há XML guardado para este MDF-e. Recupere o XML pelo SAX desktop.');
+			: 'Não há XML guardado para este MDF-e. Recupere o XML pelo MaestriaTech desktop.');
 	}
 	const base = mdfe.transmissao.chave || `mdfe-${mdfe.numero}`;
 	return { nome: `${base}${cancelamento ? '-procEventoMDFe' : '-mdfe'}.xml`, conteudo: String(x.xml), mdfe };

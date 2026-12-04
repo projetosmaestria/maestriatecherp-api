@@ -92,8 +92,8 @@ function mensagemTroca(motivo, origem) {
 			: 'A sua senha expirou: informe a senha atual e crie uma senha nova nos campos abaixo.';
 	}
 	return motivo === 'inicial'
-		? 'Primeiro acesso: crie a sua senha na tela de login do SAX Web e depois entre aqui com ela.'
-		: 'A sua senha expirou: crie uma senha nova na tela de login do SAX Web e depois entre aqui com ela.';
+		? 'Primeiro acesso: crie a sua senha na tela de login do MaestriaTech e depois entre aqui com ela.'
+		: 'A sua senha expirou: crie uma senha nova na tela de login do MaestriaTech e depois entre aqui com ela.';
 }
 
 /** Senha vencida pelo prazo do parâmetro (isSenhaUsuarioExpirada) ou em branco (primeiro acesso). */
@@ -166,7 +166,7 @@ async function trocarSenhaVencida(req, { usuario: apelido, senha_atual: atual, s
 	if (bloqueio) return { ok: false, status: 423, mensagem: bloqueio };
 	if (!usuario) return { ok: false, status: 422, mensagem: await registrarSenhaErrada(alvo, p), campo: 'senha_atual' };
 	if (sim(usuario.bloqueado)) return { ok: false, status: 423, mensagem: 'Este usuário está bloqueado no cadastro de colaboradores. Procure um supervisor.' };
-	if (String(usuario.apelido).toUpperCase() === 'XKEYSTI') return { ok: false, status: 403, mensagem: 'A senha do usuário XKEYSTI não é alterada por aqui.' };
+	if (String(usuario.apelido).toUpperCase() === 'XKEYSTI') return { ok: false, status: 403, mensagem: 'A senha do usuário MaestriaTech não é alterada por aqui.' };
 
 	if (confirmacao !== undefined && String(confirmacao) !== String(nova ?? '')) return { ok: false, status: 422, mensagem: 'A confirmação não confere com a senha nova.', campo: 'confirmacao' };
 	const fraca = validarNova(nova, p);
@@ -196,7 +196,7 @@ async function definirSenha(req, codigo, nova) {
 	const p = await parametros();
 	const u = await porCodigo(codigo);
 	if (!u) return { ok: false, status: 404, mensagem: 'Colaborador não encontrado.' };
-	if (String(u.apelido).toUpperCase() === 'XKEYSTI') return { ok: false, status: 403, mensagem: 'A senha do usuário XKEYSTI não é alterada pelo SAX Web.' };
+	if (String(u.apelido).toUpperCase() === 'XKEYSTI') return { ok: false, status: 403, mensagem: 'A senha do usuário MaestriaTech não é alterada pelo MaestriaTech.' };
 	const fraca = validarNova(nova, p);
 	if (fraca) return { ok: false, status: 422, mensagem: fraca };
 	await gravarSenha(req, u.codigo, nova, 'senha definida pelo supervisor');
@@ -237,14 +237,14 @@ async function conferirUsuarioWindows(codigo, usuarioWindows, estacao = '') {
 	const [u] = await consultar('SELECT APELIDO apelido, SUPERVISOR supervisor, USUARIO_WINDOWS usuario_windows FROM cad_vend WHERE CODIGO = :codigo', { codigo: Number(codigo) || 0 });
 	if (!u || usuarioWindowsConfere(u.usuario_windows, usuarioWindows)) return { ok: true };
 	const atual = String(usuarioWindows ?? '').trim();
-	const log = (historico) => auditoria.logDesktop({ userId: Number(codigo) || 0, headers: {}, computadorAuditoria: `SAX SEPARACAO ${String(estacao || '').trim()}`.slice(0, 30) }, '5', historico);
+	const log = (historico) => auditoria.logDesktop({ userId: Number(codigo) || 0, headers: {}, computadorAuditoria: `MaestriaTech SEPARACAO ${String(estacao || '').trim()}`.slice(0, 30) }, '5', historico);
 	if (sim(u.supervisor)) {
-		await log(`SAX SEPARAÇÃO: ACESSO DE USUARIO SUPERVISOR COM ACESSO NÃO PERMITIDO AO LOGIN DO USUARIO: ${u.apelido} USUARIO DO WINDOWS: ${atual}`);
+		await log(`MaestriaTech Separação: ACESSO DE USUARIO SUPERVISOR COM ACESSO NÃO PERMITIDO AO LOGIN DO USUARIO: ${u.apelido} USUARIO DO WINDOWS: ${atual}`);
 		return { ok: true };
 	}
 	await executar('UPDATE cad_vend SET DATA_BLOQUEIO_SENHA_ERRADA = NOW() WHERE CODIGO = :codigo', { codigo: Number(codigo) || 0 });
-	await log(`SAX SEPARAÇÃO: NÃO PERMITIDO O LOGIN DO USUARIO: ${u.apelido} USUARIO DO WINDOWS: ${atual}`);
-	return { ok: false, mensagem: `Acesso deste usuário do SAX não é permitido para o usuário do Windows "${atual}". O acesso do usuário foi bloqueado.` };
+	await log(`MaestriaTech Separação: NÃO PERMITIDO O LOGIN DO USUARIO: ${u.apelido} USUARIO DO WINDOWS: ${atual}`);
+	return { ok: false, mensagem: `Acesso deste usuário do MaestriaTech não é permitido para o usuário do Windows "${atual}". O acesso do usuário foi bloqueado.` };
 }
 
 module.exports = {

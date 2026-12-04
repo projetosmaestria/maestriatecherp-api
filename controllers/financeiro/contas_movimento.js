@@ -180,7 +180,7 @@ async function colunasDe(tabela) {
     return cache[tabela];
 }
 const temConciliadoraNaConta = async () => (await colunasDe("ct_mvto")).has("PLANO_ANTECIPA_CONCILIADORA_ID");
-const SEM_COLUNAS = "Esta base ainda não tem os campos da Conciliadora (atualize o SAX desktop)";
+const SEM_COLUNAS = "Esta base ainda não tem os campos da Conciliadora (atualize o MaestriaTech desktop)";
 
 /** Vínculos da Conciliadora gravados na conta ({} se a base não tem as colunas). */
 async function lerConciliadora(codigo) {
@@ -1005,7 +1005,7 @@ module.exports.delete = async function (req, res) {
         // Vínculo não previsto acima (chave estrangeira do banco): nada foi excluído
         const msg = String((err && err.parent && err.parent.sqlMessage) || (err && err.message) || "");
         if ((err && err.name === "SequelizeForeignKeyConstraintError") || /foreign key constraint fails/i.test(msg)) {
-            return res.status(409).json({ message: "A conta movimento ainda é usada em outro cadastro do SAX; inative-a em vez de excluir. Nada foi excluído." });
+            return res.status(409).json({ message: "A conta movimento ainda é usada em outro cadastro do MaestriaTech; inative-a em vez de excluir. Nada foi excluído." });
         }
         console.error("Erro ao excluir conta movimento:", err);
         res.status(500).json({ message: "Erro ao excluir a conta movimento. Nada foi excluído." });
@@ -1323,7 +1323,7 @@ module.exports.confirmarOpenFinance = async function (req, res) {
                 ? "Vínculo com o Open Finance concluído com sucesso! O protocolo de busca de extrato já está ativo."
                 : "Vínculo com o Open Finance concluído e protocolo de busca de extrato gerado com sucesso!")
             : resultadoProtocolo.situacaoBanco
-            ? `Vínculo com o Open Finance concluído. ${resultadoProtocolo.mensagem} O SAX Web confere a cada 30 minutos e avisa no sino quando o banco liberar.`
+            ? `Vínculo com o Open Finance concluído. ${resultadoProtocolo.mensagem} O MaestriaTech confere a cada 30 minutos e avisa no sino quando o banco liberar.`
             : `Vínculo com o Open Finance concluído com sucesso, porém não foi possível gerar o protocolo de extrato neste momento (${resultadoProtocolo.mensagem}). Ele será gerado automaticamente na próxima sincronização.`;
 
         return res.json({

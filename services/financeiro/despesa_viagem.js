@@ -26,7 +26,7 @@ class ErroDespesa extends Error {
 	}
 }
 
-const SEM_TABELA = 'O banco desta empresa não tem o cadastro de despesas de viagem. Atualize o banco pelo SAX desktop e tente de novo.';
+const SEM_TABELA = 'O banco desta empresa não tem o cadastro de despesas de viagem. Atualize o banco pelo MaestriaTech desktop e tente de novo.';
 const TAMANHO_DESCRICAO = 200;
 const VALOR_MAXIMO = 999999999999999999.99; // decimal(20,2)
 // Ordenação da listagem: campo da tela -> expressão

@@ -10,7 +10,7 @@ function responder(res, promessa, status = 200) {
 		.then((r) => res.status(status).json(r))
 		.catch((e) => {
 			if (e instanceof servico.ErroConferencia) return res.status(e.status).json({ codigo: e.codigo, message: e.message, mensagem: e.message, ...e.dados });
-			console.error('Conferência (SAX Separação):', e);
+			console.error('Conferência (MaestriaTech Separação):', e);
 			return res.status(500).json({ codigo: 'erro', message: 'Não foi possível concluir a operação agora. Tente de novo ou fale com o suporte.' });
 		});
 }

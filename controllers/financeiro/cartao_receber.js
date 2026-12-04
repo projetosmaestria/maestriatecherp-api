@@ -154,7 +154,7 @@ module.exports.read = async function (req, res) {
   }
 };
 
-const GRAVACAO_FECHADA = 'Os recebíveis de cartão são lançados na baixa do recebimento (Financeiro > Recebimentos > Baixar) e baixados pela conciliação de cartões; a alteração e a exclusão são feitas no SAX desktop.';
+const GRAVACAO_FECHADA = 'Os recebíveis de cartão são lançados na baixa do recebimento (Financeiro > Recebimentos > Baixar) e baixados pela conciliação de cartões; a alteração e a exclusão são feitas no MaestriaTech desktop.';
 
 /*
  * Gravação fechada: recebíveis de cartão (financeiro.cartao_mvtos) só são gravados pela baixa de títulos a receber (serviço único services/financeiro/baixa/,

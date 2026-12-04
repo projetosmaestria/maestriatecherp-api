@@ -10,7 +10,7 @@ const servidorTeste = require('./empresa_servidor_teste');
  * a Xkey tem prioridade, para não esconder o url_node de cliente com servidor próprio.
  */
 
-const URL_PADRAO = 'https://app.xkeysti.com.br/v2/saxweb_app/banco';
+const URL_PADRAO = 'https://app.maestriatech.com.br/saxweb_app/banco';
 const CACHE_MS = 10 * 60 * 1000;
 const CACHE_NEGATIVO_MS = 60 * 1000;
 const cache = new Map();
@@ -132,14 +132,14 @@ function lerResposta(json) {
 async function consultarXkey(cnpj) {
     let resposta;
     try {
-        resposta = await fetch(process.env.XKEY_EMPRESA_URL || URL_PADRAO, {
+        resposta = await fetch(process.env.MAESTRIA_EMPRESA_URL || process.env.XKEY_EMPRESA_URL || URL_PADRAO, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
             body: JSON.stringify({ cnpj }),
             timeout: 10000,
         });
     } catch (erro) {
-        console.error('[Empresa] Falha ao consultar a Xkey:', erro.message);
+        console.error('[Empresa] Falha ao consultar a MaestriaTech:', erro.message);
         throw new ErroEmpresa('Não foi possível consultar a empresa agora. Tente novamente em instantes.', 503);
     }
     let json = null;
@@ -184,7 +184,7 @@ async function consultarNoServidorDeTeste(cnpj) {
     try {
         dados = await consultarXkey(cnpj);
     } catch (erro) {
-        console.warn(`[Empresa] Xkey não respondeu o CNPJ ${cnpj} (${erro.message}); procurando no servidor de teste`);
+        console.warn(`[Empresa] MaestriaTech não respondeu o CNPJ ${cnpj} (${erro.message}); procurando no servidor de teste`);
     }
     const prefixo = await servidorTeste.localizarPrefixo(cnpj, dados && dados.prefixo);
     if (!prefixo) {
@@ -192,7 +192,7 @@ async function consultarNoServidorDeTeste(cnpj) {
         throw new ErroEmpresa(`O banco "${dados.prefixo}" desta empresa não existe no servidor de teste (${process.env.DB_LOCAL_HOST}) e o CNPJ não está nas filiais de nenhum banco dele.`, 404);
     }
     if (dados && prefixo === dados.prefixo) return dados;
-    console.info(`[Empresa] Servidor de teste: CNPJ ${cnpj} no banco ${prefixo} (Xkey: ${dados ? dados.prefixo : 'sem cadastro'})`);
+    console.info(`[Empresa] Servidor de teste: CNPJ ${cnpj} no banco ${prefixo} (MaestriaTech: ${dados ? dados.prefixo : 'sem cadastro'})`);
     return { ...(dados || {}), prefixo, ip: null, urlApi: null };
 }
 

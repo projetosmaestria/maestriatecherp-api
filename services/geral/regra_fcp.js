@@ -36,7 +36,7 @@ class ErroRegraFcp extends Error {
 	}
 }
 
-const SEM_TABELA = 'O banco desta empresa não tem o cadastro de regras de FCP. Atualize o banco pelo SAX desktop e tente de novo.';
+const SEM_TABELA = 'O banco desta empresa não tem o cadastro de regras de FCP. Atualize o banco pelo MaestriaTech desktop e tente de novo.';
 const TABELA_AUSENTE = ['ER_NO_SUCH_TABLE', 'ER_BAD_FIELD_ERROR', 'ER_BAD_DB_ERROR'];
 const PRINCIPAL = () => bancoEmpresa.banco('principal');
 

@@ -294,7 +294,7 @@ async function trocarVendedorDaRede(req, codigo, rede, vendedor) {
 		for (const o of lista) {
 			await publico.query('UPDATE cad_clie SET VENDEDOR = :vendedor, DATA_RECAD = :hoje WHERE CODIGO = :c', { replacements: { vendedor, hoje, c: o.codigo }, transaction });
 			await registrar(req, o.codigo, o.vendedor, vendedor, { transaction,
-				observacao: `VENDEDOR ${Number(o.vendedor) || 0} ALTERADO PARA O VENDEDOR ${Number(vendedor) || 0} JUNTO COM O CLIENTE ${codigo} DA MESMA REDE/GRUPO (SAX WEB)` });
+				observacao: `VENDEDOR ${Number(o.vendedor) || 0} ALTERADO PARA O VENDEDOR ${Number(vendedor) || 0} JUNTO COM O CLIENTE ${codigo} DA MESMA REDE/GRUPO (MaestriaTech)` });
 		}
 		return lista;
 	});

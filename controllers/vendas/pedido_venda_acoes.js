@@ -615,7 +615,7 @@ module.exports.alterarVendedor = async function (req, res) {
 			if (atual === novo) return { status: 200, igual: true, r };
 			const [conflito] = await consultar(`SELECT 1 x FROM ${PRI()}.vend_orca WHERE ORCAMENTO = :codigo AND VENDEDOR = :novo`, { codigo: r.codigo, novo }, transaction);
 			if (conflito) {
-				return { status: 409, message: `O vendedor ${novo} - ${vend.nome} já está na lista de vendedores deste registro. Ajuste a lista de vendedores no SAX desktop antes de trocar o vendedor principal.` };
+				return { status: 409, message: `O vendedor ${novo} - ${vend.nome} já está na lista de vendedores deste registro. Ajuste a lista de vendedores no MaestriaTech desktop antes de trocar o vendedor principal.` };
 			}
 			antes = r;
 			await executar(`UPDATE ${PRI()}.cad_orca SET VENDEDOR = :novo WHERE CODIGO = :codigo AND VENDEDOR = :atual`, { novo, codigo: r.codigo, atual }, transaction);

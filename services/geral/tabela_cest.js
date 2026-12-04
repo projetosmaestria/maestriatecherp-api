@@ -33,7 +33,7 @@ class ErroTabelaCest extends Error {
 	}
 }
 
-const SEM_TABELA = 'O banco desta empresa não tem a tabela CEST. Atualize o banco pelo SAX desktop e tente de novo.';
+const SEM_TABELA = 'O banco desta empresa não tem a tabela CEST. Atualize o banco pelo MaestriaTech desktop e tente de novo.';
 const ORDENACOES = { codigo: 'c.CODIGO', cest: 'c.CEST', ncm: 'c.NCM', descricao: 'c.DESCRICAO' };
 const PRODUTOS = filtros.PRODUTOS;
 

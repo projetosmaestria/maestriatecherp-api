@@ -35,7 +35,7 @@ async function lerEstrutura(tr) {
 			OR (TABLE_NAME = 'importacao_planilha_servicos' AND COLUMN_NAME = 'ID_LOTE_PED'))`, { pri: semCrase(PRI()) }, tr);
 	const de = (tabela) => new Set(linhas.filter((l) => l.tabela === tabela).map((l) => l.coluna));
 	const lote = de('lotes_ped');
-	if (!lote.size) throw regras.erro(422, 'Este banco ainda não tem os lotes de pedidos. Atualize o SAX desktop e abra a tela de novo.');
+	if (!lote.size) throw regras.erro(422, 'Este banco ainda não tem os lotes de pedidos. Atualize o MaestriaTech desktop e abra a tela de novo.');
 	return {
 		colunas: lote, filtros: lote.has('FILTRO_ORCAPED'), confirmacao: de('confirmacao_lote_pedido').size > 0,
 		volumes: de('lote_separacao_volumes').size > 0, wms: de('amz_endereco_lotes_ped').size > 0, planilha: de('importacao_planilha_servicos').size > 0,
