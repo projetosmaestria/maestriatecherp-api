@@ -532,6 +532,10 @@ const TELAS = {
 		const c = require('../../services/financeiro/cheque_emitido/catalogo');
 		return { nome: 'Cheques emitidos', campos: c.campos(), permitido: async () => () => true };
 	},
+	cartoes_recebidos: () => {
+		const c = require('../../services/financeiro/cartoes_recebidos/catalogo');
+		return { nome: 'Cartões recebidos', campos: c.campos(), permitido: async () => () => true };
+	},
 	padronizados: () => {
 		const c = require('../../services/vendas/padronizado/catalogo');
 		return { nome: 'Padronizados', campos: c.campos(), permitido: async () => () => true };

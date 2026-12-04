@@ -155,6 +155,7 @@ module.exports = function (app) {
     app.use('/lancamento_conta_corrente', require('./routes/financeiro/lancamento_conta_corrente.js'));
     app.use('/cheque_receber', require('./routes/financeiro/cheque_receber.js'));
     app.use('/cartao_receber', require('./routes/financeiro/cartao_receber.js'));
+    app.use('/cartoes_recebidos', require('./routes/financeiro/cartoes_recebidos'));
     app.use('/cartoes', require('./routes/financeiro/cartoes.js'));
     app.use('/contas_movimento', require('./routes/financeiro/contas_movimento.js'));
     app.use('/conciliacao_cartao', require('./routes/financeiro/conciliacao_cartao.js'));
