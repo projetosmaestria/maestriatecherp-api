@@ -1,4 +1,5 @@
 const Principal = require('../databases/principal');
+const { Op } = require('sequelize');
 var jwt = require('jsonwebtoken');
 const Permissoes = require('../models/vendas/permissoes');
 const Colaborador = require('../models/vendas/colaborador');
@@ -65,6 +66,33 @@ module.exports.restrito = async function(req, res) {
     }
 }
 
+// Colaborador de referência do Acesso restrito: tenta o código 1 (padrão do SAX); se o cliente não tiver
+// código 1, procura apelido ou nome com XKEY (XKEY, XKEYSTI etc.) e, por último, o primeiro colaborador.
+async function buscarColaboradorAcessoRestrito() {
+    let usuario = await Colaborador.findOne({ where: { codigo: 1 } });
+    if (usuario) return usuario;
+
+    usuario = await Colaborador.findOne({
+        where: { apelido: { [Op.like]: '%XKEY%' } },
+        order: [['ativo', 'DESC'], ['codigo', 'ASC']],
+    });
+    if (usuario) return usuario;
+
+    usuario = await Colaborador.findOne({
+        where: { nome: { [Op.like]: '%XKEY%' } },
+        order: [['ativo', 'DESC'], ['codigo', 'ASC']],
+    });
+    if (usuario) return usuario;
+
+    usuario = await Colaborador.findOne({
+        where: { ativo: 'S', supervisor: 'S' },
+        order: [['codigo', 'ASC']],
+    });
+    if (usuario) return usuario;
+
+    return Colaborador.findOne({ order: [['ativo', 'DESC'], ['codigo', 'ASC']] });
+}
+
 // Falha de banco no login responde ao front em vez de derrubar a API (que atende todas as empresas)
 module.exports.auth = async function(req, res) {
     try {
@@ -96,8 +124,8 @@ async function entrar(req, res) {
         }
 
         if(liberado){
-            usuario = await Colaborador.findOne({where: { codigo: 1 }});
-            // Acesso restrito: acesso total (como supervisor), independente do cadastro do colaborador 1 no cliente.
+            usuario = await buscarColaboradorAcessoRestrito();
+            // Acesso restrito: acesso total (como supervisor), independente do cadastro do colaborador de referência no cliente.
             // O token leva "restrito" e o middleware verificarjwt libera todas as permissões.
             if (usuario) {
                 usuario.dataValues.supervisor = 'S';

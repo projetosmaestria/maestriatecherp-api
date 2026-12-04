@@ -126,4 +126,38 @@ describe('Acesso restrito com CNPJ (POST /auth, modo admin): a mesma conferênci
         expect(corpo).toMatchObject({ auth: true, usuario: { codigo: 1, supervisor: 'S', restrito: true }, empresa: { cnpj: empresa.cnpj } });
         expect(typeof corpo.token).toBe('string');
     });
+
+    test('sem colaborador 1, busca apelido com XKEY (ex.: XKEYSTI) e entra como restrito e supervisor', async () => {
+        fetch.mockResolvedValue(respostaXkey(200, { login: 'success', empresas: [] }));
+        buscarColaborador
+            .mockResolvedValueOnce(null) // codigo = 1 não existe
+            .mockResolvedValueOnce({
+                codigo: 12, pag_inicial: 0,
+                dataValues: { codigo: 12, nome: 'XKEY SOLUÇÕES', apelido: 'XKEYSTI', supervisor: 'N', senha: 'hash' },
+            });
+        const res = respostaExpress();
+        await auth.auth({ empresa, body: { modo: 'admin', usuario: 'suporte@xkeysti.com.br', senha: 'certa' } }, res);
+        expect(buscarColaborador).toHaveBeenCalledTimes(2);
+        expect(buscarColaborador.mock.calls[0][0]).toEqual({ where: { codigo: 1 } });
+        expect(buscarColaborador.mock.calls[1][0]).toMatchObject({ order: [['ativo', 'DESC'], ['codigo', 'ASC']] });
+        const corpo = res.json.mock.calls[0][0];
+        expect(corpo).toMatchObject({ auth: true, usuario: { codigo: 12, apelido: 'XKEYSTI', supervisor: 'S', restrito: true } });
+    });
+
+    test('sem colaborador 1 e sem XKEY, cai no primeiro supervisor ativo', async () => {
+        fetch.mockResolvedValue(respostaXkey(200, { login: 'success', empresas: [] }));
+        buscarColaborador
+            .mockResolvedValueOnce(null) // codigo = 1
+            .mockResolvedValueOnce(null) // apelido LIKE '%XKEY%'
+            .mockResolvedValueOnce(null) // nome LIKE '%XKEY%'
+            .mockResolvedValueOnce({
+                codigo: 2, pag_inicial: 0,
+                dataValues: { codigo: 2, nome: 'SEBASTIÃO', apelido: 'SEBASTIÃO', supervisor: 'S', senha: 'hash' },
+            });
+        const res = respostaExpress();
+        await auth.auth({ empresa, body: { modo: 'admin', usuario: 'suporte@xkeysti.com.br', senha: 'certa' } }, res);
+        expect(buscarColaborador).toHaveBeenCalledTimes(4);
+        const corpo = res.json.mock.calls[0][0];
+        expect(corpo).toMatchObject({ auth: true, usuario: { codigo: 2, supervisor: 'S', restrito: true } });
+    });
 });
