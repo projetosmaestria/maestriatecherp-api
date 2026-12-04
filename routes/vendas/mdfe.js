@@ -2,6 +2,7 @@ var express = require('express');
 var router = express.Router();
 var verificarjwt = require("../../middlewares/verificarjwt");
 var mdfe = require("../../controllers/vendas/mdfe");
+var cadastro = require("../../controllers/vendas/mdfe_cadastro");
 
 /* GET MDF-e (consulta) */
 router.get('/', verificarjwt, (req, res) => {
@@ -39,6 +40,72 @@ router.get('/opcoes', verificarjwt, (req, res) => {
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
     /* #swagger.description = `Empresas do usuário, séries de MDF-e (modelo 58), transações usadas em MDF-e e situações.` */
     mdfe.opcoes(req, res);
+});
+
+/* Cadastro (incluir/alterar): leituras do formulário. Exigem a 033.01 (403 com o caminho). */
+router.get('/cadastro/opcoes', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Vendas'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Listas do cadastro de MDF-e (emitente, transportador, modal, carroceria, rodado, eixos, tipo de carga...), empresas liberadas ao usuário e o vendedor padrão (parâmetro VENDEDOR_PRINC).` */
+    cadastro.opcoes(req, res);
+});
+
+router.get('/cadastro/empresa/:filial', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Vendas'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Transações de MDF-e (tipo H, ativas, liberadas ao vendedor) com as séries modelo 58 de cada uma (numeração, próximo número e dados adicionais), RNTRC e UF/cidade da empresa. ?transacao= mantém a transação já gravada na lista.` */
+    cadastro.empresa(req, res);
+});
+
+router.get('/cadastro/municipios', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Vendas'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Cidades da UF (código IBGE e nome). <code>GET /mdfe/cadastro/municipios?uf=PR</code>` */
+    cadastro.municipios(req, res);
+});
+
+router.get('/cadastro/documento', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Vendas'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `NF-e (faturamento) ou CT-e próprio para referenciar no MDF-e, com chave, valor, peso e produto: mesma matriz/filial da empresa, não cancelado e com chave; 422 com o motivo. <code>?filial=1&tipo=NFE&codigo=123</code>` */
+    cadastro.documento(req, res);
+});
+
+router.get('/cadastro/veiculo/:codigo', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Vendas'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Dados do veículo (cadastro de veículos) para a tração e para o reboque, com o proprietário. ?filial= compara o proprietário com a empresa.` */
+    cadastro.veiculo(req, res);
+});
+
+router.get('/cadastro/condutor/:codigo', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Vendas'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Nome e CPF do colaborador escolhido como condutor.` */
+    cadastro.condutor(req, res);
+});
+
+router.get('/:id/edicao', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Vendas'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `MDF-e no formato do formulário de alteração; <code>editavel</code> diz se ainda pode ser alterado (não transmitido ou rejeitado, sem protocolo).` */
+    cadastro.edicao(req, res);
+});
+
+/* POST MDF-e */
+router.post('/', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Vendas'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Inclui o MDF-e (não transmite: a transmissão continua no SAX desktop). Numera pela série (automática, sugerida ou informada). Exige 033.01; 422 com todos os campos a corrigir em <code>erros</code>; 409 com número já usado na série.` */
+    cadastro.create(req, res);
+});
+
+/* PUT MDF-e */
+router.put('/:id', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Vendas'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Altera o MDF-e não transmitido ou rejeitado, sem protocolo (409 nos demais). Empresa e série não mudam. Exige 033.01.` */
+    cadastro.update(req, res);
 });
 
 /* GET XML do MDF-e */

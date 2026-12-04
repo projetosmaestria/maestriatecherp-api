@@ -371,3 +371,44 @@ describe('linha cujo título já foi baixado e conciliado fora da conciliação 
 		expect([...pares.entries()]).toEqual([[5, 20]]);
 	});
 });
+
+describe('linha ligada a lançamentos já conciliados somados por título (baixa + juros, vários títulos)', () => {
+	const { parearPorTitulo } = require('../../services/financeiro/conciliacao/sugestao');
+	const mv = (id, valor, dc = '2026-12-01', tipo = 'C') => ({ id, tipo, data: dc, data_conciliacao: dc, valor: String(valor) });
+	const v = (mvId, titulo, data = '2026-12-01') => ({ mv: mvId, titulo, data });
+	test('caso do cliente: 2 títulos com juros (4 lançamentos) numa linha de cobrança', () => {
+		const pares = parearPorTitulo(
+			[{ codigo: 2553, tipo: 'C', data: '2026-12-01', valor: 869.36 }],
+			[mv(261764, 68.48), mv(261765, 490), mv(261766, 13.86), mv(261767, 297.02), mv(261768, 100)],
+			[v(261764, 'R193894'), v(261765, 'R193894'), v(261766, 'R196128'), v(261767, 'R196128'), v(261768, 'R1')],
+		);
+		expect([...pares.entries()]).toEqual([[2553, [261764, 261765, 261766, 261767]]]);
+	});
+	test('um título só: baixa + juros, até 3 dias da linha', () => {
+		const pares = parearPorTitulo([{ codigo: 1, tipo: 'C', data: '2026-12-03', valor: 110 }], [mv(1, 100), mv(2, 10)], [v(1, 'R9'), v(2, 'R9')]);
+		expect([...pares.entries()]).toEqual([[1, [1, 2]]]);
+	});
+	test('títulos conciliados em dias diferentes não se juntam', () => {
+		const pares = parearPorTitulo([{ codigo: 1, tipo: 'C', data: '2026-12-02', valor: 150 }],
+			[mv(1, 100, '2026-12-01'), mv(2, 50, '2026-12-02')], [v(1, 'R1'), v(2, 'R2')]);
+		expect(pares.size).toBe(0);
+	});
+	test('duas combinações possíveis: a linha fica como está', () => {
+		const pares = parearPorTitulo([{ codigo: 1, tipo: 'C', data: '2026-12-01', valor: 150 }],
+			[mv(1, 100), mv(2, 50), mv(3, 50)], [v(1, 'R1'), v(2, 'R2'), v(3, 'R3')]);
+		expect(pares.size).toBe(0);
+	});
+	test('título com lançamento ainda não conciliado (fora da lista) não entra', () => {
+		const pares = parearPorTitulo([{ codigo: 1, tipo: 'C', data: '2026-12-01', valor: 110 }], [mv(1, 100)], [v(1, 'R1'), v(2, 'R1')]);
+		expect(pares.size).toBe(0);
+	});
+	test('lançamento sem título não entra e cada grupo serve a uma linha só', () => {
+		const linhas = [{ codigo: 1, tipo: 'C', data: '2026-12-01', valor: 110 }, { codigo: 2, tipo: 'C', data: '2026-12-01', valor: 110 }];
+		const pares = parearPorTitulo(linhas, [mv(1, 100), mv(2, 10), mv(3, 110)], [v(1, 'R1'), v(2, 'R1')]);
+		expect([...pares.entries()]).toEqual([[1, [1, 2]]]);
+	});
+	test('saída só com grupos de saída', () => {
+		const pares = parearPorTitulo([{ codigo: 1, tipo: 'D', data: '2026-12-01', valor: 110 }], [mv(1, 100), mv(2, 10)], [v(1, 'P1'), v(2, 'P1')]);
+		expect(pares.size).toBe(0);
+	});
+});

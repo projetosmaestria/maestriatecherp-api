@@ -12,6 +12,7 @@ const acesso = require('../../services/financeiro/conciliacao/acesso');
 const conciliacao = require('../../services/financeiro/conciliacao');
 const extrato = require('../../services/financeiro/conciliacao/extrato');
 const listagem = require('../../services/financeiro/conciliacao/listagem');
+const resumo = require('../../services/financeiro/conciliacao/resumo');
 const sugestao = require('../../services/financeiro/conciliacao/sugestao');
 const regras = require('../../services/financeiro/conciliacao/regras');
 const saldos = require('../../services/financeiro/conciliacao/saldos');
@@ -176,6 +177,32 @@ module.exports.lancamento = rota('120.01', 'carregar o lançamento', async (req,
 	res.json({ ...mv, conta });
 });
 
+/**
+ * Prévia do lançamento (painel lateral): mesma permissão da tela (120.01); títulos e origem só com 120.08 / 120.09 —
+ * sem elas o bloco volta bloqueado, com a mensagem do caminho da permissão.
+ */
+module.exports.resumoLancamento = rota('120.01', 'carregar a prévia do lançamento', async (req, res) => {
+	const [mv] = await b.consultar(`SELECT CONTA AS conta FROM ${b.FIN()}.mv_conta WHERE CODIGO = :id`, { id: Number(req.params.id) || 0 });
+	if (!mv) return res.status(404).json({ message: 'Lançamento não encontrado (pode ter sido excluído).' });
+	const conta = await contaDaRequisicao(req, mv.conta);
+	const aviso = async (codigo) => ((await helper.verificarPermissao(codigo, req.userId)) ? '' : avisoPermissao(codigo));
+	const permissoes = { detalhes: await aviso('120.08'), origem: await aviso('120.09') };
+	const r = await resumo.lancamento(await contexto(req), conta, Number(req.params.id), permissoes);
+	if (!r) return res.status(404).json({ message: 'Lançamento não encontrado nesta conta.' });
+	res.json(r);
+});
+
+/** Prévia da linha do extrato: a linha, a importação de onde veio e, nas pendentes, outros pares com o mesmo valor. */
+module.exports.resumoLinha = rota('120.01', 'carregar a prévia da linha', async (req, res) => {
+	const [x] = await b.consultar(`SELECT COALESCE(l.CT_MOVTO_ID, tb.CT_MOVTO_ID) AS conta FROM ${b.PUB()}.cad_extratobanco_linhas l
+		LEFT JOIN ${b.PUB()}.cad_extratobanco_tabela tb ON tb.CODIGO = l.CAD_EXTRATOBANCO_ID WHERE l.CODIGO = :id`, { id: Number(req.params.id) || 0 });
+	if (!x) return res.status(404).json({ message: 'Linha do extrato não encontrada.' });
+	const conta = await contaDaRequisicao(req, x.conta);
+	const r = await resumo.linha(conta, Number(req.params.id), await filiais.condicao(req, 't.FILIAL'));
+	if (!r) return res.status(404).json({ message: 'Linha não encontrada nesta conta.' });
+	res.json(r);
+});
+
 /** Importação do OFX: multipart (campo arquivo/file/ofx + conta) ou JSON { conteudo, arquivo, conta }. */
 module.exports.importarOfx = rota('120.02', 'importar o arquivo OFX', async (req, res) => {
 	const lerCorpo = () => new Promise((resolve, reject) => {
@@ -313,12 +340,25 @@ module.exports.titulos = rota('120.01', 'buscar os títulos', async (req, res) =
 	res.json({ total: Number(tot.total) || 0, data: data.map((x) => ({ ...x, valor: r2(x, 'valor'), valor_titulo: r2(x, 'valor_titulo'), desconto: r2(x, 'desconto'), juros: r2(x, 'juros'), multa: r2(x, 'multa'), acrescimo: r2(x, 'acrescimo'), tipo })) });
 });
 
-/** Lançamentos não conciliados da conta (para escolher como sugestão da linha). */
+/**
+ * Lançamentos não conciliados da conta (para escolher como sugestão da linha). Com `conciliados=1`, também os já conciliados
+ * (no desktop ou na aba Lançamentos) que não estão ligados a nenhuma linha do extrato, para ligar a linha a eles sem mexer
+ * na conciliação (ex.: um crédito do banco que no SAX foi baixado em vários lançamentos, título + juros de cada título).
+ * `referencia` (AAAA-MM-DD, a data da linha): os mais próximos dessa data vêm primeiro.
+ */
 module.exports.lancamentosAbertos = rota('120.01', 'buscar os lançamentos', async (req, res) => {
 	const conta = await contaDaRequisicao(req, req.query.conta);
 	const texto = String(req.query.texto || '').trim();
 	const repl = { conta: conta.codigo, limite: Math.min(Number(req.query.limit) || 30, 100), offset: Math.max(Number(req.query.offset) || 0, 0) };
 	let filtro = '';
+	let situacao = "IFNULL(CONCILIADO, 'N') <> 'S'";
+	if (String(req.query.conciliados) === '1') {
+		const ligados = await b.consultar(`SELECT MV_CONTA_ID AS mv FROM ${b.PUB()}.cad_extratobanco_linhas WHERE CT_MOVTO_ID = :conta AND IFNULL(MV_CONTA_ID, '') <> ''`, { conta: conta.codigo });
+		repl.ligados = [0, ...new Set(ligados.flatMap((v) => String(v.mv).split(/[;,\s]+/).map(Number).filter((n) => n > 0)))];
+		situacao = `(${situacao} OR (CONCILIADO = 'S' AND CODIGO NOT IN (:ligados)))`;
+	}
+	const referencia = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.referencia || '')) && b.dataValida(String(req.query.referencia)) ? String(req.query.referencia) : null;
+	if (referencia) repl.referencia = referencia;
 	if (req.query.tipo === 'C' || req.query.tipo === 'D') { filtro += ' AND CREDITO_DEBITO = :tipo'; repl.tipo = req.query.tipo; }
 	if (texto) {
 		const valor = listagem.valorDaBusca(texto);
@@ -328,11 +368,15 @@ module.exports.lancamentosAbertos = rota('120.01', 'buscar os lançamentos', asy
 		if (valor !== null) repl.valor = valor;
 	}
 	filtro += periodo(req.query, 'DATA_MVTO', repl);
-	const base = `FROM ${b.FIN()}.mv_conta WHERE CONTA = :conta AND IFNULL(CONCILIADO, 'N') <> 'S' ${filtro}`;
+	const base = `FROM ${b.FIN()}.mv_conta WHERE CONTA = :conta AND ${situacao} ${filtro}`;
 	const [tot] = await b.consultar(`SELECT COUNT(*) AS total ${base}`, repl);
-	const data = await b.consultar(`SELECT CODIGO AS id, DATE_FORMAT(DATA_MVTO, '%Y-%m-%d') AS data, CREDITO_DEBITO AS tipo, VALOR AS valor, CONVERT(HISTORICO USING utf8) AS historico
-		${base} ORDER BY DATA_MVTO DESC, CODIGO DESC LIMIT :offset, :limite`, repl);
-	res.json({ total: Number(tot.total) || 0, data });
+	const ordem = referencia
+		? 'ABS(DATEDIFF(IF(CONCILIADO = \'S\' AND DATA_CONCILIACAO > \'1900-01-01\', DATA_CONCILIACAO, DATA_MVTO), :referencia)), DATA_MVTO DESC, CODIGO DESC'
+		: 'DATA_MVTO DESC, CODIGO DESC';
+	const data = await b.consultar(`SELECT CODIGO AS id, DATE_FORMAT(DATA_MVTO, '%Y-%m-%d') AS data, CREDITO_DEBITO AS tipo, VALOR AS valor, CONVERT(HISTORICO USING utf8) AS historico,
+		IF(CONCILIADO = 'S', 'S', 'N') AS conciliado, IF(CONCILIADO = 'S' AND DATA_CONCILIACAO > '1900-01-01', DATE_FORMAT(DATA_CONCILIACAO, '%Y-%m-%d'), NULL) AS data_conciliacao
+		${base} ORDER BY ${ordem} LIMIT :offset, :limite`, repl);
+	res.json({ total: Number(tot.total) || 0, data: data.map((x) => ({ ...x, valor: b.r2(x.valor) })) });
 });
 
 module.exports.conciliarLancamentos = rota('120.06', 'conciliar os lançamentos', async (req, res) => {

@@ -1,0 +1,9 @@
+{
+  "titulo": "Conciliação marketplace: conciliar devolução",
+  "descricao": "Venda do Mercado Livre devolvida ou cancelada (mediação, reembolso ao comprador), com líquido zero no Mercado Pago, agora pode ser conciliada.\n\nO botão \"Conciliar devolução\" lança na conta do Mercado Pago as mesmas linhas do extrato: a liberação da venda, o reembolso da tarifa e do frete e o débito da devolução ao comprador. Como elas se anulam, o saldo da conta não muda, mas a operação fica registrada e ligada ao pedido do SAX. Nenhum título é baixado: se o pedido foi faturado e o título está em aberto, a tela avisa para fazer a devolução ou o cancelamento no SAX.\n\nOnde fica: módulo Financeiro, menu Conciliação marketplace, na prévia da venda \"Devolvida\" ou na barra das vendas selecionadas. O estorno do lote desfaz os lançamentos.",
+  "modulo": 3,
+  "data_inicio": "2026-12-03",
+  "data_fim": "2027-01-02",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-conciliacao-marketplace/",
+  "imagens": ["1.png", "2.png"]
+}

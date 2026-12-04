@@ -59,6 +59,8 @@ const CADASTROS = [
 	['setor', 'setores', 'principal', 'SETOR', 'CODIGO', { nome: 'NOME' }],
 	['tabela', 'tab_precos', 'publico', 'TABELA_PRECO_ID', 'CODIGO', { descricao: 'DESCRICAO' }],
 	['centro_custo', 'centro_custo', 'principal', 'DEPART', 'CODIGO', { nome: 'NOME' }],
+	['projeto', 'projeto', 'publico', 'ID_PROJETO', 'ID_PROJETO', { descricao: 'DESCRICAO' }],
+	['atividade', 'projeto_atividades', 'publico', 'ID_ATIVIDADE', 'ID_ATIVIDADE', { descricao: 'DESCRICAO', projeto: 'LIG_ID_PROJETO' }],
 	['tipo_pedido', 'tipos_pedidos', 'publico', 'TIPO_PEDIDO', 'CODIGO', { tipo: 'TIPO' }],
 	['serie', 'series', 'principal', 'SERIE', 'CODIGO', { nome: 'NOME' }],
 	['transportadora', 'cad_forn', 'publico', 'TRANSPORTADORA', 'CODIGO', { nome_fantasia: 'NOME_FANTASIA', razao_social: 'RAZAO_SOCIAL' }],

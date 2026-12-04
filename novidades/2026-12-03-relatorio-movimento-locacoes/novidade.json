@@ -1,0 +1,9 @@
+{
+  "titulo": "Relatório do movimento das locações na ordem de aluguel",
+  "descricao": "Agora dá para imprimir no SAX Web o relatório do movimento das locações de uma ordem de faturamento de aluguel, o mesmo do SAX desktop: os lançamentos de cada locação (aluguel, desconto, extras, faturamento de loja, I.R. e taxa), o título gerado e os totais.\nEscolha a ordem de impressão (imóvel, locatário ou proprietário), o subtotal por proprietário, o histórico de observação e a taxa administrativa, e filtre só o 13º, só as locações com imposto de renda, um locatário, um proprietário ou um imóvel.\nOnde fica: Imobiliária > Ordens de faturamento > Aluguéis > botão ▾ (Mais ações) da ordem > Relatórios > Movimento das locações (PDF).",
+  "modulo": 8,
+  "data_inicio": "2026-12-03",
+  "data_fim": "2027-01-02",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-ordens-de-faturamento-de-aluguel/",
+  "imagens": ["1.png", "2.png"]
+}

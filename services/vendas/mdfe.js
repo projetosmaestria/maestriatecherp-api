@@ -39,6 +39,7 @@ const FILHAS = [
 	{ tabela: 'cad_mdfe_ciot', coluna: 'codigo_mdfe' },
 	{ tabela: 'cad_mdfe_xml', coluna: 'codigo_mdfe' },
 	{ tabela: 'cad_mdfe_trajeto', coluna: 'codigo_mdfe' },
+	{ tabela: 'cad_mdfe_mun_descarga', coluna: 'CODIGO_MDFE' },
 	{ tabela: 'mdfe_seguros', coluna: 'CODIGO_MDFE' },
 	{ tabela: 'xml_mdfe', coluna: 'FATUR' },
 ];

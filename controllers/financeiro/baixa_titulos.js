@@ -20,10 +20,30 @@ const PERMISSOES = {
 	P: {
 		baixar: ['115.07', 'Pagamentos', '115 - Geral', 'Baixar'], estornar: ['115.08', 'Pagamentos', '115 - Geral', 'Estornar'],
 		semAprovacao: ['115.15', 'Pagamentos', '115 - Geral', 'Baixar pagamento sem aprovação'],
+		alterarData: ['115.14', 'Pagamentos', '115 - Geral', 'Alterar data na Baixa de Pagamento'],
+		recibo: ['115.12', 'Pagamentos', '115 - Geral', 'Emitir Recibo (baixados)'],
 	},
 };
+
+/** Texto do aviso de permissão (o mesmo do 403), para a tela mostrar no cadeado sem chamar a API. */
+function textoSemPermissao([codigo, grupo, item, funcao], acao) {
+	return `Você não tem permissão para ${acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; ${grupo} &gt; Lançamentos/baixas &gt; ${item} &gt; Marcar ${funcao} (${codigo})</small>`;
+}
 const NOMES = { R: { tabela: 'ct_receb', entidade: 'Conta a receber', titulo: 'título a receber' }, P: { tabela: 'ct_pagar', entidade: 'Conta a pagar', titulo: 'título a pagar' } };
-const ROTULOS = { data_pagamento: 'Data do pagamento', valor_pago: 'Valor pago', caixa: 'Caixa' };
+const ROTULOS = { data_pagamento: 'Data do pagamento', valor_pago: 'Valor pago', caixa: 'Caixa', valor: 'Valor' };
+const ROTULOS_ORIGINADOR = { ...ROTULOS, valor: 'Valor', desconto: 'Desconto', juros: 'Juros', parcial: 'Parcial', agrup_destino: 'Grupo do agrupamento' };
+
+/** Log dos originadores baixados junto com um título a pagar gerado por agrupamento/desmembramento. */
+async function auditarOriginadores(req, f, data) {
+	if (!f.agrupamento) return;
+	for (const o of f.agrupamento.originadores) {
+		await auditoria.registrar(req, {
+			tabela: 'ct_pagar', entidade: 'Conta a pagar', registroId: o.codigo, acao: 'A', antes: o.antes, depois: o.depois, rotulos: ROTULOS_ORIGINADOR,
+			descricao: `baixa proporcional pela baixa do título ${f.codigo} gerado por agrupamento/desmembramento${o.restante ? `; restante de ${baixa.banco.moeda(o.restante.valor)} no título ${o.restante.codigo}` : ''}`,
+		});
+		await auditoria.logDesktop(req, '5', `BAIXA AUTO. DE PGTO. AGRUP./DESMEM. - Cód.: ${o.codigo}; Documento: ${o.documento || o.codigo}; Valor Pago: ${baixa.banco.moeda(o.depois.valor_pago)}; Data do Pgto.: ${baixa.banco.dataBr(data)}`);
+	}
+}
 
 function semPermissao(res, [codigo, grupo, item, funcao], acao) {
 	return res.status(403).json({
@@ -66,7 +86,9 @@ module.exports.destino = async function (req, res) {
 
 /**
  * POST /baixa_titulos — { tipo: 'R'|'P', titulos: [{ codigo, desconto?, juros?, multa?, valor_pago? }], data?,
- * especie?: 'D' (dinheiro) | 'X' (Pix), conta? (sem caixa aberto), conta_pix? (Pix), historico? }.
+ * especie?: 'D' (dinheiro) | 'X' (Pix), conta? (sem caixa aberto), conta_pix? (Pix), historico?, conciliar? } e, nos
+ * pagamentos, valor? (entregue; padrão o total), troco?, antecipar?, parcial? e superior? (confirmações: 409 com
+ * { parcial: true, falta } ou { superior: true, sobra } enquanto não vierem).
  */
 module.exports.baixar = async function (req, res) {
 	try {
@@ -77,7 +99,8 @@ module.exports.baixar = async function (req, res) {
 		if (!(await helper.verificarPermissao(p.baixar[0], req.userId))) return semPermissao(res, p.baixar, `baixar ${tipo === 'R' ? 'recebimentos' : 'pagamentos'}`);
 		if (tipo === 'R') return await baixarRecebimento(req, res, d);
 		const pedido = baixa.normalizarPedido({
-			tipo, data: d.data, especie: d.especie || 'D', conta: d.conta, contaPix: d.conta_pix, historico: d.historico,
+			tipo, data: d.data, especie: d.especie || 'D', conta: d.conta, contaPix: d.conta_pix, historico: d.historico, conciliar: d.conciliar,
+			valor: d.valor, troco: d.troco, antecipar: d.antecipar, parcial: d.parcial, superior: d.superior,
 			titulos: (Array.isArray(d.titulos) ? d.titulos : []).map((x) => (typeof x === 'object' && x ? { ...x, codigo: helper.verificarDecodificarPk(x.codigo) } : { codigo: helper.verificarDecodificarPk(x) })),
 		});
 
@@ -109,7 +132,9 @@ module.exports.baixar = async function (req, res) {
 			}
 		}
 
-		const r = await baixa.baixar(pedido, { usuario: req.userId });
+		// Data diferente de hoje (sem caixa aberto) só com 115.14, como o desktop (BAIXAR_PAGAR.pas, dtDataPagtoChange)
+		const podeAlterarData = await helper.verificarPermissao(p.alterarData[0], req.userId);
+		const r = await baixa.baixar(pedido, { usuario: req.userId, podeAlterarData, avisoData: textoSemPermissao(p.alterarData, 'alterar a data na baixa de pagamento') });
 		const n = NOMES[tipo];
 		for (const f of r.titulos) {
 			await auditoria.registrar(req, {
@@ -117,11 +142,34 @@ module.exports.baixar = async function (req, res) {
 				descricao: `baixa ${r.destino.tipo === 'caixa' ? `no caixa ${r.destino.sessao}` : `na conta ${r.destino.conta_nome}`} (doc. ${f.documento || f.codigo})`,
 			});
 			await auditoria.logDesktop(req, '5', `BAIXA DE ${tipo === 'R' ? 'RECEBIMENTO' : 'PAGAMENTO'} - Documento: ${f.documento || f.codigo}; Valor Pago: ${baixa.banco.moeda(f.valor_pago)}; Data do Pgto.: ${baixa.banco.dataBr(r.data)}`);
+			await auditarOriginadores(req, f, r.data);
+			if (f.parcial) {
+				await auditoria.registrar(req, {
+					tabela: n.tabela, entidade: n.entidade, registroId: f.parcial.novo, acao: 'I', antes: null,
+					depois: { valor: f.parcial.restante, vencimento: f.parcial.vencimento }, rotulos: { valor: 'Valor', vencimento: 'Vencimento' },
+					descricao: `restante da baixa parcial do título ${f.codigo} (doc. ${f.documento || f.codigo})`,
+				});
+				await auditoria.logDesktop(req, '1', `PAGAMENTO - Cód.: ${f.parcial.novo}; Documento: ${f.documento || f.codigo}; Valor: ${baixa.banco.moeda(f.parcial.restante)} (restante da baixa parcial do Cód.: ${f.codigo})`);
+			}
 		}
+		for (const c of r.creditos || []) {
+			await auditoria.logDesktop(req, '3', `CRÉDITO DE FORNECEDOR - Cód.: ${c.id}; Fornecedor: ${c.fornecedor}; Valor: ${baixa.banco.moeda(c.valor)} - ${c.antecipado ? 'PAGAMENTO ANTECIPADO' : 'VALOR PAGO A MAIS'} NA BAIXA ${r.cod_baixa}`);
+		}
+		const extra = [
+			r.parcial ? `restante de R$ ${baixa.banco.moeda(baixa.banco.r2(r.total - r.pago))} em um título novo` : '',
+			r.credito_gerado > 0 ? `R$ ${baixa.banco.moeda(r.credito_gerado)} de crédito para o fornecedor` : '',
+			(r.creditos || []).some((c) => c.antecipado) ? 'pagamento antecipado lançado como crédito do fornecedor' : '',
+		].filter(Boolean);
 		res.status(201).json({
-			message: `${r.titulos.length > 1 ? `${r.titulos.length} títulos baixados` : 'Título baixado'} ${r.destino.tipo === 'caixa' ? `no caixa ${r.destino.caixa_nome}` : `na conta ${r.destino.conta_nome}`}.`,
+			message: `${r.titulos.length > 1 ? `${r.titulos.length} títulos baixados` : 'Título baixado'} ${r.destino.tipo === 'caixa' ? `no caixa ${r.destino.caixa_nome}` : `na conta ${r.destino.conta_nome}`}${extra.length ? `; ${extra.join('; ')}` : ''}.`,
 			cod_baixa: r.cod_baixa, destino: { ...r.destino, saldos: undefined },
-			titulos: r.titulos.map((f) => ({ codigo: helper.verificarCodificarPk(f.codigo), documento: f.documento, valor_pago: f.valor_pago, lancamento_caixa: f.lancamento_caixa || null, lancamento_conta: f.lancamento_conta || null })),
+			total: r.total, pago: r.pago, troco: r.troco, parcial: !!r.parcial, credito_gerado: r.credito_gerado || 0,
+			titulos: r.titulos.map((f) => ({
+				codigo: helper.verificarCodificarPk(f.codigo), documento: f.documento, valor_pago: f.valor_pago, lancamento_caixa: f.lancamento_caixa || null, lancamento_conta: f.lancamento_conta || null,
+				lancamentos_separados: f.lancamentos_separados || [],
+				restante: f.parcial ? { codigo: helper.verificarCodificarPk(f.parcial.novo), valor: f.parcial.restante, vencimento: f.parcial.vencimento } : null,
+				originadores: f.agrupamento ? f.agrupamento.originadores.map((o) => ({ codigo: helper.verificarCodificarPk(o.codigo), documento: o.documento, valor_pago: o.depois.valor_pago, restante: o.restante ? o.restante.valor : 0 })) : [],
+			})),
 		});
 	} catch (erro) {
 		return responderErro(res, erro, 'baixar os títulos');
@@ -144,6 +192,20 @@ module.exports.estornar = async function (req, res) {
 		if (tipo === 'R' && !acesso.permitido) return res.status(403).json({ message: 'Acesso negado aos recebimentos.' });
 		const bloqueio = await bloqueioDoTitulo(req, tipo, t, acesso);
 		if (bloqueio) return res.status(bloqueio.status).json({ message: bloqueio.message });
+		// Prévia para a confirmação: títulos originais do agrupamento que voltam a ficar em aberto junto
+		if (d.simular === true || d.simular === 'S') {
+			const grupo = Number(t.agrup_origem) > 0 && !(await baixa.grupoDeFaturaCartao(null, t.agrup_origem)) ? Number(t.agrup_origem) : 0;
+			const origs = grupo ? (await baixa.titulo.originadores(null, grupo, { tipo })).filter((o) => o.codigo !== t.codigo) : [];
+			// Créditos do fornecedor que o estorno desfaz (valor pago a mais e "Antecipar")
+			const vCredito = await baixa.creditoFornecedor.vinculos(null, [t.codigo]);
+			const antecipado = ((await baixa.dadosPagar(null, [t.codigo])).get(t.codigo) || {}).antecipado;
+			return res.json({
+				codigo: helper.verificarCodificarPk(t.codigo), documento: t.documento, agrupado_em: Number(t.agrup_destino) > 0,
+				creditos: vCredito.filter((v) => String(v.tipo || '').toUpperCase() === 'C').map((v) => ({ valor: baixa.banco.r2(v.valor) })),
+				antecipado: antecipado ? baixa.banco.r2(t.valor_pago) : 0,
+				originadores: origs.map((o) => ({ codigo: helper.verificarCodificarPk(o.codigo), documento: o.documento, valor: baixa.banco.r2(o.valor), valor_pago: baixa.banco.r2(o.valor_pago) })),
+			});
+		}
 
 		const r = await baixa.estornar({ tipo, codigo });
 		const n = NOMES[tipo];
@@ -152,7 +214,22 @@ module.exports.estornar = async function (req, res) {
 			descricao: `estorno da baixa (doc. ${r.documento || r.codigo})${r.sessoes.length ? `; saiu do caixa ${r.sessoes.join(', ')}` : ''}`,
 		});
 		await auditoria.logDesktop(req, '5', `ESTORNO DE BAIXA DE ${tipo === 'R' ? 'RECEBIMENTO' : 'PAGAMENTO'} - Cód.: ${r.codigo}; Documento: ${r.documento || r.codigo}`);
-		res.json({ message: 'Baixa estornada: o título voltou a ficar em aberto.', sessoes: r.sessoes, lancamentos_excluidos: r.lancamentos_excluidos });
+		for (const o of r.originadores || []) {
+			await auditoria.registrar(req, {
+				tabela: n.tabela, entidade: n.entidade, registroId: o.codigo, acao: 'A', antes: o.antes, depois: o.depois, rotulos: ROTULOS_ORIGINADOR,
+				descricao: `estorno da baixa do título ${r.codigo} gerado por agrupamento/desmembramento`,
+			});
+			await auditoria.logDesktop(req, '5', `ESTORNO DE PAGAMENTO - Cód.: ${o.codigo} - VIA ESTORNO DE PAGAMENTO - Cód.: ${r.codigo}; Documento: ${o.documento || o.codigo}`);
+		}
+		for (const c of r.creditos || []) {
+			await auditoria.logDesktop(req, '3', `CRÉDITO DE FORNECEDOR - Cód.: ${c.codigo}${c.excluido ? ' (excluído)' : ' (Estorno de crédito)'}; Fornecedor: ${c.fornecedor}; Valor: ${baixa.banco.moeda(c.valor)} - VIA ESTORNO DE PAGAMENTO - Cód.: ${r.codigo}`);
+		}
+		const qtd = (r.originadores || []).length;
+		const creditos = (r.creditos || []).length;
+		res.json({
+			message: `Baixa estornada: o título voltou a ficar em aberto${qtd ? `, junto com ${qtd === 1 ? 'o título original' : `os ${qtd} títulos originais`} do agrupamento` : ''}${creditos ? '; o crédito do fornecedor gerado pela baixa foi desfeito' : ''}.`,
+			sessoes: r.sessoes, lancamentos_excluidos: r.lancamentos_excluidos,
+		});
 	} catch (erro) {
 		return responderErro(res, erro, 'estornar a baixa');
 	}
@@ -162,6 +239,7 @@ module.exports.estornar = async function (req, res) {
 
 const receber = baixa.receber;
 const cartoesBaixa = require('../../services/financeiro/baixa/cartao');
+const jurosBaixa = require('../../services/financeiro/baixa/juros');
 const PERMISSOES_RECEBER = ['102.17', '102.22', '102.24', '102.25', '102.37'];
 const ROTULOS_RECEBER = { ...ROTULOS, desconto: 'Desconto', juros: 'Juros', multa: 'Multa', valor: 'Valor', parcial: 'Parcial', agrup_destino: 'Grupo do agrupamento' };
 const cod = (v) => helper.verificarCodificarPk(v);
@@ -207,6 +285,7 @@ async function titulosComAcesso(req, codigos) {
  */
 module.exports.preparar = async function (req, res) {
 	try {
+		if (tipoDe(req.query.tipo) === 'P') return await prepararPagamento(req, res);
 		if (!(await helper.verificarPermissao('102.08', req.userId))) return semPermissao(res, PERMISSOES.R.baixar, 'baixar recebimentos');
 		const codigos = [...new Set(String(req.query.codigos || '').split(',').map((c) => decod(c.trim())).filter((c) => c > 0))];
 		if (!codigos.length) return res.status(422).json({ message: 'Escolha ao menos um título.' });
@@ -239,6 +318,99 @@ module.exports.preparar = async function (req, res) {
 		return responderErro(res, erro, 'preparar a baixa');
 	}
 };
+
+/**
+ * GET /baixa_titulos/preparar?tipo=P&codigos=1,2&data=AAAA-MM-DD — janela de baixa de pagamentos (BAIXAR_PAGAR.pas):
+ * títulos com juros e multa calculados pelo tipo de pagamento para a data (os gravados no título valem quando há), dias
+ * de atraso, originadores (título gerado por agrupamento), o motivo de quem não pode ser baixado; destino (caixa aberto,
+ * com a data de abertura, que vira a data do pagamento, e o dinheiro do caixa); parâmetros (Conciliar, histórico de cada
+ * título, recibo ao concluir); permissões 115.14 e 115.12 com o aviso; contas liberadas e o histórico já preenchido.
+ */
+async function prepararPagamento(req, res) {
+	const p = PERMISSOES.P;
+	if (!(await helper.verificarPermissao(p.baixar[0], req.userId))) return semPermissao(res, p.baixar, 'baixar pagamentos');
+	const codigos = [...new Set(String(req.query.codigos || '').split(',').map((c) => decod(c.trim())).filter((c) => c > 0))];
+	if (!codigos.length) return res.status(422).json({ message: 'Escolha ao menos um título.' });
+	if (codigos.length > 100) return res.status(422).json({ message: 'Baixe até 100 títulos por vez.' });
+	const B = baixa.banco;
+	const lidos = [];
+	for (const c of codigos) {
+		const t = await baixa.titulo.ler(null, 'P', c);
+		if (!t) return res.status(404).json({ message: `Título a pagar ${cod(c)} não encontrado.` });
+		const bloqueio = await bloqueioDoTitulo(req, 'P', t, {});
+		if (bloqueio) return res.status(bloqueio.status).json({ message: bloqueio.message });
+		lidos.push(t);
+	}
+	const sessao = await baixa.caixa.abertaDoUsuario(null, req.userId);
+	const dataPedida = B.dataValida(req.query.data);
+	const data = (sessao && B.dataValida(sessao.data_abertura)) || dataPedida || B.agora().data;
+	const regras = await jurosBaixa.regras(null, lidos.map((t) => t.tipo_recebimento));
+	const params = await baixa.parametrosPagar(null, lidos.map((t) => t.filial));
+	const dados = await baixa.dadosPagar(null, codigos);
+	const alcada = require('../../services/financeiro/alcada/motor');
+	const [podeData, podeRecibo, podeSemAprovacao] = await Promise.all([p.alterarData, p.recibo, p.semAprovacao].map((x) => helper.verificarPermissao(x[0], req.userId)));
+	const titulos = [];
+	for (const t of lidos) {
+		const regra = regras.get(Number(t.tipo_recebimento)) || {};
+		const sug = jurosBaixa.sugestao(t, regra, data);
+		const ident = `O título ${t.codigo}${t.documento ? ` (doc. ${t.documento})` : ''}`;
+		let bloqueio = '';
+		if (t.baixado) bloqueio = `${ident} já está baixado.`;
+		else if (Number(t.agrup_destino) > 0) bloqueio = `${ident} foi agrupado ou desmembrado e não é baixado diretamente.`;
+		else {
+			const a = await alcada.bloqueioDoTitulo(t.codigo);
+			if (a) bloqueio = a.mensagem;
+			else if (t.liberado === 'N' && !podeSemAprovacao) bloqueio = `${ident} ainda não foi aprovado para pagamento (115.15 - Baixar pagamento sem aprovação).`;
+		}
+		const agrupado = Number(t.agrup_origem) > 0 && !(await baixa.grupoDeFaturaCartao(null, t.agrup_origem));
+		const origs = agrupado ? (await baixa.titulo.originadores(null, t.agrup_origem, { tipo: 'P' })).filter((o) => o.codigo !== t.codigo) : [];
+		titulos.push({
+			codigo: cod(t.codigo), documento: t.documento, filial: t.filial, fornecedor: cod(t.pessoa), vencimento: t.vencimento,
+			valor: B.r2(t.valor), desconto: B.r2(t.desconto), juros: sug.juros, multa: sug.multa, dias_atraso: sug.dias_atraso,
+			tipo_pagamento: t.tipo_recebimento, tipo_pagamento_nome: regra.nome || '', historico: (dados.get(t.codigo) || {}).historico || '',
+			separados: { juros: Number(regra.plano_juros) > 0, multa: Number(regra.plano_multa) > 0, desconto: Number(regra.plano_desconto) > 0 },
+			// "Antecipar" já marcado: pelo tipo de pagamento (USA_PAG_REC_ANTECIPADO) ou pelo título (BAIXAR_PAGAR.pas)
+			antecipado: String(regra.antecipado || '').toUpperCase() === 'S' || !!(dados.get(t.codigo) || {}).antecipado,
+			originadores: origs.map((o) => ({ codigo: cod(o.codigo), documento: o.documento, valor: B.r2(o.valor), vencimento: o.vencimento })),
+			bloqueio,
+		});
+	}
+	const abertos = lidos.filter((t, i) => !titulos[i].bloqueio);
+	const nomes = await nomesFornecedores(lidos.map((t) => t.pessoa));
+	titulos.forEach((t, i) => { t.fornecedor_nome = nomes.get(Number(lidos[i].pessoa)) || ''; });
+	const saldos = sessao ? await baixa.caixa.saldosDaSessao(null, sessao.id) : null;
+	const contas = sessao ? [] : await contasDaBaixa(req);
+	// Fornecedor único: o valor pago a mais vira crédito dele (mostra o saldo atual)
+	const fornecedores = [...new Set(abertos.map((t) => Number(t.pessoa)).filter((n) => n > 0))];
+	const credito = fornecedores.length === 1 ? await baixa.creditoFornecedor.ler(null, fornecedores[0]) : null;
+	res.json({
+		data,
+		destino: sessao
+			? { tipo: 'caixa', sessao: cod(sessao.id), caixa_nome: sessao.caixa_nome, data_abertura: sessao.data_abertura, saldo_dinheiro: B.r2(saldos.dinheiro) }
+			: { tipo: 'conta' },
+		titulos,
+		historico: baixa.historicoPadraoPagar(abertos, dados, regras),
+		parametros: {
+			conciliacao_baixa: params.conciliacao_baixa, historico_original: params.historico_original, atual_data_pagar: params.atual_data_pagar,
+			recibo_baixa: abertos.some((t) => (params.empresas.get(Number(t.filial)) || {}).recibo_baixa),
+		},
+		permissoes: {
+			'115.14': { liberado: podeData, aviso: podeData ? '' : textoSemPermissao(p.alterarData, 'alterar a data na baixa de pagamento') },
+			'115.12': { liberado: podeRecibo, aviso: podeRecibo ? '' : textoSemPermissao(p.recibo, 'emitir recibos de pagamentos baixados') },
+		},
+		contas: contas.map((c) => ({ codigo: c.codigo, nome: c.nome, filial: c.filial })),
+		fornecedor_unico: credito ? { codigo: cod(credito.codigo), nome: credito.nome, credito: credito.credito } : null,
+	});
+}
+
+/** Nomes dos fornecedores (fantasia ou razão social): Map(codigo → nome). */
+async function nomesFornecedores(codigos) {
+	const lista = [...new Set(codigos.map(Number).filter((n) => n > 0))];
+	if (!lista.length) return new Map();
+	const linhas = await baixa.banco.consultar(`SELECT CODIGO AS codigo, COALESCE(NULLIF(TRIM(NOME_FANTASIA), ''), TRIM(RAZAO_SOCIAL)) AS nome
+		FROM ${baixa.banco.PUB()}.cad_forn WHERE CODIGO IN (:lista)`, { lista });
+	return new Map(linhas.map((l) => [Number(l.codigo), l.nome]));
+}
 
 /** GET /baixa_titulos/credito?cliente=&filial= — crédito disponível de um cliente para a baixa (102.08). */
 module.exports.credito = async function (req, res) {

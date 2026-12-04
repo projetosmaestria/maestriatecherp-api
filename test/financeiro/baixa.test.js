@@ -79,9 +79,25 @@ describe('baixa', () => {
 	test('pagamento pelo caixa é débito em dinheiro', async () => {
 		tituloNoBanco('ct_pagar', titulo({ codigo: 20 }));
 		caixaAberto(sessao());
+		// O pagamento sai do dinheiro do caixa: a sessão precisa ter saldo (senão a baixa é recusada, como no desktop)
+		jest.spyOn(require('../../services/financeiro/caixa_balcao'), 'saldosDaSessao').mockResolvedValueOnce({ dinheiro: 1000 });
 		await baixa.baixar({ tipo: 'P', titulos: [20] }, { usuario: 7 });
 		expect(falso.gravados(/INSERT INTO fin\.mv_caixa/)[0].repl).toMatchObject({ tipo: 'D', especie: 'D', valor: 100 });
 		expect(falso.gravados(/UPDATE fin\.ct_pagar SET DATA_PGTO/)[0].repl).toMatchObject({ data: HOJE, caixa: 50 });
+	});
+
+	test('pagamento pelo caixa maior que o dinheiro da sessão é recusado (422), sem gravar nada', async () => {
+		tituloNoBanco('ct_pagar', titulo({ codigo: 20 }));
+		caixaAberto(sessao());
+		jest.spyOn(require('../../services/financeiro/caixa_balcao'), 'saldosDaSessao').mockResolvedValueOnce({ dinheiro: 50 });
+		await expect(baixa.baixar({ tipo: 'P', titulos: [20] }, { usuario: 7 })).rejects.toMatchObject({ status: 422, message: expect.stringMatching(/Saldo em dinheiro insuficiente/) });
+		expect(falso.gravados(/INSERT INTO fin\.mv_caixa/)).toHaveLength(0);
+	});
+
+	test('pagamento sem caixa em data diferente de hoje exige 115.14', async () => {
+		tituloNoBanco('ct_pagar', titulo({ codigo: 20 }));
+		await expect(baixa.baixar({ tipo: 'P', titulos: [20], data: '2026-01-05', conta: 4 }, { usuario: 7, podeAlterarData: false, avisoData: 'sem 115.14' }))
+			.rejects.toMatchObject({ status: 403, message: 'sem 115.14' });
 	});
 
 	test('Pix pelo caixa: lançamento X no caixa e crédito na conta do Pix, os dois vinculados ao título', async () => {
@@ -270,5 +286,101 @@ describe('aceite do título a pagar (parâmetro da empresa PAG_ACEITE)', () => {
 		await expect(baixa.conferirAceite({ tipo: 'P' }, lidos(''), 'T')).resolves.toBeUndefined();
 		empresa('S');
 		await expect(baixa.conferirAceite({ tipo: 'R' }, lidos(''), 'T')).resolves.toBeUndefined();
+	});
+});
+
+describe('baixa de pagamentos: parcial, a maior, troco e antecipar (BAIXAR_PAGAR.pas)', () => {
+	const motor = require('../../services/financeiro/alcada/motor');
+	const semCaixa = () => {
+		caixaAberto(null);
+		falso.quando(/FROM fin\.ct_mvto WHERE CODIGO = :conta/, [{ codigo: 4, nome: 'Banco do Brasil', tipo: 'B', filial: 1, ativa: 'S' }]);
+	};
+	beforeEach(() => {
+		jest.spyOn(motor, 'comMotor').mockImplementation(async (t, rotina) => rotina());
+		jest.spyOn(motor, 'herdarAutorizacao').mockResolvedValue();
+	});
+	afterEach(() => jest.restoreAllMocks());
+
+	test('valor pago, troco e "Antecipar" só valem para pagamentos (422)', () => {
+		expect(() => baixa.normalizarPedido({ tipo: 'R', titulos: [1], valor: 50 })).toThrow(/baixa de pagamentos/);
+		expect(() => baixa.normalizarPedido({ tipo: 'P', titulos: [1], valor: 0 })).toThrow(/Informe o valor pago/);
+	});
+
+	test('valor menor que o total pede confirmação (409) e, confirmado, divide o título refazendo o rateio', async () => {
+		tituloNoBanco('ct_pagar', titulo({ codigo: 20, vencimento: '2026-12-20' }));
+		semCaixa();
+		await expect(baixa.baixar({ tipo: 'P', titulos: [20], conta: 4, valor: 60 }, { usuario: 7 })).rejects.toMatchObject({ status: 409, detalhes: { parcial: true, falta: 40 } });
+		expect(falso.estado.gravacoes).toHaveLength(0);
+		falso.quando(/FROM information_schema\.COLUMNS/, [{ c: 'CODIGO' }, { c: 'VALOR' }, { c: 'VENCIMENTO' }, { c: 'FORNECEDOR' }]);
+		falso.quando(/FROM fin\.ct_rateio WHERE PAGAR_ID = :c ORDER BY ID/, [{ id: 1, percentual: 60 }, { id: 2, percentual: 40 }]);
+		falso.quando(/COUNT\(\*\) AS qtd FROM fin\.ct_rateio/, [{ qtd: 2 }]);
+		const r = await baixa.baixar({ tipo: 'P', titulos: [20], conta: 4, valor: 60, parcial: true }, { usuario: 7 });
+		expect(r.parcial).toBe(true);
+		expect(falso.gravados(/INSERT INTO fin\.ct_pagar \(`VALOR`/)[0].repl).toMatchObject({ restante: 40 });
+		expect(falso.gravados(/INSERT INTO fin\.ct_rateio/)).toHaveLength(2);
+		expect(falso.gravados(/INSERT INTO fin\.mv_conta/)[0].repl).toMatchObject({ tipo: 'D', valor: 60 });
+		expect(falso.gravados(/UPDATE fin\.ct_pagar SET DATA_PGTO/)[0].repl).toMatchObject({ valor: 60 });
+	});
+
+	test('baixa parcial de vários títulos é recusada (422)', async () => {
+		tituloNoBanco('ct_pagar', titulo({ codigo: 20 }));
+		falso.quando(/FROM fin\.ct_pagar WHERE CODIGO = :codigo/, (r) => [titulo({ codigo: Number(r.codigo) })]);
+		semCaixa();
+		await expect(baixa.baixar({ tipo: 'P', titulos: [20, 21], conta: 4, valor: 150, parcial: true }, { usuario: 7 })).rejects.toMatchObject({ status: 422, message: expect.stringMatching(/vários títulos/) });
+	});
+
+	test('valor maior que o total pede confirmação (409) e, confirmado, gera crédito do fornecedor ligado à baixa', async () => {
+		tituloNoBanco('ct_pagar', titulo({ codigo: 20 }));
+		semCaixa();
+		await expect(baixa.baixar({ tipo: 'P', titulos: [20], conta: 4, valor: 150 }, { usuario: 7 })).rejects.toMatchObject({ status: 409, detalhes: { superior: true, sobra: 50 } });
+		const r = await baixa.baixar({ tipo: 'P', titulos: [20], conta: 4, valor: 150, superior: true }, { usuario: 7 });
+		expect(r.credito_gerado).toBe(50);
+		expect(falso.gravados(/INSERT INTO fin\.mv_conta/)[0].repl).toMatchObject({ tipo: 'D', valor: 150 });
+		expect(falso.gravados(/INSERT INTO fin\.cred_forn/)[0].repl).toMatchObject({ fornecedor: 55, valor: 50, tipo: 'C' });
+		expect(falso.gravados(/INSERT INTO fin\.contas_cred/)[0].sql).toMatch(/'P'/);
+		expect(falso.gravados(/UPDATE fin\.ct_pagar SET DATA_PGTO/)[0].repl).toMatchObject({ valor: 100 });
+	});
+
+	test('troco: só quando o valor passa do total (422); na conta volta num crédito à parte', async () => {
+		tituloNoBanco('ct_pagar', titulo({ codigo: 20 }));
+		semCaixa();
+		await expect(baixa.baixar({ tipo: 'P', titulos: [20], conta: 4, valor: 90, troco: 10, parcial: true }, { usuario: 7 })).rejects.toMatchObject({ status: 422, message: expect.stringMatching(/zere o troco/) });
+		await baixa.baixar({ tipo: 'P', titulos: [20], conta: 4, valor: 120, troco: 20 }, { usuario: 7 });
+		const mv = falso.gravados(/INSERT INTO fin\.mv_conta/).map((g) => g.repl);
+		expect(mv).toEqual([expect.objectContaining({ tipo: 'D', valor: 120 }), expect.objectContaining({ tipo: 'C', valor: 20 })]);
+		expect(falso.gravados(/INSERT INTO fin\.cred_forn/)).toHaveLength(0);
+	});
+
+	test('no caixa: sai o valor pago (sem o troco) e o valor a mais entra como crédito com o fornecedor (espécie F)', async () => {
+		tituloNoBanco('ct_pagar', titulo({ codigo: 20 }));
+		caixaAberto(sessao());
+		jest.spyOn(require('../../services/financeiro/caixa_balcao'), 'saldosDaSessao').mockResolvedValueOnce({ dinheiro: 1000 });
+		await baixa.baixar({ tipo: 'P', titulos: [20], valor: 160, troco: 10, superior: true }, { usuario: 7 });
+		const mc = falso.gravados(/INSERT INTO fin\.mv_caixa/).map((g) => g.repl);
+		expect(mc).toEqual([expect.objectContaining({ tipo: 'D', especie: 'D', valor: 150 }), expect.objectContaining({ tipo: 'C', especie: 'F', valor: 50 })]);
+		expect(falso.gravados(/INSERT INTO fin\.caixas_cred/)).toHaveLength(1);
+	});
+
+	test('"Antecipar": o valor pago vira crédito do fornecedor e o título fica marcado', async () => {
+		tituloNoBanco('ct_pagar', titulo({ codigo: 20 }));
+		semCaixa();
+		await baixa.baixar({ tipo: 'P', titulos: [20], conta: 4, antecipar: true }, { usuario: 7 });
+		expect(falso.gravados(/INSERT INTO fin\.cred_forn/)[0].repl).toMatchObject({ valor: 100, tipo: 'C' });
+		expect(falso.gravados(/UPDATE fin\.ct_pagar SET DATA_PGTO/)[0].repl).toMatchObject({ x_PAGAMENTO_ANTECIPADO: 'S' });
+	});
+
+	test('estorno desfaz o crédito gerado e recusa quando ele já foi usado (409)', async () => {
+		const pago = titulo({ codigo: 20, valor_pago: 100, data_pagamento: '2026-11-02' });
+		tituloNoBanco('ct_pagar', pago);
+		falso.quando(/AS cheques/, [{ cheques: 0, creditos_caixa: 0, creditos_conta: 1, cartoes: 0 }]);
+		falso.quando(/FROM fin\.contas_cred X LEFT JOIN fin\.cred_forn/, [{ tabela: 'contas_cred', id: 8, titulo: 20, credito: 300, cod_baixa: 777, fornecedor: 55, valor: 50, tipo: 'C' }]);
+		falso.quando(/AS qtd FROM fin\.contas_cred WHERE PAGAR_RECEB = 'P'|SELECT \(SELECT COUNT\(\*\) FROM fin\.contas_cred WHERE PAGAR_RECEB = 'P' AND CREDITO/, [{ qtd: 1 }]);
+		falso.quando(/FROM pub\.cad_forn WHERE CODIGO = :fornecedor/, [{ codigo: 55, nome: 'Fornecedor', credito: 20 }]);
+		await expect(baixa.estornar({ tipo: 'P', codigo: 20 })).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/já foi usado/) });
+		falso.quando(/FROM pub\.cad_forn WHERE CODIGO = :fornecedor/, [{ codigo: 55, nome: 'Fornecedor', credito: 80 }]);
+		const r = await baixa.estornar({ tipo: 'P', codigo: 20 });
+		expect(r.creditos).toEqual([expect.objectContaining({ codigo: 300, valor: 50, excluido: true })]);
+		expect(falso.gravados(/DELETE FROM fin\.cred_forn/)).toHaveLength(1);
+		expect(falso.gravados(/UPDATE pub\.cad_forn SET CREDITO = IFNULL\(CREDITO, 0\) -/)[0].repl).toMatchObject({ valor: 50 });
 	});
 });

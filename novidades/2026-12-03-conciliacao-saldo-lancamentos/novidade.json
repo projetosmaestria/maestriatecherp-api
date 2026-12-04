@@ -1,0 +1,9 @@
+{
+  "titulo": "Conciliação bancária: saldo da conta linha a linha",
+  "descricao": "Na Conciliação bancária (Financeiro > Conciliação bancária), a aba Lançamentos da conta agora é a primeira e a tela abre nela.\n\nCom a situação Conciliados, a aba mostra o saldo inicial da conta (antes da data De) e o saldo final do período, e a coluna Saldo traz o saldo da conta depois de cada lançamento, como no extrato do banco. Ordene pela coluna Conciliação para conferir com o extrato. O saldo também sai na exportação em Excel, CSV e PDF.\n\nSe a coluna Saldo não aparecer, inclua-a em Colunas.",
+  "modulo": 3,
+  "data_inicio": "2026-12-03",
+  "data_fim": "2027-01-02",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-conciliacao-bancaria/",
+  "imagens": ["1.jpg"]
+}

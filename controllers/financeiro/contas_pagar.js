@@ -22,6 +22,7 @@ const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avan
 const colunasGrid = require('../../utils/colunas_grid');
 const tetoGastos = require("../../services/financeiro/teto_gastos");
 const filtrosPagar = require('./contas_pagar_filtros');
+const acrescimosListagem = require("../../services/financeiro/acrescimos_listagem");
 
 // Permissões do desktop: 115 - Pagamentos - Lançamentos (permissoes_funcoes)
 const PERMISSAO = {
@@ -442,10 +443,18 @@ module.exports.index = async function (req, res) {
         return contaJson;
       });
 
-      const contas_pagar_count = await ContasPagar.count({ where });
+      // Total de registros e soma dos valores dos filtrados; acréscimo (juros + multa até hoje) de cada título para o
+      // totalizador "com acréscimos" dos selecionados, como a barra de status do desktop (PAGAR.pas)
+      const [contas_pagar_count, soma, acrescimos] = await Promise.all([
+        ContasPagar.count({ where }),
+        ContasPagar.sum("valor", { where }),
+        acrescimosListagem.calcular(contasCompleta, "tipo_pagamento"),
+      ]);
+      contasCompleta.forEach((t, i) => { t.acrescimos = acrescimos[i]; });
 
       res.json({
         total: contas_pagar_count,
+        soma_valor: Math.round((Number(soma) || 0) * 100) / 100,
         data: await completarTitulos(contasCompleta),
         aviso,
         // Parâmetro do sistema EXIBIR_NOME_CLI_FOR: R = razão social em destaque, F = nome fantasia
@@ -454,6 +463,7 @@ module.exports.index = async function (req, res) {
     } else {
       res.json({
         total: 0,
+        soma_valor: 0,
         data: [],
         aviso,
       });

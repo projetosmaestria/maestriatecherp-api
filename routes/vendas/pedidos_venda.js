@@ -92,7 +92,7 @@ const acoes = require('../../controllers/vendas/pedido_venda_acoes');
 router.get('/parametros', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas'] */
 	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-	/* #swagger.description = `Regras dos parâmetros do sistema usadas pelas telas de vendas: <code>motivo_exclusao_reprovacao</code> e <code>motivo_minimo</code> (MOTIVO_EXCLUIR_REPROVAR_ORC), <code>duplicar_desabilitado</code> (DESABILITAR_DUPLICAR_ORCA) e <code>visibilidade</code> (PERMISSAO_FILIAL_SETOR).` */
+	/* #swagger.description = `Regras dos parâmetros do sistema usadas pelas telas de vendas: <code>motivo_exclusao_reprovacao</code> e <code>motivo_minimo</code> (MOTIVO_EXCLUIR_REPROVAR_ORC), <code>duplicar_desabilitado</code> (DESABILITAR_DUPLICAR_ORCA), <code>visibilidade</code> (PERMISSAO_FILIAL_SETOR), <code>setor_da_empresa</code> (SETOR_ESTOQU_FILIAL_SELECIONADA sem 050.08: busca de setor só da empresa do registro) e <code>projeto_ativo</code> (módulo Projetos liberado). Com <code>?filial=</code>, também <code>projeto_obrigatorio</code> e <code>atividade_obrigatoria</code> da empresa (só no orçamento).` */
 	acoes.parametros(req, res);
 });
 router.get('/:id/resumo', verificarjwt, (req, res) => {

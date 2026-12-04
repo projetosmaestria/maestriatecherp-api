@@ -104,20 +104,32 @@ O teste roda o motor gravando nos recortes locais e compara com o que o desktop 
 | Base | Recorte | Pedidos | Notas | `vend_orca` igual | `comis_pgto` igual | Explicação das diferenças |
 |---|---|---|---|---|---|---|
 | kine2016 (por parcela, AP) | 2 meses | 191 | 139 | 191 de 191 | 139 de 139 | 5 itens de serviço que o desktop perdeu no `comis_gerorca` (P4). |
-| uniagro (por faturamento, AF) | 2 meses | 466 | 484 | 455 de 466 | 382 de 431 | 46 notas cuja última gravação no desktop foi pelo cálculo da nota, sem o pedido (`comis_ger.COD_PED = 0`): o gerador do desktop também as sobrescreveria. 3 diferenças só de base com comissão zero. `vend_orca`: centavos do arredondamento por parcela da gravação do pedido no desktop, e 2 pedidos com percentual diferente porque a regra de comissão mudou depois. Diferença total da comissão a pagar: R$ 1,20. |
-| rolmar2015 (por faturamento, AF, devoluções ligadas) | 1 mês | 3.898 | 3.895 | 3.887 de 3.898 | 3.563 de 3.593 | 19 notas gravadas pelo desktop pelo cálculo da nota (venda compartilhada dividida de outro jeito); 2 notas com vários pedidos e 9 pedidos com diferença de R$ 0,02 a R$ 0,05 no total do vendedor (arredondamento do desktop). Diferença total da comissão a pagar: R$ 0,36. |
+| uniagro (por faturamento, AF) | 2 meses | 466 | 484 | 455 de 466 | 383 de 431 | 46 notas cuja última gravação no desktop foi pelo cálculo da nota, sem o pedido (`comis_ger.COD_PED = 0`): o gerador do desktop também as sobrescreveria. 3 diferenças só de base com comissão zero. `vend_orca`: centavos do arredondamento por parcela da gravação do pedido no desktop, e 2 pedidos com percentual diferente porque a regra de comissão mudou depois. Diferença total da comissão a pagar: R$ 1,23. |
+| rolmar2015 (por faturamento, AF, devoluções ligadas) | 1 mês | 3.898 | 3.895 | 3.887 de 3.898 | 3.562 de 3.593 | 19 notas gravadas pelo desktop pelo cálculo da nota (venda compartilhada dividida de outro jeito); 2 notas com vários pedidos e 9 pedidos com diferença de R$ 0,02 a R$ 0,05 no total do vendedor (arredondamento do desktop). Diferença total da comissão a pagar: R$ 0,36. |
 
 Os totais do vendedor (no pedido e na nota) somam os valores sem arredondar e arredondam no fim, como o desktop. Somando os valores já arredondados, a rolmar2015 tinha o dobro de diferenças de centavos.
 
-Uma segunda rodada sobre o que acabou de ser gravado dá diferença zero nas três bases, ou seja, a gravação é idempotente.
+Uma segunda rodada sobre o que acabou de ser gravado dá diferença zero nas três bases, ou seja, a gravação é idempotente. Para isso, a nota com mais de um pedido usa, de todos os pedidos, os valores já gravados (arredondados) da comissão do pedido: sem isso, o resultado mudava 1 centavo conforme a ordem em que os pedidos eram processados.
 
 As devoluções do período (decisão 8) passam pelo motor do faturamento, já conferido no dourado do faturamento (`levantamento_motor.md`, seção 8).
 
 Itens com comissão zero aparecem com base diferente (o desktop gravava a base mesmo sem regra). Isso não altera nenhum valor a pagar.
 
-## 7. Pendências
+## 7. Etapa 2: rotas e tela (02/12/2026)
 
-- Etapa 2: rotas da API, seletor Pedidos/Faturamentos na tela e Recalcular do Gerenciador pelo pedido.
-- Etapa 3: dados do demo (pedidos com `vend_orca`, faturamento parcial, comissão paga), testes de tela, revisão do post 8410, artefato d130 e pull requests.
+- API: `GET /comissao_gerador/pedidos` (pedidos AP/AI/FP/FI/BM pela data de baixa, até 366 dias, empresas liberadas, vendedor, situação da comissão e busca; totais e quantidade de devoluções do período), `POST /comissao_gerador/pedidos/simular` e `POST /comissao_gerador/pedidos/gerar` (acima de 1.000 em segundo plano, com aviso no sino). Controller `controllers/vendas/comissao_gerador_pedido.js`, testes em `test/vendas/comissao_gerador_pedido.test.js`.
+- Com a comissão sobre o pedido, `GET /comissao_gerador` (modo Faturamentos) traz só as notas sem pedido e as devoluções (decisão 1).
+- Recalcular do Gerenciador (`POST /comissao_gerador/simular|gerar` com `comissoes`): com a comissão sobre o pedido, troca as notas pelos pedidos delas e vai pelo cálculo do pedido; nota sem pedido e devolução seguem pelo motor do faturamento (decisão 11).
+- Tela: seletor Pedidos/Faturamentos (só aparece com a comissão sobre o pedido; Pedidos é o modo inicial e fica guardado com os filtros), grid própria de cada modo, "Baixa de" no lugar de "Saída de", simulação por pedido com as notas e a seção de devoluções, e exportação XLSX/CSV/PDF do modo Pedidos.
+
+## 8. Etapa 3: demo, testes e ajuda (03/12/2026)
+
+- Demo: `demo/dados/comissoes_pedido.js` (pedidos faturados como o desktop deixa: situação, data de baixa, vínculo com a nota, parcelas e vendedor na nota; comissão gravada a 4% contra a regra de 5%, faturamento parcial, comissão paga, baixa sem nota e pedido sem vendedor) e liga a comissão sobre o pedido no demo. O faturamento de pedidos só existe no desktop, por isso os dados são gravados direto.
+- Conferido na tela (desktop e 390px) contra o demo; gravar e simular de novo dá diferença zero. Testes de tela do Gerador e do Gerenciador verdes.
+- Simulação: pedido sem nota mostra a comissão dos itens do pedido.
+- Post 8410 revisado (seção 3, Recalcular, Pontos de atenção) e novidade `novidades/2026-12-03-gerador-comissoes-pedido/`.
+
+## 9. Pendências
+
 - Quem confere os valores da rolmar2015 no teste dourado.
-- Decisão 12 (etapa separada): a gravação do pedido pela web e pelo aplicativo passar a gravar `vend_orca` e a comissão do pedido.
+- Decisão 12 (etapa separada): a gravação do pedido pela web e pelo aplicativo passar a gravar `vend_orca` e a comissão do pedido. Levantamento e decisões de 03/12/2026 em `gravacao_pedido.md`.

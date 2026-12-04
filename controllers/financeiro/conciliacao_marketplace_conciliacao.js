@@ -6,11 +6,11 @@ const baixa = require('../../services/financeiro/baixa');
 
 /*
  * Financeiro > Conciliação marketplace — etapa 2: conta cadastrada à mão, importação do arquivo, vendas, baixa,
- * lançamentos avulsos, vínculo manual, diferença aceita, ignorar, lotes e estorno.
+ * conciliação das devoluções, lançamentos avulsos, vínculo manual, diferença aceita, ignorar, lotes e estorno.
  * Regras: services/marketplace/mercado_livre/conciliacao.js; documentação: docs/conciliacao_marketplace/04_etapa2_arquivo.md.
  *
  * Permissão 465 - Conciliação de Arquivos MarketPlace (Financeiro > Recebimentos): .01 Acessar (consultar, exportar),
- * .02 Processar (importar, baixar, avulso, vínculo, diferença, ignorar), .03 Estornar, .04 Conectar conta (cadastro da
+ * .02 Processar (importar, baixar, devolução, avulso, vínculo, diferença, ignorar), .03 Estornar, .04 Conectar conta (cadastro da
  * conta e dos parâmetros por tipo — a conta cadastrada à mão faz o papel da conexão até o OAuth do Mercado Livre).
  * Toda conta é de uma empresa (filial): só as empresas liberadas ao usuário (404 nas demais).
  */
@@ -270,6 +270,28 @@ module.exports.baixar = async function (req, res) {
         res.json({ data: { ...r, logs: undefined }, message: `${r.vendas.length} venda(s) baixada(s) no lote ${r.lote}.` });
     } catch (erro) {
         erroHttp(res, erro, 'Erro ao baixar as vendas do marketplace.');
+    }
+};
+
+module.exports.devolucao = async function (req, res) {
+    try {
+        if (!(await pode(req, PERMISSOES.processar))) return semPermissao(res, 'conciliar as devoluções do marketplace', PERMISSOES.processar);
+        const conta = await contaDaRota(req, res);
+        if (!conta) return null;
+        const r = await ml.conciliacao.conciliarDevolucao(conta, { chaves: (req.body || {}).vendas, usuarioId: req.userId });
+        await auditoria.registrar(req, {
+            ...LOG_LOTE, registroId: r.lote, acao: 'I',
+            depois: {
+                conta: `${conta.apelido} (${conta.usuario_externo_id})`,
+                vendas: r.vendas.map((v) => `${v.numero || v.chave}${v.pedido ? ` (pedido ${v.pedido})` : ''}`).join(', '),
+                creditos: r.creditos, debitos: r.debitos,
+            },
+            rotulos: { conta: 'Conta', vendas: 'Devoluções conciliadas', creditos: 'Créditos na conta', debitos: 'Débitos na conta' },
+            descricao: `Conciliação de ${r.vendas.length} devolução(ões)`,
+        });
+        res.json({ data: r, message: `${r.vendas.length} devolução(ões) conciliada(s) no lote ${r.lote}.` });
+    } catch (erro) {
+        erroHttp(res, erro, 'Erro ao conciliar as devoluções do marketplace.');
     }
 };
 

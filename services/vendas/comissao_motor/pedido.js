@@ -18,6 +18,8 @@ const pc = require('./pedido_calculo');
  *      gravação em comis_gerorca (uma linha por parcela, com o número dela — P4) e nos totais de vend_orca;
  *   3. passagem para as notas de venda do pedido: cada nota recebe a parte faturada nela de cada item (P2/P3) e as
  *      comissões não pagas só dessas notas são refeitas (P1), por faturamento ou por parcela, com a liberação do motor.
+ * Pedido sem os vendedores gravados (vend_orca) e sem código de integração ganha a lista com o vendedor do cabeçalho (decisão 12,
+ * item 9 — gravado pela web/aplicativo antes de a gravação criar a lista); o de integração continua "Sem vendedor", como no desktop.
  * Pedido com comissão já paga ao vendedor numa das notas não muda (decisão 6). Com `vendedor`, só as comissões dele.
  * As devoluções do período (COMISSAO_PEDIDO_FATURAMENTO = S) vão pelo motor do faturamento (decisão 8).
  */
@@ -29,7 +31,7 @@ const r2 = (v) => Math.round(n(v) * 100) / 100;
 const MOTIVOS = {
 	paga: 'Comissão já paga num faturamento do pedido: o pedido e os faturamentos dele não são recalculados.',
 	nao_encontrada: 'Pedido não encontrado.',
-	sem_vendedor: 'O pedido não tem vendedores gravados (pedido gravado pela web ou pelo aplicativo): nada muda no pedido nem nos faturamentos dele.',
+	sem_vendedor: 'O pedido não tem vendedores gravados (pedido de integração ou sem vendedor): nada muda no pedido nem nos faturamentos dele.',
 	bloqueada: motor.MOTIVOS.bloqueada,
 };
 const AVISOS = {
@@ -37,6 +39,7 @@ const AVISOS = {
 	pedido_sem_parcelas: 'Comissão por parcela e o pedido não tem parcelas: os itens ficam sem comissão.',
 	empate_de_regras: 'Duas ou mais regras de comissão empataram em algum item: valeu a primeira.',
 	vendedor_zero: 'O vendedor do pedido estava gravado como 0 e passou a ser o vendedor do cabeçalho.',
+	lista_criada: 'O pedido não tinha os vendedores gravados: a lista é criada com o vendedor do pedido.',
 	vendedor_fora_da_nota: 'Um vendedor do pedido não está no faturamento: a comissão dele não passa para essa nota.',
 };
 
@@ -80,6 +83,23 @@ async function corrigirVendedorZero(tx, ctx, dadosPedido, cab, simular) {
 	return troca;
 }
 
+/**
+ * Pedido sem vend_orca e sem código de integração (decisão 12, item 9): a lista com o vendedor do cabeçalho, no que foi lido e,
+ * gravando, em vend_orca. O pedido de integração fica sem a lista, como no desktop (as integrações não geram comissão).
+ */
+async function criarListaDoCabecalho(tx, ctx, dadosPedido, cab, simular) {
+	if ((dadosPedido.vendedores || []).length || n(cab.externo) || n(cab.vendedor) <= 0) return false;
+	const cliente = ctx.clienteDoVendedor ? 'IFNULL(CLIENTE_ID, 0)' : '0';
+	const [v] = await b.consultar(`SELECT COMISSIONADO AS comissionado, TIPO AS tipo, ${cliente} AS cliente_id FROM ${b.PUB()}.cad_vend WHERE CODIGO = :codigo`,
+		{ codigo: n(cab.vendedor) }, tx);
+	if (!v) return false;
+	const comissionado = t(v.comissionado) === 'N' ? 'N' : 'S';
+	const id = simular ? 0 : await b.inserir(`INSERT INTO ${b.PRI()}.vend_orca (ORCAMENTO, VENDEDOR, SEQ, BASE_PROD, COMIS_PROD, BASE_SERV, COMIS_SERV, COMISSIONADO)
+		VALUES (:codigo, :vendedor, 1, 0, 0, 0, 0, :comissionado)`, { codigo: n(cab.codigo), vendedor: n(cab.vendedor), comissionado }, tx);
+	dadosPedido.vendedores = [{ CODIGO: id, VENDEDOR: n(cab.vendedor), SEQ: 1, COMISSIONADO: comissionado, COMISSIONADO_ATUAL: v.comissionado, TIPO: v.tipo, CLIENTE_ID: v.cliente_id || 0 }];
+	return true;
+}
+
 /** Um pedido (dentro da transação). */
 async function processarPedido(tx, ctx, codigo, vend, simular) {
 	if (!simular) await b.consultar(`SELECT CODIGO FROM ${b.PRI()}.cad_orca WHERE CODIGO = :codigo FOR UPDATE`, { codigo }, tx);
@@ -91,6 +111,7 @@ async function processarPedido(tx, ctx, codigo, vend, simular) {
 	const ler = pd.leitor(tx);
 	const dadosPedido = await ler.pedido(codigo, { regrasCarregadas: ctx.regras, parametrosCarregados: ctx.parametrosPedido });
 	const troca = await corrigirVendedorZero(tx, ctx, dadosPedido, cab, simular);
+	const listaCriada = await criarListaDoCabecalho(tx, ctx, dadosPedido, cab, simular);
 	// Sem vend_orca o desktop não gera comissão do pedido; aqui o pedido é pulado para não apagar a comissão das notas dele
 	if (!(dadosPedido.vendedores || []).length) return { ...base, situacao: 'sem_vendedor', motivo: MOTIVOS.sem_vendedor, vendedores: [], notas: [], avisos: [] };
 
@@ -118,7 +139,7 @@ async function processarPedido(tx, ctx, codigo, vend, simular) {
 
 	const res = calcularPedido(dadosPedido, { vendedor: vend });
 	const novas = pc.linhasGerorca(res, dadosPedido.parcelas).map((l) => ({ ...l, pedido: codigo }));
-	const avisos = [...(res.motivo ? [res.motivo] : []), ...(res.avisos || []), ...(troca ? ['vendedor_zero'] : [])];
+	const avisos = [...(res.motivo ? [res.motivo] : []), ...(res.avisos || []), ...(troca ? ['vendedor_zero'] : []), ...(listaCriada ? ['lista_criada'] : [])];
 
 	// Comissões dos itens de todos os pedidos de cada nota: as deste pedido acabam de ser calculadas; as dos outros, gravadas
 	const outros = [...new Set(notas.flatMap((x) => x.pedidos).filter((p) => p !== codigo))];
@@ -145,7 +166,10 @@ async function processarPedido(tx, ctx, codigo, vend, simular) {
 			continue;
 		}
 		const partes = pc.partesDaNota(itensPedidos.filter((p) => x.pedidos.includes(p.pedido)), await pd.itensDaNota(tx, x.nota));
-		const doPedido = gerorca.filter((l) => x.pedidos.includes(n(l.pedido)));
+		// Nota de vários pedidos: todos pelos valores arredondados (os dos outros pedidos vêm gravados assim), para o resultado não
+		// depender de qual pedido foi processado por último
+		const doPedido = gerorca.filter((l) => x.pedidos.includes(n(l.pedido)))
+			.map((l) => (x.pedidos.length > 1 ? { ...l, base_exata: l.base, comissao_exata: l.comissao } : l));
 		const resNota = pc.calcularNotaDoPedido(nota, doPedido, partes, { parametros: ctx.parametros, vendedor: vend });
 		const naNota = new Set((nota.vendedores || []).map((v) => n(v.vendedor)));
 		if (novas.some((l) => n(l.comissao) && !naNota.has(n(l.vendedor))) && !avisos.includes('vendedor_fora_da_nota')) avisos.push('vendedor_fora_da_nota');
@@ -160,7 +184,7 @@ async function processarPedido(tx, ctx, codigo, vend, simular) {
 	if (!simular) await gravarPedido(tx, codigo, novas, dadosPedido.vendedores, vend);
 	return {
 		...base, situacao: simular ? 'simulada' : 'gerada', motivo: '', vendedores: compararPedido(gravadasPedido, novas, vend), notas: resultadosNotas,
-		avisos: [...new Set(avisos)], troca_vendedor: troca, linhas: novas.length,
+		avisos: [...new Set(avisos)], troca_vendedor: troca, lista_criada: listaCriada, linhas: novas.length,
 	};
 }
 
@@ -225,6 +249,13 @@ async function registrarLog(req, um) {
 			depois: { vendedor: um.troca_vendedor.para }, rotulos: { vendedor: 'Vendedor' }, descricao: `pedido ${um.pedido}, vendedor 0 corrigido pelo gerador`,
 		});
 	}
+	if (um.lista_criada) {
+		const v = um.vendedores[0];
+		await auditoria.registrar(req, {
+			tabela: 'vend_orca', entidade: 'Vendedores do pedido', registroId: um.pedido, acao: 'I', depois: { vendedor: v ? v.vendedor : '' },
+			rotulos: { vendedor: 'Vendedor' }, descricao: `pedido ${um.pedido}, lista de vendedores criada pelo gerador com o vendedor do pedido`,
+		});
+	}
 	await auditoria.registrar(req, {
 		tabela: 'comis_gerorca', entidade: 'Comissões do pedido', registroId: um.pedido, acao: 'A', antes: resumo('atual'), depois: resumo('novo'), rotulos,
 		descricao: `pedido ${um.pedido}, recalculadas pelo gerador`,
@@ -236,7 +267,7 @@ async function registrarLog(req, um) {
 }
 
 module.exports = {
-	gerarPedidos, MOTIVOS, AVISOS, resumir,
+	gerarPedidos, gravarPedido, MOTIVOS, AVISOS, resumir,
 	listarPedidos: (filtros) => pd.listarPedidos(null, filtros),
 	listarDevolucoes: (filtros) => pd.listarDevolucoes(null, filtros),
 };

@@ -29,7 +29,7 @@ async function listarPedidos(tx, { inicio, fim, vendedor = 0, filiais = null, pe
 /** Cabeçalho do pedido (para a situação e o resultado). null se não existe. */
 async function cabecalho(tx, codigo) {
 	const [c] = await b.consultar(`SELECT CO.CODIGO AS codigo, CO.FILIAL AS filial, CO.CLIENTE AS cliente, C.NOME AS cliente_nome, CO.VENDEDOR AS vendedor,
-		CO.SITUACAO AS situacao, ${data('CO.DATA_BAIXA')} AS data_baixa
+		CO.SITUACAO AS situacao, ${data('CO.DATA_BAIXA')} AS data_baixa, IF(TRIM(IFNULL(CO.COD_EXTERNO, '')) IN ('', '0'), 0, 1) AS externo
 		FROM ${b.PRI()}.cad_orca CO LEFT JOIN ${b.PUB()}.cad_clie C ON C.CODIGO = CO.CLIENTE WHERE CO.CODIGO = :codigo`, { codigo: n(codigo) }, tx);
 	return c || null;
 }

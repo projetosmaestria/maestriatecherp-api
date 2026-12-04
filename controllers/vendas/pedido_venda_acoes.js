@@ -6,6 +6,7 @@ const bancoEmpresa = require('../../utils/banco_empresa');
 const regrasVenda = require('./pedido_venda_parametros');
 const servicoPrecos = require('../../services/precos');
 const estoque = require('../../services/estoque/movimento');
+const vendedoresPedido = require('../../services/vendas/comissao_motor/pedido_vendedores');
 const {
 	PERMISSAO, SITUACOES, LOG, consultar, executar, pode, semPermissao, entidade, agora, paraLatin1, dataBr, numero, arred,
 	registroParaAcao, podeVer, apelidoUsuario, gravarObservacao, permissaoConsulta, ehContrato, contratoFinalizado,
@@ -28,7 +29,9 @@ const {
  *   GET  /pedidos_venda/:id/historico_status   trocas de status (cad_orca_status e log_status)
  *   POST /pedidos_venda/:id/duplicar           017.12  novo orçamento/OS em aberto com os mesmos dados (DESABILITAR_DUPLICAR_ORCA)
  *   PUT  /pedidos_venda/:id/vendedor           019.37  troca o vendedor { vendedor } (cad_orca, vend_orca e comis_orca), também
- *                                              no orçamento/OS em aberto (o desktop confere a 019.37 nas duas fases)
+ *                                              no orçamento/OS em aberto (o desktop confere a 019.37 nas duas fases); cria
+ *                                              a lista de vendedores que falta e, com a comissão sobre o pedido, recalcula a
+ *                                              comissão do pedido (o desktop deixava a antiga no vendedor anterior)
  *   POST /pedidos_venda/:id/baixar             019.12  baixa manual do pedido (AI/AP/FP -> BM)
  *   POST /pedidos_venda/:id/email     017.09 / 019.08  envia o resumo por e-mail { email } (serviço de e-mail já usado pela visualização)
  *
@@ -127,7 +130,7 @@ async function anexarPdfEmail(r) {
 /** GET /pedidos_venda/parametros */
 module.exports.parametros = async function (req, res) {
 	try {
-		res.json(await regrasVenda.regrasTela(req));
+		res.json(await regrasVenda.regrasTela(req, req.query.filial));
 	} catch (erro) {
 		console.error('Erro ao ler parâmetros de vendas:', erro);
 		res.status(500).json({ message: 'Erro ao ler os parâmetros de vendas.' });
@@ -619,7 +622,8 @@ module.exports.alterarVendedor = async function (req, res) {
 			}
 			antes = r;
 			await executar(`UPDATE ${PRI()}.cad_orca SET VENDEDOR = :novo WHERE CODIGO = :codigo AND VENDEDOR = :atual`, { novo, codigo: r.codigo, atual }, transaction);
-			await executar(`UPDATE ${PRI()}.vend_orca SET VENDEDOR = :novo WHERE ORCAMENTO = :codigo AND VENDEDOR = :atual`, { novo, codigo: r.codigo, atual }, transaction);
+			// Vendedores do pedido: troca o 1º da lista ou, sem lista (gravado sem ela), cria (decisão 12, item 7)
+			await vendedoresPedido.gravarVendedores(transaction, { codigo: r.codigo, vendedor: novo, cliente: r.cliente, usuario: Number(req.userId) || 0 });
 			await executar(`UPDATE ${PRI()}.comis_orca SET VEND = :novo WHERE COD_PED = :codigo AND VEND = :atual`, { novo, codigo: r.codigo, atual }, transaction);
 			return { status: 200, r };
 		});
@@ -627,12 +631,17 @@ module.exports.alterarVendedor = async function (req, res) {
 		if (resultado.status !== 200) return res.status(resultado.status).json({ message: resultado.message });
 		if (resultado.igual) return res.json({ message: 'Esse já é o vendedor do registro; nada mudou.' });
 
+		// Comissão sobre o pedido: recalculada para o novo vendedor; as notas já faturadas seguem pelo Gerador
+		const avisoComissao = await vendedoresPedido.calcularComissao(antes.codigo).then(() => '').catch((e) => {
+			console.error(`Erro ao calcular a comissão do pedido ${antes.codigo}:`, e);
+			return ' A comissão do pedido não foi recalculada: use o Gerador de comissões (modo Pedidos).';
+		});
 		const [anterior] = await consultar(`SELECT CONCAT(CODIGO, ' - ', COALESCE(NULLIF(TRIM(NOME), ''), TRIM(APELIDO))) n FROM ${PUB()}.cad_vend WHERE CODIGO = :c`, { c: Number(antes.vendedor) || 0 });
 		await auditoria.registrar(req, {
 			...LOG, rotulos: { ...LOG.rotulos, vendedor: 'Vendedor' }, entidade: entidade(antes), registroId: antes.codigo, acao: 'A',
 			antes: { vendedor: anterior ? anterior.n : String(antes.vendedor) }, depois: { vendedor: `${novo} - ${vend.nome}` }, descricao: `nº ${antes.codigo} - alteração de vendedor`,
 		});
-		res.json({ message: `O vendedor de ${nomeRegistro(antes)} foi alterado para ${novo} - ${vend.nome}.`, vendedor: novo, vendedor_nome: vend.nome });
+		res.json({ message: `O vendedor de ${nomeRegistro(antes)} foi alterado para ${novo} - ${vend.nome}.${avisoComissao}`, vendedor: novo, vendedor_nome: vend.nome });
 	} catch (erro) {
 		console.error('Erro ao alterar vendedor da venda:', erro);
 		if (!res.headersSent) res.status(500).json({ message: 'Erro ao alterar o vendedor. Nada foi gravado.' });

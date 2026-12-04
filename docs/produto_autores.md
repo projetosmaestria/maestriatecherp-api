@@ -29,7 +29,15 @@ Defeitos encontrados no desktop:
 6. Catálogos de Produtos (só com a Editora): coluna "Autores" (nome e %), coluna e filtro "Comissão dos autores (%)" (soma) e filtro "Autor".
 7. Apuração e comissão de direitos autorais ficam fora desta etapa.
 
-## Pendências
+## Revisão do banco (02/12/2026, dentalpress2019)
 
-- Revisão do banco (contagens, órfãos, repetidos, `SHOW CREATE TABLE` de `autores`, `autor_prod`, `autores_edicao_produto`) nas bases com o módulo Editora ou o sistema "L": sem acesso ao MySQL em 02/12/2026.
-- Revisão do post da wiki de Produtos com a seção Autores (prints no demo com o módulo Editora ligado).
+- `autores_edicao_produto`: 99 vínculos, 72 produtos, 43 autores; sem órfãos, autores inativos, repetidos, comissão fora de 0–100% ou soma acima de 100% (1 a 4 autores por produto). `autores` e `autor_prod` vazias.
+- Chaves estrangeiras: produto (`cad_prod`, ON DELETE CASCADE) e autor (`cad_forn`, RESTRICT). Sem índice único em (PRODUTO_ID, AUTOR_ID): a API barra o repetido. Nenhum script necessário.
+
+## Correções depois da entrega
+
+- 03/12/2026: a coluna "Autores" da listagem respondia 500 ("Illegal mix of collations": nome do fornecedor em latin1 e o `FORMAT` da comissão no conjunto da conexão). Os dois lados passam por `CONVERT(... USING utf8mb4)` em `produto_filtros.js`.
+
+## Wiki
+
+Post "SAX Web: cadastro de produtos" (2789) revisado em 03/12/2026: seção Autores (módulo Editora), validação, histórico, coluna, filtros, Pontos de atenção, permissões e celular, com prints do demo (`demo/dados/produto_autores.js`).
