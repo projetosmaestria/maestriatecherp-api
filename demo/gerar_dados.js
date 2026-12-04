@@ -136,6 +136,7 @@ const ETAPAS = [
   ['Cobrança registrada (Cresol simulada): tipo "Boleto Cresol" com usuário e senha da API copiados do cadastro do desktop, nosso número pelo SAX Web, títulos registrados pela varredura, prorrogação, baixa só do boleto e um pago com juros e tarifa baixado pela conferência', require('./dados/cobranca_cresol')],
   ['Metas de vendas: ciclo anterior (finalizado), atual (vendedor atingido, no ritmo e sem venda) e próximo (futuro), com os valores tirados das vendas fictícias e uma alteração pela API; Carla com o Dashboard de metas (393.06) sem ver os outros vendedores', require('./dados/metas_vendas')],
   ['Autores dos produtos (módulo Editora ligado): três autores fictícios (fornecedores pessoa física) e três livros com % de comissão de direitos autorais pela API, um deles com alteração dos autores', require('./dados/produto_autores')],
+  ['Ranqueamento de Vendas e em Tempo Real: cinco vendedores no ranque, notas e pedidos desta semana e de hoje (Carla acima da meta, Demonstração abaixo do mínimo, Juliana sem venda) e os Parâmetros de Ranque gravados pela API com a lista de transações', require('./dados/ranqueamento_vendas')],
 ];
 
 (async () => {

@@ -704,6 +704,22 @@ const VCL_EMPRESA = {
 	SISTEMA: { ...SISTEMA_EMPRESA, ajuda: `${SISTEMA_EMPRESA.ajuda}${NO_VCL} (SAX desktop e SAX Web), com "Livraria" o filtro e o agrupamento de marca passam a se chamar "Editora/Marca".` },
 };
 
+// Ranqueamento de vendas (SAX desktop: Configurações > Supervisor > Parâmetros Ranqueamento de Vendas,
+// u_cadastroParametrosRanqueVendas.pas; tabelas principal.parametros_ranquevendas e _transacao, utils/parametros_ranque.js).
+// Valem para todas as empresas. Lidos pelo Ranqueamento de Vendas e pelo Ranqueamento de Vendas em Tempo Real, no SAX
+// desktop e no SAX Web (Vendas > Ranqueamento de Vendas); o Dashboard de metas tem as opções de cálculo de cada meta.
+const NO_RANQUE = ' Vale no Ranqueamento de Vendas e no Ranqueamento de Vendas em Tempo Real (SAX desktop e SAX Web).';
+const RANQUE_SISTEMA = {
+	ranque_descontar_devolucoes: { ...SN, padrao: 'N', tabela: 'parametros_ranquevendas', coluna: 'DESCONTAR_DEVOLUCOES', rotulo: 'Descontar as devoluções', ajuda: `Com "Sim", as devoluções de venda do período (notas de entrada de devolução, na data de entrada) são descontadas das vendas de cada vendedor. Com transações de devolução na lista abaixo, só elas descontam; sem nenhuma, todas as devoluções de venda descontam.${NO_RANQUE}` },
+	ranque_somar_frete: { ...SN, padrao: 'N', tabela: 'parametros_ranquevendas', coluna: 'SOMAR_FRETE', rotulo: 'Somar o frete', ajuda: `Com "Sim", o frete dos itens entra no valor vendido (e no valor devolvido). Com "Não", vale só o valor dos produtos menos os descontos.${NO_RANQUE}` },
+	ranque_exibir_apelido: { ...SN, padrao: 'N', tabela: 'parametros_ranquevendas', coluna: 'EXIBIR_APELIDO_VENDEDOR', rotulo: 'Mostrar o apelido do vendedor', ajuda: `Com "Sim", o ranking mostra o apelido do vendedor (cadastro do colaborador) no lugar do nome; quem não tem apelido aparece com o nome.${NO_RANQUE}` },
+	ranque_casas_decimais: { tipo: 'lista', opcoes: { 0: '9.999 (sem casas)', 1: '9.999,0', 2: '9.999,00', 3: '9.999,000', 4: '9.999,0000' }, padrao: '2', tabela: 'parametros_ranquevendas', coluna: 'QTDE_CASAS_DECIMAIS', rotulo: 'Casas decimais dos valores', ajuda: `Quantas casas decimais os valores do ranking mostram (as somas são truncadas nelas no SAX desktop).${NO_RANQUE}` },
+	ranque_divisor: { tipo: 'lista', opcoes: { 1: 'Valores inteiros (sem dividir)', 10: 'Dividir por 10', 100: 'Dividir por 100', 1000: 'Dividir por 1.000 (em milhares)', 10000: 'Dividir por 10.000' }, padrao: '1', tabela: 'parametros_ranquevendas', coluna: 'DIVISOR_EXIBICAO_VALORES', rotulo: 'Divisor para reduzir os valores', ajuda: `Divide todos os valores do ranking (vendas, metas, mínimo, pedidos) para caberem na tela da TV: com 1.000, uma venda de R$ 152.300,00 aparece como 152,30. O valor mínimo abaixo é informado em reais e também é dividido.${NO_RANQUE}` },
+	ranque_tipo_minimo: { tipo: 'lista', opcoes: { FIXO: 'Valor mínimo fixo (abaixo)', CADASTRO_METAS: 'Proporcional à meta do vendedor (Metas de Vendas)' }, padrao: 'FIXO', tabela: 'parametros_ranquevendas', coluna: 'TIPO_VENDA_PROPORCIONAL', rotulo: 'Mínimo de venda esperado', ajuda: `De onde vem o mínimo que o vendedor deveria ter vendido até hoje (abaixo dele, a venda fica em vermelho): o valor mínimo fixo do mês, proporcional aos dias úteis já decorridos, ou a meta do vendedor cadastrada em Metas de Vendas, também proporcional aos dias úteis. Vendedor sem meta usa o valor fixo.${NO_RANQUE}` },
+	ranque_valor_minimo: { tipo: 'moeda', min: 0, max: 99999999.99, padrao: 0, tabela: 'parametros_ranquevendas', coluna: 'VALOR_MINIMO_VENDA', rotulo: 'Valor mínimo de venda do mês (R$)', ajuda: `Venda mínima esperada de cada vendedor no mês. No dia, vale este valor dividido pelos dias úteis do mês; na semana e no mês, multiplicado pelos dias úteis já decorridos. Com zero, ninguém fica abaixo do mínimo (salvo pela meta).${NO_RANQUE}` },
+	ranque_transacoes: { tipo: 'transacoes_ranque', max: 500, padrao: '', tabela: 'parametros_ranquevendas_transacao', rotulo: 'Transações que entram no ranking', ajuda: `Transações de venda (e de devolução de venda) consideradas no ranking, por empresa. Em branco, entram todas as transações de venda e todas as devoluções de venda. Com transações de venda na lista, só elas contam como venda; com transações de devolução, só elas descontam.${NO_RANQUE}` },
+};
+
 const ASSUNTOS = {
 	colaboradores: { rotulo: 'Colaboradores e acesso', icone: 'fa-user-shield', sistema: COLABORADORES_SISTEMA },
 	clientes:{ rotulo: 'Clientes', icone: 'fa-users', sistema: CLIENTES_SISTEMA, empresa: CLIENTES_EMPRESA },
@@ -787,6 +803,7 @@ const ASSUNTOS = {
 	},
 	pedidos_produto: { rotulo: 'Vendas: relatório de pedidos por produto', icone: 'fa-boxes', sistema: PEDIDOS_PRODUTO_SISTEMA, empresa: PEDIDOS_PRODUTO_EMPRESA },
 	vendas_custos_lucros: { rotulo: 'Vendas: relatório de vendas, custos e lucros', icone: 'fa-balance-scale', sistema: VCL_SISTEMA, empresa: VCL_EMPRESA },
+	ranqueamento_vendas: { rotulo: 'Vendas: ranqueamento de vendas', icone: 'fa-trophy', sistema: RANQUE_SISTEMA },
 	aparencia: { rotulo: 'Aparência do SAX Web', icone: 'fa-text-height', sistema: APARENCIA_SISTEMA },
 };
 
