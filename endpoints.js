@@ -54,6 +54,7 @@ module.exports = function (app) {
     app.use('/ambiente', require('./routes/geral/ambiente'));
     app.use('/garantia', require('./routes/geral/garantia'));
     app.use('/centro_distribuicao', require('./routes/geral/centro_distribuicao'));
+    app.use('/parametros_api', require('./routes/geral/parametros_api'));
     app.use('/regra_iss', require('./routes/geral/regra_iss'));
     app.use('/regra_fcp', require('./routes/geral/regra_fcp'));
     app.use('/regra_ipi', require('./routes/geral/regra_ipi'));
@@ -258,6 +259,8 @@ module.exports = function (app) {
     app.use('/movimento_aluguel', require('./routes/imobiliaria/movimento_aluguel'));
     app.use('/imposto_renda', require('./routes/imobiliaria/imposto_renda'));
     app.use('/informe_rendimentos', require('./routes/imobiliaria/informe_rendimentos'));
+    // Contábil e Escrita
+    app.use('/competencia', require('./routes/contabil/competencia'));
     app.use('/dimob', require('./routes/imobiliaria/dimob'));
     app.use('/parametros_imobiliaria', require('./routes/imobiliaria/parametros_imobiliaria'));
     app.use('/dimob_arquivo', require('./routes/imobiliaria/dimob_arquivo'));

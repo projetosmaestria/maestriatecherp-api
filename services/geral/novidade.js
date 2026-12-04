@@ -43,6 +43,7 @@ const MODULOS = {
 	1: 'Venda e Faturamento',
 	2: 'Compra e Estoque',
 	3: 'Financeiro',
+	4: 'Contábil e Escrita',
 	6: 'CRM e BI',
 	7: 'Gerenciamento de Projetos',
 	8: 'Imobiliária',
