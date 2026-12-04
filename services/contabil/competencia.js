@@ -11,7 +11,7 @@ const filtros = require('../../controllers/contabil/competencia_filtros');
  * forms_cadastro/u_cadastroCompetencia.pas e data_module/u_dm_competencia.pas): regras do cadastro, sem HTTP.
  * Tabela principal.contabil_competencia: um mês (COMPETENCIA) de um ano (EXERCICIO) de uma empresa (FILIAL), aberto
  * (STATUS A) ou encerrado (E) pela apuração de resultados, que ainda é feita no desktop.
- *   - empresa, mês e ano obrigatórios; ano com 4 dígitos (o desktop aceitava 2, 20, 202 até o commit fe8adde43);
+ *   - empresa, mês e ano obrigatórios; ano com 4 dígitos (o desktop aceitava 2, 20, 202 até o commit 38666a228);
  *   - uma competência por empresa, mês e ano (chave única FK_COMPETENCIA_ANOMES);
  *   - só as empresas liberadas ao usuário (Colaboradores > Liberação de filial) são vistas e gravadas;
  *   - competência encerrada não é alterada nem excluída: o caminho é estornar o encerramento;
@@ -329,7 +329,7 @@ async function estornar(req, id) {
 	}
 	const p = { filial: antes.filial, exercicio: antes.exercicio, mes: antes.mes, codigo };
 	const resultado = await principal.transaction(async (transaction) => {
-		// Lotes de encerramento: todos os do período (o desktop lia só o primeiro até o commit fe8adde43)
+		// Lotes de encerramento: todos os do período (o desktop lia só o primeiro até o commit 38666a228)
 		const lotes = (await consultar(`SELECT DISTINCT m.LIG_ID_LOTE lote FROM contabil_lote_mvto m JOIN contabil_lote l ON l.ID_LOTE = m.LIG_ID_LOTE
 			WHERE m.TIPO_LANCAMENTO = 'E' AND m.LIG_ID_LOTE > 0 AND m.EXERCICIO = :exercicio AND m.COMPETENCIA = :mes AND l.FILIAL = :filial
 			ORDER BY 1`, p, transaction)).map((l) => Number(l.lote));
