@@ -37,12 +37,17 @@ jest.mock('../../utils/banco_empresa', () => ({
 	porEmpresa: (criar) => { const v = criar(); return () => v; },
 }));
 jest.mock('../../utils/auditoria', () => ({ registrar: jest.fn(async () => {}) }));
+// Vendedores e comissão do pedido (decisão 12 do Gerador sobre pedido): têm teste próprio (pedido_vendedores.test.js)
+jest.mock('../../services/vendas/comissao_motor/pedido_vendedores', () => ({
+	gravarVendedores: jest.fn(async () => ({ criados: 0, trocado: null })), avisoComissao: jest.fn(async () => ''),
+}));
 jest.mock('../../utils/filiais_usuario', () => ({
 	permitidas: jest.fn(async () => [1]), liberada: jest.fn(async (req, f) => Number(f) === 1), condicao: jest.fn(async () => ''), where: jest.fn(async () => ({})),
 }));
 
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
+const vendedoresPedido = require('../../services/vendas/comissao_motor/pedido_vendedores');
 const parcelas = require('../../services/vendas/contrato_parcelas');
 const contrato = require('../../controllers/vendas/contrato_venda');
 const assinatura = require('../../controllers/vendas/contrato_assinatura');
@@ -406,6 +411,17 @@ describe('reajuste de contratos', () => {
 		expect(res.statusCode).toBe(409);
 		expect(res.corpo.bloqueados[0].codigo).toBe(10);
 		expect(gravados(/UPDATE/)).toHaveLength(0);
+		expect(vendedoresPedido.avisoComissao).not.toHaveBeenCalled();
+	});
+	test('grava o reajuste e recalcula a comissão depois; falha vira aviso', async () => {
+		quando(/SELECT TOTAL_GERAL total FROM/, [{ total: 1000 }]);
+		quando(/LEFT JOIN teste_financeiro\.ct_receb t ON t\.CODIGO = \(SELECT MAX/, [parcela(1, { vencimento: '2027-01-10' })]);
+		vendedoresPedido.avisoComissao.mockResolvedValueOnce('A comissão do pedido não foi calculada: recalcule pelo Gerador de comissões (modo Pedidos).');
+		const res = await pedir(contrato.reajustar, { body: { ids: [10], percentual: 10, a_partir_de: '2027-01-01' } });
+		expect(res.statusCode).toBe(200);
+		expect(vendedoresPedido.gravarVendedores).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ codigo: 10 }));
+		expect(vendedoresPedido.avisoComissao).toHaveBeenCalledWith(10);
+		expect(res.corpo.aviso).toMatch(/contrato\(s\) 10: recalcule pelo Gerador/);
 	});
 });
 
@@ -438,6 +454,15 @@ describe('renovação de contrato', () => {
 		expect(par[0].repl).toMatchObject({ valor: 220, vencimento: '2027-01-10', tipo: 2 });
 		expect(gravados(/STATUS_RENOVACAO_CONTRATO = 'RENOVADO'/)).toHaveLength(1);
 		expect(auditoria.registrar).toHaveBeenCalledTimes(2);
+		// a lista de vendedores do contrato novo é conferida na transação e a comissão calculada depois dela
+		expect(vendedoresPedido.gravarVendedores).toHaveBeenCalledTimes(1);
+		expect(vendedoresPedido.avisoComissao).toHaveBeenCalledTimes(1);
+	});
+	test('comissão que falha não desfaz a renovação: vira aviso', async () => {
+		vendedoresPedido.avisoComissao.mockResolvedValueOnce('A comissão do pedido não foi calculada: recalcule pelo Gerador de comissões (modo Pedidos).');
+		const res = await pedir(contrato.renovar, { body: { percentual: 10 } });
+		expect(res.statusCode).toBe(201);
+		expect(res.corpo.aviso).toMatch(/Gerador de comissões/);
 	});
 });
 

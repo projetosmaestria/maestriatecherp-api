@@ -66,15 +66,8 @@ router.get('/:id', verificarjwt, (req, res) => {
 	pedido.read(req, res);
 });
 
-/* PUT pedido */
-router.put('/', verificarjwt, (req, res) => {
-	pedido.update(req, res);
-});
-
-/* POST pedido */
-router.post('/', verificarjwt, (req, res) => {
-	pedido.create(req, res);
-});
+/* Gravação: POST/PUT /pedido saíram em 04/12/2026; orçamento, pedido e OS gravam só por /pedidos_venda (gravação única, com
+   vendedores e comissão do pedido). */
 
 /* DELETE pedido: mesma exclusão de /pedidos_venda (permissão, só orçamento/OS em aberto ou reprovado, itens,
    parcelas e demais partes juntos numa transação e auditoria). A exclusão antiga apagava só o cabeçalho. */
@@ -93,9 +86,5 @@ router.get('/imprimir/:id/:config', verificarjwt, (req, res) => {
 	pedido.imprimir(req, res);
 });
 
-// / PUT pedido /
-router.put('/:id', verificarjwt, (req, res) => {
-	pedido.update(req, res);
-});
 
 module.exports = router;

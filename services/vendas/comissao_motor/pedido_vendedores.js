@@ -19,6 +19,7 @@ const pc = require('./pedido_calculo');
  *     Só com COMIS_ORC = S: comissão dos itens pelo cálculo do Gerador sobre pedido (comissao_calculo/pedido.js), gravada em
  *     comis_gerorca (itens P/S) e nos totais de vend_orca (CadOrcamentos 19574-19662). As notas já faturadas não mudam: seguem
  *     pelo Gerador. Chamado depois da transação do pedido (decisão 6): se falhar, o pedido fica gravado e a tela avisa.
+ *   avisoComissao(codigo, { pedido }) → texto do aviso: calcularComissao sem deixar a falha desfazer o registro.
  */
 
 const n = (v) => Number(v) || 0;
@@ -113,6 +114,22 @@ async function calcularComissao(codigo, { transaction = null } = {}) {
 	});
 }
 
+/**
+ * Comissão do pedido depois de gravado, para quem cria ou altera orçamento, pedido, OS ou contrato pela API (gravação única,
+ * duplicar, adendo, renovação e planilha de serviços). Falha não desfaz o registro: vira o aviso para recalcular pelo Gerador
+ * (decisão 6). Comissão por parcela sem parcelas só é avisada no pedido (pedido = true). Devolve o aviso ('' sem aviso).
+ */
+async function avisoComissao(codigo, { pedido = false } = {}) {
+	try {
+		const r = await calcularComissao(codigo);
+		return pedido && r.calculada && r.avisos.includes('pedido_sem_parcelas')
+			? 'Comissão por parcela e o pedido não tem parcelas: os itens ficaram sem comissão.' : '';
+	} catch (e) {
+		console.error(`Erro ao calcular a comissão do pedido ${codigo}:`, e);
+		return 'A comissão do pedido não foi calculada: recalcule pelo Gerador de comissões (modo Pedidos).';
+	}
+}
+
 /** comis_gerorca (itens P/S; as de orçamento e parcela, tipos A/F, ficam) e totais de vend_orca: a gravação do Gerador. */
 async function gravarLinhas(tx, codigo, linhas, vendedores) {
 	// require tardio: pedido.js carrega o motor do faturamento inteiro
@@ -120,4 +137,4 @@ async function gravarLinhas(tx, codigo, linhas, vendedores) {
 	await gravarPedido(tx, codigo, linhas, vendedores, 0);
 }
 
-module.exports = { gravarVendedores, calcularComissao, parametros, listaInicial };
+module.exports = { gravarVendedores, calcularComissao, avisoComissao, parametros, listaInicial };

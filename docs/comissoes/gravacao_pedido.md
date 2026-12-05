@@ -59,4 +59,20 @@ Comissão por parcela com o pedido sem parcelas: os itens ficam sem comissão (c
 - Demo (`demo/dados/comissoes_pedido.js`): o pedido "Sem vendedor" passa a ser de integração e entra um pedido antigo da web sem a lista.
 - Testes: `test/vendas/pedido_vendedores.test.js` (13) e o mock do serviço nos testes antigos da gravação; ponta a ponta no demo (lista com `L`, troca do 1º, comissão de 3% e 5% conferida, sem comissão por faturamento, "Alterar vendedor" sem lista, Gerador simulando e gravando).
 
-Pendências: etapa 2 (posts da wiki, testes de tela, artefato e backlog).
+## 6. Outros caminhos que criam registro de venda (04/12/2026)
+
+Pedido do usuário: "pode remover a rota antiga e resolver os dois casos que citou".
+
+| Caminho | Antes | Agora |
+|---|---|---|
+| Duplicar (`POST /pedidos_venda/:id/duplicar`, 017.12) | copiava a lista, sem comissão | lista copiada (criada se o original não tinha) e comissão calculada |
+| Adendo de contrato (`.../contrato/adendo`) | copiava a lista só com os itens, sem comissão | idem |
+| Renovação de contrato (`.../contrato/renovar`) | copiava a lista, sem comissão | idem, já com o reajuste |
+| Reajuste de contratos (`POST /pedidos_venda/contratos/reajuste`, 017.84) — pedido de 05/12/2026 | mudava itens e parcelas, a comissão ficava com o valor antigo | lista conferida na transação e comissão recalculada com o valor novo; falha vira um aviso com os contratos |
+| Planilha de serviços (gerar e recalcular tributos) | lista só com o usuário, sem comissão | a mesma lista (como o desktop) e comissão calculada; falha vira um aviso com os pedidos |
+| `POST`/`PUT /pedido` antigo | gravava sem lista e sem comissão | **removido** (nenhuma tela, aplicativo ou programa usava; o `SalvarOS` da tela antiga de OS do front, que não abria mais, saiu junto) |
+| Plug4Market e Magento 2 | sem lista e sem comissão | sem mudança (decisão 10) |
+
+Todos usam `pedido_vendedores.avisoComissao(codigo)`: só calcula com `COMIS_ORC = S`, depois da transação, e a falha vira aviso. Testado no demo (duplicar com e sem lista, adendo de contrato sem lista, renovação com 10% de reajuste, reajuste de contrato existente, planilha gerar/recalcular e sem cálculo com a comissão sobre o faturamento).
+
+Pendências: etapa 2 (posts da wiki, testes de tela, artefato e backlog) feita em 03/12/2026; a revisão do post 8410 com estes caminhos entra com o envio.

@@ -545,7 +545,10 @@ async function colunasDe(tabela) {
 	return cache[tabela];
 }
 
-/** POST /pedidos_venda/:id/duplicar — novo orçamento/OS em aberto com os mesmos dados, itens, parcelas e vendedores. */
+/**
+ * POST /pedidos_venda/:id/duplicar — novo orçamento/OS em aberto com os mesmos dados, itens, parcelas e vendedores; com a
+ * comissão sobre o pedido, a comissão do novo registro é calculada (decisão 12 do Gerador sobre pedido).
+ */
 module.exports.duplicar = async function (req, res) {
 	try {
 		if (!(await pode(ACOES.duplicar, req))) return semPermissao(res, 'duplicar orçamentos, ordens de serviço e pedidos', ACOES.duplicar);
@@ -582,8 +585,11 @@ module.exports.duplicar = async function (req, res) {
 					SELECT :novo, ${cols.map((c) => `t.\`${c}\``).join(', ')} FROM ${PRI()}.${tabela} t WHERE t.\`${liga}\` = :origem`,
 				{ novo: id, origem: r.codigo }, transaction);
 			}
+			// Vendedores (decisão 12 do Gerador sobre pedido): a cópia leva a lista do original; sem ela, cria como no registro novo
+			await vendedoresPedido.gravarVendedores(transaction, { codigo: id, vendedor: r.vendedor, cliente: r.cliente, usuario });
 			return id;
 		});
+		const avisoComissao = await vendedoresPedido.avisoComissao(novo);
 
 		const tipo = ehContrato(r) ? 'Contrato' : String(r.tipo) === '3' ? 'Ordem de serviço' : 'Orçamento de venda';
 		await auditoria.registrar(req, {
@@ -591,8 +597,9 @@ module.exports.duplicar = async function (req, res) {
 			rotulos: { ...LOG.rotulos, origem: 'Duplicado de' },
 			descricao: `${String(r.tipo) === '3' ? 'ORDEM DE SERVIÇO' : 'ORÇAMENTO DE VENDA'} - Cód.: ${r.codigo}; DUPLICAD${String(r.tipo) === '3' ? 'A' : 'O'} PARA - Cód.: ${novo}`,
 		});
-		if (ehContrato(r)) return res.status(201).json({ message: `Contrato cód. ${r.codigo} duplicado para cód. ${novo}.`, codigo: novo });
-		res.status(201).json({ message: `${String(r.tipo) === '3' ? 'Ordem de serviço' : 'Orçamento'} cód. ${r.codigo} duplicad${String(r.tipo) === '3' ? 'a' : 'o'} para cód. ${novo}.`, codigo: novo });
+		const aviso = avisoComissao ? ` ${avisoComissao}` : '';
+		if (ehContrato(r)) return res.status(201).json({ message: `Contrato cód. ${r.codigo} duplicado para cód. ${novo}.${aviso}`, codigo: novo, aviso: avisoComissao });
+		res.status(201).json({ message: `${String(r.tipo) === '3' ? 'Ordem de serviço' : 'Orçamento'} cód. ${r.codigo} duplicad${String(r.tipo) === '3' ? 'a' : 'o'} para cód. ${novo}.${aviso}`, codigo: novo, aviso: avisoComissao });
 	} catch (erro) {
 		console.error('Erro ao duplicar registro de venda:', erro);
 		if (!res.headersSent) res.status(500).json({ message: 'Erro ao duplicar. Nada foi gravado.' });

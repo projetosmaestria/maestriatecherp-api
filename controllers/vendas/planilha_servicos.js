@@ -2,6 +2,7 @@ const auditoria = require('../../utils/auditoria');
 const filiais = require('../../utils/filiais_usuario');
 const { criarTela } = require('./rota_tela');
 const servico = require('../../services/vendas/planilha_servicos');
+const vendedoresPedido = require('../../services/vendas/comissao_motor/pedido_vendedores');
 
 /*
  * Venda e Faturamento > Utilitários > Importação Planilha de Serviços (TFrmConsultaImportacaoPlanilhaServicos do
@@ -88,17 +89,32 @@ module.exports.excluir = tela.rota('excluir a planilha', {}, async (req, res) =>
 	return res.json({ excluido: r.planilha.id, pedidos: r.pedidos, message: `Planilha excluída${r.pedidos.length ? ` com ${r.pedidos.length} pedido(s)` : ''}.` });
 });
 
+/**
+ * Comissão dos pedidos da planilha depois da transação (só com a comissão sobre o pedido; decisão 12 do Gerador sobre pedido):
+ * a falha não desfaz os pedidos, vira um aviso único com os códigos a recalcular pelo Gerador.
+ */
+async function comissaoDosPedidos(pedidos) {
+	const falhas = [];
+	for (const p of pedidos) {
+		const aviso = await vendedoresPedido.avisoComissao(p.codigo);
+		if (aviso) falhas.push(p.codigo);
+	}
+	return falhas.length ? ` A comissão não foi calculada no(s) pedido(s) ${falhas.join(', ')}: recalcule pelo Gerador de comissões (modo Pedidos).` : '';
+}
+
 module.exports.gerar = tela.rota('gerar os pedidos', {}, async (req, res, usuario) => {
 	const r = await servico.pedidos.gerar(req.params.id, usuario, await contexto(req));
 	for (const p of r.pedidos) await auditoria.logDesktop(req, '1', `ORDEM DE SERVIÇO - Cód.: ${p.codigo} via importação de planilha de serviços cód: ${r.planilha.id}`);
 	await historico(req, r.planilha.id, 'A', { pedidos: '' }, { pedidos: r.pedidos.map((p) => p.codigo).join(', ') }, `Pedidos gerados pela planilha de serviços ${r.planilha.id}`);
-	return res.json({ pedidos: r.pedidos, message: `Foram gerados ${r.pedidos.length} pedidos.` });
+	const aviso = await comissaoDosPedidos(r.pedidos);
+	return res.json({ pedidos: r.pedidos, message: `Foram gerados ${r.pedidos.length} pedidos.${aviso}`, aviso: aviso.trim() });
 });
 
 module.exports.recalcular = tela.rota('recalcular os tributos', {}, async (req, res, usuario) => {
 	const r = await servico.pedidos.recalcular(req.params.id, usuario, await contexto(req));
 	for (const p of r.pedidos) await auditoria.logDesktop(req, '5', `RECALCULO DA ORDEM DE SERVIÇO - Cód.: ${p.codigo} / importação de planilha de serviços cód: ${r.planilha.id}`);
-	return res.json({ pedidos: r.pedidos, message: `Tributos recalculados em ${r.pedidos.length} pedido(s).` });
+	const aviso = await comissaoDosPedidos(r.pedidos);
+	return res.json({ pedidos: r.pedidos, message: `Tributos recalculados em ${r.pedidos.length} pedido(s).${aviso}`, aviso: aviso.trim() });
 });
 
 module.exports.lote = tela.rota('formar o lote', { exige: 'lote', acao: 'formar lote de pedidos' }, async (req, res, usuario) => {
