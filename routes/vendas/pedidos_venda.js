@@ -95,6 +95,20 @@ router.get('/parametros', verificarjwt, (req, res) => {
 	/* #swagger.description = `Regras dos parâmetros do sistema usadas pelas telas de vendas: <code>motivo_exclusao_reprovacao</code> e <code>motivo_minimo</code> (MOTIVO_EXCLUIR_REPROVAR_ORC), <code>duplicar_desabilitado</code> (DESABILITAR_DUPLICAR_ORCA), <code>visibilidade</code> (PERMISSAO_FILIAL_SETOR), <code>setor_da_empresa</code> (SETOR_ESTOQU_FILIAL_SELECIONADA sem 050.08: busca de setor só da empresa do registro) e <code>projeto_ativo</code> (módulo Projetos liberado). Com <code>?filial=</code>, também <code>projeto_obrigatorio</code> e <code>atividade_obrigatoria</code> da empresa (só no orçamento).` */
 	acoes.parametros(req, res);
 });
+router.get('/:id/faturar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Prévia da janela "Faturar pedido" (etapa 1 do faturamento de saída): <code>transacoes</code> de venda liberadas ao usuário, <code>transacao</code> escolhida (<code>?transacao=</code>; padrão a do pedido) com plano financeiro, setor e se confere a separação, <code>series</code> da empresa com o <code>numero</code> que a nota vai receber (<code>numero_editavel</code>/<code>numero_obrigatorio</code> pela numeração da série), <code>itens</code> com o que falta faturar (<code>saldo</code>) e o máximo de agora (<code>maximo</code>: a separada quando a transação confere a separação), <code>parcelas</code> do pedido e <code>permissoes.liberar_credito</code> (017.21). Exige 019.16; pedido de empresa não liberada ou não visível = 404.` */
+	require('../../controllers/vendas/pedido_venda_faturar').previa(req, res);
+});
+
+router.post('/:id/faturar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Fatura o pedido (tipos 1 a 3, aprovado ou faturado em parte) numa transação: { transacao, serie, numero_nf? (série com numeração digitada ou editável), plano?, setor?, itens?: [{ tipo: P|S, sequencia, quantidade }] (sem ele, tudo o que falta), atualizar_situacao? (transação que pergunta), liberar_credito? (017.21), observacoes? }. Grava cad_nf, vendedores, produtos pela rotina única de estoque (com os lotes separados no pedido), serviços, tributos pelo serviço de tributação (empresa sem recalcular: os do pedido como digitados), títulos a receber das parcelas do pedido (total diferente: reparte pela cobrança do frete; com responsável financeiro, o título dele pelo agrupamento), pedidos_nf/itens_ped_fatur/lotes_series_ped_fatur, quantidades e situação do pedido (FP/FI) e datas de compra do cliente; depois as comissões. 201 com <code>nota</code>, <code>numero</code>, <code>serie</code>, <code>total</code>, <code>titulos</code>, <code>situacao</code>, <code>transmitir_automatico</code> e <code>avisos</code>. 403 sem 019.16; 422 com a lista dos problemas; 409 número repetido na série ou venda bloqueada (<code>codigo</code>=credito, <code>motivos</code>, <code>pode_liberar</code>).` */
+	require('../../controllers/vendas/pedido_venda_faturar').faturar(req, res);
+});
+
 router.get('/:id/resumo', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas'] */
 	/* #swagger.description = `Prévia da listagem: cliente, vendedor, situação e status, valores, principais itens e serviços, parcelas, entrega e observações. Mesma permissão de consulta do registro; 404 para empresa/setor não liberado.` */

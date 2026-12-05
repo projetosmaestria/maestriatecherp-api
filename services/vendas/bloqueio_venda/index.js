@@ -5,9 +5,11 @@
  *   campos.js       os campos, por assunto, e as etapas (colunas de bloq_venda)
  *   regras.js       linha → tela e tela → colunas, com a conferência (funções puras)
  *   repositorio.js  estrutura do banco, leitura e gravação (numa transação)
+ *   conferencia.js  conferência do bloqueio ao faturar um pedido (regras puras em conferencia_regras.js)
  */
 const campos = require('./campos');
 const regras = require('./regras');
 const repositorio = require('./repositorio');
+const { conferirFaturamento } = require('./conferencia');
 
-module.exports = { campos, regras, ler: repositorio.ler, gravar: repositorio.gravar };
+module.exports = { campos, regras, ler: repositorio.ler, gravar: repositorio.gravar, conferirFaturamento };

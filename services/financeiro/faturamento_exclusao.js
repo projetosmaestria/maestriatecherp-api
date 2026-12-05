@@ -4,6 +4,7 @@ const db_principal = require('../../databases/sq_principal');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const estoque = require('../estoque/movimento');
 const locacaoSerie = require('../estoque/locacao_serie');
+const estornoPedido = require('../vendas/faturar_pedido/estorno');
 
 /*
  * Exclusão de faturamentos (DELETE /faturamentos/:ids), tudo ou nada.
@@ -14,7 +15,9 @@ const locacaoSerie = require('../estoque/locacao_serie');
  * por referência/ESTORNO_FATURAMENTO), tributos, observações dos itens,
  * vendedores da nota, rejeições e comunicações da NF-e, fotos, envios do WhatsApp, a locação por série
  * (produtos_locados: apaga as locações da nota e reabre as devoluções dela, como o desktop) e os títulos (ct_pagar /
- * ct_receb) ainda em aberto. Qualquer outro vínculo (NF-e autorizada, título pago ou com baixa, comissão,
+ * ct_receb) ainda em aberto. Desde a etapa 1 do faturamento de saída (05/12/2026): os serviços da nota e as comissões
+ * ainda não pagas também são apagados, e a nota faturada de um pedido devolve ao pedido as quantidades, os lotes, as
+ * parcelas e a situação (services/vendas/faturar_pedido/estorno.js, como o desktop). Qualquer outro vínculo (NF-e autorizada, título pago ou com baixa, comissão,
  * custo, SPED, GNRE, etiquetas, pedidos integrados...) bloqueia a nota, e se uma das
  * selecionadas estiver bloqueada nenhuma é excluída. Nota lançada antes de um balanço encerrado exige
  * também a permissão 033.43.
@@ -29,7 +32,6 @@ const SITUACOES = { T: 'transmitida (aguardando a Receita)', P: 'pendente na Rec
 
 /* Vínculos da nota que impedem a exclusão: [banco, tabela, coluna, descrição, condição extra] */
 const VINCULOS_NOTA = [
-    ['principal', 'mvto_servicos', 'CHAVE_MVTO', 'serviços na nota'],
     ['principal', 'mvto_saldos', 'CHAVE_MVTO', 'movimento de saldo dos produtos'],
     ['principal', 'historico_custo_produto', 'FATURAMENTO_ID', 'atualização do custo dos produtos'], // precos-somente-leitura: só confere uso (a nota com custo atualizado não é excluída)
     ['principal', 'margem_mvto_prod', 'CHAVE_MVTO', 'margem dos produtos'],
@@ -39,9 +41,7 @@ const VINCULOS_NOTA = [
     ['principal', 'mvto_tributos_espelho', 'CHAVE_MVTO', 'espelho da nota'],
     ['principal', 'mvto_produtos_rastreabilidade', 'NOTA_FISCAL_ID', 'rastreabilidade dos produtos'],
     ['principal', 'mvto_produtos_dados_veiculo', 'NOTA_FISCAL_ID', 'dados de veículo dos produtos'],
-    ['principal', 'comis_nf', 'COD_NF', 'comissões'],
-    ['principal', 'comis_ger', 'COD_NF', 'comissões'],
-    ['principal', 'comis_pgto', 'COD_NF', 'comissões pagas'],
+    ['principal', 'comis_pgto', 'COD_NF', 'comissões pagas', "(IFNULL(comis_paga, 0) > 0 OR DATA_PGTO >= '1900-01-01')"],
     ['principal', 'comp_nf', 'CHAVE_MVTO', 'nota complementar'],
     ['principal', 'contabil_lote_mvto', 'CHAVE_MVTO', 'contabilização'],
     ['principal', 'mvto_cte', 'CHAVE_MVTO', 'conhecimento de transporte (CT-e)'],
@@ -93,7 +93,6 @@ const VINCULOS_TITULO = [
     ['financeiro', 'ct_receb_envios', 'CT_RECEB_ID', 'envio de cobrança', 'R'],
     ['financeiro', 'ct_receb_linkpagamento_titulo', 'CT_RECEB_ID', 'link de pagamento', 'R'],
     ['principal', 'anexo_conta_receber', 'CONTA_RECEBER_ID', 'anexos', 'R'],
-    ['principal', 'comis_nf', 'CONTA_RECEBER_ID', 'comissões', 'R'],
     ['principal', 'comis_pgto', 'CONTA_RECEBER_ID', 'comissões pagas', 'R'],
 ];
 
@@ -103,6 +102,10 @@ const APAGAR_COM_A_NOTA = [
     ['principal', 'mvto_tributos', 'CHAVE_MVTO'],
     ['principal', 'obs_mvto_prod', 'CHAVE_MVTO', "TIPO = 'F'"],
     ['principal', 'vend_nf', 'COD_NF'],
+    ['principal', 'mvto_servicos', 'CHAVE_MVTO'],
+    ['principal', 'comis_nf', 'COD_NF'],
+    ['principal', 'comis_ger', 'COD_NF'],
+    ['principal', 'comis_pgto', 'COD_NF', "IFNULL(comis_paga, 0) = 0 AND (DATA_PGTO IS NULL OR DATA_PGTO < '1900-01-01')"],
     ['principal', 'rejeicao_nf', 'CHAVE_MVTO'],
     ['principal', 'nota_fiscal_comunicacoes', 'NOTA_FISCAL_ID'],
     ['principal', 'cad_nf_fotos', 'NF_ID'],
@@ -168,6 +171,8 @@ async function motivosDaNota(nota, titulos) {
 
     const pagos = titulos.filter((t) => Number(t.pago) || Number(t.valor_pago) > 0);
     if (pagos.length) motivos.push(`título(s) já pago(s): ${pagos.map((t) => t.documento || t.codigo).join(', ')}`);
+    const responsavel = await estornoPedido.titulosResponsavelBaixados(nota.codigo).catch(() => []);
+    if (responsavel.length) motivos.push(`título(s) do responsável financeiro já pago(s): ${responsavel.map((t) => t.DOCUMENTO || t.CODIGO).join(', ')}`);
 
     for (const [banco, tabela, coluna, descricao, tipo, colunaTipo] of VINCULOS_TITULO) {
         if (!tabelas.has(nomeTabela(banco, tabela).toLowerCase())) continue;
@@ -255,6 +260,12 @@ async function excluir(notas, { req } = {}) {
             // como o ExcluirFatur do desktop (services/estoque/locacao_serie.js)
             if (tabelas.has(nomeTabela('principal', 'produtos_locados').toLowerCase())) {
                 await locacaoSerie.desfazerNota(nota.codigo, { transaction });
+            }
+            // Pedido faturado nesta nota: volta as quantidades, os lotes, as parcelas e a situação (antes de apagar os vínculos)
+            await estornoPedido.devolverPedidos(nota.codigo, transaction);
+            if (tabelas.has(nomeTabela('principal', 'mvto_servico_ibscbs').toLowerCase())) {
+                await db_principal.query(`DELETE FROM ${P()}_principal.mvto_servico_ibscbs WHERE MOVIMENTO_SERVICO_ID IN (SELECT CODIGO FROM ${P()}_principal.mvto_servicos WHERE CHAVE_MVTO = :codigo)`,
+                    { replacements: { codigo: nota.codigo }, transaction });
             }
             for (const [banco, tabela, coluna, extra] of APAGAR_COM_A_NOTA) {
                 if (!tabelas.has(nomeTabela(banco, tabela).toLowerCase())) continue;

@@ -1,0 +1,119 @@
+/*
+ * Faturar pedido (etapa 1 do faturamento de saída), sem banco: conferência do que o faturamento precisa (422 com a
+ * lista dos problemas) e o controller (403 sem 019.16, 404 de empresa não liberada, 409 do bloqueio de venda com o
+ * caminho da 017.21, 201 com a nota).
+ * Rodar: npx jest test/vendas/faturar_pedido_conferencia
+ */
+process.env.MULTI_EMPRESA = 'N';
+process.env.DB_PREFIX = 'teste';
+
+const mockTr = { CODIGO: 1, NOME: 'VENDA', ENT_SAI: 'S', TIPO: 'V', ATIVA: 'S', PRODUTOS: 'S', SERVICOS: 'S', MOV_ESTOQUE: 'SSSSSSSSSS', GERA_FINANCEIRO: 'S', CENTRO_CUSTO: 10, SETOR: 1, VERIF_SEPAR_PROD: 'N' };
+const mockSerie = { CODIGO: 1, NOME: 'NF', FILIAL: 1 };
+
+const mockBanco = { planoAtivo: 'S', fisJur: 'J' };
+jest.mock('../../databases/sq_financeiro', () => ({
+	query: jest.fn(async (sql) => {
+		if (/plano_financeiro/.test(sql)) return [{ NOME: 'VENDAS', ATIVO: mockBanco.planoAtivo }];
+		if (/cad_clie/.test(sql)) return [{ CODIGO: 2, FIS_JUR: mockBanco.fisJur }];
+		return [];
+	}),
+	define: jest.fn(() => ({})),
+}));
+jest.mock('../../databases/sq_principal', () => ({ query: jest.fn(async () => []), transaction: jest.fn(), define: jest.fn(() => ({})) }));
+jest.mock('../../models/financeiro/faturamentos', () => ({ create: jest.fn() }));
+jest.mock('../../models/compra/produto', () => ({ findAll: jest.fn() }));
+jest.mock('../../models/geral/transacoes', () => ({ findOne: jest.fn() }));
+jest.mock('../../models/financeiro/vend_nf', () => ({ create: jest.fn() }));
+jest.mock('../../services/vendas/faturar_pedido/dados', () => {
+	const real = jest.requireActual('../../services/vendas/faturar_pedido/dados');
+	return { ...real, transacao: jest.fn(async () => mockTr), serie: jest.fn(async () => mockSerie) };
+});
+jest.mock('../../services/fiscal/tributacao/transacao_venda', () => ({ validar: jest.fn(async () => []), listar: jest.fn(async () => []) }));
+
+const transacaoVenda = require('../../services/fiscal/tributacao/transacao_venda');
+const { conferir, ErroFaturar } = require('../../services/vendas/faturar_pedido/gravacao');
+
+const pedido = (extra = {}) => ({
+	pedido: { CODIGO: 702, TIPO: '1', SITUACAO: 'AI', FILIAL: 1, TRANSACAO: 1, SETOR: 0, CLIENTE: 2, ...extra.pedido },
+	produtos: extra.produtos || [{ SEQUENCIA: 1, PRODUTO: 50, APROVADO: 'A', QUANTIDADE: 10, QTDE_MOV: 0, QTDE_SEPARADA: 0, UNITARIO: 5, DESCONTO: 0, TIPO_PRODUTO: 0 }],
+	servicos: [], parcelas: extra.parcelas || [{ CODIGO: 1, VALOR: 50, VENCIMENTO: '2026-12-30' }], lotes: [], vendedores: [3], empresa: extra.empresa || {}, parametros: {},
+});
+const erroDe = async (d, corpo = {}) => {
+	try { await conferir(d, { serie: 1, ...corpo }, { req: {} }); } catch (e) { return e; }
+	return null;
+};
+
+beforeEach(() => { mockBanco.planoAtivo = 'S'; mockBanco.fisJur = 'J'; delete mockTr.TIPO_PESSOA; transacaoVenda.validar.mockClear(); Object.assign(mockTr, { ENT_SAI: 'S', TIPO: 'V', ATIVA: 'S', VERIF_SEPAR_PROD: 'N', CENTRO_CUSTO: 10 }); mockSerie.FILIAL = 1; });
+
+test('pedido em condições: devolve os itens e o setor da transação', async () => {
+	const c = await conferir(pedido(), { serie: 1 }, { req: {} });
+	expect(c.produtos).toHaveLength(1);
+	expect(c.produtos[0].quantidade).toBe(10);
+	expect(c.setor).toBe(1);
+	expect(c.plano).toBe(10);
+	expect(transacaoVenda.validar).toHaveBeenCalledWith(expect.objectContaining({ codigo: 1, filial: 1, conferirVendedor: true }));
+});
+
+test('faturamento parcial pela quantidade escolhida', async () => {
+	const c = await conferir(pedido(), { serie: 1, itens: [{ tipo: 'P', sequencia: 1, quantidade: 4 }] }, { req: {} });
+	expect(c.produtos[0].quantidade).toBe(4);
+});
+
+test('422 lista todos os problemas de uma vez', async () => {
+	mockTr.ENT_SAI = 'E';
+	mockSerie.FILIAL = 2;
+	const e = await erroDe(pedido({ pedido: { SITUACAO: 'EA' }, parcelas: [] }), { itens: [{ tipo: 'P', sequencia: 1, quantidade: 11 }] });
+	expect(e).toBeInstanceOf(ErroFaturar);
+	expect(e.status).toBe(422);
+	expect(e.erros.join(' | ')).toMatch(/situação EA/);
+	expect(e.erros.join(' | ')).toMatch(/não é de venda/);
+	expect(e.erros.join(' | ')).toMatch(/outra empresa/);
+	expect(e.erros.join(' | ')).toMatch(/passa do que falta/);
+});
+
+test('contrato não é faturado aqui', async () => {
+	const e = await erroDe(pedido({ pedido: { TIPO: '4' } }));
+	expect(e.erros[0]).toMatch(/contratos/);
+});
+
+test('sem parcelas com financeiro: 422', async () => {
+	const e = await erroDe(pedido({ parcelas: [] }));
+	expect(e.erros.join(' ')).toMatch(/não tem parcelas/);
+});
+
+test('transação que confere a separação sem nada separado: nada a faturar', async () => {
+	mockTr.VERIF_SEPAR_PROD = 'S';
+	const e = await erroDe(pedido());
+	expect(e.erros.join(' ')).toMatch(/ainda não foram separados/);
+});
+
+test('empresa que não fatura valor zero', async () => {
+	const d = pedido({ empresa: { FATURAR_ITENS_VALOR_ZERO: 'N' } });
+	d.produtos[0].UNITARIO = 0;
+	const e = await erroDe(d);
+	expect(e.erros.join(' ')).toMatch(/valor zero/);
+});
+
+test('sem série escolhida', async () => {
+	const e = await erroDe(pedido(), { serie: 0 });
+	expect(e.erros.join(' ')).toMatch(/Escolha a série/);
+});
+
+test('pedido fulfillment não é faturado', async () => {
+	const e = await erroDe(pedido({ pedido: { MERCADOLIVRE_FULFILLMENT: 'S' } }));
+	expect(e.erros.join(' ')).toMatch(/fulfillment/);
+});
+
+test('transação só para pessoa física com cliente jurídico', async () => {
+	mockTr.TIPO_PESSOA = 'FISICA';
+	const e = await erroDe(pedido());
+	expect(e.erros.join(' ')).toMatch(/só para pessoa física/);
+	mockTr.TIPO_PESSOA = 'INDIFERENTE';
+	await expect(conferir(pedido(), { serie: 1 }, { req: {} })).resolves.toBeTruthy();
+});
+
+test('plano financeiro inativo', async () => {
+	mockBanco.planoAtivo = 'N';
+	const e = await erroDe(pedido());
+	expect(e.erros.join(' ')).toMatch(/está inativo/);
+});
