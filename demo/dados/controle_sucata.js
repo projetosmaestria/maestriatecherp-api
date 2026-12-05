@@ -45,6 +45,11 @@ async function gerar(ctx) {
 	// Aceite em lote dos mais antigos; um vencimento alterado
 	await u.api('POST', '/controle_sucata/acoes/aceitar', { ids: [ids[0], ids[1], ids[2], ids[4], ids[5], ids[7], ids[8]] });
 	await u.api('PUT', `/controle_sucata/${ids[1]}/vencimento`, { vencimento: u.dia(15) });
+	// Um filtro avançado salvo para todos (aparece em "Filtros salvos" no print da wiki)
+	await u.api('POST', '/filtro_salvo', {
+		tela: 'controle_sucata', nome: 'Créditos acima de 1.000', compartilhado: 'S',
+		definicao: { op: 'E', itens: [{ campo: 'movimento', operador: 'em', valor: ['CREDITO'] }, { campo: 'quantidade', operador: 'maior', valor: 1000 }] },
+	});
 
 	// Lançamento de faturamento (gerado pela nota no desktop): por SQL, ligado a uma nota de saída do cliente, se houver
 	const [nf] = await u.sql(`SELECT CODIGO AS codigo, DATA_EMISSAO AS emissao, FILIAL AS filial FROM ${u.T('principal', 'cad_nf')}
