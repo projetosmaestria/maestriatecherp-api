@@ -66,9 +66,10 @@ function sqlDataPrevista(cr = 'cr', tr = 'tr') {
 
 /**
  * Normaliza os filtros da requisição. `filiais`: null = todas as liberadas; senão a lista. `contas`: as escolhidas.
+ * `maxDias`: período máximo (padrão dois anos; o painel do CRM e BI aceita três).
  * Lança { status, message } quando algo está errado.
  */
-function lerFiltros(q, { hoje, filiaisLiberadas }) {
+function lerFiltros(q, { hoje, filiaisLiberadas, maxDias = 731 }) {
 	const data = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '');
 	const modo = q.modo === 'realizado' ? 'realizado' : 'previsto';
 	let ini = data(q.data_inicial) || hoje;
@@ -80,7 +81,7 @@ function lerFiltros(q, { hoje, filiaisLiberadas }) {
 	}
 	if (fim < ini) [ini, fim] = [fim, ini];
 	const dias = Math.round((new Date(`${fim}T12:00:00`) - new Date(`${ini}T12:00:00`)) / 86400000) + 1;
-	if (dias > 731) throw { status: 422, message: 'Escolha um período de até dois anos.' };
+	if (dias > maxDias) throw { status: 422, message: maxDias > 731 ? 'Escolha um período de até três anos.' : 'Escolha um período de até dois anos.' };
 
 	const lista = (v) => [...new Set(String(v || '').split(',').map((x) => x.trim()).filter((x) => /^\d+$/.test(x)).map(Number))];
 	let filiais = lista(q.filiais);
