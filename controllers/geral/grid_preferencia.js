@@ -638,6 +638,11 @@ const TELAS = {
 		const c = require('../../services/financeiro/cheque_emitido/catalogo');
 		return { colunas: c.colunas(), permitido: async () => () => true };
 	},
+	// Financeiro > Recebimentos > Cheques recebidos
+	cheques_recebidos: () => {
+		const c = require('../../services/financeiro/cheque_recebido/catalogo');
+		return { colunas: c.colunas(), permitido: async () => () => true };
+	},
 	// Financeiro > Cartões recebidos (Movimento e Conciliação)
 	cartoes_recebidos: () => {
 		const c = require('../../services/financeiro/cartoes_recebidos/catalogo');

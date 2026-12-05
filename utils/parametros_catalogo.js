@@ -126,6 +126,16 @@ const FINANCEIRO_EMPRESA = {
 	REC_PADRAO_DESC: { tipo: 'numero', min: 0, max: 99999, rotulo: 'Tipo de recebimento padrão do desconto de duplicatas (código)', ajuda: 'Código do tipo de pagamento/recebimento que já vem no filtro dos títulos ao montar um desconto de duplicatas e que fica nos títulos a pagar gerados na efetivação do desconto (juros, IOF, contrato e documento) e no cancelamento do desconto de um título. Vale no SAX desktop e no SAX Web (Financeiro > Descontos de duplicatas). Zero deixa sem tipo.' },
 	SETOR_PADRAO_PEDIDO_ID: { tipo: 'numero', min: 0, max: 99999, rotulo: 'Setor padrão do pedido (código)', ajuda: 'Código do setor que já vem nos pedidos e nas notas desta empresa quando a configuração de vendas não define outro. Zero deixa sem setor padrão.' },
 };
+const CHEQUES_SISTEMA = {
+	EMPRESA_CHEQUE_DESCONTADO: { ...SN, rotulo: 'Informar a empresa no cheque recebido', ajuda: 'Com "Sim", o cadastro de cheques recebidos (SAX desktop e SAX Web) mostra o campo "Empresa", que indica a empresa onde o cheque será depositado ou descontado; o SAX Web também mostra a empresa na prévia e permite filtrar os cheques por ela. Na seleção dos cheques do depósito e no relatório de cheques recebidos do desktop, libera o filtro por essa empresa. Com "Não", o campo fica escondido e o cheque vale para a empresa dos títulos recebidos com ele.' },
+	DESCONTAR_CHEQUE_RETROATIVO: { ...SN, rotulo: 'Permitir desconto de cheque com data retroativa', ajuda: 'Com "Não", o desconto de cheques não deixa escolher cheques com vencimento até a data de hoje (já vencidos ou vencendo hoje). Vale no desconto de cheques do SAX desktop; no SAX Web passa a valer com a tela de Descontos de cheques.' },
+};
+const CHEQUES_EMPRESA = {
+	CLIENTE_PADRAO: { tipo: 'numero', min: 0, max: 99999999, rotulo: 'Cliente padrão (código)', ajuda: 'Código do cliente que já vem preenchido num cheque recebido novo (SAX desktop e SAX Web) e nos cheques recebidos na troca de um desconto de cheques. Zero deixa o campo em branco.' },
+	CONTA_CAIXA: { tipo: 'numero', min: 0, max: 9999999, rotulo: 'Conta caixa da empresa (código)', ajuda: 'Código da conta movimento usada como caixa da empresa. No cadastro de cheques recebidos (SAX desktop e SAX Web) é a conta de origem que já vem preenchida quando o colaborador não tem uma conta padrão em Colaboradores > Contas do colaborador e não está com caixa aberto. Zero deixa sem conta padrão.' },
+	MSG_EXPORTACAO_DUPLICATAS: { tipo: 'texto', max: 255, rotulo: 'Mensagem da exportação de cheques e duplicatas', ajuda: 'Texto gravado na primeira linha do arquivo de exportação de cheques recebidos no layout RGBsys (SAX desktop). Em branco, o arquivo começa direto pelos cheques.' },
+	REC_PADRAO_DESC: { ...FINANCEIRO_EMPRESA.REC_PADRAO_DESC, ajuda: 'Código do tipo de pagamento/recebimento que fica nos títulos a pagar gerados pelo desconto de cheques (juros, IOF e tarifas, na efetivação) e pelo cancelamento do desconto de um cheque com juros. O mesmo parâmetro vale no desconto de duplicatas (ver o assunto Financeiro). Zero deixa sem tipo.' },
+};
 
 // Cobranças (desktop FINANCEIRO/ImprimeDuplicatas.pas e FuncoesFinanceiro.inserirHistoricoDeCobranca; SAX Web
 // Financeiro > Cobranças, controllers/financeiro/cobranca_envio.js). O servidor de e-mail do financeiro fica no cadastro
@@ -755,6 +765,7 @@ const ASSUNTOS = {
 	financeiro: { rotulo: 'Financeiro: plano financeiro e tipos de recebimento', icone: 'fa-coins', sistema: FINANCEIRO_SISTEMA, empresa: FINANCEIRO_EMPRESA },
 	cobrancas: { rotulo: 'Financeiro: cobranças', icone: 'fa-envelope-open-text', sistema: COBRANCAS_SISTEMA, empresa: COBRANCAS_EMPRESA },
 	caixa: { rotulo: 'Financeiro: caixa/balcão', icone: 'fa-cash-register', sistema: CAIXA_SISTEMA },
+	cheques: { rotulo: 'Financeiro: cheques recebidos', icone: 'fa-money-check', sistema: CHEQUES_SISTEMA, empresa: CHEQUES_EMPRESA },
 	dre: { rotulo: 'Financeiro: DRE Gerencial', icone: 'fa-chart-line', sistema: DRE_SISTEMA, empresa: DRE_EMPRESA },
 	fluxo_caixa: { rotulo: 'Financeiro: fluxo de caixa', icone: 'fa-water', sistema: FLUXO_CAIXA_SISTEMA },
 	conciliacao: { rotulo: 'Financeiro: conciliação bancária', icone: 'fa-university', sistema: CONCILIACAO_SISTEMA, empresa: CONCILIACAO_EMPRESA },
