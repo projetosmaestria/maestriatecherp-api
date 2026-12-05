@@ -100,7 +100,7 @@ module.exports.baixar = async function (req, res) {
 		if (tipo === 'R') return await baixarRecebimento(req, res, d);
 		const pedido = baixa.normalizarPedido({
 			tipo, data: d.data, especie: d.especie || 'D', conta: d.conta, contaPix: d.conta_pix, historico: d.historico, conciliar: d.conciliar,
-			valor: d.valor, troco: d.troco, antecipar: d.antecipar, parcial: d.parcial, superior: d.superior,
+			valor: d.valor, troco: d.troco, antecipar: d.antecipar, parcial: d.parcial, superior: d.superior, formas: formasPagar(d.formas),
 			titulos: (Array.isArray(d.titulos) ? d.titulos : []).map((x) => (typeof x === 'object' && x ? { ...x, codigo: helper.verificarDecodificarPk(x.codigo) } : { codigo: helper.verificarDecodificarPk(x) })),
 		});
 
@@ -132,6 +132,17 @@ module.exports.baixar = async function (req, res) {
 			}
 		}
 
+		// Cheques emitidos: a conta do talão precisa estar liberada ao usuário (empresa e Contas do colaborador)
+		const folhas = pedido.formas ? pedido.formas.emitidos.map((c) => c.folha) : [];
+		if (folhas.length) {
+			const contas = await baixa.banco.consultar(`SELECT DISTINCT ce.CONTA AS conta FROM ${baixa.banco.FIN()}.che_emit ce WHERE ce.CODIGO IN (:folhas)`, { folhas });
+			for (const { conta: c } of contas) {
+				const conta = await baixa.conta.dados(null, c);
+				if (conta && !(await filiais.liberada(req, conta.filial))) return res.status(422).json({ message: `A conta ${conta.nome} do cheque é de uma empresa não liberada para você.` });
+				if (conta && !(await contasAcesso.liberada(req, conta.codigo))) return res.status(422).json({ message: `A conta ${conta.nome} do cheque não está liberada para você (Cadastros > Colaboradores > Contas do colaborador).` });
+			}
+		}
+
 		// Data diferente de hoje (sem caixa aberto) só com 115.14, como o desktop (BAIXAR_PAGAR.pas, dtDataPagtoChange)
 		const podeAlterarData = await helper.verificarPermissao(p.alterarData[0], req.userId);
 		const r = await baixa.baixar(pedido, { usuario: req.userId, podeAlterarData, avisoData: textoSemPermissao(p.alterarData, 'alterar a data na baixa de pagamento') });
@@ -153,17 +164,27 @@ module.exports.baixar = async function (req, res) {
 			}
 		}
 		for (const c of r.creditos || []) {
-			await auditoria.logDesktop(req, '3', `CRÉDITO DE FORNECEDOR - Cód.: ${c.id}; Fornecedor: ${c.fornecedor}; Valor: ${baixa.banco.moeda(c.valor)} - ${c.antecipado ? 'PAGAMENTO ANTECIPADO' : 'VALOR PAGO A MAIS'} NA BAIXA ${r.cod_baixa}`);
+			await auditoria.logDesktop(req, '3', `CRÉDITO DE FORNECEDOR - Cód.: ${c.id}; Fornecedor: ${c.fornecedor}; Valor: ${baixa.banco.moeda(c.valor)} - ${c.usado ? 'CRÉDITO USADO' : c.antecipado ? 'PAGAMENTO ANTECIPADO' : 'VALOR PAGO A MAIS'} NA BAIXA ${r.cod_baixa}`);
+		}
+		for (const c of r.cheques_emitidos || []) {
+			await auditoria.logDesktop(req, '1', `Cheque emitido [${c.codigo}] Conta: ${c.conta} Nº Cheque: ${c.numero} Valor:${baixa.banco.moeda(c.valor)} Vcto.:${c.vencimento} - BAIXA ${r.cod_baixa}`);
+		}
+		for (const c of r.cheques_recebidos || []) {
+			await auditoria.logDesktop(req, '2', `CHEQUE RECEBIDO - Cód.: ${c.codigo} - REPASSADO NA BAIXA DE PAGAMENTO ${r.cod_baixa}; Valor: ${baixa.banco.moeda(c.valor)}`);
 		}
 		const extra = [
 			r.parcial ? `restante de R$ ${baixa.banco.moeda(baixa.banco.r2(r.total - r.pago))} em um título novo` : '',
 			r.credito_gerado > 0 ? `R$ ${baixa.banco.moeda(r.credito_gerado)} de crédito para o fornecedor` : '',
+			r.credito_usado > 0 ? `R$ ${baixa.banco.moeda(r.credito_usado)} do crédito do fornecedor usado` : '',
+			(r.cheques_emitidos || []).length ? `${r.cheques_emitidos.length === 1 ? '1 cheque emitido' : `${r.cheques_emitidos.length} cheques emitidos`}` : '',
+			(r.cheques_recebidos || []).length ? `${r.cheques_recebidos.length === 1 ? '1 cheque recebido repassado' : `${r.cheques_recebidos.length} cheques recebidos repassados`} ao fornecedor` : '',
 			(r.creditos || []).some((c) => c.antecipado) ? 'pagamento antecipado lançado como crédito do fornecedor' : '',
 		].filter(Boolean);
 		res.status(201).json({
 			message: `${r.titulos.length > 1 ? `${r.titulos.length} títulos baixados` : 'Título baixado'} ${r.destino.tipo === 'caixa' ? `no caixa ${r.destino.caixa_nome}` : `na conta ${r.destino.conta_nome}`}${extra.length ? `; ${extra.join('; ')}` : ''}.`,
 			cod_baixa: r.cod_baixa, destino: { ...r.destino, saldos: undefined },
-			total: r.total, pago: r.pago, troco: r.troco, parcial: !!r.parcial, credito_gerado: r.credito_gerado || 0,
+			total: r.total, pago: r.pago, troco: r.troco, parcial: !!r.parcial, credito_gerado: r.credito_gerado || 0, credito_usado: r.credito_usado || 0, formas: r.formas,
+			cheques_emitidos: r.cheques_emitidos || [], cheques_recebidos: r.cheques_recebidos || [],
 			titulos: r.titulos.map((f) => ({
 				codigo: helper.verificarCodificarPk(f.codigo), documento: f.documento, valor_pago: f.valor_pago, lancamento_caixa: f.lancamento_caixa || null, lancamento_conta: f.lancamento_conta || null,
 				lancamentos_separados: f.lancamentos_separados || [],
@@ -202,6 +223,10 @@ module.exports.estornar = async function (req, res) {
 			return res.json({
 				codigo: helper.verificarCodificarPk(t.codigo), documento: t.documento, agrupado_em: Number(t.agrup_destino) > 0,
 				creditos: vCredito.filter((v) => String(v.tipo || '').toUpperCase() === 'C').map((v) => ({ valor: baixa.banco.r2(v.valor) })),
+				creditos_usados: vCredito.filter((v) => String(v.tipo || '').toUpperCase() === 'D').map((v) => ({ valor: baixa.banco.r2(v.valor) })),
+				cheques: (await baixa.pagarFormas.vinculosCheques(null, [t.codigo])).map((v) => ({
+					tipo: v.emit_rec === 'E' ? 'emitido' : 'recebido', numero: v.numero, valor: baixa.banco.r2(v.valor), vencimento: v.vencimento, situacao: v.situacao,
+				})),
 				antecipado: antecipado ? baixa.banco.r2(t.valor_pago) : 0,
 				originadores: origs.map((o) => ({ codigo: helper.verificarCodificarPk(o.codigo), documento: o.documento, valor: baixa.banco.r2(o.valor), valor_pago: baixa.banco.r2(o.valor_pago) })),
 			});
@@ -224,10 +249,18 @@ module.exports.estornar = async function (req, res) {
 		for (const c of r.creditos || []) {
 			await auditoria.logDesktop(req, '3', `CRÉDITO DE FORNECEDOR - Cód.: ${c.codigo}${c.excluido ? ' (excluído)' : ' (Estorno de crédito)'}; Fornecedor: ${c.fornecedor}; Valor: ${baixa.banco.moeda(c.valor)} - VIA ESTORNO DE PAGAMENTO - Cód.: ${r.codigo}`);
 		}
+		const ch = r.cheques || { emitidos: [], recebidos: [] };
+		for (const c of ch.emitidos) await auditoria.logDesktop(req, '3', `CHEQUE EMITIDO - Cód.: ${c.codigo} - VIA ESTORNO DE PAGAMENTO - Cód.: ${r.codigo}; Documento: ${r.documento || r.codigo}; Valor: ${baixa.banco.moeda(c.valor)}`);
+		for (const c of ch.recebidos) await auditoria.logDesktop(req, '2', `CHEQUE RECEBIDO - Cód.: ${c.codigo} - VIA ESTORNO DE PAGAMENTO - Cód.: ${r.codigo}; Documento: ${r.documento || r.codigo}; Valor: ${baixa.banco.moeda(c.valor)}`);
 		const qtd = (r.originadores || []).length;
 		const creditos = (r.creditos || []).length;
+		const partes = [
+			creditos ? 'o crédito do fornecedor da baixa foi desfeito' : '',
+			ch.emitidos.length ? `${ch.emitidos.length === 1 ? 'a folha do cheque emitido voltou' : `as ${ch.emitidos.length} folhas dos cheques emitidos voltaram`} a ficar em branco` : '',
+			ch.recebidos.length ? `${ch.recebidos.length === 1 ? 'o cheque recebido voltou' : `os ${ch.recebidos.length} cheques recebidos voltaram`} para a carteira` : '',
+		].filter(Boolean);
 		res.json({
-			message: `Baixa estornada: o título voltou a ficar em aberto${qtd ? `, junto com ${qtd === 1 ? 'o título original' : `os ${qtd} títulos originais`} do agrupamento` : ''}${creditos ? '; o crédito do fornecedor gerado pela baixa foi desfeito' : ''}.`,
+			message: `Baixa estornada: o título voltou a ficar em aberto${qtd ? `, junto com ${qtd === 1 ? 'o título original' : `os ${qtd} títulos originais`} do agrupamento` : ''}${partes.length ? `; ${partes.join('; ')}` : ''}.`,
 			sessoes: r.sessoes, lancamentos_excluidos: r.lancamentos_excluidos,
 		});
 	} catch (erro) {
@@ -392,6 +425,7 @@ async function prepararPagamento(req, res) {
 		historico: baixa.historicoPadraoPagar(abertos, dados, regras),
 		parametros: {
 			conciliacao_baixa: params.conciliacao_baixa, historico_original: params.historico_original, atual_data_pagar: params.atual_data_pagar,
+			credito_outro_fornecedor: (await baixa.pagarFormas.parametros(null)).credito_outro,
 			recibo_baixa: abertos.some((t) => (params.empresas.get(Number(t.filial)) || {}).recibo_baixa),
 		},
 		permissoes: {
@@ -411,6 +445,70 @@ async function nomesFornecedores(codigos) {
 		FROM ${baixa.banco.PUB()}.cad_forn WHERE CODIGO IN (:lista)`, { lista });
 	return new Map(linhas.map((l) => [Number(l.codigo), l.nome]));
 }
+
+/** Formas da baixa de pagamentos vindas da tela (fornecedor do crédito com o código codificado). */
+function formasPagar(f) {
+	if (!f || typeof f !== 'object') return undefined;
+	const cr = f.credito && typeof f.credito === 'object' ? f.credito : { valor: f.credito };
+	return { ...f, credito: { valor: cr.valor, fornecedor: cr.fornecedor ? decod(cr.fornecedor) : 0 } };
+}
+
+/** Acesso às contas com talão (mesmas regras de Cheques emitidos: empresa e Contas do colaborador). */
+async function acessoCheques(req) {
+	return { usuario: Number(req.userId) || 0, todos: helper.ehSupervisor(req.supervisor) || !!req.restrito, condicaoFilial: await filiais.condicao(req, 'C.FILIAL') };
+}
+
+/**
+ * GET /baixa_titulos/pagar/cheques?tipo=contas|folhas|recebidos&conta=&texto= — o que a janela de baixa de pagamentos
+ * oferece para pagar com cheque (115.07): contas com talão liberadas ao usuário, folhas em branco do talão de uma conta
+ * (SaiCheques.pas) e cheques recebidos em carteira para repassar ao fornecedor (CHEQUESDEP.pas, SITUACAO 'C').
+ */
+module.exports.chequesPagar = async function (req, res) {
+	try {
+		const p = PERMISSOES.P;
+		if (!(await helper.verificarPermissao(p.baixar[0], req.userId))) return semPermissao(res, p.baixar, 'baixar pagamentos');
+		const consulta = require('../../services/financeiro/cheque_emitido/consulta');
+		const tipo = String(req.query.tipo || '');
+		const texto = String(req.query.texto || '').trim();
+		if (tipo === 'contas') return res.json(await consulta.contas({ texto, limite: Number(req.query.limit) || 50, deslocamento: Number(req.query.offset) || 0 }, await acessoCheques(req)));
+		if (tipo === 'folhas') {
+			const conta = Number(req.query.conta) || 0;
+			if (!conta) return res.status(422).json({ message: 'Escolha a conta do talão.' });
+			return res.json({ data: await consulta.folhas({ conta, texto }, await acessoCheques(req)) });
+		}
+		if (tipo === 'recebidos') {
+			const B = baixa.banco;
+			const termo = `%${texto}%`;
+			const where = `WHERE CH.SITUACAO = 'C' ${texto ? 'AND (CH.NUM_CHEQUE LIKE :termo OR CH.EMITENTE LIKE :termo OR CH.BANCO LIKE :termo OR CL.NOME LIKE :termo)' : ''}`;
+			const de = `FROM ${B.FIN()}.cheques CH LEFT JOIN ${B.PUB()}.cad_clie CL ON CL.CODIGO = CH.CLIENTE ${where}`;
+			const [linhas, [n]] = await Promise.all([
+				B.consultar(`SELECT CH.CODIGO AS codigo, TRIM(CH.NUM_CHEQUE) AS numero, TRIM(CH.BANCO) AS banco, TRIM(CH.AGENCIA) AS agencia, TRIM(CH.CONTA) AS conta,
+					TRIM(CH.EMITENTE) AS emitente, CH.VALOR AS valor, DATE_FORMAT(CH.VENCIMENTO, '%Y-%m-%d') AS vencimento, CH.CLIENTE AS cliente, TRIM(CL.NOME) AS cliente_nome
+					${de} ORDER BY CH.VENCIMENTO, CH.CODIGO LIMIT ${Math.min(Number(req.query.limit) || 50, 200)} OFFSET ${Math.max(Number(req.query.offset) || 0, 0)}`, { termo }),
+				B.consultar(`SELECT COUNT(*) AS total ${de}`, { termo }),
+			]);
+			return res.json({ total: Number(n && n.total) || 0, data: linhas.map((l) => ({ ...l, valor: B.r2(l.valor), cliente: l.cliente ? cod(l.cliente) : null })) });
+		}
+		return res.status(422).json({ message: 'Informe o tipo: contas, folhas ou recebidos.' });
+	} catch (erro) {
+		return responderErro(res, erro, 'consultar os cheques');
+	}
+};
+
+/** GET /baixa_titulos/pagar/credito?fornecedor= — saldo de crédito de um fornecedor para usar na baixa (115.07). */
+module.exports.creditoFornecedor = async function (req, res) {
+	try {
+		const p = PERMISSOES.P;
+		if (!(await helper.verificarPermissao(p.baixar[0], req.userId))) return semPermissao(res, p.baixar, 'baixar pagamentos');
+		const fornecedor = decod(req.query.fornecedor);
+		if (!fornecedor) return res.status(422).json({ message: 'Informe o fornecedor.' });
+		const f = await baixa.creditoFornecedor.ler(null, fornecedor);
+		if (!f) return res.status(404).json({ message: `Fornecedor ${req.query.fornecedor} não encontrado.` });
+		res.json({ codigo: cod(f.codigo), nome: f.nome, credito: f.credito });
+	} catch (erro) {
+		return responderErro(res, erro, 'consultar o crédito do fornecedor');
+	}
+};
 
 /** GET /baixa_titulos/credito?cliente=&filial= — crédito disponível de um cliente para a baixa (102.08). */
 module.exports.credito = async function (req, res) {

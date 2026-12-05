@@ -81,6 +81,7 @@ const ETAPAS = [
   ['Reajuste de preços: caixa com código de unidade, margem em outra tabela, promoções marcadas e nível', require('./dados/precos_reajuste')],
   ['Caixa/balcão: contas dos colaboradores, sessões abertas, fechadas e encerradas pela API (baixas no caixa, transferências, estornos)', require('./dados/caixa_balcao')],
   ['Baixa de recebimentos com todas as espécies: contas Pix, cartão parcelado, planos de juros, permissões e baixas de exemplo (dinheiro, cheque, cartão, crédito, Pix, parcial, estorno)', require('./dados/baixa_especies')],
+  ['Baixa de pagamentos com cheques e crédito do fornecedor: talão do Banco do Brasil (folhas 000101 a 000120), crédito de R$ 300,00 da Energia Exemplo e dois cheques recebidos em carteira', require('./dados/baixa_pagar_formas')],
   ['Contas a receber, alteração dinâmica: títulos da Juliana (manuais pela API, de nota com comissão e uma paga, descontado, em remessa, com rateio, agrupado, sem vencimento, empresa 2), módulo Projeto liberado; Juliana com 153.01 sem 153.02 e Marcos sem a 153', require('./dados/receber_alteracao')],
   ['Tabela Camex: versão da tabela, itens manuais (um alterado) e produtos importados com NCM da lista', require('./dados/camex')],
   ['Conciliação bancária: extrato OFX do BB (sugestões, diferenças, Pix iguais, regra) e Open Finance simulado do Itaú', require('./dados/conciliacao_bancaria')],

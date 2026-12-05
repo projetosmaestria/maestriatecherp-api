@@ -126,13 +126,22 @@ async function liberarNaConciliacao(t, mv, dataConciliacao) {
 	}
 	const [rep] = await b.consultar(`SELECT LIBERAR_COMIS_REPASSE AS v FROM ${b.PRI()}.parametros LIMIT 1`, {}, t).catch(() => [{}]);
 	const repasse = String((rep && rep.v) || '').trim().toUpperCase() === 'S';
+	return liberarAoCompensar(t, recebs, { tipo: p.tipo, dia, mv: Number(mv), repasse });
+}
+
+/**
+ * Liberação "ao compensar" (AC): por parcela, cada recebimento baixado com os cheques cujos cheques já estão todos
+ * liquidados (depósito conciliado, o lançamento `mv` que está sendo conciliado ou, com `repasse`, repassado ao
+ * fornecedor); por faturamento, a nota sem parcela em aberto e com todos os cheques liquidados.
+ */
+async function liberarAoCompensar(t, recebs, { tipo, dia, mv = 0, repasse }) {
 	// Cheque do recebimento ainda não liquidado: depósito não conciliado (ou repassado, quando o parâmetro não aceita)
 	const pendentes = (sqlRecebs) => `SELECT COUNT(*) AS qtd FROM ${b.FIN()}.contas_cheques CC
 		JOIN ${b.FIN()}.cheques CR ON CR.CODIGO = CC.CHEQ_EMIT_RECEB LEFT JOIN ${b.FIN()}.mv_conta MC ON MC.CODIGO = CR.CHAVE_MVTO
 		WHERE CC.PAGAR_RECEB = 'R' AND CC.EMIT_RECEB = 'R' AND CC.CT_PAGAR_RECEB IN (${sqlRecebs})
 		  AND NOT (${repasse ? "CR.SITUACAO = 'P' OR " : ''}(MC.CONCILIADO = 'S' AND MC.CODIGO <> :mv) OR MC.CODIGO = :mv)`;
 	let liberados = 0;
-	if (p.tipo === 'P') {
+	if (tipo === 'P') {
 		for (const r of recebs) {
 			const [x] = await b.consultar(pendentes(':receb'), { receb: r.codigo, mv: Number(mv) }, t);
 			if (Number(x && x.qtd) > 0) continue;
@@ -140,7 +149,7 @@ async function liberarNaConciliacao(t, mv, dataConciliacao) {
 		}
 		return { feito: true, tipo: 'P', liberados };
 	}
-	if (p.tipo === 'F') {
+	if (tipo === 'F') {
 		for (const nota of [...new Set(recebs.map((r) => Number(r.nota)).filter((n) => n > 0))]) {
 			const [aberto] = await b.consultar(`SELECT COUNT(*) AS qtd FROM ${b.FIN()}.ct_receb WHERE CHAVE_MVTO = :nota AND IFNULL(AGRUP_ORIGEM, 0) = 0 AND IFNULL(VALOR_PAGO, 0) <= 0`, { nota }, t);
 			if (Number(aberto && aberto.qtd) > 0) continue;
@@ -151,6 +160,46 @@ async function liberarNaConciliacao(t, mv, dataConciliacao) {
 		return { feito: true, tipo: 'F', liberados };
 	}
 	return { feito: false, motivo: 'sem comissão a liberar' };
+}
+
+/**
+ * Repasse de cheques recebidos ao fornecedor na baixa de pagamentos, com LIBERAR_COMIS_REPASSE = 'S' (BAIXAR_PAGAR.pas,
+ * "LIBERAÇÃO DE COMISSÕES"): por parcela com ACC, libera pelo cheque (ou pelos recebimentos dele); com AC, como a
+ * compensação, contando o cheque repassado como liquidado. Por faturamento, só AC.
+ */
+async function liberarNoRepasse(t, cheques) {
+	const p = await parametros(t);
+	if (!['AC', 'ACC'].includes(p.liberacao) || !cheques.length) return { feito: false, motivo: p.liberacao || 'sem parâmetro' };
+	const lista = cheques.map((c) => ({ codigo: Number(c) }));
+	const recebs = await recebimentosDosCheques(t, lista);
+	const dia = b.agora().data;
+	if (p.liberacao === 'ACC') {
+		if (p.tipo !== 'P') return { feito: false, motivo: 'ACC por faturamento' };
+		const n = await b.executar(`UPDATE ${b.PRI()}.comis_pgto SET LIBERADO = 'S', DATA_LIB = :dia WHERE cheque_id IN (:cheques)`, { dia, cheques: lista.map((c) => c.codigo) }, t);
+		if (!n && recebs.length) await b.executar(`UPDATE ${b.PRI()}.comis_pgto SET LIBERADO = 'S', DATA_LIB = :dia WHERE COD_REC IN (:recebs)`, { dia, recebs: recebs.map((r) => r.codigo) }, t);
+		return { feito: true, tipo: 'ACC' };
+	}
+	return liberarAoCompensar(t, recebs, { tipo: p.tipo, dia, repasse: true });
+}
+
+/** Estorno do repasse (PAGAR.pas): bloqueia de novo a comissão ainda não paga dos recebimentos baixados com os cheques. */
+async function bloquearNoEstornoRepasse(t, cheques) {
+	const p = await parametros(t);
+	if (!['AC', 'ACC'].includes(p.liberacao) || !cheques.length) return { feito: false, motivo: p.liberacao || 'sem parâmetro' };
+	const lista = cheques.map((c) => ({ codigo: Number(c) }));
+	const recebs = await recebimentosDosCheques(t, lista);
+	if (p.liberacao === 'ACC' && p.tipo === 'P') {
+		const n = await b.executar(`UPDATE ${b.PRI()}.comis_pgto SET LIBERADO = 'N' WHERE COMIS_PAGA <= 0 AND cheque_id IN (:cheques)`, { cheques: lista.map((c) => c.codigo) }, t);
+		if (!n && recebs.length) await b.executar(`UPDATE ${b.PRI()}.comis_pgto SET LIBERADO = 'N' WHERE COMIS_PAGA <= 0 AND COD_REC IN (:recebs)`, { recebs: recebs.map((r) => r.codigo) }, t);
+		return { feito: true, tipo: 'ACC' };
+	}
+	if (p.liberacao === 'AC' && recebs.length) {
+		const notas = [...new Set(recebs.map((r) => Number(r.nota)).filter((n) => n > 0))];
+		if (p.tipo === 'F') { if (notas.length) await b.executar(`UPDATE ${b.PRI()}.comis_pgto SET LIBERADO = 'N' WHERE COMIS_PAGA <= 0 AND COD_NF IN (:notas)`, { notas }, t); }
+		else await b.executar(`UPDATE ${b.PRI()}.comis_pgto SET LIBERADO = 'N' WHERE COMIS_PAGA <= 0 AND COD_REC IN (:recebs)`, { recebs: recebs.map((r) => r.codigo) }, t);
+		return { feito: true, tipo: p.tipo };
+	}
+	return { feito: false, motivo: 'sem comissão a bloquear' };
 }
 
 async function bloquearNaDesconciliacao(t, mv) {
@@ -266,5 +315,5 @@ async function ajustarValores(t, itens) {
 	return n;
 }
 
-module.exports = { parametros, liberarNaBaixa, bloquearNoEstorno, liberarNaConciliacao, bloquearNaDesconciliacao,
+module.exports = { parametros, liberarNaBaixa, bloquearNoEstorno, liberarNaConciliacao, bloquearNaDesconciliacao, liberarNoRepasse, bloquearNoEstornoRepasse,
 	comissoesDosTitulos, analisarTrocaVendedor, transferirVendedor, liberarManual, ajustarValores };
