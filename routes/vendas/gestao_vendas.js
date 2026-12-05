@@ -5,7 +5,7 @@ const gv = require('../../controllers/vendas/gestao_vendas');
 
 /*
  * Venda e Faturamento > Gestão de Vendas: Catálogos (479), Frotas (481), Catálogos - Lotes (480), Configuração de Email
- * (484), Enviar Email Personalizado (477.03) e Relatório Contatos Efetuados (482.05). Detalhes de cada rota em controllers/vendas/gestao_vendas.js.
+ * (484), Enviar Email Personalizado (477.03), Relatório Contatos Efetuados (482.05) e Dashboard (483.01). Detalhes de cada rota em controllers/vendas/gestao_vendas.js.
  */
 
 // Catálogos e Frotas (cadastros simples: descrição e ativo)
@@ -44,6 +44,12 @@ router.post('/email/montar', verificarjwt, (req, res) => gv.email.montar(req, re
 router.post('/email/enviar', verificarjwt, (req, res) => gv.email.enviar(req, res)); // { empresa, cliente, modelo, para, assunto, mensagem, formato, anexos: [{ nome, tipo, conteudo (base64) }] }
 
 // Relatório Contatos Efetuados
+// Dashboard (TFRM_DashboardGestaoVendas): vendedor, empresa, mes (AAAA-MM), frota; carteira: classe (A|I|N), texto, avancado, ordem, offset, limit, somente_total
+router.get('/dashboard/opcoes', verificarjwt, (req, res) => gv.dashboard.opcoes(req, res));
+router.get('/dashboard/resumo', verificarjwt, (req, res) => gv.dashboard.resumo(req, res));
+router.get('/dashboard/carteira', verificarjwt, (req, res) => gv.dashboard.carteira(req, res));
+router.get('/dashboard/cliente/:id', verificarjwt, (req, res) => gv.dashboard.cliente(req, res));
+
 router.get('/contatos_efetuados/opcoes', verificarjwt, (req, res) => gv.contatos.opcoes(req, res));
 router.get('/contatos_efetuados/relatorio', verificarjwt, (req, res) => gv.contatos.relatorio(req, res)); // mesmos filtros; formato=pdf limita as linhas
 router.get('/contatos_efetuados', verificarjwt, (req, res) => gv.contatos.index(req, res)); // de, ate, empresa, vendedor, cliente, canal, agrupar (nenhum|data|vendedor|cliente), offset, limit

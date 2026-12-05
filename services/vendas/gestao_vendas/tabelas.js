@@ -1,7 +1,7 @@
 /*
  * Valores fixos das telas da Gestão de Vendas (SAX desktop: pasta GESTAOVENDAS e _Shared/forms_consulta/
  * u_consultaConfiguracaoModelosEmail.pas): Catálogos, Frotas, Catálogos - Lotes, Configuração de Email e Enviar Email
- * Personalizado e Relatório Contatos Efetuados.
+ * Personalizado, Relatório Contatos Efetuados e Dashboard.
  */
 
 /** Permissões do desktop (grupos 479, 480, 481, 484 e 477). */
@@ -13,6 +13,9 @@ const PERMISSOES = {
 	email: { acessar: '477.03' },
 	// 482.05 = Relatórios; 482.09 = ver os contatos dos clientes de outros vendedores
 	contatos: { acessar: '482.05', outros_vendedores: '482.09' },
+	// Dashboard: 483.01 = acessar; 478.01 = escolher outro vendedor; 017.83 = vendedores de outros departamentos;
+	// 394.04 = valores do faturamento do vendedor e total comprado (Dashboard de Vendas > Visualizar valores financeiros)
+	dashboard: { acessar: '483.01', vendedores: '478.01', outros_departamentos: '017.83', valores: '394.04' },
 };
 const NOMES_PERMISSOES = {
 	'479.01': 'Consultar', '479.02': 'Novo', '479.03': 'Alterar', '479.04': 'Excluir', '479.05': 'Relatórios',
@@ -22,11 +25,14 @@ const NOMES_PERMISSOES = {
 	'484.01': 'Consultar', '484.02': 'Novo', '484.03': 'Alterar', '484.04': 'Excluir',
 	'477.03': 'Enviar Email Personalizado',
 	'482.05': 'Relatórios', '482.09': 'Visualizar Contatos do Cliente de Outros Vendedores',
+	'483.01': 'Consultar', '478.01': 'Consultar', '017.83': 'Ver Contratos/Orçamentos/O.S. de todos vendedores/tecnicos e Departametos',
+	'394.04': 'Visualizar valores financeiros',
 };
 const CAMINHOS = {
 	catalogos: '479 - GESTAO VENDAS: Catalogos', lotes: '480 - GESTAO VENDAS: Catalogos - Lotes', frotas: '481 - GESTAO VENDAS: Frotas',
 	modelos: '484 - GESTAO VENDAS: Configuração Modelo Email', email: '477 - GESTAO VENDAS: Clientes',
 	contatos: '482 - GESTAO VENDAS: Contatos efetuados',
+	dashboard: '483 - Dashboard de Gestão Vendas',
 };
 
 /** Canal do contato (cad_clie_auditoria.STATUS; o radio "Canal Utilizado" do desktop). Os demais STATUS são automáticos. */

@@ -15,6 +15,8 @@ const gv = require('../../services/vendas/gestao_vendas');
  *   /gestao_vendas/modelos         GET opcoes | GET lista | GET :id | POST previa | POST | PUT :id | DELETE :id (484.01-.04)
  *   /gestao_vendas/email           GET opcoes | GET cliente/:id | POST montar | POST enviar    (477.03)
  *   /gestao_vendas/contatos_efetuados  GET opcoes | GET lista | GET relatorio                  (482.05; 482.09 = outros vendedores)
+ *   /gestao_vendas/dashboard       GET opcoes | GET resumo | GET carteira | GET cliente/:id     (483.01; 478.01 = outro vendedor,
+ *                                  017.83 = outros departamentos, 394.04 = valores)
  */
 
 const { PERMISSOES: P, NOMES_PERMISSOES, CAMINHOS } = gv.tabelas;
@@ -30,6 +32,7 @@ const telas = {
 	modelos: tela('modelos', 'consultar os modelos de e-mail'),
 	email: tela('email', 'enviar e-mail personalizado'),
 	contatos: tela('contatos', 'consultar o relatório de contatos efetuados'),
+	dashboard: tela('dashboard', 'acessar o Dashboard da Gestão de Vendas'),
 };
 const podeDe = (u) => Object.fromEntries(Object.entries(u.pode).map(([k, v]) => [k, Boolean(v)]));
 
@@ -192,4 +195,52 @@ module.exports.contatos = {
 	opcoes: tc.rota('carregar as opções do relatório', {}, async (req, res, u) => res.json(await gv.contatos.opcoes(await ctxContatos(req, u)))),
 	index: tc.rota('consultar os contatos efetuados', {}, async (req, res, u) => res.json(await gv.contatos.listar(req.query, await ctxContatos(req, u)))),
 	relatorio: tc.rota('gerar o relatório de contatos efetuados', {}, async (req, res, u) => res.json(await gv.contatos.relatorio(req.query, await ctxContatos(req, u)))),
+};
+
+// ---------------------------------------------------------------- Dashboard
+
+const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avancado');
+const publico = require('../../databases/sq_publico');
+const filtrosCliente = require('../geral/cliente_filtros');
+const compras = require('../../utils/compras_cliente');
+
+const td = telas.dashboard;
+/** Contexto do dashboard: vendedor e departamento do usuário, permissões, empresas liberadas e o filtro avançado de clientes. */
+const ctxDashboard = async (req, u) => {
+	const usuario = await gv.dashboard.vendedorDosFiltros({}, { usuario: { codigo: u.codigo }, pode: { vendedores: false, outros_departamentos: true } })
+		.catch(() => ({ codigo: u.codigo, departamento: 0 }));
+	const liberadas = await filiais.permitidas(req);
+	const condicao = (coluna) => (liberadas === null ? '' : liberadas.length ? ` AND ${coluna} IN (${liberadas.join(',')})` : ' AND 1 = 0');
+	return {
+		usuario: { codigo: u.codigo, departamento: Number(usuario.departamento) || 0 }, pode: podeDe(u), filiais: condicao,
+		empresaLiberada: async (codigo) => liberadas === null || liberadas.includes(Number(codigo)),
+		avancado: async () => null,
+		req,
+	};
+};
+/** Filtro avançado de clientes (o mesmo catálogo de Cadastros > Clientes) compilado para SQL sobre cad_clie. */
+async function sqlAvancado(req, definicao) {
+	let def = definicao;
+	if (typeof def === 'string') def = JSON.parse(def);
+	const compilado = compilar(def, filtrosCliente.campos(await compras.contexto(req)), { permitido: await filtrosCliente.permitido(req) });
+	return compilado.sql ? sqlComValores(compilado, (v) => publico.escape(v)) : '';
+}
+const rotaDashboard = (contexto, executar) => td.rota(contexto, {}, async (req, res, u) => {
+	try {
+		return await executar(req, res, await ctxDashboard(req, u));
+	} catch (erro) {
+		if (erro instanceof ErroFiltro || erro instanceof SyntaxError) return res.status(422).json({ message: erro instanceof ErroFiltro ? erro.message : 'Filtro avançado inválido.' });
+		throw erro;
+	}
+});
+module.exports.dashboard = {
+	opcoes: rotaDashboard('carregar as opções do dashboard', async (req, res, ctx) => res.json(await gv.dashboard.opcoes(ctx))),
+	resumo: rotaDashboard('carregar o resumo do vendedor', async (req, res, ctx) => res.json(await gv.dashboard.resumo(req.query, ctx))),
+	carteira: rotaDashboard('carregar a carteira do vendedor', async (req, res, ctx) => {
+		const q = { ...req.query };
+		const avancado = q.avancado ? await sqlAvancado(req, q.avancado) : '';
+		ctx.avancado = () => avancado;
+		res.json(await gv.dashboard.carteira({ ...q, avancado: avancado ? '1' : '' }, ctx));
+	}),
+	cliente: rotaDashboard('carregar os dados do cliente', async (req, res, ctx) => res.json(await gv.dashboard.cliente(req.params.id, ctx))),
 };
