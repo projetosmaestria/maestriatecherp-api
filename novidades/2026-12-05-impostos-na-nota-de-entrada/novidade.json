@@ -1,0 +1,9 @@
+{
+  "titulo": "Impostos calculados na nota de entrada",
+  "descricao": "A nota de entrada agora mostra os impostos enquanto você lança: ICMS, ICMS-ST, IPI, FCP, PIS e COFINS aparecem no Resumo, calculados pelas regras fiscais da transação, da empresa, do fornecedor e de cada produto, e o total da nota (base das parcelas) já inclui o IPI e a ST. Ao salvar, os impostos são calculados de novo e gravados em cada item. Quando a nota do fornecedor vem com outros valores, o botão % de cada item permite digitar o CST e as alíquotas (permissão Alterar tributos do Faturamento, 033.19). Também vale no aplicativo.\nOnde fica: Compra e Estoque > Faturamentos > Nova nota de entrada.",
+  "modulo": 2,
+  "data_inicio": "2026-12-05",
+  "data_fim": "2027-01-04",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-gerenciador-de-faturamentos/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
