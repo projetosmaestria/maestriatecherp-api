@@ -506,3 +506,18 @@ describe('baixa de pagamentos: crédito do fornecedor e cheques (BAIXAR_PAGAR.pa
 		expect(falso.gravados(/UPDATE pub\.cad_forn SET CREDITO = IFNULL\(CREDITO, 0\) \+/)[0].repl).toMatchObject({ valor: 30 });
 	});
 });
+
+describe('baixa de pagamentos: lote contábil (u_cadastroLoteContabil.pas)', () => {
+	const contabil = require('../../services/financeiro/baixa/pagar_contabil');
+	test('normalizar: exige histórico, contas, valor e contas diferentes', () => {
+		expect(contabil.normalizar({}).erros).toEqual(expect.arrayContaining([expect.stringMatching(/ao menos um lançamento/), expect.stringMatching(/histórico do lote/)]));
+		const r = contabil.normalizar({ historico: 'Lote', lancamentos: [{ debito: 1, credito: 1, valor: 10 }, { debito: 2, valor: 0 }] });
+		expect(r.erros).toEqual([expect.stringMatching(/Lançamento 1: a conta de débito e a de crédito são a mesma/), expect.stringMatching(/Lançamento 2: informe conta de crédito, valor/)]);
+	});
+	test('normalizar: arredonda valores e limita textos', () => {
+		const r = contabil.normalizar({ historico: ` ${'x'.repeat(300)} `, lancamentos: [{ debito: '9022', credito: '9005', valor: '600.005', historico: ' Energia ' }] });
+		expect(r.erros).toEqual([]);
+		expect(r.historico).toHaveLength(230);
+		expect(r.lancamentos[0]).toMatchObject({ debito: 9022, credito: 9005, valor: 600.01, historico: 'Energia' });
+	});
+});
