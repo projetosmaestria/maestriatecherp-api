@@ -229,6 +229,11 @@ const TELAS = {
 		const f = require('../financeiro/dre_variavel_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Vendas > Cadastros > Caixas / carrinhos
+	caixas_carrinhos: () => {
+		const f = require('../vendas/caixa_carrinho_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Vendas > Cadastros > Caixas padronizadas
 	caixas_padronizadas: () => {
 		const f = require('../vendas/caixa_padrao_filtros');

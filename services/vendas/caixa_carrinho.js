@@ -7,6 +7,11 @@ const MovimentoProOrca = require('../../models/vendas/movimento_pro_orca');
 const database = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const { QueryTypes } = require('sequelize');
+const filiais = require('../../utils/filiais_usuario');
+const { compilar, ErroFiltro } = require('../../utils/filtro_avancado');
+const colunasGrid = require('../../utils/colunas_grid');
+const catalogoFiltros = require('../../controllers/vendas/caixa_carrinho_filtros');
 
 // Erro de regra (422) ou de registro não encontrado (404): o controller responde com este status
 function erroComStatus(mensagem, status) {
@@ -15,7 +20,6 @@ function erroComStatus(mensagem, status) {
     return erro;
 }
 
-const ORDENACOES = { id: 'id', codigo: 'codigo', nome: 'nome', situacao: 'situacao', ativo: 'ativo', empresa_id: 'empresa_id', data_alteracao: 'data_alteracao' };
 // No cadastro só se alterna entre Livre e Manutenção; "Em uso" e "Aguardando conferência" vêm da separação (vincular/desvincular)
 const SITUACOES_CADASTRO = ['L', 'M'];
 
@@ -123,85 +127,88 @@ async function enriquecerDadosCaixa(caixaInstance) {
     return dados;
 }
 
-module.exports.listar = async function (params) {
-    try {
-        const where = {};
-        if (params.empresa_id) {
-            where.empresa_id = parseInt(helper.verificarDecodificarPk(params.empresa_id), 10);
-        }
-        if (params.ativo && params.ativo !== '') {
-            where.ativo = params.ativo;
-        }
-        if (params.situacao && params.situacao !== '') {
-            const sitNorm = normalizarSituacao(params.situacao);
-            where.situacao = { [Op.in]: [sitNorm, params.situacao] };
-        }
+const ORDENACOES_SQL = {
+    id: 'cc.id', codigo: 'cc.codigo', nome: 'cc.nome', situacao: 'cc.situacao', ativo: 'cc.ativo', empresa_id: 'cc.empresa_id',
+    data_alteracao: 'cc.data_alteracao', data_cadastro: 'cc.data_cadastro', data_vinculo: 'cc.data_vinculo',
+    pedido: 'cc.pedido_atual_id', usuario: "IFNULL(NULLIF(TRIM(u.APELIDO), ''), u.NOME)",
+};
 
-        if (params.data_inicial && params.data_final) {
-            where.data_cadastro = { [Op.between]: [`${params.data_inicial} 00:00:00`, `${params.data_final} 23:59:59`] };
-        }
+/*
+ * Listagem (tela do SAX Web e lista do aplicativo): texto (palavras no código ou no nome, ou o número interno),
+ * empresa_id, situacao, ativo (S, N ou vazio = todos), data_inicial/data_final (cadastro), avancado (filtro avançado),
+ * somente_total=1, colunas (catálogo de caixa_carrinho_filtros), ordem e página (limit=-1 traz todos). Só as empresas
+ * liberadas ao usuário (Liberação de filial). Sem ordem pedida, os mais recentes primeiro (como o aplicativo espera).
+ */
+module.exports.listar = async function (params = {}, { req = null, permitido = () => true } = {}) {
+    const p = bancoEmpresa.prefixo() || 'homologacao';
+    const where = [`1 = 1${await filiais.condicao(req, 'cc.empresa_id')}`];
+    const repl = {};
 
-        if (params.texto && String(params.texto).trim() !== '') {
-            const txt = String(params.texto).trim();
-            where[Op.or] = [
-                { codigo: { [Op.like]: `%${txt}%` } },
-                { nome: { [Op.like]: `%${txt}%` } }
-            ];
-        }
-
-        let order = [['id', 'DESC']];
-        if (params.ordem) {
-            try {
-                const ordens = typeof params.ordem === 'string' ? JSON.parse(params.ordem) : params.ordem;
-                if (Array.isArray(ordens) && ordens.length > 0 && ORDENACOES[ordens[0].campo]) {
-                    const direcao = String(ordens[0].ordem || 'ASC').toUpperCase() === 'DESC' ? 'DESC' : 'ASC';
-                    order = [[ORDENACOES[ordens[0].campo], direcao], ['id', 'ASC']];
-                }
-            } catch (e) {}
-        }
-
-        // limit=-1 traz todos (exportação)
-        const offset = parseInt(params.offset, 10) || 0;
-        const limite = params.limit !== undefined ? parseInt(params.limit, 10) : 100;
-        const paginacao = limite === -1 ? {} : { offset, limit: limite > 0 ? limite : 100 };
-
-        const { count, rows } = await CaixaCarrinho.findAndCountAll({
-            where,
-            ...paginacao,
-            order: order
-        });
-
-        // Enriquecer dados dos caixas com informações do usuário atual se em uso
-        const prefix = bancoEmpresa.prefixo() || 'homologacao';
-        const dbPublico = `${prefix}_publico`;
-
-        const caixas = [];
-        for (const item of rows) {
-            const c = item.toJSON();
-            if (c.usuario_atual_id && c.usuario_atual_id > 0) {
-                try {
-                    const usuario = await Colaborador.findOne({
-                        where: { codigo: c.usuario_atual_id },
-                        attributes: ['codigo', 'nome', 'apelido']
-                    });
-                    c.usuario_atual = usuario ? usuario.dataValues : null;
-                } catch (e) {
-                    c.usuario_atual = null;
-                }
-            } else {
-                c.usuario_atual = null;
-            }
-            caixas.push(c);
-        }
-
-        return {
-            total: count,
-            data: caixas
-        };
-    } catch (erro) {
-        console.error("Erro ao listar caixas/carrinhos:", erro);
-        throw erro;
+    const empresa = parseInt(helper.verificarDecodificarPk(params.empresa_id ?? params.empresa ?? ''), 10);
+    if (empresa > 0) { repl.empresa = empresa; where.push('cc.empresa_id = :empresa'); }
+    const ativo = String(params.ativo ?? '').trim().toUpperCase();
+    if (ativo === 'S' || ativo === 'N') { repl.ativo = ativo; where.push('cc.ativo = :ativo'); }
+    if (params.situacao && String(params.situacao).trim() !== '') {
+        repl.situacao = normalizarSituacao(params.situacao);
+        where.push('cc.situacao = :situacao');
     }
+    if (params.data_inicial && params.data_final) {
+        repl.di = `${params.data_inicial} 00:00:00`;
+        repl.df = `${params.data_final} 23:59:59`;
+        where.push('cc.data_cadastro BETWEEN :di AND :df');
+    }
+    const palavras = String(params.texto ?? '').replace(/\s+/g, ' ').trim().split(' ').filter(Boolean).slice(0, 10);
+    palavras.forEach((t, i) => {
+        repl[`t${i}`] = `%${t.replace(/[\\%_]/g, (c) => '\\' + c)}%`;
+        const numero = palavras.length === 1 && /^\d{1,9}$/.test(t);
+        if (numero) repl.tid = Number(t);
+        where.push(`(cc.codigo LIKE :t${i} OR cc.nome LIKE :t${i}${numero ? ' OR cc.id = :tid' : ''})`);
+    });
+    if (params.avancado) {
+        try {
+            const compilado = compilar(params.avancado, catalogoFiltros.campos(), { permitido });
+            if (compilado.sql) { where.push(compilado.sql); Object.assign(repl, compilado.repl); }
+        } catch (erro) {
+            if (erro instanceof ErroFiltro) throw erroComStatus(erro.message, 422);
+            throw erro;
+        }
+    }
+
+    const from = `
+        FROM ${p}_principal.caixa_carrinho cc
+        LEFT JOIN ${p}_principal.empresas e ON e.FILIAL = cc.empresa_id
+        LEFT JOIN ${p}_publico.cad_vend u ON u.CODIGO = cc.usuario_atual_id AND cc.usuario_atual_id > 0`;
+    const condicao = where.join(' AND ');
+    const [{ total }] = await database.query(`SELECT COUNT(*) total ${from} WHERE ${condicao}`, { replacements: repl, type: QueryTypes.SELECT });
+    if (String(params.somente_total) === '1') return { total: Number(total) };
+
+    const catalogo = catalogoFiltros.colunas();
+    const escolhidas = params.colunas ? colunasGrid.colunasValidas(catalogo, params.colunas) : [];
+    let ordem = 'cc.id DESC';
+    try {
+        const ordens = typeof params.ordem === 'string' ? JSON.parse(params.ordem || '[]') : params.ordem;
+        const pedida = Array.isArray(ordens) ? ordens[0] : null;
+        const direcao = pedida && String(pedida.ordem || 'ASC').toUpperCase() === 'DESC' ? 'DESC' : 'ASC';
+        const extra = pedida && colunasGrid.ordemDa(catalogo, escolhidas, pedida.campo);
+        if (pedida && ORDENACOES_SQL[pedida.campo]) ordem = `${ORDENACOES_SQL[pedida.campo]} ${direcao}, cc.id ASC`;
+        else if (extra) ordem = `${extra} ${direcao}, cc.id ASC`;
+    } catch (e) { /* ordem inválida: usa a padrão */ }
+
+    const limite = params.limit !== undefined ? parseInt(params.limit, 10) : 100;
+    const paginacao = limite === -1 ? '' : ` LIMIT ${limite > 0 ? Math.min(limite, 1000) : 100} OFFSET ${Math.max(parseInt(params.offset, 10) || 0, 0)}`;
+    const linhas = await database.query(`
+        SELECT cc.id, cc.empresa_id, TRIM(IFNULL(e.NOME_REDUZ, '')) empresa_reduz, cc.codigo, cc.nome, cc.situacao,
+               cc.usuario_atual_id, cc.pedido_atual_id, cc.data_vinculo, cc.ativo, cc.data_cadastro, cc.data_alteracao,
+               u.CODIGO u_codigo, u.NOME u_nome, u.APELIDO u_apelido${colunasGrid.selectExtra(catalogo, escolhidas)}
+        ${from} WHERE ${condicao} ORDER BY ${ordem}${paginacao}`, { replacements: repl, type: QueryTypes.SELECT });
+
+    // Mesmo formato de antes (o aplicativo lê usuario_atual { codigo, nome, apelido }), mais o nome da empresa
+    const data = linhas.map(({ empresa_reduz, u_codigo, u_nome, u_apelido, ...c }) => ({
+        ...c,
+        empresa_nome: empresa_reduz ? `${c.empresa_id} - ${empresa_reduz}` : `Empresa ${c.empresa_id}`,
+        usuario_atual: u_codigo ? { codigo: u_codigo, nome: u_nome, apelido: u_apelido } : null,
+    }));
+    return { total: Number(total), colunas: escolhidas, data };
 };
 
 module.exports.obterPorId = async function (id) {

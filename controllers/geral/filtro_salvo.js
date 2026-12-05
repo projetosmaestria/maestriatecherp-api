@@ -204,6 +204,10 @@ const TELAS = {
 		const f = require('../financeiro/dre_variavel_filtros');
 		return { nome: 'Variáveis de DRE', campos: f.campos(), permitido: f.permitido };
 	},
+	caixas_carrinhos: () => {
+		const f = require('../vendas/caixa_carrinho_filtros');
+		return { nome: 'Caixas / carrinhos', campos: f.campos(), permitido: f.permitido };
+	},
 	caixas_padronizadas: () => {
 		const f = require('../vendas/caixa_padrao_filtros');
 		return { nome: 'Caixas padronizadas', campos: f.campos(), permitido: f.permitido };

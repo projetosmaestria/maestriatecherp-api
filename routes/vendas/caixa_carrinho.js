@@ -9,6 +9,7 @@ router.use((req, res, next) => {
 });
 
 router.get('/', verificarjwt, controller.listar);
+router.get('/filtros', verificarjwt, controller.filtros);
 router.post('/', verificarjwt, controller.criar);
 router.post('/vincular', verificarjwt, controller.vincular);
 router.post('/desvincular', verificarjwt, controller.desvincular);
@@ -17,6 +18,7 @@ router.get('/usuario-atual', verificarjwt, controller.obterEmUsoUsuario);
 router.get('/meu-vinculo', verificarjwt, controller.obterEmUsoUsuario);
 router.get('/buscar-codigo/:codigo', verificarjwt, controller.buscarPorCodigo);
 router.get('/:id/historico', verificarjwt, controller.obterHistorico);
+router.get('/:id/resumo', verificarjwt, controller.resumo);
 router.get('/:id', verificarjwt, controller.obterPorId);
 router.put('/:id', verificarjwt, controller.atualizar);
 router.delete('/:id', verificarjwt, controller.remover);
