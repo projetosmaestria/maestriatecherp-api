@@ -1,4 +1,7 @@
 const auditoria = require('../../utils/auditoria');
+const filiais = require('../../utils/filiais_usuario');
+const { catalogoPublico } = require('../../utils/filtro_avancado');
+const banco = require('../../services/financeiro/baixa/banco');
 const { criarTela } = require('./rota_tela');
 const servico = require('../../services/vendas/controle_sucata');
 
@@ -6,8 +9,8 @@ const servico = require('../../services/vendas/controle_sucata');
  * Venda e Faturamento > Vendas > Controle de Sucata (TFrmConsultaControleSucata do desktop): só a parte HTTP. As
  * regras ficam em services/vendas/controle_sucata.
  *
- *   GET    /controle_sucata/filtros           empresas, cotação, opções e o que o usuário pode fazer
- *   GET    /controle_sucata                   lista com saldo anterior, saldo corrido (quantidade) e totais
+ *   GET    /controle_sucata/filtros           empresas, cotação, opções, o que o usuário pode fazer e o filtro avançado
+ *   GET    /controle_sucata                   lista com saldo anterior, saldo corrido (quantidade) e totais (avancado, somente_total=1)
  *   GET    /controle_sucata/vendedores        vendedores para a busca (para=lancamento: todos)
  *   GET    /controle_sucata/cliente/:codigo   cliente e o vendedor dele (formulário)
  *   GET    /controle_sucata/:id               detalhe (itens, faturamento, notas referenciadas, títulos)
@@ -17,6 +20,7 @@ const servico = require('../../services/vendas/controle_sucata');
  *   PUT    /controle_sucata/:id/vencimento    altera o vencimento (718.06)
  *   POST   /controle_sucata/acoes/:acao       aceitar | estornar_aceite (718.08) { ids }
  * Todas exigem 718.01. Ver lançamentos de outros vendedores: 464.10 (como o filtro do desktop).
+ * Só as empresas liberadas ao usuário (Colaboradores > Liberação de filial): lançamento de outra empresa responde 404.
  */
 
 const { PERMISSOES } = servico.tabelas;
@@ -32,14 +36,20 @@ const tela = criarTela({
 	nome: 'Controle de Sucata', caminho: CAMINHO, permissoes: PERMISSOES, nomes: NOMES, usuarioDaTela: servico.usuarioDaTela,
 	acessar: 'consultar o controle de sucata',
 });
-const { rota } = tela;
+// Toda rota recebe no usuário da tela as empresas liberadas (null = todas)
+const rota = (contexto, opcoes, executar) => tela.rota(contexto, opcoes, async (req, res, usuario) => (
+	executar(req, res, { ...usuario, filiais: await filiais.permitidas(req) })));
 const historico = (req, acao, id, antes, depois) => auditoria.registrar(req, {
 	tabela: 'lancamento_sucata', entidade: 'Lançamento de sucata', registroId: id, acao, antes, depois, rotulos: ROTULOS,
 	ignorar: ['id', 'tipo_documento', 'titulos', 'titulos_baixados', 'vencimento_original'], descricao: (depois || antes || {}).descricao || '',
 });
 
 module.exports.filtros = rota('carregar as opções do controle de sucata', {}, async (req, res, usuario) => {
-	res.json({ tela: await servico.opcoes(usuario) });
+	const opcoesTela = await servico.opcoes(usuario);
+	const listas = servico.catalogo.opcoes(opcoesTela.empresas);
+	const campos = catalogoPublico(servico.catalogo.campos({ PRI: banco.PRI(), PUB: banco.PUB(), FIN: banco.FIN() }))
+		.map((c) => (listas[c.campo] ? { ...c, opcoes: listas[c.campo] } : c));
+	res.json({ tela: opcoesTela, campos, atalhos: servico.catalogo.ATALHOS });
 });
 
 module.exports.index = rota('consultar o controle de sucata', {}, async (req, res, usuario) => {

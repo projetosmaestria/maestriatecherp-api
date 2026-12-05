@@ -561,6 +561,11 @@ const TELAS = {
 		const c = require('../../services/vendas/classificacao_produto/catalogo');
 		return { nome: 'Classificação de produtos', campos: c.campos(), permitido: async () => () => true };
 	},
+	// Vendas > Controle de Sucata (os nomes dos bancos só entram no SQL, que a gravação do filtro não usa)
+	controle_sucata: () => {
+		const c = require('../../services/vendas/controle_sucata/catalogo');
+		return { nome: 'Controle de Sucata', campos: c.campos({ PRI: 'PRI', PUB: 'PUB', FIN: 'FIN' }), permitido: async () => () => true };
+	},
 	localidades: () => {
 		const c = require('../../services/vendas/localidade/catalogo');
 		return { nome: 'Localidades', campos: c.campos(), permitido: async () => () => true };
