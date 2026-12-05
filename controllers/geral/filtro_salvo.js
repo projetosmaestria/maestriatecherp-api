@@ -367,6 +367,11 @@ const TELAS = {
 		const f = require('../vendas/produtos_pendentes_filtros');
 		return { nome: 'Produtos pendentes', campos: f.campos(), permitido: f.permitido };
 	},
+	// Compras > Estoque > Planilha do estoque geral: filtro aplicado em memória (campos com valor(), utils/filtro_avancado_memoria.js)
+	planilha_estoque: () => {
+		const f = require('../compra/planilha_estoque_filtros');
+		return { nome: 'Planilha do estoque geral', campos: f.campos(), permitido: f.permitido };
+	},
 	// Vendas > Produtos sem movimentação: filtro aplicado em memória (campos com valor(), utils/filtro_avancado_memoria.js)
 	produtos_sem_movimento: () => {
 		const f = require('../vendas/produtos_sem_movimento_filtros');

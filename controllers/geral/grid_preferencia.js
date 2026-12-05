@@ -427,6 +427,11 @@ const TELAS = {
 		const f = require('../vendas/produtos_pendentes_filtros');
 		return { colunas: f.colunasComRotulos, permitido: f.permitido };
 	},
+	// Compras > Estoque > Planilha do estoque geral (nomes de Identificação 1/2 e marca pelos parâmetros)
+	planilha_estoque: () => {
+		const f = require('../compra/planilha_estoque_filtros');
+		return { colunas: f.colunasComRotulos, permitido: f.permitido };
+	},
 	// Vendas > Relatórios gerenciais > Produtos sem movimentação (nomes de Identificação 1/2 e marca pelos parâmetros)
 	produtos_sem_movimento: () => {
 		const f = require('../vendas/produtos_sem_movimento_filtros');

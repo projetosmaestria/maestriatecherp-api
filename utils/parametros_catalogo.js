@@ -680,6 +680,19 @@ const SEM_MOVIMENTO_EMPRESA = {
 	SISTEMA: { ...SISTEMA_EMPRESA, ajuda: `${SISTEMA_EMPRESA.ajuda}${NOS_SEM_MOVIMENTO} (SAX Web), com "Livraria" o filtro, a coluna e o campo de marca passam a se chamar "Editora/Marca".` },
 };
 
+// Planilha do estoque geral (VENDAS/RelEstoqueGeral.pas do desktop, relatório 061; Compras > Estoque > Relatórios > Planilha do estoque geral do SAX Web)
+const NA_PLANILHA = ' Na planilha do estoque geral';
+const PLANILHA_SISTEMA = {
+	FORMULA_ESTOQUE_REAL: { ...SOLICITACOES_SISTEMA.FORMULA_ESTOQUE_REAL, ajuda: `${SOLICITACOES_SISTEMA.FORMULA_ESTOQUE_REAL.ajuda}${NA_PLANILHA} (SAX desktop e SAX Web), é a conta da coluna "Estoque real", da situação do estoque pelo real e do total "custo médio × estoque real", somando os setores escolhidos.` },
+	DESCRICAO_IDENTIFICACAO_1: { ...PRODUTOS_SISTEMA.DESCRICAO_IDENTIFICACAO_1, ajuda: `${PRODUTOS_SISTEMA.DESCRICAO_IDENTIFICACAO_1.ajuda}${NA_PLANILHA} (SAX Web), é o nome da coluna e do campo do filtro avançado; em branco, "Identificação 1".` },
+	DESCRICAO_IDENTIFICACAO_2: { ...PRODUTOS_SISTEMA.DESCRICAO_IDENTIFICACAO_2, ajuda: `${PRODUTOS_SISTEMA.DESCRICAO_IDENTIFICACAO_2.ajuda}${NA_PLANILHA} (SAX Web), é o nome da coluna e do campo do filtro avançado; em branco, "Identificação 2".` },
+};
+const PLANILHA_EMPRESA = {
+	DECIMAL_PROD_QTDE: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE.ajuda}${NA_PLANILHA} (SAX desktop e SAX Web), é o número de casas das quantidades (estoques, movimentos e vendas). Vale a empresa escolhida no filtro ou, sem ela, a do login.` },
+	DECIMAL_PROD_UNIT: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_UNIT, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_UNIT.ajuda}${NA_PLANILHA} (SAX desktop e SAX Web), é o número de casas do preço da tabela e dos custos unitários. Vale a empresa escolhida no filtro ou, sem ela, a do login.` },
+	SISTEMA: { ...SISTEMA_EMPRESA, ajuda: `${SISTEMA_EMPRESA.ajuda}${NA_PLANILHA} (SAX Web), com "Livraria" o filtro, a coluna e o campo de marca passam a se chamar "Editora/Marca".` },
+};
+
 // Relatório de pedidos por produto (VENDAS/PedidosProduto.pas do desktop; Vendas > Relatórios gerenciais > Pedidos por produto do SAX Web)
 const NOS_PEDIDOS_PRODUTO = ' No relatório de pedidos por produto';
 const PEDIDOS_PRODUTO_SISTEMA = {
@@ -787,6 +800,7 @@ const ASSUNTOS = {
 	avaliacao_fornecedores: { rotulo: 'Compras: avaliação de fornecedores', icone: 'fa-star-half-alt', sistema: AVALIACAO_SISTEMA },
 	produtos_pendentes: { rotulo: 'Vendas: relatório de produtos pendentes', icone: 'fa-hourglass-half', sistema: PENDENTES_SISTEMA, empresa: PENDENTES_EMPRESA },
 	produtos_sem_movimento: { rotulo: 'Vendas: relatório de produtos sem movimentação', icone: 'fa-archive', sistema: SEM_MOVIMENTO_SISTEMA, empresa: SEM_MOVIMENTO_EMPRESA },
+	planilha_estoque: { rotulo: 'Estoque: planilha do estoque geral', icone: 'fa-table', sistema: PLANILHA_SISTEMA, empresa: PLANILHA_EMPRESA },
 	necessidade_compra: { rotulo: 'Compras: necessidade de compra', icone: 'fa-cart-arrow-down', sistema: NECESSIDADE_SISTEMA, empresa: NECESSIDADE_EMPRESA },
 	imobiliaria: { rotulo: 'Imobiliária', icone: 'fa-building', sistema: IMOBILIARIA_SISTEMA },
 	projetos: { rotulo: 'Projetos (obras)', icone: 'fa-hard-hat', sistema: PROJETOS_SISTEMA },
