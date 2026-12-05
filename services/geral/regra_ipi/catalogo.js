@@ -8,7 +8,7 @@ const t = require('./tabelas');
 
 const PUB = () => bancoEmpresa.banco('publico');
 const PRIORIDADE = "(CASE r.APLIC_PROD WHEN 'E' THEN 1 WHEN 'C' THEN 2 ELSE 3 END)";
-// Ordem do cálculo (services/impostos/regras/ipi_ii.js): transação, produtos, lista da específica e cidades primeiro
+// Ordem do cálculo (services/fiscal/tributacao/regras/ipi.js): transação, produtos, lista da específica e cidades primeiro
 const ORDEM_DESKTOP = `(CASE r.APLIC_TRANS WHEN 'E' THEN 1 WHEN 'G' THEN 2 ELSE 3 END), ${PRIORIDADE},
 	(CASE r.SUBAPLIC_PROD WHEN 'P' THEN 1 WHEN 'C' THEN 2 WHEN 'G' THEN 3 ELSE 4 END), (CASE r.APLIC_LOCAL WHEN 'E' THEN 1 ELSE 2 END),
 	r.ENT_SAI DESC, r.DOMINIO DESC, r.TIPO_TRANS DESC, r.FILIAL DESC, r.DESCRICAO, r.CODIGO`;

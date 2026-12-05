@@ -1,6 +1,6 @@
 /*
  * Venda e Faturamento > Tributações > Regras de IPI e II (SAX desktop: VENDAS/RegrasIPIeII.pas e CadRegraIPIeII.pas,
- * permissão 357). O cálculo que usa as regras fica em services/impostos/regras/ipi_ii.js.
+ * permissão 357). O cálculo que usa as regras fica em services/fiscal/tributacao/regras/ipi.js.
  *   tabelas.js   domínios (CST, regimes, livros, enquadramentos legais, selos, origens)
  *   regras.js    conferência e normalização, conflito entre regras e prioridade (funções puras)
  *   catalogo.js  expressões SQL, filtro avançado, colunas da grid e a ordem do cálculo

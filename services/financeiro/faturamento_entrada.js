@@ -14,7 +14,8 @@ const lotesEstoque = require('../estoque/lotes');
 const precos = require('../precos');
 const rastreabilidade = require('./rastreabilidade_nfe');
 const locacaoSerie = require('../estoque/locacao_serie');
-const Mvto_tributo = require('../../models/financeiro/mvto_tributo');
+const tributacaoNota = require('../fiscal/tributacao/nota');
+const { ErroCalculo } = require('../fiscal/tributacao/contexto');
 const VendNf = require('../../models/financeiro/vend_nf');
 const helper = require('../../utils/helper.util');
 const bancoEmpresa = require('../../utils/banco_empresa');
@@ -38,6 +39,16 @@ class ErroValidacao extends Error {
         this.erros = erros;
     }
 }
+
+// Impostos digitados no item sem a permissão 033.19 (e a transação não é de impostos digitados): 403 com o caminho
+class ErroPermissao extends Error {
+    constructor(acao, permissao) {
+        super(`Sem permissão para ${acao}`);
+        this.acao = acao;
+        this.permissao = permissao;
+    }
+}
+const PERMISSAO_TRIBUTOS_DIGITADOS = { codigo: '033.19', nome: 'Alterar tributos do Faturamento' };
 
 const P = () => bancoEmpresa.prefixo();
 const pad2 = (n) => String(n).padStart(2, '0');
@@ -130,11 +141,19 @@ async function preparar(corpo) {
             if (!(quantidade > 0)) erros.push(`Item ${n}: quantidade deve ser maior que zero.`);
             if (isNaN(unitario) || unitario < 0) erros.push(`Item ${n}: preço unitário inválido.`);
             if (!isNaN(desconto) && desconto < 0) erros.push(`Item ${n}: desconto inválido.`);
-            const total = bruto.total !== undefined && !isNaN(numero(bruto.total)) ? numero(bruto.total) : (quantidade * unitario - (desconto || 0));
-            if (!isNaN(total) && total < 0) erros.push(`Item ${n}: desconto maior que o valor do item.`);
+            // TOTAL do item = bruto (quantidade × unitário), como o desktop grava; o desconto fica em VALOR_DESCONTO.
+            // O líquido (bruto − desconto) só serve para conferir e para o rateio das outras despesas.
+            const totalBruto = quantidade * unitario;
+            const liquido = totalBruto - (isNaN(desconto) ? 0 : desconto);
+            if (!isNaN(liquido) && liquido < 0) erros.push(`Item ${n}: desconto maior que o valor do item.`);
+            // Impostos digitados no item (decisão 3 da etapa 0); sem eles, a API calcula pela regra
+            const digitado = bruto.tributos && typeof bruto.tributos === 'object' ? tributacaoNota.colunasDigitadas(bruto.tributos, `Item ${n}`) : { colunas: null, erros: [] };
+            erros.push(...digitado.erros);
             itens.push({
-                produto, produtoId, quantidade, unitario, desconto: isNaN(desconto) ? 0 : desconto, total: arred(total, 7),
-                cfop: String(bruto.cfop || '').trim() || '1.102', unidade: String(bruto.unidade || '').trim(),
+                produto, produtoId, quantidade, unitario, desconto: isNaN(desconto) ? 0 : desconto,
+                total: arred(totalBruto, 2), liquido: arred(liquido, 7), tributosDigitados: digitado.colunas,
+                // CFOP escolhido na tela (com ponto); sem ele, o da regra do item (services/fiscal/tributacao/nota.js)
+                cfop: tributacaoNota.cfopComPonto(String(bruto.cfop || '').trim()), unidade: String(bruto.unidade || '').trim(),
                 unidadeId: inteiro(bruto.unidade_id || bruto.id_unid_prod), numero: n,
                 // Lotes/séries do item: [{ lote_serie_id | lote, serie, validade, fabricacao, quantidade }]
                 lotes: Array.isArray(bruto.lotes) ? bruto.lotes : undefined,
@@ -220,7 +239,7 @@ async function preparar(corpo) {
     let outrasDespesas = null;
     const temOutras = ['valor_outras_despesas', 'composicao_despesas'].some((c) => corpo[c] !== undefined && corpo[c] !== null && corpo[c] !== '');
     if (temOutras) {
-        const r = await composicaoDespesa.paraNota(corpo, itens.map((i) => (Number.isFinite(i.total) ? i.total : 0)));
+        const r = await composicaoDespesa.paraNota(corpo, itens.map((i) => (Number.isFinite(i.liquido) ? i.liquido : 0)));
         erros.push(...r.erros);
         outrasDespesas = r.dados;
     }
@@ -259,6 +278,8 @@ async function gravarItem({ nf, item, indice, transacao, setor, hoje, transactio
             CFOP: item.cfop, VALOR_DESCONTO: arred(item.desconto, 2), TOTAL: item.total,
             // Parte do item em outras despesas, despesa aduaneira e IOF (rateio pelo líquido, como o desktop)
             ...(despesas ? { OUTRAS_DESP: despesas.outras.toFixed(2), DESP_ADUAN: despesas.aduaneira.toFixed(2), IOF: despesas.iof.toFixed(2) } : {}),
+            // Impostos digitados (REGRA_ICMS = 0 + CST): o cálculo usa estas colunas em vez das regras
+            ...(item.tributosDigitados || {}),
         },
         documento: { tipo: 'NOTA', chave: nf.codigo, item: indice + 1 },
         // Lotes/séries (validados e gravados pela rotina); o fornecedor da nota vai para o lote novo
@@ -279,12 +300,7 @@ async function gravarItem({ nf, item, indice, transacao, setor, hoje, transactio
         rotulo: `Item ${item.numero || indice + 1} (produto ${item.produtoId})`,
     }, { transaction });
 
-    // Nota de entrada: tributos zerados (o fluxo do web também não calcula na API)
-    await Mvto_tributo.create({
-        chave_mvto: nf.codigo, prod_serv: 'P', ent_sai: transacao.ent_sai || 'E', produto_id: item.produtoId, item: indice + 1,
-        base_ipi: 0, valor_ipi: 0, base_icms: 0, valor_icms: 0, valor_difer: 0, valor_pis: 0, valor_cofins: 0,
-        base_pis: 0, base_cofins: 0, base_iss: 0, valor_iss: 0,
-    }, { transaction });
+    // mvto_tributos: gravado depois de todos os itens por tributacaoNota.gravarTributos (em gravar)
     return { avisos: [...(mov.avisos || []), ...(rastro.aviso ? [rastro.aviso] : []), ...locacao.avisos] };
 }
 
@@ -340,6 +356,11 @@ async function gravarParcelas({ nf, dados, corpo, origemApp, hoje, transaction }
 async function gravar(corpo, { usuarioId, origemApp, req }) {
     const dados = await preparar(corpo);
     const hoje = hojeLocal();
+    // Impostos digitados: transação de impostos digitados (TRANSF_IMPOSTOS = 'S') ou permissão 033.19, como o desktop
+    if (dados.itens.some((i) => i.tributosDigitados) && String(dados.transacao.transf_impostos || '').toUpperCase() !== 'S'
+        && !(await helper.verificarPermissao(PERMISSAO_TRIBUTOS_DIGITADOS.codigo, usuarioId))) {
+        throw new ErroPermissao('digitar os tributos dos itens do faturamento', PERMISSAO_TRIBUTOS_DIGITADOS);
+    }
     // Teto de gastos das parcelas de fornecedor (NF.pas: só com financeiro e CLI_FOR = 'F'); passar do teto exige 115.22
     if (dados.geraFinanceiro && dados.cliFor === 'F' && dados.parcelas.length) {
         await tetoGastos.exigir(req, dados.parcelas.map((p) => ({
@@ -433,12 +454,33 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
             avisos.push(...g.avisos);
         }
 
+        // Tributos da nota pela regra (ou digitados), relendo o que foi gravado: itens, mvto_tributos, IBS/CBS e os totais
+        // de cad_nf, com o TOTAL_NF do cálculo (decisões 1 e 5 da etapa 0; os impostos do corpo não são gravados)
+        // Só com os itens no corpo: no fluxo antigo (itens gravados depois por POST /prod_notas) a nota ainda está sem itens
+        let tributos = null;
+        if (dados.itens.length) {
+            try {
+                tributos = await tributacaoNota.gravarTributos(nf.codigo, { transaction });
+            } catch (e) {
+                if (!(e instanceof ErroCalculo)) throw e;
+                throw new ErroValidacao((e.detalhes && e.detalhes.length ? e.detalhes : [e.message]).map((d) => `Impostos: ${d}`));
+            }
+            avisos.push(...(tributos.avisos || []));
+        }
+        if (tributos && dados.geraFinanceiro && dados.parcelas.length) {
+            const somaParcelas = arred(dados.parcelas.reduce((s, p) => s + p.valor, 0));
+            if (Math.abs(somaParcelas - arred(tributos.total)) >= 0.01) {
+                avisos.push(`A soma das parcelas (R$ ${somaParcelas.toFixed(2).replace('.', ',')}) é diferente do total da nota calculado com os impostos (R$ ${arred(tributos.total).toFixed(2).replace('.', ',')}).`);
+            }
+        }
+
         // Nota de entrada de compra: a transação configurada para bloquear marca o produto para recálculo (services/precos/bloqueio.js)
         const bloqueados = await precos.bloqueio.marcarPelaNota(dados.itens, dados.transacao, { transaction });
 
         const parcelas = dados.geraFinanceiro ? await gravarParcelas({ nf, dados, corpo, origemApp, hoje, transaction }) : [];
-        return { nf, parcelas, itensGravados: dados.itens.length, geraFinanceiro: dados.geraFinanceiro, transacao: dados.transacao, bloqueados, avisos };
+        if (tributos) nf.total_nf = tributos.total;
+        return { nf, parcelas, itensGravados: dados.itens.length, geraFinanceiro: dados.geraFinanceiro, transacao: dados.transacao, bloqueados, avisos, tributos: tributos ? tributos.totais : null };
     });
 }
 
-module.exports = { gravar, ErroValidacao, ErroTetoGastos: tetoGastos.ErroTetoGastos };
+module.exports = { gravar, ErroValidacao, ErroPermissao, ErroTetoGastos: tetoGastos.ErroTetoGastos };

@@ -28,7 +28,7 @@ como "Diferença do desktop").
 | `calculo/pis_cofins.js` | PIS/COFINS de produto com o ICMS fora da base, por item (decisão 4) |
 | `calculo/item.js` | Orquestra um item de produto: recebe o cabeçalho, os valores do item e as regras já buscadas e devolve tudo por imposto |
 | `calculo/totais.js` | Totais da nota (ICMSTot e total da nota) como soma dos itens; `calcularTotalNota` junta produtos e serviços (retenções, IBS/CBS) |
-| `calculo/ibscbs.js` | IBS estadual, IBS municipal e CBS do item (produto ou serviço): regime NENHUM, redução, diferimento, devolução, tributação regular; totais |
+| `calculo/ibscbs.js` | IBS estadual, IBS municipal e CBS do item (produto ou serviço): regime NENHUM, redução, diferimento, devolução, tributação regular; totais; opção `arredondamento: 'currency'` (4 casas ao par, como a classe do desktop) usada só pela pré-nota de serviço da imobiliária |
 | `calculo/servico.js` | Linha de serviço (ISS com percentual de serviço e dedução, PIS/COFINS/CSLL, contribuição previdenciária, IBS/CBS) e totais/retenções da nota (IRRF, INSS, CSLL, ISS, PIS/COFINS; decisão 8) |
 | `produtos.js` | `calcularProdutos(ctx, itens, opcoes)`: carrega os produtos, busca as regras (inclusive IBS/CBS), lê os parâmetros e aplica o cálculo (só leitura) |
 | `servicos.js` | `calcularServicos(ctx, itens, opcoes)`: carrega os serviços, busca as regras (CFOP, PIS/COFINS 'S', ISSQN, contribuição previdenciária, IBS/CBS), lê os parâmetros e aplica o cálculo (só leitura) |
@@ -40,6 +40,7 @@ como "Diferença do desktop").
 | `calcular.js` | `calcular(entrada, { transaction, req })` (etapa 5): valida a entrada (422 com todos os problemas), confere a empresa nas filiais liberadas (404), monta o cabeçalho, chama produtos/serviços/permuta e junta totais e avisos |
 | `transacao_venda.js` | Etapa 6: transação dos orçamentos/pedidos (parâmetro `empresa_parametros.transacao_venda`, lista do `GET /pedidos_venda/transacoes` com a restrição por vendedor, validação, regra parâmetro × informada × gravada) |
 | `pedido_antigo.js` | Adaptador do `/pedido/imposto`: corpo antigo → entrada nova; resposta → JSON do Delphi (`uImpostosPedido.pas`) |
+| `nota.js` | `gravarTributos(codigo, { transaction })`: relê a nota gravada (cad_nf, mvto_produtos, mvto_servicos), calcula e grava itens, `mvto_tributos`, IBS/CBS e os totais de `cad_nf` na transação da gravação (etapa 0 do faturamento) |
 | `index.js` | Ponto de entrada: `calcular`, `validarEntrada`, `ErroCalculo`, `pedidoAntigo` |
 
 ## Contrato das regras (`regras/<imposto>.js`)
@@ -237,3 +238,34 @@ impostosPedido.totalGeral({ resultado: r, despesas, acrescimo, temProdutos }); /
 - `POST /mvto_tributo` responde 410 (decisão 18). A saída de emergência `IMPOSTO_DELPHI` (decisão 21) foi removida: o Node não usa o Delphi.
 - Testes: `test/fiscal/etapa6_pedido.test.js` (sem banco) e `test/integracao/pedido_venda_impostos.dourado.js` (gravação
   contra o demo, no `npm run test:dourado`).
+
+## Etapa 0 do faturamento: tributos gravados na nota (`nota.js`)
+
+Decisões de 05/12/2026. Toda gravação de nota (hoje a nota de entrada do `POST /faturamentos`; depois a nota de saída e o
+faturamento de pedido) grava cabeçalho e itens e, **na mesma transação**, chama `gravarTributos(codigo, { transaction })`:
+
+1. Relê `cad_nf`, `mvto_produtos` (TIPO `F`) e `mvto_servicos` e monta a entrada do cálculo (`entradaDaNota`): quantidade e
+   unitário voltam para a unidade do item (÷/× `FATOR_QTDE`), `TOTAL` é o bruto (como o desktop), frete/seguro/outras do
+   cabeçalho são rateados pelo cálculo, presença e frete do formato do desktop para o da NF-e.
+2. Calcula com `calcular(entrada, { incluirRegras: true, regrasInformadas })`. Item com **impostos digitados**
+   (`REGRA_ICMS = 0` e CST de 3 ou 4 caracteres) usa as próprias colunas como regras (`regrasDigitadas`); o IBS/CBS segue a
+   regra. `regrasInformadas` é só opção interna: o corpo do `POST /fiscal/impostos` nunca a recebe.
+3. Apaga e regrava `mvto_tributos` (uma linha P por produto e S por serviço, como `TTributos.NewRecalcular_Tributos`, mais o
+   DIFAL por item), `mvto_produtos_ibscbs` / `mvto_servico_ibscbs`, as colunas de regra e alíquota dos itens (o item digitado
+   só recebe as despesas rateadas e os valores) e os totais de `cad_nf` com o `TOTAL_NF` do cálculo (+ adicional financeiro).
+   O CFOP escolhido na tela prevalece; sem ele, o da regra, com ponto. Grava só as colunas que existem na base.
+
+Quem grava a nota confere a digitação: `itens[].tributos` (`colunasDigitadas`, 422 com todos os problemas) só com a
+transação de impostos digitados (`TRANSF_IMPOSTOS = 'S'`) ou a permissão 033.19 (403 com o caminho). Os impostos mandados
+pelo front nunca são gravados direto. Erro do cálculo vira 422 e nada é gravado.
+
+Conferência só de leitura na engepad (gravações capturadas, sem escrever), em 05/12/2026: saídas pela regra 37 de 39 notas
+iguais ao desktop (as 2 são devoluções de compra em que o desktop refez PIS/COFINS depois de copiar a origem — levantamento
+06); itens digitados 40 de 40; entradas 26 de 30 (as 4 são notas importadas do XML do fornecedor, que o desktop não
+calcula — a importação do XML fica para depois).
+
+O motor antigo `services/impostos/` (e os scripts `scripts/impostos_*.js` e os planos `docs/plano_calculo_impostos*.md`)
+foi removido em 05/12/2026: a pré-nota de serviço da imobiliária (`services/imobiliaria/ordem_repasse_prenota.js`) passou a
+usar este serviço, com o gravado conferido igual ao do motor antigo (engepad: 10.125 combinações de CFOP/COFINS/ISS e
+7.200 de IBS/CBS).
+

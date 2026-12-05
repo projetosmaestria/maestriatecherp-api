@@ -211,6 +211,20 @@ describe('montagem da resposta', () => {
 		expect(r.permuta).toBeNull();
 		expect(r.avisos).toEqual(['Produto 999 não encontrado: item 3 sem impostos']);
 	});
+	test('produtos[].tributos (impostos digitados): o item usa a alíquota digitada no lugar da regra; inválido dá 422', async () => {
+		const r = await calcular({
+			empresa_id: 1, cliente_id: 10, transacao: 18,
+			produtos: [
+				{ produto: 100, quantidade: 1, valor_unitario: 100 },
+				{ produto: 100, quantidade: 1, valor_unitario: 100, tributos: { cst: '000', aliquota_icms: 12, cst_pis: '01', aliquota_pis: 1, cst_cofins: '01', aliquota_cofins: 3 } },
+			],
+		}, simulacao());
+		expect(r.produtos.itens[0].icms).toMatchObject({ aliquota: 18, valor: 18 });
+		expect(r.produtos.itens[1].icms).toMatchObject({ aliquota: 12, valor: 12 });
+		expect(r.produtos.itens[1].pis).toMatchObject({ aliquota: 1 });
+		await expect(calcular({ empresa_id: 1, cliente_id: 10, transacao: 18, produtos: [{ produto: 100, quantidade: 1, valor_unitario: 1, tributos: { cst: '1' } }] }, simulacao()))
+			.rejects.toMatchObject({ status: 422, detalhes: [expect.stringMatching(/Produto 1: informe o CST do ICMS/)] });
+	});
 	test('só serviços: produtos null e total só dos serviços', async () => {
 		const r = await calcular({ empresa_id: 1, cliente_id: 10, transacao: 18, servicos: [{ servico: 39, quantidade: 2, valor_unitario: 100 }] }, simulacao());
 		expect(r.produtos).toBeNull();
