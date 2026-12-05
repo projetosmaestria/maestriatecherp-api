@@ -142,4 +142,7 @@ function ordem(valor) {
 	return { campo: o.campo, direcao: o.ordem === 'desc' ? 'desc' : 'asc' };
 }
 
-module.exports = { CLASSES, ORDENS, mes, diasDoMes, classificar, contar, medias, minimo, grafico, palavras, ordem, dataValida, r2, iso };
+/** Agora 'AAAA-MM-DD HH:MM' (para comparar com o retorno agendado). */
+const agoraMinuto = (d = new Date()) => `${iso(d)} ${p2(d.getHours())}:${p2(d.getMinutes())}`;
+
+module.exports = { agoraMinuto, CLASSES, ORDENS, mes, diasDoMes, classificar, contar, medias, minimo, grafico, palavras, ordem, dataValida, r2, iso };

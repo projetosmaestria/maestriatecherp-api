@@ -5,7 +5,8 @@
 //     uns com a última compra antiga (inativos), outros que nunca compraram — um deles na mesma rede/grupo de um ativo
 //     (conta como ativo) —, recadastro antigo nos que têm títulos vencidos, último contato e retornos agendados;
 //   - contatos (comprador) e contatos efetuados dos clientes da carteira; frotas pela API e a quantidade de cada
-//     cliente; meta do mês corrente para o vendedor.
+//     cliente; meta do mês corrente para o vendedor;
+//   - etapa 2: alteração automática de vendedor ligada, clientes perto da troca e retornos atrasado e futuros.
 // Pode rodar sozinho (com a API demo no ar): node demo/dados/dashboard_gestao_vendas.js — não duplica o que já existe.
 const u = require('./util');
 
@@ -69,6 +70,36 @@ async function gerar(ctx = { contagem: {}, avisos: [] }) {
       await u.inserir('principal', 'frotas_clientes', [{ LIG_ID_CLIENTE: carteira[i].CODIGO, LIG_ID_FROTA: ids[i % ids.length], DATA_CADASTRO: u.dia(-60), QUANTIDADE: FROTAS[i % FROTAS.length][1] + i }]);
     }
   }
+
+  // Etapa 2 (a cada execução, com datas a partir de hoje): alteração automática de vendedor ligada (121 dias, clientes
+  // vão para outro vendedor), clientes inativos sem rede a 2, 4, 8 e 13 dias da troca, e retornos atrasado e futuros
+  // com a observação do agendamento.
+  const [novo] = await u.sql(`SELECT CODIGO FROM ${T('publico', 'cad_vend')} WHERE CODIGO NOT IN (0, ?) AND ATIVO = 'S' ORDER BY CODIGO LIMIT 1`, [VENDEDOR]);
+  await u.api('PUT', '/parametros_sistema/sistema', {
+    ALTERACAO_AUTOMATICA_VENDEDOR: 'S', ALTERACAO_AUTOMATICA_VEND_DIAS: 121, HORA_ALTERACAO_AUTOMAT_VENDEDOR: '01:00',
+    ...(novo ? { ALTERACAO_AUTOMATIC_VENDEDOR_ID: novo.CODIGO } : {}),
+  }, { tolerar: true });
+  await u.sql(`UPDATE ${T('publico', 'cad_vend')} SET ATUALIZAR_CLIENTES_VENDEDOR_AUT = 'S' WHERE CODIGO = ?`, [VENDEDOR]).catch(() => null);
+  const perdem = await u.sql(`SELECT CODIGO FROM ${T('publico', 'cad_clie')} WHERE ATIVO = 'S' AND VENDEDOR = ? AND REDE_GRUPO = 0
+    AND ULTIMA_COMPRA > '1900-01-01' AND ULTIMA_COMPRA < ? ORDER BY CODIGO LIMIT 4`, [VENDEDOR, u.dia(-60)]);
+  const faltam = [2, 8, 13, 4];
+  for (const [i, c] of perdem.entries()) {
+    await u.sql(`UPDATE ${T('publico', 'cad_clie')} SET ULTIMA_COMPRA = ?, DATA_ATRIBUICAO_VENDEDOR = ? WHERE CODIGO = ?`, [u.dia(-(121 - faltam[i])), u.dia(-(300 + i * 20)), c.CODIGO]);
+    await u.sql(`DELETE FROM ${T('publico', 'historico_vendedor_cliente')} WHERE CLIENTE_ID = ?`, [c.CODIGO]);
+    await u.inserir('publico', 'historico_vendedor_cliente', [{ CLIENTE_ID: c.CODIGO, VENDEDOR_ID: VENDEDOR, OBSERVACAO: `VENDEDOR 0 ALTERADO PARA O VENDEDOR ${VENDEDOR} MANUALMENTE NO CADASTRO DO CLIENTE ${c.CODIGO}`, DATA: `${u.dia(-(300 + i * 20))} 10:00:00`, USUARIO_ALTERACAO_ID: 1 }]);
+  }
+  const comRetorno = await u.sql(`SELECT CODIGO FROM ${T('publico', 'cad_clie')} WHERE ATIVO = 'S' AND VENDEDOR = ? AND ULTIMA_COMPRA >= ? ORDER BY CODIGO LIMIT 3`, [VENDEDOR, u.dia(-60)]);
+  const retornos = [[-1, '10:00'], [2, '14:30'], [6, '09:00']];
+  for (const [i, c] of comRetorno.entries()) {
+    const [dias, hora] = retornos[i];
+    const data = u.dia(dias);
+    await u.sql(`UPDATE ${T('publico', 'cad_clie')} SET DATA_HORA_RETORNO = ?, RETORNO_CONCLUIDO = 'N' WHERE CODIGO = ?`, [`${data} ${hora}:00`, c.CODIGO]);
+    await u.sql(`DELETE FROM ${T('principal', 'obs_cli')} WHERE CLIENTE = ? AND OBSERVACAO LIKE 'Agendou retorno%'`, [c.CODIGO]);
+    await u.inserir('principal', 'obs_cli', [{ CLIENTE: c.CODIGO, USUARIO: VENDEDOR, DATA_CADASTRO: u.dia(dias - 7), HORA_CADASTRO: '11:20:00',
+      OBSERVACAO: i === 1 ? 'Cliente pediu para ligar depois do inventário; levar a proposta da linha pesada.' : `Agendou retorno para ${data.split('-').reverse().join('/')} ${hora}` }]);
+  }
+  ctx.contagem['Dashboard GV: clientes perto da troca automática'] = perdem.length;
+  ctx.contagem['Dashboard GV: retornos (1 atrasado)'] = comRetorno.length;
 
   // Meta do mês corrente para o vendedor (uma vez por mês)
   const hoje = u.dia(0);

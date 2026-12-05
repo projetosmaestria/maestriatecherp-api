@@ -9,6 +9,7 @@
  *   email_personalizado.js  Enviar Email Personalizado (servidor do e-mail do financeiro da empresa)
  *   contatos_efetuados.js   Relatório Contatos Efetuados (regras puras em contatos_efetuados_regras.js)
  *   dashboard.js            Dashboard (regras puras em dashboard_regras.js; colunas da carteira em dashboard_colunas.js)
+ *   dashboard_acoes.js      ações do Dashboard: contato, retorno, telefone/e-mail e troca automática (regras em dashboard_acoes_regras.js)
  */
 const tabelas = require('./tabelas');
 const simples = require('./cadastro_simples');
@@ -20,5 +21,6 @@ const email = require('./email_personalizado');
 const contatos = require('./contatos_efetuados');
 const regrasContatos = require('./contatos_efetuados_regras');
 const dashboard = require('./dashboard');
+const dashboardAcoes = require('./dashboard_acoes');
 
-module.exports = { tabelas, catalogos: simples.catalogos, frotas: simples.frotas, lotes, etiquetas, regrasEmail, modelos, email, contatos, regrasContatos, dashboard };
+module.exports = { tabelas, catalogos: simples.catalogos, frotas: simples.frotas, lotes, etiquetas, regrasEmail, modelos, email, contatos, regrasContatos, dashboard, dashboardAcoes };

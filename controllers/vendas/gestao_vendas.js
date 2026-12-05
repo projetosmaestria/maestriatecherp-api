@@ -17,6 +17,10 @@ const gv = require('../../services/vendas/gestao_vendas');
  *   /gestao_vendas/contatos_efetuados  GET opcoes | GET lista | GET relatorio                  (482.05; 482.09 = outros vendedores)
  *   /gestao_vendas/dashboard       GET opcoes | GET resumo | GET carteira | GET cliente/:id     (483.01; 478.01 = outro vendedor,
  *                                  017.83 = outros departamentos, 394.04 = valores)
+ *     ações (etapa 2)              GET|POST cliente/:id/contatos, DELETE cliente/:id/contatos/:contato (482.01/.02/.04;
+ *                                  .09/.10 = cliente de outro vendedor) | GET|POST|PUT cliente/:id/retorno, POST
+ *                                  cliente/:id/retorno/concluir (vendedor do cliente ou 482.10) | GET|PUT
+ *                                  cliente/:id/telefone_email (479.09) | GET alteracao_automatica
  */
 
 const { PERMISSOES: P, NOMES_PERMISSOES, CAMINHOS } = gv.tabelas;
@@ -243,4 +247,83 @@ module.exports.dashboard = {
 		res.json(await gv.dashboard.carteira({ ...q, avancado: avancado ? '1' : '' }, ctx));
 	}),
 	cliente: rotaDashboard('carregar os dados do cliente', async (req, res, ctx) => res.json(await gv.dashboard.cliente(req.params.id, ctx))),
+};
+
+// ---------------------------------------------------------------- Dashboard: ações (etapa 2)
+
+const acoes = gv.dashboardAcoes;
+const CAMINHO_482 = CAMINHO + CAMINHOS.contatos;
+const CAMINHO_479 = CAMINHO + CAMINHOS.catalogos;
+/** 403 com o caminho da permissão (as do contato e do telefone/e-mail ficam em outros grupos do desktop). */
+const negar = (res, permissao, acao, caminho) => res.status(403).json({
+	message: `Você não tem permissão para ${acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${caminho} &gt; Marcar ${NOMES_PERMISSOES[permissao] || permissao} (${permissao})</small>`,
+	permissao,
+});
+const ROTULOS_CLIENTE = {
+	ultimo_contato: 'Data do último contato', contato: 'Contato efetuado', retorno: 'Retorno agendado', retorno_concluido: 'Retorno concluído',
+	celular: 'Celular', email: 'E-mail', email_cobranca: 'E-mail de cobrança', recadastro: 'Data do recadastro',
+};
+const logCliente = (req, c, acao, antes, depois) => auditoria.registrar(req, {
+	tabela: 'cad_clie', entidade: 'Cliente', registroId: c.codigo, acao, antes, depois, rotulos: ROTULOS_CLIENTE, descricao: c.apelido || c.nome,
+});
+const P_DASH = P.dashboard;
+/** Rota de ação sobre um cliente da carteira: contexto do dashboard + o cliente conferido. */
+const rotaCliente = (contexto, executar) => rotaDashboard(contexto, async (req, res, ctx) => {
+	const c = await acoes.clienteVisivel(req.params.id, ctx, gv.dashboard.lerVendedor);
+	return executar(req, res, ctx, c);
+});
+const mensagemCanal = (d) => `${gv.tabelas.CANAIS[d.canal] || d.canal}${d.efetivado ? ' (efetivado)' : ''}: ${String(d.mensagem).slice(0, 200)}`;
+
+module.exports.dashboardAcoes = {
+	contatos: rotaCliente('carregar os contatos do cliente', async (req, res, ctx, c) => {
+		if (!ctx.pode.contatos) return negar(res, P_DASH.contatos, 'consultar os contatos efetuados', CAMINHO_482);
+		if (c.outro && !ctx.pode.contatos_outros_ver) return negar(res, P_DASH.contatos_outros_ver, 'ver os contatos efetuados dos clientes de outros vendedores', CAMINHO_482);
+		res.json(await acoes.contatos(c, ctx));
+	}),
+	incluirContato: rotaCliente('gravar o contato efetuado', async (req, res, ctx, c) => {
+		if (!ctx.pode.contatos_novo) return negar(res, P_DASH.contatos_novo, 'registrar contatos efetuados', CAMINHO_482);
+		if (c.outro && !ctx.pode.contatos_outros) return negar(res, P_DASH.contatos_outros, 'registrar contatos dos clientes de outros vendedores', CAMINHO_482);
+		const r = await acoes.incluirContato(c, req.body || {}, ctx);
+		await logCliente(req, c, 'A', { contato: '', ultimo_contato: c.ultimo_contato || '' }, { contato: mensagemCanal(r), ultimo_contato: r.efetivado ? r.data : c.ultimo_contato || '' });
+		gv.dashboard.limparCache();
+		res.status(201).json({ ...r, message: r.efetivado && r.atualizados.length > 1 ? `Contato registrado. Data do último contato atualizada em ${r.atualizados.length} clientes da rede/grupo.` : 'Contato registrado.' });
+	}),
+	excluirContato: rotaCliente('excluir o contato efetuado', async (req, res, ctx, c) => {
+		if (!ctx.pode.contatos_excluir) return negar(res, P_DASH.contatos_excluir, 'excluir contatos efetuados', CAMINHO_482);
+		if (c.outro && !ctx.pode.contatos_outros) return negar(res, P_DASH.contatos_outros, 'excluir contatos dos clientes de outros vendedores', CAMINHO_482);
+		const a = await acoes.excluirContato(c, req.params.contato);
+		await logCliente(req, c, 'A', { contato: mensagemCanal({ ...a, efetivado: a.efetivado === 'S' }) }, { contato: 'Excluído' });
+		await td.logsDesktop(req, [`CLIENTE ${c.codigo} Exclusão do contato efetuado. Contato do dia: ${a.data.split('-').reverse().join('/')} ${a.hora} / canal: ${a.canal} / ${String(a.mensagem).slice(0, 300)}`]);
+		res.json({ excluido: a.id, message: 'Contato excluído.' });
+	}),
+	retorno: rotaCliente('carregar o retorno do cliente', async (req, res, ctx, c) => res.json(await acoes.lerRetorno(c, ctx))),
+	...Object.fromEntries([['agendarRetorno', false], ['reagendarRetorno', true]].map(([nome, reagendar]) => [nome, rotaCliente('gravar o retorno do cliente', async (req, res, ctx, c) => {
+		if (c.outro && !ctx.pode.contatos_outros) return negar(res, P_DASH.contatos_outros, 'agendar retorno para clientes de outros vendedores', CAMINHO_482);
+		const r = await acoes.gravarRetorno(c, req.body || {}, ctx, { reagendar });
+		await logCliente(req, c, 'A', { retorno: r.antes.retorno || '', retorno_concluido: r.antes.concluido ? 'Sim' : 'Não' }, { retorno: r.retorno, retorno_concluido: 'Não' });
+		gv.dashboard.limparCache();
+		res.status(reagendar ? 200 : 201).json({ ...r, message: reagendar ? 'Retorno reagendado.' : 'Retorno agendado.' });
+	})])),
+	concluirRetorno: rotaCliente('concluir o retorno do cliente', async (req, res, ctx, c) => {
+		if (c.outro && !ctx.pode.contatos_outros) return negar(res, P_DASH.contatos_outros, 'concluir o retorno de clientes de outros vendedores', CAMINHO_482);
+		const r = await acoes.concluirRetorno(c);
+		await logCliente(req, c, 'A', { retorno_concluido: 'Não' }, { retorno_concluido: 'Sim' });
+		res.json({ ...r, message: 'Retorno concluído.' });
+	}),
+	telefoneEmail: rotaCliente('carregar o telefone e o e-mail do cliente', async (req, res, ctx, c) => {
+		if (!ctx.pode.telefone_email) return negar(res, P_DASH.telefone_email, 'atualizar o telefone e o e-mail do cliente', CAMINHO_479);
+		res.json(acoes.lerTelefoneEmail(c));
+	}),
+	gravarTelefoneEmail: rotaCliente('gravar o telefone e o e-mail do cliente', async (req, res, ctx, c) => {
+		if (!ctx.pode.telefone_email) return negar(res, P_DASH.telefone_email, 'atualizar o telefone e o e-mail do cliente', CAMINHO_479);
+		const r = await acoes.gravarTelefoneEmail(c, req.body || {}, ctx);
+		if (!r.alterado) return res.json({ alterado: false, message: 'Nada mudou no telefone e nos e-mails.' });
+		await logCliente(req, c, 'A', { ...r.antes, recadastro: c.recadastro || '' }, { ...r.depois, recadastro: r.recadastro });
+		gv.dashboard.limparCache();
+		res.json({ alterado: true, ...r.depois, recadastro: r.recadastro, message: 'Telefone e e-mails atualizados.' });
+	}),
+	alteracaoAutomatica: rotaDashboard('carregar os clientes da alteração automática de vendedor', async (req, res, ctx) => {
+		const v = await gv.dashboard.vendedorDosFiltros(req.query, ctx);
+		res.json(await acoes.alteracaoAutomatica(v));
+	}),
 };

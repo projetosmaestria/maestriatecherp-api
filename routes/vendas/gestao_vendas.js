@@ -49,6 +49,18 @@ router.get('/dashboard/opcoes', verificarjwt, (req, res) => gv.dashboard.opcoes(
 router.get('/dashboard/resumo', verificarjwt, (req, res) => gv.dashboard.resumo(req, res));
 router.get('/dashboard/carteira', verificarjwt, (req, res) => gv.dashboard.carteira(req, res));
 router.get('/dashboard/cliente/:id', verificarjwt, (req, res) => gv.dashboard.cliente(req, res));
+// Ações do dashboard (etapa 2)
+const ga = gv.dashboardAcoes;
+router.get('/dashboard/alteracao_automatica', verificarjwt, (req, res) => ga.alteracaoAutomatica(req, res)); // vendedor
+router.get('/dashboard/cliente/:id/contatos', verificarjwt, (req, res) => ga.contatos(req, res));
+router.post('/dashboard/cliente/:id/contatos', verificarjwt, (req, res) => ga.incluirContato(req, res)); // { canal, mensagem, efetivado }
+router.delete('/dashboard/cliente/:id/contatos/:contato', verificarjwt, (req, res) => ga.excluirContato(req, res));
+router.get('/dashboard/cliente/:id/retorno', verificarjwt, (req, res) => ga.retorno(req, res));
+router.post('/dashboard/cliente/:id/retorno', verificarjwt, (req, res) => ga.agendarRetorno(req, res)); // { data, hora, responsavel, observacao }
+router.put('/dashboard/cliente/:id/retorno', verificarjwt, (req, res) => ga.reagendarRetorno(req, res));
+router.post('/dashboard/cliente/:id/retorno/concluir', verificarjwt, (req, res) => ga.concluirRetorno(req, res));
+router.get('/dashboard/cliente/:id/telefone_email', verificarjwt, (req, res) => ga.telefoneEmail(req, res));
+router.put('/dashboard/cliente/:id/telefone_email', verificarjwt, (req, res) => ga.gravarTelefoneEmail(req, res)); // { celular, emails: [], emails_cobranca: [] }
 
 router.get('/contatos_efetuados/opcoes', verificarjwt, (req, res) => gv.contatos.opcoes(req, res));
 router.get('/contatos_efetuados/relatorio', verificarjwt, (req, res) => gv.contatos.relatorio(req, res)); // mesmos filtros; formato=pdf limita as linhas

@@ -6,6 +6,7 @@ const parametrosCliente = require('../../../utils/parametros_cliente');
 const r = require('./dashboard_regras');
 const rc = require('./contatos_efetuados_regras');
 const t = require('./tabelas');
+const acoes = require('./dashboard_acoes');
 
 /*
  * Dashboard da Gestão de Vendas (TFRM_DashboardGestaoVendas do desktop), só leitura. Regras puras em
@@ -16,6 +17,7 @@ const t = require('./tabelas');
  *            gráfico meta × realizado, limite de crédito e a contagem da carteira
  *   carteira clientes do vendedor por classe (ativos, inativos, nunca compraram), com busca, frota e filtro avançado
  *   cliente  contatos, contatos efetuados, frotas e catálogos recebidos (prévia)
+ *   (as ações da etapa 2 — contato, retorno, telefone/e-mail, troca automática — ficam em dashboard_acoes.js)
  *
  * ctx: { usuario: { codigo, departamento }, pode: { vendedores (478.01), outros_departamentos (017.83), valores
  * (394.04) }, filiais(coluna) → condição das empresas liberadas, empresaLiberada(codigo), avancado(definicao) → SQL }.
@@ -27,6 +29,7 @@ const t = require('./tabelas');
 
 const numero = (v) => Number(v) || 0;
 const CACHE_MS = 60 * 1000;
+const JANELA = require('./dashboard_acoes_regras').JANELA_ALTERACAO;
 const cacheCarteira = new Map();
 
 /** Prazo (dias) do cliente ativo e dias para pedir a atualização do cadastro (Parâmetros do sistema). */
@@ -220,7 +223,12 @@ async function carteira(q, ctx) {
 	const { cond, params } = condicoesCarteira(q, ctx);
 	const base = `FROM ${b.PUB()}.cad_clie cad_clie WHERE cad_clie.ATIVO = 'S' AND cad_clie.VENDEDOR = :vendedor${cond.length ? ` AND ${cond.join(' AND ')}` : ''}`;
 	const repl = { ...params, vendedor: v.codigo };
-	const filtrados = cond.length ? (await b.consultar(`SELECT cad_clie.CODIGO AS codigo ${base}`, repl)).map((x) => numero(x.codigo)) : [...classes.keys()];
+	let filtrados = cond.length ? (await b.consultar(`SELECT cad_clie.CODIGO AS codigo ${base}`, repl)).map((x) => numero(x.codigo)) : [...classes.keys()];
+	// Troca automática de vendedor: dias que faltam (só os que trocam em até 15 dias) e o filtro "Perde a carteira"
+	const prev = await acoes.previsoes(v.codigo).catch(() => ({ mapa: new Map() }));
+	const perdeEm = (codigo) => { const x = prev.mapa.get(codigo); return x !== undefined && x <= JANELA ? x : null; };
+	const perdem = filtrados.filter((c) => perdeEm(c) !== null && classes.has(c)).length;
+	if (q.perde === '1') filtrados = filtrados.filter((c) => perdeEm(c) !== null);
 	const contagem = { A: 0, I: 0, N: 0 };
 	const daClasse = [];
 	for (const c of filtrados) {
@@ -229,7 +237,7 @@ async function carteira(q, ctx) {
 		contagem[k] += 1;
 		if (k === classe) daClasse.push(c);
 	}
-	const resposta = { vendedor: { codigo: v.codigo, nome: v.nome }, classe, total: daClasse.length, contagem, atualizar: atualizar.size, prazo_ativo: prazo.ativo, dias_atualizar: prazo.atualizar };
+	const resposta = { vendedor: { codigo: v.codigo, nome: v.nome }, classe, total: daClasse.length, contagem, atualizar: atualizar.size, perdem, alteracao_automatica: Boolean(prev.ativa), prazo_ativo: prazo.ativo, dias_atualizar: prazo.atualizar };
 	if (q.somente_total || !daClasse.length) return { ...resposta, data: [] };
 
 	const o = r.ordem(q.ordem);
@@ -258,7 +266,7 @@ async function carteira(q, ctx) {
 			...l, codigo, rede: numero(l.rede), dias_sem_contato: l.dias_sem_contato === null ? null : numero(l.dias_sem_contato), dias_compra: l.dias_compra === null ? null : numero(l.dias_compra),
 			dias_vendedor: numero(l.dias_vendedor), dias_recadastro: l.dias_recadastro === null ? null : numero(l.dias_recadastro), contato: l.contato ? { nome, telefone, celular, email } : null,
 			total_comprado: ctx.pode.valores ? r.r2(m.total) : null, notas: m.notas, pendentes: mov.pendentes.get(codigo) || 0,
-			atualizar: atualizar.has(codigo), classe,
+			atualizar: atualizar.has(codigo), classe, perde_em: perdeEm(codigo),
 		};
 	});
 	return { ...resposta, data, valores_bloqueados: !ctx.pode.valores };
@@ -328,11 +336,12 @@ async function resumo(q, ctx, hoje = new Date()) {
 /** Contatos, contatos efetuados, frotas e catálogos recebidos do cliente (só da carteira de um vendedor que o usuário vê). */
 async function cliente(id, ctx) {
 	const codigo = numero(id);
-	const [c] = await b.consultar(`SELECT CODIGO AS codigo, VENDEDOR AS vendedor FROM ${b.PUB()}.cad_clie WHERE CODIGO = :c`, { c: codigo });
+	const [c] = await b.consultar(`SELECT CODIGO AS codigo, VENDEDOR AS vendedor, RETORNO_CONCLUIDO AS concluido,
+		IF(DATA_HORA_RETORNO > '1900-01-01', DATE_FORMAT(DATA_HORA_RETORNO, '%Y-%m-%d %H:%i'), NULL) AS retorno FROM ${b.PUB()}.cad_clie WHERE CODIGO = :c`, { c: codigo });
 	if (!c) throw new ErroBaixa(404, 'Cliente não encontrado.');
 	const vendedor = numero(c.vendedor);
 	if (vendedor !== ctx.usuario.codigo && (!ctx.pode.vendedores || !(await lerVendedor(vendedor, ctx)))) throw new ErroBaixa(404, 'Cliente não encontrado na carteira dos vendedores que você pode ver.');
-	const [contatos, efetuados, frotas, catalogos] = await Promise.all([
+	const [contatos, efetuados, frotas, catalogos, prev] = await Promise.all([
 		b.consultar(`SELECT TRIM(NOME) AS nome, TRIM(SETOR) AS setor, TRIM(TELEFONE) AS telefone, TRIM(CELULAR) AS celular, TRIM(EMAIL) AS email,
 			COMPRADOR AS comprador, RECEBER_CATALOGO AS catalogo FROM ${b.PUB()}.cli_cont WHERE CLIENTE = :c ORDER BY COMPRADOR = 'S' DESC, SEQUENCIA LIMIT 30`, { c: codigo }),
 		b.consultar(`SELECT DATE_FORMAT(a.DATA_REGISTRO, '%Y-%m-%d') AS data, TIME_FORMAT(a.HORA_REGISTRO, '%H:%i') AS hora, a.\`STATUS\` AS canal, a.EFETIVADO AS efetivado,
@@ -344,9 +353,14 @@ async function cliente(id, ctx) {
 		b.consultar(`SELECT TRIM(cat.DESCRICAO) AS catalogo, l.ID_LOTE AS lote, lc.ENVIOU AS enviou, DATE_FORMAT(IF(lc.DATA_ENVIO > '1900-01-01', lc.DATA_ENVIO, NULL), '%Y-%m-%d') AS envio
 			FROM ${b.PRI()}.catalogos_lista_clientes lc JOIN ${b.PRI()}.catalogos_lote l ON l.ID_LOTE = lc.LIG_ID_LOTE
 			JOIN ${b.PRI()}.catalogos cat ON cat.ID = l.LIG_ID_CATALOGO WHERE lc.LIG_ID_CLIENTE = :c ORDER BY l.ID_LOTE DESC LIMIT 10`, { c: codigo }).catch(() => []),
+		acoes.previsoes(vendedor).catch(() => ({ mapa: new Map() })),
 	]);
+	const perde = prev.mapa.get(codigo);
 	return {
 		codigo,
+		retorno: c.retorno ? { data: c.retorno, concluido: c.concluido === 'S', vencido: c.concluido !== 'S' && c.retorno < r.agoraMinuto() } : null,
+		perde_em: perde !== undefined && perde <= JANELA ? perde : null,
+		pode_retorno: vendedor === ctx.usuario.codigo || Boolean(ctx.pode.contatos_outros),
 		contatos: contatos.map((x) => ({ ...x, comprador: x.comprador === 'S', catalogo: x.catalogo === 'S' })),
 		contatos_efetuados: efetuados.map((x) => ({ ...x, canal_nome: t.CANAIS[x.canal] || x.canal, efetivado: x.efetivado === 'S', mensagem: String(x.mensagem || '').slice(0, 500) })),
 		frotas: frotas.map((x) => ({ nome: x.nome, quantidade: numero(x.quantidade) })),
@@ -354,4 +368,10 @@ async function cliente(id, ctx) {
 	};
 }
 
-module.exports = { opcoes, resumo, carteira, cliente, vendedorDosFiltros, classificacao };
+/** Esquece a classificação e a previsão guardadas (depois de uma ação que muda o cliente). */
+function limparCache() {
+	cacheCarteira.clear();
+	acoes.limparCache();
+}
+
+module.exports = { opcoes, resumo, carteira, cliente, vendedorDosFiltros, classificacao, lerVendedor, limparCache };

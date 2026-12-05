@@ -3,6 +3,7 @@
  * controllers/geral/grid_preferencia.js). A listagem (dashboard.js, carteira) devolve sempre todos estes campos; a
  * escolha do usuário só muda o que a grid mostra e o que vai para a planilha. `ordem` = campo de ordenação da
  * listagem (r.ORDENS de dashboard_regras.js). O filtro avançado da carteira é o de clientes (tela "clientes").
+ * "Perde a carteira em": dias que faltam para a troca automática de vendedor (só os clientes que trocam em até 15 dias).
  * Total comprado sem a 394.04 volta vazio e a tela mostra o cadeado (a coluna continua disponível).
  */
 
@@ -21,6 +22,7 @@ const COLUNAS = {
 	rede: { rotulo: 'Rede/grupo', tipo: 'texto', dado: 'rede_nome', ordem: false },
 	pendentes: { rotulo: 'Títulos vencidos', tipo: 'numero', dado: 'pendentes', ordem: false },
 	recadastro: { rotulo: 'Recadastro', tipo: 'dias', dado: 'recadastro', ordem: 'recadastro' },
+	perde_em: { rotulo: 'Perde a carteira em', tipo: 'perde', padrao: true, dado: 'perde_em', ordem: false },
 };
 
 const colunas = () => COLUNAS;
