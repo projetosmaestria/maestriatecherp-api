@@ -17,7 +17,7 @@ const TIPOS = {
     parcelamento: { rotulo: 'Custo do parcelamento sem juros', grupo: 'tarifa', plano: true, coluna: 'TARIFA_PARCELAMENTO' },
     frete: { rotulo: 'Frete cobrado do vendedor', grupo: 'tarifa', plano: true, coluna: 'TARIFA_FRETE' },
     impostos: { rotulo: 'Impostos retidos', grupo: 'tarifa', plano: true, coluna: 'IMPOSTOS' },
-    cupom: { rotulo: 'Cupom pago pelo vendedor', grupo: 'tarifa', plano: true, coluna: 'CUPOM_VENDEDOR' },
+    cupom: { rotulo: 'Custo de oferecer desconto', grupo: 'tarifa', plano: true, coluna: 'CUPOM_VENDEDOR' },
     antecipacao: { rotulo: 'Tarifa de antecipação', grupo: 'tarifa', plano: true },
     devolucao: { rotulo: 'Devolução ao comprador', grupo: 'debito_venda', plano: true },
     chargeback: { rotulo: 'Contestação (chargeback)', grupo: 'debito_venda', plano: true },

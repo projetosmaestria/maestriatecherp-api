@@ -5,6 +5,7 @@ const auditoria = require('../../utils/auditoria');
 const parametrosCliente = require('../../utils/parametros_cliente');
 const { ASSUNTOS, todos, UFS_BRASIL, problemasDeComissao } = require('../../utils/parametros_catalogo');
 const parametrosWeb = require('../../utils/parametros_web');
+const parametrosRanque = require('../../utils/parametros_ranque');
 const transacaoVenda = require('../../services/fiscal/tributacao/transacao_venda');
 const statusEmpresa = require('../../services/parametro/status_empresa');
 
@@ -22,7 +23,8 @@ const statusEmpresa = require('../../services/parametro/status_empresa');
  *
  * Os valores ficam nas mesmas tabelas do desktop (principal.parametros e principal.empresas): mudar aqui vale
  * também no SAX desktop. Os só do SAX Web ficam em principal.empresa_parametros (por empresa) e
- * principal.parametros_web (para todas as empresas, utils/parametros_web.js). Toda alteração entra no log de alterações (Parâmetros > Log de usuário).
+ * principal.parametros_web (para todas as empresas, utils/parametros_web.js). Os Parâmetros de Ranque de Vendas ficam nas
+ * tabelas do desktop principal.parametros_ranquevendas e _transacao (utils/parametros_ranque.js). Toda alteração entra no log de alterações (Parâmetros > Log de usuário).
  */
 
 const consultar = (sql, replacements) => principal.query(sql, { replacements, type: QueryTypes.SELECT });
@@ -58,6 +60,7 @@ function legivel(def, v) {
 	if (def.tipo === 'moeda') return Number(v || 0).toFixed(2).replace('.', ',');
 	if (def.tipo === 'percentual') return `${Number(v || 0).toFixed(2).replace('.', ',').replace(/,?0+$/, '') || '0'}%`;
 	if (def.tipo === 'texto') return v === null || v === undefined ? '' : String(v);
+	if (def.tipo === 'transacoes_ranque') return parametrosRanque.listaTransacoes(v).map((x) => x.replace('-', '/')).join(', ') || 'Todas as de venda';
 	if (def.tipo === 'data') return dataIso(v) ? dataIso(v).split('-').reverse().join('/') : '';
 	if (def.tipo === 'transacao') return Number(v) > 0 ? String(Number(v)) : 'Em branco';
 	if (def.tipo === 'etiqueta_modelo') return Number(v) > 0 ? String(Number(v)) : (def.etiqueta && def.etiqueta.padraoTexto) || 'Modelo padrão de faturamento';
@@ -113,6 +116,12 @@ function validar(cat, body) {
 			v = v === null || String(v).trim() === '' ? 0 : Number(v);
 			if (!Number.isInteger(v) || v < 0 || v > def.max) { problemas.push(`${def.rotulo}: escolha um modelo da lista`); continue; }
 			if (v === 0) v = null;
+		} else if (def.tipo === 'transacoes_ranque') {
+			// "empresa-transação" separados por vírgula (conferidas em parametros_ranque.problemas); vazio = todas
+			const itens = parametrosRanque.listaTransacoes(v);
+			if (itens.some((x) => !/^\d{1,9}-\d{1,9}$/.test(x))) { problemas.push(`${def.rotulo}: escolha as transações da lista`); continue; }
+			if (itens.length > (def.max || 500)) { problemas.push(`${def.rotulo}: no máximo ${def.max || 500} transações`); continue; }
+			v = itens.join(',');
 		} else if (def.tipo === 'status_lista') {
 			// Códigos de status (conferidos em gravarEmpresa); vazio = todos os status
 			const itens = Array.isArray(v) ? v : String(v ?? '').split(',').filter((x) => String(x).trim() !== '');
@@ -142,6 +151,7 @@ const normalizar = (cat, linha) => Object.fromEntries(Object.entries(cat).map(([
 	if (d.tipo === 'texto') return [k, v === null || v === undefined ? '' : String(v).trim()];
 	if (d.tipo === 'data') return [k, dataIso(v)];
 	if (d.tipo === 'status_lista') return [k, listaCodigos(v).join(',')];
+	if (d.tipo === 'transacoes_ranque') return [k, parametrosRanque.listaTransacoes(v).join(',')];
 	return [k, Number(v) || 0];
 }));
 
@@ -290,11 +300,15 @@ module.exports.index = async function (req, res) {
 		const web = await valoresWeb(EMPRESA, empresas.map((e) => Number(e.filial)));
 		const SISTEMA = todos('sistema');
 		const webSistema = await parametrosWeb.ler(SISTEMA);
+		const ranque = await parametrosRanque.ler(SISTEMA);
+		const opcoesRanque = await parametrosRanque.opcoesTransacoes(ranque.ranque_transacoes);
+		// Lista de transações do ranque: as opções vêm do banco (venda e devolução de todas as empresas)
+		const comOpcoes = (lista) => lista.map((c) => (c.tipo === 'transacoes_ranque' ? { ...c, opcoes: opcoesRanque } : c));
 		res.json({
 			assuntos: Object.entries(ASSUNTOS).map(([chave, a]) => ({
-				chave, rotulo: a.rotulo, icone: a.icone, sistema: catalogo(a.sistema || {}), empresa: catalogo(a.empresa || {}),
+				chave, rotulo: a.rotulo, icone: a.icone, sistema: comOpcoes(catalogo(a.sistema || {})), empresa: catalogo(a.empresa || {}),
 			})),
-			sistema: normalizar(SISTEMA, { ...sistema, ...webSistema }),
+			sistema: normalizar(SISTEMA, { ...sistema, ...webSistema, ...ranque }),
 			empresas: empresas.map((e) => ({
 				filial: e.filial, nome: e.nome_fantasia || e.razao_social, razao_social: e.razao_social, cnpj: e.cnpj, ativo: e.ativo,
 				valores: normalizar(EMPRESA, { ...e, ...web(e.filial) }),
@@ -349,7 +363,13 @@ module.exports.gravarSistema = async function (req, res) {
 		}
 		// Os do desktop vão para principal.parametros; os só da web (tabela: 'parametros_web'), para parametros_web
 		const web = Object.fromEntries(Object.entries(valores).filter(([k]) => parametrosWeb.ehWeb(cat[k])));
-		const desktop = Object.fromEntries(Object.entries(valores).filter(([k]) => !parametrosWeb.ehWeb(cat[k])));
+		// Parâmetros de Ranque de Vendas: tabelas próprias do desktop (parametros_ranquevendas e _transacao)
+		const ranque = Object.fromEntries(Object.entries(valores).filter(([k]) => parametrosRanque.ehRanque(cat[k])));
+		const desktop = Object.fromEntries(Object.entries(valores).filter(([k]) => !parametrosWeb.ehWeb(cat[k]) && !parametrosRanque.ehRanque(cat[k])));
+		if (Object.keys(ranque).length) {
+			if (!(await parametrosRanque.existe())) Object.keys(ranque).forEach((k) => problemas.push(`${cat[k].rotulo}: este parâmetro não existe nesta base`));
+			else problemas.push(...(await parametrosRanque.problemas(cat, ranque)));
+		}
 		const existentes = await parametrosCliente.colunasExistentes('parametros', Object.keys(desktop));
 		Object.keys(desktop).filter((k) => !existentes.includes(k)).forEach((k) => problemas.push(`${cat[k].rotulo}: este parâmetro não existe nesta base`));
 		if (Object.keys(web).length && !(await parametrosWeb.existe())) {
@@ -357,12 +377,13 @@ module.exports.gravarSistema = async function (req, res) {
 		}
 		if (problemas.length) return res.status(422).json({ message: problemas.join('; '), erros: problemas });
 		if (!Object.keys(valores).length) return res.status(422).json({ message: 'Nada a gravar.' });
-		const ler = async () => ({ ...(await parametrosCliente.sistema()), ...(await parametrosWeb.ler(cat)) });
+		const ler = async () => ({ ...(await parametrosCliente.sistema()), ...(await parametrosWeb.ler(cat)), ...(await parametrosRanque.ler(cat)) });
 		const antes = await ler();
 		if (Object.keys(desktop).length) {
 			await principal.query(`UPDATE parametros SET ${Object.keys(desktop).map((k) => `${k} = :${k}`).join(', ')}`, { replacements: desktop });
 		}
 		if (Object.keys(web).length) await parametrosWeb.gravar(web, req.userId);
+		if (Object.keys(ranque).length) await parametrosRanque.gravar(cat, ranque);
 		const depois = await ler();
 		await auditoria.registrar(req, {
 			tabela: 'parametros', entidade: 'Parâmetros do sistema', registroId: 1, acao: 'A', descricao: 'Parâmetros do sistema',

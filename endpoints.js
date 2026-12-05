@@ -54,6 +54,7 @@ module.exports = function (app) {
     app.use('/ambiente', require('./routes/geral/ambiente'));
     app.use('/garantia', require('./routes/geral/garantia'));
     app.use('/centro_distribuicao', require('./routes/geral/centro_distribuicao'));
+    app.use('/parametros_api', require('./routes/geral/parametros_api'));
     app.use('/regra_iss', require('./routes/geral/regra_iss'));
     app.use('/regra_fcp', require('./routes/geral/regra_fcp'));
     app.use('/regra_ipi', require('./routes/geral/regra_ipi'));
@@ -155,6 +156,7 @@ module.exports = function (app) {
     app.use('/lancamento_conta_corrente', require('./routes/financeiro/lancamento_conta_corrente.js'));
     app.use('/cheque_receber', require('./routes/financeiro/cheque_receber.js'));
     app.use('/cartao_receber', require('./routes/financeiro/cartao_receber.js'));
+    app.use('/cartoes_recebidos', require('./routes/financeiro/cartoes_recebidos'));
     app.use('/cartoes', require('./routes/financeiro/cartoes.js'));
     app.use('/contas_movimento', require('./routes/financeiro/contas_movimento.js'));
     app.use('/conciliacao_cartao', require('./routes/financeiro/conciliacao_cartao.js'));
@@ -169,6 +171,7 @@ module.exports = function (app) {
     app.use('/agrupamento_titulos', require('./routes/financeiro/agrupamento_titulos.js'));
     app.use('/recalculo', require('./routes/financeiro/recalculos.js'));
     app.use('/recibo_avulso', require('./routes/financeiro/recibo_avulso.js'));
+    app.use('/transferencia_contas', require('./routes/financeiro/transferencia_contas.js'));
     app.use('/emprestimo', require('./routes/financeiro/emprestimo.js'));
 
     //parâmetro
@@ -216,6 +219,8 @@ module.exports = function (app) {
     app.use('/regra_comissao', require('./routes/vendas/regra_comissao'));
     app.use('/comissao_gerenciador', require('./routes/vendas/comissao_gerenciador'));
     app.use('/comissao_gerador', require('./routes/vendas/comissao_gerador'));
+    // Relatórios gerenciais > Comissões (TForm_RelComis do desktop)
+    app.use('/relatorio_comissoes', require('./routes/vendas/relatorio_comissoes'));
     // Vendas > Relatórios gerenciais > Produtos pendentes (025)
     app.use('/produtos_pendentes', require('./routes/vendas/produtos_pendentes'));
     app.use('/produtos_sem_movimento', require('./routes/vendas/produtos_sem_movimento'));
@@ -254,6 +259,8 @@ module.exports = function (app) {
     app.use('/movimento_aluguel', require('./routes/imobiliaria/movimento_aluguel'));
     app.use('/imposto_renda', require('./routes/imobiliaria/imposto_renda'));
     app.use('/informe_rendimentos', require('./routes/imobiliaria/informe_rendimentos'));
+    // Contábil e Escrita
+    app.use('/competencia', require('./routes/contabil/competencia'));
     app.use('/dimob', require('./routes/imobiliaria/dimob'));
     app.use('/parametros_imobiliaria', require('./routes/imobiliaria/parametros_imobiliaria'));
     app.use('/dimob_arquivo', require('./routes/imobiliaria/dimob_arquivo'));

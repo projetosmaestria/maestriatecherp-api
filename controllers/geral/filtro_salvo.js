@@ -236,6 +236,10 @@ const TELAS = {
 		const f = require('../imobiliaria/tipo_administracao_filtros');
 		return { nome: 'Tipos de administração', campos: f.campos(), permitido: f.permitido };
 	},
+	competencias_contabeis: () => {
+		const f = require('../contabil/competencia_filtros');
+		return { nome: 'Competências contábeis', campos: f.campos(), permitido: f.permitido };
+	},
 	ramos_atividade: () => {
 		const f = require('../imobiliaria/ramo_filtros');
 		return { nome: 'Ramos de atividade', campos: f.campos(), permitido: f.permitido };
@@ -531,6 +535,10 @@ const TELAS = {
 	cheques_emitidos: () => {
 		const c = require('../../services/financeiro/cheque_emitido/catalogo');
 		return { nome: 'Cheques emitidos', campos: c.campos(), permitido: async () => () => true };
+	},
+	cartoes_recebidos: () => {
+		const c = require('../../services/financeiro/cartoes_recebidos/catalogo');
+		return { nome: 'Cartões recebidos', campos: c.campos(), permitido: async () => () => true };
 	},
 	padronizados: () => {
 		const c = require('../../services/vendas/padronizado/catalogo');

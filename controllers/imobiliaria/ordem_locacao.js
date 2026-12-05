@@ -4,6 +4,7 @@ const filiais = require('../../utils/filiais_usuario');
 const ordens = require('../../services/imobiliaria/ordem_locacao');
 const faturamento = require('../../services/imobiliaria/ordem_locacao_faturamento');
 const estorno = require('../../services/imobiliaria/ordem_locacao_estorno');
+const relatorio = require('../../services/imobiliaria/ordem_locacao_relatorio');
 const filtrosOrdem = require('./ordem_locacao_filtros');
 
 /*
@@ -25,6 +26,7 @@ const PERMISSAO = {
 	previa: { codigo: '455.06', funcao: 'Prévia (455.06)', acao: 'gerar a prévia do faturamento das ordens de aluguel' },
 	definitivo: { codigo: '455.07', funcao: 'Definitivo (455.07)', acao: 'faturar em definitivo as ordens de aluguel' },
 	estornar: { codigo: '455.08', funcao: 'Estornar (455.08)', acao: 'estornar as ordens de aluguel e corrigir as ligações delas' },
+	relatorio: { codigo: '455.05', funcao: 'Relatórios (455.05)', acao: 'imprimir o movimento das locações das ordens de aluguel' },
 };
 const caminho = (p) => `Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Imobiliária &gt; ${ITEM}`
 	+ ` &gt; Marcar ${p.funcao}`;
@@ -162,6 +164,27 @@ module.exports.titulos = async function (req, res) {
 		res.json({ data, total: data.length });
 	} catch (erro) {
 		responderErro(res, erro, 'carregar os títulos da ordem');
+	}
+};
+
+/** GET /ordem_locacao/:id/relatorio_movimento/opcoes — locatários, proprietários e imóveis da ordem (janela do relatório). 455.05. */
+module.exports.relatorioOpcoes = async function (req, res) {
+	try {
+		if (await barrarSemPermissao(req, res, PERMISSAO.relatorio)) return;
+		res.json(await relatorio.opcoes(req.params.id, await filtroFilial(req)));
+	} catch (erro) {
+		responderErro(res, erro, 'carregar as opções do relatório');
+	}
+};
+
+/** GET /ordem_locacao/:id/relatorio_movimento — dados do relatório Movimento das locações (455.05; títulos só com 102.01). */
+module.exports.relatorioMovimento = async function (req, res) {
+	try {
+		if (await barrarSemPermissao(req, res, PERMISSAO.relatorio)) return;
+		const verTitulos = await helper.verificarPermissao(PERMISSAO_TITULOS.codigo, req.userId);
+		res.json(await relatorio.movimento(req.params.id, req.query, { filtroFilial: await filtroFilial(req), verTitulos }));
+	} catch (erro) {
+		responderErro(res, erro, 'montar o relatório do movimento das locações');
 	}
 };
 

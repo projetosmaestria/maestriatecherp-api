@@ -64,6 +64,7 @@ const ETAPAS = [
   ['Imobiliária: ordem de aluguel faturada para os estornos (parcelas do mês seguinte das lojas demo, criada e faturada pela API)', require('./dados/ordens_locacao_estornos')],
   ['Imobiliária: histórico de locações (observações manuais nas lojas demo 80 a 83, uma delas alterada, gravadas pela API)', require('./dados/historico_locacoes')],
   ['Imobiliária: parâmetros gerais (plano de contas e históricos contábeis demo, empresa 1 completa com contas, históricos e extras, empresa 2 só com os serviços, empresa 4 sem parâmetros)', require('./dados/parametros_imobiliaria')],
+  ['Contábil: competências (encerradas com lotes de encerramento, aberta com resultado apurado, abertas pela API, uma alterada, ano com 3 dígitos e sem empresa)', require('./dados/competencias')],
   ['Imobiliária: ordens de repasse (salas administradas com proprietários, contratos comuns e garantidos, aluguéis pagos, extras, faturamento de loja; ordem faturada e ordem em aberto)', require('./dados/ordens_repasse')],
   ['Imobiliária: recibos do proprietário (ordens faturadas com recibos emitidos, enviados e não emitidos, proprietária sem e-mail e ordem da empresa 2)', require('./dados/recibos_proprietario')],
   ['Imobiliária: repasse personalizado (imóvel com duas locações no mês, faturamento de loja, res sperata, extras, NFS-e com tributos, ordem da empresa 2 e três relatórios apurados pela API)', require('./dados/repasse_personalizado')],
@@ -135,6 +136,8 @@ const ETAPAS = [
   ['Cobrança registrada (Sicoob simulado): tipo "Boleto Sicoob" com convênio ativo pela API (certificado fictício, nosso número pelo SAX Web), títulos lançados pela API registrados pela varredura, um rejeitado por CEP incompleto, prorrogação, baixa só do boleto e dois pagos (um via Pix) baixados pela conferência com tarifa', require('./dados/cobranca_bancaria')],
   ['Cobrança registrada (Cresol simulada): tipo "Boleto Cresol" com usuário e senha da API copiados do cadastro do desktop, nosso número pelo SAX Web, títulos registrados pela varredura, prorrogação, baixa só do boleto e um pago com juros e tarifa baixado pela conferência', require('./dados/cobranca_cresol')],
   ['Metas de vendas: ciclo anterior (finalizado), atual (vendedor atingido, no ritmo e sem venda) e próximo (futuro), com os valores tirados das vendas fictícias e uma alteração pela API; Carla com o Dashboard de metas (393.06) sem ver os outros vendedores', require('./dados/metas_vendas')],
+  ['Autores dos produtos (módulo Editora ligado): três autores fictícios (fornecedores pessoa física) e três livros com % de comissão de direitos autorais pela API, um deles com alteração dos autores', require('./dados/produto_autores')],
+  ['Ranqueamento de Vendas e em Tempo Real: cinco vendedores no ranque, notas e pedidos desta semana e de hoje (Carla acima da meta, Demonstração abaixo do mínimo, Juliana sem venda) e os Parâmetros de Ranque gravados pela API com a lista de transações', require('./dados/ranqueamento_vendas')],
 ];
 
 (async () => {

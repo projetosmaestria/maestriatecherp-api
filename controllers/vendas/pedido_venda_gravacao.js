@@ -69,7 +69,7 @@ const prin = () => `${P()}_principal`;
 const CABECALHO = {
 	id_interna: ['ID_INTERNA', 'texto', 30],
 	filial_id: ['FILIAL', 'codigo'], cliente_id: ['CLIENTE', 'codigo'], vendedor_id: ['VENDEDOR', 'codigo'], setor_id: ['SETOR', 'codigo'],
-	centro_custo_id: ['DEPART', 'codigo'], tabela_id: ['TABELA_PRECO_ID', 'codigo'], tipo_pedido_id: ['TIPO_PEDIDO', 'codigo'],
+	centro_custo_id: ['DEPART', 'codigo'], projeto_id: ['ID_PROJETO', 'codigo'], atividade_id: ['ID_ATIVIDADE', 'codigo'], tabela_id: ['TABELA_PRECO_ID', 'codigo'], tipo_pedido_id: ['TIPO_PEDIDO', 'codigo'],
 	forma_pagamento_id: ['FORMA_PAGAMENTO', 'codigo'], serie_id: ['SERIE', 'codigo'], transportadora_id: ['TRANSPORTADORA', 'codigo'],
 	intermediador_marketplace_id: ['MARKETPLACE_INTERMEDIADOR_ID', 'codigo'], intermediador_pagamento_id: ['INTERMEDIADOR_PAGAMENTO_ID', 'codigo'],
 	contato: ['CONTATO', 'texto', 100], previsao_entrega: ['PREVISAO_ENTREGA', 'data'],
@@ -121,7 +121,7 @@ const ROTULOS = {
 	situacao: 'Situação', cliente: 'Cliente', vendedor: 'Vendedor', filial: 'Empresa', setor: 'Setor de estoque', forma_pagamento: 'Forma de pagamento',
 	previsao_entrega: 'Previsão de entrega', contato: 'Contato', observacoes: 'Observações', total_produtos: 'Total dos produtos',
 	total_servicos: 'Total dos serviços', descontos: 'Descontos', total_geral: 'Total geral', itens: 'Produtos', servicos: 'Serviços', parcelas: 'Parcelas',
-	frete: 'Frete', transportadora: 'Transportadora', tipo_os: 'Tipo de OS', tecnicos: 'Técnicos', ext_int_os: 'Local da OS',
+	frete: 'Frete', transportadora: 'Transportadora', projeto: 'Projeto', atividade: 'Atividade', tipo_os: 'Tipo de OS', tecnicos: 'Técnicos', ext_int_os: 'Local da OS',
 	transacao: 'Transação', consumidor_final: 'Consumidor final', indicador_presenca: 'Indicador de presença', tributos: 'Calcular tributos',
 	ipi: 'IPI', icms_st: 'ICMS ST', fcp_st: 'FCP ST',
 	inicio_vigencia: 'Início da vigência', fim_vigencia: 'Fim da vigência', periodicidade: 'Periodicidade', dia_vencimento: 'Dia de vencimento',
@@ -218,6 +218,7 @@ async function validarCodigos(cab, itens, servicos, parcelas, erros, obrigatorio
 	await confere(cab.TABELA_PRECO_ID, `SELECT 1 FROM ${pub()}.tab_precos WHERE CODIGO = :codigo`, 'a tabela de preços', false);
 	await confere(cab.TIPO_PEDIDO, `SELECT 1 FROM ${pub()}.tipos_pedidos WHERE CODIGO = :codigo`, 'o tipo de pedido', false);
 	await confere(cab.DEPART, `SELECT 1 FROM ${prin()}.centro_custo WHERE CODIGO = :codigo`, 'o centro de custo', false);
+	await confere(cab.ID_PROJETO, `SELECT 1 FROM ${pub()}.projeto WHERE ID_PROJETO = :codigo`, 'o projeto', false);
 	await confere(cab.TRANSPORTADORA, `SELECT 1 FROM ${pub()}.cad_forn WHERE CODIGO = :codigo`, 'a transportadora', false);
 	await confere(cab.TIPO_OS, `SELECT 1 FROM ${pub()}.tipos_os WHERE CODIGO = :codigo`, 'o tipo de OS', false);
 	await confere(cab.TECNICO_ORCAMENTO_OS_ID, `SELECT 1 FROM ${pub()}.cad_vend WHERE CODIGO = :codigo`, 'o técnico do orçamento', false);
@@ -416,6 +417,8 @@ async function resumoParaLog(codigo, transaction) {
 		       c.FORMA_PAGAMENTO forma_pagamento, IF(c.PREVISAO_ENTREGA > '1900-01-01', DATE_FORMAT(c.PREVISAO_ENTREGA, '%Y-%m-%d'), NULL) previsao_entrega,
 		       TRIM(c.CONTATO) contato, CAST(c.OBSERVACOES AS CHAR) observacoes, c.TOTAL_PRODUTOS total_produtos, c.TOTAL_SERVICOS total_servicos,
 		       c.DESC_PROD + c.DESC_SERV descontos, c.TOTAL_GERAL total_geral, c.FRETE frete, c.TRANSPORTADORA transportadora,
+		       IF(c.ID_PROJETO > 0, CONCAT(c.ID_PROJETO, ' - ', TRIM(pj.DESCRICAO)), '') projeto,
+		       IF(c.ID_ATIVIDADE > 0, CONCAT(c.ID_ATIVIDADE, ' - ', TRIM(pa.DESCRICAO)), '') atividade,
 		       c.TIPO_OS tipo_os, CONCAT(c.TECNICO_ORCAMENTO_OS_ID, '/', c.TECNICO_EXECUCAO_OS_ID) tecnicos, c.EXT_INT_OS ext_int_os,
 		       c.TRANSACAO transacao, TRIM(tr.NOME) transacao_nome, c.CONSUMIDOR_FINAL consumidor_final, c.INDICADOR_PRESENCA indicador_presenca,
 		       c.TRIBUTOS tributos, c.TOTAL_IPI ipi, c.VALOR_ICMS_SUB icms_st, c.VALOR_FCPST fcp_st,
@@ -430,6 +433,8 @@ async function resumoParaLog(codigo, transaction) {
 		       (SELECT GROUP_CONCAT(CONCAT(x.PARCELA, ': ', x.VALOR, ' em ', DATE_FORMAT(x.VENCIMENTO, '%d/%m/%Y')) ORDER BY x.PARCELA SEPARATOR '; ') FROM ${prin()}.par_orca x WHERE x.ORCAMENTO = c.CODIGO) parcelas
 		  FROM ${prin()}.cad_orca c LEFT JOIN ${pub()}.cad_clie cl ON cl.CODIGO = c.CLIENTE
 		  LEFT JOIN ${prin()}.transacoes tr ON tr.FILIAL = c.FILIAL AND tr.CODIGO = c.TRANSACAO AND c.TRANSACAO > 0
+		  LEFT JOIN ${pub()}.projeto pj ON pj.ID_PROJETO = c.ID_PROJETO AND c.ID_PROJETO > 0
+		  LEFT JOIN ${pub()}.projeto_atividades pa ON pa.ID_ATIVIDADE = c.ID_ATIVIDADE AND c.ID_ATIVIDADE > 0
 		 WHERE c.CODIGO = :codigo`, { codigo }, transaction);
 	if (!c) return null;
 	return {
@@ -699,7 +704,7 @@ module.exports.criar = async function (req, res) {
 		const liberacoes = precosVenda.conferirItens(req, precosConf, { produtos, servicos }, erros);
 		// Transação, presença e consumidor final (etapa 6C); os impostos são calculados na transação do banco
 		const fiscal = await resolverFiscal(req, { corpo, filial: cab.FILIAL, finalizar }, erros);
-		await regrasVenda.validar(req, { efetivo: cab, os, produtos, servicos, clienteMudou: true }, erros);
+		await regrasVenda.validar(req, { efetivo: cab, os, contrato, produtos, servicos, clienteMudou: true }, erros);
 		// Tipo de pedido que exige anexo (OBRIGATORIO_ANEXO_PEDIDO): o orçamento novo ainda não tem, não finaliza direto
 		if (finalizar) erros.push(...await anexosVenda.pendenciaFinalizar({ tipoPedido: cab.TIPO_PEDIDO }));
 		// Produto bloqueado para recálculo de preço não entra (como o desktop; services/precos/bloqueio.js)
@@ -878,7 +883,7 @@ async function alterarOuFinalizar(req, res, { somenteFinalizar = false, atualiza
 		await validarCodigos(cab, listas.produtos || [], listas.servicos || [], listas.parcelas || [], erros, false);
 		// Regras dos parâmetros com o que fica gravado (o enviado sobre o que já estava)
 		const [gravado] = await consultar(`
-			SELECT FILIAL, CLIENTE, CONTATO, FRETE, TRANSPORTADORA, TIPO_PEDIDO, ID_INTERNA, DEPART, TRANSACAO, TABELA_PRECO_ID FROM ${prin()}.cad_orca WHERE CODIGO = :codigo`, { codigo });
+			SELECT FILIAL, CLIENTE, CONTATO, FRETE, TRANSPORTADORA, TIPO_PEDIDO, ID_INTERNA, DEPART, IFNULL(ID_PROJETO, 0) ID_PROJETO, IFNULL(ID_ATIVIDADE, 0) ID_ATIVIDADE, TRANSACAO, TABELA_PRECO_ID FROM ${prin()}.cad_orca WHERE CODIGO = :codigo`, { codigo });
 		// Tabela do orçamento trocada na edição (diferente da gravada e da padrão) exige 017.36
 		if (!aprovado && cab.TABELA_PRECO_ID !== undefined) await precosVenda.conferirTabelaCabecalho(req, { cab, informada: true, gravado }, erros);
 		const gravados = listas.produtos
@@ -891,7 +896,7 @@ async function alterarOuFinalizar(req, res, { somenteFinalizar = false, atualiza
 		let liberacoes = [];
 		if (listas.produtos && corpo.desconto_produto !== undefined) ratearDesconto(listas.produtos, valorNumero(corpo.desconto_produto));
 		await regrasVenda.validar(req, {
-			efetivo: { ...gravado, ...cab }, codigo, os, produtos: listas.produtos, servicos: listas.servicos, gravados,
+			efetivo: { ...gravado, ...cab }, codigo, os, contrato, produtos: listas.produtos, servicos: listas.servicos, gravados,
 			clienteMudou: cab.CLIENTE !== undefined && Number(cab.CLIENTE) !== Number(gravado.CLIENTE), somenteGerais: aprovado,
 		}, erros);
 		// Anexo obrigatório para finalizar pelo tipo de pedido (uFuncoesGenericasOrcamento.pas 848)

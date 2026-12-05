@@ -345,10 +345,12 @@ const CAMPOS_EDITORA = {
 		sql: `(SELECT COALESCE(SUM(ap.COMISSAO), 0) ${AUTORES})`,
 	},
 };
+// O nome do fornecedor é latin1 e o FORMAT devolve no conjunto da conexão: sem converter os dois para o mesmo conjunto,
+// o CONCAT falha com "Illegal mix of collations" e a listagem com a coluna Autores responde 500.
 const COLUNAS_EDITORA = {
 	autores_produto: {
 		rotulo: 'Autores', grupo: 'Editora', tipo: 'texto',
-		sql: `(SELECT GROUP_CONCAT(CONCAT(${NOME_FORN}, ' (', REPLACE(FORMAT(ap.COMISSAO, 2), '.', ','), '%)') ORDER BY ap.AUTOR_ID SEPARATOR ', ') FROM autores_edicao_produto ap JOIN cad_forn f ON f.CODIGO = ap.AUTOR_ID WHERE ap.PRODUTO_ID = p.CODIGO)`,
+		sql: `(SELECT GROUP_CONCAT(CONCAT(CONVERT(${NOME_FORN} USING utf8mb4), ' (', CONVERT(REPLACE(FORMAT(ap.COMISSAO, 2), '.', ',') USING utf8mb4), '%)') ORDER BY ap.AUTOR_ID SEPARATOR ', ') FROM autores_edicao_produto ap JOIN cad_forn f ON f.CODIGO = ap.AUTOR_ID WHERE ap.PRODUTO_ID = p.CODIGO)`,
 	},
 	comissao_autores: { rotulo: 'Comissão dos autores (%)', grupo: 'Editora', tipo: 'numero', sql: CAMPOS_EDITORA.comissao_autores.sql },
 };

@@ -65,15 +65,47 @@ function parcelas(cartao, { valor, quantidade, vencimento, data }) {
 	return lista;
 }
 
-/** INSERT de um recebível em cartao_mvtos. Devolve o CODIGO. */
-async function inserir(t, cartao, p, { data, doc, autorizacao, historico }) {
+/**
+ * INSERT de um recebível em cartao_mvtos. Devolve o CODIGO. `cliente`: só o recebível lançado à mão (Novo do Movimento
+ * de cartões, CADCARTAO.pas), que não tem título; os da baixa ficam com 0 e o cliente vem do título (contas_cartoes).
+ */
+async function inserir(t, cartao, p, { data, doc, autorizacao, historico, cliente = 0 }) {
+	const comCliente = Number(cliente) > 0;
 	return b.inserir(`INSERT INTO ${b.FIN()}.cartao_mvtos (CONTA, CARTAO, PARCELA, VALOR_BRUTO, JUROS, DATA_LANCAMENTO, DATA_CREDITO, VALOR_LIQ,
-			DOC_CARTAO, AUTORIZACAO_CARTAO, HISTORICO)
-		VALUES (:conta, :cartao, :parcela, :bruto, :taxa, :data, :credito, :liquido, :doc, :autorizacao, CONVERT(:historico USING latin1))`, {
+			DOC_CARTAO, AUTORIZACAO_CARTAO, HISTORICO${comCliente ? ', CLIENTE' : ''})
+		VALUES (:conta, :cartao, :parcela, :bruto, :taxa, :data, :credito, :liquido, :doc, :autorizacao, CONVERT(:historico USING latin1)${comCliente ? ', :cliente' : ''})`, {
 		conta: Number(cartao.conta), cartao: Number(cartao.cartao), parcela: p.parcela, bruto: p.bruto, taxa: b.r2(p.taxa), data,
 		credito: p.vencimento, liquido: p.liquido, doc: String(doc || '').slice(0, 20), autorizacao: String(autorizacao || '').slice(0, 20),
-		historico: String(historico || '').slice(0, 1000),
+		historico: String(historico || '').slice(0, 1000), ...(comCliente ? { cliente: Number(cliente) } : {}),
 	}, t);
+}
+
+/** NSU (DOC_CARTAO) e/ou código de autorização de um recebível (uAlteraNSU.pas e uAlteraCodigoAutorizacao.pas). */
+async function alterarIdentificacao(t, codigo, { doc, autorizacao }) {
+	const campos = [];
+	const repl = { codigo: Number(codigo) || 0 };
+	if (doc !== undefined) { campos.push('DOC_CARTAO = :doc'); repl.doc = String(doc).slice(0, 20); }
+	if (autorizacao !== undefined) { campos.push('AUTORIZACAO_CARTAO = :autorizacao'); repl.autorizacao = String(autorizacao).slice(0, 20); }
+	if (campos.length) await b.executar(`UPDATE ${b.FIN()}.cartao_mvtos SET ${campos.join(', ')} WHERE CODIGO = :codigo`, repl, t);
+}
+
+/**
+ * Troca a conta/cartão dos recebíveis (TMovimentoCartao.alterarCartao): a taxa passa a ser a do cartão novo e o
+ * líquido é recalculado (bruto − taxa %).
+ */
+async function trocarCartao(t, codigos, cartao) {
+	const ids = [...new Set((codigos || []).map(Number).filter((n) => n > 0))];
+	if (!ids.length) return;
+	await b.executar(`UPDATE ${b.FIN()}.cartao_mvtos SET CONTA = :conta, CARTAO = :cartao, JUROS = :taxa,
+			VALOR_LIQ = ROUND(VALOR_BRUTO - (VALOR_BRUTO * :taxa / 100), 7)
+		WHERE CODIGO IN (:ids)`, { conta: Number(cartao.conta), cartao: Number(cartao.cartao), taxa: b.r2(cartao.taxa), ids }, t);
+}
+
+/** Exclui um recebível lançado à mão, em aberto e sem título (Excluir do Movimento de cartões). true se excluiu. */
+async function excluirAvulso(t, codigo) {
+	const qtd = await b.executar(`DELETE FROM ${b.FIN()}.cartao_mvtos WHERE CODIGO = :codigo AND BAIXADO = 'N' AND MVTO_DIN = 0 AND COD_ANTECIPACAO = 0
+		AND NOT EXISTS (SELECT 1 FROM ${b.FIN()}.contas_cartoes X WHERE X.CARTAO = :codigo)`, { codigo: Number(codigo) || 0 }, t);
+	return Number(qtd) > 0;
 }
 
 /** GravarRelContasCartoes: vínculo do título com o recebível. */
@@ -115,4 +147,7 @@ async function excluir(t, { mvtos = [] }) {
 	await b.executar(`DELETE FROM ${b.FIN()}.cartao_mvtos WHERE CODIGO IN (:ids)`, { ids }, t);
 }
 
-module.exports = { listar, ler, vencimentoPadrao, parcelas, inserir, vincular, integracaoAtiva, pendenciaConciliadora, vinculos, excluir, somarDias };
+module.exports = {
+	listar, ler, vencimentoPadrao, parcelas, inserir, vincular, integracaoAtiva, pendenciaConciliadora, vinculos, excluir, somarDias,
+	alterarIdentificacao, trocarCartao, excluirAvulso,
+};

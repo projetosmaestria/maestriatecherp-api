@@ -105,12 +105,18 @@ async function recebimentosDosCheques(t, cheques) {
 		WHERE CC.PAGAR_RECEB = 'R' AND CC.EMIT_RECEB = 'R' AND CC.CHEQ_EMIT_RECEB IN (:cheques)`, { cheques: cheques.map((c) => c.codigo) }, t);
 }
 
-async function liberarNaConciliacao(t, mv) {
+/**
+ * dataConciliacao: data em que o depósito foi conciliado. Com "ao compensar o cheque" (ACC) a comissão é liberada nessa
+ * data, como o desktop (MOVCONTAS.pas, liberarComissaoPelaConciliacaoDoCheque com a data escolhida); com "ao compensar"
+ * (AC) o desktop usa a data de hoje, e aqui também.
+ */
+async function liberarNaConciliacao(t, mv, dataConciliacao) {
 	const p = await parametros(t);
 	if (!['AC', 'ACC'].includes(p.liberacao)) return { feito: false, motivo: p.liberacao || 'sem parâmetro' };
 	const cheques = await chequesDoLancamento(t, mv);
 	if (!cheques.length) return { feito: false, motivo: 'não é depósito de cheque' };
-	const dia = b.agora().data;
+	const hoje = b.agora().data;
+	const dia = p.liberacao === 'ACC' ? (b.dataValida(dataConciliacao) || hoje) : hoje;
 	const recebs = await recebimentosDosCheques(t, cheques);
 	if (p.liberacao === 'ACC') {
 		if (p.tipo !== 'P') return { feito: false, motivo: 'ACC por faturamento' };

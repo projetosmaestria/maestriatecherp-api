@@ -12,6 +12,7 @@ const comissaoBaixa = require('../../services/financeiro/baixa/comissao');
 const pagamentos = require('../../services/vendas/comissao_pagamento');
 const itensComissao = require('../../services/vendas/comissao_itens');
 const itensRegra = require('../../services/vendas/comissao_itens_regra');
+const itensRelatorio = require('../../services/vendas/comissao_itens_relatorio');
 const filtros = require('./comissao_gerenciador_filtros');
 
 /*
@@ -438,71 +439,10 @@ module.exports.ajustar = async function (req, res) {
 // ---------- prévia ----------
 
 /*
- * Itens que formaram cada comissão, para a prévia e para o relatório em PDF e a planilha (072.06). Faturamento:
- * comis_ger ligado ao item da nota por CHAVE_MVTO = COD_NF e ITEM (CHAVE é o código do produto/serviço, como no desktop);
- * comissão por parcela: os itens do título a receber quando a geração os separou por título, senão os da nota inteira.
- * Origem pedido (itens da nota com COD_PED > 0): os itens do pedido (comis_gerorca) que a nota copiou. O total do item só
- * com 072.07. Devolve Map(codigo da comissão -> itens).
+ * Itens que formaram cada comissão (prévia, relatório em PDF e planilha; 072.06): services/vendas/comissao_itens_relatorio.js,
+ * compartilhado com o Relatório de comissões. O total do item só com 072.07.
  */
-const LIMITE_ITENS = 500;
-const SQL_ITENS_NOTA = () => `SELECT CG.COD_NF AS nota, CG.VEND AS vendedor, IFNULL(CG.CONTA_RECEBER_ID, 0) AS titulo, CG.COD_PED AS pedido, CG.ITEM AS item, CG.TIPO AS tipo,
-		CG.CHAVE AS chave, CG.BASE AS base, CG.COMISSAO AS comissao, CG.CODIGO AS codigo,
-		COALESCE(TRIM(CPR.DESCRICAO), TRIM(CS.APLICACAO)) AS descricao, COALESCE(MP.QUANTIDADE, MS.QUANTIDADE) AS quantidade,
-		COALESCE(MP.VALOR_UNITARIO, MS.VALOR_UNITARIO) AS unitario, COALESCE(MP.VALOR_DESCONTO, MS.VALOR_DESCONTO) AS desconto
-	FROM ${PRI()}.comis_ger CG
-	LEFT JOIN ${PRI()}.mvto_produtos MP ON CG.TIPO = 'P' AND MP.CHAVE_MVTO = CG.COD_NF AND MP.ITEM = CG.ITEM AND MP.TIPO = 'F'
-	LEFT JOIN ${PUB()}.cad_prod CPR ON CG.TIPO = 'P' AND CPR.CODIGO = CG.CHAVE
-	LEFT JOIN ${PRI()}.mvto_servicos MS ON CG.TIPO = 'S' AND MS.CHAVE_MVTO = CG.COD_NF AND MS.ITEM = CG.ITEM
-	LEFT JOIN ${PUB()}.cad_serv CS ON CG.TIPO = 'S' AND CS.CODIGO = CG.CHAVE
-	WHERE CG.COD_NF IN (:notas) AND CG.VEND IN (:vendedores) AND CG.TIPO IN ('P', 'S') ORDER BY CG.COD_NF, CG.VEND, CG.TIPO, CG.ITEM, CG.CODIGO`;
-const SQL_ITENS_PEDIDO = () => `SELECT G.COD_PED AS pedido, G.VEND AS vendedor, G.ITEM AS item, G.TIPO AS tipo, G.CHAVE AS chave, G.BASE AS base, G.COMISSAO AS comissao,
-		G.CODIGO AS codigo, COALESCE(TRIM(CPR.DESCRICAO), TRIM(CS.APLICACAO)) AS descricao, COALESCE(PO.QUANTIDADE, SO.QUANTIDADE) AS quantidade,
-		COALESCE(PO.UNITARIO, SO.UNITARIO) AS unitario, COALESCE(PO.DESCONTO, SO.DESCONTO) AS desconto
-	FROM ${PRI()}.comis_gerorca G
-	LEFT JOIN ${PRI()}.pro_orca PO ON G.TIPO = 'P' AND PO.ORCAMENTO = G.COD_PED AND PO.SEQUENCIA = G.ITEM
-	LEFT JOIN ${PUB()}.cad_prod CPR ON G.TIPO = 'P' AND CPR.CODIGO = G.CHAVE
-	LEFT JOIN ${PRI()}.ser_orca SO ON G.TIPO = 'S' AND SO.ORCAMENTO = G.COD_PED AND SO.SEQUENCIA = G.ITEM
-	LEFT JOIN ${PUB()}.cad_serv CS ON G.TIPO = 'S' AND CS.CODIGO = G.CHAVE
-	WHERE G.COD_PED IN (:pedidos) AND G.VEND IN (:vendedores) AND G.TIPO IN ('P', 'S') ORDER BY G.COD_PED, G.TIPO, G.ITEM, G.CODIGO`;
-
-async function itensDasComissoes(linhas, a) {
-	const porComissao = new Map();
-	const { bruto } = await itensComissao.parametros(null).catch(() => ({ bruto: false }));
-	const notas = [...new Set(linhas.map((l) => Number(l.nota)).filter((n) => n > 0))];
-	const vendedores = [...new Set(linhas.map((l) => Number(l.vendedor)))];
-	const registros = [];
-	for (let i = 0; i < notas.length; i += 500) {
-		registros.push(...await consultar(SQL_ITENS_NOTA(), { notas: notas.slice(i, i + 500), vendedores }).catch(() => []));
-	}
-	const pedidos = [...new Set(registros.filter((r) => Number(r.pedido) > 0).map((r) => Number(r.pedido)))];
-	const doPedido = [];
-	for (let i = 0; i < pedidos.length; i += 500) {
-		doPedido.push(...await consultar(SQL_ITENS_PEDIDO(), { pedidos: pedidos.slice(i, i + 500), vendedores }).catch(() => []));
-	}
-	const grupos = new Map();
-	for (const r of registros) {
-		const chave = `${Number(r.nota)}-${Number(r.vendedor)}`;
-		if (!grupos.has(chave)) grupos.set(chave, []);
-		grupos.get(chave).push(r);
-	}
-	for (const l of linhas) {
-		const doFaturamento = grupos.get(`${Number(l.nota)}-${Number(l.vendedor)}`) || [];
-		let itens;
-		if (doFaturamento.some((r) => Number(r.pedido) > 0)) {
-			const chaves = new Set(doFaturamento.map((r) => `${Number(r.pedido)}-${r.tipo}-${Number(r.item)}`));
-			itens = itensComissao.agrupar(doPedido.filter((g) => Number(g.vendedor) === Number(l.vendedor) && chaves.has(`${Number(g.pedido)}-${g.tipo}-${Number(g.item)}`)), { pedido: true, bruto });
-		} else {
-			const doTitulo = Number(l.titulo_receber) > 0 ? doFaturamento.filter((r) => Number(r.titulo) === Number(l.titulo_receber)) : [];
-			itens = itensComissao.agrupar(doTitulo.length ? doTitulo : doFaturamento, { bruto });
-		}
-		porComissao.set(Number(l.codigo), itens.slice(0, LIMITE_ITENS).map((i) => ({
-			tipo: i.tipo_texto, item: i.codigo, sequencia: i.item, pedido: i.pedido || null, descricao: i.descricao,
-			quantidade: i.quantidade, total: a.totalDesconto && i.total !== null ? r2(i.total) : null,
-			base: r2(i.base), comissao: r2(i.comissao), percentual: i.percentual,
-		})));
-	}
-	return porComissao;
-}
+const itensDasComissoes = (linhas, a) => itensRelatorio.itensDasComissoes(linhas, { totalDesconto: !!a.totalDesconto });
 
 /** GET /comissao_gerenciador/:id/resumo */
 module.exports.resumo = async function (req, res) {

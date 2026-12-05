@@ -1,0 +1,9 @@
+{
+  "titulo": "Totais nas listagens de Pagamentos e Recebimentos",
+  "descricao": "As listagens de Financeiro > Pagamentos e Financeiro > Recebimentos ganharam, abaixo da grade, a mesma barra de totais do SAX desktop.\n\nTotal de registros e Total filtrado: quantidade e soma dos valores de todos os títulos dos filtros, em todas as páginas.\nQtde selecionada, Total selecionado e Total selec. com acréscimos: marque os títulos na primeira coluna (inclusive em páginas diferentes) para ver a soma; o total com acréscimos inclui juros e multa até hoje, pelas regras do tipo de pagamento/recebimento de cada título.",
+  "modulo": 3,
+  "data_inicio": "2026-12-03",
+  "data_fim": "2027-01-02",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-pagamentos/",
+  "imagens": ["1.png", "2.png"]
+}

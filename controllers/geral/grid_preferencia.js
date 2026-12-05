@@ -268,6 +268,11 @@ const TELAS = {
 		const f = require('../imobiliaria/tipo_administracao_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Contábil > Competências
+	competencias_contabeis: () => {
+		const f = require('../contabil/competencia_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Imobiliária > Cadastros > Ramos de atividade
 	ramos_atividade: () => {
 		const f = require('../imobiliaria/ramo_filtros');
@@ -631,6 +636,11 @@ const TELAS = {
 	// Financeiro > Pagamentos > Cheques emitidos
 	cheques_emitidos: () => {
 		const c = require('../../services/financeiro/cheque_emitido/catalogo');
+		return { colunas: c.colunas(), permitido: async () => () => true };
+	},
+	// Financeiro > Cartões recebidos (Movimento e Conciliação)
+	cartoes_recebidos: () => {
+		const c = require('../../services/financeiro/cartoes_recebidos/catalogo');
 		return { colunas: c.colunas(), permitido: async () => () => true };
 	},
 	// Venda e Faturamento > Cadastros > Padronizados

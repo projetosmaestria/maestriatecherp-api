@@ -1,0 +1,9 @@
+{
+  "titulo": "Projeto e atividade no orçamento e na ordem de serviço",
+  "descricao": "O orçamento e a ordem de serviço agora têm os campos Projeto e Atividade do projeto, como no SAX desktop. Eles aparecem quando o módulo Projetos está liberado para a empresa.\n\nEscolha o projeto primeiro: a busca da atividade mostra só as atividades dele, e trocar o projeto limpa a atividade. Nos parâmetros da empresa, o projeto e a atividade podem ser obrigatórios no orçamento.\n\nA busca do setor de estoque também passou a seguir a regra do desktop: mostra os setores de todas as empresas liberadas, ou só os da empresa do registro quando o parâmetro \"Setor de estoque só da empresa do orçamento\" estiver ligado.\n\nOnde fica: Venda e Faturamento > Vendas > Orçamentos ou Ordens de serviço, ao criar ou editar um registro.",
+  "modulo": 1,
+  "data_inicio": "2026-12-03",
+  "data_fim": "2027-01-02",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-ordens-de-servico/",
+  "imagens": ["1.png", "2.png"]
+}

@@ -22,7 +22,7 @@ const VISOES = { vendedor: 'Vendedores', departamento: 'Departamentos' };
 /** Parâmetros padrão (TParametrosRanqueVendas.Create sem linha em parametros_ranquevendas). */
 const PARAMETROS_PADRAO = {
 	casas_decimais: 2, divisor: 1, valor_minimo: 0, tipo_minimo: 'FIXO', exibir_apelido: false, descontar_devolucoes: false, somar_frete: false,
-	com_transacoes: false,
+	com_transacoes: false, devolucoes_da_lista: false,
 };
 
 /** TIPO_VENDA_PROPORCIONAL: mínimo fixo do parâmetro ou proporcional à meta do vendedor (Metas de Vendas). */

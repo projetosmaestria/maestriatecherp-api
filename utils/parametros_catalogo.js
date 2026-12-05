@@ -81,11 +81,19 @@ const PRODUTOS_EMPRESA = {
 };
 
 const SO_BAIXA_DESKTOP = ' (Só no SAX desktop: a baixa de títulos ainda é feita no desktop.)';
+const NA_BAIXA_PAGAR_WEB = ' Vale na baixa de pagamentos do SAX desktop e do SAX Web (Financeiro > Pagamentos > Pagar).';
+const SO_BAIXA_PAGAR_DESKTOP = ' (Só no SAX desktop: a baixa de pagamentos do SAX Web ainda não usa este parâmetro.)';
 const PAGAR_SISTEMA = {
 	EXIBIR_NOME_CLI_FOR: { tipo: 'lista', opcoes: { R: 'Razão social', F: 'Nome fantasia' }, rotulo: 'Nome do fornecedor em destaque', ajuda: 'Qual nome do fornecedor aparece em destaque na listagem de contas a pagar (o outro aparece abaixo).' },
 	ALTERAR_FILIAL_PAG_REC_FAT: { ...SN, rotulo: 'Alterar a empresa de títulos de faturamento', ajuda: 'Com "Sim", a empresa de um título (a receber ou a pagar) gerado por uma nota (faturamento) pode ser trocada ao editar o título. Com "Não", só os títulos lançados à mão podem mudar de empresa. Vale no Contas a receber e em Pagamentos.' },
 	PERMITIR_BAIXA_MULTIPLA: { tipo: 'lista', opcoes: { S: 'Sim', N: 'Não', SIM_MESMO_PLANO_FINANCEIRO: 'Sim, do mesmo plano financeiro' }, rotulo: 'Permitir baixa de vários títulos de uma vez', ajuda: 'Permite marcar vários títulos (a receber ou a pagar) e baixá-los juntos. Com "Não", um título por vez; "Sim, do mesmo plano financeiro" só junta títulos a receber do mesmo plano financeiro. Vale no SAX desktop e na baixa do SAX Web (Contas a receber e Pagamentos).' },
 	ATIVAR_TETO_GASTOS: { ...SN, rotulo: 'Ativar teto de gastos', ajuda: 'Com "Sim", o título a pagar que passa do teto de gastos da competência exige a permissão "Lançamentos acima do teto de gastos" (115.22). O teto vem do cenário marcado como teto de gastos (ano, centro de custo, projeto e atividade), no valor do mês para o plano financeiro; o já lançado soma os títulos a pagar da competência (pelo rateio, quando o título tem). Vale no SAX desktop e no SAX Web: Novo pagamento (inclusive parcelado), alteração do valor ou da classificação do título e nota de entrada de fornecedor que gera financeiro.' },
+	CONCILIACAO_BAIXA: { ...SN, rotulo: 'Baixa já conciliada', ajuda: `Já vem marcada na baixa a opção "Conciliar": sem caixa aberto, o lançamento na conta (e os de juros, multa e desconto lançados à parte) nasce conciliado na data do pagamento, sem passar pela conciliação bancária. O usuário pode desmarcar. O mesmo parâmetro vale na baixa de recebimentos.${NA_BAIXA_PAGAR_WEB}` },
+	ATUAL_DATA_PAGAR: { ...SN, rotulo: 'Vencimento do saldo da baixa parcial = data do pagamento', ajuda: 'Quando sobra saldo a pagar (baixa parcial, ou título gerado por agrupamento pago em parte, cujo restante volta para os títulos originais), o título com o saldo fica com o vencimento na data do pagamento ("Sim") ou mantém o vencimento original ("Não"). No SAX Web vale na baixa pelo retorno bancário e na conciliação; a baixa parcial pela janela de pagamento ainda é feita no SAX desktop.' },
+	HISTORICO_ORIGINAL_BAIXA_MULTIP: { ...SN, rotulo: 'Histórico original na baixa de vários títulos', ajuda: `Na baixa de vários títulos de uma vez, cada título e cada lançamento ficam com o histórico do próprio título ("Sim"), e o campo Histórico da janela fica travado. Com "Não", vale o histórico da janela, que já vem com os históricos dos títulos e o tipo de pagamento ("Tip.Pag: …").${NA_BAIXA_PAGAR_WEB}` },
+	FOCAR_PAGAR: { tipo: 'lista', opcoes: { C: 'Cheques', D: 'Dinheiro', V: 'Valor' }, rotulo: 'Campo que recebe o foco na baixa de pagamentos', ajuda: 'Em qual campo a tela de baixa de pagamentos do desktop começa. (Só no SAX desktop: a janela do SAX Web começa pela conta da baixa ou, com o caixa aberto, pelos valores do título.)' },
+	TROCO: { tipo: 'numero', min: 0, max: 99999, rotulo: 'Plano financeiro do crédito do fornecedor usado na baixa (código)', ajuda: `Plano financeiro do lançamento no caixa quando o pagamento usa o crédito disponível do fornecedor.${SO_BAIXA_PAGAR_DESKTOP} No SAX Web o pagamento ainda é só em dinheiro.` },
+	MULT_PAGAR: { tipo: 'numero', min: 0, max: 99999, rotulo: 'Plano financeiro da baixa de vários títulos (código, sem uso)', ajuda: 'Gravado pela tela de parâmetros do SAX desktop para o lançamento único da baixa de vários títulos, mas a rotina que o usava está desativada no desktop: cada título tem o próprio lançamento, no plano financeiro do título. Mantido aqui só para consulta.' },
 };
 const PAGAR_EMPRESA = {
 	PAG_ACEITE: { ...SN, rotulo: 'Só baixar pagamentos com aceite', ajuda: 'O título só pode ser baixado depois de marcado como aceito. Vale na baixa do SAX desktop e na do SAX Web (baixa de pagamentos e conciliação bancária).' },
@@ -93,6 +101,8 @@ const PAGAR_EMPRESA = {
 	alcada_data_corte: { tipo: 'data', padrao: null, tabela: 'empresa_parametros', rotulo: 'Alçadas: data de corte', ajuda: 'Só os títulos lançados a partir desta data entram na aprovação por alçadas; os anteriores seguem a regra de antes. Em branco, vale a partir do dia em que a alçada for ativada. (Só no SAX Web.)' },
 	alcada_documento_ausente: { tipo: 'lista', opcoes: { J: 'Exigir justificativa', B: 'Bloquear a aprovação' }, padrao: 'J', tabela: 'empresa_parametros', rotulo: 'Alçadas: título sem documento fiscal', ajuda: 'O que fazer quando o título não tem documento fiscal anexado (nota, XML ou boleto): bloquear a aprovação até anexar, ou deixar aprovar com uma justificativa registrada na trilha. (Só no SAX Web e no aplicativo.)' },
 	alcada_prazo_pendente_horas: { tipo: 'numero', min: 1, max: 720, padrao: 24, tabela: 'empresa_parametros', rotulo: 'Alçadas: prazo de retorno de uma dúvida (horas)', ajuda: 'Quando o aprovador envia o título para pendente, o prazo de resposta já vem com este número de horas. Vencido o prazo, o aprovador e o Financeiro recebem aviso. O título continua contando para o vencimento. (Só no SAX Web e no aplicativo.)' },
+	RECIBO_BAIXA: { ...SN, rotulo: 'Emitir recibo ao baixar', ajuda: `Ao concluir a baixa de pagamentos desta empresa, pergunta "Deseja emitir um recibo agora?" e abre o recibo de cada título pago (exige a permissão "Emitir Recibo (baixados)", 115.12). O mesmo parâmetro vale na baixa de recebimentos do SAX desktop.${NA_BAIXA_PAGAR_WEB}` },
+	CODIGO_RECIBO_PAGAMENTO: { tipo: 'numero', min: 0, max: 99999, rotulo: 'Modelo do recibo de pagamento (código do relatório)', ajuda: 'Relatório personalizado usado no recibo de pagamento do SAX desktop nesta empresa. Zero usa o recibo padrão. O SAX Web emite o recibo no modelo próprio, com os dados da empresa e do fornecedor.' },
 };
 
 const AUX_SISTEMA = {
@@ -152,6 +162,7 @@ const VENDAS_COMPRAS_EMPRESA = {
 const SO_DESKTOP_VENDAS = ' (Só no SAX desktop: a tela de vendas do SAX Web não tem este campo.)';
 const VENDAS_SISTEMA = {
 	PERMISSAO_FILIAL_SETOR: { tipo: 'lista', opcoes: { FILIAL: 'Só empresas liberadas', SETOR: 'Empresa e setor liberados (setor obrigatório)', FILIAL_E_SETOR: 'Empresa e setor liberados', FILIAL_OU_SETOR: 'Empresa ou setor liberado' }, rotulo: 'Quem vê os orçamentos, OS e pedidos', ajuda: 'Para quem não é supervisor. No SAX Web vale sempre a empresa liberada em Liberação de filial; com as opções de setor, o colaborador vê só os registros dos setores liberados a ele. No SAX desktop, "Empresa ou setor liberado" também mostra registros de outras empresas pelo setor. Registros sem empresa ou sem setor aparecem para todos.' },
+	SETOR_ESTOQU_FILIAL_SELECIONADA: { ...SN, rotulo: 'Setor de estoque só da empresa do orçamento', ajuda: 'Com "Sim", a busca do setor de estoque no orçamento, na ordem de serviço e no pedido mostra só os setores da empresa escolhida (quem tem a permissão Setores > "Selecionar setor de filial distinta da venda/faturamento", 050.08, vê todos). Com "Não", mostra os setores de todas as empresas liberadas ao usuário. Vale no SAX desktop e no SAX Web.' },
 	TIPO_PEDIDO_PADRAO_ID: { tipo: 'numero', min: 0, max: 99999, rotulo: 'Tipo de pedido padrão (código)', ajuda: 'Tipo de pedido que já vem preenchido em um orçamento novo. Zero = nenhum.' },
 	TIPO_PEDIDO_OBRIGATORIO: { ...SN, rotulo: 'Exigir tipo de pedido', ajuda: 'O orçamento só é gravado com o tipo de pedido informado.' },
 	EXIGIR_CONTATO: { ...SN, rotulo: 'Exigir contato no orçamento', ajuda: 'O orçamento só é gravado com o nome do contato preenchido.' },
@@ -180,8 +191,8 @@ const VENDAS_SISTEMA = {
 const VENDAS_EMPRESA = {
 	DIAS_VALIDADE_ORCAMENTO: { tipo: 'numero', min: 0, max: 365, rotulo: 'Validade do orçamento (dias)', ajuda: 'A validade do orçamento novo é a data de cadastro mais estes dias. Zero = sem validade.' },
 	CENTRO_CUSTO_OBRIGATORIO: { ...SN, rotulo: 'Centro de custo obrigatório', ajuda: 'O orçamento (não a OS) e os títulos a pagar e a receber só são gravados com o centro de custo informado, nesta empresa.' },
-	PROJETO_OBRIGATORIO: { ...SN, rotulo: 'Projeto obrigatório no orçamento', ajuda: `O orçamento só é gravado com um projeto.${SO_DESKTOP_VENDAS}` },
-	ATIVIDADE_OBRIGATORIA: { ...SN, rotulo: 'Atividade obrigatória no orçamento', ajuda: `O orçamento só é gravado com uma atividade do projeto.${SO_DESKTOP_VENDAS}` },
+	PROJETO_OBRIGATORIO: { ...SN, rotulo: 'Projeto obrigatório no orçamento', ajuda: 'O orçamento desta empresa só é gravado com um projeto (não vale para ordem de serviço nem contrato). Só com o módulo Projetos liberado. Vale no SAX desktop e no SAX Web.' },
+	ATIVIDADE_OBRIGATORIA: { ...SN, rotulo: 'Atividade obrigatória no orçamento', ajuda: 'O orçamento desta empresa só é gravado com uma atividade do projeto (não vale para ordem de serviço nem contrato). Só com o módulo Projetos liberado. Vale no SAX desktop e no SAX Web.' },
 	CLIENTE_PADRAO: { tipo: 'numero', min: 0, max: 99999999, rotulo: 'Cliente padrão (código)', ajuda: 'Cliente que já vem no orçamento novo e no lançamento novo de Financeiro > Clientes > Créditos de clientes. Zero = nenhum.' },
 	TABELA_PRECO_PADRAO_ID: { tipo: 'numero', min: 0, max: 99999, rotulo: 'Tabela de preços padrão (código)', ajuda: 'Tabela de preços usada no orçamento novo sem tabela.' },
 	VER_CLIENTE_INATIVO: { ...SN, rotulo: 'Bloquear cliente inativo', ajuda: 'Não deixa usar cliente inativo no orçamento ("Este Cliente está Inativo!").' },
@@ -329,7 +340,7 @@ const RECEBER_EMPRESA = {
 	BLOQ_CRED_CLI: { ...SN, rotulo: 'Usar só o crédito liberado do cliente', ajuda: `Na baixa de títulos desta empresa, o crédito do cliente só pode ser usado até o valor liberado no cadastro dele (Crédito liberado), e não todo o saldo. Usar crédito exige a permissão 102.37.${NA_BAIXA_WEB}` },
 	DOC_OBRIGATORIO: { ...SN, rotulo: 'DOC obrigatório no cartão', ajuda: `Na baixa com cartão, o número do comprovante (DOC) passa a ser obrigatório para os cartões das contas desta empresa. Com a integração XKEY Conciliação ativa e o cartão marcado para integrar, o DOC é sempre obrigatório.${NA_BAIXA_WEB}` },
 	CODIGO_RECIBO_RECEBIMENTO: { tipo: 'numero', min: 0, max: 99999, rotulo: 'Modelo do recibo de recebimento (código do relatório)', ajuda: 'Relatório personalizado usado no recibo do recebimento do SAX desktop nesta empresa. Zero usa o recibo padrão. O SAX Web emite o recibo em PDF no modelo próprio, com os dados da empresa e do cliente.' },
-	RECIBO_BAIXA: { ...SN, rotulo: 'Emitir recibo ao baixar', ajuda: `Ao concluir a baixa, já abre o recibo do recebimento.${SO_BAIXA_RECEBER_DESKTOP} No SAX Web o recibo sai pelo menu "Mais ações" do título.` },
+	RECIBO_BAIXA: { ...SN, rotulo: 'Emitir recibo ao baixar', ajuda: `Ao concluir a baixa, já abre o recibo do recebimento.${SO_BAIXA_RECEBER_DESKTOP} No SAX Web o recibo do recebimento sai pelo menu "Mais ações" do título; na baixa de pagamentos do SAX Web o parâmetro já vale (ver o assunto Contas a pagar).` },
 	ENVIAR_RECIBO_EMAIL: { ...SN, rotulo: 'Enviar o recibo por e-mail ao baixar', ajuda: `Envia o recibo da baixa para o e-mail do cliente.${SO_BAIXA_RECEBER_DESKTOP}` },
 	FATURAR_AO_RECEBER_PARCELA: { ...SN, rotulo: 'Faturar ao receber a parcela', ajuda: 'Libera no menu do título a ação "Gerar faturamento", que fatura o pedido quando a parcela é recebida. (Só no SAX desktop.)' },
 	TIPO_EQUIFAX: { tipo: 'lista', opcoes: { 0: 'Automático', 1: 'Dado positivo', 2: 'Débito pendente' }, rotulo: 'Tipo Equifax dos títulos novos', ajuda: 'Como os títulos novos desta empresa são informados ao Equifax. (Só no SAX desktop.)' },
@@ -693,6 +704,22 @@ const VCL_EMPRESA = {
 	SISTEMA: { ...SISTEMA_EMPRESA, ajuda: `${SISTEMA_EMPRESA.ajuda}${NO_VCL} (SAX desktop e SAX Web), com "Livraria" o filtro e o agrupamento de marca passam a se chamar "Editora/Marca".` },
 };
 
+// Ranqueamento de vendas (SAX desktop: Configurações > Supervisor > Parâmetros Ranqueamento de Vendas,
+// u_cadastroParametrosRanqueVendas.pas; tabelas principal.parametros_ranquevendas e _transacao, utils/parametros_ranque.js).
+// Valem para todas as empresas. Lidos pelo Ranqueamento de Vendas e pelo Ranqueamento de Vendas em Tempo Real, no SAX
+// desktop e no SAX Web (Vendas > Ranqueamento de Vendas); o Dashboard de metas tem as opções de cálculo de cada meta.
+const NO_RANQUE = ' Vale no Ranqueamento de Vendas e no Ranqueamento de Vendas em Tempo Real (SAX desktop e SAX Web).';
+const RANQUE_SISTEMA = {
+	ranque_descontar_devolucoes: { ...SN, padrao: 'N', tabela: 'parametros_ranquevendas', coluna: 'DESCONTAR_DEVOLUCOES', rotulo: 'Descontar as devoluções', ajuda: `Com "Sim", as devoluções de venda do período (notas de entrada de devolução, na data de entrada) são descontadas das vendas de cada vendedor. Com transações de devolução na lista abaixo, só elas descontam; sem nenhuma, todas as devoluções de venda descontam.${NO_RANQUE}` },
+	ranque_somar_frete: { ...SN, padrao: 'N', tabela: 'parametros_ranquevendas', coluna: 'SOMAR_FRETE', rotulo: 'Somar o frete', ajuda: `Com "Sim", o frete dos itens entra no valor vendido (e no valor devolvido). Com "Não", vale só o valor dos produtos menos os descontos.${NO_RANQUE}` },
+	ranque_exibir_apelido: { ...SN, padrao: 'N', tabela: 'parametros_ranquevendas', coluna: 'EXIBIR_APELIDO_VENDEDOR', rotulo: 'Mostrar o apelido do vendedor', ajuda: `Com "Sim", o ranking mostra o apelido do vendedor (cadastro do colaborador) no lugar do nome; quem não tem apelido aparece com o nome.${NO_RANQUE}` },
+	ranque_casas_decimais: { tipo: 'lista', opcoes: { 0: '9.999 (sem casas)', 1: '9.999,0', 2: '9.999,00', 3: '9.999,000', 4: '9.999,0000' }, padrao: '2', tabela: 'parametros_ranquevendas', coluna: 'QTDE_CASAS_DECIMAIS', rotulo: 'Casas decimais dos valores', ajuda: `Quantas casas decimais os valores do ranking mostram (as somas são truncadas nelas no SAX desktop).${NO_RANQUE}` },
+	ranque_divisor: { tipo: 'lista', opcoes: { 1: 'Valores inteiros (sem dividir)', 10: 'Dividir por 10', 100: 'Dividir por 100', 1000: 'Dividir por 1.000 (em milhares)', 10000: 'Dividir por 10.000' }, padrao: '1', tabela: 'parametros_ranquevendas', coluna: 'DIVISOR_EXIBICAO_VALORES', rotulo: 'Divisor para reduzir os valores', ajuda: `Divide todos os valores do ranking (vendas, metas, mínimo, pedidos) para caberem na tela da TV: com 1.000, uma venda de R$ 152.300,00 aparece como 152,30. O valor mínimo abaixo é informado em reais e também é dividido.${NO_RANQUE}` },
+	ranque_tipo_minimo: { tipo: 'lista', opcoes: { FIXO: 'Valor mínimo fixo (abaixo)', CADASTRO_METAS: 'Proporcional à meta do vendedor (Metas de Vendas)' }, padrao: 'FIXO', tabela: 'parametros_ranquevendas', coluna: 'TIPO_VENDA_PROPORCIONAL', rotulo: 'Mínimo de venda esperado', ajuda: `De onde vem o mínimo que o vendedor deveria ter vendido até hoje (abaixo dele, a venda fica em vermelho): o valor mínimo fixo do mês, proporcional aos dias úteis já decorridos, ou a meta do vendedor cadastrada em Metas de Vendas, também proporcional aos dias úteis. Vendedor sem meta usa o valor fixo.${NO_RANQUE}` },
+	ranque_valor_minimo: { tipo: 'moeda', min: 0, max: 99999999.99, padrao: 0, tabela: 'parametros_ranquevendas', coluna: 'VALOR_MINIMO_VENDA', rotulo: 'Valor mínimo de venda do mês (R$)', ajuda: `Venda mínima esperada de cada vendedor no mês. No dia, vale este valor dividido pelos dias úteis do mês; na semana e no mês, multiplicado pelos dias úteis já decorridos. Com zero, ninguém fica abaixo do mínimo (salvo pela meta).${NO_RANQUE}` },
+	ranque_transacoes: { tipo: 'transacoes_ranque', max: 500, padrao: '', tabela: 'parametros_ranquevendas_transacao', rotulo: 'Transações que entram no ranking', ajuda: `Transações de venda (e de devolução de venda) consideradas no ranking, por empresa. Em branco, entram todas as transações de venda e todas as devoluções de venda. Com transações de venda na lista, só elas contam como venda; com transações de devolução, só elas descontam.${NO_RANQUE}` },
+};
+
 const ASSUNTOS = {
 	colaboradores: { rotulo: 'Colaboradores e acesso', icone: 'fa-user-shield', sistema: COLABORADORES_SISTEMA },
 	clientes:{ rotulo: 'Clientes', icone: 'fa-users', sistema: CLIENTES_SISTEMA, empresa: CLIENTES_EMPRESA },
@@ -776,6 +803,7 @@ const ASSUNTOS = {
 	},
 	pedidos_produto: { rotulo: 'Vendas: relatório de pedidos por produto', icone: 'fa-boxes', sistema: PEDIDOS_PRODUTO_SISTEMA, empresa: PEDIDOS_PRODUTO_EMPRESA },
 	vendas_custos_lucros: { rotulo: 'Vendas: relatório de vendas, custos e lucros', icone: 'fa-balance-scale', sistema: VCL_SISTEMA, empresa: VCL_EMPRESA },
+	ranqueamento_vendas: { rotulo: 'Vendas: ranqueamento de vendas', icone: 'fa-trophy', sistema: RANQUE_SISTEMA },
 	aparencia: { rotulo: 'Aparência do SAX Web', icone: 'fa-text-height', sistema: APARENCIA_SISTEMA },
 };
 

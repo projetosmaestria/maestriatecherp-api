@@ -3,6 +3,7 @@ const db_principal = require('../../databases/sq_principal');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const filiais = require('../../utils/filiais_usuario');
 const helper = require('../../utils/helper.util');
+const modulosCliente = require('../../utils/modulos_cliente');
 
 /*
  * Parâmetros do SAX desktop que valem em Vendas > Orçamentos, Ordens de serviço e Pedidos (ORCAMENTOS.pas e
@@ -10,7 +11,7 @@ const helper = require('../../utils/helper.util');
  *
  *   sistema()                   linha de principal.parametros (só as colunas de vendas que existem no banco do cliente)
  *   empresa(filial)             linha de principal.empresas da empresa do registro (sem ela, a do CNPJ do login / primeira ativa)
- *   regrasTela()                o que a listagem precisa saber (motivo obrigatório, duplicar desabilitado...)
+ *   regrasTela(req, filial)     o que as telas precisam saber (motivo obrigatório, duplicar desabilitado, projeto, setor...)
  *   visibilidade(req, 'c')      condição SQL de PERMISSAO_FILIAL_SETOR + empresas liberadas (usuario_filial)
  *   visivel(req, registro)      a mesma regra para um registro (true/false)
  *   preencherPadroes(...)       valores iniciais de um registro novo (tipo de pedido, tabela, observações, cliente...)
@@ -26,7 +27,7 @@ const COLUNAS_SISTEMA = [
 	'PERMISSAO_FILIAL_SETOR', 'TIPO_PEDIDO_PADRAO_ID', 'TIPO_PEDIDO_OBRIGATORIO', 'EXIGIR_CONTATO', 'EXIGIR_MIDIA', 'EXIGIR_ID_INTERNA',
 	'REPET_IDINTERNA', 'TRANSPORTADOR_VENDA_OBRIGATORIO', 'MOTIVO_EXCLUIR_REPROVAR_ORC', 'ESTORNAR_PEDIDO_DESTACADO',
 	'ESTORNAR_PEDIDO_PRONTA_ENTREGA', 'PERMITIR_VENDA_ABAIXO_CUSTO', 'VERIFICA_ORCAMENTO_ABERTO', 'COPIAR_OBS_CLIENTE_NO_ORCAMENTO',
-	'DESABILITAR_DUPLICAR_ORCA',
+	'DESABILITAR_DUPLICAR_ORCA', 'SETOR_ESTOQU_FILIAL_SELECIONADA',
 ];
 const COLUNAS_EMPRESA = [
 	'DIAS_VALIDADE_ORCAMENTO', 'CENTRO_CUSTO_OBRIGATORIO', 'PROJETO_OBRIGATORIO', 'ATIVIDADE_OBRIGATORIA', 'CLIENTE_PADRAO', 'FRETE',
@@ -71,10 +72,30 @@ async function empresa(filial) {
 	return linha || {};
 }
 
-/** O que as telas de vendas precisam saber dos parâmetros. */
-async function regrasTela(req) {
+/**
+ * Busca de setor de estoque do formulário só com os setores da empresa do registro: SETOR_ESTOQU_FILIAL_SELECIONADA
+ * ligado e sem a permissão "Vendedor × setor" (050.08), como CadOrcamentos.pas (Cad.ConsultaSetor). Desligado, a busca
+ * mostra os setores de todas as empresas liberadas ao usuário.
+ */
+async function setorDaEmpresa(req) {
+	if (!sim((await sistema(req)).SETOR_ESTOQU_FILIAL_SELECIONADA)) return false;
+	return !(await helper.verificarPermissao('050.08', req.userId));
+}
+
+/**
+ * O que as telas de vendas precisam saber dos parâmetros. Com `filial` (formulário), também a obrigatoriedade de
+ * projeto e atividade da empresa (PROJETO_OBRIGATORIO / ATIVIDADE_OBRIGATORIA, só no orçamento, como o desktop).
+ */
+async function regrasTela(req, filial) {
 	const s = await sistema(req);
+	const projetoAtivo = await modulosCliente.ativo('projeto').catch(() => false);
+	const e = projetoAtivo && filial !== undefined ? await empresa(filial) : {};
 	return {
+		// Projeto e atividade no formulário só com o módulo Projetos liberado (VerificaEmpresas_liberacao('PROJETO'))
+		projeto_ativo: projetoAtivo,
+		projeto_obrigatorio: projetoAtivo && sim(e.PROJETO_OBRIGATORIO),
+		atividade_obrigatoria: projetoAtivo && sim(e.ATIVIDADE_OBRIGATORIA),
+		setor_da_empresa: await setorDaEmpresa(req),
 		motivo_exclusao_reprovacao: sim(s.MOTIVO_EXCLUIR_REPROVAR_ORC),
 		motivo_minimo: sim(s.MOTIVO_EXCLUIR_REPROVAR_ORC) ? 10 : 1,
 		duplicar_desabilitado: sim(s.DESABILITAR_DUPLICAR_ORCA),
@@ -166,7 +187,7 @@ async function preencherPadroes(req, { cab, parcelas, os, dataCadastro, paraLati
  * enviadas (null = não mexe) e as sequências já gravadas, e acrescenta em `erros`.
  *   somenteGerais: pedido aprovado (só dados gerais: contato, frete e transportadora)
  */
-async function validar(req, { efetivo, codigo = 0, os, produtos, servicos, gravados = [], clienteMudou, somenteGerais = false }, erros) {
+async function validar(req, { efetivo, codigo = 0, os, contrato = false, produtos, servicos, gravados = [], clienteMudou, somenteGerais = false }, erros) {
 	const s = await sistema(req);
 	const e = await empresa(efetivo.FILIAL);
 	const contato = String(efetivo.CONTATO || '').trim();
@@ -198,6 +219,19 @@ async function validar(req, { efetivo, codigo = 0, os, produtos, servicos, grava
 
 	// Centro de custo (orçamentos; no desktop não vale para OS)
 	if (!os && sim(e.CENTRO_CUSTO_OBRIGATORIO) && !numero(efetivo.DEPART)) erros.push('Informe o centro de custo.');
+
+	// Projeto e atividade: a atividade precisa ser do projeto; obrigatórios só no orçamento (CadOrcamentos.pas, Tag 1)
+	const projeto = numero(efetivo.ID_PROJETO);
+	const atividade = numero(efetivo.ID_ATIVIDADE);
+	if (atividade && !projeto) erros.push('Informe o projeto da atividade.');
+	else if (atividade) {
+		const [a] = await consultar(`SELECT 1 ok FROM ${P()}_publico.projeto_atividades WHERE ID_ATIVIDADE = :a AND LIG_ID_PROJETO = :p`, { a: atividade, p: projeto });
+		if (!a) erros.push(`A atividade ${atividade} não é do projeto ${projeto}.`);
+	}
+	if (!os && !contrato && await modulosCliente.ativo('projeto').catch(() => false)) {
+		if (sim(e.PROJETO_OBRIGATORIO) && !projeto) erros.push('Informe o projeto (obrigatório nos orçamentos desta empresa).');
+		if (sim(e.ATIVIDADE_OBRIGATORIA) && !atividade) erros.push('Informe a atividade do projeto (obrigatória nos orçamentos desta empresa).');
+	}
 
 	// Itens: valor unitário zerado, produto inativo/repetido (só itens novos) e venda abaixo do custo
 	const novos = (produtos || []).filter((p) => !gravados.some((g) => g.sequencia === p.sequencia && g.produto === p.produto));

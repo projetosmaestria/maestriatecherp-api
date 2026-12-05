@@ -180,6 +180,8 @@ async function lancamentos(conta, q) {
 	if (dataOk(q.data_inicial)) { where += ` AND ${campoData} >= :ini`; repl.ini = q.data_inicial; }
 	if (dataOk(q.data_final)) { where += ` AND ${campoData} <= :fim`; repl.fim = q.data_final; }
 	if (q.tipo === 'C' || q.tipo === 'D') { where += ' AND MC.CREDITO_DEBITO = :tipo'; repl.tipo = q.tipo; }
+	// Um lançamento só (prévia do registro)
+	if (Number(q.lancamento) > 0) { where += ' AND MC.CODIGO = :lancamento'; repl.lancamento = Number(q.lancamento); }
 	const texto = String(q.texto || '').trim();
 	if (texto) {
 		const valor = valorDaBusca(texto);
@@ -205,8 +207,36 @@ async function lancamentos(conta, q) {
 		IFNULL(MC.LANCAMENTO_DIRETO, 'N') AS lancamento_direto, IFNULL(${filtros.PR()}, 'D') AS origem, ${filtros.TIT()} AS titulo, ${filtros.DOCUMENTO()} AS documento, ${filtros.PESSOA()} AS pessoa,
 		(SELECT COUNT(*) FROM ${b.FIN()}.contas_mvtos x WHERE x.MVTO_CONTA = MC.CODIGO) AS qtd_titulos
 		${base} ORDER BY ${ordemDe(q.ordem, ORDEM_LANC, 'MC.DATA_MVTO ASC')}, MC.CODIGO ASC LIMIT :offset, :limite`, { ...repl, offset: Math.max(Number(q.offset) || 0, 0), limite });
-	data.forEach((x) => { x.valor = b.r2(x.valor); x.entrada = b.r2(x.entrada); x.saida = b.r2(x.saida); });
-	return { total, data, totais: { entradas: b.r2(cont.entradas), saidas: b.r2(cont.saidas) } };
+	data.forEach((x) => { x.valor = b.r2(x.valor); x.entrada = b.r2(x.entrada); x.saida = b.r2(x.saida); x.saldo = null; });
+	const resposta = { total, data, totais: { entradas: b.r2(cont.entradas), saidas: b.r2(cont.saidas) } };
+	if (situacao === 'conciliados') Object.assign(resposta, await saldoConciliado(conta, q, data));
+	return resposta;
+}
+
+/**
+ * Situação "Conciliados": saldo da conta como no extrato do banco, como o "Calcular saldo" da conciliação do desktop
+ * (MOVCONTAS.pas). Saldo inicial = lançamentos conciliados antes da data inicial; saldo de cada linha = saldo inicial mais os
+ * conciliados do período até ela, na ordem da conciliação (data da conciliação e código). É o saldo real da conta: a busca, o
+ * tipo e o filtro avançado só escolhem as linhas mostradas, não mudam o saldo.
+ */
+async function saldoConciliado(conta, q, data) {
+	const ini = dataOk(q.data_inicial);
+	const fim = dataOk(q.data_final);
+	const valor = "IF(MC.CREDITO_DEBITO = 'C', MC.VALOR, -MC.VALOR)";
+	let inicial = 0;
+	if (ini) {
+		const [s] = await b.consultar(`SELECT IFNULL(SUM(${valor}), 0) AS v FROM ${b.FIN()}.mv_conta MC
+			WHERE MC.CONTA = :conta AND ${filtros.CONCILIADO} AND MC.DATA_CONCILIACAO < :ini`, { conta: conta.codigo, ini });
+		inicial = b.r2(s && s.v);
+	}
+	const periodo = await b.consultar(`SELECT MC.CODIGO AS codigo, ${valor} AS v FROM ${b.FIN()}.mv_conta MC
+		WHERE MC.CONTA = :conta AND ${filtros.CONCILIADO}${ini ? ' AND MC.DATA_CONCILIACAO >= :ini' : ''}${fim ? ' AND MC.DATA_CONCILIACAO <= :fim' : ''}
+		ORDER BY MC.DATA_CONCILIACAO ASC, MC.CODIGO ASC`, { conta: conta.codigo, ini, fim });
+	const porCodigo = new Map();
+	let acumulado = inicial;
+	periodo.forEach((p) => { acumulado = b.r2(acumulado + Number(p.v || 0)); porCodigo.set(Number(p.codigo), acumulado); });
+	data.forEach((x) => { if (porCodigo.has(Number(x.codigo))) x.saldo = porCodigo.get(Number(x.codigo)); });
+	return { saldo_inicial: inicial, saldo_final: acumulado, data_saldo_inicial: ini || null };
 }
 
 module.exports = { extrato, lancamentos, saldos, valorDaBusca, SITUACOES_EXTRATO, SITUACOES_LANC };

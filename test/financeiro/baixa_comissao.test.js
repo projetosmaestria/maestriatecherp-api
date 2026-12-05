@@ -89,6 +89,8 @@ describe('comissão na baixa de títulos a receber', () => {
 		falso.quando(/FROM fin\.ct_pagar WHERE CODIGO = :codigo/, [titulo({ codigo: 20 })]);
 		caixaAberto();
 		comissaoParam('P', 'AP');
+		// O pagamento sai do dinheiro do caixa: a sessão precisa ter saldo (senão a baixa é recusada, como no desktop)
+		jest.spyOn(require('../../services/financeiro/caixa_balcao'), 'saldosDaSessao').mockResolvedValueOnce({ dinheiro: 1000 });
 		await baixa.baixar({ tipo: 'P', titulos: [20] }, { usuario: 7 });
 		expect(falso.gravados(/comis_pgto/)).toHaveLength(0);
 	});
@@ -141,5 +143,21 @@ describe('regras da baixa de títulos a receber', () => {
 		titulosNoBanco([titulo({ agrup_origem: 900, valor_pago: 100, data_pagamento: '2026-11-02' })]);
 		await expect(baixa.estornar({ tipo: 'R', codigo: 10 })).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/gerado por agrupamento/) });
 		expect(falso.estado.gravacoes).toHaveLength(0);
+	});
+});
+
+describe('comissão na conciliação do depósito de cheques', () => {
+	test('"ao compensar o cheque" (ACC) libera com a data da conciliação; "ao compensar" (AC) com a de hoje, como o desktop', async () => {
+		comissaoParam('P', 'ACC');
+		falso.quando(/FROM fin\.cheques WHERE CHAVE_MVTO = :mv/, [{ codigo: 900 }]);
+		await baixa.comissao.liberarNaConciliacao('T', 321, '2026-10-15');
+		const [acc] = falso.gravados(/comis_pgto/);
+		expect(acc.repl).toMatchObject({ dia: '2026-10-15', cheques: [900] });
+
+		falso.limpar();
+		comissaoParam('P', 'ACC');
+		falso.quando(/FROM fin\.cheques WHERE CHAVE_MVTO = :mv/, [{ codigo: 900 }]);
+		await baixa.comissao.liberarNaConciliacao('T', 321);
+		expect(falso.gravados(/comis_pgto/)[0].repl.dia).toBe(b.agora().data);
 	});
 });

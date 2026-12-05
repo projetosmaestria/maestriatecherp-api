@@ -1,0 +1,9 @@
+{
+  "titulo": "Cartões recebidos e conciliação de cartões no SAX Web",
+  "descricao": "Agora dá para acompanhar e conciliar os recebimentos em cartão pelo SAX Web. Cartões recebidos mostra o movimento com filtros por conta, cartão, empresa, situação, antecipação, período (lançamento, crédito ou conciliação) e valor, com os totais bruto, de taxas e líquido. Conciliar cartões recebidos deixa marcar os lançamentos em aberto (inclusive de várias páginas), ajustar a taxa ou o líquido de cada um e conciliar de uma vez: o valor bruto entra na conta e a taxa vira um título pago da administradora. Também dá para estornar, alterar NSU, autorização e cartão, lançar à mão e exportar.\nOnde fica: Financeiro > Cartões recebidos e Financeiro > Conciliar cartões recebidos.",
+  "modulo": 3,
+  "data_inicio": "2026-12-04",
+  "data_fim": "2027-01-03",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-cartoes-recebidos/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

@@ -10,6 +10,7 @@ const rateioServico = require("../../services/financeiro/rateio");
 const { compilar, sqlComValores, ErroFiltro } = require("../../utils/filtro_avancado");
 const colunasGrid = require("../../utils/colunas_grid");
 const filtrosReceber = require("./contas_receber_filtros");
+const acrescimosListagem = require("../../services/financeiro/acrescimos_listagem");
 
 /*
  * Financeiro > Contas a receber (ct_receb), refeita no SAX Web com as regras do SAX desktop
@@ -441,14 +442,21 @@ module.exports.index = async function (req, res) {
     };
     if (limit !== -1) { opcoes.offset = offset; opcoes.limit = limit > 0 ? limit : 100; }
 
-    const [linhas, total] = await Promise.all([ContasReceber.findAll(opcoes), ContasReceber.count({ where })]);
+    const [linhas, total, soma] = await Promise.all([ContasReceber.findAll(opcoes), ContasReceber.count({ where }), ContasReceber.sum("valor", { where })]);
+    // Acréscimo (juros + multa até hoje) de cada título para o totalizador "com acréscimos" dos selecionados (RECEBER.pas)
+    const acrescimos = await acrescimosListagem.calcular(linhas, "tipo_recebimento");
     // Cobrança registrada pelo SAX Web: situação do boleto no banco de cada título (só quando a empresa a usa)
     const cobrancaFiltros = require("./cobranca_filtros");
     const cobrancaRegistrada = await cobrancaFiltros.cobrancaRegistradaEmUso();
     const [comp, bancos] = await Promise.all([complementos(linhas), cobrancaRegistrada ? cobrancaFiltros.boletosNoBanco(linhas.map((t) => t.codigo)) : new Map()]);
     res.json({
       total,
-      data: linhas.map((t) => (cobrancaRegistrada ? { ...formatarTitulo(t, comp), boleto_banco: cobrancaFiltros.boletoBanco(bancos.get(Number(t.codigo))) } : formatarTitulo(t, comp))),
+      soma_valor: r2(soma),
+      data: linhas.map((t, i) => ({
+        ...formatarTitulo(t, comp),
+        acrescimos: acrescimos[i],
+        ...(cobrancaRegistrada ? { boleto_banco: cobrancaFiltros.boletoBanco(bancos.get(Number(t.codigo))) } : {}),
+      })),
       aviso,
       cobranca_registrada: cobrancaRegistrada,
       // Parâmetro do sistema EXIBIR_NOME_CLI_FOR: R = razão social (nome) em destaque, F = nome fantasia (apelido)
