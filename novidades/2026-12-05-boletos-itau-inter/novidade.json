@@ -1,0 +1,9 @@
+{
+  "titulo": "Boletos do Itaú e do Inter registrados pelo SAX Web",
+  "descricao": "Os boletos do Itaú e do Inter agora podem ser registrados, prorrogados, alterados e baixados direto na API do banco pelo SAX Web, como já acontece com o Sicoob e a Cresol. Os pagamentos voltam sozinhos e baixam os títulos, com juros e tarifa. No Inter, também dá para abrir a 2ª via do boleto emitida pelo banco.\nAo ligar a cobrança, o SAX Web aproveita o client ID, o client secret, o certificado e a chave Pix já cadastrados no SAX desktop. Se o desktop não tiver, informe os dados e envie os dois arquivos do certificado (.crt e .key) que o banco entrega.\nOnde fica: Financeiro > Tipos de recebimento > abra o tipo do boleto > Cobrança registrada.",
+  "modulo": 3,
+  "data_inicio": "2026-12-05",
+  "data_fim": "2027-01-04",
+  "link_wiki": "",
+  "imagens": ["1.png", "2.png"]
+}
