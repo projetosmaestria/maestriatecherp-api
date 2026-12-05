@@ -437,14 +437,34 @@ async function detalhar(f, coluna, { data, atrasados }, condicaoAcesso) {
 	}
 	const codigos = coluna === 'cartoes' ? (await contas(f, condicaoAcesso)).filter((c) => c.selecionada).map((c) => c.codigo) : [];
 	const linhas = await FONTES[coluna](f, periodo, true, codigos);
-	return linhas.map((l) => {
-		const s = { ...l };
-		for (const k of Object.keys(s)) {
-			if (s[k] instanceof Date) s[k] = isoData(s[k]);
-			else if (['valor', 'valor_titulo'].includes(k)) s[k] = r2(s[k]);
-		}
-		return s;
-	});
+	return linhas.map(normalizarRegistro);
 }
 
-module.exports = { COLUNAS, CREDITOS, DEBITOS, lerFiltros, calcular, detalhar, montar, sqlDataPrevista, _interno: { condicoesTitulo, filtrosPedido, somarPorData } };
+function normalizarRegistro(l) {
+	const s = { ...l };
+	for (const k of Object.keys(s)) {
+		if (s[k] instanceof Date) s[k] = isoData(s[k]);
+		else if (['valor', 'valor_titulo'].includes(k)) s[k] = r2(s[k]);
+	}
+	return s;
+}
+
+/**
+ * Registros de uma coluna no período inteiro, mais os atrasados (marcados com `atrasado: true`) quando o filtro os
+ * inclui: as mesmas consultas do fluxo, para painéis e exportações (ex.: Dashboard Financeiro). `codigosContas`: as
+ * contas escolhidas, quando já calculadas (só a coluna cartoes usa).
+ */
+async function listarPeriodo(f, coluna, condicaoAcesso, codigosContas = null) {
+	if (!COLUNAS[f.modo].includes(coluna)) throw { status: 422, message: 'Coluna inválida.' };
+	let codigos = [];
+	if (coluna === 'cartoes') {
+		codigos = codigosContas || (await contas(f, condicaoAcesso)).filter((c) => c.selecionada).map((c) => c.codigo);
+	}
+	const consultas = [FONTES[coluna](f, { de: f.ini, ate: f.fim }, true, codigos)];
+	if (f.atrasados === 'S' && !coluna.startsWith('pedidos_')) {
+		consultas.unshift(FONTES[coluna](f, { antes: f.hoje }, true, codigos).then((l) => l.map((x) => ({ ...x, atrasado: true }))));
+	}
+	return (await Promise.all(consultas)).flat().map(normalizarRegistro);
+}
+
+module.exports = { COLUNAS, CREDITOS, DEBITOS, lerFiltros, calcular, detalhar, listarPeriodo, montar, sqlDataPrevista, _interno: { condicoesTitulo, filtrosPedido, somarPorData } };
