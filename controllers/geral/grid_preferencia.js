@@ -648,6 +648,11 @@ const TELAS = {
 		const c = require('../../services/financeiro/deposito_cheque/catalogo');
 		return { colunas: c.colunas(), permitido: async () => () => true };
 	},
+	// Financeiro > Movimento de cheques > Descontos de cheques
+	descontos_cheques: () => {
+		const c = require('../../services/financeiro/desconto_cheque/catalogo');
+		return { colunas: c.colunas(), permitido: async () => () => true };
+	},
 	// Financeiro > Cartões recebidos (Movimento e Conciliação)
 	cartoes_recebidos: () => {
 		const c = require('../../services/financeiro/cartoes_recebidos/catalogo');

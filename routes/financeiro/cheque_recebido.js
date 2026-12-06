@@ -88,4 +88,22 @@ router.post('/:id/trocar', verificarjwt, (req, res) => {
 	cheque.trocar(req, res);
 });
 
+router.get('/:id/cancelar_desconto', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro - Cheques recebidos']
+	   #swagger.description = 'Valores iniciais do cancelamento do desconto do cheque descontado (desconto efetuado, conta, planos, centro, histórico) e as alíneas. 409 quando o cheque não pode ter o desconto cancelado. Exige 103.08.' */
+	cheque.previaCancelamento(req, res);
+});
+
+router.post('/:id/cancelar_desconto', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro - Cheques recebidos']
+	   #swagger.description = 'Cancela o desconto do cheque e registra a devolução numa transação { data, conta, plano, juros, plano_juros, fornecedor (quando o desconto não tem), centro, historico, alinea, recebimento: { filial, tipo, plano, centro, cliente } | null, pagamento: { filial, tipo, plano, centro, fornecedor } | null }. O recebimento substituto é obrigatório nas alíneas 12, 13, 14, 20 a 24 e 39. Exige 103.08.' */
+	cheque.cancelarDesconto(req, res);
+});
+
+router.post('/:id/estornar_cancelamento', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro - Cheques recebidos']
+	   #swagger.description = 'Estorna o cancelamento do desconto { data? }: o cheque volta a Descontado com um crédito novo na conta do desconto, o pagamento dos juros do cancelamento é excluído e a alínea é limpa. 409 com título substituto (desfaça a substituição antes). Exige 103.08.' */
+	cheque.estornarCancelamento(req, res);
+});
+
 module.exports = router;

@@ -66,6 +66,44 @@ async function tirarDoDeposito(t, c) {
 }
 
 /**
+ * Títulos substitutos do cheque devolvido (DevolucaoCheque.pas), em aberto e vencendo na data da devolução:
+ * recebimento ao cliente do cheque (ou ao informado, quando o cheque não tem cliente) e/ou pagamento ao fornecedor
+ * pago com o cheque (ou ao informado). Usado na devolução e no cancelamento do desconto do cheque.
+ *   recebimento: { filial, tipo, plano, centro, cliente } | null; pagamento: { filial, tipo, plano, centro, fornecedor } | null
+ * Devolve { recebimento, pagamento } com o que foi gerado (ou null).
+ */
+async function gerarSubstitutos(t, c, { data, recebimento: rec = null, pagamento: pag = null }, acesso) {
+	const efeitos = { recebimento: null, pagamento: null };
+	const historicoTitulo = (tipo) => `${tipo} gerado em substituição ao Cheque Devolvido n.º ${c.numero} ${textoBanco(c)}`;
+	if (rec) {
+		const cliente = await g.exigirCliente(t, c.cliente > 0 ? c.cliente : rec.cliente);
+		if (!cliente) throw regras.erro(422, 'Informe o cliente do recebimento substituto.');
+		const empresa = await exigirEmpresa(t, rec.filial, 'recebimento substituto');
+		const tipo = await exigirTipo(t, rec.tipo, 'recebimento substituto');
+		const plano = await caixa.planoValido(t, rec.plano);
+		const centro = await exigirCentro(t, rec.centro);
+		const id = await titulo.inserirReceber(t, {
+			filial: empresa.filial, documento: c.numero, cliente: cliente.codigo, valor: c.valor, data, historico: historicoTitulo('Recebimento'),
+			plano: plano.codigo, centro: centro.codigo, tipoRecebimento: tipo.codigo, vendedor: acesso.usuario,
+		});
+		efeitos.recebimento = { codigo: Number(id), cliente: cliente.codigo, cliente_nome: cliente.nome, valor: c.valor, vencimento: data };
+	}
+	if (pag) {
+		const fornecedor = await exigirFornecedor(t, c.fornecedor > 0 ? c.fornecedor : pag.fornecedor);
+		const empresa = await exigirEmpresa(t, pag.filial, 'pagamento substituto');
+		const tipo = await exigirTipo(t, pag.tipo, 'pagamento substituto');
+		const plano = await caixa.planoValido(t, pag.plano);
+		const centro = await exigirCentro(t, pag.centro);
+		const id = await titulo.inserirPagar(t, {
+			filial: empresa.filial, documento: c.numero, fornecedor: fornecedor.codigo, valor: c.valor, data, historico: historicoTitulo('Pagamento'),
+			plano: plano.codigo, centro: centro.codigo, tipoPagamento: tipo.codigo,
+		});
+		efeitos.pagamento = { codigo: Number(id), fornecedor: fornecedor.codigo, fornecedor_nome: fornecedor.nome, valor: c.valor, vencimento: data };
+	}
+	return efeitos;
+}
+
+/**
  * Devolução / substituição. Depositado: o valor sai da conta do depósito (débito de estorno com plano financeiro, ou
  * exclusão do lançamento do depósito se ainda não conciliado) e o cheque sai do depósito. Depois, conforme a escolha:
  * recebimento substituto (ct_receb em aberto, ao cliente) e/ou pagamento substituto (ct_pagar em aberto, ao
@@ -108,32 +146,7 @@ async function devolver(codigo, dados, acesso) {
 		}
 		if (c.situacao === 'D') efeitos.deposito = await tirarDoDeposito(t, c);
 
-		const historicoTitulo = (tipo) => `${tipo} gerado em substituição ao Cheque Devolvido n.º ${c.numero} ${textoBanco(c)}`;
-		if (rec) {
-			const cliente = await g.exigirCliente(t, c.cliente > 0 ? c.cliente : rec.cliente);
-			if (!cliente) throw regras.erro(422, 'Informe o cliente do recebimento substituto.');
-			const empresa = await exigirEmpresa(t, rec.filial, 'recebimento substituto');
-			const tipo = await exigirTipo(t, rec.tipo, 'recebimento substituto');
-			const plano = await caixa.planoValido(t, rec.plano);
-			const centro = await exigirCentro(t, rec.centro);
-			const id = await titulo.inserirReceber(t, {
-				filial: empresa.filial, documento: c.numero, cliente: cliente.codigo, valor: c.valor, data, historico: historicoTitulo('Recebimento'),
-				plano: plano.codigo, centro: centro.codigo, tipoRecebimento: tipo.codigo, vendedor: acesso.usuario,
-			});
-			efeitos.recebimento = { codigo: Number(id), cliente: cliente.codigo, cliente_nome: cliente.nome, valor: c.valor, vencimento: data };
-		}
-		if (pag) {
-			const fornecedor = await exigirFornecedor(t, c.fornecedor > 0 ? c.fornecedor : pag.fornecedor);
-			const empresa = await exigirEmpresa(t, pag.filial, 'pagamento substituto');
-			const tipo = await exigirTipo(t, pag.tipo, 'pagamento substituto');
-			const plano = await caixa.planoValido(t, pag.plano);
-			const centro = await exigirCentro(t, pag.centro);
-			const id = await titulo.inserirPagar(t, {
-				filial: empresa.filial, documento: c.numero, fornecedor: fornecedor.codigo, valor: c.valor, data, historico: historicoTitulo('Pagamento'),
-				plano: plano.codigo, centro: centro.codigo, tipoPagamento: tipo.codigo,
-			});
-			efeitos.pagamento = { codigo: Number(id), fornecedor: fornecedor.codigo, fornecedor_nome: fornecedor.nome, valor: c.valor, vencimento: data };
-		}
+		Object.assign(efeitos, await gerarSubstitutos(t, c, { data, recebimento: rec, pagamento: pag }, acesso));
 		efeitos.situacao = efeitos.recebimento ? 'S' : 'C';
 		await b.executar(`UPDATE ${b.FIN()}.cheques SET RECEB_SUBST = :r, PGTO_SUBST = :p, CONTA_DEPOSITO = 0, CONTA_DESTINO = 0, DATA_BAIXA = '0000-00-00',
 				DATA_ULT_DEVOL = :data, CHAVE_MVTO = 0, SITUACAO = :situacao, ALINEA = :alinea WHERE CODIGO = :codigo`, {
@@ -194,4 +207,4 @@ async function trocar(codigo, dados, acesso) {
 	});
 }
 
-module.exports = { devolver, desfazer, trocar };
+module.exports = { devolver, desfazer, trocar, gerarSubstitutos, exigirTipo, exigirEmpresa, exigirFornecedor, exigirCentro };
