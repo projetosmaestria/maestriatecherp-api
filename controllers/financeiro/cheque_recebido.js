@@ -29,6 +29,7 @@ const descontos = require('../../services/financeiro/desconto_cheque');
  *   GET    /cheque_recebido/:id/cancelar_desconto     valores iniciais do cancelamento do desconto (103.08)
  *   POST   /cheque_recebido/:id/cancelar_desconto     cancelar o desconto e registrar a devolução (103.08)
  *   POST   /cheque_recebido/:id/estornar_cancelamento estornar o cancelamento do desconto (103.08)
+ *   POST   /cheque_recebido/exportar_rgbsys     arquivo TXT no layout RGBsys; conferir=1 só confere (103.09)
  */
 
 const PERMISSOES = {
@@ -40,6 +41,7 @@ const PERMISSOES = {
 	situacao: ['103.06', 'Alterar situação', 'devolver, substituir ou trocar cheques recebidos'],
 	detalhes: ['103.07', 'Detalhes', 'consultar a origem e o destino dos cheques recebidos'],
 	desconto: ['103.08', 'Cancelar desconto', 'cancelar o desconto de cheques recebidos e estornar o cancelamento'],
+	rgbsys: ['103.09', 'Exportação - Layout RGBsys', 'exportar os cheques recebidos para o RGBsys'],
 };
 const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Recebimentos &gt; 103 - Cheques recebidos';
 
@@ -115,6 +117,40 @@ module.exports.relatorio = async function (req, res) {
 		res.json(await cheques.relatorio(consultaDe(req.query), await acessoDe(req), { detalhado: req.query.detalhado === '1' }));
 	} catch (erro) {
 		responderErro(res, erro, 'montar o relatório de cheques recebidos');
+	}
+};
+
+/**
+ * Exportação no layout RGBsys: { codigos } (os selecionados, até 500) ou { filtros } (os parâmetros da grid, até 500).
+ * Com conferir=1 só confere e devolve { nome, quantidade, valor, ja_exportados } (exportações anteriores pelo SAX Web,
+ * para a tela pedir confirmação); sem ele devolve o arquivo (Windows-1252, CRLF) e grava a auditoria em cada cheque.
+ */
+module.exports.exportarRgbsys = async function (req, res) {
+	if (!await permitido(req, res, 'rgbsys')) return;
+	try {
+		const corpo = req.body || {};
+		const codigos = codigosDe(Array.isArray(corpo.codigos) ? corpo.codigos.join(',') : corpo.codigos);
+		const filtros = corpo.filtros && typeof corpo.filtros === 'object' ? consultaDe(corpo.filtros) : {};
+		const conferir = corpo.conferir === true || String(corpo.conferir) === '1';
+		const r = await cheques.rgbsys.preparar({ codigos, filtros }, await acessoDe(req), { gerar: !conferir });
+		if (conferir) {
+			return res.json({ nome: r.nome, quantidade: r.quantidade, valor: r.valor, ja_exportados: r.ja_exportados });
+		}
+		for (let i = 0; i < r.cheques.length; i += 20) {
+			await Promise.all(r.cheques.slice(i, i + 20).map((c) => auditoria.registrar(req, {
+				tabela: LOG.tabela, entidade: LOG.entidade, registroId: c.codigo, acao: 'A',
+				antes: { [cheques.rgbsys.CAMPO_LOG]: '' }, depois: { [cheques.rgbsys.CAMPO_LOG]: r.nome },
+				rotulos: { [cheques.rgbsys.CAMPO_LOG]: cheques.rgbsys.ROTULO_LOG }, descricao: rotulo(c),
+			})));
+		}
+		res.set({
+			'Content-Type': 'text/plain; charset=windows-1252',
+			'Content-Disposition': `attachment; filename="${r.nome}"`,
+			'X-Quantidade-Cheques': String(r.quantidade),
+		});
+		return res.send(r.conteudo);
+	} catch (erro) {
+		return responderErro(res, erro, 'exportar os cheques para o RGBsys');
 	}
 };
 

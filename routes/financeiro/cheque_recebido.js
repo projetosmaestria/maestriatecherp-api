@@ -40,6 +40,16 @@ router.get('/relatorio', verificarjwt, (req, res) => {
 	cheque.relatorio(req, res);
 });
 
+router.post('/exportar_rgbsys', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro - Cheques recebidos']
+	   #swagger.description = `Exportação no layout RGBsys (desktop: Exportação > Layout RGBsys). Corpo: { codigos: [..] } (os selecionados, sem repetição, até 500) ou
+	   { filtros: { ...os parâmetros da listagem } } (até 500), mais conferir=1 para só conferir. Só cheques em carteira, em caixa ou descontados (422 com a lista);
+	   cheque fora das empresas liberadas: 404. Com conferir=1 devolve { nome, quantidade, valor, ja_exportados } (exportações anteriores pelo SAX Web, pela auditoria);
+	   sem ele devolve o arquivo CHEQUES<ddmmaa>.txt em Windows-1252 com CRLF (cabeçalho = parâmetro da empresa MSG_EXPORTACAO_DUPLICATAS; cheques de várias
+	   empresas: o da empresa do login e, em branco, o primeiro não vazio) e grava a auditoria em cada cheque. Exige 103.09.` */
+	cheque.exportarRgbsys(req, res);
+});
+
 router.get('/:id', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro - Cheques recebidos']
 	   #swagger.description = 'Cheque com o lançamento do depósito, caixa, depósito/desconto, títulos substitutos, o que a situação permite (acoes) e os campos alteráveis. Exige 103.01.' */

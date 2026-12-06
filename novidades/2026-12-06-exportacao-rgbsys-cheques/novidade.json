@@ -1,0 +1,9 @@
+{
+  "titulo": "Cheques recebidos: exportação para o RGBsys e relatório por conta de destino",
+  "descricao": "Os cheques recebidos agora podem ser exportados para o RGBsys pelo SAX Web, no mesmo arquivo do SAX desktop (CHEQUES<data>.txt). Marque os cheques na grid e use Selecionados > Exportar para o RGBsys (TXT); sem marcar nenhum, vão os cheques filtrados (até 500 por arquivo). Também dá para exportar um cheque pelo menu Mais ações. Só entram cheques em carteira, em caixa ou descontados, e o sistema avisa quando um cheque já foi exportado antes. A primeira linha do arquivo é a mensagem configurada nos parâmetros da empresa.\nO relatório de cheques recebidos ganhou o agrupamento \"Conta de destino (depósito/desconto)\", com o subtotal de cada conta.\nOnde fica: Financeiro > Cheques recebidos.",
+  "modulo": 3,
+  "data_inicio": "2026-12-06",
+  "data_fim": "2027-01-05",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-cheques-recebidos/",
+  "imagens": ["1.png", "2.png"]
+}

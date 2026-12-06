@@ -38,6 +38,9 @@ const textoAlinea = (codigo) => (Number(codigo) > 0 ? `${String(codigo).padStart
 /** Erro de regra do cheque (mesma forma do erro da baixa, para o controller responder igual). */
 const erro = (status, mensagem, detalhes) => new b.ErroBaixa(status, mensagem, detalhes);
 
+// Situações aceitas na exportação para o RGBsys: em carteira, em caixa e descontado
+const SITUACOES_RGBSYS = ['C', 'X', 'T'];
+
 /*
  * O que a situação do cheque permite. `c`: cheque como o serviço lê (situacao, origem 'R' baixa de recebimento /
  * 'D' cheque de entrada de um desconto / '', cod_caixa, caixa { situacao, operador }, cod_troca, chave_mvto,
@@ -91,7 +94,13 @@ function acoes(c, usuario) {
 		if (c.desconto_cancelado.situacao !== 'D') return nao(`O desconto ${c.desconto_cancelado.codigo} deste cheque não está mais efetuado.`);
 		return sim;
 	})();
-	return { alterar, excluir, devolver, desfazer, trocar, origem_destino: sim, cancelar_desconto: cancelarDesconto, estornar_cancelamento: estornarCancelamento };
+	// Exportação - Layout RGBsys (u_LayoutChequesRGBsys.pas): só os cheques que ainda estão com a empresa ou descontados
+	const exportarRgbsys = SITUACOES_RGBSYS.includes(c.situacao) ? sim
+		: nao(`Só os cheques em carteira, em caixa ou descontados vão para o RGBsys (este está ${String(SITUACOES[c.situacao] || c.situacao).toLowerCase()}).`);
+	return {
+		alterar, excluir, devolver, desfazer, trocar, origem_destino: sim, cancelar_desconto: cancelarDesconto, estornar_cancelamento: estornarCancelamento,
+		exportar_rgbsys: exportarRgbsys,
+	};
 }
 
 /**
@@ -150,6 +159,6 @@ function digitoBanco(banco) {
 }
 
 module.exports = {
-	SITUACOES, ALINEAS, ALINEA, ALINEA_TROCA, ALINEAS_SUBSTITUTO_OBRIGATORIO, textoAlinea, erro, acoes, camposAlteraveis, opcoesDevolucao,
+	SITUACOES, SITUACOES_RGBSYS, ALINEAS, ALINEA, ALINEA_TROCA, ALINEAS_SUBSTITUTO_OBRIGATORIO, textoAlinea, erro, acoes, camposAlteraveis, opcoesDevolucao,
 	normalizarBanco, lerCmc7,
 };
