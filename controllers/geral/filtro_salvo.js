@@ -220,6 +220,21 @@ const TELAS = {
 		const f = require('../vendas/status_filtros');
 		return { nome: 'Status', campos: f.campos(), permitido: f.permitido };
 	},
+	// CRM e BI > Cadastros do CRM > Mídias do CRM
+	crm_midias: () => {
+		const f = require('../crm/cadastros_filtros').midia;
+		return { nome: 'Mídias do CRM', campos: f.campos(), permitido: f.permitido };
+	},
+	// CRM e BI > Cadastros do CRM > Campanhas do CRM
+	crm_campanhas: () => {
+		const f = require('../crm/cadastros_filtros').campanha;
+		return { nome: 'Campanhas do CRM', campos: f.campos(), permitido: f.permitido };
+	},
+	// CRM e BI > Cadastros do CRM > Eventos do CRM
+	crm_eventos: () => {
+		const f = require('../crm/cadastros_filtros').evento;
+		return { nome: 'Eventos do CRM', campos: f.campos(), permitido: f.permitido };
+	},
 	tipos_pedido: () => {
 		const f = require('../vendas/tipo_pedido_filtros');
 		return { nome: 'Tipos de pedido', campos: f.campos(), permitido: f.permitido };

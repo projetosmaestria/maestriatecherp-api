@@ -310,6 +310,10 @@ module.exports = function (app) {
     app.use('/expedicoes', require('./routes/vendas/expedicoes'));
     app.use('/tab_preco_vendedor', require('./routes/vendas/tabela_preco_vendedor'));
     app.use('/status', require('./routes/vendas/status'));
+    // CRM e BI > Cadastros do CRM: Mídias (197), Campanhas (196) e Eventos (195)
+    app.use('/crm_midia', require('./routes/crm/cadastros')('midia'));
+    app.use('/crm_campanha', require('./routes/crm/cadastros')('campanha'));
+    app.use('/crm_evento', require('./routes/crm/cadastros')('evento'));
     app.use('/nfe', require('./routes/vendas/nfe'));
     app.use('/microrregiao', require('./routes/vendas/vend_microrregiao'));
     app.use('/parametros', require('./routes/parametro/parametros'));

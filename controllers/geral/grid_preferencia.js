@@ -247,6 +247,22 @@ const TELAS = {
 	// Vendas > Cadastros > Status
 	status: () => {
 		const f = require('../vendas/status_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// CRM e BI > Cadastros do CRM > Mídias
+	crm_midias: () => {
+		const f = require('../crm/cadastros_filtros').midia;
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// CRM e BI > Cadastros do CRM > Campanhas
+	crm_campanhas: () => {
+		const f = require('../crm/cadastros_filtros').campanha;
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// CRM e BI > Cadastros do CRM > Eventos
+	crm_eventos: () => {
+		const f = require('../crm/cadastros_filtros').evento;
+		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	// Vendas > Cadastros > Tipos de pedido
 	tipos_pedido: () => {

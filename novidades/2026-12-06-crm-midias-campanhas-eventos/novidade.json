@@ -1,0 +1,9 @@
+{
+  "titulo": "Mídias, campanhas e eventos do CRM no SAX Web",
+  "descricao": "Os cadastros de mídias, campanhas e eventos do CRM chegaram ao SAX Web. Cadastre os canais por onde os clientes chegam (Instagram, Google, feira, indicação...), as campanhas com início e término e os eventos de cada mídia, com período, descrição reduzida e campanha. Filtre pela situação, pela vigência (em andamento, ainda não começou, encerrado), pela mídia e pela campanha, escolha as colunas, use o filtro avançado e exporte em XLSX, CSV ou PDF. Pelo menu ao lado de \"Ver\" abra os eventos e os clientes de cada mídia, campanha ou evento já filtrados. Cadastro em uso não é excluído: o sistema mostra onde ele é usado e o caminho é inativar. Cada alteração fica no histórico.\nOnde fica: CRM e BI > Cadastros > Mídias, Campanhas e Eventos.",
+  "modulo": 6,
+  "data_inicio": "2026-12-06",
+  "data_fim": "2027-01-05",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-midias-campanhas-e-eventos-do-crm/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
