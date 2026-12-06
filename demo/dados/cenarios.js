@@ -45,6 +45,8 @@ async function criar(dados, previsao) {
 }
 
 async function gerar(ctx) {
+  // Juliana (colaboradora 4, financeiro) só consulta os cenários: print do "Acesso Negado" ao clicar em Novo cenário
+  await u.sql(`INSERT INTO ${T('principal', 'permissoes')} (VENDEDOR, OPCOES) SELECT 4, '168.01' FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM ${T('principal', 'permissoes')} WHERE VENDEDOR = 4 AND OPCOES = '168.01')`);
   // O orçamento é renomeado depois de criado: reexecutando, vale o nome novo
   const renomeado = await existente(`Orçamento ${ano} - loja e depósito`);
   const orcamento = renomeado ? { codigo: renomeado, novo: false } : await criar({ nome: `Orçamento ${ano}`, ano, filial: 1, teto_gastos: 'N' }, ORCAMENTO);

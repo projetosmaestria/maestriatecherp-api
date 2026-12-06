@@ -1,4 +1,9 @@
-# Post da wiki: "SAX Web: cenários" (rascunho para publicar)
+# Post da wiki: "SAX Web: cenários"
+
+Publicado em 06/12/2026: post 8772 (https://www.xkeysti.com.br/wiki/saxweb-cenarios/), público (WP-Members liberado) e
+conferido deslogado, com 9 prints do demo (mídias 8763 a 8771: lista, filtro avançado, Exportar, prévia, previsão,
+menu do valor, validação, Acesso Negado e celular). O post de Parâmetros do sistema (3697) ganhou o assunto
+"Financeiro: cenários e teto de gastos". O texto abaixo é o rascunho de origem.
 
 - Título: SAX Web: cenários
 - Slug: `saxweb-cenarios` (o mesmo de `botao_ajuda()` na listagem)
