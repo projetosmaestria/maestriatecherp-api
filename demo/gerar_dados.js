@@ -140,6 +140,7 @@ const ETAPAS = [
   ['Metas de vendas: ciclo anterior (finalizado), atual (vendedor atingido, no ritmo e sem venda) e próximo (futuro), com os valores tirados das vendas fictícias e uma alteração pela API; Carla com o Dashboard de metas (393.06) sem ver os outros vendedores', require('./dados/metas_vendas')],
   ['Autores dos produtos (módulo Editora ligado): três autores fictícios (fornecedores pessoa física) e três livros com % de comissão de direitos autorais pela API, um deles com alteração dos autores', require('./dados/produto_autores')],
   ['Ranqueamento de Vendas e em Tempo Real: cinco vendedores no ranque, notas e pedidos desta semana e de hoje (Carla acima da meta, Demonstração abaixo do mínimo, Juliana sem venda) e os Parâmetros de Ranque gravados pela API com a lista de transações', require('./dados/ranqueamento_vendas')],
+  ['Pagamentos, alteração dinâmica: títulos PAD- (manuais pela API, de faturamento, em remessa agendada, na alçada, com rateio, agrupado, pago em parte, sem vencimento, empresa 2); Juliana com 152.01 sem as 143 e Marcos sem a 152', require('./dados/pagar_alteracao')],
 ];
 
 (async () => {
