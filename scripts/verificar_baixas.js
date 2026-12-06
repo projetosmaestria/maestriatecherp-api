@@ -8,7 +8,8 @@
  *   - INSERT, UPDATE, DELETE ou REPLACE nas tabelas das espécies da baixa (cheques, contas_cheques, cartao_mvtos, contas_cartoes,
  *     cred_clie, cred_forn, contas_cred, caixas_cred) e gravação pelos models de cheques/cartões a receber; exceções (PERMITIDOS): a
  *     conciliadora de cartões marca o recebível como baixado (UPDATE cartao_mvtos em services/financeiro/conciliadora/baixa.js) e o
- *     cadastro/ocorrências dos cheques recebidos gravam a tabela cheques (services/financeiro/cheque_recebido/);
+ *     cadastro/ocorrências dos cheques recebidos e os depósitos de cheques gravam a tabela cheques
+ *     (services/financeiro/cheque_recebido/, services/financeiro/deposito_cheque/gravacao.js);
  *   - gravação por model (create/update/upsert) com valor_pago, data_pagamento ou cod_caixa;
  *   - nome dessas tabelas em lista entre aspas (gravação dinâmica).
  * Falha (código 1) se encontrar.
@@ -45,6 +46,9 @@ const PERMITIDOS = {
 	// caixa_balcao (lancar, excluirLancamento, gravarSaldos) e a conta por baixa/conta.js.
 	[path.join('services', 'financeiro', 'cheque_recebido', 'gravacao.js')]: ['cheques'],
 	[path.join('services', 'financeiro', 'cheque_recebido', 'ocorrencias.js')]: ['cheques'],
+	// Depósitos de cheques (CadDepositoCheques.pas/DepositoCheques.pas): situação, conta, data e lançamento do depósito
+	// no cheque. Não grava baixa: o crédito na conta vai por baixa/conta.js.
+	[path.join('services', 'financeiro', 'deposito_cheque', 'gravacao.js')]: ['cheques'],
 };
 
 const REGRAS = [
