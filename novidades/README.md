@@ -34,7 +34,7 @@ novidades/
 |---|---|
 | `titulo` | Obrigatório, até 120 caracteres. |
 | `descricao` | Obrigatório, até 4.000 caracteres, texto simples (sem HTML). Diga o que é e onde fica. |
-| `modulo` | Módulo do menu do SAX Web em que o modal aparece: 1 Venda e Faturamento, 2 Compra e Estoque, 3 Financeiro, 6 CRM e BI, 7 Gerenciamento de Projetos, 8 Imobiliária, 9 PPCP, 11 Parâmetros e Configurações, 0 todos. |
+| `modulo` | Módulo do menu do SAX Web em que o modal aparece: 1 Venda e Faturamento, 2 Compra e Estoque, 3 Financeiro, 4 Contábil e Escrita, 6 CRM e BI, 7 Gerenciamento de Projetos, 8 Imobiliária, 9 PPCP, 11 Parâmetros e Configurações, 0 todos. |
 | `data_inicio` e `data_fim` | Obrigatórias (`AAAA-MM-DD`). Aparece de `data_inicio` até `data_fim`, inclusive. No dia seguinte ao fim já não aparece. Padrão: o dia da entrega e 30 dias depois. |
 | `link_wiki` | O post da wiki da tela, se existir (`https://...`). Senão, `""`. |
 | `imagens` | De 1 a 3 arquivos da própria pasta, na ordem de exibição. Prints da tela real no ambiente demo (`api/demo`), sem dados de cliente. |

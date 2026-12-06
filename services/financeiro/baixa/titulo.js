@@ -47,7 +47,7 @@ function baixado(titulo) {
 const EXTRAS_RECEBER = ['RECEBIMENTO_ANTECIPADO', 'CLIENTE_CREDITO_ID', 'CARTORIO', 'CAUCAO', 'INADIMPLENCIA', 'VALOR_ORIGINAL'];
 // Baixa de pagamentos (BAIXAR_PAGAR.pas): INADIMPLENCIA zerada, o HISTORICO da janela (um título só) e
 // PAGAMENTO_ANTECIPADO (opção "Antecipar")
-const EXTRAS_PAGAR = ['INADIMPLENCIA', 'HISTORICO', 'PAGAMENTO_ANTECIPADO'];
+const EXTRAS_PAGAR = ['INADIMPLENCIA', 'HISTORICO', 'PAGAMENTO_ANTECIPADO', 'FORNECEDOR_CREDITO_ID'];
 
 async function gravarBaixa(t, tipo, codigo, { data, valorPago, desconto, juros, multa, acrescimo, codCaixa, extras = {} }) {
 	const dia = b.dataValida(data);
