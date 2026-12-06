@@ -3,15 +3,15 @@ const b = require('../../financeiro/baixa/banco');
 const Faturamento = require('../../../models/financeiro/faturamentos');
 const Produto = require('../../../models/compra/produto');
 const Transacoes = require('../../../models/geral/transacoes');
-const VendNf = require('../../../models/financeiro/vend_nf');
 const nucleo = require('../../financeiro/nota_nucleo');
 const lotesEstoque = require('../../estoque/lotes');
 const tributacaoNota = require('../../fiscal/tributacao/nota');
 const { ErroCalculo } = require('../../fiscal/tributacao/contexto');
 const transacaoVenda = require('../../fiscal/tributacao/transacao_venda');
 const agrupamento = require('../../financeiro/agrupamento');
-const helper = require('../../../utils/helper.util');
+const balanco = require('../../estoque/balanco');
 const auditoria = require('../../../utils/auditoria');
+const nucleoSaida = require('../nota_saida_nucleo');
 const dados = require('./dados');
 const regras = require('./regras');
 
@@ -24,6 +24,8 @@ const regras = require('./regras');
  * parcelas do pedido (com o responsável financeiro, como o agrupamento), vínculos com o pedido (pedidos_nf,
  * itens_ped_fatur, lotes_series_ped_fatur), quantidades e situação do pedido, datas de compra do cliente e auditoria.
  * Depois da transação (não desfazem a nota): comissões pelo motor e, com COMIS_ORC, as do pedido.
+ * Desde a etapa 2 (05/12/2026), títulos, vendedores, crédito, datas de compra e comissões vêm do núcleo comum das notas
+ * de saída (services/vendas/nota_saida_nucleo), o mesmo da nota manual, e o balanço/corretor de estoque é conferido.
  */
 
 class ErroFaturar extends Error {
@@ -151,6 +153,9 @@ async function conferir(d, corpo, { req, transaction }) {
 
 	const setor = num(corpo.setor) || num(p.SETOR) || num(tr && tr.SETOR);
 	if (produtos.some((i) => i.movimenta) && !setor) erros.push('Informe o setor de estoque: a transação movimenta o estoque dos produtos.');
+	// Balanço de inventário e corretor de estoque abertos (ou balanço encerrado depois de agora) no setor dos produtos
+	// que movimentam estoque (decisão 7 da etapa 2: o faturar pedido passa a conferir, como a nota do desktop)
+	if (setor) erros.push(...await balanco.conferirItens(produtos.filter((i) => i.movimenta).map((i) => ({ produto: i.produto, setor, rotulo: i.rotulo })), { transaction }));
 
 	const geraFinanceiro = sn(tr && tr.GERA_FINANCEIRO);
 	const plano = num(corpo.plano) || num(tr && tr.CENTRO_CUSTO);
@@ -168,38 +173,29 @@ async function conferir(d, corpo, { req, transaction }) {
 
 /** Bloqueio de venda do cliente (decisão 7): 409 com os motivos; quem tem 017.21 (ou supervisor) pode liberar. */
 async function conferirCredito(d, c, corpo, { req, transaction }) {
-	const bloqueio = require('../bloqueio_venda');
-	if (typeof bloqueio.conferirFaturamento !== 'function') return null;
 	const totalProd = c.produtos.reduce((s, i) => s + num(i.linha.UNITARIO) * num(i.linha.QUANTIDADE), 0);
 	const descProd = c.produtos.reduce((s, i) => s + num(i.linha.DESCONTO), 0);
 	const totalServ = c.servicos.reduce((s, i) => s + num(i.linha.UNITARIO) * num(i.linha.QUANTIDADE), 0);
 	const descServ = c.servicos.reduce((s, i) => s + num(i.linha.DESCONTO), 0);
 	const cli = await dados.cliente(num(d.pedido.CLIENTE), transaction);
-	const conferencia = await bloqueio.conferirFaturamento({
+	const entrada = {
 		pedido: num(d.pedido.CODIGO), cliente: num(d.pedido.CLIENTE), redeGrupo: num(cli && cli.REDE_GRUPO), centroCusto: num(d.pedido.DEPART),
 		empresa: c.filial, formaPagamento: num(d.pedido.FORMA_PAGAMENTO), vendedores: d.vendedores,
 		itens: d.produtos.map((l) => ({ produto: num(l.PRODUTO), tabela: num(l.TABELA), permuta: texto(l.PERMUTA) })),
 		total: num(d.pedido.TOTAL_GERAL), descontoProdutosPct: totalProd ? arred((descProd * 100) / totalProd) : 0,
 		descontoServicosPct: totalServ ? arred((descServ * 100) / totalServ) : 0,
 		servicos: d.servicos.filter((l) => regras.APROVADOS_SERVICO.includes(texto(l.APROVADO).toUpperCase())).map((l) => num(l.SERVICO)),
-	}, { transaction });
-	if (!conferencia || !conferencia.bloqueado) return conferencia;
-	// Item em permuta (recusado) não tem liberação, nem pela 017.21 nem pelo supervisor
-	const podeLiberar = !conferencia.recusado
-		&& await helper.verificarPermissao(PERMISSAO_LIBERAR_CREDITO.codigo, req.userId);
-	if (corpo.liberar_credito && podeLiberar) return { ...conferencia, liberado: true };
-	throw new ErroFaturar(409, 'Venda bloqueada para este cliente.', conferencia.motivos || [], {
-		codigo: 'credito', motivos: conferencia.motivos || [], pode_liberar: !!podeLiberar,
-		permissao: podeLiberar ? null : PERMISSAO_LIBERAR_CREDITO,
-	});
+	};
+	// Item em permuta (recusado) não tem liberação, nem pela 017.21 nem pelo supervisor (núcleo comum)
+	try {
+		return await nucleoSaida.conferirCredito({ entrada, req, transaction, permissao: PERMISSAO_LIBERAR_CREDITO, liberar: !!corpo.liberar_credito });
+	} catch (e) {
+		if (e instanceof nucleoSaida.ErroCredito) throw new ErroFaturar(409, e.message, e.erros, e.extra);
+		throw e;
+	}
 }
 
-async function inserir(t, banco, tabela, valores) {
-	const cols = await dados.colunas(banco, tabela, t);
-	const v = Object.fromEntries(Object.entries(valores).filter(([k, x]) => cols.has(k) && x !== undefined));
-	const nomes = Object.keys(v);
-	return b.inserir(`INSERT INTO ${banco()}.${tabela} (${nomes.join(', ')}) VALUES (${nomes.map((k) => `:${k}`).join(', ')})`, v, t);
-}
+const inserir = nucleoSaida.colunas.inserir;
 
 async function gravarTitulos(t, { d, c, nf, numero, total, extras, hoje }) {
 	const p = d.pedido;
@@ -207,33 +203,11 @@ async function gravarTitulos(t, { d, c, nf, numero, total, extras, hoje }) {
 	const deslocar = sn(emp.RECALC_VENCTO) && sn(c.tr.ATUALIZAR_VENCIMENTO_PARCELAS)
 		? Math.max(0, regras.diasEntre(String(p.DATA_CADASTRO instanceof Date ? p.DATA_CADASTRO.toISOString() : p.DATA_CADASTRO).slice(0, 10), hoje.data)) : 0;
 	const { parcelas, regerada } = regras.parcelasDaNota(d.parcelas, { totalNota: total, cobrancaFrete: emp.COBRANCA_FRETE, extras, deslocarDias: deslocar });
-	const responsavel = num(p.CLIENTE_FINANC);
-	const serieNome = texto(c.serie.NOME);
-	const gravados = [];
-	for (const parc of parcelas) {
-		const grupo = responsavel ? await agrupamento.proximoGrupo(t, 'R') : 0;
-		const base = {
-			FILIAL: c.filial, DOCUMENTO: regras.documentoTitulo(serieNome, numero, parc.parcela, parcelas.length), VALOR: parc.valor,
-			ACRESCIMO: 0, VENCIMENTO: parc.vencimento, TIPO_EQUIFAX: ['0', '1', '2'].includes(texto(emp.TIPO_EQUIFAX)) ? texto(emp.TIPO_EQUIFAX) : '0',
-			HISTORICO: Buffer.from(`(Contr./Ped.: ${num(p.CODIGO)})`, 'latin1'), CENTRO_CUSTO: c.plano, SERIE: num(c.serie.CODIGO),
-			DEPART: num(p.DEPART) || num(c.tr.DEPART), VALOR_PAGO: 0, DATA_PGTO: '0000-00-00', TIPO_RECEBIMENTO: parc.tipo_recebimento,
-			IMPRESSO: 'N', EM_REMESSA: 'N', PARCIAL: 'N', VENDEDOR: num(p.VENDEDOR) || null, DATA_LANCAMENTO: hoje.data, DESCONTO: 0, JUROS: 0,
-			PARCELA: parc.parcela, NUM_BLOQUETO: '', DATA_DESCONTO: '0000-00-00', CONTA_DESCONTO: 0, INADIMPLENCIA: '0000-00-00',
-			CARTORIO: '0000-00-00', CAUCAO: '0000-00-00', COD_CAIXA: 0, OBS_PERDIDO: '', COMPETENCIA: hoje.competencia,
-			ID_PROJETO: num(p.ID_PROJETO) || null, ID_ATIVIDADE: num(p.ID_ATIVIDADE) || null, PARCELA_ID: parc.origem || null,
-			MOEDA_ID: num(p.ID_MOEDA) || null,
-		};
-		// Título do cliente (ligado à nota); com responsável financeiro fica como origem do agrupamento (AGRUP_DESTINO)
-		const codigo = await inserir(t, b.FIN, 'ct_receb', { ...base, CLIENTE: num(p.CLIENTE), CHAVE_MVTO: nf, AGRUP_ORIGEM: 0, AGRUP_DESTINO: grupo });
-		gravados.push({ codigo, cliente: num(p.CLIENTE), parcela: parc.parcela, valor: parc.valor, vencimento: parc.vencimento, documento: base.DOCUMENTO });
-		if (responsavel) {
-			// Título do responsável financeiro (FuncoesVendas.pas l. 8452-8560): o que será cobrado, gerado pelo agrupamento
-			const codResp = await inserir(t, b.FIN, 'ct_receb', {
-				...base, CLIENTE: responsavel, CHAVE_MVTO: 0, AGRUP_ORIGEM: grupo, AGRUP_DESTINO: 0, RESPONSAVEL_FINANCEIRO_ID: undefined,
-			});
-			gravados.push({ codigo: codResp, cliente: responsavel, responsavel: true, parcela: parc.parcela, valor: parc.valor, vencimento: parc.vencimento, documento: base.DOCUMENTO });
-		}
-	}
+	const gravados = await nucleoSaida.gravarTitulosReceber(t, {
+		filial: c.filial, cliente: num(p.CLIENTE), responsavel: num(p.CLIENTE_FINANC), nota: nf, numero, serie: c.serie, plano: c.plano,
+		depart: num(p.DEPART) || num(c.tr.DEPART), vendedor: num(p.VENDEDOR), historico: `(Contr./Ped.: ${num(p.CODIGO)})`,
+		projeto: num(p.ID_PROJETO), atividade: num(p.ID_ATIVIDADE), moeda: num(p.ID_MOEDA), empresa: emp, hoje, parcelas,
+	});
 	return { titulos: gravados, regerada };
 }
 
@@ -276,17 +250,7 @@ async function atualizarSituacao(t, { d, c, corpo, hoje }) {
 }
 
 async function datasDeCompra(t, { d, total, hoje }) {
-	const cliente = num(d.pedido.CLIENTE);
-	if (!cliente) return;
-	await b.executar(`UPDATE ${b.PUB()}.cad_clie SET PRIMEIRA_COMPRA = :data, VALOR_PRIM_COMPRA = :valor
-		WHERE CODIGO = :cliente AND (PRIMEIRA_COMPRA IS NULL OR PRIMEIRA_COMPRA <= '1899-12-30')`, { data: hoje.data, valor: arred(total), cliente }, t);
-	await b.executar(`UPDATE ${b.PUB()}.cad_clie SET ULTIMA_COMPRA = :data, VALOR_ULT_COMPRA = :valor WHERE CODIGO = :cliente`, { data: hoje.data, valor: arred(total), cliente }, t);
-	if (sn(d.parametros.ATUALIZA_DATA_COMPRA_REDE_GRUPO)) {
-		const cli = await dados.cliente(cliente, t);
-		if (cli && num(cli.REDE_GRUPO) > 0) {
-			await b.executar(`UPDATE ${b.PUB()}.cad_clie SET ULTIMA_COMPRA = :data WHERE REDE_GRUPO = :rede`, { data: hoje.data, rede: num(cli.REDE_GRUPO) }, t);
-		}
-	}
+	await nucleoSaida.datasDeCompra(t, { cliente: num(d.pedido.CLIENTE), total, hoje, atualizaRede: sn(d.parametros.ATUALIZA_DATA_COMPRA_REDE_GRUPO) });
 }
 
 /**
@@ -345,7 +309,7 @@ async function faturar(codigo, corpo = {}, { req } = {}) {
 				{ ...Object.fromEntries(sets.map((k) => [k, extra[k]])), chave }, t);
 		}
 
-		for (const [i, vend] of d.vendedores.entries()) await VendNf.create({ cod_nf: chave, vendedor: vend, seq: i + 1 }, { transaction: t });
+		await nucleoSaida.gravarVendedores(t, chave, d.vendedores);
 
 		// Produtos pela rotina única de estoque, com os lotes separados no pedido
 		const transacaoModel = await Transacoes.findOne({ where: { codigo: num(c.tr.CODIGO), filial: c.filial }, transaction: t });
@@ -353,8 +317,7 @@ async function faturar(codigo, corpo = {}, { req } = {}) {
 		const recalcula = texto(d.empresa && d.empresa.RECALC_TRIBUTOS).toUpperCase() !== 'N';
 		const lotesUsados = new Map();
 		const avisos = [];
-		if (credito && credito.aviso && !credito.bloqueado) avisos.push(`Atenção ao crédito do cliente: ${(credito.motivos || []).join(' ')}`.trim());
-		if (credito && credito.liberado) avisos.push('Venda liberada manualmente apesar do bloqueio do cliente.');
+		avisos.push(...nucleoSaida.avisosCredito(credito));
 		const [par] = await b.consultar(`SELECT INDICE FROM ${b.PRI()}.parametros LIMIT 1`, {}, t).catch(() => [null]);
 		const casasQtde = 7;
 		for (const [indice, i] of c.produtos.entries()) {
@@ -443,15 +406,9 @@ async function faturar(codigo, corpo = {}, { req } = {}) {
 	// Com responsável financeiro, o número do grupo dos títulos é reservado (trava nomeada, como o agrupamento)
 	const r = num(previo.CLIENTE_FINANC) ? await agrupamento.comTrava('R', executar) : await executar();
 
-	// Depois da nota gravada: comissões (falha não desfaz a nota; vira aviso)
-	try {
-		const motor = require('../comissao_motor');
-		await motor.gerar({ notas: [r.nota], req });
-		if (r.comissaoDoPedido) await require('../comissao_motor/pedido').gerarPedidos({ pedidos: [codigo], req });
-	} catch (e) {
-		console.error('Faturar pedido: comissões não geradas', e && e.message);
-		r.avisos.push('A nota foi gravada, mas as comissões não foram geradas agora: gere pelo Gerador de comissões.');
-	}
+	// Depois da nota gravada: comissões (falha não desfaz a nota; vira aviso), pelo núcleo comum
+	const comissoes = await nucleoSaida.gerarComissoes({ notas: [r.nota], req, pedidos: r.comissaoDoPedido ? [codigo] : [] });
+	r.avisos.push(...comissoes.avisos);
 	delete r.comissaoDoPedido;
 	return r;
 }

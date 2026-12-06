@@ -12,17 +12,8 @@ const regras = require('./regras');
 const num = (v) => Number(v) || 0;
 const sn = (v) => String(v || '').trim().toUpperCase() === 'S';
 
-let colunasCache = new Map();
-/** Colunas que a tabela tem neste banco (nem todo cliente tem todas). */
-async function colunas(banco, tabela, t = null) {
-	const chave = `${banco()}.${tabela}`;
-	if (!colunasCache.has(chave)) {
-		const l = await b.consultar(`SHOW COLUMNS FROM ${banco()}.${tabela}`, {}, t);
-		colunasCache.set(chave, new Set(l.map((c) => c.Field)));
-	}
-	return colunasCache.get(chave);
-}
-function limparCache() { colunasCache = new Map(); }
+// Colunas que a tabela tem neste banco (nem todo cliente tem todas): núcleo comum das notas de saída
+const { colunas, limparCache } = require('../nota_saida_nucleo/colunas');
 
 async function pedido(codigo, t = null, { travar = false } = {}) {
 	const [p] = await b.consultar(`SELECT * FROM ${b.PRI()}.cad_orca WHERE CODIGO = :codigo ${travar ? 'FOR UPDATE' : ''}`, { codigo }, t);

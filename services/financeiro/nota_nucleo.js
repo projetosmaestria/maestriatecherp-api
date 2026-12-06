@@ -9,8 +9,8 @@ const locacaoSerie = require('../estoque/locacao_serie');
 
 /*
  * Núcleo comum da gravação de uma nota (cad_nf + mvto_produtos), usado pela nota de entrada (faturamento_entrada.js,
- * POST /faturamentos) e pelo faturamento do pedido de venda (services/vendas/faturar_pedido, POST
- * /pedidos_venda/:id/faturar), para as duas gravarem os itens, o estoque, os lotes/séries, o rastro da NF-e e a locação
+ * POST /faturamentos), pelo faturamento do pedido de venda (services/vendas/faturar_pedido, POST
+ * /pedidos_venda/:id/faturar) e pela nota de saída manual (services/vendas/nota_saida, POST /faturamentos/saida), para as duas gravarem os itens, o estoque, os lotes/séries, o rastro da NF-e e a locação
  * por série do mesmo jeito (etapa 1 do faturamento de saída, decisão 2, 05/12/2026).
  *
  *   gravarItem(...)          um item da nota pela rotina única de estoque (services/estoque/movimento.js)
@@ -73,20 +73,28 @@ function regraNumero({ numAuto, ultNf, pedido = 0, informado = 0 }) {
 /**
  * Número da nota com a série travada até o fim da transação (SELECT ... FOR UPDATE): aplica regraNumero, recusa número
  * já usado na série (409), salvo série com REPETIR = 'SIM', e grava o último número na série quando a regra manda.
+ * Série de terceiros (ORIGEM = 'T', ex.: nota de entrada com o número do fornecedor): o número só é repetido quando já
+ * existe na mesma série para o mesmo cliente/fornecedor (`cliFor` + `codigoCliFor`), como o desktop (NF.pas l. 30270-30345).
+ * Usado pela nota de entrada, pelo faturar pedido e pela nota de saída manual (decisão 4 da etapa 2 do faturamento).
  * Lança ErroNumeracao (422 sem número digitado; 409 número repetido).
  */
-async function numeroDaSerie({ serie, pedido = 0, informado = 0 }, { transaction }) {
-    const [s] = await db_principal.query(`SELECT CODIGO, NOME, NUM_AUTO, ULT_NF, REPETIR, MODELO FROM ${P()}_principal.series WHERE CODIGO = :serie FOR UPDATE`, {
+async function numeroDaSerie({ serie, pedido = 0, informado = 0, cliFor = '', codigoCliFor = 0 }, { transaction }) {
+    const [s] = await db_principal.query(`SELECT CODIGO, NOME, NUM_AUTO, ULT_NF, REPETIR, MODELO, ORIGEM FROM ${P()}_principal.series WHERE CODIGO = :serie FOR UPDATE`, {
         type: QueryTypes.SELECT, replacements: { serie }, transaction,
     });
     if (!s) throw new ErroNumeracao(`Série ${serie} não encontrada.`);
     const r = regraNumero({ numAuto: s.NUM_AUTO, ultNf: s.ULT_NF, pedido, informado });
     if (r.erro) throw new ErroNumeracao(r.erro);
-    if (String(s.REPETIR || '').toUpperCase() !== 'SIM') {
-        const [usada] = await db_principal.query(`SELECT CODIGO FROM ${P()}_principal.cad_nf WHERE SERIE = :serie AND NUMERO_NF = :numero LIMIT 1`, {
-            type: QueryTypes.SELECT, replacements: { serie, numero: r.numero }, transaction,
+    if (String(s.REPETIR || '').trim().toUpperCase() !== 'SIM') {
+        const porDestinatario = String(s.ORIGEM || '').trim().toUpperCase() === 'T' && cliFor && Number(codigoCliFor) > 0;
+        const [usada] = await db_principal.query(`SELECT CODIGO FROM ${P()}_principal.cad_nf WHERE SERIE = :serie AND NUMERO_NF = :numero
+            ${porDestinatario ? 'AND CLI_FOR = :cliFor AND CODIGO_CLI_FOR = :codigoCliFor' : ''} LIMIT 1`, {
+            type: QueryTypes.SELECT, replacements: { serie, numero: r.numero, cliFor, codigoCliFor: Number(codigoCliFor) || 0 }, transaction,
         });
-        if (usada) throw new ErroNumeracao(`Já existe um faturamento na série ${String(s.NOME || serie).trim()} com o número ${r.numero}.`, 409);
+        if (usada) {
+            const de = porDestinatario ? ` para este ${cliFor === 'F' ? 'fornecedor' : 'cliente'}` : '';
+            throw new ErroNumeracao(`Já existe um faturamento na série ${String(s.NOME || serie).trim()} com o número ${r.numero}${de}.`, 409);
+        }
     }
     if (r.atualizarSerie && r.numero > (parseInt(s.ULT_NF, 10) || 0)) {
         await db_principal.query(`UPDATE ${P()}_principal.series SET ULT_NF = :numero WHERE CODIGO = :serie`, { replacements: { numero: r.numero, serie }, transaction });
@@ -106,7 +114,10 @@ async function gravarItem({ nf, item, indice, transacao, setor, hoje, transactio
 
     const unid = item.unid || { item: 0, fatorQtde: 1, fatorVal: 1, sigla: item.unidade || 'UN' };
     // Custo médio e último custo do produto antes da nota, por unidade base (NF.pas: RoundDec(custo × fator / fator, 6))
-    const custo = unidadesEstoque.custoDoMovimento(item.produto || {}, { indice: indiceCusto });
+    // Custo informado na nota (saída manual, com a permissão 031.15): o do item na unidade dele, gravado na unidade base
+    const custo = Number.isFinite(item.custoInformado) && item.custoInformado >= 0
+        ? { custoMedio: item.custoInformado / (unid.fatorQtde || 1), ultCusto: item.custoInformado / (unid.fatorQtde || 1) }
+        : unidadesEstoque.custoDoMovimento(item.produto || {}, { indice: indiceCusto });
     const mov = await estoque.movimentar({
         chave: nf.codigo, item: indice + 1, tipo: 'F', entSai, produto: item.produtoId, setor,
         quantidade: item.quantidade, fatorQtde: unid.fatorQtde, fatorVal: unid.fatorVal, unidade: unid.sigla, itemUnid: unid.item,

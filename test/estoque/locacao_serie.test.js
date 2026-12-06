@@ -19,6 +19,9 @@ jest.mock('../../databases/sq_principal', () => ({
 		if (/CONTR_LOTE_SERIE FROM/.test(sql)) return [{ CONTR_LOTE_SERIE: 'S' }];
 		if (/SELECT CODIGO FROM teste_principal\.mvto_produtos/.test(sql)) return [{ CODIGO: 900 }];
 		if (/cad_nf_fotos/.test(sql)) return [];
+		if (/balancos|corretor_estoque/.test(sql)) return [];
+		if (/FROM \S*series[\s\S]*FOR UPDATE/.test(sql)) return [{ CODIGO: 1, NOME: 'NF', NUM_AUTO: '0', ULT_NF: 10, REPETIR: 'NAO', ORIGEM: 'P' }];
+		if (/cad_nf WHERE SERIE/.test(sql)) return [];
 		return [{ CODIGO: 1 }];
 	}),
 	transaction: jest.fn(async (fn) => fn({ LOCK: { UPDATE: 'UPDATE' } })),

@@ -14,7 +14,13 @@ const UNIDADES = [
 const transacao = { codigo: 5, produtos: 'S', ent_sai: 'E', mov_estoque: 'SSSSSSSSSS', mov_saldo: 'N', gera_financeiro: 'N', setor: 1, tipo: 'C', decimal_prod_qtde: -1 };
 
 jest.mock('../../databases/sq_principal', () => ({
-	query: jest.fn(async (sql) => (/unid_prod/.test(sql) ? require('./nota_entrada_unidades.test.js').__unidades() : [{ CODIGO: 1 }])),
+	query: jest.fn(async (sql) => {
+		if (/unid_prod/.test(sql)) return require('./nota_entrada_unidades.test.js').__unidades();
+		if (/balancos|corretor_estoque/.test(sql)) return [];
+		if (/FROM \S*series[\s\S]*FOR UPDATE/.test(sql)) return [{ CODIGO: 1, NOME: 'NF', NUM_AUTO: '0', ULT_NF: 10, REPETIR: 'NAO', ORIGEM: 'P' }];
+		if (/cad_nf WHERE SERIE/.test(sql)) return [];
+		return [{ CODIGO: 1 }];
+	}),
 	transaction: jest.fn(async (fn) => fn({ LOCK: { UPDATE: 'UPDATE' } })),
 }));
 jest.mock('../../models/financeiro/faturamentos', () => ({ create: jest.fn(async () => ({ codigo: 777 })) }));

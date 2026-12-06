@@ -18,6 +18,7 @@ const helper = require('../../utils/helper.util');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const tetoGastos = require('./teto_gastos');
 const composicaoDespesa = require('../vendas/composicao_despesa');
+const balanco = require('../estoque/balanco');
 
 /*
  * Gravação do faturamento (POST /faturamentos) numa única transação: cabeçalho (cad_nf), número na
@@ -28,6 +29,9 @@ const composicaoDespesa = require('../vendas/composicao_despesa');
  * Outras despesas (digitadas ou pela composição, services/vendas/composicao_despesa.js paraNota): somam no total da
  * nota, vão para cad_nf (VALOR_OUTRAS_DESPESAS, DESP_ADUAN, IOF), são repartidas nos itens (OUTRAS_DESP, DESP_ADUAN,
  * IOF de mvto_produtos) e a composição fica em desp_fatur, como o faturamento do desktop.
+ * Desde a etapa 2 do faturamento de saída (decisões 4 e 7 de 05/12/2026, docs/faturamento_saida/02_nota_saida_manual.md):
+ * o número segue a configuração da série pela rotina única (nota_nucleo.numeroDaSerie: NUM_AUTO, REPETIR, série de
+ * terceiros por fornecedor; número repetido = 409) e o balanço/corretor de estoque é conferido nos itens que movimentam.
  */
 
 class ErroValidacao extends Error {
@@ -49,7 +53,7 @@ const PERMISSAO_TRIBUTOS_DIGITADOS = { codigo: '033.19', nome: 'Alterar tributos
 
 const P = () => bancoEmpresa.prefixo();
 const pad2 = (n) => String(n).padStart(2, '0');
-const { hojeLocal, numero, inteiro, dataIso, arred, gravarItem } = require('./nota_nucleo');
+const { hojeLocal, numero, inteiro, dataIso, arred, gravarItem, numeroDaSerie, ErroNumeracao } = require('./nota_nucleo');
 
 async function existe(Model, codigo, extra = {}) {
     return Model.findOne({ where: { codigo, ...extra }, attributes: ['codigo'] });
@@ -312,9 +316,18 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
         const [s] = await db_principal.query(`SELECT CODIGO FROM ${P()}_principal.setores WHERE CODIGO = :setor`, { type: QueryTypes.SELECT, replacements: { setor } });
         if (!s) throw new ErroValidacao([`Setor de estoque ${setor} não encontrado.`]);
     }
+    // Balanço de inventário e corretor de estoque abertos (ou balanço encerrado depois da data) nos itens que movimentam
+    if (movimenta && setor) {
+        const tipoNao = (i) => { const tipo = i.produto ? i.produto.tipo : null; return tipo !== null && tipo !== undefined && String(dados.transacao.mov_estoque || '').split('')[tipo] === 'N'; };
+        const bloqueios = await balanco.conferirItens(dados.itens.filter((i) => !tipoNao(i)).map((i) => ({
+            produto: i.produtoId, setor, rotulo: `Item ${i.numero} (produto ${i.produtoId})`,
+        })), { momento: `${dataIso(corpo.dt_saida_entrada) || hoje.data} ${hoje.hora}` });
+        if (bloqueios.length) throw new ErroValidacao(bloqueios);
+    }
 
     // Campos do cabeçalho (o model ignora o que não for coluna de cad_nf)
     const cabecalho = { ...corpo };
+    const numeroInformado = corpo.numero_nf;
     ['codigo', 'itens', 'tributos', 'contas_pagar', 'origem', 'numero_nf', 'composicao_despesas'].forEach((c) => delete cabecalho[c]);
     Object.assign(cabecalho, {
         filial: dados.filial, serie: dados.serie, transacao: dados.transacao.codigo, cli_for: dados.cliFor,
@@ -355,13 +368,18 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
     }
 
     return db_principal.transaction(async (transaction) => {
-        // Número da nota pela série, com a série travada até o fim da transação
-        const serie = await Serie.findOne({ where: { codigo: dados.serie }, transaction, lock: transaction.LOCK.UPDATE });
-        const numeroNf = (parseInt(serie.ult_nf, 10) || 0) + 1;
-        cabecalho.numero_nf = numeroNf;
+        // Número da nota pela série (NUM_AUTO, REPETIR e série de terceiros por fornecedor), com a série travada até o fim
+        // da transação: a mesma rotina do faturar pedido e da nota de saída manual (o antigo ULT_NF + 1 ignorava a série)
+        let numeracao;
+        try {
+            numeracao = await numeroDaSerie({ serie: dados.serie, informado: numeroInformado, cliFor: dados.cliFor, codigoCliFor: dados.codigoCliFor }, { transaction });
+        } catch (e) {
+            if (e instanceof ErroNumeracao && e.status !== 409) throw new ErroValidacao([e.message]);
+            throw e;
+        }
+        cabecalho.numero_nf = numeracao.numero;
 
         const nf = await Faturamento.create(cabecalho, { transaction });
-        await Serie.update({ ult_nf: numeroNf }, { where: { codigo: dados.serie }, transaction });
 
         // Outras despesas da nota (colunas fora do model) e a composição (desp_fatur)
         if (dados.outrasDespesas) {
@@ -412,4 +430,4 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
     });
 }
 
-module.exports = { gravar, ErroValidacao, ErroPermissao, ErroTetoGastos: tetoGastos.ErroTetoGastos };
+module.exports = { gravar, gravarParcelas, ErroValidacao, ErroPermissao, ErroNumeracao, ErroTetoGastos: tetoGastos.ErroTetoGastos };

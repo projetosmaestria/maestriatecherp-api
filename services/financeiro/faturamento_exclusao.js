@@ -5,6 +5,8 @@ const bancoEmpresa = require('../../utils/banco_empresa');
 const estoque = require('../estoque/movimento');
 const locacaoSerie = require('../estoque/locacao_serie');
 const estornoPedido = require('../vendas/faturar_pedido/estorno');
+const credito = require('./baixa/credito');
+const creditoFornecedor = require('./baixa/credito_fornecedor');
 
 /*
  * Exclusão de faturamentos (DELETE /faturamentos/:ids), tudo ou nada.
@@ -21,6 +23,12 @@ const estornoPedido = require('../vendas/faturar_pedido/estorno');
  * custo, SPED, GNRE, etiquetas, pedidos integrados...) bloqueia a nota, e se uma das
  * selecionadas estiver bloqueada nenhuma é excluída. Nota lançada antes de um balanço encerrado exige
  * também a permissão 033.43.
+ * Desde a etapa 2 do faturamento de saída (nota de saída manual, decisão 17 de 05/12/2026): também saem as notas
+ * referenciadas por ela (fatur_refer), os dados de exportação, a composição de outras despesas (desp_fatur), DI e
+ * adições, o rastro dos lotes (mvto_produtos_rastreabilidade) e o rateio dos títulos (ct_rateio); a nota de origem da
+ * devolução volta a não devolvida quando não sobra outra devolução válida dela; o crédito do cliente gerado pela nota
+ * sai pelo serviço do crédito (409 se já foi usado numa baixa) e o do fornecedor recebe o estorno com o histórico do
+ * desktop. Nota referenciada ou devolvida por outra nota não é excluída.
  */
 
 const P = () => bancoEmpresa.prefixo();
@@ -39,10 +47,11 @@ const VINCULOS_NOTA = [
     ['principal', 'mvto_produtos_espelho', 'CHAVE_MVTO', 'espelho da nota'],
     ['principal', 'mvto_servicos_espelho', 'CHAVE_MVTO', 'espelho da nota'],
     ['principal', 'mvto_tributos_espelho', 'CHAVE_MVTO', 'espelho da nota'],
-    ['principal', 'mvto_produtos_rastreabilidade', 'NOTA_FISCAL_ID', 'rastreabilidade dos produtos'],
     ['principal', 'mvto_produtos_dados_veiculo', 'NOTA_FISCAL_ID', 'dados de veículo dos produtos'],
     ['principal', 'comis_pgto', 'COD_NF', 'comissões pagas', "(IFNULL(comis_paga, 0) > 0 OR DATA_PGTO >= '1900-01-01')"],
     ['principal', 'comp_nf', 'CHAVE_MVTO', 'nota complementar'],
+    ['principal', 'fatur_refer', 'REFERENCIADO', 'referenciada por outra nota'],
+    ['principal', 'cad_nf', 'NF_DEVOLVIDA', 'devolução lançada para esta nota', "CANCELADA <> 'S'"],
     ['principal', 'contabil_lote_mvto', 'CHAVE_MVTO', 'contabilização'],
     ['principal', 'mvto_cte', 'CHAVE_MVTO', 'conhecimento de transporte (CT-e)'],
     ['principal', 'cad_mdfe_xml', 'chave_mvto', 'MDF-e'],
@@ -70,7 +79,6 @@ const VINCULOS_NOTA = [
     ['financeiro', 'cheques', 'CHAVE_MVTO', 'cheques'],
     ['financeiro', 'che_emit', 'CHAVE_MVTO', 'cheques emitidos'],
     ['financeiro', 'contas_comis', 'COD_NF', 'comissões'],
-    ['financeiro', 'cred_clie', 'NOTA_ID', 'crédito do cliente'],
     ['financeiro', 'mvto_contabeis', 'CHAVE_MVTO', 'contabilização'],
     ['financeiro', 'caixa_mvto_credito_cliente_nf', 'NOTA_FISCAL_ID', 'crédito do cliente no caixa'],
     ['sped_efd', 'spdfc170', 'CHAVE_MVTO', 'escrituração fiscal (SPED)'],
@@ -110,6 +118,12 @@ const APAGAR_COM_A_NOTA = [
     ['principal', 'nota_fiscal_comunicacoes', 'NOTA_FISCAL_ID'],
     ['principal', 'cad_nf_fotos', 'NF_ID'],
     ['principal', 'whatsapp_aprovacao_pagamento', 'NF_ID'],
+    ['principal', 'mvto_produtos_rastreabilidade', 'NOTA_FISCAL_ID'],
+    ['principal', 'fatur_refer', 'REFERENCIADOR'],
+    ['principal', 'dados_exportacao', 'FATUR'],
+    ['principal', 'desp_fatur', 'FATUR'],
+    ['principal', 'adic_fatur', 'FATUR'],
+    ['principal', 'di_fatur', 'FATUR'],
 ];
 
 let tabelasExistentes = null;
@@ -132,6 +146,7 @@ async function lerNotas(ids) {
         SELECT n.CODIGO AS codigo, n.NUMERO_NF AS numero_nf, n.FILIAL AS filial, n.SERIE AS serie,
                TRIM(n.SITUACAO_NFE) AS situacao_nfe, n.CLI_FOR AS cli_for, n.CODIGO_CLI_FOR AS codigo_cli_for,
                DATE_FORMAT(n.DATA_SAIDA_ENTRADA, '%Y-%m-%d') AS dt_saida_entrada, n.TOTAL_NF AS total_nf,
+               IFNULL(n.NF_DEVOLVIDA, 0) AS nf_devolvida, (SELECT TRIM(s.NOME) FROM ${P()}_principal.series s WHERE s.CODIGO = n.SERIE) AS serie_nome,
                (SELECT t.ENT_SAI FROM ${P()}_principal.transacoes t WHERE t.CODIGO = n.TRANSACAO ORDER BY (t.FILIAL = n.FILIAL) DESC LIMIT 1) AS ent_sai
           FROM ${P()}_principal.cad_nf n
          WHERE n.CODIGO IN (:ids)
@@ -169,6 +184,16 @@ async function motivosDaNota(nota, titulos) {
         if (linha) { motivos.push(descricao); vistos.add(descricao); }
     }
 
+    // Crédito do cliente gerado pela nota: sai com ela, salvo se já foi usado numa baixa
+    if (tabelas.has(nomeTabela('financeiro', 'cred_clie').toLowerCase())) {
+        const creditos = await creditosDaNota(nota.codigo);
+        if (creditos.length) {
+            const mapa = await credito.usos(null, creditos);
+            const usados = creditos.filter((c) => (mapa.get(c) || { baixas: [] }).baixas.length);
+            if (usados.length) motivos.push(`crédito do cliente gerado pela nota já usado numa baixa (lançamento ${usados.join(', ')})`);
+        }
+    }
+
     const pagos = titulos.filter((t) => Number(t.pago) || Number(t.valor_pago) > 0);
     if (pagos.length) motivos.push(`título(s) já pago(s): ${pagos.map((t) => t.documento || t.codigo).join(', ')}`);
     const responsavel = await estornoPedido.titulosResponsavelBaixados(nota.codigo).catch(() => []);
@@ -189,6 +214,49 @@ async function motivosDaNota(nota, titulos) {
         }
     }
     return motivos;
+}
+
+/** Lançamentos de crédito do cliente gerados pela nota (cred_clie.NOTA_ID; só leitura). */
+async function creditosDaNota(codigo, transaction) {
+    const linhas = await consultar(`SELECT CODIGO FROM ${P()}_financeiro.cred_clie WHERE NOTA_ID = :codigo`, { codigo }, transaction); // baixas-somente-leitura
+    return linhas.map((l) => Number(l.CODIGO));
+}
+
+const documentoNota = (nota) => `${String(nota.serie_nome || nota.serie || '').trim()}-${String(Number(nota.numero_nf) || 0).padStart(9, '0')}`;
+
+/**
+ * Crédito/débito do fornecedor lançado pela nota (o desktop e a nota de saída manual gravam o histórico
+ * "Crédito|Débito referente ao Faturamento SÉRIE-NÚMERO; Fornecedor: ..."; cred_forn não guarda a nota): estorno com o
+ * histórico da exclusão do desktop (FuncoesVendas.pas l. 12063), uma vez só.
+ */
+async function estornarCreditoFornecedor(nota, transaction) {
+    if (String(nota.cli_for || '').toUpperCase() !== 'F' || !(Number(nota.codigo_cli_for) > 0)) return;
+    const doc = documentoNota(nota);
+    const hist = 'CONVERT(CONVERT(HISTORICO USING latin1) USING utf8)';
+    const linhas = await consultar(`SELECT CREDITO_DEBITO AS tipo, VALOR AS valor, ${hist} AS historico FROM ${P()}_financeiro.cred_forn
+        WHERE FORNECEDOR = :fornecedor AND (${hist} LIKE :credito OR ${hist} LIKE :debito OR ${hist} LIKE :estorno)`, {
+        fornecedor: Number(nota.codigo_cli_for), credito: `Crédito referente ao Faturamento ${doc};%`, debito: `Débito referente ao Faturamento ${doc};%`,
+        estorno: `Estorno do % referente a exclusão do Fatur.: ${doc}`,
+    }, transaction); // baixas-somente-leitura
+    if (linhas.some((l) => String(l.historico || '').startsWith('Estorno'))) return;
+    for (const l of linhas) {
+        const credito = String(l.tipo).toUpperCase() === 'C';
+        await creditoFornecedor.lancar(transaction, {
+            fornecedor: Number(nota.codigo_cli_for), valor: Number(l.valor), tipo: credito ? 'D' : 'C',
+            historico: `Estorno do ${credito ? 'crédito' : 'débito'} referente a exclusão do Fatur.: ${doc}`,
+        });
+    }
+}
+
+/** Nota de origem da devolução volta a não devolvida quando não sobra outra devolução válida dela (decisão 11). */
+async function desmarcarDevolvida(nota, transaction) {
+    const origem = Number(nota.nf_devolvida) || 0;
+    if (!origem) return;
+    const [outra] = await consultar(`SELECT CODIGO FROM ${P()}_principal.cad_nf WHERE NF_DEVOLVIDA = :origem AND CODIGO <> :codigo AND CANCELADA <> 'S' LIMIT 1`,
+        { origem, codigo: nota.codigo }, transaction);
+    if (!outra) {
+        await db_principal.query(`UPDATE ${P()}_principal.cad_nf SET DEVOLVIDA = 'N' WHERE CODIGO = :origem`, { replacements: { origem }, transaction });
+    }
 }
 
 /** Balanço encerrado depois da data da nota que abrange algum produto dela (exige 033.43). */
@@ -274,14 +342,25 @@ async function excluir(notas, { req } = {}) {
                     { replacements: { codigo: nota.codigo }, transaction }
                 );
             }
+            // Crédito do cliente gerado pela nota (409 se usado numa baixa) e estorno do crédito do fornecedor
+            if (tabelas.has(nomeTabela('financeiro', 'cred_clie').toLowerCase())) {
+                await credito.excluirDaNota(transaction, { nota: nota.codigo, codigos: await creditosDaNota(nota.codigo, transaction) });
+            }
+            if (tabelas.has(nomeTabela('financeiro', 'cred_forn').toLowerCase())) await estornarCreditoFornecedor(nota, transaction);
+            // Rateio dos títulos da nota (ct_rateio), antes dos títulos
+            if (tabelas.has(nomeTabela('financeiro', 'ct_rateio').toLowerCase())) {
+                await db_principal.query(`DELETE FROM ${P()}_financeiro.ct_rateio WHERE PAGAR_ID IN (SELECT CODIGO FROM ${P()}_financeiro.ct_pagar WHERE CHAVE_MVTO = :codigo)
+                    OR RECEBER_ID IN (SELECT CODIGO FROM ${P()}_financeiro.ct_receb WHERE CHAVE_MVTO = :codigo)`, { replacements: { codigo: nota.codigo }, transaction });
+            }
             // Títulos em aberto gerados pela nota (os pagos ou com baixa já bloquearam a exclusão)
             await db_principal.query(`DELETE FROM ${P()}_financeiro.ct_pagar WHERE CHAVE_MVTO = :codigo`, { replacements: { codigo: nota.codigo }, transaction });
             await db_principal.query(`DELETE FROM ${P()}_financeiro.ct_receb WHERE CHAVE_MVTO = :codigo`, { replacements: { codigo: nota.codigo }, transaction });
             await db_principal.query(`DELETE FROM ${P()}_principal.cad_nf WHERE CODIGO = :codigo`, { replacements: { codigo: nota.codigo }, transaction });
+            await desmarcarDevolvida(nota, transaction);
         }
     });
 
     fotos.forEach((caminho) => fs.unlink(caminho, () => {}));
 }
 
-module.exports = { analisar, excluir };
+module.exports = { analisar, excluir, desmarcarDevolvida, estornarCreditoFornecedor };

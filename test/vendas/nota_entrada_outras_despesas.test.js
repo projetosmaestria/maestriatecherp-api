@@ -24,6 +24,9 @@ jest.mock('../../databases/sq_principal', () => ({
 		}
 		if (/unid_prod/.test(sql)) return [{ CODIGO: 11, PRODUTO: 50, ITEM: 1, SIGLA: 'UN', DESCRICAO: 'UNIDADE', FATOR_QTDE: '1', FATOR_VAL: '1', PADR_ENT: 'S', PADR_SAI: 'S', FRACIONAVEL: 'S' }];
 		if (/^\s*(UPDATE|INSERT)/.test(sql)) return [1];
+		if (/balancos|corretor_estoque/.test(sql)) return [];
+		if (/FROM \S*series[\s\S]*FOR UPDATE/.test(sql)) return [{ CODIGO: 1, NOME: 'NF', NUM_AUTO: '0', ULT_NF: 10, REPETIR: 'NAO', ORIGEM: 'P' }];
+		if (/cad_nf WHERE SERIE/.test(sql)) return [];
 		return [{ CODIGO: 1 }];
 	}),
 	transaction: jest.fn(async (fn) => fn({ LOCK: { UPDATE: 'UPDATE' } })),

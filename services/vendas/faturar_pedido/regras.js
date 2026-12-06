@@ -10,7 +10,6 @@
 const CASAS_QTDE = 7;
 const arred = (v, casas = 2) => Math.round((Number(v) || 0) * 10 ** casas) / 10 ** casas;
 const num = (v) => Number(v) || 0;
-const pad = (n, t) => String(Math.trunc(num(n))).padStart(t, '0');
 
 // Situação do item no pedido que entra no faturamento (R = reprovado não entra)
 const APROVADOS_PRODUTO = ['A', 'C', 'G', 'P', 'D'];
@@ -44,42 +43,8 @@ function quantidadeInformada(informada, maximo, rotulo) {
 	return { quantidade: arred(q, CASAS_QTDE) };
 }
 
-/** Documento do título como o desktop: <série>-<número com 9 dígitos>/<parcela>-<total>, ex.: FI-000000332/01-02. */
-function documentoTitulo(serieNome, numero, parcela, total) {
-	const s = String(serieNome || '').trim();
-	return `${s ? `${s}-` : ''}${pad(numero, 9)}/${pad(parcela, 2)}-${pad(total, 2)}`.slice(0, 50);
-}
-
-/** Soma de dias numa data ISO (AAAA-MM-DD). */
-function somarDias(iso, dias) {
-	if (!dias) return iso;
-	const d = new Date(`${iso}T12:00:00Z`);
-	d.setUTCDate(d.getUTCDate() + dias);
-	return d.toISOString().slice(0, 10);
-}
-
-/** Dias entre duas datas ISO (b − a). */
-function diasEntre(a, b) {
-	const t = (x) => Date.parse(`${String(x).slice(0, 10)}T12:00:00Z`);
-	if (Number.isNaN(t(a)) || Number.isNaN(t(b))) return 0;
-	return Math.round((t(b) - t(a)) / 86400000);
-}
-
-/**
- * Valor que vai inteiro para a 1ª parcela, conforme Empresas > Parâmetros da empresa "Cobrança do frete"
- * (empresas.COBRANCA_FRETE, FuncoesVendas.pas l. 2651-2710): 0 frete + seguro + outras + ST + IPI + ICMS recolhido;
- * 1 nada (parcelas iguais); 2 frete; 3 outras despesas; 4 seguro; 5 ST + IPI + ICMS recolhido.
- */
-function valorNaPrimeira(modo, { frete = 0, seguro = 0, outras = 0, st = 0, ipi = 0, icmsRecolhido = 0 } = {}) {
-	switch (Number(modo) || 0) {
-		case 1: return 0;
-		case 2: return num(frete);
-		case 3: return num(outras);
-		case 4: return num(seguro);
-		case 5: return num(st) + num(ipi) + num(icmsRecolhido);
-		default: return num(frete) + num(seguro) + num(outras) + num(st) + num(ipi) + num(icmsRecolhido);
-	}
-}
+// Documento do título, datas e o que vai inteiro na 1ª parcela: comuns às notas de saída (núcleo da etapa 2)
+const { documentoTitulo, somarDias, diasEntre, valorNaPrimeira } = require('../nota_saida_nucleo/regras');
 
 /**
  * Parcelas dos títulos a receber da nota (decisão 8) a partir das parcelas do pedido ainda não faturadas (par_orca):
