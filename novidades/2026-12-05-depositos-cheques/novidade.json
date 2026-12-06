@@ -1,0 +1,9 @@
+{
+  "titulo": "Depósitos de cheques no SAX Web",
+  "descricao": "Os depósitos de cheques chegaram ao SAX Web. Monte o depósito marcando os cheques em carteira, escolha a conta e o plano financeiro e salve: os cheques saem da carteira na hora. Ao efetuar, cada cheque vira um crédito na conta na data do depósito (ou use \"Salvar e efetuar\" para fazer tudo de uma vez). Estorne quando precisar desfazer (desde que os créditos ainda não estejam conciliados), filtre pela situação, pela conta e pelas datas, veja a prévia com os cheques e exporte a lista ou o relatório com os cheques de cada depósito.\nOnde fica: Financeiro > Depósitos de cheques.",
+  "modulo": 3,
+  "data_inicio": "2026-12-05",
+  "data_fim": "2027-01-04",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-depositos-de-cheques/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

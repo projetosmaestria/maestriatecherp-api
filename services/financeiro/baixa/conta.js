@@ -45,13 +45,13 @@ async function ajustarSaldo(t, conta, tipo, qual, valor) {
 		{ valor: b.r2(valor), conta: Number(conta) || 0 }, t);
 }
 
-/** Lançamento de conta (para conferir e desfazer). */
-async function ler(t, id) {
+/** Lançamento de conta (para conferir e desfazer); com `travar`, SELECT ... FOR UPDATE (leitura atual, trava a linha até o fim da transação). */
+async function ler(t, id, { travar = false } = {}) {
 	const [mv] = await b.consultar(`
 		SELECT CODIGO AS id, CONTA AS conta, DATE_FORMAT(DATA_MVTO, '%Y-%m-%d') AS data, CREDITO_DEBITO AS tipo, VALOR AS valor,
 		       CONVERT(HISTORICO USING utf8) AS historico, CONCILIADO AS conciliado, DATE_FORMAT(DATA_CONCILIACAO, '%Y-%m-%d') AS data_conciliacao,
 		       CENTRO_CUSTO AS plano, LIG_ID_CENTROCUSTO AS centro
-		  FROM ${b.FIN()}.mv_conta WHERE CODIGO = :id`, { id: Number(id) || 0 }, t);
+		  FROM ${b.FIN()}.mv_conta WHERE CODIGO = :id${travar ? ' FOR UPDATE' : ''}`, { id: Number(id) || 0 }, t);
 	return mv || null;
 }
 
@@ -60,7 +60,8 @@ async function ler(t, id) {
  * conciliado). Com saldo: false só exclui (rotinas que lançaram sem mexer no saldo). Devolve o lançamento excluído.
  */
 async function excluir(t, id, { saldo = true } = {}) {
-	const mv = await ler(t, id);
+	// Leitura atual e trava da linha que vai ser excluída: valor e conciliação valem como estão gravados agora
+	const mv = await ler(t, id, { travar: true });
 	if (!mv) return null;
 	if (saldo) {
 		const inverso = mv.tipo === 'C' ? 'D' : 'C';
