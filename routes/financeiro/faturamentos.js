@@ -43,6 +43,19 @@ router.get('/filtros', verificarjwt, (req, res) => {
 
 /* Nota de saída manual (etapa 2 do faturamento de saída; controllers/financeiro/nota_saida.js) */
 const notaSaida = require("../../controllers/financeiro/nota_saida");
+router.get('/saida/opcoes', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Apoio da tela "Nota de saída" (só leitura; exige 031.01): empresas liberadas ao usuário (código, nome, UF, presença), as transações de saída que a nota manual faz na empresa (venda, outras saídas, devolução e complementar; liberadas ao vendedor; sem integração obrigatória) com destinatário, produtos/serviços, financeiro, crédito, setor, plano, centro de custo, projeto, transmissão automática e as séries de cada uma com a numeração (<code>num_auto</code>, <code>numero</code> sugerido, <code>numero_editavel</code>, <code>numero_obrigatorio</code>), e as moedas com "Utiliza múltiplas moedas". Sem <code>filial</code>, a primeira empresa liberada; empresa não liberada: 404.` */
+	/* #swagger.parameters['filial'] = { in: 'query', type: 'integer', example: 1 } */
+	notaSaida.opcoes(req, res);
+});
+router.get('/saida/devolucao/:nota(\\d+)', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Itens da nota de origem de uma devolução (só leitura; exige 031.01): produto, unidade, CFOP, quantidade da nota, já devolvida pelas outras devoluções, saldo que ainda pode ser devolvido, valor unitário e desconto unitário. Nota inexistente ou de empresa não liberada: 404.` */
+	notaSaida.devolucao(req, res);
+});
 router.post('/saida/previa', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
 	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */

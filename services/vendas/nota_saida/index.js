@@ -7,10 +7,15 @@
  *   conferencia.js  conferência completa (422 com a lista; permissões que faltam; 404 de filial não liberada)
  *   previa.js       POST /faturamentos/saida/previa (sem gravar)
  *   gravacao.js     POST /faturamentos/saida (grava numa transação)
+ *   opcoes.js       GET /faturamentos/saida/opcoes e /saida/devolucao/:nota (apoio da tela, só leitura)
  */
 const regras = require('./regras');
 const previa = require('./previa');
 const gravacao = require('./gravacao');
+const opcoes = require('./opcoes');
 const { ErroNotaSaida } = require('./conferencia');
 
-module.exports = { regras, previa: previa.montar, gravar: gravacao.gravar, ErroNotaSaida, PERMISSOES: regras.PERMISSOES };
+module.exports = {
+	regras, previa: previa.montar, gravar: gravacao.gravar, opcoes: opcoes.opcoes, itensDevolucao: opcoes.itensDevolucao,
+	ErroNotaSaida, PERMISSOES: regras.PERMISSOES,
+};

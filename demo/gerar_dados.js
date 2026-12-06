@@ -141,6 +141,7 @@ const ETAPAS = [
   ['Metas de vendas: ciclo anterior (finalizado), atual (vendedor atingido, no ritmo e sem venda) e próximo (futuro), com os valores tirados das vendas fictícias e uma alteração pela API; Carla com o Dashboard de metas (393.06) sem ver os outros vendedores', require('./dados/metas_vendas')],
   ['Autores dos produtos (módulo Editora ligado): três autores fictícios (fornecedores pessoa física) e três livros com % de comissão de direitos autorais pela API, um deles com alteração dos autores', require('./dados/produto_autores')],
   ['Ranqueamento de Vendas e em Tempo Real: cinco vendedores no ranque, notas e pedidos desta semana e de hoje (Carla acima da meta, Demonstração abaixo do mínimo, Juliana sem venda) e os Parâmetros de Ranque gravados pela API com a lista de transações', require('./dados/ranqueamento_vendas')],
+  ['Nota de saída manual e número da nota na entrada: série de terceiros com numeração digitada (NUM_AUTO 3) na Compra para revenda, série de numeração editável (NUM_AUTO 2) na Remessa de entrega futura e cliente do exterior (UF EX) para a exportação', require('./dados/nota_saida_manual')],
 ];
 
 (async () => {

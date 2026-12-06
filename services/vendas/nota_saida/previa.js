@@ -39,6 +39,13 @@ function entradaDoCalculo(c) {
 	return { entrada, regrasInformadas };
 }
 
+/** IBS/CBS do item calculado no formato da tela (null sem regra). Pura. */
+function ibsCbsDaTela(x) {
+	if (!x || !(x.cst || x.classificacaoTributaria)) return null;
+	const t = (v) => ({ aliquota: num(v && v.aliquotaEfetiva), valor: num(v && v.valor) });
+	return { cst: texto(x.cst), classificacao: texto(x.classificacaoTributaria), base: num(x.base), ibs_estadual: t(x.ibsEstadual), ibs_municipal: t(x.ibsMunicipal), cbs: t(x.cbs) };
+}
+
 async function montar(corpo, { req } = {}) {
 	const n = regras.normalizar(corpo);
 	const hoje = nucleo.hojeLocal();
@@ -72,6 +79,9 @@ async function montar(corpo, { req } = {}) {
 			numero: p.numero, produto: p.produto, cfop: texto(p.cfop) || tributacaoNota.cfopComPonto(cfopRegra), quantidade: p.quantidade, unitario: p.unitario,
 			desconto: p.desconto, total: arred(p.bruto - p.desconto), unidade: p.unid ? p.unid.sigla : '', setor: p.setor || 0,
 			icms: num(it.icms && it.icms.valor), st: num(it.icmsSt && it.icmsSt.valor), ipi: num(it.ipi && it.ipi.valor),
+			// Para as ações do item na tela (etapa 2b): CST do ICMS pela regra e o IBS/CBS calculado (só consulta)
+			cst: texto((it.regras && it.regras.icms && it.regras.icms.cst) || (it.icms && it.icms.cst) || ''),
+			ibscbs: ibsCbsDaTela(it.ibscbs),
 		});
 	});
 	erros.push(...regras.conferirDrawback(c.produtos.map((p, i) => ({ numero: p.numero, drawback: p.drawback, cfop: itens[i] && itens[i].cfop }))));
@@ -135,4 +145,4 @@ async function montar(corpo, { req } = {}) {
 	};
 }
 
-module.exports = { montar, entradaDoCalculo };
+module.exports = { montar, entradaDoCalculo, ibsCbsDaTela };

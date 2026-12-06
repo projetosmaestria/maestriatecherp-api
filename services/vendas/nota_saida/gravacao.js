@@ -93,7 +93,8 @@ async function gravarProdutos(t, { c, nf, req, hoje }) {
 	const trModelo = await Transacoes.findOne({ where: { codigo: num(c.tr.CODIGO), filial: c.n.filial }, transaction: t });
 	// Complementar: só valores, nunca mexe no estoque
 	const transacao = c.complementar ? { ...(trModelo.get ? trModelo.get({ plain: true }) : trModelo), mov_estoque: 'NNNNNNNNNN', mov_saldo: 'N' } : trModelo;
-	const modelos = new Map((await Produto.findAll({ where: { codigo: [...new Set(c.produtos.map((p) => p.produto))] }, transaction: t })).map((x) => [num(x.codigo), x]));
+	// Leitura só do cadastro: o modelo é do banco público (outra conexão), sem a transação da nota (como no faturar pedido)
+	const modelos = new Map((await Produto.findAll({ where: { codigo: [...new Set(c.produtos.map((p) => p.produto))] } })).map((x) => [num(x.codigo), x]));
 	const indiceCusto = num(c.par.INDICE) || 1;
 	for (const [indice, p] of c.produtos.entries()) {
 		const item = {

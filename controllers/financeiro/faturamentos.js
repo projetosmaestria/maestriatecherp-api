@@ -198,6 +198,10 @@ async function listar(req, res) {
     if (typeof req.query.fornecedor !== "undefined" && req.query.fornecedor !== "") {
         where.push({ [Op.and]: { CLI_FOR: "F", CODIGO_CLI_FOR: helper.verificarDecodificarPk(req.query.fornecedor) } });
     }
+    // Faturamentos de um cliente (nota de origem da devolução e referenciadas na nota de saída manual)
+    if (typeof req.query.cliente !== "undefined" && req.query.cliente !== "") {
+        where.push({ [Op.and]: { CLI_FOR: "C", CODIGO_CLI_FOR: helper.verificarDecodificarPk(req.query.cliente) } });
+    }
 
     // Filtro avançado (JSON, catálogo em ./faturamento_filtros.js)
     if (req.query.avancado) {

@@ -8,7 +8,9 @@ const b = require('../../services/financeiro/baixa/banco');
  * Nota de saída manual (etapa 2 do faturamento de saída, 05/12/2026; docs/faturamento_saida/02_nota_saida_manual.md):
  *   POST /faturamentos/saida/previa   número, impostos, totais, parcelas, crédito e a lista de problemas, sem gravar
  *   POST /faturamentos/saida          grava a nota numa transação (services/vendas/nota_saida)
- * As duas exigem 031.01 (Saídas > Acessar). As demais permissões (031.02/.03/.06/.07/.08/.11/.13/.14/.15/.19/.21/.22,
+ *   GET  /faturamentos/saida/opcoes   empresas, transações de saída com as séries e moedas (apoio da tela, etapa 2b)
+ *   GET  /faturamentos/saida/devolucao/:nota  itens da nota de origem com o saldo que ainda pode ser devolvido
+ * Todas exigem 031.01 (Saídas > Acessar). As demais permissões (031.02/.03/.06/.07/.08/.11/.13/.14/.15/.19/.21/.22,
  * 033.19, 115.21, 115.22) são conferidas pelo serviço quando o corpo usa o recurso: 403 com o caminho da permissão.
  */
 
@@ -77,6 +79,28 @@ module.exports.gravar = async function (req, res) {
 		if (responderErro(res, erro)) return;
 		console.error('Nota de saída:', erro);
 		res.status(500).json({ message: 'Não foi possível gravar a nota. Nada foi gravado.' });
+	}
+};
+
+module.exports.opcoes = async function (req, res) {
+	try {
+		if (!(await podeAcessar(req, res, 'emitir notas de saída'))) return;
+		res.json(await notaSaida.opcoes({ filial: Number(req.query.filial) || 0 }, { req }));
+	} catch (erro) {
+		if (responderErro(res, erro)) return;
+		console.error('Opções da nota de saída:', erro);
+		res.status(500).json({ message: 'Não foi possível carregar as transações e séries agora.' });
+	}
+};
+
+module.exports.devolucao = async function (req, res) {
+	try {
+		if (!(await podeAcessar(req, res, 'emitir notas de saída'))) return;
+		res.json(await notaSaida.itensDevolucao(Number(req.params.nota) || 0, { req }));
+	} catch (erro) {
+		if (responderErro(res, erro)) return;
+		console.error('Itens da devolução:', erro);
+		res.status(500).json({ message: 'Não foi possível carregar os itens da nota de origem agora.' });
 	}
 };
 
