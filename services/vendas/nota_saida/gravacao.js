@@ -147,6 +147,8 @@ async function parcelasDoFinanceiro(c, { total, cab, req }) {
 			['Sem permissão para alterar os vencimentos ou valores das parcelas da forma de pagamento.'], { permissao: { codigo: p.codigo, nome: p.nome } });
 	}
 	const parcelas = informadas || geradas;
+	const semTipo = regras.parcelasSemTipo(parcelas, c.receber);
+	if (semTipo.length) throw new ErroNotaSaida(422, semTipo.join(' '), semTipo);
 	const soma = arred(parcelas.reduce((s, p) => s + p.valor, 0));
 	if (Math.abs(soma - total) >= 0.01) {
 		const msg = `A soma das parcelas (R$ ${soma.toFixed(2).replace('.', ',')}) é diferente do total a cobrar da nota (R$ ${total.toFixed(2).replace('.', ',')}).`;

@@ -107,6 +107,7 @@ async function montar(corpo, { req } = {}) {
 			tipo,
 		}) : [];
 		parcelas = n.parcelas && n.parcelas.length ? n.parcelas.map((p) => ({ ...p, tipo: p.tipo || tipo })) : geradas;
+		erros.push(...regras.parcelasSemTipo(parcelas, c.receber));
 		const soma = arred(parcelas.reduce((s, p) => s + p.valor, 0));
 		if (parcelas.length && Math.abs(soma - aCobrar) >= 0.01) erros.push(`A soma das parcelas (R$ ${soma.toFixed(2).replace('.', ',')}) é diferente do total a cobrar da nota (R$ ${aCobrar.toFixed(2).replace('.', ',')}).`);
 		if (n.parcelas && n.parcelas.length && c.receber && c.formaReg && regras.parcelasAlteradas(parcelas, geradas)) {

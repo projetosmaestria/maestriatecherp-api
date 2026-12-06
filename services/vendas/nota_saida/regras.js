@@ -269,7 +269,17 @@ function vendedorInicial({ parametro, vendedorCliente, usuario }) {
 	return inteiro(vendedorCliente) || inteiro(usuario);
 }
 
+/**
+ * Parcelas a receber sem tipo de recebimento (o título exige o tipo: chave estrangeira de ct_receb em tip_rece). O tipo vem
+ * da parcela digitada ou do tipo de recebimento padrão do cliente; sem nenhum dos dois, a nota não é gravada (422).
+ */
+function parcelasSemTipo(parcelas, receber) {
+	if (!receber) return [];
+	return (parcelas || []).filter((p) => !(Number(p.tipo) > 0)).map((p, i) => `Parcela ${p.parcela || i + 1} sem tipo de recebimento: o cliente não tem tipo de recebimento padrão, escolha o tipo em Editar parcelas.`);
+}
+
 module.exports = {
+	parcelasSemTipo,
 	TIPOS, GERA_CREDITO, CFOPS_DRAWBACK, PERMISSOES, num, inteiro, texto, sn, arred, dataIso, informado, cfopDigitos,
 	normalizar, conferirTransacao, totalDasParcelas, parcelasDaForma, parcelasAlteradas, ratearDesconto,
 	conferirTransporte, conferirExportacao, conferirDrawback, vendedorInicial, letraFrete,

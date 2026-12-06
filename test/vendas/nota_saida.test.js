@@ -337,3 +337,14 @@ describe('prévia', () => {
 });
 
 function Faturamento() { return require('../../models/financeiro/faturamentos'); }
+
+describe('parcelas a receber sem tipo de recebimento', () => {
+	const regrasSaida = require('../../services/vendas/nota_saida/regras');
+	test('lista as parcelas sem tipo só quando gera contas a receber', () => {
+		const parcelas = [{ parcela: 1, valor: 10, tipo: 3 }, { parcela: 2, valor: 10, tipo: 0 }];
+		const r = regrasSaida.parcelasSemTipo(parcelas, true);
+		expect(r).toHaveLength(1);
+		expect(r[0]).toMatch(/Parcela 2 sem tipo de recebimento/);
+		expect(regrasSaida.parcelasSemTipo(parcelas, false)).toEqual([]);
+	});
+});

@@ -1,0 +1,9 @@
+{
+  "titulo": "Nota de saída sem pedido pelo SAX Web",
+  "descricao": "Agora a nota de saída sem pedido é emitida direto no SAX Web: venda, remessa e outras saídas, devolução de compra e nota complementar, para cliente ou fornecedor. Escolha a empresa, a transação e a série (o número segue a configuração da série), o destinatário e os produtos; o quadro Totais mostra os impostos, o total e o que falta antes de salvar. A nota é gravada de uma vez com o estoque, as parcelas a receber (ou a pagar, para fornecedor) e as comissões, e pode ser transmitida na hora. Na devolução, os itens vêm da nota de origem com o saldo que ainda pode ser devolvido; na exportação, informe o local e a UF de embarque. Permissão: Saídas > Acessar (031.01).\nOnde fica: Venda e Faturamento > Faturamentos > botão Nova nota de saída.",
+  "modulo": 1,
+  "data_inicio": "2026-12-05",
+  "data_fim": "2027-01-04",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-nota-de-saida/",
+  "imagens": ["1.jpg", "2.jpg", "3.jpg"]
+}
