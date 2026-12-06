@@ -7,6 +7,8 @@
  *   previa.js    GET /pedidos_venda/:id/faturar (o que a janela mostra)
  *   gravacao.js  POST /pedidos_venda/:id/faturar (grava a nota numa transação)
  *   estorno.js   exclusão da nota: devolve ao pedido (usado por services/financeiro/faturamento_exclusao.js)
+ * Etapa 3 (06/12/2026, docs/faturamento_saida/03_varios_pedidos.md): previa e faturar aceitam vários pedidos do mesmo
+ * cliente numa nota, pelo mesmo núcleo; o estorno já devolve todos os pedidos ligados à nota (pedidos_nf).
  */
 const regras = require('./regras');
 const previa = require('./previa');
@@ -16,4 +18,5 @@ const estorno = require('./estorno');
 module.exports = {
 	regras, previa: previa.montar, faturar: gravacao.faturar, ErroFaturar: gravacao.ErroFaturar,
 	PERMISSAO_LIBERAR_CREDITO: gravacao.PERMISSAO_LIBERAR_CREDITO, devolverPedidos: estorno.devolverPedidos,
+	LIMITE_PEDIDOS: regras.LIMITE_PEDIDOS,
 };

@@ -93,3 +93,45 @@ test('201 com a nota gravada', async () => {
 	expect(res.corpo.message).toBe('Pedido faturado na nota NF-14.');
 	expect(servico.faturar).toHaveBeenCalledWith(702, { transacao: 1, serie: 1 }, expect.objectContaining({ req: expect.anything() }));
 });
+
+describe('vários pedidos numa nota (etapa 3)', () => {
+	const { interno } = require('../../controllers/vendas/pedido_venda');
+	beforeEach(() => {
+		interno.registroParaAcao.mockImplementation(async (c) => ([702, 703, 704].includes(c) ? { codigo: c, filial: 1 } : null));
+		servico.LIMITE_PEDIDOS = 50;
+	});
+
+	test('403 sem a 019.16 também com vários pedidos', async () => {
+		mockPode.liberada = false;
+		const res = resposta();
+		await controller.faturar(req(702, { pedidos: [703] }), res);
+		expect(res.statusCode).toBe(403);
+		expect(servico.faturar).not.toHaveBeenCalled();
+	});
+
+	test('422 acima de 50 pedidos', async () => {
+		const res = resposta();
+		await controller.faturar(req(702, { pedidos: Array.from({ length: 50 }, (_, i) => 1000 + i) }), res);
+		expect(res.statusCode).toBe(422);
+		expect(res.corpo.erros[0]).toMatch(/até 50 pedidos por nota \(foram 51\)/);
+	});
+
+	test('404 com o código do pedido que não é visível', async () => {
+		const res = resposta();
+		await controller.faturar(req(702, { pedidos: [703, 799] }), res);
+		expect(res.statusCode).toBe(404);
+		expect(res.corpo.message).toBe('Pedido 799 não encontrado.');
+	});
+
+	test('201 com a lista de pedidos (o da rota primeiro) e a prévia com ?pedidos=', async () => {
+		servico.faturar.mockResolvedValue({ nota: 1, numero: 20, serie: { nome: 'NF' }, total: 10, titulos: [], avisos: [] });
+		const res = resposta();
+		await controller.faturar(req(702, { pedidos: [703, 704, 702] }), res);
+		expect(res.statusCode).toBe(201);
+		expect(res.corpo.message).toBe('3 pedidos faturados na nota NF-20.');
+		expect(servico.faturar).toHaveBeenCalledWith([702, 703, 704], expect.anything(), expect.anything());
+		const r2 = resposta();
+		await controller.previa({ ...req(702), query: { pedidos: '703,704' } }, r2);
+		expect(servico.previa).toHaveBeenLastCalledWith(702, expect.objectContaining({ pedidos: [703, 704] }));
+	});
+});

@@ -142,6 +142,7 @@ const ETAPAS = [
   ['Autores dos produtos (módulo Editora ligado): três autores fictícios (fornecedores pessoa física) e três livros com % de comissão de direitos autorais pela API, um deles com alteração dos autores', require('./dados/produto_autores')],
   ['Ranqueamento de Vendas e em Tempo Real: cinco vendedores no ranque, notas e pedidos desta semana e de hoje (Carla acima da meta, Demonstração abaixo do mínimo, Juliana sem venda) e os Parâmetros de Ranque gravados pela API com a lista de transações', require('./dados/ranqueamento_vendas')],
   ['Nota de saída manual e número da nota na entrada: série de terceiros com numeração digitada (NUM_AUTO 3) na Compra para revenda, série de numeração editável (NUM_AUTO 2) na Remessa de entrega futura e cliente do exterior (UF EX) para a exportação', require('./dados/nota_saida_manual')],
+  ['Faturar vários pedidos numa nota: três pedidos aprovados da Pinturas Arco-Íris (dois em 30 dias e um em 30/60 dias, com vendedores diferentes), um do Diego Cardoso Pacheco (aviso de cliente diferente) e um orçamento em aberto para o "Finalizar e faturar" (finalizados pela API)', require('./dados/faturar_varios_pedidos')],
 ];
 
 (async () => {

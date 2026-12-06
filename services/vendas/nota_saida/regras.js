@@ -169,7 +169,7 @@ function conferirTransacao(tr) {
 		erros.push(`A transação ${nome} é de um tipo que a nota de saída manual ainda não faz (só venda, outras saídas, devolução e complementar; transferência e permuta ficam para depois).`);
 	}
 	if (texto(tr.INTEGRACAO).toUpperCase() === 'O') {
-		erros.push(`A transação ${nome} exige pedido (integração obrigatória): fature pelo pedido de venda.`);
+		erros.push(`A transação ${nome} exige pedido (integração obrigatória): fature pelos pedidos de venda. Em Vendas > Pedidos, marque os pedidos do cliente na grid e use Faturar (vários pedidos vão na mesma nota).`);
 	}
 	return erros;
 }

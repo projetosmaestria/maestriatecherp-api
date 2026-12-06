@@ -50,3 +50,26 @@ test('contrato mantém QTDE_MOV', async () => {
 	expect(sqls(/UPDATE `?teste_principal`?\.pro_orca/)[0].sql).not.toMatch(/QTDE_MOV = GREATEST/);
 	expect(lotes.estornarLotesPedido).toHaveBeenCalledWith(expect.objectContaining({ contrato: true }));
 });
+
+test('nota com dois pedidos (etapa 3): devolve os dois e apaga os vínculos de cada um', async () => {
+	const db = require('../../databases/sq_principal');
+	const original = db.query.getMockImplementation();
+	db.query.mockImplementation(async (sql, o = {}) => {
+		mockEstado.chamadas.push({ sql, r: o.replacements || {} });
+		if (/FROM `?teste_principal`?\.pedidos_nf/.test(sql)) return [{ PEDIDO: 701, TIPO: '1' }, { PEDIDO: 702, TIPO: '1' }];
+		if (/FROM `?teste_principal`?\.itens_ped_fatur/.test(sql)) return [{ SEQUENCIA: 1, PROD_SERV: 'P', QTDE_MOV: 4, QTDE_FATURADA: 4 }];
+		if (/FROM `?teste_principal`?\.pro_orca/.test(sql)) return [{ APROVADO: 'A', QUANTIDADE: 10, QTDE_MOV: 6, QTDE_FATURADA: 6, QTDE_SEPARADA: 0 }];
+		return [];
+	});
+	try {
+		const r = await devolverPedidos(9001, {});
+		expect(r).toEqual([{ pedido: 701, situacao: 'FP' }, { pedido: 702, situacao: 'FP' }]);
+		expect(sqls(/UPDATE `?teste_principal`?\.pro_orca/).map((c) => c.r.pedido)).toEqual([701, 702]);
+		expect(sqls(/DELETE FROM `?teste_principal`?\.itens_ped_fatur/).map((c) => c.r.pedido)).toEqual([701, 702]);
+		expect(sqls(/UPDATE `?teste_principal`?\.cad_orca SET SITUACAO/).map((c) => c.r.pedido)).toEqual([701, 702]);
+		expect(sqls(/UPDATE `?teste_principal`?\.par_orca SET FATURADO = 'N'/).map((c) => c.r.pedido)).toEqual([701, 702]);
+		expect(lotes.estornarLotesPedido).toHaveBeenCalledTimes(2);
+	} finally {
+		db.query.mockImplementation(original);
+	}
+});

@@ -129,7 +129,72 @@ function atualizarSituacao(transacao, resposta) {
 	return resposta !== false && resposta !== 'N' && resposta !== 'n';
 }
 
+// Vários pedidos numa nota (etapa 3, decisões aprovadas em 06/12/2026, docs/faturamento_saida/03_varios_pedidos.md)
+const LIMITE_PEDIDOS = 50;
+
+/**
+ * Pedidos que podem ir juntos na mesma nota (decisão 3): mesmo cliente, mesma empresa, mesma transação e mesmo
+ * responsável financeiro. Compara cada pedido com o primeiro e devolve a lista do que não bate. Pura.
+ * @param {Array<object>} pedidos linhas de cad_orca (CODIGO, CLIENTE, FILIAL, TRANSACAO, CLIENTE_FINANC)
+ * @param {object} nomes { clientes: Map(código → nome) } (opcional, só para a mensagem)
+ */
+function conferirJuncao(pedidos, { clientes = new Map() } = {}) {
+	const lista = pedidos || [];
+	if (lista.length < 2) return [];
+	const base = lista[0];
+	const cod = (p) => num(p.CODIGO);
+	const nomeCli = (c) => (clientes.get(num(c)) ? `${num(c)} - ${clientes.get(num(c))}` : String(num(c)));
+	const erros = [];
+	const regras = [
+		['CLIENTE', (p) => `o pedido ${cod(p)} é do cliente ${nomeCli(p.CLIENTE)} e o pedido ${cod(base)}, do cliente ${nomeCli(base.CLIENTE)}`, 'Só pedidos do mesmo cliente vão na mesma nota'],
+		['FILIAL', (p) => `o pedido ${cod(p)} é da empresa ${num(p.FILIAL)} e o pedido ${cod(base)}, da empresa ${num(base.FILIAL)}`, 'Só pedidos da mesma empresa vão na mesma nota'],
+		['TRANSACAO', (p) => `o pedido ${cod(p)} tem a transação ${num(p.TRANSACAO) || 'em branco'} e o pedido ${cod(base)}, a transação ${num(base.TRANSACAO) || 'em branco'}`, 'Só pedidos com a mesma transação vão na mesma nota'],
+		['CLIENTE_FINANC', (p) => `o pedido ${cod(p)} tem o responsável financeiro ${num(p.CLIENTE_FINANC) || 'em branco'} e o pedido ${cod(base)}, ${num(base.CLIENTE_FINANC) || 'nenhum'}`, 'Só pedidos com o mesmo responsável financeiro vão na mesma nota'],
+	];
+	for (const [campo, detalhe, titulo] of regras) {
+		const diferentes = lista.slice(1).filter((p) => num(p[campo]) !== num(base[campo]));
+		if (diferentes.length) erros.push(`${titulo}: ${diferentes.map(detalhe).join('; ')}.`);
+	}
+	return erros;
+}
+
+/** Vendedores da nota com vários pedidos: os de cada pedido, na ordem dos pedidos, sem repetir. Pura. */
+function vendedoresDaNota(listas) {
+	return [...new Set((listas || []).flat().map(num).filter(Boolean))];
+}
+
+/**
+ * Parcelas dos pedidos com a mesma forma de pagamento juntadas pela posição (decisão 4: com forma igual, segue a dos
+ * pedidos): a 1ª parcela da nota soma as 1ªs parcelas de cada pedido, e assim por diante. O vencimento de cada posição é
+ * o mais distante entre os pedidos (nenhum título vence antes do combinado em algum dos pedidos) e o tipo de recebimento
+ * é o da primeira parcela que tem um. Cada pedido pode ter o vencimento empurrado pelos próprios dias (RECALC_VENCTO).
+ * Pura. Devolve no formato de par_orca (CODIGO 0: a parcela da nota não é de um pedido só).
+ * @param {Array<{ parcelas: Array<object>, deslocarDias?: number }>} listas
+ */
+function juntarParcelas(listas) {
+	const posicoes = [];
+	for (const l of listas || []) {
+		const validas = (l.parcelas || []).filter((p) => num(p.VALOR) > 0);
+		validas.forEach((p, i) => {
+			const venc = somarDias(String(p.VENCIMENTO instanceof Date ? p.VENCIMENTO.toISOString() : p.VENCIMENTO).slice(0, 10), num(l.deslocarDias));
+			const atual = posicoes[i] || { CODIGO: 0, PARCELA: i + 1, VALOR: 0, VENCIMENTO: venc, TIPO_RECEB: 0 };
+			atual.VALOR = arred(atual.VALOR + num(p.VALOR));
+			if (venc > atual.VENCIMENTO) atual.VENCIMENTO = venc;
+			if (!atual.TIPO_RECEB && num(p.TIPO_RECEB)) atual.TIPO_RECEB = num(p.TIPO_RECEB);
+			posicoes[i] = atual;
+		});
+	}
+	return posicoes;
+}
+
+/** Tipo de recebimento comum às parcelas dos pedidos (0 quando são diferentes ou não há). Pura. */
+function tipoRecebimentoComum(listas) {
+	const tipos = [...new Set((listas || []).flat().filter((p) => num(p.VALOR) > 0).map((p) => num(p.TIPO_RECEB)).filter(Boolean))];
+	return tipos.length === 1 ? tipos[0] : 0;
+}
+
 module.exports = {
+	LIMITE_PEDIDOS, conferirJuncao, vendedoresDaNota, juntarParcelas, tipoRecebimentoComum,
 	CASAS_QTDE, APROVADOS_PRODUTO, APROVADOS_SERVICO, SITUACOES_FATURAVEIS, TIPOS_FATURAVEIS,
 	arred, saldo, quantidadeProduto, quantidadeInformada, documentoTitulo, somarDias, diasEntre, valorNaPrimeira,
 	parcelasDaNota, situacaoDepois, situacaoSeparacao, situacaoAposExclusao, atualizarSituacao,

@@ -10,6 +10,9 @@ const { semPermissao, pode, podeVer, registroParaAcao } = require('./pedido_vend
  *   POST /pedidos_venda/:id/faturar   grava a nota (services/vendas/faturar_pedido)
  * Permissão 019.16 (Faturar) nas duas; a liberação do bloqueio de venda pede 017.21 (Liberar venda). O pedido precisa
  * ser de uma empresa liberada ao usuário e visível para ele (como as outras ações do pedido).
+ * Vários pedidos do mesmo cliente numa nota (etapa 3, 06/12/2026): `?pedidos=702,703` na prévia e `pedidos: [702, 703]`
+ * no corpo da gravação (o da rota entra na lista). A mesma 019.16 (não exige a 031); até 50 pedidos; cada pedido precisa
+ * ser visível ao usuário (404 com o código do que não é).
  */
 
 const CAMINHO_019 = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Venda &gt; 019 - Contratos (finalizados)/Pedidos';
@@ -18,23 +21,39 @@ const PERMISSAO_FATURAR = { codigo: '019.16', nome: 'Faturar', caminho: CAMINHO_
 
 const codigoDe = (req) => Number(helper.verificarDecodificarPk(req.params.id)) || 0;
 
-/** Pedido existe, é de empresa liberada e visível ao usuário; senão responde 404 e devolve null. */
-async function pedidoVisivel(req, res, codigo) {
-	const r = codigo ? await registroParaAcao(codigo) : null;
-	if (!r || !(await filiais.liberada(req, Number(r.filial))) || !(await podeVer(req, r))) {
-		res.status(404).json({ message: 'Pedido não encontrado.' });
+/** Outros pedidos além do da rota (`pedidos` na query ou no corpo: lista ou texto separado por vírgulas). */
+function outrosPedidos(valor) {
+	if (valor === undefined || valor === null || valor === '') return [];
+	const lista = Array.isArray(valor) ? valor : String(valor).split(',');
+	return lista.map((v) => Number(helper.verificarDecodificarPk(String(v).trim())) || 0).filter((v) => v > 0);
+}
+
+/** Lista com o pedido da rota primeiro; confere o limite (422) e se cada um é visível (404). Devolve null se respondeu. */
+async function listaVisivel(req, res, codigo, valor) {
+	const lista = [...new Set([codigo, ...outrosPedidos(valor)].filter((v) => v > 0))];
+	if (lista.length > faturarPedido.LIMITE_PEDIDOS) {
+		const msg = `Escolha até ${faturarPedido.LIMITE_PEDIDOS} pedidos por nota (foram ${lista.length}).`;
+		res.status(422).json({ message: msg, erros: [msg] });
 		return null;
 	}
-	return r;
+	for (const c of lista) {
+		const r = c ? await registroParaAcao(c) : null;
+		if (!r || !(await filiais.liberada(req, Number(r.filial))) || !(await podeVer(req, r))) {
+			res.status(404).json({ message: lista.length > 1 ? `Pedido ${c} não encontrado.` : 'Pedido não encontrado.' });
+			return null;
+		}
+	}
+	return lista;
 }
 
 module.exports.previa = async function (req, res) {
 	try {
 		if (!(await pode(PERMISSAO_FATURAR, req))) return semPermissao(res, 'faturar pedidos', PERMISSAO_FATURAR);
 		const codigo = codigoDe(req);
-		if (!(await pedidoVisivel(req, res, codigo))) return;
-		const dados = await faturarPedido.previa(codigo, { req, transacao: Number(req.query.transacao) || 0 });
-		if (!dados) return res.status(404).json({ message: 'Pedido não encontrado.' });
+		const lista = await listaVisivel(req, res, codigo, req.query.pedidos);
+		if (!lista) return;
+		const dados = await faturarPedido.previa(codigo, { req, transacao: Number(req.query.transacao) || 0, pedidos: lista.slice(1) });
+		if (!dados || dados.naoEncontrado) return res.status(404).json({ message: dados ? `Pedido ${dados.naoEncontrado} não encontrado.` : 'Pedido não encontrado.' });
 		dados.permissoes = { liberar_credito: await pode({ codigo: '017.21' }, req) };
 		res.json(dados);
 	} catch (erro) {
@@ -47,9 +66,12 @@ module.exports.faturar = async function (req, res) {
 	try {
 		if (!(await pode(PERMISSAO_FATURAR, req))) return semPermissao(res, 'faturar pedidos', PERMISSAO_FATURAR);
 		const codigo = codigoDe(req);
-		if (!(await pedidoVisivel(req, res, codigo))) return;
-		const r = await faturarPedido.faturar(codigo, req.body || {}, { req });
-		res.status(201).json({ message: `Pedido faturado na nota ${r.serie.nome}-${r.numero}.`, ...r });
+		const corpo = req.body || {};
+		const lista = await listaVisivel(req, res, codigo, corpo.pedidos);
+		if (!lista) return;
+		const r = await faturarPedido.faturar(lista.length > 1 ? lista : codigo, corpo, { req });
+		const message = lista.length > 1 ? `${lista.length} pedidos faturados na nota ${r.serie.nome}-${r.numero}.` : `Pedido faturado na nota ${r.serie.nome}-${r.numero}.`;
+		res.status(201).json({ message, ...r });
 	} catch (erro) {
 		if (erro instanceof faturarPedido.ErroFaturar) {
 			const corpo = { message: erro.message, erros: erro.erros, ...erro.extra };

@@ -32,7 +32,7 @@ async function parametros(tr) {
 }
 
 /** Dados do cliente que a conferência usa (só as consultas que os parâmetros pedem). */
-async function dadosCliente(p, { cliente, pedido }, tr) {
+async function dadosCliente(p, { cliente, pedido, pedidos = [] }, tr) {
 	const c = p.campos;
 	const [cli] = await b.consultar(`SELECT BLOQUEADO, ATIVO, DIAS_BLOQUEIO, LIMITE_CREDITO, REDE_GRUPO, ESTADO, FIS_JUR, CONSUMIDOR_FINAL, ATIV_EMPR,
 		IF(SERASA_ATUALIZADO > '1900-01-01', DATEDIFF(CURDATE(), SERASA_ATUALIZADO), NULL) AS DIAS_SERASA
@@ -89,18 +89,21 @@ async function dadosCliente(p, { cliente, pedido }, tr) {
 
 	if (credito && c.comparar_pedidos_abertos === 'S') {
 		// Com "Pedido atual" marcado, este pedido sai dos pedidos em aberto (o desktop o contava duas vezes)
-		const repl = { cliente, excluir: c.comparar_pedido_atual === 'S' ? num(pedido) : 0 };
+		// Com vários pedidos na mesma nota (etapa 3 do faturamento de saída), todos eles saem dos pedidos em aberto
+		const atual = c.comparar_pedido_atual === 'S';
+		const outros = atual ? (pedidos || []).map(num).filter(Boolean) : [];
+		const repl = { cliente, excluir: atual ? num(pedido) : 0, outros: outros.length ? outros : [0] };
 		const SINAL = "IF(o.TIPO = '5', -1, 1)";
 		const [o] = await b.consultar(`SELECT
-			(SELECT IFNULL(SUM(o.TOTAL_GERAL * ${SINAL}), 0) FROM ${b.PRI()}.cad_orca o WHERE o.SITUACAO = 'AI' AND o.CLIENTE = :cliente AND o.CODIGO <> :excluir) AS ai,
+			(SELECT IFNULL(SUM(o.TOTAL_GERAL * ${SINAL}), 0) FROM ${b.PRI()}.cad_orca o WHERE o.SITUACAO = 'AI' AND o.CLIENTE = :cliente AND o.CODIGO <> :excluir AND o.CODIGO NOT IN (:outros)) AS ai,
 			(SELECT IFNULL(SUM(((i.QUANTIDADE * i.UNITARIO) - i.DESCONTO) * ${SINAL}), 0) FROM ${b.PRI()}.pro_orca i INNER JOIN ${b.PRI()}.cad_orca o ON o.CODIGO = i.ORCAMENTO
-				WHERE o.SITUACAO = 'AP' AND i.APROVADO IN ('A', 'P') AND o.CLIENTE = :cliente AND o.CODIGO <> :excluir) AS ap_produtos,
+				WHERE o.SITUACAO = 'AP' AND i.APROVADO IN ('A', 'P') AND o.CLIENTE = :cliente AND o.CODIGO <> :excluir AND o.CODIGO NOT IN (:outros)) AS ap_produtos,
 			(SELECT IFNULL(SUM(((s.QUANTIDADE * s.UNITARIO) - s.DESCONTO) * ${SINAL}), 0) FROM ${b.PRI()}.ser_orca s INNER JOIN ${b.PRI()}.cad_orca o ON o.CODIGO = s.ORCAMENTO
-				WHERE o.SITUACAO = 'AP' AND s.APROVADO = 'A' AND o.CLIENTE = :cliente AND o.CODIGO <> :excluir) AS ap_servicos,
+				WHERE o.SITUACAO = 'AP' AND s.APROVADO = 'A' AND o.CLIENTE = :cliente AND o.CODIGO <> :excluir AND o.CODIGO NOT IN (:outros)) AS ap_servicos,
 			(SELECT IFNULL(SUM(((IF(i.QTDE_SEPARADA > (i.QUANTIDADE - i.QTDE_MOV), i.QTDE_SEPARADA, i.QUANTIDADE - i.QTDE_MOV) * i.UNITARIO) - i.DESCONTO) * ${SINAL}), 0) FROM ${b.PRI()}.pro_orca i
-				INNER JOIN ${b.PRI()}.cad_orca o ON o.CODIGO = i.ORCAMENTO WHERE o.SITUACAO = 'FP' AND i.APROVADO IN ('A', 'P') AND o.CLIENTE = :cliente AND o.CODIGO <> :excluir) AS fp_produtos,
+				INNER JOIN ${b.PRI()}.cad_orca o ON o.CODIGO = i.ORCAMENTO WHERE o.SITUACAO = 'FP' AND i.APROVADO IN ('A', 'P') AND o.CLIENTE = :cliente AND o.CODIGO <> :excluir AND o.CODIGO NOT IN (:outros)) AS fp_produtos,
 			(SELECT IFNULL(SUM((((s.QUANTIDADE - s.QTDE_MOV) * s.UNITARIO) - s.DESCONTO) * ${SINAL}), 0) FROM ${b.PRI()}.ser_orca s INNER JOIN ${b.PRI()}.cad_orca o ON o.CODIGO = s.ORCAMENTO
-				WHERE o.SITUACAO = 'FP' AND s.APROVADO = 'A' AND o.CLIENTE = :cliente AND o.CODIGO <> :excluir) AS fp_servicos`, repl, tr);
+				WHERE o.SITUACAO = 'FP' AND s.APROVADO = 'A' AND o.CLIENTE = :cliente AND o.CODIGO <> :excluir AND o.CODIGO NOT IN (:outros)) AS fp_servicos`, repl, tr);
 		d.pedidosAbertos = Math.round((num(o.ai) + num(o.ap_produtos) + num(o.ap_servicos) + num(o.fp_produtos) + num(o.fp_servicos)) * 100) / 100;
 	}
 
@@ -191,7 +194,7 @@ async function contextoExcecoes(dados, entrada, tr) {
 
 /**
  * Confere o bloqueio de venda ao faturar o pedido.
- * Entrada: { pedido, cliente, redeGrupo, centroCusto, empresa (filial), formaPagamento, vendedores: [códigos],
+ * Entrada: { pedido, pedidos? (vários na mesma nota), cliente, redeGrupo, centroCusto, empresa (filial), formaPagamento, vendedores: [códigos],
  *            itens: [{ produto, tabela, permuta }], total, descontoProdutosPct, descontoServicosPct,
  *            servicos (opcional): [códigos dos serviços aprovados] }
  * Devolve { bloqueado, motivos, aviso, excecao, permiteLiberacaoManual, recusado }:
@@ -213,7 +216,7 @@ async function conferirFaturamento(entrada, { transaction } = {}) {
 	const exibirMotivos = p.campos.exibir_motivos === 'S';
 
 	// 1. Cliente (BloqueiaVenda) e as exceções que liberam cada item (LiberaVenda)
-	const dados = await dadosCliente(p, { cliente, pedido: e.pedido }, tr);
+	const dados = await dadosCliente(p, { cliente, pedido: e.pedido, pedidos: e.pedidos }, tr);
 	const avaliacao = regras.avaliarCliente(p, dados, { total: e.total, descontoProdutosPct: e.descontoProdutosPct, descontoServicosPct: e.descontoServicosPct });
 	const etapa = regras.momento(p, avaliacao.bloqueado);
 	let barra = false;

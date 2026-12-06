@@ -195,7 +195,7 @@ describe('gravação', () => {
 		mock.tr.INTEGRACAO = 'O';
 		const e = await erroDe(corpo());
 		expect(e.status).toBe(422);
-		expect(e.erros.join(' ')).toMatch(/fature pelo pedido/);
+		expect(e.erros.join(' ')).toMatch(/fature pelos pedidos de venda.*marque os pedidos do cliente na grid e use Faturar/);
 	});
 
 	test('403 com a permissão que falta (tributos digitados sem 033.19)', async () => {

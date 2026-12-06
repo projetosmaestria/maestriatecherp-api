@@ -63,7 +63,7 @@ async function serie(codigo, t = null) {
 }
 
 async function seriesDaEmpresa(filial, t = null) {
-	return b.consultar(`SELECT CODIGO, NOME, SERIE, MODELO, NUM_AUTO, ULT_NF, REPETIR FROM ${b.PRI()}.series WHERE FILIAL = :filial ORDER BY NOME, CODIGO`, { filial }, t);
+	return b.consultar(`SELECT * FROM ${b.PRI()}.series WHERE FILIAL = :filial ORDER BY NOME, CODIGO`, { filial }, t);
 }
 
 async function empresa(filial, t = null) {
@@ -116,4 +116,53 @@ function itensAFaturar(d, tr) {
 	};
 }
 
-module.exports = { colunas, limparCache, carregar, itensAFaturar, transacao, serie, seriesDaEmpresa, empresa, parametros, cliente, pedido };
+/* ---- Vários pedidos numa nota (etapa 3, 06/12/2026): nomes para a janela e o que a nota pede a mais ---- */
+
+async function nomes(sql, codigos, t = null) {
+	const lista = [...new Set((codigos || []).map(num).filter(Boolean))];
+	if (!lista.length) return new Map();
+	const l = await b.consultar(sql, { lista }, t).catch(() => []);
+	return new Map(l.map((x) => [num(x.CODIGO), String(x.NOME || '').trim()]));
+}
+const nomesClientes = (codigos, t = null) => nomes(`SELECT CODIGO, NOME FROM ${b.PUB()}.cad_clie WHERE CODIGO IN (:lista)`, codigos, t);
+const nomesVendedores = (codigos, t = null) => nomes(`SELECT CODIGO, NOME FROM ${b.PUB()}.cad_vend WHERE CODIGO IN (:lista)`, codigos, t);
+const nomesFormas = (codigos, t = null) => nomes(`SELECT CODIGO, DESCRICAO AS NOME FROM ${b.PUB()}.cad_fpgt WHERE CODIGO IN (:lista)`, codigos, t);
+
+/** Formas de pagamento ativas (para escolher a da nota quando os pedidos têm formas diferentes). */
+async function formasAtivas(t = null) {
+	return b.consultar(`SELECT CODIGO, DESCRICAO, NUM_PARCELAS, INTERVALO, DIAS_ENTRADA FROM ${b.PUB()}.cad_fpgt
+		WHERE IFNULL(ATIVO, 'S') <> 'N' ORDER BY DESCRICAO LIMIT 500`, {}, t).catch(() => []);
+}
+
+/** Tipos de recebimento ativos da empresa. */
+async function tiposRecebimento(filial, t = null) {
+	return b.consultar(`SELECT CODIGO, NOME FROM ${b.FIN()}.tip_rece WHERE FILIAL = :filial AND IFNULL(ATIVO, 'S') <> 'N' ORDER BY NOME`, { filial }, t).catch(() => []);
+}
+
+async function forma(codigo, t = null) {
+	const [f] = num(codigo) ? await b.consultar(`SELECT * FROM ${b.PUB()}.cad_fpgt WHERE CODIGO = :codigo`, { codigo }, t) : [];
+	return f || null;
+}
+
+/** Tipo de recebimento padrão do cliente (0 quando o banco não tem a coluna ou o cliente não tem um). */
+async function tipoRecebimentoCliente(cliente, t = null) {
+	const [c] = await b.consultar(`SELECT TIPO_RECEBIMENTO_PADRAO_ID AS t FROM ${b.PUB()}.cad_clie WHERE CODIGO = :cliente`, { cliente }, t).catch(() => []);
+	return num(c && c.t);
+}
+
+/**
+ * O pedido tem parcelas de serviço separadas das de produto (SEPARAR_PARCELA_PRODUTO_SERVICO, parcela_servico_orcamento)?
+ * Com a transação que fatura produtos e serviços juntos (TOTAL_NF = 'A'), o desktop não fatura
+ * (TPedidoUtils.isPedidoParcelaValidoFaturamento, defeito do resultado ignorado não copiado — decisão 11 da etapa 3).
+ */
+async function parcelasSeparadas(p, t = null) {
+	if (String(p.SEPARAR_PARCELA_PRODUTO_SERVICO || '').toUpperCase() !== 'S') return false;
+	const [s] = await b.consultar(`SELECT COUNT(*) n FROM ${b.PRI()}.parcela_servico_orcamento WHERE ORCAMENTO_ID = :codigo AND VALOR > 0`, { codigo: num(p.CODIGO) }, t).catch(() => [{ n: 0 }]);
+	const [pr] = await b.consultar(`SELECT COUNT(*) n FROM ${b.PRI()}.par_orca WHERE ORCAMENTO = :codigo AND VALOR > 0`, { codigo: num(p.CODIGO) }, t).catch(() => [{ n: 0 }]);
+	return num(s && s.n) > 0 && num(pr && pr.n) > 0;
+}
+
+module.exports = {
+	colunas, limparCache, carregar, itensAFaturar, transacao, serie, seriesDaEmpresa, empresa, parametros, cliente, pedido,
+	nomesClientes, nomesVendedores, nomesFormas, formasAtivas, tiposRecebimento, forma, tipoRecebimentoCliente, parcelasSeparadas,
+};
