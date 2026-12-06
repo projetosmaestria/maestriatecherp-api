@@ -177,7 +177,7 @@ function prepararCadastro({ cheques, ativos = [], depositos = [], retroativo = '
 	falso.quando(/FROM pub\.cad_forn/, [{ CODIGO: 34 }]);
 	falso.quando(/FROM pub\.cad_clie/, [{ CODIGO: 7 }]);
 	falso.quando(/DESCONTAR_CHEQUE_RETROATIVO/, [{ v: retroativo }]);
-	falso.quando(/FROM fin\.cheques WHERE CODIGO IN \(:codigos\) FOR UPDATE/, lista);
+	falso.quando(/FROM fin\.cheques WHERE CODIGO IN \(:codigos\) ORDER BY CODIGO FOR UPDATE/, lista);
 	falso.quando(/FROM fin\.sai_desc\s+WHERE COD_CHEQUE IN \(:codigos\)[\s\S]*LOCK IN SHARE MODE/, ativos);
 	falso.quando(/FROM fin\.depos_cheques WHERE CHEQUE IN \(:codigos\) LOCK IN SHARE MODE/, depositos);
 	falso.quando(/FROM fin\.cheques ch WHERE ch\.CODIGO IN \(:codigos\) AND/, lista.map((c) => ({ codigo: c.codigo })));
@@ -212,8 +212,10 @@ describe('gravação: conferência e marcação', () => {
 		prepararCadastro({ ativos: [{ cheque: 102, desconto: 9 }] });
 		await expect(gravacao.conferir('T', DADOS, ACESSO)).rejects.toMatchObject({ status: 409, detalhes: expect.arrayContaining(['Cheque nº 000102: já está no desconto 9.']) });
 		const sqls = falso.consultar.mock.calls.map((c) => c[0]);
-		expect(sqls.some((s) => /FROM fin\.cheques WHERE CODIGO IN \(:codigos\) FOR UPDATE/.test(s))).toBe(true);
+		expect(sqls.some((s) => /FROM fin\.cheques WHERE CODIGO IN \(:codigos\) ORDER BY CODIGO FOR UPDATE/.test(s))).toBe(true);
 		expect(sqls.some((s) => /FROM fin\.sai_desc[\s\S]*LOCK IN SHARE MODE/.test(s))).toBe(true);
+		// Ordem das travas: sai_desc antes de cheques (a mesma do efetuar e do cancelamento)
+		expect(sqls.findIndex((s) => /FROM fin\.sai_desc[\s\S]*LOCK IN SHARE MODE/.test(s))).toBeLessThan(sqls.findIndex((s) => /FROM fin\.cheques WHERE CODIGO IN \(:codigos\) ORDER BY CODIGO FOR UPDATE/.test(s)));
 	});
 
 	test('parâmetro de data retroativa desligado: vencimento até a data do desconto → 422', async () => {
@@ -297,5 +299,228 @@ describe('cálculo', () => {
 		// (1000 × 31 + 200 × 12) ÷ 1200 = 27,83 dias
 		expect(t.prazo_medio).toBe(27.83);
 		expect(t.taxa_mensal).toBeCloseTo((35 / 1200) / 27.83 * 30 * 100, 3);
+	});
+});
+
+/*
+ * Efetuar, estornar e cancelar com valores: extrato em memória (baixa.conta, pagamentos gerados e comissão simulados)
+ * para conferir que o saldo da conta fecha em todos os caminhos.
+ */
+describe('saldo da conta: efetuar, estornar e cancelar com valores', () => {
+	const baixa = require('../../services/financeiro/baixa');
+	const efetivacao = require('../../services/financeiro/desconto_cheque/efetivacao');
+	const cancelamento = require('../../services/financeiro/desconto_cheque/cancelamento');
+	const gCheque = require('../../services/financeiro/cheque_recebido/gravacao');
+	const ocorrencias = require('../../services/financeiro/cheque_recebido/ocorrencias');
+	const caixa = require('../../services/financeiro/caixa_balcao');
+	let extrato;
+	let proximo;
+	let pagamentos;
+	const saldo = () => b.r2([...extrato.values()].reduce((s, l) => s + (l.tipo === 'C' ? l.valor : -l.valor), 0));
+	const espioes = [];
+	const espiar = (obj, nome, fn) => espioes.push(jest.spyOn(obj, nome).mockImplementation(fn));
+
+	beforeEach(() => {
+		extrato = new Map();
+		proximo = 1;
+		pagamentos = new Map();
+		espiar(baixa.conta, 'lancar', async (t, l) => { const id = proximo++; extrato.set(id, { ...l, id }); return id; });
+		espiar(baixa.conta, 'excluir', async (t, id) => { const l = extrato.get(id); extrato.delete(id); return l || null; });
+		espiar(baixa.conta, 'ler', async (t, id) => (extrato.has(id) ? { ...extrato.get(id), conciliado: 'N' } : null));
+		espiar(baixa, 'gerarPagamentoBaixado', async (t, logs, p) => {
+			const id = proximo++;
+			extrato.set(id, { conta: p.conta, tipo: 'D', valor: p.valor, id });
+			pagamentos.set(900 + id, id);
+			logs.push(['1', `PAGAMENTO ${900 + id}`]);
+			return 900 + id;
+		});
+		espiar(baixa, 'excluirPagamentoGerado', async (t, codigo) => { extrato.delete(pagamentos.get(codigo)); pagamentos.delete(codigo); });
+		espiar(baixa.titulo, 'vinculosConta', async (t, tipo, codigo) => (pagamentos.has(codigo) ? [{ lancamento: pagamentos.get(codigo) }] : []));
+		espiar(baixa.comissao, 'liberarNoRepasse', async () => {});
+		espiar(baixa.comissao, 'bloquearNoEstornoRepasse', async () => {});
+		espiar(chequeConsulta, 'conta', async (codigo) => ({ codigo, nome: 'Bradesco', tipo: 'B' }));
+		espiar(chequeConsulta, 'ler', async (codigo) => ({ codigo, numero: String(codigo), situacao: 'C' }));
+		espiar(caixa, 'planoValido', async (t, plano) => ({ codigo: Number(plano) }));
+		espiar(ocorrencias, 'gerarSubstitutos', async () => ({}));
+	});
+	afterEach(() => { while (espioes.length) espioes.pop().mockRestore(); });
+
+	const cheques = () => [
+		{ codigo: 1, numero: '000001', situacao: 'T', valor: 1000, valor_juros: 20, vencimento: '2027-01-05', cancelado: false, chave_mvto: 0, lancamento: null },
+		{ codigo: 2, numero: '000002', situacao: 'T', valor: 500, valor_juros: 10, vencimento: '2027-01-05', cancelado: false, chave_mvto: 0, lancamento: null },
+	];
+	const aberto = (x = {}) => ({
+		codigo: 3, situacao: 'A', filial: 1, data_desconto: '2026-12-05', conta: 8, conta_nome: 'Bradesco', conta_tipo: 'B', plano_dinheiro: 42,
+		plano_dinheiro_nome: 'Plano', plano_juros: 37, plano_iof: 36, plano_tarifas: 36, centro: 3, fornecedor: 34, cliente: 7, historico: 'Desconto',
+		iof: 5, tarifas: 10, entradas: [], pagamentos: [], movimento: null, movimento_id: 0,
+		acoes: { efetuar: { pode: true }, estornar: { pode: true } }, cheques_lista: cheques(), ...x,
+	});
+	/** Desconto como consulta.ler devolveria depois de efetuar (créditos por cheque ou crédito único). */
+	function efetuado(d, ef, chaves = {}) {
+		const lista = d.cheques_lista.map((c) => {
+			const chave = chaves[c.codigo] ?? (ef.lancamentos.find((l) => l.cheque === c.codigo) || {}).lancamento ?? 0;
+			return { ...c, chave_mvto: chave, lancamento: chave && extrato.has(chave) ? { id: chave, conciliado: false } : null };
+		});
+		const pg = Object.entries(ef.pagamentos).filter(([, v]) => v).map(([tipo, codigo]) => ({ tipo: tipo.toUpperCase(), codigo, existe: true }));
+		return {
+			...d, situacao: 'D', cheques_lista: lista, pagamentos: pg, movimento_id: ef.movimento, movimento: ef.movimento && extrato.has(ef.movimento) ? { id: ef.movimento } : null,
+			entradas: d.entradas.map((e, i) => ({ ...e, cheque: (ef.cheques_criados[i] || {}).codigo || 0, cheque_existe: true })),
+		};
+	}
+
+	test('crédito por cheque: efetuar lança 1.500 − 45 de encargos e o estorno volta ao saldo inicial', async () => {
+		const d = aberto();
+		const ef = await efetivacao.efetuar('T', d, ACESSO);
+		expect(ef.lancamentos.map((l) => l.valor)).toEqual([1000, 500]);
+		expect(saldo()).toBe(1455); // 1.500 − juros 30 − IOF 5 − tarifas 10
+		expect(falso.gravados(/UPDATE fin\.cheques SET CHAVE_MVTO = :id/).map((g) => g.repl)).toEqual([{ id: 1, c: 1 }, { id: 2, c: 2 }]);
+		await efetivacao.estornar('T', efetuado(d, ef));
+		expect(saldo()).toBe(0);
+		expect(extrato.size).toBe(0);
+	});
+
+	test('crédito único (cheques de entrada): crédito de 1.500 − 300 e o estorno volta ao saldo inicial', async () => {
+		const d = aberto({ entradas: [{ id: 70, numero: '777', banco: '001', agencia: '1', conta: '2', valor: 300, vencimento: '2027-02-01', emitente: 'X' }] });
+		const ef = await efetivacao.efetuar('T', d, ACESSO);
+		expect(ef.lancamentos).toEqual([{ cheque: 0, numero: '', lancamento: 1, valor: 1200 }]);
+		expect(ef.cheques_criados).toHaveLength(1);
+		expect(saldo()).toBe(1155);
+		await efetivacao.estornar('T', efetuado(d, ef));
+		expect(saldo()).toBe(0);
+		expect(falso.gravados(/DELETE FROM fin\.cheques WHERE CODIGO IN \(:criados\)/)).toHaveLength(1);
+	});
+
+	test('desconto antigo (crédito por cheque sem CHAVE_MVTO): débito de estorno de cada cheque', async () => {
+		extrato.set(99, { tipo: 'C', valor: 1500, id: 99 }); // crédito antigo, não ligado aos cheques
+		proximo = 100;
+		const d = efetuado(aberto({ iof: 0, tarifas: 0 }), { lancamentos: [], pagamentos: {}, movimento: 0, cheques_criados: [] }, { 1: 0, 2: 0 });
+		const ef = await efetivacao.estornar('T', d);
+		expect(ef.debitos.map((x) => x.valor)).toEqual([1000, 500]);
+		expect(saldo()).toBe(0);
+	});
+
+	test('CHAVE_MVTO apontando para lançamento excluído fora do desconto → 409 com o cheque, sem débito de estorno', async () => {
+		const d = efetuado(aberto({ iof: 0, tarifas: 0 }), { lancamentos: [], pagamentos: {}, movimento: 0, cheques_criados: [] }, { 1: 555, 2: 0 });
+		await expect(efetivacao.estornar('T', d)).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/nº 000001 \(lançamento 555\) foi excluído da conta fora do desconto/) });
+		expect(baixa.conta.lancar).not.toHaveBeenCalled();
+	});
+
+	test('crédito único: um lançamento ligado ao cheque (crédito avulso de estorno de cancelamento) não é excluído', async () => {
+		extrato.set(10, { tipo: 'C', valor: 1200, id: 10 });
+		extrato.set(11, { tipo: 'D', valor: 1000, id: 11 }); // débito do cancelamento
+		extrato.set(12, { tipo: 'C', valor: 1000, id: 12 }); // crédito do estorno do cancelamento (gravado no cheque por engano)
+		const d = efetuado(aberto({ iof: 0, tarifas: 0, entradas: [{ id: 70, numero: '777', valor: 300 }] }),
+			{ lancamentos: [], pagamentos: {}, movimento: 10, cheques_criados: [{ codigo: 13 }] }, { 1: 12, 2: 0 });
+		await efetivacao.estornar('T', d);
+		expect(extrato.has(12)).toBe(true);
+		expect(saldo()).toBe(0);
+	});
+
+	/** Banco falso do cancelamento: desconto efetuado `d`, linha do sai_desc e o cheque 1. */
+	function prepararCancelamento(d, { dataCancel = null, movimentoPosterior = {} } = {}) {
+		falso.quando(/SELECT S\.COD_DESC AS desconto FROM fin\.sai_desc S/, [{ desconto: d.codigo }]);
+		falso.quando(/FROM fin\.desc_cheques D WHERE D\.CODIGO = :d/, [{
+			codigo: d.codigo, situacao: 'D', filial: d.filial, conta: d.conta, plano_dinheiro: d.plano_dinheiro, plano_juros: d.plano_juros, movimento: d.movimento_id,
+			centro: d.centro, fornecedor: d.fornecedor, historico: d.historico, data_desconto: d.data_desconto, data_efetivacao: d.data_desconto,
+		}]);
+		falso.quando(/FROM fin\.ct_mvto WHERE CODIGO = :c/, [{ nome: 'Bradesco', agencia: '1', numero: '2' }]);
+		falso.quando(/FROM fin\.sai_desc WHERE COD_DESC = :d AND COD_CHEQUE = :c/, () => [{ id: 50, juros: 20, data_cancel: dataCancel }]);
+		falso.quando(/FROM pri\.centro_custo/, [{ CODIGO: 3 }]);
+		falso.quando(/FROM pub\.cad_forn/, [{ CODIGO: 34, nome: 'Banco' }]);
+		falso.quando(/DATA_ULT_DEVOL > '1900-01-01', DATA_ULT_DEVOL/, [{ devolucao: movimentoPosterior.devolucao || dataCancel }]);
+		falso.quando(/FROM fin\.sai_desc WHERE COD_CHEQUE = :c AND CODIGO > :id/, movimentoPosterior.desconto ? [{ desconto: movimentoPosterior.desconto }] : []);
+		falso.quando(/FROM fin\.depos_cheques X JOIN fin\.depositos D/, movimentoPosterior.deposito ? [{ deposito: movimentoPosterior.deposito }] : []);
+	}
+	const chequeDescontado = (x = {}) => ({ codigo: 1, numero: '000001', valor: 1000, situacao: 'T', acoes: { cancelar_desconto: { pode: true }, estornar_cancelamento: { pode: true } },
+		desconto: { codigo: 3 }, desconto_cancelado: { codigo: 3 }, cod_desc_juros: 0, ...x });
+	const CANCELAR = { data: '2026-12-06', conta: 8, plano: 42, juros: 12.5, plano_juros: 37, centro: 3, historico: 'Devolvido', alinea: 11, recebimento: null, pagamento: null };
+
+	test.each([
+		['crédito por cheque', []],
+		['crédito único (cheques de entrada)', [{ id: 70, numero: '777', banco: '001', agencia: '1', conta: '2', valor: 300, vencimento: '2027-02-01', emitente: 'X' }]],
+	])('%s: efetuar → cancelar → estornar o cancelamento → estornar o desconto fecha o saldo', async (_nome, entradas) => {
+		const d = aberto({ entradas });
+		const ef = await efetivacao.efetuar('T', d, ACESSO);
+		const depoisDeEfetuar = saldo();
+		prepararCancelamento(efetuado(d, ef));
+		const espiaoCheque = jest.spyOn(gCheque, 'exigirCheque').mockResolvedValue(chequeDescontado());
+		espioes.push(espiaoCheque);
+		const canc = await cancelamento.cancelar(1, CANCELAR, ACESSO);
+		expect(saldo()).toBe(b.r2(depoisDeEfetuar - 1000 - 12.5));
+		expect(canc.efeitos.logs.length).toBeGreaterThan(0);
+
+		falso.limpar();
+		falso.executar.mockImplementation(async (sql, repl) => { falso.estado.gravacoes.push({ sql, repl: repl || {} }); return 1; });
+		prepararCancelamento(efetuado(d, ef), { dataCancel: '2026-12-06' });
+		espiaoCheque.mockResolvedValue(chequeDescontado({ situacao: 'C', cod_desc_juros: canc.efeitos.juros.pagamento }));
+		const est = await cancelamento.estornarCancelamento(1, { data: '2026-12-06' }, ACESSO);
+		expect(saldo()).toBe(depoisDeEfetuar);
+		const [volta] = falso.gravados(/UPDATE fin\.cheques SET SITUACAO = 'T'/);
+		// Crédito único: o crédito novo fica avulso (CHAVE_MVTO 0); por cheque: fica no cheque
+		expect(volta.repl.mv).toBe(entradas.length ? 0 : est.efeitos.credito.lancamento);
+
+		await efetivacao.estornar('T', efetuado(d, ef, { 1: volta.repl.mv }));
+		expect(saldo()).toBe(0);
+	});
+
+	test('cancelar com conta diferente da conta do desconto → 422', async () => {
+		const d = efetuado(aberto(), { lancamentos: [], pagamentos: {}, movimento: 0, cheques_criados: [] });
+		prepararCancelamento(d);
+		espioes.push(jest.spyOn(gCheque, 'exigirCheque').mockResolvedValue(chequeDescontado()));
+		await expect(cancelamento.cancelar(1, { ...CANCELAR, conta: 4 }, ACESSO))
+			.rejects.toMatchObject({ status: 422, detalhes: expect.arrayContaining([expect.stringMatching(/sai da conta do desconto/)]) });
+		expect(extrato.size).toBe(0);
+	});
+
+	test('cancelar ou estornar o cancelamento de desconto de empresa não liberada → 404', async () => {
+		const d = efetuado(aberto({ filial: 2 }), { lancamentos: [], pagamentos: {}, movimento: 0, cheques_criados: [] });
+		prepararCancelamento(d, { dataCancel: '2026-12-06' });
+		espioes.push(jest.spyOn(gCheque, 'exigirCheque').mockResolvedValue(chequeDescontado()));
+		await expect(cancelamento.cancelar(1, CANCELAR, ACESSO)).rejects.toMatchObject({ status: 404 });
+		await expect(cancelamento.estornarCancelamento(1, {}, ACESSO)).rejects.toMatchObject({ status: 404 });
+	});
+
+	test.each([
+		['nova devolução depois do cancelamento', { devolucao: '2026-12-05' }, /outra devolução/],
+		['outro desconto depois do cancelamento', { desconto: 8 }, /entrou no desconto 8/],
+		['depósito depois do cancelamento', { deposito: 5 }, /entrou no depósito 5/],
+	])('estorno do cancelamento recusado: %s → 409', async (_nome, movimentoPosterior, mensagem) => {
+		const d = efetuado(aberto(), { lancamentos: [], pagamentos: {}, movimento: 0, cheques_criados: [] });
+		prepararCancelamento(d, { dataCancel: '2026-12-03', movimentoPosterior });
+		espioes.push(jest.spyOn(gCheque, 'exigirCheque').mockResolvedValue(chequeDescontado({ situacao: 'C' })));
+		await expect(cancelamento.estornarCancelamento(1, { data: '2026-12-06' }, ACESSO)).rejects.toMatchObject({ status: 409, message: expect.stringMatching(mensagem) });
+		expect(extrato.size).toBe(0);
+	});
+
+	test('estorno do cancelamento com data anterior ao cancelamento → 422', async () => {
+		const d = efetuado(aberto(), { lancamentos: [], pagamentos: {}, movimento: 0, cheques_criados: [] });
+		prepararCancelamento(d, { dataCancel: '2026-12-06' });
+		espioes.push(jest.spyOn(gCheque, 'exigirCheque').mockResolvedValue(chequeDescontado({ situacao: 'C' })));
+		await expect(cancelamento.estornarCancelamento(1, { data: '2026-12-05' }, ACESSO)).rejects.toMatchObject({ status: 422, message: expect.stringMatching(/anterior ao cancelamento/) });
+	});
+
+	test('efetuar com a conta do desconto inativa ou não liberada → 422', async () => {
+		chequeConsulta.conta.mockResolvedValue(null);
+		await expect(efetivacao.efetuar('T', aberto(), ACESSO)).rejects.toMatchObject({ status: 422, message: expect.stringMatching(/não está mais ativa/) });
+		expect(extrato.size).toBe(0);
+	});
+});
+
+describe('concorrência', () => {
+	test('deadlock do MySQL vira 409 "outro usuário gravou ao mesmo tempo"', async () => {
+		const deadlock = Object.assign(new Error('Deadlock found'), { parent: { code: 'ER_LOCK_DEADLOCK', errno: 1213 } });
+		expect(servico.ehConcorrencia(deadlock)).toBe(true);
+		expect(servico.ehConcorrencia(new Error('outro'))).toBe(false);
+		const gravar = jest.spyOn(gravacao, 'excluir').mockRejectedValue(deadlock);
+		await expect(jest.requireActual('../../services/financeiro/desconto_cheque').excluir([3], ACESSO)).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/ao mesmo tempo/) });
+		gravar.mockRestore();
+	});
+
+	test('excluir: lista em ordem crescente e 404 para desconto inexistente ou de empresa não liberada (nada excluído)', async () => {
+		const ler = jest.spyOn(consulta, 'ler').mockImplementation(async (codigo) => (codigo === 9 ? null : { codigo, acoes: { excluir: { pode: true } }, cheques_lista: [] }));
+		await expect(gravacao.excluir('T', [9, 2], ACESSO)).rejects.toMatchObject({ status: 404 });
+		expect(ler.mock.calls.map((c) => c[0])).toEqual([2, 9]);
+		expect(falso.gravados(/DELETE FROM fin\.desc_cheques/)).toHaveLength(0);
+		ler.mockRestore();
 	});
 });

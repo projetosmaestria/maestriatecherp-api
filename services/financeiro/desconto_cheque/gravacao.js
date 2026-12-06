@@ -86,11 +86,12 @@ async function conferir(t, corpo, acesso, { desconto = 0 } = {}) {
 		const codigos = d.cheques.map((x) => x.codigo);
 		// Leituras atuais: os cheques com FOR UPDATE (trava e situação/valor de agora) e os vínculos com LOCK IN SHARE MODE;
 		// dois descontos gravados ao mesmo tempo com o mesmo cheque: o segundo espera a trava e lê o cheque já descontado
-		const atuais = await b.consultar(`SELECT CODIGO AS codigo, TRIM(NUM_CHEQUE) AS numero, SITUACAO AS situacao, VALOR AS valor, FILIAL_DEPOSITO AS filial,
-				DATE_FORMAT(IF(VENCIMENTO > '1900-01-01', VENCIMENTO, NULL), '%Y-%m-%d') AS vencimento
-			FROM ${b.FIN()}.cheques WHERE CODIGO IN (:codigos) FOR UPDATE`, { codigos }, t);
+		// Ordem das travas igual à do efetuar e do cancelamento: sai_desc antes de cheques
 		const ativos = await b.consultar(`SELECT COD_CHEQUE AS cheque, COD_DESC AS desconto FROM ${b.FIN()}.sai_desc
 			WHERE COD_CHEQUE IN (:codigos) AND ${SEM_DATA('DATA_CANCEL')} LOCK IN SHARE MODE`, { codigos }, t);
+		const atuais = await b.consultar(`SELECT CODIGO AS codigo, TRIM(NUM_CHEQUE) AS numero, SITUACAO AS situacao, VALOR AS valor, FILIAL_DEPOSITO AS filial,
+				DATE_FORMAT(IF(VENCIMENTO > '1900-01-01', VENCIMENTO, NULL), '%Y-%m-%d') AS vencimento
+			FROM ${b.FIN()}.cheques WHERE CODIGO IN (:codigos) ORDER BY CODIGO FOR UPDATE`, { codigos }, t);
 		const depositos = await b.consultar(`SELECT CHEQUE AS cheque, DEPOSITO AS deposito FROM ${b.FIN()}.depos_cheques WHERE CHEQUE IN (:codigos) LOCK IN SHARE MODE`,
 			{ codigos }, t);
 		const visiveis = await b.consultar(`SELECT ch.CODIGO AS codigo FROM ${b.FIN()}.cheques ch WHERE ch.CODIGO IN (:codigos) AND ${chequesConsulta.empresasVisiveis(acesso)}`,
@@ -256,16 +257,20 @@ async function alterar(t, codigo, corpo, acesso) {
 
 /** Excluir (tudo ou nada; só abertos): os cheques voltam para a carteira. Devolve os descontos excluídos. */
 async function excluir(t, codigos, acesso) {
-	const lista = [...new Set(codigos.map(n).filter((x) => x > 0))];
+	// Em ordem crescente: duas exclusões ao mesmo tempo travam os descontos na mesma ordem (sem deadlock)
+	const lista = [...new Set(codigos.map(n).filter((x) => x > 0))].sort((x, y) => x - y);
 	if (!lista.length) throw erro(422, 'Escolha ao menos um desconto.');
 	const descontos = [];
 	const recusados = [];
+	const naoEncontrados = [];
 	for (const codigo of lista) {
 		const d = await consulta.ler(codigo, acesso, { t, travar: true });
-		if (!d) recusados.push(`Desconto ${codigo}: não encontrado.`);
+		if (!d) naoEncontrados.push(codigo);
 		else if (!d.acoes.excluir.pode) recusados.push(`Desconto ${d.codigo}: ${d.acoes.excluir.motivo}`);
 		else descontos.push(d);
 	}
+	// Inexistente ou de empresa não liberada ao usuário: 404 (nada é excluído)
+	if (naoEncontrados.length) throw erro(404, `Desconto de cheques ${naoEncontrados.join(', ')} não encontrado: nenhum foi excluído.`);
 	if (recusados.length) {
 		throw erro(409, lista.length === 1 ? recusados[0].replace(/^Desconto [^:]+: /, '')
 			: `${recusados.length} desconto(s) não podem ser excluídos, então nenhum foi excluído: ${recusados.join(' ')}`, recusados);

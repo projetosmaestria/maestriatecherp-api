@@ -20,11 +20,26 @@ const cancelamento = require('./cancelamento');
 
 const reler = (t, codigo, acesso) => consulta.ler(codigo, acesso, { t });
 
+/**
+ * Deadlock ou espera de trava esgotada no MySQL (dois usuários gravando os mesmos cheques ao mesmo tempo): a transação
+ * já foi desfeita; responde 409 para a tela pedir que grave de novo.
+ */
+const CODIGOS_CONCORRENCIA = new Set(['ER_LOCK_DEADLOCK', 'ER_LOCK_WAIT_TIMEOUT']);
+const ehConcorrencia = (e) => !!e && [e, e.parent, e.original].some((x) => x && (CODIGOS_CONCORRENCIA.has(x.code) || [1213, 1205].includes(Number(x.errno))));
+const semDeadlock = (rotina) => async (...args) => {
+	try {
+		return await rotina(...args);
+	} catch (e) {
+		if (ehConcorrencia(e)) throw new b.ErroBaixa(409, 'Outro usuário gravou estes cheques ao mesmo tempo: nada foi gravado. Atualize a tela e tente de novo.');
+		throw e;
+	}
+};
+
 /** Novo desconto; com `efetuar`, efetua na mesma transação. Devolve { depois, efeitos }. */
 async function novo(corpo, acesso, { efetuar = false } = {}) {
 	const rotina = () => b.emTransacao(null, async (t) => {
 		const { codigo, efeitos } = await gravacao.incluir(t, corpo, acesso);
-		if (efetuar) Object.assign(efeitos, await efetivacao.efetuar(t, await gravacao.exigirDesconto(t, codigo, acesso)));
+		if (efetuar) Object.assign(efeitos, await efetivacao.efetuar(t, await gravacao.exigirDesconto(t, codigo, acesso), acesso));
 		return { depois: await reler(t, codigo, acesso), efeitos };
 	});
 	return efetuar ? b.comTravaCodBaixa(rotina) : rotina();
@@ -34,7 +49,7 @@ async function novo(corpo, acesso, { efetuar = false } = {}) {
 async function alterar(codigo, corpo, acesso, { efetuar = false } = {}) {
 	const rotina = () => b.emTransacao(null, async (t) => {
 		const { antes, efeitos } = await gravacao.alterar(t, codigo, corpo, acesso);
-		if (efetuar) Object.assign(efeitos, await efetivacao.efetuar(t, await gravacao.exigirDesconto(t, antes.codigo, acesso)));
+		if (efetuar) Object.assign(efeitos, await efetivacao.efetuar(t, await gravacao.exigirDesconto(t, antes.codigo, acesso), acesso));
 		return { antes, depois: await reler(t, antes.codigo, acesso), efeitos };
 	});
 	return efetuar ? b.comTravaCodBaixa(rotina) : rotina();
@@ -42,7 +57,7 @@ async function alterar(codigo, corpo, acesso, { efetuar = false } = {}) {
 
 const efetuar = (codigo, acesso) => b.comTravaCodBaixa(() => b.emTransacao(null, async (t) => {
 	const d = await gravacao.exigirDesconto(t, codigo, acesso);
-	const efeitos = await efetivacao.efetuar(t, d);
+	const efeitos = await efetivacao.efetuar(t, d, acesso);
 	return { antes: d, depois: await reler(t, d.codigo, acesso), efeitos };
 }));
 
@@ -57,6 +72,7 @@ const excluir = (codigos, acesso) => b.emTransacao(null, (t) => gravacao.excluir
 module.exports = {
 	calculo, catalogo,
 	listar: consulta.listar, ler: consulta.ler, chequesDisponiveis: consulta.chequesDisponiveis, relatorio: consulta.relatorio,
-	novo, alterar, efetuar, estornar, excluir,
-	previaCancelamento: cancelamento.previaCancelamento, cancelar: cancelamento.cancelar, estornarCancelamento: cancelamento.estornarCancelamento,
+	novo: semDeadlock(novo), alterar: semDeadlock(alterar), efetuar: semDeadlock(efetuar), estornar: semDeadlock(estornar), excluir: semDeadlock(excluir),
+	previaCancelamento: cancelamento.previaCancelamento, cancelar: semDeadlock(cancelamento.cancelar),
+	estornarCancelamento: semDeadlock(cancelamento.estornarCancelamento), ehConcorrencia,
 };

@@ -239,6 +239,15 @@ function resumoEfeitos(e) {
 	return partes.join('; ');
 }
 
+const LOG_DESCONTO = { tabela: 'desc_cheques', entidade: 'Desconto de cheques', rotulos: { cheque_cancelado: 'Cheque com o desconto cancelado' } };
+async function registrarNoDesconto(req, d, antes, depois, detalhe) {
+	const cancelado = (c) => (c && c.situacao !== 'T' ? `nº ${c.numero}${c.alinea ? ` (alínea ${c.alinea})` : ''}` : '');
+	await auditoria.registrar(req, {
+		...LOG_DESCONTO, registroId: d.codigo, acao: 'A', antes: { cheque_cancelado: cancelado(antes) }, depois: { cheque_cancelado: cancelado(depois) },
+		descricao: `cheque nº ${depois.numero} ${depois.situacao === 'T' ? 'com o cancelamento do desconto estornado' : 'com o desconto cancelado'}${detalhe ? `: ${detalhe}` : ''}`.slice(0, 200),
+	});
+}
+
 function ocorrencia(chave, rotina, verbo) {
 	return async function (req, res) {
 		if (!await permitido(req, res, chave)) return;
@@ -248,10 +257,13 @@ function ocorrencia(chave, rotina, verbo) {
 			// Empresa (busca em /empresa, que codifica o código), cliente e fornecedor chegam codificados com COD_HASHED
 			if (corpo.recebimento) dados.recebimento = { ...corpo.recebimento, cliente: codigoDe(corpo.recebimento.cliente), filial: codigoDe(corpo.recebimento.filial) };
 			if (corpo.pagamento) dados.pagamento = { ...corpo.pagamento, fornecedor: codigoDe(corpo.pagamento.fornecedor), filial: codigoDe(corpo.pagamento.filial) };
-			const { antes, depois, efeitos } = await rotina(codigoDe(req.params.id), dados, await acessoDe(req));
+			const { antes, depois, efeitos, desconto } = await rotina(codigoDe(req.params.id), dados, await acessoDe(req));
 			const detalhe = resumoEfeitos(efeitos);
 			await registrar(req, 'A', antes, depois, `${rotulo(depois)} ${verbo}${detalhe ? `: ${detalhe}` : ''}`);
-			res.json({ ...depois, efeitos, message: `Cheque nº ${depois.numero} ${verbo}${detalhe ? `: ${detalhe}` : ''}.` });
+			for (const [acao, texto] of efeitos.logs || []) await auditoria.logDesktop(req, acao, texto);
+			// Cancelamento e estorno do cancelamento também no histórico do desconto de cheques
+			if (desconto) await registrarNoDesconto(req, desconto, antes, depois, detalhe);
+			res.json({ ...depois, efeitos: { ...efeitos, logs: undefined }, message: `Cheque nº ${depois.numero} ${verbo}${detalhe ? `: ${detalhe}` : ''}.` });
 		} catch (erro) {
 			responderErro(res, erro, `registrar: cheque ${verbo}`);
 		}

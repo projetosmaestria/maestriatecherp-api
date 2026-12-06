@@ -93,6 +93,11 @@ const registrar = (req, acao, antes, depois, descricao) => auditoria.registrar(r
 	...LOG, registroId: (depois || antes).codigo, acao, antes: paraLog(antes), depois: paraLog(depois), descricao,
 });
 
+/** Logs do desktop (tabela log) dos pagamentos dos encargos gerados ao efetuar. */
+async function gravarLogs(req, efeitos) {
+	for (const [acao, texto] of (efeitos && efeitos.logs) || []) await auditoria.logDesktop(req, acao, texto);
+}
+
 /** Histórico de cada cheque que mudou com o desconto (aparece no histórico da tela do cheque). */
 async function registrarCheques(req, mudancas, texto) {
 	for (const m of mudancas) {
@@ -230,6 +235,7 @@ module.exports.create = async function (req, res) {
 		const { depois, efeitos } = await descontos.novo(corpoDe(req), await acessoDe(req), { efetuar });
 		const detalhe = resumoEfeitos(efeitos);
 		await registrar(req, 'I', null, depois, `${rotulo(depois)} cadastrado${efetuar ? ' e efetuado' : ''}${detalhe ? `: ${detalhe}` : ''}`);
+		await gravarLogs(req, efeitos);
 		await registrarCheques(req, mudancasCheques(null, depois), `incluído no desconto ${depois.codigo}${efetuar ? ' (efetuado)' : ''}`);
 		res.status(201).json({ ...comIds(depois), efeitos: { ...efeitos, logs: undefined }, message: `Desconto ${depois.codigo} gravado${efetuar ? ' e efetuado' : ' (aberto)'}: ${detalhe}.` });
 	} catch (erro) {
@@ -245,6 +251,7 @@ module.exports.update = async function (req, res) {
 		const { antes, depois, efeitos } = await descontos.alterar(codigoDe(req.params.id), corpoDe(req), await acessoDe(req), { efetuar });
 		const detalhe = resumoEfeitos(efeitos);
 		await registrar(req, 'A', antes, depois, `${rotulo(depois)}${efetuar ? ' (efetuado)' : ''}${detalhe ? `: ${detalhe}` : ''}`);
+		await gravarLogs(req, efeitos);
 		await registrarCheques(req, mudancasCheques(antes, depois), `no desconto ${depois.codigo} alterado`);
 		res.json({ ...comIds(depois), efeitos: { ...efeitos, logs: undefined }, message: `Desconto ${depois.codigo} alterado${efetuar ? ' e efetuado' : ''}${detalhe ? `: ${detalhe}` : ''}.` });
 	} catch (erro) {
@@ -259,6 +266,7 @@ function operacao(chave, rotina, verbo) {
 			const { antes, depois, efeitos } = await rotina(codigoDe(req.params.id), await acessoDe(req));
 			const detalhe = resumoEfeitos(efeitos);
 			await registrar(req, 'A', antes, depois, `${rotulo(depois)} ${verbo}${detalhe ? `: ${detalhe}` : ''}`);
+			await gravarLogs(req, efeitos);
 			await registrarCheques(req, mudancasCheques(antes, depois), `com o desconto ${depois.codigo} ${verbo}`);
 			res.json({ ...comIds(depois), efeitos: { ...efeitos, logs: undefined }, message: `Desconto ${depois.codigo} ${verbo}${detalhe ? `: ${detalhe}` : ''}.` });
 		} catch (erro) {

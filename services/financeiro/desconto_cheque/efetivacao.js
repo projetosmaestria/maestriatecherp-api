@@ -2,6 +2,7 @@ const b = require('../baixa/banco');
 const baixa = require('../baixa');
 const regrasCheque = require('../cheque_recebido/regras');
 const calc = require('./calculo');
+const chequesConsulta = require('../cheque_recebido/consulta');
 
 /*
  * Efetuar e estornar o desconto de cheques (btnEfetuarClick e EstornarSelec de DescCheques.pas), na transação e na trava
@@ -24,6 +25,9 @@ const calc = require('./calculo');
  *   usava sempre o dia de hoje); centro de custo do desconto nos encargos (o desktop mandava 0); saldo acertado pelo
  *   valor de cada lançamento; o estorno nunca apaga lançamento conciliado; a comissão segue o parâmetro nos dois
  *   ramos; crédito antigo sem CHAVE_MVTO recebe um débito de estorno.
+ * Crédito único: o estorno exclui só o MOVIMENTO (crédito avulso do estorno de um cancelamento fica, compensando o
+ *   débito do cancelamento). Crédito por cheque com CHAVE_MVTO apontando para lançamento que não existe mais (excluído
+ *   fora do desconto): 409, sem débito de estorno.
  */
 
 const n = (v) => Number(v) || 0;
@@ -35,11 +39,14 @@ async function tipoPagamento(t, filial) {
 }
 
 /** Efetua o desconto `d` (lido com trava). Devolve os efeitos (lançamentos, cheques criados e pagamentos). */
-async function efetuar(t, d) {
+async function efetuar(t, d, acesso) {
 	if (!d.acoes.efetuar.pode) throw erro(409, d.acoes.efetuar.motivo);
 	const hoje = b.agora().data;
 	if (d.data_desconto > hoje) throw erro(422, `A data do desconto (${b.dataBr(d.data_desconto)}) é futura: altere a data ou efetue o desconto no dia.`);
 	if (String(d.conta_tipo || '').toUpperCase() === 'C') throw erro(409, 'A conta do desconto é do tipo caixa: altere o desconto e escolha uma conta de banco.');
+	if (acesso && !(await chequesConsulta.conta(d.conta, acesso, { caixa: false, t }))) {
+		throw erro(422, `A conta do desconto (${d.conta} - ${d.conta_nome || ''}) não está mais ativa ou não está liberada para você: altere o desconto antes de efetuar.`);
+	}
 	if (!(d.plano_dinheiro > 0) || !d.plano_dinheiro_nome) throw erro(422, 'O desconto está sem um plano financeiro do dinheiro válido: altere o desconto antes de efetuar.');
 	const ativos = d.cheques_lista.filter((c) => !c.cancelado);
 	const fora = ativos.filter((c) => c.situacao !== 'T');
@@ -129,16 +136,25 @@ async function estornar(t, d) {
 	}
 	await b.executar(`UPDATE ${b.FIN()}.ent_desc SET COD_CHEQUE = 0 WHERE COD_DESC = :d`, { d: d.codigo }, t);
 	// Crédito único (com cheques de entrada) ou um por cheque
+	if (d.movimento_id && !d.movimento) {
+		throw erro(409, `O crédito único deste desconto (lançamento ${d.movimento_id}) foi excluído da conta fora do desconto: o desconto não pode ser estornado. Confira o extrato da conta.`);
+	}
 	if (d.movimento) {
 		const mv = await baixa.conta.excluir(t, d.movimento.id);
 		if (mv) efeitos.estornados.push({ cheque: 0, lancamento: mv.id, valor: b.r2(mv.valor) });
 	}
 	const ativos = d.cheques_lista.filter((c) => !c.cancelado);
+	// Chave órfã (lançamento excluído fora do desconto): nada é desfeito
+	const orfaos = d.movimento_id ? [] : ativos.filter((c) => !c.lancamento && n(c.chave_mvto) > 0);
+	if (orfaos.length) {
+		throw erro(409, `O lançamento do desconto do cheque nº ${orfaos.map((c) => `${c.numero} (lançamento ${c.chave_mvto})`).join(', ')} foi excluído da conta fora do desconto: o desconto não pode ser estornado. Confira o extrato da conta.`);
+	}
 	for (const c of ativos) {
+		if (d.movimento_id) continue; // crédito único já excluído acima; créditos avulsos de estornos de cancelamento ficam
 		if (c.lancamento) {
 			const mv = await baixa.conta.excluir(t, c.lancamento.id);
 			if (mv) efeitos.estornados.push({ cheque: c.codigo, numero: c.numero, lancamento: mv.id, valor: b.r2(mv.valor) });
-		} else if (!d.movimento_id && !d.entradas.length) {
+		} else if (n(c.chave_mvto) === 0 && !d.entradas.length) {
 			// Crédito do cheque sem o lançamento guardado (desconto antigo): débito de estorno, como nas duplicatas
 			const id = await baixa.conta.lancar(t, {
 				conta: d.conta, tipo: 'D', valor: c.valor, plano: d.plano_dinheiro, centro: d.centro, data: b.agora().data,

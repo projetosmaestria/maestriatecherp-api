@@ -16,11 +16,18 @@ const consulta = require('./consulta');
  *     cobrados pelo banco viram um título a pagar já pago ao fornecedor do desconto (cheques.COD_DESC_JUROS) e a
  *     devolução é registrada (alínea, data e, quando escolhidos, os títulos substitutos; com recebimento substituto o
  *     cheque fica "Substituído"). Tudo na data informada.
+ *     O débito sai sempre da conta do desconto (o lançamento do débito não fica guardado no cheque, então o estorno só
+ *     sabe compensar nessa conta): outra conta é recusada com 422.
  *   Estornar cancelamento de desconto (CHEQUES.pas): o cheque volta a "Descontado" no mesmo desconto, com um crédito
- *     novo na conta do desconto guardado em CHAVE_MVTO (um estorno posterior do desconto o encontra), o pagamento dos
- *     juros do cancelamento é excluído (o desktop lançava um crédito e deixava o pagamento) e a alínea e a data da
- *     devolução são limpas. Recusa (409) cheque com título substituto: "Desfazer substituição" antes.
- * Ordem das travas: desconto → cheque → conta.
+ *     novo na conta do desconto (data igual ou posterior à do cancelamento), o pagamento dos juros do cancelamento é
+ *     excluído (o desktop lançava um crédito e deixava o pagamento) e a alínea e a data da devolução são limpas.
+ *     Desconto com crédito por cheque: o crédito novo fica em CHAVE_MVTO (o estorno do desconto o exclui no lugar do
+ *     crédito original, já compensado pelo débito do cancelamento). Desconto com crédito único (MOVIMENTO): o crédito
+ *     novo fica avulso, compensando o débito do cancelamento, e o estorno do desconto exclui só o crédito único.
+ *     Recusa (409) cheque com título substituto ("Desfazer substituição" antes) e cheque movimentado depois do
+ *     cancelamento (nova devolução, depósito ou outro desconto).
+ * Ordem das travas: desconto → sai_desc → cheque → conta.
+ * Empresa do desconto não liberada ao usuário: 404.
  */
 
 const n = (v) => Number(v) || 0;
@@ -35,12 +42,12 @@ async function descontoDoCheque(t, codigoCheque, acesso, { cancelado = false } =
 		{ c: n(codigoCheque) }, t);
 	if (!s) return null;
 	const [d] = await b.consultar(`SELECT D.CODIGO AS codigo, D.SITUACAO AS situacao, D.FILIAL AS filial, D.CONTA AS conta, D.CONTA_ENTRADA AS plano_dinheiro,
-			D.CONTA_JUROS AS plano_juros, IFNULL(D.LIG_ID_CENTROCUSTO, 0) AS centro, IFNULL(D.FORNECEDOR, 0) AS fornecedor, TRIM(D.HISTORICO) AS historico,
+			D.CONTA_JUROS AS plano_juros, IFNULL(D.MOVIMENTO, 0) AS movimento, IFNULL(D.LIG_ID_CENTROCUSTO, 0) AS centro, IFNULL(D.FORNECEDOR, 0) AS fornecedor, TRIM(D.HISTORICO) AS historico,
 			DATE_FORMAT(IF(D.DATA_DESCONTO > '1900-01-01', D.DATA_DESCONTO, NULL), '%Y-%m-%d') AS data_desconto,
 			DATE_FORMAT(IF(D.DATA_EFETIVACAO > '1900-01-01', D.DATA_EFETIVACAO, NULL), '%Y-%m-%d') AS data_efetivacao
 		FROM ${b.FIN()}.desc_cheques D WHERE D.CODIGO = :d ${t ? 'FOR UPDATE' : ''}`, { d: n(s.desconto) }, t);
 	if (!d) return null;
-	if (Array.isArray(acesso.filiais) && !acesso.filiais.map(Number).includes(n(d.filial))) return null;
+	if (Array.isArray(acesso.filiais) && !acesso.filiais.map(Number).includes(n(d.filial))) throw erro(404, `Cheque recebido ${codigoCheque} não encontrado.`);
 	const [m] = await b.consultar(`SELECT TRIM(NOME) AS nome, TRIM(AGENCIA) AS agencia, TRIM(CONTA) AS numero FROM ${b.FIN()}.ct_mvto WHERE CODIGO = :c`, { c: n(d.conta) }, t);
 	const [f] = n(d.fornecedor) ? await b.consultar(`SELECT COALESCE(NULLIF(TRIM(NOME_FANTASIA), ''), TRIM(RAZAO_SOCIAL)) AS nome FROM ${b.PUB()}.cad_forn WHERE CODIGO = :c`,
 		{ c: n(d.fornecedor) }, t) : [];
@@ -48,7 +55,7 @@ async function descontoDoCheque(t, codigoCheque, acesso, { cancelado = false } =
 		FROM ${b.FIN()}.sai_desc WHERE COD_DESC = :d AND COD_CHEQUE = :c AND ${cancelado ? COM_DATA('DATA_CANCEL') : SEM_DATA('DATA_CANCEL')}
 		ORDER BY CODIGO DESC LIMIT 1 ${t ? 'FOR UPDATE' : ''}`, { d: n(d.codigo), c: n(codigoCheque) }, t);
 	return {
-		...d, codigo: n(d.codigo), filial: n(d.filial), conta: n(d.conta), plano_dinheiro: n(d.plano_dinheiro), plano_juros: n(d.plano_juros), centro: n(d.centro),
+		...d, codigo: n(d.codigo), filial: n(d.filial), conta: n(d.conta), movimento: n(d.movimento), plano_dinheiro: n(d.plano_dinheiro), plano_juros: n(d.plano_juros), centro: n(d.centro),
 		fornecedor: n(d.fornecedor), fornecedor_nome: f ? f.nome || '' : '', historico: d.historico || '', conta_nome: m ? m.nome || '' : '',
 		conta_texto: m ? `${d.conta} - ${m.nome}${m.agencia || m.numero ? ` (${m.agencia || ''}/${m.numero || ''})` : ''}` : String(d.conta), linha: linha || null,
 	};
@@ -94,8 +101,10 @@ async function cancelar(codigo, dados, acesso) {
 		if (!data) erros.push('Informe a data do cancelamento.');
 		else if (data > hoje) erros.push('A data do cancelamento não pode ser futura.');
 		else if (d.data_efetivacao && data < d.data_efetivacao) erros.push(`A data do cancelamento não pode ser anterior à efetivação do desconto (${b.dataBr(d.data_efetivacao)}).`);
-		const conta = n(dados.conta) > 0 ? await chequesConsulta.conta(n(dados.conta), acesso, { caixa: false, t }) : null;
-		if (!conta) erros.push('Informe a conta do débito (ativa, que não seja caixa e liberada para você).');
+		const contaPedida = n(dados.conta) || d.conta;
+		const conta = contaPedida === d.conta ? await chequesConsulta.conta(d.conta, acesso, { caixa: false, t }) : null;
+		if (contaPedida !== d.conta) erros.push(`O débito do cancelamento sai da conta do desconto (${d.conta_texto}): escolha essa conta.`);
+		else if (!conta) erros.push(`A conta do desconto (${d.conta_texto}) não está mais ativa, é caixa ou não está liberada para você.`);
 		const plano = n(dados.plano) > 0 ? await caixa.planoValido(t, dados.plano).catch(() => null) : null;
 		if (!plano) erros.push('Informe o plano financeiro do cheque (operacional e ativo).');
 		const juros = b.r2(dados.juros);
@@ -142,6 +151,7 @@ async function cancelar(codigo, dados, acesso) {
 				tipoPagamento: await efetivacao.tipoPagamento(t, d.filial), documento: String(d.codigo), historico, conciliar: false,
 			});
 			efeitos.juros = { pagamento: codDescJuros, valor: juros };
+			efeitos.logs = logs;
 		}
 		Object.assign(efeitos, await ocorrencias.gerarSubstitutos(t, c, { data, recebimento: rec, pagamento: pag }, acesso));
 		efeitos.situacao = efeitos.recebimento ? 'S' : 'C';
@@ -152,6 +162,27 @@ async function cancelar(codigo, dados, acesso) {
 		}, t);
 		return { antes: c, depois: await chequesConsulta.ler(c.codigo, acesso, { t }), efeitos, desconto: d };
 	}));
+}
+
+/**
+ * Cheque movimentado depois do cancelamento (409): nova devolução (DATA_ULT_DEVOL posterior), outro desconto (linha de
+ * sai_desc mais nova que a do cancelamento) ou depósito cadastrado a partir do dia do cancelamento.
+ */
+async function recusarMovimentoPosterior(t, c, d) {
+	const dataCancel = d.linha.data_cancel;
+	const [ch] = await b.consultar(`SELECT DATE_FORMAT(IF(DATA_ULT_DEVOL > '1900-01-01', DATA_ULT_DEVOL, NULL), '%Y-%m-%d') AS devolucao
+		FROM ${b.FIN()}.cheques WHERE CODIGO = :c`, { c: c.codigo }, t);
+	if (ch && ch.devolucao && dataCancel && ch.devolucao > dataCancel) {
+		throw erro(409, `O cheque nº ${c.numero} teve outra devolução (${b.dataBr(ch.devolucao)}) depois do cancelamento do desconto: o cancelamento não pode mais ser estornado.`);
+	}
+	const [outro] = await b.consultar(`SELECT COD_DESC AS desconto FROM ${b.FIN()}.sai_desc WHERE COD_CHEQUE = :c AND CODIGO > :id ORDER BY CODIGO DESC LIMIT 1`,
+		{ c: c.codigo, id: d.linha.id }, t);
+	if (outro) throw erro(409, `O cheque nº ${c.numero} entrou no desconto ${outro.desconto} depois do cancelamento: o cancelamento não pode mais ser estornado.`);
+	if (dataCancel) {
+		const [dep] = await b.consultar(`SELECT D.CODIGO AS deposito FROM ${b.FIN()}.depos_cheques X JOIN ${b.FIN()}.depositos D ON D.CODIGO = X.DEPOSITO
+			WHERE X.CHEQUE = :c AND (D.DATA_CADASTRO >= :data OR D.DATA_DEPOSITO >= :data) LIMIT 1`, { c: c.codigo, data: dataCancel }, t);
+		if (dep) throw erro(409, `O cheque nº ${c.numero} entrou no depósito ${dep.deposito} depois do cancelamento do desconto: o cancelamento não pode mais ser estornado.`);
+	}
 }
 
 /**
@@ -169,6 +200,12 @@ async function estornarCancelamento(codigo, dados, acesso) {
 		const data = dados && dados.data ? b.dataValida(dados.data) : hoje;
 		if (!data) throw erro(422, 'Informe uma data válida para o crédito do estorno.');
 		if (data > hoje) throw erro(422, 'A data do estorno não pode ser futura.');
+		const dataCancel = d.linha.data_cancel;
+		if (dataCancel && data < dataCancel) throw erro(422, `A data do estorno não pode ser anterior ao cancelamento do desconto (${b.dataBr(dataCancel)}).`);
+		await recusarMovimentoPosterior(t, c, d);
+		if (!(await chequesConsulta.conta(d.conta, acesso, { caixa: false, t }))) {
+			throw erro(422, `A conta do desconto (${d.conta_texto}) não está mais ativa, é caixa ou não está liberada para você: o crédito do estorno não pode ser lançado.`);
+		}
 		const efeitos = { desconto: d.codigo, credito: null, juros_excluido: null };
 		if (n(c.cod_desc_juros) > 0) {
 			for (const v of await baixa.titulo.vinculosConta(t, 'P', c.cod_desc_juros)) {
@@ -183,10 +220,12 @@ async function estornarCancelamento(codigo, dados, acesso) {
 			historico: `Estorno do Cancelamento do Desconto do Cheque - Número: ${c.numero} (${d.historico})`,
 		});
 		efeitos.credito = { lancamento: credito, valor: c.valor, conta: d.conta };
+		// Crédito único: o crédito novo fica avulso (o estorno do desconto exclui só o MOVIMENTO); por cheque: fica no cheque
+		efeitos.credito.avulso = d.movimento > 0;
 		const ok = await b.executar(`UPDATE ${b.FIN()}.cheques SET SITUACAO = 'T', DATA_BAIXA = :data_desconto, CONTA_DESCONTO = :conta, COD_DESC_JUROS = 0, ALINEA = 0,
 				DATA_ULT_DEVOL = '0000-00-00', CHAVE_MVTO = :mv, HISTORICO = CONVERT(CONCAT(IFNULL(HISTORICO, ''), ' Estorno do cancelamento do desconto') USING latin1)
 			WHERE CODIGO = :c AND SITUACAO = 'C' AND IFNULL(RECEB_SUBST, 0) = 0 AND IFNULL(PGTO_SUBST, 0) = 0`,
-		{ data_desconto: d.data_desconto, conta: d.conta, mv: credito, c: c.codigo }, t);
+		{ data_desconto: d.data_desconto, conta: d.conta, mv: d.movimento > 0 ? 0 : credito, c: c.codigo }, t);
 		if (ok !== 1) throw erro(409, 'O cheque mudou enquanto o cancelamento era estornado. Atualize a tela.');
 		await b.executar(`UPDATE ${b.FIN()}.sai_desc SET DATA_CANCEL = '0000-00-00' WHERE CODIGO = :id`, { id: d.linha.id }, t);
 		return { antes: c, depois: await chequesConsulta.ler(c.codigo, acesso, { t }), efeitos, desconto: d };
