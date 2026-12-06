@@ -119,24 +119,53 @@ async function listar(q, acesso, { extras = [], limiteMaximo = LIMITE_LISTA } = 
 	return { total, data: linhas.map(linha), resumo: { quantidade: total, valor: b.r2(contagem.valor), situacoes } };
 }
 
-/** Cheques de um depósito, com o lançamento de crédito de cada um (depois de efetuado). */
-async function chequesDoDeposito(codigo, t = null) {
+const SQL_CHEQUES = () => `SELECT dc.DEPOSITO AS deposito, ch.CODIGO AS codigo, TRIM(ch.NUM_CHEQUE) AS numero, ch.SITUACAO AS situacao, ch.VALOR AS valor,
+		DATE_FORMAT(IF(ch.VENCIMENTO > '1900-01-01', ch.VENCIMENTO, NULL), '%Y-%m-%d') AS vencimento, TRIM(ch.BANCO) AS banco, TRIM(ch.AGENCIA) AS agencia,
+		TRIM(ch.CONTA) AS conta, TRIM(ch.EMITENTE) AS emitente, ch.CLIENTE AS cliente, IF(ch.CLIENTE = 0, '(Múltiplos clientes)', TRIM(cl.NOME)) AS cliente_nome,
+		ch.ALINEA AS alinea, ch.CHAVE_MVTO AS chave_mvto, ch.CONTA_DEPOSITO AS conta_deposito, mv.CODIGO AS mv_id, mv.CONCILIADO AS mv_conciliado,
+		DATE_FORMAT(mv.DATA_MVTO, '%Y-%m-%d') AS mv_data, mv.VALOR AS mv_valor, mv.CONTA AS mv_conta
+	FROM ${b.FIN()}.depos_cheques dc
+	JOIN ${b.FIN()}.cheques ch ON ch.CODIGO = dc.CHEQUE
+	LEFT JOIN ${b.PUB()}.cad_clie cl ON cl.CODIGO = ch.CLIENTE AND ch.CLIENTE > 0
+	LEFT JOIN ${b.FIN()}.mv_conta mv ON mv.CODIGO = ch.CHAVE_MVTO AND ch.CHAVE_MVTO > 0`;
+
+const chequeDaLinha = (c) => ({
+	codigo: n(c.codigo), numero: c.numero || '', situacao: c.situacao, situacao_texto: regrasCheque.SITUACOES[c.situacao] || c.situacao, valor: b.r2(c.valor),
+	vencimento: c.vencimento || '', banco: c.banco || '', agencia: c.agencia || '', conta: c.conta || '', emitente: c.emitente || '', cliente: n(c.cliente),
+	cliente_nome: c.cliente_nome || '', alinea: n(c.alinea), alinea_texto: regrasCheque.textoAlinea(c.alinea), chave_mvto: n(c.chave_mvto),
+	conta_deposito: n(c.conta_deposito),
+	lancamento: c.mv_id ? { id: n(c.mv_id), conciliado: c.mv_conciliado === 'S', data: c.mv_data, valor: b.r2(c.mv_valor), conta: n(c.mv_conta) } : null,
+});
+
+/**
+ * Cheques de um depósito, com o lançamento de crédito de cada um (depois de efetuado). Com `atual` (gravações, depois
+ * da trava do depósito): a lista, as colunas dos cheques e os lançamentos vêm de leituras atuais que travam essas
+ * linhas (depos_cheques + cheques e mv_conta com FOR UPDATE, sem os JOIN de nomes) — no REPEATABLE READ a leitura
+ * comum usaria o retrato do início da transação; ela fica só para o nome do cliente.
+ */
+async function chequesDoDeposito(codigo, t = null, { atual = false } = {}) {
+	if (!atual) {
+		const linhas = await b.consultar(`${SQL_CHEQUES()} WHERE dc.DEPOSITO = :codigo ORDER BY ch.VENCIMENTO, ch.CODIGO`, { codigo: n(codigo) }, t);
+		return linhas.map(chequeDaLinha);
+	}
 	const linhas = await b.consultar(`SELECT ch.CODIGO AS codigo, TRIM(ch.NUM_CHEQUE) AS numero, ch.SITUACAO AS situacao, ch.VALOR AS valor,
 			DATE_FORMAT(IF(ch.VENCIMENTO > '1900-01-01', ch.VENCIMENTO, NULL), '%Y-%m-%d') AS vencimento, TRIM(ch.BANCO) AS banco, TRIM(ch.AGENCIA) AS agencia,
-			TRIM(ch.CONTA) AS conta, TRIM(ch.EMITENTE) AS emitente, ch.CLIENTE AS cliente, IF(ch.CLIENTE = 0, '(Múltiplos clientes)', TRIM(cl.NOME)) AS cliente_nome,
-			ch.ALINEA AS alinea, ch.CHAVE_MVTO AS chave_mvto, ch.CONTA_DEPOSITO AS conta_deposito, mv.CODIGO AS mv_id, mv.CONCILIADO AS mv_conciliado,
-			DATE_FORMAT(mv.DATA_MVTO, '%Y-%m-%d') AS mv_data, mv.VALOR AS mv_valor, mv.CONTA AS mv_conta
-		FROM ${b.FIN()}.depos_cheques dc
-		JOIN ${b.FIN()}.cheques ch ON ch.CODIGO = dc.CHEQUE
-		LEFT JOIN ${b.PUB()}.cad_clie cl ON cl.CODIGO = ch.CLIENTE AND ch.CLIENTE > 0
-		LEFT JOIN ${b.FIN()}.mv_conta mv ON mv.CODIGO = ch.CHAVE_MVTO AND ch.CHAVE_MVTO > 0
-		WHERE dc.DEPOSITO = :codigo ORDER BY ch.VENCIMENTO, ch.CODIGO`, { codigo: n(codigo) }, t);
-	return linhas.map((c) => ({
-		codigo: n(c.codigo), numero: c.numero || '', situacao: c.situacao, situacao_texto: regrasCheque.SITUACOES[c.situacao] || c.situacao, valor: b.r2(c.valor),
-		vencimento: c.vencimento || '', banco: c.banco || '', agencia: c.agencia || '', conta: c.conta || '', emitente: c.emitente || '', cliente: n(c.cliente),
-		cliente_nome: c.cliente_nome || '', alinea: n(c.alinea), alinea_texto: regrasCheque.textoAlinea(c.alinea), chave_mvto: n(c.chave_mvto),
-		conta_deposito: n(c.conta_deposito),
-		lancamento: c.mv_id ? { id: n(c.mv_id), conciliado: c.mv_conciliado === 'S', data: c.mv_data, valor: b.r2(c.mv_valor), conta: n(c.mv_conta) } : null,
+			TRIM(ch.CONTA) AS conta, TRIM(ch.EMITENTE) AS emitente, ch.CLIENTE AS cliente, ch.ALINEA AS alinea, ch.CHAVE_MVTO AS chave_mvto,
+			ch.CONTA_DEPOSITO AS conta_deposito
+		FROM ${b.FIN()}.depos_cheques dc JOIN ${b.FIN()}.cheques ch ON ch.CODIGO = dc.CHEQUE
+		WHERE dc.DEPOSITO = :codigo ORDER BY ch.VENCIMENTO, ch.CODIGO FOR UPDATE`, { codigo: n(codigo) }, t);
+	if (!linhas.length) return [];
+	const chaves = [...new Set(linhas.map((c) => n(c.chave_mvto)).filter((x) => x > 0))];
+	const [lancamentos, nomes] = await Promise.all([
+		chaves.length ? b.consultar(`SELECT CODIGO AS mv_id, CONCILIADO AS mv_conciliado, DATE_FORMAT(DATA_MVTO, '%Y-%m-%d') AS mv_data, VALOR AS mv_valor, CONTA AS mv_conta
+			FROM ${b.FIN()}.mv_conta WHERE CODIGO IN (:chaves) FOR UPDATE`, { chaves }, t) : [],
+		b.consultar(`SELECT CODIGO AS codigo, TRIM(NOME) AS nome FROM ${b.PUB()}.cad_clie WHERE CODIGO IN (:clientes)`,
+			{ clientes: [...new Set(linhas.map((c) => n(c.cliente)).filter((x) => x > 0))].concat([0]) }, t),
+	]);
+	const porChave = new Map(lancamentos.map((l) => [n(l.mv_id), l]));
+	const nomePor = new Map(nomes.map((x) => [n(x.codigo), x.nome]));
+	return linhas.map((c) => chequeDaLinha({
+		...c, cliente_nome: n(c.cliente) === 0 ? '(Múltiplos clientes)' : nomePor.get(n(c.cliente)) || '', ...(porChave.get(n(c.chave_mvto)) || {}),
 	}));
 }
 
@@ -157,13 +186,27 @@ function acoes(d) {
 
 /** Um depósito com os cheques, o que a situação permite e os totais. null fora das empresas liberadas. */
 async function ler(codigo, acesso, { t = null, travar = false } = {}) {
-	// A trava fica só na linha do depósito (FOR UPDATE com os LEFT JOIN travaria também conta, empresa e plano)
-	if (travar) await b.consultar(`SELECT CODIGO FROM ${b.FIN()}.depositos WHERE CODIGO = :codigo FOR UPDATE`, { codigo: n(codigo) }, t);
-	const [l] = await b.consultar(`SELECT ${COLUNAS_LINHA()}, M.TIPO_CONTA AS conta_tipo ${cat.FROM()} WHERE D.CODIGO = :codigo AND ${empresasVisiveis(acesso)}`,
+	// A trava fica só na linha do depósito (FOR UPDATE com os LEFT JOIN travaria também conta, empresa e plano). As colunas
+	// do depósito que as regras usam vêm dessa leitura (atual); a leitura comum que segue, que no REPEATABLE READ pode
+	// devolver o retrato do início da transação, fica para os nomes. Os cheques e lançamentos também são lidos atuais.
+	let atual = null;
+	if (travar) {
+		[atual] = await b.consultar(`SELECT D.CODIGO AS codigo, D.SITUACAO AS situacao, D.FILIAL AS filial, DATE_FORMAT(${cat.data('D.DATA_DEPOSITO')}, '%Y-%m-%d') AS data_deposito,
+				D.VALOR_TOTAL AS valor_total, D.CONTA AS conta, IFNULL(D.PLANO_CONTA, 0) AS plano, IFNULL(D.LIG_ID_CENTROCUSTO, 0) AS centro, ${cat.HISTORICO} AS historico
+			FROM ${b.FIN()}.depositos D WHERE D.CODIGO = :codigo FOR UPDATE`, { codigo: n(codigo) }, t);
+		if (!atual) return null;
+	}
+	const [lido] = await b.consultar(`SELECT ${COLUNAS_LINHA()}, M.TIPO_CONTA AS conta_tipo ${cat.FROM()} WHERE D.CODIGO = :codigo AND ${empresasVisiveis(acesso)}`,
 		{ codigo: n(codigo) }, t);
-	if (!l) return null;
-	const d = linha(l);
-	d.cheques_lista = await chequesDoDeposito(d.codigo, t);
+	if (!lido) return null;
+	if (atual && Array.isArray(acesso.filiais) && !acesso.filiais.map(Number).includes(n(atual.filial))) return null;
+	if (atual && n(atual.plano) !== n(lido.plano)) {
+		// Plano trocado depois do retrato da transação: o nome (e a existência) do plano atual
+		const [p] = n(atual.plano) ? await b.consultar(`SELECT TRIM(SUBSTRING_INDEX(NOME, '\\r', 1)) AS nome FROM ${b.PRI()}.plano_financeiro WHERE CODIGO = :p`, { p: n(atual.plano) }, t) : [];
+		atual.plano_nome = p ? p.nome : '';
+	}
+	const d = linha(atual ? { ...lido, ...atual } : lido);
+	d.cheques_lista = await chequesDoDeposito(d.codigo, t, { atual: travar });
 	d.acoes = acoes(d);
 	d.resumo = {
 		quantidade: d.cheques_lista.length, valor: b.r2(d.cheques_lista.reduce((s, c) => s + c.valor, 0)),
@@ -213,10 +256,25 @@ async function chequesDisponiveis(filtros, acesso, { limite = LIMITE_DISPONIVEIS
 	};
 }
 
-/** Linhas do relatório (até LIMITE_RELATORIO) com os cheques de cada depósito quando `detalhado`. */
+/**
+ * Linhas do relatório (q.limit, até LIMITE_RELATORIO) com os cheques de cada depósito quando `detalhado` — os de
+ * todos os depósitos numa consulta só, agrupados aqui.
+ */
 async function relatorio(q, acesso, { detalhado = false } = {}) {
-	const { total, data, resumo } = await listar({ ...q, limit: LIMITE_RELATORIO, offset: 0, sem_resumo: '1' }, acesso, { limiteMaximo: LIMITE_RELATORIO });
-	if (detalhado) for (const d of data) d.cheques_lista = await chequesDoDeposito(d.codigo);
+	const limite = Math.min(parseInt(q.limit, 10) > 0 ? parseInt(q.limit, 10) : LIMITE_RELATORIO, LIMITE_RELATORIO);
+	const { total, data, resumo } = await listar({ ...q, limit: limite, offset: 0, sem_resumo: '1' }, acesso, { limiteMaximo: LIMITE_RELATORIO });
+	if (detalhado) {
+		const codigos = data.map((d) => d.codigo);
+		const linhas = codigos.length
+			? await b.consultar(`${SQL_CHEQUES()} WHERE dc.DEPOSITO IN (:codigos) ORDER BY dc.DEPOSITO, ch.VENCIMENTO, ch.CODIGO`, { codigos })
+			: [];
+		const porDeposito = new Map();
+		for (const l of linhas) {
+			if (!porDeposito.has(n(l.deposito))) porDeposito.set(n(l.deposito), []);
+			porDeposito.get(n(l.deposito)).push(chequeDaLinha(l));
+		}
+		for (const d of data) d.cheques_lista = porDeposito.get(d.codigo) || [];
+	}
 	return { total, data, resumo, limite: LIMITE_RELATORIO };
 }
 
