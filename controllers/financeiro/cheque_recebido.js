@@ -75,6 +75,8 @@ function responderErro(res, erro, contexto) {
 
 const codigoDe = (v) => Number(helper.verificarDecodificarPk(v)) || 0;
 const codigosDe = (v) => String(v || '').split(',').map(codigoDe).filter((n) => n > 0);
+// Filtros da listagem/relatório/exportação: o cliente vem da busca de clientes (código codificado com COD_HASHED)
+const consultaDe = (q) => ({ ...q, cliente: q.cliente !== undefined && q.cliente !== '' ? codigoDe(q.cliente) : q.cliente });
 const moeda = (v) => b.moeda(v);
 const dataBr = (iso) => (iso ? String(iso).split('-').reverse().join('/') : '');
 
@@ -96,7 +98,7 @@ module.exports.index = async function (req, res) {
 		const catalogo = cheques.catalogo.colunas();
 		const pedidas = req.query.colunas ? colunasGrid.colunasValidas(catalogo, req.query.colunas) : colunasGrid.colunasPadrao(catalogo);
 		const extras = pedidas.filter((c) => catalogo[c].sql);
-		res.json(await cheques.listar(req.query, await acessoDe(req), { extras }));
+		res.json(await cheques.listar(consultaDe(req.query), await acessoDe(req), { extras }));
 	} catch (erro) {
 		responderErro(res, erro, 'carregar os cheques recebidos');
 	}
@@ -105,7 +107,7 @@ module.exports.index = async function (req, res) {
 module.exports.relatorio = async function (req, res) {
 	if (!await permitido(req, res, 'relatorios')) return;
 	try {
-		res.json(await cheques.relatorio(req.query, await acessoDe(req), { detalhado: req.query.detalhado === '1' }));
+		res.json(await cheques.relatorio(consultaDe(req.query), await acessoDe(req), { detalhado: req.query.detalhado === '1' }));
 	} catch (erro) {
 		responderErro(res, erro, 'montar o relatório de cheques recebidos');
 	}
@@ -234,8 +236,9 @@ function ocorrencia(chave, rotina, verbo) {
 		try {
 			const corpo = req.body || {};
 			const dados = { ...corpo };
-			if (corpo.recebimento) dados.recebimento = { ...corpo.recebimento, cliente: codigoDe(corpo.recebimento.cliente) };
-			if (corpo.pagamento) dados.pagamento = { ...corpo.pagamento, fornecedor: codigoDe(corpo.pagamento.fornecedor) };
+			// Empresa (busca em /empresa, que codifica o código), cliente e fornecedor chegam codificados com COD_HASHED
+			if (corpo.recebimento) dados.recebimento = { ...corpo.recebimento, cliente: codigoDe(corpo.recebimento.cliente), filial: codigoDe(corpo.recebimento.filial) };
+			if (corpo.pagamento) dados.pagamento = { ...corpo.pagamento, fornecedor: codigoDe(corpo.pagamento.fornecedor), filial: codigoDe(corpo.pagamento.filial) };
 			const { antes, depois, efeitos } = await rotina(codigoDe(req.params.id), dados, await acessoDe(req));
 			const detalhe = resumoEfeitos(efeitos);
 			await registrar(req, 'A', antes, depois, `${rotulo(depois)} ${verbo}${detalhe ? `: ${detalhe}` : ''}`);

@@ -141,8 +141,12 @@ async function relatorio(q, acesso, { detalhado = false } = {}) {
 	return { total, limite: LIMITE_RELATORIO, resumo, data: data.map((c) => ({ ...c, titulos: titulos.get(c.codigo) || [] })) };
 }
 
-/** Título substituto (ct_receb 'R' / ct_pagar 'P') com a situação da baixa; null quando não existe. */
-async function substituto(t, tipo, codigo) {
+/**
+ * Título substituto (ct_receb 'R' / ct_pagar 'P') com a situação da baixa; null quando não existe. Com `atual`
+ * (gravações, depois da trava do cheque), a existência e a baixa vêm de uma leitura atual (LOCK IN SHARE MODE, só na
+ * linha do título): no REPEATABLE READ a leitura comum usaria o retrato do início da transação.
+ */
+async function substituto(t, tipo, codigo, { atual = false } = {}) {
 	if (!(Number(codigo) > 0)) return null;
 	const tabela = tipo === 'R' ? 'ct_receb' : 'ct_pagar';
 	const pessoa = tipo === 'R'
@@ -152,24 +156,62 @@ async function substituto(t, tipo, codigo) {
 			DATE_FORMAT(T.VENCIMENTO, '%Y-%m-%d') AS vencimento, DATE_FORMAT(IF(T.DATA_PGTO > '1900-01-01', T.DATA_PGTO, NULL), '%Y-%m-%d') AS data_pgto,
 			${pessoa} AS pessoa
 		FROM ${b.FIN()}.${tabela} T WHERE T.CODIGO = :codigo`, { codigo: Number(codigo) }, t);
-	if (!r) return { codigo: Number(codigo), excluido: true };
-	return { ...r, valor: b.r2(r.valor), valor_pago: b.r2(r.valor_pago), baixado: Number(r.valor_pago) > 0 || !!r.data_pgto };
+	let dados = r;
+	if (atual) {
+		const [cur] = await b.consultar(`SELECT CODIGO AS codigo, TRIM(DOCUMENTO) AS documento, VALOR AS valor, VALOR_PAGO AS valor_pago, FILIAL AS filial,
+				DATE_FORMAT(VENCIMENTO, '%Y-%m-%d') AS vencimento, DATE_FORMAT(IF(DATA_PGTO > '1900-01-01', DATA_PGTO, NULL), '%Y-%m-%d') AS data_pgto
+			FROM ${b.FIN()}.${tabela} WHERE CODIGO = :codigo LOCK IN SHARE MODE`, { codigo: Number(codigo) }, t);
+		dados = cur ? { pessoa: r ? r.pessoa : null, ...cur } : null;
+	}
+	if (!dados) return { codigo: Number(codigo), excluido: true };
+	return { ...dados, valor: b.r2(dados.valor), valor_pago: b.r2(dados.valor_pago), baixado: Number(dados.valor_pago) > 0 || !!dados.data_pgto };
 }
 
 /**
- * Cheque para a tela e para as gravações (com `travar`, SELECT ... FOR UPDATE na transação): lançamento do depósito,
- * caixa, conta de origem, depósito e desconto em que está, títulos substitutos e o que a situação permite.
- * null quando não existe ou é de empresa não liberada.
+ * Colunas do próprio cheque que as regras usam, sem JOIN: na gravação são lidas junto com a trava (SELECT ... FOR
+ * UPDATE só na linha do cheque), que é leitura atual — a leitura comum da transação pode devolver o retrato antigo.
+ */
+const COLUNAS_PROPRIAS = () => `ch.CODIGO AS codigo, TRIM(ch.NUM_CHEQUE) AS numero, ch.SITUACAO AS situacao, ch.VALOR AS valor,
+	DATE_FORMAT(${cat.data('ch.VENCIMENTO')}, '%Y-%m-%d') AS vencimento, DATE_FORMAT(${cat.data('ch.DATA_BAIXA')}, '%Y-%m-%d') AS baixa,
+	ch.CLIENTE AS cliente, TRIM(ch.BANCO) AS banco, TRIM(ch.AGENCIA) AS agencia, TRIM(ch.CONTA) AS conta, TRIM(ch.EMITENTE) AS emitente,
+	ch.ALINEA AS alinea, ch.FILIAL_DEPOSITO AS filial, ch.JUROS AS juros, ch.CHAVE_MVTO AS chave_mvto, ch.CONTA_DEPOSITO AS conta_deposito,
+	ch.CONTA_DESCONTO AS conta_desconto, ch.CONTA_ORIGEM AS conta_origem, ch.CONTA_DESTINO AS conta_destino, ch.FORNEC_PAGO AS fornecedor,
+	ch.RECEB_SUBST AS receb_subst, ch.PGTO_SUBST AS pgto_subst, ch.COD_CAIXA AS cod_caixa, ch.COD_TROCA AS cod_troca, ch.COD_DESC_JUROS AS cod_desc_juros,
+	DATE_FORMAT(${cat.data('ch.DATA_ULT_DEVOL')}, '%Y-%m-%d') AS devolucao`;
+
+/** Origem do cheque (catalogo.ORIGEM) por leitura atual: 'R' baixa de recebimento, 'D' entrada de desconto, 'N' avulso. */
+async function origemAtual(t, codigo) {
+	const [r] = await b.consultar(`SELECT 1 AS x FROM ${b.FIN()}.contas_cheques WHERE EMIT_RECEB = 'R' AND PAGAR_RECEB = 'R' AND CHEQ_EMIT_RECEB = :c LIMIT 1 LOCK IN SHARE MODE`,
+		{ c: codigo }, t);
+	if (r) return 'R';
+	const [d] = await b.consultar(`SELECT 1 AS x FROM ${b.FIN()}.ent_desc WHERE COD_CHEQUE = :c LIMIT 1 LOCK IN SHARE MODE`, { c: codigo }, t);
+	return d ? 'D' : 'N';
+}
+
+/**
+ * Cheque para a tela e para as gravações: lançamento do depósito, caixa, conta de origem, depósito e desconto em que
+ * está, títulos substitutos e o que a situação permite. null quando não existe ou é de empresa não liberada.
+ * Com `travar` (dentro da transação de uma gravação): trava só a linha do cheque (SELECT ... FOR UPDATE sem JOIN, que
+ * travaria também cliente, fornecedor, contas e empresa) e lê com leitura atual o que as regras usam — as colunas do
+ * cheque, a origem, o lançamento do depósito, a sessão de caixa e os títulos substitutos. No REPEATABLE READ a leitura
+ * comum seguinte usaria o retrato do início da transação; ela fica só para os nomes exibidos.
  */
 async function ler(codigo, acesso, { t = null, travar = false } = {}) {
-	const [c] = await b.consultar(`SELECT ${COLUNAS_LINHA()}, ch.JUROS AS juros, ch.CHAVE_MVTO AS chave_mvto, ch.CONTA_DEPOSITO AS conta_deposito,
+	const cod = Number(codigo) || 0;
+	let atual = null;
+	if (travar) {
+		[atual] = await b.consultar(`SELECT ${COLUNAS_PROPRIAS()} FROM ${b.FIN()}.cheques ch WHERE ch.CODIGO = :codigo FOR UPDATE`, { codigo: cod }, t);
+		if (!atual) return null;
+	}
+	const [lido] = await b.consultar(`SELECT ${COLUNAS_LINHA()}, ch.JUROS AS juros, ch.CHAVE_MVTO AS chave_mvto, ch.CONTA_DEPOSITO AS conta_deposito,
 			TRIM(cd.NOME) AS conta_deposito_nome, ch.CONTA_DESCONTO AS conta_desconto, TRIM(ct.NOME) AS conta_desconto_nome, ch.CONTA_ORIGEM AS conta_origem,
 			ch.CONTA_DESTINO AS conta_destino, ch.FORNEC_PAGO AS fornecedor, ${cat.FORNECEDOR} AS fornecedor_nome, ch.RECEB_SUBST AS receb_subst,
 			ch.PGTO_SUBST AS pgto_subst, ch.COD_CAIXA AS cod_caixa, ch.COD_TROCA AS cod_troca, ch.COD_DESC_JUROS AS cod_desc_juros,
 			DATE_FORMAT(${cat.data('ch.DATA_ULT_DEVOL')}, '%Y-%m-%d') AS devolucao, ${cat.EMPRESA} AS empresa, ${cat.ORIGEM()} AS origem,
 			NULLIF(TRIM(cl.CPF), '') AS cliente_documento
-		${cat.FROM()} WHERE ch.CODIGO = :codigo AND ${empresasVisiveis(acesso)} ${travar ? 'FOR UPDATE' : ''}`, { codigo: Number(codigo) || 0 }, t);
-	if (!c) return null;
+		${cat.FROM()} WHERE ch.CODIGO = :codigo AND ${empresasVisiveis(acesso)}`, { codigo: cod }, t);
+	if (!lido) return null;
+	const c = atual ? { ...lido, ...atual, origem: await origemAtual(t, cod) } : lido;
 	const n = (v) => Number(v) || 0;
 	const cheque = {
 		...linha(c), juros: b.r2(c.juros), chave_mvto: n(c.chave_mvto), conta_deposito: n(c.conta_deposito), conta_deposito_nome: c.conta_deposito_nome || '',
@@ -179,11 +221,11 @@ async function ler(codigo, acesso, { t = null, travar = false } = {}) {
 		origem: c.origem === 'N' ? '' : c.origem, cliente_documento: c.cliente_documento || '',
 	};
 	const [lanc, caixa, origemConta, deposito, desconto, recebimento, pagamento] = await Promise.all([
-		cheque.chave_mvto ? emitidos.lancamento(cheque.chave_mvto, t) : null,
+		cheque.chave_mvto ? lancamentoDoCheque(t, cheque.chave_mvto, travar) : null,
 		cheque.cod_caixa ? b.consultar(`SELECT M.CODIGO AS id, M.STATUS AS situacao, M.COD_VEND AS operador, M.COD_CX AS caixa, TRIM(C.NOME) AS caixa_nome,
 				COALESCE(NULLIF(TRIM(V.NOME), ''), TRIM(V.APELIDO)) AS operador_nome
 			FROM ${b.FIN()}.mov_caixa M LEFT JOIN ${b.FIN()}.ct_mvto C ON C.CODIGO = M.COD_CX LEFT JOIN ${b.PUB()}.cad_vend V ON V.CODIGO = M.COD_VEND
-			WHERE M.CODIGO = :id`, { id: cheque.cod_caixa }, t).then((r) => r[0] || null) : null,
+			WHERE M.CODIGO = :id`, { id: cheque.cod_caixa }, t).then((r) => r[0] || null).then((cx) => (travar ? sessaoAtual(t, cheque.cod_caixa, cx) : cx)) : null,
 		!cheque.cod_caixa && cheque.conta_origem
 			? b.consultar(`SELECT CODIGO AS codigo, TRIM(NOME) AS nome FROM ${b.FIN()}.ct_mvto WHERE CODIGO = :c`, { c: cheque.conta_origem }, t).then((r) => r[0] || null) : null,
 		b.consultar(`SELECT D.CODIGO AS codigo, D.SITUACAO AS situacao, DATE_FORMAT(IF(D.DATA_DEPOSITO > '1900-01-01', D.DATA_DEPOSITO, NULL), '%Y-%m-%d') AS data
@@ -194,8 +236,8 @@ async function ler(codigo, acesso, { t = null, travar = false } = {}) {
 			FROM ${b.FIN()}.sai_desc S JOIN ${b.FIN()}.desc_cheques D ON D.CODIGO = S.COD_DESC
 			WHERE S.COD_CHEQUE = :c AND (S.DATA_CANCEL IS NULL OR S.DATA_CANCEL <= '1899-12-30') ORDER BY D.CODIGO DESC LIMIT 1`, { c: cheque.codigo }, t)
 			.then((r) => r[0] || null),
-		substituto(t, 'R', cheque.receb_subst),
-		substituto(t, 'P', cheque.pgto_subst),
+		substituto(t, 'R', cheque.receb_subst, { atual: travar }),
+		substituto(t, 'P', cheque.pgto_subst, { atual: travar }),
 	]);
 	cheque.lancamento = lanc;
 	cheque.caixa = caixa ? { ...caixa, id: n(caixa.id), operador: n(caixa.operador), caixa: n(caixa.caixa) } : null;
@@ -209,6 +251,30 @@ async function ler(codigo, acesso, { t = null, travar = false } = {}) {
 	cheque.campos_alteraveis = regras.camposAlteraveis(cheque);
 	cheque.opcoes_devolucao = regras.opcoesDevolucao(cheque, cheque.situacao === 'C' ? 0 : 11);
 	return cheque;
+}
+
+/**
+ * Lançamento do depósito/desconto do cheque. Com `atual`, conta, valor, centro e conciliação vêm de leitura atual
+ * (LOCK IN SHARE MODE na linha do mv_conta); null quando o lançamento não existe mais.
+ */
+async function lancamentoDoCheque(t, id, atual) {
+	const exibido = await emitidos.lancamento(id, t);
+	if (!atual) return exibido;
+	const [cur] = await b.consultar(`SELECT CODIGO AS id, CONTA AS conta, DATE_FORMAT(DATA_MVTO, '%Y-%m-%d') AS data, CREDITO_DEBITO AS tipo, VALOR AS valor,
+			CONCILIADO AS conciliado, CENTRO_CUSTO AS plano, LIG_ID_CENTROCUSTO AS centro
+		FROM ${b.FIN()}.mv_conta WHERE CODIGO = :id LOCK IN SHARE MODE`, { id: Number(id) || 0 }, t);
+	if (!cur) return null;
+	return { ...(exibido || {}), ...cur, valor: b.r2(cur.valor), plano: Number(cur.plano) || 0, centro: Number(cur.centro) || 0 };
+}
+
+/**
+ * Situação e operador da sessão de caixa do cheque por leitura atual (FOR UPDATE na linha da sessão: as gravações do
+ * cheque em caixa — trocar, excluir — regravam os saldos da sessão em seguida).
+ */
+async function sessaoAtual(t, id, exibida) {
+	const [cur] = await b.consultar(`SELECT CODIGO AS id, STATUS AS situacao, COD_VEND AS operador, COD_CX AS caixa FROM ${b.FIN()}.mov_caixa WHERE CODIGO = :id FOR UPDATE`,
+		{ id: Number(id) || 0 }, t);
+	return cur ? { ...(exibida || {}), ...cur } : null;
 }
 
 /**

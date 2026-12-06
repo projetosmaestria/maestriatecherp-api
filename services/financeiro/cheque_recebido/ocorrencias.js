@@ -57,7 +57,7 @@ function exigirAlinea(c, alinea) {
 
 /** Tira o cheque do depósito em que estava (VALOR_TOTAL do depósito diminui). Devolve o código do depósito ou 0. */
 async function tirarDoDeposito(t, c) {
-	const linhas = await b.consultar(`SELECT DEPOSITO AS deposito FROM ${b.FIN()}.depos_cheques WHERE CHEQUE = :c`, { c: c.codigo }, t);
+	const linhas = await b.consultar(`SELECT DEPOSITO AS deposito FROM ${b.FIN()}.depos_cheques WHERE CHEQUE = :c FOR UPDATE`, { c: c.codigo }, t);
 	for (const l of linhas) {
 		await b.executar(`UPDATE ${b.FIN()}.depositos SET VALOR_TOTAL = VALOR_TOTAL - :valor WHERE CODIGO = :d`, { valor: c.valor, d: l.deposito }, t);
 	}
@@ -93,8 +93,10 @@ async function devolver(codigo, dados, acesso) {
 
 		if (opcoes.estorno && c.lancamento) {
 			if (dados.estorno === 'excluir') {
-				if (c.lancamento.conciliado === 'S') throw regras.erro(409, 'O lançamento do depósito deste cheque já está conciliado: use o débito de estorno ou desfaça a conciliação antes.');
-				efeitos.excluido = await conta.excluir(t, c.chave_mvto);
+				// Leitura atual com trava da linha: a conciliação gravada por outra sessão depois do início da transação vale
+				const mv = await conta.ler(t, c.chave_mvto, { travar: true });
+				if (mv && mv.conciliado === 'S') throw regras.erro(409, 'O lançamento do depósito deste cheque já está conciliado: use o débito de estorno ou desfaça a conciliação antes.');
+				if (mv) efeitos.excluido = await conta.excluir(t, mv.id);
 			} else {
 				const plano = await caixa.planoValido(t, dados.plano_estorno);
 				const id = await conta.lancar(t, {
@@ -157,9 +159,10 @@ async function desfazer(codigo, dados, acesso) {
 		if (pag && !pag.excluido && pag.baixado) throw regras.erro(409, `O pagamento substituto ${pag.codigo} (documento ${pag.documento}) já foi baixado: estorne a baixa antes de desfazer a substituição.`);
 		if (rec && !rec.excluido) { await titulo.excluirReceberGerado(t, rec.codigo); efeitos.recebimento_excluido = rec; }
 		if (pag && !pag.excluido) {
-			const [v] = await b.consultar(`SELECT (SELECT COUNT(*) FROM ${b.FIN()}.contas_mvtos WHERE PAGAR_RECEB = 'P' AND CT_PAGAR_RECEB = :c)
-				+ (SELECT COUNT(*) FROM ${b.FIN()}.caixas_mvtos WHERE PAGAR_RECEB = 'P' AND CT_PAGAR_RECEB = :c) AS qtd`, { c: pag.codigo }, t);
-			if (Number(v && v.qtd) > 0) throw regras.erro(409, `O pagamento substituto ${pag.codigo} tem baixa ligada: estorne a baixa antes de desfazer a substituição.`);
+			// Leituras atuais (LOCK IN SHARE MODE): baixa gravada por outra sessão depois do início da transação vale
+			const [v1] = await b.consultar(`SELECT COUNT(*) AS qtd FROM ${b.FIN()}.contas_mvtos WHERE PAGAR_RECEB = 'P' AND CT_PAGAR_RECEB = :c LOCK IN SHARE MODE`, { c: pag.codigo }, t);
+			const [v2] = await b.consultar(`SELECT COUNT(*) AS qtd FROM ${b.FIN()}.caixas_mvtos WHERE PAGAR_RECEB = 'P' AND CT_PAGAR_RECEB = :c LOCK IN SHARE MODE`, { c: pag.codigo }, t);
+			if (Number(v1 && v1.qtd) + Number(v2 && v2.qtd) > 0) throw regras.erro(409, `O pagamento substituto ${pag.codigo} tem baixa ligada: estorne a baixa antes de desfazer a substituição.`);
 			await titulo.excluirPagarGerado(t, pag.codigo);
 			efeitos.pagamento_excluido = pag;
 		}
@@ -185,7 +188,7 @@ async function trocar(codigo, dados, acesso) {
 			sessao: sessao.id, tipo: 'D', especie: 'D', valor: c.valor,
 			historico: `Troca do cheque Cód.: ${c.codigo} - Número: ${c.numero} - Emitente: ${c.emitente}`,
 		});
-		await b.executar(`UPDATE ${b.FIN()}.mov_caixa SET SALDO_DINHEIRO = SALDO_DINHEIRO - :valor WHERE CODIGO = :s`, { valor: c.valor, s: sessao.id }, t);
+		await caixa.gravarSaldos(t, sessao.id);
 		await b.executar(`UPDATE ${b.FIN()}.cheques SET COD_TROCA = :id WHERE CODIGO = :codigo AND SITUACAO = 'X'`, { id, codigo: c.codigo }, t);
 		return { antes: c, depois: await consulta.ler(c.codigo, acesso, { t }), efeitos: { troca: { lancamento: id, valor: c.valor, sessao: sessao.id } } };
 	});

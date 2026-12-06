@@ -9,7 +9,9 @@ const consulta = require('./consulta');
  *   - cheque repetido (mesmo banco, agência, conta e número, sem diferenciar maiúsculas) é recusado (o desktop gravava);
  *   - a empresa do cheque é gravada de verdade (o desktop voltava sempre para 000) e só com o parâmetro
  *     "Empresa no cheque descontado" (EMPRESA_CHEQUE_DESCONTADO = 'S');
- *   - excluir um cheque do caixa tira o valor do saldo de cheques do caixa (o desktop só desfazia a troca).
+ *   - excluir um cheque do caixa desfaz a troca e regrava os saldos da sessão (o desktop só desfazia a troca).
+ * Os saldos da sessão de caixa (mov_caixa.SALDO_*) são regravados por caixa_balcao.gravarSaldos (Recalcular_SaldosCaixa
+ * do desktop), nunca somados aqui: o cálculo é o mesmo do serviço de caixa.
  * Não conhece HTTP: as regras quebradas viram ErroBaixa (status + mensagem).
  */
 
@@ -43,7 +45,7 @@ async function exigirEmpresa(t, filial) {
  * Confere os dados do cheque (todos os campos de uma vez: a resposta 422 lista o que falta) e devolve os valores
  * normalizados. `pode`: campos que podem ser gravados (na alteração, os de camposAlteraveis).
  */
-async function conferir(t, dados, { pode, atual = null, comEmpresa }) {
+async function conferir(t, dados, { pode, atual = null, comEmpresa, acesso = {} }) {
 	const erros = [];
 	const v = {};
 	const usar = (campo) => pode.has(campo) && dados[campo] !== undefined;
@@ -76,7 +78,9 @@ async function conferir(t, dados, { pode, atual = null, comEmpresa }) {
 	if (usar('filial') && comEmpresa) {
 		if (inteiro(dados.filial) > 0) {
 			const e = await exigirEmpresa(t, dados.filial);
-			if (!e) erros.push(`A empresa ${dados.filial} não existe ou está inativa.`); else v.filial = e.filial;
+			if (!e) erros.push(`A empresa ${dados.filial} não existe ou está inativa.`);
+			else if (Array.isArray(acesso.filiais) && !acesso.filiais.map(Number).includes(Number(e.filial))) erros.push(`A empresa ${e.filial} não está liberada para você.`);
+			else v.filial = e.filial;
 		} else v.filial = 0;
 	}
 	if (erros.length) throw regras.erro(422, erros.length === 1 ? erros[0] : `Confira os campos: ${erros.join(' ')}`, erros);
@@ -107,7 +111,7 @@ async function novo(dados, acesso) {
 		const pode = new Set(['cliente', 'banco', 'agencia', 'conta', 'numero', 'valor', 'vencimento', 'emitente', 'historico', 'filial']);
 		// Obrigatórios ausentes entram na conferência como vazios (a resposta lista todos)
 		const obrigatorios = Object.fromEntries(['cliente', 'banco', 'agencia', 'conta', 'numero', 'valor', 'vencimento', 'emitente'].map((k) => [k, dados[k] ?? '']));
-		const v = await conferir(t, { ...dados, ...obrigatorios }, { pode, comEmpresa });
+		const v = await conferir(t, { ...dados, ...obrigatorios }, { pode, comEmpresa, acesso });
 		const sessao = await caixa.abertaDoUsuario(t, acesso.usuario, { travar: true });
 		let origem = 0;
 		if (!sessao) {
@@ -123,7 +127,7 @@ async function novo(dados, acesso) {
 			vencimento: v.vencimento, emitente: v.emitente, historico: v.historico || '', situacao: sessao ? 'X' : 'C', caixa: sessao ? sessao.id : 0,
 			data: b.agora().data, filial: v.filial || 0,
 		}, t);
-		if (sessao) await b.executar(`UPDATE ${b.FIN()}.mov_caixa SET SALDO_CHEQUE = SALDO_CHEQUE + :valor WHERE CODIGO = :s`, { valor: v.valor, s: sessao.id }, t);
+		if (sessao) await caixa.gravarSaldos(t, sessao.id);
 		return { depois: await consulta.ler(codigo, acesso, { t }), caixa: sessao ? sessao.id : 0 };
 	});
 }
@@ -134,7 +138,7 @@ async function alterar(codigo, dados, acesso) {
 		const c = await exigirCheque(t, codigo, acesso);
 		if (!c.acoes.alterar.pode) throw regras.erro(409, c.acoes.alterar.motivo);
 		const pode = new Set(c.campos_alteraveis);
-		const v = await conferir(t, dados, { pode, atual: c, comEmpresa: await empresaNoCheque(t) });
+		const v = await conferir(t, dados, { pode, atual: c, comEmpresa: await empresaNoCheque(t), acesso });
 		const sets = {};
 		if (v.cliente) sets.CLIENTE = v.cliente.codigo;
 		for (const [k, col] of [['banco', 'BANCO'], ['agencia', 'AGENCIA'], ['conta', 'CONTA'], ['numero', 'NUM_CHEQUE'], ['valor', 'VALOR'],
@@ -180,16 +184,15 @@ async function conferirTodos(t, codigos, acesso, acao) {
 async function excluir(codigos, acesso) {
 	return b.emTransacao(null, async (t) => {
 		const cheques = await conferirTodos(t, codigos, acesso, 'excluir');
+		const sessoes = new Set();
 		for (const c of cheques) {
 			if (c.situacao === 'X' && c.caixa) {
-				if (c.cod_troca) {
-					await caixa.excluirLancamento(t, c.cod_troca);
-					await b.executar(`UPDATE ${b.FIN()}.mov_caixa SET SALDO_DINHEIRO = SALDO_DINHEIRO + :valor WHERE CODIGO = :s`, { valor: c.valor, s: c.caixa.id }, t);
-				}
-				await b.executar(`UPDATE ${b.FIN()}.mov_caixa SET SALDO_CHEQUE = SALDO_CHEQUE - :valor WHERE CODIGO = :s`, { valor: c.valor, s: c.caixa.id }, t);
+				if (c.cod_troca) await caixa.excluirLancamento(t, c.cod_troca);
+				sessoes.add(c.caixa.id);
 			}
 			await b.executar(`DELETE FROM ${b.FIN()}.cheques WHERE CODIGO = :codigo`, { codigo: c.codigo }, t);
 		}
+		for (const s of sessoes) await caixa.gravarSaldos(t, s);
 		return cheques;
 	});
 }
