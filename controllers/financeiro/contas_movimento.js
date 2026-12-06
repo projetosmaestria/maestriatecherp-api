@@ -15,6 +15,7 @@ const filtrosConta = require("./contas_movimento_filtros");
 const projuris = require("../../utils/projuris_campo");
 const { QueryTypes } = require("sequelize");
 const db_financeiro = require("../../databases/sq_financeiro");
+const agenciaBancaria = require("../../utils/agencia_bancaria");
 const consultar = (sql, replacements, transaction) => db_financeiro.query(sql, { type: QueryTypes.SELECT, replacements, transaction });
 const P = () => bancoEmpresa.prefixo();
 const NAO_LIBERADA = "Conta movimento não encontrada ou não liberada para você (Cadastros > Colaboradores > Liberação de filial e Contas do colaborador).";
@@ -1120,19 +1121,24 @@ module.exports.openFinance = async function (req, res) {
         }
 
         // Tratamento dos dados da Conta
-        const bancoStr = String(conta.banco || '').trim();
-        const partesBanco = bancoStr.split('-');
-        let bankCode = partesBanco[0] ? partesBanco[0].trim() : '';
-        if (bankCode && bankCode.length < 3) {
-            bankCode = bankCode.padStart(3, '0');
-        }
-        const agencyDigit = partesBanco[1] ? partesBanco[1].trim() : '';
-        const agency = String(conta.agencia || '').trim();
+        // Agência como o desktop grava (utils/agencia_bancaria.js): no Sicredi "0723.34" é cooperativa 0723 + posto 34 (o posto
+        // fica no cadastro para o boleto; a TecnoSpeed recebe só a cooperativa); nos outros bancos o sufixo é o dígito.
+        // O dígito do campo Banco ("748-X", "341-7") é do banco, nunca da agência.
+        const bankCode = agenciaBancaria.codigoBanco(conta.banco);
+        const ag = agenciaBancaria.agencia(conta.agencia, conta.banco);
+        const agency = ag.numero;
+        const agencyDigit = ag.dv;
+        const cc = agenciaBancaria.conta(conta.conta);
+        const accountNumber = cc.numero;
+        const accountNumberDigit = cc.dv;
 
-        const contaStr = String(conta.conta || '').trim();
-        const partesConta = contaStr.split('-');
-        const accountNumber = partesConta[0] ? partesConta[0].trim() : '';
-        const accountNumberDigit = partesConta[1] ? partesConta[1].trim() : '';
+        const faltando = [];
+        if (!bankCode) faltando.push("banco");
+        if (!agency) faltando.push("agência");
+        if (!accountNumber) faltando.push("número da conta");
+        if (faltando.length) {
+            return res.status(422).json({ message: `Preencha no cadastro da conta: ${faltando.join(", ")}.` });
+        }
 
         const accountHeaders = {
             ...headers,
