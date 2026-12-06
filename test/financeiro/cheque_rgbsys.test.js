@@ -6,7 +6,9 @@
  *     sem cliente com CPF zero, nota com chave de NF-e escolhida entre os títulos;
  *   - conferência: limite de 500, situações aceitas (C, X, T; as outras 422 com a lista), cheque fora das empresas
  *     liberadas (404), exportações anteriores pela auditoria, cabeçalho de uma ou de várias empresas;
- *   - controller: 403 sem 103.09 (nada consultado, sem auditoria), auditoria em cada cheque com o nome do arquivo.
+ *   - controller: 403 sem 103.09 (nada consultado, sem auditoria), seleção inválida ou sem filtros (422, nunca os
+ *     filtrados), auditoria em lote de cada cheque com o nome do arquivo;
+ *   - data vazia como o desktop (30121899), cabeçalho da empresa do login primeiro, acento decomposto (NFD).
  * Rodar: npx jest test/financeiro/cheque_rgbsys.test.js
  */
 jest.mock('../../utils/banco_empresa', () => ({
@@ -28,7 +30,7 @@ jest.mock('../../utils/helper.util', () => ({
 	...jest.requireActual('../../utils/helper.util'),
 	verificarPermissao: jest.fn(async () => true), verificarDecodificarPk: (v) => v, verificarCodificarPk: (v) => v, ehSupervisor: () => false,
 }));
-jest.mock('../../utils/auditoria', () => ({ registrar: jest.fn(async () => {}), logDesktop: jest.fn(async () => {}) }));
+jest.mock('../../utils/auditoria', () => ({ registrar: jest.fn(async () => {}), registrarLote: jest.fn(async () => {}), logDesktop: jest.fn(async () => {}) }));
 jest.mock('../../utils/filiais_usuario', () => ({
 	permitidas: jest.fn(async () => [1]), condicao: jest.fn(async (req, col) => ` AND ${col} IN (1)`),
 }));
@@ -118,6 +120,24 @@ describe('layout da linha (264 posições)', () => {
 		expect(pos(l, 189, 202)).toBe(' '.repeat(14));
 		expect(pos(l, 203, 217)).toBe('0'.repeat(15));
 		expect(pos(l, 218, 264)).toBe(' '.repeat(47));
+	});
+
+	test('data vazia ou inválida sai como o desktop grava: 30121899 (data zero do Delphi)', () => {
+		const l = rgbsys.linha({ ...cheque({ cadastro: null, vencimento: '0000-00-00' }), nota: null });
+		expect(l).toHaveLength(264);
+		expect(pos(l, 38, 47)).toBe('0030121899');
+		expect(pos(l, 64, 103)).toBe('0030121899'.repeat(4));
+	});
+
+	test('acento decomposto (NFD) é recomposto: não vira "?" e ocupa uma posição', () => {
+		const nfd = 'José'.normalize('NFD');
+		expect(nfd).toHaveLength(5);
+		const l = rgbsys.linha({ ...cheque({ emitente: nfd }), nota: null });
+		expect(l).toHaveLength(264);
+		expect(pos(l, 147, 150)).toBe('José');
+		const buf = rgbsys.paraWindows1252(nfd);
+		expect([...buf]).toEqual([0x4A, 0x6F, 0x73, 0xE9]);
+		expect(rgbsys.arquivo('', [{ ...cheque({ emitente: nfd }), nota: null }])).toHaveLength(266);
 	});
 
 	test('excesso cortado: emitente com mais de 30 caracteres e número com mais de 6', () => {
@@ -227,16 +247,40 @@ describe('conferência dos cheques pedidos', () => {
 		expect(notas.get(12).nota).toMatchObject({ numero: '200', chave: 'C'.repeat(44) });
 		expect(notas.get(13).nota).toMatchObject({ numero: '300', chave: '' });
 		const sql = falso.consultar.mock.calls[0][0];
+		expect(sql).toMatch(/COALESCE\(N\.CANCELADA, 'N'\)/);
 		expect(sql).toMatch(/ORDER BY CC\.CHEQ_EMIT_RECEB, CC\.CT_PAGAR_RECEB/);
 		expect(sql).toMatch(/pri\.cad_nf N ON N\.CODIGO = R\.CHAVE_MVTO/);
 	});
 });
 
+test('notas canceladas só quando não há outra', async () => {
+	falso.quando(/fin\.contas_cheques CC/, [
+		{ cheque: 12, titulo: 5, filial: 1, nota: 50, cancelada: 1, numero: '100', total: 10, chave: 'A'.repeat(44), serie: '1' },
+		{ cheque: 12, titulo: 6, filial: 1, nota: 60, cancelada: 0, numero: '200', total: 20, chave: '', serie: '1' },
+		{ cheque: 13, titulo: 7, filial: 1, nota: 70, cancelada: 1, numero: '300', total: 30, chave: 'B'.repeat(44), serie: '1' },
+	]);
+	const notas = await rgbsys.notasDe([12, 13]);
+	expect(notas.get(12).nota).toEqual({ numero: '200', total: 20, chave: '', serie: '1' });
+	expect(notas.get(13).nota).toMatchObject({ numero: '300' });
+});
+
 describe('cabeçalho por empresa', () => {
-	test('uma empresa: o parâmetro dela', async () => {
+	test('uma empresa só: vale primeiro o parâmetro da empresa do login (como o desktop)', async () => {
+		falso.quando(/pri\.empresas WHERE FILIAL IN/, [{ filial: 2, msg: 'MSG DA 2' }]);
+		expect(await rgbsys.cabecalho([2, 2])).toBe('MENSAGEM DO LOGIN');
+		expect(falso.consultar).not.toHaveBeenCalled();
+	});
+
+	test('uma empresa só com o login em branco: o parâmetro da empresa dos cheques', async () => {
+		parametros.empresaDoLogin.mockImplementation(async () => ({ filial: 1, MSG_EXPORTACAO_DUPLICATAS: null }));
 		falso.quando(/pri\.empresas WHERE FILIAL IN/, [{ filial: 2, msg: 'MSG DA 2' }]);
 		expect(await rgbsys.cabecalho([2, 2])).toBe('MSG DA 2');
-		expect(parametros.empresaDoLogin).not.toHaveBeenCalled();
+	});
+
+	test('login e empresas em branco: sem cabeçalho', async () => {
+		parametros.empresaDoLogin.mockImplementation(async () => ({ filial: 1, MSG_EXPORTACAO_DUPLICATAS: '' }));
+		falso.quando(/pri\.empresas WHERE FILIAL IN/, [{ filial: 2, msg: '' }]);
+		expect(await rgbsys.cabecalho([2])).toBe('');
 	});
 
 	test('várias empresas: o da empresa do login; em branco, o primeiro não vazio', async () => {
@@ -280,12 +324,15 @@ describe('controller', () => {
 		expect(res.cabecalhos['Content-Type']).toBe('text/plain; charset=windows-1252');
 		expect(res.cabecalhos['Content-Disposition']).toBe('attachment; filename="CHEQUES061226.txt"');
 		const linhas = res.corpo.toString('latin1').split('\r\n');
-		expect(linhas[0]).toBe('CABECALHO');
+		expect(linhas[0]).toBe('MENSAGEM DO LOGIN'); // empresa do login primeiro, como o desktop
 		expect(linhas[1]).toHaveLength(264);
 		expect(linhas[2]).toContain('Ação Ltda');
 		expect(pos(linhas[2], 48, 61)).toBe('0'.repeat(14));
-		expect(auditoria.registrar).toHaveBeenCalledTimes(2);
-		const chamada = auditoria.registrar.mock.calls[0][1];
+		expect(auditoria.registrarLote).toHaveBeenCalledTimes(1);
+		expect(auditoria.registrar).not.toHaveBeenCalled();
+		const lote = auditoria.registrarLote.mock.calls[0][1];
+		expect(lote).toHaveLength(2);
+		const chamada = lote[0];
 		expect(chamada).toMatchObject({
 			tabela: 'cheques', registroId: 12, acao: 'A', antes: { exportacao_rgbsys: '' }, depois: { exportacao_rgbsys: 'CHEQUES061226.txt' },
 			rotulos: { exportacao_rgbsys: 'Exportação RGBsys' },
@@ -297,6 +344,36 @@ describe('controller', () => {
 		const res = await pedir(controller.exportarRgbsys, { body: { codigos: [12] } });
 		expect(res.statusCode).toBe(422);
 		expect(res.corpo.erros).toEqual(['Cheque nº 000912 (código 12): Usado em pagamento']);
-		expect(auditoria.registrar).not.toHaveBeenCalled();
+		expect(auditoria.registrarLote).not.toHaveBeenCalled();
+	});
+
+	test.each([
+		['códigos inválidos', { codigos: ['abc'] }],
+		['códigos inválidos com filtros', { codigos: ['abc', 'x1'], filtros: { situacoes: 'C,X' } }],
+		['texto sem código válido', { codigos: 'abc,,' }],
+		['código zero', { codigos: [0] }],
+	])('seleção sem código válido (%s): 422 e nunca os filtrados', async (_nome, body) => {
+		const res = await pedir(controller.exportarRgbsys, { body });
+		expect(res.statusCode).toBe(422);
+		expect(res.corpo.message).toBe('Nenhum cheque válido selecionado.');
+		expect(falso.consultar).not.toHaveBeenCalled();
+	});
+
+	test.each([
+		['corpo vazio', {}],
+		['filtros como lista', { filtros: ['C'] }],
+		['filtros como texto', { filtros: 'situacoes=C' }],
+		['codigos vazio sem filtros', { codigos: [] }],
+	])('sem seleção e sem filtros (%s): 422', async (_nome, body) => {
+		const res = await pedir(controller.exportarRgbsys, { body });
+		expect(res.statusCode).toBe(422);
+		expect(res.corpo.message).toMatch(/Selecione os cheques ou informe os filtros/);
+		expect(falso.consultar).not.toHaveBeenCalled();
+	});
+
+	test('serviço: seleção só com códigos inválidos ou sem filtros também dá 422', async () => {
+		await expect(rgbsys.preparar({ codigos: ['x', 0] }, ACESSO)).rejects.toMatchObject({ status: 422, message: 'Nenhum cheque válido selecionado.' });
+		await expect(rgbsys.preparar({ codigos: [] }, ACESSO)).rejects.toMatchObject({ status: 422 });
+		expect(falso.consultar).not.toHaveBeenCalled();
 	});
 });

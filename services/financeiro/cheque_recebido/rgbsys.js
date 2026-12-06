@@ -20,12 +20,13 @@ const consulta = require('./consulta');
  *     espaços repetidos (o desktop comparava o texto exato); cheque sem cliente sai com CPF zero (o desktop dava erro);
  *   - nota fiscal: entre os títulos recebidos com o cheque (pela ordem do código do título), a primeira nota que tem
  *     chave de NF-e e, sem nenhuma com chave, a primeira nota encontrada (o desktop olhava só o primeiro título);
- *   - data inválida (0000-00-00) sai como 00000000 e caracteres de controle do emitente viram espaço.
+ *   - caracteres de controle do emitente viram espaço; acento decomposto (NFD) é recomposto antes da conversão.
+ * Data vazia ou inválida (0000-00-00) sai como o desktop grava: 30121899, a data zero do Delphi.
  *
- * Cabeçalho com cheques de várias empresas: vale o parâmetro da empresa do login (a do CNPJ do login ou a primeira
- * ativa) e, se ele estiver em branco, o primeiro parâmetro não vazio entre as empresas dos cheques (pela ordem da
- * empresa). Com uma empresa só, vale o parâmetro dela. A empresa do cheque é a do título recebido com ele; sem título,
- * a informada no cheque e, sem ela, a da conta ou do caixa de origem (a mesma regra da visibilidade por empresa).
+ * Cabeçalho (como o desktop, que usa a empresa do login): vale o parâmetro da empresa do login (a do CNPJ do login ou a
+ * primeira ativa) e, só se ele estiver em branco, o primeiro parâmetro não vazio entre as empresas dos cheques (pela
+ * ordem da empresa). A empresa do cheque é a do título recebido com ele; sem título, a informada no cheque e, sem ela,
+ * a da conta ou do caixa de origem (a mesma regra da visibilidade por empresa).
  */
 
 const LIMITE = 500;
@@ -48,12 +49,12 @@ const byteCp1252 = (cp) => {
 
 /** Texto → Buffer em Windows-1252 (caractere sem representação vira "?"). */
 function paraWindows1252(texto) {
-	return Buffer.from(Array.from(String(texto ?? ''), (ch) => byteCp1252(ch.codePointAt(0))));
+	return Buffer.from(Array.from(String(texto ?? '').normalize('NFC'), (ch) => byteCp1252(ch.codePointAt(0))));
 }
 
 /** Texto de um campo: cada caractere vale uma posição no arquivo (sem representação → "?"; controle → espaço). */
 function textoCampo(v) {
-	return Array.from(String(v ?? ''), (ch) => {
+	return Array.from(String(v ?? '').normalize('NFC'), (ch) => {
 		const cp = ch.codePointAt(0);
 		if (cp < 0x20 || cp === 0x7F) return ' ';
 		return byteCp1252(cp) === 0x3F && ch !== '?' ? '?' : ch;
@@ -64,16 +65,18 @@ const padLeft = (v, n, c = '0') => { const s = textoCampo(v); return s.length < 
 const padRight = (v, n, c = ' ') => { const s = textoCampo(v); return s.length < n ? s + c.repeat(n - s.length) : s.slice(0, n); };
 const soNumeros = (v) => String(v ?? '').replace(/\D/g, '');
 const centavos = (v) => Math.round(b.r2(Number(v) || 0) * 100);
-/** AAAA-MM-DD → ddmmaaaa; data inválida → 00000000. */
+// Data zero do Delphi (TDateTime 0 = 30/12/1899): o que o desktop grava com a data vazia
+const DATA_ZERO_DELPHI = '30121899';
+/** AAAA-MM-DD → ddmmaaaa; data vazia ou inválida → 30121899 (como o desktop). */
 const ddmmaaaa = (iso) => {
 	const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''));
-	return m && m[1] > '1900' ? `${m[3]}${m[2]}${m[1]}` : '00000000';
+	return m && m[1] > '1900' ? `${m[3]}${m[2]}${m[1]}` : DATA_ZERO_DELPHI;
 };
 /** Nome comparável: sem acentos, maiúsculas, sem espaços repetidos nem nas pontas. */
 const nomeComparavel = (v) => String(v ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
 
 /** Nome do arquivo: CHEQUES<ddmmaa>.txt da data `iso` (AAAA-MM-DD). */
-const nomeArquivo = (iso) => { const d = ddmmaaaa(iso); return `CHEQUES${d.slice(0, 4)}${d.slice(6, 8)}.txt`; };
+const nomeArquivo = (iso) => { const d = ddmmaaaa(iso || new Date().toISOString().slice(0, 10)); return `CHEQUES${d.slice(0, 4)}${d.slice(6, 8)}.txt`; };
 
 /**
  * Linha de um cheque (264 posições). `c`: { banco, agencia, conta, numero, valor, cadastro, vencimento, alinea,
@@ -130,8 +133,12 @@ const descrever = (c) => `Cheque nº ${c.numero} (código ${c.codigo})`;
  * parâmetros da grid, na ordem da grid). Até LIMITE; só das empresas liberadas (os de fora: 404) e só nas situações
  * C, X e T (as outras: 422 com a lista).
  */
-async function cheques({ codigos = [], filtros = {} }, acesso) {
+async function cheques({ codigos = [], filtros = null }, acesso) {
 	const lista = [...new Set(codigos.map(Number).filter((n) => Number.isInteger(n) && n > 0))];
+	if (codigos.length && !lista.length) throw erro(422, 'Nenhum cheque válido selecionado.');
+	if (!lista.length && !(filtros && typeof filtros === 'object' && !Array.isArray(filtros))) {
+		throw erro(422, 'Selecione os cheques ou informe os filtros da exportação.');
+	}
 	let linhas;
 	if (lista.length) {
 		if (lista.length > LIMITE) throw erro(422, `Escolha até ${LIMITE} cheques por arquivo (foram ${lista.length}). Filtre ou selecione menos cheques.`);
@@ -166,12 +173,12 @@ async function cheques({ codigos = [], filtros = {} }, acesso) {
 /**
  * Nota fiscal e empresa de cada cheque pelos títulos recebidos com ele (contas_cheques R/R → ct_receb.CHAVE_MVTO →
  * cad_nf): Map código → { nota, filial }. Nota: a primeira com chave de NF-e pela ordem do código do título; sem
- * nenhuma com chave, a primeira encontrada. Filial: a do primeiro título.
+ * nenhuma com chave, a primeira encontrada; notas canceladas só quando não há outra. Filial: a do primeiro título.
  */
 async function notasDe(codigos) {
 	if (!codigos.length) return new Map();
 	const linhas = await b.consultar(`SELECT CC.CHEQ_EMIT_RECEB AS cheque, CC.CT_PAGAR_RECEB AS titulo, R.FILIAL AS filial,
-			N.CODIGO AS nota, TRIM(N.NUMERO_NF) AS numero, N.TOTAL_NF AS total, TRIM(N.CHAVE_NFE) AS chave, TRIM(S.SERIE) AS serie
+			N.CODIGO AS nota, IF(COALESCE(N.CANCELADA, 'N') = 'S', 1, 0) AS cancelada, TRIM(N.NUMERO_NF) AS numero, N.TOTAL_NF AS total, TRIM(N.CHAVE_NFE) AS chave, TRIM(S.SERIE) AS serie
 		FROM ${b.FIN()}.contas_cheques CC
 		JOIN ${b.FIN()}.ct_receb R ON R.CODIGO = CC.CT_PAGAR_RECEB
 		LEFT JOIN ${b.PRI()}.cad_nf N ON N.CODIGO = R.CHAVE_MVTO AND R.CHAVE_MVTO > 0
@@ -182,10 +189,15 @@ async function notasDe(codigos) {
 	for (const l of linhas) {
 		const k = Number(l.cheque);
 		if (!mapa.has(k)) mapa.set(k, { filial: Number(l.filial) || 0, notas: [] });
-		if (Number(l.nota) > 0) mapa.get(k).notas.push({ numero: l.numero || '', total: b.r2(l.total), chave: l.chave || '', serie: l.serie || '' });
+		if (Number(l.nota) > 0) mapa.get(k).notas.push({ cancelada: Number(l.cancelada) === 1, numero: l.numero || '', total: b.r2(l.total), chave: l.chave || '', serie: l.serie || '' });
 	}
 	const resultado = new Map();
-	for (const [k, { filial, notas }] of mapa) resultado.set(k, { filial, nota: notas.find((n) => n.chave) || notas[0] || null });
+	// Notas não canceladas primeiro (mantendo a ordem do título); entre elas, a primeira com chave
+	const escolher = (notas) => notas.find((n) => n.chave) || notas[0] || null;
+	for (const [k, { filial, notas }] of mapa) {
+		const nota = escolher(notas.filter((n) => !n.cancelada)) || escolher(notas.filter((n) => n.cancelada));
+		resultado.set(k, { filial, nota: nota && { numero: nota.numero, total: nota.total, chave: nota.chave, serie: nota.serie } });
+	}
 	return resultado;
 }
 
@@ -198,14 +210,13 @@ async function mensagens(filiais) {
 	return new Map(linhas.map((l) => [Number(l.filial), String(l.msg ?? '')]));
 }
 
-/** Cabeçalho do arquivo (ver a regra das várias empresas no topo). */
+/** Cabeçalho do arquivo: o da empresa do login e, em branco, o primeiro não vazio entre as empresas dos cheques. */
 async function cabecalho(filiaisDosCheques) {
-	const filiais = [...new Set(filiaisDosCheques.filter((f) => f > 0))].sort((x, y) => x - y);
-	const msgs = await mensagens(filiais);
-	if (filiais.length === 1) return msgs.get(filiais[0]) || '';
 	const doLogin = await parametros.empresaDoLogin().catch(() => null);
 	const login = doLogin ? String(doLogin.MSG_EXPORTACAO_DUPLICATAS ?? '') : '';
 	if (login.trim()) return login;
+	const filiais = [...new Set(filiaisDosCheques.filter((f) => f > 0))].sort((x, y) => x - y);
+	const msgs = await mensagens(filiais);
 	return filiais.map((f) => msgs.get(f) || '').find((m) => m.trim()) || '';
 }
 
@@ -250,6 +261,6 @@ async function preparar(pedido, acesso, { gerar = false } = {}) {
 }
 
 module.exports = {
-	LIMITE, TAMANHO_LINHA, CAMPO_LOG, ROTULO_LOG,
+	LIMITE, TAMANHO_LINHA, CAMPO_LOG, ROTULO_LOG, DATA_ZERO_DELPHI,
 	linha, arquivo, nomeArquivo, paraWindows1252, nomeComparavel, padLeft, padRight, cheques, notasDe, cabecalho, exportadosAntes, preparar,
 };

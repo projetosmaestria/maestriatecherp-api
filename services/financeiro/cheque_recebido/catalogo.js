@@ -23,7 +23,9 @@ const DESTINO = `(CASE WHEN ch.CONTA_DEPOSITO > 0 THEN CONCAT('Depósito: ', TRI
 	WHEN ch.FORNEC_PAGO > 0 THEN CONCAT('Pagamento: ', ${FORNECEDOR}) END)`;
 // Conta de destino do cheque (relatório agrupado, 121 do desktop): a do depósito e, sem ela, a do desconto
 const CONTA_DESTINO = 'IF(ch.CONTA_DEPOSITO > 0, ch.CONTA_DEPOSITO, IF(ch.CONTA_DESCONTO > 0, ch.CONTA_DESCONTO, 0))';
-const CONTA_DESTINO_NOME = 'IF(ch.CONTA_DEPOSITO > 0, TRIM(cd.NOME), IF(ch.CONTA_DESCONTO > 0, TRIM(ct.NOME), NULL))';
+// Nome como está em ct_mvto (NULL sem conta ou com a conta apagada); na linha, a conta apagada aparece como "(conta não encontrada)"
+const CONTA_DESTINO_NOME_CADASTRO = 'IF(ch.CONTA_DEPOSITO > 0, TRIM(cd.NOME), IF(ch.CONTA_DESCONTO > 0, TRIM(ct.NOME), NULL))';
+const CONTA_DESTINO_NOME = `IF(ch.CONTA_DEPOSITO > 0 OR ch.CONTA_DESCONTO > 0, COALESCE(${CONTA_DESTINO_NOME_CADASTRO}, '(conta não encontrada)'), NULL)`;
 const CONTA_DESTINO_TIPO = "IF(ch.CONTA_DEPOSITO > 0, 'deposito', IF(ch.CONTA_DESCONTO > 0, 'desconto', ''))";
 // Origem: baixa de recebimento ('R'), cheque de entrada de um desconto de cheques ('D') ou avulso ('N')
 const ORIGEM = () => `(CASE WHEN EXISTS (SELECT 1 FROM ${FIN()}.contas_cheques x WHERE x.EMIT_RECEB = 'R' AND x.PAGAR_RECEB = 'R' AND x.CHEQ_EMIT_RECEB = ch.CODIGO) THEN 'R'
@@ -113,7 +115,8 @@ const ORDENACOES = {
 	conta: 'ch.CONTA', valor: 'ch.VALOR', cadastro: 'ch.DATA_CADASTRO', vencimento: "IF(ch.VENCIMENTO > '1900-01-01', ch.VENCIMENTO, '9999-12-31')",
 	baixa: 'ch.DATA_BAIXA', alinea: 'ch.ALINEA', emitente: 'ch.EMITENTE',
 	// Relatório agrupado pela conta de destino (relatório 121 do desktop): as contas pelo nome, "sem conta" no fim e o vencimento em cada conta
-	conta_destino: `IF(ch.CONTA_DEPOSITO > 0 OR ch.CONTA_DESCONTO > 0, 0, 1), ${CONTA_DESTINO_NOME}, ${CONTA_DESTINO},
+	// (as contas pelo nome, depois as que não existem mais em ct_mvto e por fim os cheques sem conta)
+	conta_destino: `(CASE WHEN ${CONTA_DESTINO} = 0 THEN 2 WHEN ${CONTA_DESTINO_NOME_CADASTRO} IS NULL THEN 1 ELSE 0 END), ${CONTA_DESTINO_NOME_CADASTRO}, ${CONTA_DESTINO},
 		IF(ch.VENCIMENTO > '1900-01-01', ch.VENCIMENTO, '9999-12-31')`,
 };
 

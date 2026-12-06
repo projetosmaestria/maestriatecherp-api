@@ -129,20 +129,26 @@ module.exports.exportarRgbsys = async function (req, res) {
 	if (!await permitido(req, res, 'rgbsys')) return;
 	try {
 		const corpo = req.body || {};
-		const codigos = codigosDe(Array.isArray(corpo.codigos) ? corpo.codigos.join(',') : corpo.codigos);
-		const filtros = corpo.filtros && typeof corpo.filtros === 'object' ? consultaDe(corpo.filtros) : {};
+		// Seleção informada que não traz nenhum código válido: 422 (nunca cai nos filtrados)
+		const pedidos = (Array.isArray(corpo.codigos) ? corpo.codigos : String(corpo.codigos ?? '').split(',')).map((v) => String(v ?? '').trim()).filter(Boolean);
+		const codigos = codigosDe(pedidos.join(','));
+		if (pedidos.length && !codigos.length) return res.status(422).json({ message: 'Nenhum cheque válido selecionado.', erros: ['Nenhum cheque válido selecionado.'] });
+		const temFiltros = corpo.filtros && typeof corpo.filtros === 'object' && !Array.isArray(corpo.filtros);
+		if (!codigos.length && !temFiltros) {
+			return res.status(422).json({ message: 'Selecione os cheques ou informe os filtros da exportação.', erros: ['Selecione os cheques ou informe os filtros da exportação.'] });
+		}
+		const filtros = !codigos.length ? consultaDe(corpo.filtros) : null;
 		const conferir = corpo.conferir === true || String(corpo.conferir) === '1';
 		const r = await cheques.rgbsys.preparar({ codigos, filtros }, await acessoDe(req), { gerar: !conferir });
 		if (conferir) {
 			return res.json({ nome: r.nome, quantidade: r.quantidade, valor: r.valor, ja_exportados: r.ja_exportados });
 		}
-		for (let i = 0; i < r.cheques.length; i += 20) {
-			await Promise.all(r.cheques.slice(i, i + 20).map((c) => auditoria.registrar(req, {
-				tabela: LOG.tabela, entidade: LOG.entidade, registroId: c.codigo, acao: 'A',
-				antes: { [cheques.rgbsys.CAMPO_LOG]: '' }, depois: { [cheques.rgbsys.CAMPO_LOG]: r.nome },
-				rotulos: { [cheques.rgbsys.CAMPO_LOG]: cheques.rgbsys.ROTULO_LOG }, descricao: rotulo(c),
-			})));
-		}
+		// Auditoria de cada cheque, com o usuário lido uma vez e as linhas gravadas em lote
+		await auditoria.registrarLote(req, r.cheques.map((c) => ({
+			tabela: LOG.tabela, entidade: LOG.entidade, registroId: c.codigo, acao: 'A',
+			antes: { [cheques.rgbsys.CAMPO_LOG]: '' }, depois: { [cheques.rgbsys.CAMPO_LOG]: r.nome },
+			rotulos: { [cheques.rgbsys.CAMPO_LOG]: cheques.rgbsys.ROTULO_LOG }, descricao: rotulo(c),
+		})));
 		res.set({
 			'Content-Type': 'text/plain; charset=windows-1252',
 			'Content-Disposition': `attachment; filename="${r.nome}"`,
