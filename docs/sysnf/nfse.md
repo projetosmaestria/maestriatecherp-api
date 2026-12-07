@@ -14,6 +14,8 @@ Regras de montagem copiadas do desktop (`sax/Forms And Units/VENDAS/usysnfAPI.pa
 | `principal.empresas.SYSNF_TIPOS` | documentos habilitados (`nfse,nfce,nfe`) |
 | `principal.param_nfse` | só dados da NFS-e: `AMBIENTE` (1 produção, 2 homologação), `ULT_RPS`, modelo de descrição etc. |
 
+Tela: SAX Web > Empresas > Parâmetros da empresa > aba "Documentos fiscais (SysNF)" (só supervisor; grava na hora, tokens e certificado nunca voltam à tela).
+
 `PUT /sysnf/configuracao/:filial` grava; `POST /sysnf/emitentes/:filial/cadastrar` cadastra o certificado A1 e os dados do emitente
 (`script_sysnf.sql` cria as colunas). O servidor só chama o SysNF real com `SYSNF_LIBERADO=S` no ambiente (sem ela, 503); endereço
 local (`127.0.0.1`/`localhost`) dispensa.

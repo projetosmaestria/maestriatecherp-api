@@ -1,5 +1,6 @@
 const auditoria = require('../../utils/auditoria');
 const filiais = require('../../utils/filiais_usuario');
+const helper = require('../../utils/helper.util');
 const sysnf = require('../../services/fiscal/sysnf');
 
 /*
@@ -36,7 +37,7 @@ function responderErro(res, erro, contexto) {
 
 /** Empresa da URL, só se o usuário a enxerga (empresa não liberada = 404). */
 async function empresaDaRequisicao(req, res) {
-	const filial = Number(req.params.filial);
+	const filial = Number(helper.verificarDecodificarPk(req.params.filial));
 	if (!Number.isInteger(filial) || filial <= 0) { res.status(422).json({ message: 'Empresa inválida.' }); return null; }
 	if (!(await filiais.liberada(req, filial))) { res.status(404).json({ message: 'Empresa não encontrada.' }); return null; }
 	return filial;
