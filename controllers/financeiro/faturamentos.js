@@ -25,6 +25,9 @@ const colunasGrid = require("../../utils/colunas_grid");
 const filtrosFaturamento = require("./faturamento_filtros");
 const acoesFaturamento = require("./faturamento_acoes");
 const filiais = require("../../utils/filiais_usuario");
+const RoteadorSysnf = require("../../services/fiscal/sysnf/roteador");
+const ControllerSysnfNfe = require("../fiscal/sysnf_nfe");
+const ControllerSysnfNfse = require("../fiscal/sysnf_nfse");
 const P = () => bancoEmpresa.prefixo();
 
 // Rótulos do log de auditoria do faturamento (cad_nf)
@@ -850,6 +853,16 @@ module.exports.transmitir = async function (req, res) {
     try {
         if (!(await helper.verificarPermissao(PERMISSAO_NFE.codigo, req.userId))) {
             return semPermissaoFaturamento(res, "transmitir a NF-e", PERMISSAO_NFE);
+        }
+        // Empresa com o documento habilitado no SysNF (empresas.SYSNF_URL + SYSNF_TIPOS): emite por ele, com as mesmas travas e
+        // auditoria das rotas /sysnf/...; as demais seguem para o serviço do desktop, como sempre.
+        const codigoNota = Number(helper.verificarDecodificarPk((req.body || {}).nota_fiscal_id)) || 0;
+        if (codigoNota > 0) {
+            const doc = await RoteadorSysnf.documento(codigoNota);
+            if (doc && doc.usa_sysnf) {
+                req.params = { ...(req.params || {}), id: String(codigoNota) };
+                return doc.tipo === 'nfse' ? ControllerSysnfNfse.emitir(req, res) : ControllerSysnfNfe[doc.tipo].emitir(req, res);
+            }
         }
         const transmitir = await FaturamentoService.transmitir(req.body);
         res.json(transmitir);

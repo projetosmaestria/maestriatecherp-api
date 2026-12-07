@@ -188,7 +188,8 @@ function montarItem(it, ctx) {
 	const pis = montarPisCofins(it, 'PIS');
 	const cofins = montarPisCofins(it, 'COFINS');
 	const ipi = ctx.modelo === '55' ? montarIpi(it) : null;
-	const cest = so(it.CEST);
+	// O cadastro grava 0 quando o produto não tem CEST: sem CEST válido (7 dígitos) o campo não vai
+	const cest = /^\d{7}$/.test(so(it.CEST)) ? so(it.CEST) : '';
 	const tributos = { modo: 'informado', icms, pis, cofins };
 	if (ipi) tributos.ipi = ipi;
 	if (cest) tributos.cest = cest;
@@ -246,7 +247,8 @@ function montarCobranca(dados) {
 	return {
 		fatura: { numero: cortar(barra > 0 ? doc.slice(0, barra) : doc, 60) || String(dados.nf.NUMERO_NF), valor_original: total, valor_liquido: total },
 		duplicatas: dups.map((d, i) => ({
-			numero: cortar(texto(d.DOCUMENTO).slice(0, 12), 60) || `${dados.nf.NUMERO_NF}/${i + 1}`,
+			// A SEFAZ rejeita (852) nDup fora do padrão: 3 dígitos sequenciais (001, 002...), não o número do documento
+			numero: String(i + 1).padStart(3, '0'),
 			vencimento: dataIso(d.VENCIMENTO),
 			valor: r2(d.VALOR),
 		})),
@@ -269,7 +271,8 @@ function montarDestinatario(d, modelo, ctx = {}) {
 	const cpf = doc.length === 11 ? doc : '';
 	// NFC-e: o consumidor entra só com CPF/CNPJ e nome (sem endereço), como no exemplo do guia do SysNF
 	if (modelo === '65') return { ...(cnpj ? { cnpj } : { cpf }), nome: cortar(d.nome, 60) };
-	const ie = texto(d.contribuinte) === 'S' ? texto(d.inscricao).replace(/[,./\-\s]/g, '').toUpperCase() : '';
+	const contribuinte = texto(d.contribuinte) === 'S';
+	const ie = texto(d.inscricao).replace(/[,./\-\s]/g, '').toUpperCase();
 	const x = {
 		...(cnpj ? { cnpj } : { cpf }),
 		nome: cortar(d.nome, 60),
@@ -282,7 +285,13 @@ function montarDestinatario(d, modelo, ctx = {}) {
 	if (so(d.telefone)) x.telefone = so(d.telefone);
 	if (texto(d.email)) x.email = texto(d.email).split(/[;,\s]/)[0].slice(0, 60);
 	if (modelo === '55') {
-		if (ie && ie !== 'ISENTO') { x.ind_ie_dest = '1'; x.ie = ie.replace(/\D/g, '') || ie; } else x.ind_ie_dest = cpf ? '9' : '2';
+		// Mesma regra do desktop (NFe.pas, E16a): não contribuinte = 9 (mesmo com CNPJ; a SEFAZ-PR recusou com 232 o isento "2" sem IE);
+		// contribuinte com IE = 1; contribuinte com IE "ISENTO" ou em branco = 2
+		const iePreenchida = ie && ie !== '0' && ie !== 'ISENTO';
+		if (!contribuinte) {
+			x.ind_ie_dest = '9';
+			if (cnpj && iePreenchida) x.ie = ie.replace(/\D/g, '') || ie; // não contribuinte que tem IE no cadastro (como o desktop)
+		} else if (iePreenchida) { x.ind_ie_dest = '1'; x.ie = ie.replace(/\D/g, '') || ie; } else x.ind_ie_dest = '2';
 	}
 	return x;
 }
@@ -368,6 +377,7 @@ function conferirDados(dados) {
 		if (so(it.CFOP).length !== 4) e.push(`${rot}: CFOP inválido.`);
 		else if (modelo === '65' && !CFOP_NFCE.includes(so(it.CFOP))) e.push(`${rot}: o CFOP ${so(it.CFOP)} não é aceito na NFC-e (${CFOP_NFCE.join(', ')}).`);
 		if (!texto(it.CST)) e.push(`${rot}: sem CST/CSOSN do ICMS.`);
+		if (so(it.CEST).replace(/0/g, '') && so(it.CEST).length !== 7) e.push(`${rot}: CEST ${so(it.CEST)} inválido (são 7 dígitos; deixe em branco se o produto não tem).`);
 		if (!texto(it.CST_PIS) || !texto(it.CST_COFINS)) e.push(`${rot}: sem CST de PIS/COFINS.`);
 		if (!(num(it.QUANTIDADE) > 0)) e.push(`${rot}: quantidade inválida.`);
 		const cst = texto(it.CST);

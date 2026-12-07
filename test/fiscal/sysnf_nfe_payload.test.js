@@ -206,6 +206,31 @@ describe('NFC-e', () => {
 	});
 });
 
+describe('CEST', () => {
+	const cestDoCorpo = (cest) => {
+		const d = dados({ itens: [produto({ CST: '0102', CEST: cest })], crt: '1', empresa: empresa({ REGIME_TRIBUT: 'S' }) });
+		return p.montarCorpo(d).corpo.itens[0].tributos.cest;
+	};
+
+	test('CEST 0 (produto sem CEST) e vazio não vão no corpo', () => {
+		expect(cestDoCorpo('0')).toBeUndefined();
+		expect(cestDoCorpo('')).toBeUndefined();
+		expect(cestDoCorpo(null)).toBeUndefined();
+	});
+
+	test('CEST de 7 dígitos vai, com ou sem pontuação', () => {
+		expect(cestDoCorpo('0300100')).toBe('0300100');
+		expect(cestDoCorpo('03.001.00')).toBe('0300100');
+	});
+
+	test('CEST malformado é recusado na conferência; zerado não', () => {
+		const erros = (cest) => p.conferirDados(dados({ itens: [produto({ CST: '0102', CEST: cest })], crt: '1', empresa: empresa({ REGIME_TRIBUT: 'S' }) })).join(' ');
+		expect(erros('123')).toMatch(/CEST 123 inválido/);
+		expect(erros('0')).not.toMatch(/CEST/);
+		expect(erros('0300100')).not.toMatch(/CEST/);
+	});
+});
+
 describe('NF-e', () => {
 	const dest = { documento: '11.222.333/0001-81', nome: 'CLIENTE LTDA', inscricao: '9012345678', contribuinte: 'S', endereco: 'Rua B', numero: '5', bairro: 'Centro', municipio_ibge: 4113700, municipio: 'Londrina', uf: 'PR', cep: '86010-000', pais: 1058, telefone: '(43) 3333-4444', email: 'compras@cliente.com.br; outro@x.com' };
 	const normal = (extra = {}) => dados({
@@ -214,6 +239,11 @@ describe('NF-e', () => {
 		pagamentos: [{ TIPO_RECEBIMENTO: '15', VALOR: 11, PARCELA: 1, DOCUMENTO: 'NE-000001034/01-02', VENCIMENTO: '2026-12-30', AGRUP_ORIGEM: 0 }],
 		duplicatas: [{ DOCUMENTO: 'NE-000001034/01-02', VENCIMENTO: '2026-12-30', VALOR: 11, PARCELA: 1 }],
 		...extra,
+	});
+
+	test('duplicatas saem numeradas 001, 002... (a SEFAZ rejeita o número do documento, cStat 852)', () => {
+		const d = normal({ duplicatas: [{ DOCUMENTO: 'NE-000001034/01-01', VENCIMENTO: '2026-12-30', VALOR: 5, PARCELA: 1 }, { DOCUMENTO: 'NE-000001034/01-02', VENCIMENTO: '2027-01-30', VALOR: 6, PARCELA: 2 }] });
+		expect(p.montarCorpo(d).corpo.cobranca.duplicatas.map((x) => x.numero)).toEqual(['001', '002']);
 	});
 
 	test('corpo completo: natureza, finalidade, destinatário contribuinte, IPI e cobrança', () => {
@@ -225,14 +255,18 @@ describe('NF-e', () => {
 		expect(corpo.itens[0].tributos.total_tributos).toBe(3.73);
 		expect(totais.total).toBe(11); // 10 de produtos + 1 de IPI
 		expect(corpo.pagamentos).toEqual([{ tipo: '15', valor: 11 }]);
-		expect(corpo.cobranca).toEqual({ fatura: { numero: 'NE-000001034', valor_original: 11, valor_liquido: 11 }, duplicatas: [{ numero: 'NE-000001034', vencimento: '2026-12-30', valor: 11 }] });
+		expect(corpo.cobranca).toEqual({ fatura: { numero: 'NE-000001034', valor_original: 11, valor_liquido: 11 }, duplicatas: [{ numero: '001', vencimento: '2026-12-30', valor: 11 }] });
 		expect(p.conferirDados(normal())).toEqual([]);
 		expect(p.conferirPagamentos(corpo, '55')).toEqual([]);
 	});
-	test('destinatário sem IE: pessoa jurídica isenta (2) e pessoa física não contribuinte (9, consumidor final)', () => {
-		const pj = p.montarCorpo(normal({ destinatario: { ...dest, contribuinte: 'N' } })).corpo;
-		expect(pj.destinatario.ind_ie_dest).toBe('2');
-		expect(pj.destinatario.ie).toBeUndefined();
+	test('indicador da IE como no desktop: não contribuinte = 9 (também com CNPJ); contribuinte isento = 2; com IE = 1', () => {
+		const dst = (extra) => p.montarCorpo(normal({ destinatario: { ...dest, ...extra } })).corpo.destinatario;
+		expect(dst({ inscricao: 'ISENTO', contribuinte: 'N' })).toMatchObject({ ind_ie_dest: '9' });
+		expect(dst({ inscricao: 'ISENTO', contribuinte: 'N' }).ie).toBeUndefined();
+		expect(dst({ inscricao: 'ISENTO', contribuinte: 'S' })).toMatchObject({ ind_ie_dest: '2' });
+		expect(dst({ inscricao: '', contribuinte: 'S' }).ie).toBeUndefined();
+		expect(dst({ inscricao: '9012345678', contribuinte: 'S' })).toMatchObject({ ind_ie_dest: '1', ie: '9012345678' });
+		expect(dst({ inscricao: '9012345678', contribuinte: 'N' })).toMatchObject({ ind_ie_dest: '9', ie: '9012345678' });
 		const pf = p.montarCorpo(normal({ destinatario: { ...dest, documento: CPF, contribuinte: 'N' } })).corpo;
 		expect(pf.destinatario).toMatchObject({ cpf: CPF, ind_ie_dest: '9' });
 		expect(pf.indFinal).toBe(1);

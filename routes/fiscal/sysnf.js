@@ -4,6 +4,7 @@ const verificarjwt = require('../../middlewares/verificarjwt');
 const sysnf = require('../../controllers/fiscal/sysnf');
 const nfse = require('../../controllers/fiscal/sysnf_nfse');
 const notas = require('../../controllers/fiscal/sysnf_nfe');
+const documento = require('../../controllers/fiscal/sysnf_documento');
 
 /* Fiscal > Integração SysNF (NFS-e, NFC-e e NF-e). Configuração e cadastro do emitente: só supervisor ou acesso restrito. */
 
@@ -129,6 +130,13 @@ router.get('/nfe/:id/xml', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Fiscal - Integração SysNF']
 	   #swagger.description = 'XML da NF-e autorizada ou cancelada (o guardado em xml_fatur ou, na falta, o do SysNF).' */
 	notas.nfe.xml(req, res);
+});
+
+router.get('/faturamento/:id', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Fiscal - Integração SysNF']
+	   #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }]
+	   #swagger.description = 'Situação fiscal de um faturamento para a tela dele: { codigo, filial, tipo (nfe, nfce ou nfse; nulo se não é documento fiscal), nome, usa_sysnf (a empresa emite esse documento pelo SysNF), situacao (N, T, R, P, A, D, C), numero, chave_acesso, protocolo, ambiente, motivo }. Só leitura; 404 se o faturamento não existe ou a empresa não está liberada.' */
+	documento.documento(req, res);
 });
 
 module.exports = router;
