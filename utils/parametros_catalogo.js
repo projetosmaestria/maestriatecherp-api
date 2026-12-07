@@ -763,6 +763,10 @@ const RANQUE_SISTEMA = {
 	ranque_transacoes: { tipo: 'transacoes_ranque', max: 500, padrao: '', tabela: 'parametros_ranquevendas_transacao', rotulo: 'Transações que entram no ranking', ajuda: `Transações de venda (e de devolução de venda) consideradas no ranking, por empresa. Em branco, entram todas as transações de venda e todas as devoluções de venda. Com transações de venda na lista, só elas contam como venda; com transações de devolução, só elas descontam.${NO_RANQUE}` },
 };
 
+// Contábil: plano contábil (FINANCEIRO/forms_consulta/u_consultaPlanoContabil.pas e o cadastro do plano financeiro do desktop)
+const CONTABIL_SISTEMA = {
+	PLANO_IDENTICO: { ...SN, rotulo: 'Plano contábil idêntico ao plano financeiro', ajuda: 'Com "Sim", o plano contábil é uma cópia do plano financeiro: cada conta incluída ou alterada no plano financeiro (Financeiro > Cadastros > Plano Financeiro no SAX Web, ou no SAX desktop, com o módulo Contábil liberado) é copiada para o plano contábil com o mesmo código reduzido, e as contas dos lotes contábeis são as do plano financeiro. Por isso, no plano contábil (Contábil e Escrita > Cadastros > Plano contábil no SAX Web, e no SAX desktop) os botões Novo, Editar e Excluir ficam bloqueados: a conta é incluída, alterada ou excluída no plano financeiro. Com "Não", o plano contábil é cadastrado à parte, na própria tela, no padrão 00.00.000.000.0000.0000 (uma conta superior para cada nível), sem ligação automática com o plano financeiro.' },
+};
 const ASSUNTOS = {
 	colaboradores: { rotulo: 'Colaboradores e acesso', icone: 'fa-user-shield', sistema: COLABORADORES_SISTEMA },
 	clientes:{ rotulo: 'Clientes', icone: 'fa-users', sistema: CLIENTES_SISTEMA, empresa: CLIENTES_EMPRESA },
@@ -803,6 +807,7 @@ const ASSUNTOS = {
 	fluxo_caixa: { rotulo: 'Financeiro: fluxo de caixa', icone: 'fa-water', sistema: FLUXO_CAIXA_SISTEMA },
 	cenarios: { rotulo: 'Financeiro: cenários e teto de gastos', icone: 'fa-chart-area', sistema: CENARIOS_SISTEMA },
 	conciliacao: { rotulo: 'Financeiro: conciliação bancária', icone: 'fa-university', sistema: CONCILIACAO_SISTEMA, empresa: CONCILIACAO_EMPRESA },
+	contabil: { rotulo: 'Contábil: plano contábil', icone: 'fa-sitemap', sistema: CONTABIL_SISTEMA },
 	auxiliares: {
 		rotulo: 'Transações, grades e tipos de pedido', icone: 'fa-cogs',
 		// Transações (VENDAS/TRANSACOES.pas e CADTRANSACOES.pas do desktop; Cadastros > Transações do SAX Web)

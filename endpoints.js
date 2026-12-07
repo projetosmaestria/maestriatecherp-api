@@ -134,6 +134,8 @@ module.exports = function (app) {
     app.use('/cartao_corporativo', require('./routes/financeiro/cartao_corporativo'));
     app.use('/banco', require('./routes/financeiro/banco'));
     app.use('/plano_financeiro', require('./routes/financeiro/plano_financeiro'));
+    // Contábil e Escrita > Plano contábil (copiado do plano financeiro quando o plano é idêntico)
+    app.use('/plano_contabil', require('./routes/contabil/plano_contabil'));
     app.use('/forma_pagamento', require('./routes/financeiro/forma_pagamento'));
     app.use('/tipo_recebimento', require('./routes/financeiro/tipo_recebimento'));
     app.use('/tabela_precos', require('./routes/financeiro/tabela_preco'));

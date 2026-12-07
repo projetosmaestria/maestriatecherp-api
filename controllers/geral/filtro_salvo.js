@@ -255,6 +255,10 @@ const TELAS = {
 		const f = require('../imobiliaria/tipo_administracao_filtros');
 		return { nome: 'Tipos de administração', campos: f.campos(), permitido: f.permitido };
 	},
+	plano_contabil: () => {
+		const f = require('../contabil/plano_contabil_filtros');
+		return { nome: 'Plano contábil', campos: f.campos(), permitido: f.permitido };
+	},
 	competencias_contabeis: () => {
 		const f = require('../contabil/competencia_filtros');
 		return { nome: 'Competências contábeis', campos: f.campos(), permitido: f.permitido };
