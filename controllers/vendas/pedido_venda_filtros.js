@@ -15,7 +15,7 @@ const P = () => bancoEmpresa.prefixo();
 const consultar = (sql, replacements) => db_principal.query(sql, { type: QueryTypes.SELECT, replacements });
 
 // Telas do SAX Web (filtro_salvo / grid_preferencia) -> tela da API
-const TELAS_GRID = { vendas_pedidos: 'pedidos', vendas_orcamentos: 'orcamentos', vendas_os: 'os', vendas_contratos: 'contratos' };
+const TELAS_GRID = { vendas_pedidos: 'pedidos', vendas_orcamentos: 'orcamentos', vendas_os: 'os', vendas_contratos: 'contratos', vendas_controle_pedidos: 'controle' };
 
 // Contratos (TIPO 4)
 const PERIODICIDADES = { Q: 'Quinzenal', M: 'Mensal', B: 'Bimestral', T: 'Trimestral', S: 'Semestral', A: 'Anual' };
@@ -126,10 +126,63 @@ const APROVADO_CLIENTE_SQL = "IF(c.SITUACAO = 'EA', c.DATA_APROV, NULL)";
 
 const descricaoCrm = (tabela, coluna) => `(SELECT TRIM(x.descricao) FROM ${P()}_principal.${tabela} x WHERE x.id = ${coluna} AND ${coluna} > 0)`;
 
-/** Campos do filtro avançado da tela (orcamentos | os | pedidos). */
+/*
+ * Vendas > Controle de pedidos: campos e colunas de entrega (services/vendas/etapa_pedido.js). Nota = nota de saída
+ * válida do pedido (de cliente, não cancelada nem denegada); rastreamento = o das notas ou o gravado só com o pedido.
+ */
+const CANAIS = { WapStore: 'WapStore', VTEX: 'VTEX', Plug4Market: 'Plug4Market' };
+
+function camposControle() {
+	const ep = require('../../services/vendas/etapa_pedido');
+	const prin = `${P()}_principal`;
+	const rastreio = `SELECT 1 FROM ${prin}.codigo_rastreamento r WHERE ${ep.rastreamentoDoPedido('r')}`;
+	const maior = (campo) => `(SELECT MAX(r.${campo}) FROM ${prin}.codigo_rastreamento r WHERE ${ep.rastreamentoDoPedido('r')})`;
+	return {
+		etapa: {
+			rotulo: 'Etapa da entrega', grupo: 'Entrega', tipo: 'lista', valorTexto: true, sql: ep.etapaSql(),
+			ajuda: 'Pedido (a faturar), Faturado (nota emitida), Em trânsito (coletado, sem entrega) ou Entregue.',
+		},
+		notas_qtd: { rotulo: 'Quantidade de notas', grupo: 'Entrega', tipo: 'numero', sql: `(SELECT COUNT(*) FROM ${prin}.cad_nf n WHERE ${ep.notaValida('n')})` },
+		numero_nf: {
+			rotulo: 'Número da nota', grupo: 'Entrega', tipo: 'texto',
+			sql: `(SELECT GROUP_CONCAT(n.NUMERO_NF SEPARATOR ' ') FROM ${prin}.cad_nf n WHERE ${ep.notaValida('n')})`,
+		},
+		data_emissao_nf: { rotulo: 'Emissão da nota', grupo: 'Entrega', tipo: 'data', sql: `(SELECT MAX(n.DATA_EMISSAO) FROM ${prin}.cad_nf n WHERE ${ep.notaValida('n')})` },
+		transportadora: {
+			rotulo: 'Transportadora', grupo: 'Entrega', tipo: 'lista', sql: 'c.TRANSPORTADORA', semValor: '(c.TRANSPORTADORA = 0)',
+			busca: { endpoint: '/fornecedor/', titulo: 'Selecionar transportadora' },
+		},
+		cod_rastreio: {
+			rotulo: 'Código de rastreio', grupo: 'Entrega', tipo: 'texto',
+			sql: `(SELECT GROUP_CONCAT(r.COD_RASTREIO SEPARATOR ' ') FROM ${prin}.codigo_rastreamento r WHERE ${ep.rastreamentoDoPedido('r')} AND TRIM(r.COD_RASTREIO) <> '')`,
+		},
+		com_rastreamento: { rotulo: 'Com rastreamento', grupo: 'Entrega', tipo: 'sn', sql: `IF(EXISTS (${rastreio}), 'S', 'N')` },
+		data_coleta: { rotulo: 'Data da coleta', grupo: 'Entrega', tipo: 'data', sql: maior('DATA_COLETA') },
+		previsao_rastreio: { rotulo: 'Previsão de entrega (rastreamento)', grupo: 'Entrega', tipo: 'data', sql: maior('DATA_PREVISAO_ENTREGA') },
+		data_entrega_rastreio: { rotulo: 'Data da entrega (rastreamento)', grupo: 'Entrega', tipo: 'data', sql: maior('DATA_ENTREGA') },
+		canal: { rotulo: 'Canal de e-commerce', grupo: 'Entrega', tipo: 'lista', valorTexto: true, sql: `COALESCE(${ep.canalSql()}, '')`, semValor: `(${ep.canalSql()} IS NULL)` },
+	};
+}
+
+function colunasControle() {
+	return {
+		etapa: { rotulo: 'Etapa', grupo: 'Entrega', tipo: 'etapa', padrao: true, dado: 'etapa', ordem: false },
+		notas: { rotulo: 'Notas', grupo: 'Entrega', tipo: 'notas', padrao: true, dado: 'notas', ordem: false },
+		prazo: { rotulo: 'Prazo da entrega', grupo: 'Entrega', tipo: 'prazo', padrao: true, dado: 'previsao', ordem: false },
+		transportadora: { rotulo: 'Transportadora', grupo: 'Entrega', tipo: 'texto', dado: 'transportadora_nome', ordem: false },
+		cod_rastreio: { rotulo: 'Código de rastreio', grupo: 'Entrega', tipo: 'texto', dado: 'cod_rastreio', ordem: false },
+		data_coleta: { rotulo: 'Coleta', grupo: 'Entrega', tipo: 'data', dado: 'data_coleta', ordem: false },
+		data_entrega_rastreio: { rotulo: 'Entregue em', grupo: 'Entrega', tipo: 'data', dado: 'data_entrega_rastreio', ordem: false },
+		ultima_emissao: { rotulo: 'Emissão da nota', grupo: 'Entrega', tipo: 'data', dado: 'ultima_emissao', ordem: false },
+		canal: { rotulo: 'Canal de e-commerce', grupo: 'Entrega', tipo: 'texto', dado: 'canal', ordem: false },
+	};
+}
+
+/** Campos do filtro avançado da tela (orcamentos | os | pedidos | controle). */
 function campos(tela) {
 	const contratos = tela === 'contratos';
-	const pedidos = tela === 'pedidos';
+	// Controle de pedidos: os campos de Pedidos mais os de entrega (notas, rastreamento, transportadora e etapa)
+	const pedidos = tela === 'pedidos' || tela === 'controle';
 	const os = tela === 'os';
 	const comOs = tela !== 'orcamentos';
 	const pub = `${P()}_publico`;
@@ -232,6 +285,10 @@ function campos(tela) {
 		data_cancelamento: { rotulo: 'Data do cancelamento', grupo: 'Datas', tipo: 'data', sql: 'c.DATA_CANCELAMENTO' },
 		...(contratos ? camposContrato() : {}),
 	};
+	if (tela === 'controle') {
+		delete lista.data_cancelamento;
+		Object.assign(lista, camposControle());
+	}
 	// Contratos: sem os campos de OS, entrega e validade de orçamento (nem os da consulta de orçamentos/pedidos)
 	if (contratos) {
 		for (const k of ['tipo_os', 'tecnico_execucao', 'tecnico_orcamento', 'data_inicio', 'data_termino', 'data_validade', 'previsao_entrega', 'cidade_entrega', 'frete', 'valor_frete',
@@ -250,7 +307,8 @@ const SO_ORCAMENTOS_PEDIDOS = ['destacar', 'prioridade', 'impresso', 'lote_pedid
  */
 function colunas(tela) {
 	const contratos = tela === 'contratos';
-	const pedidos = tela === 'pedidos';
+	// Controle de pedidos: os campos de Pedidos mais os de entrega (notas, rastreamento, transportadora e etapa)
+	const pedidos = tela === 'pedidos' || tela === 'controle';
 	const comOs = tela !== 'orcamentos';
 	const lista = {
 		numero: { rotulo: 'Nº / data', tipo: 'numero_venda', fixa: true, padrao: true, dado: 'codigo', ordem: 'codigo' },
@@ -316,6 +374,14 @@ function colunas(tela) {
 		data_cancelamento: { rotulo: 'Cancelado em', grupo: 'Datas', tipo: 'data', dado: 'data_cancelamento', ordem: 'data_cancelamento' },
 		dias_em_aberto: !pedidos ? { rotulo: 'Dias em aberto', grupo: 'Datas', tipo: 'numero', dado: 'dias_em_aberto', ordem: false } : null,
 	};
+	if (tela === 'controle') {
+		// Padrão do controle: nº, cliente, vendedor, etapa, notas, prazo da entrega, total e situação
+		delete lista.data_cancelamento;
+		lista.previsao_entrega = { ...lista.previsao_entrega, rotulo: 'Previsão do pedido', padrao: false };
+		lista.projeto = { ...lista.projeto, padrao: true };
+		const { numero, cliente, vendedor, ...resto } = lista;
+		return { numero, cliente, vendedor, ...colunasControle(), ...Object.fromEntries(Object.entries(resto).filter(([, c]) => c)) };
+	}
 	if (contratos) {
 		// Padrão da tela de contratos: nº, empresa, cliente (com o responsável financeiro), vigência, situação, status, vendedor, total, adendos
 		for (const k of ['tipo_os', 'tecnico_execucao', 'tecnico_orcamento', 'data_inicio', 'data_termino', 'data_validade', 'previsao_entrega', 'cidade_entrega', 'frete', 'valor_frete', 'dias_em_aberto',
@@ -332,8 +398,11 @@ function colunas(tela) {
 
 // Filtros prontos de cada tela (só entram os que usam campos da tela)
 const ATALHOS = [
-	{ telas: ['pedidos'], nome: 'Entrega atrasada', definicao: { op: 'E', itens: [{ campo: 'previsao_entrega', operador: 'atrasada' }] } },
-	{ telas: ['pedidos'], nome: 'Separação pendente', definicao: { op: 'E', itens: [{ campo: 'sit_separ', operador: 'em', valor: ['N', 'P'] }] } },
+	{ telas: ['controle'], nome: 'Em trânsito há mais de 7 dias', definicao: { op: 'E', itens: [{ campo: 'etapa', operador: 'em', valor: ['transito'] }, { campo: 'data_coleta', operador: 'mais_de_dias', valor: 7 }] } },
+	{ telas: ['controle'], nome: 'Faturados sem rastreamento', definicao: { op: 'E', itens: [{ campo: 'etapa', operador: 'em', valor: ['faturado'] }, { campo: 'com_rastreamento', operador: 'nao' }] } },
+	{ telas: ['controle'], nome: 'Entregues nos últimos 7 dias', definicao: { op: 'E', itens: [{ campo: 'data_entrega_rastreio', operador: 'ultimos_dias', valor: 7 }] } },
+	{ telas: ['pedidos', 'controle'], nome: 'Entrega atrasada', definicao: { op: 'E', itens: [{ campo: 'previsao_entrega', operador: 'atrasada' }] } },
+	{ telas: ['pedidos', 'controle'], nome: 'Separação pendente', definicao: { op: 'E', itens: [{ campo: 'sit_separ', operador: 'em', valor: ['N', 'P'] }] } },
 	{ telas: ['orcamentos', 'os'], nome: 'Validade vencida', definicao: { op: 'E', itens: [{ campo: 'data_validade', operador: 'vencida' }] } },
 	{ telas: ['orcamentos', 'os'], nome: 'Em aberto há mais de 30 dias', definicao: { op: 'E', itens: [{ campo: 'data_cadastro', operador: 'mais_de_dias', valor: 30 }] } },
 	{ telas: ['contratos'], nome: 'Vencendo no prazo de aviso', definicao: { op: 'E', itens: [{ campo: 'fim_vigencia', operador: 'vencendo' }] } },
@@ -341,9 +410,9 @@ const ATALHOS = [
 	{ telas: ['contratos'], nome: 'Sem títulos gerados', definicao: { op: 'E', itens: [{ campo: 'titulos', operador: 'igual', valor: 0 }] } },
 	{ telas: ['contratos'], nome: 'Aguardando assinatura', definicao: { op: 'E', itens: [{ campo: 'assinatura', operador: 'em', valor: ['ENVIADO'] }] } },
 	{ telas: ['contratos'], nome: 'Adendos', definicao: { op: 'E', itens: [{ campo: 'eh_adendo', operador: 'sim' }] } },
-	{ telas: ['orcamentos', 'os', 'pedidos', 'contratos'], nome: 'Sem status', definicao: { op: 'E', itens: [{ campo: 'status', operador: 'vazio' }] } },
-	{ telas: ['orcamentos', 'os', 'pedidos', 'contratos'], nome: 'Acima de R$ 10.000', definicao: { op: 'E', itens: [{ campo: 'total_geral', operador: 'maior_igual', valor: 10000 }] } },
-	{ telas: ['orcamentos', 'os', 'pedidos', 'contratos'], nome: 'Cadastrados nos últimos 30 dias', definicao: { op: 'E', itens: [{ campo: 'data_cadastro', operador: 'ultimos_dias', valor: 30 }] } },
+	{ telas: ['orcamentos', 'os', 'pedidos', 'controle', 'contratos'], nome: 'Sem status', definicao: { op: 'E', itens: [{ campo: 'status', operador: 'vazio' }] } },
+	{ telas: ['orcamentos', 'os', 'pedidos', 'controle', 'contratos'], nome: 'Acima de R$ 10.000', definicao: { op: 'E', itens: [{ campo: 'total_geral', operador: 'maior_igual', valor: 10000 }] } },
+	{ telas: ['orcamentos', 'os', 'pedidos', 'controle', 'contratos'], nome: 'Cadastrados nos últimos 30 dias', definicao: { op: 'E', itens: [{ campo: 'data_cadastro', operador: 'ultimos_dias', valor: 30 }] } },
 ];
 
 /** Todos os campos e colunas valem para quem consulta a tela (a visibilidade por vendedor é da listagem). */
@@ -355,7 +424,7 @@ async function permitido() {
 async function opcoes(tela) {
 	const { SITUACOES, TELAS } = require('./pedido_venda');
 	const pub = `${P()}_publico`;
-	const coluna = tela === 'pedidos' ? 'EXIBIR_EM_PEDIDOS' : tela === 'contratos' ? 'EXIBIR_EM_ORCAMENTOS' : 'EXIBIR_EM_ORCAMENTOS';
+	const coluna = tela === 'pedidos' || tela === 'controle' ? 'EXIBIR_EM_PEDIDOS' : tela === 'contratos' ? 'EXIBIR_EM_ORCAMENTOS' : 'EXIBIR_EM_ORCAMENTOS';
 	const crm = (tabela) => consultar(`SELECT id valor, IF(COALESCE(ativo, 1) = 0, CONCAT(TRIM(descricao), ' (inativo)'), TRIM(descricao)) texto
 		FROM ${P()}_principal.${tabela} WHERE TRIM(descricao) <> '' ORDER BY COALESCE(ativo, 1) = 0, descricao`).catch(() => []);
 	const [status, empresas, colaboradores, tiposPedido, tiposOs, formas, grupos, midias, campanhas, eventos, redes] = await Promise.all([
@@ -383,6 +452,7 @@ async function opcoes(tela) {
 		cliente_midia: midias, cliente_campanha: campanhas, cliente_evento: eventos,
 		cliente_rede_grupo: redes,
 		periodicidade: doMapa(PERIODICIDADES), renovacao: doMapa(RENOVACOES), assinatura: doMapa(ASSINATURAS),
+		etapa: doMapa(require('../../services/vendas/etapa_pedido').ETAPAS), canal: doMapa(CANAIS),
 	};
 }
 
@@ -390,7 +460,7 @@ async function opcoes(tela) {
 module.exports.catalogo = async function (req, res) {
 	try {
 		const tela = String(req.params.tela || '');
-		if (!['pedidos', 'orcamentos', 'os', 'contratos'].includes(tela)) return res.status(422).json({ message: 'Informe a tela: orcamentos, os, pedidos ou contratos.' });
+		if (!['pedidos', 'orcamentos', 'os', 'controle', 'contratos'].includes(tela)) return res.status(422).json({ message: 'Informe a tela: orcamentos, os, pedidos, controle ou contratos.' });
 		const lista = await opcoes(tela);
 		const catalogo = campos(tela);
 		// Lista sem nenhuma opção cadastrada (ex.: tipos de OS) não entra

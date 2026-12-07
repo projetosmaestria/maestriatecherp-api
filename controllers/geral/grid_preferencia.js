@@ -991,7 +991,7 @@ const TELAS = {
 		const f = require('../ppcp/operacao_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
-	...Object.fromEntries(['vendas_pedidos', 'vendas_orcamentos', 'vendas_os', 'vendas_contratos'].map((chave) => [chave, () => {
+	...Object.fromEntries(['vendas_pedidos', 'vendas_orcamentos', 'vendas_os', 'vendas_contratos', 'vendas_controle_pedidos'].map((chave) => [chave, () => {
 		const f = require('../vendas/pedido_venda_filtros');
 		return { colunas: f.colunas(f.TELAS_GRID[chave]), permitido: f.permitido };
 	}])),

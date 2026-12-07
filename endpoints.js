@@ -289,6 +289,7 @@ module.exports = function (app) {
     // Vendas > Documentos fiscais recebidos (MD-e e Distribuição DF-e de NF-e e CT-e; services/fiscal/dfe)
     app.use('/dfe', require('./routes/fiscal/dfe'));
     app.use('/pedidos_venda', require('./routes/vendas/pedidos_venda'));
+    app.use('/controle_pedidos', require('./routes/vendas/controle_pedidos'));
     app.use('/painel_vendas', require('./routes/vendas/painel_vendas'));
     app.use('/lucratividade_vendas', require('./routes/vendas/lucratividade_vendas'));
     app.use('/resumo_faturamentos', require('./routes/vendas/resumo_faturamentos'));
