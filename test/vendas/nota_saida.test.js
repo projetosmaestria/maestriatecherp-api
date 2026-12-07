@@ -39,7 +39,6 @@ jest.mock('../../services/financeiro/baixa/banco', () => {
 			mock.sql.push(sql);
 			if (/FROM teste_principal\.cad_nf WHERE CODIGO = :chave/.test(sql)) return [{ VALOR_FRETE: 0, VALOR_SEGURO: 0, VALOR_OUTRAS_DESPESAS: 0 }];
 			if (/SELECT ITEM, CFOP FROM/.test(sql)) return mock.cfops || [{ ITEM: 1, CFOP: '7.101' }];
-			if (/SELECT CODIGO FROM teste_principal\.mvto_produtos/.test(sql)) return [{ CODIGO: 9001 }];
 			return [];
 		}),
 		executar: jest.fn(async (sql) => { mock.sql.push(sql); return 1; }),
@@ -305,7 +304,10 @@ describe('gravação', () => {
 		expect(e.erros[0]).toMatch(/drawback/);
 		mock.cfops = [{ ITEM: 1, CFOP: '7.127' }];
 		await notaSaida.gravar({ ...exp, produtos: [{ produto: 50, quantidade: 10, valor_unitario: 10, drawback: 'AC123' }] }, { req });
-		expect(nucleoSaida.colunas.atualizar).toHaveBeenCalledWith(expect.anything(), expect.anything(), 'mvto_produtos', expect.objectContaining({ CODIGO_DRAWBACK: 'AC123' }), { CODIGO: 9001 });
+		// Colunas do item vão no INSERT da rotina única de estoque (gravarItem), nunca num UPDATE em mvto_produtos
+		const ultimo = nucleo.gravarItem.mock.calls[nucleo.gravarItem.mock.calls.length - 1][0];
+		expect(ultimo.item.colunasSeExistirem).toEqual(expect.objectContaining({ CODIGO_DRAWBACK: 'AC123' }));
+		expect(nucleoSaida.colunas.atualizar).not.toHaveBeenCalledWith(expect.anything(), expect.anything(), 'mvto_produtos', expect.anything(), expect.anything());
 	});
 
 	test('complementar: referenciada obrigatória, impostos digitados sem 033.19 e sem estoque', async () => {

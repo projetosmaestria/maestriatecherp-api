@@ -478,16 +478,16 @@ async function faturar(codigos, corpo = {}, { req } = {}) {
 				total: arred(i.quantidade * num(l.UNITARIO)), cfop: '', numero: indice + 1, lotes,
 				unid: { item: num(l.ITEM_UNID), fatorQtde: num(l.FATOR_QTDE) || 1, fatorVal: num(l.FATOR_VAL) || 1, sigla: texto(l.UNIDADE) || 'UN' },
 				tributosDigitados: recalcula ? null : digitadosDoPedido(l, i.rotulo),
+				// Dados do item do pedido, gravados pela rotina única no INSERT do movimento
+				colunasSeExistirem: {
+					VEIO_PED: 'S', COMPLEMENTO: texto(l.COMPLEMENTO), PRECO_TABELA: num(l.PRECO_TABELA), GRADE: num(l.GRADE), PADRONIZADO: num(l.PADRONIZADO),
+				},
 			};
 			const g = await nucleo.gravarItem({
 				nf, item, indice, transacao: transacaoModel, setor: c.setor, hoje, transaction: t, req, filial: c.filial,
 				casasQtde, indiceCusto: num(par && par.INDICE) || 1, fornecedor: 0,
 			});
 			avisos.push(...g.avisos);
-			await b.executar(`UPDATE ${b.PRI()}.mvto_produtos SET VEIO_PED = 'S', COMPLEMENTO = :compl, PRECO_TABELA = :tabela, GRADE = :grade, PADRONIZADO = :padr
-				WHERE CHAVE_MVTO = :chave AND TIPO = 'F' AND ITEM = :item`, {
-				compl: texto(l.COMPLEMENTO), tabela: num(l.PRECO_TABELA), grade: num(l.GRADE), padr: num(l.PADRONIZADO), chave, item: indice + 1,
-			}, t).catch(() => {});
 		}
 
 		// Serviços (o ISS e as retenções são calculados e gravados pelo serviço de tributação)

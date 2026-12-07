@@ -131,6 +131,8 @@ async function gravarItem({ nf, item, indice, transacao, setor, hoje, transactio
             // Impostos digitados (REGRA_ICMS = 0 + CST): o cálculo usa estas colunas em vez das regras
             ...(item.tributosDigitados || {}),
         },
+        // Colunas do item que nem todo banco tem (nota de saída e faturar pedido): gravadas no INSERT, só se existirem
+        ...(item.colunasSeExistirem ? { colunasSeExistirem: item.colunasSeExistirem } : {}),
         documento: { tipo: 'NOTA', chave: nf.codigo, item: indice + 1 },
         // Lotes/séries (validados e gravados pela rotina); o fornecedor da nota vai para o lote novo
         ...(Array.isArray(item.lotes) ? { lotes: item.lotes } : {}),

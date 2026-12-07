@@ -101,21 +101,19 @@ async function gravarProdutos(t, { c, nf, req, hoje }) {
 			produto: modelos.get(p.produto), produtoId: p.produto, quantidade: p.quantidade, unitario: p.unitario, desconto: p.desconto,
 			total: p.bruto, cfop: p.cfop, numero: p.numero, lotes: p.movimenta ? p.lotes : undefined, unid: p.unid,
 			tributosDigitados: p.tributosDigitados, ...(p.custo !== null ? { custoInformado: p.custo } : {}),
+			// Colunas extras do item, gravadas pela rotina única no INSERT do movimento (só as que o banco tem)
+			colunasSeExistirem: {
+				CODIGO_DRAWBACK: p.drawback || undefined, CODIGO_NF_REFERENCIADA: p.origem && p.origem.nota ? p.origem.nota : undefined,
+				ID_MOEDA: c.n.moeda ? c.n.moeda.id : undefined, indice_moeda: c.n.moeda ? c.n.moeda.indice : undefined,
+				COMPLEMENTO: p.complemento || undefined, PRECO_TABELA: p.precoTabela || undefined, ORDEM_COMPRA: p.ordemCompra || undefined,
+				COD_PROD_CLIE: p.codigoCliente || undefined,
+			},
 		};
 		const g = await nucleo.gravarItem({
 			nf, item, indice, transacao, setor: p.setor, hoje, transaction: t, req, filial: c.n.filial, casasQtde: c.casasQtde, indiceCusto,
 			fornecedor: c.n.cliFor === 'F' ? c.n.codigoCliFor : 0, despesas: c.outrasDespesas ? c.outrasDespesas.itens[indice] : null,
 		});
 		avisos.push(...g.avisos);
-		const [mov] = await b.consultar(`SELECT CODIGO FROM ${b.PRI()}.mvto_produtos WHERE CHAVE_MVTO = :nota AND TIPO = 'F' AND ITEM = :item`, { nota: nf.codigo, item: indice + 1 }, t);
-		if (mov) {
-			await nucleoSaida.colunas.atualizar(t, b.PRI, 'mvto_produtos', {
-				CODIGO_DRAWBACK: p.drawback || undefined, CODIGO_NF_REFERENCIADA: p.origem && p.origem.nota ? p.origem.nota : undefined,
-				ID_MOEDA: c.n.moeda ? c.n.moeda.id : undefined, indice_moeda: c.n.moeda ? c.n.moeda.indice : undefined,
-				COMPLEMENTO: p.complemento || undefined, PRECO_TABELA: p.precoTabela || undefined, ORDEM_COMPRA: p.ordemCompra || undefined,
-				COD_PROD_CLIE: p.codigoCliente || undefined,
-			}, { CODIGO: num(mov.CODIGO) });
-		}
 	}
 	return avisos;
 }
