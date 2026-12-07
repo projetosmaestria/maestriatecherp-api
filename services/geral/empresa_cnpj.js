@@ -138,29 +138,37 @@ function urlBanco() {
 }
 
 async function consultarXkey(cnpj) {
+    const url = urlBanco();
+    console.info(`[Empresa] Consultando CNPJ ${cnpj} em ${url}`);
     let resposta;
     try {
-        resposta = await fetch(urlBanco(), {
+        resposta = await fetch(url, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
             body: JSON.stringify({ cnpj }),
             timeout: 10000,
         });
     } catch (erro) {
-        console.error('[Empresa] Falha ao consultar a MaestriaTech:', erro.message);
+        console.error(`[Empresa] Falha ao consultar ${url} (CNPJ ${cnpj}):`, erro.code || '', erro.message);
         throw new ErroEmpresa('Não foi possível consultar a empresa agora. Tente novamente em instantes.', 503);
     }
     let json = null;
     try { json = await resposta.json(); } catch (e) { /* resposta sem JSON */ }
-    if (resposta.status === 404) return null;
-    // 429 (muitas consultas) e outros erros da Xkey não são "empresa não encontrada"
+    if (resposta.status === 404) {
+        console.warn(`[Empresa] CNPJ ${cnpj}: HTTP 404 em ${url}${json && json.msg ? ` (${json.msg})` : ''}`);
+        return null;
+    }
+    // 429 (muitas consultas) e outros erros não são "empresa não encontrada"
     if (!resposta.ok || (json && json.erro === true)) {
+        console.error(`[Empresa] Erro em ${url} (CNPJ ${cnpj}): HTTP ${resposta.status}${json && json.msg ? ` (${json.msg})` : ''}`);
         const limite = resposta.status === 429;
         throw new ErroEmpresa(limite
             ? 'Muitas consultas em pouco tempo. Aguarde alguns instantes e tente novamente.'
             : 'Não foi possível consultar a empresa agora. Tente novamente em instantes.', 503);
     }
-    return lerResposta(json);
+    const dados = lerResposta(json);
+    console.info(`[Empresa] CNPJ ${cnpj}: prefixo=${dados && dados.prefixo}, ip=${dados && dados.ip}, urlApi=${dados && dados.urlApi ? dados.urlApi : 'nenhuma'}`);
+    return dados;
 }
 
 /*

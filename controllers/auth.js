@@ -28,9 +28,11 @@ async function nomeDaEmpresa(cnpj) {
 /* POST /auth/empresa { cnpj }: primeiro passo do login com várias empresas na mesma API */
 module.exports.empresa = async function(req, res) {
     try {
-        // Login sem o cache: o cadastro na Xkey (url_node, IP) pode ter acabado de mudar. A conferência
-        // periódica do front (cache: true) usa o cache, para não consultar a Xkey a cada página de cada usuário
-        const empresa = await empresas.localizar(req.body.cnpj || (req.empresa && req.empresa.cnpj), { atualizar: req.body.cache !== true });
+        const cnpjInformado = req.body.cnpj || (req.empresa && req.empresa.cnpj);
+        console.info(`[Auth/Empresa] POST /auth/empresa cnpj=${cnpjInformado || '(vazio)'} cache=${req.body.cache === true}`);
+        // Login sem o cache: o cadastro na MaestriaTech (url_node, IP) pode ter acabado de mudar. A conferência
+        // periódica do front (cache: true) usa o cache, para não consultar a MaestriaTech a cada página de cada usuário
+        const empresa = await empresas.localizar(cnpjInformado, { atualizar: req.body.cache !== true });
         // Cliente com API própria (url_node, temporário até migrar): o front passa a usar essa API, com o
         // token-api-sax do cliente (como no api_config.js de antes); o banco dele não é acessado daqui.
         // Exceção ao filtro de credenciais (utils/credenciais.js): a API própria do cliente exige o token
@@ -41,25 +43,34 @@ module.exports.empresa = async function(req, res) {
         const nome = await new Promise((resolve, reject) => {
             contexto.executar({ empresa }, () => nomeDaEmpresa(empresa.cnpj).then(resolve, reject));
         });
+        console.info(`[Auth/Empresa] OK cnpj=${empresa.cnpj} prefixo=${empresa.prefixo} nome="${nome || empresa.nome || empresa.cnpj}"`);
         return res.json({ cnpj: empresa.cnpj, nome: nome || empresa.nome || empresa.cnpj });
     } catch (erro) {
-        if (erro.status) return res.status(erro.status).json({ message: erro.message });
+        if (erro.status) {
+            console.warn(`[Auth/Empresa] Recusado (${erro.status}): ${erro.message}`);
+            return res.status(erro.status).json({ message: erro.message });
+        }
         console.error('[Empresa] Erro ao acessar o banco da empresa:', erro);
         return res.status(503).json({ message: 'Não foi possível acessar o banco desta empresa. Entre em contato com o suporte.' });
     }
 }
 
 /*
- * POST /auth/restrito { usuario, senha }: "Acesso restrito" sem CNPJ. Confere o e-mail e a senha na Xkey e
- * devolve as empresas habilitadas no SaxWeb para o front mostrar a escolha. Não entra em nenhuma empresa nem
+ * POST /auth/restrito { usuario, senha }: "Acesso restrito" sem CNPJ. Confere o e-mail e a senha na MaestriaTech e
+ * devolve as empresas habilitadas para o front mostrar a escolha. Não entra em nenhuma empresa nem
  * gera token: a entrada continua pelo POST /auth/empresa + POST /auth com modo 'admin'.
  */
 module.exports.restrito = async function(req, res) {
     try {
+        console.info(`[Auth/Restrito] POST /auth/restrito usuario="${(req.body && req.body.usuario) || ''}"`);
         const lista = await acessoRestrito.listarEmpresas(req.body && req.body.usuario, req.body && req.body.senha);
+        console.info(`[Auth/Restrito] OK empresas=${lista.length}`);
         return res.json({ auth: true, empresas: lista });
     } catch (erro) {
-        if (erro.status) return res.status(erro.status).json({ auth: false, mensagem: erro.message, message: erro.message });
+        if (erro.status) {
+            console.warn(`[Auth/Restrito] Recusado (${erro.status}): ${erro.message}`);
+            return res.status(erro.status).json({ auth: false, mensagem: erro.message, message: erro.message });
+        }
         console.error('[Acesso restrito] Erro ao listar as empresas:', erro);
         return res.status(503).json({ auth: false, mensagem: 'Não foi possível conferir o acesso agora. Tente novamente em instantes.' });
     }
@@ -77,14 +88,18 @@ module.exports.auth = async function(req, res) {
 
 async function entrar(req, res) {
     let usuario = null
+    const modo = req.body && req.body.modo ? req.body.modo : 'normal';
+    const userInformado = String((req.body && req.body.usuario) || '').trim();
+    console.info(`[Login] POST /auth modo=${modo} usuario="${userInformado}" cnpj=${(req.empresa && req.empresa.cnpj) || '(sem empresa)'} prefixo=${(req.empresa && req.empresa.prefixo) || '(sem prefixo)'}`);
 
     // Com várias empresas na API, o login (inclusive o "Acesso restrito") precisa do CNPJ da empresa
     if (bancoEmpresa.multiEmpresa() && !req.empresa) {
+        console.warn('[Login] Recusado: MULTI_EMPRESA ativo e requisição chegou sem empresa identificada');
         return res.status(400).json({ auth: false, mensagem: 'Informe o CNPJ da empresa.' });
     }
     if(req.body.modo == 'admin'){
         // Acesso restrito com CNPJ: a mesma conferência do Acesso restrito sem CNPJ (app.maestriatech.com.br, maestriaerp_app/empresas),
-        // que só aceita usuários da Xkey nos grupos liberados. O api/v2/login.php não confere grupos.
+        // que só aceita usuários da MaestriaTech nos grupos liberados.
         let liberado = false;
         try {
             await acessoRestrito.listarEmpresas(req.body.usuario, req.body.senha);
@@ -92,16 +107,19 @@ async function entrar(req, res) {
         } catch (erro) {
             if (!erro.status) throw erro;
             const mensagem = erro.message;
+            console.warn(`[Login] Acesso restrito recusado (${erro.status}): ${mensagem}`);
             return res.status(erro.status === 401 ? 200 : erro.status).json({ auth: false, mensagem, message: mensagem });
         }
 
         if(liberado){
             usuario = await Colaborador.findOne({where: { codigo: 1 }});
+            if (!usuario) console.warn(`[Login] Acesso restrito liberado, mas colaborador codigo=1 não existe no banco ${req.empresa && req.empresa.prefixo}`);
             // Acesso restrito: acesso total (como supervisor), independente do cadastro do colaborador 1 no cliente.
             // O token leva "restrito" e o middleware verificarjwt libera todas as permissões.
             if (usuario) {
                 usuario.dataValues.supervisor = 'S';
                 usuario.dataValues.restrito = true;
+                console.info(`[Login] OK acesso restrito usuario="${userInformado}" no banco ${req.empresa && req.empresa.prefixo}`);
                 return responderComUsuario(req, res, usuario, req.empresa, { restrito_usuario: String(req.body.usuario || '').trim() });
             }
         }
@@ -110,6 +128,7 @@ async function entrar(req, res) {
         // bloqueio do cadastro, bloqueio por senhas erradas e senha vencida (troca obrigatória antes de entrar)
         const verificacao = await acessoColaborador.verificarLogin(req.body.usuario, req.body.senha, req.body.origem);
         if (!verificacao.ok) {
+            console.warn(`[Login] Recusado para "${userInformado}": ${verificacao.mensagem}`);
             const corpo = { auth: false, mensagem: verificacao.mensagem, message: verificacao.mensagem };
             if (verificacao.troca_senha) Object.assign(corpo, { troca_obrigatoria: true, motivo: verificacao.motivo, regra_forte: verificacao.regra_forte, usuario: verificacao.apelido });
             return res.json(corpo);
@@ -117,13 +136,20 @@ async function entrar(req, res) {
         // SAX Separação (Windows): o usuário do Windows da estação precisa ser o do cadastro (USUARIO_WINDOWS), como no desktop
         if (String(req.body.origem || '').toLowerCase() === 'sax_separacao') {
             const windows = await acessoColaborador.conferirUsuarioWindows(verificacao.codigo, req.body.usuario_windows, req.headers['x-estacao']);
-            if (!windows.ok) return res.json({ auth: false, mensagem: windows.mensagem, message: windows.mensagem, codigo: 'usuario_windows' });
+            if (!windows.ok) {
+                console.warn(`[Login] Recusado usuario_windows para "${userInformado}": ${windows.mensagem}`);
+                return res.json({ auth: false, mensagem: windows.mensagem, message: windows.mensagem, codigo: 'usuario_windows' });
+            }
         }
         usuario = await Colaborador.findOne({ where: { codigo: verificacao.codigo } });
     }
 
-    if (usuario) return responderComUsuario(req, res, usuario, req.empresa);
+    if (usuario) {
+        console.info(`[Login] OK colaborador=${usuario.codigo} (${userInformado}) no banco ${req.empresa && req.empresa.prefixo}`);
+        return responderComUsuario(req, res, usuario, req.empresa);
+    }
 
+    console.warn(`[Login] Login inválido para "${userInformado}" (colaborador não encontrado)`);
     return res.json({ auth: false, mensagem: 'Login inválido!', message: 'Login inválido!' });
 }
 
@@ -259,8 +285,10 @@ async function entrarNaOpcao(req, res, opcao, xkey) {
 module.exports.xkey = async function (req, res) {
     try {
         const corpo = req.body || {};
+        console.info(`[Auth/Xkey] POST /auth/xkey email="${corpo.email || corpo.usuario || ''}" remoto=${corpo.remoto === true}`);
         const { usuario, empresas: lista } = await loginXkey.conferirXkey(corpo.email || corpo.usuario, corpo.senha);
         const { opcoes, bloqueado } = await opcoesDeEntrada(usuario, lista, corpo);
+        console.info(`[Auth/Xkey] usuarioId=${usuario.id} empresasRetornadas=${lista.length} opcoes=${opcoes.length} bloqueado=${bloqueado}`);
         if (!opcoes.length) {
             const mensagem = bloqueado ? MSG_BLOQUEADO : MSG_SEM_VINCULO;
             return res.json({ auth: false, sem_vinculo: true, bloqueado, mensagem, message: mensagem });

@@ -74,13 +74,17 @@ async function conferirXkey(email, senha) {
 	email = String(email || '').trim();
 	senha = String(senha || '');
 	if (!email || !senha) throw new ErroEmpresa('Informe o e-mail e a senha.', 401);
-	const r = await postarXkey(urlXkey('login', 'XKEY_LOGIN_URL'), { email, password: senha });
+	const url = urlXkey('login', 'XKEY_LOGIN_URL');
+	console.info(`[Login MaestriaTech] Conferindo e-mail "${email}" em ${url}`);
+	const r = await postarXkey(url, { email, password: senha });
 	const j = r.json;
+	console.info(`[Login MaestriaTech] Retorno de ${url}: HTTP ${r.status}, login=${j && j.login}, restrito=${Boolean(j && j.restrito)}, usuarioId=${j && j.usuario && j.usuario.id}, empresas=${Array.isArray(j && j.empresas) ? j.empresas.length : 'n/a'}`);
 	if (r.status === 401 || (r.ok && j && j.login === 'failure')) {
 		throw new ErroEmpresa((j && j.msg) || 'E-mail ou senha inválidos.', 401);
 	}
 	if (r.status === 429) throw new ErroEmpresa((j && j.msg) || 'Muitas tentativas em pouco tempo. Aguarde alguns instantes e tente novamente.', 429);
 	if (r.ok && j && j.login === 'success' && j.restrito === true) {
+		console.info(`[Login MaestriaTech] E-mail "${email}" identificado como equipe restrita -> 403 (usar botão Acesso restrito)`);
 		throw Object.assign(new ErroEmpresa(MSG_RESTRITO, 403), { restrito: true });
 	}
 	const dadosUsuario = (j && j.usuario && typeof j.usuario === 'object') ? j.usuario : j;
@@ -149,6 +153,7 @@ async function acessosDoUsuario(usuarioXkey, lista, { remoto = false, cnpjs = nu
 		try {
 			empresa = await empresas.localizar(item.cnpj);
 		} catch (erro) {
+			console.warn(`[Login MaestriaTech] CNPJ ${item.cnpj} (${item.nome}): falha ao localizar banco (${erro.status || 'erro'}): ${erro.message}`);
 			resultado.erros.push({ cnpj: item.cnpj, nome: item.nome, erro: erro.message });
 			continue;
 		}
@@ -164,7 +169,11 @@ async function acessosDoUsuario(usuarioXkey, lista, { remoto = false, cnpjs = nu
 		bancos.set(chave, true);
 		try {
 			const colaborador = await naEmpresa(empresa, () => colaboradorDoUsuario(usuarioXkey.id));
-			if (!colaborador) continue;
+			if (!colaborador) {
+				console.info(`[Login MaestriaTech] Banco ${empresa.prefixo} (${servidor.host}): nenhum colaborador com XKEY_USUARIO_ID=${usuarioXkey.id}`);
+				continue;
+			}
+			console.info(`[Login MaestriaTech] Banco ${empresa.prefixo}: colaborador ${colaborador.codigo} (${colaborador.apelido || colaborador.nome}) bloqueado=${colaborador.bloqueado}`);
 			const acesso = { empresa, nome: item.nome, colaborador };
 			(colaborador.bloqueado ? resultado.bloqueados : resultado.acessos).push(acesso);
 		} catch (erro) {
