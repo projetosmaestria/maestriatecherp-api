@@ -684,6 +684,12 @@ const TELAS = {
 		const c = require('../../services/financeiro/cenario/catalogo');
 		return { colunas: c.colunas(), permitido: c.permitido };
 	},
+	// Financeiro > Pagamentos > Férias > Controle de férias (remuneração só com a 1011.01)
+	ferias: () => {
+		const c = require('../../services/financeiro/ferias/catalogo');
+		const helper = require('../../utils/helper.util');
+		return { colunas: c.colunas(), permitido: async (req) => c.permitidoPara(await helper.verificarPermissao('1011.01', req.userId)) };
+	},
 	// Financeiro > Movimento de cheques > Descontos de cheques
 	descontos_cheques: () => {
 		const c = require('../../services/financeiro/desconto_cheque/catalogo');

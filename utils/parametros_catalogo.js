@@ -584,6 +584,13 @@ const FLUXO_CAIXA_SISTEMA = {
 	EXIBIR_NOME_FILIAL: { ...AUX_SISTEMA.EXIBIR_NOME_FILIAL, ajuda: `${AUX_SISTEMA.EXIBIR_NOME_FILIAL.ajuda} No filtro "Empresas" do Fluxo de caixa (desktop e SAX Web), as empresas aparecem com este nome.` },
 };
 
+// Controle de férias: Parametros.pas (aba Financeiro) e u_avisoVencimentoFerias.pas do desktop e Financeiro > Pagamentos > Férias do SAX Web
+const FERIAS_SISTEMA = {
+	ATIVAR_ALERTA_FERIAS: { ...SN, rotulo: 'Avisar o vencimento das férias dos colaboradores', ajuda: 'Com "Sim", o SAX desktop mostra no login, para os colaboradores marcados para receber o alerta de vencimento de férias, a lista dos períodos aquisitivos perto de vencer. (O aviso no login é só do SAX desktop; no SAX Web, o controle de férias tem o filtro "A vencer".)' },
+	PRAZO_DIAS_AVISO_FERIAS: { tipo: 'numero', min: 0, max: 99, rotulo: 'Prazo (dias) do alerta de vencimento das férias', ajuda: 'Quantos dias antes do vencimento o SAX desktop começa a avisar no login. No SAX Web (Financeiro > Pagamentos > Férias), é o prazo do filtro e do resumo "A vencer": períodos não completos com a data limite nos próximos dias (zero = 30 dias). Também é o contador do próximo período aquisitivo criado pelo cadastro de férias (SAX desktop e SAX Web).' },
+	FERIAS_AVISAR_CADAXDIAS: { tipo: 'numero', min: 0, max: 99, rotulo: 'Repetir o alerta de férias a cada (dias)', ajuda: 'De quantos em quantos dias o SAX desktop repete o aviso de vencimento das férias no login. (Só no SAX desktop.)' },
+};
+
 // Cenários: FINANCEIRO/forms_cadastro/u_cadastrocenario.pas e forms_consulta/u_consultaprevisao.pas do desktop e Financeiro > Cenários do SAX Web
 const CENARIOS_SISTEMA = {
 	EXIBIR_CONTASRESULTADOCENARIO: { ...SN, rotulo: 'Mostrar só as contas de resultado na previsão do cenário', ajuda: 'Com "Sim", a previsão mensal do cenário (SAX desktop e SAX Web, Financeiro > Cenários) mostra só as contas do plano financeiro do tipo Resultado; as de Ativo e Passivo continuam no cenário, mas ficam fora da tela. Com "Não", aparecem todas as contas, com o filtro por tipo de conta.' },
@@ -802,6 +809,7 @@ const ASSUNTOS = {
 	dre: { rotulo: 'Financeiro: DRE Gerencial', icone: 'fa-chart-line', sistema: DRE_SISTEMA, empresa: DRE_EMPRESA },
 	fluxo_caixa: { rotulo: 'Financeiro: fluxo de caixa', icone: 'fa-water', sistema: FLUXO_CAIXA_SISTEMA },
 	cenarios: { rotulo: 'Financeiro: cenários e teto de gastos', icone: 'fa-chart-area', sistema: CENARIOS_SISTEMA },
+	ferias: { rotulo: 'Financeiro: controle de férias', icone: 'fa-umbrella-beach', sistema: FERIAS_SISTEMA },
 	conciliacao: { rotulo: 'Financeiro: conciliação bancária', icone: 'fa-university', sistema: CONCILIACAO_SISTEMA, empresa: CONCILIACAO_EMPRESA },
 	auxiliares: {
 		rotulo: 'Transações, grades e tipos de pedido', icone: 'fa-cogs',
