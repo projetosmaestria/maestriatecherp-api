@@ -437,15 +437,13 @@ async function competencias(req, filialPedida) {
 		codigo: Number(c.codigo), exercicio: Number(c.exercicio), mes: Number(c.mes), competencia: mesAno(c.mes, c.exercicio),
 		mes_nome: MESES[Number(c.mes) - 1] || '', situacao: c.situacao === 'E' ? 'E' : 'A',
 	}));
-	// Sugestão para o lote novo: a do mês de hoje, se estiver aberta (a data do lançamento começa com hoje, como no
-	// desktop); senão, como a pesquisa de competência do desktop, a primeira aberta depois da última encerrada (ou a
-	// aberta mais antiga)
+	// Sugestão para o lote novo, como o desktop ("Trazer sempre a primeira competencia em Aberto, depois da ultima
+	// encerrada", u_cadastroLoteContabil.pas com UltimaCompetencia): a competência em que a contabilidade está trabalhando,
+	// não a do mês de hoje (a tela avisa quando a data do lançamento fica fora dela)
 	const ultimaEncerrada = lista.find((c) => c.situacao === 'E');
 	const abertas = lista.filter((c) => c.situacao === 'A');
-	const [anoHoje, mesHoje] = hoje().split('-').map(Number);
-	const doMes = abertas.find((c) => c.exercicio === anoHoje && c.mes === mesHoje);
 	const depois = ultimaEncerrada ? abertas.filter((c) => c.exercicio * 12 + c.mes > ultimaEncerrada.exercicio * 12 + ultimaEncerrada.mes) : abertas;
-	const sugerida = doMes || (depois.length ? depois[depois.length - 1] : abertas[0]) || null;
+	const sugerida = (depois.length ? depois[depois.length - 1] : abertas[0]) || null;
 	return { data: lista, sugerida: sugerida ? sugerida.codigo : 0 };
 }
 
