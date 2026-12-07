@@ -749,12 +749,22 @@ module.exports.getSeriesByTransacao = async function(req, res) {
                     { filial: transacao.filial }
                 ]
             },
-            attributes: ['codigo', 'nome']
+            attributes: ['codigo', 'nome', 'serie', 'modelo', 'ult_nf', 'num_auto', 'origem']
+        });
+
+        // Numeração pela configuração da série (nota_nucleo.regraNumero, etapa 2 do faturamento de saída): a tela mostra
+        // o número sugerido e se ele é editável (NUM_AUTO 2 e 3) ou obrigatório (3, digitado: nota de terceiros)
+        const { regraNumero } = require('../../services/financeiro/nota_nucleo');
+        const data = series.map((s) => {
+            const linha = s.get({ plain: true });
+            const modo = String(linha.num_auto ?? '0').trim() || '0';
+            const regra = regraNumero({ numAuto: modo, ultNf: linha.ult_nf });
+            return { ...linha, num_auto: modo, numero: regra.numero || null, numero_editavel: ['2', '3'].includes(modo), numero_obrigatorio: modo === '3' };
         });
 
         res.json({
             success: true,
-            data: series
+            data
         });
 
     } catch (error) {

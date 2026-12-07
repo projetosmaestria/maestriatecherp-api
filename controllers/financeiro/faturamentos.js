@@ -198,6 +198,10 @@ async function listar(req, res) {
     if (typeof req.query.fornecedor !== "undefined" && req.query.fornecedor !== "") {
         where.push({ [Op.and]: { CLI_FOR: "F", CODIGO_CLI_FOR: helper.verificarDecodificarPk(req.query.fornecedor) } });
     }
+    // Faturamentos de um cliente (nota de origem da devolução e referenciadas na nota de saída manual)
+    if (typeof req.query.cliente !== "undefined" && req.query.cliente !== "") {
+        where.push({ [Op.and]: { CLI_FOR: "C", CODIGO_CLI_FOR: helper.verificarDecodificarPk(req.query.cliente) } });
+    }
 
     // Filtro avançado (JSON, catálogo em ./faturamento_filtros.js)
     if (req.query.avancado) {
@@ -730,6 +734,10 @@ module.exports.create = async function (req, res) {
         if (error instanceof FaturamentoEntrada.ErroValidacao) {
             return res.status(422).json({ message: `Corrija os dados do faturamento:<br>- ${error.erros.join('<br>- ')}`, erros: error.erros });
         }
+        // Número já usado na série (numeração pela série, nota_nucleo.numeroDaSerie): 409, nada gravado
+        if (error instanceof FaturamentoEntrada.ErroNumeracao) {
+            return res.status(error.status || 422).json({ message: `${error.message} Nada foi gravado.`, erros: [error.message] });
+        }
         if (error instanceof EstoqueMovimento.ErroEstoque) {
             return res.status(error.status).json({ message: /Nada foi gravado/.test(error.message) ? error.message : `${error.message} Nada foi gravado.`, erros: error.problemas });
         }
@@ -824,6 +832,10 @@ module.exports.delete = async function (req, res) {
     res.json({ message: `${notas.length} faturamento(s) excluído(s).${aviso}`, excluidos: notas.map((n) => n.codigo) });
   } catch (erro) {
     if (EstoqueMovimento.responderErro(res, erro)) return;
+    // Crédito do cliente gerado pela nota já usado numa baixa (services/financeiro/baixa/credito.excluirDaNota)
+    if (erro && erro.status && erro.constructor && erro.constructor.name === "ErroBaixa") {
+      return res.status(erro.status).json({ message: `${erro.message} Nada foi excluído.`, bloqueados: Array.isArray(erro.detalhes) ? erro.detalhes : [] });
+    }
     const msg = String((erro && erro.parent && erro.parent.sqlMessage) || (erro && erro.message) || "");
     if (/foreign key constraint fails/i.test(msg)) {
       const tabela = (msg.match(/`[^`]+`\.`([^`]+)`/) || [])[1];

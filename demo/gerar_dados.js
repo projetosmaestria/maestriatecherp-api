@@ -150,6 +150,8 @@ const ETAPAS = [
   ['Pagamentos, alteração dinâmica: títulos PAD- (manuais pela API, de faturamento, em remessa agendada, na alçada, com rateio, agrupado, pago em parte, sem vencimento, empresa 2); Juliana com 152.01 sem as 143 e Marcos sem a 152', require('./dados/pagar_alteracao')],
   ['Controle de pedidos: três pedidos faturados com nota passam para "Em trânsito" (coletados há 2, 4 e 9 dias; previsão da transportadora daqui a 3 dias, hoje e atrasada há 3 dias), os demais com rastreamento ficam "Entregue"', require('./dados/controle_pedidos')],
   ['Dashboard da Gestão de Vendas: prazo de cliente ativo (60 dias) e de atualização do cadastro (90) pela API, carteira do Demonstração com ativos, inativos, nunca compraram (um na rede/grupo de um ativo), recadastros antigos, retornos, contatos compradores, contatos efetuados, frotas e meta do mês', require('./dados/dashboard_gestao_vendas')],
+  ['Nota de saída manual e número da nota na entrada: série de terceiros com numeração digitada (NUM_AUTO 3) na Compra para revenda, série de numeração editável (NUM_AUTO 2) na Remessa de entrega futura e cliente do exterior (UF EX) para a exportação', require('./dados/nota_saida_manual')],
+  ['Faturar vários pedidos numa nota: três pedidos aprovados da Pinturas Arco-Íris (dois em 30 dias e um em 30/60 dias, com vendedores diferentes), um do Diego Cardoso Pacheco (aviso de cliente diferente) e um orçamento em aberto para o "Finalizar e faturar" (finalizados pela API)', require('./dados/faturar_varios_pedidos')],
 ];
 
 (async () => {
