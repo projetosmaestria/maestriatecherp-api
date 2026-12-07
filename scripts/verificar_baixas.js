@@ -9,7 +9,7 @@
  *     cred_clie, cred_forn, contas_cred, caixas_cred) e gravação pelos models de cheques/cartões a receber; exceções (PERMITIDOS): a
  *     conciliadora de cartões marca o recebível como baixado (UPDATE cartao_mvtos em services/financeiro/conciliadora/baixa.js) e o
  *     cadastro/ocorrências dos cheques recebidos e os depósitos de cheques gravam a tabela cheques
- *     (services/financeiro/cheque_recebido/, services/financeiro/deposito_cheque/gravacao.js);
+ *     (services/financeiro/cheque_recebido/, services/financeiro/deposito_cheque/gravacao.js, services/financeiro/desconto_cheque/);
  *   - gravação por model (create/update/upsert) com valor_pago, data_pagamento ou cod_caixa;
  *   - nome dessas tabelas em lista entre aspas (gravação dinâmica).
  * Falha (código 1) se encontrar.
@@ -49,6 +49,12 @@ const PERMITIDOS = {
 	// Depósitos de cheques (CadDepositoCheques.pas/DepositoCheques.pas): situação, conta, data e lançamento do depósito
 	// no cheque. Não grava baixa: o crédito na conta vai por baixa/conta.js.
 	[path.join('services', 'financeiro', 'deposito_cheque', 'gravacao.js')]: ['cheques'],
+	// Descontos de cheques (CadDescCheques.pas/DescCheques.pas/CancelarDescCheque.pas): situação, conta e lançamento do
+	// desconto no cheque, cheques de entrada criados ao efetuar e o cancelamento/estorno do desconto do cheque. Não gravam
+	// baixa: a conta vai por baixa/conta.js e os encargos por baixa.gerarPagamentoBaixado.
+	[path.join('services', 'financeiro', 'desconto_cheque', 'gravacao.js')]: ['cheques'],
+	[path.join('services', 'financeiro', 'desconto_cheque', 'efetivacao.js')]: ['cheques'],
+	[path.join('services', 'financeiro', 'desconto_cheque', 'cancelamento.js')]: ['cheques'],
 };
 
 const REGRAS = [

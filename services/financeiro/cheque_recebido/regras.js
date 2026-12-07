@@ -38,10 +38,13 @@ const textoAlinea = (codigo) => (Number(codigo) > 0 ? `${String(codigo).padStart
 /** Erro de regra do cheque (mesma forma do erro da baixa, para o controller responder igual). */
 const erro = (status, mensagem, detalhes) => new b.ErroBaixa(status, mensagem, detalhes);
 
+// Situações aceitas na exportação para o RGBsys: em carteira, em caixa e descontado
+const SITUACOES_RGBSYS = ['C', 'X', 'T'];
+
 /*
  * O que a situação do cheque permite. `c`: cheque como o serviço lê (situacao, origem 'R' baixa de recebimento /
  * 'D' cheque de entrada de um desconto / '', cod_caixa, caixa { situacao, operador }, cod_troca, chave_mvto,
- * receb_subst, pgto_subst) e `usuario` (código de quem pede). Cada ação: { pode, motivo }.
+ * receb_subst, pgto_subst, desconto { codigo, situacao } ativo, desconto_cancelado { codigo, situacao }) e `usuario` (código de quem pede). Cada ação: { pode, motivo }.
  */
 function acoes(c, usuario) {
 	const sim = { pode: true, motivo: '' };
@@ -76,7 +79,28 @@ function acoes(c, usuario) {
 		if (!caixaDoUsuario) return nao('O cheque precisa estar no seu caixa aberto para ser trocado.');
 		return sim;
 	})();
-	return { alterar, excluir, devolver, desfazer, trocar, origem_destino: sim };
+	// Cancelar desconto / efetuar devolução (CancelarDescCheque.pas): só o cheque descontado num desconto já efetuado
+	const cancelarDesconto = (() => {
+		if (c.situacao !== 'T') return nao('Este cheque não está descontado.');
+		if (!c.desconto) return nao('Não foi encontrado o desconto deste cheque.');
+		if (c.desconto.situacao !== 'D') return nao(`Este cheque está no desconto ${c.desconto.codigo}, ainda não efetuado: para cancelar, basta tirá-lo do desconto.`);
+		return sim;
+	})();
+	// Estornar cancelamento de desconto (CHEQUES.pas): cheque devolvido do desconto, sem substituto e ainda em carteira
+	const estornarCancelamento = (() => {
+		if (!c.desconto_cancelado) return nao('Este cheque não teve o desconto cancelado.');
+		if (c.situacao === 'S' || Number(c.receb_subst) > 0 || Number(c.pgto_subst) > 0) return nao('Este cheque tem título substituto da devolução: use "Desfazer substituição" antes de estornar o cancelamento do desconto.');
+		if (c.situacao !== 'C') return nao('O cheque já saiu da carteira depois do cancelamento do desconto: desfaça esse movimento antes.');
+		if (c.desconto_cancelado.situacao !== 'D') return nao(`O desconto ${c.desconto_cancelado.codigo} deste cheque não está mais efetuado.`);
+		return sim;
+	})();
+	// Exportação - Layout RGBsys (u_LayoutChequesRGBsys.pas): só os cheques que ainda estão com a empresa ou descontados
+	const exportarRgbsys = SITUACOES_RGBSYS.includes(c.situacao) ? sim
+		: nao(`Só os cheques em carteira, em caixa ou descontados vão para o RGBsys (este está ${String(SITUACOES[c.situacao] || c.situacao).toLowerCase()}).`);
+	return {
+		alterar, excluir, devolver, desfazer, trocar, origem_destino: sim, cancelar_desconto: cancelarDesconto, estornar_cancelamento: estornarCancelamento,
+		exportar_rgbsys: exportarRgbsys,
+	};
 }
 
 /**
@@ -135,6 +159,6 @@ function digitoBanco(banco) {
 }
 
 module.exports = {
-	SITUACOES, ALINEAS, ALINEA, ALINEA_TROCA, ALINEAS_SUBSTITUTO_OBRIGATORIO, textoAlinea, erro, acoes, camposAlteraveis, opcoesDevolucao,
+	SITUACOES, SITUACOES_RGBSYS, ALINEAS, ALINEA, ALINEA_TROCA, ALINEAS_SUBSTITUTO_OBRIGATORIO, textoAlinea, erro, acoes, camposAlteraveis, opcoesDevolucao,
 	normalizarBanco, lerCmc7,
 };

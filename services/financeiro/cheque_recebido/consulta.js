@@ -89,12 +89,14 @@ const COLUNAS_LINHA = () => `ch.CODIGO AS codigo, TRIM(ch.NUM_CHEQUE) AS numero,
 	DATE_FORMAT(${cat.data('ch.DATA_CADASTRO')}, '%Y-%m-%d') AS cadastro, DATE_FORMAT(${cat.data('ch.VENCIMENTO')}, '%Y-%m-%d') AS vencimento,
 	DATE_FORMAT(${cat.data('ch.DATA_BAIXA')}, '%Y-%m-%d') AS baixa, ch.CLIENTE AS cliente, ${cat.CLIENTE} AS cliente_nome,
 	TRIM(ch.BANCO) AS banco, TRIM(ch.AGENCIA) AS agencia, TRIM(ch.CONTA) AS conta, TRIM(ch.EMITENTE) AS emitente, ch.ALINEA AS alinea,
-	${cat.HISTORICO} AS historico, ${cat.DESTINO} AS destino, ch.FILIAL_DEPOSITO AS filial`;
+	${cat.HISTORICO} AS historico, ${cat.DESTINO} AS destino, ch.FILIAL_DEPOSITO AS filial,
+	${cat.CONTA_DESTINO} AS conta_destino, ${cat.CONTA_DESTINO_NOME} AS conta_destino_nome, ${cat.CONTA_DESTINO_TIPO} AS conta_destino_tipo`;
 
 const linha = (l) => ({
 	...l, codigo: Number(l.codigo), valor: b.r2(l.valor), cliente: Number(l.cliente) || 0, cliente_nome: l.cliente_nome || '',
 	alinea: Number(l.alinea) || 0, alinea_texto: regras.textoAlinea(l.alinea), situacao_texto: regras.SITUACOES[l.situacao] || l.situacao,
 	historico: l.historico || '', destino: l.destino || '', filial: Number(l.filial) || 0,
+	conta_destino: Number(l.conta_destino) || 0, conta_destino_nome: l.conta_destino_nome || '', conta_destino_tipo: l.conta_destino_tipo || '',
 });
 
 /** Ordem pedida pela grid (`[{campo, ordem}]`); padrão do desktop: vencimento e código. */
@@ -220,7 +222,7 @@ async function ler(codigo, acesso, { t = null, travar = false } = {}) {
 		cod_caixa: n(c.cod_caixa), cod_troca: n(c.cod_troca), cod_desc_juros: n(c.cod_desc_juros), devolucao: c.devolucao, empresa: c.empresa || '',
 		origem: c.origem === 'N' ? '' : c.origem, cliente_documento: c.cliente_documento || '',
 	};
-	const [lanc, caixa, origemConta, deposito, desconto, recebimento, pagamento] = await Promise.all([
+	const [lanc, caixa, origemConta, deposito, desconto, descontoCancelado, recebimento, pagamento] = await Promise.all([
 		cheque.chave_mvto ? lancamentoDoCheque(t, cheque.chave_mvto, travar) : null,
 		cheque.cod_caixa ? b.consultar(`SELECT M.CODIGO AS id, M.STATUS AS situacao, M.COD_VEND AS operador, M.COD_CX AS caixa, TRIM(C.NOME) AS caixa_nome,
 				COALESCE(NULLIF(TRIM(V.NOME), ''), TRIM(V.APELIDO)) AS operador_nome
@@ -236,6 +238,11 @@ async function ler(codigo, acesso, { t = null, travar = false } = {}) {
 			FROM ${b.FIN()}.sai_desc S JOIN ${b.FIN()}.desc_cheques D ON D.CODIGO = S.COD_DESC
 			WHERE S.COD_CHEQUE = :c AND (S.DATA_CANCEL IS NULL OR S.DATA_CANCEL <= '1899-12-30') ORDER BY D.CODIGO DESC LIMIT 1`, { c: cheque.codigo }, t)
 			.then((r) => r[0] || null),
+		// Último desconto em que o cheque teve o desconto cancelado (Estornar cancelamento de desconto)
+		b.consultar(`SELECT D.CODIGO AS codigo, D.SITUACAO AS situacao, S.CODIGO AS id, DATE_FORMAT(S.DATA_CANCEL, '%Y-%m-%d') AS data_cancel
+			FROM ${b.FIN()}.sai_desc S JOIN ${b.FIN()}.desc_cheques D ON D.CODIGO = S.COD_DESC
+			WHERE S.COD_CHEQUE = :c AND S.DATA_CANCEL > '1900-01-01' ORDER BY S.CODIGO DESC LIMIT 1`, { c: cheque.codigo }, t)
+			.then((r) => r[0] || null),
 		substituto(t, 'R', cheque.receb_subst, { atual: travar }),
 		substituto(t, 'P', cheque.pgto_subst, { atual: travar }),
 	]);
@@ -245,6 +252,7 @@ async function ler(codigo, acesso, { t = null, travar = false } = {}) {
 	cheque.conta_origem_nome = caixa ? `${/^caixa\b/i.test(nomeCaixa) ? '' : 'Caixa '}${nomeCaixa} (sessão ${caixa.id})` : (origemConta ? origemConta.nome : '');
 	cheque.deposito = deposito;
 	cheque.desconto = desconto ? { ...desconto, juros: b.r2(desconto.juros) } : null;
+	cheque.desconto_cancelado = descontoCancelado ? { ...descontoCancelado, codigo: n(descontoCancelado.codigo), id: n(descontoCancelado.id) } : null;
 	cheque.recebimento_substituto = recebimento;
 	cheque.pagamento_substituto = pagamento;
 	cheque.acoes = regras.acoes(cheque, acesso.usuario);
@@ -343,6 +351,6 @@ async function repetidos(t, { banco, agencia, conta, numero }, exceto = 0) {
 }
 
 module.exports = {
-	LIMITE_LISTA, LIMITE_RELATORIO, condicoes, listar, relatorio, ler, titulosDe, origemDestino, repetidos, empresasVisiveis, listaSituacoes,
+	LIMITE_LISTA, LIMITE_RELATORIO, condicoes, ordem, listar, relatorio, ler, titulosDe, origemDestino, repetidos, empresasVisiveis, listaSituacoes,
 	contas: emitidos.contas, conta: emitidos.conta,
 };

@@ -7,6 +7,7 @@ const { ErroFiltro, catalogoPublico } = require('../../utils/filtro_avancado');
 const b = require('../../services/financeiro/baixa/banco');
 const caixa = require('../../services/financeiro/caixa_balcao');
 const cheques = require('../../services/financeiro/cheque_recebido');
+const descontos = require('../../services/financeiro/desconto_cheque');
 
 /*
  * Financeiro > Recebimentos > Cheques recebidos (TForm_Cheques do desktop): só a parte HTTP (permissão, leitura da
@@ -15,7 +16,7 @@ const cheques = require('../../services/financeiro/cheque_recebido');
  *   GET    /cheque_recebido                     listagem + resumo por situação (103.01)
  *   GET    /cheque_recebido/filtros             catálogo do filtro avançado
  *   GET    /cheque_recebido/novo                o que o cadastro precisa: caixa aberto, padrões e parâmetros (103.01)
- *   GET    /cheque_recebido/contas              contas de origem liberadas (103.01)
+ *   GET    /cheque_recebido/contas              contas de origem liberadas; caixa=N sem os caixas (103.01)
  *   GET    /cheque_recebido/relatorio           linhas do relatório (?detalhado=1 com origem e destino) (103.05)
  *   GET    /cheque_recebido/:id                 cheque com o que pode ser feito (103.01)
  *   GET    /cheque_recebido/:id/origem_destino  títulos recebidos, pagamentos, depósito e desconto (103.07)
@@ -25,6 +26,10 @@ const cheques = require('../../services/financeiro/cheque_recebido');
  *   POST   /cheque_recebido/:id/devolver        devolução / substituição (103.06)
  *   POST   /cheque_recebido/:id/desfazer        desfazer a substituição (103.06)
  *   POST   /cheque_recebido/:id/trocar          trocar o cheque do caixa por dinheiro (103.06)
+ *   GET    /cheque_recebido/:id/cancelar_desconto     valores iniciais do cancelamento do desconto (103.08)
+ *   POST   /cheque_recebido/:id/cancelar_desconto     cancelar o desconto e registrar a devolução (103.08)
+ *   POST   /cheque_recebido/:id/estornar_cancelamento estornar o cancelamento do desconto (103.08)
+ *   POST   /cheque_recebido/exportar_rgbsys     arquivo TXT no layout RGBsys; conferir=1 só confere (103.09)
  */
 
 const PERMISSOES = {
@@ -35,6 +40,8 @@ const PERMISSOES = {
 	relatorios: ['103.05', 'Relatórios', 'emitir relatórios e exportar os cheques recebidos'],
 	situacao: ['103.06', 'Alterar situação', 'devolver, substituir ou trocar cheques recebidos'],
 	detalhes: ['103.07', 'Detalhes', 'consultar a origem e o destino dos cheques recebidos'],
+	desconto: ['103.08', 'Cancelar desconto', 'cancelar o desconto de cheques recebidos e estornar o cancelamento'],
+	rgbsys: ['103.09', 'Exportação - Layout RGBsys', 'exportar os cheques recebidos para o RGBsys'],
 };
 const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Recebimentos &gt; 103 - Cheques recebidos';
 
@@ -113,6 +120,46 @@ module.exports.relatorio = async function (req, res) {
 	}
 };
 
+/**
+ * Exportação no layout RGBsys: { codigos } (os selecionados, até 500) ou { filtros } (os parâmetros da grid, até 500).
+ * Com conferir=1 só confere e devolve { nome, quantidade, valor, ja_exportados } (exportações anteriores pelo SAX Web,
+ * para a tela pedir confirmação); sem ele devolve o arquivo (Windows-1252, CRLF) e grava a auditoria em cada cheque.
+ */
+module.exports.exportarRgbsys = async function (req, res) {
+	if (!await permitido(req, res, 'rgbsys')) return;
+	try {
+		const corpo = req.body || {};
+		// Seleção informada que não traz nenhum código válido: 422 (nunca cai nos filtrados)
+		const pedidos = (Array.isArray(corpo.codigos) ? corpo.codigos : String(corpo.codigos ?? '').split(',')).map((v) => String(v ?? '').trim()).filter(Boolean);
+		const codigos = codigosDe(pedidos.join(','));
+		if (pedidos.length && !codigos.length) return res.status(422).json({ message: 'Nenhum cheque válido selecionado.', erros: ['Nenhum cheque válido selecionado.'] });
+		const temFiltros = corpo.filtros && typeof corpo.filtros === 'object' && !Array.isArray(corpo.filtros);
+		if (!codigos.length && !temFiltros) {
+			return res.status(422).json({ message: 'Selecione os cheques ou informe os filtros da exportação.', erros: ['Selecione os cheques ou informe os filtros da exportação.'] });
+		}
+		const filtros = !codigos.length ? consultaDe(corpo.filtros) : null;
+		const conferir = corpo.conferir === true || String(corpo.conferir) === '1';
+		const r = await cheques.rgbsys.preparar({ codigos, filtros }, await acessoDe(req), { gerar: !conferir });
+		if (conferir) {
+			return res.json({ nome: r.nome, quantidade: r.quantidade, valor: r.valor, ja_exportados: r.ja_exportados });
+		}
+		// Auditoria de cada cheque, com o usuário lido uma vez e as linhas gravadas em lote
+		await auditoria.registrarLote(req, r.cheques.map((c) => ({
+			tabela: LOG.tabela, entidade: LOG.entidade, registroId: c.codigo, acao: 'A',
+			antes: { [cheques.rgbsys.CAMPO_LOG]: '' }, depois: { [cheques.rgbsys.CAMPO_LOG]: r.nome },
+			rotulos: { [cheques.rgbsys.CAMPO_LOG]: cheques.rgbsys.ROTULO_LOG }, descricao: rotulo(c),
+		})));
+		res.set({
+			'Content-Type': 'text/plain; charset=windows-1252',
+			'Content-Disposition': `attachment; filename="${r.nome}"`,
+			'X-Quantidade-Cheques': String(r.quantidade),
+		});
+		return res.send(r.conteudo);
+	} catch (erro) {
+		return responderErro(res, erro, 'exportar os cheques para o RGBsys');
+	}
+};
+
 /** O que o cadastro precisa: caixa aberto do usuário (o cheque entra "Em caixa"), cliente e conta padrão, parâmetros. */
 module.exports.novo = async function (req, res) {
 	if (!await permitido(req, res, 'consultar')) return;
@@ -146,7 +193,7 @@ module.exports.contas = async function (req, res) {
 	if (!await permitido(req, res, 'consultar')) return;
 	try {
 		res.json(await cheques.contas({
-			texto: req.query.texto, caixa: true, limite: parseInt(req.query.limit, 10) || 50, deslocamento: parseInt(req.query.offset, 10) || 0,
+			texto: req.query.texto, caixa: req.query.caixa !== 'N', limite: parseInt(req.query.limit, 10) || 50, deslocamento: parseInt(req.query.offset, 10) || 0,
 		}, await acessoDe(req)));
 	} catch (erro) {
 		responderErro(res, erro, 'carregar as contas');
@@ -226,8 +273,21 @@ function resumoEfeitos(e) {
 	if (e.pagamento) partes.push(`pagamento substituto ${e.pagamento.codigo} de R$ ${moeda(e.pagamento.valor)} para ${e.pagamento.fornecedor} - ${e.pagamento.fornecedor_nome}`);
 	if (e.recebimento_excluido) partes.push(`recebimento substituto ${e.recebimento_excluido.codigo} excluído`);
 	if (e.pagamento_excluido) partes.push(`pagamento substituto ${e.pagamento_excluido.codigo} excluído`);
+	if (e.debito) partes.push(`débito de R$ ${moeda(e.debito.valor)} na conta ${e.debito.conta} (lançamento ${e.debito.lancamento})`);
+	if (e.juros) partes.push(`pagamento ${e.juros.pagamento} dos juros de R$ ${moeda(e.juros.valor)}`);
+	if (e.credito) partes.push(`crédito de R$ ${moeda(e.credito.valor)} na conta ${e.credito.conta} (lançamento ${e.credito.lancamento})`);
+	if (e.juros_excluido) partes.push(`pagamento ${e.juros_excluido} dos juros do cancelamento excluído`);
 	if (e.troca) partes.push(`saída de R$ ${moeda(e.troca.valor)} em dinheiro do caixa (sessão ${e.troca.sessao})`);
 	return partes.join('; ');
+}
+
+const LOG_DESCONTO = { tabela: 'desc_cheques', entidade: 'Desconto de cheques', rotulos: { cheque_cancelado: 'Cheque com o desconto cancelado' } };
+async function registrarNoDesconto(req, d, antes, depois, detalhe) {
+	const cancelado = (c) => (c && c.situacao !== 'T' ? `nº ${c.numero}${c.alinea ? ` (alínea ${c.alinea})` : ''}` : '');
+	await auditoria.registrar(req, {
+		...LOG_DESCONTO, registroId: d.codigo, acao: 'A', antes: { cheque_cancelado: cancelado(antes) }, depois: { cheque_cancelado: cancelado(depois) },
+		descricao: `cheque nº ${depois.numero} ${depois.situacao === 'T' ? 'com o cancelamento do desconto estornado' : 'com o desconto cancelado'}${detalhe ? `: ${detalhe}` : ''}`.slice(0, 200),
+	});
 }
 
 function ocorrencia(chave, rotina, verbo) {
@@ -239,10 +299,13 @@ function ocorrencia(chave, rotina, verbo) {
 			// Empresa (busca em /empresa, que codifica o código), cliente e fornecedor chegam codificados com COD_HASHED
 			if (corpo.recebimento) dados.recebimento = { ...corpo.recebimento, cliente: codigoDe(corpo.recebimento.cliente), filial: codigoDe(corpo.recebimento.filial) };
 			if (corpo.pagamento) dados.pagamento = { ...corpo.pagamento, fornecedor: codigoDe(corpo.pagamento.fornecedor), filial: codigoDe(corpo.pagamento.filial) };
-			const { antes, depois, efeitos } = await rotina(codigoDe(req.params.id), dados, await acessoDe(req));
+			const { antes, depois, efeitos, desconto } = await rotina(codigoDe(req.params.id), dados, await acessoDe(req));
 			const detalhe = resumoEfeitos(efeitos);
 			await registrar(req, 'A', antes, depois, `${rotulo(depois)} ${verbo}${detalhe ? `: ${detalhe}` : ''}`);
-			res.json({ ...depois, efeitos, message: `Cheque nº ${depois.numero} ${verbo}${detalhe ? `: ${detalhe}` : ''}.` });
+			for (const [acao, texto] of efeitos.logs || []) await auditoria.logDesktop(req, acao, texto);
+			// Cancelamento e estorno do cancelamento também no histórico do desconto de cheques
+			if (desconto) await registrarNoDesconto(req, desconto, antes, depois, detalhe);
+			res.json({ ...depois, efeitos: { ...efeitos, logs: undefined }, message: `Cheque nº ${depois.numero} ${verbo}${detalhe ? `: ${detalhe}` : ''}.` });
 		} catch (erro) {
 			responderErro(res, erro, `registrar: cheque ${verbo}`);
 		}
@@ -252,6 +315,20 @@ function ocorrencia(chave, rotina, verbo) {
 module.exports.devolver = ocorrencia('situacao', cheques.devolver, 'devolvido');
 module.exports.desfazer = ocorrencia('situacao', cheques.desfazer, 'com a substituição desfeita');
 module.exports.trocar = ocorrencia('situacao', cheques.trocar, 'trocado no caixa');
+// O fornecedor dos juros só vale quando o desconto não tem (chega codificado da busca de fornecedores)
+const comFornecedor = (rotina) => (codigo, dados, acesso) => rotina(codigo, { ...dados, fornecedor: codigoDe(dados.fornecedor) }, acesso);
+module.exports.cancelarDesconto = ocorrencia('desconto', comFornecedor(descontos.cancelar), 'com o desconto cancelado (devolvido)');
+module.exports.estornarCancelamento = ocorrencia('desconto', descontos.estornarCancelamento, 'com o cancelamento do desconto estornado');
+
+/** GET /cheque_recebido/:id/cancelar_desconto — desconto do cheque, valores iniciais da janela e alíneas. */
+module.exports.previaCancelamento = async function (req, res) {
+	if (!await permitido(req, res, 'desconto')) return;
+	try {
+		res.json(await descontos.previaCancelamento(codigoDe(req.params.id), await acessoDe(req)));
+	} catch (erro) {
+		responderErro(res, erro, 'preparar o cancelamento do desconto');
+	}
+};
 
 /** GET /cheque_recebido/filtros — campos, operadores, opções das listas e filtros prontos do filtro avançado. */
 module.exports.filtros = function (req, res) {
