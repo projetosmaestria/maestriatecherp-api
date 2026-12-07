@@ -2,13 +2,12 @@ const fetch = require('node-fetch');
 const { QueryTypes } = require('sequelize');
 const empresas = require('./empresa_cnpj');
 const { ErroEmpresa } = empresas;
-const acessoRestrito = require('./acesso_restrito');
 const contexto = require('../../utils/contexto_requisicao');
 
 /*
- * Login da MaestriaTech e do aplicativo pelo usuário da MaestriaTech:
- *   1. o e-mail e a senha são conferidos no app.maestriatech.com.br (POST api/login.php), que devolve o id do usuário e os CNPJs das
- *      unidades dele habilitadas na MaestriaTech;
+ * Login da MaestriaTech e do aplicativo pelo usuário da MaestriaTech (app.maestriatech.com.br):
+ *   1. o e-mail e a senha são conferidos no app.maestriatech.com.br (POST saxweb_app/login), que devolve o id do usuário
+ *      e os CNPJs das unidades dele habilitadas no produto Maestria;
  *   2. no banco de cada CNPJ (um banco por prefixo/servidor), o colaborador com cad_vend.XKEY_USUARIO_ID = id;
  *   3. entra com o colaborador vinculado, ativo, com acesso ao sistema e não bloqueado (as mesmas condições do login por
  *      usuário e senha); com mais de uma empresa, o front mostra a escolha.
@@ -21,24 +20,18 @@ const contexto = require('../../utils/contexto_requisicao');
  * com o token_api da empresa, que não sai desta API).
  * O cad_vend.ID_SAXWEB do desktop é outro vínculo e não é usado aqui: XKEY_USUARIO_ID fica separado.
  *
- * URLs: MAESTRIA_LOGIN_URL (padrão https://app.maestriatech.com.br/api/login.php) para login;
- * MAESTRIA_USUARIOS_URL / XKEY_USUARIOS_URL ou MAESTRIA_EMPRESA_URL / XKEY_EMPRESA_URL trocando o /banco final.
+ * URLs: MAESTRIA_LOGIN_URL / MAESTRIA_USUARIOS_URL (ou XKEY_LOGIN_URL / XKEY_USUARIOS_URL) ou, sem elas, a do
+ * MAESTRIA_EMPRESA_URL / XKEY_EMPRESA_URL trocando o /banco final (padrão https://app.maestriatech.com.br/saxweb_app).
  */
 
-const LOGIN_PADRAO = 'https://app.maestriatech.com.br/api/login.php';
 const BASE_PADRAO = 'https://app.maestriatech.com.br/saxweb_app';
 const MSG_FORA = 'Não foi possível conferir o acesso na MaestriaTech agora. Tente novamente em instantes.';
 const MSG_RESTRITO = 'Usuário da equipe MaestriaTech: entre pelo botão "Acesso restrito".';
 
 function urlXkey(nome, variavel) {
-	if (nome === 'login') {
-		const maestria = String(process.env.MAESTRIA_LOGIN_URL || '').trim();
-		if (maestria) return maestria;
-		const legado = String(process.env[variavel] || '').trim();
-		if (legado && !/xkeysti\.com\.br/i.test(legado)) return legado;
-		return LOGIN_PADRAO;
-	}
-	const maestriaVar = variavel === 'XKEY_USUARIOS_URL' ? String(process.env.MAESTRIA_USUARIOS_URL || '').trim() : '';
+	const maestriaVar = nome === 'login'
+		? String(process.env.MAESTRIA_LOGIN_URL || '').trim()
+		: (variavel === 'XKEY_USUARIOS_URL' ? String(process.env.MAESTRIA_USUARIOS_URL || '').trim() : '');
 	if (maestriaVar) return maestriaVar;
 	const proprio = String(process.env[variavel] || '').trim();
 	if (proprio && !/xkeysti\.com\.br/i.test(proprio)) return proprio;
@@ -87,10 +80,7 @@ async function conferirXkey(email, senha) {
 		throw new ErroEmpresa((j && j.msg) || 'E-mail ou senha inválidos.', 401);
 	}
 	if (r.status === 429) throw new ErroEmpresa((j && j.msg) || 'Muitas tentativas em pouco tempo. Aguarde alguns instantes e tente novamente.', 429);
-	const empresaAdmin = acessoRestrito.empresaMaestria();
-	const ehRestrito = !!(j && (j.restrito === true
-		|| (empresaAdmin && Array.isArray(j.grupos_empresa) && acessoRestrito.temGrupoLiberado(j.grupos_empresa, empresaAdmin))));
-	if (r.ok && j && j.login === 'success' && ehRestrito) {
+	if (r.ok && j && j.login === 'success' && j.restrito === true) {
 		throw Object.assign(new ErroEmpresa(MSG_RESTRITO, 403), { restrito: true });
 	}
 	const dadosUsuario = (j && j.usuario && typeof j.usuario === 'object') ? j.usuario : j;

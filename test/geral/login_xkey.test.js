@@ -108,13 +108,13 @@ beforeEach(() => {
 });
 
 describe('conferência na MaestriaTech', () => {
-	test('URL: login usa app.maestriatech.com.br/api/login.php (ignora xkeysti.com.br); MAESTRIA_LOGIN_URL tem prioridade', () => {
-		expect(loginXkey.urlXkey('login', 'XKEY_LOGIN_URL')).toBe('https://app.maestriatech.com.br/api/login.php');
+	test('URL: login e usuarios usam app.maestriatech.com.br/saxweb_app (ignora xkeysti.com.br); MAESTRIA_LOGIN_URL tem prioridade', () => {
+		expect(loginXkey.urlXkey('login', 'XKEY_LOGIN_URL')).toBe('https://app.maestriatech.com.br/saxweb_app/login');
 		expect(loginXkey.urlXkey('usuarios', 'XKEY_USUARIOS_URL')).toBe('https://app.maestriatech.com.br/saxweb_app/usuarios');
 		process.env.XKEY_LOGIN_URL = 'https://app.xkeysti.com.br/v2/saxweb_app/login';
-		expect(loginXkey.urlXkey('login', 'XKEY_LOGIN_URL')).toBe('https://app.maestriatech.com.br/api/login.php');
-		process.env.MAESTRIA_LOGIN_URL = 'http://localhost/maestriatech/api/login.php';
-		expect(loginXkey.urlXkey('login', 'XKEY_LOGIN_URL')).toBe('http://localhost/maestriatech/api/login.php');
+		expect(loginXkey.urlXkey('login', 'XKEY_LOGIN_URL')).toBe('https://app.maestriatech.com.br/saxweb_app/login');
+		process.env.MAESTRIA_LOGIN_URL = 'http://localhost/maestriatech/saxweb_app/login';
+		expect(loginXkey.urlXkey('login', 'XKEY_LOGIN_URL')).toBe('http://localhost/maestriatech/saxweb_app/login');
 	});
 
 	test('envia e-mail e senha; devolve o usuário e os CNPJs válidos sem repetir', async () => {
@@ -265,7 +265,7 @@ describe('servidor próprio (url_node): a API do cliente confere o vínculo e fa
 	function rotas({ cliente, clienteEmpresa, empresasXkey = ['11222333000181', '60746948000112'] }) {
 		fetch.mockImplementation(async (url, opcoes) => {
 			const corpo = JSON.parse(opcoes.body);
-			if (url.endsWith('/api/login.php')) return XKEY_LOGIN(empresasXkey);
+			if (url.endsWith('/saxweb_app/login')) return XKEY_LOGIN(empresasXkey);
 			if (url === `${API_GAMA}/auth/xkey`) return cliente(corpo);
 			if (url === `${API_GAMA}/auth/xkey/empresa`) return clienteEmpresa(corpo);
 			throw new Error(`URL inesperada ${url}`);

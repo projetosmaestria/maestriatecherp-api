@@ -129,10 +129,18 @@ function lerResposta(json) {
     };
 }
 
+function urlBanco() {
+    const direta = String(process.env.MAESTRIA_EMPRESA_URL || '').trim();
+    if (direta) return direta;
+    const legada = String(process.env.XKEY_EMPRESA_URL || '').trim();
+    if (legada && !/xkeysti\.com\.br/i.test(legada)) return legada;
+    return URL_PADRAO;
+}
+
 async function consultarXkey(cnpj) {
     let resposta;
     try {
-        resposta = await fetch(process.env.MAESTRIA_EMPRESA_URL || process.env.XKEY_EMPRESA_URL || URL_PADRAO, {
+        resposta = await fetch(urlBanco(), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
             body: JSON.stringify({ cnpj }),
