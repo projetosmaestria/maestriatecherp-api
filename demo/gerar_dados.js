@@ -148,6 +148,7 @@ const ETAPAS = [
   ['Cenários: orçamento 2027 da empresa 1 com a previsão dos 12 meses (alterado: 13º e reajuste do aluguel), por centro de custo, teto de gastos do administrativo, empresa 2, plano de investimentos de todas as empresas, 2028 duplicado e um rascunho sem valores (pela API)', require('./dados/cenarios')],
   ['Pagamentos, alteração dinâmica: títulos PAD- (manuais pela API, de faturamento, em remessa agendada, na alçada, com rateio, agrupado, pago em parte, sem vencimento, empresa 2); Juliana com 152.01 sem as 143 e Marcos sem a 152', require('./dados/pagar_alteracao')],
   ['Controle de pedidos: três pedidos faturados com nota passam para "Em trânsito" (coletados há 2, 4 e 9 dias; previsão da transportadora daqui a 3 dias, hoje e atrasada há 3 dias), os demais com rastreamento ficam "Entregue"', require('./dados/controle_pedidos')],
+  ['Dashboard da Gestão de Vendas: prazo de cliente ativo (60 dias) e de atualização do cadastro (90) pela API, carteira do Demonstração com ativos, inativos, nunca compraram (um na rede/grupo de um ativo), recadastros antigos, retornos, contatos compradores, contatos efetuados, frotas e meta do mês', require('./dados/dashboard_gestao_vendas')],
 ];
 
 (async () => {

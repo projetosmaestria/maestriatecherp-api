@@ -77,6 +77,11 @@ const TELAS = {
 		const f = require('./cliente_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Vendas > Gestão de Vendas > Dashboard: a carteira do vendedor
+	gestao_vendas_carteira: () => {
+		const f = require('../../services/vendas/gestao_vendas/dashboard_colunas');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Clientes > Aniversariantes: a coluna "Última compra" aparece para todos (sem a 477.02 mostra o cadeado)
 	aniversariantes: () => {
 		const f = require('./aniversariante_filtros');

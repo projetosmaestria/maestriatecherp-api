@@ -1,0 +1,9 @@
+{
+  "titulo": "Dashboard da Gestão de Vendas no SAX Web",
+  "descricao": "O dashboard do vendedor agora está no SAX Web: dias úteis, vendas do mês, média por dia, estimado do mês comparado com a meta, pedidos em aberto e o limite da conta corrente. A carteira de clientes aparece dividida em ativos, inativos e nunca compraram, com busca, frota, filtro avançado, escolha de colunas e exportação em Excel, CSV e PDF. Clique num cliente para ver a prévia com os contatos, os contatos efetuados, as frotas e os catálogos; o menu Mais ações leva aos contatos efetuados, ao envio de e-mail e às consultas do cliente. Clientes com títulos vencidos e cadastro antigo ganham o selo Atualizar cadastro. A aba Meta × realizado mostra o gráfico do mês.\nOnde fica: Venda e Faturamento > Gestão de Vendas > Dashboard.",
+  "modulo": 1,
+  "data_inicio": "2026-12-05",
+  "data_fim": "2027-01-04",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-dashboard-da-gestao-de-vendas/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
