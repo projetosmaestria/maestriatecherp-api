@@ -273,6 +273,11 @@ const TELAS = {
 		const f = require('../contabil/competencia_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Contábil > Lote de lançamentos
+	lotes_contabeis: () => {
+		const f = require('../contabil/lote_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Imobiliária > Cadastros > Ramos de atividade
 	ramos_atividade: () => {
 		const f = require('../imobiliaria/ramo_filtros');

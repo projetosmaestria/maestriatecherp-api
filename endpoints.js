@@ -260,6 +260,7 @@ module.exports = function (app) {
     app.use('/informe_rendimentos', require('./routes/imobiliaria/informe_rendimentos'));
     // Contábil e Escrita
     app.use('/competencia', require('./routes/contabil/competencia'));
+    app.use('/contabil_lote', require('./routes/contabil/lote'));
     app.use('/dimob', require('./routes/imobiliaria/dimob'));
     app.use('/parametros_imobiliaria', require('./routes/imobiliaria/parametros_imobiliaria'));
     app.use('/dimob_arquivo', require('./routes/imobiliaria/dimob_arquivo'));

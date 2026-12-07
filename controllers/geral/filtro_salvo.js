@@ -240,6 +240,10 @@ const TELAS = {
 		const f = require('../contabil/competencia_filtros');
 		return { nome: 'Competências contábeis', campos: f.campos(), permitido: f.permitido };
 	},
+	lotes_contabeis: () => {
+		const f = require('../contabil/lote_filtros');
+		return { nome: 'Lotes de lançamentos contábeis', campos: f.campos(), permitido: f.permitido };
+	},
 	ramos_atividade: () => {
 		const f = require('../imobiliaria/ramo_filtros');
 		return { nome: 'Ramos de atividade', campos: f.campos(), permitido: f.permitido };
