@@ -15,7 +15,7 @@ function respostaExpress() {
     return res;
 }
 
-describe('Acesso restrito: lista das empresas (app.maestriatech.com.br/saxweb_app/empresas)', () => {
+describe('Acesso restrito: lista das empresas (app.maestriatech.com.br/maestriaerp_app/empresas)', () => {
     const envAntes = {
         XKEY_EMPRESA_URL: process.env.XKEY_EMPRESA_URL,
         XKEY_EMPRESAS_URL: process.env.XKEY_EMPRESAS_URL,
@@ -30,16 +30,16 @@ describe('Acesso restrito: lista das empresas (app.maestriatech.com.br/saxweb_ap
         }
     });
 
-    test('URL: padrão app.maestriatech.com.br/saxweb_app/empresas; ignora xkeysti.com.br; MAESTRIA_EMPRESAS_URL tem prioridade', () => {
+    test('URL: padrão app.maestriatech.com.br/maestriaerp_app/empresas; ignora xkeysti.com.br; MAESTRIA_EMPRESAS_URL tem prioridade', () => {
         delete process.env.MAESTRIA_EMPRESA_URL;
         delete process.env.MAESTRIA_EMPRESAS_URL;
         delete process.env.XKEY_EMPRESAS_URL;
         process.env.XKEY_EMPRESA_URL = 'https://app.xkeysti.com.br/v2/saxweb_app/banco';
-        expect(acessoRestrito.urlEmpresas()).toBe('https://app.maestriatech.com.br/saxweb_app/empresas');
-        process.env.XKEY_EMPRESA_URL = 'https://app.maestriatech.com.br/saxweb_app/banco';
-        expect(acessoRestrito.urlEmpresas()).toBe('https://app.maestriatech.com.br/saxweb_app/empresas');
-        process.env.MAESTRIA_EMPRESAS_URL = 'http://localhost/maestriatech/saxweb_app/empresas';
-        expect(acessoRestrito.urlEmpresas()).toBe('http://localhost/maestriatech/saxweb_app/empresas');
+        expect(acessoRestrito.urlEmpresas()).toBe('https://app.maestriatech.com.br/maestriaerp_app/empresas');
+        process.env.XKEY_EMPRESA_URL = 'https://app.maestriatech.com.br/maestriaerp_app/banco';
+        expect(acessoRestrito.urlEmpresas()).toBe('https://app.maestriatech.com.br/maestriaerp_app/empresas');
+        process.env.MAESTRIA_EMPRESAS_URL = 'http://localhost/maestriatech/maestriaerp_app/empresas';
+        expect(acessoRestrito.urlEmpresas()).toBe('http://localhost/maestriatech/maestriaerp_app/empresas');
     });
 
     test('envia e-mail e senha à MaestriaTech e devolve as empresas ordenadas pelo nome, só com CNPJ de 14 dígitos', async () => {
@@ -110,11 +110,11 @@ describe('Acesso restrito com CNPJ (POST /auth, modo admin): a mesma conferênci
         process.env.SECRET = secretAntes;
     });
 
-    test('consulta o saxweb_app/empresas no app.maestriatech e recusa quem não tem permissão, sem tocar no banco', async () => {
+    test('consulta o maestriaerp_app/empresas no app.maestriatech e recusa quem não tem permissão, sem tocar no banco', async () => {
         fetch.mockResolvedValue(resposta(401, { erro: true, login: 'failure', msg: 'E-mail ou senha inválidos, ou usuário sem permissão para o acesso restrito.' }));
         const res = respostaExpress();
         await auth.auth({ empresa, body: { modo: 'admin', usuario: 'cliente@empresa.com', senha: 'x' } }, res);
-        expect(fetch.mock.calls[0][0]).toMatch(/app\.maestriatech\.com\.br\/saxweb_app\/empresas$/);
+        expect(fetch.mock.calls[0][0]).toMatch(/app\.maestriatech\.com\.br\/maestriaerp_app\/empresas$/);
         expect(res.status).toHaveBeenCalledWith(200);
         expect(res.json.mock.calls[0][0]).toMatchObject({ auth: false, mensagem: expect.stringContaining('sem permissão') });
         expect(buscarColaborador).not.toHaveBeenCalled();

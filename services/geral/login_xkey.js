@@ -6,7 +6,7 @@ const contexto = require('../../utils/contexto_requisicao');
 
 /*
  * Login da MaestriaTech e do aplicativo pelo usuário da MaestriaTech (app.maestriatech.com.br):
- *   1. o e-mail e a senha são conferidos no app.maestriatech.com.br (POST saxweb_app/login), que devolve o id do usuário
+ *   1. o e-mail e a senha são conferidos no app.maestriatech.com.br (POST maestriaerp_app/login), que devolve o id do usuário
  *      e os CNPJs das unidades dele habilitadas no produto Maestria;
  *   2. no banco de cada CNPJ (um banco por prefixo/servidor), o colaborador com cad_vend.XKEY_USUARIO_ID = id;
  *   3. entra com o colaborador vinculado, ativo, com acesso ao sistema e não bloqueado (as mesmas condições do login por
@@ -21,10 +21,10 @@ const contexto = require('../../utils/contexto_requisicao');
  * O cad_vend.ID_SAXWEB do desktop é outro vínculo e não é usado aqui: XKEY_USUARIO_ID fica separado.
  *
  * URLs: MAESTRIA_LOGIN_URL / MAESTRIA_USUARIOS_URL (ou XKEY_LOGIN_URL / XKEY_USUARIOS_URL) ou, sem elas, a do
- * MAESTRIA_EMPRESA_URL / XKEY_EMPRESA_URL trocando o /banco final (padrão https://app.maestriatech.com.br/saxweb_app).
+ * MAESTRIA_EMPRESA_URL / XKEY_EMPRESA_URL trocando o /banco final (padrão https://app.maestriatech.com.br/maestriaerp_app).
  */
 
-const BASE_PADRAO = 'https://app.maestriatech.com.br/saxweb_app';
+const BASE_PADRAO = 'https://app.maestriatech.com.br/maestriaerp_app';
 const MSG_FORA = 'Não foi possível conferir o acesso na MaestriaTech agora. Tente novamente em instantes.';
 const MSG_RESTRITO = 'Usuário da equipe MaestriaTech: entre pelo botão "Acesso restrito".';
 
@@ -34,9 +34,9 @@ function urlXkey(nome, variavel) {
 		: (variavel === 'XKEY_USUARIOS_URL' ? String(process.env.MAESTRIA_USUARIOS_URL || '').trim() : '');
 	if (maestriaVar) return maestriaVar;
 	const proprio = String(process.env[variavel] || '').trim();
-	if (proprio && !/xkeysti\.com\.br/i.test(proprio)) return proprio;
+	if (proprio && !/xkeysti\.com\.br|\/saxweb_app\b/i.test(proprio)) return proprio;
 	const banco = String(process.env.MAESTRIA_EMPRESA_URL || process.env.XKEY_EMPRESA_URL || '').trim();
-	if (banco && !/xkeysti\.com\.br/i.test(banco) && /\/banco\/?$/.test(banco)) {
+	if (banco && !/xkeysti\.com\.br|\/saxweb_app\b/i.test(banco) && /\/banco\/?$/.test(banco)) {
 		return banco.replace(/\/banco\/?$/, `/${nome}`);
 	}
 	return `${BASE_PADRAO}/${nome}`;

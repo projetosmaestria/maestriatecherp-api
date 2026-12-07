@@ -2,26 +2,26 @@ const fetch = require('node-fetch');
 const { ErroEmpresa } = require('./empresa_cnpj');
 
 /*
- * "Acesso restrito": confere o e-mail e a senha no app.maestriatech.com.br (POST saxweb_app/empresas), que só aceita
- * usuários ativos da Maestria Tech (empresa 1) nos grupos liberados (Saxweb_app::RESTRITO_GRUPOS: admin,
+ * "Acesso restrito": confere o e-mail e a senha no app.maestriatech.com.br (POST maestriaerp_app/empresas), que só aceita
+ * usuários ativos da Maestria Tech (empresa 1) nos grupos liberados (Maestriaerp_app::RESTRITO_GRUPOS: admin,
  * franqueadora_suporte, desenvolvedor), e devolve as empresas habilitadas no produto Maestria.
  * Vale nos três caminhos: sem CNPJ (POST /auth/restrito), com CNPJ (POST /auth com modo 'admin') e a atualização de
  * banco das empresas (services/geral/atualizar_banco.js).
  *
  * URL: MAESTRIA_EMPRESAS_URL / XKEY_EMPRESAS_URL ou, sem elas, MAESTRIA_EMPRESA_URL / XKEY_EMPRESA_URL trocando o
- * /banco final por /empresas (padrão https://app.maestriatech.com.br/saxweb_app/empresas).
+ * /banco final por /empresas (padrão https://app.maestriatech.com.br/maestriaerp_app/empresas).
  */
 
-const URL_PADRAO = 'https://app.maestriatech.com.br/saxweb_app/empresas';
+const URL_PADRAO = 'https://app.maestriatech.com.br/maestriaerp_app/empresas';
 const MSG_SEM_ACESSO = 'E-mail ou senha inválidos, ou usuário sem permissão para o acesso restrito.';
 
 function urlEmpresas() {
     const direta = String(process.env.MAESTRIA_EMPRESAS_URL || '').trim();
     if (direta) return direta;
     const legada = String(process.env.XKEY_EMPRESAS_URL || '').trim();
-    if (legada && !/xkeysti\.com\.br/i.test(legada)) return legada;
+    if (legada && !/xkeysti\.com\.br|\/saxweb_app\b/i.test(legada)) return legada;
     const banco = String(process.env.MAESTRIA_EMPRESA_URL || process.env.XKEY_EMPRESA_URL || '').trim();
-    if (banco && !/xkeysti\.com\.br/i.test(banco) && /\/banco\/?$/.test(banco)) {
+    if (banco && !/xkeysti\.com\.br|\/saxweb_app\b/i.test(banco) && /\/banco\/?$/.test(banco)) {
         return banco.replace(/\/banco\/?$/, '/empresas');
     }
     return URL_PADRAO;
@@ -47,7 +47,7 @@ async function listarEmpresas(email, senha) {
 
     let json = null;
     try { json = await resposta.json(); } catch (e) { /* resposta sem JSON */ }
-    // Senha errada ou usuário fora dos grupos liberados (Saxweb_app::RESTRITO_GRUPOS)
+    // Senha errada ou usuário fora dos grupos liberados (Maestriaerp_app::RESTRITO_GRUPOS)
     if (resposta.status === 401) throw new ErroEmpresa((json && json.msg) || MSG_SEM_ACESSO, 401);
     if (resposta.status === 429) throw new ErroEmpresa('Muitas tentativas em pouco tempo. Aguarde alguns instantes e tente novamente.', 429);
     if (!resposta.ok || !json || json.login !== 'success' || !Array.isArray(json.empresas)) {

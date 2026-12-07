@@ -5,7 +5,7 @@ const atualizacao = require('../../services/geral/atualizar_banco');
  * Atualizar banco de dados de todas as empresas (services/geral/atualizar_banco.js), na tela do Acesso restrito que
  * lista as empresas para escolher (antes de entrar em uma: sem o JWT de empresa). O front chama pelo servidor dele:
  *
- *   POST /atualizar_banco/iniciar    { email, senha, cnpjs? } do Acesso restrito, conferidos na Xkey (saxweb_app/empresas,
+ *   POST /atualizar_banco/iniciar    { email, senha, cnpjs? } do Acesso restrito, conferidos na MaestriaTech (maestriaerp_app/empresas,
  *                                    que só aceita a equipe da Xkey nos grupos liberados); cnpjs = as empresas escolhidas
  *                                    (sem ela, todas); devolve a situação e a `chave`
  *   POST /atualizar_banco/verificar  { email, senha }: confere em segundo plano quantas versões faltam em cada banco

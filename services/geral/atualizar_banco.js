@@ -9,8 +9,8 @@ const empresasXkey = require('./empresa_cnpj');
  * "Atualizar banco" da área restrita do desktop (newsax/Forms And Units/_Shared/uExecutaScripts.pas), mas para todas
  * as empresas habilitadas no SaxWeb, um banco de cada vez.
  *
- * - Empresas: a lista do Acesso restrito da Xkey (saxweb_app/empresas, com o e-mail e a senha de quem pede); para cada
- *   CNPJ, o prefixo e o IP do banco pela consulta de sempre (empresa_cnpj.localizar → saxweb_app/banco). Empresas
+ * - Empresas: a lista do Acesso restrito da MaestriaTech (maestriaerp_app/empresas, com o e-mail e a senha de quem pede); para cada
+ *   CNPJ, o prefixo e o IP do banco pela consulta de sempre (empresa_cnpj.localizar → maestriaerp_app/banco). Empresas
  *   no mesmo banco (mesmo servidor e prefixo) são atualizadas uma vez só. Com DB_LOCAL_HOST (desenvolvimento) o servidor
  *   é o de teste, como no resto da API.
  * - Servidor próprio (url_node na Xkey): o IP da Xkey é o da rede interna do cliente (ex.: 192.168.10.251, ETIMEDOUT

@@ -10,7 +10,7 @@ const servidorTeste = require('./empresa_servidor_teste');
  * a Xkey tem prioridade, para não esconder o url_node de cliente com servidor próprio.
  */
 
-const URL_PADRAO = 'https://app.maestriatech.com.br/saxweb_app/banco';
+const URL_PADRAO = 'https://app.maestriatech.com.br/maestriaerp_app/banco';
 const CACHE_MS = 10 * 60 * 1000;
 const CACHE_NEGATIVO_MS = 60 * 1000;
 const cache = new Map();
@@ -133,7 +133,7 @@ function urlBanco() {
     const direta = String(process.env.MAESTRIA_EMPRESA_URL || '').trim();
     if (direta) return direta;
     const legada = String(process.env.XKEY_EMPRESA_URL || '').trim();
-    if (legada && !/xkeysti\.com\.br/i.test(legada)) return legada;
+    if (legada && !/xkeysti\.com\.br|\/saxweb_app\b/i.test(legada)) return legada;
     return URL_PADRAO;
 }
 

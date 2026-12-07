@@ -83,7 +83,7 @@ async function entrar(req, res) {
         return res.status(400).json({ auth: false, mensagem: 'Informe o CNPJ da empresa.' });
     }
     if(req.body.modo == 'admin'){
-        // Acesso restrito com CNPJ: a mesma conferência do Acesso restrito sem CNPJ (saxwebv2, saxweb_app/empresas),
+        // Acesso restrito com CNPJ: a mesma conferência do Acesso restrito sem CNPJ (app.maestriatech.com.br, maestriaerp_app/empresas),
         // que só aceita usuários da Xkey nos grupos liberados. O api/v2/login.php não confere grupos.
         let liberado = false;
         try {
