@@ -9,7 +9,7 @@ const notas = require('../../controllers/fiscal/sysnf_nfe');
 
 router.get('/configuracao/:filial', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Fiscal - Integração SysNF']
-	   #swagger.description = 'Configuração do SysNF da empresa, sem os tokens: { url, usa_sysnf, token_aplicacao, token_emitente (cadastrado ou não), tipos, documentos }. Supervisor ou acesso restrito.' */
+	   #swagger.description = 'Configuração do SysNF da empresa, sem os tokens: { url, usa_sysnf, token_aplicacao (configurado no .env do servidor ou não), token_emitente (cadastrado ou não), tipos, documentos }. Supervisor ou acesso restrito.' */
 	sysnf.configuracao(req, res);
 });
 router.put('/configuracao/:filial', verificarjwt, (req, res) => {

@@ -3,9 +3,11 @@ const bancoEmpresa = require('../../../utils/banco_empresa');
 const { DOCUMENTOS, TIPOS } = require('./constantes');
 
 /*
- * Configuração do SysNF por empresa, num lugar só: colunas SYSNF_* da principal.empresas (script_sysnf.sql):
- *   SYSNF_URL (vazio = não emite pelo SysNF), SYSNF_TOKEN (X-API-Key), SYSNF_TOKEN_EMITENTE (X-Emitente-Token, um só para
- *   NFS-e, NFC-e e NF-e) e SYSNF_TIPOS ("nfse,nfce,nfe": documentos que a empresa pode emitir; vazio = nenhum).
+ * Configuração do SysNF por empresa: colunas SYSNF_* da principal.empresas (script_sysnf.sql):
+ *   SYSNF_URL (vazio = não emite pelo SysNF), SYSNF_TOKEN_EMITENTE (X-Emitente-Token, um só para NFS-e, NFC-e e NF-e) e
+ *   SYSNF_TIPOS ("nfse,nfce,nfe": documentos que a empresa pode emitir; vazio = nenhum).
+ * O token da APLICAÇÃO (X-API-Key) não fica no banco: é configuração do servidor, lida do .env por bancoEmpresa.config
+ *   (SYSNF_TOKEN; EMPRESA_<PREFIXO>_SYSNF_TOKEN para uma empresa que use outra aplicação do SysNF).
  * param_nfse/param_nfce/param_nfe guardam só os dados do próprio documento. Os tokens só saem daqui para o cliente HTTP
  * (ler); a tela e a auditoria recebem só "cadastrado ou não" (publico).
  */
@@ -45,13 +47,13 @@ function normalizarTipos(valor) {
 /** Lê a configuração da empresa (com os tokens: uso interno). */
 async function ler(filial, transaction = null) {
 	const f = Number(filial);
-	const [l] = await b.consultar(`SELECT FILIAL, CNPJ, SYSNF_URL, SYSNF_TOKEN, SYSNF_TOKEN_EMITENTE, SYSNF_TIPOS FROM ${PRI()}.empresas WHERE FILIAL = :f LIMIT 1`,
+	const [l] = await b.consultar(`SELECT FILIAL, CNPJ, SYSNF_URL, SYSNF_TOKEN_EMITENTE, SYSNF_TIPOS FROM ${PRI()}.empresas WHERE FILIAL = :f LIMIT 1`,
 		{ f }, transaction);
 	if (!l) throw new ErroParametros(404, 'Empresa não encontrada.');
 	const tipos = texto(l.SYSNF_TIPOS) ? normalizarTipos(l.SYSNF_TIPOS) : [];
 	return {
 		filial: f, cnpj: String(l.CNPJ || '').replace(/\D/g, ''),
-		url: texto(l.SYSNF_URL), token: texto(l.SYSNF_TOKEN), tokenEmitente: texto(l.SYSNF_TOKEN_EMITENTE), tipos,
+		url: texto(l.SYSNF_URL), token: texto(bancoEmpresa.config('SYSNF_TOKEN')), tokenEmitente: texto(l.SYSNF_TOKEN_EMITENTE), tipos,
 		get ativo() { return !!this.url; },
 		/** A empresa pode emitir este documento pelo SysNF? */
 		emite(tipo) { return !!this.url && this.tipos.includes(documento(tipo).chave); },
@@ -68,12 +70,11 @@ const publico = (p) => ({
  * Grava a configuração da empresa. Campo não enviado não muda; texto vazio apaga. `tipos` aceita lista ou texto separado
  * por vírgula (os não citados ficam desabilitados). Devolve a configuração pública.
  */
-async function gravar(filial, { url, token, tokenEmitente, tipos } = {}, transaction = null) {
+async function gravar(filial, { url, tokenEmitente, tipos } = {}, transaction = null) {
 	const f = Number(filial);
 	await ler(f, transaction); // 404 se a empresa não existe
 	const valores = {};
 	if (url !== undefined) valores.SYSNF_URL = normalizarUrl(url) || null;
-	if (token !== undefined) valores.SYSNF_TOKEN = texto(token) || null;
 	if (tokenEmitente !== undefined) valores.SYSNF_TOKEN_EMITENTE = texto(tokenEmitente) || null;
 	if (tipos !== undefined) valores.SYSNF_TIPOS = normalizarTipos(tipos).join(',') || null;
 	const colunas = Object.keys(valores);

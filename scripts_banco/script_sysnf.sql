@@ -6,10 +6,10 @@
 --   1. empresas (principal)   colunas novas e opcionais com a configuração do SysNF da empresa (FILIAL), a mesma para os
 --                             três documentos (o token do emitente é um só, do CNPJ da empresa):
 --        SYSNF_URL              endereço do SysNF (ex.: https://sysnf.com.br). Vazio = a empresa NÃO emite pelo SysNF
---        SYSNF_TOKEN            token da aplicação (cabeçalho X-API-Key)
 --        SYSNF_TOKEN_EMITENTE   token do emitente (cabeçalho X-Emitente-Token, prefixo et_)
 --        SYSNF_TIPOS            documentos que a empresa pode emitir pelo SysNF, separados por vírgula (nfse,nfce,nfe).
 --                               Vazio = nenhum
+--   O token da aplicação (X-API-Key) NÃO fica no banco: é SYSNF_TOKEN no .env da API (ou EMPRESA_<PREFIXO>_SYSNF_TOKEN).
 --   param_nfse, param_nfce e param_nfe ficam só com os dados do respectivo documento (nada do SysNF se repete nelas).
 --
 -- Impacto no SAX desktop: colunas opcionais (NULL) em tabela que ele já usa; o desktop as ignora. Nenhuma tabela nova,
@@ -27,11 +27,6 @@ SET @sql := IF((SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHE
 PREPARE st FROM @sql; EXECUTE st; DEALLOCATE PREPARE st;
 
 SET @sql := IF((SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = '${DB_PREFIX}_principal'
-                 AND TABLE_NAME = 'empresas' AND COLUMN_NAME = 'SYSNF_TOKEN') = 0,
-  'ALTER TABLE `${DB_PREFIX}_principal`.`empresas` ADD COLUMN `SYSNF_TOKEN` VARCHAR(255) NULL', 'SELECT 1');
-PREPARE st FROM @sql; EXECUTE st; DEALLOCATE PREPARE st;
-
-SET @sql := IF((SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = '${DB_PREFIX}_principal'
                  AND TABLE_NAME = 'empresas' AND COLUMN_NAME = 'SYSNF_TOKEN_EMITENTE') = 0,
   'ALTER TABLE `${DB_PREFIX}_principal`.`empresas` ADD COLUMN `SYSNF_TOKEN_EMITENTE` VARCHAR(255) NULL', 'SELECT 1');
 PREPARE st FROM @sql; EXECUTE st; DEALLOCATE PREPARE st;
@@ -41,6 +36,6 @@ SET @sql := IF((SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHE
   'ALTER TABLE `${DB_PREFIX}_principal`.`empresas` ADD COLUMN `SYSNF_TIPOS` VARCHAR(30) NULL', 'SELECT 1');
 PREPARE st FROM @sql; EXECUTE st; DEALLOCATE PREPARE st;
 
--- conferência: 4 linhas (SYSNF_TIPOS, SYSNF_TOKEN, SYSNF_TOKEN_EMITENTE, SYSNF_URL)
+-- conferência: 3 linhas (SYSNF_TIPOS, SYSNF_TOKEN_EMITENTE, SYSNF_URL)
 SELECT COLUMN_NAME, COLUMN_TYPE FROM information_schema.COLUMNS
  WHERE TABLE_SCHEMA = '${DB_PREFIX}_principal' AND TABLE_NAME = 'empresas' AND COLUMN_NAME LIKE 'SYSNF%' ORDER BY COLUMN_NAME;

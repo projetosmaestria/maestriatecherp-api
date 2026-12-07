@@ -50,9 +50,13 @@ beforeEach(() => {
 	Object.assign(mockEmpresa, {
 		FILIAL: 1, RAZAO_SOCIAL: 'EMPRESA TESTE LTDA', NOME_FANTASIA: 'Teste', CNPJ: '07.266.363/0001-12', INSCRICAO: '9082173304', ESTADO: 'PR',
 		ENDERECO: 'Rua A', NUMERO: '10', BAIRRO: 'Centro', CIDADE: 'Londrina', CEP: '86010-000', TELEFONE: '(43) 3333-3333', COD_CIDADE_IBGE: 4113700, REGIME_TRIBUT: 'S',
-		SYSNF_URL: 'https://sysnf.exemplo.com.br', SYSNF_TOKEN: 'fk_APLICACAO_SEGREDO', SYSNF_TOKEN_EMITENTE: null, SYSNF_TIPOS: 'nfse,nfce,nfe',
+		SYSNF_URL: 'https://sysnf.exemplo.com.br', SYSNF_TOKEN_EMITENTE: null, SYSNF_TIPOS: 'nfse,nfce,nfe',
 	});
+	// O token da aplicação vem do .env do servidor (nunca da empresa)
+	process.env.SYSNF_TOKEN = 'fk_APLICACAO_SEGREDO';
 });
+
+afterAll(() => { delete process.env.SYSNF_TOKEN; });
 
 describe('cliente HTTP', () => {
 	test('sem endereço: 409 e nada é enviado', async () => {
@@ -165,9 +169,17 @@ describe('configuração (empresas.SYSNF_*)', () => {
 	});
 
 	test('gravar com texto vazio apaga', async () => {
-		await parametros.gravar(1, { tipos: '', token: '' });
+		await parametros.gravar(1, { tipos: '', tokenEmitente: '' });
 		expect(mockEmpresa.SYSNF_TIPOS).toBeNull();
-		expect(mockEmpresa.SYSNF_TOKEN).toBeNull();
+		expect(mockEmpresa.SYSNF_TOKEN_EMITENTE).toBeNull();
+		expect(mockEmpresa).not.toHaveProperty('SYSNF_TOKEN');
+	});
+
+	test('o token da aplicação vem do .env: sem ele a versão pública mostra não configurado', async () => {
+		delete process.env.SYSNF_TOKEN;
+		const c = await parametros.ler(1);
+		expect(c.token).toBe('');
+		expect(parametros.publico(c).token_aplicacao).toBe(false);
 	});
 });
 
@@ -256,6 +268,15 @@ describe('cadastro do emitente', () => {
 		expect(http).not.toHaveBeenCalled();
 	});
 
+	test('sem o token da aplicação no .env: 409 e nada é enviado', async () => {
+		delete process.env.SYSNF_TOKEN;
+		const http = jest.fn();
+		const erro = await sysnf.emitente.provisionar(1, PEDIDO, { http, env: LIBERADO }).catch((e) => e);
+		expect(erro).toMatchObject({ status: 409 });
+		expect(erro.message).toMatch(/SYSNF_TOKEN/);
+		expect(http).not.toHaveBeenCalled();
+	});
+
 	test('sem endereço do SysNF configurado: 409', async () => {
 		mockEmpresa.SYSNF_URL = null;
 		await expect(sysnf.emitente.provisionar(1, PEDIDO, { http: jest.fn(), env: LIBERADO })).rejects.toMatchObject({ status: 409 });
@@ -305,13 +326,19 @@ describe('parte HTTP', () => {
 		expect(JSON.stringify(res.corpo)).not.toMatch(/SEGREDO/);
 	});
 
-	test('gravar: 422 de endereço sem https, e a auditoria não leva os tokens', async () => {
+	test('gravar: 422 de endereço sem https, token da aplicação recusado, e a auditoria não leva os tokens', async () => {
 		const ruim = resposta();
 		await ctrl.gravarConfiguracao(req({ body: { url: 'http://sysnf.com.br' } }), ruim);
 		expect(ruim.statusCode).toBe(422);
 
+		const recusado = resposta();
+		await ctrl.gravarConfiguracao(req({ body: { token: 'fk_NOVO_SEGREDO', tipos: ['nfse'] } }), recusado);
+		expect(recusado.statusCode).toBe(422);
+		expect(recusado.corpo.message).toMatch(/SYSNF_TOKEN/);
+		expect(mockEmpresa.SYSNF_TIPOS).toBe('nfse,nfce,nfe');
+
 		const res = resposta();
-		await ctrl.gravarConfiguracao(req({ body: { token: 'fk_NOVO_SEGREDO', token_emitente: 'et_NOVO_SEGREDO', tipos: ['nfse', 'nfe'] } }), res);
+		await ctrl.gravarConfiguracao(req({ body: { token_emitente: 'et_NOVO_SEGREDO', tipos: ['nfse', 'nfe'] } }), res);
 		expect(res.statusCode).toBe(200);
 		expect(res.corpo.tipos).toEqual(['nfse', 'nfe']);
 		const log = auditoria.registrar.mock.calls[0][1];

@@ -1,7 +1,7 @@
 /*
- * Documentos que o SAX Web emite pelo SysNF. A configuração fica num lugar só por empresa (principal.param_nfse, uma linha
- * por FILIAL): SYSNF_URL, SYSNF_TOKEN (X-API-Key), SYSNF_TOKEN_EMITENTE (X-Emitente-Token, o mesmo para os três documentos)
- * e SYSNF_TIPOS, que diz quais documentos a empresa pode emitir. O resultado fica em cad_nf, como o desktop
+ * Documentos que o SAX Web emite pelo SysNF. A configuração da empresa fica em principal.empresas (por FILIAL): SYSNF_URL,
+ * SYSNF_TOKEN_EMITENTE (X-Emitente-Token, o mesmo para os três documentos) e SYSNF_TIPOS, que diz quais documentos a empresa
+ * pode emitir. O token da aplicação (X-API-Key) é do servidor: SYSNF_TOKEN no .env. O resultado fica em cad_nf, como o desktop
  * (NFS-e: *_NFSE; NFC-e e NF-e: *_NFE; modelo da série: NFC-e 65, NF-e 55, NFS-e 99).
  */
 const DOCUMENTOS = {

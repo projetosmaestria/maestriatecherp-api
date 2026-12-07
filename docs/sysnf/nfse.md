@@ -9,7 +9,7 @@ Regras de montagem copiadas do desktop (`sax/Forms And Units/VENDAS/usysnfAPI.pa
 | Onde | O quê |
 |---|---|
 | `principal.empresas.SYSNF_URL` | endereço do SysNF (`https://sysnf.com.br`); vazio = a empresa não emite pelo SysNF |
-| `principal.empresas.SYSNF_TOKEN` | token da aplicação (`X-API-Key`) |
+| `.env` da API: `SYSNF_TOKEN` | token da aplicação (`X-API-Key`), **só no servidor**, nunca no banco nem na tela. `EMPRESA_<PREFIXO>_SYSNF_TOKEN` sobrescreve para uma empresa que use outra aplicação do SysNF |
 | `principal.empresas.SYSNF_TOKEN_EMITENTE` | token do emitente (`X-Emitente-Token`), gerado no cadastro do emitente |
 | `principal.empresas.SYSNF_TIPOS` | documentos habilitados (`nfse,nfce,nfe`) |
 | `principal.param_nfse` | só dados da NFS-e: `AMBIENTE` (1 produção, 2 homologação), `ULT_RPS`, modelo de descrição etc. |

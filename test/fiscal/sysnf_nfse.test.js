@@ -92,6 +92,7 @@ const autorizada = (extra = {}) => ({
 const http1 = (status, corpo) => jest.fn(async () => respostaHttp(status, corpo));
 
 beforeEach(() => {
+	process.env.SYSNF_TOKEN = 'fk_APLICACAO_SEGREDO'; // token da aplicação: .env do servidor
 	jest.clearAllMocks();
 	helper.verificarPermissao.mockResolvedValue(true);
 	acoes.visivel.mockResolvedValue(true);
@@ -103,7 +104,7 @@ beforeEach(() => {
 		extra: {}, param: { FILIAL: 1, ULT_RPS: 10, AMBIENTE: 2, DESCRICAO_SERVICO_PERSONALIZADA: 'N' },
 		empresa: {
 			FILIAL: 1, CNPJ: '07.266.363/0001-12', REGIME_TRIBUT: 'S', COD_CIDADE_IBGE: 4113700, CMC: '123', SYSNF_URL: 'https://sysnf.exemplo.com.br',
-			SYSNF_TOKEN: 'fk_APLICACAO_SEGREDO', SYSNF_TOKEN_EMITENTE: 'et_EMITENTE_SEGREDO', SYSNF_TIPOS: 'nfse,nfce',
+			SYSNF_TOKEN_EMITENTE: 'et_EMITENTE_SEGREDO', SYSNF_TIPOS: 'nfse,nfce',
 		},
 		titulos: [{ CODIGO: 31, PARCELA: 1, DOCUMENTO: 'x' }, { CODIGO: 32, PARCELA: 2, DOCUMENTO: 'x' }], xml: [],
 		tomador: { CNPJ: '12345678000195', RAZAO_SOCIAL: 'Cliente', ENDERECO: 'Rua', NUMERO: '1', BAIRRO: 'Centro', CEP: '86010000', COD_CIDADE_IBGE: 4113700 },
@@ -229,9 +230,9 @@ describe('emitir', () => {
 	test('empresa sem NFS-e habilitada, sem token da aplicação ou sem emitente: 409', async () => {
 		mockDb.empresa.SYSNF_TIPOS = 'nfce';
 		await expect(nfse.emitir(500, { http: jest.fn(), env: ENV })).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/não está habilitada/) });
-		mockDb.empresa.SYSNF_TIPOS = 'nfse'; mockDb.empresa.SYSNF_TOKEN = null;
+		mockDb.empresa.SYSNF_TIPOS = 'nfse'; delete process.env.SYSNF_TOKEN;
 		await expect(nfse.emitir(500, { http: jest.fn(), env: ENV })).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/token da aplicação/) });
-		mockDb.empresa.SYSNF_TOKEN = 'fk_x'; mockDb.empresa.SYSNF_TOKEN_EMITENTE = null;
+		process.env.SYSNF_TOKEN = 'fk_x'; mockDb.empresa.SYSNF_TOKEN_EMITENTE = null;
 		await expect(nfse.emitir(500, { http: jest.fn(), env: ENV })).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/emitente/) });
 		expect(mockDb.param.ULT_RPS).toBe(10);
 	});

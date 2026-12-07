@@ -63,7 +63,8 @@ async function provisionar(filial, { certificadoBase64, senha, ambiente = 'homol
 		throw new ErroEmitente(422, 'Para cadastrar o emitente em produção confirme com confirmar_producao (o SysNF emite documento fiscal real em produção).');
 	}
 	const config = await parametros.ler(filial, transaction);
-	if (!config.ativo) throw new ErroEmitente(409, 'Informe o endereço e o token da aplicação do SysNF antes de cadastrar o emitente.');
+	if (!config.ativo) throw new ErroEmitente(409, 'Informe o endereço do SysNF da empresa antes de cadastrar o emitente.');
+	if (!config.token) throw new ErroEmitente(409, 'O token da aplicação do SysNF (SYSNF_TOKEN) não está configurado no servidor.');
 	const empresa = await dadosDaEmpresa(filial, transaction);
 	const erros = conferirEmpresa(empresa, config.tipos);
 	if (!texto(certificadoBase64)) erros.push('Envie o certificado A1 (.pfx) em base64.');

@@ -12,7 +12,7 @@ const sysnf = require('../../services/fiscal/sysnf');
  */
 
 const ROTULOS = {
-	url: 'Endereço do SysNF', usa_sysnf: 'Usa o SysNF', token_aplicacao: 'Token da aplicação cadastrado', token_emitente: 'Token do emitente cadastrado', tipos: 'Documentos habilitados',
+	url: 'Endereço do SysNF', usa_sysnf: 'Usa o SysNF', token_aplicacao: 'Token da aplicação configurado no servidor', token_emitente: 'Token do emitente cadastrado', tipos: 'Documentos habilitados',
 };
 
 const ehAdmin = (req) => !!(req.restrito || req.supervisor === 'S');
@@ -58,8 +58,11 @@ exports.gravarConfiguracao = async (req, res) => {
 		const filial = await empresaDaRequisicao(req, res);
 		if (!filial) return null;
 		const c = req.body || {};
+		if (c.token !== undefined || c.token_aplicacao !== undefined) {
+			return res.status(422).json({ message: 'O token da aplicação do SysNF não é cadastrado por empresa: fica no .env do servidor (SYSNF_TOKEN).' });
+		}
 		const antes = sysnf.parametros.publico(await sysnf.parametros.ler(filial));
-		const depois = await sysnf.parametros.gravar(filial, { url: c.url, token: c.token, tokenEmitente: c.token_emitente, tipos: c.tipos });
+		const depois = await sysnf.parametros.gravar(filial, { url: c.url, tokenEmitente: c.token_emitente, tipos: c.tipos });
 		await auditoria.registrar(req, {
 			tabela: 'empresas', entidade: 'Configuração do SysNF', registroId: filial, acao: 'A', antes, depois, rotulos: ROTULOS, ignorar: ['filial', 'cnpj', 'documentos'],
 			descricao: `Integração SysNF da empresa ${filial}`,

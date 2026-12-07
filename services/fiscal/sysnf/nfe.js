@@ -148,7 +148,7 @@ function criar(modeloDoc) {
 
 	function exigirConfiguracao(config, env) {
 		if (!config.emite(DOC.chave)) throw new ErroDocumento(409, `A empresa não está habilitada para emitir ${NOME} pelo SysNF (configuração do SysNF da empresa).`);
-		if (!config.token) throw new ErroDocumento(409, 'O token da aplicação do SysNF não está cadastrado para esta empresa.');
+		if (!config.token) throw new ErroDocumento(409, 'O token da aplicação do SysNF (SYSNF_TOKEN) não está configurado no servidor.');
 		if (!config.tokenEmitente) throw new ErroDocumento(409, 'O emitente ainda não foi cadastrado no SysNF (token do emitente ausente).');
 		if (!chamadaPermitida(config.url, env || process.env)) throw new ErroDocumento(503, 'As chamadas ao SysNF real não estão liberadas neste servidor (SYSNF_LIBERADO).', { codigo: 'sysnf_nao_liberado' });
 	}

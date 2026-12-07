@@ -45,7 +45,7 @@ async function requisitar(config, { metodo = 'GET', caminho, corpo, comEmitente 
 	if (!chamadaPermitida(config.url, env)) {
 		throw new ErroSysnf('As chamadas ao SysNF real não estão liberadas neste servidor (SYSNF_LIBERADO).', { status: 503, codigo: 'sysnf_nao_liberado' });
 	}
-	if (!config.token) throw new ErroSysnf('O token da aplicação do SysNF não está cadastrado para esta empresa.', { status: 409, codigo: 'sysnf_sem_token' });
+	if (!config.token) throw new ErroSysnf('O token da aplicação do SysNF (SYSNF_TOKEN) não está configurado no servidor.', { status: 409, codigo: 'sysnf_sem_token' });
 	if (comEmitente && !config.tokenEmitente) throw new ErroSysnf('O token do emitente do SysNF não está cadastrado para esta empresa.', { status: 409, codigo: 'sysnf_sem_token_emitente' });
 
 	const headers = { 'X-API-Key': config.token, Accept: binario ? '*/*' : 'application/json' };
