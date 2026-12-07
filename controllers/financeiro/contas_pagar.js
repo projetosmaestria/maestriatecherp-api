@@ -203,6 +203,161 @@ const AVISO_SEM_EMPRESA = "Seu usuário não está vinculado a nenhuma empresa, 
 /** GET /contas_pagar/filtros — catálogo do filtro avançado da listagem. */
 module.exports.filtros = (req, res) => filtrosPagar.catalogo(req, res);
 
+/**
+ * Condições da listagem (GET /contas_pagar) a partir dos parâmetros `q` (os mesmos da query): situação, período,
+ * empresas liberadas, lista de fornecedores do colaborador, projeto, agrupamento, fornecedor, aprovação (115.23 e
+ * alçada), planos de transferência, busca por texto e filtro avançado. Usada também pela alteração dinâmica
+ * (contas_pagar_alteracao.js) para "todos os filtrados". Devolve { where, aviso } ou { erro: { status, message, erros } }.
+ */
+async function montarFiltros(req, q) {
+  // Condições combinadas com AND (cada filtro entra como um item)
+  const condicoes = [];
+  let aviso = null;
+  const where = { [Op.and]: condicoes };
+  const SEM_PAGAMENTO = { [Op.or]: [
+      { data_pagamento: '0000-00-00' },
+      { data_pagamento: '' },
+      { data_pagamento: null },
+      { data_pagamento: '1899-12-30' },
+      { data_pagamento: { [Op.lte]: '1900-01-01' } }
+  ] };
+
+  // FILTRO DE SITUAÇÃO
+  if (q.situacao && q.situacao !== "") {
+      const situacao = q.situacao;
+      
+      const DATA_VALIDA = (campo) => ({ [campo]: {
+          [Op.and]: [
+              { [Op.ne]: '0000-00-00' },
+              { [Op.ne]: '1899-12-30' },
+              { [Op.ne]: '' },
+              { [Op.ne]: null },
+              { [Op.gt]: '1900-01-01' }
+          ]
+      } });
+
+      switch(situacao) {
+          case 'pendentes':
+              condicoes.push(SEM_PAGAMENTO);
+              break;
+          case 'recebidos':
+          case 'pagos':
+              condicoes.push(DATA_VALIDA('data_pagamento'));
+              break;
+          case 'caucao':
+              condicoes.push(DATA_VALIDA('caucao'));
+              break;
+          case 'cartorio':
+              condicoes.push(DATA_VALIDA('cartorio'));
+              break;
+          case 'todos':
+              // "Todos": não filtra pela data de pagamento (pendentes e pagos)
+              break;
+          default:
+              condicoes.push(SEM_PAGAMENTO);
+      }
+  } else {
+      // FILTRO PADRÃO: traz apenas pendentes quando não há filtro de situação
+      condicoes.push(SEM_PAGAMENTO);
+  }
+
+  // FILTRO DE DATA INICIAL E FINAL (por tipo de data)
+  if (q.data_inicial || q.data_final) {
+      let campoData = "vencimento";
+      if (q.tipo_data === "lancamento") {
+          campoData = "data_lancamento";
+      } else if (q.tipo_data === "pagamento" || q.tipo_data === "recebido") {
+          campoData = "data_pagamento";
+      }
+      
+      const intervalo = {};
+      if (q.data_inicial && q.data_inicial !== "") {
+          intervalo[Op.gte] = q.data_inicial;
+      }
+      if (q.data_final && q.data_final !== "") {
+          intervalo[Op.lte] = q.data_final;
+      }
+      condicoes.push({ [campoData]: intervalo });
+  }
+  
+  // OUTROS FILTROS EXISTENTES
+  // Só as empresas liberadas para o usuário (utils/filiais_usuario.js); pedir outra responde 403
+  const idsFiliais = await filiais.permitidas(req);
+  if (q.filial && q.filial !== "") {
+      if (!(await filiais.liberada(req, q.filial))) return { erro: { status: 403, message: "Esta empresa não está liberada para você." } };
+      condicoes.push({ filial: q.filial });
+  } else if (idsFiliais !== null) {
+      condicoes.push({ filial: { [Op.in]: idsFiliais.length > 0 ? idsFiliais : [-1] } });
+      if (!idsFiliais.length) aviso = AVISO_SEM_EMPRESA;
+  }
+  // Lista de fornecedores do colaborador (parâmetro do sistema FORNECEDOR_COLABORADOR)
+  const regraFornecedores = (await fornecedorColaborador.condicao(req, "FORNECEDOR")).replace(/^ AND /, "");
+  if (regraFornecedores) condicoes.push(Sequelize.literal(regraFornecedores));
+  if (q.projeto && q.projeto !== "") {
+      condicoes.push({ id_projeto: q.projeto });
+  }
+  if (q.id_atividade && q.id_atividade !== "") {
+      condicoes.push({ id_atividade: q.id_atividade });
+  }
+  if (q.agrup_destino && q.agrup_destino !== "") {
+      condicoes.push({ agrup_destino: q.agrup_destino });
+  }
+  // Agrupamento, como a consulta do desktop (PAGAR.pas, cmbAgrupamento): "gerado" (padrão) = sem os títulos agrupados ou
+  // desmembrados em outro título (AGRUP_DESTINO nulo ou 0); "originadores" = só esses; "todos" = sem filtro. Pedido de
+  // um grupo (agrup_destino, ação Agrupamento) traz os originadores dele sem o padrão.
+  const agrupamento = q.agrupamento || (q.agrup_destino ? "todos" : "gerado");
+  if (agrupamento === "gerado") condicoes.push(Sequelize.literal("IFNULL(AGRUP_DESTINO, 0) = 0"));
+  else if (agrupamento === "originadores") condicoes.push(Sequelize.literal("AGRUP_DESTINO > 0"));
+  if (q.fornecedor && q.fornecedor !== "") {
+      condicoes.push({ fornecedor: helper.verificarDecodificarPk(q.fornecedor) });
+  }
+  if (q.chave_mvto && q.chave_mvto !== "") {
+      condicoes.push({ chave_mvto: helper.verificarDecodificarPk(q.chave_mvto) });
+  }
+  // Aprovação do pagamento; sem 115.23 só os aprovados
+  if (q.aprovado === "S" || q.aprovado === "N") {
+      condicoes.push({ liberado_pagamento: q.aprovado });
+  }
+  if (!(await veSemAprovacao(req))) {
+      // Aprovador da alçada vê os títulos da cadeia dele mesmo sem 115.23 (services/financeiro/alcada)
+      const daCadeia = await alcada.titulosDoAprovador(req.userId);
+      condicoes.push(daCadeia.length ? { [Op.or]: [{ liberado_pagamento: "S" }, { codigo: { [Op.in]: daCadeia } }] } : { liberado_pagamento: "S" });
+  }
+  // Planos financeiros que não entram no resultado (transferências) ficam de fora, filtrados no banco
+  // para o total e a paginação baterem com a lista
+  if (q.incluir_transferencias !== "S") {
+      condicoes.push(Sequelize.literal(`CENTRO_CUSTO NOT IN (SELECT CODIGO FROM ${bancoEmpresa.prefixo()}_principal.plano_financeiro WHERE TOTAL_RESULT <> 'S')`));
+  }
+
+  if (typeof q.texto !== "undefined" && q.texto != "") {
+    let txt = q.texto;
+    if (
+      ['"', ",", ".", "+", "-", "*"].includes(txt.substring(txt.length - 1))
+    ) {
+      condicoes.push({ codigo: helper.verificarDecodificarPk(
+        txt.substring(0, txt.length - 1)
+      ) });
+    } else {
+      // Documento, nome/razão social do fornecedor ou, com só números, também o código do título
+      const termo = db_financeiro.escape(`%${txt.trim()}%`);
+      const codigo = /^\d{1,10}$/.test(txt.trim()) ? ` OR CODIGO = ${Number(txt.trim())}` : "";
+      condicoes.push(Sequelize.literal(`(DOCUMENTO LIKE ${termo}${codigo} OR FORNECEDOR IN (SELECT CODIGO FROM ${bancoEmpresa.prefixo()}_publico.cad_forn WHERE RAZAO_SOCIAL LIKE ${termo} OR NOME_FANTASIA LIKE ${termo}))`));
+    }
+  }
+
+  // Filtro avançado (JSON), contagem para o painel (somente_total=1) e colunas escolhidas na grid (colunas=a,b)
+  if (q.avancado) {
+    try {
+      const compilado = compilar(q.avancado, filtrosPagar.campos(), { permitido: await filtrosPagar.permitido(req) });
+      if (compilado.sql) condicoes.push(Sequelize.literal(sqlComValores(compilado, (v) => db_financeiro.escape(v))));
+    } catch (erro) {
+      if (erro instanceof ErroFiltro) return { erro: { status: 422, message: erro.message, erros: [erro.message] } };
+      throw erro;
+    }
+  }
+  return { where, aviso };
+}
+
 module.exports.index = async function (req, res) {
   // A lista exige a consulta do contas a pagar, como o GET /:id (antes devolvia os títulos a quem não tinha a 115.01).
   // Quem usa esta lista: Pagamentos, as telas antigas de painel financeiro e a tela inicial antiga de Projetos; nenhum
@@ -222,151 +377,9 @@ module.exports.index = async function (req, res) {
       if (req_ordem[0].ordem) ordem = req_ordem[0].ordem;
     }
 
-    // Condições combinadas com AND (cada filtro entra como um item)
-    const condicoes = [];
-    let aviso = null;
-    const where = { [Op.and]: condicoes };
-    const SEM_PAGAMENTO = { [Op.or]: [
-        { data_pagamento: '0000-00-00' },
-        { data_pagamento: '' },
-        { data_pagamento: null },
-        { data_pagamento: '1899-12-30' },
-        { data_pagamento: { [Op.lte]: '1900-01-01' } }
-    ] };
-
-    // FILTRO DE SITUAÇÃO
-    if (req.query.situacao && req.query.situacao !== "") {
-        const situacao = req.query.situacao;
-        
-        const DATA_VALIDA = (campo) => ({ [campo]: {
-            [Op.and]: [
-                { [Op.ne]: '0000-00-00' },
-                { [Op.ne]: '1899-12-30' },
-                { [Op.ne]: '' },
-                { [Op.ne]: null },
-                { [Op.gt]: '1900-01-01' }
-            ]
-        } });
-
-        switch(situacao) {
-            case 'pendentes':
-                condicoes.push(SEM_PAGAMENTO);
-                break;
-            case 'recebidos':
-            case 'pagos':
-                condicoes.push(DATA_VALIDA('data_pagamento'));
-                break;
-            case 'caucao':
-                condicoes.push(DATA_VALIDA('caucao'));
-                break;
-            case 'cartorio':
-                condicoes.push(DATA_VALIDA('cartorio'));
-                break;
-            case 'todos':
-                // "Todos": não filtra pela data de pagamento (pendentes e pagos)
-                break;
-            default:
-                condicoes.push(SEM_PAGAMENTO);
-        }
-    } else {
-        // FILTRO PADRÃO: traz apenas pendentes quando não há filtro de situação
-        condicoes.push(SEM_PAGAMENTO);
-    }
-
-    // FILTRO DE DATA INICIAL E FINAL (por tipo de data)
-    if (req.query.data_inicial || req.query.data_final) {
-        let campoData = "vencimento";
-        if (req.query.tipo_data === "lancamento") {
-            campoData = "data_lancamento";
-        } else if (req.query.tipo_data === "pagamento" || req.query.tipo_data === "recebido") {
-            campoData = "data_pagamento";
-        }
-        
-        const intervalo = {};
-        if (req.query.data_inicial && req.query.data_inicial !== "") {
-            intervalo[Op.gte] = req.query.data_inicial;
-        }
-        if (req.query.data_final && req.query.data_final !== "") {
-            intervalo[Op.lte] = req.query.data_final;
-        }
-        condicoes.push({ [campoData]: intervalo });
-    }
-    
-    // OUTROS FILTROS EXISTENTES
-    // Só as empresas liberadas para o usuário (utils/filiais_usuario.js); pedir outra responde 403
-    const idsFiliais = await filiais.permitidas(req);
-    if (req.query.filial && req.query.filial !== "") {
-        if (!(await filiais.liberada(req, req.query.filial))) return res.status(403).json({ message: "Esta empresa não está liberada para você." });
-        condicoes.push({ filial: req.query.filial });
-    } else if (idsFiliais !== null) {
-        condicoes.push({ filial: { [Op.in]: idsFiliais.length > 0 ? idsFiliais : [-1] } });
-        if (!idsFiliais.length) aviso = AVISO_SEM_EMPRESA;
-    }
-    // Lista de fornecedores do colaborador (parâmetro do sistema FORNECEDOR_COLABORADOR)
-    const regraFornecedores = (await fornecedorColaborador.condicao(req, "FORNECEDOR")).replace(/^ AND /, "");
-    if (regraFornecedores) condicoes.push(Sequelize.literal(regraFornecedores));
-    if (req.query.projeto && req.query.projeto !== "") {
-        condicoes.push({ id_projeto: req.query.projeto });
-    }
-    if (req.query.id_atividade && req.query.id_atividade !== "") {
-        condicoes.push({ id_atividade: req.query.id_atividade });
-    }
-    if (req.query.agrup_destino && req.query.agrup_destino !== "") {
-        condicoes.push({ agrup_destino: req.query.agrup_destino });
-    }
-    // Agrupamento, como a consulta do desktop (PAGAR.pas, cmbAgrupamento): "gerado" (padrão) = sem os títulos agrupados ou
-    // desmembrados em outro título (AGRUP_DESTINO nulo ou 0); "originadores" = só esses; "todos" = sem filtro. Pedido de
-    // um grupo (agrup_destino, ação Agrupamento) traz os originadores dele sem o padrão.
-    const agrupamento = req.query.agrupamento || (req.query.agrup_destino ? "todos" : "gerado");
-    if (agrupamento === "gerado") condicoes.push(Sequelize.literal("IFNULL(AGRUP_DESTINO, 0) = 0"));
-    else if (agrupamento === "originadores") condicoes.push(Sequelize.literal("AGRUP_DESTINO > 0"));
-    if (req.query.fornecedor && req.query.fornecedor !== "") {
-        condicoes.push({ fornecedor: helper.verificarDecodificarPk(req.query.fornecedor) });
-    }
-    if (req.query.chave_mvto && req.query.chave_mvto !== "") {
-        condicoes.push({ chave_mvto: helper.verificarDecodificarPk(req.query.chave_mvto) });
-    }
-    // Aprovação do pagamento; sem 115.23 só os aprovados
-    if (req.query.aprovado === "S" || req.query.aprovado === "N") {
-        condicoes.push({ liberado_pagamento: req.query.aprovado });
-    }
-    if (!(await veSemAprovacao(req))) {
-        // Aprovador da alçada vê os títulos da cadeia dele mesmo sem 115.23 (services/financeiro/alcada)
-        const daCadeia = await alcada.titulosDoAprovador(req.userId);
-        condicoes.push(daCadeia.length ? { [Op.or]: [{ liberado_pagamento: "S" }, { codigo: { [Op.in]: daCadeia } }] } : { liberado_pagamento: "S" });
-    }
-    // Planos financeiros que não entram no resultado (transferências) ficam de fora, filtrados no banco
-    // para o total e a paginação baterem com a lista
-    if (req.query.incluir_transferencias !== "S") {
-        condicoes.push(Sequelize.literal(`CENTRO_CUSTO NOT IN (SELECT CODIGO FROM ${bancoEmpresa.prefixo()}_principal.plano_financeiro WHERE TOTAL_RESULT <> 'S')`));
-    }
-
-    if (typeof req.query.texto !== "undefined" && req.query.texto != "") {
-      let txt = req.query.texto;
-      if (
-        ['"', ",", ".", "+", "-", "*"].includes(txt.substring(txt.length - 1))
-      ) {
-        condicoes.push({ codigo: helper.verificarDecodificarPk(
-          txt.substring(0, txt.length - 1)
-        ) });
-      } else {
-        // Documento, nome/razão social do fornecedor ou, com só números, também o código do título
-        const termo = db_financeiro.escape(`%${txt.trim()}%`);
-        const codigo = /^\d{1,10}$/.test(txt.trim()) ? ` OR CODIGO = ${Number(txt.trim())}` : "";
-        condicoes.push(Sequelize.literal(`(DOCUMENTO LIKE ${termo}${codigo} OR FORNECEDOR IN (SELECT CODIGO FROM ${bancoEmpresa.prefixo()}_publico.cad_forn WHERE RAZAO_SOCIAL LIKE ${termo} OR NOME_FANTASIA LIKE ${termo}))`));
-      }
-    }
-
-    // Filtro avançado (JSON), contagem para o painel (somente_total=1) e colunas escolhidas na grid (colunas=a,b)
-    if (req.query.avancado) {
-      try {
-        const compilado = compilar(req.query.avancado, filtrosPagar.campos(), { permitido: await filtrosPagar.permitido(req) });
-        if (compilado.sql) condicoes.push(Sequelize.literal(sqlComValores(compilado, (v) => db_financeiro.escape(v))));
-      } catch (erro) {
-        if (erro instanceof ErroFiltro) return res.status(422).json({ message: erro.message, erros: [erro.message] });
-        throw erro;
-      }
-    }
+    const filtros = await montarFiltros(req, req.query);
+    if (filtros.erro) return res.status(filtros.erro.status).json({ message: filtros.erro.message, erros: filtros.erro.erros });
+    const { where, aviso } = filtros;
     if (req.query.somente_total === "1") return res.json({ total: await ContasPagar.count({ where }), aviso });
     const catalogoColunas = filtrosPagar.colunas();
     const extras = req.query.colunas ? colunasGrid.colunasValidas(catalogoColunas, req.query.colunas).filter((c) => catalogoColunas[c].sql) : [];
@@ -850,3 +863,7 @@ module.exports.aprovacao = async function (req, res) {
 
 // Regras do cadastro reaproveitadas pela importação de contas a pagar (contas_pagar_importacao.js)
 module.exports._cadastro = { validar, lerParaLog, erroDeBanco, LOG, PERMISSAO, CAMPOS_APROVACAO, CAMPOS_BAIXA };
+// Alteração dinâmica dos pagamentos (contas_pagar_alteracao.js): mesmos filtros e visibilidade da listagem
+module.exports.montarFiltros = montarFiltros;
+module.exports.veSemAprovacao = veSemAprovacao;
+module.exports.CAMINHO_PERMISSAO = CAMINHO_PERMISSAO;

@@ -23,6 +23,10 @@ const { avisar } = require('./aviso');
  * Banco que identifica o boleto por um id próprio (Cresol): o id devolvido no registro fica em cobranca_titulo.ID_BANCO
  * (e na coluna do desktop, ex.: ct_receb.CRESOL_ID) e vai junto em consultar/alterar/baixar. Banco que não altera o
  * valor pela API (capacidades.alterarValor = false): a alteração de valor baixa o boleto no banco e registra um novo.
+ *
+ * Banco que registra em duas fases (Inter: o POST devolve só o codigoSolicitacao e o boleto sai depois): o adaptador
+ * devolve { pendente: true, idBanco }; o id fica gravado e o comando volta para a fila; a nova tentativa consulta pelo id
+ * e completa o nosso número, a linha digitável e o Pix (sem registrar de novo). Enquanto isso o boleto fica "Na fila".
  */
 
 const MAX_TENTATIVAS = 8;
@@ -76,7 +80,7 @@ async function novoBoleto(t, convenio, contaReceber, { origem = 'A', usuario = 0
  */
 async function prepararLocal(t, convenio, boletoId, contaReceber, { refazer = false } = {}) {
 	const perfil = require('./bancos').perfil(convenio.banco);
-	const formatar = (num) => perfil.formatarNossoNumero(num, { agencia: convenio.conta.agencia, numeroCliente: convenio.numero_cliente });
+	const formatar = (num) => perfil.formatarNossoNumero(num, { agencia: convenio.conta.agencia, numeroCliente: convenio.numero_cliente, carteira: convenio.carteira });
 	const [bol] = await b.consultar(`SELECT NOSSO_NUMERO AS nn FROM ${T.titulo()} WHERE ID = :id`, { id: boletoId }, t);
 	let numero = n(bol && bol.nn) || null;
 	if (numero && !refazer) return null;
@@ -351,7 +355,7 @@ async function substituir(conv, perfil, api, boleto, idBanco) {
 
 async function registrar(conv, perfil, api, boleto, item) {
 	if (boleto.SITUACAO !== 'PENDENTE') return `Boleto já está ${String(boleto.SITUACAO).toLowerCase()}.`;
-	const formatar = (num) => perfil.formatarNossoNumero(num, { agencia: conv.conta.agencia, numeroCliente: conv.numero_cliente });
+	const formatar = (num) => perfil.formatarNossoNumero(num, { agencia: conv.conta.agencia, numeroCliente: conv.numero_cliente, carteira: conv.carteira });
 	// Monta (e confere) com os dados de agora; título que mudou para não poder ir ao banco vira rejeição sem nova tentativa
 	let bol;
 	try {
@@ -367,14 +371,23 @@ async function registrar(conv, perfil, api, boleto, item) {
 		await b.executar(`UPDATE ${T.titulo()} SET NOSSO_NUMERO = :nn, NOSSO_NUMERO_TEXTO = :nt, ATUALIZADO_EM = NOW() WHERE ID = :id`, { nn: numero, nt: formatar(numero), id: boleto.ID });
 	}
 	let resp = null;
-	if (numero && n(item.TENTATIVAS) > 0) {
-		// Tentativa anterior pode ter chegado ao banco: confere antes de reenviar
-		const achado = await api.consultar(numero, { idBanco: texto(boleto.ID_BANCO), vencimento: bol.vencimento }).catch((e) => (e.transitorio ? Promise.reject(e) : null));
-		if (achado && n(achado.nossoNumero) === numero) {
-			resp = { nossoNumero: numero, idBanco: texto(achado.id), linhaDigitavel: String(achado.linhaDigitavel || '').replace(/\D/g, ''), codigoBarras: String(achado.codigoBarras || '').replace(/\D/g, ''), pixCopiaCola: texto(achado.qrCode) };
+	const idAnterior = texto(boleto.ID_BANCO);
+	if ((numero || idAnterior) && n(item.TENTATIVAS) > 0) {
+		// Tentativa anterior pode ter chegado ao banco (ou o banco ainda estava gerando o boleto): confere antes de reenviar
+		const achado = await api.consultar(numero, { idBanco: idAnterior, vencimento: bol.vencimento }).catch((e) => (e.transitorio ? Promise.reject(e) : null));
+		if (achado && achado.falha) throw new ErroCobranca(422, achado.falha, { transitorio: false });
+		if (achado && achado.pendente) throw new ErroCobranca(502, `O ${perfil.nome} ainda está gerando o boleto; a consulta tenta de novo em instantes.`, { transitorio: true });
+		if (achado && (numero ? n(achado.nossoNumero) === numero : !!achado.nossoNumero)) {
+			resp = { nossoNumero: n(achado.nossoNumero), idBanco: texto(achado.id) || idAnterior, linhaDigitavel: String(achado.linhaDigitavel || '').replace(/\D/g, ''), codigoBarras: String(achado.codigoBarras || '').replace(/\D/g, ''), pixCopiaCola: texto(achado.pixCopiaCola || achado.qrCode) };
 		}
 	}
 	if (!resp) resp = await api.registrar({ ...bol, nossoNumero: numero });
+	if (resp && resp.pendente) {
+		// Registro em duas fases: guarda o id do banco e volta para a fila (a próxima tentativa completa pela consulta)
+		await b.executar(`UPDATE ${T.titulo()} SET ID_BANCO = :idb, SEU_NUMERO = :sn, MENSAGEM = :m, ATUALIZADO_EM = NOW() WHERE ID = :id`,
+			{ idb: texto(resp.idBanco).slice(0, 40), sn: String(bol.seuNumero).slice(0, 18), m: `Enviado ao ${perfil.nome}; aguardando o banco gerar o boleto.`, id: boleto.ID });
+		throw new ErroCobranca(502, `Enviado ao ${perfil.nome}; aguardando o banco gerar o boleto.`, { transitorio: true });
+	}
 	const nn = n(resp.nossoNumero) || numero;
 	if (!nn) throw new ErroCobranca(502, 'O banco não devolveu o nosso número.', { transitorio: true });
 	const nt = formatar(nn);

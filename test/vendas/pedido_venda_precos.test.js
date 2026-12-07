@@ -126,8 +126,14 @@ describe('POST /pedidos_venda/precos', () => {
 		expect(res.corpo.liberacao_supervisor).toBe(true);
 	});
 
-	test('sem 017.05 nem 017.06: 403 com o caminho', async () => {
+	test('só com 031.01 (nota de saída manual): consulta liberada', async () => {
 		negadas = ['017.05', '017.06'];
+		const res = await pedir(precos.consultar, { body: { filial: 1, cliente: 7, forma_pagamento: 3, tabela: 1, produtos: [{ produto: 4, sequencia: 1 }] } });
+		expect(res.statusCode).toBe(200);
+	});
+
+	test('sem 017.05, 017.06 nem 031.01: 403 com o caminho', async () => {
+		negadas = ['017.05', '017.06', '031.01'];
 		const res = await pedir(precos.consultar, { body: { produtos: [{ produto: 4 }] } });
 		expect(res.statusCode).toBe(403);
 		expect(res.corpo.message).toMatch(/Novo\(a\) \(017\.05\) ou Alterar \(017\.06\)/);

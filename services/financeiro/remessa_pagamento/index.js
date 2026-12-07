@@ -4,6 +4,7 @@ const baixa = require('../baixa');
 const cnab = require('./cnab240_sicredi');
 const boleto = require('./boleto');
 const du = require('./dias_uteis');
+const agenciaBancaria = require('../../../utils/agencia_bancaria');
 const notificacao = require('../../../utils/notificacao');
 
 /*
@@ -229,11 +230,12 @@ async function excluirConvenio(id) {
 
 /** Dados da empresa dona da conta do convênio (header do arquivo). */
 async function empresaDoConvenio(conv, t = null) {
-	const [m] = await b.consultar(`SELECT m.FILIAL AS filial, TRIM(m.AGENCIA) AS agencia, TRIM(m.CONTA) AS conta, TRIM(e.CNPJ) AS cnpj, TRIM(e.RAZAO_SOCIAL) AS razao,
+	const [m] = await b.consultar(`SELECT m.FILIAL AS filial, TRIM(m.BANCO) AS banco, TRIM(m.AGENCIA) AS agencia, TRIM(m.CONTA) AS conta, TRIM(e.CNPJ) AS cnpj, TRIM(e.RAZAO_SOCIAL) AS razao,
 			TRIM(e.ENDERECO) AS endereco, TRIM(e.NUMERO) AS numero, TRIM(e.CIDADE) AS cidade, TRIM(e.CEP) AS cep, TRIM(e.ESTADO) AS uf
 		FROM ${FIN()}.ct_mvto m LEFT JOIN ${PRI()}.empresas e ON e.FILIAL = m.FILIAL WHERE m.CODIGO = :c`, { c: conv.conta_id }, t);
 	if (!m) throw new ErroRemessa(422, 'A conta movimento do convênio não existe mais.');
-	const ag = du.separarDv(m.agencia);
+	// Sicredi: "0723.34" é cooperativa 0723 + posto 34; o arquivo leva só a cooperativa (utils/agencia_bancaria.js)
+	const ag = agenciaBancaria.agencia(m.agencia, m.banco || agenciaBancaria.SICREDI);
 	const cc = du.separarDv(m.conta);
 	const erros = [];
 	if (!documentoValido(m.cnpj)) erros.push(`O CNPJ da empresa ${m.filial} (dona da conta do convênio) está vazio ou inválido no cadastro de Empresas.`);
@@ -334,7 +336,7 @@ function montarPagamento(l, { conv, hoje, hora, feriados = [], pagarHoje = false
 		pagamento = { forma, favorecido: fav };
 	} else if (dig(l.banco) && dig(l.conta)) {
 		const bancoNum = dig(l.banco).slice(0, 3);
-		const ag = du.separarDv(l.agencia);
+		const ag = agenciaBancaria.agencia(l.agencia, bancoNum);
 		const cc = du.separarDv(l.conta);
 		forma = bancoNum === '748' && cc.numero.length <= 6 ? 'CREDITO' : 'TED';
 		if (!ag.numero) pendencias.push({ codigo: 'CONTA', mensagem: 'Agência do fornecedor vazia no cadastro.' });

@@ -1,0 +1,9 @@
+{
+  "titulo": "Novo lançamento em conta no SAX Web",
+  "descricao": "Agora dá para lançar uma entrada (crédito) ou saída (débito) direto numa conta movimento pelo SAX Web, como o \"Movimento de Contas > Novo Lançamento\" do desktop: escolha a conta (com os saldos e como fica depois), o valor, a data, a competência, o plano financeiro, o centro de custo, o projeto e o histórico, e se o lançamento já entra conciliado. O saldo da conta é acertado na hora e os lançamentos feitos aparecem na tela com o atalho para a conciliação.\nOnde fica: Financeiro > Novo lançamento em conta.\nPermissão: 120.02 (data diferente de hoje: 120.11; conciliado: 120.06).",
+  "modulo": 3,
+  "data_inicio": "2026-12-07",
+  "data_fim": "2027-01-06",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-novo-lancamento-em-conta/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

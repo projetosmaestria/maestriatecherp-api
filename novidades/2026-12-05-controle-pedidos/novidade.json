@@ -1,0 +1,9 @@
+{
+  "titulo": "Controle de pedidos de cara nova",
+  "descricao": "O Controle de pedidos agora mostra cada pedido de venda na etapa em que está: Pedido, Faturado, Em trânsito e Entregue, com a quantidade e o valor de cada etapa. A etapa vem das notas e do rastreamento (coleta e entrega), e o prazo de entrega aparece em cores: em dia, perto de vencer ou atrasado.\nVeja como quadro ou como lista, filtre por situação, status, empresa, projeto, período e só e-commerce, use o filtro avançado e os filtros prontos (como \"Em trânsito há mais de 7 dias\"), escolha as colunas da lista e exporte em XLSX, CSV ou PDF. Clique no pedido para ver a prévia com as notas e o rastreamento, e registre o rastreamento pelo \"Mais ações\".\nOnde fica: Venda e Faturamento > Vendas > Controle de pedidos.",
+  "modulo": 1,
+  "data_inicio": "2026-12-05",
+  "data_fim": "2027-01-04",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-controle-de-pedidos/",
+  "imagens": ["1.jpg", "2.jpg", "3.jpg"]
+}

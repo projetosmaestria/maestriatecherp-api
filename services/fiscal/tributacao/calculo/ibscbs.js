@@ -1,4 +1,8 @@
+const DecimalBase = require('decimal.js');
 const { num, arred, naoNegativo } = require('../numero');
+
+// Só para o modo `arredondamento: 'currency'` (conta decimal exata, sem mexer na configuração global do decimal.js)
+const Decimal = DecimalBase.clone({ precision: 40, rounding: DecimalBase.ROUND_HALF_UP });
 
 /*
  * IBS (estadual e municipal) e CBS de um item de produto ou de serviço — TItemImpostoIBSCBS.calcular
@@ -21,6 +25,11 @@ const { num, arred, naoNegativo } = require('../numero');
  *   não arredondava na classe (Currency com 4 casas): no produto a grade formatava tudo com 2 casas (inclusive as
  *   alíquotas) e no serviço gravava direto, com o arredondamento da coluna.
  * - Devolução maior que o valor: o valor fica em 0 e o item traz o aviso (o desktop deixava negativo).
+ *
+ * Opção `arredondamento: 'currency'` (só a pré-nota de serviço da imobiliária, que grava o mesmo valor do desktop): como a classe do
+ * desktop (Currency), cada resultado com 4 casas arredondadas ao par — alíquota efetiva, diferido, valor = cheio − diferido (o cheio
+ * não é arredondado antes) e regular —, sem arredondar a 2 casas; quem grava arredonda depois (a coluna tem 2 casas). Difere do
+ * padrão em 1 centavo quando a 3ª/4ª casa empata (ex.: 1.724,98 × 0,1 % = 1,72498 → 1,7250 → 1,73; no padrão, 1,72).
  */
 
 const TRIBUTOS = [
@@ -40,16 +49,19 @@ function aliquotaEfetiva(aliquota, reducao) {
  * @param {number} p.base base antes do regime (total − desconto − ICMS/ISS), nunca negativa
  * @param {object} p.regra resultado de regras/ibscbs.buscar (ou SEM_REGRA)
  * @param {object} [p.devolvido] tributo devolvido no item `{ ibsEstadual, ibsMunicipal, cbs }` (devolução referenciada)
+ * @param {'padrao'|'currency'} [p.arredondamento] 'padrao' (2 casas por valor, como o XML) ou 'currency' (4 casas ao par, como o
+ *   desktop; ver acima)
  * @returns {object} `{ regraId, cst, classificacaoTributariaId, classificacaoTributaria, regimeTributacao, base,
  *   ibsEstadual, ibsMunicipal, cbs (cada um { aliquota, reducao, aliquotaEfetiva, diferimento, valorDiferido, devolucao,
  *   valorDevolvido, valor }), regular { cst, classificacaoTributariaId, classificacaoTributaria, ibsEstadual, ibsMunicipal,
  *   cbs (cada um { aliquota, valor }) }, avisos }`
  */
-function calcularIbsCbs({ base, regra, devolvido = {} }) {
+function calcularIbsCbs({ base, regra, devolvido = {}, arredondamento = 'padrao' }) {
 	const r = regra || {};
 	const avisos = [];
 	const nenhum = String(r.regimeTributacao || '').trim().toUpperCase() === 'NENHUM';
-	const b = nenhum ? 0 : arred(naoNegativo(base));
+	const currency = arredondamento === 'currency';
+	const b = nenhum ? 0 : currency ? naoNegativo(base) : arred(naoNegativo(base));
 
 	const resultado = {
 		regraId: num(r.regraId),
@@ -68,24 +80,57 @@ function calcularIbsCbs({ base, regra, devolvido = {} }) {
 	for (const [chave, sufixo] of TRIBUTOS) {
 		const aliquota = num(r[`aliquota${sufixo}`]);
 		const reducao = num(r[`reducaoAliquota${sufixo}`]);
-		const efetiva = aliquotaEfetiva(aliquota, reducao);
 		const diferimento = num(r[`diferimento${sufixo}`]);
-		const cheio = arred((b * efetiva) / 100);
-		const valorDiferido = arred((cheio * diferimento) / 100);
 		const devolucao = String(r[`devolucao${sufixo}`] || 'N').toUpperCase() === 'S' ? 'S' : 'N';
-		const valorDevolvido = devolucao === 'S' ? arred(devolvido[chave]) : 0;
-		let valor = arred(cheio - valorDiferido - valorDevolvido);
+		const aliquotaRegular = num(r[`aliquota${sufixo}Regular`]);
+		let efetiva;
+		let valorDiferido;
+		let valorDevolvido;
+		let valor;
+		let valorRegular;
+		if (currency) {
+			({ efetiva, valorDiferido, valorDevolvido, valor, valorRegular } = valoresCurrency({
+				base: b, aliquota, reducao, diferimento, devolvido: devolucao === 'S' ? num(devolvido[chave]) : 0, aliquotaRegular,
+			}));
+		} else {
+			efetiva = aliquotaEfetiva(aliquota, reducao);
+			const cheio = arred((b * efetiva) / 100);
+			valorDiferido = arred((cheio * diferimento) / 100);
+			valorDevolvido = devolucao === 'S' ? arred(devolvido[chave]) : 0;
+			valor = arred(cheio - valorDiferido - valorDevolvido);
+			valorRegular = arred((b * aliquotaRegular) / 100);
+		}
 		if (valor < 0) {
 			avisos.push(`Tributo devolvido maior que o ${chave === 'cbs' ? 'CBS' : `IBS ${chave === 'ibsEstadual' ? 'estadual' : 'municipal'}`} do item: valor 0`);
 			valor = 0;
 		}
 		resultado[chave] = { aliquota, reducao, aliquotaEfetiva: efetiva, diferimento, valorDiferido, devolucao, valorDevolvido, valor };
-		const aliquotaRegular = num(r[`aliquota${sufixo}Regular`]);
-		regular[chave] = { aliquota: aliquotaRegular, valor: arred((b * aliquotaRegular) / 100) };
+		regular[chave] = { aliquota: aliquotaRegular, valor: valorRegular };
 	}
 	resultado.regular = regular;
 	resultado.avisos = avisos;
 	return resultado;
+}
+
+/**
+ * Um tributo no modo 'currency' (TItemImpostoIBSCBS.calcular do desktop, campos Currency): conta decimal exata e 4 casas ao par em
+ * cada resultado guardado. Pura.
+ */
+function valoresCurrency({ base, aliquota, reducao, diferimento, devolvido, aliquotaRegular }) {
+	const d = (v) => new Decimal(String(num(v)));
+	const c4 = (v) => v.toDecimalPlaces(4, Decimal.ROUND_HALF_EVEN);
+	const b = d(base);
+	const efetiva = c4(d(aliquota).minus(d(aliquota).times(d(reducao)).div(100)));
+	const valorDiferido = c4(b.times(efetiva.div(100)).times(d(diferimento).div(100)));
+	const valorDevolvido = c4(d(devolvido));
+	const valor = c4(c4(b.times(efetiva.div(100)).minus(valorDiferido)).minus(valorDevolvido));
+	return {
+		efetiva: efetiva.toNumber(),
+		valorDiferido: valorDiferido.toNumber(),
+		valorDevolvido: valorDevolvido.toNumber(),
+		valor: valor.toNumber(),
+		valorRegular: c4(b.times(d(aliquotaRegular).div(100))).toNumber(),
+	};
 }
 
 /** IBS/CBS zerado (item sem tributos ou sem cadastro). */

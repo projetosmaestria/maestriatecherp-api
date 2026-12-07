@@ -302,6 +302,15 @@ async function calcularProdutos(ctx, itens, opcoes = {}) {
 			regrasItens.push({ ...semRegras(produto.origem), ibscbs });
 			continue;
 		}
+		// Impostos digitados (gravação da nota, services/fiscal/tributacao/nota.js): as regras vêm do que foi digitado no
+		// item (CST e alíquotas, no formato de regrasDaOrigem); o cálculo só aplica as contas. IBS/CBS pela regra quando
+		// o digitado não o traz.
+		const informadas = campo(lista[i], 'regrasInformadas');
+		if (informadas && typeof informadas === 'object') {
+			const ibscbs = informadas.ibscbs || await regraIbsCbs.buscar(ctxCalc, { produto }, { transaction, cache: cacheIbsCbs });
+			regrasItens.push({ ...semRegras(produto.origem), ...informadas, ibscbs });
+			continue;
+		}
 		const o = origens[i].origem;
 		if (o) {
 			const r = await regrasDaDevolucao(ctxCalc, produto, o, { transaction, data, cache: cacheIbsCbs });

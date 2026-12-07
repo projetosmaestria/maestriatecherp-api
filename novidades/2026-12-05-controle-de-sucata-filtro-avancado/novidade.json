@@ -1,0 +1,12 @@
+{
+  "titulo": "Controle de Sucata: filtro avançado e filtros salvos",
+  "descricao": "O Controle de Sucata ganhou o filtro avançado. Dá para montar condições com qualquer informação do lançamento, mesmo as que não aparecem na lista: tipo de documento, aceite, vencimento alterado, cliente, cidade, vendedor, nota, pedido, conta a pagar ou a receber e outras. A tela mostra quantos lançamentos atendem antes de aplicar. O filtro pode ser salvo só para você ou para todos, e há filtros prontos: lançamentos diretos não aceitos, com vencimento alterado e sem conta a pagar ou a receber. A exportação em planilha, CSV e PDF segue o filtro.\nA tela também mostra só as empresas liberadas para você. Os botões aparecem mesmo sem permissão e avisam o que precisa ser liberado.\nOnde fica: Venda e Faturamento > Vendas > Controle de Sucata.",
+  "modulo": 1,
+  "data_inicio": "2026-12-05",
+  "data_fim": "2027-01-04",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-controle-de-sucata/",
+  "imagens": [
+    "1.png",
+    "2.png"
+  ]
+}

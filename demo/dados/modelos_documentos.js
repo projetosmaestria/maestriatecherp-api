@@ -8,7 +8,9 @@
 //     "Importar do desktop" — e a versão importada dele, com os marcadores sem equivalente para revisar;
 //   - ordem de serviço (padrão) com dados da OS, produto do cliente, check-lists, peças e serviços, e um modelo HTML de OS
 //     do desktop (TIPO_DOC OS, LIST_OS, »»[CHEC]/»»[ITEN]); devolução de venda (padrão) com o termo de devolução;
-//   - na OS 49 do demo: produto do cliente (prod_clie), dois check-lists marcados (check_os), horas e garantia.
+//   - na OS 49 do demo: produto do cliente (prod_clie), dois check-lists marcados (check_os), horas e garantia;
+//   - num pedido aprovado do demo: transportadora, IPI e ICMS-ST nos itens e um segundo contato do cliente, para o modelo do desktop mostrar
+//     »Q1, »Í7, »V3, a transportadora (»F8) e os contatos (»»[CONT]).
 // Sozinho: node demo/dados/modelos_documentos.js [--limpar]   (com a API demo no ar: demo/subir.sh)
 const u = require('./util');
 const blocos = require('../../services/documentos/catalogo').blocos;
@@ -23,10 +25,14 @@ const HTML_DESKTOP = [
   '<TABLE WIDTH=100%><TR><TD WIDTH=30%><IMG SRC=¤logo.jpg¤></TD><TD ALIGN=RIGHT><B>»H4[000]</B><BR>CNPJ »À3[000]<BR>»H6[000] - »H9[000]/»I0[000]<BR>Fone »I1[000]</TD></TR></TABLE><HR>',
   '<P><B>PEDIDO Nº »F0[000]</B> - Emissão »F1[000] - Vendedor »C0[000]</P>',
   '<P>Cliente: »A0[000] - »A1[000] (»A8[000])<BR>»A3[000] - »A4[000] - »A6[000]/»A7[000] - CEP »A5[000]<BR>Série: »S0[000]</P>',
-  '<TABLE BORDER=1 WIDTH=100% CELLSPACING=0><TR><TH>Item</TH><TH>Produto</TH><TH>Qtde.</TH><TH>Unitário</TH><TH>Total</TH><TH>Cód. barras</TH></TR>',
+  '<TABLE BORDER=1 WIDTH=100% CELLSPACING=0><TR><TH>Item</TH><TH>Produto</TH><TH>Qtde.</TH><TH>Unitário</TH><TH>Total</TH><TH>IPI</TH><TH>ICMS-ST</TH><TH>Total + tributos</TH><TH>Cód. barras</TH></TR>',
   '»»[PROD]',
-  '<TR><TD>»C5[000]</TD><TD>»C9[000]</TD><TD ALIGN=RIGHT>»D1[010]</TD><TD ALIGN=RIGHT>»D2[000]</TD><TD ALIGN=RIGHT>»N4[000]</TD><TD>»C7[000]</TD></TR>',
+  '<TR><TD>»C5[000]</TD><TD>»C9[000]</TD><TD ALIGN=RIGHT>»D1[010]</TD><TD ALIGN=RIGHT>»D2[000]</TD><TD ALIGN=RIGHT>»N4[000]</TD><TD ALIGN=RIGHT>»Q1[000]</TD><TD ALIGN=RIGHT>»Í7[000]</TD><TD ALIGN=RIGHT>»V3[000]</TD><TD>»C7[000]</TD></TR>',
   '</TABLE>',
+  '<P>Transportadora: »F8[000] - »FF5[000]/»FF6[000]</P>',
+  '<P>Contatos:</P>',
+  '»»[CONT]',
+  '<P>»A20[000] - »A25[000] - »A26[000]</P>',
   '<P>Parcelas:</P>',
   '»»[PARC]',
   '<P>»E6[000] - »E8[000] - R$ »E7[000] - »E9[000]</P>',
@@ -88,8 +94,9 @@ const HTML_DESKTOP_OS = [
   '<P>Defeito: »F4[000]<BR>Solução: »N9[000]</P>',
   '<TABLE BORDER=1>',
   '»»[CHEC]',
+  '<TR><TD COLSPAN=2><B>»S4[000]</B></TD></TR>',
   '»»[ITEN]',
-  '<TR><TD>»S4[000]</TD><TD>»Q9[000]</TD></TR>',
+  '<TR><TD>»S5[000]</TD><TD>»S6[000]</TD></TR>',
   '</TABLE>',
   '<TABLE BORDER=1>',
   '»»[SERV]',
@@ -119,6 +126,28 @@ async function prepararOs() {
   return os.CODIGO;
 }
 
+/** Pedido do demo com IPI e ICMS-ST nos itens e um segundo contato do cliente (fictícios). */
+async function prepararPedido() {
+  // Pedido aprovado (em aberto) de um cliente com contato, com dois itens ou mais; sem transportadora, recebe a de outro pedido
+  const [ped] = await u.sql(`SELECT o.CODIGO, o.CLIENTE, o.TRANSPORTADORA FROM ${u.T('principal', 'cad_orca')} o
+    WHERE o.TIPO IN ('1', '2') AND o.SITUACAO = 'AI' AND EXISTS (SELECT 1 FROM ${u.T('publico', 'cli_cont')} c WHERE c.CLIENTE = o.CLIENTE)
+      AND (SELECT COUNT(*) FROM ${u.T('principal', 'pro_orca')} p WHERE p.ORCAMENTO = o.CODIGO) > 1 ORDER BY o.CODIGO LIMIT 1`);
+  if (!ped) return 0;
+  if (!Number(ped.TRANSPORTADORA)) {
+    await u.sql(`UPDATE ${u.T('principal', 'cad_orca')} SET TRANSPORTADORA = (SELECT t FROM (SELECT MIN(TRANSPORTADORA) t FROM ${u.T('principal', 'cad_orca')} WHERE TRANSPORTADORA > 0) x) WHERE CODIGO = ?`, [ped.CODIGO]);
+  }
+  // Todos os itens com IPI de 5%; o primeiro com IPI de 10% e ICMS-ST (MVA de 40%, alíquota de 18%)
+  await u.sql(`UPDATE ${u.T('principal', 'pro_orca')} SET ALIQ_VAL_IPI = 5, TIPO_TRIBUT_IPI = 'A' WHERE ORCAMENTO = ?`, [ped.CODIGO]);
+  await u.sql(`UPDATE ${u.T('principal', 'pro_orca')} SET ALIQ_VAL_IPI = 10, CST = '010', MARG_SUBST = 40, ALIQ_SUBST = 18, APLIC_MVA = 'A'
+    WHERE ORCAMENTO = ? ORDER BY CODIGO LIMIT 1`, [ped.CODIGO]);
+  const [c] = await u.sql(`SELECT COUNT(*) n FROM ${u.T('publico', 'cli_cont')} WHERE CLIENTE = ? AND NOME = 'Mariana Exemplo Duarte'`, [ped.CLIENTE]);
+  if (!Number(c.n)) {
+    const [s] = await u.sql(`SELECT IFNULL(MAX(SEQUENCIA), 0) + 1 seq FROM ${u.T('publico', 'cli_cont')} WHERE CLIENTE = ?`, [ped.CLIENTE]);
+    await u.sql(`INSERT INTO ${u.T('publico', 'cli_cont')} (CLIENTE, SEQUENCIA, NOME, CELULAR, EMAIL, SETOR, ATIVO) VALUES (?, ?, 'Mariana Exemplo Duarte', '(44) 99812-4470', 'mariana.duarte@exemplo.com.br', 'Compras', 'S')`, [ped.CLIENTE, s.seq]);
+  }
+  return ped.CODIGO;
+}
+
 async function limpar() {
   await u.sql(`DELETE FROM ${u.T('principal', 'documento_modelo')} WHERE DESCRICAO LIKE ?`, [`${PREFIXO}%`]).catch(() => {});
   await u.sql(`DELETE FROM ${u.T('publico', 'config_impressao')} WHERE DESCRICAO IN (?, ?)`, [DESKTOP, DESKTOP_OS]);
@@ -141,6 +170,7 @@ async function gerar(ctx) {
   await criar({ descricao: `${PREFIXO} pedido antigo (inativo)`, tipo: 'pedido_venda', filial: 0, ativo: 'N', conteudo: '<p>Pedido {{documento.numero}} - {{cliente.nome}}</p>' });
   if (orcamento && orcamento.id) await u.api('POST', `/documento_modelo/${orcamento.id}/padrao`, {}, { tolerar: true });
   const osDemo = await prepararOs();
+  const pedidoDemo = await prepararPedido();
   await criar({ descricao: `${PREFIXO} ordem de serviço com check-lists`, tipo: 'ordem_servico', filial: 0, todos: 'S', conteudo: OS, rodape: RODAPE, pagina });
   await criar({ descricao: `${PREFIXO} termo de devolução`, tipo: 'devolucao_venda', filial: 0, todos: 'S', conteudo: DEVOLUCAO, rodape: RODAPE, pagina });
   await u.sql(`INSERT INTO ${u.T('publico', 'config_impressao')} (DESCRICAO, TIPO_DOC, FORMATO, FILIAL, PADRAO, CONFIGURACAO) VALUES (?, 'OS', 'H', 0, '', ?)`, [DESKTOP_OS, HTML_DESKTOP_OS]);
@@ -154,7 +184,7 @@ async function gerar(ctx) {
   }
 
   const [r] = await u.sql(`SELECT COUNT(*) total FROM ${u.T('principal', 'documento_modelo')}`);
-  const resumo = `${r.total} modelos de documentos e 2 modelos HTML do desktop para importar (pedido e OS)${osDemo ? `; OS ${osDemo} com produto do cliente e check-lists` : ''}`;
+  const resumo = `${r.total} modelos de documentos e 2 modelos HTML do desktop para importar (pedido e OS)${osDemo ? `; OS ${osDemo} com produto do cliente e check-lists` : ''}${pedidoDemo ? `; pedido ${pedidoDemo} com IPI, ST, transportadora e contatos` : ''}`;
   if (ctx && ctx.contagem) ctx.contagem['Modelos de documentos'] = resumo; else console.log('Modelos de documentos:', resumo);
   return Number(r.total) || 0;
 }

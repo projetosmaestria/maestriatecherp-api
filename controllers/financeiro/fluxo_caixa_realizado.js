@@ -1,5 +1,6 @@
 const helper = require('../../utils/helper.util');
 const contasAcesso = require('../../services/financeiro/contas_acesso');
+const fluxo = require('../../services/financeiro/fluxo_caixa');
 const { comum } = require('../vendas/painel_vendas');
 
 const { filiaisDoUsuario, consultar, dataValida, iso, n, r2, P } = comum;
@@ -9,13 +10,14 @@ const { filiaisDoUsuario, consultar, dataValida, iso, n, r2, P } = comum;
  *
  *   GET /fluxo_caixa_realizado?data_inicial=&data_final=&filial=&contas=1,2&agrupar=dia|semana|mes
  *
- * Recebido e pago pela mesma regra da view fluxo_caixa_realizado do desktop (relatório 150 - Fluxo de caixa):
+ * Recebido e pago vêm do serviço do Fluxo de caixa (services/financeiro/fluxo_caixa.js, modo realizado), a fonte única
+ * também do Dashboard Financeiro:
  *   - Recebimentos: títulos a receber pagos (VALOR_PAGO pela DATA_PGTO), sem desconto, cartório, caução ou
  *     inadimplência e que não foram agrupados, menos o valor bruto dos cartões usados para pagá-los;
- *   - Cartões: movimentos de cartão baixados (VALOR_BRUTO pela DATA_CREDITO);
- *   - Cheques recebidos (não cancelados) e cheques emitidos, pela DATA_BAIXA;
- *   - Pagamentos: títulos a pagar pagos (VALOR_PAGO pela DATA_PGTO), sem inadimplência e não agrupados.
- * Diferente da view, separa por empresa (títulos pela FILIAL; cartões e cheques pela empresa da conta).
+ *   - Cartões: movimentos de cartão baixados (VALOR_BRUTO pela DATA_CREDITO) das contas das empresas;
+ *   - Pagamentos: títulos a pagar pagos (VALOR_PAGO pela DATA_PGTO), sem inadimplência e não agrupados;
+ *   - Cheques recebidos e emitidos compensados (DATA_BAIXA): só informativos na composição, porque o título pago com
+ *     cheque já está nos recebimentos/pagamentos (a view do desktop somava duas vezes).
  * Saldo conciliado de cada conta = créditos − débitos conciliados (mv_conta) até a data, como em Contas movimento.
  * "contas" limita só os saldos (os títulos não têm conta).
  *
@@ -35,6 +37,17 @@ function chavePeriodo(agrupar, coluna) {
     // Semana começando na segunda-feira
     if (agrupar === 'semana') return `DATE_FORMAT(DATE_SUB(${coluna}, INTERVAL WEEKDAY(${coluna}) DAY), '%Y-%m-%d')`;
     return `DATE_FORMAT(${coluna}, '%Y-%m-%d')`;
+}
+
+/** Chave do período de um dia AAAA-MM-DD (a mesma de chavePeriodo, em JS). */
+function chaveDoDia(agrupar, dia) {
+    if (agrupar === 'mes') return dia.slice(0, 7);
+    if (agrupar === 'semana') {
+        const d = new Date(`${dia}T12:00:00`);
+        d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+        return iso(d);
+    }
+    return dia;
 }
 
 /** Lista das chaves de período entre ini e fim. */
@@ -86,10 +99,6 @@ module.exports.painel = async function (req, res) {
         const contasUsadas = contas.filter((c) => !contasPedidas.length || contasPedidas.includes(c.codigo)).map((c) => c.codigo);
         r.contas = contasUsadas.length ? contasUsadas : [-1];
 
-        const kR = chavePeriodo(agrupar, 'cr.DATA_PGTO');
-        const kP = chavePeriodo(agrupar, 'cp.DATA_PGTO');
-        const kC = chavePeriodo(agrupar, 'cm.DATA_CREDITO');
-        const kH = chavePeriodo(agrupar, 'ch.DATA_BAIXA');
         const kM = chavePeriodo(agrupar, 'mv.DATA_CONCILIACAO');
         const cartaoDoTitulo = `(SELECT COALESCE(SUM(x.VALOR_BRUTO), 0) FROM ${fin()}.cartao_mvtos x
               JOIN ${fin()}.contas_cartoes cc ON cc.CARTAO = x.CODIGO
@@ -99,15 +108,11 @@ module.exports.painel = async function (req, res) {
               AND ${SEM_DATA('cr.CAUCAO')} AND ${SEM_DATA('cr.INADIMPLENCIA')} AND IFNULL(cr.AGRUP_DESTINO, 0) = 0${porFilial('cr.FILIAL')}`;
         const pagosWhere = `cp.VALOR_PAGO > 0 AND cp.DATA_PGTO BETWEEN :ini AND :fim AND ${SEM_DATA('cp.INADIMPLENCIA')} AND IFNULL(cp.AGRUP_DESTINO, 0) = 0${porFilial('cp.FILIAL')}`;
 
-        const [receb, cartoes, cheques, emitidos, pagos, saldosAntes, movContas, planosR, planosP] = await Promise.all([
-            consultar(`SELECT ${kR} k, SUM(cr.VALOR_PAGO - ${cartaoDoTitulo}) valor FROM ${fin()}.ct_receb cr WHERE ${recebidosWhere} GROUP BY k`, r),
-            consultar(`SELECT ${kC} k, SUM(cm.VALOR_BRUTO) valor FROM ${fin()}.cartao_mvtos cm LEFT JOIN ${fin()}.ct_mvto ct ON ct.CODIGO = cm.CONTA
-                        WHERE cm.BAIXADO <> 'N' AND cm.DATA_CREDITO BETWEEN :ini AND :fim${porFilial('ct.FILIAL')} GROUP BY k`, r),
-            consultar(`SELECT ${kH} k, SUM(ch.VALOR) valor FROM ${fin()}.cheques ch LEFT JOIN ${fin()}.ct_mvto ct ON ct.CODIGO = ch.CONTA_DEPOSITO
-                        WHERE ch.SITUACAO <> 'C' AND ch.DATA_BAIXA BETWEEN :ini AND :fim${porFilial('ct.FILIAL')} GROUP BY k`, r),
-            consultar(`SELECT ${kH} k, SUM(ch.VALOR) valor FROM ${fin()}.che_emit ch LEFT JOIN ${fin()}.ct_mvto ct ON ct.CODIGO = ch.CONTA
-                        WHERE ch.DATA_BAIXA BETWEEN :ini AND :fim${porFilial('ct.FILIAL')} GROUP BY k`, r),
-            consultar(`SELECT ${kP} k, SUM(cp.VALOR_PAGO) valor FROM ${fin()}.ct_pagar cp WHERE ${pagosWhere} GROUP BY k`, r),
+        // Recebido e pago: o mesmo cálculo do Fluxo de caixa (realizado) e do Dashboard Financeiro
+        const fReal = fluxo.lerFiltros({ modo: 'realizado', data_inicial: ini, data_final: fim, contas_inativas: 'S', saldo_inicial: 'nenhum' },
+            { hoje, filiaisLiberadas: filiais, maxDias: 366 * 3 });
+        const [real, saldosAntes, movContas, planosR, planosP] = await Promise.all([
+            fluxo.calcular(fReal, await contasAcesso.condicao(req, 'c.CODIGO')),
             consultar(`SELECT mv.CONTA conta, SUM(IF(mv.CREDITO_DEBITO = 'C', ROUND(mv.VALOR, 2), -ROUND(mv.VALOR, 2))) saldo
                          FROM ${fin()}.mv_conta mv WHERE mv.CODIGO <> 0 AND mv.CONCILIADO = 'S' AND mv.DATA_CONCILIACAO < :ini
                           AND mv.DATA_CONCILIACAO > '1900-01-01' AND mv.CONTA IN (:contas) GROUP BY mv.CONTA`, r),
@@ -124,8 +129,14 @@ module.exports.painel = async function (req, res) {
 
         // Série por período
         const chaves = periodos(agrupar, ini, fim);
-        const mapa = (lista) => new Map(lista.map((l) => [l.k, n(l.valor)]));
-        const mR = mapa(receb), mC = mapa(cartoes), mH = mapa(cheques), mE = mapa(emitidos), mP = mapa(pagos);
+        const novo = () => ({ receber: 0, cartoes: 0, pagar: 0, cheques_receb: 0, cheques_emit: 0 });
+        const porPeriodo = new Map();
+        for (const l of real.linhas) {
+            const k = chaveDoDia(agrupar, l.data);
+            const p = porPeriodo.get(k) || novo();
+            for (const c of Object.keys(p)) p[c] += n(l[c]);
+            porPeriodo.set(k, p);
+        }
         const saldoInicialContas = new Map(saldosAntes.map((s) => [s.conta, n(s.saldo)]));
         let saldoInicial = [...saldoInicialContas.values()].reduce((s, v) => s + v, 0);
         const movPorPeriodo = new Map();
@@ -138,15 +149,16 @@ module.exports.painel = async function (req, res) {
         }
         let saldo = saldoInicial;
         const serie = chaves.map((k) => {
-            const recebido = (mR.get(k) || 0) + (mC.get(k) || 0) + (mH.get(k) || 0);
-            const pago = (mP.get(k) || 0) + (mE.get(k) || 0);
+            const p = porPeriodo.get(k) || novo();
+            const recebido = p.receber + p.cartoes;
+            const pago = p.pagar;
             saldo += movPorPeriodo.get(k) || 0;
             return { periodo: k, recebido: r2(recebido), pago: r2(pago), resultado: r2(recebido - pago), saldo_conciliado: r2(saldo) };
         });
 
-        const soma = (m) => [...m.values()].reduce((s, v) => s + v, 0);
-        const recebido = soma(mR) + soma(mC) + soma(mH);
-        const pago = soma(mP) + soma(mE);
+        const t = real.totais;
+        const recebido = n(t.receber) + n(t.cartoes);
+        const pago = n(t.pagar);
         const contasSaida = contas.filter((c) => contasUsadas.includes(c.codigo)).map((c) => {
             const inicial = saldoInicialContas.get(c.codigo) || 0;
             const m = movPorConta.get(c.codigo) || { creditos: 0, debitos: 0 };
@@ -162,8 +174,9 @@ module.exports.painel = async function (req, res) {
                 recebido: r2(recebido), pago: r2(pago), resultado: r2(recebido - pago),
                 saldo_inicial: r2(saldoInicial), saldo_final: r2(saldo),
                 composicao: {
-                    recebimentos: r2(soma(mR)), cartoes: r2(soma(mC)), cheques_recebidos: r2(soma(mH)),
-                    pagamentos: r2(soma(mP)), cheques_emitidos: r2(soma(mE)),
+                    recebimentos: r2(t.receber), cartoes: r2(t.cartoes), pagamentos: r2(t.pagar),
+                    // Informativos: já estão nos títulos recebidos/pagos
+                    cheques_recebidos: r2(t.cheques_receb), cheques_emitidos: r2(t.cheques_emit),
                 },
             },
             serie, contas: contasSaida,
@@ -173,6 +186,7 @@ module.exports.painel = async function (req, res) {
             planos_pagos: planosP.map((p) => ({ id: n(p.cs_id), nome: p.nome, valor: r2(p.valor) })),
         });
     } catch (erro) {
+        if (erro && erro.status) return res.status(erro.status).json({ message: erro.message });
         console.error('Erro em fluxo_caixa_realizado:', erro);
         res.status(500).json({ message: 'Erro ao montar o fluxo de caixa realizado.' });
     }

@@ -3,8 +3,10 @@
  *
  * Cada variável tem a chave gravada no modelo ({{grupo.campo}}), o grupo mostrado no painel do editor, o rótulo, o tipo
  * de formatação (services/documentos/formatar.js) e a descrição. "fonte" aponta para outro valor dos dados (ex.: o total
- * por extenso usa totais.geral com o tipo "extenso"). As variáveis de lista (item, servico, parcela) só valem dentro de
- * uma linha repetida (atributo data-repetir="itens|servicos|parcelas" no <tr> ou no bloco).
+ * por extenso usa totais.geral com o tipo "extenso"). As variáveis de lista (item, servico, parcela...) só valem dentro de
+ * uma linha repetida (atributo data-repetir="itens|servicos|parcelas|..." no <tr> ou no bloco). Uma lista com "pai" se
+ * repete dentro da linha da lista pai (os itens de cada check-list dentro do check-list, como »»[CHEC] + »»[ITEN] do
+ * desktop): o pai marca o grupo de linhas (<tbody data-repetir="checklists"> ou um <div>) e a lista filha, a linha dela.
  *
  * O motor (motor.js) só troca as variáveis que estão aqui: nada fora do catálogo chega ao documento.
  * Os dados vêm do provedor de cada tipo (provedores/venda.js), que monta o objeto { empresa, cliente, documento, ... }.
@@ -33,6 +35,12 @@ const LISTAS = {
 	parcelas: { escopo: 'parcela', rotulo: 'Parcela', plural: 'Parcelas' },
 	// Ordem de serviço: check-lists da OS (check_os), cada um com os itens marcados
 	checklists: { escopo: 'checklist', rotulo: 'Check-list', plural: 'Check-lists', tipos: ['ordem_servico'] },
+	checklist_itens: { escopo: 'checklist_item', rotulo: 'Item do check-list', plural: 'Itens do check-list', tipos: ['ordem_servico'], pai: 'checklists', campo: 'itens_lista' },
+	// Produtos com grade (grad_orca): uma linha por grade, como »»[GRAD] do desktop
+	grades: { escopo: 'grade', rotulo: 'Grade', plural: 'Grades' },
+	// Cliente: contatos ativos (cli_cont) e sócios (cli_socios), como »»[CONT] e »»[SOCIO] do desktop
+	contatos: { escopo: 'contato', rotulo: 'Contato do cliente', plural: 'Contatos do cliente' },
+	socios: { escopo: 'socio', rotulo: 'Sócio do cliente', plural: 'Sócios do cliente' },
 };
 // Nome da lista de produtos conforme o tipo (na OS são as peças; na devolução, os itens devolvidos)
 const ROTULO_ITENS = { ordem_servico: ['Peça (produto)', 'Peças (produtos)'], devolucao_venda: ['Item devolvido', 'Itens devolvidos'] };
@@ -41,8 +49,17 @@ const ROTULO_ITENS = { ordem_servico: ['Peça (produto)', 'Peças (produtos)'], 
 function listas(tipo) {
 	return Object.entries(LISTAS).filter(([, l]) => !l.tipos || l.tipos.includes(tipo)).map(([chave, l]) => {
 		const r = chave === 'itens' && ROTULO_ITENS[tipo];
-		return { chave, escopo: l.escopo, rotulo: r ? r[0] : l.rotulo, plural: r ? r[1] : l.plural };
+		return { chave, escopo: l.escopo, rotulo: r ? r[0] : l.rotulo, plural: r ? r[1] : l.plural, pai: l.pai || null };
 	});
+}
+
+/** Linhas da lista: as do documento ou, na lista filha, as da linha do pai (escopo). */
+function linhasDaLista(chave, dados, escopo = {}) {
+	const l = LISTAS[chave];
+	if (!l) return [];
+	if (!l.pai) return Array.isArray(dados && dados[chave]) ? dados[chave] : [];
+	const pai = escopo[LISTAS[l.pai].escopo];
+	return pai && Array.isArray(pai[l.campo]) ? pai[l.campo] : [];
 }
 
 // [chave, rótulo, tipo, descrição, extras]
@@ -112,6 +129,7 @@ const GRUPOS = [
 		['documento.tipo_pedido', 'Tipo do pedido', 'texto'],
 		['documento.id_interna', 'Identificação interna', 'texto'],
 		['documento.setor', 'Setor', 'texto'],
+		['documento.setor_codigo', 'Código do setor', 'texto'],
 		['documento.tipo_frete', 'Frete por conta de', 'texto'],
 		['documento.observacoes', 'Observações', 'texto'],
 		['documento.observacoes_2', 'Observações (2)', 'texto'],
@@ -119,6 +137,46 @@ const GRUPOS = [
 		['documento.data_hoje', 'Data de hoje', 'data'],
 		['documento.data_hoje_extenso', 'Data de hoje por extenso', 'data_extenso', '', { fonte: 'documento.data_hoje' }],
 		['documento.hora_hoje', 'Hora atual', 'hora'],
+	] },
+	{ grupo: 'Transportadora', ajuda: 'Transportadora do documento; sem transportadora, o nome sai "O MESMO", como no desktop.', itens: [
+		['transportadora.nome', 'Nome / razão social', 'texto'],
+		['transportadora.endereco', 'Endereço', 'texto'],
+		['transportadora.numero', 'Número', 'texto'],
+		['transportadora.complemento', 'Complemento', 'texto'],
+		['transportadora.bairro', 'Bairro', 'texto'],
+		['transportadora.cidade', 'Cidade', 'texto'],
+		['transportadora.uf', 'Estado (UF)', 'texto'],
+		['transportadora.cep', 'CEP', 'cep'],
+		['transportadora.telefone', 'Telefone', 'telefone'],
+		['transportadora.celular', 'Celular', 'telefone'],
+	] },
+	{ grupo: 'Contatos do cliente', lista: 'contatos', ajuda: 'Contatos ativos do cliente. Use dentro de uma linha marcada com "Repetir para cada contato do cliente".', itens: [
+		['contato.nome', 'Nome', 'texto'],
+		['contato.data_nascimento', 'Data de nascimento', 'data'],
+		['contato.telefone', 'Telefone', 'telefone'],
+		['contato.ramal', 'Ramal', 'texto'],
+		['contato.fax', 'Fax', 'telefone'],
+		['contato.celular', 'Celular', 'telefone'],
+		['contato.email', 'E-mail', 'texto'],
+		['contato.setor', 'Setor', 'texto'],
+		['contato.observacoes', 'Observações', 'texto'],
+		['contato.endereco', 'Endereço', 'texto'],
+		['contato.numero', 'Número', 'texto'],
+		['contato.complemento', 'Complemento', 'texto'],
+		['contato.bairro', 'Bairro', 'texto'],
+		['contato.cep', 'CEP', 'cep'],
+		['contato.cidade', 'Cidade', 'texto'],
+		['contato.uf', 'Estado (UF)', 'texto'],
+		['contato.pais', 'País', 'texto'],
+		['contato.email_endereco', 'E-mail do endereço', 'texto'],
+		['contato.cno', 'Código CNO', 'texto'],
+		['contato.cni', 'Código CNI', 'texto'],
+	] },
+	{ grupo: 'Sócios do cliente', lista: 'socios', ajuda: 'Use dentro de uma linha marcada com "Repetir para cada sócio do cliente".', itens: [
+		['socio.nome', 'Nome', 'texto'],
+		['socio.cpf', 'CPF', 'documento'],
+		['socio.data_nascimento', 'Data de nascimento', 'data'],
+		['socio.quota', 'Quota', 'numero'],
 	] },
 	{ grupo: 'Vendedor', itens: [
 		['vendedor.codigo', 'Código', 'texto'],
@@ -136,6 +194,9 @@ const GRUPOS = [
 	{ grupo: 'Itens', nomes: { ordem_servico: 'Peças', devolucao_venda: 'Itens devolvidos' }, lista: 'itens', ajuda: 'Use dentro de uma linha de tabela marcada com "Repetir para cada item".', itens: [
 		['item.sequencia', 'Sequência', 'inteiro'],
 		['item.codigo', 'Código do produto', 'texto'],
+		['item.codigo_barras', 'Código de barras / nº do fabricante', 'texto'],
+		['item.identificacao_1', 'Identificação 1', 'texto', 'Número original do produto (no desktop, "Identificação 1").'],
+		['item.identificacao_2', 'Identificação 2', 'texto', 'Outro código do produto (no desktop, "Identificação 2").'],
 		['item.descricao', 'Descrição', 'texto'],
 		['item.complemento', 'Complemento', 'texto'],
 		['item.referencia', 'Referência', 'texto'],
@@ -149,6 +210,14 @@ const GRUPOS = [
 		['item.unitario_liquido', 'Valor unitário com desconto', 'moeda'],
 		['item.total_bruto', 'Total sem desconto', 'moeda'],
 		['item.total', 'Total', 'moeda'],
+		['item.percentual_ipi', 'Alíquota do IPI', 'texto', 'Em % ou, no IPI por unidade, o valor por unidade.'],
+		['item.ipi', 'Valor do IPI', 'moeda'],
+		['item.icms_st_unitario', 'ICMS-ST unitário', 'moeda'],
+		['item.icms_st', 'ICMS-ST do item', 'moeda'],
+		['item.unitario_tributos', 'Valor unitário + tributos', 'moeda', 'Total do item com desconto, IPI e ICMS-ST, dividido pela quantidade.'],
+		['item.total_tributos', 'Total + tributos', 'moeda', 'Total do item com desconto, mais IPI e ICMS-ST.'],
+		['item.aprovado', 'Aprovado', 'texto', 'Aprovado, reprovado, garantia, cortesia, produção, trazido ou repasse.'],
+		['item.estoque', 'Estoque', 'quantidade', 'Estoque do produto no setor do documento.'],
 	] },
 	{ grupo: 'Serviços', lista: 'servicos', ajuda: 'Use dentro de uma linha de tabela marcada com "Repetir para cada serviço".', itens: [
 		['servico.sequencia', 'Sequência', 'inteiro'],
@@ -161,6 +230,27 @@ const GRUPOS = [
 		['servico.percentual_desconto', 'Desconto (%)', 'percentual'],
 		['servico.total_bruto', 'Total sem desconto', 'moeda'],
 		['servico.total', 'Total', 'moeda'],
+		['servico.grupo', 'Grupo do serviço', 'texto'],
+		['servico.aprovado', 'Aprovado', 'texto', 'Aprovado, reprovado, garantia, contrato, cortesia ou trazido.'],
+	] },
+	{ grupo: 'Grades', lista: 'grades', ajuda: 'Produtos com grade, uma linha por grade. Use dentro de uma linha marcada com "Repetir para cada grade".', itens: [
+		['grade.sequencia', 'Sequência', 'inteiro'],
+		['grade.codigo', 'Código da grade', 'texto'],
+		['grade.referencia', 'Referência / nº original', 'texto'],
+		['grade.descricao', 'Descrição', 'texto'],
+		['grade.descricao_reduzida', 'Descrição reduzida', 'texto'],
+		['grade.aplicacao', 'Aplicação', 'texto'],
+		['grade.marca', 'Marca', 'texto'],
+		['grade.ncm', 'Classificação fiscal (NCM)', 'texto'],
+		['grade.unidade', 'Unidade', 'texto'],
+		['grade.quantidade', 'Quantidade', 'quantidade'],
+		['grade.unitario', 'Valor unitário', 'moeda'],
+		['grade.desconto_unitario', 'Desconto unitário', 'moeda'],
+		['grade.unitario_liquido', 'Valor unitário com desconto', 'moeda'],
+		['grade.total_bruto', 'Total sem desconto', 'moeda'],
+		['grade.desconto', 'Desconto (valor)', 'moeda'],
+		['grade.percentual_desconto', 'Desconto (%)', 'percentual'],
+		['grade.total', 'Total', 'moeda'],
 	] },
 	{ grupo: 'Parcelas', lista: 'parcelas', ajuda: 'Use dentro de uma linha de tabela marcada com "Repetir para cada parcela".', itens: [
 		['parcela.numero', 'Número da parcela', 'inteiro'],
@@ -217,6 +307,7 @@ const GRUPOS = [
 		['os.dias_garantia', 'Dias de garantia', 'inteiro'],
 		['os.nf_entrada', 'Nota fiscal de entrada do produto', 'texto'],
 		['os.pedido_compra', 'Pedido de compra do cliente', 'texto'],
+		['os.lote', 'Lote do produto', 'texto', 'Lote do produto locado atendido na OS.'],
 	] },
 	{ grupo: 'Produto do cliente', tipos: ['ordem_servico'], ajuda: 'Equipamento do cliente atendido na OS (Clientes > Produtos do cliente).', itens: [
 		['equipamento.codigo', 'Código', 'texto'],
@@ -236,6 +327,10 @@ const GRUPOS = [
 		['checklist.codigo', 'Código do check-list', 'texto'],
 		['checklist.descricao', 'Check-list', 'texto'],
 		['checklist.itens', 'Itens marcados', 'texto', 'Itens do check-list marcados na OS, separados por vírgula.'],
+	] },
+	{ grupo: 'Itens do check-list', tipos: ['ordem_servico'], lista: 'checklist_itens', ajuda: 'Um item marcado por linha, dentro do check-list: use numa linha marcada com "Repetir para cada item do check-list", dentro do grupo de linhas que repete o check-list.', itens: [
+		['checklist_item.codigo', 'Código do item', 'texto'],
+		['checklist_item.descricao', 'Item', 'texto'],
 	] },
 	{ grupo: 'Contrato', tipos: ['contrato_venda'], itens: [
 		['contrato.inicio_vigencia', 'Início da vigência', 'data'],
@@ -413,4 +508,4 @@ function blocos(tipo) {
 	return BLOCOS.filter((b) => !b.tipos || b.tipos.includes(tipo)).map(({ tipos: _t, nomes, ...b }) => ({ ...b, nome: (nomes && nomes[tipo]) || b.nome }));
 }
 
-module.exports = { TIPOS, LISTAS, GRUPOS, variaveis, grupos, blocos, listas };
+module.exports = { TIPOS, LISTAS, GRUPOS, variaveis, grupos, blocos, listas, linhasDaLista };

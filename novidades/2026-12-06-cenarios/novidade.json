@@ -1,0 +1,9 @@
+{
+  "titulo": "Cenários no SAX Web",
+  "descricao": "Os cenários do financeiro chegaram ao SAX Web. Monte a previsão de receitas e despesas de cada mês por conta do plano financeiro, por empresa, ano e centro de custo (ou projeto), e veja na hora a soma das contas sintéticas e o resultado previsto do mês e do ano. Clique com o botão direito num valor para replicar para os meses seguintes ou repetir no ano, duplique um cenário para o ano seguinte com os mesmos valores, marque o teto de gastos e exporte a lista ou a previsão em planilha. Na listagem, a prévia mostra o resultado de cada mês e as maiores receitas e despesas.\nOnde fica: Financeiro > Cenários.",
+  "modulo": 3,
+  "data_inicio": "2026-12-06",
+  "data_fim": "2027-01-05",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-cenarios/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

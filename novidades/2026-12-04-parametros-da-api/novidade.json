@@ -1,0 +1,9 @@
+{
+  "titulo": "Parâmetros da API no SAX Web",
+  "descricao": "Agora os tokens de acesso à API SAX são cadastrados pelo SAX Web. Em cada parâmetro você gera e copia o token, marca o que ele pode consultar e alterar em cada recurso (com atalhos como Só consulta), limita empresas, marcas, fornecedores, setores e centros de custo, configura a fila de integração e o faturamento automático dos pedidos de compra por empresa. A senha do Basic Auth não fica mais visível e o token aparece mascarado na lista.\nOnde fica: Parâmetros > Parâmetros da API.",
+  "modulo": 11,
+  "data_inicio": "2026-12-04",
+  "data_fim": "2027-01-03",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-parametros-da-api/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

@@ -38,7 +38,7 @@ jest.mock('../../utils/banco_empresa', () => ({
 }));
 // Vendedores e comissão do pedido (decisão 12): têm teste próprio (pedido_vendedores.test.js)
 jest.mock('../../services/vendas/comissao_motor/pedido_vendedores', () => ({
-	gravarVendedores: jest.fn(async () => ({ criados: 0, trocado: null })), calcularComissao: jest.fn(async () => ({ calculada: false, avisos: [] })),
+	gravarVendedores: jest.fn(async () => ({ criados: 0, trocado: null })), calcularComissao: jest.fn(async () => ({ calculada: false, avisos: [] })), avisoComissao: jest.fn(async () => ''),
 }));
 jest.mock('../../utils/auditoria', () => ({ registrar: jest.fn(async () => {}) }));
 jest.mock('../../controllers/vendas/pedido_venda_parametros', () => ({

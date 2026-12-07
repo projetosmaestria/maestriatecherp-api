@@ -1,0 +1,9 @@
+{
+  "titulo": "Faturar o pedido de venda pelo SAX Web",
+  "descricao": "Agora o pedido aprovado (ou faturado em parte) é faturado direto na tela de pedidos: escolha a transação, a série, o setor e o plano financeiro, informe quanto de cada item faturar (dá para faturar em parte) e a nota de saída é gerada com o estoque, os impostos, os títulos a receber e as comissões. Cliente bloqueado para venda mostra os motivos, e quem tem a permissão Liberar venda (017.21) pode liberar e faturar. Depois de gravar, transmita a nota na hora ou pelo Gerenciador de faturamentos. Permissão: Faturar (019.16).\nOnde fica: Vendas > Pedidos > botão ▾ do pedido > Faturar (também na prévia e no pedido aberto).",
+  "modulo": 1,
+  "data_inicio": "2026-12-05",
+  "data_fim": "2027-01-04",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-pedidos-de-venda/",
+  "imagens": ["1.jpg", "2.jpg", "3.jpg"]
+}

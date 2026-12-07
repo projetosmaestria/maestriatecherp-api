@@ -95,7 +95,13 @@ async function exemplos(tipo) {
 	const saida = {};
 	for (const v of Object.values(vars)) {
 		if (v.tipo === 'imagem' || v.tipo === 'pagina') continue;
-		const escopo = v.lista ? { [catalogo.LISTAS[v.lista].escopo]: (dados[v.lista] || [])[0] || {} } : {};
+		let escopo = {};
+		if (v.lista) {
+			const l = catalogo.LISTAS[v.lista];
+			// Lista filha (itens do check-list): a primeira linha da primeira linha do pai
+			const pai = l.pai ? { [catalogo.LISTAS[l.pai].escopo]: catalogo.linhasDaLista(l.pai, dados)[0] || {} } : {};
+			escopo = { [l.escopo]: catalogo.linhasDaLista(v.lista, dados, pai)[0] || {} };
+		}
 		const [grupo, campo] = v.fonte.split('.');
 		const base = escopo[grupo] || dados[grupo] || {};
 		saida[v.chave] = formatar(base[campo], v.tipo);

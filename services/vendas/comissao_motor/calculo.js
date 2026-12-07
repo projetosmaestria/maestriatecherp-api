@@ -99,10 +99,22 @@ function calcularItens(nota, opcoes) {
 		{ tipo: 'P', lista: pularProdutos ? [] : nota.produtos, chave: (i) => i.produto, sufixo: 'prod' },
 		{ tipo: 'S', lista: nota.servicos, chave: (i) => i.servico, sufixo: 'serv' },
 	];
+	// Nota com vários pedidos (faturamento de saída, etapa 3): o item com `vendedores` (os do pedido de origem) comissiona
+	// só esses; a divisão da venda compartilhada conta os comissionados do item. Sem a lista (ou sem nenhum deles na nota),
+	// vale para todos os comissionados da nota, como sempre.
+	const doItem = (it) => {
+		if (!Array.isArray(it.vendedores) || !it.vendedores.length) return null;
+		const lista = comissionados.filter((v) => it.vendedores.includes(n(v.vendedor)));
+		return lista.length ? lista : null;
+	};
 	for (const vend of comissionados) { // D2: só comissionados, nos produtos e nos serviços
 		if (filtro && n(vend.vendedor) !== n(filtro)) continue;
 		for (const g of grupos) {
 			for (const it of g.lista) {
+				const doPedido = doItem(it);
+				if (doPedido && !doPedido.includes(vend)) continue;
+				const qtdeItem = doPedido ? doPedido.length : qtde;
+				const indicacaoItem = doPedido ? qtdeItem > 1 && doPedido.some((v) => t(v.tipo) === 'I') : indicacao;
 				const valorBrutoItem = n(it.unitario) * n(it.quantidade);
 				const valorItem = bruto ? valorBrutoItem : valorBrutoItem - n(it.desconto);
 				const liquido = valorBrutoItem - n(it.desconto);
@@ -124,7 +136,7 @@ function calcularItens(nota, opcoes) {
 							transacao: regraDaOrigem ? n(nota.origem.transacao) : n(cab.transacao), filialTransacao: regraDaOrigem ? n(nota.origem.filial) : n(cab.filial), serie: n(cab.serie), formaPgto: n(cab.forma_pagamento), tipoRecebimento: parte.tipo_recebimento,
 							porParcela, vendedor: n(vend.vendedor), tabela: g.tipo === 'P' ? n(it.tabela) : 0,
 							rentV: rent.valor, rentP: rent.percentual, descV, descP, descVUnit: n(it.desconto), descPUnit,
-							icmsV: n(cab.valor_icms), icmsP, prazo: n(cab.prazo_medio), compart: qtde > 1 ? 'C' : 'G', indicacao,
+							icmsV: n(cab.valor_icms), icmsP, prazo: n(cab.prazo_medio), compart: qtdeItem > 1 ? 'C' : 'G', indicacao: indicacaoItem,
 						};
 						regra = regras.escolher(catalogo, ctx);
 						if (!regra && ctx.compart === 'C') regra = regras.escolher(catalogo, { ...ctx, compart: 'G' });
@@ -140,7 +152,7 @@ function calcularItens(nota, opcoes) {
 						incidencia: regra ? n(regra.INCIDENCIA) : 100,
 					});
 					if (regra && t(regra.DESCONTAR_ICMS_BASE_CALCULO) === 'S') base -= icmsDoItem(g.tipo, liquido);
-					if (!regra || t(regra.BASE_COMPART) === 'D') base /= qtde;
+					if (!regra || t(regra.BASE_COMPART) === 'D') base /= qtdeItem;
 					base *= parte.parte;
 					const valor = (base * pct) / 100;
 					// N4: crédito ao cliente só quando o vendedor tem cliente vinculado; sem ele, vale como comissão (D19)

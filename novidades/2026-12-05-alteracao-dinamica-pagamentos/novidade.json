@@ -1,0 +1,9 @@
+{
+  "titulo": "Alteração dinâmica dos pagamentos",
+  "descricao": "Agora dá para trocar de uma vez o tipo de pagamento, o plano financeiro, o centro de custo, o projeto ou o vencimento (data fixa ou adiando/adiantando em dias) de vários títulos a pagar em aberto. Antes de gravar, a prévia mostra título a título o que será alterado e o que fica de fora (pagos, agrupados, em remessa de pagamento, com rateio ou gerados por faturamento sem a permissão). Títulos na alçada podem ter plano, centro e projeto trocados, com aviso de que a aprovação será reaberta. Tudo fica no histórico de cada título.\nOnde fica: Financeiro > Pagamentos > Alterar (com os títulos marcados ou filtrados) ou Financeiro > Alteração dinâmica.",
+  "modulo": 3,
+  "data_inicio": "2026-12-05",
+  "data_fim": "2027-01-04",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-pagamentos/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

@@ -3,6 +3,7 @@ const { b, T, ErroCobranca, texto, digitos, n, sn, agoraTexto, data, semTabela, 
 const cofre = require('./cofre');
 const bancos = require('./bancos');
 const certificado = require('../../fiscal/dfe/certificado');
+const certificadoPem = require('./certificado_pem');
 
 /*
  * Convênio de cobrança registrada (cobranca_convenio, um por tipo de recebimento) + os campos do desktop que valem
@@ -15,13 +16,15 @@ const certificado = require('../../fiscal/dfe/certificado');
  * Ativar o convênio marca tip_rece.COBRANCA_SAXWEB = 'S' (o desktop deixa de gerar boleto novo, remessa e registro por
  * API desse tipo); desativar volta para 'N'.
  * Credenciais e certificado ficam cifrados (cofre.js) e nunca voltam para a tela: ela recebe titular, documento e validade.
- * Cada banco diz como autentica (capacidades.credenciais): "certificado" (Sicoob: client_id + certificado A1) ou
- * "usuario_senha" (Cresol: usuário e senha do cooperado; ao ligar sem informar, copia os do SAX desktop do tipo).
+ * Cada banco diz como autentica (capacidades.credenciais): "certificado" (Sicoob: client_id + certificado A1),
+ * "usuario_senha" (Cresol: usuário e senha do cooperado; ao ligar sem informar, copia os do SAX desktop do tipo) ou
+ * "cliente_secreto" (Itaú e Inter: client_id + client_secret + certificado do banco em .crt + .key; ao ligar sem
+ * informar, copia os que o SAX desktop guarda no tipo de recebimento, quando o certificado está gravado em texto).
  */
 
 const SELECT = () => `SELECT c.*, t.CODIGO AS TIPO_CODIGO, TRIM(t.NOME) AS TIPO_NOME, t.FILIAL AS TIPO_FILIAL, IFNULL(t.CONTA, 0) AS TIPO_CONTA,
 	IFNULL(t.QUEM_NOSSONUM, 'C') AS QUEM_NOSSONUM, IFNULL(t.SEQ_REMESSA, 1) AS SEQ_REMESSA, IFNULL(t.BAIXAR_DEVOLVER, 'N') AS BAIXAR_DEVOLVER, IFNULL(t.DIAS_BAIXA_DEVOLUCAO, 0) AS DIAS_BAIXA_DEVOLUCAO, IFNULL(t.PROX_NOSSO_NUM, 1) AS PROX_NOSSO_NUM, IFNULL(t.ULT_NOSSO_NUM, 0) AS ULT_NOSSO_NUM,
-	TRIM(IFNULL(t.CEDENTE, '')) AS CEDENTE, IFNULL(t.COBRANCA, 'N') AS TIPO_COBRANCA, IFNULL(t.COBRANCA_SAXWEB, 'N') AS COBRANCA_SAXWEB,
+	TRIM(IFNULL(t.CEDENTE, '')) AS CEDENTE, TRIM(IFNULL(t.CODIGOCARTEIRA, '')) AS CARTEIRA, IFNULL(t.COBRANCA, 'N') AS TIPO_COBRANCA, IFNULL(t.COBRANCA_SAXWEB, 'N') AS COBRANCA_SAXWEB,
 	IFNULL(t.ATIVO, 'S') AS TIPO_ATIVO, TRIM(IFNULL(m.NOME, '')) AS CONTA_NOME, TRIM(IFNULL(m.BANCO, '')) AS CONTA_BANCO,
 	TRIM(IFNULL(m.AGENCIA, '')) AS CONTA_AGENCIA, TRIM(IFNULL(m.CONTA, '')) AS CONTA_NUMERO, IFNULL(m.FILIAL, 0) AS CONTA_FILIAL
 	FROM ${T.tipo()} t LEFT JOIN ${T.convenio()} c ON c.TIPO_RECEBIMENTO_ID = t.CODIGO LEFT JOIN ${T.conta()} m ON m.CODIGO = t.CONTA`;
@@ -57,7 +60,7 @@ function montar(l) {
 		ativo: sn(l.ATIVO) === 'S' && sn(l.COBRANCA_SAXWEB) === 'S',
 		quem_nosso_numero: texto(l.QUEM_NOSSONUM) === 'B' ? 'B' : 'C', proximo_nosso_numero: n(l.PROX_NOSSO_NUM) || 1, ultimo_nosso_numero: n(l.ULT_NOSSO_NUM),
 		conta: { codigo: n(l.TIPO_CONTA), nome: l.CONTA_NOME, banco: l.CONTA_BANCO, agencia: l.CONTA_AGENCIA, numero: l.CONTA_NUMERO },
-		cedente: texto(l.CEDENTE),
+		cedente: texto(l.CEDENTE), carteira: texto(l.CARTEIRA), chave_pix: texto(l.CHAVE_PIX),
 		webhook: { chave: texto(l.WEBHOOK_CHAVE), id: texto(l.WEBHOOK_ID), situacao: texto(l.WEBHOOK_SITUACAO) },
 		conferido_ate: data(l.CONFERIDO_ATE), ultima_conferencia: l.ULTIMA_CONFERENCIA || null, ultimo_teste: l.ULTIMO_TESTE || null,
 		ultima_mensagem: texto(l.ULTIMA_MENSAGEM), atualizado_por: n(l.ATUALIZADO_POR) || n(l.CRIADO_POR),
@@ -66,11 +69,14 @@ function montar(l) {
 			client_id: !!l.CLIENT_ID_CIFRADO, certificado_enviado: !!l.CERTIFICADO_CIFRADO,
 			// Usuário e senha da API gravados (bancos com login por usuário e senha, ex.: Cresol); login_desktop vem de ler()
 			login_api: !!(l.USUARIO_API_CIFRADO && l.SENHA_API_CIFRADA), login_desktop: false,
+			// client_secret gravado e certificado em .crt + .key (Itaú e Inter); desktop_disponivel vem de ler()
+			possui_secret: !!l.CLIENT_SECRET_CIFRADO, certificado_pem: !!l.CERTIFICADO_CHAVE_CIFRADA, desktop_disponivel: false,
 			titular: texto(l.CERTIFICADO_TITULAR), documento: texto(l.CERTIFICADO_DOCUMENTO), validade: l.CERTIFICADO_VALIDADE || null,
 		},
 		cifrado: {
 			clientId: l.CLIENT_ID_CIFRADO || null, pfx: l.CERTIFICADO_CIFRADO || null, senha: l.CERTIFICADO_SENHA_CIFRADA || null,
 			usuario: l.USUARIO_API_CIFRADO || null, senhaApi: l.SENHA_API_CIFRADA || null,
+			clientSecret: l.CLIENT_SECRET_CIFRADO || null, chaveCert: l.CERTIFICADO_CHAVE_CIFRADA || null,
 		},
 	};
 }
@@ -80,10 +86,16 @@ async function ler(tipo, t = null, opcoes = {}) {
 	if (!l) throw new ErroCobranca(404, `Tipo de recebimento ${tipo} não encontrado.`);
 	const c = montar(l);
 	c.credenciais.login_desktop = !!(await loginDesktop(c, t));
+	c.credenciais.desktop_disponivel = !!(await credenciaisDesktop(c, t));
 	return c;
 }
 
 const perfilOuNulo = (banco) => { try { return bancos.perfil(banco); } catch (e) { return null; } };
+/** Código do beneficiário sugerido: o do perfil do banco (Itaú: agência + conta + dígito) ou o cedente do desktop. */
+const sugestaoCliente = (banco, c) => {
+	const p = perfilOuNulo(digitos(banco).slice(0, 3));
+	return p && p.sugerirNumeroCliente ? p.sugerirNumeroCliente(c.conta) : digitos(c.cedente).replace(/^0+/, '');
+};
 const credenciaisDo = (perfil) => (perfil && perfil.capacidades && perfil.capacidades.credenciais) || 'certificado';
 
 /**
@@ -97,6 +109,31 @@ async function loginDesktop(c, t = null) {
 		const [l] = await b.consultar(`SELECT TRIM(IFNULL(${perfil.loginDesktop.usuario}, '')) AS usuario, TRIM(IFNULL(${perfil.loginDesktop.senha}, '')) AS senha
 			FROM ${T.tipo()} WHERE CODIGO = :tipo`, { tipo: c.tipo }, t);
 		return l && l.usuario && l.senha ? { usuario: l.usuario, senha: l.senha } : null;
+	} catch (e) {
+		if (semColuna(e)) return null;
+		throw e;
+	}
+}
+
+/**
+ * Credenciais da API que o SAX desktop guarda no tipo de recebimento (Itaú: CLIENT_ID_ITAU, CLIENT_SECRET_ITAU,
+ * CERTIFICADO_CRT_ITAU, CERTIFICADO_KEY_ITAU e CHAVE_PIX_ITAU; Inter: os mesmos com _INTER, sem chave Pix). O desktop
+ * pode guardar o caminho do arquivo em vez do conteúdo: aí o certificado não é copiado (vem null) e a tela pede os
+ * arquivos. null quando o banco não tem ou faltam o client_id e o client_secret.
+ */
+async function credenciaisDesktop(c, t = null) {
+	const perfil = perfilOuNulo(c.banco);
+	const m = perfil && perfil.credenciaisDesktop;
+	if (!m) return null;
+	try {
+		const cols = [['clientId', m.clientId], ['clientSecret', m.clientSecret], ['crt', m.crt], ['key', m.key], ['chavePix', m.chavePix]].filter(([, col]) => col);
+		const [l] = await b.consultar(`SELECT ${cols.map(([k, col]) => `TRIM(IFNULL(${col}, '')) AS \`${k}\``).join(', ')} FROM ${T.tipo()} WHERE CODIGO = :tipo`, { tipo: c.tipo }, t);
+		if (!l || !l.clientId || !l.clientSecret) return null;
+		let cert = null;
+		if (certificadoPem.ehPem(l.crt || '') && certificadoPem.ehPem(l.key || '')) {
+			try { cert = certificadoPem.abrir(l.crt, l.key); } catch (e) { cert = null; }
+		}
+		return { clientId: l.clientId, clientSecret: l.clientSecret, chavePix: texto(l.chavePix), cert };
 	} catch (e) {
 		if (semColuna(e)) return null;
 		throw e;
@@ -143,7 +180,8 @@ function paraTela(c, { cnpj = '' } = {}) {
 		webhook: { ...c.webhook, url: urlWebhook(c, cnpj) },
 		credenciais: { ...c.credenciais, dias_para_vencer: validade ? certificado.diasParaVencer(validade) : null },
 		sugestoes: {
-			numero_cliente: digitos(c.cedente).replace(/^0+/, ''),
+			numero_cliente: perfilOuNulo(c.banco) && perfilOuNulo(c.banco).sugerirNumeroCliente
+				? perfilOuNulo(c.banco).sugerirNumeroCliente(c.conta) : digitos(c.cedente).replace(/^0+/, ''),
 			conta_corrente: digitos(c.conta.numero).replace(/^0+/, ''),
 			agencia: digitos(c.conta.agencia),
 		},
@@ -157,12 +195,14 @@ const ROTULOS = {
 	registro: 'Registro no banco', registrar_a_partir_de: 'Registrar títulos lançados a partir de', pix: 'Pix no boleto', enviar_pdf: 'PDF do banco',
 	quem_nosso_numero: 'Quem gera o nosso número', seq_remessa: 'Próximo número de remessa', canal: 'Canal', layout_arquivo: 'Versão do layout (arquivo)', layout_lote: 'Versão do layout (lote)', arquivo_teste: 'Remessa de teste', proximo_nosso_numero: 'Próximo nosso número', ativo: 'Cobrança pelo SAX Web',
 	certificado_origem: 'Certificado', client_id: 'Client ID', certificado: 'Certificado digital', login_api: 'Usuário e senha da API',
+	client_secret: 'Client secret', chave_pix: 'Chave Pix do boleto',
 };
 
 /**
  * Grava a configuração (422 com todos os problemas). dados: { banco, ambiente, numero_cliente, modalidade, conta_corrente,
  * registro, registrar_a_partir_de, pix, enviar_pdf, quem_nosso_numero, proximo_nosso_numero, certificado_origem,
- * client_id (só quando trocar), certificado: { arquivo (base64 do .pfx), senha } (só quando trocar), ativo }.
+ * client_id (só quando trocar), certificado: { arquivo (base64 do .pfx), senha } ou { crt, key } (só quando trocar),
+ * client_secret (só quando trocar; Itaú e Inter), chave_pix (Itaú), ativo }.
  * Devolve { antes, depois } para a auditoria.
  */
 async function salvar(tipo, dados, usuario) {
@@ -180,7 +220,7 @@ async function salvar(tipo, dados, usuario) {
 			layout_lote: digitos(v('layout_lote', atual.layout_lote)).slice(0, 3),
 			arquivo_teste: sn(v('arquivo_teste', atual.arquivo_teste)),
 			seq_remessa: n(v('seq_remessa', atual.seq_remessa)) || atual.seq_remessa,
-			numero_cliente: digitos(v('numero_cliente', atual.numero_cliente || digitos(atual.cedente).replace(/^0+/, ''))),
+			numero_cliente: digitos(v('numero_cliente', atual.numero_cliente || sugestaoCliente(v('banco', atual.banco), atual))),
 			modalidade: n(v('modalidade', atual.modalidade)) || 1,
 			conta_corrente: digitos(v('conta_corrente', atual.conta_corrente || digitos(atual.conta.numero).replace(/^0+/, ''))),
 			registro: v('registro', atual.registro) === 'M' ? 'M' : 'A',
@@ -202,13 +242,24 @@ async function salvar(tipo, dados, usuario) {
 		// Banco que não gera o nosso número pela API (Cresol): o SAX Web gera, como o desktop
 		if (perfil && perfil.capacidades && perfil.capacidades.nossoNumeroBanco === false) novo.quem_nosso_numero = 'C';
 		const porLogin = !cnab && credenciaisDo(perfil) === 'usuario_senha';
+		const porSecreto = !cnab && credenciaisDo(perfil) === 'cliente_secreto';
+		// Itaú e Inter emitem o próprio certificado: o e-CNPJ da empresa (MD-e) não serve
+		if (porSecreto) novo.certificado_origem = 'P';
+		novo.chave_pix = porSecreto && perfil.capacidades && perfil.capacidades.chavePix ? texto(v('chave_pix', atual.chave_pix)).slice(0, 77) : atual.chave_pix;
 		// No CNAB o SAX Web gera o nosso número (o boleto é impresso pela empresa antes de ir ao banco)
 		if (cnab) novo.quem_nosso_numero = 'C';
 		// O banco recusa remessa com número menor ou igual ao último processado: o próximo número só avança
 		if (novo.seq_remessa < atual.seq_remessa) erros.push(`O próximo número de remessa não pode voltar (hoje é ${atual.seq_remessa}).`);
 		if (atual.conta.codigo === 0) erros.push('O tipo de recebimento não tem conta movimento: informe a conta do banco no tipo de recebimento.');
 		else if (perfil && digitos(atual.conta.banco).slice(0, 3) !== perfil.codigo) erros.push(`A conta do tipo de recebimento (${atual.conta.nome}) não é do ${perfil.nome} (${perfil.codigo}).`);
-		if (!novo.numero_cliente) erros.push('Informe o código do beneficiário no banco.');
+		if (porSecreto && l.CLIENT_SECRET_CIFRADO === undefined) erros.push(`A cobrança do ${perfil.nome} ainda não foi instalada no banco desta empresa (script_cobranca_itau_inter.sql). Fale com o suporte da Xkey.`);
+		// Banco que não usa código do beneficiário na API (Inter: a conta vai no cabeçalho x-conta-corrente)
+		const exigeCliente = !(perfil && perfil.capacidades && perfil.capacidades.numeroCliente === false);
+		if (exigeCliente && !novo.numero_cliente) erros.push(`Informe ${perfil && perfil.rotuloNumeroCliente ? perfil.rotuloNumeroCliente : 'o código do beneficiário no banco'}.`);
+		else if (perfil && perfil.conferirNumeroCliente && novo.numero_cliente) {
+			const problema = perfil.conferirNumeroCliente(novo.numero_cliente);
+			if (problema) erros.push(problema);
+		}
 		if (!novo.conta_corrente) erros.push('Informe a conta corrente do contrato.');
 		if (novo.quem_nosso_numero === 'C') {
 			if (!(novo.proximo_nosso_numero > 0)) erros.push('Informe o próximo nosso número.');
@@ -222,7 +273,8 @@ async function salvar(tipo, dados, usuario) {
 			}
 		}
 		// Credenciais novas
-		const clientId = !porLogin && dados.client_id !== undefined ? texto(dados.client_id) : null;
+		let clientId = !porLogin && dados.client_id !== undefined ? texto(dados.client_id) : null;
+		let clientSecret = porSecreto && dados.client_secret !== undefined ? String(dados.client_secret || '').trim() : null;
 		let usuarioApi = porLogin && dados.usuario_api !== undefined ? texto(dados.usuario_api) : '';
 		let senhaApi = porLogin && dados.senha_api !== undefined ? String(dados.senha_api || '') : '';
 		if (porLogin && (usuarioApi || senhaApi) && !(usuarioApi && senhaApi)) erros.push('Informe o usuário e a senha da API juntos.');
@@ -232,7 +284,14 @@ async function salvar(tipo, dados, usuario) {
 			if (desk) { usuarioApi = desk.usuario; senhaApi = desk.senha; } else erros.push(`Informe o usuário e a senha da API do ${perfil.nome}.`);
 		}
 		let cert = null;
-		if (!porLogin && dados.certificado && dados.certificado.arquivo) {
+		if (porSecreto && dados.certificado && (dados.certificado.crt || dados.certificado.key)) {
+			try {
+				const aberto = certificadoPem.abrir(dados.certificado.crt, dados.certificado.key);
+				cert = { aberto, pem: true };
+			} catch (e) {
+				erros.push(e.message);
+			}
+		} else if (!porLogin && dados.certificado && dados.certificado.arquivo) {
 			try {
 				const aberto = certificado.abrir(Buffer.from(String(dados.certificado.arquivo), 'base64'), dados.certificado.senha || '');
 				const problemas = certificado.conferir(aberto, '');
@@ -242,15 +301,33 @@ async function salvar(tipo, dados, usuario) {
 				erros.push(e.message);
 			}
 		}
+		// Ligar sem as credenciais gravadas: usa as do SAX desktop do tipo de recebimento (Itaú e Inter)
+		if (porSecreto && novo.ativo === 'S') {
+			const faltaId = !clientId && !atual.credenciais.client_id;
+			const faltaSecreto = !clientSecret && !atual.credenciais.possui_secret;
+			const faltaCert = !cert && !atual.credenciais.certificado_pem;
+			if (faltaId || faltaSecreto || faltaCert) {
+				const desk = await credenciaisDesktop({ ...atual, banco: novo.banco }, t);
+				if (desk) {
+					if (faltaId) clientId = desk.clientId;
+					if (faltaSecreto) clientSecret = desk.clientSecret;
+					if (faltaCert && desk.cert) cert = { aberto: desk.cert, pem: true };
+					if (!novo.chave_pix && desk.chavePix && perfil.capacidades && perfil.capacidades.chavePix) novo.chave_pix = desk.chavePix.slice(0, 77);
+				}
+			}
+			if (clientSecret === '' || (!clientSecret && !atual.credenciais.possui_secret)) erros.push(`Informe o client_secret da aplicação criada no portal do ${perfil.nome}.`);
+			if (!cert && !atual.credenciais.certificado_pem) erros.push(`Envie o certificado (.crt) e a chave (.key) que o ${perfil.nome} entregou para a aplicação.`);
+			if (novo.pix === 'S' && perfil.capacidades && perfil.capacidades.chavePix && !novo.chave_pix) erros.push(`Informe a chave Pix da conta do ${perfil.nome} para o QR Code do boleto (ou desligue o Pix no boleto).`);
+		}
 		if (novo.ativo === 'S' && !cnab && !porLogin) {
 			if (clientId === '' || (!clientId && !atual.credenciais.client_id)) erros.push('Informe o client_id do aplicativo criado no portal do banco.');
-			if (novo.certificado_origem === 'P' && !cert && !atual.credenciais.certificado_enviado) erros.push('Envie o certificado digital A1 (.pfx) do beneficiário.');
+			if (!porSecreto && novo.certificado_origem === 'P' && !cert && !atual.credenciais.certificado_enviado) erros.push('Envie o certificado digital A1 (.pfx) do beneficiário.');
 			if (novo.certificado_origem === 'D') {
 				try { await certificadoDoDfe(atual.filial); } catch (e) { erros.push(e.message); }
 			}
 		}
 		if (novo.ativo === 'S' && novo.registro === 'A' && !novo.registrar_a_partir_de) novo.registrar_a_partir_de = b.agora().data;
-		if ((clientId || cert || usuarioApi) && !cofre.disponivel()) erros.push(cofre.SEM_CHAVE);
+		if ((clientId || clientSecret || cert || usuarioApi) && !cofre.disponivel()) erros.push(cofre.SEM_CHAVE);
 		if (erros.length) throw new ErroCobranca(422, erros.join(' '), { erros });
 
 		const agora = agoraTexto();
@@ -259,16 +336,25 @@ async function salvar(tipo, dados, usuario) {
 			CONTA_CORRENTE: novo.conta_corrente, REGISTRO: novo.registro, REGISTRAR_A_PARTIR_DE: novo.registrar_a_partir_de || null, PIX: novo.pix,
 			ENVIAR_PDF: novo.enviar_pdf, CERTIFICADO_ORIGEM: novo.certificado_origem, ATIVO: novo.ativo, ATUALIZADO_EM: agora, ATUALIZADO_POR: n(usuario),
 		};
+		if (porSecreto) campos.CHAVE_PIX = novo.chave_pix || '';
 		if (clientId) campos.CLIENT_ID_CIFRADO = cofre.cifrar('CLIENT_ID', atual.tipo, clientId);
+		if (clientSecret) campos.CLIENT_SECRET_CIFRADO = cofre.cifrar('CLIENT_SECRET', atual.tipo, clientSecret);
 		if (usuarioApi && senhaApi) {
 			campos.USUARIO_API_CIFRADO = cofre.cifrar('USUARIO_API', atual.tipo, usuarioApi);
 			campos.SENHA_API_CIFRADA = cofre.cifrar('SENHA_API', atual.tipo, senhaApi);
 		}
-		if (cert) {
+		if (cert && cert.pem) {
+			// .crt em CERTIFICADO_CIFRADO e .key em CERTIFICADO_CHAVE_CIFRADA (sem senha)
+			Object.assign(campos, {
+				CERTIFICADO_CIFRADO: cofre.cifrar('CERTIFICADO', atual.tipo, cert.aberto.certPem), CERTIFICADO_CHAVE_CIFRADA: cofre.cifrar('CHAVE_CERTIFICADO', atual.tipo, cert.aberto.chavePem),
+				CERTIFICADO_SENHA_CIFRADA: null, CERTIFICADO_TITULAR: texto(cert.aberto.titular).slice(0, 150), CERTIFICADO_DOCUMENTO: digitos(cert.aberto.cnpj).slice(0, 14),
+				CERTIFICADO_VALIDADE: agoraTexto(new Date(cert.aberto.validade)),
+			});
+		} else if (cert) {
 			Object.assign(campos, {
 				CERTIFICADO_CIFRADO: cofre.cifrar('CERTIFICADO', atual.tipo, cert.arquivo), CERTIFICADO_SENHA_CIFRADA: cofre.cifrar('SENHA', atual.tipo, cert.senha) || null,
 				CERTIFICADO_TITULAR: texto(cert.aberto.titular).slice(0, 150), CERTIFICADO_DOCUMENTO: digitos(cert.aberto.cnpj).slice(0, 14),
-				CERTIFICADO_VALIDADE: agoraTexto(new Date(cert.aberto.validade)),
+				CERTIFICADO_VALIDADE: agoraTexto(new Date(cert.aberto.validade)), CERTIFICADO_CHAVE_CIFRADA: null,
 			});
 		}
 		if (!atual.webhook.chave) campos.WEBHOOK_CHAVE = crypto.randomBytes(24).toString('hex');
@@ -323,12 +409,24 @@ const abertos = new Map();
 async function cliente(c) {
 	const perfil = bancos.perfil(c.banco);
 	if (!perfil.criarCliente) throw new ErroCobranca(422, `O ${perfil.nome} não tem registro por API no SAX Web.`);
-	const base = { chave: `${require('../../../utils/banco_empresa').prefixo()}:${c.id}`, tipo: c.tipo, ambiente: c.ambiente, numeroCliente: c.numero_cliente, modalidade: c.modalidade, contaCorrente: c.conta_corrente };
+	const base = { chave: `${require('../../../utils/banco_empresa').prefixo()}:${c.id}`, tipo: c.tipo, ambiente: c.ambiente, numeroCliente: c.numero_cliente, modalidade: c.modalidade, contaCorrente: c.conta_corrente, diasBaixa: c.dias_baixa, pix: c.pix === 'S' };
 	if (credenciaisDo(perfil) === 'usuario_senha') {
 		if (!c.cifrado.usuario || !c.cifrado.senhaApi) throw new ErroCobranca(422, `Informe o usuário e a senha da API do ${perfil.nome} no convênio.`);
 		return { perfil, api: perfil.criarCliente({ ...base, usuario: cofre.decifrar('USUARIO_API', c.tipo, c.cifrado.usuario), senha: cofre.decifrar('SENHA_API', c.tipo, c.cifrado.senhaApi) }) };
 	}
 	const clientId = cofre.decifrar('CLIENT_ID', c.tipo, c.cifrado.clientId);
+	if (credenciaisDo(perfil) === 'cliente_secreto') {
+		if (!c.cifrado.clientSecret) throw new ErroCobranca(422, `Informe o client_secret da aplicação do ${perfil.nome} no convênio.`);
+		if (!c.cifrado.pfx || !c.cifrado.chaveCert) throw new ErroCobranca(422, `Envie o certificado (.crt) e a chave (.key) do ${perfil.nome} no convênio.`);
+		return {
+			perfil,
+			api: perfil.criarCliente({
+				...base, clientId, clientSecret: cofre.decifrar('CLIENT_SECRET', c.tipo, c.cifrado.clientSecret),
+				certPem: cofre.decifrar('CERTIFICADO', c.tipo, c.cifrado.pfx), chavePem: cofre.decifrar('CHAVE_CERTIFICADO', c.tipo, c.cifrado.chaveCert),
+				agencia: c.conta.agencia, conta: c.conta.numero, carteira: c.carteira, chavePix: c.chave_pix,
+			}),
+		};
+	}
 	let pem;
 	if (c.certificado_origem === 'D') pem = await certificadoDoDfe(c.filial);
 	else {
@@ -365,4 +463,4 @@ async function porChaveWebhook(chave) {
 	}
 }
 
-module.exports = { loginDesktop, empresa, ler, ativos, ativoDoTipo, salvar, paraTela, cliente, anotar, porChaveWebhook, urlWebhook, certificadoDoDfe, maiorNossoNumeroGravado, ROTULOS, montar };
+module.exports = { loginDesktop, credenciaisDesktop, empresa, ler, ativos, ativoDoTipo, salvar, paraTela, cliente, anotar, porChaveWebhook, urlWebhook, certificadoDoDfe, maiorNossoNumeroGravado, ROTULOS, montar };

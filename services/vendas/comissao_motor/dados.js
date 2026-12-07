@@ -109,6 +109,42 @@ function creditosDaNota(tx, nota) {
 		WHERE NOTA_ID = :nota AND CONVERT(HISTORICO USING latin1) LIKE '%Regra Comiss%' ORDER BY CODIGO`, { nota }, tx);
 }
 
+/**
+ * Nota com vários pedidos (faturamento de saída, etapa 3, decisão 5 de 06/12/2026): cada item da nota recebe os
+ * vendedores do pedido de onde veio (`vendedores`), para a comissão de cada item seguir o vendedor do pedido de origem.
+ * O item é achado nos vínculos da nota (itens_ped_fatur) pelo produto/serviço, primeiro com a mesma quantidade e depois
+ * pelo código; sem vínculo (nota de um pedido só, nota manual, ou item que não se acha), o item fica sem a lista e vale
+ * para todos os vendedores da nota, como antes. Altera as listas recebidas.
+ */
+async function vendedoresDosItens(tx, nota, produtos, servicos) {
+	const pedidos = await b.consultar(`SELECT DISTINCT PEDIDO AS pedido FROM ${b.PRI()}.pedidos_nf WHERE NF = :nota AND COMP_VEND = 'V'`, { nota }, tx).catch(() => []);
+	const codigos = pedidos.map((x) => n(x.pedido)).filter(Boolean);
+	if (codigos.length < 2) return;
+	const [vinculos, vend, cab] = await Promise.all([
+		b.consultar(`SELECT I.PEDIDO AS pedido, I.PROD_SERV AS tipo, I.QTDE_MOV AS quantidade, IF(I.PROD_SERV = 'S', S.SERVICO, P.PRODUTO) AS chave
+			FROM ${b.PRI()}.itens_ped_fatur I
+			LEFT JOIN ${b.PRI()}.pro_orca P ON I.PROD_SERV <> 'S' AND P.ORCAMENTO = I.PEDIDO AND P.SEQUENCIA = I.SEQUENCIA
+			LEFT JOIN ${b.PRI()}.ser_orca S ON I.PROD_SERV = 'S' AND S.ORCAMENTO = I.PEDIDO AND S.SEQUENCIA = I.SEQUENCIA
+			WHERE I.FATUR = :nota AND I.COMP_VEND = 'V' ORDER BY I.CODIGO`, { nota }, tx),
+		b.consultar(`SELECT ORCAMENTO AS pedido, VENDEDOR AS vendedor FROM ${b.PRI()}.vend_orca WHERE ORCAMENTO IN (:codigos) ORDER BY ORCAMENTO, SEQ`, { codigos }, tx).catch(() => []),
+		b.consultar(`SELECT CODIGO AS pedido, VENDEDOR AS vendedor FROM ${b.PRI()}.cad_orca WHERE CODIGO IN (:codigos)`, { codigos }, tx),
+	]);
+	const doPedido = new Map(codigos.map((c) => [c, []]));
+	for (const v of vend) if (n(v.vendedor) && doPedido.has(n(v.pedido))) doPedido.get(n(v.pedido)).push(n(v.vendedor));
+	for (const c of cab) if (doPedido.has(n(c.pedido)) && !doPedido.get(n(c.pedido)).length && n(c.vendedor)) doPedido.get(n(c.pedido)).push(n(c.vendedor));
+	const usados = new Set();
+	const achar = (tipo, it, chave) => {
+		const livres = vinculos.map((v, i) => ({ v, i })).filter(({ v, i }) => !usados.has(i) && String(v.tipo || 'P').toUpperCase() === tipo && n(v.chave) === n(chave));
+		const escolhido = livres.find(({ v }) => Math.abs(n(v.quantidade) - n(it.quantidade)) < 1e-6) || livres[0];
+		if (!escolhido) return;
+		usados.add(escolhido.i);
+		const lista = doPedido.get(n(escolhido.v.pedido)) || [];
+		if (lista.length) it.vendedores = [...new Set(lista)];
+	};
+	for (const it of produtos) achar('P', it, it.produto);
+	for (const it of servicos) achar('S', it, it.servico);
+}
+
 /** Tudo o que o cálculo precisa de uma nota (formato descrito em calculo.js). null se a nota não existe. */
 async function carregarNota(tx, ctx, codigo) {
 	const marcas = MARCAS_TRANSACAO.map((c) => (ctx.marcas.has(c) ? `T.${c}` : `'N'`) + ` AS ${c.toLowerCase().replace('comis_', '')}`).join(', ');
@@ -156,6 +192,7 @@ async function carregarNota(tx, ctx, codigo) {
 		parcelas(tx, nota, c.data_emissao, { cheques: ac, repasse }),
 		comissoesGravadas(tx, nota),
 	]);
+	await vendedoresDosItens(tx, nota, produtos, servicos);
 	const codigosProd = [...new Set(produtos.map((p) => n(p.produto)).filter(Boolean))];
 	const fornecedores = codigosProd.length ? await b.consultar(`SELECT PRODUTO AS produto, FORNECEDOR AS fornecedor FROM ${b.PRI()}.for_prod WHERE PRODUTO IN (:lista)`,
 		{ lista: codigosProd }, tx) : [];

@@ -131,11 +131,11 @@ function mesDaLinha(ctx, cab, p) {
  * a base do mês de cada vendedor (banco, sem estas notas, + o que acabou de ser calculado) e devolve a função que dá o
  * total do período de cada comissão (vendedor + nota + parcela) para a segunda passada.
  */
-async function prepararFaixa(ctx, codigos, vendedor) {
+async function prepararFaixa(ctx, codigos, vendedor, tx = null) {
 	const linhas = [];
 	const regeradas = [];
 	for (const codigo of codigos) {
-		const nota = await dados.carregarNota(null, ctx, codigo);
+		const nota = await dados.carregarNota(tx, ctx, codigo);
 		if (situacao(nota, vendedor)) continue;
 		regeradas.push(n(codigo));
 		const res = calculo.calcularNota(nota, { parametros: ctx.parametros, catalogo: ctx.catalogo, vendedor });
@@ -143,7 +143,7 @@ async function prepararFaixa(ctx, codigos, vendedor) {
 	}
 	const vendedores = [...new Set(linhas.map((l) => l.vendedor))];
 	const meses = [...new Set(linhas.map((l) => l.mes).filter(Boolean))];
-	const banco = await dados.basesDoPeriodo(null, ctx, { vendedores, meses, excluirNotas: regeradas });
+	const banco = await dados.basesDoPeriodo(tx, ctx, { vendedores, meses, excluirNotas: regeradas });
 	const total = new Map(banco.map((x) => [`${n(x.vendedor)}|${x.mes}`, n(x.base)]));
 	for (const l of linhas) if (l.mes) total.set(`${l.vendedor}|${l.mes}`, (total.get(`${l.vendedor}|${l.mes}`) || 0) + l.base);
 	const mesPorLinha = new Map(linhas.map((l) => [`${l.nota}|${l.vendedor}|${l.cod_rec}`, l.mes]));
@@ -156,15 +156,19 @@ async function prepararFaixa(ctx, codigos, vendedor) {
 const faixaEmUso = (ctx) => ctx.parametros.COMISSAO_POR_FAIXA_DE_VALOR === 'S'
 	&& ctx.catalogo.regras.some((r) => t(r.COMISSAO_POR_FAIXA_DE_VALOR) === 'S' && (ctx.catalogo.faixas.get(r.CODIGO) || []).length);
 
-/** Gera (ou simula) as comissões das notas. */
-async function gerar({ notas = [], vendedor = 0, simular = false, req = null, aoProgresso = null } = {}) {
+/**
+ * Gera (ou simula) as comissões das notas. Com `transaction` (nota de saída manual, gravada numa transação só), tudo roda
+ * nela e qualquer erro desfaz a nota de quem chamou; com `registrar: false`, o log de usuário fica para quem chamou
+ * gravar depois do commit (registrarLog).
+ */
+async function gerar({ notas = [], vendedor = 0, simular = false, req = null, aoProgresso = null, transaction = null, registrar = true } = {}) {
 	const codigos = [...new Set((notas || []).map(Number).filter((x) => x > 0))];
 	const vend = n(vendedor);
-	const ctx = await dados.contexto(null);
-	const totalPeriodoDa = faixaEmUso(ctx) ? await prepararFaixa(ctx, codigos, vend) : () => () => 0;
+	const ctx = await dados.contexto(transaction);
+	const totalPeriodoDa = faixaEmUso(ctx) ? await prepararFaixa(ctx, codigos, vend, transaction) : () => () => 0;
 	const resultados = [];
 	for (const [i, codigo] of codigos.entries()) {
-		const um = await b.emTransacao(null, async (tx) => {
+		const um = await b.emTransacao(transaction, async (tx) => {
 			if (!simular) await b.consultar(`SELECT CODIGO FROM ${b.PRI()}.cad_nf WHERE CODIGO = :codigo FOR UPDATE`, { codigo }, tx);
 			const nota = await dados.carregarNota(tx, ctx, codigo);
 			const sit = situacao(nota, vend);
@@ -190,10 +194,11 @@ async function gerar({ notas = [], vendedor = 0, simular = false, req = null, ao
 			};
 		}).catch((e) => {
 			// Crédito da regra de comissão já usado numa baixa (credito.excluirDaNota): a transação da nota é desfeita e o lote segue
-			if (e.status !== 409) throw e;
+			// (na transação de quem chamou, o erro sobe e desfaz tudo)
+			if (e.status !== 409 || transaction) throw e;
 			return { nota: codigo, filial: 0, numero: '', cliente: 0, situacao: 'bloqueada', motivo: [MOTIVOS.bloqueada, ...(e.detalhes || [])].join(' '), vendedores: [] };
 		});
-		if (!simular && req && ['gerada', 'cancelada', 'sem_comissao'].includes(um.situacao)) await registrarLog(req, um);
+		if (registrar && !simular && req && ['gerada', 'cancelada', 'sem_comissao'].includes(um.situacao)) await registrarLog(req, um);
 		resultados.push(um);
 		if (aoProgresso) await aoProgresso(i + 1, codigos.length);
 	}

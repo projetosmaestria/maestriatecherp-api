@@ -126,23 +126,25 @@ function resumirComNota(base, nota, limite = 255) {
     return `${prefixo}${sufixo}`;
 }
 
-async function registrar(req, { tabela, entidade, registroId, acao, antes = null, depois = null, rotulos = {}, ignorar = [], descricao = '' }) {
-    try {
-        const alteracoes = diferencas(antes, depois, { rotulos, ignorar });
-        // Alteração sem nenhum campo diferente não gera log
-        if (acao === 'A' && alteracoes.length === 0) return;
+/** Linhas de log_alteracao e da tabela `log` de uma ação (null quando não há o que registrar). */
+function montarLinhas(req, { tabela, entidade, registroId, acao, antes = null, depois = null, rotulos = {}, ignorar = [], descricao = '' }, usuario) {
+    const alteracoes = diferencas(antes, depois, { rotulos, ignorar });
+    // Alteração sem nenhum campo diferente não gera log
+    if (acao === 'A' && alteracoes.length === 0) return null;
 
-        const codigo = String(helper.verificarDecodificarPk(registroId));
-        const usuario = await usuarioDaAuditoria(req);
-        const apelido = usuario.apelido;
-        const nota = notaDeImpersonacao(req, usuario);
-        const ip = ipDaRequisicao(req);
-        const { data, hora } = agora();
-        const nome = descricao ? ` (${descricao})` : '';
-        const campos = acao === 'A' ? `: ${alteracoes.map((c) => c.rotulo).join(', ')}` : '';
-        const resumo = resumirComNota(`${entidade} ${codigo}${nome} ${NOMES_ACAO[acao]}${campos}`, nota, 255);
+    const codigo = String(helper.verificarDecodificarPk(registroId));
+    const apelido = usuario.apelido;
+    const nota = notaDeImpersonacao(req, usuario);
+    const ip = ipDaRequisicao(req);
+    const { data, hora } = agora();
+    const nome = descricao ? ` (${descricao})` : '';
+    const campos = acao === 'A' ? `: ${alteracoes.map((c) => c.rotulo).join(', ')}` : '';
+    const resumo = resumirComNota(`${entidade} ${codigo}${nome} ${NOMES_ACAO[acao]}${campos}`, nota, 255);
 
-        await LogAlteracao.create({
+    // Resumo na tabela `log` do desktop, com o detalhe "campo: de → para" das alterações
+    const detalhe = acao === 'A' ? '\n' + alteracoes.map((c) => `${c.rotulo}: ${c.de || '(vazio)'} -> ${c.para || '(vazio)'}`).join('\n') : '';
+    return {
+        alteracao: {
             data_hora: `${data} ${hora}`,
             usuario_id: parseInt(req.userId, 10) || 0,
             apelido,
@@ -154,20 +156,42 @@ async function registrar(req, { tabela, entidade, registroId, acao, antes = null
             acao,
             resumo,
             alteracoes: JSON.stringify(alteracoes),
-        });
-
-        // Resumo na tabela `log` do desktop, com o detalhe "campo: de → para" das alterações
-        const detalhe = acao === 'A' ? '\n' + alteracoes.map((c) => `${c.rotulo}: ${c.de || '(vazio)'} -> ${c.para || '(vazio)'}`).join('\n') : '';
-        await LogSistema.create({
+        },
+        sistema: {
             apelido,
             computador: (req.computadorAuditoria || `${req.origemAuditoria || 'SAXWEB'} ${ip}`).slice(0, 30),
             data,
             hora,
             acao,
             historico: `[${tabela}] ${resumo}${detalhe}`,
-        });
+        },
+    };
+}
+
+async function registrar(req, opcoes) {
+    try {
+        const linhas = montarLinhas(req, opcoes, await usuarioDaAuditoria(req));
+        if (!linhas) return;
+        await LogAlteracao.create(linhas.alteracao);
+        await LogSistema.create(linhas.sistema);
     } catch (erro) {
-        console.error('Auditoria: não foi possível gravar o log', tabela, registroId, erro.message || erro);
+        console.error('Auditoria: não foi possível gravar o log', opcoes && opcoes.tabela, opcoes && opcoes.registroId, erro.message || erro);
+    }
+}
+
+/**
+ * Várias ações de uma vez (ex.: exportação de centenas de registros): o mesmo conteúdo de `registrar` para cada item,
+ * com o usuário lido uma vez e as linhas gravadas em lote. Como em `registrar`, uma falha só vai para o console.
+ */
+async function registrarLote(req, lista) {
+    try {
+        const usuario = await usuarioDaAuditoria(req);
+        const linhas = lista.map((opcoes) => montarLinhas(req, opcoes, usuario)).filter(Boolean);
+        if (!linhas.length) return;
+        await LogAlteracao.bulkCreate(linhas.map((l) => l.alteracao));
+        await LogSistema.bulkCreate(linhas.map((l) => l.sistema));
+    } catch (erro) {
+        console.error('Auditoria: não foi possível gravar o log em lote', lista.length && lista[0].tabela, erro.message || erro);
     }
 }
 
@@ -191,4 +215,4 @@ async function logDesktop(req, acao, historico) {
     }
 }
 
-module.exports = { registrar, diferencas, logDesktop, notaDeImpersonacao };
+module.exports = { registrar, registrarLote, diferencas, logDesktop, notaDeImpersonacao, usuarioDaAuditoria };

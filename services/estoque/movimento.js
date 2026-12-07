@@ -14,6 +14,7 @@ const { ErroEstoque } = require('./erro');
  * aqui. Nenhum outro arquivo grava estoque.
  *
  *   await movimentar(mov, opcoes)           grava o movimento (mvto_produtos) e aplica a quantidade no setor
+ *                                           (mov.colunas: colunas extras do INSERT; mov.colunasSeExistirem: só as que o banco tem)
  *   await movimentarVarios([mov...], opcoes)  vários movimentos, travando as linhas em ordem fixa (produto, setor)
  *   await estornar(codigoMvto, opcoes)      devolve ao setor o que o movimento aplicou e APAGA o movimento
  *   await estornarVarios([codigo...], opcoes)
@@ -353,6 +354,14 @@ function validar(mov) {
 	return entSai;
 }
 
+// Colunas de mvto_produtos neste banco (nem todo cliente tem todas), lidas uma vez por empresa
+const cacheColunasInsertMvto = bancoEmpresa.porEmpresa(() => ({ lista: null }));
+async function colunasDoMvto(amb) {
+	const c = cacheColunasInsertMvto();
+	if (!c.lista) c.lista = new Set((await amb.q(`SHOW COLUMNS FROM ${amb.PRI}.mvto_produtos`)).map((x) => x.Field));
+	return c.lista;
+}
+
 async function gravarMvto(amb, mov, entSai, fatorQtde) {
 	const agora = agoraLocal();
 	const base = {
@@ -367,6 +376,13 @@ async function gravarMvto(amb, mov, entSai, fatorQtde) {
 	for (const [coluna, valor] of Object.entries(mov.colunas || {})) {
 		if (!/^[A-Z][A-Z0-9_]*$/.test(coluna)) throw new Error(`Coluna inválida para mvto_produtos: ${coluna}`);
 		base[coluna] = valor;
+	}
+	// Colunas que nem todo banco tem (ex.: CODIGO_DRAWBACK, ID_MOEDA): gravadas só se existirem; undefined fica de fora
+	const opcionais = Object.entries(mov.colunasSeExistirem || {}).filter(([, valor]) => valor !== undefined);
+	if (opcionais.length) {
+		for (const [coluna] of opcionais) if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(coluna)) throw new Error(`Coluna inválida para mvto_produtos: ${coluna}`);
+		const existentes = await colunasDoMvto(amb);
+		for (const [coluna, valor] of opcionais) if (existentes.has(coluna)) base[coluna] = valor;
 	}
 	const colunas = Object.keys(base);
 	return amb.inserir(`INSERT INTO ${amb.PRI}.mvto_produtos (${colunas.map((c) => '`' + c + '`').join(', ')}) VALUES (${colunas.map((c) => ':' + c).join(', ')})`, base);

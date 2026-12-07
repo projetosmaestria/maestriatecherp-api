@@ -54,6 +54,27 @@ router.get('/filtros', verificarjwt, (req, res) => {
 	contas_pagar.filtros(req, res);
 });
 
+/* Alteração dinâmica dos pagamentos (controllers/financeiro/contas_pagar_alteracao.js; desktop: AlteraTipoRecPag.pas, 152) */
+var alteracao = require('../../controllers/financeiro/contas_pagar_alteracao');
+router.post('/alteracao_dinamica/previa', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Prévia da alteração dinâmica dos pagamentos (152.01 e 115.01): de → para por título, ignorados com o motivo, selos (nota fiscal, remessa, alçada, aprovado, rateio) e avisos.<br>
+            Corpo: <code>{ selecao: { codigos: [..] } | { filtros: { ...parâmetros de GET /contas_pagar, inclusive avancado } }, alteracoes: { tipo_pagamento, plano_financeiro, centro_custo (0 = limpar),
+            projeto: { id_projeto (0 = limpar), id_atividade }, vencimento: { modo: dias|meses|data, valor } }, offset, limit (-1 = todos, até 500), somente: alterar|ignorados }</code>.<br>
+            Devolve <code>esperado</code> (códigos que serão alterados), que vai de volta na gravação. Até 500 títulos (mais: 422). Código inválido ou inativo: 422 com a lista. Título que o usuário não vê (empresa, fornecedor ou aprovação): 404.<br>
+            Só títulos em aberto; pagos e agrupados ficam ignorados. Título de faturamento: vencimento 143.03, plano 143.04, tipo 143.05. Em remessa de pagamento: tipo e vencimento fixos. Com rateio: plano, centro e projeto pelo Ratear. Na alçada: avisa que a aprovação é reaberta. Teto de gastos: 403 sem a 115.22.` */
+    alteracao.previa(req, res);
+});
+router.post('/alteracao_dinamica', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Grava a alteração dinâmica dos pagamentos (152.01) numa transação única: o mesmo corpo da prévia mais <code>esperado</code> (obrigatório, da prévia; sem ele: 422).
+            Os títulos são lidos de novo com trava; se algum mudou desde a prévia (pago, agrupado, alterado ou incluído por outro usuário): 409 com a lista e nada é gravado.
+            Comprador e acréscimo não são alterados. Auditoria por título e resumo no log do desktop.` */
+    alteracao.efetivar(req, res);
+});
+
 /* Prévia e "Mais ações" da listagem (controllers/financeiro/contas_pagar_acoes.js) */
 const acoes = require('../../controllers/financeiro/contas_pagar_acoes');
 router.get('/:id/resumo', verificarjwt, (req, res) => acoes.resumo(req, res));

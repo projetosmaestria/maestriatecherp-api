@@ -15,6 +15,8 @@ const filtrosConta = require("./contas_movimento_filtros");
 const projuris = require("../../utils/projuris_campo");
 const { QueryTypes } = require("sequelize");
 const db_financeiro = require("../../databases/sq_financeiro");
+const saldoContas = require("../../services/financeiro/saldo_contas");
+const agenciaBancaria = require("../../utils/agencia_bancaria");
 const consultar = (sql, replacements, transaction) => db_financeiro.query(sql, { type: QueryTypes.SELECT, replacements, transaction });
 const P = () => bancoEmpresa.prefixo();
 const NAO_LIBERADA = "Conta movimento não encontrada ou não liberada para você (Cadastros > Colaboradores > Liberação de filial e Contas do colaborador).";
@@ -546,74 +548,17 @@ async function getSaldosAgrupados(contasIds, dataInicial, tipoContaNin) {
     return resultados;
 }
 
-async function getMovimentosPeriodo(contasIds, dataInicial, dataFinal, tipoContaNin) {
-    if (!contasIds.length) return {};
-
-    const whereContas = {
-        codigo: contasIds,
-        ativa: 'S'
-    };
-
-    if (tipoContaNin) {
-        if (typeof tipoContaNin === 'string') {
-            tipoContaNin = tipoContaNin.split(',');
-        }
-        whereContas.tipo_conta = { [Op.notIn]: tipoContaNin };
-    }
-
-    const contasValidas = await contasMovimento.findAll({
-        attributes: ['codigo'],
-        where: whereContas,
-        raw: true
-    });
-
-    const contasIdsFiltradas = contasValidas.map(conta => conta.codigo);
-
-    if (!contasIdsFiltradas.length) {
-        const resultados = {};
-        contasIds.forEach(id => {
-            resultados[id] = { entradas: 0, saidas: 0 };
-        });
-        return resultados;
-    }
-
-    const movimentos = await mvConta.findAll({
-        attributes: [
-            'conta',
-            [Sequelize.literal(`SUM(CASE WHEN credito_debito = 'C' AND data_conciliacao IS NOT NULL AND data_conciliacao != '0000-00-00' AND data_conciliacao != '1899-12-30' THEN valor ELSE 0 END)`), 'entradas'],
-            [Sequelize.literal(`SUM(CASE WHEN credito_debito = 'D' AND data_conciliacao IS NOT NULL AND data_conciliacao != '0000-00-00' AND data_conciliacao != '1899-12-30' THEN valor ELSE 0 END)`), 'saidas']
-        ],
-        where: {
-            conta: contasIdsFiltradas,
-            conciliado: { [Op.ne]: null },
-            data_conciliacao: {
-                [Op.between]: [
-                    new Date(dataInicial || "1970-01-01"),
-                    new Date(dataFinal || new Date())
-                ],
-                [Op.ne]: null,
-                [Op.notIn]: ['0000-00-00', '1899-12-30']
-            }
-        },
-        group: ['conta'],
-        raw: true
-    });
-
-    const resultados = {};
-    movimentos.forEach(item => {
-        resultados[item.conta] = {
-            entradas: parseFloat(item.entradas || 0),
-            saidas: parseFloat(item.saidas || 0)
-        };
-    });
-
-    contasIds.forEach(id => {
-        if (!resultados[id]) {
-            resultados[id] = { entradas: 0, saidas: 0 };
-        }
-    });
-
-    return resultados;
+/**
+ * Contas da página que recebem o saldo conciliado na listagem: só as ativas e fora dos tipos de `tipo_conta__nin` (as
+ * demais aparecem com saldo zero, como antes). O cálculo é o de services/financeiro/saldo_contas.js.
+ */
+async function contasComSaldo(contasIds, tipoContaNin) {
+    if (!contasIds.length) return [];
+    const where = { codigo: contasIds, ativa: 'S' };
+    const fora = typeof tipoContaNin === 'string' ? tipoContaNin.split(',').map((t) => t.trim()).filter(Boolean) : tipoContaNin;
+    if (fora && fora.length) where.tipo_conta = { [Op.notIn]: fora };
+    const contas = await contasMovimento.findAll({ attributes: ['codigo'], where, raw: true });
+    return contas.map((c) => c.codigo);
 }
 
 // Campos do cadastro aceitos na ordenação (as colunas extras da grid ordenam pela própria expressão)
@@ -717,27 +662,18 @@ module.exports.index = async function (req, res) {
 
         const contasIds = contas.map(conta => conta.codigo);
 
-        // Obter todos os dados em consultas paralelas agrupadas
-        const [saldosAnteriores, movimentosPeriodo] = await Promise.all([
-            getSaldosAgrupados(contasIds, req.query.data_inicial, req.query.tipo_conta__nin),
-            getMovimentosPeriodo(contasIds, req.query.data_inicial, req.query.data_final, req.query.tipo_conta__nin)
-        ]);
+        // Saldo conciliado no período (fonte única: services/financeiro/saldo_contas.js, a mesma do Dashboard Financeiro)
+        const saldos = await saldoContas.movimentoConciliado(
+            await contasComSaldo(contasIds, req.query.tipo_conta__nin),
+            { inicio: req.query.data_inicial, fim: req.query.data_final }
+        );
 
         // Montar resposta
         const contasCompleto = contas.map(conta => {
             const contaJson = conta.toJSON();
-            const contaId = conta.codigo;
-
-            const saldoAnterior = saldosAnteriores[contaId]?.saldo || 0;
-            const { entradas = 0, saidas = 0 } = movimentosPeriodo[contaId] || {};
-            const saldoAtual = saldoAnterior + entradas - saidas;
-            contaJson.movimentos = {
-                entradas,
-                saidas,
-                saldo: saldoAtual,
-                saldo_anterior: saldoAnterior
-            };
-            contaJson.saldo_conciliado = saldoAtual;
+            const { saldo_anterior = 0, entradas = 0, saidas = 0, saldo = 0 } = saldos[conta.codigo] || {};
+            contaJson.movimentos = { entradas, saidas, saldo, saldo_anterior };
+            contaJson.saldo_conciliado = saldo;
             return contaJson;
         });
 
@@ -1120,19 +1056,24 @@ module.exports.openFinance = async function (req, res) {
         }
 
         // Tratamento dos dados da Conta
-        const bancoStr = String(conta.banco || '').trim();
-        const partesBanco = bancoStr.split('-');
-        let bankCode = partesBanco[0] ? partesBanco[0].trim() : '';
-        if (bankCode && bankCode.length < 3) {
-            bankCode = bankCode.padStart(3, '0');
-        }
-        const agencyDigit = partesBanco[1] ? partesBanco[1].trim() : '';
-        const agency = String(conta.agencia || '').trim();
+        // Agência como o desktop grava (utils/agencia_bancaria.js): no Sicredi "0723.34" é cooperativa 0723 + posto 34 (o posto
+        // fica no cadastro para o boleto; a TecnoSpeed recebe só a cooperativa); nos outros bancos o sufixo é o dígito.
+        // O dígito do campo Banco ("748-X", "341-7") é do banco, nunca da agência.
+        const bankCode = agenciaBancaria.codigoBanco(conta.banco);
+        const ag = agenciaBancaria.agencia(conta.agencia, conta.banco);
+        const agency = ag.numero;
+        const agencyDigit = ag.dv;
+        const cc = agenciaBancaria.conta(conta.conta);
+        const accountNumber = cc.numero;
+        const accountNumberDigit = cc.dv;
 
-        const contaStr = String(conta.conta || '').trim();
-        const partesConta = contaStr.split('-');
-        const accountNumber = partesConta[0] ? partesConta[0].trim() : '';
-        const accountNumberDigit = partesConta[1] ? partesConta[1].trim() : '';
+        const faltando = [];
+        if (!bankCode) faltando.push("banco");
+        if (!agency) faltando.push("agência");
+        if (!accountNumber) faltando.push("número da conta");
+        if (faltando.length) {
+            return res.status(422).json({ message: `Preencha no cadastro da conta: ${faltando.join(", ")}.` });
+        }
 
         const accountHeaders = {
             ...headers,

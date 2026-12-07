@@ -6,8 +6,7 @@ const faturamento = require('./ordem_repasse_faturamento');
 const prenota = require('./ordem_repasse_prenota');
 const transacaoVenda = require('../fiscal/tributacao/transacao_venda');
 const regraIbsCbs = require('../geral/regra_ibscbs/consulta');
-const { calcularItemIbsCbs } = require('../impostos/calculo/ibs_cbs');
-const { D, currency } = require('../impostos/dinheiro');
+const { D } = require('./decimal');
 
 /*
  * Imobiliária > Ordens de Faturamento > Repasse: ações do menu da consulta do SAX desktop (IMOBILIARIA/forms_consulta/
@@ -920,29 +919,17 @@ async function gravarIbsCbsManual(id, corpo = {}, filtroFilial = '', opc = {}) {
 		const antes = {};
 		const depois = {};
 		for (const { atual, novo } of gravar) {
-			const regra = {
-				regimeTributacao: regime(novo.situacao_tributaria),
-				aliquotaIbsEstadual: D(novo.aliquota_ibs_estadual), aliquotaIbsMunicipal: D(novo.aliquota_ibs_municipal), aliquotaCbs: D(novo.aliquota_cbs),
-				reducaoAliquotaIbsEstadual: D(novo.reducao_ibs_estadual), reducaoAliquotaIbsMunicipal: D(novo.reducao_ibs_municipal), reducaoAliquotaCbs: D(novo.reducao_cbs),
-				diferimentoIbsEstadual: D(novo.diferimento_ibs_estadual), diferimentoIbsMunicipal: D(novo.diferimento_ibs_municipal), diferimentoCbs: D(novo.diferimento_cbs),
-				devolucaoIbsEstadual: novo.devolucao_ibs_estadual === 'S', devolucaoIbsMunicipal: novo.devolucao_ibs_municipal === 'S', devolucaoCbs: novo.devolucao_cbs === 'S',
-				aliquotaIbsEstadualRegular: D(novo.aliquota_ibs_estadual_regular), aliquotaIbsMunicipalRegular: D(novo.aliquota_ibs_municipal_regular),
-				aliquotaCbsRegular: D(novo.aliquota_cbs_regular),
-			};
-			const r = calcularItemIbsCbs(D(atual.total_servico).minus(D(atual.issqn)), regra);
+			const regra = regraIbsCbsDigitada(novo, regime(novo.situacao_tributaria));
+			const r = prenota.valoresCalculadosIbsCbs(D(atual.total_servico).minus(D(atual.issqn)), regra);
 			const v2 = (x) => D(x).toFixed(2);
 			const valores = {
-				prenota: atual.prenota, regra: null, situacao: novo.situacao_tributaria, classificacao: novo.classificacao_tributaria || '', base: v2(r.valorBaseCalculo),
+				...r, prenota: atual.prenota, regra: null, situacao: novo.situacao_tributaria, classificacao: novo.classificacao_tributaria || '',
 				aIbsE: v2(regra.aliquotaIbsEstadual), aIbsM: v2(regra.aliquotaIbsMunicipal), aCbs: v2(regra.aliquotaCbs),
 				rIbsE: v2(regra.reducaoAliquotaIbsEstadual), rIbsM: v2(regra.reducaoAliquotaIbsMunicipal), rCbs: v2(regra.reducaoAliquotaCbs),
-				eIbsE: v2(r.aliquotaEfetivaIbsEstadual), eIbsM: v2(r.aliquotaEfetivaIbsMunicipal), eCbs: v2(r.aliquotaEfetivaCbs),
 				dIbsE: v2(regra.diferimentoIbsEstadual), dIbsM: v2(regra.diferimentoIbsMunicipal), dCbs: v2(regra.diferimentoCbs),
 				devIbsE: novo.devolucao_ibs_estadual, devIbsM: novo.devolucao_ibs_municipal, devCbs: novo.devolucao_cbs,
-				vIbsE: v2(r.valorIbsEstadual), vIbsM: v2(r.valorIbsMunicipal), vCbs: v2(r.valorCbs),
-				vdIbsE: v2(r.valorDiferimentoIbsEstadual), vdIbsM: v2(r.valorDiferimentoIbsMunicipal), vdCbs: v2(r.valorDiferimentoCbs),
 				sitReg: novo.situacao_tributaria_regular, classReg: novo.classificacao_tributaria_regular || '',
 				aIbsER: v2(regra.aliquotaIbsEstadualRegular), aIbsMR: v2(regra.aliquotaIbsMunicipalRegular), aCbsR: v2(regra.aliquotaCbsRegular),
-				vIbsER: v2(r.valorIbsEstadualRegular), vIbsMR: v2(r.valorIbsMunicipalRegular), vCbsR: v2(r.valorCbsRegular),
 			};
 			const [ja] = await consultar(t, 'Select ID From prenota_servico_ibscbs Where PRENOTA_ID = :prenota Order by ID Limit 1', valores);
 			if (ja) await executar(t, `Update prenota_servico_ibscbs Set ${prenota.SET_IBSCBS} Where ID = :idIbs`, { ...valores, idIbs: int(ja.ID) });
@@ -961,6 +948,24 @@ async function gravarIbsCbsManual(id, corpo = {}, filtroFilial = '', opc = {}) {
 			message: `IBS/CBS aplicado em ${gravar.length} pré-nota(s) da ordem.`,
 		};
 	});
+}
+
+/**
+ * Regra de IBS/CBS montada com os valores digitados na tela de alteração (formato de services/fiscal/tributacao/regras/ibscbs.js,
+ * usado pelo cálculo calculo/ibscbs.js): alíquotas, reduções e diferimentos em número, devolução 'S'/'N'. Pura.
+ */
+function regraIbsCbsDigitada(novo, regimeTributacao) {
+	const n = (v) => D(v).toNumber();
+	return {
+		regimeTributacao,
+		aliquotaIbsEstadual: n(novo.aliquota_ibs_estadual), aliquotaIbsMunicipal: n(novo.aliquota_ibs_municipal), aliquotaCbs: n(novo.aliquota_cbs),
+		reducaoAliquotaIbsEstadual: n(novo.reducao_ibs_estadual), reducaoAliquotaIbsMunicipal: n(novo.reducao_ibs_municipal), reducaoAliquotaCbs: n(novo.reducao_cbs),
+		diferimentoIbsEstadual: n(novo.diferimento_ibs_estadual), diferimentoIbsMunicipal: n(novo.diferimento_ibs_municipal), diferimentoCbs: n(novo.diferimento_cbs),
+		devolucaoIbsEstadual: novo.devolucao_ibs_estadual === 'S' ? 'S' : 'N', devolucaoIbsMunicipal: novo.devolucao_ibs_municipal === 'S' ? 'S' : 'N',
+		devolucaoCbs: novo.devolucao_cbs === 'S' ? 'S' : 'N',
+		aliquotaIbsEstadualRegular: n(novo.aliquota_ibs_estadual_regular), aliquotaIbsMunicipalRegular: n(novo.aliquota_ibs_municipal_regular),
+		aliquotaCbsRegular: n(novo.aliquota_cbs_regular),
+	};
 }
 
 // ------------------------------------------------------------------ NFS-e
@@ -1152,5 +1157,5 @@ async function gerarNfse(req, id, corpo = {}, filtroFilial = '', opc = {}) {
 
 module.exports = {
 	TIPOS_ESTORNO, ESTORNOS, ROTULOS_ESTADO, opcoesFaturar, faturar, estornar, estornaveis, estornarIndividual, recalcularPrenota, recalcularTotal,
-	corrigirLigacao, lerIbsCbs, gravarIbsCbsManual, gerarNfse, estado, apagarNotas,
+	corrigirLigacao, lerIbsCbs, gravarIbsCbsManual, gerarNfse, estado, apagarNotas, regraIbsCbsDigitada,
 };

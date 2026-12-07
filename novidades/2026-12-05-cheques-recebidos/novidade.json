@@ -1,0 +1,9 @@
+{
+  "titulo": "Cheques recebidos no SAX Web",
+  "descricao": "A tela de cheques recebidos chegou ao SAX Web. Filtre pelas situações (em carteira, em caixa, depositado, usado em pagamento, descontado, substituído), pelo cliente, pelas datas e pelo valor, monte filtros avançados e escolha as colunas. Clique num cheque para ver a prévia com a origem, o destino e a devolução. Cadastre cheques passando no leitor (CMC7), registre devoluções com o recebimento ou o pagamento substituto, desfaça a substituição, troque o cheque por dinheiro no caixa e exporte a lista ou o relatório simples ou detalhado.\nOnde fica: Financeiro > Cheques recebidos.",
+  "modulo": 3,
+  "data_inicio": "2026-12-05",
+  "data_fim": "2027-01-04",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-cheques-recebidos/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

@@ -133,6 +133,24 @@ describe('Cálculo da nota', () => {
 		expect(r.vendNf[0]).toMatchObject({ base_prod: 1500, comis_prod: 75 });
 	});
 
+	test('nota com vários pedidos (etapa 3 do faturamento de saída): cada item comissiona o vendedor do pedido dele', () => {
+		const n = nota({
+			vendedores: [{ codigo: 900, vendedor: 4, seq: 1, comissionado: 'S', tipo: 'V' }, { codigo: 901, vendedor: 5, seq: 2, comissionado: 'S', tipo: 'V' }],
+		});
+		n.produtos[0].vendedores = [4];
+		n.produtos[1].vendedores = [5];
+		const r = calcular(n, cat5());
+		// Sem a lista, os dois dividiriam cada item (base / 2); com ela, cada um fica com o item inteiro do próprio pedido
+		expect(r.pagamentos).toEqual([
+			expect.objectContaining({ vendedor: 4, base: 1000, comissao: 50 }),
+			expect.objectContaining({ vendedor: 5, base: 500, comissao: 25 }),
+		]);
+		// Vendedor do pedido que não está na nota: o item volta a valer para todos os comissionados da nota
+		n.produtos[1].vendedores = [99];
+		const r2 = calcular(n, cat5());
+		expect(r2.pagamentos.map((p) => [p.vendedor, p.base])).toEqual([[4, 1250], [5, 250]]);
+	});
+
 	test('por faturamento com AP: bloqueada enquanto houver parcela em aberto', () => {
 		expect(calcular(nota({ em_aberto: 1 }), cat5(), { LIBER_COMIS: 'AP' }).pagamentos[0].liberado).toBe('N');
 		expect(calcular(nota({ em_aberto: 0 }), cat5(), { LIBER_COMIS: 'AP' }).pagamentos[0].liberado).toBe('S');

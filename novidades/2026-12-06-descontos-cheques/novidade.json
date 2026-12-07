@@ -1,0 +1,9 @@
+{
+  "titulo": "Descontos de cheques no SAX Web",
+  "descricao": "A tela de descontos de cheques chegou ao SAX Web. Monte o desconto com os cheques em carteira, informe os juros de cada um (ou aplique um % ao mês), o IOF, as outras tarifas e os cheques de entrada recebidos do banco ou da factoring, e veja na hora o prazo médio, a taxa e o valor em dinheiro. Ao efetuar, os créditos e os pagamentos dos encargos são lançados na conta; o estorno desfaz tudo. Em Cheques recebidos, o menu Mais ações ganhou \"Cancelar desconto / efetuar devolução\" (com os juros cobrados e o recebimento substituto) e \"Estornar cancelamento de desconto\".\nOnde fica: Financeiro > Descontos de cheques.",
+  "modulo": 3,
+  "data_inicio": "2026-12-06",
+  "data_fim": "2027-01-05",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-descontos-de-cheques/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

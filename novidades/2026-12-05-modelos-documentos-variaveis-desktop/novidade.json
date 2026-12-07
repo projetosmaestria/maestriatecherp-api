@@ -1,0 +1,9 @@
+{
+  "titulo": "Modelos de documentos: mais dados do SAX desktop na impressão",
+  "descricao": "Os modelos de orçamento, pedido e ordem de serviço ganharam os dados que faltavam para reproduzir os modelos HTML do SAX desktop. Nos itens: IPI (valor e alíquota), ICMS-ST do item e unitário, total + tributos, código de barras, identificação 1 e 2, situação do item e estoque no setor. Nos serviços: grupo e situação. No documento: transportadora com endereço e telefones, código do setor e, na OS, o lote do produto. Também dá para repetir linhas com as grades, os contatos e os sócios do cliente e, na OS, os itens marcados de cada check-list logo abaixo dele. Ao importar um modelo do desktop, esses marcadores já viram variáveis.\nOnde fica: Parâmetros e Configurações > Parâmetros > Modelos de documentos (painel Variáveis e Importar > Modelo HTML do SAX desktop).",
+  "modulo": 11,
+  "data_inicio": "2026-12-05",
+  "data_fim": "2027-01-04",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-modelos-de-documentos/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

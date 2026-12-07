@@ -15,6 +15,7 @@ module.exports = function (app) {
     app.use('/dashboard_caixa', require('./routes/financeiro/dashboard_caixa.js'));
     app.use('/fluxo_caixa_realizado', require('./routes/financeiro/fluxo_caixa_realizado'));
     app.use('/fluxo_caixa', require('./routes/financeiro/fluxo_caixa'));
+    app.use('/painel_financeiro', require('./routes/financeiro/painel_financeiro'));
     app.use('/analise_contas_receber', require('./routes/financeiro/analise_contas_receber'));
     app.use('/analise_contas_pagar', require('./routes/financeiro/analise_contas_pagar'));
     app.use('/analise_cartoes', require('./routes/financeiro/analise_cartoes'));
@@ -54,6 +55,7 @@ module.exports = function (app) {
     app.use('/ambiente', require('./routes/geral/ambiente'));
     app.use('/garantia', require('./routes/geral/garantia'));
     app.use('/centro_distribuicao', require('./routes/geral/centro_distribuicao'));
+    app.use('/parametros_api', require('./routes/geral/parametros_api'));
     app.use('/regra_iss', require('./routes/geral/regra_iss'));
     app.use('/regra_fcp', require('./routes/geral/regra_fcp'));
     app.use('/regra_ipi', require('./routes/geral/regra_ipi'));
@@ -154,6 +156,10 @@ module.exports = function (app) {
     app.use('/conciliacao_bancaria', require('./routes/financeiro/conciliacao_bancaria.js'));
     app.use('/lancamento_conta_corrente', require('./routes/financeiro/lancamento_conta_corrente.js'));
     app.use('/cheque_receber', require('./routes/financeiro/cheque_receber.js'));
+    app.use('/cheque_recebido', require('./routes/financeiro/cheque_recebido'));
+    app.use('/deposito_cheque', require('./routes/financeiro/deposito_cheque'));
+    app.use('/cenario', require('./routes/financeiro/cenario'));
+    app.use('/desconto_cheque', require('./routes/financeiro/desconto_cheque'));
     app.use('/cartao_receber', require('./routes/financeiro/cartao_receber.js'));
     app.use('/cartoes_recebidos', require('./routes/financeiro/cartoes_recebidos'));
     app.use('/cartoes', require('./routes/financeiro/cartoes.js'));
@@ -171,6 +177,7 @@ module.exports = function (app) {
     app.use('/recalculo', require('./routes/financeiro/recalculos.js'));
     app.use('/recibo_avulso', require('./routes/financeiro/recibo_avulso.js'));
     app.use('/transferencia_contas', require('./routes/financeiro/transferencia_contas.js'));
+    app.use('/lancamento_conta', require('./routes/financeiro/lancamento_conta.js'));
     app.use('/emprestimo', require('./routes/financeiro/emprestimo.js'));
 
     //parâmetro
@@ -188,6 +195,7 @@ module.exports = function (app) {
     app.use('/lote_montagem', require('./routes/compra/lote_montagem'));
     app.use('/necessidade_montagem', require('./routes/compra/necessidade_montagem'));
     app.use('/movimentacao_estoque', require('./routes/compra/movimentacao_estoque'));
+    app.use('/planilha_estoque', require('./routes/compra/planilha_estoque'));
     app.use('/lotes_series', require('./routes/compra/lotes_series'));
     app.use('/acerto_estoque', require('./routes/compra/acerto_estoque'));
     app.use('/transferencia_setores', require('./routes/compra/transferencia_setores'));
@@ -283,6 +291,7 @@ module.exports = function (app) {
     // Vendas > Documentos fiscais recebidos (MD-e e Distribuição DF-e de NF-e e CT-e; services/fiscal/dfe)
     app.use('/dfe', require('./routes/fiscal/dfe'));
     app.use('/pedidos_venda', require('./routes/vendas/pedidos_venda'));
+    app.use('/controle_pedidos', require('./routes/vendas/controle_pedidos'));
     app.use('/painel_vendas', require('./routes/vendas/painel_vendas'));
     app.use('/lucratividade_vendas', require('./routes/vendas/lucratividade_vendas'));
     app.use('/resumo_faturamentos', require('./routes/vendas/resumo_faturamentos'));
@@ -308,6 +317,10 @@ module.exports = function (app) {
     app.use('/expedicoes', require('./routes/vendas/expedicoes'));
     app.use('/tab_preco_vendedor', require('./routes/vendas/tabela_preco_vendedor'));
     app.use('/status', require('./routes/vendas/status'));
+    // CRM e BI > Cadastros do CRM: Mídias (197), Campanhas (196) e Eventos (195)
+    app.use('/crm_midia', require('./routes/crm/cadastros')('midia'));
+    app.use('/crm_campanha', require('./routes/crm/cadastros')('campanha'));
+    app.use('/crm_evento', require('./routes/crm/cadastros')('evento'));
     app.use('/nfe', require('./routes/vendas/nfe'));
     app.use('/microrregiao', require('./routes/vendas/vend_microrregiao'));
     app.use('/parametros', require('./routes/parametro/parametros'));

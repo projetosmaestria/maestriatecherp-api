@@ -77,6 +77,11 @@ const TELAS = {
 		const f = require('./cliente_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Vendas > Gestão de Vendas > Dashboard: a carteira do vendedor
+	gestao_vendas_carteira: () => {
+		const f = require('../../services/vendas/gestao_vendas/dashboard_colunas');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Clientes > Aniversariantes: a coluna "Última compra" aparece para todos (sem a 477.02 mostra o cadeado)
 	aniversariantes: () => {
 		const f = require('./aniversariante_filtros');
@@ -229,6 +234,11 @@ const TELAS = {
 		const f = require('../financeiro/dre_variavel_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Vendas > Cadastros > Caixas / carrinhos
+	caixas_carrinhos: () => {
+		const f = require('../vendas/caixa_carrinho_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Vendas > Cadastros > Caixas padronizadas
 	caixas_padronizadas: () => {
 		const f = require('../vendas/caixa_padrao_filtros');
@@ -247,6 +257,22 @@ const TELAS = {
 	// Vendas > Cadastros > Status
 	status: () => {
 		const f = require('../vendas/status_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// CRM e BI > Cadastros do CRM > Mídias
+	crm_midias: () => {
+		const f = require('../crm/cadastros_filtros').midia;
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// CRM e BI > Cadastros do CRM > Campanhas
+	crm_campanhas: () => {
+		const f = require('../crm/cadastros_filtros').campanha;
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// CRM e BI > Cadastros do CRM > Eventos
+	crm_eventos: () => {
+		const f = require('../crm/cadastros_filtros').evento;
+		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	// Vendas > Cadastros > Tipos de pedido
 	tipos_pedido: () => {
@@ -430,6 +456,11 @@ const TELAS = {
 	// Vendas > Relatórios gerenciais > Produtos pendentes (nomes de Identificação 1/2 e marca pelos parâmetros)
 	produtos_pendentes: () => {
 		const f = require('../vendas/produtos_pendentes_filtros');
+		return { colunas: f.colunasComRotulos, permitido: f.permitido };
+	},
+	// Compras > Estoque > Planilha do estoque geral (nomes de Identificação 1/2 e marca pelos parâmetros)
+	planilha_estoque: () => {
+		const f = require('../compra/planilha_estoque_filtros');
 		return { colunas: f.colunasComRotulos, permitido: f.permitido };
 	},
 	// Vendas > Relatórios gerenciais > Produtos sem movimentação (nomes de Identificação 1/2 e marca pelos parâmetros)
@@ -641,6 +672,26 @@ const TELAS = {
 	// Financeiro > Pagamentos > Cheques emitidos
 	cheques_emitidos: () => {
 		const c = require('../../services/financeiro/cheque_emitido/catalogo');
+		return { colunas: c.colunas(), permitido: async () => () => true };
+	},
+	// Financeiro > Recebimentos > Cheques recebidos
+	cheques_recebidos: () => {
+		const c = require('../../services/financeiro/cheque_recebido/catalogo');
+		return { colunas: c.colunas(), permitido: async () => () => true };
+	},
+	// Financeiro > Recebimentos > Depósitos de cheques
+	depositos_cheques: () => {
+		const c = require('../../services/financeiro/deposito_cheque/catalogo');
+		return { colunas: c.colunas(), permitido: async () => () => true };
+	},
+	// Financeiro > Cenários
+	cenarios: () => {
+		const c = require('../../services/financeiro/cenario/catalogo');
+		return { colunas: c.colunas(), permitido: c.permitido };
+	},
+	// Financeiro > Movimento de cheques > Descontos de cheques
+	descontos_cheques: () => {
+		const c = require('../../services/financeiro/desconto_cheque/catalogo');
 		return { colunas: c.colunas(), permitido: async () => () => true };
 	},
 	// Financeiro > Cartões recebidos (Movimento e Conciliação)
@@ -955,7 +1006,7 @@ const TELAS = {
 		const f = require('../ppcp/operacao_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
-	...Object.fromEntries(['vendas_pedidos', 'vendas_orcamentos', 'vendas_os', 'vendas_contratos'].map((chave) => [chave, () => {
+	...Object.fromEntries(['vendas_pedidos', 'vendas_orcamentos', 'vendas_os', 'vendas_contratos', 'vendas_controle_pedidos'].map((chave) => [chave, () => {
 		const f = require('../vendas/pedido_venda_filtros');
 		return { colunas: f.colunas(f.TELAS_GRID[chave]), permitido: f.permitido };
 	}])),

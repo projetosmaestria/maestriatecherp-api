@@ -35,6 +35,17 @@ const Series = database.define('series', {
             default: 0,
             field: 'ULT_NF'
         },
+    // Tipo de numeração (0 automática, 1 pelo pedido, 2 automática e editável, 3 digitada) e origem (P própria, T terceiros)
+    num_auto: {
+        type: Sequelize.STRING,
+        allowNull: true,
+        field: 'NUM_AUTO'
+    },
+    origem: {
+        type: Sequelize.STRING,
+        allowNull: true,
+        field: 'ORIGEM'
+    },
 })
 
 module.exports = Series;
