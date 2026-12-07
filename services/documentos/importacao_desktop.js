@@ -12,10 +12,13 @@ const ROTULOS = require('./marcadores_desktop.json');
  *     o MESMO código muda de sentido conforme a lista do tipo do documento: LIST_OUTROS (C, DV, OC, OV, PC) e LIST_OS
  *     (OS, PV, LT) — ex.: S0 é "Código do solicitante" em OUTROS e "Série do produto" em OS;
  *   - uma linha só com »»[PROD] (ou [SERV], [PARC]...) faz a LINHA SEGUINTE do HTML se repetir para cada produto
- *     (serviço, parcela...).
+ *     (serviço, parcela...);
+ *   - na OS, »»[CHEC] + linha do check-list + »»[ITEN] + linha do item: para cada check-list, a linha dele e, abaixo, uma
+ *     linha para cada item marcado.
  *
  * Aqui: o marcador vira a variável com nome ({{cliente.nome}}), a repetição vira data-repetir="itens" no <tr> da linha
- * seguinte (ou num <div> em volta dela) e o que não tem tradução fica marcado para revisão
+ * seguinte (ou num <div> em volta dela) — o check-list com itens vira <tbody data-repetir="checklists"> com a linha do
+ * item marcada data-repetir="checklist_itens" (ou <div>s, fora de tabela) — e o que não tem tradução fica marcado para revisão
  * (<span class="doc-revisar" data-revisar="»XX[000]">), aparece em amarelo no editor e não sai no documento.
  * A largura fixa ([nnn] diferente de 000) não vale no HTML do SAX Web e é ignorada (aviso).
  */
@@ -23,10 +26,10 @@ const ROTULOS = require('./marcadores_desktop.json');
 const LISTA_DO_TIPO_DOC = { C: 'OUTROS', DV: 'OUTROS', OC: 'OUTROS', OV: 'OUTROS', PC: 'OUTROS', OS: 'OS', PV: 'OS', LT: 'OS' };
 
 // Repetições do desktop com equivalente na web
-const REPETICOES = { PROD: 'itens', SERV: 'servicos', PARC: 'parcelas', CHEC: 'checklists' };
+const REPETICOES = { PROD: 'itens', SERV: 'servicos', PARC: 'parcelas', CHEC: 'checklists', GRAD: 'grades', CONT: 'contatos', SOCIO: 'socios' };
 const NOMES_REPETICAO = {
-	CONT: 'contatos do cliente', VEND: 'vendedores', GRAD: 'grades', COMP: 'composição do produto', SUBP: 'subprodutos',
-	ITEN: 'itens do check-list', PARCS: 'parcelas de serviço', SOCIO: 'sócios',
+	VEND: 'vendedores', COMP: 'composição do produto', SUBP: 'subprodutos', ITEN: 'itens do check-list', PARCS: 'parcelas de serviço',
+	CONT: 'contatos do cliente', GRAD: 'grades', SOCIO: 'sócios', CHEC: 'check-lists',
 };
 
 // Marcadores com o mesmo sentido nas duas listas (fora das repetições)
@@ -38,6 +41,9 @@ const COMUNS = {
 	// Vendedor (fora da repetição [VEND], o desktop usa o vendedor do documento)
 	B9: 'vendedor.codigo', C0: 'vendedor.nome', C1: 'vendedor.apelido', C2: 'vendedor.telefone', C3: 'vendedor.celular', C4: 'vendedor.email',
 	E5: 'documento.forma_pagamento',
+	// Transportadora do documento (sem ela, "O MESMO")
+	F8: 'transportadora.nome', FF1: 'transportadora.endereco', FF2: 'transportadora.numero', FF3: 'transportadora.complemento', FF4: 'transportadora.bairro',
+	FF5: 'transportadora.cidade', FF6: 'transportadora.uf', FF7: 'transportadora.cep', FF8: 'transportadora.telefone', FF9: 'transportadora.celular',
 	// Orçamento/pedido
 	F0: 'documento.numero', P0: 'documento.id_interna', V8: 'documento.data_cadastro', V9: 'documento.hora_cadastro', F1: 'documento.data_emissao',
 	I7: 'documento.hora_cadastro', I8: 'documento.previsao_entrega', Q2: 'entrega.informacoes', V5: 'contrato.inicio_vigencia', V6: 'contrato.fim_vigencia',
@@ -56,7 +62,7 @@ const COMUNS = {
 };
 // Só na lista LIST_OUTROS (C, DV, OC, OV, PC)
 const SO_OUTROS = {
-	GG2: 'documento.setor', E11: 'totais.parcelas', CX8: 'totais.parcelas_extenso', Í0: 'contrato.dias_vigencia', CX0: 'documento.tipo_pedido',
+	GG2: 'documento.setor', GG1: 'documento.setor_codigo', E11: 'totais.parcelas', CX8: 'totais.parcelas_extenso', Í0: 'contrato.dias_vigencia', CX0: 'documento.tipo_pedido',
 	CX1: 'contrato.valor_parcela', CX2: 'contrato.valor_parcela_extenso', CX3: 'contrato.meses_vigencia', CX4: 'contrato.meses_vigencia_extenso',
 	W11: 'documento.status',
 	// Garantia da OS (lista de outros documentos)
@@ -72,6 +78,8 @@ const SO_OS = {
 	T10: 'equipamento.modelo', T11: 'equipamento.voltagem', T12: 'equipamento.cor', T13: 'equipamento.acessorio',
 	T14: 'equipamento.observacao_cliente', T15: 'equipamento.observacao_oficina', T16: 'equipamento.defeito',
 	ZZ: 'os.tecnico_execucao_codigo', YY: 'os.tecnico_execucao', WW: 'os.tecnico_execucao_apelido',
+	// Lote do produto locado atendido na OS (no pedido o desktop imprime vazio)
+	T2: 'os.lote',
 };
 // Na ordem de serviço os campos de observação são "Defeito" e "Solução" (mesmos dados de documento.observacoes/_2)
 const SO_OS_ORDEM = { F4: 'os.defeito', N9: 'os.solucao' };
@@ -82,14 +90,33 @@ const NA_REPETICAO = {
 		C5: 'item.sequencia', C6: 'item.codigo', C9: 'item.descricao', W1: 'item.complemento', K2: 'item.marca', P6: 'item.ncm', O5: 'item.unidade',
 		D1: 'item.quantidade', D2: 'item.unitario', O1: 'item.desconto', O2: 'item.unitario_liquido', D3: 'item.total_bruto', N2: 'item.desconto',
 		N4: 'item.total', N3: 'item.percentual_desconto', X0: 'item.referencia',
+		C7: 'item.codigo_barras', C8: 'item.identificacao_1', Á4: 'item.identificacao_2', Q1: 'item.ipi', N5: 'item.percentual_ipi',
+		Á5: 'item.icms_st_unitario', Í7: 'item.icms_st', V3: 'item.total_tributos', D4: 'item.aprovado', Ê7: 'item.estoque',
 	},
 	servicos: {
 		D5: 'servico.sequencia', D6: 'servico.codigo', D7: 'servico.descricao', V4: 'servico.complemento', E1: 'servico.quantidade', E2: 'servico.unitario',
 		E3: 'servico.total_bruto', N6: 'servico.desconto', N7: 'servico.percentual_desconto', N8: 'servico.total',
+		D8: 'servico.grupo', E4: 'servico.aprovado',
 	},
 	parcelas: { E6: 'parcela.numero', E7: 'parcela.valor', E8: 'parcela.vencimento', E9: 'parcela.tipo_recebimento', E10: 'parcela.dias', ZU: 'parcela.dias' },
 	checklists: { S3: 'checklist.codigo', S4: 'checklist.descricao', Q9: 'checklist.itens' },
+	checklist_itens: { S5: 'checklist_item.codigo', S6: 'checklist_item.descricao' },
+	grades: {
+		M1: 'grade.sequencia', M2: 'grade.codigo', M3: 'grade.referencia', M4: 'grade.descricao', T5: 'grade.descricao_reduzida', T6: 'grade.aplicacao',
+		K1: 'grade.marca', P4: 'grade.ncm', M6: 'grade.unidade', M7: 'grade.quantidade', M8: 'grade.unitario', M9: 'grade.desconto_unitario',
+		N0: 'grade.unitario_liquido', N1: 'grade.total_bruto', O0: 'grade.desconto', O6: 'grade.total', O7: 'grade.percentual_desconto',
+	},
+	contatos: {
+		A20: 'contato.nome', A21: 'contato.data_nascimento', A22: 'contato.telefone', A23: 'contato.ramal', A24: 'contato.fax', A25: 'contato.celular',
+		A26: 'contato.email', A27: 'contato.observacoes', A28: 'contato.endereco', A29: 'contato.numero', A30: 'contato.complemento', A31: 'contato.bairro',
+		A32: 'contato.cep', A33: 'contato.cidade', A34: 'contato.uf', A35: 'contato.pais', A36: 'contato.email_endereco', A37: 'contato.cno', A38: 'contato.cni',
+	},
+	socios: { CX5: 'socio.nome', CX6: 'socio.cpf', CX7: 'socio.quota' },
 };
+// Na lista LIST_OUTROS, »Ê9 dentro da linha do produto é o "Valor total dos produtos + tributos" do item
+const NA_REPETICAO_OUTROS = { itens: { Ê9: 'item.total_tributos' } };
+// Escopos das variáveis de lista (item., servico., grade....): fora da linha repetida ficam para revisar
+const ESCOPOS_LISTA = new Set(Object.values(catalogo.LISTAS).map((l) => l.escopo));
 // Variáveis de lista também valem fora da repetição? Não: fora dela o código fica para revisão.
 
 const MARCADOR = /»([^\s[\]»<>"'&;]{1,4})\[(\d{1,3})\]/g;
@@ -134,10 +161,10 @@ function converter(textoDesktop, { tipoDoc, tipoWeb } = {}) {
 			saida += linha.slice(ultimo, m.index);
 			ultimo = m.index + inteiro.length;
 			if (Number(largura) > 0) avisos.add('A largura fixa dos marcadores ([010], [040]...) não vale no SAX Web: o valor sai inteiro. Ajuste a largura pelas colunas da tabela.');
-			let chave = (repeticao && NA_REPETICAO[repeticao][codigo]) || mapa[codigo];
+			let chave = (repeticao && ((lista === 'OUTROS' && (NA_REPETICAO_OUTROS[repeticao] || {})[codigo]) || NA_REPETICAO[repeticao][codigo])) || mapa[codigo];
 			let motivo = '';
 			// Variável de lista fora da linha repetida, ou que não existe no tipo do documento: revisar
-			if (chave && /^(item|servico|parcela|checklist)\./.test(chave) && !repeticao) { motivo = 'fora da linha repetida'; chave = null; }
+			if (chave && ESCOPOS_LISTA.has(chave.split('.')[0]) && !repeticao) { motivo = 'fora da linha repetida'; chave = null; }
 			if (chave && variaveis && !variaveis[chave]) { motivo = 'não existe neste tipo de documento'; chave = null; }
 			if (!chave && repeticao && !motivo) motivo = 'sem equivalente no SAX Web';
 			if (chave) {
@@ -172,7 +199,26 @@ function converter(textoDesktop, { tipoDoc, tipoWeb } = {}) {
 			saida.push(traduzirLinha(seguinte, null));
 			continue;
 		}
-		// »»[CHEC] seguido de »»[ITEN]: no SAX Web os itens do check-list saem juntos em {{checklist.itens}}
+		// »»[CHEC] + linha do check-list + »»[ITEN] + linha do item (como o desktop lê): o check-list e, dentro dele, uma
+		// linha por item marcado
+		const itenDepois = repeticao === 'checklists' && i + 2 < linhas.length ? LINHA_REPETICAO.exec(linhas[i + 1]) : null;
+		if (itenDepois && itenDepois[1] === 'ITEN' && listasDoTipo.includes('checklist_itens')) {
+			const pai = traduzirLinha(seguinte, 'checklists');
+			const filha = traduzirLinha(linhas[i + 2], 'checklist_itens');
+			if (itenDepois[2].trim()) saida.push(traduzirLinha(itenDepois[2], null));
+			const trPai = /<tr\b/i.test(pai);
+			const trFilha = /<tr\b/i.test(filha);
+			if (trPai && trFilha) saida.push(`<tbody data-repetir="checklists">${pai}\n${filha.replace(/<tr\b/i, '<tr data-repetir="checklist_itens"')}</tbody>`);
+			else if (!trPai && !trFilha) saida.push(`<div data-repetir="checklists">${pai}\n<div data-repetir="checklist_itens">${filha}</div></div>`);
+			else {
+				// Uma linha de tabela e a outra fora dela: não dá para juntar; o check-list se repete e os itens ficam para revisar
+				pendente('»»[ITEN]', 'ITEN', 'a linha do check-list e a dos itens precisam estar as duas na tabela (ou as duas fora dela)');
+				saida.push(trPai ? pai.replace(/<tr\b/i, '<tr data-repetir="checklists"') : `<div data-repetir="checklists">${pai}</div>`, traduzirLinha(linhas[i + 2], null));
+			}
+			i += 2;
+			continue;
+		}
+		// »»[CHEC] seguido direto de »»[ITEN]: os itens do check-list saem juntos em {{checklist.itens}}
 		const iten = LINHA_REPETICAO.exec(seguinte);
 		if (iten && iten[1] === 'ITEN' && i + 1 < linhas.length) {
 			pendente('»»[ITEN]', 'ITEN', 'os itens de cada check-list saem juntos na variável "Itens marcados" do check-list');
@@ -207,4 +253,4 @@ function converter(textoDesktop, { tipoDoc, tipoWeb } = {}) {
 	};
 }
 
-module.exports = { converter, decodificar, tabela, LISTA_DO_TIPO_DOC, REPETICOES, NA_REPETICAO, COMUNS, SO_OUTROS, SO_OS, SO_OS_ORDEM };
+module.exports = { converter, decodificar, tabela, LISTA_DO_TIPO_DOC, REPETICOES, NA_REPETICAO, NA_REPETICAO_OUTROS, COMUNS, SO_OUTROS, SO_OS, SO_OS_ORDEM };

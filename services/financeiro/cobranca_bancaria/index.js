@@ -21,6 +21,27 @@ const { b, T, ErroCobranca, n, semTabela } = require('./comum');
  * de um boleto do SAX Web é liberada lá; a varredura comunica ao banco o que mudou no título por qualquer tela.
  */
 
+// Certificado do convênio perto de vencer: aviso no sino uma vez por dia por convênio (empresa + convênio + dia)
+const AVISO_CERTIFICADO_DIAS = 30;
+const certificadosAvisados = new Set();
+async function avisarCertificado(c, hoje = new Date()) {
+	const validade = c.credenciais && c.credenciais.validade ? new Date(c.credenciais.validade) : null;
+	if (!validade || Number.isNaN(validade.getTime()) || c.certificado_origem === 'D' || c.canal === 'CNAB240') return false;
+	const dias = require('../../fiscal/dfe/certificado').diasParaVencer(validade, hoje);
+	if (dias > AVISO_CERTIFICADO_DIAS) return false;
+	let emp = '_';
+	try { emp = require('../../../utils/banco_empresa').prefixo(); } catch (e) { emp = '_'; }
+	const chave = `${emp}|${c.id}|${hoje.toISOString().slice(0, 10)}`;
+	if (certificadosAvisados.has(chave)) return false;
+	certificadosAvisados.add(chave);
+	const nome = (bancos.perfil(c.banco) || {}).nome || 'banco';
+	return require('./aviso').avisar(c, {
+		titulo: dias < 0 ? `Certificado da cobrança vencido (${nome})` : `Certificado da cobrança vence em ${dias} ${dias === 1 ? 'dia' : 'dias'} (${nome})`,
+		mensagem: `${dias < 0 ? 'O certificado' : 'O certificado digital'} usado na cobrança registrada do tipo de recebimento ${c.tipo} ${dias < 0 ? 'venceu' : `vence em ${validade.toLocaleDateString('pt-BR')}`}. ${dias < 0 ? 'Os boletos deste tipo não estão indo ao banco: ' : 'Para os boletos continuarem indo ao banco, '}gere o certificado novo no portal do ${nome} e envie em Financeiro > Tipos de recebimento > Cobrança registrada.`,
+		link: `financial/receipt_type/edit/${c.tipo}`,
+	});
+}
+
 /** Rotina de uma empresa: varredura + fila de cada convênio ativo; com conferir = true, também as movimentações. */
 async function rotina({ conferir = false } = {}) {
 	const lista = await convenios.ativos();
@@ -36,6 +57,7 @@ async function rotina({ conferir = false } = {}) {
 	if (lista.length) r.fila = await registro.processarFila();
 	if (conferir) {
 		for (const c of lista) {
+			await avisarCertificado(c).catch(() => false);
 			try {
 				r.conferencias.push({ tipo: c.tipo, ...(await conferencia.conferir(c)) });
 			} catch (e) {
@@ -54,10 +76,12 @@ async function situacaoDosTitulos(codigos) {
 	try {
 		const linhas = await b.consultar(`SELECT X.CONTA_RECEBER_ID AS titulo, X.ID AS id, X.SITUACAO AS situacao, X.NOSSO_NUMERO_TEXTO AS nosso_numero, X.MENSAGEM AS mensagem,
 				X.LINHA_DIGITAVEL AS linha_digitavel, X.PIX_COPIA_COLA AS pix, X.REGISTRADO_EM AS registrado_em, X.PAGAMENTO_AVISADO AS pagamento_avisado,
-				X.VALOR AS valor, X.VENCIMENTO AS vencimento,
+				X.VALOR AS valor, X.VENCIMENTO AS vencimento, (SELECT C.BANCO FROM ${T.convenio()} C WHERE C.ID = X.CONVENIO_ID) AS banco,
 				(SELECT F.OPERACAO FROM ${T.fila()} F WHERE F.COBRANCA_TITULO_ID = X.ID AND F.SITUACAO IN ('PENDENTE','PROCESSANDO') ORDER BY F.ID LIMIT 1) AS comando_pendente
 			FROM ${T.titulo()} X WHERE X.CONTA_RECEBER_ID IN (:lista) ORDER BY X.ID`, { lista });
-		return new Map(linhas.map((l) => [n(l.titulo), l])); // o último boleto de cada título fica no mapa
+		// pdf_banco: o banco emite a 2ª via em PDF pela API (Sicoob e Inter; a Cresol e o Itaú não)
+		const pdfDo = (banco) => { try { return !!(bancos.perfil(banco).capacidades || {}).pdf; } catch (e) { return false; } };
+		return new Map(linhas.map((l) => [n(l.titulo), { ...l, pdf_banco: pdfDo(l.banco) }])); // o último boleto de cada título fica no mapa
 	} catch (e) {
 		if (semTabela(e)) return new Map();
 		throw e;
@@ -85,12 +109,17 @@ async function segundaViaDoBanco(codigo) {
 	if (!atual || !['REGISTRADO', 'LIQUIDADO'].includes(atual.SITUACAO)) throw new ErroCobranca(409, 'O título não tem boleto registrado no banco pelo SAX Web.');
 	const [cv] = await b.consultar(`SELECT TIPO_RECEBIMENTO_ID AS tipo FROM ${T.convenio()} WHERE ID = :id`, { id: atual.CONVENIO_ID });
 	const conv = await convenios.ler(cv.tipo);
+	const p = bancos.perfil(conv.banco);
+	if (!(p.capacidades && p.capacidades.pdf) || conv.canal === 'CNAB240') {
+		throw new ErroCobranca(422, `O ${p.nome} não emite a 2ª via pela API${conv.canal === 'CNAB240' ? ' na cobrança por arquivo de remessa' : ''}: use a 2ª via do boleto em Recebimentos > Cobranças, que tem a mesma linha digitável.`);
+	}
 	const { api } = await convenios.cliente(conv);
-	const r = await api.segundaVia(atual.NOSSO_NUMERO);
+	const r = await api.segundaVia(atual.NOSSO_NUMERO, { idBanco: String(atual.ID_BANCO || '').trim() });
 	if (!r.pdf) throw new ErroCobranca(502, 'O banco não devolveu o PDF do boleto.');
 	return { pdf: r.pdf, nome: `boleto_${atual.NOSSO_NUMERO_TEXTO || atual.NOSSO_NUMERO}.pdf` };
 }
 
 module.exports = {
+	avisarCertificado,
 	convenios, registro, conferencia, remessa, retorno, bancos, tipos, rotina, situacaoDosTitulos, historicoDoTitulo, segundaViaDoBanco, ErroCobranca,
 };

@@ -2,6 +2,7 @@ const { QueryTypes } = require('sequelize');
 const db_principal = require('../../../databases/sq_principal');
 const bancoEmpresa = require('../../../utils/banco_empresa');
 const helper = require('../../../utils/helper.util');
+const { tributosItem, aprovado, APROVADO_PRODUTO, APROVADO_SERVICO } = require('../tributos_item');
 
 /*
  * Modelos de documentos: dados de orçamento, pedido e contrato de venda (cad_orca e partes) para o motor.
@@ -134,28 +135,76 @@ function totais(itens, servicos, parcelas, v) {
 }
 
 /** Lista de itens/serviços no formato do catálogo. */
-function linhas(lista, extras = new Map()) {
+function linhas(lista, extras = new Map(), porSequencia = new Map()) {
 	return (lista || []).map((i, k) => {
 		const quantidade = n(i.quantidade);
 		const bruto = arred(quantidade * n(i.unitario));
 		const desconto = n(i.desconto);
 		const x = extras.get(Number(i.produto_codigo)) || {};
-		return {
+		const s = porSequencia.get(Number(i.sequencia)) || {};
+		const total = n(i.total) || arred(bruto - desconto);
+		const linha = {
 			sequencia: n(i.sequencia) || k + 1, codigo: t(i.produto_codigo ?? i.servico_codigo), descricao: t(i.descricao), complemento: t(i.complemento),
 			referencia: t(x.referencia), marca: t(x.marca), ncm: t(x.ncm), unidade: t(i.unidade), quantidade, unitario: n(i.unitario), desconto,
 			percentual_desconto: bruto ? arred((desconto / bruto) * 100) : 0, unitario_liquido: quantidade ? Math.round(((bruto - desconto) / quantidade) * 10000) / 10000 : n(i.unitario),
-			total_bruto: bruto, total: n(i.total) || arred(bruto - desconto),
+			total_bruto: bruto, total,
+		};
+		if (i.produto_codigo !== undefined) {
+			const ipi = n(s.ipi);
+			const st = n(s.icms_st);
+			Object.assign(linha, {
+				codigo_barras: t(x.codigo_barras), identificacao_1: t(x.identificacao_1), identificacao_2: t(x.identificacao_2),
+				ipi, percentual_ipi: t(s.percentual_ipi), icms_st: st, icms_st_unitario: n(s.icms_st_unitario),
+				total_tributos: arred(total + ipi + st), unitario_tributos: quantidade ? Math.round(((total + ipi + st) / quantidade) * 10000) / 10000 : 0,
+				aprovado: t(s.aprovado), estoque: s.estoque === undefined || s.estoque === null ? '' : n(s.estoque),
+			});
+		} else Object.assign(linha, { grupo: t(s.grupo), aprovado: t(s.aprovado) });
+		return linha;
+	});
+}
+
+/** Linhas de grad_orca (produtos com grade, »»[GRAD] do desktop: »M1–»O7). */
+function linhasGrade(lista) {
+	return (lista || []).map((g, k) => {
+		const quantidade = n(g.quantidade);
+		const bruto = arred(quantidade * n(g.unitario));
+		const desconto = n(g.desconto);
+		return {
+			sequencia: n(g.sequencia) || k + 1, codigo: t(g.codigo), referencia: t(g.referencia), descricao: t(g.descricao), descricao_reduzida: t(g.descricao_reduzida),
+			aplicacao: t(g.aplicacao), marca: t(g.marca), ncm: t(g.ncm), unidade: t(g.unidade), quantidade, unitario: n(g.unitario),
+			desconto_unitario: quantidade ? arred(desconto / quantidade) : 0, unitario_liquido: quantidade ? Math.round(((bruto - desconto) / quantidade) * 10000) / 10000 : n(g.unitario),
+			total_bruto: bruto, desconto, percentual_desconto: bruto ? arred((desconto / bruto) * 100) : 0, total: arred(bruto - desconto),
 		};
 	});
+}
+
+const dataValida = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) && !/^0000/.test(String(v)) && String(v) > '1900-01-01' ? String(v) : '');
+const linhasContato = (lista) => (lista || []).map((c) => ({
+	nome: t(c.NOME), data_nascimento: dataValida(c.data_nasc), telefone: telefoneValido(c.TELEFONE), ramal: t(c.RAMAL), fax: telefoneValido(c.FAX),
+	celular: telefoneValido(c.CELULAR), email: t(c.EMAIL), setor: t(c.SETOR), observacoes: t(c.OBSERVACOES), endereco: t(c.ENDERECO), numero: t(c.NUMERO),
+	complemento: t(c.COMPLEMENTO), bairro: t(c.BAIRRO), cep: t(c.CEP), cidade: t(c.CIDADE), uf: t(c.ESTADO), pais: t(c.PAIS), email_endereco: t(c.EMAIL_ENDERECO),
+	cno: t(c.CNO), cni: t(c.CNI),
+}));
+const linhasSocio = (lista) => (lista || []).map((s) => ({ nome: t(s.nome), cpf: t(s.cpf), data_nascimento: dataValida(s.data_nasc), quota: n(s.quota) }));
+
+/** Transportadora do documento (»F8, »FF1–»FF9); sem ela, o desktop imprime "O MESMO". */
+function transportadora(tr) {
+	if (!tr || !t(tr.nome)) return { nome: 'O MESMO', endereco: '', numero: '', complemento: '', bairro: '', cidade: '', uf: '', cep: '', telefone: '', celular: '' };
+	return {
+		nome: t(tr.nome), endereco: t(tr.endereco), numero: t(tr.numero), complemento: t(tr.complemento), bairro: t(tr.bairro), cidade: t(tr.cidade),
+		uf: t(tr.uf), cep: t(tr.cep), telefone: telefoneValido(tr.telefone), celular: telefoneValido(tr.celular),
+	};
 }
 
 /**
  * Monta o objeto do documento a partir da leitura da venda (v = corpo do GET /pedidos_venda/:id) e dos complementos.
  * Separado do acesso ao banco para os testes.
  */
-function montarDados(v, { empresa: emp = {}, cliente: cli = {}, extrasProdutos = new Map(), complemento = {}, usuario: usu = {}, agora = hoje() } = {}) {
-	const itens = linhas(v.itens, extrasProdutos);
-	const servicos = linhas(v.servicos);
+function montarDados(v, {
+	empresa: emp = {}, cliente: cli = {}, extrasProdutos = new Map(), extrasItens = new Map(), extrasServicos = new Map(), complemento = {}, usuario: usu = {}, agora = hoje(),
+} = {}) {
+	const itens = linhas(v.itens, extrasProdutos, extrasItens);
+	const servicos = linhas(v.servicos, new Map(), extrasServicos);
 	const emissao = v.data_pedido || v.data_cadastro || '';
 	const parcelas = (v.parcelas || []).map((p) => ({
 		numero: n(p.parcela), vencimento: p.vencimento || '', valor: n(p.valor), tipo_recebimento: t(p.tipo_recebimento),
@@ -182,6 +231,7 @@ function montarDados(v, { empresa: emp = {}, cliente: cli = {}, extrasProdutos =
 			numero: t(v.codigo), tipo: tipoNome, situacao: t(v.situacao_nome), status: t(v.status_nome), data_cadastro: v.data_cadastro || '', hora_cadastro: t(v.hora_cadastro),
 			data_emissao: emissao, data_aprovacao: v.data_aprovacao || '', validade: v.data_validade || '', previsao_entrega: v.previsao_entrega || '',
 			contato: t(v.contato), forma_pagamento: t(v.forma_pagamento), tipo_pedido: t(v.tipo_pedido_nome), id_interna: t(v.id_interna), setor: t(complemento.setor),
+			setor_codigo: n(complemento.setor_codigo) ? String(n(complemento.setor_codigo)) : '',
 			tipo_frete: FRETES[t(v.tipo_frete)] || '', observacoes: t(v.observacoes), observacoes_2: t(complemento.observacoes2), origem: n(complemento.origem) ? String(n(complemento.origem)) : '',
 			data_hoje: agora.data, hora_hoje: agora.hora,
 		},
@@ -190,7 +240,11 @@ function montarDados(v, { empresa: emp = {}, cliente: cli = {}, extrasProdutos =
 			celular: telefoneValido(complemento.vendedor_celular), email: t(complemento.vendedor_email),
 		},
 		usuario: usu,
+		transportadora: transportadora(complemento.transportadora),
 		itens, servicos, parcelas,
+		grades: linhasGrade(complemento.grades),
+		contatos: linhasContato(complemento.contatos),
+		socios: linhasSocio(complemento.socios),
 		totais: totais(itens, servicos, parcelas, v),
 		assinaturas: { local_data: juntar([emp.cidade, extensoHoje(agora.data)]) },
 	};
@@ -208,13 +262,18 @@ function montarDados(v, { empresa: emp = {}, cliente: cli = {}, extrasProdutos =
 			defeito: t(v.observacoes), solucao: t(complemento.observacoes2),
 			data_garantia: os.data_garantia || '', dias_garantia: n(os.dias_garantia) || '', nf_entrada: t(os.nf_entrada),
 			pedido_compra: n(os.pedido_compra) ? String(os.pedido_compra).trim() : t(os.pedido_compra).replace(/^0$/, ''),
+			lote: t(os.lote),
 		};
 		dados.equipamento = {
 			codigo: n(eq.codigo) ? String(n(eq.codigo)) : '', descricao: t(eq.descricao), marca: t(eq.marca), modelo: t(eq.modelo), serie: t(eq.serie),
 			patrimonio: t(eq.patrimonio) || t(os.patrimonio), voltagem: t(eq.voltagem), cor: t(eq.cor), acessorio: t(eq.acessorio),
 			observacao_cliente: t(eq.observacao_cliente), observacao_oficina: t(eq.observacao_oficina), defeito: t(eq.defeito),
 		};
-		dados.checklists = (complemento.checklists || []).map((k) => ({ codigo: String(n(k.codigo)), descricao: t(k.descricao), itens: t(k.itens) }));
+		dados.checklists = (complemento.checklists || []).map((k) => ({
+			codigo: String(n(k.codigo)), descricao: t(k.descricao), itens: t(k.itens),
+			// Itens marcados, um por linha (»»[ITEN] do desktop: »S5 e »S6)
+			itens_lista: (k.itens_lista || []).map((i) => ({ codigo: String(n(i.codigo)), descricao: t(i.descricao) })),
+		}));
 	}
 	if (c) {
 		dados.contrato = {
@@ -244,11 +303,13 @@ async function carregar(req, codigo) {
 		consultar(`SELECT TRIM(RG) rg, IF(DATA_NASC > '1900-01-01', DATE_FORMAT(DATA_NASC, '%Y-%m-%d'), '') data_nascimento, TRIM(ENDERECO) endereco, TRIM(NUMERO) numero,
 			TRIM(COMPLEMENTO) complemento, TRIM(BAIRRO) bairro, TRIM(CEP) cep, TRIM(TELEFONE_RES) telefone_res, TRIM(PAI) pai, TRIM(MAE) mae
 			FROM ${P()}_publico.cad_clie WHERE CODIGO = :c`, { c: n(v.cliente_codigo) }).catch(() => [{}]),
-		codigosProdutos.length ? consultar(`SELECT p.CODIGO codigo, TRIM(p.REFERENCIA) referencia, TRIM(p.CLASS_FISCAL) ncm, TRIM(m.DESCRICAO) marca
+		codigosProdutos.length ? consultar(`SELECT p.CODIGO codigo, TRIM(p.REFERENCIA) referencia, TRIM(p.CLASS_FISCAL) ncm, TRIM(m.DESCRICAO) marca,
+			TRIM(p.NUM_FABRICANTE) codigo_barras, TRIM(p.NUM_ORIGINAL) identificacao_1, TRIM(p.OUTRO_COD) identificacao_2
 			FROM ${P()}_publico.cad_prod p LEFT JOIN ${P()}_publico.cad_pmar m ON m.CODIGO = p.MARCA AND p.MARCA > 0 WHERE p.CODIGO IN (:lista)`, { lista: codigosProdutos })
 			.catch(() => consultar(`SELECT CODIGO codigo, TRIM(REFERENCIA) referencia, TRIM(CLASS_FISCAL) ncm FROM ${P()}_publico.cad_prod WHERE CODIGO IN (:lista)`, { lista: codigosProdutos }).catch(() => []))
 			: [],
 		consultar(`SELECT CONVERT(c.OBSERVACOES2 USING utf8) observacoes2, TRIM(c.INFO_ENTREGA) info_entrega, TRIM(s.NOME) setor, c.ORCAMENTO_ORIGEM_ID origem,
+			c.SETOR setor_codigo, c.TRANSPORTADORA transportadora_codigo,
 			TRIM(v.APELIDO) vendedor_apelido, TRIM(v.TELEFONE) vendedor_telefone, TRIM(v.CELULAR) vendedor_celular, TRIM(v.EMAIL) vendedor_email
 			FROM ${P()}_principal.cad_orca c LEFT JOIN ${P()}_principal.setores s ON s.CODIGO = c.SETOR AND c.SETOR > 0
 			LEFT JOIN ${P()}_publico.cad_vend v ON v.CODIGO = c.VENDEDOR WHERE c.CODIGO = :c`, { c: real }).catch(() => [{}]),
@@ -257,6 +318,12 @@ async function carregar(req, codigo) {
 	// Ordem de serviço: horas, garantia, nota de entrada, pedido do cliente, técnico, produto do cliente (prod_clie) e
 	// check-lists (check_os), como a impressão do desktop (uFuncoesImpressaoOrcamento: »R0–»R9, »S0–»S4, »T1–»T16, »Q9)
 	if (String(v.tipo) === '3') Object.assign(comp, await complementoOs(real, v));
+	const [extrasItens, extrasServicos, partes] = await Promise.all([
+		tributosDosItens(real, v).catch((e) => { console.error('Modelos de documentos: tributos dos itens', e.message); return new Map(); }),
+		servicosExtras(real).catch(() => new Map()),
+		partesDoDocumento(v, comp).catch(() => ({})),
+	]);
+	Object.assign(comp, partes);
 	let periodicidadeNome = '';
 	if (v.contrato && v.contrato.periodicidade) {
 		try { periodicidadeNome = (require('../../vendas/contrato_parcelas').NOMES_PERIODO || {})[v.contrato.periodicidade] || ''; } catch (e) { periodicidadeNome = ''; }
@@ -264,16 +331,77 @@ async function carregar(req, codigo) {
 	const extras = new Map(produtos.map((p) => [Number(p.codigo), p]));
 	return {
 		registro: { codigo: v.codigo, tipo: v.tipo, filial: Number(v.filial), situacao: v.situacao, entidade: v.entidade, data_pedido: v.data_pedido },
-		dados: montarDados(v, { empresa: emp, cliente: cli, extrasProdutos: extras, complemento: { ...comp, periodicidade_nome: periodicidadeNome }, usuario: usu }),
+		dados: montarDados(v, { empresa: emp, cliente: cli, extrasProdutos: extras, extrasItens, extrasServicos, complemento: { ...comp, periodicidade_nome: periodicidadeNome }, usuario: usu }),
 	};
+}
+
+/**
+ * Por sequência do produto: IPI e ICMS-ST (tributos_item.js, como a impressão do desktop), a situação (»D4) e o estoque
+ * no setor do documento (»Ê7, prod_setor do cad_orca.SETOR).
+ */
+async function tributosDosItens(codigo, v) {
+	const itens = await consultar(`SELECT o.SEQUENCIA, o.QUANTIDADE, o.UNITARIO, o.DESCONTO, o.FATOR_QTDE, o.APROVADO, o.CST, o.REGRA_ICMS,
+		o.TIPO_TRIBUT_IPI, o.ALIQ_VAL_IPI, o.FRETE_IPI, o.SUBTRAI_DESCONTO_BASE_IPI, o.FRETE, o.SEGURO, o.OUTRAS_DESP,
+		o.ALIQ_SUBST, o.INCID_SUBST, o.MARG_SUBST, o.PAUTA_SUBST, o.APLIC_MVA, o.INCID_SUBTR, o.ALIQ_SUBTR,
+		TRIM(rg.CTM) ctm, ps.ESTOQUE estoque
+		FROM ${P()}_principal.pro_orca o
+		JOIN ${P()}_principal.cad_orca c ON c.CODIGO = o.ORCAMENTO
+		LEFT JOIN ${P()}_publico.regras_icms rg ON rg.CODIGO = o.REGRA_ICMS AND o.REGRA_ICMS > 0
+		LEFT JOIN ${P()}_principal.prod_setor ps ON ps.PRODUTO = o.PRODUTO AND ps.SETOR = c.SETOR AND c.SETOR > 0
+		WHERE o.ORCAMENTO = :c`, { c: codigo });
+	if (!itens.length) return new Map();
+	const [[emp = {}], [orca = {}]] = await Promise.all([
+		consultar(`SELECT TRIM(TIPO_DESC_TRIBUT) tipo_desc, TRIM(REGIME_TRIBUT) regime FROM ${P()}_principal.empresas WHERE FILIAL = :f`, { f: n(v.filial) }).catch(() => [{}]),
+		consultar(`SELECT CONSUMIDOR_FINAL consumidor FROM ${P()}_principal.cad_orca WHERE CODIGO = :c`, { c: codigo }).catch(() => [{}]),
+	]);
+	// CTM: percentual da regra de atividade da 1ª atividade do cliente para a regra do item (desktop: cli_ativ + regras_ativ)
+	const regrasCtm = [...new Set(itens.filter((i) => t(i.ctm).toUpperCase() === 'C').map((i) => n(i.REGRA_ICMS)))];
+	const ctmCliente = new Map(regrasCtm.length ? (await consultar(`SELECT ra.REGRA regra, ra.CTM ctm FROM ${P()}_publico.cli_ativ at
+		JOIN ${P()}_publico.regras_ativ ra ON ra.CNAE = at.ATIVIDADE WHERE at.SEQUENCIA = 1 AND at.CLIENTE = :cli AND ra.REGRA IN (:regras)`,
+	{ cli: n(v.cliente_codigo), regras: regrasCtm }).catch(() => [])).map((r) => [n(r.regra), n(r.ctm)]) : []);
+	const opcoes = { descontoAntesDoTributo: t(emp.tipo_desc).toUpperCase() === 'I', regimeNormal: t(emp.regime).toUpperCase() !== 'N', consumidorFinal: t(orca.consumidor).toUpperCase() === 'S' };
+	return new Map(itens.map((i) => [n(i.SEQUENCIA), {
+		...tributosItem(i, { ...opcoes, ctm: i.ctm, ctmCliente: ctmCliente.get(n(i.REGRA_ICMS)) }),
+		aprovado: aprovado(APROVADO_PRODUTO, i.APROVADO), estoque: i.estoque,
+	}]));
+}
+
+/** Por sequência do serviço: grupo (»D8, cad_sgru) e situação (»E4). */
+async function servicosExtras(codigo) {
+	const linhasServico = await consultar(`SELECT s.SEQUENCIA sequencia, s.APROVADO aprovado, TRIM(g.NOME) grupo
+		FROM ${P()}_principal.ser_orca s LEFT JOIN ${P()}_publico.cad_serv cs ON cs.CODIGO = s.SERVICO
+		LEFT JOIN ${P()}_publico.cad_sgru g ON g.CODIGO = cs.GRUPO AND cs.GRUPO > 0 WHERE s.ORCAMENTO = :c`, { c: codigo });
+	return new Map(linhasServico.map((s) => [n(s.sequencia), { grupo: t(s.grupo), aprovado: aprovado(APROVADO_SERVICO, s.aprovado) }]));
+}
+
+/** Transportadora (cad_forn), grades (grad_orca), contatos ativos (cli_cont) e sócios (cli_socios) do cliente. */
+async function partesDoDocumento(v, comp) {
+	const vazio = () => [];
+	const [[tr], grades, contatos, socios] = await Promise.all([
+		n(comp.transportadora_codigo) ? consultar(`SELECT TRIM(RAZAO_SOCIAL) nome, TRIM(ENDERECO) endereco, TRIM(NUMERO) numero, TRIM(COMPLEMENTO) complemento,
+			TRIM(BAIRRO) bairro, TRIM(CIDADE) cidade, TRIM(ESTADO) uf, TRIM(CEP) cep, TRIM(TELEFONE) telefone, TRIM(CELULAR) celular
+			FROM ${P()}_publico.cad_forn WHERE CODIGO = :c`, { c: n(comp.transportadora_codigo) }).catch(() => [null]) : [null],
+		consultar(`SELECT o.SEQUENCIA sequencia, o.GRADE codigo, TRIM(g.NUM_ORIGINAL) referencia, TRIM(g.DESCRICAO) descricao, TRIM(g.DESCR_REDUZ) descricao_reduzida,
+			TRIM(g.APLICACAO) aplicacao, TRIM(m.DESCRICAO) marca, TRIM(cf.NCM) ncm, TRIM(o.UNIDADE) unidade, o.QUANTIDADE quantidade, o.UNITARIO unitario, o.DESCONTO desconto
+			FROM ${P()}_principal.grad_orca o LEFT JOIN ${P()}_publico.grades g ON g.CODIGO = o.GRADE
+			LEFT JOIN ${P()}_publico.cad_pmar m ON m.CODIGO = g.MARCA AND g.MARCA > 0
+			LEFT JOIN ${P()}_publico.class_fiscal cf ON cf.CODIGO = g.CLASS_FISCAL
+			WHERE o.ORCAMENTO = :c ORDER BY o.SEQUENCIA`, { c: n(v.codigo) }).catch(vazio),
+		consultar(`SELECT *, IF(DATA_NASC > '1900-01-01', DATE_FORMAT(DATA_NASC, '%Y-%m-%d'), '') data_nasc FROM ${P()}_publico.cli_cont
+			WHERE CLIENTE = :c AND COALESCE(ATIVO, 'S') <> 'N' AND TRIM(NOME) <> '' ORDER BY SEQUENCIA, CODIGO`, { c: n(v.cliente_codigo) }).catch(vazio),
+		consultar(`SELECT TRIM(SOCIO) nome, TRIM(CPF) cpf, IF(DATA_NASC > '1900-01-01', DATE_FORMAT(DATA_NASC, '%Y-%m-%d'), '') data_nasc, QUOTA quota
+			FROM ${P()}_publico.cli_socios WHERE CLIENTE = :c ORDER BY SEQUENCIA`, { c: n(v.cliente_codigo) }).catch(vazio),
+	]);
+	return { transportadora: tr || null, grades, contatos, socios };
 }
 
 async function complementoOs(codigo, v) {
 	const [os = {}] = await consultar(`SELECT c.HORA_APROV hora_aprovacao, c.HORA_INICIO hora_inicio, c.HORA_TERMINO hora_termino,
 		IF(c.DATA_GARANTIA > '1900-01-01', DATE_FORMAT(c.DATA_GARANTIA, '%Y-%m-%d'), '') data_garantia, c.DIAS_GARANTIA dias_garantia,
 		TRIM(c.NF_ENT_OS) nf_entrada, TRIM(c.pedido_os) pedido_compra, TRIM(c.PATR_PROD_OS) patrimonio, c.COD_PROD_OS cod_prod, c.CLIENTE cliente,
-		TRIM(t.APELIDO) tecnico_apelido
+		TRIM(t.APELIDO) tecnico_apelido, IF(c.COD_PROD_OS_LOCACAO <> 0, TRIM(ls.LOTE), '') lote
 		FROM ${P()}_principal.cad_orca c LEFT JOIN ${P()}_publico.cad_vend t ON t.CODIGO = c.TECNICO_EXECUCAO_OS_ID AND c.TECNICO_EXECUCAO_OS_ID > 0
+		LEFT JOIN ${P()}_publico.lotes_series ls ON ls.CODIGO = c.COD_LOTE_SERIE_OS_LOCACAO AND c.COD_LOTE_SERIE_OS_LOCACAO > 0
 		WHERE c.CODIGO = :c`, { c: codigo }).catch(() => [{}]);
 	const [equipamento = {}] = n(os.cod_prod) ? await consultar(`SELECT p.CODIGO codigo, TRIM(p.DESCRICAO) descricao, TRIM(p.SERIE) serie, TRIM(p.PATRIMONIO) patrimonio,
 		TRIM(p.MODELO) modelo, TRIM(p.VOLTAGEM) voltagem, TRIM(p.COR) cor, TRIM(p.ACESSORIO) acessorio, TRIM(p.OBSERVACAO_CLIENTE) observacao_cliente,
@@ -285,6 +413,11 @@ async function complementoOs(codigo, v) {
 		FROM ${P()}_principal.check_os co LEFT JOIN ${P()}_publico.checklists cl ON cl.CODIGO = co.CHECKLIST
 		LEFT JOIN ${P()}_publico.itens_check ic ON ic.CHECKLIST = co.CHECKLIST AND ic.CODIGO = co.ITEM_CHECK
 		WHERE co.OS = :c GROUP BY co.CHECKLIST, cl.DESCRICAO ORDER BY co.CHECKLIST`, { c: codigo }).catch(() => []);
+	// Itens marcados de cada check-list, um por linha (»»[ITEN]: em ordem de descrição, como o desktop)
+	const itensCheck = checklists.length ? await consultar(`SELECT co.CHECKLIST checklist, co.ITEM_CHECK codigo, TRIM(ic.DESCRICAO) descricao
+		FROM ${P()}_principal.check_os co LEFT JOIN ${P()}_publico.itens_check ic ON ic.CHECKLIST = co.CHECKLIST AND ic.CODIGO = co.ITEM_CHECK
+		WHERE co.OS = :c ORDER BY co.CHECKLIST, ic.DESCRICAO`, { c: codigo }).catch(() => []) : [];
+	for (const k of checklists) k.itens_lista = itensCheck.filter((i) => n(i.checklist) === n(k.codigo));
 	return { os, equipamento, checklists };
 }
 
@@ -342,12 +475,16 @@ async function ficticio(tipo, req, filial) {
 		});
 		complementoExtra = {
 			observacoes2: 'Fonte substituída e cabo de alimentação trocado. Testado por 2 horas.',
-			os: { hora_aprovacao: '10:30:00', hora_inicio: '08:00:00', hora_termino: '11:45:00', data_garantia: dia(89), dias_garantia: 90, nf_entrada: '4521', pedido_compra: 'PC-778', tecnico_apelido: 'Paulo' },
+			os: { hora_aprovacao: '10:30:00', hora_inicio: '08:00:00', hora_termino: '11:45:00', data_garantia: dia(89), dias_garantia: 90, nf_entrada: '4521', pedido_compra: 'PC-778', tecnico_apelido: 'Paulo', lote: 'L-2026-118' },
 			equipamento: {
 				codigo: 3, descricao: 'Impressora térmica de balcão', marca: 'Marca Exemplo', modelo: 'TX-200', serie: 'SN-0099812', patrimonio: 'PAT-4410', voltagem: 'Bivolt',
 				cor: 'Preta', acessorio: 'Cabo USB e fonte', observacao_cliente: 'Usada no caixa 2', observacao_oficina: 'Gabinete com risco lateral', defeito: 'Não liga',
 			},
-			checklists: [{ codigo: 1, descricao: 'Recebimento do equipamento', itens: 'Cabo de força, Fonte, Gabinete sem trincas' }, { codigo: 2, descricao: 'Testes finais', itens: 'Impressão de teste, Corte do papel' }],
+			checklists: [
+				{ codigo: 1, descricao: 'Recebimento do equipamento', itens: 'Cabo de força, Fonte, Gabinete sem trincas',
+					itens_lista: [{ codigo: 1, descricao: 'Cabo de força' }, { codigo: 2, descricao: 'Fonte' }, { codigo: 3, descricao: 'Gabinete sem trincas' }] },
+				{ codigo: 2, descricao: 'Testes finais', itens: 'Impressão de teste, Corte do papel', itens_lista: [{ codigo: 1, descricao: 'Impressão de teste' }, { codigo: 2, descricao: 'Corte do papel' }] },
+			],
 		};
 	}
 	if (tipo === 'devolucao_venda') {
@@ -359,11 +496,23 @@ async function ficticio(tipo, req, filial) {
 		v.total_geral = arred(bruto2);
 		v.parcelas = tipo === 'devolucao_venda' ? [] : [{ parcela: 1, vencimento: dia(30), valor: v.total_geral, tipo_recebimento: 'Boleto bancário' }];
 	}
+	const tributos = (ipi, st, q) => ({ ipi, percentual_ipi: ipi ? '5,00%' : '', icms_st: st, icms_st_unitario: q ? arred(st / q) : 0, aprovado: 'APROVADO', estoque: 12 });
 	return montarDados(v, {
 		empresa: emp,
+		extrasItens: new Map(v.itens.map((i) => [i.sequencia, i.sequencia === 1 ? tributos(75.98, 0, i.quantidade) : tributos(0, 0, i.quantidade)])),
+		extrasServicos: new Map(v.servicos.map((sv) => [sv.sequencia, { grupo: 'Instalações', aprovado: 'APROVADO' }])),
 		cliente: { rg: '9876543210', endereco: 'Rua do Cliente', numero: '45', complemento: 'Bloco B', bairro: 'Centro', cep: '86010000', telefone_res: '', pai: '', mae: '' },
-		extrasProdutos: new Map([[1001, { referencia: 'CAD-01', marca: 'Marca Exemplo', ncm: '94013000' }], [1002, { referencia: 'MES-20', marca: 'Marca Exemplo', ncm: '94033000' }]]),
-		complemento: { setor: 'Loja', observacoes2: '', info_entrega: 'Portão lateral', vendedor_apelido: 'João', vendedor_telefone: '4430001111', vendedor_celular: '44988887777', vendedor_email: 'joao@exemplo.com.br', ...complementoExtra },
+		extrasProdutos: new Map([
+			[1001, { referencia: 'CAD-01', marca: 'Marca Exemplo', ncm: '94013000', codigo_barras: '7890000000017', identificacao_1: 'CG-500', identificacao_2: 'A-17' }],
+			[1002, { referencia: 'MES-20', marca: 'Marca Exemplo', ncm: '94033000', codigo_barras: '7890000000024', identificacao_1: 'MR-200', identificacao_2: '' }],
+		]),
+		complemento: {
+			setor: 'Loja', setor_codigo: 1,
+			transportadora: { nome: 'Transportes Exemplo Ltda', endereco: 'Rodovia do Exemplo', numero: 'km 12', complemento: '', bairro: 'Distrito Industrial', cidade: 'Maringá', uf: 'PR', cep: '87065000', telefone: '4432221111', celular: '' },
+			grades: tipo === 'ordem_servico' ? [] : [{ sequencia: 1, codigo: 15, referencia: 'CAM-BAS', descricao: 'Camiseta básica', descricao_reduzida: 'Camiseta', aplicacao: '', marca: 'Marca Exemplo', ncm: '61091000', unidade: 'UN', quantidade: 12, unitario: 39.9, desconto: 0 }],
+			contatos: [{ NOME: 'Maria Souza', TELEFONE: '4333334444', CELULAR: '43999997777', EMAIL: 'maria@cliente-exemplo.com.br', SETOR: 'Compras' }],
+			socios: [{ nome: 'Ana Sócia Exemplo', cpf: '52998224725', data_nasc: '', quota: 60 }, { nome: 'Bruno Sócio Exemplo', cpf: '11144477735', data_nasc: '', quota: 40 }],
+			observacoes2: '', info_entrega: 'Portão lateral', vendedor_apelido: 'João', vendedor_telefone: '4430001111', vendedor_celular: '44988887777', vendedor_email: 'joao@exemplo.com.br', ...complementoExtra },
 		usuario: { nome: 'Usuário do Sistema', apelido: 'usuario', email: 'usuario@exemplo.com.br' },
 		agora,
 	});

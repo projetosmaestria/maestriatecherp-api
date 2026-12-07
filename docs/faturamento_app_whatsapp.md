@@ -71,12 +71,20 @@ Corpo (campos existentes continuam valendo; novos em **negrito**):
 Regras:
 
 - `itens[]`: `produto_id` e `quantidade > 0` obrigatórios; `valor_unitario >= 0`; `valor_desconto` em valor (R$);
-  `total` = `quantidade * valor_unitario - valor_desconto` (calculado pela API se não vier); `cfop` padrão `1.102`;
+  o `TOTAL` gravado no item é o bruto (`quantidade * valor_unitario`), como o desktop, com o desconto à parte (o `total`
+  do corpo é ignorado desde 05/12/2026); `cfop` escolhido na tela (gravado com ponto) ou, sem ele, o da regra de CFOP;
   `unidade` padrão `UN`. Estoque: mesma regra de `POST /prod_notas` (movimenta `prod_setor` do `setor_id` quando a
   transação e o produto movimentam saldo; `MOV_ESTOQUE` da transação por tipo de produto). Produto repetido na nota
   é recusado (422) quando a empresa tem `VER_REPETIDO = 'S'`.
-- Tributos: para cada item a API grava uma linha em `mvto_tributos` (nota de entrada: bases e valores zerados, como o
-  fluxo atual do web). `tributos` é opcional; `indicador_presenca` e `frete` (`S`, `C`, `F`, `T`, `R`, `D`) vão para o cabeçalho.
+- Tributos (desde 05/12/2026, etapa 0 do faturamento): a API calcula pelas regras fiscais e grava, na mesma transação,
+  as regras e alíquotas dos itens, uma linha por item em `mvto_tributos`, o IBS/CBS e os totais da nota, com o
+  `total_nf` do cálculo (`services/fiscal/tributacao/nota.js`); impostos mandados pelo front são ignorados.
+  `itens[].tributos` (opcional) digita os impostos do item: `cst` (origem + CST/CSOSN), `aliquota_icms`,
+  `incidencia_icms` (padrão 100), `aliquota_st`, `margem_st`, `incidencia_st`, `cst_ipi`, `aliquota_ipi`, `tipo_ipi`
+  (`A`/`V`), `cst_pis`, `aliquota_pis`, `cst_cofins`, `aliquota_cofins`, `aliquota_fcp` — só com a transação de impostos
+  digitados (`TRANSF_IMPOSTOS = 'S'`) ou a permissão 033.19 (403 com o caminho); inválidos dão 422. Soma das parcelas
+  diferente do total calculado gera aviso (não bloqueia). `tributos` do cabeçalho: `indicador_presenca` e `frete`
+  (`S`, `C`, `F`, `T`, `R`, `D`) vão para o cabeçalho. No fluxo antigo (sem `itens`) não há cálculo.
 - **Outras despesas** (como o faturamento do desktop): `valor_outras_despesas` digitado direto ou montado pela
   `composicao_despesas` (despesas de Vendas > Cadastros > Composição de outras despesas; `GET /composicao_despesa`
   lista as ativas). Com a composição, a soma tem de bater com `valor_outras_despesas` (sem ele, a soma passa a ser o
@@ -105,7 +113,10 @@ Resposta 200: o cabeçalho gravado (como hoje, `numero_nf` em texto) mais:
   "itens_gravados": 1, "financeiro_gerado": true,
   "parcelas": [ { "codigo": 59270, "parcela": 1, "documento": "1-1532/01-01", "valor": "100.00",
                   "vencimento": "2026-11-28", "liberado_pagamento": "N" } ],
-  "whatsapp": { "agendado": true } }
+  "whatsapp": { "agendado": true },
+  "total_nf": 112.5,
+  "tributos": { "BASE_ICMS": 100, "VALOR_ICMS": 12, "VALOR_IPI": 5, "TOTAL_NF": 112.5, "...": "..." },
+  "avisos": [] }
 ```
 
 `whatsapp.agendado` = `true` quando o envio foi disparado (origem APP, parâmetro ligado, integração ativa e houve

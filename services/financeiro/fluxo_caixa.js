@@ -66,9 +66,10 @@ function sqlDataPrevista(cr = 'cr', tr = 'tr') {
 
 /**
  * Normaliza os filtros da requisição. `filiais`: null = todas as liberadas; senão a lista. `contas`: as escolhidas.
+ * `maxDias`: período máximo (padrão dois anos; o painel do CRM e BI aceita três).
  * Lança { status, message } quando algo está errado.
  */
-function lerFiltros(q, { hoje, filiaisLiberadas }) {
+function lerFiltros(q, { hoje, filiaisLiberadas, maxDias = 731 }) {
 	const data = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '');
 	const modo = q.modo === 'realizado' ? 'realizado' : 'previsto';
 	let ini = data(q.data_inicial) || hoje;
@@ -80,7 +81,7 @@ function lerFiltros(q, { hoje, filiaisLiberadas }) {
 	}
 	if (fim < ini) [ini, fim] = [fim, ini];
 	const dias = Math.round((new Date(`${fim}T12:00:00`) - new Date(`${ini}T12:00:00`)) / 86400000) + 1;
-	if (dias > 731) throw { status: 422, message: 'Escolha um período de até dois anos.' };
+	if (dias > maxDias) throw { status: 422, message: maxDias > 731 ? 'Escolha um período de até três anos.' : 'Escolha um período de até dois anos.' };
 
 	const lista = (v) => [...new Set(String(v || '').split(',').map((x) => x.trim()).filter((x) => /^\d+$/.test(x)).map(Number))];
 	let filiais = lista(q.filiais);
@@ -437,14 +438,34 @@ async function detalhar(f, coluna, { data, atrasados }, condicaoAcesso) {
 	}
 	const codigos = coluna === 'cartoes' ? (await contas(f, condicaoAcesso)).filter((c) => c.selecionada).map((c) => c.codigo) : [];
 	const linhas = await FONTES[coluna](f, periodo, true, codigos);
-	return linhas.map((l) => {
-		const s = { ...l };
-		for (const k of Object.keys(s)) {
-			if (s[k] instanceof Date) s[k] = isoData(s[k]);
-			else if (['valor', 'valor_titulo'].includes(k)) s[k] = r2(s[k]);
-		}
-		return s;
-	});
+	return linhas.map(normalizarRegistro);
 }
 
-module.exports = { COLUNAS, CREDITOS, DEBITOS, lerFiltros, calcular, detalhar, montar, sqlDataPrevista, _interno: { condicoesTitulo, filtrosPedido, somarPorData } };
+function normalizarRegistro(l) {
+	const s = { ...l };
+	for (const k of Object.keys(s)) {
+		if (s[k] instanceof Date) s[k] = isoData(s[k]);
+		else if (['valor', 'valor_titulo'].includes(k)) s[k] = r2(s[k]);
+	}
+	return s;
+}
+
+/**
+ * Registros de uma coluna no período inteiro, mais os atrasados (marcados com `atrasado: true`) quando o filtro os
+ * inclui: as mesmas consultas do fluxo, para painéis e exportações (ex.: Dashboard Financeiro). `codigosContas`: as
+ * contas escolhidas, quando já calculadas (só a coluna cartoes usa).
+ */
+async function listarPeriodo(f, coluna, condicaoAcesso, codigosContas = null) {
+	if (!COLUNAS[f.modo].includes(coluna)) throw { status: 422, message: 'Coluna inválida.' };
+	let codigos = [];
+	if (coluna === 'cartoes') {
+		codigos = codigosContas || (await contas(f, condicaoAcesso)).filter((c) => c.selecionada).map((c) => c.codigo);
+	}
+	const consultas = [FONTES[coluna](f, { de: f.ini, ate: f.fim }, true, codigos)];
+	if (f.atrasados === 'S' && !coluna.startsWith('pedidos_')) {
+		consultas.unshift(FONTES[coluna](f, { antes: f.hoje }, true, codigos).then((l) => l.map((x) => ({ ...x, atrasado: true }))));
+	}
+	return (await Promise.all(consultas)).flat().map(normalizarRegistro);
+}
+
+module.exports = { COLUNAS, CREDITOS, DEBITOS, lerFiltros, calcular, detalhar, listarPeriodo, montar, sqlDataPrevista, _interno: { condicoesTitulo, filtrosPedido, somarPorData } };

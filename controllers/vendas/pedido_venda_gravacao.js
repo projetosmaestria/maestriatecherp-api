@@ -779,19 +779,9 @@ module.exports.criar = async function (req, res) {
 	}
 };
 
-/**
- * Comissão do pedido depois da gravação (só com COMIS_ORC = S; senão nada). Falha não desfaz o registro gravado: vira um aviso
- * para recalcular pelo Gerador (decisão 6). Comissão por parcela sem parcelas só é avisada no pedido (finalizado).
- */
-async function comissaoDoPedido(codigo, pedido) {
-	try {
-		const r = await vendedoresPedido.calcularComissao(codigo);
-		return pedido && r.calculada && r.avisos.includes('pedido_sem_parcelas')
-			? 'Comissão por parcela e o pedido não tem parcelas: os itens ficaram sem comissão.' : '';
-	} catch (e) {
-		console.error(`Erro ao calcular a comissão do pedido ${codigo}:`, e);
-		return 'A comissão do pedido não foi calculada: recalcule pelo Gerador de comissões (modo Pedidos).';
-	}
+/** Comissão do pedido depois da gravação (pedido_vendedores.avisoComissao; só com COMIS_ORC = S, senão nada). */
+function comissaoDoPedido(codigo, pedido) {
+	return vendedoresPedido.avisoComissao(codigo, { pedido });
 }
 
 function validarPagamento({ finalizar, os, contrato = false, produtos, servicos, parcelas, total, forma }, erros) {

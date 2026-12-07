@@ -571,6 +571,13 @@ const FLUXO_CAIXA_SISTEMA = {
 	EXIBIR_NOME_FILIAL: { ...AUX_SISTEMA.EXIBIR_NOME_FILIAL, ajuda: `${AUX_SISTEMA.EXIBIR_NOME_FILIAL.ajuda} No filtro "Empresas" do Fluxo de caixa (desktop e SAX Web), as empresas aparecem com este nome.` },
 };
 
+// Cenários: FINANCEIRO/forms_cadastro/u_cadastrocenario.pas e forms_consulta/u_consultaprevisao.pas do desktop e Financeiro > Cenários do SAX Web
+const CENARIOS_SISTEMA = {
+	EXIBIR_CONTASRESULTADOCENARIO: { ...SN, rotulo: 'Mostrar só as contas de resultado na previsão do cenário', ajuda: 'Com "Sim", a previsão mensal do cenário (SAX desktop e SAX Web, Financeiro > Cenários) mostra só as contas do plano financeiro do tipo Resultado; as de Ativo e Passivo continuam no cenário, mas ficam fora da tela. Com "Não", aparecem todas as contas, com o filtro por tipo de conta.' },
+	EXIGIR_EMPRESA: { ...IMOBILIARIA_SISTEMA.EXIGIR_EMPRESA, ajuda: 'Com "Sim", o cenário novo já vem com a empresa do login (SAX desktop e SAX Web, Financeiro > Cenários). Nos dois, a empresa só pode ficar em branco ("Todas as empresas") quando o cenário tem centro de custo, projeto ou atividade.' },
+	ATIVAR_TETO_GASTOS: { ...PAGAR_SISTEMA.ATIVAR_TETO_GASTOS },
+};
+
 // Projetos (obras): PROJETO/forms_cadastro/u_cadastroprojeto.pas do desktop e Financeiro > Cadastros > Projetos (obras) do SAX Web
 const PROJETOS_SISTEMA = {
 	OBRIGATORIO_RESPONSAVEL_PROJETO: { ...SN, rotulo: 'Exigir o responsável pelo projeto', ajuda: 'O projeto (obra) só é gravado com um responsável (colaborador) informado. Vale no cadastro de projetos do SAX desktop e no do SAX Web (Financeiro > Cadastros > Projetos).' },
@@ -690,6 +697,19 @@ const SEM_MOVIMENTO_EMPRESA = {
 	SISTEMA: { ...SISTEMA_EMPRESA, ajuda: `${SISTEMA_EMPRESA.ajuda}${NOS_SEM_MOVIMENTO} (SAX Web), com "Livraria" o filtro, a coluna e o campo de marca passam a se chamar "Editora/Marca".` },
 };
 
+// Planilha do estoque geral (VENDAS/RelEstoqueGeral.pas do desktop, relatório 061; Compras > Estoque > Relatórios > Planilha do estoque geral do SAX Web)
+const NA_PLANILHA = ' Na planilha do estoque geral';
+const PLANILHA_SISTEMA = {
+	FORMULA_ESTOQUE_REAL: { ...SOLICITACOES_SISTEMA.FORMULA_ESTOQUE_REAL, ajuda: `${SOLICITACOES_SISTEMA.FORMULA_ESTOQUE_REAL.ajuda}${NA_PLANILHA} (SAX desktop e SAX Web), é a conta da coluna "Estoque real", da situação do estoque pelo real e do total "custo médio × estoque real", somando os setores escolhidos.` },
+	DESCRICAO_IDENTIFICACAO_1: { ...PRODUTOS_SISTEMA.DESCRICAO_IDENTIFICACAO_1, ajuda: `${PRODUTOS_SISTEMA.DESCRICAO_IDENTIFICACAO_1.ajuda}${NA_PLANILHA} (SAX Web), é o nome da coluna e do campo do filtro avançado; em branco, "Identificação 1".` },
+	DESCRICAO_IDENTIFICACAO_2: { ...PRODUTOS_SISTEMA.DESCRICAO_IDENTIFICACAO_2, ajuda: `${PRODUTOS_SISTEMA.DESCRICAO_IDENTIFICACAO_2.ajuda}${NA_PLANILHA} (SAX Web), é o nome da coluna e do campo do filtro avançado; em branco, "Identificação 2".` },
+};
+const PLANILHA_EMPRESA = {
+	DECIMAL_PROD_QTDE: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE.ajuda}${NA_PLANILHA} (SAX desktop e SAX Web), é o número de casas das quantidades (estoques, movimentos e vendas). Vale a empresa escolhida no filtro ou, sem ela, a do login.` },
+	DECIMAL_PROD_UNIT: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_UNIT, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_UNIT.ajuda}${NA_PLANILHA} (SAX desktop e SAX Web), é o número de casas do preço da tabela e dos custos unitários. Vale a empresa escolhida no filtro ou, sem ela, a do login.` },
+	SISTEMA: { ...SISTEMA_EMPRESA, ajuda: `${SISTEMA_EMPRESA.ajuda}${NA_PLANILHA} (SAX Web), com "Livraria" o filtro, a coluna e o campo de marca passam a se chamar "Editora/Marca".` },
+};
+
 // Relatório de pedidos por produto (VENDAS/PedidosProduto.pas do desktop; Vendas > Relatórios gerenciais > Pedidos por produto do SAX Web)
 const NOS_PEDIDOS_PRODUTO = ' No relatório de pedidos por produto';
 const PEDIDOS_PRODUTO_SISTEMA = {
@@ -768,6 +788,7 @@ const ASSUNTOS = {
 	cheques: { rotulo: 'Financeiro: cheques recebidos', icone: 'fa-money-check', sistema: CHEQUES_SISTEMA, empresa: CHEQUES_EMPRESA },
 	dre: { rotulo: 'Financeiro: DRE Gerencial', icone: 'fa-chart-line', sistema: DRE_SISTEMA, empresa: DRE_EMPRESA },
 	fluxo_caixa: { rotulo: 'Financeiro: fluxo de caixa', icone: 'fa-water', sistema: FLUXO_CAIXA_SISTEMA },
+	cenarios: { rotulo: 'Financeiro: cenários e teto de gastos', icone: 'fa-chart-area', sistema: CENARIOS_SISTEMA },
 	conciliacao: { rotulo: 'Financeiro: conciliação bancária', icone: 'fa-university', sistema: CONCILIACAO_SISTEMA, empresa: CONCILIACAO_EMPRESA },
 	auxiliares: {
 		rotulo: 'Transações, grades e tipos de pedido', icone: 'fa-cogs',
@@ -798,6 +819,7 @@ const ASSUNTOS = {
 	avaliacao_fornecedores: { rotulo: 'Compras: avaliação de fornecedores', icone: 'fa-star-half-alt', sistema: AVALIACAO_SISTEMA },
 	produtos_pendentes: { rotulo: 'Vendas: relatório de produtos pendentes', icone: 'fa-hourglass-half', sistema: PENDENTES_SISTEMA, empresa: PENDENTES_EMPRESA },
 	produtos_sem_movimento: { rotulo: 'Vendas: relatório de produtos sem movimentação', icone: 'fa-archive', sistema: SEM_MOVIMENTO_SISTEMA, empresa: SEM_MOVIMENTO_EMPRESA },
+	planilha_estoque: { rotulo: 'Estoque: planilha do estoque geral', icone: 'fa-table', sistema: PLANILHA_SISTEMA, empresa: PLANILHA_EMPRESA },
 	necessidade_compra: { rotulo: 'Compras: necessidade de compra', icone: 'fa-cart-arrow-down', sistema: NECESSIDADE_SISTEMA, empresa: NECESSIDADE_EMPRESA },
 	imobiliaria: { rotulo: 'Imobiliária', icone: 'fa-building', sistema: IMOBILIARIA_SISTEMA },
 	projetos: { rotulo: 'Projetos (obras)', icone: 'fa-hard-hat', sistema: PROJETOS_SISTEMA },

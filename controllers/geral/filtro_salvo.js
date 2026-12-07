@@ -204,6 +204,10 @@ const TELAS = {
 		const f = require('../financeiro/dre_variavel_filtros');
 		return { nome: 'Variáveis de DRE', campos: f.campos(), permitido: f.permitido };
 	},
+	caixas_carrinhos: () => {
+		const f = require('../vendas/caixa_carrinho_filtros');
+		return { nome: 'Caixas / carrinhos', campos: f.campos(), permitido: f.permitido };
+	},
 	caixas_padronizadas: () => {
 		const f = require('../vendas/caixa_padrao_filtros');
 		return { nome: 'Caixas padronizadas', campos: f.campos(), permitido: f.permitido };
@@ -219,6 +223,21 @@ const TELAS = {
 	status: () => {
 		const f = require('../vendas/status_filtros');
 		return { nome: 'Status', campos: f.campos(), permitido: f.permitido };
+	},
+	// CRM e BI > Cadastros do CRM > Mídias do CRM
+	crm_midias: () => {
+		const f = require('../crm/cadastros_filtros').midia;
+		return { nome: 'Mídias do CRM', campos: f.campos(), permitido: f.permitido };
+	},
+	// CRM e BI > Cadastros do CRM > Campanhas do CRM
+	crm_campanhas: () => {
+		const f = require('../crm/cadastros_filtros').campanha;
+		return { nome: 'Campanhas do CRM', campos: f.campos(), permitido: f.permitido };
+	},
+	// CRM e BI > Cadastros do CRM > Eventos do CRM
+	crm_eventos: () => {
+		const f = require('../crm/cadastros_filtros').evento;
+		return { nome: 'Eventos do CRM', campos: f.campos(), permitido: f.permitido };
 	},
 	tipos_pedido: () => {
 		const f = require('../vendas/tipo_pedido_filtros');
@@ -366,6 +385,11 @@ const TELAS = {
 	produtos_pendentes: () => {
 		const f = require('../vendas/produtos_pendentes_filtros');
 		return { nome: 'Produtos pendentes', campos: f.campos(), permitido: f.permitido };
+	},
+	// Compras > Estoque > Planilha do estoque geral: filtro aplicado em memória (campos com valor(), utils/filtro_avancado_memoria.js)
+	planilha_estoque: () => {
+		const f = require('../compra/planilha_estoque_filtros');
+		return { nome: 'Planilha do estoque geral', campos: f.campos(), permitido: f.permitido };
 	},
 	// Vendas > Produtos sem movimentação: filtro aplicado em memória (campos com valor(), utils/filtro_avancado_memoria.js)
 	produtos_sem_movimento: () => {
@@ -544,6 +568,10 @@ const TELAS = {
 		const c = require('../../services/financeiro/deposito_cheque/catalogo');
 		return { nome: 'Depósitos de cheques', campos: c.campos(), permitido: async () => () => true };
 	},
+	cenarios: () => {
+		const c = require('../../services/financeiro/cenario/catalogo');
+		return { nome: 'Cenários', campos: c.campos(), permitido: c.permitido };
+	},
 	cartoes_recebidos: () => {
 		const c = require('../../services/financeiro/cartoes_recebidos/catalogo');
 		return { nome: 'Cartões recebidos', campos: c.campos(), permitido: async () => () => true };
@@ -568,6 +596,11 @@ const TELAS = {
 	classificacao_produto: () => {
 		const c = require('../../services/vendas/classificacao_produto/catalogo');
 		return { nome: 'Classificação de produtos', campos: c.campos(), permitido: async () => () => true };
+	},
+	// Vendas > Controle de Sucata (os nomes dos bancos só entram no SQL, que a gravação do filtro não usa)
+	controle_sucata: () => {
+		const c = require('../../services/vendas/controle_sucata/catalogo');
+		return { nome: 'Controle de Sucata', campos: c.campos({ PRI: 'PRI', PUB: 'PUB', FIN: 'FIN' }), permitido: async () => () => true };
 	},
 	localidades: () => {
 		const c = require('../../services/vendas/localidade/catalogo');

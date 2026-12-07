@@ -69,12 +69,24 @@ function normalizarFiltros(q = {}, { usuario, hoje = new Date() }) {
 }
 
 /**
+ * Empresas (filiais) liberadas ao usuário (utils/filiais_usuario.permitidas: null = todas, [] = nenhuma), como
+ * condição SQL sobre a coluna da empresa do lançamento.
+ */
+function condicaoFiliais(filiais, coluna = 'ls.EMPRESA_ID') {
+	if (filiais === null || filiais === undefined) return '';
+	const lista = filiais.map(Number).filter(Number.isInteger);
+	return lista.length ? `${coluna} IN (${lista.join(',')})` : '0 = 1';
+}
+const filialLiberada = (filiais, empresa) => filiais === null || filiais === undefined || filiais.map(Number).includes(Number(empresa));
+
+/**
  * Condições SQL da lista (aliases: ls = lancamento_sucata, nf = cad_nf, cc = cad_clie do lançamento). Devolve
  * { sql, params }. Diferenças de propósito: SQL com parâmetros; o período pela data do lançamento inclui o dia final
  * inteiro; o filtro de aceite funciona (no desktop ele não chegava à consulta).
  */
-function condicoes(f, { banco }) {
+function condicoes(f, { banco, filiais = null }) {
 	const c = [`ls.TIPO_DOCUMENTO <> '${t.SALDO_ANTERIOR}'`];
+	if (condicaoFiliais(filiais)) c.push(condicaoFiliais(filiais));
 	const p = {};
 	const mov = [];
 	if (f.movimentos.includes('CREDITO')) mov.push("(ls.TIPO_MOVIMENTO = 'CREDITO' AND ls.VALOR BETWEEN :valor_entrada_de AND :valor_entrada_ate AND ls.QUANTIDADE BETWEEN :qtd_entrada_de AND :qtd_entrada_ate)");
@@ -106,8 +118,9 @@ function condicoes(f, { banco }) {
 }
 
 /** Condições do saldo anterior (getSaldoAnterior do desktop). */
-function condicoesSaldoAnterior(f) {
+function condicoesSaldoAnterior(f, { filiais = null } = {}) {
 	const c = ["ls.TIPO_MOVIMENTO IN ('CREDITO', 'DEBITO')", `${COLUNAS_DATA[f.data].anterior} < :de`];
+	if (condicaoFiliais(filiais)) c.push(condicaoFiliais(filiais, 'COALESCE(ls.EMPRESA_ID, 0)'));
 	const p = { de: f.de };
 	if (f.empresa) { c.push('COALESCE(ls.EMPRESA_ID, 0) = :empresa'); p.empresa = f.empresa; }
 	if (f.cliente) { c.push('ls.CLIENTE_ID = :cliente'); p.cliente = f.cliente; }
@@ -218,6 +231,6 @@ function direcao(q = {}) {
 }
 
 module.exports = {
-	normalizarFiltros, condicoes, condicoesSaldoAnterior, ordem, efeito, saldoCorrido, situacao, motivoRecusa, normalizarLancamento,
+	normalizarFiltros, condicaoFiliais, filialLiberada, condicoes, condicoesSaldoAnterior, ordem, efeito, saldoCorrido, situacao, motivoRecusa, normalizarLancamento,
 	codigos, direcao, erro, ehDireto, dataIso,
 };

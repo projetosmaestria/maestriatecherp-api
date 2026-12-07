@@ -197,4 +197,4 @@ async function recibo({ debito, credito }, { visivel = null } = {}) {
 	};
 }
 
-module.exports = { ErroTransferencia, TIPOS_CONTA, opcoes, buscarContas, lerConta, buscarHistoricos, transferir, recibo, regras, _interno: { motivoInelegivel, filtroTexto, conferirNoBanco } };
+module.exports = { ErroTransferencia, TIPOS_CONTA, opcoes, buscarContas, lerConta, lerPlano, lerCentro, buscarHistoricos, transferir, recibo, regras, _interno: { motivoInelegivel, filtroTexto, conferirNoBanco } };

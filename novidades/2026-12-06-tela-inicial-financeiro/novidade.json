@@ -1,0 +1,9 @@
+{
+  "titulo": "Tela inicial do Financeiro com o saldo das contas",
+  "descricao": "A tela inicial do Financeiro agora mostra o saldo das contas de hoje: saldo conciliado, saldo do sistema, quanto falta conciliar e a conta com o maior saldo (os mesmos números de Contas movimento).\nClique num indicador ou numa linha das listas para abrir a tela já filtrada: o vencido abre Recebimentos ou Pagamentos com os títulos vencidos do período, um devedor abre os títulos vencidos dele e um fornecedor, os títulos em aberto dele.\nOs atalhos ganharam Cobranças, Contas movimento, Fluxo de caixa e Cheques recebidos, e os painéis aparecem com os nomes atuais.\nOnde fica: Financeiro > Tela Inicial.",
+  "modulo": 3,
+  "data_inicio": "2026-12-06",
+  "data_fim": "2027-01-05",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-tela-inicial-do-financeiro/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

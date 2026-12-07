@@ -43,7 +43,7 @@ async function concluir(t, id, situacao, { mensagem = '', titulo = 0, boleto = 0
 async function localizar(t, conv, perfil, nossoNumero) {
 	const [bol] = await b.consultar(`SELECT * FROM ${T.titulo()} WHERE CONVENIO_ID = :c AND NOSSO_NUMERO = :nn ORDER BY ID DESC LIMIT 1 FOR UPDATE`, { c: conv.id, nn: nossoNumero }, t);
 	if (bol) return { boleto: bol, titulo: n(bol.CONTA_RECEBER_ID) };
-	const textoNN = perfil.formatarNossoNumero(nossoNumero, { agencia: conv.conta.agencia, numeroCliente: conv.numero_cliente });
+	const textoNN = perfil.formatarNossoNumero(nossoNumero, { agencia: conv.conta.agencia, numeroCliente: conv.numero_cliente, carteira: conv.carteira });
 	const [tit] = await b.consultar(`SELECT CODIGO FROM ${T.receber()} WHERE TIPO_RECEBIMENTO = :tipo AND NUM_BLOQUETO IN (:lista) ORDER BY CODIGO DESC LIMIT 1`,
 		{ tipo: conv.tipo, lista: [textoNN, String(nossoNumero), String(nossoNumero).padStart(7, '0')] }, t);
 	return { boleto: null, titulo: tit ? n(tit.CODIGO) : 0 };

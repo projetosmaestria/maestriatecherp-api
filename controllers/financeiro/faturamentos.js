@@ -661,7 +661,7 @@ module.exports.create = async function (req, res) {
         const origemApp = String(req.body.origem || '').toUpperCase() === 'APP';
         if (origemApp) req.origemAuditoria = 'APP';
 
-        const { nf, parcelas, itensGravados, geraFinanceiro, bloqueados, avisos } = await FaturamentoEntrada.gravar(req.body, { usuarioId: req.userId, origemApp, req });
+        const { nf, parcelas, itensGravados, geraFinanceiro, bloqueados, avisos, tributos } = await FaturamentoEntrada.gravar(req.body, { usuarioId: req.userId, origemApp, req });
 
         // Auditoria: inclusão da nota e de cada título gerado
         const plano = nf.get({ plain: true });
@@ -716,8 +716,14 @@ module.exports.create = async function (req, res) {
             // Avisos que não impedem a gravação: lote vencido na saída, validade diferente do lote já cadastrado e o
             // rastro da NF-e que precisa ser informado pelo SAX desktop (services/financeiro/rastreabilidade_nfe.js)
             avisos: avisos || [],
+            // Tributos calculados e gravados pela API (services/fiscal/tributacao/nota.js): totais da nota com os impostos
+            tributos: tributos || null,
+            total_nf: Number(nf.total_nf) || 0,
         });
     } catch (error) {
+        if (error instanceof FaturamentoEntrada.ErroPermissao) {
+            return semPermissaoFaturamento(res, error.acao, error.permissao);
+        }
         if (error instanceof FaturamentoEntrada.ErroTetoGastos) {
             return res.status(403).json({ message: `${error.mensagem}<br><br>Nada foi gravado.`, erros: error.bloqueios, teto_gastos: true });
         }

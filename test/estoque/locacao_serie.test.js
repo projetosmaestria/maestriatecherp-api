@@ -31,7 +31,10 @@ jest.mock('../../models/compra/fornecedor', () => ({ findOne: jest.fn(async () =
 jest.mock('../../models/geral/cliente', () => ({ findOne: jest.fn(async () => ({ codigo: 9 })) }));
 jest.mock('../../models/vendas/colaborador', () => ({ findOne: jest.fn() }));
 jest.mock('../../models/compra/produto', () => ({ findAll: jest.fn(async () => [{ codigo: 50, descricao: 'BETONEIRA', tipo: 0, mov_saldo: 'N', custo_medio: 1, ult_custo: 1, indexado: 'N', contr_lote_serie: 'S' }]) }));
-jest.mock('../../models/financeiro/mvto_tributo', () => ({ create: jest.fn() }));
+jest.mock('../../services/fiscal/tributacao/nota', () => ({
+	...jest.requireActual('../../services/fiscal/tributacao/nota'),
+	gravarTributos: jest.fn(async () => ({ total: 0, totais: {}, avisos: [] })),
+}));
 jest.mock('../../models/financeiro/vend_nf', () => ({ create: jest.fn() }));
 jest.mock('../../services/precos', () => ({ bloqueio: { transacaoConfere: () => false, conferir: jest.fn(async () => []), marcarPelaNota: jest.fn(async () => []) } }));
 jest.mock('../../services/estoque/movimento', () => ({

@@ -1,6 +1,6 @@
 /*
  * Venda e Faturamento > Tributações > Regras de Cofins, PIS/Pasep e CSLL (SAX desktop: VENDAS/RegrasCofins.pas e
- * CadRegraCofins.pas, permissão 355). O cálculo que usa as regras fica em services/impostos/regras/pis_cofins.js.
+ * CadRegraCofins.pas, permissão 355). O cálculo que usa as regras fica em services/fiscal/tributacao/regras/cofins.js.
  *   tabelas.js   domínios (transações, regimes, CSTs, aplicações, listas, tipos de produto)
  *   regras.js    conferência e normalização, conflito entre regras e prioridade (funções puras)
  *   catalogo.js  expressões SQL, filtro avançado, colunas da grid e a ordem do cálculo

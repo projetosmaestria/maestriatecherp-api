@@ -1,0 +1,9 @@
+{
+  "titulo": "Planilha do estoque geral no SAX Web",
+  "descricao": "A Planilha do estoque geral do desktop agora está no SAX Web. Ela mostra, para cada produto, o estoque atual, geral, real e inventariado, o que há a receber e em pedidos de venda, os movimentos e as vendas do período (com lucro, LBC e LBV) e o valor do estoque pelo preço e pelos custos. Você escolhe a unidade (saída, entrada ou base), a empresa, os setores e a tabela de preço; com \"Agrupar por\" a tela mostra o resumo por setor, grupo, marca, categoria, fornecedor ou NCM, e o clique num grupo abre os produtos dele. Tem filtro avançado, colunas à sua escolha, prévia do produto e exportação em Excel, CSV e PDF.\nOnde fica: Compras e Estoque > Estoque > Planilha do estoque geral.",
+  "modulo": 2,
+  "data_inicio": "2026-12-05",
+  "data_fim": "2027-01-04",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-planilha-do-estoque-geral/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

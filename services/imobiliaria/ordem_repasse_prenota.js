@@ -1,13 +1,14 @@
 const { QueryTypes } = require('sequelize');
 const principal = require('../../databases/sq_principal');
 const bancoEmpresa = require('../../utils/banco_empresa');
-const { dbDaEmpresa } = require('../impostos/banco');
-const { resolverRegraCfop } = require('../impostos/regras/cfop');
-const { resolverRegraCofins } = require('../impostos/regras/pis_cofins');
-const { resolverRegraIss } = require('../impostos/regras/iss');
-const { resolverRegraIbsCbsServico } = require('../impostos/regras/ibs_cbs');
-const { calcularItemIbsCbs } = require('../impostos/calculo/ibs_cbs');
-const { D } = require('../impostos/dinheiro');
+const banco = require('../fiscal/tributacao/banco');
+const { montarCabecalho } = require('../fiscal/tributacao/contexto');
+const regraCfop = require('../fiscal/tributacao/regras/cfop');
+const regraCofins = require('../fiscal/tributacao/regras/cofins');
+const regraIssqn = require('../fiscal/tributacao/regras/issqn');
+const regraIbsCbs = require('../fiscal/tributacao/regras/ibscbs');
+const { calcularIbsCbs } = require('../fiscal/tributacao/calculo/ibscbs');
+const { D, currency } = require('./decimal');
 const { ErroOrdem } = require('./ordem_repasse');
 const calc = require('./ordem_locacao_calculo');
 
@@ -112,33 +113,105 @@ async function parametrosDaFilial(t, filial) {
 }
 
 /** Cad.CodigoRegraCFOP: código da regra de CFOP (o RegraCFOP devolve só o texto); '0' sem regra. Sem SUFRAMA e sem ATIVO, como o desktop. */
-async function codigoRegraCfop(db, p) {
-	const [tr] = await db.consultar(`SELECT ENT_SAI, CONCAT_WS(',', CFOP01, CFOP02, CFOP03, CFOP04, CFOP05, CFOP06, CFOP07, CFOP08) AS CFOPS
-		FROM ${db.principal}.transacoes WHERE FILIAL = :filial AND CODIGO = :transacao`, { filial: int(p.filial), transacao: int(p.transacao) });
+async function codigoRegraCfop(t, p) {
+	const [tr] = await banco.consultar(`SELECT ENT_SAI, CONCAT_WS(',', CFOP01, CFOP02, CFOP03, CFOP04, CFOP05, CFOP06, CFOP07, CFOP08) AS CFOPS
+		FROM ${banco.PRI()}.transacoes WHERE FILIAL = :filial AND CODIGO = :transacao`, { filial: int(p.filial), transacao: int(p.transacao) }, t);
 	const cfops = String((tr && tr.CFOPS) || '').split(',').filter((x) => x.trim() !== '').map((x) => int(x));
 	if (!tr || !cfops.length) return 0;
-	const [sv] = await db.consultar(`SELECT GRUPO FROM ${db.publico}.cad_serv WHERE CODIGO = :cod`, { cod: int(p.servico) });
+	const [sv] = await banco.consultar(`SELECT GRUPO FROM ${banco.PUB()}.cad_serv WHERE CODIGO = :cod`, { cod: int(p.servico) }, t);
 	const ufDestino = p.destino;
 	let dominio = 'E';
 	if (p.origem === 'EX' || ufDestino === 'EX') dominio = 'N';
 	else if (p.origem !== ufDestino) dominio = 'I';
-	const [r] = await db.consultar(`SELECT CODIGO, CFOP,
+	const [r] = await banco.consultar(`SELECT CODIGO, CFOP,
 			(CASE APLIC_PROD WHEN 'E' THEN 1 WHEN 'C' THEN 2 WHEN 'G' THEN 3 ELSE 4 END) AS PRIOR_PROD,
 			(CASE SUBAPLIC_PROD WHEN 'P' THEN 1 WHEN 'C' THEN 2 ELSE 3 END) AS SUBPRIOR_PROD,
 			(CASE APLIC_SERV WHEN 'E' THEN 1 WHEN 'G' THEN 2 ELSE 3 END) AS PRIOR_SERV,
 			(CASE SUBAPLIC_SERV WHEN 'S' THEN 1 ELSE 2 END) AS SUBPRIOR_SERV
-		FROM ${db.publico}.regras_cfop WHERE ENT_SAI = :ENTSAI AND CODIGO IN (${cfops.join(',')})
+		FROM ${banco.PUB()}.regras_cfop WHERE ENT_SAI = :ENTSAI AND CODIGO IN (${cfops.join(',')})
 		AND SUBST_TRIBUT IN ('*', 'N') AND DOMINIO IN ('*', :DOMIN) AND ATIV_EMIT IN ('*', :ATEMIT)
 		AND ATIV_DEST IN ('*', :ATDEST) AND CONTRIB IN ('*', :CONT)
 		AND ((APLIC_SERV = 'G')
-		  OR (APLIC_SERV = 'E' AND ((SUBAPLIC_SERV = 'S' AND CODIGO IN (SELECT REGRA FROM ${db.publico}.itens_regra_cfop WHERE PROD_SERV = 'S' AND COD_ITEM = :PRODSERV))
-		  OR (SUBAPLIC_SERV = 'G' AND CODIGO IN (SELECT REGRA FROM ${db.publico}.itens_regra_cfop WHERE PROD_SERV = 'S' AND COD_ITEM = :GRUP)))))
+		  OR (APLIC_SERV = 'E' AND ((SUBAPLIC_SERV = 'S' AND CODIGO IN (SELECT REGRA FROM ${banco.PUB()}.itens_regra_cfop WHERE PROD_SERV = 'S' AND COD_ITEM = :PRODSERV))
+		  OR (SUBAPLIC_SERV = 'G' AND CODIGO IN (SELECT REGRA FROM ${banco.PUB()}.itens_regra_cfop WHERE PROD_SERV = 'S' AND COD_ITEM = :GRUP)))))
 		ORDER BY PRIOR_PROD, PRIOR_SERV, SUBPRIOR_PROD, SUBPRIOR_SERV, ENT_SAI DESC, SUBST_TRIBUT DESC, DOMINIO DESC,
 		  ATIV_EMIT DESC, CONTRIB DESC, ATIV_DEST DESC, GRUPO DESC, SUBGRUPO DESC, MARCA DESC, CLASS_FISCAL DESC, FORNECEDOR DESC, CFOP LIMIT 1`, {
 		ENTSAI: primeiro(tr.ENT_SAI), DOMIN: dominio, ATEMIT: p.tipoEmprOrig, CONT: p.contribDest, ATDEST: p.tipoEmprDest,
 		PRODSERV: int(p.servico), GRUP: sv ? int(sv.GRUPO) : 0,
-	});
+	}, t);
 	return r ? int(r.CODIGO) : 0;
+}
+
+// ------------------------------------------------------------------ regras fiscais pelo serviço de tributação
+
+/**
+ * Cabeçalho fiscal da pré-nota para as regras de services/fiscal/tributacao (contexto.montarCabecalho). Puro.
+ * Como o GerarPreNotaServico/CalcularPreNota e o TPreNotaServicoIBSCBSUtils do desktop:
+ *   - a empresa é sempre a origem e o cliente o destino (o sentido passado ao montarCabecalho é o que não inverte);
+ *   - a UF de destino efetiva é a do cliente (o desktop não passa presença nem frete à RegraCFOP);
+ *   - `transacaoId` é o valor comparado com os itens "T" da regra de IBS/CBS: o desktop passa ali o CÓDIGO da transação.
+ * @param {object} p
+ * @param {object} p.empresa linha de empresas (FILIAL, ESTADO, SUFRAMA, ATIV_EMPR, REGIME_TRIBUT, REGIME_TRIBUT_SERVICO)
+ * @param {object} p.cliente linha de cad_clie (CODIGO, ESTADO, SUFRAMA, ATIV_EMPR, REGIME_TRIBUT, CONTRIB, FIS_JUR, CONSUMIDOR_FINAL, COD_CIDADE_IBGE)
+ * @param {string} p.tipoTransacao transacoes.TIPO
+ * @param {number} p.transacao código da transação
+ * @param {number} [p.transacaoId] ver acima (padrão: o código)
+ */
+function cabecalhoPreNota({ empresa, cliente, tipoTransacao, transacao, transacaoId }) {
+	const tipo = primeiro(tipoTransacao).toUpperCase() || 'V';
+	const ctx = montarCabecalho({
+		empresa: empresa || {},
+		parceiro: cliente || {},
+		tipoParceiro: 'C',
+		transacao: {
+			ID: int(transacaoId === undefined ? transacao : transacaoId), CODIGO: int(transacao), TIPO: tipo,
+			ENT_SAI: tipo === 'D' ? 'E' : 'S', CLI_FOR: 'C', TRIBUT: 'S',
+		},
+	});
+	return { ...ctx, presencialSemFrete: false, ufDestinoEfetiva: ctx.destino.uf };
+}
+
+/** Cabeçalho da regra de ISSQN: o desktop passa sempre o tipo de transação 'V' (venda) à RegraISSQN da pré-nota. Puro. */
+const cabecalhoIss = (ctx) => ({ ...ctx, transacao: { ...ctx.transacao, tipo: 'V' } });
+
+/** Regra de PIS/COFINS/CSLL (regras/cofins.js) nos campos da pré-nota (alíquotas como Currency, flags 'S'/'N'). Puro. */
+function camposCofins(rc) {
+	return {
+		rCofins: int(rc.regraId),
+		aliqCofins: currency(rc.aliquotaCofins),
+		aliqPis: currency(rc.aliquotaPis),
+		aliqCsll: currency(rc.aliquotaCsll),
+		cstCofins: rc.cstCofins || '99',
+		cstPis: rc.cstPis || '99',
+		reterValor: rc.reterValor ? 'S' : 'N',
+		justCofins: txt(rc.justificativaCofins),
+		justPis: txt(rc.justificativaPis),
+		justCsll: txt(rc.justificativaCsll),
+		minimo: D(rc.valorMinimoRetencao),
+	};
+}
+
+/** Regra de ISSQN (regras/issqn.js) nos campos da pré-nota. Puro. */
+function camposIss(ri) {
+	return {
+		rIss: int(ri.regraId),
+		aliqIss: D(ri.aliquota),
+		reterIss: ri.reter ? 'S' : 'N',
+		respRetIss: txt(ri.responsavelRetencao),
+		sitIssLondrina: txt(ri.situacaoIssLondrina),
+	};
+}
+
+/**
+ * CFOP, regra de COFINS e regra de ISS da pré-nota (RegraCFOP, RegraCofins e RegraISSQN do CalcularPreNota). Só leitura.
+ * `ctx` = cabecalhoPreNota; `codCfop` = codigoRegraCfop (código da regra de CFOP que a regra de COFINS confere).
+ */
+async function regrasFiscais(t, ctx, { servico, codCfop }) {
+	const item = { servico: int(servico) };
+	const cfop = await regraCfop.buscar(ctx, item, { transaction: t });
+	const rc = await regraCofins.buscar(ctx, { ...item, cfopId: codCfop }, { transaction: t });
+	const ri = await regraIssqn.buscar(cabecalhoIss(ctx), item, { transaction: t });
+	return { cfop: cfop.cfopFormatado, codCfop, ...camposCofins(rc), ...camposIss(ri) };
 }
 
 /**
@@ -147,17 +220,13 @@ async function codigoRegraCfop(db, p) {
  *       totalIR, totalOutros, totalJuros, totalMulta, historico, definitivo ('S'|'N') }
  */
 async function calcularPreNota(t, v, saida) {
-	const [cli] = await consultar(t, `Select C.FIS_JUR, C.CONTRIB, C.CONSUMIDOR_FINAL, C.REGIME_TRIBUT, C.ESTADO, C.SUFRAMA, C.ATIV_EMPR, C.COD_CIDADE_IBGE
+	const [cli] = await consultar(t, `Select C.CODIGO, C.FIS_JUR, C.CONTRIB, C.CONSUMIDOR_FINAL, C.REGIME_TRIBUT, C.ESTADO, C.SUFRAMA, C.ATIV_EMPR, C.COD_CIDADE_IBGE
 		From ${PUB()}.cad_clie As C Where C.CODIGO = :cliente`, { cliente: int(v.cliente) });
 	if (!cli) return 0;
 	const fisJurDest = primeiro(cli.FIS_JUR);
 	const contribDest = primeiro(cli.CONTRIB);
-	const consFinalDest = primeiro(cli.CONSUMIDOR_FINAL);
-	const suframaDest = txt(cli.SUFRAMA);
 	const ativDest = primeiro(cli.ATIV_EMPR);
 	const ufDest = txt(cli.ESTADO);
-	const regimeDest = txt(cli.REGIME_TRIBUT);
-	const ibgeDest = txt(cli.COD_CIDADE_IBGE);
 
 	const [emp] = await consultar(t, 'Select FILIAL, ESTADO, ATIV_EMPR, REGIME_TRIBUT, REGIME_TRIBUT_SERVICO, SUFRAMA From empresas Where FILIAL = :filial', { filial: int(v.filial) });
 	const e = emp || {};
@@ -185,42 +254,17 @@ async function calcularPreNota(t, v, saida) {
 	let reterIss = 'N';
 	let respRetIss = '';
 	let sitIssLondrina = '';
+	let minimo = D(0);
 	if (tributa) {
-		const db = dbDaEmpresa(t);
 		const ufEmp = txt(e.ESTADO);
-		const ativEmp = primeiro(e.ATIV_EMPR);
-		cfop = await resolverRegraCfop(db, {
-			origem: ufEmp, destino: ufDest, substTribut: false, tipoEmprOrig: ativEmp, tipoEmprDest: ativDest, contribDest, prodServ: 'S',
-			codProdServ: int(v.servico), filial: int(v.filial), transacao: int(v.transacao), suframaDest: suframaDest !== '',
+		const codCfop = await codigoRegraCfop(t, {
+			origem: ufEmp, destino: ufDest, tipoEmprOrig: primeiro(e.ATIV_EMPR), tipoEmprDest: ativDest, contribDest, servico: v.servico, filial: v.filial, transacao: v.transacao,
 		});
-		const codCfop = await codigoRegraCfop(db, {
-			origem: ufEmp, destino: ufDest, tipoEmprOrig: ativEmp, tipoEmprDest: ativDest, contribDest, servico: v.servico, filial: v.filial, transacao: v.transacao,
-		});
-		const rc = await resolverRegraCofins(db, {
-			origem: ufEmp, destino: ufDest, regimeOrig: txt(e.REGIME_TRIBUT), regimeDest, tipoEmprOrig: ativEmp, tipoEmprDest: ativDest,
-			pessoaDest: fisJurDest, consumFinalDest: consFinalDest, tipoTrans, padroniz: 'N', prodServ: 'S', codProdServ: int(v.servico),
-			codCFOP: codCfop, codTransacao: int(v.transacao), suframaDest: suframaDest !== '', ufDestino: ufDest,
-		});
-		rCofins = rc.regra;
-		aliqCofins = D(rc.aliqCofins);
-		aliqPis = D(rc.aliqPIS);
-		aliqCsll = D(rc.aliqCSLL);
-		cstCofins = rc.cstCofins;
-		cstPis = rc.cstPis;
-		reterValor = rc.reterValor;
-		justCofins = rc.justCofins;
-		justPis = rc.justPisPasep;
-		justCsll = rc.justCSLL;
-		const ri = await resolverRegraIss(db, {
-			filial: int(e.FILIAL), ufOrig: ufEmp, ufDest, regimeOrig: txt(e.REGIME_TRIBUT_SERVICO), tipoEmprOrig: ativEmp, tipoEmprDest: ativDest,
-			contribDest, consumFinalDest: consFinalDest, tipoTrans: 'V', suframaOrig: txt(e.SUFRAMA) !== '', suframaDest: suframaDest !== '',
-			servico: int(v.servico), codigoIBGEDestino: ibgeDest,
-		});
-		rIss = ri.regra;
-		aliqIss = D(ri.aliqISSQN);
-		reterIss = ri.reterISSQN;
-		respRetIss = ri.respRetencaoISS;
-		sitIssLondrina = ri.situacaoISSLondrina;
+		const ctx = cabecalhoPreNota({ empresa: e, cliente: cli, tipoTransacao: tipoTrans, transacao: v.transacao });
+		const r = await regrasFiscais(t, ctx, { servico: v.servico, codCfop });
+		({ cfop, rCofins, aliqCofins, aliqPis, aliqCsll, cstCofins, cstPis, reterValor, justCofins, justPis, justCsll } = r);
+		({ rIss, aliqIss, reterIss, respRetIss, sitIssLondrina } = r);
+		minimo = r.minimo;
 	}
 	if (rIss === 0) {
 		aliqIss = D(0);
@@ -234,9 +278,8 @@ async function calcularPreNota(t, v, saida) {
 		aliqPis = D(0);
 		aliqCsll = D(0);
 		reterValor = 'N';
+		minimo = D(0);
 	}
-	const [rg] = await consultar(t, `Select VALOR_MINIMO_RETENCAO From ${PUB()}.regras_cofins Where CODIGO = :regra`, { regra: rCofins });
-	const minimo = D(rg ? rg.VALOR_MINIMO_RETENCAO : 0);
 
 	const T = D(calc.dec2s(v.totalServico));
 	const totalServico = num(v.totalServico);
@@ -365,31 +408,66 @@ async function valoresIbsCbs(t, id) {
 	if (!tipoTransacao) throw new Error('Transação da pré-nota sem tipo');
 	const base = D(p.TOTAL_SERVICO).minus(D(p.ISSQN));
 	const servico = int(p.ITEM_SERVICO);
-	const regra = servico > 0
-		? await resolverRegraIbsCbsServico(dbDaEmpresa(t), {
-			tipoTransacao, ufOrig: txt(e.ESTADO), regimeOrig: txt(e.REGIME_TRIBUT), suframaOrig: txt(e.SUFRAMA) !== '', tipoEmprOrig: primeiro(e.ATIV_EMPR),
-			ufDest: txt(c.ESTADO), contribDest: primeiro(c.CONTRIB), consumFinalDest: 'S', suframaDest: txt(c.SUFRAMA) !== '', tipoEmprDest: primeiro(c.ATIV_EMPR),
-			regimeDest: txt(c.REGIME_TRIBUT), localDest: int(c.COD_CIDADE_IBGE), transacaoId: int(p.TRANSACAO), clienteId: int(c.CODIGO),
-			empresaId: int(e.FILIAL), servico,
-		})
-		: null;
 	// Sem item de serviço o desktop não calcula: grava o item zerado com a base
-	const r = regra ? calcularItemIbsCbs(base, regra) : null;
-	const g = regra || {};
-	const v2 = (x) => D(x).toFixed(2);
+	const regra = servico > 0 ? await regraIbsCbsPreNota(t, { empresa: e, cliente: c, tipoTransacao, transacao: p.TRANSACAO, itemServico: servico }) : null;
+	return { prenota: int(id), ...camposIbsCbsDaRegra(base, regra) };
+}
+
+/** Regra de IBS/CBS da pré-nota (regras/ibscbs.js), com o consumidor final 'S' fixo, como o desktop. Só leitura. */
+async function regraIbsCbsPreNota(t, { empresa, cliente, tipoTransacao, transacao, itemServico }) {
+	const ctx = cabecalhoPreNota({ empresa, cliente, tipoTransacao, transacao });
+	return regraIbsCbs.buscar({ ...ctx, consumidorFinal: 'S' }, { servico: servicoIbsCbsComoDesktop(itemServico) }, { transaction: t });
+}
+
+/**
+ * Serviço da busca da regra de IBS/CBS: o desktop (TPreNotaServicoIBSCBSUtils.calcularEntidade) passa o item da lista de serviço do
+ * contrato (prenota_servico.ITEM_SERVICO) como ServicoID, e a regra compara esse mesmo número com os itens de serviço, de item da
+ * lista e de NBS. Mantido assim para a pré-nota gravar o mesmo IBS/CBS do desktop. Puro.
+ */
+const servicoIbsCbsComoDesktop = (itemServico) => ({ codigo: int(itemServico), itemLista: int(itemServico), nbs: int(itemServico) });
+
+const v2 = (x) => D(x).toFixed(2);
+
+/**
+ * Valores calculados do IBS/CBS (calculo/ibscbs.js) nos parâmetros de SET_IBSCBS: base, alíquotas efetivas, valores, diferidos e
+ * regulares, com 2 casas. `regra` no formato de regras/ibscbs.js (números; devolução 'S'/'N'). Puro.
+ * Arredondamento 'currency', como o desktop (TPreNotaServicoIBSCBSUtils grava os campos Currency da classe de cálculo, com 4 casas,
+ * e a coluna arredonda a 2): a pré-nota grava o mesmo IBS/CBS do desktop.
+ */
+function valoresCalculadosIbsCbs(base, regra) {
+	const r = calcularIbsCbs({ base: D(base).toNumber(), regra, arredondamento: 'currency' });
 	return {
-		prenota: int(id), regra: regra && regra.id > 0 ? regra.id : null, situacao: (regra && regra.situacaoTributariaId) || '000',
-		classificacao: regra ? regra.classificacaoTributaria : '', base: r ? v2(r.valorBaseCalculo) : v2(base),
+		base: v2(r.base),
+		eIbsE: v2(r.ibsEstadual.aliquotaEfetiva), eIbsM: v2(r.ibsMunicipal.aliquotaEfetiva), eCbs: v2(r.cbs.aliquotaEfetiva),
+		vIbsE: v2(r.ibsEstadual.valor), vIbsM: v2(r.ibsMunicipal.valor), vCbs: v2(r.cbs.valor),
+		vdIbsE: v2(r.ibsEstadual.valorDiferido), vdIbsM: v2(r.ibsMunicipal.valorDiferido), vdCbs: v2(r.cbs.valorDiferido),
+		vIbsER: v2(r.regular.ibsEstadual.valor), vIbsMR: v2(r.regular.ibsMunicipal.valor), vCbsR: v2(r.regular.cbs.valor),
+	};
+}
+
+/**
+ * Parâmetros de SET_IBSCBS (sem a pré-nota) a partir da regra encontrada (regras/ibscbs.js; SEM_REGRA = nenhuma regra casou) ou
+ * de null (pré-nota sem item de serviço: o desktop não calcula e grava o item zerado com a base). Puro.
+ */
+function camposIbsCbsDaRegra(base, regra) {
+	const g = regra || {};
+	const calculado = regra ? valoresCalculadosIbsCbs(base, regra) : null;
+	const zero = v2(0);
+	const valor = (campo) => (calculado ? calculado[campo] : zero);
+	const flag = (v) => (String(v || '').toUpperCase() === 'S' ? 'S' : 'N');
+	return {
+		regra: int(g.regraId) > 0 ? int(g.regraId) : null, situacao: g.situacaoTributaria || '000',
+		classificacao: regra ? txt(g.classificacaoTributariaCodigo) : '', base: calculado ? calculado.base : v2(base),
 		aIbsE: v2(g.aliquotaIbsEstadual), aIbsM: v2(g.aliquotaIbsMunicipal), aCbs: v2(g.aliquotaCbs),
 		rIbsE: v2(g.reducaoAliquotaIbsEstadual), rIbsM: v2(g.reducaoAliquotaIbsMunicipal), rCbs: v2(g.reducaoAliquotaCbs),
-		eIbsE: v2(r && r.aliquotaEfetivaIbsEstadual), eIbsM: v2(r && r.aliquotaEfetivaIbsMunicipal), eCbs: v2(r && r.aliquotaEfetivaCbs),
+		eIbsE: valor('eIbsE'), eIbsM: valor('eIbsM'), eCbs: valor('eCbs'),
 		dIbsE: v2(g.diferimentoIbsEstadual), dIbsM: v2(g.diferimentoIbsMunicipal), dCbs: v2(g.diferimentoCbs),
-		devIbsE: g.devolucaoIbsEstadual ? 'S' : 'N', devIbsM: g.devolucaoIbsMunicipal ? 'S' : 'N', devCbs: g.devolucaoCbs ? 'S' : 'N',
-		vIbsE: v2(r && r.valorIbsEstadual), vIbsM: v2(r && r.valorIbsMunicipal), vCbs: v2(r && r.valorCbs),
-		vdIbsE: v2(r && r.valorDiferimentoIbsEstadual), vdIbsM: v2(r && r.valorDiferimentoIbsMunicipal), vdCbs: v2(r && r.valorDiferimentoCbs),
-		sitReg: (regra && regra.situacaoTributariaRegularId) || '000', classReg: regra ? regra.classificacaoTributariaRegular : '',
+		devIbsE: flag(g.devolucaoIbsEstadual), devIbsM: flag(g.devolucaoIbsMunicipal), devCbs: flag(g.devolucaoCbs),
+		vIbsE: valor('vIbsE'), vIbsM: valor('vIbsM'), vCbs: valor('vCbs'),
+		vdIbsE: valor('vdIbsE'), vdIbsM: valor('vdIbsM'), vdCbs: valor('vdCbs'),
+		sitReg: g.situacaoTributariaRegular || '000', classReg: regra ? txt(g.classificacaoTributariaRegularCodigo) : '',
 		aIbsER: v2(g.aliquotaIbsEstadualRegular), aIbsMR: v2(g.aliquotaIbsMunicipalRegular), aCbsR: v2(g.aliquotaCbsRegular),
-		vIbsER: v2(r && r.valorIbsEstadualRegular), vIbsMR: v2(r && r.valorIbsMunicipalRegular), vCbsR: v2(r && r.valorCbsRegular),
+		vIbsER: valor('vIbsER'), vIbsMR: valor('vIbsMR'), vCbsR: valor('vCbsR'),
 	};
 }
 
@@ -545,4 +623,7 @@ async function gerarPreNotas(t, ordemOuId, opcoes = {}) {
 module.exports = {
 	gerarPreNotas, calcularPreNota, fatorQuotaTitulo, parametrosDaFilial, clienteDoProprietario, dadosNotaDaOrdem, gravarIbsCbs, valoresIbsCbs, existeTabelaIbsCbs,
 	SET_IBSCBS,
+	// puras (testes e alteração do IBS/CBS em ordem_repasse_acoes.js)
+	regrasFiscais, codigoRegraCfop, regraIbsCbsPreNota,
+	cabecalhoPreNota, cabecalhoIss, camposCofins, camposIss, camposIbsCbsDaRegra, valoresCalculadosIbsCbs, servicoIbsCbsComoDesktop,
 };

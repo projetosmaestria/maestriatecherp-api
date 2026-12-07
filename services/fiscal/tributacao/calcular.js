@@ -1,3 +1,4 @@
+const digitados = require('./digitados');
 const contexto = require('./contexto');
 const { ErroCalculo } = contexto;
 const { calcularProdutos } = require('./produtos');
@@ -124,6 +125,11 @@ function validarItens(lista, rotulo, chave) {
 			if (!informado(it[nome])) continue;
 			const v = lerNumero(it[nome]);
 			if (Number.isNaN(v) || v < 0) problemas.push(`${n}: ${rot} inválido (${it[nome]})`);
+		}
+		// Impostos digitados do item (só produtos): mesmo formato da nota (digitados.colunasDigitadas)
+		if (chave === 'produto' && it.tributos !== undefined && it.tributos !== null) {
+			if (typeof it.tributos !== 'object') problemas.push(`${n}: tributos inválido (informe um objeto)`);
+			else problemas.push(...digitados.colunasDigitadas(it.tributos, n).erros);
 		}
 		if (informado(it.sequencia)) {
 			const s = String(it.sequencia);
@@ -304,6 +310,8 @@ function resumoCabecalho(ctx) {
  * @param {boolean} [opcoes.incluirRegras] cada item traz `regras` (as regras aplicadas inteiras: a gravação do pedido
  *   grava justificativas e indicadores da regra em pro_orca/ser_orca); o endpoint não manda
  * @param {Map} [opcoes.regras] / [opcoes.regrasServicos] regras já buscadas (testes e conferência)
+ * @param {Map} [opcoes.regrasInformadas] índice do produto na entrada → regras digitadas (formato de regrasDaOrigem;
+ *   usado pela gravação da nota, nota.js). Pelo corpo, só `produtos[].tributos` no formato de digitados.colunasDigitadas
  * @param {object} [opcoes.parametros] / [opcoes.parametrosServicos] parâmetros já conhecidos (testes)
  * @returns {Promise<{ cabecalho, produtos, servicos, permuta, total, avisos }>}
  * @throws {ErroCalculo} 422 com a lista dos problemas; 404 para empresa não liberada ao usuário
@@ -409,7 +417,19 @@ async function calcular(entradaRecebida, opcoes = {}) {
 			};
 		}
 	} else if (listaProdutos.length) {
-		const r = await calcularProdutos(ctx, listaProdutos.map(itemProduto), {
+		// Impostos digitados por item: os da nota gravada (opção interna da gravação, nota.js) ou `produtos[].tributos` do
+		// corpo (a tela mostra o cálculo antes de gravar; a permissão é conferida na gravação)
+		const informadas = opcoes.regrasInformadas instanceof Map ? opcoes.regrasInformadas : null;
+		const itens = listaProdutos.map((it, i) => {
+			const r = itemProduto(it);
+			if (informadas && informadas.has(i)) r.regrasInformadas = informadas.get(i);
+			else if (it && it.tributos && typeof it.tributos === 'object') {
+				const { colunas } = digitados.colunasDigitadas(it.tributos);
+				if (colunas) r.regrasInformadas = digitados.regrasDigitadas(colunas);
+			}
+			return r;
+		});
+		const r = await calcularProdutos(ctx, itens, {
 			...comuns, devolucao, cabecalho: valoresCabecalho(cab), ...(semTributos ? { tributos: false } : {}),
 		});
 		avisar(r.avisos);

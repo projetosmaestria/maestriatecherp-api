@@ -121,6 +121,8 @@ async function canaisDosBoletos(mapa) {
 const boletoBanco = (x) => (x ? {
 	situacao: x.situacao, nosso_numero: x.nosso_numero || '', mensagem: x.mensagem || '', comando_pendente: x.comando_pendente || '',
 	pagamento_avisado: !!x.pagamento_avisado, tem_pix: !!x.pix, canal: x.canal || 'API', remessa: x.remessa || '',
+	// O banco emite a 2ª via em PDF pela API (Sicoob e Inter); sem ela, a tela indica a 2ª via do boleto em Cobranças
+	pdf_banco: x.pdf_banco === undefined ? true : !!x.pdf_banco, banco: x.banco || '',
 } : null);
 
 function campos() {

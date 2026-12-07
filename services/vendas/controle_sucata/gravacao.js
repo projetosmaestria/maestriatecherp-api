@@ -36,7 +36,7 @@ async function conferirCadastros(l, tr) {
 
 async function travado(id, usuario, tr) {
 	const l = await consulta.lancamento(id, tr, { travar: true });
-	if (!l) throw regras.erro(404, 'Lançamento não encontrado.');
+	if (!l || !regras.filialLiberada(usuario.filiais, l.empresa)) throw regras.erro(404, 'Lançamento não encontrado.');
 	consulta.conferirVendedor(usuario, l.vendedor);
 	return l;
 }
@@ -56,6 +56,9 @@ function diferencasDesktop(antes, depois) {
 /** Inclui (sem `id`) ou altera o lançamento direto. Devolve { id, antes, depois, logs }. */
 async function gravar(id, dados, usuario) {
 	const novo = regras.normalizarLancamento(dados);
+	if (!regras.filialLiberada(usuario.filiais, novo.empresa)) {
+		throw regras.erro(422, `A empresa ${novo.empresa} não está liberada para você (Colaboradores > Liberação de filial).`);
+	}
 	return b.emTransacao(null, async (tr) => {
 		const gravado = id ? await travado(id, usuario, tr) : null;
 		if (gravado) recusar('alterar', gravado, 'alterar o lançamento');

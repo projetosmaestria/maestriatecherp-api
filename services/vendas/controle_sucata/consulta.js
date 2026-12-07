@@ -1,7 +1,9 @@
 const b = require('../../financeiro/baixa/banco');
 const { r2 } = require('../../../utils/valores');
+const { compilar, ErroFiltro } = require('../../../utils/filtro_avancado');
 const regras = require('./regras');
 const t = require('./tabelas');
+const catalogo = require('./catalogo');
 
 /*
  * Consulta do Controle de Sucata: usuário da tela, opções (empresas com o prazo e o "gerar financeiro", última
@@ -31,17 +33,21 @@ async function cotacaoAtual(transacao = null) {
 	return c ? { data: c.data, valor: r2(c.valor) } : null;
 }
 
-/** Empresas (com o prazo de vencimento da sucata e o "gerar financeiro"), a cotação e as opções fixas. */
+/**
+ * Empresas liberadas ao usuário (com o prazo de vencimento da sucata e o "gerar financeiro"), a cotação, as opções
+ * fixas e o catálogo do filtro avançado (campos e filtros prontos).
+ */
 async function opcoes(usuario) {
 	const [empresas, cotacao] = await Promise.all([
 		b.consultar(`SELECT FILIAL AS codigo, TRIM(NOME_REDUZ) AS nome, COALESCE(PRAZO_VENCIMENTO_SUCATA, 0) AS prazo, GERAR_FINANCEIRO_SUCATA AS financeiro
 			FROM ${b.PRI()}.empresas ORDER BY FILIAL`),
 		cotacaoAtual(),
 	]);
+	const liberadas = empresas.filter((e) => regras.filialLiberada(usuario.filiais, e.codigo)).map((e) => ({
+		codigo: Number(e.codigo), texto: `${String(e.codigo).padStart(2, '0')} - ${e.nome || ''}`, prazo_vencimento: Number(e.prazo) || 0, gerar_financeiro: e.financeiro === 'S',
+	}));
 	return {
-		empresas: empresas.map((e) => ({
-			codigo: Number(e.codigo), texto: `${String(e.codigo).padStart(2, '0')} - ${e.nome || ''}`, prazo_vencimento: Number(e.prazo) || 0, gerar_financeiro: e.financeiro === 'S',
-		})),
+		empresas: liberadas,
 		cotacao, tipos_documento: t.TIPOS_DOCUMENTO, movimentos: t.MOVIMENTOS, aceites: t.ACEITES, datas: t.DATAS,
 		usuario: { codigo: usuario.codigo, apelido: usuario.apelido, prazo_meses: usuario.prazo_meses }, pode: usuario.pode,
 	};
@@ -124,8 +130,25 @@ function paraLinha(l) {
 async function listar(q, usuario) {
 	const f = regras.normalizarFiltros(q, { usuario });
 	const bd = banco();
-	const { sql, params } = regras.condicoes(f, { banco: bd });
-	const ant = regras.condicoesSaldoAnterior(f);
+	const cond = regras.condicoes(f, { banco: bd, filiais: usuario.filiais });
+	let { sql } = cond;
+	const params = { ...cond.params };
+	if (q.avancado) {
+		// Filtro avançado: só campos do catálogo, valores como parâmetros (fa0, fa1...)
+		let compilado;
+		try {
+			compilado = compilar(q.avancado, catalogo.campos(bd));
+		} catch (e) {
+			if (e instanceof ErroFiltro) throw regras.erro(422, e.message);
+			throw e;
+		}
+		if (compilado.sql) { sql += ` AND ${compilado.sql}`; Object.assign(params, compilado.repl); }
+	}
+	if (String(q.somente_total) === '1') {
+		const [n] = await b.consultar(`SELECT COUNT(*) AS n ${FROM_LISTA(bd)} WHERE ${sql}`, params);
+		return { total: Number(n.n) };
+	}
+	const ant = regras.condicoesSaldoAnterior(f, { filiais: usuario.filiais });
 	const [[anterior], todas, cli] = await Promise.all([
 		b.consultar(`SELECT COALESCE(SUM(IF(ls.TIPO_MOVIMENTO = 'CREDITO', ls.QUANTIDADE, -ls.QUANTIDADE)), 0) AS saldo
 			FROM ${bd.PRI}.lancamento_sucata ls WHERE ${ant.sql}`, ant.params),
@@ -186,7 +209,7 @@ async function notas(bd, onde, params) {
 async function detalhe(id, usuario) {
 	const bd = banco();
 	const [l] = await b.consultar(`SELECT ${COLUNAS(bd)} ${FROM_LISTA(bd)} ${JOINS_DETALHE(bd)} WHERE ls.ID = :id AND ls.TIPO_DOCUMENTO <> '${t.SALDO_ANTERIOR}'`, { id: Number(id) || 0 });
-	if (!l) throw regras.erro(404, 'Lançamento não encontrado.');
+	if (!l || !regras.filialLiberada(usuario.filiais, l.empresa)) throw regras.erro(404, 'Lançamento não encontrado.');
 	conferirVendedor(usuario, l.vendedor);
 	const linha = paraLinha(l);
 	const [itens, faturamento, referenciados, parcelas] = await Promise.all([

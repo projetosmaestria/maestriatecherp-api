@@ -1,0 +1,9 @@
+{
+  "titulo": "Dashboards Caixa, Caixa Anual e Competência Anual renovados",
+  "descricao": "Os dashboards Caixa, Caixa Anual e Competência Anual estão no visual novo, com os filtros na própria tela (lembrados ao voltar), a árvore dos planos financeiros que abre e recolhe e a exportação em Excel, CSV e PDF.\nDashboard Caixa: entradas e saídas conciliadas nas contas, por plano financeiro, com o saldo inicial e final e o quadro de cada conta. Os números são os mesmos do Dashboard Financeiro e de Contas movimento; transferências entre contas aparecem no plano do lançamento e o rateio reparte o valor pelos planos.\nCaixa Anual e Competência Anual: a árvore dos planos com uma coluna por mês e o total do ano, o gráfico mês a mês e os destaques do ano. No celular, escolha o mês a mostrar.\nOnde fica: Financeiro > Dashboards.",
+  "modulo": 3,
+  "data_inicio": "2026-12-05",
+  "data_fim": "2027-01-04",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-dashboard-caixa/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
