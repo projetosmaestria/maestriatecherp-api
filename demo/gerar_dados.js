@@ -66,6 +66,7 @@ const ETAPAS = [
   ['Imobiliária: histórico de locações (observações manuais nas lojas demo 80 a 83, uma delas alterada, gravadas pela API)', require('./dados/historico_locacoes')],
   ['Imobiliária: parâmetros gerais (plano de contas e históricos contábeis demo, empresa 1 completa com contas, históricos e extras, empresa 2 só com os serviços, empresa 4 sem parâmetros)', require('./dados/parametros_imobiliaria')],
   ['Contábil: competências (encerradas com lotes de encerramento, aberta com resultado apurado, abertas pela API, uma alterada, ano com 3 dígitos e sem empresa)', require('./dados/competencias')],
+  ['Contábil: plano contábil idêntico ao plano financeiro (parâmetro em Sim, módulo Contábil liberado, sincronizado pela API; contas da Imobiliária com o código antigo e 05.01 fora do demonstrativo e do balanço)', require('./dados/plano_contabil')],
   ['Imobiliária: ordens de repasse (salas administradas com proprietários, contratos comuns e garantidos, aluguéis pagos, extras, faturamento de loja; ordem faturada e ordem em aberto)', require('./dados/ordens_repasse')],
   ['Imobiliária: recibos do proprietário (ordens faturadas com recibos emitidos, enviados e não emitidos, proprietária sem e-mail e ordem da empresa 2)', require('./dados/recibos_proprietario')],
   ['Imobiliária: repasse personalizado (imóvel com duas locações no mês, faturamento de loja, res sperata, extras, NFS-e com tributos, ordem da empresa 2 e três relatórios apurados pela API)', require('./dados/repasse_personalizado')],
@@ -153,6 +154,8 @@ const ETAPAS = [
   ['Dashboard da Gestão de Vendas: prazo de cliente ativo (60 dias) e de atualização do cadastro (90) pela API, carteira do Demonstração com ativos, inativos, nunca compraram (um na rede/grupo de um ativo), recadastros antigos, retornos, contatos compradores, contatos efetuados, frotas e meta do mês', require('./dados/dashboard_gestao_vendas')],
   ['Nota de saída manual e número da nota na entrada: série de terceiros com numeração digitada (NUM_AUTO 3) na Compra para revenda, série de numeração editável (NUM_AUTO 2) na Remessa de entrega futura e cliente do exterior (UF EX) para a exportação', require('./dados/nota_saida_manual')],
   ['Faturar vários pedidos numa nota: três pedidos aprovados da Pinturas Arco-Íris (dois em 30 dias e um em 30/60 dias, com vendedores diferentes), um do Diego Cardoso Pacheco (aviso de cliente diferente) e um orçamento em aberto para o "Finalizar e faturar" (finalizados pela API)', require('./dados/faturar_varios_pedidos')],
+  // No fim: acrescenta as contas 9101 a 9110 ao plano financeiro, que as etapas anteriores sorteiam pelo código
+  ['Contábil: lotes de lançamentos (folha, despesas com um valor corrigido, aluguéis com histórico padrão, tarifa e empresa 2 pela API; recebimento de aluguel, baixa múltipla, repasse e repasse exportado como a integração grava; lote aberto em competência encerrada)', require('./dados/lotes_contabeis')],
 ];
 
 (async () => {

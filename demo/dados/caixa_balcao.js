@@ -28,6 +28,12 @@ async function limpar() {
     await u.sql(`DELETE FROM ${T('financeiro', 'contas_mvtos')} WHERE MVTO_CONTA IN (?)`, [lancs]);
     await u.sql(`DELETE FROM ${T('financeiro', 'mv_conta')} WHERE CODIGO IN (?)`, [lancs]);
   }
+  // Recebíveis de cartão das baixas feitas no caixa (os títulos voltam a ficar em aberto, sem cartão ligado)
+  if (receber.length) {
+    const recebiveis = (await u.sql(`SELECT DISTINCT CARTAO FROM ${T('financeiro', 'contas_cartoes')} WHERE CT_RECEB IN (?)`, [receber])).map((l) => l.CARTAO);
+    await u.sql(`DELETE FROM ${T('financeiro', 'contas_cartoes')} WHERE CT_RECEB IN (?)`, [receber]);
+    if (recebiveis.length) await u.sql(`DELETE FROM ${T('financeiro', 'cartao_mvtos')} WHERE CODIGO IN (?) AND HISTORICO LIKE 'Cartão cadastrado na baixa%'`, [recebiveis]);
+  }
   if (receber.length) await u.sql(`UPDATE ${T('financeiro', 'ct_receb')} SET VALOR_PAGO = 0, DATA_PGTO = '0000-00-00', COD_CAIXA = 0 WHERE CODIGO IN (?)`, [receber]);
   if (pagar.length) await u.sql(`UPDATE ${T('financeiro', 'ct_pagar')} SET VALOR_PAGO = 0, DATA_PGTO = '0000-00-00', COD_CAIXA = 0 WHERE CODIGO IN (?)`, [pagar]);
   await u.sql(`DELETE FROM ${T('financeiro', 'caixas_mvtos')}`);
@@ -75,11 +81,11 @@ async function gerar(ctx) {
   const receber = (await u.sql(`SELECT CODIGO, VALOR FROM ${T('financeiro', 'ct_receb')}
       WHERE IFNULL(VALOR_PAGO, 0) = 0 AND DATA_PGTO <= '1900-01-01' AND IFNULL(AGRUP_DESTINO, 0) = 0 AND VALOR BETWEEN 40 AND 1600 AND FILIAL = 1
         AND CODIGO NOT IN (SELECT CT_RECEB FROM ${T('financeiro', 'contas_cartoes')})
-      ORDER BY CODIGO LIMIT 24`)).map((t) => t.CODIGO);
+      ORDER BY CODIGO LIMIT 32`)).map((t) => t.CODIGO);
   const pagar = (await u.sql(`SELECT CODIGO FROM ${T('financeiro', 'ct_pagar')}
       WHERE IFNULL(VALOR_PAGO, 0) = 0 AND DATA_PGTO <= '1900-01-01' AND IFNULL(AGRUP_DESTINO, 0) = 0 AND LIBERADO_PAGAMENTO = 'S' AND VALOR BETWEEN 20 AND 1200 AND FILIAL = 1
       ORDER BY CODIGO LIMIT 3`)).map((t) => t.CODIGO);
-  if (receber.length < 16) ctx.avisos.push(`Caixa/balcão: só ${receber.length} títulos a receber em aberto para as baixas de exemplo`);
+  if (receber.length < 22) ctx.avisos.push(`Caixa/balcão: só ${receber.length} títulos a receber em aberto para as baixas de exemplo`);
   const proximoReceber = () => receber.shift();
   const [plano] = await u.sql(`SELECT CODIGO FROM ${T('principal', 'plano_financeiro')} WHERE TIPO = 'O' AND ATIVO = 'S' ORDER BY (NOME LIKE '%ransfer%') DESC, CODIGO LIMIT 1`);
   await u.sql(`UPDATE ${T('principal', 'parametros')} SET TRANSFERENCIAS = ?`, [plano.CODIGO]);
@@ -104,6 +110,25 @@ async function gerar(ctx) {
   await baixar(DEMONSTRACAO, -6, [proximoReceber(), proximoReceber(), proximoReceber()]);
   await baixar(DEMONSTRACAO, -6, [proximoReceber()], { especie: 'X', conta_pix: CONTAS.bb });
   if (pagar[0]) await apiComo(DEMONSTRACAO, 'POST', '/baixa_titulos', { tipo: 'P', titulos: [pagar[0]], data: u.dia(-6), historico: 'Pago no balcão' });
+  // Vendas no cartão (Comprovante de cartões do caixa): débito, crédito da administradora, crédito loja parcelado, duas
+  // bandeiras na mesma maquininha, outra maquininha (Sicredi) e uma operação sem NSU (aviso de conferência)
+  // O cartão parcelado pela loja é o mesmo de dados/baixa_especies.js (criado aqui se ainda não existir)
+  if (!(await u.sql(`SELECT CODIGO FROM ${T('financeiro', 'ct_cartao')} WHERE CONTA = 4 AND CARTAO = 5`)).length) {
+    await u.inserir('financeiro', 'ct_cartao', [{ CONTA: 4, CARTAO: 5, NOME: 'Visa crédito parcelado loja', JUROS: 2.99, TIPO_CAR: 'C', TIPO_FIN: 'L', TAXA_SERV: 0, INTER_PARCELAS: 30, VOUCHER: 'N', ATIVO: 'S', INTEGRAR_CONCILIADORA: 'N', QTDE_PARCELAS: 3, DESC_AVISTA: 0, PARCELA_INICIAL: 1, PARCELA_FINAL: 12 }]);
+  }
+  const cartaoDe = async (conta, cartao) => (await u.sql(`SELECT CODIGO FROM ${T('financeiro', 'ct_cartao')} WHERE CONTA = ? AND CARTAO = ?`, [conta, cartao]))[0];
+  const vendasCartao = [
+    [CONTAS.bb, 3, 1, '004127', '815230'], [CONTAS.bb, 3, 1, '004133', '815774'], [CONTAS.bb, 1, 1, '004140', 'A71C93'],
+    [CONTAS.bb, 2, 1, '004152', '092615'], [CONTAS.bb, 5, 3, '004161', 'A80F12'], [CONTAS.sicredi, 2, 1, '730918', '440281'],
+    [CONTAS.bb, 4, 1, '', ''], // Hipercard: sem a XKEY Conciliação, que exige o NSU
+  ];
+  for (const [conta, numero, parcelas, doc, autorizacao] of vendasCartao) {
+    const cad = await cartaoDe(conta, numero);
+    const titulo = proximoReceber();
+    if (!cad || !titulo) continue;
+    const [{ VALOR: valor }] = await u.sql(`SELECT VALOR FROM ${T('financeiro', 'ct_receb')} WHERE CODIGO = ?`, [titulo]);
+    await baixar(DEMONSTRACAO, -6, [{ codigo: titulo, juros: 0, multa: 0, desconto: 0 }], { formas: { cartoes: [{ cartao: cad.CODIGO, valor: Number(valor), parcelas, doc, autorizacao }] } });
+  }
   await transferir(DEMONSTRACAO, s1, { tipo: 'caixa_para_conta', conta: CONTAS.bb, valor: 300, historico: 'Sangria para depósito' });
   await fechar(DEMONSTRACAO, s1);
   await apiComo(DEMONSTRACAO, 'POST', `/caixa_balcao/${s1.id}/encerrar`, { conta: CONTAS.bb, plano: plano.CODIGO, data: u.dia(-5), historico: ' Depósito do fechamento' });

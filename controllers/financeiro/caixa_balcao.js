@@ -534,6 +534,119 @@ module.exports.relatorio = async function (req, res) {
 };
 
 /**
+ * Operações de cartão recebidas no caixa, como o resumo da maquininha: as parcelas (cartao_mvtos) dos títulos baixados
+ * com cartão na sessão (mesma ligação do relatório detalhado, sem os títulos agrupados), juntadas em operações pelo NSU
+ * e autorização (sem eles, pelos títulos e pela data) e agrupadas por cartão/bandeira de cada conta (maquininha).
+ */
+async function operacoesDeCartao(sessao) {
+	const linhas = await b.consultar(`
+		SELECT C.CODIGO AS codigo, C.CONTA AS conta, TRIM(CT.NOME) AS conta_nome, C.CARTAO AS cartao, TRIM(CA.NOME) AS cartao_nome,
+		       CA.TIPO_CAR AS tipo, CA.TIPO_FIN AS financiamento, C.PARCELA AS parcela, C.VALOR_BRUTO AS valor, IF(C.DATA_LANCAMENTO > '1900-01-01', DATE_FORMAT(C.DATA_LANCAMENTO, '%Y-%m-%d'), NULL) AS data,
+		       TRIM(IFNULL(C.DOC_CARTAO, '')) AS nsu, TRIM(IFNULL(C.AUTORIZACAO_CARTAO, '')) AS autorizacao,
+		       CR.CODIGO AS titulo, TRIM(CR.DOCUMENTO) AS documento, CR.CLIENTE AS cliente,
+		       (SELECT TRIM(cl.NOME) FROM ${b.PUB()}.cad_clie cl WHERE cl.CODIGO = CR.CLIENTE) AS cliente_nome
+		  FROM ${b.FIN()}.mv_caixa MV
+		  JOIN ${b.FIN()}.caixas_mvtos CM ON CM.MVTO_CAIXA = MV.CODIGO AND CM.PAGAR_RECEB = 'R'
+		  JOIN ${b.FIN()}.contas_cartoes CC ON CC.CT_RECEB = CM.CT_PAGAR_RECEB
+		  JOIN ${b.FIN()}.cartao_mvtos C ON C.CODIGO = CC.CARTAO
+		  LEFT JOIN ${b.FIN()}.ct_receb CR ON CR.CODIGO = CM.CT_PAGAR_RECEB
+		  LEFT JOIN ${b.FIN()}.ct_mvto CT ON CT.CODIGO = C.CONTA
+		  LEFT JOIN ${b.FIN()}.ct_cartao CA ON CA.CARTAO = C.CARTAO AND CA.CONTA = C.CONTA
+		 WHERE MV.COD_MOVCAIXA = :s AND MV.TIPO_RECEBIMENTO = 'C' AND IFNULL(CR.AGRUP_DESTINO, 0) = 0
+		 ORDER BY C.DATA_LANCAMENTO, C.CODIGO LIMIT 20000`, { s: sessao });
+
+	// Uma parcela pode aparecer mais de uma vez (título com vários lançamentos de cartão): conta uma vez só
+	const parcelas = new Map();
+	for (const l of linhas) {
+		const p = parcelas.get(Number(l.codigo)) || { ...l, titulos: [] };
+		if (l.titulo && !p.titulos.some((t) => t.codigo === Number(l.titulo))) {
+			p.titulos.push({ codigo: Number(l.titulo), documento: l.documento || '', cliente: Number(l.cliente) || null, cliente_nome: l.cliente_nome || '' });
+		}
+		parcelas.set(Number(l.codigo), p);
+	}
+
+	// Operação = parcelas com o mesmo NSU/autorização. Sem eles: débito e crédito da administradora gravam uma linha por
+	// operação (services/financeiro/baixa/cartao.js, parcelas()); o crédito loja grava uma linha por parcela (1..N, em
+	// sequência), então uma operação nova começa na parcela 1.
+	const operacoes = new Map();
+	const loja = (p) => p.tipo !== 'D' && p.financiamento === 'L';
+	const abertas = new Map();
+	for (const p of [...parcelas.values()].sort((x, y) => Number(x.codigo) - Number(y.codigo))) {
+		let chave;
+		if (p.nsu !== '' || p.autorizacao !== '') chave = `${p.conta}|${p.cartao}|${p.nsu}|${p.autorizacao}`;
+		else if (!loja(p)) chave = `linha|${p.codigo}`;
+		else {
+			const grupo = `${p.conta}|${p.cartao}|${p.data}|${p.titulos.map((t) => t.codigo).sort().join(',')}`;
+			if (Number(p.parcela) <= 1 || !abertas.has(grupo)) abertas.set(grupo, `loja|${p.codigo}`);
+			chave = abertas.get(grupo);
+		}
+		let o = operacoes.get(chave);
+		if (!o) {
+			o = {
+				conta: p.conta, conta_nome: p.conta_nome || '', cartao: p.cartao, cartao_nome: p.cartao_nome || `Cartão ${p.cartao}`,
+				tipo: p.tipo === 'D' ? 'D' : 'C', loja: loja(p), data: p.data, nsu: p.nsu, autorizacao: p.autorizacao, parcelas: 0, valor: 0, titulos: [],
+			};
+			operacoes.set(chave, o);
+		}
+		o.parcelas += 1;
+		o.valor += Number(p.valor) || 0;
+		if (p.data && (!o.data || p.data < o.data)) o.data = p.data;
+		for (const t of p.titulos) if (!o.titulos.some((x) => x.codigo === t.codigo)) o.titulos.push(t);
+	}
+
+	const grupos = new Map();
+	for (const o of operacoes.values()) {
+		o.valor = b.r2(o.valor);
+		// Crédito da administradora não guarda o número de parcelas: só "Crédito"
+		o.forma = o.tipo === 'D' ? 'Débito' : (o.parcelas > 1 ? `Crédito ${o.parcelas}x` : (o.loja ? 'Crédito à vista' : 'Crédito'));
+		delete o.loja;
+		const chave = `${o.conta}|${o.cartao}`;
+		if (!grupos.has(chave)) {
+			grupos.set(chave, { conta: o.conta, conta_nome: o.conta_nome, cartao: o.cartao, cartao_nome: o.cartao_nome, tipo: o.tipo, quantidade: 0, total: 0, operacoes: [] });
+		}
+		const g = grupos.get(chave);
+		g.quantidade += 1;
+		g.total += o.valor;
+		g.operacoes.push(o);
+	}
+	const lista = [...grupos.values()]
+		.map((g) => ({ ...g, total: b.r2(g.total), operacoes: g.operacoes.sort((x, y) => String(x.data || '').localeCompare(String(y.data || '')) || x.nsu.localeCompare(y.nsu)) }))
+		.sort((x, y) => x.conta_nome.localeCompare(y.conta_nome) || x.tipo.localeCompare(y.tipo) || x.cartao_nome.localeCompare(y.cartao_nome));
+	const total = b.r2(lista.reduce((s, g) => s + g.total, 0));
+	return {
+		grupos: lista,
+		total,
+		quantidade: lista.reduce((s, g) => s + g.quantidade, 0),
+		por_tipo: {
+			debito: b.r2(lista.filter((g) => g.tipo === 'D').reduce((s, g) => s + g.total, 0)),
+			credito: b.r2(lista.filter((g) => g.tipo !== 'D').reduce((s, g) => s + g.total, 0)),
+		},
+		sem_nsu: lista.reduce((s, g) => s + g.operacoes.filter((o) => !o.nsu).length, 0),
+	};
+}
+
+/**
+ * GET /caixa_balcao/:id/cartoes — comprovante das operações de cartão do caixa (valor, NSU e autorização de cada
+ * operação), para o resumo em 80 colunas e a conferência em A4 (o front gera o PDF). Mesmas permissões do relatório:
+ * Resumo (155.01) ou o próprio caixa no Movimento (156.02).
+ */
+module.exports.cartoes = async function (req, res) {
+	try {
+		const s = await sessaoVisivel(req, res, req.params.id, { exigirConsulta: false });
+		if (!s) return;
+		if (!(await tem(req, 'consultar')) && !(s.proprio && (await tem(req, 'relatorio')))) return semPermissao(res, 'relatorio', 'emitir o comprovante de cartões do caixa');
+		const { data, hora } = b.agora();
+		res.json({
+			emitido_em: `${data} ${hora}`, empresa: await empresaDa(s.filial),
+			sessao: { ...s, codigo: helper.verificarCodificarPk(s.id) },
+			...(await operacoesDeCartao(s.id)),
+		});
+	} catch (erro) {
+		return responderErro(res, erro, 'montar o comprovante de cartões do caixa');
+	}
+};
+
+/**
  * GET /caixa_balcao/relatorios/saldos — relatório de saldo dos caixas (relatorioSaldoCaixas.fr3): as sessões dos
  * filtros da listagem (mesmos parâmetros, sem paginação), com saldos calculados, transferências e totais.
  */
