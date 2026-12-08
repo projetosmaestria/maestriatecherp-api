@@ -657,7 +657,7 @@ function grupos(tipo, exemplos = {}) {
 // ----------------------------------------------------------------------------------------------- blocos
 
 const CABECALHO_EMPRESA = `<table class="doc-sem-borda" style="width:100%"><tbody><tr>
-<td style="width:28%;vertical-align:middle"><img src="{{empresa.logo}}" alt="Logomarca" style="max-height:60px"></td>
+<td style="width:28%;vertical-align:middle"><img src="{{empresa.logo}}" alt="Logomarca" style="height:60px"></td>
 <td style="width:72%;text-align:right;vertical-align:middle"><strong style="font-size:13pt">{{empresa.razao_social}}</strong><br>
 CNPJ {{empresa.cnpj}} · IE {{empresa.inscricao_estadual}}<br>
 {{empresa.endereco}} · {{empresa.bairro}} · {{empresa.cidade_uf}} · CEP {{empresa.cep}}<br>
