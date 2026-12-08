@@ -644,6 +644,8 @@ const TELAS = {
 		const f = require('../financeiro/despesa_viagem_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Financeiro > Pagamentos > Solicitação de viagem
+	solicitacoes_viagem: () => ({ colunas: require('../../services/financeiro/solicitacao_viagem/catalogo').colunas(), permitido: async () => () => true }),
 	// Financeiro > Cadastros > Índice financeiro
 	indices_financeiros: () => {
 		const f = require('../financeiro/indice_financeiro_filtros');
