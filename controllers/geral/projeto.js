@@ -691,8 +691,11 @@ module.exports.resumo = async function (req, res) {
 		const codigo = Number(helper.verificarDecodificarPk(req.params.id)) || 0;
 		const projeto = codigo ? await carregar(codigo, await filiais.condicao(req, 'x.FILIAL')) : null;
 		if (!projeto) return res.status(404).json({ message: 'Projeto não encontrado.' });
+		// Saúde (gestão de projetos, etapa 6): a mesma do painel e do Resumo dos projetos; null se indisponível
+		const ind = await require('./projeto_analise')._interno.indicadoresDoProjeto(req, codigo, { podePagar: false });
 		res.json({
 			...(await resumoProjeto.montar(req, projeto, await regras())),
+			saude: ind ? ind.saude : null,
 			modelo: projeto.modelos_disponiveis ? projeto.modelo : null, modelo_origem: projeto.modelo_origem_id ? { codigo: projeto.modelo_origem_id, nome: projeto.nome_modelo_origem || null } : null,
 		});
 	} catch (erro) {
