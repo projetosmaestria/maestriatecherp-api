@@ -32,6 +32,8 @@ const PERMISSAO = {
   excluir: "115.04",
   aprovar: "115.16",
   verSemAprovacao: "115.23",
+  verFaturamento: "143.07",
+  verManuais: "162.01",
 };
 const CAMINHO_PERMISSAO = "Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Pagamentos &gt; Lançamentos/baixas &gt; 115 - Geral";
 
@@ -200,13 +202,52 @@ async function situacoesAlcada(codigos) {
 // Usuário que não é supervisor só vê os títulos das empresas vinculadas a ele no cadastro do colaborador
 const AVISO_SEM_EMPRESA = "Seu usuário não está vinculado a nenhuma empresa, por isso nenhum título aparece. Peça a um supervisor para vincular, no cadastro do seu colaborador, as empresas que você pode acessar.";
 
+// Situação do título, como a consulta do desktop (PAGAR.pas, ExibirDados)
+const SEM_DATA = (coluna) => `(${coluna} IS NULL OR ${coluna} <= '1900-01-01')`;
+const SQL_PENDENTE = `IFNULL(VALOR_PAGO, 0) = 0 AND IFNULL(DESCONTO, 0) <> IFNULL(VALOR, 0) AND ${SEM_DATA("DATA_PGTO")} AND ${SEM_DATA("INADIMPLENCIA")}`;
+const SQL_PAGO = `(IFNULL(VALOR_PAGO, 0) > 0 OR (IFNULL(DESCONTO, 0) = IFNULL(VALOR, 0) AND DATA_PGTO > '1900-01-01'))`;
+
+// Origem dos títulos que o usuário vê, como no desktop (PAGAR.pas): 143.07 (Provenientes de faturamento > Visualizar)
+// libera os gerados por faturamento (CHAVE_MVTO <> 0) e 162.01 (Visualizar pagamentos cadastrados manualmente) os
+// lançados à mão; sem as duas, nenhum. Supervisor e acesso restrito veem todos.
+const AVISO_SEM_ORIGEM = "Seu usuário não tem permissão para ver títulos a pagar gerados por faturamento (143.07) nem lançados manualmente (162.01), por isso nenhum título aparece. Peça a um supervisor para liberar em Cadastros > Colaboradores > Permissões de Acesso > Aba Financeiro > Pagamentos > Lançamentos/baixas.";
+async function origemVisivel(req) {
+  if (req.supervisor === "S" || req.restrito) return "todos";
+  if (req._origemPagar) return req._origemPagar;
+  const [nf, manuais] = await Promise.all([
+    helper.verificarPermissao(PERMISSAO.verFaturamento, req.userId),
+    helper.verificarPermissao(PERMISSAO.verManuais, req.userId),
+  ]);
+  req._origemPagar = nf && manuais ? "todos" : nf ? "faturamento" : manuais ? "manuais" : "nenhum";
+  return req._origemPagar;
+}
+/** Condição SQL da origem visível (vazia quando vê todos); `apelido` qualifica a coluna CHAVE_MVTO. */
+async function condicaoOrigem(req, apelido = "") {
+  const coluna = `${apelido ? apelido + "." : ""}CHAVE_MVTO`;
+  const origem = await origemVisivel(req);
+  if (origem === "faturamento") return `IFNULL(${coluna}, 0) <> 0`;
+  if (origem === "manuais") return `IFNULL(${coluna}, 0) = 0`;
+  if (origem === "nenhum") return "1 = 0";
+  return "";
+}
+/** Resposta 403 quando o título (pela CHAVE_MVTO) é de uma origem que o usuário não vê; devolve true se respondeu. */
+async function barrarOrigem(req, res, chaveMvto) {
+  const origem = await origemVisivel(req);
+  const daNota = Number(chaveMvto) > 0;
+  if (origem === "todos" || (origem === "faturamento" && daNota) || (origem === "manuais" && !daNota)) return false;
+  const caminho = "Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Pagamentos &gt; Lançamentos/baixas &gt; "
+    + (daNota ? "143 - Provenientes de faturamento &gt; Marcar Visualizar (143.07)" : "162 - Visualizar pagamentos cadastrados manualmente &gt; Marcar Visualizar (162.01)");
+  res.status(403).json({ message: `Você não tem permissão para visualizar pagamentos ${daNota ? "gerados por faturamento" : "cadastrados manualmente"}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${caminho}</small>` });
+  return true;
+}
+
 /** GET /contas_pagar/filtros — catálogo do filtro avançado da listagem. */
 module.exports.filtros = (req, res) => filtrosPagar.catalogo(req, res);
 
 /**
  * Condições da listagem (GET /contas_pagar) a partir dos parâmetros `q` (os mesmos da query): situação, período,
  * empresas liberadas, lista de fornecedores do colaborador, projeto, agrupamento, fornecedor, aprovação (115.23 e
- * alçada), planos de transferência, busca por texto e filtro avançado. Usada também pela alteração dinâmica
+ * alçada), origem (143.07/162.01), planos fora do resultado, busca por texto e filtro avançado. Usada também pela alteração dinâmica
  * (contas_pagar_alteracao.js) para "todos os filtrados". Devolve { where, aviso } ou { erro: { status, message, erros } }.
  */
 async function montarFiltros(req, q) {
@@ -214,51 +255,24 @@ async function montarFiltros(req, q) {
   const condicoes = [];
   let aviso = null;
   const where = { [Op.and]: condicoes };
-  const SEM_PAGAMENTO = { [Op.or]: [
-      { data_pagamento: '0000-00-00' },
-      { data_pagamento: '' },
-      { data_pagamento: null },
-      { data_pagamento: '1899-12-30' },
-      { data_pagamento: { [Op.lte]: '1900-01-01' } }
-  ] };
+  const literal = (sql) => condicoes.push(Sequelize.literal(sql));
 
-  // FILTRO DE SITUAÇÃO
-  if (q.situacao && q.situacao !== "") {
-      const situacao = q.situacao;
-      
-      const DATA_VALIDA = (campo) => ({ [campo]: {
-          [Op.and]: [
-              { [Op.ne]: '0000-00-00' },
-              { [Op.ne]: '1899-12-30' },
-              { [Op.ne]: '' },
-              { [Op.ne]: null },
-              { [Op.gt]: '1900-01-01' }
-          ]
-      } });
-
-      switch(situacao) {
-          case 'pendentes':
-              condicoes.push(SEM_PAGAMENTO);
-              break;
-          case 'recebidos':
-          case 'pagos':
-              condicoes.push(DATA_VALIDA('data_pagamento'));
-              break;
-          case 'caucao':
-              condicoes.push(DATA_VALIDA('caucao'));
-              break;
-          case 'cartorio':
-              condicoes.push(DATA_VALIDA('cartorio'));
-              break;
-          case 'todos':
-              // "Todos": não filtra pela data de pagamento (pendentes e pagos)
-              break;
-          default:
-              condicoes.push(SEM_PAGAMENTO);
-      }
-  } else {
-      // FILTRO PADRÃO: traz apenas pendentes quando não há filtro de situação
-      condicoes.push(SEM_PAGAMENTO);
+  // FILTRO DE SITUAÇÃO, com as mesmas regras da consulta do desktop (PAGAR.pas, ExibirDados):
+  // pendente = sem valor pago, desconto diferente do valor, sem data de pagamento e fora de perdido (inadimplência);
+  // pago = com valor pago ou quitado só com desconto; perdido = com data de inadimplência
+  switch (q.situacao || "pendentes") {
+      case 'recebidos':
+      case 'pagos':
+          literal(SQL_PAGO);
+          break;
+      case 'perdidos':
+          literal("INADIMPLENCIA > '1900-01-01'");
+          break;
+      case 'todos':
+          // "Todos": não filtra pela situação (pendentes, pagos e perdidos)
+          break;
+      default:
+          literal(SQL_PENDENTE);
   }
 
   // FILTRO DE DATA INICIAL E FINAL (por tipo de data)
@@ -293,6 +307,12 @@ async function montarFiltros(req, q) {
   // Lista de fornecedores do colaborador (parâmetro do sistema FORNECEDOR_COLABORADOR)
   const regraFornecedores = (await fornecedorColaborador.condicao(req, "FORNECEDOR")).replace(/^ AND /, "");
   if (regraFornecedores) condicoes.push(Sequelize.literal(regraFornecedores));
+  // Origem visível (143.07 faturamento / 162.01 manuais), como o desktop
+  const regraOrigem = await condicaoOrigem(req);
+  if (regraOrigem) {
+      literal(regraOrigem);
+      if (regraOrigem === "1 = 0" && !aviso) aviso = AVISO_SEM_ORIGEM;
+  }
   if (q.projeto && q.projeto !== "") {
       condicoes.push({ id_projeto: q.projeto });
   }
@@ -323,10 +343,11 @@ async function montarFiltros(req, q) {
       const daCadeia = await alcada.titulosDoAprovador(req.userId);
       condicoes.push(daCadeia.length ? { [Op.or]: [{ liberado_pagamento: "S" }, { codigo: { [Op.in]: daCadeia } }] } : { liberado_pagamento: "S" });
   }
-  // Planos financeiros que não entram no resultado (transferências) ficam de fora, filtrados no banco
-  // para o total e a paginação baterem com a lista
-  if (q.incluir_transferencias !== "S") {
-      condicoes.push(Sequelize.literal(`CENTRO_CUSTO NOT IN (SELECT CODIGO FROM ${bancoEmpresa.prefixo()}_principal.plano_financeiro WHERE TOTAL_RESULT <> 'S')`));
+  // Planos financeiros que não entram no resultado (plano_financeiro.TOTAL_RESULT <> 'S'): a listagem mostra todos,
+  // como a consulta do desktop (PAGAR.pas). Quem precisa só dos que entram no resultado (painéis) pede
+  // incluir_transferencias=N; o filtro fica no banco para o total e a paginação baterem com a lista.
+  if (q.incluir_transferencias === "N") {
+      literal(`CENTRO_CUSTO NOT IN (SELECT CODIGO FROM ${bancoEmpresa.prefixo()}_principal.plano_financeiro WHERE TOTAL_RESULT <> 'S')`);
   }
 
   if (typeof q.texto !== "undefined" && q.texto != "") {
@@ -501,6 +522,8 @@ module.exports.read = async function (req, res) {
         .status(404)
         .json({ message: "Contas a Pagar não encontrado." });
     }
+    // Origem que o usuário não vê (143.07 faturamento / 162.01 manuais): 403 com o caminho da permissão
+    if (!req._respostaAprovacao && (await barrarOrigem(req, res, contas_pagar.chave_mvto))) return;
 
     if (!req._respostaAprovacao && contas_pagar.liberado_pagamento !== "S" && !(await veSemAprovacao(req))
       && !(await alcada.aprovadorDoTitulo(req.userId, contas_pagar.codigo))) {
@@ -866,4 +889,6 @@ module.exports._cadastro = { validar, lerParaLog, erroDeBanco, LOG, PERMISSAO, C
 // Alteração dinâmica dos pagamentos (contas_pagar_alteracao.js): mesmos filtros e visibilidade da listagem
 module.exports.montarFiltros = montarFiltros;
 module.exports.veSemAprovacao = veSemAprovacao;
+module.exports.condicaoOrigem = condicaoOrigem;
+module.exports.barrarOrigem = barrarOrigem;
 module.exports.CAMINHO_PERMISSAO = CAMINHO_PERMISSAO;

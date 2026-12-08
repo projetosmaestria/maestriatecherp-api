@@ -75,6 +75,9 @@ module.exports.painel = async function (req, res) {
             `cp.CENTRO_CUSTO NOT IN (SELECT CODIGO FROM ${pri()}.plano_financeiro WHERE TOTAL_RESULT <> 'S')`];
         if (filial !== null) cond.push(`cp.FILIAL = ${filial}`);
         if (somenteAprovados) cond.push("cp.LIBERADO_PAGAMENTO = 'S'");
+        // Origem visível (143.07 faturamento / 162.01 manuais), como a listagem de Pagamentos
+        const regraOrigem = await require('./contas_pagar').condicaoOrigem(req, 'cp');
+        if (regraOrigem) cond.push(regraOrigem);
         const base = cond.join(' AND ') + (await filiaisUsuario.condicao(req, 'cp.FILIAL')) + (await fornecedorColaborador.condicao(req, 'cp.FORNECEDOR'));
         const r = { hoje };
         const doPeriodo = `${base} AND cp.VENCIMENTO BETWEEN :ini AND :fim`;
