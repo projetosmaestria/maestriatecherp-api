@@ -378,7 +378,7 @@ async function desktopConverter(req, codigo) {
 	if (c.formato !== 'H') throw new ErroModelo('invalido', 'Só os modelos em HTML do SAX desktop podem ser importados (os matriciais e em RTF não).', { erros: ['Formato não suportado.'] });
 	const tipo = Object.entries(TIPO_DOC()).find(([, v]) => v === c.tipo_doc);
 	if (!tipo) throw new ErroModelo('invalido', `Modelos do tipo ${c.tipo_doc} do SAX desktop ainda não têm modelo no SAX Web.`, { erros: ['Tipo não suportado.'] });
-	const r = importacao.converter(Buffer.isBuffer(c.configuracao) ? c.configuracao.toString('latin1') : String(c.configuracao || ''), { tipoDoc: c.tipo_doc, tipoWeb: tipo[0] });
+	const r = importacao.converter(importacao.textoDoBanco(c.configuracao), { tipoDoc: c.tipo_doc, tipoWeb: tipo[0] });
 	return {
 		origem: 'desktop', origem_id: n(c.codigo), tipo: tipo[0], tipo_nome: catalogo.TIPOS[tipo[0]].nome, filial: n(c.filial),
 		descricao: t(c.descricao).slice(0, TAMANHO.descricao), conteudo: semEmoji(r.conteudo), cabecalho: '', rodape: '',

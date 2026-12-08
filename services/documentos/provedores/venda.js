@@ -3,6 +3,7 @@ const db_principal = require('../../../databases/sq_principal');
 const bancoEmpresa = require('../../../utils/banco_empresa');
 const helper = require('../../../utils/helper.util');
 const { tributosItem, aprovado, APROVADO_PRODUTO, APROVADO_SERVICO } = require('../tributos_item');
+const extrasVenda = require('./venda_extras');
 
 /*
  * Modelos de documentos: dados de orçamento, pedido e contrato de venda (cad_orca e partes) para o motor.
@@ -14,7 +15,11 @@ const { tributosItem, aprovado, APROVADO_PRODUTO, APROVADO_SERVICO } = require('
  * empresa, logomarca, referência/marca/NCM dos produtos, setor) e se calculam os totais como o desktop
  * (CadConfigImpressao: G4/G5 sem desconto, O3/O4 com desconto, H2/H3 total geral).
  *
- *   carregar(req, codigo)   { dados, registro } ou lança ErroProvedor (status 403/404/422)
+ *   carregar(req, codigo)   { dados, registro, completar(texto) } ou lança ErroProvedor (status 403/404/422); completar
+ *                           carrega o que é pesado (foto, estoque real) só se o texto do modelo usar
+ *
+ * As demais variáveis da impressão do desktop (veículo, vendedores, unidades, custos, composição, séries fixas...) vêm
+ * de venda_extras.js.
  *   ficticio(tipo, req)     dados de exemplo (Cliente Exemplo Ltda...) para a prévia sem registro
  *   tipoDoRegistro(r)       'orcamento_venda' | 'pedido_venda' | 'contrato_venda' | null (OS e devolução ainda não)
  */
@@ -202,6 +207,7 @@ function transportadora(tr) {
  */
 function montarDados(v, {
 	empresa: emp = {}, cliente: cli = {}, extrasProdutos = new Map(), extrasItens = new Map(), extrasServicos = new Map(), complemento = {}, usuario: usu = {}, agora = hoje(),
+	extras = {},
 } = {}) {
 	const itens = linhas(v.itens, extrasProdutos, extrasItens);
 	const servicos = linhas(v.servicos, new Map(), extrasServicos);
@@ -239,7 +245,7 @@ function montarDados(v, {
 			codigo: t(v.vendedor_codigo), nome: t(v.vendedor_nome), apelido: t(complemento.vendedor_apelido), telefone: telefoneValido(complemento.vendedor_telefone),
 			celular: telefoneValido(complemento.vendedor_celular), email: t(complemento.vendedor_email),
 		},
-		usuario: usu,
+		usuario: { ...usu },
 		transportadora: transportadora(complemento.transportadora),
 		itens, servicos, parcelas,
 		grades: linhasGrade(complemento.grades),
@@ -287,11 +293,11 @@ function montarDados(v, {
 			testemunha2_nome: t(c.testemunha_2), testemunha2_cpf: t(c.cpf_test_2), testemunha2_rg: t(c.rg_test_2),
 		};
 	}
-	return dados;
+	return extrasVenda.montar(dados, extras, v, { tipoWeb: tipoDoRegistro(v) || '', hoje: agora.data });
 }
 
 /** Dados do registro de venda para o documento (com as permissões e a visibilidade da tela de vendas). */
-async function carregar(req, codigo) {
+async function carregar(req, codigo, { extras: comExtras = true } = {}) {
 	const real = Number(helper.verificarDecodificarPk(codigo)) || 0;
 	if (!real) throw new ErroProvedor(404, 'Registro de venda não encontrado.');
 	const { status, corpo } = await lerVenda(req, real);
@@ -318,20 +324,25 @@ async function carregar(req, codigo) {
 	// Ordem de serviço: horas, garantia, nota de entrada, pedido do cliente, técnico, produto do cliente (prod_clie) e
 	// check-lists (check_os), como a impressão do desktop (uFuncoesImpressaoOrcamento: »R0–»R9, »S0–»S4, »T1–»T16, »Q9)
 	if (String(v.tipo) === '3') Object.assign(comp, await complementoOs(real, v));
-	const [extrasItens, extrasServicos, partes] = await Promise.all([
+	const [extrasItens, extrasServicos, partes, extras] = await Promise.all([
 		tributosDosItens(real, v).catch((e) => { console.error('Modelos de documentos: tributos dos itens', e.message); return new Map(); }),
 		servicosExtras(real).catch(() => new Map()),
 		partesDoDocumento(v, comp).catch(() => ({})),
+		!comExtras ? {} : extrasVenda.carregar(real, v, { usuario: req.userId }).catch((e) => { console.error('Modelos de documentos: variáveis do desktop', e.message); return {}; }),
 	]);
 	Object.assign(comp, partes);
 	let periodicidadeNome = '';
 	if (v.contrato && v.contrato.periodicidade) {
 		try { periodicidadeNome = (require('../../vendas/contrato_parcelas').NOMES_PERIODO || {})[v.contrato.periodicidade] || ''; } catch (e) { periodicidadeNome = ''; }
 	}
-	const extras = new Map(produtos.map((p) => [Number(p.codigo), p]));
+	const extrasProdutos = new Map(produtos.map((p) => [Number(p.codigo), p]));
+	const dados = montarDados(v, {
+		empresa: emp, cliente: cli, extrasProdutos, extrasItens, extrasServicos, complemento: { ...comp, periodicidade_nome: periodicidadeNome }, usuario: usu, extras,
+	});
 	return {
 		registro: { codigo: v.codigo, tipo: v.tipo, filial: Number(v.filial), situacao: v.situacao, entidade: v.entidade, data_pedido: v.data_pedido },
-		dados: montarDados(v, { empresa: emp, cliente: cli, extrasProdutos: extras, extrasItens, extrasServicos, complemento: { ...comp, periodicidade_nome: periodicidadeNome }, usuario: usu }),
+		dados,
+		completar: (texto) => extrasVenda.tardios(dados, extras.contexto || {}, texto),
 	};
 }
 
@@ -515,6 +526,7 @@ async function ficticio(tipo, req, filial) {
 			observacoes2: '', info_entrega: 'Portão lateral', vendedor_apelido: 'João', vendedor_telefone: '4430001111', vendedor_celular: '44988887777', vendedor_email: 'joao@exemplo.com.br', ...complementoExtra },
 		usuario: { nome: 'Usuário do Sistema', apelido: 'usuario', email: 'usuario@exemplo.com.br' },
 		agora,
+		extras: extrasVenda.exemplo(tipo),
 	});
 }
 
