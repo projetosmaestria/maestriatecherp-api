@@ -223,6 +223,7 @@ excluído); duas linhas da planilha antiga importadas (`PLAN-0001` e `PLAN-0002`
 | principal.parametros | parâmetros técnicos do sistema (sem dados de empresa; os caminhos de pasta e a data de backup são limpos) |
 | principal.classificacao_tributaria_ibscbs, situacao_tributaria_ibscbs, codigos_nfse_nac | reforma tributária / NFS-e nacional |
 | principal.versao_sax | versões do SAX |
+| principal.plano_contabil_receita | plano de contas referencial da Receita Federal (catálogo oficial, igual em todas as bases; tela Contábil > Plano contábil Receita Federal) |
 
 Não há tabela de CFOP, CST/CSOSN separada no banco (vêm fixos no sistema). Nenhuma tabela de cadastro,
 movimento, log ou configuração de empresa é copiada (`empresas`, `param_nfe`, `cad_*` de pessoas, etc.).

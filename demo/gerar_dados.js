@@ -67,6 +67,7 @@ const ETAPAS = [
   ['Imobiliária: parâmetros gerais (plano de contas e históricos contábeis demo, empresa 1 completa com contas, históricos e extras, empresa 2 só com os serviços, empresa 4 sem parâmetros)', require('./dados/parametros_imobiliaria')],
   ['Contábil: competências (encerradas com lotes de encerramento, aberta com resultado apurado, abertas pela API, uma alterada, ano com 3 dígitos e sem empresa)', require('./dados/competencias')],
   ['Contábil: plano contábil idêntico ao plano financeiro (parâmetro em Sim, módulo Contábil liberado, sincronizado pela API; contas da Imobiliária com o código antigo e 05.01 fora do demonstrativo e do balanço)', require('./dados/plano_contabil')],
+  ['Contábil: plano contábil da Receita Federal (contas do plano financeiro ligadas à conta da Receita pela API; Aluguel trocado de conta para o histórico)', require('./dados/plano_contabil_receita')],
   ['Imobiliária: ordens de repasse (salas administradas com proprietários, contratos comuns e garantidos, aluguéis pagos, extras, faturamento de loja; ordem faturada e ordem em aberto)', require('./dados/ordens_repasse')],
   ['Imobiliária: recibos do proprietário (ordens faturadas com recibos emitidos, enviados e não emitidos, proprietária sem e-mail e ordem da empresa 2)', require('./dados/recibos_proprietario')],
   ['Imobiliária: repasse personalizado (imóvel com duas locações no mês, faturamento de loja, res sperata, extras, NFS-e com tributos, ordem da empresa 2 e três relatórios apurados pela API)', require('./dados/repasse_personalizado')],
