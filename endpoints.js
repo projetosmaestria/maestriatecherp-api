@@ -231,6 +231,8 @@ module.exports = function (app) {
     app.use('/necessidade_compra', require('./routes/compra/necessidade_compra'));
     // Página do fornecedor na cotação (sem login; só o front, com x-chave-front)
     app.use('/cotacao_publica', require('./routes/compra/cotacao_publica'));
+    // Portal do cliente do projeto (sem login; só o front, com x-chave-front)
+    app.use('/projeto_portal_publico', require('./routes/geral/projeto_portal_publico'));
     app.use('/produto', require('./routes/compra/produto'));
     app.use('/padronizado', require('./routes/compra/padronizado'));
     app.use('/padronizado_cadastro', require('./routes/vendas/padronizado_cadastro'));

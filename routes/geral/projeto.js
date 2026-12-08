@@ -5,6 +5,7 @@ var projeto = require("../../controllers/geral/projeto");
 var carteira = require("../../controllers/geral/projeto_carteira");
 var analise = require("../../controllers/geral/projeto_analise");
 var modelo = require("../../controllers/geral/projeto_modelo");
+var portal = require("../../controllers/geral/projeto_portal");
 
 /* GET projetos */
 router.get('/', verificarjwt, (req, res) => {
@@ -117,6 +118,70 @@ router.get('/:id/analise/:secao', verificarjwt, (req, res) => {
         /* #swagger.parameters['fim'] = { in: 'query', type: 'string', description: 'Período (AAAA-MM-DD).' } */
         /* #swagger.parameters['empresa'] = { in: 'query', type: 'integer', description: 'Só o movimento desta empresa.' } */
 	analise.secao(req, res);
+});
+
+/* Portal do cliente do projeto (etapa 7a): links por pessoa do cliente, envio, acessos e respostas da equipe */
+router.get('/:id/portal', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Geral'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Card "Portal do cliente" do Painel do projeto: <code>{ pode_gerenciar, links: [{ id, nome, email, telefone, vale_ate, ativo, situacao, situacao_nome, enviado_em, enviado_canal_nome, ultimo_acesso, acessos, criado_por, revogado_por }], sugestao (cliente do projeto), tarefas_visiveis, aguardando_aprovacao, comentarios, validade }</code>.<br><br>Exige 1023.01 (403); 404 se o projeto não existe; 409 <code>sem_portal</code> sem o script_projetos_portal.sql.` */
+	portal.painel(req, res);
+});
+router.get('/:id/portal/acessos', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Geral'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Acessos ao portal do cliente (data, IP, navegador, ação: abriu, comentou, aprovou, pediu ajuste, baixou arquivo), os mais recentes primeiro. Exige 1023.01.` */
+        /* #swagger.parameters['link'] = { in: 'query', type: 'integer', description: 'Só os acessos de um link.' } */
+        /* #swagger.parameters['limit'] = { in: 'query', type: 'integer', description: 'Padrão 100, até 500.' } */
+	portal.acessos(req, res);
+});
+router.post('/:id/portal/links', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Geral'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Gera o link do portal para uma pessoa do cliente <code>{ nome, email, telefone, validade_dias (padrão 90, até 365), empresa }</code>. O código sai só nesta resposta, em <code>link.codigo</code> (o banco guarda o SHA-256); o front cifra com o CNPJ e monta a URL /portal/&lt;código&gt;. Exige 1023.08 (403); 422 com os campos; 409 se o projeto encerrou há mais de 30 dias. Vai para o log do projeto.` */
+	portal.gerar(req, res);
+});
+router.post('/:id/portal/links/:link/novo_codigo', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Geral'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Código novo para o link da pessoa (o anterior deixa de funcionar); devolve <code>link.codigo</code> uma vez. Exige 1023.08; 409 se o link não está ativo.` */
+	portal.novoCodigo(req, res);
+});
+router.post('/:id/portal/links/:link/renovar', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Geral'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Nova validade a partir de hoje <code>{ validade_dias }</code> (até 365; limitada a 30 dias depois do fim do projeto). Exige 1023.08; 409 se revogado.` */
+	portal.renovar(req, res);
+});
+router.post('/:id/portal/links/:link/revogar', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Geral'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Revoga o link: a página passa a responder "link inválido". Exige 1023.08.` */
+	portal.revogar(req, res);
+});
+router.post('/:id/portal/links/:link/envio', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Geral'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Registra o envio do link <code>{ canal: C (copiado) | W (WhatsApp Web) | E (e-mail pelo programa), para }</code>. Exige 1023.08.` */
+	portal.envio(req, res);
+});
+router.post('/:id/portal/links/:link/whatsapp', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Geral'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Envia o link pelo XKEYchat da empresa do link <code>{ link, para }</code>; sem o XKEYchat ativo, 409 com <code>sem_xkeychat</code> (o front abre o WhatsApp Web). Exige 1023.08.` */
+	portal.whatsapp(req, res);
+});
+router.post('/:id/portal/links/:link/email', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Geral'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Envia o link por e-mail pelo SMTP da empresa do link <code>{ link, para }</code>, com cópia para quem envia; sem SMTP, 422 com <code>sem_smtp</code>, assunto e corpo (o front abre o programa de e-mail). Exige 1023.08.` */
+	portal.email(req, res);
+});
+router.post('/:id/portal/comentarios', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Geral'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Resposta da equipe visível ao cliente no portal <code>{ texto, tarefa? }</code> (no projeto em geral ou numa tarefa visível ao cliente). Exige 1023.08; 422 com os problemas.` */
+	portal.comentar(req, res);
 });
 
 /* GET pessoas do modelo de projeto (troca de pessoas) */

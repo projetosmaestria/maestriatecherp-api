@@ -371,6 +371,21 @@ async function condicaoVerTarefas(req, coluna = 'projeto.ID_PROJETO') {
 	return T.condicaoProjetosVisiveis(coluna).replace(/:eu/g, String(Number(ac.eu) || 0));
 }
 
+/**
+ * % físico de UM projeto (decisão 1 da etapa 6), a mesma conta do painel, do portfólio e da tela inicial — usado pelo
+ * portal do cliente (etapa 7a), que mostra só o percentual. Devolve { fisico (número ou null), base ('tarefas' |
+ * 'atividades' | null) }.
+ */
+async function fisicoDoProjeto(codigo, hoje = hojeSp()) {
+	const id = Number(codigo) || 0;
+	const d = derivadas({ hoje: lit(hoje), codigo: id });
+	const e = expressoes(lit(hoje));
+	const [l] = await consultar(`SELECT ${e.fisico} fisico, ${e.fisico_base} base FROM ${PUB()}.projeto projeto
+		LEFT JOIN (${d.sdt}) sdt ON sdt.projeto = projeto.ID_PROJETO LEFT JOIN (${d.sdv}) sdv ON sdv.projeto = projeto.ID_PROJETO
+		WHERE projeto.ID_PROJETO = ${id}`);
+	return { fisico: l ? numero(l.fisico) : null, base: (l && l.base) || null };
+}
+
 /** As tabelas das etapas 1 a 4 existem na base (script_projetos_tarefas/horas/gantt)? Cache de 5 min por empresa. */
 const cacheTabelas = bancoEmpresa.porEmpresa(() => ({ existe: false, em: 0 }));
 async function disponivel() {
@@ -391,6 +406,6 @@ async function disponivel() {
 module.exports = {
 	LIMITE_ATENCAO, LIMITE_ATRASO, SITUACOES, NOME_SITUACAO, MAX_PONTOS,
 	derivadas, juntar, expressoes, emAcompanhamento, colunasComponentes, componentes, classificar, montarBurndown,
-	condicaoVerTarefas, disponivel,
+	condicaoVerTarefas, disponivel, fisicoDoProjeto,
 	_interno: { dataTexto, diasEntre, paraDia, horasTexto, textoVencidos, lit, hojeSp, esquecerTabelas: () => { cacheTabelas().em = 0; } },
 };

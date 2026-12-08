@@ -1,0 +1,9 @@
+{
+  "titulo": "Tarefas e horas de projeto no aplicativo",
+  "descricao": "O aplicativo SAX ganhou o módulo Projetos (na próxima versão do aplicativo nas lojas): Minhas tarefas, agrupadas por prazo (atrasadas, hoje, esta semana e depois); a tarefa com a situação, o % concluído, a linha do tempo, comentários com @menção e fotos tiradas na hora pela câmera; e Minhas horas, com o mesmo cronômetro da web (comece no computador e pare no celular) e os lançamentos do dia.\nCriar e editar a tarefa completa e a grade da semana continuam no SAX Web. Tocar num aviso de tarefa no sino do aplicativo abre a tarefa.\nOnde fica: no aplicativo, tela de módulos > Projetos.\nPermissões: Gerenciamento de Projeto > Cadastro > 1045 - Tarefas de projeto > Consultar (1045.01) e 1046 - Apontamento de horas > Lançar as próprias (1046.01).",
+  "modulo": 7,
+  "data_inicio": "2026-12-08",
+  "data_fim": "2027-01-07",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxapp-tarefas-e-horas-de-projeto/",
+  "imagens": ["1.jpg", "2.jpg", "3.jpg"]
+}
