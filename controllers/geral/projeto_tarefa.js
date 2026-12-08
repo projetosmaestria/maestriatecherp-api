@@ -167,6 +167,8 @@ function ordemPedida(ordem, extras) {
 		if (pedida && !Array.isArray(pedida)) pedida = [pedida];
 		pedida = pedida && pedida[0];
 		const direcao = pedida && String(pedida.ordem).toLowerCase() === 'desc' ? 'DESC' : 'ASC';
+		// Quadro (Kanban) e calendário: prazo (sem prazo no fim), depois a prioridade mais alta
+		if (pedida && pedida.campo === 'prazo_prioridade') return "COALESCE(t.FIM_PREVISTO, '9999-12-31') ASC, t.PRIORIDADE DESC, t.ID ASC";
 		if (pedida && ORDENACOES[pedida.campo]) return `${ORDENACOES[pedida.campo]} ${direcao}, estrutura ASC`;
 		if (pedida && extras.includes(pedida.campo)) return `\`col_${pedida.campo}\` ${direcao}, estrutura ASC`;
 	} catch (e) { /* ordem inválida: usa a padrão */ }
@@ -232,6 +234,14 @@ function condicoes(q, eu) {
 	}
 	if (q.nivel_max !== undefined && q.nivel_max !== '') { where.push(`${F.NOME.nivel()} <= :nivel_max`); repl.nivel_max = inteiro(q.nivel_max); }
 	if (q.so_tarefas === '1') where.push("t.TIPO = 'T'");
+	// Quadro (Kanban): concluídas só dos últimos 30 dias (fim real; sem ele, a data da última alteração)
+	if (q.visao === 'quadro') where.push("(t.SITUACAO <> 'C' OR COALESCE(t.FIM_REAL, DATE(t.DATA_ALTERACAO)) >= DATE_SUB(CURDATE(), INTERVAL 30 DAY))");
+	// Calendário: tarefas com prazo cujo período (início previsto, ou o prazo, até o prazo) toca o período pedido
+	const periodoInicio = dataValida(q.periodo_inicio);
+	const periodoFim = dataValida(q.periodo_fim);
+	if (periodoInicio || periodoFim) where.push('t.FIM_PREVISTO IS NOT NULL');
+	if (periodoInicio) { where.push('t.FIM_PREVISTO >= :periodo_inicio'); repl.periodo_inicio = periodoInicio; }
+	if (periodoFim) { where.push('COALESCE(t.INICIO_PREVISTO, t.FIM_PREVISTO) <= :periodo_fim'); repl.periodo_fim = periodoFim; }
 	return { where, repl };
 }
 
@@ -705,6 +715,11 @@ module.exports.index = async function (req, res) {
 		const { where, repl } = condicoes(q, ac.eu);
 		repl.eu = ac.eu;
 		if (!ac.todos) where.push(condicaoProjetosVisiveis('t.PROJETO_ID'));
+		// Tarefas de modelos de projeto (decisão 14 da etapa 5) só aparecem quando o próprio projeto é pedido
+		if (q.projeto_id === undefined || q.projeto_id === '') {
+			const semModelos = await require('./projeto_filtros').semModelosEm('t.PROJETO_ID');
+			if (semModelos) where.push(semModelos);
+		}
 
 		if (q.avancado) {
 			try {
@@ -953,6 +968,8 @@ module.exports.situacao = async function (req, res) {
 		const situacao = String((req.body || {}).situacao || '');
 		if (!SITUACAO_NOME[situacao]) return res.status(422).json({ message: 'Situação inválida', erros: ['Situação inválida'] });
 		if (situacao === atual.situacao) return res.json(respostaComDireitos(atual, ac));
+		// Versão lida (lista, prévia ou cartão do quadro): outra pessoa alterou a tarefa depois → 409
+		if (versaoConflitante(res, req.body || {}, atual)) return undefined;
 		return await gravarAlteracao(req, res, atual, { situacao, versao: (req.body || {}).versao }, ac);
 	} catch (erro) {
 		if (erro && erro.versao) return res.status(409).json({ codigo: 'versao', message: 'Esta tarefa foi alterada por outra pessoa agora mesmo. Recarregue e tente de novo.' });

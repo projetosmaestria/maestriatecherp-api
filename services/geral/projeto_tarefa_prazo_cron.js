@@ -29,11 +29,13 @@ async function avisarEmpresa({ hoje = diaSP() } = {}) {
 	const notificacao = require('../../utils/notificacao');
 	const PUB = bancoEmpresa.banco('publico');
 	const consultar = (sql, replacements) => db.query(sql, { type: QueryTypes.SELECT, replacements });
+	// Tarefas de modelos de projeto não têm prazo de verdade: não avisam (etapa 5, decisão 14)
+	const semModelos = await require('../../controllers/geral/projeto_filtros').semModelosEm('t.PROJETO_ID');
 	const linhas = await consultar(`
 		SELECT t.ID id, t.TIPO tipo, t.TITULO titulo, t.RESPONSAVEL_ID responsavel_id, DATE_FORMAT(t.FIM_PREVISTO, '%Y-%m-%d') fim,
 		       IF(t.FIM_PREVISTO = DATE_ADD(:hoje, INTERVAL 1 DAY), 'V', 'A') evento, TRIM(p.DESCRICAO) projeto
 		  FROM ${PUB}.projeto_tarefa t LEFT JOIN ${PUB}.projeto p ON p.ID_PROJETO = t.PROJETO_ID
-		 WHERE t.SITUACAO IN ('A', 'E', 'I', 'R') AND t.RESPONSAVEL_ID > 0
+		 WHERE t.SITUACAO IN ('A', 'E', 'I', 'R') AND t.RESPONSAVEL_ID > 0${semModelos ? ` AND ${semModelos}` : ''}
 		   AND (t.FIM_PREVISTO = DATE_ADD(:hoje, INTERVAL 1 DAY)
 		        OR t.FIM_PREVISTO BETWEEN DATE_SUB(:hoje, INTERVAL ${DIAS_ATRASO_AVISO} DAY) AND DATE_SUB(:hoje, INTERVAL 1 DAY))
 		 ORDER BY t.FIM_PREVISTO, t.ID

@@ -34,6 +34,10 @@ const projuris = require('../../utils/projuris_campo');
  *
  * Gravação como no desktop: DATA_CADASTRO = hoje na inclusão; "sem vínculo" = 0 no cliente, centro de custo, grupos e
  * NULL no responsável, status e fornecedor. Textos (blob) em Windows-1252 com CRLF. OBS_GERAL fica como está.
+ *
+ * Modelos de projeto (MODELO = 'S', script_projetos_modelos.sql): ficam fora da listagem e das buscas (modelo=S lista
+ * só os modelos); marcar ou desmarcar exige 1023.06. A cópia (salvar como modelo e novo a partir do modelo) fica em
+ * ./projeto_modelo.js.
  */
 
 // Cadastros > Colaboradores > Configurar Permissões > Financeiro > Cadastros > 1023 - Projetos (obras)
@@ -41,6 +45,7 @@ const PERMISSAO_CONSULTAR = '1023.01';
 const PERMISSAO_NOVO = '1023.02';
 const PERMISSAO_ALTERAR = '1023.03';
 const PERMISSAO_EXCLUIR = '1023.04';
+const PERMISSAO_MODELOS = '1023.06';
 const CAMINHO_PERMISSAO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Cadastros &gt; 1023 - Projetos (obras)';
 
 const FINANCEIRO = bancoEmpresa.banco('financeiro');
@@ -117,6 +122,7 @@ const ROTULOS = {
 	grupo_cliente: 'Grupo de clientes', grupo_produto: 'Grupo de produtos', data_aprovacao: 'Data de aprovação/assinatura',
 	interessados: 'Interessados', clientes_vinculados: 'Clientes vinculados', cidades: 'Cidades',
 	observacao: 'Observação', projuris_id: projuris.ROTULO,
+	modelo: 'Modelo de projeto', modelo_origem: 'Criado a partir do modelo', copiado_de: 'Copiado do projeto',
 };
 const LOG = { tabela: 'projeto', entidade: 'Projeto', rotulos: ROTULOS };
 const DATAS_IMPLANTACAO = ['data_visita_tecnica', 'data_survey', 'data_projeto'];
@@ -223,7 +229,7 @@ async function carregar(codigo, filial = '', transaction) {
 
 	const listas = await carregarListas(codigo, transaction);
 	return {
-		...p, ...listas, ...(await lerImplantacao(codigo, transaction)),
+		...p, ...listas, ...(await lerImplantacao(codigo, transaction)), ...(await lerModelo(codigo, transaction)),
 		// Código no ProJuris (unidade de nível 2): fora do model, ver utils/projuris_campo.js
 		projuris_id: await projuris.ler(db, `${PUBLICO}.projeto`, 'ID_PROJETO', codigo, transaction),
 	};
@@ -282,6 +288,8 @@ const paraLog = (p) => ({
 	cidades: listaLog(p.cidades, 'codigo_ibge', (i) => (i.nome ? `${i.nome}/${i.uf || ''}` : '')),
 	observacao: p.observacao || '',
 	projuris_id: p.projuris_id,
+	modelo: p.modelo === 'S' ? 'Sim' : 'Não',
+	modelo_origem: p.modelo_origem_id ? `${p.modelo_origem_id} - ${p.nome_modelo_origem || '(excluído)'}` : '',
 });
 
 // Códigos de uma lista do corpo (números ou objetos { codigo } / { codigo_ibge }), sem repetir
@@ -512,6 +520,32 @@ async function lerImplantacao(codigo, transaction) {
 		FROM ${PUBLICO}.projeto WHERE ID_PROJETO = :codigo`, { codigo }, transaction);
 	return Object.fromEntries(DATAS_IMPLANTACAO.map((c) => [c, linha ? dataValida(String(linha[c] || '')) : null]));
 }
+/** Modelo de projeto (MODELO e MODELO_ORIGEM_ID, script_projetos_modelos.sql): fora do model, como a implantação. */
+async function lerModelo(codigo, transaction) {
+	if (!(await filtrosProjeto.temModelo())) return { modelo: 'N', modelo_origem_id: null, nome_modelo_origem: null, modelos_disponiveis: false };
+	const [linha] = await consultar(`SELECT p.MODELO modelo, NULLIF(p.MODELO_ORIGEM_ID, 0) modelo_origem_id,
+			(SELECT TRIM(m.DESCRICAO) FROM ${PUBLICO}.projeto m WHERE m.ID_PROJETO = p.MODELO_ORIGEM_ID AND p.MODELO_ORIGEM_ID > 0) nome_modelo_origem
+		FROM ${PUBLICO}.projeto p WHERE p.ID_PROJETO = :codigo`, { codigo }, transaction);
+	return { modelo: linha && linha.modelo === 'S' ? 'S' : 'N', modelo_origem_id: linha ? linha.modelo_origem_id : null,
+		nome_modelo_origem: linha ? linha.nome_modelo_origem : null, modelos_disponiveis: true };
+}
+
+/**
+ * Marcação "Modelo de projeto" pedida no corpo: null = não muda (campo ausente, igual ao gravado ou base sem a coluna).
+ * Marcar ou desmarcar exige 1023.06 (403 pelo chamador).
+ */
+async function modeloPedido(body, atual) {
+	if (!temCampo(body, 'modelo') || !(await filtrosProjeto.temModelo())) return null;
+	const novo = String(body.modelo || '').toUpperCase() === 'S' ? 'S' : 'N';
+	const anterior = atual ? (atual.modelo === 'S' ? 'S' : 'N') : 'N';
+	return novo === anterior ? null : novo;
+}
+function semPermissaoModelos(res) {
+	return res.status(403).json({
+		message: `Você não tem permissão para marcar ou desmarcar modelos de projeto.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_PERMISSAO} &gt; Marcar Modelos de projeto (1023.06)</small>`,
+	});
+}
+
 async function gravarImplantacao(codigo, implantacao, transaction) {
 	if (!(await filtrosProjeto.temDatasImplantacao())) return;
 	await executar(`UPDATE ${PUBLICO}.projeto SET DATA_VISITA_TECNICA = :data_visita_tecnica, DATA_SURVEY = :data_survey,
@@ -550,6 +584,11 @@ module.exports.index = async function (req, res) {
 		}
 		const codigos = String(q.codigos || '').split(',').map((c) => Number(helper.verificarDecodificarPk(c.trim()))).filter((c) => Number.isInteger(c) && c > 0).slice(0, 50);
 		if (q.codigos !== undefined && q.codigos !== '') where.push({ id_projeto: codigos.length ? { [Op.in]: codigos } : 0 });
+		// Modelos de projeto: fora da listagem e das buscas; modelo=S lista só os modelos, modelo=todos os dois. Os
+		// códigos pedidos (projetos recentes do Painel) vêm como estão.
+		const modelo = q.codigos !== undefined && q.codigos !== '' && q.modelo === undefined ? 'todos' : q.modelo;
+		const condicaoModelo = await filtrosProjeto.condicaoModelo('projeto', modelo);
+		if (condicaoModelo) where.push(Sequelize.literal(condicaoModelo));
 
 		// Movimento só das empresas liberadas para o usuário (Colaboradores > Liberação de filial)
 		const filial = await filiais.condicao(req, 'x.FILIAL');
@@ -587,6 +626,8 @@ module.exports.index = async function (req, res) {
 		} catch (e) { /* ordem inválida: usa a padrão */ }
 
 		const atributos = [...EXTRAS(filial), ...CARTAO_BUSCA(u), ...extras.map((c) => [Sequelize.literal(catalogo[c].sql), `col_${c}`])];
+		// Marca de modelo (Mais ações: "Salvar como modelo" × "Novo projeto a partir deste modelo")
+		if (await filtrosProjeto.temModelo()) atributos.push([Sequelize.literal(`IF(projeto.MODELO = 'S', 'S', 'N')`), 'modelo']);
 		const condicao = { where: { [Op.and]: where }, order, attributes: { include: atributos } };
 		const limit = q.limit === undefined || q.limit === '' ? 100 : parseInt(q.limit, 10);
 		if (limit > 0) {
@@ -608,7 +649,7 @@ module.exports.filtros = (req, res) => filtrosProjeto.catalogo(req, res);
 module.exports.regras = async function (req, res) {
 	try {
 		const status = await statusDeProjeto();
-		res.json({ ...(await regras()), status, tem_status: status.some((s) => s.ativo === 'S') });
+		res.json({ ...(await regras()), status, tem_status: status.some((s) => s.ativo === 'S'), modelos: await filtrosProjeto.temModelo() });
 	} catch (erro) {
 		console.log(erro);
 		res.status(500).send({ erro: erro.message || erro });
@@ -650,7 +691,10 @@ module.exports.resumo = async function (req, res) {
 		const codigo = Number(helper.verificarDecodificarPk(req.params.id)) || 0;
 		const projeto = codigo ? await carregar(codigo, await filiais.condicao(req, 'x.FILIAL')) : null;
 		if (!projeto) return res.status(404).json({ message: 'Projeto não encontrado.' });
-		res.json(await resumoProjeto.montar(req, projeto, await regras()));
+		res.json({
+			...(await resumoProjeto.montar(req, projeto, await regras())),
+			modelo: projeto.modelos_disponiveis ? projeto.modelo : null, modelo_origem: projeto.modelo_origem_id ? { codigo: projeto.modelo_origem_id, nome: projeto.nome_modelo_origem || null } : null,
+		});
 	} catch (erro) {
 		console.log(erro);
 		res.status(500).json({ message: 'Erro ao montar o resumo do projeto.' });
@@ -660,10 +704,13 @@ module.exports.resumo = async function (req, res) {
 module.exports.create = async function (req, res) {
 	if (!await helper.verificarPermissao(PERMISSAO_NOVO, req.userId)) return semPermissao(res, 'cadastrar', 'Novo (1023.02)');
 	try {
+		const modelo = await modeloPedido(req.body || {}, null);
+		if (modelo && !await helper.verificarPermissao(PERMISSAO_MODELOS, req.userId)) return semPermissaoModelos(res);
 		const { dados, implantacao, listas, problemas, projuris: pj } = await montarDados(req.body || {});
 		if (problemas.length) return res.status(422).json({ message: problemas.join('; '), erros: problemas });
 
 		dados.DATA_CADASTRO = hoje();
+		if (modelo) dados.MODELO = modelo;
 		const projeto = await emTransacao(async (transaction) => {
 			const colunas = Object.keys(dados);
 			const [id] = await db.query(`INSERT INTO ${PUBLICO}.projeto (${colunas.join(', ')}) VALUES (${colunas.map((c) => `:${c}`).join(', ')})`,
@@ -689,8 +736,11 @@ module.exports.update = async function (req, res) {
 		const atual = codigo ? await carregar(codigo) : null;
 		if (!atual) return res.status(404).json({ message: `Projeto ${id} não encontrado.` });
 
+		const modelo = await modeloPedido(req.body || {}, atual);
+		if (modelo && !await helper.verificarPermissao(PERMISSAO_MODELOS, req.userId)) return semPermissaoModelos(res);
 		const { dados, implantacao, listas, problemas, projuris: pj } = await montarDados(req.body || {}, atual);
 		if (problemas.length) return res.status(422).json({ message: problemas.join('; '), erros: problemas });
+		if (modelo) dados.MODELO = modelo;
 
 		// Só os campos da tela (e os que vieram no corpo): os demais campos do desktop ficam como estão
 		const projeto = await emTransacao(async (transaction) => {
@@ -750,4 +800,7 @@ module.exports.delete = async function (req, res) {
 module.exports.carregar = carregar;
 module.exports.regrasCadastro = regras;
 
-module.exports._interno = { montarDados, lerTexto, gravarTexto, codigosDaLista, USOS, paraLog };
+module.exports._interno = {
+	montarDados, lerTexto, gravarTexto, codigosDaLista, USOS, paraLog, rotulo, LOG, regras, emTransacao, consultar, executar,
+	semPermissao, semPermissaoModelos, CAMINHO_PERMISSAO, PERMISSAO_CONSULTAR, PERMISSAO_NOVO, PERMISSAO_MODELOS, dataValida, hoje,
+};

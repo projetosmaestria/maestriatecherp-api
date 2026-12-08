@@ -4,6 +4,7 @@ var verificarjwt = require("../../middlewares/verificarjwt");
 var projeto = require("../../controllers/geral/projeto");
 var carteira = require("../../controllers/geral/projeto_carteira");
 var analise = require("../../controllers/geral/projeto_analise");
+var modelo = require("../../controllers/geral/projeto_modelo");
 
 /* GET projetos */
 router.get('/', verificarjwt, (req, res) => {
@@ -23,6 +24,7 @@ router.get('/', verificarjwt, (req, res) => {
         /* #swagger.parameters['somente_total'] = { in: 'query', type: 'string', description: '1 devolve só { total }.' } */
         /* #swagger.parameters['colunas'] = { in: 'query', type: 'string', description: 'Colunas da grid (catálogo em grid_preferencia/projetos), devolvidas como col_<chave>.' } */
         /* #swagger.parameters['meus'] = { in: 'query', type: 'string', description: '1 = só os projetos em que o usuário é responsável ou interessado.' } */
+        /* #swagger.parameters['modelo'] = { in: 'query', type: 'string', description: 'Modelos de projeto: vazio = só os projetos (padrão: os modelos ficam fora da listagem e das buscas), S = só os modelos, todos = os dois.', example: 'S' } */
         /* #swagger.parameters['codigos'] = { in: 'query', type: 'string', description: 'Códigos separados por vírgula (até 50; ex.: os projetos recentes do usuário), devolvidos nessa ordem.' } */
 	projeto.index(req, res);
 });
@@ -116,6 +118,30 @@ router.get('/:id/analise/:secao', verificarjwt, (req, res) => {
 	analise.secao(req, res);
 });
 
+/* GET pessoas do modelo de projeto (troca de pessoas) */
+router.get('/:id/pessoas_modelo', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Geral'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Pessoas que aparecem no modelo de projeto (responsável e interessados do projeto; responsáveis, auxiliares e interessados das tarefas, sem as canceladas), para a troca de pessoas do "Novo projeto a partir do modelo": <code>{ modelo: { id_projeto, descricao, modelo, inicio, responsavel_id }, atividades, tarefas, pessoas: [{ codigo, nome, ativo, existe, papeis, responsavel_projeto, interessado_projeto, responsavel_tarefas, auxiliar_tarefas, interessado_tarefas }] }</code>.<br><br>Exige 1023.01 (403); 404 se o projeto não existe.` */
+	modelo.pessoasModelo(req, res);
+});
+
+/* POST salvar o projeto como modelo */
+router.post('/:id/salvar_modelo', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Geral'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Copia o projeto num <b>modelo de projeto</b> novo (MODELO = S), com as mesmas datas: dados do projeto (status, centro de custo, grupos, esforço estimado, textos), interessados, atividades (sem custo nem receita), tarefas, subtarefas e marcos (sem as canceladas), dependências, horas previstas, auxiliares e interessados das tarefas. Tudo "A fazer", 0%, sem datas reais, comentários, arquivos, horas apontadas nem linha de base.<br><br><b>Corpo:</b> <code>{ descricao }</code> (nome do modelo, até 100, sem repetir).<br><br>Exige 1023.06 (403); 404 se o projeto não existe; 422 com a lista dos problemas. Registrado no log de auditoria ("Copiado do projeto"). Resposta: <code>{ id, id_projeto, descricao, copiados, deslocamento_dias }</code>.` */
+	modelo.salvarModelo(req, res);
+});
+
+/* POST novo projeto a partir do modelo */
+router.post('/:id/novo_do_modelo', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Geral'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Cria um projeto a partir do modelo (o código precisa ser de um modelo de projeto), com a mesma cópia do "salvar como modelo". Prazos = data de início nova + (data no modelo − início do modelo), em dias corridos.<br><br><b>Corpo:</b> <code>{ descricao, cliente_id, data_inicio (AAAA-MM-DD), responsavel_id, pessoas: { "de": para } }</code> — sem <code>responsavel_id</code> vale o responsável do modelo (trocado); pessoa sem troca continua a mesma.<br><br>Exige 1023.02 (403); 404 se o modelo não existe; 422 se não é modelo, nome vazio ou repetido, sem data de início, cliente ou colaborador inexistente ou inativo, pessoa da troca que não está no modelo, ou sem responsável com OBRIGATORIO_RESPONSAVEL_PROJETO. Tudo numa transação; auditoria com "Criado a partir do modelo". Resposta: <code>{ id, id_projeto, descricao, copiados, deslocamento_dias }</code>.` */
+	modelo.novoDoModelo(req, res);
+});
+
 /* GET resumo do projeto (prévia da listagem) */
 router.get('/:id/resumo', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Geral'] */
@@ -137,7 +163,7 @@ router.post('/', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Geral'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
         /* #swagger.description = `Cria um projeto (obra).<br><br>
-            <b>Corpo:</b> descricao (até 100, gravada como digitada), status_id (obrigatório: status de projeto ativo), ativo (S/N), cliente_id, centro_custo_id, responsavel_id, fornecedor_id, grupo_cliente_id, grupo_produto_id, datas (AAAA-MM-DD: data_inicio_estimado, data_fim_estimado, data_inicio_real, data_fim_real, data_visita_tecnica, data_survey, data_projeto, data_aprovacao), esforco_estimado, esforco_real, custo_estimado, custo_real, receita_estimada, receita_real, qtde_clientes_estimado, faturamento_estimado, observacao, justificativa, premissas, restricoes (texto simples), interessados (códigos de colaborador), clientes_vinculados (códigos de cliente), cidades (códigos IBGE), projuris_id.<br><br>
+            <b>Corpo:</b> descricao (até 100, gravada como digitada), status_id (obrigatório: status de projeto ativo), ativo (S/N), cliente_id, centro_custo_id, responsavel_id, fornecedor_id, grupo_cliente_id, grupo_produto_id, datas (AAAA-MM-DD: data_inicio_estimado, data_fim_estimado, data_inicio_real, data_fim_real, data_visita_tecnica, data_survey, data_projeto, data_aprovacao), esforco_estimado, esforco_real, custo_estimado, custo_real, receita_estimada, receita_real, qtde_clientes_estimado, faturamento_estimado, observacao, justificativa, premissas, restricoes (texto simples), interessados (códigos de colaborador), clientes_vinculados (códigos de cliente), cidades (códigos IBGE), projuris_id, modelo (S = modelo de projeto: marcar ou desmarcar exige 1023.06, 403).<br><br>
             Exige a permissão 1023.02 (403). Descrição vazia ou repetida, status faltando (ou nenhum status de projeto cadastrado) ou que não é de projeto, código inexistente ou inativo, data ou valor inválido, fim antes do início e cidade já usada em outro projeto (PROJETO_CIDADES_IGUAIS = N) respondem 422 com a lista. Projeto e listas gravados numa transação, sem repetir. Registrado no log de auditoria.` */
 	projeto.create(req, res);
 });
