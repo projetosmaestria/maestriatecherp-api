@@ -343,8 +343,10 @@ module.exports.atualizar = async function (codigo, corpo, { supervisor }) {
 
 	// Logos (base64), já conferidas pelo controller
 	for (const logo of ['logomarca', 'logonfe']) {
-		if (corpo[`${logo}_remover`] === true) colunas[logo.toUpperCase()] = null;
-		else if (corpo[`_${logo}_buffer`]) colunas[logo.toUpperCase()] = corpo[`_${logo}_buffer`];
+		const col = logo.toUpperCase();
+		if (col === 'LOGONFE' && atual._colunas && !atual._colunas.has(col)) continue;
+		if (corpo[`${logo}_remover`] === true) colunas[col] = null;
+		else if (corpo[`_${logo}_buffer`]) colunas[col] = corpo[`_${logo}_buffer`];
 	}
 
 	if (Object.keys(colunas).length) {

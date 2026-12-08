@@ -21,8 +21,8 @@ const rateioServico = require('../../services/financeiro/rateio');
  *   POST /contas_pagar/:id/duplicar      115.02  novo título com os dados deste (como o desktop: documento com '*', vencimento hoje)
  *   GET  /contas_pagar/:id/recibo        115.12  dados do recibo de pagamento (título baixado)
  *
- * Todas seguem as empresas liberadas para o usuário, a lista de fornecedores do colaborador e, sem 115.23,
- * só os títulos aprovados.
+ * Todas seguem as empresas liberadas para o usuário, a lista de fornecedores do colaborador, a origem visível
+ * (143.07 faturamento / 162.01 manuais) e, sem 115.23, só os títulos aprovados.
  */
 
 const P = () => bancoEmpresa.prefixo();
@@ -68,8 +68,10 @@ async function tituloDaRota(req, res) {
 		res.status(404).json({ message: 'Título não encontrado.' });
 		return null;
 	}
+	// Origem que o usuário não vê (143.07 faturamento / 162.01 manuais), como a listagem
+	if (await require('./contas_pagar').barrarOrigem(req, res, t.CHAVE_MVTO)) return null;
 	// Aprovador da alçada vê os títulos da cadeia dele mesmo sem 115.23
-	if (t.LIBERADO_PAGAMENTO !== 'S' && !(await pode(req, PERMISSOES.semAprovacao))
+	if (t.LIBERADO_PAGAMENTO !== 'S' && (await require('../../utils/aprovacao_pagar').exige(req, t.FILIAL))
 		&& !(await require('../../services/financeiro/alcada/motor').aprovadorDoTitulo(req.userId, t.CODIGO))) {
 		res.status(403).json({ message: aviso(PERMISSOES.semAprovacao) });
 		return null;
@@ -102,7 +104,7 @@ module.exports.resumo = async function (req, res) {
 		]);
 		const [param] = await consultar(`SELECT EXIBIR_NOME_CLI_FOR v FROM ${PRI()}.parametros LIMIT 1`);
 		const vencimento = dataIso(t.VENCIMENTO);
-		const situacao = pago(t) ? 'pago' : n(t.AGRUP_DESTINO) > 0 ? 'agrupado' : vencimento && vencimento < hoje() ? 'vencido' : 'aberto';
+		const situacao = pago(t) ? 'pago' : n(t.AGRUP_DESTINO) > 0 ? 'agrupado' : dataIso(t.INADIMPLENCIA) ? 'perdido' : vencimento && vencimento < hoje() ? 'vencido' : 'aberto';
 		res.json({
 			codigo: helper.verificarCodificarPk(t.CODIGO), documento: texto(t.DOCUMENTO), parcela: n(t.PARCELA), filial: t.FILIAL, empresa: (nomes && nomes.empresa) || '',
 			nome_exibido: param && String(param.v || '').toUpperCase() === 'F' ? 'F' : 'R',

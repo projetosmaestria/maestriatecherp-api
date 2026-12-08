@@ -299,6 +299,11 @@ const TELAS = {
 		const f = require('../contabil/plano_contabil_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Contábil e Escrita > Plano contábil Receita Federal
+	plano_contabil_receita: () => {
+		const f = require('../contabil/plano_contabil_receita_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Contábil > Competências
 	competencias_contabeis: () => {
 		const f = require('../contabil/competencia_filtros');

@@ -259,6 +259,10 @@ const TELAS = {
 		const f = require('../contabil/plano_contabil_filtros');
 		return { nome: 'Plano contábil', campos: f.campos(), permitido: f.permitido };
 	},
+	plano_contabil_receita: () => {
+		const f = require('../contabil/plano_contabil_receita_filtros');
+		return { nome: 'Plano contábil Receita Federal', campos: f.campos(), permitido: f.permitido };
+	},
 	competencias_contabeis: () => {
 		const f = require('../contabil/competencia_filtros');
 		return { nome: 'Competências contábeis', campos: f.campos(), permitido: f.permitido };

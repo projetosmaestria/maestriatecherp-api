@@ -51,7 +51,7 @@ router.post('/', verificarjwt, (req, res) => {
 router.put('/:id', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-        /* #swagger.description = `Altera um plano financeiro (descrição, tipos, situação etc.). Exige a permissão 064.03 (Alterar). Com <code>cod_contabil</code> troca o código e/ou o plano superior (o superior é o código sem o último segmento) mantendo o mesmo ID, ao qual os lançamentos estão ligados: código único, superior existente, titular e ativo, sem ciclo e com o mesmo tipo de conta. Se o plano tiver planos abaixo, eles mudam junto (mesmo ID, código com o novo início) só com <code>levar_subplanos: true</code>; os modelos de DRE acompanham a troca. Receita/despesa só em conta de Resultado (422).` */
+        /* #swagger.description = `Altera um plano financeiro (descrição, tipos, situação etc.). Exige a permissão 064.03 (Alterar). Com <code>cod_contabil</code> troca o código e/ou o plano superior (o superior é o código sem o último segmento) mantendo o mesmo ID, ao qual os lançamentos estão ligados: código único, superior existente, titular e ativo, sem ciclo e com o mesmo tipo de conta. Se o plano tiver planos abaixo, eles mudam junto (mesmo ID, código com o novo início) só com <code>levar_subplanos: true</code>; os modelos de DRE acompanham a troca. Receita/despesa só em conta de Resultado (422). Conta da Receita Federal (plano referencial): <code>receita_id</code> com o ID de uma conta analítica de GET /plano_contabil_receita (422 se não existir ou for sintética); vazio, 0 ou null tira a conta.` */
 	plano_financ.update(req, res);
 });
 

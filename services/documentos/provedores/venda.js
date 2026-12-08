@@ -1,6 +1,8 @@
 const { QueryTypes } = require('sequelize');
 const db_principal = require('../../../databases/sq_principal');
 const bancoEmpresa = require('../../../utils/banco_empresa');
+const filiais = require('../../../utils/filiais_usuario');
+const { colunasExistentes } = require('../../../utils/parametros_cliente');
 const helper = require('../../../utils/helper.util');
 const { tributosItem, aprovado, APROVADO_PRODUTO, APROVADO_SERVICO } = require('../tributos_item');
 const extrasVenda = require('./venda_extras');
@@ -100,11 +102,52 @@ function mimeImagem(b) {
 	return '';
 }
 
+const COLUNAS_EMPRESA = [
+	['RAZAO_SOCIAL', 'TRIM(RAZAO_SOCIAL) razao_social'],
+	['NOME_FANTASIA', 'TRIM(NOME_FANTASIA) nome_fantasia'],
+	['NOME_REDUZ', 'TRIM(NOME_REDUZ) nome_reduz'],
+	['CNPJ', 'TRIM(CNPJ) cnpj'],
+	['INSCRICAO', 'TRIM(INSCRICAO) inscricao'],
+	['ENDERECO', 'TRIM(ENDERECO) endereco'],
+	['NUMERO', 'TRIM(NUMERO) numero'],
+	['COMPLEMENTO', 'TRIM(COMPLEMENTO) complemento'],
+	['BAIRRO', 'TRIM(BAIRRO) bairro'],
+	['CIDADE', 'TRIM(CIDADE) cidade'],
+	['ESTADO', 'TRIM(ESTADO) uf'],
+	['CEP', 'TRIM(CEP) cep'],
+	['TELEFONE', 'TRIM(TELEFONE) telefone'],
+	['FAX', 'TRIM(FAX) fax'],
+	['EMAIL', 'TRIM(EMAIL) email'],
+	['SITE', 'TRIM(SITE) site'],
+	['LOGOMARCA', 'LOGOMARCA'],
+	['LOGONFE', 'LOGONFE'],
+];
+
+async function consultarEmpresa(filial) {
+	const repl = { filial: n(filial) };
+	const sqlCompleta = `SELECT FILIAL filial, ${COLUNAS_EMPRESA.map(([, expr]) => expr).join(', ')}
+		FROM ${P()}_principal.empresas WHERE FILIAL = :filial`;
+	try {
+		return await consultar(sqlCompleta, repl);
+	} catch (erro) {
+		// Bases antigas podem não ter alguma coluna opcional (ex.: LOGONFE, SITE, FAX): relê só com as colunas existentes
+		try {
+			const presentes = new Set(await colunasExistentes('empresas', COLUNAS_EMPRESA.map(([c]) => c)));
+			const campos = COLUNAS_EMPRESA.filter(([c]) => presentes.has(c)).map(([, expr]) => expr);
+			if (!campos.length) {
+				console.error('Modelos de documentos: dados da empresa', erro.message);
+				return [];
+			}
+			return await consultar(`SELECT FILIAL filial, ${campos.join(', ')} FROM ${P()}_principal.empresas WHERE FILIAL = :filial`, repl);
+		} catch (erroFallback) {
+			console.error('Modelos de documentos: dados da empresa', erroFallback.message);
+			return [];
+		}
+	}
+}
+
 async function empresa(filial) {
-	const [e] = await consultar(`SELECT FILIAL filial, TRIM(RAZAO_SOCIAL) razao_social, TRIM(NOME_FANTASIA) nome_fantasia, TRIM(NOME_REDUZ) nome_reduz, TRIM(CNPJ) cnpj,
-		TRIM(INSCRICAO) inscricao, TRIM(ENDERECO) endereco, TRIM(NUMERO) numero, TRIM(COMPLEMENTO) complemento, TRIM(BAIRRO) bairro, TRIM(CIDADE) cidade,
-		TRIM(ESTADO) uf, TRIM(CEP) cep, TRIM(TELEFONE) telefone, TRIM(FAX) fax, TRIM(EMAIL) email, TRIM(SITE) site, LOGOMARCA, LOGONFE
-		FROM ${P()}_principal.empresas WHERE FILIAL = :filial`, { filial: n(filial) }).catch(() => []);
+	const [e] = await consultarEmpresa(filial);
 	if (!e) return {};
 	const imagem = [e.LOGOMARCA, e.LOGONFE].map((b) => (b ? Buffer.from(b) : null)).find((b) => b && mimeImagem(b));
 	return {
@@ -113,6 +156,25 @@ async function empresa(filial) {
 		cidade_uf: juntar([e.cidade, e.uf], '/'), cep: t(e.cep), telefone: telefoneValido(e.telefone), fax: telefoneValido(e.fax), email: t(e.email), site: t(e.site),
 		logo: imagem ? `data:${mimeImagem(imagem)};base64,${imagem.toString('base64')}` : '',
 	};
+}
+
+/** Empresa usada na prévia quando o modelo é para "Todas as empresas" (filial 0): prioriza a do login/liberada com logo. */
+async function filialParaPrevia(req) {
+	const permitidas = await filiais.permitidas(req);
+	if (Array.isArray(permitidas) && !permitidas.length) return 0;
+	const filtro = Array.isArray(permitidas) ? ' AND FILIAL IN (:filiais)' : '';
+	const repl = Array.isArray(permitidas) ? { filiais: permitidas } : {};
+	const sqlBase = (cond) => `SELECT FILIAL filial, TRIM(CNPJ) cnpj, (LOGOMARCA IS NOT NULL AND LENGTH(LOGOMARCA) > 0) tem_logo
+		FROM ${P()}_principal.empresas WHERE ${cond}${filtro} ORDER BY FILIAL`;
+	const lista = await consultar(sqlBase("COALESCE(SITUACAO, 'A') <> 'I'"), repl)
+		.catch(() => consultar(sqlBase('1 = 1'), repl).catch(() => []));
+	if (!lista.length) return 0;
+	let cnpjLogin = '';
+	try { cnpjLogin = String(bancoEmpresa.atual().cnpj || '').replace(/\D/g, ''); } catch (e) { cnpjLogin = ''; }
+	const doLogin = cnpjLogin && lista.find((e) => String(e.cnpj || '').replace(/\D/g, '') === cnpjLogin);
+	if (doLogin && Number(doLogin.tem_logo)) return n(doLogin.filial);
+	const comLogo = lista.find((e) => Number(e.tem_logo));
+	return n((comLogo || doLogin || lista[0]).filial);
 }
 
 async function usuario(req) {
@@ -440,9 +502,13 @@ async function ficticio(tipo, req, filial) {
 		razao_social: 'Empresa Exemplo Ltda', nome_fantasia: 'Exemplo', cnpj: '11222333000181', inscricao_estadual: '9012345678', endereco: 'Rua das Flores, 100 - Sala 2',
 		bairro: 'Centro', cidade: 'Maringá', uf: 'PR', cidade_uf: 'Maringá/PR', cep: '87010000', telefone: '4430000000', fax: '', email: 'contato@exemplo.com.br', site: 'www.exemplo.com.br', logo: '',
 	};
-	if (req && n(filial)) {
-		const real = await empresa(filial).catch(() => ({}));
-		if (real.razao_social) emp = real;
+	if (req) {
+		const filialCodigo = n(helper.verificarDecodificarPk(filial)) || (await filialParaPrevia(req));
+		if (filialCodigo) {
+			const real = await empresa(filialCodigo).catch(() => ({}));
+			if (real.razao_social) emp = real;
+			else if (real.logo) emp = { ...emp, logo: real.logo };
+		}
 	}
 	const v = {
 		codigo: 1234, tipo: { contrato_venda: 4, ordem_servico: 3, devolucao_venda: 5 }[tipo] || 1,

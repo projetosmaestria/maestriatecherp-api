@@ -66,6 +66,8 @@ function campos() {
 		},
 		data_lancamento: { rotulo: 'Lançamento', grupo: 'Datas', tipo: 'data', sql: 'ct_pagar.DATA_LANCAMENTO' },
 		data_pagamento: { rotulo: 'Pagamento', grupo: 'Datas', tipo: 'data', sql: 'ct_pagar.DATA_PGTO' },
+		// Título perdido (desktop: Pagamentos > Perdidos): data de inadimplência preenchida
+		inadimplencia: { rotulo: 'Inadimplência (perdido)', grupo: 'Datas', tipo: 'data', sql: 'ct_pagar.INADIMPLENCIA' },
 		// COMPETENCIA é texto MM/AAAA: vira o 1º dia do mês para comparar como data (como em contas a receber)
 		competencia: { rotulo: 'Competência', grupo: 'Datas', tipo: 'data', sql: "STR_TO_DATE(CONCAT('01/', ct_pagar.COMPETENCIA), '%d/%m/%Y')" },
 	};
@@ -102,6 +104,7 @@ function colunas() {
 		juros: { rotulo: 'Juros', grupo: 'Valores', tipo: 'moeda', sql: 'NULLIF(ct_pagar.JUROS, 0)' },
 		data_lancamento: { rotulo: 'Lançamento', grupo: 'Datas', tipo: 'data', sql: dataSql('ct_pagar.DATA_LANCAMENTO') },
 		data_pagamento: { rotulo: 'Pagamento', grupo: 'Datas', tipo: 'data', sql: dataSql('ct_pagar.DATA_PGTO') },
+		inadimplencia: { rotulo: 'Inadimplência (perdido)', grupo: 'Datas', tipo: 'data', sql: dataSql('ct_pagar.INADIMPLENCIA') },
 		competencia: { rotulo: 'Competência', grupo: 'Datas', tipo: 'data', sql: dataSql('ct_pagar.COMPETENCIA') },
 	};
 }

@@ -170,7 +170,7 @@ async function validar(req, corpo = {}, atual = null) {
 	const dados = {
 		descricao: semEmoji(t(corpo.descricao).replace(/\s+/g, ' ')),
 		tipo,
-		filial: corpo.filial === undefined || corpo.filial === null || corpo.filial === '' ? 0 : n(corpo.filial),
+		filial: corpo.filial === undefined || corpo.filial === null || corpo.filial === '' ? 0 : codigoReal(corpo.filial),
 		ativo: corpo.ativo === undefined || corpo.ativo === null || corpo.ativo === '' ? (atual ? atual.ativo : true) : sim(corpo.ativo),
 		todos: corpo.todos === undefined ? (atual ? atual.todos : false) : sim(corpo.todos),
 		conteudo: area('conteudo'), cabecalho: area('cabecalho'), rodape: area('rodape'),
