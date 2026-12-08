@@ -1,0 +1,159 @@
+const { QueryTypes } = require('sequelize');
+const principal = require('../../databases/sq_principal');
+const { catalogoPublico } = require('../../utils/filtro_avancado');
+const bancoEmpresa = require('../../utils/banco_empresa');
+const filiais = require('../../utils/filiais_usuario');
+
+/*
+ * Filtro avançado (CAMPOS) e colunas da grid (COLUNAS) de PPCP > Retrabalhos (services/ppcp/retrabalho.js).
+ * A listagem é SQL sobre principal.retrabalho (apelido "r") com o pedido (o), o cliente (c), a rede/grupo do cliente
+ * (rg = dealer), o produto (pr) e o subgrupo dele (sg), a classificação (k), a empresa (e) e a OP de retrabalho (opr).
+ * Os custos (material do empenho, horas apontadas e custo da hora da empresa) entram por subconsulta (SQL abaixo).
+ * Mantenha CAMPOS e COLUNAS alinhados ao incluir campos no cadastro.
+ */
+
+const P = () => bancoEmpresa.prefixo();
+const PRI = () => `${P()}_principal`;
+const PROD = () => `${P()}_producao`;
+
+/** Expressões SQL dos custos de um retrabalho (apelido "r"), chamadas na hora de usar. */
+const SQL = {
+	material: (a = 'r') => `(SELECT COALESCE(SUM(ae.CUSTO * IF(ae.UTILIZADO > 0, ae.UTILIZADO, ae.QUANTIDADE)), 0) FROM ${PROD()}.ajuste_empenho ae WHERE ae.PRODUCAO = ${a}.OP_RETRABALHO AND ${a}.OP_RETRABALHO > 0)`,
+	horas: (a = 'r') => `(SELECT COALESCE(SUM(TIME_TO_SEC(ap.TEMPO_GASTO)), 0) / 3600 FROM ${PROD()}.apontamento ap WHERE ap.PRODUCAO = ${a}.OP_RETRABALHO AND ${a}.OP_RETRABALHO > 0)`,
+	custoHora: (a = 'r') => `COALESCE((SELECT ep.retrabalho_custo_hora FROM ${PRI()}.empresa_parametros ep WHERE ep.empresa_id = ${a}.FILIAL LIMIT 1), 0)`,
+	maoObra: (a = 'r') => `ROUND(${SQL.horas(a)} * ${SQL.custoHora(a)}, 2)`,
+	total: (a = 'r') => `ROUND(${SQL.material(a)} + ${SQL.horas(a)} * ${SQL.custoHora(a)} + ${a}.OUTROS_CUSTOS, 2)`,
+	anexos: (a = 'r') => `(SELECT COUNT(*) FROM ${PRI()}.retrabalho_anexo an WHERE an.RETRABALHO = ${a}.CODIGO)`,
+	// Data usada no período: a da ocorrência; sem ela, a de abertura
+	dataPeriodo: (a = 'r') => `COALESCE(${a}.DATA_OCORRENCIA, ${a}.DATA_ABERTURA)`,
+	pedidoNumero: () => "COALESCE(NULLIF(NULLIF(TRIM(o.ID_INTERNA), ''), '0'), CAST(o.CODIGO AS CHAR))",
+	cliente: () => "COALESCE(NULLIF(TRIM(c.APELIDO), ''), TRIM(c.NOME))",
+};
+
+const SITUACOES = [
+	{ valor: 'A', texto: 'Aberto' },
+	{ valor: 'P', texto: 'Em produção' },
+	{ valor: 'E', texto: 'Enviado' },
+	{ valor: 'R', texto: 'Resolvido' },
+];
+const ORIGENS = [
+	{ valor: 'W', texto: 'SAX Web' },
+	{ valor: 'A', texto: 'Aplicativo' },
+	{ valor: 'I', texto: 'Importação da planilha' },
+];
+
+/** Campos do filtro avançado. */
+function campos() {
+	return {
+		codigo: { rotulo: 'Número do retrabalho', grupo: 'Retrabalho', tipo: 'numero', sql: 'r.CODIGO' },
+		id_origem: { rotulo: 'ID da planilha', grupo: 'Retrabalho', tipo: 'texto', sql: "IFNULL(r.ID_ORIGEM, '')" },
+		situacao: { rotulo: 'Situação', grupo: 'Retrabalho', tipo: 'lista', valorTexto: true, sql: 'r.SITUACAO' },
+		classificacao: { rotulo: 'Classificação', grupo: 'Retrabalho', tipo: 'lista', sql: 'IFNULL(r.CLASSIFICACAO, 0)', semValor: 'r.CLASSIFICACAO IS NULL' },
+		descricao: { rotulo: 'Descrição', grupo: 'Retrabalho', tipo: 'texto', sql: 'r.DESCRICAO' },
+		origem: { rotulo: 'Origem do registro', grupo: 'Retrabalho', tipo: 'lista', valorTexto: true, sql: 'r.ORIGEM' },
+		data_abertura: { rotulo: 'Data de abertura', grupo: 'Datas', tipo: 'data', sql: 'r.DATA_ABERTURA' },
+		data_ocorrencia: { rotulo: 'Data da ocorrência', grupo: 'Datas', tipo: 'data', sql: 'r.DATA_OCORRENCIA' },
+		data_resolucao: { rotulo: 'Data da resolução', grupo: 'Datas', tipo: 'data', sql: 'r.DATA_RESOLUCAO' },
+		dias_aberto: { rotulo: 'Dias em aberto', grupo: 'Datas', tipo: 'numero', sql: "DATEDIFF(IF(r.SITUACAO = 'R', IFNULL(r.DATA_RESOLUCAO, CURDATE()), CURDATE()), r.DATA_ABERTURA)", ajuda: 'Da abertura até a resolução (ou até hoje, se ainda não resolvido).' },
+		pedido: { rotulo: 'Pedido (código)', grupo: 'Pedido e cliente', tipo: 'numero', sql: 'r.PEDIDO' },
+		pedido_numero: { rotulo: 'Número do pedido (ID interno)', grupo: 'Pedido e cliente', tipo: 'texto', sql: "IFNULL(o.ID_INTERNA, '')" },
+		cliente: { rotulo: 'Cliente (nome ou apelido)', grupo: 'Pedido e cliente', tipo: 'texto', sql: "CONCAT(IFNULL(c.NOME, ''), ' ', IFNULL(c.APELIDO, ''))" },
+		dealer: { rotulo: 'Dealer (rede/grupo do cliente)', grupo: 'Pedido e cliente', tipo: 'lista', sql: 'IFNULL(c.REDE_GRUPO, 0)', semValor: 'IFNULL(c.REDE_GRUPO, 0) = 0' },
+		cidade: { rotulo: 'Cidade do cliente', grupo: 'Pedido e cliente', tipo: 'texto', sql: "IFNULL(c.CIDADE, '')" },
+		uf: { rotulo: 'UF do cliente', grupo: 'Pedido e cliente', tipo: 'texto', sql: "IFNULL(c.ESTADO, '')" },
+		empresa: { rotulo: 'Empresa', grupo: 'Pedido e cliente', tipo: 'lista', sql: 'r.FILIAL' },
+		op: { rotulo: 'OP original', grupo: 'Produção', tipo: 'numero', sql: 'r.OP' },
+		produto: { rotulo: 'Produto (descrição)', grupo: 'Produção', tipo: 'texto', sql: "IFNULL(pr.DESCRICAO, '')" },
+		produto_codigo: { rotulo: 'Produto (código)', grupo: 'Produção', tipo: 'numero', sql: 'r.PRODUTO' },
+		subgrupo: { rotulo: 'Subgrupo do produto', grupo: 'Produção', tipo: 'texto', sql: "IFNULL(sg.DESCRICAO, '')" },
+		op_retrabalho: { rotulo: 'OP de retrabalho', grupo: 'Custos', tipo: 'numero', sql: 'r.OP_RETRABALHO' },
+		tem_op_retrabalho: { rotulo: 'Tem OP de retrabalho', grupo: 'Custos', tipo: 'sn', sql: "IF(r.OP_RETRABALHO > 0, 'S', 'N')" },
+		custo_material: { rotulo: 'Custo de material', grupo: 'Custos', tipo: 'numero', sql: SQL.material() },
+		horas: { rotulo: 'Horas apontadas', grupo: 'Custos', tipo: 'numero', sql: SQL.horas() },
+		outros_custos: { rotulo: 'Outros custos', grupo: 'Custos', tipo: 'numero', sql: 'r.OUTROS_CUSTOS' },
+		custo_total: { rotulo: 'Custo total', grupo: 'Custos', tipo: 'numero', sql: SQL.total() },
+		anexos: { rotulo: 'Quantidade de fotos/arquivos', grupo: 'Retrabalho', tipo: 'numero', sql: SQL.anexos() },
+	};
+}
+
+/*
+ * Colunas da grid. Tipos próprios da tela: retrabalho (número + ID da planilha), situacao (selo), cliente (nome com
+ * cidade/UF abaixo), pedido (número interno com o código abaixo). `ordem` é o campo de ordenação aceito pela API.
+ */
+function colunas() {
+	return {
+		codigo: { rotulo: 'Retrabalho', grupo: 'Retrabalho', tipo: 'retrabalho', fixa: true, padrao: true, dado: 'codigo', ordem: 'codigo' },
+		data_ocorrencia: { rotulo: 'Ocorrência', grupo: 'Datas', tipo: 'data', padrao: true, dado: 'data_ocorrencia', ordem: 'data_ocorrencia' },
+		pedido: { rotulo: 'Pedido', grupo: 'Pedido e cliente', tipo: 'pedido', padrao: true, dado: 'pedido_numero', ordem: 'pedido' },
+		cliente: { rotulo: 'Cliente', grupo: 'Pedido e cliente', tipo: 'cliente', padrao: true, dado: 'cliente_nome', ordem: 'cliente' },
+		dealer: { rotulo: 'Dealer', grupo: 'Pedido e cliente', tipo: 'texto', padrao: true, dado: 'dealer', ordem: 'dealer' },
+		classificacao: { rotulo: 'Classificação', grupo: 'Retrabalho', tipo: 'texto', padrao: true, dado: 'classificacao_nome', ordem: 'classificacao' },
+		situacao: { rotulo: 'Situação', grupo: 'Retrabalho', tipo: 'situacao', padrao: true, dado: 'situacao', ordem: 'situacao' },
+
+		data_abertura: { rotulo: 'Abertura', grupo: 'Datas', tipo: 'data', dado: 'data_abertura', ordem: 'data_abertura' },
+		data_resolucao: { rotulo: 'Resolução', grupo: 'Datas', tipo: 'data', dado: 'data_resolucao', ordem: 'data_resolucao' },
+		descricao: { rotulo: 'Descrição', grupo: 'Retrabalho', tipo: 'texto', dado: 'descricao' },
+		produto: { rotulo: 'Produto', grupo: 'Produção', tipo: 'texto', dado: 'produto_descricao', ordem: 'produto' },
+		subgrupo: { rotulo: 'Subgrupo', grupo: 'Produção', tipo: 'texto', dado: 'subgrupo' },
+		op: { rotulo: 'OP original', grupo: 'Produção', tipo: 'numero', dado: 'op', ordem: 'op' },
+		cidade: { rotulo: 'Cidade', grupo: 'Pedido e cliente', tipo: 'texto', dado: 'cidade' },
+		uf: { rotulo: 'UF', grupo: 'Pedido e cliente', tipo: 'texto', dado: 'uf' },
+		empresa: { rotulo: 'Empresa', grupo: 'Pedido e cliente', tipo: 'texto', dado: 'empresa' },
+		id_origem: { rotulo: 'ID da planilha', grupo: 'Retrabalho', tipo: 'texto', dado: 'id_origem', ordem: 'id_origem' },
+		origem: { rotulo: 'Origem', grupo: 'Retrabalho', tipo: 'texto', dado: 'origem_nome' },
+		op_retrabalho: { rotulo: 'OP de retrabalho', grupo: 'Custos', tipo: 'numero', dado: 'op_retrabalho', ordem: 'op_retrabalho' },
+		custo_material: { rotulo: 'Material', grupo: 'Custos', tipo: 'moeda', sql: `ROUND(${SQL.material()}, 2)` },
+		horas: { rotulo: 'Horas', grupo: 'Custos', tipo: 'quantidade', sql: `ROUND(${SQL.horas()}, 2)` },
+		mao_obra: { rotulo: 'Mão de obra', grupo: 'Custos', tipo: 'moeda', sql: SQL.maoObra() },
+		outros_custos: { rotulo: 'Outros custos', grupo: 'Custos', tipo: 'moeda', dado: 'outros_custos', ordem: 'outros_custos' },
+		custo_total: { rotulo: 'Custo total', grupo: 'Custos', tipo: 'moeda', sql: SQL.total() },
+		anexos: { rotulo: 'Fotos/arquivos', grupo: 'Retrabalho', tipo: 'numero', dado: 'qtd_anexos' },
+		criado_por: { rotulo: 'Registrado por', grupo: 'Retrabalho', tipo: 'texto', dado: 'criado_por_nome' },
+	};
+}
+
+// Filtros prontos
+const ATALHOS = [
+	{ nome: 'Em aberto (não resolvidos)', definicao: { op: 'E', itens: [{ campo: 'situacao', operador: 'em', valor: ['A', 'P', 'E'] }] } },
+	{ nome: 'Sem classificação', definicao: { op: 'E', itens: [{ campo: 'classificacao', operador: 'vazio' }] } },
+	{ nome: 'Sem OP de retrabalho', definicao: { op: 'E', itens: [{ campo: 'tem_op_retrabalho', operador: 'nao' }, { campo: 'situacao', operador: 'nao_em', valor: ['R'] }] } },
+	{ nome: 'Abertos há mais de 30 dias', definicao: { op: 'E', itens: [{ campo: 'situacao', operador: 'nao_em', valor: ['R'] }, { campo: 'data_abertura', operador: 'mais_de_dias', valor: 30 }] } },
+	{ nome: 'Ocorridos nos últimos 90 dias', definicao: { op: 'E', itens: [{ campo: 'data_ocorrencia', operador: 'ultimos_dias', valor: 90 }] } },
+];
+
+/** Todos os campos valem para quem consulta a tela. */
+async function permitido() {
+	return () => true;
+}
+
+/** Opções das listas: classificações, dealers, empresas liberadas, situações e origens. */
+async function opcoes(req) {
+	const consultar = (sql) => principal.query(sql, { type: QueryTypes.SELECT }).catch(() => []);
+	const [classificacoes, dealers, empresas] = await Promise.all([
+		consultar(`SELECT CODIGO valor, NOME nome, ATIVO ativo FROM ${PRI()}.retrabalho_classificacao ORDER BY NOME`),
+		consultar(`SELECT CODIGO valor, TRIM(NOME) nome FROM ${P()}_publico.redes_grupos WHERE TRIM(NOME) <> '' ORDER BY NOME`),
+		consultar(`SELECT e.FILIAL valor, COALESCE(NULLIF(TRIM(e.NOME_FANTASIA), ''), TRIM(e.NOME_REDUZ)) nome FROM ${PRI()}.empresas e WHERE 1 = 1${await filiais.condicao(req, 'e.FILIAL')} ORDER BY e.FILIAL`),
+	]);
+	return {
+		classificacao: classificacoes.map((k) => ({ valor: Number(k.valor), texto: `${k.nome}${k.ativo === 'N' ? ' (inativa)' : ''}` })),
+		dealer: dealers.map((d) => ({ valor: Number(d.valor), texto: d.nome })),
+		empresa: empresas.map((e) => ({ valor: Number(e.valor), texto: `${e.valor} - ${e.nome || ''}` })),
+		situacao: SITUACOES,
+		origem: ORIGENS,
+	};
+}
+
+/** GET /retrabalho/filtros — campos, operadores, opções das listas, filtros prontos e o catálogo das colunas. */
+async function catalogo(req, res) {
+	try {
+		const listas = await opcoes(req);
+		const permitir = await permitido(req);
+		const lista = catalogoPublico(campos(), permitir).map((c) => (listas[c.campo] ? { ...c, opcoes: listas[c.campo] } : c));
+		res.json({ campos: lista, colunas: require('../../utils/colunas_grid').catalogoPublico(colunas(), permitir), atalhos: ATALHOS, opcoes: listas });
+	} catch (erro) {
+		console.error('Erro ao montar o catálogo de filtros dos retrabalhos:', erro);
+		res.status(500).json({ message: 'Erro ao carregar os filtros avançados.' });
+	}
+}
+
+module.exports = { campos, colunas, permitido, catalogo, opcoes, SQL, SITUACOES, ORIGENS, ATALHOS };

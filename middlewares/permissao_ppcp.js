@@ -62,9 +62,17 @@ const FUNCOES = {
     '1038.03': ['Incluir, trocar e excluir componente', 'incluir, trocar ou excluir componentes do empenho da ordem de produção'],
     '1038.04': ['Registrar perdas', 'registrar ou remover perdas no ajuste de empenho'],
     '1038.05': ['Relatórios', 'emitir o relatório do ajuste de empenho'],
+    // PPCP > Retrabalhos (grupo Producao, depois da 1028; docs/retrabalhos/decisoes.md)
+    '1048.01': ['Consultar', 'consultar os retrabalhos'],
+    '1048.02': ['Novo', 'registrar retrabalhos e cadastrar classificações de retrabalho'],
+    '1048.03': ['Alterar', 'alterar retrabalhos e classificações de retrabalho'],
+    '1048.04': ['Excluir', 'excluir retrabalhos e classificações de retrabalho'],
+    '1048.05': ['Relatórios', 'exportar os retrabalhos e ver a análise'],
+    '1048.06': ['Gerar OP de retrabalho', 'gerar a ordem de produção de retrabalho'],
+    '1048.07': ['Importar planilha', 'importar a planilha de retrabalhos'],
 };
 // Funções de fora do módulo PPCP usadas por estas rotas: caminho completo do item
-const FORA_DO_PPCP = { '703': 'Aba PPCP &gt; Producao &gt; 703 - Imprimir quantidade superior de etiquetas', '1028': 'Aba PPCP &gt; Producao &gt; 1028 - Previsão de carregamento', '009': 'Aba Venda e Faturamento &gt; Cadastros &gt; Produtos &gt; 009 - Cadastro' };
+const FORA_DO_PPCP = { '703': 'Aba PPCP &gt; Producao &gt; 703 - Imprimir quantidade superior de etiquetas', '1028': 'Aba PPCP &gt; Producao &gt; 1028 - Previsão de carregamento', '1048': 'Aba PPCP &gt; Producao &gt; 1048 - Retrabalhos', '009': 'Aba Venda e Faturamento &gt; Cadastros &gt; Produtos &gt; 009 - Cadastro' };
 const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba PPCP &gt; Cadastro';
 
 function mensagem(codigo) {
