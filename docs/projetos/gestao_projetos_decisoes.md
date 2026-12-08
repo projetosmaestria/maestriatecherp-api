@@ -66,3 +66,40 @@ subtarefas, linha do tempo e histórico.
 
 **Desktop**: só o catálogo de permissões (`PERMISSOES.xml` e `PROJETOS-TREEVIEW.TRV`); o desktop não usa as tabelas
 novas.
+
+## Etapa 2 — linha do tempo com comentários, menções e arquivos
+
+Entregue em 08/12/2026 (ramo `tarefa/projetos-linha-tempo`, depende da etapa 1). Script
+`scripts_banco/script_projetos_linha_tempo.sql` (versão do desktop 4.3.8.1): `projeto_registro_mencao`,
+`projeto_anexo` e `projeto_tarefa_aviso` no `publico`.
+
+**Regras** (API `controllers/geral/projeto_tarefa_comentario.js`, arquivos em `services/geral/projeto_anexos.js`):
+
+- Comenta quem consulta a tarefa (1045.01 e participa do projeto ou tem 1045.07). Texto até 5.000 caracteres, com
+  formatação simples (`**negrito**`, `_itálico_`, linhas com "- " viram lista, links); texto ou arquivo obrigatório.
+- Menção (@): só participantes do projeto (responsável do projeto, interessados do projeto, responsáveis, criadores,
+  auxiliares e interessados das tarefas) ativos e com 1045.01; outro código responde 422 com o caminho para incluir a
+  pessoa. Quem escreve não aparece na lista de sugestões.
+- Arquivos: até 10 por comentário, 20 MB cada; imagens (jpg, png, webp, gif, heic), pdf, txt, csv, xml, Office,
+  OpenDocument, zip/rar/7z, dwg/dxf, mp4/mov. Ficam em disco no servidor da API (`PROJETOS_ARQUIVOS_PASTA`, padrão
+  `uploads/projetos`, subpasta da empresa e do mês, nome aleatório); imagens reduzidas a 2560 px e com miniatura de
+  480 px. Download só com o token do usuário e o mesmo acesso da tarefa (`GET /projeto_tarefa/:id/anexos/:anexo`).
+- Editar: o autor, nas primeiras 24 h (aparece "editado"). Apagar: o autor nas primeiras 24 h; depois, o responsável
+  do projeto ou o supervisor. Apagar tira o comentário da linha do tempo (fica marcado como apagado) e remove os
+  arquivos do disco; excluir a tarefa também apaga os arquivos.
+- Avisos no sino (link `project/tasks/view/<id>?registro=<comentário>`, que abre a tarefa no comentário): quem foi
+  mencionado ("mencionou você") e quem acompanha a tarefa — responsável, auxiliares e interessados ("comentou"),
+  nunca o autor nem duas vezes a mesma pessoa. Na edição, só as menções novas são avisadas.
+- Prazo: rotina diária às 7h (`services/geral/projeto_tarefa_prazo_cron.js`, todas as empresas) avisa o responsável
+  da tarefa aberta que vence amanhã e da que venceu nos últimos 3 dias; `projeto_tarefa_aviso` impede repetir o aviso
+  do mesmo prazo.
+- Log de auditoria: inclusão, edição e exclusão de comentário entram no histórico da tarefa (campo "Comentário").
+- Catálogos: colunas e filtro avançado ganham "Comentários" (quantidade), "Arquivos" (quantidade) e "Último
+  comentário" (data).
+
+**Tela**: card "Linha do tempo" sempre visível na visualização e na edição da tarefa (Tudo / Comentários / Eventos),
+caixa de comentário com @ (setas e Enter escolhem), Anexar, arrastar ou colar imagem, Tirar foto (celular) e
+Ctrl+Enter; imagens em miniatura que abrem ampliadas com "Baixar"; a prévia da listagem mostra a contagem de
+comentários e arquivos e os últimos registros.
+
+**Desktop**: nenhum impacto (tabelas novas usadas só pelo SAX Web).

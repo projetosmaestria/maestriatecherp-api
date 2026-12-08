@@ -35,6 +35,10 @@ const NOME = {
 	subtarefas: () => `(SELECT COUNT(*) FROM ${PUB()}.projeto_tarefa s WHERE s.PAI_ID = t.ID)`,
 	subtarefasAbertas: () => `(SELECT COUNT(*) FROM ${PUB()}.projeto_tarefa s WHERE s.PAI_ID = t.ID AND s.SITUACAO IN ('A','E','I','R'))`,
 	predecessoras: () => `(SELECT COUNT(*) FROM ${PUB()}.projeto_tarefa_dependencia d WHERE d.TAREFA_ID = t.ID)`,
+	// Linha do tempo (etapa 2): comentários não apagados, arquivos e data do último comentário
+	comentarios: () => `(SELECT COUNT(*) FROM ${PUB()}.projeto_registro r WHERE r.TAREFA_ID = t.ID AND r.TIPO = 'C' AND r.APAGADO = 'N')`,
+	anexos: () => `(SELECT COUNT(*) FROM ${PUB()}.projeto_anexo a WHERE a.TAREFA_ID = t.ID)`,
+	ultimoComentario: () => `(SELECT MAX(r.DATA_HORA) FROM ${PUB()}.projeto_registro r WHERE r.TAREFA_ID = t.ID AND r.TIPO = 'C' AND r.APAGADO = 'N')`,
 	// Nível: 1 tarefa, 2 subtarefa, 3 subtarefa da subtarefa
 	nivel: () => `(CASE WHEN t.PAI_ID IS NULL THEN 1 WHEN (SELECT x.PAI_ID FROM ${PUB()}.projeto_tarefa x WHERE x.ID = t.PAI_ID) IS NULL THEN 2 ELSE 3 END)`,
 };
@@ -95,6 +99,9 @@ function campos() {
 		dias_atraso: { rotulo: 'Dias de atraso', grupo: 'Prazos', tipo: 'numero', sql: DIAS_ATRASO },
 		get aguardando() { return { rotulo: 'Aguardando outra tarefa', grupo: 'Prazos', tipo: 'sn', sql: AGUARDANDO(), ajuda: 'Tem predecessora (término→início ou início→término) ainda aberta.' }; },
 		get predecessoras() { return { rotulo: 'Quantidade de predecessoras', grupo: 'Prazos', tipo: 'numero', sql: NOME.predecessoras() }; },
+		get comentarios() { return { rotulo: 'Quantidade de comentários', grupo: 'Linha do tempo', tipo: 'numero', sql: NOME.comentarios() }; },
+		get anexos() { return { rotulo: 'Quantidade de arquivos', grupo: 'Linha do tempo', tipo: 'numero', sql: NOME.anexos(), ajuda: 'Imagens e arquivos anexados nos comentários.' }; },
+		get ultimo_comentario() { return { rotulo: 'Último comentário', grupo: 'Linha do tempo', tipo: 'data', sql: `DATE(${NOME.ultimoComentario()})` }; },
 	};
 }
 
@@ -122,6 +129,9 @@ function colunas() {
 		subtarefas: { rotulo: 'Subtarefas', grupo: 'Identificação', tipo: 'numero', dado: 'qtd_subtarefas', ordem: 'qtd_subtarefas' },
 		predecessoras: { rotulo: 'Predecessoras', grupo: 'Prazos', tipo: 'texto', sql: `(SELECT GROUP_CONCAT(d.PREDECESSORA_ID ORDER BY d.PREDECESSORA_ID SEPARATOR ', ') FROM ${PUB()}.projeto_tarefa_dependencia d WHERE d.TAREFA_ID = t.ID)` },
 		data_cadastro: { rotulo: 'Cadastro', grupo: 'Identificação', tipo: 'data', dado: 'data_cadastro', ordem: 'data_cadastro' },
+		comentarios: { rotulo: 'Comentários', grupo: 'Linha do tempo', tipo: 'numero', sql: NOME.comentarios() },
+		anexos: { rotulo: 'Arquivos', grupo: 'Linha do tempo', tipo: 'numero', sql: NOME.anexos() },
+		ultimo_comentario: { rotulo: 'Último comentário', grupo: 'Linha do tempo', tipo: 'data', sql: `DATE(${NOME.ultimoComentario()})` },
 	};
 }
 

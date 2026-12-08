@@ -1,0 +1,9 @@
+{
+  "titulo": "Comentários, fotos e arquivos nas tarefas",
+  "descricao": "A linha do tempo das tarefas de projeto agora recebe comentários: escreva o andamento, anexe fotos e arquivos (até 10 por comentário, 20 MB cada; no celular, tire a foto direto) e use @ para mencionar quem participa do projeto. Quem foi mencionado e quem acompanha a tarefa (responsável, auxiliares e interessados) recebe o aviso no sino, que abre a tarefa já no comentário. O sino também avisa o responsável quando a tarefa vence amanhã e quando o prazo venceu.\nVocê pode editar ou apagar o seu comentário nas primeiras 24 horas; depois, só o responsável do projeto ou um supervisor apaga.\nOnde fica: Gerenciamento de Projetos > Tarefas > abra uma tarefa > Linha do tempo.\nPermissão: Gerenciamento de Projeto > Cadastro > 1045 - Tarefas de projeto (Consultar).",
+  "modulo": 7,
+  "data_inicio": "2026-12-08",
+  "data_fim": "2027-01-07",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-tarefas-de-projeto/",
+  "imagens": ["1.jpg", "2.jpg", "3.jpg"]
+}
