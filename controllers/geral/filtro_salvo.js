@@ -491,6 +491,10 @@ const TELAS = {
 		const f = require('./colaborador_custo_hora_filtros');
 		return { nome: 'Custo/hora da equipe', campos: f.campos(), permitido: f.permitido };
 	},
+	colaborador_jornada: () => {
+		const f = require('./colaborador_jornada_filtros');
+		return { nome: 'Capacidade da equipe', campos: f.campos(), permitido: f.permitido };
+	},
 	avaliacao_fornecedor: () => {
 		const f = require('../compra/avaliacao_fornecedor_filtros');
 		return { nome: 'Avaliação de fornecedores', campos: f.campos(), permitido: f.permitido };

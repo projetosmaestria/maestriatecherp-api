@@ -161,3 +161,45 @@ pessoa no dia** (0 = sem limite).
   apontadas" por pessoa e por atividade/tarefa, no período escolhido.
 
 **Desktop**: nenhum impacto (tabelas novas usadas só pelo SAX Web).
+
+## Etapa 4 — cronograma (Gantt), linha de base e capacidade da equipe
+
+Entregue em 08/12/2026 (ramo `tarefa/projetos-gantt`, depende das etapas 1 a 3). Script
+`scripts_banco/script_projetos_gantt.sql` (versão do desktop 4.3.8.3): `projeto_linha_base`,
+`projeto_linha_base_tarefa`, `colaborador_jornada` e `colaborador_ausencia` no `publico`. Feriados do cadastro
+existente (Financeiro > Cadastros > Feriados, `pedagogico.feriado`, ativos e administrativos) e férias do Controle de
+férias (`financeiro.folha_ferias`), sem tabela nova. Parâmetro novo em `parametros_web` (Parâmetros do sistema,
+assunto Projetos): **Jornada padrão da equipe** (horas por dia de segunda a sexta, padrão 8), para quem não tem jornada.
+
+**15 decisões da etapa** (aprovadas em 08/12/2026):
+
+| # | Decisão |
+|---|---|
+| 1 | Tela "Cronograma" (`project/schedule`), um projeto por vez, visões Tarefas \| Equipe e escala dia/semana/mês; abre pelo menu, pelo Painel do projeto e pelas tarefas ("Mais ações") |
+| 2 | Visão Tarefas: árvore atividade → tarefa → subtarefa, barras com %, marco em losango, setas das dependências, linha de hoje, fins de semana e feriados sombreados, linha de base como barra fina cinza com o desvio |
+| 3 | Arrastar move a tarefa ou estica o fim; tarefa-mãe não é arrastada (é recalculada); concluídas e canceladas não se movem |
+| 4 | Sucessoras só são empurradas, nunca puxadas de volta; prévia com confirmação e tudo numa transação, com linha do tempo, auditoria e aviso no sino aos responsáveis/auxiliares das empurradas |
+| 5 | Tudo ou nada na permissão: se alguma tarefa deslocada não puder ser alterada pelo usuário (1045.03 e o direito na tarefa ou 1045.06), nada é gravado (403 com a lista) |
+| 6 | Dias corridos (sem descontar fins de semana e feriados nas defasagens) |
+| 7 | Caminho crítico calculado na API (folga de cada tarefa); o botão destaca as críticas e a dica mostra a folga |
+| 8 | Linha de base com 1023.07, várias numeradas por projeto; compara com a última por padrão |
+| 9 | Visão Equipe: uma linha por pessoa com as tarefas dela no projeto e a faixa de carga somando todos os projetos |
+| 10 | Carga: o auxiliar recebe as horas alocadas a ele; o responsável, o resto das horas previstas; espalhadas pelos dias úteis (com capacidade) do prazo |
+| 11 | Cores: verde até 80% da capacidade, amarelo de 80% a 100%, vermelho acima; cinza em ausência, férias ou feriado |
+| 12 | Capacidade = jornada − ausências − férias − feriados (da empresa escolhida na jornada, ou de todas) |
+| 13 | Tela "Capacidade da equipe" (`project/capacity`, 1047): listagem no padrão e cadastro com jornada e ausências |
+| 14 | Exportação do cronograma em XLSX (Gantt pintado nas colunas) e PDF (1045.05) |
+| 15 | Celular: só consulta, sem arrastar (escala semana por padrão) |
+
+**API**: `controllers/geral/projeto_cronograma.js` (`GET /projeto_cronograma/:projeto`, `/:projeto/equipe`,
+`POST /:projeto/simular`, `/:projeto/aplicar` com a versão da tarefa e a prévia confirmada — 409 se o cronograma mudou —,
+`POST/DELETE /:projeto/linha_base`), motor em `utils/cronograma.js` (simulação e caminho crítico, com testes em
+`test/utils/cronograma.test.js`) e capacidade/carga em `utils/capacidade_equipe.js`. Capacidade da equipe em
+`controllers/geral/colaborador_jornada.js` (uma jornada por colaborador; ausências sem sobreposição, 422) com catálogo
+de colunas e filtros em `colaborador_jornada_filtros.js`.
+
+**Telas**: Projetos > Tarefas > **Cronograma** (`project/schedule`, `helpers/gantt.js` + `dist/css/gantt.css`) e
+Projetos > Horas > **Capacidade da equipe** (`project/capacity`). Atalhos "Cronograma (Gantt)" no "Mais ações" dos
+projetos e do Painel do projeto e "Ver no cronograma (Gantt)" no das tarefas.
+
+**Desktop**: nenhum impacto (tabelas novas usadas só pelo SAX Web).

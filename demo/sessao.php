@@ -16,7 +16,12 @@ $dados = [
 ];
 $txt = '';
 foreach ($dados as $k => $v) $txt .= $k . '|' . serialize($v);
-$arq = '/var/www/html/writable/session/ci_session' . $sid;
+// O arquivo da sessão leva o nome do cookie (session.cookieName do .env; os demos paralelos usam um nome próprio)
+$cookie = 'ci_session';
+if (is_readable('/var/www/html/.env') && preg_match('/^\s*session\.cookieName\s*=\s*[\'"]?([A-Za-z0-9_]+)/m', file_get_contents('/var/www/html/.env'), $m)) {
+  $cookie = $m[1];
+}
+$arq = '/var/www/html/writable/session/' . $cookie . $sid;
 file_put_contents($arq, $txt);
 chown($arq, 'www-data');
 echo "ok\n";

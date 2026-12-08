@@ -50,6 +50,8 @@ module.exports = function (app) {
     app.use('/projeto_tarefa', require('./routes/geral/projeto_tarefa'));
     app.use('/projeto_apontamento', require('./routes/geral/projeto_apontamento'));
     app.use('/colaborador_custo_hora', require('./routes/geral/colaborador_custo_hora'));
+    app.use('/colaborador_jornada', require('./routes/geral/colaborador_jornada'));
+    app.use('/projeto_cronograma', require('./routes/geral/projeto_cronograma'));
     app.use('/regiao', require('./routes/geral/regiao'));
     app.use('/subregiao', require('./routes/geral/subregiao'));
     app.use('/tagliari_planilha', require('./routes/geral/tagliari_planilha'));

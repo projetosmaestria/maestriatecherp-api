@@ -1041,4 +1041,5 @@ module.exports._interno = {
 	montarDados, condicoes, ordemPedida, listaPessoas, direitos, papeis, PERMISSAO, LOG, ROTULOS,
 	acesso, tarefaVisivel, semPermissao, avisar, rotulo, linhaDoTempo, direitosComentario, HORAS_EDICAO,
 	PUB, consultar, executar, agora, db, condicaoProjetosVisiveis, projetoVisivel,
+	carregar, paraLog, registrarEvento, recalcularMae, dataTexto, dataBr, SITUACAO_NOME, CAMINHO_PERMISSAO,
 };
