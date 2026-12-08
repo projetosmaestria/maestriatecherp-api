@@ -671,6 +671,8 @@ const TELAS = {
 		const f = require('../financeiro/sistema_folha_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Financeiro > Gestão de pessoal > Vencimentos/descontos
+	vencimentos_descontos: () => ({ colunas: require('../../services/financeiro/vencimento_desconto/catalogo').colunas(), permitido: async () => () => true }),
 	// Financeiro > Cadastros > Índice financeiro
 	indices_financeiros: () => {
 		const f = require('../financeiro/indice_financeiro_filtros');

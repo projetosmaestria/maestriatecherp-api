@@ -1,0 +1,9 @@
+{
+  "titulo": "Vencimentos/descontos no SAX Web",
+  "descricao": "Agora o cadastro de vencimentos/descontos do holerite está no SAX Web, como no desktop: descrição, referência, tipo e os códigos do evento em cada sistema de folha, usados na importação da planilha de holerites. A grid mostra os códigos de cada sistema e quantos holerites usam o evento, filtra por vencimentos ou descontos e avisa quando um código está ligado a mais de um evento. A tela não deixa ligar um código que já é de outro evento, avisa ao trocar o tipo de um evento já usado e não exclui eventos usados em holerites.\nOnde fica: Financeiro > Cadastros > Vencimentos/descontos.\nPermissão: 139 (Aba Financeiro > Pagamentos > Holerites > 139 - Vencimentos/descontos: .01 Consultar, .02 Novo, .03 Alterar, .04 Excluir, .05 Relatórios para exportar).",
+  "modulo": 3,
+  "data_inicio": "2026-12-08",
+  "data_fim": "2027-01-07",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-vencimentos-e-descontos/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
