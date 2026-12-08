@@ -11,6 +11,7 @@ const Projeto = require("../../models/auxiliares/projeto.js");
 const Colaborador = require("../../models/vendas/colaborador.js");
 const Sequelize = require("sequelize");
 const alcada = require("../../services/financeiro/alcada/motor");
+const aprovacaoPagar = require("../../utils/aprovacao_pagar");
 const filiais = require("../../utils/filiais_usuario");
 const fornecedorColaborador = require("../../utils/fornecedor_colaborador");
 const db_financeiro = require("../../databases/sq_financeiro");
@@ -43,9 +44,13 @@ function semPermissao(res, acao, funcao) {
   });
 }
 
-// Quem não tem 115.23 (Visualizar pagamento sem aprovação) só enxerga títulos aprovados, em qualquer tela
-async function veSemAprovacao(req) {
-  return helper.verificarPermissao(PERMISSAO.verSemAprovacao, req.userId);
+// Quem não tem 115.23 (Visualizar pagamento sem aprovação) só enxerga títulos aprovados, em qualquer tela, quando a
+// empresa usa a aprovação (utils/aprovacao_pagar.js). Sem `filial`: true só se não há restrição nenhuma.
+async function veSemAprovacao(req, filial) {
+  const r = await aprovacaoPagar.restricao(req);
+  if (!r) return true;
+  if (filial === undefined) return false;
+  return !(await aprovacaoPagar.exige(req, filial));
 }
 
 // Rótulos do log de auditoria (mesmos nomes da tela de Pagamentos)
@@ -338,10 +343,12 @@ async function montarFiltros(req, q) {
   if (q.aprovado === "S" || q.aprovado === "N") {
       condicoes.push({ liberado_pagamento: q.aprovado });
   }
-  if (!(await veSemAprovacao(req))) {
+  // Sem 115.23 só os aprovados, nas empresas que usam a aprovação (utils/aprovacao_pagar.js)
+  const regraAprovacao = await aprovacaoPagar.condicao(req);
+  if (regraAprovacao) {
       // Aprovador da alçada vê os títulos da cadeia dele mesmo sem 115.23 (services/financeiro/alcada)
-      const daCadeia = await alcada.titulosDoAprovador(req.userId);
-      condicoes.push(daCadeia.length ? { [Op.or]: [{ liberado_pagamento: "S" }, { codigo: { [Op.in]: daCadeia } }] } : { liberado_pagamento: "S" });
+      const daCadeia = (await alcada.titulosDoAprovador(req.userId)).map(Number).filter((c) => c > 0);
+      literal(daCadeia.length ? `(${regraAprovacao} OR CODIGO IN (${daCadeia.join(",")}))` : regraAprovacao);
   }
   // Planos financeiros que não entram no resultado (plano_financeiro.TOTAL_RESULT <> 'S'): a listagem mostra todos,
   // como a consulta do desktop (PAGAR.pas). Quem precisa só dos que entram no resultado (painéis) pede
@@ -525,7 +532,7 @@ module.exports.read = async function (req, res) {
     // Origem que o usuário não vê (143.07 faturamento / 162.01 manuais): 403 com o caminho da permissão
     if (!req._respostaAprovacao && (await barrarOrigem(req, res, contas_pagar.chave_mvto))) return;
 
-    if (!req._respostaAprovacao && contas_pagar.liberado_pagamento !== "S" && !(await veSemAprovacao(req))
+    if (!req._respostaAprovacao && contas_pagar.liberado_pagamento !== "S" && !(await veSemAprovacao(req, contas_pagar.filial))
       && !(await alcada.aprovadorDoTitulo(req.userId, contas_pagar.codigo))) {
       return semPermissao(res, "visualizar pagamentos sem aprovação", "Visualizar pagamento sem aprovação (115.23)");
     }

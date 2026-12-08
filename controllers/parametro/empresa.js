@@ -395,7 +395,8 @@ module.exports.resumo = async function (req, res) {
 		let pagar;
 		if (!(await helper.verificarPermissao(PERM_PAGAR.codigo, req.userId))) pagar = { bloqueado: true, mensagem: avisoOutra('consultar o contas a pagar', PERM_PAGAR.caminho) };
 		else {
-			const somenteAprovados = !(await helper.verificarPermissao('115.23', req.userId));
+			// Sem 115.23 só os aprovados, se a empresa usa a aprovação (utils/aprovacao_pagar.js)
+			const somenteAprovados = await require('../../utils/aprovacao_pagar').exige(req, codigo);
 			const [p] = await consultar(`SELECT COUNT(*) titulos, COALESCE(SUM(cp.VALOR), 0) total, COALESCE(SUM(IF(cp.VENCIMENTO < CURDATE(), cp.VALOR, 0)), 0) vencido
 				FROM ${fin}.ct_pagar cp WHERE cp.FILIAL = :codigo AND (cp.DATA_PGTO IS NULL OR cp.DATA_PGTO <= '1900-01-01') AND IFNULL(cp.AGRUP_DESTINO, 0) = 0
 				${somenteAprovados ? "AND cp.LIBERADO_PAGAMENTO = 'S'" : ''}`, { codigo }).catch(() => [{}]);

@@ -71,7 +71,7 @@ async function tituloDaRota(req, res) {
 	// Origem que o usuário não vê (143.07 faturamento / 162.01 manuais), como a listagem
 	if (await require('./contas_pagar').barrarOrigem(req, res, t.CHAVE_MVTO)) return null;
 	// Aprovador da alçada vê os títulos da cadeia dele mesmo sem 115.23
-	if (t.LIBERADO_PAGAMENTO !== 'S' && !(await pode(req, PERMISSOES.semAprovacao))
+	if (t.LIBERADO_PAGAMENTO !== 'S' && (await require('../../utils/aprovacao_pagar').exige(req, t.FILIAL))
 		&& !(await require('../../services/financeiro/alcada/motor').aprovadorDoTitulo(req.userId, t.CODIGO))) {
 		res.status(403).json({ message: aviso(PERMISSOES.semAprovacao) });
 		return null;
