@@ -195,6 +195,15 @@ cal hidratada indexada (índice 5,40) e tintas com desconto máximo de 5%; liber
 recebe 017.03, 017.05 e 017.06 sem 017.14, 017.36 e 017.61 (unitário bloqueado e liberação pelo supervisor
 `Demonstração`). Reexecutável: `node -e "require('./demo/dados/precos_venda').gerar({contagem:{}})"`.
 
+**Retrabalhos (PPCP)** (`demo/dados/retrabalhos.js`, pela API, com histórico; `docs/retrabalhos/decisoes.md`): custo da hora
+de mão de obra da empresa 1 (R$ 78,50, Empresas > Parâmetros da empresa > "PPCP: retrabalhos"), as 6 classificações iniciais,
+"Fornecedor externo" e "Montagem em campo" (inativa); retrabalhos dos pedidos de comunicação visual `PVC-20x` (Instalação
+resolvido com diária da equipe, Transporte enviado, Expedição aberto com duas fotos, Projetos alterado, Comercial em produção e
+Produção resolvido há mais de um mês) e da serralheria `OPD-101` com OPs de retrabalho (lote `RET-<código>`): a da grade
+apontada (2h30) e com o material usado (custos completos; excluir o retrabalho → 409) e a da porta sem movimento (pode ser
+excluído); duas linhas da planilha antiga importadas (`PLAN-0001` e `PLAN-0002`). Rodar depois de `previsao_carregamento.js` e
+`ppcp_ordem_producao.js`. Sozinho: `node demo/dados/retrabalhos.js` (refaz só o que ele criou).
+
 ## O que foi copiado de engepad (só catálogos)
 
 `demo/copiar_catalogos.sh` copia apenas tabelas públicas ou técnicas, sem dados de empresa ou pessoa:

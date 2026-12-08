@@ -992,6 +992,11 @@ const TELAS = {
 		const f = require('../ppcp/previsao_carregamento_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// PPCP > Retrabalhos
+	retrabalhos: () => {
+		const f = require('../ppcp/retrabalho_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	ordens_producao: () => {
 		const f = require('../ppcp/ordens_producao_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };

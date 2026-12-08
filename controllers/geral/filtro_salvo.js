@@ -786,6 +786,10 @@ const TELAS = {
 		const f = require('../ppcp/previsao_carregamento_filtros');
 		return { nome: 'Previsão de carregamento', campos: f.campos(), permitido: f.permitido };
 	},
+	retrabalhos: () => {
+		const f = require('../ppcp/retrabalho_filtros');
+		return { nome: 'Retrabalhos', campos: f.campos(), permitido: f.permitido };
+	},
 	ordens_producao: () => {
 		const f = require('../ppcp/ordens_producao_filtros');
 		return { nome: 'Ordens de produção', campos: f.campos(), permitido: f.permitido };
