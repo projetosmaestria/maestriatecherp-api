@@ -69,12 +69,16 @@ module.exports.painel = async function (req, res) {
         }
         const permitidas = await filiaisUsuario.permitidas(req);
         const semEmpresa = Array.isArray(permitidas) && !permitidas.length;
-        const somenteAprovados = !(await helper.verificarPermissao('115.23', req.userId));
+        // Sem 115.23 só os aprovados, nas empresas que usam a aprovação (utils/aprovacao_pagar.js)
+        const regraAprovacao = await require('../../utils/aprovacao_pagar').condicao(req, { liberado: 'cp.LIBERADO_PAGAMENTO', filial: 'cp.FILIAL' });
 
         const cond = ['IFNULL(cp.AGRUP_DESTINO, 0) = 0',
             `cp.CENTRO_CUSTO NOT IN (SELECT CODIGO FROM ${pri()}.plano_financeiro WHERE TOTAL_RESULT <> 'S')`];
         if (filial !== null) cond.push(`cp.FILIAL = ${filial}`);
-        if (somenteAprovados) cond.push("cp.LIBERADO_PAGAMENTO = 'S'");
+        if (regraAprovacao) cond.push(regraAprovacao);
+        // Origem visível (143.07 faturamento / 162.01 manuais), como a listagem de Pagamentos
+        const regraOrigem = await require('./contas_pagar').condicaoOrigem(req, 'cp');
+        if (regraOrigem) cond.push(regraOrigem);
         const base = cond.join(' AND ') + (await filiaisUsuario.condicao(req, 'cp.FILIAL')) + (await fornecedorColaborador.condicao(req, 'cp.FORNECEDOR'));
         const r = { hoje };
         const doPeriodo = `${base} AND cp.VENCIMENTO BETWEEN :ini AND :fim`;
@@ -152,7 +156,7 @@ module.exports.painel = async function (req, res) {
         const pago = r2(atual.pago);
         res.json({
             data_inicial: ini, data_final: fim, hoje, comparado_com: { data_inicial: iniAnt, data_final: fimAnt },
-            somente_aprovados: somenteAprovados, sem_empresa: semEmpresa,
+            somente_aprovados: !!regraAprovacao, sem_empresa: semEmpresa,
             resumo: {
                 a_pagar: indicador('a_pagar'), pago: indicador('pago'), a_vencer: indicador('a_vencer'),
                 vencido: indicador('vencido'), provisao: indicador('provisao'), juros: indicador('juros'), descontos: indicador('descontos'),

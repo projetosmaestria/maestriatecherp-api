@@ -38,6 +38,9 @@ const NOME = {
 	// Linha do tempo (etapa 2): comentários não apagados, arquivos e data do último comentário
 	comentarios: () => `(SELECT COUNT(*) FROM ${PUB()}.projeto_registro r WHERE r.TAREFA_ID = t.ID AND r.TIPO = 'C' AND r.APAGADO = 'N')`,
 	anexos: () => `(SELECT COUNT(*) FROM ${PUB()}.projeto_anexo a WHERE a.TAREFA_ID = t.ID)`,
+	/** Horas apontadas (sem as rejeitadas) na tarefa e nas subtarefas (até 3 níveis), em horas. */
+	horasApontadas: () => `(SELECT ROUND(COALESCE(SUM(a.MINUTOS), 0) / 60, 2) FROM ${PUB()}.projeto_apontamento a WHERE a.SITUACAO <> 'R'
+		AND (a.TAREFA_ID = t.ID OR a.TAREFA_ID IN (SELECT f.ID FROM ${PUB()}.projeto_tarefa f LEFT JOIN ${PUB()}.projeto_tarefa m ON m.ID = f.PAI_ID WHERE f.PAI_ID = t.ID OR m.PAI_ID = t.ID)))`,
 	ultimoComentario: () => `(SELECT MAX(r.DATA_HORA) FROM ${PUB()}.projeto_registro r WHERE r.TAREFA_ID = t.ID AND r.TIPO = 'C' AND r.APAGADO = 'N')`,
 	// Nível: 1 tarefa, 2 subtarefa, 3 subtarefa da subtarefa
 	nivel: () => `(CASE WHEN t.PAI_ID IS NULL THEN 1 WHEN (SELECT x.PAI_ID FROM ${PUB()}.projeto_tarefa x WHERE x.ID = t.PAI_ID) IS NULL THEN 2 ELSE 3 END)`,
@@ -95,6 +98,8 @@ function campos() {
 		fim_real: { rotulo: 'Fim real', grupo: 'Prazos', tipo: 'data', sql: data('t.FIM_REAL') },
 		horas_previstas: { rotulo: 'Horas previstas', grupo: 'Prazos', tipo: 'numero', unidade: 'h', sql: 't.HORAS_PREVISTAS' },
 		percentual: { rotulo: 'Concluído (%)', grupo: 'Prazos', tipo: 'numero', unidade: '%', sql: 't.PERCENTUAL' },
+		get horas_apontadas() { return { rotulo: 'Horas apontadas', grupo: 'Horas', tipo: 'numero', unidade: 'h', sql: NOME.horasApontadas(), ajuda: 'Horas lançadas na tarefa e nas subtarefas (sem as rejeitadas).' }; },
+		get horas_excedidas() { return { rotulo: 'Horas apontadas acima das previstas', grupo: 'Horas', tipo: 'sn', sql: `IF(t.HORAS_PREVISTAS > 0 AND ${NOME.horasApontadas()} > t.HORAS_PREVISTAS, 'S', 'N')` }; },
 		atrasada: { rotulo: 'Atrasada', grupo: 'Prazos', tipo: 'sn', sql: ATRASADA, ajuda: 'Aberta (a fazer, em andamento, impedida ou em revisão) e com o fim previsto antes de hoje.' },
 		dias_atraso: { rotulo: 'Dias de atraso', grupo: 'Prazos', tipo: 'numero', sql: DIAS_ATRASO },
 		get aguardando() { return { rotulo: 'Aguardando outra tarefa', grupo: 'Prazos', tipo: 'sn', sql: AGUARDANDO(), ajuda: 'Tem predecessora (término→início ou início→término) ainda aberta.' }; },
@@ -126,6 +131,7 @@ function colunas() {
 		fim_real: { rotulo: 'Fim real', grupo: 'Prazos', tipo: 'data', dado: 'fim_real', ordem: 'fim_real' },
 		horas_previstas: { rotulo: 'Horas previstas', grupo: 'Prazos', tipo: 'numero', dado: 'horas_previstas', ordem: 'horas_previstas' },
 		percentual: { rotulo: 'Concluído', grupo: 'Prazos', tipo: 'percentual', padrao: true, dado: 'percentual', ordem: 'percentual' },
+		horas_apontadas: { rotulo: 'Horas apontadas', grupo: 'Horas', tipo: 'horas_apontadas', get sql() { return NOME.horasApontadas(); } },
 		subtarefas: { rotulo: 'Subtarefas', grupo: 'Identificação', tipo: 'numero', dado: 'qtd_subtarefas', ordem: 'qtd_subtarefas' },
 		predecessoras: { rotulo: 'Predecessoras', grupo: 'Prazos', tipo: 'texto', sql: `(SELECT GROUP_CONCAT(d.PREDECESSORA_ID ORDER BY d.PREDECESSORA_ID SEPARATOR ', ') FROM ${PUB()}.projeto_tarefa_dependencia d WHERE d.TAREFA_ID = t.ID)` },
 		data_cadastro: { rotulo: 'Cadastro', grupo: 'Identificação', tipo: 'data', dado: 'data_cadastro', ordem: 'data_cadastro' },

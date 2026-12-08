@@ -363,8 +363,9 @@ async function montarFiltros(req, q, acesso) {
     literal(`(ct_receb.VENDEDOR = ${v} OR (ct_receb.CHAVE_MVTO > 0 AND ${v} IN (SELECT vn.VENDEDOR FROM ${PRI()}.vend_nf vn WHERE vn.COD_NF = ct_receb.CHAVE_MVTO)))`);
   }
 
-  // Planos financeiros que não entram no resultado (transferências) ficam de fora, filtrados no banco
-  if (q.incluir_transferencias !== "S") {
+  // Planos financeiros que não entram no resultado (plano_financeiro.TOTAL_RESULT <> 'S'): a listagem mostra todos,
+  // como a consulta do desktop (RECEBER.pas). Quem precisa só dos que entram no resultado (painéis) pede incluir_transferencias=N
+  if (q.incluir_transferencias === "N") {
     literal(`ct_receb.CENTRO_CUSTO NOT IN (SELECT CODIGO FROM ${PRI()}.plano_financeiro WHERE TOTAL_RESULT <> 'S')`);
   }
 

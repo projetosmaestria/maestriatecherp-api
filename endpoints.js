@@ -48,6 +48,10 @@ module.exports = function (app) {
     app.use('/projeto', require('./routes/geral/projeto'));
     app.use('/projeto_atividade', require('./routes/geral/projeto_atividade'));
     app.use('/projeto_tarefa', require('./routes/geral/projeto_tarefa'));
+    app.use('/projeto_apontamento', require('./routes/geral/projeto_apontamento'));
+    app.use('/colaborador_custo_hora', require('./routes/geral/colaborador_custo_hora'));
+    app.use('/colaborador_jornada', require('./routes/geral/colaborador_jornada'));
+    app.use('/projeto_cronograma', require('./routes/geral/projeto_cronograma'));
     app.use('/regiao', require('./routes/geral/regiao'));
     app.use('/subregiao', require('./routes/geral/subregiao'));
     app.use('/tagliari_planilha', require('./routes/geral/tagliari_planilha'));
@@ -138,6 +142,7 @@ module.exports = function (app) {
     app.use('/plano_financeiro', require('./routes/financeiro/plano_financeiro'));
     // Contábil e Escrita > Plano contábil (copiado do plano financeiro quando o plano é idêntico)
     app.use('/plano_contabil', require('./routes/contabil/plano_contabil'));
+    app.use('/plano_contabil_receita', require('./routes/contabil/plano_contabil_receita'));
     app.use('/forma_pagamento', require('./routes/financeiro/forma_pagamento'));
     app.use('/tipo_recebimento', require('./routes/financeiro/tipo_recebimento'));
     app.use('/tabela_precos', require('./routes/financeiro/tabela_preco'));

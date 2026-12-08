@@ -98,7 +98,7 @@ function criar(modeloDoc) {
 	/** Tudo que o corpo de emissão precisa, lido do banco (mesmas consultas do desktop, NFe.pas). */
 	async function carregarDados(fatur, t = null) {
 		const f = int(fatur);
-		const [nf] = await b.consultar(`SELECT N.*, T.NATUREZA, T.TIPO AS TIPO_TRANSACAO, IF(T.ENT_SAI = 'E', '0', '1') AS ENT_SAI_TRANSACAO,
+		const [nf] = await b.consultar(`SELECT N.*, T.NATUREZA, T.TIPO AS TIPO_TRANSACAO, T.GERA_FINANCEIRO AS GERA_FINANCEIRO_TRANSACAO, IF(T.ENT_SAI = 'E', '0', '1') AS ENT_SAI_TRANSACAO,
 				S.SERIE AS SERIE_NUM, S.MODELO
 			FROM ${PRI()}.cad_nf N
 			LEFT JOIN ${PRI()}.transacoes T ON T.FILIAL = N.FILIAL AND T.CODIGO = N.TRANSACAO

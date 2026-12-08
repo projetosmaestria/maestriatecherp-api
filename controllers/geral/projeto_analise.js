@@ -55,7 +55,7 @@ const GRUPOS_VENDA = {
 	em_aberto: "c.SITUACAO = 'EA'", reprovados: "c.SITUACAO = 'RE'", a_faturar: "c.SITUACAO IN ('AI', 'AP')",
 	faturados: "c.SITUACAO IN ('FI', 'FP')", baixa_manual: "c.SITUACAO = 'BM'", cancelados: "c.SITUACAO = 'CA'", vendidos: R.VENDIDO,
 };
-const SECOES = ['recebimentos', 'pagamentos', 'orcamentos_pedidos', 'ops', 'atividades', 'equipe', 'vendas_vendedor', 'sem_atividade'];
+const SECOES = ['recebimentos', 'pagamentos', 'orcamentos_pedidos', 'ops', 'atividades', 'equipe', 'vendas_vendedor', 'sem_atividade', 'horas'];
 const MAX_MESES = 36;
 
 const semPermissao = (res) => res.status(403).json({
@@ -286,6 +286,16 @@ function series(p, rec, pag) {
 }
 
 /** GET /projeto/:id/analise */
+/** Bloco de horas do painel; null se a leitura falhar (ex.: base sem o script das horas), sem derrubar o painel. */
+async function horasDoProjeto(req, codigo) {
+	try {
+		return await require('./projeto_apontamento').horasDoProjeto(req, codigo);
+	} catch (erro) {
+		console.error('Painel do projeto: horas apontadas indisponíveis:', erro && erro.message);
+		return null;
+	}
+}
+
 module.exports.analise = async function (req, res) {
 	try {
 		const base = await preparar(req, res);
@@ -359,6 +369,8 @@ module.exports.analise = async function (req, res) {
 				percentual: p.esforco_real === null ? null : pct(n(p.esforco_real), n(p.esforco_estimado)),
 			},
 			ops,
+			// Horas apontadas (etapa 3): calculadas dos lançamentos, sem gravar em ESFOR_REAL; custo só com 1046.04
+			horas: await horasDoProjeto(req, codigo),
 			a_faturar: lib('vendas') ? { quantidade: vendas.nao_faturados, valor: vendas.valor_nao_faturados, orcamentos_em_aberto: vendas.em_aberto, valor_orcamentos_em_aberto: vendas.valor_em_aberto } : ctx.vendas,
 		};
 
@@ -380,6 +392,7 @@ module.exports.analise = async function (req, res) {
 				percentual_consumido: custoEst && pago !== null ? pct(pago, custoEst) : null,
 				estouro: custoEst && pago !== null && pago > custoEst ? r2(pago - custoEst) : 0,
 			},
+			mao_de_obra: andamento.horas ? andamento.horas.custo : null,
 			margem: {
 				prevista: recEst && custoEst ? margem(recEst - custoEst, recEst) : { valor: null, percentual: null, motivo: 'Sem receita ou custo estimado no planejamento nem nas atividades.' },
 				realizada: ambos ? margem(recebido - pago, recebido) : { valor: null, percentual: null, motivo: DEPENDE },
@@ -678,6 +691,7 @@ module.exports.secao = async function (req, res) {
 		case 'atividades': if (ctx.atividades.bloqueado) return negar(res, ctx.atividades); corpo = await atividadesDoProjeto(base, q); break;
 		case 'vendas_vendedor': if (ctx.vendas.bloqueado) return negar(res, ctx.vendas); corpo = await vendasPorVendedor(req, base, q); break;
 		case 'equipe': corpo = await equipe(base); break;
+		case 'horas': corpo = await require('./projeto_apontamento').horasDetalhe(req, base.codigo, base.per); break;
 		case 'sem_atividade': {
 			if (ctx.receber.bloqueado && ctx.pagar.bloqueado) return negar(res, ctx.receber);
 			const [[usa = {}], rec, pag] = await Promise.all([

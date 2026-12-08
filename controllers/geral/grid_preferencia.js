@@ -299,6 +299,11 @@ const TELAS = {
 		const f = require('../contabil/plano_contabil_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Contábil e Escrita > Plano contábil Receita Federal
+	plano_contabil_receita: () => {
+		const f = require('../contabil/plano_contabil_receita_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Contábil > Competências
 	competencias_contabeis: () => {
 		const f = require('../contabil/competencia_filtros');
@@ -568,6 +573,21 @@ const TELAS = {
 	// Projetos > Tarefas e Minhas tarefas
 	projeto_tarefas: () => {
 		const f = require('./projeto_tarefa_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Projetos > Horas > Apontamentos
+	projeto_apontamentos: () => {
+		const f = require('./projeto_apontamento_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Projetos > Horas > Custo/hora da equipe
+	colaborador_custo_hora: () => {
+		const f = require('./colaborador_custo_hora_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Projetos > Horas > Capacidade da equipe
+	colaborador_jornada: () => {
+		const f = require('./colaborador_jornada_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	// Compras > Avaliação de fornecedores
