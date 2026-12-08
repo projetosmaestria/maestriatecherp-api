@@ -440,7 +440,7 @@ const CONCILIACAO_EMPRESA = {
 
 // Imobiliária (IMOBILIARIA/forms_cadastro/u_cadastroTipoAdmin.pas e demais telas do desktop que pedem a empresa)
 const IMOBILIARIA_SISTEMA = {
-	EXIGIR_EMPRESA: { ...SN, rotulo: 'Exigir a empresa nos cadastros', ajuda: 'No SAX desktop, os cadastros que têm o campo Empresa (como Imobiliária > Tipos de administração, contratos e vários cadastros de outros módulos) só são gravados com a empresa informada, e o cadastro novo já vem com a empresa do login. No SAX Web, os tipos de administração, os imóveis e os contratos de locação sempre exigem a empresa, com este parâmetro em "Sim" ou em "Não", e o cadastro novo já vem com a empresa do login. Em "Sim", a Consulta recibos do proprietário (Imobiliária > Recibos) também abre filtrada pela empresa do login, o Relatório recibo do proprietário (Imobiliária > Recibos) abre com a empresa do login já escolhida, como o recibo do proprietário do desktop, e a apuração nova do Repasse personalizado (Imobiliária > Relatórios gerenciais) já vem com a empresa do login, como no desktop; em "Não", a consulta e a apuração abrem com todas as empresas liberadas (a empresa pode ser trocada antes de consultar ou apurar) e o relatório abre sem empresa (ela vem da ordem de repasse escolhida). Em Imobiliária > Parâmetros gerais, com "Sim" a tela abre nos parâmetros da empresa do login, como no desktop; com "Não", o usuário escolhe a empresa.' },
+	EXIGIR_EMPRESA: { ...SN, rotulo: 'Exigir a empresa nos cadastros', ajuda: 'No SAX desktop, os cadastros que têm o campo Empresa (como Imobiliária > Tipos de administração, contratos e vários cadastros de outros módulos) só são gravados com a empresa informada, e o cadastro novo já vem com a empresa do login. No SAX Web, os tipos de administração, os imóveis e os contratos de locação sempre exigem a empresa, com este parâmetro em "Sim" ou em "Não", e o cadastro novo já vem com a empresa do login. Em "Sim", a Consulta recibos do proprietário (Imobiliária > Recibos) também abre filtrada pela empresa do login, o Relatório recibo do proprietário (Imobiliária > Recibos) abre com a empresa do login já escolhida, como o recibo do proprietário do desktop, e a apuração nova do Repasse personalizado (Imobiliária > Relatórios gerenciais) já vem com a empresa do login, como no desktop; em "Não", a consulta e a apuração abrem com todas as empresas liberadas (a empresa pode ser trocada antes de consultar ou apurar) e o relatório abre sem empresa (ela vem da ordem de repasse escolhida). Em Imobiliária > Parâmetros gerais, com "Sim" a tela abre nos parâmetros da empresa do login, como no desktop; com "Não", o usuário escolhe a empresa. Em Contábil > Lote de lançamentos (SAX desktop e SAX Web), com "Sim" o lote novo já vem com a empresa do login (a competência sugerida é a primeira aberta depois da última encerrada dessa empresa); com "Não", o lote novo vem sem empresa quando o usuário tem mais de uma liberada.' },
 	HOSTNAME_EXTERNO_SHOPPING: { tipo: 'texto', max: 100, rotulo: 'Shopping: servidor da base externa', ajuda: 'Só para clientes com o módulo Shopping. Endereço do servidor de banco de dados da base externa do shopping. Ao gravar um imóvel com código externo (SAX desktop e SAX Web), a área interna, a área frontal e os coeficientes de condomínio e de publicidade são copiados para o imóvel com esse código na base externa. Em branco, a cópia não é feita.' },
 	DATABASE_EXTERNO_SHOPPING: { tipo: 'texto', max: 100, rotulo: 'Shopping: nome da base externa', ajuda: 'Prefixo dos bancos da base externa do shopping (sem "_shopping"): o imóvel é atualizado em <prefixo>_shopping e o registro da alteração vai para o log de <prefixo>_vendas.' },
 	PORTA_EXTERNO_SHOPPING: { tipo: 'texto', max: 10, rotulo: 'Shopping: porta da base externa', ajuda: 'Porta do servidor de banco de dados da base externa do shopping (em branco, 3306).' },
@@ -582,6 +582,13 @@ const SETORES_SISTEMA = {
 // Fluxo de caixa (FINANCEIRO/FluxoCaixa.pas do desktop)
 const FLUXO_CAIXA_SISTEMA = {
 	EXIBIR_NOME_FILIAL: { ...AUX_SISTEMA.EXIBIR_NOME_FILIAL, ajuda: `${AUX_SISTEMA.EXIBIR_NOME_FILIAL.ajuda} No filtro "Empresas" do Fluxo de caixa (desktop e SAX Web), as empresas aparecem com este nome.` },
+};
+
+// Controle de férias: Parametros.pas (aba Financeiro) e u_avisoVencimentoFerias.pas do desktop e Financeiro > Pagamentos > Férias do SAX Web
+const FERIAS_SISTEMA = {
+	ATIVAR_ALERTA_FERIAS: { ...SN, rotulo: 'Avisar o vencimento das férias dos colaboradores', ajuda: 'Com "Sim", o SAX desktop mostra no login, para os colaboradores marcados para receber o alerta de vencimento de férias, a lista dos períodos aquisitivos perto de vencer. (O aviso no login é só do SAX desktop; no SAX Web, o controle de férias tem o filtro "A vencer".)' },
+	PRAZO_DIAS_AVISO_FERIAS: { tipo: 'numero', min: 0, max: 99, rotulo: 'Prazo (dias) do alerta de vencimento das férias', ajuda: 'Quantos dias antes do vencimento o SAX desktop começa a avisar no login. No SAX Web (Financeiro > Pagamentos > Férias), é o prazo do filtro e do resumo "A vencer": períodos não completos com a data limite nos próximos dias (zero = 30 dias). Também é o contador do próximo período aquisitivo criado pelo cadastro de férias (SAX desktop e SAX Web).' },
+	FERIAS_AVISAR_CADAXDIAS: { tipo: 'numero', min: 0, max: 99, rotulo: 'Repetir o alerta de férias a cada (dias)', ajuda: 'De quantos em quantos dias o SAX desktop repete o aviso de vencimento das férias no login. (Só no SAX desktop.)' },
 };
 
 // Cenários: FINANCEIRO/forms_cadastro/u_cadastrocenario.pas e forms_consulta/u_consultaprevisao.pas do desktop e Financeiro > Cenários do SAX Web
@@ -763,6 +770,10 @@ const RANQUE_SISTEMA = {
 	ranque_transacoes: { tipo: 'transacoes_ranque', max: 500, padrao: '', tabela: 'parametros_ranquevendas_transacao', rotulo: 'Transações que entram no ranking', ajuda: `Transações de venda (e de devolução de venda) consideradas no ranking, por empresa. Em branco, entram todas as transações de venda e todas as devoluções de venda. Com transações de venda na lista, só elas contam como venda; com transações de devolução, só elas descontam.${NO_RANQUE}` },
 };
 
+// Contábil: plano contábil (FINANCEIRO/forms_consulta/u_consultaPlanoContabil.pas e o cadastro do plano financeiro do desktop)
+const CONTABIL_SISTEMA = {
+	PLANO_IDENTICO: { ...SN, rotulo: 'Plano contábil idêntico ao plano financeiro', ajuda: 'Com "Sim", o plano contábil é uma cópia do plano financeiro: cada conta incluída ou alterada no plano financeiro (Financeiro > Cadastros > Plano Financeiro no SAX Web, ou no SAX desktop, com o módulo Contábil liberado) é copiada para o plano contábil com o mesmo código reduzido, e as contas dos lotes contábeis são as do plano financeiro. Por isso, no plano contábil (Contábil e Escrita > Cadastros > Plano contábil no SAX Web, e no SAX desktop) os botões Novo, Editar e Excluir ficam bloqueados: a conta é incluída, alterada ou excluída no plano financeiro. Com "Não", o plano contábil é cadastrado à parte, na própria tela, no padrão 00.00.000.000.0000.0000 (uma conta superior para cada nível), sem ligação automática com o plano financeiro.' },
+};
 const ASSUNTOS = {
 	colaboradores: { rotulo: 'Colaboradores e acesso', icone: 'fa-user-shield', sistema: COLABORADORES_SISTEMA },
 	clientes:{ rotulo: 'Clientes', icone: 'fa-users', sistema: CLIENTES_SISTEMA, empresa: CLIENTES_EMPRESA },
@@ -802,7 +813,9 @@ const ASSUNTOS = {
 	dre: { rotulo: 'Financeiro: DRE Gerencial', icone: 'fa-chart-line', sistema: DRE_SISTEMA, empresa: DRE_EMPRESA },
 	fluxo_caixa: { rotulo: 'Financeiro: fluxo de caixa', icone: 'fa-water', sistema: FLUXO_CAIXA_SISTEMA },
 	cenarios: { rotulo: 'Financeiro: cenários e teto de gastos', icone: 'fa-chart-area', sistema: CENARIOS_SISTEMA },
+	ferias: { rotulo: 'Financeiro: controle de férias', icone: 'fa-umbrella-beach', sistema: FERIAS_SISTEMA },
 	conciliacao: { rotulo: 'Financeiro: conciliação bancária', icone: 'fa-university', sistema: CONCILIACAO_SISTEMA, empresa: CONCILIACAO_EMPRESA },
+	contabil: { rotulo: 'Contábil: plano contábil', icone: 'fa-sitemap', sistema: CONTABIL_SISTEMA },
 	auxiliares: {
 		rotulo: 'Transações, grades e tipos de pedido', icone: 'fa-cogs',
 		// Transações (VENDAS/TRANSACOES.pas e CADTRANSACOES.pas do desktop; Cadastros > Transações do SAX Web)

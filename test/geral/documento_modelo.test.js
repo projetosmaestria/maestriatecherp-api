@@ -29,6 +29,7 @@ jest.mock('../../utils/filiais_usuario', () => ({
 	liberada: jest.fn(async (req, f) => Number(f) !== 9),
 	condicao: jest.fn(async () => ' AND FILIAL IN (1,2)'),
 }));
+jest.mock('../../services/compras/setor', () => ({ getEstoqueReal: jest.fn(async () => 42) }));
 jest.mock('../../services/documentos/provedores/venda', () => {
 	const real = jest.requireActual('../../services/documentos/provedores/venda');
 	return { ...real, carregar: jest.fn() };
@@ -229,9 +230,11 @@ describe('importação dos modelos HTML do desktop', () => {
 		expect(r.avisos.join(' ')).toMatch(/largura fixa/);
 		expect(motor.validar(r.conteudo, 'pedido_venda')).toEqual([]);
 	});
-	test('o mesmo código muda de sentido pela lista (S0 em LIST_OUTROS é o solicitante)', () => {
+	test('o mesmo código muda de sentido pela lista (S0 em LIST_OUTROS é o solicitante, que o desktop imprime em branco)', () => {
 		const r = importacao.converter('<p>»S0[000]</p>', { tipoDoc: 'OV', tipoWeb: 'orcamento_venda' });
-		expect(r.pendentes[0].rotulo).toMatch(/Solicitante/);
+		expect(r.pendentes).toEqual([]);
+		expect(r.conteudo).toBe('<p></p>');
+		expect(r.avisos.join(' ')).toMatch(/»S0 \(Código do solicitante\) sai em branco/);
 	});
 	test('contrato: representante, testemunhas e vigência', () => {
 		const r = importacao.converter('<p>»Z6[000] »Y5[000] »Z2[000] »V5[000] »CX3[000]</p>', { tipoDoc: 'C', tipoWeb: 'contrato_venda' });
@@ -620,5 +623,150 @@ describe('variáveis do desktop sem equivalente (modelo PV): itens, serviços, t
 		expect(html).toContain('Maria Souza');
 		expect(html).toContain('Ana Sócia Exemplo 60,00');
 		expect(html).toContain('Camiseta básica 478,80');
+	});
+});
+
+// ============================================================ todas as variáveis da impressão do desktop (venda_extras)
+
+describe('variáveis da impressão do desktop: veículo, vendedores, unidades, custos, composição e séries fixas', () => {
+	const extras = require('../../services/documentos/provedores/venda_extras');
+	const setor = require('../../services/compras/setor');
+	const MARCADORES = require('../../services/documentos/marcadores_desktop.json');
+
+	test('todo marcador do desktop (LIST_OUTROS e LIST_OS) tem tradução ou sai em branco como no desktop', () => {
+		for (const lista of ['OUTROS', 'OS']) {
+			const fora = importacao.tabela(lista, lista === 'OS' ? 'pedido_venda' : 'orcamento_venda');
+			const naRepeticao = new Set(Object.values(importacao.NA_REPETICAO).flatMap(Object.keys).concat(Object.keys(importacao.NA_REPETICAO_OUTROS.itens)));
+			const emBranco = { ...importacao.EM_BRANCO[lista], ...importacao.EM_BRANCO.todas };
+			const faltam = Object.keys(MARCADORES[lista]).filter((c) => !(c in fora) && !naRepeticao.has(c) && !(c in emBranco));
+			expect({ lista, faltam }).toEqual({ lista, faltam: [] });
+		}
+		// Toda tradução aponta para uma variável que existe no catálogo de algum tipo
+		const existentes = new Set(Object.keys(catalogo.TIPOS).flatMap((t) => Object.keys(catalogo.variaveis(t))));
+		const usadas = [importacao.COMUNS, importacao.SO_OUTROS, importacao.SO_OS, importacao.SO_OS_ORDEM, importacao.SERIES_FIXAS,
+			...Object.values(importacao.NA_REPETICAO), ...Object.values(importacao.NA_REPETICAO_OUTROS)].flatMap(Object.values);
+		expect(usadas.filter((v) => !existentes.has(v))).toEqual([]);
+	});
+
+	test('séries de posição fixa: Q00–Q39 classificações, V00–V47 parcelas e W15–W62 parcelas de serviço', () => {
+		expect(importacao.SERIES_FIXAS).toMatchObject({
+			Q00: 'classificacao_fixa.p01_codigo', Q01: 'classificacao_fixa.p01_codigo', Q02: 'classificacao_fixa.p01_ncm', Q39: 'classificacao_fixa.p10_descricao',
+			V00: 'parcela_fixa.p01_numero', V47: 'parcela_fixa.p12_tipo_recebimento', W15: 'parcela_servico_fixa.p01_numero', W62: 'parcela_servico_fixa.p12_tipo_recebimento',
+		});
+		const r = importacao.converter('<p>»Q02[000] »V01[000] »V06[000] »W16[000]</p>', { tipoDoc: 'PV', tipoWeb: 'pedido_venda' });
+		expect(r.pendentes).toEqual([]);
+		expect(r.conteudo).toBe('<p>{{classificacao_fixa.p01_ncm}} {{parcela_fixa.p01_valor}} {{parcela_fixa.p02_vencimento}} {{parcela_servico_fixa.p01_valor}}</p>');
+		const d = extras.montar({ itens: [], servicos: [], parcelas: [{ numero: 1, valor: 50, vencimento: '2027-01-10', tipo_recebimento: 'Pix' }], documento: {}, totais: {}, cliente: {}, vendedor: {}, usuario: {} }, {
+			classificacoes: [{ codigo: 4, ncm: '94013000', descricao: 'Assentos' }],
+		}, { tipo: 1 }, { tipoWeb: 'pedido_venda', hoje: '2026-12-07' });
+		expect(d.classificacao_fixa).toMatchObject({ p01_codigo: '4', p01_ncm: '94013000', p02_codigo: '' });
+		expect(d.parcela_fixa).toMatchObject({ p01_valor: 50, p01_tipo_recebimento: 'Pix', p02_valor: '' });
+	});
+
+	test('importação: vendedores, produto com a composição dentro, subprodutos, parcelas de serviço e marcadores do documento', () => {
+		const modelo = [
+			'<P>»B3[000] »B8[000] »Ê4[000] »L6[000] »CD[000] »J3[000] »À11[000] »W0[000] »Y00[000] »XJK[000]</P>',
+			'<TABLE>',
+			'»»[VEND]',
+			'<TR><TD>»C0[000]</TD><TD>»L9[000]</TD></TR>',
+			'»»[PROD]',
+			'<TR><TD>»C9[000]</TD><TD>»Q4[000]</TD><TD>»V1[000]</TD><TD>»K5[000]</TD><TD>»S8[000]</TD><TD>»Ê3[000]</TD></TR>',
+			'»»[COMP]',
+			'<TR><TD>»X1[000]</TD><TD>»X6[000]</TD><TD>»L8[000]</TD></TR>',
+			'»»[SUBP]',
+			'<TR><TD>»U8[000]</TD><TD>»K9[000]</TD></TR>',
+			'»»[PARCS]',
+			'<TR><TD>»E12[000]</TD><TD>»E14[000]</TD><TD>»E16[000]</TD></TR>',
+			'»»[GRAD]',
+			'<TR><TD>»W6[000]</TD><TD>»Z00[000]</TD></TR>',
+			'</TABLE>',
+		].join('\r\n');
+		const r = importacao.converter(modelo, { tipoDoc: 'PV', tipoWeb: 'pedido_venda' });
+		expect(r.pendentes).toEqual([]);
+		expect(r.conteudo).toContain('<p>{{veiculo.placa}} {{veiculo.quilometragem}} {{veiculo.frota}} {{vendedor.endereco}} {{vendedor.data_ativacao}} {{usuario.endereco}} {{totais.icms}} {{totais.peso_produtos}} {{documento.colunas_grade}} </p>');
+		expect(r.avisos.join(' ')).toMatch(/»XJK .* sai em branco/);
+		expect(r.conteudo).toContain('<tr data-repetir="vendedores"><td>{{vendedor_lista.nome}}</td><td>{{vendedor_lista.cidade}}</td></tr>');
+		expect(r.conteudo).toContain('<tbody data-repetir="itens"><tr><td>{{item.descricao}}</td><td>{{item.unidade_2}}</td><td>{{item.quantidade_2}}</td><td>{{item.custo_medio_total}}</td><td>{{item.garantia_ate}}</td><td>{{item.lotes}}</td></tr>');
+		expect(r.conteudo).toContain('<tr data-repetir="composicao"><td>{{componente.descricao}}</td><td>{{componente.quantidade}}</td><td>{{componente.ultimo_custo}}</td></tr></tbody>');
+		expect(r.conteudo).toContain('<tr data-repetir="subprodutos"><td>{{subproduto.codigo}}</td><td>{{subproduto.custo_medio_total}}</td></tr>');
+		expect(r.conteudo).toContain('<tr data-repetir="parcelas_servico"><td>{{parcela_servico.numero}}</td><td>{{parcela_servico.vencimento}}</td><td>{{parcela_servico.dias}}</td></tr>');
+		expect(r.conteudo).toContain('<tr data-repetir="grades"><td>{{grade.descricao_unidade}}</td><td>{{grade.quantidades_itens}}</td></tr>');
+		expect(motor.validar(r.conteudo, 'pedido_venda')).toEqual([]);
+		// Ê3 fora da linha do produto é o código do responsável pela coleta (OS)
+		expect(importacao.converter('<p>»Ê3[000]</p>', { tipoDoc: 'OS', tipoWeb: 'ordem_servico' }).conteudo).toBe('<p>{{documento.responsavel_coleta_codigo}}</p>');
+		// Composição solta (sem a linha do produto antes) fica para revisar
+		const solta = importacao.converter('<table>\n»»[COMP]\n<tr><td>»X1[000]</td></tr>\n</table>', { tipoDoc: 'PV', tipoWeb: 'pedido_venda' });
+		expect(solta.pendentes.find((p) => p.marcador === '»»[COMP]').motivo).toMatch(/logo abaixo da linha repetida do produto/);
+	});
+
+	test('textoDoBanco: modelo gravado em UTF-8 é lido como UTF-8; o gravado em latin1 continua latin1', () => {
+		const utf8 = Buffer.from('»»[PROD]\n<td>»C9[000] Descrição</td>', 'utf8');
+		expect(importacao.textoDoBanco(utf8)).toBe('»»[PROD]\n<td>»C9[000] Descrição</td>');
+		expect(importacao.textoDoBanco(utf8.toString('latin1'))).toBe('»»[PROD]\n<td>»C9[000] Descrição</td>');
+		expect(importacao.textoDoBanco(Buffer.from('»A1[000] São', 'latin1'))).toBe('»A1[000] São');
+		expect(importacao.textoDoBanco(null)).toBe('');
+	});
+
+	test('montar: veículo, vendedores, unidades, custos, tabela, garantia, lotes, composição, subprodutos e totais', async () => {
+		const d = await venda.ficticio('orcamento_venda');
+		expect(d.veiculo).toMatchObject({ placa: 'ABC1D23', quilometragem: 45230, frota: 'F-07' });
+		expect(d.vendedores.map((v) => v.nome)).toEqual(['João Vendedor', 'Carla Representante']);
+		const [cadeira, , cabo] = d.itens;
+		expect(cadeira).toMatchObject({ custo_medio_total: 840, preco_tabela_total: 1599.6, desconto_tabela: 40, peso_total: 50, referencia_descricao: 'Preta', garantia_meses: 12 });
+		expect(cadeira.garantia_ate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+		// Cabo em metros com a caixa de 305 m como unidade 2
+		expect(cabo).toMatchObject({ unidade_1: 'M', unidade_2: 'CX', quantidade_2: 0.1, unitario_2: 976, unidade_menor: 'M', lotes: 'L-2026-04' });
+		expect(cadeira.composicao.map((c) => c.descricao)).toEqual(['Assento estofado', 'Base giratória']);
+		// Subprodutos: todos os componentes do documento, somados por código
+		expect(d.subprodutos.map((c) => c.codigo).sort()).toEqual(['2001', '2002', '2003', '2004']);
+		expect(d.totais).toMatchObject({ custo_medio_subprodutos: 905, parcelas_servico: 360, quantidade_parcelas_servico: 2 });
+		expect(d.documento).toMatchObject({ tabela_preco: 'Tabela varejo', colunas_grade: 'G | M | P', garantia: '90 dias contra defeitos de fabricação' });
+		expect(d.grades[0].quantidades_itens).toBe('G: 3, M: 5, P: 4');
+		const html = motor.renderizar('<table><tbody data-repetir="itens"><tr><td>{{item.descricao}}</td></tr><tr data-repetir="composicao"><td>- {{componente.descricao}} {{componente.custo_medio_total}}</td></tr></tbody></table>', 'orcamento_venda', d);
+		expect(html.replace(/\s+/g, ' ')).toMatch(/Cadeira.*- Assento estofado 95,00.*- Base giratória 70,00.*Mesa.*- Tampo 2,00 m 500,00.*- Pé metálico 240,00/);
+	});
+
+	test('o modelo com todas as variáveis do catálogo monta sem erro e sem variável sobrando, em todos os tipos', async () => {
+		for (const tipo of Object.keys(catalogo.TIPOS)) {
+			const vars = Object.values(catalogo.variaveis(tipo)).filter((v) => v.tipo !== 'pagina');
+			const soltas = vars.filter((v) => !v.lista).map((v) => (v.tipo === 'imagem' ? `<img src="{{${v.chave}}}">` : `{{${v.chave}}}`)).join(' ');
+			const porLista = (l) => vars.filter((v) => v.lista === l).map((v) => (v.tipo === 'imagem' ? `<img src="{{${v.chave}}}">` : `{{${v.chave}}}`)).join(' ');
+			const listas = catalogo.listas(tipo);
+			const filhas = listas.filter((l) => l.pai);
+			const linhas = listas.filter((l) => !l.pai).map((l) => {
+				const filha = filhas.find((f) => f.pai === l.chave);
+				return `<div data-repetir="${l.chave}"><p>${porLista(l.chave)}</p>${filha ? `<div data-repetir="${filha.chave}"><p>${porLista(filha.chave)}</p></div>` : ''}</div>`;
+			}).join('');
+			const modelo = `<p>${soltas}</p>${linhas}`;
+			expect({ tipo, problemas: motor.validar(modelo, tipo) }).toEqual({ tipo, problemas: [] });
+			const html = motor.renderizar(modelo, tipo, await venda.ficticio(tipo));
+			expect({ tipo, sobrou: html.match(/\{\{[^}]*\}\}/g) }).toEqual({ tipo, sobrou: null });
+		}
+	});
+
+	test('foto e estoque real só são lidos quando o modelo usa a variável', async () => {
+		const dados = { itens: [{ codigo: '1001' }, { codigo: '1002' }] };
+		const ctx = { produtos: [1001, 1002], setor: 3, filial: 1 };
+		await extras.tardios(dados, ctx, '<p>{{item.descricao}}</p>');
+		expect(principal.query).not.toHaveBeenCalled();
+		expect(setor.getEstoqueReal).not.toHaveBeenCalled();
+		const png = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
+		quando(/fotos_prod/, [{ produto: 1001, foto: png }]);
+		await extras.tardios(dados, ctx, '<p>{{ item.foto }} {{item.estoque_real|quantidade}}</p>');
+		expect(dados.itens[0].foto).toMatch(/^data:image\/png;base64,/);
+		expect(dados.itens[1].foto).toBeUndefined();
+		expect(setor.getEstoqueReal).toHaveBeenCalledWith(1001, 3, 1);
+		expect(dados.itens.map((i) => i.estoque_real)).toEqual([42, 42]);
+	});
+
+	test('carregar: falha numa consulta das variáveis do desktop não impede o documento', async () => {
+		principal.query.mockImplementation(async () => { throw new Error('tabela não existe'); });
+		const espiao = jest.spyOn(console, 'error').mockImplementation(() => {});
+		const b = await extras.carregar(10, { codigo: 10, tipo: 1, filial: 1, itens: [], servicos: [] }, { usuario: 5 });
+		espiao.mockRestore();
+		expect(b).toMatchObject({ itens: [], contexto: { codigo: 10 } });
+		const d = extras.montar({ itens: [], servicos: [], parcelas: [], documento: {}, totais: {}, cliente: {}, vendedor: {}, usuario: {} }, b, { tipo: 1 }, { tipoWeb: 'orcamento_venda', hoje: '2026-12-07' });
+		expect(d.vendedores).toEqual([]);
+		expect(d.veiculo).toBeDefined();
 	});
 });

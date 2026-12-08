@@ -1,0 +1,9 @@
+{
+  "titulo": "Antecipação de cartões no SAX Web",
+  "descricao": "A antecipação de cartões recebidos chegou ao SAX Web, como o \"Cartões Recebidos > Antecipação\" do desktop: escolha a conta e o cartão, marque os recebíveis que o banco adiantou (com filtros por lançamento, crédito e valor), informe o valor recebido e veja na hora as taxas do cartão, os juros de antecipação e o total de tarifas. Ao efetuar, o crédito e os pagamentos dos juros entram na conta já conciliados e os recebíveis ficam baixados; o estorno desfaz tudo.\nOnde fica: Financeiro > Antecipação de cartões.\nPermissão: 157.01 (novo 157.02, efetuar 157.03, alterar 157.04, estornar 157.05, excluir 157.06, relatórios 157.07).",
+  "modulo": 3,
+  "data_inicio": "2026-12-07",
+  "data_fim": "2027-01-06",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-antecipacao-de-cartoes/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

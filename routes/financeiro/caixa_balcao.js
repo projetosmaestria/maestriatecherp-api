@@ -67,6 +67,11 @@ router.get('/:id/relatorio', verificarjwt, (req, res) => {
 	/* #swagger.description = 'Dados dos relatórios detalhado, simplificado e do recibo de resumo (80 colunas) de uma sessão. Permissão 155.01, ou 156.02 no próprio caixa.' */
 	caixa.relatorio(req, res);
 });
+router.get('/:id/cartoes', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.description = 'Comprovante de cartões do caixa: operações recebidas com cartão (parcelas juntadas pelo NSU e autorização), com valor, NSU, autorização e títulos, agrupadas por cartão de cada conta, com totais. Permissão 155.01, ou 156.02 no próprio caixa.' */
+	caixa.cartoes(req, res);
+});
 router.post('/:id/transferencias', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
 	/* #swagger.description = 'Transferência: { tipo: conta_para_caixa | caixa_para_conta | caixa_para_caixa, conta, destino, valor, plano, centro, data, historico }. Permissão 155.02.' */

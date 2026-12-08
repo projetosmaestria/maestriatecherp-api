@@ -1,0 +1,110 @@
+var express = require('express');
+var router = express.Router();
+var verificarjwt = require("../../middlewares/verificarjwt");
+var tarefa = require("../../controllers/geral/projeto_tarefa");
+
+/* GET tarefas */
+router.get('/', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Geral'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Lista as tarefas, subtarefas e marcos dos projetos — Projetos > Tarefas e Minhas tarefas. Exige 1045.01.<br><br>
+            Sem a permissão 1045.07 (Ver todos os projetos), só aparecem os projetos de que o usuário participa (responsável do projeto, interessado do projeto, ou responsável, auxiliar, interessado ou criador de alguma tarefa).<br><br>
+            Cada linha traz a tarefa com <code>nome_projeto</code>, <code>nome_atividade</code>, <code>nome_responsavel</code>, <code>auxiliares</code> (nomes), <code>nivel</code> (1 a 3), <code>qtd_subtarefas</code>, <code>aguardando</code> (S/N), <code>atrasada</code> (S/N), <code>dias_atraso</code>, <code>pode_alterar</code> e <code>pode_concluir</code>.<br><br>
+            <b>Exemplo</b> — minhas tarefas abertas: <code>GET /projeto_tarefa?minhas=1&situacao=abertas</code>` */
+        /* #swagger.parameters['offset'] = { in: 'query', type: 'integer', description: 'Quantos registros pular. Padrão: 0.' } */
+        /* #swagger.parameters['limit'] = { in: 'query', type: 'integer', description: 'Quantidade máxima. Padrão: 100; -1 traz todos.' } */
+        /* #swagger.parameters['ordem'] = { in: 'query', type: 'string', description: 'JSON [{"campo","ordem"}]. Campos: estrutura (árvore, padrão), id, titulo, nome_projeto, nome_atividade, nome_responsavel, situacao, prioridade, inicio_previsto, fim_previsto, inicio_real, fim_real, horas_previstas, percentual, qtd_subtarefas, data_cadastro ou uma das colunas pedidas.' } */
+        /* #swagger.parameters['texto'] = { in: 'query', type: 'string', description: 'Palavras no título, no projeto ou no código (12, = código exato).' } */
+        /* #swagger.parameters['projeto_id'] = { in: 'query', type: 'integer' } */
+        /* #swagger.parameters['atividade_id'] = { in: 'query', type: 'integer' } */
+        /* #swagger.parameters['responsavel_id'] = { in: 'query', type: 'integer' } */
+        /* #swagger.parameters['pessoa_id'] = { in: 'query', type: 'integer', description: 'Responsável ou auxiliar (com papel=R/A/I, só esse papel).' } */
+        /* #swagger.parameters['minhas'] = { in: 'query', type: 'string', description: '1 = o próprio usuário como pessoa_id.' } */
+        /* #swagger.parameters['papel'] = { in: 'query', type: 'string', description: 'R responsável, A auxiliar, I interessado; vazio = responsável ou auxiliar.' } */
+        /* #swagger.parameters['situacao'] = { in: 'query', type: 'string', description: 'abertas ou lista A,E,I,R,C,X.' } */
+        /* #swagger.parameters['prioridade'] = { in: 'query', type: 'integer', description: '1 baixa, 2 normal, 3 alta, 4 urgente.' } */
+        /* #swagger.parameters['prazo'] = { in: 'query', type: 'string', description: 'vencidas, hoje, semana ou sem_prazo (só abertas).' } */
+        /* #swagger.parameters['tipo'] = { in: 'query', type: 'string', description: 'T tarefa ou M marco.' } */
+        /* #swagger.parameters['exceto_id'] = { in: 'query', type: 'integer', description: 'Sem esta tarefa e suas subtarefas (busca de tarefa-mãe e predecessora).' } */
+        /* #swagger.parameters['avancado'] = { in: 'query', type: 'string', description: 'Filtro avançado (JSON; catálogo em GET /projeto_tarefa/filtros). 422 se inválido.' } */
+        /* #swagger.parameters['somente_total'] = { in: 'query', type: 'string', description: '1 devolve só { total }.' } */
+        /* #swagger.parameters['colunas'] = { in: 'query', type: 'string', description: 'Colunas da grid (catálogo em grid_preferencia/projeto_tarefas).' } */
+	tarefa.index(req, res);
+});
+
+/* GET catálogo do filtro avançado */
+router.get('/filtros', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Geral'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Catálogo do filtro avançado das tarefas: <code>campos</code> (com as opções de tipo, situação e prioridade) e <code>atalhos</code>.` */
+	tarefa.filtros(req, res);
+});
+
+/* GET prévia */
+router.get('/:id/resumo', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Geral'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Prévia da tarefa na listagem: a tarefa (como no GET /:id) e os últimos 8 eventos da linha do tempo. Exige 1045.01; 404 para tarefa de projeto de que o usuário não participa.` */
+	tarefa.resumo(req, res);
+});
+
+/* GET linha do tempo */
+router.get('/:id/linha_do_tempo', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Geral'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Eventos da tarefa, do mais recente para o mais antigo: <code>{ data: [{ tipo, evento, texto, nome_usuario, data_hora }] }</code>. Exige 1045.01.` */
+	tarefa.linhaDoTempo(req, res);
+});
+
+/* GET tarefa */
+router.get('/:id', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Geral'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `A tarefa com nomes, <code>auxiliares</code> e <code>interessados</code> ([{ codigo, nome, horas_alocadas }]), <code>predecessoras</code>, <code>sucessoras</code>, <code>subtarefas</code>, <code>versao</code>, <code>pode_alterar</code>, <code>pode_concluir</code> e <code>papeis</code> do usuário (R responsável, A auxiliar, I interessado, C criador, G gerente do projeto). Exige 1045.01; 404 para tarefa de projeto de que o usuário não participa.` */
+	tarefa.read(req, res);
+});
+
+/* POST tarefa */
+router.post('/', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Geral'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Cria uma tarefa, subtarefa ou marco.<br><br>
+            <b>Corpo:</b> titulo (até 200), tipo (T ou M), projeto_id, atividade_id, pai_id (tarefa-mãe: o projeto e a atividade vêm dela; até 3 níveis), descricao, responsavel_id, auxiliares ([{ colaborador_id, horas_alocadas }]), interessados ([colaborador_id]), prioridade (1–4), situacao (A, E, I, R, C, X), inicio_previsto, fim_previsto, inicio_real, fim_real (AAAA-MM-DD), horas_previstas, percentual (0–100), dependencias ([{ predecessora_id, tipo: TI|II|TT|IT, defasagem_dias }]).<br><br>
+            Exige 1045.02 (403) e participar do projeto (ou 1045.07). 422 com a lista dos problemas (projeto inativo, colaborador inexistente ou inativo, datas, ciclo de dependências, nível...). Avisa no sino o responsável, os auxiliares e os interessados. Registrado no log de auditoria e na linha do tempo.` */
+	tarefa.create(req, res);
+});
+
+/* PUT situação */
+router.put('/:id/situacao', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Geral'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Muda só a situação: <code>{ situacao, versao }</code>. Mesmas regras da alteração (concluir e cancelar não valem para o auxiliar; não conclui com subtarefa aberta).` */
+	tarefa.situacao(req, res);
+});
+
+/* PUT ordem */
+router.put('/:id/mover', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Geral'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Sobe ou desce a tarefa entre as irmãs (mesma mãe e atividade): <code>{ direcao: 'cima' | 'baixo' }</code>. Exige 1045.03 e direito de alterar a tarefa.` */
+	tarefa.mover(req, res);
+});
+
+/* PUT tarefa */
+router.put('/:id', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Geral'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Altera a tarefa (mesmo corpo do POST, mais <code>versao</code> lida). Campo ou lista que não vem fica como está.<br><br>
+            Exige 1045.03 e ser responsável, auxiliar, criador ou responsável do projeto (ou 1045.06); concluir e cancelar não valem para o auxiliar. 409 se outra pessoa gravou depois da leitura; 422 com a lista.` */
+	tarefa.update(req, res);
+});
+
+/* DELETE tarefa */
+router.delete('/:id', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Geral'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Remove uma ou mais tarefas (códigos separados por vírgula), com as subtarefas, pessoas, dependências e linha do tempo. Exige 1045.04; tudo ou nada (403 se não puder alterar alguma).` */
+	tarefa.delete(req, res);
+});
+
+module.exports = router;
