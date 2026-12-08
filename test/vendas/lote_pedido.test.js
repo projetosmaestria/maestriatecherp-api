@@ -29,7 +29,18 @@ describe('normalizar', () => {
 	test('sem "pedidos" no corpo os pedidos não mudam; região vai para FILTRO_REGIAO', () => {
 		const n = regras.normalizar({ descricao: 'X', filtros: { tipo_regiao: 'R', regiao: 5, documentos: 'O' } });
 		expect(n.pedidos).toBeNull();
-		expect(n.colunas).toMatchObject({ FILTRO_REGIAO: 5, FILTRO_SUBREGIAO: 0, FILTRO_ORCAPED: 'O' });
+		expect(n.colunas).toMatchObject({ FILTRO_REGIAO: 5, FILTRO_SUBREGIAO: 0, FILTRO_SUBREGIOES: null, FILTRO_ORCAPED: 'O' });
+	});
+
+	test('região com várias sub-regiões: FILTRO_REGIAO para o desktop e a lista em FILTRO_SUBREGIOES', () => {
+		const n = regras.normalizar({ descricao: 'X', filtros: { regiao: 1, subregioes: [3, '2', 3, 'x', 0] } });
+		expect(n.colunas).toMatchObject({ FILTRO_REGIAO: 1, FILTRO_SUBREGIAO: 0, FILTRO_SUBREGIOES: '3,2' });
+		expect(n.regiao).toEqual({ regiao: 1, subregioes: [3, 2] });
+	});
+
+	test('uma sub-região só vai em FILTRO_SUBREGIAO, como o desktop grava', () => {
+		const n = regras.normalizar({ descricao: 'X', filtros: { regiao: 1, subregioes: '4' } });
+		expect(n.colunas).toMatchObject({ FILTRO_REGIAO: 0, FILTRO_SUBREGIAO: 4, FILTRO_SUBREGIOES: '4' });
 	});
 
 	test('descrição obrigatória e tamanhos das colunas', () => {
@@ -65,8 +76,9 @@ describe('situações', () => {
 
 test('filtros da busca de pedidos: datas, situações extras e UF conferidas', () => {
 	const f = regras.filtrosPedidos({ documentos: 'O', cadastro_de: '2026-01-01', cadastro_ate: '01/02/2026', situacoes: 'ea,fp,xx,AI', uf: 'pr', tipo_regiao: 'S', regiao: '3', pronta_entrega: 'S', lote: '9' });
-	expect(f).toMatchObject({ documentos: 'O', cadastro_de: '2026-01-01', cadastro_ate: '', situacoes: ['EA', 'FP'], uf: 'PR', tipo_regiao: 'S', regiao: 3, pronta_entrega: true, destacados: false, lote: 9 });
+	expect(f).toMatchObject({ documentos: 'O', cadastro_de: '2026-01-01', cadastro_ate: '', situacoes: ['EA', 'FP'], uf: 'PR', regiao: 0, subregioes: [3], pronta_entrega: true, destacados: false, lote: 9 });
 	expect(regras.filtrosPedidos({}).documentos).toBe('P');
+	expect(regras.filtrosPedidos({ regiao: '2', subregioes: '5,6,5' })).toMatchObject({ regiao: 2, subregioes: [5, 6] });
 });
 
 test('confirmações: descrição obrigatória ao confirmar; estorno sem descrição', () => {
@@ -79,13 +91,19 @@ test('confirmações: descrição obrigatória ao confirmar; estorno sem descri�
 test('log: uma linha por parte com os pedidos', () => {
 	const log = paraLog({
 		descricao: 'ROTA', texto_situacao: 'Aberto', texto_entregador: '12 - TRANSP', texto_motorista: '', texto_responsavel: '4 - FULANO', texto_veiculo: 'Caminhão · ABC-1234',
-		filtros: { documentos: 'P', vendedor: 7, setor: 0, tipo_regiao: 'S', regiao: 9 }, pedidos: [{ codigo: 10 }, { codigo: 11 }],
+		filtros: { documentos: 'P', vendedor: 7, setor: 0, regiao: 1, texto: 'região 1 - Norte: sub-regiões 2 - A, 3 - B' }, pedidos: [{ codigo: 10 }, { codigo: 11 }],
 	});
-	expect(log).toMatchObject({ descricao: 'ROTA', situacao: 'Aberto', filtros: 'Pedidos; vendedor 7; sub-região 9', pedidos: '10, 11' });
+	expect(log).toMatchObject({ descricao: 'ROTA', situacao: 'Aberto', filtros: 'Pedidos; vendedor 7; região 1 - Norte: sub-regiões 2 - A, 3 - B', pedidos: '10, 11' });
 });
 
 test('catálogo: filtros prontos compilam e colunas padrão', () => {
 	const campos = catalogo.campos();
 	for (const a of catalogo.ATALHOS) expect(() => compilar(JSON.stringify(a.definicao), campos, { permitido: () => true })).not.toThrow();
+	// Região e sub-região dos pedidos: pela sub-região do cliente, só nos bancos com as tabelas de região
+	const reg = compilar(JSON.stringify({ op: 'E', itens: [{ campo: 'regiao', operador: 'em', valor: ['1'] }, { campo: 'subregiao', operador: 'vazio' }] }), campos, { permitido: () => true });
+	expect(reg.sql).toMatch(/LOTE_PED = l\.CODIGO/);
+	expect(reg.sql).toMatch(/clientes_subregiao/);
+	expect(catalogo.disponivel(campos.regiao, { regioes: false })).toBe(false);
+	expect(catalogo.disponivel(campos.codigo, { regioes: false })).toBe(true);
 	expect(Object.entries(catalogo.colunas()).filter(([, c]) => c.padrao).map(([k]) => k)).toEqual(['codigo', 'descricao', 'situacao', 'cadastro', 'entregador', 'veiculo', 'pedidos', 'total']);
 });

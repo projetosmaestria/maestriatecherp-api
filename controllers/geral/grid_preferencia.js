@@ -811,7 +811,7 @@ const TELAS = {
 	// Vendas > Formar lote
 	lotes_pedido: () => {
 		const c = require('../../services/vendas/lote_pedido/catalogo');
-		return { colunas: c.colunas(), permitido: async () => () => true };
+		return { colunas: c.colunas(), permitido: c.permitido };
 	},
 	// Vendas > Impressão em lote (faturamentos)
 	faturamentos_impressao_lote: () => {
