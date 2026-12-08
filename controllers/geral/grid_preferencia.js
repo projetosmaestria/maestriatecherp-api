@@ -294,9 +294,19 @@ const TELAS = {
 		const f = require('../imobiliaria/tipo_administracao_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Contábil e Escrita > Plano contábil
+	plano_contabil: () => {
+		const f = require('../contabil/plano_contabil_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Contábil > Competências
 	competencias_contabeis: () => {
 		const f = require('../contabil/competencia_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Contábil > Lote de lançamentos
+	lotes_contabeis: () => {
+		const f = require('../contabil/lote_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	// Imobiliária > Cadastros > Ramos de atividade
@@ -555,6 +565,11 @@ const TELAS = {
 		const f = require('./projeto_atividade_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Projetos > Tarefas e Minhas tarefas
+	projeto_tarefas: () => {
+		const f = require('./projeto_tarefa_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Compras > Avaliação de fornecedores
 	avaliacao_fornecedor: () => {
 		const f = require('../compra/avaliacao_fornecedor_filtros');
@@ -629,6 +644,8 @@ const TELAS = {
 		const f = require('../financeiro/despesa_viagem_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Financeiro > Pagamentos > Solicitação de viagem
+	solicitacoes_viagem: () => ({ colunas: require('../../services/financeiro/solicitacao_viagem/catalogo').colunas(), permitido: async () => () => true }),
 	// Financeiro > Cadastros > Índice financeiro
 	indices_financeiros: () => {
 		const f = require('../financeiro/indice_financeiro_filtros');
@@ -683,6 +700,12 @@ const TELAS = {
 	cenarios: () => {
 		const c = require('../../services/financeiro/cenario/catalogo');
 		return { colunas: c.colunas(), permitido: c.permitido };
+	},
+	// Financeiro > Pagamentos > Férias > Controle de férias (remuneração só com a 1011.01)
+	ferias: () => {
+		const c = require('../../services/financeiro/ferias/catalogo');
+		const helper = require('../../utils/helper.util');
+		return { colunas: c.colunas(), permitido: async (req) => c.permitidoPara(await helper.verificarPermissao('1011.01', req.userId)) };
 	},
 	// Financeiro > Movimento de cheques > Descontos de cheques
 	descontos_cheques: () => {
@@ -811,7 +834,7 @@ const TELAS = {
 	// Vendas > Formar lote
 	lotes_pedido: () => {
 		const c = require('../../services/vendas/lote_pedido/catalogo');
-		return { colunas: c.colunas(), permitido: async () => () => true };
+		return { colunas: c.colunas(), permitido: c.permitido };
 	},
 	// Vendas > Impressão em lote (faturamentos)
 	faturamentos_impressao_lote: () => {

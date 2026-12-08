@@ -1,0 +1,9 @@
+{
+  "titulo": "Solicitação de viagem no SAX Web",
+  "descricao": "Agora as solicitações de viagem estão no SAX Web, como no desktop: o colaborador informa o destino, as datas, o veículo e as despesas previstas, com os valores do cadastro de despesas de viagem. Quem aprova vê o resumo das solicitações aguardando, aprovadas e rejeitadas, aprova gerando o adiantamento já pago na conta escolhida, rejeita com o motivo ou estorna uma rejeição para nova análise.\nOnde fica: Financeiro > Solicitação de viagem.\nPermissão: 201 (Aba Financeiro > Pagamentos > 201 - Solicitação de Viagem: .01 Aprova, .02 Solicita para outros, .03 Específica Veículo, .04 Solicita Viagem).",
+  "modulo": 3,
+  "data_inicio": "2026-12-08",
+  "data_fim": "2027-01-07",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-solicitacao-de-viagem/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

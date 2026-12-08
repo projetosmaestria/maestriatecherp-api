@@ -27,7 +27,7 @@ const TRANSACOES = [
   ['Devolução de compra', 'Devolução de compra para revenda', 'D', 'S', 'F'], ['Frete sobre compras', 'Aquisição de serviço de transporte', 'H', 'E', 'F'],
   ['Transferência entre filiais (saída)', 'Transferência de mercadoria', 'T', 'S', 'C'], ['Transferência entre filiais (entrada)', 'Transferência de mercadoria', 'T', 'E', 'F'],
   ['Remessa para conserto', 'Remessa de ferramenta para conserto', 'O', 'S', 'F'], ['Retorno de conserto', 'Retorno de ferramenta enviada para conserto', 'O', 'E', 'F'],
-  ['Complemento de ICMS', 'Nota complementar de ICMS', 'L', 'S', 'C'], ['Troca de mercadoria', 'Troca de mercadoria em garantia', 'P', 'S', 'C'],
+  ['Complemento de ICMS', 'Nota complementar de ICMS', 'L', 'S', 'C'], ['Troca de mercadoria', 'Troca de mercadoria em garantia', 'P', 'E', 'C'],
 ];
 const CAIXAS = Array.from({ length: 15 }, (_, i) => i < 10
   ? [`CAR-${String(i + 1).padStart(3, '0')}`, `Carrinho ${String(i + 1).padStart(2, '0')}`]
@@ -72,8 +72,11 @@ async function gerar(ctx) {
 
   // A API só cria transação copiando uma transação modelo (dezenas de configurações fiscais que só o
   // desktop edita): as duas primeiras (venda e compra) entram por SQL e servem de modelo para as demais
+  // CFOP01 guarda o código da regra de CFOP (regras_cfop), validado ao duplicar: as regras de exemplo entram antes
+  const cfops = require('./transacoes_cadastro');
+  await cfops.garantirRegras();
   const modelos = {};
-  for (const [codigo, [nome, natureza, tipo, entSai, cliFor], cfop] of [[1, TRANSACOES[0], '5102'], [2, TRANSACOES[7], '1102']]) {
+  for (const [codigo, [nome, natureza, tipo, entSai, cliFor], cfop] of [[1, TRANSACOES[0], await cfops.regra('102', 'S')], [2, TRANSACOES[7], await cfops.regra('102', 'E')]]) {
     modelos[entSai] = await u.inserir('principal', 'transacoes', [{ FILIAL: ctx.empresa, CODIGO: codigo, NOME: nome, NATUREZA: natureza, TIPO: tipo, ENT_SAI: entSai, CLI_FOR: cliFor,
       GERA_FINANCEIRO: 'S', PRODUTOS: 'S', SERVICOS: 'N', ESTOQUE: 'S', CFOP01: cfop, CENTRO_CUSTO: 0, SERIE1: 1, ATIVA: 'S' }]);
   }

@@ -1,0 +1,9 @@
+{
+  "titulo": "Comprovante de cartões do caixa",
+  "descricao": "Agora o caixa imprime as vendas no cartão como o resumo da maquininha: cada operação com a data, a forma (débito, crédito à vista ou parcelado), o NSU, a autorização e o valor, agrupadas por bandeira de cada conta, com a quantidade, o subtotal, o total de débito e crédito e o total em cartões. Operação sem NSU aparece marcada para conferir com o comprovante da maquininha. Há a versão em 80 colunas (impressora térmica) e a versão em A4, que mostra também o título e o cliente de cada operação.\nOnde fica: Financeiro > Resumo de caixa/balcão, menu Relatórios do caixa (\"Comprovante de cartões (80 colunas)\" e \"Operações de cartão (A4)\"), e no Movimento de caixa/balcão, botão \"Cartões 80 colunas\".\nPermissão: 155.01, ou 156.02 para o próprio caixa.",
+  "modulo": 3,
+  "data_inicio": "2026-12-08",
+  "data_fim": "2027-01-07",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-resumo-de-caixa-balcao/",
+  "imagens": ["1.png", "2.png"]
+}

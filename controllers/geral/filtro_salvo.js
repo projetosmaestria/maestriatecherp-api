@@ -255,9 +255,17 @@ const TELAS = {
 		const f = require('../imobiliaria/tipo_administracao_filtros');
 		return { nome: 'Tipos de administração', campos: f.campos(), permitido: f.permitido };
 	},
+	plano_contabil: () => {
+		const f = require('../contabil/plano_contabil_filtros');
+		return { nome: 'Plano contábil', campos: f.campos(), permitido: f.permitido };
+	},
 	competencias_contabeis: () => {
 		const f = require('../contabil/competencia_filtros');
 		return { nome: 'Competências contábeis', campos: f.campos(), permitido: f.permitido };
+	},
+	lotes_contabeis: () => {
+		const f = require('../contabil/lote_filtros');
+		return { nome: 'Lotes de lançamentos contábeis', campos: f.campos(), permitido: f.permitido };
 	},
 	ramos_atividade: () => {
 		const f = require('../imobiliaria/ramo_filtros');
@@ -471,6 +479,10 @@ const TELAS = {
 		const f = require('./projeto_atividade_filtros');
 		return { nome: 'Atividades do projeto', campos: f.campos(), permitido: f.permitido };
 	},
+	projeto_tarefas: () => {
+		const f = require('./projeto_tarefa_filtros');
+		return { nome: 'Tarefas de projeto', campos: f.campos(), permitido: f.permitido };
+	},
 	avaliacao_fornecedor: () => {
 		const f = require('../compra/avaliacao_fornecedor_filtros');
 		return { nome: 'Avaliação de fornecedores', campos: f.campos(), permitido: f.permitido };
@@ -676,7 +688,7 @@ const TELAS = {
 	},
 	lotes_pedido: () => {
 		const c = require('../../services/vendas/lote_pedido/catalogo');
-		return { nome: 'Lotes de pedidos', campos: c.campos(), permitido: async () => () => true };
+		return { nome: 'Lotes de pedidos', campos: c.campos(), permitido: c.permitido };
 	},
 	faturamentos_impressao_lote: () => {
 		const c = require('../../services/vendas/impressao_faturamento/catalogo');

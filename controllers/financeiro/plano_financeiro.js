@@ -13,6 +13,8 @@ const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avan
 const colunasGrid = require('../../utils/colunas_grid');
 const filtrosPlano = require('./plano_financeiro_filtros');
 const projuris = require('../../utils/projuris_campo');
+const planoContabil = require('../../services/contabil/plano_contabil');
+const { LOG: LOG_CONTABIL } = require('../contabil/plano_contabil');
 
 // Permissões (Cadastros > Colaboradores > Permissões de Acesso > Aba Financeiro > Cadastros > 064 - Plano financeiro).
 // Excluir (064.06, criada pelo SAX Web em scripts_banco/script_financeiro_cadastros.sql): só planos sem nenhuma referência.
@@ -139,6 +141,30 @@ const USOS = () => {
 		{ nome: 'bloco(s) de modelo de DRE', sql: `SELECT COUNT(*) qtd FROM ${F}.dre_modelo_bloco_conta WHERE PLANO_ID = :codigo` },
 	];
 };
+// Uso nos lotes contábeis: com o plano contábil idêntico, as contas dos lançamentos são as do plano financeiro
+const USOS_CONTABEIS = () => {
+	const P = PRI();
+	return [
+		{ nome: 'lançamento(s) contábil(eis)', sql: `SELECT COUNT(*) qtd FROM ${P}.contabil_lote_mvto WHERE LIG_ID_DEBITO = :codigo OR LIG_ID_CREDITO = :codigo` },
+		{ nome: 'lote(s) contábil(eis) (conta do lote)', sql: `SELECT COUNT(*) qtd FROM ${P}.contabil_lote WHERE CONTA_DEBITO = :codigo OR CONTA_CREDITO = :codigo` },
+		{ nome: 'saldo(s) contábil(eis) apurado(s)', sql: `SELECT COUNT(*) qtd FROM ${P}.contabil_saldos WHERE LIG_ID_CONTA = :codigo` },
+	];
+};
+
+/** Log das contas copiadas para o plano contábil (plano idêntico). */
+async function registrarCopiaContabil(req, copia) {
+	if (!copia) return;
+	const linhas = planoContabil.logsDaCopia(copia.plano, 'cópia do plano financeiro').map((l) => ({ ...LOG_CONTABIL, ...l }));
+	if (linhas.length) await auditoria.registrarLote(req, linhas);
+}
+/** Conta que não pôde ser copiada para o plano contábil (conflito de código): aviso na resposta, a gravação vale. */
+const avisoContabil = (copia) => (copia && copia.avisos.length ? { aviso_contabil: copia.avisos.join(' ') } : {});
+/** Vínculo com o plano contábil gravado pela cópia (o registro lido antes ainda não o tem). */
+const vinculoContabil = (copia, id) => {
+	const ligada = copia ? copia.plano.ligar.find((l) => Number(l.codigo) === Number(id)) : null;
+	return ligada ? { id_codigo_contabil: ligada.para } : {};
+};
+
 // Lançamentos (para o aviso ao trocar o superior ou o código)
 const LANCAMENTOS = () => USOS().slice(0, 3);
 
@@ -387,14 +413,18 @@ module.exports.create = async function (req, res) {
 		dados.plano_contas = dados.plano_contas || 'P';
 		dados.total_result = dados.total_result || 'S';
 		dados.data_cadastro = hoje();
+		let copia = null;
 		const plano = await principal.transaction(async (transaction) => {
 			const novo = await PlanoFinanc.create(dados, { transaction });
 			await acertarTitular([idDe(novo)], transaction);
+			// Plano contábil idêntico (desktop: IncluirNoPlanoContabilIdentico): a conta nova também vai para o plano contábil
+			copia = await planoContabil.copiarDoFinanceiro([idDe(novo)], transaction);
 			if (pj.veio && pj.valor !== null) await gravarProjuris(idDe(novo), pj.valor, transaction);
 			return novo;
 		});
 		await auditoria.registrar(req, { ...LOG, registroId: idDe(plano), acao: 'I', depois: { ...paraLog(plano), projuris_id: pj.valor }, descricao: rotulo(plano) });
-		res.json(plano);
+		await registrarCopiaContabil(req, copia);
+		res.json({ ...plano.toJSON(), ...vinculoContabil(copia, idDe(plano)), ...avisoContabil(copia) });
 	} catch (erro) {
 		if (erro && erro.name === 'SequelizeUniqueConstraintError') {
 			return res.status(422).json({ message: `Já existe um plano com o código ${dados.cod_contabil}` });
@@ -418,6 +448,7 @@ module.exports.update = async function (req, res) {
 		// Lê antes de gravar para o log ter o "antes"
 		const projurisAntes = await lerProjuris(id);
 		const antes = { ...paraLog(plano), projuris_id: projurisAntes };
+		let copia = null;
 		await principal.transaction(async (transaction) => {
 			await plano.update(dados, { transaction });
 			if (pj.veio) await gravarProjuris(id, pj.valor, transaction);
@@ -430,6 +461,8 @@ module.exports.update = async function (req, res) {
 				await acertarTitular([id, ...mudanca.descendentes.map((d) => Number(d.codigo))], transaction);
 				// Modelos de DRE guardam o código interno do plano (PLANO_ID): a troca do código contábil não os afeta
 			}
+			// Plano contábil idêntico (desktop: AtualizarNoPlanoContabilIdentico): a alteração também vai para o plano contábil
+			copia = await planoContabil.copiarDoFinanceiro([id, ...(mudanca ? mudanca.descendentes.map((d) => Number(d.codigo)) : [])], transaction);
 		});
 
 		const motivo = mudanca ? ` (código ${mudanca.de} → ${mudanca.para})` : '';
@@ -444,7 +477,8 @@ module.exports.update = async function (req, res) {
 				});
 			}
 		}
-		res.json({ ...plano.toJSON(), descendentes_movidos: mudanca ? mudanca.descendentes.length : 0 });
+		await registrarCopiaContabil(req, copia);
+		res.json({ ...plano.toJSON(), ...vinculoContabil(copia, id), descendentes_movidos: mudanca ? mudanca.descendentes.length : 0, ...avisoContabil(copia) });
 	} catch (erro) {
 		if (erro && erro.name === 'SequelizeUniqueConstraintError') {
 			return res.status(422).json({ message: 'Já existe um plano com um dos novos códigos; nada foi gravado.' });
@@ -463,6 +497,8 @@ module.exports.delete = async function (req, res) {
 		if (!planos.length) return res.status(404).json({ message: 'Plano financeiro não encontrado.' });
 
 		const selecionados = new Set(planos.map(idDe));
+		// Com o plano contábil idêntico, os lançamentos e lotes contábeis usam o código do plano financeiro
+		const usosContabeis = await planoContabil.planoIdentico() ? USOS_CONTABEIS() : [];
 		const bloqueados = [];
 		for (const plano of planos) {
 			const cod = String(plano.cod_contabil || '').trim();
@@ -470,7 +506,7 @@ module.exports.delete = async function (req, res) {
 			// Planos abaixo que não estão entre os selecionados ficariam sem o superior
 			const abaixo = (await descendentes(cod)).filter((d) => !selecionados.has(Number(d.codigo)));
 			if (abaixo.length) motivos.push(`${abaixo.length} plano(s) abaixo dele`);
-			motivos.push(...await emUso(USOS(), { codigo: idDe(plano), cod }));
+			motivos.push(...await emUso([...USOS(), ...usosContabeis], { codigo: idDe(plano), cod }));
 			if (motivos.length) bloqueados.push(`${rotulo(plano)}: ${motivos.join(', ')}`);
 		}
 		if (bloqueados.length) {
@@ -479,8 +515,16 @@ module.exports.delete = async function (req, res) {
 		}
 
 		const antes = planos.map((p) => ({ id: idDe(p), dados: paraLog(p), descricao: rotulo(p) }));
-		await PlanoFinanc.destroy({ where: { codigo: { [Op.in]: antes.map((a) => a.id) } } });
+		let copia = null;
+		await principal.transaction(async (transaction) => {
+			await PlanoFinanc.destroy({ where: { codigo: { [Op.in]: antes.map((a) => a.id) } }, transaction });
+			// Plano contábil idêntico: a cópia sai junto, se não estiver em uso (parâmetros, saldos...)
+			copia = await planoContabil.excluirCopiaDoFinanceiro(antes.map((a) => a.id), transaction);
+		});
 		for (const a of antes) await auditoria.registrar(req, { ...LOG, registroId: a.id, acao: 'E', antes: a.dados, descricao: a.descricao });
+		if (copia && copia.excluidas.length) {
+			await auditoria.registrarLote(req, copia.excluidas.map((c) => ({ ...LOG_CONTABIL, registroId: Number(c.codigo), acao: 'E', antes: { cod_contabil: c.cod, nome: String(c.nome || '').trim() }, descricao: `${c.cod} - ${String(c.nome || '').trim()} (excluída junto com o plano financeiro)` })));
+		}
 		res.json({ message: `${antes.length} plano(s) financeiro(s) excluído(s).` });
 	} catch (erro) {
 		const tabela = referenciaBloqueada(erro);

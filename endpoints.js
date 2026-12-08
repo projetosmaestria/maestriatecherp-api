@@ -47,6 +47,7 @@ module.exports = function (app) {
     app.use('/grade', require('./routes/geral/grade'));
     app.use('/projeto', require('./routes/geral/projeto'));
     app.use('/projeto_atividade', require('./routes/geral/projeto_atividade'));
+    app.use('/projeto_tarefa', require('./routes/geral/projeto_tarefa'));
     app.use('/regiao', require('./routes/geral/regiao'));
     app.use('/subregiao', require('./routes/geral/subregiao'));
     app.use('/tagliari_planilha', require('./routes/geral/tagliari_planilha'));
@@ -124,6 +125,7 @@ module.exports = function (app) {
     app.use('/credito_cliente', require('./routes/financeiro/credito_cliente'));
     app.use('/cotacao_sucata', require('./routes/financeiro/cotacao_sucata'));
     app.use('/despesa_viagem', require('./routes/financeiro/despesa_viagem'));
+    app.use('/solicitacao_viagem', require('./routes/financeiro/solicitacao_viagem'));
     app.use('/indice_financeiro', require('./routes/financeiro/indice_financeiro'));
     app.use('/feriado', require('./routes/financeiro/feriado'));
     app.use('/cartao_bandeira', require('./routes/financeiro/cartao_bandeira'));
@@ -134,6 +136,8 @@ module.exports = function (app) {
     app.use('/cartao_corporativo', require('./routes/financeiro/cartao_corporativo'));
     app.use('/banco', require('./routes/financeiro/banco'));
     app.use('/plano_financeiro', require('./routes/financeiro/plano_financeiro'));
+    // Contábil e Escrita > Plano contábil (copiado do plano financeiro quando o plano é idêntico)
+    app.use('/plano_contabil', require('./routes/contabil/plano_contabil'));
     app.use('/forma_pagamento', require('./routes/financeiro/forma_pagamento'));
     app.use('/tipo_recebimento', require('./routes/financeiro/tipo_recebimento'));
     app.use('/tabela_precos', require('./routes/financeiro/tabela_preco'));
@@ -159,6 +163,7 @@ module.exports = function (app) {
     app.use('/cheque_recebido', require('./routes/financeiro/cheque_recebido'));
     app.use('/deposito_cheque', require('./routes/financeiro/deposito_cheque'));
     app.use('/cenario', require('./routes/financeiro/cenario'));
+    app.use('/ferias', require('./routes/financeiro/ferias'));
     app.use('/desconto_cheque', require('./routes/financeiro/desconto_cheque'));
     app.use('/cartao_receber', require('./routes/financeiro/cartao_receber.js'));
     app.use('/cartoes_recebidos', require('./routes/financeiro/cartoes_recebidos'));
@@ -178,6 +183,7 @@ module.exports = function (app) {
     app.use('/recibo_avulso', require('./routes/financeiro/recibo_avulso.js'));
     app.use('/transferencia_contas', require('./routes/financeiro/transferencia_contas.js'));
     app.use('/lancamento_conta', require('./routes/financeiro/lancamento_conta.js'));
+    app.use('/antecipacao_cartao', require('./routes/financeiro/antecipacao_cartao.js'));
     app.use('/emprestimo', require('./routes/financeiro/emprestimo.js'));
 
     //parâmetro
@@ -268,6 +274,7 @@ module.exports = function (app) {
     app.use('/informe_rendimentos', require('./routes/imobiliaria/informe_rendimentos'));
     // Contábil e Escrita
     app.use('/competencia', require('./routes/contabil/competencia'));
+    app.use('/contabil_lote', require('./routes/contabil/lote'));
     app.use('/dimob', require('./routes/imobiliaria/dimob'));
     app.use('/parametros_imobiliaria', require('./routes/imobiliaria/parametros_imobiliaria'));
     app.use('/dimob_arquivo', require('./routes/imobiliaria/dimob_arquivo'));
