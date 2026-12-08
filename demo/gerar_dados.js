@@ -130,6 +130,7 @@ const ETAPAS = [
   ['Gerador de comissões sobre pedido: pedidos faturados da Patrícia (comissão gravada a 4%, regra de 5%; outro com a comissão da nota já paga) e da Carla (sem comissão gravada, faturado em parte e baixado sem nota), um sem vendedor gravado; liga a comissão calculada sobre o pedido', require('./dados/comissoes_pedido')],
   ['Reativação de clientes: clientes em cada faixa de dias sem comprar, nunca compraram, só nota cancelada, só entrada, só data futura, só na empresa 2, reativado, bloqueado e prospect; Rafael (carteira, com valores) e Juliana (todos, sem valores e sem 477.02)', require('./dados/reativacao')],
   ['Projetos (cadastro completo): status de projeto, um em uso com interessados, clientes vinculados, cidades, planejamento e textos (alterado), um sem movimento (excluível) e um com justificativa em RTF e interessado repetido como o desktop deixa (pela API)', require('./dados/projetos')],
+  ['Tarefas de projeto (gestão de projetos): no projeto das lojas do Norte do Paraná, tarefas por fase com subtarefas (concluída, em andamento com auxiliar, esperando predecessoras), impedida, atrasada, em revisão, cancelada, sem fase e o marco da inauguração; Carla inclui e altera, Rafael altera, Juliana só consulta e Marcos sem a 1045 (pela API)', require('./dados/projeto_tarefas')],
   ['Clientes: condições comerciais, padrões, dados pessoais, referências, Serasa, produção e e-commerce', require('./dados/clientes_complementares')],
   ['Clientes: fotos, anexos (um só no computador) e produtos que o cliente possui (um usado em OS)', require('./dados/clientes_arquivos')],
   ['Clientes, listas do desktop: sócios com escritório/contador e restrições, avalistas, especialidades, descontos por produto (cliente em uso), inscrições estaduais e municipais adicionais e transação/série nas empresas 1 e 2', require('./dados/clientes_listas')],
@@ -152,6 +153,8 @@ const ETAPAS = [
   ['Dashboard da Gestão de Vendas: prazo de cliente ativo (60 dias) e de atualização do cadastro (90) pela API, carteira do Demonstração com ativos, inativos, nunca compraram (um na rede/grupo de um ativo), recadastros antigos, retornos, contatos compradores, contatos efetuados, frotas e meta do mês', require('./dados/dashboard_gestao_vendas')],
   ['Nota de saída manual e número da nota na entrada: série de terceiros com numeração digitada (NUM_AUTO 3) na Compra para revenda, série de numeração editável (NUM_AUTO 2) na Remessa de entrega futura e cliente do exterior (UF EX) para a exportação', require('./dados/nota_saida_manual')],
   ['Faturar vários pedidos numa nota: três pedidos aprovados da Pinturas Arco-Íris (dois em 30 dias e um em 30/60 dias, com vendedores diferentes), um do Diego Cardoso Pacheco (aviso de cliente diferente) e um orçamento em aberto para o "Finalizar e faturar" (finalizados pela API)', require('./dados/faturar_varios_pedidos')],
+  // No fim: acrescenta as contas 9101 a 9110 ao plano financeiro, que as etapas anteriores sorteiam pelo código
+  ['Contábil: lotes de lançamentos (folha, despesas com um valor corrigido, aluguéis com histórico padrão, tarifa e empresa 2 pela API; recebimento de aluguel, baixa múltipla, repasse e repasse exportado como a integração grava; lote aberto em competência encerrada)', require('./dados/lotes_contabeis')],
 ];
 
 (async () => {

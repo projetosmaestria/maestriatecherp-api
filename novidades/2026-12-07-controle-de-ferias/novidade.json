@@ -1,0 +1,9 @@
+{
+  "titulo": "Controle de férias no SAX Web",
+  "descricao": "Agora o controle de férias dos colaboradores está no SAX Web, como o do desktop: veja os períodos aquisitivos, a data limite para conceder as férias, o gozo e o abono pecuniário, com os vencidos em destaque e o atalho para os que vencem nos próximos dias. Lance e altere as férias com a data limite, os dias e a situação do período calculados na hora, abra o próximo período aquisitivo ao completar o atual e emita o aviso de férias em PDF.\nOnde fica: Financeiro > Controle de férias.\nPermissão: 204 (Aba Financeiro > Pagamentos > Férias > 204 - Cadastro).",
+  "modulo": 3,
+  "data_inicio": "2026-12-07",
+  "data_fim": "2027-01-06",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-controle-de-ferias/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

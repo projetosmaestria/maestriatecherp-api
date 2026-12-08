@@ -47,6 +47,7 @@ module.exports = function (app) {
     app.use('/grade', require('./routes/geral/grade'));
     app.use('/projeto', require('./routes/geral/projeto'));
     app.use('/projeto_atividade', require('./routes/geral/projeto_atividade'));
+    app.use('/projeto_tarefa', require('./routes/geral/projeto_tarefa'));
     app.use('/regiao', require('./routes/geral/regiao'));
     app.use('/subregiao', require('./routes/geral/subregiao'));
     app.use('/tagliari_planilha', require('./routes/geral/tagliari_planilha'));
@@ -159,6 +160,7 @@ module.exports = function (app) {
     app.use('/cheque_recebido', require('./routes/financeiro/cheque_recebido'));
     app.use('/deposito_cheque', require('./routes/financeiro/deposito_cheque'));
     app.use('/cenario', require('./routes/financeiro/cenario'));
+    app.use('/ferias', require('./routes/financeiro/ferias'));
     app.use('/desconto_cheque', require('./routes/financeiro/desconto_cheque'));
     app.use('/cartao_receber', require('./routes/financeiro/cartao_receber.js'));
     app.use('/cartoes_recebidos', require('./routes/financeiro/cartoes_recebidos'));
@@ -178,6 +180,7 @@ module.exports = function (app) {
     app.use('/recibo_avulso', require('./routes/financeiro/recibo_avulso.js'));
     app.use('/transferencia_contas', require('./routes/financeiro/transferencia_contas.js'));
     app.use('/lancamento_conta', require('./routes/financeiro/lancamento_conta.js'));
+    app.use('/antecipacao_cartao', require('./routes/financeiro/antecipacao_cartao.js'));
     app.use('/emprestimo', require('./routes/financeiro/emprestimo.js'));
 
     //parâmetro
@@ -268,6 +271,7 @@ module.exports = function (app) {
     app.use('/informe_rendimentos', require('./routes/imobiliaria/informe_rendimentos'));
     // Contábil e Escrita
     app.use('/competencia', require('./routes/contabil/competencia'));
+    app.use('/contabil_lote', require('./routes/contabil/lote'));
     app.use('/dimob', require('./routes/imobiliaria/dimob'));
     app.use('/parametros_imobiliaria', require('./routes/imobiliaria/parametros_imobiliaria'));
     app.use('/dimob_arquivo', require('./routes/imobiliaria/dimob_arquivo'));
