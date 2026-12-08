@@ -203,3 +203,47 @@ Projetos > Horas > **Capacidade da equipe** (`project/capacity`). Atalhos "Crono
 projetos e do Painel do projeto e "Ver no cronograma (Gantt)" no das tarefas.
 
 **Desktop**: nenhum impacto (tabelas novas usadas só pelo SAX Web).
+
+## Etapa 5 — quadro (Kanban), calendário, carga de trabalho e modelos de projeto
+
+Entregue em 08/12/2026 (ramo `tarefa/projetos-quadro-modelos`, depende das etapas 1 a 4). Script
+`scripts_banco/script_projetos_modelos.sql` (versão do desktop 4.3.8.4): `projeto.MODELO` e `projeto.MODELO_ORIGEM_ID`. Uso real medido: só a
+engepad tem projetos na cópia local (1.291 projetos, 10 atividades, nenhuma tarefa); os lotes-modelo do CRM
+(`crm_lotes_tarefa`) estão vazios, então não há o que migrar.
+
+**17 decisões da etapa** (aprovadas em 08/12/2026):
+
+| # | Decisão |
+|---|---|
+| 1 | Visões Lista \| Quadro \| Calendário dentro de Tarefas dos projetos e de Minhas tarefas, com os mesmos filtros (sem item novo no menu); a visão fica no `sessionStorage` com os filtros |
+| 2 | Colunas do quadro = as 6 situações fixas; "Cancelada" oculta por padrão ("Mostrar canceladas"); "Concluída" só dos últimos 30 dias; até 100 cartões por coluna com "ver mais" |
+| 3 | Arrastar entre colunas muda a situação com as regras da etapa 1 (`PUT /projeto_tarefa/:id/situacao`); recusa da API devolve o cartão e mostra a mensagem |
+| 4 | A ordem dentro da coluna não é gravada: prazo e prioridade |
+| 5 | Cartão: título, projeto, iniciais do responsável, prazo (vermelho se atrasado), prioridade, horas apontadas/previstas, % das subtarefas, comentários; clique abre a prévia, menu "Mais ações" |
+| 6 | Subtarefas aparecem com "Subtarefa de X" e opção "Só tarefas principais"; marco com losango |
+| 7 | Raias opcionais por projeto ou responsável (sem agrupamento por padrão) |
+| 8 | Calendário (fullcalendar) em mês, semana e lista; barras do início ao prazo, marcos como pontos, cor da situação, feriados sombreados |
+| 9 | Arrastar no calendário usa a simulação do cronograma (prévia quando empurra sucessoras, tudo ou nada); celular só consulta |
+| 10 | Tela nova Projetos > Horas > Carga de trabalho (`project/workload`): pessoa × semana (ou dia), todos os projetos, cores do Gantt; clique na célula lista as tarefas; filtros colaborador, empresa, projeto e período (8 semanas); exporta XLSX e PDF |
+| 11 | Consulta com 1047.01; horas de projetos que o usuário não vê entram como "Outros projetos", sem o nome das tarefas |
+| 12 | Carga = horas que faltam (previstas − apontadas, mínimo 0) espalhadas nos dias úteis de hoje até o prazo; tarefa atrasada cai na semana atual e é marcada; a visão Equipe do cronograma usa a mesma conta |
+| 13 | `projeto.MODELO enum('S','N') default 'N'` (versão do desktop 4.3.8.4); o desktop não muda |
+| 14 | Modelos fora das listagens e buscas normais; seletor Projetos \| Modelos na listagem; "Salvar como modelo" e a marcação no cadastro com 1023.06 |
+| 15 | "Novo projeto a partir do modelo": nome, cliente, data de início e responsável; copia atividades (sem valores financeiros), tarefas, subtarefas, marcos, dependências, horas previstas, auxiliares e interessados; prazos relativos ao início em dias corridos; não copia comentários, arquivos, horas, linha de base; tudo "A fazer" |
+| 16 | Troca das pessoas do modelo (de → para), por padrão a mesma pessoa |
+| 17 | Auditoria "Criado a partir do modelo X"; celular: quadro em abas por situação sem arrastar, calendário em lista |
+
+**API**: listagem de tarefas com `visao=quadro`, `periodo_inicio`/`periodo_fim` e ordem `prazo_prioridade`; `GET
+/projeto_tarefa/feriados`; `PUT /projeto_tarefa/:id/situacao` passa a recusar versão velha (409). Carga em
+`controllers/geral/projeto_carga.js` (`GET /projeto_carga`, `/detalhe`, `/empresas`, 1047.01) com a conta em
+`utils/capacidade_equipe.js` (`cargaDetalhada`, testes em `test/utils/capacidade_equipe.test.js`); a visão Equipe do
+cronograma usa a mesma conta. Modelos em `controllers/geral/projeto_modelo.js` (`POST /projeto/:id/salvar_modelo`,
+`/novo_do_modelo`, `GET /:id/pessoas_modelo`); os modelos saem da listagem e das buscas de projetos, da carteira, das
+atividades, das tarefas (salvo pedindo o projeto), da carga e dos avisos de prazo.
+
+**Telas**: visões Lista | Quadro | Calendário em Tarefas dos projetos e Minhas tarefas; Projetos > Horas > **Carga de
+trabalho** (`project/workload`); seletor Projetos | Modelos, "Salvar como modelo", "Novo projeto a partir do modelo"
+(com a troca das pessoas) e a marcação no cadastro de projetos.
+
+**Desktop**: nenhum impacto (colunas com valor padrão; o cadastro grava só os campos dele; os modelos aparecem na
+consulta de projetos do desktop).

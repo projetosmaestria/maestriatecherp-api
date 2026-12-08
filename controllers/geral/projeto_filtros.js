@@ -34,6 +34,8 @@ const NOME = {
 	grupoCliente: () => `(SELECT TRIM(rg.NOME) FROM ${PUB()}.redes_grupos rg WHERE rg.CODIGO = projeto.LIG_ID_GRUPO_CLIENTE AND projeto.LIG_ID_GRUPO_CLIENTE > 0)`,
 	grupoProduto: () => `(SELECT TRIM(pg.NOME) FROM ${PUB()}.cad_pgru pg WHERE pg.CODIGO = projeto.LIG_ID_GRUPO_PRODUTO AND projeto.LIG_ID_GRUPO_PRODUTO > 0)`,
 	simulador: () => `(SELECT TRIM(ps.DESCRICAO) FROM ${PUB()}.projeto_simulador ps WHERE ps.ID_SIMULADOR = projeto.LIG_ID_SIMULADOR AND projeto.LIG_ID_SIMULADOR > 0)`,
+	// Modelo do qual o projeto foi criado (script_projetos_modelos.sql)
+	modeloOrigem: () => `(SELECT CONCAT(pm.ID_PROJETO, ' - ', TRIM(pm.DESCRICAO)) FROM ${PUB()}.projeto pm WHERE pm.ID_PROJETO = projeto.MODELO_ORIGEM_ID AND projeto.MODELO_ORIGEM_ID > 0)`,
 };
 
 // Listas do projeto (sem repetir: o desktop gravava repetido)
@@ -143,6 +145,7 @@ function campos(f = '') {
 		grupo_produto: { rotulo: 'Grupo de produtos', grupo: 'Outras informações', tipo: 'texto', sql: NOME.grupoProduto(), semValor: '(projeto.LIG_ID_GRUPO_PRODUTO = 0)' },
 		simulador: { rotulo: 'Simulador', grupo: 'Outras informações', tipo: 'texto', sql: NOME.simulador(), semValor: '(projeto.LIG_ID_SIMULADOR = 0)' },
 		data_aprovacao: { rotulo: 'Data de aprovação/assinatura', grupo: 'Outras informações', tipo: 'data', sql: data('projeto.DATA_APROVACAO') },
+		modelo_origem: { rotulo: 'Criado a partir do modelo', grupo: 'Outras informações', tipo: 'texto', sql: NOME.modeloOrigem(), semValor: '(COALESCE(projeto.MODELO_ORIGEM_ID, 0) = 0)', modelo: true, ajuda: 'Nome ou código do modelo de projeto usado em "Novo projeto a partir do modelo". Vazio: criado do zero.' },
 
 		// Movimento (só das empresas liberadas para o usuário)
 		lancamentos: { rotulo: 'Lançamentos (contas a pagar e a receber)', grupo: 'Movimento', tipo: 'numero', sql: `(${MOV.pagar(f)} + ${MOV.receber(f)})`, ajuda: 'Quantidade de contas a pagar e a receber deste projeto, nas empresas liberadas para você.' },
@@ -190,6 +193,7 @@ function colunas(f = '') {
 		grupo_produto: { rotulo: 'Grupo de produtos', grupo: 'Outras informações', tipo: 'texto', sql: NOME.grupoProduto() },
 		simulador: { rotulo: 'Simulador', grupo: 'Outras informações', tipo: 'texto', sql: NOME.simulador() },
 		data_aprovacao: { rotulo: 'Aprovação/assinatura', grupo: 'Outras informações', tipo: 'data', sql: data('projeto.DATA_APROVACAO') },
+		modelo_origem: { rotulo: 'Modelo de origem', grupo: 'Outras informações', tipo: 'texto', sql: NOME.modeloOrigem(), modelo: true },
 		inicio_estimado: { rotulo: 'Início estimado', grupo: 'Prazos', tipo: 'data', padrao: true, dado: 'data_inicio_estimado', ordem: 'data_inicio_estimado' },
 		fim_estimado: { rotulo: 'Fim estimado', grupo: 'Prazos', tipo: 'data', padrao: true, dado: 'data_fim_estimado', ordem: 'data_fim_estimado' },
 		inicio_real: { rotulo: 'Início real', grupo: 'Prazos', tipo: 'data', dado: 'data_inicio_real', ordem: 'data_inicio_real' },
@@ -245,9 +249,48 @@ async function temDatasImplantacao() {
 	}
 	return cache.existe;
 }
-const semImplantacao = (catalogo) => Object.fromEntries(Object.entries(catalogo).filter(([, c]) => !c.implantacao));
-const camposDisponiveis = async (f = '') => ((await temDatasImplantacao()) ? campos(f) : semImplantacao(campos(f)));
-const colunasDisponiveis = async (f = '') => ((await temDatasImplantacao()) ? colunas(f) : semImplantacao(colunas(f)));
+
+// Modelos de projeto (script_projetos_modelos.sql: projeto.MODELO e MODELO_ORIGEM_ID), conferidos como as colunas da
+// implantação. Sem as colunas, os modelos ficam indisponíveis e as telas funcionam como antes.
+const cacheModelo = bancoEmpresa.porEmpresa(() => ({ existe: false, em: 0 }));
+async function temModelo() {
+	const cache = cacheModelo();
+	if (cache.em && Date.now() - cache.em < 300000) return cache.existe;
+	try {
+		const linhas = await dbPublico.query(`SHOW COLUMNS FROM ${PUB()}.projeto LIKE 'MODELO_ORIGEM_ID'`, { type: QueryTypes.SELECT });
+		cache.existe = linhas.length > 0;
+		cache.em = Date.now();
+	} catch (erro) {
+		console.error('[Projeto] Falha ao conferir as colunas dos modelos de projeto:', erro && erro.message);
+		return false;
+	}
+	return cache.existe;
+}
+
+/**
+ * Condição dos modelos sobre o apelido de publico.projeto: valor 'S' = só os modelos, 'todos' = sem condição e o
+ * padrão (vazio ou 'N') = só os projetos comuns (os modelos ficam fora das listagens e buscas normais). null = sem
+ * condição (inclusive na base sem as colunas, onde 'S' não traz nada).
+ */
+async function condicaoModelo(apelido = 'projeto', valor = '') {
+	const v = String(valor || '').trim().toUpperCase();
+	if (v === 'TODOS') return null;
+	if (!(await temModelo())) return v === 'S' ? '1 = 0' : null;
+	return v === 'S' ? `${apelido}.MODELO = 'S'` : `${apelido}.MODELO = 'N'`;
+}
+
+/** Tira os registros de projetos-modelo de uma listagem que guarda o código do projeto (tarefas, atividades...). */
+async function semModelosEm(coluna) {
+	if (!(await temModelo())) return null;
+	return `${coluna} NOT IN (SELECT pm.ID_PROJETO FROM ${PUB()}.projeto pm WHERE pm.MODELO = 'S')`;
+}
+
+async function filtrarCatalogo(catalogo) {
+	const [implantacao, modelo] = await Promise.all([temDatasImplantacao(), temModelo()]);
+	return Object.fromEntries(Object.entries(catalogo).filter(([, c]) => (implantacao || !c.implantacao) && (modelo || !c.modelo)));
+}
+const camposDisponiveis = async (f = '') => filtrarCatalogo(campos(f));
+const colunasDisponiveis = async (f = '') => filtrarCatalogo(colunas(f));
 
 /**
  * Campos e colunas que o usuário pode usar: o código no ProJuris só com a integração ligada (utils/projuris_campo.js) e
@@ -281,4 +324,4 @@ async function catalogo(req, res) {
 	}
 }
 
-module.exports = { campos, colunas, camposDisponiveis, colunasDisponiveis, temDatasImplantacao, permitido, catalogo, NOME, opcoesStatus };
+module.exports = { campos, colunas, camposDisponiveis, colunasDisponiveis, temDatasImplantacao, temModelo, condicaoModelo, semModelosEm, permitido, catalogo, NOME, opcoesStatus };

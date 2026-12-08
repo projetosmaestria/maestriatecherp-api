@@ -97,6 +97,20 @@ describe('listagem', () => {
 		expect(T.ordemPedida(JSON.stringify([{ campo: 'interessados', ordem: 'asc' }]), ['interessados'])).toBe('`col_interessados` ASC, estrutura ASC');
 		expect(T.ordemPedida('{"campo":"DROP TABLE"}', [])).toBe('estrutura ASC');
 		expect(T.ordemPedida('não é json', [])).toBe('estrutura ASC');
+		// Quadro e calendário: prazo e depois a prioridade mais alta
+		expect(T.ordemPedida(JSON.stringify([{ campo: 'prazo_prioridade', ordem: 'asc' }]), [])).toBe("COALESCE(t.FIM_PREVISTO, '9999-12-31') ASC, t.PRIORIDADE DESC, t.ID ASC");
+	});
+
+	test('visões quadro e calendário', () => {
+		const q = T.condicoes({ visao: 'quadro' }, 5);
+		expect(q.where.join(' ')).toContain('INTERVAL 30 DAY');
+		const cal = T.condicoes({ periodo_inicio: '2026-12-01', periodo_fim: '2026-12-31' }, 5);
+		expect(cal.where).toEqual(expect.arrayContaining(['t.FIM_PREVISTO IS NOT NULL', 't.FIM_PREVISTO >= :periodo_inicio', 'COALESCE(t.INICIO_PREVISTO, t.FIM_PREVISTO) <= :periodo_fim']));
+		expect(cal.repl).toMatchObject({ periodo_inicio: '2026-12-01', periodo_fim: '2026-12-31' });
+		// Data inválida não entra (nada de texto da tela no SQL)
+		const invalido = T.condicoes({ periodo_inicio: "2026-12-01' OR 1=1", periodo_fim: 'ontem' }, 5);
+		expect(invalido.repl.periodo_fim).toBeUndefined();
+		expect(invalido.where.join(' ')).not.toContain('OR 1=1');
 	});
 });
 

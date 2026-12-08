@@ -290,7 +290,9 @@ module.exports.excluirLinhaBase = async function (req, res) {
 
 /**
  * GET /projeto_cronograma/:projeto/equipe?inicio&fim — uma linha por pessoa do projeto (responsáveis e auxiliares das
- * tarefas), com capacidade, carga de todos os projetos e carga deste projeto por dia.
+ * tarefas), com capacidade, carga de todos os projetos e carga deste projeto por dia. Carga = horas que faltam
+ * (previstas − apontadas) de hoje até o prazo (utils/capacidade_equipe.js; etapa 5, decisão 12): dias passados ficam
+ * sem carga e as tarefas atrasadas caem em hoje. Cada tarefa da pessoa traz faltam (horas).
  */
 module.exports.equipe = async function (req, res) {
 	try {
@@ -316,13 +318,22 @@ module.exports.equipe = async function (req, res) {
 			for (const a of t.auxiliares) pessoas.get(a.codigo).tarefas.push({ id: t.id, papel: 'A', horas: a.horas_alocadas });
 		}
 		const ids = [...pessoas.keys()];
-		const [cap, carga] = await Promise.all([capacidadeEquipe.capacidade(ids, inicio, fim), capacidadeEquipe.carga(ids, inicio, fim)]);
+		const [cap, detalhada] = await Promise.all([capacidadeEquipe.capacidade(ids, inicio, fim), capacidadeEquipe.cargaDetalhada(ids, inicio, fim)]);
+		const carga = detalhada.dias;
+		// Horas que faltam de cada pessoa em cada tarefa (previstas − apontadas; etapa 5, decisão 12)
+		for (const p of pessoas.values()) {
+			for (const x of p.tarefas) {
+				const parte = detalhada.partes.find((y) => y.colaborador === p.codigo && y.tarefa === Number(x.id));
+				x.faltam = parte ? Math.round((parte.faltam / 60) * 100) / 100 : 0;
+				x.atrasada = parte ? parte.atrasada : false;
+			}
+		}
 		const lista = [...pessoas.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')).map((p) => {
 			const dias = [];
 			for (const data of cronograma.dias(inicio, fim)) {
 				const c = (cap.get(p.codigo) || new Map()).get(data) || { minutos: 0, jornada: 0, motivo: '' };
 				const g = (carga.get(p.codigo) || new Map()).get(data) || { minutos: 0, tarefas: [] };
-				const doProjeto = g.tarefas.filter((x) => x.projeto_id === Number(projeto.id)).reduce((s, x) => s + x.minutos, 0);
+				const doProjeto = Math.round(g.tarefas.filter((x) => x.projeto_id === Number(projeto.id)).reduce((s, x) => s + x.minutos, 0));
 				dias.push({ data, capacidade: c.minutos, jornada: c.jornada, motivo: c.motivo, carga: g.minutos, carga_projeto: doProjeto, outros_projetos: [...new Set(g.tarefas.filter((x) => x.projeto_id !== Number(projeto.id)).map((x) => x.projeto_id))].length });
 			}
 			return { ...p, dias };

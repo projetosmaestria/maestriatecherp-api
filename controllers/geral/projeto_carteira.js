@@ -116,6 +116,9 @@ async function filtroCarteira(req, q) {
 		if (!(await filiais.liberada(req, empresa))) return { naoLiberada: true };
 		aplicados.empresa = empresa;
 	}
+	// Modelos de projeto ficam fora da carteira e do Resumo dos projetos
+	const semModelos = await filtrosProjeto.condicaoModelo('projeto');
+	if (semModelos) conds.push(semModelos);
 	const ativo = q.ativo === undefined || q.ativo === '' ? 'S' : String(q.ativo);
 	if (ativo === 'S' || ativo === 'N') conds.push(`IF(projeto.ATIVO = 'N', 'N', 'S') = '${ativo}'`);
 	aplicados.ativo = ['S', 'N'].includes(ativo) ? ativo : 'todos';
