@@ -666,6 +666,11 @@ const TELAS = {
 	},
 	// Financeiro > Pagamentos > Solicitação de viagem
 	solicitacoes_viagem: () => ({ colunas: require('../../services/financeiro/solicitacao_viagem/catalogo').colunas(), permitido: async () => () => true }),
+	// Financeiro > Gestão de pessoal > Sistemas de folha
+	sistemas_folha: () => {
+		const f = require('../financeiro/sistema_folha_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Financeiro > Cadastros > Índice financeiro
 	indices_financeiros: () => {
 		const f = require('../financeiro/indice_financeiro_filtros');
