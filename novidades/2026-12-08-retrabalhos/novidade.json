@@ -1,0 +1,9 @@
+{
+  "titulo": "Retrabalhos: registro, custos e análise",
+  "descricao": "Agora os problemas que voltam depois da entrega ficam registrados no SAX Web: pedido ou OP, cliente, dealer, classificação, descrição, fotos e a situação (aberto, em produção, enviado, resolvido). Gere a OP de retrabalho pelo próprio registro e o custo sai sozinho: material do empenho, horas apontadas vezes o custo da hora e outros custos (frete, viagem). A Análise mostra o Pareto por classificação, os dealers, clientes e produtos com mais retrabalhos e a evolução mês a mês, por quantidade ou por custo. Dá para importar a planilha antiga e registrar pelo aplicativo, com fotos tiradas na hora.\nOnde fica: PPCP > Retrabalhos > Registros e Análise. No aplicativo: PPCP > Produção > Retrabalhos.\nCusto da hora: Empresas > Parâmetros da empresa > Regras das telas.\nPermissão: 1048 - Retrabalhos (Aba PPCP > Produção).",
+  "modulo": 9,
+  "data_inicio": "2026-12-08",
+  "data_fim": "2027-01-07",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-retrabalhos/",
+  "imagens": ["1.jpg", "2.jpg", "3.jpg"]
+}
