@@ -81,7 +81,13 @@ const codigoDe = (v) => Number(helper.verificarDecodificarPk(v)) || 0;
 module.exports.logo = async function (req, res) {
 	try {
 		const codigo = codigoDe(req.params.id);
-		const linhas = await consultar('SELECT LOGOMARCA, LOGONFE FROM empresas WHERE FILIAL = :codigo LIMIT 1', { codigo });
+		const linhas = await consultar('SELECT LOGOMARCA, LOGONFE FROM empresas WHERE FILIAL = :codigo LIMIT 1', { codigo })
+			.catch((erro) => {
+				if (erro && erro.parent && erro.parent.errno === 1054) {
+					return consultar('SELECT LOGOMARCA FROM empresas WHERE FILIAL = :codigo LIMIT 1', { codigo });
+				}
+				throw erro;
+			});
 		const linha = linhas[0];
 		const tipo = String(req.query.tipo || '').toLowerCase();
 		const candidatas = !linha ? [] : tipo === 'logomarca' ? [linha.LOGOMARCA] : tipo === 'logonfe' ? [linha.LOGONFE] : [linha.LOGOMARCA, linha.LOGONFE];
