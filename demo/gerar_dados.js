@@ -34,6 +34,7 @@ const ETAPAS = [
   ['Clientes: vendedores, redes e tabelas para as alterações dinâmicas', require('./dados/clientes_alteracao')],
   ['Fornecedores, produtos e veículos: crédito, produtos vinculados, ordens de serviço e observações', require('./dados/cadastros_acoes')],
   ['Contas a pagar: rateio, históricos e agrupamento', require('./dados/pagar_acoes')],
+  ['Contas a pagar: títulos perdidos', require('./dados/pagar_perdidos')],
   ['Contas a receber: títulos manuais, cobrança, agrupamento, rateio e acesso restrito (Juliana)', require('./dados/receber_acoes')],
   ['Orçamentos de compra: observações, situações e status', require('./dados/compras_acoes')],
   ['Orçamentos de compra para a impressão: 36 itens com código no fornecedor, frete CIF e transportadora; um da empresa 2', require('./dados/compras_impressao')],
