@@ -246,6 +246,30 @@ describe('NF-e', () => {
 		expect(p.montarCorpo(d).corpo.cobranca.duplicatas.map((x) => x.numero)).toEqual(['001', '002']);
 	});
 
+	describe('cobrança só em pagamento a prazo (cStat 853), como o desktop (NFe.pas, VISTA_PRAZO e pagamentoAVista)', () => {
+		const nf = (extra) => ({ ...normal().nf, GERA_FINANCEIRO_TRANSACAO: 'S', ...extra });
+		test('prazo médio da nota 0 (à vista) não leva duplicatas, mesmo com título em boleto', () => {
+			expect(p.montarCorpo(normal({ nf: nf({ PRAZO_MEDIO: '0.00' }) })).corpo.cobranca).toBeUndefined();
+		});
+		test('prazo médio maior que 0 leva as duplicatas', () => {
+			expect(p.montarCorpo(normal({ nf: nf({ PRAZO_MEDIO: '30.00' }) })).corpo.cobranca.duplicatas).toHaveLength(1);
+		});
+		test('um único título em dinheiro ou PIX é à vista mesmo com prazo médio maior que 0', () => {
+			for (const tipo of ['01', '17', '20', '<']) {
+				const d = normal({ nf: nf({ PRAZO_MEDIO: '30.00' }), pagamentos: [{ TIPO_RECEBIMENTO: tipo, VALOR: 11, PARCELA: 1, VENCIMENTO: '2026-12-30', AGRUP_ORIGEM: 0 }] });
+				expect(p.montarCorpo(d).corpo.cobranca).toBeUndefined();
+			}
+		});
+		test('dois títulos em PIX ou dinheiro continuam a prazo', () => {
+			const t = (n) => ({ TIPO_RECEBIMENTO: '17', VALOR: 5.5, PARCELA: n, VENCIMENTO: '2026-12-30', AGRUP_ORIGEM: 0 });
+			const d = normal({ nf: nf({ PRAZO_MEDIO: '30.00' }), pagamentos: [t(1), t(2)], duplicatas: [{ VENCIMENTO: '2026-12-30', VALOR: 5.5 }, { VENCIMENTO: '2027-01-30', VALOR: 5.5 }] });
+			expect(p.montarCorpo(d).corpo.cobranca.duplicatas).toHaveLength(2);
+		});
+		test('transação que não gera financeiro não corta pelo prazo médio', () => {
+			expect(p.montarCorpo(normal({ nf: nf({ GERA_FINANCEIRO_TRANSACAO: 'N', PRAZO_MEDIO: '0.00' }) })).corpo.cobranca.duplicatas).toHaveLength(1);
+		});
+	});
+
 	test('corpo completo: natureza, finalidade, destinatário contribuinte, IPI e cobrança', () => {
 		const { corpo, totais } = p.montarCorpo(normal());
 		expect(corpo).toMatchObject({ natureza_operacao: 'VENDA DE MERCADORIA', finalidade: 1, tipo_operacao: 1, indFinal: 1, indPres: 1, empresa_cnpj: CNPJ, crt: '3' });
