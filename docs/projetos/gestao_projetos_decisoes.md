@@ -247,3 +247,30 @@ trabalho** (`project/workload`); seletor Projetos | Modelos, "Salvar como modelo
 
 **Desktop**: nenhum impacto (colunas com valor padrão; o cadastro grava só os campos dele; os modelos aparecem na
 consulta de projetos do desktop).
+
+## Etapa 6 — painel ampliado e portfólio
+
+Em andamento desde 08/12/2026 (ramo `tarefa/projetos-painel-portfolio`, depende das etapas 1 a 5). Uso real medido
+(engepad): 1.249 projetos ativos, só 211 com fim estimado e 199 deles vencidos sem fim real; só 3 com atividades — por
+isso a saúde distingue o projeto sem cronograma. Sem mudança no banco.
+
+**16 decisões da etapa** (aprovadas em 08/12/2026):
+
+| # | Decisão |
+|---|---|
+| 1 | % físico das tarefas, ponderado pelas horas previstas (sem horas, cada tarefa vale igual); sem tarefas, pelas atividades; canceladas fora |
+| 2 | % financeiro = custo realizado (pago + mão de obra apontada) ÷ custo estimado (planejamento + mão de obra prevista); custo da mão de obra só com 1046.04 |
+| 3 | Saúde: Atrasado (fim estimado vencido sem fim real, marco vencido aberto ou físico > 20 p.p. abaixo do tempo); Atenção (tarefa vencida, físico 10–20 p.p. abaixo, horas apontadas > previstas ou custo realizado > estimado); No prazo; Sem cronograma (sem fim estimado e sem tarefas); Concluído (fim real) |
+| 4 | A saúde vem sempre com o motivo em texto |
+| 5 | Limites de 10 e 20 p.p. fixos (sem parâmetro), explicados na wiki |
+| 6 | Painel: Avanço × tempo pelo % físico das tarefas; cartões Saúde, Atrasos (tarefas vencidas e marcos perdidos) e Próximo marco |
+| 7 | Burndown: horas que faltam por dia (previstas − apontadas até o dia) com a linha ideal; sem horas previstas, tarefas abertas por dia; calculado na hora |
+| 8 | Cartão Desvio da linha de base (fim do projeto e marcos × última linha de base) |
+| 9 | Previsto × realizado de horas também por tarefa principal |
+| 10 | Relatório PDF/XLSX do projeto com a seção Andamento (saúde, físico × financeiro, marcos, tarefas atrasadas, horas por pessoa) |
+| 11 | Portfólio = Resumo dos projetos com colunas e filtros novos (saúde, % físico, % financeiro, próximo marco, horas do mês, tarefas vencidas, desvio da linha de base); menu "Resumo dos projetos (portfólio)" |
+| 12 | Filtro pronto "Em acompanhamento" (ativos com tarefas ou fim estimado nos últimos 12 meses) e seletor de saúde |
+| 13 | Tela inicial: bloco "Saúde dos projetos" (contagem por saúde e os 5 mais atrasados) |
+| 14 | Saúde e percentuais para quem vê o projeto (1023.01); nomes de tarefas e marcos só para quem vê as tarefas do projeto |
+| 15 | Indicadores numa consulta agregada, só quando as colunas forem pedidas |
+| 16 | Celular: gráficos empilhados, burndown com rolagem no cartão, grid responsiva |

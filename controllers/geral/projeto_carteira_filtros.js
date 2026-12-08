@@ -3,6 +3,7 @@ const bancoEmpresa = require('../../utils/banco_empresa');
 const { catalogoPublico } = require('../../utils/filtro_avancado');
 const filtrosProjeto = require('./projeto_filtros');
 const { CUSTO_ESTIMADO_SQL } = require('./projeto_resumo');
+const saude = require('../../utils/projeto_saude');
 
 /*
  * Colunas da grid e campos do filtro avançado de Projetos > Resumo dos projetos (GET /projeto/resumo_projetos,
@@ -16,6 +17,13 @@ const { CUSTO_ESTIMADO_SQL } = require('./projeto_resumo');
  *
  * Permissões dos blocos: pagar 115.01; receber 102.01; vendas 017.03 ou 019.03; ops 424.01; atividades 1033.01;
  * saldo (recebido − pago) exige pagar e receber.
+ *
+ * Indicadores do portfólio (gestão de projetos, etapa 6, decisões 11, 12 e 15): saúde, motivo, % físico, % financeiro,
+ * próximo marco, horas do mês, tarefas e marcos vencidos e desvio da linha de base, de utils/projeto_saude.js (a
+ * mesma fonte do Painel do projeto e da tela inicial). Ficam em INDICADORES (`indicador: true`): a listagem só junta as
+ * tabelas derivadas (sdt, sda, sdv, sdp, sdb) e só calcula a coluna quando ela é pedida em `colunas`, ordenada, usada
+ * no filtro `saude` ou no filtro avançado. Valem para quem vê o projeto (1023.01); o título do próximo marco só para
+ * quem vê as tarefas do projeto.
  */
 
 const PUB = () => bancoEmpresa.banco('publico');
@@ -110,12 +118,35 @@ function colunas() {
 		atividades_total: c('Atividades', 'Atividades', 'numero', 'atividades_total', { bloco: 'atividades' }),
 		atividades_vencidas: c('Atividades vencidas', 'Atividades', 'numero', 'atividades_vencidas', { bloco: 'atividades' }),
 		ativo: c('Situação', 'Projeto', 'situacao', 'ativo'),
+		// Andamento (etapa 6): calculados só quando pedidos
+		saude: c('Saúde', 'Andamento', 'saude', 'saude_nome', { padrao: true, ordem: 'saude_ordem', indicador: true }),
+		saude_motivo: c('Motivo da saúde', 'Andamento', 'texto', 'saude_motivo', { ordem: false, indicador: true }),
+		fisico: c('% físico', 'Andamento', 'percentual', 'fisico', { padrao: true, indicador: true }),
+		financeiro: c('% financeiro (custo realizado ÷ estimado)', 'Andamento', 'percentual', 'financeiro', { indicador: true }),
+		proximo_marco: c('Próximo marco', 'Andamento', 'texto', 'proximo_marco', { ordem: false, indicador: true }),
+		proximo_marco_data: c('Data do próximo marco', 'Andamento', 'data', 'proximo_marco_data', { indicador: true }),
+		horas_mes: c('Horas apontadas no mês', 'Andamento', 'numero', 'horas_mes', { indicador: true, unidade: 'h' }),
+		tarefas_vencidas: c('Tarefas vencidas', 'Andamento', 'numero', 'tarefas_vencidas', { indicador: true }),
+		marcos_vencidos: c('Marcos vencidos', 'Andamento', 'numero', 'marcos_vencidos', { indicador: true }),
+		desvio_base: c('Desvio da linha de base (dias)', 'Andamento', 'numero', 'desvio_base', { indicador: true, unidade: 'dias' }),
 	};
 }
+
+/** Chaves das colunas de andamento (etapa 6) e a expressão de cada uma (sobre projeto + derivadas de projeto_saude). */
+function indicadores(hoje = HOJE_SQL) {
+	const e = saude.expressoes(hoje);
+	return {
+		saude: e.saude, saude_motivo: null, fisico: e.fisico, financeiro: e.financeiro, proximo_marco: null,
+		proximo_marco_data: e.proximo_marco_data, horas_mes: e.horas_mes, tarefas_vencidas: e.tarefas_vencidas,
+		marcos_vencidos: e.marcos_vencidos, desvio_base: e.desvio_base,
+	};
+}
+const INDICADORES = ['saude', 'saude_motivo', 'fisico', 'financeiro', 'proximo_marco', 'proximo_marco_data', 'horas_mes', 'tarefas_vencidas', 'marcos_vencidos', 'desvio_base'];
 
 /** Campos do filtro avançado (expressões sobre a consulta da listagem). */
 function campos(hoje = HOJE_SQL) {
 	const e = expressoes(hoje);
+	const s = saude.expressoes(hoje);
 	const d = (coluna) => `NULLIF(${coluna}, '0000-00-00')`;
 	return {
 		codigo: { rotulo: 'Código', grupo: 'Projeto', tipo: 'numero', sql: 'projeto.ID_PROJETO' },
@@ -161,11 +192,33 @@ function campos(hoje = HOJE_SQL) {
 		ops_abertas: { rotulo: 'OPs abertas', grupo: 'Produção', tipo: 'numero', sql: e.ops_abertas, bloco: 'ops' },
 		ops_atrasadas: { rotulo: 'OPs atrasadas', grupo: 'Produção', tipo: 'numero', sql: e.ops_atrasadas, bloco: 'ops' },
 		atividades_vencidas: { rotulo: 'Atividades vencidas', grupo: 'Atividades', tipo: 'numero', sql: e.atividades_vencidas, bloco: 'atividades' },
+		// Andamento (etapa 6): os que usam as derivadas de projeto_saude têm `indicador` (a listagem junta as tabelas)
+		em_acompanhamento: { rotulo: 'Em acompanhamento (ativo, com tarefas ou fim estimado nos últimos 12 meses)', grupo: 'Andamento', tipo: 'sn', sql: `IF(${s.em_acompanhamento}, 'S', 'N')` },
+		saude: { rotulo: 'Saúde', grupo: 'Andamento', tipo: 'lista', valorTexto: true, sql: s.saude, indicador: true },
+		fisico: { rotulo: '% físico', grupo: 'Andamento', tipo: 'numero', unidade: '%', sql: s.fisico, indicador: true },
+		financeiro: { rotulo: '% financeiro (custo realizado ÷ estimado)', grupo: 'Andamento', tipo: 'numero', unidade: '%', sql: s.financeiro, indicador: true },
+		proximo_marco_data: { rotulo: 'Data do próximo marco', grupo: 'Andamento', tipo: 'data', sql: 'sdt.proximo_marco', indicador: true },
+		horas_mes: { rotulo: 'Horas apontadas no mês', grupo: 'Andamento', tipo: 'numero', unidade: 'h', sql: s.horas_mes, indicador: true },
+		tarefas_vencidas: { rotulo: 'Tarefas vencidas', grupo: 'Andamento', tipo: 'numero', sql: s.tarefas_vencidas, indicador: true },
+		marcos_vencidos: { rotulo: 'Marcos vencidos', grupo: 'Andamento', tipo: 'numero', sql: s.marcos_vencidos, indicador: true },
+		desvio_base: { rotulo: 'Desvio da linha de base (dias)', grupo: 'Andamento', tipo: 'numero', unidade: 'dias', sql: s.desvio_base, indicador: true },
 	};
+}
+
+/** Campos do filtro avançado que precisam das derivadas de projeto_saude (para a listagem juntar as tabelas). */
+// (lista fixa: campos() monta SQL com o banco da empresa da requisição; o teste confere que bate com os `indicador`)
+const CAMPOS_INDICADORES = ['saude', 'fisico', 'financeiro', 'proximo_marco_data', 'horas_mes', 'tarefas_vencidas', 'marcos_vencidos', 'desvio_base'];
+/** O filtro avançado (JSON) usa algum campo de andamento? */
+function avancadoUsaIndicador(avancado) {
+	const texto = typeof avancado === 'string' ? avancado : JSON.stringify(avancado || '');
+	return CAMPOS_INDICADORES.some((k) => new RegExp(`"campo"\\s*:\\s*"${k}"`).test(texto));
 }
 
 // Filtros prontos
 const ATALHOS = [
+	{ nome: 'Em acompanhamento', definicao: { op: 'E', itens: [{ campo: 'em_acompanhamento', operador: 'sim' }] } },
+	{ nome: 'Saúde: atrasados', definicao: { op: 'E', itens: [{ campo: 'em_acompanhamento', operador: 'sim' }, { campo: 'saude', operador: 'em', valor: ['atrasado'] }] } },
+	{ nome: 'Saúde: atrasados ou em atenção', definicao: { op: 'E', itens: [{ campo: 'em_acompanhamento', operador: 'sim' }, { campo: 'saude', operador: 'em', valor: ['atrasado', 'atencao'] }] } },
 	{ nome: 'Atrasados', definicao: { op: 'E', itens: [{ campo: 'atrasado', operador: 'sim' }] } },
 	{ nome: 'Pago acima do custo estimado', definicao: { op: 'E', itens: [{ campo: 'custo_estourado', operador: 'sim' }] }, bloco: 'pagar' },
 	{ nome: 'Com pedidos a faturar', definicao: { op: 'E', itens: [{ campo: 'pedidos_nao_faturados', operador: 'maior', valor: 0 }] }, bloco: 'vendas' },
@@ -200,7 +253,7 @@ const opcoesStatus = () => filtrosProjeto.opcoesStatus();
 async function catalogo(req, res) {
 	try {
 		const liberados = await blocosLiberados(req);
-		const opcoes = { status: await opcoesStatus() };
+		const opcoes = { status: await opcoesStatus(), saude: saude.SITUACOES };
 		res.json({
 			campos: catalogoPublico(campos(), await permitido(req)).map((c) => (opcoes[c.campo] ? { ...c, opcoes: opcoes[c.campo] } : c)),
 			atalhos: ATALHOS.filter((a) => blocoLiberado(liberados, a.bloco)).map(({ nome, definicao }) => ({ nome, definicao })),
@@ -211,4 +264,7 @@ async function catalogo(req, res) {
 	}
 }
 
-module.exports = { colunas, campos, expressoes, BLOCO_DA_EXPRESSAO, ATALHOS, blocosLiberados, blocoLiberado, permitido, catalogo };
+module.exports = {
+	colunas, campos, expressoes, BLOCO_DA_EXPRESSAO, ATALHOS, blocosLiberados, blocoLiberado, permitido, catalogo,
+	indicadores, INDICADORES, CAMPOS_INDICADORES, avancadoUsaIndicador,
+};
