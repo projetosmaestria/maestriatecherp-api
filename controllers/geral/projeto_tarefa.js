@@ -151,6 +151,9 @@ const SELECT_BASE = () => `
 	${F.NOME.nivel()} nivel, ${F.AGUARDANDO()} aguardando, ${F.ATRASADA} atrasada, ${F.DIAS_ATRASO} dias_atraso,
 	${F.ESTRUTURA} estrutura`;
 
+/** Horas apontadas (só na leitura de uma tarefa e na prévia: na listagem é a coluna escolhível horas_apontadas). */
+const SELECT_HORAS = () => `, ${F.NOME.horasApontadas()} horas_apontadas`;
+
 const ORDENACOES = {
 	id: 't.ID', codigo: 't.ID', titulo: 't.TITULO', estrutura: 'estrutura', nome_projeto: 'nome_projeto', nome_atividade: 'nome_atividade',
 	nome_responsavel: 'nome_responsavel', situacao: "FIELD(t.SITUACAO, 'I', 'E', 'R', 'A', 'C', 'X')", prioridade: 't.PRIORIDADE',
@@ -236,7 +239,7 @@ const pessoaDe = (r) => (r ? { codigo: r.codigo, nome: String(r.nome || r.apelid
 
 /** Tarefa com nomes, pessoas, predecessoras, sucessoras e subtarefas. */
 async function carregar(codigo, transaction) {
-	const [linha] = await consultar(`SELECT ${SELECT_BASE()}, t.DESCRICAO descricao, t.VISIVEL_CLIENTE visivel_cliente, t.ALTERADO_POR alterado_por,
+	const [linha] = await consultar(`SELECT ${SELECT_BASE()}${SELECT_HORAS()}, t.DESCRICAO descricao, t.VISIVEL_CLIENTE visivel_cliente, t.ALTERADO_POR alterado_por,
 			${F.NOME.responsavel().replace('t.RESPONSAVEL_ID', 't.ALTERADO_POR')} nome_alterado_por, ${F.NOME.responsavel().replace('t.RESPONSAVEL_ID', 't.USUARIO_ID')} nome_criador
 		FROM ${PUB()}.projeto_tarefa t ${F.JUNCAO_ESTRUTURA()} WHERE t.ID = :codigo`, { codigo }, transaction);
 	if (!linha) return null;
@@ -1003,6 +1006,14 @@ module.exports.delete = async function (req, res) {
 		if (semDireitoEm.length) {
 			return res.status(403).json({ message: `Nenhuma tarefa foi excluída: você não pode alterar ${semDireitoEm.map(rotulo).join('; ')}. Só exclui tarefas em que é responsável, auxiliar ou quem criou, ou dos projetos de que é o responsável (ou com a liberação 1045.06).` });
 		}
+		// Horas lançadas na tarefa ou nas subtarefas impedem a exclusão (o caminho é cancelar a tarefa)
+		const comHoras = await consultar(`SELECT x.ID id, TRIM(x.TITULO) titulo, COUNT(*) qtd, ROUND(SUM(a.MINUTOS) / 60, 2) horas
+			FROM ${PUB()}.projeto_apontamento a JOIN ${PUB()}.projeto_tarefa x ON x.ID = a.TAREFA_ID LEFT JOIN ${PUB()}.projeto_tarefa m ON m.ID = x.PAI_ID
+			WHERE x.ID IN (:ids) OR x.PAI_ID IN (:ids) OR m.PAI_ID IN (:ids) GROUP BY x.ID ORDER BY x.ID LIMIT 30`, { ids: tarefas.map((t) => t.id) });
+		if (comHoras.length) {
+			const lista = comHoras.map((h) => `${h.id} - ${h.titulo}: ${h.qtd} lançamento(s) de horas (${String(h.horas).replace('.', ',')} h)`);
+			return res.status(409).json({ message: `Nenhuma tarefa foi excluída: há horas lançadas.<br>${lista.join('<br>')}<br><br>Cancele a tarefa (situação Cancelada) para mantê-la no histórico com as horas, ou exclua antes os lançamentos em Projetos > Horas > Apontamentos.`, erros: lista });
+		}
 		const maes = new Set(tarefas.map((t) => Number(t.pai_id || 0)).filter(Boolean));
 		// Arquivos em disco da linha do tempo destas tarefas e das subtarefas (até 3 níveis): apagados depois da exclusão
 		const ids = tarefas.map((t) => t.id);
@@ -1029,5 +1040,5 @@ module.exports.delete = async function (req, res) {
 module.exports._interno = {
 	montarDados, condicoes, ordemPedida, listaPessoas, direitos, papeis, PERMISSAO, LOG, ROTULOS,
 	acesso, tarefaVisivel, semPermissao, avisar, rotulo, linhaDoTempo, direitosComentario, HORAS_EDICAO,
-	PUB, consultar, executar, agora, db,
+	PUB, consultar, executar, agora, db, condicaoProjetosVisiveis, projetoVisivel,
 };

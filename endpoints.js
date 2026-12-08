@@ -48,6 +48,8 @@ module.exports = function (app) {
     app.use('/projeto', require('./routes/geral/projeto'));
     app.use('/projeto_atividade', require('./routes/geral/projeto_atividade'));
     app.use('/projeto_tarefa', require('./routes/geral/projeto_tarefa'));
+    app.use('/projeto_apontamento', require('./routes/geral/projeto_apontamento'));
+    app.use('/colaborador_custo_hora', require('./routes/geral/colaborador_custo_hora'));
     app.use('/regiao', require('./routes/geral/regiao'));
     app.use('/subregiao', require('./routes/geral/subregiao'));
     app.use('/tagliari_planilha', require('./routes/geral/tagliari_planilha'));

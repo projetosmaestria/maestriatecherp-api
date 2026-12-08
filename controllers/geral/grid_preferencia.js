@@ -570,6 +570,16 @@ const TELAS = {
 		const f = require('./projeto_tarefa_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Projetos > Horas > Apontamentos
+	projeto_apontamentos: () => {
+		const f = require('./projeto_apontamento_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Projetos > Horas > Custo/hora da equipe
+	colaborador_custo_hora: () => {
+		const f = require('./colaborador_custo_hora_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Compras > Avaliação de fornecedores
 	avaliacao_fornecedor: () => {
 		const f = require('../compra/avaliacao_fornecedor_filtros');

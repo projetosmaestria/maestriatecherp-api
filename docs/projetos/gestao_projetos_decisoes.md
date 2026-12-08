@@ -103,3 +103,61 @@ Ctrl+Enter; imagens em miniatura que abrem ampliadas com "Baixar"; a prévia da 
 comentários e arquivos e os últimos registros.
 
 **Desktop**: nenhum impacto (tabelas novas usadas só pelo SAX Web).
+
+## Etapa 3 — apontamento de horas e custo/hora da equipe
+
+Entregue em 08/12/2026 (ramo `tarefa/projetos-horas`, depende das etapas 1 e 2). Script
+`scripts_banco/script_projetos_horas.sql` (versão do desktop 4.3.8.2): `projeto_apontamento`, `projeto_cronometro`,
+`colaborador_custo_hora` e `projeto_periodo_fechado` no `publico`. Parâmetros novos em `parametros_web` (Parâmetros >
+Parâmetros do sistema, assunto Projetos): **Aprovar as horas apontadas** (S/N, padrão N) e **Máximo de horas por
+pessoa no dia** (0 = sem limite).
+
+**Permissões**: 1046 Apontamento de horas — .01 Lançar as próprias, .02 Lançar para outros, .03 Aprovar, .04 Ver custo,
+.05 Fechar/reabrir mês, .06 Relatórios (exportar); 1047 Custo e capacidade da equipe — .01 Consultar, .02 Alterar
+(custo/hora; a capacidade entra na etapa 4).
+
+**Regras** (API `controllers/geral/projeto_apontamento.js`, custo em `controllers/geral/colaborador_custo_hora.js`):
+
+- Onde: na tarefa (projeto e atividade vêm dela) ou direto no projeto, com a atividade opcional. Marco não recebe
+  horas; tarefa com subtarefas também não (lança-se na subtarefa e a mãe soma); tarefa cancelada, projeto inativo e
+  projeto de que a pessoa não participa recusam (422 com a lista dos problemas).
+- Tempo: duração (1:30, 1h30, 1,5 ou 90m) ou início e fim. Com horário, a mesma pessoa não tem lançamentos sobrepostos;
+  data futura e fim depois da hora atual são recusados; com o parâmetro de limite, a soma do dia por pessoa (todos os
+  projetos) não passa do máximo.
+- Quem lança: as próprias horas com 1046.01; para outra pessoa com 1046.02. Altera e exclui quem lançou (ou quem tem
+  1046.02) enquanto a hora não está aprovada e o mês está aberto; excluir vários é tudo ou nada (409 com os motivos).
+- Aprovação (com o parâmetro ligado; sem ele as horas já valem, e aprovar fica opcional): 1046.03 aprova, rejeita
+  (motivo obrigatório, aviso no sino com link para "minhas horas rejeitadas") ou volta para "lançado". Ninguém aprova
+  as próprias horas, exceto o supervisor. Corrigir uma hora rejeitada a devolve para "lançado".
+- Cronômetro: um por colaborador, com pausa e retomada (segundos acumulados); parar grava o lançamento (origem
+  "Cronômetro", com início e fim quando não houve pausa) e descartar apaga sem gravar. Usa a hora de São Paulo do
+  servidor da API.
+- Semana (Minhas horas): grade tarefa × dia; cada célula grava o lançamento "da semana" (origem S) daquela tarefa e
+  dia; os lançamentos com horário aparecem somados à parte. Gravar a semana é uma transação só.
+- Fechar mês (1046.05): só o mês atual ou os anteriores; com a aprovação ligada, só sem horas aguardando aprovação.
+  Fechado, nenhum lançamento do mês é incluído, alterado, aprovado ou excluído até reabrir.
+- Custo/hora (1047): valor por colaborador com início de vigência (vale até a véspera da próxima). O lançamento copia
+  o custo vigente na data; incluir, alterar ou excluir uma vigência recalcula os lançamentos afetados, menos os dos
+  meses fechados (a tela mostra antes quantas horas mudam). Sem 1046.04 a API não devolve custo em lugar nenhum (grid,
+  totais, exportação, painel): aparece o cadeado com o caminho da permissão.
+- Esforço e custo real (decisão 12): calculados dos lançamentos (sem os rejeitados), nunca gravados em `ESFOR_REAL`.
+- Tarefa com horas não é excluída (409; a chave estrangeira é RESTRICT).
+- Log de auditoria: inclusão, alteração, aprovação, rejeição e exclusão de apontamentos, fechamento e reabertura de
+  mês e as vigências de custo/hora (tabelas em Parâmetros > Log de usuário).
+- Catálogos: Apontamentos tem colunas e filtro avançado próprios (`projeto_apontamento_filtros.js`; custo só com
+  1046.04); Custo/hora idem (`colaborador_custo_hora_filtros.js`); Tarefas ganham a coluna "Horas apontadas" e os
+  filtros "Horas apontadas" e "Horas apontadas acima das previstas".
+
+**Telas** (menu Horas do módulo Projetos):
+
+- **Minhas horas** (`project/timesheet/week`): cronômetro no topo e a semana do usuário (ou de outra pessoa, com
+  1046.02), sugestões das tarefas abertas dele, "Adicionar tarefa" e "Salvar semana" com aviso de alterações não salvas.
+- **Apontamentos** (`project/timesheet`): listagem no padrão (filtros, totais dos filtros, colunas, filtro avançado,
+  exportação, seleção com Aprovar/Rejeitar/Voltar/Remover em lote), "Lançar horas", "Períodos" (fechar/reabrir mês).
+- **Custo/hora da equipe** (`project/hourly_cost`): listagem e cadastro com o histórico de vigências do colaborador.
+- **Tarefa**: seção "Horas" com apontadas × previstas, aguardando aprovação, custo (ou cadeado), os lançamentos, "Lançar
+  horas" com a tarefa escolhida e "Iniciar cronômetro".
+- **Painel do projeto**: cartões "Horas apontadas" (Andamento) e "Mão de obra" (Resultado) e a seção "Horas
+  apontadas" por pessoa e por atividade/tarefa, no período escolhido.
+
+**Desktop**: nenhum impacto (tabelas novas usadas só pelo SAX Web).
