@@ -555,6 +555,11 @@ const TELAS = {
 		const f = require('./projeto_atividade_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Projetos > Tarefas e Minhas tarefas
+	projeto_tarefas: () => {
+		const f = require('./projeto_tarefa_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Compras > Avaliação de fornecedores
 	avaliacao_fornecedor: () => {
 		const f = require('../compra/avaliacao_fornecedor_filtros');

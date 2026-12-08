@@ -471,6 +471,10 @@ const TELAS = {
 		const f = require('./projeto_atividade_filtros');
 		return { nome: 'Atividades do projeto', campos: f.campos(), permitido: f.permitido };
 	},
+	projeto_tarefas: () => {
+		const f = require('./projeto_tarefa_filtros');
+		return { nome: 'Tarefas de projeto', campos: f.campos(), permitido: f.permitido };
+	},
 	avaliacao_fornecedor: () => {
 		const f = require('../compra/avaliacao_fornecedor_filtros');
 		return { nome: 'Avaliação de fornecedores', campos: f.campos(), permitido: f.permitido };
