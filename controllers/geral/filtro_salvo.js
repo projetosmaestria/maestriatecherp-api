@@ -696,7 +696,7 @@ const TELAS = {
 	},
 	lotes_pedido: () => {
 		const c = require('../../services/vendas/lote_pedido/catalogo');
-		return { nome: 'Lotes de pedidos', campos: c.campos(), permitido: async () => () => true };
+		return { nome: 'Lotes de pedidos', campos: c.campos(), permitido: c.permitido };
 	},
 	faturamentos_impressao_lote: () => {
 		const c = require('../../services/vendas/impressao_faturamento/catalogo');
@@ -805,6 +805,10 @@ const TELAS = {
 	previsao_carregamento: () => {
 		const f = require('../ppcp/previsao_carregamento_filtros');
 		return { nome: 'Previsão de carregamento', campos: f.campos(), permitido: f.permitido };
+	},
+	retrabalhos: () => {
+		const f = require('../ppcp/retrabalho_filtros');
+		return { nome: 'Retrabalhos', campos: f.campos(), permitido: f.permitido };
 	},
 	ordens_producao: () => {
 		const f = require('../ppcp/ordens_producao_filtros');

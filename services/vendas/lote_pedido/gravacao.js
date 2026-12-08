@@ -47,11 +47,28 @@ async function definirPedidos(tr, codigo, pedidos) {
 	return { incluidos: novos, retirados: saem };
 }
 
+/**
+ * Confere a região e as sub-regiões do filtro: existem, e as sub-regiões são da região escolhida. Lança 422 com a lista.
+ * Sem as tabelas de região no banco, o filtro de região fica zerado (não há o que escolher).
+ */
+async function conferirRegiao({ regiao, subregioes }, tr) {
+	if (!regiao && !subregioes.length) return;
+	const mapa = await consulta.mapaRegioes(tr);
+	const p = [];
+	if (regiao && !mapa.regioes.has(regiao)) p.push(`Região ${regiao} não encontrada.`);
+	const faltam = subregioes.filter((c) => !mapa.subregioes.has(c));
+	if (faltam.length) p.push(`Sub-região(ões) não encontrada(s): ${faltam.join(', ')}.`);
+	const fora = regiao ? subregioes.filter((c) => mapa.subregioes.has(c) && mapa.subregioes.get(c).regiao !== regiao) : [];
+	if (fora.length) p.push(`Não são da região ${regiao}: ${fora.map((c) => `${c} - ${mapa.subregioes.get(c).nome}`).join(', ')}.`);
+	if (p.length) throw regras.erro(422, p.join(' '), p);
+}
+
 /** Grava o lote (novo sem `codigo`). Devolve { antes, depois, pedidos: { incluidos, retirados } } (para o log). */
 async function gravar(codigo, dados) {
 	const lote = regras.normalizar(dados);
 	return b.emTransacao(null, async (tr) => {
 		const e = await consulta.estrutura(tr);
+		await conferirRegiao(lote.regiao, tr);
 		const gravado = codigo ? await consulta.bruta(codigo, tr, { travar: true }) : null;
 		if (codigo && !gravado) throw regras.erro(404, `Lote ${codigo} não encontrado.`);
 		if (gravado) regras.exigir('alterar', gravado);

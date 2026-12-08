@@ -37,6 +37,23 @@ class ErroNotaSaida extends Error {
 
 const MODELOS = { 55: 'NF-e', 99: 'NFS-e', '01': 'não fiscal' };
 
+/**
+ * Item com tributos digitados não segue a regra fiscal: nem o CFOP nem o CST vêm dela. Confere o que a regra garantiria
+ * (pura, devolve a lista de problemas): CFOP preenchido e, na empresa do Simples Nacional (REGIME_TRIBUT S ou SE; vazio
+ * vale S, como o cálculo de impostos), o CSOSN de 3 dígitos com a origem (ex.: 0102) e não um CST do regime normal
+ * (ex.: 090), que a SEFAZ só recusa na transmissão.
+ */
+function conferirTributosDigitados({ rotulo, cst, cfop, regime }) {
+	const erros = [];
+	if (!tributacaoNota.cfopComPonto(cfop)) erros.push(`${rotulo}: informe o CFOP (com os tributos digitados o item não usa o CFOP da regra fiscal).`);
+	const reg = texto(regime).toUpperCase() || 'S';
+	const digitos = texto(cst).replace(/\D/g, '');
+	if ((reg === 'S' || reg === 'SE') && digitos.length === 3) {
+		erros.push(`${rotulo}: o CST ${digitos} é do regime normal e a empresa é do Simples Nacional; informe o CSOSN de 3 dígitos (ex.: 102, 101, 500, 900).`);
+	}
+	return erros;
+}
+
 /** Movimenta estoque? (ENT_SAI e MOV_ESTOQUE da transação pelo tipo do produto, como nota_nucleo.gravarItem) */
 function movimenta(tr, produto) {
 	if (!tr || !produto) return false;
@@ -138,6 +155,7 @@ async function conferir(n, { req, transaction = null, hoje }) {
 		if (p.tributos && !complementar && !sn(tr && tr.TRANSF_IMPOSTOS)) exigir(PERMISSOES.tributos, 'alterar os tributos dos itens da nota');
 		const digitado = p.tributos ? tributacaoNota.colunasDigitadas(p.tributos, rot) : { colunas: null, erros: [] };
 		erros.push(...digitado.erros);
+		if (digitado.colunas) erros.push(...conferirTributosDigitados({ rotulo, cst: digitado.colunas.CST, cfop: p.cfop, regime: empresa && empresa.REGIME_TRIBUT }));
 		if (complementar && !digitado.colunas && !(bruto > 0)) erros.push(`${rotulo}: na complementar, informe o valor ou os impostos a complementar.`);
 		produtos.push({
 			...p, cad, rotulo, bruto, movimenta: !complementar && movimenta(tr, cad), tributosDigitados: digitado.colunas,
@@ -429,4 +447,4 @@ async function conferir(n, { req, transaction = null, hoje }) {
 	};
 }
 
-module.exports = { conferir, ErroNotaSaida, movimenta, pode, MODELOS };
+module.exports = { conferir, ErroNotaSaida, movimenta, pode, MODELOS, conferirTributosDigitados };

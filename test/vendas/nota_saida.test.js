@@ -313,10 +313,10 @@ describe('gravação', () => {
 	test('complementar: referenciada obrigatória, impostos digitados sem 033.19 e sem estoque', async () => {
 		Object.assign(mock.tr, { TIPO: 'L', GERA_FINANCEIRO: 'N' });
 		mock.negadas.add('033.19');
-		let e = await erroDe(corpo({ produtos: [{ produto: 50, quantidade: 0, valor_unitario: 0, tributos: { cst: '000', aliquota_icms: 18 } }] }));
+		let e = await erroDe(corpo({ produtos: [{ produto: 50, quantidade: 0, valor_unitario: 0, cfop: '5.949', tributos: { cst: '0900', aliquota_icms: 18 } }] }));
 		expect(e.erros.join(' ')).toMatch(/nota referenciada/);
 		mock.notas = new Map([[900, { CODIGO: 900, FILIAL: 1, NUMERO_NF: 10, SERIE_NOME: 'NF', CANCELADA: 'N' }]]);
-		await notaSaida.gravar(corpo({ referenciadas: [900], produtos: [{ produto: 50, quantidade: 0, valor_unitario: 0, tributos: { cst: '000', aliquota_icms: 18 } }] }), { req });
+		await notaSaida.gravar(corpo({ referenciadas: [900], produtos: [{ produto: 50, quantidade: 0, valor_unitario: 0, cfop: '5.949', tributos: { cst: '0900', aliquota_icms: 18 } }] }), { req });
 		const chamada = nucleo.gravarItem.mock.calls[0][0];
 		expect(chamada.transacao.mov_estoque).toBe('NNNNNNNNNN');
 		expect(chamada.item.tributosDigitados).toBeTruthy();
@@ -335,6 +335,42 @@ describe('prévia', () => {
 		expect(r.permissoes_faltando[0].codigo).toBe('031.07');
 		expect(r.pode_gravar).toBe(false);
 		expect(require('../../models/financeiro/faturamentos').create).not.toHaveBeenCalled();
+	});
+});
+
+describe('tributos digitados (item que não segue a regra fiscal)', () => {
+	const item = (tributos, extra = {}) => corpo({ produtos: [{ produto: 50, quantidade: 1, valor_unitario: 10, tributos, ...extra }] });
+	const errosDe = async (c) => (await notaSaida.previa(c, { req })).erros.join(' | ');
+
+	test('Simples com CST do regime normal (090) e sem CFOP: recusa os dois', async () => {
+		mock.empresa.REGIME_TRIBUT = 'S';
+		const e = await errosDe(item({ cst: '090' }));
+		expect(e).toMatch(/informe o CFOP/);
+		expect(e).toMatch(/CST 090 é do regime normal.*CSOSN de 3 dígitos/);
+		expect((await notaSaida.previa(item({ cst: '090' }), { req })).pode_gravar).toBe(false);
+	});
+	test('Simples com CSOSN (origem + 3 dígitos) e CFOP: sem erro de tributos', async () => {
+		mock.empresa.REGIME_TRIBUT = 'S';
+		const e = await errosDe(item({ cst: '0102' }, { cfop: '5.102' }));
+		expect(e).not.toMatch(/CFOP|regime normal/);
+	});
+	test('empresa sem regime informado vale como Simples (como o cálculo de impostos)', async () => {
+		delete mock.empresa.REGIME_TRIBUT;
+		expect(await errosDe(item({ cst: '000' }, { cfop: '5.102' }))).toMatch(/CST 000 é do regime normal/);
+	});
+	test('regime normal aceita CST de 2 dígitos com a origem', async () => {
+		mock.empresa.REGIME_TRIBUT = 'N';
+		expect(await errosDe(item({ cst: '000', aliquota_icms: 18 }, { cfop: '5.102' }))).not.toMatch(/CFOP|regime normal/);
+	});
+	test('item pela regra fiscal (sem tributos) não é conferido por esta regra', async () => {
+		mock.empresa.REGIME_TRIBUT = 'S';
+		expect(await errosDe(corpo())).not.toMatch(/regime normal|informe o CFOP/);
+	});
+	test('conferirTributosDigitados (pura)', () => {
+		const { conferirTributosDigitados } = require('../../services/vendas/nota_saida/conferencia');
+		expect(conferirTributosDigitados({ rotulo: 'Item 1', cst: '0900', cfop: '5102', regime: 'SE' })).toEqual([]);
+		expect(conferirTributosDigitados({ rotulo: 'Item 1', cst: '090', cfop: '', regime: 'S' })).toHaveLength(2);
+		expect(conferirTributosDigitados({ rotulo: 'Item 1', cst: '090', cfop: '5.102', regime: 'N' })).toEqual([]);
 	});
 });
 

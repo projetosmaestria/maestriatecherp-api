@@ -1,0 +1,9 @@
+{
+  "titulo": "Formar lote por região e sub-regiões",
+  "descricao": "Na tela de formar lote de pedidos, escolha a região e marque as sub-regiões dela que entram no lote (nenhuma marcada = todas as da região). A lista de pedidos agora mostra a região e a sub-região do cliente e pode ser agrupada por região > sub-região, com uma caixa para marcar todos os pedidos do grupo e a quantidade, o peso e o total de cada grupo. O lote guarda as sub-regiões usadas, e a listagem dos lotes ganhou as colunas Regiões, Sub-regiões e Formado com (região) e esses campos no filtro avançado.\nOnde fica: Venda e Faturamento > Vendas > Formar lote > Novo lote.\nPermissão: 331.02 (novo) e 331.03 (alterar).",
+  "modulo": 1,
+  "data_inicio": "2026-12-08",
+  "data_fim": "2027-01-07",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-formar-lote/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

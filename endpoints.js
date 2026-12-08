@@ -127,6 +127,7 @@ module.exports = function (app) {
     app.use('/credito_cliente', require('./routes/financeiro/credito_cliente'));
     app.use('/cotacao_sucata', require('./routes/financeiro/cotacao_sucata'));
     app.use('/despesa_viagem', require('./routes/financeiro/despesa_viagem'));
+    app.use('/solicitacao_viagem', require('./routes/financeiro/solicitacao_viagem'));
     app.use('/indice_financeiro', require('./routes/financeiro/indice_financeiro'));
     app.use('/feriado', require('./routes/financeiro/feriado'));
     app.use('/cartao_bandeira', require('./routes/financeiro/cartao_bandeira'));
@@ -361,6 +362,8 @@ module.exports = function (app) {
     app.use('/itemoperacao', require('./routes/ppcp/itemoperacao.js'));
     app.use('/ordens_producao', require('./routes/ppcp/ordens_producao.js'));
     app.use('/previsao_carregamento', require('./routes/ppcp/previsao_carregamento.js'));
+    app.use('/retrabalho_classificacao', require('./routes/ppcp/retrabalho_classificacao.js'));
+    app.use('/retrabalho', require('./routes/ppcp/retrabalho.js'));
     app.use('/motivo_perda', require('./routes/ppcp/motivo_perda.js'));
     // PPCP > Cadastros auxiliares (controllers/ppcp/cadastros)
     // Impressora da célula do usuário (antes de /celula_trabalho/:id)

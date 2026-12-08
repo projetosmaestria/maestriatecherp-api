@@ -18,6 +18,27 @@ const erro = (status, mensagem, detalhes) => new b.ErroBaixa(status, mensagem, d
 const texto = (v) => String(v ?? '').trim();
 const inteiro = (v) => (/^\d+$/.test(String(v ?? '').trim()) ? Number(v) : 0);
 const data = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(texto(v)) ? texto(v) : '');
+const MAX_SUBREGIOES = 150; // FILTRO_SUBREGIOES é VARCHAR(1000)
+
+/**
+ * Região e sub-regiões escolhidas para formar o lote: { regiao, subregioes: [códigos] }. Aceita também o formato
+ * antigo da tela (tipo_regiao 'R' | 'S' + um código em regiao).
+ */
+function regiaoDe(f = {}) {
+	const lista = (Array.isArray(f.subregioes) ? f.subregioes : texto(f.subregioes).split(','))
+		.map(inteiro).filter((n) => n > 0);
+	if (f.tipo_regiao === 'S' && inteiro(f.regiao)) return { regiao: 0, subregioes: [inteiro(f.regiao)] };
+	return { regiao: inteiro(f.regiao), subregioes: [...new Set(lista)].slice(0, MAX_SUBREGIOES) };
+}
+
+/**
+ * Colunas do filtro de região como o desktop entende (um código só: FILTRO_SUBREGIAO quando é uma sub-região, senão
+ * FILTRO_REGIAO) mais a lista completa em FILTRO_SUBREGIOES (script_lote_pedido_subregioes.sql).
+ */
+function colunasRegiao({ regiao, subregioes }) {
+	const uma = subregioes.length === 1;
+	return { FILTRO_REGIAO: uma ? 0 : regiao, FILTRO_SUBREGIAO: uma ? subregioes[0] : 0, FILTRO_SUBREGIOES: subregioes.length ? subregioes.join(',') : null };
+}
 
 /** Situação do lote permite a ação? (tabelas.ACOES) */
 const permite = (acao, situacao) => (t.ACOES[acao] || []).includes(situacao);
@@ -57,7 +78,7 @@ function normalizar(d) {
 		TIPO_VEIC: texto(veiculo.tipo), MARCA_VEIC: texto(veiculo.marca), MODELO_VEIC: texto(veiculo.modelo), PLACA_VEIC: placa(veiculo.placa),
 		// Os filtros usados para formar o lote ficam gravados (o desktop os traz de volta ao alterar)
 		FILTRO_VENDEDOR: inteiro(filtros.vendedor), FILTRO_SETOR: inteiro(filtros.setor),
-		FILTRO_REGIAO: filtros.tipo_regiao === 'S' ? 0 : inteiro(filtros.regiao), FILTRO_SUBREGIAO: filtros.tipo_regiao === 'S' ? inteiro(filtros.regiao) : 0,
+		...colunasRegiao(regiaoDe(filtros)),
 		FILTRO_ORCAPED: filtros.documentos === 'O' ? 'O' : 'P',
 	};
 	if (!colunas.DESCRICAO) p.push('Informe a descrição do lote.');
@@ -70,7 +91,7 @@ function normalizar(d) {
 		pedidos = [...new Set(d.pedidos.slice(0, MAX_PEDIDOS).map(inteiro).filter((n) => n > 0))];
 	}
 	if (p.length) throw erro(422, p.join(' '), [...new Set(p)]);
-	return { colunas, pedidos };
+	return { colunas, pedidos, regiao: regiaoDe(filtros) };
 }
 
 /**
@@ -84,7 +105,7 @@ function filtrosPedidos(q = {}) {
 	return {
 		documentos: q.documentos === 'O' ? 'O' : 'P',
 		cadastro_de: data(q.cadastro_de), cadastro_ate: data(q.cadastro_ate), faturamento_de: data(q.faturamento_de), faturamento_ate: data(q.faturamento_ate),
-		vendedor: inteiro(q.vendedor), setor: inteiro(q.setor), tipo_regiao: q.tipo_regiao === 'S' ? 'S' : 'R', regiao: inteiro(q.regiao),
+		vendedor: inteiro(q.vendedor), setor: inteiro(q.setor), ...regiaoDe(q),
 		uf: /^[A-Z]{2}$/.test(uf) ? uf : '', situacoes, pronta_entrega: q.pronta_entrega === 'S' || q.pronta_entrega === true,
 		destacados: q.destacados === 'S' || q.destacados === true, texto: texto(q.texto).slice(0, 100), lote: inteiro(q.lote),
 	};
@@ -113,4 +134,4 @@ function confirmacoes(lista) {
 	return saida;
 }
 
-module.exports = { TAMANHOS, MAX_PEDIDOS, erro, inteiro, texto, permite, exigir, placa, normalizar, filtrosPedidos, confirmacoes };
+module.exports = { TAMANHOS, MAX_PEDIDOS, MAX_SUBREGIOES, erro, inteiro, texto, permite, exigir, placa, normalizar, regiaoDe, colunasRegiao, filtrosPedidos, confirmacoes };

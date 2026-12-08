@@ -654,6 +654,8 @@ const TELAS = {
 		const f = require('../financeiro/despesa_viagem_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Financeiro > Pagamentos > Solicitação de viagem
+	solicitacoes_viagem: () => ({ colunas: require('../../services/financeiro/solicitacao_viagem/catalogo').colunas(), permitido: async () => () => true }),
 	// Financeiro > Cadastros > Índice financeiro
 	indices_financeiros: () => {
 		const f = require('../financeiro/indice_financeiro_filtros');
@@ -842,7 +844,7 @@ const TELAS = {
 	// Vendas > Formar lote
 	lotes_pedido: () => {
 		const c = require('../../services/vendas/lote_pedido/catalogo');
-		return { colunas: c.colunas(), permitido: async () => () => true };
+		return { colunas: c.colunas(), permitido: c.permitido };
 	},
 	// Vendas > Impressão em lote (faturamentos)
 	faturamentos_impressao_lote: () => {
@@ -1021,6 +1023,11 @@ const TELAS = {
 	// PPCP > Previsão de carregamento (colunas da grid de itens de cada pedido)
 	previsao_carregamento: () => {
 		const f = require('../ppcp/previsao_carregamento_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// PPCP > Retrabalhos
+	retrabalhos: () => {
+		const f = require('../ppcp/retrabalho_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	ordens_producao: () => {

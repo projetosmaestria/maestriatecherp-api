@@ -837,6 +837,13 @@ const ASSUNTOS = {
 		},
 	},
 	ppcp_apontamento: { rotulo: 'PPCP: operações e apontamentos', icone: 'fa-stopwatch', sistema: PPCP_APONTAMENTO_SISTEMA },
+	// PPCP > Retrabalhos (docs/retrabalhos/decisoes.md; só do SAX Web, em empresa_parametros)
+	retrabalhos: {
+		rotulo: 'PPCP: retrabalhos', icone: 'fa-redo',
+		empresa: {
+			retrabalho_custo_hora: { tipo: 'moeda', min: 0, max: 99999.99, padrao: 0, tabela: 'empresa_parametros', rotulo: 'Custo da hora de retrabalho (R$)', ajuda: 'Valor de uma hora de mão de obra usado nos custos dos retrabalhos (PPCP > Retrabalhos): as horas apontadas na OP de retrabalho são multiplicadas por este valor e somadas ao material do empenho da OP e aos outros custos digitados (frete, viagem). Vale a empresa do retrabalho (a do pedido ou da OP). Com zero, o retrabalho mostra as horas sem custo de mão de obra. Mudar o valor muda o custo de todos os retrabalhos da empresa, inclusive os antigos (o custo é calculado na hora). (Só no SAX Web e no aplicativo.)' },
+		},
+	},
 	estoque: { rotulo: 'Estoque', icone: 'fa-boxes', empresa: ESTOQUE_EMPRESA },
 	setores_estoque: { rotulo: 'Estoque: setores', icone: 'fa-warehouse', sistema: SETORES_SISTEMA },
 	lotes_series: { rotulo: 'Estoque: lotes e séries', icone: 'fa-layer-group', sistema: LOTES_SISTEMA, empresa: LOTES_EMPRESA },
