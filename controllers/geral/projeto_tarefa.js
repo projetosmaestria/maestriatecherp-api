@@ -7,6 +7,7 @@ const bancoEmpresa = require('../../utils/banco_empresa');
 const { compilar, ErroFiltro } = require('../../utils/filtro_avancado');
 const colunasGrid = require('../../utils/colunas_grid');
 const F = require('./projeto_tarefa_filtros');
+const anexosDisco = require('../../services/geral/projeto_anexos');
 
 /*
  * Projetos > Tarefas e Minhas tarefas — publico.projeto_tarefa (tabelas novas do SAX Web,
@@ -90,7 +91,7 @@ async function acesso(req) {
 		supervisor || helper.verificarPermissao(PERMISSAO.outros, req.userId),
 		helper.verificarPermissao(PERMISSAO.alterar, req.userId),
 	]);
-	return { eu, todos: !!todos, outros: !!outros, alterar: !!alterar };
+	return { eu, todos: !!todos, outros: !!outros, alterar: !!alterar, supervisor };
 }
 
 /** Condição dos projetos visíveis (sobre a coluna do projeto informada) para quem não vê todos. */
@@ -304,12 +305,14 @@ async function registrarEvento(req, tarefa, evento, texto, dados = null, transac
 }
 
 /** Avisa (sino) sem atrapalhar a gravação se o aviso falhar. */
-async function avisar(usuarioId, req, tarefa, titulo, mensagem) {
+async function avisar(usuarioId, req, tarefa, titulo, mensagem, registroLinha = 0) {
 	if (!Number(usuarioId) || Number(usuarioId) === Number(req.userId)) return;
 	try {
 		await notificacao.criar(Number(usuarioId), {
 			tipo: 'TAREFA', titulo: titulo.slice(0, 150), mensagem,
-			link: `project/tasks/view/${tarefa.id}`, registroTabela: 'projeto_tarefa', registroId: tarefa.id,
+			// registroLinha: abre a tarefa já no comentário da linha do tempo
+			link: `project/tasks/view/${tarefa.id}${Number(registroLinha) ? `?registro=${Number(registroLinha)}` : ''}`,
+			registroTabela: 'projeto_tarefa', registroId: tarefa.id,
 		});
 	} catch (erro) {
 		console.error('Aviso da tarefa não enviado:', erro && erro.message ? erro.message : erro);
@@ -774,6 +777,10 @@ module.exports.resumo = async function (req, res) {
 		const tarefa = await tarefaVisivel(req, codigo, ac);
 		if (!tarefa) return res.status(404).json({ message: `Tarefa ${req.params.id} não encontrada ou de um projeto de que você não participa.` });
 		const eventos = await linhaDoTempo(codigo, 8);
+		const [qtd] = await consultar(`SELECT COUNT(*) comentarios, (SELECT COUNT(*) FROM ${PUB()}.projeto_anexo a WHERE a.TAREFA_ID = :codigo) anexos
+			FROM ${PUB()}.projeto_registro r WHERE r.TAREFA_ID = :codigo AND r.TIPO = 'C' AND r.APAGADO = 'N'`, { codigo });
+		tarefa.qtd_comentarios = Number(qtd.comentarios) || 0;
+		tarefa.qtd_anexos = Number(qtd.anexos) || 0;
 		res.json({ ...respostaComDireitos(tarefa, ac), eventos });
 	} catch (erro) {
 		console.log(erro);
@@ -781,11 +788,46 @@ module.exports.resumo = async function (req, res) {
 	}
 };
 
-async function linhaDoTempo(tarefa, limite = 200) {
+/** Comentário pode ser editado (e apagado) pelo autor por HORAS_EDICAO horas; depois, só o gerente do projeto ou o supervisor apaga (decisão 10). */
+const HORAS_EDICAO = 24;
+const limiteEdicao = () => new Date(Date.now() - HORAS_EDICAO * 3600 * 1000).toLocaleString('sv-SE', { timeZone: 'America/Sao_Paulo' }).replace('T', ' ');
+
+/** O que o usuário pode fazer com um comentário (registro com usuario_id e data_hora). */
+function direitosComentario(registro, tarefa, ac) {
+	const autor = Number(registro.usuario_id) === ac.eu;
+	const recente = String(registro.data_hora) >= limiteEdicao();
+	const gerente = Number(tarefa.gerente_id) === ac.eu;
+	return { editar: autor && recente, apagar: (autor && recente) || gerente || !!ac.supervisor };
+}
+
+/**
+ * Linha do tempo da tarefa, da mais recente para a mais antiga: eventos automáticos (E) e comentários (C) com
+ * menções e anexos. Com a tarefa e o acesso, cada comentário traz pode_editar e pode_apagar.
+ */
+async function linhaDoTempo(codigo, limite = 200, tarefa = null, ac = null) {
 	const linhas = await consultar(`SELECT r.ID id, r.TIPO tipo, r.EVENTO evento, r.TEXTO texto, r.USUARIO_ID usuario_id, DATE_FORMAT(r.DATA_HORA, '%Y-%m-%d %H:%i:%s') data_hora,
-			${F.NOME.responsavel().replace('t.RESPONSAVEL_ID', 'r.USUARIO_ID')} nome_usuario
-		FROM ${PUB()}.projeto_registro r WHERE r.TAREFA_ID = :tarefa AND r.APAGADO = 'N' ORDER BY r.DATA_HORA DESC, r.ID DESC LIMIT ${Number(limite) || 200}`, { tarefa });
-	return linhas;
+			DATE_FORMAT(r.EDITADO_EM, '%Y-%m-%d %H:%i:%s') editado_em, ${F.NOME.responsavel().replace('t.RESPONSAVEL_ID', 'r.USUARIO_ID')} nome_usuario
+		FROM ${PUB()}.projeto_registro r WHERE r.TAREFA_ID = :tarefa AND r.APAGADO = 'N' ORDER BY r.DATA_HORA DESC, r.ID DESC LIMIT ${Number(limite) || 200}`, { tarefa: codigo });
+	const comentarios = linhas.filter((l) => l.tipo === 'C').map((l) => l.id);
+	const anexos = comentarios.length ? await consultar(`SELECT a.ID id, a.REGISTRO_ID registro_id, a.NOME nome, a.MIME mime, a.TAMANHO tamanho,
+			IF(a.MINIATURA IS NULL, 'N', 'S') miniatura, a.LARGURA largura, a.ALTURA altura
+		FROM ${PUB()}.projeto_anexo a WHERE a.REGISTRO_ID IN (:ids) ORDER BY a.ID`, { ids: comentarios }) : [];
+	const mencoes = comentarios.length ? await consultar(`SELECT m.REGISTRO_ID registro_id, m.COLABORADOR_ID codigo, v.NOME nome, v.APELIDO apelido
+		FROM ${PUB()}.projeto_registro_mencao m LEFT JOIN ${PUB()}.cad_vend v ON v.CODIGO = m.COLABORADOR_ID WHERE m.REGISTRO_ID IN (:ids) ORDER BY v.NOME`, { ids: comentarios }) : [];
+	return linhas.map((l) => {
+		if (l.tipo !== 'C') return l;
+		const c = {
+			...l,
+			anexos: anexos.filter((a) => a.registro_id === l.id).map(({ registro_id, ...a }) => ({ ...a, tamanho: Number(a.tamanho) || 0 })),
+			mencoes: mencoes.filter((m) => m.registro_id === l.id).map((m) => ({ codigo: Number(m.codigo), nome: String(m.nome || '').trim() })),
+		};
+		if (tarefa && ac) {
+			const d = direitosComentario(l, tarefa, ac);
+			c.pode_editar = d.editar;
+			c.pode_apagar = d.apagar;
+		}
+		return c;
+	});
 }
 
 /** GET /projeto_tarefa/:id/linha_do_tempo */
@@ -794,8 +836,9 @@ module.exports.linhaDoTempo = async function (req, res) {
 	try {
 		const ac = await acesso(req);
 		const codigo = Number(helper.verificarDecodificarPk(req.params.id)) || 0;
-		if (!(await tarefaVisivel(req, codigo, ac))) return res.status(404).json({ message: 'Tarefa não encontrada.' });
-		res.json({ data: await linhaDoTempo(codigo) });
+		const tarefa = await tarefaVisivel(req, codigo, ac);
+		if (!tarefa) return res.status(404).json({ message: 'Tarefa não encontrada.' });
+		res.json({ data: await linhaDoTempo(codigo, 300, tarefa, ac), horas_edicao: HORAS_EDICAO });
 	} catch (erro) {
 		console.log(erro);
 		res.status(500).send({ erro: erro.message || erro });
@@ -961,11 +1004,17 @@ module.exports.delete = async function (req, res) {
 			return res.status(403).json({ message: `Nenhuma tarefa foi excluída: você não pode alterar ${semDireitoEm.map(rotulo).join('; ')}. Só exclui tarefas em que é responsável, auxiliar ou quem criou, ou dos projetos de que é o responsável (ou com a liberação 1045.06).` });
 		}
 		const maes = new Set(tarefas.map((t) => Number(t.pai_id || 0)).filter(Boolean));
+		// Arquivos em disco da linha do tempo destas tarefas e das subtarefas (até 3 níveis): apagados depois da exclusão
+		const ids = tarefas.map((t) => t.id);
+		const arquivos = await consultar(`SELECT a.ARQUIVO arquivo, a.MINIATURA miniatura FROM ${PUB()}.projeto_anexo a
+			WHERE a.TAREFA_ID IN (SELECT x.ID FROM ${PUB()}.projeto_tarefa x LEFT JOIN ${PUB()}.projeto_tarefa m ON m.ID = x.PAI_ID
+				WHERE x.ID IN (:ids) OR x.PAI_ID IN (:ids) OR m.PAI_ID IN (:ids))`, { ids });
 		await db.transaction(async (transaction) => {
 			// Subtarefas, pessoas, dependências e linha do tempo saem junto (ON DELETE CASCADE)
 			await executar(`DELETE FROM ${PUB()}.projeto_tarefa WHERE ID IN (:codigos)`, { codigos: tarefas.map((t) => t.id) }, transaction, QueryTypes.DELETE);
 			for (const m of maes) await recalcularMae(m, transaction, null);
 		});
+		anexosDisco.apagar(arquivos.flatMap((a) => [a.arquivo, a.miniatura]));
 		for (const t of tarefas) {
 			await auditoria.registrar(req, { ...LOG, registroId: t.id, acao: 'E', antes: paraLog(t), descricao: rotulo(t) });
 		}
@@ -977,4 +1026,8 @@ module.exports.delete = async function (req, res) {
 	}
 };
 
-module.exports._interno = { montarDados, condicoes, ordemPedida, listaPessoas, direitos, papeis, PERMISSAO };
+module.exports._interno = {
+	montarDados, condicoes, ordemPedida, listaPessoas, direitos, papeis, PERMISSAO, LOG, ROTULOS,
+	acesso, tarefaVisivel, semPermissao, avisar, rotulo, linhaDoTempo, direitosComentario, HORAS_EDICAO,
+	PUB, consultar, executar, agora, db,
+};

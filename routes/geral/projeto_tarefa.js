@@ -2,6 +2,7 @@ var express = require('express');
 var router = express.Router();
 var verificarjwt = require("../../middlewares/verificarjwt");
 var tarefa = require("../../controllers/geral/projeto_tarefa");
+var comentario = require("../../controllers/geral/projeto_tarefa_comentario");
 
 /* GET tarefas */
 router.get('/', verificarjwt, (req, res) => {
@@ -52,8 +53,50 @@ router.get('/:id/resumo', verificarjwt, (req, res) => {
 router.get('/:id/linha_do_tempo', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Geral'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-        /* #swagger.description = `Eventos da tarefa, do mais recente para o mais antigo: <code>{ data: [{ tipo, evento, texto, nome_usuario, data_hora }] }</code>. Exige 1045.01.` */
+        /* #swagger.description = `Linha do tempo da tarefa, do mais recente para o mais antigo: eventos automáticos (<code>tipo</code> E) e comentários (C).<br><br>
+            <code>{ data: [{ id, tipo, evento, texto, usuario_id, nome_usuario, data_hora, editado_em, anexos: [{ id, nome, mime, tamanho, miniatura, largura, altura }], mencoes: [{ codigo, nome }], pode_editar, pode_apagar }], horas_edicao }</code>. Exige 1045.01.` */
 	tarefa.linhaDoTempo(req, res);
+});
+
+/* GET quem pode ser mencionado */
+router.get('/:id/mencionaveis', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Geral'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Participantes ativos do projeto da tarefa (gerente, interessados do projeto e pessoas das tarefas), que podem ser mencionados com @ nos comentários. Exige 1045.01.` */
+	comentario.mencionaveis(req, res);
+});
+
+/* POST comentário */
+router.post('/:id/comentarios', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Geral'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Inclui um comentário na linha do tempo: JSON <code>{ texto, mencoes: [códigos] }</code> ou multipart com os campos <code>texto</code>, <code>mencoes</code> (JSON) e os arquivos em <code>arquivos</code> (até 10, 20 MB cada; imagens reduzidas a 2560 px com miniatura).<br><br>
+            Exige 1045.01 e ver a tarefa. Menção só de participantes do projeto (422). Avisa no sino os mencionados e o responsável, os auxiliares e os interessados da tarefa.` */
+	comentario.criar(req, res);
+});
+
+/* PUT comentário */
+router.put('/:id/comentarios/:registro', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Geral'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Altera o texto e as menções <code>{ texto, mencoes }</code>. Só o autor, nas primeiras 24 horas (403 depois). Avisa só as menções novas.` */
+	comentario.alterar(req, res);
+});
+
+/* DELETE comentário */
+router.delete('/:id/comentarios/:registro', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Geral'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Apaga o comentário e os arquivos dele. O autor nas primeiras 24 horas; depois, o responsável do projeto ou um supervisor.` */
+	comentario.apagar(req, res);
+});
+
+/* GET arquivo de um comentário */
+router.get('/:id/anexos/:anexo', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Geral'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `O arquivo de um comentário (exige 1045.01 e ver a tarefa). <code>?miniatura=1</code> traz a miniatura da imagem; <code>?baixar=1</code> responde como download.` */
+	comentario.anexo(req, res);
 });
 
 /* GET tarefa */
