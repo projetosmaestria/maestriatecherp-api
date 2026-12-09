@@ -337,12 +337,33 @@ describe('endereços', () => {
 		nadaGravado();
 	});
 
-	test('mudar de área com produtos vinculados: 422', async () => {
+	test('mudar com produtos para área de outro setor de estoque ou de outra empresa: 422', async () => {
 		quando(/WHERE e\.codigo = :codigo/, [linhaEndereco({ qtd_produtos: 2 })]);
-		setorEnd({ codigo: 40, area_id: 11, area_descricao: 'Piso' });
+		for (const x of [{ setor_estoque_id: 3 }, { setor_estoque_id: 2, filial_id: 4 }, { setor_estoque_id: null }]) {
+			setorEnd({ codigo: 40, area_id: 11, area_descricao: 'Piso', ...x });
+			const r = await pedir(endereco.update, { params: { id: '30' }, body: { id_setor: 40 } });
+			expect(r.statusCode).toBe(422);
+			expect(r.corpo.message).toMatch(/2 produto\(s\) vinculado\(s\): só pode mudar para uma área do mesmo setor de estoque e da mesma empresa/);
+		}
+		nadaGravado();
+	});
+
+	test('mudar com produtos para outra área do mesmo setor de estoque e empresa (Pega → Excedente): grava', async () => {
+		quando(/WHERE e\.codigo = :codigo/, [linhaEndereco({ qtd_produtos: 2 })]);
+		setorEnd({ codigo: 40, area_id: 11, area_descricao: 'Excedente', setor_estoque_id: 2, exige: 'N' });
+		const r = await pedir(endereco.update, { params: { id: '30' }, body: { id_setor: 40 } });
+		expect(r.statusCode).toBe(200);
+		expect(gravados(/UPDATE `t_principal`\.enderecamento SET/)[0].repl).toMatchObject({ id_setor: 40, id_area: 11, id_filial: 1 });
+	});
+
+	test('área nova que exige mínimo e máximo: 422 com os produtos sem os dois', async () => {
+		quando(/WHERE e\.codigo = :codigo/, [linhaEndereco({ qtd_produtos: 2 })]);
+		setorEnd({ codigo: 40, area_id: 11, area_descricao: 'Pega', setor_estoque_id: 2, exige: 'S' });
+		quando(/NOT \(v\.qtd_minima > 0 AND v\.qtd_maxima > 0\)/, (repl) => (repl.codigo === 30 ? [{ produto_id: 882, descricao: 'BOTÃO VIDRO' }] : []));
 		const r = await pedir(endereco.update, { params: { id: '30' }, body: { id_setor: 40 } });
 		expect(r.statusCode).toBe(422);
-		expect(r.corpo.message).toMatch(/2 produto\(s\) vinculado\(s\): não pode mudar de área/);
+		expect(r.corpo.erros).toEqual(['Produto 882 - BOTÃO VIDRO: a área Pega exige quantidade mínima e máxima (preencha nos produtos do endereço antes de mudar de área)']);
+		nadaGravado();
 	});
 
 	test('excluir em lote: produto ou reposição em um impede todos (409)', async () => {
