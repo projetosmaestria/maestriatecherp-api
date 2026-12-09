@@ -274,3 +274,39 @@ isso a saúde distingue o projeto sem cronograma. Sem mudança no banco.
 | 14 | Saúde e percentuais para quem vê o projeto (1023.01); nomes de tarefas e marcos só para quem vê as tarefas do projeto |
 | 15 | Indicadores numa consulta agregada, só quando as colunas forem pedidas |
 | 16 | Celular: gráficos empilhados, burndown com rolagem no cartão, grid responsiva |
+
+## Etapa 7a — portal do cliente
+
+Implementada em 08/12/2026 (ramo `tarefa/projetos-portal-cliente`, depende das etapas 1 a 6). O cliente acompanha o
+projeto por um link, sem login, na página `portal/<código>` do SAX Web (`App\Controllers\PortalCliente`), no mesmo
+molde do link público da cotação de compra (`utils/link_publico.js`, `App\Libraries\LinkPublico` com o contexto
+"portal", chave do front e limites por IP e por link).
+
+Banco: `scripts_banco/script_projetos_portal.sql` (desktop: `versao_sax/script_projetos_portal.sql`, versão 4.3.8.6, id 3414)
+cria `projeto_portal_link` e `projeto_portal_acesso` e acrescenta `PEDE_APROVACAO`/`APROVACAO_*` em `projeto_tarefa` e
+`PORTAL_LINK_ID`/`AUTOR_EXTERNO` em `projeto_registro`. Sem o script, a API responde 409 `sem_portal` e as telas seguem
+sem o portal.
+
+**Decisões da etapa** (aprovadas em 08/12/2026):
+
+| # | Decisão |
+|---|---|
+| 1 | Um link por pessoa do cliente (nome, e-mail, celular); acessos e respostas ficam no nome dela |
+| 2 | Permissão 1023.08 (Portal do cliente) para gerar, enviar, renovar, revogar e responder; consultar o card com 1023.01 |
+| 3 | O banco guarda só o SHA-256 do código (43 caracteres base64url); o link aparece só ao gerar; enviar de novo gera um código novo e o anterior deixa de abrir |
+| 4 | Validade padrão de 90 dias, até 365; renovar mantém o link; o link se encerra 30 dias depois de o projeto ser concluído (fim real) ou cancelado (inativo) |
+| 5 | O cliente vê: nome do projeto, cliente, responsável, situação, datas, % físico, marcos visíveis, linha do tempo simplificada, tarefas visíveis e a conversa visível |
+| 6 | O cliente nunca vê: descrição das tarefas, horas, custos e valores, pessoas da equipe além do responsável, tarefas canceladas ou não marcadas, comentários internos; "Impedida" aparece como "Em andamento" |
+| 7 | "Visível ao cliente" na tarefa e em cada comentário (desmarcado por padrão); mostrar/ocultar um comentário segue o direito de alterar a tarefa |
+| 8 | O cliente comenta no projeto ou numa tarefa visível, com até 5 arquivos de 20 MB (enviados em partes de 1 MB) |
+| 9 | "Pede aprovação do cliente" na tarefa (exige "Visível ao cliente"): em revisão, o cliente aprova (não conclui a tarefa) ou pede ajuste com o motivo (a tarefa volta para "Em andamento"); voltar a "Em revisão" pede a aprovação de novo |
+| 10 | Aprovação e ajuste viram eventos visíveis na linha do tempo, com o nome da pessoa; o responsável da tarefa e o do projeto recebem notificação; tudo no log (`PORTAL`, origem `PORTAL_CLIENTE`) |
+| 11 | Tarefas: colunas e campos do filtro avançado "Visível ao cliente", "Pede aprovação do cliente" e "Aprovação do cliente", e o filtro pronto "Aguardando aprovação do cliente" |
+| 12 | Painel do projeto: card "Portal do cliente" com os links (situação, último acesso, acessos), envio por WhatsApp (XKEYchat quando ativo), e-mail (SMTP da empresa ou programa de e-mail) ou cópia, renovar, revogar, acessos e a conversa com "Responder" |
+| 13 | Página pública responsiva a partir de 390px, sem estilos nem scripts inline (CSP), sem cookies |
+| 14 | Wiki e novidade ficam na entrega da etapa (fora desta implementação) |
+
+Rotas internas: `GET /projeto/:id/portal`, `GET /projeto/:id/portal/acessos`, `POST /projeto/:id/portal/links`,
+`POST /projeto/:id/portal/links/:link/{novo_codigo,renovar,revogar,envio,whatsapp,email}`,
+`POST /projeto/:id/portal/comentarios`. Públicas (só pelo front, com a chave do front):
+`POST /projeto_portal_publico/{conferir,abrir,arquivo,arquivo_parte,comentar,aprovar,ajuste}`.

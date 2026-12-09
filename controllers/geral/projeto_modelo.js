@@ -32,6 +32,7 @@ const inserir = (sql, replacements = {}, transaction) => db.query(sql, { replace
 // Carregados na hora (projeto.js e projeto_tarefa.js também carregam este arquivo indiretamente pelas rotas)
 const cadastro = () => require('./projeto');
 const tarefas = () => require('./projeto_tarefa')._interno;
+const portal = require('../../utils/projeto_portal');
 
 const inteiro = (v) => (v === null || v === undefined || v === '' ? 0 : Number(v));
 const dataValida = (v) => (v && /^\d{4}-\d{2}-\d{2}$/.test(String(v)) && String(v) > '1900-01-01' && !Number.isNaN(Date.parse(v)) ? String(v) : null);
@@ -160,12 +161,14 @@ async function copiar(req, o, opcoes, transaction) {
 	const novas = new Map();
 	const responsaveis = new Map();
 	const usuario = Number(req.userId) || 0;
+	// Portal do cliente (etapa 7a): "Pede aprovação do cliente" também vem do modelo (sem a resposta do cliente)
+	const comPortal = await portal.disponivel();
 	for (const t of await tarefasDaOrigem(o.id, transaction)) {
 		const resp = pessoa(t.responsavel_id);
 		const [nova] = await inserir(`INSERT INTO ${PUB()}.projeto_tarefa (PROJETO_ID, ATIVIDADE_ID, PAI_ID, TIPO, TITULO, DESCRICAO, RESPONSAVEL_ID,
-				PRIORIDADE, SITUACAO, ORDEM, INICIO_PREVISTO, FIM_PREVISTO, HORAS_PREVISTAS, PERCENTUAL, VISIVEL_CLIENTE, USUARIO_ID, DATA_CADASTRO, VERSAO)
+				PRIORIDADE, SITUACAO, ORDEM, INICIO_PREVISTO, FIM_PREVISTO, HORAS_PREVISTAS, PERCENTUAL, VISIVEL_CLIENTE${comPortal ? ', PEDE_APROVACAO' : ''}, USUARIO_ID, DATA_CADASTRO, VERSAO)
 			SELECT :id, :atividade, :pai, t.TIPO, t.TITULO, t.DESCRICAO, :responsavel, t.PRIORIDADE, 'A', t.ORDEM,
-				${d('t.INICIO_PREVISTO')}, ${d('t.FIM_PREVISTO')}, t.HORAS_PREVISTAS, 0, t.VISIVEL_CLIENTE, :usuario, :agora, 1
+				${d('t.INICIO_PREVISTO')}, ${d('t.FIM_PREVISTO')}, t.HORAS_PREVISTAS, 0, t.VISIVEL_CLIENTE${comPortal ? ", IFNULL(t.PEDE_APROVACAO, 'N')" : ''}, :usuario, :agora, 1
 			FROM ${PUB()}.projeto_tarefa t WHERE t.ID = :tarefa`, {
 			id, atividade: t.atividade_id ? (atividades.get(Number(t.atividade_id)) || null) : null,
 			pai: t.pai_id ? novas.get(Number(t.pai_id)) : null, responsavel: resp, usuario, agora: agora(), tarefa: t.id, deslocamento,

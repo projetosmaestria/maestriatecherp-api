@@ -1,5 +1,6 @@
 const { catalogoPublico } = require('../../utils/filtro_avancado');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const portal = require('../../utils/projeto_portal');
 
 /*
  * Filtro avançado e colunas da grid de Projetos > Tarefas e Minhas tarefas (controllers/geral/projeto_tarefa.js).
@@ -107,6 +108,11 @@ function campos() {
 		get comentarios() { return { rotulo: 'Quantidade de comentários', grupo: 'Linha do tempo', tipo: 'numero', sql: NOME.comentarios() }; },
 		get anexos() { return { rotulo: 'Quantidade de arquivos', grupo: 'Linha do tempo', tipo: 'numero', sql: NOME.anexos(), ajuda: 'Imagens e arquivos anexados nos comentários.' }; },
 		get ultimo_comentario() { return { rotulo: 'Último comentário', grupo: 'Linha do tempo', tipo: 'data', sql: `DATE(${NOME.ultimoComentario()})` }; },
+
+		// Portal do cliente (etapa 7a, scripts_banco/script_projetos_portal.sql)
+		visivel_cliente: { rotulo: 'Visível ao cliente', grupo: 'Portal do cliente', tipo: 'sn', sql: "IF(t.VISIVEL_CLIENTE = 'S', 'S', 'N')", ajuda: 'Aparece no portal do cliente do projeto.' },
+		pede_aprovacao: { rotulo: 'Pede aprovação do cliente', grupo: 'Portal do cliente', tipo: 'sn', sql: "IF(t.PEDE_APROVACAO = 'S', 'S', 'N')" },
+		aprovacao_cliente: { rotulo: 'Aprovação do cliente', grupo: 'Portal do cliente', tipo: 'lista', valorTexto: true, sql: portal.aprovacaoSql('t'), semValor: "IFNULL(t.PEDE_APROVACAO, 'N') <> 'S'", ajuda: 'Só para as tarefas que pedem a aprovação do cliente.' },
 	};
 }
 
@@ -138,8 +144,14 @@ function colunas() {
 		comentarios: { rotulo: 'Comentários', grupo: 'Linha do tempo', tipo: 'numero', sql: NOME.comentarios() },
 		anexos: { rotulo: 'Arquivos', grupo: 'Linha do tempo', tipo: 'numero', sql: NOME.anexos() },
 		ultimo_comentario: { rotulo: 'Último comentário', grupo: 'Linha do tempo', tipo: 'data', sql: `DATE(${NOME.ultimoComentario()})` },
+		visivel_cliente: { rotulo: 'Visível ao cliente', grupo: 'Portal do cliente', tipo: 'sn', sql: "IF(t.VISIVEL_CLIENTE = 'S', 'S', 'N')" },
+		pede_aprovacao: { rotulo: 'Pede aprovação', grupo: 'Portal do cliente', tipo: 'sn', sql: "IF(t.PEDE_APROVACAO = 'S', 'S', 'N')" },
+		aprovacao_cliente: { rotulo: 'Aprovação do cliente', grupo: 'Portal do cliente', tipo: 'texto', sql: APROVACAO_TEXTO() },
 	};
 }
+
+// Aprovação do cliente por extenso (coluna da grid)
+const APROVACAO_TEXTO = () => `(CASE ${portal.aprovacaoSql('t')} ${Object.entries(portal.APROVACAO_NOME).map(([v, n]) => `WHEN '${v}' THEN '${n}'`).join(' ')} ELSE '' END)`;
 
 // Filtros prontos
 const ATALHOS = [
@@ -149,10 +161,14 @@ const ATALHOS = [
 	{ nome: 'Sem responsável', definicao: { op: 'E', itens: [{ campo: 'responsavel', operador: 'vazio' }] } },
 	{ nome: 'Sem prazo', definicao: { op: 'E', itens: [{ campo: 'fim_previsto', operador: 'vazio' }, { campo: 'situacao', operador: 'em', valor: ABERTAS }] } },
 	{ nome: 'Marcos', definicao: { op: 'E', itens: [{ campo: 'tipo', operador: 'em', valor: ['M'] }] } },
+	{ nome: 'Aguardando aprovação do cliente', definicao: { op: 'E', itens: [{ campo: 'aprovacao_cliente', operador: 'em', valor: ['P'] }] } },
 	{ nome: 'Urgentes e altas abertas', definicao: { op: 'E', itens: [{ campo: 'prioridade', operador: 'em', valor: ['3', '4'] }, { campo: 'situacao', operador: 'em', valor: ABERTAS }] } },
 ];
 
-const OPCOES = { tipo: TIPOS, situacao: SITUACOES, prioridade: PRIORIDADES };
+const OPCOES = {
+	tipo: TIPOS, situacao: SITUACOES, prioridade: PRIORIDADES,
+	aprovacao_cliente: Object.entries(portal.APROVACAO_NOME).map(([valor, texto]) => ({ valor, texto })),
+};
 
 /** Todos os campos valem para quem consulta a tela. */
 const permitido = async () => () => true;
