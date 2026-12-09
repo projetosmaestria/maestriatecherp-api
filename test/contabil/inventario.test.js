@@ -568,14 +568,14 @@ describe('leitura', () => {
 	test('cabeçalho com os totais e o livro com a empresa', async () => {
 		responder(regrasBase({
 			extras: [
-				[/FROM empresas e WHERE FILIAL = :filial/, [{ filial: 1, razao_social: 'Empresa Demo Ltda', nome: 'Empresa Demo', cnpj: '11.222.333/0001-81', ie: '123', endereco: 'Rua A', numero: '10', bairro: 'Centro', cidade: 'Maringá', uf: 'PR' }]],
+				[/FROM empresas e WHERE FILIAL = :filial/, [{ filial: 1, razao_social: 'Empresa Demo Ltda', nome: 'Empresa Demo', cnpj: '11.222.333/0001-81', ie: '123', endereco: 'Rua A', numero: '10', bairro: 'Centro', cidade: 'Maringá', uf: 'PR', qtde: 3, unit: null }]],
 				[/^SELECT it\.PRODUTO produto, TRIM\(p\.DESCRICAO\) descricao, TRIM\(cf\.NCM\) ncm/, [{ produto: 101, descricao: 'Parafuso', quantidade: 4, custo: 2.5, grupo: 1 }]],
 			],
 		}));
 		const r = await servico.ler(req(), 7);
 		expect(r).toMatchObject({ id: 7, codigo: 7, itens: 3, zerados: 1, diferencas_k280: 0, bloqueio: null });
 		const l = await servico.livro(req(), 7, { estoque: 'positivo', separar_grupo: 'S', ordem: 'codigo' });
-		expect(l.empresa).toMatchObject({ cidade_uf: 'Maringá/PR', endereco_completo: 'Rua A, 10 - Centro', ie: '123' });
+		expect(l.empresa).toMatchObject({ cidade_uf: 'Maringá/PR', endereco_completo: 'Rua A, 10 - Centro', ie: '123', casas_qtde: 3, casas_unit: 2 });
 		expect(l.itens[0]).toMatchObject({ produto: 101, total: 10 });
 		expect(l.total).toBe(10);
 		const sql = mockEstado.executados.find((e) => /TRIM\(cf\.NCM\) ncm/.test(e.sql)).sql;

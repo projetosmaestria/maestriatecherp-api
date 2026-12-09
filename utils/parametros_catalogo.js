@@ -787,7 +787,7 @@ const INVENTARIOS_SISTEMA = {
 	COD_PROD_OUTROS: { ...ACERTOS_SISTEMA.COD_PROD_OUTROS, ajuda: 'Qual código do produto o MaestriaTech desktop aceita ao digitar o produto nos itens do inventário (e em outras telas de lançamento). (Só no MaestriaTech desktop: no MaestriaTech o produto do item é escolhido na busca de produtos, que procura ao mesmo tempo por nome, código, referência, nº do fabricante e código de barras.)' },
 };
 const INVENTARIOS_EMPRESA = {
-	DECIMAL_PROD_QTDE: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE.ajuda}${NO_INVENTARIO} (MaestriaTech desktop e MaestriaTech), é o número de casas da quantidade digitada nos itens do inventário da empresa; unidade não fracionável aceita só número inteiro.` },
+	DECIMAL_PROD_QTDE: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE.ajuda}${NO_INVENTARIO} (MaestriaTech desktop e MaestriaTech), é o número de casas da quantidade digitada nos itens do inventário da empresa e da quantidade no livro de inventário; unidade não fracionável aceita só número inteiro.` },
 	DECIMAL_PROD_UNIT: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_UNIT, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_UNIT.ajuda}${NO_INVENTARIO}, os custos dos itens e do livro de inventário aparecem com estas casas.` },
 };
 const ASSUNTOS = {
