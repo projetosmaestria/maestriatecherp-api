@@ -957,6 +957,8 @@ module.exports.obterProdutosParaSeparacaoApp = async function (orcamentoId) {
             item.enderecamento_nome = e ? e.nome : null;
             item.enderecamento_codigo = e ? e.codigo : null;
             item.enderecamento_qtd = e ? e.quantidade : 0;
+            // Todos os endereços contados em enderecamento_qtd (o escolhido primeiro), para o app listar ao tocar
+            item.enderecamentos = e ? e.enderecos : [];
         }
 
         // 4. Ordenação natural de endereçamento crescente (ex: A1-1 < A1-2 < A2-1)
