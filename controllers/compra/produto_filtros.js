@@ -8,6 +8,7 @@ const { TIPOS, sqlNomeTipo } = require('../../utils/produto_tipos');
 const extensoes = require('../../utils/extensoes_produto');
 const modulosCliente = require('../../utils/modulos_cliente');
 const unidadesEstoque = require('../../services/estoque/unidades');
+const filiais = require('../../utils/filiais_usuario');
 
 /*
  * Filtros avançados da listagem de Produtos (tela Produtos do SAX Web): catálogo de campos que o usuário pode
@@ -51,20 +52,53 @@ const saldoBase = (filtro = '') => `(SELECT COALESCE(SUM(${unidadesEstoque.sql.s
 /** Saldo do produto na unidade escolhida. */
 const saldoNaUnidade = (unidade, filtro = '') => `ROUND(${saldoBase(filtro)} / ${fatorUnidade(unidade)}, 7)`;
 
-/**
- * Campos de estoque do filtro avançado da listagem de produtos na unidade escolhida: "Estoque total" e "Estoque em
- * um setor" comparam na unidade da tela; mínimo e máximo do cadastro valem na unidade base (como a Necessidade de
- * compra), então "abaixo do mínimo" e "acima do máximo" comparam o saldo na base, qualquer que seja a unidade.
+/*
+ * Estoque atual (como a tela Produtos do desktop, Produtos.pas: coluna "Estoque atual"): soma só os setores ativos
+ * marcados como "Estoque atual" no cadastro de setores (setores.EST_ATUAL = 'X'), sem as linhas de produto de
+ * referência (LIG_COD_REFERENCIA). Sem nenhum setor ativo marcado, vale a soma de todos (como a Necessidade de compra).
  */
-function camposEstoque(unidade) {
+const SETOR_ATIVO = "COALESCE(st.ATIVO, 'S') = 'S'";
+const SETOR_ATUAL = "st.EST_ATUAL = 'X'";
+const filtroSetores = (condicao) => ` AND IFNULL(e.LIG_COD_REFERENCIA, 0) = 0 AND e.SETOR IN (SELECT st.CODIGO FROM ${PRINCIPAL}.setores st WHERE ${condicao})`;
+const SEM_SETOR_ATUAL = () => `NOT EXISTS (SELECT 1 FROM ${PRINCIPAL}.setores st WHERE ${SETOR_ATUAL} AND ${SETOR_ATIVO})`;
+/** Filtro do estoque atual sem a restrição do usuário (Alteração dinâmica, Reajuste, Desbloqueio...). */
+const FILTRO_ESTOQUE_ATUAL = () => filtroSetores(`${SETOR_ATIVO} AND (${SETOR_ATUAL} OR ${SEM_SETOR_ATUAL()})`);
+
+/**
+ * Setores que entram no estoque da listagem e da prévia de produtos para o usuário: setores ativos das empresas
+ * liberadas e, para quem não é supervisor nem acesso restrito e tem setores vinculados (setores_vendedor), só esses
+ * (como o desktop e a Movimentação de estoque). Devolve os filtros de prod_setor (alias e) de todos os setores
+ * (`todos`) e só dos de estoque atual (`atual`), e a condição sobre setores (alias st) para a prévia.
+ */
+async function filtrosSetorEstoque(req) {
+	const condicoes = [SETOR_ATIVO];
+	const liberadas = await filiais.condicao(req, 'st.FILIAL');
+	if (liberadas) condicoes.push(liberadas.replace(/^\s*AND\s+/i, ''));
+	if (!req.restrito && !helper.ehSupervisor(req.supervisor)) {
+		const vinculados = (await consultar('SELECT COD_SETOR setor FROM setores_vendedor WHERE VENDEDOR = :u', { u: Number(req.userId) || 0 }).catch(() => []))
+			.map((l) => Number(l.setor)).filter((s) => Number.isInteger(s) && s > 0);
+		if (vinculados.length) condicoes.push(`st.CODIGO IN (${vinculados.join(',')})`);
+	}
+	const [marcado] = await consultar(`SELECT 1 existe FROM ${PRINCIPAL}.setores st WHERE ${SETOR_ATUAL} AND ${SETOR_ATIVO} LIMIT 1`);
+	const setores = condicoes.join(' AND ');
+	const atual = marcado ? `${setores} AND ${SETOR_ATUAL}` : setores;
+	return { todos: filtroSetores(setores), atual: filtroSetores(atual), condicaoSetores: setores, temSetorAtual: !!marcado };
+}
+
+/**
+ * Campos de estoque do filtro avançado da listagem de produtos na unidade escolhida: "Estoque atual", "Estoque total"
+ * e "Estoque em um setor" comparam na unidade da tela, nos setores que o usuário vê (`setores`, de
+ * filtrosSetorEstoque); mínimo e máximo do cadastro valem na unidade base (como a Necessidade de compra), então
+ * "abaixo do mínimo" e "acima do máximo" comparam o saldo na base, qualquer que seja a unidade.
+ */
+function camposEstoque(unidade, setores = { todos: '', atual: FILTRO_ESTOQUE_ATUAL() }) {
+	const especiais = (filtro) => ({
+		abaixo_minimo: { rotulo: 'abaixo do mínimo', sql: `p.ESTOQUE_MIN > 0 AND ${saldoBase(filtro)} < p.ESTOQUE_MIN` },
+		acima_maximo: { rotulo: 'acima do máximo', sql: `p.ESTOQUE_MAX > 0 AND ${saldoBase(filtro)} > p.ESTOQUE_MAX` },
+	});
 	return {
-		estoque: {
-			...CAMPOS.estoque, sql: saldoNaUnidade(unidade),
-			especiais: {
-				abaixo_minimo: { rotulo: 'abaixo do mínimo', sql: `p.ESTOQUE_MIN > 0 AND ${saldoBase()} < p.ESTOQUE_MIN` },
-				acima_maximo: { rotulo: 'acima do máximo', sql: `p.ESTOQUE_MAX > 0 AND ${saldoBase()} > p.ESTOQUE_MAX` },
-			},
-		},
+		estoque_atual: { ...CAMPOS.estoque_atual, sql: saldoNaUnidade(unidade, setores.atual), especiais: especiais(setores.atual) },
+		estoque: { ...CAMPOS.estoque, sql: saldoNaUnidade(unidade, setores.todos), especiais: especiais(setores.todos) },
 		estoque_setor: { ...CAMPOS.estoque_setor, sql: (setor) => saldoNaUnidade(unidade, ` AND e.SETOR = ${setor}`) },
 	};
 }
@@ -133,6 +167,15 @@ const CAMPOS = {
 	},
 
 	// Estoque
+	estoque_atual: {
+		rotulo: 'Estoque atual', grupo: 'Estoque', tipo: 'numero',
+		ajuda: 'Soma dos setores marcados como "Estoque atual" no cadastro de setores (a coluna Estoque atual da listagem).',
+		get sql() { return saldoBase(FILTRO_ESTOQUE_ATUAL()); },
+		especiais: {
+			abaixo_minimo: { rotulo: 'abaixo do mínimo', get sql() { return `p.ESTOQUE_MIN > 0 AND ${saldoBase(FILTRO_ESTOQUE_ATUAL())} < p.ESTOQUE_MIN`; } },
+			acima_maximo: { rotulo: 'acima do máximo', get sql() { return `p.ESTOQUE_MAX > 0 AND ${saldoBase(FILTRO_ESTOQUE_ATUAL())} > p.ESTOQUE_MAX`; } },
+		},
+	},
 	estoque: {
 		rotulo: 'Estoque total', grupo: 'Estoque', tipo: 'numero', get sql() { return ESTOQUE_TOTAL(); },
 		especiais: {
@@ -228,7 +271,8 @@ const COLUNAS = {
 	marca: { rotulo: 'Marca', grupo: 'Classificação', tipo: 'texto', padrao: true, dado: 'marca_nome', ordem: 'marca_nome' },
 	unidade: { rotulo: 'Unid.', grupo: 'Classificação', tipo: 'texto', padrao: true, dado: 'unidade', ordem: 'unidade' },
 	preco: { rotulo: 'Preço', grupo: 'Preço e custo', tipo: 'moeda', padrao: true, dado: 'preco', ordem: 'preco' },
-	estoque: { rotulo: 'Estoque', grupo: 'Estoque', tipo: 'quantidade', padrao: true, dado: 'estoque', ordem: 'estoque' },
+	// Estoque atual (setores marcados como "Estoque atual"), como a coluna da tela Produtos do desktop
+	estoque: { rotulo: 'Estoque atual', grupo: 'Estoque', tipo: 'quantidade', padrao: true, dado: 'estoque', ordem: 'estoque' },
 	ativo: { rotulo: 'Situação', grupo: 'Classificação', tipo: 'situacao', padrao: true, dado: 'ativo', ordem: 'ativo' },
 
 	descr_reduz: { rotulo: 'Descrição reduzida', grupo: 'Identificação', tipo: 'texto', dado: 'descr_reduz', ordem: false },
@@ -244,6 +288,8 @@ const COLUNAS = {
 	categoria: { rotulo: 'Categoria', grupo: 'Classificação', tipo: 'texto', dado: 'categoria_nome', ordem: false },
 	unidade_medida: { rotulo: 'Unidades do produto', grupo: 'Classificação', tipo: 'texto', sql: "(SELECT GROUP_CONCAT(DISTINCT TRIM(um.SIGLA) ORDER BY um.ITEM SEPARATOR ', ') FROM unid_prod um WHERE um.PRODUTO = p.CODIGO)" },
 	grade_codigo: { rotulo: 'Grade', grupo: 'Classificação', tipo: 'texto', sql: '(SELECT TRIM(gr.DESCRICAO) FROM grades gr WHERE gr.CODIGO = p.GRADE AND p.GRADE <> 0)' },
+	// Soma de todos os setores que o usuário vê (só entra no SELECT quando escolhida: produto_cadastro.js)
+	estoque_total: { rotulo: 'Estoque total (todos os setores)', grupo: 'Estoque', tipo: 'quantidade', dado: 'estoque_total', ordem: 'estoque_total' },
 	estoque_min: { rotulo: 'Estoque mínimo', grupo: 'Estoque', tipo: 'quantidade', sql: 'p.ESTOQUE_MIN' },
 	local_setor: { rotulo: 'Local nos setores', grupo: 'Estoque', tipo: 'texto', get sql() { return LOCAIS_SETOR(); } },
 	codigos_extras: { rotulo: 'Códigos extras', grupo: 'Identificação', tipo: 'texto', get sql() { return CODIGOS_EXTRAS(); } },
@@ -289,7 +335,7 @@ const COLUNAS = {
 
 // Filtros prontos: exemplos e ponto de partida (podem ser abertos, ajustados e salvos com outro nome)
 const ATALHOS = [
-	{ nome: 'Abaixo do estoque mínimo', definicao: { op: 'E', itens: [{ campo: 'ativo', operador: 'sim' }, { campo: 'estoque', operador: 'abaixo_minimo' }] } },
+	{ nome: 'Abaixo do estoque mínimo', definicao: { op: 'E', itens: [{ campo: 'ativo', operador: 'sim' }, { campo: 'estoque_atual', operador: 'abaixo_minimo' }] } },
 	{ nome: 'Estoque negativo', definicao: { op: 'E', itens: [{ campo: 'estoque', operador: 'menor', valor: 0 }] } },
 	{
 		nome: 'Sem compra há mais de 180 dias',
@@ -359,9 +405,10 @@ const editora = () => modulosCliente.ativo('editora').catch(() => false);
 /** Campos do filtro avançado: os fixos + um por característica da engenharia. */
 /**
  * Catálogo completo do filtro avançado. Com `unidade` (só a listagem de produtos), os campos de estoque comparam na
- * unidade escolhida na tela; sem ela (Alteração dinâmica, Reajuste, Desbloqueio...), ficam como antes.
+ * unidade escolhida na tela e nos setores que o usuário vê (`setores`, de filtrosSetorEstoque); sem ela (Alteração
+ * dinâmica, Reajuste, Desbloqueio...), ficam como antes.
  */
-async function camposCompletos(unidade) {
+async function camposCompletos(unidade, setores) {
 	const extras = {};
 	for (const c of await caracteristicas()) {
 		const numero = c.tipo !== 'TEXTO';
@@ -376,7 +423,7 @@ async function camposCompletos(unidade) {
 			: { rotulo: rotuloCaracteristica(c), grupo: GRUPO_CARACTERISTICAS, tipo: 'texto', sql: VALOR_TEXTO(c.codigo), semValor: `(NOT ${POSSUI(c.codigo, false)})` };
 	}
 	// Campos dos módulos instalados ativos na empresa (licença + colunas na base; utils/extensoes_produto.js)
-	return { ...CAMPOS, ...(unidade ? camposEstoque(unidadeEstoque(unidade)) : {}), ...(await editora() ? CAMPOS_EDITORA : {}), ...extras, ...await extensoes.camposFiltro() };
+	return { ...CAMPOS, ...(unidade ? camposEstoque(unidadeEstoque(unidade), setores) : {}), ...(await editora() ? CAMPOS_EDITORA : {}), ...extras, ...await extensoes.camposFiltro() };
 }
 
 /** Colunas da grid: as fixas + uma por característica da engenharia. */
@@ -450,3 +497,4 @@ module.exports.permissaoDosCampos = permissaoDosCampos;
 module.exports.unidadeEstoque = unidadeEstoque;
 module.exports.siglaUnidade = siglaUnidade;
 module.exports.saldoNaUnidade = saldoNaUnidade;
+module.exports.filtrosSetorEstoque = filtrosSetorEstoque;

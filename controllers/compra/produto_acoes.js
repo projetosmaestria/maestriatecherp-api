@@ -9,6 +9,7 @@ const servicoPrecos = require('../../services/precos');
 const estoqueUnidades = require('../../services/estoque/unidades');
 const lotesConsultas = require('../../services/estoque/lotes_consultas');
 const { ErroEstoque } = require('../../services/estoque/erro');
+const { filtrosSetorEstoque } = require('./produto_filtros');
 
 /*
  * Prévia e "Mais ações" da listagem de Cadastros > Produtos (as do menu de contexto da consulta de produtos do SAX
@@ -114,6 +115,8 @@ module.exports.resumo = async function (req, res) {
 		});
 		if (!p) return res.status(404).json({ message: 'Produto não encontrado.' });
 		const r = { produto: codigo, hoje: hoje() };
+		// Setores que o usuário vê (ativos, empresas liberadas e setores do usuário), como o painel de estoque do desktop
+		const setoresEstoque = await filtrosSetorEstoque(req);
 
 		const [unidades, precos, estoque] = await Promise.all([
 			consultar(`SELECT CODIGO codigo, TRIM(SIGLA) sigla, TRIM(DESCRICAO) descricao, FATOR_QTDE fator_qtde, FATOR_VAL fator_val, PADR_ENT padr_ent, PADR_SAI padr_sai, TRIM(CODIGO_BARRAS) codigo_barras
@@ -122,11 +125,12 @@ module.exports.resumo = async function (req, res) {
 				FROM prod_tabprecos pt JOIN tab_precos t ON t.CODIGO = pt.TABELA AND COALESCE(t.ATIVO, 'S') = 'S'
 				WHERE pt.PRODUTO = :produto AND IFNULL(pt.LIG_PROD_REFERENCIA, 0) = 0 ORDER BY t.CODIGO`, r),
 			consultar(`SELECT st.FILIAL filial, TRIM(COALESCE(NULLIF(TRIM(e.NOME_FANTASIA), ''), e.RAZAO_SOCIAL)) empresa, st.CODIGO setor, TRIM(st.NOME) setor_nome,
+				st.EST_ATUAL est_atual,
 				SUM(ps.ESTOQUE * IF(ps.FATOR_QTDE > 0, ps.FATOR_QTDE, 1)) estoque
 				FROM ${PRI()}.prod_setor ps
-				JOIN ${PRI()}.setores st ON st.CODIGO = ps.SETOR AND COALESCE(st.ATIVO, 'S') = 'S'
+				JOIN ${PRI()}.setores st ON st.CODIGO = ps.SETOR
 				LEFT JOIN ${PRI()}.empresas e ON e.FILIAL = st.FILIAL
-				WHERE ps.PRODUTO = :produto AND IFNULL(ps.LIG_COD_REFERENCIA, 0) = 0${await filiais.condicao(req, 'st.FILIAL')}
+				WHERE ps.PRODUTO = :produto AND IFNULL(ps.LIG_COD_REFERENCIA, 0) = 0 AND ${setoresEstoque.condicaoSetores}
 				GROUP BY st.FILIAL, st.CODIGO HAVING estoque <> 0 ORDER BY st.FILIAL, st.NOME`, r),
 		]);
 		// Preço na unidade de saída padrão (o preço da tabela é por unidade básica)
@@ -155,6 +159,7 @@ module.exports.resumo = async function (req, res) {
 		const empresa = await require('../../utils/parametros_cliente').empresaDoLogin();
 		const casas = (v, padrao) => (v === null || v === undefined || v === '' ? padrao : Math.min(Math.max(n(v), 0), 7));
 		const decimais = { quantidade: casas(empresa && empresa.DECIMAL_PROD_QTDE, 3), unitario: casas(empresa && empresa.DECIMAL_PROD_UNIT, 2) };
+		const atual = (e) => !setoresEstoque.temSetorAtual || e.est_atual === 'X';
 		const mov = (x) => (x ? { codigo: x.codigo, numero: x.numero, data: dataIso(x.data), unitario: n(x.unitario), ...estoqueUnidades.camposItem(x), participante: x.participante || '' } : null);
 
 		res.json({
@@ -162,7 +167,9 @@ module.exports.resumo = async function (req, res) {
 			unidades: unidades.map((u) => ({ sigla: u.sigla, descricao: u.descricao, fator_qtde: n(u.fator_qtde), entrada: u.padr_ent === 'S', saida: u.padr_sai === 'S', codigo_barras: u.codigo_barras || '' })),
 			precos: precos.map((x) => ({ tabela: x.tabela, nome: x.nome, preco: r2(n(x.preco) * fatorVal), promocao: promocaoValida(x) ? r2(n(x.promocao) * fatorVal) : null, validade_promocao: promocaoValida(x) ? dataIso(x.valid_prom) : null })),
 			unidade_preco: saida ? saida.sigla : '',
-			estoque: estoque.map((e) => ({ filial: e.filial, empresa: e.empresa || `Empresa ${e.filial}`, setor: e.setor, setor_nome: e.setor_nome, estoque: n(e.estoque) })),
+			// estoque_atual: o setor entra no estoque atual (setores.EST_ATUAL; sem nenhum setor marcado, todos entram)
+			estoque: estoque.map((e) => ({ filial: e.filial, empresa: e.empresa || `Empresa ${e.filial}`, setor: e.setor, setor_nome: e.setor_nome, estoque_atual: atual(e), estoque: n(e.estoque) })),
+			estoque_atual: estoque.filter(atual).reduce((s, e) => s + n(e.estoque), 0),
 			estoque_total: estoque.reduce((s, e) => s + n(e.estoque), 0),
 			custos: verCusto ? { custo_medio: n(p.custo_medio), ultimo_custo: n(p.ult_custo) } : { bloqueado: true, mensagem: aviso(PERMISSOES.custos) },
 			ultima_compra: verCusto ? mov(compra) : (compra ? { ...mov(compra), unitario: null } : null),
