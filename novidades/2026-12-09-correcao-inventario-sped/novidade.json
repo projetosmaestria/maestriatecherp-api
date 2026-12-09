@@ -1,0 +1,9 @@
+{
+  "titulo": "Correção inventário SPED e Posição do estoque inventariado",
+  "descricao": "Duas telas novas do inventário no SAX Web.\nCorreção inventário SPED: consulte as diferenças de quantidade que vão para o bloco K280 do SPED (as geradas em Inventários e as lançadas à mão) e lance novas correções num inventário encerrado: escolha o produto entre os itens do inventário, a quantidade, se é entrada ou saída e a data. Com \"Salvar e incluir outro\", o inventário, a data e o tipo ficam para a próxima correção. Lançamento já usado no bloco K não pode ser alterado nem removido. A listagem tem filtro avançado, colunas à escolha, exportação e histórico de alterações.\nPosição do estoque inventariado: o saldo de cada produto numa data, a partir do último inventário encerrado da empresa mais as entradas e menos as saídas das notas, na unidade de entrada, de saída ou em todas, com os negativos em destaque e exportação em planilha, CSV ou PDF.\nOnde fica: Contábil e Escrita > Inventário > Correção inventário SPED e Contábil e Escrita > Relatórios gerenciais > Posição do estoque inventariado.\nPermissão: Contábil e Escrita > Escrita Fiscal > 096 - Inventários (a Posição usa a função Relatórios).",
+  "modulo": 4,
+  "data_inicio": "2026-12-09",
+  "data_fim": "2027-01-08",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-correcao-inventario-sped/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

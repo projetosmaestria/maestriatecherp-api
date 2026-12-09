@@ -43,6 +43,9 @@ const { ErroEstoque } = require('./erro');
  *   await gravarDiferencasInventario({ inventario, data, linhas })   diferenças do bloco K280 do inventário (linhas TIPO I,
  *                                           Contábil > Inventários; não mexem em saldo)
  *   await apagarDiferencasInventario({ inventario })   apaga as linhas TIPO I do inventário (exclusão do inventário)
+ *   await gravarCorrecaoInventario({ codigo?, inventario, produto, entSai, quantidade, data, unidade, ... })
+ *                                           lançamento manual TIPO I (Contábil > Correção inventário SPED; não mexe em saldo)
+ *   await apagarCorrecoesInventario({ codigos })   exclui lançamentos TIPO I pelo CODIGO
  *
  * mov = {
  *   tipo: 'F' | 'P' | 'PU' | 'A' | ...     (mvto_produtos.TIPO)
@@ -968,6 +971,65 @@ async function gravarDiferencasInventario({ inventario, data, hora, linhas = [] 
 	return valores.length;
 }
 
+/*
+ * Contábil > Inventário > Correção inventário SPED (CONTABIL/forms_cadastro/u_cadastroCorrecaoInventarioSped.pas do
+ * desktop, corrigido no commit 40a366ca4): lançamento manual de uma linha TIPO 'I' no inventário encerrado, com as
+ * mesmas colunas que o desktop grava (STATUS 'A'; setor, custos e MOV_SALDO ficam no padrão do banco). Como as
+ * diferenças do K280, é só informação para o SPED: não mexe no saldo dos setores nem grava o log de estoque.
+ */
+
+const COLUNAS_CORRECAO = ['ENT_SAI', 'PRODUTO', 'QUANTIDADE', 'DATA_MVTO', 'UNIDADE', 'ITEM_UNID', 'FATOR_VAL', 'FATOR_QTDE'];
+
+/**
+ * Inclui (sem codigo) ou altera (com codigo) a correção. O item é o próximo das linhas TIPO I do inventário (travadas
+ * na transação), na inclusão e quando a alteração troca o lançamento de inventário; senão o item fica. Devolve
+ * { codigo, item }.
+ */
+async function gravarCorrecaoInventario({ codigo, inventario, produto, entSai, quantidade, data, unidade, itemUnid, fatorVal, fatorQtde }, opcoes = {}) {
+	const amb = ambiente(opcoes);
+	const numeroInv = numero(inventario);
+	if (!(numeroInv > 0)) throw new ErroEstoque(422, 'Inventário não informado para a correção do inventário SPED.');
+	if (!(numero(produto) > 0)) throw new ErroEstoque(422, 'Produto não informado para a correção do inventário SPED.');
+	if (!['E', 'S'].includes(entSai)) throw new ErroEstoque(422, 'Informe se a correção é de entrada ou de saída.');
+	if (!(numero(quantidade) > 0)) throw new ErroEstoque(422, 'A quantidade da correção deve ser maior que zero.');
+	if (!/^\d{4}-\d{2}-\d{2}$/.test(String(data || ''))) throw new ErroEstoque(422, 'Data da correção não informada.');
+	const valores = {
+		ENT_SAI: entSai, PRODUTO: numero(produto), QUANTIDADE: arred(quantidade, 7), DATA_MVTO: data,
+		UNIDADE: String(unidade || '').slice(0, 6), ITEM_UNID: numero(itemUnid), FATOR_VAL: numero(fatorVal), FATOR_QTDE: numero(fatorQtde),
+	};
+	const proximoItem = async () => {
+		const [p] = await amb.q(`SELECT COALESCE(MAX(ITEM), 0) + 1 proximo FROM ${amb.PRI}.mvto_produtos
+			WHERE TIPO = 'I' AND CHAVE_MVTO = :inventario FOR UPDATE`, { inventario: numeroInv });
+		return numero(p && p.proximo) || 1;
+	};
+
+	if (numero(codigo) > 0) {
+		const [atual] = await amb.q(`SELECT CHAVE_MVTO chave, ITEM item, STATUS status FROM ${amb.PRI}.mvto_produtos
+			WHERE CODIGO = :codigo AND TIPO = 'I' FOR UPDATE`, { codigo: numero(codigo) });
+		if (!atual) throw new ErroEstoque(422, 'Este lançamento não existe mais (pode ter sido excluído por outro usuário).');
+		if (atual.status === 'K') throw new ErroEstoque(409, 'Este lançamento já foi usado no bloco K do SPED e não pode ser alterado.');
+		const item = numero(atual.chave) === numeroInv ? numero(atual.item) : await proximoItem();
+		await amb.exec(`UPDATE ${amb.PRI}.mvto_produtos SET CHAVE_MVTO = :inventario, ITEM = :item,
+			${COLUNAS_CORRECAO.map((c) => `${c} = :${c}`).join(', ')} WHERE CODIGO = :codigo AND TIPO = 'I'`,
+		{ ...valores, inventario: numeroInv, item, codigo: numero(codigo) });
+		return { codigo: numero(codigo), item };
+	}
+
+	const item = await proximoItem();
+	const novo = await amb.inserir(`INSERT INTO ${amb.PRI}.mvto_produtos (CHAVE_MVTO, ITEM, TIPO, STATUS, ${COLUNAS_CORRECAO.join(', ')})
+		VALUES (:inventario, :item, 'I', 'A', ${COLUNAS_CORRECAO.map((c) => `:${c}`).join(', ')})`, { ...valores, inventario: numeroInv, item });
+	return { codigo: numero(novo), item };
+}
+
+/** Exclui as correções (CODIGO de linhas TIPO 'I'). Devolve quantas linhas apagou. */
+async function apagarCorrecoesInventario({ codigos = [] }, opcoes = {}) {
+	const amb = ambiente(opcoes);
+	const lista = [...new Set(codigos.map(numero).filter((c) => c > 0))];
+	if (!lista.length) return 0;
+	const [r] = await amb.exec(`DELETE FROM ${amb.PRI}.mvto_produtos WHERE TIPO = 'I' AND CODIGO IN (:codigos)`, { codigos: lista });
+	return numero(r && r.affectedRows);
+}
+
 /** Resposta padrão do erro da rotina (422/409) para os controllers; devolve true quando tratou. */
 function responderErro(res, erro) {
 	if (!(erro instanceof ErroEstoque)) return false;
@@ -978,6 +1040,6 @@ function responderErro(res, erro) {
 module.exports = {
 	movimentar, movimentarVarios, estornar, estornarVarios, definirSaldo, converterUnidade, criarLinhasSetores,
 	gravarSeparacaoFaturamento, zerarExpedicaoFaturamento, expedirSeparadoFaturamentos, devolverExpedidoItemFaturamento, expedirItemFaturamento, estornarExpedicaoItem, alterarCustoItemFaturamento, alterarDataFaturamento, atualizarFiscalItemFaturamento,
-	gravarDiferencasInventario, apagarDiferencasInventario,
+	gravarDiferencasInventario, apagarDiferencasInventario, gravarCorrecaoInventario, apagarCorrecoesInventario,
 	reservarLotesMovint, apagarLotesMovint, apagarReservaLotesOrca, reservarLotesOrca, lotesPedidoCompra, separarLotesCompra, concluirLotesMontagem, estornarLotesMontagem, apagarLotesMontagem, travarLinhas, saldoParaSaida, gravarLotesEmpenho, quantidadeNoSetor, quantidadeLoteNoSetor, quantidadeDoEstorno, diferencaSetorPpcpLegado, ErroEstoque, responderErro, ESTORNO_FATURAMENTO,
 };
