@@ -275,6 +275,7 @@ module.exports = function (app) {
     // Contábil e Escrita
     app.use('/competencia', require('./routes/contabil/competencia'));
     app.use('/contabil_lote', require('./routes/contabil/lote'));
+    app.use('/contabil_inventario', require('./routes/contabil/inventario'));
     app.use('/dimob', require('./routes/imobiliaria/dimob'));
     app.use('/parametros_imobiliaria', require('./routes/imobiliaria/parametros_imobiliaria'));
     app.use('/dimob_arquivo', require('./routes/imobiliaria/dimob_arquivo'));

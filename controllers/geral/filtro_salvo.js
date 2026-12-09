@@ -267,6 +267,10 @@ const TELAS = {
 		const f = require('../contabil/lote_filtros');
 		return { nome: 'Lotes de lançamentos contábeis', campos: f.campos(), permitido: f.permitido };
 	},
+	contabil_inventario: () => {
+		const f = require('../contabil/inventario_filtros');
+		return { nome: 'Inventários', campos: f.campos(), permitido: f.permitido };
+	},
 	ramos_atividade: () => {
 		const f = require('../imobiliaria/ramo_filtros');
 		return { nome: 'Ramos de atividade', campos: f.campos(), permitido: f.permitido };
