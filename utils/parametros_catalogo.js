@@ -666,6 +666,13 @@ const AVALIACAO_SISTEMA = {
 // Separação e conferência de pedidos: aplicativo de celular (separação com o carrinho) e SAX Separação (conferência e
 // embalagem no Windows). Ficam em empresa_parametros, empresa_param_status_separacao e empresa_param_status_conferencia
 // (só do SAX Web); a aba do aplicativo em Empresas > Parâmetros da empresa grava os mesmos campos.
+// Desktop: Parâmetros do sistema > aba Geral, "Separação produto superior na Venda ?" (Parametros.pas, cmbSeparSuperior);
+// lido pela separação de pedidos (SeparPedido, uSeparPedidoComLeitorFaturamento, SeparProdLotePed, SelectQuantidade),
+// pela separação de estoque do PPCP (u_separacaoestoqueppcp) e pela conferência do SAX Separação
+// (services/vendas/conferencia/contexto.js e gravacao.js). O aplicativo de celular não o usa.
+const SEPARACAO_SISTEMA = {
+	SEPAR_SUPERIOR: { ...SN, rotulo: 'Separar acima da quantidade vendida', ajuda: 'Com "Sim", a separação aceita uma quantidade maior que a do pedido de venda (vendido menos o que já foi faturado): na conferência do SAX Separação (Windows) a leitura a mais é aceita, e no SAX desktop vale na separação de pedidos (com e sem leitor), na separação por lote de pedidos e na separação de estoque do PPCP. Com "Não", a leitura que passa do vendido é recusada com a mensagem de quanto falta e fica registrada em Ocorrências da separação como "Acima do vendido". Na conferência às cegas a leitura a mais é contada e aparece como diferença ao finalizar; se o conferente finalizar assim mesmo, grava até o vendido. Vale para todas as empresas. Para os pedidos de compra, veja "Conferir acima da quantidade do pedido de compra".' },
+};
 const SEPARACAO_EMPRESA = {
 	habilitar_separacao_caixa: { ...SN, padrao: 'S', tabela: 'empresa_parametros', rotulo: 'Separação com carrinho obrigatória', ajuda: 'Sim: o separador precisa ler o carrinho (caixa) no aplicativo de celular para começar a separação, e a conferência e a embalagem no SAX Separação começam pela leitura desse carrinho, que fica "aguardando conferência" quando a separação é encerrada no celular. Não: separa sem carrinho — o aplicativo não pede nem vincula carrinho e o SAX Separação separa pelo número do pedido, como o SAX desktop. Sem configuração vale Sim. (Só no SAX Web, no aplicativo e no SAX Separação.)' },
 	// tipo 'status_lista': uma linha por status na `tabela` (controllers/parametro/parametros_sistema.js); vazio = todos
@@ -817,7 +824,7 @@ const ASSUNTOS = {
 	fiscal: { rotulo: 'Fiscal: cálculo de impostos', icone: 'fa-calculator', sistema: FISCAL_SISTEMA },
 	faturamentos: { rotulo: 'Faturamentos', icone: 'fa-file-invoice', sistema: FATURAMENTOS_SISTEMA, empresa: FATURAMENTOS_EMPRESA },
 	etiquetas: { rotulo: 'Etiquetas (pedidos, faturamentos e caixas)', icone: 'fa-tags', sistema: ETIQUETAS_SISTEMA, empresa: ETIQUETAS_EMPRESA },
-	separacao: { rotulo: 'Separação e conferência de pedidos', icone: 'fa-dolly-flatbed', empresa: SEPARACAO_EMPRESA },
+	separacao: { rotulo: 'Separação e conferência de pedidos', icone: 'fa-dolly-flatbed', sistema: SEPARACAO_SISTEMA, empresa: SEPARACAO_EMPRESA },
 	vendas_compras: { rotulo: 'Orçamentos de venda e de compra', icone: 'fa-file-alt', sistema: VENDAS_COMPRAS_SISTEMA, empresa: VENDAS_COMPRAS_EMPRESA },
 	compras: { rotulo: 'Compras', icone: 'fa-shopping-cart', sistema: COMPRAS_SISTEMA, empresa: COMPRAS_EMPRESA },
 	cotacoes: { rotulo: 'Cotações de compra', icone: 'fa-balance-scale', sistema: COTACOES_SISTEMA, empresa: COTACOES_EMPRESA },
