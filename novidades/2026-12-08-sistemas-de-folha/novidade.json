@@ -1,0 +1,9 @@
+{
+  "titulo": "Sistemas de folha no SAX Web",
+  "descricao": "Agora o cadastro de sistemas de folha de pagamento está no SAX Web, como no desktop: cadastre, altere e exclua os sistemas usados nas referências dos vencimentos/descontos. A tela mostra qual layout a importação da planilha de holerites vai usar (Domínio, Pholha ou Questor), avisa quando um sistema em uso perde o layout ao ser renomeado e não deixa excluir um sistema que ainda tem códigos ligados.\nOnde fica: Financeiro > Cadastros > Sistemas de folha.\nPermissão: consulta livre; incluir, alterar e excluir usam a 139 (Aba Financeiro > Pagamentos > Holerites > 139 - Vencimentos/descontos: .02 Novo, .03 Alterar, .04 Excluir).",
+  "modulo": 3,
+  "data_inicio": "2026-12-08",
+  "data_fim": "2027-01-07",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-sistemas-de-folha/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

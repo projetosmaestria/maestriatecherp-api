@@ -131,6 +131,7 @@ module.exports = function (app) {
     app.use('/cotacao_sucata', require('./routes/financeiro/cotacao_sucata'));
     app.use('/despesa_viagem', require('./routes/financeiro/despesa_viagem'));
     app.use('/solicitacao_viagem', require('./routes/financeiro/solicitacao_viagem'));
+    app.use('/sistema_folha', require('./routes/financeiro/sistema_folha'));
     app.use('/indice_financeiro', require('./routes/financeiro/indice_financeiro'));
     app.use('/feriado', require('./routes/financeiro/feriado'));
     app.use('/cartao_bandeira', require('./routes/financeiro/cartao_bandeira'));
