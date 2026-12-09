@@ -4,6 +4,8 @@ var verificarjwt = require("../../middlewares/verificarjwt");
 var projeto = require("../../controllers/geral/projeto");
 var carteira = require("../../controllers/geral/projeto_carteira");
 var analise = require("../../controllers/geral/projeto_analise");
+var modelo = require("../../controllers/geral/projeto_modelo");
+var portal = require("../../controllers/geral/projeto_portal");
 
 /* GET projetos */
 router.get('/', verificarjwt, (req, res) => {
@@ -23,6 +25,7 @@ router.get('/', verificarjwt, (req, res) => {
         /* #swagger.parameters['somente_total'] = { in: 'query', type: 'string', description: '1 devolve só { total }.' } */
         /* #swagger.parameters['colunas'] = { in: 'query', type: 'string', description: 'Colunas da grid (catálogo em grid_preferencia/projetos), devolvidas como col_<chave>.' } */
         /* #swagger.parameters['meus'] = { in: 'query', type: 'string', description: '1 = só os projetos em que o usuário é responsável ou interessado.' } */
+        /* #swagger.parameters['modelo'] = { in: 'query', type: 'string', description: 'Modelos de projeto: vazio = só os projetos (padrão: os modelos ficam fora da listagem e das buscas), S = só os modelos, todos = os dois.', example: 'S' } */
         /* #swagger.parameters['codigos'] = { in: 'query', type: 'string', description: 'Códigos separados por vírgula (até 50; ex.: os projetos recentes do usuário), devolvidos nessa ordem.' } */
 	projeto.index(req, res);
 });
@@ -75,7 +78,8 @@ router.get('/resumo_projetos', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Geral'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
         /* #swagger.description = `Projetos > Resumo dos projetos (o TFRM_ConsultaResumoProjeto do desktop, calculado na hora): por projeto, pedidos faturados e não faturados, vendas, a pagar/pago, a receber/recebido, saldo, OPs, atividades vencidas, status, responsável e o papel do usuário. Devolve <code>{ total, data, totais, bloqueios, so_os_seus }</code>.<br><br>
-            Exige 1023.01 (403). Colunas de um bloco sem a permissão da tela de origem vêm null e o bloco aparece em <code>bloqueios</code>. Aceita os filtros do painel (empresa, ativo, status, responsavel, meus) e texto, cliente_id, cadastro_inicial/cadastro_final, avancado (catálogo em /projeto/resumo_projetos/filtros; 422 se inválido), ordem, offset/limit (-1 = todos) e somente_total=1.` */
+            Exige 1023.01 (403). Colunas de um bloco sem a permissão da tela de origem vêm null e o bloco aparece em <code>bloqueios</code>. Aceita os filtros do painel (empresa, ativo, status, responsavel, meus) e texto, cliente_id, cadastro_inicial/cadastro_final, avancado (catálogo em /projeto/resumo_projetos/filtros; 422 se inválido), ordem, offset/limit (-1 = todos) e somente_total=1.<br><br>
+            Portfólio (gestão de projetos, etapa 6): <code>colunas</code> (chaves da grid; sem ela, as padrão) decide quais colunas de andamento são calculadas — saude (com saude_nome), saude_motivo, fisico, financeiro, proximo_marco, proximo_marco_data, horas_mes, tarefas_vencidas, marcos_vencidos, desvio_base; as não pedidas vêm null e <code>indicadores</code> lista as calculadas. <code>saude</code>=atrasado,atencao,no_prazo,sem_cronograma,concluido filtra pela saúde (422 se inválida).` */
 	carteira.resumoProjetos(req, res);
 });
 
@@ -92,7 +96,7 @@ router.get('/:id/analise', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Geral'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
         /* #swagger.description = `Projetos > Consultas > Painel do projeto: andamento e resultado de um projeto.<br><br>
-            <code>projeto</code> (faixa: status com a cor, cliente, responsável, papel do usuário, prazos, planejamento), <code>andamento</code> (prazo %, atividades e % concluído, avanço físico × tempo, esforço, OPs, a faturar), <code>resultado</code> (receita estimada × vendida × faturada pelas notas × recebida; custo estimado × pago com estouro; margens prevista, realizada e projetada; saldo; a receber/a pagar em aberto e vencidos; vendas por situação com custo; comissões), <code>no_periodo</code> (com inicio/fim), <code>series</code> (mensal: recebido, pago, a receber, a pagar, saldo acumulado e previsto), <code>previsto_realizado</code>, <code>permissoes</code> e <code>bloqueios</code>.<br><br>
+            <code>projeto</code> (faixa: status com a cor, cliente, responsável, papel do usuário, prazos, planejamento), <code>andamento</code> (prazo %, atividades e % concluído, avanço físico das tarefas × tempo × financeiro, saúde com o motivo, atrasos, próximo marco, desvio da linha de base, financeiro com a mão de obra — R$ só com 115.01/1046.04 —, esforço, horas, OPs, a faturar), <code>resultado</code> (receita estimada × vendida × faturada pelas notas × recebida; custo estimado × pago com estouro; margens prevista, realizada e projetada; saldo; a receber/a pagar em aberto e vencidos; vendas por situação com custo; comissões), <code>no_periodo</code> (com inicio/fim), <code>series</code> (mensal: recebido, pago, a receber, a pagar, saldo acumulado e previsto), <code>previsto_realizado</code>, <code>permissoes</code> e <code>bloqueios</code>.<br><br>
             Exige 1023.01 (403); 404 para projeto inexistente ou empresa não liberada. Blocos com a permissão da tela de origem (115.01, 102.01, 017.03/019.03, 424.01, 1033.01; comissões 365.01): sem ela volta <code>{ bloqueado: true, permissao, mensagem }</code>. Realizado = valor efetivamente pago/recebido; só as empresas liberadas.` */
         /* #swagger.parameters['inicio'] = { in: 'query', type: 'string', description: 'Início do período (AAAA-MM-DD), opcional; com fim. Vale para no_periodo e para as seções.' } */
         /* #swagger.parameters['fim'] = { in: 'query', type: 'string', description: 'Fim do período (AAAA-MM-DD).' } */
@@ -104,7 +108,7 @@ router.get('/:id/analise', verificarjwt, (req, res) => {
 router.get('/:id/analise/:secao', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Geral'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-        /* #swagger.description = `Lista de uma seção do Painel do projeto: recebimentos, pagamentos, orcamentos_pedidos, ops, atividades, equipe, vendas_vendedor ou sem_atividade. Devolve <code>{ secao, total, limit, offset, itens, totais }</code> (equipe e sem_atividade têm formato próprio).<br><br>
+        /* #swagger.description = `Lista de uma seção do Painel do projeto: recebimentos, pagamentos, orcamentos_pedidos, ops, atividades, equipe, vendas_vendedor, sem_atividade, horas (por pessoa, por atividade/tarefa e <code>por_tarefa</code> — tarefas principais, previstas × apontadas) ou burndown (<code>{ modo: horas|tarefas, agrupamento, inicio, fim, hoje, total, pontos: [{ data, restante, ideal }] }</code>). Devolve <code>{ secao, total, limit, offset, itens, totais }</code> (equipe e sem_atividade têm formato próprio).<br><br>
             Mesmas permissões e empresas da análise: seção sem a permissão da tela de origem responde 403 com o caminho; comissões por vendedor só com 365.01.` */
         /* #swagger.parameters['limit'] = { in: 'query', type: 'integer', description: 'Padrão 20, até 1000; -1 = todos (exportação).' } */
         /* #swagger.parameters['offset'] = { in: 'query', type: 'integer', description: 'Paginação.' } */
@@ -114,6 +118,94 @@ router.get('/:id/analise/:secao', verificarjwt, (req, res) => {
         /* #swagger.parameters['fim'] = { in: 'query', type: 'string', description: 'Período (AAAA-MM-DD).' } */
         /* #swagger.parameters['empresa'] = { in: 'query', type: 'integer', description: 'Só o movimento desta empresa.' } */
 	analise.secao(req, res);
+});
+
+/* Portal do cliente do projeto (etapa 7a): links por pessoa do cliente, envio, acessos e respostas da equipe */
+router.get('/:id/portal', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Geral'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Card "Portal do cliente" do Painel do projeto: <code>{ pode_gerenciar, links: [{ id, nome, email, telefone, vale_ate, ativo, situacao, situacao_nome, enviado_em, enviado_canal_nome, ultimo_acesso, acessos, criado_por, revogado_por }], sugestao (cliente do projeto), tarefas_visiveis, aguardando_aprovacao, comentarios, validade }</code>.<br><br>Exige 1023.01 (403); 404 se o projeto não existe; 409 <code>sem_portal</code> sem o script_projetos_portal.sql.` */
+	portal.painel(req, res);
+});
+router.get('/:id/portal/acessos', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Geral'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Acessos ao portal do cliente (data, IP, navegador, ação: abriu, comentou, aprovou, pediu ajuste, baixou arquivo), os mais recentes primeiro. Exige 1023.01.` */
+        /* #swagger.parameters['link'] = { in: 'query', type: 'integer', description: 'Só os acessos de um link.' } */
+        /* #swagger.parameters['limit'] = { in: 'query', type: 'integer', description: 'Padrão 100, até 500.' } */
+	portal.acessos(req, res);
+});
+router.post('/:id/portal/links', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Geral'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Gera o link do portal para uma pessoa do cliente <code>{ nome, email, telefone, validade_dias (padrão 90, até 365), empresa }</code>. O código sai só nesta resposta, em <code>link.codigo</code> (o banco guarda o SHA-256); o front cifra com o CNPJ e monta a URL /portal/&lt;código&gt;. Exige 1023.08 (403); 422 com os campos; 409 se o projeto encerrou há mais de 30 dias. Vai para o log do projeto.` */
+	portal.gerar(req, res);
+});
+router.post('/:id/portal/links/:link/novo_codigo', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Geral'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Código novo para o link da pessoa (o anterior deixa de funcionar); devolve <code>link.codigo</code> uma vez. Exige 1023.08; 409 se o link não está ativo.` */
+	portal.novoCodigo(req, res);
+});
+router.post('/:id/portal/links/:link/renovar', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Geral'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Nova validade a partir de hoje <code>{ validade_dias }</code> (até 365; limitada a 30 dias depois do fim do projeto). Exige 1023.08; 409 se revogado.` */
+	portal.renovar(req, res);
+});
+router.post('/:id/portal/links/:link/revogar', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Geral'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Revoga o link: a página passa a responder "link inválido". Exige 1023.08.` */
+	portal.revogar(req, res);
+});
+router.post('/:id/portal/links/:link/envio', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Geral'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Registra o envio do link <code>{ canal: C (copiado) | W (WhatsApp Web) | E (e-mail pelo programa), para }</code>. Exige 1023.08.` */
+	portal.envio(req, res);
+});
+router.post('/:id/portal/links/:link/whatsapp', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Geral'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Envia o link pelo XKEYchat da empresa do link <code>{ link, para }</code>; sem o XKEYchat ativo, 409 com <code>sem_xkeychat</code> (o front abre o WhatsApp Web). Exige 1023.08.` */
+	portal.whatsapp(req, res);
+});
+router.post('/:id/portal/links/:link/email', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Geral'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Envia o link por e-mail pelo SMTP da empresa do link <code>{ link, para }</code>, com cópia para quem envia; sem SMTP, 422 com <code>sem_smtp</code>, assunto e corpo (o front abre o programa de e-mail). Exige 1023.08.` */
+	portal.email(req, res);
+});
+router.post('/:id/portal/comentarios', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Geral'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Resposta da equipe visível ao cliente no portal <code>{ texto, tarefa? }</code> (no projeto em geral ou numa tarefa visível ao cliente). Exige 1023.08; 422 com os problemas.` */
+	portal.comentar(req, res);
+});
+
+/* GET pessoas do modelo de projeto (troca de pessoas) */
+router.get('/:id/pessoas_modelo', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Geral'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Pessoas que aparecem no modelo de projeto (responsável e interessados do projeto; responsáveis, auxiliares e interessados das tarefas, sem as canceladas), para a troca de pessoas do "Novo projeto a partir do modelo": <code>{ modelo: { id_projeto, descricao, modelo, inicio, responsavel_id }, atividades, tarefas, pessoas: [{ codigo, nome, ativo, existe, papeis, responsavel_projeto, interessado_projeto, responsavel_tarefas, auxiliar_tarefas, interessado_tarefas }] }</code>.<br><br>Exige 1023.01 (403); 404 se o projeto não existe.` */
+	modelo.pessoasModelo(req, res);
+});
+
+/* POST salvar o projeto como modelo */
+router.post('/:id/salvar_modelo', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Geral'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Copia o projeto num <b>modelo de projeto</b> novo (MODELO = S), com as mesmas datas: dados do projeto (status, centro de custo, grupos, esforço estimado, textos), interessados, atividades (sem custo nem receita), tarefas, subtarefas e marcos (sem as canceladas), dependências, horas previstas, auxiliares e interessados das tarefas. Tudo "A fazer", 0%, sem datas reais, comentários, arquivos, horas apontadas nem linha de base.<br><br><b>Corpo:</b> <code>{ descricao }</code> (nome do modelo, até 100, sem repetir).<br><br>Exige 1023.06 (403); 404 se o projeto não existe; 422 com a lista dos problemas. Registrado no log de auditoria ("Copiado do projeto"). Resposta: <code>{ id, id_projeto, descricao, copiados, deslocamento_dias }</code>.` */
+	modelo.salvarModelo(req, res);
+});
+
+/* POST novo projeto a partir do modelo */
+router.post('/:id/novo_do_modelo', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Geral'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Cria um projeto a partir do modelo (o código precisa ser de um modelo de projeto), com a mesma cópia do "salvar como modelo". Prazos = data de início nova + (data no modelo − início do modelo), em dias corridos.<br><br><b>Corpo:</b> <code>{ descricao, cliente_id, data_inicio (AAAA-MM-DD), responsavel_id, pessoas: { "de": para } }</code> — sem <code>responsavel_id</code> vale o responsável do modelo (trocado); pessoa sem troca continua a mesma.<br><br>Exige 1023.02 (403); 404 se o modelo não existe; 422 se não é modelo, nome vazio ou repetido, sem data de início, cliente ou colaborador inexistente ou inativo, pessoa da troca que não está no modelo, ou sem responsável com OBRIGATORIO_RESPONSAVEL_PROJETO. Tudo numa transação; auditoria com "Criado a partir do modelo". Resposta: <code>{ id, id_projeto, descricao, copiados, deslocamento_dias }</code>.` */
+	modelo.novoDoModelo(req, res);
 });
 
 /* GET resumo do projeto (prévia da listagem) */
@@ -137,7 +229,7 @@ router.post('/', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Geral'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
         /* #swagger.description = `Cria um projeto (obra).<br><br>
-            <b>Corpo:</b> descricao (até 100, gravada como digitada), status_id (obrigatório: status de projeto ativo), ativo (S/N), cliente_id, centro_custo_id, responsavel_id, fornecedor_id, grupo_cliente_id, grupo_produto_id, datas (AAAA-MM-DD: data_inicio_estimado, data_fim_estimado, data_inicio_real, data_fim_real, data_visita_tecnica, data_survey, data_projeto, data_aprovacao), esforco_estimado, esforco_real, custo_estimado, custo_real, receita_estimada, receita_real, qtde_clientes_estimado, faturamento_estimado, observacao, justificativa, premissas, restricoes (texto simples), interessados (códigos de colaborador), clientes_vinculados (códigos de cliente), cidades (códigos IBGE), projuris_id.<br><br>
+            <b>Corpo:</b> descricao (até 100, gravada como digitada), status_id (obrigatório: status de projeto ativo), ativo (S/N), cliente_id, centro_custo_id, responsavel_id, fornecedor_id, grupo_cliente_id, grupo_produto_id, datas (AAAA-MM-DD: data_inicio_estimado, data_fim_estimado, data_inicio_real, data_fim_real, data_visita_tecnica, data_survey, data_projeto, data_aprovacao), esforco_estimado, esforco_real, custo_estimado, custo_real, receita_estimada, receita_real, qtde_clientes_estimado, faturamento_estimado, observacao, justificativa, premissas, restricoes (texto simples), interessados (códigos de colaborador), clientes_vinculados (códigos de cliente), cidades (códigos IBGE), projuris_id, modelo (S = modelo de projeto: marcar ou desmarcar exige 1023.06, 403).<br><br>
             Exige a permissão 1023.02 (403). Descrição vazia ou repetida, status faltando (ou nenhum status de projeto cadastrado) ou que não é de projeto, código inexistente ou inativo, data ou valor inválido, fim antes do início e cidade já usada em outro projeto (PROJETO_CIDADES_IGUAIS = N) respondem 422 com a lista. Projeto e listas gravados numa transação, sem repetir. Registrado no log de auditoria.` */
 	projeto.create(req, res);
 });

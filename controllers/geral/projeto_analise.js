@@ -4,6 +4,7 @@ const helper = require('../../utils/helper.util');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const filiais = require('../../utils/filiais_usuario');
 const R = require('./projeto_resumo');
+const S = require('../../utils/projeto_saude');
 
 /*
  * Projetos > Consultas > Painel do projeto (SAX Web): análise do andamento e do resultado de UM projeto.
@@ -11,7 +12,13 @@ const R = require('./projeto_resumo');
  *
  *   GET /projeto/:id/analise           faixa, andamento, resultado, no período, séries mensais, previsto × realizado
  *   GET /projeto/:id/analise/:secao    listas leves paginadas: recebimentos, pagamentos, orcamentos_pedidos, ops,
- *                                      atividades, equipe, vendas_vendedor, sem_atividade
+ *                                      atividades, equipe, vendas_vendedor, sem_atividade, horas (com por_tarefa) e
+ *                                      burndown (etapa 6 da gestão de projetos)
+ *
+ * Etapa 6 (docs/projetos/gestao_projetos_decisoes.md): `andamento` traz a saúde com o motivo, o avanço físico das
+ * tarefas × tempo × financeiro, atrasos, próximo marco, desvio da linha de base e o financeiro (custo estimado ×
+ * realizado com a mão de obra), todos de utils/projeto_saude.js — a mesma fonte do Resumo dos projetos e da tela
+ * inicial. Nomes de tarefas e marcos só para quem vê as tarefas do projeto (1045.01 e participante ou 1045.07).
  *
  * As duas exigem 1023.01 (403). Projeto é cadastro compartilhado (sem empresa): 404 só para projeto inexistente ou
  * para a `empresa` pedida que não está liberada ao usuário. Os números vêm das MESMAS consultas da prévia, do realizado
@@ -55,7 +62,8 @@ const GRUPOS_VENDA = {
 	em_aberto: "c.SITUACAO = 'EA'", reprovados: "c.SITUACAO = 'RE'", a_faturar: "c.SITUACAO IN ('AI', 'AP')",
 	faturados: "c.SITUACAO IN ('FI', 'FP')", baixa_manual: "c.SITUACAO = 'BM'", cancelados: "c.SITUACAO = 'CA'", vendidos: R.VENDIDO,
 };
-const SECOES = ['recebimentos', 'pagamentos', 'orcamentos_pedidos', 'ops', 'atividades', 'equipe', 'vendas_vendedor', 'sem_atividade'];
+const SECOES = ['recebimentos', 'pagamentos', 'orcamentos_pedidos', 'ops', 'atividades', 'equipe', 'vendas_vendedor', 'sem_atividade', 'horas', 'burndown'];
+const PERMISSAO_CUSTO_HORAS = '1046.04';
 const MAX_MESES = 36;
 
 const semPermissao = (res) => res.status(403).json({
@@ -286,6 +294,90 @@ function series(p, rec, pag) {
 }
 
 /** GET /projeto/:id/analise */
+/** Bloco de horas do painel; null se a leitura falhar (ex.: base sem o script das horas), sem derrubar o painel. */
+async function horasDoProjeto(req, codigo) {
+	try {
+		return await require('./projeto_apontamento').horasDoProjeto(req, codigo);
+	} catch (erro) {
+		console.error('Painel do projeto: horas apontadas indisponíveis:', erro && erro.message);
+		return null;
+	}
+}
+
+/**
+ * Indicadores da etapa 6 de um projeto (utils/projeto_saude.js): componentes, saúde, atrasos, próximo marco, linha de
+ * base e financeiro. null na base sem as tabelas das etapas 1 a 4 (o painel segue com o resto) ou se a leitura falhar.
+ * podePagar: 115.01 (valor pago em R$); a mão de obra em R$ só com 1046.04.
+ */
+async function indicadoresDoProjeto(req, codigo, { podePagar }) {
+	try {
+		if (!(await S.disponivel())) return null;
+		const h = R.hoje();
+		const hoje = R.lit(h);
+		const [ver, condPago, verCusto] = await Promise.all([
+			S.condicaoVerTarefas(req), filiais.condicao(req, 'x.FILIAL'), helper.verificarPermissao(PERMISSAO_CUSTO_HORAS, req.userId),
+		]);
+		const [l] = await consultar(`SELECT ${S.colunasComponentes(hoje, ver)}, IF(${ver}, 1, 0) ver_tarefas
+			FROM ${PUB()}.projeto projeto${S.juntar({ hoje, codigo, condPago })} WHERE projeto.ID_PROJETO = ${Number(codigo)}`);
+		if (!l) return null;
+		const c = S.componentes(l, h);
+		const verTarefas = n(l.ver_tarefas) === 1;
+		const ABERTA = `((t.TIPO = 'T' AND t.SITUACAO IN ('A', 'E', 'I', 'R')) OR (t.TIPO = 'M' AND t.SITUACAO NOT IN ('C', 'X')))`;
+		const [vencidas, [lb]] = await Promise.all([
+			verTarefas && (c.tarefas_vencidas || c.marcos_vencidos) ? consultar(`SELECT t.ID id, t.TITULO titulo, t.TIPO tipo, t.SITUACAO situacao,
+					DATE_FORMAT(t.FIM_PREVISTO, '%Y-%m-%d') fim_previsto, DATEDIFF(${hoje}, t.FIM_PREVISTO) dias,
+					NULLIF(t.RESPONSAVEL_ID, 0) responsavel_codigo, COALESCE(NULLIF(TRIM(v.APELIDO), ''), TRIM(v.NOME)) responsavel_nome
+				FROM ${PUB()}.projeto_tarefa t LEFT JOIN ${PUB()}.cad_vend v ON v.CODIGO = t.RESPONSAVEL_ID
+				WHERE t.PROJETO_ID = ${Number(codigo)} AND ${ABERTA} AND t.FIM_PREVISTO IS NOT NULL AND t.FIM_PREVISTO < ${hoje}
+				ORDER BY t.FIM_PREVISTO, t.ID LIMIT 50`) : Promise.resolve(null),
+			c.base_numero ? consultar(`SELECT b.ID id, b.NUMERO numero, TRIM(b.DESCRICAO) descricao, DATE_FORMAT(b.DATA_CADASTRO, '%Y-%m-%d') data
+				FROM ${PUB()}.projeto_linha_base b WHERE b.PROJETO_ID = ${Number(codigo)} ORDER BY b.NUMERO DESC LIMIT 1`) : Promise.resolve([]),
+		]);
+		const marcosBase = lb ? await consultar(`SELECT x.TAREFA_ID id, t.TITULO titulo, DATE_FORMAT(x.FIM_PREVISTO, '%Y-%m-%d') base,
+				DATE_FORMAT(t.FIM_PREVISTO, '%Y-%m-%d') previsto, DATEDIFF(t.FIM_PREVISTO, x.FIM_PREVISTO) desvio_dias
+			FROM ${PUB()}.projeto_linha_base_tarefa x JOIN ${PUB()}.projeto_tarefa t ON t.ID = x.TAREFA_ID
+			WHERE x.LINHA_BASE_ID = ${Number(lb.id)} AND x.TIPO = 'M' ORDER BY x.FIM_PREVISTO, x.TAREFA_ID`) : [];
+		// Valores em R$ só com a permissão de cada parte; a parte zerada não revela nada
+		const verPago = !!podePagar || c.pago === 0;
+		const verMao = !!verCusto || (c.mao_prevista === 0 && c.mao_realizada === 0);
+		return {
+			c, verTarefas,
+			saude: S.classificar(c),
+			atrasos: {
+				tarefas_vencidas: c.tarefas_vencidas, marcos_vencidos: c.marcos_vencidos,
+				lista: verTarefas ? (vencidas || []).map((t) => ({
+					id: n(t.id), titulo: t.titulo, tipo: t.tipo, situacao: t.situacao, fim_previsto: t.fim_previsto, dias: n(t.dias),
+					responsavel: t.responsavel_codigo ? { codigo: n(t.responsavel_codigo), nome: t.responsavel_nome || null } : null,
+				})) : null,
+			},
+			proximo_marco: c.proximo_marco_data ? {
+				id: verTarefas ? c.proximo_marco_id : null, titulo: verTarefas ? c.proximo_marco_titulo : null,
+				data: c.proximo_marco_data, dias: R.dias(h, c.proximo_marco_data),
+			} : null,
+			linha_base: lb ? {
+				numero: n(lb.numero), descricao: lb.descricao || null, data: lb.data || null, desvio_fim_dias: c.desvio_base,
+				marcos: marcosBase.map((m) => ({
+					id: verTarefas ? n(m.id) : null, titulo: verTarefas ? m.titulo : null, base: m.base || null, previsto: m.previsto || null,
+					desvio_dias: m.desvio_dias === null || m.desvio_dias === undefined ? null : n(m.desvio_dias),
+				})),
+			} : null,
+			financeiro: {
+				percentual: c.financeiro,
+				custo_estimado: verMao ? c.custo_estimado : null,
+				custo_realizado: verPago && verMao ? c.custo_realizado : null,
+				custo_planejado: c.custo_planejado || null,
+				pago: podePagar ? c.pago : null,
+				mao_obra_prevista: verCusto ? c.mao_prevista : null,
+				mao_obra_realizada: verCusto ? c.mao_realizada : null,
+				ver_custo_mao_obra: !!verCusto,
+			},
+		};
+	} catch (erro) {
+		console.error('Painel do projeto: indicadores de saúde indisponíveis:', erro && erro.message);
+		return null;
+	}
+}
+
 module.exports.analise = async function (req, res) {
 	try {
 		const base = await preparar(req, res);
@@ -343,22 +435,34 @@ module.exports.analise = async function (req, res) {
 
 		// ---- Andamento ----
 		const pz = prazo(p);
-		const fisico = atividadesLib && atv.total ? pct(atv.concluidas, atv.total) : null;
+		const concluidoAtividades = atividadesLib && atv.total ? pct(atv.concluidas, atv.total) : null;
+		const ind = await indicadoresDoProjeto(req, codigo, { podePagar: lib('pagar') });
+		// Etapa 6: físico das tarefas (ponderado pelas horas; sem tarefas, das atividades); sem as tabelas, o de antes
+		const fisico = ind ? ind.c.fisico : concluidoAtividades;
 		const andamento = {
 			prazo: pz,
-			atividades: atividadesLib ? { ...atv, percentual_concluido: fisico } : ctx.atividades,
-			// % simples (atividades concluídas ÷ total) ao lado do % do prazo (decisão 5)
+			atividades: atividadesLib ? { ...atv, percentual_concluido: concluidoAtividades } : ctx.atividades,
+			saude: ind ? ind.saude : null,
 			avanco: {
-				fisico, tempo: pz.percentual,
+				fisico, base: ind ? ind.c.fisico_base : (concluidoAtividades !== null ? 'atividades' : null), tempo: pz.percentual,
+				financeiro: ind ? ind.c.financeiro : null,
 				abaixo_do_previsto: fisico !== null && pz.percentual !== null && pz.situacao !== 'concluido' && fisico < pz.percentual,
 				diferenca: fisico !== null && pz.percentual !== null ? Math.round((fisico - pz.percentual) * 10) / 10 : null,
 			},
+			atrasos: ind ? ind.atrasos : null,
+			proximo_marco: ind ? ind.proximo_marco : null,
+			linha_base: ind ? ind.linha_base : null,
+			financeiro: ind ? ind.financeiro : null,
+			tarefas_visiveis: ind ? ind.verTarefas : false,
+			limites: { atencao: S.LIMITE_ATENCAO, atraso: S.LIMITE_ATRASO },
 			esforco: {
 				estimado: p.esforco_estimado, real: p.esforco_real,
 				diferenca: p.esforco_estimado === null || p.esforco_real === null ? null : r2(n(p.esforco_real) - n(p.esforco_estimado)),
 				percentual: p.esforco_real === null ? null : pct(n(p.esforco_real), n(p.esforco_estimado)),
 			},
 			ops,
+			// Horas apontadas (etapa 3): calculadas dos lançamentos, sem gravar em ESFOR_REAL; custo só com 1046.04
+			horas: await horasDoProjeto(req, codigo),
 			a_faturar: lib('vendas') ? { quantidade: vendas.nao_faturados, valor: vendas.valor_nao_faturados, orcamentos_em_aberto: vendas.em_aberto, valor_orcamentos_em_aberto: vendas.valor_em_aberto } : ctx.vendas,
 		};
 
@@ -380,6 +484,7 @@ module.exports.analise = async function (req, res) {
 				percentual_consumido: custoEst && pago !== null ? pct(pago, custoEst) : null,
 				estouro: custoEst && pago !== null && pago > custoEst ? r2(pago - custoEst) : 0,
 			},
+			mao_de_obra: andamento.horas ? andamento.horas.custo : null,
 			margem: {
 				prevista: recEst && custoEst ? margem(recEst - custoEst, recEst) : { valor: null, percentual: null, motivo: 'Sem receita ou custo estimado no planejamento nem nas atividades.' },
 				realizada: ambos ? margem(recebido - pago, recebido) : { valor: null, percentual: null, motivo: DEPENDE },
@@ -661,6 +766,79 @@ async function equipe(base) {
 	};
 }
 
+const FOLHA = (t) => `${t}.TIPO = 'T' AND ${t}.SITUACAO <> 'X' AND NOT EXISTS (SELECT 1 FROM ${PUB()}.projeto_tarefa f WHERE f.PAI_ID = ${t}.ID)`;
+
+/**
+ * Burndown (etapa 6, decisão 7): horas que faltam por dia (previstas das tarefas sem subtarefas − apontadas até o dia,
+ * pela data dos apontamentos, sem as rejeitadas) com a linha ideal do início ao fim estimado; sem horas previstas,
+ * tarefas abertas por dia (pela data de conclusão). Calculado na hora.
+ */
+async function burndown(base) {
+	const p = base.projeto;
+	const h = R.hoje();
+	const dt = S._interno.dataTexto;
+	if (!(await S.disponivel())) return { ...S.montarBurndown({ modo: 'tarefas', hoje: h, total: 0 }), tarefas: 0 };
+	const cod = Number(base.codigo);
+	const [t = {}] = await consultar(`SELECT COALESCE(SUM(IF(${FOLHA('t')}, COALESCE(t.HORAS_PREVISTAS, 0), 0)), 0) horas,
+			COALESCE(SUM(${FOLHA('t')}), 0) tarefas, DATE_FORMAT(MIN(t.INICIO_PREVISTO), '%Y-%m-%d') ini, DATE_FORMAT(MAX(t.FIM_PREVISTO), '%Y-%m-%d') fim
+		FROM ${PUB()}.projeto_tarefa t WHERE t.PROJETO_ID = ${cod} AND t.SITUACAO <> 'X'`);
+	const horas = Number(t.horas) || 0;
+	const modo = horas > 0 ? 'horas' : 'tarefas';
+	const consumo = modo === 'horas'
+		? await consultar(`SELECT DATE_FORMAT(a.DATA, '%Y-%m-%d') data, SUM(a.MINUTOS) / 60 valor FROM ${PUB()}.projeto_apontamento a
+			WHERE a.PROJETO_ID = ${cod} AND a.SITUACAO <> 'R' GROUP BY a.DATA`)
+		: await consultar(`SELECT DATE_FORMAT(t.FIM_REAL, '%Y-%m-%d') data, COUNT(*) valor FROM ${PUB()}.projeto_tarefa t
+			WHERE t.PROJETO_ID = ${cod} AND ${FOLHA('t')} AND t.SITUACAO = 'C' AND t.FIM_REAL IS NOT NULL GROUP BY t.FIM_REAL`);
+	// Início: o do projeto (real ou estimado), recuado para a primeira tarefa ou o primeiro lançamento anterior a ele
+	const inicio = [dt(p.data_inicio_real) || dt(p.data_inicio_estimado), dt(t.ini), ...consumo.map((x) => dt(x.data))].filter(Boolean).sort()[0] || null;
+	const fim = dt(p.data_fim_estimado) || dt(t.fim);
+	return { ...S.montarBurndown({ modo, inicio, fim, hoje: h, total: modo === 'horas' ? horas : n(t.tarefas), consumo }), tarefas: n(t.tarefas) };
+}
+
+/**
+ * Horas por tarefa principal (etapa 6, decisão 9): tarefas raiz (não canceladas, ou canceladas com horas) com as horas
+ * previstas × apontadas dela e das subtarefas (no período, quando houver); custo só com 1046.04; o título só para quem
+ * vê as tarefas do projeto. As horas lançadas direto no projeto/atividade vêm em `horas_fora_das_tarefas`.
+ */
+async function horasPorTarefa(req, base) {
+	const cod = Number(base.codigo);
+	const per = base.per;
+	const [verSql, verCusto] = await Promise.all([S.condicaoVerTarefas(req), helper.verificarPermissao(PERMISSAO_CUSTO_HORAS, req.userId)]);
+	const noPeriodo = per ? ` AND a.DATA BETWEEN ${R.lit(per.ini)} AND ${R.lit(per.fim)}` : '';
+	const [[ver = {}], raizes, horas, [fora = {}]] = await Promise.all([
+		consultar(`SELECT IF(${verSql}, 1, 0) ok FROM ${PUB()}.projeto projeto WHERE projeto.ID_PROJETO = ${cod}`),
+		consultar(`SELECT t.ID id, t.TITULO titulo, t.SITUACAO situacao, t.HORAS_PREVISTAS horas_previstas, t.PERCENTUAL percentual,
+				DATE_FORMAT(t.FIM_PREVISTO, '%Y-%m-%d') fim_previsto
+			FROM ${PUB()}.projeto_tarefa t WHERE t.PROJETO_ID = ${cod} AND t.PAI_ID IS NULL AND t.TIPO = 'T' ORDER BY t.ORDEM, t.ID`),
+		consultar(`SELECT COALESCE(t3.ID, t2.ID, t1.ID) raiz, SUM(a.MINUTOS) minutos, SUM(ROUND(a.MINUTOS / 60 * a.CUSTO_HORA, 2)) custo,
+				SUM(IF(a.CUSTO_HORA IS NULL, a.MINUTOS, 0)) sem_custo
+			FROM ${PUB()}.projeto_apontamento a JOIN ${PUB()}.projeto_tarefa t1 ON t1.ID = a.TAREFA_ID
+			LEFT JOIN ${PUB()}.projeto_tarefa t2 ON t2.ID = t1.PAI_ID LEFT JOIN ${PUB()}.projeto_tarefa t3 ON t3.ID = t2.PAI_ID
+			WHERE a.PROJETO_ID = ${cod} AND a.SITUACAO <> 'R'${noPeriodo} GROUP BY raiz`),
+		consultar(`SELECT COALESCE(SUM(a.MINUTOS), 0) minutos, COALESCE(SUM(ROUND(a.MINUTOS / 60 * a.CUSTO_HORA, 2)), 0) custo
+			FROM ${PUB()}.projeto_apontamento a WHERE a.PROJETO_ID = ${cod} AND a.SITUACAO <> 'R' AND a.TAREFA_ID IS NULL${noPeriodo}`),
+	]);
+	const verTarefas = n(ver.ok) === 1;
+	const porRaiz = new Map(horas.map((l) => [n(l.raiz), l]));
+	const itens = raizes.filter((t) => t.situacao !== 'X' || porRaiz.has(n(t.id))).map((t) => {
+		const a = porRaiz.get(n(t.id)) || {};
+		const apontadas = r2(n(a.minutos) / 60);
+		const previstas = t.horas_previstas === null || t.horas_previstas === undefined ? null : r2(t.horas_previstas);
+		return {
+			tarefa_id: n(t.id), titulo: verTarefas ? t.titulo : null, situacao: t.situacao, fim_previsto: t.fim_previsto || null,
+			percentual: Number(t.percentual) || 0, horas_previstas: previstas, horas_apontadas: apontadas,
+			percentual_horas: previstas > 0 ? pct(apontadas, previstas) : null,
+			acima_do_previsto: previstas > 0 && n(a.minutos) * 100 > Math.round(previstas * 100) * 60,
+			...(verCusto ? { custo: r2(a.custo), horas_sem_custo: r2(n(a.sem_custo) / 60) } : {}),
+		};
+	});
+	return {
+		por_tarefa: itens,
+		horas_fora_das_tarefas: { horas: r2(n(fora.minutos) / 60), ...(verCusto ? { custo: r2(fora.custo) } : {}) },
+		tarefas_visiveis: verTarefas,
+	};
+}
+
 /** GET /projeto/:id/analise/:secao */
 module.exports.secao = async function (req, res) {
 	try {
@@ -678,6 +856,15 @@ module.exports.secao = async function (req, res) {
 		case 'atividades': if (ctx.atividades.bloqueado) return negar(res, ctx.atividades); corpo = await atividadesDoProjeto(base, q); break;
 		case 'vendas_vendedor': if (ctx.vendas.bloqueado) return negar(res, ctx.vendas); corpo = await vendasPorVendedor(req, base, q); break;
 		case 'equipe': corpo = await equipe(base); break;
+		case 'horas': {
+			const [detalhe, porTarefa] = await Promise.all([
+				require('./projeto_apontamento').horasDetalhe(req, base.codigo, base.per),
+				S.disponivel().then((ok) => (ok ? horasPorTarefa(req, base) : { por_tarefa: [], horas_fora_das_tarefas: null, tarefas_visiveis: false })),
+			]);
+			corpo = { ...detalhe, ...porTarefa };
+			break;
+		}
+		case 'burndown': corpo = await burndown(base); break;
 		case 'sem_atividade': {
 			if (ctx.receber.bloqueado && ctx.pagar.bloqueado) return negar(res, ctx.receber);
 			const [[usa = {}], rec, pag] = await Promise.all([
@@ -697,4 +884,4 @@ module.exports.secao = async function (req, res) {
 	}
 };
 
-module.exports._interno = { tipoVenda, periodo, prazo, series, SECOES, COMISSOES, sqlComissoes, sqlComissoesPgto, sqlNotasCompartilhadas, modoComissao, sqlCustos, sqlSerie };
+module.exports._interno = { tipoVenda, periodo, prazo, series, SECOES, burndown, horasPorTarefa, indicadoresDoProjeto, COMISSOES, sqlComissoes, sqlComissoesPgto, sqlNotasCompartilhadas, modoComissao, sqlCustos, sqlSerie };

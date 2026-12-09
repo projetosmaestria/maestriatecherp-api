@@ -35,7 +35,7 @@ router.get('/', verificarjwt, (req, res) => {
         /* #swagger.parameters['projeto'] = { in: 'query', type: 'integer' } */
         /* #swagger.parameters['id_atividade'] = { in: 'query', type: 'integer' } */
         /* #swagger.parameters['chave_mvto'] = { in: 'query', type: 'integer', description: 'Código da nota (cad_nf) de origem.' } */
-        /* #swagger.parameters['incluir_transferencias'] = { in: 'query', type: 'string', description: 'S inclui os títulos de plano financeiro fora do resultado (transferências).', example: 'S' } */
+        /* #swagger.parameters['incluir_transferencias'] = { in: 'query', type: 'string', description: 'Use N para tirar os títulos de plano financeiro fora do resultado (total_result diferente de S); por padrão a lista traz todos, como a consulta do desktop.', example: 'N' } */
         /* #swagger.parameters['texto'] = { in: 'query', type: 'string', description: 'Documento, bloqueto, histórico, nome/apelido/CPF-CNPJ do cliente, código ou valor (ex.: 1.234,56). Termine com . , + - * ou aspas para buscar pelo código exato.' } */
     contas_receber.index(req, res);
 });

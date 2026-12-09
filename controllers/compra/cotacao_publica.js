@@ -4,6 +4,7 @@ const bancoEmpresa = require('../../utils/banco_empresa');
 const auditoria = require('../../utils/auditoria');
 const notificacao = require('../../utils/notificacao');
 const limiteTaxa = require('../../utils/limite_taxa');
+const linkPublico = require('../../utils/link_publico');
 const linkCalc = require('../../services/compras/cotacao_link');
 const { interno: c } = require('./cotacao_compra');
 const { interno: acoes } = require('./cotacao_compra_acoes');
@@ -76,26 +77,12 @@ function muitasTentativas(res, segundos) {
 
 /* ---------- Middlewares ---------- */
 
-const digest = (v) => crypto.createHash('sha256').update(String(v || ''), 'utf8').digest();
-
-/** Só o front, com a chave compartilhada; também fixa o IP do visitante para limites, registro e auditoria. */
-function chaveFront(req, res, next) {
-	const esperada = String(process.env.LINK_PUBLICO_CHAVE_FRONT || '');
-	const recebida = String(req.headers['x-chave-front'] || '');
-	const ok = esperada.length >= 32 && recebida.length > 0 && crypto.timingSafeEqual(digest(esperada), digest(recebida));
-	if (!ok) {
-		if (esperada.length < 32) console.error('[Cotação pública] LINK_PUBLICO_CHAVE_FRONT não configurada (mín. 32 caracteres): rota desligada.');
-		return res.status(403).json({ message: 'Acesso negado.' });
-	}
-	const ip = String(req.headers['x-ip-visitante'] || '').trim();
-	req.ipVisitante = /^[0-9a-fA-F:.]{2,45}$/.test(ip) ? ip : String(req.ip || '').replace(/^::ffff:/, '');
-	req.navegadorVisitante = String(req.headers['x-navegador-visitante'] || '').replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 255);
-	// A auditoria lê o IP de x-forwarded-for
-	req.headers['x-forwarded-for'] = req.ipVisitante;
-	const maximo = /\/anexo_enviar\/?$/.test(String(req.path || '')) ? MAX_CORPO_ANEXO : MAX_CORPO;
-	if (Number(req.headers['content-length'] || 0) > maximo) return res.status(413).json({ message: maximo === MAX_CORPO ? 'Resposta grande demais.' : 'Arquivo grande demais (até 5 MB).' });
-	next();
-}
+/** Só o front, com a chave compartilhada; também fixa o IP do visitante para limites, registro e auditoria (utils/link_publico.js). */
+const chaveFront = linkPublico.chaveFront({
+	rotulo: 'Cotação pública',
+	maxCorpo: (req) => (/\/anexo_enviar\/?$/.test(String(req.path || '')) ? MAX_CORPO_ANEXO : MAX_CORPO),
+	mensagem413: (maximo) => (maximo === MAX_CORPO ? 'Resposta grande demais.' : 'Arquivo grande demais (até 5 MB).'),
+});
 
 function limitePorIp(req, res, next) {
 	const ip = req.ipVisitante;

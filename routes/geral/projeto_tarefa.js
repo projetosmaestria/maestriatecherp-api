@@ -3,6 +3,7 @@ var router = express.Router();
 var verificarjwt = require("../../middlewares/verificarjwt");
 var tarefa = require("../../controllers/geral/projeto_tarefa");
 var comentario = require("../../controllers/geral/projeto_tarefa_comentario");
+var visoes = require("../../controllers/geral/projeto_tarefa_visoes");
 
 /* GET tarefas */
 router.get('/', verificarjwt, (req, res) => {
@@ -30,6 +31,9 @@ router.get('/', verificarjwt, (req, res) => {
         /* #swagger.parameters['avancado'] = { in: 'query', type: 'string', description: 'Filtro avançado (JSON; catálogo em GET /projeto_tarefa/filtros). 422 se inválido.' } */
         /* #swagger.parameters['somente_total'] = { in: 'query', type: 'string', description: '1 devolve só { total }.' } */
         /* #swagger.parameters['colunas'] = { in: 'query', type: 'string', description: 'Colunas da grid (catálogo em grid_preferencia/projeto_tarefas).' } */
+        /* #swagger.parameters['visao'] = { in: 'query', type: 'string', description: 'quadro: visão Quadro (Kanban), concluídas só dos últimos 30 dias. Use também ordem=[{"campo":"prazo_prioridade"}] (prazo e prioridade).' } */
+        /* #swagger.parameters['periodo_inicio'] = { in: 'query', type: 'string', description: 'Calendário: só tarefas com prazo cujo período (início previsto até o prazo) toca o período pedido (AAAA-MM-DD).' } */
+        /* #swagger.parameters['periodo_fim'] = { in: 'query', type: 'string', description: 'Calendário: fim do período (AAAA-MM-DD).' } */
 	tarefa.index(req, res);
 });
 
@@ -39,6 +43,17 @@ router.get('/filtros', verificarjwt, (req, res) => {
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
         /* #swagger.description = `Catálogo do filtro avançado das tarefas: <code>campos</code> (com as opções de tipo, situação e prioridade) e <code>atalhos</code>.` */
 	tarefa.filtros(req, res);
+});
+
+/* GET feriados do calendário */
+router.get('/feriados', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Geral'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Feriados ativos (administrativos) do cadastro de feriados no período, para sombrear o calendário das tarefas (os mesmos do cronograma). Exige 1045.01.<br><br>
+            <b>Exemplo</b>: <code>GET /projeto_tarefa/feriados?inicio=2026-12-01&fim=2026-12-31</code> → <code>[{ empresa, descricao, inicio, fim }]</code>` */
+        /* #swagger.parameters['inicio'] = { in: 'query', type: 'string', description: 'Início do período (AAAA-MM-DD).' } */
+        /* #swagger.parameters['fim'] = { in: 'query', type: 'string', description: 'Fim do período (AAAA-MM-DD), até 400 dias depois do início.' } */
+	visoes.feriados(req, res);
 });
 
 /* GET prévia */

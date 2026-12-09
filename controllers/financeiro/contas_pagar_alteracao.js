@@ -282,13 +282,14 @@ function selosDo(t, sit) {
 /** Visibilidade da listagem: empresas liberadas, lista de fornecedores do colaborador e aprovação (115.23 ou cadeia). */
 async function visiveisPara(req, titulos) {
   const permitidas = await filiais.permitidas(req);
-  const semAprovacao = helper.ehSupervisor(req.supervisor) || !!req.restrito || !!(await pagar.veSemAprovacao(req));
+  const semAprovacao = !(await require("../../utils/aprovacao_pagar").restricao(req));
   const daCadeia = semAprovacao ? [] : (await alcada.titulosDoAprovador(req.userId)).map(Number);
   const lista = [];
   for (const t of titulos) {
     if (permitidas !== null && !permitidas.includes(n(t.filial))) continue;
     if (!(await fornecedorColaborador.liberado(req, t.fornecedor))) continue;
-    if (!semAprovacao && String(t.liberado_pagamento || "").toUpperCase() !== "S" && !daCadeia.includes(Number(t.codigo))) continue;
+    if (!semAprovacao && String(t.liberado_pagamento || "").toUpperCase() !== "S" && !daCadeia.includes(Number(t.codigo))
+      && (await pagar.veSemAprovacao(req, n(t.filial))) === false) continue;
     lista.push(t);
   }
   return lista;

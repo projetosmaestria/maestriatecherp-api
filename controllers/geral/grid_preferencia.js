@@ -299,6 +299,11 @@ const TELAS = {
 		const f = require('../contabil/plano_contabil_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Contábil e Escrita > Plano contábil Receita Federal
+	plano_contabil_receita: () => {
+		const f = require('../contabil/plano_contabil_receita_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Contábil > Competências
 	competencias_contabeis: () => {
 		const f = require('../contabil/competencia_filtros');
@@ -575,6 +580,21 @@ const TELAS = {
 		const f = require('./projeto_tarefa_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Projetos > Horas > Apontamentos
+	projeto_apontamentos: () => {
+		const f = require('./projeto_apontamento_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Projetos > Horas > Custo/hora da equipe
+	colaborador_custo_hora: () => {
+		const f = require('./colaborador_custo_hora_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Projetos > Horas > Capacidade da equipe
+	colaborador_jornada: () => {
+		const f = require('./colaborador_jornada_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Compras > Avaliação de fornecedores
 	avaliacao_fornecedor: () => {
 		const f = require('../compra/avaliacao_fornecedor_filtros');
@@ -651,6 +671,13 @@ const TELAS = {
 	},
 	// Financeiro > Pagamentos > Solicitação de viagem
 	solicitacoes_viagem: () => ({ colunas: require('../../services/financeiro/solicitacao_viagem/catalogo').colunas(), permitido: async () => () => true }),
+	// Financeiro > Gestão de pessoal > Sistemas de folha
+	sistemas_folha: () => {
+		const f = require('../financeiro/sistema_folha_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Financeiro > Gestão de pessoal > Vencimentos/descontos
+	vencimentos_descontos: () => ({ colunas: require('../../services/financeiro/vencimento_desconto/catalogo').colunas(), permitido: async () => () => true }),
 	// Financeiro > Cadastros > Índice financeiro
 	indices_financeiros: () => {
 		const f = require('../financeiro/indice_financeiro_filtros');

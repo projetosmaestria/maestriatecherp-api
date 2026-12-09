@@ -15,6 +15,7 @@ const filtrosPlano = require('./plano_financeiro_filtros');
 const projuris = require('../../utils/projuris_campo');
 const planoContabil = require('../../services/contabil/plano_contabil');
 const { LOG: LOG_CONTABIL } = require('../contabil/plano_contabil');
+const receitaFederal = require('../../services/contabil/plano_contabil_receita');
 
 // Permissões (Cadastros > Colaboradores > Permissões de Acesso > Aba Financeiro > Cadastros > 064 - Plano financeiro).
 // Excluir (064.06, criada pelo SAX Web em scripts_banco/script_financeiro_cadastros.sql): só planos sem nenhuma referência.
@@ -40,7 +41,7 @@ const LOG = {
 	rotulos: {
 		cod_contabil: 'Código', superior_cod: 'Plano superior', nome: 'Descrição', tipo: 'Tipo (titular/operacional)', tipo_conta: 'Tipo de conta',
 		receita_despesa: 'Receita/despesa', plano_contas: 'Plano de contas', total_result: 'Totaliza no relatório de previsão',
-		cod_relacional: 'Código relacional', ativo: 'Situação', projuris_id: projuris.ROTULO,
+		cod_relacional: 'Código relacional', ativo: 'Situação', projuris_id: projuris.ROTULO, conta_receita: 'Conta da Receita Federal',
 	},
 	ignorar: ['superior', 'id_codigo_contabil', 'receita_id', 'plano_contabil', 'plano_contabil_receita'],
 };
@@ -293,6 +294,13 @@ async function montarDados(body, criando, atual = null) {
 		}
 	}
 
+	// Conta do plano referencial da Receita Federal: só analítica (o SPED não aceita conta sintética); vazio, 0 ou null limpam
+	if (body.receita_id !== undefined) {
+		const conta = await receitaFederal.validarContaReceita(body.receita_id);
+		if (conta.problema) problemas.push(conta.problema);
+		else dados.receita_id = conta.id;
+	}
+
 	const pj = projuris.doCorpo(body, 'texto');
 	if (pj.problema) problemas.push(pj.problema);
 
@@ -422,7 +430,10 @@ module.exports.create = async function (req, res) {
 			if (pj.veio && pj.valor !== null) await gravarProjuris(idDe(novo), pj.valor, transaction);
 			return novo;
 		});
-		await auditoria.registrar(req, { ...LOG, registroId: idDe(plano), acao: 'I', depois: { ...paraLog(plano), projuris_id: pj.valor }, descricao: rotulo(plano) });
+		await auditoria.registrar(req, {
+			...LOG, registroId: idDe(plano), acao: 'I', descricao: rotulo(plano),
+			depois: { ...paraLog(plano), projuris_id: pj.valor, conta_receita: await receitaFederal.textoContaReceita(plano.receita_id) },
+		});
 		await registrarCopiaContabil(req, copia);
 		res.json({ ...plano.toJSON(), ...vinculoContabil(copia, idDe(plano)), ...avisoContabil(copia) });
 	} catch (erro) {
@@ -447,7 +458,7 @@ module.exports.update = async function (req, res) {
 
 		// Lê antes de gravar para o log ter o "antes"
 		const projurisAntes = await lerProjuris(id);
-		const antes = { ...paraLog(plano), projuris_id: projurisAntes };
+		const antes = { ...paraLog(plano), projuris_id: projurisAntes, conta_receita: await receitaFederal.textoContaReceita(plano.receita_id) };
 		let copia = null;
 		await principal.transaction(async (transaction) => {
 			await plano.update(dados, { transaction });
@@ -466,7 +477,10 @@ module.exports.update = async function (req, res) {
 		});
 
 		const motivo = mudanca ? ` (código ${mudanca.de} → ${mudanca.para})` : '';
-		await auditoria.registrar(req, { ...LOG, registroId: id, acao: 'A', antes, depois: { ...paraLog(plano), projuris_id: pj.veio ? pj.valor : projurisAntes }, descricao: rotulo(plano) + motivo });
+		await auditoria.registrar(req, {
+			...LOG, registroId: id, acao: 'A', antes, descricao: rotulo(plano) + motivo,
+			depois: { ...paraLog(plano), projuris_id: pj.veio ? pj.valor : projurisAntes, conta_receita: await receitaFederal.textoContaReceita(plano.receita_id) },
+		});
 		if (mudanca) {
 			for (const d of mudanca.descendentes) {
 				const de = String(d.cod_contabil).trim();

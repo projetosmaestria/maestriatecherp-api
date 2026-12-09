@@ -5,6 +5,7 @@ const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const anexosDisco = require('../../services/geral/projeto_anexos');
 const T = require('./projeto_tarefa')._interno;
+const portal = require('../../utils/projeto_portal');
 
 /*
  * Linha do tempo das tarefas de projeto — etapa 2 da gestão de projetos (docs/projetos/gestao_projetos_decisoes.md,
@@ -27,11 +28,28 @@ const T = require('./projeto_tarefa')._interno;
  *  - Avisos no sino: quem foi mencionado ("mencionou você") e o responsável, os auxiliares e os interessados da tarefa
  *    ("comentou"), sem avisar o autor nem duas vezes a mesma pessoa.
  *  - Inclusão, edição e exclusão vão para o log de auditoria da tarefa (campo "Comentário").
+ *  - Portal do cliente (etapa 7a): "visivel_cliente" (S/N, desmarcado por padrão) mostra o comentário e os arquivos dele no
+ *    portal do projeto; marcar ou desmarcar exige o direito de alterar a tarefa (1045.03 e participação), senão 403.
  */
 
 const MAX_TEXTO = 5000;
 const ROTULOS = { ...T.ROTULOS, comentario: 'Comentário' };
 const { PUB, consultar, executar, agora } = T;
+
+const simNao = (v) => (v === true || v === 'S' || v === 's' || v === 1 || v === '1' || v === 'true' ? 'S' : 'N');
+
+/** "Visível ao cliente" pedido: 'S'/'N', ou null quando não veio. Sem o direito de alterar a tarefa, 403 (e devolve false). */
+async function visivelPedido(res, campos, tarefa, ac, atual = 'N') {
+	if (!Object.prototype.hasOwnProperty.call(campos || {}, 'visivel_cliente')) return null;
+	const v = simNao(campos.visivel_cliente);
+	if (v === atual) return v;
+	if (!(await portal.disponivel())) return null;
+	if (!T.direitos(tarefa, ac).alterar) {
+		res.status(403).json({ message: `Para mostrar um comentário no portal do cliente é preciso poder alterar a tarefa.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${T.CAMINHO_PERMISSAO} &gt; Marcar Alterar (1045.03)</small>` });
+		return false;
+	}
+	return v;
+}
 
 const registroPk = (req) => Number(helper.verificarDecodificarPk(req.params.registro)) || 0;
 const tarefaPk = (req) => Number(helper.verificarDecodificarPk(req.params.id)) || 0;
@@ -191,6 +209,8 @@ module.exports.criar = async function (req, res) {
 		const { texto, mencoes, problemas } = await conferirTexto(corpo.campos, tarefa, !corpo.arquivos.length);
 		problemas.push(...anexosDisco.conferir(corpo.arquivos));
 		if (problemas.length) return res.status(422).json({ message: problemas.join('<br>'), erros: problemas });
+		const visivel = await visivelPedido(res, corpo.campos, tarefa, ac);
+		if (visivel === false) return;
 
 		// Arquivos primeiro (fora da transação); se o banco falhar, os arquivos gravados são apagados
 		const anexos = [];
@@ -207,6 +227,7 @@ module.exports.criar = async function (req, res) {
 				projeto: tarefa.projeto_id, tarefa: tarefa.id, atividade: tarefa.atividade_id || null, texto, usuario: ac.eu, quando,
 			}, transaction, QueryTypes.INSERT);
 			registroId = Number(id);
+			if (visivel === 'S') await executar(`UPDATE ${PUB()}.projeto_registro SET VISIVEL_CLIENTE = 'S' WHERE ID = :id`, { id: registroId }, transaction);
 			for (const m of mencoes) {
 				await executar(`INSERT INTO ${PUB()}.projeto_registro_mencao (REGISTRO_ID, COLABORADOR_ID) VALUES (:registro, :colaborador)`,
 					{ registro: registroId, colaborador: m.codigo }, transaction, QueryTypes.INSERT);
@@ -220,7 +241,7 @@ module.exports.criar = async function (req, res) {
 			}
 		});
 		gravados.length = 0;
-		await registrarLog(req, tarefa, '', `Incluído: ${descricaoComentario(texto, anexos)}`);
+		await registrarLog(req, tarefa, '', `Incluído${visivel === 'S' ? ' (visível ao cliente)' : ''}: ${descricaoComentario(texto, anexos)}`);
 		await avisarComentario(req, tarefa, texto, mencoes, { registro: registroId });
 		res.status(201).json({ message: 'Comentário incluído.', data: await itemDaLinha(tarefa, ac, registroId) });
 	} catch (erro) {
@@ -234,7 +255,9 @@ module.exports.criar = async function (req, res) {
 
 /** Comentário da rota (da tarefa da rota, não apagado); senão responde 404 e devolve null. */
 async function comentarioDaRota(req, res, tarefa) {
+	const comPortal = await portal.disponivel();
 	const [c] = await consultar(`SELECT r.ID id, r.TEXTO texto, r.USUARIO_ID usuario_id, DATE_FORMAT(r.DATA_HORA, '%Y-%m-%d %H:%i:%s') data_hora
+			${comPortal ? ", r.VISIVEL_CLIENTE visivel_cliente, IFNULL(r.PORTAL_LINK_ID, 0) portal_link_id" : ''}
 		FROM ${PUB()}.projeto_registro r WHERE r.ID = :id AND r.TAREFA_ID = :tarefa AND r.TIPO = 'C' AND r.APAGADO = 'N'`, { id: registroPk(req), tarefa: tarefa.id });
 	if (!c) res.status(404).json({ message: 'Comentário não encontrado (pode ter sido apagado).' });
 	return c || null;
@@ -248,22 +271,41 @@ module.exports.alterar = async function (req, res) {
 		const { tarefa, ac } = r;
 		const c = await comentarioDaRota(req, res, tarefa);
 		if (!c) return;
+		const corpo = req.body || {};
+		const atualVisivel = c.visivel_cliente === 'S' ? 'S' : 'N';
+		const visivel = Number(c.portal_link_id) > 0 ? null : await visivelPedido(res, corpo, tarefa, ac, atualVisivel);
+		if (visivel === false) return;
+		// Só a visibilidade (sem texto): quem altera a tarefa marca ou desmarca, mesmo sem ser o autor
+		if (!Object.prototype.hasOwnProperty.call(corpo, 'texto') && visivel !== null) {
+			if (visivel !== atualVisivel) {
+				await executar(`UPDATE ${PUB()}.projeto_registro SET VISIVEL_CLIENTE = :v WHERE ID = :id`, { v: visivel, id: c.id });
+				await registrarLog(req, tarefa, `${trecho(c.texto, 300)} (${atualVisivel === 'S' ? 'visível' : 'não visível'} ao cliente)`,
+					`${trecho(c.texto, 300)} (${visivel === 'S' ? 'visível' : 'não visível'} ao cliente)`);
+			}
+			return res.json({ message: visivel === 'S' ? 'O comentário aparece no portal do cliente.' : 'O comentário não aparece mais no portal do cliente.', data: await itemDaLinha(tarefa, ac, c.id) });
+		}
+		if (Number(c.portal_link_id) > 0) return res.status(403).json({ message: 'O comentário foi escrito pelo cliente no portal e não pode ser editado.' });
 		if (!T.direitosComentario(c, tarefa, ac).editar) {
 			return res.status(403).json({ message: `Só quem escreveu o comentário pode editá-lo, e só nas primeiras ${T.HORAS_EDICAO} horas.` });
 		}
 		const [{ qtd }] = await consultar(`SELECT COUNT(*) qtd FROM ${PUB()}.projeto_anexo WHERE REGISTRO_ID = :id`, { id: c.id });
-		const { texto, mencoes, problemas } = await conferirTexto(req.body || {}, tarefa, !Number(qtd));
+		const { texto, mencoes, problemas } = await conferirTexto(corpo, tarefa, !Number(qtd));
 		if (problemas.length) return res.status(422).json({ message: problemas.join('<br>'), erros: problemas });
 		const antes = new Set((await consultar(`SELECT COLABORADOR_ID codigo FROM ${PUB()}.projeto_registro_mencao WHERE REGISTRO_ID = :id`, { id: c.id })).map((m) => Number(m.codigo)));
 		await T.db.transaction(async (transaction) => {
 			await executar(`UPDATE ${PUB()}.projeto_registro SET TEXTO = :texto, EDITADO_EM = :quando WHERE ID = :id`, { texto, quando: agora(), id: c.id }, transaction);
+			if (visivel !== null && visivel !== atualVisivel) await executar(`UPDATE ${PUB()}.projeto_registro SET VISIVEL_CLIENTE = :v WHERE ID = :id`, { v: visivel, id: c.id }, transaction);
 			await executar(`DELETE FROM ${PUB()}.projeto_registro_mencao WHERE REGISTRO_ID = :id`, { id: c.id }, transaction, QueryTypes.DELETE);
 			for (const m of mencoes) {
 				await executar(`INSERT INTO ${PUB()}.projeto_registro_mencao (REGISTRO_ID, COLABORADOR_ID) VALUES (:registro, :colaborador)`,
 					{ registro: c.id, colaborador: m.codigo }, transaction, QueryTypes.INSERT);
 			}
 		});
-		if (String(c.texto || '') !== texto) await registrarLog(req, tarefa, trecho(c.texto, 400), `Editado: ${trecho(texto, 400)}`);
+		const mudouVisivel = visivel !== null && visivel !== atualVisivel;
+		if (String(c.texto || '') !== texto || mudouVisivel) {
+			const sufixo = (v) => (mudouVisivel ? ` (${v === 'S' ? 'visível' : 'não visível'} ao cliente)` : '');
+			await registrarLog(req, tarefa, `${trecho(c.texto, 400)}${sufixo(atualVisivel)}`, `Editado: ${trecho(texto, 400)}${sufixo(visivel)}`);
+		}
 		const novas = mencoes.filter((m) => !antes.has(m.codigo));
 		if (novas.length) await avisarComentario(req, tarefa, texto, novas, { soMencoes: true, registro: c.id });
 		res.json({ message: 'Comentário alterado.', data: await itemDaLinha(tarefa, ac, c.id) });

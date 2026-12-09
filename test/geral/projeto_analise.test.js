@@ -488,3 +488,96 @@ describe('nome do tipo em orçamentos e pedidos', () => {
 		expect(tipoVenda(9, 'AI')).toBeNull();
 	});
 });
+
+// Etapa 6 da gestão de projetos: saúde, avanço físico das tarefas, atrasos, próximo marco, linha de base, financeiro,
+// burndown e horas por tarefa principal (utils/projeto_saude.js)
+describe('painel ampliado (etapa 6)', () => {
+	const saude = require('../../utils/projeto_saude');
+	const COMPONENTES = {
+		sd_fim_real: null, sd_fim_estimado: '2099-06-30', sd_tarefas: 6, sd_tarefas_vencidas: 1, sd_tarefa_vencida_desde: '2020-01-01',
+		sd_marcos_vencidos: 0, sd_fisico: '50.6', sd_fisico_base: 'tarefas', sd_tempo: '40.0', sd_horas_previstas: '136', sd_minutos: 6600,
+		sd_custo_planejado: '185000', sd_mao_prevista: '10740', sd_pago: '4897.65', sd_mao_realizada: '8562.5', sd_custo_estimado: '195740',
+		sd_custo_realizado: '13460.15', sd_financeiro: '6.9', sd_proximo_marco_data: '2099-12-28', sd_proximo_marco_id: 9,
+		sd_proximo_marco_titulo: 'Inauguração das lojas', sd_tarefa_vencida_titulo: 'Treinamento', sd_desvio_base: 3, sd_base_numero: 1, sd_saude: 'atencao',
+	};
+	const preparar = (verTarefas) => {
+		saude._interno.esquecerTabelas();
+		quando(/information_schema\.TABLES/, [{ qtd: 5 }]);
+		jest.spyOn(saude, 'condicaoVerTarefas').mockResolvedValue(verTarefas ? '1 = 1' : '1 = 0');
+		quando(/sd_saude[\s\S]*WHERE projeto\.ID_PROJETO = 7$/, [{ ...COMPONENTES, ver_tarefas: verTarefas ? 1 : 0, ...(verTarefas ? {} : { sd_proximo_marco_id: null, sd_proximo_marco_titulo: null, sd_tarefa_vencida_titulo: null }) }]);
+		quando(/FROM teste_publico\.projeto_tarefa t LEFT JOIN teste_publico\.cad_vend v/, [{ id: 7, titulo: 'Treinamento', tipo: 'T', situacao: 'E', fim_previsto: '2020-01-01', dias: 9, responsavel_codigo: 4, responsavel_nome: 'Juliana' }]);
+		quando(/FROM teste_publico\.projeto_linha_base b WHERE b\.PROJETO_ID = 7/, [{ id: 1, numero: 1, descricao: 'Aprovada', data: '2026-12-08' }]);
+		quando(/FROM teste_publico\.projeto_linha_base_tarefa x JOIN/, [{ id: 9, titulo: 'Inauguração das lojas', base: '2099-12-25', previsto: '2099-12-28', desvio_dias: 3 }]);
+	};
+
+	test('quem vê as tarefas: saúde com o nome, físico das tarefas, lista de atrasos, marco, linha de base e financeiro', async () => {
+		preparar(true);
+		const r = await pedir(analise.analise, { params: { id: '7' } });
+		const a = r.body.andamento;
+		expect(a.saude).toEqual({ situacao: 'atencao', motivo: 'Tarefa "Treinamento" vencida há ' + saude._interno.diasEntre('2020-01-01', require('../../controllers/geral/projeto_resumo').hoje()) + ' dias', motivos: [expect.any(String)] });
+		expect(a.avanco).toMatchObject({ fisico: 50.6, base: 'tarefas', financeiro: 6.9 });
+		expect(a.atrasos.lista[0]).toMatchObject({ id: 7, titulo: 'Treinamento', responsavel: { codigo: 4, nome: 'Juliana' } });
+		expect(a.proximo_marco).toMatchObject({ id: 9, titulo: 'Inauguração das lojas', data: '2099-12-28' });
+		expect(a.linha_base).toMatchObject({ numero: 1, desvio_fim_dias: 3, marcos: [{ id: 9, titulo: 'Inauguração das lojas', desvio_dias: 3 }] });
+		expect(a.financeiro).toMatchObject({ percentual: 6.9, custo_estimado: 195740, custo_realizado: 13460.15, mao_obra_prevista: 10740, mao_obra_realizada: 8562.5 });
+		expect(a.tarefas_visiveis).toBe(true);
+		// O pago das derivadas usa as empresas liberadas
+		expect(sqls(/sd_saude/)[0]).toMatch(/ct_pagar x WHERE x\.ID_PROJETO = 7 AND IFNULL\(x\.AGRUP_DESTINO, 0\) = 0 AND x\.FILIAL IN \(1\)/);
+	});
+
+	test('sem ver as tarefas: sem nomes nem lista; sem 1046.04 e 115.01: valores em R$ da mão de obra e do realizado null', async () => {
+		preparar(false);
+		sem('1046.04', '115.01');
+		const r = await pedir(analise.analise, { params: { id: '7' } });
+		const a = r.body.andamento;
+		expect(a.saude.motivo).toMatch(/^1 tarefa vencida há \d+ dias$/);
+		expect(a.atrasos).toMatchObject({ tarefas_vencidas: 1, lista: null });
+		expect(a.proximo_marco).toMatchObject({ id: null, titulo: null, data: '2099-12-28' });
+		expect(a.linha_base.marcos[0]).toMatchObject({ id: null, titulo: null, desvio_dias: 3 });
+		expect(a.financeiro).toMatchObject({ percentual: 6.9, custo_estimado: null, custo_realizado: null, pago: null, mao_obra_prevista: null, mao_obra_realizada: null });
+		expect(sqls(/LEFT JOIN teste_publico\.cad_vend v ON v\.CODIGO = t\.RESPONSAVEL_ID/)).toHaveLength(0);
+	});
+
+	test('base sem as tabelas: o painel segue com o físico das atividades e os blocos novos null', async () => {
+		saude._interno.esquecerTabelas();
+		quando(/information_schema\.TABLES/, [{ qtd: 2 }]);
+		const r = await pedir(analise.analise, { params: { id: '7' } });
+		expect(r.status).toBe(200);
+		expect(r.body.andamento).toMatchObject({ saude: null, atrasos: null, financeiro: null, avanco: { fisico: 25, base: 'atividades' } });
+	});
+
+	test('burndown: horas previstas × apontadas por dia; sem horas, tarefas por conclusão', async () => {
+		saude._interno.esquecerTabelas();
+		quando(/information_schema\.TABLES/, [{ qtd: 5 }]);
+		quando(/horas,\s+COALESCE\(SUM\(t\.TIPO = 'T'/, [{ horas: '20', tarefas: 2, ini: '2026-01-01', fim: '2026-01-10' }]);
+		quando(/SUM\(a\.MINUTOS\) \/ 60 valor/, [{ data: '2026-01-02', valor: '5' }]);
+		let r = await pedir(analise.secao, { params: { id: '7', secao: 'burndown' } });
+		expect(r.status).toBe(200);
+		expect(r.body).toMatchObject({ secao: 'burndown', modo: 'horas', total: 20, inicio: '2026-01-01', fim: '2027-06-30' });
+		// Projeto de 18 meses: por semana (o ponto de 08/01 já desconta as 5 horas de 02/01)
+		expect(r.body.agrupamento).toBe('semana');
+		expect(r.body.pontos[1]).toMatchObject({ data: '2026-01-08', restante: 15 });
+		quando(/horas,\s+COALESCE\(SUM\(t\.TIPO = 'T'/, [{ horas: '0', tarefas: 3, ini: null, fim: null }]);
+		quando(/COUNT\(\*\) valor FROM teste_publico\.projeto_tarefa t/, [{ data: '2026-01-03', valor: 1 }]);
+		r = await pedir(analise.secao, { params: { id: '7', secao: 'burndown' } });
+		expect(r.body).toMatchObject({ modo: 'tarefas', total: 3 });
+		// O início recua para a primeira conclusão (03/01, antes do início real de 05/01)
+		expect(r.body.pontos[0]).toMatchObject({ data: '2026-01-03', restante: 2, ideal: 3 });
+	});
+
+	test('horas: por tarefa principal (subtarefas somadas na raiz), custo só com 1046.04, título só para quem vê as tarefas', async () => {
+		saude._interno.esquecerTabelas();
+		quando(/information_schema\.TABLES/, [{ qtd: 5 }]);
+		jest.spyOn(saude, 'condicaoVerTarefas').mockResolvedValue('1 = 0');
+		quando(/SELECT IF\(1 = 0, 1, 0\) ok/, [{ ok: 0 }]);
+		quando(/t\.PAI_ID IS NULL AND t\.TIPO = 'T' ORDER BY/, [{ id: 1, titulo: 'Elétrica', situacao: 'E', horas_previstas: '10', percentual: '50' }, { id: 2, titulo: 'Cancelada', situacao: 'X', horas_previstas: null, percentual: 0 }]);
+		quando(/COALESCE\(t3\.ID, t2\.ID, t1\.ID\) raiz/, [{ raiz: 1, minutos: 720, custo: '840', sem_custo: 0 }]);
+		sem('1046.04');
+		const r = await pedir(analise.secao, { params: { id: '7', secao: 'horas' } });
+		expect(r.body.por_tarefa).toEqual([{
+			tarefa_id: 1, titulo: null, situacao: 'E', fim_previsto: null, percentual: 50, horas_previstas: 10, horas_apontadas: 12,
+			percentual_horas: 120, acima_do_previsto: true,
+		}]);
+		expect(r.body.tarefas_visiveis).toBe(false);
+	});
+});

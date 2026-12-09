@@ -1,0 +1,9 @@
+{
+  "titulo": "Apontamento de horas nos projetos",
+  "descricao": "Agora as horas trabalhadas são lançadas no próprio SAX Web, na tarefa ou direto no projeto: pelo cronômetro (iniciar, pausar e parar), pela semana em \"Minhas horas\" (horas por tarefa e dia) ou lançamento a lançamento, com duração ou início e fim. Cada tarefa mostra as horas apontadas contra as previstas, e o Painel do projeto ganhou as horas e o custo da mão de obra.\nCom o parâmetro de aprovação ligado, as horas passam pela aprovação (o colaborador é avisado no sino quando uma hora é rejeitada) e o mês pode ser fechado para não mudar mais. O custo/hora de cada colaborador fica em \"Custo/hora da equipe\", com a data a partir da qual vale.\nOnde fica: Gerenciamento de Projetos > Horas > Minhas horas, Apontamentos e Custo/hora da equipe.\nPermissões: Gerenciamento de Projeto > Cadastro > 1046 - Apontamento de horas e 1047 - Custo e capacidade da equipe.",
+  "modulo": 7,
+  "data_inicio": "2026-12-08",
+  "data_fim": "2027-01-07",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-apontamento-de-horas/",
+  "imagens": ["1.jpg", "2.jpg", "3.jpg"]
+}

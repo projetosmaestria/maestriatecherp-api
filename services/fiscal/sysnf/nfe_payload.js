@@ -237,8 +237,26 @@ function montarPagamentos(dados, totalNota) {
 	});
 }
 
+/** tPag que valem pagamento à vista com um só título: dinheiro (01), PIX dinâmico (17) e PIX estático (20) (NFe.pas, pagamentoAVista). */
+const TPAG_A_VISTA = ['01', '17', '20'];
+
+/**
+ * A cobrança (duplicatas) só vai em nota a prazo, como o desktop (NFe.pas ~l. 12438): a SEFAZ rejeita (853) o grupo de cobrança
+ * em pagamento à vista. À vista = transação que gera financeiro com prazo médio da nota <= 0 (VISTA_PRAZO = 0), ou um único
+ * título em dinheiro/PIX. Sem o prazo médio na nota (dado ausente) não corta, para não perder a cobrança.
+ */
+function pagamentoAVista(dados) {
+	const nf = dados.nf || {};
+	const geraFinanceiro = texto(nf.GERA_FINANCEIRO_TRANSACAO).toUpperCase() === 'S';
+	const prazo = nf.PRAZO_MEDIO;
+	if (geraFinanceiro && prazo !== undefined && prazo !== null && prazo !== '' && num(prazo) <= 0) return true;
+	const titulos = dados.pagamentos || [];
+	return titulos.length === 1 && TPAG_A_VISTA.includes(tipoPagamento(titulos[0].TIPO_RECEBIMENTO));
+}
+
 function montarCobranca(dados) {
 	if (dados.modelo !== '55' || finalidade(dados.nf) !== '1') return null;
+	if (pagamentoAVista(dados)) return null;
 	const dups = (dados.duplicatas || []).filter((d) => num(d.VALOR) > 0);
 	if (!dups.length) return null;
 	const total = r2(dups.reduce((a, d) => a + num(d.VALOR), 0));

@@ -30,6 +30,8 @@ module.exports = function (app) {
     app.use('/log_alteracao', require('./routes/geral/log_alteracao'));
     // Atualizar banco de dados de todas as empresas (scripts do desktop; tela de empresas do Acesso restrito)
     app.use('/atualizar_banco', require('./routes/geral/atualizar_banco'));
+    // Implantação de cliente novo (cria os bancos do prefixo e cadastra a empresa; chamada pelo portal, com segredo de serviço)
+    app.use('/implantacao', require('./routes/geral/implantacao'));
     app.use('/notificacao', require('./routes/geral/notificacao'));
     app.use('/geral/departamento', require('./routes/geral/departamento'));
     app.use('/marca', require('./routes/geral/marca'));
@@ -48,6 +50,11 @@ module.exports = function (app) {
     app.use('/projeto', require('./routes/geral/projeto'));
     app.use('/projeto_atividade', require('./routes/geral/projeto_atividade'));
     app.use('/projeto_tarefa', require('./routes/geral/projeto_tarefa'));
+    app.use('/projeto_apontamento', require('./routes/geral/projeto_apontamento'));
+    app.use('/colaborador_custo_hora', require('./routes/geral/colaborador_custo_hora'));
+    app.use('/colaborador_jornada', require('./routes/geral/colaborador_jornada'));
+    app.use('/projeto_cronograma', require('./routes/geral/projeto_cronograma'));
+    app.use('/projeto_carga', require('./routes/geral/projeto_carga'));
     app.use('/regiao', require('./routes/geral/regiao'));
     app.use('/subregiao', require('./routes/geral/subregiao'));
     app.use('/tagliari_planilha', require('./routes/geral/tagliari_planilha'));
@@ -126,6 +133,8 @@ module.exports = function (app) {
     app.use('/cotacao_sucata', require('./routes/financeiro/cotacao_sucata'));
     app.use('/despesa_viagem', require('./routes/financeiro/despesa_viagem'));
     app.use('/solicitacao_viagem', require('./routes/financeiro/solicitacao_viagem'));
+    app.use('/sistema_folha', require('./routes/financeiro/sistema_folha'));
+    app.use('/vencimento_desconto', require('./routes/financeiro/vencimento_desconto'));
     app.use('/indice_financeiro', require('./routes/financeiro/indice_financeiro'));
     app.use('/feriado', require('./routes/financeiro/feriado'));
     app.use('/cartao_bandeira', require('./routes/financeiro/cartao_bandeira'));
@@ -138,6 +147,7 @@ module.exports = function (app) {
     app.use('/plano_financeiro', require('./routes/financeiro/plano_financeiro'));
     // Contábil e Escrita > Plano contábil (copiado do plano financeiro quando o plano é idêntico)
     app.use('/plano_contabil', require('./routes/contabil/plano_contabil'));
+    app.use('/plano_contabil_receita', require('./routes/contabil/plano_contabil_receita'));
     app.use('/forma_pagamento', require('./routes/financeiro/forma_pagamento'));
     app.use('/tipo_recebimento', require('./routes/financeiro/tipo_recebimento'));
     app.use('/tabela_precos', require('./routes/financeiro/tabela_preco'));
@@ -226,6 +236,8 @@ module.exports = function (app) {
     app.use('/necessidade_compra', require('./routes/compra/necessidade_compra'));
     // Página do fornecedor na cotação (sem login; só o front, com x-chave-front)
     app.use('/cotacao_publica', require('./routes/compra/cotacao_publica'));
+    // Portal do cliente do projeto (sem login; só o front, com x-chave-front)
+    app.use('/projeto_portal_publico', require('./routes/geral/projeto_portal_publico'));
     app.use('/produto', require('./routes/compra/produto'));
     app.use('/padronizado', require('./routes/compra/padronizado'));
     app.use('/padronizado_cadastro', require('./routes/vendas/padronizado_cadastro'));

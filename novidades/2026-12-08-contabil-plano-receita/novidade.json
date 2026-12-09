@@ -1,0 +1,9 @@
+{
+  "titulo": "Plano contábil Receita Federal no SAX Web",
+  "descricao": "O plano de contas referencial da Receita Federal (SPED) chegou ao SAX Web para consulta. A listagem mostra as contas na ordem do código, recuadas pelo nível, com busca pelo código (com ou sem pontos), pela descrição ou pelas orientações da Receita, filtros de sintética/analítica, natureza e ligação com o plano financeiro, filtro avançado, escolha de colunas e exportação em XLSX, CSV e PDF. Clicando numa conta abre a prévia com o caminho na estrutura, as orientações da Receita e os planos financeiros ligados a ela. No cadastro do plano financeiro, em Dados contábeis, o campo Conta da Receita Federal busca a conta pelo código ou pela descrição; só contas analíticas podem ser escolhidas, e a troca fica no histórico do plano.\nOnde fica: Contábil e Escrita > Cadastros > Plano contábil Receita Federal.",
+  "modulo": 4,
+  "data_inicio": "2026-12-08",
+  "data_fim": "2027-01-07",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-plano-contabil-receita-federal/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

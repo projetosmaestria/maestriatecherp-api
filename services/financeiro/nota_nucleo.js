@@ -128,6 +128,9 @@ async function gravarItem({ nf, item, indice, transacao, setor, hoje, transactio
             CFOP: item.cfop, VALOR_DESCONTO: arred(item.desconto, 2), TOTAL: item.total,
             // Parte do item em outras despesas, despesa aduaneira e IOF (rateio pelo líquido, como o desktop)
             ...(despesas ? { OUTRAS_DESP: despesas.outras.toFixed(2), DESP_ADUAN: despesas.aduaneira.toFixed(2), IOF: despesas.iof.toFixed(2) } : {}),
+            // CST em branco: a coluna do banco tem padrão '090' e, com REGRA_ICMS = 0, o cálculo (itemDigitado) tomaria o
+            // item por digitado e não aplicaria a regra fiscal (item saía com CST 090 e sem CFOP). Só o digitado leva CST.
+            CST: '',
             // Impostos digitados (REGRA_ICMS = 0 + CST): o cálculo usa estas colunas em vez das regras
             ...(item.tributosDigitados || {}),
         },

@@ -48,6 +48,12 @@ jest.mock('../../controllers/financeiro/contas_pagar', () => ({
 	veSemAprovacao: (req) => require('../../utils/helper.util').verificarPermissao('115.23', req.userId),
 	_cadastro: { LOG: { tabela: 'ct_pagar', entidade: 'Conta a pagar', rotulos: { tipo_pagamento: 'Forma de pagamento', centro_custo: 'Plano financeiro', depart: 'Centro de custo', id_projeto: 'Projeto', vencimento: 'Vencimento' }, ignorar: ['id_atividade'] } },
 }));
+// Aprovação em uso (parâmetro "Avisar sobre aprovação de pagamentos" ligado): sem 115.23 só os aprovados
+jest.mock('../../utils/aprovacao_pagar', () => ({
+	restricao: async (req) => (req.supervisor === 'S' || req.restrito || (await require('../../utils/helper.util').verificarPermissao('115.23', req.userId)) ? null : { todas: true }),
+	exige: async (req) => !(await require('../../utils/helper.util').verificarPermissao('115.23', req.userId)),
+	condicao: async () => '',
+}));
 jest.mock('../../services/financeiro/alcada/motor', () => ({ titulosDoAprovador: jest.fn(async () => []), agoraTexto: () => '2026-12-05 10:00:00' }));
 
 const helper = require('../../utils/helper.util');

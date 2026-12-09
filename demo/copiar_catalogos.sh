@@ -47,6 +47,7 @@ principal:situacao_tributaria_ibscbs       Reforma tributária - CST IBS/CBS
 principal:codigos_nfse_nac      NFS-e Nacional - códigos de tributação
 principal:camex                 Lista Camex (NCMs da tabela Camex de Vendas > Tributações; os itens manuais são gerados por gerar_dados.js)
 principal:versao_sax            versões do SAX (o desktop/API consultam)
+principal:plano_contabil_receita  Receita Federal - plano de contas referencial (catálogo oficial, igual em todas as bases)
 "
 
 while read -r item motivo <&3; do

@@ -769,4 +769,27 @@ describe('variáveis da impressão do desktop: veículo, vendedores, unidades, c
 		expect(d.vendedores).toEqual([]);
 		expect(d.veiculo).toBeDefined();
 	});
+
+	test('prévia fictícia com "Todas as empresas" (filial 0) busca empresa liberada com logomarca', async () => {
+		const jpg = Buffer.from('ffd8ffdb00430001010101010101', 'hex');
+		quando(/tem_logo/, [{ filial: 1, cnpj: '11222333000181', tem_logo: 0 }, { filial: 2, cnpj: '22333444000199', tem_logo: 1 }]);
+		quando(/FROM dp_principal\.empresas WHERE FILIAL = :filial/, (r) => (r.filial === 2 ? [{
+			filial: 2, razao_social: 'Empresa Filial Logo Ltda', nome_fantasia: 'Filial Logo', cnpj: '22333444000199', LOGOMARCA: jpg, LOGONFE: null,
+		}] : []));
+		const d = await venda.ficticio('pedido_venda', { userId: 5, supervisor: 'N' }, 0);
+		expect(d.empresa.razao_social).toBe('Empresa Filial Logo Ltda');
+		expect(d.empresa.logo).toBe(`data:image/jpeg;base64,${jpg.toString('base64')}`);
+		const renderizado = motor.renderizar('<img src="{{empresa.logo}}" alt="Logomarca">', 'pedido_venda', d);
+		expect(renderizado).toContain(`src="data:image/jpeg;base64,${jpg.toString('base64')}"`);
+	});
+
+	test('dados da empresa funcionam mesmo quando a tabela empresas não possui coluna opcional (ex.: LOGONFE)', async () => {
+		const jpg = Buffer.from('ffd8ffdb00430001010101010101', 'hex');
+		quando(/information_schema\.COLUMNS/, [{ c: 'FILIAL' }, { c: 'RAZAO_SOCIAL' }, { c: 'LOGOMARCA' }]);
+		quando(/LOGONFE/, () => { const e = new Error("Unknown column 'LOGONFE' in 'field list'"); e.parent = { errno: 1054 }; throw e; });
+		quando(/FROM dp_principal\.empresas WHERE FILIAL = :filial/, [{ filial: 1, razao_social: 'Empresa Base Antiga', LOGOMARCA: jpg }]);
+		const d = await venda.ficticio('pedido_venda', { userId: 5, supervisor: 'N' }, 1);
+		expect(d.empresa.razao_social).toBe('Empresa Base Antiga');
+		expect(d.empresa.logo).toBe(`data:image/jpeg;base64,${jpg.toString('base64')}`);
+	});
 });

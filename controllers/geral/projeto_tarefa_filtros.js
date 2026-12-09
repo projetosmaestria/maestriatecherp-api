@@ -1,5 +1,6 @@
 const { catalogoPublico } = require('../../utils/filtro_avancado');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const portal = require('../../utils/projeto_portal');
 
 /*
  * Filtro avançado e colunas da grid de Projetos > Tarefas e Minhas tarefas (controllers/geral/projeto_tarefa.js).
@@ -38,6 +39,9 @@ const NOME = {
 	// Linha do tempo (etapa 2): comentários não apagados, arquivos e data do último comentário
 	comentarios: () => `(SELECT COUNT(*) FROM ${PUB()}.projeto_registro r WHERE r.TAREFA_ID = t.ID AND r.TIPO = 'C' AND r.APAGADO = 'N')`,
 	anexos: () => `(SELECT COUNT(*) FROM ${PUB()}.projeto_anexo a WHERE a.TAREFA_ID = t.ID)`,
+	/** Horas apontadas (sem as rejeitadas) na tarefa e nas subtarefas (até 3 níveis), em horas. */
+	horasApontadas: () => `(SELECT ROUND(COALESCE(SUM(a.MINUTOS), 0) / 60, 2) FROM ${PUB()}.projeto_apontamento a WHERE a.SITUACAO <> 'R'
+		AND (a.TAREFA_ID = t.ID OR a.TAREFA_ID IN (SELECT f.ID FROM ${PUB()}.projeto_tarefa f LEFT JOIN ${PUB()}.projeto_tarefa m ON m.ID = f.PAI_ID WHERE f.PAI_ID = t.ID OR m.PAI_ID = t.ID)))`,
 	ultimoComentario: () => `(SELECT MAX(r.DATA_HORA) FROM ${PUB()}.projeto_registro r WHERE r.TAREFA_ID = t.ID AND r.TIPO = 'C' AND r.APAGADO = 'N')`,
 	// Nível: 1 tarefa, 2 subtarefa, 3 subtarefa da subtarefa
 	nivel: () => `(CASE WHEN t.PAI_ID IS NULL THEN 1 WHEN (SELECT x.PAI_ID FROM ${PUB()}.projeto_tarefa x WHERE x.ID = t.PAI_ID) IS NULL THEN 2 ELSE 3 END)`,
@@ -95,6 +99,8 @@ function campos() {
 		fim_real: { rotulo: 'Fim real', grupo: 'Prazos', tipo: 'data', sql: data('t.FIM_REAL') },
 		horas_previstas: { rotulo: 'Horas previstas', grupo: 'Prazos', tipo: 'numero', unidade: 'h', sql: 't.HORAS_PREVISTAS' },
 		percentual: { rotulo: 'Concluído (%)', grupo: 'Prazos', tipo: 'numero', unidade: '%', sql: 't.PERCENTUAL' },
+		get horas_apontadas() { return { rotulo: 'Horas apontadas', grupo: 'Horas', tipo: 'numero', unidade: 'h', sql: NOME.horasApontadas(), ajuda: 'Horas lançadas na tarefa e nas subtarefas (sem as rejeitadas).' }; },
+		get horas_excedidas() { return { rotulo: 'Horas apontadas acima das previstas', grupo: 'Horas', tipo: 'sn', sql: `IF(t.HORAS_PREVISTAS > 0 AND ${NOME.horasApontadas()} > t.HORAS_PREVISTAS, 'S', 'N')` }; },
 		atrasada: { rotulo: 'Atrasada', grupo: 'Prazos', tipo: 'sn', sql: ATRASADA, ajuda: 'Aberta (a fazer, em andamento, impedida ou em revisão) e com o fim previsto antes de hoje.' },
 		dias_atraso: { rotulo: 'Dias de atraso', grupo: 'Prazos', tipo: 'numero', sql: DIAS_ATRASO },
 		get aguardando() { return { rotulo: 'Aguardando outra tarefa', grupo: 'Prazos', tipo: 'sn', sql: AGUARDANDO(), ajuda: 'Tem predecessora (término→início ou início→término) ainda aberta.' }; },
@@ -102,6 +108,11 @@ function campos() {
 		get comentarios() { return { rotulo: 'Quantidade de comentários', grupo: 'Linha do tempo', tipo: 'numero', sql: NOME.comentarios() }; },
 		get anexos() { return { rotulo: 'Quantidade de arquivos', grupo: 'Linha do tempo', tipo: 'numero', sql: NOME.anexos(), ajuda: 'Imagens e arquivos anexados nos comentários.' }; },
 		get ultimo_comentario() { return { rotulo: 'Último comentário', grupo: 'Linha do tempo', tipo: 'data', sql: `DATE(${NOME.ultimoComentario()})` }; },
+
+		// Portal do cliente (etapa 7a, scripts_banco/script_projetos_portal.sql)
+		visivel_cliente: { rotulo: 'Visível ao cliente', grupo: 'Portal do cliente', tipo: 'sn', sql: "IF(t.VISIVEL_CLIENTE = 'S', 'S', 'N')", ajuda: 'Aparece no portal do cliente do projeto.' },
+		pede_aprovacao: { rotulo: 'Pede aprovação do cliente', grupo: 'Portal do cliente', tipo: 'sn', sql: "IF(t.PEDE_APROVACAO = 'S', 'S', 'N')" },
+		aprovacao_cliente: { rotulo: 'Aprovação do cliente', grupo: 'Portal do cliente', tipo: 'lista', valorTexto: true, sql: portal.aprovacaoSql('t'), semValor: "IFNULL(t.PEDE_APROVACAO, 'N') <> 'S'", ajuda: 'Só para as tarefas que pedem a aprovação do cliente.' },
 	};
 }
 
@@ -126,14 +137,21 @@ function colunas() {
 		fim_real: { rotulo: 'Fim real', grupo: 'Prazos', tipo: 'data', dado: 'fim_real', ordem: 'fim_real' },
 		horas_previstas: { rotulo: 'Horas previstas', grupo: 'Prazos', tipo: 'numero', dado: 'horas_previstas', ordem: 'horas_previstas' },
 		percentual: { rotulo: 'Concluído', grupo: 'Prazos', tipo: 'percentual', padrao: true, dado: 'percentual', ordem: 'percentual' },
+		horas_apontadas: { rotulo: 'Horas apontadas', grupo: 'Horas', tipo: 'horas_apontadas', get sql() { return NOME.horasApontadas(); } },
 		subtarefas: { rotulo: 'Subtarefas', grupo: 'Identificação', tipo: 'numero', dado: 'qtd_subtarefas', ordem: 'qtd_subtarefas' },
 		predecessoras: { rotulo: 'Predecessoras', grupo: 'Prazos', tipo: 'texto', sql: `(SELECT GROUP_CONCAT(d.PREDECESSORA_ID ORDER BY d.PREDECESSORA_ID SEPARATOR ', ') FROM ${PUB()}.projeto_tarefa_dependencia d WHERE d.TAREFA_ID = t.ID)` },
 		data_cadastro: { rotulo: 'Cadastro', grupo: 'Identificação', tipo: 'data', dado: 'data_cadastro', ordem: 'data_cadastro' },
 		comentarios: { rotulo: 'Comentários', grupo: 'Linha do tempo', tipo: 'numero', sql: NOME.comentarios() },
 		anexos: { rotulo: 'Arquivos', grupo: 'Linha do tempo', tipo: 'numero', sql: NOME.anexos() },
 		ultimo_comentario: { rotulo: 'Último comentário', grupo: 'Linha do tempo', tipo: 'data', sql: `DATE(${NOME.ultimoComentario()})` },
+		visivel_cliente: { rotulo: 'Visível ao cliente', grupo: 'Portal do cliente', tipo: 'sn', sql: "IF(t.VISIVEL_CLIENTE = 'S', 'S', 'N')" },
+		pede_aprovacao: { rotulo: 'Pede aprovação', grupo: 'Portal do cliente', tipo: 'sn', sql: "IF(t.PEDE_APROVACAO = 'S', 'S', 'N')" },
+		aprovacao_cliente: { rotulo: 'Aprovação do cliente', grupo: 'Portal do cliente', tipo: 'texto', sql: APROVACAO_TEXTO() },
 	};
 }
+
+// Aprovação do cliente por extenso (coluna da grid)
+const APROVACAO_TEXTO = () => `(CASE ${portal.aprovacaoSql('t')} ${Object.entries(portal.APROVACAO_NOME).map(([v, n]) => `WHEN '${v}' THEN '${n}'`).join(' ')} ELSE '' END)`;
 
 // Filtros prontos
 const ATALHOS = [
@@ -143,10 +161,14 @@ const ATALHOS = [
 	{ nome: 'Sem responsável', definicao: { op: 'E', itens: [{ campo: 'responsavel', operador: 'vazio' }] } },
 	{ nome: 'Sem prazo', definicao: { op: 'E', itens: [{ campo: 'fim_previsto', operador: 'vazio' }, { campo: 'situacao', operador: 'em', valor: ABERTAS }] } },
 	{ nome: 'Marcos', definicao: { op: 'E', itens: [{ campo: 'tipo', operador: 'em', valor: ['M'] }] } },
+	{ nome: 'Aguardando aprovação do cliente', definicao: { op: 'E', itens: [{ campo: 'aprovacao_cliente', operador: 'em', valor: ['P'] }] } },
 	{ nome: 'Urgentes e altas abertas', definicao: { op: 'E', itens: [{ campo: 'prioridade', operador: 'em', valor: ['3', '4'] }, { campo: 'situacao', operador: 'em', valor: ABERTAS }] } },
 ];
 
-const OPCOES = { tipo: TIPOS, situacao: SITUACOES, prioridade: PRIORIDADES };
+const OPCOES = {
+	tipo: TIPOS, situacao: SITUACOES, prioridade: PRIORIDADES,
+	aprovacao_cliente: Object.entries(portal.APROVACAO_NOME).map(([valor, texto]) => ({ valor, texto })),
+};
 
 /** Todos os campos valem para quem consulta a tela. */
 const permitido = async () => () => true;

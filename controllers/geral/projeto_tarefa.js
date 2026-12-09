@@ -8,6 +8,7 @@ const { compilar, ErroFiltro } = require('../../utils/filtro_avancado');
 const colunasGrid = require('../../utils/colunas_grid');
 const F = require('./projeto_tarefa_filtros');
 const anexosDisco = require('../../services/geral/projeto_anexos');
+const portal = require('../../utils/projeto_portal');
 
 /*
  * Projetos > Tarefas e Minhas tarefas — publico.projeto_tarefa (tabelas novas do SAX Web,
@@ -55,6 +56,7 @@ const ROTULOS = {
 	responsavel: 'Responsável', auxiliares: 'Auxiliares', interessados: 'Interessados', prioridade: 'Prioridade', situacao: 'Situação',
 	inicio_previsto: 'Início previsto', fim_previsto: 'Fim previsto', inicio_real: 'Início real', fim_real: 'Fim real',
 	horas_previstas: 'Horas previstas', percentual: 'Concluído (%)', dependencias: 'Predecessoras',
+	visivel_cliente: 'Visível ao cliente', pede_aprovacao: 'Pede aprovação do cliente', aprovacao: 'Aprovação do cliente',
 };
 const LOG = { tabela: 'projeto_tarefa', entidade: 'Tarefa do projeto', rotulos: ROTULOS };
 
@@ -151,6 +153,9 @@ const SELECT_BASE = () => `
 	${F.NOME.nivel()} nivel, ${F.AGUARDANDO()} aguardando, ${F.ATRASADA} atrasada, ${F.DIAS_ATRASO} dias_atraso,
 	${F.ESTRUTURA} estrutura`;
 
+/** Horas apontadas (só na leitura de uma tarefa e na prévia: na listagem é a coluna escolhível horas_apontadas). */
+const SELECT_HORAS = () => `, ${F.NOME.horasApontadas()} horas_apontadas`;
+
 const ORDENACOES = {
 	id: 't.ID', codigo: 't.ID', titulo: 't.TITULO', estrutura: 'estrutura', nome_projeto: 'nome_projeto', nome_atividade: 'nome_atividade',
 	nome_responsavel: 'nome_responsavel', situacao: "FIELD(t.SITUACAO, 'I', 'E', 'R', 'A', 'C', 'X')", prioridade: 't.PRIORIDADE',
@@ -164,6 +169,8 @@ function ordemPedida(ordem, extras) {
 		if (pedida && !Array.isArray(pedida)) pedida = [pedida];
 		pedida = pedida && pedida[0];
 		const direcao = pedida && String(pedida.ordem).toLowerCase() === 'desc' ? 'DESC' : 'ASC';
+		// Quadro (Kanban) e calendário: prazo (sem prazo no fim), depois a prioridade mais alta
+		if (pedida && pedida.campo === 'prazo_prioridade') return "COALESCE(t.FIM_PREVISTO, '9999-12-31') ASC, t.PRIORIDADE DESC, t.ID ASC";
 		if (pedida && ORDENACOES[pedida.campo]) return `${ORDENACOES[pedida.campo]} ${direcao}, estrutura ASC`;
 		if (pedida && extras.includes(pedida.campo)) return `\`col_${pedida.campo}\` ${direcao}, estrutura ASC`;
 	} catch (e) { /* ordem inválida: usa a padrão */ }
@@ -229,6 +236,14 @@ function condicoes(q, eu) {
 	}
 	if (q.nivel_max !== undefined && q.nivel_max !== '') { where.push(`${F.NOME.nivel()} <= :nivel_max`); repl.nivel_max = inteiro(q.nivel_max); }
 	if (q.so_tarefas === '1') where.push("t.TIPO = 'T'");
+	// Quadro (Kanban): concluídas só dos últimos 30 dias (fim real; sem ele, a data da última alteração)
+	if (q.visao === 'quadro') where.push("(t.SITUACAO <> 'C' OR COALESCE(t.FIM_REAL, DATE(t.DATA_ALTERACAO)) >= DATE_SUB(CURDATE(), INTERVAL 30 DAY))");
+	// Calendário: tarefas com prazo cujo período (início previsto, ou o prazo, até o prazo) toca o período pedido
+	const periodoInicio = dataValida(q.periodo_inicio);
+	const periodoFim = dataValida(q.periodo_fim);
+	if (periodoInicio || periodoFim) where.push('t.FIM_PREVISTO IS NOT NULL');
+	if (periodoInicio) { where.push('t.FIM_PREVISTO >= :periodo_inicio'); repl.periodo_inicio = periodoInicio; }
+	if (periodoFim) { where.push('COALESCE(t.INICIO_PREVISTO, t.FIM_PREVISTO) <= :periodo_fim'); repl.periodo_fim = periodoFim; }
 	return { where, repl };
 }
 
@@ -236,7 +251,11 @@ const pessoaDe = (r) => (r ? { codigo: r.codigo, nome: String(r.nome || r.apelid
 
 /** Tarefa com nomes, pessoas, predecessoras, sucessoras e subtarefas. */
 async function carregar(codigo, transaction) {
-	const [linha] = await consultar(`SELECT ${SELECT_BASE()}, t.DESCRICAO descricao, t.VISIVEL_CLIENTE visivel_cliente, t.ALTERADO_POR alterado_por,
+	// Portal do cliente (etapa 7a): só com as colunas do script_projetos_portal.sql
+	const comPortal = await portal.disponivel();
+	const camposPortal = comPortal ? `, t.PEDE_APROVACAO pede_aprovacao, t.APROVACAO_SITUACAO aprovacao_situacao,
+			DATE_FORMAT(t.APROVACAO_EM, '%Y-%m-%d %H:%i:%s') aprovacao_em, t.APROVACAO_PESSOA aprovacao_pessoa` : '';
+	const [linha] = await consultar(`SELECT ${SELECT_BASE()}${SELECT_HORAS()}${camposPortal}, t.DESCRICAO descricao, t.VISIVEL_CLIENTE visivel_cliente, t.ALTERADO_POR alterado_por,
 			${F.NOME.responsavel().replace('t.RESPONSAVEL_ID', 't.ALTERADO_POR')} nome_alterado_por, ${F.NOME.responsavel().replace('t.RESPONSAVEL_ID', 't.USUARIO_ID')} nome_criador
 		FROM ${PUB()}.projeto_tarefa t ${F.JUNCAO_ESTRUTURA()} WHERE t.ID = :codigo`, { codigo }, transaction);
 	if (!linha) return null;
@@ -258,6 +277,10 @@ async function carregar(codigo, transaction) {
 	const normal = (o) => { datas.forEach((d) => { if (d in o) o[d] = dataTexto(o[d]); }); return o; };
 	return normal({
 		...linha,
+		visivel_cliente: linha.visivel_cliente === 'S' ? 'S' : 'N',
+		pede_aprovacao: linha.pede_aprovacao === 'S' ? 'S' : 'N',
+		aprovacao: portal.aprovacao(linha),
+		portal_disponivel: comPortal,
 		descricao: linha.descricao || '',
 		auxiliares: pessoas.filter((p) => p.papel === 'A').map((p) => ({ ...pessoaDe(p), horas_alocadas: p.horas_alocadas === null ? null : Number(p.horas_alocadas) })),
 		interessados: pessoas.filter((p) => p.papel === 'I').map(pessoaDe),
@@ -290,6 +313,9 @@ const paraLog = (t) => ({
 	horas_previstas: horasTexto(t.horas_previstas),
 	percentual: horasTexto(t.percentual),
 	dependencias: (t.predecessoras || []).map((d) => `${d.codigo} - ${d.titulo} (${d.tipo}${Number(d.defasagem_dias) ? `${d.defasagem_dias > 0 ? '+' : ''}${d.defasagem_dias}d` : ''})`),
+	visivel_cliente: t.visivel_cliente === 'S' ? 'Sim' : 'Não',
+	pede_aprovacao: t.pede_aprovacao === 'S' ? 'Sim' : 'Não',
+	aprovacao: portal.APROVACAO_NOME[portal.aprovacao(t)] || '',
 });
 
 // ------------------------------------------------------------------------------------------------
@@ -343,6 +369,12 @@ async function eventosDaGravacao(req, antes, depois) {
 		const depAntes = (antes.predecessoras || []).map((d) => `${d.codigo}${d.tipo}${d.defasagem_dias}`).sort().join(',');
 		const depDepois = (depois.predecessoras || []).map((d) => `${d.codigo}${d.tipo}${d.defasagem_dias}`).sort().join(',');
 		if (depAntes !== depDepois) await registrarEvento(req, depois, 'dependencia', 'Predecessoras alteradas');
+		if (antes.visivel_cliente !== depois.visivel_cliente) {
+			await registrarEvento(req, depois, 'portal', depois.visivel_cliente === 'S' ? 'Passou a aparecer no portal do cliente' : 'Deixou de aparecer no portal do cliente');
+		}
+		if (antes.pede_aprovacao !== depois.pede_aprovacao) {
+			await registrarEvento(req, depois, 'portal', depois.pede_aprovacao === 'S' ? 'Passou a pedir a aprovação do cliente' : 'Deixou de pedir a aprovação do cliente');
+		}
 	}
 
 	// Avisos às pessoas novas
@@ -584,6 +616,13 @@ async function montarDados(body, atual, ac) {
 	}
 	if (tipo === 'M') percentual = situacao === 'C' ? 100 : 0;
 
+	// Portal do cliente (etapa 7a): aparece no portal e pede a aprovação do cliente (só aparecendo no portal)
+	const simNao = (c) => { const v = valor(c, 'N'); return v === true || v === 'S' || v === 's' || v === 1 || v === '1' ? 'S' : 'N'; };
+	const visivelCliente = simNao('visivel_cliente');
+	const comPortal = await portal.disponivel();
+	const pedeAprovacao = comPortal ? simNao('pede_aprovacao') : 'N';
+	if (pedeAprovacao === 'S' && visivelCliente !== 'S') problemas.push('Para pedir a aprovação do cliente, marque também "Visível ao cliente"');
+
 	const descricao = String(valor('descricao', '') ?? '').replace(/\s+$/, '');
 	if (descricao.length > 60000) problemas.push('A descrição deve ter até 60.000 caracteres');
 
@@ -610,7 +649,13 @@ async function montarDados(body, atual, ac) {
 		DESCRICAO: descricao || null, RESPONSAVEL_ID: responsavel || null, PRIORIDADE: prioridade, SITUACAO: situacao,
 		INICIO_PREVISTO: datas.inicio_previsto, FIM_PREVISTO: datas.fim_previsto, INICIO_REAL: datas.inicio_real, FIM_REAL: datas.fim_real,
 		HORAS_PREVISTAS: horas === null ? null : Math.round(horas * 100) / 100, PERCENTUAL: Math.round(percentual * 100) / 100,
+		VISIVEL_CLIENTE: visivelCliente,
 	};
+	if (comPortal) {
+		dados.PEDE_APROVACAO = pedeAprovacao;
+		// Voltou para "Em revisão": nova rodada de aprovação (a resposta anterior fica na linha do tempo)
+		if (situacao === 'R' && situacaoAntes !== 'R') Object.assign(dados, { APROVACAO_SITUACAO: null, APROVACAO_EM: null, APROVACAO_LINK_ID: null, APROVACAO_PESSOA: null });
+	}
 	// Tarefa com subtarefas: prazos previstos, horas e % vêm delas (recalcularMae)
 	if (atual && Number(atual.qtd_subtarefas) > 0) {
 		for (const c of ['INICIO_PREVISTO', 'FIM_PREVISTO', 'HORAS_PREVISTAS', 'PERCENTUAL']) delete dados[c];
@@ -702,6 +747,11 @@ module.exports.index = async function (req, res) {
 		const { where, repl } = condicoes(q, ac.eu);
 		repl.eu = ac.eu;
 		if (!ac.todos) where.push(condicaoProjetosVisiveis('t.PROJETO_ID'));
+		// Tarefas de modelos de projeto (decisão 14 da etapa 5) só aparecem quando o próprio projeto é pedido
+		if (q.projeto_id === undefined || q.projeto_id === '') {
+			const semModelos = await require('./projeto_filtros').semModelosEm('t.PROJETO_ID');
+			if (semModelos) where.push(semModelos);
+		}
 
 		if (q.avancado) {
 			try {
@@ -805,7 +855,9 @@ function direitosComentario(registro, tarefa, ac) {
  * menções e anexos. Com a tarefa e o acesso, cada comentário traz pode_editar e pode_apagar.
  */
 async function linhaDoTempo(codigo, limite = 200, tarefa = null, ac = null) {
-	const linhas = await consultar(`SELECT r.ID id, r.TIPO tipo, r.EVENTO evento, r.TEXTO texto, r.USUARIO_ID usuario_id, DATE_FORMAT(r.DATA_HORA, '%Y-%m-%d %H:%i:%s') data_hora,
+	// Portal do cliente (etapa 7a): comentário visível ao cliente e o que o próprio cliente escreveu (nome da pessoa)
+	const camposPortal = (await portal.disponivel()) ? ', r.VISIVEL_CLIENTE visivel_cliente, r.PORTAL_LINK_ID portal_link_id, r.AUTOR_EXTERNO autor_externo' : '';
+	const linhas = await consultar(`SELECT r.ID id, r.TIPO tipo, r.EVENTO evento, r.TEXTO texto, r.USUARIO_ID usuario_id, DATE_FORMAT(r.DATA_HORA, '%Y-%m-%d %H:%i:%s') data_hora${camposPortal},
 			DATE_FORMAT(r.EDITADO_EM, '%Y-%m-%d %H:%i:%s') editado_em, ${F.NOME.responsavel().replace('t.RESPONSAVEL_ID', 'r.USUARIO_ID')} nome_usuario
 		FROM ${PUB()}.projeto_registro r WHERE r.TAREFA_ID = :tarefa AND r.APAGADO = 'N' ORDER BY r.DATA_HORA DESC, r.ID DESC LIMIT ${Number(limite) || 200}`, { tarefa: codigo });
 	const comentarios = linhas.filter((l) => l.tipo === 'C').map((l) => l.id);
@@ -814,7 +866,11 @@ async function linhaDoTempo(codigo, limite = 200, tarefa = null, ac = null) {
 		FROM ${PUB()}.projeto_anexo a WHERE a.REGISTRO_ID IN (:ids) ORDER BY a.ID`, { ids: comentarios }) : [];
 	const mencoes = comentarios.length ? await consultar(`SELECT m.REGISTRO_ID registro_id, m.COLABORADOR_ID codigo, v.NOME nome, v.APELIDO apelido
 		FROM ${PUB()}.projeto_registro_mencao m LEFT JOIN ${PUB()}.cad_vend v ON v.CODIGO = m.COLABORADOR_ID WHERE m.REGISTRO_ID IN (:ids) ORDER BY v.NOME`, { ids: comentarios }) : [];
-	return linhas.map((l) => {
+	return linhas.map((x) => {
+		const l = { ...x, cliente: Number(x.portal_link_id) > 0, visivel_cliente: x.visivel_cliente === 'S' ? 'S' : 'N' };
+		if (l.cliente) l.nome_usuario = String(l.autor_externo || 'Cliente').trim();
+		delete l.portal_link_id;
+		delete l.autor_externo;
 		if (l.tipo !== 'C') return l;
 		const c = {
 			...l,
@@ -825,6 +881,8 @@ async function linhaDoTempo(codigo, limite = 200, tarefa = null, ac = null) {
 			const d = direitosComentario(l, tarefa, ac);
 			c.pode_editar = d.editar;
 			c.pode_apagar = d.apagar;
+			// Marcar "Visível ao cliente" segue o direito de alterar a tarefa (1045.03); o que o cliente escreveu já é visível
+			c.pode_visivel = !c.cliente && direitos(tarefa, ac).alterar;
 		}
 		return c;
 	});
@@ -950,6 +1008,8 @@ module.exports.situacao = async function (req, res) {
 		const situacao = String((req.body || {}).situacao || '');
 		if (!SITUACAO_NOME[situacao]) return res.status(422).json({ message: 'Situação inválida', erros: ['Situação inválida'] });
 		if (situacao === atual.situacao) return res.json(respostaComDireitos(atual, ac));
+		// Versão lida (lista, prévia ou cartão do quadro): outra pessoa alterou a tarefa depois → 409
+		if (versaoConflitante(res, req.body || {}, atual)) return undefined;
 		return await gravarAlteracao(req, res, atual, { situacao, versao: (req.body || {}).versao }, ac);
 	} catch (erro) {
 		if (erro && erro.versao) return res.status(409).json({ codigo: 'versao', message: 'Esta tarefa foi alterada por outra pessoa agora mesmo. Recarregue e tente de novo.' });
@@ -1003,6 +1063,14 @@ module.exports.delete = async function (req, res) {
 		if (semDireitoEm.length) {
 			return res.status(403).json({ message: `Nenhuma tarefa foi excluída: você não pode alterar ${semDireitoEm.map(rotulo).join('; ')}. Só exclui tarefas em que é responsável, auxiliar ou quem criou, ou dos projetos de que é o responsável (ou com a liberação 1045.06).` });
 		}
+		// Horas lançadas na tarefa ou nas subtarefas impedem a exclusão (o caminho é cancelar a tarefa)
+		const comHoras = await consultar(`SELECT x.ID id, TRIM(x.TITULO) titulo, COUNT(*) qtd, ROUND(SUM(a.MINUTOS) / 60, 2) horas
+			FROM ${PUB()}.projeto_apontamento a JOIN ${PUB()}.projeto_tarefa x ON x.ID = a.TAREFA_ID LEFT JOIN ${PUB()}.projeto_tarefa m ON m.ID = x.PAI_ID
+			WHERE x.ID IN (:ids) OR x.PAI_ID IN (:ids) OR m.PAI_ID IN (:ids) GROUP BY x.ID ORDER BY x.ID LIMIT 30`, { ids: tarefas.map((t) => t.id) });
+		if (comHoras.length) {
+			const lista = comHoras.map((h) => `${h.id} - ${h.titulo}: ${h.qtd} lançamento(s) de horas (${String(h.horas).replace('.', ',')} h)`);
+			return res.status(409).json({ message: `Nenhuma tarefa foi excluída: há horas lançadas.<br>${lista.join('<br>')}<br><br>Cancele a tarefa (situação Cancelada) para mantê-la no histórico com as horas, ou exclua antes os lançamentos em Projetos > Horas > Apontamentos.`, erros: lista });
+		}
 		const maes = new Set(tarefas.map((t) => Number(t.pai_id || 0)).filter(Boolean));
 		// Arquivos em disco da linha do tempo destas tarefas e das subtarefas (até 3 níveis): apagados depois da exclusão
 		const ids = tarefas.map((t) => t.id);
@@ -1029,5 +1097,6 @@ module.exports.delete = async function (req, res) {
 module.exports._interno = {
 	montarDados, condicoes, ordemPedida, listaPessoas, direitos, papeis, PERMISSAO, LOG, ROTULOS,
 	acesso, tarefaVisivel, semPermissao, avisar, rotulo, linhaDoTempo, direitosComentario, HORAS_EDICAO,
-	PUB, consultar, executar, agora, db,
+	PUB, consultar, executar, agora, db, condicaoProjetosVisiveis, projetoVisivel,
+	carregar, paraLog, registrarEvento, recalcularMae, dataTexto, dataBr, SITUACAO_NOME, CAMINHO_PERMISSAO,
 };

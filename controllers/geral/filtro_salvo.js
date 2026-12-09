@@ -259,6 +259,10 @@ const TELAS = {
 		const f = require('../contabil/plano_contabil_filtros');
 		return { nome: 'Plano contábil', campos: f.campos(), permitido: f.permitido };
 	},
+	plano_contabil_receita: () => {
+		const f = require('../contabil/plano_contabil_receita_filtros');
+		return { nome: 'Plano contábil Receita Federal', campos: f.campos(), permitido: f.permitido };
+	},
 	competencias_contabeis: () => {
 		const f = require('../contabil/competencia_filtros');
 		return { nome: 'Competências contábeis', campos: f.campos(), permitido: f.permitido };
@@ -486,6 +490,18 @@ const TELAS = {
 	projeto_tarefas: () => {
 		const f = require('./projeto_tarefa_filtros');
 		return { nome: 'Tarefas de projeto', campos: f.campos(), permitido: f.permitido };
+	},
+	projeto_apontamentos: () => {
+		const f = require('./projeto_apontamento_filtros');
+		return { nome: 'Apontamento de horas', campos: f.campos(), permitido: f.permitido };
+	},
+	colaborador_custo_hora: () => {
+		const f = require('./colaborador_custo_hora_filtros');
+		return { nome: 'Custo/hora da equipe', campos: f.campos(), permitido: f.permitido };
+	},
+	colaborador_jornada: () => {
+		const f = require('./colaborador_jornada_filtros');
+		return { nome: 'Capacidade da equipe', campos: f.campos(), permitido: f.permitido };
 	},
 	avaliacao_fornecedor: () => {
 		const f = require('../compra/avaliacao_fornecedor_filtros');
