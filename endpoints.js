@@ -30,6 +30,8 @@ module.exports = function (app) {
     app.use('/log_alteracao', require('./routes/geral/log_alteracao'));
     // Atualizar banco de dados de todas as empresas (scripts do desktop; tela de empresas do Acesso restrito)
     app.use('/atualizar_banco', require('./routes/geral/atualizar_banco'));
+    // Implantação de cliente novo (cria os bancos do prefixo e cadastra a empresa; chamada pelo portal, com segredo de serviço)
+    app.use('/implantacao', require('./routes/geral/implantacao'));
     app.use('/notificacao', require('./routes/geral/notificacao'));
     app.use('/geral/departamento', require('./routes/geral/departamento'));
     app.use('/marca', require('./routes/geral/marca'));

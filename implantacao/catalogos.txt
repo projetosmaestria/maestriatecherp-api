@@ -1,0 +1,44 @@
+# Catálogos oficiais e técnicos copiados da base modelo para toda base nova (criar_modelo.sh e rota POST /implantacao).
+# Formato: banco:tabela  (uma por linha; linhas com # são comentários).
+# Nenhuma tabela de cadastro, movimento, log ou configuração de empresa entra aqui.
+#
+# Fora de propósito: principal.parametro_api_sax (tokens de integração de cada cliente: a base nova nasce vazia e o cliente
+# gera o próprio token em Parâmetros > API) e as tabelas de empresa (empresas, cad_vend, cad_clie...).
+
+# IBGE, fiscais e bancos
+publico:estados
+publico:municipios
+publico:paises
+publico:class_fiscal
+publico:cad_cest
+publico:ibpt
+publico:cad_ativ
+publico:cad_anp
+publico:lista_servicos
+publico:lista_servicos_nbs
+publico:fundo_combate_pobreza
+publico:bancos
+publico:regras_cfop
+
+# Catálogo técnico do SAX
+publico:modulos_sistema
+publico:formularios
+publico:webservice_tabela
+publico:webservice_campo
+
+# Permissões e menus
+principal:permissoes_modulo
+principal:permissoes_item
+principal:permissoes_funcoes
+principal:pag_ini_usuario
+
+# Reforma tributária, NFS-e nacional e Camex
+principal:classificacao_tributaria_ibscbs
+principal:situacao_tributaria_ibscbs
+principal:codigos_nfse_nac
+principal:camex
+
+# Parâmetros técnicos e versões (a estrutura e as versões anotadas vêm da mesma origem)
+principal:parametros
+principal:versao_sax
+principal:versao_script_sax
