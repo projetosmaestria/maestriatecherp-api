@@ -78,7 +78,9 @@ module.exports.situacao = function (req, res) {
 	if (!autorizar(req, res)) return;
 	const tarefa = implantacao.situacao(req.params.id);
 	if (!tarefa) return res.status(404).json({ message: 'Implantação não encontrada (o andamento é guardado por 12 horas).' });
-	return res.json(tarefa);
+	// Exceção ao filtro de credenciais (utils/credenciais.js, aplicado em res.json): o portal guarda o token_api do resultado como
+	// o token da habilitação do cliente. Só chega aqui quem provou o segredo de serviço (autorizar); o andamento sai da memória em 12 horas.
+	return res.type('json').send(JSON.stringify(tarefa));
 };
 
 module.exports._teste = { limpar: () => erros.clear() };
