@@ -745,7 +745,7 @@ async function encerrar(req, id) {
 		const [{ negativos }] = await consultar('SELECT COUNT(*) negativos FROM itens_inventario WHERE FILIAL = :filial AND INVENTARIO = :numero AND QUANTIDADE < 0',
 			{ filial: inv.filial, numero: inv.codigo }, transaction);
 		if (Number(negativos) > 0) {
-			throw new ErroInventario('em_uso', `Não é possível encerrar o inventário ${inv.codigo}: ${Number(negativos)} item(ns) com quantidade menor que zero. Corrija as quantidades ou use "Zerar negativos".`, { negativos: Number(negativos) });
+			throw new ErroInventario('em_uso', `Não é possível encerrar o inventário ${inv.codigo}: ${Number(negativos)} item(ns) com quantidade menor que zero. Corrija as quantidades ou use Mais ações > "Zerar quantidades negativas".`, { negativos: Number(negativos) });
 		}
 	};
 	await conferir(antes);
