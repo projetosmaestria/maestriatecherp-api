@@ -15,6 +15,8 @@ const rotas = require('../../routes/geral/implantacao');
 const SEGREDO = 'segredo-de-servico-com-bastante-entropia-123456';
 const app = express();
 app.use(express.json());
+// Como em endpoints.js: as respostas de res.json perdem as credenciais (tokens, senhas)
+app.set('json replacer', require('../../utils/credenciais').replacer);
 app.use('/implantacao', rotas);
 
 const tarefa = { id: 'abc', situacao: 'aguardando', prefixo: 'cliente1', cnpj: '30507085000160', etapas: [], avisos: [], resultado: null, erro: null };
@@ -97,5 +99,17 @@ describe('GET /implantacao/:id', () => {
 		expect(ok.status).toBe(200);
 		expect(ok.body.situacao).toBe('executando');
 		expect((await request(app).get('/implantacao/zzz').set('x-implantacao-token', SEGREDO)).status).toBe(404);
+	});
+
+	test('a tarefa concluída entrega o token_api ao portal (o filtro de credenciais não o apaga) e só com o segredo', async () => {
+		const token = `mt_${'a1'.repeat(24)}`;
+		servico.situacao.mockReturnValue({ ...tarefa, situacao: 'concluido', resultado: { prefixo: 'cliente1', token_api: token, supervisor: { login: 'ANA' } } });
+		const ok = await request(app).get('/implantacao/abc').set('x-implantacao-token', SEGREDO);
+		expect(ok.status).toBe(200);
+		expect(ok.body.resultado.token_api).toBe(token);
+		expect(ok.body.resultado.supervisor.login).toBe('ANA');
+		const sem = await request(app).get('/implantacao/abc');
+		expect(sem.status).toBe(401);
+		expect(JSON.stringify(sem.body)).not.toContain(token);
 	});
 });
