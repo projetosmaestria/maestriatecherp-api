@@ -1,0 +1,9 @@
+{
+  "titulo": "Endereços do produto: empresa, lista na separação e troca de área",
+  "descricao": "Três melhorias no endereçamento do estoque:\n- Na listagem de Produtos, Mais ações > Endereços do produto agora mostra a empresa de cada endereço.\n- Na separação de pedidos do aplicativo, quando o produto tem mais de um endereço (ex.: \"A1-2 +2\"), toque no endereço para ver todos, com a área, o setor, o mínimo, o máximo e o principal.\n- Um endereço com produtos pode mudar para outra área do mesmo setor de estoque e da mesma empresa (ex.: de Pega para Excedente), trocando o setor de endereçamento. Se a área nova exigir mínimo e máximo, todos os produtos do endereço precisam ter os dois preenchidos.\nOnde fica: Compra e Estoque > Estoque > Endereços e Cadastros > Produtos > Produtos; no aplicativo, Vendas e Faturamento > Separação de Pedidos.",
+  "modulo": 2,
+  "data_inicio": "2026-12-09",
+  "data_fim": "2027-01-08",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-enderecos/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
