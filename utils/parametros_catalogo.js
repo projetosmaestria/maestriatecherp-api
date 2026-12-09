@@ -666,6 +666,18 @@ const AVALIACAO_SISTEMA = {
 // Separação e conferência de pedidos: aplicativo de celular (separação com o carrinho) e SAX Separação (conferência e
 // embalagem no Windows). Ficam em empresa_parametros, empresa_param_status_separacao e empresa_param_status_conferencia
 // (só do SAX Web); a aba do aplicativo em Empresas > Parâmetros da empresa grava os mesmos campos.
+// Desktop: Parâmetros do sistema > aba Geral, "Separação produto superior na Venda ?" (Parametros.pas, cmbSeparSuperior);
+// lido pela separação de pedidos (SeparPedido, uSeparPedidoComLeitorFaturamento, SeparProdLotePed, SelectQuantidade),
+// pela separação de estoque do PPCP (u_separacaoestoqueppcp) e pela conferência do SAX Separação
+// (services/vendas/conferencia/contexto.js e gravacao.js). O aplicativo de celular não o usa.
+const SEPARACAO_SISTEMA = {
+	SEPAR_SUPERIOR: { ...SN, rotulo: 'Separar acima da quantidade vendida', ajuda: 'Com "Sim", a separação aceita uma quantidade maior que a do pedido de venda (vendido menos o que já foi faturado): na conferência do MaestriaTech Separação (Windows) a leitura a mais é aceita, e no MaestriaTech desktop vale na separação de pedidos (com e sem leitor), na separação por lote de pedidos e na separação de estoque do PPCP. Com "Não", a leitura que passa do vendido é recusada com a mensagem de quanto falta e fica registrada em Ocorrências da separação como "Acima do vendido". Na conferência às cegas a leitura a mais é contada e aparece como diferença ao finalizar; se o conferente finalizar assim mesmo, grava até o vendido. Vale para todas as empresas. Para os pedidos de compra, veja "Conferir acima da quantidade do pedido de compra".' },
+	// Desktop: Parâmetros do sistema, "Permite digitação na separação de Pedidos" (cbPERMITE_DIGITACAO_SEPARACAO; grava S/N)
+	PERMITE_DIGITACAO_SEPARACAO: { ...SN, rotulo: 'Permitir informar a quantidade na separação', ajuda: 'Com "Sim", o conferente pode informar a quantidade de uma leitura em vez de ler o produto várias vezes: no MaestriaTech Separação (Windows), com a tecla F2 (quantidade da próxima leitura) ou digitando a quantidade e um asterisco antes do código (ex.: 5*7891234567890); no MaestriaTech desktop, com o duplo clique no item da separação com leitor. Com "Não", o MaestriaTech Separação recusa a leitura com quantidade e cada leitura conta 1 unidade (ou a quantidade da embalagem lida). Não tem relação com "Conferência: aceitar código digitado" (Parâmetros da empresa), que trata de digitar o código do produto. Vale para todas as empresas.' },
+	// Desktop: Parâmetros do sistema, "Separação de Estoque por Código de Barras" (cmbSeparacaoEstoqueCodigoBarras: N = normal,
+	// D = como devolução); lido pela separação com leitor do desktop e pela conferência do SAX Separação
+	SEPARACAO_ESTOQUE_CODIGO_BARRA: { tipo: 'lista', opcoes: { N: 'Separação normal (soma a cada leitura)', D: 'Separação como devolução (desconta a cada leitura)' }, rotulo: 'Separação por código de barras: somar ou descontar', ajuda: 'Como cada leitura do código de barras altera a quantidade separada. Normal: o item começa em zero e cada leitura soma a quantidade lida, até chegar ao vendido. Como devolução: o item começa com a quantidade vendida e cada leitura desconta a quantidade lida, até chegar a zero (uma leitura que passaria de zero é recusada). Vale na conferência do MaestriaTech Separação (Windows) e na separação de pedidos com leitor do MaestriaTech desktop. Na conferência às cegas a contagem é sempre normal, do zero para cima. Vale para todas as empresas.' },
+};
 const SEPARACAO_EMPRESA = {
 	habilitar_separacao_caixa: { ...SN, padrao: 'S', tabela: 'empresa_parametros', rotulo: 'Separação com carrinho obrigatória', ajuda: 'Sim: o separador precisa ler o carrinho (caixa) no aplicativo de celular para começar a separação, e a conferência e a embalagem no MaestriaTech Separação começam pela leitura desse carrinho, que fica "aguardando conferência" quando a separação é encerrada no celular. Não: separa sem carrinho — o aplicativo não pede nem vincula carrinho e o MaestriaTech Separação separa pelo número do pedido, como o MaestriaTech desktop. Sem configuração vale Sim. (Só no MaestriaTech, no aplicativo e no MaestriaTech Separação.)' },
 	// tipo 'status_lista': uma linha por status na `tabela` (controllers/parametro/parametros_sistema.js); vazio = todos
@@ -817,7 +829,7 @@ const ASSUNTOS = {
 	fiscal: { rotulo: 'Fiscal: cálculo de impostos', icone: 'fa-calculator', sistema: FISCAL_SISTEMA },
 	faturamentos: { rotulo: 'Faturamentos', icone: 'fa-file-invoice', sistema: FATURAMENTOS_SISTEMA, empresa: FATURAMENTOS_EMPRESA },
 	etiquetas: { rotulo: 'Etiquetas (pedidos, faturamentos e caixas)', icone: 'fa-tags', sistema: ETIQUETAS_SISTEMA, empresa: ETIQUETAS_EMPRESA },
-	separacao: { rotulo: 'Separação e conferência de pedidos', icone: 'fa-dolly-flatbed', empresa: SEPARACAO_EMPRESA },
+	separacao: { rotulo: 'Separação e conferência de pedidos', icone: 'fa-dolly-flatbed', sistema: SEPARACAO_SISTEMA, empresa: SEPARACAO_EMPRESA },
 	vendas_compras: { rotulo: 'Orçamentos de venda e de compra', icone: 'fa-file-alt', sistema: VENDAS_COMPRAS_SISTEMA, empresa: VENDAS_COMPRAS_EMPRESA },
 	compras: { rotulo: 'Compras', icone: 'fa-shopping-cart', sistema: COMPRAS_SISTEMA, empresa: COMPRAS_EMPRESA },
 	cotacoes: { rotulo: 'Cotações de compra', icone: 'fa-balance-scale', sistema: COTACOES_SISTEMA, empresa: COTACOES_EMPRESA },
