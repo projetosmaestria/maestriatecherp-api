@@ -40,6 +40,8 @@ function trocarPrefixo(linha, origem, destino) {
 	return linha
 		.replace(new RegExp(`(^|[^a-zA-Z0-9_])${origem}_(${bancos})(?![a-zA-Z0-9_])`, 'g'), `$1${destino}_$2`)
 		.replace(/ AUTO_INCREMENT=\d+/g, '')
+		// O MySQL 5.6 ignorava ROW_FORMAT=FIXED em tabela InnoDB; o 8.0 recusa (erro 1031 "doesn't have this option")
+		.replace(/ ROW_FORMAT=FIXED/g, '')
 		.replace(/DEFINER=`[^`]*`@`[^`]*`/g, '');
 }
 
