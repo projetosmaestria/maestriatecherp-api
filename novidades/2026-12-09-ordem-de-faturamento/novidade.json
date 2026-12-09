@@ -1,0 +1,9 @@
+{
+  "titulo": "Ordem de faturamento no SAX Web",
+  "descricao": "Agora a ordem de faturamento está no SAX Web, como no desktop: escolha a empresa, a transação, a série e o plano de contas (com o multifaturamento, também os de garantia, cortesia e assinatura) e junte os contratos, pedidos, O.S., orçamentos, os pedidos de um lote fechado ou parcelas recebidas. A grade mostra o valor a faturar, aceita o desconto da ordem nos pedidos que permitem e soma o total. A lista traz as ordens em aberto, faturadas e canceladas com a quantidade de cada situação, e a ordem pode ser impressa por pedido ou por produto, com custo e rentabilidade. Um pedido não entra mais em duas ordens em aberto. O faturamento, o estorno e o cancelamento da ordem continuam no SAX desktop.\nOnde fica: Venda e Faturamento > Vendas > Ordem de faturamento.\nPermissão: 330 (Aba Vendas > 330 - Ordens de faturamento: .01 Acessar, .02 Nova, .03 Alterar, .05 Excluir, .06 Relatórios para exportar, .09 Visualizar/imprimir).",
+  "modulo": 1,
+  "data_inicio": "2026-12-09",
+  "data_fim": "2027-01-08",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-ordem-de-faturamento/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

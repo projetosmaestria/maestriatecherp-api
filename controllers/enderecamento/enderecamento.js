@@ -37,6 +37,7 @@ const ORDENACOES = {
 };
 
 const PRI = () => banco.PRI();
+const PUB = () => banco.PUB();
 const FROM = () => `FROM ${PRI()}.enderecamento e
 	LEFT JOIN ${PRI()}.enderecamento_area a ON a.codigo = e.id_area
 	LEFT JOIN ${PRI()}.enderecamento_setor st ON st.codigo = e.id_setor
@@ -191,7 +192,8 @@ async function montar(body, atual, req) {
 	if (!setorId) problemas.push('Informe o setor de endereçamento');
 	else if (Number.isNaN(setorId)) problemas.push('Setor de endereçamento inválido');
 	else {
-		const [setor] = await banco.consultar(`SELECT st.codigo, st.descricao, st.ativo, st.area_id, a.descricao area_descricao, a.ativo area_ativo, a.filial_id
+		const [setor] = await banco.consultar(`SELECT st.codigo, st.descricao, st.ativo, st.area_id, a.descricao area_descricao, a.ativo area_ativo, a.filial_id,
+			a.setor_id setor_estoque_id, COALESCE(a.exige_qtd_min_max, 'N') exige
 			FROM ${PRI()}.enderecamento_setor st LEFT JOIN ${PRI()}.enderecamento_area a ON a.codigo = st.area_id WHERE st.codigo = :setorId`, { setorId });
 		const mudou = !atual || atual.setor_codigo !== setorId;
 		if (!setor) problemas.push(`O setor de endereçamento ${setorId} não existe`);
@@ -208,8 +210,21 @@ async function montar(body, atual, req) {
 			if (area !== null && area !== dados.id_area) problemas.push(`A área informada (${Number.isNaN(area) ? body.id_area : area}) não é a do setor ${setor.descricao} (área ${setor.area_descricao}): escolha um setor desta área`);
 			const filial = comum.codigo(body.id_filial);
 			if (filial !== null && dados.id_filial && filial !== dados.id_filial) problemas.push(`A empresa informada (${Number.isNaN(filial) ? body.id_filial : filial}) não é a da área ${setor.area_descricao} (${dados.id_filial})`);
+			// Com produtos, muda de área só dentro do mesmo setor de estoque e da mesma empresa (ex.: Pega → Excedente):
+			// a escolha do endereço e o local do produto são por setor de estoque e não mudam. Área que exige mínimo e
+			// máximo: todos os produtos do endereço precisam ter os dois preenchidos.
 			if (atual && atual.area_codigo !== dados.id_area && atual.qtd_produtos > 0) {
-				problemas.push(`O endereço tem ${atual.qtd_produtos} produto(s) vinculado(s): não pode mudar de área (retire os produtos ou crie outro endereço)`);
+				const setorEstoque = setor.setor_estoque_id === null ? null : Number(setor.setor_estoque_id);
+				if (!setorEstoque || setorEstoque !== atual.setor_estoque_id || dados.id_filial !== atual.filial_codigo) {
+					problemas.push(`O endereço tem ${atual.qtd_produtos} produto(s) vinculado(s): só pode mudar para uma área do mesmo setor de estoque e da mesma empresa (retire os produtos ou crie outro endereço)`);
+				} else if (setor.exige === 'S') {
+					const sem = await banco.consultar(`SELECT v.produto_id, p.DESCRICAO descricao FROM ${PRI()}.vinculo_prod_enderecamento v
+						LEFT JOIN ${PUB()}.cad_prod p ON p.CODIGO = v.produto_id
+						WHERE v.enderecamento_id = :codigo AND NOT (v.qtd_minima > 0 AND v.qtd_maxima > 0) ORDER BY p.DESCRICAO, v.produto_id`, { codigo: atual.codigo });
+					for (const l of sem) {
+						problemas.push(`Produto ${l.produto_id}${l.descricao ? ` - ${String(l.descricao).trim()}` : ''}: a área ${String(setor.area_descricao).trim()} exige quantidade mínima e máxima (preencha nos produtos do endereço antes de mudar de área)`);
+					}
+				}
 			}
 		}
 	}
