@@ -20,6 +20,13 @@ router.get('/:id/resumo', verificarjwt, (req, res) => acoes.resumo(req, res));
 router.get('/:id/credito', verificarjwt, (req, res) => acoes.credito(req, res));
 router.get('/:id/compras', verificarjwt, (req, res) => acoes.compras(req, res));
 router.get('/:id/vinculados', verificarjwt, (req, res) => acoes.vinculados(req, res));
+router.get('/:id/contatos', verificarjwt, (req, res) => acoes.contatos(req, res));
+router.get('/:id/saldos', verificarjwt, (req, res) => acoes.saldos(req, res));
+
+/* Cópia dos fornecedores selecionados ou filtrados para o cadastro de clientes (controllers/compra/fornecedor_copia_cliente.js) */
+const copiaCliente = require('../../controllers/compra/fornecedor_copia_cliente');
+router.post('/copiar-clientes/previa', verificarjwt, (req, res) => copiaCliente.previa(req, res));
+router.post('/copiar-clientes', verificarjwt, (req, res) => copiaCliente.copiar(req, res));
 
 router.get('/:id', verificarjwt, (req, res) => {
 	fornecedor.read(req, res);

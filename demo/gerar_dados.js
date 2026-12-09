@@ -33,6 +33,7 @@ const ETAPAS = [
   ['Colaboradores: cadastro completo, RH, bloqueado, primeiro acesso, senha MD5 e liberação de filial', require('./dados/colaboradores_cadastro')],
   ['Clientes: vendedores, redes e tabelas para as alterações dinâmicas', require('./dados/clientes_alteracao')],
   ['Fornecedores, produtos e veículos: crédito, produtos vinculados, ordens de serviço e observações', require('./dados/cadastros_acoes')],
+  ['Fornecedores: contatos, movimentos de saldo/R.M.A. e cliente de mesmo CNPJ (cópia para clientes)', require('./dados/fornecedores_contatos_rma')],
   ['Contas a pagar: rateio, históricos e agrupamento', require('./dados/pagar_acoes')],
   ['Contas a pagar: títulos perdidos', require('./dados/pagar_perdidos')],
   ['Contas a receber: títulos manuais, cobrança, agrupamento, rateio e acesso restrito (Juliana)', require('./dados/receber_acoes')],

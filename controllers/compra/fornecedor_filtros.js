@@ -67,6 +67,13 @@ function campos() {
 		bairro: { rotulo: 'Bairro', grupo: 'Contato e endereço', tipo: 'texto', sql: 'BAIRRO' },
 		cep: { rotulo: 'CEP', grupo: 'Contato e endereço', tipo: 'texto', normalizar: 'digitos', sql: "REPLACE(CEP, '-', '')" },
 
+		// Contatos (for_cont) e cliente ligado (cópia fornecedor ↔ cliente)
+		tem_contatos: { rotulo: 'Tem contatos', grupo: 'Contatos', tipo: 'sn', sql: "IF(EXISTS (SELECT 1 FROM for_cont ct WHERE ct.FORNECEDOR = cad_forn.CODIGO), 'S', 'N')" },
+		contato_nome: { rotulo: 'Nome do contato', grupo: 'Contatos', tipo: 'texto', sql: "(SELECT GROUP_CONCAT(TRIM(ct.NOME) SEPARATOR ' | ') FROM for_cont ct WHERE ct.FORNECEDOR = cad_forn.CODIGO)" },
+		contato_setor: { rotulo: 'Setor do contato', grupo: 'Contatos', tipo: 'texto', sql: "(SELECT GROUP_CONCAT(TRIM(ct.SETOR) SEPARATOR ' | ') FROM for_cont ct WHERE ct.FORNECEDOR = cad_forn.CODIGO)" },
+		contato_email: { rotulo: 'E-mail do contato', grupo: 'Contatos', tipo: 'texto', sql: "(SELECT GROUP_CONCAT(TRIM(ct.EMAIL) SEPARATOR ' | ') FROM for_cont ct WHERE ct.FORNECEDOR = cad_forn.CODIGO)" },
+		cliente_ligado: { rotulo: 'Tem cliente ligado', grupo: 'Contatos', tipo: 'sn', sql: "IF(COALESCE(cad_forn.CLIENTE_COPIA_ID, 0) > 0 OR EXISTS (SELECT 1 FROM cad_clie cc WHERE cc.FORNECEDOR_COPIA_ID = cad_forn.CODIGO), 'S', 'N')" },
+
 		// Vínculos (o desktop grava 0 para "sem vínculo")
 		transportadora: { rotulo: 'Transportadora', grupo: 'Vínculos', tipo: 'lista', sql: 'TRANSPORTADORA', semValor: '(TRANSPORTADORA = 0)', busca: { endpoint: '/fornecedor/', titulo: 'Selecionar transportadora' } },
 		rede_grupo: { rotulo: 'Rede/grupo', grupo: 'Vínculos', tipo: 'lista', sql: 'REDE_GRUPO', semValor: '(REDE_GRUPO = 0)' },
@@ -122,6 +129,9 @@ function colunas() {
 		endereco: { rotulo: 'Endereço', grupo: 'Contato e endereço', tipo: 'texto', sql: `NULLIF(CONCAT_WS(', ', ${textoSql('ENDERECO')}, ${textoSql('NUMERO')}, ${textoSql('COMPLEMENTO')}), '')` },
 		bairro: { rotulo: 'Bairro', grupo: 'Contato e endereço', tipo: 'texto', dado: 'bairro', ordem: 'bairro' },
 		cep: { rotulo: 'CEP', grupo: 'Contato e endereço', tipo: 'texto', dado: 'cep', ordem: 'cep' },
+		contato: { rotulo: 'Contato principal', grupo: 'Contatos', tipo: 'texto', sql: "(SELECT CONCAT_WS(' · ', NULLIF(TRIM(ct.NOME), ''), NULLIF(TRIM(ct.SETOR), '')) FROM for_cont ct WHERE ct.FORNECEDOR = cad_forn.CODIGO ORDER BY ct.SEQUENCIA, ct.CODIGO LIMIT 1)" },
+		contatos_qtd: { rotulo: 'Contatos', grupo: 'Contatos', tipo: 'quantidade', sql: '(SELECT COUNT(*) FROM for_cont ct WHERE ct.FORNECEDOR = cad_forn.CODIGO)' },
+		cliente_ligado: { rotulo: 'Cliente ligado', grupo: 'Contatos', tipo: 'texto', sql: "(SELECT CONCAT(cc.CODIGO, ' - ', COALESCE(NULLIF(TRIM(cc.APELIDO), ''), TRIM(cc.NOME))) FROM cad_clie cc WHERE cc.CODIGO = cad_forn.CLIENTE_COPIA_ID OR cc.FORNECEDOR_COPIA_ID = cad_forn.CODIGO ORDER BY cc.CODIGO = cad_forn.CLIENTE_COPIA_ID DESC, cc.CODIGO LIMIT 1)" },
 		transportadora: { rotulo: 'Transportadora', grupo: 'Vínculos', tipo: 'texto', sql: `(SELECT COALESCE(NULLIF(TRIM(t.NOME_FANTASIA), ''), TRIM(t.RAZAO_SOCIAL)) FROM cad_forn t WHERE t.CODIGO = cad_forn.TRANSPORTADORA AND cad_forn.TRANSPORTADORA > 0)` },
 		rede_grupo: { rotulo: 'Rede/grupo', grupo: 'Vínculos', tipo: 'texto', sql: `(SELECT TRIM(r.NOME) FROM redes_grupos r WHERE r.CODIGO = cad_forn.REDE_GRUPO AND cad_forn.REDE_GRUPO > 0)` },
 		get centro_custo() { return { rotulo: 'Centro de custo', grupo: 'Vínculos', tipo: 'texto', sql: nomeEm('centro_custo', 'cad_forn.DEPART', 'principal') }; },
