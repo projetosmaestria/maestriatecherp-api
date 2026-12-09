@@ -4,18 +4,20 @@ Rota que cria a base de um cliente novo no SAX: os bancos do prefixo informado, 
 cadastros iniciais do pacote contratado. É chamada pelo portal de chamados (`app-chamados`), não por usuário do SAX Web.
 
 Código: `services/implantacao/` (lógica), `controllers/geral/implantacao.js` e `routes/geral/implantacao.js` (rota),
-`implantacao/` (base modelo e linha de comando). Testes: `test/geral/implantacao_*.test.js`.
+`implantacao/` (pacote da base modelo e linha de comando). Testes: `test/geral/implantacao_*.test.js`.
 
 ## Como funciona
 
-A base nova é uma **cópia da base modelo** (`modelo_*`, 7 bancos) no servidor de destino, seguida do cadastro dos dados do cliente:
+A base nova nasce da **matriz da base modelo**, que vem do **pacote de arquivos `implantacao/modelo/`** (versionado com a API): a implantação funciona num
+servidor MySQL **vazio**, sem nenhuma base modelo instalada nele. Só precisa do `mysql` (cliente) no servidor da API. (Alternativa: `IMPLANTACAO_MODELO=banco`
+clona a base `modelo_*` viva do servidor, como era antes; é o que a API faz sozinha se a pasta do pacote não existir.) Depois vem o cadastro dos dados do cliente:
 
 | # | Etapa | O que faz |
 |---|---|---|
-| 1 | `conferir` | Servidor de destino acessível, permissões do usuário do banco, prefixo livre (409 se já existe), base modelo completa |
+| 1 | `conferir` | Servidor de destino acessível, permissões do usuário do banco, prefixo livre (409 se já existe), pacote da base modelo íntegro (ou, sem pacote, a base `modelo_*` completa no servidor) |
 | 2 | `bancos` | Cria os 7 bancos `<prefixo>_publico`, `_principal`, `_financeiro`, `_producao`, `_xlog`, `_pedagogico`, `_sped_efd` (latin1) |
-| 3 | `estrutura` | `mysqldump --no-data` da modelo trocando o prefixo (duas passadas, por causa das views entre bancos); confere que nenhum objeto cita a modelo |
-| 4 | `catalogos` | Copia os catálogos oficiais (`implantacao/catalogos.txt`: estados, municípios, NCM, permissões, `versao_script_sax`...) |
+| 3 | `estrutura` | Importa `estrutura_<banco>.sql` do pacote trocando o prefixo (sem pacote: `mysqldump --no-data` da modelo viva) (duas passadas, por causa das views entre bancos); confere que nenhum objeto cita a modelo |
+| 4 | `catalogos` | Importa os catálogos oficiais (`catalogos_<banco>.sql.gz` do pacote; lista em `implantacao/catalogos.txt`: estados, municípios, NCM, permissões, `versao_script_sax`...) |
 | 5 | `scripts` | Por padrão **não roda**: os `scripts_banco/script_*.sql` da API já estão aplicados na base modelo (e vêm na cópia). `IMPLANTACAO_APLICAR_SCRIPTS=S` reaplica na base nova (lento: alguns varrem o `information_schema` do servidor inteiro) |
 | 6 | `versoes` | Aplica as versões do cadastro central (xkeyhosts17) ainda não anotadas. Sem `XKEYHOSTS_DB_PASSWORD` na API, é ignorada com aviso |
 | 7 | `seed` | Cadastra empresa, supervisor, séries, transações padrão, o token da API do SAX Web e os demais dados iniciais do pacote (`services/implantacao/seed/comercio.js`) |
@@ -82,23 +84,26 @@ pedido, cliente "Consumidor final", vínculos da empresa, parâmetros de NF-e/NF
 
 ## Variáveis (`.env.example`)
 
-`IMPLANTACAO_TOKEN`, `IMPLANTACAO_SERVIDORES`, `MODELO_PREFIXO` (padrão `modelo`), `MODELO_HOST` (padrão `DB_LOCAL_HOST`/`DB_HOST`),
+`IMPLANTACAO_TOKEN`, `IMPLANTACAO_SERVIDORES`, `IMPLANTACAO_MODELO` (`banco` força a base modelo viva em vez do pacote), `IMPLANTACAO_PACOTE_PASTA` (outra pasta para o pacote),
+`MODELO_PREFIXO` (padrão `modelo`) e `MODELO_HOST` (padrão `DB_LOCAL_HOST`/`DB_HOST`), só para a base modelo viva e para gerar o pacote,
 `MYSQLDUMP_CAMINHO`, `MYSQL_CAMINHO`, `IMPLANTACAO_APLICAR_SCRIPTS`. Todas opcionais, exceto o token para ligar a rota.
 
 ## Linha de comando
 
 ```
-implantacao/criar_modelo.sh [origem=engepad] [destino=modelo]   cria/recria a base modelo a partir da engepad
+node implantacao/exportar_modelo.js [prefixo=modelo]            gera o pacote implantacao/modelo/ a partir de uma base modelo atualizada
+implantacao/criar_modelo.sh [origem=engepad] [destino=modelo]   cria/recria a base modelo a partir da engepad (só para quem mantém a matriz)
 node implantacao/aplicar_scripts.js [prefixo]                   aplica os scripts_banco/ da API na modelo
 node implantacao/criar_base.js dados.json                       cria uma base de cliente (o mesmo código da rota)
 ```
 
-## Manter a base modelo em dia
+## Manter a base modelo (o pacote) em dia
 
-A modelo é uma base como as dos clientes: precisa receber as mesmas atualizações. Depois de cada versão nova do desktop ou script novo
+O pacote `implantacao/modelo/` é gerado de uma base modelo (`node implantacao/exportar_modelo.js`, só leitura nela) e vai no repositório junto com
+o código. **Regere-o e envie junto da API** depois de cada versão que mude a estrutura ou os catálogos. A base modelo usada para gerar é uma base como as dos clientes: precisa receber as mesmas atualizações. Depois de cada versão nova do desktop ou script novo
 em `scripts_banco/`: rode "Atualizar banco" para o prefixo `modelo` (ou `aplicar_scripts.js modelo`). Sem isso, o cliente novo nasce
 atrasado e a etapa `versoes` aplica o que faltar (com `XKEYHOSTS_DB_*` configurado). A modelo nunca tem dados de cliente
-(conferido na criação: `cad_clie`, `cad_vend`, `empresas` vazios).
+(conferido na criação: `cad_clie`, `cad_vend`, `empresas` vazios). Quem só implanta clientes não precisa ter a modelo: usa o pacote.
 
 ## Fora do escopo desta entrega
 

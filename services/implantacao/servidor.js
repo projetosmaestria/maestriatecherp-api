@@ -131,7 +131,7 @@ async function conferirModelo(servidor, prefixo) {
 		const nomes = new Set(bancos.map((b) => String(Object.values(b)[0]).toLowerCase()));
 		const faltam = BANCOS.filter((b) => !nomes.has(`${prefixo}_${b}`.toLowerCase()));
 		if (faltam.length) {
-			throw new ErroImplantacao(`A base modelo está incompleta em ${servidor.host}: faltam ${faltam.map((b) => `${prefixo}_${b}`).join(', ')}.`, 503);
+			throw new ErroImplantacao(`A base modelo está incompleta em ${servidor.host}: faltam ${faltam.map((b) => `${prefixo}_${b}`).join(', ')}. Sem ela, a implantação usa o pacote em implantacao/modelo/ (gere com node implantacao/exportar_modelo.js).`, 503);
 		}
 		const [[v]] = await conexao.query(`SELECT COUNT(*) AS n FROM \`${prefixo}_principal\`.versao_script_sax`);
 		if (!v.n) throw new ErroImplantacao('A base modelo não tem versões anotadas (principal.versao_script_sax): o "Atualizar banco" reaplicaria tudo.', 503);

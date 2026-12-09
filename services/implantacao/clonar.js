@@ -3,6 +3,7 @@ const path = require('path');
 const { spawn } = require('child_process');
 const { Transform } = require('stream');
 const { StringDecoder } = require('string_decoder');
+const zlib = require('zlib');
 const servidores = require('./servidor');
 
 const { ErroImplantacao, BANCOS } = servidores;
@@ -96,6 +97,47 @@ function canalizar({ programas, origem, destino, args, banco, transformar = null
 	});
 }
 
+/**
+ * Manda um arquivo do pacote da modelo (.sql ou .sql.gz, ver pacote.js) para o mysql do destino, passando por `transformar`.
+ * É o caminho que dispensa a base modelo no servidor: serve num MySQL vazio.
+ */
+function canalizarArquivo({ programas, destino, banco, arquivo, transformar = null, antes = '' }) {
+	return new Promise((ok, falha) => {
+		const cliente = spawn(programas.cliente, ['-h', destino.host, '-P', String(destino.port), '-u', destino.user, '--default-character-set=utf8', banco],
+			{ env: { ...process.env, MYSQL_PWD: destino.password }, windowsHide: true });
+		let erroCliente = '';
+		let encerrado = false;
+		const quebrar = (erro) => {
+			if (encerrado) return;
+			encerrado = true;
+			cliente.kill();
+			falha(erro);
+		};
+		cliente.stderr.on('data', (d) => { erroCliente += d; });
+		cliente.stdout.resume();
+		cliente.on('error', (e) => quebrar(new ErroImplantacao(`Não foi possível executar o mysql: ${e.message}`, 503)));
+		cliente.on('close', (codigo) => {
+			if (encerrado) return;
+			encerrado = true;
+			if (codigo !== 0) falha(new ErroImplantacao(`Falha ao gravar em ${banco}: ${semAvisoDeSenha(erroCliente) || `mysql terminou com o código ${codigo}`}`, 500));
+			else ok();
+		});
+		// O mysql encerra no primeiro erro e fecha a entrada: o EPIPE da leitura não é o erro de verdade
+		cliente.stdin.on('error', () => {});
+		const erroArquivo = (e) => quebrar(new ErroImplantacao(`Não foi possível ler ${path.basename(arquivo)} do pacote da base modelo: ${e.message}`, 503));
+		let fluxo = fs.createReadStream(arquivo);
+		fluxo.on('error', erroArquivo);
+		if (/\.gz$/i.test(arquivo)) {
+			const descompactar = zlib.createGunzip();
+			descompactar.on('error', erroArquivo);
+			fluxo = fluxo.pipe(descompactar);
+		}
+		if (transformar) fluxo = fluxo.pipe(porLinha(transformar));
+		if (antes) cliente.stdin.write(antes);
+		fluxo.pipe(cliente.stdin);
+	});
+}
+
 /** CREATE DATABASE de cada banco do prefixo. Devolve os criados (para o rollback). */
 async function criarBancos(servidor, prefixo, criados) {
 	const conexao = await servidores.conectar(servidor);
@@ -144,11 +186,18 @@ async function ignorados(origem, prefixoOrigem, banco) {
 
 /**
  * Estrutura de todos os bancos. Duas passadas: a segunda refaz os bancos cuja importação citou um objeto de outro banco
- * ainda não criado (views entre bancos).
+ * ainda não criado (views entre bancos). Com `pacote` (pacote.js) lê os arquivos dele; sem, o mysqldump da base modelo viva.
  */
-async function clonarEstrutura({ origem, destino, prefixoOrigem, prefixoDestino, aoAvancar = () => {} }) {
+async function clonarEstrutura({ origem, destino, prefixoOrigem, prefixoDestino, pacote = null, aoAvancar = () => {} }) {
 	const programas = await servidores.localizarProgramas();
 	const importar = async (banco) => {
+		if (pacote) {
+			await canalizarArquivo({
+				programas, destino, banco: `${prefixoDestino}_${banco}`, arquivo: pacote.arquivoEstrutura(banco),
+				transformar: (linha) => trocarPrefixo(linha, prefixoOrigem, prefixoDestino),
+			});
+			return;
+		}
 		const fora = await ignorados(origem, prefixoOrigem, banco);
 		await canalizar({
 			programas, origem, destino, banco: `${prefixoDestino}_${banco}`,
@@ -188,27 +237,43 @@ async function conferirResiduos(destino, prefixoOrigem, prefixoDestino) {
 	}
 }
 
-/** Dados dos catálogos (lista de catalogos.txt) da modelo para o destino. */
-async function copiarCatalogos({ origem, destino, prefixoOrigem, prefixoDestino, catalogos = lerCatalogos(), aoAvancar = () => {} }) {
+/**
+ * Dados dos catálogos (lista de catalogos.txt) da modelo para o destino. Com `pacote` (pacote.js) vêm dos arquivos
+ * catalogos_<banco>.sql.gz dele (um por banco); sem, do mysqldump da base modelo viva.
+ */
+async function copiarCatalogos({ origem, destino, prefixoOrigem, prefixoDestino, pacote = null, catalogos = lerCatalogos(), aoAvancar = () => {} }) {
 	const programas = await servidores.localizarProgramas();
-	const conexao = await servidores.conectar(origem);
-	let existentes;
-	try {
-		const [linhas] = await conexao.query('SELECT table_schema AS s, table_name AS t FROM information_schema.tables WHERE table_schema LIKE ?', [`${prefixoOrigem.replace(/_/g, '\\_')}\\_%`]);
-		existentes = new Set(linhas.map((l) => `${l.s}.${l.t}`));
-	} finally {
-		await conexao.end().catch(() => {});
-	}
 	const copiadas = [];
-	for (const { banco, tabela } of catalogos) {
-		if (!existentes.has(`${prefixoOrigem}_${banco}.${tabela}`)) continue;
-		aoAvancar(`Catálogo ${banco}.${tabela}`);
-		await canalizar({
-			programas, origem, destino, banco: `${prefixoDestino}_${banco}`,
-			args: ['--no-create-info', '--skip-triggers', '--skip-comments', '--single-transaction', '--skip-add-locks', '--skip-disable-keys', `${prefixoOrigem}_${banco}`, tabela],
-			antes: "SET FOREIGN_KEY_CHECKS=0; SET SESSION sql_mode='';\n",
-		});
-		copiadas.push(`${banco}.${tabela}`);
+	if (pacote) {
+		for (const banco of BANCOS) {
+			const tabelas = pacote.catalogos.filter((c) => c.banco === banco).map((c) => c.tabela);
+			if (!tabelas.length) continue;
+			aoAvancar(`Catálogos de ${banco} (${tabelas.length} tabelas)`);
+			await canalizarArquivo({
+				programas, destino, banco: `${prefixoDestino}_${banco}`, arquivo: pacote.arquivoCatalogos(banco),
+				antes: "SET FOREIGN_KEY_CHECKS=0; SET SESSION sql_mode='';\n",
+			});
+			tabelas.forEach((t) => copiadas.push(`${banco}.${t}`));
+		}
+	} else {
+		const conexao = await servidores.conectar(origem);
+		let existentes;
+		try {
+			const [linhas] = await conexao.query('SELECT table_schema AS s, table_name AS t FROM information_schema.tables WHERE table_schema LIKE ?', [`${prefixoOrigem.replace(/_/g, '\\_')}\\_%`]);
+			existentes = new Set(linhas.map((l) => `${l.s}.${l.t}`));
+		} finally {
+			await conexao.end().catch(() => {});
+		}
+		for (const { banco, tabela } of catalogos) {
+			if (!existentes.has(`${prefixoOrigem}_${banco}.${tabela}`)) continue;
+			aoAvancar(`Catálogo ${banco}.${tabela}`);
+			await canalizar({
+				programas, origem, destino, banco: `${prefixoDestino}_${banco}`,
+				args: ['--no-create-info', '--skip-triggers', '--skip-comments', '--single-transaction', '--skip-add-locks', '--skip-disable-keys', `${prefixoOrigem}_${banco}`, tabela],
+				antes: "SET FOREIGN_KEY_CHECKS=0; SET SESSION sql_mode='';\n",
+			});
+			copiadas.push(`${banco}.${tabela}`);
+		}
 	}
 	// Parâmetros: zera o que aponta para pastas e backups do cliente de origem
 	const c = await servidores.conectar(destino);
@@ -222,4 +287,4 @@ async function copiarCatalogos({ origem, destino, prefixoOrigem, prefixoDestino,
 	return copiadas;
 }
 
-module.exports = { lerCatalogos, trocarPrefixo, porLinha, canalizar, criarBancos, apagarCriados, clonarEstrutura, conferirResiduos, copiarCatalogos, ARQUIVO_CATALOGOS };
+module.exports = { lerCatalogos, trocarPrefixo, porLinha, canalizar, canalizarArquivo, criarBancos, apagarCriados, ignorados, clonarEstrutura, conferirResiduos, copiarCatalogos, semAvisoDeSenha, ARQUIVO_CATALOGOS };
