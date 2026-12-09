@@ -1,0 +1,9 @@
+{
+  "titulo": "Inventários no SAX Web",
+  "descricao": "O inventário de estoque agora é feito no SAX Web. Gere o inventário de cada empresa na data final do período: o SAX calcula o estoque e o custo de cada produto (custo médio ou último custo de compra) a partir do inventário anterior e dos movimentos. Depois confira e digite as quantidades, corrija os custos, zere os itens negativos e encerre.\nNo inventário encerrado, gere as diferenças do bloco K280 do SPED e imprima o livro de inventário em PDF (com folhas numeradas e termos de abertura e de encerramento) ou planilha. A listagem tem prévia, filtro avançado, colunas à escolha e exportação.\nOnde fica: Contábil e Escrita > Inventário > Inventários.\nPermissão: Contábil e Escrita > Escrita Fiscal > 096 - Inventários.",
+  "modulo": 4,
+  "data_inicio": "2026-12-09",
+  "data_fim": "2027-01-08",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-inventarios/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
