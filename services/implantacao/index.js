@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const servidores = require('./servidor');
 const validacao = require('./validacao');
 const clonar = require('./clonar');
+const pacoteModelo = require('./pacote');
 const scriptsApi = require('./scripts_api');
 const { criarGravador } = require('./seed/gravador');
 const comercio = require('./seed/comercio');
@@ -23,7 +24,7 @@ const VALIDADE_MS = 12 * 60 * 60 * 1000;
 const ETAPAS = [
 	{ chave: 'conferir', nome: 'Conferir o servidor e a base modelo' },
 	{ chave: 'bancos', nome: 'Criar os bancos' },
-	{ chave: 'estrutura', nome: 'Copiar a estrutura da base modelo' },
+	{ chave: 'estrutura', nome: 'Criar a estrutura (tabelas, views, gatilhos e rotinas)' },
 	{ chave: 'catalogos', nome: 'Copiar os catálogos oficiais' },
 	{ chave: 'scripts', nome: 'Aplicar os scripts da API' },
 	{ chave: 'versoes', nome: 'Aplicar as versões mais novas do cadastro central' },
@@ -98,33 +99,47 @@ function marcar(t, chave, situacao, detalhe = '') {
 	t.atualizado = agora();
 }
 
+/**
+ * Confere a matriz da base nova e devolve de onde ela sai: o pacote de arquivos (padrão, serve num MySQL vazio) ou a base
+ * modelo viva no servidor (IMPLANTACAO_MODELO=banco, ou quando não há pacote gerado).
+ */
+async function prepararFonte() {
+	const fonte = pacoteModelo.escolherFonte();
+	if (fonte.tipo === 'pacote') {
+		const { pacote } = fonte;
+		return { origem: null, prefixoOrigem: pacote.prefixo, pacote, resumo: `pacote da base modelo de ${String(pacote.geradoEm || '').slice(0, 10)} com ${pacote.versoesAnotadas} versões anotadas` };
+	}
+	const origem = servidores.servidorOrigem();
+	const prefixoOrigem = servidores.prefixoModelo();
+	const anotadas = await servidores.conferirModelo(origem, prefixoOrigem);
+	return { origem, prefixoOrigem, pacote: null, resumo: `base modelo ${prefixoOrigem} com ${anotadas} versões anotadas` };
+}
+
 async function executar(t, dados) {
 	const criados = [];
 	let destino = null;
 	const detalhe = (texto) => { t.atual = texto; t.atualizado = agora(); };
 	try {
 		t.situacao = 'executando';
-		const origem = servidores.servidorOrigem();
 		destino = servidores.servidorDestino(dados.ip);
-		const prefixoModelo = servidores.prefixoModelo();
 
 		marcar(t, 'conferir', 'executando');
 		const versao = await servidores.conferirDestino(destino, dados.prefixo);
-		const anotadas = await servidores.conferirModelo(origem, prefixoModelo);
+		const { origem, prefixoOrigem: prefixoModelo, pacote, resumo: resumoFonte } = await prepararFonte();
 		await servidores.localizarProgramas();
-		marcar(t, 'conferir', 'ok', `MySQL ${versao}; base modelo com ${anotadas} versões anotadas.`);
+		marcar(t, 'conferir', 'ok', `MySQL ${versao}; ${resumoFonte}.`);
 
 		marcar(t, 'bancos', 'executando');
 		await clonar.criarBancos(destino, dados.prefixo, criados);
 		marcar(t, 'bancos', 'ok', `${criados.length} bancos.`);
 
 		marcar(t, 'estrutura', 'executando');
-		await clonar.clonarEstrutura({ origem, destino, prefixoOrigem: prefixoModelo, prefixoDestino: dados.prefixo, aoAvancar: detalhe });
+		await clonar.clonarEstrutura({ origem, destino, prefixoOrigem: prefixoModelo, prefixoDestino: dados.prefixo, pacote, aoAvancar: detalhe });
 		await clonar.conferirResiduos(destino, prefixoModelo, dados.prefixo);
 		marcar(t, 'estrutura', 'ok');
 
 		marcar(t, 'catalogos', 'executando');
-		const copiadas = await clonar.copiarCatalogos({ origem, destino, prefixoOrigem: prefixoModelo, prefixoDestino: dados.prefixo, aoAvancar: detalhe });
+		const copiadas = await clonar.copiarCatalogos({ origem, destino, prefixoOrigem: prefixoModelo, prefixoDestino: dados.prefixo, pacote, aoAvancar: detalhe });
 		marcar(t, 'catalogos', 'ok', `${copiadas.length} tabelas.`);
 
 		marcar(t, 'scripts', 'executando');
@@ -213,7 +228,7 @@ async function iniciar(corpo) {
 	// Falha rápida (409/403/503) antes de aceitar: o prefixo já existe, o IP não é liberado, a modelo não existe
 	const destino = servidores.servidorDestino(dados.ip);
 	await servidores.conferirDestino(destino, dados.prefixo);
-	await servidores.conferirModelo(servidores.servidorOrigem(), servidores.prefixoModelo());
+	await prepararFonte();
 	await servidores.localizarProgramas();
 
 	const t = novaTarefa(dados);
