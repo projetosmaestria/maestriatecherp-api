@@ -438,13 +438,15 @@ async function empresasLiberadas(req) {
 	return linhas.map((l) => ({ filial: Number(l.filial), nome: l.nome ? String(l.nome).trim() : '', qtde: l.qtde, unit: l.unit }));
 }
 
+/** Casas decimais da empresa (DECIMAL_PROD_QTDE/UNIT, de 0 a 7); em branco, o padrão. */
+const casas = (v, padrao) => (v === null || v === undefined || v === '' ? padrao : Math.max(0, Math.min(7, Number(v) || 0)));
+
 /**
  * GET /contabil_inventario/opcoes — empresas liberadas, tipos de produto (o padrão do desktop: 1, 7 e 8), o índice dos
  * produtos indexados e as casas decimais de cada empresa.
  */
 async function opcoes(req) {
 	const [empresas, ind] = [await empresasLiberadas(req), await indice()];
-	const casas = (v, padrao) => (v === null || v === undefined || v === '' ? padrao : Math.max(0, Math.min(7, Number(v) || 0)));
 	return {
 		empresas: empresas.map((e) => ({ filial: e.filial, nome: e.nome, valor: e.filial, texto: `${e.filial}${e.nome ? ` - ${e.nome}` : ''}` })),
 		filial_inicial: empresas.length === 1 ? empresas[0].filial : 0,
@@ -887,11 +889,13 @@ async function livro(req, id, q = {}) {
 		WHERE ${where.join(' AND ')} ORDER BY ${ordem}`, { filial: inv.filial, numero: inv.codigo });
 	const [e] = await consultar(`SELECT FILIAL filial, TRIM(RAZAO_SOCIAL) razao_social, ${SQL.EMPRESA} nome, TRIM(CNPJ) cnpj, TRIM(INSCRICAO) ie,
 		TRIM(ENDERECO) endereco, TRIM(NUMERO) numero, TRIM(COMPLEMENTO) complemento, TRIM(BAIRRO) bairro, TRIM(CEP) cep,
-		TRIM(CIDADE) cidade, TRIM(ESTADO) uf FROM empresas e WHERE FILIAL = :filial`, { filial: inv.filial });
+		TRIM(CIDADE) cidade, TRIM(ESTADO) uf, DECIMAL_PROD_QTDE qtde, DECIMAL_PROD_UNIT unit FROM empresas e WHERE FILIAL = :filial`, { filial: inv.filial });
 	const empresa = e ? {
 		filial: Number(e.filial), razao_social: e.razao_social || '', nome: e.nome ? String(e.nome).trim() : '', cnpj: e.cnpj || '', ie: e.ie || '',
 		endereco: e.endereco || '', numero: e.numero || '', complemento: e.complemento || '', bairro: e.bairro || '', cep: e.cep || '',
 		cidade: e.cidade || '', uf: e.uf || '',
+		// Quantidade e custo do livro com as casas da empresa, como o RelInventario do desktop (FormatoDec)
+		casas_qtde: casas(e.qtde, 2), casas_unit: casas(e.unit, 2),
 		endereco_completo: [[e.endereco, e.numero].filter(Boolean).join(', '), e.complemento, e.bairro].filter(Boolean).join(' - '),
 		cidade_uf: [e.cidade, e.uf].filter(Boolean).join('/'),
 	} : null;
