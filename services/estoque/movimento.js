@@ -40,6 +40,9 @@ const { ErroEstoque } = require('./erro');
  *   await expedirSeparadoFaturamentos / devolverExpedidoItemFaturamento   quantidades expedidas das notas da expedição
  *   await expedirItemFaturamento({ codigoMvto, setor, expedicao })   entrega da expedição: linha TIPO E e saída do setor
  *   await estornarExpedicaoItem({ codigoMvto, setorDesktop, expedicao })   volta a aguardar: devolve e apaga a linha TIPO E
+ *   await gravarDiferencasInventario({ inventario, data, linhas })   diferenças do bloco K280 do inventário (linhas TIPO I,
+ *                                           Contábil > Inventários; não mexem em saldo)
+ *   await apagarDiferencasInventario({ inventario })   apaga as linhas TIPO I do inventário (exclusão do inventário)
  *
  * mov = {
  *   tipo: 'F' | 'P' | 'PU' | 'A' | ...     (mvto_produtos.TIPO)
@@ -924,6 +927,47 @@ async function atualizarFiscalItemFaturamento({ faturamento, item, campos = {} }
 	return r;
 }
 
+/*
+ * Contábil > Inventários > Gerar diferenças do bloco K280 (CONTABIL/Inventarios.pas do desktop): linhas TIPO 'I' de
+ * mvto_produtos com a diferença de quantidade de cada produto em relação ao inventário anterior (CHAVE_MVTO = número
+ * do inventário, ITEM sequencial, MOV_SALDO 'N', setor 1, custos zerados, data = data final do inventário anterior),
+ * com as mesmas colunas que o desktop grava. São só informação para o SPED (bloco K280): não mexem no saldo dos
+ * setores nem gravam o log de estoque, por isso não passam por movimentar().
+ */
+
+/** Apaga as diferenças do K280 do inventário (TIPO 'I' com CHAVE_MVTO = número do inventário). */
+async function apagarDiferencasInventario({ inventario }, opcoes = {}) {
+	const amb = ambiente(opcoes);
+	const codigo = numero(inventario);
+	if (!(codigo > 0)) throw new ErroEstoque(422, 'Inventário não informado para apagar as diferenças do bloco K280.');
+	await amb.exec(`DELETE FROM ${amb.PRI}.mvto_produtos WHERE TIPO = 'I' AND CHAVE_MVTO = :codigo`, { codigo });
+}
+
+/**
+ * Regrava as diferenças do K280 do inventário: apaga as que havia e grava uma linha por produto com diferença
+ * (linhas: [{ produto, diferenca (atual − anterior, com sinal), unidade, itemUnid, fatorVal, fatorQtde }]; diferença
+ * negativa = saída 'S', positiva = entrada 'E', zero fica de fora). Devolve quantas linhas gravou.
+ */
+async function gravarDiferencasInventario({ inventario, data, hora, linhas = [] }, opcoes = {}) {
+	const amb = ambiente(opcoes);
+	const codigo = numero(inventario);
+	if (!(codigo > 0)) throw new ErroEstoque(422, 'Inventário não informado para gravar as diferenças do bloco K280.');
+	if (!/^\d{4}-\d{2}-\d{2}$/.test(String(data || ''))) throw new ErroEstoque(422, 'Data do inventário anterior não informada para as diferenças do bloco K280.');
+	await apagarDiferencasInventario({ inventario: codigo }, opcoes);
+	const h = hora || agoraLocal().hora;
+	const valores = linhas.filter((l) => numero(l.produto) > 0 && !igual(l.diferenca, 0)).map((l, i) => [
+		codigo, i + 1, 'I', numero(l.diferenca) < 0 ? 'S' : 'E', 'N', numero(l.produto), 0, String(l.unidade || '').slice(0, 6),
+		numero(l.itemUnid), numero(l.fatorVal), numero(l.fatorQtde), arred(Math.abs(numero(l.diferenca)), 7), data, h, 0, 0, 1,
+	]);
+	for (let i = 0; i < valores.length; i += 500) {
+		const lote = valores.slice(i, i + 500);
+		await amb.exec(`INSERT INTO ${amb.PRI}.mvto_produtos (CHAVE_MVTO, ITEM, TIPO, ENT_SAI, MOV_SALDO, PRODUTO, GRADE, UNIDADE, ITEM_UNID,
+			FATOR_VAL, FATOR_QTDE, QUANTIDADE, DATA_MVTO, HORA_MVTO, CUSTO_MEDIO, ULT_CUSTO, SETOR)
+			VALUES ${lote.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ')}`, lote.flat());
+	}
+	return valores.length;
+}
+
 /** Resposta padrão do erro da rotina (422/409) para os controllers; devolve true quando tratou. */
 function responderErro(res, erro) {
 	if (!(erro instanceof ErroEstoque)) return false;
@@ -934,5 +978,6 @@ function responderErro(res, erro) {
 module.exports = {
 	movimentar, movimentarVarios, estornar, estornarVarios, definirSaldo, converterUnidade, criarLinhasSetores,
 	gravarSeparacaoFaturamento, zerarExpedicaoFaturamento, expedirSeparadoFaturamentos, devolverExpedidoItemFaturamento, expedirItemFaturamento, estornarExpedicaoItem, alterarCustoItemFaturamento, alterarDataFaturamento, atualizarFiscalItemFaturamento,
+	gravarDiferencasInventario, apagarDiferencasInventario,
 	reservarLotesMovint, apagarLotesMovint, apagarReservaLotesOrca, reservarLotesOrca, lotesPedidoCompra, separarLotesCompra, concluirLotesMontagem, estornarLotesMontagem, apagarLotesMontagem, travarLinhas, saldoParaSaida, gravarLotesEmpenho, quantidadeNoSetor, quantidadeLoteNoSetor, quantidadeDoEstorno, diferencaSetorPpcpLegado, ErroEstoque, responderErro, ESTORNO_FATURAMENTO,
 };
