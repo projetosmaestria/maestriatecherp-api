@@ -35,6 +35,7 @@ const ULTIMA_CARTA = () => `(SELECT MAX(cc.DATA_ENVIADO) FROM ${FIN()}.cobranca_
 const BOLETO_BANCO = () => `(SELECT X.SITUACAO FROM ${FIN()}.cobranca_titulo X WHERE X.CONTA_RECEBER_ID = ct_receb.CODIGO ORDER BY X.ID DESC LIMIT 1)`;
 const SITUACOES_BANCO = [
 	{ valor: 'PENDENTE', texto: 'Na fila para o banco' },
+	{ valor: 'ENVIADO', texto: 'Enviado em remessa (aguardando o banco)' },
 	{ valor: 'REGISTRADO', texto: 'Registrado no banco' },
 	{ valor: 'REJEITADO', texto: 'Rejeitado pelo banco' },
 	{ valor: 'LIQUIDADO', texto: 'Pago no banco' },
@@ -85,17 +86,43 @@ async function boletosNoBanco(codigos) {
 	try {
 		// eslint-disable-next-line global-require
 		const servico = require('../../services/financeiro/cobranca_bancaria');
-		return await servico.situacaoDosTitulos(lista);
+		const mapa = await servico.situacaoDosTitulos(lista);
+		await canaisDosBoletos(mapa);
+		return mapa;
 	} catch (erro) {
 		console.error('Situação dos boletos no banco:', erro.message);
 		return new Map();
 	}
 }
 
+/**
+ * Canal do convênio de cada boleto (API ou CNAB240) e a remessa em que a entrada foi: as telas mudam os textos (no
+ * CNAB, "na fila da remessa"; a 2ª via do banco e a prorrogação/baixa imediatas são só da API). Sem a coluna (base sem
+ * a etapa 2), fica sem canal e a tela trata como API.
+ */
+async function canaisDosBoletos(mapa) {
+	const ids = [...mapa.values()].map((x) => Number(x.id) || 0).filter((x) => x > 0);
+	if (!ids.length) return;
+	try {
+		const linhas = await consultar(`SELECT X.ID AS id, C.CANAL AS canal, IFNULL(R.NOME_ARQUIVO, '') AS remessa
+			FROM ${FIN()}.cobranca_titulo X JOIN ${FIN()}.cobranca_convenio C ON C.ID = X.CONVENIO_ID
+			LEFT JOIN ${FIN()}.cobranca_remessa R ON R.ID = X.REMESSA_ID WHERE X.ID IN (:ids)`, { ids });
+		const porId = new Map(linhas.map((l) => [Number(l.id), l]));
+		mapa.forEach((x) => {
+			const l = porId.get(Number(x.id));
+			if (l) { x.canal = l.canal; x.remessa = l.remessa; }
+		});
+	} catch (e) {
+		// Base sem a etapa 2 (cobranca_remessa/REMESSA_ID): fica sem canal
+	}
+}
+
 /** O que as telas recebem de um boleto do SAX Web (null = título sem boleto do SAX Web). */
 const boletoBanco = (x) => (x ? {
 	situacao: x.situacao, nosso_numero: x.nosso_numero || '', mensagem: x.mensagem || '', comando_pendente: x.comando_pendente || '',
-	pagamento_avisado: !!x.pagamento_avisado, tem_pix: !!x.pix,
+	pagamento_avisado: !!x.pagamento_avisado, tem_pix: !!x.pix, canal: x.canal || 'API', remessa: x.remessa || '',
+	// O banco emite a 2ª via em PDF pela API (Sicoob e Inter); sem ela, a tela indica a 2ª via do boleto em Cobranças
+	pdf_banco: x.pdf_banco === undefined ? true : !!x.pdf_banco, banco: x.banco || '',
 } : null);
 
 function campos() {
@@ -177,6 +204,7 @@ const ATALHOS = [
 const ATALHOS_BANCO = [
 	{ nome: 'Boleto rejeitado pelo banco', definicao: { op: 'E', itens: [{ campo: 'boleto_banco', operador: 'em', valor: ['REJEITADO'] }] } },
 	{ nome: 'Boleto na fila para o banco', definicao: { op: 'E', itens: [{ campo: 'boleto_banco', operador: 'em', valor: ['PENDENTE'] }] } },
+	{ nome: 'Boleto em remessa, aguardando o banco', definicao: { op: 'E', itens: [{ campo: 'boleto_banco', operador: 'em', valor: ['ENVIADO'] }] } },
 ];
 
 /** Campos e colunas da cobrança registrada só nas empresas com o script aplicado (os demais, para todos). */

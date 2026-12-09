@@ -98,13 +98,69 @@ async function scriptsCentrais() {
 /** Troca banco_principal, `banco_publico`... pelos bancos da empresa (CAD.renomeiaBancoDeDadosNaConsulta). */
 const renomearBancos = (script, prefixo) => String(script).replace(TROCA_BANCOS, (_, nome) => `${prefixo}_${nome}`);
 
+/**
+ * Divide um script SQL por ";" ignorando ";" dentro de strings ('...', "..."), identificadores (`...`) e comentários
+ * (/* ... *\/, -- ..., #...), igual ao ZSQLProcessor / separarComandosEspeciais do desktop.
+ */
+function dividirPorPontoEVirgula(texto) {
+	const partes = [];
+	let atual = '';
+	let estado = 'normal'; // normal | simples | dupla | crase | bloco | linha
+	for (let i = 0; i < texto.length; i += 1) {
+		const ch = texto[i];
+		const prox = texto[i + 1] || '';
+		if (estado === 'normal') {
+			if (ch === ';') {
+				partes.push(atual);
+				atual = '';
+				continue;
+			}
+			if (ch === "'") estado = 'simples';
+			else if (ch === '"') estado = 'dupla';
+			else if (ch === '`') estado = 'crase';
+			else if (ch === '/' && prox === '*') {
+				estado = 'bloco';
+				atual += '/*';
+				i += 1;
+				continue;
+			} else if ((ch === '-' && prox === '-' && /\s|$/.test(texto[i + 2] || '')) || ch === '#') {
+				estado = 'linha';
+			}
+			atual += ch;
+		} else if (estado === 'simples') {
+			atual += ch;
+			if (ch === '\\' && prox) { atual += prox; i += 1; }
+			else if (ch === "'" && prox === "'") { atual += prox; i += 1; }
+			else if (ch === "'") estado = 'normal';
+		} else if (estado === 'dupla') {
+			atual += ch;
+			if (ch === '\\' && prox) { atual += prox; i += 1; }
+			else if (ch === '"' && prox === '"') { atual += prox; i += 1; }
+			else if (ch === '"') estado = 'normal';
+		} else if (estado === 'crase') {
+			atual += ch;
+			if (ch === '`' && prox === '`') { atual += prox; i += 1; }
+			else if (ch === '`') estado = 'normal';
+		} else if (estado === 'bloco') {
+			atual += ch;
+			if (ch === '*' && prox === '/') { atual += prox; i += 1; estado = 'normal'; }
+		} else if (estado === 'linha') {
+			atual += ch;
+			if (ch === '\n') estado = 'normal';
+		}
+	}
+	if (atual) partes.push(atual);
+	return partes;
+}
+
 /** Comandos do script: divide por /***TRIGGER***\/, /***VIEW***\/ ou ";" (setDelimitador) e tira os só de comentário. */
 function comandos(script) {
 	const texto = String(script);
-	let separador = ';';
-	if (texto.includes('/***TRIGGER***/')) separador = '/***TRIGGER***/';
-	else if (texto.includes('/***VIEW***/')) separador = '/***VIEW***/';
-	return texto.split(separador).map((c) => c.trim()).filter((c) => c.replace(/\/\*[\s\S]*?\*\//g, '').trim());
+	let partes;
+	if (texto.includes('/***TRIGGER***/')) partes = texto.split('/***TRIGGER***/');
+	else if (texto.includes('/***VIEW***/')) partes = texto.split('/***VIEW***/');
+	else partes = dividirPorPontoEVirgula(texto);
+	return partes.map((c) => c.trim()).filter((c) => c.replace(/\/\*[\s\S]*?\*\//g, '').trim());
 }
 
 const ignoraFalha = (comando) => comando.includes('/***IGNORAR_FALHA***/');
@@ -616,6 +672,8 @@ function parar() {
 
 module.exports = {
 	ErroAtualizacao, iniciar, parar, verificar, situacao, scriptsCentrais, atualizarBanco, pendentesDoBanco,
+	// Também usados pelo Backup de banco de dados (services/geral/backup_banco.js)
+	bancoDaEmpresa, chamarApiCliente,
 	_teste: {
 		renomearBancos, comandos, ignoraFalha, titulo, executar, servidorDe, blocoSemMarcador,
 		limpar: () => { tarefa = null; verificacao = null; resultados.clear(); },

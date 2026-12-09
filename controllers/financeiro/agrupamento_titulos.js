@@ -63,7 +63,9 @@ async function escopo(req, tipo) {
 		sql += contasReceber.condicaoAcesso({ ...acesso, permitido: true }, 'C');
 	} else {
 		sql += await fornecedorColaborador.condicao(req, 'C.FORNECEDOR');
-		if (!(await pode(req, PERMISSOES.P.semAprovacao))) sql += " AND C.LIBERADO_PAGAMENTO = 'S'";
+		// Sem 115.23 só os aprovados, nas empresas que usam a aprovação (utils/aprovacao_pagar.js)
+		const regraAprovacao = await require('../../utils/aprovacao_pagar').condicao(req, { liberado: 'C.LIBERADO_PAGAMENTO', filial: 'C.FILIAL' });
+		if (regraAprovacao) sql += ` AND ${regraAprovacao}`;
 	}
 	return sql;
 }
@@ -76,7 +78,7 @@ async function visivel(req, tipo, t) {
 	if (!(await filiais.liberada(req, t.filial))) return false;
 	if (tipo === 'R') return contasReceber.tituloLiberado({ ...(await contasReceber.acessoRecebimentos(req)), permitido: true }, { vendedor: t.vendedor, chave_mvto: t.chave_mvto, valor_pago: 0 });
 	if (!(await fornecedorColaborador.liberado(req, t.pessoa))) return false;
-	return t.liberado === 'S' || (await pode(req, PERMISSOES.P.semAprovacao));
+	return t.liberado === 'S' || !(await require('../../utils/aprovacao_pagar').exige(req, t.filial));
 }
 
 function erro(res, e, contexto) {

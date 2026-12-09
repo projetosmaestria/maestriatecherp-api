@@ -3,8 +3,10 @@
  *
  * Cada variável tem a chave gravada no modelo ({{grupo.campo}}), o grupo mostrado no painel do editor, o rótulo, o tipo
  * de formatação (services/documentos/formatar.js) e a descrição. "fonte" aponta para outro valor dos dados (ex.: o total
- * por extenso usa totais.geral com o tipo "extenso"). As variáveis de lista (item, servico, parcela) só valem dentro de
- * uma linha repetida (atributo data-repetir="itens|servicos|parcelas" no <tr> ou no bloco).
+ * por extenso usa totais.geral com o tipo "extenso"). As variáveis de lista (item, servico, parcela...) só valem dentro de
+ * uma linha repetida (atributo data-repetir="itens|servicos|parcelas|..." no <tr> ou no bloco). Uma lista com "pai" se
+ * repete dentro da linha da lista pai (os itens de cada check-list dentro do check-list, como »»[CHEC] + »»[ITEN] do
+ * desktop): o pai marca o grupo de linhas (<tbody data-repetir="checklists"> ou um <div>) e a lista filha, a linha dela.
  *
  * O motor (motor.js) só troca as variáveis que estão aqui: nada fora do catálogo chega ao documento.
  * Os dados vêm do provedor de cada tipo (provedores/venda.js), que monta o objeto { empresa, cliente, documento, ... }.
@@ -33,6 +35,20 @@ const LISTAS = {
 	parcelas: { escopo: 'parcela', rotulo: 'Parcela', plural: 'Parcelas' },
 	// Ordem de serviço: check-lists da OS (check_os), cada um com os itens marcados
 	checklists: { escopo: 'checklist', rotulo: 'Check-list', plural: 'Check-lists', tipos: ['ordem_servico'] },
+	checklist_itens: { escopo: 'checklist_item', rotulo: 'Item do check-list', plural: 'Itens do check-list', tipos: ['ordem_servico'], pai: 'checklists', campo: 'itens_lista' },
+	// Produtos com grade (grad_orca): uma linha por grade, como »»[GRAD] do desktop
+	grades: { escopo: 'grade', rotulo: 'Grade', plural: 'Grades' },
+	// Cliente: contatos ativos (cli_cont) e sócios (cli_socios), como »»[CONT] e »»[SOCIO] do desktop
+	contatos: { escopo: 'contato', rotulo: 'Contato do cliente', plural: 'Contatos do cliente' },
+	socios: { escopo: 'socio', rotulo: 'Sócio do cliente', plural: 'Sócios do cliente' },
+	// Vendedores do documento (vend_orca), como »»[VEND] do desktop
+	vendedores: { escopo: 'vendedor_lista', rotulo: 'Vendedor do documento', plural: 'Vendedores do documento' },
+	// Composição de cada produto (comp_orca), dentro da linha do produto, como »»[PROD] + »»[COMP] do desktop
+	composicao: { escopo: 'componente', rotulo: 'Item da composição', plural: 'Itens da composição', pai: 'itens', campo: 'composicao' },
+	// Subprodutos de todos os produtos (soma por subproduto), como »»[SUBP]
+	subprodutos: { escopo: 'subproduto', rotulo: 'Subproduto', plural: 'Subprodutos' },
+	// Parcelas de serviço (parcela_servico_orcamento), como »»[PARCS]
+	parcelas_servico: { escopo: 'parcela_servico', rotulo: 'Parcela de serviço', plural: 'Parcelas de serviço' },
 };
 // Nome da lista de produtos conforme o tipo (na OS são as peças; na devolução, os itens devolvidos)
 const ROTULO_ITENS = { ordem_servico: ['Peça (produto)', 'Peças (produtos)'], devolucao_venda: ['Item devolvido', 'Itens devolvidos'] };
@@ -41,8 +57,37 @@ const ROTULO_ITENS = { ordem_servico: ['Peça (produto)', 'Peças (produtos)'], 
 function listas(tipo) {
 	return Object.entries(LISTAS).filter(([, l]) => !l.tipos || l.tipos.includes(tipo)).map(([chave, l]) => {
 		const r = chave === 'itens' && ROTULO_ITENS[tipo];
-		return { chave, escopo: l.escopo, rotulo: r ? r[0] : l.rotulo, plural: r ? r[1] : l.plural };
+		return { chave, escopo: l.escopo, rotulo: r ? r[0] : l.rotulo, plural: r ? r[1] : l.plural, pai: l.pai || null };
 	});
+}
+
+/** Linhas da lista: as do documento ou, na lista filha, as da linha do pai (escopo). */
+function linhasDaLista(chave, dados, escopo = {}) {
+	const l = LISTAS[chave];
+	if (!l) return [];
+	if (!l.pai) return Array.isArray(dados && dados[chave]) ? dados[chave] : [];
+	const pai = escopo[LISTAS[l.pai].escopo];
+	return pai && Array.isArray(pai[l.campo]) ? pai[l.campo] : [];
+}
+
+/**
+ * Séries de posição fixa do desktop (Q00–Q39, V00–V47, W15–W62): a 1ª, a 2ª... classificação fiscal, parcela e parcela de
+ * serviço, cada uma com variáveis próprias ({{parcela_fixa.p01_valor}}), para modelos montados por posição.
+ */
+function SERIES_FIXAS() {
+	const serie = (grupo, escopo, quantas, rotulo, campos) => ({
+		grupo, ajuda: `Posição fixa: a 1ª, a 2ª... ${rotulo} (até ${quantas}); sem ela, sai vazio. Para repetir uma linha por registro, use a lista.`,
+		itens: Array.from({ length: quantas }, (x, k) => campos.map(([campo, nome, tipo]) => {
+			const p = String(k + 1).padStart(2, '0');
+			return [`${escopo}.p${p}_${campo}`, `${k + 1}ª ${rotulo}: ${nome}`, tipo];
+		})).flat(),
+	});
+	const parcela = [['numero', 'número', 'inteiro'], ['valor', 'valor', 'moeda'], ['vencimento', 'vencimento', 'data'], ['tipo_recebimento', 'tipo de recebimento', 'texto']];
+	return [
+		serie('Classificações fiscais (posição fixa)', 'classificacao_fixa', 10, 'classificação', [['codigo', 'código', 'texto'], ['ncm', 'NCM', 'texto'], ['descricao', 'descrição', 'texto']]),
+		serie('Parcelas (posição fixa)', 'parcela_fixa', 12, 'parcela', parcela),
+		serie('Parcelas de serviço (posição fixa)', 'parcela_servico_fixa', 12, 'parcela de serviço', parcela),
+	];
 }
 
 // [chave, rótulo, tipo, descrição, extras]
@@ -86,6 +131,20 @@ const GRUPOS = [
 		['cliente.email', 'E-mail', 'texto'],
 		['cliente.pai', 'Nome do pai', 'texto'],
 		['cliente.mae', 'Nome da mãe', 'texto'],
+		['cliente.email_fiscal', 'E-mail fiscal', 'texto'],
+		['cliente.local_trabalho', 'Local de trabalho', 'texto'],
+		['cliente.cargo', 'Cargo ou função', 'texto'],
+		['cliente.rede_codigo', 'Código da rede/grupo', 'texto'],
+		['cliente.rede_nome', 'Rede/grupo', 'texto'],
+	] },
+	{ grupo: 'Veículo', ajuda: 'Veículo informado no documento (cadastro de veículos).', itens: [
+		['veiculo.placa', 'Placa', 'texto'],
+		['veiculo.marca', 'Marca', 'texto'],
+		['veiculo.modelo', 'Modelo', 'texto'],
+		['veiculo.ano', 'Ano', 'texto'],
+		['veiculo.combustivel', 'Combustível', 'texto'],
+		['veiculo.quilometragem', 'Quilometragem atual', 'inteiro', 'Quilometragem informada no documento.'],
+		['veiculo.frota', 'Frota', 'texto'],
 	] },
 	{ grupo: 'Entrega', itens: [
 		['entrega.endereco', 'Endereço de entrega', 'texto', 'Logradouro, número e complemento da entrega (do documento).'],
@@ -112,6 +171,7 @@ const GRUPOS = [
 		['documento.tipo_pedido', 'Tipo do pedido', 'texto'],
 		['documento.id_interna', 'Identificação interna', 'texto'],
 		['documento.setor', 'Setor', 'texto'],
+		['documento.setor_codigo', 'Código do setor', 'texto'],
 		['documento.tipo_frete', 'Frete por conta de', 'texto'],
 		['documento.observacoes', 'Observações', 'texto'],
 		['documento.observacoes_2', 'Observações (2)', 'texto'],
@@ -119,6 +179,72 @@ const GRUPOS = [
 		['documento.data_hoje', 'Data de hoje', 'data'],
 		['documento.data_hoje_extenso', 'Data de hoje por extenso', 'data_extenso', '', { fonte: 'documento.data_hoje' }],
 		['documento.hora_hoje', 'Hora atual', 'hora'],
+		['documento.status_codigo', 'Código do status', 'texto'],
+		['documento.hora_previsao', 'Horário previsto de entrega', 'hora'],
+		['documento.tabela', 'Tabela', 'texto', 'Campo "Tabela" do documento.'],
+		['documento.tabela_preco_codigo', 'Tabela de preço única: código', 'texto'],
+		['documento.tabela_preco', 'Tabela de preço única: descrição', 'texto'],
+		['documento.dados_complementares', 'Dados complementares', 'texto'],
+		['documento.observacao_fixa', 'Observação fixa da empresa', 'texto', 'Observações do cadastro da empresa (na ordem de serviço, a mensagem técnica).'],
+		['documento.garantia', 'Garantia (da empresa)', 'texto', 'Texto de garantia do cadastro da empresa.'],
+		['documento.placa_veiculo', 'Placa do veículo (transporte)', 'texto'],
+		['documento.uf_veiculo', 'Estado do veículo (transporte)', 'texto'],
+		['documento.numero_veiculo', 'Número (transporte)', 'texto'],
+		['documento.prazo_medio', 'Prazo médio', 'numero'],
+		['documento.volumes', 'Volumes', 'numero'],
+		['documento.especie', 'Espécie (unidade do volume)', 'texto'],
+		['documento.metros_cubicos', 'Metros cúbicos', 'quantidade'],
+		['documento.peso_bruto', 'Peso bruto', 'quantidade'],
+		['documento.peso_liquido', 'Peso líquido (do documento)', 'quantidade', 'Campo "Peso líquido" do documento (no desktop, "Total peso").'],
+		['documento.caracteristica_peso', 'Característica do peso', 'texto'],
+		['documento.caracteristica_volume', 'Característica do volume', 'texto'],
+		['documento.contrato_solicitante', 'Contrato do solicitante', 'texto'],
+		['documento.os_solicitante', 'Ordem de serviço do solicitante', 'texto'],
+		['documento.empenho_produto', 'Empenho do produto do solicitante', 'texto'],
+		['documento.empenho_servico', 'Empenho do serviço do solicitante', 'texto'],
+		['documento.responsavel_coleta_codigo', 'Responsável pela coleta: código', 'texto'],
+		['documento.responsavel_coleta', 'Responsável pela coleta', 'texto'],
+		['documento.colunas_grade', 'Colunas dos itens das grades', 'texto', 'Tamanhos/cores dos produtos das grades do documento (cabeçalho da grade única do desktop).'],
+	] },
+	{ grupo: 'Transportadora', ajuda: 'Transportadora do documento; sem transportadora, o nome sai "O MESMO", como no desktop.', itens: [
+		['transportadora.nome', 'Nome / razão social', 'texto'],
+		['transportadora.endereco', 'Endereço', 'texto'],
+		['transportadora.numero', 'Número', 'texto'],
+		['transportadora.complemento', 'Complemento', 'texto'],
+		['transportadora.bairro', 'Bairro', 'texto'],
+		['transportadora.cidade', 'Cidade', 'texto'],
+		['transportadora.uf', 'Estado (UF)', 'texto'],
+		['transportadora.cep', 'CEP', 'cep'],
+		['transportadora.telefone', 'Telefone', 'telefone'],
+		['transportadora.celular', 'Celular', 'telefone'],
+	] },
+	{ grupo: 'Contatos do cliente', lista: 'contatos', ajuda: 'Contatos ativos do cliente. Use dentro de uma linha marcada com "Repetir para cada contato do cliente".', itens: [
+		['contato.nome', 'Nome', 'texto'],
+		['contato.data_nascimento', 'Data de nascimento', 'data'],
+		['contato.telefone', 'Telefone', 'telefone'],
+		['contato.ramal', 'Ramal', 'texto'],
+		['contato.fax', 'Fax', 'telefone'],
+		['contato.celular', 'Celular', 'telefone'],
+		['contato.email', 'E-mail', 'texto'],
+		['contato.setor', 'Setor', 'texto'],
+		['contato.observacoes', 'Observações', 'texto'],
+		['contato.endereco', 'Endereço', 'texto'],
+		['contato.numero', 'Número', 'texto'],
+		['contato.complemento', 'Complemento', 'texto'],
+		['contato.bairro', 'Bairro', 'texto'],
+		['contato.cep', 'CEP', 'cep'],
+		['contato.cidade', 'Cidade', 'texto'],
+		['contato.uf', 'Estado (UF)', 'texto'],
+		['contato.pais', 'País', 'texto'],
+		['contato.email_endereco', 'E-mail do endereço', 'texto'],
+		['contato.cno', 'Código CNO', 'texto'],
+		['contato.cni', 'Código CNI', 'texto'],
+	] },
+	{ grupo: 'Sócios do cliente', lista: 'socios', ajuda: 'Use dentro de uma linha marcada com "Repetir para cada sócio do cliente".', itens: [
+		['socio.nome', 'Nome', 'texto'],
+		['socio.cpf', 'CPF', 'documento'],
+		['socio.data_nascimento', 'Data de nascimento', 'data'],
+		['socio.quota', 'Quota', 'numero'],
 	] },
 	{ grupo: 'Vendedor', itens: [
 		['vendedor.codigo', 'Código', 'texto'],
@@ -127,15 +253,46 @@ const GRUPOS = [
 		['vendedor.telefone', 'Telefone', 'telefone'],
 		['vendedor.celular', 'Celular', 'telefone'],
 		['vendedor.email', 'E-mail', 'texto'],
+		['vendedor.endereco', 'Endereço', 'texto'],
+		['vendedor.bairro', 'Bairro', 'texto'],
+		['vendedor.cidade', 'Cidade', 'texto'],
+		['vendedor.uf', 'Estado (UF)', 'texto'],
+		['vendedor.cep', 'CEP', 'cep'],
+		['vendedor.data_ativacao', 'Data de ativação', 'data'],
+	] },
+	{ grupo: 'Vendedores do documento', lista: 'vendedores', ajuda: 'Todos os vendedores do documento. Use dentro de uma linha marcada com "Repetir para cada vendedor do documento".', itens: [
+		['vendedor_lista.codigo', 'Código', 'texto'],
+		['vendedor_lista.nome', 'Nome', 'texto'],
+		['vendedor_lista.apelido', 'Apelido', 'texto'],
+		['vendedor_lista.endereco', 'Endereço', 'texto'],
+		['vendedor_lista.bairro', 'Bairro', 'texto'],
+		['vendedor_lista.cidade', 'Cidade', 'texto'],
+		['vendedor_lista.uf', 'Estado (UF)', 'texto'],
+		['vendedor_lista.cep', 'CEP', 'cep'],
+		['vendedor_lista.telefone', 'Telefone', 'telefone'],
+		['vendedor_lista.celular', 'Celular', 'telefone'],
+		['vendedor_lista.email', 'E-mail', 'texto'],
+		['vendedor_lista.data_ativacao', 'Data de ativação', 'data'],
 	] },
 	{ grupo: 'Usuário', itens: [
 		['usuario.nome', 'Nome de quem imprime', 'texto'],
 		['usuario.apelido', 'Apelido de quem imprime', 'texto'],
 		['usuario.email', 'E-mail de quem imprime', 'texto'],
+		['usuario.codigo', 'Código de quem imprime', 'texto'],
+		['usuario.endereco', 'Endereço de quem imprime', 'texto'],
+		['usuario.bairro', 'Bairro de quem imprime', 'texto'],
+		['usuario.cidade', 'Cidade de quem imprime', 'texto'],
+		['usuario.uf', 'Estado (UF) de quem imprime', 'texto'],
+		['usuario.cep', 'CEP de quem imprime', 'cep'],
+		['usuario.telefone', 'Telefone de quem imprime', 'telefone'],
+		['usuario.celular', 'Celular de quem imprime', 'telefone'],
 	] },
 	{ grupo: 'Itens', nomes: { ordem_servico: 'Peças', devolucao_venda: 'Itens devolvidos' }, lista: 'itens', ajuda: 'Use dentro de uma linha de tabela marcada com "Repetir para cada item".', itens: [
 		['item.sequencia', 'Sequência', 'inteiro'],
 		['item.codigo', 'Código do produto', 'texto'],
+		['item.codigo_barras', 'Código de barras / nº do fabricante', 'texto'],
+		['item.identificacao_1', 'Identificação 1', 'texto', 'Número original do produto (no desktop, "Identificação 1").'],
+		['item.identificacao_2', 'Identificação 2', 'texto', 'Outro código do produto (no desktop, "Identificação 2").'],
 		['item.descricao', 'Descrição', 'texto'],
 		['item.complemento', 'Complemento', 'texto'],
 		['item.referencia', 'Referência', 'texto'],
@@ -149,6 +306,113 @@ const GRUPOS = [
 		['item.unitario_liquido', 'Valor unitário com desconto', 'moeda'],
 		['item.total_bruto', 'Total sem desconto', 'moeda'],
 		['item.total', 'Total', 'moeda'],
+		['item.percentual_ipi', 'Alíquota do IPI', 'texto', 'Em % ou, no IPI por unidade, o valor por unidade.'],
+		['item.ipi', 'Valor do IPI', 'moeda'],
+		['item.icms_st_unitario', 'ICMS-ST unitário', 'moeda'],
+		['item.icms_st', 'ICMS-ST do item', 'moeda'],
+		['item.unitario_tributos', 'Valor unitário + tributos', 'moeda', 'Total do item com desconto, IPI e ICMS-ST, dividido pela quantidade.'],
+		['item.total_tributos', 'Total + tributos', 'moeda', 'Total do item com desconto, mais IPI e ICMS-ST.'],
+		['item.aprovado', 'Aprovado', 'texto', 'Aprovado, reprovado, garantia, cortesia, produção, trazido ou repasse.'],
+		['item.estoque', 'Estoque', 'quantidade', 'Estoque do produto no setor do documento.'],
+		['item.estoque_real', 'Estoque real', 'quantidade', 'Estoque real do produto no setor do documento (fórmula do estoque real da empresa).'],
+		['item.codigo_cliente', 'Código do produto no cliente', 'texto'],
+		['item.descricao_cliente', 'Descrição do produto no cliente', 'texto'],
+		['item.descricao_reduzida', 'Descrição reduzida', 'texto'],
+		['item.referencia_codigo', 'Código da referência', 'texto'],
+		['item.referencia_descricao', 'Descrição da referência', 'texto'],
+		['item.referencias', 'Referências do item', 'texto', 'Referências escolhidas no item (referência/descrição), separadas por vírgula.'],
+		['item.referencias_quebra', 'Referências do item (uma por linha)', 'texto'],
+		['item.aplicacao', 'Aplicação', 'texto'],
+		['item.mensagem', 'Mensagem do produto', 'texto'],
+		['item.classificacao_codigo', 'Classificação fiscal (código reduzido)', 'texto'],
+		['item.local', 'Local do produto', 'texto', 'Local do produto no setor do documento.'],
+		['item.ambiente', 'Ambiente', 'texto'],
+		['item.data_prevista_entrega', 'Previsão de entrega do item', 'data'],
+		['item.unidade_1', 'Unidade 1', 'texto'],
+		['item.unidade_2', 'Unidade 2', 'texto'],
+		['item.unidade_3', 'Unidade 3', 'texto'],
+		['item.descricao_unidade', 'Descrição da unidade', 'texto'],
+		['item.descricao_unidade_1', 'Descrição da unidade 1', 'texto'],
+		['item.descricao_unidade_2', 'Descrição da unidade 2', 'texto'],
+		['item.descricao_unidade_3', 'Descrição da unidade 3', 'texto'],
+		['item.quantidade_1', 'Quantidade na unidade 1', 'quantidade'],
+		['item.quantidade_2', 'Quantidade na unidade 2', 'quantidade'],
+		['item.quantidade_3', 'Quantidade na unidade 3', 'quantidade'],
+		['item.unitario_1', 'Valor unitário na unidade 1', 'moeda'],
+		['item.unitario_2', 'Valor unitário na unidade 2', 'moeda'],
+		['item.unitario_3', 'Valor unitário na unidade 3', 'moeda'],
+		['item.unidade_menor', 'Unidade de menor fator', 'texto'],
+		['item.descricao_unidade_menor', 'Descrição da unidade de menor fator', 'texto'],
+		['item.quantidade_menor', 'Quantidade na unidade de menor fator', 'quantidade'],
+		['item.unitario_menor', 'Valor unitário na unidade de menor fator', 'moeda'],
+		['item.quantidade_caracteristica', 'Quantidade pelas características', 'quantidade', 'Quantidade dividida pelas características (medidas) do item.'],
+		['item.quantidade_divisao', 'Quantidade pela característica de divisão', 'quantidade'],
+		['item.custo_medio', 'Custo médio', 'moeda'],
+		['item.ultimo_custo', 'Último custo', 'moeda'],
+		['item.preco_tabela', 'Preço unitário de tabela', 'moeda'],
+		['item.custo_medio_total', 'Custo médio total', 'moeda'],
+		['item.ultimo_custo_total', 'Último custo total', 'moeda'],
+		['item.preco_tabela_total', 'Preço de tabela total', 'moeda'],
+		['item.desconto_tabela', 'Desconto sobre a tabela (valor)', 'moeda'],
+		['item.percentual_desconto_tabela', 'Desconto sobre a tabela (%)', 'percentual'],
+		['item.percentual_icms_st', 'Alíquota do ICMS-ST', 'percentual'],
+		['item.base_icms', 'Base do ICMS', 'moeda'],
+		['item.icms', 'Valor do ICMS', 'moeda'],
+		['item.aliquota_icms', 'Alíquota do ICMS', 'numero'],
+		['item.garantia_meses', 'Garantia (meses)', 'inteiro'],
+		['item.garantia_ate', 'Garantia até', 'data'],
+		['item.lotes', 'Lotes/séries', 'texto'],
+		['item.lotes_quebra', 'Lotes/séries (um por linha)', 'texto'],
+		['item.peso', 'Peso', 'quantidade', 'Peso do item (o informado ou peso do produto × quantidade).'],
+		['item.peso_total', 'Peso unitário × quantidade', 'quantidade'],
+		['item.valor_por_peso', 'Valor unitário / peso unitário', 'quantidade'],
+		['item.volumes', 'Volumes', 'numero'],
+		['item.foto', 'Foto do produto', 'imagem', 'Primeira foto do produto. Use numa imagem (como a logomarca).'],
+		['item.edicao_numero', 'Edição: número', 'texto'],
+		['item.edicao_mes_ano', 'Edição: mês/ano', 'texto'],
+		['item.edicao_volume', 'Edição: volume', 'texto'],
+		['item.edicao_status', 'Edição: status', 'texto'],
+		['item.edicao_lancamento', 'Edição: lançamento', 'data'],
+		['item.edicao_liberacao', 'Edição: liberação', 'data'],
+		['item.edicao_fechamento', 'Edição: fechamento', 'data'],
+		['item.periodico_codigo', 'Periódico: código', 'texto'],
+		['item.periodico', 'Periódico', 'texto'],
+	] },
+	{ grupo: 'Composição do produto', lista: 'composicao', ajuda: 'Itens da composição de cada produto: use numa linha marcada com "Repetir para cada item da composição", dentro do grupo de linhas que repete cada item.', itens: [
+		['componente.sequencia', 'Sequência', 'inteiro'],
+		['componente.codigo', 'Código', 'texto'],
+		['componente.codigo_barras', 'Código de barras / nº do fabricante', 'texto'],
+		['componente.identificacao_1', 'Identificação 1', 'texto'],
+		['componente.descricao', 'Descrição', 'texto'],
+		['componente.descricao_reduzida', 'Descrição reduzida', 'texto'],
+		['componente.aplicacao', 'Aplicação', 'texto'],
+		['componente.mensagem', 'Mensagem do produto', 'texto'],
+		['componente.unidade', 'Unidade', 'texto'],
+		['componente.quantidade', 'Quantidade', 'quantidade'],
+		['componente.custo_medio', 'Custo médio', 'moeda'],
+		['componente.ultimo_custo', 'Último custo', 'moeda'],
+		['componente.custo_medio_total', 'Custo médio total', 'moeda'],
+		['componente.ultimo_custo_total', 'Último custo total', 'moeda'],
+		['componente.garantia_meses', 'Garantia (meses)', 'inteiro'],
+		['componente.garantia_ate', 'Garantia até', 'data'],
+	] },
+	{ grupo: 'Subprodutos', lista: 'subprodutos', ajuda: 'Subprodutos de todos os produtos, somados. Use dentro de uma linha marcada com "Repetir para cada subproduto".', itens: [
+		['subproduto.sequencia', 'Sequência', 'inteiro'],
+		['subproduto.codigo', 'Código', 'texto'],
+		['subproduto.codigo_barras', 'Código de barras / nº do fabricante', 'texto'],
+		['subproduto.identificacao_1', 'Identificação 1', 'texto'],
+		['subproduto.descricao', 'Descrição', 'texto'],
+		['subproduto.descricao_reduzida', 'Descrição reduzida', 'texto'],
+		['subproduto.aplicacao', 'Aplicação', 'texto'],
+		['subproduto.mensagem', 'Mensagem do produto', 'texto'],
+		['subproduto.unidade', 'Unidade', 'texto'],
+		['subproduto.quantidade', 'Quantidade', 'quantidade'],
+		['subproduto.custo_medio', 'Custo médio', 'moeda'],
+		['subproduto.ultimo_custo', 'Último custo', 'moeda'],
+		['subproduto.custo_medio_total', 'Custo médio total', 'moeda'],
+		['subproduto.ultimo_custo_total', 'Último custo total', 'moeda'],
+		['subproduto.garantia_meses', 'Garantia (meses)', 'inteiro'],
+		['subproduto.garantia_ate', 'Garantia até', 'data'],
 	] },
 	{ grupo: 'Serviços', lista: 'servicos', ajuda: 'Use dentro de uma linha de tabela marcada com "Repetir para cada serviço".', itens: [
 		['servico.sequencia', 'Sequência', 'inteiro'],
@@ -161,6 +425,55 @@ const GRUPOS = [
 		['servico.percentual_desconto', 'Desconto (%)', 'percentual'],
 		['servico.total_bruto', 'Total sem desconto', 'moeda'],
 		['servico.total', 'Total', 'moeda'],
+		['servico.grupo', 'Grupo do serviço', 'texto'],
+		['servico.aprovado', 'Aprovado', 'texto', 'Aprovado, reprovado, garantia, contrato, cortesia ou trazido.'],
+		['servico.tipo', 'Tipo de serviço', 'texto'],
+		['servico.marca', 'Marca', 'texto'],
+		['servico.modelo', 'Modelo', 'texto'],
+		['servico.outro_codigo', 'Outro código', 'texto'],
+		['servico.garantia_meses', 'Garantia (meses)', 'inteiro'],
+		['servico.garantia_ate', 'Garantia até', 'data'],
+	] },
+	{ grupo: 'Grades', lista: 'grades', ajuda: 'Produtos com grade, uma linha por grade. Use dentro de uma linha marcada com "Repetir para cada grade".', itens: [
+		['grade.sequencia', 'Sequência', 'inteiro'],
+		['grade.codigo', 'Código da grade', 'texto'],
+		['grade.referencia', 'Referência / nº original', 'texto'],
+		['grade.descricao', 'Descrição', 'texto'],
+		['grade.descricao_reduzida', 'Descrição reduzida', 'texto'],
+		['grade.aplicacao', 'Aplicação', 'texto'],
+		['grade.marca', 'Marca', 'texto'],
+		['grade.ncm', 'Classificação fiscal (NCM)', 'texto'],
+		['grade.unidade', 'Unidade', 'texto'],
+		['grade.quantidade', 'Quantidade', 'quantidade'],
+		['grade.unitario', 'Valor unitário', 'moeda'],
+		['grade.desconto_unitario', 'Desconto unitário', 'moeda'],
+		['grade.unitario_liquido', 'Valor unitário com desconto', 'moeda'],
+		['grade.total_bruto', 'Total sem desconto', 'moeda'],
+		['grade.desconto', 'Desconto (valor)', 'moeda'],
+		['grade.percentual_desconto', 'Desconto (%)', 'percentual'],
+		['grade.total', 'Total', 'moeda'],
+		['grade.classificacao_codigo', 'Classificação fiscal (código reduzido)', 'texto'],
+		['grade.local', 'Local do produto', 'texto'],
+		['grade.unidade_1', 'Unidade 1', 'texto'],
+		['grade.unidade_2', 'Unidade 2', 'texto'],
+		['grade.unidade_3', 'Unidade 3', 'texto'],
+		['grade.descricao_unidade', 'Descrição da unidade', 'texto'],
+		['grade.descricao_unidade_1', 'Descrição da unidade 1', 'texto'],
+		['grade.descricao_unidade_2', 'Descrição da unidade 2', 'texto'],
+		['grade.descricao_unidade_3', 'Descrição da unidade 3', 'texto'],
+		['grade.quantidade_1', 'Quantidade na unidade 1', 'quantidade'],
+		['grade.quantidade_2', 'Quantidade na unidade 2', 'quantidade'],
+		['grade.quantidade_3', 'Quantidade na unidade 3', 'quantidade'],
+		['grade.unitario_1', 'Valor unitário na unidade 1', 'moeda'],
+		['grade.unitario_2', 'Valor unitário na unidade 2', 'moeda'],
+		['grade.unitario_3', 'Valor unitário na unidade 3', 'moeda'],
+		['grade.unidade_menor', 'Unidade de menor fator', 'texto'],
+		['grade.descricao_unidade_menor', 'Descrição da unidade de menor fator', 'texto'],
+		['grade.quantidade_menor', 'Quantidade na unidade de menor fator', 'quantidade'],
+		['grade.unitario_menor', 'Valor unitário na unidade de menor fator', 'moeda'],
+		['grade.ipi', 'Valor do IPI', 'moeda', 'Sempre zero, como no desktop.'],
+		['grade.percentual_ipi', 'IPI (%)', 'percentual', 'Sempre zero, como no desktop.'],
+		['grade.quantidades_itens', 'Quantidades por item da grade', 'texto', 'Quantidade de cada tamanho/cor da grade ("P: 4, M: 5").'],
 	] },
 	{ grupo: 'Parcelas', lista: 'parcelas', ajuda: 'Use dentro de uma linha de tabela marcada com "Repetir para cada parcela".', itens: [
 		['parcela.numero', 'Número da parcela', 'inteiro'],
@@ -169,6 +482,14 @@ const GRUPOS = [
 		['parcela.valor', 'Valor', 'moeda'],
 		['parcela.valor_extenso', 'Valor por extenso', 'extenso', '', { fonte: 'parcela.valor' }],
 		['parcela.tipo_recebimento', 'Tipo de recebimento', 'texto'],
+	] },
+	{ grupo: 'Parcelas de serviço', lista: 'parcelas_servico', ajuda: 'Use dentro de uma linha marcada com "Repetir para cada parcela de serviço".', itens: [
+		['parcela_servico.numero', 'Número da parcela', 'inteiro'],
+		['parcela_servico.vencimento', 'Vencimento', 'data'],
+		['parcela_servico.dias', 'Dias para o vencimento', 'inteiro', 'Dias de hoje até o vencimento (0 se já venceu).'],
+		['parcela_servico.valor', 'Valor', 'moeda'],
+		['parcela_servico.valor_extenso', 'Valor por extenso', 'extenso', '', { fonte: 'parcela_servico.valor' }],
+		['parcela_servico.tipo_recebimento', 'Tipo de recebimento', 'texto'],
 	] },
 	{ grupo: 'Totais', itens: [
 		['totais.produtos_bruto', 'Produtos sem desconto', 'moeda'],
@@ -196,6 +517,31 @@ const GRUPOS = [
 		['totais.quantidade_servicos', 'Quantidade de serviços (linhas)', 'inteiro'],
 		['totais.quantidade_parcelas', 'Quantidade de parcelas', 'inteiro'],
 		['totais.quantidade_parcelas_extenso', 'Quantidade de parcelas por extenso', 'numero_extenso', '', { fonte: 'totais.quantidade_parcelas' }],
+		['totais.servicos_bruto_extenso', 'Serviços sem desconto por extenso', 'extenso', '', { fonte: 'totais.servicos_bruto' }],
+		['totais.servicos_extenso', 'Serviços com desconto por extenso', 'extenso', '', { fonte: 'totais.servicos' }],
+		['totais.percentual_desconto_produtos', 'Desconto dos produtos (%)', 'percentual'],
+		['totais.percentual_desconto_servicos', 'Desconto dos serviços (%)', 'percentual'],
+		['totais.produtos_tributos', 'Produtos + tributos', 'moeda', 'Total geral menos os serviços.'],
+		['totais.base_ipi', 'Base do IPI', 'moeda'],
+		['totais.base_icms', 'Base do ICMS', 'moeda'],
+		['totais.icms', 'ICMS', 'moeda'],
+		['totais.base_icms_st', 'Base do ICMS-ST', 'moeda'],
+		['totais.icms_recolhido', 'ICMS recolhido', 'moeda'],
+		['totais.irrf', 'IRRF', 'moeda'],
+		['totais.inss', 'INSS', 'moeda'],
+		['totais.preco_tabela_unitarios', 'Soma dos preços unitários de tabela', 'moeda'],
+		['totais.preco_tabela', 'Total pelo preço de tabela', 'moeda'],
+		['totais.custo_medio_produtos', 'Custo médio dos produtos', 'moeda'],
+		['totais.ultimo_custo_produtos', 'Último custo dos produtos', 'moeda'],
+		['totais.custo_medio_subprodutos', 'Custo médio dos subprodutos', 'moeda'],
+		['totais.ultimo_custo_subprodutos', 'Último custo dos subprodutos', 'moeda'],
+		['totais.quantidade_menor_unidade', 'Quantidade total na unidade de menor fator', 'quantidade'],
+		['totais.peso_produtos', 'Peso dos produtos', 'quantidade', 'Soma do peso dos itens (o informado ou peso do produto × quantidade).'],
+		['totais.peso_separado', 'Peso da quantidade separada', 'quantidade'],
+		['totais.peso_movimentado', 'Peso da quantidade movimentada', 'quantidade'],
+		['totais.peso_faturado', 'Peso da quantidade faturada', 'quantidade'],
+		['totais.parcelas_servico', 'Soma das parcelas de serviço', 'moeda'],
+		['totais.quantidade_parcelas_servico', 'Quantidade de parcelas de serviço', 'inteiro'],
 	] },
 	{ grupo: 'Ordem de serviço', tipos: ['ordem_servico'], itens: [
 		['os.tipo_codigo', 'Código do tipo de OS', 'texto'],
@@ -217,6 +563,7 @@ const GRUPOS = [
 		['os.dias_garantia', 'Dias de garantia', 'inteiro'],
 		['os.nf_entrada', 'Nota fiscal de entrada do produto', 'texto'],
 		['os.pedido_compra', 'Pedido de compra do cliente', 'texto'],
+		['os.lote', 'Lote do produto', 'texto', 'Lote do produto locado atendido na OS.'],
 	] },
 	{ grupo: 'Produto do cliente', tipos: ['ordem_servico'], ajuda: 'Equipamento do cliente atendido na OS (Clientes > Produtos do cliente).', itens: [
 		['equipamento.codigo', 'Código', 'texto'],
@@ -237,6 +584,10 @@ const GRUPOS = [
 		['checklist.descricao', 'Check-list', 'texto'],
 		['checklist.itens', 'Itens marcados', 'texto', 'Itens do check-list marcados na OS, separados por vírgula.'],
 	] },
+	{ grupo: 'Itens do check-list', tipos: ['ordem_servico'], lista: 'checklist_itens', ajuda: 'Um item marcado por linha, dentro do check-list: use numa linha marcada com "Repetir para cada item do check-list", dentro do grupo de linhas que repete o check-list.', itens: [
+		['checklist_item.codigo', 'Código do item', 'texto'],
+		['checklist_item.descricao', 'Item', 'texto'],
+	] },
 	{ grupo: 'Contrato', tipos: ['contrato_venda'], itens: [
 		['contrato.inicio_vigencia', 'Início da vigência', 'data'],
 		['contrato.inicio_vigencia_extenso', 'Início da vigência por extenso', 'data_extenso', '', { fonte: 'contrato.inicio_vigencia' }],
@@ -245,6 +596,7 @@ const GRUPOS = [
 		['contrato.meses_vigencia', 'Meses de vigência', 'inteiro'],
 		['contrato.meses_vigencia_extenso', 'Meses de vigência por extenso', 'numero_extenso', '', { fonte: 'contrato.meses_vigencia' }],
 		['contrato.dias_vigencia', 'Dias de vigência', 'inteiro'],
+		['contrato.dias_vigencia_extenso', 'Dias de vigência por extenso', 'numero_extenso', '', { fonte: 'contrato.dias_vigencia' }],
 		['contrato.periodicidade', 'Periodicidade das parcelas', 'texto'],
 		['contrato.dia_vencimento', 'Dia do vencimento', 'inteiro'],
 		['contrato.valor_parcela', 'Valor da parcela', 'moeda', 'Valor da primeira parcela do contrato.'],
@@ -263,6 +615,7 @@ const GRUPOS = [
 		['contrato.testemunha2_cpf', 'Testemunha 2: CPF', 'documento'],
 		['contrato.testemunha2_rg', 'Testemunha 2: RG', 'texto'],
 	] },
+	...SERIES_FIXAS(),
 	{ grupo: 'Assinaturas', itens: [
 		['assinaturas.local_data', 'Local e data', 'texto', 'Cidade da empresa e a data de hoje por extenso ("Maringá, 15 de novembro de 2026").'],
 		['assinaturas.cliente_nome', 'Nome do cliente', 'texto', '', { fonte: 'cliente.nome' }],
@@ -304,7 +657,7 @@ function grupos(tipo, exemplos = {}) {
 // ----------------------------------------------------------------------------------------------- blocos
 
 const CABECALHO_EMPRESA = `<table class="doc-sem-borda" style="width:100%"><tbody><tr>
-<td style="width:28%;vertical-align:middle"><img src="{{empresa.logo}}" alt="Logomarca" style="max-height:60px"></td>
+<td style="width:28%;vertical-align:middle"><img src="{{empresa.logo}}" alt="Logomarca" style="height:60px"></td>
 <td style="width:72%;text-align:right;vertical-align:middle"><strong style="font-size:13pt">{{empresa.razao_social}}</strong><br>
 CNPJ {{empresa.cnpj}} · IE {{empresa.inscricao_estadual}}<br>
 {{empresa.endereco}} · {{empresa.bairro}} · {{empresa.cidade_uf}} · CEP {{empresa.cep}}<br>
@@ -413,4 +766,4 @@ function blocos(tipo) {
 	return BLOCOS.filter((b) => !b.tipos || b.tipos.includes(tipo)).map(({ tipos: _t, nomes, ...b }) => ({ ...b, nome: (nomes && nomes[tipo]) || b.nome }));
 }
 
-module.exports = { TIPOS, LISTAS, GRUPOS, variaveis, grupos, blocos, listas };
+module.exports = { TIPOS, LISTAS, GRUPOS, variaveis, grupos, blocos, listas, linhasDaLista };

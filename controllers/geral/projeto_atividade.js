@@ -311,6 +311,10 @@ module.exports.index = async function (req, res) {
 	try {
 		const q = req.query;
 		const { where, repl } = condicoes(q);
+		// Atividades dos modelos de projeto ficam fora da listagem e das buscas, salvo quando o projeto é pedido
+		const projetoPedido = [q.id_projeto, q.projeto_id].some((v) => v !== undefined && v !== '');
+		const semModelos = projetoPedido ? null : await require('./projeto_filtros').semModelosEm('a.LIG_ID_PROJETO');
+		if (semModelos) where.push(semModelos);
 		// Movimento só das empresas liberadas para o usuário (Colaboradores > Liberação de filial)
 		const filial = await filiais.condicao(req, 'x.FILIAL');
 		const permitido = await filtrosAtividade.permitido(req);

@@ -1,0 +1,9 @@
+{
+  "titulo": "Gerador de comissões sobre o pedido",
+  "descricao": "Para quem calcula a comissão sobre o pedido (Parâmetros do sistema > Comissão calculada sobre: Sobre o pedido), o Gerador de comissões ganhou o modo Pedidos: ele calcula de novo a comissão dos itens dos pedidos faturados ou baixados no período pelas regras de hoje e leva o valor às notas de cada pedido, na proporção do que cada nota faturou.\nAntes de gravar, a simulação mostra pedido a pedido a comissão atual, a nova e a diferença por vendedor. Pedido com comissão já paga numa nota não muda.\nO modo Faturamentos continua para as notas sem pedido e as devoluções, e o Recalcular do Gerenciador de comissões passa a recalcular pelo pedido.\nOnde fica: Venda e Faturamento > Comissões > Gerador de comissões.",
+  "modulo": 1,
+  "data_inicio": "2026-12-03",
+  "data_fim": "2027-01-02",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-gerador-de-comissoes/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

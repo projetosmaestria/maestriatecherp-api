@@ -70,7 +70,7 @@ function paraLog(r) {
 	return {
 		descricao: r.descricao, situacao: r.texto_situacao, entregador: r.texto_entregador, motorista: r.texto_motorista, responsavel: r.texto_responsavel,
 		veiculo: r.texto_veiculo,
-		filtros: [`${t.DOCUMENTOS[f.documentos] || ''}`, f.vendedor && `vendedor ${f.vendedor}`, f.setor && `setor ${f.setor}`, f.regiao && `${f.tipo_regiao === 'S' ? 'sub-região' : 'região'} ${f.regiao}`]
+		filtros: [`${t.DOCUMENTOS[f.documentos] || ''}`, f.vendedor && `vendedor ${f.vendedor}`, f.setor && `setor ${f.setor}`, f.texto]
 			.filter(Boolean).join('; '),
 		pedidos: (r.pedidos || []).map((p) => p.codigo).join(', ').slice(0, 2000),
 	};
@@ -89,9 +89,9 @@ module.exports.index = async function (req, res) {
 
 module.exports.filtros = async function (req, res) {
 	try {
-		const opcoes = servico.catalogo.opcoesFiltro();
+		const [opcoes, permitido] = await Promise.all([servico.catalogo.opcoesFiltro(), servico.catalogo.permitido()]);
 		res.json({
-			campos: catalogoPublico(servico.catalogo.campos()).map((c) => (opcoes[c.campo] ? { ...c, opcoes: opcoes[c.campo] } : c)),
+			campos: catalogoPublico(servico.catalogo.campos(), permitido).map((c) => (opcoes[c.campo] ? { ...c, opcoes: opcoes[c.campo] } : c)),
 			atalhos: servico.catalogo.ATALHOS,
 			tela: { situacoes: t.SITUACOES, situacoes_pedido: t.SITUACOES_PEDIDO, documentos: t.DOCUMENTOS, acoes: t.ACOES, tamanhos: servico.regras.TAMANHOS },
 		});

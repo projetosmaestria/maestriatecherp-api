@@ -68,8 +68,8 @@ demo/sessao.sh <SID> 3 2       # SID escolhido, colaborador 3 (Rafael, sem super
 | 1 | Demonstração | Demonstração | Sim | todas |
 | 2 | Carla Menezes Duarte | Carla Menezes | Não | consulta clientes e produtos, inclui clientes |
 | 3 | Rafael Tavares Lima | Rafael Tavares | Não | fornecedores e produtos (consultar, novo, alterar); PPCP: ordens de produção só as dele (424.01, 424.04, 400.01, 400.08, sem 400.12, `dados/ppcp.js`) e Ajuste de empenho só consulta (1038.01; Gravar, Incluir componente, Registrar perda e Imprimir mostram o aviso — `dados/ppcp_empenho.js`, OPs `L-2611-EMP`/`L-2611-EMPE` são dele). Sessão no PPCP: `demo/sessao.sh <SID> 3 9` |
-| 4 | Juliana Prado Nogueira | Juliana Prado | Não | bancos, contas movimento, plano financeiro, conciliação (consultar); Clientes > Alterações dinâmicas (1012.01) e alterar clientes, sem 001.14 e 001.18 (`dados/clientes_alteracao.js`); Contas a receber: só os próprios títulos e alteração dinâmica com 153.01 sem 153.02 nem 141.03/.04/.05 (`dados/receber_alteracao.js`, títulos `RAD-`) |
-| 5 | Marcos Antunes Ribeiro | Marcos Antunes | Não | consulta veículos, motoristas e caixas/carrinhos; consulta todos os recebimentos (102.01, 102.14, 102.39, 141.07, 154.01) sem a 153 — o botão "Alterar" e o menu "Alteração dinâmica" mostram o "Acesso Negado" (`dados/receber_alteracao.js`) |
+| 4 | Juliana Prado Nogueira | Juliana Prado | Não | bancos, contas movimento, plano financeiro, conciliação (consultar); Clientes > Alterações dinâmicas (1012.01) e alterar clientes, sem 001.14 e 001.18 (`dados/clientes_alteracao.js`); Contas a receber: só os próprios títulos e alteração dinâmica com 153.01 sem 153.02 nem 141.03/.04/.05 (`dados/receber_alteracao.js`, títulos `RAD-`); Pagamentos: consulta (115.01, 115.23) e alteração dinâmica com 152.01 sem 143.03/.04/.05 (`dados/pagar_alteracao.js`, títulos `PAD-`) |
+| 5 | Marcos Antunes Ribeiro | Marcos Antunes | Não | consulta veículos, motoristas e caixas/carrinhos; consulta todos os recebimentos (102.01, 102.14, 102.39, 141.07, 154.01) sem a 153 — o botão "Alterar" e o menu "Alteração dinâmica" mostram o "Acesso Negado" (`dados/receber_alteracao.js`); consulta os pagamentos (115.01, 115.23) sem a 152, com o mesmo "Acesso Negado" na alteração dinâmica dos pagamentos (`dados/pagar_alteracao.js`) |
 
 Permissão que não existe no catálogo copiado é ignorada com aviso (o catálogo vem de `engepad`).
 
@@ -195,6 +195,15 @@ cal hidratada indexada (índice 5,40) e tintas com desconto máximo de 5%; liber
 recebe 017.03, 017.05 e 017.06 sem 017.14, 017.36 e 017.61 (unitário bloqueado e liberação pelo supervisor
 `Demonstração`). Reexecutável: `node -e "require('./demo/dados/precos_venda').gerar({contagem:{}})"`.
 
+**Retrabalhos (PPCP)** (`demo/dados/retrabalhos.js`, pela API, com histórico; `docs/retrabalhos/decisoes.md`): custo da hora
+de mão de obra da empresa 1 (R$ 78,50, Empresas > Parâmetros da empresa > "PPCP: retrabalhos"), as 6 classificações iniciais,
+"Fornecedor externo" e "Montagem em campo" (inativa); retrabalhos dos pedidos de comunicação visual `PVC-20x` (Instalação
+resolvido com diária da equipe, Transporte enviado, Expedição aberto com duas fotos, Projetos alterado, Comercial em produção e
+Produção resolvido há mais de um mês) e da serralheria `OPD-101` com OPs de retrabalho (lote `RET-<código>`): a da grade
+apontada (2h30) e com o material usado (custos completos; excluir o retrabalho → 409) e a da porta sem movimento (pode ser
+excluído); duas linhas da planilha antiga importadas (`PLAN-0001` e `PLAN-0002`). Rodar depois de `previsao_carregamento.js` e
+`ppcp_ordem_producao.js`. Sozinho: `node demo/dados/retrabalhos.js` (refaz só o que ele criou).
+
 ## O que foi copiado de engepad (só catálogos)
 
 `demo/copiar_catalogos.sh` copia apenas tabelas públicas ou técnicas, sem dados de empresa ou pessoa:
@@ -214,6 +223,7 @@ recebe 017.03, 017.05 e 017.06 sem 017.14, 017.36 e 017.61 (unitário bloqueado 
 | principal.parametros | parâmetros técnicos do sistema (sem dados de empresa; os caminhos de pasta e a data de backup são limpos) |
 | principal.classificacao_tributaria_ibscbs, situacao_tributaria_ibscbs, codigos_nfse_nac | reforma tributária / NFS-e nacional |
 | principal.versao_sax | versões do SAX |
+| principal.plano_contabil_receita | plano de contas referencial da Receita Federal (catálogo oficial, igual em todas as bases; tela Contábil > Plano contábil Receita Federal) |
 
 Não há tabela de CFOP, CST/CSOSN separada no banco (vêm fixos no sistema). Nenhuma tabela de cadastro,
 movimento, log ou configuração de empresa é copiada (`empresas`, `param_nfe`, `cad_*` de pessoas, etc.).

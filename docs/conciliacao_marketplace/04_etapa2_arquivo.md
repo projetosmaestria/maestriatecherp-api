@@ -45,10 +45,26 @@ como `MERCADO_LIVRE` com `MARKETPLACE_CONTA_ID`; título em mais de um lote conf
   tarifas), Outros créditos/débitos, Conciliada, Ignorada. A API devolve as ações possíveis de cada uma e confere de novo ao gravar.
 - **Valores**: valor do título = Σ (bruto + custo de desconto) das linhas "Pagamento"; despesas = −Σ tarifa, −Σ envio,
   −Σ parcelamento, −Σ impostos; o líquido do relatório tem de fechar com (título − despesas) em até R$ 0,01.
+- **Custo de oferecer desconto com título pelo preço cheio** (decisão de 03/12/2026, caso real: pedido ML 2000018877135634
+  da DP, título de R$ 159,00 e custo de R$ 10,00 na coluna E do painel): a escolha é por venda. Se o título vale bruto +
+  desconto, segue a regra acima. Se vale o bruto (o pedido no SAX está pelo preço cheio), o título é baixado pelo bruto e o
+  custo vira título a pagar já baixado com o parâmetro "Custo de oferecer desconto" (tipo `cupom`, vínculo `DESCONTO` no
+  desktop), como as tarifas. Sem o plano desse parâmetro a venda fica em **Diferença** com o aviso (o usuário pode aceitar a
+  diferença como desconto no título). Diferença já aceita pelo usuário não troca de regra. Na DP (arquivo de 03/12/2026):
+  24 vendas com custo de desconto, 9 com o título já descontado, 11 pelo preço cheio, 3 do Full sem título.
+  Na "Conciliar devolução", o reembolso desse custo é separado no mesmo parâmetro.
 - **Devolvida**: há linha de devolução/mediação/chargeback e o líquido pendente do pedido fica em até a tolerância (zero no
   caso real). Só devolução no período (sem a venda) também é "Devolvida". Líquido maior que a tolerância com a venda no período:
   **Devolução parcial** (nada automático; o usuário vincula, lança avulso ou ignora). Movimentos que chegam depois da venda
   conciliada: "Devolvida"/"Outros", com aviso; a baixa não é desfeita (decisão 9 da etapa 1).
+- **Conciliar devolução** (decisões de 03/12/2026, caso real: pedido 332707 da DP cancelado antes do faturamento): na venda
+  "Devolvida" com a liberação da venda e líquido zero, a ação lança na conta do Mercado Pago as **linhas do extrato**, que se
+  anulam: crédito do líquido da venda (parâmetro Venda), crédito do reembolso das tarifas separado por tarifa (parâmetros
+  Comissão, Frete, Parcelamento, Impostos; o resto em Devolução) e débito da devolução ao comprador (título a pagar baixado,
+  parâmetro Devolução, fornecedor e tipo de pagamento da conta). As reservas de disputa (entram e saem, não aparecem no
+  extrato) só entram pelo saldo, se sobrar. Os movimentos ficam conciliados no lote com o pedido do SAX (`PEDIDO_ID`), sem
+  baixa; se o pedido tiver título a receber em aberto (pedido faturado), a conciliação é feita do mesmo jeito e avisa para
+  tratar a devolução ou o cancelamento no SAX. O estorno do lote exclui os lançamentos e os títulos a pagar.
 - **Casamento**: `casamento.casar` da etapa 1 (pedido → nota não cancelada → todas as parcelas; empresa da conta; tolerância
   da conta ou de `empresa_parametros.marketplace_tolerancia`, padrão 0,05). Dentro da tolerância a diferença vira desconto
   (faltou) ou acréscimo (sobrou) na última parcela; acima, "Diferença de valor" até o usuário **aceitar** (`ACEITAR_DIFERENCA`),
@@ -107,6 +123,7 @@ como `MERCADO_LIVRE` com `MARKETPLACE_CONTA_ID`; título em mais de um lote conf
 | `GET /contas/:id/arquivos` | 465.01 | Arquivos importados |
 | `GET /contas/:id/vendas?data_inicial&data_final` | 465.01 | Vendas classificadas, totais por situação, arquivos do período, parâmetros e nomes |
 | `POST /contas/:id/baixar` | 465.02 | `{ vendas: [chaves] }` |
+| `POST /contas/:id/devolucao` | 465.02 | `{ vendas: [chaves] }` — conciliar devolução (linhas do extrato na conta, sem baixa); `avisos` com os títulos em aberto |
 | `POST /contas/:id/avulso` | 465.02 | `{ vendas, plano, centro, fornecedor, tipo_pagamento, transferir, historico }` |
 | `GET /contas/:id/titulos` | 465.02 | Títulos a receber em aberto da empresa (busca do vínculo) |
 | `PUT /contas/:id/vinculo` | 465.02 | `{ venda, titulos }` (vazio desfaz) |

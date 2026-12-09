@@ -4,6 +4,7 @@ const baixa = require('../baixa');
 const cnab = require('./cnab240_sicredi');
 const boleto = require('./boleto');
 const du = require('./dias_uteis');
+const agenciaBancaria = require('../../../utils/agencia_bancaria');
 const notificacao = require('../../../utils/notificacao');
 
 /*
@@ -50,6 +51,8 @@ const LIMITE_TITULOS = 5000;
 const ENVIAVEIS = ['NE', 'ER', 'CA'];
 
 const dig = (v) => String(v ?? '').replace(/\D/g, '');
+// Código do convênio no banco: letras e números (Sicredi X(4), ex.: 7SRH), em maiúsculas
+const codigoConvenio = (v) => String(v ?? '').replace(/[^0-9a-z]/gi, '').toUpperCase();
 const txt = (v) => String(v ?? '').trim();
 const semTabela = (e) => /ER_NO_SUCH_TABLE|doesn't exist/i.test(`${(e && e.original && e.original.code) || ''} ${(e && e.message) || ''}`);
 const agoraTexto = () => { const a = b.agora(); return `${a.data} ${a.hora}`; };
@@ -167,8 +170,8 @@ async function salvarConvenio(dados, usuario) {
 			if (dig(conta.banco).slice(0, 3) !== '748') erros.push(`A conta ${conta.nome} não é do Sicredi (748): por enquanto a remessa de pagamento atende só o Sicredi.`);
 			if (!dig(conta.agencia) || !dig(conta.conta)) erros.push(`A conta ${conta.nome} está sem agência ou número da conta no cadastro de Contas movimento.`);
 		}
-		const convenio = dig(dados.convenio);
-		if (![3, 4].includes(convenio.length)) erros.push('O código do convênio tem 3 ou 4 dígitos (o Sicredi informa ao contratar o pagamento a fornecedor).');
+		const convenio = codigoConvenio(dados.convenio);
+		if (!/^[0-9A-Z]{3,4}$/.test(convenio)) erros.push('O código do convênio tem 3 ou 4 caracteres, com letras e números (ex.: 7SRH), como o Sicredi informa ao contratar o pagamento a fornecedor.');
 		const liberacao = ['M', 'A'].includes(dados.liberacao) ? dados.liberacao : 'M';
 		const horario = /^\d{2}:\d{2}$/.test(txt(dados.horario_corte)) ? txt(dados.horario_corte) : '14:00';
 		const canal = ['IB', 'VAN'].includes(dados.canal) ? dados.canal : 'IB';
@@ -229,11 +232,12 @@ async function excluirConvenio(id) {
 
 /** Dados da empresa dona da conta do convênio (header do arquivo). */
 async function empresaDoConvenio(conv, t = null) {
-	const [m] = await b.consultar(`SELECT m.FILIAL AS filial, TRIM(m.AGENCIA) AS agencia, TRIM(m.CONTA) AS conta, TRIM(e.CNPJ) AS cnpj, TRIM(e.RAZAO_SOCIAL) AS razao,
+	const [m] = await b.consultar(`SELECT m.FILIAL AS filial, TRIM(m.BANCO) AS banco, TRIM(m.AGENCIA) AS agencia, TRIM(m.CONTA) AS conta, TRIM(e.CNPJ) AS cnpj, TRIM(e.RAZAO_SOCIAL) AS razao,
 			TRIM(e.ENDERECO) AS endereco, TRIM(e.NUMERO) AS numero, TRIM(e.CIDADE) AS cidade, TRIM(e.CEP) AS cep, TRIM(e.ESTADO) AS uf
 		FROM ${FIN()}.ct_mvto m LEFT JOIN ${PRI()}.empresas e ON e.FILIAL = m.FILIAL WHERE m.CODIGO = :c`, { c: conv.conta_id }, t);
 	if (!m) throw new ErroRemessa(422, 'A conta movimento do convênio não existe mais.');
-	const ag = du.separarDv(m.agencia);
+	// Sicredi: "0723.34" é cooperativa 0723 + posto 34; o arquivo leva só a cooperativa (utils/agencia_bancaria.js)
+	const ag = agenciaBancaria.agencia(m.agencia, m.banco || agenciaBancaria.SICREDI);
 	const cc = du.separarDv(m.conta);
 	const erros = [];
 	if (!documentoValido(m.cnpj)) erros.push(`O CNPJ da empresa ${m.filial} (dona da conta do convênio) está vazio ou inválido no cadastro de Empresas.`);
@@ -334,7 +338,7 @@ function montarPagamento(l, { conv, hoje, hora, feriados = [], pagarHoje = false
 		pagamento = { forma, favorecido: fav };
 	} else if (dig(l.banco) && dig(l.conta)) {
 		const bancoNum = dig(l.banco).slice(0, 3);
-		const ag = du.separarDv(l.agencia);
+		const ag = agenciaBancaria.agencia(l.agencia, bancoNum);
 		const cc = du.separarDv(l.conta);
 		forma = bancoNum === '748' && cc.numero.length <= 6 ? 'CREDITO' : 'TED';
 		if (!ag.numero) pendencias.push({ codigo: 'CONTA', mensagem: 'Agência do fornecedor vazia no cadastro.' });
@@ -726,8 +730,10 @@ async function importarRetorno({ conteudo, nome = '', usuario = 0 }) {
 	return b.comTravaCodBaixa(() => b.emTransacao(null, async (t) => {
 		const [dup] = await b.consultar(`SELECT ID AS id, NOME_ARQUIVO AS nome, DATE_FORMAT(IMPORTADO_EM, '%d/%m/%Y %H:%i') AS quando FROM ${FIN()}.pagamento_retorno WHERE HASH = :h`, { h: hash }, t);
 		if (dup) throw new ErroRemessa(409, `Este retorno já foi importado em ${dup.quando} (${dup.nome || `retorno ${dup.id}`}): nada foi processado de novo.`);
-		const [convLinha] = await b.consultar(`SELECT ID AS id FROM ${FIN()}.pagamento_convenio WHERE BANCO = :banco AND CONVENIO + 0 = :conv + 0 ORDER BY ATIVO DESC LIMIT 1`,
-			{ banco: String(lido.banco || '748').padStart(3, '0'), conv: dig(lido.convenio) || '0' }, t);
+		const [convLinha] = await b.consultar(`SELECT ID AS id FROM ${FIN()}.pagamento_convenio WHERE BANCO = :banco
+			AND (UPPER(TRIM(CONVENIO)) = :conv OR (:conv REGEXP '^[0-9]+$' AND TRIM(CONVENIO) REGEXP '^[0-9]+$' AND CONVENIO + 0 = :conv + 0))
+			ORDER BY ATIVO DESC LIMIT 1`,
+			{ banco: String(lido.banco || '748').padStart(3, '0'), conv: codigoConvenio(lido.convenio) || '0' }, t);
 		if (!convLinha) throw new ErroRemessa(422, `O retorno é do convênio ${lido.convenio}, que não está cadastrado em Configurar convênios.`);
 		const conv = await lerConvenio(convLinha.id, t);
 		const agora = agoraTexto();

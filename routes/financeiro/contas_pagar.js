@@ -34,7 +34,7 @@ router.get('/', verificarjwt, (req, res) => {
         /* #swagger.parameters['offset'] = { in: 'query', type: 'integer', description: 'Quantos registros pular (paginação). Padrão: 0.', example: 0 } */
         /* #swagger.parameters['limit'] = { in: 'query', type: 'integer', description: 'Quantidade máxima de registros retornados. Padrão: 100. Use -1 para trazer todos, sem paginar.', example: 100 } */
         /* #swagger.parameters['ordem'] = { in: 'query', type: 'string', description: 'Ordenação, em JSON válido (chaves e valores entre aspas duplas). Envie um array com um objeto contendo campo e ordem, por exemplo campo igual a vencimento e ordem igual a asc. Padrão: codigo desc.', example: '[{campo:vencimento,ordem:asc}]' } */
-        /* #swagger.parameters['situacao'] = { in: 'query', type: 'string', description: 'Filtra pela situação do título. Valores aceitos: pendentes (padrão — sem data de pagamento válida), recebidos (título já pago, com data de pagamento válida), caucao (com data de caução válida), cartorio (com data de cartório válida), todos (ignora o filtro de pagamento).', example: 'pendentes' } */
+        /* #swagger.parameters['situacao'] = { in: 'query', type: 'string', description: 'Situação do título, como a consulta do desktop. Valores aceitos: pendentes (padrão — sem valor pago, desconto diferente do valor, sem data de pagamento e sem inadimplência), pagos ou recebidos (com valor pago ou quitado só com desconto), perdidos (com data de inadimplência), todos (sem filtro de situação).', example: 'pendentes' } */
         /* #swagger.parameters['tipo_data'] = { in: 'query', type: 'string', description: 'Define qual campo de data o data_inicial/data_final abaixo filtra. Valores: vencimento (padrão), lancamento (data_lancamento), pagamento ou recebido (data_pagamento).', example: 'vencimento' } */
         /* #swagger.parameters['data_inicial'] = { in: 'query', type: 'string', format: 'date', description: 'Data inicial do intervalo (AAAA-MM-DD), aplicada ao campo definido em tipo_data.', example: '2026-07-01' } */
         /* #swagger.parameters['data_final'] = { in: 'query', type: 'string', format: 'date', description: 'Data final do intervalo (AAAA-MM-DD), aplicada ao campo definido em tipo_data.', example: '2026-07-31' } */
@@ -42,7 +42,7 @@ router.get('/', verificarjwt, (req, res) => {
         /* #swagger.parameters['projeto'] = { in: 'query', type: 'integer', description: 'Código do projeto (id_projeto).', example: 3 } */
         /* #swagger.parameters['id_atividade'] = { in: 'query', type: 'integer', description: 'Código da atividade do projeto.', example: 7 } */
         /* #swagger.parameters['agrup_destino'] = { in: 'query', type: 'integer', description: 'Código de agrupamento de destino.' } */
-        /* #swagger.parameters['incluir_transferencias'] = { in: 'query', type: 'string', description: 'Use o valor S (maiúsculo) para incluir títulos cujo plano financeiro (centro_custo) esteja marcado como transferência (total_result diferente de S); por padrão esses títulos são excluídos do resultado.', example: 'S' } */
+        /* #swagger.parameters['incluir_transferencias'] = { in: 'query', type: 'string', description: 'Use N para tirar os títulos cujo plano financeiro não entra no resultado (total_result diferente de S); por padrão a lista traz todos, como a consulta do desktop.', example: 'N' } */
         /* #swagger.parameters['texto'] = { in: 'query', type: 'string', description: 'Busca livre pelo nome. Termine o texto com vírgula, ponto, mais, menos, asterisco ou aspas para buscar por código exato em vez de texto.', example: 'Fornecedor XYZ' } */
     contas_pagar.index(req, res);
 });
@@ -52,6 +52,27 @@ router.get('/filtros', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
 	/* #swagger.description = 'Catálogo do filtro avançado da listagem de contas a pagar (campos, operadores, opções e filtros prontos).' */
 	contas_pagar.filtros(req, res);
+});
+
+/* Alteração dinâmica dos pagamentos (controllers/financeiro/contas_pagar_alteracao.js; desktop: AlteraTipoRecPag.pas, 152) */
+var alteracao = require('../../controllers/financeiro/contas_pagar_alteracao');
+router.post('/alteracao_dinamica/previa', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Prévia da alteração dinâmica dos pagamentos (152.01 e 115.01): de → para por título, ignorados com o motivo, selos (nota fiscal, remessa, alçada, aprovado, rateio) e avisos.<br>
+            Corpo: <code>{ selecao: { codigos: [..] } | { filtros: { ...parâmetros de GET /contas_pagar, inclusive avancado } }, alteracoes: { tipo_pagamento, plano_financeiro, centro_custo (0 = limpar),
+            projeto: { id_projeto (0 = limpar), id_atividade }, vencimento: { modo: dias|meses|data, valor } }, offset, limit (-1 = todos, até 500), somente: alterar|ignorados }</code>.<br>
+            Devolve <code>esperado</code> (códigos que serão alterados), que vai de volta na gravação. Até 500 títulos (mais: 422). Código inválido ou inativo: 422 com a lista. Título que o usuário não vê (empresa, fornecedor ou aprovação): 404.<br>
+            Só títulos em aberto; pagos e agrupados ficam ignorados. Título de faturamento: vencimento 143.03, plano 143.04, tipo 143.05. Em remessa de pagamento: tipo e vencimento fixos. Com rateio: plano, centro e projeto pelo Ratear. Na alçada: avisa que a aprovação é reaberta. Teto de gastos: 403 sem a 115.22.` */
+    alteracao.previa(req, res);
+});
+router.post('/alteracao_dinamica', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Grava a alteração dinâmica dos pagamentos (152.01) numa transação única: o mesmo corpo da prévia mais <code>esperado</code> (obrigatório, da prévia; sem ele: 422).
+            Os títulos são lidos de novo com trava; se algum mudou desde a prévia (pago, agrupado, alterado ou incluído por outro usuário): 409 com a lista e nada é gravado.
+            Comprador e acréscimo não são alterados. Auditoria por título e resumo no log do desktop.` */
+    alteracao.efetivar(req, res);
 });
 
 /* Prévia e "Mais ações" da listagem (controllers/financeiro/contas_pagar_acoes.js) */
@@ -95,6 +116,15 @@ router.post('/', verificarjwt, (req, res) => {
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
         /* #swagger.description = `Cria um novo título de contas a pagar (tabela contas_pagar). A data de cadastro é preenchida automaticamente com a data atual. Se data_pagamento vier nula, vazia ou igual a 0000-00-00, o campo é removido do corpo antes de gravar; id_projeto e depart enviados como string vazia são convertidos para null.` */
     contas_pagar.create(req, res);
+});
+
+/* POST Contas Pagar parcelado (botão "Parcelar" do cadastro do desktop) */
+router.post('/parcelado', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Cria um pagamento parcelado: os dados comuns (empresa, fornecedor, forma de pagamento, plano financeiro, comprador, projeto, histórico, data de lançamento) em <b>titulo</b> e cada parcela em <b>parcelas</b> (de 2 a 120), com documento, valor, vencimento, competência (MM/AAAA; sem ela, o mês do vencimento) e centro de custo (depart; sem ele, o de titulo). As parcelas são numeradas de 1 a N na ordem enviada. Tudo numa transação: com qualquer erro nada é gravado e a resposta é 422 com a lista, citando a parcela. Exige 115.02.<br><br><b>Exemplo</b>: <code>POST /contas_pagar/parcelado</code> com <code>{ "titulo": { "filial": 1, "fornecedor": 10, "tipo_pagamento": 2, "centro_custo": 5 }, "parcelas": [{ "documento": "NF 1/01-02", "valor": 50, "vencimento": "2026-12-10" }, { "documento": "NF 1/02-02", "valor": 50, "vencimento": "2027-01-10" }] }</code>` */
+        /* #swagger.responses[200] = { description: 'Parcelas criadas: { codigos, quantidade, total }.' } */
+    contas_pagar.createParcelado(req, res);
 });
 
 /* DELETE Contas Pagar */

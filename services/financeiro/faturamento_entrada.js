@@ -8,16 +8,17 @@ const Fornecedor = require('../../models/compra/fornecedor');
 const Cliente = require('../../models/geral/cliente');
 const Colaborador = require('../../models/vendas/colaborador');
 const Produto = require('../../models/compra/produto');
-const estoque = require('../estoque/movimento');
 const unidadesEstoque = require('../estoque/unidades');
 const lotesEstoque = require('../estoque/lotes');
 const precos = require('../precos');
-const rastreabilidade = require('./rastreabilidade_nfe');
-const locacaoSerie = require('../estoque/locacao_serie');
-const Mvto_tributo = require('../../models/financeiro/mvto_tributo');
+const tributacaoNota = require('../fiscal/tributacao/nota');
+const { ErroCalculo } = require('../fiscal/tributacao/contexto');
 const VendNf = require('../../models/financeiro/vend_nf');
 const helper = require('../../utils/helper.util');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const tetoGastos = require('./teto_gastos');
+const composicaoDespesa = require('../vendas/composicao_despesa');
+const balanco = require('../estoque/balanco');
 
 /*
  * Gravação do faturamento (POST /faturamentos) numa única transação: cabeçalho (cad_nf), número na
@@ -25,6 +26,12 @@ const bancoEmpresa = require('../../utils/banco_empresa');
  * services/estoque/movimento.js: segue a transação/ENT_SAI, com o fator da unidade do item), tributos
  * (mvto_tributos) e parcelas em contas a pagar (ct_pagar, banco financeiro, gravado pela mesma
  * conexão com o nome completo da tabela). Contrato em docs/faturamento_app_whatsapp.md.
+ * Outras despesas (digitadas ou pela composição, services/vendas/composicao_despesa.js paraNota): somam no total da
+ * nota, vão para cad_nf (VALOR_OUTRAS_DESPESAS, DESP_ADUAN, IOF), são repartidas nos itens (OUTRAS_DESP, DESP_ADUAN,
+ * IOF de mvto_produtos) e a composição fica em desp_fatur, como o faturamento do desktop.
+ * Desde a etapa 2 do faturamento de saída (decisões 4 e 7 de 05/12/2026, docs/faturamento_saida/02_nota_saida_manual.md):
+ * o número segue a configuração da série pela rotina única (nota_nucleo.numeroDaSerie: NUM_AUTO, REPETIR, série de
+ * terceiros por fornecedor; número repetido = 409) e o balanço/corretor de estoque é conferido nos itens que movimentam.
  */
 
 class ErroValidacao extends Error {
@@ -34,28 +41,19 @@ class ErroValidacao extends Error {
     }
 }
 
+// Impostos digitados no item sem a permissão 033.19 (e a transação não é de impostos digitados): 403 com o caminho
+class ErroPermissao extends Error {
+    constructor(acao, permissao) {
+        super(`Sem permissão para ${acao}`);
+        this.acao = acao;
+        this.permissao = permissao;
+    }
+}
+const PERMISSAO_TRIBUTOS_DIGITADOS = { codigo: '033.19', nome: 'Alterar tributos do Faturamento' };
+
 const P = () => bancoEmpresa.prefixo();
 const pad2 = (n) => String(n).padStart(2, '0');
-
-function hojeLocal() {
-    const d = new Date();
-    return {
-        data: `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`,
-        hora: `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`,
-        competencia: `${pad2(d.getMonth() + 1)}/${d.getFullYear()}`,
-    };
-}
-
-const numero = (v) => {
-    if (v === null || v === undefined || v === '') return NaN;
-    return typeof v === 'number' ? v : parseFloat(String(v).replace(',', '.'));
-};
-const inteiro = (v) => Number(helper.verificarDecodificarPk(v)) || 0;
-const dataIso = (v) => {
-    const t = String(v || '').split('T')[0].substring(0, 10);
-    return /^\d{4}-\d{2}-\d{2}$/.test(t) && !isNaN(Date.parse(t)) ? t : '';
-};
-const arred = (v, casas = 2) => Math.round((Number(v) || 0) * 10 ** casas) / 10 ** casas;
+const { hojeLocal, numero, inteiro, dataIso, arred, gravarItem, numeroDaSerie, ErroNumeracao } = require('./nota_nucleo');
 
 async function existe(Model, codigo, extra = {}) {
     return Model.findOne({ where: { codigo, ...extra }, attributes: ['codigo'] });
@@ -125,11 +123,19 @@ async function preparar(corpo) {
             if (!(quantidade > 0)) erros.push(`Item ${n}: quantidade deve ser maior que zero.`);
             if (isNaN(unitario) || unitario < 0) erros.push(`Item ${n}: preço unitário inválido.`);
             if (!isNaN(desconto) && desconto < 0) erros.push(`Item ${n}: desconto inválido.`);
-            const total = bruto.total !== undefined && !isNaN(numero(bruto.total)) ? numero(bruto.total) : (quantidade * unitario - (desconto || 0));
-            if (!isNaN(total) && total < 0) erros.push(`Item ${n}: desconto maior que o valor do item.`);
+            // TOTAL do item = bruto (quantidade × unitário), como o desktop grava; o desconto fica em VALOR_DESCONTO.
+            // O líquido (bruto − desconto) só serve para conferir e para o rateio das outras despesas.
+            const totalBruto = quantidade * unitario;
+            const liquido = totalBruto - (isNaN(desconto) ? 0 : desconto);
+            if (!isNaN(liquido) && liquido < 0) erros.push(`Item ${n}: desconto maior que o valor do item.`);
+            // Impostos digitados no item (decisão 3 da etapa 0); sem eles, a API calcula pela regra
+            const digitado = bruto.tributos && typeof bruto.tributos === 'object' ? tributacaoNota.colunasDigitadas(bruto.tributos, `Item ${n}`) : { colunas: null, erros: [] };
+            erros.push(...digitado.erros);
             itens.push({
-                produto, produtoId, quantidade, unitario, desconto: isNaN(desconto) ? 0 : desconto, total: arred(total, 7),
-                cfop: String(bruto.cfop || '').trim() || '1.102', unidade: String(bruto.unidade || '').trim(),
+                produto, produtoId, quantidade, unitario, desconto: isNaN(desconto) ? 0 : desconto,
+                total: arred(totalBruto, 2), liquido: arred(liquido, 7), tributosDigitados: digitado.colunas,
+                // CFOP escolhido na tela (com ponto); sem ele, o da regra do item (services/fiscal/tributacao/nota.js)
+                cfop: tributacaoNota.cfopComPonto(String(bruto.cfop || '').trim()), unidade: String(bruto.unidade || '').trim(),
                 unidadeId: inteiro(bruto.unidade_id || bruto.id_unid_prod), numero: n,
                 // Lotes/séries do item: [{ lote_serie_id | lote, serie, validade, fabricacao, quantidade }]
                 lotes: Array.isArray(bruto.lotes) ? bruto.lotes : undefined,
@@ -211,6 +217,15 @@ async function preparar(corpo) {
         });
     }
 
+    // Outras despesas (digitadas ou pela composição): conferidas e repartidas pelo líquido de cada item
+    let outrasDespesas = null;
+    const temOutras = ['valor_outras_despesas', 'composicao_despesas'].some((c) => corpo[c] !== undefined && corpo[c] !== null && corpo[c] !== '');
+    if (temOutras) {
+        const r = await composicaoDespesa.paraNota(corpo, itens.map((i) => (Number.isFinite(i.liquido) ? i.liquido : 0)));
+        erros.push(...r.erros);
+        outrasDespesas = r.dados;
+    }
+
     // Índice dos produtos indexados (parametros.INDICE): o custo gravado no movimento é custo × índice, como o desktop
     let indice = 1;
     if (itens.some((i) => i.produto && String(i.produto.indexado || '').toUpperCase() === 'S')) {
@@ -219,55 +234,7 @@ async function preparar(corpo) {
     }
 
     if (erros.length) throw new ErroValidacao(erros);
-    return { filial, serie, serieReg, transacao, cliFor, codigoCliFor, fornecedor, vendedor, centroCusto, itens, itensCorpo, parcelas, geraFinanceiro, empresa, casasQtde, indice };
-}
-
-async function gravarItem({ nf, item, indice, transacao, setor, hoje, transaction, req, filial, casasQtde = 7, indiceCusto = 1, fornecedor = 0 }) {
-    // ENT_SAI da transação; 'X' quando a transação não movimenta o tipo do produto (só grava o movimento).
-    // O estoque segue só a transação, como o desktop: cad_prod.MOV_SALDO vale só para o saldo do cliente (MOV_SALDO do movimento).
-    let entSai = transacao.ent_sai;
-    const tipoProduto = item.produto ? item.produto.tipo : null;
-    const movEstoque = String(transacao.mov_estoque || '').split('');
-    if (tipoProduto !== null && tipoProduto !== undefined && movEstoque[tipoProduto] === 'N') entSai = 'X';
-    let movSaldo = 'N';
-    if (item.produto && transacao.mov_saldo !== 'N' && item.produto.mov_saldo === 'S') movSaldo = 'S';
-
-    const unid = item.unid || { item: 0, fatorQtde: 1, fatorVal: 1, sigla: item.unidade || 'UN' };
-    // Custo médio e último custo do produto antes da nota, por unidade base (NF.pas: RoundDec(custo × fator / fator, 6))
-    const custo = unidadesEstoque.custoDoMovimento(item.produto || {}, { indice: indiceCusto });
-    const mov = await estoque.movimentar({
-        chave: nf.codigo, item: indice + 1, tipo: 'F', entSai, produto: item.produtoId, setor,
-        quantidade: item.quantidade, fatorQtde: unid.fatorQtde, fatorVal: unid.fatorVal, unidade: unid.sigla, itemUnid: unid.item,
-        casasQtde, custoMedio: custo.custoMedio, ultCusto: custo.ultCusto,
-        // Como o desktop: valor unitário e quantidade do movimento na unidade base (÷ e × fator)
-        valor: item.unitario / (unid.fatorQtde || 1), movSaldo, dia: hoje.data, hora: hoje.hora,
-        colunas: { CFOP: item.cfop, VALOR_DESCONTO: arred(item.desconto, 2), TOTAL: item.total },
-        documento: { tipo: 'NOTA', chave: nf.codigo, item: indice + 1 },
-        // Lotes/séries (validados e gravados pela rotina); o fornecedor da nota vai para o lote novo
-        ...(Array.isArray(item.lotes) ? { lotes: item.lotes } : {}),
-        fornecedor: fornecedor || 0,
-    }, { transaction, req, filial });
-
-    // Rastro da NF-e (mvto_produtos_rastreabilidade) a partir dos lotes do item de saída, com INFORMAR_RASTREABILIDADE_VENDAS = 'S'
-    const rastro = await rastreabilidade.gravarDoItem({
-        nota: nf.codigo, item: indice + 1, entSai, quantidade: item.quantidade, lotes: mov.lotes,
-        rotulo: `Item ${item.numero || indice + 1} (produto ${item.produtoId})`,
-    }, { transaction });
-
-    // Locação por série (produtos_locados), com "Controla locação por número de série" na transação: a saída registra a
-    // locação e a entrada a devolução dos lotes/séries do item, como o NF.pas do desktop (services/estoque/locacao_serie.js)
-    const locacao = await locacaoSerie.registrarItem({
-        nota: nf.codigo, entSai, transacao, lotes: mov.lotes, data: nf.dt_saida_entrada,
-        rotulo: `Item ${item.numero || indice + 1} (produto ${item.produtoId})`,
-    }, { transaction });
-
-    // Nota de entrada: tributos zerados (o fluxo do web também não calcula na API)
-    await Mvto_tributo.create({
-        chave_mvto: nf.codigo, prod_serv: 'P', ent_sai: transacao.ent_sai || 'E', produto_id: item.produtoId, item: indice + 1,
-        base_ipi: 0, valor_ipi: 0, base_icms: 0, valor_icms: 0, valor_difer: 0, valor_pis: 0, valor_cofins: 0,
-        base_pis: 0, base_cofins: 0, base_iss: 0, valor_iss: 0,
-    }, { transaction });
-    return { avisos: [...(mov.avisos || []), ...(rastro.aviso ? [rastro.aviso] : []), ...locacao.avisos] };
+    return { filial, serie, serieReg, transacao, cliFor, codigoCliFor, fornecedor, vendedor, centroCusto, itens, itensCorpo, parcelas, geraFinanceiro, empresa, casasQtde, indice, outrasDespesas };
 }
 
 async function gravarParcelas({ nf, dados, corpo, origemApp, hoje, transaction }) {
@@ -322,6 +289,22 @@ async function gravarParcelas({ nf, dados, corpo, origemApp, hoje, transaction }
 async function gravar(corpo, { usuarioId, origemApp, req }) {
     const dados = await preparar(corpo);
     const hoje = hojeLocal();
+    // Impostos digitados: transação de impostos digitados (TRANSF_IMPOSTOS = 'S') ou permissão 033.19, como o desktop
+    if (dados.itens.some((i) => i.tributosDigitados) && String(dados.transacao.transf_impostos || '').toUpperCase() !== 'S'
+        && !(await helper.verificarPermissao(PERMISSAO_TRIBUTOS_DIGITADOS.codigo, usuarioId))) {
+        throw new ErroPermissao('digitar os tributos dos itens do faturamento', PERMISSAO_TRIBUTOS_DIGITADOS);
+    }
+    // Teto de gastos das parcelas de fornecedor (NF.pas: só com financeiro e CLI_FOR = 'F'); passar do teto exige 115.22
+    if (dados.geraFinanceiro && dados.cliFor === 'F' && dados.parcelas.length) {
+        await tetoGastos.exigir(req, dados.parcelas.map((p) => ({
+            plano: inteiro(p.centro_custo) || dados.centroCusto || 0,
+            centro: inteiro(p.depart) || inteiro(corpo.depart) || 0,
+            projeto: inteiro(p.id_projeto) || 0,
+            atividade: 0,
+            competencia: /^\d{2}\/\d{4}$/.test(String(p.competencia || '')) ? p.competencia : hoje.competencia,
+            valor: p.valor,
+        })));
+    }
     const setor = inteiro(corpo.setor_id) || inteiro(corpo.setor) || (dados.transacao && Number(dados.transacao.setor)) || 0;
     // Setor de estoque obrigatório quando algum item movimenta estoque (nunca grava movimento sem setor)
     const movimenta = dados.itens.some((i) => {
@@ -333,10 +316,19 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
         const [s] = await db_principal.query(`SELECT CODIGO FROM ${P()}_principal.setores WHERE CODIGO = :setor`, { type: QueryTypes.SELECT, replacements: { setor } });
         if (!s) throw new ErroValidacao([`Setor de estoque ${setor} não encontrado.`]);
     }
+    // Balanço de inventário e corretor de estoque abertos (ou balanço encerrado depois da data) nos itens que movimentam
+    if (movimenta && setor) {
+        const tipoNao = (i) => { const tipo = i.produto ? i.produto.tipo : null; return tipo !== null && tipo !== undefined && String(dados.transacao.mov_estoque || '').split('')[tipo] === 'N'; };
+        const bloqueios = await balanco.conferirItens(dados.itens.filter((i) => !tipoNao(i)).map((i) => ({
+            produto: i.produtoId, setor, rotulo: `Item ${i.numero} (produto ${i.produtoId})`,
+        })), { momento: `${dataIso(corpo.dt_saida_entrada) || hoje.data} ${hoje.hora}` });
+        if (bloqueios.length) throw new ErroValidacao(bloqueios);
+    }
 
     // Campos do cabeçalho (o model ignora o que não for coluna de cad_nf)
     const cabecalho = { ...corpo };
-    ['codigo', 'itens', 'tributos', 'contas_pagar', 'origem', 'numero_nf'].forEach((c) => delete cabecalho[c]);
+    const numeroInformado = corpo.numero_nf;
+    ['codigo', 'itens', 'tributos', 'contas_pagar', 'origem', 'numero_nf', 'composicao_despesas'].forEach((c) => delete cabecalho[c]);
     Object.assign(cabecalho, {
         filial: dados.filial, serie: dados.serie, transacao: dados.transacao.codigo, cli_for: dados.cliFor,
         codigo_cli_for: dados.codigoCliFor, data_cadastro: hoje.data, data_emissao: hoje.data,
@@ -359,7 +351,8 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
         const desc = dados.itens.reduce((s, i) => s + (i.desconto || 0), 0);
         if (!(numero(corpo.total_produtos) > 0)) cabecalho.total_produtos = arred(bruto);
         if (isNaN(numero(corpo.desc_prod))) cabecalho.desc_prod = arred(desc);
-        if (!(numero(corpo.total_nf) > 0)) cabecalho.total_nf = arred(bruto - desc);
+        // Total da nota = produtos − descontos + outras despesas (a aduaneira e o IOF já estão dentro de outras)
+        if (!(numero(corpo.total_nf) > 0)) cabecalho.total_nf = arred(bruto - desc + (dados.outrasDespesas ? dados.outrasDespesas.outras : 0));
         if (isNaN(numero(corpo.val_prod_manip))) cabecalho.val_prod_manip = arred(bruto - desc);
     }
     if (cabecalho.val_prod_manip === undefined || cabecalho.val_prod_manip === null || cabecalho.val_prod_manip === '') {
@@ -375,13 +368,28 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
     }
 
     return db_principal.transaction(async (transaction) => {
-        // Número da nota pela série, com a série travada até o fim da transação
-        const serie = await Serie.findOne({ where: { codigo: dados.serie }, transaction, lock: transaction.LOCK.UPDATE });
-        const numeroNf = (parseInt(serie.ult_nf, 10) || 0) + 1;
-        cabecalho.numero_nf = numeroNf;
+        // Número da nota pela série (NUM_AUTO, REPETIR e série de terceiros por fornecedor), com a série travada até o fim
+        // da transação: a mesma rotina do faturar pedido e da nota de saída manual (o antigo ULT_NF + 1 ignorava a série)
+        let numeracao;
+        try {
+            numeracao = await numeroDaSerie({ serie: dados.serie, informado: numeroInformado, cliFor: dados.cliFor, codigoCliFor: dados.codigoCliFor }, { transaction });
+        } catch (e) {
+            if (e instanceof ErroNumeracao && e.status !== 409) throw new ErroValidacao([e.message]);
+            throw e;
+        }
+        cabecalho.numero_nf = numeracao.numero;
 
         const nf = await Faturamento.create(cabecalho, { transaction });
-        await Serie.update({ ult_nf: numeroNf }, { where: { codigo: dados.serie }, transaction });
+
+        // Outras despesas da nota (colunas fora do model) e a composição (desp_fatur)
+        if (dados.outrasDespesas) {
+            const o = dados.outrasDespesas;
+            await db_principal.query(`UPDATE ${P()}_principal.cad_nf SET VALOR_OUTRAS_DESPESAS = :outras, DESP_ADUAN = :aduaneira, IOF = :iof WHERE CODIGO = :codigo`, {
+                type: QueryTypes.UPDATE, transaction,
+                replacements: { outras: o.outras.toFixed(2), aduaneira: o.aduaneira.toFixed(2), iof: o.iof.toFixed(2), codigo: nf.codigo },
+            });
+            await composicaoDespesa.gravarNaNota(nf.codigo, o.despesas, { transaction });
+        }
 
         if (cabecalho.vendedor_id) {
             await VendNf.create({ cod_nf: nf.codigo, vendedor: cabecalho.vendedor_id, seq: 1 }, { transaction });
@@ -389,16 +397,37 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
 
         const avisos = [];
         for (let i = 0; i < dados.itens.length; i++) {
-            const g = await gravarItem({ nf, item: dados.itens[i], indice: i, transacao: dados.transacao, setor, hoje, transaction, req, filial: dados.filial, casasQtde: dados.casasQtde, indiceCusto: dados.indice, fornecedor: dados.cliFor === 'F' ? dados.codigoCliFor : 0 });
+            const g = await gravarItem({ nf, item: dados.itens[i], indice: i, transacao: dados.transacao, setor, hoje, transaction, req, filial: dados.filial, casasQtde: dados.casasQtde, indiceCusto: dados.indice, fornecedor: dados.cliFor === 'F' ? dados.codigoCliFor : 0, despesas: dados.outrasDespesas ? dados.outrasDespesas.itens[i] : null });
             avisos.push(...g.avisos);
+        }
+
+        // Tributos da nota pela regra (ou digitados), relendo o que foi gravado: itens, mvto_tributos, IBS/CBS e os totais
+        // de cad_nf, com o TOTAL_NF do cálculo (decisões 1 e 5 da etapa 0; os impostos do corpo não são gravados)
+        // Só com os itens no corpo: no fluxo antigo (itens gravados depois por POST /prod_notas) a nota ainda está sem itens
+        let tributos = null;
+        if (dados.itens.length) {
+            try {
+                tributos = await tributacaoNota.gravarTributos(nf.codigo, { transaction });
+            } catch (e) {
+                if (!(e instanceof ErroCalculo)) throw e;
+                throw new ErroValidacao((e.detalhes && e.detalhes.length ? e.detalhes : [e.message]).map((d) => `Impostos: ${d}`));
+            }
+            avisos.push(...(tributos.avisos || []));
+        }
+        if (tributos && dados.geraFinanceiro && dados.parcelas.length) {
+            const somaParcelas = arred(dados.parcelas.reduce((s, p) => s + p.valor, 0));
+            if (Math.abs(somaParcelas - arred(tributos.total)) >= 0.01) {
+                avisos.push(`A soma das parcelas (R$ ${somaParcelas.toFixed(2).replace('.', ',')}) é diferente do total da nota calculado com os impostos (R$ ${arred(tributos.total).toFixed(2).replace('.', ',')}).`);
+            }
         }
 
         // Nota de entrada de compra: a transação configurada para bloquear marca o produto para recálculo (services/precos/bloqueio.js)
         const bloqueados = await precos.bloqueio.marcarPelaNota(dados.itens, dados.transacao, { transaction });
 
         const parcelas = dados.geraFinanceiro ? await gravarParcelas({ nf, dados, corpo, origemApp, hoje, transaction }) : [];
-        return { nf, parcelas, itensGravados: dados.itens.length, geraFinanceiro: dados.geraFinanceiro, transacao: dados.transacao, bloqueados, avisos };
+        if (tributos) nf.total_nf = tributos.total;
+        return { nf, parcelas, itensGravados: dados.itens.length, geraFinanceiro: dados.geraFinanceiro, transacao: dados.transacao, bloqueados, avisos, tributos: tributos ? tributos.totais : null };
     });
 }
 
-module.exports = { gravar, ErroValidacao };
+module.exports = { gravar, gravarParcelas, ErroValidacao, ErroPermissao, ErroNumeracao, ErroTetoGastos: tetoGastos.ErroTetoGastos };

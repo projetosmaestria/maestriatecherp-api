@@ -10,6 +10,8 @@ const eventos = require('./eventos');
  * último dia, que ainda pode receber movimento) até hoje; espera o arquivo ficar pronto, lê os registros, grava os
  * eventos (repetidos são ignorados pela chave) e processa. CONFERIDO_ATE só avança quando todas as janelas foram lidas.
  * Webhook: guarda o aviso, marca o boleto como "pagamento avisado" e antecipa a conferência daquele convênio.
+ * Banco sem movimentações nem webhook (Cresol): a API lista os títulos liquidados e baixados no período
+ * (api.listarMovimentos), de uma vez só desde CONFERIDO_ATE (no máximo 31 dias por conferência).
  */
 
 const TIPOS_MOVIMENTO = [5, 6];
@@ -51,7 +53,15 @@ async function conferir(conv) {
 	const desde = conv.conferido_ate || conv.registrar_a_partir_de || somarDias(ate, -2);
 	const r = { eventos: 0, baixados: 0, ignorados: 0, erros: 0, completo: true, desde, ate };
 	let lidoAte = null;
-	for (const [ini, fim] of janelas(desde > ate ? ate : desde, ate)) {
+	if (api.listarMovimentos) {
+		const ini = desde > ate ? ate : (desde < somarDias(ate, -31) ? somarDias(ate, -31) : desde);
+		for (const reg of await api.listarMovimentos(ini, ate)) {
+			const ev = perfil.traduzirMovimento(reg);
+			if (ev && await eventos.gravar(conv, ev, 'CONSULTA', reg)) r.eventos += 1;
+		}
+		lidoAte = ate;
+	}
+	for (const [ini, fim] of api.listarMovimentos ? [] : janelas(desde > ate ? ate : desde, ate)) {
 		let ok = true;
 		for (const tipo of TIPOS_MOVIMENTO) {
 			const registros = await lerMovimento(api, tipo, ini, fim);
@@ -81,7 +91,14 @@ async function testar(conv) {
 	const resultado = { ok: false, etapas: [] };
 	const etapa = (nome, ok, mensagem) => resultado.etapas.push({ nome, ok, mensagem });
 	try {
-		const { api } = await convenios.cliente(conv);
+		const { api, perfil } = await convenios.cliente(conv);
+		if (api.testar) {
+			for (const x of await api.testar()) etapa(x.nome, x.ok, x.mensagem);
+			resultado.ok = resultado.etapas.every((x) => x.ok);
+			await convenios.anotar(conv.id, { ULTIMO_TESTE: agoraTexto(), ULTIMA_MENSAGEM: resultado.etapas.map((x) => `${x.nome}: ${x.mensagem}`).join(' | ').slice(0, 500) });
+			return resultado;
+		}
+		if (perfil.capacidades && perfil.capacidades.webhook === false) throw new ErroCobranca(422, 'Teste de conexão indisponível para este banco.');
 		await api.token(true);
 		etapa('Autenticação', true, 'Token obtido com o client_id e o certificado.');
 		try {
@@ -115,6 +132,10 @@ async function testar(conv) {
 
 /** Cadastra (ou atualiza/reativa) o webhook de pagamento no banco com o endereço público da API. */
 async function ativarWebhook(conv, cnpj) {
+	const perfil = require('./bancos').perfil(conv.banco);
+	if (perfil.capacidades && perfil.capacidades.webhook === false) {
+		throw new ErroCobranca(422, `O ${perfil.nome} não tem aviso de pagamento: os pagamentos são conferidos de hora em hora pelo MaestriaTech.`);
+	}
 	const url = convenios.urlWebhook(conv, cnpj);
 	if (!url) throw new ErroCobranca(422, 'O endereço público da API não está configurado (API_URL_PUBLICA). Fale com o suporte da Xkey.');
 	if (!/^https:\/\//i.test(url)) throw new ErroCobranca(422, 'O banco só aceita aviso em endereço https.');

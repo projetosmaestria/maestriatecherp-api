@@ -4,7 +4,7 @@ const t = require('./tabelas');
 /*
  * Regras de tributação do Cofins, PIS/Pasep e CSLL (SAX desktop: VENDAS/RegrasCofins.pas e CadRegraCofins.pas,
  * permissão 355). Funções puras: conferência e normalização do que a tela manda, conflito com outra regra e prioridade.
- * Quem lê e grava é consulta.js / gravacao.js. O cálculo que usa as regras fica em services/impostos/regras/pis_cofins.js.
+ * Quem lê e grava é consulta.js / gravacao.js. O cálculo que usa as regras fica em services/fiscal/tributacao/regras/cofins.js.
  *
  * A regra vale para uma combinação de tipo de transação, emitente, destinatário (com as UFs), produtos (geral,
  * condicional ou específica por produtos, classificações fiscais, grupos ou padronizados), serviços (geral ou

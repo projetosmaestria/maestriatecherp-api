@@ -1,0 +1,9 @@
+{
+  "titulo": "Saúde dos projetos, burndown e portfólio",
+  "descricao": "Cada projeto agora tem uma saúde (Atrasado, Atenção, No prazo, Sem cronograma ou Concluído) com o motivo, calculada pelo prazo, pelos marcos e tarefas vencidos, pelo avanço físico das tarefas comparado ao prazo decorrido, pelas horas e pelo custo.\nO Painel do projeto ganhou os cartões Saúde, Avanço × tempo (físico e financeiro), Atrasos, Próximo marco e Desvio da linha de base, o gráfico de burndown e as horas por tarefa; o relatório em PDF e a planilha também trazem esse andamento.\nO Resumo dos projetos virou o portfólio: filtro e coluna de saúde, % físico e financeiro, próximo marco, horas do mês, tarefas e marcos vencidos e desvio da linha de base. Na tela inicial, o quadro Saúde dos projetos mostra quantos estão atrasados ou em atenção e os mais atrasados.\nOnde fica: Gerenciamento de Projetos > Consultas > Painel do projeto e Resumo dos projetos (portfólio), e a Tela inicial.\nPermissão: Financeiro > Cadastros > 1023 - Projetos (obras) > Consultar (1023.01).",
+  "modulo": 7,
+  "data_inicio": "2026-12-08",
+  "data_fim": "2027-01-07",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-painel-do-projeto/",
+  "imagens": ["1.jpg", "2.jpg", "3.jpg"]
+}

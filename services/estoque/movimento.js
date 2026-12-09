@@ -14,6 +14,7 @@ const { ErroEstoque } = require('./erro');
  * aqui. Nenhum outro arquivo grava estoque.
  *
  *   await movimentar(mov, opcoes)           grava o movimento (mvto_produtos) e aplica a quantidade no setor
+ *                                           (mov.colunas: colunas extras do INSERT; mov.colunasSeExistirem: só as que o banco tem)
  *   await movimentarVarios([mov...], opcoes)  vários movimentos, travando as linhas em ordem fixa (produto, setor)
  *   await estornar(codigoMvto, opcoes)      devolve ao setor o que o movimento aplicou e APAGA o movimento
  *   await estornarVarios([codigo...], opcoes)
@@ -36,6 +37,9 @@ const { ErroEstoque } = require('./erro');
  *                                           conferir saldo antes de gravar, na mesma transação)
  *   await saldoParaSaida({ produto, setor, fatorQtde }, opcoes)   saldo do setor na unidade do movimento (linha travada) e
  *                                           se a empresa do setor permite estoque negativo (só leitura)
+ *   await expedirSeparadoFaturamentos / devolverExpedidoItemFaturamento   quantidades expedidas das notas da expedição
+ *   await expedirItemFaturamento({ codigoMvto, setor, expedicao })   entrega da expedição: linha TIPO E e saída do setor
+ *   await estornarExpedicaoItem({ codigoMvto, setorDesktop, expedicao })   volta a aguardar: devolve e apaga a linha TIPO E
  *
  * mov = {
  *   tipo: 'F' | 'P' | 'PU' | 'A' | ...     (mvto_produtos.TIPO)
@@ -350,6 +354,14 @@ function validar(mov) {
 	return entSai;
 }
 
+// Colunas de mvto_produtos neste banco (nem todo cliente tem todas), lidas uma vez por empresa
+const cacheColunasInsertMvto = bancoEmpresa.porEmpresa(() => ({ lista: null }));
+async function colunasDoMvto(amb) {
+	const c = cacheColunasInsertMvto();
+	if (!c.lista) c.lista = new Set((await amb.q(`SHOW COLUMNS FROM ${amb.PRI}.mvto_produtos`)).map((x) => x.Field));
+	return c.lista;
+}
+
 async function gravarMvto(amb, mov, entSai, fatorQtde) {
 	const agora = agoraLocal();
 	const base = {
@@ -364,6 +376,13 @@ async function gravarMvto(amb, mov, entSai, fatorQtde) {
 	for (const [coluna, valor] of Object.entries(mov.colunas || {})) {
 		if (!/^[A-Z][A-Z0-9_]*$/.test(coluna)) throw new Error(`Coluna inválida para mvto_produtos: ${coluna}`);
 		base[coluna] = valor;
+	}
+	// Colunas que nem todo banco tem (ex.: CODIGO_DRAWBACK, ID_MOEDA): gravadas só se existirem; undefined fica de fora
+	const opcionais = Object.entries(mov.colunasSeExistirem || {}).filter(([, valor]) => valor !== undefined);
+	if (opcionais.length) {
+		for (const [coluna] of opcionais) if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(coluna)) throw new Error(`Coluna inválida para mvto_produtos: ${coluna}`);
+		const existentes = await colunasDoMvto(amb);
+		for (const [coluna, valor] of opcionais) if (existentes.has(coluna)) base[coluna] = valor;
 	}
 	const colunas = Object.keys(base);
 	return amb.inserir(`INSERT INTO ${amb.PRI}.mvto_produtos (${colunas.map((c) => '`' + c + '`').join(', ')}) VALUES (${colunas.map((c) => ':' + c).join(', ')})`, base);
@@ -723,6 +742,140 @@ async function zerarExpedicaoFaturamento({ faturamento }, opcoes = {}) {
 	await amb.exec(`UPDATE ${amb.PRI}.mvto_produtos SET QTDE_EXPEDIDA = 0 WHERE TIPO IN ('F', 'ORIGEM') AND CHAVE_MVTO = :id`, { id });
 }
 
+/*
+ * Expedições (services/vendas/expedicoes, Entregue/Aguardando do TForm_Expedicoes do desktop). Na entrega, o que estava
+ * separado passa a expedido (linhas TIPO 'F' e 'ORIGEM') e, para os itens que baixam estoque só na expedição
+ * (mvto_produtos.ENT_SAI = 'X' na nota), nasce a linha TIPO 'E' (cópia do item com QUANTIDADE = expedida) e a saída
+ * sai do setor. Voltar a "aguardando" desfaz as duas coisas. Quem chama já travou a expedição.
+ *
+ * Diferenças de propósito do desktop (Expedicoes.pas):
+ *   - a saída vai direto do setor do item (ou da transação, sem setor no item); o desktop transferia para o setor da
+ *     transação e dava saída de lá, com o mesmo saldo final;
+ *   - a quantidade aplicada no setor segue a fórmula da rotina sobre a quantidade do documento (expedida / fator), como
+ *     quantidadeDoEstorno; o desktop passava a quantidade base e, com fator ≠ 1, baixava a mais;
+ *   - lotes/séries não são movimentados (o desktop também não movimentava);
+ *   - o estorno devolve o que o log da gravação aplicou; a linha E gravada pelo desktop (sem log) é devolvida pela mesma
+ *     conta do desktop (o estorno do desktop falhava com erro de SQL depois de já ter mudado parte dos dados).
+ */
+
+/** Na entrega: o separado das notas passa a expedido (QTDE_EXPEDIDA += QTDE_SEPARADA, QTDE_SEPARADA = 0), como o desktop. */
+async function expedirSeparadoFaturamentos({ faturamentos = [] }, opcoes = {}) {
+	const amb = ambiente(opcoes);
+	const ids = [...new Set(faturamentos.map(numero).filter((n) => n > 0))];
+	if (!ids.length) return;
+	await amb.exec(`UPDATE ${amb.PRI}.mvto_produtos SET QTDE_EXPEDIDA = QTDE_EXPEDIDA + QTDE_SEPARADA, QTDE_SEPARADA = 0
+		WHERE TIPO IN ('F', 'ORIGEM') AND CHAVE_MVTO IN (:ids)`, { ids });
+}
+
+/**
+ * Ao voltar a aguardar: devolve ao separado a quantidade que a expedição expediu do item (prod_fatur_exped). O desktop
+ * sobrescrevia a quantidade separada; aqui ela é somada, sem passar do que falta expedir.
+ */
+async function devolverExpedidoItemFaturamento({ faturamento, item, quantidade }, opcoes = {}) {
+	const amb = ambiente(opcoes);
+	const id = numero(faturamento);
+	if (!(id > 0) || !(numero(item) > 0)) throw new ErroEstoque(422, 'Faturamento ou item não informado para devolver a quantidade expedida.');
+	await amb.exec(`UPDATE ${amb.PRI}.mvto_produtos SET QTDE_EXPEDIDA = GREATEST(QTDE_EXPEDIDA - :q, 0),
+			QTDE_SEPARADA = LEAST(QTDE_SEPARADA + :q, GREATEST(QUANTIDADE - GREATEST(QTDE_EXPEDIDA - :q, 0), 0))
+		WHERE TIPO IN ('F', 'ORIGEM') AND CHAVE_MVTO = :id AND ITEM = :item`, { q: numero(quantidade), id, item: numero(item) });
+}
+
+// Colunas copiadas do item da nota para a linha TIPO 'E' (as do INSERT do desktop, Expedicoes.pas)
+const COLUNAS_COPIA_EXPEDICAO = [
+	'ENT_SAI', 'MOV_SALDO', 'PRODUTO', 'GRADE', 'COMPLEMENTO', 'UNIDADE', 'ITEM_UNID', 'FATOR_VAL', 'FATOR_QTDE', 'VALOR_UNITARIO', 'VALOR_DESCONTO', 'TOTAL',
+	'CUSTO_ADIC', 'TEC', 'CFOP', 'REGRA_IPI', 'CST_IPI', 'TIPO_TRIBUT_IPI', 'ALIQ_VAL_IPI', 'FRETE_IPI', 'JUST_IPI', 'REGRA_ICMS', 'CST', 'IND_ALIQ_ECF', 'ALIQ_ICMS',
+	'REC_ICMS', 'INCI_ICMS', 'DIFER', 'INCI_ICMS_SUB', 'JUST_ICMS', 'ALIQ_SUBST', 'INCID_SUBST', 'MARG_SUBST', 'APLIC_MVA', 'ALIQ_SUBTR', 'INCID_SUBTR', 'JUST_SUBST',
+	'PAUTA_SUBST', 'JUST_INCLUSAO_DIG', 'REGRA_COFINS', 'CST_COFINS', 'ALIQ_COFINS', 'UNIT_COFINS', 'ALIQ_COFINS_ST', 'UNIT_COFINS_ST', 'CST_PIS', 'ALIQ_PIS', 'UNIT_PIS',
+	'ALIQ_PIS_ST', 'UNIT_PIS_ST', 'DESP_ADUAN', 'IOF', 'OUTRAS_DESP', 'FRETE', 'SEGURO', 'DATA_MVTO', 'PRECO_TABELA', 'TABELA', 'COD_TABELA', 'CUSTO_MEDIO', 'ULT_CUSTO',
+	'COMP_MARGEM', 'LBV', 'CANCELADA', 'SETOR', 'VEIO_PED', 'HORA_MVTO', 'STATUS', 'INCIDENCIA_PIS', 'INCIDENCIA_COFINS', 'INCIDENCIA_IPI_PIS', 'INCIDENCIA_IPI_COFINS',
+	'INCIDENCIA_II_PIS', 'INCIDENCIA_II_COFINS', 'INCIDENCIA_OUTRAS_PIS', 'INCIDENCIA_OUTRAS_COFINS',
+];
+const cacheColunasMvto = new Map();
+async function colunasCopiaExpedicao(amb) {
+	if (!cacheColunasMvto.has(amb.prefixo)) {
+		const existentes = new Set((await amb.q(`SELECT COLUMN_NAME AS c FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = :banco AND TABLE_NAME = 'mvto_produtos'`,
+			{ banco: amb.PRI })).map((l) => l.c));
+		cacheColunasMvto.set(amb.prefixo, COLUNAS_COPIA_EXPEDICAO.filter((c) => existentes.has(c)));
+	}
+	return cacheColunasMvto.get(amb.prefixo);
+}
+
+/**
+ * Entrega da expedição, item que baixa estoque na expedição (TIPO 'F', ENT_SAI 'X'): grava a linha TIPO 'E' (cópia do
+ * item, QUANTIDADE = expedida, ENT_SAI 'X' como o desktop) e dá a saída no `setor`. Item sem quantidade expedida não gera
+ * nada (devolve null). opcoes.liberarNegativo / filial valem como em movimentar().
+ * Devolve { codigo, setor, diferenca, saldoAntes, saldoDepois }.
+ */
+async function expedirItemFaturamento({ codigoMvto, setor, expedicao = 0 }, opcoes = {}) {
+	const amb = ambiente(opcoes);
+	await exigirLog(amb);
+	const [m] = await amb.q(`SELECT CODIGO, CHAVE_MVTO, ITEM, ENT_SAI, PRODUTO, QTDE_EXPEDIDA, FATOR_QTDE FROM ${amb.PRI}.mvto_produtos
+		WHERE CODIGO = :c AND TIPO = 'F' FOR UPDATE`, { c: numero(codigoMvto) });
+	if (!m) throw new ErroEstoque(422, `Item ${codigoMvto} do faturamento não encontrado para expedir.`);
+	const base = numero(m.QTDE_EXPEDIDA);
+	if (!(base > 0)) return null;
+	const produto = numero(m.PRODUTO);
+	const s = numero(setor);
+	if (!(s > 0)) {
+		throw new ErroEstoque(422, `O item ${m.ITEM} da nota (código ${m.CHAVE_MVTO}) não tem setor de estoque, nem a transação da nota: informe o setor na transação para expedir.`,
+			[{ produto, setor: 0, motivo: 'sem setor' }]);
+	}
+	const colunas = await colunasCopiaExpedicao(amb);
+	const lista = colunas.map((c) => '`' + c + '`').join(', ');
+	const codigo = await amb.inserir(`INSERT INTO ${amb.PRI}.mvto_produtos (CHAVE_MVTO, ITEM, TIPO, QUANTIDADE, QTDE_SEPARADA, QTDE_EXPEDIDA, ${lista})
+		SELECT CHAVE_MVTO, ITEM, 'E', QTDE_EXPEDIDA, 0, 0, ${lista} FROM ${amb.PRI}.mvto_produtos WHERE CODIGO = :c`, { c: m.CODIGO });
+	const fm = numero(m.FATOR_QTDE) || 1;
+	const linha = await travarLinha(amb, produto, s);
+	const qSetor = quantidadeNoSetor({ quantidade: base / fm, fatorMovimento: fm, entSai: 'S', linha: linha.calc });
+	const diferenca = -qSetor;
+	await conferirNegativo(amb, opcoes, { produto, setor: s, linha, diferenca, filial: opcoes.filial });
+	const antes = linha.estoque;
+	await aplicarNoSetor(amb, linha, diferenca);
+	agendarAviso(amb, produto, s, linha.codigo);
+	await registrarLog(amb, opcoes, {
+		operacao: 'GRAVAR', documento: { tipo: 'EXPEDICAO', chave: expedicao, item: numero(m.ITEM) }, mvto: codigo, tipo: 'E', entSai: 'S', produto, setor: s,
+		quantidade: base / fm, fator: fm, qtdSetor: diferenca, antes, depois: linha.estoque, observacao: `nota ${m.CHAVE_MVTO} item ${m.ITEM}`,
+	});
+	return { codigo, setor: s, diferenca, saldoAntes: antes, saldoDepois: linha.estoque };
+}
+
+/**
+ * Volta a aguardar: devolve ao setor a saída da linha TIPO 'E' e apaga a linha. Gravada pela rotina: o setor e a
+ * quantidade do log; gravada pelo desktop (sem log): `setorDesktop` (o setor que o desktop baixou: o do item, ou o da
+ * transação) e a conta do desktop. Devolve { codigo, setor, diferenca, regra } ou null se a linha não existe.
+ */
+async function estornarExpedicaoItem({ codigoMvto, setorDesktop = 0, expedicao = 0 }, opcoes = {}) {
+	const amb = ambiente(opcoes);
+	await exigirLog(amb);
+	const [m] = await amb.q(`SELECT CODIGO, CHAVE_MVTO, ITEM, PRODUTO, QUANTIDADE, FATOR_QTDE FROM ${amb.PRI}.mvto_produtos WHERE CODIGO = :c AND TIPO = 'E' FOR UPDATE`,
+		{ c: numero(codigoMvto) });
+	if (!m) return null;
+	const produto = numero(m.PRODUTO);
+	const fm = numero(m.FATOR_QTDE) || 1;
+	const [log] = await amb.q(`SELECT SETOR, QUANTIDADE_SETOR FROM ${amb.XLOG}.log_estoque WHERE MVTO_CODIGO = :c AND OPERACAO = 'GRAVAR' AND DOC_TIPO = 'EXPEDICAO' ORDER BY ID DESC LIMIT 1`, { c: m.CODIGO });
+	let setor = log ? numero(log.SETOR) : numero(setorDesktop);
+	let linha = null;
+	let diferenca = 0;
+	let antes = 0;
+	if (setor > 0 && produto > 0) {
+		linha = await travarLinha(amb, produto, setor);
+		diferenca = log ? -numero(log.QUANTIDADE_SETOR) : quantidadeNoSetor({ quantidade: numero(m.QUANTIDADE), fatorMovimento: fm, entSai: 'S', linha: linha.calc });
+		antes = linha.estoque;
+		await aplicarNoSetor(amb, linha, diferenca);
+		agendarAviso(amb, produto, setor, linha.codigo);
+	} else {
+		setor = 0;
+	}
+	await amb.exec(`DELETE FROM ${amb.PRI}.mvto_produtos WHERE CODIGO = :c`, { c: m.CODIGO });
+	const regra = log ? 'log' : (setor ? 'desktop' : 'sem_setor');
+	await registrarLog(amb, opcoes, {
+		operacao: 'ESTORNAR', documento: { tipo: 'EXPEDICAO', chave: expedicao, item: numero(m.ITEM) }, mvto: m.CODIGO, tipo: 'E', entSai: 'S', produto, setor,
+		quantidade: numero(m.QUANTIDADE) / fm, fator: fm, qtdSetor: diferenca, antes, depois: linha ? linha.estoque : 0,
+		observacao: `nota ${m.CHAVE_MVTO} item ${m.ITEM}; regra ${regra}`,
+	});
+	return { codigo: m.CODIGO, setor, diferenca, regra };
+}
+
 /**
  * Gerenciador de faturamentos > Alterar custo: grava o custo (unidade base) do item do faturamento (TIPO F), como o
  * desktop. Não mexe em quantidade nem em saldo.
@@ -780,6 +933,6 @@ function responderErro(res, erro) {
 
 module.exports = {
 	movimentar, movimentarVarios, estornar, estornarVarios, definirSaldo, converterUnidade, criarLinhasSetores,
-	gravarSeparacaoFaturamento, zerarExpedicaoFaturamento, alterarCustoItemFaturamento, alterarDataFaturamento, atualizarFiscalItemFaturamento,
+	gravarSeparacaoFaturamento, zerarExpedicaoFaturamento, expedirSeparadoFaturamentos, devolverExpedidoItemFaturamento, expedirItemFaturamento, estornarExpedicaoItem, alterarCustoItemFaturamento, alterarDataFaturamento, atualizarFiscalItemFaturamento,
 	reservarLotesMovint, apagarLotesMovint, apagarReservaLotesOrca, reservarLotesOrca, lotesPedidoCompra, separarLotesCompra, concluirLotesMontagem, estornarLotesMontagem, apagarLotesMontagem, travarLinhas, saldoParaSaida, gravarLotesEmpenho, quantidadeNoSetor, quantidadeLoteNoSetor, quantidadeDoEstorno, diferencaSetorPpcpLegado, ErroEstoque, responderErro, ESTORNO_FATURAMENTO,
 };

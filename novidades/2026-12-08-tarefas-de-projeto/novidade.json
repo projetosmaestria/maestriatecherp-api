@@ -1,0 +1,9 @@
+{
+  "titulo": "Tarefas de projeto no SAX Web",
+  "descricao": "O módulo de Projetos ganhou tarefas: divida cada projeto em tarefas e subtarefas (até 3 níveis) e marcos, com responsável, auxiliares (com as horas reservadas de cada um) e interessados, prazos, prioridade e situação (a fazer, em andamento, impedida, em revisão, concluída ou cancelada). Ligue as tarefas que dependem umas das outras: quando a anterior termina, o responsável recebe o aviso no sino de que a tarefa está liberada. A tarefa com subtarefas calcula sozinha o prazo, as horas e o % concluído.\nEm \"Minhas tarefas\" cada um vê o que tem para fazer, de todos os projetos, com as atrasadas em destaque. A prévia ao lado da lista e o \"Mais ações\" mudam a situação sem abrir a tarefa.\nOnde fica: Gerenciamento de Projetos > Tarefas > Minhas tarefas e Tarefas dos projetos.\nPermissão: Gerenciamento de Projeto > Cadastro > 1045 - Tarefas de projeto.",
+  "modulo": 7,
+  "data_inicio": "2026-12-08",
+  "data_fim": "2027-01-07",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-tarefas-de-projeto/",
+  "imagens": ["1.jpg", "2.jpg", "3.jpg"]
+}

@@ -10,6 +10,9 @@ jest.mock('../../databases/sq_principal', () => ({
 	query: jest.fn(async (sql) => {
 		if (/unid_prod/.test(sql)) return [{ CODIGO: 11, PRODUTO: 50, ITEM: 1, SIGLA: 'UN', DESCRICAO: 'UNIDADE', FATOR_QTDE: '1', FATOR_VAL: '1', PADR_ENT: 'S', PADR_SAI: 'S', FRACIONAVEL: 'S' }];
 		if (/CONTR_LOTE_SERIE FROM/.test(sql)) return [{ CONTR_LOTE_SERIE: 'L' }];
+		if (/balancos|corretor_estoque/.test(sql)) return [];
+		if (/FROM \S*series[\s\S]*FOR UPDATE/.test(sql)) return [{ CODIGO: 1, NOME: 'NF', NUM_AUTO: '0', ULT_NF: 10, REPETIR: 'NAO', ORIGEM: 'P' }];
+		if (/cad_nf WHERE SERIE/.test(sql)) return [];
 		return [{ CODIGO: 1 }];
 	}),
 	transaction: jest.fn(async (fn) => fn({ LOCK: { UPDATE: 'UPDATE' } })),
@@ -22,7 +25,10 @@ jest.mock('../../models/compra/fornecedor', () => ({ findOne: jest.fn(async () =
 jest.mock('../../models/geral/cliente', () => ({ findOne: jest.fn() }));
 jest.mock('../../models/vendas/colaborador', () => ({ findOne: jest.fn() }));
 jest.mock('../../models/compra/produto', () => ({ findAll: jest.fn(async () => [{ codigo: 50, descricao: 'TINTA', tipo: 0, mov_saldo: 'N', custo_medio: 1, ult_custo: 1, indexado: 'N', contr_lote_serie: 'S' }]) }));
-jest.mock('../../models/financeiro/mvto_tributo', () => ({ create: jest.fn() }));
+jest.mock('../../services/fiscal/tributacao/nota', () => ({
+	...jest.requireActual('../../services/fiscal/tributacao/nota'),
+	gravarTributos: jest.fn(async () => ({ total: 0, totais: {}, avisos: [] })),
+}));
 jest.mock('../../models/financeiro/vend_nf', () => ({ create: jest.fn() }));
 jest.mock('../../services/precos', () => ({ bloqueio: { transacaoConfere: () => false, conferir: jest.fn(async () => []), marcarPelaNota: jest.fn(async () => []) } }));
 jest.mock('../../services/estoque/movimento', () => ({ movimentar: jest.fn(async () => ({ codigo: 1 })) }));

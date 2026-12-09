@@ -3,6 +3,10 @@
 Etapa 1 (30/11/2026): Sicoob pela API Cobrança Bancária v3, piloto na Ingá Empreendimentos. Especificação oficial em
 `docs/manuais/bancos/sicoob/cobranca_bancaria_v3.md`.
 
+Etapa 2 (30/11/2026): remessa e retorno CNAB 240 do Sicoob e da Caixa (SIGCB) pelo mesmo motor. Layouts em
+`docs/manuais/bancos/sicoob/cnab240_cobranca.md` (planilha oficial do Sicoob) e `docs/manuais/bancos/caixa/cnab240_sigcb_cobranca.md`
+(manual da Caixa de abril/2017).
+
 ## Decisões aprovadas (30/11/2026)
 
 1. **Motor próprio** (não TecnoSpeed), único para todos os bancos: núcleo + perfil de cada banco + canais (API agora; CNAB 240/400 na etapa 2).
@@ -35,6 +39,66 @@ Etapa 1 (30/11/2026): Sicoob pela API Cobrança Bancária v3, piloto na Ingá Em
 
 **Baixa manual de boleto do SAX Web** (Baixa de recebimentos na web ou no desktop): liberada; a varredura manda baixar no banco. Os boletos registrados pelo desktop continuam com o bloqueio de antes.
 
+## Etapa 2: remessa e retorno CNAB 240 (decisões aprovadas em 30/11/2026)
+
+1. **Canal por convênio**: API (Sicoob) ou CNAB 240 (Sicoob e Caixa). No CNAB o SAX Web gera o nosso número e não há Pix.
+2. **Boleto nasce na fila** com nosso número e linha digitável (código de barras calculado pelo perfil do banco), para imprimir ou enviar antes da remessa (`registro.prepararLocal`).
+3. **Situação "Enviado"** (em remessa) até o retorno confirmar a entrada (ocorrência 02); vale como registrado para alterações e baixas.
+4. **Remessa gerada pelo usuário** (`remessa.js`): junta a fila do convênio (entrada, vencimento, valor, baixa), número = `tip_rece.SEQ_REMESSA` (o mesmo do desktop) com trava, nome `cbDDMMnn.rem`, título "em remessa" (`EM_REMESSA`/`NOME_REMESSA`); baixar o arquivo marca a remessa como baixada; descartar devolve os comandos à fila (recusado se o banco já devolveu ocorrências dela).
+5. **Retorno importado** (`retorno.js`): banco pelo header, convênio pelo beneficiário (ou o tipo escolhido), arquivo com hash único, ocorrências pelo perfil do banco gravadas como eventos com chave única e aplicadas pelo processador de eventos: 02 confirma, 03/26/30 rejeitam com motivos, liquidação baixa pelo serviço único, 09 segue `tip_rece.ACAO_RETORNO_OCORRENCIA_09` (NADA/BAIXA/PERDIDO/CARTORIO, como o desktop — vale também para a API), protesto marca cartório, 28 tarifa.
+6. **Layouts com opções** onde o ACBr do desktop diverge do manual (versão do layout, convênio no header, códigos de instrução, brancos × zeros): padrão = manual; confirmar com os arquivos reais da Ingá ("teste dourado").
+7. Permissões: gerar/baixar/descartar remessa = 113.03; importar retorno = 145.01 (já existia no desktop).
+
+Testes: `npx jest test/financeiro/cobranca_cnab240_sicoob` (26) e `cobranca_cnab240_caixa` (22); demo `node demo/testar_cobranca_cnab.js [caixa|sicoob]` com o retorno simulado de `demo/retorno_simulado/<banco>.js` (21 conferências por banco).
+
+**Pendente (antes de produção):** teste dourado com 1 remessa e 1 retorno reais de cada banco da Ingá (arquivos pedidos ao cliente).
+
+## Etapa 3: Cresol pela API (decisões aprovadas em 02/12/2026)
+
+Perfil `bancos/cresol.js` (manual em `docs/manuais/bancos/cresol/api_cobranca.md`), piloto estefani (tipos 5, 8 e 36).
+
+1. **Canal API**, como o desktop (CNAB 240 da Cresol só se algum cliente pedir).
+2. **Usuário e senha do cooperado** por tipo de recebimento, cifrados no convênio (`USUARIO_API_CIFRADO`/`SENHA_API_CIFRADA`); ao ligar a cobrança sem informar, a API copia os do desktop (`tip_rece.USUARIO_CRESOL`/`SENHA_CRESOL`). A identificação do aplicativo fica no `.env` (`COBRANCA_CRESOL_APP_ID`/`COBRANCA_CRESOL_APP_SECRET`). Cada perfil diz como autentica em `capacidades.credenciais` (`certificado` | `usuario_senha`).
+3. **Nosso número pelo SAX Web** no formato do desktop (`09` + 11 dígitos + DV, inclusive "P"), continuando `PROX_NOSSO_NUM`.
+4. **Id da Cresol** em `cobranca_titulo.ID_BANCO` e nos campos do desktop (`ct_receb.CRESOL_ID` e `BOLETO_API_ID`); alterar, baixar e consultar usam o id.
+5. **Sem aviso do banco**: a conferência (de hora em hora, e "Conferir agora") lista os títulos `LIQUIDADO` e `BAIXADO_*` processados desde `CONFERIDO_ATE` (`api.listarMovimentos`, origem `CONSULTA`); liquidação com crédito, juros/desconto pela diferença e tarifa (ocorrências "D").
+6. **Alterar valor**: a API só altera o vencimento; mudar o valor baixa o boleto no banco e registra um novo (`registro.substituir`, aviso no sino para mandar o boleto novo ao cliente).
+7. **Boletos registrados pelo desktop** (mesmo tipo, `NUM_BLOQUETO` no formato da Cresol) são baixados pela conferência.
+8. **Sem Pix** (forçado "N") e sem webhook ("Ativar aviso de pagamento" responde 422).
+9. Juros como `VALOR_FIXO` por dia e multa percentual, a confirmar na homologação.
+10. Simulador `demo/cresol_simulado.js` (3092) e homologação real quando a Cresol der acesso.
+11. Piloto estefani começando pelo tipo 36; com a cobrança pelo SAX Web ligada, o desktop deixa de registrar o tipo (trava genérica da etapa 1).
+12. Permissões de sempre (113.01, 113.03, 113.05, 102.34).
+
+Script: `scripts_banco/script_cobranca_cresol.sql` (colunas `ID_BANCO`, `USUARIO_API_CIFRADO`, `SENHA_API_CIFRADA`). Testes: `npx jest test/financeiro/cobranca_cresol` (20); demo `node demo/dados/cobranca_cresol.js` + `node demo/testar_cobranca_cresol.js` (18 conferências).
+
+**Pendente (antes do piloto):** documentação oficial e usuário de homologação da Cresol; conferir os pontos de `api_cobranca.md`.
+
+## Etapa 4: Itaú e Inter pela API (decisões aprovadas em 05/12/2026)
+
+Perfis `bancos/itau.js` e `bancos/inter.js` (manuais em `docs/manuais/bancos/itau/api_cobranca.md` e `docs/manuais/bancos/inter/api_cobranca.md`, este com a especificação oficial do Inter). Levantamento no desktop: `../newsax/Forms And Units/_Shared/u_dm_boleto.pas` (Itaú linhas 4043–4057, Inter 4124–4135). A base de testes não tem nenhum tipo do Itaú ou do Inter com a API ligada: o piloto vem de cliente.
+
+1. **Mesmo motor e mesma tela**; ao ligar a cobrança pelo SAX Web, o desktop deixa de registrar o tipo (trava genérica da etapa 1, vale para qualquer banco).
+2. **Credenciais (a)**: ao ligar sem informar, a API copia do desktop o client_id, o client_secret, o certificado (`.crt` + `.key`, só quando o campo guarda o conteúdo PEM e não o caminho do arquivo) e, no Itaú, a chave Pix (`tip_rece.CLIENT_ID_ITAU`/`CLIENT_SECRET_ITAU`/`CERTIFICADO_CRT_ITAU`/`CERTIFICADO_KEY_ITAU`/`CHAVE_PIX_ITAU` e os `_INTER`), que passam a ficar cifrados no convênio. Novo tipo de credencial `cliente_secreto` em `capacidades.credenciais`.
+3. **Certificado `.crt` + `.key`** (`certificado_pem.js`): aceita PEM, PEM em base64 ou DER; confere se a chave é a do certificado, lê titular, CNPJ e validade; aviso no sino 30 dias antes de vencer (uma vez por dia por convênio, na conferência de hora em hora; vale para todos os bancos).
+4. **Banco**: `scripts_banco/script_cobranca_itau_inter.sql` (`cobranca_convenio.CLIENT_SECRET_CIFRADO`, `CERTIFICADO_CHAVE_CIFRADA` e `CHAVE_PIX`); o id do boleto no banco reaproveita `cobranca_titulo.ID_BANCO`.
+5. **Homologação × produção** por convênio.
+6. **Pix no boleto** ligado por padrão. Itaú: com Pix, registro pela API de boleto com QR Code e a chave Pix do convênio (obrigatória com o Pix ligado). Inter: a chave Pix é a da conta no banco; Pix desligado envia `formasRecebimento: ["BOLETO"]`.
+7. **Itaú — nosso número** pelo SAX Web (8 dígitos + DAC módulo 10, carteira do tipo, padrão 109), continuando `PROX_NOSSO_NUM`; gravado como `NNNNNNNN-D`. Código do beneficiário = agência (4) + conta (7) + dígito (1), sugerido pela conta movimento.
+8. **Itaú — funções**: registrar, alterar vencimento, alterar valor e baixar; "boleto já existe" recupera o boleto pela consulta (mesmo valor).
+9. **Itaú — pagamento (a)**: conferência de hora em hora pela francesinha (liquidações, liquidações por Pix e baixas de cada dia desde `CONFERIDO_ATE`), tarifa pelo líquido lançado. O aviso de pagamento do Itaú fica para quando houver credencial de piloto para conferir.
+10. **"Registrar ao faturar"** do desktop substituído pelo registro automático do motor (qualquer origem, até 5 min).
+11. **Inter — registro em duas fases**: o `POST /cobrancas` devolve o código da solicitação; o adaptador consulta 3 vezes em 1,5 s e, se o boleto ainda não saiu, o motor grava o código (`ID_BANCO`) e deixa o comando na fila com "Enviado ao Inter; aguardando o banco gerar o boleto." — a rodada seguinte consulta pelo código (não reenvia) e completa nosso número, linha digitável e Pix. `FALHA_EMISSAO` vira rejeição com o motivo do banco.
+12. **Inter — funções**: registrar, alterar vencimento e valor (`PATCH /cobrancas/{id}`, que a API v3 permite), cancelar (baixa) e 2ª via do banco em PDF. Corrige o desktop, que não manda alteração ao Inter.
+13. **Inter — pagamento**: aviso de pagamento (webhook, um por conta) mais a conferência de hora em hora (recebidos, marcados como recebidos, cancelados e expirados).
+14. **Inter — conta corrente** (`x-conta-corrente`) em toda chamada; o Inter não pede código do beneficiário (o campo some da tela).
+15. Fora desta etapa: CNAB do Itaú, Santander, Banco do Brasil e os demais bancos.
+16. **Cresol — 2ª via do banco**: a Cresol (e o Itaú) não emite PDF pela API; a API responde 422 com a orientação e o item "2ª via do banco (PDF)" fica desabilitado com a explicação (`pdf_banco` na situação do boleto), indicando a 2ª via normal do boleto, que tem a mesma linha digitável.
+
+Permissões de sempre (113.01, 113.03, 113.04, 113.05 e 102.34), sem código novo. Testes: `npx jest test/financeiro/cobranca_itau test/financeiro/cobranca_inter test/financeiro/cobranca_aviso_certificado`; simuladores `demo/itau_simulado.js` (3088) e `demo/inter_simulado.js` (3089) no `subir.sh`; dados do demo `node demo/dados/cobranca_itau_inter.js` (tipos "Boleto Itaú", com as credenciais copiadas do desktop, e "Boleto Inter", com as credenciais enviadas pela tela).
+
+**A confirmar na homologação (com o piloto):** formato do `NUM_BLOQUETO` que o desktop grava para os dois bancos; se a francesinha do bolecode repete as liquidações da comum; o cálculo da tarifa do Itaú; se `filtrarDataPor=PAGAMENTO` do Inter traz cancelados e expirados; o aviso de pagamento do Itaú.
+
 ## Permissões
 
 Desktop: Recebimentos > Cobrança > **113 - Bloquetos e arquivos de remessa para cobrança**: 113.01 Acessar, **113.03 Registrar no banco**, **113.04 Alterar e prorrogar no banco**, **113.05 Configurar o convênio** (novas, também no `PERMISSOES.xml`). Baixa só do boleto: **102.34** (já existia). Consultar a configuração: 101.01.
@@ -56,4 +120,4 @@ Desktop: Recebimentos > Cobrança > **113 - Bloquetos e arquivos de remessa para
 
 - Com "banco gera o nosso número", um tempo esgotado no registro pode, em tese, deixar um boleto no banco sem o número no SAX (a nova tentativa não tem como consultar sem o nosso número). Na Ingá o SAX Web gera o número.
 - O registro automático roda pela varredura (até 5 min depois do lançamento), não no mesmo instante.
-- CNAB 240/400, outros bancos e a remessa de pagamentos na estrutura comum: etapas 2 a 4.
+- CNAB 240/400 de outros bancos (inclusive o Itaú), Santander, Banco do Brasil e a remessa de pagamentos na estrutura comum: etapas seguintes.

@@ -95,7 +95,13 @@ async function exemplos(tipo) {
 	const saida = {};
 	for (const v of Object.values(vars)) {
 		if (v.tipo === 'imagem' || v.tipo === 'pagina') continue;
-		const escopo = v.lista ? { [catalogo.LISTAS[v.lista].escopo]: (dados[v.lista] || [])[0] || {} } : {};
+		let escopo = {};
+		if (v.lista) {
+			const l = catalogo.LISTAS[v.lista];
+			// Lista filha (itens do check-list): a primeira linha da primeira linha do pai
+			const pai = l.pai ? { [catalogo.LISTAS[l.pai].escopo]: catalogo.linhasDaLista(l.pai, dados)[0] || {} } : {};
+			escopo = { [l.escopo]: catalogo.linhasDaLista(v.lista, dados, pai)[0] || {} };
+		}
 		const [grupo, campo] = v.fonte.split('.');
 		const base = escopo[grupo] || dados[grupo] || {};
 		saida[v.chave] = formatar(base[campo], v.tipo);
@@ -207,13 +213,13 @@ module.exports.desktopConverter = async function (req, res) {
 
 /** Dados do registro, o tipo do documento e a permissão de imprimir que vale para ele. */
 async function dadosDoRegistro(req, registro) {
-	const { dados, registro: r } = await venda.carregar(req, registro);
+	const { dados, registro: r, completar } = await venda.carregar(req, registro);
 	const tipo = venda.tipoDoRegistro(r);
 	if (!tipo) throw new venda.ErroProvedor(422, `${r.entidade || 'Este registro'} ainda não tem modelo de documento no MaestriaTech (só orçamentos, pedidos, contratos, ordens de serviço e devoluções de venda).`);
 	const finalizado = ['AI', 'AP', 'FP', 'FI', 'BM'].includes(r.situacao) || (r.situacao === 'CA' && !!r.data_pedido);
 	// Fase de pedido (aprovado em diante): 019.08, como o desktop ('P'); OS, contrato e devolução seguem a fase do registro
 	const pedido = tipo === 'pedido_venda' || (['contrato_venda', 'ordem_servico', 'devolucao_venda'].includes(tipo) && finalizado);
-	return { dados, registro: r, tipo, impressao: pedido ? { codigo: '019.08', caminho: CAMINHO_019 } : { codigo: '017.09', caminho: CAMINHO_017 } };
+	return { dados, registro: r, tipo, completar, impressao: pedido ? { codigo: '019.08', caminho: CAMINHO_019 } : { codigo: '017.09', caminho: CAMINHO_017 } };
 }
 
 const titulo = (tipo, r) => `${catalogo.TIPOS[tipo].nome} ${r ? r.codigo : ''}`.trim();
@@ -230,12 +236,14 @@ module.exports.previa = async function (req, res) {
 		if (!catalogo.TIPOS[tipo]) return res.status(422).json({ message: 'Escolha o tipo de documento.', erros: ['Escolha o tipo de documento.'] });
 		let dados;
 		let r = null;
+		let completar = null;
 		if (b.registro) {
 			const lido = await dadosDoRegistro(req, b.registro);
 			if (lido.tipo !== tipo) return res.status(422).json({ message: `O registro ${lido.registro.codigo} é um ${catalogo.TIPOS[lido.tipo].nome.toLowerCase()}: escolha um ${catalogo.TIPOS[tipo].nome.toLowerCase()}.` });
-			({ dados, registro: r } = lido);
+			({ dados, registro: r, completar } = lido);
 		} else dados = await venda.ficticio(tipo, req, b.filial);
 		const modelo = { conteudo: html.limpar(b.conteudo || ''), cabecalho: html.limpar(b.cabecalho || ''), rodape: html.limpar(b.rodape || ''), pagina: b.pagina };
+		if (completar) await completar([modelo.conteudo, modelo.cabecalho, modelo.rodape].join(' '));
 		const problemas = ['corpo', 'cabecalho', 'rodape'].flatMap((area) => motor.validar(modelo[area === 'corpo' ? 'conteudo' : area], tipo, { area }));
 		const montado = motor.montar(modelo, tipo, dados, `Prévia - ${titulo(tipo, r)}`);
 		res.json({ html: montado.html, orientacao: montado.orientacao, titulo: `Prévia - ${titulo(tipo, r)}`, avisos: problemas, ficticio: !r });
@@ -251,7 +259,7 @@ module.exports.disponiveis = async function (req, res) {
 		let tipo = String(req.query.tipo || '');
 		let filial = Number(req.query.filial) || 0;
 		if (req.query.registro) {
-			const { registro: r } = await venda.carregar(req, req.query.registro);
+			const { registro: r } = await venda.carregar(req, req.query.registro, { extras: false });
 			tipo = venda.tipoDoRegistro(r);
 			filial = r.filial;
 			if (!tipo) return res.json({ tipo: null, data: [], message: `${r.entidade || 'Este registro'} ainda não tem modelo de documento no MaestriaTech.` });
@@ -271,11 +279,12 @@ module.exports.render = async function (req, res) {
 	try {
 		const b = { ...(req.query || {}), ...(req.body || {}) };
 		if (!b.registro) return res.status(422).json({ message: 'Informe o registro (código do orçamento, pedido, contrato, ordem de serviço ou devolução).', erros: ['Informe o registro.'] });
-		const { dados, registro: r, tipo, impressao } = await dadosDoRegistro(req, b.registro);
+		const { dados, registro: r, tipo, impressao, completar } = await dadosDoRegistro(req, b.registro);
 		if (!(await helper.verificarPermissao(impressao.codigo, req.userId))) {
 			return res.status(403).json({ message: `Você não tem permissão para imprimir ${catalogo.TIPOS[tipo].nome.toLowerCase()}s.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${INICIO_CAMINHO} &gt; ${impressao.caminho}</small>`, permissao: impressao.codigo });
 		}
 		const modelo = await modelos.escolher(req, tipo, r.filial, b.modelo);
+		if (completar) await completar([modelo.conteudo, modelo.cabecalho, modelo.rodape].join(' '));
 		const montado = motor.montar(modelo, tipo, dados, titulo(tipo, r));
 		res.json({
 			html: montado.html, orientacao: montado.orientacao, titulo: titulo(tipo, r), tipo,

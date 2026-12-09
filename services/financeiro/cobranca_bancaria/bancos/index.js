@@ -7,6 +7,10 @@ const { ErroCobranca } = require('../comum');
  * cadastrarWebhook/consultarWebhooks... Banco novo = um arquivo aqui, sem mexer no núcleo.
  */
 const PERFIS = {
+	'077': require('./inter'),
+	104: require('./caixa'),
+	133: require('./cresol'),
+	341: require('./itau'),
 	756: require('./sicoob'),
 };
 
@@ -16,6 +20,6 @@ function perfil(codigo) {
 	return p;
 }
 
-const disponiveis = () => Object.values(PERFIS).map((p) => ({ codigo: p.codigo, nome: p.nome, capacidades: p.capacidades }));
+const disponiveis = () => Object.values(PERFIS).map((p) => ({ codigo: p.codigo, nome: p.nome, capacidades: p.capacidades, rotulo_numero_cliente: p.rotuloNumeroCliente || '' }));
 
 module.exports = { perfil, disponiveis };

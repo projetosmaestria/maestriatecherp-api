@@ -8,7 +8,7 @@ const t = require('./tabelas');
 
 const PUB = () => bancoEmpresa.banco('publico');
 const PRIORIDADE = "(CASE r.APLIC_PROD WHEN 'E' THEN 1 WHEN 'C' THEN 2 WHEN 'G' THEN 3 ELSE 4 END)";
-// Ordem do cálculo (RegraCofins / services/impostos/regras/pis_cofins.js): transação, produtos, serviços, listas e
+// Ordem do cálculo (RegraCofins / services/fiscal/tributacao/regras/cofins.js): transação, produtos, serviços, listas e
 // depois as condições mais restritivas ("*" é o primeiro valor de cada ENUM, então DESC põe o indiferente por último)
 const ORDEM_DESKTOP = `(CASE r.APLIC_TRANS WHEN 'E' THEN 1 WHEN 'G' THEN 2 ELSE 3 END), ${PRIORIDADE},
 	(CASE r.APLIC_SERV WHEN 'E' THEN 1 WHEN 'G' THEN 2 ELSE 3 END), (CASE r.SUBAPLIC_PROD WHEN 'P' THEN 1 WHEN 'C' THEN 2 WHEN 'G' THEN 3 ELSE 4 END),

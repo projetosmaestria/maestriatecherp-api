@@ -29,6 +29,7 @@ jest.mock('../../utils/filiais_usuario', () => ({
 	liberada: jest.fn(async (req, f) => Number(f) !== 9),
 	condicao: jest.fn(async () => ' AND FILIAL IN (1,2)'),
 }));
+jest.mock('../../services/compras/setor', () => ({ getEstoqueReal: jest.fn(async () => 42) }));
 jest.mock('../../services/documentos/provedores/venda', () => {
 	const real = jest.requireActual('../../services/documentos/provedores/venda');
 	return { ...real, carregar: jest.fn() };
@@ -220,15 +221,20 @@ describe('importação dos modelos HTML do desktop', () => {
 		expect(r.conteudo).toMatch(/<table class="doc-sem-borda"><tr><td><img/);
 		expect(r.conteudo).toContain('<table><tr data-repetir');
 		const marcadores = r.pendentes.map((p) => p.marcador);
-		// S0 no LIST_OS é "Série do produto" (sem equivalente); C7 (código de barras); »»[CHEC]; C9 fora da linha repetida
-		expect(marcadores).toEqual(expect.arrayContaining(['»S0[000]', '»C7[000]', '»»[CHEC]', '»C9[000]']));
+		// S0 no LIST_OS é "Série do produto" (sem equivalente); »»[CHEC] fora da OS; C9 fora da linha repetida
+		expect(marcadores).toEqual(expect.arrayContaining(['»S0[000]', '»»[CHEC]', '»C9[000]']));
+		// C7 na linha do produto é o código de barras
+		expect(marcadores).not.toContain('»C7[000]');
+		expect(r.conteudo).toContain('<td>{{item.codigo_barras}}</td>');
 		expect(r.pendentes.find((p) => p.marcador === '»S0[000]').rotulo).toMatch(/Série do produto/);
 		expect(r.avisos.join(' ')).toMatch(/largura fixa/);
 		expect(motor.validar(r.conteudo, 'pedido_venda')).toEqual([]);
 	});
-	test('o mesmo código muda de sentido pela lista (S0 em LIST_OUTROS é o solicitante)', () => {
+	test('o mesmo código muda de sentido pela lista (S0 em LIST_OUTROS é o solicitante, que o desktop imprime em branco)', () => {
 		const r = importacao.converter('<p>»S0[000]</p>', { tipoDoc: 'OV', tipoWeb: 'orcamento_venda' });
-		expect(r.pendentes[0].rotulo).toMatch(/Solicitante/);
+		expect(r.pendentes).toEqual([]);
+		expect(r.conteudo).toBe('<p></p>');
+		expect(r.avisos.join(' ')).toMatch(/»S0 \(Código do solicitante\) sai em branco/);
 	});
 	test('contrato: representante, testemunhas e vigência', () => {
 		const r = importacao.converter('<p>»Z6[000] »Y5[000] »Z2[000] »V5[000] »CX3[000]</p>', { tipoDoc: 'C', tipoWeb: 'contrato_venda' });
@@ -506,5 +512,284 @@ describe('ordem de serviço e devolução', () => {
 		const r = await pedir(controller.render, { body: { registro: 215 } });
 		expect(r.status).toBe(200);
 		expect(r.corpo.tipo).toBe('devolucao_venda');
+	});
+});
+
+// ============================================================================ variáveis do desktop (chamado 52397)
+
+describe('variáveis do desktop sem equivalente (modelo PV): itens, serviços, transportadora e repetições', () => {
+	const { tributosItem } = require('../../services/documentos/tributos_item');
+	const item = (x = {}) => ({ QUANTIDADE: 10, UNITARIO: 100, DESCONTO: 50, FATOR_QTDE: 1, TIPO_TRIBUT_IPI: 'A', ALIQ_VAL_IPI: 10, CST: '010', ...x });
+
+	test('IPI do item como a impressão do desktop (»Q1): percentual, com desconto antes do tributo e por unidade', () => {
+		// Sem o desconto antes do tributo e sem subtrair o desconto da base: 1000 × 10%
+		expect(tributosItem(item()).ipi).toBe(100);
+		expect(tributosItem(item({ SUBTRAI_DESCONTO_BASE_IPI: 'S' })).ipi).toBe(95);
+		expect(tributosItem(item(), { descontoAntesDoTributo: true }).ipi).toBe(95);
+		// Frete no IPI
+		expect(tributosItem(item({ FRETE_IPI: 'S', FRETE: 100 })).ipi).toBe(110);
+		// IPI por unidade: quantidade × fator × valor
+		const v = tributosItem(item({ TIPO_TRIBUT_IPI: 'V', ALIQ_VAL_IPI: 1.5, FATOR_QTDE: 2 }));
+		expect(v.ipi).toBe(30);
+		expect(v.percentual_ipi).toBe('1,5000');
+		expect(tributosItem(item()).percentual_ipi).toBe('10,00%');
+	});
+	test('ICMS-ST do item (»Í7) e unitário (»Á5): MVA, CST 60 sem ST e CTM', () => {
+		// Base = 950 + IPI 100 = 1050; MVA 40% → 1470; 18% = 264,60
+		const st = tributosItem(item({ ALIQ_SUBST: 18, MARG_SUBST: 40, APLIC_MVA: 'A' }));
+		expect(st.icms_st).toBe(264.6);
+		expect(st.icms_st_unitario).toBe(26.46);
+		// Com o ICMS próprio a subtrair (incidência 100%, 12%): 264,60 - 114,00
+		expect(tributosItem(item({ ALIQ_SUBST: 18, MARG_SUBST: 40, INCID_SUBTR: 100, ALIQ_SUBTR: 12 }), { regimeNormal: true }).icms_st).toBe(150.6);
+		expect(tributosItem(item({ ALIQ_SUBST: 18, MARG_SUBST: 40, CST: '060' })).icms_st).toBe(0);
+		// CTM: (950 + IPI 100) × (1 + 40%) × CTM 5% do cliente
+		expect(tributosItem(item({ ALIQ_SUBST: 18, MARG_SUBST: 40 }), { ctm: 'C', ctmCliente: 5 }).icms_st).toBe(73.5);
+	});
+	test('montarDados: total + tributos, aprovado, estoque, grupo do serviço e transportadora "O MESMO" sem transportadora', () => {
+		const d = venda.montarDados({
+			codigo: 1, tipo: 1, itens: [{ sequencia: 1, produto_codigo: 5, descricao: 'X', quantidade: 10, unitario: 100, desconto: 50 }],
+			servicos: [{ sequencia: 1, servico_codigo: 3, descricao: 'S', quantidade: 1, unitario: 10, desconto: 0 }], parcelas: [],
+		}, {
+			extrasProdutos: new Map([[5, { codigo_barras: '789', identificacao_1: 'ID1' }]]),
+			extrasItens: new Map([[1, { ipi: 100, icms_st: 264.6, icms_st_unitario: 26.46, percentual_ipi: '10,00%', aprovado: 'APROVADO', estoque: 7 }]]),
+			extrasServicos: new Map([[1, { grupo: 'Instalação', aprovado: 'CORTESIA' }]]),
+			complemento: { setor_codigo: 3, grades: [{ sequencia: 1, codigo: 15, descricao: 'Camiseta', quantidade: 2, unitario: 10, desconto: 2 }] },
+		});
+		expect(d.itens[0]).toMatchObject({ codigo_barras: '789', identificacao_1: 'ID1', ipi: 100, total_tributos: 1314.6, unitario_tributos: 131.46, aprovado: 'APROVADO', estoque: 7 });
+		expect(d.servicos[0]).toMatchObject({ grupo: 'Instalação', aprovado: 'CORTESIA' });
+		expect(d.transportadora.nome).toBe('O MESMO');
+		expect(d.documento.setor_codigo).toBe('3');
+		expect(d.grades[0]).toMatchObject({ total_bruto: 20, total: 18, unitario_liquido: 9, percentual_desconto: 10 });
+	});
+	test('importação do modelo PV: os marcadores do chamado viram variáveis e nada fica para revisar', () => {
+		const modelo = [
+			'<P>Transportadora: »F8[000] - »FF5[000]/»FF6[000]</P>',
+			'<TABLE BORDER=1>',
+			'»»[PROD]',
+			'<TR><TD>»C6[000]</TD><TD>»C7[000]</TD><TD>»C8[000]</TD><TD>»Q1[000]</TD><TD>»V3[000]</TD><TD>»Á5[000]</TD><TD>»D4[000]</TD><TD>»Ê7[000]</TD></TR>',
+			'»»[SERV]',
+			'<TR><TD>»D6[000]</TD><TD>»D8[000]</TD><TD>»E4[000]</TD></TR>',
+			'»»[GRAD]',
+			'<TR><TD>»M2[000]</TD><TD>»M4[000]</TD><TD>»M7[000]</TD><TD>»O6[000]</TD></TR>',
+			'»»[CONT]',
+			'<TR><TD>»A20[000]</TD><TD>»A22[000]</TD><TD>»A26[000]</TD></TR>',
+			'»»[SOCIO]',
+			'<TR><TD>»CX5[000]</TD><TD>»CX6[000]</TD><TD>»CX7[000]</TD></TR>',
+			'</TABLE>',
+		].join('\r\n');
+		const r = importacao.converter(modelo, { tipoDoc: 'PV', tipoWeb: 'pedido_venda' });
+		expect(r.pendentes).toEqual([]);
+		expect(r.conteudo).toContain('{{transportadora.nome}} - {{transportadora.cidade}}/{{transportadora.uf}}');
+		expect(r.conteudo).toContain('<tr data-repetir="itens"><td>{{item.codigo}}</td><td>{{item.codigo_barras}}</td><td>{{item.identificacao_1}}</td><td>{{item.ipi}}</td><td>{{item.total_tributos}}</td><td>{{item.icms_st_unitario}}</td><td>{{item.aprovado}}</td><td>{{item.estoque}}</td>');
+		expect(r.conteudo).toContain('<tr data-repetir="servicos"><td>{{servico.codigo}}</td><td>{{servico.grupo}}</td><td>{{servico.aprovado}}</td>');
+		expect(r.conteudo).toContain('<tr data-repetir="grades"><td>{{grade.codigo}}</td>');
+		expect(r.conteudo).toContain('<tr data-repetir="contatos"><td>{{contato.nome}}</td>');
+		expect(r.conteudo).toContain('<tr data-repetir="socios"><td>{{socio.nome}}</td>');
+		expect(motor.validar(r.conteudo, 'pedido_venda')).toEqual([]);
+		// Código do setor (»GG1) e o Ê9 do produto só na lista LIST_OUTROS
+		const ov = importacao.converter('<p>»GG1[000]</p>\n»»[PROD]\n<p>»Ê9[000]</p>', { tipoDoc: 'OV', tipoWeb: 'orcamento_venda' });
+		expect(ov.conteudo).toContain('{{documento.setor_codigo}}');
+		expect(ov.conteudo).toContain('{{item.total_tributos}}');
+		// Marcador de sócio fora da linha repetida fica para revisar
+		expect(importacao.converter('<p>»CX5[000]</p>', { tipoDoc: 'PV', tipoWeb: 'pedido_venda' }).pendentes.map((p) => p.marcador)).toEqual(['»CX5[000]']);
+	});
+	test('OS: »»[CHEC] + linha + »»[ITEN] + linha vira o check-list com uma linha por item, e o lote (»T2)', async () => {
+		const modelo = ['<P>Lote: »T2[000]</P>', '<TABLE>', '»»[CHEC]', '<TR><TD>»S4[000]</TD></TR>', '»»[ITEN]', '<TR><TD>»S5[000] - »S6[000]</TD></TR>', '</TABLE>'].join('\n');
+		const r = importacao.converter(modelo, { tipoDoc: 'OS', tipoWeb: 'ordem_servico' });
+		expect(r.pendentes).toEqual([]);
+		expect(r.conteudo).toContain('{{os.lote}}');
+		expect(r.conteudo).toContain('<tbody data-repetir="checklists"><tr><td>{{checklist.descricao}}</td></tr>');
+		expect(r.conteudo).toContain('<tr data-repetir="checklist_itens"><td>{{checklist_item.codigo}} - {{checklist_item.descricao}}</td></tr></tbody>');
+		expect(motor.validar(r.conteudo, 'ordem_servico')).toEqual([]);
+		const html = motor.renderizar(r.conteudo, 'ordem_servico', await venda.ficticio('ordem_servico'));
+		expect(html).toContain('Lote: L-2026-118');
+		// Cada check-list seguido dos itens dele
+		expect(html.replace(/\s+/g, ' ')).toMatch(/Recebimento do equipamento.*1 - Cabo de força.*2 - Fonte.*3 - Gabinete sem trincas.*Testes finais.*1 - Impressão de teste.*2 - Corte do papel/);
+		// Fora de tabela, com <div>s
+		const div = importacao.converter('»»[CHEC]\n<p>»S4[000]</p>\n»»[ITEN]\n<p>»S6[000]</p>', { tipoDoc: 'OS', tipoWeb: 'ordem_servico' });
+		expect(div.conteudo).toContain('<div data-repetir="checklists"><p>{{checklist.descricao}}</p>');
+		expect(motor.validar(div.conteudo, 'ordem_servico')).toEqual([]);
+	});
+	test('validação: item do check-list só dentro do check-list; outras repetições continuam sem aninhar', () => {
+		expect(motor.validar('<table><tr data-repetir="checklist_itens"><td>{{checklist_item.descricao}}</td></tr></table>', 'ordem_servico').join(' ')).toMatch(/só vale dentro do grupo de linhas que repete cada check-list/);
+		expect(motor.validar('<div data-repetir="itens"><p data-repetir="contatos">{{contato.nome}}</p></div>', 'pedido_venda').join(' ')).toMatch(/dentro de outra repetição/);
+		expect(catalogo.listas('ordem_servico').find((l) => l.chave === 'checklist_itens').pai).toBe('checklists');
+		expect(catalogo.listas('pedido_venda').map((l) => l.chave)).toEqual(expect.arrayContaining(['grades', 'contatos', 'socios']));
+	});
+	test('prévia fictícia: contatos, sócios, grades e transportadora aparecem', async () => {
+		const d = await venda.ficticio('pedido_venda');
+		const html = motor.renderizar('<p>{{transportadora.nome}}</p><p data-repetir="contatos">{{contato.nome}}</p><p data-repetir="socios">{{socio.nome}} {{socio.quota}}</p><p data-repetir="grades">{{grade.descricao}} {{grade.total}}</p><p data-repetir="itens">{{item.total_tributos}}</p>', 'pedido_venda', d);
+		expect(html).toContain('Transportes Exemplo Ltda');
+		expect(html).toContain('Maria Souza');
+		expect(html).toContain('Ana Sócia Exemplo 60,00');
+		expect(html).toContain('Camiseta básica 478,80');
+	});
+});
+
+// ============================================================ todas as variáveis da impressão do desktop (venda_extras)
+
+describe('variáveis da impressão do desktop: veículo, vendedores, unidades, custos, composição e séries fixas', () => {
+	const extras = require('../../services/documentos/provedores/venda_extras');
+	const setor = require('../../services/compras/setor');
+	const MARCADORES = require('../../services/documentos/marcadores_desktop.json');
+
+	test('todo marcador do desktop (LIST_OUTROS e LIST_OS) tem tradução ou sai em branco como no desktop', () => {
+		for (const lista of ['OUTROS', 'OS']) {
+			const fora = importacao.tabela(lista, lista === 'OS' ? 'pedido_venda' : 'orcamento_venda');
+			const naRepeticao = new Set(Object.values(importacao.NA_REPETICAO).flatMap(Object.keys).concat(Object.keys(importacao.NA_REPETICAO_OUTROS.itens)));
+			const emBranco = { ...importacao.EM_BRANCO[lista], ...importacao.EM_BRANCO.todas };
+			const faltam = Object.keys(MARCADORES[lista]).filter((c) => !(c in fora) && !naRepeticao.has(c) && !(c in emBranco));
+			expect({ lista, faltam }).toEqual({ lista, faltam: [] });
+		}
+		// Toda tradução aponta para uma variável que existe no catálogo de algum tipo
+		const existentes = new Set(Object.keys(catalogo.TIPOS).flatMap((t) => Object.keys(catalogo.variaveis(t))));
+		const usadas = [importacao.COMUNS, importacao.SO_OUTROS, importacao.SO_OS, importacao.SO_OS_ORDEM, importacao.SERIES_FIXAS,
+			...Object.values(importacao.NA_REPETICAO), ...Object.values(importacao.NA_REPETICAO_OUTROS)].flatMap(Object.values);
+		expect(usadas.filter((v) => !existentes.has(v))).toEqual([]);
+	});
+
+	test('séries de posição fixa: Q00–Q39 classificações, V00–V47 parcelas e W15–W62 parcelas de serviço', () => {
+		expect(importacao.SERIES_FIXAS).toMatchObject({
+			Q00: 'classificacao_fixa.p01_codigo', Q01: 'classificacao_fixa.p01_codigo', Q02: 'classificacao_fixa.p01_ncm', Q39: 'classificacao_fixa.p10_descricao',
+			V00: 'parcela_fixa.p01_numero', V47: 'parcela_fixa.p12_tipo_recebimento', W15: 'parcela_servico_fixa.p01_numero', W62: 'parcela_servico_fixa.p12_tipo_recebimento',
+		});
+		const r = importacao.converter('<p>»Q02[000] »V01[000] »V06[000] »W16[000]</p>', { tipoDoc: 'PV', tipoWeb: 'pedido_venda' });
+		expect(r.pendentes).toEqual([]);
+		expect(r.conteudo).toBe('<p>{{classificacao_fixa.p01_ncm}} {{parcela_fixa.p01_valor}} {{parcela_fixa.p02_vencimento}} {{parcela_servico_fixa.p01_valor}}</p>');
+		const d = extras.montar({ itens: [], servicos: [], parcelas: [{ numero: 1, valor: 50, vencimento: '2027-01-10', tipo_recebimento: 'Pix' }], documento: {}, totais: {}, cliente: {}, vendedor: {}, usuario: {} }, {
+			classificacoes: [{ codigo: 4, ncm: '94013000', descricao: 'Assentos' }],
+		}, { tipo: 1 }, { tipoWeb: 'pedido_venda', hoje: '2026-12-07' });
+		expect(d.classificacao_fixa).toMatchObject({ p01_codigo: '4', p01_ncm: '94013000', p02_codigo: '' });
+		expect(d.parcela_fixa).toMatchObject({ p01_valor: 50, p01_tipo_recebimento: 'Pix', p02_valor: '' });
+	});
+
+	test('importação: vendedores, produto com a composição dentro, subprodutos, parcelas de serviço e marcadores do documento', () => {
+		const modelo = [
+			'<P>»B3[000] »B8[000] »Ê4[000] »L6[000] »CD[000] »J3[000] »À11[000] »W0[000] »Y00[000] »XJK[000]</P>',
+			'<TABLE>',
+			'»»[VEND]',
+			'<TR><TD>»C0[000]</TD><TD>»L9[000]</TD></TR>',
+			'»»[PROD]',
+			'<TR><TD>»C9[000]</TD><TD>»Q4[000]</TD><TD>»V1[000]</TD><TD>»K5[000]</TD><TD>»S8[000]</TD><TD>»Ê3[000]</TD></TR>',
+			'»»[COMP]',
+			'<TR><TD>»X1[000]</TD><TD>»X6[000]</TD><TD>»L8[000]</TD></TR>',
+			'»»[SUBP]',
+			'<TR><TD>»U8[000]</TD><TD>»K9[000]</TD></TR>',
+			'»»[PARCS]',
+			'<TR><TD>»E12[000]</TD><TD>»E14[000]</TD><TD>»E16[000]</TD></TR>',
+			'»»[GRAD]',
+			'<TR><TD>»W6[000]</TD><TD>»Z00[000]</TD></TR>',
+			'</TABLE>',
+		].join('\r\n');
+		const r = importacao.converter(modelo, { tipoDoc: 'PV', tipoWeb: 'pedido_venda' });
+		expect(r.pendentes).toEqual([]);
+		expect(r.conteudo).toContain('<p>{{veiculo.placa}} {{veiculo.quilometragem}} {{veiculo.frota}} {{vendedor.endereco}} {{vendedor.data_ativacao}} {{usuario.endereco}} {{totais.icms}} {{totais.peso_produtos}} {{documento.colunas_grade}} </p>');
+		expect(r.avisos.join(' ')).toMatch(/»XJK .* sai em branco/);
+		expect(r.conteudo).toContain('<tr data-repetir="vendedores"><td>{{vendedor_lista.nome}}</td><td>{{vendedor_lista.cidade}}</td></tr>');
+		expect(r.conteudo).toContain('<tbody data-repetir="itens"><tr><td>{{item.descricao}}</td><td>{{item.unidade_2}}</td><td>{{item.quantidade_2}}</td><td>{{item.custo_medio_total}}</td><td>{{item.garantia_ate}}</td><td>{{item.lotes}}</td></tr>');
+		expect(r.conteudo).toContain('<tr data-repetir="composicao"><td>{{componente.descricao}}</td><td>{{componente.quantidade}}</td><td>{{componente.ultimo_custo}}</td></tr></tbody>');
+		expect(r.conteudo).toContain('<tr data-repetir="subprodutos"><td>{{subproduto.codigo}}</td><td>{{subproduto.custo_medio_total}}</td></tr>');
+		expect(r.conteudo).toContain('<tr data-repetir="parcelas_servico"><td>{{parcela_servico.numero}}</td><td>{{parcela_servico.vencimento}}</td><td>{{parcela_servico.dias}}</td></tr>');
+		expect(r.conteudo).toContain('<tr data-repetir="grades"><td>{{grade.descricao_unidade}}</td><td>{{grade.quantidades_itens}}</td></tr>');
+		expect(motor.validar(r.conteudo, 'pedido_venda')).toEqual([]);
+		// Ê3 fora da linha do produto é o código do responsável pela coleta (OS)
+		expect(importacao.converter('<p>»Ê3[000]</p>', { tipoDoc: 'OS', tipoWeb: 'ordem_servico' }).conteudo).toBe('<p>{{documento.responsavel_coleta_codigo}}</p>');
+		// Composição solta (sem a linha do produto antes) fica para revisar
+		const solta = importacao.converter('<table>\n»»[COMP]\n<tr><td>»X1[000]</td></tr>\n</table>', { tipoDoc: 'PV', tipoWeb: 'pedido_venda' });
+		expect(solta.pendentes.find((p) => p.marcador === '»»[COMP]').motivo).toMatch(/logo abaixo da linha repetida do produto/);
+	});
+
+	test('textoDoBanco: modelo gravado em UTF-8 é lido como UTF-8; o gravado em latin1 continua latin1', () => {
+		const utf8 = Buffer.from('»»[PROD]\n<td>»C9[000] Descrição</td>', 'utf8');
+		expect(importacao.textoDoBanco(utf8)).toBe('»»[PROD]\n<td>»C9[000] Descrição</td>');
+		expect(importacao.textoDoBanco(utf8.toString('latin1'))).toBe('»»[PROD]\n<td>»C9[000] Descrição</td>');
+		expect(importacao.textoDoBanco(Buffer.from('»A1[000] São', 'latin1'))).toBe('»A1[000] São');
+		expect(importacao.textoDoBanco(null)).toBe('');
+	});
+
+	test('montar: veículo, vendedores, unidades, custos, tabela, garantia, lotes, composição, subprodutos e totais', async () => {
+		const d = await venda.ficticio('orcamento_venda');
+		expect(d.veiculo).toMatchObject({ placa: 'ABC1D23', quilometragem: 45230, frota: 'F-07' });
+		expect(d.vendedores.map((v) => v.nome)).toEqual(['João Vendedor', 'Carla Representante']);
+		const [cadeira, , cabo] = d.itens;
+		expect(cadeira).toMatchObject({ custo_medio_total: 840, preco_tabela_total: 1599.6, desconto_tabela: 40, peso_total: 50, referencia_descricao: 'Preta', garantia_meses: 12 });
+		expect(cadeira.garantia_ate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+		// Cabo em metros com a caixa de 305 m como unidade 2
+		expect(cabo).toMatchObject({ unidade_1: 'M', unidade_2: 'CX', quantidade_2: 0.1, unitario_2: 976, unidade_menor: 'M', lotes: 'L-2026-04' });
+		expect(cadeira.composicao.map((c) => c.descricao)).toEqual(['Assento estofado', 'Base giratória']);
+		// Subprodutos: todos os componentes do documento, somados por código
+		expect(d.subprodutos.map((c) => c.codigo).sort()).toEqual(['2001', '2002', '2003', '2004']);
+		expect(d.totais).toMatchObject({ custo_medio_subprodutos: 905, parcelas_servico: 360, quantidade_parcelas_servico: 2 });
+		expect(d.documento).toMatchObject({ tabela_preco: 'Tabela varejo', colunas_grade: 'G | M | P', garantia: '90 dias contra defeitos de fabricação' });
+		expect(d.grades[0].quantidades_itens).toBe('G: 3, M: 5, P: 4');
+		const html = motor.renderizar('<table><tbody data-repetir="itens"><tr><td>{{item.descricao}}</td></tr><tr data-repetir="composicao"><td>- {{componente.descricao}} {{componente.custo_medio_total}}</td></tr></tbody></table>', 'orcamento_venda', d);
+		expect(html.replace(/\s+/g, ' ')).toMatch(/Cadeira.*- Assento estofado 95,00.*- Base giratória 70,00.*Mesa.*- Tampo 2,00 m 500,00.*- Pé metálico 240,00/);
+	});
+
+	test('o modelo com todas as variáveis do catálogo monta sem erro e sem variável sobrando, em todos os tipos', async () => {
+		for (const tipo of Object.keys(catalogo.TIPOS)) {
+			const vars = Object.values(catalogo.variaveis(tipo)).filter((v) => v.tipo !== 'pagina');
+			const soltas = vars.filter((v) => !v.lista).map((v) => (v.tipo === 'imagem' ? `<img src="{{${v.chave}}}">` : `{{${v.chave}}}`)).join(' ');
+			const porLista = (l) => vars.filter((v) => v.lista === l).map((v) => (v.tipo === 'imagem' ? `<img src="{{${v.chave}}}">` : `{{${v.chave}}}`)).join(' ');
+			const listas = catalogo.listas(tipo);
+			const filhas = listas.filter((l) => l.pai);
+			const linhas = listas.filter((l) => !l.pai).map((l) => {
+				const filha = filhas.find((f) => f.pai === l.chave);
+				return `<div data-repetir="${l.chave}"><p>${porLista(l.chave)}</p>${filha ? `<div data-repetir="${filha.chave}"><p>${porLista(filha.chave)}</p></div>` : ''}</div>`;
+			}).join('');
+			const modelo = `<p>${soltas}</p>${linhas}`;
+			expect({ tipo, problemas: motor.validar(modelo, tipo) }).toEqual({ tipo, problemas: [] });
+			const html = motor.renderizar(modelo, tipo, await venda.ficticio(tipo));
+			expect({ tipo, sobrou: html.match(/\{\{[^}]*\}\}/g) }).toEqual({ tipo, sobrou: null });
+		}
+	});
+
+	test('foto e estoque real só são lidos quando o modelo usa a variável', async () => {
+		const dados = { itens: [{ codigo: '1001' }, { codigo: '1002' }] };
+		const ctx = { produtos: [1001, 1002], setor: 3, filial: 1 };
+		await extras.tardios(dados, ctx, '<p>{{item.descricao}}</p>');
+		expect(principal.query).not.toHaveBeenCalled();
+		expect(setor.getEstoqueReal).not.toHaveBeenCalled();
+		const png = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
+		quando(/fotos_prod/, [{ produto: 1001, foto: png }]);
+		await extras.tardios(dados, ctx, '<p>{{ item.foto }} {{item.estoque_real|quantidade}}</p>');
+		expect(dados.itens[0].foto).toMatch(/^data:image\/png;base64,/);
+		expect(dados.itens[1].foto).toBeUndefined();
+		expect(setor.getEstoqueReal).toHaveBeenCalledWith(1001, 3, 1);
+		expect(dados.itens.map((i) => i.estoque_real)).toEqual([42, 42]);
+	});
+
+	test('carregar: falha numa consulta das variáveis do desktop não impede o documento', async () => {
+		principal.query.mockImplementation(async () => { throw new Error('tabela não existe'); });
+		const espiao = jest.spyOn(console, 'error').mockImplementation(() => {});
+		const b = await extras.carregar(10, { codigo: 10, tipo: 1, filial: 1, itens: [], servicos: [] }, { usuario: 5 });
+		espiao.mockRestore();
+		expect(b).toMatchObject({ itens: [], contexto: { codigo: 10 } });
+		const d = extras.montar({ itens: [], servicos: [], parcelas: [], documento: {}, totais: {}, cliente: {}, vendedor: {}, usuario: {} }, b, { tipo: 1 }, { tipoWeb: 'orcamento_venda', hoje: '2026-12-07' });
+		expect(d.vendedores).toEqual([]);
+		expect(d.veiculo).toBeDefined();
+	});
+
+	test('prévia fictícia com "Todas as empresas" (filial 0) busca empresa liberada com logomarca', async () => {
+		const jpg = Buffer.from('ffd8ffdb00430001010101010101', 'hex');
+		quando(/tem_logo/, [{ filial: 1, cnpj: '11222333000181', tem_logo: 0 }, { filial: 2, cnpj: '22333444000199', tem_logo: 1 }]);
+		quando(/FROM dp_principal\.empresas WHERE FILIAL = :filial/, (r) => (r.filial === 2 ? [{
+			filial: 2, razao_social: 'Empresa Filial Logo Ltda', nome_fantasia: 'Filial Logo', cnpj: '22333444000199', LOGOMARCA: jpg, LOGONFE: null,
+		}] : []));
+		const d = await venda.ficticio('pedido_venda', { userId: 5, supervisor: 'N' }, 0);
+		expect(d.empresa.razao_social).toBe('Empresa Filial Logo Ltda');
+		expect(d.empresa.logo).toBe(`data:image/jpeg;base64,${jpg.toString('base64')}`);
+		const renderizado = motor.renderizar('<img src="{{empresa.logo}}" alt="Logomarca">', 'pedido_venda', d);
+		expect(renderizado).toContain(`src="data:image/jpeg;base64,${jpg.toString('base64')}"`);
+	});
+
+	test('dados da empresa funcionam mesmo quando a tabela empresas não possui coluna opcional (ex.: LOGONFE)', async () => {
+		const jpg = Buffer.from('ffd8ffdb00430001010101010101', 'hex');
+		quando(/information_schema\.COLUMNS/, [{ c: 'FILIAL' }, { c: 'RAZAO_SOCIAL' }, { c: 'LOGOMARCA' }]);
+		quando(/LOGONFE/, () => { const e = new Error("Unknown column 'LOGONFE' in 'field list'"); e.parent = { errno: 1054 }; throw e; });
+		quando(/FROM dp_principal\.empresas WHERE FILIAL = :filial/, [{ filial: 1, razao_social: 'Empresa Base Antiga', LOGOMARCA: jpg }]);
+		const d = await venda.ficticio('pedido_venda', { userId: 5, supervisor: 'N' }, 1);
+		expect(d.empresa.razao_social).toBe('Empresa Base Antiga');
+		expect(d.empresa.logo).toBe(`data:image/jpeg;base64,${jpg.toString('base64')}`);
 	});
 });

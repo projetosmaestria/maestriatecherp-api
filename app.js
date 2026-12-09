@@ -62,6 +62,8 @@
         // Cobrança registrada (boletos pela API do banco): só com COBRANCA_BANCARIA_AGENDADO=S (services/financeiro/cobranca_bancaria/cron.js)
         require('./services/financeiro/cobranca_bancaria/cron').iniciarCron();
         require('./services/compras/solicitacao_aviso_cron').iniciarCron();
+        // Tarefas de projeto: avisos de prazo (vence amanhã / venceu) todo dia às 7h (services/geral/projeto_tarefa_prazo_cron.js)
+        require('./services/geral/projeto_tarefa_prazo_cron').iniciarCron();
         require('./services/compras/avaliacao_fornecedor/cron').iniciarCron();
         // Cartões corporativos: compras pelos títulos com o tipo de pagamento do cartão (services/financeiro/cartao_corporativo/cron.js)
         require('./services/financeiro/cartao_corporativo/cron').iniciarCron();

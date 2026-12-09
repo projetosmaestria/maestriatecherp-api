@@ -1,0 +1,9 @@
+{
+  "titulo": "Conciliação marketplace: custo de oferecer desconto",
+  "descricao": "Quando o vendedor participa de uma campanha de desconto do Mercado Livre, o relatório traz o \"custo de oferecer desconto\". Se o pedido no SAX está pelo preço cheio, a venda não fica mais em \"Diferença de valor\": o título é baixado pelo valor cheio e o custo vira um título a pagar já pago, no plano financeiro escolhido, como as tarifas e o frete. Se o pedido já foi lançado com o desconto, nada muda.\n\nPara usar, preencha o plano de \"Custo de oferecer desconto\" em Contas e parâmetros. Sem ele, a venda continua em \"Diferença de valor\" com o aviso, e você pode aceitar a diferença como desconto no título.\n\nOnde fica: módulo Financeiro, menu Conciliação marketplace, botão Contas e parâmetros.",
+  "modulo": 3,
+  "data_inicio": "2026-12-03",
+  "data_fim": "2027-01-02",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-conciliacao-marketplace/",
+  "imagens": ["1.png", "2.png"]
+}

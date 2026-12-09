@@ -1,0 +1,9 @@
+{
+  "titulo": "Portal do cliente do projeto",
+  "descricao": "Agora o cliente acompanha o projeto por um link, sem login no SAX: vê as datas, o andamento, os marcos e as tarefas que você marcar como \"Visível ao cliente\", conversa com a equipe (com fotos e arquivos) e aprova as etapas ou pede ajuste.\nO link é gerado no Painel do projeto, um para cada pessoa do cliente, e enviado por WhatsApp, e-mail ou copiado; vale 90 dias (até 365), pode ser renovado ou revogado e mostra cada acesso. O cliente nunca vê valores, custos, horas nem comentários internos: na tarefa, só os comentários marcados \"Visível ao cliente\" aparecem no portal.\nNa tarefa, \"Pede aprovação do cliente\" faz a etapa aguardar a aprovação quando estiver \"Em revisão\"; o pedido de ajuste volta a tarefa para \"Em andamento\" e avisa o responsável no sino.\nOnde fica: Gerenciamento de Projetos > Consultas > Painel do projeto, quadro Portal do cliente; e o cartão Portal do cliente na tarefa.\nPermissão: Financeiro > Cadastros > 1023 - Projetos (obras) > Portal do cliente (1023.08).",
+  "modulo": 7,
+  "data_inicio": "2026-12-08",
+  "data_fim": "2027-01-07",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-portal-do-cliente-do-projeto/",
+  "imagens": ["1.jpg", "2.jpg", "3.jpg"]
+}

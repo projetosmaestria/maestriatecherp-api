@@ -1,0 +1,9 @@
+{
+  "titulo": "Quadro, calendário, carga de trabalho e modelos de projeto",
+  "descricao": "As tarefas dos projetos ganharam duas visões novas, com os mesmos filtros da lista: o Quadro, com uma coluna por situação (arraste o cartão para outra coluna para mudar a situação), e o Calendário, com as tarefas do início ao prazo e os marcos (arraste para mudar as datas, com a prévia das tarefas seguintes que serão empurradas).\nA Carga de trabalho mostra, por pessoa e semana, as horas que faltam das tarefas de todos os projetos sobre a capacidade de cada um, em verde, amarelo ou vermelho; clique na célula para ver as tarefas.\nE agora dá para guardar um projeto como modelo e criar projetos novos a partir dele, com as atividades, tarefas, dependências, horas previstas e pessoas (com a troca de quem faz cada parte), e os prazos contados a partir da data de início.\nOnde fica: Gerenciamento de Projetos > Tarefas > Tarefas dos projetos (Visão), Horas > Carga de trabalho e, nos Projetos, o seletor Projetos | Modelos e o \"Mais ações\".\nPermissões: Gerenciamento de Projeto > Cadastro > 1045 - Tarefas de projeto e 1047 - Custo e capacidade da equipe; os modelos usam Financeiro > Cadastros > 1023 - Projetos (obras) > Modelos de projeto (1023.06).",
+  "modulo": 7,
+  "data_inicio": "2026-12-08",
+  "data_fim": "2027-01-07",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-carga-de-trabalho/",
+  "imagens": ["1.jpg", "2.jpg", "3.jpg"]
+}

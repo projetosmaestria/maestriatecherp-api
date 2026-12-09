@@ -1,0 +1,9 @@
+{
+  "titulo": "Novo MDF-e no SAX Web",
+  "descricao": "Agora dá para incluir e alterar o MDF-e pelo SAX Web: empresa, transação e série, percurso com as UFs e a carga fracionada, NF-e e CT-e referenciados (vários de uma vez, com o valor, o peso e o produto somados), veículo e reboque do cadastro de veículos, condutores, seguros, CIOT, vale-pedágio e contratante.\nOnde fica: Venda e Faturamento > MDF-e > Novo MDF-e. Na lista e no detalhe, o botão Alterar aparece nos MDF-e não transmitidos ou rejeitados.\nDepois de gravar, transmita, imprima, encerre ou cancele pelo SAX desktop.",
+  "modulo": 1,
+  "data_inicio": "2026-12-03",
+  "data_fim": "2027-01-02",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-cadastro-de-mdf-e/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

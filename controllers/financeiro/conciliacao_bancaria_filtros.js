@@ -92,6 +92,8 @@ function colunasLancamentos() {
 		origem: { rotulo: 'Origem', grupo: 'Classificação', tipo: 'lanc_origem', dado: 'origem', ordem: false },
 		entrada: { rotulo: 'Entrada', grupo: 'Valores', tipo: 'moeda', padrao: true, dado: 'entrada', ordem: 'valor' },
 		saida: { rotulo: 'Saída', grupo: 'Valores', tipo: 'moeda', padrao: true, dado: 'saida', ordem: 'valor' },
+		// saldo acumulado da conta (saldo inicial + conciliados até a linha): só com a situação "Conciliados"
+		saldo: { rotulo: 'Saldo', grupo: 'Valores', tipo: 'moeda', padrao: true, dado: 'saldo', ordem: false },
 		conciliacao: { rotulo: 'Conciliação', grupo: 'Conciliação', tipo: 'lanc_conciliacao', padrao: true, dado: 'data_conciliacao', ordem: 'data_conciliacao' },
 	};
 }

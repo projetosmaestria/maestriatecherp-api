@@ -13,7 +13,7 @@
  *   casar(movimentos, pedidos, { empresaId, tolerancia })
  *     movimentos: [{ id, tipo, pedidoExterno, carrinhoExterno, referenciaExterna, valorBruto }]  (só os de tipo "venda"
  *                 entram; os demais voltam em "ignorados")
- *     pedidos:    [{ id, numero, filial, situacao, fulfillment, titulos: [{ id, parcela, vencimento, valor, saldo, baixado, documento }] }]
+ *     pedidos:    [{ id, numero, numeros?, filial, situacao, fulfillment, titulos: [{ id, parcela, vencimento, valor, saldo, baixado, documento }] }]
  *     (o mesmo número em mais de um pedido: vale o único da empresa da conta que não está cancelado — situação CA)
  *   → { grupos: [...], ignorados: [ids] }
  *
@@ -41,10 +41,11 @@ const moeda = (v) => r2(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, m
 function indexar(pedidos) {
     const mapa = new Map();
     for (const p of pedidos || []) {
-        const n = num(p.numero);
-        if (!n) continue;
-        if (!mapa.has(n)) mapa.set(n, []);
-        mapa.get(n).push(p);
+        // "numeros": todos os números com que o pedido foi achado (PEDIDO_PARCEIRO_PRECODE e o saleChannelOrderId da Plug4Market)
+        for (const n of new Set([num(p.numero), ...(p.numeros || []).map(num)].filter(Boolean))) {
+            if (!mapa.has(n)) mapa.set(n, []);
+            mapa.get(n).push(p);
+        }
     }
     return mapa;
 }

@@ -82,6 +82,9 @@ const TELAS = {
 	orcamentos: { tipos: ['1', '2'], fase: SQL_FASE_ABERTA, situacoes: ['EA', 'RE', 'CA'], padrao: ['EA'], outros: PERMISSAO.outros_orcamentos },
 	os: { tipos: ['3'], fase: SQL_FASE_ABERTA, situacoes: ['EA', 'RE', 'CA'], padrao: ['EA'], outros: PERMISSAO.outros_orcamentos },
 	pedidos: { tipos: ['1', '2', '3'], fase: SQL_FASE_PEDIDO, situacoes: ['AI', 'AP', 'FP', 'FI', 'BM', 'CA'], padrao: ['AI', 'AP', 'FP'], outros: PERMISSAO.outros_pedidos },
+	// Vendas > Controle de pedidos: os mesmos pedidos (permissões, filiais e filtros), sem os cancelados, com a etapa de
+	// entrega calculada pelas notas e pelo rastreamento (controllers/vendas/controle_pedidos.js)
+	controle: { tipos: ['1', '2', '3'], fase: SQL_FASE_PEDIDO, situacoes: ['AI', 'AP', 'FP', 'FI', 'BM'], padrao: ['AI', 'AP', 'FP', 'FI'], outros: PERMISSAO.outros_pedidos },
 	// Contratos de venda (TIPO 4) nas duas fases: em aberto (017.01) e finalizados (019.01); o desktop só filtrava EA
 	contratos: { tipos: ['4'], fase: () => '1 = 1', situacoes: ['EA', 'RE', 'AI', 'AP', 'FP', 'FI', 'BM', 'CA'], padrao: ['EA', 'AI', 'AP', 'FP'], outros: null },
 };
@@ -150,7 +153,7 @@ function ordenacao(param, catalogo = {}, colunas = []) {
  */
 async function filtrosDaTela(req, tela) {
 	const t = TELAS[tela];
-	if (!t) return { erro: { status: 422, message: 'Informe a tela: orcamentos, os, pedidos ou contratos.' } };
+	if (!t) return { erro: { status: 422, message: 'Informe a tela: orcamentos, os, pedidos, controle ou contratos.' } };
 	const filtros = [`c.TIPO IN (:tipos)`, t.fase('c')];
 	const valores = { tipos: t.tipos };
 
@@ -160,7 +163,7 @@ async function filtrosDaTela(req, tela) {
 	if (tela === 'os' && !(await pode(PERMISSAO.consultar_os, req))) {
 		return { erro: { negado: ['consultar ordens de serviço', PERMISSAO.consultar_os] } };
 	}
-	if (tela === 'pedidos') {
+	if (tela === 'pedidos' || tela === 'controle') {
 		const deOrcamento = await pode(PERMISSAO.consultar_pedidos_orcamento, req);
 		const deOs = await pode(PERMISSAO.consultar_pedidos_os, req);
 		if (!deOrcamento && !deOs) {
@@ -227,6 +230,17 @@ async function consultaDaTela(req, res) {
 	for (const [param, coluna] of [['filial', 'c.FILIAL'], ['vendedor', 'c.VENDEDOR'], ['cliente', 'c.CLIENTE']]) {
 		const v = parseInt(helper.verificarDecodificarPk(req.query[param]), 10);
 		if (v > 0) { filtros.push(`${coluna} = :${param}`); valores[param] = v; }
+	}
+	// Projeto do pedido ou do serviço (como o campo "Projeto" do filtro avançado)
+	const projeto = parseInt(req.query.projeto, 10);
+	if (projeto > 0) { filtros.push('(c.ID_PROJETO = :projeto OR c.PROJETO_SERVICO_ID = :projeto)'); valores.projeto = projeto; }
+	// Controle de pedidos: etapa de entrega (pedido, faturado, em trânsito, entregue) e só os pedidos de e-commerce
+	if (tela === 'controle') {
+		filtros.push("c.SITUACAO <> 'CA'");
+		const etapaPedido = require('../../services/vendas/etapa_pedido');
+		const etapas = String(req.query.etapa || '').split(',').map((x) => x.trim()).filter((x) => etapaPedido.ETAPAS[x]);
+		if (etapas.length) { filtros.push(`${etapaPedido.etapaSql()} IN (:etapas)`); valores.etapas = etapas; }
+		if (req.query.ecommerce === 'S') filtros.push(etapaPedido.ECOMMERCE_SQL);
 	}
 	const status = String(req.query.status || '').split(',').map((s) => parseInt(s, 10)).filter((s) => s > 0);
 	if (status.length) { filtros.push('c.STATUS IN (:status)'); valores.status = status; }

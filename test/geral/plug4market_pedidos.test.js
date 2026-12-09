@@ -174,6 +174,37 @@ describe('Pedido a pedido', () => {
         expect(registro.PROXIMA_TENTATIVA).toBeTruthy();
     });
 
+    test('endereço oculto pelo marketplace (XXXXXXX / CEP zerado): o pedido espera, sem gastar tentativa e sem cadastrar cliente', async () => {
+        expect(pedidos.enderecoOculto({ street: 'XXXXXXX', zipCode: '86010210' })).toBe(true);
+        expect(pedidos.enderecoOculto({ street: 'Rua Uruguai', zipCode: '00000-000' })).toBe(true);
+        expect(pedidos.enderecoOculto({ street: 'Rua Uruguai', zipCode: '86010210' })).toBe(false);
+        expect(pedidos.enderecoOculto({ street: 'Rua X', zipCode: '' })).toBe(false);
+        const oculto = (criado) => {
+            const p = pedido({ createdAt: criado });
+            Object.assign(p.shipping, { street: 'XXXXXXX', streetNumber: 'XXXXXXX', streetComplement: 'XXXXXXX', zipCode: '00000000' });
+            return p;
+        };
+        // depois de 24 horas do pedido não espera mais
+        expect(pedidos.aguardarEnderecoOculto(conf(), oculto(new Date(Date.now() - 25 * 3600000).toISOString()))).toBe(false);
+        expect(pedidos.aguardarEnderecoOculto(conf(), pedido())).toBe(false);
+        banco();
+        const r = await pedidos.processarPedido(conf(), oculto(new Date().toISOString()), {});
+        expect(r.resultado).toBe('erro');
+        expect(r.pendencia).toMatch(/Endereço oculto pelo marketplace/);
+        expect(registro).toMatchObject({ SITUACAO: 'E', TENTATIVAS: 0 });
+        expect(registro.PROXIMA_TENTATIVA).toBeTruthy();
+        expect(executadas.some((e) => /cad_clie|produto_plug4market_anuncio/.test(e.sql))).toBe(false);
+    });
+
+    test('cliente já cadastrado não tem o endereço trocado por um oculto pelo marketplace', async () => {
+        const atual = { codigo: 55, nome: 'Fulano', apelido: 'Fulano', email: '', telefone: '', celular: '', endereco: 'Rua Uruguai', numero: '1378', complemento: '', bairro: 'Centro', cidade: 'Londrina', estado: 'PR', cep: '86010-210' };
+        regras.push([/FROM teste_publico\.cad_clie WHERE/, [atual]]);
+        const dados = { ...pedidos.dadosCliente(conf(), pedido()), email: '', telefone: '', celular: '', endereco: 'XXXXXXX', numero: 'XXXXXXX', cep: '00000-000', oculto: true };
+        const r = await pedidos.resolverCliente(dados, null);
+        expect(r).toMatchObject({ codigo: 55, criado: false, atualizado: false });
+        expect(r.endereco.cep).toBe('86010-210');
+    });
+
     test('sem vendedor do canal nem vendedor padrão e sem intermediador: lista todas as pendências', async () => {
         banco();
         regras.push([/FROM teste_publico\.produto_plug4market_anuncio a\s+JOIN/, (r) => r.skus.map((s) => ({ sku: s, id: 1 }))]);

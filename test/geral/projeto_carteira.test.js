@@ -340,3 +340,75 @@ describe('Resumo dos projetos', () => {
 		expect(fonte('../../controllers/geral/filtro_salvo')).toMatch(/resumo_projetos: \(\) => \{\s+const f = require\('\.\/projeto_carteira_filtros'\);\s+return \{ nome: 'Resumo dos projetos'/);
 	});
 });
+
+// Etapa 6 da gestão de projetos: portfólio (indicadores de andamento no Resumo) e saúde na tela inicial
+describe('portfólio e saúde (etapa 6)', () => {
+	const saude = require('../../utils/projeto_saude');
+	// projeto_tarefa (visibilidade das tarefas) depende dos models: aqui quem pede vê as tarefas de todos os projetos
+	const comTabelas = (sim = true) => {
+		saude._interno.esquecerTabelas();
+		quando(/information_schema\.TABLES/, [{ qtd: sim ? 5 : 3 }]);
+		jest.spyOn(saude, 'condicaoVerTarefas').mockResolvedValue('1 = 1');
+	};
+	const listagem = () => sqls(/^SELECT projeto\.ID_PROJETO codigo/).pop();
+
+	test('sem `colunas`, calcula só as de andamento padrão (saúde e % físico), com as derivadas', async () => {
+		comTabelas();
+		quando(/ORDER BY/, [{ codigo: 12, descricao: 'Obra', saude: 'atrasado', saude_ordem: 1, fisico: '50.6' }]);
+		const r = await pedir(carteira.resumoProjetos, {});
+		expect(r.body.indicadores).toEqual(['saude', 'fisico']);
+		expect(r.body.data[0]).toMatchObject({ saude: 'atrasado', saude_nome: 'Atrasado', fisico: 50.6, financeiro: null, saude_motivo: null });
+		expect(listagem()).toMatch(/\) sdt ON sdt\.projeto = projeto\.ID_PROJETO/);
+		expect(Object.keys(cat.colunas()).filter((k) => cat.colunas()[k].indicador && cat.colunas()[k].padrao)).toEqual(['saude', 'fisico']);
+	});
+
+	test('colunas sem andamento, sem filtro de saúde: nenhuma derivada (decisão 15)', async () => {
+		comTabelas();
+		const r = await pedir(carteira.resumoProjetos, { query: { colunas: 'codigo,projeto,pago' } });
+		expect(r.body.indicadores).toEqual([]);
+		expect(mockBanco.executadas.some((s) => /\) sdt ON /.test(s))).toBe(false);
+	});
+
+	test('filtro `saude`: valida (422) e entra na contagem e na listagem; a ordem por saúde pede a coluna', async () => {
+		comTabelas();
+		let r = await pedir(carteira.resumoProjetos, { query: { saude: 'atrasado,xx' } });
+		expect(r.status).toBe(422);
+		r = await pedir(carteira.resumoProjetos, { query: { saude: 'atrasado,atencao', colunas: 'codigo', ordem: JSON.stringify([{ campo: 'saude', ordem: 'asc' }]) } });
+		expect(r.status).toBe(200);
+		expect(r.body.filtros.saude).toEqual(['atrasado', 'atencao']);
+		expect(r.body.indicadores).toEqual(['saude']);
+		expect(sqls(/SELECT COUNT\(\*\) total/)[0]).toMatch(/END\) IN \('atrasado', 'atencao'\)/);
+		expect(listagem()).toMatch(/ORDER BY `saude_ordem` ASC/);
+	});
+
+	test('filtro avançado com campo de andamento junta as derivadas; motivo calculado em JS a partir dos componentes', async () => {
+		comTabelas();
+		quando(/ORDER BY/, [{ codigo: 13, descricao: 'Estudo', sd_fim_estimado: '2099-01-01', sd_tarefas: 4, sd_tarefas_vencidas: 1, sd_tarefa_vencida_desde: '2020-01-01', sd_fisico: '0', sd_tempo: '0', sd_saude: 'atencao' }]);
+		const avancado = JSON.stringify({ op: 'E', itens: [{ campo: 'saude', operador: 'em', valor: ['atencao'] }] });
+		const r = await pedir(carteira.resumoProjetos, { query: { avancado, colunas: 'codigo,saude_motivo' } });
+		expect(r.status).toBe(200);
+		expect(r.body.data[0].saude_motivo).toMatch(/^1 tarefa vencida há \d+ dias$/);
+		expect(sqls(/SELECT COUNT\(\*\) total/)[0]).toMatch(/\) sdt ON /);
+	});
+
+	test('base sem as tabelas das etapas 1 a 4: colunas de andamento null e filtro de saúde 422', async () => {
+		comTabelas(false);
+		let r = await pedir(carteira.resumoProjetos, {});
+		expect(r.body.indicadores).toEqual([]);
+		r = await pedir(carteira.resumoProjetos, { query: { saude: 'atrasado' } });
+		expect(r.status).toBe(422);
+		comTabelas();
+	});
+
+	test('tela inicial: contagem por saúde e os 5 mais atrasados no universo "Em acompanhamento"', async () => {
+		comTabelas();
+		quando(/situacao, COUNT\(\*\) quantidade/, [{ situacao: 'atrasado', quantidade: 2 }, { situacao: 'no_prazo', quantidade: 5 }]);
+		quando(/= 'atrasado'\s+ORDER BY sd_dias_atraso DESC/, [{ codigo: 14, descricao: 'Sede', sd_fim_estimado: '2020-01-10', sd_dias_atraso: 30, sd_saude: 'atrasado' }]);
+		const r = await pedir(carteira.painel, {});
+		expect(r.body.saude.contagem).toEqual({ atrasado: 2, atencao: 0, no_prazo: 5, sem_cronograma: 0, concluido: 0 });
+		expect(r.body.saude.total).toBe(7);
+		expect(r.body.saude.piores[0]).toMatchObject({ codigo: 14, id: 14, situacao: 'atrasado', dias_atraso: 30 });
+		expect(r.body.saude.piores[0].motivo).toMatch(/^Fim estimado vencido há \d+ dias \(10\/01\/2020\)$/);
+		expect(sqls(/situacao, COUNT\(\*\) quantidade/)[0]).toMatch(/INTERVAL 12 MONTH/);
+	});
+});

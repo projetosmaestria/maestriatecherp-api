@@ -79,6 +79,12 @@ const ContasPagar = database.define("ct_pagar", {
     allowNull: true,
     field: "DATA_PGTO",
   },
+  // Data em que o título foi dado como perdido (desktop: Pagamentos > Perdidos)
+  inadimplencia: {
+    type: Sequelize.DATEONLY,
+    allowNull: true,
+    field: "INADIMPLENCIA",
+  },
   parcial: {
     type: Sequelize.CHAR,
     allowNull: false,

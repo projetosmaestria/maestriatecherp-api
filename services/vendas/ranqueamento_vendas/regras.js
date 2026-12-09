@@ -12,7 +12,9 @@ const t = require('./tabelas');
  *   - mínimo proporcional à meta: meta × dias úteis decorridos / dias úteis do período (o desktop multiplicava o
  *     valor por dia útil pelos dias corridos do mês de hoje, mesmo olhando um mês passado);
  *   - meta de "todas as empresas" vale também quando uma empresa é escolhida;
- *   - com "Todas" as empresas, só as liberadas ao usuário entram nas somas (o desktop somava todas).
+ *   - com "Todas" as empresas, só as liberadas ao usuário entram nas somas (o desktop somava todas);
+ *   - com transações nos parâmetros, as devoluções só ficam restritas à lista quando ela tem alguma transação de
+ *     devolução (o desktop deixava de descontar todas as devoluções quando a lista só tinha as de venda).
  */
 
 const texto = (v) => String(v ?? '').trim();
@@ -50,16 +52,21 @@ function normalizarFiltros(q = {}, { pode, usuario }, hoje = new Date()) {
 	return { visao, de, ate, empresa: Number(q.empresa) || 0, vendedor, departamento };
 }
 
-/** Linha de parametros_ranquevendas → parâmetros (valor mínimo já dividido pelo divisor, como o desktop). */
-function parametros(linha, temTransacoes) {
-	if (!linha) return { ...t.PARAMETROS_PADRAO, com_transacoes: Boolean(temTransacoes) };
+/**
+ * Linha de parametros_ranquevendas → parâmetros (valor mínimo já dividido pelo divisor, como o desktop).
+ * temTransacoes: a lista de transações tem alguma; temDevolucoes: alguma delas é de devolução (sem nenhuma, todas as
+ * devoluções de venda descontam).
+ */
+function parametros(linha, temTransacoes, temDevolucoes = temTransacoes) {
+	const lista = { com_transacoes: Boolean(temTransacoes), devolucoes_da_lista: Boolean(temTransacoes && temDevolucoes) };
+	if (!linha) return { ...t.PARAMETROS_PADRAO, ...lista };
 	const divisor = Number(linha.DIVISOR_EXIBICAO_VALORES) > 0 ? Number(linha.DIVISOR_EXIBICAO_VALORES) : 1;
 	const casas = Number.isInteger(Number(linha.QTDE_CASAS_DECIMAIS)) && Number(linha.QTDE_CASAS_DECIMAIS) >= 0 ? Math.min(Number(linha.QTDE_CASAS_DECIMAIS), 4) : 2;
 	return {
 		casas_decimais: casas, divisor, valor_minimo: (Number(linha.VALOR_MINIMO_VENDA) || 0) / divisor,
 		tipo_minimo: t.TIPOS_MINIMO[texto(linha.TIPO_VENDA_PROPORCIONAL)] ? texto(linha.TIPO_VENDA_PROPORCIONAL) : 'FIXO',
 		exibir_apelido: linha.EXIBIR_APELIDO_VENDEDOR === 'S', descontar_devolucoes: linha.DESCONTAR_DEVOLUCOES === 'S', somar_frete: linha.SOMAR_FRETE === 'S',
-		com_transacoes: Boolean(temTransacoes),
+		...lista,
 	};
 }
 

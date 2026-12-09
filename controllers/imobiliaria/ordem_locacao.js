@@ -3,6 +3,8 @@ const auditoria = require('../../utils/auditoria');
 const filiais = require('../../utils/filiais_usuario');
 const ordens = require('../../services/imobiliaria/ordem_locacao');
 const faturamento = require('../../services/imobiliaria/ordem_locacao_faturamento');
+const estorno = require('../../services/imobiliaria/ordem_locacao_estorno');
+const relatorio = require('../../services/imobiliaria/ordem_locacao_relatorio');
 const filtrosOrdem = require('./ordem_locacao_filtros');
 
 /*
@@ -10,7 +12,8 @@ const filtrosOrdem = require('./ordem_locacao_filtros');
  * resposta e auditoria). As regras ficam em services/imobiliaria/ordem_locacao.js. Tudo segue as empresas liberadas
  * ao usuário (Colaboradores > Liberação de filial), pela empresa da ordem (filiais.condicao(req, 'O.LIG_ID_FILIAL')).
  * Prévia (455.06) e faturamento definitivo (455.07): regras em services/imobiliaria/ordem_locacao_faturamento.js.
- * Estornos (455.08) continuam no SAX desktop.
+ * Estornos da ordem e individuais e Corrigir ligação (455.08) e Editar IRRF (455.03): regras em
+ * services/imobiliaria/ordem_locacao_estorno.js.
  */
 
 // Parâmetros > Colaboradores > Configurar Permissões > Aba Imobiliária > Faturamento > 455 - Aluguéis (IMOBILIARIA-TREEVIEW.TRV)
@@ -22,6 +25,8 @@ const PERMISSAO = {
 	excluir: { codigo: '455.04', funcao: 'Excluir (455.04)', acao: 'excluir ordens de faturamento de aluguel' },
 	previa: { codigo: '455.06', funcao: 'Prévia (455.06)', acao: 'gerar a prévia do faturamento das ordens de aluguel' },
 	definitivo: { codigo: '455.07', funcao: 'Definitivo (455.07)', acao: 'faturar em definitivo as ordens de aluguel' },
+	estornar: { codigo: '455.08', funcao: 'Estornar (455.08)', acao: 'estornar as ordens de aluguel e corrigir as ligações delas' },
+	relatorio: { codigo: '455.05', funcao: 'Relatórios (455.05)', acao: 'imprimir o movimento das locações das ordens de aluguel' },
 };
 const caminho = (p) => `Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Imobiliária &gt; ${ITEM}`
 	+ ` &gt; Marcar ${p.funcao}`;
@@ -162,6 +167,27 @@ module.exports.titulos = async function (req, res) {
 	}
 };
 
+/** GET /ordem_locacao/:id/relatorio_movimento/opcoes — locatários, proprietários e imóveis da ordem (janela do relatório). 455.05. */
+module.exports.relatorioOpcoes = async function (req, res) {
+	try {
+		if (await barrarSemPermissao(req, res, PERMISSAO.relatorio)) return;
+		res.json(await relatorio.opcoes(req.params.id, await filtroFilial(req)));
+	} catch (erro) {
+		responderErro(res, erro, 'carregar as opções do relatório');
+	}
+};
+
+/** GET /ordem_locacao/:id/relatorio_movimento — dados do relatório Movimento das locações (455.05; títulos só com 102.01). */
+module.exports.relatorioMovimento = async function (req, res) {
+	try {
+		if (await barrarSemPermissao(req, res, PERMISSAO.relatorio)) return;
+		const verTitulos = await helper.verificarPermissao(PERMISSAO_TITULOS.codigo, req.userId);
+		res.json(await relatorio.movimento(req.params.id, req.query, { filtroFilial: await filtroFilial(req), verTitulos }));
+	} catch (erro) {
+		responderErro(res, erro, 'montar o relatório do movimento das locações');
+	}
+};
+
 /** GET /ordem_locacao/locacoes_periodo — locações em outras ordens do mesmo período (aviso). */
 module.exports.locacoesPeriodo = consulta('conferir as locações do período', (req, filtro) => ordens.locacoesPeriodo(req.query, { filtroFilial: filtro }));
 
@@ -238,6 +264,74 @@ const paraLogFaturamento = (r, operacao = '') => ({
 	ir_total: ordens.fmt(r.ir_total),
 	titulos: r.titulos !== undefined ? String(r.titulos) : '',
 });
+
+/*
+ * Estornos e ajustes da ordem faturada (services/imobiliaria/ordem_locacao_estorno.js). Corpo com { simular: true }: só
+ * confere e devolve o que seria desfeito (a confirmação da tela), sem gravar nem registrar log.
+ */
+const simulacao = (req) => { const c = req.body || {}; return c.simular === true || ['true', 'S', '1'].includes(String(c.simular)); };
+async function gravarLogs(req, r, descricao, antes, depois) {
+	for (const [acao, historico] of r.logs || []) await auditoria.logDesktop(req, acao, historico);
+	await auditoria.registrar(req, {
+		tabela: LOG.tabela, entidade: LOG.entidade, registroId: r.codigo, acao: 'A', descricao,
+		rotulos: { situacao: 'Situação', estorno: 'Estorno', titulos: 'Títulos excluídos', irrf: 'IRRF', ligacoes: 'Ligações corrigidas' }, antes, depois,
+	});
+}
+const listaTitulos = (r) => (r.titulos || []).map((x) => `${x.documento || x.codigo} (${ordens.fmt(x.valor)})`).join(', ');
+
+/** Executa uma ação de estorno/ajuste: permissão, filtro de empresas, simulação, logs e mensagem. */
+function acaoEstorno(permissao, contexto, executar, depois) {
+	return async function (req, res) {
+		try {
+			if (await barrarSemPermissao(req, res, permissao)) return;
+			const simular = simulacao(req);
+			const r = await executar(req, { filtroFilial: await filtroFilial(req), simular, usuario: req.userId });
+			if (!simular) await depois(req, r);
+			delete r.logs;
+			res.json(r);
+		} catch (erro) {
+			responderErro(res, erro, contexto);
+		}
+	};
+}
+
+/** POST /ordem_locacao/:id/estornar — estorno da ordem inteira (455.08). */
+module.exports.estornar = acaoEstorno(PERMISSAO.estornar, 'estornar a ordem de aluguel',
+	(req, op) => estorno.estornarOrdem(req.params.id, op),
+	async (req, r) => {
+		await gravarLogs(req, r, 'estorno do faturamento', { situacao: 'Faturada' }, { situacao: 'Em aberto (movimento em prévia)', titulos: listaTitulos(r) });
+		r.message = `Ordem ${r.codigo} estornada: ${r.titulos.length} título(s) excluído(s); o movimento voltou para prévia.`;
+	});
+
+/** POST /ordem_locacao/:id/estornar_item { tipo: parcela|decimo|extra|faturloja, locacao, imovel, parcela } — estorno individual (455.08). */
+module.exports.estornarItem = acaoEstorno(PERMISSAO.estornar, 'estornar o item da ordem de aluguel',
+	(req, op) => estorno.estornarIndividual(req.params.id, req.body || {}, op),
+	async (req, r) => {
+		const rotulo = estorno.TIPOS[r.tipo].rotulo;
+		await gravarLogs(req, r, `estorno individual (${rotulo})`, {}, {
+			estorno: `${rotulo} da locação ${r.locacao} (${r.imoveis_nomes.join(', ')})${r.parcela ? `, parcela ${r.parcela}` : ''}`, titulos: listaTitulos(r),
+			situacao: r.ordem_vazia ? 'Em aberto (ficou sem lançamentos)' : '',
+		});
+		r.message = `Estorno feito: a locação ${r.locacao} (${r.imoveis_nomes.join(', ')}) saiu da ordem ${r.codigo}`
+			+ `${r.titulos.length ? ` e ${r.titulos.length} título(s) foram excluídos` : ''}.${r.ordem_vazia ? ' A ordem ficou sem lançamentos e voltou para Em aberto.' : ''}`;
+	});
+
+/** POST /ordem_locacao/:id/irrf { acao: zerar|recalcular, locacao, imovel, proprietario, decimo } — IRRF "empresa assume" (455.03). */
+module.exports.editarIrrf = acaoEstorno(PERMISSAO.alterar, 'alterar o IRRF da ordem de aluguel',
+	(req, op) => estorno.editarIrrf(req.params.id, req.body || {}, op),
+	async (req, r) => {
+		const descr = (ir, valor) => `locação ${r.locacao}, imóvel ${r.imovel}, proprietário ${r.proprietario}: I.R. ${ordens.fmt(ir)}, título ${r.documento || r.titulo} ${ordens.fmt(valor)}`;
+		await gravarLogs(req, r, r.acao === 'zerar' ? 'IRRF zerado (empresa assume)' : 'IRRF recalculado', { irrf: descr(r.ir_antes, r.valor_antes) }, { irrf: descr(r.ir_depois, r.valor_depois) });
+		r.message = r.acao === 'zerar' ? 'I.R. zerado: a empresa assume o imposto, e o título foi refeito.' : 'I.R. recalculado: o título voltou a descontar o imposto.';
+	});
+
+/** POST /ordem_locacao/:id/corrigir_ligacao — refaz as ligações dos títulos com o movimento e o repasse (455.08). */
+module.exports.corrigirLigacao = acaoEstorno(PERMISSAO.estornar, 'corrigir as ligações da ordem de aluguel',
+	(req, op) => estorno.corrigirLigacao(req.params.id, op),
+	async (req, r) => {
+		await gravarLogs(req, r, 'correção das ligações', {}, { ligacoes: r.mudancas.length ? r.mudancas.map((m) => `${m.documento}: ${m.acao}`).join('; ') : 'nenhuma diferença' });
+		r.message = r.mudancas.length ? `Ligações corrigidas: ${r.mudancas.length} ajuste(s) em ${r.titulos} título(s).` : `Nenhuma ligação precisou de correção (${r.titulos} título(s) conferidos).`;
+	});
 
 /** POST /ordem_locacao/:id/faturar — prévia ({ definitivo: false }, 455.06) ou faturamento definitivo ({ definitivo: true }, 455.07). */
 module.exports.faturar = async function (req, res) {

@@ -1,0 +1,9 @@
+{
+  "titulo": "Cronograma do projeto (Gantt) e capacidade da equipe",
+  "descricao": "Os projetos ganharam o cronograma em Gantt: as tarefas no tempo, agrupadas por atividade, com o % concluído, os marcos, as setas das dependências, os feriados e o caminho crítico (as tarefas que, se atrasarem, atrasam o projeto). Arraste a barra para mudar o prazo: antes de gravar aparece a prévia com as tarefas seguintes que serão empurradas, e os responsáveis são avisados no sino.\nGrave a linha de base para comparar depois o plano aprovado com o que mudou (desvio em dias). A visão Equipe mostra a carga de cada pessoa por dia, somando todos os projetos, em verde, amarelo ou vermelho conforme a capacidade, que vem da jornada e das ausências cadastradas em \"Capacidade da equipe\", das férias e dos feriados.\nOnde fica: Gerenciamento de Projetos > Tarefas > Cronograma e Horas > Capacidade da equipe (também pelo \"Mais ações\" dos projetos e das tarefas).\nPermissões: Gerenciamento de Projeto > Cadastro > 1045 - Tarefas de projeto e 1047 - Custo e capacidade da equipe; a linha de base usa Financeiro > Cadastros > 1023 - Projetos (obras) > Linha de base (1023.07).",
+  "modulo": 7,
+  "data_inicio": "2026-12-08",
+  "data_fim": "2027-01-07",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-cronograma-do-projeto/",
+  "imagens": ["1.jpg", "2.jpg", "3.jpg"]
+}

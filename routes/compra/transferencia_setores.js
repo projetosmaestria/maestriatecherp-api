@@ -91,6 +91,11 @@ router.post('/:codigo/estornar', verificarjwt, (req, res) => {
 	// #swagger.description = '{ motivo }: lançamentos inversos (entrada na origem, saída no destino). Permissão 053.05.'
 	transf.estornar(req, res);
 });
+router.post('/:codigo/reimprimir', verificarjwt, (req, res) => {
+	// #swagger.tags = ['Transferências entre setores']
+	// #swagger.description = 'Reimprimir a requisição: DATA_IMPRESSAO volta a nula e o serviço de impressão (imprimir_requisicao.exe) a imprime de novo, gravando a nova data. Permissão 053.04. 404 não encontrada/empresa não liberada, 409 cancelada/estornada, 422 empresa sem o script script_movinterno_datas_recebedor.sql ou requisição sem DATA_REQUISICAO. Se já aguardava a impressão, responde 200 com reimpressao: false.'
+	transf.reimprimir(req, res);
+});
 router.post('/:codigo/copiar', verificarjwt, (req, res) => {
 	// #swagger.tags = ['Transferências entre setores']
 	transf.copiar(req, res);

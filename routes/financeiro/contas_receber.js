@@ -35,7 +35,7 @@ router.get('/', verificarjwt, (req, res) => {
         /* #swagger.parameters['projeto'] = { in: 'query', type: 'integer' } */
         /* #swagger.parameters['id_atividade'] = { in: 'query', type: 'integer' } */
         /* #swagger.parameters['chave_mvto'] = { in: 'query', type: 'integer', description: 'Código da nota (cad_nf) de origem.' } */
-        /* #swagger.parameters['incluir_transferencias'] = { in: 'query', type: 'string', description: 'S inclui os títulos de plano financeiro fora do resultado (transferências).', example: 'S' } */
+        /* #swagger.parameters['incluir_transferencias'] = { in: 'query', type: 'string', description: 'Use N para tirar os títulos de plano financeiro fora do resultado (total_result diferente de S); por padrão a lista traz todos, como a consulta do desktop.', example: 'N' } */
         /* #swagger.parameters['texto'] = { in: 'query', type: 'string', description: 'Documento, bloqueto, histórico, nome/apelido/CPF-CNPJ do cliente, código ou valor (ex.: 1.234,56). Termine com . , + - * ou aspas para buscar pelo código exato.' } */
     contas_receber.index(req, res);
 });
@@ -132,6 +132,15 @@ router.post('/', verificarjwt, (req, res) => {
             competencia (padrão: mês atual); centro_custo quando o parâmetro da empresa CENTRO_CUSTO_OBRIGATORIO = S; serie opcional; bloqueto sem repetição no mesmo banco e cedente;
             data_lancamento diferente de hoje só com 102.13. Aceita também chave_mvto e parcela. Validação: 422 com a lista.` */
     contas_receber.create(req, res);
+});
+
+/* POST Contas Receber parcelado (botão "Parcelar" do cadastro do desktop) */
+router.post('/parcelado', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Cria um recebimento parcelado (102.02): os dados comuns (filial, cliente, vendedor, tipo_recebimento, plano_financeiro, centro_custo, serie, projeto, histórico, data de lançamento, valores de juros/desconto/acréscimo, provisão) em <b>titulo</b> e cada parcela em <b>parcelas</b> (de 2 a 120), com documento, valor, vencimento, competência (MM/AAAA; sem ela, o mês do vencimento) e centro_custo (sem ele, o de titulo). As parcelas são numeradas de 1 a N na ordem enviada. Tudo numa transação: com qualquer erro nada é gravado e a resposta é 422 com a lista, citando a parcela.<br><br><b>Exemplo</b>: <code>POST /contas_receber/parcelado</code> com <code>{ "titulo": { "filial": 1, "cliente": 10, "vendedor": 3, "tipo_recebimento": 2, "plano_financeiro": 5 }, "parcelas": [{ "documento": "NF 1/01-02", "valor": 50, "vencimento": "2026-12-10" }, { "documento": "NF 1/02-02", "valor": 50, "vencimento": "2027-01-10" }] }</code>` */
+        /* #swagger.responses[201] = { description: 'Parcelas criadas: { codigos, quantidade, total }.' } */
+    contas_receber.createParcelado(req, res);
 });
 
 /* DELETE Contas Receber */

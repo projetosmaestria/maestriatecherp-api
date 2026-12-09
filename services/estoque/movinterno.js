@@ -94,6 +94,19 @@ async function marcarImpressao(seq, codigos, { transaction } = {}) {
 	return numero(r && (r.affectedRows ?? r.changedRows));
 }
 
+/**
+ * Reimprimir: volta DATA_IMPRESSAO para NULL e o serviço de impressão (imprimir_requisicao.exe) imprime a requisição de
+ * novo. Só transferência (TIPO_MOV 'T'). Devolve quantas foram alteradas (0 sem a coluna ou quando já estava
+ * aguardando a impressão).
+ */
+async function desmarcarImpressao(seq, codigo, { transaction } = {}) {
+	codigo = numero(codigo);
+	if (!codigo || !(await colunasOpcionais(seq, transaction)).has('DATA_IMPRESSAO')) return 0;
+	const [r] = await seq.query(`UPDATE \`${bancoEmpresa.prefixo()}_principal\`.movinterno SET DATA_IMPRESSAO = NULL
+		WHERE CODIGO = :codigo AND TIPO_MOV = 'T' AND DATA_IMPRESSAO IS NOT NULL`, { replacements: { codigo }, ...(transaction ? { transaction } : {}) });
+	return numero(r && (r.affectedRows ?? r.changedRows));
+}
+
 function ambiente(transaction) {
 	if (!transaction || !transaction.sequelize) throw new Error('A movimentação interna exige uma transação.');
 	const seq = transaction.sequelize;
@@ -386,6 +399,6 @@ async function copiar(codigo, { transaction, req, historico } = {}) {
 }
 
 module.exports = {
-	ler, gravar, efetuar, estornar, cancelar, copiar, definirBaixa, aguardar, unidadeDoItem, pontas, aberta, MAX_HISTORICO, colunasOpcionais, marcarImpressao, OPCIONAIS,
+	ler, gravar, efetuar, estornar, cancelar, copiar, definirBaixa, aguardar, unidadeDoItem, pontas, aberta, MAX_HISTORICO, colunasOpcionais, marcarImpressao, desmarcarImpressao, OPCIONAIS,
 	_teste: { limparOpcionais: () => Object.assign(cacheOpcionais(), { colunas: null, em: 0 }) },
 };

@@ -1,0 +1,9 @@
+{
+  "titulo": "Dashboard da Gestão de Vendas: contatos, retornos e alteração automática",
+  "descricao": "Agora dá para trabalhar a carteira sem sair do dashboard. Pelo menu Mais ações e pela prévia do cliente você registra um contato efetuado (telefone, WhatsApp, e-mail ou outro), agenda, reagenda ou conclui o retorno e atualiza o celular e os e-mails do cliente. Os clientes que vão passar para outro vendedor pela alteração automática nos próximos 15 dias ganham o selo \"Perde em N dias\", com o filtro rápido \"Perdem em 15 dias\" na carteira e a lista completa no botão Alteração automática.\nOnde fica: Venda e Faturamento > Gestão de Vendas > Dashboard.",
+  "modulo": 1,
+  "data_inicio": "2026-12-05",
+  "data_fim": "2027-01-04",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-dashboard-da-gestao-de-vendas/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

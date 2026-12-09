@@ -15,6 +15,7 @@ const { b, T, ErroCobranca, n, data } = require('../../services/financeiro/cobra
 const CAMINHOS = {
 	113: 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Recebimentos &gt; Cobrança &gt; 113 - Bloquetos e arquivos de remessa para cobrança',
 	102: 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Recebimentos &gt; Lançamentos/baixas &gt; 102 - Geral',
+	145: 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Recebimentos &gt; Cobrança &gt; 145 - Processamento de arquivos de retorno',
 	101: 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Cadastros &gt; 101 - Tipos de pagamento/recebimento',
 };
 const PERM = {
@@ -24,6 +25,8 @@ const PERM = {
 	configurar: ['113.05', 'Configurar o convênio (113.05)', 'configurar o convênio de cobrança registrada'],
 	baixarBanco: ['102.34', 'Baixar Boleto Manualmente no Sistema do Banco (API) (102.34)', 'baixar o boleto no banco'],
 	tipoConsultar: ['101.01', 'Consultar (101.01)', 'consultar os tipos de pagamento/recebimento'],
+	remessa: ['113.03', 'Registrar no banco (113.03)', 'gerar, baixar ou descartar remessas de cobrança'],
+	retorno: ['145.01', 'Acessar (145.01)', 'processar arquivos de retorno do banco'],
 };
 
 async function exigir(req, res, [codigo, funcao, acao]) {
@@ -44,6 +47,10 @@ function responderErro(res, erro, contexto) {
 }
 
 const tipoDe = (req) => n(helper.verificarDecodificarPk(req.params.tipo));
+async function canalDoTitulo(codigo) {
+	const [l] = await b.consultar(`SELECT C.CANAL AS canal FROM ${T.titulo()} X JOIN ${T.convenio()} C ON C.ID = X.CONVENIO_ID WHERE X.CONTA_RECEBER_ID = :c ORDER BY X.ID DESC LIMIT 1`, { c: n(codigo) }).catch(() => []);
+	return l ? l.canal : 'API';
+}
 const cnpjEmpresa = () => { try { return bancoEmpresa.atual().cnpj || ''; } catch (e) { return ''; } };
 
 const LOG = {
@@ -56,6 +63,7 @@ const paraLog = (c) => ({
 	registro: c.registro === 'M' ? 'Manual' : 'Automático', registrar_a_partir_de: c.registrar_a_partir_de, pix: c.pix === 'S' ? 'Sim' : 'Não', enviar_pdf: c.enviar_pdf === 'S' ? 'Sim' : 'Não',
 	quem_nosso_numero: c.quem_nosso_numero === 'B' ? 'Banco' : 'MaestriaTech', proximo_nosso_numero: c.proximo_nosso_numero, ativo: c.ativo ? 'Ativa' : 'Desligada',
 	certificado_origem: c.certificado_origem === 'D' ? 'O da empresa (MD-e)' : 'Próprio do convênio',
+	login_api: c.credenciais.login_api ? 'Informados' : '',
 	client_id: c.credenciais.client_id ? 'Informado' : '', certificado: c.credenciais.certificado_enviado ? `${c.credenciais.titular} (validade ${data(c.credenciais.validade)})` : '',
 });
 
@@ -186,7 +194,7 @@ module.exports.prorrogar = async (req, res) => {
 			if (!tit) throw new ErroCobranca(404, 'Título não encontrado.');
 			if (n(tit.pago) > 0) throw new ErroCobranca(409, 'O título já está baixado.');
 			const boleto = await servico.registro.boletoAtual(t, codigo);
-			if (!boleto || boleto.SITUACAO !== 'REGISTRADO') throw new ErroCobranca(409, 'O título não tem boleto registrado no banco pelo MaestriaTech.');
+			if (!boleto || !['REGISTRADO', 'ENVIADO', 'PENDENTE'].includes(boleto.SITUACAO)) throw new ErroCobranca(409, 'O título não tem boleto do MaestriaTech para prorrogar.');
 			await b.executar(`UPDATE ${T.receber()} SET VENCIMENTO = :v WHERE CODIGO = :c`, { v: vencimento, c: codigo }, t);
 			return tit;
 		});
@@ -195,7 +203,8 @@ module.exports.prorrogar = async (req, res) => {
 			tabela: 'ct_receb', entidade: 'Título a receber', registroId: codigo, acao: 'A', antes: { vencimento: data(antes.vencimento) }, depois: { vencimento },
 			rotulos: { vencimento: 'Vencimento (prorrogado no banco)' }, descricao: `doc. ${antes.documento}`,
 		});
-		res.json({ ok: true, mensagem: 'Vencimento alterado; a prorrogação foi enviada ao banco.' });
+		const cnabP = await canalDoTitulo(codigo) === 'CNAB240';
+		res.json({ ok: true, mensagem: cnabP ? 'Vencimento alterado; a prorrogação vai na próxima remessa ao banco.' : 'Vencimento alterado; a prorrogação foi enviada ao banco.' });
 	} catch (e) { responderErro(res, e, 'prorrogar o boleto'); }
 };
 
@@ -209,7 +218,8 @@ module.exports.baixarNoBanco = async (req, res) => {
 			tabela: 'ct_receb', entidade: 'Título a receber', registroId: codigo, acao: 'A', antes: { boleto_banco: 'Registrado' }, depois: { boleto_banco: 'Baixa no banco solicitada' },
 			rotulos: { boleto_banco: 'Boleto no banco' },
 		});
-		res.json({ ok: true, mensagem: 'A baixa do boleto foi enviada ao banco. O título continua em aberto.' });
+		const cnabB = await canalDoTitulo(codigo) === 'CNAB240';
+		res.json({ ok: true, mensagem: cnabB ? 'O pedido de baixa do boleto vai na próxima remessa ao banco. O título continua em aberto.' : 'A baixa do boleto foi enviada ao banco. O título continua em aberto.' });
 	} catch (e) { responderErro(res, e, 'baixar o boleto no banco'); }
 };
 
@@ -228,4 +238,78 @@ module.exports.receberWebhook = async (req, res) => {
 	res.status(200).json({ recebido: true });
 	const corpo = req.body || {};
 	setImmediate(() => servico.conferencia.receberWebhook(conv, corpo).catch((e) => console.error('[Cobrança registrada] Webhook:', e.message)));
+};
+
+// ------------------------------------------------------------------------------------------------ remessa e retorno CNAB
+
+/** Comandos na fila que entrariam na próxima remessa do convênio do tipo. */
+module.exports.pendentesRemessa = async (req, res) => {
+	try {
+		if (!await exigir(req, res, PERM.acessar)) return;
+		const c = await servico.convenios.ler(tipoDe(req));
+		if (!c.configurado || c.canal !== 'CNAB240') throw new ErroCobranca(422, 'O tipo de recebimento não tem cobrança registrada por remessa CNAB 240.');
+		res.json({ convenio: c.id, tipo: c.tipo, proxima_remessa: c.seq_remessa, itens: await servico.remessa.pendentes(c.id) });
+	} catch (e) { responderErro(res, e, 'ler os títulos da próxima remessa'); }
+};
+
+module.exports.gerarRemessa = async (req, res) => {
+	try {
+		if (!await exigir(req, res, PERM.remessa)) return;
+		const c = await servico.convenios.ler(tipoDe(req));
+		if (!c.configurado) throw new ErroCobranca(422, 'O tipo de recebimento não tem cobrança registrada configurada.');
+		const r = await servico.remessa.gerar(c.id, req.userId);
+		await auditoria.registrar(req, {
+			tabela: 'cobranca_remessa', entidade: 'Remessa de cobrança', registroId: r.id, acao: 'I', depois: { nsa: r.nsa, nome: r.nome, titulos: r.titulos, valor: r.valor },
+			rotulos: { nsa: 'Número', nome: 'Arquivo', titulos: 'Títulos', valor: 'Valor' }, descricao: `${c.tipo_nome}`,
+		});
+		res.json(r);
+	} catch (e) { responderErro(res, e, 'gerar a remessa'); }
+};
+
+module.exports.arquivoRemessa = async (req, res) => {
+	try {
+		if (!await exigir(req, res, PERM.remessa)) return;
+		const r = await servico.remessa.arquivo(n(helper.verificarDecodificarPk(req.params.id)), req.userId);
+		res.setHeader('Content-Type', 'text/plain; charset=latin1');
+		res.setHeader('Content-Disposition', `attachment; filename="${r.nome}"`);
+		res.send(Buffer.from(r.conteudo, 'latin1'));
+	} catch (e) { responderErro(res, e, 'baixar o arquivo da remessa'); }
+};
+
+module.exports.descartarRemessa = async (req, res) => {
+	try {
+		if (!await exigir(req, res, PERM.remessa)) return;
+		const id = n(helper.verificarDecodificarPk(req.params.id));
+		const r = await servico.remessa.descartar(id, req.userId, req.body && req.body.motivo);
+		await auditoria.registrar(req, {
+			tabela: 'cobranca_remessa', entidade: 'Remessa de cobrança', registroId: id, acao: 'A', antes: { situacao: 'Gerada' }, depois: { situacao: 'Descartada', motivo: (req.body && req.body.motivo) || '' },
+			rotulos: { situacao: 'Situação', motivo: 'Motivo' },
+		});
+		res.json({ ...r, mensagem: `Remessa ${r.nsa} descartada: ${r.itens} comando(s) voltaram para a fila.` });
+	} catch (e) { responderErro(res, e, 'descartar a remessa'); }
+};
+
+/** Importa o retorno: { conteudo (texto do arquivo), nome, tipo (opcional) }. */
+module.exports.importarRetorno = async (req, res) => {
+	try {
+		if (!await exigir(req, res, PERM.retorno)) return;
+		const corpo = req.body || {};
+		const r = await servico.retorno.importar({ conteudo: corpo.conteudo, nome: corpo.nome, tipo: n(helper.verificarDecodificarPk(corpo.tipo)) }, req.userId);
+		await auditoria.registrar(req, {
+			tabela: 'cobranca_retorno', entidade: 'Retorno de cobrança', registroId: r.id, acao: 'I',
+			depois: { arquivo: corpo.nome || '', ocorrencias: r.ocorrencias, baixados: r.baixados, rejeitados: r.rejeitados },
+			rotulos: { arquivo: 'Arquivo', ocorrencias: 'Ocorrências', baixados: 'Títulos baixados', rejeitados: 'Rejeitados' }, descricao: r.tipo_nome,
+		});
+		res.json(r);
+	} catch (e) {
+		if (e instanceof ErroCobranca && (e.escolherTipo || e.retornoId)) return res.status(e.status).json({ message: e.message, escolher_tipo: !!e.escolherTipo, tipos: e.tipos || [], retorno_id: e.retornoId || null });
+		responderErro(res, e, 'importar o retorno');
+	}
+};
+
+module.exports.detalheRetorno = async (req, res) => {
+	try {
+		if (!await exigir(req, res, PERM.retorno)) return;
+		res.json(await servico.retorno.detalhe(n(helper.verificarDecodificarPk(req.params.id))));
+	} catch (e) { responderErro(res, e, 'ler o retorno'); }
 };

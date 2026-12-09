@@ -10,6 +10,7 @@ const rateioServico = require("../../services/financeiro/rateio");
 const { compilar, sqlComValores, ErroFiltro } = require("../../utils/filtro_avancado");
 const colunasGrid = require("../../utils/colunas_grid");
 const filtrosReceber = require("./contas_receber_filtros");
+const acrescimosListagem = require("../../services/financeiro/acrescimos_listagem");
 
 /*
  * Financeiro > Contas a receber (ct_receb), refeita no SAX Web com as regras do SAX desktop
@@ -362,8 +363,9 @@ async function montarFiltros(req, q, acesso) {
     literal(`(ct_receb.VENDEDOR = ${v} OR (ct_receb.CHAVE_MVTO > 0 AND ${v} IN (SELECT vn.VENDEDOR FROM ${PRI()}.vend_nf vn WHERE vn.COD_NF = ct_receb.CHAVE_MVTO)))`);
   }
 
-  // Planos financeiros que não entram no resultado (transferências) ficam de fora, filtrados no banco
-  if (q.incluir_transferencias !== "S") {
+  // Planos financeiros que não entram no resultado (plano_financeiro.TOTAL_RESULT <> 'S'): a listagem mostra todos,
+  // como a consulta do desktop (RECEBER.pas). Quem precisa só dos que entram no resultado (painéis) pede incluir_transferencias=N
+  if (q.incluir_transferencias === "N") {
     literal(`ct_receb.CENTRO_CUSTO NOT IN (SELECT CODIGO FROM ${PRI()}.plano_financeiro WHERE TOTAL_RESULT <> 'S')`);
   }
 
@@ -441,14 +443,21 @@ module.exports.index = async function (req, res) {
     };
     if (limit !== -1) { opcoes.offset = offset; opcoes.limit = limit > 0 ? limit : 100; }
 
-    const [linhas, total] = await Promise.all([ContasReceber.findAll(opcoes), ContasReceber.count({ where })]);
+    const [linhas, total, soma] = await Promise.all([ContasReceber.findAll(opcoes), ContasReceber.count({ where }), ContasReceber.sum("valor", { where })]);
+    // Acréscimo (juros + multa até hoje) de cada título para o totalizador "com acréscimos" dos selecionados (RECEBER.pas)
+    const acrescimos = await acrescimosListagem.calcular(linhas, "tipo_recebimento");
     // Cobrança registrada pelo SAX Web: situação do boleto no banco de cada título (só quando a empresa a usa)
     const cobrancaFiltros = require("./cobranca_filtros");
     const cobrancaRegistrada = await cobrancaFiltros.cobrancaRegistradaEmUso();
     const [comp, bancos] = await Promise.all([complementos(linhas), cobrancaRegistrada ? cobrancaFiltros.boletosNoBanco(linhas.map((t) => t.codigo)) : new Map()]);
     res.json({
       total,
-      data: linhas.map((t) => (cobrancaRegistrada ? { ...formatarTitulo(t, comp), boleto_banco: cobrancaFiltros.boletoBanco(bancos.get(Number(t.codigo))) } : formatarTitulo(t, comp))),
+      soma_valor: r2(soma),
+      data: linhas.map((t, i) => ({
+        ...formatarTitulo(t, comp),
+        acrescimos: acrescimos[i],
+        ...(cobrancaRegistrada ? { boleto_banco: cobrancaFiltros.boletoBanco(bancos.get(Number(t.codigo))) } : {}),
+      })),
       aviso,
       cobranca_registrada: cobrancaRegistrada,
       // Parâmetro do sistema EXIBIR_NOME_CLI_FOR: R = razão social (nome) em destaque, F = nome fantasia (apelido)
@@ -685,25 +694,107 @@ async function gravarCampos(codigo, dados, transaction) {
   if (sets.length) await db_financeiro.query(`UPDATE ${FIN()}.ct_receb SET ${sets.join(", ")} WHERE CODIGO = :codigo`, { replacements: repl, transaction });
 }
 
+/**
+ * Corpo de inclusão normalizado, com a data de lançamento (102.13) e os padrões das colunas.
+ * Devolve { dados } ou { negado } (sem 102.13 para escolher outra data de lançamento).
+ */
+async function prepararInclusao(req, corpo) {
+  const dados = normalizar(corpo || {}, true);
+  const dia = hoje();
+  // Lançamento: só com 102.13 a data é escolhida; sem ela vale a de hoje (desktop)
+  if (!dados.data_lancamento || dados.data_lancamento !== dia) {
+    if (dados.data_lancamento && !(await pode(req, PERMISSAO.lancamento))) return { negado: true };
+    if (!dados.data_lancamento) dados.data_lancamento = dia;
+  }
+  if (dados.competencia === undefined || dados.competencia === "") dados.competencia = `${dia.slice(5, 7)}/${dia.slice(0, 4)}`;
+  const padroes = { desconto: 0, juros: 0, acrescimo: 0, centro_custo: 0, serie: 0, parcela: 1, num_bloqueto: "", chave_mvto: 0, historico: "", provisao: "N" };
+  Object.entries(padroes).forEach(([c, v]) => { if (dados[c] === undefined || dados[c] === null || dados[c] === "") dados[c] = v; });
+  return { dados };
+}
+
+// Título nasce em aberto (a baixa só pelo serviço único) e fora de remessa/cobrança
+const NASCE_EM_ABERTO = { valor_pago: 0, impres_duplic: "N", impresso: "N", em_remessa: "N", parcial: "N", multa: 0, agrup_destino: 0, agrup_origem: 0 }; // baixas-somente-leitura: título nasce em aberto
+
+const MAX_PARCELAS = 120;
+const TAMANHO_DOCUMENTO = 50; // ct_receb.DOCUMENTO
+
+/**
+ * Novo recebimento parcelado (botão "Parcelar" do cadastro do desktop, Receb_Div.pas): os dados comuns em `titulo` e cada
+ * parcela em `parcelas` (documento, valor, vencimento, competência e centro de custo próprios). Tudo numa transação: com
+ * qualquer erro nada é gravado (422 com a lista, citando a parcela). As parcelas são numeradas de 1 a N na ordem enviada,
+ * nascem em aberto como o título único e cada uma vai para o log de auditoria.
+ */
+module.exports.createParcelado = async function (req, res) {
+  try {
+    if (!(await pode(req, PERMISSAO.novo))) return semPermissao(res, "incluir títulos a receber", PERMISSAO.novo);
+    const corpo = req.body || {};
+    const parcelas = Array.isArray(corpo.parcelas) ? corpo.parcelas : [];
+    if (parcelas.length < 2 || parcelas.length > MAX_PARCELAS) return respostaValidacao(res, [`Informe de 2 a ${MAX_PARCELAS} parcelas.`]);
+
+    const preparo = await prepararInclusao(req, corpo.titulo || {});
+    if (preparo.negado) return semPermissao(res, "escolher a data de lançamento", PERMISSAO.lancamento);
+    const comum = preparo.dados;
+    ["valor", "vencimento", "competencia", "parcela", "documento", "num_bloqueto"].forEach((c) => delete comum[c]);
+    const lista = parcelas.map((p, i) => {
+      const parcela = normalizar(p || {}, false);
+      const vencimento = dataOuVazio(parcela.vencimento);
+      const competencia = parcela.competencia || (vencimento ? `${vencimento.slice(5, 7)}/${vencimento.slice(0, 4)}` : "");
+      const centro = p && p.centro_custo !== undefined && p.centro_custo !== null && p.centro_custo !== "" ? n(parcela.centro_custo) : n(comum.centro_custo);
+      return { ...comum, parcela: i + 1, documento: parcela.documento || "", valor: r2(parcela.valor), vencimento, competencia, centro_custo: centro, num_bloqueto: "" };
+    });
+
+    // Dados comuns: as regras do título único, conferidas uma vez com a primeira parcela
+    const erros = await validar(req, lista[0]);
+    const exigeCentro = comum.filial ? (await parametroEmpresa(comum.filial, "CENTRO_CUSTO_OBRIGATORIO")) === "S" : false;
+    const centros = [...new Set(lista.map((p) => p.centro_custo).filter((c) => c > 0))];
+    const existentes = centros.length
+      ? new Set((await consultar(`SELECT CODIGO c FROM ${PRI()}.centro_custo WHERE CODIGO IN (:l)`, { l: centros })).map((c) => n(c.c)))
+      : new Set();
+    lista.forEach((p) => {
+      const nome = `Parcela ${p.parcela}`;
+      if (!p.documento) erros.push(`${nome}: informe o documento.`);
+      else if (p.documento.length > TAMANHO_DOCUMENTO) erros.push(`${nome}: o documento tem mais de ${TAMANHO_DOCUMENTO} caracteres.`);
+      if (!(p.valor > 0)) erros.push(`${nome}: informe o valor (maior que zero).`);
+      if (!p.vencimento) erros.push(`${nome}: informe o vencimento.`);
+      if (!competenciaDesktop(p.competencia)) erros.push(`${nome}: competência inválida (use MM/AAAA).`);
+      if (p.centro_custo > 0 && !existentes.has(p.centro_custo)) erros.push(`${nome}: centro de custo ${p.centro_custo} não encontrado.`);
+      else if (!p.centro_custo && exigeCentro && p.parcela > 1) erros.push(`${nome}: informe o centro de custo (obrigatório nesta empresa).`);
+    });
+    if (erros.length) return respostaValidacao(res, [...new Set(erros)]);
+
+    const codigos = [];
+    await db_financeiro.transaction(async (transaction) => {
+      for (const dados of lista) {
+        const { historico, provisao, ...resto } = dados;
+        const novo = await ContasReceber.create({ ...resto, ...NASCE_EM_ABERTO }, { transaction });
+        await gravarCampos(novo.codigo, { historico, provisao }, transaction);
+        codigos.push(novo.codigo);
+      }
+    });
+    for (let i = 0; i < codigos.length; i++) {
+      await auditoria.registrar(req, { ...LOG, registroId: codigos[i], acao: "I", depois: await lerParaLog(codigos[i]),
+        descricao: `doc. ${lista[i].documento} (parcela ${i + 1} de ${codigos.length})` });
+    }
+    res.status(201).json({ codigos: codigos.map((c) => helper.verificarCodificarPk(c)), quantidade: codigos.length, total: r2(lista.reduce((s, p) => s + p.valor, 0)) });
+  } catch (err) {
+    const motivo = erroDeBanco(err);
+    if (motivo) return respostaValidacao(res, [motivo]);
+    console.error("Erro ao incluir conta a receber parcelada:", err);
+    res.status(500).json({ message: "Erro ao incluir as parcelas do recebimento. Nenhuma parcela foi gravada." });
+  }
+};
+
 module.exports.create = async function (req, res) {
   try {
     if (!(await pode(req, PERMISSAO.novo))) return semPermissao(res, "incluir títulos a receber", PERMISSAO.novo);
-    const dados = normalizar(req.body || {}, true);
-    const dia = hoje();
-    // Lançamento: só com 102.13 a data é escolhida; sem ela vale a de hoje (desktop)
-    if (!dados.data_lancamento || dados.data_lancamento !== dia) {
-      if (dados.data_lancamento && !(await pode(req, PERMISSAO.lancamento))) return semPermissao(res, "escolher a data de lançamento", PERMISSAO.lancamento);
-      if (!dados.data_lancamento) dados.data_lancamento = dia;
-    }
-    if (dados.competencia === undefined || dados.competencia === "") dados.competencia = `${dia.slice(5, 7)}/${dia.slice(0, 4)}`;
-    const padroes = { desconto: 0, juros: 0, acrescimo: 0, centro_custo: 0, serie: 0, parcela: 1, num_bloqueto: "", chave_mvto: 0, historico: "", provisao: "N" };
-    Object.entries(padroes).forEach(([c, v]) => { if (dados[c] === undefined || dados[c] === null || dados[c] === "") dados[c] = v; });
+    const preparo = await prepararInclusao(req, req.body);
+    if (preparo.negado) return semPermissao(res, "escolher a data de lançamento", PERMISSAO.lancamento);
+    const dados = preparo.dados;
 
     const erros = await validar(req, dados);
     if (erros.length) return respostaValidacao(res, erros);
-    // Título nasce em aberto (a baixa só pelo serviço único) e fora de remessa/cobrança
     const { historico, provisao, ...resto } = dados;
-    const novo = await ContasReceber.create({ ...resto, valor_pago: 0, impres_duplic: "N", impresso: "N", em_remessa: "N", parcial: "N", multa: 0, agrup_destino: 0, agrup_origem: 0 }); // baixas-somente-leitura: título nasce em aberto
+    const novo = await ContasReceber.create({ ...resto, ...NASCE_EM_ABERTO }); // baixas-somente-leitura: título nasce em aberto
     await gravarCampos(novo.codigo, { historico, provisao });
     await auditoria.registrar(req, { ...LOG, registroId: novo.codigo, acao: "I", depois: await lerParaLog(novo.codigo), descricao: `doc. ${dados.documento}` });
     res.status(201).json({ codigo: helper.verificarCodificarPk(novo.codigo), message: `Título a receber ${novo.codigo} incluído.` });

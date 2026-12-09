@@ -81,7 +81,13 @@ const codigoDe = (v) => Number(helper.verificarDecodificarPk(v)) || 0;
 module.exports.logo = async function (req, res) {
 	try {
 		const codigo = codigoDe(req.params.id);
-		const linhas = await consultar('SELECT LOGOMARCA, LOGONFE FROM empresas WHERE FILIAL = :codigo LIMIT 1', { codigo });
+		const linhas = await consultar('SELECT LOGOMARCA, LOGONFE FROM empresas WHERE FILIAL = :codigo LIMIT 1', { codigo })
+			.catch((erro) => {
+				if (erro && erro.parent && erro.parent.errno === 1054) {
+					return consultar('SELECT LOGOMARCA FROM empresas WHERE FILIAL = :codigo LIMIT 1', { codigo });
+				}
+				throw erro;
+			});
 		const linha = linhas[0];
 		const tipo = String(req.query.tipo || '').toLowerCase();
 		const candidatas = !linha ? [] : tipo === 'logomarca' ? [linha.LOGOMARCA] : tipo === 'logonfe' ? [linha.LOGONFE] : [linha.LOGOMARCA, linha.LOGONFE];
@@ -395,7 +401,8 @@ module.exports.resumo = async function (req, res) {
 		let pagar;
 		if (!(await helper.verificarPermissao(PERM_PAGAR.codigo, req.userId))) pagar = { bloqueado: true, mensagem: avisoOutra('consultar o contas a pagar', PERM_PAGAR.caminho) };
 		else {
-			const somenteAprovados = !(await helper.verificarPermissao('115.23', req.userId));
+			// Sem 115.23 só os aprovados, se a empresa usa a aprovação (utils/aprovacao_pagar.js)
+			const somenteAprovados = await require('../../utils/aprovacao_pagar').exige(req, codigo);
 			const [p] = await consultar(`SELECT COUNT(*) titulos, COALESCE(SUM(cp.VALOR), 0) total, COALESCE(SUM(IF(cp.VENCIMENTO < CURDATE(), cp.VALOR, 0)), 0) vencido
 				FROM ${fin}.ct_pagar cp WHERE cp.FILIAL = :codigo AND (cp.DATA_PGTO IS NULL OR cp.DATA_PGTO <= '1900-01-01') AND IFNULL(cp.AGRUP_DESTINO, 0) = 0
 				${somenteAprovados ? "AND cp.LIBERADO_PAGAMENTO = 'S'" : ''}`, { codigo }).catch(() => [{}]);

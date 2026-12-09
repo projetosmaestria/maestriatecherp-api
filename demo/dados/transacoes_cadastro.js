@@ -11,14 +11,19 @@ const REGRAS_CFOP = [
   ['202', 'Devolução de venda de mercadoria', 'E'], ['556', 'Compra de material para uso ou consumo', 'E'],
 ];
 
-async function gerar(ctx) {
-  const T = u.T;
-  const empresa = ctx.empresa;
-  const [{ qtd }] = await u.sql(`SELECT COUNT(*) qtd FROM ${T('publico', 'regras_cfop')}`);
+/** Regras de CFOP de exemplo (se a tabela estiver vazia). Também usada por dados/vendas.js antes das transações modelo. */
+async function garantirRegras() {
+  const [{ qtd }] = await u.sql(`SELECT COUNT(*) qtd FROM ${u.T('publico', 'regras_cfop')}`);
   if (!Number(qtd)) {
     await u.inserir('publico', 'regras_cfop', REGRAS_CFOP.map(([cfop, descricao, entSai]) => ({ CFOP: cfop, DESCRICAO: descricao, ENT_SAI: entSai, DOMINIO: '*' })));
   }
-  const regra = async (cfop, entSai) => (await u.sql(`SELECT CODIGO FROM ${T('publico', 'regras_cfop')} WHERE CFOP = ? AND ENT_SAI = ? ORDER BY CODIGO LIMIT 1`, [cfop, entSai]))[0]?.CODIGO || 0;
+}
+const regra = async (cfop, entSai) => (await u.sql(`SELECT CODIGO FROM ${u.T('publico', 'regras_cfop')} WHERE CFOP = ? AND ENT_SAI = ? ORDER BY CODIGO LIMIT 1`, [cfop, entSai]))[0]?.CODIGO || 0;
+
+async function gerar(ctx) {
+  const T = u.T;
+  const empresa = ctx.empresa;
+  await garantirRegras();
   const um = async (texto, valores = []) => (await u.sql(texto, valores))[0] || {};
 
   const plano = (await um(`SELECT CODIGO FROM ${T('principal', 'plano_financeiro')} WHERE TIPO = 'O' AND ATIVO = 'S' AND RECEITA_DESPESA = 'R' ORDER BY CODIGO LIMIT 1`)).CODIGO || 0;
@@ -130,4 +135,4 @@ async function gerarRelacoes(ctx, { compraCusto } = {}) {
   ctx.contagem['transações (CFOP relacional e grupos de serviço)'] = qtd;
 }
 
-module.exports = { gerar, gerarRelacoes };
+module.exports = { gerar, gerarRelacoes, garantirRegras, regra };

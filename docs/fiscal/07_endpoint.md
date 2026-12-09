@@ -41,6 +41,12 @@ nomes em camelCase do serviço.
 | `permuta` | não | `transacao` (de permuta, TIPO P), `itens[]` (itens de troca, mesmo formato de produtos), `cabecalho: { frete, seguro, outras }` da entrada, `total_entrada_como_desconto` (padrão `transacoes.TOTAL_ENTRADA_DESCONTO_PERMUTA`), `inss`, `irrf`. Só com produtos |
 | `opcoes` | não | `somar_outras_despesas_base_icms`, `somar_ipi_base_icms_devolucao`, `reter_desoneracao` (padrão S), `despesas_importacao_na_base_icms` (S/N ou lista; omitida ou S = aduaneiras, Siscomex e AFRMM na base do ICMS da importação, IOF fora; N = nenhuma — ponto 16 do fiscal) |
 
+`produtos[].tributos` (desde 05/12/2026, etapa 0 do faturamento): impostos digitados do item, no formato da nota
+(`cst` com a origem, `aliquota_icms`, `incidencia_icms`, `aliquota_st`, `margem_st`, `incidencia_st`, `cst_ipi`,
+`aliquota_ipi`, `tipo_ipi` A/V, `cst_pis`, `aliquota_pis`, `cst_cofins`, `aliquota_cofins`, `aliquota_fcp`;
+`services/fiscal/tributacao/digitados.js`). O item usa esses valores no lugar das regras (o IBS/CBS segue a regra); inválido
+dá 422. Só calcula: quem grava confere a permissão (033.19 ou transação de impostos digitados).
+
 Limite: 500 itens por lista.
 
 ### Exemplo

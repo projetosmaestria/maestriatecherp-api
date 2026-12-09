@@ -4,7 +4,7 @@ const t = require('./tabelas');
 /*
  * Regras de tributação do IPI e do II (SAX desktop: VENDAS/RegrasIPIeII.pas e CadRegraIPIeII.pas, permissão 357).
  * Funções puras: conferência e normalização do que a tela manda, conflito com outra regra e prioridade. Quem lê e
- * grava é consulta.js / gravacao.js. O cálculo que usa as regras fica em services/impostos/regras/ipi_ii.js.
+ * grava é consulta.js / gravacao.js. O cálculo que usa as regras fica em services/fiscal/tributacao/regras/ipi.js.
  *
  * A regra vale para uma combinação de operação (entrada/saída, domínio, tipo de transação, empresa), emitente,
  * destinatário (com as UFs), cidades do destinatário (geral ou específica), transações (específica, geral ou não

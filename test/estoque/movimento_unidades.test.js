@@ -140,3 +140,24 @@ describe('movimentar(): quantidade base, casas e custo', () => {
 		expect(t.gravados.find((g) => g.tipo === 'mvto').r.QUANTIDADE).toBe(0.9999999);
 	});
 });
+describe('colunas opcionais do movimento (colunasSeExistirem)', () => {
+	test('grava no INSERT só as colunas que o banco tem; undefined fica de fora; SHOW COLUMNS uma vez', async () => {
+		const t = transacaoFalsa({ setor: { CODIGO: 900, ESTOQUE: 10, ID_UNID_PROD: 1, FATOR_QTDE: 1 }, unidade: { CODIGO: 1, FATOR_QTDE: 1, PADR_ENT: 'S', PADR_SAI: 'S' } });
+		const original = t.transaction.sequelize.query;
+		const colunas = jest.fn(async () => [{ Field: 'VEIO_PED' }, { Field: 'COMPLEMENTO' }, { Field: 'PADRONIZADO' }, { Field: 'indice_moeda' }]);
+		t.transaction.sequelize.query = jest.fn(async (sql, opcoes) => (/SHOW COLUMNS FROM teste_principal.mvto_produtos/.test(sql) ? colunas() : original(sql, opcoes)));
+		const mov = { tipo: 'F', entSai: 'S', produto: 10, setor: 1, quantidade: 2, chave: 7, item: 1 };
+		await estoque.movimentar({ ...mov, colunasSeExistirem: { VEIO_PED: 'S', COMPLEMENTO: 'AZUL', PADRONIZADO: 3, indice_moeda: 5.1, CODIGO_DRAWBACK: 'AC1', ID_MOEDA: undefined } }, { transaction: t.transaction });
+		await estoque.movimentar({ ...mov, item: 2, colunasSeExistirem: { VEIO_PED: 'S' } }, { transaction: t.transaction });
+		const [g1, g2] = t.gravados.filter((g) => g.tipo === 'mvto');
+		expect(g1.r).toEqual(expect.objectContaining({ VEIO_PED: 'S', COMPLEMENTO: 'AZUL', PADRONIZADO: 3, indice_moeda: 5.1 }));
+		expect(g1.r).not.toHaveProperty('CODIGO_DRAWBACK');
+		expect(g1.r).not.toHaveProperty('ID_MOEDA');
+		expect(g2.r.VEIO_PED).toBe('S');
+		expect(colunas).toHaveBeenCalledTimes(1);
+	});
+	test('nome de coluna inválido é recusado', async () => {
+		const t = transacaoFalsa({ setor: { CODIGO: 900, ESTOQUE: 10, ID_UNID_PROD: 1, FATOR_QTDE: 1 }, unidade: { CODIGO: 1, FATOR_QTDE: 1, PADR_ENT: 'S', PADR_SAI: 'S' } });
+		await expect(estoque.movimentar({ tipo: 'F', entSai: 'S', produto: 10, setor: 1, quantidade: 1, chave: 7, item: 3, colunasSeExistirem: { 'X; DROP': 1 } }, { transaction: t.transaction })).rejects.toThrow(/Coluna inválida/);
+	});
+});

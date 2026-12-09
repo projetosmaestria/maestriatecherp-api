@@ -111,22 +111,36 @@ cadastrar), 422 (registro de outro tipo de cad_orca, sem modelo no SAX Web), 409
 
 ## Importação dos modelos do desktop
 
-`config_impressao` (publico, FORMATO 'H'; tipos OV, PV, C): o texto (latin1, `¤` = `"`, `¥` = `\`) é convertido assim:
+`config_impressao` (publico, FORMATO 'H'; tipos OV, PV, C): o texto (latin1, `¤` = `"`, `¥` = `\`; há bancos em que
+foi gravado em UTF-8, e `textoDoBanco` usa o UTF-8 quando os bytes são UTF-8 válido) é convertido assim:
 
 - `»XX[nnn]` → variável pela lista do tipo do desktop: **LIST_OUTROS** (C, DV, OC, OV, PC) ou **LIST_OS** (OS, PV, LT)
   — o mesmo código muda de sentido (ex.: S0 = código do solicitante × série do produto). Tabela em
-  `importacao_desktop.js` (`COMUNS`, `SO_OUTROS`, `SO_OS`, `NA_REPETICAO`); rótulos dos 505/490 códigos em
-  `marcadores_desktop.json` (tirados do `CadConfigImpressao.dfm`).
-- linha só com `»»[PROD]` / `[SERV]` / `[PARC]` → `data-repetir` no `<tr>` da linha seguinte (ou um `<div>` em volta);
-  `»»[VEND]` vira o vendedor do documento; as demais repetições (contatos, grades, check-list, sócios...) ficam para
-  revisar.
+  `importacao_desktop.js` (`COMUNS`, `SO_OUTROS`, `SO_OS`, `SERIES_FIXAS`, `NA_REPETICAO`); rótulos dos 505/490 códigos
+  em `marcadores_desktop.json` (tirados do `CadConfigImpressao.dfm`). **Todos os códigos têm tradução** (o teste do
+  jest confere): os que o desktop imprime em branco nos documentos de venda (»S0/»S1 na LIST_OUTROS, »XJK do pedido de
+  compra) saem do modelo com um aviso (`EM_BRANCO`).
+- linha só com `»»[PROD]` / `[SERV]` / `[PARC]` / `[GRAD]` / `[CONT]` / `[SOCIO]` / `[VEND]` / `[SUBP]` / `[PARCS]` →
+  `data-repetir` no `<tr>` da linha seguinte (ou um `<div>` em volta). `»»[PROD]` + linha + `»»[COMP]` + linha vira o
+  produto com a composição dentro (`<tbody data-repetir="itens">` e `data-repetir="composicao"`), como o check-list com
+  os itens; `»»[COMP]` sem a linha do produto antes fica para revisar.
+- séries de posição fixa do desktop (`ProxCampo`): »Q00–»Q39 → `classificacao_fixa.p01_codigo`... (10 classificações
+  fiscais), »V00–»V47 → `parcela_fixa.p01_*` (12 parcelas), »W15–»W62 → `parcela_servico_fixa.p01_*`.
 - ordem de serviço (LIST_OS): »R0–»R9, »S0–»S2, »T1, »T10–»T16, técnico »ZZ/»YY/»WW e »AA0 viram `os.*`/`equipamento.*`;
-  »F4/»N9 viram `os.defeito`/`os.solucao`; `»»[CHEC]` vira `data-repetir="checklists"` (»S3, »S4, »Q9) e `»»[ITEN]` fica
-  para revisar (os itens saem juntos em `checklist.itens`); »T2 (lote do produto) não tem equivalente. Na devolução e
-  nos tipos sem check-list, os marcadores e a repetição da OS ficam para revisar;
+  »F4/»N9 viram `os.defeito`/`os.solucao`; `»»[CHEC]` vira `data-repetir="checklists"` (»S3, »S4, »Q9) e
+  `»»[CHEC]` + linha + `»»[ITEN]` + linha, o check-list com uma linha por item; »T2 é o lote do produto locado; »Ê3
+  fora da linha do produto é o código do responsável pela coleta. Na devolução e nos tipos sem check-list, os
+  marcadores e a repetição da OS ficam para revisar;
 - `<img src="logo.jpg">` → `{{empresa.logo}}`; tabela sem `BORDER` ganha `doc-sem-borda`; largura fixa `[010]` é
   ignorada (aviso).
 - o que não tem equivalente vira `doc-revisar` (amarelo, não sai no documento) e volta em `pendentes`.
+
+Os dados dessas variáveis (veículo, vendedores do documento, endereço do vendedor e de quem imprime, unidades 1/2/3 e
+de menor fator, custos, preço de tabela, ICMS, garantia, lotes, referências, pesos, edição de periódico, composição e
+subprodutos, parcelas de serviço, séries fixas e totais) vêm de `provedores/venda_extras.js`, com as mesmas consultas
+de `uFuncoesImpressaoOrcamento.pas`. Cada consulta é isolada (uma coluna ou tabela que falta numa base só deixa aquela
+variável em branco) e a foto do produto e o estoque real só são lidos quando o modelo usa `item.foto` /
+`item.estoque_real` (`completar` no `render` e na `previa`).
 
 Nos 9 modelos HTML da base de testes (2 OC, 1 OV, 5 PC, 1 PV): 398 marcadores traduzidos e 16 para revisar
 (código de barras, identificação 1, "aprovado" do item/serviço, grupo do serviço, ICMS-ST unitário, total unitário +

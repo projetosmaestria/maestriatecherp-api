@@ -789,3 +789,40 @@ async function excluirNaLimpeza(db, { orcamento = 0, nota = 0 } = {}) {
 }
 
 module.exports.excluirNaLimpeza = excluirNaLimpeza;
+
+/* ------------------------------------------------------------------------------------------------------------------
+ * FATURAMENTO DO PEDIDO DE VENDA (services/vendas/faturar_pedido, etapa 1 do faturamento de saída, 05/12/2026):
+ * vínculo dos lotes separados no pedido com a nota (lotes_series_ped_fatur) e baixa da separação (lotes_series_orca),
+ * e o estorno disso na exclusão da nota (DADOS.pas l. 16712-16990). O saldo e o movimento do lote vão pela rotina
+ * única (mov.lotes em movimento.js); aqui só as reservas e os vínculos por documento. Na transação de quem chama.
+ * ------------------------------------------------------------------------------------------------------------------ */
+
+/** Lotes do item faturados na nota: grava o vínculo e baixa a separação. lotes = [{ lote, quantidade }]. */
+async function faturarLotesPedido({ pedido, nota, sequencia, lotes = [], transaction }) {
+	const amb = ambienteCadastro(transaction);
+	for (const l of lotes) {
+		const q = Number(l.quantidade) || 0;
+		if (!(q > 0)) continue;
+		const chave = { pedido, nota, seq: sequencia, lote: Number(l.lote) || 0, q };
+		await amb.exec(`INSERT INTO ${amb.PRI}.lotes_series_ped_fatur (PEDIDO, COMP_VEND, FATUR, SEQUENCIA, LOTE_SERIE, QTDE_MOV)
+			VALUES (:pedido, 'V', :nota, :seq, :lote, :q)`, chave);
+		await amb.exec(`UPDATE ${amb.PRI}.lotes_series_orca SET QTDE_MOV = QTDE_MOV + :q, QTDE_SEPARADA = GREATEST(0, QTDE_SEPARADA - :q)
+			WHERE ORCAMENTO = :pedido AND SEQUENCIA = :seq AND LOTE_SERIE = :lote`, chave);
+	}
+}
+
+/** Exclusão da nota: devolve à separação do pedido os lotes que a nota levou e apaga o vínculo. Contrato mantém QTDE_MOV. */
+async function estornarLotesPedido({ pedido, nota, contrato = false, transaction }) {
+	const amb = ambienteCadastro(transaction);
+	const lotes = await amb.q(`SELECT SEQUENCIA, LOTE_SERIE, QTDE_MOV FROM ${amb.PRI}.lotes_series_ped_fatur
+		WHERE PEDIDO = :pedido AND COMP_VEND = 'V' AND FATUR = :nota`, { pedido, nota });
+	for (const l of lotes) {
+		await amb.exec(`UPDATE ${amb.PRI}.lotes_series_orca SET ${contrato ? '' : 'QTDE_MOV = GREATEST(0, QTDE_MOV - :mov), '}QTDE_SEPARADA = QTDE_SEPARADA + :mov
+			WHERE ORCAMENTO = :pedido AND SEQUENCIA = :seq AND LOTE_SERIE = :lote`, { mov: Number(l.QTDE_MOV) || 0, pedido, seq: Number(l.SEQUENCIA) || 0, lote: Number(l.LOTE_SERIE) || 0 });
+	}
+	await amb.exec(`DELETE FROM ${amb.PRI}.lotes_series_ped_fatur WHERE PEDIDO = :pedido AND COMP_VEND = 'V' AND FATUR = :nota`, { pedido, nota });
+	return lotes.length;
+}
+
+module.exports.faturarLotesPedido = faturarLotesPedido;
+module.exports.estornarLotesPedido = estornarLotesPedido;

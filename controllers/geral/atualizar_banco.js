@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const atualizacao = require('../../services/geral/atualizar_banco');
+const acessoRestrito = require('../../services/geral/acesso_restrito');
 
 /*
  * Atualizar banco de dados de todas as empresas (services/geral/atualizar_banco.js), na tela do Acesso restrito que
@@ -108,3 +109,88 @@ module.exports.parar = async function (req, res) {
 };
 
 module.exports._teste = { assinar, lerChave };
+
+/* ---------- Backup de banco de dados (services/geral/backup_banco.js), com a mesma chave do Acesso restrito ---------- */
+const backup = require('../../services/geral/backup_banco');
+
+/** Erro do backup: o 409 de banco ocupado leva também `ocupado` (quem está fazendo o backup). */
+function erroBackup(res, e, contexto) {
+	if (e && e.status) return res.status(e.status).json({ message: e.message, ...(e.dados || {}) });
+	return erro(res, e, contexto);
+}
+
+/** GET /atualizar_banco/backup: o último backup de quem pede e os dos outros usuários em andamento (header x-chave-atualizacao). */
+module.exports.backupSituacao = async function (req, res) {
+	if (semChave(req, res)) return;
+	res.json(backup.situacao(lerChave(req)));
+};
+
+/**
+ * POST /atualizar_banco/backup/acesso { email, senha }: confere o acesso na Xkey e devolve a chave e a situação, para a
+ * tela mostrar os backups em andamento antes de pedir um.
+ */
+module.exports.backupAcesso = async function (req, res) {
+	try {
+		const b = req.body || {};
+		const email = String(b.email || '').trim();
+		const senha = String(b.senha ?? '');
+		if (!email || !senha) return res.status(422).json({ message: 'Informe o e-mail e a senha do Acesso restrito.' });
+		await acessoRestrito.listarEmpresas(email, senha);
+		res.json({ ...backup.situacao(email), chave: assinar(email) });
+	} catch (e) {
+		erroBackup(res, e, 'Backup: acesso');
+	}
+};
+
+/**
+ * POST /atualizar_banco/backup/iniciar { email, senha, cnpj, xlog?, remoto? }: começa a gerar no servidor o backup de uma
+ * empresa da lista do Acesso restrito e devolve a situação, a chave (acompanhar e cancelar) e o código do download.
+ */
+module.exports.backupIniciar = async function (req, res) {
+	try {
+		const b = req.body || {};
+		const email = String(b.email || '').trim();
+		const senha = String(b.senha ?? '');
+		const cnpj = typeof b.cnpj === 'string' || typeof b.cnpj === 'number' ? String(b.cnpj).trim() : '';
+		const erros = [];
+		if (!email) erros.push('Informe o e-mail do Acesso restrito.');
+		if (!senha) erros.push('Informe a senha do Acesso restrito.');
+		if (!cnpj) erros.push('Escolha a empresa do backup.');
+		if (erros.length) return res.status(422).json({ message: erros.join(' '), erros });
+		// Sem o campo, o backup inclui o _xlog (como o Utilitário); a tela manda a escolha de quem pede
+		const { situacao, codigo } = await backup.iniciar({ email, senha, cnpj, remoto: b.remoto === true, xlog: b.xlog !== false });
+		console.log(`[Backup de banco] Pedido por ${email}${b.remoto === true ? ' (pela API central)' : ''}: ${situacao.nome} (${situacao.prefixo})`);
+		res.status(202).json({ ...situacao, codigo, chave: assinar(email) });
+	} catch (e) {
+		erroBackup(res, e, 'Backup: iniciar');
+	}
+};
+
+/** POST /atualizar_banco/backup/cancelar (header x-chave-atualizacao): cancela o backup de quem pede. */
+module.exports.backupCancelar = async function (req, res) {
+	if (semChave(req, res)) return;
+	try {
+		const r = backup.cancelar(lerChave(req));
+		console.log(`[Backup de banco] Cancelado por ${lerChave(req)}`);
+		res.json(r);
+	} catch (e) {
+		erroBackup(res, e, 'Backup: cancelar');
+	}
+};
+
+/**
+ * GET /atualizar_banco/backup/download/:codigo: o .zip gerado no servidor, aberto num iframe oculto da tela; apagado
+ * do servidor quando o envio termina. Sem código válido, responde uma página que avisa a tela (postMessage).
+ */
+module.exports.backupDownload = async function (req, res) {
+	try {
+		await backup.baixar(String(req.params.codigo || ''), res);
+	} catch (e) {
+		if (res.headersSent) return;
+		const mensagem = e && e.status ? e.message : 'Não foi possível baixar o backup.';
+		if (!(e && e.status)) console.error('[Backup de banco] Download:', e);
+		const json = JSON.stringify({ backupErro: mensagem }).replace(/</g, '\\u003c');
+		res.status(e && e.status ? e.status : 500).type('html')
+			.send(`<!doctype html><meta charset="utf-8"><script>parent.postMessage(${json}, '*');</script>${mensagem.replace(/[<&]/g, (c) => (c === '<' ? '&lt;' : '&amp;'))}`);
+	}
+};

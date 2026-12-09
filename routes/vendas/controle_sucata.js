@@ -15,7 +15,7 @@ router.get('/', verificarjwt, (req, res) => {
 	   #swagger.description = `Lançamentos com o saldo anterior e o saldo corrido em quantidade. Filtros do desktop: texto, empresa, cliente,
 	   vendedor (sem a 464.10 só o próprio), data (vencimento|lancamento|faturamento; padrão vencimento), de/ate (padrão o mês atual),
 	   numero_faturamento, faixas valor_/qtd_ entrada/saida _de/_ate, tipos (FATURAMENTO,LANCAMENTO_DIRETO), movimentos (CREDITO,DEBITO),
-	   aceite (todos|S|N); ordem só pela data; offset, limit (-1 = todos). Exige 718.01.` */
+	   aceite (todos|S|N); avancado (filtro avançado, JSON); somente_total=1 (só a contagem); ordem só pela data; offset, limit (-1 = todos). Só as empresas liberadas ao usuário. Exige 718.01.` */
 	cs.index(req, res);
 });
 router.get('/vendedores', verificarjwt, (req, res) => {

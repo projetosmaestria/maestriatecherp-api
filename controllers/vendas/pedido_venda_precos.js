@@ -92,11 +92,12 @@ async function conferirTabelaCabecalho(req, { cab, informada, gravado = null }, 
  * POST /pedidos_venda/precos { filial, cliente, forma_pagamento, tabela, produtos: [{ produto, sequencia?, tabela?, item_unid? }],
  * servicos: [{ servico, sequencia? }] } — preço de cada item como o desktop (services/precos/venda.js), o mínimo, o
  * desconto máximo e as linhas "de onde veio o preço"; mais as permissões de quem pede e se a liberação pelo
- * supervisor está ligada. Só consulta. Exige 017.05 ou 017.06 (quem lança ou altera orçamentos).
+ * supervisor está ligada. Só consulta. Exige 017.05 ou 017.06 (quem lança ou altera orçamentos) ou 031.01 (nota de saída manual).
  */
 module.exports.consultar = async function (req, res) {
 	try {
-		if (!(await pode(PERMISSAO.novo, req)) && !(await pode(PERMISSAO.alterar, req))) {
+		// Também quem emite a nota de saída manual (031.01, etapa 2b do faturamento de saída): o mesmo cálculo de preço
+		if (!(await pode(PERMISSAO.novo, req)) && !(await pode(PERMISSAO.alterar, req)) && !(await helper.verificarPermissao('031.01', req.userId))) {
 			return semPermissao(res, 'consultar os preços de venda do orçamento', PERMISSAO.novo, PERMISSAO.alterar);
 		}
 		const b = req.body || {};

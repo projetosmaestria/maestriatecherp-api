@@ -170,7 +170,7 @@ async function validar(req, corpo = {}, atual = null) {
 	const dados = {
 		descricao: semEmoji(t(corpo.descricao).replace(/\s+/g, ' ')),
 		tipo,
-		filial: corpo.filial === undefined || corpo.filial === null || corpo.filial === '' ? 0 : n(corpo.filial),
+		filial: corpo.filial === undefined || corpo.filial === null || corpo.filial === '' ? 0 : codigoReal(corpo.filial),
 		ativo: corpo.ativo === undefined || corpo.ativo === null || corpo.ativo === '' ? (atual ? atual.ativo : true) : sim(corpo.ativo),
 		todos: corpo.todos === undefined ? (atual ? atual.todos : false) : sim(corpo.todos),
 		conteudo: area('conteudo'), cabecalho: area('cabecalho'), rodape: area('rodape'),
@@ -378,7 +378,7 @@ async function desktopConverter(req, codigo) {
 	if (c.formato !== 'H') throw new ErroModelo('invalido', 'Só os modelos em HTML do MaestriaTech desktop podem ser importados (os matriciais e em RTF não).', { erros: ['Formato não suportado.'] });
 	const tipo = Object.entries(TIPO_DOC()).find(([, v]) => v === c.tipo_doc);
 	if (!tipo) throw new ErroModelo('invalido', `Modelos do tipo ${c.tipo_doc} do MaestriaTech desktop ainda não têm modelo no MaestriaTech.`, { erros: ['Tipo não suportado.'] });
-	const r = importacao.converter(Buffer.isBuffer(c.configuracao) ? c.configuracao.toString('latin1') : String(c.configuracao || ''), { tipoDoc: c.tipo_doc, tipoWeb: tipo[0] });
+	const r = importacao.converter(importacao.textoDoBanco(c.configuracao), { tipoDoc: c.tipo_doc, tipoWeb: tipo[0] });
 	return {
 		origem: 'desktop', origem_id: n(c.codigo), tipo: tipo[0], tipo_nome: catalogo.TIPOS[tipo[0]].nome, filial: n(c.filial),
 		descricao: t(c.descricao).slice(0, TAMANHO.descricao), conteudo: semEmoji(r.conteudo), cabecalho: '', rodape: '',

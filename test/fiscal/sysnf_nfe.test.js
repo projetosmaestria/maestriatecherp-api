@@ -291,7 +291,7 @@ describe('emitir NF-e', () => {
 		await expect(nfe.emitir(999, { http: jest.fn(), env: ENV })).rejects.toMatchObject({ status: 404 });
 	});
 
-	test('token recusado pelo SysNF vira 502 (não 401 do SAX Web) e o erro não leva os tokens da empresa', async () => {
+	test('token recusado pelo SysNF vira 502 (não 401 do MaestriaTech) e o erro não leva os tokens da empresa', async () => {
 		const http = rotas([ambienteOk, ['POST', /nfe\/emitir$/, respostaHttp(401, { sucesso: false, erro: 'Token inválido' })]]);
 		const e = await nfe.emitir(700, { http, env: ENV, agora: AGORA }).catch((x) => x);
 		expect(e.status).toBe(502);

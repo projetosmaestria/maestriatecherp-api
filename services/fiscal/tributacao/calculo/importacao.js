@@ -12,11 +12,13 @@ const rateio = require('./rateio');
  *   II novo = base × TEC_nova ÷ 100 (2 casas); total = base + II novo (+ desconto no implícito); unitário = total ÷
  *   quantidade. Com os tributos desligados (l. 7236-7256) o II sai do total (TEC nova = 0).
  * - Aduaneiras e IOF (TotalizaProd l. 18140-18207): as colunas do item são rateadas de DESP_ADUAN e DESP_IOF, que o
- *   desktop SEMPRE zera (l. 14149, 16822, 20644, 20888 — não há tela que as preencha): na prática ficam 0, e a dica da
- *   coluna diz "este valor já está incluso em Outras despesas acessórias" (l. 48116). O usuário lança aduaneiras,
- *   Siscomex e AFRMM em "outras despesas", que só entram na base do ICMS com "somar outras despesas na base do ICMS"
- *   (cad_nf.SOMAR_OUTRAS_DESPESAS_BASE_ICMS). No XML: vDespAdu = DESP_ADUAN do item e vIOF = IOF do item (0); o AFRMM
- *   vai só na DI (di_fatur.VALOR_AFRMM → vAFRMM). Siscomex não existe no desktop.
+ *   desktop zera ao iniciar ou refazer a nota (l. 14149, 16822, 20644, 20888) e que só a composição de outras despesas
+ *   preenche (botão ao lado de "Outras despesas", _Shared/EditOutrasDesp.pas: soma das despesas de tipo aduaneira e
+ *   IOF; também na nota de entrada do SAX Web, services/vendas/composicao_despesa.js paraNota). Sem a composição ficam
+ *   0; com ela, o valor já está incluso em "Outras despesas acessórias", como diz a dica da coluna (l. 48116). O
+ *   usuário lança aduaneiras, Siscomex e AFRMM em "outras despesas", que só entram na base do ICMS com "somar outras
+ *   despesas na base do ICMS" (cad_nf.SOMAR_OUTRAS_DESPESAS_BASE_ICMS). No XML: vDespAdu = DESP_ADUAN do item e vIOF =
+ *   IOF do item; o AFRMM vai só na DI (di_fatur.VALOR_AFRMM → vAFRMM). Siscomex não existe no desktop.
  * - Cálculo de importação na base do ICMS (CALCULO_IMPORTACAO_BASE_ICMS da regra): base ÷ (1 − alíquota) — em icms.js.
  *   Com CALCULO_IMPORTACAO_TOTAL_NF também marcado (no 1º item), o total da nota passa a ser a base do ICMS
  *   (TotalizaNF l. 19451-19460).
@@ -28,8 +30,8 @@ const rateio = require('./rateio');
  *   aduaneiras"), antes do "por dentro", POR PADRÃO; o IOF continua fora. Opção `despesasImportacaoNaBaseIcms`:
  *   omitida ou true = essas três; false = nenhuma (como antes); lista (ex.: ['aduaneiras']) = só as escolhidas (o IOF
  *   só entra quando listado).
- * - Diferença do desktop: o desktop não tem as colunas preenchidas (sempre 0) e só põe essas despesas na base quando o
- *   usuário as lança em "outras despesas" com "somar outras despesas na base do ICMS".
+ * - Diferença do desktop: no desktop essas colunas só têm valor com a composição de outras despesas, e as despesas só
+ *   entram na base quando o usuário as lança em "outras despesas" com "somar outras despesas na base do ICMS".
  *
  * Diferenças do desktop:
  * - Reajuste pela TEC só quando o II incide no total dos produtos (II_INCIDE_TOTAL_PRODUTOS): sem isso o II não está

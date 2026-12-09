@@ -15,6 +15,8 @@ const filtrosConta = require("./contas_movimento_filtros");
 const projuris = require("../../utils/projuris_campo");
 const { QueryTypes } = require("sequelize");
 const db_financeiro = require("../../databases/sq_financeiro");
+const saldoContas = require("../../services/financeiro/saldo_contas");
+const agenciaBancaria = require("../../utils/agencia_bancaria");
 const consultar = (sql, replacements, transaction) => db_financeiro.query(sql, { type: QueryTypes.SELECT, replacements, transaction });
 const P = () => bancoEmpresa.prefixo();
 const NAO_LIBERADA = "Conta movimento não encontrada ou não liberada para você (Cadastros > Colaboradores > Liberação de filial e Contas do colaborador).";
@@ -546,74 +548,17 @@ async function getSaldosAgrupados(contasIds, dataInicial, tipoContaNin) {
     return resultados;
 }
 
-async function getMovimentosPeriodo(contasIds, dataInicial, dataFinal, tipoContaNin) {
-    if (!contasIds.length) return {};
-
-    const whereContas = {
-        codigo: contasIds,
-        ativa: 'S'
-    };
-
-    if (tipoContaNin) {
-        if (typeof tipoContaNin === 'string') {
-            tipoContaNin = tipoContaNin.split(',');
-        }
-        whereContas.tipo_conta = { [Op.notIn]: tipoContaNin };
-    }
-
-    const contasValidas = await contasMovimento.findAll({
-        attributes: ['codigo'],
-        where: whereContas,
-        raw: true
-    });
-
-    const contasIdsFiltradas = contasValidas.map(conta => conta.codigo);
-
-    if (!contasIdsFiltradas.length) {
-        const resultados = {};
-        contasIds.forEach(id => {
-            resultados[id] = { entradas: 0, saidas: 0 };
-        });
-        return resultados;
-    }
-
-    const movimentos = await mvConta.findAll({
-        attributes: [
-            'conta',
-            [Sequelize.literal(`SUM(CASE WHEN credito_debito = 'C' AND data_conciliacao IS NOT NULL AND data_conciliacao != '0000-00-00' AND data_conciliacao != '1899-12-30' THEN valor ELSE 0 END)`), 'entradas'],
-            [Sequelize.literal(`SUM(CASE WHEN credito_debito = 'D' AND data_conciliacao IS NOT NULL AND data_conciliacao != '0000-00-00' AND data_conciliacao != '1899-12-30' THEN valor ELSE 0 END)`), 'saidas']
-        ],
-        where: {
-            conta: contasIdsFiltradas,
-            conciliado: { [Op.ne]: null },
-            data_conciliacao: {
-                [Op.between]: [
-                    new Date(dataInicial || "1970-01-01"),
-                    new Date(dataFinal || new Date())
-                ],
-                [Op.ne]: null,
-                [Op.notIn]: ['0000-00-00', '1899-12-30']
-            }
-        },
-        group: ['conta'],
-        raw: true
-    });
-
-    const resultados = {};
-    movimentos.forEach(item => {
-        resultados[item.conta] = {
-            entradas: parseFloat(item.entradas || 0),
-            saidas: parseFloat(item.saidas || 0)
-        };
-    });
-
-    contasIds.forEach(id => {
-        if (!resultados[id]) {
-            resultados[id] = { entradas: 0, saidas: 0 };
-        }
-    });
-
-    return resultados;
+/**
+ * Contas da página que recebem o saldo conciliado na listagem: só as ativas e fora dos tipos de `tipo_conta__nin` (as
+ * demais aparecem com saldo zero, como antes). O cálculo é o de services/financeiro/saldo_contas.js.
+ */
+async function contasComSaldo(contasIds, tipoContaNin) {
+    if (!contasIds.length) return [];
+    const where = { codigo: contasIds, ativa: 'S' };
+    const fora = typeof tipoContaNin === 'string' ? tipoContaNin.split(',').map((t) => t.trim()).filter(Boolean) : tipoContaNin;
+    if (fora && fora.length) where.tipo_conta = { [Op.notIn]: fora };
+    const contas = await contasMovimento.findAll({ attributes: ['codigo'], where, raw: true });
+    return contas.map((c) => c.codigo);
 }
 
 // Campos do cadastro aceitos na ordenação (as colunas extras da grid ordenam pela própria expressão)
@@ -717,27 +662,18 @@ module.exports.index = async function (req, res) {
 
         const contasIds = contas.map(conta => conta.codigo);
 
-        // Obter todos os dados em consultas paralelas agrupadas
-        const [saldosAnteriores, movimentosPeriodo] = await Promise.all([
-            getSaldosAgrupados(contasIds, req.query.data_inicial, req.query.tipo_conta__nin),
-            getMovimentosPeriodo(contasIds, req.query.data_inicial, req.query.data_final, req.query.tipo_conta__nin)
-        ]);
+        // Saldo conciliado no período (fonte única: services/financeiro/saldo_contas.js, a mesma do Dashboard Financeiro)
+        const saldos = await saldoContas.movimentoConciliado(
+            await contasComSaldo(contasIds, req.query.tipo_conta__nin),
+            { inicio: req.query.data_inicial, fim: req.query.data_final }
+        );
 
         // Montar resposta
         const contasCompleto = contas.map(conta => {
             const contaJson = conta.toJSON();
-            const contaId = conta.codigo;
-
-            const saldoAnterior = saldosAnteriores[contaId]?.saldo || 0;
-            const { entradas = 0, saidas = 0 } = movimentosPeriodo[contaId] || {};
-            const saldoAtual = saldoAnterior + entradas - saidas;
-            contaJson.movimentos = {
-                entradas,
-                saidas,
-                saldo: saldoAtual,
-                saldo_anterior: saldoAnterior
-            };
-            contaJson.saldo_conciliado = saldoAtual;
+            const { saldo_anterior = 0, entradas = 0, saidas = 0, saldo = 0 } = saldos[conta.codigo] || {};
+            contaJson.movimentos = { entradas, saidas, saldo, saldo_anterior };
+            contaJson.saldo_conciliado = saldo;
             return contaJson;
         });
 
@@ -1072,9 +1008,13 @@ module.exports.openFinance = async function (req, res) {
             statementActived: true
         };
 
+        const urlBase = openFinanceConfig.urlBase();
+        let payerDiag = null;
+
         // Envio do cadastro de Pagador
         try {
-            const payerPostResponse = await fetch(`${openFinanceConfig.urlBase()}/payer`, {
+            const payerUrl = `${urlBase}/payer`;
+            const payerPostResponse = await fetch(payerUrl, {
                 method: 'POST',
                 headers: headers,
                 body: JSON.stringify(payerPayload)
@@ -1082,35 +1022,58 @@ module.exports.openFinance = async function (req, res) {
 
             // Se o pagador já existe ou requer ativação via PUT
             if (!payerPostResponse.ok) {
+                const payerPostText = await payerPostResponse.text().catch(() => '');
+                let payerPostJson = null;
+                try { payerPostJson = JSON.parse(payerPostText); } catch (e) { payerPostJson = null; }
+                const postDiag = openFinanceConfig.interpretarErroProvedor(payerPostResponse, payerPostText, payerPostJson);
+
                 const putHeaders = {
                     ...headers,
                     'payercpfcnpj': cnpjLimpo
                 };
 
-                await fetch(`${openFinanceConfig.urlBase()}/payer`, {
+                const payerPutResponse = await fetch(payerUrl, {
                     method: 'PUT',
                     headers: putHeaders,
                     body: JSON.stringify({ statementActived: true })
                 });
+
+                if (!payerPutResponse.ok) {
+                    const payerPutText = await payerPutResponse.text().catch(() => '');
+                    let payerPutJson = null;
+                    try { payerPutJson = JSON.parse(payerPutText); } catch (e) { payerPutJson = null; }
+                    const putDiag = openFinanceConfig.interpretarErroProvedor(payerPutResponse, payerPutText, payerPutJson);
+                    payerDiag = {
+                        post: { status: postDiag.status, statusText: postDiag.statusText, headers: postDiag.cabecalhosResposta, motivo: postDiag.motivo || null },
+                        put: { status: putDiag.status, statusText: putDiag.statusText, headers: putDiag.cabecalhosResposta, motivo: putDiag.motivo || null }
+                    };
+                    console.error(`[Open Finance] Falha em POST/PUT ${payerUrl} (pagador ${cnpjLimpo || 'sem CNPJ'}, User-Agent ${headers['User-Agent'] || 'nenhum'}):`, JSON.stringify(payerDiag));
+                }
             }
         } catch (errPayer) {
+            payerDiag = { erroRede: errPayer.message || String(errPayer) };
             console.error("Erro na comunicação com o Pagador Open Finance:", errPayer);
         }
 
         // Tratamento dos dados da Conta
-        const bancoStr = String(conta.banco || '').trim();
-        const partesBanco = bancoStr.split('-');
-        let bankCode = partesBanco[0] ? partesBanco[0].trim() : '';
-        if (bankCode && bankCode.length < 3) {
-            bankCode = bankCode.padStart(3, '0');
-        }
-        const agencyDigit = partesBanco[1] ? partesBanco[1].trim() : '';
-        const agency = String(conta.agencia || '').trim();
+        // Agência como o desktop grava (utils/agencia_bancaria.js): no Sicredi "0723.34" é cooperativa 0723 + posto 34 (o posto
+        // fica no cadastro para o boleto; a TecnoSpeed recebe só a cooperativa); nos outros bancos o sufixo é o dígito.
+        // O dígito do campo Banco ("748-X", "341-7") é do banco, nunca da agência.
+        const bankCode = agenciaBancaria.codigoBanco(conta.banco);
+        const ag = agenciaBancaria.agencia(conta.agencia, conta.banco);
+        const agency = ag.numero;
+        const agencyDigit = ag.dv;
+        const cc = agenciaBancaria.conta(conta.conta);
+        const accountNumber = cc.numero;
+        const accountNumberDigit = cc.dv;
 
-        const contaStr = String(conta.conta || '').trim();
-        const partesConta = contaStr.split('-');
-        const accountNumber = partesConta[0] ? partesConta[0].trim() : '';
-        const accountNumberDigit = partesConta[1] ? partesConta[1].trim() : '';
+        const faltando = [];
+        if (!bankCode) faltando.push("banco");
+        if (!agency) faltando.push("agência");
+        if (!accountNumber) faltando.push("número da conta");
+        if (faltando.length) {
+            return res.status(422).json({ message: `Preencha no cadastro da conta: ${faltando.join(", ")}.` });
+        }
 
         const accountHeaders = {
             ...headers,
@@ -1135,9 +1098,10 @@ module.exports.openFinance = async function (req, res) {
         }
 
         const accountPayload = [accountData];
+        const accountUrl = `${urlBase}/account`;
 
         // Envio do cadastro da Conta (Account)
-        const accountResponse = await fetch(`${openFinanceConfig.urlBase()}/account`, {
+        const accountResponse = await fetch(accountUrl, {
             method: 'POST',
             headers: accountHeaders,
             body: JSON.stringify(accountPayload)
@@ -1152,20 +1116,36 @@ module.exports.openFinance = async function (req, res) {
         }
 
         if (!accountResponse.ok) {
-            let errorMsg = "Erro ao cadastrar conta no Open Finance";
-            if (accountResult && Array.isArray(accountResult.errors) && accountResult.errors.length > 0) {
-                errorMsg = accountResult.errors.map(e => e.message).join("; ");
-            } else if (accountResult && (accountResult.message || accountResult.error)) {
-                errorMsg = accountResult.message || accountResult.error;
-            } else if (accountResponse.status === 403) {
-                errorMsg = "Acesso negado pelo servidor da TecnoSpeed (HTTP 403 Forbidden). O IP de saída deste ambiente precisa estar liberado na whitelist da TecnoSpeed ou verifique as credenciais da Software House.";
-            } else if (textResult && !textResult.trim().startsWith('<')) {
-                errorMsg = textResult;
-            }
+            const diag = openFinanceConfig.interpretarErroProvedor(accountResponse, textResult, accountResult);
+            const statusProvedor = accountResponse.status || 0;
+            const infoCabecalhos = diag.resumoCabecalhos ? ` [${diag.resumoCabecalhos}]` : "";
+            const detalheMotivo = diag.motivo || "resposta sem corpo";
+            const errorMsg = `TecnoSpeed retornou HTTP ${statusProvedor}${diag.statusText ? ` ${diag.statusText}` : ""} em POST /account${infoCabecalhos}: ${detalheMotivo}`;
 
-            return res.status(accountResponse.status || 400).json({
+            console.error(
+                `[Open Finance] HTTP ${statusProvedor} em POST ${accountUrl} (pagador ${cnpjLimpo || "sem CNPJ"}, User-Agent ${accountHeaders["User-Agent"] || "nenhum"}, cabecalhos ${JSON.stringify(diag.cabecalhosResposta)}):`,
+                textResult.slice(0, 2000)
+            );
+
+            // 401/403/5xx do provedor externo respondem 502 na API para o front não confundir com sessão expirada ou falta de permissão do SAX (122.03)
+            const statusHttp = (statusProvedor === 401 || statusProvedor === 403 || statusProvedor >= 500 || !statusProvedor)
+                ? 502
+                : statusProvedor;
+
+            return res.status(statusHttp).json({
                 message: errorMsg,
-                details: accountResult || { status: accountResponse.status, statusText: accountResponse.statusText }
+                details: {
+                    etapa: "POST /account",
+                    url: accountUrl,
+                    status: statusProvedor,
+                    statusText: diag.statusText,
+                    contentType: diag.contentType,
+                    headers: diag.cabecalhosResposta,
+                    userAgent: accountHeaders["User-Agent"] || null,
+                    payerCpfCnpj: cnpjLimpo || null,
+                    body: accountResult || diag.corpoBruto,
+                    ...(payerDiag ? { payer: payerDiag } : {})
+                }
             });
         }
 
@@ -1249,7 +1229,8 @@ module.exports.confirmarOpenFinance = async function (req, res) {
             }
 
             try {
-                const getAccountResponse = await fetch(`${openFinanceConfig.urlBase()}/account/${accountHashFinal}`, {
+                const getUrl = `${openFinanceConfig.urlBase()}/account/${accountHashFinal}`;
+                const getAccountResponse = await fetch(getUrl, {
                     method: 'GET',
                     headers: headers
                 });
@@ -1263,6 +1244,15 @@ module.exports.confirmarOpenFinance = async function (req, res) {
                             accountHashFinal = accObj.accountHash;
                         }
                     }
+                } else {
+                    const getText = await getAccountResponse.text().catch(() => '');
+                    let getJson = null;
+                    try { getJson = JSON.parse(getText); } catch (e) { getJson = null; }
+                    const diag = openFinanceConfig.interpretarErroProvedor(getAccountResponse, getText, getJson);
+                    console.error(
+                        `[Open Finance] HTTP ${getAccountResponse.status} em GET ${openFinanceConfig.urlBase()}/account/${String(accountHashFinal).slice(0, 6)}... (pagador ${cnpjLimpo || "sem CNPJ"}, User-Agent ${headers["User-Agent"] || "nenhum"}, cabecalhos ${JSON.stringify(diag.cabecalhosResposta)}):`,
+                        getText.slice(0, 2000)
+                    );
                 }
             } catch (errGet) {
                 console.error("Erro ao consultar conta na TecnoSpeed:", errGet);

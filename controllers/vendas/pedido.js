@@ -7,8 +7,6 @@ const fs = require('fs');
 const xkeychatFila = require("../../services/integracao/xkeychat_fila");
 const { send } = require('process');
 const bancoEmpresa = require('../../utils/banco_empresa');
-const PedidoItem = require('../../models/vendas/pedido_item');
-const servicoPrecos = require('../../services/precos');
 
 function CodificaCampos(pedido){
 	if(!['', undefined, null].includes(pedido.codigo)) pedido.codigo = helper.verificarCodificarPk(pedido.codigo)
@@ -32,26 +30,6 @@ function CodificaCampos(pedido){
 	if(pedido.produtos != undefined){
 		for(let i = 0; i < pedido.produtos.length; i++){
 			pedido.produtos[i].codigo = helper.verificarCodificarPk(pedido.produtos[i].codigo)
-		}
-	}
-
-	return pedido
-}
-
-function DecodificaCampos(pedido){
-	if(!['', undefined, null].includes(pedido.codigo)) pedido.codigo = helper.verificarDecodificarPk(pedido.codigo)
-	if(!['', undefined, null].includes(pedido.cliente_id)) pedido.cliente_id = helper.verificarDecodificarPk(pedido.cliente_id)
-	if(!['', undefined, null].includes(pedido.tabela_id)) pedido.tabela_id = helper.verificarDecodificarPk(pedido.tabela_id)
-	if(!['', undefined, null].includes(pedido.filial_id)) pedido.filial_id = helper.verificarDecodificarPk(pedido.filial_id)
-	if(!['', undefined, null].includes(pedido.vendedor_id)) pedido.vendedor_id = helper.verificarDecodificarPk(pedido.vendedor_id)
-	if(!['', undefined, null].includes(pedido.forma_pagamento_id)) pedido.forma_pagamento_id = helper.verificarDecodificarPk(pedido.forma_pagamento_id)
-	if(!['', undefined, null].includes(pedido.setor_id)) pedido.setor_id = helper.verificarDecodificarPk(pedido.setor_id)
-	if(!['', undefined, null].includes(pedido.centro_custo_id)) pedido.centro_custo_id = helper.verificarDecodificarPk(pedido.centro_custo_id)
-	if(!['', undefined, null].includes(pedido.tipo_pedido_id)) pedido.tipo_pedido_id = helper.verificarDecodificarPk(pedido.tipo_pedido_id)
-
-	if(pedido.produtos != undefined){
-		for(let i = 0; i < pedido.produtos.length; i++){
-			pedido.produtos[i].produto = helper.verificarDecodificarPk(pedido.produtos[i].produto)
 		}
 	}
 
@@ -140,54 +118,6 @@ module.exports.foto = async function(req, res) {
 		res.status(404).send('Image not found')
 	}
 }
-
-// Itens novos com produto bloqueado para recálculo de preço (os já gravados no pedido continuam, como o desktop)
-async function produtosBloqueadosNovos(produtos, codigo) {
-	if (!Array.isArray(produtos) || !produtos.length) return []
-	const codigos = produtos.map((p) => Number(helper.verificarDecodificarPk(p && (p.produto ?? p.produto_id))) || 0).filter(Boolean)
-	let jaGravados = new Set()
-	if (codigo) {
-		const itens = await PedidoItem.findAll({ where: { orcamento: codigo }, attributes: ['produto'] })
-		jaGravados = new Set(itens.map((i) => Number(i.produto)))
-	}
-	return servicoPrecos.bloqueio.conferir(codigos.filter((c) => !jaGravados.has(c)))
-}
-
-module.exports.create = async function(req, res) {
-	try{
-		console.log("[API Pedido] Iniciando POST /pedido (create)");
-		console.log("[API Pedido] Body recebido:", JSON.stringify(req.body).substring(0, 500) + "...");
-		const reqPedido = DecodificaCampos(req.body)
-		// Produto bloqueado para recálculo de preço não entra (services/precos/bloqueio.js)
-		const bloqueados = await produtosBloqueadosNovos(reqPedido.produtos, 0)
-		if (bloqueados.length) return res.status(422).json({ message: bloqueados.join('<br>'), erros: bloqueados })
-		const pedido = await PedidoService.create(reqPedido);
-		console.log("[API Pedido] Pedido criado com sucesso!");
-		res.json(CodificaCampos(pedido));
-	}catch(erro){
-		console.error("[API Pedido] Erro ao criar pedido:", erro);
-		res.status(500).send(erro)
-	}
-}
-
-module.exports.update = async function(req, res) {
-	try {
-		console.log("[API Pedido] Iniciando PUT /pedido (update)");
-		console.log("[API Pedido] Body recebido:", JSON.stringify(req.body).substring(0, 500) + "...");
-		const pReq = req.body;
-		pReq.codigo = helper.verificarDecodificarPk(pReq.codigo)
-		const bloqueados = await produtosBloqueadosNovos(pReq.produtos, pReq.codigo)
-		if (bloqueados.length) return res.status(422).json({ message: bloqueados.join('<br>'), erros: bloqueados })
-		let pedido = await PedidoService.update(pReq)
-		
-		console.log("[API Pedido] Pedido atualizado com sucesso!");
-		res.json(pedido);
-	} catch (erro) {
-		console.error("[API Pedido] Erro ao atualizar pedido:", erro);
-		res.status(500).send(erro)
-	}
-}
-
 
 // Sem uso: DELETE /pedido passou a usar pedido_venda.excluir (esta apagava só o cabeçalho e deixava órfãos)
 module.exports.delete = async function(req, res) {

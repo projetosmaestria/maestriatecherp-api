@@ -111,6 +111,29 @@ router.get('/:id/titulos', verificarjwt, (req, res) => {
     ordem.titulos(req, res);
 });
 
+router.get('/:id/relatorio_movimento/opcoes', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Imobiliária'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Opções da janela do relatório "Movimento das locações" (relatorioMvtoOrdemLocacoes.fr3 do desktop): ordens de impressão e os locatários, proprietários e imóveis da ordem. Exige 455.05.` */
+    ordem.relatorioOpcoes(req, res);
+});
+
+router.get('/:id/relatorio_movimento', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Imobiliária'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Dados do relatório "Movimento das locações" da ordem: cabeçalho da ordem, grupos (pela ordem de impressão), proprietários, locações e lançamentos com bruto, desconto, valor, repassar e títulos gerados (só com 102.01), e os totais (bruto, desconto, locação, outros, I.R. e taxa). Exige 455.05.` */
+    /* #swagger.parameters['ordem'] = { in: 'query', type: 'string', description: 'imovel (padrão), locatario, fantasia ou proprietario.', example: 'imovel' } */
+    /* #swagger.parameters['subtotal_proprietario'] = { in: 'query', type: 'string', description: 'S para subtotal por proprietário.' } */
+    /* #swagger.parameters['observacao'] = { in: 'query', type: 'string', description: 'S para mostrar o histórico de observação de cada lançamento.' } */
+    /* #swagger.parameters['taxa'] = { in: 'query', type: 'string', description: 'S para mostrar a taxa de administração.' } */
+    /* #swagger.parameters['decimo'] = { in: 'query', type: 'string', description: 'S para só o 13º.' } */
+    /* #swagger.parameters['irrf'] = { in: 'query', type: 'string', description: 'S para só as locações que tiveram imposto de renda.' } */
+    /* #swagger.parameters['locatario'] = { in: 'query', type: 'integer', description: 'Só este locatário.' } */
+    /* #swagger.parameters['proprietario'] = { in: 'query', type: 'integer', description: 'Só este proprietário.' } */
+    /* #swagger.parameters['imovel'] = { in: 'query', type: 'integer', description: 'Só as locações que têm este imóvel.' } */
+    ordem.relatorioMovimento(req, res);
+});
+
 router.get('/:id/locacoes', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Imobiliária'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
@@ -134,6 +157,38 @@ router.post('/:id/faturar', verificarjwt, (req, res) => {
         Respostas: 200 <code>{ message, situacao, movimento: { qtd, total, ir_total }, titulos: { qtd, valor, agrupados }, avisos }</code>; 403 sem a permissão (com o caminho); 404 ordem inexistente ou de empresa não liberada; 409 ordem já faturada ou cancelada (ou faturamento em andamento); 422 parâmetros de serviço da empresa não configurados ou nenhum lançamento gerado (<code>erros</code>).` */
     /* #swagger.parameters['body'] = { in: 'body', schema: { definitivo: false } } */
     ordem.faturar(req, res);
+});
+
+/* POST estornos e ajustes da ordem faturada (todos aceitam { simular: true }: só conferem e devolvem o que seria desfeito) */
+router.post('/:id/estornar', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Imobiliária'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Estorna a ordem faturada como o SAX desktop, numa transação: exclui os títulos em aberto (e o agrupador) e as ligações; a ordem volta para Em aberto com o lote contábil zerado; o movimento volta para prévia; parcelas, 13º, extras, faturamento de loja e luvas continuam na ordem. 409 com título recebido, com remessa ou nosso número, em ordem de repasse, I.R. alterado, lote contábil ou ordem de res sperata; 422 ordem não faturada. Exige 455.08.` */
+    /* #swagger.parameters['body'] = { in: 'body', schema: { simular: true } } */
+    ordem.estornar(req, res);
+});
+
+router.post('/:id/estornar_item', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Imobiliária'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Estorno individual (parcela, decimo, extra ou faturloja): tira a locação daquele imóvel da ordem (títulos, ligações e movimento de todos os proprietários excluídos; itens voltam para Em aberto fora da ordem). Extra e faturamento de loja só quando faturados isoladamente. Se a ordem ficar vazia, volta para Em aberto. 409 com os bloqueios; 422 item não faturado. Exige 455.08.` */
+    /* #swagger.parameters['body'] = { in: 'body', schema: { tipo: 'parcela', locacao: 81, imovel: 100, parcela: 18, simular: true } } */
+    ordem.estornarItem(req, res);
+});
+
+router.post('/:id/irrf', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Imobiliária'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `IRRF "empresa assume": <code>acao: zerar</code> zera o I.R. de um proprietário (a empresa assume) e <code>recalcular</code> volta o valor original; refaz o valor e o histórico do título (e do agrupador) e grava locacao_auditoria. 409 com título recebido, com cobrança ou em repasse. Exige 455.03.` */
+    /* #swagger.parameters['body'] = { in: 'body', schema: { acao: 'zerar', locacao: 81, imovel: 100, proprietario: 3, decimo: 'N', simular: true } } */
+    ordem.editarIrrf(req, res);
+});
+
+router.post('/:id/corrigir_ligacao', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Imobiliária'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Refaz a ligação dos títulos da ordem com o movimento (locacao_ct_receb e mvto_locacoes) e com o repasse (mvto_contrato_adm, situação e ordem de repasse), como o "Corrigir ligação desta ordem" do desktop. Exige 455.08.` */
+    ordem.corrigirLigacao(req, res);
 });
 
 /* GET ordem */

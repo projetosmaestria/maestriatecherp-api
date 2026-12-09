@@ -20,16 +20,73 @@ const PERMISSOES = {
 	P: {
 		baixar: ['115.07', 'Pagamentos', '115 - Geral', 'Baixar'], estornar: ['115.08', 'Pagamentos', '115 - Geral', 'Estornar'],
 		semAprovacao: ['115.15', 'Pagamentos', '115 - Geral', 'Baixar pagamento sem aprovação'],
+		alterarData: ['115.14', 'Pagamentos', '115 - Geral', 'Alterar data na Baixa de Pagamento'],
+		recibo: ['115.12', 'Pagamentos', '115 - Geral', 'Emitir Recibo (baixados)'],
 	},
 };
-const NOMES = { R: { tabela: 'ct_receb', entidade: 'Conta a receber', titulo: 'título a receber' }, P: { tabela: 'ct_pagar', entidade: 'Conta a pagar', titulo: 'título a pagar' } };
-const ROTULOS = { data_pagamento: 'Data do pagamento', valor_pago: 'Valor pago', caixa: 'Caixa' };
 
-function semPermissao(res, [codigo, grupo, item, funcao], acao) {
-	return res.status(403).json({
+/** Texto do aviso de permissão (o mesmo do 403), para a tela mostrar no cadeado sem chamar a API. */
+function textoSemPermissao([codigo, grupo, item, funcao], acao) {
+	return `Você não tem permissão para ${acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; ${grupo} &gt; Lançamentos/baixas &gt; ${item} &gt; Marcar ${funcao} (${codigo})</small>`;
+}
+const NOMES = { R: { tabela: 'ct_receb', entidade: 'Conta a receber', titulo: 'título a receber' }, P: { tabela: 'ct_pagar', entidade: 'Conta a pagar', titulo: 'título a pagar' } };
+const ROTULOS = { data_pagamento: 'Data do pagamento', valor_pago: 'Valor pago', caixa: 'Caixa', valor: 'Valor' };
+const ROTULOS_ORIGINADOR = { ...ROTULOS, valor: 'Valor', desconto: 'Desconto', juros: 'Juros', parcial: 'Parcial', agrup_destino: 'Grupo do agrupamento' };
+
+/** Log dos originadores baixados junto com um título a pagar gerado por agrupamento/desmembramento. */
+async function auditarOriginadores(req, f, data) {
+	if (!f.agrupamento) return;
+	for (const o of f.agrupamento.originadores) {
+		await auditoria.registrar(req, {
+			tabela: 'ct_pagar', entidade: 'Conta a pagar', registroId: o.codigo, acao: 'A', antes: o.antes, depois: o.depois, rotulos: ROTULOS_ORIGINADOR,
+			descricao: `baixa proporcional pela baixa do título ${f.codigo} gerado por agrupamento/desmembramento${o.restante ? `; restante de ${baixa.banco.moeda(o.restante.valor)} no título ${o.restante.codigo}` : ''}`,
+		});
+		await auditoria.logDesktop(req, '5', `BAIXA AUTO. DE PGTO. AGRUP./DESMEM. - Cód.: ${o.codigo}; Documento: ${o.documento || o.codigo}; Valor Pago: ${baixa.banco.moeda(o.depois.valor_pago)}; Data do Pgto.: ${baixa.banco.dataBr(data)}`);
+	}
+}
+
+function corpoSemPermissao([codigo, grupo, item, funcao], acao) {
+	return {
 		message: `Você não tem permissão para ${acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; ${grupo} &gt; Lançamentos/baixas &gt; ${item} &gt; Marcar ${funcao} (${codigo})</small>`,
 		permissao: codigo,
-	});
+	};
+}
+
+function semPermissao(res, regra, acao) {
+	return res.status(403).json(corpoSemPermissao(regra, acao));
+}
+
+/**
+ * Liberação por supervisor (Responsavel.pas com edtUsuario.Tag = 1): colaborador ativo, com acesso e supervisor, com a
+ * senha do login (mesmas regras e tentativas). Devolve { ok, codigo, apelido, nome } ou { ok: false, mensagem }.
+ */
+async function liberacaoSupervisor(dados) {
+	const apelido = String((dados && dados.usuario) || '').trim();
+	const senha = String((dados && dados.senha) ?? '');
+	if (!apelido || !senha) return { ok: false, mensagem: 'Informe o usuário e a senha do supervisor que libera o pagamento.' };
+	const acesso = require('../../services/vendas/colaborador_acesso');
+	const r = await acesso.verificarLogin(apelido, senha, 'liberacao');
+	// Senha certa mas vencida ou a trocar: vale para a liberação (a troca é feita no login dele)
+	let codigo = r && r.ok ? Number(r.codigo) : 0;
+	if (!codigo && r && r.troca_senha) {
+		const [x] = await baixa.banco.consultar(`SELECT CODIGO AS codigo FROM ${baixa.banco.PUB()}.cad_vend WHERE APELIDO = :a AND ATIVO = 'S' AND ACESSO = 'S' ORDER BY CODIGO LIMIT 1`, { a: r.apelido || apelido });
+		codigo = x ? Number(x.codigo) : 0;
+	}
+	if (!codigo) return { ok: false, mensagem: (r && r.mensagem) || 'Usuário ou senha inválidos.' };
+	const [u] = await baixa.banco.consultar(`SELECT CODIGO AS codigo, TRIM(APELIDO) AS apelido, TRIM(NOME) AS nome, SUPERVISOR AS supervisor, ATIVO AS ativo, ACESSO AS acesso
+		FROM ${baixa.banco.PUB()}.cad_vend WHERE CODIGO = :c`, { c: codigo });
+	if (!u || String(u.ativo).toUpperCase() !== 'S' || String(u.acesso).toUpperCase() !== 'S') return { ok: false, mensagem: 'O colaborador informado está inativo ou sem acesso ao sistema.' };
+	if (String(u.supervisor).toUpperCase() !== 'S') return { ok: false, mensagem: `${u.apelido} não é supervisor: só um supervisor libera o pagamento de título ainda não aprovado.` };
+	return { ok: true, codigo: u.codigo, apelido: u.apelido, nome: u.nome };
+}
+
+/** Lotes contábeis das baixas de um título a pagar (prévia do estorno). */
+async function lotesContabeisDoTitulo(codigo) {
+	const v = [...(await baixa.titulo.vinculosCaixa(null, 'P', codigo)), ...(await baixa.titulo.vinculosConta(null, 'P', codigo))];
+	const cods = [...new Set(v.map((x) => Number(x.cod_baixa)).filter((c) => c > 0))];
+	const lotes = [];
+	for (const c of cods) lotes.push(...(await baixa.pagarContabil._internos.lotesDaBaixa(null, c).catch(() => [])));
+	return lotes.map((l) => ({ id: l.id, total: baixa.banco.r2(l.total), encerrado: l.status === 'E' || l.competencia_status === 'E' }));
 }
 
 function responderErro(res, erro, acao) {
@@ -66,7 +123,9 @@ module.exports.destino = async function (req, res) {
 
 /**
  * POST /baixa_titulos — { tipo: 'R'|'P', titulos: [{ codigo, desconto?, juros?, multa?, valor_pago? }], data?,
- * especie?: 'D' (dinheiro) | 'X' (Pix), conta? (sem caixa aberto), conta_pix? (Pix), historico? }.
+ * especie?: 'D' (dinheiro) | 'X' (Pix), conta? (sem caixa aberto), conta_pix? (Pix), historico?, conciliar? } e, nos
+ * pagamentos, valor? (entregue; padrão o total), troco?, antecipar?, parcial? e superior? (confirmações: 409 com
+ * { parcial: true, falta } ou { superior: true, sobra } enquanto não vierem).
  */
 module.exports.baixar = async function (req, res) {
 	try {
@@ -77,7 +136,8 @@ module.exports.baixar = async function (req, res) {
 		if (!(await helper.verificarPermissao(p.baixar[0], req.userId))) return semPermissao(res, p.baixar, `baixar ${tipo === 'R' ? 'recebimentos' : 'pagamentos'}`);
 		if (tipo === 'R') return await baixarRecebimento(req, res, d);
 		const pedido = baixa.normalizarPedido({
-			tipo, data: d.data, especie: d.especie || 'D', conta: d.conta, contaPix: d.conta_pix, historico: d.historico,
+			tipo, data: d.data, especie: d.especie || 'D', conta: d.conta, contaPix: d.conta_pix, historico: d.historico, conciliar: d.conciliar,
+			valor: d.valor, troco: d.troco, antecipar: d.antecipar, parcial: d.parcial, superior: d.superior, formas: formasPagar(d.formas),
 			titulos: (Array.isArray(d.titulos) ? d.titulos : []).map((x) => (typeof x === 'object' && x ? { ...x, codigo: helper.verificarDecodificarPk(x.codigo) } : { codigo: helper.verificarDecodificarPk(x) })),
 		});
 
@@ -97,8 +157,13 @@ module.exports.baixar = async function (req, res) {
 			}
 			if (tipo === 'P' && t.liberado === 'N') precisaAprovacao = true;
 		}
+		let liberadoPor = null;
 		if (precisaAprovacao && !(await helper.verificarPermissao(p.semAprovacao[0], req.userId))) {
-			return semPermissao(res, p.semAprovacao, 'baixar pagamentos ainda não aprovados');
+			// Como o desktop (PAGAR.pas + Responsavel.pas): sem a 115.15, um supervisor libera com usuário e senha (fica no log)
+			if (!d.liberacao) return res.status(403).json({ ...corpoSemPermissao(p.semAprovacao, 'baixar pagamentos ainda não aprovados'), liberacao_supervisor: true });
+			const lib = await liberacaoSupervisor(d.liberacao);
+			if (!lib.ok) return res.status(403).json({ message: lib.mensagem, liberacao_supervisor: true, liberacao_recusada: true });
+			liberadoPor = lib;
 		}
 		if (pedido.conta || pedido.contaPix) {
 			for (const c of [pedido.conta, pedido.contaPix].filter(Boolean)) {
@@ -109,7 +174,23 @@ module.exports.baixar = async function (req, res) {
 			}
 		}
 
-		const r = await baixa.baixar(pedido, { usuario: req.userId });
+		// Cheques emitidos: a conta do talão precisa estar liberada ao usuário (empresa e Contas do colaborador)
+		const folhas = pedido.formas ? pedido.formas.emitidos.map((c) => c.folha) : [];
+		if (folhas.length) {
+			const contas = await baixa.banco.consultar(`SELECT DISTINCT ce.CONTA AS conta FROM ${baixa.banco.FIN()}.che_emit ce WHERE ce.CODIGO IN (:folhas)`, { folhas });
+			for (const { conta: c } of contas) {
+				const conta = await baixa.conta.dados(null, c);
+				if (conta && !(await filiais.liberada(req, conta.filial))) return res.status(422).json({ message: `A conta ${conta.nome} do cheque é de uma empresa não liberada para você.` });
+				if (conta && !(await contasAcesso.liberada(req, conta.codigo))) return res.status(422).json({ message: `A conta ${conta.nome} do cheque não está liberada para você (Cadastros > Colaboradores > Contas do colaborador).` });
+			}
+		}
+
+		// Data diferente de hoje (sem caixa aberto) só com 115.14, como o desktop (BAIXAR_PAGAR.pas, dtDataPagtoChange)
+		const podeAlterarData = await helper.verificarPermissao(p.alterarData[0], req.userId);
+		if (liberadoPor) {
+			await auditoria.logDesktop(req, '5', `LIBERAÇÃO DE PAGAMENTO DE CONTA REALIZADA PELO RESPONSÁVEL: ${liberadoPor.codigo} (${liberadoPor.apelido}) - Títulos: ${pedido.titulos.map((x) => x.codigo).join(', ')}`);
+		}
+		const r = await baixa.baixar(pedido, { usuario: req.userId, podeAlterarData, avisoData: textoSemPermissao(p.alterarData, 'alterar a data na baixa de pagamento') });
 		const n = NOMES[tipo];
 		for (const f of r.titulos) {
 			await auditoria.registrar(req, {
@@ -117,11 +198,47 @@ module.exports.baixar = async function (req, res) {
 				descricao: `baixa ${r.destino.tipo === 'caixa' ? `no caixa ${r.destino.sessao}` : `na conta ${r.destino.conta_nome}`} (doc. ${f.documento || f.codigo})`,
 			});
 			await auditoria.logDesktop(req, '5', `BAIXA DE ${tipo === 'R' ? 'RECEBIMENTO' : 'PAGAMENTO'} - Documento: ${f.documento || f.codigo}; Valor Pago: ${baixa.banco.moeda(f.valor_pago)}; Data do Pgto.: ${baixa.banco.dataBr(r.data)}`);
+			await auditarOriginadores(req, f, r.data);
+			if (f.parcial) {
+				await auditoria.registrar(req, {
+					tabela: n.tabela, entidade: n.entidade, registroId: f.parcial.novo, acao: 'I', antes: null,
+					depois: { valor: f.parcial.restante, vencimento: f.parcial.vencimento }, rotulos: { valor: 'Valor', vencimento: 'Vencimento' },
+					descricao: `restante da baixa parcial do título ${f.codigo} (doc. ${f.documento || f.codigo})`,
+				});
+				await auditoria.logDesktop(req, '1', `PAGAMENTO - Cód.: ${f.parcial.novo}; Documento: ${f.documento || f.codigo}; Valor: ${baixa.banco.moeda(f.parcial.restante)} (restante da baixa parcial do Cód.: ${f.codigo})`);
+			}
 		}
+		for (const c of r.creditos || []) {
+			await auditoria.logDesktop(req, '3', `CRÉDITO DE FORNECEDOR - Cód.: ${c.id}; Fornecedor: ${c.fornecedor}; Valor: ${baixa.banco.moeda(c.valor)} - ${c.usado ? 'CRÉDITO USADO' : c.antecipado ? 'PAGAMENTO ANTECIPADO' : 'VALOR PAGO A MAIS'} NA BAIXA ${r.cod_baixa}`);
+		}
+		for (const c of r.cheques_emitidos || []) {
+			await auditoria.logDesktop(req, '1', `Cheque emitido [${c.codigo}] Conta: ${c.conta} Nº Cheque: ${c.numero} Valor:${baixa.banco.moeda(c.valor)} Vcto.:${c.vencimento} - BAIXA ${r.cod_baixa}`);
+		}
+		for (const c of r.cheques_recebidos || []) {
+			await auditoria.logDesktop(req, '2', `CHEQUE RECEBIDO - Cód.: ${c.codigo} - REPASSADO NA BAIXA DE PAGAMENTO ${r.cod_baixa}; Valor: ${baixa.banco.moeda(c.valor)}`);
+		}
+		const extra = [
+			r.parcial ? `restante de R$ ${baixa.banco.moeda(baixa.banco.r2(r.total - r.pago))} em um título novo` : '',
+			r.credito_gerado > 0 ? `R$ ${baixa.banco.moeda(r.credito_gerado)} de crédito para o fornecedor` : '',
+			r.credito_usado > 0 ? `R$ ${baixa.banco.moeda(r.credito_usado)} do crédito do fornecedor usado` : '',
+			(r.cheques_emitidos || []).length ? `${r.cheques_emitidos.length === 1 ? '1 cheque emitido' : `${r.cheques_emitidos.length} cheques emitidos`}` : '',
+			(r.cheques_recebidos || []).length ? `${r.cheques_recebidos.length === 1 ? '1 cheque recebido repassado' : `${r.cheques_recebidos.length} cheques recebidos repassados`} ao fornecedor` : '',
+			(r.creditos || []).some((c) => c.antecipado) ? 'pagamento antecipado lançado como crédito do fornecedor' : '',
+		].filter(Boolean);
 		res.status(201).json({
-			message: `${r.titulos.length > 1 ? `${r.titulos.length} títulos baixados` : 'Título baixado'} ${r.destino.tipo === 'caixa' ? `no caixa ${r.destino.caixa_nome}` : `na conta ${r.destino.conta_nome}`}.`,
+			message: `${r.titulos.length > 1 ? `${r.titulos.length} títulos baixados` : 'Título baixado'} ${r.destino.tipo === 'caixa' ? `no caixa ${r.destino.caixa_nome}` : `na conta ${r.destino.conta_nome}`}${extra.length ? `; ${extra.join('; ')}` : ''}.`,
 			cod_baixa: r.cod_baixa, destino: { ...r.destino, saldos: undefined },
-			titulos: r.titulos.map((f) => ({ codigo: helper.verificarCodificarPk(f.codigo), documento: f.documento, valor_pago: f.valor_pago, lancamento_caixa: f.lancamento_caixa || null, lancamento_conta: f.lancamento_conta || null })),
+			total: r.total, pago: r.pago, troco: r.troco, parcial: !!r.parcial, credito_gerado: r.credito_gerado || 0, credito_usado: r.credito_usado || 0, formas: r.formas,
+			cheques_emitidos: r.cheques_emitidos || [], cheques_recebidos: r.cheques_recebidos || [],
+			liberado_por: liberadoPor ? { codigo: liberadoPor.codigo, nome: liberadoPor.nome } : null,
+			// Integração contábil ativa: a tela pergunta "Deseja fazer o lançamento na contabilidade neste momento?"
+			contabil: await baixa.pagarContabil.sugestao(r.cod_baixa).catch(() => ({ integrar: false })),
+			titulos: r.titulos.map((f) => ({
+				codigo: helper.verificarCodificarPk(f.codigo), documento: f.documento, valor_pago: f.valor_pago, lancamento_caixa: f.lancamento_caixa || null, lancamento_conta: f.lancamento_conta || null,
+				lancamentos_separados: f.lancamentos_separados || [],
+				restante: f.parcial ? { codigo: helper.verificarCodificarPk(f.parcial.novo), valor: f.parcial.restante, vencimento: f.parcial.vencimento } : null,
+				originadores: f.agrupamento ? f.agrupamento.originadores.map((o) => ({ codigo: helper.verificarCodificarPk(o.codigo), documento: o.documento, valor_pago: o.depois.valor_pago, restante: o.restante ? o.restante.valor : 0 })) : [],
+			})),
 		});
 	} catch (erro) {
 		return responderErro(res, erro, 'baixar os títulos');
@@ -144,6 +261,25 @@ module.exports.estornar = async function (req, res) {
 		if (tipo === 'R' && !acesso.permitido) return res.status(403).json({ message: 'Acesso negado aos recebimentos.' });
 		const bloqueio = await bloqueioDoTitulo(req, tipo, t, acesso);
 		if (bloqueio) return res.status(bloqueio.status).json({ message: bloqueio.message });
+		// Prévia para a confirmação: títulos originais do agrupamento que voltam a ficar em aberto junto
+		if (d.simular === true || d.simular === 'S') {
+			const grupo = Number(t.agrup_origem) > 0 && !(await baixa.grupoDeFaturaCartao(null, t.agrup_origem)) ? Number(t.agrup_origem) : 0;
+			const origs = grupo ? (await baixa.titulo.originadores(null, grupo, { tipo })).filter((o) => o.codigo !== t.codigo) : [];
+			// Créditos do fornecedor que o estorno desfaz (valor pago a mais e "Antecipar")
+			const vCredito = await baixa.creditoFornecedor.vinculos(null, [t.codigo]);
+			const antecipado = ((await baixa.dadosPagar(null, [t.codigo])).get(t.codigo) || {}).antecipado;
+			return res.json({
+				codigo: helper.verificarCodificarPk(t.codigo), documento: t.documento, agrupado_em: Number(t.agrup_destino) > 0,
+				creditos: vCredito.filter((v) => String(v.tipo || '').toUpperCase() === 'C').map((v) => ({ valor: baixa.banco.r2(v.valor) })),
+				creditos_usados: vCredito.filter((v) => String(v.tipo || '').toUpperCase() === 'D').map((v) => ({ valor: baixa.banco.r2(v.valor) })),
+				cheques: (await baixa.pagarFormas.vinculosCheques(null, [t.codigo])).map((v) => ({
+					tipo: v.emit_rec === 'E' ? 'emitido' : 'recebido', numero: v.numero, valor: baixa.banco.r2(v.valor), vencimento: v.vencimento, situacao: v.situacao,
+				})),
+				antecipado: antecipado ? baixa.banco.r2(t.valor_pago) : 0,
+				lotes_contabeis: await lotesContabeisDoTitulo(t.codigo),
+				originadores: origs.map((o) => ({ codigo: helper.verificarCodificarPk(o.codigo), documento: o.documento, valor: baixa.banco.r2(o.valor), valor_pago: baixa.banco.r2(o.valor_pago) })),
+			});
+		}
 
 		const r = await baixa.estornar({ tipo, codigo });
 		const n = NOMES[tipo];
@@ -152,7 +288,32 @@ module.exports.estornar = async function (req, res) {
 			descricao: `estorno da baixa (doc. ${r.documento || r.codigo})${r.sessoes.length ? `; saiu do caixa ${r.sessoes.join(', ')}` : ''}`,
 		});
 		await auditoria.logDesktop(req, '5', `ESTORNO DE BAIXA DE ${tipo === 'R' ? 'RECEBIMENTO' : 'PAGAMENTO'} - Cód.: ${r.codigo}; Documento: ${r.documento || r.codigo}`);
-		res.json({ message: 'Baixa estornada: o título voltou a ficar em aberto.', sessoes: r.sessoes, lancamentos_excluidos: r.lancamentos_excluidos });
+		for (const o of r.originadores || []) {
+			await auditoria.registrar(req, {
+				tabela: n.tabela, entidade: n.entidade, registroId: o.codigo, acao: 'A', antes: o.antes, depois: o.depois, rotulos: ROTULOS_ORIGINADOR,
+				descricao: `estorno da baixa do título ${r.codigo} gerado por agrupamento/desmembramento`,
+			});
+			await auditoria.logDesktop(req, '5', `ESTORNO DE PAGAMENTO - Cód.: ${o.codigo} - VIA ESTORNO DE PAGAMENTO - Cód.: ${r.codigo}; Documento: ${o.documento || o.codigo}`);
+		}
+		for (const c of r.creditos || []) {
+			await auditoria.logDesktop(req, '3', `CRÉDITO DE FORNECEDOR - Cód.: ${c.codigo}${c.excluido ? ' (excluído)' : ' (Estorno de crédito)'}; Fornecedor: ${c.fornecedor}; Valor: ${baixa.banco.moeda(c.valor)} - VIA ESTORNO DE PAGAMENTO - Cód.: ${r.codigo}`);
+		}
+		const ch = r.cheques || { emitidos: [], recebidos: [] };
+		for (const c of ch.emitidos) await auditoria.logDesktop(req, '3', `CHEQUE EMITIDO - Cód.: ${c.codigo} - VIA ESTORNO DE PAGAMENTO - Cód.: ${r.codigo}; Documento: ${r.documento || r.codigo}; Valor: ${baixa.banco.moeda(c.valor)}`);
+		for (const c of ch.recebidos) await auditoria.logDesktop(req, '2', `CHEQUE RECEBIDO - Cód.: ${c.codigo} - VIA ESTORNO DE PAGAMENTO - Cód.: ${r.codigo}; Documento: ${r.documento || r.codigo}; Valor: ${baixa.banco.moeda(c.valor)}`);
+		for (const l of r.lotes_contabeis || []) await auditoria.logDesktop(req, '5', `LOTE CONTÁBIL ${l.id} EXCLUÍDO - VIA ESTORNO DE PAGAMENTO - Cód.: ${r.codigo}; Valor: ${baixa.banco.moeda(l.total)}`);
+		const qtd = (r.originadores || []).length;
+		const creditos = (r.creditos || []).length;
+		const partes = [
+			creditos ? 'o crédito do fornecedor da baixa foi desfeito' : '',
+			ch.emitidos.length ? `${ch.emitidos.length === 1 ? 'a folha do cheque emitido voltou' : `as ${ch.emitidos.length} folhas dos cheques emitidos voltaram`} a ficar em branco` : '',
+			ch.recebidos.length ? `${ch.recebidos.length === 1 ? 'o cheque recebido voltou' : `os ${ch.recebidos.length} cheques recebidos voltaram`} para a carteira` : '',
+			(r.lotes_contabeis || []).length ? `o lote contábil ${r.lotes_contabeis.map((l) => l.id).join(', ')} foi excluído` : '',
+		].filter(Boolean);
+		res.json({
+			message: `Baixa estornada: o título voltou a ficar em aberto${qtd ? `, junto com ${qtd === 1 ? 'o título original' : `os ${qtd} títulos originais`} do agrupamento` : ''}${partes.length ? `; ${partes.join('; ')}` : ''}.`,
+			sessoes: r.sessoes, lancamentos_excluidos: r.lancamentos_excluidos,
+		});
 	} catch (erro) {
 		return responderErro(res, erro, 'estornar a baixa');
 	}
@@ -162,6 +323,7 @@ module.exports.estornar = async function (req, res) {
 
 const receber = baixa.receber;
 const cartoesBaixa = require('../../services/financeiro/baixa/cartao');
+const jurosBaixa = require('../../services/financeiro/baixa/juros');
 const PERMISSOES_RECEBER = ['102.17', '102.22', '102.24', '102.25', '102.37'];
 const ROTULOS_RECEBER = { ...ROTULOS, desconto: 'Desconto', juros: 'Juros', multa: 'Multa', valor: 'Valor', parcial: 'Parcial', agrup_destino: 'Grupo do agrupamento' };
 const cod = (v) => helper.verificarCodificarPk(v);
@@ -207,6 +369,7 @@ async function titulosComAcesso(req, codigos) {
  */
 module.exports.preparar = async function (req, res) {
 	try {
+		if (tipoDe(req.query.tipo) === 'P') return await prepararPagamento(req, res);
 		if (!(await helper.verificarPermissao('102.08', req.userId))) return semPermissao(res, PERMISSOES.R.baixar, 'baixar recebimentos');
 		const codigos = [...new Set(String(req.query.codigos || '').split(',').map((c) => decod(c.trim())).filter((c) => c > 0))];
 		if (!codigos.length) return res.status(422).json({ message: 'Escolha ao menos um título.' });
@@ -237,6 +400,165 @@ module.exports.preparar = async function (req, res) {
 		});
 	} catch (erro) {
 		return responderErro(res, erro, 'preparar a baixa');
+	}
+};
+
+/**
+ * GET /baixa_titulos/preparar?tipo=P&codigos=1,2&data=AAAA-MM-DD — janela de baixa de pagamentos (BAIXAR_PAGAR.pas):
+ * títulos com juros e multa calculados pelo tipo de pagamento para a data (os gravados no título valem quando há), dias
+ * de atraso, originadores (título gerado por agrupamento), o motivo de quem não pode ser baixado; destino (caixa aberto,
+ * com a data de abertura, que vira a data do pagamento, e o dinheiro do caixa); parâmetros (Conciliar, histórico de cada
+ * título, recibo ao concluir); permissões 115.14 e 115.12 com o aviso; contas liberadas e o histórico já preenchido.
+ */
+async function prepararPagamento(req, res) {
+	const p = PERMISSOES.P;
+	if (!(await helper.verificarPermissao(p.baixar[0], req.userId))) return semPermissao(res, p.baixar, 'baixar pagamentos');
+	const codigos = [...new Set(String(req.query.codigos || '').split(',').map((c) => decod(c.trim())).filter((c) => c > 0))];
+	if (!codigos.length) return res.status(422).json({ message: 'Escolha ao menos um título.' });
+	if (codigos.length > 100) return res.status(422).json({ message: 'Baixe até 100 títulos por vez.' });
+	const B = baixa.banco;
+	const lidos = [];
+	for (const c of codigos) {
+		const t = await baixa.titulo.ler(null, 'P', c);
+		if (!t) return res.status(404).json({ message: `Título a pagar ${cod(c)} não encontrado.` });
+		const bloqueio = await bloqueioDoTitulo(req, 'P', t, {});
+		if (bloqueio) return res.status(bloqueio.status).json({ message: bloqueio.message });
+		lidos.push(t);
+	}
+	const sessao = await baixa.caixa.abertaDoUsuario(null, req.userId);
+	const dataPedida = B.dataValida(req.query.data);
+	const data = (sessao && B.dataValida(sessao.data_abertura)) || dataPedida || B.agora().data;
+	const regras = await jurosBaixa.regras(null, lidos.map((t) => t.tipo_recebimento));
+	const params = await baixa.parametrosPagar(null, lidos.map((t) => t.filial));
+	const dados = await baixa.dadosPagar(null, codigos);
+	const alcada = require('../../services/financeiro/alcada/motor');
+	const [podeData, podeRecibo, podeSemAprovacao] = await Promise.all([p.alterarData, p.recibo, p.semAprovacao].map((x) => helper.verificarPermissao(x[0], req.userId)));
+	const titulos = [];
+	for (const t of lidos) {
+		const regra = regras.get(Number(t.tipo_recebimento)) || {};
+		const sug = jurosBaixa.sugestao(t, regra, data);
+		const ident = `O título ${t.codigo}${t.documento ? ` (doc. ${t.documento})` : ''}`;
+		let bloqueio = '';
+		if (t.baixado) bloqueio = `${ident} já está baixado.`;
+		else if (Number(t.agrup_destino) > 0) bloqueio = `${ident} foi agrupado ou desmembrado e não é baixado diretamente.`;
+		else {
+			const a = await alcada.bloqueioDoTitulo(t.codigo);
+			if (a) bloqueio = a.mensagem;
+		}
+		// Sem a 115.15, o título não aprovado continua na baixa: um supervisor libera com usuário e senha (PAGAR.pas)
+		const liberacao = !bloqueio && t.liberado === 'N' && !podeSemAprovacao;
+		const agrupado = Number(t.agrup_origem) > 0 && !(await baixa.grupoDeFaturaCartao(null, t.agrup_origem));
+		const origs = agrupado ? (await baixa.titulo.originadores(null, t.agrup_origem, { tipo: 'P' })).filter((o) => o.codigo !== t.codigo) : [];
+		titulos.push({
+			codigo: cod(t.codigo), documento: t.documento, filial: t.filial, fornecedor: cod(t.pessoa), vencimento: t.vencimento,
+			valor: B.r2(t.valor), desconto: B.r2(t.desconto), juros: sug.juros, multa: sug.multa, dias_atraso: sug.dias_atraso,
+			tipo_pagamento: t.tipo_recebimento, tipo_pagamento_nome: regra.nome || '', historico: (dados.get(t.codigo) || {}).historico || '',
+			separados: { juros: Number(regra.plano_juros) > 0, multa: Number(regra.plano_multa) > 0, desconto: Number(regra.plano_desconto) > 0 },
+			// "Antecipar" já marcado: pelo tipo de pagamento (USA_PAG_REC_ANTECIPADO) ou pelo título (BAIXAR_PAGAR.pas)
+			antecipado: String(regra.antecipado || '').toUpperCase() === 'S' || !!(dados.get(t.codigo) || {}).antecipado,
+			originadores: origs.map((o) => ({ codigo: cod(o.codigo), documento: o.documento, valor: B.r2(o.valor), vencimento: o.vencimento })),
+			bloqueio, liberacao_supervisor: liberacao,
+		});
+	}
+	const abertos = lidos.filter((t, i) => !titulos[i].bloqueio);
+	const nomes = await nomesFornecedores(lidos.map((t) => t.pessoa));
+	titulos.forEach((t, i) => { t.fornecedor_nome = nomes.get(Number(lidos[i].pessoa)) || ''; });
+	const saldos = sessao ? await baixa.caixa.saldosDaSessao(null, sessao.id) : null;
+	const contas = sessao ? [] : await contasDaBaixa(req);
+	// Fornecedor único: o valor pago a mais vira crédito dele (mostra o saldo atual)
+	const fornecedores = [...new Set(abertos.map((t) => Number(t.pessoa)).filter((n) => n > 0))];
+	const credito = fornecedores.length === 1 ? await baixa.creditoFornecedor.ler(null, fornecedores[0]) : null;
+	res.json({
+		data,
+		destino: sessao
+			? { tipo: 'caixa', sessao: cod(sessao.id), caixa_nome: sessao.caixa_nome, data_abertura: sessao.data_abertura, saldo_dinheiro: B.r2(saldos.dinheiro) }
+			: { tipo: 'conta' },
+		titulos,
+		historico: baixa.historicoPadraoPagar(abertos, dados, regras),
+		parametros: {
+			conciliacao_baixa: params.conciliacao_baixa, historico_original: params.historico_original, atual_data_pagar: params.atual_data_pagar,
+			credito_outro_fornecedor: (await baixa.pagarFormas.parametros(null)).credito_outro,
+			recibo_baixa: abertos.some((t) => (params.empresas.get(Number(t.filial)) || {}).recibo_baixa),
+		},
+		permissoes: {
+			'115.14': { liberado: podeData, aviso: podeData ? '' : textoSemPermissao(p.alterarData, 'alterar a data na baixa de pagamento') },
+			'115.12': { liberado: podeRecibo, aviso: podeRecibo ? '' : textoSemPermissao(p.recibo, 'emitir recibos de pagamentos baixados') },
+		},
+		contas: contas.map((c) => ({ codigo: c.codigo, nome: c.nome, filial: c.filial })),
+		fornecedor_unico: credito ? { codigo: cod(credito.codigo), nome: credito.nome, credito: credito.credito } : null,
+	});
+}
+
+/** Nomes dos fornecedores (fantasia ou razão social): Map(codigo → nome). */
+async function nomesFornecedores(codigos) {
+	const lista = [...new Set(codigos.map(Number).filter((n) => n > 0))];
+	if (!lista.length) return new Map();
+	const linhas = await baixa.banco.consultar(`SELECT CODIGO AS codigo, COALESCE(NULLIF(TRIM(NOME_FANTASIA), ''), TRIM(RAZAO_SOCIAL)) AS nome
+		FROM ${baixa.banco.PUB()}.cad_forn WHERE CODIGO IN (:lista)`, { lista });
+	return new Map(linhas.map((l) => [Number(l.codigo), l.nome]));
+}
+
+/** Formas da baixa de pagamentos vindas da tela (fornecedor do crédito com o código codificado). */
+function formasPagar(f) {
+	if (!f || typeof f !== 'object') return undefined;
+	const cr = f.credito && typeof f.credito === 'object' ? f.credito : { valor: f.credito };
+	return { ...f, credito: { valor: cr.valor, fornecedor: cr.fornecedor ? decod(cr.fornecedor) : 0 } };
+}
+
+/** Acesso às contas com talão (mesmas regras de Cheques emitidos: empresa e Contas do colaborador). */
+async function acessoCheques(req) {
+	return { usuario: Number(req.userId) || 0, todos: helper.ehSupervisor(req.supervisor) || !!req.restrito, condicaoFilial: await filiais.condicao(req, 'C.FILIAL') };
+}
+
+/**
+ * GET /baixa_titulos/pagar/cheques?tipo=contas|folhas|recebidos&conta=&texto= — o que a janela de baixa de pagamentos
+ * oferece para pagar com cheque (115.07): contas com talão liberadas ao usuário, folhas em branco do talão de uma conta
+ * (SaiCheques.pas) e cheques recebidos em carteira para repassar ao fornecedor (CHEQUESDEP.pas, SITUACAO 'C').
+ */
+module.exports.chequesPagar = async function (req, res) {
+	try {
+		const p = PERMISSOES.P;
+		if (!(await helper.verificarPermissao(p.baixar[0], req.userId))) return semPermissao(res, p.baixar, 'baixar pagamentos');
+		const consulta = require('../../services/financeiro/cheque_emitido/consulta');
+		const tipo = String(req.query.tipo || '');
+		const texto = String(req.query.texto || '').trim();
+		if (tipo === 'contas') return res.json(await consulta.contas({ texto, limite: Number(req.query.limit) || 50, deslocamento: Number(req.query.offset) || 0 }, await acessoCheques(req)));
+		if (tipo === 'folhas') {
+			const conta = Number(req.query.conta) || 0;
+			if (!conta) return res.status(422).json({ message: 'Escolha a conta do talão.' });
+			return res.json({ data: await consulta.folhas({ conta, texto }, await acessoCheques(req)) });
+		}
+		if (tipo === 'recebidos') {
+			const B = baixa.banco;
+			const termo = `%${texto}%`;
+			const where = `WHERE CH.SITUACAO = 'C' ${texto ? 'AND (CH.NUM_CHEQUE LIKE :termo OR CH.EMITENTE LIKE :termo OR CH.BANCO LIKE :termo OR CL.NOME LIKE :termo)' : ''}`;
+			const de = `FROM ${B.FIN()}.cheques CH LEFT JOIN ${B.PUB()}.cad_clie CL ON CL.CODIGO = CH.CLIENTE ${where}`;
+			const [linhas, [n]] = await Promise.all([
+				B.consultar(`SELECT CH.CODIGO AS codigo, TRIM(CH.NUM_CHEQUE) AS numero, TRIM(CH.BANCO) AS banco, TRIM(CH.AGENCIA) AS agencia, TRIM(CH.CONTA) AS conta,
+					TRIM(CH.EMITENTE) AS emitente, CH.VALOR AS valor, DATE_FORMAT(CH.VENCIMENTO, '%Y-%m-%d') AS vencimento, CH.CLIENTE AS cliente, TRIM(CL.NOME) AS cliente_nome
+					${de} ORDER BY CH.VENCIMENTO, CH.CODIGO LIMIT ${Math.min(Number(req.query.limit) || 50, 200)} OFFSET ${Math.max(Number(req.query.offset) || 0, 0)}`, { termo }),
+				B.consultar(`SELECT COUNT(*) AS total ${de}`, { termo }),
+			]);
+			return res.json({ total: Number(n && n.total) || 0, data: linhas.map((l) => ({ ...l, valor: B.r2(l.valor), cliente: l.cliente ? cod(l.cliente) : null })) });
+		}
+		return res.status(422).json({ message: 'Informe o tipo: contas, folhas ou recebidos.' });
+	} catch (erro) {
+		return responderErro(res, erro, 'consultar os cheques');
+	}
+};
+
+/** GET /baixa_titulos/pagar/credito?fornecedor= — saldo de crédito de um fornecedor para usar na baixa (115.07). */
+module.exports.creditoFornecedor = async function (req, res) {
+	try {
+		const p = PERMISSOES.P;
+		if (!(await helper.verificarPermissao(p.baixar[0], req.userId))) return semPermissao(res, p.baixar, 'baixar pagamentos');
+		const fornecedor = decod(req.query.fornecedor);
+		if (!fornecedor) return res.status(422).json({ message: 'Informe o fornecedor.' });
+		const f = await baixa.creditoFornecedor.ler(null, fornecedor);
+		if (!f) return res.status(404).json({ message: `Fornecedor ${req.query.fornecedor} não encontrado.` });
+		res.json({ codigo: cod(f.codigo), nome: f.nome, credito: f.credito });
+	} catch (erro) {
+		return responderErro(res, erro, 'consultar o crédito do fornecedor');
 	}
 };
 
@@ -364,3 +686,54 @@ async function estornarRecebimento(req, res, d) {
 		titulos: r.titulos.map((t) => cod(t.codigo)), originadores: (r.originadores || []).map((o) => cod(o.codigo)), sessoes: r.sessoes, lancamentos_excluidos: r.lancamentos_excluidos, cheques: r.cheques, cartoes: r.cartoes, creditos: r.creditos,
 	});
 }
+
+// ------------------------------------------------------------------------------------- lote contábil da baixa
+
+/** GET /baixa_titulos/pagar/contabil?cod_baixa= — sugestão do lote contábil da baixa (integração, competência, crédito). */
+module.exports.contabilPagar = async function (req, res) {
+	try {
+		const p = PERMISSOES.P;
+		if (!(await helper.verificarPermissao(p.baixar[0], req.userId))) return semPermissao(res, p.baixar, 'baixar pagamentos');
+		const codBaixa = Number(req.query.cod_baixa) || 0;
+		if (!codBaixa) return res.status(422).json({ message: 'Informe o código da baixa.' });
+		const s = await baixa.pagarContabil.sugestao(codBaixa);
+		res.json(s.integrar ? { ...s, titulos: s.titulos.map((x) => ({ ...x, codigo: helper.verificarCodificarPk(x.codigo) })) } : s);
+	} catch (erro) {
+		return responderErro(res, erro, 'ler a contabilização da baixa');
+	}
+};
+
+/** GET /baixa_titulos/pagar/contabil/contas?busca=&limit=&offset= — contas analíticas ativas do plano contábil. */
+module.exports.contasContabeis = async function (req, res) {
+	try {
+		const p = PERMISSOES.P;
+		if (!(await helper.verificarPermissao(p.baixar[0], req.userId))) return semPermissao(res, p.baixar, 'baixar pagamentos');
+		res.json(await baixa.pagarContabil.contas({ busca: req.query.texto || req.query.busca || '', limit: req.query.limit, offset: req.query.offset }));
+	} catch (erro) {
+		return responderErro(res, erro, 'listar as contas contábeis');
+	}
+};
+
+/**
+ * POST /baixa_titulos/pagar/contabil — { cod_baixa, historico, lancamentos: [{ debito, credito, valor, historico }] }
+ * grava o lote; { cod_baixa, recusar: true } registra no log que o usuário não quis contabilizar agora (como o desktop).
+ */
+module.exports.gravarContabilPagar = async function (req, res) {
+	try {
+		const p = PERMISSOES.P;
+		if (!(await helper.verificarPermissao(p.baixar[0], req.userId))) return semPermissao(res, p.baixar, 'baixar pagamentos');
+		const d = req.body || {};
+		const codBaixa = Number(d.cod_baixa) || 0;
+		if (!codBaixa) return res.status(422).json({ message: 'Informe o código da baixa.' });
+		if (d.recusar === true || d.recusar === 'S') {
+			const s = await baixa.pagarContabil.sugestao(codBaixa);
+			await auditoria.logDesktop(req, '5', `NÃO GEROU ${s.historico || `O LOTE CONTÁBIL DA BAIXA ${codBaixa}`} POR OPÇÃO DO USUÁRIO`);
+			return res.json({ message: 'Baixa sem lote contábil: o lançamento pode ser feito depois no MaestriaTech desktop (Pagamentos > Gerar contabilidade).' });
+		}
+		const r = await baixa.pagarContabil.gravar(codBaixa, d);
+		await auditoria.logDesktop(req, '5', `BAIXA PAGAR/INTEGRAÇÃO CONTABILIDADE - Lote: ${r.id}; Documento: ${r.titulos.length > 1 ? 'BAIXA MÚLTIPLA' : (r.titulos[0].documento || r.titulos[0].codigo)}; Valor Pago: ${baixa.banco.moeda(r.total)}; Código Baixa: ${codBaixa}`);
+		res.status(201).json({ message: `Lote contábil ${r.id} gravado (${r.lancamentos} lançamento(s), ${baixa.banco.moeda(r.total)}).`, id: r.id, total: r.total });
+	} catch (erro) {
+		return responderErro(res, erro, 'gravar o lote contábil');
+	}
+};

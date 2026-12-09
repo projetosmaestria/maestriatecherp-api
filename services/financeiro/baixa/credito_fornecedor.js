@@ -61,6 +61,47 @@ async function reverter(t, { fornecedor, tipo, valor }) {
 		{ valor: v, fornecedor: Number(fornecedor) }, t);
 }
 
+/** Gravar_Contas_Cred (conta) / Gravar_Caixa_Cred (caixa): vínculo do título a pagar com o lançamento de crédito. */
+async function vincular(t, { destino, titulo, credito, codBaixa }) {
+	if (!(Number(credito) > 0)) return 0;
+	const tabela = destino === 'caixa' ? 'caixas_cred' : 'contas_cred';
+	return b.inserir(`INSERT INTO ${b.FIN()}.${tabela} (CT_PAGAR_RECEB, CREDITO, PAGAR_RECEB, COD_BAIXA) VALUES (:titulo, :credito, 'P', :codBaixa)`,
+		{ titulo: Number(titulo) || 0, credito: Number(credito), codBaixa: Number(codBaixa) || 0 }, t);
+}
+
+/** Vínculos de crédito (contas_cred e caixas_cred) dos títulos a pagar, com o lançamento (fornecedor, valor, C/D). */
+async function vinculos(t, titulos) {
+	const lista = [...new Set((titulos || []).map(Number).filter((n) => n > 0))];
+	if (!lista.length) return [];
+	return b.consultar(`
+		SELECT 'contas_cred' AS tabela, X.CODIGO AS id, X.CT_PAGAR_RECEB AS titulo, X.CREDITO AS credito, X.COD_BAIXA AS cod_baixa,
+		       CF.FORNECEDOR AS fornecedor, CF.VALOR AS valor, CF.CREDITO_DEBITO AS tipo
+		  FROM ${b.FIN()}.contas_cred X LEFT JOIN ${b.FIN()}.cred_forn CF ON CF.CODIGO = X.CREDITO
+		 WHERE X.PAGAR_RECEB = 'P' AND X.CT_PAGAR_RECEB IN (:lista)
+		UNION ALL
+		SELECT 'caixas_cred', X.CODIGO, X.CT_PAGAR_RECEB, X.CREDITO, X.COD_BAIXA, CF.FORNECEDOR, CF.VALOR, CF.CREDITO_DEBITO
+		  FROM ${b.FIN()}.caixas_cred X LEFT JOIN ${b.FIN()}.cred_forn CF ON CF.CODIGO = X.CREDITO
+		 WHERE X.PAGAR_RECEB = 'P' AND X.CT_PAGAR_RECEB IN (:lista)`, { lista }, t);
+}
+
+/** Quantos vínculos (contas_cred + caixas_cred de pagamentos) um lançamento de crédito ainda tem. */
+async function vinculosDoLancamento(t, credito) {
+	const [r] = await b.consultar(`SELECT (SELECT COUNT(*) FROM ${b.FIN()}.contas_cred WHERE PAGAR_RECEB = 'P' AND CREDITO = :c)
+		+ (SELECT COUNT(*) FROM ${b.FIN()}.caixas_cred WHERE PAGAR_RECEB = 'P' AND CREDITO = :c) AS qtd`, { c: Number(credito) || 0 }, t);
+	return Number(r && r.qtd) || 0;
+}
+
+/** Exclui um vínculo de crédito (estorno da baixa). */
+async function desvincular(t, v) {
+	await b.executar(`DELETE FROM ${b.FIN()}.${v.tabela === 'caixas_cred' ? 'caixas_cred' : 'contas_cred'} WHERE CODIGO = :id`, { id: Number(v.id) }, t);
+}
+
+/** Exclui o lançamento de crédito e desfaz o efeito dele no saldo do fornecedor (estorno da baixa). */
+async function excluirLancamento(t, { credito, fornecedor, tipo, valor }) {
+	await b.executar(`DELETE FROM ${b.FIN()}.cred_forn WHERE CODIGO = :c`, { c: Number(credito) || 0 }, t);
+	await reverter(t, { fornecedor, tipo: String(tipo || '').toUpperCase(), valor });
+}
+
 /** Lançamentos (com `travar`, FOR UPDATE), histórico já como texto. */
 async function lancamentos(t, codigos, { travar = false } = {}) {
 	const ids = [...new Set((codigos || []).map(Number).filter((n) => n > 0))];
@@ -209,5 +250,5 @@ async function recalcularVarios(fornecedores, transaction = null) {
 module.exports = {
 	divergencias, recalcularVarios,
 	HISTORICO_MAX, PADROES_NOTA, NOTA_SQL, ehDeNota,
-	ler, lancar, reverter, lancamentos, usos, motivoVinculo, lancarManual, alterarManual, excluirManual, recalcular,
+	ler, lancar, reverter, lancamentos, usos, vincular, vinculos, vinculosDoLancamento, desvincular, excluirLancamento, motivoVinculo, lancarManual, alterarManual, excluirManual, recalcular,
 };

@@ -40,6 +40,12 @@ const MOV = {
 };
 const lancamentos = (f) => `(${MOV.pagar(f)} + ${MOV.receber(f)} + ${MOV.conta(f)})`;
 
+// Conta do plano referencial da Receita Federal escolhida no plano (RECEITA_ID; 0 e nulo = sem conta)
+const RECEITA = {
+	codigo: () => `(SELECT TRIM(r.CODIGO) FROM ${PRI()}.plano_contabil_receita r WHERE r.ID = plano_financeiro.RECEITA_ID AND plano_financeiro.RECEITA_ID > 0)`,
+	texto: () => `(SELECT CONCAT(TRIM(r.CODIGO), ' - ', TRIM(r.DESCRICAO)) FROM ${PRI()}.plano_contabil_receita r WHERE r.ID = plano_financeiro.RECEITA_ID AND plano_financeiro.RECEITA_ID > 0)`,
+};
+
 const LISTAS = {
 	tipo: [{ valor: 'T', texto: 'Titular' }, { valor: 'O', texto: 'Operacional' }],
 	tipo_conta: [{ valor: 'A', texto: 'Ativo' }, { valor: 'P', texto: 'Passivo' }, { valor: 'R', texto: 'Resultado' }],
@@ -79,6 +85,11 @@ function campos(f = SEM) {
 			ajuda: 'Plano de contas do ProJuris ligado a este plano. Vazio: sem vínculo.',
 		},
 		conta_contabil: { rotulo: 'Com conta contábil vinculada', grupo: 'Natureza', tipo: 'sn', sql: "IF(COALESCE(plano_financeiro.ID_CODIGO_CONTABIL, 0) > 0, 'S', 'N')" },
+		conta_receita: {
+			rotulo: 'Conta da Receita Federal (código)', grupo: 'Natureza', tipo: 'texto', sql: RECEITA.codigo(),
+			ajuda: 'Código da conta no plano referencial da Receita Federal (ex.: 3.01.01.07.01.18). Vazio: sem conta da Receita.',
+		},
+		com_conta_receita: { rotulo: 'Com conta da Receita Federal', grupo: 'Natureza', tipo: 'sn', sql: "IF(COALESCE(plano_financeiro.RECEITA_ID, 0) > 0, 'S', 'N')" },
 		dre: { rotulo: 'Modelos de DRE que usam o plano', grupo: 'Natureza', tipo: 'numero', sql: MOV.dre() },
 
 		// Movimento (só das empresas liberadas para o usuário)
@@ -116,6 +127,7 @@ function colunas(f = SEM) {
 		total_result: { rotulo: 'Totaliza na previsão', grupo: 'Natureza', tipo: 'sn', dado: 'total_result', ordem: false },
 		cod_relacional: { rotulo: 'Código relacional', grupo: 'Natureza', tipo: 'texto', sql: "NULLIF(NULLIF(TRIM(plano_financeiro.COD_RELACIONAL), '0'), '')", ordem: false },
 		dre: { rotulo: 'Modelos de DRE', grupo: 'Natureza', tipo: 'numero', sql: `NULLIF(${MOV.dre()}, 0)`, ordem: false },
+		conta_receita: { rotulo: 'Conta da Receita Federal', grupo: 'Natureza', tipo: 'texto', sql: RECEITA.texto(), ordem: false },
 		projuris_id: { projuris: true, rotulo: 'Código no ProJuris', grupo: 'Integração', tipo: 'texto', sql: "NULLIF(NULLIF(TRIM(plano_financeiro.PROJURIS_ID), '0'), '')", ordem: false },
 
 		lancamentos: { rotulo: 'Lançamentos', grupo: 'Movimento', tipo: 'numero', sql: `NULLIF(${lancamentos(f)}, 0)`, ordem: false },
@@ -139,6 +151,7 @@ const ATALHOS = [
 		definicao: { op: 'E', itens: [{ campo: 'tipo_conta', operador: 'em', valor: ['A', 'P'] }, { campo: 'receita_despesa', operador: 'preenchido' }] },
 	},
 	{ nome: 'Resultado sem receita/despesa', definicao: { op: 'E', itens: [{ campo: 'tipo_conta', operador: 'em', valor: ['R'] }, { campo: 'tipo', operador: 'em', valor: ['O'] }, { campo: 'receita_despesa', operador: 'vazio' }] } },
+	{ nome: 'Operacionais sem conta da Receita Federal', definicao: { op: 'E', itens: [{ campo: 'tipo', operador: 'em', valor: ['O'] }, { campo: 'com_conta_receita', operador: 'nao' }] } },
 	{ nome: 'Com contas em aberto', definicao: { op: 'OU', itens: [{ campo: 'pagar_aberto', operador: 'maior', valor: 0 }, { campo: 'receber_aberto', operador: 'maior', valor: 0 }] } },
 	{
 		nome: 'Ativos sem lançamento há mais de 1 ano',

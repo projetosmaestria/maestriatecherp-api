@@ -7,6 +7,7 @@ const parcelasContrato = require('../../services/vendas/contrato_parcelas');
 const titulos = require('../../services/vendas/contrato_titulos');
 const vigencia = require('../../services/vendas/contrato_vigencia');
 const reajuste = require('../../services/vendas/contrato_reajuste');
+const vendedoresPedido = require('../../services/vendas/comissao_motor/pedido_vendedores');
 const {
 	PERMISSAO, SITUACOES, LOG, consultar, executar, pode, semPermissao, agora, paraLatin1, dataBr, numero, arred,
 	registroParaAcao, podeVer, gravarObservacao, permissaoConsulta, contratoFinalizado,
@@ -502,14 +503,17 @@ module.exports.adendo = async function (req, res) {
 					SELECT :novo, PARCELA, VALOR, VENCIMENTO, TIPO_RECEB, 0, 'N' FROM ${PRI()}.par_orca WHERE ORCAMENTO = :origem`, { novo: id, origem: r.codigo }, transaction);
 				await executar(`UPDATE ${PRI()}.cad_orca SET QTDE_PARCELAS = (SELECT COUNT(*) FROM ${PRI()}.par_orca WHERE ORCAMENTO = :novo) WHERE CODIGO = :novo`, { novo: id }, transaction);
 			}
+			// Vendedores (decisão 12 do Gerador sobre pedido): os itens levam a lista do contrato; sem ela, cria como no registro novo
+			await vendedoresPedido.gravarVendedores(transaction, { codigo: id, vendedor: r.vendedor, cliente: r.cliente, usuario });
 			return id;
 		});
+		const avisoComissao = await vendedoresPedido.avisoComissao(novo);
 		await auditoria.registrar(req, {
 			...LOG, rotulos: { ...ROTULOS, copiado: 'Copiado' }, entidade: 'Contrato', registroId: novo, acao: 'I',
 			depois: { situacao: SITUACOES.EA, origem: r.codigo, copiado: Object.entries(escolha).filter(([, v]) => v).map(([k]) => k).join(', ') },
 			descricao: `ADENDO DO CONTRATO - Cód.: ${r.codigo}; ADENDO - Cód.: ${novo}`,
 		});
-		res.status(201).json({ message: `Adendo ${novo} incluído no contrato ${r.codigo}.`, codigo: novo });
+		res.status(201).json({ message: `Adendo ${novo} incluído no contrato ${r.codigo}.${avisoComissao ? ` ${avisoComissao}` : ''}`, codigo: novo, aviso: avisoComissao });
 	} catch (erro) {
 		console.error('Erro ao incluir adendo:', erro);
 		if (!res.headersSent) res.status(500).json({ message: 'Erro ao incluir o adendo. Nada foi gravado.' });
@@ -580,6 +584,7 @@ module.exports.renovar = async function (req, res) {
 				fixos: { ASSINATURA_ORIGEM_ID: r.codigo, INICIO_VIGENCIA: inicio, FIM_VIGENCIA: fim, LIG_ID_USUARIO: usuario, DATA_FECHAMENTO_CONTRATO: DATA_VAZIA },
 			}, transaction);
 			await copiarItens(r.codigo, novo, transaction, fator);
+			await vendedoresPedido.gravarVendedores(transaction, { codigo: novo, vendedor: r.vendedor, cliente: r.cliente, usuario });
 			for (const x of geradas.parcelas) {
 				await executar(`INSERT INTO ${PRI()}.par_orca (ORCAMENTO, PARCELA, VALOR, VENCIMENTO, TIPO_RECEB, ORDEM_FATUR, FATURADO) VALUES (:novo, :parcela, :valor, :vencimento, :tipo, 0, 'N')`,
 					{ novo, parcela: x.parcela, valor: x.valor, vencimento: x.vencimento, tipo: x.tipo_receb }, transaction);
@@ -595,6 +600,8 @@ module.exports.renovar = async function (req, res) {
 			return { status: 200, novo, gerados };
 		});
 		if (resultado.status !== 200) return res.status(resultado.status).json({ message: resultado.message });
+		// Comissão do contrato novo (com o reajuste), como no registro gravado pela tela (decisão 12 do Gerador sobre pedido)
+		const avisoComissao = await vendedoresPedido.avisoComissao(resultado.novo);
 		await auditoria.registrar(req, {
 			...LOG, rotulos: ROTULOS, entidade: 'Contrato', registroId: r.codigo, acao: 'A',
 			antes: { renovacao: 'Novo' }, depois: { renovacao: `Renovado pelo contrato ${resultado.novo}` }, descricao: `RENOVAÇÃO DE CONTRATO - Cód.: ${r.codigo}`,
@@ -607,7 +614,10 @@ module.exports.renovar = async function (req, res) {
 		res.status(201).json({
 			message: `Contrato ${r.codigo} renovado: novo contrato ${resultado.novo} (${dataBr(inicio)} a ${dataBr(fim)}, ${geradas.parcelas.length} parcela(s)${resultado.gerados.length ? `, ${resultado.gerados.length} título(s) gerado(s)` : ''}).`,
 			codigo: resultado.novo, parcelas: geradas.parcelas.length, titulos: resultado.gerados.length,
-			...(b.gerar_titulos && !p.criar_titulos_ao_aprovar ? { aviso: 'Os títulos não foram gerados: a empresa não está com "Criar parcelas ao aprovar contrato". Aprove o contrato novo quando quiser gerar.' } : {}),
+			...((b.gerar_titulos && !p.criar_titulos_ao_aprovar) || avisoComissao ? { aviso: [
+				b.gerar_titulos && !p.criar_titulos_ao_aprovar ? 'Os títulos não foram gerados: a empresa não está com "Criar parcelas ao aprovar contrato". Aprove o contrato novo quando quiser gerar.' : '',
+				avisoComissao,
+			].filter(Boolean).join(' ') } : {}),
 		});
 	} catch (erro) {
 		console.error('Erro ao renovar contrato:', erro);
@@ -651,14 +661,15 @@ async function previaDe(req, id, p, transaction) {
 	if (vigencia.ENCERRADAS.includes(r.situacao)) return { codigo: id, bloqueio: `está ${String(SITUACOES[r.situacao]).toLowerCase()}` };
 	const so = await somenteConsulta(id, r.filial);
 	if (so) return { codigo: id, bloqueio: 'só consulta no MaestriaTech (pedagógico ou condições por item)' };
-	return { codigo: id, ...(await reajuste.calcular(id, { fator: 1 + p.percentual / 100, aPartir: p.aPartir }, transaction)) };
+	return { codigo: id, vendedor: r.vendedor, cliente: r.cliente, ...(await reajuste.calcular(id, { fator: 1 + p.percentual / 100, aPartir: p.aPartir }, transaction)) };
 }
 
 /**
  * POST /pedidos_venda/contratos/reajuste — reajusta itens (valor do contrato), parcelas a vencer a partir da data e os
  * títulos em aberto ligados a elas; títulos pagos, parciais, em remessa ou agrupados não mudam. Tudo ou nada: contrato
  * bloqueado na hora de gravar = 409 e nenhum é reajustado. Grava ULTIMO_REAJUSTE, o histórico (contrato_reajuste),
- * a observação no contrato e a auditoria. Exige 017.84.
+ * a observação no contrato e a auditoria. Com a comissão sobre o pedido, recalcula a comissão de cada contrato depois
+ * (falha vira aviso). Exige 017.84.
  */
 module.exports.reajustar = async function (req, res) {
 	try {
@@ -675,6 +686,7 @@ module.exports.reajustar = async function (req, res) {
 			if (bloqueados.length) return { status: 409, bloqueados };
 			for (const x of previas) {
 				await reajuste.gravar(x, { fator, aPartir: p.aPartir, data: quando.data }, transaction);
+				await vendedoresPedido.gravarVendedores(transaction, { codigo: x.codigo, vendedor: x.vendedor, cliente: x.cliente, usuario });
 				const texto = `Reajuste de ${String(p.percentual).replace('.', ',')}%${p.indice ? ` (${p.indice})` : ''}: valor ${x.valor_antes.toFixed(2)} -> ${x.valor_depois.toFixed(2)}; ${x.parcelas.length} parcela(s) e ${x.titulos.length} título(s) a partir de ${dataBr(p.aPartir)}`;
 				await gravarObservacao(x.codigo, usuario, texto, quando, transaction);
 				await reajuste.registrarHistorico({
@@ -687,6 +699,9 @@ module.exports.reajustar = async function (req, res) {
 		if (resultado.status === 409) {
 			return res.status(409).json({ message: 'Nenhum contrato foi reajustado.', bloqueados: resultado.bloqueados.map((x) => ({ codigo: x.codigo, motivo: x.bloqueio })) });
 		}
+		// Comissão com o valor novo, como no registro gravado pela tela (decisão 12 do Gerador sobre pedido)
+		const semComissao = [];
+		for (const x of resultado.previas) if (await vendedoresPedido.avisoComissao(x.codigo)) semComissao.push(x.codigo);
 		for (const x of resultado.previas) {
 			await auditoria.registrar(req, {
 				...LOG, rotulos: ROTULOS, entidade: 'Contrato', registroId: x.codigo, acao: 'A',
@@ -695,7 +710,11 @@ module.exports.reajustar = async function (req, res) {
 				descricao: `REAJUSTE DE CONTRATO - Cód.: ${x.codigo}`,
 			});
 		}
-		res.json({ message: `${resultado.previas.length} contrato(s) reajustado(s) em ${String(p.percentual).replace('.', ',')}%.`, contratos: resultado.previas.map((x) => x.codigo) });
+		const aviso = semComissao.length ? `A comissão não foi recalculada no(s) contrato(s) ${semComissao.join(', ')}: recalcule pelo Gerador de comissões (modo Pedidos).` : '';
+		res.json({
+			message: `${resultado.previas.length} contrato(s) reajustado(s) em ${String(p.percentual).replace('.', ',')}%.${aviso ? ` ${aviso}` : ''}`,
+			contratos: resultado.previas.map((x) => x.codigo), ...(aviso ? { aviso } : {}),
+		});
 	} catch (erro) {
 		console.error('Erro ao reajustar contratos:', erro);
 		if (!res.headersSent) res.status(500).json({ message: 'Erro ao reajustar. Nada foi gravado.' });

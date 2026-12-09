@@ -87,3 +87,37 @@ test('recalcular grava o saldo pela soma dos lançamentos e limita o liberado', 
 	expect(up.repl).toEqual({ total: 70, cliente: 55 });
 	expect(up.sql).toMatch(/CRED_LIBERADO = LEAST\(IFNULL\(CRED_LIBERADO, 0\), GREATEST\(:total, 0\)\)/);
 });
+
+// excluirDaNota: créditos gerados por uma nota (recálculo das comissões em services/vendas/comissao_motor)
+const daNota = (x = {}) => lancamento({ nota_id: 900, historico: 'Crédito referente ao Faturamento 1-000000001, Regra Comissão:  2', ...x });
+
+test('excluirDaNota apaga só os lançamentos da nota e devolve o saldo do cliente', async () => {
+	cenario({ lancamentos: [daNota(), daNota({ codigo: 8, tipo: 'D', valor: 5 })] });
+	const excluidos = await credito.excluirDaNota('T', { nota: 900, codigos: [7, 8, 7] });
+	expect(excluidos.map((l) => l.codigo)).toEqual([7, 8]);
+	expect(falso.gravados(/CREDITO = IFNULL\(CREDITO, 0\) - :valor WHERE/)).toHaveLength(1); // crédito tirado
+	expect(falso.gravados(/CREDITO = IFNULL\(CREDITO, 0\) \+ :valor,/)).toHaveLength(1); // débito tirado
+	const [del] = falso.gravados(/DELETE FROM fin\.cred_clie/);
+	expect(del.sql).toMatch(/AND NOTA_ID = :nota/);
+	expect(del.repl).toEqual({ ids: [7, 8], nota: 900 });
+});
+
+test('excluirDaNota sem lançamentos não grava nada', async () => {
+	cenario();
+	await expect(credito.excluirDaNota('T', { nota: 900, codigos: [] })).resolves.toEqual([]);
+	expect(falso.estado.gravacoes).toHaveLength(0);
+});
+
+test('excluirDaNota recusa (422) lançamento de outra nota ou inexistente, sem apagar nada', async () => {
+	cenario({ lancamentos: [daNota(), daNota({ codigo: 8, nota_id: 901 })] });
+	await expect(credito.excluirDaNota('T', { nota: 900, codigos: [7, 8, 99] }))
+		.rejects.toMatchObject({ status: 422, detalhes: ['Lançamento 8: não é da nota 900', 'Lançamento 99: não é da nota 900'] });
+	expect(falso.gravados(/DELETE|UPDATE/)).toHaveLength(0);
+});
+
+test('excluirDaNota recusa (409) crédito já usado numa baixa, sem apagar nada', async () => {
+	cenario({ lancamentos: [daNota(), daNota({ codigo: 8 })], vinculos: [{ credito: 8, origem: 'conta', titulo: 44, cod_baixa: 3, documento: 'NF 1', filial: 1 }] });
+	await expect(credito.excluirDaNota('T', { nota: 900, codigos: [7, 8] }))
+		.rejects.toMatchObject({ status: 409, detalhes: ['Lançamento 8: vinculado à baixa de NF 1 (estorne a baixa em Contas a receber)'] });
+	expect(falso.gravados(/DELETE|UPDATE/)).toHaveLength(0);
+});

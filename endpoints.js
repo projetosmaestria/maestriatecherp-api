@@ -15,6 +15,7 @@ module.exports = function (app) {
     app.use('/dashboard_caixa', require('./routes/financeiro/dashboard_caixa.js'));
     app.use('/fluxo_caixa_realizado', require('./routes/financeiro/fluxo_caixa_realizado'));
     app.use('/fluxo_caixa', require('./routes/financeiro/fluxo_caixa'));
+    app.use('/painel_financeiro', require('./routes/financeiro/painel_financeiro'));
     app.use('/analise_contas_receber', require('./routes/financeiro/analise_contas_receber'));
     app.use('/analise_contas_pagar', require('./routes/financeiro/analise_contas_pagar'));
     app.use('/analise_cartoes', require('./routes/financeiro/analise_cartoes'));
@@ -29,6 +30,8 @@ module.exports = function (app) {
     app.use('/log_alteracao', require('./routes/geral/log_alteracao'));
     // Atualizar banco de dados de todas as empresas (scripts do desktop; tela de empresas do Acesso restrito)
     app.use('/atualizar_banco', require('./routes/geral/atualizar_banco'));
+    // Implantação de cliente novo (cria os bancos do prefixo e cadastra a empresa; chamada pelo portal, com segredo de serviço)
+    app.use('/implantacao', require('./routes/geral/implantacao'));
     app.use('/notificacao', require('./routes/geral/notificacao'));
     app.use('/geral/departamento', require('./routes/geral/departamento'));
     app.use('/marca', require('./routes/geral/marca'));
@@ -46,6 +49,12 @@ module.exports = function (app) {
     app.use('/grade', require('./routes/geral/grade'));
     app.use('/projeto', require('./routes/geral/projeto'));
     app.use('/projeto_atividade', require('./routes/geral/projeto_atividade'));
+    app.use('/projeto_tarefa', require('./routes/geral/projeto_tarefa'));
+    app.use('/projeto_apontamento', require('./routes/geral/projeto_apontamento'));
+    app.use('/colaborador_custo_hora', require('./routes/geral/colaborador_custo_hora'));
+    app.use('/colaborador_jornada', require('./routes/geral/colaborador_jornada'));
+    app.use('/projeto_cronograma', require('./routes/geral/projeto_cronograma'));
+    app.use('/projeto_carga', require('./routes/geral/projeto_carga'));
     app.use('/regiao', require('./routes/geral/regiao'));
     app.use('/subregiao', require('./routes/geral/subregiao'));
     app.use('/tagliari_planilha', require('./routes/geral/tagliari_planilha'));
@@ -54,6 +63,7 @@ module.exports = function (app) {
     app.use('/ambiente', require('./routes/geral/ambiente'));
     app.use('/garantia', require('./routes/geral/garantia'));
     app.use('/centro_distribuicao', require('./routes/geral/centro_distribuicao'));
+    app.use('/parametros_api', require('./routes/geral/parametros_api'));
     app.use('/regra_iss', require('./routes/geral/regra_iss'));
     app.use('/regra_fcp', require('./routes/geral/regra_fcp'));
     app.use('/regra_ipi', require('./routes/geral/regra_ipi'));
@@ -122,6 +132,9 @@ module.exports = function (app) {
     app.use('/credito_cliente', require('./routes/financeiro/credito_cliente'));
     app.use('/cotacao_sucata', require('./routes/financeiro/cotacao_sucata'));
     app.use('/despesa_viagem', require('./routes/financeiro/despesa_viagem'));
+    app.use('/solicitacao_viagem', require('./routes/financeiro/solicitacao_viagem'));
+    app.use('/sistema_folha', require('./routes/financeiro/sistema_folha'));
+    app.use('/vencimento_desconto', require('./routes/financeiro/vencimento_desconto'));
     app.use('/indice_financeiro', require('./routes/financeiro/indice_financeiro'));
     app.use('/feriado', require('./routes/financeiro/feriado'));
     app.use('/cartao_bandeira', require('./routes/financeiro/cartao_bandeira'));
@@ -132,6 +145,9 @@ module.exports = function (app) {
     app.use('/cartao_corporativo', require('./routes/financeiro/cartao_corporativo'));
     app.use('/banco', require('./routes/financeiro/banco'));
     app.use('/plano_financeiro', require('./routes/financeiro/plano_financeiro'));
+    // Contábil e Escrita > Plano contábil (copiado do plano financeiro quando o plano é idêntico)
+    app.use('/plano_contabil', require('./routes/contabil/plano_contabil'));
+    app.use('/plano_contabil_receita', require('./routes/contabil/plano_contabil_receita'));
     app.use('/forma_pagamento', require('./routes/financeiro/forma_pagamento'));
     app.use('/tipo_recebimento', require('./routes/financeiro/tipo_recebimento'));
     app.use('/tabela_precos', require('./routes/financeiro/tabela_preco'));
@@ -143,6 +159,8 @@ module.exports = function (app) {
     app.use('/cobranca', require('./routes/financeiro/cobranca.js'));
     // Cobrança registrada pelo SAX Web (motor único de cobrança: services/financeiro/cobranca_bancaria)
     app.use('/cobranca_bancaria', require('./routes/financeiro/cobranca_bancaria'));
+    // Remessas e retornos CNAB 240 da cobrança registrada (consultas da tela Remessas de cobrança)
+    app.use('/cobranca_remessas', require('./routes/financeiro/cobranca_remessas'));
     app.use('/modelo_carta', require('./routes/financeiro/modelo_carta'));
     app.use('/documento_modelo', require('./routes/geral/documento_modelo'));
     app.use('/contas_pagar', require('./routes/financeiro/contas_pagar.js'));
@@ -152,7 +170,13 @@ module.exports = function (app) {
     app.use('/conciliacao_bancaria', require('./routes/financeiro/conciliacao_bancaria.js'));
     app.use('/lancamento_conta_corrente', require('./routes/financeiro/lancamento_conta_corrente.js'));
     app.use('/cheque_receber', require('./routes/financeiro/cheque_receber.js'));
+    app.use('/cheque_recebido', require('./routes/financeiro/cheque_recebido'));
+    app.use('/deposito_cheque', require('./routes/financeiro/deposito_cheque'));
+    app.use('/cenario', require('./routes/financeiro/cenario'));
+    app.use('/ferias', require('./routes/financeiro/ferias'));
+    app.use('/desconto_cheque', require('./routes/financeiro/desconto_cheque'));
     app.use('/cartao_receber', require('./routes/financeiro/cartao_receber.js'));
+    app.use('/cartoes_recebidos', require('./routes/financeiro/cartoes_recebidos'));
     app.use('/cartoes', require('./routes/financeiro/cartoes.js'));
     app.use('/contas_movimento', require('./routes/financeiro/contas_movimento.js'));
     app.use('/conciliacao_cartao', require('./routes/financeiro/conciliacao_cartao.js'));
@@ -167,6 +191,9 @@ module.exports = function (app) {
     app.use('/agrupamento_titulos', require('./routes/financeiro/agrupamento_titulos.js'));
     app.use('/recalculo', require('./routes/financeiro/recalculos.js'));
     app.use('/recibo_avulso', require('./routes/financeiro/recibo_avulso.js'));
+    app.use('/transferencia_contas', require('./routes/financeiro/transferencia_contas.js'));
+    app.use('/lancamento_conta', require('./routes/financeiro/lancamento_conta.js'));
+    app.use('/antecipacao_cartao', require('./routes/financeiro/antecipacao_cartao.js'));
     app.use('/emprestimo', require('./routes/financeiro/emprestimo.js'));
 
     //parâmetro
@@ -177,12 +204,14 @@ module.exports = function (app) {
     app.use('/espaco_usado', require('./routes/parametro/espaco_usado'));
     app.use('/campos', require('./routes/parametro/parametro_web_campos'));
     app.use('/atividade', require('./routes/parametro/atividade'));
+    app.use('/novidade', require('./routes/parametro/novidade'));
 
     //compra
     app.use('/departamento', require('./routes/compra/departamento'));
     app.use('/lote_montagem', require('./routes/compra/lote_montagem'));
     app.use('/necessidade_montagem', require('./routes/compra/necessidade_montagem'));
     app.use('/movimentacao_estoque', require('./routes/compra/movimentacao_estoque'));
+    app.use('/planilha_estoque', require('./routes/compra/planilha_estoque'));
     app.use('/lotes_series', require('./routes/compra/lotes_series'));
     app.use('/acerto_estoque', require('./routes/compra/acerto_estoque'));
     app.use('/transferencia_setores', require('./routes/compra/transferencia_setores'));
@@ -207,13 +236,19 @@ module.exports = function (app) {
     app.use('/necessidade_compra', require('./routes/compra/necessidade_compra'));
     // Página do fornecedor na cotação (sem login; só o front, com x-chave-front)
     app.use('/cotacao_publica', require('./routes/compra/cotacao_publica'));
+    // Portal do cliente do projeto (sem login; só o front, com x-chave-front)
+    app.use('/projeto_portal_publico', require('./routes/geral/projeto_portal_publico'));
     app.use('/produto', require('./routes/compra/produto'));
     app.use('/padronizado', require('./routes/compra/padronizado'));
     app.use('/padronizado_cadastro', require('./routes/vendas/padronizado_cadastro'));
     app.use('/regra_comissao', require('./routes/vendas/regra_comissao'));
     app.use('/comissao_gerenciador', require('./routes/vendas/comissao_gerenciador'));
+    app.use('/comissao_gerador', require('./routes/vendas/comissao_gerador'));
+    // Relatórios gerenciais > Comissões (TForm_RelComis do desktop)
+    app.use('/relatorio_comissoes', require('./routes/vendas/relatorio_comissoes'));
     // Vendas > Relatórios gerenciais > Produtos pendentes (025)
     app.use('/produtos_pendentes', require('./routes/vendas/produtos_pendentes'));
+    app.use('/produtos_sem_movimento', require('./routes/vendas/produtos_sem_movimento'));
     app.use('/regra_desconto', require('./routes/vendas/regra_desconto'));
     app.use('/excecao_bloqueio', require('./routes/vendas/excecao_bloqueio'));
     app.use('/bloqueio_venda', require('./routes/vendas/bloqueio_venda'));
@@ -239,15 +274,21 @@ module.exports = function (app) {
     app.use('/locacao', require('./routes/imobiliaria/locacao'));
     app.use('/contrato_adm_extra', require('./routes/imobiliaria/contrato_adm_extra'));
     app.use('/locacao_extra', require('./routes/imobiliaria/locacao_extra'));
+    app.use('/locacao_historico', require('./routes/imobiliaria/locacao_historico'));
     app.use('/locacao_faturloja', require('./routes/imobiliaria/locacao_faturloja'));
     app.use('/ordem_locacao', require('./routes/imobiliaria/ordem_locacao'));
     app.use('/ordem_repasse', require('./routes/imobiliaria/ordem_repasse'));
     app.use('/recibo_proprietario', require('./routes/imobiliaria/recibo_proprietario'));
     app.use('/repasse_personalizado', require('./routes/imobiliaria/repasse_personalizado'));
     app.use('/recebimento_imovel', require('./routes/imobiliaria/recebimento_imovel'));
+    app.use('/movimento_aluguel', require('./routes/imobiliaria/movimento_aluguel'));
     app.use('/imposto_renda', require('./routes/imobiliaria/imposto_renda'));
     app.use('/informe_rendimentos', require('./routes/imobiliaria/informe_rendimentos'));
+    // Contábil e Escrita
+    app.use('/competencia', require('./routes/contabil/competencia'));
+    app.use('/contabil_lote', require('./routes/contabil/lote'));
     app.use('/dimob', require('./routes/imobiliaria/dimob'));
+    app.use('/parametros_imobiliaria', require('./routes/imobiliaria/parametros_imobiliaria'));
     app.use('/dimob_arquivo', require('./routes/imobiliaria/dimob_arquivo'));
     app.use('/reajuste_aluguel', require('./routes/imobiliaria/reajuste_aluguel'));
     app.use('/tab_precos', require('./routes/financeiro/tabela_preco'));
@@ -270,6 +311,7 @@ module.exports = function (app) {
     // Fiscal > Integração SysNF: NFS-e, NFC-e e NF-e (services/fiscal/sysnf)
     app.use('/sysnf', require('./routes/fiscal/sysnf'));
     app.use('/pedidos_venda', require('./routes/vendas/pedidos_venda'));
+    app.use('/controle_pedidos', require('./routes/vendas/controle_pedidos'));
     app.use('/painel_vendas', require('./routes/vendas/painel_vendas'));
     app.use('/lucratividade_vendas', require('./routes/vendas/lucratividade_vendas'));
     app.use('/resumo_faturamentos', require('./routes/vendas/resumo_faturamentos'));
@@ -288,10 +330,17 @@ module.exports = function (app) {
     app.use('/tipo_pedido', require('./routes/vendas/tipo_pedido'));
     app.use('/serie', require('./routes/vendas/serie'));
     app.use('/seguradora', require('./routes/vendas/seguradora'));
+    app.use('/composicao_despesa', require('./routes/vendas/composicao_despesa'));
     app.use('/mdfe', require('./routes/vendas/mdfe'));
     app.use('/expedicao', require('./routes/vendas/expedicao'));
+    // Venda e Faturamento > Faturamento > Expedição (TForm_Expedicoes do desktop; /expedicao acima é a das entregas do responsável)
+    app.use('/expedicoes', require('./routes/vendas/expedicoes'));
     app.use('/tab_preco_vendedor', require('./routes/vendas/tabela_preco_vendedor'));
     app.use('/status', require('./routes/vendas/status'));
+    // CRM e BI > Cadastros do CRM: Mídias (197), Campanhas (196) e Eventos (195)
+    app.use('/crm_midia', require('./routes/crm/cadastros')('midia'));
+    app.use('/crm_campanha', require('./routes/crm/cadastros')('campanha'));
+    app.use('/crm_evento', require('./routes/crm/cadastros')('evento'));
     app.use('/nfe', require('./routes/vendas/nfe'));
     app.use('/microrregiao', require('./routes/vendas/vend_microrregiao'));
     app.use('/parametros', require('./routes/parametro/parametros'));
@@ -323,6 +372,8 @@ module.exports = function (app) {
     app.use('/itemoperacao', require('./routes/ppcp/itemoperacao.js'));
     app.use('/ordens_producao', require('./routes/ppcp/ordens_producao.js'));
     app.use('/previsao_carregamento', require('./routes/ppcp/previsao_carregamento.js'));
+    app.use('/retrabalho_classificacao', require('./routes/ppcp/retrabalho_classificacao.js'));
+    app.use('/retrabalho', require('./routes/ppcp/retrabalho.js'));
     app.use('/motivo_perda', require('./routes/ppcp/motivo_perda.js'));
     // PPCP > Cadastros auxiliares (controllers/ppcp/cadastros)
     // Impressora da célula do usuário (antes de /celula_trabalho/:id)

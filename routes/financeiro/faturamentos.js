@@ -41,6 +41,41 @@ router.get('/filtros', verificarjwt, (req, res) => {
 	faturamentos.filtros(req, res);
 });
 
+/* Nota de saída manual (etapa 2 do faturamento de saída; controllers/financeiro/nota_saida.js) */
+const notaSaida = require("../../controllers/financeiro/nota_saida");
+router.get('/saida/opcoes', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Apoio da tela "Nota de saída" (só leitura; exige 031.01): empresas liberadas ao usuário (código, nome, UF, presença), as transações de saída que a nota manual faz na empresa (venda, outras saídas, devolução e complementar; liberadas ao vendedor; sem integração obrigatória) com destinatário, produtos/serviços, financeiro, crédito, setor, plano, centro de custo, projeto, transmissão automática e as séries de cada uma com a numeração (<code>num_auto</code>, <code>numero</code> sugerido, <code>numero_editavel</code>, <code>numero_obrigatorio</code>), e as moedas com "Utiliza múltiplas moedas". Sem <code>filial</code>, a primeira empresa liberada; empresa não liberada: 404.` */
+	/* #swagger.parameters['filial'] = { in: 'query', type: 'integer', example: 1 } */
+	notaSaida.opcoes(req, res);
+});
+router.get('/saida/devolucao/:nota(\\d+)', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Itens da nota de origem de uma devolução (só leitura; exige 031.01): produto, unidade, CFOP, quantidade da nota, já devolvida pelas outras devoluções, saldo que ainda pode ser devolvido, valor unitário e desconto unitário. Nota inexistente ou de empresa não liberada: 404.` */
+	notaSaida.devolucao(req, res);
+});
+router.post('/saida/previa', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Prévia da nota de saída manual, sem gravar nada: número que a nota vai receber pela série, impostos e totais pelo serviço único de tributação, parcelas (as informadas ou as da forma de pagamento), bloqueio de venda do cliente, a lista completa dos problemas (os mesmos da gravação) e as permissões que faltam.<br><br>
+		Exige 031.01 (Saídas &gt; Acessar; 403 com o caminho). Empresa ou nota de origem/referenciada não liberada ao usuário: 404. Corpo igual ao de POST /faturamentos/saida.<br>
+		Resposta: <code>{ pode_gravar, erros: [], avisos: [], permissoes_faltando: [{ codigo, nome, acao }], numero: { numero, editavel, obrigatorio }, tipo, exportacao, transmitir_automatico, vendedores, itens: [{ numero, produto, cfop, quantidade, unitario, desconto, total, icms, st, ipi }], servicos, totais: { produtos, desconto, servicos, frete, seguro, outras_despesas, icms, st, ipi, adicional_financeiro, total }, parcelas: [{ parcela, valor, vencimento, tipo }], credito }</code>` */
+	/* #swagger.parameters['body'] = { in: 'body', required: true, schema: { filial: 1, transacao: 5, serie: 2, destinatario: { tipo: 'C', codigo: 1200 }, forma_pagamento: 3, produtos: [{ produto: 50, quantidade: 2, valor_unitario: 10.5 }], transporte: { frete: 'C', volumes: { quantidade: 1, especie: 'CAIXA' } } } } */
+	notaSaida.previa(req, res);
+});
+router.post('/saida', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Grava a nota de saída manual (sem pedido) numa transação só: transações de venda (V), outras saídas (O), devolução (D) e complementar (L); modelos 55, 99 e não fiscal (01); destinatário cliente ou fornecedor. Itens pela rotina única de estoque com o setor do item (lotes inclusive), impostos pelo serviço único, títulos a receber (com responsável financeiro) ou contas a pagar com rateio, crédito/débito pela transação (GERA_CREDITO), notas referenciadas, exportação (local e UF de embarque, drawback nos CFOPs 7.127/7.211, moeda) e comissões. A transmissão fica fora (chame depois, se \`transmitir_automatico\`).<br><br>
+		<b>Corpo</b>: <code>{ filial, transacao, serie, numero_nf?, data_emissao?, destinatario: { tipo: 'C'|'F', codigo }, responsavel_financeiro?, setor?, plano?, depart?, projeto?, atividade?, forma_pagamento?, tabela?, vendedores?: [codigos], produtos: [{ produto, quantidade, valor_unitario, desconto?, cfop?, unidade_id?, setor?, lotes?: [{ lote_serie_id, quantidade }], custo_unitario?, tributos?, drawback?, complemento?, origem?: { nota, item } }], servicos: [{ servico, quantidade, valor_unitario, desconto?, complemento? }], desconto_geral?, nota_devolvida?, referenciadas?: [notas], transporte?: { frete, transportadora, placa, uf_placa, rntc, valor_frete, valor_seguro, outras_despesas, volumes: { quantidade, especie, marca, numero, peso_bruto, peso_liquido } }, composicao_despesas?, exportacao?: { local_embarque, uf_embarque }, moeda?: { id, indice }, adicional_financeiro?, parcelas?: [{ parcela, valor, vencimento, tipo_recebimento|tipo_pagamento, rateio?: [{ plano, centro, projeto, atividade, valor|percentual }] }], observacoes?, dados_adicionais?, consumidor_final?, presenca?, liberar_credito? }</code><br><br>
+		<b>Permissões</b>: 031.01 sempre; quando o corpo usa o recurso: 031.02 (outra forma de pagamento), 031.03 (outro vendedor), 031.06 (preço abaixo do mínimo), 031.07 (data de emissão), 031.08 (liberar o bloqueio de venda com liberar_credito), 031.11 (forma personalizada), 031.13 (outra tabela), 031.14 (responsável financeiro), 031.15 (custo), 031.19 (vencimentos da forma), 031.21 (adicional financeiro), 031.22 (abaixo do custo), 033.19 (tributos digitados), 115.21 (rateio), 115.22 (teto de gastos). Sem a permissão: 403 com o caminho.<br>
+		<b>Respostas</b>: 201 <code>{ message, nota, numero, serie: { codigo, nome, modelo, tipo }, total, titulos, transmitir_automatico, credito_liberado, avisos }</code>; 403 permissão; 404 empresa ou nota de origem/referenciada não liberada; 409 número repetido na série ou bloqueio de venda (<code>codigo: 'credito', motivos, pode_liberar</code>); 422 lista completa dos problemas em <code>erros</code>. Nada é gravado em caso de erro.` */
+	/* #swagger.parameters['body'] = { in: 'body', required: true, schema: { filial: 1, transacao: 5, serie: 2, destinatario: { tipo: 'C', codigo: 1200 }, forma_pagamento: 3, produtos: [{ produto: 50, quantidade: 2, valor_unitario: 10.5 }], transporte: { frete: 'C', volumes: { quantidade: 1, especie: 'CAIXA' } } } } */
+	notaSaida.gravar(req, res);
+});
+
 /* Prévia e "Mais ações" da listagem (controllers/financeiro/faturamento_acoes.js) */
 const acoes = require("../../controllers/financeiro/faturamento_acoes");
 router.get('/:id/resumo', verificarjwt, (req, res) => {
@@ -173,6 +208,8 @@ router.post('/', verificarjwt, (req, res) => {
             Se serie for informado, o próximo número de nota (ult_nf + 1) é calculado e gravado automaticamente em numero_nf, e o campo ult_nf da série é incrementado; se o corpo trouxer contas_pagar (array de parcelas), essas parcelas são criadas/atualizadas em contas a pagar vinculadas a esta nota, e parcelas antigas além da maior parcela enviada são removidas; se vendedor_id for informado, é gravado um vínculo em vend_nf.` */
         /* #swagger.parameters['contas_pagar'] = { in: 'body', type: 'array', description: 'Lista opcional de parcelas de contas a pagar a gerar vinculadas à nota (campo chave_mvto preenchido automaticamente com o código da nota). Cada item aceita os campos do model de contas a pagar, com juros, desconto e parcial assumindo 0/0/N quando omitidos.', example: [{ parcela: 1, valor: 500.0, vencimento: '2026-08-15', documento: 'NF-' }] } */
         /* #swagger.parameters['vendedor_id'] = { in: 'body', type: 'integer', description: 'Código do vendedor. Se informado, gera automaticamente um registro em vend_nf vinculando o vendedor a esta nota.', example: 12 } */
+        /* #swagger.parameters['valor_outras_despesas'] = { in: 'body', type: 'number', description: 'Outras despesas acessórias da nota (opcional): somam no total da nota e são repartidas entre os itens pelo líquido de cada um.', example: 50.0 } */
+        /* #swagger.parameters['composicao_despesas'] = { in: 'body', type: 'array', description: 'Composição das outras despesas (opcional): despesas ativas de GET /composicao_despesa com o valor de cada uma; a soma tem de bater com valor_outras_despesas. As aduaneiras somam na despesa aduaneira e as de IOF no IOF da nota.', example: [{ despesa: 1, valor: 30.0 }, { despesa: 3, valor: 20.0 }] } */
     faturamentos.create(req, res);
 });
 

@@ -11,6 +11,8 @@ const catalogo = require('./catalogo');
  *   <img src="{{empresa.logo}}"> variável de imagem no endereço da imagem
  *   data-repetir="itens"        o elemento (linha <tr> ou bloco) se repete para cada item; dentro dele valem
  *                               {{item.*}} (servicos → {{servico.*}}, parcelas → {{parcela.*}})
+ *   data-repetir="checklist_itens" dentro de data-repetir="checklists" (lista com "pai" no catálogo): repete para
+ *                               cada item da linha do pai; é a única repetição aceita dentro de outra
  *   data-se="cliente.email" data-se-op="preenchido|vazio|igual|diferente|maior|menor" data-se-valor="..."
  *                               o elemento só aparece se a condição valer
  *   <span data-revisar="»XX[000]">  marcador do desktop sem tradução (importação): não sai no documento
@@ -127,7 +129,11 @@ function validar(conteudoHtml, tipo, { area = 'corpo' } = {}) {
 		}
 		const lista = no.attrs['data-repetir'];
 		if (lista && !listas[lista]) problemas.add(`${nomeArea}: a repetição "${lista}" não existe neste tipo de documento (use ${Object.values(listas).map((l) => l.plural.toLowerCase()).join(', ')}).`);
-		if (lista && ancestrais.some((a) => a.attrs && a.attrs['data-repetir'])) problemas.add(`${nomeArea}: não é possível repetir uma linha dentro de outra repetição.`);
+		const acima = ancestrais.filter((a) => a.attrs && a.attrs['data-repetir']).map((a) => a.attrs['data-repetir']);
+		const pai = lista && listas[lista] ? listas[lista].pai : null;
+		if (lista && pai) {
+			if (acima.length !== 1 || acima[0] !== pai) problemas.add(`${nomeArea}: "Repetir para cada ${listas[lista].rotulo.toLowerCase()}" só vale dentro do grupo de linhas que repete cada ${(listas[pai] || catalogo.LISTAS[pai]).rotulo.toLowerCase()}.`);
+		} else if (lista && acima.length) problemas.add(`${nomeArea}: não é possível repetir uma linha dentro de outra repetição.`);
 		if (no.attrs['data-se']) {
 			conferir(no.attrs['data-se'], [...ancestrais, no], ' (condição)');
 			const op = no.attrs['data-se-op'] || 'preenchido';
@@ -189,7 +195,7 @@ function renderizarNo(no, ctx, escopo) {
 	};
 	const lista = a['data-repetir'];
 	if (lista && catalogo.LISTAS[lista]) {
-		const linhas = Array.isArray(ctx.dados[lista]) ? ctx.dados[lista] : [];
+		const linhas = catalogo.linhasDaLista(lista, ctx.dados, escopo);
 		const nome = catalogo.LISTAS[lista].escopo;
 		return linhas.map((linha) => umaVez({ ...escopo, [nome]: linha })).join('');
 	}

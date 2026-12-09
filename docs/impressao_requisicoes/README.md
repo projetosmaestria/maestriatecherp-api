@@ -18,7 +18,7 @@ Mesmo padrão do agente de etiquetas (`/impressao/etiquetas`): **só token da ap
 | `/impressao/requisicoes/desmarcar` | `{ codigo }` | 200 `{ desmarcada }`; 409 se a marca tem mais de 60 minutos (impressão antiga nunca é apagada) |
 
 `dados`: `codigo`, `situacao`, `data_mov`, `data_requisicao`, `requerente_id/nome`, `origem_id/nome`, `destino_id/nome`,
-`producao_id`, `pedido_id`, `os_codigo`, `historico`, `itens[]` (`item`, `produto`, `quantidade`, `unidade`,
+`producao_id`, `pedido_id`, `os_codigo`, `cliente_id`, `cliente_nome` (cliente da OS: `cad_orca.CLIENTE`), `historico`, `itens[]` (`item`, `produto`, `quantidade`, `unidade`,
 `referencia`, `codigo_barras`, `descricao`) e `empresa` (`razao_social`, `cnpj`, `decimal_prod_qtde`).
 
 **OS** = `cad_orca.CODIGO`: o pedido da própria requisição (`PEDIDO_ID`) ou, sem ele, o da ordem de produção

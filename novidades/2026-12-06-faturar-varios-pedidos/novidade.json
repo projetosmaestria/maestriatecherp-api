@@ -1,0 +1,9 @@
+{
+  "titulo": "Faturar vários pedidos numa nota e Finalizar e faturar",
+  "descricao": "Agora vários pedidos do mesmo cliente podem ir numa nota só. Em Pedidos de venda, marque os pedidos na grid e clique em Faturar (o botão mostra a quantidade): a janela de faturar abre com os itens de cada pedido separados, os vendedores da nota e as parcelas. Os pedidos precisam ser do mesmo cliente, da mesma empresa e da mesma transação (até 50 por nota); se as formas de pagamento forem diferentes, escolha a forma da nota e as parcelas são refeitas por ela. A comissão de cada item segue o vendedor do pedido dele, e excluir a nota devolve o saldo e a situação de todos os pedidos. No orçamento, o novo botão Finalizar e faturar (e Salvar, finalizar e faturar no formulário) vira pedido e abre a janela de faturar em seguida. Permissões: Pedidos > Faturar (019.16) e, para finalizar o orçamento, Salvar e finalizar (017.11).\nOnde fica: Venda e Faturamento > Vendas > Pedidos (botão Faturar) e na tela do orçamento (Finalizar e faturar).",
+  "modulo": 1,
+  "data_inicio": "2026-12-06",
+  "data_fim": "2027-01-05",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-pedidos-de-venda/",
+  "imagens": ["1.jpg", "2.jpg", "3.jpg"]
+}

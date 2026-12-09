@@ -46,7 +46,9 @@ function pagadorDe(c) {
 	const s = cobranca ? '_C' : '';
 	const endereco = [texto(c[`ENDERECO${s}`]), texto(c[`NUMERO${s}`])].filter(Boolean).join(', ');
 	return {
-		codigo: n(c.CODIGO), documento: digitos(c.DOC), nome: texto(c.NOME), endereco, bairro: texto(c[`BAIRRO${s}`]),
+		codigo: n(c.CODIGO), documento: digitos(c.DOC), nome: texto(c.NOME), endereco,
+		// Logradouro e número separados (bancos que pedem o número em campo próprio, ex.: Cresol)
+		logradouro: texto(c[`ENDERECO${s}`]), numero: texto(c[`NUMERO${s}`]), bairro: texto(c[`BAIRRO${s}`]),
 		cidade: texto(c[`CIDADE${s}`]), cep: digitos(c[`CEP${s}`]), uf: texto(c[`UF${s}`]).toUpperCase(),
 		email: texto(c.EMAIL_C) || texto(c.EMAIL),
 	};

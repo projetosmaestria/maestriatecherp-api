@@ -7,6 +7,7 @@ const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avan
 const R = require('./projeto_resumo');
 const filtrosProjeto = require('./projeto_filtros');
 const cat = require('./projeto_carteira_filtros');
+const S = require('../../utils/projeto_saude');
 
 /*
  * Carteira de projetos do módulo Projetos (7). Decisões em docs/projetos/tela_inicial_revisao.md.
@@ -19,6 +20,11 @@ const cat = require('./projeto_carteira_filtros');
  * mesmas da prévia do projeto): só as empresas liberadas ao usuário (e só a empresa escolhida, quando há filtro),
  * títulos agrupados uma vez, orçamentos/pedidos cancelados fora e a visibilidade de cada tela de origem. Bloco sem a
  * permissão da tela de origem (115.01, 102.01, 017.03/019.03, 424.01, 1033.01) volta { bloqueado, mensagem }.
+ *
+ * Etapa 6 da gestão de projetos (docs/projetos/gestao_projetos_decisoes.md): a tela inicial ganha o bloco `saude`
+ * (contagem por saúde e os 5 mais atrasados, no universo "Em acompanhamento") e o Resumo dos projetos vira o portfólio,
+ * com as colunas de andamento (saúde, motivo, % físico, % financeiro, próximo marco, horas do mês, vencidas, desvio da
+ * linha de base) e o filtro `saude`, calculados por utils/projeto_saude.js só quando pedidos.
  *
  * Nenhuma consulta usa parâmetros nomeados: os números e as datas entram conferidos e o texto, escapado.
  */
@@ -116,6 +122,9 @@ async function filtroCarteira(req, q) {
 		if (!(await filiais.liberada(req, empresa))) return { naoLiberada: true };
 		aplicados.empresa = empresa;
 	}
+	// Modelos de projeto ficam fora da carteira e do Resumo dos projetos
+	const semModelos = await filtrosProjeto.condicaoModelo('projeto');
+	if (semModelos) conds.push(semModelos);
 	const ativo = q.ativo === undefined || q.ativo === '' ? 'S' : String(q.ativo);
 	if (ativo === 'S' || ativo === 'N') conds.push(`IF(projeto.ATIVO = 'N', 'N', 'S') = '${ativo}'`);
 	aplicados.ativo = ['S', 'N'].includes(ativo) ? ativo : 'todos';
@@ -190,6 +199,41 @@ const comparar = (l, chave, moeda = false) => {
 };
 const limiteDe = (v, padrao, max) => { const x = parseInt(v, 10); return Number.isInteger(x) && x > 0 ? Math.min(x, max) : padrao; };
 const somas = (cols) => cols.map((c) => `COALESCE(SUM(d.${c}), 0) ${c}`).join(', ');
+
+/**
+ * Bloco "Saúde dos projetos" da tela inicial (etapa 6, decisão 13): contagem por saúde e os 5 atrasados com mais dias de
+ * atraso, no universo "Em acompanhamento" e com os demais filtros da tela. null sem as tabelas ou se a leitura falhar.
+ */
+async function saudeDaCarteira(req, { hoje, h, W, ITEM }) {
+	try {
+		if (!(await S.disponivel())) return null;
+		const [ver, condPago] = await Promise.all([S.condicaoVerTarefas(req), filiais.condicao(req, 'x.FILIAL')]);
+		const e = S.expressoes(hoje);
+		const FROM = `FROM ${PUB()}.projeto projeto${S.juntar({ hoje, condPago })} ${W} AND ${e.em_acompanhamento}`;
+		const [contagem, piores] = await Promise.all([
+			consultar(`SELECT ${e.saude} situacao, COUNT(*) quantidade ${FROM} GROUP BY situacao`),
+			consultar(`SELECT ${ITEM}, ${S.colunasComponentes(hoje, ver)} ${FROM} AND ${e.saude} = 'atrasado'
+				ORDER BY sd_dias_atraso DESC, projeto.DATA_FIM_ESTIMADO, projeto.ID_PROJETO DESC LIMIT 5`),
+		]);
+		const porSituacao = Object.fromEntries(S.SITUACOES.map((s) => [s.valor, 0]));
+		for (const l of contagem) if (l.situacao in porSituacao) porSituacao[l.situacao] = n(l.quantidade);
+		return {
+			universo: 'em_acompanhamento',
+			total: Object.values(porSituacao).reduce((a, b) => a + b, 0),
+			contagem: porSituacao,
+			piores: piores.map((l) => {
+				const r = S.classificar(S.componentes(l, h));
+				return {
+					...item(l), id: helper.verificarCodificarPk(n(l.codigo)),
+					situacao: r.situacao, motivo: r.motivo, dias_atraso: n(l.sd_dias_atraso),
+				};
+			}),
+		};
+	} catch (erro) {
+		console.error('Tela inicial de projetos: saúde indisponível:', erro && erro.message);
+		return null;
+	}
+}
 
 /** GET /projeto/painel — tela inicial do módulo Projetos (carteira). */
 module.exports.painel = async function (req, res) {
@@ -276,6 +320,7 @@ module.exports.painel = async function (req, res) {
 			consultas.atividadesTotal = consultar(`SELECT COUNT(*) projetos, SUM(d.vencidas > 0) projetos_com_vencidas, ${somas(COL.atividades)} ${JUNTAR('atividades')} ${W}`);
 			consultas.atividadesLista = lista(`SELECT ${ITEM}, d.* ${JUNTAR('atividades')} ${W} AND d.vencidas > 0 ORDER BY d.vencidas DESC, projeto.ID_PROJETO DESC`);
 		}
+		consultas.saude = saudeDaCarteira(req, { hoje, h, W, ITEM });
 		const chaves = Object.keys(consultas);
 		const resultados = Object.fromEntries((await Promise.all(Object.values(consultas))).map((v, i) => [chaves[i], v]));
 		const um = (k) => (resultados[k] && resultados[k][0]) || {};
@@ -336,6 +381,8 @@ module.exports.painel = async function (req, res) {
 				sem_interessados: listaDe('semInteressados', p.sem_interessados),
 				sem_prazo: listaDe('semPrazo', p.sem_prazo),
 			},
+			// Etapa 6: saúde dos projetos em acompanhamento (null na base sem as tabelas das tarefas e horas)
+			saude: resultados.saude || null,
 			carteira: {
 				recebimentos: receberT ? listaDe('receberLista', receberT.com_movimento, titulosDoProjeto) : ctx.receber,
 				pagamentos: pagarT ? listaDe('pagarLista', pagarT.com_movimento, titulosDoProjeto) : ctx.pagar,
@@ -358,11 +405,13 @@ module.exports.painel = async function (req, res) {
 const TOTAIS = ['pedidos_faturados', 'pedidos_nao_faturados', 'pedidos_total', 'vendas_total', 'vendas_faturadas', 'vendas_nao_faturadas',
 	'orcamentos_abertos', 'valor_orcamentos_abertos', 'orcamentos_reprovados', 'pedidos_baixa_manual', 'faturado_nf',
 	'a_pagar', 'pago', 'pagar_vencido', 'a_receber', 'recebido', 'receber_vencido', 'saldo', 'ops_abertas', 'ops_atrasadas', 'atividades_vencidas'];
+// Colunas de andamento somadas no rodapé quando pedidas (etapa 6)
+const TOTAIS_INDICADORES = ['horas_mes', 'tarefas_vencidas', 'marcos_vencidos'];
 const MOEDA = new Set(['vendas_total', 'vendas_faturadas', 'vendas_nao_faturadas', 'valor_orcamentos_abertos', 'faturado_nf',
 	'a_pagar', 'pago', 'pagar_vencido', 'a_receber', 'recebido', 'receber_vencido', 'saldo', 'custo_estimado']);
 
-/** Linha do resumo (campos planos, para a grid e a exportação). */
-function linhaResumo(l, liberados) {
+/** Linha do resumo (campos planos, para a grid e a exportação). ind: indicadores calculados; h: hoje (AAAA-MM-DD). */
+function linhaResumo(l, liberados, ind = [], h = R.hoje()) {
 	const it = item(l);
 	const r = {
 		codigo: it.codigo, descricao: it.descricao, ativo: it.ativo,
@@ -380,6 +429,23 @@ function linhaResumo(l, liberados) {
 		else if (k === 'custo_estourado') r[k] = l[k] || 'N';
 		else r[k] = MOEDA.has(k) ? r2(l[k]) : n(l[k]);
 	}
+	// Andamento (etapa 6): null quando a coluna não foi pedida
+	const num = (v) => (v === null || v === undefined ? null : Number(v));
+	for (const k of [...cat.INDICADORES, 'saude_nome']) r[k] = null;
+	const tem = (k) => ind.includes(k);
+	if (tem('saude')) { r.saude = l.saude || null; r.saude_nome = S.NOME_SITUACAO[l.saude] || null; }
+	if (tem('saude_motivo') || tem('proximo_marco')) {
+		const c = S.componentes(l, h);
+		if (tem('saude_motivo')) {
+			const s = S.classificar(c);
+			r.saude_motivo = s.motivo;
+			if (c.saude_sql && c.saude_sql !== s.situacao) console.error(`[Projeto] Saúde do projeto ${r.codigo} diverge entre o SQL (${c.saude_sql}) e o JS (${s.situacao}).`);
+		}
+		if (tem('proximo_marco')) r.proximo_marco = c.proximo_marco_titulo;
+	}
+	for (const k of ['fisico', 'financeiro', 'horas_mes', 'desvio_base']) if (tem(k)) r[k] = num(l[k]);
+	for (const k of ['tarefas_vencidas', 'marcos_vencidos']) if (tem(k)) r[k] = n(l[k]);
+	if (tem('proximo_marco_data')) r.proximo_marco_data = l.proximo_marco_data || null;
 	return r;
 }
 
@@ -394,9 +460,55 @@ module.exports.resumoProjetos = async function (req, res) {
 		const ctx = await R.contexto(req, { empresa: f.empresa });
 		const liberados = Object.fromEntries(BLOCOS.map((b) => [b, !ctx[b].bloqueado]));
 		req._blocosProjeto = liberados;
-		const hoje = R.lit(R.hoje());
+		const h = R.hoje();
+		const hoje = R.lit(h);
 		const E = cat.expressoes(hoje);
 		const expr = (k) => (cat.blocoLiberado(liberados, cat.BLOCO_DA_EXPRESSAO[k]) ? E[k] : 'NULL');
+
+		// Ordem: [{campo, ordem}] com a chave da coluna ou o campo da linha; padrão: código decrescente
+		const catalogo = cat.colunas();
+		let ordem = 'projeto.ID_PROJETO DESC';
+		let ordemIndicador = null;
+		try {
+			let pedida = typeof q.ordem === 'string' ? JSON.parse(q.ordem || '[]') : q.ordem;
+			if (pedida && !Array.isArray(pedida)) pedida = [pedida];
+			const p = pedida && pedida[0];
+			const chave = p && (catalogo[p.campo] ? p.campo : Object.keys(catalogo).find((k) => catalogo[k].ordem === p.campo));
+			const col = chave && catalogo[chave];
+			if (col && col.ordem && cat.blocoLiberado(liberados, col.bloco)) {
+				const dir = String(p.ordem).toLowerCase() === 'desc' ? 'DESC' : 'ASC';
+				ordem = `\`${col.ordem}\` ${dir}, projeto.ID_PROJETO DESC`;
+				if (col.indicador) ordemIndicador = chave;
+			}
+		} catch (e) { /* ordem inválida: a padrão */ }
+
+		// Andamento (etapa 6, decisão 15): só as colunas pedidas (sem `colunas`, as padrão), a da ordem, e as derivadas
+		// de projeto_saude só quando alguma coluna, o filtro `saude` ou o filtro avançado precisam delas
+		const pedidas = q.colunas !== undefined && q.colunas !== '' ? String(q.colunas).split(',').map((c) => c.trim()) : null;
+		let ind = cat.INDICADORES.filter((k) => (pedidas ? pedidas.includes(k) : catalogo[k].padrao));
+		if (ordemIndicador && !ind.includes(ordemIndicador)) ind.push(ordemIndicador);
+		let filtroSaude = null;
+		if (q.saude !== undefined && q.saude !== '') {
+			const lista = [...new Set(String(q.saude).split(',').map((s) => s.trim()).filter(Boolean))];
+			const validas = S.SITUACOES.map((s) => s.valor);
+			if (!lista.length || lista.some((s) => !validas.includes(s))) {
+				const m = `Saúde inválida. Use: ${validas.join(', ')} (separadas por vírgula).`;
+				return res.status(422).json({ message: m, erros: [m] });
+			}
+			filtroSaude = lista;
+		}
+		const usaAvancado = !!q.avancado && cat.avancadoUsaIndicador(q.avancado);
+		const temTabelas = await S.disponivel();
+		if (!temTabelas) {
+			if (filtroSaude || usaAvancado) {
+				const m = 'A saúde e os indicadores de andamento precisam das tabelas de tarefas, horas e cronograma (scripts das etapas 1 a 4 da gestão de projetos).';
+				return res.status(422).json({ message: m, erros: [m] });
+			}
+			ind = [];
+		}
+		const S_E = S.expressoes(hoje);
+		const IND_E = cat.indicadores(hoje);
+		const precisaDerivadas = temTabelas && (ind.length > 0 || !!filtroSaude || usaAvancado);
 
 		const juntar = [];
 		if (liberados.pagar) juntar.push(`LEFT JOIN (${R.sqlPagar(ctx.pagar)}) pg ON pg.projeto = projeto.ID_PROJETO`);
@@ -404,8 +516,10 @@ module.exports.resumoProjetos = async function (req, res) {
 		if (liberados.vendas) juntar.push(`LEFT JOIN (${R.sqlVendas(ctx.vendas)}) vd ON vd.projeto = projeto.ID_PROJETO`);
 		if (liberados.ops) juntar.push(`LEFT JOIN (${R.sqlOps(ctx.ops)}) op ON op.projeto = projeto.ID_PROJETO`);
 		if (liberados.atividades) juntar.push(`LEFT JOIN (${R.sqlAtividades()}) at ON at.projeto = projeto.ID_PROJETO`);
+		if (precisaDerivadas) juntar.push(S.juntar({ hoje, condPago: await filiais.condicao(req, 'x.FILIAL') }));
 
 		let where = `projeto.ID_PROJETO > 0${f.cond}`;
+		if (filtroSaude) where += ` AND ${S_E.saude} IN (${filtroSaude.map((s) => `'${s}'`).join(', ')})`;
 		if (q.avancado) {
 			try {
 				const compilado = compilar(q.avancado, cat.campos(hoje), { permitido: await cat.permitido(req) });
@@ -416,23 +530,18 @@ module.exports.resumoProjetos = async function (req, res) {
 			}
 		}
 		const FROM = `FROM ${PUB()}.projeto projeto ${juntar.join(' ')} WHERE ${where}`;
-		const [t = {}] = await consultar(`SELECT COUNT(*) total, ${TOTAIS.map((k) => `SUM(${expr(k)}) ${k}`).join(', ')} ${FROM}`);
+		const totaisInd = TOTAIS_INDICADORES.filter((k) => ind.includes(k));
+		const [t = {}] = await consultar(`SELECT COUNT(*) total, ${[...TOTAIS.map((k) => `SUM(${expr(k)}) ${k}`), ...totaisInd.map((k) => `SUM(${IND_E[k]}) ${k}`)].join(', ')} ${FROM}`);
 		const total = n(t && t.total);
 		if (q.somente_total === '1') return res.json({ total });
 
-		// Ordem: [{campo, ordem}] com a chave da coluna ou o campo da linha; padrão: código decrescente
-		const catalogo = cat.colunas();
-		let ordem = 'projeto.ID_PROJETO DESC';
-		try {
-			let pedida = typeof q.ordem === 'string' ? JSON.parse(q.ordem || '[]') : q.ordem;
-			if (pedida && !Array.isArray(pedida)) pedida = [pedida];
-			const p = pedida && pedida[0];
-			const col = p && (catalogo[p.campo] || Object.values(catalogo).find((c) => c.ordem === p.campo));
-			if (col && cat.blocoLiberado(liberados, col.bloco)) {
-				const dir = String(p.ordem).toLowerCase() === 'desc' ? 'DESC' : 'ASC';
-				ordem = `\`${col.ordem}\` ${dir}, projeto.ID_PROJETO DESC`;
-			}
-		} catch (e) { /* ordem inválida: a padrão */ }
+		// Colunas de andamento pedidas (saude com a ordem por gravidade; motivo e próximo marco pelos componentes)
+		const selInd = [];
+		for (const k of ind) {
+			if (k === 'saude') selInd.push(`${S_E.saude} saude`, `${S_E.saude_ordem} saude_ordem`);
+			else if (IND_E[k]) selInd.push(`${IND_E[k]} ${k}`);
+		}
+		if (ind.includes('saude_motivo') || ind.includes('proximo_marco')) selInd.push(S.colunasComponentes(hoje, await S.condicaoVerTarefas(req)));
 
 		const limit = q.limit === undefined || q.limit === '' ? 100 : parseInt(q.limit, 10);
 		const offset = Math.max(parseInt(q.offset, 10) || 0, 0);
@@ -440,16 +549,18 @@ module.exports.resumoProjetos = async function (req, res) {
 		const linhas = await consultar(`SELECT ${campoItem(n(req.userId), E)},
 				${dataSql('projeto.DATA_CADASTRO', 'data_cadastro')}, ${R.CUSTO_ESTIMADO_SQL()} custo_estimado, projeto.RECE_ESTIMADO receita_estimada,
 				(SELECT CONCAT(TRIM(cc.CIDADE), IF(TRIM(cc.ESTADO) <> '', CONCAT('/', TRIM(cc.ESTADO)), '')) FROM ${PUB()}.cad_clie cc WHERE cc.CODIGO = projeto.LIG_ID_CLIENTE AND projeto.LIG_ID_CLIENTE > 0) cliente_cidade,
-				${Object.keys(cat.BLOCO_DA_EXPRESSAO).map((k) => `${expr(k)} ${k}`).join(', ')}
+				${Object.keys(cat.BLOCO_DA_EXPRESSAO).map((k) => `${expr(k)} ${k}`).join(', ')}${selInd.length ? `,\n\t\t\t\t${selInd.join(', ')}` : ''}
 			${FROM} ORDER BY ${ordem}${pagina}`);
 
 		const totais = { projetos: total };
 		for (const k of TOTAIS) totais[k] = cat.blocoLiberado(liberados, cat.BLOCO_DA_EXPRESSAO[k]) ? (MOEDA.has(k) ? r2(t[k]) : n(t[k])) : null;
+		for (const k of TOTAIS_INDICADORES) totais[k] = totaisInd.includes(k) ? (k === 'horas_mes' ? r2(t[k]) : n(t[k])) : null;
 		res.json({
 			total,
-			data: linhas.map((l) => linhaResumo(l, liberados)),
+			data: linhas.map((l) => linhaResumo(l, liberados, ind, h)),
 			totais,
-			filtros: f.aplicados,
+			filtros: { ...f.aplicados, ...(filtroSaude ? { saude: filtroSaude } : {}) },
+			indicadores: ind,
 			// Blocos sem permissão: as colunas vêm null e o front mostra o cadeado com a mensagem
 			bloqueios: Object.fromEntries(BLOCOS.filter((b) => !liberados[b]).map((b) => [b, ctx[b]])),
 			so_os_seus: { receber: !!(ctx.receber && ctx.receber.so_os_seus), vendas: !!(ctx.vendas && ctx.vendas.so_os_seus) },
@@ -463,4 +574,4 @@ module.exports.resumoProjetos = async function (req, res) {
 /** GET /projeto/resumo_projetos/filtros — catálogo do filtro avançado. */
 module.exports.filtrosResumo = (req, res) => cat.catalogo(req, res);
 
-module.exports._interno = { periodo, periodoAnterior, filtroCarteira, PAPEL };
+module.exports._interno = { periodo, periodoAnterior, filtroCarteira, PAPEL, saudeDaCarteira };

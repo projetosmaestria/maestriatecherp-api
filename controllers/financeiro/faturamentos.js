@@ -201,6 +201,10 @@ async function listar(req, res) {
     if (typeof req.query.fornecedor !== "undefined" && req.query.fornecedor !== "") {
         where.push({ [Op.and]: { CLI_FOR: "F", CODIGO_CLI_FOR: helper.verificarDecodificarPk(req.query.fornecedor) } });
     }
+    // Faturamentos de um cliente (nota de origem da devolução e referenciadas na nota de saída manual)
+    if (typeof req.query.cliente !== "undefined" && req.query.cliente !== "") {
+        where.push({ [Op.and]: { CLI_FOR: "C", CODIGO_CLI_FOR: helper.verificarDecodificarPk(req.query.cliente) } });
+    }
 
     // Filtro avançado (JSON, catálogo em ./faturamento_filtros.js)
     if (req.query.avancado) {
@@ -664,7 +668,7 @@ module.exports.create = async function (req, res) {
         const origemApp = String(req.body.origem || '').toUpperCase() === 'APP';
         if (origemApp) req.origemAuditoria = 'APP';
 
-        const { nf, parcelas, itensGravados, geraFinanceiro, bloqueados, avisos } = await FaturamentoEntrada.gravar(req.body, { usuarioId: req.userId, origemApp, req });
+        const { nf, parcelas, itensGravados, geraFinanceiro, bloqueados, avisos, tributos } = await FaturamentoEntrada.gravar(req.body, { usuarioId: req.userId, origemApp, req });
 
         // Auditoria: inclusão da nota e de cada título gerado
         const plano = nf.get({ plain: true });
@@ -719,10 +723,23 @@ module.exports.create = async function (req, res) {
             // Avisos que não impedem a gravação: lote vencido na saída, validade diferente do lote já cadastrado e o
             // rastro da NF-e que precisa ser informado pelo SAX desktop (services/financeiro/rastreabilidade_nfe.js)
             avisos: avisos || [],
+            // Tributos calculados e gravados pela API (services/fiscal/tributacao/nota.js): totais da nota com os impostos
+            tributos: tributos || null,
+            total_nf: Number(nf.total_nf) || 0,
         });
     } catch (error) {
+        if (error instanceof FaturamentoEntrada.ErroPermissao) {
+            return semPermissaoFaturamento(res, error.acao, error.permissao);
+        }
+        if (error instanceof FaturamentoEntrada.ErroTetoGastos) {
+            return res.status(403).json({ message: `${error.mensagem}<br><br>Nada foi gravado.`, erros: error.bloqueios, teto_gastos: true });
+        }
         if (error instanceof FaturamentoEntrada.ErroValidacao) {
             return res.status(422).json({ message: `Corrija os dados do faturamento:<br>- ${error.erros.join('<br>- ')}`, erros: error.erros });
+        }
+        // Número já usado na série (numeração pela série, nota_nucleo.numeroDaSerie): 409, nada gravado
+        if (error instanceof FaturamentoEntrada.ErroNumeracao) {
+            return res.status(error.status || 422).json({ message: `${error.message} Nada foi gravado.`, erros: [error.message] });
         }
         if (error instanceof EstoqueMovimento.ErroEstoque) {
             return res.status(error.status).json({ message: /Nada foi gravado/.test(error.message) ? error.message : `${error.message} Nada foi gravado.`, erros: error.problemas });
@@ -818,6 +835,10 @@ module.exports.delete = async function (req, res) {
     res.json({ message: `${notas.length} faturamento(s) excluído(s).${aviso}`, excluidos: notas.map((n) => n.codigo) });
   } catch (erro) {
     if (EstoqueMovimento.responderErro(res, erro)) return;
+    // Crédito do cliente gerado pela nota já usado numa baixa (services/financeiro/baixa/credito.excluirDaNota)
+    if (erro && erro.status && erro.constructor && erro.constructor.name === "ErroBaixa") {
+      return res.status(erro.status).json({ message: `${erro.message} Nada foi excluído.`, bloqueados: Array.isArray(erro.detalhes) ? erro.detalhes : [] });
+    }
     const msg = String((erro && erro.parent && erro.parent.sqlMessage) || (erro && erro.message) || "");
     if (/foreign key constraint fails/i.test(msg)) {
       const tabela = (msg.match(/`[^`]+`\.`([^`]+)`/) || [])[1];
