@@ -99,15 +99,23 @@ describe('escolha do endereço do produto no setor', () => {
 			expect(sql).toMatch(/e\.id_filial = :filial/);
 			expect(repl).toMatchObject({ setor: 2, filial: 1, produtos: [7, 8] });
 			return [
-				{ produto_id: 7, principal: 'N', codigo: 31, nome: 'A1-10' },
-				{ produto_id: 7, principal: 'N', codigo: 32, nome: 'A1-2' },
+				{ produto_id: 7, principal: 'N', codigo: 31, nome: 'A1-10', area_descricao: 'Pega', setor_descricao: 'Setor 1', qtd_minima: '0.0000', qtd_maxima: '0.0000' },
+				{ produto_id: 7, principal: 'N', codigo: 32, nome: 'A1-2', area_descricao: 'Pega', setor_descricao: 'Setor 1', qtd_minima: '1.0000', qtd_maxima: '5.0000' },
+				{ produto_id: 7, principal: 'N', codigo: 33, nome: 'EX1', area_descricao: 'Excedente', setor_descricao: null, qtd_minima: '10.0000', qtd_maxima: '100.0000' },
 				{ produto_id: 8, principal: 'S', codigo: 40, nome: 'Z9' },
 				{ produto_id: 8, principal: 'N', codigo: 41, nome: 'A1' },
 			];
 		});
 		const mapa = await local.enderecosNoSetor({ setor: 2, filial: 1, produtos: [7, 8, 7] });
-		expect(mapa.get(7)).toEqual({ codigo: 32, nome: 'A1-2', principal: 'N', quantidade: 2 });
-		expect(mapa.get(8)).toEqual({ codigo: 40, nome: 'Z9', principal: 'S', quantidade: 2 });
+		expect(mapa.get(7)).toMatchObject({ codigo: 32, nome: 'A1-2', principal: 'N', quantidade: 3 });
+		expect(mapa.get(8)).toMatchObject({ codigo: 40, nome: 'Z9', principal: 'S', quantidade: 2 });
+		// Lista de todos os endereços contados: o escolhido primeiro e os demais pelo nome, com área, setor, mínimo e máximo
+		expect(mapa.get(7).enderecos).toEqual([
+			{ codigo: 32, nome: 'A1-2', principal: 'N', area_descricao: 'Pega', setor_descricao: 'Setor 1', qtd_minima: 1, qtd_maxima: 5 },
+			{ codigo: 31, nome: 'A1-10', principal: 'N', area_descricao: 'Pega', setor_descricao: 'Setor 1', qtd_minima: 0, qtd_maxima: 0 },
+			{ codigo: 33, nome: 'EX1', principal: 'N', area_descricao: 'Excedente', setor_descricao: '', qtd_minima: 10, qtd_maxima: 100 },
+		]);
+		expect(mapa.get(8).enderecos.map((e) => e.nome)).toEqual(['Z9', 'A1']);
 	});
 
 	test('sem setor e sem empresa: não consulta', async () => {

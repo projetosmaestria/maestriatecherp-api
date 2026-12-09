@@ -37,11 +37,13 @@ async function lerEndereco(codigo, transaction) {
 
 const SELECT_VINCULO = () => `SELECT v.codigo, v.enderecamento_id, v.produto_id, v.qtd_minima, v.qtd_maxima, v.principal,
 	p.DESCRICAO produto_descricao, p.ATIVO produto_ativo, p.NUM_FABRICANTE produto_num_fabricante, p.OUTRO_COD produto_outro_cod,
-	e.nome endereco_nome, e.ativo endereco_ativo, e.seta, e.id_filial, e.id_area, e.id_setor, a.descricao area_descricao, a.setor_id setor_estoque_id, st.descricao setor_descricao
+	e.nome endereco_nome, e.ativo endereco_ativo, e.seta, e.id_filial, e.id_area, e.id_setor, a.descricao area_descricao, a.setor_id setor_estoque_id, st.descricao setor_descricao,
+	COALESCE(NULLIF(TRIM(emp.NOME_REDUZ), ''), NULLIF(TRIM(emp.NOME_FANTASIA), ''), TRIM(emp.RAZAO_SOCIAL)) filial_nome
 	FROM ${PRI()}.vinculo_prod_enderecamento v
 	JOIN ${PRI()}.enderecamento e ON e.codigo = v.enderecamento_id
 	LEFT JOIN ${PRI()}.enderecamento_area a ON a.codigo = e.id_area
 	LEFT JOIN ${PRI()}.enderecamento_setor st ON st.codigo = e.id_setor
+	LEFT JOIN ${PRI()}.empresas emp ON emp.FILIAL = e.id_filial
 	LEFT JOIN ${PUB()}.cad_prod p ON p.CODIGO = v.produto_id`;
 
 /** Vínculo no formato de sempre (produto como objeto, que o aplicativo lê). */
@@ -52,7 +54,7 @@ function formatar(l) {
 		produto: l.produto_id ? { codigo: Number(l.produto_id), descricao: l.produto_descricao || '', ativo: l.produto_ativo, num_fabricante: l.produto_num_fabricante || '', outro_cod: l.produto_outro_cod || '' } : null,
 		enderecamento: {
 			codigo: Number(l.enderecamento_id), nome: l.endereco_nome, ativo: Number(l.endereco_ativo) === 1, id_filial: l.id_filial === null ? null : Number(l.id_filial),
-			id_area: l.id_area === null ? null : Number(l.id_area), id_setor: l.id_setor === null ? null : Number(l.id_setor),
+			filial_nome: l.filial_nome || '', id_area: l.id_area === null ? null : Number(l.id_area), id_setor: l.id_setor === null ? null : Number(l.id_setor),
 			area_descricao: l.area_descricao || '', setor_descricao: l.setor_descricao || '', setor_estoque_id: l.setor_estoque_id === null ? null : Number(l.setor_estoque_id),
 		},
 	};

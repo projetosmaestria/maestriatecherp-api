@@ -51,7 +51,8 @@ function escolher(lista) {
 
 /**
  * Endereço de cada produto no setor de estoque (e na empresa, se informada): Map produto → { codigo, nome, principal,
- * quantidade } (quantidade = endereços ativos do produto ali). Sem setor e sem empresa devolve vazio.
+ * quantidade, enderecos } (quantidade = endereços ativos do produto ali; enderecos = todos eles, o escolhido primeiro e
+ * os demais pelo nome, com área, setor de endereçamento, mínimo e máximo). Sem setor e sem empresa devolve vazio.
  */
 async function enderecosNoSetor({ setor, filial, produtos }, transaction) {
 	const lista = codigos(produtos);
@@ -62,18 +63,28 @@ async function enderecosNoSetor({ setor, filial, produtos }, transaction) {
 	const where = ['v.produto_id IN (:produtos)', 'e.ativo = 1'];
 	if (s > 0) where.push('a.setor_id = :setor');
 	if (f > 0) where.push('e.id_filial = :filial');
-	const linhas = await banco.consultar(`SELECT v.produto_id, v.principal, e.codigo, e.nome
+	const linhas = await banco.consultar(`SELECT v.produto_id, v.principal, v.qtd_minima, v.qtd_maxima, e.codigo, e.nome,
+		a.descricao area_descricao, st.descricao setor_descricao
 		FROM ${PRI()}.vinculo_prod_enderecamento v
 		JOIN ${PRI()}.enderecamento e ON e.codigo = v.enderecamento_id
+		LEFT JOIN ${PRI()}.enderecamento_setor st ON st.codigo = e.id_setor
 		JOIN ${PRI()}.enderecamento_area a ON a.codigo = e.id_area
 		WHERE ${where.join(' AND ')}`, { produtos: lista, setor: s, filial: f }, transaction);
 	const porProduto = new Map();
 	for (const l of linhas) {
 		const p = Number(l.produto_id);
 		if (!porProduto.has(p)) porProduto.set(p, []);
-		porProduto.get(p).push({ codigo: Number(l.codigo), nome: texto(l.nome), principal: l.principal === 'S' ? 'S' : 'N' });
+		porProduto.get(p).push({
+			codigo: Number(l.codigo), nome: texto(l.nome), principal: l.principal === 'S' ? 'S' : 'N',
+			area_descricao: texto(l.area_descricao), setor_descricao: texto(l.setor_descricao),
+			qtd_minima: Number(l.qtd_minima) || 0, qtd_maxima: Number(l.qtd_maxima) || 0,
+		});
 	}
-	for (const [p, enderecos] of porProduto) mapa.set(p, { ...escolher(enderecos), quantidade: enderecos.length });
+	for (const [p, enderecos] of porProduto) {
+		const escolhido = escolher(enderecos);
+		const demais = enderecos.filter((e) => e !== escolhido).sort((a, b) => compararNomes(a.nome, b.nome) || (a.codigo - b.codigo));
+		mapa.set(p, { codigo: escolhido.codigo, nome: escolhido.nome, principal: escolhido.principal, quantidade: enderecos.length, enderecos: [escolhido, ...demais] });
+	}
 	return mapa;
 }
 
