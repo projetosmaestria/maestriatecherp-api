@@ -40,8 +40,12 @@ function trocarPrefixo(linha, origem, destino) {
 	return linha
 		.replace(new RegExp(`(^|[^a-zA-Z0-9_])${origem}_(${bancos})(?![a-zA-Z0-9_])`, 'g'), `$1${destino}_$2`)
 		.replace(/ AUTO_INCREMENT=\d+/g, '')
-		// O MySQL 5.6 ignorava ROW_FORMAT=FIXED em tabela InnoDB; o 8.0 recusa (erro 1031 "doesn't have this option")
-		.replace(/ ROW_FORMAT=FIXED/g, '')
+		// O MySQL 5.6 ignorava ROW_FORMAT=FIXED em tabela InnoDB; o 8.0 recusa (erro 1031 "doesn't have this option").
+		// ROW_FORMAT=COMPACT explícito estoura o limite de linha no 8.0 em tabela com muitas colunas largas (erro 1118, ex.: param_nfe):
+		// sem ele cada servidor usa o formato padrão dele (COMPACT no 5.6, DYNAMIC no 8.0), que serve nos dois.
+		.replace(/ ROW_FORMAT=(FIXED|COMPACT)/g, '')
+		// O dump das rotinas e gatilhos define sql_mode com NO_AUTO_CREATE_USER, que o MySQL 8.0 removeu (erro 1231)
+		.replace(/,NO_AUTO_CREATE_USER|NO_AUTO_CREATE_USER,?/g, '')
 		.replace(/DEFINER=`[^`]*`@`[^`]*`/g, '');
 }
 
