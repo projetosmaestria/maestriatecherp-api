@@ -319,6 +319,11 @@ const TELAS = {
 		const f = require('../contabil/lancamento_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Contábil > Histórico contábil
+	historicos_contabeis: () => {
+		const f = require('../contabil/historico_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Contábil > Inventário > Inventários
 	contabil_inventario: () => {
 		const f = require('../contabil/inventario_filtros');
