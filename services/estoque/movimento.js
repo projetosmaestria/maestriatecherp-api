@@ -43,6 +43,10 @@ const { ErroEstoque } = require('./erro');
  *   await gravarDiferencasInventario({ inventario, data, linhas })   diferenças do bloco K280 do inventário (linhas TIPO I,
  *                                           Contábil > Inventários; não mexem em saldo)
  *   await apagarDiferencasInventario({ inventario })   apaga as linhas TIPO I do inventário (exclusão do inventário)
+ *   await gravarMovimentoCorretor({ corretor, item, produto, setor, entSai, quantidade, ... })   corretor de estoque
+ *                                           "estoque atual": linha TIPO C sem alterar o saldo do setor
+ *   await corrigirSaldoCorretor({ corretor, produto, setor, saldo })   corretor "movimentação"/"balanço": saldo do setor
+ *                                           corrigido sem gravar movimento (só log de estoque e aviso às integrações)
  *
  * mov = {
  *   tipo: 'F' | 'P' | 'PU' | 'A' | ...     (mvto_produtos.TIPO)
@@ -968,6 +972,72 @@ async function gravarDiferencasInventario({ inventario, data, hora, linhas = [] 
 	return valores.length;
 }
 
+/*
+ * CORRETOR DE ESTOQUE (Compras > Estoque > Corretor de estoque, desktop u_cadastroCorretorEstoque.pas).
+ * As duas operações abaixo existem só para o corretor: ele alinha o saldo do setor e a soma dos movimentos quando
+ * os dois divergem, e por isso uma grava movimento sem mexer no saldo e a outra grava saldo sem movimento.
+ */
+
+/**
+ * Tipo "Considerar estoque atual": o saldo do setor está certo e falta movimento. Grava em mvto_produtos a linha
+ * TIPO 'C' (CHAVE_MVTO = nº do corretor) com a diferença, SEM alterar prod_setor, como o desktop
+ * (GravarMovtoProdutosCorrecao). dados = { corretor, item, produto, setor, entSai ('E' | 'S'), quantidade (na unidade
+ * da linha do setor, > 0), unidade, itemUnid, fatorQtde, fatorVal, custoMedio, ultCusto, dia, hora }.
+ */
+async function gravarMovimentoCorretor(dados, opcoes = {}) {
+	const amb = ambiente(opcoes);
+	const produto = numero(dados.produto);
+	const setor = numero(dados.setor);
+	const entSai = String(dados.entSai || '').toUpperCase();
+	if (!(numero(dados.corretor) > 0)) throw new ErroEstoque(422, 'Corretor de estoque não informado para gravar o movimento.');
+	if (!['E', 'S'].includes(entSai)) throw new ErroEstoque(422, `Movimento do corretor com entrada/saída inválida (${dados.entSai}).`);
+	if (!(produto > 0) || !(setor > 0)) throw new ErroEstoque(422, 'Informe o produto e o setor do movimento do corretor.');
+	if (!(numero(dados.quantidade) > 0)) throw new ErroEstoque(422, `Quantidade inválida no movimento do corretor (produto ${produto}).`);
+	await exigirLog(amb);
+	const linha = await travarLinha(amb, produto, setor);
+	const fatorQtde = numero(dados.fatorQtde) || 1;
+	const mov = {
+		chave: dados.corretor, item: dados.item, tipo: 'C', produto, setor, quantidade: arred(dados.quantidade), unidade: dados.unidade,
+		itemUnid: dados.itemUnid, fatorVal: dados.fatorVal, custoMedio: dados.custoMedio, ultCusto: dados.ultCusto, dia: dados.dia, hora: dados.hora,
+	};
+	const codigo = await gravarMvto(amb, mov, entSai, fatorQtde);
+	await registrarLog(amb, opcoes, {
+		operacao: 'GRAVAR', documento: { tipo: 'CORRETOR', chave: dados.corretor, item: dados.item }, mvto: codigo, tipo: 'C', entSai,
+		produto, setor, quantidade: mov.quantidade, fator: fatorQtde, qtdSetor: 0, antes: linha.estoque, depois: linha.estoque,
+		observacao: 'corretor de estoque: movimento gravado sem alterar o saldo do setor',
+	});
+	return { codigo, saldo: linha.estoque };
+}
+
+/**
+ * Tipos "Considerar movimentação" e "Balanço": o saldo do setor passa a ser o informado (na unidade da linha do
+ * setor), SEM gravar movimento, como o desktop (UPDATE prod_setor no ConsiderarMOVIMENTACAO/ConsiderarBALANCO).
+ * Fica no log de estoque (OPERACAO 'DEFINIR_SALDO'; o movimento acima usa 'GRAVAR': a coluna é ENUM e não
+ * recebe valores novos sem alterar o banco de todos os clientes) e avisa as integrações. Não mexe nos lotes/séries do setor (como o desktop).
+ * dados = { corretor, produto, setor, saldo, observacao }.
+ */
+async function corrigirSaldoCorretor(dados, opcoes = {}) {
+	const amb = ambiente(opcoes);
+	const produto = numero(dados.produto);
+	const setor = numero(dados.setor);
+	if (!(numero(dados.corretor) > 0)) throw new ErroEstoque(422, 'Corretor de estoque não informado para corrigir o saldo.');
+	if (!(produto > 0) || !(setor > 0)) throw new ErroEstoque(422, 'Informe o produto e o setor do saldo a corrigir.');
+	await exigirLog(amb);
+	const linha = await travarLinha(amb, produto, setor);
+	const saldo = arred(dados.saldo);
+	const diferenca = arred(saldo - linha.estoque);
+	if (diferenca === 0) return { diferenca: 0, saldoAntes: linha.estoque, saldoDepois: linha.estoque };
+	const antes = linha.estoque;
+	await aplicarNoSetor(amb, linha, diferenca);
+	agendarAviso(amb, produto, setor, linha.codigo);
+	await registrarLog(amb, opcoes, {
+		operacao: 'DEFINIR_SALDO', documento: { tipo: 'CORRETOR', chave: dados.corretor }, mvto: null, tipo: 'C', entSai: diferenca > 0 ? 'E' : 'S',
+		produto, setor, quantidade: Math.abs(diferenca), fator: 1, qtdSetor: diferenca, antes, depois: linha.estoque,
+		observacao: dados.observacao || 'corretor de estoque: saldo do setor corrigido sem movimento',
+	});
+	return { diferenca, saldoAntes: antes, saldoDepois: linha.estoque };
+}
+
 /** Resposta padrão do erro da rotina (422/409) para os controllers; devolve true quando tratou. */
 function responderErro(res, erro) {
 	if (!(erro instanceof ErroEstoque)) return false;
@@ -978,6 +1048,6 @@ function responderErro(res, erro) {
 module.exports = {
 	movimentar, movimentarVarios, estornar, estornarVarios, definirSaldo, converterUnidade, criarLinhasSetores,
 	gravarSeparacaoFaturamento, zerarExpedicaoFaturamento, expedirSeparadoFaturamentos, devolverExpedidoItemFaturamento, expedirItemFaturamento, estornarExpedicaoItem, alterarCustoItemFaturamento, alterarDataFaturamento, atualizarFiscalItemFaturamento,
-	gravarDiferencasInventario, apagarDiferencasInventario,
+	gravarDiferencasInventario, apagarDiferencasInventario, gravarMovimentoCorretor, corrigirSaldoCorretor,
 	reservarLotesMovint, apagarLotesMovint, apagarReservaLotesOrca, reservarLotesOrca, lotesPedidoCompra, separarLotesCompra, concluirLotesMontagem, estornarLotesMontagem, apagarLotesMontagem, travarLinhas, saldoParaSaida, gravarLotesEmpenho, quantidadeNoSetor, quantidadeLoteNoSetor, quantidadeDoEstorno, diferencaSetorPpcpLegado, ErroEstoque, responderErro, ESTORNO_FATURAMENTO,
 };
