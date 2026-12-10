@@ -982,7 +982,9 @@ async function gravarDiferencasInventario({ inventario, data, hora, linhas = [] 
  * Tipo "Considerar estoque atual": o saldo do setor está certo e falta movimento. Grava em mvto_produtos a linha
  * TIPO 'C' (CHAVE_MVTO = nº do corretor) com a diferença, SEM alterar prod_setor, como o desktop
  * (GravarMovtoProdutosCorrecao). dados = { corretor, item, produto, setor, entSai ('E' | 'S'), quantidade (na unidade
- * da linha do setor, > 0), unidade, itemUnid, fatorQtde, fatorVal, custoMedio, ultCusto, dia, hora }.
+ * da linha do setor, > 0), unidade, itemUnid, fatorQtde, fatorVal, custoMedio, ultCusto, dia, hora, casasQtde }.
+ * casasQtde: casas da quantidade gravada (na unidade base), DECIMAL_PROD_QTDE da empresa do setor como o desktop
+ * (DEC_QTDE em GravarMovtoProdutosCorrecao); sem ela, 7.
  */
 async function gravarMovimentoCorretor(dados, opcoes = {}) {
 	const amb = ambiente(opcoes);
@@ -999,6 +1001,7 @@ async function gravarMovimentoCorretor(dados, opcoes = {}) {
 	const mov = {
 		chave: dados.corretor, item: dados.item, tipo: 'C', produto, setor, quantidade: arred(dados.quantidade), unidade: dados.unidade,
 		itemUnid: dados.itemUnid, fatorVal: dados.fatorVal, custoMedio: dados.custoMedio, ultCusto: dados.ultCusto, dia: dados.dia, hora: dados.hora,
+		casasQtde: dados.casasQtde,
 	};
 	const codigo = await gravarMvto(amb, mov, entSai, fatorQtde);
 	await registrarLog(amb, opcoes, {

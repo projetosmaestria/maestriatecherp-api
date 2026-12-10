@@ -259,6 +259,8 @@ async function processar(prep, codigo) {
 	try {
 		const resultado = await principal.transaction(async (transaction) => {
 			const opcoes = { transaction, req, documento: { tipo: 'CORRETOR', chave: codigo }, observacao: `corretor de estoque nº ${codigo}` };
+			// Casas da quantidade do movimento: DECIMAL_PROD_QTDE da empresa do setor (o desktop usava a do login)
+			const casasQtde = await casasDaEmpresa(setor.filial, transaction);
 			// (2) trava as linhas em ordem fixa e apura de novo dentro da transação
 			await movimento.travarLinhas(comDif.map((r) => ({ produto: r.produto, setor: setor.codigo })), opcoes);
 			const agoraApurado = await apurar(params, { transaction });
@@ -275,7 +277,7 @@ async function processar(prep, codigo) {
 					await movimento.gravarMovimentoCorretor({
 						corretor: codigo, item, produto: r.produto, setor: setor.codigo, entSai: r.ent_sai, quantidade: r.diferenca,
 						unidade: r.unidade.sigla, itemUnid: r.unidade.item, fatorQtde: r.unidade.fator, fatorVal: r.unidade.fator_val,
-						custoMedio: r.custo.custoMedio, ultCusto: r.custo.ultCusto, dia: dataMovimento.dia, hora: dataMovimento.hora,
+						custoMedio: r.custo.custoMedio, ultCusto: r.custo.ultCusto, dia: dataMovimento.dia, hora: dataMovimento.hora, casasQtde,
 					}, opcoes);
 				}
 			}
@@ -293,6 +295,12 @@ async function processar(prep, codigo) {
 			{ replacements: { obs: `Não concluído: ${motivo}`.slice(0, 255), codigo } }).catch((e) => console.error('[corretor] marcar erro:', e.message));
 		throw erro;
 	}
+}
+
+/** Casas decimais da quantidade da empresa (DECIMAL_PROD_QTDE; sem ela, 7). */
+async function casasDaEmpresa(filial, transaction) {
+	const [e] = await consultar(`SELECT DECIMAL_PROD_QTDE decimal_prod_qtde FROM ${PRI()}.empresas WHERE FILIAL = :f`, { f: numero(filial) }, transaction).catch(() => []);
+	return unidades.casasQuantidade({ empresa: e || null });
 }
 
 /** corretor_diferenca, no formato do desktop: quantidades na unidade base (× fator da unidade do setor), ESTOQUE na do setor. */

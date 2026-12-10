@@ -87,6 +87,18 @@ describe('serviço: conferência da prévia e data do balanço', () => {
 	});
 });
 
+describe('parâmetros no catálogo', () => {
+	test('assunto do corretor com os parâmetros do sistema e da empresa que o desktop lê', () => {
+		const { ASSUNTOS } = jest.requireActual('../../utils/parametros_catalogo');
+		const a = ASSUNTOS.corretor_estoque;
+		expect(a.rotulo).toBe('Estoque: corretor de estoque');
+		expect(Object.keys(a.sistema).sort()).toEqual(['COD_PROD_OUTROS', 'INDICE']);
+		expect(Object.keys(a.empresa).sort()).toEqual(['DECIMAL_PROD_QTDE', 'DECIMAL_PROD_UNIT']);
+		expect(a.empresa.DECIMAL_PROD_QTDE.ajuda).toMatch(/No corretor de estoque/);
+		expect(a.sistema.INDICE.ajuda).toMatch(/desktop grava o custo do cadastro, sem o índice/);
+	});
+});
+
 describe('controller: permissões e validações', () => {
 	test('sem 379.01 a prévia responde 403 com o caminho da permissão', async () => {
 		helper.verificarPermissao.mockImplementation(async (codigo) => codigo !== '379.01');
