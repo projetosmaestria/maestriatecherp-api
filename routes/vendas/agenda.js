@@ -26,6 +26,30 @@ router.get('/relativos', verificarjwt, (req, res) => {
 	   #swagger.description = 'Busca do "relativo a": tipo CAMPANHA (campanhas ativas), OPORTUNIDADE (em andamento) ou PRODUTO (ativos), por código ou texto. Exige 578.01.' */
 	agenda.relativos(req, res);
 });
+router.get('/google', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Agenda']
+	   #swagger.description = 'Google Agenda do próprio usuário: integração ativada na Loja (ativa), base com as tabelas (estrutura), .env configurado (configurada) e a conta conectada (e-mail, situação C conectada / E conectar de novo, última sincronização, erro). Exige 578.01.' */
+	agenda.googleSituacao(req, res);
+});
+
+router.post('/google/conectar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Agenda']
+	   #swagger.description = 'Começa a ligação com o Google Agenda: devolve a url para o usuário autorizar no Google (retorno: endereço da tela para voltar). 409 sem a integração ativada; 503 sem a configuração no .env. Exige 578.01.' */
+	agenda.googleConectar(req, res);
+});
+
+router.post('/google/sincronizar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Agenda']
+	   #swagger.description = 'Sincroniza agora a agenda do usuário com o Google (de 30 dias atrás a 180 dias à frente): inclui, altera e exclui no Google os eventos criados pelo SAX. Exige 578.01.' */
+	agenda.googleSincronizar(req, res);
+});
+
+router.delete('/google', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Agenda']
+	   #swagger.description = 'Desconecta o Google Agenda do usuário: revoga a autorização e apaga os acessos; com apagar=S apaga também do Google os eventos criados pelo SAX. Exige 578.01.' */
+	agenda.googleDesconectar(req, res);
+});
+
 router.get('/link', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Agenda']
 	   #swagger.description = 'Link de agendamento do próprio usuário: configuração (tipos de reunião, horários livres, antecedência, dias à frente, intervalo, limite por dia), código do link e pedidos pendentes. Sem link, a configuração sugerida (existe: false). Exige 578.01 e 578.06.' */

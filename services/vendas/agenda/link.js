@@ -183,17 +183,31 @@ async function porDia(linkId, inicio, fim, tr = null) {
 	return Object.fromEntries(r.map((x) => [x.d, Number(x.n)]));
 }
 
-/** Parâmetros do cálculo de horários livres para o link, o tipo e o período (com a ocupação lida do banco). */
-async function parametrosDisponibilidade(l, tipo, primeiroDia, dias, tr = null) {
+/** Horários ocupados no Google Agenda do colaborador (sem o Google conectado ou com falha: nenhum). */
+async function ocupadosGoogle(colaborador, de, ate) {
+	const { mapa } = await require('./google/servico').ocupacoes([colaborador], de, ate);
+	return (mapa.get(Number(colaborador)) || []).map((o) => ({ inicio: o.inicio, fim: o.fim }));
+}
+
+/** Período lido para o cálculo (com a margem do intervalo e do dia anterior/seguinte). */
+function periodoDisponibilidade(l, primeiroDia, dias) {
 	const ini = R.minutosDaData(primeiroDia);
 	const margem = Math.max(l.intervalo, 0) + 24 * 60;
-	const de = R.deMinutos(ini - margem).completo;
-	const ate = R.deMinutos(ini + dias * 1440 + margem).completo;
+	return { de: R.deMinutos(ini - margem).completo, ate: R.deMinutos(ini + dias * 1440 + margem).completo };
+}
+
+/**
+ * Parâmetros do cálculo de horários livres para o link, o tipo e o período (com a ocupação lida do banco e a do
+ * Google Agenda). externos: ocupações do Google já lidas (dentro de transação o Google não é chamado).
+ */
+async function parametrosDisponibilidade(l, tipo, primeiroDia, dias, tr = null, externos = null) {
+	const { de, ate } = periodoDisponibilidade(l, primeiroDia, dias);
+	const google = externos || (tr ? [] : await ocupadosGoogle(l.colaborador, de, ate));
 	return {
 		link: { antecedencia: l.antecedencia, janela: l.janela, intervalo: l.intervalo, limiteDia: l.limiteDia },
 		horarios: l.horarios.map((h) => ({ dia: h.dia, inicio: R.minutosDaHora(h.inicio), fim: R.minutosDaHora(h.fim) })),
 		duracao: tipo.duracao,
-		ocupados: await ocupados(l.colaborador, de, ate, tr),
+		ocupados: [...(await ocupados(l.colaborador, de, ate, tr)), ...google],
 		porDia: await porDia(l.id, de, ate, tr),
 		agora: R.agoraBrasilia(),
 	};
@@ -301,10 +315,13 @@ async function solicitar(l, body, meta = {}) {
 	const tipo = tipoDoLink(l, p.tipo);
 	const fim = p.inicio + tipo.duracao;
 	const pagina = /^https?:\/\/[^\s"'<>]{1,990}$/i.test(String(meta.pagina || '')) ? String(meta.pagina) : '';
+	const dia = R.deMinutos(p.inicio).data;
+	// o Google é lido antes da transação (não segura a trava do link esperando a rede)
+	const per = periodoDisponibilidade(l, dia, 1);
+	const google = await ocupadosGoogle(l.colaborador, per.de, per.ate);
 	return b.emTransacao(null, async (tr) => {
 		await b.consultar(`SELECT ID FROM ${b.PRI()}.agenda_link WHERE ID = :id FOR UPDATE`, { id: l.id }, tr);
-		const dia = R.deMinutos(p.inicio).data;
-		const par = await parametrosDisponibilidade(l, tipo, dia, 1, tr);
+		const par = await parametrosDisponibilidade(l, tipo, dia, 1, tr, google);
 		if (!R.horarioDisponivel(p.inicio, par)) {
 			throw new ErroBaixa(409, 'Esse horário não está mais disponível. Escolha outro horário.');
 		}
@@ -443,7 +460,18 @@ const linkCancelar = (s) => (s.pagina && ['P', 'A'].includes(s.situacao) ? `${s.
  * já tinha recebido o convite (pedido aceito), então o cancelamento leva o .ics que tira o evento da agenda dela.
 
  */
-async function enviarEmail(evento, s, { conviteCancelado = false } = {}) {
+/**
+ * Reunião aceita: envia o compromisso ao Google Agenda do colaborador na hora (sem esperar a rotina) e, quando o local
+ * do tipo pede videochamada (vazio ou "online", "meet"...), cria o Google Meet. Devolve o link do Meet ('' sem ele).
+ */
+async function reuniaoNoGoogle(s) {
+	if (!s || !s.agenda) return '';
+	const G = require('./google');
+	const r = await G.servico.sincronizarColaboradores([s.colaborador], { meet: G.regras.pedeMeet(s.local) ? s.agenda : 0 });
+	return (r[s.colaborador] && r[s.colaborador].meet) || '';
+}
+
+async function enviarEmail(evento, s, { conviteCancelado = false, meet = '' } = {}) {
 	let resultado;
 	try {
 		const e = await empresa();
@@ -454,14 +482,14 @@ async function enviarEmail(evento, s, { conviteCancelado = false } = {}) {
 		if (smtp.erro) {
 			resultado = { ok: false, erro: smtp.erro };
 		} else {
-			const m = R.email(evento, { s, colaborador, empresa: e.nome || smtp.empresa, linkCancelar: linkCancelar(s) });
+			const m = R.email(evento, { s, colaborador, empresa: e.nome || smtp.empresa, linkCancelar: linkCancelar(s), meet });
 			const anexos = [];
 			if (evento === 'confirmado' || (evento === 'cancelado' && conviteCancelado)) {
 				anexos.push({
 					filename: 'convite.ics', contentType: `text/calendar; charset=utf-8; method=${evento === 'confirmado' ? 'REQUEST' : 'CANCEL'}`,
 					content: R.convite({
 						uid: `agenda-solicitacao-${s.id}@saxweb`, inicio: s.inicio, fim: s.fim, titulo: `${s.tipo_titulo || 'Reunião'} - ${colaborador}`,
-						descricao: s.assunto || '', local: s.local, organizador: { nome: colaborador, email: emailColaborador || smtp.de.address },
+						descricao: [s.assunto || '', meet ? `Videochamada: ${meet}` : ''].filter(Boolean).join('\n'), local: meet || s.local, organizador: { nome: colaborador, email: emailColaborador || smtp.de.address },
 						convidado: { nome: s.nome, email: s.email }, metodo: evento === 'confirmado' ? 'REQUEST' : 'CANCEL', sequencia: evento === 'confirmado' ? 0 : 1,
 					}),
 				});
@@ -500,5 +528,5 @@ async function notificar(evento, s) {
 module.exports = {
 	TOKEN_FORMATO, disponivel, configuracao, gravar, novoCodigo, paraTela, paraHistorico, ROTULOS_LINK, ocupados, localizarPublico, abrirPublico,
 	horariosPublicos, solicitar, solicitacaoParaCancelar, resumoPublico, cancelarPublico, listarSolicitacoes, aceitar, recusar,
-	pedidoDoCompromisso, cancelarPeloColaborador, enviarEmail, notificar, linkCancelar,
+	pedidoDoCompromisso, cancelarPeloColaborador, enviarEmail, notificar, linkCancelar, reuniaoNoGoogle,
 };

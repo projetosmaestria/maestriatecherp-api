@@ -241,6 +241,8 @@ module.exports = function (app) {
     app.use('/projeto_portal_publico', require('./routes/geral/projeto_portal_publico'));
     // Página do link de agendamento da Agenda (sem login; só o front, com x-chave-front)
     app.use('/agenda_publico', require('./routes/vendas/agenda_publico'));
+    // Retorno do OAuth do Google Agenda (público: conferido pelo state assinado; controllers/vendas/agenda_google.js)
+    app.use('/google_agenda', require('./routes/vendas/google_agenda'));
     app.use('/produto', require('./routes/compra/produto'));
     app.use('/padronizado', require('./routes/compra/padronizado'));
     app.use('/padronizado_cadastro', require('./routes/vendas/padronizado_cadastro'));

@@ -115,7 +115,9 @@ module.exports.solicitar = rota('solicitar', async (req, res, l) => {
 	});
 	const confirmado = s.situacao === 'A';
 	await servico.notificar(confirmado ? 'confirmado' : 'novo', s);
-	const envio = await servico.enviarEmail(confirmado ? 'confirmado' : 'recebido', s);
+	// confirmado sozinho: vai para o Google Agenda do colaborador na hora (com o Meet, se o local pedir) e o link vai no e-mail
+	const meet = confirmado ? await servico.reuniaoNoGoogle(s) : '';
+	const envio = await servico.enviarEmail(confirmado ? 'confirmado' : 'recebido', s, { meet });
 	res.status(201).json({
 		situacao: s.situacao, inicio: s.inicio, fim: s.fim, email_enviado: envio.ok,
 		message: confirmado ? 'Reunião confirmada.' : 'Pedido enviado. Você recebe a confirmação por e-mail.',
@@ -142,5 +144,6 @@ module.exports.cancelar = rota('cancelar', async (req, res, l) => {
 	});
 	await servico.notificar('cancelado', r.depois);
 	await servico.enviarEmail('cancelado', r.depois, { conviteCancelado: r.antes.situacao === 'A' });
+	if (r.antes.situacao === 'A') require('../../services/vendas/agenda/google/servico').sincronizarDepois([r.antes.colaborador]);
 	res.json({ ...servico.resumoPublico(r.depois), message: 'Reunião cancelada.' });
 });

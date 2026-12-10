@@ -316,11 +316,12 @@ const html = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', 
  * E-mail a quem pediu a reunião. evento: recebido (pendente), confirmado, recusado ou cancelado (pelo colaborador ou
  * pela própria pessoa). Devolve { assunto, html }.
  */
-function email(evento, { s, colaborador, empresa, linkCancelar = '' }) {
+function email(evento, { s, colaborador, empresa, linkCancelar = '', meet = '' }) {
 	const quando = periodoPorExtenso(s.inicio, s.fim);
 	const com = [colaborador, empresa].filter(Boolean).join(' - ');
 	const cabecalho = `<p>Olá, ${html(s.nome)}.</p>`;
-	const detalhes = `<p><b>${html(s.tipo_titulo || 'Reunião')}</b> com ${html(com)}<br>${html(quando)}${s.local ? `<br>Local: ${html(s.local)}` : ''}</p>`;
+	const detalhes = `<p><b>${html(s.tipo_titulo || 'Reunião')}</b> com ${html(com)}<br>${html(quando)}${s.local ? `<br>Local: ${html(s.local)}` : ''}`
+		+ `${meet ? `<br>Videochamada: <a href="${html(meet)}">${html(meet)}</a>` : ''}</p>`;
 	const cancelar = linkCancelar ? `<p>Se não puder comparecer, <a href="${html(linkCancelar)}">cancele por este link</a>.</p>` : '';
 	const rodape = '<p style="color:#6b7280;font-size:12px">Mensagem automática enviada pelo SAX Web. Não é preciso responder.</p>';
 	const modelos = {
