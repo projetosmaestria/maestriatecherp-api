@@ -48,6 +48,9 @@ async function gerar(ctx) {
   for (const tabela of ['contabil_lote', 'contabil_lote_mvto']) await u.sql(`ALTER TABLE ${T('principal', tabela)} AUTO_INCREMENT = 1`);
   const [{ maior }] = await u.sql(`SELECT COALESCE(MAX(ID_LOTE), 0) maior FROM ${T('principal', 'contabil_lote')}`);
   await u.sql(`DELETE FROM ${T('xlog', 'log_alteracao')} WHERE TABELA = 'contabil_lote' AND CAST(REGISTRO_ID AS UNSIGNED) > ?`, [Number(maior)]).catch(() => {});
+  // O mesmo para os lançamentos (histórico da tela Lançamentos contábeis)
+  const [{ maiorMvto }] = await u.sql(`SELECT COALESCE(MAX(ID_MVTO), 0) maiorMvto FROM ${T('principal', 'contabil_lote_mvto')}`);
+  await u.sql(`DELETE FROM ${T('xlog', 'log_alteracao')} WHERE TABELA = 'contabil_lote_mvto' AND CAST(REGISTRO_ID AS UNSIGNED) > ?`, [Number(maiorMvto)]).catch(() => {});
 
   // Contas do plano contábil demo no plano financeiro, com o mesmo código (como nos clientes que usam o contábil)
   const existentes = new Set((await u.sql(`SELECT CODIGO FROM ${T('principal', 'plano_financeiro')} WHERE CODIGO BETWEEN 9101 AND 9110`)).map((c) => Number(c.CODIGO)));
@@ -146,11 +149,19 @@ async function gerar(ctx) {
       { conta_debito: banco, conta_credito: aReceber, valor: 9850, historico_codigo: 9201, complemento: 'Aluguéis recebidos até o dia 10' },
     ],
   });
-  await incluir({
+  const tarifas = await incluir({
     filial: 1, competencia: compAtual.codigo, data_lancamento: data(ano, mesAtual, 3),
     historico: `Tarifas bancárias de ${mm(mesAtual)}/${ano}`,
     lancamentos: [{ conta_debito: tarifa.CODIGO, conta_credito: banco, valor: 87.4, complemento: 'Pacote de serviços e tarifas de Pix' }],
   });
+  // Tarifa conferida com o extrato e corrigida pela tela Lançamentos contábeis: alteração no histórico do lançamento e do lote
+  const tarifaLanc = tarifas && Array.isArray(tarifas.lancamentos) ? tarifas.lancamentos[0] : null;
+  if (tarifaLanc) {
+    await u.api('PUT', `/contabil_lancamento/${tarifaLanc.id}`, {
+      conta_debito: tarifaLanc.conta_debito.codigo, conta_credito: tarifaLanc.conta_credito.codigo, valor: 92.15,
+      historico_codigo: tarifaLanc.historico_codigo, complemento: `Pacote de serviços e tarifas de Pix de ${mm(mesAtual)}/${ano}`,
+    }, { tolerar: true });
+  }
   if (compEmpresa2 && compEmpresa2.status === 'A') {
     await incluir({
       filial: 2, competencia: compEmpresa2.codigo, data_lancamento: data(ano, 3, 31),

@@ -791,7 +791,10 @@ async function conferencia(req, q, { permitido }) {
 }
 
 module.exports = {
-	MAX_LANCAMENTOS, MAX_CONFERENCIA, TIPOS_LANCAMENTO, ErroLote, lerDados, lerValor, lerData, validar, condicaoTexto, condicaoListagem,
-	ordenacao, ler, lerSimples, lerOuFalhar, lancamentos, lancamentosDosLotes, listar, competencias, competenciaEncerrada, incluir,
-	alterar, excluir, barrarEncerrado, descrever, lancamentosParaLog, mesAno, codigoReal, opcoes, conferencia, nomesDasContas,
+	MAX_LANCAMENTOS, MAX_CONFERENCIA, TIPOS_LANCAMENTO, VALOR_MAXIMO, MAX_COMPLEMENTO, ErroLote, lerDados, lerValor, lerData, validar,
+	condicaoTexto, condicaoListagem, ordenacao, ler, lerSimples, lerOuFalhar, lancamentos, lancamentosDosLotes, listar, competencias,
+	competenciaEncerrada, incluir, alterar, excluir, barrarEncerrado, descrever, lancamentosParaLog, mesAno, codigoReal, opcoes, conferencia,
+	nomesDasContas,
+	// Usados também pela consulta por lançamento (services/contabil/lancamento.js)
+	contaSql, nomeSql, juntarConta, completarTitulos, contasDoPlano, complementos, documentoDoTitulo,
 };
