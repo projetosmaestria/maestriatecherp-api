@@ -1,0 +1,9 @@
+{
+  "titulo": "Contagem do balanço pelo aplicativo",
+  "descricao": "A contagem e a recontagem dos balanços abertos agora também podem ser lançadas pelo aplicativo SAX no celular. Escolha o balanço, leia o código de barras do produto com a câmera (ou digite o código ou a descrição) e informe a quantidade, somando ou substituindo, com a unidade e, no produto com lote ou série, o contado de cada lote. Ligue \"Cada leitura da câmera soma 1\" para contar peça por peça. Produto que não está no balanço pode ser incluído, e os lançamentos da sessão podem ser desfeitos. Tudo vai na hora para o balanço no SAX Web.\nOnde fica: aplicativo SAX > Compras e Estoque > Contagem do balanço.\nPermissões: Aba Venda e Faturamento > Estoque > Balanço > 088 - Balanços (Consultar) e 089 - Contagem ou 090 - Recontagem.",
+  "modulo": 2,
+  "data_inicio": "2026-12-10",
+  "data_fim": "2027-01-09",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxapp-contagem-do-balanco/",
+  "imagens": ["1.jpg", "2.jpg"]
+}
