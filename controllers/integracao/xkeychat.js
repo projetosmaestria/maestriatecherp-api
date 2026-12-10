@@ -269,7 +269,7 @@ async function consultarEnvios(req, { todas = false } = {}) {
         x.CLIENTE_ID cliente, x.FORNECEDOR_ID fornecedor, ${filtrosTela.SQL.DESTINATARIO} destinatario, x.TELEFONE telefone, x.TIPO tipo, LEFT(x.TEXTO, 300) texto,
         x.MODELO_ID modelo, x.ARQUIVO_NOME arquivo_nome, x.SITUACAO situacao, x.TENTATIVAS tentativas, ${dataHora('x.PROXIMA_TENTATIVA')} proxima_tentativa,
         x.ERRO erro, x.USUARIO_ID usuario, ${dataHora('x.DATA_CADASTRO')} data_cadastro, ${dataHora('x.DATA_ENVIO')} data_envio, ${dataHora('x.DATA_SITUACAO')} data_situacao,
-        x.LOTE lote, x.CARTA_COBRANCA_ID carta
+        x.LOTE lote, x.CARTA_COBRANCA_ID carta, ${(await filtrosTela.temFinalizacao()) ? 'x.FINALIZACAO' : 'NULL'} finalizacao
         FROM ${P()}_principal.xkeychat_envio x ${JUNCOES()} ${sql} ORDER BY ${ordem} LIMIT ${inicio}, ${limite}`, repl);
     const data = linhas.map((l) => ({
         ...l,
@@ -314,7 +314,7 @@ module.exports.envio = async function (req, res) {
             id: l.ID, empresa: l.EMPRESA_ID, origem: l.ORIGEM, origem_nome: fila.ORIGENS[l.ORIGEM] || l.ORIGEM, destinatario: l.DESTINATARIO, telefone: l.TELEFONE, tipo: l.TIPO,
             texto: l.TEXTO, modelo: l.MODELO_ID, parametros, arquivo_nome: l.ARQUIVO_NOME, situacao: l.SITUACAO, situacao_nome: fila.NOMES_SITUACAO[l.SITUACAO] || l.SITUACAO,
             tentativas: l.TENTATIVAS, erro: l.ERRO, data_cadastro: l.cadastro, data_envio: l.envio, data_situacao: l.situacao_em, registro_tabela: l.REGISTRO_TABELA, registro_id: l.REGISTRO_ID,
-            cliente: l.CLIENTE_ID, usuario: l.USUARIO_ID,
+            cliente: l.CLIENTE_ID, usuario: l.USUARIO_ID, finalizacao: l.FINALIZACAO || null,
         });
     } catch (erro) { erroInterno(res, 'envio', erro, 'Erro ao consultar o envio.'); }
 };

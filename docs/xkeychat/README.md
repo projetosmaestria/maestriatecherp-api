@@ -95,6 +95,32 @@ O serviço de cobrança do desktop roda no ServiceIntegracao da Xkey e **não fo
 - Ainda no desktop: RTSolution (negativados/protestados), cartório, regras de e-mail, `ENVIAR_MSG_CADA_DIAS`,
   `TEMPO_ENVIO` (pausa entre mensagens — a web usa o limitador) e `CHAT_ABERTO`/`OPERADOR_XKEYCHAT` (XKEYchat V1).
 
+## Finalizar o atendimento depois da cobrança (chamado 52430)
+
+Cada mensagem da cobrança abre um atendimento no XKEYchat (ou entra no que está aberto) e ninguém o concluía. A regra
+da cobrança automática tem a opção **"Finalizar o atendimento no XKEYchat após o envio"** (coluna
+`parametros_cobranca_automatica.FINALIZAR_ATENDIMENTO`, S/N, padrão N; `scripts_banco/script_xkeychat_finalizar_atendimento.sql`),
+no desktop (Parâmetros do sistema > Financeiro > Cobrança Automática, com o XKEYchat oficial) e na web (XKEYchat >
+Cobrança automática). Decisões aprovadas em 10/12/2026:
+
+- Depois da **última** mensagem do título (texto + boleto saem em duas), conclui o atendimento com
+  `PUT /chat/v1/session/{id}/complete` `{ reactivateOnNewMessage: false, stopBotInExecution: true, csatSurveyRule: "NEVER" }`:
+  sem pesquisa de satisfação; a resposta do cliente abre um atendimento novo.
+- Antes confere o atendimento (`GET /chat/v2/session/{id}`) e **não conclui**: o que já estava aberto antes do envio
+  (começou mais de 5 minutos antes da primeira mensagem, pelo relógio do XKEYchat) e aquele em que o cliente já escreveu
+  (`lastMessageIn` depois do início). Concluído antes: nada a fazer.
+- **Regra com robô (chatbot)**: a opção fica desligada (concluir interromperia o robô); a API e o desktop gravam `N`.
+- Falha ao concluir não desfaz o envio nem a marcação do título como cobrado.
+- **Desktop** (`uIntegracaoHelena.finalizarAtendimento`, chamado em `FuncoesFinanceiro.enviarBoletoWhatsAppHelena`):
+  o envio é `send-sync`, que devolve o atendimento na hora; o motivo de não concluir vai para o log (`doSaveLog`).
+  Vale para o serviço de cobrança (`uCobrancaAutomatica` e `ServiceIntegracao/CobrancaWhatsApp.pas`).
+- **SAX Web** (`xkeychat_fila.finalizarSePreciso`): o resultado fica em `xkeychat_envio.FINALIZACAO` ("Finalizado",
+  "Não finalizado: motivo", "Fica para a última mensagem do envio."), na coluna "Atendimento" e no detalhe da tela de
+  envios. Sem o atendimento na resposta do envio (assíncrono) ou com o XKEYchat indisponível/429, tenta de novo quando o
+  webhook traz a situação (ou no "Atualizar situação").
+- Simulador: um atendimento aberto por telefone; `POST /_simulador/sessao { to, minutosAtras, clienteEscreveu }` e
+  `POST /_simulador/resposta { to }` para os casos de não concluir.
+
 ## Como migrar uma base
 
 1. Aplicar `scripts_banco/script_xkeychat.sql` (ou a versão do desktop pela `versao_script_sax`).

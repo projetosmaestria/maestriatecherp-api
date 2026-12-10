@@ -261,7 +261,7 @@ async function enviarMensagem(conf, payload) {
     if (corpo.botId && !corpo.botKey) corpo.botKey = corpo.botId;
     const dados = await chamar(conf, 'POST', '/chat/v1/message/send', { corpo });
     return {
-        id: dados.id || null, sessionId: dados.sessionId || null, status: dados.status || null,
+        id: dados.id || null, sessionId: dados.sessionId || null, status: dados.status || null, criadaEm: dados.createdAt || null,
         falha: dados.failureReason || dados.failedReason || null,
     };
 }
@@ -287,6 +287,50 @@ async function obterMensagem(empresaId, id) {
 async function situacaoMensagem(conf, id) {
     const dados = await chamar(conf, 'GET', `/chat/v1/message/${encodeURIComponent(id)}/status`);
     return { status: dados.status || null, falha: dados.failureReason || dados.failedReason || null };
+}
+
+// ---------------------------------------------------------------------------------------- atendimentos
+
+const TOLERANCIA_ATENDIMENTO_MS = 5 * 60 * 1000;
+const dataMs = (v) => { const ms = Date.parse(texto(v)); return Number.isFinite(ms) ? ms : 0; };
+
+/** GET /chat/v1/message/{id} com a conta já resolvida: { sessaoId, criadaEm }. */
+async function dadosDaMensagem(conf, id) {
+    const dados = await chamar(conf, 'GET', `/chat/v1/message/${encodeURIComponent(id)}`);
+    return { sessaoId: texto(dados.sessionId) || null, criadaEm: dados.createdAt || null };
+}
+
+/** GET /chat/v2/session/{id} — atendimento (conversa) como está no XKEYchat. */
+const sessao = (conf, id) => chamar(conf, 'GET', `/chat/v2/session/${encodeURIComponent(id)}`);
+
+/**
+ * Motivo para NÃO concluir o atendimento (ou '' para concluir). Regras aprovadas em 10/12/2026 (chamado 52430):
+ * só o atendimento aberto pelo próprio envio (começou no máximo 5 minutos antes da primeira mensagem) e em que o
+ * cliente ainda não escreveu (sem mensagem recebida depois do início). Já concluído: nada a fazer.
+ */
+function motivoParaManter(s, primeiraMensagemEm) {
+    if (texto(s.status).toUpperCase() === 'COMPLETED') return 'concluido';
+    const inicio = dataMs(s.startAt) || dataMs(s.createdAt);
+    const primeira = dataMs(primeiraMensagemEm);
+    if (inicio && primeira && inicio < primeira - TOLERANCIA_ATENDIMENTO_MS) return 'o atendimento já estava aberto antes do envio';
+    const doCliente = dataMs(s.lastMessageIn);
+    if (doCliente && (!inicio || doCliente >= inicio)) return 'o cliente já escreveu no atendimento';
+    return '';
+}
+
+/**
+ * Conclui o atendimento aberto pela cobrança (PUT /chat/v1/session/{id}/complete), sem pesquisa de satisfação; a
+ * resposta do cliente abre um atendimento novo. Devolve { finalizado, motivo }. Erros de chamada sobem (ErroXkeychat).
+ */
+async function finalizarAtendimento(conf, sessaoId, { primeiraMensagemEm = null } = {}) {
+    const s = await sessao(conf, sessaoId);
+    const motivo = motivoParaManter(s || {}, primeiraMensagemEm);
+    if (motivo === 'concluido') return { finalizado: true, motivo: 'já estava concluído' };
+    if (motivo) return { finalizado: false, motivo };
+    await chamar(conf, 'PUT', `/chat/v1/session/${encodeURIComponent(sessaoId)}/complete`, {
+        corpo: { reactivateOnNewMessage: false, stopBotInExecution: true, csatSurveyRule: 'NEVER' },
+    });
+    return { finalizado: true, motivo: '' };
 }
 
 // ------------------------------------------------------------------------------------------- arquivos
@@ -393,7 +437,7 @@ const _zerarLimitador = () => contas.clear();
 
 module.exports = {
     URL_PADRAO, ErroXkeychat, chamadaPermitida, telefone, configuracao, situacao, ativo, confAtiva, chaveConta,
-    enviarMensagem, enviarTexto, obterMensagem, situacaoMensagem, enviarArquivo,
+    enviarMensagem, enviarTexto, obterMensagem, situacaoMensagem, enviarArquivo, dadosDaMensagem, sessao, finalizarAtendimento, motivoParaManter,
     contatoPorTelefone, criarContato, atualizarContato, canais, templates, parametrosDoTexto, equipes, atendentes, chatbots, carteiras, testarConexao,
     _interno: { espera, aguardarVez, pararConta, retryAfter, lista, LIMITES, _zerarLimitador, chamar },
 };
