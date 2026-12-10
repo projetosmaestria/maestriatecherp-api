@@ -12,10 +12,15 @@ const eventos = require('./eventos');
  * Webhook: guarda o aviso, marca o boleto como "pagamento avisado" e antecipa a conferência daquele convênio.
  * Banco sem movimentações nem webhook (Cresol): a API lista os títulos liquidados e baixados no período
  * (api.listarMovimentos), de uma vez só desde CONFERIDO_ATE (no máximo 31 dias por conferência).
+ * Primeira conferência (sem CONFERIDO_ATE nem "registrar a partir de"): olha PRIMEIRA_CONFERENCIA_DIAS para trás, para
+ * pegar boletos do desktop pagos antes de ligar o convênio. "Conferir a partir de" (tela): a data informada substitui
+ * CONFERIDO_ATE nessa conferência (até MAX_DIAS_ATRAS), para buscar de novo um período que ficou para trás.
  */
 
 const TIPOS_MOVIMENTO = [5, 6];
 const MAX_JANELAS = 15;
+const MAX_DIAS_ATRAS = 31;
+const PRIMEIRA_CONFERENCIA_DIAS = 30;
 const ESPERA_MS = Number(process.env.COBRANCA_MOVIMENTO_ESPERA_MS) || 3000;
 const TENTATIVAS_ARQUIVO = Number(process.env.COBRANCA_MOVIMENTO_TENTATIVAS) || 20;
 
@@ -46,11 +51,26 @@ async function lerMovimento(api, tipo, ini, fim) {
 	return null; // ainda não ficou pronto: a próxima conferência tenta de novo
 }
 
+/** Data "conferir a partir de" da tela: '' sem data; erro 422 se inválida, futura ou além de MAX_DIAS_ATRAS. */
+function validarDesde(valor, ate = hoje()) {
+	const t = texto(valor);
+	if (!t) return '';
+	if (!/^\d{4}-\d{2}-\d{2}$/.test(t) || Number.isNaN(new Date(`${t}T12:00:00Z`).getTime())) throw new ErroCobranca(422, 'Informe uma data válida para conferir a partir dela.');
+	if (t > ate) throw new ErroCobranca(422, 'A data para conferir não pode ser futura.');
+	if (t < somarDias(ate, -MAX_DIAS_ATRAS)) throw new ErroCobranca(422, `O banco só é conferido até ${MAX_DIAS_ATRAS} dias para trás por vez: informe uma data a partir de ${somarDias(ate, -MAX_DIAS_ATRAS).split('-').reverse().join('/')}.`);
+	return t;
+}
+
+/** Início da conferência: a data pedida, a última conferida, a de início do registro ou PRIMEIRA_CONFERENCIA_DIAS atrás. */
+function inicioConferencia(conv, ate, desde = '') {
+	return desde || conv.conferido_ate || conv.registrar_a_partir_de || somarDias(ate, -PRIMEIRA_CONFERENCIA_DIAS);
+}
+
 /** Conferência de um convênio. Devolve { eventos, baixados, ignorados, erros, completo }. */
-async function conferir(conv) {
+async function conferir(conv, { desde: pedido = '' } = {}) {
 	const { perfil, api } = await convenios.cliente(conv);
 	const ate = hoje();
-	const desde = conv.conferido_ate || conv.registrar_a_partir_de || somarDias(ate, -2);
+	const desde = inicioConferencia(conv, ate, validarDesde(pedido, ate));
 	const r = { eventos: 0, baixados: 0, ignorados: 0, erros: 0, completo: true, desde, ate };
 	let lidoAte = null;
 	if (api.listarMovimentos) {
@@ -176,4 +196,4 @@ async function receberWebhook(conv, corpo) {
 	return achado;
 }
 
-module.exports = { conferir, testar, ativarWebhook, receberWebhook, janelas };
+module.exports = { conferir, testar, ativarWebhook, receberWebhook, janelas, validarDesde, inicioConferencia, MAX_DIAS_ATRAS, PRIMEIRA_CONFERENCIA_DIAS };

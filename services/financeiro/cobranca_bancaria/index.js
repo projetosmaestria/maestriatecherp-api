@@ -43,7 +43,15 @@ async function avisarCertificado(c, hoje = new Date()) {
 }
 
 /** Rotina de uma empresa: varredura + fila de cada convênio ativo; com conferir = true, também as movimentações. */
-async function rotina({ conferir = false } = {}) {
+/**
+ * Varredura + fila de todos os convênios ativos; com conferir, também a conferência. desde ("conferir a partir de", só
+ * com tipo): a conferência daquele tipo de recebimento recomeça na data informada; os demais seguem de onde pararam.
+ */
+async function rotina({ conferir = false, desde = '', tipo = 0 } = {}) {
+	if (desde) {
+		if (!n(tipo)) throw new ErroCobranca(422, 'Informe o tipo de recebimento para conferir a partir de uma data.');
+		conferencia.validarDesde(desde);
+	}
 	const lista = await convenios.ativos();
 	const r = { convenios: lista.length, novos: 0, alterar: 0, baixar: 0, fila: null, conferencias: [] };
 	for (const c of lista) {
@@ -59,7 +67,8 @@ async function rotina({ conferir = false } = {}) {
 		for (const c of lista) {
 			await avisarCertificado(c).catch(() => false);
 			try {
-				r.conferencias.push({ tipo: c.tipo, ...(await conferencia.conferir(c)) });
+				const doTipo = desde && n(c.tipo) === n(tipo);
+				r.conferencias.push({ tipo: c.tipo, ...(await conferencia.conferir(c, { desde: doTipo ? desde : '' })) });
 			} catch (e) {
 				await convenios.anotar(c.id, { ULTIMA_MENSAGEM: `Conferência não feita: ${e.message}`.slice(0, 500) }).catch(() => {});
 				r.conferencias.push({ tipo: c.tipo, erro: e.message });

@@ -130,7 +130,8 @@ module.exports.resumo = async (req, res) => {
 module.exports.rotina = async (req, res) => {
 	try {
 		if (!await exigir(req, res, PERM.configurar)) return;
-		res.json(await servico.rotina({ conferir: req.body && (req.body.conferir === true || req.body.conferir === 'S') }));
+		const corpo = req.body || {};
+		res.json(await servico.rotina({ conferir: corpo.conferir === true || corpo.conferir === 'S', desde: corpo.desde || '', tipo: Number(corpo.tipo) || 0 }));
 	} catch (e) { responderErro(res, e, 'processar a cobrança registrada'); }
 };
 

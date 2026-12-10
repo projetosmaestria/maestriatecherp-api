@@ -39,6 +39,8 @@ Etapa 2 (30/11/2026): remessa e retorno CNAB 240 do Sicoob e da Caixa (SIGCB) pe
 
 **Baixa manual de boleto do SAX Web** (Baixa de recebimentos na web ou no desktop): liberada; a varredura manda baixar no banco. Os boletos registrados pelo desktop continuam com o bloqueio de antes.
 
+**Período conferido (correção de 10/12/2026, caso da estefani):** cada conferência começa em `CONFERIDO_ATE` (que só avança). A primeira, sem `CONFERIDO_ATE` nem "registrar a partir de", olha **30 dias** para trás (antes eram 2, e um boleto do desktop pago antes disso nunca era baixado). Na tela do tipo de recebimento, "Conferir agora" pergunta a data de início (padrão: a última conferida; até 31 dias para trás), enviada em `POST /cobranca_bancaria/rotina` como `{ conferir: true, tipo, desde }`: busca de novo aquele período sem fazer `CONFERIDO_ATE` voltar. Ocorrência repetida não baixa de novo (chave única), e liquidação de título já baixado com o mesmo valor (ex.: pela consulta do desktop) fica como ignorada, sem o aviso de "pagamento em dobro". Testes: `npx jest test/financeiro/cobranca_conferir_desde`.
+
 ## Etapa 2: remessa e retorno CNAB 240 (decisões aprovadas em 30/11/2026)
 
 1. **Canal por convênio**: API (Sicoob) ou CNAB 240 (Sicoob e Caixa). No CNAB o SAX Web gera o nosso número e não há Pix.
