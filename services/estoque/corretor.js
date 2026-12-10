@@ -34,12 +34,14 @@ const { ErroEstoque } = require('./erro');
  * Aqui só se gravam os produtos com diferença e nada fora do setor e dos filtros é tocado.
  */
 
-const LIMITE = 5000;           // produtos com diferença por correção
+const LIMITE_NA_HORA = 5000;   // até aqui a correção é feita na hora; acima, em segundo plano (sino)
+const LIMITE = 50000;          // produtos com diferença por correção (uma transação só)
 const TOLERANCIA = 0.000001;   // diferenças menores que isso são zero (o desktop comparava com 6 casas)
 
 const PRI = () => bancoEmpresa.banco('principal');
 const PUB = () => bancoEmpresa.banco('publico');
 const numero = (v) => Number(v) || 0;
+const milhar = (v) => Number(v).toLocaleString('pt-BR');
 const n7 = (v) => Math.round(numero(v) * 1e7) / 1e7;
 const zero = (v) => Math.abs(numero(v)) < TOLERANCIA;
 const consultar = (sql, replacements = {}, transaction) => principal.query(sql, { type: QueryTypes.SELECT, replacements, transaction });
@@ -188,17 +190,27 @@ const hoje = () => {
  * Erro em (2): nada é gravado e o corretor fica com SITUACAO 'R' (erro) e a mensagem na observação.
  */
 async function efetuar(dados) {
+	const prep = await preparar(dados);
+	const aberto = await abrir(prep);
+	if (aberto.concluido) return aberto;
+	return processar(prep, aberto.codigo);
+}
+
+/**
+ * Apura de novo fora da transação (para saber o que travar e recusar cedo) e confere com a prévia. Recusa acima de
+ * LIMITE produtos com diferença; até LIMITE_NA_HORA a correção é feita na hora, acima disso a rota a manda para
+ * segundo plano (abrir + processar depois da resposta).
+ */
+async function preparar(dados) {
 	const { req, setor } = dados;
 	const usuario = numero(req.userId);
 	const filtros = dados.tipo === 'B'
 		? { grupo: dados.balanco.grupo, subgrupo: dados.balanco.subgrupo, marca: dados.balanco.marca, produtos: [] }
 		: { grupo: numero(dados.grupo), subgrupo: numero(dados.subgrupo), marca: numero(dados.marca), produtos: (dados.produtos || []).map(numero).filter(Boolean) };
-
-	// Prévia de novo, fora da transação, para saber o que travar e recusar cedo
 	const params = { ...dados, setor: setor.codigo };
 	const antes = await apurar(params);
 	const comDif = antes.linhas.filter((r) => r.com_diferenca);
-	if (comDif.length > LIMITE) throw new ErroEstoque(422, `Há ${comDif.length} produtos com diferença; uma correção aceita até ${LIMITE}. Restrinja pelo grupo, subgrupo, marca ou produtos.`);
+	if (comDif.length > LIMITE) throw new ErroEstoque(422, `Há ${milhar(comDif.length)} produtos com diferença; uma correção aceita até ${milhar(LIMITE)}. Restrinja pelo grupo, subgrupo, marca ou produtos.`);
 	if (dados.conferencia && dados.conferencia !== conferencia(antes.linhas)) {
 		throw new ErroEstoque(409, 'O estoque do setor mudou desde a verificação das diferenças. Verifique de novo antes de corrigir.');
 	}
@@ -208,9 +220,15 @@ async function efetuar(dados) {
 		FILTRO_SUBGRUPO: filtros.subgrupo, FILTRO_MARCA: filtros.marca, FILTRO_SETOR: setor.codigo, FILTRO_BALANCO: dados.tipo === 'B' ? dados.balanco.codigo : 0,
 		RESPONSAVEL: usuario, OBSERVACAO: String(dados.observacao || '').trim().slice(0, 255),
 	};
-	const colunas = Object.keys(registro);
+	return { dados, setor, filtros, params, antes, comDif, registro, agora, segundoPlano: comDif.length > LIMITE_NA_HORA };
+}
 
-	// Sem diferença: corretor "Z" já encerrado (desktop SalvarCorretorEstoque(0, 'Z', 'A', True))
+/**
+ * Sem diferença: grava o corretor "Z" já encerrado (desktop SalvarCorretorEstoque(0, 'Z', 'A', True)) e devolve
+ * concluido. Com diferença: grava o corretor ABERTO (um por vez em toda a empresa, como o desktop) e devolve o código.
+ */
+async function abrir(prep) {
+	const { dados, setor, filtros, antes, comDif, registro, agora } = prep;
 	if (!comDif.length) {
 		const codigo = await principal.transaction(async (transaction) => {
 			const z = { ...registro, TIPO_CORRECAO: 'Z', SITUACAO: 'E', DATA_ENCER: agora.dia, HORA_ENCER: agora.hora, OBSERVACAO: registro.OBSERVACAO || 'Sem diferenças' };
@@ -219,10 +237,8 @@ async function efetuar(dados) {
 			await gravarProdutosFiltro(id, filtros.produtos, transaction);
 			return id;
 		});
-		return { codigo, tipo: 'Z', linhas: [], resumo: antes.resumo };
+		return { concluido: true, codigo, tipo: 'Z', linhas: [], resumo: antes.resumo };
 	}
-
-	// (1) Corretor aberto, gravado antes (um por vez em toda a empresa, como o desktop)
 	const codigo = await principal.transaction(async (transaction) => {
 		const [aberto] = await consultar(`SELECT CODIGO FROM ${PRI()}.corretor_estoque WHERE SITUACAO = 'A' LIMIT 1 FOR UPDATE`, {}, transaction);
 		if (aberto) throw new ErroEstoque(409, `O corretor de estoque nº ${aberto.CODIGO} está aberto (em processamento). Aguarde ele terminar.`);
@@ -233,7 +249,13 @@ async function efetuar(dados) {
 		const [id] = await principal.query(`INSERT INTO ${PRI()}.corretor_estoque (${c.join(', ')}) VALUES (${c.map((x) => `:${x}`).join(', ')})`, { replacements: r, type: QueryTypes.INSERT, transaction });
 		return id;
 	});
+	return { concluido: false, codigo };
+}
 
+/** Corrige o corretor aberto por abrir(); com erro, nada fica gravado e o corretor passa a 'R' com o motivo. */
+async function processar(prep, codigo) {
+	const { dados, setor, filtros, params, comDif, agora } = prep;
+	const { req } = dados;
 	try {
 		const resultado = await principal.transaction(async (transaction) => {
 			const opcoes = { transaction, req, documento: { tipo: 'CORRETOR', chave: codigo }, observacao: `corretor de estoque nº ${codigo}` };
@@ -295,4 +317,4 @@ async function gravarProdutosFiltro(codigo, produtos, transaction) {
 		{ replacements: lista.flatMap((p) => [codigo, p]), transaction });
 }
 
-module.exports = { apurar, efetuar, conferencia, ultimoBalanco, balancoAberto, diaAnterior, TIPOS, LIMITE };
+module.exports = { apurar, efetuar, preparar, abrir, processar, conferencia, ultimoBalanco, balancoAberto, diaAnterior, TIPOS, LIMITE, LIMITE_NA_HORA };

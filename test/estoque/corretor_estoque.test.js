@@ -4,7 +4,9 @@
  *     encerramento do balanço;
  *   - controller: permissões 379 (403 com o caminho), tipo e setor obrigatórios (422), setor de empresa não liberada
  *     (403), tipo Balanço só para supervisor, produto fora do grupo escolhido (422), estoque que mudou desde a prévia
- *     (409 da rotina) e a auditoria da correção gravada; correção de empresa não liberada não aparece (404).
+ *     (409 da rotina) e a auditoria da correção gravada; correção de empresa não liberada não aparece (404);
+ *   - segundo plano acima de corretor.LIMITE_NA_HORA produtos: 202 com o corretor aberto, aviso no sino ao terminar
+ *     (concluído com auditoria, ou erro sem auditoria).
  * Rodar: npx jest test/estoque/corretor_estoque
  */
 process.env.MULTI_EMPRESA = 'N';
@@ -14,15 +16,17 @@ jest.mock('../../utils/helper.util', () => ({
 	verificarPermissao: jest.fn(async () => true), verificarDecodificarPk: (v) => v, ehSupervisor: (v) => v === 'S',
 }));
 jest.mock('../../utils/auditoria', () => ({ registrar: jest.fn(async () => {}) }));
+jest.mock('../../utils/notificacao', () => ({ criar: jest.fn(async () => 9), concluir: jest.fn(async () => {}) }));
 jest.mock('../../utils/filiais_usuario', () => ({ condicao: jest.fn(async () => ''), permitidas: jest.fn(async () => null) }));
 jest.mock('../../services/estoque/corretor', () => {
 	const real = jest.requireActual('../../services/estoque/corretor');
-	return { ...real, apurar: jest.fn(), efetuar: jest.fn(), balancoAberto: jest.fn(async () => null), ultimoBalanco: jest.fn(async () => null) };
+	return { ...real, apurar: jest.fn(), preparar: jest.fn(), abrir: jest.fn(), processar: jest.fn(), balancoAberto: jest.fn(async () => null), ultimoBalanco: jest.fn(async () => null) };
 });
 
 const principal = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
+const notificacao = require('../../utils/notificacao');
 const filiais = require('../../utils/filiais_usuario');
 const corretor = require('../../services/estoque/corretor');
 const { ErroEstoque } = require('../../services/estoque/erro');
@@ -99,7 +103,7 @@ describe('controller: permissões e validações', () => {
 		await controller.criar({ body: { tipo: 'E', setor: 1, conferencia: 'x' }, userId: 2 }, res);
 		expect(res.statusCode).toBe(403);
 		expect(res.corpo.message).toMatch(/379\.02 - Efetuar correção/);
-		expect(corretor.efetuar).not.toHaveBeenCalled();
+		expect(corretor.preparar).not.toHaveBeenCalled();
 	});
 
 	test('tipo e setor obrigatórios: 422 com os dois problemas', async () => {
@@ -162,7 +166,7 @@ describe('controller: prévia e correção', () => {
 	});
 
 	test('estoque que mudou desde a prévia: 409 da rotina e sem auditoria', async () => {
-		corretor.efetuar.mockRejectedValue(new ErroEstoque(409, 'O estoque do setor mudou desde a verificação das diferenças. Verifique de novo antes de corrigir.'));
+		corretor.preparar.mockRejectedValue(new ErroEstoque(409, 'O estoque do setor mudou desde a verificação das diferenças. Verifique de novo antes de corrigir.'));
 		const res = resposta();
 		await controller.criar({ body: { tipo: 'E', setor: 1, conferencia: 'antiga' } }, res);
 		expect(res.statusCode).toBe(409);
@@ -171,12 +175,15 @@ describe('controller: prévia e correção', () => {
 	});
 
 	test('correção gravada: 201, conferência repassada e auditoria registrada', async () => {
-		corretor.efetuar.mockResolvedValue({ codigo: 77, tipo: 'M', linhas: [linha({ muda_saldo: true, gera_movimento: false, controla_lote: 'S' })], movimentos: 0 });
+		corretor.preparar.mockResolvedValue({ segundoPlano: false, comDif: [linha()] });
+		corretor.abrir.mockResolvedValue({ concluido: false, codigo: 77 });
+		corretor.processar.mockResolvedValue({ linhas: [linha({ muda_saldo: true, gera_movimento: false, controla_lote: 'S' })], movimentos: 0 });
 		const req = { body: { tipo: 'M', setor: 1, produtos: [10], observacao: ' Inventário ', conferencia: 'abc' }, userId: 1 };
 		const res = resposta();
 		await controller.criar(req, res);
 		expect(res.statusCode).toBe(201);
-		expect(corretor.efetuar).toHaveBeenCalledWith(expect.objectContaining({ tipo: 'M', observacao: 'Inventário', conferencia: 'abc', produtos: [10] }));
+		expect(notificacao.criar).not.toHaveBeenCalled();
+		expect(corretor.preparar).toHaveBeenCalledWith(expect.objectContaining({ tipo: 'M', observacao: 'Inventário', conferencia: 'abc', produtos: [10] }));
 		expect(res.corpo).toMatchObject({ codigo: 77, tipo: 'M' });
 		expect(res.corpo.message).toMatch(/1 saldo\(s\) do setor ajustado/);
 		expect(res.corpo.avisos[0]).toMatch(/lote/);
@@ -184,6 +191,54 @@ describe('controller: prévia e correção', () => {
 			tabela: 'corretor_estoque', registroId: 77, acao: 'I',
 			depois: expect.objectContaining({ tipo: 'Considerar a movimentação', setor: '1 - Loja', produtos: '10', saldos: 1 }),
 		}));
+	});
+
+	test('sem diferenças: 201 com o corretor Z, sem processar', async () => {
+		corretor.preparar.mockResolvedValue({ segundoPlano: false, comDif: [] });
+		corretor.abrir.mockResolvedValue({ concluido: true, codigo: 80, tipo: 'Z', linhas: [] });
+		const res = resposta();
+		await controller.criar({ body: { tipo: 'E', setor: 1 }, userId: 1 }, res);
+		expect(res.statusCode).toBe(201);
+		expect(res.corpo.message).toMatch(/Não há diferenças: o corretor 80/);
+		expect(corretor.processar).not.toHaveBeenCalled();
+	});
+
+	test('acima do limite na hora: 202 com o corretor aberto e o sino avisa ao terminar', async () => {
+		const comDif = Array.from({ length: corretor.LIMITE_NA_HORA + 1 }, (_, i) => linha({ produto: i + 1 }));
+		corretor.preparar.mockResolvedValue({ segundoPlano: true, comDif });
+		corretor.abrir.mockResolvedValue({ concluido: false, codigo: 78 });
+		corretor.processar.mockResolvedValue({ linhas: comDif, movimentos: comDif.length });
+		const req = { body: { tipo: 'E', setor: 1, conferencia: 'abc' }, userId: 4 };
+		const res = resposta();
+		await controller.criar(req, res);
+		expect(res.statusCode).toBe(202);
+		expect(res.corpo).toMatchObject({ codigo: 78, segundo_plano: true, notificacao: 9 });
+		expect(res.corpo.message).toMatch(/5\.001 produtos com diferença: a correção nº 78 foi para segundo plano/);
+		expect(notificacao.criar).toHaveBeenCalledWith(4, expect.objectContaining({ situacao: 'P', link: 'purchase/stock_corrector/view/78', registroId: 78 }));
+		await new Promise((r) => setImmediate(r));
+		await new Promise((r) => setImmediate(r));
+		expect(corretor.processar).toHaveBeenCalledWith(expect.objectContaining({ segundoPlano: true }), 78);
+		expect(auditoria.registrar).toHaveBeenCalledWith(req, expect.objectContaining({ registroId: 78, depois: expect.objectContaining({ produtos_corrigidos: 5001 }) }));
+		expect(notificacao.concluir).toHaveBeenCalledWith(9, expect.objectContaining({ situacao: 'C', mensagem: expect.stringMatching(/Correção concluída: corretor 78, 5\.001 produto/) }));
+	});
+
+	test('segundo plano com erro: notificação de erro e sem auditoria', async () => {
+		const comDif = Array.from({ length: corretor.LIMITE_NA_HORA + 1 }, (_, i) => linha({ produto: i + 1 }));
+		corretor.preparar.mockResolvedValue({ segundoPlano: true, comDif });
+		corretor.abrir.mockResolvedValue({ concluido: false, codigo: 79 });
+		corretor.processar.mockRejectedValue(new ErroEstoque(409, 'O estoque do setor mudou desde a verificação das diferenças.'));
+		const res = resposta();
+		await controller.criar({ body: { tipo: 'E', setor: 1 }, userId: 4 }, res);
+		expect(res.statusCode).toBe(202);
+		await new Promise((r) => setImmediate(r));
+		await new Promise((r) => setImmediate(r));
+		expect(auditoria.registrar).not.toHaveBeenCalled();
+		expect(notificacao.concluir).toHaveBeenCalledWith(9, expect.objectContaining({ situacao: 'E', mensagem: expect.stringMatching(/mudou.*Nada foi gravado/) }));
+	});
+
+	test('limites: até 5.000 na hora e até 50.000 por correção', () => {
+		expect(corretor.LIMITE_NA_HORA).toBe(5000);
+		expect(corretor.LIMITE).toBe(50000);
 	});
 
 	test('correção de setor de empresa não liberada não aparece: 404', async () => {

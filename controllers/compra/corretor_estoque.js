@@ -4,6 +4,7 @@ const helper = require('../../utils/helper.util');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const filiais = require('../../utils/filiais_usuario');
 const auditoria = require('../../utils/auditoria');
+const notificacao = require('../../utils/notificacao');
 const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avancado');
 const colunasGrid = require('../../utils/colunas_grid');
 const corretor = require('../../services/estoque/corretor');
@@ -21,13 +22,16 @@ const filtros = require('./corretor_estoque_filtros');
  *   GET  /corretor_estoque/opcoes          setores ativos das empresas liberadas, marcas e subgrupos (379.01)
  *   GET  /corretor_estoque/balanco?setor=  último balanço encerrado do setor (para o tipo Balanço)
  *   POST /corretor_estoque/previa          diferenças apuradas, sem gravar (379.01): { tipo, setor, grupo, subgrupo, marca, produtos }
- *   POST /corretor_estoque                 efetua a correção (379.02): o mesmo corpo + { observacao, conferencia }
+ *   POST /corretor_estoque                 efetua a correção (379.02): o mesmo corpo + { observacao, conferencia }; até
+ *                                          corretor.LIMITE_NA_HORA produtos com diferença responde 201 já corrigido, acima
+ *                                          responde 202 com o corretor aberto e corrige em segundo plano (aviso no sino)
  *   GET  /corretor_estoque/:codigo         corretor com as diferenças, o movimento gerado e os produtos do filtro (379.01)
  *
  * Regras (decisões de 09/12/2026): setor obrigatório, ativo e de empresa liberada (Liberação de filial); tipo Balanço
  * só para supervisor (como o desktop) e pelo último balanço encerrado do setor, com os filtros dele; um corretor por
  * vez em toda a empresa; balanço aberto que alcança o setor, o grupo ou a marca recusa; a confirmação recusa (409) se o
- * estoque mudou desde a prévia; até corretor.LIMITE produtos com diferença por correção.
+ * estoque mudou desde a prévia; até corretor.LIMITE produtos com diferença por correção, em segundo plano acima de
+ * corretor.LIMITE_NA_HORA (decisão 12, aprovada em 09/12/2026).
  */
 
 // Cadastros > Colaboradores > Configurar Permissões > Venda e Faturamento > Estoque > 379 - Corretor de estoque
@@ -101,7 +105,7 @@ module.exports.opcoes = async function (req, res) {
 			consultar(`SELECT CODIGO codigo, TRIM(DESCRICAO) nome FROM ${PUB()}.cad_pmar WHERE CODIGO > 0 AND IFNULL(ATIVO, 'S') <> 'N' ORDER BY DESCRICAO`).catch(() => []),
 			consultar(`SELECT CODIGO codigo, COD_GRUPO grupo, TRIM(DESCRICAO) nome FROM ${PUB()}.subgrupos WHERE CODIGO > 0 AND IFNULL(ATIVO, 'S') <> 'N' ORDER BY DESCRICAO`).catch(() => []),
 		]);
-		res.json({ setores, marcas, subgrupos, supervisor: ehSupervisor(req), limite: corretor.LIMITE, tipos: corretor.TIPOS });
+		res.json({ setores, marcas, subgrupos, supervisor: ehSupervisor(req), limite: corretor.LIMITE, limite_na_hora: corretor.LIMITE_NA_HORA, tipos: corretor.TIPOS });
 	} catch (e) {
 		responderErro(res, e, 'consultar as opções do corretor');
 	}
@@ -177,9 +181,9 @@ module.exports.previa = async function (req, res) {
 		const r = await corretor.apurar({ ...p, setor: p.setor.codigo });
 		const linhas = r.linhas.filter((x) => x.com_diferenca);
 		res.json({
-			tipo: p.tipo, setor: p.setor, balanco: p.balanco || null, filtros: r.filtros, resumo: r.resumo, limite: corretor.LIMITE,
+			tipo: p.tipo, setor: p.setor, balanco: p.balanco || null, filtros: r.filtros, resumo: r.resumo, limite: corretor.LIMITE, limite_na_hora: corretor.LIMITE_NA_HORA,
 			conferencia: corretor.conferencia(r.linhas), bloqueio: avisoBalanco,
-			data: linhas.slice(0, corretor.LIMITE).map(linhaPublica),
+			data: linhas.slice(0, corretor.LIMITE_NA_HORA).map(linhaPublica),
 		});
 	} catch (e) {
 		responderErro(res, e, 'verificar as diferenças do estoque');
@@ -191,30 +195,75 @@ const ROTULOS = {
 	observacao: 'Observação', produtos_corrigidos: 'Produtos corrigidos', movimentos: 'Movimentos gravados', saldos: 'Saldos corrigidos',
 };
 
+/** Auditoria da correção e texto do resultado (na hora ou ao fim do segundo plano). */
+async function registrarCorrecao(req, p, observacao, r) {
+	const saldos = r.linhas.filter((x) => x.muda_saldo).length;
+	await auditoria.registrar(req, {
+		tabela: 'corretor_estoque', entidade: 'Corretor de estoque', registroId: r.codigo, acao: 'I', rotulos: ROTULOS,
+		descricao: `${corretor.TIPOS[r.tipo]} no setor ${p.setor.codigo} - ${p.setor.nome}: ${r.linhas.length} produto(s) corrigido(s)`,
+		depois: {
+			tipo: corretor.TIPOS[r.tipo], setor: `${p.setor.codigo} - ${p.setor.nome}`, grupo: p.grupo || p.balanco?.grupo || '', subgrupo: p.subgrupo || p.balanco?.subgrupo || '',
+			marca: p.marca || p.balanco?.marca || '', produtos: (p.produtos || []).join(', '), balanco: p.balanco ? p.balanco.codigo : '', observacao,
+			produtos_corrigidos: r.linhas.length, movimentos: r.movimentos || 0, saldos,
+		},
+	});
+	return {
+		message: r.tipo === 'Z'
+			? `Não há diferenças: o corretor ${r.codigo} foi registrado sem correção.`
+			: `Correção concluída: corretor ${r.codigo}, ${qtdTexto(r.linhas.length)} produto(s) corrigido(s)${r.movimentos ? `, ${qtdTexto(r.movimentos)} movimento(s) gravado(s)` : ''}${saldos ? `, ${qtdTexto(saldos)} saldo(s) do setor ajustado(s)` : ''}.`,
+		avisos: r.linhas.some((x) => x.muda_saldo && x.controla_lote === 'S')
+			? ['Produtos que controlam lote/série tiveram o saldo do setor corrigido, mas o saldo dos lotes não muda: confira em Lotes e séries.'] : [],
+	};
+}
+
+const qtdTexto = (v) => Number(v).toLocaleString('pt-BR');
+
 module.exports.criar = async function (req, res) {
 	try {
 		if (!await exigir(req, res, PERMISSAO_CORRIGIR, 'efetuar a correção do estoque')) return;
 		const b = req.body || {};
 		const p = await parametros(req, b);
 		const observacao = texto(b.observacao).slice(0, 255);
-		const r = await corretor.efetuar({ ...p, req, observacao, conferencia: texto(b.conferencia) || null });
-		const saldos = r.linhas.filter((x) => x.muda_saldo).length;
-		await auditoria.registrar(req, {
-			tabela: 'corretor_estoque', entidade: 'Corretor de estoque', registroId: r.codigo, acao: 'I', rotulos: ROTULOS,
-			descricao: `${corretor.TIPOS[r.tipo]} no setor ${p.setor.codigo} - ${p.setor.nome}: ${r.linhas.length} produto(s) corrigido(s)`,
-			depois: {
-				tipo: corretor.TIPOS[r.tipo], setor: `${p.setor.codigo} - ${p.setor.nome}`, grupo: p.grupo || p.balanco?.grupo || '', subgrupo: p.subgrupo || p.balanco?.subgrupo || '',
-				marca: p.marca || p.balanco?.marca || '', produtos: (p.produtos || []).join(', '), balanco: p.balanco ? p.balanco.codigo : '', observacao,
-				produtos_corrigidos: r.linhas.length, movimentos: r.movimentos || 0, saldos,
-			},
+		const prep = await corretor.preparar({ ...p, req, observacao, conferencia: texto(b.conferencia) || null });
+		const aberto = await corretor.abrir(prep);
+		if (!aberto.concluido && !prep.segundoPlano) {
+			const r = { codigo: aberto.codigo, tipo: p.tipo, ...(await corretor.processar(prep, aberto.codigo)) };
+			const fim = await registrarCorrecao(req, p, observacao, r);
+			res.status(201).json({ codigo: r.codigo, tipo: r.tipo, ...fim });
+			return;
+		}
+		if (aberto.concluido) {
+			const fim = await registrarCorrecao(req, p, observacao, aberto);
+			res.status(201).json({ codigo: aberto.codigo, tipo: aberto.tipo, ...fim });
+			return;
+		}
+
+		// Segundo plano (decisão 12): o corretor já está aberto e os outros movimentos de estoque esperam ele terminar
+		const { codigo } = aberto;
+		const total = prep.comDif.length;
+		const titulo = `Corretor de estoque nº ${codigo}: ${qtdTexto(total)} produtos`;
+		const link = `purchase/stock_corrector/view/${codigo}`;
+		const id = await notificacao.criar(req.userId, {
+			tipo: 'PROCESSAMENTO', titulo, situacao: 'P', link, registroTabela: 'corretor_estoque', registroId: codigo,
+			mensagem: `${corretor.TIPOS[p.tipo]} no setor ${p.setor.codigo} - ${p.setor.nome}, em processamento. Enquanto isso, os movimentos de estoque esperam a correção terminar.`,
 		});
-		res.status(201).json({
-			codigo: r.codigo, tipo: r.tipo,
-			message: r.tipo === 'Z'
-				? `Não há diferenças: o corretor ${r.codigo} foi registrado sem correção.`
-				: `Correção concluída: corretor ${r.codigo}, ${r.linhas.length} produto(s) corrigido(s)${r.movimentos ? `, ${r.movimentos} movimento(s) gravado(s)` : ''}${saldos ? `, ${saldos} saldo(s) do setor ajustado(s)` : ''}.`,
-			avisos: r.linhas.some((x) => x.muda_saldo && x.controla_lote === 'S')
-				? ['Produtos que controlam lote/série tiveram o saldo do setor corrigido, mas o saldo dos lotes não muda: confira em Lotes e séries.'] : [],
+		res.status(202).json({
+			codigo, tipo: p.tipo, segundo_plano: true, notificacao: id,
+			message: `São ${qtdTexto(total)} produtos com diferença: a correção nº ${codigo} foi para segundo plano. O sino avisa quando terminar.`,
+		});
+		setImmediate(async () => {
+			try {
+				const r = { codigo, tipo: p.tipo, ...(await corretor.processar(prep, codigo)) };
+				const fim = await registrarCorrecao(req, p, observacao, r);
+				await notificacao.concluir(id, { situacao: 'C', titulo: `${titulo}: concluído`, mensagem: [fim.message, ...fim.avisos].join(' ') });
+			} catch (erro) {
+				console.error('[corretor] segundo plano:', erro);
+				const motivo = erro instanceof ErroEstoque || erro instanceof ErroCorretor ? erro.message : 'erro inesperado no servidor';
+				await notificacao.concluir(id, {
+					situacao: 'E', titulo: `${titulo}: não concluído`,
+					mensagem: `A correção parou (${motivo}). Nada foi gravado no estoque: verifique as diferenças de novo e efetue outra correção.`,
+				}).catch((e) => console.error('[corretor] notificação:', e.message));
+			}
 		});
 	} catch (e) {
 		responderErro(res, e, 'efetuar a correção do estoque');
@@ -324,7 +373,7 @@ module.exports.detalhe = async function (req, res) {
 		const r = formatarLinha(l);
 		// Como o desktop: as quantidades gravadas ficam na unidade base e voltam pelo fator da unidade do setor
 		const fator = `IFNULL(NULLIF(COALESCE(u.FATOR_QTDE, ps.FATOR_QTDE), 0), 1)`;
-		const [diferencas, movimentos, produtos, legado] = await Promise.all([
+		const [diferencas, movimentos, produtos, legado, totais] = await Promise.all([
 			consultar(`SELECT d.PRODUTO produto, COALESCE(NULLIF(TRIM(p.DESCRICAO), ''), CONCAT('Produto ', d.PRODUTO)) descricao, NULLIF(TRIM(p.NUM_ORIGINAL), '') referencia,
 					d.SETOR setor, d.ENTSAI ent_sai, TRIM(u.SIGLA) unidade, d.ENTRADA / ${fator} entradas, d.SAIDA / ${fator} saidas, d.SALDO_MVTO / ${fator} saldo_mvto,
 					d.ESTOQUE estoque, d.DIFERENCA / ${fator} diferenca, d.ESTOQUE_CORRETO / ${fator} estoque_correto,
@@ -343,6 +392,9 @@ module.exports.detalhe = async function (req, res) {
 			consultar(`SELECT cp.PRODUTO produto, COALESCE(NULLIF(TRIM(p.DESCRICAO), ''), CONCAT('Produto ', cp.PRODUTO)) descricao, NULLIF(TRIM(p.NUM_ORIGINAL), '') referencia
 				FROM ${PRI()}.corretor_produtos cp LEFT JOIN ${PUB()}.cad_prod p ON p.CODIGO = cp.PRODUTO WHERE cp.LIG_ID_CORRETOR = :codigo ORDER BY 2`, { codigo }),
 			consultar(`SELECT COUNT(*) n FROM ${PRI()}.corretor_diferenca WHERE LIG_ID_CORRETOR = :codigo AND ENTSAI NOT IN ('E', 'S')`, { codigo }),
+			// Totais: as listas acima mostram até 5.000 (correções grandes vão até corretor.LIMITE)
+			consultar(`SELECT (SELECT COUNT(*) FROM ${PRI()}.corretor_diferenca WHERE LIG_ID_CORRETOR = :codigo AND ENTSAI IN ('E', 'S')) diferencas,
+					(SELECT COUNT(*) FROM ${PRI()}.mvto_produtos WHERE CHAVE_MVTO = :codigo AND TIPO = 'C' AND ENT_SAI IN ('E', 'S')) movimentos`, { codigo }),
 		]);
 		const arred = (x) => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v) && !['referencia', 'descricao', 'unidade'].includes(k) ? n7(v) : (typeof v === 'number' ? n7(v) : v)]));
 		res.json({
@@ -351,6 +403,8 @@ module.exports.detalhe = async function (req, res) {
 			movimentos: movimentos.map(arred),
 			produtos_filtro: produtos,
 			sem_diferenca_registrados: numero(legado[0] && legado[0].n),
+			total_diferencas: numero(totais[0] && totais[0].diferencas),
+			total_movimentos: numero(totais[0] && totais[0].movimentos),
 		});
 	} catch (e) {
 		responderErro(res, e, 'consultar o corretor de estoque');
