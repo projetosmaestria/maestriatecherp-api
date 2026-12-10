@@ -129,7 +129,7 @@ async function prepararGravacao(req, corpo, antes) {
 	const dados = {};
 	for (const [campo, valor] of Object.entries(corpo || {})) {
 		const def = cadastro.CAMPOS[campo];
-		if (!def || valor === undefined) continue;
+		if (!def || def.leitura || valor === undefined) continue;
 		if (def.rh && !rhAlterar) continue; // sem 1011.02 os dados de RH não são gravados
 		const novo = cadastro.normalizar(campo, valor);
 		const atual = antes ? antes[campo] : undefined;
@@ -153,6 +153,10 @@ async function prepararGravacao(req, corpo, antes) {
 	if (antes && String(antes.apelido || '').trim().toUpperCase() === 'XKEYSTI') {
 		const travados = ['apelido', 'tipo', 'ativo', 'acesso', 'gerar_pagamento', 'bloqueado'].filter((c) => dados[c] !== undefined);
 		if (travados.length) return { status: 422, message: 'O usuário XKEYSTI é do suporte do sistema: apelido, tipo, ativo, acesso, gerar crédito e bloqueado não podem ser alterados.', erros: [] };
+	}
+	// Usuário de integração da API: não entra no sistema (o token é a credencial dele)
+	if (antes && antes.integracao === 'S' && dados.acesso === 'S') {
+		return { status: 422, message: 'Este é um usuário de integração da API: ele não recebe acesso ao sistema. A integração entra pelo token (Parâmetros > Parâmetros da API).', erros: [] };
 	}
 	if (antes && String(antes.codigo) === String(req.userId)) {
 		if (dados.ativo === 'N' || dados.acesso === 'N' || dados.bloqueado === 'S') {

@@ -9,6 +9,8 @@ const contexto = require('../utils/contexto_requisicao');
 const bancoEmpresa = require('../utils/banco_empresa');
 const empresas = require('../services/geral/empresa_cnpj');
 const erroBanco = require('../utils/erro_banco');
+const integracao = require('../services/geral/token_integracao');
+const rotasIntegracao = require('../utils/token_api_rotas');
 
 // O Express 4 não trata a rejeição de um middleware async: sem este try/catch, uma falha ao consultar o
 // banco (ex.: pool esgotado, "Operation timeout") deixava a requisição sem resposta e virava
@@ -29,7 +31,91 @@ module.exports = async function (req, res, next) {
     }
 };
 
+/*
+ * Token de integração (services/geral/token_integracao.js): JWT emitido por POST /auth/integracao ou, até a data de
+ * corte do token, o próprio token direto no header token-api-sax sem JWT. Devolve { reg, forma } ou null quando a
+ * requisição não é de integração (segue o fluxo de sempre: token de aplicação + login do usuário).
+ */
+async function identificarIntegracao(req) {
+    const tokenJwt = req.headers['x-access-token'];
+    const tokenApi = String(req.headers['token-api-sax'] || '').trim();
+    if (tokenJwt) {
+        let decoded = null;
+        try { decoded = jwt.verify(tokenJwt, process.env.SECRET); } catch (e) { return null; /* o fluxo normal responde 401 */ }
+        if (decoded && decoded.tipo === 'integracao') {
+            if (!(await integracao.disponivel())) throw new integracao.ErroToken(401, 'aplicacao_nao_autorizada', 'Tokens de integração ainda não estão disponíveis nesta base.');
+            const reg = await integracao.porId(decoded.token_id);
+            if (reg && Number(reg.COLABORADOR_ID) !== Number(decoded.codigo)) throw new integracao.ErroToken(401, 'sessao_expirada', 'O usuário do token mudou. Peça um novo acesso em POST /auth/integracao.');
+            return { reg, forma: 'JWT' };
+        }
+        // Login de usuário com um token de integração no header: não é permitido (a integração entra sozinha)
+        if (tokenApi && (await integracao.disponivel())) {
+            const achado = await integracao.porTexto(tokenApi);
+            if (achado && achado.reg.TIPO === 'INTEGRACAO') {
+                throw new integracao.ErroToken(401, 'aplicacao_nao_autorizada', 'Token de integração não é usado com login de usuário. A integração entra só com o token, em POST /auth/integracao.');
+            }
+        }
+        return null;
+    }
+    if (tokenApi && (await integracao.disponivel())) {
+        const achado = await integracao.porTexto(tokenApi);
+        if (achado && achado.reg.TIPO === 'INTEGRACAO') return { reg: achado.reg, forma: 'DIRETO' };
+    }
+    return null;
+}
+
+const responderErroToken = (res, erro) => {
+    if (erro.extra && erro.extra.retryAfter) res.set('Retry-After', String(erro.extra.retryAfter));
+    return res.status(erro.status).json({ auth: false, codigo: erro.codigo, message: erro.message });
+};
+
+/** Segue a requisição como o colaborador de integração do token (permissões, filiais e auditoria dele). */
+async function seguirComoIntegracao(req, res, next, { reg, forma }) {
+    integracao.conferir(reg, { ip: req.ip, forma });
+    integracao.limitar(reg);
+    const rota = rotasIntegracao.permissaoDaRota(req.method, req.originalUrl);
+    if (!rota.permitido) {
+        return res.status(403).json({ auth: false, codigo: 'rota_nao_liberada', message: `${req.method} ${req.originalUrl.split('?')[0]} não está liberado para tokens de integração.` });
+    }
+    const userId = Number(reg.COLABORADOR_ID);
+    req.userId = userId;
+    req.acessadoPor = null;
+    req.restritoUsuario = null;
+    req.restrito = false;
+    req.supervisor = helper.ehSupervisor(reg.V_SUPERVISOR) ? 'S' : 'N';
+    req.tipo = 'V';
+    req.operacoes = [];
+    req.integracao = { id: reg.ID, descricao: reg.DESCRICAO || '', forma };
+    req.token_api = { id: reg.ID, descricao: reg.DESCRICAO || '', tipo: 'INTEGRACAO' };
+
+    contexto.executar({ userId, supervisor: req.supervisor, restrito: false, acessadoPor: null, integracao: req.integracao }, async () => {
+        try {
+            if (rota.codigo && !(await helper.verificarPermissao(rota.codigo, userId))) {
+                return res.status(403).json({
+                    auth: false, codigo: 'sem_permissao', permissao: rota.codigo,
+                    message: `O usuário de integração "${reg.V_NOME || userId}" não tem a permissão ${rota.codigo} (${rota.recurso}). Libere em Cadastros > Colaboradores > Permissões de acesso.`,
+                });
+            }
+            integracao.registrarUso(reg, req.ip, forma);
+            contexto.vincularRequisicao(req);
+            next();
+        } catch (erro) {
+            console.error('Erro ao validar o token de integração:', erro && erro.message ? erro.message : erro);
+            if (!res.headersSent) res.status(500).json({ auth: false, message: 'Não foi possível validar o acesso. Tente novamente.' });
+        }
+    });
+}
+
 async function verificar(req, res, next) {
+    let doToken;
+    try {
+        doToken = await identificarIntegracao(req);
+        if (doToken) return await seguirComoIntegracao(req, res, next, doToken);
+    } catch (erro) {
+        if (erro instanceof integracao.ErroToken) return responderErroToken(res, erro);
+        throw erro;
+    }
+
     // Verifica se a API SAX está ativa. Com várias empresas na mesma API o navegador não envia o
     // token-api-sax: vale o da empresa cadastrado na Xkey (token_api), com as mesmas restrições de hoje
     // (empresas, marcas, fornecedores e setores liberados). Integrações que enviam o token usam o delas.
@@ -47,7 +133,9 @@ async function verificar(req, res, next) {
 
         const token_api_obj = await APISaxService.token(token_api)
         if(!token_api_obj) return res.status(401).json({ auth: false, codigo: 'aplicacao_nao_autorizada', message: 'Aplicação não autorizada' })
-        req.token_api = token_api_obj.dataValues
+        // Só a identificação: as listas do token (empresas, marcas, fornecedores, setores) não restringem mais nada;
+        // valem as restrições do usuário (liberação de filial, setores do colaborador...)
+        req.token_api = { id: token_api_obj.get('id'), descricao: token_api_obj.get('descricao') || '', tipo: 'APLICACAO' }
     }
 
 

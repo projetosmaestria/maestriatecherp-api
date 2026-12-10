@@ -108,6 +108,10 @@ const TELAS = {
 		const f = require('./transacoes_filtros');
 		return { nome: 'Transações', campos: f.campos(), permitido: f.permitido };
 	},
+	parametros_api: () => {
+		const f = require('../../services/geral/parametros_api/filtros');
+		return { nome: 'Parâmetros da API', campos: f.campos(), permitido: f.permitido };
+	},
 	grupos_usuario: () => {
 		const f = require('./grupo_usuario_filtros');
 		return { nome: 'Grupos de usuários', campos: f.campos(), permitido: f.permitido };

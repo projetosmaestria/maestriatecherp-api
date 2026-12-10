@@ -122,6 +122,11 @@ const TELAS = {
 		const f = require('./transacoes_filtros');
 	},
 	// Cadastros > Colaboradores > Grupos de usuários
+	// Parâmetros > Parâmetros da API
+	parametros_api: () => {
+		const f = require('../../services/geral/parametros_api/filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	grupos_usuario: () => {
 		const f = require('./grupo_usuario_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
