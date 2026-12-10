@@ -615,6 +615,11 @@ const TELAS = {
 		const f = require('../compra/acerto_estoque_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Compra e Estoque > Estoque > Balanços
+	balancos: () => {
+		const f = require('../compra/balanco_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Compras > Estoque > Movimentação de estoque: as duas grids e o painel (indicadores e gráficos escolhidos).
 	// Colunas e itens de custo aparecem para todos; sem a 009.11 a tela mostra o cadeado no lugar do valor
 	estoque_posicao: () => {
