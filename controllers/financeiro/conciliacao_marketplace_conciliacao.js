@@ -52,12 +52,14 @@ const LOG_CONTA = {
     rotulos: {
         empresa_id: 'Empresa', usuario_externo_id: 'Número da conta', apelido: 'Nome da conta', conta_movimento_id: 'Conta movimento (Mercado Pago)',
         conta_saque_id: 'Conta do saque', fornecedor_id: 'Fornecedor das tarifas', tipo_pagamento_id: 'Tipo de pagamento das tarifas', tolerancia: 'Tolerância', situacao_texto: 'Situação',
+        empresas_faturamento: 'Empresas que faturam por esta conta',
     },
 };
 const contaLog = (c) => (c ? {
     empresa_id: c.empresa_id, usuario_externo_id: c.usuario_externo_id, apelido: c.apelido, conta_movimento_id: c.conta_movimento_id || '',
     conta_saque_id: c.conta_saque_id || '', fornecedor_id: c.fornecedor_id || '', tipo_pagamento_id: c.tipo_pagamento_id || '',
     tolerancia: c.tolerancia === null || c.tolerancia === undefined ? '' : Number(c.tolerancia), situacao_texto: c.situacao_texto,
+    empresas_faturamento: (c.empresas_faturamento || []).join(', '),
 } : null);
 
 const LOG_LOTE = { tabela: 'conciliacao_financeiro_marketplace', entidade: 'Lote da conciliação marketplace' };
@@ -102,10 +104,25 @@ module.exports.salvarConta = async function (req, res) {
         if (!(await existe(`SELECT CODIGO FROM ${baixa.banco.PUB()}.cad_forn WHERE CODIGO = :c`, cod(b.fornecedor)))) erros.push(`Fornecedor ${b.fornecedor} não encontrado.`);
         if (!(await existe(`SELECT CODIGO FROM ${baixa.banco.FIN()}.tip_rece WHERE CODIGO = :c`, cod(b.tipo_pagamento)))) erros.push(`Tipo de pagamento ${b.tipo_pagamento} não encontrado.`);
         if (cod(b.conta_saque) && cod(b.conta_saque) === cod(b.conta_movimento)) erros.push('A conta do saque deve ser a conta do banco, diferente da conta do Mercado Pago.');
+        // Outras empresas que faturam pela conta (chamado 52438): só as liberadas ao usuário e cadastradas; sem o campo, mantém
+        let empresasFaturamento;
+        if (b.empresas_faturamento !== undefined) {
+            empresasFaturamento = ml.contas.listaEmpresas(b.empresas_faturamento).filter((n) => n !== empresa);
+            const invalidas = String(Array.isArray(b.empresas_faturamento) ? b.empresas_faturamento.join(',') : (b.empresas_faturamento ?? ''))
+                .split(/[,;\s]+/).filter((x) => x !== '' && !/^\d+$/.test(x));
+            if (invalidas.length) erros.push(`Empresas que faturam por esta conta: código inválido (${invalidas.join(', ')}).`);
+            const cadastradas = empresasFaturamento.length
+                ? (await baixa.banco.consultar(`SELECT FILIAL AS filial FROM ${baixa.banco.PRI()}.empresas WHERE FILIAL IN (:lista)`, { lista: empresasFaturamento })).map((e) => Number(e.filial)) : [];
+            for (const n of empresasFaturamento) {
+                if (!cadastradas.includes(n)) erros.push(`Empresas que faturam por esta conta: empresa ${n} não encontrada.`);
+                else if (!(await filiais.liberada(req, n))) erros.push(`Empresas que faturam por esta conta: a empresa ${n} não está liberada para você.`);
+            }
+            if (empresasFaturamento.join(',').length > 100) erros.push('Empresas que faturam por esta conta: escolha menos empresas.');
+        }
         if (erros.length) return res.status(422).json({ message: `Revise os campos:<br>${erros.join('<br>')}`, erros });
         const r = await ml.contas.gravarManual({
             id, empresaId: empresa, numero, apelido: b.apelido, contaMovimento: b.conta_movimento, contaSaque: b.conta_saque,
-            fornecedor: b.fornecedor, tipoPagamento: b.tipo_pagamento, tolerancia: tol, usuarioId: req.userId,
+            fornecedor: b.fornecedor, tipoPagamento: b.tipo_pagamento, tolerancia: tol, empresasFaturamento, usuarioId: req.userId,
         });
         const depois = await ml.contas.obter(r.id);
         await auditoria.registrar(req, { ...LOG_CONTA, registroId: r.id, acao: r.novo ? 'I' : 'A', antes: contaLog(r.antes), depois: contaLog(depois), descricao: depois.apelido });
@@ -331,7 +348,7 @@ async function decisao(req, res, fazer, textoLog, mensagem) {
 }
 
 module.exports.vincular = (req, res) => decisao(req, res,
-    (conta, b) => ml.conciliacao.vincular(conta, { chave: String(b.venda || ''), titulos: b.titulos, usuarioId: req.userId }),
+    async (conta, b) => ml.conciliacao.vincular(conta, { chave: String(b.venda || ''), titulos: b.titulos, usuarioId: req.userId, liberadas: await filiais.permitidas(req) }),
     (v) => ({ titulos_vinculados: v.titulos.join(', ') || '(vínculo removido)' }),
     (r) => (r.titulos.length ? `Venda vinculada a ${r.titulos.length} título(s).` : 'Vínculo removido.'));
 
@@ -346,8 +363,9 @@ module.exports.ignorar = (req, res) => decisao(req, res,
     (r) => `${r.vendas.length} venda(s) atualizada(s).`);
 
 /**
- * Títulos a receber em aberto da empresa da conta, para o vínculo manual (modal de busca: texto, offset, limit).
- * Fora de agrupamento e sem venda no cartão (esses são baixados pela conciliação de cartões).
+ * Títulos a receber em aberto das empresas da conta (a da conta e as que faturam por ela, só as liberadas ao usuário),
+ * para o vínculo manual (modal de busca: texto, offset, limit). Fora de agrupamento e sem venda no cartão (esses são
+ * baixados pela conciliação de cartões).
  */
 module.exports.titulos = async function (req, res) {
     try {
@@ -357,7 +375,10 @@ module.exports.titulos = async function (req, res) {
         const b = baixa.banco;
         const q = req.query || {};
         const texto = String(q.texto || '').trim();
-        const repl = { filial: conta.empresa_id, limite: Math.min(Number(q.limit) || 20, 100), offset: Math.max(Number(q.offset) || 0, 0) };
+        const liberadas = await filiais.permitidas(req);
+        const empresas = ml.contas.empresasDaConta(conta).filter((n) => !Array.isArray(liberadas) || liberadas.includes(n));
+        if (!empresas.length) return res.json({ total: 0, data: [] });
+        const repl = { filiais: empresas, limite: Math.min(Number(q.limit) || 20, 100), offset: Math.max(Number(q.offset) || 0, 0) };
         let filtro = '';
         if (texto) {
             repl.texto = `%${texto}%`;
@@ -367,11 +388,12 @@ module.exports.titulos = async function (req, res) {
             filtro = ' AND (t.DOCUMENTO LIKE :texto OR p.NOME LIKE :texto OR CAST(t.CODIGO AS CHAR) = :cod OR ABS(t.VALOR - :valor) < 0.005)';
         }
         const base = `FROM ${b.FIN()}.ct_receb t LEFT JOIN ${b.PUB()}.cad_clie p ON p.CODIGO = t.CLIENTE
-            WHERE t.FILIAL = :filial AND IFNULL(t.VALOR_PAGO, 0) <= 0 AND (t.DATA_PGTO IS NULL OR t.DATA_PGTO < '1900-01-01') AND IFNULL(t.AGRUP_DESTINO, 0) = 0
+            WHERE t.FILIAL IN (:filiais) AND IFNULL(t.VALOR_PAGO, 0) <= 0 AND (t.DATA_PGTO IS NULL OR t.DATA_PGTO < '1900-01-01') AND IFNULL(t.AGRUP_DESTINO, 0) = 0
               AND NOT EXISTS (SELECT 1 FROM ${b.FIN()}.contas_cartoes cc WHERE cc.CT_RECEB = t.CODIGO) ${filtro}`; // baixas-somente-leitura
         const [tot] = await b.consultar(`SELECT COUNT(*) AS total ${base}`, repl);
         const data = await b.consultar(`SELECT t.CODIGO AS codigo, TRIM(t.DOCUMENTO) AS documento, t.PARCELA AS parcela, DATE_FORMAT(t.VENCIMENTO, '%Y-%m-%d') AS vencimento,
-                (t.VALOR - IFNULL(t.DESCONTO, 0) + IFNULL(t.ACRESCIMO, 0)) AS valor, p.NOME AS cliente, p.CPF AS documento_cliente
+                (t.VALOR - IFNULL(t.DESCONTO, 0) + IFNULL(t.ACRESCIMO, 0)) AS valor, p.NOME AS cliente, p.CPF AS documento_cliente, t.FILIAL AS filial,
+                (SELECT TRIM(e.NOME_REDUZ) FROM ${b.PRI()}.empresas e WHERE e.FILIAL = t.FILIAL LIMIT 1) AS empresa_nome
               ${base} ORDER BY t.VENCIMENTO DESC, t.CODIGO DESC LIMIT :offset, :limite`, repl);
         res.json({ total: Number(tot.total) || 0, data: data.map((x) => ({ ...x, valor: b.r2(x.valor) })) });
     } catch (erro) {

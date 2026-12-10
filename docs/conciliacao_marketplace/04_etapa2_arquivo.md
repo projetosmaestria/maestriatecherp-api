@@ -171,3 +171,22 @@ entrou em `FORA_DO_TESTE` do `tests/telas/rotas.js` com o motivo).
 5. Aplicar as seções 11 a 14 no dp/clientes e gravar na `versao_script_sax` (o usuário faz).
 6. Os 54 pedidos do arquivo real que não existem no SAX (motivo desconhecido; a Grupar precisa conferir a integração Plug4Market).
 7. Post da wiki (texto em `04_post_wiki.md`) e o artefato "Refatoração SAX Web".
+
+## Empresas que faturam pela conta (chamado 52438, 10/12/2026)
+
+RS Connect: o relatório do Mercado Livre vem na conta da Matriz (empresa 1), mas a nota e o título são da filial de SP
+(empresa 5). Antes, a venda ficava em "Verificar no SAX" ("O pedido … é da empresa 5, não da empresa da conta") e o
+vínculo manual recusava o título. O desktop não tinha essa trava (a consulta do pedido não filtra a filial).
+
+Decisões aprovadas em 10/12/2026:
+
+1. Lista por conta, `marketplace_conta.EMPRESAS_FATURAMENTO` ("Empresas que faturam por esta conta"; vazio = só a
+   empresa da conta). Só empresas cadastradas e liberadas ao usuário (422).
+2. O título da filial é baixado na conta movimento do Mercado Pago da conta (a baixa não exige a mesma filial).
+3. Tarifas, frete e custo de desconto viram títulos a pagar da empresa do pedido (ou do título vinculado à mão);
+   lançamento avulso continua na empresa da conta.
+4. O título gerado do Full fica na empresa do pedido.
+
+Código: `contas.empresasDaConta()`, `casamento.casar({ empresas })`, `conciliacao.filialDaVenda()`, `vincular({ liberadas })`
+e a busca de títulos (`GET /contas/:id/titulos`, com a empresa no cartão). Script: `script_conciliacao_marketplace_filiais.sql`
+(versão do desktop 4.3.9.2). Testes: `test/marketplace/empresas_conta.test.js`. Demo: pedido 113 da segunda empresa.
