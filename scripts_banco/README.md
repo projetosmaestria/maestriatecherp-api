@@ -195,6 +195,7 @@ sem os objetos, como num cliente novo, e de novo sobre o resultado):
 | 4.3.7.9 | retrabalhos (PPCP > Retrabalhos: tabelas `retrabalho`, `retrabalho_classificacao` com as 6 iniciais e `retrabalho_anexo`, coluna `empresa_parametros.retrabalho_custo_hora`, permissão 1048 com 7 funções; nomes acentuados em hexadecimal; 08/12/2026, id 3406; a 4.3.7.8 é de outra sessão) |
 | 4.3.7.4 | controle_pedidos (pedidos com projeto que não existe mais ficam sem projeto, NULL; 05/12/2026, id 3401) |
 | 4.3.8.5 | ppcp_permissoes (permissões 1007 a 1010 do PPCP com as funções 01 a 05, ao lado da 431, e `permissoes_funcoes.ITEM_CODIGO` com 4 caracteres; só inclui o que falta e só com o catálogo do PPCP carregado; constava entre 4.2.4.6 e 4.2.8.0, mas faltava em 52 das 123 bases do servidor de testes; 08/12/2026, id 3413) |
+| 4.3.8.9 | corretor_estoque (corretores de estoque repetidos removidos e chave única em `corretor_estoque`, para o Corretor de estoque do SAX Web; 09/12/2026, id 3417) |
 
 Já estavam na tabela (versões de 4.2.4.6 a 4.2.8.0): separacao_caixa_parametros, log_alteracao, vinculos_fornecedor,
 contas_movimento_open_finance, faturamento_app_whatsapp, filtro_salvo, integracao_conciliadora_unica,
@@ -517,6 +518,7 @@ sem os objetos, como num cliente novo, e de novo sobre o resultado):
 | 4.3.7.7 | cenarios (Financeiro > Cenários: repetidas por cenário e conta, empresa/ano da previsão iguais aos do cenário, chave única `UNQ_CENARIO_PREVISAO_CONTA`, índice `IDX_CENARIOS_ANO`, colunas das bases antigas e funções 168.02–.05; 06/12/2026, id 3404) |
 | 4.3.7.4 | controle_pedidos (pedidos com projeto que não existe mais ficam sem projeto, NULL; 05/12/2026, id 3401) |
 | 4.3.8.5 | ppcp_permissoes (permissões 1007 a 1010 do PPCP com as funções 01 a 05, ao lado da 431, e `permissoes_funcoes.ITEM_CODIGO` com 4 caracteres; só inclui o que falta e só com o catálogo do PPCP carregado; constava entre 4.2.4.6 e 4.2.8.0, mas faltava em 52 das 123 bases do servidor de testes; 08/12/2026, id 3413) |
+| 4.3.8.9 | corretor_estoque (corretores de estoque repetidos removidos e chave única em `corretor_estoque`, para o Corretor de estoque do SAX Web; 09/12/2026, id 3417) |
 
 Já estavam na tabela (versões de 4.2.4.6 a 4.2.8.0): separacao_caixa_parametros, log_alteracao, vinculos_fornecedor,
 contas_movimento_open_finance, faturamento_app_whatsapp, filtro_salvo, integracao_conciliadora_unica,
