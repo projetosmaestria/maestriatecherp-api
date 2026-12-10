@@ -591,4 +591,6 @@ module.exports.estornar = async function (req, res) {
 };
 
 module.exports.PERMISSOES = { PERMISSAO_CONSULTAR, PERMISSAO_NOVO, PERMISSAO_RELATORIOS };
+// Usados pelo Acerto MPT (controllers/compra/acerto_mpt.js), que pode acertar o estoque na mesma gravação
+module.exports.compartilhado = { setorDoAcerto, dadosProdutosParaGravar, indiceSistema, casasDaEmpresa, ErroAcerto, ROTULOS, CAMINHO_PERMISSAO };
 module.exports._teste = { prepararLinha, unidadePadrao, ErroAcerto };

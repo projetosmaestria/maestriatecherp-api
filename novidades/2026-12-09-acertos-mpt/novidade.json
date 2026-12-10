@@ -1,0 +1,9 @@
+{
+  "titulo": "Acertos MPT no SAX Web",
+  "descricao": "Agora a mercadoria em poder de terceiros (M.P.T.) de clientes e fornecedores pode ser consultada e acertada no SAX Web. A lista mostra todos os movimentos, os das notas e os acertos manuais, com filtros por origem, entrada ou saída, situação e período. A visão \"Saldos por produto\" traz o saldo de cada cliente ou fornecedor em cada produto. No novo acerto você lança vários produtos de uma vez, vê o saldo antes e depois de cada linha e pode acertar também o estoque na mesma gravação. Para corrigir um acerto, use Estornar: o SAX lança o acerto oposto e o original fica no histórico. Também há exportação em XLSX, CSV e PDF.\nOnde fica: Compra e Estoque > Estoque > Acertos MPT de clientes e Acertos MPT de fornecedores.\nPermissão: 324 (Aba Venda e Faturamento > Estoque > 324 - Acertos de saldos/R.M.A.: .01 Consultar, .02 Novo e estornar, .03 Relatórios).",
+  "modulo": 2,
+  "data_inicio": "2026-12-09",
+  "data_fim": "2027-01-08",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-acertos-mpt/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
