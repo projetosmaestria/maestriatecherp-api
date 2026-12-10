@@ -6,4 +6,4 @@ ALTER TABLE `banco_principal`.`parametros_cobranca_automatica` ADD COLUMN `FINAL
 
 /***ADICIONANDO CAMPO FINALIZACAO EM XKEYCHAT_ENVIO***/
 /***IGNORAR_FALHA***/
-ALTER TABLE `banco_principal`.`xkeychat_envio` ADD COLUMN `FINALIZACAO` VARCHAR(255) DEFAULT NULL COMMENT 'Conclusao do atendimento no XKEYchat depois do envio (cobranca automatica com FINALIZAR_ATENDIMENTO)' AFTER `SESSAO_ID`;
+ALTER TABLE `banco_principal`.`xkeychat_envio` ADD COLUMN `FINALIZACAO` VARCHAR(255) DEFAULT NULL COMMENT 'Conclusao do atendimento no XKEYchat depois do envio (cobranca automatica com FINALIZAR_ATENDIMENTO)';
