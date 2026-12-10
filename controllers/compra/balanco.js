@@ -655,14 +655,27 @@ module.exports.importar = async function (req, res) {
 		const linhas = Array.isArray(b.linhas) ? b.linhas : [];
 		if (!linhas.length) return res.status(422).json({ message: 'A planilha não tem linhas com código e quantidade.' });
 		if (linhas.length > 20000) return res.status(422).json({ message: 'A planilha tem mais de 20.000 linhas: divida em arquivos menores.' });
-		const [bal] = await consultar(`SELECT b.SITUACAO situacao, s.FILIAL filial FROM ${PRI()}.balancos b LEFT JOIN ${PRI()}.setores s ON s.CODIGO = b.SETOR WHERE b.CODIGO = :codigo`, { codigo });
+		const [bal] = await consultar(`SELECT b.SITUACAO situacao, b.SETOR setor, s.FILIAL filial FROM ${PRI()}.balancos b LEFT JOIN ${PRI()}.setores s ON s.CODIGO = b.SETOR WHERE b.CODIGO = :codigo`, { codigo });
 		if (bal.situacao !== 'A') return res.status(409).json({ message: `O balanço ${codigo} não está aberto.` });
 		const r = await resolverImportacao(codigo, linhas);
+		// a quantidade da planilha é na unidade do setor: a que ela não aceita (unidade sem fração, casas demais)
+		// fica de fora já na conferência, em vez de recusar a importação inteira ao gravar
+		const casas = await casasDaEmpresa(bal.filial);
+		const unidadesSetor = r.encontrados.length
+			? await principal.transaction((t) => servico.unidadesDoSetor(servico.ambiente(t), numero(bal.setor), r.encontrados.map((e) => e.produto)))
+			: new Map();
+		const aceitos = [];
+		for (const e of r.encontrados) {
+			const u = unidadesSetor.get(e.produto);
+			const msg = u ? unidades.conferirQuantidade({ quantidade: e.quantidade, unidade: { sigla: u.sigla, fracionavel: u.fracionavel }, casas }) : null;
+			if (!msg) { aceitos.push(e); continue; }
+			for (const linha of e.linhas) r.problemas.push({ linha, codigo: String(e.produto), produto: e.produto, descricao: e.descricao, motivo: msg.replace(/^A quantidade/, `quantidade ${String(e.quantidade).replace('.', ',')}:`).replace(': deve', ' deve') });
+		}
+		r.problemas.sort((a, b2) => a.linha - b2.linha);
 		const atual = (e) => (etapa === 'recontagem' ? e.recontagem : e.contagem);
-		const previa = r.encontrados.map((e) => ({ ...e, antes: atual(e), depois: modo === 'substituir' ? e.quantidade : n7(atual(e) + e.quantidade) }));
+		const previa = aceitos.map((e) => ({ ...e, antes: atual(e), depois: modo === 'substituir' ? e.quantidade : n7(atual(e) + e.quantidade) }));
 		if (!b.gravar) return res.json({ etapa, modo, encontrados: previa, problemas: r.problemas });
 		if (!previa.length) return res.status(422).json({ message: 'Nenhuma linha da planilha pode ser importada.', problemas: r.problemas });
-		const casas = await casasDaEmpresa(bal.filial);
 		await principal.transaction(async (transaction) => {
 			for (const e of previa) {
 				// Substituir com zero zera o item; somar zero não muda nada
