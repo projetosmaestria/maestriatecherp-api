@@ -1001,3 +1001,4 @@ module.exports.TIPOS = TIPOS;
 module.exports.comum = { semPermissao, lerFiltros, consultar, PERMISSAO_CUSTOS, CAMINHO_PERMISSAO, PRINCIPAL, PUBLICO, num, hoje, dataValida, inteiro };
 // Estoque atual e real (fórmula de Parâmetros) usados também pela prévia de Compras > Solicitações de compra
 module.exports.estoqueReal = { lerFormula, calcularPosicao };
+module.exports.documentos = documentos;
