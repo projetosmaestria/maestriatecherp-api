@@ -94,7 +94,9 @@ function conferir(nome, ok, detalhe = '') {
 	const rr = await u.api('POST', '/contas_receber/', { filial: 1, cliente: cli.c, documento: `CRE-DESK${nnDesktop}`, vendedor: 4, valor: 410, vencimento: u.dia(5), tipo_recebimento: tipo.c, plano_financeiro: plano.c, historico: 'Boleto registrado pelo desktop', num_bloqueto: cresol.formatarNossoNumero(nnDesktop) });
 	const codDesk = u.idDe(rr);
 	await u.sql(`UPDATE ${T('financeiro', 'ct_receb')} SET DATA_LANCAMENTO = ?, CRESOL_ID = '9990001' WHERE CODIGO = ?`, [u.dia(-40), codDesk]);
-	await simular('/_simular/pagar', { nossoNumero: nnDesktop, valor: 410, vencimento: u.dia(5), data: u.dia(0) });
+	// Como na Cresol real (caso da estefani, 10/12/2026): a data de processamento é a do registro, 40 dias atrás;
+	// a conferência acha o boleto pela consulta do id gravado pelo desktop (CRESOL_ID), não pela listagem por data
+	await simular('/_simular/pagar', { id: '9990001', nossoNumero: nnDesktop, valor: 410, vencimento: u.dia(5), data: u.dia(0), registro: u.dia(-40) });
 	await rotina(true);
 	const [desk] = await u.sql(`SELECT VALOR_PAGO v FROM ${T('financeiro', 'ct_receb')} WHERE CODIGO = ?`, [codDesk]);
 	conferir('boleto registrado pelo desktop baixado pela conferência', Number(desk.v) === 410, desk.v);

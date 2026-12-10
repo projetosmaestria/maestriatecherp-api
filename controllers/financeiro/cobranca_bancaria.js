@@ -131,7 +131,9 @@ module.exports.rotina = async (req, res) => {
 	try {
 		if (!await exigir(req, res, PERM.configurar)) return;
 		const corpo = req.body || {};
-		res.json(await servico.rotina({ conferir: corpo.conferir === true || corpo.conferir === 'S', desde: corpo.desde || '', tipo: Number(corpo.tipo) || 0 }));
+		// Pela tela, a conferência é sempre completa (todos os boletos em aberto nos bancos com consulta por título)
+		const conferir = corpo.conferir === true || corpo.conferir === 'S';
+		res.json(await servico.rotina({ conferir, desde: corpo.desde || '', tipo: Number(corpo.tipo) || 0, completa: conferir }));
 	} catch (e) { responderErro(res, e, 'processar a cobrança registrada'); }
 };
 
@@ -169,6 +171,14 @@ module.exports.historico = async (req, res) => {
 		if (!await exigir(req, res, PERM.acessar)) return;
 		res.json(await servico.historicoDoTitulo(n(helper.verificarDecodificarPk(req.params.codigo))));
 	} catch (e) { responderErro(res, e, 'ler o histórico do boleto no banco'); }
+};
+
+/** Diagnóstico: o que o banco responde sobre o boleto do título (só leitura). */
+module.exports.consultarNoBanco = async (req, res) => {
+	try {
+		if (!await exigir(req, res, PERM.acessar)) return;
+		res.json(await servico.consultarNoBanco(n(helper.verificarDecodificarPk(req.params.codigo))));
+	} catch (e) { responderErro(res, e, 'consultar o boleto no banco'); }
 };
 
 module.exports.segundaVia = async (req, res) => {

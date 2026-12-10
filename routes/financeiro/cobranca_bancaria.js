@@ -73,6 +73,13 @@ router.get('/titulo/:codigo', verificarjwt, (req, res) => {
 	c.historico(req, res);
 });
 
+router.get('/titulo/:codigo/banco', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Diagnóstico (só leitura): consulta no banco o boleto do título (pelo id do banco gravado no título ou pelo nosso número) e devolve a situação no banco, a resposta do banco sem os dados do pagador e o que a conferência faria com ela (liquidação, baixa ou nada). Não grava nada. Exige 113.01.` */
+	c.consultarNoBanco(req, res);
+});
+
 router.get('/titulo/:codigo/segunda_via', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
 	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */

@@ -46,8 +46,9 @@ async function avisarCertificado(c, hoje = new Date()) {
 /**
  * Varredura + fila de todos os convênios ativos; com conferir, também a conferência. desde ("conferir a partir de", só
  * com tipo): a conferência daquele tipo de recebimento recomeça na data informada; os demais seguem de onde pararam.
+ * completa: nos bancos com consulta por título (Cresol), consulta todos os boletos em aberto, não só os que vencem logo.
  */
-async function rotina({ conferir = false, desde = '', tipo = 0 } = {}) {
+async function rotina({ conferir = false, desde = '', tipo = 0, completa = false } = {}) {
 	if (desde) {
 		if (!n(tipo)) throw new ErroCobranca(422, 'Informe o tipo de recebimento para conferir a partir de uma data.');
 		conferencia.validarDesde(desde);
@@ -68,7 +69,7 @@ async function rotina({ conferir = false, desde = '', tipo = 0 } = {}) {
 			await avisarCertificado(c).catch(() => false);
 			try {
 				const doTipo = desde && n(c.tipo) === n(tipo);
-				r.conferencias.push({ tipo: c.tipo, ...(await conferencia.conferir(c, { desde: doTipo ? desde : '' })) });
+				r.conferencias.push({ tipo: c.tipo, ...(await conferencia.conferir(c, { desde: doTipo ? desde : '', completa })) });
 			} catch (e) {
 				await convenios.anotar(c.id, { ULTIMA_MENSAGEM: `Conferência não feita: ${e.message}`.slice(0, 500) }).catch(() => {});
 				r.conferencias.push({ tipo: c.tipo, erro: e.message });
@@ -112,6 +113,43 @@ async function historicoDoTitulo(codigo) {
 	return { boletos, comandos: comandos.map((x) => ({ ...x, dados: x.dados ? JSON.parse(x.dados) : null })), ocorrencias };
 }
 
+// Dados do pagador que não saem na consulta de diagnóstico
+const PAGADOR = /^(pagador|docPagador|tipoPagador|sacado|nomePagador|cpfCnpj|email|telefone)/i;
+const semPagador = (x) => (Array.isArray(x) ? x.map(semPagador) : x && typeof x === 'object'
+	? Object.fromEntries(Object.entries(x).filter(([k]) => !PAGADOR.test(k)).map(([k, v]) => [k, semPagador(v)])) : x);
+
+/**
+ * Diagnóstico (só leitura): consulta no banco o boleto de um título pelo id gravado (ou pelo nosso número) e devolve a
+ * resposta do banco sem os dados do pagador e o que a conferência faria com ela.
+ */
+async function consultarNoBanco(codigo) {
+	const c = n(codigo);
+	const [tit] = await b.consultar(`SELECT CODIGO AS codigo, TIPO_RECEBIMENTO AS tipo, TRIM(NUM_BLOQUETO) AS bloqueto, VENCIMENTO AS vencimento, VALOR_PAGO AS pago,
+		TRIM(IFNULL(BOLETO_API_ID, '')) AS boleto_api_id FROM ${T.receber()} WHERE CODIGO = :c`, { c });
+	if (!tit) throw new ErroCobranca(404, 'Título não encontrado.');
+	const conv = await convenios.ativoDoTipo(tit.tipo);
+	if (!conv) throw new ErroCobranca(409, `O tipo de recebimento ${tit.tipo} do título não tem a cobrança registrada ligada.`);
+	const perfil = bancos.perfil(conv.banco);
+	const bol = await registro.boletoAtual(null, c).catch(() => null);
+	let idBanco = String((bol && bol.ID_BANCO) || '').trim();
+	if (!idBanco && perfil.colunaIdReceber) {
+		const [x] = await b.consultar(`SELECT TRIM(IFNULL(${perfil.colunaIdReceber}, '')) AS id FROM ${T.receber()} WHERE CODIGO = :c`, { c });
+		idBanco = (x && x.id) || '';
+	}
+	idBanco = idBanco || tit.boleto_api_id;
+	const nossoNumero = bol ? n(bol.NOSSO_NUMERO) : n(String(tit.bloqueto || '').replace(/\D/g, '').slice(2, 13)) || n(tit.bloqueto);
+	const { api } = await convenios.cliente(conv);
+	const reg = await api.consultar(nossoNumero, { idBanco, vencimento: tit.vencimento instanceof Date ? tit.vencimento.toISOString().slice(0, 10) : String(tit.vencimento || '').slice(0, 10) });
+	const evento = reg && perfil.traduzirMovimento ? perfil.traduzirMovimento(reg) : null;
+	return {
+		titulo: c, tipo: tit.tipo, banco: perfil.nome, nosso_numero: tit.bloqueto, id_banco: idBanco || null, titulo_baixado: n(tit.pago) > 0,
+		encontrado: !!reg, situacao_banco: reg ? (reg.situacao || reg.status || null) : null,
+		conferencia: evento ? { tipo: evento.tipo, data: evento.dataOcorrencia, valor_pago: evento.valorPago, juros: evento.juros, desconto: evento.desconto, tarifa: evento.tarifa }
+			: (reg ? 'Nada a baixar: o boleto não está pago nem baixado no banco.' : 'O banco não encontrou o boleto.'),
+		resposta_banco: reg ? semPagador(reg) : null,
+	};
+}
+
 /** 2ª via com o PDF do banco (Base64). */
 async function segundaViaDoBanco(codigo) {
 	const atual = await registro.boletoAtual(null, codigo);
@@ -130,5 +168,5 @@ async function segundaViaDoBanco(codigo) {
 
 module.exports = {
 	avisarCertificado,
-	convenios, registro, conferencia, remessa, retorno, bancos, tipos, rotina, situacaoDosTitulos, historicoDoTitulo, segundaViaDoBanco, ErroCobranca,
+	convenios, registro, conferencia, remessa, retorno, bancos, tipos, rotina, situacaoDosTitulos, historicoDoTitulo, segundaViaDoBanco, consultarNoBanco, ErroCobranca,
 };

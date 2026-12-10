@@ -9,7 +9,15 @@ jest.mock('../../services/financeiro/cobranca_bancaria/eventos', () => ({
 	processar: jest.fn(async () => ({ baixados: 0, ignorados: 0, erros: 0 })),
 }));
 
+jest.mock('../../services/financeiro/cobranca_bancaria/comum', () => {
+	const real = jest.requireActual('../../services/financeiro/cobranca_bancaria/comum');
+	return { ...real, b: { ...real.b, consultar: jest.fn(async () => []) }, T: { ...real.T, receber: () => 'fin.ct_receb' } };
+});
+
 const convenios = require('../../services/financeiro/cobranca_bancaria/convenio');
+const eventos = require('../../services/financeiro/cobranca_bancaria/eventos');
+const cresol = require('../../services/financeiro/cobranca_bancaria/bancos/cresol');
+const { b } = require('../../services/financeiro/cobranca_bancaria/comum');
 const conferencia = require('../../services/financeiro/cobranca_bancaria/conferencia');
 const { hoje, somarDias } = require('../../services/financeiro/cobranca_bancaria/comum');
 
@@ -81,5 +89,90 @@ describe('conferir', () => {
 		const api = apiCresol();
 		await expect(conferencia.conferir({ id: 3 }, { desde: somarDias(hoje(), -40) })).rejects.toMatchObject({ status: 422 });
 		expect(api.listarMovimentos).not.toHaveBeenCalled();
+	});
+});
+
+describe('conferência por título (Cresol)', () => {
+	beforeEach(() => jest.clearAllMocks());
+
+	// Caso da estefani: boleto 464 registrado em 14/10, vencido em 07/12 e pago; a listagem por dt_processamento não o trazia
+	const abertos = [
+		{ titulo: 39035, bloqueto: '0900000000464-5', id_banco: '44510001', vencimento: '2026-12-07' },
+		{ titulo: 39036, bloqueto: '0900000000465-3', id_banco: '44510002', vencimento: '2026-12-20' },
+	];
+	const respostas = {
+		44510001: { id: '44510001', nossoNumero: '00000000464', status: 'LIQUIDADO', valorNominal: 100, ocorrencias: [{ tipo: 'C', dtOcorrencia: '2026-12-05', dtCredito: '2026-12-08', valor: 100 }, { tipo: 'D', valor: 0.6 }] },
+		44510002: { id: '44510002', nossoNumero: '00000000465', status: 'EM_ABERTO', valorNominal: 100, ocorrencias: [] },
+	};
+	function apiPorId({ falha = null } = {}) {
+		const api = {
+			listarMovimentos: jest.fn(async () => []),
+			consultar: jest.fn(async (nn, { idBanco }) => {
+				if (falha && falha[idBanco]) throw falha[idBanco];
+				return respostas[idBanco] || null;
+			}),
+		};
+		convenios.cliente.mockResolvedValue({ api, perfil: cresol });
+		b.consultar.mockResolvedValue(abertos);
+		return api;
+	}
+
+	test('a Cresol consulta por título', () => expect(cresol.capacidades.conferenciaPorTitulo).toBe(true));
+
+	test('consulta cada boleto em aberto pelo id e grava a liquidação', async () => {
+		const api = apiPorId();
+		const r = await conferencia.conferir({ id: 3, tipo: 36, conferido_ate: somarDias(hoje(), -1) });
+		expect(api.listarMovimentos).not.toHaveBeenCalled();
+		expect(api.consultar).toHaveBeenCalledTimes(2);
+		expect(api.consultar).toHaveBeenCalledWith(464, { idBanco: '44510001' });
+		expect(eventos.gravar).toHaveBeenCalledTimes(1);
+		expect(eventos.gravar.mock.calls[0][1]).toMatchObject({ tipo: 'LIQUIDACAO', nossoNumero: 464, valorPago: 100, dataOcorrencia: '2026-12-05', tarifa: 0.6 });
+		expect(r).toMatchObject({ consultados: 2, eventos: 1, completo: true });
+		expect(convenios.anotar).toHaveBeenCalledWith(3, expect.objectContaining({ ULTIMA_MENSAGEM: expect.stringContaining('2 boleto(s) consultado(s)') }));
+	});
+
+	test('de hora em hora só os que vencem logo; a completa consulta todos', async () => {
+		apiPorId();
+		await conferencia.conferir({ id: 3, tipo: 36 });
+		expect(b.consultar.mock.calls[0][0]).toMatch(/VENCIMENTO <= :limite/);
+		expect(b.consultar.mock.calls[0][1]).toMatchObject({ tipo: 36, limite: somarDias(hoje(), conferencia.VENCIMENTO_ATE_DIAS) });
+		b.consultar.mockClear();
+		await conferencia.conferir({ id: 3, tipo: 36 }, { completa: true });
+		expect(b.consultar.mock.calls[0][0]).not.toMatch(/:limite/);
+	});
+
+	test('só títulos em aberto, com boleto e id no banco, sem baixados no banco nem agrupados', async () => {
+		apiPorId();
+		await conferencia.conferir({ id: 3, tipo: 36 });
+		const sql = b.consultar.mock.calls[0][0];
+		expect(sql).toMatch(/IFNULL\(R\.VALOR_PAGO, 0\) = 0/);
+		expect(sql).toMatch(/BAIXADO_API/);
+		expect(sql).toMatch(/AGRUP_DESTINO/);
+		expect(sql).toMatch(/R\.CRESOL_ID/);
+		expect(sql).toMatch(/R\.BOLETO_API_ID/);
+	});
+
+	test('banco fora do ar: para, não avança o conferido até e tenta na próxima', async () => {
+		const erro = Object.assign(new Error('Cresol fora do ar'), { transitorio: true });
+		const api = apiPorId({ falha: { 44510001: erro } });
+		const conferidoAte = somarDias(hoje(), -3);
+		const r = await conferencia.conferir({ id: 3, tipo: 36, conferido_ate: conferidoAte });
+		expect(api.consultar).toHaveBeenCalledTimes(1);
+		expect(r.completo).toBe(false);
+		expect(convenios.anotar).toHaveBeenCalledWith(3, expect.objectContaining({ CONFERIDO_ATE: conferidoAte }));
+	});
+
+	test('erro de um boleto não impede os demais', async () => {
+		const api = apiPorId({ falha: { 44510002: Object.assign(new Error('400'), { transitorio: false }) } });
+		const r = await conferencia.conferir({ id: 3, tipo: 36 });
+		expect(api.consultar).toHaveBeenCalledTimes(2);
+		expect(r).toMatchObject({ erros: 1, eventos: 1, completo: true });
+	});
+
+	test('mesmo id em dois títulos é consultado uma vez', async () => {
+		const api = apiPorId();
+		b.consultar.mockResolvedValue([abertos[0], { ...abertos[0], titulo: 50000 }]);
+		await conferencia.conferir({ id: 3, tipo: 36 });
+		expect(api.consultar).toHaveBeenCalledTimes(1);
 	});
 });

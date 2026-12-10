@@ -58,7 +58,7 @@ function criar({ appId = APP_ID, appSecret = APP_SECRET, usuario = USUARIO, senh
 	const publico = (t) => ({ ...t });
 
 	function criarTitulo(x) {
-		const id = String(estado.proximoId++);
+		const id = x.id ? String(x.id) : String(estado.proximoId++); // id informado: boleto registrado pelo desktop (_simular/pagar)
 		const nn = String(x.nossoNumero || '').padStart(11, '0');
 		const cb = codigoBarras(nn, Number(x.valorNominal), x.dtVencimento);
 		const t = {
@@ -111,11 +111,12 @@ function criar({ appId = APP_ID, appSecret = APP_SECRET, usuario = USUARIO, senh
 		if (caminho === '/_simular/rejeitar') { estado.rejeitar = { message: corpo.mensagem || 'Título recusado', code: corpo.codigo || 'REJEITADO' }; return json(res, 200, estado.rejeitar); }
 		if (caminho === '/_simular/pagar') {
 			let t = porNossoNumero(corpo.nossoNumero);
-			if (!t) t = criarTitulo({ nossoNumero: corpo.nossoNumero, valorNominal: Number(corpo.valor), dtVencimento: corpo.vencimento || hoje() });
+			if (!t) t = criarTitulo({ id: corpo.id, nossoNumero: corpo.nossoNumero, valorNominal: Number(corpo.valor), dtVencimento: corpo.vencimento || hoje() });
 			const data = corpo.data || hoje();
 			const valor = Number(corpo.valor ?? t.valorNominal);
 			t.status = 'LIQUIDADO';
-			t.dtProcessamento = data;
+			// registro: como na Cresol real, dtProcessamento continua sendo a data de registro do boleto (não a do pagamento)
+			t.dtProcessamento = corpo.registro || data;
 			t.ocorrencias = [{ tipo: 'C', dtOcorrencia: data, dtCredito: corpo.credito || data, valor }];
 			if (Number(corpo.tarifa) > 0) t.ocorrencias.push({ tipo: 'D', dtOcorrencia: data, dtCredito: corpo.credito || data, valor: Number(corpo.tarifa) });
 			return json(res, 200, publico(t));

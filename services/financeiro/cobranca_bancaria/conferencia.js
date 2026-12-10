@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const { b, T, ErroCobranca, texto, n, hoje, somarDias, agoraTexto } = require('./comum');
+const { b, T, ErroCobranca, texto, digitos, n, hoje, somarDias, agoraTexto } = require('./comum');
 const convenios = require('./convenio');
 const eventos = require('./eventos');
 
@@ -12,6 +12,11 @@ const eventos = require('./eventos');
  * Webhook: guarda o aviso, marca o boleto como "pagamento avisado" e antecipa a conferência daquele convênio.
  * Banco sem movimentações nem webhook (Cresol): a API lista os títulos liquidados e baixados no período
  * (api.listarMovimentos), de uma vez só desde CONFERIDO_ATE (no máximo 31 dias por conferência).
+ * Banco com consulta por título (capacidades.conferenciaPorTitulo, Cresol): o filtro de data da listagem da Cresol
+ * (dt_processamento) é a data de REGISTRO do boleto (o desktop chama o mesmo filtro de "Data registro"), e boleto pago
+ * meses depois de registrado nunca aparecia. Então a conferência consulta, um a um pelo id do banco (GET /titulos/{id}),
+ * os boletos dos títulos em aberto do tipo de recebimento: na conferência de hora em hora, os que vencem até
+ * VENCIMENTO_ATE_DIAS à frente; na completa ("Conferir agora" e a das 5h30), todos.
  * Primeira conferência (sem CONFERIDO_ATE nem "registrar a partir de"): olha PRIMEIRA_CONFERENCIA_DIAS para trás, para
  * pegar boletos do desktop pagos antes de ligar o convênio. "Conferir a partir de" (tela): a data informada substitui
  * CONFERIDO_ATE nessa conferência (até MAX_DIAS_ATRAS), para buscar de novo um período que ficou para trás.
@@ -21,6 +26,8 @@ const TIPOS_MOVIMENTO = [5, 6];
 const MAX_JANELAS = 15;
 const MAX_DIAS_ATRAS = 31;
 const PRIMEIRA_CONFERENCIA_DIAS = 30;
+const VENCIMENTO_ATE_DIAS = 40;
+const MAX_TITULOS_CONSULTA = 3000;
 const ESPERA_MS = Number(process.env.COBRANCA_MOVIMENTO_ESPERA_MS) || 3000;
 const TENTATIVAS_ARQUIVO = Number(process.env.COBRANCA_MOVIMENTO_TENTATIVAS) || 20;
 
@@ -66,14 +73,56 @@ function inicioConferencia(conv, ate, desde = '') {
 	return desde || conv.conferido_ate || conv.registrar_a_partir_de || somarDias(ate, -PRIMEIRA_CONFERENCIA_DIAS);
 }
 
+/**
+ * Boletos dos títulos em aberto do tipo do convênio com id no banco (coluna do desktop, ex.: ct_receb.CRESOL_ID, ou
+ * BOLETO_API_ID), sem os já baixados no banco e os agrupados em outro título. completa = false: só os que vencem até
+ * VENCIMENTO_ATE_DIAS à frente.
+ */
+async function boletosEmAberto(conv, perfil, { completa = false } = {}) {
+	const colunas = [perfil.colunaIdReceber, 'BOLETO_API_ID'].filter(Boolean).map((c) => `NULLIF(TRIM(R.${c}), '')`);
+	const idBanco = colunas.length > 1 ? `COALESCE(${colunas.join(', ')})` : colunas[0];
+	const linhas = await b.consultar(`SELECT R.CODIGO AS titulo, TRIM(R.NUM_BLOQUETO) AS bloqueto, ${idBanco} AS id_banco, R.VENCIMENTO AS vencimento
+		FROM ${T.receber()} R
+		WHERE R.TIPO_RECEBIMENTO = :tipo AND IFNULL(R.VALOR_PAGO, 0) = 0 AND IFNULL(R.AGRUP_DESTINO, 0) = 0
+			AND TRIM(IFNULL(R.NUM_BLOQUETO, '')) <> '' AND IFNULL(R.BAIXADO_API, 'N') <> 'S' AND ${idBanco} IS NOT NULL
+			${completa ? '' : 'AND (R.VENCIMENTO IS NULL OR R.VENCIMENTO <= :limite)'}
+		ORDER BY R.VENCIMENTO, R.CODIGO LIMIT ${MAX_TITULOS_CONSULTA}`, { tipo: conv.tipo, limite: somarDias(hoje(), VENCIMENTO_ATE_DIAS) });
+	const vistos = new Set();
+	return linhas.filter((l) => !vistos.has(l.id_banco) && vistos.add(l.id_banco));
+}
+
+/** Consulta no banco, pelo id, os boletos em aberto e grava as liquidações e baixas encontradas. */
+async function conferirPorTitulo(conv, perfil, api, r, { completa = false } = {}) {
+	const lista = await boletosEmAberto(conv, perfil, { completa });
+	r.consultados = 0;
+	for (const bol of lista) {
+		let reg;
+		try {
+			const nossoNumero = perfil.lerNossoNumero ? perfil.lerNossoNumero(bol.bloqueto) : n(digitos(bol.bloqueto));
+			reg = await api.consultar(nossoNumero, { idBanco: String(bol.id_banco) });
+		} catch (e) {
+			if (e.transitorio) { r.completo = false; break; } // banco fora do ar: tenta de novo na próxima conferência
+			r.erros += 1;
+			continue;
+		}
+		r.consultados += 1;
+		const ev = reg && perfil.traduzirMovimento(reg);
+		if (ev && await eventos.gravar(conv, ev, 'CONSULTA', reg)) r.eventos += 1;
+	}
+}
+
 /** Conferência de um convênio. Devolve { eventos, baixados, ignorados, erros, completo }. */
-async function conferir(conv, { desde: pedido = '' } = {}) {
+async function conferir(conv, { desde: pedido = '', completa = false } = {}) {
 	const { perfil, api } = await convenios.cliente(conv);
 	const ate = hoje();
 	const desde = inicioConferencia(conv, ate, validarDesde(pedido, ate));
 	const r = { eventos: 0, baixados: 0, ignorados: 0, erros: 0, completo: true, desde, ate };
 	let lidoAte = null;
-	if (api.listarMovimentos) {
+	const porTitulo = !!(perfil.capacidades && perfil.capacidades.conferenciaPorTitulo && api.consultar);
+	if (porTitulo) {
+		await conferirPorTitulo(conv, perfil, api, r, { completa: completa || !!pedido });
+		if (r.completo) lidoAte = ate;
+	} else if (api.listarMovimentos) {
 		const ini = desde > ate ? ate : (desde < somarDias(ate, -31) ? somarDias(ate, -31) : desde);
 		for (const reg of await api.listarMovimentos(ini, ate)) {
 			const ev = perfil.traduzirMovimento(reg);
@@ -81,7 +130,7 @@ async function conferir(conv, { desde: pedido = '' } = {}) {
 		}
 		lidoAte = ate;
 	}
-	for (const [ini, fim] of api.listarMovimentos ? [] : janelas(desde > ate ? ate : desde, ate)) {
+	for (const [ini, fim] of porTitulo || api.listarMovimentos ? [] : janelas(desde > ate ? ate : desde, ate)) {
 		let ok = true;
 		for (const tipo of TIPOS_MOVIMENTO) {
 			const registros = await lerMovimento(api, tipo, ini, fim);
@@ -95,13 +144,13 @@ async function conferir(conv, { desde: pedido = '' } = {}) {
 		lidoAte = fim;
 	}
 	const p = await eventos.processar(conv, perfil);
-	Object.assign(r, { baixados: p.baixados, ignorados: p.ignorados, erros: p.erros });
+	Object.assign(r, { baixados: p.baixados, ignorados: p.ignorados, erros: r.erros + p.erros }); // erros da consulta ao banco + do processamento
 	// O dia de hoje (e o de ontem, que ainda pode ter movimento de compensação) é relido na próxima conferência
 	const novoConferido = lidoAte ? (lidoAte >= ate ? somarDias(ate, -1) : lidoAte) : conv.conferido_ate;
 	await convenios.anotar(conv.id, {
 		CONFERIDO_ATE: novoConferido && novoConferido > (conv.conferido_ate || '') ? novoConferido : (conv.conferido_ate || null),
 		ULTIMA_CONFERENCIA: agoraTexto(),
-		ULTIMA_MENSAGEM: `Conferência: ${r.eventos} ocorrência(s) nova(s), ${r.baixados} título(s) baixado(s)${r.erros ? `, ${r.erros} com erro` : ''}${r.completo ? '' : ' (arquivo do banco ainda não ficou pronto)'}.`.slice(0, 500),
+		ULTIMA_MENSAGEM: `Conferência${porTitulo ? ` (${r.consultados} boleto(s) consultado(s))` : ''}: ${r.eventos} ocorrência(s) nova(s), ${r.baixados} título(s) baixado(s)${r.erros ? `, ${r.erros} com erro` : ''}${r.completo ? '' : ' (arquivo do banco ainda não ficou pronto)'}.`.slice(0, 500),
 	});
 	return r;
 }
@@ -196,4 +245,4 @@ async function receberWebhook(conv, corpo) {
 	return achado;
 }
 
-module.exports = { conferir, testar, ativarWebhook, receberWebhook, janelas, validarDesde, inicioConferencia, MAX_DIAS_ATRAS, PRIMEIRA_CONFERENCIA_DIAS };
+module.exports = { conferir, testar, ativarWebhook, receberWebhook, janelas, validarDesde, inicioConferencia, boletosEmAberto, MAX_DIAS_ATRAS, PRIMEIRA_CONFERENCIA_DIAS, VENCIMENTO_ATE_DIAS };
