@@ -5,11 +5,14 @@
  *   regras.js    período, colaboradores visíveis, validação, cores do Delphi e envolvidos (puras)
  *   consulta.js  opções, compromissos do período, o compromisso com os envolvidos e as buscas (lead e relativo)
  *   gravacao.js  incluir, alterar e excluir o compromisso com as cópias dos envolvidos, em transação
+ *   link_regras.js / link.js  link de agendamento: configuração, horários livres, pedidos de reunião, e-mails (578.06)
  * Ficam no desktop: "Detalhes do lead" (o dashboard do CRM) e o envio de SMS ao lead depois de gravar.
  */
 const tabelas = require('./tabelas');
 const regras = require('./regras');
 const consulta = require('./consulta');
 const gravacao = require('./gravacao');
+const linkRegras = require('./link_regras');
+const link = require('./link');
 
-module.exports = { tabelas, regras, consulta, gravacao };
+module.exports = { tabelas, regras, consulta, gravacao, linkRegras, link };
