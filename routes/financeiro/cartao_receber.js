@@ -14,7 +14,7 @@ router.get('/', verificarjwt, (req, res) => {
 
         /* #swagger.parameters['offset'] = { in: 'query', type: 'integer', description: 'Quantos registros pular (paginação). Padrão: 0.', example: 0 } */
         /* #swagger.parameters['limit'] = { in: 'query', type: 'integer', description: 'Quantidade máxima de registros retornados. Padrão: 100. Use -1 para trazer todos, sem paginar.', example: 100 } */
-        /* #swagger.parameters['ordem'] = { in: 'query', type: 'string', description: 'Ordenação, em JSON válido (chaves e valores entre aspas duplas). Envie um array com um objeto contendo campo e ordem. Padrão: codigo desc.', example: '[{"campo":"data_credito","ordem":"asc"}]' } */
+        /* #swagger.parameters['ordem'] = { in: 'query', type: 'string', description: 'Ordenação, em JSON válido (chaves e valores entre aspas duplas). Envie um array com um objeto contendo campo e ordem. Padrão: codigo desc.', example: '[{&quot;campo&quot;:&quot;data_credito&quot;,&quot;ordem&quot;:&quot;asc&quot;}]' } */
         /* #swagger.parameters['filial'] = { in: 'query', type: 'integer', description: 'Código da filial/empresa.', example: 1 } */
         /* #swagger.parameters['baixado'] = { in: 'query', type: 'string', description: 'Filtra pela situação de baixa do lançamento. Valores: S (baixado) ou N (pendente).', example: 'N' } */
         /* #swagger.parameters['data_inicial'] = { in: 'query', type: 'string', format: 'date', description: 'Data inicial do intervalo de data_credito (AAAA-MM-DD).', example: '2026-07-01' } */

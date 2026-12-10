@@ -7,7 +7,7 @@ const agenda = require('../../controllers/vendas/agenda');
 
 router.get('/opcoes', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Agenda']
-	   #swagger.description = 'O próprio colaborador, colaboradores ativos e departamentos (só com 578.05), os tipos de "relativo a" e o que o usuário pode (novo 578.02, alterar 578.03, excluir 578.04, outros 578.05). Exige 578.01.' */
+	   #swagger.description = 'O próprio colaborador, colaboradores ativos e departamentos (só com 578.05), os tipos de &quot;relativo a&quot; e o que o usuário pode (novo 578.02, alterar 578.03, excluir 578.04, outros 578.05). Exige 578.01.' */
 	agenda.opcoes(req, res);
 });
 router.get('/', verificarjwt, (req, res) => {
@@ -23,12 +23,12 @@ router.get('/leads', verificarjwt, (req, res) => {
 });
 router.get('/relativos', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Agenda']
-	   #swagger.description = 'Busca do "relativo a": tipo CAMPANHA (campanhas ativas), OPORTUNIDADE (em andamento) ou PRODUTO (ativos), por código ou texto. Exige 578.01.' */
+	   #swagger.description = 'Busca do &quot;relativo a&quot;: tipo CAMPANHA (campanhas ativas), OPORTUNIDADE (em andamento) ou PRODUTO (ativos), por código ou texto. Exige 578.01.' */
 	agenda.relativos(req, res);
 });
 router.get('/:id', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Agenda']
-	   #swagger.description = 'O compromisso (pelo código de qualquer cópia) com o responsável, os envolvidos, o lead, o "relativo a" e o lembrete. Exige 578.01 (e 578.05 para compromisso de que o usuário não participa).' */
+	   #swagger.description = 'O compromisso (pelo código de qualquer cópia) com o responsável, os envolvidos, o lead, o &quot;relativo a&quot; e o lembrete. Exige 578.01 (e 578.05 para compromisso de que o usuário não participa).' */
 	agenda.detalhe(req, res);
 });
 router.post('/', verificarjwt, (req, res) => {

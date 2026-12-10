@@ -12,7 +12,7 @@ Este arquivo fornece orientações ao Claude Code (claude.ai/code) ao trabalhar 
 - `npm test` — roda a suíte de testes Jest.
 - `npx jest path/to/file.test.js` — roda um único arquivo de teste.
 - `npx jest -t "nome do teste"` — roda testes que casem com um padrão de nome.
-- `npm run swagger-autogen` — regenera o `swagger_output.json` a partir do `endpoints.js` (via `swagger.js`), e em seguida inicia a aplicação. Servido em `/doc`.
+- `npm run doc` — regenera a documentação (`swagger.js`): `swagger_output.json` com todos os endpoints (servido em `/doc`) e `swagger_integracao.json` só com o que um token de integração pode chamar (servido em `/doc/integracao`). `npm run doc:conferir` confere se os dois estão em dia com as rotas (roda no pipeline). Leva cerca de 2 minutos.
 
 Não há script de lint configurado.
 
@@ -24,7 +24,7 @@ Copie `.env.example` para `.env` e preencha com valores reais antes de rodar loc
 
 ### Fluxo das requisições
 
-`app.js` inicializa o Express, aplica `cors`/`body-parser`, e delega toda a montagem de rotas para `endpoints.js`, que mapeia ~80 prefixos de URL para módulos de rotas em `routes/**` (agrupados por domínio de negócio: `auxiliares`, `geral`, `financeiro`, `parametro`, `compra`, `vendas`, `ppcp`, `enderecamento`, `integracao`, `upload`, `zxing`). O Swagger UI é servido em `/doc` a partir do `swagger_output.json` pré-gerado.
+`app.js` inicializa o Express, aplica `cors`/`body-parser`, e delega toda a montagem de rotas para `endpoints.js`, que mapeia ~80 prefixos de URL para módulos de rotas em `routes/**` (agrupados por domínio de negócio: `auxiliares`, `geral`, `financeiro`, `parametro`, `compra`, `vendas`, `ppcp`, `enderecamento`, `integracao`, `upload`, `zxing`). O Swagger UI é servido em `/doc` (todos os endpoints) e `/doc/integracao` (integrações) a partir dos JSON gerados por `npm run doc` (ver "Documentação da API").
 
 Cada arquivo de rota liga os verbos HTTP a um controller correspondente em `controllers/<domínio>/<nome>.js`, normalmente protegido pelo middleware `verificarjwt` (`middlewares/verificarjwt.js`), exceto endpoints públicos (auth, algumas consultas de GET por id/foto).
 
@@ -252,6 +252,16 @@ Toda entrega com **tela nova, funcionalidade nova ou recurso novo** cria, no mes
 - O teste `test/geral/novidade_catalogo.test.js` (no `npm test`) reprova pasta fora do padrão.
 - As empresas também cadastram novidades à mão em Parâmetros e Configurações > Novidades (supervisor ou acesso restrito, rota `/novidade`). Ali as novidades da Xkey (origem `X`) são só para consulta.
 
+## Documentação da API: atualizada a cada alteração (obrigatório)
+
+Toda alteração na API que cria, remove ou muda um endpoint (caminho, método, parâmetros, corpo, respostas, permissão ou o que ele faz) atualiza a documentação **na mesma entrega**:
+
+- Descreva a rota no próprio handler com os comentários do swagger-autogen: `#swagger.tags` (módulo e tela, ex.: `'Financeiro - Cenários'`), `#swagger.description` (o que faz, corpo esperado, respostas 403/409/422 e a permissão exigida) e `#swagger.parameters` dos filtros. Dentro dessas descrições, aspas duplas viram `&quot;` (aspas duplas dentro do texto quebram o gerador e o parâmetro some da documentação). Rota sem tag recebe a do módulo.
+- Rode `npm run doc` e inclua `swagger_output.json` e `swagger_integracao.json` no commit. O pipeline roda `npm run doc:conferir` e **reprova** o pull request com a documentação desatualizada (endpoint faltando, endpoint que não existe mais ou descrição/parâmetro diferente).
+- Rota liberada para os tokens de integração entra em `utils/token_api_rotas.js` (com a permissão por método); a versão de integração da documentação é montada a partir dessa lista, com a permissão na descrição de cada endpoint.
+- Mudou o que uma integração vê (login, rota liberada, permissão, resposta de erro)? Revise também o post da wiki "SAX Web: API para integrações" (`/wiki/saxweb-api-para-integracoes/`) e o de "Parâmetros da API" (`/wiki/saxweb-parametros-da-api/`).
+- Conflito nos JSON da documentação ao atualizar o ramo com a master: não resolva à mão; aceite qualquer um dos lados e rode `npm run doc` de novo.
+
 ## Notas sobre testes
 
 Os testes ficam em `test/<módulo>/` (não ao lado do código-fonte) e seguem o padrão jest com modelos simulados (`jest.mock`), sem banco, sem `.env` e sem subir o `app`: a suíte inteira (`npm test`) roda no pipeline e precisa passar. Modelo e conjunto mínimo de cada gravação na skill `teste-api` do `saxweb-ia`. Testes com banco ficam em `test/integracao/` (`npm run test:integracao`, `npm run test:dourado`).
@@ -268,7 +278,7 @@ Os testes ficam em `test/<módulo>/` (não ao lado do código-fonte) e seguem o 
   - **Sem chamado**: o desenvolvedor diz sobre o que é a alteração, e a mensagem de commit leva a linha `Sem chamado: <tipo>: <sobre o que é, em uma frase>`, com o tipo entre `Refatoração`, `Correção de bug sem chamado`, `Melhoria interna`, `Testes` e `Documentação` (ex.: `Sem chamado: Correção de bug sem chamado: baixa parcial gravava o desconto duas vezes`). Não invente o tipo nem o motivo: pergunte. Bug que afeta cliente costuma ter chamado; na dúvida, pergunte se não é melhor abrir um.
   - Esqueceu a linha: `git commit --amend` antes do push, ou um commit novo com a linha. O QA avisa o ramo sem link e sem justificativa.
 - **Ramo atualizado com a master antes do envio**: `git fetch` + `git merge origin/master` no próprio ramo, conflitos resolvidos ali e `npm test` de novo, antes do push e de novo antes de pedir o merge. Em 23/11/2026, 17 de 24 ramos chegaram em conflito, todos em arquivos compartilhados (`filtro_salvo.js`, `grid_preferencia.js`, `utils/parametros_catalogo.js`, `demo/gerar_dados.js`, `demo/README.md`, `module.exports` de `services/estoque/movimento.js`/`lotes.js` e `services/financeiro/baixa/comissao.js`). Como resolver sem quebrar: skill `entrega` do `saxweb-ia`, seção "Conflitos em arquivos compartilhados".
-- **Verificações antes do envio**: `npm test` precisa passar inteiro (o pipeline roda a mesma suíte, sem banco e sem `.env`). Toda gravação nova tem teste de 403 (sem permissão), 422 (campos inválidos), 409 (vínculo), filial não liberada e auditoria — ver a skill `teste-api`. Teste que quebrou por mudança sua é corrigido na mesma entrega.
+- **Verificações antes do envio**: `npm test` precisa passar inteiro (o pipeline roda a mesma suíte, sem banco e sem `.env`) e `npm run doc:conferir` precisa dizer que a documentação está em dia (ver "Documentação da API"). Toda gravação nova tem teste de 403 (sem permissão), 422 (campos inválidos), 409 (vínculo), filial não liberada e auditoria — ver a skill `teste-api`. Teste que quebrou por mudança sua é corrigido na mesma entrega.
 - **Quebras de linha**: o `.gitattributes` (`* -text`) impede o git de converter; mantenha cada arquivo como está (CRLF ou LF) e confira o diff com e sem espaços antes do commit.
 
 ## Referência a arquivo `.pas` (SAX desktop)

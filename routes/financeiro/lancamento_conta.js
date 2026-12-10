@@ -15,7 +15,7 @@ router.get('/contas', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro - Novo lançamento de conta']
 	   #swagger.description = `Contas movimento que podem receber o lançamento: não caixa (TIPO_CONTA diferente de C), ativas, liberadas ao usuário em Contas do colaborador e das empresas liberadas, com os saldos do sistema e conciliado.<br><br>
 	   <b>Exemplo</b>: <code>GET /lancamento_conta/contas?texto=sicredi&limit=30</code>. "12," busca o código exato. Responde <code>{ total, data: [{ codigo, nome, filial, tipo_conta, tipo_nome, banco, agencia, numero, saldo_sistema, saldo_conciliado }] }</code>. Exige 120.02.` */
-	/* #swagger.parameters['texto'] = { in: 'query', type: 'string', description: 'Parte do nome, banco, agência, conta ou titular; "12," para o código exato.' } */
+	/* #swagger.parameters['texto'] = { in: 'query', type: 'string', description: 'Parte do nome, banco, agência, conta ou titular; &quot;12,&quot; para o código exato.' } */
 	/* #swagger.parameters['offset'] = { in: 'query', type: 'integer', description: 'Quantos registros pular. Padrão: 0.' } */
 	/* #swagger.parameters['limit'] = { in: 'query', type: 'integer', description: 'Quantidade por página (até 100). Padrão: 30.' } */
 	lancamento.contas(req, res);

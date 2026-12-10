@@ -85,10 +85,14 @@
         
     }
 
+    // Documentação (npm run doc): /doc/integracao só com o que um token de integração pode chamar, /doc com todos os endpoints
     const swaggerUi = require('swagger-ui-express')
-    const swaggerFile = require('./swagger_output.json')
+    const docIntegracao = require('./swagger_integracao.json')
+    const docCompleta = require('./swagger_output.json')
+    const opcoesDoc = (titulo) => ({ customSiteTitle: titulo, swaggerOptions: { docExpansion: 'none', filter: true } })
 
-    app.use('/doc', swaggerUi.serve, swaggerUi.setup(swaggerFile))
+    app.use('/doc/integracao', swaggerUi.serveFiles(docIntegracao, opcoesDoc('SAX Web - API para integrações')), swaggerUi.setup(docIntegracao, opcoesDoc('SAX Web - API para integrações')))
+    app.use('/doc', swaggerUi.serveFiles(docCompleta, opcoesDoc('SAX Web - API')), swaggerUi.setup(docCompleta, opcoesDoc('SAX Web - API')))
     require('./endpoints')(app)
 
     module.exports = app;

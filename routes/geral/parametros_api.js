@@ -37,7 +37,7 @@ router.get('/faturamento/:empresa', verificarjwt, (req, res) => {
 
 router.get('/token', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Parâmetros - Parâmetros da API']
-	   #swagger.description = 'Gera um token novo (25 letras/números + "." + 25), sem gravar. Exige 470.01.' */
+	   #swagger.description = 'Gera um token novo (25 letras/números + &quot;.&quot; + 25), sem gravar. Exige 470.01.' */
 	parametros.token(req, res);
 });
 
@@ -83,7 +83,7 @@ router.post('/', verificarjwt, (req, res) => {
 
 router.put('/:id', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Parâmetros - Parâmetros da API']
-	   #swagger.description = 'Altera o parâmetro. Corpo: <code>{ descricao, ativo: "S"|"N", colaborador_id (integração), validade, direto_ate, limite_minuto, ips_permitidos, usuario, senha (vazia mantém a atual), limpar_senha, fila_ativa, pedido_fila, produto_fila, atualizar_cliente, identificacao, situacoes_compra: ["AI"], situacoes_venda, listas: { setores_fila, tabelas_preco }, faturamento: [{ empresa, transacao, serie, plano, setor, faturar_venda, transacao_venda, serie_venda, plano_venda, setor_venda }] }</code>. O token muda só por /:id/novo_token. As listas da fila e o faturamento são regravados. 422 com <b>erros</b> quando há dados inválidos, 409 com token repetido. Exige 470.03.' */
+	   #swagger.description = 'Altera o parâmetro. Corpo: <code>{ descricao, ativo: &quot;S&quot;|&quot;N&quot;, colaborador_id (integração), validade, direto_ate, limite_minuto, ips_permitidos, usuario, senha (vazia mantém a atual), limpar_senha, fila_ativa, pedido_fila, produto_fila, atualizar_cliente, identificacao, situacoes_compra: [&quot;AI&quot;], situacoes_venda, listas: { setores_fila, tabelas_preco }, faturamento: [{ empresa, transacao, serie, plano, setor, faturar_venda, transacao_venda, serie_venda, plano_venda, setor_venda }] }</code>. O token muda só por /:id/novo_token. As listas da fila e o faturamento são regravados. 422 com <b>erros</b> quando há dados inválidos, 409 com token repetido. Exige 470.03.' */
 	parametros.alterar(req, res);
 });
 

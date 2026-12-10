@@ -173,7 +173,7 @@ router.delete('/lancamentos/:id', verificarjwt, (req, res) => {
 
 router.get('/regras', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
-	/* #swagger.description = 'Regras de texto do extrato ("Textos padrão" do desktop) e os tipos. Permissão 120.01.' */
+	/* #swagger.description = 'Regras de texto do extrato (&quot;Textos padrão&quot; do desktop) e os tipos. Permissão 120.01.' */
 	c.regras(req, res);
 });
 

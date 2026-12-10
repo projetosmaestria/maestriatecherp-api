@@ -63,7 +63,7 @@ router.post('/:id/entregar', verificarjwt, (req, res) => {
 });
 router.post('/:id/aguardar', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Mapa de carga']
-	   #swagger.description = 'Volta o mapa entregue para "Aguardando entrega". Exige 356.06.' */
+	   #swagger.description = 'Volta o mapa entregue para &quot;Aguardando entrega&quot;. Exige 356.06.' */
 	mapa.situacao('aguardar')(req, res);
 });
 router.delete('/:id', verificarjwt, (req, res) => {

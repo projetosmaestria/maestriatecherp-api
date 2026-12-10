@@ -23,7 +23,7 @@ router.get('/', verificarjwt, (req, res) => {
     /* #swagger.parameters['avancado'] = { in: 'query', type: 'string', description: 'Filtro avançado (JSON), com os campos de GET /locacao_extra/filtros.' } */
     /* #swagger.parameters['somente_total'] = { in: 'query', type: 'string', description: '1 para devolver só a contagem e os totais.', example: '1' } */
     /* #swagger.parameters['colunas'] = { in: 'query', type: 'string', description: 'Colunas extras da grid (devolvidas como col_<chave>).', example: 'observacao,data_cadastro' } */
-    /* #swagger.parameters['ordem'] = { in: 'query', type: 'string', description: 'Ordenação em JSON: [{"campo":"vencimento","ordem":"desc"}].' } */
+    /* #swagger.parameters['ordem'] = { in: 'query', type: 'string', description: 'Ordenação em JSON: [{&quot;campo&quot;:&quot;vencimento&quot;,&quot;ordem&quot;:&quot;desc&quot;}].' } */
     /* #swagger.parameters['offset'] = { in: 'query', type: 'integer', example: 0 } */
     /* #swagger.parameters['limit'] = { in: 'query', type: 'integer', description: 'Padrão 100; -1 para todos.', example: 100 } */
     extra.index(req, res);
@@ -49,7 +49,7 @@ router.get('/locacao/:numero', verificarjwt, (req, res) => {
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
     /* #swagger.description = `Locação para o formulário do lançamento: locatário, empresa, situação, vigência e os imóveis ativos dela. Locação de empresa não liberada responde 404.` */
     /* #swagger.parameters['incluir'] = { in: 'query', type: 'integer', description: 'Imóvel atual do lançamento em edição (aparece mesmo inativo).' } */
-    /* #swagger.parameters['tipo'] = { in: 'query', type: 'string', description: 'Tipo do imóvel de "incluir": B (box) ou S (sub-box).', example: 'B' } */
+    /* #swagger.parameters['tipo'] = { in: 'query', type: 'string', description: 'Tipo do imóvel de &quot;incluir&quot;: B (box) ou S (sub-box).', example: 'B' } */
     extra.locacao(req, res);
 });
 
