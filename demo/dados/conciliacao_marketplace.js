@@ -5,7 +5,8 @@
 // Casos do arquivo: saldo inicial e totais, venda simples, venda com desconto, com parcelamento, parcelada em 2 títulos,
 // devolvida (mediação + reserve_for_dispute + devolução de dinheiro: líquido zero), devolução parcial, cobrança
 // MELIPAYMENTS, crédito sem referência, venda sem pedido no SAX, diferença de valor, Full sem título, já baixada e
-// devolvida de pedido cancelado antes do faturamento (sem título: "Conciliar devolução" lança as linhas do extrato).
+// devolvida de pedido cancelado antes do faturamento (sem título: "Conciliar devolução" lança as linhas do extrato) e
+// venda faturada por outra filial (pedido 113: nota e título da segunda empresa, que fatura pela conta — chamado 52438).
 // Tudo fictício. Sozinho: node demo/dados/conciliacao_marketplace.js [--limpar]   (com a API demo no ar)
 const fs = require('fs');
 const path = require('path');
@@ -64,6 +65,7 @@ function linhasRelatorio(datas) {
   mov(P(111), -31.08, 'Pagamento', -25.55, 0, 259.00, 0, -1, '07:55:56', P(111));
   mov(P(111), 31.08, 'Devolução de dinheiro', 25.55, 0, 0, 0, -1, '07:55:57', P(111));
   mov(P(112), -17.88, 'Pagamento', -21.35, -10.00, 159.00, 0, -1, '15:15:18', P(112));       // desconto do vendedor com título pelo preço cheio
+  mov(P(113), -13.26, 'Pagamento', -67.14, 0, 149.99, 0, -1, '16:43:12', P(113));            // nota e título da filial (outra empresa)
   // Totais (sem data): líquido creditado = saldo final; o bruto soma o saldo inicial, como no painel
   linhas.push(['', v2(totais.tarifa), '', v2(totais.envio), '', v2(r2(totais.bruto + 1500)), v2(totais.parc), '', '0.00', v2(saldo), '']);
   return [CABECALHO, ...linhas];
@@ -115,6 +117,8 @@ async function gerar(ctx) {
     return 0;
   }
   const [{ empresa }] = await u.sql(`SELECT MIN(FILIAL) empresa FROM ${T('principal', 'empresas')}`);
+  // Filial que também fatura as vendas da conta (chamado 52438); sem outra empresa no demo, a própria
+  const [{ filial }] = await u.sql(`SELECT IFNULL(MIN(FILIAL), ?) filial FROM ${T('principal', 'empresas')} WHERE FILIAL > ?`, [empresa, empresa]);
 
   // Conta movimento "Mercado Pago" (cópia de uma conta digital, saldos zerados)
   let [mp] = await u.sql(`SELECT CODIGO c FROM ${T('financeiro', 'ct_mvto')} WHERE NOME = 'Mercado Pago - Mercado Livre'`);
@@ -170,26 +174,27 @@ async function gerar(ctx) {
   const clientes = (await u.sql(`SELECT CODIGO c FROM ${T('publico', 'cad_clie')} ORDER BY CODIGO LIMIT 12`)).map((l) => l.c);
   const cols = (await u.sql("SELECT COLUMN_NAME c FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'cad_nf'", [`${u.PREFIXO}_principal`])).map((x) => x.c);
   let numeroNf = 990100;
-  // [pedido, títulos (valores), full, baixado, situação]
+  // [pedido, títulos (valores), full, baixado, situação, empresa]
   const PEDIDOS = [
     [101, [200.00]], [102, [149.00]], [103, [300.00]], [104, [120.00]], [105, [250.00]],
     [107, [180.00]], [108, [], true], [109, [64.90], false, true], [110, [64.95, 64.95]], [111, [], false, false, 'CA'],
-    [112, [159.00]],
+    [112, [159.00]], [113, [149.99], false, false, null, filial],
   ];
-  for (const [i, [n, titulos, full, baixado, situacao]] of PEDIDOS.entries()) {
+  for (const [i, [n, titulos, full, baixado, situacao, daEmpresa]] of PEDIDOS.entries()) {
     const cliente = clientes[i % clientes.length];
+    const emp = daEmpresa || empresa;
     const pedido = await copiar('principal', 'cad_orca', 'CODIGO', pedBase.c, {
-      PEDIDO_PARCEIRO_PRECODE: num(n), MARKETPLACE: 'S', MERCADOLIVRE_FULFILLMENT: full ? 'S' : 'N', FILIAL: empresa, CLIENTE: cliente, SITUACAO: situacao || 'FI',
+      PEDIDO_PARCEIRO_PRECODE: num(n), MARKETPLACE: 'S', MERCADOLIVRE_FULFILLMENT: full ? 'S' : 'N', FILIAL: emp, CLIENTE: cliente, SITUACAO: situacao || 'FI',
     });
     if (!titulos.length) continue;
-    const sobreNf = { PEDIDO: pedido, CANCELADA: 'N', FILIAL: empresa };
+    const sobreNf = { PEDIDO: pedido, CANCELADA: 'N', FILIAL: emp };
     if (cols.includes('NUMERO')) sobreNf.NUMERO = numeroNf++;
     if (cols.includes('CLIENTE')) sobreNf.CLIENTE = cliente;
     const nota = await copiar('principal', 'cad_nf', 'CODIGO', nfBase.c, sobreNf);
     for (const [p, valor] of titulos.entries()) {
       const venc = u.dia(-12 + p * 30);
       await u.inserir('financeiro', 'ct_receb', [{
-        FILIAL: empresa, DOCUMENTO: `${DOC}${n}-${p + 1}`, CLIENTE: cliente, VALOR: valor, VENCIMENTO: venc, HISTORICO: `Venda Mercado Livre ${num(n)}`,
+        FILIAL: emp, DOCUMENTO: `${DOC}${n}-${p + 1}`, CLIENTE: cliente, VALOR: valor, VENCIMENTO: venc, HISTORICO: `Venda Mercado Livre ${num(n)}`,
         CENTRO_CUSTO: P.venda, DEPART: centro.c, TIPO_RECEBIMENTO: tipoPix.c, COMPETENCIA: `${venc.slice(5, 7)}/${venc.slice(0, 4)}`, DATA_LANCAMENTO: u.dia(-15),
         CHAVE_MVTO: nota, PARCELA: p + 1, VALOR_PAGO: baixado ? valor : 0, DATA_PGTO: baixado ? u.dia(-3) : '0000-00-00', PROVISAO: 'N',
         IMPRESSO: 'N', EM_REMESSA: 'N', PARCIAL: 'N', DESCONTO: 0, JUROS: 0, ACRESCIMO: 0, AGRUP_ORIGEM: 0, AGRUP_DESTINO: 0, COD_CAIXA: 0,
@@ -200,6 +205,7 @@ async function gerar(ctx) {
   // Conta e parâmetros pela API (histórico real em Log de usuário)
   const conta = await u.api('POST', '/conciliacao_marketplace/contas', {
     empresa, numero: NUMERO_CONTA, apelido: 'Loja oficial no Mercado Livre', conta_movimento: mp.c, conta_saque: banco.c, fornecedor: forn.c, tipo_pagamento: tipoPix.c, tolerancia: '0.05',
+    empresas_faturamento: filial !== empresa ? [filial] : [],
   });
   const contaId = u.idDe(conta, 'id');
   const t = (pl, extra = {}) => ({ plano: pl, centro: centro.c, ...extra });
