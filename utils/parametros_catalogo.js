@@ -567,6 +567,18 @@ const REQUISICOES_EMPRESA = {
 	DECIMAL_PROD_QTDE_VENDAS: { ...ESTOQUE_EMPRESA.DECIMAL_PROD_QTDE_VENDAS, ajuda: `${ESTOQUE_EMPRESA.DECIMAL_PROD_QTDE_VENDAS.ajuda}${NA_REQUISICAO} do desktop, ao trazer os produtos de um pedido, as quantidades aparecem com as casas da empresa do pedido. (No SAX Web as quantidades trazidas do pedido seguem as casas da empresa do setor requisitante.)` },
 };
 
+// Corretor de estoque (VENDAS/form_cadastro/u_cadastroCorretorEstoque.pas e data_module/u_dm_corretorestoque.pas do
+// desktop; tela Compras e Estoque > Corretor de estoque). Parâmetros que o corretor lê, cada um no nível em que o desktop grava.
+const NO_CORRETOR = ' No corretor de estoque';
+const CORRETOR_SISTEMA = {
+	COD_PROD_OUTROS: { ...ACERTOS_SISTEMA.COD_PROD_OUTROS, ajuda: 'Qual código do produto o SAX desktop aceita ao digitar o produto no filtro de produtos do corretor de estoque (e em outras telas de lançamento). (Só no SAX desktop: no SAX Web o produto é escolhido na busca de produtos, que procura ao mesmo tempo por nome, código, referência, nº do fabricante e código de barras.)' },
+	INDICE: { ...PRECOS_SISTEMA.INDICE, ajuda: `${PRECOS_SISTEMA.INDICE.ajuda}${NO_CORRETOR} do SAX Web, o custo médio e o último custo gravados no movimento de correção de um produto indexado são multiplicados pelo índice, como no acerto de estoque (a correção não altera o custo do produto; com o índice 0 o custo é gravado sem correção). O corretor do SAX desktop grava o custo do cadastro, sem o índice.` },
+};
+const CORRETOR_EMPRESA = {
+	DECIMAL_PROD_QTDE: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE.ajuda}${NO_CORRETOR} (SAX desktop e SAX Web), a quantidade do movimento de correção, já na unidade base do produto, é gravada com estas casas (no SAX Web vale a empresa do setor corrigido; no desktop, a do login). As diferenças e o saldo ajustado do setor não são arredondados.` },
+	DECIMAL_PROD_UNIT: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_UNIT, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_UNIT.ajuda}${NO_CORRETOR} o SAX desktop lê este parâmetro, mas não o usa: os custos do movimento de correção são gravados sem arredondar, no desktop e no SAX Web.` },
+};
+
 // Lotes de montagem (VENDAS/forms_consulta/u_consultaLoteMontagem.pas e VENDAS/CadLote.pas do desktop; tela Compras e
 // Estoque > Lotes de montagem). Parâmetros que o lote de montagem lê, cada um no nível em que o desktop grava.
 const NO_LOTE_MONTAGEM = ' No lote de montagem';
@@ -903,6 +915,7 @@ const ASSUNTOS = {
 	balancos: { rotulo: 'Estoque: balanços', icone: 'fa-clipboard-list', sistema: BALANCOS_SISTEMA, empresa: BALANCOS_EMPRESA },
 	transferencias_setores: { rotulo: 'Estoque: transferências entre setores', icone: 'fa-exchange-alt', sistema: TRANSFERENCIAS_SISTEMA, empresa: TRANSFERENCIAS_EMPRESA },
 	requisicoes: { rotulo: 'Estoque: requisições', icone: 'fa-dolly', sistema: REQUISICOES_SISTEMA, empresa: REQUISICOES_EMPRESA },
+	corretor_estoque: { rotulo: 'Estoque: corretor de estoque', icone: 'fa-tools', sistema: CORRETOR_SISTEMA, empresa: CORRETOR_EMPRESA },
 	lote_montagem: { rotulo: 'Estoque: lote de montagem', icone: 'fa-cubes', sistema: LOTE_MONTAGEM_SISTEMA, empresa: LOTE_MONTAGEM_EMPRESA },
 	conferencia_recebimento: { rotulo: 'Compras: conferência do recebimento', icone: 'fa-clipboard-check', sistema: CONFERENCIA_SISTEMA, empresa: CONFERENCIA_EMPRESA },
 	avaliacao_fornecedores: { rotulo: 'Compras: avaliação de fornecedores', icone: 'fa-star-half-alt', sistema: AVALIACAO_SISTEMA },

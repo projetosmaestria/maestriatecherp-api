@@ -540,6 +540,10 @@ const TELAS = {
 		const f = require('../compra/balanco_filtros');
 		return { nome: 'Balanços', campos: f.campos(), permitido: f.permitido };
 	},
+	corretor_estoque: () => {
+		const f = require('../compra/corretor_estoque_filtros');
+		return { nome: 'Corretor de estoque', campos: f.campos(), permitido: f.permitido };
+	},
 	// Compras > Estoque > Movimentação de estoque: posição por produto e movimentações
 	estoque_posicao: () => {
 		const f = require('../compra/movimentacao_estoque_filtros');

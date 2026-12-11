@@ -1,0 +1,9 @@
+{
+  "titulo": "Corretor de estoque no SAX Web",
+  "descricao": "Agora dá para acertar a movimentação e o estoque dos produtos pelo SAX Web, como no Corretor de estoque do SAX desktop.\n\nEscolha o tipo (considerar o estoque atual, considerar a movimentação ou, para supervisor, o último balanço encerrado do setor), o setor e os produtos (grupo, subgrupo, marca ou produtos escolhidos) e clique em \"Ver diferenças\": o SAX mostra produto a produto o que vai ser corrigido antes de você confirmar. Na listagem, cada correção fica com as diferenças apuradas, o movimento gerado, o relatório em PDF e o histórico.\n\nOnde fica: Compra e Estoque > Estoque > Corretor de estoque (permissão 379).",
+  "modulo": 2,
+  "data_inicio": "2026-12-09",
+  "data_fim": "2027-01-08",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-corretor-de-estoque/",
+  "imagens": ["1.png", "2.png"]
+}
