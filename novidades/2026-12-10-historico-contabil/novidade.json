@@ -1,0 +1,9 @@
+{
+  "titulo": "Histórico contábil no SAX Web",
+  "descricao": "Os textos padrão dos lançamentos contábeis agora são cadastrados no SAX Web: busque pelo código, pela descrição ou pelo código relacional e filtre os históricos em uso ou sem uso e os que imprimem a descrição antes do complemento. A listagem tem filtro avançado, colunas à escolha (inclusive quantos lançamentos usam cada histórico) e exportação.\nAo abrir um histórico, a tela mostra onde ele é usado: lançamentos, lotes, contas movimento, parâmetros da integração contábil e históricos por serviço da imobiliária, com o atalho para os lançamentos que usam o histórico. A descrição não pode se repetir, o código relacional repetido é avisado, e histórico em uso não pode ser excluído.\nOnde fica: Contábil e Escrita > Contabilidade > Histórico contábil.\nPermissão: Contábil e Escrita > Contábil > 172 - Histórico Contábil.",
+  "modulo": 4,
+  "data_inicio": "2026-12-10",
+  "data_fim": "2027-01-09",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-historico-contabil/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

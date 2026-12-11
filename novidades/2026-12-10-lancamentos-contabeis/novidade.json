@@ -1,0 +1,9 @@
+{
+  "titulo": "Lançamentos contábeis no SAX Web",
+  "descricao": "Agora dá para consultar cada lançamento dos lotes contábeis numa tela só: busque pelo histórico, conta, documento, lote ou valor e filtre por empresa, situação, origem (manual, pagar, receber ou arquivo retorno), período, conta a débito ou a crédito, faixa de valor e título do contas a pagar ou a receber. A prévia mostra o lançamento, o lote, o título e os demais lançamentos do lote sem sair da listagem.\nO lançamento pode ser corrigido na própria tela (contas, valor, histórico padrão e complemento), com as mesmas regras do lote: competência encerrada e lote encerrado não aceitam alteração, e o total do lote é refeito. A alteração fica no histórico do lançamento e no do lote. A listagem tem filtro avançado, colunas à escolha, exportação e o relatório de conferência dos lotes.\nOnde fica: Contábil e Escrita > Contabilidade > Lançamentos contábeis.\nPermissão: Contábil e Escrita > Contábil > 164 - Consulta Lançamentos.",
+  "modulo": 4,
+  "data_inicio": "2026-12-10",
+  "data_fim": "2027-01-09",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-lancamentos-contabeis/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

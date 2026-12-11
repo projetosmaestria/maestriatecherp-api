@@ -169,6 +169,7 @@ const ETAPAS = [
   ['Contábil: inventários (regras de CFOP do inventário; empresa 1 com abertura encerrada, um gerado pela API com negativos zerados, encerrado e com as diferenças do K280, duas correções do inventário SPED lançadas à mão (uma alterada) e uma diferença já usada no bloco K, e o do mês passado aberto, com contagem corrigida, produto incluído e itens negativos; empresa 2 com abertura e uma geração com erro)', require('./dados/inventarios')],
   // No fim: acrescenta as contas 9101 a 9110 ao plano financeiro, que as etapas anteriores sorteiam pelo código
   ['Contábil: lotes de lançamentos (folha, despesas com um valor corrigido, aluguéis com histórico padrão, tarifa e empresa 2 pela API; recebimento de aluguel, baixa múltipla, repasse e repasse exportado como a integração grava; lote aberto em competência encerrada)', require('./dados/lotes_contabeis')],
+  ['Contábil: histórico contábil (históricos pela API, um corrigido depois; usados em contas movimento e nos parâmetros da integração contábil; código relacional repetido; um sem uso para a exclusão)', require('./dados/historicos_contabeis')],
 ];
 
 (async () => {
