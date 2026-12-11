@@ -15,7 +15,7 @@ router.get('/', verificarjwt, (req, res) => {
             <b>Exemplo</b> — minhas tarefas abertas: <code>GET /projeto_tarefa?minhas=1&situacao=abertas</code>` */
         /* #swagger.parameters['offset'] = { in: 'query', type: 'integer', description: 'Quantos registros pular. Padrão: 0.' } */
         /* #swagger.parameters['limit'] = { in: 'query', type: 'integer', description: 'Quantidade máxima. Padrão: 100; -1 traz todos.' } */
-        /* #swagger.parameters['ordem'] = { in: 'query', type: 'string', description: 'JSON [{"campo","ordem"}]. Campos: estrutura (árvore, padrão), id, titulo, nome_projeto, nome_atividade, nome_responsavel, situacao, prioridade, inicio_previsto, fim_previsto, inicio_real, fim_real, horas_previstas, percentual, qtd_subtarefas, data_cadastro ou uma das colunas pedidas.' } */
+        /* #swagger.parameters['ordem'] = { in: 'query', type: 'string', description: 'JSON [{&quot;campo&quot;,&quot;ordem&quot;}]. Campos: estrutura (árvore, padrão), id, titulo, nome_projeto, nome_atividade, nome_responsavel, situacao, prioridade, inicio_previsto, fim_previsto, inicio_real, fim_real, horas_previstas, percentual, qtd_subtarefas, data_cadastro ou uma das colunas pedidas.' } */
         /* #swagger.parameters['texto'] = { in: 'query', type: 'string', description: 'Palavras no título, no projeto ou no código (12, = código exato).' } */
         /* #swagger.parameters['projeto_id'] = { in: 'query', type: 'integer' } */
         /* #swagger.parameters['atividade_id'] = { in: 'query', type: 'integer' } */
@@ -31,7 +31,7 @@ router.get('/', verificarjwt, (req, res) => {
         /* #swagger.parameters['avancado'] = { in: 'query', type: 'string', description: 'Filtro avançado (JSON; catálogo em GET /projeto_tarefa/filtros). 422 se inválido.' } */
         /* #swagger.parameters['somente_total'] = { in: 'query', type: 'string', description: '1 devolve só { total }.' } */
         /* #swagger.parameters['colunas'] = { in: 'query', type: 'string', description: 'Colunas da grid (catálogo em grid_preferencia/projeto_tarefas).' } */
-        /* #swagger.parameters['visao'] = { in: 'query', type: 'string', description: 'quadro: visão Quadro (Kanban), concluídas só dos últimos 30 dias. Use também ordem=[{"campo":"prazo_prioridade"}] (prazo e prioridade).' } */
+        /* #swagger.parameters['visao'] = { in: 'query', type: 'string', description: 'quadro: visão Quadro (Kanban), concluídas só dos últimos 30 dias. Use também ordem=[{&quot;campo&quot;:&quot;prazo_prioridade&quot;}] (prazo e prioridade).' } */
         /* #swagger.parameters['periodo_inicio'] = { in: 'query', type: 'string', description: 'Calendário: só tarefas com prazo cujo período (início previsto até o prazo) toca o período pedido (AAAA-MM-DD).' } */
         /* #swagger.parameters['periodo_fim'] = { in: 'query', type: 'string', description: 'Calendário: fim do período (AAAA-MM-DD).' } */
 	tarefa.index(req, res);

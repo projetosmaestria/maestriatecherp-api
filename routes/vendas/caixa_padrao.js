@@ -15,7 +15,7 @@ router.get('/', verificarjwt, (req, res) => {
     /* #swagger.parameters['avancado'] = { in: 'query', type: 'string', description: 'Filtro avançado (JSON), com os campos de GET /caixa_padrao/filtros; 422 se inválido.' } */
     /* #swagger.parameters['somente_total'] = { in: 'query', type: 'string', description: '1 para devolver só a contagem.', example: '1' } */
     /* #swagger.parameters['colunas'] = { in: 'query', type: 'string', description: 'Colunas escolhidas na grid (validadas pelo catálogo).', example: 'nome,medidas,tara' } */
-    /* #swagger.parameters['ordem'] = { in: 'query', type: 'string', description: 'Ordenação em JSON: [{"campo":"nome","ordem":"asc"}].' } */
+    /* #swagger.parameters['ordem'] = { in: 'query', type: 'string', description: 'Ordenação em JSON: [{&quot;campo&quot;:&quot;nome&quot;,&quot;ordem&quot;:&quot;asc&quot;}].' } */
     /* #swagger.parameters['offset'] = { in: 'query', type: 'integer', example: 0 } */
     /* #swagger.parameters['limit'] = { in: 'query', type: 'integer', description: 'Padrão 100; -1 para todos (exige 1036.05).', example: 100 } */
     caixa_padrao.index(req, res);

@@ -14,7 +14,7 @@ router.get('/catalogo', verificarjwt, (req, res) => {
 
 router.get('/ativas', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Integrações']
-	   #swagger.description = 'Integrações refeitas no SAX Web e ativadas em alguma empresa liberada ao usuário (menu "Integrações"). Só nomes, telas e empresas.' */
+	   #swagger.description = 'Integrações refeitas no SAX Web e ativadas em alguma empresa liberada ao usuário (menu &quot;Integrações&quot;). Só nomes, telas e empresas.' */
 	integracoes.ativas(req, res);
 });
 

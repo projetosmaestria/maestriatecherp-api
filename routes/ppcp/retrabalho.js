@@ -12,14 +12,14 @@ router.get('/', verificarjwt, exigir('1048.01'), (req, res) => {
 	/* #swagger.description = `Retrabalhos das empresas liberadas ao usuário: { total, indicadores: { A, P, E, R }, colunas, data }. Página por <code>start</code>/<code>length</code> (ou <code>offset</code>/<code>limit</code>; -1 = todos, exige 1048.05). <code>somente_total=1</code> devolve só o total e os indicadores.` */
 	/* #swagger.parameters['busca'] = { in: 'query', type: 'string', description: 'Número, ID da planilha, pedido, OP, cliente, dealer, cidade, produto, classificação ou descrição.' } */
 	/* #swagger.parameters['situacao'] = { in: 'query', type: 'string', description: 'A, P, E, R (uma ou várias, separadas por vírgula).' } */
-	/* #swagger.parameters['classificacao'] = { in: 'query', type: 'string', description: 'Código da classificação ou "sem".' } */
-	/* #swagger.parameters['dealer'] = { in: 'query', type: 'string', description: 'Código da rede/grupo do cliente ou "sem".' } */
+	/* #swagger.parameters['classificacao'] = { in: 'query', type: 'string', description: 'Código da classificação ou &quot;sem&quot;.' } */
+	/* #swagger.parameters['dealer'] = { in: 'query', type: 'string', description: 'Código da rede/grupo do cliente ou &quot;sem&quot;.' } */
 	/* #swagger.parameters['cliente'] = { in: 'query', type: 'string', description: 'Código ou parte do nome do cliente.' } */
 	/* #swagger.parameters['data_inicio'] = { in: 'query', type: 'string', description: 'Data da ocorrência (sem ela, de abertura) a partir de (AAAA-MM-DD).' } */
 	/* #swagger.parameters['data_fim'] = { in: 'query', type: 'string', description: 'Até (AAAA-MM-DD).' } */
 	/* #swagger.parameters['avancado'] = { in: 'query', type: 'string', description: 'Filtro avançado (JSON; catálogo em GET /retrabalho/filtros). 422 se inválido.' } */
 	/* #swagger.parameters['colunas'] = { in: 'query', type: 'string', description: 'Colunas da grid (catálogo COLUNAS), separadas por vírgula.' } */
-	/* #swagger.parameters['ordem'] = { in: 'query', type: 'string', description: 'JSON [{"campo","ordem"}] ou o nome do campo (com direcao=asc|desc).' } */
+	/* #swagger.parameters['ordem'] = { in: 'query', type: 'string', description: 'JSON [{&quot;campo&quot;,&quot;ordem&quot;}] ou o nome do campo (com direcao=asc|desc).' } */
 	c.listar(req, res);
 });
 router.get('/filtros', verificarjwt, exigir('1048.01'), (req, res) => {

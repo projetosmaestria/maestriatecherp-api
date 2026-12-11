@@ -7,7 +7,7 @@ var cartoes = require('../../controllers/financeiro/cartoes_recebidos');
 
 router.get('/opcoes', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro - Cartões recebidos']
-	   #swagger.description = 'Dados para abrir a tela: <b>contas</b> com cartão ativo (cada uma com os <b>cartoes</b>: codigo = ct_cartao.CODIGO, cartao, nome, tipo D/C, financiamento A/L, taxa, intervalo, parcelas_padrao), <b>empresas</b> liberadas, <b>usar_titulo_original</b> (parâmetro "Permitir baixa múltipla" = N), <b>hoje</b>, <b>mes</b> (início e fim) e <b>limites</b>. Exige 158.01 ou 159.01.' */
+	   #swagger.description = 'Dados para abrir a tela: <b>contas</b> com cartão ativo (cada uma com os <b>cartoes</b>: codigo = ct_cartao.CODIGO, cartao, nome, tipo D/C, financiamento A/L, taxa, intervalo, parcelas_padrao), <b>empresas</b> liberadas, <b>usar_titulo_original</b> (parâmetro &quot;Permitir baixa múltipla&quot; = N), <b>hoje</b>, <b>mes</b> (início e fim) e <b>limites</b>. Exige 158.01 ou 159.01.' */
 	cartoes.opcoes(req, res);
 });
 
@@ -31,7 +31,7 @@ router.get('/', verificarjwt, (req, res) => {
 	/* #swagger.parameters['lancamento_inicial'] = { in: 'query', type: 'string', description: 'AAAA-MM-DD. Há também lancamento_final, credito_inicial/final e conciliacao_inicial/final.' } */
 	/* #swagger.parameters['valor_inicial'] = { in: 'query', type: 'number', description: 'Valor bruto mínimo (e valor_final, máximo).' } */
 	/* #swagger.parameters['nsu'] = { in: 'query', type: 'string', description: 'Parte do NSU (há também autorizacao).' } */
-	/* #swagger.parameters['codigos'] = { in: 'query', type: 'string', description: 'Só estes lançamentos ("1,2,3"), sem os demais filtros.' } */
+	/* #swagger.parameters['codigos'] = { in: 'query', type: 'string', description: 'Só estes lançamentos (&quot;1,2,3&quot;), sem os demais filtros.' } */
 	/* #swagger.parameters['avancado'] = { in: 'query', type: 'string', description: 'Filtro avançado (JSON, ver /cartoes_recebidos/filtros).' } */
 	/* #swagger.parameters['ordem'] = { in: 'query', type: 'string', description: 'JSON [{ campo, ordem }]; padrão: código.' } */
 	/* #swagger.parameters['offset'] = { in: 'query', type: 'integer' } */

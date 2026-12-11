@@ -44,7 +44,7 @@ router.get('/', verificarjwt, (req, res) => {
     /* #swagger.parameters['avancado'] = { in: 'query', type: 'string', description: 'Filtro avançado (JSON) com os campos de GET /cobranca/filtros.' } */
     /* #swagger.parameters['somente_total'] = { in: 'query', type: 'string' } */
     /* #swagger.parameters['colunas'] = { in: 'query', type: 'string' } */
-    /* #swagger.parameters['ordem'] = { in: 'query', type: 'string', description: '[{"campo":"vencimento","ordem":"asc"}]' } */
+    /* #swagger.parameters['ordem'] = { in: 'query', type: 'string', description: '[{&quot;campo&quot;:&quot;vencimento&quot;,&quot;ordem&quot;:&quot;asc&quot;}]' } */
     /* #swagger.parameters['offset'] = { in: 'query', type: 'integer', example: 0 } */
     /* #swagger.parameters['limit'] = { in: 'query', type: 'integer', description: 'Padrão 100; -1 para todos.', example: 100 } */
     cobranca.index(req, res);

@@ -78,7 +78,7 @@ router.get('/:codigo', verificarjwt, (req, res) => {
 });
 router.post('/', verificarjwt, (req, res) => {
 	// #swagger.tags = ['Requisições']
-	// #swagger.description = '{ data_mov, requerente, destino (ou setor_requisitante), centro_custo, pedido, historico, itens: [{ produto, quantidade, unidade }], canal: "APP" (aplicativo; ou header x-origem: APP) }. Nasce em aberto. Permissão 053.02.'
+	// #swagger.description = '{ data_mov, requerente, destino (ou setor_requisitante), centro_custo, pedido, historico, itens: [{ produto, quantidade, unidade }], canal: &quot;APP&quot; (aplicativo; ou header x-origem: APP) }. Nasce em aberto. Permissão 053.02.'
 	req_.criar(req, res);
 });
 router.put('/:codigo', verificarjwt, (req, res) => {

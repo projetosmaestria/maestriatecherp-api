@@ -21,7 +21,7 @@ router.get('/', verificarjwt, (req, res) => {
     /* #swagger.parameters['avancado'] = { in: 'query', type: 'string', description: 'Filtro avançado (JSON) com os campos de GET /documento_modelo/filtros.' } */
     /* #swagger.parameters['somente_total'] = { in: 'query', type: 'string' } */
     /* #swagger.parameters['colunas'] = { in: 'query', type: 'string' } */
-    /* #swagger.parameters['ordem'] = { in: 'query', type: 'string', description: '[{"campo":"descricao","ordem":"asc"}]' } */
+    /* #swagger.parameters['ordem'] = { in: 'query', type: 'string', description: '[{&quot;campo&quot;:&quot;descricao&quot;,&quot;ordem&quot;:&quot;asc&quot;}]' } */
     /* #swagger.parameters['offset'] = { in: 'query', type: 'integer' } */
     /* #swagger.parameters['limit'] = { in: 'query', type: 'integer' } */
     modelo.index(req, res);

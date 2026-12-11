@@ -16,7 +16,7 @@ router.get('/', verificarjwt, (req, res) => {
             <b>Exemplo</b> — projetos ativos: <code>GET /projeto?ativo=S</code>` */
         /* #swagger.parameters['offset'] = { in: 'query', type: 'integer', description: 'Quantos registros pular (paginação). Padrão: 0.', example: 0 } */
         /* #swagger.parameters['limit'] = { in: 'query', type: 'integer', description: 'Quantidade máxima de registros. Padrão: 100. Use -1 para trazer todos.', example: 100 } */
-        /* #swagger.parameters['ordem'] = { in: 'query', type: 'string', description: 'Ordenação em JSON: [{"campo","ordem"}]. Campos: id_projeto, descricao, ativo, data_cadastro, data_inicio_estimado, data_fim_estimado, data_inicio_real, data_fim_real, rece_estimado, nome_cliente, nome_responsavel, nome_centro_custo, qtd_lancamentos ou uma das colunas pedidas em <code>colunas</code>. Padrão: id_projeto desc.', example: '[{"campo":"descricao","ordem":"asc"}]' } */
+        /* #swagger.parameters['ordem'] = { in: 'query', type: 'string', description: 'Ordenação em JSON: [{&quot;campo&quot;,&quot;ordem&quot;}]. Campos: id_projeto, descricao, ativo, data_cadastro, data_inicio_estimado, data_fim_estimado, data_inicio_real, data_fim_real, rece_estimado, nome_cliente, nome_responsavel, nome_centro_custo, qtd_lancamentos ou uma das colunas pedidas em <code>colunas</code>. Padrão: id_projeto desc.', example: '[{&quot;campo&quot;:&quot;descricao&quot;,&quot;ordem&quot;:&quot;asc&quot;}]' } */
         /* #swagger.parameters['texto'] = { in: 'query', type: 'string', description: 'Busca por descrição ou código. Termine com vírgula, ponto ou asterisco para código exato (ex.: 12,).', example: 'Reforma' } */
         /* #swagger.parameters['ativo'] = { in: 'query', type: 'string', description: 'S ou N.', example: 'S' } */
         /* #swagger.parameters['cliente_id'] = { in: 'query', type: 'integer', description: 'Só os projetos deste cliente.' } */
@@ -66,7 +66,7 @@ router.get('/painel', verificarjwt, (req, res) => {
         /* #swagger.parameters['data_final'] = { in: 'query', type: 'string', description: 'Período personalizado (AAAA-MM-DD).' } */
         /* #swagger.parameters['empresa'] = { in: 'query', type: 'integer', description: 'Só o movimento desta empresa (404 se não estiver liberada).' } */
         /* #swagger.parameters['ativo'] = { in: 'query', type: 'string', description: 'S (padrão), N ou todos.' } */
-        /* #swagger.parameters['status'] = { in: 'query', type: 'string', description: 'Códigos de status separados por vírgula; "sem" = sem status.' } */
+        /* #swagger.parameters['status'] = { in: 'query', type: 'string', description: 'Códigos de status separados por vírgula; &quot;sem&quot; = sem status.' } */
         /* #swagger.parameters['responsavel'] = { in: 'query', type: 'string', description: 'eu, sem, todos ou o código do colaborador.' } */
         /* #swagger.parameters['meus'] = { in: 'query', type: 'string', description: '1 = só os projetos em que o usuário é responsável ou interessado.' } */
         /* #swagger.parameters['limite'] = { in: 'query', type: 'integer', description: 'Itens de cada lista (padrão 10, até 50).' } */

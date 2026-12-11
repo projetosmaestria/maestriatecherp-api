@@ -11,7 +11,7 @@ router.get('/', verificarjwt, (req, res) => {
             Devolve <code>{ total, totais: { minutos, lancados, aprovados, rejeitados, faturaveis, custo*, minutos_sem_custo* }, aprovacao, data }</code>; custo/hora e custo só com 1046.04. Cada linha traz <code>pode_alterar</code>, <code>pode_excluir</code>, <code>pode_aprovar</code>, <code>pode_rejeitar</code>, <code>pode_voltar</code> e <code>mes_fechado</code>.` */
         /* #swagger.parameters['offset'] = { in: 'query', type: 'integer' } */
         /* #swagger.parameters['limit'] = { in: 'query', type: 'integer', description: 'Padrão 100; -1 traz todos (até 5.000).' } */
-        /* #swagger.parameters['ordem'] = { in: 'query', type: 'string', description: 'JSON [{"campo","ordem"}].' } */
+        /* #swagger.parameters['ordem'] = { in: 'query', type: 'string', description: 'JSON [{&quot;campo&quot;,&quot;ordem&quot;}].' } */
         /* #swagger.parameters['texto'] = { in: 'query', type: 'string', description: 'Palavras no que foi feito, projeto, tarefa ou colaborador (12= código exato).' } */
         /* #swagger.parameters['colaborador_id'] = { in: 'query', type: 'integer' } */
         /* #swagger.parameters['projeto_id'] = { in: 'query', type: 'integer' } */

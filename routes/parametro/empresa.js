@@ -51,7 +51,7 @@ router.get('/:id/aliquota_simples', verificarjwt, (req, res) => {
 });
 router.post('/:id/aliquota_simples', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Empresas']
-	   #swagger.description = 'Inclui a alíquota do Simples do mês atual ou do anterior (mes: "anterior"), permissão 315.03.' */
+	   #swagger.description = 'Inclui a alíquota do Simples do mês atual ou do anterior (mes: &quot;anterior&quot;), permissão 315.03.' */
 	empresa.incluirAliquotaSimples(req, res);
 });
 router.delete('/:id/aliquota_simples/:aliquota', verificarjwt, (req, res) => {

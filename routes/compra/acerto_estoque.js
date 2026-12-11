@@ -64,7 +64,7 @@ router.post('/', verificarjwt, (req, res) => {
 /* POST estorno: novo acerto no sentido oposto */
 router.post('/:item/estornar', verificarjwt, (req, res) => {
 	// #swagger.tags = ['Acertos de estoque']
-	// #swagger.description = '{ motivo, lotes }: grava um acerto no sentido oposto com o histórico "Estorno do acerto N: motivo". Permissão 049.02.'
+	// #swagger.description = '{ motivo, lotes }: grava um acerto no sentido oposto com o histórico &quot;Estorno do acerto N: motivo&quot;. Permissão 049.02.'
 	acertos.estornar(req, res);
 });
 

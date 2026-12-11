@@ -38,7 +38,7 @@ router.put('/:id', verificarjwt, (req, res) => {
 });
 router.patch('/:id/situacao', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Exceções de bloqueio de vendas']
-	   #swagger.description = 'Ativa ou inativa as exceções (códigos separados por vírgula; corpo { ativo: "S" | "N" }), tudo ou nada. Exige 361.03.' */
+	   #swagger.description = 'Ativa ou inativa as exceções (códigos separados por vírgula; corpo { ativo: &quot;S&quot; | &quot;N&quot; }), tudo ou nada. Exige 361.03.' */
 	excecao.situacao(req, res);
 });
 router.delete('/:id', verificarjwt, (req, res) => {

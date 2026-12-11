@@ -57,7 +57,7 @@ router.get('/:id/email_faturamento', verificarjwt, (req, res) => {
 router.post('/:id/email_faturamento', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
 	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-	/* #swagger.description = 'Envia o PDF do faturamento não fiscal (gerado pelo SAX Web) por e-mail, pelo servidor de e-mail da empresa da nota, e grava a data do envio com log. Corpo: { para: "a@b.com; c@d.com", mensagem, pdf (base64), arquivo }. Exige 033.20 (403); dados inválidos ou e-mail da empresa não configurado: 422; recusa do servidor de e-mail: 502.' */
+	/* #swagger.description = 'Envia o PDF do faturamento não fiscal (gerado pelo SAX Web) por e-mail, pelo servidor de e-mail da empresa da nota, e grava a data do envio com log. Corpo: { para: &quot;a@b.com; c@d.com&quot;, mensagem, pdf (base64), arquivo }. Exige 033.20 (403); dados inválidos ou e-mail da empresa não configurado: 422; recusa do servidor de e-mail: 502.' */
 	documentos.email(req, res);
 });
 
