@@ -1,0 +1,9 @@
+{
+  "titulo": "Relatório diário no SAX Web",
+  "descricao": "Agora o livro diário sai no SAX Web: escolha a empresa e a competência, um período de datas ou os dois, e veja todos os lançamentos em ordem de data, com a conta a débito, a conta a crédito, o histórico e o valor. Os cartões mostram o total do período e avisam quando há lançamentos de competências ainda não encerradas (o diário fica provisório).\nDá para filtrar uma conta (a débito ou a crédito), buscar por histórico, documento, lote ou valor e exportar o livro em PDF, com o número do livro no cabeçalho e os valores de transporte entre as páginas, além de XLSX e CSV.\nOnde fica: Contábil e Escrita > Contabilidade > Relatório diário.\nPermissão: Contábil e Escrita > Contábil > 165 - Relatório Diário.",
+  "modulo": 4,
+  "data_inicio": "2026-12-11",
+  "data_fim": "2027-01-10",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-relatorio-diario/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

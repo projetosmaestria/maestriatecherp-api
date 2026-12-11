@@ -177,6 +177,7 @@ const ETAPAS = [
   ['Contábil: lotes de lançamentos (folha, despesas com um valor corrigido, aluguéis com histórico padrão, tarifa e empresa 2 pela API; recebimento de aluguel, baixa múltipla, repasse e repasse exportado como a integração grava; lote aberto em competência encerrada)', require('./dados/lotes_contabeis')],
   ['Contábil: histórico contábil (históricos pela API, um corrigido depois; usados em contas movimento e nos parâmetros da integração contábil; código relacional repetido; um sem uso para a exclusão)', require('./dados/historicos_contabeis')],
   ['Contábil: relatório razão (saldos das contas patrimoniais da empresa 1 gravados na última competência encerrada, base do saldo anterior)', require('./dados/razao_contabil')],
+  ['Contábil: relatório diário (abril da empresa 2 com lançamentos de todos os dias úteis, para o livro sair com várias folhas e o transporte)', require('./dados/diario_contabil')],
 ];
 
 (async () => {
