@@ -615,6 +615,11 @@ const TELAS = {
 		const f = require('../compra/acerto_estoque_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Compras > Estoque > Acertos MPT (mercadoria em poder de terceiros)
+	acertos_mpt: () => {
+		const f = require('../compra/acerto_mpt_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Compras > Estoque > Movimentação de estoque: as duas grids e o painel (indicadores e gráficos escolhidos).
 	// Colunas e itens de custo aparecem para todos; sem a 009.11 a tela mostra o cadeado no lugar do valor
 	estoque_posicao: () => {
