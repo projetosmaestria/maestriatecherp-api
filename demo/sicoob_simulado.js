@@ -139,6 +139,16 @@ function criar({ clientId = CLIENT_ID } = {}) {
 			if (![11, 14].includes(String(p.numeroCpfCnpj || '').length)) msgs.push({ mensagem: 'CPF/CNPJ do pagador inválido.', codigo: '4013' });
 			if (String(corpo.dataVencimento) < hoje()) msgs.push({ mensagem: 'Data de vencimento não pode ser anterior à data atual.', codigo: '4020' });
 			if (String(p.nome || '').length > 50 || String(p.endereco || '').length > 40) msgs.push({ mensagem: 'Campo do pagador acima do tamanho.', codigo: '4014' });
+			// Rateio de crédito (cobranca_bancaria/rateio.js): uma conta principal, percentuais que somam 100%, dados do titular
+			if (Array.isArray(corpo.rateioCreditos) && corpo.rateioCreditos.length) {
+				const rc = corpo.rateioCreditos;
+				const soma = Math.round(rc.reduce((s2, x) => s2 + Number(x.valorRateio || 0), 0) * 1000) / 1000;
+				if (rc.filter((x) => x.contaPrincipal).length !== 1) msgs.push({ mensagem: 'Rateio de crédito: informe uma conta principal.', codigo: '4070' });
+				if (rc.some((x) => x.codigoTipoValorRateio !== 1) || soma !== 100) msgs.push({ mensagem: `Rateio de crédito: a soma dos percentuais deve ser 100 (veio ${soma}).`, codigo: '4071' });
+				if (rc.some((x) => !x.numeroBanco || !x.numeroAgencia || !x.numeroContaCorrente || !x.nomeTitular || ![11, 14].includes(String(x.numeroCpfCnpjTitular || '').length) || !['CC', 'CD', 'CG'].includes(x.codigoTipoContaDestinoTed))) {
+					msgs.push({ mensagem: 'Rateio de crédito: dados da conta de destino incompletos.', codigo: '4072' });
+				}
+			}
 			const nn = Number(corpo.nossoNumero) || estado.proximoNN++;
 			if (estado.boletos.has(nn)) msgs.push({ mensagem: 'Nosso número já utilizado.', codigo: '4030' });
 			if (msgs.length) return json(res, 400, { mensagens: msgs });

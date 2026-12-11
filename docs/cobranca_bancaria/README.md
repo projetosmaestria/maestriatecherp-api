@@ -101,12 +101,31 @@ Permissões de sempre (113.01, 113.03, 113.04, 113.05 e 102.34), sem código nov
 
 **A confirmar na homologação (com o piloto):** formato do `NUM_BLOQUETO` que o desktop grava para os dois bancos; se a francesinha do bolecode repete as liquidações da comum; o cálculo da tarifa do Itaú; se `filtrarDataPor=PAGAMENTO` do Inter traz cancelados e expirados; o aviso de pagamento do Itaú.
 
+## Rateio de crédito no banco — Sicoob (decisões aprovadas em 11/12/2026, chamado 52427)
+
+O banco divide cada pagamento do boleto (inclusive pelo Pix do boleto híbrido) entre a conta do convênio e as contas de até 5 fornecedores, por percentual. Serviço `services/financeiro/cobranca_bancaria/rateio.js`; manual em `docs/manuais/bancos/sicoob/cnab240_cobranca.md` (segmento Y-50) e `cobranca_bancaria_v3.md` (`rateioCreditos`).
+
+1. **Configuração no tipo de recebimento**: seção "Rateio no banco" do quadro Cobrança registrada (gravada pelo mesmo botão, 113.05), com a marcação e até 5 fornecedores + percentual (`tipo_recebimento_rateio`). O split antigo do desktop (`tip_rece.SPLIT`, `tipo_recebimento_forneced_split`, `LancarSplit`) não é usado.
+2. **Só percentual, sem sobras**: a soma dos fornecedores fica abaixo de 100%; a conta do convênio (principal) vai com o restante, e o total enviado fecha em 100%. O Sicoob calcula sobre o **valor cobrado** (juros e multa entram na divisão) — não há parâmetro.
+3. **Dados bancários do cadastro do fornecedor** (banco, agência, conta com o dígito; titular e CPF/CNPJ = os do fornecedor; conta "CC") e plano/centro/tipo de pagamento do "Split" do fornecedor. Faltando algo, a gravação do convênio responde 422 com a lista, e o boleto não vai ao banco (erro não transitório na fila).
+4. **Envio**: API v3 (`rateioCreditos`, conta principal = a do convênio, `codigoTipoValorRateio` 1, `codigoTipoCalculoRateio` 1, `quantidadeDiasFloat` 0) e CNAB 240 (um segmento Y-50 por fornecedor, só na entrada; a conta da empresa não vai no arquivo). Só bancos com `capacidades.rateio` (hoje o Sicoob).
+5. **O rateio do envio fica com o boleto** (`cobranca_titulo_rateio`, com os dados bancários do momento): mudar o tipo não muda os boletos já enviados.
+6. **Liquidação pelo banco** (API ou retorno): o título a receber é baixado pelo total na conta do convênio e cada fornecedor ganha um título a pagar **já baixado** na mesma conta (valor pago × percentual, em centavos; documento `RAT <documento>`, `CONTA_RECEBER_SPLIT_ID` = título a receber, sem conciliar). O estorno da baixa do título a receber é recusado (409) enquanto esses pagamentos estiverem baixados.
+7. **Ocorrências**: rejeição do Y-50 no retorno e os movimentos 33/34 viram evento `RATEIO`, com aviso no sino; a tarifa segue o caminho de sempre.
+8. **Baixa manual**: na web, a tela de baixa avisa que a parte dos fornecedores não é lançada (`aviso_rateio` do preparar); o desktop não foi alterado (aviso no post da wiki).
+9. **Banco**: `scripts_banco/script_cobranca_rateio.sql` (versão do desktop 4.3.9.4). Sem o script, a seção não aparece e o resto da cobrança segue igual.
+
+Testes: `npx jest test/financeiro/cobranca_rateio`; demo `node demo/dados/cobranca_rateio.js` (tipo "Boleto Sicoob com rateio", Hidrotec 10% e Tintas Aurora 5%, Brilho Elétrica sem conta para a recusa; o Sicoob simulado confere o `rateioCreditos`).
+
+**A confirmar na homologação:** a conta de destino vai com o dígito na API (`numeroContaCorrente`); o formato da parcela do Y-50 (posições 140–145, gravada com zeros à esquerda); floating e data do crédito zerados; se a cooperativa exige contrato de rateio ativo antes do primeiro boleto.
+
 ## Permissões
 
 Desktop: Recebimentos > Cobrança > **113 - Bloquetos e arquivos de remessa para cobrança**: 113.01 Acessar, **113.03 Registrar no banco**, **113.04 Alterar e prorrogar no banco**, **113.05 Configurar o convênio** (novas, também no `PERMISSOES.xml`). Baixa só do boleto: **102.34** (já existia). Consultar a configuração: 101.01.
 
 ## Testes
 
+- `npx jest test/financeiro/cobranca_rateio` (rateio de crédito: conferência, corpo da API, Y-50, retorno e lançamentos).
 - `npx jest test/financeiro/cobranca_bancaria` (dígito do nosso número com os boletos reais da Ingá, corpo das chamadas, movimentações, ZIP, cálculo da baixa e o adaptador contra o simulador).
 - Demo: `demo/subir.sh` sobe o Sicoob simulado (3091); `node demo/dados/cobranca_bancaria.js` gera o cenário; `node demo/testar_cobranca.js` confere de ponta a ponta (19 conferências).
 

@@ -1,6 +1,7 @@
 const { b, T, ErroCobranca, texto, n, agoraTexto, hoje, data } = require('./comum');
 const convenios = require('./convenio');
 const montagem = require('./montagem');
+const rateio = require('./rateio');
 const nossoNumero = require('./nosso_numero');
 const { avisar } = require('./aviso');
 
@@ -360,6 +361,8 @@ async function registrar(conv, perfil, api, boleto, item) {
 	let bol;
 	try {
 		bol = await montagem.montar(null, boleto.CONTA_RECEBER_ID, { pix: conv.pix === 'S', pdf: false });
+		// Rateio de crédito no banco: com os dados bancários de agora; faltando algum, o boleto não vai (rateio.js)
+		if (conv.rateio === 'S') bol.rateio = await rateio.paraBoleto(null, conv, await convenios.empresa(conv));
 	} catch (e) {
 		e.transitorio = false;
 		throw e;
@@ -404,6 +407,8 @@ async function registrar(conv, perfil, api, boleto, item) {
 			const colId = idBanco && perfil.colunaIdReceber ? `, ${perfil.colunaIdReceber} = :idb` : '';
 			await b.executar(`UPDATE ${T.receber()} SET NUM_BLOQUETO = :nt, LINHA_DIGITAVEL = :ld, BOLETO_API_ID = :api, DATA_REGISTRO_BOLETO_API = NOW(), BAIXADO_API = 'N'${colId}
 				WHERE CODIGO = :c`, { nt, ld: resp.linhaDigitavel || null, api: idBanco || String(nn), idb: idBanco, c: boleto.CONTA_RECEBER_ID }, t);
+			// O rateio que foi com o boleto (a liquidação lança os pagamentos por ele, mesmo que o tipo mude depois)
+			await rateio.gravarDoBoleto(t, boleto.ID, bol.rateio);
 		});
 	} catch (e) {
 		// O boleto já está no banco: a nova tentativa consulta pelo nosso número e grava, sem registrar de novo

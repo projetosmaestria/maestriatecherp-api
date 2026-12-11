@@ -118,6 +118,7 @@ const USOS = () => [
 	{ nome: 'empresa(s) (integrações Magento, MKX ou Precode)', sql: contar(`${PRINCIPAL}.empresas`, ['TIPO_RECEBIMENTO_MAGENTO_ID', 'TIPO_RECEBIMENTO_MKX_ID', 'TIPO_RECEBIMENTO_PRECODE_ID']) },
 	{ nome: 'conta(s) movimento (conciliadora de cartão)', sql: contar(`${FINANCEIRO}.ct_mvto`, ['TIPO_PAGAMENTO_CONCILIADORA_ID']) },
 	{ nome: 'split(s) de fornecedor', sql: contar(`${FINANCEIRO}.tipo_recebimento_forneced_split`, ['TIPO_RECEBIMENTO_ID']) },
+	{ nome: 'fornecedor(es) do rateio no banco', sql: contar(`${FINANCEIRO}.tipo_recebimento_rateio`, ['TIPO_RECEBIMENTO_ID']) },
 	{ nome: 'outro(s) tipo(s) de pagamento (juros, multa ou desconto)', sql: `SELECT COUNT(*) qtd FROM ${FINANCEIRO}.tip_rece WHERE CODIGO <> :codigo AND (TIPO_PAGAMENTO_JUROS_ID = :codigo OR TIPO_PAGAMENTO_MULTA_ID = :codigo OR TIPO_PAGAMENTO_DESCONTO_ID = :codigo)` },
 	...INTEGRACOES.map(([tabela, colunas, nome]) => ({ nome: `configuração(ões) da integração ${nome}`, sql: contar(`${PRINCIPAL}.${tabela}`, colunas) })),
 ];

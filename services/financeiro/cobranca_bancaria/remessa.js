@@ -3,6 +3,7 @@ const { b, T, ErroCobranca, n, texto, data } = require('./comum');
 const convenios = require('./convenio');
 const montagem = require('./montagem');
 const registro = require('./registro');
+const rateio = require('./rateio');
 
 /*
  * Remessa CNAB 240 da cobrança registrada (canal CNAB do convênio): junta os comandos da fila do convênio (REGISTRAR →
@@ -61,13 +62,16 @@ async function gerar(convenioId, usuario) {
 			if (!x) { ignorados.push({ fila: f.ID, titulo: f.CONTA_RECEBER_ID, motivo: 'Boleto não encontrado.' }); continue; }
 			if (f.OPERACAO === 'REGISTRAR') {
 				let local;
+				let divisao = null;
 				try {
 					local = await registro.prepararLocal(t, conv, x.ID, x.CONTA_RECEBER_ID, { refazer: true });
+					// Rateio de crédito no banco (segmentos Y-50): faltando dado bancário, o título fica de fora com o motivo
+					if (conv.rateio === 'S') divisao = await rateio.paraBoleto(t, conv, empresa);
 				} catch (e) {
 					ignorados.push({ fila: f.ID, titulo: x.CONTA_RECEBER_ID, motivo: e.message, rejeitar: x.ID });
 					continue;
 				}
-				itens.push({ fila: f, x, movimento: 'ENTRADA', boleto: { ...local.boleto, nossoNumero: local.nossoNumero }, texto: local.texto, valor: local.valor, vencimento: local.vencimento });
+				itens.push({ fila: f, x, movimento: 'ENTRADA', boleto: { ...local.boleto, nossoNumero: local.nossoNumero, rateio: divisao }, texto: local.texto, valor: local.valor, vencimento: local.vencimento });
 			} else if (f.OPERACAO === 'ALTERAR') {
 				const dados = f.DADOS ? JSON.parse(f.DADOS) : {};
 				let local;
@@ -106,6 +110,7 @@ async function gerar(convenioId, usuario) {
 			if (i.repetido) continue;
 			await b.executar(`UPDATE ${T.fila()} SET SITUACAO = 'EM_REMESSA', REMESSA_ID = :r, MENSAGEM = :m WHERE ID = :id`, { r: id, m: `Na remessa ${nsa} (${arq.nome}).`, id: i.fila.ID }, t);
 			if (i.movimento === 'ENTRADA') {
+				await rateio.gravarDoBoleto(t, i.x.ID, i.boleto.rateio);
 				await b.executar(`UPDATE ${T.titulo()} SET SITUACAO = 'ENVIADO', REMESSA_ID = :r, VALOR = :v, VENCIMENTO = :ve, MENSAGEM = '', ATUALIZADO_EM = NOW() WHERE ID = :id`,
 					{ r: id, v: i.valor, ve: i.vencimento, id: i.x.ID }, t);
 				await b.executar(`UPDATE ${T.receber()} SET EM_REMESSA = 'S', NOME_REMESSA = :nome WHERE CODIGO = :c`, { nome: arq.nome, c: i.x.CONTA_RECEBER_ID }, t);

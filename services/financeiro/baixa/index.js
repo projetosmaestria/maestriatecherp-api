@@ -775,9 +775,10 @@ async function estornarNaTransacao({ tipo, codigo }, { transaction = null, resta
  * conciliar: false lança sem conciliar (GerarPagamento(..., Concilia = False) do desktop, ex.: encargos do desconto de duplicatas).
  * Usado pelas taxas e antecipações da conciliadora. Devolve o CODIGO do ct_pagar; `logs` recebe as linhas do log do desktop.
  */
-async function gerarPagamentoBaixado(t, logs, { data, centro, valor, plano, filial, fornecedor, conta: contaId, tipoPagamento, documento, historico, dataLancamento, historicoLancamento, conciliar = true }) {
+async function gerarPagamentoBaixado(t, logs, { data, centro, valor, plano, filial, fornecedor, conta: contaId, tipoPagamento, documento, historico, dataLancamento, historicoLancamento, conciliar = true, projeto = 0, atividade = 0, parcela = 0 }) {
 	// Já nasce pago: fica fora da aprovação por alçada (inserido em aberto, o gatilho de ct_pagar recusaria a baixa)
-	const codigo = await titulo.inserirPagar(t, { filial, documento, fornecedor, valor, data, historico, plano, centro, tipoPagamento, pago: true });
+	// projeto/atividade/parcela: rateio de crédito no banco (cobranca_bancaria/rateio.js); sem eles, como sempre
+	const codigo = await titulo.inserirPagar(t, { filial, documento, fornecedor, valor, data, historico, plano, centro, tipoPagamento, pago: true, projeto, atividade, parcela });
 	logs.push(['1', `PAGAMENTO - Cód.: ${codigo}; Documento: ${documento}; Fornecedor: ${fornecedor}; Valor: ${b.moeda(valor)}`]);
 	const [tipo] = await b.consultar(`SELECT NOME AS nome FROM ${b.FIN()}.tip_rece WHERE CODIGO = :tipoPagamento`, { tipoPagamento: tipoPagamento || 0 }, t);
 	logs.push(['5', `BAIXA DE PAGAMENTO - Documento: ${documento}; Valor Pago: ${b.moeda(valor)}; Data do Pgto.: ${b.dataBr(b.agora().data)}`]);

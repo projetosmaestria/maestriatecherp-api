@@ -1,0 +1,13 @@
+{
+  "titulo": "Boletos do Sicoob com rateio no banco (split)",
+  "descricao": "Agora o próprio banco pode dividir o pagamento do boleto entre a sua empresa e até 5 fornecedores, no mesmo dia.\n\nNo tipo de recebimento com cobrança registrada pelo SAX Web no Sicoob (pela API ou por arquivo de remessa), ligue \"Rateio no banco\" e informe os fornecedores e o percentual de cada um. A empresa fica com o restante. Quando o cliente paga o boleto (ou o Pix do boleto), o Sicoob credita a parte de cada fornecedor direto na conta dele, e o SAX Web baixa o título a receber e lança um pagamento já baixado para cada fornecedor.\n\nOs dados bancários vêm do cadastro de cada fornecedor (Dados bancários e Split): se faltar algo, o SAX Web avisa o que falta ao gravar.\n\nOnde fica: Financeiro > Cadastros > Tipo de Pag./Receb. > tipo de recebimento > Cobrança registrada > Rateio no banco.",
+  "modulo": 3,
+  "data_inicio": "2026-12-11",
+  "data_fim": "2027-01-10",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-cobranca-registrada/",
+  "imagens": [
+    "1.png",
+    "2.png",
+    "3.png"
+  ]
+}
