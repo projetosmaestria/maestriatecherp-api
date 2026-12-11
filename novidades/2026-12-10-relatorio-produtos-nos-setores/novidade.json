@@ -1,0 +1,9 @@
+{
+  "titulo": "Relatório Produtos nos setores no SAX Web",
+  "descricao": "O relatório de produtos nos setores do SAX desktop agora está no SAX Web: o saldo de cada produto em cada setor, em ordem de setor e descrição, com o subtotal de registros e de estoque de cada setor e o total geral. Filtre por setores, produto, marca, grupo, subgrupo, último fornecedor, situação do estoque (negativo, positivo ou zerado) e cadastro ativo ou inativo, e veja os lotes e séries de cada produto. Quem pode ver custos também vê o custo médio, o último custo e o preço de venda da tabela escolhida, unitários e totais. Exporte em PDF (agrupado por setor, como no desktop), Excel ou CSV.\nOnde fica: Compra e Estoque > Estoque > Produtos nos setores.\nPermissão: 051.02 (Aba Venda e Faturamento > Estoque > 051 - Produtos nos setores > Relatórios); custos com 009.11 (Visualizar custos).",
+  "modulo": 2,
+  "data_inicio": "2026-12-10",
+  "data_fim": "2027-01-09",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-relatorio-produtos-nos-setores/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
