@@ -1,0 +1,9 @@
+{
+  "titulo": "Orçamento online e e-mail pela conta do vendedor",
+  "descricao": "Agora o cliente pode ver o orçamento ou o pedido online, sem login, no celular ou no computador: itens, valores, condições de pagamento, validade e o contato do vendedor, com o botão para baixar o PDF. Gere o link em Mais ações > \"Link do orçamento (ver online)\" e envie copiando, pelo WhatsApp ou por e-mail. O link vale até a validade do orçamento (no máximo 30 dias, configurável até 90) e se encerra quando o orçamento vira pedido, é cancelado ou reprovado. Você recebe um aviso no sino quando o cliente abre o link pela primeira vez.\nO \"Enviar por e-mail\" também pode levar o link e agora sai pela conta de e-mail da empresa para orçamentos (Empresas > E-mail de envio > Orçamentos e pedidos) ou pela conta do próprio vendedor (Colaboradores > editar > Conta de e-mail), com assunto configurável em Parâmetros da empresa (Vendas).\nOnde fica: Venda e Faturamento > Orçamentos e Pedidos > Mais ações.\nPermissão: a de imprimir/enviar (017.09 nos orçamentos, 019.08 nos pedidos).",
+  "modulo": 1,
+  "data_inicio": "2026-12-11",
+  "data_fim": "2027-01-10",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-orcamentos-de-venda/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

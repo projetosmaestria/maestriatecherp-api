@@ -1,5 +1,4 @@
 const Op = require('sequelize').Op;
-const nodemailer = require('nodemailer'); 
 const Pedido = require('../../models/vendas/pedido');
 const PedidoItem = require('../../models/vendas/pedido_item');
 const PedidoItemServico = require('../../models/vendas/pedido_item_servico');
@@ -30,10 +29,8 @@ const NotaFiscal = require("../../models/vendas/nota_fiscal");
 const ContasReceber = require('../../models/financeiro/contas_receber');
 const Hashids = require("hashids/cjs");
 const Rastreamento = require('../../models/geral/rastreamento');
-const TemplateEmails = require('../../templates/emailsTemplate')
 const http = require('http')
 const fetch = require("node-fetch");
-const bancoEmpresa = require('../../utils/banco_empresa');
 
 module.exports.list = async function(params) {
 	var where = [];
@@ -865,53 +862,6 @@ module.exports.find = async (params) => {
 	}
 
 	return {success: false, message: "Pedido não encontrado"}
-}
-
-module.exports.enviar_email = async function (params) {
-	if (!params.codigo) {
-		return { status: false, mensagem: 'Pedido não informado.' }
-	}
-
-	const pedido = await this.details(params)
-	
-	if (pedido)
-	{
-		if (!params.email || params.email == '') {
-			params.email = pedido.cliente.email
-		}
-
-		// Enviar email
-		const transporter = nodemailer.createTransport({
-			host: bancoEmpresa.config('MAIL_HOST'),
-			port: bancoEmpresa.config('MAIL_PORT'),
-			secure: bancoEmpresa.config('MAIL_SECURE'),
-			auth: {
-				user: bancoEmpresa.config('MAIL_USER'),
-				pass: bancoEmpresa.config('MAIL_PASS'),
-			}
-		});
-		
-		var mailOptions = {
-			from: bancoEmpresa.config('MAIL_FROM'),
-			to: params.email,
-			subject: 'Detalhes do pedido ' + pedido.codigo,
-			//text: 'That was easy!'
-			html: TemplateEmails.pedido_detalhes(pedido, bancoEmpresa.config('MAIL_STORE'))
-		};
-		// PDF do orçamento (modelo de documento), com RELATORIO_ORCAMENTO_ANEXO_EMAIL da empresa
-		if (Array.isArray(params.anexos) && params.anexos.length) mailOptions.attachments = params.anexos;
-		
-		try {
-			await transporter.sendMail(mailOptions);
-			return { status: true, mensagem: 'E-mail enviado com sucesso' };
-		} catch (error) {
-			return { status: false, mensagem: 'Falha ao enviar o e-mail: ' + error.message };
-		}
-	}
-	else
-	{
-		return { status: false, mensagem: 'Pedido não encontrado' };
-	}
 }
 
 function InList(value, list){

@@ -244,6 +244,8 @@ module.exports = function (app) {
     app.use('/cotacao_publica', require('./routes/compra/cotacao_publica'));
     // Portal do cliente do projeto (sem login; só o front, com x-chave-front)
     app.use('/projeto_portal_publico', require('./routes/geral/projeto_portal_publico'));
+    // Link online do orçamento/pedido para o cliente (sem login; só o front, com x-chave-front)
+    app.use('/orcamento_publico', require('./routes/vendas/orcamento_publico'));
     // Página do link de agendamento da Agenda (sem login; só o front, com x-chave-front)
     app.use('/agenda_publico', require('./routes/vendas/agenda_publico'));
     // Retorno do OAuth do Google Agenda (público: conferido pelo state assinado; controllers/vendas/agenda_google.js)
@@ -299,6 +301,7 @@ module.exports = function (app) {
     app.use('/contabil_lote', require('./routes/contabil/lote'));
     app.use('/contabil_lancamento', require('./routes/contabil/lancamento'));
     app.use('/contabil_historico', require('./routes/contabil/historico'));
+    app.use('/contabil_razao', require('./routes/contabil/razao'));
     app.use('/contabil_inventario', require('./routes/contabil/inventario'));
     app.use('/contabil_correcao_inventario', require('./routes/contabil/correcao_inventario'));
     app.use('/contabil_posicao_inventario', require('./routes/contabil/posicao_inventario'));

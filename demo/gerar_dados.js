@@ -176,6 +176,7 @@ const ETAPAS = [
   // No fim: acrescenta as contas 9101 a 9110 ao plano financeiro, que as etapas anteriores sorteiam pelo código
   ['Contábil: lotes de lançamentos (folha, despesas com um valor corrigido, aluguéis com histórico padrão, tarifa e empresa 2 pela API; recebimento de aluguel, baixa múltipla, repasse e repasse exportado como a integração grava; lote aberto em competência encerrada)', require('./dados/lotes_contabeis')],
   ['Contábil: histórico contábil (históricos pela API, um corrigido depois; usados em contas movimento e nos parâmetros da integração contábil; código relacional repetido; um sem uso para a exclusão)', require('./dados/historicos_contabeis')],
+  ['Contábil: relatório razão (saldos das contas patrimoniais da empresa 1 gravados na última competência encerrada, base do saldo anterior)', require('./dados/razao_contabil')],
 ];
 
 (async () => {

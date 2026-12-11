@@ -350,16 +350,15 @@ async function enviarImpressaoWhatsapp(req, html) {
  * visibilidade e a permissão de imprimir do desktop (017.09 / 019.08) antes de enviar.
  */
 module.exports.enviar_email = async function (req, res) {
-	if (!(await require('./pedido_venda_acoes').conferirImpressao(req, res, req.body && req.body.codigo))) return;
-	const params = {
-		...req.body,
-		codigo: helper.verificarDecodificarPk(req.body.codigo),
-		userId: req.userId,
-		supervisor: req.supervisor,
+	try {
+		const acoes = require('./pedido_venda_acoes');
+		const r = await acoes.conferirImpressao(req, res, req.body && req.body.codigo);
+		if (!r) return;
+		await acoes.enviarEmailRegistro(req, res, r);
+	} catch (erro) {
+		console.error('Erro ao enviar e-mail do pedido (rota antiga):', erro);
+		if (!res.headersSent) res.status(500).json({ message: 'Erro ao enviar o e-mail.' });
 	}
-	res.json(
-		await PedidoService.enviar_email(params)
-	)
 }
 
 module.exports.controlePedidos = async function(req, res) {

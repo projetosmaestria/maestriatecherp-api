@@ -689,34 +689,62 @@ module.exports.baixar = async function (req, res) {
 	}
 };
 
-/** POST /pedidos_venda/:id/email { email } — envia o resumo pelo serviço de e-mail da API (o mesmo da visualização). */
+/**
+ * POST /pedidos_venda/:id/email { email, anexo?, link? } — envia o registro por e-mail (services/vendas/orcamento_email.js):
+ * pela conta do vendedor ou da empresa (regra do colaborador e da empresa), com o assunto da empresa. `email` aceita até
+ * 5 endereços separados por vírgula ou ponto e vírgula (vazio = o e-mail do cliente); `link` é o link online do
+ * orçamento (gerado pelo front, POST /pedidos_venda/:id/link), posto no corpo com o botão "Ver online".
+ */
 module.exports.email = async function (req, res) {
 	try {
 		const r = await conferirImpressao(req, res);
 		if (!r) return;
-		let email = String((req.body && req.body.email) || '').trim();
-		if (!email) {
-			const [c] = await consultar(`SELECT TRIM(EMAIL) e FROM ${PUB()}.cad_clie WHERE CODIGO = :c`, { c: Number(r.cliente) || 0 });
-			email = (c && c.e) || '';
-		}
-		if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(422).json({ message: 'Informe um e-mail válido.', erros: ['Informe um e-mail válido.'] });
-		// PDF do orçamento (modelo de documento) gerado pelo SAX Web e anexado, com o parâmetro RELATORIO_ORCAMENTO_ANEXO_EMAIL
-		const pdf = lerPdf(req.body && req.body.anexo);
-		if (pdf.erro) return res.status(422).json({ message: pdf.erro, erros: [pdf.erro] });
-		const PedidoService = require('../../services/vendas/pedidos');
-		const resultado = await PedidoService.enviar_email({
-			codigo: r.codigo, email, userId: req.userId, supervisor: req.supervisor,
-			anexos: pdf.arquivo ? [{ filename: pdf.arquivo.nome, content: pdf.arquivo.conteudo, contentType: 'application/pdf' }] : [],
-		});
-		if (!resultado || resultado.status === false) {
-			return res.status(502).json({ message: (resultado && resultado.mensagem) || 'O servidor de e-mail não respondeu. Tente novamente; se continuar, avise o suporte.' });
-		}
-		res.json({ message: `E-mail enviado para ${email}${pdf.arquivo ? `, com o ${pdf.arquivo.nome} anexo` : ''}.`, com_pdf: !!pdf.arquivo });
+		await enviarEmailRegistro(req, res, r);
 	} catch (erro) {
 		console.error('Erro ao enviar e-mail da venda:', erro);
 		if (!res.headersSent) res.status(500).json({ message: 'Erro ao enviar o e-mail.' });
 	}
 };
+
+const LINK_ONLINE = /^https?:\/\/[^\s"'<>]{1,400}\/orcamento\/[A-Za-z0-9_-]{60,200}$/;
+
+/** Envio do e-mail do registro já conferido (também da rota antiga POST /pedido/enviar_email). */
+async function enviarEmailRegistro(req, res, r) {
+	const emailServico = require('../../services/vendas/orcamento_email');
+	let texto = String((req.body && req.body.email) || '').trim();
+	if (!texto) {
+		const [c] = await consultar(`SELECT TRIM(EMAIL) e FROM ${PUB()}.cad_clie WHERE CODIGO = :c`, { c: Number(r.cliente) || 0 });
+		texto = (c && c.e) || '';
+	}
+	const para = [...new Set(texto.split(/[;,\s]+/).map((e) => e.trim()).filter(Boolean))];
+	const erros = [];
+	if (!para.length) erros.push('Informe o e-mail do destinatário (o cliente não tem e-mail no cadastro).');
+	const invalidos = para.filter((e) => !emailServico.EMAIL_VALIDO.test(e));
+	if (invalidos.length) erros.push(`E-mail inválido: ${invalidos.join(', ')}.`);
+	if (para.length > 5) erros.push('Informe no máximo 5 destinatários.');
+	const link = String((req.body && req.body.link) || '').trim();
+	if (link && !LINK_ONLINE.test(link)) erros.push('O link online do orçamento é inválido. Gere o link de novo.');
+	// PDF do orçamento (modelo de documento) gerado pelo SAX Web e anexado, com o parâmetro RELATORIO_ORCAMENTO_ANEXO_EMAIL
+	const pdf = lerPdf(req.body && req.body.anexo);
+	if (pdf.erro) erros.push(pdf.erro);
+	if (erros.length) return res.status(422).json({ message: erros.join(' '), erros });
+	try {
+		const enviado = await emailServico.enviar(req, r, {
+			para, link,
+			anexos: pdf.arquivo ? [{ filename: pdf.arquivo.nome, content: pdf.arquivo.conteudo, contentType: 'application/pdf' }] : [],
+		});
+		if (link) await require('./orcamento_link').registrarEnvio(req, r, 'E', para.join(', ')).catch((e) => console.error('Envio do link por e-mail:', e.message));
+		const de = enviado.conta.remetente;
+		res.json({
+			message: `E-mail enviado para ${para.join(', ')} pela ${enviado.conta.rotulo} (${de})${pdf.arquivo ? `, com o ${pdf.arquivo.nome} anexo` : ''}${link ? ', com o link online' : ''}.${enviado.aviso ? ` ${enviado.aviso}` : ''}`,
+			com_pdf: !!pdf.arquivo, com_link: !!link, conta: enviado.conta, aviso: enviado.aviso || null, assunto: enviado.assunto,
+		});
+	} catch (erro) {
+		if (erro instanceof emailServico.ErroEmail) return res.status(erro.status).json({ message: erro.message, sem_conta: erro.status === 422 });
+		throw erro;
+	}
+}
+module.exports.enviarEmailRegistro = enviarEmailRegistro;
 
 /**
  * GET /pedidos_venda/:id/comissao_marketplace: demonstrativo da comissão marketplace do pedido (só leitura), como o
