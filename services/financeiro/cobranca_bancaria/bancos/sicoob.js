@@ -244,7 +244,29 @@ function montarInclusao(conf, bol) {
 	if (bol.beneficiarioFinal && digitos(bol.beneficiarioFinal.documento)) {
 		corpo.beneficiarioFinal = { numeroCpfCnpj: digitos(bol.beneficiarioFinal.documento).slice(0, 14), nome: cortar(semAcento(bol.beneficiarioFinal.nome), 40) };
 	}
+	if (bol.rateio) corpo.rateioCreditos = montarRateio(bol.rateio);
 	return corpo;
+}
+
+/**
+ * Rateio de crédito (cobranca_bancaria/rateio.js) → rateioCreditos do POST /boletos: a conta do convênio como principal
+ * (com o restante) e as dos fornecedores, por percentual (1) sobre o valor cobrado (1), crédito no mesmo dia (float 0).
+ */
+function montarRateio(rateio) {
+	const linha = (d) => ({
+		numeroBanco: n(d.banco),
+		numeroAgencia: n(d.agencia),
+		numeroContaCorrente: `${digitos(d.conta).replace(/^0+/, '')}${texto(d.contaDv)}`,
+		contaPrincipal: !!d.principal,
+		codigoTipoValorRateio: 1,
+		valorRateio: String(Math.round(Number(d.percentual) * 1000) / 1000),
+		codigoTipoCalculoRateio: 1,
+		numeroCpfCnpjTitular: digitos(d.documento).slice(0, 14),
+		nomeTitular: cortar(semAcento(d.titular), 50),
+		codigoTipoContaDestinoTed: 'CC',
+		quantidadeDiasFloat: 0,
+	});
+	return [rateio.principal, ...rateio.destinatarios].map(linha);
 }
 
 /** Alteração → lista de corpos do PATCH (o Sicoob aceita um objeto por requisição). */
@@ -349,9 +371,9 @@ function codigoBarras({ convenio, nossoNumero, valor, vencimento, parcela = 1 })
 }
 
 module.exports = {
-	codigo: CODIGO, nome: NOME, capacidades: { api: true, webhook: true, pix: true, pdf: true, cnab240: true, credenciais: 'certificado', alterarValor: true, nossoNumeroBanco: true },
+	codigo: CODIGO, nome: NOME, capacidades: { api: true, webhook: true, pix: true, pdf: true, cnab240: true, credenciais: 'certificado', alterarValor: true, nossoNumeroBanco: true, rateio: true },
 	MAX_NOSSO_NUMERO, dv, formatarNossoNumero, lerNossoNumero, codigoBarras,
 	cnab240: require('./sicoob_cnab240'),
-	criarCliente, montarInclusao, montarAlteracoes, lerArquivoMovimentacao, traduzirMovimento, lerWebhook, erroDaResposta,
+	criarCliente, montarInclusao, montarRateio, montarAlteracoes, lerArquivoMovimentacao, traduzirMovimento, lerWebhook, erroDaResposta,
 	PRODUCAO, SANDBOX, TOKEN_PRODUCAO,
 };

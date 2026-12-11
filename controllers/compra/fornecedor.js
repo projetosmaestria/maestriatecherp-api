@@ -64,6 +64,7 @@ const USOS = () => [
 	{ nome: 'transação(ões) de pagamento', sql: `SELECT COUNT(*) qtd FROM ${FINANCEIRO}.transacao_pgto WHERE FORNECEDOR_ID = :codigo` },
 	{ nome: 'conta(s) movimento (conciliadora)', sql: `SELECT COUNT(*) qtd FROM ${FINANCEIRO}.ct_mvto WHERE FORNECEDOR_CONCILIADORA_ID = :codigo` },
 	{ nome: 'tipo(s) de recebimento', sql: soma(`SELECT COUNT(*) FROM ${FINANCEIRO}.tip_rece WHERE FORNEC_TAR = :codigo`, `SELECT COUNT(*) FROM ${FINANCEIRO}.tipo_recebimento_forneced_split WHERE FORNECEDOR_ID = :codigo`) },
+	{ nome: 'rateio(s) no banco de tipo de recebimento', sql: `SELECT COUNT(*) qtd FROM ${FINANCEIRO}.tipo_recebimento_rateio WHERE FORNECEDOR_ID = :codigo` },
 	{ nome: 'regra(s) de extrato bancário', sql: 'SELECT COUNT(*) qtd FROM cad_extratobanco_texto WHERE FORNECEDOR_ID = :codigo' },
 	{ nome: 'lançamento(s) de conta corrente', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.lancamento_conta_corrente WHERE FORNECEDOR_TRANSPORTADOR_ID = :codigo` },
 	{ nome: 'pedido(s) de compra', sql: `SELECT COUNT(*) qtd FROM ${PRINCIPAL}.cad_comp WHERE FORNECEDOR = :codigo OR TRANSPORTADORA = :codigo` },

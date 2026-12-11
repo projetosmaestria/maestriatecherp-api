@@ -1,5 +1,6 @@
 const { b, T, ErroCobranca, texto, n, digitos } = require('./comum');
 const { avisar } = require('./aviso');
+const rateio = require('./rateio');
 
 /*
  * Eventos do banco (cobranca_evento): todo caminho de informação do banco (movimentações da API, webhook e retorno CNAB)
@@ -14,6 +15,9 @@ const { avisar } = require('./aviso');
  *               inadimplência), CARTORIO (data de cartório)
  *   PROTESTO    título enviado a cartório (data de cartório, como o desktop faz com a ocorrência 25 do Sicoob)
  *   TARIFA      tarifa avulsa do banco (título a pagar já baixado, quando o tipo tem fornecedor e plano)
+ *   RATEIO      rateio de crédito recusado (Y-50 com motivos) ou alterado/cancelado no banco (33/34): só aviso
+ * Liquidação de boleto enviado com rateio de crédito: além da baixa, um título a pagar já baixado por fornecedor do
+ * rateio, com débito na conta do convênio (rateio.js).
  *   ALTERACAO / OUTRA  só registro
  * Título localizado pelo boleto do SAX Web (cobranca_titulo) ou, para os boletos que vieram do desktop/remessa no
  * mesmo contrato, pelo nosso número gravado em ct_receb.NUM_BLOQUETO no tipo do convênio.
@@ -96,6 +100,11 @@ async function processar(conv, perfil, { retornoId = null } = {}) {
 					await concluir(t, ev.ID, 'PROCESSADO', { mensagem: 'Entrada confirmada pelo banco.', titulo, boleto: boleto && boleto.ID });
 					return;
 				}
+				if (ev.TIPO === 'RATEIO') {
+					r.avisos.push({ titulo, mensagem: `Boleto do ${ident}: ${descricao(ev)}. Confira o rateio no banco do tipo de recebimento e os dados bancários dos fornecedores.` });
+					await concluir(t, ev.ID, 'PROCESSADO', { mensagem: `Rateio de crédito: ${descricao(ev)}.`, titulo, boleto: boleto && boleto.ID });
+					return;
+				}
 				if (ev.TIPO === 'REJEICAO') {
 					const msg = `Recusado pelo banco: ${descricao(ev)}.`;
 					if (boleto && ['ENVIADO', 'PENDENTE'].includes(boleto.SITUACAO)) {
@@ -168,7 +177,9 @@ async function processar(conv, perfil, { retornoId = null } = {}) {
 				}
 				let msgTarifa = '';
 				if (n(ev.VALOR_TARIFA) > 0) msgTarifa = await lancarTarifa(t, conv, ev, titulo, baixa);
-				await concluir(t, ev.ID, 'PROCESSADO', { mensagem: `Título baixado (R$ ${b.moeda(ev.VALOR_PAGO)}).${msgTarifa}`, titulo, boleto: boleto && boleto.ID, codBaixa: resultado.cod_baixa });
+				// Rateio de crédito no banco: a parte de cada fornecedor sai da conta (o banco já transferiu)
+				const msgRateio = await rateio.lancarPagamentos(t, { conv, boleto, titulo, valorPago: n(ev.VALOR_PAGO), data, baixa });
+				await concluir(t, ev.ID, 'PROCESSADO', { mensagem: `Título baixado (R$ ${b.moeda(ev.VALOR_PAGO)}).${msgTarifa}${msgRateio}`, titulo, boleto: boleto && boleto.ID, codBaixa: resultado.cod_baixa });
 				r.baixados += 1;
 			});
 		} catch (e) {
