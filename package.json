@@ -8,7 +8,8 @@
     "test": "jest",
     "test:integracao": "node --no-turbo-escape node_modules/jest/bin/jest.js -c jest.integracao.config.js",
     "test:dourado": "node --no-turbo-escape node_modules/jest/bin/jest.js -c jest.dourado.config.js",
-    "swagger-autogen": "node swagger.js"
+    "doc": "node swagger.js",
+    "doc:conferir": "node swagger.js --conferir"
   },
   "author": "",
   "license": "ISC",

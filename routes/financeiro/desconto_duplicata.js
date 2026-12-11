@@ -17,7 +17,7 @@ router.get('/', verificarjwt, (req, res) => {
     /* #swagger.parameters['avancado'] = { in: 'query', type: 'string', description: 'Filtro avançado (JSON), com os campos de GET /desconto_duplicata/filtros.' } */
     /* #swagger.parameters['somente_total'] = { in: 'query', type: 'string', description: '1 para devolver só a contagem.' } */
     /* #swagger.parameters['colunas'] = { in: 'query', type: 'string' } */
-    /* #swagger.parameters['ordem'] = { in: 'query', type: 'string', description: 'Ordenação em JSON: [{"campo":"data_desconto","ordem":"desc"}].' } */
+    /* #swagger.parameters['ordem'] = { in: 'query', type: 'string', description: 'Ordenação em JSON: [{&quot;campo&quot;:&quot;data_desconto&quot;,&quot;ordem&quot;:&quot;desc&quot;}].' } */
     /* #swagger.parameters['offset'] = { in: 'query', type: 'integer', example: 0 } */
     /* #swagger.parameters['limit'] = { in: 'query', type: 'integer', description: 'Padrão 100; -1 para todos.', example: 100 } */
     desconto.index(req, res);

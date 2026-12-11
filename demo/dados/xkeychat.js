@@ -68,7 +68,7 @@ async function gerar(ctx) {
   }]);
 
   // Regra de cobrança automática (no vencimento) e cobrança automática ligada no SAX Web
-  await u.api('POST', '/xkeychat/cobranca_automatica/1/regras', { carta: cartaModelo, condicao: 'DEPOIS', dias: 3, parametro: 'VENCIMENTO', ativo: 'S', anexar_boleto: 'S', todos_tipos: 'S', agrupa: 'N', dias_uteis: 'N', retroativo: 'N', equipe: base.equipes[0].id, equipe_nome: base.equipes[0].name });
+  await u.api('POST', '/xkeychat/cobranca_automatica/1/regras', { carta: cartaModelo, condicao: 'DEPOIS', dias: 3, parametro: 'VENCIMENTO', ativo: 'S', anexar_boleto: 'S', todos_tipos: 'S', agrupa: 'N', dias_uteis: 'N', retroativo: 'N', equipe: base.equipes[0].id, equipe_nome: base.equipes[0].name, finalizar_atendimento: 'S' });
   await u.api('POST', '/xkeychat/cobranca_automatica/1/regras', { carta: cartaTexto, condicao: 'ANTES', dias: 2, parametro: 'VENCIMENTO', ativo: 'N', anexar_boleto: 'N', todos_tipos: 'S', agrupa: 'S', dias_uteis: 'S', retroativo: 'S' });
   await u.api('PUT', '/xkeychat/cobranca_automatica/1', { ligada: 'S', hora_inicio: '08:00', hora_fim: '18:00' });
 
@@ -90,6 +90,8 @@ async function gerar(ctx) {
     SELECT 1, 'mensagem', 'cad_clie', CODIGO, CODIGO, NOME, '5544999990001', 'TEXTO', 'Lembrete: sua visita técnica está marcada para amanhã às 9h.', 'CANCELADO', 0, NOW() - INTERVAL 1 DAY, NOW() - INTERVAL 1 DAY, 1
     FROM ${T('publico', 'cad_clie')} WHERE CODIGO = ?`, [clientes[1]]);
 
+  await finalizacoes();
+
   const [r] = await u.sql(`SELECT COUNT(*) total, SUM(SITUACAO IN ('ENVIADO','ENTREGUE','LIDO')) enviados, SUM(SITUACAO = 'FALHA') falhas, SUM(SITUACAO = 'BLOQUEADO') bloqueados,
     SUM(SITUACAO = 'PENDENTE') fila FROM ${T('principal', 'xkeychat_envio')}`);
   const resumo = `${r.total} envios (${r.enviados || 0} enviados, ${r.falhas || 0} falhas, ${r.bloqueados || 0} bloqueados, ${r.fila || 0} na fila${naFila ? '' : ' — nenhum ficou na fila'})`;
@@ -97,7 +99,31 @@ async function gerar(ctx) {
   return Number(r.total) || 0;
 }
 
-module.exports = { gerar, limpar };
+// Cobrança automática com "Finalizar o atendimento" (chamado 52430): três envios da regra com o resultado na coluna
+// Atendimento — dois concluídos e um mantido aberto porque o cliente respondeu. Só com a coluna FINALIZACAO
+// (script_xkeychat_finalizar_atendimento.sql); o simulador conclui de verdade só nos envios feitos com a API no ar.
+async function finalizacoes() {
+  const T = u.T;
+  const [col] = await u.sql(`SELECT COUNT(*) n FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = '${T('principal', 'xkeychat_envio').split('.')[0].replace(/`/g, '')}'
+    AND TABLE_NAME = 'xkeychat_envio' AND COLUMN_NAME = 'FINALIZACAO'`);
+  if (!Number(col.n)) return 0;
+  const titulos = await u.sql(`SELECT r.CODIGO c, cl.CODIGO cli, cl.NOME nome FROM ${T('financeiro', 'ct_receb')} r JOIN ${T('publico', 'cad_clie')} cl ON cl.CODIGO = r.CLIENTE
+    WHERE r.FILIAL = 1 AND IFNULL(r.VALOR_PAGO, 0) = 0 AND cl.NAO_RECEBER_WHATSAPP = 'N'
+      AND r.CODIGO = (SELECT MAX(r2.CODIGO) FROM ${T('financeiro', 'ct_receb')} r2 WHERE r2.CLIENTE = r.CLIENTE AND r2.FILIAL = 1 AND IFNULL(r2.VALOR_PAGO, 0) = 0)
+    ORDER BY r.VENCIMENTO DESC LIMIT 3`);
+  const resultados = ['Finalizado', 'Finalizado', 'Não finalizado: o cliente já escreveu no atendimento.'];
+  let i = 0;
+  for (const t of titulos) {
+    await u.sql(`INSERT INTO ${T('principal', 'xkeychat_envio')} (EMPRESA_ID, ORIGEM, REGISTRO_TABELA, REGISTRO_ID, CLIENTE_ID, DESTINATARIO, TELEFONE, TIPO, TEXTO,
+        SITUACAO, TENTATIVAS, DATA_CADASTRO, DATA_SITUACAO, USUARIO_ID, FINALIZACAO)
+      VALUES (1, 'cobranca_automatica', 'ct_receb', ?, ?, ?, ?, 'TEXTO', ?, 'ENTREGUE', 1, NOW() - INTERVAL 2 HOUR, NOW() - INTERVAL 2 HOUR, 1, ?)`,
+    [t.c, t.cli, t.nome, `55449998800${i + 1}`, `Olá! O título ${t.c} venceu há 3 dias. Segue o boleto para pagamento.`, resultados[i]]);
+    i += 1;
+  }
+  return i;
+}
+
+module.exports = { gerar, limpar, finalizacoes };
 
 if (require.main === module) {
   (async () => {

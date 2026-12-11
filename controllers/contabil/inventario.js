@@ -1,6 +1,7 @@
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const inventarios = require('../../services/contabil/inventario');
+const deBalancos = require('../../services/contabil/inventario_balanco');
 const movimento = require('../../services/estoque/movimento');
 const filtrosInventario = require('./inventario_filtros');
 
@@ -26,6 +27,12 @@ const PERMISSAO = {
 	reabrir: permissao('096.07', 'Reabrir', 'reabrir inventários'),
 	corrigir: permissao('096.08', 'Corrigir custos do inventário', 'corrigir os custos do inventário'),
 	zerar: permissao('096.09', 'Zerar quantidade negativa', 'zerar as quantidades negativas do inventário'),
+	// Inventário a partir de balanços: gerar (096.02) e consultar os balanços (088.01, Compra e Estoque > Balanços)
+	balancos: {
+		codigo: '088.01',
+		caminho: 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Estoque &gt; Balanço &gt; 088 - Balanços &gt; Marcar Consultar (088.01)',
+		acao: 'consultar os balanços usados no inventário',
+	},
 };
 const STATUS_DO_ERRO = { invalido: 422, nao_encontrado: 404, em_uso: 409, bloqueado: 409 };
 
@@ -139,6 +146,47 @@ module.exports.create = async function (req, res) {
 		res.status(201).json({ id: inv.id, codigo: inv.codigo, itens: inv.itens, valor_total: inv.valor_total, inventario: inv });
 	} catch (erro) {
 		responderErro(res, erro, 'gerar o inventário');
+	}
+};
+
+/** GET /contabil_inventario/balancos?filial= — balanços encerrados da empresa, para gerar o inventário a partir deles. */
+module.exports.listarBalancos = async function (req, res) {
+	try {
+		if (await barrarSemPermissao(req, res, PERMISSAO.balancos)) return;
+		res.json(await deBalancos.listarBalancos(req, req.query));
+	} catch (erro) {
+		responderErro(res, erro, 'carregar os balanços encerrados');
+	}
+};
+
+/** GET /contabil_inventario/balancos/preparar?balancos=&data_final= — empresa, data sugerida, anterior e bloqueios. */
+module.exports.prepararBalancos = async function (req, res) {
+	try {
+		if (await barrarSemPermissao(req, res, PERMISSAO.balancos)) return;
+		res.json(await deBalancos.preparar(req, req.query));
+	} catch (erro) {
+		responderErro(res, erro, 'preparar o inventário a partir dos balanços');
+	}
+};
+
+/** POST /contabil_inventario/balancos — gera o inventário a partir dos balanços encerrados. */
+module.exports.criarDeBalancos = async function (req, res) {
+	try {
+		if (await barrarSemPermissao(req, res, PERMISSAO.novo)) return;
+		if (await barrarSemPermissao(req, res, PERMISSAO.balancos)) return;
+		const inv = await deBalancos.gerar(req, req.body);
+		const g = inv.geracao;
+		await registrar(req, inv, 'I', {
+			depois: inventarios.paraLog(inv, {
+				origem: `Balanço(s) ${g.balancos.join(', ')}${g.retroativo ? ' (retroativo à data final)' : ''}`,
+				custos: g.tipo_custo_nome,
+				multiplicador: String(g.multiplicador).replace('.', ','),
+			}),
+			rotulos: { origem: 'Origem' },
+		});
+		res.status(201).json({ id: inv.id, codigo: inv.codigo, itens: inv.itens, valor_total: inv.valor_total, inventario: inv });
+	} catch (erro) {
+		responderErro(res, erro, 'gerar o inventário a partir dos balanços');
 	}
 };
 

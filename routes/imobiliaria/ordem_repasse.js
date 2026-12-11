@@ -22,7 +22,7 @@ router.get('/', verificarjwt, (req, res) => {
     /* #swagger.parameters['avancado'] = { in: 'query', type: 'string', description: 'Filtro avançado (JSON), com os campos de GET /ordem_repasse/filtros.' } */
     /* #swagger.parameters['somente_total'] = { in: 'query', type: 'string', description: '1 para devolver só a contagem e o total.', example: '1' } */
     /* #swagger.parameters['colunas'] = { in: 'query', type: 'string', description: 'Colunas extras da grid (devolvidas como col_<chave>).', example: 'qtd_recebidos,qtd_prenotas' } */
-    /* #swagger.parameters['ordem'] = { in: 'query', type: 'string', description: 'Ordenação em JSON: [{"campo":"data_refer_fatur","ordem":"desc"}].' } */
+    /* #swagger.parameters['ordem'] = { in: 'query', type: 'string', description: 'Ordenação em JSON: [{&quot;campo&quot;:&quot;data_refer_fatur&quot;,&quot;ordem&quot;:&quot;desc&quot;}].' } */
     /* #swagger.parameters['offset'] = { in: 'query', type: 'integer', example: 0 } */
     /* #swagger.parameters['limit'] = { in: 'query', type: 'integer', description: 'Padrão 100; -1 para todas.', example: 100 } */
     ordem.index(req, res);
@@ -120,7 +120,7 @@ router.get('/:id/recibo', verificarjwt, (req, res) => {
     /* #swagger.parameters['proprietario'] = { in: 'query', type: 'integer', description: 'Só este proprietário (vazio = todos).' } */
     /* #swagger.parameters['tipo_pessoa'] = { in: 'query', type: 'integer', description: '0 todos, 1 jurídica, 2 física.' } */
     /* #swagger.parameters['data_faturamento'] = { in: 'query', type: 'string', description: 'Data do faturamento do título (padrão: mês de referência da ordem).' } */
-    /* #swagger.parameters['referencia'] = { in: 'query', type: 'string', description: 'Texto "Este recibo refere-se a..." (padrão: Ref.Crédito de Aluguel - Repasse Mes <descrição>).' } */
+    /* #swagger.parameters['referencia'] = { in: 'query', type: 'string', description: 'Texto &quot;Este recibo refere-se a...&quot; (padrão: Ref.Crédito de Aluguel - Repasse Mes <descrição>).' } */
     ordem.recibo(req, res);
 });
 

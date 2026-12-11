@@ -130,8 +130,8 @@ describe('balanço de inventário', () => {
 		expect(msg).toBe('Há um balanço de inventário aberto (nº 7) para o setor 5: não é possível movimentar o estoque até ele ser encerrado.');
 		const sql = principal.query.mock.calls[0][0];
 		expect(sql).toMatch(/SITUACAO = 'A'/);
-		expect(sql).toMatch(/\(MARCA IS NULL OR MARCA = 0 OR MARCA = :marca\)/);
-		expect(sql).toMatch(/\(SETOR IS NULL OR SETOR = 0 OR SETOR = :setor\)/);
+		expect(sql).toMatch(/\((b\.)?MARCA IS NULL OR (b\.)?MARCA = 0 OR (b\.)?MARCA = :marca\)/);
+		expect(sql).toMatch(/\((b\.)?SETOR IS NULL OR (b\.)?SETOR = 0 OR (b\.)?SETOR = :setor\)/);
 	});
 
 	test('encerrado depois do momento do movimento bloqueia (retroativo); sem balanço, libera', async () => {

@@ -1,0 +1,9 @@
+{
+  "titulo": "Inventário a partir de balanços encerrados",
+  "descricao": "O inventário agora pode ser gerado pela contagem dos balanços, além do movimento das notas. Em Novo inventário, escolha \"Gerar a partir de: Balanços encerrados\" e marque um ou mais balanços da empresa, ou use Mais ações > Criar inventário (Contábil) no balanço encerrado. Vale a quantidade do encerramento (a recontagem, quando houve), somada por produto. A data final vem com a do encerramento; uma data anterior desfaz as notas do setor até o encerramento (retroativo). O custo pode ser o do balanço, o custo médio ou o último custo na data final.\nOnde fica: Contábil e Escrita > Inventário > Inventários > Novo inventário.\nPermissões: Aba Contábil e Escrita > Escrita Fiscal > 096 - Inventários (Novo) e Aba Venda e Faturamento > Estoque > Balanço > 088 - Balanços (Consultar).",
+  "modulo": 4,
+  "data_inicio": "2026-12-10",
+  "data_fim": "2027-01-09",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-inventarios/",
+  "imagens": ["1.jpg", "2.jpg"]
+}

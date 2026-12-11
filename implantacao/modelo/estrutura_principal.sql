@@ -11890,6 +11890,7 @@ CREATE TABLE `marketplace_conta` (
   `DESCONECTADA_POR` int(10) NOT NULL DEFAULT '0',
   `ATUALIZADO_EM` datetime DEFAULT NULL,
   `ATUALIZADO_POR` int(10) NOT NULL DEFAULT '0',
+  `EMPRESAS_FATURAMENTO` varchar(100) NOT NULL DEFAULT '' COMMENT 'Outras empresas (filiais) que faturam pela conta, separadas por virgula; vazio = so EMPRESA_ID',
   PRIMARY KEY (`ID`),
   UNIQUE KEY `UK_MARKETPLACE_CONTA_EXTERNA` (`PLATAFORMA`,`USUARIO_EXTERNO_ID`),
   KEY `IX_MARKETPLACE_CONTA_EMPRESA` (`EMPRESA_ID`,`SITUACAO`),
@@ -15085,6 +15086,7 @@ CREATE TABLE `parametros_cobranca_automatica` (
   `RTSOLUTION_ACAOCOBRANCA` enum('S','N') NOT NULL DEFAULT 'N',
   `RTSOLUTION_NOTIFICADO` enum('S','N') NOT NULL DEFAULT 'N',
   `SAXWEB_ATIVO` char(1) DEFAULT NULL COMMENT 'SAX Web: S/N = regra ativa na web enquanto a empresa usa a cobranca automatica do SAX Web (ATIVO fica N para o desktop pular). NULL = regra do desktop',
+  `FINALIZAR_ATENDIMENTO` char(1) NOT NULL DEFAULT 'N' COMMENT 'S = conclui no XKEYchat o atendimento aberto pelo envio da regra (nao vale com chatbot)',
   PRIMARY KEY (`ID`),
   KEY `FK_COBRANCA_AUTOMATICA_MODELO` (`CARTA_COBRANCA_ID`),
   CONSTRAINT `FK_COBRANCA_AUTOMATICA_MODELO` FOREIGN KEY (`CARTA_COBRANCA_ID`) REFERENCES `configuracao_carta_cobranca` (`ID`) ON DELETE CASCADE ON UPDATE CASCADE
@@ -19906,6 +19908,7 @@ CREATE TABLE `xkeychat_envio` (
   `PROXIMA_TENTATIVA` datetime DEFAULT NULL,
   `MENSAGEM_ID` varchar(64) DEFAULT NULL,
   `SESSAO_ID` varchar(64) DEFAULT NULL,
+  `FINALIZACAO` varchar(255) DEFAULT NULL COMMENT 'Conclusao do atendimento no XKEYchat depois do envio (cobranca automatica com FINALIZAR_ATENDIMENTO)',
   `ERRO` text,
   `USUARIO_ID` int(10) DEFAULT NULL,
   `DATA_CADASTRO` datetime NOT NULL,

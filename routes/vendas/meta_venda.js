@@ -65,7 +65,7 @@ router.put('/:id', verificarjwt, (req, res) => {
 });
 router.patch('/:id/situacao', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Metas de vendas']
-	   #swagger.description = 'Ativa ou inativa as metas (códigos separados por vírgula; corpo { ativo: "S" | "N" }), tudo ou nada. Exige 393.03.' */
+	   #swagger.description = 'Ativa ou inativa as metas (códigos separados por vírgula; corpo { ativo: &quot;S&quot; | &quot;N&quot; }), tudo ou nada. Exige 393.03.' */
 	meta.situacao(req, res);
 });
 router.delete('/:id', verificarjwt, (req, res) => {

@@ -1,5 +1,6 @@
 # Verificação automática da API: roda a suíte de testes em todo pull request e em cada envio ao master.
 # Os testes não precisam de banco nem de .env (modelos simulados). Integração e dourado rodam à parte, com banco.
+# Também confere se a documentação (swagger_output.json e swagger_integracao.json) está em dia com as rotas: npm run doc.
 image: node:20
 
 definitions:
@@ -11,6 +12,7 @@ definitions:
         script:
           - npm ci
           - npm test
+          - npm run doc:conferir
 
 pipelines:
   pull-requests:

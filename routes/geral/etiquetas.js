@@ -35,7 +35,7 @@ router.get('/modelos/exportar', verificarjwt, (req, res) => {
 });
 router.post('/modelos/importar', verificarjwt, (req, res) => {
 	// #swagger.tags = ['Etiquetas']
-	// #swagger.description = 'Importa o arquivo exportado { arquivo, nome_arquivo, bytes, simular }: simular=true só analisa; sem simular cria modelos novos (nome repetido ganha " (importado)"), nunca sobrescreve. Até 2 MB e 50 modelos. 085.02.'
+	// #swagger.description = 'Importa o arquivo exportado { arquivo, nome_arquivo, bytes, simular }: simular=true só analisa; sem simular cria modelos novos (nome repetido ganha &quot; (importado)&quot;), nunca sobrescreve. Até 2 MB e 50 modelos. 085.02.'
 	etiquetas.importar(req, res);
 });
 router.get('/modelos/:id', verificarjwt, (req, res) => {
@@ -89,7 +89,7 @@ router.get('/emissoes', verificarjwt, (req, res) => {
 });
 router.get('/parametros/faturar', verificarjwt, (req, res) => {
 	// #swagger.tags = ['Etiquetas']
-	// #swagger.description = 'Parâmetro "imprimir etiquetas ao faturar" da empresa (filial): imprimir S/N e o modelo (o do parâmetro ou o padrão de faturamento).'
+	// #swagger.description = 'Parâmetro &quot;imprimir etiquetas ao faturar&quot; da empresa (filial): imprimir S/N e o modelo (o do parâmetro ou o padrão de faturamento).'
 	etiquetas.parametroFaturar(req, res);
 });
 

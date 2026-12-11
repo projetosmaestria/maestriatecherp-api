@@ -8,6 +8,12 @@ router.post('/', async (req, res) => {
 });
 
 /* POST empresa: valida o CNPJ (login com várias empresas na mesma API) */
+router.post('/integracao', (req, res) => {
+    /* #swagger.tags = ['Auth']
+       #swagger.description = 'Token de integração (Parâmetros > Parâmetros da API, tipo Integração): troca o token por um acesso (JWT) de 1 hora. Envie o token no header <b>token-api-sax</b> (ou no corpo <code>{ token }</code>) e a empresa na URL (<code>/cnpj/&lt;cnpj&gt;/auth/integracao</code>), no header <b>x-empresa</b> ou no corpo <code>{ cnpj }</code>. Responde <code>{ auth: true, token, expira_em (segundos), usuario: { codigo, nome } }</code>; use o token no header <b>x-access-token</b> e peça outro quando a API responder 401 <code>sessao_expirada</code>. Erros: 401 (token inexistente, inativo, vencido, de aplicação ou usuário de integração inativo), 403 (IP não liberado), 429 (muitas tentativas, com Retry-After).' */
+    auth.integracao(req, res);
+});
+
 router.post('/empresa', (req, res) => {
 	auth.empresa(req, res);
 });

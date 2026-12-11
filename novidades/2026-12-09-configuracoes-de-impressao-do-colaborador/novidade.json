@@ -1,0 +1,9 @@
+{
+  "titulo": "Configurações de impressão do colaborador no SAX Web",
+  "descricao": "Agora o supervisor libera, pelo SAX Web, os modelos de impressão de vendas, orçamentos e pedidos que cada colaborador pode usar no SAX desktop, como no menu Permissões de acesso da consulta de colaboradores do desktop. A janela lista todos os modelos com o tipo (orçamento, pedido, contrato...), o formato e a empresa; marque os que o colaborador pode usar e grave. A alteração fica no histórico do colaborador. Supervisores continuam usando todos os modelos.\nOnde fica: Parâmetros e Configurações > Colaboradores > botão ▾ ao lado de \"Ver\" (ou Mais ações na prévia) > Configurações de impressão.\nQuem pode: somente supervisor.",
+  "modulo": 11,
+  "data_inicio": "2026-12-09",
+  "data_fim": "2027-01-08",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-colaboradores/",
+  "imagens": ["1.png", "2.png"]
+}

@@ -54,19 +54,19 @@ router.post('/:id/aprovar', verificarjwt, (req, res) => {
 
 router.post('/:id/rejeitar', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro - Solicitação de viagem']
-	   #swagger.description = 'Rejeita uma solicitação "Aguardando" { motivo } (obrigatório). Exige 201.01.' */
+	   #swagger.description = 'Rejeita uma solicitação &quot;Aguardando&quot; { motivo } (obrigatório). Exige 201.01.' */
 	viagem.rejeitar(req, res);
 });
 
 router.post('/:id/estornar', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro - Solicitação de viagem']
-	   #swagger.description = 'Volta uma solicitação rejeitada para "Aguardando" e apaga o motivo. Exige 201.01.' */
+	   #swagger.description = 'Volta uma solicitação rejeitada para &quot;Aguardando&quot; e apaga o motivo. Exige 201.01.' */
 	viagem.estornar(req, res);
 });
 
 router.put('/:id', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro - Solicitação de viagem']
-	   #swagger.description = 'Altera uma solicitação "Aguardando" (mesmo corpo do cadastro); 409 nas demais. Exige 201.04.' */
+	   #swagger.description = 'Altera uma solicitação &quot;Aguardando&quot; (mesmo corpo do cadastro); 409 nas demais. Exige 201.04.' */
 	viagem.update(req, res);
 });
 

@@ -108,6 +108,10 @@ const TELAS = {
 		const f = require('./transacoes_filtros');
 		return { nome: 'Transações', campos: f.campos(), permitido: f.permitido };
 	},
+	parametros_api: () => {
+		const f = require('../../services/geral/parametros_api/filtros');
+		return { nome: 'Parâmetros da API', campos: f.campos(), permitido: f.permitido };
+	},
 	grupos_usuario: () => {
 		const f = require('./grupo_usuario_filtros');
 		return { nome: 'Grupos de usuários', campos: f.campos(), permitido: f.permitido };
@@ -282,6 +286,10 @@ const TELAS = {
 	contabil_inventario: () => {
 		const f = require('../contabil/inventario_filtros');
 		return { nome: 'Inventários', campos: f.campos(), permitido: f.permitido };
+	},
+	contabil_correcao_inventario: () => {
+		const f = require('../contabil/correcao_inventario_filtros');
+		return { nome: 'Correção inventário SPED', campos: f.campos(), permitido: f.permitido };
 	},
 	ramos_atividade: () => {
 		const f = require('../imobiliaria/ramo_filtros');
@@ -526,6 +534,19 @@ const TELAS = {
 	acertos_estoque: () => {
 		const f = require('../compra/acerto_estoque_filtros');
 		return { nome: 'Acertos de estoque', campos: f.campos(), permitido: f.permitido };
+	},
+	acertos_mpt: () => {
+		const f = require('../compra/acerto_mpt_filtros');
+		return { nome: 'Acertos MPT', campos: f.campos(), permitido: f.permitido };
+	},
+	// Compra e Estoque > Estoque > Balanços
+	balancos: () => {
+		const f = require('../compra/balanco_filtros');
+		return { nome: 'Balanços', campos: f.campos(), permitido: f.permitido };
+	},
+	corretor_estoque: () => {
+		const f = require('../compra/corretor_estoque_filtros');
+		return { nome: 'Corretor de estoque', campos: f.campos(), permitido: f.permitido };
 	},
 	// Compras > Estoque > Movimentação de estoque: posição por produto e movimentações
 	estoque_posicao: () => {

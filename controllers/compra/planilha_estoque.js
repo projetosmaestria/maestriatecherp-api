@@ -626,4 +626,8 @@ async function opcoes(req, res) {
 	}
 }
 
-module.exports = { index, opcoes, catalogo: filtrosPlanilha.catalogo, lerFiltros, filtrar, ordenar, PADROES, TIPOS_MOVIMENTO };
+module.exports = {
+	index, opcoes, catalogo: filtrosPlanilha.catalogo, lerFiltros, filtrar, ordenar, PADROES, TIPOS_MOVIMENTO,
+	// usados também pelo relatório Produtos nos setores (controllers/compra/produtos_setores.js)
+	setoresLiberados, tabelasDoUsuario, casasDecimais,
+};

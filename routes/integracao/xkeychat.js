@@ -67,7 +67,7 @@ router.post('/envios/:id/situacao', verificarjwt, (req, res) => {
 
 router.post('/mensagem', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Integrações']
-       #swagger.description = 'Mensagem para vários clientes (até 500) pelo XKEYchat: { empresa, clientes: [códigos], texto (variáveis {nome}, {apelido}, {primeiro_nome}), modelo: { id, parametros }, anexos: [{ nome, tipo, base64 }] (até 5, 15 MB cada), origem: mensagem | aniversario }. Vai para a fila; cliente com "Não receber mensagens por WhatsApp" fica de fora. 1032.03.' */
+       #swagger.description = 'Mensagem para vários clientes (até 500) pelo XKEYchat: { empresa, clientes: [códigos], texto (variáveis {nome}, {apelido}, {primeiro_nome}), modelo: { id, parametros }, anexos: [{ nome, tipo, base64 }] (até 5, 15 MB cada), origem: mensagem | aniversario }. Vai para a fila; cliente com &quot;Não receber mensagens por WhatsApp&quot; fica de fora. 1032.03.' */
     xkeychat.mensagem(req, res);
 });
 

@@ -19,7 +19,7 @@ router.get('/filtros', verificarjwt, (req, res) => {
 /* GET divergências: saldo do produto no setor × soma dos lotes */
 router.get('/divergencias', verificarjwt, (req, res) => {
 	// #swagger.tags = ['Lotes e séries']
-	// #swagger.description = 'Produtos com "Controla lote/série" em que o saldo do setor é diferente da soma dos lotes (setores das empresas liberadas). Permissão 051.03.'
+	// #swagger.description = 'Produtos com &quot;Controla lote/série&quot; em que o saldo do setor é diferente da soma dos lotes (setores das empresas liberadas). Permissão 051.03.'
 	lotes.divergencias(req, res);
 });
 

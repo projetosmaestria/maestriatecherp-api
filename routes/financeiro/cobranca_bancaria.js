@@ -48,7 +48,7 @@ router.get('/convenio/:tipo/resumo', verificarjwt, (req, res) => {
 router.post('/rotina', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
 	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-	/* #swagger.description = `Roda agora a varredura (registro automático, alterações e baixas a comunicar) e a fila de comandos; com <code>{ conferir: true }</code>, também a conferência das movimentações do banco. Exige 113.05.` */
+	/* #swagger.description = `Roda agora a varredura (registro automático, alterações e baixas a comunicar) e a fila de comandos; com <code>{ conferir: true }</code>, também a conferência das movimentações do banco. Com <code>{ conferir: true, tipo: 36, desde: "2026-11-10" }</code>, a conferência desse tipo de recebimento recomeça na data informada (até 31 dias para trás; 422 se inválida). Exige 113.05.` */
 	c.rotina(req, res);
 });
 
@@ -71,6 +71,13 @@ router.get('/titulo/:codigo', verificarjwt, (req, res) => {
 	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
 	/* #swagger.description = `Histórico do título no banco: boletos, comandos enviados e ocorrências (liquidação, baixa). Exige 113.01.` */
 	c.historico(req, res);
+});
+
+router.get('/titulo/:codigo/banco', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Diagnóstico (só leitura): consulta no banco o boleto do título (pelo id do banco gravado no título ou pelo nosso número) e devolve a situação no banco, a resposta do banco sem os dados do pagador e o que a conferência faria com ela (liquidação, baixa ou nada). Não grava nada. Exige 113.01.` */
+	c.consultarNoBanco(req, res);
 });
 
 router.get('/titulo/:codigo/segunda_via', verificarjwt, (req, res) => {

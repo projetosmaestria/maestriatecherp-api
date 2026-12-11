@@ -671,9 +671,67 @@ async function separarCompra(amb, { ordem, fornecedor = 0, itens = [], opcoes = 
 	return { avisos, lotes: gravar.map(({ rotulo, ...g }) => g) };
 }
 
+/* ------------------------------------------------------------------------------------------------------------------
+ * BALANÇO (lotes_series_balanco): lotes contados na contagem (DIG_REDIG D) e na recontagem (R), com a foto do saldo do
+ * lote no setor (ESTOQUE) e a quantidade contada (QTDE, na unidade do setor). Não mexe no estoque: o saldo dos lotes
+ * muda só no encerramento, pelos movimentos da rotina única. Chamado só por services/estoque/balanco_inventario.js,
+ * com o ambiente dele (amb.q para leitura, amb.exec para gravação, amb.PRI e amb.PUB).
+ * ------------------------------------------------------------------------------------------------------------------ */
+
+const numeroBal = (v) => Number(v) || 0;
+const arredBal = (v) => Math.round(numeroBal(v) * 1e7) / 1e7;
+const textoBal = (v) => String(v ?? '').trim();
+
+const balanco = {
+	/** Foto da abertura: os lotes com saldo no setor dos produtos do balanço, com quantidade contada zero (desktop). */
+	async foto(amb, { balanco: codigo, setor }) {
+		await amb.exec(`INSERT IGNORE INTO ${amb.PRI}.lotes_series_balanco (BALANCO, SETOR, DIG_REDIG, PRODUTO, LOTE_SERIE, LOTE, SERIE, FORNECEDOR, DATA_FABRIC, DATA_VALID, ESTOQUE, QTDE)
+			SELECT :balanco, lss.SETOR, 'D', ls.PRODUTO, ls.CODIGO, IFNULL(ls.LOTE, ''), IFNULL(ls.SERIE, ''), IFNULL(ls.FORNECEDOR, 0), IFNULL(ls.DATA_FABRIC, '0000-00-00'), IFNULL(ls.DATA_VALID, '0000-00-00'), lss.ESTOQUE, 0
+			FROM ${amb.PRI}.lote_serie_setor lss JOIN ${amb.PUB}.lotes_series ls ON ls.CODIGO = lss.LOTE_SERIE
+			JOIN ${amb.PRI}.itens_balanco i ON i.BALANCO = :balanco AND i.PRODUTO = ls.PRODUTO AND i.SETOR = lss.SETOR
+			JOIN ${amb.PUB}.cad_prod p ON p.CODIGO = ls.PRODUTO AND p.CONTR_LOTE_SERIE = 'S'
+			WHERE lss.SETOR = :setor AND lss.ESTOQUE <> 0`, { balanco: codigo, setor });
+	},
+
+	/** Troca os lotes contados de um produto numa etapa (contagem ou recontagem) pelos da lista. */
+	async gravarContados(amb, { balanco: codigo, setor, produto, etapa, lotes = [] }) {
+		const dr = etapa === 'recontagem' ? 'R' : 'D';
+		const estoques = new Map((await amb.q(`SELECT LOTE_SERIE id, ESTOQUE e FROM ${amb.PRI}.lote_serie_setor WHERE SETOR = :setor AND PRODUTO = :produto`, { setor, produto }))
+			.map((x) => [numeroBal(x.id), arredBal(x.e)]));
+		await amb.exec(`DELETE FROM ${amb.PRI}.lotes_series_balanco WHERE BALANCO = :balanco AND SETOR = :setor AND PRODUTO = :produto AND DIG_REDIG = :dr`, { balanco: codigo, setor, produto, dr });
+		for (const l of lotes) {
+			await amb.exec(`INSERT INTO ${amb.PRI}.lotes_series_balanco (BALANCO, SETOR, DIG_REDIG, PRODUTO, LOTE_SERIE, LOTE, SERIE, FORNECEDOR, DATA_FABRIC, DATA_VALID, ESTOQUE, QTDE)
+				VALUES (:balanco, :setor, :dr, :produto, :id, :lote, :serie, 0, :fabric, :valid, :estoque, :qtde)`, {
+				balanco: codigo, setor, dr, produto, id: numeroBal(l.lote_serie), lote: textoBal(l.lote).slice(0, 50), serie: textoBal(l.serie).slice(0, 50),
+				fabric: l.fabricacao || '0000-00-00', valid: l.validade || '0000-00-00', estoque: numeroBal(estoques.get(numeroBal(l.lote_serie))), qtde: arredBal(l.quantidade),
+			});
+		}
+	},
+
+	/** Zera os lotes contados de um produto numa etapa (os lotes novos, sem código, saem). */
+	async zerarContados(amb, { balanco: codigo, produto, dr }) {
+		await amb.exec(`DELETE FROM ${amb.PRI}.lotes_series_balanco WHERE BALANCO = :balanco AND PRODUTO = :produto AND DIG_REDIG = :dr AND LOTE_SERIE = 0`, { balanco: codigo, produto, dr });
+		await amb.exec(`UPDATE ${amb.PRI}.lotes_series_balanco SET QTDE = 0 WHERE BALANCO = :balanco AND PRODUTO = :produto AND DIG_REDIG = :dr`, { balanco: codigo, produto, dr });
+	},
+
+	/** Copia os lotes de uma etapa para a outra (divergência resolvida). */
+	async copiarContados(amb, { balanco: codigo, lista, drDe, drPara }) {
+		await amb.exec(`DELETE FROM ${amb.PRI}.lotes_series_balanco WHERE BALANCO = :balanco AND PRODUTO IN (:lista) AND DIG_REDIG = :drPara`, { balanco: codigo, lista, drPara });
+		await amb.exec(`INSERT INTO ${amb.PRI}.lotes_series_balanco (BALANCO, SETOR, DIG_REDIG, PRODUTO, LOTE_SERIE, LOTE, SERIE, FORNECEDOR, DATA_FABRIC, DATA_VALID, ESTOQUE, QTDE)
+			SELECT BALANCO, SETOR, :drPara, PRODUTO, LOTE_SERIE, LOTE, SERIE, FORNECEDOR, DATA_FABRIC, DATA_VALID, ESTOQUE, QTDE
+			FROM ${amb.PRI}.lotes_series_balanco WHERE BALANCO = :balanco AND PRODUTO IN (:lista) AND DIG_REDIG = :drDe`, { balanco: codigo, lista, drPara, drDe });
+	},
+
+	/** Apaga os lotes contados do balanço (exclusão do balanço aberto). */
+	async apagar(amb, codigo) {
+		await amb.exec(`DELETE FROM ${amb.PRI}.lotes_series_balanco WHERE BALANCO = :codigo`, { codigo });
+	},
+};
+
 module.exports = {
 	preparar, conferirDistribuicao, repartir, normalizar, configuracao, produtoControla, reservarMovint, apagarMovint, TIPOS,
 	apagarReservaOrca, reservarOrca, sqlReservaPedidos, lotesPedidoCompra, concluirMontagem, estornarMontagem, apagarMontagem, separarCompra, gravarEmpenho,
+	balanco,
 };
 
 /* ------------------------------------------------------------------------------------------------------------------

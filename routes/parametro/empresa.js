@@ -51,7 +51,7 @@ router.get('/:id/aliquota_simples', verificarjwt, (req, res) => {
 });
 router.post('/:id/aliquota_simples', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Empresas']
-	   #swagger.description = 'Inclui a alíquota do Simples do mês atual ou do anterior (mes: "anterior"), permissão 315.03.' */
+	   #swagger.description = 'Inclui a alíquota do Simples do mês atual ou do anterior (mes: &quot;anterior&quot;), permissão 315.03.' */
 	empresa.incluirAliquotaSimples(req, res);
 });
 router.delete('/:id/aliquota_simples/:aliquota', verificarjwt, (req, res) => {
@@ -121,7 +121,7 @@ router.get('/:id/integracao_conciliadora/meios_captura', verificarjwt, (req, res
 	integracaoConciliadora.meiosCaptura(req, res);
 });
 
-/* GET empresa */
+/* GET empresa (com setor_padrao_pedido e setores_empresa: setor de estoque dos pedidos, como o desktop) */
 router.get('/:id', verificarjwt, (req, res) => {
 	empresa.read(req, res);
 });

@@ -508,6 +508,31 @@ const ACERTOS_EMPRESA = {
 	DECIMAL_PROD_UNIT: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_UNIT, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_UNIT.ajuda} No relatório de acertos de estoque do desktop, os custos usam estas casas; no SAX Web o relatório mostra os valores em reais com 2 casas.` },
 };
 
+// Acertos MPT de clientes e fornecedores (VENDAS/AcertosSaldos.pas, CadAcertoSaldo.pas e RelAcertosSaldos.pas do desktop;
+// tela Compras e Estoque > Acertos MPT). Parâmetros que o acerto lê, cada um no nível em que o desktop grava.
+const NO_ACERTO_MPT = ' No acerto MPT (mercadoria em poder de terceiros)';
+const ACERTOS_MPT_SISTEMA = {
+	INDICE: { ...PRECOS_SISTEMA.INDICE, ajuda: `${PRECOS_SISTEMA.INDICE.ajuda}${NO_ACERTO_MPT}, do SAX desktop e do SAX Web, o custo médio gravado no movimento de um produto indexado é o custo médio do produto multiplicado pelo índice (o acerto não altera o custo do produto). Com "Acertar também o estoque", o acerto de estoque gravado junto usa o mesmo custo. No SAX Web, com o índice 0 o custo é gravado sem correção (o desktop gravava zero).` },
+	COD_PROD_OUTROS: { ...ACERTOS_SISTEMA.COD_PROD_OUTROS, ajuda: 'Qual código do produto o SAX desktop aceita ao digitar o produto no acerto MPT (e em outras telas de lançamento). (Só no SAX desktop: no SAX Web o produto do acerto é escolhido na busca de produtos, que procura ao mesmo tempo por nome, código, referência, nº do fabricante e código de barras.)' },
+	CONTR_LOTE_SERIE: { ...PRODUTOS_SISTEMA.CONTR_LOTE_SERIE, ajuda: `${PRODUTOS_SISTEMA.CONTR_LOTE_SERIE.ajuda} No relatório de acertos MPT do SAX desktop, define se a coluna dos lotes/séries se chama Lote, Série ou Série/Lote. O acerto MPT não tem lote nem série; com "Acertar também o estoque" no SAX Web, o produto que controla lote/série não entra (o estoque dele é acertado na tela Acertos de estoque).` },
+};
+const ACERTOS_MPT_EMPRESA = {
+	DECIMAL_PROD_QTDE: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE.ajuda}${NO_ACERTO_MPT} (SAX desktop e SAX Web), a quantidade digitada aceita no máximo estas casas (no SAX Web vale a empresa do login); unidade não fracionável aceita só número inteiro.` },
+	DECIMAL_PROD_UNIT: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_UNIT, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_UNIT.ajuda} No acerto e no relatório de acertos MPT do SAX desktop, os custos usam estas casas; no SAX Web o custo médio e o valor aparecem em reais, com 2 casas.` },
+	ESTOQUE_ZERADO: { ...ESTOQUE_EMPRESA.ESTOQUE_ZERADO, ajuda: `${ESTOQUE_EMPRESA.ESTOQUE_ZERADO.ajuda}${NO_ACERTO_MPT} do SAX Web, com "Acertar também o estoque" e "Não", a saída que deixaria o saldo negativo no setor é recusada e nada é gravado (nem o acerto MPT). O saldo MPT do cliente ou fornecedor pode ficar negativo: isso só gera aviso.` },
+};
+
+// Balanços (VENDAS/BALANCOS.pas, u_cadastroBalanco.pas e Digit.pas do desktop; tela Compras e Estoque > Estoque > Balanços).
+const NO_BALANCO = ' No balanço';
+const BALANCOS_SISTEMA = {
+	CONTR_LOTE_SERIE: { ...PRODUTOS_SISTEMA.CONTR_LOTE_SERIE, ajuda: `${PRODUTOS_SISTEMA.CONTR_LOTE_SERIE.ajuda}${NO_BALANCO} (SAX Web e desktop), o produto que controla é contado por lote/série (a soma dos lotes é a quantidade do produto) e o encerramento acerta cada lote. No SAX Web a importação de planilha não lança produtos com lote: eles são contados pela tela de contagem.` },
+	INDICE: { ...PRECOS_SISTEMA.INDICE, ajuda: `${PRECOS_SISTEMA.INDICE.ajuda}${NO_BALANCO} (SAX Web e desktop), o custo guardado em cada produto na abertura e o custo do movimento de estoque do encerramento de um produto indexado são multiplicados pelo índice. No SAX Web, com o índice 0 o custo é gravado sem correção.` },
+	COD_PROD_OUTROS: { ...ACERTOS_SISTEMA.COD_PROD_OUTROS, ajuda: 'Qual código do produto o SAX desktop aceita ao digitar o produto na contagem e na recontagem do balanço (e em outras telas de lançamento). (Só no SAX desktop: na contagem do SAX Web o produto é achado ao mesmo tempo pelo código, código de barras, referência, outro código ou descrição, e a importação de planilha aceita qualquer um desses códigos.)' },
+};
+const BALANCOS_EMPRESA = {
+	DECIMAL_PROD_QTDE: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE.ajuda}${NO_BALANCO} (SAX Web e desktop), a quantidade contada aceita no máximo estas casas (no SAX Web vale a empresa do setor do balanço; no desktop, a do login); unidade não fracionável aceita só número inteiro.` },
+};
+
 // Transferências entre setores (VENDAS/CadTransferenciaEntreSetores.pas e TransferenciaEntreSetores.pas do desktop; tela
 // Compras e Estoque > Transferências entre setores). Parâmetros que a transferência lê, cada um no nível em que o desktop grava.
 const NA_TRANSFERENCIA = ' Na transferência entre setores';
@@ -540,6 +565,18 @@ const REQUISICOES_EMPRESA = {
 	DECIMAL_PROD_QTDE: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE.ajuda}${NA_REQUISICAO} (SAX desktop e SAX Web), a quantidade digitada aceita no máximo estas casas (no SAX Web vale a empresa do setor requisitante ao gravar e a do setor da baixa ao efetuar; no desktop, a do login) e o relatório mostra as quantidades com elas; unidade não fracionável aceita só número inteiro.` },
 	DECIMAL_PROD_UNIT: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_UNIT, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_UNIT.ajuda} No relatório da requisição do desktop, o custo e o preço unitários usam estas casas; no SAX Web o relatório mostra os valores em reais com 2 casas.` },
 	DECIMAL_PROD_QTDE_VENDAS: { ...ESTOQUE_EMPRESA.DECIMAL_PROD_QTDE_VENDAS, ajuda: `${ESTOQUE_EMPRESA.DECIMAL_PROD_QTDE_VENDAS.ajuda}${NA_REQUISICAO} do desktop, ao trazer os produtos de um pedido, as quantidades aparecem com as casas da empresa do pedido. (No SAX Web as quantidades trazidas do pedido seguem as casas da empresa do setor requisitante.)` },
+};
+
+// Corretor de estoque (VENDAS/form_cadastro/u_cadastroCorretorEstoque.pas e data_module/u_dm_corretorestoque.pas do
+// desktop; tela Compras e Estoque > Corretor de estoque). Parâmetros que o corretor lê, cada um no nível em que o desktop grava.
+const NO_CORRETOR = ' No corretor de estoque';
+const CORRETOR_SISTEMA = {
+	COD_PROD_OUTROS: { ...ACERTOS_SISTEMA.COD_PROD_OUTROS, ajuda: 'Qual código do produto o SAX desktop aceita ao digitar o produto no filtro de produtos do corretor de estoque (e em outras telas de lançamento). (Só no SAX desktop: no SAX Web o produto é escolhido na busca de produtos, que procura ao mesmo tempo por nome, código, referência, nº do fabricante e código de barras.)' },
+	INDICE: { ...PRECOS_SISTEMA.INDICE, ajuda: `${PRECOS_SISTEMA.INDICE.ajuda}${NO_CORRETOR} do SAX Web, o custo médio e o último custo gravados no movimento de correção de um produto indexado são multiplicados pelo índice, como no acerto de estoque (a correção não altera o custo do produto; com o índice 0 o custo é gravado sem correção). O corretor do SAX desktop grava o custo do cadastro, sem o índice.` },
+};
+const CORRETOR_EMPRESA = {
+	DECIMAL_PROD_QTDE: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE.ajuda}${NO_CORRETOR} (SAX desktop e SAX Web), a quantidade do movimento de correção, já na unidade base do produto, é gravada com estas casas (no SAX Web vale a empresa do setor corrigido; no desktop, a do login). As diferenças e o saldo ajustado do setor não são arredondados.` },
+	DECIMAL_PROD_UNIT: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_UNIT, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_UNIT.ajuda}${NO_CORRETOR} o SAX desktop lê este parâmetro, mas não o usa: os custos do movimento de correção são gravados sem arredondar, no desktop e no SAX Web.` },
 };
 
 // Lotes de montagem (VENDAS/forms_consulta/u_consultaLoteMontagem.pas e VENDAS/CadLote.pas do desktop; tela Compras e
@@ -804,7 +841,7 @@ const INVENTARIOS_SISTEMA = {
 	COD_PROD_OUTROS: { ...ACERTOS_SISTEMA.COD_PROD_OUTROS, ajuda: 'Qual código do produto o SAX desktop aceita ao digitar o produto nos itens do inventário (e em outras telas de lançamento). (Só no SAX desktop: no SAX Web o produto do item é escolhido na busca de produtos, que procura ao mesmo tempo por nome, código, referência, nº do fabricante e código de barras.)' },
 };
 const INVENTARIOS_EMPRESA = {
-	DECIMAL_PROD_QTDE: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE.ajuda}${NO_INVENTARIO} (SAX desktop e SAX Web), é o número de casas da quantidade digitada nos itens do inventário da empresa e da quantidade no livro de inventário; unidade não fracionável aceita só número inteiro.` },
+	DECIMAL_PROD_QTDE: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE.ajuda}${NO_INVENTARIO} (SAX desktop e SAX Web), é o número de casas da quantidade digitada nos itens do inventário da empresa e da quantidade no livro de inventário; unidade não fracionável aceita só número inteiro. Na Correção inventário SPED, as quantidades aparecem com estas casas (vale a empresa do inventário), e no relatório Posição do estoque inventariado (Relatórios gerenciais) o saldo é arredondado e mostrado com elas, na empresa escolhida: "estoque zerado" é o saldo que aparece como zero.` },
 	DECIMAL_PROD_UNIT: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_UNIT, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_UNIT.ajuda}${NO_INVENTARIO}, os custos dos itens e do livro de inventário aparecem com estas casas.` },
 };
 const ASSUNTOS = {
@@ -880,8 +917,11 @@ const ASSUNTOS = {
 	setores_estoque: { rotulo: 'Estoque: setores', icone: 'fa-warehouse', sistema: SETORES_SISTEMA },
 	lotes_series: { rotulo: 'Estoque: lotes e séries', icone: 'fa-layer-group', sistema: LOTES_SISTEMA, empresa: LOTES_EMPRESA },
 	acertos_estoque: { rotulo: 'Estoque: acertos de estoque', icone: 'fa-balance-scale-right', sistema: ACERTOS_SISTEMA, empresa: ACERTOS_EMPRESA },
+	acertos_mpt: { rotulo: 'Estoque: acertos MPT (mercadoria em poder de terceiros)', icone: 'fa-people-carry', sistema: ACERTOS_MPT_SISTEMA, empresa: ACERTOS_MPT_EMPRESA },
+	balancos: { rotulo: 'Estoque: balanços', icone: 'fa-clipboard-list', sistema: BALANCOS_SISTEMA, empresa: BALANCOS_EMPRESA },
 	transferencias_setores: { rotulo: 'Estoque: transferências entre setores', icone: 'fa-exchange-alt', sistema: TRANSFERENCIAS_SISTEMA, empresa: TRANSFERENCIAS_EMPRESA },
 	requisicoes: { rotulo: 'Estoque: requisições', icone: 'fa-dolly', sistema: REQUISICOES_SISTEMA, empresa: REQUISICOES_EMPRESA },
+	corretor_estoque: { rotulo: 'Estoque: corretor de estoque', icone: 'fa-tools', sistema: CORRETOR_SISTEMA, empresa: CORRETOR_EMPRESA },
 	lote_montagem: { rotulo: 'Estoque: lote de montagem', icone: 'fa-cubes', sistema: LOTE_MONTAGEM_SISTEMA, empresa: LOTE_MONTAGEM_EMPRESA },
 	conferencia_recebimento: { rotulo: 'Compras: conferência do recebimento', icone: 'fa-clipboard-check', sistema: CONFERENCIA_SISTEMA, empresa: CONFERENCIA_EMPRESA },
 	avaliacao_fornecedores: { rotulo: 'Compras: avaliação de fornecedores', icone: 'fa-star-half-alt', sistema: AVALIACAO_SISTEMA },
