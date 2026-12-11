@@ -522,6 +522,17 @@ const ACERTOS_MPT_EMPRESA = {
 	ESTOQUE_ZERADO: { ...ESTOQUE_EMPRESA.ESTOQUE_ZERADO, ajuda: `${ESTOQUE_EMPRESA.ESTOQUE_ZERADO.ajuda}${NO_ACERTO_MPT} do SAX Web, com "Acertar também o estoque" e "Não", a saída que deixaria o saldo negativo no setor é recusada e nada é gravado (nem o acerto MPT). O saldo MPT do cliente ou fornecedor pode ficar negativo: isso só gera aviso.` },
 };
 
+// Balanços (VENDAS/BALANCOS.pas, u_cadastroBalanco.pas e Digit.pas do desktop; tela Compras e Estoque > Estoque > Balanços).
+const NO_BALANCO = ' No balanço';
+const BALANCOS_SISTEMA = {
+	CONTR_LOTE_SERIE: { ...PRODUTOS_SISTEMA.CONTR_LOTE_SERIE, ajuda: `${PRODUTOS_SISTEMA.CONTR_LOTE_SERIE.ajuda}${NO_BALANCO} (SAX Web e desktop), o produto que controla é contado por lote/série (a soma dos lotes é a quantidade do produto) e o encerramento acerta cada lote. No SAX Web a importação de planilha não lança produtos com lote: eles são contados pela tela de contagem.` },
+	INDICE: { ...PRECOS_SISTEMA.INDICE, ajuda: `${PRECOS_SISTEMA.INDICE.ajuda}${NO_BALANCO} (SAX Web e desktop), o custo guardado em cada produto na abertura e o custo do movimento de estoque do encerramento de um produto indexado são multiplicados pelo índice. No SAX Web, com o índice 0 o custo é gravado sem correção.` },
+	COD_PROD_OUTROS: { ...ACERTOS_SISTEMA.COD_PROD_OUTROS, ajuda: 'Qual código do produto o SAX desktop aceita ao digitar o produto na contagem e na recontagem do balanço (e em outras telas de lançamento). (Só no SAX desktop: na contagem do SAX Web o produto é achado ao mesmo tempo pelo código, código de barras, referência, outro código ou descrição, e a importação de planilha aceita qualquer um desses códigos.)' },
+};
+const BALANCOS_EMPRESA = {
+	DECIMAL_PROD_QTDE: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE.ajuda}${NO_BALANCO} (SAX Web e desktop), a quantidade contada aceita no máximo estas casas (no SAX Web vale a empresa do setor do balanço; no desktop, a do login); unidade não fracionável aceita só número inteiro.` },
+};
+
 // Transferências entre setores (VENDAS/CadTransferenciaEntreSetores.pas e TransferenciaEntreSetores.pas do desktop; tela
 // Compras e Estoque > Transferências entre setores). Parâmetros que a transferência lê, cada um no nível em que o desktop grava.
 const NA_TRANSFERENCIA = ' Na transferência entre setores';
@@ -889,6 +900,7 @@ const ASSUNTOS = {
 	lotes_series: { rotulo: 'Estoque: lotes e séries', icone: 'fa-layer-group', sistema: LOTES_SISTEMA, empresa: LOTES_EMPRESA },
 	acertos_estoque: { rotulo: 'Estoque: acertos de estoque', icone: 'fa-balance-scale-right', sistema: ACERTOS_SISTEMA, empresa: ACERTOS_EMPRESA },
 	acertos_mpt: { rotulo: 'Estoque: acertos MPT (mercadoria em poder de terceiros)', icone: 'fa-people-carry', sistema: ACERTOS_MPT_SISTEMA, empresa: ACERTOS_MPT_EMPRESA },
+	balancos: { rotulo: 'Estoque: balanços', icone: 'fa-clipboard-list', sistema: BALANCOS_SISTEMA, empresa: BALANCOS_EMPRESA },
 	transferencias_setores: { rotulo: 'Estoque: transferências entre setores', icone: 'fa-exchange-alt', sistema: TRANSFERENCIAS_SISTEMA, empresa: TRANSFERENCIAS_EMPRESA },
 	requisicoes: { rotulo: 'Estoque: requisições', icone: 'fa-dolly', sistema: REQUISICOES_SISTEMA, empresa: REQUISICOES_EMPRESA },
 	lote_montagem: { rotulo: 'Estoque: lote de montagem', icone: 'fa-cubes', sistema: LOTE_MONTAGEM_SISTEMA, empresa: LOTE_MONTAGEM_EMPRESA },

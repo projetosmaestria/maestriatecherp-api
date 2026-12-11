@@ -535,6 +535,11 @@ const TELAS = {
 		const f = require('../compra/acerto_mpt_filtros');
 		return { nome: 'Acertos MPT', campos: f.campos(), permitido: f.permitido };
 	},
+	// Compra e Estoque > Estoque > Balanços
+	balancos: () => {
+		const f = require('../compra/balanco_filtros');
+		return { nome: 'Balanços', campos: f.campos(), permitido: f.permitido };
+	},
 	// Compras > Estoque > Movimentação de estoque: posição por produto e movimentações
 	estoque_posicao: () => {
 		const f = require('../compra/movimentacao_estoque_filtros');
