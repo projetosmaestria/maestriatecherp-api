@@ -1,0 +1,9 @@
+{
+  "titulo": "Relatório razão no SAX Web",
+  "descricao": "Agora o razão contábil sai no SAX Web: escolha a empresa e a competência, um período de datas ou os dois, e veja o resumo de cada conta com saldo anterior, débitos, créditos e saldo final. Clique numa conta para ver o razão dela, lançamento a lançamento, com a contrapartida, o histórico e o saldo depois de cada lançamento.\nO saldo anterior parte do saldo da última competência encerrada antes do período, somado aos lançamentos feitos depois dela até o início do período (contas de resultado começam do zero). Dá para filtrar uma conta e as contas de contrapartida dela, ordenar por código contábil, reduzido ou nome e exportar em PDF (também com uma conta por página), XLSX e CSV.\nOnde fica: Contábil e Escrita > Contabilidade > Relatório razão.\nPermissão: Contábil e Escrita > Contábil > 166 - Relatório Razão.",
+  "modulo": 4,
+  "data_inicio": "2026-12-11",
+  "data_fim": "2027-01-10",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-relatorio-razao/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
