@@ -3,6 +3,7 @@ const casamento = require('./casamento');
 const localizacao = require('./localizacao');
 const leitor = require('./leitor_liberacoes');
 const movimentos = require('./movimentos');
+const contas = require('./contas');
 const { TIPOS } = require('./tipos');
 
 const b = baixa.banco;
@@ -193,8 +194,10 @@ function pendenciasDaDevolucao(venda, conta, params) {
  * localizacao.pedidosPorNumero; titulosManuais: Map chave → títulos (localizacao.titulosPorCodigo).
  * Devolve o grupo com situacao, motivo, valores, pedido, títulos, baixas (proposta) e ações.
  */
-function classificarVenda(grupo, { pedidos = [], titulosManuais = new Map(), empresaId, tolerancia = 0.05, descontoComoDespesa = true } = {}) {
+function classificarVenda(grupo, { pedidos = [], titulosManuais = new Map(), empresaId, empresas, tolerancia = 0.05, descontoComoDespesa = true } = {}) {
     const tol = Math.max(0, r2(tolerancia));
+    const aceitas = casamento.empresasAceitas(empresaId, empresas);
+    const daConta = (p) => aceitas.has(Number(p.filial)) && String(p.situacao || '').toUpperCase() !== 'CA';
     const movs = grupo.movimentos;
     const pendentes = movs.filter((m) => m.situacao === 'P' || m.situacao === 'D');
     const conciliados = movs.filter((m) => m.situacao === 'C');
@@ -203,11 +206,10 @@ function classificarVenda(grupo, { pedidos = [], titulosManuais = new Map(), emp
     const v = valoresDaVenda(pendentes.length ? pendentes : base.filter((m) => m.situacao !== 'E'));
     const datas = movs.map((m) => m.data).filter(Boolean).sort();
     const principal = (v.vendas[0] || pendentes[0] || movs[0] || {});
-    // Pedido do número (para mostrar também nas vendas conciliadas, devolvidas...): o único ou o da empresa não cancelado
+    // Pedido do número (para mostrar também nas vendas conciliadas, devolvidas...): o único ou o das empresas da conta não cancelado
     const candidatos = grupo.numero ? pedidos.filter((p) => [p.numero, ...(p.numeros || [])].some((n) => String(n || '').trim() === grupo.numero)) : [];
     const doNumero = candidatos.length === 1 ? candidatos[0]
-        : (candidatos.filter((p) => Number(p.filial) === Number(empresaId) && String(p.situacao || '').toUpperCase() !== 'CA').length === 1
-            ? candidatos.find((p) => Number(p.filial) === Number(empresaId) && String(p.situacao || '').toUpperCase() !== 'CA') : null);
+        : (candidatos.filter(daConta).length === 1 ? candidatos.find(daConta) : null);
     const resumoDe = (p) => (p ? { id: p.id, numero: p.numero, situacao: p.situacao, cliente: p.cliente, cliente_nome: p.clienteNome, vendedor: p.vendedor, fulfillment: p.fulfillment, filial: p.filial } : null);
     const saida = {
         chave: grupo.chave, numero: grupo.numero, tipo: principal.tipo || 'outro', tipo_texto: (TIPOS[principal.tipo] || TIPOS.outro).rotulo,
@@ -288,7 +290,7 @@ function classificarVenda(grupo, { pedidos = [], titulosManuais = new Map(), emp
     };
     if (manuais) return deTitulos(manuais, null);
 
-    const r = casamento.casar([{ id: grupo.chave, tipo: 'venda', pedidoExterno: grupo.numero, valorBruto: v.valorTitulo }], pedidos, { empresaId, tolerancia: tol });
+    const r = casamento.casar([{ id: grupo.chave, tipo: 'venda', pedidoExterno: grupo.numero, valorBruto: v.valorTitulo }], pedidos, { empresaId, empresas, tolerancia: tol });
     const g = r.grupos[0];
     const pedido = g && g.pedidoId ? pedidos.find((p) => p.id === g.pedidoId) : null;
     const resumoPedido = resumoDe(pedido);
@@ -408,7 +410,7 @@ async function montarVendas(conta, filtro, t) {
     const params = await parametros(conta, t);
     const descontoComoDespesa = params.cupom.plano > 0;
     const vendas = grupos.map((g) => {
-        const v = classificarVenda(g, { pedidos, titulosManuais: manuais, empresaId: conta.empresa_id, tolerancia: tol, descontoComoDespesa });
+        const v = classificarVenda(g, { pedidos, titulosManuais: manuais, empresaId: conta.empresa_id, empresas: contas.empresasDaConta(conta), tolerancia: tol, descontoComoDespesa });
         if (v.situacao === 'CONCILIAVEL') v.pendencias = pendenciasDaBaixa(v, conta, params);
         else if (v.acoes.includes('conciliar_devolucao')) v.pendencias = pendenciasDaDevolucao(v, conta, params);
         return v;
@@ -543,6 +545,16 @@ async function marcarConciliados(t, venda, { lote, usuarioId, pedidoId = null, r
         WHERE ID IN (:ids)`, { lote, pedido: pedidoId, receber: receberId, agora: agora(), usuario: Number(usuarioId) || 0, ids }, t);
 }
 
+/**
+ * Empresa dos lançamentos da venda (título gerado do Full e títulos a pagar das tarifas): a do pedido ou a do título
+ * vinculado, quando é uma das empresas que faturam pela conta (chamado 52438); senão, a da conta.
+ */
+function filialDaVenda(venda, conta) {
+    const aceitas = new Set(contas.empresasDaConta(conta));
+    const candidatas = [venda.pedido && venda.pedido.filial, ...((venda.titulos || []).map((x) => x.filial))].map(Number).filter((n) => n > 0);
+    return candidatas.find((n) => aceitas.has(n)) || Number(conta.empresa_id);
+}
+
 const historicoVenda = (venda) => `Mercado Livre pedido ${venda.numero || venda.chave}`;
 const dataDe = (venda) => String(venda.data || b.agora().data).slice(0, 10);
 
@@ -588,7 +600,7 @@ async function baixar(conta, { chaves, usuarioId }) {
                 // Full sem título (decisão 1 da etapa 1): gera o título com o valor da venda e baixa na hora
                 const pv = params.venda;
                 const codigo = await baixa.titulo.inserirReceber(t, {
-                    filial: conta.empresa_id, documento: String(v.numero).slice(-20), cliente: v.pedido.cliente || 0, valor: v.valor_titulo, data,
+                    filial: filialDaVenda(v, conta), documento: String(v.numero).slice(-20), cliente: v.pedido.cliente || 0, valor: v.valor_titulo, data,
                     historico: `${historicoVenda(v)} (Full)`, plano: pv.plano, centro: pv.centro, tipoRecebimento: pv.tipo_pagamento, vendedor: (v.pedido && v.pedido.vendedor) || 0,
                 });
                 await registrarLancamento(t, { lote, conta, grupo: v.chave, movimento: mov.id, tipo: 'TITULO_GERADO', receber: codigo, valor: v.valor_titulo, usuarioId });
@@ -623,7 +635,7 @@ async function baixar(conta, { chaves, usuarioId }) {
                 if (!(valor > 0)) continue;
                 const p = params[d.tipo];
                 const codigo = await baixa.gerarPagamentoBaixado(t, [], {
-                    data, dataLancamento: data, valor, plano: p.plano, centro: p.centro, filial: conta.empresa_id, fornecedor: p.fornecedor,
+                    data, dataLancamento: data, valor, plano: p.plano, centro: p.centro, filial: filialDaVenda(v, conta), fornecedor: p.fornecedor,
                     conta: contaMov, tipoPagamento: p.tipo_pagamento, documento: String(v.numero).slice(-20),
                     historico: `${p.rotulo} - ${historicoVenda(v)}`, historicoLancamento: `${p.rotulo} - ${historicoVenda(v)} (lote ${lote})`,
                 });
@@ -678,7 +690,7 @@ async function conciliarDevolucao(conta, { chaves, usuarioId }) {
                 } else {
                     await conferirCodigos(t, { plano: p.plano, centro: p.centro, fornecedor: p.fornecedor, tipoPagamento: p.tipo_pagamento }, { plano: true, fornecedor: true, tipoPagamento: true });
                     const codigo = await baixa.gerarPagamentoBaixado(t, [], {
-                        data, dataLancamento: data, valor: x.valor, plano: p.plano, centro: p.centro, filial: conta.empresa_id, fornecedor: p.fornecedor,
+                        data, dataLancamento: data, valor: x.valor, plano: p.plano, centro: p.centro, filial: filialDaVenda(v, conta), fornecedor: p.fornecedor,
                         conta: contaMov, tipoPagamento: p.tipo_pagamento, documento: String(v.numero).slice(-20), historico: texto, historicoLancamento: historico,
                     });
                     const [vinc] = await baixa.titulo.vinculosConta(t, 'P', codigo);
@@ -786,8 +798,12 @@ async function decidir(conta, { chave, usuarioId, campos }, t) {
     return pendentes.map((m) => m.id);
 }
 
-/** Vincula a venda a títulos a receber em aberto da empresa da conta (ou desfaz com titulos = []). */
-async function vincular(conta, { chave, titulos, usuarioId }) {
+/**
+ * Vincula a venda a títulos a receber em aberto das empresas da conta (ou desfaz com titulos = []). liberadas: empresas
+ * liberadas ao usuário (null = todas).
+ */
+async function vincular(conta, { chave, titulos, usuarioId, liberadas = null }) {
+    const aceitas = contas.empresasDaConta(conta);
     const codigos = [...new Set((Array.isArray(titulos) ? titulos : []).map(Number).filter((n) => n > 0))];
     return b.emTransacao(null, async (t) => {
         if (codigos.length) {
@@ -796,7 +812,8 @@ async function vincular(conta, { chave, titulos, usuarioId }) {
             for (const c of codigos) {
                 const x = lidos.find((l) => Number(l.id) === c);
                 if (!x) erros.push(`Título ${c} não encontrado.`);
-                else if (Number(x.filial) !== Number(conta.empresa_id)) erros.push(`O título ${c} é da empresa ${x.filial}, não da empresa da conta (${conta.empresa_id}).`);
+                else if (!aceitas.includes(Number(x.filial))) erros.push(`O título ${c} é da empresa ${x.filial}, que não fatura por esta conta (empresas da conta: ${aceitas.join(', ')}).`);
+                else if (Array.isArray(liberadas) && !liberadas.includes(Number(x.filial))) erros.push(`O título ${c} é da empresa ${x.filial}, que não está liberada para você (Cadastros > Colaboradores > Liberação de filial).`);
                 else if (x.baixado) erros.push(`O título ${c} já está baixado.`);
             }
             if (erros.length) throw new ErroConciliacao(422, erros.join(' '), { erros });
@@ -920,5 +937,5 @@ module.exports = {
     SITUACOES, ACOES, DESPESAS, DESPESA_CUPOM, TIPOS_PARAMETRO, ErroConciliacao,
     movimentoDaLinha, agrupar, valoresDaVenda, classificarVenda, pendenciasDaBaixa, lancamentosDaDevolucao, pendenciasDaDevolucao,
     parametros, tolerancia, montarVendas, listar, importar, baixar, conciliarDevolucao, lancarAvulso, vincular, aceitarDiferenca, ignorar,
-    lotes, estornar, detalheLote,
+    lotes, estornar, detalheLote, filialDaVenda,
 };

@@ -165,7 +165,7 @@ async function dadosProdutos(ids, setor) {
 		const s = saldoDe.get(codigo);
 		// Saldo do setor na unidade base: ESTOQUE × fator da linha (ou da unidade ligada, ou 1), como a Movimentação de estoque
 		const saldoBase = s ? n7(numero(s.estoque) * (numero(s.fator) > 0 ? numero(s.fator) : (numero(s.fator_unidade) || 1))) : 0;
-		const bloqueio = numero(setor) ? await balanco.bloqueio({ marca: p.marca, grupo: p.grupo, setor }) : null;
+		const bloqueio = numero(setor) ? await balanco.bloqueio({ marca: p.marca, grupo: p.grupo, setor, produto: codigo }) : null;
 		saida.push({
 			codigo, descricao: p.descricao, ativo: p.ativo, controla_lote: p.controla_lote, grade: numero(p.grade), referencia: p.referencia, num_fabricante: p.num_fabricante,
 			unidades: { E: ent, S: sai }, unidade_base: base ? base.sigla : ent.sigla,
@@ -417,7 +417,7 @@ async function gravarAcertos(req, { setor, linhas, conferir }) {
 		// Balanço de inventário (marca, grupo e setor de cada produto), dentro da transação
 		const problemas = [];
 		for (const l of linhas) {
-			const msg = await balanco.bloqueio({ marca: l.marca, grupo: l.grupo, setor: setor.codigo }, { transaction });
+			const msg = await balanco.bloqueio({ marca: l.marca, grupo: l.grupo, setor: setor.codigo, produto: l.produto }, { transaction });
 			if (msg) problemas.push(`${l.produto} - ${l.descricao}: ${msg}`);
 		}
 		if (problemas.length) throw new ErroAcerto(422, [...new Set(problemas)].join(' '), { problemas });
@@ -591,4 +591,6 @@ module.exports.estornar = async function (req, res) {
 };
 
 module.exports.PERMISSOES = { PERMISSAO_CONSULTAR, PERMISSAO_NOVO, PERMISSAO_RELATORIOS };
+// Usados pelo Acerto MPT (controllers/compra/acerto_mpt.js), que pode acertar o estoque na mesma gravação
+module.exports.compartilhado = { setorDoAcerto, dadosProdutosParaGravar, indiceSistema, casasDaEmpresa, ErroAcerto, ROTULOS, CAMINHO_PERMISSAO };
 module.exports._teste = { prepararLinha, unidadePadrao, ErroAcerto };

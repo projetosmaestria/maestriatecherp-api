@@ -16,6 +16,9 @@
     }
 
     let app = express();
+    // Atrás de proxy reverso (nginx, balanceador): TRUST_PROXY (ex.: 1 ou loopback) faz o req.ip ser o IP real do
+    // cliente, usado pela lista de IPs e pelo limite de tentativas dos tokens de integração (token_integracao.js)
+    if (process.env.TRUST_PROXY) app.set('trust proxy', /^\d+$/.test(process.env.TRUST_PROXY) ? Number(process.env.TRUST_PROXY) : process.env.TRUST_PROXY);
     const port = process.env.PORT;
     const bodyParser = require('body-parser')
 
@@ -64,6 +67,8 @@
         require('./services/compras/solicitacao_aviso_cron').iniciarCron();
         // Tarefas de projeto: avisos de prazo (vence amanhã / venceu) todo dia às 7h (services/geral/projeto_tarefa_prazo_cron.js)
         require('./services/geral/projeto_tarefa_prazo_cron').iniciarCron();
+        // Google Agenda: só com GOOGLE_AGENDA_AGENDADO=S (services/vendas/agenda/google/cron.js: a cada 5 min)
+        require('./services/vendas/agenda/google/cron').iniciarCron();
         require('./services/compras/avaliacao_fornecedor/cron').iniciarCron();
         // Cartões corporativos: compras pelos títulos com o tipo de pagamento do cartão (services/financeiro/cartao_corporativo/cron.js)
         require('./services/financeiro/cartao_corporativo/cron').iniciarCron();
@@ -82,10 +87,14 @@
         
     }
 
+    // Documentação (npm run doc): /doc/integracao só com o que um token de integração pode chamar, /doc com todos os endpoints
     const swaggerUi = require('swagger-ui-express')
-    const swaggerFile = require('./swagger_output.json')
+    const docIntegracao = require('./swagger_integracao.json')
+    const docCompleta = require('./swagger_output.json')
+    const opcoesDoc = (titulo) => ({ customSiteTitle: titulo, swaggerOptions: { docExpansion: 'none', filter: true } })
 
-    app.use('/doc', swaggerUi.serve, swaggerUi.setup(swaggerFile))
+    app.use('/doc/integracao', swaggerUi.serveFiles(docIntegracao, opcoesDoc('MaestriaTech - API para integrações')), swaggerUi.setup(docIntegracao, opcoesDoc('MaestriaTech - API para integrações')))
+    app.use('/doc', swaggerUi.serveFiles(docCompleta, opcoesDoc('MaestriaTech - API')), swaggerUi.setup(docCompleta, opcoesDoc('MaestriaTech - API')))
     require('./endpoints')(app)
 
     module.exports = app;

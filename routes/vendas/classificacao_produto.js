@@ -22,7 +22,7 @@ router.get('/sugerir', verificarjwt, (req, res) => {
 });
 router.get('/ajuste', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Classificação de produtos']
-	   #swagger.description = 'Plano do "Ajustar estrutura" (só leitura): mudanças de código, nível e pai, e os conflitos.' */
+	   #swagger.description = 'Plano do &quot;Ajustar estrutura&quot; (só leitura): mudanças de código, nível e pai, e os conflitos.' */
 	classif.previaAjuste(req, res);
 });
 router.post('/ajuste', verificarjwt, (req, res) => {

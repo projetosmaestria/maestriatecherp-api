@@ -1,7 +1,10 @@
 /*
- * O que a tela Parâmetros da API pode configurar (SAX desktop: _Shared/api/uFrmParametrosAPISAX.pas): os recursos da
- * API SAX com as permissões GET/POST/PUT/DELETE, as situações de pedido, a identificação de produto, as opções da fila
- * e as listas de liberação (tabelas parametro_api_sax_*).
+ * O que a tela Parâmetros da API configura (SAX desktop: _Shared/api/uFrmParametrosAPISAX.pas): as situações de pedido,
+ * a identificação de produto, as opções da fila e o faturamento de pedido de compra. Os recursos com as permissões
+ * GET/POST/PUT/DELETE e as listas de empresas, marcas, fornecedores, setores e centros de custo continuam no banco só
+ * para a API do desktop (api-sax): na API do SAX Web valem as permissões e restrições do usuário (do login ou, nos
+ * tokens de integração, do colaborador de integração). RECURSOS/METODOS servem à conversão em token de integração
+ * (utils/token_api_rotas.js EQUIVALENCIA).
  */
 
 const METODOS = ['GET', 'POST', 'PUT', 'DELETE'];
@@ -72,8 +75,11 @@ const LISTAS = {
 /** Tabelas filhas apagadas junto com o parâmetro (inclui a antiga parametro_api_sax_setor, que o desktop não limpava). */
 const TABELAS_FILHAS = [...Object.values(LISTAS).map((l) => l.tabela), 'parametro_api_sax_pedido_compra', 'parametro_api_sax_setor'];
 
-const LIMITES = { descricao: 100, usuario: 100, senha: 100, token: 51, itens: 2000 };
+/** Listas que a tela ainda grava (configuração da fila); as demais ficam como estão no banco. */
+const LISTAS_EDITAVEIS = ['setores_fila', 'tabelas_preco'];
+
+const LIMITES = { descricao: 100, usuario: 100, senha: 100, token: 51, itens: 2000, limite_minuto: 10000, limite_padrao: 120, ips: 1000, dias_direto: 90 };
 
 module.exports = {
-	METODOS, RECURSOS, PREFIXOS, COLUNAS_PERMISSAO, SITUACOES, IDENTIFICACOES, PEDIDO_FILA, PRODUTO_FILA, LISTAS, TABELAS_FILHAS, LIMITES,
+	METODOS, RECURSOS, PREFIXOS, COLUNAS_PERMISSAO, SITUACOES, IDENTIFICACOES, PEDIDO_FILA, PRODUTO_FILA, LISTAS, LISTAS_EDITAVEIS, TABELAS_FILHAS, LIMITES,
 };

@@ -6,6 +6,8 @@
 //     meio do período, com as quantidades negativas zeradas, encerrado e com as diferenças do bloco K280, e o do mês
 //     passado gerado pela API, aberto, com uma contagem corrigida, um produto incluído e produtos com estoque negativo;
 //   - empresa 2: inventário de abertura encerrado e um com erro na geração (bloqueia a próxima geração dela).
+//   - Correção inventário SPED: duas correções lançadas à mão pela API no inventário encerrado (uma alterada depois) e
+//     uma diferença do K280 marcada como já usada no bloco K (não pode ser alterada nem excluída).
 // As quantidades da abertura cobrem as vendas do período, menos as de alguns produtos, que ficam negativos no aberto.
 // Reexecutável: os inventários, os itens, as diferenças do K280 e os custos fiscais do demo são recriados.
 const u = require('./util');
@@ -118,14 +120,42 @@ async function gerar(ctx) {
 
   // Empresa 1, meio do período, pela API (custo médio): zera os negativos, encerra e grava as diferenças do K280
   const gerados = [];
+  let encerrado = null;
   const doMeio = await u.api('POST', '/contabil_inventario', {
     filial: 1, data_final: meio, data_cadastro: somarDias(meio, 4), tipos: [1, 7, 8], tipo_custo: 'M', multiplicador: 1,
   }, { tolerar: true });
   if (doMeio) {
     gerados.push(doMeio.id);
     if (doMeio.inventario && doMeio.inventario.negativos > 0) await u.api('POST', `/contabil_inventario/${doMeio.id}/zerar_negativos`, {}, { tolerar: true });
-    const encerrado = await u.api('POST', `/contabil_inventario/${doMeio.id}/encerrar`, {}, { tolerar: true });
+    encerrado = await u.api('POST', `/contabil_inventario/${doMeio.id}/encerrar`, {}, { tolerar: true });
     if (encerrado) await u.api('POST', `/contabil_inventario/${doMeio.id}/diferencas_k280`, {}, { tolerar: true });
+  }
+
+  // Correção inventário SPED: duas correções lançadas à mão pela API (uma entrada e uma saída, para o histórico ter
+  // inclusão e alteração reais) e uma diferença já usada no bloco K de um SPED gerado (STATUS K, como o desktop marca
+  // ao gerar o SPED), que não pode ser alterada nem excluída
+  let manuais = 0;
+  if (doMeio && encerrado) {
+    const itens = await u.api('GET', `/contabil_inventario/${doMeio.id}/itens?estoque=positivo&ordem=descricao&direcao=asc&limit=6`, undefined, { tolerar: true });
+    const lista = (itens && itens.data) || [];
+    const correcoes = [
+      { item: lista[2], ent_sai: 'E', quantidade: 4, depois: 5 },
+      { item: lista[4], ent_sai: 'S', quantidade: 2 },
+    ];
+    for (const c of correcoes) {
+      if (!c.item) continue;
+      const gravado = await u.api('POST', '/contabil_correcao_inventario', {
+        inventario_id: doMeio.id, produto: c.item.produto, quantidade: c.quantidade, ent_sai: c.ent_sai, data_mvto: somarDias(meio, -3),
+      }, { tolerar: true });
+      if (!gravado) continue;
+      manuais += 1;
+      if (c.depois) {
+        await u.api('PUT', `/contabil_correcao_inventario/${gravado.codigo}`, {
+          inventario_id: doMeio.id, produto: c.item.produto, quantidade: c.depois, ent_sai: c.ent_sai, data_mvto: meio,
+        }, { tolerar: true });
+      }
+    }
+    await u.sql(`UPDATE ${T('principal', 'mvto_produtos')} SET STATUS = 'K' WHERE TIPO = 'I' AND CHAVE_MVTO = ? ORDER BY ITEM LIMIT 1`, [doMeio.codigo]);
   }
 
   // Empresa 1, mês passado, pela API: fica aberto, com uma contagem corrigida e um produto incluído à mão
@@ -160,6 +190,7 @@ async function gerar(ctx) {
   ctx.contagem['Inventários: gerados pela API'] = gerados.length;
   ctx.contagem['Inventários: itens negativos'] = negativos;
   ctx.contagem['Inventários: diferenças do K280'] = k280;
+  ctx.contagem['Inventários: correções lançadas à mão'] = manuais;
 }
 
 module.exports = { gerar };

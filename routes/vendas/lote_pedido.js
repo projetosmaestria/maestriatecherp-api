@@ -41,17 +41,17 @@ router.post('/', verificarjwt, (req, res) => {
 });
 router.put('/:id', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Formar lote']
-	   #swagger.description = 'Altera o lote (mesmo corpo do POST; sem "pedidos" os pedidos não mudam; os pedidos só mudam com o lote aberto). Exige 331.03.' */
+	   #swagger.description = 'Altera o lote (mesmo corpo do POST; sem &quot;pedidos&quot; os pedidos não mudam; os pedidos só mudam com o lote aberto). Exige 331.03.' */
 	lote.update(req, res);
 });
 router.put('/:id/confirmacao', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Formar lote']
-	   #swagger.description = 'Confirma ou estorna pedidos do lote aberto ({ pedidos: [{ pedido, confirmado, descricao }] }); com todos confirmados o lote passa a "Confirmado". Exige 331.03.' */
+	   #swagger.description = 'Confirma ou estorna pedidos do lote aberto ({ pedidos: [{ pedido, confirmado, descricao }] }); com todos confirmados o lote passa a &quot;Confirmado&quot;. Exige 331.03.' */
 	lote.confirmacao(req, res);
 });
 router.post('/:id/estornar', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Formar lote']
-	   #swagger.description = 'Estorna a confirmação do lote confirmado: apaga as confirmações e os endereços reservados e volta a "Aberto". Exige 331.03.' */
+	   #swagger.description = 'Estorna a confirmação do lote confirmado: apaga as confirmações e os endereços reservados e volta a &quot;Aberto&quot;. Exige 331.03.' */
 	lote.situacao('estornar')(req, res);
 });
 router.post('/:id/fechar', verificarjwt, (req, res) => {

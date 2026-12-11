@@ -1,26 +1,11 @@
 const APISax = require('../../models/geral/api_sax')
-const APISaxEmpresa = require('../../models/geral/api_sax_empresas')
-const APISaxMarca = require('../../models/geral/api_sax_marca')
-const APISaxFornecedor = require('../../models/geral/api_sax_fornecedor')
-const APISaxSetorEstoque = require('../../models/geral/api_sax_setor_estoque')
 
+/*
+ * Token de aplicação (header token-api-sax junto com o login do usuário): o parâmetro ativo com o token, ou null.
+ * As listas do token (empresas, marcas, fornecedores, setores) não são mais carregadas: na API valem só as restrições
+ * do usuário. Tokens de integração são tratados em services/geral/token_integracao.js.
+ */
 module.exports.token = async function(token) {
-    let token_api = await APISax.findOne({ where: { token: token, ativo: 'S' }})
-
-    if(token_api != null){
-        if(token_api.permitir_todas_empresas == 'N'){
-            token_api.empresas = await APISaxEmpresa.findOne({ where: { paramentro_api_sax_id: token_api.id }})
-        }
-        if(token_api.permitir_todas_marcas == 'N'){
-            token_api.marcas = await APISaxMarca.findOne({ where: { paramentro_api_sax_id: token_api.id }})
-        }
-        if(token_api.permitir_todos_fornecedores == 'N'){
-            token_api.fornecedores = await APISaxFornecedor.findOne({ where: { paramentro_api_sax_id: token_api.id }})
-        }
-        if(token_api.permitir_todos_setores == 'N'){
-            token_api.setores = await APISaxSetorEstoque.findOne({ where: { paramentro_api_sax_id: token_api.id }})
-        }
-    }
-
-    return token_api
+    if (!token) return null
+    return APISax.findOne({ where: { token: token, ativo: 'S' } })
 }

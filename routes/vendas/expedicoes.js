@@ -74,7 +74,7 @@ router.post('/:id/entregar', verificarjwt, (req, res) => {
 });
 router.post('/:id/aguardar', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Expedição']
-	   #swagger.description = 'Volta a expedição entregue para "Aguardando entrega", devolvendo as quantidades expedidas e o estoque. Exige 356.06.' */
+	   #swagger.description = 'Volta a expedição entregue para &quot;Aguardando entrega&quot;, devolvendo as quantidades expedidas e o estoque. Exige 356.06.' */
 	expedicoes.aguardar(req, res);
 });
 router.delete('/:id', verificarjwt, (req, res) => {

@@ -15,7 +15,7 @@ router.get('/configuracao/:filial', verificarjwt, (req, res) => {
 });
 router.put('/configuracao/:filial', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Fiscal - Integração SysNF']
-	   #swagger.description = '{ url, token, token_emitente, tipos } (campo não enviado não muda; texto vazio apaga; tipos: lista ou texto "nfse,nfce,nfe"). A url precisa ser https. Os tokens nunca voltam. 422 com a mensagem. Supervisor ou acesso restrito.' */
+	   #swagger.description = '{ url, token, token_emitente, tipos } (campo não enviado não muda; texto vazio apaga; tipos: lista ou texto &quot;nfse,nfce,nfe&quot;). A url precisa ser https. Os tokens nunca voltam. 422 com a mensagem. Supervisor ou acesso restrito.' */
 	sysnf.gravarConfiguracao(req, res);
 });
 router.get('/emitentes/:filial', verificarjwt, (req, res) => {

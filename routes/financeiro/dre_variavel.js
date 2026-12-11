@@ -13,7 +13,7 @@ router.get('/', verificarjwt, (req, res) => {
 
     /* #swagger.parameters['offset'] = { in: 'query', type: 'integer', description: 'Quantos registros pular (paginação). Padrão: 0.', example: 0 } */
     /* #swagger.parameters['limit'] = { in: 'query', type: 'integer', description: 'Quantidade máxima de registros retornados. Padrão: 100. Use -1 para trazer todos.', example: 100 } */
-    /* #swagger.parameters['ordem'] = { in: 'query', type: 'string', description: 'Ordenação em JSON válido. Padrão: codigo desc.', example: '[{"campo":"nome","ordem":"asc"}]' } */
+    /* #swagger.parameters['ordem'] = { in: 'query', type: 'string', description: 'Ordenação em JSON válido. Padrão: codigo desc.', example: '[{&quot;campo&quot;:&quot;nome&quot;,&quot;ordem&quot;:&quot;asc&quot;}]' } */
     /* #swagger.parameters['data_inicial'] = { in: 'query', type: 'string', format: 'date', description: 'Data inicial de cadastro (AAAA-MM-DD).', example: '2026-01-01' } */
     /* #swagger.parameters['data_final'] = { in: 'query', type: 'string', format: 'date', description: 'Data final de cadastro (AAAA-MM-DD).', example: '2026-12-31' } */
     /* #swagger.parameters['ativo'] = { in: 'query', type: 'string', description: 'Filtra por situação de ativo. Valores: S ou N.', example: 'S' } */

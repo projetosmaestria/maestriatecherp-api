@@ -4,6 +4,8 @@ const helper = require('../../utils/helper.util');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const filiais = require('../../utils/filiais_usuario');
 const estoqueUnidades = require('../../services/estoque/unidades');
+const saldosTerceiros = require('../../services/estoque/saldos_terceiros');
+const contatosFornecedor = require('./fornecedor_contatos');
 
 /*
  * Prévia e "Mais ações" da listagem de Cadastros > Fornecedores (as do menu de contexto da consulta de fornecedores
@@ -13,6 +15,8 @@ const estoqueUnidades = require('../../services/estoque/unidades');
  *   GET /fornecedor/:id/credito       002.07  lançamentos de crédito/débito do fornecedor (cred_forn) e saldo
  *   GET /fornecedor/:id/compras       002.09 (produtos) / 002.10 (serviços) — itens das notas de compra
  *   GET /fornecedor/:id/vinculados    002.09  produtos vinculados ao fornecedor (código do produto no fornecedor)
+ *   GET /fornecedor/:id/contatos      002.06  contatos do fornecedor (for_cont; janela "Contatos" do desktop)
+ *   GET /fornecedor/:id/saldos        002.11  movimentos de saldo/R.M.A. de produtos do fornecedor (mvto_saldos)
  *
  * Os números de movimento (notas, contas a pagar) seguem as empresas liberadas para o usuário (utils/filiais_usuario.js).
  */
@@ -35,6 +39,8 @@ const PERMISSOES = {
 	credito: { codigo: '002.07', acao: 'consultar o crédito do fornecedor', caminho: 'Aba Venda e Faturamento &gt; Cadastros &gt; Fornecedores &gt; 002 - Fornecedores &gt; Marcar Crédito (002.07)' },
 	produtos: { codigo: '002.09', acao: 'ver os produtos comprados do fornecedor', caminho: 'Aba Venda e Faturamento &gt; Cadastros &gt; Fornecedores &gt; 002 - Fornecedores &gt; Marcar Produtos comprados deste fornecedor (002.09)' },
 	servicos: { codigo: '002.10', acao: 'ver os serviços comprados do fornecedor', caminho: 'Aba Venda e Faturamento &gt; Cadastros &gt; Fornecedores &gt; 002 - Fornecedores &gt; Marcar Serviços comprados deste fornecedor (002.10)' },
+	contatos: { codigo: '002.06', acao: 'ver os contatos do fornecedor', caminho: 'Aba Venda e Faturamento &gt; Cadastros &gt; Fornecedores &gt; 002 - Fornecedores &gt; Marcar Contatos (002.06)' },
+	saldos: { codigo: '002.11', acao: 'ver os movimentos de saldo de produtos do fornecedor', caminho: 'Aba Venda e Faturamento &gt; Cadastros &gt; Fornecedores &gt; 002 - Fornecedores &gt; Marcar Movimentos de saldo de produtos deste fornecedor (002.11)' },
 	notas: { codigo: '033.01', acao: 'consultar os faturamentos', caminho: 'Aba Venda e Faturamento &gt; Faturamento &gt; Consultas &gt; 033 - Faturamento - Consultas &gt; Marcar Consultar (033.01)' },
 	pagar: { codigo: '115.01', acao: 'consultar contas a pagar', caminho: 'Aba Financeiro &gt; Pagamentos &gt; Lançamentos/baixas &gt; 115 - Geral &gt; Marcar Consultar (115.01)' },
 };
@@ -83,7 +89,7 @@ module.exports.resumo = async function (req, res) {
 		if (!f) return res.status(404).json({ message: 'Fornecedor não encontrado.' });
 
 		const [contato] = await consultar(`SELECT TRIM(NOME) nome, TRIM(TELEFONE) telefone, TRIM(CELULAR) celular, TRIM(EMAIL) email, TRIM(SETOR) setor
-			FROM for_cont WHERE FORNECEDOR = :codigo ORDER BY CODIGO LIMIT 1`, { codigo }).catch(() => []);
+			FROM for_cont WHERE FORNECEDOR = :codigo ORDER BY SEQUENCIA, CODIGO LIMIT 1`, { codigo }).catch(() => []);
 
 		const r = { fornecedor: codigo };
 		let compras;
@@ -251,3 +257,31 @@ module.exports.vinculados = async function (req, res) {
 };
 
 module.exports.PERMISSOES = PERMISSOES;
+
+/** GET /fornecedor/:id/contatos — contatos do fornecedor, com o telefone, o fax e o e-mail do cadastro (como o desktop). */
+module.exports.contatos = async function (req, res) {
+	try {
+		if (!await exigir(req, res, PERMISSOES.contatos)) return;
+		const f = await fornecedorDaRota(req, res);
+		if (!f) return;
+		const [cadastro] = await consultar('SELECT TRIM(TELEFONE) telefone, TRIM(FAX) fax, TRIM(CELULAR) celular, TRIM(EMAIL) email FROM cad_forn WHERE CODIGO = :codigo', { codigo: f.codigo });
+		const data = await contatosFornecedor.ler(f.codigo);
+		res.json({ fornecedor: f.codigo, cadastro: cadastro || {}, total: data.length, data });
+	} catch (erro) {
+		console.error('Erro nos contatos do fornecedor:', erro);
+		res.status(500).json({ message: 'Erro ao consultar os contatos do fornecedor.' });
+	}
+};
+
+/** GET /fornecedor/:id/saldos — saldo por produto e movimentos de saldo/R.M.A. (services/estoque/saldos_terceiros.js). */
+module.exports.saldos = async function (req, res) {
+	try {
+		if (!await exigir(req, res, PERMISSOES.saldos)) return;
+		const f = await fornecedorDaRota(req, res);
+		if (!f) return;
+		res.json({ fornecedor: f.codigo, ...await saldosTerceiros.consultar(req, { cliFor: 'F', codigo: f.codigo, query: req.query }) });
+	} catch (erro) {
+		console.error('Erro nos saldos do fornecedor:', erro);
+		res.status(500).json({ message: 'Erro ao consultar os movimentos de saldo do fornecedor.' });
+	}
+};

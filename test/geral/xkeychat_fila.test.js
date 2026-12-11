@@ -1,7 +1,7 @@
 /*
  * XKEYchat: fila de envios (services/integracao/xkeychat_fila.js) — opt-out, contato criado sempre com a carteira do
  * vendedor, repetição 10/20/40/80 min, 429 sem contar tentativa, FALHA vira pendência de integração, webhook de
- * situação e a trava (uma execução por vez). Banco falso em memória (só os comandos que a fila usa) e o XKEYchat é o
+ * situação, a trava (uma execução por vez) e a conclusão do atendimento depois da cobrança (chamado 52430). Banco falso em memória (só os comandos que a fila usa) e o XKEYchat é o
  * simulador local (demo/xkeychat_simulado.js). Nunca chama o XKEYchat de verdade.
  * Rodar: npx jest test/geral/xkeychat_fila.test.js
  */
@@ -15,6 +15,9 @@ jest.mock('../../utils/banco_empresa', () => ({
     ...jest.requireActual('../../utils/banco_empresa'),
     multiEmpresa: () => false, prefixo: () => 't', banco: (s) => `t_${s}`, porEmpresa: (f) => { const o = f(); return () => o; },
 }));
+
+// Coluna FINALIZACAO presente (script_xkeychat_finalizar_atendimento.sql aplicado)
+jest.mock('../../services/ppcp/roteiro', () => ({ temColuna: jest.fn(async () => true) }));
 
 const simulador = require('../../demo/xkeychat_simulado');
 let sim;
@@ -67,6 +70,16 @@ function executarSql(sql, r) {
     }
     if (/^SELECT ID, SITUACAO, ARQUIVO_NOME, \(SELECT COUNT/.test(s)) return banco.envio.filter((e) => r.ids.includes(e.ID)).map((e) => ({ ID: e.ID, SITUACAO: e.SITUACAO, ARQUIVO_NOME: e.ARQUIVO_NOME, anexo: banco.arquivo.has(e.ID) ? 1 : 0 }));
     if ((m = s.match(/^SELECT \* FROM t_principal\.xkeychat_envio WHERE MENSAGEM_ID = :m/))) return banco.envio.filter((e) => e.MENSAGEM_ID === r.m).map((e) => ({ ...e })).reverse();
+    // Conclusão do atendimento: partes do mesmo item (lote, documento e telefone)
+    const daParte = (e) => e.LOTE === r.lote && e.REGISTRO_TABELA === r.tab && e.REGISTRO_ID === r.reg && e.TELEFONE === r.tel;
+    if (/^SELECT COUNT\(\*\) q FROM t_principal\.xkeychat_envio WHERE LOTE = :lote/.test(s)) return [{ q: banco.envio.filter((e) => daParte(e) && e.ID > r.id && ['PENDENTE', 'ENVIANDO'].includes(e.SITUACAO)).length }];
+    if (/^SELECT MENSAGEM_ID m FROM t_principal\.xkeychat_envio WHERE LOTE = :lote/.test(s)) return banco.envio.filter((e) => daParte(e) && e.MENSAGEM_ID).slice(0, 1).map((e) => ({ m: e.MENSAGEM_ID }));
+    if (/^SELECT \* FROM t_principal\.xkeychat_envio WHERE ID = :id$/.test(s)) return banco.envio.filter((e) => e.ID === r.id).map((e) => ({ ...e }));
+    if (/^UPDATE t_principal\.xkeychat_envio SET FINALIZACAO = :f WHERE ID = :id AND \(FINALIZACAO IS NULL/.test(s)) {
+        const alvo = banco.envio.filter((e) => e.ID === r.id && (e.FINALIZACAO == null || e.FINALIZACAO === 'Fica para a última mensagem do envio.'));
+        alvo.forEach((e) => { e.FINALIZACAO = r.f; });
+        return [{ affectedRows: alvo.length }];
+    }
     if ((m = s.match(/^UPDATE t_principal\.xkeychat_envio SET (.+?) WHERE (.+)$/))) {
         let alvo = banco.envio;
         if (/^ID = :id/.test(m[2])) alvo = alvo.filter((e) => e.ID === r.id);
@@ -210,5 +223,68 @@ describe('webhook de situação', () => {
         await fila.processar({});
         await esperar(50);
         expect(sim.db.mensagens[0].to).toBe('5544999990000');
+    });
+});
+
+describe('finalizar o atendimento (cobrança automática com FINALIZAR_ATENDIMENTO)', () => {
+    const controle = (rota, corpo) => require('node-fetch')(`http://127.0.0.1:${porta}/_simulador/${rota}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) });
+    const cobranca = (extra = {}) => item({ origem: 'cobranca_automatica', registroTabela: 'ct_receb', registroId: 500, opcoes: { vendedor: 1, finalizar_atendimento: true }, ...extra });
+    const conclusoes = () => sim.chamadas.filter((c) => c.metodo === 'PUT' && /\/session\/.+\/complete$/.test(c.caminho));
+
+    test('conclui o atendimento aberto pelo envio, sem pesquisa de satisfação', async () => {
+        await fila.enfileirar([cobranca()]);
+        await fila.processar({});
+        expect(sim.db.sessoes).toHaveLength(1);
+        expect(sim.db.sessoes[0]).toMatchObject({ status: 'COMPLETED', conclusao: { reactivateOnNewMessage: false, stopBotInExecution: true, csatSurveyRule: 'NEVER' } });
+        expect(banco.envio[0]).toMatchObject({ SITUACAO: 'ENVIADO', FINALIZACAO: 'Finalizado', SESSAO_ID: sim.db.sessoes[0].id });
+    });
+    test('texto + boleto: conclui uma vez, depois da última mensagem', async () => {
+        await fila.enfileirar([cobranca({ arquivo: { conteudo: Buffer.from('%PDF'), nome: 'boleto.pdf' } })]);
+        await fila.processar({});
+        expect(banco.envio.map((e) => e.FINALIZACAO)).toEqual(['Fica para a última mensagem do envio.', 'Finalizado']);
+        expect(sim.db.mensagens.map((x) => x.sessionId)).toEqual([sim.db.sessoes[0].id, sim.db.sessoes[0].id]);
+        expect(conclusoes()).toHaveLength(1);
+    });
+    test('atendimento que já estava aberto antes do envio não é concluído', async () => {
+        await controle('sessao', { to: '5544995282535', minutosAtras: 30 });
+        await fila.enfileirar([cobranca()]);
+        await fila.processar({});
+        expect(conclusoes()).toHaveLength(0);
+        expect(banco.envio[0].FINALIZACAO).toBe('Não finalizado: o atendimento já estava aberto antes do envio.');
+    });
+    test('atendimento em que o cliente já escreveu não é concluído', async () => {
+        await controle('sessao', { to: '5544995282535', minutosAtras: 0, clienteEscreveu: true });
+        await fila.enfileirar([cobranca()]);
+        await fila.processar({});
+        expect(conclusoes()).toHaveLength(0);
+        expect(banco.envio[0].FINALIZACAO).toBe('Não finalizado: o cliente já escreveu no atendimento.');
+    });
+    test('regra com robô e envio sem a opção: nada é concluído', async () => {
+        await fila.enfileirar([cobranca({ opcoes: { vendedor: 1, finalizar_atendimento: true, robo: 'f1000000-0000-4000-8000-000000000001' } }), item()]);
+        await fila.processar({});
+        expect(conclusoes()).toHaveLength(0);
+        expect(banco.envio.map((e) => e.FINALIZACAO)).toEqual([undefined, undefined]);
+    });
+    test('pelo webhook: o que ficou para depois é concluído quando a situação chega', async () => {
+        await fila.enfileirar([cobranca({ opcoes: { vendedor: 1 } })]);
+        await fila.processar({});
+        // Como se o XKEYchat não tivesse devolvido o atendimento no envio
+        banco.envio[0].OPCOES = JSON.stringify({ vendedor: 1, finalizar_atendimento: true });
+        banco.envio[0].FINALIZACAO = null;
+        banco.envio[0].SESSAO_ID = null;
+        const r = await fila.atualizarPorWebhook(1, { eventType: 'MESSAGE_UPDATED', content: { id: banco.envio[0].MENSAGEM_ID, status: 'DELIVERED', sessionId: sim.db.sessoes[0].id } });
+        expect(r).toMatchObject({ situacao: 'ENTREGUE' });
+        expect(banco.envio[0].FINALIZACAO).toBe('Finalizado');
+        expect(conclusoes()).toHaveLength(1);
+    });
+    test('regras de quando manter o atendimento', () => {
+        const ms = Date.parse('2026-12-10T12:00:00Z');
+        const iso = (min) => new Date(ms + min * 60000).toISOString();
+        const manter = xkeychat.motivoParaManter;
+        expect(manter({ status: 'IN_PROGRESS', startAt: iso(0) }, iso(0))).toBe('');
+        expect(manter({ status: 'IN_PROGRESS', startAt: iso(-4) }, iso(0))).toBe('');
+        expect(manter({ status: 'IN_PROGRESS', startAt: iso(-6) }, iso(0))).toMatch(/já estava aberto/);
+        expect(manter({ status: 'IN_PROGRESS', startAt: iso(0), lastMessageIn: iso(1) }, iso(0))).toMatch(/cliente já escreveu/);
+        expect(manter({ status: 'COMPLETED', startAt: iso(-60) }, iso(0))).toBe('concluido');
     });
 });

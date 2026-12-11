@@ -1,0 +1,9 @@
+{
+  "titulo": "Corretor de lotes/séries no SAX Web",
+  "descricao": "Agora o corretor de lotes/séries está no SAX Web. Escolha um produto que controla lote ou série e veja, por setor, o saldo de cada lote comparado com o saldo pelos movimentos (notas, produção, transferências, requisições, acertos e balanços). Marque os lotes com diferença e corrija de uma vez; lote sem nenhum movimento fica como está, e a tela avisa quando a soma dos lotes ainda difere do saldo do produto. Na opção \"Movimentos sem lote\", ligue lotes já cadastrados aos movimentos gravados sem lote ou série: o saldo do lote no setor é ajustado junto. Cada correção fica no histórico, e a conferência pode ser exportada em XLSX, CSV ou PDF.\nOnde fica: Compra e Estoque > Estoque > Corretor de lotes/séries.\nPermissão: 379 (Aba Venda e Faturamento > Estoque > 379 - Corretor de estoque: .01 Acessar, .02 Efetuar correção, .03 Relatório).",
+  "modulo": 2,
+  "data_inicio": "2026-12-10",
+  "data_fim": "2027-01-09",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-corretor-de-lotes-series/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

@@ -777,7 +777,7 @@ async function conferirBalanco(itens, setores, transaction) {
 	const problemas = [];
 	for (const it of itens) {
 		for (const s of setores) {
-			const msg = await balanco.bloqueio({ marca: it.marca, grupo: it.grupo, setor: s }, { transaction });
+			const msg = await balanco.bloqueio({ marca: it.marca, grupo: it.grupo, setor: s, produto: it.produto }, { transaction });
 			if (msg) problemas.push(`${it.produto} - ${it.descricao || ''} (setor ${s}): ${msg}`);
 		}
 	}

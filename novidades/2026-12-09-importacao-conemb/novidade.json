@@ -1,0 +1,9 @@
+{
+  "titulo": "Importação do arquivo CONEMB no SAX Web",
+  "descricao": "Agora a importação do arquivo CONEMB (conhecimentos de frete enviados pela transportadora, layout PROCEDA 3.1) está no SAX Web. Escolha o arquivo e veja a prévia antes de gravar: os conhecimentos, os que já foram lançados e as notas de venda transportadas de cada um. O fornecedor emitente e o embarcador vêm sugeridos pelo CNPJ do arquivo. Com a empresa, a transação, a série, o comprador e, quando a transação gera financeiro, o plano de contas, a forma e o tipo de pagamento, cada conhecimento é lançado como nota de entrada com os componentes do frete e as contas a pagar. As notas transportadas ficam ligadas ao conhecimento e a coleta é marcada no rastreio do pedido. O arquivo é gravado de uma vez (se algum conhecimento der erro, nada é gravado) e o resultado pode ser impresso.\nOnde fica: Compra e Estoque > Compras > Importar arquivo CONEMB.\nPermissão: 466 (Aba Venda e Faturamento > Faturamento > 466 - Importação do Arquivo CONEMB: .01 Acessar).",
+  "modulo": 2,
+  "data_inicio": "2026-12-09",
+  "data_fim": "2027-01-08",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-importacao-do-arquivo-conemb/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

@@ -10,9 +10,10 @@ const PERMISSOES = {
 	alterar: '578.03',
 	excluir: '578.04',
 	outros: '578.05',
+	link: '578.06',
 };
 const NOMES_PERMISSOES = {
-	'578.01': 'Consultar', '578.02': 'Novo', '578.03': 'Alterar', '578.04': 'Excluir', '578.05': 'Ver Agenda de outros colaboradores',
+	'578.01': 'Consultar', '578.02': 'Novo', '578.03': 'Alterar', '578.04': 'Excluir', '578.05': 'Ver Agenda de outros colaboradores', '578.06': 'Link de agendamento',
 };
 
 /** "Relativo a" do compromisso (cbRelativo do desktop): o valor gravado em agenda.RELATIVO. */

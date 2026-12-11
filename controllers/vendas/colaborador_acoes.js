@@ -172,6 +172,10 @@ module.exports.desbloquearSenha = async function (req, res) {
  * Cada lista: opcoes (o que pode ser marcado), atuais (o que está gravado), gravar (troca tudo numa transação).
  * `padrao`: a lista tem um item padrão (setores, contas, tabelas de preço).
  */
+// Tipos e formatos de publico.config_impressao (comentário da coluna TIPO_DOC)
+const TIPO_IMPRESSAO = { C: 'Contrato', DV: 'Devolução de venda', OC: 'Orçamento de compra', OV: 'Orçamento de venda', OS: 'Ordem de serviço', PC: 'Pedido de compra', PL: 'Planejamento', PR: 'Produção', PV: 'Pedido de venda', LT: 'Laudo técnico', EM: 'Envio de e-mail' };
+const FORMATO_IMPRESSAO = { H: 'HTML', M: 'Matricial', T: 'Texto' };
+
 const LISTAS = {
 	filiais: {
 		rotulo: 'Empresas liberadas', supervisor: 'alterar a liberação de filial',
@@ -211,6 +215,25 @@ const LISTAS = {
 		gravar: async (codigo, itens, t) => {
 			await executar('DELETE FROM tabprecos_vendedor WHERE VENDEDOR = :codigo', { codigo }, t);
 			for (const i of itens) await executar('INSERT INTO tabprecos_vendedor (VENDEDOR, COD_TABELA, PADRAO) VALUES (:codigo, :v, :p)', { codigo, v: i.valor, p: i.padrao ? 'S' : 'N' }, t);
+		},
+	},
+	/*
+	 * Configurações de impressão de vendas, orçamentos e pedidos (uPermissaoConfiguracaoImpressao.pas): no desktop,
+	 * quem não é supervisor só usa os modelos de publico.config_impressao liberados aqui. Liberação de modelo que não
+	 * existe mais (órfã) é mantida ao gravar.
+	 */
+	impressao: {
+		rotulo: 'Configurações de impressão', supervisor: 'alterar as configurações de impressão do colaborador',
+		opcoes: () => consultar(`SELECT g.CODIGO valor, TRIM(g.DESCRICAO) descricao, g.TIPO_DOC tipo, g.FORMATO formato, g.FILIAL filial
+			FROM ${bancoEmpresa.banco('publico')}.config_impressao g ORDER BY g.CODIGO`)
+			.then((l) => l.map((o) => ({ ...o, texto: `${o.valor} - ${o.descricao || '(sem descrição)'} · ${TIPO_IMPRESSAO[o.tipo] || o.tipo} · ${FORMATO_IMPRESSAO[o.formato] || 'Texto'}${Number(o.filial) ? ` · empresa ${o.filial}` : ''}` }))),
+		atuais: (codigo) => consultar(`SELECT DISTINCT CONFIGURACAO_IMPRESSAO_ID valor FROM ${P()}.usuario_configuracao_impressao WHERE USUARIO_ID = :codigo`, { codigo }),
+		orfaos: (codigo) => consultar(`SELECT DISTINCT u.CONFIGURACAO_IMPRESSAO_ID valor FROM ${P()}.usuario_configuracao_impressao u
+			LEFT JOIN ${bancoEmpresa.banco('publico')}.config_impressao g ON g.CODIGO = u.CONFIGURACAO_IMPRESSAO_ID
+			WHERE u.USUARIO_ID = :codigo AND g.CODIGO IS NULL`, { codigo }),
+		gravar: async (codigo, itens, t) => {
+			await executar(`DELETE u FROM ${P()}.usuario_configuracao_impressao u JOIN ${bancoEmpresa.banco('publico')}.config_impressao g ON g.CODIGO = u.CONFIGURACAO_IMPRESSAO_ID WHERE u.USUARIO_ID = :codigo`, { codigo }, t);
+			for (const i of itens) await executar(`INSERT INTO ${P()}.usuario_configuracao_impressao (USUARIO_ID, CONFIGURACAO_IMPRESSAO_ID) VALUES (:codigo, :v)`, { codigo, v: i.valor }, t);
 		},
 	},
 	aprovacao: {

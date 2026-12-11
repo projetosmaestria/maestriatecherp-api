@@ -12,7 +12,7 @@ router.get('/notas/opcoes', verificarjwt, (req, res) => {
 });
 router.get('/notas', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Limpeza (Otimiza)']
-	   #swagger.description = 'Notas do período de entrada/saída (de, ate obrigatórios; empresa, transacao "filial-codigo", serie, cli_for C|F, codigo_cli_for, vendedor), até 5.000, com o que impede excluir cada uma. Exige 384.01.' */
+	   #swagger.description = 'Notas do período de entrada/saída (de, ate obrigatórios; empresa, transacao &quot;filial-codigo&quot;, serie, cli_for C|F, codigo_cli_for, vendedor), até 5.000, com o que impede excluir cada uma. Exige 384.01.' */
 	otimizacao.listarNotas(req, res);
 });
 router.post('/notas/excluir', verificarjwt, (req, res) => {

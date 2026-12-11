@@ -15,7 +15,7 @@ router.get('/', verificarjwt, exigir('1028.01'), (req, res) => {
 	/* #swagger.parameters['texto'] = { in: 'query', type: 'string', description: 'Busca por pedido, cliente, produto, projeto ou OP.' } */
 	/* #swagger.parameters['pedido'] = { in: 'query', type: 'string', description: 'Número ou código do pedido.' } */
 	/* #swagger.parameters['cliente'] = { in: 'query', type: 'string', description: 'Nome do cliente.' } */
-	/* #swagger.parameters['dealer'] = { in: 'query', type: 'string', description: 'Código da rede/grupo do cliente (dealer), ou "sem".' } */
+	/* #swagger.parameters['dealer'] = { in: 'query', type: 'string', description: 'Código da rede/grupo do cliente (dealer), ou &quot;sem&quot;.' } */
 	/* #swagger.parameters['situacao'] = { in: 'query', type: 'string', description: 'carregado, concluido, aguardando ou pendente (situação do item).' } */
 	/* #swagger.parameters['pedidos'] = { in: 'query', type: 'string', description: 'abertos (padrão: aprovados e faturados parcialmente) ou todos.' } */
 	/* #swagger.parameters['data_de'] = { in: 'query', type: 'string', description: 'Data programada a partir de (AAAA-MM-DD).' } */
@@ -23,7 +23,7 @@ router.get('/', verificarjwt, exigir('1028.01'), (req, res) => {
 	/* #swagger.parameters['ids'] = { in: 'query', type: 'string', description: 'Só estes pedidos (códigos separados por vírgula).' } */
 	/* #swagger.parameters['avancado'] = { in: 'query', type: 'string', description: 'Filtro avançado (JSON; catálogo em GET /previsao_carregamento/filtros). 422 se inválido.' } */
 	/* #swagger.parameters['ordem'] = { in: 'query', type: 'string', description: 'Ordem dos pedidos: pedido, data_pedido, cliente ou data_programada (com direcao asc/desc).' } */
-	/* #swagger.parameters['ordem_itens'] = { in: 'query', type: 'string', description: 'Ordem dos itens em JSON [{"campo","ordem"}] com uma coluna do catálogo (grid_preferencia/previsao_carregamento).' } */
+	/* #swagger.parameters['ordem_itens'] = { in: 'query', type: 'string', description: 'Ordem dos itens em JSON [{&quot;campo&quot;,&quot;ordem&quot;}] com uma coluna do catálogo (grid_preferencia/previsao_carregamento).' } */
 	previsao.lista(req, res);
 });
 

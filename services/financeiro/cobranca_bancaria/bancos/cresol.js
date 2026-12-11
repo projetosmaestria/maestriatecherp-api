@@ -12,7 +12,8 @@ const { ErroCobranca, texto, digitos, n, cortar, semAcento, data } = require('..
  *
  * Operações: POST /titulos/ (lista com um título; o banco devolve o id), PUT /titulos/{id} (só o vencimento),
  * PUT /titulos/{id}/operacao/baixar, GET /titulos/{id} e GET /titulos?status&dt_*&page&size (paginado). Sem Pix e
- * sem aviso de pagamento: os pagamentos vêm da consulta dos liquidados (conferência de hora em hora).
+ * sem aviso de pagamento: os pagamentos vêm da consulta de cada boleto em aberto pelo id (conferência de hora em hora;
+ * o filtro dt_processamento da listagem é a data de registro, não a do pagamento — ver conferencia.js).
  *
  * Endereços (sobrepostos por .env para o simulador do demo e dos testes):
  *   COBRANCA_CRESOL_URL, COBRANCA_CRESOL_TOKEN_URL
@@ -297,7 +298,7 @@ function traduzirMovimento(reg) {
 
 module.exports = {
 	codigo: CODIGO, nome: NOME,
-	capacidades: { api: true, webhook: false, pix: false, pdf: false, cnab240: false, credenciais: 'usuario_senha', alterarValor: false, nossoNumeroBanco: false },
+	capacidades: { api: true, webhook: false, pix: false, pdf: false, cnab240: false, credenciais: 'usuario_senha', alterarValor: false, nossoNumeroBanco: false, conferenciaPorTitulo: true },
 	// Coluna do desktop em ct_receb que guarda o id do boleto no banco (2ª via e consultas do SAX desktop)
 	colunaIdReceber: 'CRESOL_ID',
 	// Usuário e senha que o desktop guarda no tipo de recebimento (copiados ao ligar a cobrança pelo SAX Web)

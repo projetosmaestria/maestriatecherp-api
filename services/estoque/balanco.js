@@ -12,8 +12,12 @@ const bancoEmpresa = require('../../utils/banco_empresa');
  * Correção do desktop: lá a condição é "MARCA = 0 OR MARCA = :marca"; o banco grava NULL para "todas" (as colunas têm
  * chave estrangeira para marcas, grupos e setores, então 0 não é gravado) e o desktop nunca encontrava esses balanços.
  * Aqui nulo ou zero valem como "todas", que é o sentido do balanço.
+ * Decisão 13 do balanço no SAX Web (09/12/2026): com o produto informado, vale a lista de itens do balanço
+ * (itens_balanco do setor), que já respeita grupo, subgrupo, marca e a lista de produtos escolhidos; o filtro do
+ * cabeçalho (com o subgrupo) só vale para balanço sem itens. Sem o produto, o cabeçalho decide, com o subgrupo quando
+ * informado (sem ele, o subgrupo do balanço não restringe, como antes).
  *
- *   await balanco.bloqueio({ marca, grupo, setor, momento }, { transaction })   mensagem do bloqueio ou null
+ *   await balanco.bloqueio({ marca, grupo, subgrupo, setor, produto, momento }, { transaction })   mensagem ou null
  *   await balanco.bloqueioProduto({ produto, setor, momento }, { transaction })  idem, lendo marca e grupo do produto
  *   await balanco.corretorAberto({ produto, grupo }, { transaction })            corretor de estoque aberto (mensagem ou null)
  *   await balanco.conferirItens([{ produto, setor, rotulo }], { momento, transaction })  lista das mensagens (balanço e corretor)
@@ -53,27 +57,34 @@ const dataBr = (d) => {
  * Mensagem do bloqueio (para 409/422) ou null quando o movimento pode ser gravado.
  * momento: 'AAAA-MM-DD HH:MM:SS' do movimento (padrão: agora, no relógio do banco).
  */
-async function bloqueio({ marca = 0, grupo = 0, setor = 0, momento = null } = {}, { transaction } = {}) {
+async function bloqueio({ marca = 0, grupo = 0, subgrupo, setor = 0, produto = 0, momento = null } = {}, { transaction } = {}) {
 	const PRI = bancoEmpresa.banco('principal');
-	const r = { marca: numero(marca), grupo: numero(grupo), setor: numero(setor), momento };
-	const cond = `${TODOS('MARCA', 'marca')} AND ${TODOS('GRUPO', 'grupo')} AND ${TODOS('SETOR', 'setor')}`;
-	const [aberto] = await consultar(`SELECT CODIGO, MARCA, GRUPO, SETOR FROM ${PRI}.balancos WHERE SITUACAO = 'A' AND ${cond} ORDER BY CODIGO LIMIT 1`, r, transaction);
-	if (aberto) {
-		return `Há um balanço de inventário aberto (nº ${aberto.CODIGO}) para ${alcance(aberto)}: não é possível movimentar o estoque até ele ser encerrado.`;
+	const r = { marca: numero(marca), grupo: numero(grupo), subgrupo: numero(subgrupo), setor: numero(setor), produto: numero(produto), momento };
+	let cabecalho = `${TODOS('b.MARCA', 'marca')} AND ${TODOS('b.GRUPO', 'grupo')}`;
+	if (subgrupo !== undefined && subgrupo !== null) cabecalho += ` AND ${TODOS('b.SUBGRUPO', 'subgrupo')}`;
+	let cond = `${TODOS('b.SETOR', 'setor')} AND ${cabecalho}`;
+	if (r.produto) {
+		// Itens do balanço no setor; balanço sem itens (antigo) segue o cabeçalho
+		cond = `${TODOS('b.SETOR', 'setor')} AND (EXISTS (SELECT 1 FROM ${PRI}.itens_balanco i WHERE i.BALANCO = b.CODIGO AND i.PRODUTO = :produto AND (:setor = 0 OR i.SETOR = :setor))
+			OR (NOT EXISTS (SELECT 1 FROM ${PRI}.itens_balanco i2 WHERE i2.BALANCO = b.CODIGO) AND ${cabecalho}))`;
 	}
-	const [encerrado] = await consultar(`SELECT CODIGO, MARCA, GRUPO, SETOR, DATA_ENCER, TIME_FORMAT(HORA_ENCER, '%H:%i') HORA_ENCER FROM ${PRI}.balancos
-		WHERE SITUACAO IN ('E', 'R') AND ${cond} AND CONCAT(DATA_ENCER, ' ', HORA_ENCER) > ${momento ? ':momento' : 'NOW()'}
-		ORDER BY DATA_ENCER DESC, HORA_ENCER DESC LIMIT 1`, r, transaction);
+	const [aberto] = await consultar(`SELECT b.CODIGO, b.MARCA, b.GRUPO, b.SETOR FROM ${PRI}.balancos b WHERE b.SITUACAO = 'A' AND ${cond} ORDER BY b.CODIGO LIMIT 1`, r, transaction);
+	if (aberto) {
+		return `Há um balanço de inventário aberto (nº ${aberto.CODIGO}) para ${r.produto ? `este produto em ${alcance(aberto)}` : alcance(aberto)}: não é possível movimentar o estoque até ele ser encerrado.`;
+	}
+	const [encerrado] = await consultar(`SELECT b.CODIGO, b.MARCA, b.GRUPO, b.SETOR, b.DATA_ENCER, TIME_FORMAT(b.HORA_ENCER, '%H:%i') HORA_ENCER FROM ${PRI}.balancos b
+		WHERE b.SITUACAO IN ('E', 'R') AND ${cond} AND CONCAT(b.DATA_ENCER, ' ', b.HORA_ENCER) > ${momento ? ':momento' : 'NOW()'}
+		ORDER BY b.DATA_ENCER DESC, b.HORA_ENCER DESC LIMIT 1`, r, transaction);
 	if (encerrado) {
 		return `Não é possível movimentar o estoque com data anterior ao encerramento do balanço nº ${encerrado.CODIGO} (${dataBr(encerrado.DATA_ENCER)} ${encerrado.HORA_ENCER}) de ${alcance(encerrado)}.`;
 	}
 	return null;
 }
 
-/** Igual a bloqueio(), com a marca e o grupo lidos do cadastro do produto. */
+/** Igual a bloqueio(), com a marca, o grupo e o subgrupo lidos do cadastro do produto. */
 async function bloqueioProduto({ produto, setor = 0, momento = null } = {}, { transaction } = {}) {
-	const [p] = await consultar(`SELECT MARCA, GRUPO FROM ${bancoEmpresa.banco('publico')}.cad_prod WHERE CODIGO = :produto`, { produto: numero(produto) }, transaction);
-	return bloqueio({ marca: p ? p.MARCA : 0, grupo: p ? p.GRUPO : 0, setor, momento }, { transaction });
+	const [p] = await consultar(`SELECT MARCA, GRUPO, SUBGRUPO FROM ${bancoEmpresa.banco('publico')}.cad_prod WHERE CODIGO = :produto`, { produto: numero(produto) }, transaction);
+	return bloqueio({ marca: p ? p.MARCA : 0, grupo: p ? p.GRUPO : 0, subgrupo: p ? p.SUBGRUPO : 0, setor, produto, momento }, { transaction });
 }
 
 /** Corretor de estoque aberto para o produto (ou o grupo dele, ou sem filtro): mensagem ou null. */
@@ -100,10 +111,10 @@ async function conferirItens(itens, { momento = null, transaction } = {}) {
 		const chave = `${produto}|${numero(i.setor)}`;
 		if (!produto || vistos.has(chave)) continue;
 		vistos.add(chave);
-		const [p] = await consultar(`SELECT MARCA, GRUPO FROM ${PUB}.cad_prod WHERE CODIGO = :produto`, { produto }, transaction);
+		const [p] = await consultar(`SELECT MARCA, GRUPO, SUBGRUPO FROM ${PUB}.cad_prod WHERE CODIGO = :produto`, { produto }, transaction);
 		const marca = p ? p.MARCA : 0;
 		const grupo = p ? p.GRUPO : 0;
-		const msg = await bloqueio({ marca, grupo, setor: i.setor, momento }, { transaction }) || await corretorAberto({ produto, grupo }, { transaction });
+		const msg = await bloqueio({ marca, grupo, subgrupo: p ? p.SUBGRUPO : 0, setor: i.setor, produto, momento }, { transaction }) || await corretorAberto({ produto, grupo }, { transaction });
 		if (msg) erros.push(`${i.rotulo || `Produto ${produto}`}: ${msg}`);
 	}
 	return erros;

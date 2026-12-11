@@ -90,13 +90,13 @@ router.get('/:id/xml', verificarjwt, (req, res) => {
 });
 router.post('/:id/email', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
-	/* #swagger.description = 'Envia o XML da NF-e autorizada por e-mail, pelo servidor de e-mail da empresa da nota (Empresa > E-mail no SAX desktop), e grava a data do envio (DATA_ENVIO_EMAIL_NFE) com log. Corpo: { para: "a@b.com; c@d.com", mensagem }. Exige 033.20 (403); dados inválidos ou e-mail da empresa não configurado: 422; recusa do servidor de e-mail: 502.' */
+	/* #swagger.description = 'Envia o XML da NF-e autorizada por e-mail, pelo servidor de e-mail da empresa da nota (Empresa > E-mail no SAX desktop), e grava a data do envio (DATA_ENVIO_EMAIL_NFE) com log. Corpo: { para: &quot;a@b.com; c@d.com&quot;, mensagem }. Exige 033.20 (403); dados inválidos ou e-mail da empresa não configurado: 422; recusa do servidor de e-mail: 502.' */
 	acoes.email(req, res);
 });
 
 router.post('/:id/whatsapp', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
-	/* #swagger.description = 'Envia o XML da NF-e autorizada ao celular do cliente pelo XKEYchat da empresa da nota (fila de envios; o DANFE continua no SAX desktop). Corpo: { mensagem }. Exige 033.20 e 1032.03 (403); cliente com "Não receber mensagens por WhatsApp" ou XKEYchat inativo: 409; sem XML ou celular: 422.' */
+	/* #swagger.description = 'Envia o XML da NF-e autorizada ao celular do cliente pelo XKEYchat da empresa da nota (fila de envios; o DANFE continua no SAX desktop). Corpo: { mensagem }. Exige 033.20 e 1032.03 (403); cliente com &quot;Não receber mensagens por WhatsApp&quot; ou XKEYchat inativo: 409; sem XML ou celular: 422.' */
 	acoes.whatsapp(req, res);
 });
 
@@ -149,7 +149,7 @@ router.delete('/:id/vendedores/:vendedor', verificarjwt, (req, res) => {
 });
 router.put('/:id/itens/:item/cfop', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
-	/* #swagger.description = 'Altera o CFOP do item (e dos semelhantes: produtos do mesmo grupo de ST, ou todos os serviços) e remonta o CFOP da nota. Corpo: { tipo: P|S, cfop: "5.102", similares }. Exige 033.15 (produto) ou 033.16 (serviço). 422 com a NF-e autorizada, denegada ou cancelada, ou CFOP incoerente com entrada/saída.' */
+	/* #swagger.description = 'Altera o CFOP do item (e dos semelhantes: produtos do mesmo grupo de ST, ou todos os serviços) e remonta o CFOP da nota. Corpo: { tipo: P|S, cfop: &quot;5.102&quot;, similares }. Exige 033.15 (produto) ou 033.16 (serviço). 422 com a NF-e autorizada, denegada ou cancelada, ou CFOP incoerente com entrada/saída.' */
 	alt.alterarCfop(req, res);
 });
 router.put('/:id/itens/:item/custo', verificarjwt, (req, res) => {
@@ -159,12 +159,12 @@ router.put('/:id/itens/:item/custo', verificarjwt, (req, res) => {
 });
 router.get('/:id/dados', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
-	/* #swagger.description = 'Campos de "Alterar outros dados" (observações, datas, dados adicionais, plano financeiro, centro de custo, volumes, pesos, endereço de entrega, projeto) com as travas e as permissões de cada um.' */
+	/* #swagger.description = 'Campos de &quot;Alterar outros dados&quot; (observações, datas, dados adicionais, plano financeiro, centro de custo, volumes, pesos, endereço de entrega, projeto) com as travas e as permissões de cada um.' */
 	alt.dados(req, res);
 });
 router.put('/:id/dados', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
-	/* #swagger.description = 'Grava os campos alterados de "Alterar outros dados". Observações exigem 033.10; data de saída/entrada 033.12 (move as datas dos movimentos e da comissão); data de emissão 033.42 e NF-e não autorizada; os demais 033.07 (endereço só sem NF-e transmitida). Nota cancelada ou com NF-e denegada/cancelada: 422. Empresa, transação, série e número continuam no SAX desktop.' */
+	/* #swagger.description = 'Grava os campos alterados de &quot;Alterar outros dados&quot;. Observações exigem 033.10; data de saída/entrada 033.12 (move as datas dos movimentos e da comissão); data de emissão 033.42 e NF-e não autorizada; os demais 033.07 (endereço só sem NF-e transmitida). Nota cancelada ou com NF-e denegada/cancelada: 422. Empresa, transação, série e número continuam no SAX desktop.' */
 	alt.alterarDados(req, res);
 });
 router.get('/:id/rastreamento', verificarjwt, (req, res) => {
@@ -184,7 +184,7 @@ router.get('/:id/avaliacao', verificarjwt, (req, res) => {
 });
 router.put('/:id/avaliacao', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
-	/* #swagger.description = 'Grava a avaliação da nota ("Condição de recebimento" no desktop). Corpo: { avaliacao: 0-100, obs_avaliacao }. Exige 033.07.' */
+	/* #swagger.description = 'Grava a avaliação da nota (&quot;Condição de recebimento&quot; no desktop). Corpo: { avaliacao: 0-100, obs_avaliacao }. Exige 033.07.' */
 	alt.alterarAvaliacao(req, res);
 });
 router.put('/:id/chave', verificarjwt, (req, res) => {

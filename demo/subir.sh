@@ -12,6 +12,7 @@
 #  - Sicoob simulado na porta 3091 (demo/sicoob_simulado.js; cobrança registrada: a API demo chama o simulador no lugar do Sicoob)
 #  - Cresol simulada na porta 3092 (demo/cresol_simulado.js; a API demo chama o simulador no lugar da Cresol)
 #  - Inter simulado na porta 3089 e Itaú simulado na porta 3088 (demo/inter_simulado.js e demo/itau_simulado.js; cobrança registrada)
+#  - Google simulado na porta 3087 (demo/google_agenda_simulado.js; OAuth e Calendar do Google Agenda da agenda)
 # Reexecutar reinicia os dois. Log da API: $TMPDIR/saxweb-demo/api.log
 #
 # Variáveis opcionais: PORTA_API (3030), PORTA_FRONT (8095), PORTA_CONCILIADORA (3099), FRONT_DIR (../saxweb3.0, ao lado da pasta da API),
@@ -141,6 +142,15 @@ nohup node "$(dirname "$0")/inter_simulado.js" "$PORTA_INTER" > "$RUN/inter.log"
 echo $! > "$RUN/inter.pid"
 nohup node "$(dirname "$0")/itau_simulado.js" "$PORTA_ITAU" > "$RUN/itau.log" 2>&1 &
 echo $! > "$RUN/itau.pid"
+# --- Google simulado (OAuth e Calendar do Google Agenda da agenda; nada sai da máquina) ---
+PORTA_GOOGLE="${PORTA_GOOGLE:-3087}"
+if [ -f "$RUN/google.pid" ] && kill -0 "$(cat "$RUN/google.pid")" 2>/dev/null; then
+  kill "$(cat "$RUN/google.pid")"; sleep 1
+fi
+nohup node "$(dirname "$0")/google_agenda_simulado.js" "$PORTA_GOOGLE" > "$RUN/google.log" 2>&1 &
+echo $! > "$RUN/google.pid"
+# Chave dos acessos do Google Agenda no demo (só dados fictícios; derivada de um texto fixo)
+CHAVE_GOOGLE_DEMO="$(node -e "console.log(require('crypto').createHash('sha256').update('saxweb-demo-google-agenda').digest('hex'))")"
 # Chave de criptografia das credenciais da cobrança no demo (só dados fictícios; derivada de um texto fixo)
 CHAVE_COBRANCA_DEMO="$(node -e "console.log(require('crypto').createHash('sha256').update('saxweb-demo-cobranca').digest('hex'))")"
 
@@ -163,6 +173,10 @@ COBRANCA_SICOOB_URL="http://127.0.0.1:$PORTA_SICOOB/cobranca-bancaria/v3" COBRAN
 COBRANCA_CRESOL_URL="http://127.0.0.1:$PORTA_CRESOL" COBRANCA_CRESOL_TOKEN_URL="http://127.0.0.1:$PORTA_CRESOL/token" COBRANCA_CRESOL_APP_SECRET=segredo-demo-cresol \
 COBRANCA_INTER_URL="http://127.0.0.1:$PORTA_INTER" COBRANCA_ITAU_URL="http://127.0.0.1:$PORTA_ITAU" \
 COBRANCA_CHAVE_CRIPTOGRAFIA="$CHAVE_COBRANCA_DEMO" COBRANCA_MOVIMENTO_ESPERA_MS=300 \
+GOOGLE_AGENDA_CLIENT_ID=cliente-demo-google GOOGLE_AGENDA_CLIENT_SECRET=segredo-demo-google GOOGLE_AGENDA_CHAVE="$CHAVE_GOOGLE_DEMO" \
+GOOGLE_AGENDA_REDIRECT_URI="http://localhost:$PORTA_API/google_agenda/retorno" GOOGLE_AGENDA_AGENDADO= \
+GOOGLE_AGENDA_AUTH_URL="http://127.0.0.1:$PORTA_GOOGLE/o/oauth2/v2/auth" GOOGLE_AGENDA_TOKEN_URL="http://127.0.0.1:$PORTA_GOOGLE/token" \
+GOOGLE_AGENDA_REVOKE_URL="http://127.0.0.1:$PORTA_GOOGLE/revoke" GOOGLE_AGENDA_API_URL="http://127.0.0.1:$PORTA_GOOGLE/calendar/v3" \
 MULTI_EMPRESA=N DB_HOST="${DEMO_DB_HOST:-127.0.0.1}" DB_PORT="${DEMO_DB_PORT:-3307}" DB_PREFIX=demo PORT="$PORTA_API" nohup node -r ./demo/sem-cron.js app.js > "$RUN/api.log" 2>&1 &
 echo $! > "$RUN/api.pid"
 for i in $(seq 1 30); do

@@ -23,7 +23,7 @@ router.get('/filtros', verificarjwt, (req, res) => {
 
 router.get('/pagamento/preparar', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Gerenciador de comissões']
-	   #swagger.description = 'Valores iniciais do "Gerar pagamento" (ids=1,2,3): fornecedor, plano, centro de custo, projeto e atividade da comissão no cadastro do colaborador, empresa, tipo de pagamento padrão (REC_PADRAO), competência, total, bloqueios e pendências. Exige 072.01 e 072.03.' */
+	   #swagger.description = 'Valores iniciais do &quot;Gerar pagamento&quot; (ids=1,2,3): fornecedor, plano, centro de custo, projeto e atividade da comissão no cadastro do colaborador, empresa, tipo de pagamento padrão (REC_PADRAO), competência, total, bloqueios e pendências. Exige 072.01 e 072.03.' */
 	comissoes.preparar(req, res);
 });
 

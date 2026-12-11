@@ -1,0 +1,9 @@
+{
+  "titulo": "Movimentação de produtos do inventário",
+  "descricao": "Novo relatório com, para cada produto, a quantidade do último inventário encerrado da empresa, as entradas e as saídas das notas fiscais que contam para o inventário e o saldo. O botão de notas mostra cada nota com o cliente ou fornecedor, o custo fiscal e o saldo depois dela. Exporte em planilha Excel, CSV ou PDF.\nOnde fica: Contábil e Escrita > Relatórios gerenciais > Movimentação de produtos do inventário.\nPermissão: Aba Contábil e Escrita > Escrita Fiscal > 096 - Inventários (Relatórios).",
+  "modulo": 4,
+  "data_inicio": "2026-12-10",
+  "data_fim": "2027-01-09",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-movimentacao-de-produtos-do-inventario/",
+  "imagens": ["1.jpg", "2.jpg"]
+}

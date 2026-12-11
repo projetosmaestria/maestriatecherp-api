@@ -12,11 +12,13 @@ const publico = require('../../databases/sq_publico');
 const fornecedorColaborador = require('../../utils/fornecedor_colaborador');
 const parametrosCliente = require('../../utils/parametros_cliente');
 const { QueryTypes } = require('sequelize');
+const contatos = require('./fornecedor_contatos');
 
 // Permissões de Cadastros > Colaboradores > Configurar Permissões > Cadastros > 002 - Fornecedores
 const PERMISSAO_NOVO = '002.02';
 const PERMISSAO_ALTERAR = '002.03';
 const PERMISSAO_EXCLUIR = '002.04';
+const PERMISSAO_CONTATOS = '002.06'; // o desktop conferia a 002.05 (Relatórios) por engano
 
 // "Visual. forn. tipo ...": tipos de atividade (ATIV_EMPR) que o colaborador pode ver
 const PERMISSOES_TIPO = {
@@ -42,7 +44,7 @@ const LOG = {
 		rede_grupo_id: 'Rede/grupo', depart_id: 'Centro de custo', centro_custo_id: 'Plano financeiro', projeto_id: 'Projeto',
 		atividade_id: 'Atividade do projeto', cliente_copia_id: 'Cliente cópia', banco: 'Banco', agencia: 'Agência', conta: 'Conta',
 		nome_titular_conta: 'Titular da conta', chave_pix: 'Chave PIX', prazo_entrega_estado: 'Prazos de entrega por UF',
-		marketplace: 'IDs nos marketplaces', transportadora_mercos: 'IDs no Mercos',
+		marketplace: 'IDs nos marketplaces', transportadora_mercos: 'IDs no Mercos', contatos: 'Contatos',
 	},
 };
 // Bancos do cliente que também guardam o código do fornecedor (as tabelas sem prefixo ficam no _publico)
@@ -103,6 +105,28 @@ const USOS = () => [
 		`SELECT COUNT(*) FROM ${PRINCIPAL}.conciliacao_financeiro_marketplace WHERE :codigo IN (FORNECEDOR_COMISSAO_ID, FORNECEDOR_TARIFAS_ID, FORNECEDOR_DESCONTO_ID, FORNECEDOR_RESSARCIMEN_ID, FORNECEDOR_RESS_COMISSAO_ID, FORNECEDOR_DEVOLUCAO_ID, FORNECEDOR_CANC_LOJA_ID, FORNECEDOR_FRETE_ID)`,
 	) },
 ];
+
+// Registro para o log com os contatos em texto (os contatos ficam em for_cont, fora do model)
+async function comContatos(f) {
+	if (!f) return f;
+	return { ...f, contatos: contatos.paraLog(await contatos.ler(f.codigo)) };
+}
+
+/**
+ * Contatos enviados pela tela: validados e conferida a permissão 002.06 quando mudam.
+ * Devolve { lista } (null = não vieram) ou { resposta } com o 422/403 já enviado.
+ */
+async function contatosDoCorpo(req, res, codigo) {
+	const problemas = [];
+	const lista = contatos.validar((req.body || {}).contatos, problemas);
+	delete (req.body || {}).contatos;
+	if (problemas.length) return { resposta: res.status(422).json({ message: problemas.join('; '), erros: problemas }) };
+	if (lista === null) return { lista };
+	const atuais = codigo ? await contatos.ler(codigo) : [];
+	if (contatos.iguais(atuais, lista)) return { lista: null };
+	if (!await helper.verificarPermissao(PERMISSAO_CONTATOS, req.userId)) return { resposta: semPermissao(res, 'alterar os contatos de', 'Contatos (002.06)') };
+	return { lista };
+}
 
 const descricaoLog = (f) => (f ? String(f.nome_fantasia || f.razao_social || '').trim() : '');
 
@@ -175,6 +199,23 @@ module.exports.index = async function(req, res) {
 	}
 }
 
+/**
+ * Códigos dos fornecedores que a grid mostraria com estes filtros (texto, ativo, ativ_empr, estado, avancado),
+ * com as mesmas restrições da listagem (tipos 002.12 a 002.18 e lista do colaborador). Usado pelas ações em lote,
+ * como a cópia para clientes. Filtro avançado inválido lança ErroFiltro.
+ */
+module.exports.codigosFiltrados = async function(req, filtros = {}) {
+	const params = { limit: 1000000, offset: 0, token_api: req.token_api, tipos_permitidos: await tiposPermitidos(req) }
+	for (const campo of ['texto', 'ativo', 'ativ_empr', 'estado', 'fis_jur']) if (filtros[campo] !== undefined && filtros[campo] !== null) params[campo] = String(filtros[campo])
+	params.colaborador_sql = (await fornecedorColaborador.condicao(req, 'cad_forn.CODIGO')).replace(/^ AND /, '')
+	if (filtros.avancado) {
+		const compilado = compilar(filtros.avancado, filtrosFornecedor.campos(), { permitido: await filtrosFornecedor.permitido(req) })
+		if (compilado.sql) params.avancado_sql = sqlComValores(compilado, (v) => publico.escape(v))
+	}
+	const { data } = await FornecedorService.list(params)
+	return data.map((f) => Number(f.codigo))
+}
+
 module.exports.read = async function(req, res) {
 	try{
 		const fornecedor = await FornecedorService.details({ codigo: helper.verificarDecodificarPk(req.params.id), token_api: req.token_api })
@@ -184,6 +225,7 @@ module.exports.read = async function(req, res) {
 		if(fornecedor) {
 			const selos = await seloAvaliacao.selosSeAtiva([fornecedor.codigo]).catch(() => null)
 			if (selos) fornecedor.avaliacao = resumoSelo(selos.get(Number(fornecedor.codigo)))
+			fornecedor.contatos = await contatos.ler(fornecedor.codigo)
 			fornecedor.codigo = helper.verificarCodificarPk(fornecedor.codigo)
 		}
 		res.json(fornecedor)
@@ -214,8 +256,11 @@ module.exports.create = async function(req, res) {
 		req.body.codigo = helper.verificarDecodificarPk(req.body.codigo)
 		const repetido = await documentoRepetido(req.body.cnpj, 0)
 		if (repetido) return res.status(422).json({ message: repetido, erros: [repetido] })
+		const ct = await contatosDoCorpo(req, res, 0)
+		if (ct.resposta) return ct.resposta
 		const fornecedor = await FornecedorService.create(req.body);
-		await auditoria.registrar(req, { ...LOG, registroId: fornecedor && fornecedor.codigo, acao: 'I', depois: fornecedor, descricao: descricaoLog(fornecedor) })
+		if (fornecedor && ct.lista) await contatos.gravar(fornecedor.codigo, ct.lista)
+		await auditoria.registrar(req, { ...LOG, registroId: fornecedor && fornecedor.codigo, acao: 'I', depois: await comContatos(fornecedor), descricao: descricaoLog(fornecedor) })
 		res.json(fornecedor);
 	}catch(erro){
 		if(erro instanceof FornecedorService.VinculoInvalido) return res.status(422).json({ message: erro.message })
@@ -232,15 +277,19 @@ module.exports.update = async function(req, res) {
 		pReq.codigo = helper.verificarDecodificarPk(req.params.id || pReq.codigo)
 		if(!pReq.codigo) return res.status(400).json({ message: 'Código do fornecedor não informado.' })
 
-		const antes = await FornecedorService.details({ codigo: pReq.codigo })
+		const antes = await comContatos(await FornecedorService.details({ codigo: pReq.codigo }))
+		if (!antes) return res.status(404).json({ message: 'Fornecedor não encontrado.' })
+		const ct = await contatosDoCorpo(req, res, pReq.codigo)
+		if (ct.resposta) return ct.resposta
 		if (pReq.cnpj !== undefined && antes && String(pReq.cnpj).replace(/\D/g, '') !== String(antes.cnpj || '').replace(/\D/g, '')) {
 			const repetido = await documentoRepetido(pReq.cnpj, pReq.codigo)
 			if (repetido) return res.status(422).json({ message: repetido, erros: [repetido] })
 		}
 		let fornecedor = await FornecedorService.update(pReq)
 		if(!fornecedor) return res.status(404).json({ message: 'Fornecedor não encontrado.' })
+		if (ct.lista) await contatos.gravar(pReq.codigo, ct.lista)
 
-		const depois = await FornecedorService.details({ codigo: pReq.codigo })
+		const depois = await comContatos(await FornecedorService.details({ codigo: pReq.codigo }))
 		await auditoria.registrar(req, { ...LOG, registroId: pReq.codigo, acao: 'A', antes, depois, descricao: descricaoLog(depois) })
 		
 		fornecedor.codigo = helper.verificarCodificarPk(fornecedor.codigo)
@@ -260,7 +309,7 @@ module.exports.delete = async function(req, res) {
 	try{
 		const fornecedores = []
 		for (const codigo of [...new Set(codigos)]) {
-			const fornecedor = await FornecedorService.details({ codigo })
+			const fornecedor = await comContatos(await FornecedorService.details({ codigo }))
 			if (fornecedor) fornecedores.push(fornecedor)
 		}
 		if (!fornecedores.length) return res.status(404).json({ message: `Fornecedor(es) ${req.params.id} não encontrado(s).` })

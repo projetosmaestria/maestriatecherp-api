@@ -37,6 +37,11 @@ const { agora } = fila._interno;
 const hoje = () => agora().slice(0, 10);
 const somarDias = (iso, dias) => new Date(Date.parse(`${iso}T12:00:00Z`) + dias * 86400000).toISOString().slice(0, 10);
 
+/** FINALIZAR_ATENDIMENTO só existe depois do script_xkeychat_finalizar_atendimento.sql. */
+const temColunaFinalizar = () => require('../ppcp/roteiro').temColuna(`${PRI()}.parametros_cobranca_automatica`, 'FINALIZAR_ATENDIMENTO');
+/** Regra com robô (chatbot) não finaliza: concluir o atendimento interromperia o robô. */
+const finalizaAtendimento = (r) => r.FINALIZAR_ATENDIMENTO === 'S' && !t(r.CHATBOT_HELENA_ID);
+
 /** Descrição da regra como o desktop grava em cobranca_conta_receber (TParametrosCobrancaAutomatica.toString). */
 const descricaoRegra = (r) => `Dias: ${n(r.QUANTIDADE_DIAS)} ${t(r.CONDICAO)} Carta de Cobrança: ${n(r.CARTA_COBRANCA_ID)}`;
 
@@ -106,6 +111,7 @@ async function regras(empresaId) {
             agrupa: r.AGRUPA_TITULOS === 'S' ? 'S' : 'N', dias_uteis: r.ENVIO_EM_DIAS === 'UTEIS' ? 'S' : 'N', retroativo: r.ENVIO_RETROATIVO === 'S' ? 'S' : 'N',
             atendente: t(r.USUARIO_HELENA_ID), atendente_nome: t(r.USUARIO_HELENA_DESCRICAO), equipe: t(r.EQUIPE_HELENA_ID), equipe_nome: t(r.EQUIPE_HELENA_DESCRICAO),
             robo: t(r.CHATBOT_HELENA_ID), robo_nome: t(r.CHATBOT_HELENA_DESCRICAO), descricao: descricaoRegra(r),
+            finalizar_atendimento: finalizaAtendimento(r) ? 'S' : 'N',
             pela_web: daWeb, motivo_desktop: daWeb ? '' : (r.formato === 'EMAIL_HTML' ? 'Regra de e-mail: continua no MaestriaTech desktop.' : 'Regra de cartório: continua no MaestriaTech desktop.'),
         };
     });
@@ -165,6 +171,8 @@ async function gravarRegra(empresaId, r, id = null) {
         API_ENVIO_WHATSAPP: 'HELENA', USUARIO_HELENA_ID: t(r.atendente), USUARIO_HELENA_DESCRICAO: t(r.atendente_nome), EQUIPE_HELENA_ID: t(r.equipe), EQUIPE_HELENA_DESCRICAO: t(r.equipe_nome),
         CHATBOT_HELENA_ID: t(r.robo), CHATBOT_HELENA_DESCRICAO: t(r.robo_nome),
     };
+    // Finalizar o atendimento: só sem robô (com robô grava N); sem a coluna na base, a regra é gravada sem ela
+    if (await temColunaFinalizar()) campos.FINALIZAR_ATENDIMENTO = r.finalizar_atendimento === 'S' && !t(r.robo) ? 'S' : 'N';
     let regraId = n(id);
     if (regraId) {
         const [existe] = await consultar(`SELECT p.ID FROM ${PRI()}.parametros_cobranca_automatica p JOIN ${PRI()}.configuracao_carta_cobranca c ON c.ID = p.CARTA_COBRANCA_ID WHERE p.ID = :id AND c.FILIAL = :e`, { id: regraId, e: n(empresaId) });
@@ -263,6 +271,7 @@ async function executarEmpresa(empresaId, { manual = false, usuarioId = null } =
             } else titulos.forEach((x) => grupos.push([x]));
             const [{ prox }] = await consultar(`SELECT IFNULL(MAX(ENVIO_ID), 0) + 1 prox FROM ${FIN()}.cobranca_conta_receber`);
             const opcoesRegra = { atendente_padrao: t(r.USUARIO_HELENA_ID), equipe: t(r.EQUIPE_HELENA_ID), robo: t(r.CHATBOT_HELENA_ID) };
+            if (finalizaAtendimento(r)) opcoesRegra.finalizar_atendimento = true;
             for (const grupo of grupos) {
                 const { item, motivo } = await itemDaCobranca({ titulos: grupo, modelo, anexarBoleto: r.ANEXAR_BOLETO === 'S', origem: 'cobranca_automatica', apoio, opcoes: opcoesRegra, regraId: r.ID });
                 const momento = agora();
@@ -316,5 +325,5 @@ async function executarTodas() {
 
 module.exports = {
     itemDaCobranca, configuracao, regras, gravarConfiguracao, gravarRegra, excluirRegra, executarEmpresa, executarTodas, assumirRegras, devolverRegras,
-    descricaoRegra, periodoDaRegra,
+    descricaoRegra, periodoDaRegra, finalizaAtendimento,
 };

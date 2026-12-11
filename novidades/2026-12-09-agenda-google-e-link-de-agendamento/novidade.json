@@ -1,0 +1,9 @@
+{
+  "titulo": "Agenda: Google Agenda e link de agendamento",
+  "descricao": "A Agenda ganhou duas novidades:\n- Link de agendamento: cada colaborador configura os dias, horários e tipos de reunião e compartilha um endereço com clientes e parceiros. Quem abre escolhe um horário livre e pede a reunião; você aceita ou recusa na Agenda ou no aplicativo, e quem pediu recebe a resposta por e-mail.\n- Google Agenda: conecte a sua conta Google para levar os seus compromissos do SAX para o Google e ver em cinza, na Agenda, os horários ocupados por lá. Reuniões online aceitas pelo link ganham o link do Google Meet. A integração é ativada em Parâmetros e Configurações > Loja de integrações.\nOnde fica: Vendas > Agenda, botão \"Link de agendamento\" e quadro \"Google Agenda\"; no aplicativo, Vendas e Faturamento > Pedidos de reunião. O link pede a permissão 578.06.",
+  "modulo": 1,
+  "data_inicio": "2026-12-09",
+  "data_fim": "2027-01-08",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-agenda/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

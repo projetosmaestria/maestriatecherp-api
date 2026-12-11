@@ -1,0 +1,9 @@
+{
+  "titulo": "Balanço de estoque no SAX Web",
+  "descricao": "O balanço (inventário de um setor) agora é feito no SAX Web, do começo ao fim. Abra o balanço escolhendo o setor e, se quiser, o grupo, o subgrupo, a marca ou uma lista de produtos: o SAX tira a foto do estoque. Conte pela tela de contagem com o leitor de código de barras ou digitando (somando ou substituindo, com lote e série), no computador ou no celular, ou importe a planilha do coletor. Faça a recontagem, resolva as divergências e confira, antes de encerrar, o que entra, o que sai e o que será zerado. O encerramento acerta o estoque considerando o que está separado em pedidos, e o balanço encerrado pode ser estornado. Os relatórios de contagem, acompanhamento, final, diferença, pedidos em aberto, lotes e produtos faltantes saem em PDF ou planilha.\nOnde fica: Compra e Estoque > Estoque > Balanços.\nPermissões: Aba Venda e Faturamento > Estoque > Balanço > 088 - Balanços, 089 - Contagem, 090 - Recontagem e os relatórios 091, 094 e 095.",
+  "modulo": 2,
+  "data_inicio": "2026-12-09",
+  "data_fim": "2027-01-08",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-balancos/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

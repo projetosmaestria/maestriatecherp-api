@@ -7,7 +7,7 @@ var fluxo = require("../../controllers/financeiro/fluxo_caixa");
 router.get('/opcoes', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-        /* #swagger.description = 'Fluxo de caixa: empresas liberadas ao usuário (nome pelo parâmetro "Nome das empresas nas listas") e a data de hoje. Exige 150.01.' */
+        /* #swagger.description = 'Fluxo de caixa: empresas liberadas ao usuário (nome pelo parâmetro &quot;Nome das empresas nas listas&quot;) e a data de hoje. Exige 150.01.' */
     fluxo.opcoes(req, res);
 });
 

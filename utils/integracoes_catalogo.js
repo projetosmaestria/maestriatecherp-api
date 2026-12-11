@@ -136,6 +136,11 @@ const INTEGRACOES = [
         { logo: 'xkey', web: 'descontinuada', aviso: 'O MaestriaTech Chat V2 foi descontinuado: as mensagens passam a ser enviadas pelo MaestriaTech Chat (WhatsApp oficial). Não há migração automática; fale com o suporte da MaestriaTech para passar a empresa para o MaestriaTech Chat.' }),
     desktop('xkeychat_v1', 'MaestriaTech Chat v1', 'mensageria', 'Primeira versão do MaestriaTech Chat.', '#1f4e79', [tab('integracao_xkeychat')], MENU + 'MaestriaTech Chat > MaestriaTech Chat',
         { logo: 'xkey', web: 'descontinuada', aviso: 'O MaestriaTech Chat v1 foi descontinuado: as mensagens passam a ser enviadas pelo MaestriaTech Chat (WhatsApp oficial). Não há migração automática; fale com o suporte da MaestriaTech para passar a empresa para o MaestriaTech Chat.' }),
+    {
+        chave: 'google_agenda', nome: 'Google Agenda', bloco: 'mensageria', logo: 'google_agenda', cor: '#1a73e8', nivel: 'empresa', web: 'refeita',
+        descricao: 'Agenda de cada colaborador ligada ao Google Agenda: os compromissos do MaestriaTech vão para o Google e os horários ocupados no Google aparecem no MaestriaTech e no link de agendamento.',
+        flag: [], tela: 'general/agenda', icone: 'fa-calendar-alt', permissoes: ['578.01'],
+    },
     desktop('mktzap', 'MKTZAP', 'mensageria', 'Atendimento e campanhas pelo WhatsApp com a MKTZAP.', '#25d366', [tab('integracao_mktzap', 'INTEGRACAO_ATIVA')], MENU + 'MKTZAP'),
     desktop('rdstation', 'RD Station', 'mensageria', 'Leads e oportunidades no RD Station.', '#00c4cc', [tab('integracao_rdstation', 'INTEGRACAO_ATIVA')], MENU + 'RDStation'),
     desktop('bonifiq', 'BonifiQ', 'mensageria', 'Programa de fidelidade e cashback BonifiQ.', '#7b2ff7', [tab('integracao_bonifiq')], MENU + 'BonifiQ'),

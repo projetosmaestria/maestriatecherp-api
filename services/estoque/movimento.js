@@ -43,6 +43,13 @@ const { ErroEstoque } = require('./erro');
  *   await gravarDiferencasInventario({ inventario, data, linhas })   diferenças do bloco K280 do inventário (linhas TIPO I,
  *                                           Contábil > Inventários; não mexem em saldo)
  *   await apagarDiferencasInventario({ inventario })   apaga as linhas TIPO I do inventário (exclusão do inventário)
+ *   await gravarCorrecaoInventario({ codigo?, inventario, produto, entSai, quantidade, data, unidade, ... })
+ *                                           lançamento manual TIPO I (Contábil > Correção inventário SPED; não mexe em saldo)
+ *   await apagarCorrecoesInventario({ codigos })   exclui lançamentos TIPO I pelo CODIGO
+ *   await gravarMovimentoCorretor({ corretor, item, produto, setor, entSai, quantidade, ... })   corretor de estoque
+ *                                           "estoque atual": linha TIPO C sem alterar o saldo do setor
+ *   await corrigirSaldoCorretor({ corretor, produto, setor, saldo })   corretor "movimentação"/"balanço": saldo do setor
+ *                                           corrigido sem gravar movimento (só log de estoque e aviso às integrações)
  *
  * mov = {
  *   tipo: 'F' | 'P' | 'PU' | 'A' | ...     (mvto_produtos.TIPO)
@@ -968,6 +975,134 @@ async function gravarDiferencasInventario({ inventario, data, hora, linhas = [] 
 	return valores.length;
 }
 
+/*
+ * Contábil > Inventário > Correção inventário SPED (CONTABIL/forms_cadastro/u_cadastroCorrecaoInventarioSped.pas do
+ * desktop, corrigido no commit 40a366ca4): lançamento manual de uma linha TIPO 'I' no inventário encerrado, com as
+ * mesmas colunas que o desktop grava (STATUS 'A'; setor, custos e MOV_SALDO ficam no padrão do banco). Como as
+ * diferenças do K280, é só informação para o SPED: não mexe no saldo dos setores nem grava o log de estoque.
+ */
+
+const COLUNAS_CORRECAO = ['ENT_SAI', 'PRODUTO', 'QUANTIDADE', 'DATA_MVTO', 'UNIDADE', 'ITEM_UNID', 'FATOR_VAL', 'FATOR_QTDE'];
+
+/**
+ * Inclui (sem codigo) ou altera (com codigo) a correção. O item é o próximo das linhas TIPO I do inventário (travadas
+ * na transação), na inclusão e quando a alteração troca o lançamento de inventário; senão o item fica. Devolve
+ * { codigo, item }.
+ */
+async function gravarCorrecaoInventario({ codigo, inventario, produto, entSai, quantidade, data, unidade, itemUnid, fatorVal, fatorQtde }, opcoes = {}) {
+	const amb = ambiente(opcoes);
+	const numeroInv = numero(inventario);
+	if (!(numeroInv > 0)) throw new ErroEstoque(422, 'Inventário não informado para a correção do inventário SPED.');
+	if (!(numero(produto) > 0)) throw new ErroEstoque(422, 'Produto não informado para a correção do inventário SPED.');
+	if (!['E', 'S'].includes(entSai)) throw new ErroEstoque(422, 'Informe se a correção é de entrada ou de saída.');
+	if (!(numero(quantidade) > 0)) throw new ErroEstoque(422, 'A quantidade da correção deve ser maior que zero.');
+	if (!/^\d{4}-\d{2}-\d{2}$/.test(String(data || ''))) throw new ErroEstoque(422, 'Data da correção não informada.');
+	const valores = {
+		ENT_SAI: entSai, PRODUTO: numero(produto), QUANTIDADE: arred(quantidade, 7), DATA_MVTO: data,
+		UNIDADE: String(unidade || '').slice(0, 6), ITEM_UNID: numero(itemUnid), FATOR_VAL: numero(fatorVal), FATOR_QTDE: numero(fatorQtde),
+	};
+	const proximoItem = async () => {
+		const [p] = await amb.q(`SELECT COALESCE(MAX(ITEM), 0) + 1 proximo FROM ${amb.PRI}.mvto_produtos
+			WHERE TIPO = 'I' AND CHAVE_MVTO = :inventario FOR UPDATE`, { inventario: numeroInv });
+		return numero(p && p.proximo) || 1;
+	};
+
+	if (numero(codigo) > 0) {
+		const [atual] = await amb.q(`SELECT CHAVE_MVTO chave, ITEM item, STATUS status FROM ${amb.PRI}.mvto_produtos
+			WHERE CODIGO = :codigo AND TIPO = 'I' FOR UPDATE`, { codigo: numero(codigo) });
+		if (!atual) throw new ErroEstoque(422, 'Este lançamento não existe mais (pode ter sido excluído por outro usuário).');
+		if (atual.status === 'K') throw new ErroEstoque(409, 'Este lançamento já foi usado no bloco K do SPED e não pode ser alterado.');
+		const item = numero(atual.chave) === numeroInv ? numero(atual.item) : await proximoItem();
+		await amb.exec(`UPDATE ${amb.PRI}.mvto_produtos SET CHAVE_MVTO = :inventario, ITEM = :item,
+			${COLUNAS_CORRECAO.map((c) => `${c} = :${c}`).join(', ')} WHERE CODIGO = :codigo AND TIPO = 'I'`,
+		{ ...valores, inventario: numeroInv, item, codigo: numero(codigo) });
+		return { codigo: numero(codigo), item };
+	}
+
+	const item = await proximoItem();
+	const novo = await amb.inserir(`INSERT INTO ${amb.PRI}.mvto_produtos (CHAVE_MVTO, ITEM, TIPO, STATUS, ${COLUNAS_CORRECAO.join(', ')})
+		VALUES (:inventario, :item, 'I', 'A', ${COLUNAS_CORRECAO.map((c) => `:${c}`).join(', ')})`, { ...valores, inventario: numeroInv, item });
+	return { codigo: numero(novo), item };
+}
+
+/** Exclui as correções (CODIGO de linhas TIPO 'I'). Devolve quantas linhas apagou. */
+async function apagarCorrecoesInventario({ codigos = [] }, opcoes = {}) {
+	const amb = ambiente(opcoes);
+	const lista = [...new Set(codigos.map(numero).filter((c) => c > 0))];
+	if (!lista.length) return 0;
+	const [r] = await amb.exec(`DELETE FROM ${amb.PRI}.mvto_produtos WHERE TIPO = 'I' AND CODIGO IN (:codigos)`, { codigos: lista });
+	return numero(r && r.affectedRows);
+}
+
+/*
+ * CORRETOR DE ESTOQUE (Compras > Estoque > Corretor de estoque, desktop u_cadastroCorretorEstoque.pas).
+ * As duas operações abaixo existem só para o corretor: ele alinha o saldo do setor e a soma dos movimentos quando
+ * os dois divergem, e por isso uma grava movimento sem mexer no saldo e a outra grava saldo sem movimento.
+ */
+
+/**
+ * Tipo "Considerar estoque atual": o saldo do setor está certo e falta movimento. Grava em mvto_produtos a linha
+ * TIPO 'C' (CHAVE_MVTO = nº do corretor) com a diferença, SEM alterar prod_setor, como o desktop
+ * (GravarMovtoProdutosCorrecao). dados = { corretor, item, produto, setor, entSai ('E' | 'S'), quantidade (na unidade
+ * da linha do setor, > 0), unidade, itemUnid, fatorQtde, fatorVal, custoMedio, ultCusto, dia, hora, casasQtde }.
+ * casasQtde: casas da quantidade gravada (na unidade base), DECIMAL_PROD_QTDE da empresa do setor como o desktop
+ * (DEC_QTDE em GravarMovtoProdutosCorrecao); sem ela, 7.
+ */
+async function gravarMovimentoCorretor(dados, opcoes = {}) {
+	const amb = ambiente(opcoes);
+	const produto = numero(dados.produto);
+	const setor = numero(dados.setor);
+	const entSai = String(dados.entSai || '').toUpperCase();
+	if (!(numero(dados.corretor) > 0)) throw new ErroEstoque(422, 'Corretor de estoque não informado para gravar o movimento.');
+	if (!['E', 'S'].includes(entSai)) throw new ErroEstoque(422, `Movimento do corretor com entrada/saída inválida (${dados.entSai}).`);
+	if (!(produto > 0) || !(setor > 0)) throw new ErroEstoque(422, 'Informe o produto e o setor do movimento do corretor.');
+	if (!(numero(dados.quantidade) > 0)) throw new ErroEstoque(422, `Quantidade inválida no movimento do corretor (produto ${produto}).`);
+	await exigirLog(amb);
+	const linha = await travarLinha(amb, produto, setor);
+	const fatorQtde = numero(dados.fatorQtde) || 1;
+	const mov = {
+		chave: dados.corretor, item: dados.item, tipo: 'C', produto, setor, quantidade: arred(dados.quantidade), unidade: dados.unidade,
+		itemUnid: dados.itemUnid, fatorVal: dados.fatorVal, custoMedio: dados.custoMedio, ultCusto: dados.ultCusto, dia: dados.dia, hora: dados.hora,
+		casasQtde: dados.casasQtde,
+	};
+	const codigo = await gravarMvto(amb, mov, entSai, fatorQtde);
+	await registrarLog(amb, opcoes, {
+		operacao: 'GRAVAR', documento: { tipo: 'CORRETOR', chave: dados.corretor, item: dados.item }, mvto: codigo, tipo: 'C', entSai,
+		produto, setor, quantidade: mov.quantidade, fator: fatorQtde, qtdSetor: 0, antes: linha.estoque, depois: linha.estoque,
+		observacao: 'corretor de estoque: movimento gravado sem alterar o saldo do setor',
+	});
+	return { codigo, saldo: linha.estoque };
+}
+
+/**
+ * Tipos "Considerar movimentação" e "Balanço": o saldo do setor passa a ser o informado (na unidade da linha do
+ * setor), SEM gravar movimento, como o desktop (UPDATE prod_setor no ConsiderarMOVIMENTACAO/ConsiderarBALANCO).
+ * Fica no log de estoque (OPERACAO 'DEFINIR_SALDO'; o movimento acima usa 'GRAVAR': a coluna é ENUM e não
+ * recebe valores novos sem alterar o banco de todos os clientes) e avisa as integrações. Não mexe nos lotes/séries do setor (como o desktop).
+ * dados = { corretor, produto, setor, saldo, observacao }.
+ */
+async function corrigirSaldoCorretor(dados, opcoes = {}) {
+	const amb = ambiente(opcoes);
+	const produto = numero(dados.produto);
+	const setor = numero(dados.setor);
+	if (!(numero(dados.corretor) > 0)) throw new ErroEstoque(422, 'Corretor de estoque não informado para corrigir o saldo.');
+	if (!(produto > 0) || !(setor > 0)) throw new ErroEstoque(422, 'Informe o produto e o setor do saldo a corrigir.');
+	await exigirLog(amb);
+	const linha = await travarLinha(amb, produto, setor);
+	const saldo = arred(dados.saldo);
+	const diferenca = arred(saldo - linha.estoque);
+	if (diferenca === 0) return { diferenca: 0, saldoAntes: linha.estoque, saldoDepois: linha.estoque };
+	const antes = linha.estoque;
+	await aplicarNoSetor(amb, linha, diferenca);
+	agendarAviso(amb, produto, setor, linha.codigo);
+	await registrarLog(amb, opcoes, {
+		operacao: 'DEFINIR_SALDO', documento: { tipo: 'CORRETOR', chave: dados.corretor }, mvto: null, tipo: 'C', entSai: diferenca > 0 ? 'E' : 'S',
+		produto, setor, quantidade: Math.abs(diferenca), fator: 1, qtdSetor: diferenca, antes, depois: linha.estoque,
+		observacao: dados.observacao || 'corretor de estoque: saldo do setor corrigido sem movimento',
+	});
+	return { diferenca, saldoAntes: antes, saldoDepois: linha.estoque };
+}
+
 /** Resposta padrão do erro da rotina (422/409) para os controllers; devolve true quando tratou. */
 function responderErro(res, erro) {
 	if (!(erro instanceof ErroEstoque)) return false;
@@ -978,6 +1113,118 @@ function responderErro(res, erro) {
 module.exports = {
 	movimentar, movimentarVarios, estornar, estornarVarios, definirSaldo, converterUnidade, criarLinhasSetores,
 	gravarSeparacaoFaturamento, zerarExpedicaoFaturamento, expedirSeparadoFaturamentos, devolverExpedidoItemFaturamento, expedirItemFaturamento, estornarExpedicaoItem, alterarCustoItemFaturamento, alterarDataFaturamento, atualizarFiscalItemFaturamento,
-	gravarDiferencasInventario, apagarDiferencasInventario,
+	gravarDiferencasInventario, apagarDiferencasInventario, gravarCorrecaoInventario, apagarCorrecoesInventario, gravarMovimentoCorretor, corrigirSaldoCorretor,
 	reservarLotesMovint, apagarLotesMovint, apagarReservaLotesOrca, reservarLotesOrca, lotesPedidoCompra, separarLotesCompra, concluirLotesMontagem, estornarLotesMontagem, apagarLotesMontagem, travarLinhas, saldoParaSaida, gravarLotesEmpenho, quantidadeNoSetor, quantidadeLoteNoSetor, quantidadeDoEstorno, diferencaSetorPpcpLegado, ErroEstoque, responderErro, ESTORNO_FATURAMENTO,
 };
+
+/* ------------------------------------------------------------------ corretor de lotes/séries */
+
+/*
+ * Compras > Estoque > Corretor de lotes/séries (desktop _Shared/forms_cadastro/u_cadastroCorretorLotesSeries.pas;
+ * decisões de 10/12/2026). Chamadas só por controllers/compra/corretor_lotes.js:
+ *   corrigirSaldosLotes({ produto, linhas: [{ setor, loteSerie, saldo }] })   define o saldo do lote no setor (o saldo
+ *       apurado pelos movimentos de lote em services/estoque/corretor_lotes.js); não mexe no saldo do produto nem grava
+ *       movimento. Linha ausente de lote_serie_setor é criada com a unidade do setor.
+ *   vincularLotesMovimento({ codigoMvto, lotes: [{ loteSerie, quantidade }] })   liga lotes já cadastrados a um movimento
+ *       E/S gravado sem lote (mvto_lotes_series com o TIPO, o setor e o sentido do movimento) e aplica no saldo do lote
+ *       no setor (decisão 8a), com as validações da rotina (lote do produto, soma = quantidade do movimento na unidade do
+ *       documento, série = 1, série com saldo recusada na entrada, saldo do lote na saída).
+ * O log de estoque registra cada correção como DEFINIR_SALDO com DOC_TIPO CORRETOR_LOTES e sem MVTO_CODIGO: o estorno de
+ * um movimento continua seguindo o log da gravação original ou, sem ele, as linhas de mvto_lotes_series.
+ */
+const TIPOS_MVTO_COM_LOTE = ['A', 'B', 'E', 'F', 'P', 'PU', 'PP', 'PSD', 'PST', 'R', 'C', 'Q', 'T', 'J'];
+
+async function corrigirSaldosLotes({ produto, linhas = [] }, opcoes = {}) {
+	const amb = ambiente(opcoes);
+	await exigirLog(amb);
+	produto = numero(produto);
+	if (!(produto > 0)) throw new ErroEstoque(422, 'Informe o produto dos lotes/séries a corrigir.');
+	const lista = (linhas || []).map((l) => ({ setor: numero(l.setor), loteSerie: numero(l.loteSerie ?? l.lote_serie), saldo: arred(l.saldo) }))
+		.sort((a, b) => a.setor - b.setor || a.loteSerie - b.loteSerie);
+	if (!lista.length) throw new ErroEstoque(422, 'Nenhum lote/série para corrigir.');
+	const ids = [...new Set(lista.map((l) => l.loteSerie))];
+	const doProduto = new Set((await amb.q(`SELECT CODIGO FROM ${amb.PUB}.lotes_series WHERE CODIGO IN (:ids) AND PRODUTO = :produto`, { ids, produto }))
+		.map((l) => numero(l.CODIGO)));
+	const problemas = [];
+	for (const l of lista) {
+		if (!(l.setor > 0)) problemas.push(`Lote/série ${l.loteSerie}: informe o setor.`);
+		else if (!doProduto.has(l.loteSerie)) problemas.push(`O lote/série ${l.loteSerie} não é do produto ${produto}.`);
+	}
+	if (problemas.length) throw new ErroEstoque(422, problemas.join(' '), problemas.map((motivo) => ({ produto, motivo })));
+
+	const corrigidos = [];
+	const porSetor = new Map();
+	for (const l of lista) {
+		const [ls] = await amb.q(`SELECT CODIGO, ESTOQUE FROM ${amb.PRI}.lote_serie_setor WHERE SETOR = :setor AND LOTE_SERIE = :lote FOR UPDATE`, { setor: l.setor, lote: l.loteSerie });
+		const antes = ls ? arred(ls.ESTOQUE) : 0;
+		if (igual(antes, l.saldo)) continue;
+		if (ls) {
+			await amb.exec(`UPDATE ${amb.PRI}.lote_serie_setor SET ESTOQUE = :saldo WHERE CODIGO = :codigo`, { saldo: l.saldo, codigo: ls.CODIGO });
+		} else {
+			const [ps] = await amb.q(`SELECT ID_UNID_PROD FROM ${amb.PRI}.prod_setor WHERE PRODUTO = :produto AND SETOR = :setor LIMIT 1`, { produto, setor: l.setor });
+			await amb.exec(`INSERT INTO ${amb.PRI}.lote_serie_setor (SETOR, PRODUTO, LOTE_SERIE, ID_UNID_PROD, ESTOQUE)
+				VALUES (:setor, :produto, :lote, :unid, :saldo)`, { setor: l.setor, produto, lote: l.loteSerie, unid: numero(ps && ps.ID_UNID_PROD), saldo: l.saldo });
+		}
+		const item = { setor: l.setor, lote_serie: l.loteSerie, antes, depois: l.saldo };
+		corrigidos.push(item);
+		if (!porSetor.has(l.setor)) porSetor.set(l.setor, []);
+		porSetor.get(l.setor).push(item);
+	}
+	for (const [setor, itens] of porSetor) {
+		const [ps] = await amb.q(`SELECT ESTOQUE FROM ${amb.PRI}.prod_setor WHERE PRODUTO = :produto AND SETOR = :setor LIMIT 1`, { produto, setor });
+		const saldo = numero(ps && ps.ESTOQUE);
+		await registrarLog(amb, opcoes, {
+			operacao: 'DEFINIR_SALDO', documento: { tipo: 'CORRETOR_LOTES', chave: produto }, tipo: '', entSai: '', produto, setor,
+			quantidade: 0, qtdSetor: 0, antes: saldo, depois: saldo,
+			lotes: itens.map((x) => ({ lote_serie: x.lote_serie, quantidade: arred(x.depois - x.antes), quantidade_setor: arred(x.depois - x.antes), antes: x.antes, depois: x.depois })),
+			observacao: opcoes.observacao || 'corretor de lotes/séries: saldo do lote no setor pelos movimentos de lote',
+		});
+	}
+	return corrigidos;
+}
+
+async function vincularLotesMovimento({ codigoMvto, lotes = [] }, opcoes = {}) {
+	const amb = ambiente(opcoes);
+	await exigirLog(amb);
+	const codigo = numero(codigoMvto);
+	const [m] = await amb.q(`SELECT CODIGO, CHAVE_MVTO, ITEM, TIPO, ENT_SAI, PRODUTO, SETOR, QUANTIDADE, FATOR_QTDE
+		FROM ${amb.PRI}.mvto_produtos WHERE CODIGO = :codigo FOR UPDATE`, { codigo });
+	if (!m) throw new ErroEstoque(404, `O movimento ${codigo} não existe mais.`);
+	const produto = numero(m.PRODUTO);
+	const setor = numero(m.SETOR);
+	const entSai = String(m.ENT_SAI || '').toUpperCase();
+	const rotulo = `O movimento ${codigo}`;
+	if (!['E', 'S'].includes(entSai)) throw new ErroEstoque(422, `${rotulo} não movimenta saldo (nem entrada nem saída): não leva lote/série.`);
+	if (!TIPOS_MVTO_COM_LOTE.includes(String(m.TIPO || '').toUpperCase())) throw new ErroEstoque(422, `${rotulo} é de um tipo que não registra lote/série.`);
+	if (!(setor > 0)) throw new ErroEstoque(422, `${rotulo} não tem setor: não é possível ligar lote/série.`);
+	const [ja] = await amb.q(`SELECT COUNT(*) qtd FROM ${amb.PRI}.mvto_lotes_series WHERE CHAVE_MVTO = :chave AND ITEM = :item AND TIPO = :tipo AND ${FILTRO_PONTA}`,
+		{ chave: m.CHAVE_MVTO, item: m.ITEM, tipo: m.TIPO, setor, entSai });
+	if (numero(ja && ja.qtd) > 0) throw new ErroEstoque(409, `${rotulo} já tem lote/série ligado: atualize a lista.`);
+	const [gravado] = await amb.q(`SELECT ID FROM ${amb.XLOG}.log_estoque WHERE MVTO_CODIGO = :codigo AND OPERACAO IN ('GRAVAR', 'DEFINIR_SALDO') LIMIT 1`, { codigo });
+	if (gravado) throw new ErroEstoque(422, `${rotulo} foi gravado pelo MaestriaTech sem lote/série: estorne o documento e grave de novo informando os lotes.`);
+	if (!(lotes || []).length || lotes.some((l) => !numero(l.loteSerie ?? l.lote_serie))) {
+		throw new ErroEstoque(422, 'Escolha lotes/séries já cadastrados do produto para ligar ao movimento.');
+	}
+
+	const fatorQtde = numero(m.FATOR_QTDE) || 1;
+	const quantidade = arred(Math.abs(numero(m.QUANTIDADE)) / fatorQtde);
+	const linha = await travarLinha(amb, produto, setor);
+	const [ps] = await amb.q(`SELECT ID_UNID_PROD FROM ${amb.PRI}.prod_setor WHERE CODIGO = :codigo`, { codigo: linha.codigo });
+	const qSetor = quantidadeNoSetor({ quantidade, fatorMovimento: fatorQtde, entSai, linha: linha.calc });
+	const mov = { lotes: lotes.map((l) => ({ loteSerie: numero(l.loteSerie ?? l.lote_serie), quantidade: numero(l.quantidade) })), quantidade, documento: { tipo: 'CORRETOR_LOTES', chave: codigo } };
+	const preparo = await lotesServico.preparar(amb, { mov, entSai, produto, setor, quantidadeSetor: qSetor, opcoes: { ...opcoes, fluxo: 'o corretor de lotes/séries' } });
+	if (!preparo) throw new ErroEstoque(422, `O produto ${produto} não controla lote/série (Cadastro de produtos > Estoque > Controla lote/série).`);
+	const resumo = await aplicarLotes(amb, {
+		produto, setor, linha, lotes: preparo.lotes, fatorMovimento: fatorQtde, sinal: entSai === 'E' ? 1 : -1,
+		chave: m.CHAVE_MVTO, item: m.ITEM, tipo: m.TIPO, entSai, gravarMovimento: true, idUnidade: numero(ps && ps.ID_UNID_PROD),
+	});
+	await registrarLog(amb, opcoes, {
+		operacao: 'DEFINIR_SALDO', documento: { tipo: 'CORRETOR_LOTES', chave: codigo, item: numero(m.ITEM) }, tipo: m.TIPO, entSai, produto, setor,
+		quantidade, fator: fatorQtde, qtdSetor: 0, antes: linha.estoque, depois: linha.estoque, lotes: resumo,
+		observacao: opcoes.observacao || `corretor de lotes/séries: lote/série ligado ao movimento ${codigo}`,
+	});
+	return { movimento: codigo, produto, setor, ent_sai: entSai, tipo: m.TIPO, quantidade, lotes: resumo, avisos: preparo.avisos };
+}
+
+module.exports.corrigirSaldosLotes = corrigirSaldosLotes;
+module.exports.vincularLotesMovimento = vincularLotesMovimento;

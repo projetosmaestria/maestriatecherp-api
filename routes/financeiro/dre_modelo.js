@@ -13,7 +13,7 @@ router.get('/', verificarjwt, (req, res) => {
 
     /* #swagger.parameters['offset'] = { in: 'query', type: 'integer', description: 'Quantos registros pular (paginação). Padrão: 0.', example: 0 } */
     /* #swagger.parameters['limit'] = { in: 'query', type: 'integer', description: 'Quantidade máxima de registros retornados. Padrão: 100. Use -1 para trazer todos.', example: 100 } */
-    /* #swagger.parameters['ordem'] = { in: 'query', type: 'string', description: 'Ordenação em JSON: codigo, nome, descricao, data_cadastro, ativo ou uma coluna escolhida. Padrão: nome.', example: '[{"campo":"nome","ordem":"asc"}]' } */
+    /* #swagger.parameters['ordem'] = { in: 'query', type: 'string', description: 'Ordenação em JSON: codigo, nome, descricao, data_cadastro, ativo ou uma coluna escolhida. Padrão: nome.', example: '[{&quot;campo&quot;:&quot;nome&quot;,&quot;ordem&quot;:&quot;asc&quot;}]' } */
     /* #swagger.parameters['data_inicial'] = { in: 'query', type: 'string', format: 'date', description: 'Data inicial de cadastro (AAAA-MM-DD).', example: '2026-01-01' } */
     /* #swagger.parameters['data_final'] = { in: 'query', type: 'string', format: 'date', description: 'Data final de cadastro (AAAA-MM-DD).', example: '2026-12-31' } */
     /* #swagger.parameters['ativo'] = { in: 'query', type: 'string', description: 'Filtra por situação de ativo. Valores: S ou N.', example: 'S' } */
@@ -63,7 +63,7 @@ router.get('/:id/apurar', verificarjwt, (req, res) => {
     /* #swagger.parameters['ate'] = { in: 'query', type: 'string', description: 'Mês final (AAAA-MM); até 24 meses.', example: '2025-06' } */
     /* #swagger.parameters['regime'] = { in: 'query', type: 'string', description: 'competencia, pagamento (valor pago) ou vencimento. Padrão: o da empresa.', example: 'competencia' } */
     /* #swagger.parameters['situacao'] = { in: 'query', type: 'string', description: 'todos, pagos ou abertos (no regime de pagamento, sempre pagos).', example: 'todos' } */
-    /* #swagger.parameters['filial'] = { in: 'query', type: 'string', description: 'Empresas separadas por vírgula (todas precisam estar liberadas); sem elas, as liberadas. Os valores digitados ficam na empresa quando só uma é escolhida; com várias ou nenhuma, em "todas as empresas".', example: '1,3' } */
+    /* #swagger.parameters['filial'] = { in: 'query', type: 'string', description: 'Empresas separadas por vírgula (todas precisam estar liberadas); sem elas, as liberadas. Os valores digitados ficam na empresa quando só uma é escolhida; com várias ou nenhuma, em &quot;todas as empresas&quot;.', example: '1,3' } */
     /* #swagger.parameters['projeto'] = { in: 'query', type: 'string', description: 'Projetos separados por vírgula.', example: '3,8' } */
     /* #swagger.parameters['centro_custo'] = { in: 'query', type: 'string', description: 'Centros de custo separados por vírgula.', example: '1,2' } */
     /* #swagger.parameters['transacoes'] = { in: 'query', type: 'string', description: 'Transações do CMV (filial:código, separadas por vírgula). Padrão: as de venda/saída ativas.', example: '1:2,1:6' } */

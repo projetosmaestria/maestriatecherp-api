@@ -76,7 +76,7 @@ router.post('/empresas/:filial/testar', verificarjwt, (req, res) => {
 });
 router.post('/empresas/:filial/buscar', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Fiscal - Documentos fiscais recebidos']
-	   #swagger.description = '"Buscar agora" na SEFAZ { tipo: NFE|CTE|vazio = os dois }, só fora da espera de 1 h e do bloqueio 656. Exige 1043.02.' */
+	   #swagger.description = '&quot;Buscar agora&quot; na SEFAZ { tipo: NFE|CTE|vazio = os dois }, só fora da espera de 1 h e do bloqueio 656. Exige 1043.02.' */
 	dfe.buscar(req, res);
 });
 router.get('/empresas/:filial/log', verificarjwt, (req, res) => {

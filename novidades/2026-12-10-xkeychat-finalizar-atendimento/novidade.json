@@ -1,0 +1,13 @@
+{
+  "titulo": "XKEYchat: finalizar o atendimento depois da cobrança automática",
+  "descricao": "As mensagens da cobrança automática pelo XKEYchat não precisam mais deixar atendimentos abertos.\n\nEm cada regra da cobrança automática agora existe a opção \"Finalizar o atendimento no XKEYchat após o envio\". Ligada, o atendimento aberto pela cobrança é concluído logo depois da última mensagem do título (carta e boleto), sem pesquisa de satisfação. Se o cliente responder depois, a mensagem dele chega normalmente no XKEYchat.\n\nO atendimento não é concluído quando já estava aberto antes do envio ou quando o cliente já escreveu nele. A opção não vale para regras com robô (chatbot).\n\nOnde fica: Parâmetros e Configurações > Integrações > XKEYchat > Cobrança automática > regra. No SAX desktop: Parâmetros do sistema > Financeiro > Cobrança Automática. O resultado de cada envio aparece na coluna \"Atendimento\" em Integrações > Envios do XKEYchat.",
+  "modulo": 11,
+  "data_inicio": "2026-12-10",
+  "data_fim": "2027-01-09",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-integracao-xkeychat/",
+  "imagens": [
+    "1.png",
+    "2.png",
+    "3.png"
+  ]
+}

@@ -42,7 +42,7 @@ router.get('/relatorio', verificarjwt, (req, res) => {
 
 router.post('/cancelar', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro - Cheques emitidos']
-	   #swagger.description = 'Cancela os cheques { codigos: "1,2" } (tudo ou nada): exclui o lançamento de conta dos que têm valor. Exige 117.07.' */
+	   #swagger.description = 'Cancela os cheques { codigos: &quot;1,2&quot; } (tudo ou nada): exclui o lançamento de conta dos que têm valor. Exige 117.07.' */
 	cheque.cancelar(req, res);
 });
 

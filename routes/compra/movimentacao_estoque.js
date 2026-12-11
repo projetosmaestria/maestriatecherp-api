@@ -28,7 +28,7 @@ router.get('/movimentos', verificarjwt, (req, res) => {
 /* GET catálogo do filtro avançado (campos, operadores, opções e filtros prontos) de cada grid */
 router.get('/filtros/:visao', verificarjwt, (req, res) => {
 	// #swagger.tags = ['Movimentação de estoque']
-	// #swagger.description = 'visao = produtos (posição por produto: cadastro do produto + campos calculados) ou movimentos (movimento + produto). Campos de custo vêm com "bloqueado" sem a permissão 009.11.'
+	// #swagger.description = 'visao = produtos (posição por produto: cadastro do produto + campos calculados) ou movimentos (movimento + produto). Campos de custo vêm com &quot;bloqueado&quot; sem a permissão 009.11.'
 	filtros.catalogo(req, res);
 });
 

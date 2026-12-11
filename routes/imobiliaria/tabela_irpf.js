@@ -15,7 +15,7 @@ router.get('/', verificarjwt, (req, res) => {
     /* #swagger.parameters['somente_total'] = { in: 'query', type: 'string', description: '1 para devolver só a contagem.', example: '1' } */
     /* #swagger.parameters['colunas'] = { in: 'query', type: 'string', description: 'Colunas extras da grid (devolvidas como col_<chave>).', example: 'data_alteracao' } */
     /* #swagger.parameters['com_faixas'] = { in: 'query', type: 'string', description: '1 para devolver as faixas de cada tabela.', example: '1' } */
-    /* #swagger.parameters['ordem'] = { in: 'query', type: 'string', description: 'Ordenação em JSON: [{"campo":"vigencia_inicial","ordem":"desc"}].' } */
+    /* #swagger.parameters['ordem'] = { in: 'query', type: 'string', description: 'Ordenação em JSON: [{&quot;campo&quot;:&quot;vigencia_inicial&quot;,&quot;ordem&quot;:&quot;desc&quot;}].' } */
     /* #swagger.parameters['offset'] = { in: 'query', type: 'integer', example: 0 } */
     /* #swagger.parameters['limit'] = { in: 'query', type: 'integer', description: 'Padrão 100; -1 para todos.', example: 100 } */
     tabela_irpf.index(req, res);

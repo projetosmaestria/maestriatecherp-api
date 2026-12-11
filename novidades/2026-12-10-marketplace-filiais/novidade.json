@@ -1,0 +1,9 @@
+{
+  "titulo": "Conciliação marketplace com notas de outra filial",
+  "descricao": "Quando a conta do Mercado Livre é de uma empresa, mas as notas das vendas saem por outra filial, a conciliação agora encontra o pedido e o título da filial.\nOnde fica: Financeiro > Conciliação marketplace > Contas > Editar a conta > \"Empresas que faturam por esta conta\". Marque as filiais que emitem as notas dessa conta.\nO título da filial é baixado na conta do Mercado Pago da conta, e as tarifas da venda ficam na empresa do pedido. O botão \"Vincular a títulos\" também passa a mostrar os títulos dessas filiais, com a empresa no cartão.",
+  "modulo": 3,
+  "data_inicio": "2026-12-10",
+  "data_fim": "2027-01-09",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-conciliacao-marketplace/",
+  "imagens": ["1.png", "2.png"]
+}

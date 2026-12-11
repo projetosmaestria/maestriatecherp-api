@@ -42,6 +42,32 @@ router.get('/preparar', verificarjwt, (req, res) => {
     inventario.preparar(req, res);
 });
 
+/* GET balanços encerrados da empresa (antes de /:id) */
+router.get('/balancos', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Contábil'] */
+    /* #swagger.description = `Balanços encerrados (principal.balancos, SITUACAO E) dos setores da empresa, os 200 mais recentes, com o setor, a data de encerramento, o grupo, o subgrupo, a marca e quantos produtos foram contados, para gerar o inventário a partir deles. Exige 088.01 (Balanços > Consultar) e a empresa liberada ao usuário.<br><br>
+        <b>Exemplo</b>: <code>GET /contabil_inventario/balancos?filial=1</code>` */
+    /* #swagger.parameters['filial'] = { in: 'query', type: 'integer', description: 'Empresa (liberada ao usuário).', example: 1 } */
+    inventario.listarBalancos(req, res);
+});
+
+/* GET preparação do inventário a partir de balanços (antes de /:id) */
+router.get('/balancos/preparar', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Contábil'] */
+    /* #swagger.description = `Confere os balanços escolhidos (encerrados, da mesma empresa, um por setor; 422 com a lista dos problemas) e devolve a empresa, os balanços, a data final sugerida e a máxima (o encerramento mais antigo, ou hoje), se a data informada é retroativa, o inventário anterior, a data inicial e os bloqueios da geração.` */
+    /* #swagger.parameters['balancos'] = { in: 'query', type: 'string', description: 'Códigos dos balanços separados por vírgula.', example: '12,13' } */
+    /* #swagger.parameters['data_final'] = { in: 'query', type: 'string', description: 'Data final pretendida (AAAA-MM-DD).' } */
+    inventario.prepararBalancos(req, res);
+});
+
+/* POST inventário a partir de balanços */
+router.post('/balancos', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Contábil'] */
+    /* #swagger.description = `Gera o inventário a partir de balanços encerrados (096.02 + 088.01), numa transação: quantidade que valeu no encerramento de cada balanço (recontagem quando há), na unidade base, somada por produto; com data final anterior ao encerramento, desfaz as notas fiscais do setor do balanço no período (retroativo); entram só os produtos com quantidade diferente de zero; custo do balanço, custo médio fiscal ou último custo fiscal, × multiplicador. 422 com a lista dos problemas, 409 com os bloqueios da geração (inventário aberto ou com erro, data final igual ou anterior à do último).<br><br>
+        <b>Corpo</b>: <code>{ "balancos": [12, 13], "data_final": "2026-11-30", "data_cadastro": "2026-12-10", "data_inicial": "2025-12-01", "tipo_custo": "B", "multiplicador": 1 }</code> (data_inicial só sem inventário anterior; tipo_custo B, M ou U)` */
+    inventario.criarDeBalancos(req, res);
+});
+
 /* GET resumo (prévia da listagem) */
 router.get('/:id/resumo', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Contábil'] */

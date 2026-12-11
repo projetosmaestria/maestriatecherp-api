@@ -27,7 +27,10 @@ const xkeychat = require('./xkeychat');
  *   - repetição: rede, tempo esgotado e 5xx → de novo em 10, 20, 40 e 80 minutos; depois FALHA. 429 (do XKEYchat ou
  *     do limitador) → volta para a fila depois da espera, sem contar tentativa. Outros 4xx e FAILED → FALHA na hora;
  *   - FALHA vira pendência de integração (pendencias_integracao, API XKEYCHAT, VALOR = "E<id do envio>"), apagada
- *     quando o envio dá certo depois.
+ *     quando o envio dá certo depois;
+ *   - finalizar atendimento (opcoes.finalizar_atendimento, regra da cobrança automática sem robô): depois da última
+ *     mensagem do item (texto + boleto saem em dois envios), conclui no XKEYchat o atendimento aberto pelo envio; o
+ *     resultado fica em FINALIZACAO. Sem o atendimento na resposta, tenta de novo quando o webhook trouxer a situação.
  */
 
 const P = () => bancoEmpresa.prefixo();
@@ -286,6 +289,73 @@ const ocultarLinks = (valor) => String(valor || '').replace(/https?:\/\/[^\s]+/g
 
 const opcoesDo = (envio) => { try { return JSON.parse(envio.OPCOES || '{}') || {}; } catch (e) { return {}; } };
 
+// ------------------------------------------------------------------------------------ finalizar atendimento
+
+const FINALIZANDO = 'Finalizando...';
+const temColunaFinalizacao = () => require('../ppcp/roteiro').temColuna(T.envio(), 'FINALIZACAO');
+/** Partes do mesmo item (texto + arquivo viram dois envios do mesmo lote, documento e telefone). */
+const PARTES = 'LOTE = :lote AND REGISTRO_TABELA = :tab AND REGISTRO_ID = :reg AND TELEFONE = :tel';
+const partes = (envio) => ({ lote: envio.LOTE, tab: envio.REGISTRO_TABELA, reg: envio.REGISTRO_ID, tel: envio.TELEFONE });
+const gravarFinalizacao = (id, valor) => executar(`UPDATE ${T.envio()} SET FINALIZACAO = :f WHERE ID = :id`, { id, f: valor === null ? null : texto(valor).slice(0, 255) });
+
+/**
+ * Conclui o atendimento aberto pelo envio quando a regra pede (opcoes.finalizar_atendimento). Nunca lança erro: o envio
+ * já foi feito; o resultado fica em FINALIZACAO ("Finalizado" / "Não finalizado: motivo"). sessaoId: o que a resposta
+ * ou o webhook trouxe. Devolve o texto gravado (ou null quando não se aplica / fica para depois).
+ */
+async function finalizarSePreciso(envio, opcoes, { sessaoId = null, conf = null } = {}) {
+    if (!opcoes.finalizar_atendimento || texto(opcoes.robo) || !envio.LOTE) return null;
+    if (!(await temColunaFinalizacao())) return null;
+    try {
+        // Só depois da última parte do item: a anterior fica registrada e a última conclui
+        const [depois] = await consultar(`SELECT COUNT(*) q FROM ${T.envio()} WHERE ${PARTES} AND ID > :id AND SITUACAO IN ('PENDENTE', 'ENVIANDO')`, { ...partes(envio), id: envio.ID });
+        if (n(depois && depois.q)) {
+            await gravarFinalizacao(envio.ID, 'Fica para a última mensagem do envio.');
+            return null;
+        }
+        // Uma tentativa por vez (a fila e o webhook podem chegar juntos)
+        const [r] = await executar(`UPDATE ${T.envio()} SET FINALIZACAO = :f WHERE ID = :id AND (FINALIZACAO IS NULL OR FINALIZACAO = 'Fica para a última mensagem do envio.')`, { id: envio.ID, f: FINALIZANDO });
+        if (!r || r.affectedRows !== 1) return null;
+        conf = conf || await xkeychat.confAtiva(envio.EMPRESA_ID);
+        let sessao = texto(sessaoId) || texto(envio.SESSAO_ID);
+        if (!sessao && envio.MENSAGEM_ID) sessao = texto((await xkeychat.dadosDaMensagem(conf, envio.MENSAGEM_ID)).sessaoId);
+        if (!sessao) {
+            // O XKEYchat ainda não ligou a mensagem a um atendimento: o webhook da situação tenta de novo
+            await gravarFinalizacao(envio.ID, null);
+            return null;
+        }
+        if (sessao !== texto(envio.SESSAO_ID)) await executar(`UPDATE ${T.envio()} SET SESSAO_ID = :s WHERE ID = :id`, { id: envio.ID, s: sessao });
+        // Data da primeira mensagem do item, pelo relógio do XKEYchat
+        const [primeira] = await consultar(`SELECT MENSAGEM_ID m FROM ${T.envio()} WHERE ${PARTES} AND MENSAGEM_ID IS NOT NULL ORDER BY ID LIMIT 1`, partes(envio));
+        const primeiraMensagemEm = primeira && texto(primeira.m) ? (await xkeychat.dadosDaMensagem(conf, primeira.m)).criadaEm : null;
+        const res = await xkeychat.finalizarAtendimento(conf, sessao, { primeiraMensagemEm });
+        const valor = res.finalizado ? 'Finalizado' : `Não finalizado: ${res.motivo}.`;
+        await gravarFinalizacao(envio.ID, valor);
+        return valor;
+    } catch (erro) {
+        // 429/indisponível: volta a "não tentado" para o webhook tentar de novo; demais erros ficam registrados
+        const temporario = erro.status === 429 || erro.desligado || !erro.status || erro.status >= 500;
+        const valor = temporario ? null : `Não finalizado: ${texto(erro.message) || 'erro desconhecido'}`;
+        await gravarFinalizacao(envio.ID, valor).catch(() => {});
+        if (!temporario) console.error(`[xkeychat] envio ${envio.ID}: atendimento não finalizado:`, erro.message);
+        return valor;
+    }
+}
+
+/** Pelo webhook ou "Atualizar situação": tenta concluir o atendimento que ficou para depois. */
+async function finalizarPendente(envioId, sessaoId = null) {
+    try {
+        const [envio] = await consultar(`SELECT * FROM ${T.envio()} WHERE ID = :id`, { id: n(envioId) });
+        if (!envio || !['ENVIADO', 'ENTREGUE', 'LIDO'].includes(envio.SITUACAO)) return null;
+        const opcoes = opcoesDo(envio);
+        if (!opcoes.finalizar_atendimento || (envio.FINALIZACAO !== null && envio.FINALIZACAO !== undefined)) return null;
+        return await finalizarSePreciso(envio, opcoes, { sessaoId });
+    } catch (erro) {
+        console.error(`[xkeychat] envio ${envioId}: conclusão do atendimento pendente:`, erro.message);
+        return null;
+    }
+}
+
 /** Envia um envio já reivindicado (situação ENVIANDO). Devolve a situação final. */
 async function enviarUm(envio) {
     const opcoes = opcoesDo(envio);
@@ -315,6 +385,7 @@ async function enviarUm(envio) {
         }
         await apagarPendencia(envio);
         await aoEnviar(envio, opcoes);
+        await finalizarSePreciso({ ...envio, MENSAGEM_ID: r.id, SESSAO_ID: r.sessionId }, opcoes, { sessaoId: r.sessionId, conf });
         return 'ENVIADO';
     } catch (erro) {
         const msg = texto(erro.message) || 'erro desconhecido';
@@ -397,7 +468,9 @@ async function atualizarPorWebhook(empresaId, corpo) {
         const id = texto(msg.id);
         const status = texto(msg.status || c.status).toUpperCase();
         if (!id || !DO_XKEYCHAT[status]) return { ignorado: 'mensagem sem id ou situação' };
-        return await aplicarSituacao(empresaId, id, status, msg.failureReason || msg.failedReason || c.failureReason || null);
+        const r = await aplicarSituacao(empresaId, id, status, msg.failureReason || msg.failedReason || c.failureReason || null);
+        if (r && r.envio && status !== 'FAILED') await finalizarPendente(r.envio, texto(msg.sessionId || c.sessionId) || null);
+        return r;
     } catch (erro) {
         console.error('[MaestriaTech Chat] webhook de situação:', erro.message);
         return { erro: erro.message };
@@ -427,7 +500,9 @@ async function consultarSituacao(id) {
     const conf = await xkeychat.confAtiva(envio.EMPRESA_ID);
     const r = await xkeychat.situacaoMensagem(conf, envio.MENSAGEM_ID);
     if (!DO_XKEYCHAT[texto(r.status).toUpperCase()]) return { envio: envio.ID, situacao: envio.SITUACAO };
-    return aplicarSituacao(envio.EMPRESA_ID, envio.MENSAGEM_ID, texto(r.status).toUpperCase(), r.falha);
+    const res = await aplicarSituacao(envio.EMPRESA_ID, envio.MENSAGEM_ID, texto(r.status).toUpperCase(), r.falha);
+    if (texto(r.status).toUpperCase() !== 'FAILED') await finalizarPendente(envio.ID);
+    return res;
 }
 
 // --------------------------------------------------------------------------------------------- ações
@@ -454,5 +529,6 @@ async function cancelar(ids) {
 module.exports = {
     SITUACOES, NOMES_SITUACAO, ORIGENS, MOTIVO_OPT_OUT, ESPERAS_MIN, MAX_TENTATIVAS,
     enfileirar, processar, processarAgora, atualizarPorWebhook, consultarSituacao, reenviar, cancelar, clientesBloqueados, travar, liberar,
-    _interno: { nomeContato, payload, enviarUm, agora, garantirContato, atendente, aplicarSituacao, ocultarLinks },
+    finalizarPendente,
+    _interno: { nomeContato, payload, enviarUm, agora, garantirContato, atendente, aplicarSituacao, ocultarLinks, finalizarSePreciso },
 };
