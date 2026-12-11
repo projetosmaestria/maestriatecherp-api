@@ -1,0 +1,9 @@
+{
+  "titulo": "Fornecedores: contatos, R.M.A. e cópia para clientes",
+  "descricao": "Três opções do menu de contexto da consulta de fornecedores do desktop chegaram ao SAX Web:\n- Contatos: as pessoas com quem falar em cada fornecedor (setor, telefone, ramal, celular, e-mail e observações), no próprio cadastro (seção Contatos) e no menu \"Mais ações\" da listagem, com ligar, WhatsApp e e-mail. O filtro avançado e as colunas da grid ganharam o contato principal e a quantidade de contatos.\n- Movimentos de saldo/R.M.A.: os produtos enviados ao fornecedor e os que voltaram, com o saldo por produto ou cada movimento, filtro por produto e período e a nota de cada movimento. A mesma janela vale para Clientes.\n- Copiar para clientes: cadastra como cliente os fornecedores selecionados (ou os filtrados), com prévia antes de confirmar. Quem já tem cliente com o mesmo CPF/CNPJ é só ligado a ele, sem duplicar nem sobrescrever.\nOnde fica: Compra e Estoque > Fornecedores > Fornecedores (menu \"Mais ações\" de cada linha, botão \"Copiar para clientes\" e seção Contatos do cadastro).\nPermissões: Cadastros > Fornecedores (002): .06 Contatos, .11 Movimentos de saldo de produtos deste fornecedor e .19 Criar cliente cópia.",
+  "modulo": 2,
+  "data_inicio": "2026-12-09",
+  "data_fim": "2027-01-08",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-cadastro-de-fornecedores/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
