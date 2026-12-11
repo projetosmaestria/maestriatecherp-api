@@ -3,6 +3,8 @@
 //   (divergência), previsão para daqui a 3 dias e dois colaboradores;
 // - Loja, grupo Fios e cabos: aberto, contagem pela metade, com a tinta e a argamassa contadas por lote (uma em lote
 //   novo) e a previsão vencida (selo "previsão vencida" na listagem);
+// - Depósito, grupo Cimento e argamassa: contado, com uma recontagem, e encerrado (com o de Registros, base do
+//   "Criar inventário" a partir de dois balanços do mesmo setor);
 // - Depósito, grupo Registros e válvulas: aberto, contado e encerrado (movimentos de balanço no estoque; pode ser
 //   estornado enquanto for o último do setor);
 // - a colaboradora Carla (2) só consulta e conta (088.01 e 089.01), para os prints de "Acesso negado" no Encerrar.
@@ -70,7 +72,17 @@ async function gerar(ctx = { contagem: {}, avisos: [] }) {
     }
   }
 
-  // 3. Depósito, Registros e válvulas: contado e encerrado
+  // 3. Depósito, Cimento e argamassa: contado (uma recontagem) e encerrado antes do de Registros, para o "Criar
+  //    inventário" a partir de dois balanços do mesmo setor sem produto em comum (Contábil > Inventários > Novo)
+  const cimento = await produtosDoGrupo(2, 1);
+  const b4 = cimento.length ? await abrir({ setor: 2, grupo: 1, colaboradores: [2] }) : null;
+  if (b4) {
+    for (const [i, p] of cimento.entries()) await contar(b4, p.codigo, i === 1 ? Number(p.estoque) + 3 : Number(p.estoque));
+    if (cimento[0]) await contar(b4, cimento[0].codigo, Math.max(Number(cimento[0].estoque) - 2, 0), { etapa: 'recontagem' });
+    await u.api('POST', `/balanco/${b4}/encerrar`, {});
+  }
+
+  // 4. Depósito, Registros e válvulas: contado e encerrado (o último do setor, que pode ser estornado)
   const registros = await produtosDoGrupo(2, 4);
   const b3 = await abrir({ setor: 2, grupo: 4, colaboradores: [2] });
   if (b3) {

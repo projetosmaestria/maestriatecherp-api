@@ -931,7 +931,7 @@ function paraLog(r, extras = {}) {
 
 module.exports = {
 	ErroInventario, TIPOS_PADRAO, TIPOS_K280, lerNumero, lerData, somarData, indice, condicaoTexto, condicaoListagem, ordenacao, listar,
-	lerSimples, lerOuFalhar, ler, totais, resumo, itens, ordenacaoItens, condicaoBuscaItens, opcoes, preparar, validarGeracao, gerar,
+	lerSimples, lerOuFalhar, ler, totais, resumo, itens, ordenacaoItens, condicaoBuscaItens, opcoes, bloqueiosDaGeracao, preparar, validarGeracao, gerar,
 	gravarItem, removerItens, excluir, encerrar, reabrir, corrigirCustos, zerarNegativos, diferencasK280, livro, descrever, paraLog,
 	anteriorDe, numeroCompartilhado, dataBr, dinheiro,
 };

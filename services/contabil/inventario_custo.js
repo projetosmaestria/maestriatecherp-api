@@ -253,6 +253,32 @@ async function gravarCustosFiscais(filial, tipoCusto, linhas, transaction) {
 }
 
 /**
+ * Custo (CustoInventario × multiplicador) de produtos que já têm a quantidade e o custo do inventário anterior
+ * ([{ produto, qtde_ant, custo_ant }], até LOTE_PRODUTOS por vez). Grava o custo fiscal dos movimentos percorridos
+ * (mvto_custo_inventario) na transação de quem chama. Devolve { custos: Map produto → custo, movimentos }.
+ */
+async function custosDoLote({ filial, inicio, fim, cfops, tipoCusto, multiplicador, lote }, transaction) {
+	const custos = new Map();
+	if (!lote.length) return { custos, movimentos: 0 };
+	const porProduto = await movimentosDeCusto({ filial, inicio, fim, cfops, tipoCusto, produtos: lote.map((p) => p.produto) }, transaction);
+	const compras = [...porProduto.values()].flat().filter((m) => m.tipo_transacao === 'C').map((m) => Number(m.nota));
+	const { referenciadores, totais } = await despesasDasNotas(compras, transaction);
+	const despesasDe = (m) => {
+		const refs = referenciadores.get(Number(m.nota));
+		return refs ? despesasReferenciadas({ valorProduto: m.valor_produto, valorNota: m.valor_nota, referenciadores: refs, totais }) : SEM_DESPESA;
+	};
+	const custosFiscais = [];
+	for (const p of lote) {
+		const lista = porProduto.get(p.produto) || [];
+		const r = custoInventario({ tipo: tipoCusto, estoqueInicial: p.qtde_ant, custoInicial: p.custo_ant, movimentos: lista, despesasDe });
+		custos.set(p.produto, arredondar(r.custo * multiplicador, 7));
+		r.custos.forEach((c) => custosFiscais.push({ produto: p.produto, ...c }));
+	}
+	await gravarCustosFiscais(filial, tipoCusto, custosFiscais, transaction);
+	return { custos, movimentos: custosFiscais.length };
+}
+
+/**
  * Itens do inventário novo: quantidade (anterior + movimentos) e custo (CustoInventario × multiplicador) de cada produto
  * dos tipos escolhidos com quantidade diferente de zero. Grava o custo fiscal dos movimentos (mvto_custo_inventario) na
  * transação de quem chama. Devolve { itens: [{ produto, quantidade, custo }], produtos (quantos dos tipos), movimentos }.
@@ -271,27 +297,39 @@ async function calcularItens({ filial, inicio, fim, tipos, tipoCusto, multiplica
 	const itens = [];
 	let movimentos = 0;
 	for (const lote of emLotes(comQuantidade, LOTE_PRODUTOS)) {
-		const porProduto = await movimentosDeCusto({ filial, inicio, fim, cfops, tipoCusto, produtos: lote.map((p) => p.produto) }, transaction);
-		const compras = [...porProduto.values()].flat().filter((m) => m.tipo_transacao === 'C').map((m) => Number(m.nota));
-		const { referenciadores, totais } = await despesasDasNotas(compras, transaction);
-		const despesasDe = (m) => {
-			const refs = referenciadores.get(Number(m.nota));
-			return refs ? despesasReferenciadas({ valorProduto: m.valor_produto, valorNota: m.valor_nota, referenciadores: refs, totais }) : SEM_DESPESA;
-		};
-		const custosFiscais = [];
-		for (const p of lote) {
-			const lista = porProduto.get(p.produto) || [];
-			const r = custoInventario({ tipo: tipoCusto, estoqueInicial: p.qtde_ant, custoInicial: p.custo_ant, movimentos: lista, despesasDe });
-			itens.push({ produto: p.produto, quantidade: p.quantidade, custo: arredondar(r.custo * multiplicador, 7) });
-			r.custos.forEach((c) => custosFiscais.push({ produto: p.produto, ...c }));
-		}
-		movimentos += custosFiscais.length;
-		await gravarCustosFiscais(filial, tipoCusto, custosFiscais, transaction);
+		const r = await custosDoLote({ filial, inicio, fim, cfops, tipoCusto, multiplicador, lote }, transaction);
+		for (const p of lote) itens.push({ produto: p.produto, quantidade: p.quantidade, custo: r.custos.get(p.produto) });
+		movimentos += r.movimentos;
 	}
 	return { itens, produtos: produtos.length, movimentos };
 }
 
+/**
+ * Custo fiscal (CustoInventario × multiplicador) de uma lista de produtos, sem filtro de tipo: parte da quantidade e do
+ * custo digitado no inventário anterior da empresa e percorre as notas do período. Usado pelo inventário a partir de
+ * balanços (services/contabil/inventario_balanco.js). Devolve { custos: Map produto → custo, movimentos }.
+ */
+async function custosDosProdutos({ filial, inicio, fim, tipoCusto, multiplicador, anterior = 0, produtos }, transaction) {
+	const cfops = await cfopsDoInventario(transaction);
+	const custos = new Map();
+	let movimentos = 0;
+	for (const codigos of emLotes([...new Set(produtos.map(Number))].filter((p) => p > 0), LOTE_PRODUTOS)) {
+		const ant = anterior > 0
+			? await consultar(`SELECT PRODUTO produto, QUANTIDADE qtde_ant, CUSTO_DIGIT custo_ant FROM itens_inventario
+				WHERE FILIAL = :filial AND INVENTARIO = :anterior AND PRODUTO IN (:codigos)`, { filial, anterior, codigos }, transaction)
+			: [];
+		const doAnterior = new Map(ant.map((l) => [Number(l.produto), l]));
+		const lote = codigos.map((produto) => ({
+			produto, qtde_ant: n(doAnterior.get(produto)?.qtde_ant), custo_ant: n(doAnterior.get(produto)?.custo_ant),
+		}));
+		const r = await custosDoLote({ filial, inicio, fim, cfops, tipoCusto, multiplicador, lote }, transaction);
+		r.custos.forEach((v, k) => custos.set(k, v));
+		movimentos += r.movimentos;
+	}
+	return { custos, movimentos };
+}
+
 module.exports = {
 	SEM_DESPESA, despesasReferenciadas, custoAquisicao, custoInventario, cfopsDoInventario, quantidadesDoPeriodo, produtosDosTipos,
-	movimentosDeCusto, despesasDasNotas, gravarCustosFiscais, calcularItens, emLotes, filtroNotas, JUNCOES,
+	movimentosDeCusto, despesasDasNotas, gravarCustosFiscais, custosDoLote, calcularItens, custosDosProdutos, emLotes, filtroNotas, JUNCOES,
 };

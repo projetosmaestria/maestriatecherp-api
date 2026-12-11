@@ -300,6 +300,7 @@ module.exports = function (app) {
     app.use('/contabil_inventario', require('./routes/contabil/inventario'));
     app.use('/contabil_correcao_inventario', require('./routes/contabil/correcao_inventario'));
     app.use('/contabil_posicao_inventario', require('./routes/contabil/posicao_inventario'));
+    app.use('/contabil_movimento_inventario', require('./routes/contabil/movimento_inventario'));
     app.use('/dimob', require('./routes/imobiliaria/dimob'));
     app.use('/parametros_imobiliaria', require('./routes/imobiliaria/parametros_imobiliaria'));
     app.use('/dimob_arquivo', require('./routes/imobiliaria/dimob_arquivo'));
