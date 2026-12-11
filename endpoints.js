@@ -244,6 +244,8 @@ module.exports = function (app) {
     app.use('/cotacao_publica', require('./routes/compra/cotacao_publica'));
     // Portal do cliente do projeto (sem login; só o front, com x-chave-front)
     app.use('/projeto_portal_publico', require('./routes/geral/projeto_portal_publico'));
+    // Link online do orçamento/pedido para o cliente (sem login; só o front, com x-chave-front)
+    app.use('/orcamento_publico', require('./routes/vendas/orcamento_publico'));
     // Página do link de agendamento da Agenda (sem login; só o front, com x-chave-front)
     app.use('/agenda_publico', require('./routes/vendas/agenda_publico'));
     // Retorno do OAuth do Google Agenda (público: conferido pelo state assinado; controllers/vendas/agenda_google.js)

@@ -37,6 +37,11 @@ router.put('/:id/fornecedores', verificarjwt, (req, res) => acoes.gravarForneced
 router.get('/:id/conta_corrente', verificarjwt, (req, res) => acoes.contaCorrente(req, res));
 router.post('/:id/copiar_fornecedor', verificarjwt, (req, res) => acoes.copiarFornecedor(req, res));
 // Históricos (observações) do colaborador: consultar 202.01, incluir 202.02, excluir 202.03
+// Conta de e-mail do colaborador (orçamentos): 003.03 ou o próprio colaborador
+const contaEmail = require('../../controllers/vendas/colaborador_email');
+router.get('/:id/conta_email', verificarjwt, (req, res) => contaEmail.ler(req, res));
+router.put('/:id/conta_email', verificarjwt, (req, res) => contaEmail.gravar(req, res));
+router.post('/:id/conta_email/testar', verificarjwt, (req, res) => contaEmail.testar(req, res));
 router.get('/:id/historicos', verificarjwt, (req, res) => acoes.historicos(req, res));
 router.post('/:id/historicos', verificarjwt, (req, res) => acoes.incluirHistorico(req, res));
 router.delete('/:id/historicos/:historico', verificarjwt, (req, res) => acoes.excluirHistorico(req, res));
