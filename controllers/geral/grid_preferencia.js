@@ -319,6 +319,11 @@ const TELAS = {
 		const f = require('../contabil/inventario_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Contábil > Inventário > Correção inventário SPED
+	contabil_correcao_inventario: () => {
+		const f = require('../contabil/correcao_inventario_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Imobiliária > Cadastros > Ramos de atividade
 	ramos_atividade: () => {
 		const f = require('../imobiliaria/ramo_filtros');
