@@ -293,5 +293,5 @@ async function calcularItens({ filial, inicio, fim, tipos, tipoCusto, multiplica
 
 module.exports = {
 	SEM_DESPESA, despesasReferenciadas, custoAquisicao, custoInventario, cfopsDoInventario, quantidadesDoPeriodo, produtosDosTipos,
-	movimentosDeCusto, despesasDasNotas, gravarCustosFiscais, calcularItens, emLotes,
+	movimentosDeCusto, despesasDasNotas, gravarCustosFiscais, calcularItens, emLotes, filtroNotas, JUNCOES,
 };

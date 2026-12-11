@@ -23,6 +23,7 @@ function campos() {
         data_envio: { rotulo: 'Data do envio', grupo: 'Envio', tipo: 'data', sql: 'x.DATA_ENVIO' },
         tentativas: { rotulo: 'Tentativas', grupo: 'Envio', tipo: 'numero', sql: 'x.TENTATIVAS' },
         erro: { rotulo: 'Motivo da falha', grupo: 'Envio', tipo: 'texto', sql: 'x.ERRO' },
+        finalizacao: { rotulo: 'Atendimento finalizado', grupo: 'Envio', tipo: 'texto', sql: 'x.FINALIZACAO', ajuda: 'Cobrança automática com "Finalizar o atendimento": Finalizado ou Não finalizado com o motivo.' },
         texto: { rotulo: 'Texto da mensagem', grupo: 'Mensagem', tipo: 'texto', sql: 'x.TEXTO' },
         anexo: { rotulo: 'Com anexo', grupo: 'Mensagem', tipo: 'sn', sql: SQL.ANEXO },
         arquivo: { rotulo: 'Nome do anexo', grupo: 'Mensagem', tipo: 'texto', sql: 'x.ARQUIVO_NOME' },
@@ -46,6 +47,7 @@ function colunas() {
         data_envio: { rotulo: 'Enviada em', grupo: 'Envio', tipo: 'datahora', dado: 'data_envio', ordem: 'data_envio' },
         data_situacao: { rotulo: 'Última situação em', grupo: 'Envio', tipo: 'datahora', dado: 'data_situacao', ordem: 'data_situacao' },
         erro: { rotulo: 'Motivo da falha', grupo: 'Envio', tipo: 'texto', dado: 'erro' },
+        finalizacao: { rotulo: 'Atendimento', grupo: 'Envio', tipo: 'texto', dado: 'finalizacao' },
         telefone: { rotulo: 'Telefone', grupo: 'Destinatário', tipo: 'texto', dado: 'telefone', ordem: 'telefone' },
         empresa: { rotulo: 'Empresa', grupo: 'Envio', tipo: 'numero', dado: 'empresa', ordem: 'empresa' },
         documento: { rotulo: 'Documento', grupo: 'Documento', tipo: 'texto', dado: 'documento' },
@@ -61,8 +63,12 @@ const ATALHOS = [
     { nome: 'Bloqueadas (cliente não aceita WhatsApp)', definicao: { op: 'E', itens: [{ campo: 'situacao', operador: 'em', valor: ['BLOQUEADO'] }] } },
 ];
 
+/** FINALIZACAO só existe depois do script_xkeychat_finalizar_atendimento.sql: sem ela, o campo não é oferecido. */
+const temFinalizacao = () => require('../../services/ppcp/roteiro').temColuna(`${require('../../utils/banco_empresa').prefixo()}_principal.xkeychat_envio`, 'FINALIZACAO');
+
 async function permitido() {
-    return () => true;
+    const comFinalizacao = await temFinalizacao();
+    return (campo) => comFinalizacao || campo !== 'finalizacao';
 }
 
 async function montarCatalogo(req, { empresas = [] } = {}) {
@@ -76,4 +82,4 @@ async function montarCatalogo(req, { empresas = [] } = {}) {
     return { campos: lista, atalhos: ATALHOS };
 }
 
-module.exports = { campos, colunas, permitido, montarCatalogo, ATALHOS, SQL };
+module.exports = { campos, colunas, permitido, montarCatalogo, ATALHOS, SQL, temFinalizacao };

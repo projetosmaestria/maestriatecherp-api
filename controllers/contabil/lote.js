@@ -64,6 +64,11 @@ function responderErro(res, erro, contexto) {
 	return res.status(500).json({ message: `Erro ao ${contexto}.` });
 }
 
+// A consulta por lançamento (controllers/contabil/lancamento.js) usa as mesmas permissões e o mesmo log do lote
+module.exports.PERMISSAO = PERMISSAO;
+module.exports.barrarSemPermissao = barrarSemPermissao;
+module.exports.LOG = LOG;
+
 /** GET /contabil_lote — listagem (texto, filial, situacao, origem, data_inicial, data_final, avancado, somente_total, colunas, ordem, offset, limit). */
 module.exports.index = async function (req, res) {
 	try {

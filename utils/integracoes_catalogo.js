@@ -136,6 +136,11 @@ const INTEGRACOES = [
         { logo: 'xkey', web: 'descontinuada', aviso: 'O XKEYchat V2 foi descontinuado: as mensagens passam a ser enviadas pelo XKEYchat (WhatsApp oficial). Não há migração automática; fale com o suporte da Xkey para passar a empresa para o XKEYchat.' }),
     desktop('xkeychat_v1', 'XKEYchat v1', 'mensageria', 'Primeira versão do XKEYchat.', '#1f4e79', [tab('integracao_xkeychat')], MENU + 'XKEY Chat > Xkey Chat',
         { logo: 'xkey', web: 'descontinuada', aviso: 'O XKEYchat v1 foi descontinuado: as mensagens passam a ser enviadas pelo XKEYchat (WhatsApp oficial). Não há migração automática; fale com o suporte da Xkey para passar a empresa para o XKEYchat.' }),
+    {
+        chave: 'google_agenda', nome: 'Google Agenda', bloco: 'mensageria', logo: 'google_agenda', cor: '#1a73e8', nivel: 'empresa', web: 'refeita',
+        descricao: 'Agenda de cada colaborador ligada ao Google Agenda: os compromissos do SAX vão para o Google e os horários ocupados no Google aparecem no SAX e no link de agendamento.',
+        flag: [], tela: 'general/agenda', icone: 'fa-calendar-alt', permissoes: ['578.01'],
+    },
     desktop('mktzap', 'MKTZAP', 'mensageria', 'Atendimento e campanhas pelo WhatsApp com a MKTZAP.', '#25d366', [tab('integracao_mktzap', 'INTEGRACAO_ATIVA')], MENU + 'MKTZAP'),
     desktop('rdstation', 'RD Station', 'mensageria', 'Leads e oportunidades no RD Station.', '#00c4cc', [tab('integracao_rdstation', 'INTEGRACAO_ATIVA')], MENU + 'RDStation'),
     desktop('bonifiq', 'BonifiQ', 'mensageria', 'Programa de fidelidade e cashback BonifiQ.', '#7b2ff7', [tab('integracao_bonifiq')], MENU + 'BonifiQ'),

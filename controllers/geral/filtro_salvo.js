@@ -271,9 +271,21 @@ const TELAS = {
 		const f = require('../contabil/lote_filtros');
 		return { nome: 'Lotes de lançamentos contábeis', campos: f.campos(), permitido: f.permitido };
 	},
+	lancamentos_contabeis: () => {
+		const f = require('../contabil/lancamento_filtros');
+		return { nome: 'Lançamentos contábeis', campos: f.campos(), permitido: f.permitido };
+	},
+	historicos_contabeis: () => {
+		const f = require('../contabil/historico_filtros');
+		return { nome: 'Históricos contábeis', campos: f.campos(), permitido: f.permitido };
+	},
 	contabil_inventario: () => {
 		const f = require('../contabil/inventario_filtros');
 		return { nome: 'Inventários', campos: f.campos(), permitido: f.permitido };
+	},
+	contabil_correcao_inventario: () => {
+		const f = require('../contabil/correcao_inventario_filtros');
+		return { nome: 'Correção inventário SPED', campos: f.campos(), permitido: f.permitido };
 	},
 	ramos_atividade: () => {
 		const f = require('../imobiliaria/ramo_filtros');
@@ -518,6 +530,10 @@ const TELAS = {
 	acertos_estoque: () => {
 		const f = require('../compra/acerto_estoque_filtros');
 		return { nome: 'Acertos de estoque', campos: f.campos(), permitido: f.permitido };
+	},
+	acertos_mpt: () => {
+		const f = require('../compra/acerto_mpt_filtros');
+		return { nome: 'Acertos MPT', campos: f.campos(), permitido: f.permitido };
 	},
 	// Compras > Estoque > Movimentação de estoque: posição por produto e movimentações
 	estoque_posicao: () => {

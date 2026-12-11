@@ -213,8 +213,10 @@ module.exports = function (app) {
     app.use('/necessidade_montagem', require('./routes/compra/necessidade_montagem'));
     app.use('/movimentacao_estoque', require('./routes/compra/movimentacao_estoque'));
     app.use('/planilha_estoque', require('./routes/compra/planilha_estoque'));
+    app.use('/produtos_setores', require('./routes/compra/produtos_setores'));
     app.use('/lotes_series', require('./routes/compra/lotes_series'));
     app.use('/acerto_estoque', require('./routes/compra/acerto_estoque'));
+    app.use('/acerto_mpt', require('./routes/compra/acerto_mpt'));
     app.use('/transferencia_setores', require('./routes/compra/transferencia_setores'));
     app.use('/requisicoes', require('./routes/compra/requisicoes'));
     app.use('/evolucao_estoque', require('./routes/compra/evolucao_estoque'));
@@ -241,6 +243,10 @@ module.exports = function (app) {
     app.use('/projeto_portal_publico', require('./routes/geral/projeto_portal_publico'));
     // Link online do orçamento/pedido para o cliente (sem login; só o front, com x-chave-front)
     app.use('/orcamento_publico', require('./routes/vendas/orcamento_publico'));
+    // Página do link de agendamento da Agenda (sem login; só o front, com x-chave-front)
+    app.use('/agenda_publico', require('./routes/vendas/agenda_publico'));
+    // Retorno do OAuth do Google Agenda (público: conferido pelo state assinado; controllers/vendas/agenda_google.js)
+    app.use('/google_agenda', require('./routes/vendas/google_agenda'));
     app.use('/produto', require('./routes/compra/produto'));
     app.use('/padronizado', require('./routes/compra/padronizado'));
     app.use('/padronizado_cadastro', require('./routes/vendas/padronizado_cadastro'));
@@ -290,7 +296,11 @@ module.exports = function (app) {
     // Contábil e Escrita
     app.use('/competencia', require('./routes/contabil/competencia'));
     app.use('/contabil_lote', require('./routes/contabil/lote'));
+    app.use('/contabil_lancamento', require('./routes/contabil/lancamento'));
+    app.use('/contabil_historico', require('./routes/contabil/historico'));
     app.use('/contabil_inventario', require('./routes/contabil/inventario'));
+    app.use('/contabil_correcao_inventario', require('./routes/contabil/correcao_inventario'));
+    app.use('/contabil_posicao_inventario', require('./routes/contabil/posicao_inventario'));
     app.use('/dimob', require('./routes/imobiliaria/dimob'));
     app.use('/parametros_imobiliaria', require('./routes/imobiliaria/parametros_imobiliaria'));
     app.use('/dimob_arquivo', require('./routes/imobiliaria/dimob_arquivo'));
@@ -367,6 +377,7 @@ module.exports = function (app) {
     app.use('/caixa_padrao', require('./routes/vendas/caixa_padrao'));
     app.use('/separacao_ocorrencia', require('./routes/vendas/separacao_ocorrencia'));
     app.use('/ocorrencias_entrega', require('./routes/vendas/ocorrencia_entrega'));
+    app.use('/conemb', require('./routes/compras/conemb'));
     app.use('/pedidos_produto', require('./routes/vendas/pedidos_produto'));
     app.use('/produtos_locados', require('./routes/vendas/produtos_locados'));
     app.use('/conferencia', require('./routes/vendas/conferencia'));

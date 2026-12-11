@@ -5,6 +5,7 @@ const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const estoqueUnidades = require('../../services/estoque/unidades');
 const filiais = require('../../utils/filiais_usuario');
+const saldosTerceiros = require('../../services/estoque/saldos_terceiros');
 
 /*
  * Ações do menu "Mais ações" da listagem de clientes (as mesmas do menu de contexto da consulta de clientes do
@@ -213,30 +214,15 @@ module.exports.compras = async function (req, res) {
 	}
 };
 
-/** GET /cliente/:id/saldos — saldo por produto (entradas − saídas) e os últimos movimentos de saldo/R.M.A. */
+/**
+ * GET /cliente/:id/saldos — saldo por produto (entradas − saídas) e os movimentos de saldo/R.M.A., com período e
+ * produto (o mesmo de GET /fornecedor/:id/saldos: services/estoque/saldos_terceiros.js).
+ */
 module.exports.saldos = async function (req, res) {
 	try {
 		const c = await clienteDaAcao(req, res, PERMISSOES.saldos);
 		if (!c) return;
-		const pri = PRINCIPAL();
-		const { limit, offset } = paginacao(req.query);
-		const r = { cliente: c.codigo, limit, offset };
-		const base = `FROM ${pri}.mvto_saldos ms LEFT JOIN cad_prod p ON p.CODIGO = ms.PRODUTO WHERE ms.CLI_FOR = 'C' AND ms.COD_CLI_FOR = :cliente`;
-		const [porProduto, [{ total }], movimentos] = await Promise.all([
-			consultar(`SELECT ms.PRODUTO produto, MAX(TRIM(p.DESCRICAO)) descricao, MAX(ms.UNIDADE) unidade,
-				SUM(IF(ms.ENT_SAI = 'E', ms.QUANTIDADE, -ms.QUANTIDADE)) saldo, MAX(ms.DATA_MVTO) ultimo
-				${base} GROUP BY ms.PRODUTO HAVING ROUND(saldo, 4) <> 0 ORDER BY descricao LIMIT 500`, r),
-			consultar(`SELECT COUNT(*) total ${base}`, r),
-			consultar(`SELECT ms.CODIGO codigo, ms.DATA_MVTO data, ms.ENT_SAI ent_sai, ms.PRODUTO produto, TRIM(p.DESCRICAO) descricao, ms.UNIDADE unidade,
-				ms.QUANTIDADE quantidade, ms.VALOR_UNITARIO unitario, ms.CHAVE_MVTO nota_codigo, TRIM(CAST(ms.HISTORICO AS CHAR)) historico,
-				(SELECT nf.NUMERO_NF FROM ${pri}.cad_nf nf WHERE nf.CODIGO = ms.CHAVE_MVTO) nota
-				${base} ORDER BY ms.DATA_MVTO DESC, ms.HORA_MVTO DESC, ms.CODIGO DESC LIMIT :limit OFFSET :offset`, r),
-		]);
-		res.json({
-			saldo_por_produto: porProduto.map((x) => ({ ...x, saldo: n(x.saldo), ultimo: dataIso(x.ultimo) })),
-			total: n(total),
-			data: movimentos.map((m) => ({ ...m, quantidade: n(m.quantidade), unitario: n(m.unitario), data: dataIso(m.data) })),
-		});
+		res.json({ cliente: c.codigo, ...await saldosTerceiros.consultar(req, { cliFor: 'C', codigo: c.codigo, query: req.query }) });
 	} catch (erro) {
 		console.error('Erro nos saldos do cliente:', erro);
 		res.status(500).json({ message: 'Erro ao consultar os movimentos de saldo do cliente.' });

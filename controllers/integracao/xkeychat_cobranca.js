@@ -27,12 +27,13 @@ const LOG_REGRA = {
     rotulos: {
         carta: 'Modelo de carta', dias: 'Dias', condicao: 'Quando', parametro: 'Contar a partir de', ativo: 'Ativa', anexar_boleto: 'Anexar boleto', todos_tipos: 'Tipos de recebimento',
         tipos: 'Tipos escolhidos', agrupa: 'Agrupar títulos do cliente', dias_uteis: 'Só em dias úteis', retroativo: 'Enviar os de dias não úteis', atendente_nome: 'Atendente',
-        equipe_nome: 'Equipe', robo_nome: 'Robô (chatbot)',
+        equipe_nome: 'Equipe', robo_nome: 'Robô (chatbot)', finalizar_atendimento: 'Finalizar o atendimento após o envio',
     },
 };
 const paraLog = (r) => (r ? {
     carta: `${r.carta} - ${r.carta_descricao || ''}`, dias: r.dias, condicao: r.condicao, parametro: r.parametro, ativo: r.ativo, anexar_boleto: r.anexar_boleto, todos_tipos: r.todos_tipos,
     tipos: (r.tipos || []).join(', '), agrupa: r.agrupa, dias_uteis: r.dias_uteis, retroativo: r.retroativo, atendente_nome: r.atendente_nome, equipe_nome: r.equipe_nome, robo_nome: r.robo_nome,
+    finalizar_atendimento: r.finalizar_atendimento,
 } : null);
 
 async function podeConsultar(req) { return (await xk.pode(req, 'cobranca')) || (await xk.pode(req, 'consultar')); }

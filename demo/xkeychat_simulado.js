@@ -15,10 +15,14 @@
 //                                                     MESSAGE_UPDATED (SENT e DELIVERED; telefone terminado em 0000 → FAILED)
 //   POST /chat/v1/send/text                           { id, sessionId, status }
 //   GET  /chat/v1/message/:id | /chat/v1/message/:id/status
+//   GET  /chat/v2/session/:id                         atendimento (um aberto por telefone: o envio usa o aberto ou abre outro)
+//   PUT  /chat/v1/session/:id/complete                conclui o atendimento (corpo guardado em sessao.conclusao)
 // Autenticação: Authorization: Bearer token-ficticio-xkeychat (outro token → 401).
 // Controle (só do simulador): GET /_simulador/estado, POST /_simulador/config { falhar429, falhar500, demorarMs,
 //   falharEnvio, webhook (URL que recebe os eventos), atrasoWebhookMs }, POST /_simulador/reiniciar,
-//   POST /_simulador/evento { id, status, failureReason } (manda um MESSAGE_UPDATED para o webhook).
+//   POST /_simulador/evento { id, status, failureReason } (manda um MESSAGE_UPDATED para o webhook),
+//   POST /_simulador/sessao { to, minutosAtras, clienteEscreveu } (atendimento já aberto para o telefone),
+//   POST /_simulador/resposta { to } (o cliente escreve no atendimento aberto).
 const http = require('http');
 const crypto = require('crypto');
 
@@ -47,6 +51,7 @@ function dadosIniciais() {
     contatos: [],
     arquivos: new Map(),
     mensagens: [],
+    sessoes: [],
   };
 }
 
@@ -57,6 +62,13 @@ function criar() {
   let porta = 0;
 
   const json = (res, status, dados, extras = {}) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', ...extras }); res.end(dados === undefined ? '' : JSON.stringify(dados)); };
+  const agoraIso = (minutos = 0) => new Date(Date.now() - minutos * 60000).toISOString();
+  /** Atendimento aberto do telefone ou um novo (como o XKEYchat: a mensagem entra no atendimento em andamento). */
+  function sessaoDo(to) {
+    let s = db.sessoes.find((x) => x.to === to && x.status !== 'COMPLETED');
+    if (!s) { s = { id: uuid(), to, status: 'IN_PROGRESS', createdAt: agoraIso(), startAt: agoraIso(), endAt: null, lastMessageIn: null, conclusao: null }; db.sessoes.push(s); }
+    return s;
+  }
   const lerCorpo = (req) => new Promise((ok) => { const partes = []; req.on('data', (c) => partes.push(c)); req.on('end', () => ok(Buffer.concat(partes))); });
 
   function avisar(mensagem, status, falha = null) {
@@ -95,6 +107,17 @@ function criar() {
       db = dadosIniciais(); chamadas.length = 0;
       Object.assign(config, { falhar429: 0, falhar500: 0, demorarMs: 0, falharEnvio: 0, contador: 0 });
       return json(res, 200, { ok: true });
+    }
+    if (caminho === '/_simulador/sessao' && req.method === 'POST') {
+      const inicio = agoraIso(Number(corpo.minutosAtras) || 0);
+      const s = { id: uuid(), to: corpo.to, status: 'IN_PROGRESS', createdAt: inicio, startAt: inicio, endAt: null, lastMessageIn: corpo.clienteEscreveu ? inicio : null, conclusao: null };
+      db.sessoes.push(s);
+      return json(res, 200, s);
+    }
+    if (caminho === '/_simulador/resposta' && req.method === 'POST') {
+      const s = sessaoDo(corpo.to);
+      s.lastMessageIn = agoraIso();
+      return json(res, 200, s);
     }
     if (caminho === '/_simulador/evento' && req.method === 'POST') {
       const m = db.mensagens.find((x) => x.id === corpo.id);
@@ -159,7 +182,7 @@ function criar() {
     if (caminho === '/chat/v1/message/send' && req.method === 'POST') {
       if (!corpo.to || !corpo.body || !(corpo.body.text || corpo.body.templateId || corpo.body.fileId || corpo.body.fileUrl)) return json(res, 400, { text: 'to e body são obrigatórios' });
       if (config.falharEnvio > 0) { config.falharEnvio -= 1; return json(res, 400, { text: 'Canal desconectado (simulado)' }); }
-      const msg = { id: uuid(), sessionId: uuid(), to: corpo.to, from: corpo.from || null, body: corpo.body, botId: corpo.botId || null, botKey: corpo.botKey || null,
+      const msg = { id: uuid(), sessionId: sessaoDo(corpo.to).id, to: corpo.to, from: corpo.from || null, body: corpo.body, botId: corpo.botId || null, botKey: corpo.botKey || null,
         user: corpo.user || null, department: corpo.department || null, status: 'QUEUED', direction: 'FROM_HUB', criadaEm: new Date().toISOString() };
       db.mensagens.push(msg);
       agendarSituacao(msg);
@@ -174,7 +197,22 @@ function criar() {
     if (m && req.method === 'GET') {
       const msg = db.mensagens.find((x) => x.id === m[1]);
       if (!msg) return json(res, 404, { text: 'Message not found' });
-      return json(res, 200, m[2] ? { id: msg.id, status: msg.status, failureReason: msg.failureReason || null } : { id: msg.id, sessionId: msg.sessionId, direction: msg.direction, text: (msg.body || {}).text || null, status: msg.status });
+      return json(res, 200, m[2] ? { id: msg.id, status: msg.status, failureReason: msg.failureReason || null } : { id: msg.id, sessionId: msg.sessionId, direction: msg.direction, text: (msg.body || {}).text || null, status: msg.status, createdAt: msg.criadaEm });
+    }
+    m = caminho.match(/^\/chat\/v2\/session\/([\w-]+)$/);
+    if (m && req.method === 'GET') {
+      const s = db.sessoes.find((x) => x.id === m[1]);
+      if (!s) return json(res, 404, { text: 'Session not found' });
+      const { conclusao, to, ...publica } = s;
+      return json(res, 200, publica);
+    }
+    m = caminho.match(/^\/chat\/v1\/session\/([\w-]+)\/complete$/);
+    if (m && req.method === 'PUT') {
+      const s = db.sessoes.find((x) => x.id === m[1]);
+      if (!s) return json(res, 404, { text: 'Session not found' });
+      s.status = 'COMPLETED'; s.endAt = agoraIso(); s.conclusao = corpo;
+      const { conclusao, to, ...publica } = s;
+      return json(res, 200, publica);
     }
     return json(res, 404, { text: 'Recurso não encontrado no simulador' });
   });

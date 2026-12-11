@@ -4,17 +4,18 @@
  * Decisões 3, 7 e 8 (00_decisoes.md):
  *   - pedido (ORDER_ID) ou carrinho (PACK_ID) × cad_orca.PEDIDO_PARCEIRO_PRECODE; sem os dois, EXTERNAL_REFERENCE
  *     (é o que o SAX desktop usa hoje);
- *   - confere a empresa: o pedido precisa ser da empresa dona da conta do marketplace;
+ *   - confere a empresa: o pedido precisa ser da empresa dona da conta do marketplace ou de uma das empresas que
+ *     faturam por ela (empresas; chamado 52438: relatório na conta da Matriz, nota da filial de SP);
  *   - confere o valor com a tolerância (empresa ou conta); acima dela fica DIVERGENTE para decidir na tela
  *     (baixa parcial, desconto ou ignorar);
  *   - baixa as parcelas do pedido em ordem (parcela, vencimento) até o valor liberado; uma liberação que cobre
  *     parcelas inteiras (venda parcelada liberada parcela a parcela) casa só com elas.
  *
- *   casar(movimentos, pedidos, { empresaId, tolerancia })
+ *   casar(movimentos, pedidos, { empresaId, empresas, tolerancia })   (empresas: [empresa da conta, outras]; sem ela, [empresaId])
  *     movimentos: [{ id, tipo, pedidoExterno, carrinhoExterno, referenciaExterna, valorBruto }]  (só os de tipo "venda"
  *                 entram; os demais voltam em "ignorados")
  *     pedidos:    [{ id, numero, numeros?, filial, situacao, fulfillment, titulos: [{ id, parcela, vencimento, valor, saldo, baixado, documento }] }]
- *     (o mesmo número em mais de um pedido: vale o único da empresa da conta que não está cancelado — situação CA)
+ *     (o mesmo número em mais de um pedido: vale o único das empresas da conta que não está cancelado — situação CA)
  *   → { grupos: [...], ignorados: [ids] }
  *
  * Cada grupo: { numero, por: 'pedido'|'carrinho'|'referencia'|null, movimentos: [ids], pedidoId, pedidosIds,
@@ -99,8 +100,18 @@ function distribuir(valor, titulos, tolerancia) {
     return { situacao: 'CASADO', valorAberto, diferenca: 0, baixas, motivo: '' };
 }
 
-function casar(movimentos, pedidos, { empresaId, tolerancia = 0 } = {}) {
+/** Empresas aceitas pela conta: a lista informada ou só a empresa da conta. */
+function empresasAceitas(empresaId, empresas) {
+    const lista = (Array.isArray(empresas) && empresas.length ? empresas : [empresaId]).map(Number).filter((n) => n > 0);
+    return new Set(lista);
+}
+
+/** Texto das empresas da conta para as mensagens ("1" ou "1, 5"). */
+const textoEmpresas = (aceitas) => [...aceitas].join(', ');
+
+function casar(movimentos, pedidos, { empresaId, empresas, tolerancia = 0 } = {}) {
     const tol = Math.max(0, r2(tolerancia));
+    const aceitas = empresasAceitas(empresaId, empresas);
     const indice = indexar(pedidos);
     const ignorados = [];
     const grupos = new Map();
@@ -109,8 +120,8 @@ function casar(movimentos, pedidos, { empresaId, tolerancia = 0 } = {}) {
         if (m.tipo && m.tipo !== 'venda') { ignorados.push(m.id); continue; }
         const achado = localizar(m, indice);
         if (achado.pedidos.length > 1) {
-            // Número repetido (ex.: pedido refeito ou de outra filial): fica o único da empresa da conta não cancelado
-            const daEmpresa = achado.pedidos.filter((p) => Number(p.filial) === Number(empresaId) && String(p.situacao || '').toUpperCase() !== 'CA');
+            // Número repetido (ex.: pedido refeito ou de outra filial): fica o único das empresas da conta não cancelado
+            const daEmpresa = achado.pedidos.filter((p) => aceitas.has(Number(p.filial)) && String(p.situacao || '').toUpperCase() !== 'CA');
             if (daEmpresa.length === 1) achado.pedidos = daEmpresa;
         }
         let chave;
@@ -139,7 +150,12 @@ function casar(movimentos, pedidos, { empresaId, tolerancia = 0 } = {}) {
         else {
             const p = pedidosDoGrupo[0];
             const titulos = p.titulos || [];
-            if (Number(p.filial) !== Number(empresaId)) saida.push({ ...base, situacao: 'OUTRA_EMPRESA', motivo: `O pedido ${p.id} é da empresa ${p.filial}, não da empresa da conta (${empresaId}).` });
+            if (!aceitas.has(Number(p.filial))) {
+                saida.push({
+                    ...base, situacao: 'OUTRA_EMPRESA',
+                    motivo: `O pedido ${p.id} é da empresa ${p.filial}, que não fatura por esta conta (empresas da conta: ${textoEmpresas(aceitas)}). Se as notas desta conta também saem pela empresa ${p.filial}, inclua-a em "Empresas que faturam por esta conta" no cadastro da conta.`,
+                });
+            }
             else if (g.valor <= 0) saida.push({ ...base, situacao: 'SEM_VALOR', motivo: SITUACOES.SEM_VALOR });
             else if (!titulos.length && p.fulfillment) saida.push({ ...base, situacao: 'FULL_SEM_TITULO', motivo: `O pedido ${p.id} é do Full e não tem título a receber (no SAX as vendas do Full não geram conta a receber): defina na tela como lançar.` });
             else if (!titulos.length) saida.push({ ...base, situacao: 'SEM_TITULO', motivo: `O pedido ${p.id} não tem título a receber (sem nota fiscal ou não faturado).` });
@@ -150,4 +166,4 @@ function casar(movimentos, pedidos, { empresaId, tolerancia = 0 } = {}) {
     return { grupos: saida, ignorados };
 }
 
-module.exports = { casar, distribuir, SITUACOES };
+module.exports = { casar, distribuir, empresasAceitas, SITUACOES };

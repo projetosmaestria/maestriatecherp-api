@@ -73,6 +73,12 @@ describe('trava do desktop', () => {
 });
 
 describe('regra', () => {
+    test('finalizar o atendimento: só com a opção ligada e sem robô (chamado 52430)', () => {
+        expect(cobranca.finalizaAtendimento({ FINALIZAR_ATENDIMENTO: 'S', CHATBOT_HELENA_ID: '' })).toBe(true);
+        expect(cobranca.finalizaAtendimento({ FINALIZAR_ATENDIMENTO: 'S', CHATBOT_HELENA_ID: 'f1000000-0000-4000-8000-000000000001' })).toBe(false);
+        expect(cobranca.finalizaAtendimento({ FINALIZAR_ATENDIMENTO: 'N' })).toBe(false);
+        expect(cobranca.finalizaAtendimento({})).toBe(false);
+    });
     test('descrição igual à do desktop (conferida em cobranca_conta_receber)', () => {
         expect(cobranca.descricaoRegra({ QUANTIDADE_DIAS: 3, CONDICAO: 'DEPOIS', CARTA_COBRANCA_ID: 7 })).toBe('Dias: 3 DEPOIS Carta de Cobrança: 7');
     });

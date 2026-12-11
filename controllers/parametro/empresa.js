@@ -14,7 +14,7 @@ const database = require('../../databases/sq_principal');
  * Parâmetros > Empresas (tabela principal.empresas do SAX desktop).
  *
  *   GET    /empresa                    lista no formato antigo (selects de empresa de ~70 telas, PDFs e aplicativo)
- *   GET    /empresa/:id                empresa no formato antigo (com parametro_campos); 404 se não liberada
+ *   GET    /empresa/:id                empresa no formato antigo (com parametro_campos, setor_padrao_pedido e setores_empresa); 404 se não liberada
  *   GET    /empresa/lista              listagem da tela (filtros, filtro avançado, colunas, somente_total)
  *   GET    /empresa/filtros            catálogo do filtro avançado
  *   GET    /empresa/:id/cadastro       dados do formulário (lista branca; senhas só *_configurado)
@@ -68,7 +68,7 @@ function semSegredos(empresa) {
 	const dados = typeof empresa.get === 'function' ? empresa.get({ plain: true }) : { ...empresa };
 	const permitidos = Object.keys(require('../../models/parametro/empresa').rawAttributes).filter((c) => !SEGREDOS.includes(c));
 	const saida = {};
-	for (const campo of [...permitidos, 'parametro_campos', 'usuario_filial']) if (dados[campo] !== undefined) saida[campo] = dados[campo];
+	for (const campo of [...permitidos, 'parametro_campos', 'usuario_filial', 'setor_padrao_pedido', 'setores_empresa']) if (dados[campo] !== undefined) saida[campo] = dados[campo];
 	// (sem "senha" no nome: o filtro de credenciais das respostas removeria a chave)
 	saida.email_finan_acesso_configurado = !!String(dados.senha_email_finan || '').trim();
 	saida.correio_acesso_configurado = !!String(dados.correio_senha || '').trim();

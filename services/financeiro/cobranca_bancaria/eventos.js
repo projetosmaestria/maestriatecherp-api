@@ -155,6 +155,12 @@ async function processar(conv, perfil, { retornoId = null } = {}) {
 						MENSAGEM = :m, ATUALIZADO_EM = NOW() WHERE ID = :id`, { d: data, v: n(ev.VALOR_PAGO), m: resultado ? '' : 'Pago no banco, mas o título já estava baixado.', id: boleto.ID }, t);
 				}
 				if (!resultado) {
+					// Já baixado com o mesmo valor (ex.: pela consulta do SAX desktop antes de ligar o convênio): não é pagamento em dobro
+					if (tit && Math.abs(n(tit.pago) - n(ev.VALOR_PAGO)) <= 0.01) {
+						await concluir(t, ev.ID, 'IGNORADO', { mensagem: 'Título já estava baixado com o mesmo valor.', titulo, boleto: boleto && boleto.ID });
+						r.ignorados += 1;
+						return;
+					}
 					r.avisos.push({ titulo, mensagem: `O boleto ${ev.NOSSO_NUMERO} foi pago no banco (R$ ${b.moeda(ev.VALOR_PAGO)} em ${b.dataBr(data)}), mas o ${ident} já estava baixado. Confira se houve pagamento em dobro.` });
 					await concluir(t, ev.ID, 'IGNORADO', { mensagem: 'Título já estava baixado.', titulo, boleto: boleto && boleto.ID });
 					r.ignorados += 1;

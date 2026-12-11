@@ -44,13 +44,31 @@ const CAMPOS_TELA = `
     DATE_FORMAT(ULTIMA_RENOVACAO, '%Y-%m-%d %H:%i:%s') AS ultima_renovacao,
     DATE_FORMAT(ULTIMA_SINCRONIZACAO, '%Y-%m-%d %H:%i:%s') AS ultima_sincronizacao,
     RELATORIO_CONFIGURADO AS relatorio_configurado, CONTA_MOVIMENTO_ID AS conta_movimento_id, CONTA_SAQUE_ID AS conta_saque_id,
-    FORNECEDOR_ID AS fornecedor_id, TIPO_PAGAMENTO_ID AS tipo_pagamento_id, TOLERANCIA AS tolerancia,
+    FORNECEDOR_ID AS fornecedor_id, TIPO_PAGAMENTO_ID AS tipo_pagamento_id, TOLERANCIA AS tolerancia, EMPRESAS_FATURAMENTO AS empresas_faturamento,
     DATE_FORMAT(CONECTADA_EM, '%Y-%m-%d %H:%i:%s') AS conectada_em, CONECTADA_POR AS conectada_por,
     DATE_FORMAT(DESCONECTADA_EM, '%Y-%m-%d %H:%i:%s') AS desconectada_em`;
 
 const SITUACOES = { A: 'Conectada', R: 'Autorizar de novo', D: 'Desconectada' };
+
+/** Códigos de empresa de uma lista ("5,7", [5, '7']...): inteiros positivos, sem repetir, em ordem. */
+function listaEmpresas(valor) {
+    const itens = Array.isArray(valor) ? valor : String(valor ?? '').split(/[,;\s]+/);
+    return [...new Set(itens.map((x) => Number(x)).filter((n) => Number.isInteger(n) && n > 0))].sort((a, b) => a - b);
+}
+
+/**
+ * Empresas cujos pedidos e títulos a conta concilia (chamado 52438): a da conta e as que faturam por ela
+ * (EMPRESAS_FATURAMENTO). Ex.: conta da Matriz (1) com as notas da filial de SP (5) = [1, 5].
+ */
+function empresasDaConta(conta) {
+    if (!conta) return [];
+    const principal = Number(conta.empresa_id) || 0;
+    return [principal, ...listaEmpresas(conta.empresas_faturamento).filter((n) => n !== principal)].filter(Boolean);
+}
+
 const paraTela = (l) => (l ? {
-    ...l, situacao_texto: l.manual === 'S' ? (l.situacao === 'D' ? 'Inativa' : 'Ativa (arquivo)') : (SITUACOES[l.situacao] || l.situacao),
+    ...l, empresas_faturamento: listaEmpresas(l.empresas_faturamento).filter((n) => n !== Number(l.empresa_id)),
+    situacao_texto: l.manual === 'S' ? (l.situacao === 'D' ? 'Inativa' : 'Ativa (arquivo)') : (SITUACOES[l.situacao] || l.situacao),
 } : null);
 
 async function listar({ empresas = null, incluirDesconectadas = false } = {}, o = {}) {
@@ -132,16 +150,19 @@ async function desconectar(id, usuarioId = 0, o = {}) {
 /**
  * Conta cadastrada à mão (etapa 2, sem OAuth: os movimentos vêm do arquivo importado). dados: { empresaId, numero
  * (número da conta no Mercado Pago, o do nome do arquivo), apelido, contaMovimento, contaSaque, fornecedor,
- * tipoPagamento, tolerancia }. A mesma conta não fica em duas empresas (409); reativa a inativa da mesma empresa.
+ * tipoPagamento, tolerancia, empresasFaturamento (outras empresas que faturam pela conta; undefined = mantém) }. A mesma
+ * conta não fica em duas empresas (409); reativa a inativa da mesma empresa.
  * Devolve { id, novo, antes }.
  */
-async function gravarManual({ id = null, empresaId, numero, apelido = '', contaMovimento = null, contaSaque = null, fornecedor = null, tipoPagamento = null, tolerancia = null, usuarioId = 0 }, o = {}) {
+async function gravarManual({ id = null, empresaId, numero, apelido = '', contaMovimento = null, contaSaque = null, fornecedor = null, tipoPagamento = null, tolerancia = null, empresasFaturamento, usuarioId = 0 }, o = {}) {
     const { db, banco } = opcoes(o);
     const valores = {
         plataforma: PLATAFORMA, numero: String(numero || '').trim(), empresaId: Number(empresaId), apelido: String(apelido || '').trim().slice(0, 60),
         contaMovimento: Number(contaMovimento) || null, contaSaque: Number(contaSaque) || null, fornecedor: Number(fornecedor) || null,
         tipoPagamento: Number(tipoPagamento) || null, tolerancia: tolerancia === null || tolerancia === undefined || tolerancia === '' ? null : Math.round(Number(tolerancia) * 100) / 100,
         agora: agoraLocal(), usuarioId: Number(usuarioId) || 0,
+        manterEmpresas: empresasFaturamento === undefined ? 1 : 0,
+        empresasFaturamento: listaEmpresas(empresasFaturamento).filter((n) => n !== Number(empresaId)).join(',').slice(0, 100),
     };
     const t = o.transaction || await db.transaction();
     try {
@@ -167,15 +188,16 @@ async function gravarManual({ id = null, empresaId, numero, apelido = '', contaM
             await db.query(`UPDATE ${banco}.marketplace_conta
                    SET USUARIO_EXTERNO_ID = :numero, EMPRESA_ID = :empresaId, APELIDO = :apelido, CONTA_MOVIMENTO_ID = :contaMovimento, CONTA_SAQUE_ID = :contaSaque,
                        FORNECEDOR_ID = :fornecedor, TIPO_PAGAMENTO_ID = :tipoPagamento, TOLERANCIA = :tolerancia,
+                       EMPRESAS_FATURAMENTO = IF(:manterEmpresas = 1, EMPRESAS_FATURAMENTO, :empresasFaturamento),
                        SITUACAO = IF(MANUAL = 'S', 'A', SITUACAO), DESCONECTADA_EM = IF(MANUAL = 'S', NULL, DESCONECTADA_EM),
                        ATUALIZADO_EM = :agora, ATUALIZADO_POR = :usuarioId
                  WHERE ID = :id`, { type: QueryTypes.UPDATE, replacements: { ...valores, id: alvo }, transaction: t });
         } else {
             [alvo] = await db.query(`INSERT INTO ${banco}.marketplace_conta
                    (EMPRESA_ID, PLATAFORMA, USUARIO_EXTERNO_ID, APELIDO, SITUACAO, MANUAL, CONTA_MOVIMENTO_ID, CONTA_SAQUE_ID, FORNECEDOR_ID, TIPO_PAGAMENTO_ID,
-                    TOLERANCIA, CONECTADA_EM, CONECTADA_POR, ATUALIZADO_EM, ATUALIZADO_POR)
+                    TOLERANCIA, EMPRESAS_FATURAMENTO, CONECTADA_EM, CONECTADA_POR, ATUALIZADO_EM, ATUALIZADO_POR)
                 VALUES (:empresaId, :plataforma, :numero, :apelido, 'A', 'S', :contaMovimento, :contaSaque, :fornecedor, :tipoPagamento,
-                    :tolerancia, :agora, :usuarioId, :agora, :usuarioId)`, { type: QueryTypes.INSERT, replacements: valores, transaction: t });
+                    :tolerancia, :empresasFaturamento, :agora, :usuarioId, :agora, :usuarioId)`, { type: QueryTypes.INSERT, replacements: valores, transaction: t });
         }
         if (!o.transaction) await t.commit();
         return { id: alvo, novo: !antes, antes };
@@ -287,4 +309,4 @@ async function acessoValido(id, o = {}) {
     }
 }
 
-module.exports = { listar, obter, gravarConexao, gravarManual, gravarParametros, desconectar, renovarSeNecessario, acessoValido, contexto, ErroConta, PLATAFORMA, SITUACOES };
+module.exports = { listar, obter, empresasDaConta, listaEmpresas, gravarConexao, gravarManual, gravarParametros, desconectar, renovarSeNecessario, acessoValido, contexto, ErroConta, PLATAFORMA, SITUACOES };
