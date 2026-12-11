@@ -4,6 +4,7 @@ const cofre = require('./cofre');
 const bancos = require('./bancos');
 const certificado = require('../../fiscal/dfe/certificado');
 const certificadoPem = require('./certificado_pem');
+const rateio = require('./rateio');
 
 /*
  * Convênio de cobrança registrada (cobranca_convenio, um por tipo de recebimento) + os campos do desktop que valem
@@ -56,6 +57,8 @@ function montar(l) {
 		// Prazo de baixa/devolução do boleto no banco (desktop: "Baixar/devolver" do tipo de recebimento); 0 = padrão do banco
 		dias_baixa: sn(l.BAIXAR_DEVOLVER) === 'S' ? n(l.DIAS_BAIXA_DEVOLUCAO) : 0,
 		registro: texto(l.REGISTRO) || 'A', registrar_a_partir_de: data(l.REGISTRAR_A_PARTIR_DE), pix: l.ID ? sn(l.PIX) : 'S', enviar_pdf: sn(l.ENVIAR_PDF),
+		// Rateio de crédito no banco (rateio.js; destinatários em rateio_destinatarios, lidos por ler()); sem o script, desligado
+		rateio: sn(l.RATEIO), rateio_instalado: l.RATEIO !== undefined, rateio_destinatarios: [],
 		certificado_origem: texto(l.CERTIFICADO_ORIGEM) || 'P',
 		ativo: sn(l.ATIVO) === 'S' && sn(l.COBRANCA_SAXWEB) === 'S',
 		quem_nosso_numero: texto(l.QUEM_NOSSONUM) === 'B' ? 'B' : 'C', proximo_nosso_numero: n(l.PROX_NOSSO_NUM) || 1, ultimo_nosso_numero: n(l.ULT_NOSSO_NUM),
@@ -87,6 +90,7 @@ async function ler(tipo, t = null, opcoes = {}) {
 	const c = montar(l);
 	c.credenciais.login_desktop = !!(await loginDesktop(c, t));
 	c.credenciais.desktop_disponivel = !!(await credenciaisDesktop(c, t));
+	c.rateio_destinatarios = await rateio.destinatarios(c.tipo, t);
 	return c;
 }
 
@@ -187,6 +191,7 @@ function paraTela(c, { cnpj = '' } = {}) {
 		},
 		chave_criptografia: cofre.disponivel(),
 		bancos: bancos.disponiveis(),
+		rateio_maximo: rateio.MAX_DESTINATARIOS,
 	};
 }
 
@@ -195,14 +200,15 @@ const ROTULOS = {
 	registro: 'Registro no banco', registrar_a_partir_de: 'Registrar títulos lançados a partir de', pix: 'Pix no boleto', enviar_pdf: 'PDF do banco',
 	quem_nosso_numero: 'Quem gera o nosso número', seq_remessa: 'Próximo número de remessa', canal: 'Canal', layout_arquivo: 'Versão do layout (arquivo)', layout_lote: 'Versão do layout (lote)', arquivo_teste: 'Remessa de teste', proximo_nosso_numero: 'Próximo nosso número', ativo: 'Cobrança pelo SAX Web',
 	certificado_origem: 'Certificado', client_id: 'Client ID', certificado: 'Certificado digital', login_api: 'Usuário e senha da API',
-	client_secret: 'Client secret', chave_pix: 'Chave Pix do boleto',
+	client_secret: 'Client secret', chave_pix: 'Chave Pix do boleto', rateio: 'Rateio no banco',
 };
 
 /**
  * Grava a configuração (422 com todos os problemas). dados: { banco, ambiente, numero_cliente, modalidade, conta_corrente,
  * registro, registrar_a_partir_de, pix, enviar_pdf, quem_nosso_numero, proximo_nosso_numero, certificado_origem,
  * client_id (só quando trocar), certificado: { arquivo (base64 do .pfx), senha } ou { crt, key } (só quando trocar),
- * client_secret (só quando trocar; Itaú e Inter), chave_pix (Itaú), ativo }.
+ * client_secret (só quando trocar; Itaú e Inter), chave_pix (Itaú), ativo,
+ * rateio: { ativo: 'S'|'N', destinatarios: [{ fornecedor, percentual }] } (só quando a tela manda; rateio.js) }.
  * Devolve { antes, depois } para a auditoria.
  */
 async function salvar(tipo, dados, usuario) {
@@ -328,6 +334,16 @@ async function salvar(tipo, dados, usuario) {
 		}
 		if (novo.ativo === 'S' && novo.registro === 'A' && !novo.registrar_a_partir_de) novo.registrar_a_partir_de = b.agora().data;
 		if ((clientId || clientSecret || cert || usuarioApi) && !cofre.disponivel()) erros.push(cofre.SEM_CHAVE);
+		// Rateio de crédito no banco: até 5 fornecedores, soma abaixo de 100% (a empresa fica com o restante), só no banco que tem
+		const comRateio = dados.rateio !== undefined && dados.rateio !== null;
+		const rateioAtivo = comRateio ? sn(dados.rateio.ativo) : atual.rateio;
+		const rateioLista = comRateio ? rateio.doCorpo(dados.rateio)
+			: (await rateio.destinatarios(atual.tipo, t)).map((d) => ({ fornecedor: d.fornecedor, percentual: d.percentual }));
+		if (comRateio && !atual.rateio_instalado && (rateioAtivo === 'S' || rateioLista.length)) {
+			erros.push('O rateio no banco ainda não foi instalado no banco desta empresa (script_cobranca_rateio.sql). Fale com o suporte da Xkey.');
+		} else if (comRateio || rateioAtivo === 'S') {
+			erros.push(...await rateio.conferir(t, { perfil, ativo: rateioAtivo, lista: rateioLista }));
+		}
 		if (erros.length) throw new ErroCobranca(422, erros.join(' '), { erros });
 
 		const agora = agoraTexto();
@@ -337,6 +353,7 @@ async function salvar(tipo, dados, usuario) {
 			ENVIAR_PDF: novo.enviar_pdf, CERTIFICADO_ORIGEM: novo.certificado_origem, ATIVO: novo.ativo, ATUALIZADO_EM: agora, ATUALIZADO_POR: n(usuario),
 		};
 		if (porSecreto) campos.CHAVE_PIX = novo.chave_pix || '';
+		if (atual.rateio_instalado) campos.RATEIO = rateioAtivo;
 		if (clientId) campos.CLIENT_ID_CIFRADO = cofre.cifrar('CLIENT_ID', atual.tipo, clientId);
 		if (clientSecret) campos.CLIENT_SECRET_CIFRADO = cofre.cifrar('CLIENT_SECRET', atual.tipo, clientSecret);
 		if (usuarioApi && senhaApi) {
@@ -371,6 +388,7 @@ async function salvar(tipo, dados, usuario) {
 		if (novo.quem_nosso_numero === 'C' && novo.proximo_nosso_numero !== atual.proximo_nosso_numero) { setProx = ', PROX_NOSSO_NUM = :p'; tipoCampos.p = novo.proximo_nosso_numero; }
 		if (novo.seq_remessa > atual.seq_remessa) { setProx += ', SEQ_REMESSA = :sr'; tipoCampos.sr = novo.seq_remessa; }
 		await b.executar(`UPDATE ${T.tipo()} SET QUEM_NOSSONUM = :q, COBRANCA_SAXWEB = :s${setProx}${novo.ativo === 'S' ? ", COBRANCA = 'S'" : ''} WHERE CODIGO = :tipo`, tipoCampos, t);
+		if (comRateio && atual.rateio_instalado) await rateio.gravar(t, atual.tipo, rateioLista, usuario);
 		const depois = await ler(tipo, t);
 		return { antes: atual, depois };
 	});

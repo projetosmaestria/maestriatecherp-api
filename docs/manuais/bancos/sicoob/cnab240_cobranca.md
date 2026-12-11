@@ -239,7 +239,40 @@ Tipo de impressão 3 (o único usado; tipos 1 e 2 "não são utilizados"):
 
 Soma: 17+1+40×5+22 = **240**. "As mensagens 5 a 9 prevalecem sobre as anteriores" (as do header de lote e do R, que o Sicoob manda deixar em branco).
 
-(O segmento opcional **Y-50** — rateio de crédito — está na planilha; não é tratado aqui.)
+### 3.6.1 Segmento Y-50 (rateio de crédito, opcional)
+
+Um registro por destinatário (até 5), logo depois do S do título, só na entrada (movimento 01). A conta da empresa (beneficiário) **não** vai no arquivo: ela fica com o que sobra. Gerado por `segmentoY50` em `services/financeiro/cobranca_bancaria/bancos/sicoob_cnab240.js` (rateio de crédito, chamado 52427).
+
+| De | Até | Tam. | Tipo | Campo | Valor no SAX Web |
+|---|---|---|---|---|---|
+| 1 | 3 | 3 | Num | Banco | `756` |
+| 4 | 7 | 4 | Num | Lote | `0001` |
+| 8 | 8 | 1 | Num | Registro | `3` |
+| 9 | 13 | 5 | Num | Sequencial no lote | contínuo com P/Q/R/S |
+| 14 | 14 | 1 | Alfa | Segmento | `Y` |
+| 15 | 15 | 1 | Alfa | Brancos | |
+| 16 | 17 | 2 | Num | Movimento | o do P (`01`) |
+| 18 | 19 | 2 | Num | Identificação do registro opcional | `50` |
+| 20 | 39 | 20 | Num | Cooperativa (5) + DV (1), conta (12) + DV (1) e `0` | como no segmento P |
+| 40 | 59 | 20 | Alfa | Nosso número | igual ao P 38–57 |
+| 60 | 60 | 1 | Num | Tipo de cálculo | `1` = sobre o valor cobrado |
+| 61 | 61 | 1 | Num | Tipo de valor | `1` = percentual |
+| 62 | 76 | 15 | Num | Percentual | 3 casas decimais (`10,000` → `000000000010000`) |
+| 77 | 79 | 3 | Num | Banco do destinatário | |
+| 80 | 84 | 5 | Num | Agência | |
+| 85 | 85 | 1 | Alfa | DV da agência | `0` quando não há |
+| 86 | 97 | 12 | Num | Conta corrente | |
+| 98 | 98 | 1 | Alfa | DV da conta | obrigatório no cadastro do fornecedor |
+| 99 | 99 | 1 | Alfa | DV agência/conta | `0` |
+| 100 | 139 | 40 | Alfa | Nome do titular | sem acento |
+| 140 | 145 | 6 | Num | Parcela | ordem do destinatário, zeros à esquerda (**conferir na homologação**) |
+| 146 | 148 | 3 | Num | Dias de floating | `000` |
+| 149 | 156 | 8 | Num | Data do crédito | zeros |
+| 157 | 166 | 10 | Alfa | Ocorrências (rejeições) | brancos na remessa; preenchido no retorno |
+| 167 | 174 | 8 | Alfa | ISPB | brancos (o código do banco já identifica) |
+| 175 | 240 | 66 | Alfa | Brancos | |
+
+No retorno, um Y-50 com códigos em 157–166 é a rejeição do rateio daquele destinatário: vira o evento `RATEIO` (aviso no sino). Os movimentos 33/34 (alteração/cancelamento do rateio confirmados) também.
 
 ### 3.7 Trailer de lote (5) e trailer de arquivo (9)
 

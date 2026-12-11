@@ -3,6 +3,7 @@ const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const servico = require('../../services/financeiro/cobranca_bancaria');
 const { b, T, ErroCobranca, n, data } = require('../../services/financeiro/cobranca_bancaria/comum');
+const rateio = require('../../services/financeiro/cobranca_bancaria/rateio');
 
 /*
  * Cobrança registrada pelo SAX Web (rota /cobranca_bancaria): convênio do tipo de recebimento (Sicoob pela API v3 na
@@ -65,6 +66,7 @@ const paraLog = (c) => ({
 	certificado_origem: c.certificado_origem === 'D' ? 'O da empresa (MD-e)' : 'Próprio do convênio',
 	login_api: c.credenciais.login_api ? 'Informados' : '',
 	client_id: c.credenciais.client_id ? 'Informado' : '', certificado: c.credenciais.certificado_enviado ? `${c.credenciais.titular} (validade ${data(c.credenciais.validade)})` : '',
+	rateio: rateio.paraLog(c),
 });
 
 // ------------------------------------------------------------------------------------------------ convênio

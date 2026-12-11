@@ -269,6 +269,8 @@ async function preparar({ codigos, data, usuario }) {
 	const cliente = clientes.length === 1 ? await credito.ler(null, clientes[0]) : null;
 	const filial = titulos.length ? Number(titulos[0].filial) : 0;
 	const empresa = params.empresas.get(filial) || {};
+	// Boleto com rateio de crédito no banco: o banco já divide o valor; a baixa manual não lança a parte dos fornecedores
+	const comRateio = await require('../cobranca_bancaria/rateio').titulosComRateio(null, titulos.map((x) => Number(x.codigo)));
 	return {
 		data: dia,
 		destino: sessao ? { tipo: 'caixa', sessao: sessao.id, caixa: sessao.caixa, caixa_nome: sessao.caixa_nome, saldo_dinheiro: saldos ? saldos.dinheiro : 0 } : { tipo: 'conta' },
@@ -288,6 +290,7 @@ async function preparar({ codigos, data, usuario }) {
 				dias_atraso: sug.dias_atraso, tipo_recebimento: tit.tipo_recebimento, tipo_recebimento_nome: regra.nome || '',
 				antecipado: String(tit.antecipado || '').toUpperCase() === 'S' || String(regra.antecipado || '').toUpperCase() === 'S',
 				movimento_conta: String(regra.movimento_conta || 'S').toUpperCase() !== 'N', bloqueio,
+				aviso_rateio: comRateio.has(Number(tit.codigo)) ? `${ident} tem boleto com rateio no banco: quando o cliente paga o boleto, o banco já divide o valor com os fornecedores e a baixa pelo retorno lança essa divisão. A baixa manual não lança a parte dos fornecedores.` : '',
 				originadores: (originais.get(tit.codigo) || []).map((o) => ({ codigo: o.codigo, documento: o.documento, valor: b.r2(o.valor), vencimento: o.vencimento, nota: o.chave_mvto })),
 				devido: b.r2((Number(tit.valor) || 0) - (Number(tit.desconto) || 0) + sug.juros + sug.multa + (Number(tit.acrescimo) || 0)),
 			};
@@ -785,6 +788,12 @@ async function estornarNaTransacao({ codigo }, { simular = false, transaction = 
 		const cartoesFora = vCartoes.filter((c) => String(c.baixado).toUpperCase() !== 'N' || Number(c.antecipacao) !== 0);
 		if (cartoesFora.length) {
 			erros.push(`Os cartões recebidos já foram conciliados ou antecipados (${[...new Map(cartoesFora.map((c) => [c.mvto, c])).values()].map((c) => `conta ${c.conta}, cartão ${c.cartao}, R$ ${b.moeda(c.valor)}, crédito em ${b.dataBr(c.data_credito)}`).join('; ')}). Desfaça a conciliação do cartão antes.`);
+		}
+		// Pagamentos do rateio de crédito no banco (e do split do desktop) já baixados: estornados antes, como no desktop
+		// (FuncoesFinanceiro.isRecebimentoUtilizadoSPLIT). Lido aqui para não criar ciclo entre os serviços.
+		const rateados = await require('../cobranca_bancaria/rateio').pagamentosBaixados(t, lista);
+		if (rateados.length) {
+			erros.push(`O pagamento foi dividido com fornecedores (rateio no banco ou split) e os títulos a pagar dessa divisão estão baixados (${rateados.map((p) => `título ${p.codigo}${p.documento ? ` doc. ${p.documento}` : ''}, R$ ${b.moeda(p.valor)}`).join('; ')}): estorne-os em Pagamentos antes.`);
 		}
 		// Crédito: o saldo do cliente não pode ficar negativo ao tirar o crédito gerado (já usado em outra venda/baixa)
 		const lancsCredito = [...new Map(vCreditos.filter((v) => Number(v.credito) > 0).map((v) => [Number(v.credito), v])).values()];

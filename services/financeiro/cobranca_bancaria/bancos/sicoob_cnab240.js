@@ -203,6 +203,26 @@ function segmentoS(ctx, seq, mov, boleto) {
 	], 'segmento S');
 }
 
+/**
+ * Segmento Y-50 (rateio de crédito, planilha "03.Remessa", REGISTRO DETALHE Y-50): um por fornecedor do rateio, logo
+ * depois dos segmentos da entrada. A conta da empresa (convênio) não vai: fica com o restante. Cálculo 1 = valor
+ * cobrado, tipo 1 = percentual com 3 casas; crédito no mesmo dia (floating 0, sem data). Rejeições e ISPB em branco.
+ * A parcela do rateio (140–145, "Alfa" na planilha) vai em zeros à esquerda: conferir no primeiro arquivo homologado.
+ */
+function segmentoY50(ctx, seq, mov, boleto, d, parcela) {
+	return c.linha([
+		...controle(seq, 'Y', mov),
+		[18, 19, '50'],
+		[20, 24, c.num(ctx.coop.numero, 5)], [25, 25, c.alfa(ctx.coop.dv, 1)], [26, 37, c.num(ctx.conta.numero, 12)], [38, 38, c.num(ctx.conta.dv, 1)], [39, 39, '0'],
+		[40, 59, nossoNumeroCampo(ctx, boleto)],
+		[60, 60, '1'], [61, 61, '1'], [62, 76, c.valor(d.percentual, 15, 3)],
+		[77, 79, c.num(d.banco, 3)], [80, 84, c.num(d.agencia, 5)], [85, 85, c.alfa(d.agenciaDv || '0', 1)],
+		[86, 97, c.num(d.conta, 12)], [98, 98, c.alfa(d.contaDv || '0', 1)], [99, 99, '0'],
+		[100, 139, c.alfa(d.titular, 40)], [140, 145, c.num(parcela, 6)],
+		[146, 148, '000'], [149, 156, '00000000'], [157, 166, c.alfa('', 10)], [167, 174, c.alfa('', 8)], [175, 240, c.alfa('', 66)],
+	], 'segmento Y-50');
+}
+
 function trailerLote(qtdRegistros, titulos, total) {
 	return c.linha([
 		[1, 3, BANCO], [4, 7, '0001'], [8, 8, '5'], [9, 17, c.alfa('', 9)],
@@ -233,7 +253,8 @@ function movimentoDe(item, o) {
 }
 
 /**
- * Arquivo de remessa com um lote. ENTRADA → P, Q, R (+ S com OPCOES.segmentoS); BAIXA/VENCIMENTO/VALOR → os
+ * Arquivo de remessa com um lote. ENTRADA → P, Q, R (+ S com OPCOES.segmentoS) (+ Y-50 por fornecedor do rateio de
+ * crédito, boleto.rateio); BAIXA/VENCIMENTO/VALOR → os
  * segmentos de OPCOES.segmentosInstrucao (padrão só o P, que leva o vencimento e o valor atuais do boleto).
  */
 function gerarRemessa({ convenio, empresa, nsa, data = new Date(), itens = [], opcoes = null }) {
@@ -260,6 +281,13 @@ function gerarRemessa({ convenio, empresa, nsa, data = new Date(), itens = [], o
 			else if (s === 'R') linhasArq.push(segmentoR(ctx, seq, mov, b));
 			else if (s === 'S') linhasArq.push(segmentoS(ctx, seq, mov, b));
 			else throw new Error(`CNAB 240 Sicoob: segmento "${s}" desconhecido.`);
+		}
+		// Rateio de crédito: Y-50 de cada fornecedor só na entrada (os percentuais não mudam nas instruções)
+		if (entrada && b.rateio && Array.isArray(b.rateio.destinatarios)) {
+			b.rateio.destinatarios.forEach((d, i) => {
+				seq += 1;
+				linhasArq.push(segmentoY50(ctx, seq, mov, b, d, i + 1));
+			});
 		}
 		if (entrada || o.totaisTodosMovimentos) {
 			titulos += 1;
@@ -303,8 +331,8 @@ const OCORRENCIAS = {
 	'28': ['TARIFA', 'Débito de tarifas/custas'],
 	'29': ['OUTRA', 'Ocorrências do pagador'],
 	'30': ['REJEICAO', 'Alteração de dados rejeitada'],
-	'33': ['OUTRA', 'Confirmação da alteração dos dados do rateio de crédito'],
-	'34': ['OUTRA', 'Confirmação do cancelamento dos dados do rateio de crédito'],
+	'33': ['RATEIO', 'Confirmação da alteração dos dados do rateio de crédito'],
+	'34': ['RATEIO', 'Confirmação do cancelamento dos dados do rateio de crédito'],
 	'35': ['OUTRA', 'Confirmação do desagendamento do débito automático'],
 	'36': ['OUTRA', 'Confirmação de envio de e-mail/SMS'],
 	'37': ['OUTRA', 'Envio de e-mail/SMS rejeitado'],
@@ -461,6 +489,29 @@ function evento(t, u) {
 	return ev;
 }
 
+/** Y-50 do retorno com rejeição → evento RATEIO (aviso); null sem rejeição. */
+function eventoRateio(t, l) {
+	const motivos = [];
+	for (let p = 157; p <= 165; p += 2) {
+		const m = c.campo(l, p, p + 1).trim();
+		if (m && m !== '00') motivos.push(m);
+	}
+	if (!motivos.length) return null;
+	const parcela = c.campo(l, 140, 145).trim();
+	const destino = `banco ${c.campo(l, 77, 79)}, agência ${Number(c.soDigitos(c.campo(l, 80, 84))) || 0}, conta ${Number(c.soDigitos(c.campo(l, 86, 97))) || 0}-${c.campo(l, 98, 98)}`;
+	const nome = c.campo(l, 100, 139).trim();
+	const id = t.nn ? t.nn.numero : `SN${t.identificacao || t.seuNumero}`;
+	return {
+		tipo: 'RATEIO', ocorrencia: t.ocorrencia, motivos,
+		descricao: `Rateio de crédito recusado para ${nome || 'o destinatário'} (${destino}), motivos ${motivos.join(', ')}`,
+		nossoNumero: t.nn ? t.nn.numero : null, nossoNumeroDv: t.nn ? t.nn.dv : '', parcela: t.nn ? t.nn.parcela : 0,
+		seuNumero: t.seuNumero, identificacao: t.identificacao, vencimento: t.vencimento, valorTitulo: r2(t.valorTitulo), valorPago: 0,
+		juros: 0, desconto: 0, abatimento: 0, tarifa: 0, valorLiquido: 0, outrasDespesas: 0, outrosCreditos: 0,
+		dataOcorrencia: '', dataCredito: '', canal: 'Rateio de crédito', pagador: { documento: t.pagadorDocumento, nome: t.pagadorNome },
+		chave: `RET:Y50:${id}:${t.ocorrencia}:${parcela}:${motivos.join('-')}`,
+	};
+}
+
 /** Arquivo de retorno → cabeçalho + eventos (um por título, T e U juntos). Lança Error se não for retorno do Sicoob. */
 function lerRetorno(texto) {
 	const ls = c.linhas(texto);
@@ -486,6 +537,7 @@ function lerRetorno(texto) {
 		ocorrencias: [],
 	};
 	let pendente = null;
+	let ultimoT = null;
 	const fechar = (u) => { if (pendente) r.ocorrencias.push(evento(pendente, u)); pendente = null; };
 	for (const l of ls) {
 		if (c.tipoRegistro(l) !== '3') continue;
@@ -493,10 +545,16 @@ function lerRetorno(texto) {
 		if (seg === 'T') {
 			fechar(null); // T sem U (não deveria acontecer): vai com valores zerados
 			pendente = lerT(l, dataCreditoLote);
+			ultimoT = pendente;
 		} else if (seg === 'U') {
 			if (pendente && c.campo(l, 16, 17) === pendente.ocorrencia) fechar(lerU(l));
+		} else if (seg === 'Y' && c.campo(l, 18, 19) === '50' && ultimoT) {
+			// Y-50 do rateio: só interessa a rejeição (157–166, até 5 motivos C066), que vira aviso
+			fechar(null);
+			const ev = eventoRateio(ultimoT, l);
+			if (ev) r.ocorrencias.push(ev);
 		}
-		// Y-50 (rateio) e W (ACBr) não trazem dados usados aqui
+		// W (ACBr) não traz dados usados aqui
 	}
 	fechar(null);
 	return r;
