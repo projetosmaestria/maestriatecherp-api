@@ -121,7 +121,7 @@ router.get('/:id/integracao_conciliadora/meios_captura', verificarjwt, (req, res
 	integracaoConciliadora.meiosCaptura(req, res);
 });
 
-/* GET empresa */
+/* GET empresa (com setor_padrao_pedido e setores_empresa: setor de estoque dos pedidos, como o desktop) */
 router.get('/:id', verificarjwt, (req, res) => {
 	empresa.read(req, res);
 });

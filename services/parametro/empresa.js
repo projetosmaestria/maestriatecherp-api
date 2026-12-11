@@ -108,6 +108,8 @@ module.exports.details = async function (params, req) {
 	if (!empresa) return null;
 	const dados = empresa.dataValues;
 	dados.parametro_campos = await camposDaEmpresa(Number(dados.codigo));
+	// Setor padrão dos pedidos e setores que valem para a empresa (aplicativo e orçamento web já vêm com o setor)
+	Object.assign(dados, await require('../vendas/setor_pedido').daEmpresa(Number(dados.codigo)).catch(() => ({})));
 	return dados;
 };
 
