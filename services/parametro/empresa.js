@@ -142,12 +142,19 @@ const CADASTRO = {
 	// E-mail de envio (fiscal) e do financeiro — as senhas não entram aqui
 	nome_email: 'NOME_EMAIL', host_email: 'HOST_EMAIL', usuario_email: 'USUARIO_EMAIL', porta_email: 'PORTA_EMAIL', autent_email: 'AUTENT_EMAIL',
 	host_email_finan: 'HOST_EMAIL_FINAN', usuario_email_finan: 'USUARIO_EMAIL_FINAN', porta_email_finan: 'PORTA_EMAIL_FINAN', autent_email_finan: 'AUTENT_EMAIL_FINAN',
+	// E-mail de orçamentos e pedidos (CadEmpresa.pas, aba E-mail > Orçamento; services/vendas/orcamento_email.js)
+	nome_email_orcamento: 'NOME_EMAIL_ORCAMENTO', host_email_orcamento: 'HOST_EMAIL_ORCAMENTO', porta_email_orcamento: 'PORTA_EMAIL_ORCAMENTO',
+	usuario_email_orcamento: 'USUARIO_EMAIL_ORCAMENTO', autenticacao_email_orcamento: 'AUTENTICACAO_EMAIL_ORCAMENTO', tls_orcamento: 'TLS_ORCAMENTO',
+	tls_orcamento_tipo: 'TLS_ORCAMENTO_TIPO', assinatura_email_orcamento: 'ASSINATURA_EMAIL_ORCAMENTO', tipo_config_email_orcamento: 'TIPO_CONFIG_EMAIL_ORCAMENTO',
 };
 // Somente leitura na tela (o desktop é quem grava)
 const SO_LEITURA = new Set(['data_cadastro', 'data_vencimento_certificado']);
 // Senhas que a tela pode trocar (nunca devolvidas: só acesso_email*_configurado; o filtro de credenciais da API
 // remove das respostas qualquer chave com "senha")
-const SENHAS = { senha_email: 'SENHA_EMAIL', senha_email_finan: 'SENHA_EMAIL_FINAN' };
+const SENHAS = { senha_email: 'SENHA_EMAIL', senha_email_finan: 'SENHA_EMAIL_FINAN', senha_email_orcamento: 'SENHA_EMAIL_ORCAMENTO' };
+// Campo *_configurado de cada senha (a tela mostra "configurada" sem receber a senha)
+const SENHA_CONFIGURADA = { senha_email: 'acesso_email_configurado', senha_email_finan: 'acesso_email_finan_configurado', senha_email_orcamento: 'acesso_email_orcamento_configurado' };
+module.exports.SENHA_CONFIGURADA = SENHA_CONFIGURADA;
 module.exports.CADASTRO = CADASTRO;
 
 const ROTULOS = {
@@ -170,6 +177,11 @@ const ROTULOS = {
 	autent_email: 'Servidor exige autenticação', senha_email: 'Senha do e-mail',
 	host_email_finan: 'Servidor de e-mail do financeiro', usuario_email_finan: 'Usuário do e-mail do financeiro', porta_email_finan: 'Porta do e-mail do financeiro',
 	autent_email_finan: 'E-mail do financeiro exige autenticação', senha_email_finan: 'Senha do e-mail do financeiro',
+	nome_email_orcamento: 'Nome do remetente dos orçamentos', host_email_orcamento: 'Servidor de e-mail dos orçamentos (SMTP)',
+	porta_email_orcamento: 'Porta do e-mail dos orçamentos', usuario_email_orcamento: 'Usuário do e-mail dos orçamentos',
+	autenticacao_email_orcamento: 'E-mail dos orçamentos exige autenticação', senha_email_orcamento: 'Senha do e-mail dos orçamentos',
+	tls_orcamento: 'Conexão segura (TLS) do e-mail dos orçamentos', tls_orcamento_tipo: 'Tipo de conexão segura do e-mail dos orçamentos',
+	assinatura_email_orcamento: 'Assinatura do e-mail dos orçamentos', tipo_config_email_orcamento: 'Formato do e-mail dos orçamentos',
 	logomarca: 'Logomarca', logonfe: 'Logo da NF-e',
 };
 module.exports.ROTULOS = ROTULOS;
@@ -189,12 +201,13 @@ module.exports.cadastro = async function (codigo) {
 			${existentes.has('ATIVO') ? "COALESCE(e.ATIVO, 'S')" : "'S'"} ativo,
 			${existentes.has('SENHA_EMAIL') ? "(TRIM(COALESCE(e.SENHA_EMAIL, '')) <> '')" : '0'} acesso_email_configurado,
 			${existentes.has('SENHA_EMAIL_FINAN') ? "(TRIM(COALESCE(e.SENHA_EMAIL_FINAN, '')) <> '')" : '0'} acesso_email_finan_configurado,
+			${existentes.has('SENHA_EMAIL_ORCAMENTO') ? "(TRIM(COALESCE(e.SENHA_EMAIL_ORCAMENTO, '')) <> '')" : '0'} acesso_email_orcamento_configurado,
 			(e.LOGOMARCA IS NOT NULL AND LENGTH(e.LOGOMARCA) > 0) logomarca_configurada,
 			${existentes.has('LOGONFE') ? '(e.LOGONFE IS NOT NULL AND LENGTH(e.LOGONFE) > 0)' : '0'} logonfe_configurada
 		FROM empresas e WHERE e.FILIAL = :codigo`, { codigo });
 	if (!linha) return null;
 	Object.defineProperty(linha, '_colunas', { value: existentes, enumerable: false });
-	for (const k of ['acesso_email_configurado', 'acesso_email_finan_configurado', 'logomarca_configurada', 'logonfe_configurada']) linha[k] = Number(linha[k]) === 1;
+	for (const k of ['acesso_email_configurado', 'acesso_email_finan_configurado', 'acesso_email_orcamento_configurado', 'logomarca_configurada', 'logonfe_configurada']) linha[k] = Number(linha[k]) === 1;
 	linha.data_cadastro = dataIso(linha.data_cadastro);
 	linha.data_vencimento_certificado = dataIso(linha.data_vencimento_certificado);
 	// Série/ambiente da NF-e e o certificado (só leitura; ficam no desktop)
@@ -221,12 +234,17 @@ const TAMANHOS = {
 	nome_con: 200, crc_con: 15, cpf_con: 20, cnpj_con: 20, cep_con: 9, end_con: 100, num_con: 10, com_con: 100, bai_con: 50, cid_con: 100,
 	tel_con: 15, cel_con: 15, fax_con: 15, ema_con: 50, msg1: 50, msg2: 50, msg3: 50, garantia: 255, validade: 255, observacoes: 255,
 	nome_email: 100, host_email: 100, usuario_email: 50, host_email_finan: 100, usuario_email_finan: 50, senha_email: 50, senha_email_finan: 50,
+	nome_email_orcamento: 100, host_email_orcamento: 100, usuario_email_orcamento: 50, senha_email_orcamento: 50, assinatura_email_orcamento: 2000,
 };
-const SN = new Set(['contrib', 'avisa_vencimento_certificado', 'autent_email', 'autent_email_finan']);
+const SN = new Set(['contrib', 'avisa_vencimento_certificado', 'autent_email', 'autent_email_finan', 'autenticacao_email_orcamento', 'tls_orcamento']);
 const ENUMS = {
 	ativ_empr: ['D', 'I', 'O', 'M', 'E', 'F', 'P', 'R', 'U'], regime_tribut: ['S', 'SE', 'N'], regime_tribut_servico: ['S', 'SE', 'N'],
 	lucro: ['P', 'R'], situacao: ['A', 'I'],
+	tls_orcamento_tipo: ['utNoTLSSupport', 'utUseImplicitTLS', 'utUseRequireTLS', 'utUseExplicitTLS'],
+	tipo_config_email_orcamento: ['HTML', 'MATRICIAL'],
 };
+// Listas com maiúsculas e minúsculas como o desktop grava (não passam por toUpperCase)
+const ENUMS_EXATOS = new Set(['tls_orcamento_tipo']);
 // Casas decimais aceitas pelo desktop: valor unitário 2 a 7, quantidade 0 a 7
 const DECIMAIS = Object.keys(CADASTRO).filter((k) => k.startsWith('decimal_'));
 
@@ -261,14 +279,15 @@ function montarAlteracao(atual, corpo) {
 
 		if (SN.has(campo)) valor = valor === 'S' ? 'S' : 'N';
 		else if (ENUMS[campo]) {
-			valor = valor.toUpperCase();
-			if (!ENUMS[campo].includes(valor)) { problemas.push(`${ROTULOS[campo]}: valor inválido`); continue; }
+			if (!ENUMS_EXATOS.has(campo)) valor = valor.toUpperCase();
+			// tipo de TLS vazio = automático (pela porta, como o envio decide)
+			if (!(valor === '' && campo === 'tls_orcamento_tipo') && !ENUMS[campo].includes(valor)) { problemas.push(`${ROTULOS[campo]}: valor inválido`); continue; }
 		} else if (DECIMAIS.includes(campo)) {
 			const n = Number(valor);
 			const minimo = campo.includes('_unit') ? 2 : 0;
 			if (!Number.isInteger(n) || n < minimo || n > 7) { problemas.push(`${ROTULOS[campo]}: use de ${minimo} a 7 casas`); continue; }
 			valor = n;
-		} else if (['porta_email', 'porta_email_finan', 'dias_certificado', 'cod_cidade_ibge', 'cod_cidcon_ibge'].includes(campo)) {
+		} else if (['porta_email', 'porta_email_finan', 'porta_email_orcamento', 'dias_certificado', 'cod_cidade_ibge', 'cod_cidcon_ibge'].includes(campo)) {
 			const n = valor === '' ? 0 : Number(valor);
 			if (!Number.isInteger(n) || n < 0 || n > 9999999) { problemas.push(`${ROTULOS[campo]}: informe um número inteiro`); continue; }
 			if (campo === 'dias_certificado' && n > 365) { problemas.push(`${ROTULOS[campo]}: use até 365 dias`); continue; }
@@ -314,6 +333,11 @@ async function validar(final, codigo) {
 	if (vazio(final.cmc)) problemas.push('Informe a inscrição municipal');
 	if (!vazio(final.email) && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(final.email).trim())) problemas.push('E-mail inválido');
 	if (!vazio(final.ema_con) && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(final.ema_con).trim())) problemas.push('E-mail do contador inválido');
+	// Conta de orçamentos: servidor preenchido pede porta e o e-mail da empresa (remetente, como o desktop)
+	if (!vazio(final.host_email_orcamento)) {
+		if (!(Number(final.porta_email_orcamento) > 0)) problemas.push('Informe a porta do e-mail dos orçamentos');
+		if (vazio(final.email)) problemas.push('Informe o e-mail da empresa: ele é o remetente dos orçamentos');
+	}
 
 	return problemas;
 }

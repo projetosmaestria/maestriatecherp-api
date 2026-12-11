@@ -47,7 +47,15 @@ jest.mock('../../controllers/vendas/pedido_venda_parametros', () => ({
 	avisoOrcamentoAberto: jest.fn(async () => ''), regrasTela: jest.fn(async () => ({})),
 }));
 jest.mock('../../services/precos', () => ({ bloqueio: { conferir: jest.fn(async () => []) } }));
-jest.mock('../../services/vendas/pedidos', () => ({ enviar_email: jest.fn(async () => ({ status: true, mensagem: 'E-mail enviado com sucesso' })), details: jest.fn() }));
+jest.mock('../../services/vendas/pedidos', () => ({ details: jest.fn() }));
+// Envio pela conta de e-mail do colaborador ou da empresa (services/vendas/orcamento_email.js), sem servidor de e-mail
+jest.mock('../../services/vendas/orcamento_email', () => {
+	class ErroEmail extends Error { constructor(m, s = 422) { super(m); this.status = s; } }
+	return {
+		ErroEmail, EMAIL_VALIDO: /^[^\s@;,]+@[^\s@;,]+\.[^\s@;,]+$/,
+		enviar: jest.fn(async () => ({ conta: { origem: 'empresa', rotulo: 'conta de orçamentos da empresa', remetente: 'vendas@exemplo.com.br' }, aviso: null, assunto: 'Orçamento 10' })),
+	};
+});
 jest.mock('../../services/integracao/xkeychat_fila', () => ({ enfileirar: jest.fn(), processarAgora: jest.fn() }));
 jest.mock('../../models/parametro/parametros', () => ({}));
 jest.mock('../../models/vendas/pedido_item', () => ({}));
@@ -56,7 +64,7 @@ jest.mock('http', () => ({ ...jest.requireActual('http'), request: jest.fn(() =>
 const http = require('http');
 const helper = require('../../utils/helper.util');
 const regrasVenda = require('../../controllers/vendas/pedido_venda_parametros');
-const PedidoService = require('../../services/vendas/pedidos');
+const emailServico = require('../../services/vendas/orcamento_email');
 const acoes = require('../../controllers/vendas/pedido_venda_acoes');
 const pedidoAntigo = require('../../controllers/vendas/pedido');
 const gravacao = require('../../controllers/vendas/pedido_venda_gravacao');
@@ -83,7 +91,7 @@ beforeEach(() => {
 	negadas = [];
 	helper.verificarPermissao.mockImplementation(async (codigo) => !negadas.includes(codigo));
 	regrasVenda.visivel.mockImplementation(async () => true);
-	PedidoService.enviar_email.mockImplementation(async () => ({ status: true, mensagem: 'E-mail enviado com sucesso' }));
+	emailServico.enviar.mockClear();
 	registro = { codigo: 10, tipo: '1', situacao: 'EA', filial: 1, setor: 1, vendedor: 3, cliente: 7, faturado: 0, separado: 0, separacao: 'N', linhas: 1, contrato_pai: null, data_pedido: null };
 	quando(/AS faturado/, () => [registro]);
 	quando(/information_schema\.COLUMNS/, (r) => ({
@@ -98,7 +106,7 @@ describe('e-mail e impressão: permissão de imprimir do desktop (017.09 / 019.0
 		expect(res.statusCode).toBe(403);
 		expect(res.corpo.message).toMatch(/imprimir ou enviar por e-mail o orçamento 10/);
 		expect(res.corpo.message).toMatch(/017 - Contratos \(em aberto\)\/Orçamentos\/Ordens de serviço &gt; Marcar Visualizar \(017\.09\)/);
-		expect(PedidoService.enviar_email).not.toHaveBeenCalled();
+		expect(emailServico.enviar).not.toHaveBeenCalled();
 	});
 
 	test('pedido (aprovado) exige 019.08, e não a 017.09', async () => {
@@ -111,7 +119,7 @@ describe('e-mail e impressão: permissão de imprimir do desktop (017.09 / 019.0
 		negadas = ['017.09'];
 		res = await pedir(acoes.email, { body: { email: 'cliente@exemplo.com.br' } });
 		expect(res.statusCode).toBe(200);
-		expect(PedidoService.enviar_email).toHaveBeenCalledTimes(1);
+		expect(emailServico.enviar).toHaveBeenCalledTimes(1);
 	});
 
 	test('ordem de serviço em aberto: mensagem no feminino e 017.09', async () => {
@@ -125,7 +133,7 @@ describe('e-mail e impressão: permissão de imprimir do desktop (017.09 / 019.0
 	test('com a permissão: envia (e o e-mail inválido continua 422)', async () => {
 		let res = await pedir(acoes.email, { body: { email: 'cliente@exemplo.com.br' } });
 		expect(res.statusCode).toBe(200);
-		expect(PedidoService.enviar_email).toHaveBeenCalledWith(expect.objectContaining({ codigo: 10, email: 'cliente@exemplo.com.br' }));
+		expect(emailServico.enviar).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ codigo: 10 }), expect.objectContaining({ para: ['cliente@exemplo.com.br'] }));
 		res = await pedir(acoes.email, { body: { email: 'sem-arroba' } });
 		expect(res.statusCode).toBe(422);
 	});
@@ -135,7 +143,7 @@ describe('e-mail e impressão: permissão de imprimir do desktop (017.09 / 019.0
 		negadas = ['017.09'];
 		const res = await pedir(acoes.email, { body: { email: 'cliente@exemplo.com.br' } });
 		expect(res.statusCode).toBe(404);
-		expect(PedidoService.enviar_email).not.toHaveBeenCalled();
+		expect(emailServico.enviar).not.toHaveBeenCalled();
 	});
 
 	test('rota antiga GET /pedido/imprimir/:id/:config sem 017.09: 403 e o serviço de impressão do desktop não é chamado', async () => {
@@ -159,12 +167,12 @@ describe('e-mail e impressão: permissão de imprimir do desktop (017.09 / 019.0
 		regrasVenda.visivel.mockImplementation(async () => false);
 		res = await pedir(pedidoAntigo.enviar_email, { params: {}, body: { codigo: 10, email: 'cliente@exemplo.com.br' } });
 		expect(res.statusCode).toBe(404);
-		expect(PedidoService.enviar_email).not.toHaveBeenCalled();
+		expect(emailServico.enviar).not.toHaveBeenCalled();
 		regrasVenda.visivel.mockImplementation(async () => true);
 		negadas = [];
 		res = await pedir(pedidoAntigo.enviar_email, { params: {}, body: { codigo: 10, email: 'cliente@exemplo.com.br' } });
 		expect(res.statusCode).toBe(200);
-		expect(res.corpo).toEqual({ status: true, mensagem: 'E-mail enviado com sucesso' });
+		expect(res.corpo.message).toMatch(/E-mail enviado para cliente@exemplo\.com\.br pela conta de orçamentos da empresa/);
 	});
 });
 

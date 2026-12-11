@@ -22,6 +22,8 @@ const database = require('../../databases/sq_principal');
  *   PUT    /empresa/:id                grava (315.03; CNPJ não muda — só o suporte; situação só supervisor)
  *   DELETE /empresa/:id[,id]           exclui (315.04; em uso → 409, nenhuma é excluída)
  *   POST   /empresa                    bloqueado: a criação de empresa é feita pelo suporte (SAX desktop)
+ *   POST   /empresa/:id/email_teste    { conta: orcamento|nfe, para, campos da tela } e-mail de teste da conta (315.03); a senha
+ *                                      em branco usa a gravada
  *
  * Quem vê: empresas liberadas em Colaboradores > Liberação de filial (supervisor e acesso restrito veem todas) e,
  * com token de API restrito, só as do token. Segredos (senhas, tokens, chaves) nunca saem nas respostas nem no log.
@@ -283,7 +285,7 @@ module.exports.update = async function (req, res) {
 		const logAntes = paraLog(antes);
 		const logDepois = paraLog(depois);
 		// Senhas e logos: só o fato de terem mudado
-		for (const s of resultado.senhas) { logAntes[s] = antes[s === 'senha_email' ? 'acesso_email_configurado' : 'acesso_email_finan_configurado'] ? 'anterior' : ''; logDepois[s] = 'alterada'; }
+		for (const s of resultado.senhas) { logAntes[s] = antes[EmpresaService.SENHA_CONFIGURADA[s]] ? 'anterior' : ''; logDepois[s] = 'alterada'; }
 		for (const logo of ['logomarca', 'logonfe']) {
 			if (corpo[`_${logo}_buffer`] || corpo[`${logo}_remover`] === true) { logAntes[logo] = antes[`${logo}_configurada`] ? 'anterior' : ''; logDepois[logo] = corpo[`${logo}_remover`] === true ? '' : 'nova imagem'; }
 		}
@@ -532,3 +534,40 @@ module.exports.excluirAliquotaSimples = async function (req, res) {
 
 module.exports.PERMISSAO = PERMISSAO;
 module.exports.avisoPermissao = avisoPermissao;
+
+/**
+ * POST /empresa/:id/email_teste { conta: orcamento|nfe, para, email, nome, host, porta, usuario, senha, autenticar, tls, tls_tipo }
+ * — manda um e-mail de teste com o que está na tela (sem gravar). Campo não enviado vale o gravado; senha em branco, a
+ * gravada. 315.03 Alterar.
+ */
+module.exports.emailTeste = async function (req, res) {
+	if (!(await helper.verificarPermissao(PERMISSAO.alterar, req.userId))) return semPermissao(res, 'testar o e-mail da empresa', 'Alterar (315.03)');
+	try {
+		const emailServico = require('../../services/vendas/orcamento_email');
+		const codigo = codigoDe(req.params.id);
+		if (!codigo || !(await EmpresaService.liberada(req, codigo))) return res.status(404).json({ message: NAO_LIBERADA });
+		const b = req.body || {};
+		const tipo = b.conta === 'nfe' ? 'nfe' : 'orcamento';
+		const para = String(b.para || '').trim();
+		if (!emailServico.EMAIL_VALIDO.test(para)) return res.status(422).json({ message: 'Informe um e-mail válido para receber o teste.', erros: ['E-mail do teste inválido.'] });
+		const col = tipo === 'nfe'
+			? { nome: 'NOME_EMAIL', host: 'HOST_EMAIL', porta: 'PORTA_EMAIL', usuario: 'USUARIO_EMAIL', senha: 'SENHA_EMAIL', autenticar: 'AUTENT_EMAIL', tls: 'TLS_FISCAL', tls_tipo: 'TLS_FISCAL_TIPO', assinatura: "''" }
+			: { nome: 'NOME_EMAIL_ORCAMENTO', host: 'HOST_EMAIL_ORCAMENTO', porta: 'PORTA_EMAIL_ORCAMENTO', usuario: 'USUARIO_EMAIL_ORCAMENTO', senha: 'SENHA_EMAIL_ORCAMENTO', autenticar: 'AUTENTICACAO_EMAIL_ORCAMENTO', tls: 'TLS_ORCAMENTO', tls_tipo: 'TLS_ORCAMENTO_TIPO', assinatura: 'ASSINATURA_EMAIL_ORCAMENTO' };
+		const [g] = await consultar(`SELECT TRIM(EMAIL) email, ${Object.entries(col).map(([k, c]) => `${c} \`${k}\``).join(', ')} FROM ${P()}_principal.empresas WHERE FILIAL = :codigo`, { codigo });
+		if (!g) return res.status(404).json({ message: NAO_LIBERADA });
+		const v = (k) => (b[k] !== undefined && b[k] !== null && String(b[k]) !== '' ? b[k] : g[k]);
+		const { conta, faltando } = emailServico.montarConta({
+			origem: tipo, rotulo: tipo === 'nfe' ? 'conta de notas e documentos da empresa' : 'conta de orçamentos da empresa',
+			email: v('email'), nome: v('nome'), host: v('host'), porta: v('porta'), usuario: v('usuario'), senha: b.senha ? b.senha : g.senha,
+			autenticar: v('autenticar'), tls: v('tls'), tlsTipo: v('tls_tipo'), assinatura: v('assinatura'),
+		});
+		if (!conta) return res.status(422).json({ message: `Falta preencher: ${faltando.join(', ')}.`, erros: faltando });
+		const r = await emailServico.testar(conta, para, { quem: `empresa ${codigo}` });
+		res.json({ message: `E-mail de teste enviado para ${r.para} (remetente ${r.remetente}). Confira a caixa de entrada e o spam.` });
+	} catch (erro) {
+		const emailServico = require('../../services/vendas/orcamento_email');
+		if (erro instanceof emailServico.ErroEmail) return res.status(erro.status).json({ message: erro.message });
+		console.error('Teste do e-mail da empresa:', erro);
+		res.status(500).json({ message: 'Erro ao testar o e-mail.' });
+	}
+};

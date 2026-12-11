@@ -191,9 +191,40 @@ router.post('/:id/baixar', verificarjwt, (req, res) => {
 	/* #swagger.description = `Baixa manual do pedido (AI/AP/FP -> BM): separação volta a N, grava data/hora da baixa e libera os lotes/séries reservados. Exige 019.12.` */
 	acoes.baixar(req, res);
 });
+const linkOrcamento = require('../../controllers/vendas/orcamento_link');
+router.get('/:id/link', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Link online do orçamento/pedido para o cliente: situação (sem o código) — validade, último envio, primeiro e último acesso e número de acessos. Exige 017.09 (orçamento) ou 019.08 (pedido).` */
+	linkOrcamento.situacao(req, res);
+});
+router.post('/:id/link', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Link online do orçamento/pedido <code>{ novo }</code>: devolve o link ativo (ou gera um, se não houver ou com <code>novo</code>; o novo encerra o anterior). O código (<code>link.codigo</code>) é cifrado pelo front com o CNPJ para montar <code>&lt;front&gt;/orcamento/&lt;código&gt;</code>. Só orçamentos (tipo 1 e 2) e pedidos; 422 para OS, contrato, devolução, cancelado, reprovado ou orçamento vencido. Validade: a do orçamento, com teto em <code>orcamento_validade_link_dias</code> da empresa. Exige 017.09/019.08.` */
+	linkOrcamento.obter(req, res);
+});
+router.post('/:id/link/envio', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Registra o envio do link online <code>{ canal: C (copiado) | W (WhatsApp Web), para }</code>. Exige 017.09/019.08.` */
+	linkOrcamento.envio(req, res);
+});
+router.post('/:id/link/whatsapp', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Envia o link online pelo XKEYchat da empresa <code>{ link, para, mensagem }</code> (fila de envios, origem orçamento; respeita o "não receber WhatsApp" do cliente). Sem o XKEYchat ativo: 409 com <code>sem_xkeychat</code>.` */
+	linkOrcamento.whatsapp(req, res);
+});
+router.post('/:id/link/revogar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Encerra o link online do registro. Exige 017.09/019.08.` */
+	linkOrcamento.revogar(req, res);
+});
+router.get('/:id/link/acessos', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Acessos ao link online do registro (data e hora, IP, navegador e ação: abriu ou baixou o PDF), os 200 mais recentes.` */
+	linkOrcamento.acessos(req, res);
+});
 router.post('/:id/email', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas'] */
-	/* #swagger.description = `Envia o resumo do registro por e-mail { email } (sem e-mail, o do cliente), pelo serviço de e-mail da API. Exige a permissão de imprimir do desktop: 017.09 (orçamento, OS e contrato em aberto) ou 019.08 (pedido); sem ela, 403 com o caminho. 502 se o envio falhar.` */
+	/* #swagger.description = `Envia o registro por e-mail <code>{ email, anexo, link }</code> (até 5 endereços; sem e-mail, o do cliente) pela conta do vendedor ou da empresa (regra do colaborador e <code>EMAIL_VENDEDOR_ORCAMENTO</code> da empresa), com o assunto da empresa; <code>link</code> é o link online do orçamento. 422 com <code>sem_conta</code> quando não há conta de e-mail configurada. Exige a permissão de imprimir do desktop: 017.09 (orçamento, OS e contrato em aberto) ou 019.08 (pedido); sem ela, 403 com o caminho. 502 se o envio falhar.` */
 	acoes.email(req, res);
 });
 router.get('/:id/comissao_marketplace', verificarjwt, (req, res) => {

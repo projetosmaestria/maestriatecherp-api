@@ -131,6 +131,13 @@ router.put('/:id', verificarjwt, (req, res) => {
 	empresa.update(req, res);
 });
 
+/* POST empresa/:id/email_teste: e-mail de teste da conta de orçamentos ou de notas com o que está na tela (315.03) */
+router.post('/:id/email_teste', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Parâmetros'] */
+	/* #swagger.description = `Manda um e-mail de teste <code>{ conta: orcamento|nfe, para, email, nome, host, porta, usuario, senha, autenticar, tls, tls_tipo }</code> com os dados da tela, sem gravar (campo ausente = o gravado; senha em branco = a gravada). Exige 315.03; 502 com a resposta do servidor de e-mail se falhar.` */
+	empresa.emailTeste(req, res);
+});
+
 /* POST empresa: bloqueado no SAX Web (criação pelo suporte / SAX desktop) */
 router.post('/', verificarjwt, (req, res) => {
 	empresa.create(req, res);
