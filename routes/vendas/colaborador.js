@@ -26,7 +26,7 @@ router.post('/:id/desbloquear_senha', verificarjwt, (req, res) => acoes.desbloqu
 /* Usuário Xkey: vínculo para o login pelo e-mail e senha da Xkey (003.02, supervisor ou acesso restrito) */
 router.get('/:id/xkey_usuario', verificarjwt, (req, res) => acoes.lerXkeyUsuario(req, res));
 router.put('/:id/xkey_usuario', verificarjwt, (req, res) => acoes.gravarXkeyUsuario(req, res));
-for (const lista of ['filiais', 'setores', 'contas', 'tabelas', 'aprovacao']) {
+for (const lista of ['filiais', 'setores', 'contas', 'tabelas', 'aprovacao', 'impressao']) {
 	router.get(`/:id/${lista}`, verificarjwt, (req, res) => acoes.lerLista(lista)(req, res));
 	router.put(`/:id/${lista}`, verificarjwt, (req, res) => acoes.gravarLista(lista)(req, res));
 }
