@@ -515,3 +515,41 @@ module.exports.acessarComo = async (req, res) => {
         return res.status(500).json({ auth: false, message: 'Não foi possível acessar como este colaborador agora. Tente novamente.' });
     }
 }
+
+/*
+ * POST /auth/integracao: troca o token de integração (header token-api-sax ou corpo { token }) por um JWT de 1 hora
+ * com a identidade do colaborador de integração (services/geral/token_integracao.js). Limite de tentativas por IP.
+ */
+module.exports.integracao = async (req, res) => {
+    const integracao = require('../services/geral/token_integracao');
+    const recusar = (erro) => {
+        if (erro.extra && erro.extra.retryAfter) res.set('Retry-After', String(erro.extra.retryAfter));
+        return res.status(erro.status).json({ auth: false, codigo: erro.codigo, message: erro.message });
+    };
+    try {
+        integracao.limitarTroca(req.ip);
+        if (bancoEmpresa.multiEmpresa() && !req.empresa) {
+            return res.status(400).json({ auth: false, codigo: 'empresa_nao_informada', message: 'Informe a empresa: /cnpj/<cnpj>/auth/integracao, header x-empresa ou { cnpj } no corpo.' });
+        }
+        if (!(await integracao.disponivel())) {
+            return res.status(401).json({ auth: false, codigo: 'aplicacao_nao_autorizada', message: 'Tokens de integração ainda não estão disponíveis nesta base.' });
+        }
+        const texto = String(req.headers['token-api-sax'] || (req.body && req.body.token) || '').trim();
+        if (!texto) return res.status(401).json({ auth: false, codigo: 'aplicacao_nao_autorizada', message: 'Envie o token de integração no header token-api-sax.' });
+        const achado = await integracao.porTexto(texto);
+        integracao.conferir(achado && achado.reg, { ip: req.ip, forma: 'TROCA' });
+        const reg = achado.reg;
+        integracao.limitar(reg);
+        const token = integracao.emitir(reg, req.empresa || null);
+        integracao.registrarUso(reg, req.ip, 'JWT');
+        return res.json({
+            auth: true, token, expira_em: integracao.VALIDADE_JWT_SEGUNDOS,
+            usuario: { codigo: reg.COLABORADOR_ID, nome: reg.V_NOME || '' },
+            ...(achado.anterior ? { aviso: 'Este é o token anterior, aceito só até o fim do prazo de troca. Atualize a integração com o token novo.' } : {}),
+        });
+    } catch (erro) {
+        if (erro instanceof integracao.ErroToken) return recusar(erro);
+        console.error('[Integração] Erro ao trocar o token:', erro && erro.message ? erro.message : erro);
+        return res.status(503).json({ auth: false, message: 'Não foi possível validar o token agora. Tente novamente.' });
+    }
+};

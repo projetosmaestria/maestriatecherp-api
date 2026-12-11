@@ -41,6 +41,8 @@ const CAMPOS = {
 	comissionado: { col: 'COMISSIONADO', tipo: 'sn', rotulo: 'Comissionado' },
 	mobile: { col: 'MOBILE', tipo: 'sn', rotulo: 'Usa o aplicativo (móbile)' },
 	acesso: { col: 'ACESSO', tipo: 'sn', supervisor: true, rotulo: 'Acesso ao sistema' },
+	// Usuário de integração da API (script_token_api_usuario.sql): só leitura aqui; marcado em Parâmetros > Parâmetros da API
+	integracao: { col: 'INTEGRACAO', tipo: 'sn', leitura: true, opcional: true, rotulo: 'Usuário de integração' },
 	supervisor: { col: 'SUPERVISOR', tipo: 'sn', supervisor: true, rotulo: 'Supervisor' },
 	bloqueado: { col: 'BLOQUEADO', tipo: 'sn', supervisor: true, rotulo: 'Bloqueado' },
 	gerar_pagamento: { col: 'GERAR_PAGAMENTO', tipo: 'sn', supervisor: true, rotulo: 'Gerar crédito em conta' },
@@ -192,6 +194,12 @@ function cnpjValido(c) {
  */
 function obrigatorios(r) {
 	const erros = [];
+	// Usuário de integração (não é uma pessoa): só nome e apelido
+	if (String(r.integracao || 'N') === 'S') {
+		if (!String(r.nome || '').trim()) erros.push('Nome / razão social: informe o nome.');
+		if (!String(r.apelido || '').trim()) erros.push('Apelido (usuário): informe o apelido.');
+		return erros;
+	}
 	const doc = digitos(r.cpf);
 	if (!doc) erros.push('CPF / CNPJ: informe o documento.');
 	else if (!(doc.length === 11 ? cpfValido(doc) : cnpjValido(doc))) erros.push('CPF / CNPJ: documento inválido.');

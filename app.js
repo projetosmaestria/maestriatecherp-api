@@ -16,6 +16,9 @@
     }
 
     let app = express();
+    // Atrás de proxy reverso (nginx, balanceador): TRUST_PROXY (ex.: 1 ou loopback) faz o req.ip ser o IP real do
+    // cliente, usado pela lista de IPs e pelo limite de tentativas dos tokens de integração (token_integracao.js)
+    if (process.env.TRUST_PROXY) app.set('trust proxy', /^\d+$/.test(process.env.TRUST_PROXY) ? Number(process.env.TRUST_PROXY) : process.env.TRUST_PROXY);
     const port = process.env.PORT;
     const bodyParser = require('body-parser')
 

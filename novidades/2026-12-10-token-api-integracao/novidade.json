@@ -1,0 +1,9 @@
+{
+  "titulo": "Tokens da API ligados a um usuário de integração",
+  "descricao": "A tela Parâmetros da API foi refeita. Lojas virtuais, marketplaces e outros sistemas que acessam o SAX sozinhos passam a usar um token de integração, ligado a um usuário de integração (um colaborador que não entra no sistema): a integração pode fazer exatamente o que as permissões e as empresas liberadas desse usuário permitem. O token aparece uma única vez ao salvar, pode ter validade (com aviso no sino perto do vencimento), limite de chamadas por minuto e lista de IPs permitidos, e ao gerar um novo token o anterior ainda vale 7 dias. A integração troca o token por um acesso de 1 hora. Os tokens antigos continuam funcionando e podem ser convertidos em token de integração pelo botão Converter. A lista ganhou filtros, filtro avançado, escolha de colunas e exportação.\nOnde fica: Parâmetros e Configurações > Parâmetros da API.\nPermissão: 470 - API SAX (.01 Acessar, .02 Novo, .03 Alterar, .04 Excluir, .05 Ver / gerar novo token).",
+  "modulo": 11,
+  "data_inicio": "2026-12-10",
+  "data_fim": "2027-01-09",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-parametros-da-api/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
