@@ -504,6 +504,14 @@ module.exports.create = async function (req, res) {
 	if (!await pode(P.novo, req)) return semPermissao(res, 'cadastrar clientes', 'Novo (001.02)')
 	try{
 		const body = req.body || {}
+		// Cliente cadastrado a partir de um lead do CRM (conversão): 191.07, lead visível e ainda não convertido
+		const leadId = Number(body.lead) || 0
+		if (leadId) {
+			const regrasLead = require('../crm/lead_regras')
+			if (!await regrasLead.pode(req, '07')) return res.status(403).json({ message: regrasLead.mensagemPermissao('07') })
+			const conferido = await require('../crm/lead').conferirConversao(req, leadId)
+			if (conferido.status) return res.status(conferido.status).json({ message: conferido.message })
+		}
 		// Vendedor sem a 001.14 cadastra o cliente na própria carteira
 		const vendedor = String(req.tipo || '').trim().toUpperCase() === 'V'
 		if (vendedor && req.supervisor !== 'S' && !await helper.verificarPermissao(P.vendedor, req.userId)) body.vendedor_id = req.userId
@@ -532,14 +540,6 @@ module.exports.create = async function (req, res) {
 		}
 		if (!Array.isArray(dados.subregioes)) dados.subregioes = []
 		if (!Array.isArray(dados.contatos)) dados.contatos = []
-		// Cliente cadastrado a partir de um lead do CRM (conversão): 191.07, lead visível e ainda não convertido
-		const leadId = Number(body.lead) || 0
-		if (leadId) {
-			const regrasLead = require('../crm/lead_regras')
-			if (!await regrasLead.pode(req, '07')) return res.status(403).json({ message: regrasLead.mensagemPermissao('07') })
-			const conferido = await require('../crm/lead').conferirConversao(req, leadId)
-			if (conferido.status) return res.status(conferido.status).json({ message: conferido.message })
-		}
 		const cliente = await ClienteService.create(dados)
 		await cadastro.gravarListas(cliente.codigo, listas)
 		await adicionais.gravar(cliente.codigo, extras)
