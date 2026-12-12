@@ -11,7 +11,9 @@ const competenciaFiltros = require('../../controllers/contabil/competencia_filtr
  * Notas consideradas nas duas (como o desktop): da empresa, não canceladas, de série que gera livro fiscal
  * (series.GERAR = 'S'), pela data de saída/entrada.
  *
- * Apuração do ICMS (competência = um mês), por CFOP:
+ * Apuração do ICMS (competência = um mês), por CFOP, lida só do espelho fiscal (cad_nf_espelho e os itens, tributos e
+ * serviços _espelho; decisão 15 da migração do SPED Fiscal, 12/12/2026). Notas do faturamento do período que ainda não
+ * estão no espelho geram o aviso "período não sincronizado" (a apuração não as busca do faturamento):
  *   - complemento e conhecimento de frete (transação do tipo L ou H): os valores do cabeçalho da nota no CFOP da nota
  *     (valor contábil = total da nota, base e ICMS da nota, outras = total − base);
  *   - demais notas: os itens (mvto_produtos TIPO F) somados por CFOP do item: valor contábil = total dos itens, base e
@@ -98,8 +100,11 @@ async function lerEmpresa(req, valor, problemas) {
 	};
 }
 
-/** Notas que entram nas duas apurações (apelidos N, S e T); JOIN_EXTRA entra antes do WHERE. */
-const notasSql = (joinExtra = '') => `FROM cad_nf N
+/** Sufixo das tabelas do espelho fiscal (Apuração do ICMS). */
+const ESPELHO = '_espelho';
+
+/** Notas que entram nas duas apurações (apelidos N, S e T); JOIN_EXTRA entra antes do WHERE; TABELA: cad_nf ou o espelho. */
+const notasSql = (joinExtra = '', tabela = 'cad_nf') => `FROM ${tabela} N
 	JOIN series S ON S.CODIGO = N.SERIE
 	LEFT JOIN transacoes T ON T.CODIGO = N.TRANSACAO AND T.FILIAL = N.FILIAL
 	${joinExtra}
@@ -137,7 +142,7 @@ async function lancamentosIcms(f) {
 	const repl = { filial: f.filial, inicio: f.inicio, fim: f.fim };
 	const notas = await consultar(`SELECT N.CODIGO nota, TRIM(N.CFOP) cfop, N.TOTAL_NF total_nf, N.BASE_ICMS base, N.VALOR_ICMS icms,
 			N.TOTAL_SERVICOS servicos, N.DESC_SERV desc_servicos, T.TIPO tipo, TRIM(MS.CFOP) cfop_servico
-		${notasSql('LEFT JOIN mvto_servicos MS ON MS.CHAVE_MVTO = N.CODIGO AND MS.ITEM = 1')}`, repl);
+		${notasSql(`LEFT JOIN mvto_servicos${ESPELHO} MS ON MS.CHAVE_MVTO = N.CODIGO AND MS.ITEM = 1`, `cad_nf${ESPELHO}`)}`, repl);
 
 	const normal = f.empresa.regime === 'N' ? 1 : 0;
 	const itens = await consultar(`SELECT MP.CHAVE_MVTO nota, TRIM(MP.CFOP) cfop, SUM(MP.TOTAL) total,
@@ -145,8 +150,8 @@ async function lancamentosIcms(f) {
 			SUM(TB.CHAVE_MVTO IS NULL) sem_tributos, SUM(IF(TB.CHAVE_MVTO IS NULL, MP.TOTAL, 0)) total_sem_tributos,
 			SUM(IF(:normal = 1 AND MP.CST REGEXP '[0-9]' AND RIGHT(TRIM(MP.CST), 2) IN ('30', '40', '41'),
 				MP.TOTAL - MP.VALOR_DESCONTO + MP.FRETE + MP.SEGURO + MP.OUTRAS_DESP, 0)) isento
-		${notasSql(`JOIN mvto_produtos MP ON MP.CHAVE_MVTO = N.CODIGO AND MP.TIPO = 'F'
-	LEFT JOIN mvto_tributos TB ON TB.CHAVE_MVTO = MP.CHAVE_MVTO AND TB.ITEM = MP.ITEM`)}
+		${notasSql(`JOIN mvto_produtos${ESPELHO} MP ON MP.CHAVE_MVTO = N.CODIGO AND MP.TIPO = 'F'
+	LEFT JOIN mvto_tributos${ESPELHO} TB ON TB.CHAVE_MVTO = MP.CHAVE_MVTO AND TB.ITEM = MP.ITEM`, `cad_nf${ESPELHO}`)}
 		AND (T.TIPO IS NULL OR T.TIPO NOT IN ('L', 'H'))
 		GROUP BY MP.CHAVE_MVTO, TRIM(MP.CFOP)`, { ...repl, normal });
 
@@ -196,6 +201,27 @@ async function lancamentosIcms(f) {
 	return lancamentos;
 }
 
+/**
+ * Notas do faturamento do período (mesmas regras da apuração) que ainda não estão no espelho fiscal, com o aviso
+ * para a tela e o relatório ("período não sincronizado" quando o espelho não tem nenhuma nota do período).
+ */
+async function conferirEspelho(f) {
+	const repl = { filial: f.filial, inicio: f.inicio, fim: f.fim };
+	const [[fora], [dentro]] = await Promise.all([
+		consultar(`SELECT COUNT(*) n ${notasSql()} AND NOT EXISTS (SELECT 1 FROM cad_nf${ESPELHO} E WHERE E.CODIGO = N.CODIGO)`, repl),
+		consultar(`SELECT COUNT(*) n ${notasSql('', `cad_nf${ESPELHO}`)}`, repl),
+	]);
+	const pendentes = Number(fora && fora.n) || 0;
+	const noEspelho = Number(dentro && dentro.n) || 0;
+	let mensagem = '';
+	if (pendentes) {
+		mensagem = noEspelho
+			? `${pendentes === 1 ? 'Uma nota do faturamento' : `${pendentes} notas do faturamento`} desta competência ainda não ${pendentes === 1 ? 'está' : 'estão'} no espelho fiscal: sincronize em Espelho fiscal para a apuração ficar completa.`
+			: 'Período não sincronizado: as notas desta competência ainda não estão no espelho fiscal. Sincronize em Espelho fiscal para apurar o ICMS.';
+	}
+	return { pendentes, no_espelho: noEspelho, mensagem };
+}
+
 /** Grupo do CFOP pelo primeiro dígito: 1, 2, 3 (entradas), 5, 6, 7 (saídas) ou 0 (não identificado). */
 function grupoCfop(cfop) {
 	const d = Number(soDigitos(cfop).charAt(0));
@@ -241,7 +267,7 @@ const arredondar = (s) => ({ valor: r2(s.valor), base: r2(s.base), imposto: r2(s
  */
 async function consultarIcms(req, q = {}) {
 	const f = await lerFiltrosIcms(req, q);
-	const lancamentos = await lancamentosIcms(f);
+	const [lancamentos, espelho] = await Promise.all([lancamentosIcms(f), conferirEspelho(f)]);
 
 	const porCfop = new Map();
 	const notasRateadas = new Set();
@@ -284,18 +310,20 @@ async function consultarIcms(req, q = {}) {
 		saldo_texto: saldo >= 0 ? 'Saldo credor' : 'Saldo devedor (a recolher)',
 		notas: new Set(lancamentos.map((l) => l.nota)).size,
 		notas_rateadas: notasRateadas.size,
+		origem: 'Espelho fiscal',
+		espelho,
 	};
 }
 
 /** Número, série, datas e cliente/fornecedor das notas (para as janelas de notas). */
-async function dadosDasNotas(codigos) {
+async function dadosDasNotas(codigos, tabela = 'cad_nf') {
 	if (!codigos.length) return new Map();
 	const pub = bancoEmpresa.banco('publico');
 	const linhas = await consultar(`SELECT N.CODIGO nota, N.NUMERO_NF numero, N.SERIE serie, ${competenciaFiltros.dataSql('N.DATA_SAIDA_ENTRADA')} data,
 			${competenciaFiltros.dataSql('N.DATA_EMISSAO')} emissao, N.CLI_FOR cli_for, N.CODIGO_CLI_FOR pessoa_codigo,
 			TRIM(IF(N.CLI_FOR = 'C', C.NOME, COALESCE(NULLIF(TRIM(F.NOME_FANTASIA), ''), F.RAZAO_SOCIAL))) pessoa,
 			T.ENT_SAI ent_sai, TRIM(T.NOME) transacao
-		FROM cad_nf N
+		FROM ${tabela} N
 		LEFT JOIN transacoes T ON T.CODIGO = N.TRANSACAO AND T.FILIAL = N.FILIAL
 		LEFT JOIN ${pub}.cad_clie C ON N.CLI_FOR = 'C' AND C.CODIGO = N.CODIGO_CLI_FOR
 		LEFT JOIN ${pub}.cad_forn F ON N.CLI_FOR <> 'C' AND F.CODIGO = N.CODIGO_CLI_FOR
@@ -329,7 +357,7 @@ async function notasIcms(req, q = {}) {
 		s.rateio = s.rateio || l.rateio;
 	}
 	const { limite, offset } = paginar(q);
-	const dados = await dadosDasNotas([...porNota.keys()]);
+	const dados = await dadosDasNotas([...porNota.keys()], `cad_nf${ESPELHO}`);
 	const todas = [...porNota.entries()]
 		.map(([nota, s]) => ({ ...(dados.get(nota) || { nota }), ...arredondar(s), rateio: s.rateio }))
 		.sort(porDataENumero);
@@ -476,6 +504,6 @@ async function opcoes(req) {
 
 module.exports = {
 	ErroApuracao, GRUPOS, TIPOS_NCM,
-	lerFiltrosIcms, lancamentosIcms, consultarIcms, notasIcms, descricoesCfop, grupoCfop,
+	lerFiltrosIcms, lancamentosIcms, conferirEspelho, consultarIcms, notasIcms, descricoesCfop, grupoCfop,
 	lerFiltrosNcm, consultarNcm, notasNcm, opcoes,
 };

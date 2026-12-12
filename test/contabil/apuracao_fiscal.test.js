@@ -66,7 +66,7 @@ const item = (dados) => ({ nota: 1, cfop: '5.102', total: 0, base: 0, icms: 0, s
 
 const regrasIcms = ({ notas = [], itens = [], empresa = EMPRESA } = {}) => [
 	[/FROM empresas e WHERE e\.FILIAL = :filial/, empresa],
-	[/LEFT JOIN mvto_servicos MS/, notas],
+	[/LEFT JOIN mvto_servicos(_espelho)? MS/, notas],
 	[/GROUP BY MP\.CHAVE_MVTO, TRIM\(MP\.CFOP\)/, itens],
 	[/FROM demo_publico\.regras_cfop/, [
 		{ ent_sai: 'E', cfop: '102', descricao: 'Compra para comercialização' },
@@ -173,7 +173,7 @@ describe('Apuração do ICMS', () => {
 		const c = res.corpo;
 		// Itens das notas de transação L/H não são lidos
 		expect(consulta(/GROUP BY MP\.CHAVE_MVTO/).sql).toMatch(/T\.TIPO NOT IN \('L', 'H'\)/);
-		expect(consulta(/LEFT JOIN mvto_servicos MS/).sql).toMatch(/N\.CANCELADA = 'N' AND S\.GERAR = 'S'/);
+		expect(consulta(/LEFT JOIN mvto_servicos(_espelho)? MS/).sql).toMatch(/N\.CANCELADA = 'N' AND S\.GERAR = 'S'/);
 		expect(c.entradas.map((l) => [l.cfop, l.descricao, l.valor, l.base, l.imposto, l.outras])).toEqual([
 			['1.102', 'Compra para comercialização', 1000, 1000, 190, 0],
 			['1.353', 'Aquisição de serviço de transporte', 500, 400, 48, 100],
@@ -278,5 +278,61 @@ describe('Apuração do NCM', () => {
 		await controller.ncmNotas(req({ filial: 1, inicio: '2026-01-01', fim: '2026-01-31' }), res);
 		expect(res.statusCode).toBe(422);
 		expect(res.corpo.message).toBe('Informe o NCM.');
+	});
+});
+
+describe('Apuração do ICMS no espelho fiscal', () => {
+	const contagens = (fora, dentro) => [
+		[/NOT EXISTS \(SELECT 1 FROM cad_nf_espelho E/, [{ n: fora }]],
+		[/SELECT COUNT\(\*\) n FROM cad_nf_espelho N/, [{ n: dentro }]],
+	];
+
+	test('lê notas, itens, tributos e serviços só das tabelas do espelho', async () => {
+		responder([...contagens(0, 1), ...regrasIcms({
+			notas: [nota({ nota: 3, cfop: '5.102', total_nf: 100, base: 100, icms: 18 })],
+			itens: [item({ nota: 3, total: 100, base: 100, icms: 18 })],
+		})]);
+		const res = resposta();
+		await controller.icms(req({ filial: 1, competencia: '2026-01' }), res);
+		expect(res.statusCode).toBe(200);
+		expect(consulta(/LEFT JOIN mvto_servicos/).sql).toMatch(/FROM cad_nf_espelho N .*LEFT JOIN mvto_servicos_espelho MS/);
+		expect(consulta(/GROUP BY MP\.CHAVE_MVTO/).sql).toMatch(/FROM cad_nf_espelho N .*JOIN mvto_produtos_espelho MP .*LEFT JOIN mvto_tributos_espelho TB/);
+		expect(res.corpo).toMatchObject({ origem: 'Espelho fiscal', espelho: { pendentes: 0, no_espelho: 1, mensagem: '' } });
+	});
+
+	test('notas do faturamento fora do espelho geram o aviso', async () => {
+		responder([...contagens(2, 5), ...regrasIcms()]);
+		const res = resposta();
+		await controller.icms(req({ filial: 1, competencia: '2026-01' }), res);
+		expect(res.corpo.espelho).toMatchObject({ pendentes: 2, no_espelho: 5 });
+		expect(res.corpo.espelho.mensagem).toMatch(/^2 notas do faturamento desta competência ainda não estão no espelho fiscal/);
+		// A conferência usa as mesmas regras da apuração sobre o faturamento
+		expect(consulta(/NOT EXISTS/).sql).toMatch(/FROM cad_nf N .*S\.GERAR = 'S'/);
+	});
+
+	test('espelho vazio na competência: período não sincronizado', async () => {
+		responder([...contagens(1, 0), ...regrasIcms()]);
+		const res = resposta();
+		await controller.icms(req({ filial: 1, competencia: '2026-01' }), res);
+		expect(res.corpo.espelho.mensagem).toMatch(/^Período não sincronizado/);
+	});
+
+	test('a janela de notas do CFOP lê os dados das notas do espelho', async () => {
+		responder([...regrasIcms({
+			notas: [nota({ nota: 3, cfop: '5.102', total_nf: 100 })],
+			itens: [item({ nota: 3, total: 100 })],
+		}), [/WHERE N\.CODIGO IN \(:codigos\)/, [{ nota: 3, numero: 10, serie: 1 }]]]);
+		const res = resposta();
+		await controller.icmsNotas(req({ filial: 1, competencia: '2026-01', cfop: '5.102' }), res);
+		expect(res.statusCode).toBe(200);
+		expect(consulta(/WHERE N\.CODIGO IN/).sql).toMatch(/FROM cad_nf_espelho N/);
+		expect(res.corpo.total).toBe(1);
+	});
+
+	test('a Apuração do NCM continua lendo o faturamento', async () => {
+		responder([[/FROM empresas e WHERE e\.FILIAL = :filial/, EMPRESA]]);
+		const res = resposta();
+		await controller.ncm(req({ filial: 1, inicio: '2026-01-01', fim: '2026-01-31' }), res);
+		expect(consulta(/GROUP BY .*TRIM\(MP\.CFOP\)/).sql).toMatch(/FROM cad_nf N .*JOIN mvto_produtos MP /);
 	});
 });
