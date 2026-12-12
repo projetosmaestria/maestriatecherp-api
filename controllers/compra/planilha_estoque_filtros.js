@@ -5,6 +5,7 @@ const { catalogoPublico } = require('../../utils/filtro_avancado');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const parametros = require('../../utils/parametros_cliente');
 const { TIPOS: TIPOS_PRODUTO } = require('../../utils/produto_tipos');
+const { MOVIMENTOS_POR_TIPO } = require('../../services/estoque/planilha_estoque');
 
 /*
  * Filtro avançado e colunas da grid de Compras > Estoque > Relatórios > Planilha do estoque geral
@@ -82,6 +83,11 @@ function campos(r = PADRAO_ROTULOS) {
 		saldo_periodo: { rotulo: 'Saldo no fim do período', grupo: 'Movimentos do período', tipo: 'numero', ...calc('saldo_periodo') },
 		movimentou: { rotulo: 'Teve movimento no período', grupo: 'Movimentos do período', tipo: 'sn', ...calc('movimentou') },
 
+		// Movimentos do período por tipo (entradas − saídas; o antigo relatório 056)
+		...Object.fromEntries(Object.entries(MOVIMENTOS_POR_TIPO).map(([k, t]) => [k, {
+			rotulo: `${t.rotulo} no período (entradas − saídas)`, grupo: 'Movimentos por tipo', tipo: 'numero', ...calc(k),
+		}])),
+
 		// Valores
 		preco: { rotulo: 'Preço da tabela', grupo: 'Valores', tipo: 'numero', ...calc('preco') },
 		custo_medio: { rotulo: 'Custo médio', grupo: 'Valores', tipo: 'numero', ...custo, ...calc('custo_medio') },
@@ -129,6 +135,7 @@ function colunas(r = PADRAO_ROTULOS) {
 		entradas: c('Entradas', 'Movimentos do período', 'quantidade', 'entradas'),
 		saidas: c('Saídas', 'Movimentos do período', 'quantidade', 'saidas'),
 		saldo_periodo: c('Saldo (ant. + ent. − saí.)', 'Movimentos do período', 'quantidade', 'saldo_periodo'),
+		...Object.fromEntries(Object.entries(MOVIMENTOS_POR_TIPO).map(([k, t]) => [k, c(t.rotulo, 'Movimentos por tipo', 'quantidade', k)])),
 
 		preco: c('Preço da tabela', 'Valores', 'moeda', 'preco'),
 		custo_medio: c('Custo médio', 'Valores', 'moeda', 'custo_medio', custo),

@@ -292,16 +292,25 @@ async function estoqueInventario(setores) {
 
 /**
  * Movimentos do período por produto (unidade base): saldo anterior (tudo antes da data inicial), entradas e saídas do
- * período, todos do tipo escolhido (sem tipo: todos). Movimentos cancelados e os que não mexem no estoque ficam fora.
+ * período e o líquido de cada tipo de movimento (pe.MOVIMENTOS_POR_TIPO, o antigo relatório 056), todos do tipo escolhido
+ * (sem tipo: todos). Movimentos cancelados e os que não mexem no estoque ficam fora.
  */
 async function movimentosDoPeriodo(setores, f) {
 	if (!setores.length) return new Map();
 	const tipo = f.tipo_mvto ? ' AND m.TIPO = :tipo' : '';
+	// Líquido de cada tipo no período (entradas − saídas); "outros" = os tipos fora da lista. Só constantes do catálogo.
+	const listados = Object.values(pe.MOVIMENTOS_POR_TIPO).flatMap((t) => t.tipos || []);
+	const lista = (tipos) => tipos.map((t) => `'${t}'`).join(', ');
+	const porTipo = Object.entries(pe.MOVIMENTOS_POR_TIPO).map(([chave, t]) => {
+		const cond = t.tipos ? `m.TIPO IN (${lista(t.tipos)})` : `m.TIPO NOT IN (${lista(listados)})`;
+		return `SUM(IF(m.DATA_MVTO >= :inicio AND ${cond}, IF(m.ENT_SAI = 'E', 1, -1) * m.QUANTIDADE, 0)) ${chave}`;
+	}).join(',\n\t\t\t');
 	const linhas = await consultar(`SELECT m.PRODUTO produto,
 			SUM(IF(m.DATA_MVTO < :inicio, IF(m.ENT_SAI = 'E', 1, -1) * m.QUANTIDADE, 0)) anterior,
 			SUM(IF(m.DATA_MVTO >= :inicio AND m.ENT_SAI = 'E', m.QUANTIDADE, 0)) entradas,
 			SUM(IF(m.DATA_MVTO >= :inicio AND m.ENT_SAI = 'S', m.QUANTIDADE, 0)) saidas,
-			SUM(m.DATA_MVTO >= :inicio) movimentos
+			SUM(m.DATA_MVTO >= :inicio) movimentos,
+			${porTipo}
 		FROM ${PRINCIPAL}.mvto_produtos m
 		WHERE m.SETOR IN (:setores) AND m.CANCELADA = 'N' AND m.ENT_SAI IN ('E', 'S') AND m.DATA_MVTO <= :fim${tipo}
 		GROUP BY m.PRODUTO`, { setores: setores.map((s) => s.codigo), inicio: f.data_inicial, fim: f.data_final, tipo: f.tipo_mvto });
@@ -347,6 +356,7 @@ function montarLinha(p, u, c) {
 			estoque_atual: c.atual, estoque_geral: comp.estoque_geral, estoque_real: c.posicao ? c.posicao.estoque_real : 0,
 			estoque_inventario: c.inventario, a_receber: comp.compra, pedidos_venda: comp.venda,
 			saldo_anterior: mov.anterior, entradas: mov.entradas, saidas: mov.saidas, venda_quantidade: vend.quantidade,
+			...Object.fromEntries(Object.keys(pe.MOVIMENTOS_POR_TIPO).map((k) => [k, mov[k]])),
 		},
 		{ venda_total: vend.total, venda_descontos: vend.descontos, venda_custo: vend.custo },
 		c.unidade,
