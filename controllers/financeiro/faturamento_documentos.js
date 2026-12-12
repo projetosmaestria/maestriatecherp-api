@@ -840,4 +840,5 @@ module.exports.PERMISSOES = PERMISSOES;
 module.exports._interno = {
 	documentoEletronico, motivoSemImpressao, motivoSemDeclaracao, motivoSemEmail, montarDeclaracao, listaEmails, EMAIL_VALIDO,
 	condicaoListagem, sqlInformacoesFiscais, linhasAfetadas, normalizarCab, DOCUMENTOS,
+	lerTributos, // também usada pelo Espelho fiscal (controllers/contabil/espelho_fiscal.js)
 };
