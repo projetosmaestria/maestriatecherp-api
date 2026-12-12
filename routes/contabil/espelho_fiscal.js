@@ -44,6 +44,17 @@ router.get('/situacao', verificarjwt, (req, res) => {
     espelho.situacao(req, res);
 });
 
+/* GET auditoria do mês */
+router.get('/auditoria', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Contábil'] */
+    /* #swagger.description = `Auditoria das notas do espelho no período: totais da nota diferentes da soma dos itens (produtos, base e valor do ICMS, IPI), situação diferente do faturamento, chave de acesso inválida (NF-e, CT-e, NFC-e), CFOP incompatível com entrada/saída, CST incompatível com o regime da empresa (saídas) e nota sem itens. Devolve a contagem por regra e as notas (até 1.000) com os problemas.<br><br>
+        <b>Exemplo</b>: <code>GET /contabil_espelho_fiscal/auditoria?filiais=1,2&mes=2026-08</code>` */
+    /* #swagger.parameters['filiais'] = { in: 'query', type: 'string', description: 'Empresas (códigos separados por vírgula).', example: '1,2' } */
+    /* #swagger.parameters['mes'] = { in: 'query', type: 'string', description: 'Mês (AAAA-MM). Ou data_inicial e data_final.', example: '2026-08' } */
+    /* #swagger.parameters['regras'] = { in: 'query', type: 'string', description: 'Regras a conferir, separadas por vírgula: totais, situacao, chave, cfop, cst, sem_itens. Padrão: todas.' } */
+    espelho.auditoria(req, res);
+});
+
 /* GET notas pendentes */
 router.get('/pendentes', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Contábil'] */

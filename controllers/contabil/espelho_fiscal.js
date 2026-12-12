@@ -1,6 +1,7 @@
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const espelho = require('../../services/contabil/espelho_fiscal');
+const auditoriaEspelho = require('../../services/contabil/espelho_fiscal_auditoria');
 const filtrosEspelho = require('./espelho_fiscal_filtros');
 const faturamentoDocumentos = require('../financeiro/faturamento_documentos');
 
@@ -92,6 +93,15 @@ module.exports.situacao = async function (req, res) {
 		res.json(await espelho.situacao(req, req.query));
 	} catch (erro) {
 		responderErro(res, erro, 'carregar a situação do espelho');
+	}
+};
+
+/** GET /contabil_espelho_fiscal/auditoria?filiais=&mes=&regras= — notas do espelho com problema (totais, situação, chave, CFOP, CST, sem itens). */
+module.exports.auditoria = async function (req, res) {
+	try {
+		res.json(await auditoriaEspelho.auditar(req, req.query));
+	} catch (erro) {
+		responderErro(res, erro, 'auditar o espelho');
 	}
 };
 
