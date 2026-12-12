@@ -21,6 +21,8 @@ const FIN = () => bancoEmpresa.banco('financeiro');
 const consultar = (sql, replacements) => db_financeiro.query(sql, { type: QueryTypes.SELECT, replacements });
 
 const LIMITE_TITULOS = 100000;
+// Linhas da consulta (uma por parte do rateio que atende): o título com rateio pode voltar em mais de uma
+const LIMITE_LINHAS = LIMITE_TITULOS * 2;
 const LIMITE_EXPORTACAO = 100000;
 const CACHE_MS = 3 * 60 * 1000;
 const CACHE_MAX = 30;
@@ -92,16 +94,66 @@ async function avancadoDe(q, cat, req) {
 const condicaoFiliais = (lista, coluna) => (lista === null ? '' : `${coluna} IN (${lista.length ? lista.map(Number).join(',') : '-1'})`);
 
 /**
+ * Rateio nas condições (ajuste de 12/12/2026): o filtro avançado por plano, centro de custo, projeto ou atividade e a
+ * regra dos planos fora do resultado valem para cada parte do rateio, não só para o título. A consulta do relatório
+ * junta as linhas do rateio (apelido rta; o título sem rateio fica com uma linha só, rta.ID nulo) e as condições usam
+ * a classificação da parte, igual à de aplicarRateio: plano e projeto/atividade da linha do rateio, ou os do título
+ * quando a linha não tem; centro de custo sempre o da linha. Cada linha que atende volta com rateio_id; juntarPartes
+ * refaz um título por linha e aplicarRateio deixa só as partes que atenderam.
+ */
+function sqlPartes(tabela, coluna) {
+	const plano = `IF(rta.ID IS NULL OR IFNULL(rta.PLANO_ID, 0) = 0, ${tabela}.CENTRO_CUSTO, rta.PLANO_ID)`;
+	const semProjeto = 'rta.ID IS NULL OR IFNULL(rta.PROJETO_ID, 0) = 0';
+	return {
+		join: `LEFT JOIN ${FIN()}.ct_rateio rta ON rta.${coluna} = ${tabela}.CODIGO AND IFNULL(rta.AGRUP_DESTINO, 0) = 0
+		  LEFT JOIN ${PRI()}.plano_financeiro pfp ON pfp.CODIGO = ${plano} AND ${plano} > 0`,
+		plano,
+		centro: `IF(rta.ID IS NULL, ${tabela}.DEPART, IFNULL(rta.CENTROCUSTO_ID, 0))`,
+		projeto: `IF(${semProjeto}, ${tabela}.ID_PROJETO, rta.PROJETO_ID)`,
+		atividade: `IF(${semProjeto}, ${tabela}.ID_ATIVIDADE, IFNULL(rta.ATIVIDADE_ID, 0))`,
+		foraResultado: "(pfp.CODIGO IS NULL OR pfp.TOTAL_RESULT = 'S')",
+	};
+}
+
+/** Campos do filtro avançado com plano, centro de custo, projeto e atividade da parte do rateio (sqlPartes). */
+function camposPorParte(campos, partes) {
+	const saida = { ...campos };
+	const troca = { plano_financeiro: partes.plano, centro_custo: partes.centro, projeto: partes.projeto, atividade: partes.atividade };
+	for (const [chave, expr] of Object.entries(troca)) {
+		if (!saida[chave]) continue;
+		const { emLista, ...campo } = saida[chave];
+		saida[chave] = { ...campo, sql: expr, semValor: `(IFNULL(${expr}, 0) = 0)` };
+	}
+	return saida;
+}
+
+/** Linhas da consulta (uma por parte que atende) → um título por código e, por título, as linhas do rateio que atendem. */
+function juntarPartes(linhas) {
+	const titulos = [];
+	const atende = new Map();
+	for (const l of linhas) {
+		const k = n(l.codigo);
+		if (!atende.has(k)) { atende.set(k, new Set()); titulos.push(l); }
+		if (l.rateio_id !== null && l.rateio_id !== undefined) atende.get(k).add(n(l.rateio_id));
+	}
+	for (const l of titulos) delete l.rateio_id;
+	return { linhas: titulos, atende };
+}
+
+/**
  * Rateio (decisão 9a): o título com linhas em ct_rateio vira uma parte por linha, com os valores na proporção dela
  * (PERCENTUAL quando os percentuais somam 100; senão VALOR sobre a soma das linhas). coluna: RECEBER_ID ou PAGAR_ID.
+ * atende (de juntarPartes): só as partes que atenderam às condições ficam. dividir: falso nos agrupamentos que não
+ * são pelo rateio; aí o título continua numa linha só, com os valores das partes que ficaram (rateio_percentual).
  */
-async function aplicarRateio(titulos, { coluna, valores }) {
+async function aplicarRateio(titulos, { coluna, valores, atende = null, dividir = true }) {
 	if (!titulos.length) return titulos;
-	const codigos = titulos.map((t) => t.codigo);
+	const codigos = atende ? titulos.map((t) => t.codigo).filter((c) => atende.has(c) && atende.get(c).size) : titulos.map((t) => t.codigo);
+	if (!codigos.length) return titulos;
 	const linhas = [];
 	for (let i = 0; i < codigos.length; i += LOTE_RATEIO) {
 		const lote = codigos.slice(i, i + LOTE_RATEIO);
-		linhas.push(...(await consultar(`SELECT ra.${coluna} titulo, IFNULL(ra.PLANO_ID, 0) plano, IFNULL(ra.CENTROCUSTO_ID, 0) centro,
+		linhas.push(...(await consultar(`SELECT ra.ID id, ra.${coluna} titulo, IFNULL(ra.PLANO_ID, 0) plano, IFNULL(ra.CENTROCUSTO_ID, 0) centro,
 			IFNULL(ra.PROJETO_ID, 0) projeto, IFNULL(ra.ATIVIDADE_ID, 0) atividade, IFNULL(ra.VALOR, 0) valor, IFNULL(ra.PERCENTUAL, 0) percentual,
 			TRIM(SUBSTRING_INDEX(p.NOME, '\\r', 1)) plano_nome, TRIM(cc.NOME) centro_nome, TRIM(po.DESCRICAO) projeto_nome, TRIM(pa.DESCRICAO) atividade_nome
 			FROM ${FIN()}.ct_rateio ra
@@ -125,8 +177,22 @@ async function aplicarRateio(titulos, { coluna, valores }) {
 		const somaValor = partes.reduce((s, p) => s + n(p.valor), 0);
 		const usarPerc = Math.abs(somaPerc - 100) < 0.5;
 		if (!usarPerc && somaValor <= 0) { saida.push(t); continue; }
+		const ficam = atende && atende.has(t.codigo) ? atende.get(t.codigo) : null;
+		const escolhidas = [];
 		for (const [i, p] of partes.entries()) {
-			const fracao = usarPerc ? n(p.percentual) / 100 : n(p.valor) / somaValor;
+			if (ficam && !ficam.has(n(p.id))) continue;
+			escolhidas.push({ i, p, fracao: usarPerc ? n(p.percentual) / 100 : n(p.valor) / somaValor });
+		}
+		if (!escolhidas.length) continue;
+		if (!dividir) {
+			if (escolhidas.length === partes.length) { saida.push(t); continue; }
+			const fracao = escolhidas.reduce((s, e) => s + e.fracao, 0);
+			const o = { ...t, rateio_percentual: r2(fracao * 100) };
+			for (const k of valores) o[k] = t[k] * fracao;
+			saida.push(o);
+			continue;
+		}
+		for (const { i, p, fracao } of escolhidas) {
 			const o = { ...t, linha: `${t.codigo}-${i + 1}`, rateio_percentual: r2(fracao * 100) };
 			for (const k of valores) o[k] = t[k] * fracao;
 			if (n(p.plano)) { o.plano_financeiro = n(p.plano); o.plano_financeiro_nome = limpo(p.plano_nome); }
@@ -174,6 +240,8 @@ function agrupar(titulos, valores, extra) {
 	}
 	return [...mapa.values()].map((g) => {
 		const o = { chave: g.chave, nome: g.nome, sub: g.sub, ...somar(g.itens, valores) };
+		// Grupo com parte de título rateado: a listagem de títulos mostra o valor inteiro (aviso na ação da tela)
+		if (g.itens.some((t) => t.rateio_percentual !== undefined && t.rateio_percentual < 100)) o.com_rateio = true;
 		return extra ? { ...o, ...extra(g.itens) } : o;
 	});
 }
@@ -294,8 +362,8 @@ async function empresasDoUsuario(req) {
 }
 
 module.exports = {
-	LIMITE_TITULOS, P, PRI, PUB, FIN, consultar,
+	LIMITE_TITULOS, LIMITE_LINHAS, P, PRI, PUB, FIN, consultar,
 	n, r2, iso, dataValida, dataOu, br, semAcento, inteiro, valida, semData, limpo, telefone,
 	parametro, nomeEmpresa, periodo, situacoesDe, filiaisDoFiltro, avancadoDe, condicaoFiliais,
-	aplicarRateio, projetoAtividade, grupoDe, somar, agrupar, comparar, compararGrupos, arredondar, cacheado, responder, empresasDoUsuario,
+	aplicarRateio, sqlPartes, camposPorParte, juntarPartes, projetoAtividade, grupoDe, somar, agrupar, comparar, compararGrupos, arredondar, cacheado, responder, empresasDoUsuario,
 };

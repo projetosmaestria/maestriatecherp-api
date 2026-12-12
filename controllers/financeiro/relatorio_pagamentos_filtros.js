@@ -3,6 +3,7 @@ const db_financeiro = require('../../databases/sq_financeiro');
 const { catalogoPublico } = require('../../utils/filtro_avancado');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const pagar = require('./contas_pagar_filtros');
+const rt = require('../../services/financeiro/relatorio_titulos');
 
 /*
  * Catálogos de Financeiro > Relatórios gerenciais > Relatório de pagamentos (controllers/financeiro/relatorio_pagamentos.js),
@@ -52,8 +53,9 @@ const TIPOS_DATA = {
 };
 
 /** Filtro avançado: os campos da listagem de Pagamentos mais os que só o relatório do desktop tinha. */
+// Plano, centro de custo, projeto e atividade valem para cada parte do rateio (rt.camposPorParte)
 function campos() {
-	return {
+	return rt.camposPorParte({
 		...pagar.campos(),
 		aceite: { rotulo: 'Com aceite', grupo: 'Título', tipo: 'sn', sql: "IF(ct_pagar.ACEITE = 'S', 'S', 'N')" },
 		provisao: { rotulo: 'Provisão', grupo: 'Título', tipo: 'sn', sql: "IF(ct_pagar.PROVISAO = 'S', 'S', 'N')" },
@@ -64,7 +66,7 @@ function campos() {
 		},
 		atividade: { rotulo: 'Atividade do projeto', grupo: 'Classificação', tipo: 'lista', sql: 'ct_pagar.ID_ATIVIDADE', semValor: '(IFNULL(ct_pagar.ID_ATIVIDADE, 0) = 0)' },
 		valor_multa: { rotulo: 'Multa (gravada)', grupo: 'Valores', tipo: 'numero', unidade: 'R$', sql: 'ct_pagar.VALOR_MULTA' },
-	};
+	}, rt.sqlPartes('ct_pagar', 'PAGAR_ID'));
 }
 
 /*

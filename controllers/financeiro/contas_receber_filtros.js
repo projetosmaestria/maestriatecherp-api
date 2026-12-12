@@ -14,6 +14,10 @@ const bancoEmpresa = require('../../utils/banco_empresa');
 const P = () => bancoEmpresa.prefixo();
 const FIN = () => bancoEmpresa.banco('financeiro');
 const consultar = (sql, replacements) => db_financeiro.query(sql, { type: QueryTypes.SELECT, replacements });
+// Plano, centro de custo e projeto: o título entra também quando a classificação está numa linha do rateio (ct_rateio),
+// para a listagem achar os títulos que o relatório gerencial mostra no grupo (ajuste de 12/12/2026)
+const noRateio = (colunaTitulo, colunaRateio) => (p) => `(${colunaTitulo} IN (${p}) OR EXISTS (SELECT 1 FROM ${FIN()}.ct_rateio rl
+	WHERE rl.RECEBER_ID = ct_receb.CODIGO AND IFNULL(rl.AGRUP_DESTINO, 0) = 0 AND rl.${colunaRateio} IN (${p})))`;
 
 const UFS = ['AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT', 'PA', 'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO'];
 const dataValida = (expr) => `(${expr} > '1900-01-01')`;
@@ -59,11 +63,11 @@ function campos() {
 
 		// Classificação (o desktop grava 0 para "sem vínculo")
 		vendedor: { rotulo: 'Vendedor', grupo: 'Classificação', tipo: 'lista', sql: 'ct_receb.VENDEDOR', semValor: '(IFNULL(ct_receb.VENDEDOR, 0) = 0)' },
-		plano_financeiro: { rotulo: 'Plano financeiro', grupo: 'Classificação', tipo: 'lista', sql: 'ct_receb.CENTRO_CUSTO', semValor: '(ct_receb.CENTRO_CUSTO = 0)' },
-		centro_custo: { rotulo: 'Centro de custo', grupo: 'Classificação', tipo: 'lista', sql: 'ct_receb.DEPART', semValor: '(ct_receb.DEPART = 0)' },
+		plano_financeiro: { rotulo: 'Plano financeiro', grupo: 'Classificação', tipo: 'lista', sql: 'ct_receb.CENTRO_CUSTO', semValor: '(ct_receb.CENTRO_CUSTO = 0)', emLista: noRateio('ct_receb.CENTRO_CUSTO', 'PLANO_ID') },
+		centro_custo: { rotulo: 'Centro de custo', grupo: 'Classificação', tipo: 'lista', sql: 'ct_receb.DEPART', semValor: '(ct_receb.DEPART = 0)', emLista: noRateio('ct_receb.DEPART', 'CENTROCUSTO_ID') },
 		tipo_recebimento: { rotulo: 'Tipo de recebimento', grupo: 'Classificação', tipo: 'lista', sql: 'ct_receb.TIPO_RECEBIMENTO', semValor: '(ct_receb.TIPO_RECEBIMENTO = 0)' },
 		get forma_pagamento() { return { rotulo: 'Forma de pagamento (do faturamento)', grupo: 'Classificação', tipo: 'lista', sql: FORMA_NOTA(), semValor: `(IFNULL(${FORMA_NOTA()}, 0) = 0)` }; },
-		projeto: { rotulo: 'Projeto', grupo: 'Classificação', tipo: 'lista', sql: 'ct_receb.ID_PROJETO', semValor: '(IFNULL(ct_receb.ID_PROJETO, 0) = 0)' },
+		projeto: { rotulo: 'Projeto', grupo: 'Classificação', tipo: 'lista', sql: 'ct_receb.ID_PROJETO', semValor: '(IFNULL(ct_receb.ID_PROJETO, 0) = 0)', emLista: noRateio('ct_receb.ID_PROJETO', 'PROJETO_ID') },
 
 		// Valores
 		valor: { rotulo: 'Valor', grupo: 'Valores', tipo: 'numero', unidade: 'R$', sql: 'ct_receb.VALOR' },

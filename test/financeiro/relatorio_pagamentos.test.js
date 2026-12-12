@@ -61,7 +61,7 @@ function mockBanco(linhas = LINHAS, rateio = [], cheques = []) {
 	db.query.mockImplementation(async (sql) => {
 		const s = semEspacos(sql);
 		if (s.includes('FROM teste_principal.parametros')) return [{ v: 'R' }];
-		if (s.includes('ct_rateio')) return rateio;
+		if (s.includes('ct_rateio ra ')) return rateio;
 		if (s.includes('contas_cheques')) return cheques;
 		return linhas.map((l) => ({ ...l }));
 	});
@@ -121,7 +121,7 @@ describe('condições', () => {
 		const s = semEspacos(cond.join(' AND '));
 		expect(s).toContain('IFNULL(ct_pagar.VALOR_PAGO, 0) = 0');
 		expect(s).toContain('IFNULL(ct_pagar.DESCONTO, 0) <> IFNULL(ct_pagar.VALOR, 0)');
-		expect(s).toContain("(pf.CODIGO IS NULL OR pf.TOTAL_RESULT = 'S')");
+		expect(s).toContain("(pfp.CODIGO IS NULL OR pfp.TOTAL_RESULT = 'S')");
 		expect(s).toContain('IFNULL(ct_pagar.AGRUP_DESTINO, 0) = 0');
 	});
 
@@ -248,5 +248,76 @@ describe('listar', () => {
 		const res = resposta();
 		await rp.listar({ userId: 1, query: {} }, res);
 		expect(res.corpo.aviso).toContain('143.07');
+	});
+});
+
+describe('rateio nas condições (ajuste de 12/12/2026)', () => {
+	const rt = jest.requireActual('../../services/financeiro/relatorio_titulos');
+	const RATEIO = [
+		{ id: 51, titulo: 1, plano: 7, centro: 2, projeto: 0, atividade: 0, valor: 600, percentual: 60, plano_nome: 'Serviços', centro_nome: 'Comercial' },
+		{ id: 52, titulo: 1, plano: 8, centro: 3, projeto: 0, atividade: 0, valor: 400, percentual: 40, plano_nome: 'Insumos', centro_nome: 'Fábrica' },
+	];
+
+	test('consulta junta as linhas do rateio e os planos fora do resultado olham o plano da parte', async () => {
+		const ctx = await contexto({ userId: 1, query: {} });
+		const s = semEspacos(rp._interno.sqlTitulos(ctx, 'N').sql);
+		expect(s).toContain('rta.ID rateio_id');
+		expect(s).toContain('LEFT JOIN `teste_financeiro`.ct_rateio rta ON rta.PAGAR_ID = ct_pagar.CODIGO');
+		expect(s).toContain("(pfp.CODIGO IS NULL OR pfp.TOTAL_RESULT = 'S')");
+	});
+
+	test('filtro avançado por plano, centro e projeto usa a classificação da parte do rateio', () => {
+		const campos = rt.camposPorParte({
+			plano_financeiro: { rotulo: 'Plano', tipo: 'lista', sql: 'ct_pagar.CENTRO_CUSTO', emLista: () => 'x' },
+			centro_custo: { rotulo: 'Centro', tipo: 'lista', sql: 'ct_pagar.DEPART' },
+			valor: { rotulo: 'Valor', tipo: 'numero', sql: 'ct_pagar.VALOR' },
+		}, rt.sqlPartes('ct_pagar', 'PAGAR_ID'));
+		expect(campos.plano_financeiro.sql).toBe('IF(rta.ID IS NULL OR IFNULL(rta.PLANO_ID, 0) = 0, ct_pagar.CENTRO_CUSTO, rta.PLANO_ID)');
+		expect(campos.plano_financeiro.emLista).toBeUndefined();
+		expect(campos.centro_custo.sql).toBe('IF(rta.ID IS NULL, ct_pagar.DEPART, IFNULL(rta.CENTROCUSTO_ID, 0))');
+		expect(campos.valor.sql).toBe('ct_pagar.VALOR');
+		expect(campos.projeto).toBeUndefined();
+	});
+
+	test('juntarPartes: um título por código, com as linhas do rateio que atenderam', () => {
+		const { linhas, atende } = rt.juntarPartes([{ codigo: 1, rateio_id: 52 }, { codigo: 2, rateio_id: null }, { codigo: 1, rateio_id: 51 }]);
+		expect(linhas.map((l) => l.codigo)).toEqual([1, 2]);
+		expect(linhas[0].rateio_id).toBeUndefined();
+		expect([...atende.get(1)]).toEqual([52, 51]);
+		expect(atende.get(2).size).toBe(0);
+	});
+
+	test('agrupado pelo plano, só a parte que atende entra; o título sem rateio fica inteiro', async () => {
+		mockBanco([{ ...base({}), rateio_id: 52 }, { ...base({ codigo: 2, documento: 'NF 11', valor: '500' }), rateio_id: null }], RATEIO);
+		const res = resposta();
+		await rp.listar({ userId: 1, query: { agrupar: 'plano_financeiro' } }, res);
+		const porPlano = Object.fromEntries(res.corpo.data.map((g) => [g.nome, g.valor]));
+		expect(porPlano).toEqual({ Insumos: 400, 'Matéria-prima': 500 });
+		expect(res.corpo.data.find((g) => g.nome === 'Insumos').com_rateio).toBe(true);
+		expect(res.corpo.data.find((g) => g.nome === 'Matéria-prima').com_rateio).toBeUndefined();
+	});
+
+	test('agrupado pelo fornecedor, o título fica numa linha com o valor das partes que atendem', async () => {
+		mockBanco([{ ...base({}), rateio_id: 52 }], RATEIO);
+		const res = resposta();
+		await rp.listar({ userId: 1, query: { tipo: 'analitico', agrupar: 'fornecedor' } }, res);
+		expect(res.corpo.data).toHaveLength(1);
+		expect(res.corpo.data[0].valor).toBe(400);
+		expect(res.corpo.data[0].rateio_percentual).toBe(40);
+	});
+
+	test('todas as partes atendem: agrupado pelo fornecedor o título fica inteiro', async () => {
+		mockBanco([{ ...base({}), rateio_id: 51 }, { ...base({}), rateio_id: 52 }], RATEIO);
+		const res = resposta();
+		await rp.listar({ userId: 1, query: { tipo: 'analitico', agrupar: 'fornecedor' } }, res);
+		expect(res.corpo.data.map((t) => t.valor)).toEqual([1000]);
+	});
+
+	test('listagem de Pagamentos acha o título pelo plano, centro ou projeto do rateio', () => {
+		const campos = jest.requireActual('../../controllers/financeiro/contas_pagar_filtros').campos();
+		const plano = semEspacos(campos.plano_financeiro.emLista(':fa0'));
+		expect(plano).toBe('(ct_pagar.CENTRO_CUSTO IN (:fa0) OR EXISTS (SELECT 1 FROM `teste_financeiro`.ct_rateio rl WHERE rl.PAGAR_ID = ct_pagar.CODIGO AND IFNULL(rl.AGRUP_DESTINO, 0) = 0 AND rl.PLANO_ID IN (:fa0)))');
+		expect(campos.centro_custo.emLista(':fa1')).toContain('rl.CENTROCUSTO_ID IN (:fa1)');
+		expect(campos.projeto.emLista(':fa2')).toContain('rl.PROJETO_ID IN (:fa2)');
 	});
 });

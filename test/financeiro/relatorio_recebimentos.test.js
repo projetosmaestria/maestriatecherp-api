@@ -56,7 +56,7 @@ function mockBanco(linhas = LINHAS, rateio = []) {
 	db.query.mockImplementation(async (sql) => {
 		const s = semEspacos(sql);
 		if (s.includes('FROM teste_principal.parametros')) return [{ v: 'R' }];
-		if (s.includes('ct_rateio')) return rateio;
+		if (s.includes('ct_rateio ra ')) return rateio;
 		return linhas.map((l) => ({ ...l }));
 	});
 }
@@ -104,7 +104,7 @@ describe('condições', () => {
 		const s = semEspacos(cond.join(' AND '));
 		expect(s).toContain('IFNULL(ct_receb.VALOR_PAGO, 0) = 0');
 		expect(s).toContain('ct_receb.INADIMPLENCIA IS NULL');
-		expect(s).toContain("(pf.CODIGO IS NULL OR pf.TOTAL_RESULT = 'S')");
+		expect(s).toContain("(pfp.CODIGO IS NULL OR pfp.TOTAL_RESULT = 'S')");
 		expect(s).toContain('IFNULL(ct_receb.AGRUP_DESTINO, 0) = 0');
 	});
 
@@ -202,7 +202,7 @@ describe('listar', () => {
 	});
 
 	test('acima do limite de títulos responde 422', async () => {
-		db.query.mockImplementation(async (sql) => (semEspacos(sql).includes('parametros') ? [{ v: 'R' }] : { length: 100001, map: () => [] }));
+		db.query.mockImplementation(async (sql) => (semEspacos(sql).includes('parametros') ? [{ v: 'R' }] : { length: 200001, map: () => [] }));
 		const res = resposta();
 		await rr.listar({ userId: 1, query: {} }, res);
 		expect(res.statusCode).toBe(422);

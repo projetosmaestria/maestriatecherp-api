@@ -3,6 +3,7 @@ const db_financeiro = require('../../databases/sq_financeiro');
 const { catalogoPublico } = require('../../utils/filtro_avancado');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const receber = require('./contas_receber_filtros');
+const rt = require('../../services/financeiro/relatorio_titulos');
 
 /*
  * Catálogos de Financeiro > Relatórios gerenciais > Relatório de recebimentos (controllers/financeiro/relatorio_recebimentos.js),
@@ -56,9 +57,10 @@ const TIPOS_DATA = {
 };
 
 /** Filtro avançado: os campos da listagem de Contas a receber mais os que só o relatório do desktop tinha. */
+// Plano, centro de custo, projeto e atividade valem para cada parte do rateio (rt.camposPorParte)
 function campos() {
 	const base = receber.campos();
-	return {
+	return rt.camposPorParte({
 		...base,
 		data_desconto: { rotulo: 'Data do desconto (carteira)', grupo: 'Datas', tipo: 'data', sql: 'ct_receb.DATA_DESCONTO' },
 		data_caucao: { rotulo: 'Data da caução', grupo: 'Datas', tipo: 'data', sql: 'ct_receb.CAUCAO' },
@@ -75,7 +77,7 @@ function campos() {
 		responsavel: { rotulo: 'Responsável/cobrador', grupo: 'Classificação', tipo: 'lista', sql: 'ct_receb.RESPONSAVEL_ID', semValor: '(IFNULL(ct_receb.RESPONSAVEL_ID, 0) = 0)' },
 		atividade: { rotulo: 'Atividade do projeto', grupo: 'Classificação', tipo: 'lista', sql: 'ct_receb.ID_ATIVIDADE', semValor: '(IFNULL(ct_receb.ID_ATIVIDADE, 0) = 0)' },
 		valor_multa: { rotulo: 'Multa (gravada)', grupo: 'Valores', tipo: 'numero', unidade: 'R$', sql: 'ct_receb.VALOR_MULTA' },
-	};
+	}, rt.sqlPartes('ct_receb', 'RECEBER_ID'));
 }
 
 /*

@@ -37,7 +37,8 @@ const cat = require('./relatorio_pagamentos_filtros');
  *     empresas que usam a aprovação (o aprovador da alçada vê os da cadeia dele) — decisão 10a;
  *   - títulos sem plano financeiro entram; os planos fora do resultado só com fora_resultado=S;
  *   - por centro de custo, plano, projeto ou atividade, o título com rateio (ct_rateio) entra dividido pelas linhas do
- *     rateio, na proporção de cada uma (decisão 9a);
+ *     rateio, na proporção de cada uma (decisão 9a); o filtro avançado por plano, centro de custo, projeto ou atividade
+ *     e os planos fora do resultado valem para cada parte do rateio: só a parte que atende entra (ajuste de 12/12/2026);
  *   - "Atividade" do desktop (do cadastro do fornecedor) fica no filtro avançado como "Atividade do fornecedor";
  *   - faixa de valores no filtro avançado (campo Valor), sem obrigar o analítico.
  *
@@ -160,7 +161,8 @@ function condicoes(ctx) {
 	if (f.agrupamento === 'gerados') cond.push('IFNULL(ct_pagar.AGRUP_DESTINO, 0) = 0');
 	else if (f.agrupamento === 'originadores') cond.push('IFNULL(ct_pagar.AGRUP_ORIGEM, 0) = 0');
 
-	if (!f.fora_resultado) cond.push('(pf.CODIGO IS NULL OR pf.TOTAL_RESULT = \'S\')');
+	// Planos fora do resultado: pelo plano de cada parte do rateio (o do título quando não tem rateio)
+	if (!f.fora_resultado) cond.push(rt.sqlPartes('ct_pagar', 'PAGAR_ID').foraResultado);
 	if (f.fornecedor) { cond.push('ct_pagar.FORNECEDOR = :fornecedor'); repl.fornecedor = f.fornecedor; }
 	if (f.tipo_pagamento) { cond.push('ct_pagar.TIPO_PAGAMENTO = :tipo_pagamento'); repl.tipo_pagamento = f.tipo_pagamento; }
 
@@ -169,11 +171,11 @@ function condicoes(ctx) {
 	return { cond, repl };
 }
 
-/** SELECT dos títulos (uma linha por título; os grupos e os juros são feitos em memória). */
+/** SELECT dos títulos (uma linha por parte do rateio que atende, rt.juntarPartes; os grupos e os juros são feitos em memória). */
 function sqlTitulos(ctx, exibirFilial) {
 	const { cond, repl } = condicoes(ctx);
 	return {
-		sql: `SELECT ct_pagar.CODIGO codigo, ct_pagar.FILIAL filial, TRIM(ct_pagar.DOCUMENTO) documento, ct_pagar.PARCELA parcela,
+		sql: `SELECT ct_pagar.CODIGO codigo, rta.ID rateio_id, ct_pagar.FILIAL filial, TRIM(ct_pagar.DOCUMENTO) documento, ct_pagar.PARCELA parcela,
 			ct_pagar.FORNECEDOR fornecedor, TRIM(f.RAZAO_SOCIAL) fornecedor_razao, TRIM(f.NOME_FANTASIA) fornecedor_fantasia, TRIM(f.CNPJ) fornecedor_documento,
 			f.CELULAR cel, f.TELEFONE fone, f.CREDITO fornecedor_credito, TRIM(f.BANCO) banco, TRIM(ba.NOME) banco_nome, TRIM(f.AGENCIA) agencia,
 			TRIM(f.CONTA) conta, TRIM(f.NOME_TITULAR_CONTA) titular, TRIM(f.CHAVE_PIX) chave_pix,
@@ -189,6 +191,7 @@ function sqlTitulos(ctx, exibirFilial) {
 			ct_pagar.VALOR_MULTA multa_gravada, ct_pagar.VALOR_PAGO valor_pago,
 			NULLIF(TRIM(CONVERT(CAST(LEFT(ct_pagar.HISTORICO, 200) AS CHAR CHARACTER SET latin1) USING utf8)), '') historico
 		  FROM ${FIN()}.ct_pagar ct_pagar
+		  ${rt.sqlPartes('ct_pagar', 'PAGAR_ID').join}
 		  LEFT JOIN ${PUB()}.cad_forn f ON f.CODIGO = ct_pagar.FORNECEDOR
 		  LEFT JOIN ${PUB()}.bancos ba ON ba.CODIGO = f.BANCO AND TRIM(f.BANCO) <> ''
 		  LEFT JOIN ${PRI()}.plano_financeiro pf ON pf.CODIGO = ct_pagar.CENTRO_CUSTO AND ct_pagar.CENTRO_CUSTO > 0
@@ -199,7 +202,7 @@ function sqlTitulos(ctx, exibirFilial) {
 		  LEFT JOIN ${PUB()}.projeto_atividades pa ON pa.ID_ATIVIDADE = ct_pagar.ID_ATIVIDADE AND ct_pagar.ID_ATIVIDADE > 0
 		  LEFT JOIN ${PRI()}.empresas e ON e.FILIAL = ct_pagar.FILIAL
 		 WHERE ${cond.join('\n		   AND ')}
-		 LIMIT ${rt.LIMITE_TITULOS + 1}`,
+		 LIMIT ${rt.LIMITE_LINHAS + 1}`,
 		repl,
 	};
 }
@@ -298,8 +301,8 @@ async function anexarCheques(titulos) {
 }
 
 /** Rateio (decisão 9a): o título com rateio entra dividido na proporção de cada linha (services/financeiro/relatorio_titulos.js). */
-async function aplicarRateio(titulos) {
-	const partes = await rt.aplicarRateio(titulos, { coluna: 'PAGAR_ID', valores: VALORES });
+async function aplicarRateio(titulos, opcoes = {}) {
+	const partes = await rt.aplicarRateio(titulos, { coluna: 'PAGAR_ID', valores: VALORES, ...opcoes });
 	for (const t of partes) {
 		t.centro_plano_chave = `${t.centro_custo}/${t.plano_financeiro}`;
 		t.centro_plano_nome = `${t.centro_custo_nome || '(Sem centro de custo)'} / ${t.plano_financeiro_nome || '(Sem plano financeiro)'}`;
@@ -315,13 +318,16 @@ function resultado(ctx, req) {
 	return rt.cacheado(cache, chave, a, async () => {
 		const exibirFilial = await parametro('EXIBIR_NOME_FILIAL');
 		const s = sqlTitulos(ctx, exibirFilial);
-		const linhas = await consultar(s.sql, s.repl);
+		const brutas = await consultar(s.sql, s.repl);
+		if (brutas.length > rt.LIMITE_LINHAS) return { excedeu: true };
+		const { linhas, atende } = rt.juntarPartes(brutas);
 		if (linhas.length > rt.LIMITE_TITULOS) return { excedeu: true };
 		const regras = await juros.regras(null, linhas.map((l) => l.tipo_pagamento)).catch(() => new Map());
 		const dataRef = ctx.posicao || ctx.hoje;
 		let titulos = linhas.map((l) => montarTitulo(l, ctx, regras, dataRef));
 		await anexarCheques(titulos);
-		if (a.rateio) titulos = await aplicarRateio(titulos);
+		// Só as partes do rateio que atendem às condições; dividido nos agrupamentos pelo rateio
+		titulos = await aplicarRateio(titulos, { atende, dividir: !!a.rateio });
 		return { titulos, data_referencia: dataRef };
 	});
 }

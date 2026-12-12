@@ -36,7 +36,8 @@ const cat = require('./relatorio_recebimentos_filtros');
  *   - "Agrupado" saiu (o SQL era o mesmo do sintético);
  *   - títulos sem plano financeiro entram; os planos fora do resultado só com fora_resultado=S;
  *   - por centro de custo, plano, projeto ou atividade, o título com rateio (ct_rateio) entra dividido pelas linhas do
- *     rateio, na proporção de cada uma (decisão 9a);
+ *     rateio, na proporção de cada uma (decisão 9a); o filtro avançado por plano, centro de custo, projeto ou atividade
+ *     e os planos fora do resultado valem para cada parte do rateio: só a parte que atende entra (ajuste de 12/12/2026);
  *   - na "Posição em", o título recebido depois da data aparece em aberto (sem o valor recebido) e o pendente também
  *     exclui os perdidos, em caução e em cartório até a data.
  *
@@ -144,7 +145,8 @@ function condicoes(ctx) {
 	else if (f.agrupamento === 'originadores') cond.push('IFNULL(ct_receb.AGRUP_ORIGEM, 0) = 0');
 
 	if (cat.AGRUPAMENTOS[ctx.agrupar].soDescontados) cond.push(valida('ct_receb.DATA_DESCONTO'));
-	if (!f.fora_resultado) cond.push('(pf.CODIGO IS NULL OR pf.TOTAL_RESULT = \'S\')');
+	// Planos fora do resultado: pelo plano de cada parte do rateio (o do título quando não tem rateio)
+	if (!f.fora_resultado) cond.push(rt.sqlPartes('ct_receb', 'RECEBER_ID').foraResultado);
 	if (f.cliente) { cond.push('ct_receb.CLIENTE = :cliente'); repl.cliente = f.cliente; }
 
 	if (f.vencidos) {
@@ -162,11 +164,11 @@ function condicoes(ctx) {
 	return { cond, repl };
 }
 
-/** SELECT dos títulos (uma linha por título; os grupos e os juros são feitos em memória). */
+/** SELECT dos títulos (uma linha por parte do rateio que atende, rt.juntarPartes; os grupos e os juros são feitos em memória). */
 function sqlTitulos(ctx, exibirFilial) {
 	const { cond, repl } = condicoes(ctx);
 	return {
-		sql: `SELECT ct_receb.CODIGO codigo, ct_receb.FILIAL filial, TRIM(ct_receb.DOCUMENTO) documento, ct_receb.PARCELA parcela,
+		sql: `SELECT ct_receb.CODIGO codigo, rta.ID rateio_id, ct_receb.FILIAL filial, TRIM(ct_receb.DOCUMENTO) documento, ct_receb.PARCELA parcela,
 			ct_receb.CLIENTE cliente, TRIM(c.NOME) cliente_razao, TRIM(c.APELIDO) cliente_fantasia, TRIM(c.CPF) cliente_documento,
 			c.CELULAR cel, c.TELEFONE_COM fone_com, c.TELEFONE_RES fone_res, TRIM(c.EMAIL) cliente_email, c.CREDITO cliente_credito,
 			ct_receb.VENDEDOR vendedor, COALESCE(NULLIF(TRIM(v.NOME), ''), v.APELIDO) vendedor_nome,
@@ -184,6 +186,7 @@ function sqlTitulos(ctx, exibirFilial) {
 			ct_receb.VALOR_MULTA multa_gravada, ct_receb.VALOR_PAGO valor_pago,
 			NULLIF(TRIM(CONVERT(CAST(LEFT(ct_receb.HISTORICO, 200) AS CHAR CHARACTER SET latin1) USING utf8)), '') historico
 		  FROM ${FIN()}.ct_receb ct_receb
+		  ${rt.sqlPartes('ct_receb', 'RECEBER_ID').join}
 		  LEFT JOIN ${PUB()}.cad_clie c ON c.CODIGO = ct_receb.CLIENTE
 		  LEFT JOIN ${PRI()}.plano_financeiro pf ON pf.CODIGO = ct_receb.CENTRO_CUSTO AND ct_receb.CENTRO_CUSTO > 0
 		  LEFT JOIN ${PRI()}.centro_custo cc ON cc.CODIGO = ct_receb.DEPART AND ct_receb.DEPART > 0
@@ -196,7 +199,7 @@ function sqlTitulos(ctx, exibirFilial) {
 		  LEFT JOIN ${PUB()}.projeto_atividades pa ON pa.ID_ATIVIDADE = ct_receb.ID_ATIVIDADE AND ct_receb.ID_ATIVIDADE > 0
 		  LEFT JOIN ${PRI()}.empresas e ON e.FILIAL = ct_receb.FILIAL
 		 WHERE ${cond.join('\n		   AND ')}
-		 LIMIT ${rt.LIMITE_TITULOS + 1}`,
+		 LIMIT ${rt.LIMITE_LINHAS + 1}`,
 		repl,
 	};
 }
@@ -254,7 +257,7 @@ function montarTitulo(l, ctx, regras, dataRef) {
 }
 
 /** Rateio (decisão 9a): o título com rateio entra dividido na proporção de cada linha (services/financeiro/relatorio_titulos.js). */
-const aplicarRateio = (titulos) => rt.aplicarRateio(titulos, { coluna: 'RECEBER_ID', valores: VALORES });
+const aplicarRateio = (titulos, opcoes = {}) => rt.aplicarRateio(titulos, { coluna: 'RECEBER_ID', valores: VALORES, ...opcoes });
 
 /** Resultado (títulos já montados e agrupados), com cache de 3 minutos por usuário e filtros. */
 function resultado(ctx, req) {
@@ -264,12 +267,15 @@ function resultado(ctx, req) {
 	return rt.cacheado(cache, chave, a, async () => {
 		const exibirFilial = await parametro('EXIBIR_NOME_FILIAL');
 		const s = sqlTitulos(ctx, exibirFilial);
-		const linhas = await consultar(s.sql, s.repl);
+		const brutas = await consultar(s.sql, s.repl);
+		if (brutas.length > rt.LIMITE_LINHAS) return { excedeu: true };
+		const { linhas, atende } = rt.juntarPartes(brutas);
 		if (linhas.length > rt.LIMITE_TITULOS) return { excedeu: true };
 		const regras = await juros.regras(null, linhas.map((l) => l.tipo_recebimento)).catch(() => new Map());
 		const dataRef = ctx.posicao || ctx.hoje;
 		let titulos = linhas.map((l) => montarTitulo(l, ctx, regras, dataRef));
-		if (a.rateio) titulos = await aplicarRateio(titulos);
+		// Só as partes do rateio que atendem às condições; dividido nos agrupamentos pelo rateio
+		titulos = await aplicarRateio(titulos, { atende, dividir: !!a.rateio });
 		return { titulos, data_referencia: dataRef };
 	});
 }

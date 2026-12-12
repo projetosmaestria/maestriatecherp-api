@@ -13,6 +13,10 @@ const bancoEmpresa = require('../../utils/banco_empresa');
 const P = () => bancoEmpresa.prefixo();
 const FIN = () => bancoEmpresa.banco('financeiro');
 const consultar = (sql, replacements) => db_financeiro.query(sql, { type: QueryTypes.SELECT, replacements });
+// Plano, centro de custo e projeto: o título entra também quando a classificação está numa linha do rateio (ct_rateio),
+// para a listagem achar os títulos que o relatório gerencial mostra no grupo (ajuste de 12/12/2026)
+const noRateio = (colunaTitulo, colunaRateio) => (p) => `(${colunaTitulo} IN (${p}) OR EXISTS (SELECT 1 FROM ${FIN()}.ct_rateio rl
+	WHERE rl.PAGAR_ID = ct_pagar.CODIGO AND IFNULL(rl.AGRUP_DESTINO, 0) = 0 AND rl.${colunaRateio} IN (${p})))`;
 
 const UFS = ['AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT', 'PA', 'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO'];
 const dataSql = (expr) => `IF(${expr} > '1900-01-01', DATE_FORMAT(${expr}, '%Y-%m-%d'), NULL)`;
@@ -47,10 +51,10 @@ function campos() {
 		get fornecedor_pix() { return { rotulo: 'Fornecedor com chave PIX', grupo: 'Fornecedor', tipo: 'sn', sql: `IF(${doFornecedor("NULLIF(TRIM(f.CHAVE_PIX), '')")} IS NULL, 'N', 'S')` }; },
 
 		// Classificação (o desktop grava 0 para "sem vínculo")
-		plano_financeiro: { rotulo: 'Plano financeiro', grupo: 'Classificação', tipo: 'lista', sql: 'ct_pagar.CENTRO_CUSTO', semValor: '(ct_pagar.CENTRO_CUSTO = 0)' },
-		centro_custo: { rotulo: 'Centro de custo', grupo: 'Classificação', tipo: 'lista', sql: 'ct_pagar.DEPART', semValor: '(ct_pagar.DEPART = 0)' },
+		plano_financeiro: { rotulo: 'Plano financeiro', grupo: 'Classificação', tipo: 'lista', sql: 'ct_pagar.CENTRO_CUSTO', semValor: '(ct_pagar.CENTRO_CUSTO = 0)', emLista: noRateio('ct_pagar.CENTRO_CUSTO', 'PLANO_ID') },
+		centro_custo: { rotulo: 'Centro de custo', grupo: 'Classificação', tipo: 'lista', sql: 'ct_pagar.DEPART', semValor: '(ct_pagar.DEPART = 0)', emLista: noRateio('ct_pagar.DEPART', 'CENTROCUSTO_ID') },
 		tipo_pagamento: { rotulo: 'Tipo de pagamento', grupo: 'Classificação', tipo: 'lista', sql: 'ct_pagar.TIPO_PAGAMENTO', semValor: '(ct_pagar.TIPO_PAGAMENTO = 0)' },
-		projeto: { rotulo: 'Projeto', grupo: 'Classificação', tipo: 'lista', sql: 'ct_pagar.ID_PROJETO', semValor: '(COALESCE(ct_pagar.ID_PROJETO, 0) = 0)' },
+		projeto: { rotulo: 'Projeto', grupo: 'Classificação', tipo: 'lista', sql: 'ct_pagar.ID_PROJETO', semValor: '(COALESCE(ct_pagar.ID_PROJETO, 0) = 0)', emLista: noRateio('ct_pagar.ID_PROJETO', 'PROJETO_ID') },
 		comprador: { rotulo: 'Comprador', grupo: 'Classificação', tipo: 'lista', sql: 'ct_pagar.COMPRADOR', semValor: '(ct_pagar.COMPRADOR = 0)' },
 
 		// Valores

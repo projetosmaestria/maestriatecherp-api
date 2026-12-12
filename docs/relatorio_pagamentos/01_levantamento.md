@@ -77,3 +77,21 @@ Levantamento do desktop e decisões aprovadas em 11/12/2026 (sem chamado: refato
 - Front: `Financial/Payments_report.php`, `financial/payments_report/index.php`, `public/dist/js/financial/payments_report/`.
 - "Posição em": o título pago depois da data aparece em aberto, sem o valor pago e sem o desconto (gravado na baixa), com
   juros e multa até a data; o perdido depois da data também aparece em aberto.
+
+## Ajuste de 12/12/2026: rateio nas condições (pagamentos e recebimentos)
+
+Pedido do usuário: ao agrupar por plano, centro de custo e projeto, o relatório precisa considerar o rateio do título.
+O agrupamento já dividia o título (decisão 9a); faltava o rateio valer também nas condições:
+
+1. Filtro avançado por plano, centro de custo, projeto ou atividade: a consulta junta as linhas de `ct_rateio` e a
+   condição vale para cada parte (plano e projeto/atividade da linha ou, sem eles, os do título; centro sempre o da
+   linha). Só as partes que atendem entram: agrupado pelo rateio, uma linha por parte; nos outros agrupamentos, o
+   título numa linha com o valor das partes que ficaram (percentual do rateio).
+2. Planos fora do resultado: pelo plano de cada parte.
+3. Ação "Ver os títulos em Pagamentos/Recebimentos": as listagens acham o título também pelo plano, centro ou projeto
+   do rateio (`emLista` em `contas_pagar_filtros.js` e `contas_receber_filtros.js`); como mostram o título inteiro,
+   a tela avisa antes de abrir quando o grupo tem parte de título rateado (`com_rateio` no grupo).
+
+Conferido na engepad (só leitura): com o filtro do plano 32 (27 linhas de rateio com plano diferente do título),
+R$ 396.830,78 em 329 títulos em qualquer agrupamento, igual à conta feita direto no banco; a listagem de Pagamentos
+acha 450 títulos pelo plano 32. A engepad não tem rateio em recebimentos (coberto pelos testes do motor comum).
