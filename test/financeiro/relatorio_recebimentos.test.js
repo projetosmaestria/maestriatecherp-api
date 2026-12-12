@@ -160,8 +160,8 @@ describe('títulos', () => {
 		const ctx = await contexto({ userId: 1, query: {} });
 		const t = montarTitulo(base({}), ctx, new Map(), '2026-01-05');
 		mockBanco(LINHAS, [
-			{ receber: 1, plano: 7, centro: 2, projeto: 0, atividade: 0, valor: 600, percentual: 60, plano_nome: 'Serviços', centro_nome: 'Comercial' },
-			{ receber: 1, plano: 8, centro: 3, projeto: 0, atividade: 0, valor: 400, percentual: 40, plano_nome: 'Produtos', centro_nome: 'Fábrica' },
+			{ titulo: 1, plano: 7, centro: 2, projeto: 0, atividade: 0, valor: 600, percentual: 60, plano_nome: 'Serviços', centro_nome: 'Comercial' },
+			{ titulo: 1, plano: 8, centro: 3, projeto: 0, atividade: 0, valor: 400, percentual: 40, plano_nome: 'Produtos', centro_nome: 'Fábrica' },
 		]);
 		const partes = await aplicarRateio([t]);
 		expect(partes).toHaveLength(2);

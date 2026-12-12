@@ -31573,6 +31573,116 @@
         ]
       }
     },
+    "/relatorio_pagamentos/opcoes": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Relatório de pagamentos: agrupamentos (\"Totalizar por\"; projeto e atividade só com o módulo de projetos), situações, tipos de data, empresas liberadas ao usuário, tipos de pagamento e o nome do fornecedor em destaque (parâmetro EXIBIR_NOME_CLI_FOR). Exige 386.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/relatorio_pagamentos/filtros": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Relatório de pagamentos: campos do filtro avançado (os da listagem de Pagamentos mais aceite, provisão, pagamento parcial, série, atividade do fornecedor, atividade do projeto e multa) com as opções das listas e os filtros prontos. Exige 386.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/relatorio_pagamentos/": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Relatório de pagamentos (relatório 386 do desktop): títulos a pagar totalizados pelo agrupamento escolhido, sintético (uma linha por grupo) ou analítico (títulos com subtotal do grupo). Juros e multa dos títulos em aberto calculados até hoje (ou até a posição) pelas regras do tipo de pagamento, sem gravar nada. Exige 386.01; empresas liberadas e a visibilidade da listagem de Pagamentos (lista de fornecedores do colaborador, 143.07/162.01 e 115.23 com a alçada).",
+        "parameters": [
+          {
+            "name": "tipo",
+            "in": "query",
+            "type": "string",
+            "description": "sintetico (padrão) | analitico"
+          },
+          {
+            "name": "agrupar",
+            "in": "query",
+            "type": "string",
+            "description": "Chave de GET /relatorio_pagamentos/opcoes (padrão fornecedor)"
+          },
+          {
+            "name": "situacoes",
+            "in": "query",
+            "type": "string",
+            "description": "pagos, pendentes, perdidos separados por vírgula (padrão pendentes)"
+          },
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer"
+          },
+          {
+            "name": "fornecedor",
+            "in": "query",
+            "type": "integer"
+          },
+          {
+            "name": "tipo_pagamento",
+            "in": "query",
+            "type": "integer"
+          },
+          {
+            "name": "tipo_data",
+            "in": "query",
+            "type": "string",
+            "description": "vencimento (padrão) | pagamento | lancamento | competencia | perdido"
+          },
+          {
+            "name": "data_inicial",
+            "in": "query",
+            "type": "string",
+            "format": "date"
+          },
+          {
+            "name": "data_final",
+            "in": "query",
+            "type": "string",
+            "format": "date"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/cobranca/": {
       "get": {
         "tags": [

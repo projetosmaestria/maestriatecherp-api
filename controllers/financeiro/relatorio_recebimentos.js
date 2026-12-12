@@ -1,10 +1,8 @@
-const { QueryTypes } = require('sequelize');
 const db_financeiro = require('../../databases/sq_financeiro');
 const helper = require('../../utils/helper.util');
-const bancoEmpresa = require('../../utils/banco_empresa');
-const filiais = require('../../utils/filiais_usuario');
 const modulos = require('../../utils/modulos_cliente');
-const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avancado');
+const { sqlComValores } = require('../../utils/filtro_avancado');
+const rt = require('../../services/financeiro/relatorio_titulos');
 const { colunasValidas, colunasPadrao } = require('../../utils/colunas_grid');
 const juros = require('../../services/financeiro/baixa/juros');
 const receber = require('./contas_receber');
@@ -42,54 +40,21 @@ const cat = require('./relatorio_recebimentos_filtros');
  *   - na "Posição em", o título recebido depois da data aparece em aberto (sem o valor recebido) e o pendente também
  *     exclui os perdidos, em caução e em cartório até a data.
  *
- * Permissão 375.01 (Aba Financeiro > Relatório Gerencial > 375). O resultado fica 3 minutos em memória por usuário e
- * filtros: busca, ordem e páginas não consultam de novo.
+ * Permissão 375.01 (Aba Financeiro > Relatório Gerencial > 375). Partes comuns com o relatório de pagamentos (386) em
+ * services/financeiro/relatorio_titulos.js; o resultado fica 3 minutos em memória por usuário e filtros.
  */
 
 const PERMISSAO = '375.01';
 const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o colaborador &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Relatório Gerencial &gt; 375 - Relatório de recebimentos';
-const LIMITE_TITULOS = 100000;
-const LIMITE_EXPORTACAO = 100000;
-const CACHE_MS = 3 * 60 * 1000;
-const CACHE_MAX = 30;
-const GRAFICO_MAX = 15;
-const LOTE_RATEIO = 5000;
 const VALORES = ['valor', 'desconto', 'acrescimo', 'juros', 'multa', 'valor_pago', 'total_atualizado'];
 const cache = new Map();
 
-const P = () => bancoEmpresa.prefixo();
-const PRI = () => `${P()}_principal`;
-const PUB = () => `${P()}_publico`;
-const FIN = () => bancoEmpresa.banco('financeiro');
-const consultar = (sql, replacements) => db_financeiro.query(sql, { type: QueryTypes.SELECT, replacements });
-const n = (v) => Number(v) || 0;
-const r2 = (v) => Math.round(n(v) * 100) / 100;
-const p2 = (x) => String(x).padStart(2, '0');
-const iso = (d) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
-const dataValida = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || '') && !isNaN(new Date(`${v}T12:00:00`));
-const dataOu = (v) => {
-	const s = v instanceof Date ? iso(v) : String(v || '').slice(0, 10);
-	return dataValida(s) && s > '1900-01-01' ? s : null;
-};
-const br = (d) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : '');
-const semAcento = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-const inteiro = (v) => (/^\d{1,9}$/.test(String(v ?? '').trim()) ? Number(v) : 0);
-const valida = (c) => `(${c} > '1900-01-01')`;
-const semData = (c) => `(${c} IS NULL OR ${c} <= '1900-01-01')`;
-const limpo = (t) => String(t ?? '').replace(/\s+/g, ' ').trim();
-// Telefones de preenchimento ("(00)0000-0000", "(  )    -") não aparecem
-const telefone = (t) => (/\d/.test(String(t || '').replace(/0/g, '')) ? limpo(t) : '');
+const { PRI, PUB, FIN, consultar, n, iso, dataOu, inteiro, valida, semData, limpo, telefone, parametro, nomeEmpresa } = rt;
 
 const negado = () => ({
 	status: 403,
 	corpo: { message: `Você não tem permissão para acessar o relatório de recebimentos.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO} &gt; Marcar Visualizar (${PERMISSAO})</small>`, permissao: PERMISSAO },
 });
-
-/** Parâmetro do sistema (principal.parametros). */
-async function parametro(coluna) {
-	const [p] = await consultar(`SELECT ${coluna} v FROM ${PRI()}.parametros LIMIT 1`).catch(() => [null]);
-	return p ? String(p.v || '').toUpperCase() : '';
-}
 
 /** Permissão, filtros, visibilidade, filtro avançado e colunas da requisição. */
 async function contexto(req) {
@@ -98,31 +63,15 @@ async function contexto(req) {
 
 	const tipo = q.tipo === 'analitico' ? 'analitico' : 'sintetico';
 	const agrupar = cat.AGRUPAMENTOS[q.agrupar] ? q.agrupar : 'cliente';
-	const situacoes = [...new Set(String(q.situacoes === undefined ? 'pendentes' : q.situacoes).split(',').map((s) => s.trim()).filter((s) => cat.SITUACOES[s]))];
-	if (!situacoes.length) return { erro: { status: 422, corpo: { message: 'Marque ao menos uma situação.' } } };
-
+	const sit = rt.situacoesDe(q, cat.SITUACOES);
+	if (sit.erro) return { erro: sit.erro };
 	const tipoData = cat.TIPOS_DATA[q.tipo_data] ? q.tipo_data : 'vencimento';
-	const ini = dataValida(q.data_inicial) ? q.data_inicial : '';
-	const fim = dataValida(q.data_final) ? q.data_final : '';
-	if (ini && fim && fim < ini) return { erro: { status: 422, corpo: { message: 'A data final é anterior à inicial.' } } };
-	const posicao = dataValida(q.posicao) ? q.posicao : '';
-
-	let lista = await filiais.permitidas(req);
-	const filial = inteiro(q.filial);
-	if (filial) {
-		if (lista && !lista.includes(filial)) return { erro: { status: 403, corpo: { message: 'Esta empresa não está liberada para você.' } } };
-		lista = [filial];
-	}
-
-	let avancado = null;
-	if (q.avancado) {
-		try {
-			avancado = compilar(q.avancado, cat.campos(), { permitido: await cat.permitido(req) });
-		} catch (e) {
-			if (e instanceof ErroFiltro) return { erro: { status: 422, corpo: { message: e.message } } };
-			throw e;
-		}
-	}
+	const per = rt.periodo(q);
+	if (per.erro) return { erro: per.erro };
+	const emp = await rt.filiaisDoFiltro(req, q);
+	if (emp.erro) return { erro: emp.erro };
+	const av = await rt.avancadoDe(q, cat, req);
+	if (av.erro) return { erro: av.erro };
 
 	// Visibilidade da listagem de Contas a receber; a permissão da tela é a 375 (não exige a 102.01)
 	const acesso = { ...(await receber.acessoRecebimentos(req)), permitido: true };
@@ -133,7 +82,7 @@ async function contexto(req) {
 	const nome = ['R', 'F'].includes(q.nome) ? q.nome : (nomeParametro === 'F' ? 'F' : 'R');
 
 	return {
-		tipo, agrupar, situacoes, tipoData, ini, fim, posicao, filiais: lista, avancado, acesso, colunas, nome,
+		tipo, agrupar, situacoes: sit.lista, tipoData, ini: per.ini, fim: per.fim, posicao: per.posicao, filiais: emp.lista, avancado: av.compilado, acesso, colunas, nome,
 		filtros: {
 			cliente: inteiro(q.cliente),
 			cartorio_pendente: q.cartorio_pendente === 'S',
@@ -176,7 +125,8 @@ function condicoes(ctx) {
 	const f = ctx.filtros;
 	const cond = ['ct_receb.CODIGO > 0'];
 	const repl = {};
-	if (ctx.filiais !== null) cond.push(`ct_receb.FILIAL IN (${ctx.filiais.length ? ctx.filiais.map(Number).join(',') : '-1'})`);
+	const regraFiliais = rt.condicaoFiliais(ctx.filiais, 'ct_receb.FILIAL');
+	if (regraFiliais) cond.push(regraFiliais);
 
 	if (ctx.posicao) {
 		repl.posicao = ctx.posicao;
@@ -212,9 +162,6 @@ function condicoes(ctx) {
 	return { cond, repl };
 }
 
-/** Nome da empresa como o parâmetro EXIBIR_NOME_FILIAL manda (R razão, F fantasia, senão o nome reduzido). */
-const nomeEmpresa = (exibir) => (exibir === 'R' ? 'e.RAZAO_SOCIAL' : exibir === 'F' ? 'e.NOME_FANTASIA' : 'e.NOME_REDUZ');
-
 /** SELECT dos títulos (uma linha por título; os grupos e os juros são feitos em memória). */
 function sqlTitulos(ctx, exibirFilial) {
 	const { cond, repl } = condicoes(ctx);
@@ -249,7 +196,7 @@ function sqlTitulos(ctx, exibirFilial) {
 		  LEFT JOIN ${PUB()}.projeto_atividades pa ON pa.ID_ATIVIDADE = ct_receb.ID_ATIVIDADE AND ct_receb.ID_ATIVIDADE > 0
 		  LEFT JOIN ${PRI()}.empresas e ON e.FILIAL = ct_receb.FILIAL
 		 WHERE ${cond.join('\n		   AND ')}
-		 LIMIT ${LIMITE_TITULOS + 1}`,
+		 LIMIT ${rt.LIMITE_TITULOS + 1}`,
 		repl,
 	};
 }
@@ -285,8 +232,7 @@ function montarTitulo(l, ctx, regras, dataRef) {
 	t.cliente_documento = limpo(l.cliente_documento);
 	t.cliente_email = limpo(l.cliente_email);
 	t.empresa_nome = t.filial ? `${t.filial} - ${limpo(l.empresa_nome) || 'Empresa'}` : '';
-	t.atividade_chave = `${t.projeto}/${t.atividade}`;
-	t.atividade_nome = t.projeto ? [limpo(l.projeto_nome) || `Projeto ${t.projeto}`, t.atividade ? limpo(l.atividade_desc) || `Atividade ${t.atividade}` : ''].filter(Boolean).join(' / ') : '';
+	rt.projetoAtividade(t, l.projeto_nome, l.atividade_desc);
 	t.situacao = situacaoDe(t);
 	t.linha = String(t.codigo);
 
@@ -307,197 +253,42 @@ function montarTitulo(l, ctx, regras, dataRef) {
 	return t;
 }
 
-/**
- * Rateio (decisão 9a): por centro de custo, plano, projeto ou atividade, o título com linhas em ct_rateio vira uma parte
- * por linha, com os valores na proporção dela (PERCENTUAL; sem percentual, VALOR sobre a soma das linhas).
- */
-async function aplicarRateio(titulos) {
-	if (!titulos.length) return titulos;
-	const codigos = titulos.map((t) => t.codigo);
-	const linhas = [];
-	for (let i = 0; i < codigos.length; i += LOTE_RATEIO) {
-		const lote = codigos.slice(i, i + LOTE_RATEIO);
-		linhas.push(...(await consultar(`SELECT ra.RECEBER_ID receber, IFNULL(ra.PLANO_ID, 0) plano, IFNULL(ra.CENTROCUSTO_ID, 0) centro,
-			IFNULL(ra.PROJETO_ID, 0) projeto, IFNULL(ra.ATIVIDADE_ID, 0) atividade, IFNULL(ra.VALOR, 0) valor, IFNULL(ra.PERCENTUAL, 0) percentual,
-			TRIM(SUBSTRING_INDEX(p.NOME, '\\r', 1)) plano_nome, TRIM(cc.NOME) centro_nome, TRIM(po.DESCRICAO) projeto_nome, TRIM(pa.DESCRICAO) atividade_nome
-			FROM ${FIN()}.ct_rateio ra
-			LEFT JOIN ${PRI()}.plano_financeiro p ON p.CODIGO = ra.PLANO_ID
-			LEFT JOIN ${PRI()}.centro_custo cc ON cc.CODIGO = ra.CENTROCUSTO_ID
-			LEFT JOIN ${PUB()}.projeto po ON po.ID_PROJETO = ra.PROJETO_ID
-			LEFT JOIN ${PUB()}.projeto_atividades pa ON pa.ID_ATIVIDADE = ra.ATIVIDADE_ID
-			WHERE ra.RECEBER_ID IN (:lote) AND IFNULL(ra.AGRUP_DESTINO, 0) = 0 ORDER BY ra.RECEBER_ID, ra.ID`, { lote })));
-	}
-	const porTitulo = new Map();
-	for (const l of linhas) {
-		const k = n(l.receber);
-		if (!porTitulo.has(k)) porTitulo.set(k, []);
-		porTitulo.get(k).push(l);
-	}
-	const saida = [];
-	for (const t of titulos) {
-		const partes = porTitulo.get(t.codigo);
-		if (!partes || !partes.length) { saida.push(t); continue; }
-		const somaPerc = partes.reduce((s, p) => s + n(p.percentual), 0);
-		const somaValor = partes.reduce((s, p) => s + n(p.valor), 0);
-		const usarPerc = Math.abs(somaPerc - 100) < 0.5;
-		if (!usarPerc && somaValor <= 0) { saida.push(t); continue; }
-		for (const [i, p] of partes.entries()) {
-			const fracao = usarPerc ? n(p.percentual) / 100 : n(p.valor) / somaValor;
-			const o = { ...t, linha: `${t.codigo}-${i + 1}`, rateio_percentual: r2(fracao * 100) };
-			for (const k of VALORES) o[k] = t[k] * fracao;
-			if (n(p.plano)) { o.plano_financeiro = n(p.plano); o.plano_financeiro_nome = limpo(p.plano_nome); }
-			o.centro_custo = n(p.centro); o.centro_custo_nome = limpo(p.centro_nome);
-			if (n(p.projeto)) {
-				o.projeto = n(p.projeto); o.projeto_nome = limpo(p.projeto_nome); o.atividade = n(p.atividade);
-				o.atividade_chave = `${o.projeto}/${o.atividade}`;
-				o.atividade_nome = [o.projeto_nome || `Projeto ${o.projeto}`, o.atividade ? limpo(p.atividade_nome) || `Atividade ${o.atividade}` : ''].filter(Boolean).join(' / ');
-			}
-			saida.push(o);
-		}
-	}
-	return saida;
-}
-
-/** Chave e nome do grupo do título. */
-function grupoDe(t, a) {
-	if (!a.chave) return { chave: 'total', nome: 'Total geral', sub: '' };
-	const chave = t[a.chave];
-	const vazio = chave === null || chave === undefined || chave === '' || chave === 0 || chave === '0/0';
-	if (a.data) return { chave: chave || '', nome: chave ? br(chave) : a.vazio, sub: '' };
-	const nome = vazio ? a.vazio || '(Sem informação)' : limpo(t[a.nome]) || `Código ${chave}`;
-	return { chave: vazio ? '' : String(chave), nome, sub: a.sub ? t[a.sub] || '' : '' };
-}
-
-/** Soma dos valores de uma lista de títulos. */
-function somar(lista) {
-	const s = { titulos: new Set(lista.map((t) => t.codigo)).size };
-	for (const k of VALORES) s[k] = lista.reduce((x, t) => x + n(t[k]), 0);
-	return s;
-}
+/** Rateio (decisão 9a): o título com rateio entra dividido na proporção de cada linha (services/financeiro/relatorio_titulos.js). */
+const aplicarRateio = (titulos) => rt.aplicarRateio(titulos, { coluna: 'RECEBER_ID', valores: VALORES });
 
 /** Resultado (títulos já montados e agrupados), com cache de 3 minutos por usuário e filtros. */
-async function resultado(ctx, req) {
-	const chave = JSON.stringify([P(), ctx.usuario, ctx.agrupar, ctx.situacoes, ctx.tipoData, ctx.ini, ctx.fim, ctx.posicao, ctx.filiais,
+function resultado(ctx, req) {
+	const chave = JSON.stringify([rt.P(), ctx.usuario, ctx.agrupar, ctx.situacoes, ctx.tipoData, ctx.ini, ctx.fim, ctx.posicao, ctx.filiais,
 		ctx.filtros, ctx.nome, ctx.acesso, ctx.hoje, req.query.avancado || '']);
-	const guardado = cache.get(chave);
-	if (guardado && Date.now() - guardado.em < CACHE_MS) return guardado;
-
-	const exibirFilial = await parametro('EXIBIR_NOME_FILIAL');
-	const s = sqlTitulos(ctx, exibirFilial);
-	const linhas = await consultar(s.sql, s.repl);
-	if (linhas.length > LIMITE_TITULOS) return { excedeu: true };
-
-	const regras = await juros.regras(null, linhas.map((l) => l.tipo_recebimento)).catch(() => new Map());
-	const dataRef = ctx.posicao || ctx.hoje;
-	let titulos = linhas.map((l) => montarTitulo(l, ctx, regras, dataRef));
 	const a = cat.AGRUPAMENTOS[ctx.agrupar];
-	if (a.rateio) titulos = await aplicarRateio(titulos);
-	for (const t of titulos) {
-		const g = grupoDe(t, a);
-		t.grupo_chave = g.chave;
-		t.grupo_nome = g.nome;
-		t.grupo_sub = g.sub;
-	}
-
-	const novo = { em: Date.now(), titulos, data_referencia: dataRef };
-	if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value);
-	cache.set(chave, novo);
-	return novo;
-}
-
-/** Grupos (sintético): uma linha por grupo com as somas. */
-function agrupar(titulos, a) {
-	const mapa = new Map();
-	for (const t of titulos) {
-		if (!mapa.has(t.grupo_chave)) mapa.set(t.grupo_chave, { chave: t.grupo_chave, nome: t.grupo_nome, sub: t.grupo_sub, itens: [] });
-		mapa.get(t.grupo_chave).itens.push(t);
-	}
-	return [...mapa.values()].map((g) => {
-		const s = somar(g.itens);
-		const o = { chave: g.chave, nome: g.nome, sub: g.sub, ...s };
-		if (a === cat.AGRUPAMENTOS.cliente) o.cliente_credito = n(g.itens[0].cliente_credito);
-		return o;
+	return rt.cacheado(cache, chave, a, async () => {
+		const exibirFilial = await parametro('EXIBIR_NOME_FILIAL');
+		const s = sqlTitulos(ctx, exibirFilial);
+		const linhas = await consultar(s.sql, s.repl);
+		if (linhas.length > rt.LIMITE_TITULOS) return { excedeu: true };
+		const regras = await juros.regras(null, linhas.map((l) => l.tipo_recebimento)).catch(() => new Map());
+		const dataRef = ctx.posicao || ctx.hoje;
+		let titulos = linhas.map((l) => montarTitulo(l, ctx, regras, dataRef));
+		if (a.rateio) titulos = await aplicarRateio(titulos);
+		return { titulos, data_referencia: dataRef };
 	});
 }
 
-const numerico = (v) => typeof v === 'number' || (v !== null && v !== undefined && v !== '' && /^-?\d+(\.\d+)?$/.test(String(v)));
-
-/** Comparação com nulos por último. */
-function comparar(a, b, direcao) {
-	const vazioA = a === null || a === undefined || a === '';
-	const vazioB = b === null || b === undefined || b === '';
-	if (vazioA !== vazioB) return vazioA ? 1 : -1;
-	if (vazioA) return 0;
-	const fator = direcao === 'desc' ? -1 : 1;
-	if (numerico(a) && numerico(b)) return (n(a) - n(b)) * fator;
-	return String(a).localeCompare(String(b), 'pt-BR', { numeric: true, sensitivity: 'base' }) * fator;
-}
-
-/** Ordem dos grupos: pela chave nas datas, senão pelo nome (o "(Sem ...)" no fim). */
-function compararGrupos(a, x, y) {
-	if (a.natural) return comparar(x.chave, y.chave, 'asc');
-	if (!x.chave !== !y.chave) return x.chave ? -1 : 1;
-	return comparar(x.nome, y.nome, 'asc');
-}
-
-const arredondar = (o) => {
-	const r = { ...o };
-	for (const k of [...VALORES, 'cliente_credito']) if (r[k] !== undefined && r[k] !== null) r[k] = r2(r[k]);
-	return r;
+const CONFIG = {
+	agrupamentos: cat.AGRUPAMENTOS,
+	get colunas() { return cat.colunas(); },
+	valores: VALORES,
+	extras: ['cliente_credito'],
+	total: 'total_atualizado',
+	texto: (t) => `${t.cliente_nome} ${t.cliente_sub} ${t.documento} ${t.grupo_nome} ${t.codigo}`,
+	extraGrupo: (itens, a) => (a === cat.AGRUPAMENTOS.cliente ? { cliente_credito: n(itens[0].cliente_credito) } : {}),
 };
 
 module.exports.listar = async function (req, res) {
 	try {
 		const ctx = await contexto(req);
 		if (ctx.erro) return res.status(ctx.erro.status).json(ctx.erro.corpo);
-		const q = req.query;
-		const r = await resultado(ctx, req);
-		if (r.excedeu) {
-			return res.status(422).json({ message: `O relatório passa de ${LIMITE_TITULOS.toLocaleString('pt-BR')} títulos. Escolha um período ou mais filtros.` });
-		}
-		const a = cat.AGRUPAMENTOS[ctx.agrupar];
-
-		// Busca: cliente, documento e nome do grupo
-		const texto = semAcento(String(q.texto || '').trim());
-		let titulos = r.titulos;
-		if (texto) titulos = titulos.filter((t) => semAcento(`${t.cliente_nome} ${t.cliente_sub} ${t.documento} ${t.grupo_nome} ${t.codigo}`).includes(texto));
-
-		const resumo = arredondar(somar(titulos));
-		const offset = Math.max(0, n(q.offset));
-		const limite = q.limit === '-1' ? LIMITE_EXPORTACAO : Math.min(n(q.limit) || 50, 500);
-		const grupos = agrupar(titulos, a);
-		const grafico = [...grupos].sort((x, y) => Math.abs(y.total_atualizado) - Math.abs(x.total_atualizado)).slice(0, GRAFICO_MAX)
-			.map((g) => ({ nome: g.nome, total: r2(g.total_atualizado) }));
-		const comum = {
-			tipo: ctx.tipo, agrupar: ctx.agrupar, agrupamento: a.rotulo, rateio: !!a.rateio, resumo, grafico, colunas: ctx.colunas, nome: ctx.nome,
-			data_referencia: r.data_referencia, posicao: ctx.posicao || null, grupos_total: grupos.length,
-		};
-
-		if (ctx.tipo === 'sintetico') {
-			if (q.somente_total === '1') return res.json({ total: grupos.length });
-			const campos = new Set(['nome', 'titulos', ...VALORES, 'cliente_credito', 'participacao']);
-			const campo = campos.has(q.ordem) ? q.ordem : null;
-			const direcao = q.direcao === 'desc' ? 'desc' : 'asc';
-			const base = resumo.total_atualizado;
-			let linhas = grupos.map((g) => ({ ...g, participacao: base ? (g.total_atualizado / base) * 100 : null }));
-			linhas.sort((x, y) => (campo && campo !== 'nome' ? comparar(x[campo], y[campo], direcao) || compararGrupos(a, x, y) : (direcao === 'desc' ? -1 : 1) * compararGrupos(a, x, y)));
-			linhas = linhas.slice(offset, offset + limite).map((g) => ({ ...arredondar(g), participacao: g.participacao === null ? null : Math.round(g.participacao * 100) / 100 }));
-			return res.json({ ...comum, data: linhas, total: grupos.length });
-		}
-
-		// Analítico: os títulos na ordem dos grupos; dentro do grupo, pela coluna escolhida (padrão: vencimento)
-		if (q.somente_total === '1') return res.json({ total: titulos.length });
-		const ordens = new Set(Object.values(cat.colunas()).map((c) => c.ordem).filter(Boolean));
-		const campo = ordens.has(q.ordem) ? q.ordem : 'vencimento';
-		const direcao = q.direcao === 'desc' ? 'desc' : 'asc';
-		const ordemGrupo = new Map([...grupos].sort((x, y) => compararGrupos(a, x, y)).map((g, i) => [g.chave, i]));
-		const lista = [...titulos].sort((x, y) => (ordemGrupo.get(x.grupo_chave) - ordemGrupo.get(y.grupo_chave))
-			|| comparar(x[campo], y[campo], direcao) || comparar(x.documento, y.documento, 'asc') || (x.codigo - y.codigo));
-		const pagina = lista.slice(offset, offset + limite).map(arredondar);
-		// Subtotais dos grupos que aparecem na página (a tela desenha a linha do grupo antes do primeiro título dele)
-		const subtotais = {};
-		for (const g of grupos) if (pagina.some((t) => t.grupo_chave === g.chave)) subtotais[g.chave] = arredondar(g);
-		return res.json({ ...comum, data: pagina, total: lista.length, subtotais, ordem: campo, direcao });
+		return rt.responder(res, ctx, await resultado(ctx, req), req.query, CONFIG);
 	} catch (erro) {
 		console.error('Erro em relatorio_recebimentos:', erro);
 		res.status(500).json({ message: 'Erro ao montar o relatório de recebimentos.' });
@@ -510,11 +301,8 @@ module.exports.opcoes = async function (req, res) {
 			const e = negado();
 			return res.status(e.status).json(e.corpo);
 		}
-		const permitidas = await filiais.permitidas(req);
-		const exibir = await parametro('EXIBIR_NOME_FILIAL');
 		const [empresas, projeto, nome] = await Promise.all([
-			consultar(`SELECT FILIAL AS valor, CONCAT(FILIAL, ' - ', IFNULL(NULLIF(TRIM(${nomeEmpresa(exibir)}), ''), TRIM(e.RAZAO_SOCIAL))) AS texto
-				FROM ${PRI()}.empresas e${permitidas === null ? '' : ` WHERE FILIAL IN (${permitidas.length ? permitidas.map(Number).join(',') : '-1'})`} ORDER BY FILIAL`),
+			rt.empresasDoUsuario(req),
 			modulos.ativo('projeto').catch(() => false),
 			parametro('EXIBIR_NOME_CLI_FOR'),
 		]);
@@ -540,4 +328,4 @@ module.exports.filtros = async function (req, res) {
 };
 
 // Para os testes
-module.exports._interno = { contexto, condicoes, condicaoSituacao, sqlTitulos, montarTitulo, aplicarRateio, grupoDe, somar, agrupar, comparar, compararGrupos, cache };
+module.exports._interno = { contexto, condicoes, condicaoSituacao, sqlTitulos, montarTitulo, aplicarRateio, cache };

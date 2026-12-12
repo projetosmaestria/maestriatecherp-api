@@ -508,6 +508,11 @@ const TELAS = {
 		const f = require('../financeiro/relatorio_recebimentos_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Financeiro > Relatórios gerenciais > Relatório de pagamentos (relatório 386): colunas do analítico
+	relatorio_pagamentos: () => {
+		const f = require('../financeiro/relatorio_pagamentos_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	contas_receber: () => {
 		const f = require('../financeiro/contas_receber_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
