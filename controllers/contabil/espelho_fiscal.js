@@ -210,7 +210,9 @@ module.exports.read = async function (req, res) {
 	try {
 		const nota = await espelho.lerNota(req, req.params.codigo);
 		const [tributos, { cab }] = await Promise.all([faturamentoDocumentos._interno.lerTributos(nota.codigo, true), correcao.lerCabecalho(req, nota.codigo)]);
-		res.json({ ...nota, tributos, editavel: correcao.editavel(cab) });
+		const editavel = correcao.editavel(cab);
+		if (editavel.pode && editavel.cabecalho) editavel.transacoes = await correcao.transacoesEntrada(cab.FILIAL);
+		res.json({ ...nota, tributos, editavel });
 	} catch (erro) {
 		responderErro(res, erro, 'carregar a nota do espelho');
 	}

@@ -140,6 +140,13 @@ function editavel(cab) {
 	};
 }
 
+/** Transações de entrada ativas da empresa (seletor da correção do cabeçalho). */
+async function transacoesEntrada(filial) {
+	const linhas = await consultar(`SELECT CODIGO valor, CONCAT(CODIGO, ' - ', TRIM(COALESCE(NULLIF(TRIM(NATUREZA), ''), NOME, ''))) texto
+		FROM ${PRI}.transacoes WHERE FILIAL = :filial AND ENT_SAI = 'E' AND COALESCE(ATIVA, 'S') <> 'N' ORDER BY CODIGO`, { filial });
+	return linhas.map((l) => ({ valor: n(l.valor), texto: texto(l.texto).replace(/ - $/, '') }));
+}
+
 /** Cabeçalho (só entradas): chave, transação e data de entrada. */
 async function lerCabecalhoCorpo(corpo, cab, erros, transaction) {
 	const mudancas = {};
@@ -380,6 +387,6 @@ async function recalcular(req, corpo) {
 }
 
 module.exports = {
-	corrigir, editavel, lerCabecalho, recalcular, motivoSemRecalculo, compararRecalculo,
+	corrigir, editavel, lerCabecalho, recalcular, transacoesEntrada, motivoSemRecalculo, compararRecalculo,
 	CAMPOS_ITEM, TOTAIS, ehPropriaAutorizada, ehCancelada, MAX_RECALCULO,
 };
