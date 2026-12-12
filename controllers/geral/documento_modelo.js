@@ -6,6 +6,7 @@ const catalogo = require('../../services/documentos/catalogo');
 const { formatar } = require('../../services/documentos/formatar');
 const modelos = require('../../services/documentos/modelos');
 const venda = require('../../services/documentos/provedores/venda');
+const livroFiscal = require('../../services/documentos/provedores/livro_fiscal');
 const filtrosModelo = require('./documento_modelo_filtros');
 
 /*
@@ -85,12 +86,17 @@ module.exports.filtros = (req, res) => filtrosModelo.catalogo(req, res);
 module.exports.tipos = async function (req, res) {
 	const permissoes = {};
 	for (const [k, c] of Object.entries(PERMISSAO)) permissoes[k] = !!(await helper.verificarPermissao(c, req.userId));
-	res.json({ tipos: Object.entries(catalogo.TIPOS).map(([chave, t]) => ({ chave, nome: t.nome, modulo: t.modulo, desktop: t.desktop })), permissoes, supervisor: modelos.ehSupervisor(req) });
+	res.json({ tipos: Object.entries(catalogo.TIPOS).map(([chave, t]) => ({ chave, nome: t.nome, modulo: t.modulo, desktop: t.desktop, sem_registro: !!t.semRegistro })), permissoes, supervisor: modelos.ehSupervisor(req) });
 };
+
+/** Dados fictícios do tipo (prévia sem registro e exemplos do painel), pelo provedor do tipo. */
+function ficticioDoTipo(tipo, req, filial) {
+	return catalogo.TIPOS[tipo].provedor === 'livro_fiscal' ? livroFiscal.ficticio(req, filial) : venda.ficticio(tipo, req, filial);
+}
 
 /** Exemplos (dados fictícios formatados) de cada variável do tipo, para o painel do editor. */
 async function exemplos(tipo) {
-	const dados = await venda.ficticio(tipo);
+	const dados = await ficticioDoTipo(tipo);
 	const vars = catalogo.variaveis(tipo);
 	const saida = {};
 	for (const v of Object.values(vars)) {
@@ -237,11 +243,14 @@ module.exports.previa = async function (req, res) {
 		let dados;
 		let r = null;
 		let completar = null;
+		if (b.registro && catalogo.TIPOS[tipo].semRegistro) {
+			return res.status(422).json({ message: `O ${catalogo.TIPOS[tipo].nome.toLowerCase()} não tem registro para escolher: a prévia usa dados de exemplo.`, erros: ['Prévia sem registro.'] });
+		}
 		if (b.registro) {
 			const lido = await dadosDoRegistro(req, b.registro);
 			if (lido.tipo !== tipo) return res.status(422).json({ message: `O registro ${lido.registro.codigo} é um ${catalogo.TIPOS[lido.tipo].nome.toLowerCase()}: escolha um ${catalogo.TIPOS[tipo].nome.toLowerCase()}.` });
 			({ dados, registro: r, completar } = lido);
-		} else dados = await venda.ficticio(tipo, req, b.filial);
+		} else dados = await ficticioDoTipo(tipo, req, b.filial);
 		const modelo = { conteudo: html.limpar(b.conteudo || ''), cabecalho: html.limpar(b.cabecalho || ''), rodape: html.limpar(b.rodape || ''), pagina: b.pagina };
 		if (completar) await completar([modelo.conteudo, modelo.cabecalho, modelo.rodape].join(' '));
 		const problemas = ['corpo', 'cabecalho', 'rodape'].flatMap((area) => motor.validar(modelo[area === 'corpo' ? 'conteudo' : area], tipo, { area }));
