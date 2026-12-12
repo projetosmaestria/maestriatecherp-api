@@ -1,5 +1,6 @@
 const helper = require('../../utils/helper.util');
 const servico = require('../../services/contabil/previsto_realizado');
+const trimestral = require('../../services/contabil/previsto_realizado_trimestral');
 
 /*
  * Contábil > Previsão e realização: só a parte HTTP (permissão e resposta). O cálculo fica em
@@ -42,3 +43,9 @@ module.exports.opcoes = rota('carregar as opções da previsão e realização',
 
 /** GET /contabil_previsto_realizado/cenarios?filial= */
 module.exports.cenarios = rota('carregar os cenários da empresa', (req) => servico.cenarios(req, req.query));
+
+/** GET /contabil_previsto_realizado/trimestral */
+module.exports.trimestral = rota('montar a previsão e realização trimestral', (req) => trimestral.consultar(req, req.query));
+
+/** GET /contabil_previsto_realizado/trimestral/opcoes */
+module.exports.trimestralOpcoes = rota('carregar as opções da previsão e realização trimestral', (req) => trimestral.opcoes(req));

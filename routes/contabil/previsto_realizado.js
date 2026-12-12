@@ -18,6 +18,26 @@ router.get('/cenarios', verificarjwt, (req, res) => {
     previsto.cenarios(req, res);
 });
 
+router.get('/trimestral/opcoes', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Contábil'] */
+    /* #swagger.description = `Opções da previsão e realização trimestral: empresas liberadas, a empresa inicial, o exercício e o mês inicial (o começo do trimestre da competência inicial) e as opções de contas. Exige 169.02 (403).` */
+    previsto.trimestralOpcoes(req, res);
+});
+
+router.get('/trimestral', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Contábil'] */
+    /* #swagger.description = `Previsão e realização trimestral, só leitura (nada é gravado): até 3 meses do mesmo exercício a partir de <code>mes_inicial</code> (novembro mostra 2, dezembro 1) e o acumulado do ano (janeiro até o último mês mostrado). Cada conta de resultado com, em <code>meses</code>, previsto, realizado e diferença de cada mês e, em <code>ano</code>, o acumulado com % realizado. Mesmas regras de <code>GET /contabil_previsto_realizado</code> (valores pela natureza, diferença positiva = favorável, realizado sem apuração e encerramento, sintéticas somando as analíticas). <code>totais</code> com receitas, despesas e resultado por mês e no ano; <code>meses[].provisorio</code> quando a competência não está encerrada. Exige 169.02 (403); 422 com a lista dos problemas dos filtros.<br><br>
+        <b>Exemplo</b>: <code>GET /contabil_previsto_realizado/trimestral?filial=1&exercicio=2026&mes_inicial=4&cenario=4</code>` */
+    /* #swagger.parameters['filial'] = { in: 'query', type: 'integer', description: 'Empresa.', example: 1 } */
+    /* #swagger.parameters['exercicio'] = { in: 'query', type: 'integer', description: 'Ano.', example: 2026 } */
+    /* #swagger.parameters['mes_inicial'] = { in: 'query', type: 'integer', description: 'Primeiro mês (1 a 12).', example: 4 } */
+    /* #swagger.parameters['cenario'] = { in: 'query', type: 'integer', description: 'Código do cenário (da empresa ou de todas as empresas).', example: 4 } */
+    /* #swagger.parameters['contas'] = { in: 'query', type: 'string', description: 'todas | totalizadoras (sintéticas) | operacionais (analíticas).', example: 'todas' } */
+    /* #swagger.parameters['zeradas'] = { in: 'query', type: 'string', description: 'S mostra as contas sem previsto e sem realizado.', example: 'N' } */
+    /* #swagger.parameters['todos'] = { in: 'query', type: 'string', description: 'S: o previsto das sintéticas soma todos os itens da previsão.', example: 'N' } */
+    previsto.trimestral(req, res);
+});
+
 /* GET relatório */
 router.get('/', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Contábil'] */

@@ -232,7 +232,8 @@ const percentual = (previsto, realizado) => (previsto ? Math.round((realizado / 
  *   plano: contas do plano contábil (planoDoBalancete); financeiro: Map do plano financeiro; previsao/extra: Map(conta
  *   → centavos) do cenário no mês e da coluna extra (null sem ela); movimento: Map(conta → { d, c }); f: filtros.
  */
-function montar({ plano, financeiro, previsao, extra, movimento, f }) {
+/** Contas de resultado do relatório (sem as que o plano financeiro tira do resultado), com receita/despesa em rd. */
+function contasDeResultado(plano, financeiro) {
 	const contas = plano
 		.filter((c) => c.tipo === 'R')
 		.filter((c) => {
@@ -241,6 +242,11 @@ function montar({ plano, financeiro, previsao, extra, movimento, f }) {
 		})
 		.map((c) => ({ ...c }));
 	for (const c of contas) c.rd = receitaOuDespesa(c, financeiro);
+	return contas;
+}
+
+function montar({ plano, financeiro, previsao, extra, movimento, f }) {
+	const contas = contasDeResultado(plano, financeiro);
 	const todos = f.todos === 'S';
 	const prev = previstos(contas, financeiro, previsao, todos);
 	const prox = extra ? previstos(contas, financeiro, extra, todos) : null;
@@ -415,6 +421,7 @@ async function opcoes(req) {
 }
 
 module.exports = {
-	NIVEIS, MESES, lerMesAno, mesDaColunaPadrao, cenarioDoAno, lerFiltros, montar, previstos, realizados, diferenca, percentual,
+	NIVEIS, MESES, NOMES_MESES, COLUNAS_MES, lerMesAno, mesDaColunaPadrao, cenarioDoAno, cenarioDaEmpresa, lerFiltros, montar,
+	contasDeResultado, planoFinanceiro, previstos, realizados, diferenca, percentual, competenciaTexto,
 	consultar: consultar_, cenarios, opcoes, ErroLote,
 };
