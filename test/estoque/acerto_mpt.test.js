@@ -6,7 +6,9 @@
  *   - "Acertar também o estoque": 049.02 exigida, produto com lote recusado, acerto de estoque na mesma transação;
  *   - Estorno: 403, movimento de nota (409), já estornado (409), estorno de um estorno (409), motivo (422), sentido oposto;
  *   - Leitura e listagem: 404 fora das empresas liberadas, condição de empresa só nos movimentos de nota, filtro avançado
- *     inválido (422).
+ *     inválido (422);
+ *   - Relatório 325 (saldo/R.M.A.): consulta com 324.01 ou 325.01, resumos por cliente/fornecedor e por produto, filtro de
+ *     saldo, período (saldo anterior), valores por permissão (009.11/325.02 custo, 325.03 unitário) e extrato com saldo corrido.
  * Rodar: npx jest test/estoque/acerto_mpt
  */
 process.env.MULTI_EMPRESA = 'N';
@@ -249,8 +251,8 @@ describe('estorno do acerto MPT', () => {
 /* ------------------------------------------------------------------ leitura e listagem */
 
 describe('leitura e listagem', () => {
-	test('sem a 324.01: 403 na listagem', async () => {
-		negar('324.01');
+	test('sem a 324.01 e sem a 325.01: 403 na listagem', async () => {
+		negar('324.01', '325.01');
 		expect((await pedir(controller.index, { query: { cli_for: 'C' } })).statusCode).toBe(403);
 	});
 
@@ -269,5 +271,127 @@ describe('leitura e listagem', () => {
 	test('filtro avançado inválido: 422', async () => {
 		const res = await pedir(controller.index, { query: { avancado: '{"op":"E","itens":[{"campo":"inexistente","operador":"igual","valor":1}]}' } });
 		expect(res.statusCode).toBe(422);
+	});
+});
+
+/* ------------------------------------------------------------------ relatório 325: saldos, resumos e extrato */
+
+describe('relatório 325 (movimentação de saldo/R.M.A.)', () => {
+	// Banco falso das visões: totais, grupos da página e movimentos do extrato
+	function prepararSaldos({ grupos = [], movimentos = [], totais = { total: 0 } } = {}) {
+		estado = { consultas: [], repl: [] };
+		principal.query.mockImplementation(async (sql, opcoes = {}) => {
+			const s = sql.replace(/\s+/g, ' ').trim();
+			estado.consultas.push(s);
+			estado.repl.push(opcoes.replacements || {});
+			if (/^SELECT COUNT\(\*\) total, SUM\(anterior\)/.test(s)) return [totais];
+			if (/^SELECT \* FROM \(SELECT/.test(s)) return grupos;
+			if (/^SELECT m\.CODIGO codigo/.test(s)) return movimentos;
+			throw new Error(`consulta inesperada: ${s.slice(0, 160)}`);
+		});
+	}
+	const somente = (...codigos) => helper.verificarPermissao.mockImplementation(async (c) => codigos.includes(c));
+	const grupo = (extra = {}) => ({ cli_for: 'C', cod_cli_for: 7, terceiro_nome: 'Cliente Fictício Ltda', produto: 10, produto_descricao: 'Furadeira de impacto',
+		unidade: 'UN', anterior: 5, entradas: 3, saidas: 1, saldo: 7, movimentos: 2, ultimo: '2026-12-10', ...extra });
+	const mov = (codigo, entSai, qtd, extra = {}) => ({ codigo, cli_for: 'C', cod_cli_for: 7, produto: 10, ent_sai: entSai, quantidade: qtd, quantidade_base: qtd, fator: 1,
+		custo_base: 100, unitario_base: 150, lotes: null, ...extra });
+
+	test('sem 324.01 nem 325.01: 403 com os dois caminhos; só com a 325.01 consulta', async () => {
+		somente();
+		const negado = await pedir(controller.saldos, { query: {} });
+		expect(negado.statusCode).toBe(403);
+		expect(negado.corpo.message).toMatch(/324\.01 - Consultar/);
+		expect(negado.corpo.message).toMatch(/Relatórios &gt; 325 - Movimentação de saldo\/R\.M\.A\..*325\.01 - Acessar/);
+		expect((await pedir(controller.extrato, { query: {} })).statusCode).toBe(403);
+		expect((await pedir(controller.index, { query: {} })).statusCode).toBe(403);
+
+		somente('325.01');
+		prepararSaldos();
+		expect((await pedir(controller.saldos, { query: {} })).statusCode).toBe(200);
+	});
+
+	test('resumo por cliente/fornecedor: agrupa pelo terceiro, conta os produtos e filtra o saldo negativo', async () => {
+		prepararSaldos({ grupos: [{ cli_for: 'F', cod_cli_for: 9, terceiro_nome: 'Fornecedor Fictício', anterior: 0, entradas: 0, saidas: 2.5, saldo: '-2.5', movimentos: 1, produtos: 3 }],
+			totais: { total: 1, anterior: 0, entradas: 0, saidas: 2.5, saldo: -2.5, movimentos: 1 } });
+		const res = await pedir(controller.saldos, { query: { agrupar: 'terceiro', saldo: 'negativo' } });
+		expect(res.statusCode).toBe(200);
+		expect(res.corpo.agrupar).toBe('terceiro');
+		expect(res.corpo.total).toBe(1);
+		expect(res.corpo.data[0]).toEqual(expect.objectContaining({ cod_cli_for: 9, saldo: -2.5, produtos: 3 }));
+		const soma = estado.consultas.find((s) => s.startsWith('SELECT COUNT(*) total'));
+		expect(soma).toMatch(/GROUP BY m\.CLI_FOR, m\.COD_CLI_FOR HAVING ROUND\(saldo, 6\) < 0/);
+		expect(soma).toMatch(/COUNT\(DISTINCT m\.PRODUTO\) produtos/);
+		// Sem filtro de cadastro, a soma não liga cadastros nem notas
+		expect(soma).not.toMatch(/cad_clie|cad_prod|cad_nf/);
+	});
+
+	test('filtro de saldo: padrão "com saldo", "todos" sem corte e o negativo sem o corte em -1 do desktop', async () => {
+		prepararSaldos();
+		await pedir(controller.saldos, { query: {} });
+		expect(estado.consultas[0]).toMatch(/HAVING ROUND\(saldo, 6\) <> 0/);
+		prepararSaldos();
+		await pedir(controller.saldos, { query: { saldo: 'todos', agrupar: 'produto' } });
+		expect(estado.consultas[0]).toMatch(/GROUP BY m\.PRODUTO\) t$/);
+		expect(estado.consultas[0]).toMatch(/COUNT\(DISTINCT m\.CLI_FOR, m\.COD_CLI_FOR\) terceiros/);
+	});
+
+	test('período: saldo anterior antes da data inicial e nada depois da data final', async () => {
+		prepararSaldos();
+		await pedir(controller.saldos, { query: { data_inicial: '2026-12-01', data_final: '2026-12-31' } });
+		expect(estado.consultas[0]).toMatch(/SUM\(IF\(m\.DATA_MVTO >= :saldo_inicial, 0, IF\(m\.ENT_SAI = 'E', m\.QUANTIDADE, -m\.QUANTIDADE\)\)\) anterior/);
+		expect(estado.consultas[0]).toMatch(/m\.DATA_MVTO <= :saldo_final/);
+		expect(estado.repl[0]).toEqual(expect.objectContaining({ saldo_inicial: '2026-12-01', saldo_final: '2026-12-31' }));
+	});
+
+	test('valores: custo com 009.11 ou 325.02, valor unitário só com 325.03', async () => {
+		somente('325.01');
+		prepararSaldos();
+		const sem = await pedir(controller.saldos, { query: {} });
+		expect(sem.corpo.valores).toEqual({ custo: false, unitario: false });
+		expect(estado.consultas[0]).not.toMatch(/valor_custo|valor_unitario/);
+
+		somente('325.01', '325.02');
+		prepararSaldos();
+		const custo = await pedir(controller.saldos, { query: {} });
+		expect(custo.corpo.valores).toEqual({ custo: true, unitario: false });
+		expect(estado.consultas[0]).toMatch(/valor_custo/);
+		expect(estado.consultas[0]).not.toMatch(/valor_unitario/);
+
+		somente('324.01', '009.11', '325.03');
+		prepararSaldos();
+		expect((await pedir(controller.saldos, { query: {} })).corpo.valores).toEqual({ custo: true, unitario: true });
+	});
+
+	test('extrato: saldo corrido a partir do anterior, saldo final e valores dos movimentos', async () => {
+		somente('325.01', '325.02');
+		prepararSaldos({ grupos: [grupo()], totais: { total: 1, anterior: 5, entradas: 3, saidas: 1, saldo: 7, movimentos: 2 },
+			movimentos: [mov(41, 'E', 3, { lotes: 'L1: 3' }), mov(42, 'S', 1)] });
+		const res = await pedir(controller.extrato, { query: { cli_for: 'C', data_inicial: '2026-12-01' } });
+		expect(res.statusCode).toBe(200);
+		const [g] = res.corpo.data;
+		expect([g.anterior, g.saldo_final, g.mais_movimentos]).toEqual([5, 7, 0]);
+		expect(g.movimentos_lista.map((m) => [m.codigo, m.saldo])).toEqual([[41, 8], [42, 7]]);
+		expect(g.movimentos_lista[0]).toEqual(expect.objectContaining({ lotes: 'L1: 3', custo: 100, valor_custo: 300 }));
+		expect(g.movimentos_lista[0].valor_unitario).toBeUndefined();
+		expect(g.movimentos_lista[0].custo_base).toBeUndefined();
+		// Os grupos só com movimento no período, e os movimentos só dos grupos da página
+		expect(estado.consultas[0]).toMatch(/HAVING movimentos > 0/);
+		expect(estado.consultas.find((s) => s.startsWith('SELECT m.CODIGO codigo'))).toMatch(/\(m\.CLI_FOR, m\.COD_CLI_FOR, m\.PRODUTO\) IN \(\('C', 7, 10\)\)/);
+	});
+
+	test('extrato sem grupos não busca movimentos', async () => {
+		prepararSaldos();
+		const res = await pedir(controller.extrato, { query: {} });
+		expect(res.corpo.data).toEqual([]);
+		expect(estado.consultas.some((s) => s.startsWith('SELECT m.CODIGO codigo'))).toBe(false);
+	});
+
+	test('detalhe do movimento: valor unitário só com 325.03', async () => {
+		somente('324.01');
+		preparar({ movimento: { ...movimento(), valor_unitario: 150, custo_medio: 100 } });
+		principal.query.mockImplementationOnce(async () => [{ ...movimento(), valor_unitario: 150, custo_medio: 100 }]);
+		const res = await pedir(controller.detalhe, { params: { codigo: 40 } });
+		expect(res.statusCode).toBe(200);
+		expect([res.corpo.ver_custos, res.corpo.ver_unitario, res.corpo.valor_unitario, res.corpo.custo_medio]).toEqual([false, false, undefined, undefined]);
 	});
 });
