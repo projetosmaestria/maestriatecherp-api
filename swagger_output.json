@@ -1234,7 +1234,7 @@
         "tags": [
           "Auxiliares"
         ],
-        "description": "Dashboard de competência anual: o mesmo cálculo de <code>GET /dashboard_competence</code> para vários meses de um ano em uma só requisição (uma consulta somada por mês e plano em contas a pagar e outra em contas a receber). Use no lugar de uma requisição por mês.<br><br>\r  Resposta: <code>{ success, data: { ano, meses: [{ mes, competencia, planos, totalReceitas, totalDespesas }] } }</code>, um item por mês pedido, na ordem.<br><br>\r  Exige a permissão 723.01 (Competências anuais) ou 149.01 (DRE).<br><br><b>Exemplo</b>: <code>GET /dashboard_competence/anual?ano=2026&meses=01,02,03&filial=1</code>",
+        "description": "Dashboard de competência anual: o mesmo cálculo de <code>GET /dashboard_competence</code> para vários meses de um ano em uma só requisição (uma consulta somada por mês e plano em contas a pagar e outra em contas a receber). Use no lugar de uma requisição por mês.<br><br>  Resposta: <code>{ success, data: { ano, meses: [{ mes, competencia, planos, totalReceitas, totalDespesas }] } }</code>, um item por mês pedido, na ordem.<br><br>  Exige a permissão 723.01 (Competências anuais) ou 149.01 (DRE).<br><br><b>Exemplo</b>: <code>GET /dashboard_competence/anual?ano=2026&meses=01,02,03&filial=1</code>",
         "parameters": [
           {
             "name": "ano",
@@ -1305,7 +1305,7 @@
         "tags": [
           "Auxiliares"
         ],
-        "description": "Dashboard de competência: agrupa, por plano financeiro, os lançamentos de contas a pagar (ct_pagar) e a receber (ct_receb) de um mês/ano de competência (ou, opcionalmente, pela data de pagamento), calculando o saldo (receitas − despesas) de cada plano de forma hierárquica (o saldo de um plano pai soma o dos seus filhos) e os totais gerais de receitas e despesas para os cards do dashboard.<br><br>   Planos cujo nome contenha \"cancelamento\" ou \"devoluç\" são sempre tratados como despesa (saldo negativo), independentemente do valor apurado. Por padrão, apenas planos marcados como TOTAL_RESULT = 'S' entram no cálculo; use todos_planos=S para considerar todos os planos do tipo T/O.<br><br>   Exige a permissão 722.01 (Dashboard Competência) ou 149.01 (DRE).<br><br><b>Exemplo</b>: <code>GET /dashboard_competence?mes=07&ano=2026&filial=1</code>",
+        "description": "Dashboard de competência: agrupa, por plano financeiro, os lançamentos de contas a pagar (ct_pagar) e a receber (ct_receb) de um mês/ano de competência (ou, opcionalmente, pela data de pagamento), calculando o saldo (receitas − despesas) de cada plano de forma hierárquica (o saldo de um plano pai soma o dos seus filhos) e os totais gerais de receitas e despesas para os cards do dashboard.<br><br>  Planos cujo nome contenha \"cancelamento\" ou \"devoluç\" são sempre tratados como despesa (saldo negativo), independentemente do valor apurado. Por padrão, apenas planos marcados como TOTAL_RESULT = 'S' entram no cálculo; use todos_planos=S para considerar todos os planos do tipo T/O.<br><br>  Exige a permissão 722.01 (Dashboard Competência) ou 149.01 (DRE).<br><br><b>Exemplo</b>: <code>GET /dashboard_competence?mes=07&ano=2026&filial=1</code>",
         "parameters": [
           {
             "name": "mes",
@@ -12851,7 +12851,7 @@
         "tags": [
           "Tributações - Regras de IPI e II"
         ],
-        "description": "Regras de tributação do IPI e do II (publico.regras_ipi_ii) na ordem do cálculo, com o resumo de operação, CST,\r \t IPI, produtos, transações e destino. Filtros: texto (descrição; número também no código; dois dígitos também no CST), avancado, colunas,\r \t ordem, offset, limit, somente_total=1. Exige 357.01.",
+        "description": "Regras de tributação do IPI e do II (publico.regras_ipi_ii) na ordem do cálculo, com o resumo de operação, CST, \t IPI, produtos, transações e destino. Filtros: texto (descrição; número também no código; dois dígitos também no CST), avancado, colunas, \t ordem, offset, limit, somente_total=1. Exige 357.01.",
         "responses": {
           "default": {
             "description": ""
@@ -13085,7 +13085,7 @@
         "tags": [
           "Tributações - Regras de ICMS"
         ],
-        "description": "Regras de tributação do ICMS (publico.regras_icms) na ordem do cálculo, com o resumo de operação, CST/CSOSN, ICMS,   ST, DIFAL, produtos, transações, atividades e destino. Filtros: texto (descrição e justificativas; número também no código; 2 ou 3   dígitos no CST/CSOSN; 2 letras nas UFs), avancado, colunas, ordem, offset, limit, somente_total=1. Exige 034.01.",
+        "description": "Regras de tributação do ICMS (publico.regras_icms) na ordem do cálculo, com o resumo de operação, CST/CSOSN, ICMS,  ST, DIFAL, produtos, transações, atividades e destino. Filtros: texto (descrição e justificativas; número também no código; 2 ou 3  dígitos no CST/CSOSN; 2 letras nas UFs), avancado, colunas, ordem, offset, limit, somente_total=1. Exige 034.01.",
         "responses": {
           "default": {
             "description": ""
@@ -13202,7 +13202,7 @@
         "tags": [
           "Tributações - Regras de IBS e CBS"
         ],
-        "description": "Regras de IBS e CBS (principal.regra_ibscbs) na ordem do cálculo, com o resumo de operação, tributação,   produtos, serviços, transações, atividades e destino. Filtros: texto (descrição; número também no código; 3 dígitos no CST; 6 no código   da classificação; 2 letras nas UFs), documento (NFE/CTE), avancado, colunas, ordem, offset, limit, somente_total=1. Exige 716.01.",
+        "description": "Regras de IBS e CBS (principal.regra_ibscbs) na ordem do cálculo, com o resumo de operação, tributação,  produtos, serviços, transações, atividades e destino. Filtros: texto (descrição; número também no código; 3 dígitos no CST; 6 no código  da classificação; 2 letras nas UFs), documento (NFE/CTE), avancado, colunas, ordem, offset, limit, somente_total=1. Exige 716.01.",
         "responses": {
           "default": {
             "description": ""
@@ -20678,7 +20678,7 @@
         "tags": [
           "Cadastros - Tipos de veículo"
         ],
-        "description": "Tipos de veículo (publico.cad_tipoveiculo, sem o ID 0) com o valor por km e o uso (veículos, previsões de viagem,\r \t cargas de produto). Filtros: texto (descrição; número também no código), avancado, colunas, ordem, offset, limit, somente_total=1.\r \t Devolve { total, valor_km (o banco tem o campo), data: [{ codigo, descricao, valor_km, uso }] }.",
+        "description": "Tipos de veículo (publico.cad_tipoveiculo, sem o ID 0) com o valor por km e o uso (veículos, previsões de viagem, \t cargas de produto). Filtros: texto (descrição; número também no código), avancado, colunas, ordem, offset, limit, somente_total=1. \t Devolve { total, valor_km (o banco tem o campo), data: [{ codigo, descricao, valor_km, uso }] }.",
         "responses": {
           "default": {
             "description": ""
@@ -23534,7 +23534,7 @@
         "tags": [
           "Financeiro - Créditos de clientes"
         ],
-        "description": "Extrato dos lançamentos de crédito e débito dos clientes (Financeiro > Créditos de clientes), com o resumo de saldos\r \t (anterior ao período, créditos e débitos do período e saldo final) calculado com os mesmos filtros.<br><br>\r \t <b>Filtros:</b> texto (histórico, nome, apelido ou CPF/CNPJ do cliente; número também no código, no cliente e no valor), cliente, tipo (C/D),\r \t caracteristica (N/E), origem (manual, baixa, nota), data_inicial, data_final, avancado (JSON do filtro avançado), colunas, ordem, offset, limit,\r \t somente_total=1 (só a contagem) e sem_resumo=1.<br><br>Exige a permissão 123.01 (403).",
+        "description": "Extrato dos lançamentos de crédito e débito dos clientes (Financeiro > Créditos de clientes), com o resumo de saldos \t (anterior ao período, créditos e débitos do período e saldo final) calculado com os mesmos filtros.<br><br> \t <b>Filtros:</b> texto (histórico, nome, apelido ou CPF/CNPJ do cliente; número também no código, no cliente e no valor), cliente, tipo (C/D), \t caracteristica (N/E), origem (manual, baixa, nota), data_inicial, data_final, avancado (JSON do filtro avançado), colunas, ordem, offset, limit, \t somente_total=1 (só a contagem) e sem_resumo=1.<br><br>Exige a permissão 123.01 (403).",
         "responses": {
           "default": {
             "description": ""
@@ -23545,7 +23545,7 @@
         "tags": [
           "Financeiro - Créditos de clientes"
         ],
-        "description": "Novo lançamento manual com a data de hoje. <b>Corpo:</b> cliente, tipo (C crédito / D débito), valor (> 0),\r \t historico (até 255 caracteres), caracteristica (N Normal / E Especial). O saldo do cliente é ajustado junto (no débito, o liberado também diminui).\r \t Exige a permissão 123.02 (403); dados inválidos respondem 422. Registrado no log de auditoria.",
+        "description": "Novo lançamento manual com a data de hoje. <b>Corpo:</b> cliente, tipo (C crédito / D débito), valor (> 0), \t historico (até 255 caracteres), caracteristica (N Normal / E Especial). O saldo do cliente é ajustado junto (no débito, o liberado também diminui). \t Exige a permissão 123.02 (403); dados inválidos respondem 422. Registrado no log de auditoria.",
         "responses": {
           "default": {
             "description": ""
@@ -23651,7 +23651,7 @@
         "tags": [
           "Financeiro - Créditos de clientes"
         ],
-        "description": "Exclui lançamentos manuais (vários códigos separados por vírgula), tudo ou nada: lançamento gerado ou usado por uma baixa de\r \t recebimento ou por uma nota responde 409 com a lista e nenhum é excluído. O saldo do cliente volta pelo valor de cada lançamento.\r \t Exige a permissão 123.04 (403). Registrado no log de auditoria.",
+        "description": "Exclui lançamentos manuais (vários códigos separados por vírgula), tudo ou nada: lançamento gerado ou usado por uma baixa de \t recebimento ou por uma nota responde 409 com a lista e nenhum é excluído. O saldo do cliente volta pelo valor de cada lançamento. \t Exige a permissão 123.04 (403). Registrado no log de auditoria.",
         "parameters": [
           {
             "name": "id",
@@ -26571,7 +26571,7 @@
         "tags": [
           "Financeiro - Créditos de fornecedores"
         ],
-        "description": "Extrato dos lançamentos de crédito e débito dos fornecedores (Financeiro > Fornecedores > Créditos de fornecedores), com o\r \t resumo de saldos (anterior ao período, créditos e débitos do período e saldo final) calculado com os mesmos filtros.<br><br>\r \t <b>Filtros:</b> texto (histórico, razão social, nome fantasia ou CNPJ/CPF do fornecedor; número também no código, no fornecedor e no valor),\r \t fornecedor, tipo (C/D), origem (manual, baixa, nota), valor_inicial, valor_final, data_inicial, data_final, avancado (JSON do filtro avançado),\r \t colunas, ordem, offset, limit, somente_total=1 (só a contagem) e sem_resumo=1.<br><br>Exige a permissão 111.01 (403).",
+        "description": "Extrato dos lançamentos de crédito e débito dos fornecedores (Financeiro > Fornecedores > Créditos de fornecedores), com o \t resumo de saldos (anterior ao período, créditos e débitos do período e saldo final) calculado com os mesmos filtros.<br><br> \t <b>Filtros:</b> texto (histórico, razão social, nome fantasia ou CNPJ/CPF do fornecedor; número também no código, no fornecedor e no valor), \t fornecedor, tipo (C/D), origem (manual, baixa, nota), valor_inicial, valor_final, data_inicial, data_final, avancado (JSON do filtro avançado), \t colunas, ordem, offset, limit, somente_total=1 (só a contagem) e sem_resumo=1.<br><br>Exige a permissão 111.01 (403).",
         "responses": {
           "default": {
             "description": ""
@@ -26582,7 +26582,7 @@
         "tags": [
           "Financeiro - Créditos de fornecedores"
         ],
-        "description": "Novo lançamento manual em reais com a data de hoje. <b>Corpo:</b> fornecedor, tipo (C crédito / D débito), valor (> 0),\r \t historico (até 255 caracteres). O saldo do fornecedor é ajustado junto. Exige a permissão 111.02 (403); dados inválidos respondem 422.\r \t Registrado no log de auditoria.",
+        "description": "Novo lançamento manual em reais com a data de hoje. <b>Corpo:</b> fornecedor, tipo (C crédito / D débito), valor (> 0), \t historico (até 255 caracteres). O saldo do fornecedor é ajustado junto. Exige a permissão 111.02 (403); dados inválidos respondem 422. \t Registrado no log de auditoria.",
         "responses": {
           "default": {
             "description": ""
@@ -26691,7 +26691,7 @@
         "tags": [
           "Financeiro - Créditos de fornecedores"
         ],
-        "description": "Exclui lançamentos (vários códigos separados por vírgula), tudo ou nada: lançamento gerado ou usado por uma baixa de\r \t pagamento responde 409 com a lista e nenhum é excluído. O saldo do fornecedor volta pelo valor de cada lançamento.\r \t Exige a permissão 111.04 (403). Registrado no log de auditoria.",
+        "description": "Exclui lançamentos (vários códigos separados por vírgula), tudo ou nada: lançamento gerado ou usado por uma baixa de \t pagamento responde 409 com a lista e nenhum é excluído. O saldo do fornecedor volta pelo valor de cada lançamento. \t Exige a permissão 111.04 (403). Registrado no log de auditoria.",
         "parameters": [
           {
             "name": "id",
@@ -34590,7 +34590,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Lista os cheques a pagar (tabela cheque_pagar), já com o fornecedor e a conta de movimento associados embutidos em cada registro.<br><br>   <b>Como funciona a busca:</b> todos os filtros abaixo são opcionais e combináveis (AND). Este endpoint não pagina — retorna sempre a lista completa que atende aos filtros, ordenada por vencimento (crescente).<br><br>   <b>Exemplo simples</b> — cheques da filial 1: <code>GET /cheque_pagar?filial=1</code><br>   <b>Exemplo combinando filtros</b> — cheques com vencimento em julho/2026: <code>GET /cheque_pagar?data_inicial=2026-07-01&data_final=2026-07-31</code><br>   <b>Exemplo de busca textual</b> — por nome: <code>GET /cheque_pagar?texto=Fornecedor</code>",
+        "description": "Lista os cheques a pagar (tabela cheque_pagar), já com o fornecedor e a conta de movimento associados embutidos em cada registro.<br><br>  <b>Como funciona a busca:</b> todos os filtros abaixo são opcionais e combináveis (AND). Este endpoint não pagina — retorna sempre a lista completa que atende aos filtros, ordenada por vencimento (crescente).<br><br>  <b>Exemplo simples</b> — cheques da filial 1: <code>GET /cheque_pagar?filial=1</code><br>  <b>Exemplo combinando filtros</b> — cheques com vencimento em julho/2026: <code>GET /cheque_pagar?data_inicial=2026-07-01&data_final=2026-07-31</code><br>  <b>Exemplo de busca textual</b> — por nome: <code>GET /cheque_pagar?texto=Fornecedor</code>",
         "parameters": [
           {
             "name": "data_pgto",
@@ -34775,7 +34775,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Remove um ou mais cheques a pagar. Aceita uma lista de códigos separados por vírgula em :id para remoção em lote.<br><br>\r  <b>Exemplo</b>: <code>DELETE /cheque_pagar/12,13,14</code>",
+        "description": "Remove um ou mais cheques a pagar. Aceita uma lista de códigos separados por vírgula em :id para remoção em lote.<br><br>  <b>Exemplo</b>: <code>DELETE /cheque_pagar/12,13,14</code>",
         "parameters": [
           {
             "name": "id",
@@ -34805,7 +34805,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Contas movimento que podem receber um talão de cheques: ativas, que não são do tipo caixa, de empresas liberadas ao usuário e, para quem não é supervisor, liberadas a ele em Colaboradores > Contas do colaborador. Exige a permissão 109.01.<br><br>\r  <b>Exemplo</b>: <code>GET /talao_cheque/contas?texto=itau&limit=20</code>",
+        "description": "Contas movimento que podem receber um talão de cheques: ativas, que não são do tipo caixa, de empresas liberadas ao usuário e, para quem não é supervisor, liberadas a ele em Colaboradores > Contas do colaborador. Exige a permissão 109.01.<br><br>  <b>Exemplo</b>: <code>GET /talao_cheque/contas?texto=itau&limit=20</code>",
         "parameters": [
           {
             "name": "texto",
@@ -34847,7 +34847,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Lista as folhas do talão (número com 6 dígitos, banco, agência e conta corrente), marcando em <code>codigo_existente</code> as que já estão cadastradas na conta. Não grava nada. No máximo 500 cheques por vez. Exige a permissão 109.01.<br><br>\r  <b>Exemplo</b>: <code>GET /talao_cheque/previa?conta=3&primeiro=101&ultimo=120&data=2026-11-04</code>",
+        "description": "Lista as folhas do talão (número com 6 dígitos, banco, agência e conta corrente), marcando em <code>codigo_existente</code> as que já estão cadastradas na conta. Não grava nada. No máximo 500 cheques por vez. Exige a permissão 109.01.<br><br>  <b>Exemplo</b>: <code>GET /talao_cheque/previa?conta=3&primeiro=101&ultimo=120&data=2026-11-04</code>",
         "parameters": [
           {
             "name": "conta",
@@ -36786,6 +36786,75 @@
         }
       }
     },
+    "/previsto_realizado/opcoes": {
+      "get": {
+        "tags": [
+          "Financeiro - Previsto x realizado"
+        ],
+        "description": "O que a tela precisa: cenários visíveis ao usuário, centros de custo, empresas liberadas, o parâmetro EXIBIR_CONTASRESULTADOCENARIO e as permissões (169.02 e 170.01). Exige uma das duas (403).",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/previsto_realizado/detalhes": {
+      "get": {
+        "tags": [
+          "Financeiro - Previsto x realizado"
+        ],
+        "description": "Títulos (competência) ou lançamentos conciliados (caixa) que formam o realizado de uma conta (e das contas abaixo dela) numa coluna \t (coluna = chave devolvida pelo relatório) e num mês (mes; sem ele, o período inteiro). Os mesmos filtros do relatório, mais conta, coluna, mes, limit e offset.<br><br>${FILTROS}",
+        "parameters": [
+          {
+            "name": "conta",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "coluna",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "mes",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/previsto_realizado/": {
+      "get": {
+        "tags": [
+          "Financeiro - Previsto x realizado"
+        ],
+        "description": "Previsto no cenário × realizado (competência: títulos a receber e a pagar, o mesmo cálculo do DRE Gerencial; caixa: lançamentos conciliados com o rateio), \t por conta do plano financeiro, mês a mês, com diferença e % atingido. Os filtros do realizado são os do cenário (empresa, centro de custo, projeto e atividade). \t Exige 169.02 (visões cenario e centros) ou 170.01 (comparar).<br><br>${FILTROS}",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/ferias/opcoes": {
       "get": {
         "tags": [
@@ -37813,7 +37882,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Lista as contas de movimento cadastradas (tabela ct_mvto — contas bancárias, caixas, etc.).<br><br>   <b>Como funciona a busca:</b> todos os filtros abaixo são opcionais e combináveis (AND).<br><br>   <b>Exemplo simples</b> — contas ativas da filial 1: <code>GET /contas_movimento?filial=1&ativa=S</code><br>   <b>Exemplo combinando filtros</b> — contas bancárias, excluindo transição: <code>GET /contas_movimento?tipo_conta=B&tipo_conta__nin=T</code><br>   <b>Exemplo de busca textual</b> — por nome ou código exato: <code>GET /contas_movimento?texto=caixa</code><br><br>   Cada conta retornada inclui um bloco <b>movimentos</b> calculado a partir dos lançamentos de mv_conta: saldo_anterior (saldo conciliado até o dia anterior a data_inicial), entradas e saídas conciliadas no período entre data_inicial e data_final, e saldo (saldo_anterior + entradas − saídas). Ao calcular esses saldos, contas cujo tipo_conta esteja em tipo_conta__nin são excluídas do cálculo.",
+        "description": "Lista as contas de movimento cadastradas (tabela ct_mvto — contas bancárias, caixas, etc.).<br><br>  <b>Como funciona a busca:</b> todos os filtros abaixo são opcionais e combináveis (AND).<br><br>  <b>Exemplo simples</b> — contas ativas da filial 1: <code>GET /contas_movimento?filial=1&ativa=S</code><br>  <b>Exemplo combinando filtros</b> — contas bancárias, excluindo transição: <code>GET /contas_movimento?tipo_conta=B&tipo_conta__nin=T</code><br>  <b>Exemplo de busca textual</b> — por nome ou código exato: <code>GET /contas_movimento?texto=caixa</code><br><br>  Cada conta retornada inclui um bloco <b>movimentos</b> calculado a partir dos lançamentos de mv_conta: saldo_anterior (saldo conciliado até o dia anterior a data_inicial), entradas e saídas conciliadas no período entre data_inicial e data_final, e saldo (saldo_anterior + entradas − saídas). Ao calcular esses saldos, contas cujo tipo_conta esteja em tipo_conta__nin são excluídas do cálculo.",
         "parameters": [
           {
             "name": "somente_total",
@@ -37920,7 +37989,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Cria uma nova conta de movimento.<br><br>   Principais campos do body: <b>filial</b>, <b>nome</b>, <b>banco</b>, <b>agencia</b>, <b>conta</b>, <b>titular</b> e <b>tipo_conta</b> (B = Bancária, C = Caixa, F = Financeiro, T = Transição), mais os campos do desktop e da Conciliadora descritos no PUT (os não enviados ficam com os padrões do desktop). Como o desktop, a conta nova fica liberada em Contas do colaborador aos supervisores e a quem a cadastrou.",
+        "description": "Cria uma nova conta de movimento.<br><br>  Principais campos do body: <b>filial</b>, <b>nome</b>, <b>banco</b>, <b>agencia</b>, <b>conta</b>, <b>titular</b> e <b>tipo_conta</b> (B = Bancária, C = Caixa, F = Financeiro, T = Transição), mais os campos do desktop e da Conciliadora descritos no PUT (os não enviados ficam com os padrões do desktop). Como o desktop, a conta nova fica liberada em Contas do colaborador aos supervisores e a quem a cadastrou.",
         "responses": {
           "200": {
             "description": "OK"
@@ -38046,7 +38115,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Atualiza uma conta de movimento existente.<br><br>   Principais campos do body: <b>filial</b>, <b>nome</b>, <b>banco</b>, <b>agencia</b>, <b>conta</b>, <b>titular</b>, <b>tipo_conta</b> (B, C, F ou T), <b>saldo_sistema</b>, <b>saldo_conciliado</b> e <b>ativa</b>.<br>Conciliadora (opcionais, 0 = sem vínculo): <b>fornecedor_conciliadora_id</b>, <b>plano_financeiro_conciliadora_id</b>, <b>centro_custo_conciliadora_id</b>, <b>tipo_pagamento_conciliadora_id</b>, <b>plano_antecipacao_conciliadora_id</b> e <b>centro_antecipacao_conciliadora_id</b>.<br>Campos do desktop (opcionais; só os enviados são gravados): <b>id_interna</b>, <b>limite</b> (só conta bancária), <b>valor_automatico</b>, <b>pix</b> (S exige <b>plano_financeiro_pix_id</b> e <b>centro_custo_pix_id</b>), <b>tipo_carteira</b> (SR/RG), <b>codigo_carteira</b>, <b>codigo_convenio</b>, <b>conta_contabil_id</b>, <b>historico_recebimento_id</b>, <b>historico_pagamento_id</b>, <b>ofx_banco</b>, <b>ofx_agencia</b>, <b>ofx_conta</b>, <b>tef</b>, <b>gerar_bi</b> e <b>nextop_id</b> (0 a 999). Vínculos inexistentes respondem 422; conta usada por tipo de recebimento com cobrança homologada não muda tipo, banco, agência, conta, carteira e convênio; conta bancária com cartões não muda de tipo.",
+        "description": "Atualiza uma conta de movimento existente.<br><br>  Principais campos do body: <b>filial</b>, <b>nome</b>, <b>banco</b>, <b>agencia</b>, <b>conta</b>, <b>titular</b>, <b>tipo_conta</b> (B, C, F ou T), <b>saldo_sistema</b>, <b>saldo_conciliado</b> e <b>ativa</b>.<br>Conciliadora (opcionais, 0 = sem vínculo): <b>fornecedor_conciliadora_id</b>, <b>plano_financeiro_conciliadora_id</b>, <b>centro_custo_conciliadora_id</b>, <b>tipo_pagamento_conciliadora_id</b>, <b>plano_antecipacao_conciliadora_id</b> e <b>centro_antecipacao_conciliadora_id</b>.<br>Campos do desktop (opcionais; só os enviados são gravados): <b>id_interna</b>, <b>limite</b> (só conta bancária), <b>valor_automatico</b>, <b>pix</b> (S exige <b>plano_financeiro_pix_id</b> e <b>centro_custo_pix_id</b>), <b>tipo_carteira</b> (SR/RG), <b>codigo_carteira</b>, <b>codigo_convenio</b>, <b>conta_contabil_id</b>, <b>historico_recebimento_id</b>, <b>historico_pagamento_id</b>, <b>ofx_banco</b>, <b>ofx_agencia</b>, <b>ofx_conta</b>, <b>tef</b>, <b>gerar_bi</b> e <b>nextop_id</b> (0 a 999). Vínculos inexistentes respondem 422; conta usada por tipo de recebimento com cobrança homologada não muda tipo, banco, agência, conta, carteira e convênio; conta bancária com cartões não muda de tipo.",
         "parameters": [
           {
             "name": "id",
@@ -39548,7 +39617,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Lista os lançamentos de movimento de contas (tabela mv_conta — extrato/lançamentos bancários).<br><br>   <b>Como funciona a busca:</b> todos os filtros abaixo são opcionais e combináveis (AND).<br><br>   <b>Exemplo simples</b> — lançamentos de 2026: <code>GET /mv_conta?data_inicial=2026-01-01&data_final=2026-12-31</code><br>   <b>Exemplo de busca textual</b> — por nome do histórico ou código exato: <code>GET /mv_conta?texto=tarifa</code>",
+        "description": "Lista os lançamentos de movimento de contas (tabela mv_conta — extrato/lançamentos bancários).<br><br>  <b>Como funciona a busca:</b> todos os filtros abaixo são opcionais e combináveis (AND).<br><br>  <b>Exemplo simples</b> — lançamentos de 2026: <code>GET /mv_conta?data_inicial=2026-01-01&data_final=2026-12-31</code><br>  <b>Exemplo de busca textual</b> — por nome do histórico ou código exato: <code>GET /mv_conta?texto=tarifa</code>",
         "parameters": [
           {
             "name": "offset",
@@ -39614,7 +39683,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Cria um novo lançamento de movimento de contas.<br><br>\r  Principais campos do body: <b>conta</b> (código da conta movimento), <b>data_mvto</b>, <b>credito_debito</b> (C ou D), <b>valor</b>, <b>historico</b>, <b>centro_custo</b>, <b>conciliado</b>, <b>data_conciliacao</b>, <b>id_projeto</b> e <b>id_atividade</b>. A data de cadastro é preenchida automaticamente com a data atual.",
+        "description": "Cria um novo lançamento de movimento de contas.<br><br>  Principais campos do body: <b>conta</b> (código da conta movimento), <b>data_mvto</b>, <b>credito_debito</b> (C ou D), <b>valor</b>, <b>historico</b>, <b>centro_custo</b>, <b>conciliado</b>, <b>data_conciliacao</b>, <b>id_projeto</b> e <b>id_atividade</b>. A data de cadastro é preenchida automaticamente com a data atual.",
         "parameters": [
           {
             "name": "body",
@@ -39678,7 +39747,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Atualiza um lançamento de movimento de contas existente.<br><br>   Principais campos do body: <b>conta</b>, <b>data_mvto</b>, <b>credito_debito</b> (C ou D), <b>valor</b>, <b>historico</b>, <b>centro_custo</b>, <b>conciliado</b>, <b>data_conciliacao</b>, <b>id_projeto</b>, <b>id_atividade</b> e <b>competencia</b>.",
+        "description": "Atualiza um lançamento de movimento de contas existente.<br><br>  Principais campos do body: <b>conta</b>, <b>data_mvto</b>, <b>credito_debito</b> (C ou D), <b>valor</b>, <b>historico</b>, <b>centro_custo</b>, <b>conciliado</b>, <b>data_conciliacao</b>, <b>id_projeto</b>, <b>id_atividade</b> e <b>competencia</b>.",
         "parameters": [
           {
             "name": "id",
@@ -41233,7 +41302,7 @@
         "tags": [
           "Financeiro - Agrupamento/desmembramento"
         ],
-        "description": "Abre a tela: parâmetros que mudam a regra (SEGUNDO_AGRUPAMENTO, ATUALIZAR_TITULOS_INDICE_FINAN, TIPO_PGTO_COMIS),\r \t permissões de cancelar e de rateio e, com <code>titulo</code>, os filtros a partir dele (cliente/fornecedor, tipo, plano e empresa).\r \t Exige 135.01 (R) ou 136.01 (P) (403).",
+        "description": "Abre a tela: parâmetros que mudam a regra (SEGUNDO_AGRUPAMENTO, ATUALIZAR_TITULOS_INDICE_FINAN, TIPO_PGTO_COMIS), \t permissões de cancelar e de rateio e, com <code>titulo</code>, os filtros a partir dele (cliente/fornecedor, tipo, plano e empresa). \t Exige 135.01 (R) ou 136.01 (P) (403).",
         "parameters": [
           {
             "name": "tipo",
@@ -41254,7 +41323,7 @@
         "tags": [
           "Financeiro - Agrupamento/desmembramento"
         ],
-        "description": "Títulos em aberto que podem ser agrupados (como o desktop: não baixados, não agrupados e, no receber, não   descontados nem em cartório, caução ou perdido; títulos gerados por agrupamento só com SEGUNDO_AGRUPAMENTO = S), com juros e multa de hoje   pelo tipo de recebimento. Filtros: pessoa (cliente/fornecedor), plano, tipo_recebimento, vencimento_inicial, vencimento_final, filial.   Seguem as empresas liberadas e as regras de visibilidade das listagens de contas a receber/pagar. Até 500 títulos (mais = true acima disso: use os filtros).",
+        "description": "Títulos em aberto que podem ser agrupados (como o desktop: não baixados, não agrupados e, no receber, não  descontados nem em cartório, caução ou perdido; títulos gerados por agrupamento só com SEGUNDO_AGRUPAMENTO = S), com juros e multa de hoje  pelo tipo de recebimento. Filtros: pessoa (cliente/fornecedor), plano, tipo_recebimento, vencimento_inicial, vencimento_final, filial.  Seguem as empresas liberadas e as regras de visibilidade das listagens de contas a receber/pagar. Até 500 títulos (mais = true acima disso: use os filtros).",
         "parameters": [
           {
             "name": "tipo",
@@ -41275,7 +41344,7 @@
         "tags": [
           "Financeiro - Agrupamento/desmembramento"
         ],
-        "description": "Parcelas novas sugeridas (GeraParcelas do desktop): total, quantidade, modo (intervalo = a cada N dias;\r \t dia = todo dia N do mês), primeira (dias ou meses até a primeira) e intervalo (dias ou dia do mês). A última parcela fecha a diferença.",
+        "description": "Parcelas novas sugeridas (GeraParcelas do desktop): total, quantidade, modo (intervalo = a cada N dias; \t dia = todo dia N do mês), primeira (dias ou meses até a primeira) e intervalo (dias ou dia do mês). A última parcela fecha a diferença.",
         "parameters": [
           {
             "name": "tipo",
@@ -41296,7 +41365,7 @@
         "tags": [
           "Financeiro - Agrupamento/desmembramento"
         ],
-        "description": "Só contas a pagar: rateio dos títulos originais (codigos separados por vírgula; título sem rateio vira uma\r \t linha de 100% com o plano e o centro de custo dele) e a sugestão para as parcelas novas, somada por plano, centro de custo, projeto e\r \t atividade, com o percentual sobre o total.",
+        "description": "Só contas a pagar: rateio dos títulos originais (codigos separados por vírgula; título sem rateio vira uma \t linha de 100% com o plano e o centro de custo dele) e a sugestão para as parcelas novas, somada por plano, centro de custo, projeto e \t atividade, com o percentual sobre o total.",
         "parameters": [
           {
             "name": "tipo",
@@ -41317,7 +41386,7 @@
         "tags": [
           "Financeiro - Agrupamento/desmembramento"
         ],
-        "description": "Efetua o agrupamento/desmembramento. <b>Corpo:</b> codigos (títulos originais), juros, multa, desconto,\r \t parcelas [{ parcela, documento, valor, vencimento, competencia (MM/AAAA) }] (a soma precisa ser o total: originais + juros + multa −\r \t desconto), dados { filial, serie, pessoa, tipo_recebimento, plano, centro, vendedor (só R, obrigatório) } e, só no pagar, rateio\r \t [{ plano, centro, projeto, atividade, percentual }] somando 100% (exige 115.21). Os títulos novos nascem em aberto com o grupo em\r \t AGRUP_ORIGEM; os originais ficam com AGRUP_DESTINO = grupo e desconto zerado. 422 com a lista dos problemas; 409 se um título mudou.\r \t Registrado no log de auditoria de cada título.",
+        "description": "Efetua o agrupamento/desmembramento. <b>Corpo:</b> codigos (títulos originais), juros, multa, desconto, \t parcelas [{ parcela, documento, valor, vencimento, competencia (MM/AAAA) }] (a soma precisa ser o total: originais + juros + multa − \t desconto), dados { filial, serie, pessoa, tipo_recebimento, plano, centro, vendedor (só R, obrigatório) } e, só no pagar, rateio \t [{ plano, centro, projeto, atividade, percentual }] somando 100% (exige 115.21). Os títulos novos nascem em aberto com o grupo em \t AGRUP_ORIGEM; os originais ficam com AGRUP_DESTINO = grupo e desconto zerado. 422 com a lista dos problemas; 409 se um título mudou. \t Registrado no log de auditoria de cada título.",
         "parameters": [
           {
             "name": "tipo",
@@ -41338,7 +41407,7 @@
         "tags": [
           "Financeiro - Agrupamento/desmembramento"
         ],
-        "description": "Cancela o agrupamento/desmembramento que gerou o título :id: os títulos de origem voltam a ficar em aberto\r \t e os gerados (com o rateio deles) são excluídos. 409 com a lista quando algum gerado foi baixado, descontado, agrupado de novo ou tem\r \t boleto; 422 se o título não foi gerado por agrupamento. Exige 102.12 (R) ou 115.10 (P). Registrado no log de auditoria.",
+        "description": "Cancela o agrupamento/desmembramento que gerou o título :id: os títulos de origem voltam a ficar em aberto \t e os gerados (com o rateio deles) são excluídos. 409 com a lista quando algum gerado foi baixado, descontado, agrupado de novo ou tem \t boleto; 422 se o título não foi gerado por agrupamento. Exige 102.12 (R) ou 115.10 (P). Registrado no log de auditoria.",
         "parameters": [
           {
             "name": "tipo",
@@ -41365,7 +41434,7 @@
         "tags": [
           "Financeiro - Utilitários de recálculo"
         ],
-        "description": "Conferência antes do recálculo (Financeiro > Utilitários do desktop). <b>tipo</b>: clientes (crédito do cliente\r \t × soma de cred_clie; crédito liberado acima do saldo), fornecedores (crédito × soma de cred_forn) ou contas (SALDO_SISTEMA e\r \t SALDO_CONCILIADO × soma dos lançamentos de mv_conta, só das empresas liberadas). Lista só os registros com diferença; <code>codigo</code>\r \t confere um só. Exige 132.01, 133.01 ou 131.01 (403).",
+        "description": "Conferência antes do recálculo (Financeiro > Utilitários do desktop). <b>tipo</b>: clientes (crédito do cliente \t × soma de cred_clie; crédito liberado acima do saldo), fornecedores (crédito × soma de cred_forn) ou contas (SALDO_SISTEMA e \t SALDO_CONCILIADO × soma dos lançamentos de mv_conta, só das empresas liberadas). Lista só os registros com diferença; <code>codigo</code> \t confere um só. Exige 132.01, 133.01 ou 131.01 (403).",
         "parameters": [
           {
             "name": "tipo",
@@ -41384,7 +41453,7 @@
         "tags": [
           "Financeiro - Utilitários de recálculo"
         ],
-        "description": "Recalcula pelos lançamentos os registros com diferença: <code> </code> </code>. Grava pelo serviço único de baixa, numa transação, e registra cada alteração no log de auditoria.\r \t Devolve os registros alterados com o antes e o depois. Exige 132.01, 133.01 ou 131.01 (403).",
+        "description": "Recalcula pelos lançamentos os registros com diferença: <code> </code> </code>. Grava pelo serviço único de baixa, numa transação, e registra cada alteração no log de auditoria. \t Devolve os registros alterados com o antes e o depois. Exige 132.01, 133.01 ou 131.01 (403).",
         "parameters": [
           {
             "name": "tipo",
@@ -41405,7 +41474,7 @@
         "tags": [
           "Financeiro - Emissão de recibo"
         ],
-        "description": "Dados de quem paga ou recebe no recibo avulso (Recibo.pas): <b>origem</b> empresa (só as liberadas), cliente   (endereço de cobrança quando houver; exige 001.01), fornecedor (exige 002.01) ou colaborador, e <b>codigo</b>. Devolve nome, documento,   RG/IE, endereço, bairro, CEP, cidade e UF. Exige 071.01.",
+        "description": "Dados de quem paga ou recebe no recibo avulso (Recibo.pas): <b>origem</b> empresa (só as liberadas), cliente  (endereço de cobrança quando houver; exige 001.01), fornecedor (exige 002.01) ou colaborador, e <b>codigo</b>. Devolve nome, documento,  RG/IE, endereço, bairro, CEP, cidade e UF. Exige 071.01.",
         "responses": {
           "default": {
             "description": ""
@@ -54446,7 +54515,7 @@
         "tags": [
           "Vendas - Padronizados"
         ],
-        "description": "Padronizados de produtos (publico.cad_padr). Filtros: texto (descrição, identificação, códigos; número também no código),\r \t mostrar_inativos=1, avancado (JSON do filtro avançado), colunas, ordem, offset, limit, somente_total=1. Exige 015.01.",
+        "description": "Padronizados de produtos (publico.cad_padr). Filtros: texto (descrição, identificação, códigos; número também no código), \t mostrar_inativos=1, avancado (JSON do filtro avançado), colunas, ordem, offset, limit, somente_total=1. Exige 015.01.",
         "parameters": [
           {
             "name": "tipo",
@@ -54786,7 +54855,7 @@
         "tags": [
           "Vendas - Regras de comissão"
         ],
-        "description": "Regras de aplicação de comissão (principal.regras_comis) na ordem de prioridade do desktop, com o resumo de cada\r \t dimensão. Filtros: texto (descrição; número também no código), avancado, colunas, ordem, offset, limit, somente_total=1. Exige 360.01.",
+        "description": "Regras de aplicação de comissão (principal.regras_comis) na ordem de prioridade do desktop, com o resumo de cada \t dimensão. Filtros: texto (descrição; número também no código), avancado, colunas, ordem, offset, limit, somente_total=1. Exige 360.01.",
         "responses": {
           "default": {
             "description": ""
@@ -55716,7 +55785,7 @@
         "tags": [
           "Vendas - Regras de desconto"
         ],
-        "description": "Regras de aplicação de desconto (publico.regras_desconto) na ordem de prioridade do desktop, com o resumo de\r \t produtos, empresas e validade. Filtros: texto (descrição; número também no código), avancado, colunas, ordem, offset, limit, somente_total=1. Exige 487.01.",
+        "description": "Regras de aplicação de desconto (publico.regras_desconto) na ordem de prioridade do desktop, com o resumo de \t produtos, empresas e validade. Filtros: texto (descrição; número também no código), avancado, colunas, ordem, offset, limit, somente_total=1. Exige 487.01.",
         "responses": {
           "default": {
             "description": ""
@@ -70595,7 +70664,7 @@
         "tags": [
           "Compra"
         ],
-        "description": "Listagem do cadastro de tabelas de preços (tab_precos), com as contagens de produtos com preço, clientes, colaboradores e dependentes.<br><br>\r \t\tQuem não é supervisor nem acesso restrito só vê as tabelas liberadas a ele (tabprecos_vendedor).<br>\r \t\t<b>Filtros:</b> texto (descrição, código externo ou código), ativo (S/N), sem_base=1 (só tabelas sem tabela base), excluir (código a deixar de fora),\r \t\tavancado (JSON do filtro avançado), colunas (colunas extras da grid), somente_total=1, ordem, offset, limit.",
+        "description": "Listagem do cadastro de tabelas de preços (tab_precos), com as contagens de produtos com preço, clientes, colaboradores e dependentes.<br><br> \t\tQuem não é supervisor nem acesso restrito só vê as tabelas liberadas a ele (tabprecos_vendedor).<br> \t\t<b>Filtros:</b> texto (descrição, código externo ou código), ativo (S/N), sem_base=1 (só tabelas sem tabela base), excluir (código a deixar de fora), \t\tavancado (JSON do filtro avançado), colunas (colunas extras da grid), somente_total=1, ordem, offset, limit.",
         "parameters": [
           {
             "name": "texto",
@@ -70667,7 +70736,7 @@
         "tags": [
           "Compra"
         ],
-        "description": "Inclui a tabela (024.02). Corpo: descricao, ativo, site, codigo_externo, ajuste_custo (L/P), ajuste_desc (P/V), tabela_base_id,   tipo_reajuste (PERCENTUAL/VALOR), reajuste, periodicidade_id, niveis [{ nivel, lbv }]. Cria as linhas zeradas de todos os produtos (prod_tabprecos e descmax_prod).",
+        "description": "Inclui a tabela (024.02). Corpo: descricao, ativo, site, codigo_externo, ajuste_custo (L/P), ajuste_desc (P/V), tabela_base_id,  tipo_reajuste (PERCENTUAL/VALOR), reajuste, periodicidade_id, niveis [{ nivel, lbv }]. Cria as linhas zeradas de todos os produtos (prod_tabprecos e descmax_prod).",
         "responses": {
           "200": {
             "description": "OK"
@@ -72320,7 +72389,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Lista o catálogo de todas as permissões (funções) possíveis de serem concedidas a um usuário (tabela permissoes_funcoes).<br><br>   Cada registro representa um código de permissão (campo <code>item_idx</code>, ex.: <code>102.01</code>) que pode ser atribuído a um colaborador via <code>POST /permissoes</code> (campo <code>operacoes</code>) ou a um grupo de usuário via <code>grupo_usuario</code>.<br><br>   Cada item também traz <code>tipo</code> (menu, submenu ou função, de acordo com o cadastro em <code>permissoes_item</code>) e <code>modulo</code> (id e nome do módulo em <code>permissoes_modulo</code> ao qual a permissão pertence), resolvidos casando <code>item_codigo</code> com <code>permissoes_item.opcao</code>. Quando não há correspondência em <code>permissoes_item</code>, ambos vêm como <code>null</code>. Atenção: esse código de 3 dígitos não é único entre módulos — em cerca de 10% dos casos o mesmo código existe em módulos diferentes; nessas ambiguidades é retornado o módulo de menor id de forma determinística, mas pode não ser o módulo correto.<br><br>   <b>Exemplo</b> — todas as permissões, sem paginar: <code>GET /permissoes_funcoes?limit=-1</code><br>   <b>Exemplo de busca textual</b> — por nome/descrição/código: <code>GET /permissoes_funcoes?texto=recebimentos</code>",
+        "description": "Lista o catálogo de todas as permissões (funções) possíveis de serem concedidas a um usuário (tabela permissoes_funcoes).<br><br>  Cada registro representa um código de permissão (campo <code>item_idx</code>, ex.: <code>102.01</code>) que pode ser atribuído a um colaborador via <code>POST /permissoes</code> (campo <code>operacoes</code>) ou a um grupo de usuário via <code>grupo_usuario</code>.<br><br>  Cada item também traz <code>tipo</code> (menu, submenu ou função, de acordo com o cadastro em <code>permissoes_item</code>) e <code>modulo</code> (id e nome do módulo em <code>permissoes_modulo</code> ao qual a permissão pertence), resolvidos casando <code>item_codigo</code> com <code>permissoes_item.opcao</code>. Quando não há correspondência em <code>permissoes_item</code>, ambos vêm como <code>null</code>. Atenção: esse código de 3 dígitos não é único entre módulos — em cerca de 10% dos casos o mesmo código existe em módulos diferentes; nessas ambiguidades é retornado o módulo de menor id de forma determinística, mas pode não ser o módulo correto.<br><br>  <b>Exemplo</b> — todas as permissões, sem paginar: <code>GET /permissoes_funcoes?limit=-1</code><br>  <b>Exemplo de busca textual</b> — por nome/descrição/código: <code>GET /permissoes_funcoes?texto=recebimentos</code>",
         "parameters": [
           {
             "name": "offset",
@@ -89013,6 +89082,9 @@
     },
     {
       "name": "Financeiro - Novo lançamento de conta"
+    },
+    {
+      "name": "Financeiro - Previsto x realizado"
     },
     {
       "name": "Financeiro - Solicitação de viagem"
