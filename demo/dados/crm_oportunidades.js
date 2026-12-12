@@ -5,7 +5,8 @@
 //   - oportunidades novas pela API em outras estratégias e colaboradores (uma da empresa 2, uma sem responsável, uma
 //     com o término vencido), com notas e uma mudança de fase pela prévia;
 //   - um orçamento demo ligado à "Reforma do banheiro social" (bloqueia a exclusão: 409);
-//   - a "Obras e construtoras" com oportunidades em todas as fases (funil de vendas, uma com a previsão vencida).
+//   - a "Obras e construtoras" com oportunidades em todas as fases (funil de vendas, uma com a previsão vencida);
+//   - duas tarefas na "Louças e metais do condomínio" (uma atrasada) e um orçamento gerado pela oportunidade.
 // Depois de crm_estrategias.js e crm_concorrentes.js. Sozinho: node demo/dados/crm_oportunidades.js [--limpar]
 const u = require('./util');
 
@@ -137,6 +138,13 @@ async function gerar(ctx) {
     WHERE op.ID_OPORTUNIDADE = ? ORDER BY o.CODIGO LIMIT 1`, [banheiro || 0]);
   const [qualquer] = orc ? [orc] : await u.sql(`SELECT CODIGO codigo FROM ${T('principal', 'cad_orca')} WHERE CRM = 0 ORDER BY CODIGO LIMIT 1`);
   if (banheiro && qualquer) await u.sql(`UPDATE ${T('principal', 'cad_orca')} SET CRM = ? WHERE CODIGO = ?`, [banheiro, qualquer.codigo]);
+
+  // Tarefas da oportunidade (Minhas tarefas): uma no prazo e uma atrasada, para a seção Tarefas, a prévia e o funil
+  const loucas = await idOportunidade('Louças e metais do condomínio');
+  if (loucas) {
+    await u.api('POST', '/projeto_tarefa', { oportunidade: loucas, titulo: 'Retornar a ligação da síndica', fim_previsto: u.dia(8) });
+    await u.api('POST', '/projeto_tarefa', { oportunidade: loucas, titulo: 'Enviar a proposta revisada', responsavel: 1, fim_previsto: u.dia(-7) });
+  }
 
   // Orçamento gerado pela própria oportunidade (Mais ações > Gerar orçamento): vínculo, nota automática e "Oportunidade nº" no orçamento
   const telhas = await idOportunidade('Telhas e calhas do centro comercial');
