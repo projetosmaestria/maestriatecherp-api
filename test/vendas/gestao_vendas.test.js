@@ -36,6 +36,15 @@ describe('modelos de e-mail: escape e tags', () => {
 	});
 });
 
+describe('modelos de e-mail: validação', () => {
+	test('descrição gravada como digitada (sem forçar maiúsculas)', () => {
+		const modelos = require('../../services/vendas/gestao_vendas/modelos_email');
+		const v = modelos.validar({ descricao: '  Boas   vindas ', destinatario: 'c', formato: 'm', empresa: 1, configuracao: 'Olá' }, {});
+		expect(v.problemas).toEqual([]);
+		expect(v.d).toMatchObject({ descricao: 'Boas vindas', destinatario: 'C', formato: 'M' });
+	});
+});
+
 describe('cadastros simples (Catálogos e Frotas)', () => {
 	let b;
 	let simples;
@@ -57,19 +66,24 @@ describe('cadastros simples (Catálogos e Frotas)', () => {
 	});
 	afterEach(() => jest.restoreAllMocks());
 
-	test('validação: descrição sem espaços, maiúscula, obrigatória e até 100', () => {
-		expect(simples.catalogos.validar({ descricao: '  verão   2026 ', ativo: 'N' })).toMatchObject({ descricao: 'VERÃO 2026', ativo: 'N', problemas: [] });
+	test('validação: descrição sem espaços extras, como digitada, obrigatória e até 100', () => {
+		expect(simples.catalogos.validar({ descricao: '  verão   2026 ', ativo: 'N' })).toMatchObject({ descricao: 'verão 2026', ativo: 'N', problemas: [] });
 		expect(simples.catalogos.validar({ descricao: '   ' }).problemas).toEqual(['Informe a descrição.']);
 		expect(simples.frotas.validar({ descricao: 'x'.repeat(101) }).problemas[0]).toMatch(/100/);
 	});
 	test('novo, alterar e descrição repetida', async () => {
 		const n = await simples.catalogos.salvar(null, { descricao: 'novo' });
-		expect(n.depois).toMatchObject({ id: 9, descricao: 'NOVO', ativo: true });
+		expect(n.depois).toMatchObject({ id: 9, descricao: 'novo', ativo: true });
 		const a = await simples.catalogos.salvar(5, { descricao: 'outro', ativo: false });
 		expect(a.antes.descricao).toBe('CATALOGO A');
-		expect(a.depois).toMatchObject({ descricao: 'OUTRO', ativo: false });
+		expect(a.depois).toMatchObject({ descricao: 'outro', ativo: false });
 		estado.repetida = 7;
 		await expect(simples.catalogos.salvar(5, { descricao: 'x' })).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/código 7/) });
+	});
+	test('descrição repetida conferida sem diferenciar maiúsculas de minúsculas', async () => {
+		await simples.catalogos.salvar(null, { descricao: 'Linha Leve' });
+		const sql = b.consultar.mock.calls.map((c) => c[0]).find((s) => /UPPER\(TRIM\(DESCRICAO\)\)/.test(s));
+		expect(sql).toMatch(/UPPER\(TRIM\(DESCRICAO\)\) = UPPER\(:d\)/);
 	});
 	test('exclusão recusada quando em uso; permitida sem uso', async () => {
 		estado.usos = 3;
