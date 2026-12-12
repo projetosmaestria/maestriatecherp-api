@@ -1,18 +1,23 @@
 const leiaute = require('./leiaute');
 const { Escritor } = require('./escritor');
-const { Referencias, coletarDoEspelho } = require('./referencias');
+const { Referencias } = require('./referencias');
+const espelho = require('./espelho');
 const bloco0 = require('./bloco0');
+const blocoC = require('./blocoC');
+const blocoD = require('./blocoD');
 
 /*
- * SPED Fiscal: montagem do arquivo (parte 2a da etapa 2, docs/sped_fiscal/motor.md). Só leitura: não grava nada.
+ * SPED Fiscal: montagem do arquivo (etapa 2, docs/sped_fiscal/motor.md). Só leitura: não grava nada.
  *
- * Nesta parte saem o bloco 0 e o bloco B (B001 com IND_DAD 1 e B990: a empresa não é do DF) e os demais blocos vazios
- * (C, D, E, G, H, K e 1 só com abertura e encerramento) e o bloco 9; as referências do bloco 0 vêm do espelho fiscal do
- * período (referencias.coletarDoEspelho). Na parte 2b os blocos C e D passam a ser montados aqui, antes do bloco 0,
- * chamando o coletor de referências; na 2c entram E, H e 1, a gravação em sped_geracao e o arquivo em disco.
+ * Parte 2b: lê o espelho fiscal do período (espelho.ler), monta os blocos C e D (que citam participantes, itens,
+ * unidades, naturezas e textos no coletor de referências) e só então o bloco 0, com o que foi citado. Saem os blocos
+ * 0, B (B001 com IND_DAD 1: a empresa não é do DF), C, D, os blocos E, G, H, K e 1 vazios (só abertura e
+ * encerramento; E, H e 1 entram na parte 2c) e o bloco 9.
  *
- * ctx = { filial, ano, mes, opcoes: { finalidade, perfil, apuracaoIpi, clasEstabInd, contador, notasServico } }
- * Opcional: ctx.leiaute (já carregado; padrão: o do banco pela data inicial) e ctx.ref (referências já coletadas).
+ * ctx = { filial, ano, mes, opcoes }; opções (padrões em blocoC.OPCOES_PADRAO): finalidade, perfil, apuracaoIpi,
+ *   clasEstabInd, contador, notasServico, regimeST, gerarC176, gerarC101, gerarC120, documentosReferenciados,
+ *   creditoPresumido, denegadas, informarPisCofins.
+ * Opcional: ctx.leiaute (já carregado; padrão: o do banco pela data inicial) e ctx.dados (espelho já lido; testes).
  */
 
 const doisDig = (n) => String(n).padStart(2, '0');
@@ -26,18 +31,28 @@ function periodo(ano, mes) {
 }
 
 async function gerarParcial(ctx) {
-	const { filial, ano, mes, opcoes = {} } = ctx;
+	const { filial, ano, mes } = ctx;
+	const opcoes = { ...blocoC.OPCOES_PADRAO, ...(ctx.opcoes || {}) };
 	const { dtIni, dtFin } = periodo(ano, mes);
 	const lay = ctx.leiaute || await leiaute.doPeriodo(dtIni);
-	let ref = ctx.ref;
-	let resumo = null;
-	if (!ref) ({ ref, resumo } = await coletarDoEspelho({ filial, dtIni, dtFin, opcoes }, new Referencias()));
-	const b0 = await bloco0.montar({ filial, dtIni, dtFin, codVer: lay.codVer, opcoes }, ref);
+	const base = { filial, dtIni, dtFin, codVer: lay.codVer, opcoes };
+	const dados = ctx.dados || await espelho.ler(base);
+	const ref = new Referencias();
+	const c = blocoC.montar(base, dados, ref);
+	const d = blocoD.montar(base, c.grupos, dados, ref);
+	const b0 = await bloco0.montar(base, ref);
 	const escritor = new Escritor(lay);
 	escritor.bloco('0', b0.registros);
 	escritor.bloco('B', []);
+	escritor.bloco('C', c.registros);
+	escritor.bloco('D', d.registros);
 	const arquivo = escritor.finalizar();
-	return { dtIni, dtFin, codVer: lay.codVer, ...arquivo, avisos: b0.avisos, resumo, registros: b0.registros };
+	return {
+		dtIni, dtFin, codVer: lay.codVer, ...arquivo,
+		avisos: [...b0.avisos, ...c.avisos, ...d.avisos],
+		resumo: { ...c.resumo, ...d.resumo },
+		registros: [...b0.registros, ...c.registros, ...d.registros],
+	};
 }
 
 module.exports = { gerarParcial, periodo };

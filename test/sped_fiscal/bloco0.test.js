@@ -8,7 +8,7 @@
  *     vazio, CEST do produto ou único do NCM, 0205 sem sobreposição e sem gravar, 0220 com o fator do cadastro;
  *   - 0400 das transações citadas; consultas só de leitura;
  *   - referências: exclusões do desktop (modelo, 01 sem notas de serviço, não transmitida, avulsa pela série da chave);
- *   - motor: arquivo parcial com bloco B (IND_DAD 1) e demais blocos vazios;
+ *   - motor sem documentos: bloco B (IND_DAD 1) e demais blocos vazios (o motor com documentos está em blocos_cd.test.js);
  *   - geração: criar/concluir/falhar com SHA-256.
  * Rodar: npx jest test/sped_fiscal/bloco0
  */
@@ -182,36 +182,19 @@ describe('referências do espelho', () => {
 		expect(referencias.temItens({ MODELO: '55', ORIGEM: 'P', ENT_SAI: 'E', SERIE_FISCAL: '1', CFOP: '1.202' })).toBe(false);
 		expect(referencias.temItens({ MODELO: '55', ORIGEM: 'P', ENT_SAI: 'S', SERIE_FISCAL: '1', CFOP: '5.102' })).toBe(false);
 	});
-	test('coletarDoEspelho', async () => {
-		principal.query.mockImplementation(async (sql) => {
-			if (/cad_nf_espelho CN/.test(sql)) {
-				return [
-					{ CODIGO: 1, NUMERO_NF: 10, CLI_FOR: 'F', CODIGO_CLI_FOR: 8, SITUACAO_NFE: 'A', TRANSACAO: 5, CFOP: '1.102', CHAVE_NFE: '', MODELO: '55', ORIGEM: 'T', SERIE_CADASTRO: '1', ENT_SAI: 'E' },
-					{ CODIGO: 2, NUMERO_NF: 11, CLI_FOR: 'C', CODIGO_CLI_FOR: 1, SITUACAO_NFE: 'C', TRANSACAO: 6, CFOP: '5.102', CHAVE_NFE: '', MODELO: '55', ORIGEM: 'P', SERIE_CADASTRO: '1', ENT_SAI: 'S' },
-					{ CODIGO: 3, NUMERO_NF: 12, CLI_FOR: 'C', CODIGO_CLI_FOR: 2, SITUACAO_NFE: 'A', TRANSACAO: 6, CFOP: '5.102', CHAVE_NFE: '', MODELO: '99', ORIGEM: 'P', SERIE_CADASTRO: '1', ENT_SAI: 'S' },
-				];
-			}
-			if (/mvto_produtos_espelho/.test(sql)) return [{ CHAVE_MVTO: 1, PRODUTO: 10, UNIDADE: 'cx' }];
-			return [];
-		});
-		const { ref, resumo } = await referencias.coletarDoEspelho({ filial: 1, dtIni: '2026-09-01', dtFin: '2026-09-30' });
-		expect([...ref.participantes.keys()]).toEqual(['F8']);
-		expect([...ref.itens.get('P10')]).toEqual(['CX']);
-		expect([...ref.naturezas]).toEqual([5]);
-		expect(resumo).toMatchObject({ notas: 3, consideradas: 2, excluidas: { 'modelo 99 fora do SPED Fiscal': 1 }, ctes: 0 });
-	});
 });
 
 describe('motor parcial', () => {
-	test('bloco 0, bloco B com IND_DAD 1 e demais vazios', async () => {
-		const r = await motor.gerarParcial({ filial: 1, ano: 2026, mes: 9, leiaute: leiaute.doArquivo('020'), ref: refPadrao() });
+	test('sem documentos: bloco B com IND_DAD 1 e demais vazios', async () => {
+		const dados = { empresa: {}, notas: [], ctes: [], creditos: new Map(), beneficios: new Map(), recuperacao: [] };
+		const r = await motor.gerarParcial({ filial: 1, ano: 2026, mes: 9, leiaute: leiaute.doArquivo('020'), dados });
 		expect(r.dtFin).toBe('2026-09-30');
 		const ls = r.texto.split('\r\n');
 		expect(ls).toContain('|B001|1|');
 		expect(ls).toContain('|B990|2|');
 		expect(ls).toContain('|C001|1|');
-		expect(r.totais['0150']).toBe(4);
-		expect(r.totais['0200']).toBe(3);
+		expect(ls).toContain('|D001|1|');
+		expect(r.totais['0150']).toBeUndefined();
 		expect(r.erros).toEqual([]);
 		expect(motor.periodo(2027, 2)).toEqual({ dtIni: '2027-02-01', dtFin: '2027-02-28' });
 		expect(() => motor.periodo(2026, 13)).toThrow(/inválido/);
