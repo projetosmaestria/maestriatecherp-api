@@ -18,6 +18,9 @@ const saldosTerceiros = require('../../services/estoque/saldos_terceiros');
  *   GET /cliente/:id/historicos          001.10  históricos do cliente gravados pelo desktop (cad_clie_auditoria)
  *   GET /cliente/:id/historico_vendedor  001.36  trocas de vendedor (historico_vendedor_cliente)
  *   PUT /cliente/:id/credito             364.01  crédito liberado (até o crédito disponível), como MostraCredito.pas
+ *   GET|POST /cliente/:id/contatos_efetuados, DELETE /cliente/:id/contatos_efetuados/:contato
+ *                                        482.01/.02/.04  "Efetuar contato" (Gestão de Vendas); cliente de outro vendedor:
+ *                                        482.09 para ver e 482.10 para lançar/excluir, como u_consultaContatosEfetuadosCliente
  */
 
 const P = () => bancoEmpresa.prefixo();
@@ -317,4 +320,93 @@ module.exports.registrarTrocaVendedor = async function (req, cliente, anterior, 
 	await publico.query('UPDATE cad_clie SET DATA_ATRIBUICAO_VENDEDOR = :data WHERE CODIGO = :cliente', {
 		replacements: { cliente, data: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}` }, transaction,
 	});
+};
+
+// ---------------------------------------------------------------- Efetuar contato (Gestão de Vendas > Contatos efetuados)
+
+/*
+ * "Efetuar contato..." do menu de contexto da consulta de clientes (ppGestaoContatosEfetuadosClick, 482.01), com as
+ * regras de u_consultaContatosEfetuadosCliente.pas: 482.02 grava, 482.04 exclui; cliente de outro vendedor exige 482.09
+ * para ver (cliente sem vendedor não exige) e 482.10 para lançar ou excluir. As regras de gravação são as mesmas do
+ * Dashboard da Gestão de Vendas (services/vendas/gestao_vendas/dashboard_acoes.js), sem exigir o acesso ao dashboard.
+ */
+const gestaoVendas = () => require('../../services/vendas/gestao_vendas');
+const CAMINHO_482 = 'Aba Venda e Faturamento &gt; 482 - GESTAO VENDAS: Contatos efetuados';
+const PERMISSOES_CONTATO = {
+	contatos: { codigo: '482.01', nome: 'Consultar', acao: 'consultar os contatos efetuados', caminho: CAMINHO_482 },
+	contatos_novo: { codigo: '482.02', nome: 'Novo', acao: 'registrar contatos efetuados', caminho: CAMINHO_482 },
+	contatos_excluir: { codigo: '482.04', nome: 'Excluir', acao: 'excluir contatos efetuados', caminho: CAMINHO_482 },
+	contatos_outros_ver: { codigo: '482.09', nome: 'Visualizar Contatos do Cliente de Outros Vendedores', acao: 'ver os contatos efetuados dos clientes de outros vendedores', caminho: CAMINHO_482 },
+	contatos_outros: { codigo: '482.10', nome: 'Alterar/Efetuar Contatos do Cliente de Outros Vendedores', acao: 'registrar ou excluir contatos dos clientes de outros vendedores', caminho: CAMINHO_482 },
+};
+const ROTULOS_CONTATO = { contato: 'Contato efetuado', ultimo_contato: 'Data do último contato' };
+
+/** Permissões 482 do usuário e o cliente (com `outro` = de outro vendedor); null quando a resposta de erro já foi enviada. */
+async function contextoContato(req, res) {
+	const pares = await Promise.all(Object.entries(PERMISSOES_CONTATO).map(async ([k, p]) => [k, Boolean(await helper.verificarPermissao(p.codigo, req.userId))]));
+	const pode = Object.fromEntries(pares);
+	if (!pode.contatos) { semPermissao(res, PERMISSOES_CONTATO.contatos); return null; }
+	const ctx = { usuario: { codigo: n(req.userId) }, pode: { ...pode, vendedores: true } };
+	const codigo = n(helper.verificarDecodificarPk(req.params.id));
+	const c = await gestaoVendas().dashboardAcoes.clienteVisivel(codigo, ctx, async () => true);
+	return { ctx, c };
+}
+
+function erroContato(res, erro, contexto) {
+	if (erro && erro.status && erro.status < 500) return res.status(erro.status).json({ message: erro.message, erros: [erro.message] });
+	console.error(`Erro ao ${contexto}:`, erro);
+	return res.status(500).json({ message: `Não foi possível ${contexto}.` });
+}
+
+const mensagemCanal = (d) => `${gestaoVendas().tabelas.CANAIS[d.canal] || d.canal}${d.efetivado ? ' (efetivado)' : ''}: ${String(d.mensagem).slice(0, 200)}`;
+const logContato = (req, c, antes, depois) => auditoria.registrar(req, {
+	tabela: 'cad_clie', entidade: 'Cliente', registroId: c.codigo, acao: 'A', antes, depois, rotulos: ROTULOS_CONTATO, descricao: c.apelido || c.nome,
+});
+
+/** GET /cliente/:id/contatos_efetuados — compradores, últimos contatos (50) e o que o usuário pode fazer. */
+module.exports.contatosEfetuados = async function (req, res) {
+	try {
+		const x = await contextoContato(req, res);
+		if (!x) return;
+		const { ctx, c } = x;
+		if (c.outro && c.vendedor && !ctx.pode.contatos_outros_ver) return semPermissao(res, PERMISSOES_CONTATO.contatos_outros_ver);
+		res.json(await gestaoVendas().dashboardAcoes.contatos(c, ctx));
+	} catch (erro) {
+		erroContato(res, erro, 'carregar os contatos do cliente');
+	}
+};
+
+/** POST /cliente/:id/contatos_efetuados { canal, mensagem, efetivado } — efetivado atualiza o último contato do cliente e da rede/grupo. */
+module.exports.incluirContatoEfetuado = async function (req, res) {
+	try {
+		const x = await contextoContato(req, res);
+		if (!x) return;
+		const { ctx, c } = x;
+		if (!ctx.pode.contatos_novo) return semPermissao(res, PERMISSOES_CONTATO.contatos_novo);
+		if (c.outro && !ctx.pode.contatos_outros) return semPermissao(res, PERMISSOES_CONTATO.contatos_outros);
+		const gv = gestaoVendas();
+		const r = await gv.dashboardAcoes.incluirContato(c, req.body || {}, ctx);
+		await logContato(req, c, { contato: '', ultimo_contato: c.ultimo_contato || '' }, { contato: mensagemCanal(r), ultimo_contato: r.efetivado ? r.data : c.ultimo_contato || '' });
+		gv.dashboard.limparCache();
+		res.status(201).json({ ...r, message: r.efetivado && r.atualizados.length > 1 ? `Contato registrado. Data do último contato atualizada em ${r.atualizados.length} clientes da rede/grupo.` : 'Contato registrado.' });
+	} catch (erro) {
+		erroContato(res, erro, 'gravar o contato efetuado');
+	}
+};
+
+/** DELETE /cliente/:id/contatos_efetuados/:contato — exclui um contato manual do cliente (com log no desktop). */
+module.exports.excluirContatoEfetuado = async function (req, res) {
+	try {
+		const x = await contextoContato(req, res);
+		if (!x) return;
+		const { ctx, c } = x;
+		if (!ctx.pode.contatos_excluir) return semPermissao(res, PERMISSOES_CONTATO.contatos_excluir);
+		if (c.outro && !ctx.pode.contatos_outros) return semPermissao(res, PERMISSOES_CONTATO.contatos_outros);
+		const a = await gestaoVendas().dashboardAcoes.excluirContato(c, req.params.contato);
+		await logContato(req, c, { contato: mensagemCanal({ ...a, efetivado: a.efetivado === 'S' }) }, { contato: 'Excluído' });
+		await auditoria.logDesktop(req, '5', `CLIENTE ${c.codigo} Exclusão do contato efetuado. Contato do dia: ${a.data.split('-').reverse().join('/')} ${a.hora} / canal: ${a.canal} / ${String(a.mensagem).slice(0, 300)}`.slice(0, 1000));
+		res.json({ excluido: a.id, message: 'Contato excluído.' });
+	} catch (erro) {
+		erroContato(res, erro, 'excluir o contato efetuado');
+	}
 };
