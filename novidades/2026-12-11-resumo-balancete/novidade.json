@@ -1,0 +1,9 @@
+{
+  "titulo": "Resumo do balancete no SAX Web",
+  "descricao": "Agora o resumo do balancete sai no SAX Web. Monte os blocos de contas (por exemplo: disponível, depósitos judiciais, provisões, contas a pagar), diga se cada bloco soma, subtrai ou não entra no resultado e, se quiser, ponha uma linha de diferença depois dele com o resultado acumulado até ali.\nNo resumo mensal aparece o saldo de cada bloco e de cada conta no fim do mês, lado a lado por empresa, com o total; no anual, mês a mês no exercício. Uma conta sintética soma todas as analíticas abaixo dela. O saldo é calculado na hora, como no balancete, e as competências ainda não encerradas aparecem como provisórias. Exporte em PDF, XLSX e CSV.\nOnde fica: Contábil e Escrita > Contabilidade > Resumo do balancete e > Blocos do resumo do balancete.\nPermissões: Contábil e Escrita > Contábil > 167 - Relatório Balancete > Resumo do balancete (167.02) e Configurar o resumo (167.03).",
+  "modulo": 4,
+  "data_inicio": "2026-12-11",
+  "data_fim": "2027-01-10",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-resumo-do-balancete/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
