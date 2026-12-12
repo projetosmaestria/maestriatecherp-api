@@ -1,0 +1,9 @@
+{
+  "titulo": "Demonstrativo anual no SAX Web",
+  "descricao": "Agora o demonstrativo anual sai no SAX Web: o movimento das contas de resultado mês a mês no ano, com o total e o percentual de cada linha sobre o total geral.\nVocê monta as linhas: contas (uma ou várias somadas), líquidos das linhas logo acima (por exemplo, energia menos a energia recuperada dos lojistas), subtotais e linhas informativas fora do total (como a receita do ano). Cada conta entra uma vez só. O movimento é calculado na hora e os meses ainda não encerrados aparecem como provisórios. Clique numa linha para abrir o razão da conta e exporte em PDF, XLSX e CSV.\nOnde fica: Contábil e Escrita > Contabilidade > Demonstrativo anual e > Linhas do demonstrativo anual.\nPermissões: Contábil e Escrita > Contábil > 169 - Previsão e Realização de receitas e despesas > Relatórios (169.02) e Configurar o demonstrativo anual (169.03).",
+  "modulo": 4,
+  "data_inicio": "2026-12-12",
+  "data_fim": "2027-01-11",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-demonstrativo-anual/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
