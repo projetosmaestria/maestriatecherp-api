@@ -3518,6 +3518,9 @@
             "schema": {
               "type": "object",
               "properties": {
+                "lead": {
+                  "example": "any"
+                },
                 "vendedor_id": {
                   "example": "any"
                 },
@@ -3537,6 +3540,9 @@
         "responses": {
           "200": {
             "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
           },
           "422": {
             "description": "Unprocessable Entity"
@@ -7665,7 +7671,16 @@
         "description": "Lista as tarefas, subtarefas e marcos dos projetos — Projetos > Tarefas e Minhas tarefas.<br><br>  Sem a permissão 1045.07 (Ver todos os projetos), só aparecem os projetos de que o usuário participa (responsável do projeto, interessado do projeto, ou responsável, auxiliar, interessado ou criador de alguma tarefa).<br><br>  Cada linha traz a tarefa com <code>nome_projeto</code>, <code>nome_atividade</code>, <code>nome_responsavel</code>, <code>auxiliares</code> (nomes), <code>nivel</code> (1 a 3), <code>qtd_subtarefas</code>, <code>aguardando</code> (S/N), <code>atrasada</code> (S/N), <code>dias_atraso</code>, <code>pode_alterar</code> e <code>pode_concluir</code>.<br><br>  Tarefas do CRM (oportunidade; lead na etapa 4): com a 190.01 aparecem as das oportunidades de empresas liberadas ao usuário; o participante (responsável, auxiliar, interessado ou quem criou) sempre vê as dele. Exige 1045.01 ou 190.01. Cada linha traz também <code>origem</code> (P projeto, O oportunidade, L lead), <code>origem_texto</code>, <code>crm_tipo</code>, <code>crm_id</code>, <code>nome_crm</code> e <code>crm_link</code>.<br><br>  <b>Exemplo</b> — minhas tarefas abertas: <code>GET /projeto_tarefa?minhas=1&situacao=abertas</code>; tarefas de uma oportunidade: <code>GET /projeto_tarefa?crm_tipo=O&crm_id=15</code> (403 sem 190.01, 404 se a oportunidade não existe ou é de empresa não liberada)",
         "parameters": [
           {
+            "name": "lead",
+            "in": "query",
+            "type": "string"
+          },
+          {
             "name": "oportunidade,",
+            "in": "query"
+          },
+          {
+            "name": "lead,",
             "in": "query"
           },
           {
@@ -80482,6 +80497,563 @@
           },
           "422": {
             "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "CRM e BI"
+        ]
+      }
+    },
+    "/crm_lead/": {
+      "get": {
+        "description": "",
+        "parameters": [
+          {
+            "name": "somente_total",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "colunas",
+            "in": "query"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "colunas,",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "CRM e BI"
+        ]
+      },
+      "post": {
+        "description": "",
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "CRM e BI"
+        ]
+      }
+    },
+    "/crm_lead/filtros": {
+      "get": {
+        "description": "",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "CRM e BI"
+        ]
+      }
+    },
+    "/crm_lead/opcoes": {
+      "get": {
+        "description": "",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "CRM e BI"
+        ]
+      }
+    },
+    "/crm_lead/busca": {
+      "get": {
+        "description": "",
+        "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "ids",
+            "in": "query"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "ordem",
+            "in": "query"
+          },
+          {
+            "name": "texto,",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "CRM e BI"
+        ]
+      }
+    },
+    "/crm_lead/duplicidade": {
+      "post": {
+        "description": "",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "telefones": {
+                  "example": "any"
+                },
+                "email": {
+                  "example": "any"
+                },
+                "cpf_cnpj": {
+                  "example": "any"
+                },
+                "ignorar": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "CRM e BI"
+        ]
+      }
+    },
+    "/crm_lead/atribuir": {
+      "put": {
+        "description": "",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "ids": {
+                  "example": "any"
+                },
+                "tipo": {
+                  "example": "any"
+                },
+                "vendedor": {
+                  "example": "any"
+                },
+                "operador": {
+                  "example": "any"
+                },
+                "captador": {
+                  "example": "any"
+                },
+                "estrategia": {
+                  "example": "any"
+                },
+                "probabilidade": {
+                  "example": "any"
+                },
+                "vencimento": {
+                  "example": "any"
+                },
+                "fase": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "CRM e BI"
+        ]
+      }
+    },
+    "/crm_lead/{id}": {
+      "get": {
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "CRM e BI"
+        ]
+      },
+      "put": {
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "CRM e BI"
+        ]
+      },
+      "delete": {
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "CRM e BI"
+        ]
+      }
+    },
+    "/crm_lead/{id}/resumo": {
+      "get": {
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "CRM e BI"
+        ]
+      }
+    },
+    "/crm_lead/{id}/notas": {
+      "get": {
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "CRM e BI"
+        ]
+      },
+      "post": {
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "mensagem": {
+                  "example": "any"
+                },
+                "texto": {
+                  "example": "any"
+                },
+                "situacao": {
+                  "example": "any"
+                },
+                "tipo": {
+                  "example": "any"
+                },
+                "contato_telefonico": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "CRM e BI"
+        ]
+      }
+    },
+    "/crm_lead/{id}/fase": {
+      "put": {
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "CRM e BI"
+        ]
+      }
+    },
+    "/crm_lead/{id}/retorno": {
+      "put": {
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "usuario": {
+                  "example": "any"
+                },
+                "data_hora": {
+                  "example": "any"
+                },
+                "concluido": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "CRM e BI"
+        ]
+      }
+    },
+    "/crm_lead/{id}/parecidos": {
+      "get": {
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "CRM e BI"
+        ]
+      }
+    },
+    "/crm_lead/{id}/clientes_parecidos": {
+      "get": {
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "CRM e BI"
+        ]
+      }
+    },
+    "/crm_lead/{id}/converter": {
+      "post": {
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
           },
           "500": {
             "description": "Internal Server Error"

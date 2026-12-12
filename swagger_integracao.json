@@ -1027,6 +1027,9 @@
             "schema": {
               "type": "object",
               "properties": {
+                "lead": {
+                  "example": "any"
+                },
                 "vendedor_id": {
                   "example": "any"
                 },
@@ -1046,6 +1049,9 @@
         "responses": {
           "200": {
             "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
           },
           "422": {
             "description": "Unprocessable Entity"
