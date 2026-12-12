@@ -254,6 +254,12 @@ describe('blocos', () => {
 		await expect(resumo.validarBloco({})).rejects.toThrow('Informe o nome do bloco.');
 	});
 
+	test('textos cabem nas colunas latin1: traço tipográfico vira "-"', async () => {
+		responder();
+		const d = await resumo.validarBloco({ nome: '  Contas  a pagar ', operacao: '-', diferenca: 'Diferença II = I \u2212 contas a pagar \u{1F600}', contas: [202] });
+		expect(d).toMatchObject({ nome: 'Contas a pagar', diferenca: 'Diferença II = I - contas a pagar' });
+	});
+
 	test('inclusão: no fim da ordem, contas sem repetir e auditoria', async () => {
 		const blocos = [{ id: 1, sequencia: 4, nome: 'Disponível', operacao: '+' }];
 		const contas = [];

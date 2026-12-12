@@ -43,6 +43,18 @@ const reais = (c) => Math.round(c) / 100;
 const { ErroLote } = lotes;
 const { MESES } = competenciaFiltros;
 
+/**
+ * Texto para as colunas latin1 do desktop: traços e aspas tipográficos viram os simples e o que não cabe em latin1 sai
+ * (o "−" digitado na linha de diferença virava "?").
+ */
+const latin1 = (texto) => String(texto ?? '')
+	.replace(/[\u2212\u2010-\u2015]/g, '-')
+	.replace(/[\u2018\u2019]/g, "'")
+	.replace(/[\u201C\u201D]/g, '"')
+	.replace(/[^\u0000-\u00FF]/g, '')
+	.replace(/\s+/g, ' ')
+	.trim();
+
 /** Valor com o sinal pela natureza: positivo do lado natural da conta. `credor`: centavos com o crédito positivo. */
 const pelaNatureza = (credor, natureza) => (natureza === 'C' ? credor : -credor);
 
@@ -121,12 +133,12 @@ async function listarBlocos() {
 async function validarBloco(corpo, { id = 0, transaction } = {}) {
 	const b = corpo || {};
 	const problemas = [];
-	const nome = String(b.nome ?? '').trim();
+	const nome = latin1(b.nome);
 	if (!nome) problemas.push('Informe o nome do bloco.');
 	else if (nome.length > MAX_NOME) problemas.push(`O nome do bloco tem até ${MAX_NOME} caracteres.`);
 	const operacao = String(b.operacao ?? '+').toUpperCase();
 	if (!OPERACOES[operacao]) problemas.push('Escolha como o bloco entra no resultado (soma, subtrai ou não entra).');
-	const diferenca = String(b.diferenca ?? '').trim();
+	const diferenca = latin1(b.diferenca);
 	if (diferenca.length > MAX_DIFERENCA) problemas.push(`O nome da linha de diferença tem até ${MAX_DIFERENCA} caracteres.`);
 	const lista = Array.isArray(b.contas) ? b.contas : [];
 	const contas = [...new Set(lista.map((c) => inteiro(c && typeof c === 'object' ? c.conta : c)))];
