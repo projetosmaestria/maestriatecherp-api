@@ -154,6 +154,12 @@ descrição "Teste dourado: …" (ICMS e IBS/CBS só para emitente de SP; IPI, F
 nota de origem 99001 para a devolução. Nas listagens do demo esses registros só aparecem com o filtro de inativos. O teste
 (`npm run test:dourado`) recria esses dados a cada execução. Sozinho: `node demo/dados/fiscal_dourado.js [--limpar]`.
 
+**Livro fiscal** (`demo/dados/livro_fiscal.js`, por SQL): no mês anterior à data base (o período com que os registros de
+entrada e de saída abrem), três notas da empresa 1 marcadas com `OBSERVACOES = 'Demo livro fiscal'`: CT-e de frete 1.353
+(transação 12, valores do cabeçalho, ICMS 12 %), nota complementar de ICMS (transação 17) e uma venda cancelada (só aparece
+com a situação "Canceladas" marcada, fora dos totais). As demais notas do período vêm do faturamento, dos serviços e das
+compras. Sozinho: `node demo/dados/livro_fiscal.js [--limpar]`.
+
 **Avaliação de fornecedores (IQF)** (`demo/dados/avaliacao_fornecedores.js`, por SQL; `docs/avaliacao_fornecedores.md`): liga a
 avaliação (`parametros_web`, início há ~14 meses), liga grupos às categorias (Insumo crítico: cimento, tubos, fios e disjuntores;
 Material de consumo: tintas, parafusos e EPI; Serviço: instalação e montagem) e grava 63 pedidos de compra dos últimos 12 meses com a
