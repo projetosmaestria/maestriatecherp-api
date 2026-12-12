@@ -69118,8 +69118,8 @@
           }
         ],
         "responses": {
-          "default": {
-            "description": ""
+          "200": {
+            "description": "OK"
           }
         }
       }
@@ -69155,8 +69155,8 @@
           }
         ],
         "responses": {
-          "default": {
-            "description": ""
+          "200": {
+            "description": "OK"
           }
         }
       }
@@ -69196,8 +69196,8 @@
           }
         ],
         "responses": {
-          "default": {
-            "description": ""
+          "200": {
+            "description": "OK"
           }
         }
       }
@@ -69217,8 +69217,8 @@
           }
         ],
         "responses": {
-          "default": {
-            "description": ""
+          "200": {
+            "description": "OK"
           }
         }
       },
@@ -69296,6 +69296,307 @@
                 "confirmar_sped": {
                   "type": "boolean",
                   "example": false
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/contabil_sped_fiscal/": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Histórico dos arquivos do SPED Fiscal (EFD ICMS/IPI) gerados pelo SAX Web nas empresas liberadas ao usuário, dos mais novos para os mais antigos: empresa, período, finalidade (0 original, 1 substituto), versão do leiaute, situação (P processando, C concluída, E erro, T transmitida), arquivo (nome, tamanho, SHA-256, linhas), transmissão e recibo. Permissão 383.01.<br><br>  <b>Exemplo</b>: <code>GET /contabil_sped_fiscal?filial=1&ano=2026&mes=11</code>",
+        "parameters": [
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "description": "Empresa (sem ela, todas as liberadas).",
+            "example": 1
+          },
+          {
+            "name": "ano",
+            "in": "query",
+            "type": "integer",
+            "example": 2026
+          },
+          {
+            "name": "mes",
+            "in": "query",
+            "type": "integer",
+            "example": 11
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "type": "string",
+            "description": "P, C, E ou T."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "description": "Até 500 (padrão 50)."
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_sped_fiscal/opcoes": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Opções da geração do SPED Fiscal: empresas liberadas, período sugerido (mês anterior), versão do leiaute pela data inicial do período, contador da empresa, parâmetros do SPED da empresa (códigos de receita, dias de vencimento, conta do inventário), inventários encerrados, finalidades possíveis (substituto só com original concluída; original bloqueada depois de transmitida) e as gerações do período. Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "example": 1
+          },
+          {
+            "name": "ano",
+            "in": "query",
+            "type": "integer",
+            "example": 2026
+          },
+          {
+            "name": "mes",
+            "in": "query",
+            "type": "integer",
+            "example": 11
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_sped_fiscal/validar": {
+      "post": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Validação prévia: monta o arquivo em memória (sem gravar nada) e devolve os bloqueios (impedem a geração: período não sincronizado no espelho fiscal, cadastro de participante incompleto, CFOP ou CST incompatível, chave inválida, unidade sem conversão, CT-e sem participante, ajuste ou obrigação incompleta, campo do leiaute inválido) e os avisos, agrupados, com até 30 exemplos cada, mais o resumo (linhas, registros, apuração do ICMS, ST, DIFAL/FCP e IPI). Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "ano": {
+                  "type": "number",
+                  "example": 2026
+                },
+                "mes": {
+                  "type": "number",
+                  "example": 11
+                },
+                "finalidade": {
+                  "type": "string",
+                  "example": "0"
+                },
+                "opcoes": {
+                  "type": "object",
+                  "properties": {
+                    "perfil": {
+                      "type": "string",
+                      "example": "A"
+                    },
+                    "apuracaoIpi": {
+                      "type": "boolean",
+                      "example": false
+                    },
+                    "inventario": {
+                      "type": "number",
+                      "example": 3
+                    },
+                    "motivoInventario": {
+                      "type": "string",
+                      "example": "01"
+                    },
+                    "saldoCredorAnterior": {
+                      "type": "number",
+                      "example": 0
+                    },
+                    "ajustesApuracao": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "codigo": {
+                            "type": "string",
+                            "example": "PR020001"
+                          },
+                          "descricao": {
+                            "type": "string",
+                            "example": "Outros créditos"
+                          },
+                          "valor": {
+                            "type": "number",
+                            "example": 10.5
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_sped_fiscal/gerar": {
+      "post": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Inicia a geração do arquivo em segundo plano e responde 202 com o id; o aviso chega no sino quando terminar (concluída ou com os bloqueios da validação). Uma geração por empresa e período de cada vez (409 com outra em andamento); substituto (finalidade 1) só com a original concluída do período; nova original recusada se o período já foi transmitido. Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "ano": {
+                  "type": "number",
+                  "example": 2026
+                },
+                "mes": {
+                  "type": "number",
+                  "example": 11
+                },
+                "finalidade": {
+                  "type": "string",
+                  "example": "0"
+                },
+                "opcoes": {
+                  "type": "object",
+                  "properties": {
+                    "perfil": {
+                      "type": "string",
+                      "example": "A"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_sped_fiscal/{id}": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Uma geração do SPED Fiscal: dados do histórico, opções usadas, quantidade de linhas por registro, apuração (ICMS, ST por UF, DIFAL/FCP por UF, IPI), avisos e, se falhou, os bloqueios. Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/contabil_sped_fiscal/{id}/arquivo": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Download do arquivo TXT da geração concluída ou transmitida (ISO-8859-1, linhas com CR LF), com o SHA-256 no cabeçalho X-Sha256. Permissão 383.01.",
+        "produces": [
+          "text/plain; charset=ISO-8859-1"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "409": {
+            "description": "Conflict"
+          }
+        }
+      }
+    },
+    "/contabil_sped_fiscal/{id}/transmitida": {
+      "put": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Marca a geração concluída como transmitida à Receita (data, padrão agora, e o número do recibo, opcional). Depois disso o período só aceita arquivo substituto. Permissão 383.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "data": {
+                  "type": "string",
+                  "example": "2026-12-15"
+                },
+                "recibo": {
+                  "type": "string",
+                  "example": "12.34.56.78.90-12"
                 }
               }
             }

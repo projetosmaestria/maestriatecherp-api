@@ -241,6 +241,25 @@ function classificar(notas, ctx) {
 
 const somar = (lista, campo) => lista.reduce((s, x) => s + n(x[campo]), 0);
 
+/** CST do IPI do item (49 outras entradas / 99 outras saídas quando o item não tem). */
+function cstIpiItem(nota, it) {
+	const t = algarismos(it && it.CST_IPI);
+	return t && Number(t) > 0 ? t.padStart(2, '0').slice(-2) : (nota.ENT_SAI === 'S' ? '99' : '49');
+}
+
+/** E510 da nota: valor contábil (VL_OPR), base e IPI por CFOP e CST do IPI, em todos os CST (o desktop só somava o 50). */
+function consolidarIpi(nota, valores) {
+	const grupos = new Map();
+	for (const v of valores) {
+		const cst = cstIpiItem(nota, v.item);
+		const k = `${v.cfop}|${cst}`;
+		if (!grupos.has(k)) grupos.set(k, { cfop: v.cfop, cstIpi: cst, vlCont: 0, bc: 0, ipi: 0 });
+		const g = grupos.get(k);
+		g.vlCont += n(v.vlOpr); g.bc += n(v.bcIpi); g.ipi += n(v.ipi);
+	}
+	return [...grupos.values()];
+}
+
 /** Registros C100 (e filhos) de uma nota. */
 function montarC100(nota, ctx, dados, ref, avisos, saida) {
 	const { opcoes, codVer, dtIni } = ctx;
@@ -294,6 +313,9 @@ function montarC100(nota, ctx, dados, ref, avisos, saida) {
 		VL_PIS_ST: pisCofins ? 0 : '', VL_COFINS_ST: pisCofins ? 0 : '',
 	});
 	if (nfce) c100._dispensar = ['COD_PART'];
+	// metadados para o bloco E (não vão para o arquivo): UF do participante (E200/E300) e a consolidação do IPI (E510)
+	c100._uf = nfce ? texto((dados.empresa || {}).ESTADO).toUpperCase() : texto(nota.ESTADO_CLI_FOR || nota.UF_CADASTRO).toUpperCase();
+	c100._ipi = consolidarIpi(nota, calculados.length ? calculados : analiticos.map((g) => ({ cfop: g.cfop, vlOpr: g.vlOpr, bcIpi: g.ipi ? n(nota.BASE_IPI) : 0, ipi: g.ipi, item: {} })));
 	saida.push(c100);
 
 	// C101: interestadual para consumidor final não contribuinte (EC 87/2015)
@@ -402,7 +424,7 @@ function montarC170(nota, v, opcoes, ref, avisos) {
 	ref.natureza(nota.TRANSACAO);
 	const ipi = !!opcoes.apuracaoIpi;
 	const pc = opcoes.informarPisCofins !== false;
-	const cstIpi = () => { const t = algarismos(it.CST_IPI); return t && Number(t) > 0 ? t.padStart(2, '0').slice(-2) : (nota.ENT_SAI === 'S' ? '99' : '49'); };
+	const cstIpi = () => cstIpiItem(nota, it);
 	return {
 		REG: 'C170', NUM_ITEM: Number(it.ITEM), COD_ITEM: codItem || '', DESCR_COMPL: '', QTD: arredondar(qtd, 5), UNID: unid, VL_ITEM: r2(v.vlItem), VL_DESC: r2(v.desc),
 		IND_MOV: '0', CST_ICMS: v.cst, CFOP: v.cfop, COD_NAT: String(nota.TRANSACAO || ''), VL_BC_ICMS: r2(v.bc), ALIQ_ICMS: r2(v.aliq), VL_ICMS: r2(v.icms),

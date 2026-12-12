@@ -28,8 +28,14 @@ const { cortar, alfanumerico, algarismos, limparTexto } = require('./formatar');
  *         GTIN válido da unidade (o desktop mandava o texto literal "GTIN-13"; defeito 16)
  *   0400  transações citadas (NATUREZA)
  *   0450/0460  textos citados pelos blocos C e D (coletor)
+ *   0500  contas do plano contábil citadas no H010 (parte 2c): COD_CTA = código contábil (COD_CONTABIL, o do plano que
+ *         o contador usa), NIVEL = nível do código (01 = 1), IND_CTA = analítica/sintética, COD_NAT_CC pelo tipo da
+ *         conta (A 01, P 02, L 03, R 04, C 05, demais 09) e DT_ALT = última alteração (ou cadastro). O desktop montava o
+ *         0500 do plano financeiro, com o nível igual ao código da conta superior e o código reduzido (defeito 15).
  * Fora desta parte: 0015, 0175 (alterações do participante: sem histórico confiável no banco), 0206, 0210, 0221,
- * 0300/0305 (bloco G, etapa 4), 0500/0600 (conta do inventário no H010, parte 2c).
+ * 0300/0305 (bloco G, etapa 4) e 0600 (centro de custos: só com o CIAP do bloco G).
+ *
+ * Devolve também `unidInv` (COD_ITEM -> UNID_INV do 0200, para o H010) e `contas` (código reduzido -> COD_CTA do 0500).
  */
 
 const PRI = bancoEmpresa.banco('principal');
@@ -43,6 +49,8 @@ const texto = (v) => String(v ?? '').trim();
 const isoData = (v) => (v instanceof Date ? v.toISOString().slice(0, 10) : String(v ?? '').slice(0, 10));
 
 // cad_prod.TIPO -> TIPO_ITEM (mapa do desktop, GerarSpedFiscal.pas l.1159)
+// plano_contabil.TIPO_CONTA -> COD_NAT_CC do 0500 (01 ativo, 02 passivo, 03 patrimônio líquido, 04 resultado, 05 compensação, 09 outras)
+const COD_NAT_CC = { A: '01', P: '02', L: '03', R: '04', C: '05' };
 const TIPO_ITEM = { 0: '07', 1: '01', 2: '07', 3: '01', 4: '01', 5: '07', 6: '08', 7: '04', 8: '00', 9: '99', 10: '09', 11: '10' };
 
 /* ------------------------------------------------------------------ documentos */
@@ -370,7 +378,33 @@ async function montar(ctx, ref) {
 	for (const [cod, txt] of [...ref.infComplementares].sort()) registros.push({ REG: '0450', COD_INF: cod, TXT: limparTexto(txt) });
 	for (const [cod, txt] of [...ref.observacoes].sort()) registros.push({ REG: '0460', COD_OBS: cod, TXT: limparTexto(txt) });
 
-	return { registros, avisos: [...ref.avisos, ...avisos], empresa };
+	// 0500: contas citadas (H010)
+	const contas = new Map();
+	const codContas = [...(ref.contas || [])].sort((a, b) => a - b);
+	const lidasContas = new Map();
+	for (const lote of lotes(codContas)) {
+		const linhas = await consultar(`SELECT CODIGO, NOME, ANA_SIN, NIVEL, COD_CONTABIL, TIPO_CONTA, DATA_CADASTRO, DATA_ALTERACAO
+			FROM ${PRI}.plano_contabil WHERE CODIGO IN (:lote)`, { lote });
+		for (const l of linhas) lidasContas.set(Number(l.CODIGO), l);
+	}
+	const linhas0500 = [];
+	for (const cod of codContas) {
+		const c = lidasContas.get(cod);
+		if (!c) { avisos.push({ reg: '0500', chave: String(cod), mensagem: `conta ${cod} não existe no plano contábil` }); continue; }
+		const codCta = cortar(texto(c.COD_CONTABIL) || String(cod), 60);
+		contas.set(cod, codCta);
+		const dtAlt = isoData(c.DATA_ALTERACAO) || isoData(c.DATA_CADASTRO);
+		linhas0500.push({
+			REG: '0500', DT_ALT: /^\d{4}-\d{2}-\d{2}$/.test(dtAlt) && dtAlt <= dtFin ? dtAlt : dtIni,
+			COD_NAT_CC: COD_NAT_CC[texto(c.TIPO_CONTA).toUpperCase()] || '09', IND_CTA: texto(c.ANA_SIN).toUpperCase() === 'S' ? 'S' : 'A',
+			NIVEL: n(c.NIVEL) + 1, COD_CTA: codCta, NOME_CTA: cortar(c.NOME, 60) || codCta,
+		});
+	}
+	linhas0500.sort((a, b) => a.COD_CTA.localeCompare(b.COD_CTA));
+	registros.push(...linhas0500);
+
+	const unidInv = new Map(itens.map(({ r }) => [r.COD_ITEM, r.UNID_INV]));
+	return { registros, avisos: [...ref.avisos, ...avisos], empresa, unidInv, contas };
 }
 
 module.exports = { montar, lerEmpresa, documento, cpfValido, cnpjValido, gtin, inscricao, telefone, unidadeBase, codLista, TIPO_ITEM };

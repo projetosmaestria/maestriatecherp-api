@@ -260,12 +260,171 @@ endereço).
   VL_DOC × soma do C190.
 - C110 obrigatório para documentos 08 não eletrônicos (exceção 4): sem texto padrão no banco; não gerado.
 
-## Pendências para a parte 2c
+## Parte 2c (12/12/2026)
 
-- E, H (0500/0600 junto) e 1; validação prévia (decisão 7, com os avisos do bloco 0 e dos blocos C e D, inclusive
-  período não sincronizado no espelho e CST vazio); gravação em `sped_geracao` e arquivo em disco; rota e tela; teste
-  dourado com os TXT do cliente.
-- Cadastro web de `sped_fiscal_creditos` e `sped_ajuste_beneficio` (decisão 11); C176 com a recuperação calculada na
-  API (hoje lê a `recuperacao_mvto` gravada pelo desktop).
-- Etapa 4: C191 (FCP), C180–C186, D101, ajustes por UF no C197, COD_CONS/TP_LIGACAO da conta de energia, notas de
-  crédito/débito de 2027 (COD_SIT 09/10).
+Arquivos: `services/sped_fiscal/` (`blocoE.js`, `blocoH.js`, `bloco1.js`, `validacao.js`, `execucao.js`; `motor.js`
+reescrito com o arquivo inteiro; `geracao.js` com a trava, a transmissão e a listagem; `bloco0.js` com o 0500;
+`blocoC.js` com a UF do participante e o IPI por CST para o bloco E; `espelho.js` sem a base `sped_efd`),
+`controllers/contabil/sped_fiscal.js`, `routes/contabil/sped_fiscal.js`, `scripts/sped_dourado.js`,
+`docs/sped_fiscal/divergencias_aceitas.json`, `scripts_banco/script_sped_obrigacoes.sql` e os parâmetros em
+`utils/parametros_catalogo.js` (assunto "Contábil: SPED Fiscal"). Testes: `test/sped_fiscal/blocos_eh1.test.js`,
+`geracao.test.js` e `dourado.test.js`.
+
+### Rotas (`/contabil_sped_fiscal`, permissão 383.01 em todas)
+
+| Rota | O que faz |
+|---|---|
+| `GET /opcoes?filial=&ano=&mes=` | Empresas liberadas, mês sugerido (o anterior), versão do leiaute, contador, parâmetros, inventários encerrados, finalidades possíveis e gerações do período |
+| `POST /validar` | `{ filial, ano, mes, finalidade, opcoes }` → `{ bloqueios, avisos, pode_gerar, resumo }` (monta o arquivo em memória, nada grava) |
+| `POST /gerar` | 202 `{ id, id_original }`; 409 com outra geração em andamento, com original já transmitida ou substituto sem original |
+| `GET /` | Gerações (`filial`, `ano`, `mes`, `situacao`, paginação), só das empresas liberadas |
+| `GET /:id` | Uma geração com os totais por registro, a apuração, os saldos e os avisos (ou os bloqueios, na E) |
+| `GET /:id/arquivo` | TXT em ISO-8859-1 com `X-Sha256`; 409 se não concluída, 410 se o arquivo sumiu do disco |
+| `PUT /:id/transmitida` | `{ data, recibo }`: marca como transmitida (só a partir de C), com auditoria |
+
+Empresa não liberada ao usuário (Liberação de filial) responde 404; período inválido, 422. Sem 383.01, 403 com o
+caminho "Aba Contábil e Escrita > Escrita Fiscal > Sped Fiscal/Pis e Cofins > 383 - Sped Fiscal e Sped Pis/Cofins >
+Marcar Acessar (383.01)". Auditoria em `sped_geracao` (I na geração, A na transmissão).
+
+### Geração em segundo plano (decisões 4, 10, 13 e 14)
+
+`execucao.iniciar` abre a geração em `sped_geracao` dentro de uma transação com `SELECT ... FOR UPDATE` no período
+(situação P) e responde 202; o processamento roda em `setImmediate` no contexto da empresa. Ele lê os saldos do mês
+anterior (geração C/T: saldo credor do ICMS, da ST por UF, do DIFAL/FCP por UF e do IPI), valida e:
+
+- com bloqueios: situação E, com `{ mensagem, bloqueios, avisos }` guardado, e o sino avisa "não gerado";
+- sem bloqueios: grava o TXT em Latin-1 em `SPED_ARQUIVOS_PASTA` (ou `uploads/sped_fiscal`, fora da pasta pública) em
+  `<prefixo>/<filial>/SPED_FISCAL_<CNPJ>_<AAAAMM>_<ORIGINAL|SUBSTITUTO>_<id>.txt`, guarda SHA-256, linhas, totais por
+  registro, apuração, saldos para o mês seguinte e avisos, situação C, e o sino avisa com o link da tela.
+
+Uma P com mais de 2 horas (processo que caiu) vira E na próxima tentativa. Original nova é recusada (409) quando o
+período já tem uma transmitida; substituto exige a original (C ou T) e guarda o vínculo (`ID_ORIGINAL`). O download
+confere que o caminho guardado fica dentro da pasta base.
+
+### Parâmetros novos (por empresa)
+
+Em `empresas` (colunas do desktop, já existentes): código de receita do ICMS próprio (`SPED_E116`), da ST
+(`SPED_E250`), do DIFAL (`SPED_E316_DIFAL`), do FCP (`SPED_E316_FCP`), da apuração em separado (`SPED_REG1926`) e o
+perfil (`SPED_PERFIL_EMPRESA`). Em `empresa_parametros` (script `script_sped_obrigacoes.sql`): dia de vencimento do ICMS
+próprio, da ST e do DIFAL/FCP (`sped_dia_venc_*`, 0 = dia 10 com aviso), código da obrigação do E116
+(`sped_cod_or_e116`, padrão 000) e a conta contábil do inventário (`sped_conta_inventario`). Todos aparecem em
+Empresas > Parâmetros da empresa > Regras das telas > "Contábil: SPED Fiscal".
+
+### Regras aplicadas
+
+- **E110/E111/E116** (Guia 3.2.4): débitos = CFOP 5/6/7 sem 5.605 + 1.605; créditos = CFOP 1/2/3 sem 1.605 + 5.605;
+  documentos extemporâneos (COD_SIT 01/07/10) fora; ajustes do C197 pelos 3º e 4º caracteres e do E111 pelo 4º;
+  VL_TOT_DED e DEB_ESP separados; saldo credor anterior da opção ou da geração do mês anterior; E116 com o código da
+  obrigação do parâmetro (DEB_ESP sai num E116 com COD_OR 090), código de receita obrigatório (bloqueio) e vencimento
+  no dia do parâmetro no mês seguinte.
+- **E200–E250**: uma UF por participante com ST, devoluções (1.410/1.411/1.414/1.415/1.660–1.662 e 2.xxx),
+  ressarcimento 1.603/2.603 sem somar duas vezes, retenção nas saídas, E220 e C197 de ST; E250 com 002 na UF própria e
+  999 nas demais.
+- **E300–E316**: por UF de destino do C101 (DIFAL e FCP do destino nos campos certos) e pela UF própria com
+  VL_ICMS_UF_REM; fórmulas do E310 do Guia (2017+); E311 só com códigos de 3º caractere 2 (DIFAL) ou 3 (FCP); E316 000
+  (DIFAL) e 006 (FCP).
+- **E500–E530**: só com a opção "Apuração do IPI": E510 por CFOP e CST do IPI, E520 com saldo anterior, E530 com
+  IND_AJ 0/1 e código de 3 algarismos.
+- **H**: inventário encerrado escolhido nas opções; fevereiro sem inventário sai com H005 de 31/12 e VL_INV 0; MOT 01 só
+  até o 2º mês seguinte à data do inventário; H020 só nos motivos 02–05; COD_CTA obrigatório nos perfis A e B.
+- **1**: 1010 coerente com os registros gerados; 1700/1710 só para documentos em formulário informados; 1900–1926 só com
+  apuração em separado de fato (C197 com 4º caractere 3–8), transferências de débitos/créditos nos campos certos.
+- **0500**: plano de contas das contas usadas (inventário), COD_CTA = código contábil, natureza pelo tipo da conta.
+
+### Validação prévia: bloqueios × avisos
+
+Bloqueiam: período não sincronizado no espelho (notas ou CT-e do faturamento fora do espelho), chave de acesso
+inválida ou ausente, CFOP de saída na entrada (e o contrário), CST fora da tabela, CT-e sem participante, participante sem documento/cidade/endereço, código de
+ajuste inválido, obrigação sem código de receita, inventário inexistente, não encerrado, depois do período ou fora do
+prazo do MOT 01, conta do inventário faltando, **nota sem CFOP no cabeçalho** (ficaria fora do arquivo) e qualquer
+erro do escritor. Avisam: CST vazio (usado 090), CSOSN × regime, nota sem itens, total da nota × soma dos C190, nota
+própria não transmitida (fica de fora), modelo 01 fora sem a opção, vencimento sem parâmetro, exportação sem o 1100 e
+os demais avisos dos blocos. As mensagens saem agrupadas (registro, grupo do cadastro, quantidade e até 30 exemplos).
+
+### Teste dourado (decisão 5)
+
+`scripts/sped_dourado.js` compara um TXT de referência com o do motor (ou com outro TXT), registro a registro, casando
+pela chave de cada registro com o pai (ex.: C190 = nota + CST + CFOP + alíquota), com texto sem acentos e em
+maiúsculas, números com tolerância de 0,005 e inteiros sem zeros à esquerda; os x990/9990/9999 ficam fora (o 9900
+confere as contagens). As divergências aceitas ficam em `docs/sped_fiscal/divergencias_aceitas.json` (registro, campo,
+tipo e motivo). Sai com código 1 quando sobra divergência não aceita.
+
+Os TXT reais **não entram no repositório** (dados de cliente): ficam em `dados/sped_dourado/<prefixo>/<filial>_<AAAAMM>.txt`
+(pasta no `.gitignore`). Uso:
+
+```
+node scripts/sped_dourado.js --referencia dados/sped_dourado/engepad/1_202609.txt --filial 1 --ano 2026 --mes 9
+node scripts/sped_dourado.js --referencia <ref.txt> --gerado <web.txt> --json --todas
+```
+
+(o primeiro gera pelo motor com o banco do `.env`, `MULTI_EMPRESA=N` e o `DB_PREFIX` da empresa, só leitura). Os TXT de
+jul–set/2026 das filiais 1 e 2 da engepad ainda não chegaram: pedir ao cliente/contador e rodar antes do merge.
+
+### Conferência do E110 com a Apuração do ICMS (engepad, só leitura, 12/12/2026)
+
+Motor (`motor.gerar`, leiaute 020) × `services/contabil/apuracao_fiscal.js` (`lancamentosIcms`, espelho fiscal):
+
+| Filial / mês | Débitos apuração | E110 débitos | Créditos apuração | E110 créditos | Diferença nos créditos |
+|---|---|---|---|---|---|
+| 1 / jul | 882,62 | 882,62 | 49.550,51 | 0,00 | 46.972,02 (itens sem crédito) + 2.578,49 (CT-e 1.352 sem crédito) |
+| 1 / ago | 0,00 | 0,00 | 78.946,46 | 7,53 | 65.976,85 (itens sem crédito) + 12.962,08 (CT-e sem crédito) |
+| 1 / set | 0,00 | 0,00 | 110.212,30 | 0,00 | 92.442,53 (itens sem crédito) + 17.769,77 (CT-e sem crédito); 325,50 de um CT-e sem CFOP fora dos dois |
+| 2 / jul | 0,00 | 0,00 | 0,00 | 0,00 | — |
+| 2 / ago | 0,00 | 0,00 | 395,40 | 395,40 | — (CT-e 1.352 sem regra: credita) |
+| 2 / set | 0,00 | 0,00 | 0,00 | 0,00 | — (período não sincronizado) |
+
+Os débitos batem em todos os meses. Toda a diferença nos créditos é a regra de crédito: a Apuração do ICMS soma o ICMS
+destacado nas entradas, enquanto o SPED só leva o imposto com direito ao crédito (Guia; decisão 11). Na engepad, as 86
+regras de `sped_fiscal_creditos` da filial 1 (e 6 da filial 2) têm "Creditar ICMS" = N e os itens do espelho também
+(empresa de serviços/construção que não credita), por isso o E110 fica sem créditos. Os 7,53 de ago são o único item
+com crédito e sem regra (credita, como no desktop). O CT-e de set sem CFOP agora **bloqueia** a geração (antes ficava de
+fora sem aviso, como no desktop). Erros do escritor no período (dados): 0150 sem endereço (set) e 3 em jul.
+
+### Teste no ambiente demo (12/12/2026)
+
+Scripts `script_sped_leiaute.sql`, `script_sped_geracao.sql` e `script_sped_obrigacoes.sql` aplicados no demo; API na
+porta 3041. Empresa 1, 11/2026: a primeira validação bloqueou (cidade do IBGE da empresa e CPF/cidade do contador
+vazios, notas sem CFOP no cabeçalho, 4 clientes sem CNPJ) e avisou 261 notas como modelo 01 — dados do demo
+(`series.MOD_SINTEGRA` no padrão 01, `SITUACAO_NFE` N nas notas autorizadas), acertados no banco demo. Depois:
+validação sem bloqueios (5 grupos de avisos), geração 202 → C em menos de 1 s, 633 linhas (230 C100, 257 C190, E110
+com débitos 8.064,38, créditos 3.626,07 e 4.438,31 a recolher, E116 1015 com vencimento 10/12/2026), 0 erros, 9900
+com 32 linhas conferindo as contagens de todos os registros, 9999 = 633, x990 de todos os blocos certos, CRLF e
+ISO-8859-1, SHA-256 do download igual ao guardado. Transmitida → nova original 409 → substituto 202 (COD_FIN 1, vínculo
+com a original); sino e auditoria gravados. `demo/gerar_dados.js` ainda não gera esses dados fiscais (pendência).
+
+### Divergências novas frente ao desktop
+
+| Registro | Web | Desktop | Motivo |
+|---|---|---|---|
+| E110 | débitos/créditos dos C190/C590/D190/D590 do próprio arquivo, regras do Guia | `spdfc190` com regras próprias | o E110 fecha com o arquivo |
+| E116 | COD_OR do parâmetro, DEB_ESP em 090, vencimento do parâmetro | 000 fixo, vencimento da tela | Guia |
+| E250 | 002 (UF própria) / 999 | 999 | [suposição] |
+| E300/E310 | FCP do destino no campo do destino | FCP próprio no lugar do FCP do destino | defeito |
+| E316 | 000 DIFAL / 006 FCP | 000 | [suposição] |
+| E510 | valor contábil em todos os CST | só nos tributados | defeito 11 |
+| H020 | só MOT 02–05, CST da última operação | sempre, CST 000 | defeitos 17 e 18 |
+| H005 de fevereiro | DT_INV 31/12 | último dia de fevereiro | Guia |
+| 1010 IND_FORM | S só com 1700 | S com inutilização no PR | defeito 22 |
+| 1700 | só documentos em formulário informados | séries de NF-e | defeito 21 |
+| 1900–1926 | só com C197 de 4º caractere 3–8; transferências nos campos certos | sempre que há C197; trocadas | defeitos 12 e 13 |
+| C100 sem CFOP | bloqueia | fica de fora sem aviso | arquivo incompleto |
+
+### Dúvidas do Guia
+
+- E250 COD_OR 002 (ICMS-ST pelas entradas) na UF própria e 999 nas demais, e E316 006 para o FCP: o Guia não fixa o
+  código por situação; o contador confirma.
+- E200 da UF de substituto sem movimento: o Guia manda apresentar quando há inscrição de substituto; o SAX não guarda o
+  0015, por isso a opção `ufsSubstituto` na geração.
+- H020 BC_ICMS: o Guia diz "valor unitário da base", sem dizer se é o custo; usado o custo unitário.
+- 1926 COD_OR: usado 000 por padrão (opção `codigoObrigacao`).
+- C101 só nas saídas: os créditos do E310 (entradas com DIFAL a favor da UF) ficam 0.
+
+## Pendências (etapas 3 e 4)
+
+- Etapa 3: tela "Gerar SPED Fiscal" no padrão (rotas prontas), cadastro web de `sped_fiscal_creditos` e
+  `sped_ajuste_beneficio` (decisão 11), C176 com a recuperação calculada na API (hoje lê `sped_efd.recuperacao_mvto`
+  gravada pelo desktop; sem a base, o C176 não sai), dados fiscais do demo no `gerar_dados.js`.
+- Teste dourado com os TXT reais da engepad (jul–set/2026) e validação do arquivo no PVA.
+- Etapa 4: ajustes por UF (PR 1.603/PR020211 — sem ele o ressarcimento de ST do PR não entra no E110 —, SC TTD 478,
+  RS), 1601, 1400, 1100, 1250, C191 (FCP), C180–C186, D101, C101 de entrada, 0600/CIAP (bloco G), bloco K,
+  COD_CONS/TP_LIGACAO da conta de energia, notas de crédito/débito de 2027 (COD_SIT 09/10).

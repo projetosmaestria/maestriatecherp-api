@@ -306,6 +306,7 @@ module.exports = function (app) {
     app.use('/contabil_inventario', require('./routes/contabil/inventario'));
     app.use('/contabil_correcao_inventario', require('./routes/contabil/correcao_inventario'));
     app.use('/contabil_espelho_fiscal', require('./routes/contabil/espelho_fiscal'));
+    app.use('/contabil_sped_fiscal', require('./routes/contabil/sped_fiscal'));
     app.use('/contabil_posicao_inventario', require('./routes/contabil/posicao_inventario'));
     app.use('/contabil_movimento_inventario', require('./routes/contabil/movimento_inventario'));
     app.use('/dimob', require('./routes/imobiliaria/dimob'));

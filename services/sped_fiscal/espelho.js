@@ -178,7 +178,20 @@ async function lerBeneficios() {
 	return mapa;
 }
 
+/**
+ * Ressarcimento de ST do mês (C176). A base sped_efd é criada pelo desktop ao calcular a recuperação: sem ela (base
+ * nova ou que nunca calculou), não há C176 e o motor segue sem ele.
+ */
 async function lerRecuperacao(filial, ano, mes) {
+	try {
+		return await consultarRecuperacao(filial, ano, mes);
+	} catch (e) {
+		if (!/doesn't exist|Unknown database|ER_NO_SUCH_TABLE|ER_BAD_DB_ERROR/i.test(String(e.message))) throw e;
+		return [];
+	}
+}
+
+async function consultarRecuperacao(filial, ano, mes) {
 	return consultar(`SELECT R.CHAVE_MVTO_SAI, R.ITEM_SAI, R.CHAVE_MVTO_ENT, R.ITEM_ENT, R.PRODUTO, R.QTDE_UTILIZADA, R.QTDE_ULT_E,
 			R.VL_UNIT_LIMITE_BC_ICMS_ULT_E, R.VL_UNIT_ICMS_ULT_E, R.ALIQ_ST_ULT_E, R.VL_UNIT_RES, R.VL_UNIT_BC_ST, R.DATA_EMISSAO_ULT_E,
 			E.NUMERO_NF NUM_ULT_E, E.CHAVE_NFE CHAVE_ULT_E, E.CLI_FOR CLI_FOR_ULT_E, E.CODIGO_CLI_FOR COD_CLI_FOR_ULT_E,
@@ -233,7 +246,7 @@ async function ler(ctx) {
 		ctes: await lerCtes(filial, dtIni, dtFin),
 		creditos: await lerCreditos(filial),
 		beneficios: await lerBeneficios(),
-		recuperacao: await lerRecuperacao(filial, ano, mes),
+		recuperacao: ctx.opcoes && ctx.opcoes.gerarC176 === false ? [] : await lerRecuperacao(filial, ano, mes),
 	};
 }
 

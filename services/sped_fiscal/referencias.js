@@ -9,6 +9,7 @@
  *   ref.natureza(7)                            COD_NAT (transação da nota) do C170
  *   ref.informacaoComplementar('1', 'texto')   0450 (C110, D100...)
  *   ref.observacao('2', 'texto')               0460 (C195, D195...)
+ *   ref.conta(38)                              0500 (COD_CTA do H010: código reduzido do plano contábil; parte 2c)
  * e o bloco 0 é montado depois dos demais, só com o que foi citado.
  *
  * Desde a parte 2b os blocos C e D (blocoC.js, blocoD.js) chamam o coletor; a leitura direta do espelho da parte 2a
@@ -22,6 +23,7 @@ class Referencias {
 		this.naturezas = new Set();
 		this.infComplementares = new Map(); // COD_INF -> texto
 		this.observacoes = new Map(); // COD_OBS -> texto
+		this.contas = new Set(); // código reduzido do plano contábil (0500)
 		this.avisos = [];
 	}
 
@@ -59,6 +61,12 @@ class Referencias {
 
 	observacao(codigo, texto) {
 		if (codigo) this.observacoes.set(String(codigo), texto);
+	}
+
+	conta(codigo) {
+		const c = Number(codigo);
+		if (Number.isInteger(c) && c > 0) this.contas.add(c);
+		return Number.isInteger(c) && c > 0 ? c : null;
 	}
 }
 
