@@ -248,6 +248,11 @@ const TELAS = {
 		const f = require('../crm/estrategia_filtros').estrategia;
 		return { nome: 'Estratégias do CRM', campos: f.campos(), permitido: f.permitido };
 	},
+	// CRM e BI > Oportunidades
+	crm_oportunidades: () => {
+		const f = require('../crm/oportunidade_filtros');
+		return { nome: 'Oportunidades do CRM', campos: f.campos(), permitido: f.permitido };
+	},
 	// CRM e BI > Configurações > Status de oportunidades
 	crm_status_oportunidades: () => {
 		const f = require('../crm/estrategia_filtros').status_oportunidade;

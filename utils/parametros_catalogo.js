@@ -883,6 +883,21 @@ const CRM_EMPRESA = {
 	},
 };
 
+/*
+ * CRM, parâmetros do sistema (principal.parametros; no SAX desktop, Parâmetros do sistema > CRM): o que vale para as
+ * oportunidades que já geraram orçamento, pedido, contrato ou O.S. (controllers/crm/oportunidade_regras.js).
+ */
+const CRM_SISTEMA = {
+	ALTERAR_OPORTUNIDADE_PEDIDO: {
+		tipo: 'sn', rotulo: 'Permitir alterar a oportunidade depois do pedido',
+		ajuda: 'Com "Não", a oportunidade que já gerou um orçamento, pedido, contrato ou O.S. não pode mais ser alterada (dados, produtos, serviços e concorrentes), no SAX Web e no SAX desktop. A fase e as notas continuam podendo ser mudadas, para acompanhar a negociação até o fim. Com "Sim", a oportunidade continua podendo ser alterada.',
+	},
+	MULTIPLOS_PEDIDOS_OPORTUNIDADE: {
+		tipo: 'sn', rotulo: 'Permitir mais de um pedido por oportunidade',
+		ajuda: 'Com "Não", cada oportunidade pode gerar um só orçamento, pedido, contrato ou O.S.: a segunda tentativa é recusada com o aviso de que a oportunidade já gerou um pedido. Com "Sim", a mesma oportunidade pode gerar vários. (Por enquanto só no SAX desktop: gerar o pedido a partir da oportunidade chega ao SAX Web numa próxima entrega.)',
+	},
+};
+
 const ASSUNTOS = {
 	colaboradores: { rotulo: 'Colaboradores e acesso', icone: 'fa-user-shield', sistema: COLABORADORES_SISTEMA },
 	clientes:{ rotulo: 'Clientes', icone: 'fa-users', sistema: CLIENTES_SISTEMA, empresa: CLIENTES_EMPRESA },
@@ -895,7 +910,7 @@ const ASSUNTOS = {
 			reativacao_dias_inativo: { tipo: 'numero', min: 2, max: 3650, padrao: 180, tabela: 'empresa_parametros', rotulo: 'Dias para cliente inativo', ajuda: 'Na Reativação de clientes (CRM e BI), o cliente sem comprar há mais que este número de dias é "inativo": entra no indicador de inativos, no valor que deixou de comprar e nos gráficos de inativos por vendedor, UF, rede/grupo e segmento. "Reativados" são os que voltaram a comprar depois de ficar mais que estes dias parados. Precisa ser maior que os dias para cliente em risco. (Só no SAX Web.)' },
 		},
 	},
-	crm: { rotulo: 'CRM: estratégias, leads e oportunidades', icone: 'fa-bullseye', empresa: CRM_EMPRESA },
+	crm: { rotulo: 'CRM: estratégias, leads e oportunidades', icone: 'fa-bullseye', sistema: CRM_SISTEMA, empresa: CRM_EMPRESA },
 	fornecedores: { rotulo: 'Fornecedores', icone: 'fa-truck-loading', sistema: FORNECEDORES_SISTEMA },
 	produtos: { rotulo: 'Produtos', icone: 'fa-box', sistema: PRODUTOS_SISTEMA, empresa: PRODUTOS_EMPRESA },
 	precos: { rotulo: 'Preços e margens', icone: 'fa-percentage', sistema: PRECOS_SISTEMA, empresa: PRECOS_EMPRESA },

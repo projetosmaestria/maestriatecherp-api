@@ -57,6 +57,7 @@ const Status = database.define('cad_status', {
     mostrar_fase: textoBooleano('MOSTRAR_FASE'),
     mostrar_lead: textoBooleano('mostrar_lead'),
     encerra_estrategia: textoBooleano('ENCERRA_ESTRATEGIA'),
+    mostrar_historico_obs: textoBooleano('MOSTRAR_HISTORICO_OBS'),
 })
 
 module.exports = Status;

@@ -35,13 +35,13 @@ const ESTRATEGIAS = [
   ['Obras e construtoras', 2, ['Primeiro contato', 'Visita técnica', 'Proposta enviada', 'Negociação', 'Venda concluída'], 'S'],
   ['Prospecção por telefone (antiga)', 1, ['Telemarketing (antigo)', 'Proposta enviada'], 'N'],
 ];
-// [descrição, cliente, fase, status, dias atrás]
+// [descrição, cliente, fase, status, dias atrás, probabilidade]
 const OPORTUNIDADES = [
-  ['Revestimento da área gourmet', 1, 'Proposta enviada', 'Em andamento', 12],
-  ['Louças e metais do condomínio', 2, 'Negociação', 'Aguardando o cliente', 20],
-  ['Piso vinílico das salas comerciais', 3, 'Negociação', 'Em andamento', 6],
-  ['Reforma do banheiro social', 4, 'Venda concluída', 'Ganha', 40],
-  ['Telhado do galpão', 5, 'Qualificação', 'Perdida', 55],
+  ['Revestimento da área gourmet', 1, 'Proposta enviada', 'Em andamento', 12, 'QUENTE'],
+  ['Louças e metais do condomínio', 2, 'Negociação', 'Aguardando o cliente', 20, 'MEDIA'],
+  ['Piso vinílico das salas comerciais', 3, 'Negociação', 'Em andamento', 6, 'QUENTE'],
+  ['Reforma do banheiro social', 4, 'Venda concluída', 'Ganha', 40, 'QUENTE'],
+  ['Telhado do galpão', 5, 'Qualificação', 'Perdida', 55, 'FRIA'],
 ];
 
 const T = (b, t) => u.T(b, t);
@@ -99,16 +99,18 @@ async function gerar(ctx) {
     fases: ['Primeiro contato', 'Proposta enviada', 'Negociação', 'Venda concluída'].map((f) => fases[f]),
   });
 
-  for (const [descricao, cliente, fase, st, dias] of OPORTUNIDADES) {
+  // Oportunidades antigas, como as do desktop (sem histórico na web); a encerrada tem o término efetivo
+  const [evento] = await u.sql(`SELECT id FROM ${T('principal', 'crm_eventos')} WHERE ativo = 1 ORDER BY id LIMIT 1`);
+  for (const [descricao, cliente, fase, st, dias, probabilidade] of OPORTUNIDADES) {
+    const encerrada = fase === 'Venda concluída';
     await u.sql(`INSERT INTO ${T('principal', 'crm_oportunidade')}
-      SET LIG_ID_PESSOA = ?, LIG_ID_COLABORADOR = 1, COLABORADOR_RESPONSAVEL_ID = 2, LIG_ID_FASE = ?, LIG_ID_ESTRATEGIA = ?, DESCRICAO = ?,
-          PROBABILIDADE = '50', DATA_INICIO = CURDATE() - INTERVAL ? DAY, DATA_TERMINO = CURDATE() + INTERVAL 30 DAY,
-          DATA_CADASTRO = CURDATE() - INTERVAL ? DAY, STATUS_OPORTUNIDADE_ID = ?`,
-      [cliente, fases[fase], estrategias['Venda consultiva'], descricao, dias, dias, status[st]]);
+      SET LIG_ID_PESSOA = ?, LIG_ID_COLABORADOR = 1, COLABORADOR_RESPONSAVEL_ID = 2, LIG_ID_FASE = ?, LIG_ID_ESTRATEGIA = ?, LIG_ID_EVENTO = ?, DESCRICAO = ?,
+          PROBABILIDADE = ?, DATA_INICIO = CURDATE() - INTERVAL ? DAY, DATA_TERMINO = CURDATE() + INTERVAL ? DAY,
+          DATA_CADASTRO = CURDATE() - INTERVAL ? DAY, STATUS_OPORTUNIDADE_ID = ?, DATA_TERMINO_EFETIVO = ${encerrada ? 'NOW() - INTERVAL 5 DAY' : "'0000-00-00 00:00:00'"}`,
+      [cliente, fases[fase], estrategias['Venda consultiva'], evento ? evento.id : null, descricao, probabilidade, dias, encerrada ? -5 : 30 - dias, dias, status[st]]);
   }
 
   // Parâmetros do CRM da empresa 1 (pela tela Empresas > Parâmetros da empresa)
-  const [evento] = await u.sql(`SELECT id FROM ${T('principal', 'crm_eventos')} WHERE ativo = 1 ORDER BY id LIMIT 1`);
   await u.api('PUT', '/parametros_sistema/empresa/1', {
     crm_status_encerramento: status['Ganha'],
     crm_estrategia_padrao: estrategias['Venda consultiva'],

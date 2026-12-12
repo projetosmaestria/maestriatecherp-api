@@ -1,0 +1,9 @@
+{
+  "titulo": "Oportunidades do CRM no SAX Web",
+  "descricao": "Agora as oportunidades de venda do CRM estão no SAX Web: filtre por situação, estratégia, fase, status, probabilidade, colaborador, responsável e período, escolha as colunas, use o filtro avançado e exporte em XLSX, CSV ou PDF.\nAo clicar numa oportunidade, a prévia mostra o cliente com telefone e WhatsApp, os totais, as fases da estratégia (clique para mudar de fase), os concorrentes, os pedidos e as últimas notas. No cadastro você informa os produtos (com tabela de preço, unidade e desconto em % ou R$), os serviços, os concorrentes com os valores que eles ofereceram e registra notas de cada contato com o cliente.\nOnde fica: CRM e BI > Oportunidades.\nPermissão: Aba CRM > Cadastro > 190 - CRM Lista de Oportunidades.",
+  "modulo": 6,
+  "data_inicio": "2026-12-12",
+  "data_fim": "2027-01-11",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-oportunidades-do-crm/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

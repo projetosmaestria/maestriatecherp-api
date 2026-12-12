@@ -284,6 +284,11 @@ const TELAS = {
 		const f = require('../crm/estrategia_filtros').estrategia;
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// CRM e BI > Oportunidades
+	crm_oportunidades: () => {
+		const f = require('../crm/oportunidade_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// CRM e BI > Configurações > Status de oportunidades
 	crm_status_oportunidades: () => {
 		const f = require('../crm/estrategia_filtros').status_oportunidade;

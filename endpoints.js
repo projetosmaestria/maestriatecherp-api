@@ -364,9 +364,9 @@ module.exports = function (app) {
     // CRM e BI > Cadastros > Estratégias (194) e Configurações > Status de oportunidades (1049)
     app.use('/crm_estrategia', require('./routes/crm/estrategia'));
     app.use('/crm_status_oportunidade', require('./routes/crm/status_oportunidade'));
-    // CRM e BI: concorrentes (193) e os concorrentes da oportunidade (aba da oportunidade)
+    // CRM e BI: concorrentes (193) e oportunidades (190, com os concorrentes da oportunidade)
     app.use('/crm_concorrente', require('./routes/crm/concorrente'));
-    app.use('/crm_oportunidade', require('./routes/crm/oportunidade_concorrente'));
+    app.use('/crm_oportunidade', require('./routes/crm/oportunidade'));
     app.use('/nfe', require('./routes/vendas/nfe'));
     app.use('/microrregiao', require('./routes/vendas/vend_microrregiao'));
     app.use('/parametros', require('./routes/parametro/parametros'));
