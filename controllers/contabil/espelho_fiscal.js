@@ -2,6 +2,7 @@ const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const espelho = require('../../services/contabil/espelho_fiscal');
 const auditoriaEspelho = require('../../services/contabil/espelho_fiscal_auditoria');
+const correcao = require('../../services/contabil/espelho_fiscal_correcao');
 const filtrosEspelho = require('./espelho_fiscal_filtros');
 const faturamentoDocumentos = require('../financeiro/faturamento_documentos');
 
@@ -14,6 +15,7 @@ const faturamentoDocumentos = require('../financeiro/faturamento_documentos');
  *   381.01 Sincronizar notas (e incluir as pendentes)   381.02 Gerar a recuperação de ST na sincronização
  *   382.01 Abrir a tela (o front barra)                 382.02 Excluir o período
  *   382.03 Excluir nota                                 382.05 Atualizar do faturamento
+ *   033.35 Corrigir a nota (Alterar Tributos do Faturamento ESPELHO, como no desktop)
  * As consultas (GET) não são barradas aqui, como nas demais telas do contábil; o front barra a tela sem a 382.01.
  */
 
@@ -25,6 +27,11 @@ const PERMISSAO = {
 	excluirPeriodo: permissao('382.02', '382 - Auditar Notas', 'Excluir período', 'excluir o período do espelho fiscal'),
 	excluirNota: permissao('382.03', '382 - Auditar Notas', 'Excluir nota', 'excluir notas do espelho fiscal'),
 	atualizar: permissao('382.05', '382 - Auditar Notas', 'Atualizar do faturamento', 'atualizar o espelho fiscal pelo faturamento'),
+	corrigir: {
+		codigo: '033.35',
+		caminho: 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Faturamento &gt; 033 - Gerenciador de faturamentos &gt; Marcar Alterar Tributos do Faturamento ESPELHO (033.35)',
+		acao: 'corrigir notas do espelho fiscal',
+	},
 };
 const STATUS_DO_ERRO = { invalido: 422, vazio: 422, nao_encontrado: 404, sped_gerado: 409 };
 
@@ -200,10 +207,26 @@ module.exports.excluirPeriodo = async function (req, res) {
 module.exports.read = async function (req, res) {
 	try {
 		const nota = await espelho.lerNota(req, req.params.codigo);
-		const tributos = await faturamentoDocumentos._interno.lerTributos(nota.codigo, true);
-		res.json({ ...nota, tributos });
+		const [tributos, { cab }] = await Promise.all([faturamentoDocumentos._interno.lerTributos(nota.codigo, true), correcao.lerCabecalho(req, nota.codigo)]);
+		res.json({ ...nota, tributos, editavel: correcao.editavel(cab) });
 	} catch (erro) {
 		responderErro(res, erro, 'carregar a nota do espelho');
+	}
+};
+
+/** PUT /contabil_espelho_fiscal/:codigo — { nota: { chave, transacao, data_saida_entrada }, itens: [{ item, ... }], confirmar_sped }. */
+module.exports.corrigir = async function (req, res) {
+	try {
+		if (await barrarSemPermissao(req, res, PERMISSAO.corrigir)) return;
+		const r = await correcao.corrigir(req, req.params.codigo, req.body || {});
+		if (!r.alterados) return res.json({ message: 'Nada foi alterado.', alterados: 0 });
+		await auditoria.registrar(req, {
+			tabela: LOG.tabela, entidade: LOG.entidade, registroId: r.nota.codigo, acao: 'A', descricao: `${espelho.descrever(r.nota)} corrigida`,
+			antes: r.antes, depois: r.depois, rotulos: r.rotulos,
+		});
+		res.json({ message: `Nota ${r.nota.numero} corrigida no espelho.`, alterados: r.alterados, antes: r.antes, depois: r.depois, rotulos: r.rotulos });
+	} catch (erro) {
+		responderErro(res, erro, 'corrigir a nota do espelho');
 	}
 };
 

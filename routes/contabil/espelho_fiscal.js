@@ -112,4 +112,12 @@ router.get('/:codigo', verificarjwt, (req, res) => {
     espelho.read(req, res);
 });
 
+/* PUT corrigir a nota */
+router.put('/:codigo', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Contábil'] */
+    /* #swagger.description = `Corrige uma nota do espelho fiscal (permissão 033.35). Nas entradas: chave de acesso, transação e data de entrada. Nos itens: CFOP, CST do ICMS (a origem não muda), CST do IPI/PIS/COFINS, alíquotas, bases e valores do ICMS, ICMS-ST, IPI, PIS e COFINS e os créditos. NF-e própria autorizada: só PIS/COFINS e créditos. Nota cancelada: 422. Os totais dos impostos alterados são refeitos pela soma dos itens; o total da nota acompanha a diferença do IPI e do ICMS-ST. Mês com SPED Fiscal gerado: 409 até confirmar_sped. Registra o log campo a campo.` */
+    /* #swagger.parameters['body'] = { in: 'body', schema: { nota: { chave: '41260850271989000146550010000123451000007628', transacao: 12, data_saida_entrada: '2026-08-28' }, itens: [{ item: 1, cfop: '1.102', cst: '000', aliq_icms: 12, base_icms: 100, valor_icms: 12, creditar_icms: 'S' }], confirmar_sped: false } } */
+    espelho.corrigir(req, res);
+});
+
 module.exports = router;

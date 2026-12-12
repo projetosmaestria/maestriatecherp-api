@@ -666,5 +666,5 @@ const descrever = (nota) => `Nota ${nota.numero || nota.codigo}${nota.filial ? `
 
 module.exports = {
 	ErroEspelho, lerPeriodo, lerFiltrosAcao, pendentes, sincronizar, diferencas, atualizar, excluir, excluirPeriodo, situacao,
-	listar, condicaoListagem, formatar, lerNota, descrever, compararNota, spedGerado, MAX_NOTAS, TABELAS_NOTA, TABELAS_CTE,
+	listar, condicaoListagem, formatar, lerNota, descrever, compararNota, spedGerado, exigirConfirmacaoSped, MAX_NOTAS, TABELAS_NOTA, TABELAS_CTE,
 };
