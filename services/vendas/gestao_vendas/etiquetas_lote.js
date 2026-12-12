@@ -55,11 +55,8 @@ async function dados(id, endereco, tr = null) {
 	}));
 }
 
-/**
- * Gera o PDF. body: { gabarito, endereco (P|C|E), copias (1..100), posicao_inicial, marcar_envio }. Devolve
- * { pdf (Buffer), etiquetas, paginas, avisos, marcados }.
- */
-async function gerar(id, body = {}, ctx) {
+/** Confere as opções das etiquetas: body { gabarito, endereco (P|C|E), copias (1..100), posicao_inicial, marcar_envio }. */
+function opcoes(body = {}) {
 	const midia = gabaritos.midia(String(body.gabarito || ''));
 	if (!midia) throw new ErroBaixa(422, 'Escolha a folha ou o rolo das etiquetas.');
 	const endereco = t.ENDERECOS[String(body.endereco || 'P').toUpperCase()] ? String(body.endereco || 'P').toUpperCase() : 'P';
@@ -68,27 +65,61 @@ async function gerar(id, body = {}, ctx) {
 	const porPagina = midia.colunas * midia.linhas;
 	const posicao = Number(body.posicao_inicial || 1);
 	if (!Number.isInteger(posicao) || posicao < 1 || posicao > porPagina) throw new ErroBaixa(422, `Posição inicial de 1 a ${porPagina}.`);
-	const marcar = body.marcar_envio === true || body.marcar_envio === 'S';
+	return { midia, endereco, copias, posicao, marcar: body.marcar_envio === true || body.marcar_envio === 'S' };
+}
+
+/** Monta o PDF das etiquetas (regs × cópias) e os avisos de endereço vazio. */
+async function montarPdf(regs, op, titulo) {
+	const etiquetas = regs.flatMap((r) => Array.from({ length: op.copias }, () => r));
+	if (etiquetas.length > t.LIMITES.etiquetas) throw new ErroBaixa(422, `São ${etiquetas.length} etiquetas; o limite por vez é ${t.LIMITES.etiquetas}. Diminua as cópias.`);
+	const pdf = await gerarPdf({ midia: op.midia, layout: layoutEndereco(op.midia), etiquetas, posicaoInicial: op.posicao, titulo });
+	const semEndereco = [...new Set(regs.filter((r) => r.semEndereco).map((r) => r.cliente))];
+	const avisos = semEndereco.length ? [`${semEndereco.length} cliente(s) sem o endereço ${t.ENDERECOS[op.endereco].toLowerCase()} preenchido: ${semEndereco.slice(0, 10).join(', ')}.`] : [];
+	return { pdf, etiquetas: etiquetas.length, avisos: [...avisos, ...pdf.avisos] };
+}
+
+/**
+ * Etiqueta de um cliente (Catálogos enviados do cliente, como o desktop: aos cuidados do 1º contato), no endereço
+ * escolhido. Devolve { pdf, etiquetas, avisos }.
+ */
+async function pdfCliente(cliente, op, tr = null) {
+	const s = SUFIXO[op.endereco] ?? '';
+	const [x] = await b.consultar(`SELECT c.CODIGO cliente, TRIM(c.NOME) nome, (SELECT TRIM(cc.NOME) FROM ${b.PUB()}.cli_cont cc WHERE cc.CLIENTE = c.CODIGO ORDER BY cc.SEQUENCIA LIMIT 1) contato,
+		c.ENDERECO${s} endereco, c.NUMERO${s} numero, c.COMPLEMENTO${s} complemento, c.BAIRRO${s} bairro, c.CEP${s} cep, c.CIDADE${s} cidade, c.ESTADO${s} uf
+		FROM ${b.PUB()}.cad_clie c WHERE c.CODIGO = :cliente`, { cliente }, tr);
+	if (!x) throw new ErroBaixa(404, 'Cliente não encontrado.');
+	const reg = {
+		cliente: Number(x.cliente), 'cliente.nome': String(x.nome || '').trim(), 'contato.nome': String(x.contato || '').trim(),
+		'cliente.endereco': juntar(juntar(x.endereco, x.numero).join(', '), x.complemento).join(' - '),
+		'cliente.bairro': String(x.bairro || '').trim(), 'cliente.cep': String(x.cep || '').trim(), 'cliente.cidade_uf': juntar(x.cidade, x.uf).join(' - '),
+		semEndereco: !String(x.endereco || '').trim(),
+	};
+	return montarPdf([reg], op, `Etiqueta do cliente ${reg.cliente}`);
+}
+
+/**
+ * Gera o PDF. body: { gabarito, endereco (P|C|E), copias (1..100), posicao_inicial, marcar_envio }. Devolve
+ * { pdf (Buffer), etiquetas, paginas, avisos, marcados }.
+ */
+async function gerar(id, body = {}, ctx) {
+	const op = opcoes(body);
+	const { endereco, marcar } = op;
 	return b.emTransacao(ctx.tr || null, async (tr) => {
 		const lote = await lotes.ler(id, ctx, tr, { travar: marcar });
 		const regs = await dados(lote.id, endereco, tr);
 		if (!regs.length) throw new ErroBaixa(422, 'Não há clientes no lote para imprimir.');
-		const etiquetas = regs.flatMap((r) => Array.from({ length: copias }, () => r));
-		if (etiquetas.length > t.LIMITES.etiquetas) throw new ErroBaixa(422, `São ${etiquetas.length} etiquetas; o limite por vez é ${t.LIMITES.etiquetas}. Diminua as cópias.`);
-		const pdf = await gerarPdf({ midia, layout: layoutEndereco(midia), etiquetas, posicaoInicial: posicao, titulo: `Etiquetas do lote ${lote.id}` });
-		const semEndereco = [...new Set(regs.filter((r) => r.semEndereco).map((r) => r.cliente))];
-		const avisos = semEndereco.length ? [`${semEndereco.length} cliente(s) sem o endereço ${t.ENDERECOS[endereco].toLowerCase()} preenchido: ${semEndereco.slice(0, 10).join(', ')}.`] : [];
+		const { pdf, etiquetas, avisos } = await montarPdf(regs, op, `Etiquetas do lote ${lote.id}`);
 		if (marcar) {
 			const data = hoje();
 			await b.executar(`UPDATE ${b.PRI()}.catalogos_lista_clientes SET ENVIOU = 'S', DATA_ENVIO = :data WHERE LIG_ID_LOTE = :id`, { data, id: lote.id }, tr);
 			await b.executar(`UPDATE ${b.PUB()}.cad_clie SET DATA_ULT_ENVIO_CATALOGO = :data WHERE CODIGO IN (:clientes)`, { data, clientes: [...new Set(regs.map((r) => r.cliente))] }, tr);
 			await b.executar(`UPDATE ${b.PRI()}.catalogos_lote SET DATA_ENVIO = :data, ID_USUARIO_ENVIO = :usuario WHERE ID_LOTE = :id`, { data, usuario: ctx.usuario, id: lote.id }, tr);
 		}
-		return { lote, pdf: pdf.buffer, etiquetas: etiquetas.length, paginas: pdf.paginas, avisos: [...avisos, ...pdf.avisos], marcados: marcar ? regs.length : 0 };
+		return { lote, pdf: pdf.buffer, etiquetas, paginas: pdf.paginas, avisos, marcados: marcar ? regs.length : 0 };
 	});
 }
 
 /** Gabaritos oferecidos (folhas e rolos das etiquetas do SAX Web). */
 const opcoesGabaritos = () => gabaritos.GABARITOS.map((g) => ({ chave: g.chave, nome: g.nome, grupo: g.grupo, por_pagina: g.colunas * g.linhas }));
 
-module.exports = { gerar, dados, layoutEndereco, opcoesGabaritos };
+module.exports = { gerar, dados, layoutEndereco, opcoesGabaritos, opcoes, pdfCliente };
