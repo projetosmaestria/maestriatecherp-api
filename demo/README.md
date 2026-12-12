@@ -154,6 +154,14 @@ descrição "Teste dourado: …" (ICMS e IBS/CBS só para emitente de SP; IPI, F
 nota de origem 99001 para a devolução. Nas listagens do demo esses registros só aparecem com o filtro de inativos. O teste
 (`npm run test:dourado`) recria esses dados a cada execução. Sozinho: `node demo/dados/fiscal_dourado.js [--limpar]`.
 
+**Apuração do ICMS e do NCM** (`demo/dados/apuracao_fiscal.js`, por SQL): 16 notas da empresa 1 no mês anterior à data
+base (a competência com que a Apuração do ICMS abre), marcadas com `OBSERVACOES = 'Demo apuração fiscal'`, com o ICMS por item
+em `mvto_tributos`: compras 1.102 (19 %) e 2.102 (12 %), uso e consumo 1.556 sem crédito, devolução 1.202, CT-e de frete
+1.353 (transação 12, valores do cabeçalho), vendas 5.102 com item isento (CST 040), 6.102, 5.405 com ST, bonificação 5.910
+e uma venda sem impostos por item (ICMS só no total da nota), que mostra o aviso de rateio. Cria as regras de CFOP que
+faltavam (E 353, E 556, S 405, S 910 e S 933, com `APLICACAO` igual à marca). O saldo do mês fica devedor (a recolher).
+Sozinho: `node demo/dados/apuracao_fiscal.js [--limpar]`.
+
 **Avaliação de fornecedores (IQF)** (`demo/dados/avaliacao_fornecedores.js`, por SQL; `docs/avaliacao_fornecedores.md`): liga a
 avaliação (`parametros_web`, início há ~14 meses), liga grupos às categorias (Insumo crítico: cimento, tubos, fios e disjuntores;
 Material de consumo: tintas, parafusos e EPI; Serviço: instalação e montagem) e grava 63 pedidos de compra dos últimos 12 meses com a
