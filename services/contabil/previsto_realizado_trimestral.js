@@ -249,4 +249,4 @@ async function opcoes(req) {
 	};
 }
 
-module.exports = { CONTAS, mesesDoPeriodo, lerFiltros, montar, consultar: consultarTrimestre, opcoes, ErroLote };
+module.exports = { CONTAS, mesesDoPeriodo, lerFiltros, montar, realizadoAte, consultar: consultarTrimestre, opcoes, ErroLote };

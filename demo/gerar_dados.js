@@ -181,6 +181,7 @@ const ETAPAS = [
   ['Contábil: balancete (empresa 3 com abertura em 12 do ano passado, lotes de todos os meses do ano e competências encerradas com os saldos gravados até dois meses antes do atual)', require('./dados/balancete_contabil')],
   ['Contábil: resumo do balancete (shopping fictício: empresas 4 e 11 com abertura, lotes do ano e competências encerradas até dois meses antes do atual; os seis blocos do ALAC pela API, com uma alteração e uma troca de ordem no histórico)', require('./dados/resumo_balancete')],
   ['Contábil: previsão e realização (condomínio fictício na empresa 12: resultado com o mesmo código reduzido nos planos contábil e financeiro, orçamentos do ano e do seguinte pela API, lotes do ano com encerramento nos meses encerrados, uma despesa sem previsão e o fundo de reserva fora do resultado)', require('./dados/previsto_realizado')],
+  ['Contábil: planejamento e realização em publicidade (fundo de promoção fictício na empresa 12: grupo 5 no plano contábil, lotes do ano com patrocínio, recuperação de despesa e um estorno, contas marcadas e saldo anterior pela API)', require('./dados/publicidade')],
 ];
 
 (async () => {
