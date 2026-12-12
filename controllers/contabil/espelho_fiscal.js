@@ -227,12 +227,21 @@ module.exports.recalcular = async function (req, res) {
 		const r = await correcao.recalcular(req, corpo);
 		const recalculadas = r.notas.filter((x) => x.situacao === 'recalculada');
 		if (recalculadas.length) {
-			const valor = (lista, campo) => Object.fromEntries(lista.map((t) => [t.campo.toLowerCase(), String(t[campo].toFixed ? t[campo].toFixed(2) : t[campo]).replace('.', ',')]));
-			await auditoria.registrarLote(req, recalculadas.map((x) => ({
-				...LOG, registroId: x.codigo, acao: 'A', descricao: `${espelho.descrever(x)} recalculada`,
-				antes: valor(x.totais, 'atual'), depois: { ...valor(x.totais, 'recalculado'), origem: `Recalculada (${x.itens.length} item(ns) alterado(s))` },
-				rotulos: { ...Object.fromEntries(x.totais.map((t) => [t.campo.toLowerCase(), t.rotulo])), origem: 'Origem' },
-			})));
+			// Campo a campo: totais da nota e cada valor alterado nos itens (como a correção grava)
+			const texto = (v) => (typeof v === 'number' ? v.toFixed(2).replace('.', ',') : String(v ?? ''));
+			const linhas = (x) => [
+				...x.totais.map((t) => [t.campo.toLowerCase(), t.rotulo, t.atual, t.recalculado]),
+				...x.itens.flatMap((i) => i.mudancas.map((m) => [`item_${i.item}_${m.campo.toLowerCase()}`, `Item ${i.item} · ${m.rotulo}`, m.atual, m.recalculado])),
+			];
+			await auditoria.registrarLote(req, recalculadas.map((x) => {
+				const l = linhas(x);
+				return {
+					...LOG, registroId: x.codigo, acao: 'A', descricao: `${espelho.descrever(x)} recalculada pelas regras de tributação`,
+					antes: Object.fromEntries(l.map(([k, , a]) => [k, texto(a)])),
+					depois: Object.fromEntries(l.map(([k, , , d]) => [k, texto(d)])),
+					rotulos: Object.fromEntries(l.map(([k, r]) => [k, r])),
+				};
+			}));
 		}
 		const conta = (sit) => r.notas.filter((x) => x.situacao === sit).length;
 		const partes = gravar

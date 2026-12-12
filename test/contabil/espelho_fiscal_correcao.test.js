@@ -212,7 +212,9 @@ describe('recalcular', () => {
 		const [, op] = principal.query.mock.calls.find(([sql]) => /SET PIS_DEST = :PIS_DEST, COFINS_DEST = :COFINS_DEST/.test(sql));
 		expect(op.replacements).toMatchObject({ PIS_DEST: 1.65, COFINS_DEST: 7.6, codigo: 10 });
 		expect(auditoria.registrarLote).toHaveBeenCalledWith(expect.anything(), [expect.objectContaining({
-			registroId: 10, acao: 'A', antes: { valor_icms: '12,00' }, depois: expect.objectContaining({ valor_icms: '15,00' }),
+			registroId: 10, acao: 'A', antes: { valor_icms: '12,00', item_1_valor_icms: '12,00' },
+			depois: { valor_icms: '15,00', item_1_valor_icms: '15,00' },
+			rotulos: expect.objectContaining({ item_1_valor_icms: expect.stringMatching(/^Item 1 · /) }),
 		})]);
 	});
 
