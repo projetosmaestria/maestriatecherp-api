@@ -154,6 +154,14 @@ function camposMovimentos() {
 			semValor: `(NOT EXISTS (SELECT 1 ${LOTES}))`,
 		},
 		validade_lote: { rotulo: 'Validade do lote', grupo: 'Lote e série', tipo: 'data', sql: `(SELECT MIN(IF(ls.DATA_VALID > '1900-01-01', ls.DATA_VALID, NULL)) ${LOTES})` },
+		// Situação do lote (Movimentação de séries/lotes do desktop): movimentos com algum lote ativo/inativo; sem lote = "sem valor"
+		situacao_lote: {
+			rotulo: 'Situação do lote', grupo: 'Lote e série', tipo: 'lista', valorTexto: true,
+			ajuda: 'Movimentos com algum lote ou série ativo ou inativo.',
+			sql: `(SELECT MIN(IF(ls.ATIVO = 'N', 'N', 'S')) ${LOTES})`,
+			emLista: (valores) => `EXISTS (SELECT 1 ${LOTES} AND IF(ls.ATIVO = 'N', 'N', 'S') IN (${valores}))`,
+			semValor: `(NOT EXISTS (SELECT 1 ${LOTES}))`,
+		},
 
 		...camposProduto('Produto: '),
 		custo_produto: { rotulo: 'Custo médio do cadastro', grupo: 'Produto: Compras', tipo: 'numero', unidade: 'R$', sql: 'p.CUSTO_MEDIO', permissao: PERMISSAO_CUSTOS },
@@ -431,6 +439,7 @@ async function opcoesListas(visao, setoresVisiveis) {
 		Object.assign(lista, {
 			tipo_mvto: Object.entries(TIPOS).map(([valor, texto]) => ({ valor, texto })),
 			ent_sai: Object.entries(ENT_SAI).map(([valor, texto]) => ({ valor, texto })),
+			situacao_lote: [{ valor: 'S', texto: 'Ativo' }, { valor: 'N', texto: 'Inativo' }],
 			setor: setores.map(({ valor, texto }) => ({ valor, texto })),
 			empresa: empresas,
 		});
