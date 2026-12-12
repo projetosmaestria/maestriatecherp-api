@@ -309,6 +309,7 @@ module.exports = function (app) {
     app.use('/contabil_movimento_inventario', require('./routes/contabil/movimento_inventario'));
     app.use('/contabil_apuracao_icms', require('./routes/contabil/apuracao_icms'));
     app.use('/contabil_apuracao_ncm', require('./routes/contabil/apuracao_ncm'));
+    app.use('/contabil_apuracao_pis_cofins', require('./routes/contabil/apuracao_pis_cofins'));
     app.use('/dimob', require('./routes/imobiliaria/dimob'));
     app.use('/parametros_imobiliaria', require('./routes/imobiliaria/parametros_imobiliaria'));
     app.use('/dimob_arquivo', require('./routes/imobiliaria/dimob_arquivo'));
