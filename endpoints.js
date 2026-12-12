@@ -367,6 +367,7 @@ module.exports = function (app) {
     // CRM e BI: concorrentes (193) e oportunidades (190, com os concorrentes da oportunidade)
     app.use('/crm_concorrente', require('./routes/crm/concorrente'));
     app.use('/crm_oportunidade', require('./routes/crm/oportunidade'));
+    app.use('/crm_lead', require('./routes/crm/lead'));
     app.use('/nfe', require('./routes/vendas/nfe'));
     app.use('/microrregiao', require('./routes/vendas/vend_microrregiao'));
     app.use('/parametros', require('./routes/parametro/parametros'));
