@@ -56,18 +56,26 @@ async function existe() {
 	return (await consultar(`SHOW TABLES FROM ${PRI} LIKE '${TABELA}'`)).length > 0;
 }
 
+/** Colunas da tabela nesta base (em maiúsculas): coluna nova de script ainda não aplicado fica de fora. */
+async function colunasDaTabela() {
+	return new Set((await consultar(`SHOW COLUMNS FROM ${PRI}.${TABELA}`).catch(() => [])).map((c) => String(c.Field).toUpperCase()));
+}
+
 /** Função filial -> { chave: código } dos parâmetros do CRM das empresas informadas (0 = em branco). */
 async function ler(cat, filiais) {
-	const chaves = chavesCrm(cat);
+	let chaves = chavesCrm(cat);
 	const mapa = new Map();
 	const lista = (Array.isArray(filiais) ? filiais : [filiais]).map(Number).filter((f) => Number.isInteger(f) && f > 0);
 	if (chaves.length && lista.length && (await existe())) {
+		const existentes = await colunasDaTabela();
+		const lidas = chaves.filter((k) => existentes.has(String(cat[k].coluna).toUpperCase()));
+		chaves = lidas.length ? lidas : chaves;
 		const colunas = chaves.map((k) => `${cat[k].coluna} \`${k}\``).join(', ');
 		// Mais de uma linha da mesma empresa (o desktop não impede): vale a primeira, como o desktop lê
 		const linhas = await consultar(`SELECT EMPRESA_ID empresa_id, ${colunas} FROM ${PRI}.${TABELA} WHERE EMPRESA_ID IN (:filiais) ORDER BY ID`, { filiais: lista });
 		for (const l of linhas) if (!mapa.has(Number(l.empresa_id))) mapa.set(Number(l.empresa_id), l);
 	}
-	return (filial) => Object.fromEntries(chaves.map((k) => {
+	return (filial) => Object.fromEntries(chavesCrm(cat).map((k) => {
 		const l = mapa.get(Number(filial));
 		return [k, l ? Number(l[k]) || 0 : 0];
 	}));
@@ -122,7 +130,8 @@ async function problemas(cat, valores, filial, atuais = {}) {
 
 /** Grava os parâmetros do CRM da empresa (atualiza a linha da empresa ou cria uma). */
 async function gravar(cat, valores, filial) {
-	const chaves = Object.keys(valores).filter((k) => ehCrm(cat[k]));
+	const existentes = await colunasDaTabela();
+	const chaves = Object.keys(valores).filter((k) => ehCrm(cat[k]) && (!existentes.size || existentes.has(String(cat[k].coluna).toUpperCase())));
 	if (!chaves.length) return;
 	const repl = { filial, ...Object.fromEntries(chaves.map((k) => [k, Number(valores[k]) || null])) };
 	const [linha] = await consultar(`SELECT ID id FROM ${PRI}.${TABELA} WHERE EMPRESA_ID = :filial ORDER BY ID LIMIT 1`, { filial });

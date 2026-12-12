@@ -13,6 +13,8 @@ const filtros = require('./oportunidade_filtros');
 const concorrentes = require('./oportunidade_concorrente');
 const regras = require('./oportunidade_regras');
 const tarefasCrm = require('./oportunidade_tarefas');
+const leadRegras = require('./lead_regras');
+const { colunasExistentes } = require('../../utils/parametros_cliente');
 
 /*
  * CRM e BI > Oportunidades (190 - CRM Lista de Oportunidades; TFRM_ConsultaOportunidade, TFRM_CadastroOportunidadeAbas
@@ -64,6 +66,7 @@ const ROTULOS = {
 	cliente: 'Cliente', descricao: 'Descrição', colaborador: 'Colaborador', responsavel: 'Responsável', estrategia: 'Estratégia', fase: 'Fase',
 	status: 'Status', evento: 'Evento', probabilidade: 'Probabilidade', data_inicio: 'Início', data_termino: 'Previsão de término',
 	data_termino_efetivo: 'Término efetivo', observacao: 'Observação', produtos: 'Produtos', servicos: 'Serviços', concorrentes: 'Concorrentes',
+	lead_origem: 'Lead de origem',
 };
 const PROBABILIDADE_TEXTO = Object.fromEntries(filtros.PROBABILIDADES.map((p) => [p.valor, p.texto]));
 const VALOR_MAXIMO = 99999999.99; // decimal(10,2)
@@ -256,17 +259,31 @@ async function lerCabecalho(req, id, transaction) {
 	return r || null;
 }
 
-/** Registro completo (itens, concorrentes, fases e pedidos gerados). */
+/** A base já tem a coluna do lead de origem (scripts_banco/script_crm_leads.sql)? */
+async function temLeadOrigem() {
+	return (await colunasExistentes('crm_oportunidade', ['LEAD_ORIGEM_ID']).catch(() => [])).length > 0;
+}
+
+/** Lead de origem da oportunidade (crm_oportunidade.LEAD_ORIGEM_ID): { id, nome } ou null. */
+async function leadOrigemDa(id, transaction) {
+	if (!(await temLeadOrigem())) return null;
+	const [r] = await consultar(`SELECT o.LEAD_ORIGEM_ID id, TRIM(l.DESCRICAO) nome FROM ${PRI}.crm_oportunidade o
+		LEFT JOIN ${PRI}.crm_lead l ON l.ID_LEAD = o.LEAD_ORIGEM_ID WHERE o.ID_OPORTUNIDADE = :id AND COALESCE(o.LEAD_ORIGEM_ID, 0) > 0`, { id }, transaction);
+	return r ? { id: Number(r.id), nome: r.nome || '' } : null;
+}
+
+/** Registro completo (itens, concorrentes, fases, pedidos gerados e o lead de origem). */
 async function lerRegistro(req, id, transaction) {
 	const r = await lerCabecalho(req, id, transaction);
 	if (!r) return null;
-	const [produtos, servicos, lista, fases, pedidos] = await Promise.all([
+	const [produtos, servicos, lista, fases, pedidos, leadOrigem] = await Promise.all([
 		produtosDa(r.codigo, transaction), servicosDa(r.codigo, transaction), concorrentes.linhas(r.codigo, transaction),
-		fasesDa(r.estrategia, transaction), regras.pedidos(r.codigo, transaction),
+		fasesDa(r.estrategia, transaction), regras.pedidos(r.codigo, transaction), leadOrigemDa(r.codigo, transaction),
 	]);
 	return {
 		...paraTela(r), descricao_rtf: ehRtf(r.descricao_gravada), observacao_rtf: ehRtf(r.observacao_gravada),
 		produtos, servicos, concorrentes: lista.map((c) => ({ ...c, valor_proposta: Number(c.valor_proposta) || 0 })), fases, pedidos,
+		lead_origem: leadOrigem,
 	};
 }
 
@@ -291,6 +308,7 @@ const paraLog = (r) => r && ({
 	produtos: (r.produtos || []).map((p) => `${p.produto} - ${p.descricao || ''} (${qtd(p.quantidade)} ${p.unidade_sigla || ''} × R$ ${moeda(p.valor_unitario)}${Number(p.valor_desconto) > 0 ? ` − R$ ${moeda(p.valor_desconto)}` : ''})`).join('; '),
 	servicos: (r.servicos || []).map((s) => `${s.servico} - ${s.descricao || ''} (R$ ${moeda(s.valor_unitario)}${Number(s.valor_desconto) > 0 ? ` − R$ ${moeda(s.valor_desconto)}` : ''})`).join('; '),
 	concorrentes: concorrentes.textoLog(r.concorrentes || []),
+	lead_origem: r.lead_origem ? `${r.lead_origem.id} - ${r.lead_origem.nome || ''}`.trim() : '',
 });
 
 /** GET /crm_oportunidade/:id */
@@ -598,7 +616,27 @@ async function montar(req, body, atual) {
 		else colunas.OBSERVACAO = memoParaGravar(o, atual, 'observacao_gravada') || null;
 	}
 
-	return { colunas, problemas, negado, fasesEstrategia, empresaEstrategia, statusVeio: veio('status') };
+	// Lead de origem (decisão 14 dos leads): lead convertido; o cliente da oportunidade é o cliente do lead
+	let leadOrigem = null;
+	if (veio('lead_origem')) {
+		const pedido = Number(body.lead_origem && typeof body.lead_origem === 'object' ? body.lead_origem.id : body.lead_origem) || 0;
+		const antes = atual && atual.lead_origem ? Number(atual.lead_origem.id) : 0;
+		if (pedido !== antes) {
+			if (!(await temLeadOrigem())) problemas.push('Esta base ainda não guarda o lead de origem da oportunidade (falta o script de atualização do banco dos leads).');
+			else if (!pedido) colunas.LEAD_ORIGEM_ID = null;
+			else if (!(await leadRegras.leadVisivel(req, pedido))) problemas.push(`O lead ${pedido} não existe ou não está liberado para você.`);
+			else {
+				const conv = await leadRegras.conversao(pedido);
+				const cliente = Number(colunas.LIG_ID_PESSOA !== undefined ? colunas.LIG_ID_PESSOA : (atual ? atual.cliente : body.cliente)) || 0;
+				if (!conv.convertido) problemas.push(`O lead ${pedido} ainda não foi convertido em cliente: converta o lead antes de criar a oportunidade.`);
+				else if (cliente && conv.clientes.length && !conv.clientes.some((c) => c.id === cliente)) {
+					problemas.push(`O cliente da oportunidade precisa ser o cliente do lead ${pedido} (${conv.clientes.map((c) => `${c.id} - ${c.nome}`).join(', ')}).`);
+				} else { colunas.LEAD_ORIGEM_ID = pedido; leadOrigem = pedido; }
+			}
+		}
+	}
+
+	return { colunas, problemas, negado, fasesEstrategia, empresaEstrategia, statusVeio: veio('status'), leadOrigem };
 }
 
 /**
@@ -779,7 +817,8 @@ const responder422 = (res, problemas) => res.status(422).json({ message: problem
 
 /**
  * POST /crm_oportunidade — { cliente, colaborador, responsavel, estrategia, fase, evento, status, probabilidade,
- * data_inicio, data_termino, descricao, observacao, produtos: [...], servicos: [...], concorrentes: [...] }
+ * data_inicio, data_termino, descricao, observacao, produtos: [...], servicos: [...], concorrentes: [...], lead_origem }.
+ * Com lead_origem (lead convertido), as tarefas abertas do lead passam para a oportunidade.
  */
 async function create(req, res) {
 	if (await semPermissao(req, res, '02')) return;
@@ -799,6 +838,8 @@ async function create(req, res) {
 				{ replacements: colunas, type: QueryTypes.INSERT, transaction });
 			await gravarListas(novo, listas, transaction);
 			await registrarNoDesktop(req, novo, mensagensDesktop(null), transaction);
+			// As tarefas abertas do lead de origem passam para a oportunidade (as concluídas ficam no lead)
+			if (m.leadOrigem) await tarefasCrm.transferirAbertas(m.leadOrigem, novo, transaction);
 			return novo;
 		});
 		const depois = await lerRegistro(req, id);

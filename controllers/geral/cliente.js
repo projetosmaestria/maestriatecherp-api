@@ -478,6 +478,28 @@ module.exports.informacoes = async function (req, res) {
 	}
 }
 
+/**
+ * Converte o lead no cliente recém-cadastrado (cad_clie.LIG_ID_LEAD, lead SITUACAO 'True' e DATA_CONVERSAO, histórico e
+ * log), na transação do banco principal. Devolve null ou o aviso, se o lead foi convertido por outro usuário no meio.
+ */
+async function converterLead(req, leadId, cliente) {
+	const principal = require('../../databases/sq_principal')
+	const lead = require('../crm/lead')
+	let aviso = null
+	await principal.transaction(async (transaction) => {
+		const conferido = await lead.conferirConversao(req, leadId, cliente.codigo, transaction)
+		if (conferido.status) { aviso = conferido.message; return }
+		await lead.marcarConvertido(req, leadId, conferido.cliente, transaction)
+	})
+	if (!aviso) {
+		await auditoria.registrar(req, {
+			tabela: 'crm_lead', entidade: 'Lead', rotulos: { convertido: 'Convertido', cliente: 'Cliente' }, registroId: leadId, acao: 'A',
+			antes: { convertido: 'Não', cliente: '' }, depois: { convertido: 'Sim', cliente: `${cliente.codigo} - ${cliente.nome || ''}`.trim() },
+		})
+	}
+	return aviso
+}
+
 module.exports.create = async function (req, res) {
 	if (!await pode(P.novo, req)) return semPermissao(res, 'cadastrar clientes', 'Novo (001.02)')
 	try{
@@ -510,6 +532,14 @@ module.exports.create = async function (req, res) {
 		}
 		if (!Array.isArray(dados.subregioes)) dados.subregioes = []
 		if (!Array.isArray(dados.contatos)) dados.contatos = []
+		// Cliente cadastrado a partir de um lead do CRM (conversão): 191.07, lead visível e ainda não convertido
+		const leadId = Number(body.lead) || 0
+		if (leadId) {
+			const regrasLead = require('../crm/lead_regras')
+			if (!await regrasLead.pode(req, '07')) return res.status(403).json({ message: regrasLead.mensagemPermissao('07') })
+			const conferido = await require('../crm/lead').conferirConversao(req, leadId)
+			if (conferido.status) return res.status(conferido.status).json({ message: conferido.message })
+		}
 		const cliente = await ClienteService.create(dados)
 		await cadastro.gravarListas(cliente.codigo, listas)
 		await adicionais.gravar(cliente.codigo, extras)
@@ -518,6 +548,11 @@ module.exports.create = async function (req, res) {
 		const optOut = xkeychatVinculos.optOutDoCorpo(body)
 		if (optOut.veio) await xkeychatVinculos.gravarCliente(helper.verificarDecodificarPk(cliente.codigo), optOut.valor)
 		await auditoria.registrar(req, { ...LOG, registroId: cliente.codigo, acao: 'I', depois: await paraLog(cliente), descricao: cliente.apelido || cliente.nome })
+		if (leadId) {
+			// Liga o cliente ao lead e marca o lead convertido numa transação (o cadastro do cliente já foi gravado pelo serviço)
+			const aviso = await converterLead(req, leadId, { codigo: Number(helper.verificarDecodificarPk(cliente.codigo)) || 0, nome: cliente.apelido || cliente.nome })
+			if (aviso) return res.json({ ...(cliente.toJSON ? cliente.toJSON() : cliente), lead_aviso: aviso })
+		}
 		res.json(cliente)
 	}catch(erro){
 		console.log(erro)

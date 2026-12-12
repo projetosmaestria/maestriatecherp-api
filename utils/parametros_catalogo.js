@@ -854,32 +854,41 @@ const INVENTARIOS_EMPRESA = {
  * crm_parametros (services/parametro/crm_parametros.js). Cada item é o código de um cadastro do CRM, escolhido numa
  * lista (`tipo: 'crm_vinculo'`, `fonte`); "Em branco" grava NULL (o desktop gravava 0).
  */
-const SO_DESKTOP_CRM = ' (Por enquanto só no SAX desktop: os leads ainda não estão no SAX Web.)';
+// Os parâmetros do CRM valem também para os leads do SAX Web (CRM e BI > Leads; controllers/crm/lead.js)
 const CRM_EMPRESA = {
 	crm_status_encerramento: {
 		tipo: 'crm_vinculo', fonte: 'status_oportunidade', tabela: 'crm_parametros', coluna: 'STATUS_ENCERRA_TAREFA',
 		rotulo: 'Status da oportunidade ao encerrar a estratégia',
-		ajuda: 'Quando a oportunidade passa para uma fase que encerra a estratégia (fase marcada com "CRM: encerra a estratégia" no cadastro de Status), ela recebe este status de oportunidade e a data de término. Em branco, a fase muda e a oportunidade continua com o status que tinha. A lista vem de CRM e BI > Configurações > Status de oportunidades. (No SAX desktop vale na troca de fase pelos Detalhes da oportunidade; lá, em branco, a oportunidade ficava sem status.)',
+		ajuda: 'Quando a oportunidade passa para uma fase que encerra a estratégia (fase marcada com "CRM: encerra a estratégia" no cadastro de Status), ela recebe este status de oportunidade e a data de término. Em branco, a fase muda e a oportunidade continua com o status que tinha. A lista vem de CRM e BI > Configurações > Status de oportunidades. Vale só para as oportunidades: o lead usa a "Situação do lead ao encerrar a estratégia". (No SAX desktop vale na troca de fase pelos Detalhes da oportunidade; lá, em branco, a oportunidade ficava sem status.)',
 	},
 	crm_estrategia_padrao: {
 		tipo: 'crm_vinculo', fonte: 'estrategia', tabela: 'crm_parametros', coluna: 'estrategia_padrao',
 		rotulo: 'Estratégia padrão dos leads',
-		ajuda: `Estratégia (sequência de fases) dada aos leads que entram sem estratégia: os importados da integração antiga do SAX Web e os cadastrados pelo botão Indicações. O lead começa na primeira fase dela. Só aparecem as estratégias desta empresa (CRM e BI > Cadastros > Estratégias).${SO_DESKTOP_CRM}`,
+		ajuda: 'Estratégia (sequência de fases) que já vem escolhida no cadastro de um lead novo no SAX Web (CRM e BI > Leads > Novo lead), e a dada aos leads que entram sem estratégia no SAX desktop: os importados da integração antiga do SAX Web e os cadastrados pelo botão Indicações. O lead começa na primeira fase dela. Só aparecem as estratégias desta empresa (CRM e BI > Cadastros > Estratégias).',
 	},
 	crm_evento_padrao: {
 		tipo: 'crm_vinculo', fonte: 'evento', tabela: 'crm_parametros', coluna: 'evento_padrao',
 		rotulo: 'Evento padrão das indicações',
-		ajuda: `Evento (de onde veio o contato) gravado nos leads cadastrados pelo botão Indicações dos detalhes do lead. A lista vem de CRM e BI > Cadastros > Eventos.${SO_DESKTOP_CRM}`,
+		ajuda: 'Evento (de onde veio o contato) gravado nos leads cadastrados pelo botão Indicações dos detalhes do lead (no SAX Web, as indicações chegam na próxima etapa dos leads). Também é o evento que já vem escolhido nas oportunidades novas desta empresa. A lista vem de CRM e BI > Cadastros > Eventos.',
 	},
 	crm_fase_vendedor: {
 		tipo: 'crm_vinculo', fonte: 'fase', tabela: 'crm_parametros', coluna: 'fase_vendedor',
-		rotulo: 'Fase inicial das indicações',
-		ajuda: `Fase em que começam os leads cadastrados pelo botão Indicações (no SAX desktop o rótulo é "Fase padrão ao atribuir vendedor", mas a atribuição de vendedor mantém a fase escolhida na hora). A lista traz os Status marcados como "CRM: fase".${SO_DESKTOP_CRM}`,
+		rotulo: 'Fase sugerida ao atribuir vendedor',
+		ajuda: 'No SAX Web, é a fase sugerida em "Atribuir vendedor" (CRM e BI > Leads, nos leads escolhidos ou em Mais ações) e a fase em que o lead fica quando a atribuição troca a estratégia sem escolher a fase (se ela não fizer parte da nova estratégia, vale a primeira fase). No SAX desktop, é a fase em que começam os leads cadastrados pelo botão Indicações (lá o rótulo é "Fase padrão ao atribuir vendedor", mas a atribuição mantém a fase escolhida na hora). A lista traz os Status marcados como "CRM: fase".',
 	},
 	crm_situacao_vendedor: {
 		tipo: 'crm_vinculo', fonte: 'situacao_lead', tabela: 'crm_parametros', coluna: 'SITUACAO_PADRAO_VENDEDOR',
 		rotulo: 'Situação do lead ao atribuir vendedor',
-		ajuda: `Situação que o lead recebe quando um vendedor é atribuído a ele (Atribuir vendedor, na lista de leads). Em branco, a situação não muda. A lista traz os Status marcados como "CRM: situação do lead".${SO_DESKTOP_CRM}`,
+		ajuda: 'Situação que o lead recebe quando um vendedor é atribuído a ele (Atribuir vendedor, na lista de leads do SAX Web e do SAX desktop). Vale a empresa da estratégia do lead. Em branco, a situação não muda. A lista traz os Status marcados como "CRM: situação do lead".',
+	},
+	crm_situacao_encerra_lead: {
+		tipo: 'crm_vinculo', fonte: 'situacao_lead', tabela: 'crm_parametros', coluna: 'SITUACAO_ENCERRA_LEAD',
+		rotulo: 'Situação do lead ao encerrar a estratégia',
+		ajuda: 'Quando o lead passa para uma fase que encerra a estratégia (fase marcada com "CRM: encerra a estratégia" no cadastro de Status), ele recebe esta situação e a data de término da estratégia. Vale a empresa da estratégia do lead. Em branco, a fase muda e a situação do lead continua a mesma. A lista traz os Status marcados como "CRM: situação do lead". (Só no SAX Web: o SAX desktop gravava no lead o status de oportunidade de "Status da oportunidade ao encerrar a estratégia".)',
+	},
+	crm_lead_dias_vencimento: {
+		tipo: 'numero', min: 0, max: 3650, padrao: 30, tabela: 'empresa_parametros', rotulo: 'Dias até o vencimento do lead',
+		ajuda: 'O vencimento de um lead novo já vem preenchido com a data de hoje mais estes dias (pode ser mudado no cadastro). Lead vencido só aparece para quem tem a permissão "Visualizar Leads vencidos" (191.12). As atribuições de vendedor, operador e captador não mudam o vencimento, salvo se ele for informado nelas. Vale a empresa da estratégia do lead. Com zero, o vencimento vem com a data de hoje. (Só no SAX Web.)',
 	},
 };
 
