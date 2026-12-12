@@ -72,8 +72,8 @@ const servicoItem = (d) => ({ nota: 1, cfop: '5.933', aliquota: 5, total: 0, iss
 
 const regras = ({ notas = [], produtos = [], servicos = [], ctes = [], empresa = EMPRESA } = {}) => [
 	[/FROM empresas e WHERE e\.FILIAL = :filial/, empresa],
-	[/JOIN mvto_produtos MP/, produtos],
-	[/JOIN mvto_servicos MS/, servicos],
+	[/JOIN mvto_produtos(_espelho)? MP/, produtos],
+	[/JOIN mvto_servicos(_espelho)? MS/, servicos],
 	[/JOIN mvto_cte MC/, ctes],
 	[/LEFT JOIN demo_publico\.cad_clie C/, notas],
 	[/FROM demo_publico\.regras_cfop/, [{ ent_sai: 'S', cfop: '102', descricao: 'Venda de mercadoria' }]],
@@ -306,5 +306,44 @@ describe('termo de abertura/encerramento', () => {
 		expect(m).not.toContain('<script');
 		expect(termo.converterDesktop('Linha »B3\nSegunda', 'M')).toBe('<p>Linha {{termo.numero}}</p><p>Segunda</p>');
 		expect(termo.converterDesktop('   ', 'H')).toBe('');
+	});
+});
+
+describe('origem: espelho fiscal (padrão) ou notas do faturamento', () => {
+	test('padrão: lê as tabelas do espelho e confere as notas fora dele', async () => {
+		responder([[/NOT EXISTS \(SELECT 1 FROM cad_nf_espelho E/, [{ n: 2 }]], [/SELECT COUNT\(\*\) n FROM cad_nf_espelho N/, [{ n: 10 }]], ...regras()]);
+		const res = resposta();
+		await controller.livro(req(FILTROS, { livro: 'S' }), res);
+		expect(res.statusCode).toBe(200);
+		expect(res.corpo.origem).toBe('espelho');
+		expect(consulta(/LEFT JOIN demo_publico\.cad_clie C/).sql).toMatch(/FROM cad_nf_espelho N/);
+		expect(consulta(/JOIN mvto_produtos_espelho MP/).sql).toMatch(/LEFT JOIN mvto_tributos_espelho B/);
+		expect(res.corpo.espelho).toMatchObject({ pendentes: 2, no_espelho: 10 });
+		expect(res.corpo.espelho.mensagem).toMatch(/2 notas do faturamento deste período ainda não estão no espelho/);
+		// a conferência usa as notas do faturamento com os mesmos filtros
+		expect(consulta(/NOT EXISTS \(SELECT 1 FROM cad_nf_espelho E/).sql).toMatch(/FROM cad_nf N .*T\.ENT_SAI = :ent_sai/);
+	});
+
+	test('período não sincronizado', async () => {
+		responder([[/NOT EXISTS \(SELECT 1 FROM cad_nf_espelho E/, [{ n: 5 }]], [/SELECT COUNT\(\*\) n FROM cad_nf_espelho N/, [{ n: 0 }]], ...regras()]);
+		const res = resposta();
+		await controller.livro(req(FILTROS, { livro: 'S' }), res);
+		expect(res.corpo.espelho.mensagem).toMatch(/^Período não sincronizado/);
+	});
+
+	test('origem=notas: lê o faturamento, sem conferência do espelho', async () => {
+		const res = resposta();
+		await controller.livro(req({ ...FILTROS, origem: 'notas' }, { livro: 'S' }), res);
+		expect(res.corpo.origem).toBe('notas');
+		expect(res.corpo.espelho).toBeNull();
+		expect(consulta(/LEFT JOIN demo_publico\.cad_clie C/).sql).toMatch(/FROM cad_nf N /);
+		expect(consulta(/cad_nf_espelho/)).toBeUndefined();
+	});
+
+	test('origem inválida: 422', async () => {
+		const res = resposta();
+		await controller.livro(req({ ...FILTROS, origem: 'x' }, { livro: 'S' }), res);
+		expect(res.statusCode).toBe(422);
+		expect(JSON.stringify(res.corpo)).toMatch(/Origem inválida/);
 	});
 });

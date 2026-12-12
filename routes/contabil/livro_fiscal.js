@@ -58,6 +58,7 @@ router.get('/livro/:livro', verificarjwt, (req, res) => {
     /* #swagger.parameters['situacoes'] = { in: 'query', type: 'string', description: 'A (autorizadas), N (não transmitidas), D (denegadas), R (rejeitadas), C (canceladas); padrão A,N.', example: 'A,N' } */
     /* #swagger.parameters['suprimir'] = { in: 'query', type: 'string', description: 'S zera a base e o ICMS dos CFOP 1.403 e 2.403.', example: 'N' } */
     /* #swagger.parameters['agrupar'] = { in: 'query', type: 'string', description: 'nenhum, data, uf, cfop ou natureza.', example: 'cfop' } */
+    /* #swagger.parameters['origem'] = { in: 'query', type: 'string', description: 'espelho (padrão: o espelho fiscal, o que o SPED Fiscal lê; a resposta traz em espelho as notas do faturamento ainda fora dele) ou notas (as notas do faturamento).', example: 'espelho' } */
     /* #swagger.parameters['texto'] = { in: 'query', type: 'string', description: 'Busca por número da nota, cliente/fornecedor, CFOP ou natureza.' } */
     /* #swagger.parameters['offset'] = { in: 'query', type: 'integer', example: 0 } */
     /* #swagger.parameters['limit'] = { in: 'query', type: 'integer', description: 'Até 1000.', example: 50 } */
