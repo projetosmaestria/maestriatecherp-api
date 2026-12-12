@@ -1,0 +1,9 @@
+{
+  "titulo": "Relatório de recebimentos no SAX Web",
+  "descricao": "Agora o relatório de recebimentos sai no SAX Web: escolha as situações (recebidos, pendentes, perdidos, em caução, em cartório), o tipo de data e o período, e totalize por cliente, plano financeiro, centro de custo, tipo de recebimento, vendedor, vencimento, empresa, responsável, conta de desconto, box ou projeto.\nNo sintético, uma linha por grupo com valor, desconto, juros, multa, recebido, total e a participação de cada um; no analítico, os títulos de cada grupo com o subtotal, nas colunas que você escolher. Os juros e a multa dos títulos em aberto são calculados até hoje (ou até a data de \"Posição em\") pelas regras do tipo de recebimento, sem alterar os títulos. Títulos com rateio entram divididos na proporção de cada plano, centro de custo ou projeto.\nDá para combinar o filtro avançado, salvar filtros, ver o gráfico dos maiores grupos, abrir os títulos de um grupo em Recebimentos e exportar em PDF, XLSX e CSV.\nOnde fica: Financeiro > Relatórios gerenciais > Relatório de recebimentos.\nPermissão: Financeiro > Relatório Gerencial > 375 - Relatório de recebimentos.",
+  "modulo": 3,
+  "data_inicio": "2026-12-11",
+  "data_fim": "2027-01-10",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-relatorio-de-recebimentos/",
+  "imagens": ["1.png", "2.png"]
+}

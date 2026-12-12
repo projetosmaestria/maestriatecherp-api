@@ -829,6 +829,13 @@ const RANQUE_SISTEMA = {
 	ranque_transacoes: { tipo: 'transacoes_ranque', max: 500, padrao: '', tabela: 'parametros_ranquevendas_transacao', rotulo: 'Transações que entram no ranking', ajuda: `Transações de venda (e de devolução de venda) consideradas no ranking, por empresa. Em branco, entram todas as transações de venda e todas as devoluções de venda. Com transações de venda na lista, só elas contam como venda; com transações de devolução, só elas descontam.${NO_RANQUE}` },
 };
 
+// Financeiro: relatório de recebimentos (FINANCEIRO/forms_relatorio/u_relRecebimentos.pas, menu 375)
+const REL_RECEBIMENTOS_SISTEMA = {
+	FILTRO_SITUACAO_CONTA_RECEBER: { tipo: 'lista', opcoes: { OPCAO_UNICA: 'Uma situação por vez', OPCAO_MULTIPLA: 'Várias situações juntas' }, rotulo: 'Filtro de situação dos recebimentos', ajuda: 'No relatório de recebimentos do SAX desktop, se o filtro de situação (recebidos, pendentes, perdidos, caução, cartório) aceita uma situação por vez ou várias juntas. Só vale no desktop: no SAX Web o filtro de situação sempre aceita várias situações (o padrão é Pendentes).' },
+	EXIBIR_NOME_FILIAL: { ...AUX_SISTEMA.EXIBIR_NOME_FILIAL, ajuda: `${AUX_SISTEMA.EXIBIR_NOME_FILIAL.ajuda} No relatório de recebimentos (desktop e SAX Web: filtro "Empresa", totalizar por empresa e coluna Empresa), as empresas aparecem com este nome.` },
+	EXIBIR_NOME_CLI_FOR: { tipo: 'lista', opcoes: { R: 'Razão social', F: 'Nome fantasia' }, rotulo: 'Nome do cliente no relatório de recebimentos', ajuda: 'Qual nome do cliente aparece em destaque no relatório de recebimentos do SAX Web (o outro aparece abaixo); na tela, o usuário pode trocar para o outro nome. É o mesmo parâmetro que escolhe o nome do fornecedor no contas a pagar.' },
+};
+
 // Contábil: plano contábil (FINANCEIRO/forms_consulta/u_consultaPlanoContabil.pas e o cadastro do plano financeiro do desktop)
 const CONTABIL_SISTEMA = {
 	PLANO_IDENTICO: { ...SN, rotulo: 'Plano contábil idêntico ao plano financeiro', ajuda: 'Com "Sim", o plano contábil é uma cópia do plano financeiro: cada conta incluída ou alterada no plano financeiro (Financeiro > Cadastros > Plano Financeiro no SAX Web, ou no SAX desktop, com o módulo Contábil liberado) é copiada para o plano contábil com o mesmo código reduzido, e as contas dos lotes contábeis são as do plano financeiro. Por isso, no plano contábil (Contábil e Escrita > Cadastros > Plano contábil no SAX Web, e no SAX desktop) os botões Novo, Editar e Excluir ficam bloqueados: a conta é incluída, alterada ou excluída no plano financeiro. Com "Não", o plano contábil é cadastrado à parte, na própria tela, no padrão 00.00.000.000.0000.0000 (uma conta superior para cada nível), sem ligação automática com o plano financeiro.' },
@@ -889,6 +896,7 @@ const ASSUNTOS = {
 	fluxo_caixa: { rotulo: 'Financeiro: fluxo de caixa', icone: 'fa-water', sistema: FLUXO_CAIXA_SISTEMA },
 	cenarios: { rotulo: 'Financeiro: cenários e teto de gastos', icone: 'fa-chart-area', sistema: CENARIOS_SISTEMA },
 	ferias: { rotulo: 'Financeiro: controle de férias', icone: 'fa-umbrella-beach', sistema: FERIAS_SISTEMA },
+	relatorio_recebimentos: { rotulo: 'Financeiro: relatório de recebimentos', icone: 'fa-file-invoice-dollar', sistema: REL_RECEBIMENTOS_SISTEMA },
 	conciliacao: { rotulo: 'Financeiro: conciliação bancária', icone: 'fa-university', sistema: CONCILIACAO_SISTEMA, empresa: CONCILIACAO_EMPRESA },
 	contabil: { rotulo: 'Contábil: plano contábil', icone: 'fa-sitemap', sistema: CONTABIL_SISTEMA },
 	contabil_lancamentos: { rotulo: 'Contábil: lotes, razão e diário', icone: 'fa-book', sistema: CONTABIL_LANCAMENTOS_SISTEMA },
