@@ -123,13 +123,15 @@ function campos() {
 	};
 }
 
-/** Origem (projeto, oportunidade ou lead) e oportunidade: só com as colunas do CRM no banco. */
+/** Origem (projeto, oportunidade ou lead), oportunidade e lead: só com as colunas do CRM no banco. */
 function camposCrm() {
 	if (!CRM.disponivelAgora()) return {};
 	return {
 		origem: { rotulo: 'Origem (projeto, oportunidade ou lead)', grupo: 'Projeto', tipo: 'lista', valorTexto: true, sql: CRM.origemSql('t') },
-		oportunidade: { rotulo: 'Oportunidade (descrição)', grupo: 'Projeto', tipo: 'texto', sql: CRM.nomeSql('t'), semValor: "IFNULL(t.CRM_TIPO, '') <> 'O'" },
+		oportunidade: { rotulo: 'Oportunidade (descrição)', grupo: 'Projeto', tipo: 'texto', sql: `IF(t.CRM_TIPO = 'O', ${CRM.nomeSql('t')}, NULL)`, semValor: "IFNULL(t.CRM_TIPO, '') <> 'O'" },
 		oportunidade_codigo: { rotulo: 'Oportunidade (código)', grupo: 'Projeto', tipo: 'numero', sql: "IF(t.CRM_TIPO = 'O', t.CRM_ID, NULL)" },
+		lead: { rotulo: 'Lead (nome)', grupo: 'Projeto', tipo: 'texto', sql: `IF(t.CRM_TIPO = 'L', ${CRM.nomeSql('t')}, NULL)`, semValor: "IFNULL(t.CRM_TIPO, '') <> 'L'" },
+		lead_codigo: { rotulo: 'Lead (código)', grupo: 'Projeto', tipo: 'numero', sql: "IF(t.CRM_TIPO = 'L', t.CRM_ID, NULL)" },
 	};
 }
 

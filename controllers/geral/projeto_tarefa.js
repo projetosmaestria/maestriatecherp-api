@@ -96,20 +96,25 @@ function numero(v) {
 async function acesso(req) {
 	const eu = Number(req.userId) || 0;
 	const supervisor = req.supervisor === 'S' || req.restrito === true;
-	const [todos, outros, alterar, consultar, crm, crmConsultar, crmAlterar] = await Promise.all([
+	const [todos, outros, alterar, consultar, crm, crmTipos] = await Promise.all([
 		supervisor || helper.verificarPermissao(PERMISSAO.todos, req.userId),
 		supervisor || helper.verificarPermissao(PERMISSAO.outros, req.userId),
 		helper.verificarPermissao(PERMISSAO.alterar, req.userId),
 		helper.verificarPermissao(PERMISSAO.consultar, req.userId),
 		CRM.disponivel(),
-		CRM.pode(req, 'consultar'),
-		CRM.pode(req, 'alterar'),
+		CRM.podeTudo(req),
 	]);
+	const algum = (acao) => Object.values(crmTipos).some((p) => p[acao]);
 	return {
 		eu, todos: !!todos, outros: !!outros, alterar: !!alterar, supervisor, consultar: !!consultar,
-		crm: !!crm, crmConsultar: !!crm && !!crmConsultar, crmAlterar: !!crm && !!crmAlterar,
+		// crmTipos: { O: { consultar, alterar }, L: {...} } (oportunidade 190.01/190.03, lead 191.01/191.03);
+		// crmConsultar/crmAlterar: o usuário pode em algum dos donos do CRM
+		crm: !!crm, crmTipos, crmConsultar: !!crm && algum('consultar'), crmAlterar: !!crm && algum('alterar'),
 	};
 }
+
+/** O usuário pode consultar ou alterar as tarefas do dono do CRM (tipo O ou L). */
+const crmPode = (ac, tipo, acao) => !!ac.crm && !!(ac.crmTipos && ac.crmTipos[String(tipo || '').toUpperCase()] || {})[acao];
 
 /** Responsável, quem criou, auxiliar ou interessado da tarefa (vale para as tarefas do CRM). */
 function participa(tarefa, eu) {
@@ -125,7 +130,7 @@ async function condicaoVisibilidade(req, ac) {
 	if (!ac.crm) return !ac.consultar ? '1 = 0' : ac.todos ? '1 = 1' : condicaoProjetosVisiveis('t.PROJETO_ID');
 	const projeto = !ac.consultar ? '1 = 0' : ac.todos ? 't.PROJETO_ID IS NOT NULL' : `(t.PROJETO_ID IS NOT NULL AND ${condicaoProjetosVisiveis('t.PROJETO_ID')})`;
 	const participante = `(t.RESPONSAVEL_ID = :eu OR t.USUARIO_ID = :eu OR EXISTS (SELECT 1 FROM ${PUB()}.projeto_tarefa_pessoa pv WHERE pv.TAREFA_ID = t.ID AND pv.COLABORADOR_ID = :eu))`;
-	const crm = ac.crmConsultar ? `(${participante} OR ${await CRM.condicaoRegistrosVisiveis(req, 't')})` : participante;
+	const crm = ac.crmConsultar ? `(${participante} OR ${await CRM.condicaoRegistrosVisiveis(req, 't', ac.crmTipos)})` : participante;
 	return `(${projeto} OR (t.CRM_TIPO IS NOT NULL AND ${crm}))`;
 }
 
@@ -157,8 +162,8 @@ function papeis(tarefa, eu) {
 
 /** { alterar, concluir } da tarefa para o usuário (já com a permissão 1045.03). */
 function direitos(tarefa, ac) {
-	// Tarefa do CRM: quem altera a oportunidade (190.03) altera e conclui as tarefas dela
-	if (tarefa.crm_tipo) return { alterar: !!ac.crmAlterar, concluir: !!ac.crmAlterar };
+	// Tarefa do CRM: quem altera a oportunidade (190.03) ou o lead (191.03) altera e conclui as tarefas dele
+	if (tarefa.crm_tipo) { const pode = crmPode(ac, tarefa.crm_tipo, 'alterar'); return { alterar: pode, concluir: pode }; }
 	if (!ac.alterar) return { alterar: false, concluir: false };
 	if (ac.outros) return { alterar: true, concluir: true };
 	const p = papeis(tarefa, ac.eu);
@@ -226,8 +231,9 @@ function condicoes(entrada, eu) {
 	const where = [];
 	const repl = {};
 	const crm = CRM.disponivelAgora();
-	// oportunidade=N é o mesmo que crm_tipo=O&crm_id=N
-	const q = entrada.oportunidade !== undefined && entrada.oportunidade !== '' ? { ...entrada, crm_tipo: 'O', crm_id: entrada.oportunidade } : entrada;
+	// oportunidade=N é o mesmo que crm_tipo=O&crm_id=N; lead=N, crm_tipo=L&crm_id=N
+	const q = entrada.oportunidade !== undefined && entrada.oportunidade !== '' ? { ...entrada, crm_tipo: 'O', crm_id: entrada.oportunidade }
+		: entrada.lead !== undefined && entrada.lead !== '' ? { ...entrada, crm_tipo: 'L', crm_id: entrada.lead } : entrada;
 	const texto = String(q.texto ?? '').trim();
 	if (/^\d+[,.*]$/.test(texto)) {
 		where.push('t.ID = :codigo_exato');
@@ -603,8 +609,8 @@ async function montarDados(body, atual, ac) {
 	}
 	const ehCrm = !!crmTipo;
 	if (ehCrm) {
-		if (!CRM.tipoValido(crmTipo)) problemas.push(crmTipo === 'L' ? 'As tarefas de lead ainda não estão disponíveis' : 'Origem da tarefa inválida');
-		if (!Number.isInteger(crmId) || crmId <= 0) problemas.push('Informe a oportunidade da tarefa');
+		if (!CRM.tipoValido(crmTipo)) problemas.push('Origem da tarefa inválida');
+		if (!Number.isInteger(crmId) || crmId <= 0) problemas.push(crmTipo === 'L' ? 'Informe o lead da tarefa' : 'Informe a oportunidade da tarefa');
 		if (inteiro(body.projeto_id) > 0 && !atual) problemas.push('A tarefa tem um só dono: escolha o projeto ou a oportunidade, não os dois');
 		const soProjeto = camposSoDeProjeto(body);
 		if (soProjeto.length) problemas.push(`Tarefa de oportunidade não tem ${soProjeto.join(', ')} (só nas tarefas de projeto)`);
@@ -761,9 +767,10 @@ async function montarDados(body, atual, ac) {
 	return { dados, problemas, auxiliares, interessados, dependencias };
 }
 
-/** Dono do CRM pedido no corpo: oportunidade=N ou crm_tipo + crm_id → { tipo, id } (tipo null = nenhum). */
+/** Dono do CRM pedido no corpo: oportunidade=N, lead=N ou crm_tipo + crm_id → { tipo, id } (tipo null = nenhum). */
 function donoDoCorpo(body) {
 	if (body.oportunidade !== undefined && body.oportunidade !== null && body.oportunidade !== '') return { tipo: 'O', id: inteiro(body.oportunidade) };
+	if (body.lead !== undefined && body.lead !== null && body.lead !== '') return { tipo: 'L', id: inteiro(body.lead) };
 	const tipo = String(body.crm_tipo ?? '').trim().toUpperCase();
 	return tipo ? { tipo, id: inteiro(body.crm_id) } : { tipo: null, id: 0 };
 }
@@ -863,9 +870,9 @@ module.exports.index = async function (req, res) {
 		const q = req.query;
 		const ac = await acesso(req);
 		// Tarefas de projeto (1045.01) e do CRM (190.01); a lista de uma oportunidade exige a 190.01 e vê-la (404)
-		const dono = donoDoCorpo({ oportunidade: q.oportunidade, crm_tipo: q.crm_tipo, crm_id: q.crm_id });
+		const dono = donoDoCorpo({ oportunidade: q.oportunidade, lead: q.lead, crm_tipo: q.crm_tipo, crm_id: q.crm_id });
 		if (dono.tipo && ac.crm) {
-			if (!ac.crmConsultar) return res.status(403).json({ message: CRM.mensagemPermissao(CRM.PERMISSAO.consultar) });
+			if (!crmPode(ac, dono.tipo, 'consultar')) return res.status(403).json({ message: CRM.mensagemPermissao(CRM.permissaoDo(dono.tipo, 'consultar')) });
 			if (dono.id > 0 && !(await CRM.registro(req, dono.tipo, dono.id))) return res.status(404).json({ message: `${CRM.rotulo(dono.tipo, dono.id)} não encontrada.` });
 		} else if (!ac.consultar && !ac.crmConsultar) return semPermissao(res, 'consultar', 'Consultar (1045.01)');
 		const { where, repl } = condicoes(q, ac.eu);
@@ -906,8 +913,8 @@ module.exports.index = async function (req, res) {
 			const t = { ...d, auxiliares: d.auxiliares || '' };
 			['inicio_previsto', 'fim_previsto', 'inicio_real', 'fim_real'].forEach((c) => { t[c] = dataTexto(t[c]); });
 			const meu = [d.responsavel_id, d.usuario_id, d.gerente_id].some((c) => Number(c) === ac.eu);
-			t.pode_alterar = d.crm_tipo ? ac.crmAlterar : ac.alterar && (ac.outros || meu || auxiliaresMeus.has(Number(d.id)));
-			t.pode_concluir = d.crm_tipo ? ac.crmAlterar : ac.alterar && (ac.outros || meu);
+			t.pode_alterar = d.crm_tipo ? crmPode(ac, d.crm_tipo, 'alterar') : ac.alterar && (ac.outros || meu || auxiliaresMeus.has(Number(d.id)));
+			t.pode_concluir = d.crm_tipo ? crmPode(ac, d.crm_tipo, 'alterar') : ac.alterar && (ac.outros || meu);
 			if (d.crm_tipo && CRM.TIPOS[d.crm_tipo]) t.crm_link = CRM.TIPOS[d.crm_tipo].link(d.crm_id);
 			return t;
 		});
@@ -934,8 +941,10 @@ async function conferirAcesso(req, tarefa, ac, acao = 'consultar') {
 	if (tarefa.crm_tipo) {
 		if (acao === 'consultar' && participa(tarefa, ac.eu)) return null;
 		const precisa = acao === 'consultar' ? 'consultar' : 'alterar';
-		if (!(precisa === 'consultar' ? ac.crmConsultar : ac.crmAlterar)) return { status: 403, message: CRM.mensagemPermissao(CRM.PERMISSAO[precisa]) };
-		if (!(await CRM.registro(req, tarefa.crm_tipo, tarefa.crm_id))) return { status: 404, message: `Tarefa ${tarefa.id} não encontrada ou de uma oportunidade de empresa não liberada para você.` };
+		if (!crmPode(ac, tarefa.crm_tipo, precisa)) return { status: 403, message: CRM.mensagemPermissao(CRM.permissaoDo(tarefa.crm_tipo, precisa)) };
+		if (!(await CRM.registro(req, tarefa.crm_tipo, tarefa.crm_id))) {
+			return { status: 404, message: `Tarefa ${tarefa.id} não encontrada ou de ${tarefa.crm_tipo === 'L' ? 'um lead que você não vê' : 'uma oportunidade de empresa não liberada para você'}.` };
+		}
 		return null;
 	}
 	const temPermissao = acao === 'consultar' && ac.consultar !== undefined ? ac.consultar
@@ -1069,7 +1078,7 @@ module.exports.create = async function (req, res) {
 		// Tarefa do CRM (pedida no corpo ou pela tarefa-mãe): 190.03 e a oportunidade visível; de projeto: 1045.02
 		const dono = ac.crm ? await donoPedido(body) : { tipo: null, id: 0 };
 		if (dono.tipo) {
-			if (!ac.crmAlterar) return res.status(403).json({ message: CRM.mensagemPermissao(CRM.PERMISSAO.alterar) });
+			if (CRM.tipoValido(dono.tipo) && !crmPode(ac, dono.tipo, 'alterar')) return res.status(403).json({ message: CRM.mensagemPermissao(CRM.permissaoDo(dono.tipo, 'alterar')) });
 			if (CRM.tipoValido(dono.tipo) && dono.id > 0 && !(await CRM.registro(req, dono.tipo, dono.id))) {
 				return res.status(404).json({ message: `${CRM.rotulo(dono.tipo, dono.id)} não encontrada ou de empresa não liberada para você.` });
 			}
@@ -1276,22 +1285,23 @@ module.exports.delete = async function (req, res) {
 
 /**
  * GET /projeto_tarefa/crm/:tipo/:id/resumo — tarefas de uma oportunidade para a prévia e o card da tela: o registro,
- * o total (com subtarefas), as abertas, as atrasadas e a próxima tarefa aberta. Exige 190.01 e a oportunidade visível.
+ * o total (com subtarefas), as abertas, as atrasadas e a próxima tarefa aberta. Exige 190.01 e a oportunidade visível
+ * (do lead, 191.01 e o lead visível).
  */
 module.exports.crmResumo = async function (req, res) {
 	try {
 		const ac = await acesso(req);
 		if (!ac.crm) return res.status(422).json({ message: 'As tarefas do CRM ainda não estão disponíveis nesta base (falta o script de atualização do banco).', erros: ['Sem as colunas do CRM'] });
-		if (!ac.crmConsultar) return res.status(403).json({ message: CRM.mensagemPermissao(CRM.PERMISSAO.consultar) });
 		const tipo = String(req.params.tipo || '').toUpperCase();
+		if (CRM.tipoValido(tipo) && !crmPode(ac, tipo, 'consultar')) return res.status(403).json({ message: CRM.mensagemPermissao(CRM.permissaoDo(tipo, 'consultar')) });
 		const id = Number(helper.verificarDecodificarPk(req.params.id)) || 0;
 		const registro = await CRM.registro(req, tipo, id);
 		if (!registro) return res.status(404).json({ message: `${CRM.rotulo(tipo, id)} não encontrada.` });
-		const [total, resumos] = await Promise.all([CRM.contar([id]), CRM.resumoDeVarias([id])]);
+		const [total, resumos] = await Promise.all([CRM.contar([id], undefined, tipo), CRM.resumoDeVarias([id], undefined, tipo)]);
 		const r = resumos[id] || { tarefas_abertas: 0, tarefas_atrasadas: 0, proxima_tarefa: null };
 		res.json({
-			registro, total, ...r, pode_criar: ac.crmAlterar,
-			nova_tarefa: `project/tasks/create?oportunidade=${id}&voltar=${encodeURIComponent(registro.link)}`,
+			registro, total, ...r, pode_criar: crmPode(ac, tipo, 'alterar'),
+			nova_tarefa: `project/tasks/create?${tipo === 'L' ? 'lead' : 'oportunidade'}=${id}&voltar=${encodeURIComponent(registro.link)}`,
 		});
 	} catch (erro) {
 		console.log(erro);
@@ -1300,7 +1310,7 @@ module.exports.crmResumo = async function (req, res) {
 };
 
 module.exports._interno = {
-	montarDados, conferirAcesso, tarefaDaRota, condicaoVisibilidade, participa, camposSoDeProjeto, donoDoCorpo, SELECT_BASE, condicoes, ordemPedida, listaPessoas, direitos, papeis, PERMISSAO, LOG, ROTULOS,
+	montarDados, conferirAcesso, crmPode, tarefaDaRota, condicaoVisibilidade, participa, camposSoDeProjeto, donoDoCorpo, SELECT_BASE, condicoes, ordemPedida, listaPessoas, direitos, papeis, PERMISSAO, LOG, ROTULOS,
 	acesso, tarefaVisivel, semPermissao, avisar, rotulo, linhaDoTempo, direitosComentario, HORAS_EDICAO,
 	PUB, consultar, executar, agora, db, condicaoProjetosVisiveis, projetoVisivel,
 	carregar, paraLog, registrarEvento, recalcularMae, dataTexto, dataBr, SITUACAO_NOME, CAMINHO_PERMISSAO,

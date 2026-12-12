@@ -8,13 +8,15 @@ const helper = require('../../utils/helper.util');
  * controllers/geral/projeto_tarefa.js), com o dono no CRM: CRM_TIPO ('O' oportunidade, 'L' lead) e CRM_ID, e
  * PROJETO_ID vazio (scripts_banco/script_crm_tarefas.sql).
  *
- * Aqui fica o que é do CRM: o registro dono (existe e é de empresa liberada ao usuário), as permissões herdadas
- * (190.01 vê as tarefas da oportunidade; 190.03 cria, altera e exclui), a condição SQL da visibilidade e as funções que
- * a tela da oportunidade usa (contar, excluir junto, resumoDeVarias).
+ * Aqui fica o que é do CRM: o registro dono (existe e é visível ao usuário), as permissões herdadas do dono
+ * (oportunidade: 190.01 vê as tarefas, 190.03 cria, altera e exclui; lead: 191.01 e 191.03), a condição SQL da
+ * visibilidade e as funções que as telas da oportunidade e do lead usam (contar, excluir junto, resumoDeVarias e
+ * transferirAbertas, que passa as tarefas abertas do lead convertido para a oportunidade).
  *
- * Visibilidade pela empresa da estratégia da oportunidade (Liberação de filial), a mesma regra de
- * controllers/crm/oportunidade.js (condicaoEmpresa): oportunidade sem estratégia vale para todos. Não faz require de
- * ./oportunidade (dependência circular: o controller da oportunidade usa este módulo).
+ * Visibilidade da oportunidade pela empresa da estratégia (Liberação de filial), a mesma regra de
+ * controllers/crm/oportunidade.js (condicaoEmpresa): oportunidade sem estratégia vale para todos. Do lead, a regra de
+ * controllers/crm/lead_regras.js (191.11 leads de outros, 191.12 vencidos e a empresa da estratégia). Não faz require
+ * de ./oportunidade nem de ./lead (dependência circular: os controllers usam este módulo).
  *
  * Sem as colunas do script (base ainda não atualizada), disponivel() devolve false e as tarefas continuam só de projeto.
  */
@@ -27,20 +29,45 @@ const conexao = (transaction) => require(transaction ? '../../databases/sq_princ
 const consultar = (sql, replacements = {}, transaction) => conexao(transaction).query(sql, { replacements, type: QueryTypes.SELECT, transaction });
 const executar = (sql, replacements = {}, transaction) => conexao(transaction).query(sql, { replacements, transaction });
 const filiais = () => require('../../utils/filiais_usuario');
+const leadRegras = () => require('./lead_regras');
 
 const TIPOS = {
-	O: { nome: 'Oportunidade', item: '190 - CRM Lista de Oportunidades', link: (id) => `crm/oportunidades/view/${id}` },
+	O: {
+		nome: 'Oportunidade', item: '190 - CRM Lista de Oportunidades', link: (id) => `crm/oportunidades/view/${id}`,
+		permissao: { consultar: '190.01', alterar: '190.03' },
+	},
+	L: {
+		nome: 'Lead', item: '191 - CRM Lista de Leads', link: (id) => `crm/leads/view/${id}`,
+		permissao: { consultar: '191.01', alterar: '191.03' },
+	},
 };
 const ORIGENS = [{ valor: 'P', texto: 'Projeto' }, { valor: 'O', texto: 'Oportunidade' }, { valor: 'L', texto: 'Lead' }];
-const PERMISSAO = { consultar: '190.01', alterar: '190.03' };
-const FUNCOES = { '190.01': 'Acessar a Tela(Listar)', '190.03': 'Alterar Registro' };
-const ACOES = { '190.01': 'ver as tarefas das oportunidades', '190.03': 'criar, alterar ou excluir tarefas das oportunidades' };
-const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba CRM &gt; Cadastro &gt; 190 - CRM Lista de Oportunidades';
+// Permissões da oportunidade (mantidas para quem já usa PERMISSAO.consultar/alterar); as de cada dono em TIPOS
+const PERMISSAO = TIPOS.O.permissao;
+const FUNCOES = { '190.01': 'Acessar a Tela(Listar)', '190.03': 'Alterar Registro', '191.01': 'Visualizar', '191.03': 'Alterar Registro' };
+const ACOES = {
+	'190.01': 'ver as tarefas das oportunidades', '190.03': 'criar, alterar ou excluir tarefas das oportunidades',
+	'191.01': 'ver as tarefas dos leads', '191.03': 'criar, alterar ou excluir tarefas dos leads',
+};
+const CAMINHO_BASE = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba CRM &gt; Cadastro &gt; ';
+const CAMINHO = `${CAMINHO_BASE}${TIPOS.O.item}`;
+const itemDoCodigo = (codigo) => (String(codigo).startsWith('191.') ? TIPOS.L.item : TIPOS.O.item);
 
-const mensagemPermissao = (codigo) => `Você não tem permissão para ${ACOES[codigo]}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO} &gt; Marcar ${FUNCOES[codigo]} (${codigo})</small>`;
-const pode = (req, acao) => helper.verificarPermissao(PERMISSAO[acao], req.userId);
+const mensagemPermissao = (codigo) => `Você não tem permissão para ${ACOES[codigo]}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_BASE}${itemDoCodigo(codigo)} &gt; Marcar ${FUNCOES[codigo]} (${codigo})</small>`;
 const tipoValido = (tipo) => Object.prototype.hasOwnProperty.call(TIPOS, String(tipo || '').toUpperCase());
-const rotulo = (tipo, id, descricao) => `${(TIPOS[tipo] || { nome: tipo === 'L' ? 'Lead' : 'Registro do CRM' }).nome} nº ${id}${String(descricao || '').trim() ? ` — ${String(descricao).trim()}` : ''}`;
+/** Código da permissão de consultar ou alterar as tarefas do dono (O oportunidade, L lead). */
+const permissaoDo = (tipo, acao) => (TIPOS[String(tipo || 'O').toUpperCase()] || TIPOS.O).permissao[acao];
+const pode = (req, acao, tipo = 'O') => helper.verificarPermissao(permissaoDo(tipo, acao), req.userId);
+/** { O: { consultar, alterar }, L: { consultar, alterar } } do usuário. */
+async function podeTudo(req) {
+	const saida = {};
+	for (const tipo of Object.keys(TIPOS)) {
+		const [consultar, alterar] = await Promise.all([pode(req, 'consultar', tipo), pode(req, 'alterar', tipo)]);
+		saida[tipo] = { consultar: !!consultar, alterar: !!alterar };
+	}
+	return saida;
+}
+const rotulo = (tipo, id, descricao) => `${(TIPOS[tipo] || { nome: 'Registro do CRM' }).nome} nº ${id}${String(descricao || '').trim() ? ` — ${String(descricao).trim()}` : ''}`;
 
 // ------------------------------------------------------------------------------------------------
 // Colunas do script
@@ -85,6 +112,12 @@ async function registro(req, tipo, id, transaction) {
 	const t = String(tipo || '').toUpperCase();
 	const codigo = Number(id) || 0;
 	if (!tipoValido(t) || codigo <= 0) return null;
+	if (t === 'L') {
+		const lead = await leadRegras().leadVisivel(req, codigo, transaction);
+		if (!lead) return null;
+		const nome = String(lead.nome || '').replace(/\s+/g, ' ').slice(0, 150);
+		return { tipo: t, id: lead.id, descricao: nome, empresa: lead.empresa, rotulo: rotulo(t, lead.id, nome), link: TIPOS[t].link(lead.id) };
+	}
 	const [r] = await consultar(`SELECT o.ID_OPORTUNIDADE id, TRIM(o.DESCRICAO) descricao, est.LIG_ID_EMPRESA empresa
 		FROM ${PRI()}.crm_oportunidade o LEFT JOIN ${PRI()}.crm_estrategia est ON est.ID_ESTRATEGIA = o.LIG_ID_ESTRATEGIA
 		WHERE o.ID_OPORTUNIDADE = :id${await condicaoEmpresa(req)}`, { id: codigo }, transaction);
@@ -93,16 +126,30 @@ async function registro(req, tipo, id, transaction) {
 	return { tipo: t, id: Number(r.id), descricao, empresa: r.empresa === null || r.empresa === undefined ? null : Number(r.empresa), rotulo: rotulo(t, r.id, descricao), link: TIPOS[t].link(r.id) };
 }
 
-/** Condição SQL: a tarefa é de um registro do CRM que o usuário vê pela empresa (sem conferir a permissão). */
-async function condicaoRegistrosVisiveis(req, alias = 't') {
-	const empresa = await condicaoEmpresa(req);
-	if (!empresa) return `${alias}.CRM_TIPO = 'O'`;
-	return `(${alias}.CRM_TIPO = 'O' AND ${alias}.CRM_ID IN (SELECT o.ID_OPORTUNIDADE FROM ${PRI()}.crm_oportunidade o
-		LEFT JOIN ${PRI()}.crm_estrategia est ON est.ID_ESTRATEGIA = o.LIG_ID_ESTRATEGIA WHERE 1 = 1${empresa}))`;
+/**
+ * Condição SQL: a tarefa é de um registro do CRM que o usuário vê (oportunidade pela empresa da estratégia; lead pelas
+ * regras do lead). `tipos` limita aos donos de que o usuário pode ver as tarefas ({ O: { consultar }, L: ... });
+ * sem ele, todos os tipos.
+ */
+async function condicaoRegistrosVisiveis(req, alias = 't', tipos = null) {
+	const vale = (t) => !tipos || (tipos[t] && tipos[t].consultar);
+	const partes = [];
+	if (vale('O')) {
+		const empresa = await condicaoEmpresa(req);
+		partes.push(!empresa ? `${alias}.CRM_TIPO = 'O'` : `(${alias}.CRM_TIPO = 'O' AND ${alias}.CRM_ID IN (SELECT o.ID_OPORTUNIDADE FROM ${PRI()}.crm_oportunidade o
+		LEFT JOIN ${PRI()}.crm_estrategia est ON est.ID_ESTRATEGIA = o.LIG_ID_ESTRATEGIA WHERE 1 = 1${empresa}))`);
+	}
+	if (vale('L')) {
+		const lead = await leadRegras().condicaoVisibilidade(req, 'lv');
+		partes.push(!lead ? `${alias}.CRM_TIPO = 'L'` : `(${alias}.CRM_TIPO = 'L' AND ${alias}.CRM_ID IN (SELECT lv.ID_LEAD FROM ${PRI()}.crm_lead lv WHERE 1 = 1${lead}))`);
+	}
+	return partes.length ? `(${partes.join(' OR ')})` : '1 = 0';
 }
 
-/** Descrição do registro dono (apelido da tarefa). */
-const nomeSql = (alias = 't') => `(SELECT TRIM(o.DESCRICAO) FROM ${PRI()}.crm_oportunidade o WHERE o.ID_OPORTUNIDADE = ${alias}.CRM_ID AND ${alias}.CRM_TIPO = 'O')`;
+/** Descrição (oportunidade) ou nome (lead) do registro dono (apelido da tarefa). */
+const nomeSql = (alias = 't') => `(CASE ${alias}.CRM_TIPO
+	WHEN 'O' THEN (SELECT TRIM(o.DESCRICAO) FROM ${PRI()}.crm_oportunidade o WHERE o.ID_OPORTUNIDADE = ${alias}.CRM_ID)
+	WHEN 'L' THEN (SELECT TRIM(ld.DESCRICAO) FROM ${PRI()}.crm_lead ld WHERE ld.ID_LEAD = ${alias}.CRM_ID) END)`;
 /** Origem da tarefa: P projeto, O oportunidade, L lead. */
 const origemSql = (alias = 't') => `IFNULL(${alias}.CRM_TIPO, 'P')`;
 /** Texto da origem: "Projeto 3 - Obra", "Oportunidade nº 15 — Telhado". */
@@ -111,16 +158,18 @@ const origemTextoSql = (alias = 't') => `IF(${alias}.CRM_TIPO IS NULL,
 	CONCAT(IF(${alias}.CRM_TIPO = 'O', 'Oportunidade', 'Lead'), ' nº ', ${alias}.CRM_ID, IFNULL(CONCAT(' — ', ${nomeSql(alias)}), '')))`;
 
 // ------------------------------------------------------------------------------------------------
-// Para a tela da oportunidade
+// Para as telas da oportunidade e do lead (tipo 'O' ou 'L'; padrão a oportunidade)
 // ------------------------------------------------------------------------------------------------
 
 const listaIds = (ids) => [...new Set((Array.isArray(ids) ? ids : [ids]).map((v) => Number(v) || 0).filter((v) => v > 0))];
+const tipoDono = (tipo) => (String(tipo || 'O').toUpperCase() === 'L' ? 'L' : 'O');
+const SITUACOES_ABERTAS = ['A', 'E', 'I', 'R'];
 
-/** Quantidade de tarefas (com as subtarefas) de uma ou mais oportunidades — para a confirmação da exclusão. */
-async function contar(ids, transaction) {
+/** Quantidade de tarefas (com as subtarefas) de uma ou mais oportunidades (ou leads) — para a confirmação da exclusão. */
+async function contar(ids, transaction, tipo = 'O') {
 	const lista = listaIds(ids);
 	if (!lista.length || !(await disponivel())) return 0;
-	const [r] = await consultar(`SELECT COUNT(*) qtd FROM ${PUB()}.projeto_tarefa t WHERE t.CRM_TIPO = 'O' AND t.CRM_ID IN (:lista)`, { lista }, transaction);
+	const [r] = await consultar(`SELECT COUNT(*) qtd FROM ${PUB()}.projeto_tarefa t WHERE t.CRM_TIPO = '${tipoDono(tipo)}' AND t.CRM_ID IN (:lista)`, { lista }, transaction);
 	return Number(r && r.qtd) || 0;
 }
 
@@ -129,12 +178,12 @@ async function contar(ids, transaction) {
  * linha do tempo e arquivos saem junto por ON DELETE CASCADE). Devolve { quantidade, concluir }: chame
  * `await concluir()` depois do commit — grava o log de auditoria de cada tarefa e apaga os arquivos em disco.
  */
-async function excluir(req, ids, transaction) {
+async function excluir(req, ids, transaction, tipo = 'O') {
 	const lista = listaIds(ids);
 	const nada = { quantidade: 0, concluir: async () => {} };
 	if (!lista.length || !(await disponivel())) return nada;
 	const T = require('../geral/projeto_tarefa')._interno; // tarde: projeto_tarefa também usa este módulo
-	const linhas = await consultar(`SELECT t.ID id FROM ${PUB()}.projeto_tarefa t WHERE t.CRM_TIPO = 'O' AND t.CRM_ID IN (:lista) ORDER BY t.ID`, { lista }, transaction);
+	const linhas = await consultar(`SELECT t.ID id FROM ${PUB()}.projeto_tarefa t WHERE t.CRM_TIPO = '${tipoDono(tipo)}' AND t.CRM_ID IN (:lista) ORDER BY t.ID`, { lista }, transaction);
 	if (!linhas.length) return nada;
 	const ids2 = linhas.map((l) => Number(l.id));
 	const antes = [];
@@ -163,13 +212,13 @@ async function excluir(req, ids, transaction) {
  * Oportunidade sem tarefa aberta fica fora do objeto. Próxima: o menor prazo (sem prazo por último), depois a
  * prioridade mais alta e o menor código.
  */
-async function resumoDeVarias(ids, transaction) {
+async function resumoDeVarias(ids, transaction, tipo = 'O') {
 	const lista = listaIds(ids);
 	if (!lista.length || !(await disponivel())) return {};
 	const linhas = await consultar(`SELECT t.CRM_ID op, t.ID codigo, TRIM(t.TITULO) titulo, DATE_FORMAT(t.FIM_PREVISTO, '%Y-%m-%d') prazo,
 			IF(t.FIM_PREVISTO IS NOT NULL AND t.FIM_PREVISTO < CURDATE(), 1, 0) atrasada
 		FROM ${PUB()}.projeto_tarefa t
-		WHERE t.CRM_TIPO = 'O' AND t.CRM_ID IN (:lista) AND t.SITUACAO IN ('A', 'E', 'I', 'R')
+		WHERE t.CRM_TIPO = '${tipoDono(tipo)}' AND t.CRM_ID IN (:lista) AND t.SITUACAO IN ('A', 'E', 'I', 'R')
 		ORDER BY t.CRM_ID, COALESCE(t.FIM_PREVISTO, '9999-12-31'), t.PRIORIDADE DESC, t.ID`, { lista }, transaction);
 	const saida = {};
 	for (const l of linhas) {
@@ -181,9 +230,34 @@ async function resumoDeVarias(ids, transaction) {
 	return saida;
 }
 
+/**
+ * Passa as tarefas ABERTAS do lead convertido para a oportunidade criada a partir dele (decisão 14), dentro da
+ * transação da gravação da oportunidade: a tarefa de 1º nível aberta (A, E, I, R) muda de dono junto com as
+ * subtarefas (CRM_TIPO 'O', CRM_ID = oportunidade); as concluídas e canceladas ficam no lead, como histórico.
+ * Devolve a quantidade de tarefas (com as subtarefas) que mudaram de dono.
+ */
+async function transferirAbertas(leadId, opId, transaction) {
+	const lead = Number(leadId) || 0;
+	const op = Number(opId) || 0;
+	if (!lead || !op || !(await disponivel())) return 0;
+	const linhas = await consultar(`SELECT t.ID id, t.PAI_ID pai, t.SITUACAO situacao FROM ${PUB()}.projeto_tarefa t
+		WHERE t.CRM_TIPO = 'L' AND t.CRM_ID = :lead ORDER BY t.ID`, { lead }, transaction);
+	if (!linhas.length) return 0;
+	const porId = new Map(linhas.map((l) => [Number(l.id), l]));
+	const raiz = (l) => {
+		let atual = l;
+		for (let i = 0; i < 5 && atual.pai && porId.has(Number(atual.pai)); i++) atual = porId.get(Number(atual.pai));
+		return atual;
+	};
+	const mover = linhas.filter((l) => SITUACOES_ABERTAS.includes(String(raiz(l).situacao || ''))).map((l) => Number(l.id));
+	if (!mover.length) return 0;
+	await executar(`UPDATE ${PUB()}.projeto_tarefa SET CRM_TIPO = 'O', CRM_ID = :op WHERE ID IN (:ids)`, { op, ids: mover }, transaction);
+	return mover.length;
+}
+
 module.exports = {
-	TIPOS, ORIGENS, PERMISSAO, CAMINHO, mensagemPermissao, pode, tipoValido, rotulo,
+	TIPOS, ORIGENS, PERMISSAO, CAMINHO, mensagemPermissao, pode, podeTudo, permissaoDo, tipoValido, rotulo,
 	disponivel, disponivelAgora, registro, condicaoRegistrosVisiveis, nomeSql, origemSql, origemTextoSql,
-	contar, excluir, resumoDeVarias,
+	contar, excluir, resumoDeVarias, transferirAbertas, SITUACOES_ABERTAS,
 	_interno: { esquecer: () => { cache().em = 0; } },
 };

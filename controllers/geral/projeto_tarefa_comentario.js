@@ -72,7 +72,8 @@ async function tarefaDaRota(req, res) {
 
 /**
  * Tarefa do CRM: os participantes da tarefa e das outras tarefas do mesmo registro, o colaborador e o responsável da
- * oportunidade — os que podem ver (participantes da tarefa ou com a 190.01).
+ * oportunidade (do lead: quem cadastrou, vendedor, operador e captador) — os que podem ver (participantes da tarefa ou
+ * com a 190.01; do lead, 191.01).
  */
 async function mencionaveisCrm(tarefa) {
 	const pri = bancoEmpresa.banco('principal');
@@ -83,10 +84,14 @@ async function mencionaveisCrm(tarefa) {
 			UNION SELECT x.USUARIO_ID FROM ${PUB()}.projeto_tarefa x WHERE x.CRM_TIPO = :tipo AND x.CRM_ID = :id
 			UNION SELECT pp.COLABORADOR_ID FROM ${PUB()}.projeto_tarefa x JOIN ${PUB()}.projeto_tarefa_pessoa pp ON pp.TAREFA_ID = x.ID WHERE x.CRM_TIPO = :tipo AND x.CRM_ID = :id
 			UNION SELECT o.LIG_ID_COLABORADOR FROM ${pri}.crm_oportunidade o WHERE :tipo = 'O' AND o.ID_OPORTUNIDADE = :id
-			UNION SELECT o.COLABORADOR_RESPONSAVEL_ID FROM ${pri}.crm_oportunidade o WHERE :tipo = 'O' AND o.ID_OPORTUNIDADE = :id)
+			UNION SELECT o.COLABORADOR_RESPONSAVEL_ID FROM ${pri}.crm_oportunidade o WHERE :tipo = 'O' AND o.ID_OPORTUNIDADE = :id
+			UNION SELECT l.LIG_ID_COLABORADOR FROM ${pri}.crm_lead l WHERE :tipo = 'L' AND l.ID_LEAD = :id
+			UNION SELECT l.lig_id_responsavel FROM ${pri}.crm_lead l WHERE :tipo = 'L' AND l.ID_LEAD = :id
+			UNION SELECT l.lig_id_operador FROM ${pri}.crm_lead l WHERE :tipo = 'L' AND l.ID_LEAD = :id
+			UNION SELECT l.LIG_ID_CAPTADOR FROM ${pri}.crm_lead l WHERE :tipo = 'L' AND l.ID_LEAD = :id)
 		ORDER BY v.NOME`, { tipo: tarefa.crm_tipo, id: Number(tarefa.crm_id) });
 	const daTarefa = new Set([tarefa.responsavel_id, tarefa.usuario_id, ...(tarefa.auxiliares || []).map((p) => p.codigo), ...(tarefa.interessados || []).map((p) => p.codigo)].map(Number));
-	const comAcesso = await Promise.all(linhas.map((l) => daTarefa.has(Number(l.codigo)) || helper.verificarPermissao('190.01', Number(l.codigo))));
+	const comAcesso = await Promise.all(linhas.map((l) => daTarefa.has(Number(l.codigo)) || helper.verificarPermissao(tarefa.crm_tipo === 'L' ? '191.01' : '190.01', Number(l.codigo))));
 	return linhas.filter((l, i) => comAcesso[i])
 		.map((l) => ({ codigo: Number(l.codigo), nome: String(l.nome || '').trim(), apelido: String(l.apelido || '').trim() }));
 }
