@@ -14032,7 +14032,7 @@
         "tags": [
           "Pedidos de venda"
         ],
-        "description": "Registro com cliente, entrega, produtos, serviços, parcelas, observações, histórico de status (log_status), se já tem algo faturado ou separado e as permissões do usuário. Exige a permissão de consulta da tela em que o registro aparece.<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "description": "Registro com cliente, entrega, produtos, serviços, parcelas, observações, histórico de status (log_status), se já tem algo faturado ou separado, a oportunidade do CRM que o gerou (<code>crm</code>, <code>crm_descricao</code>) e as permissões do usuário. Exige a permissão de consulta da tela em que o registro aparece.<br><br>Permissão do usuário de integração: <b>019.03</b>.",
         "parameters": [
           {
             "name": "id",

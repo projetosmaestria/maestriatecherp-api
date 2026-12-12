@@ -4,7 +4,8 @@
 //     (histórico com alterações reais e os registros automáticos do desktop);
 //   - oportunidades novas pela API em outras estratégias e colaboradores (uma da empresa 2, uma sem responsável, uma
 //     com o término vencido), com notas e uma mudança de fase pela prévia;
-//   - um orçamento demo ligado à "Reforma do banheiro social" (bloqueia a exclusão: 409).
+//   - um orçamento demo ligado à "Reforma do banheiro social" (bloqueia a exclusão: 409);
+//   - a "Obras e construtoras" com oportunidades em todas as fases (funil de vendas, uma com a previsão vencida).
 // Depois de crm_estrategias.js e crm_concorrentes.js. Sozinho: node demo/dados/crm_oportunidades.js [--limpar]
 const u = require('./util');
 
@@ -25,6 +26,11 @@ const NOVAS = [
   ['Troca do piso da recepção', 7, 'Venda rápida no balcão', 1, 2, 3, 'QUENTE', 4, 10, [[4, 30, 0]], [[1, 0]]],
   ['Reforma da fachada da loja', 8, 'Venda consultiva', 1, 4, 2, 'FRIA', 35, -5, [[5, 15, 0]], [[3, 30]]],
   ['Orçamento de rejunte para o condomínio', 12, 'Venda consultiva', 0, 5, null, 'MEDIA', 2, 20, [[4, 50, 0]], []],
+  // Mais oportunidades da "Obras e construtoras" (a primeira estratégia do funil de vendas): todas as fases com cartões
+  ['Telhas e calhas do centro comercial', 3, 'Obras e construtoras', 0, 3, 4, 'QUENTE', 3, 30, [[2, 80, 0]], [[2, 0]]],
+  ['Hidráulica do posto de saúde', 11, 'Obras e construtoras', 0, 2, null, 'FRIA', 20, -3, [[5, 40, 0]], []],
+  ['Blocos estruturais do condomínio Jardins', 5, 'Obras e construtoras', 2, 4, 3, 'MEDIA', 12, 18, [[1, 500, 0], [3, 120, 30]], []],
+  ['Acabamentos do edifício Mirante', 10, 'Obras e construtoras', 4, 3, 2, 'QUENTE', 40, -2, [[4, 90, 0], [5, 30, 0]], [[1, 0]]],
 ];
 
 // [descrição da oportunidade, tipo, texto, contato telefônico]
@@ -131,6 +137,10 @@ async function gerar(ctx) {
     WHERE op.ID_OPORTUNIDADE = ? ORDER BY o.CODIGO LIMIT 1`, [banheiro || 0]);
   const [qualquer] = orc ? [orc] : await u.sql(`SELECT CODIGO codigo FROM ${T('principal', 'cad_orca')} WHERE CRM = 0 ORDER BY CODIGO LIMIT 1`);
   if (banheiro && qualquer) await u.sql(`UPDATE ${T('principal', 'cad_orca')} SET CRM = ? WHERE CODIGO = ?`, [banheiro, qualquer.codigo]);
+
+  // Orçamento gerado pela própria oportunidade (Mais ações > Gerar orçamento): vínculo, nota automática e "Oportunidade nº" no orçamento
+  const telhas = await idOportunidade('Telhas e calhas do centro comercial');
+  if (telhas) await u.api('POST', `/crm_oportunidade/${telhas}/gerar`, { tipo: 1 });
 
   if (ctx && ctx.contagem) ctx.contagem['CRM: oportunidades'] = `${NOVAS.length} novas, ${ITENS_ANTIGAS.length} com itens, ${NOTAS.length} notas`;
   return NOVAS.length;

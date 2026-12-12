@@ -38,12 +38,18 @@ jest.mock('../../utils/filiais_usuario', () => ({
 	condicao: jest.fn(async (req, coluna) => ` AND ${coluna} IN (1)`),
 	where: jest.fn(async () => ({})),
 }));
+jest.mock('../../controllers/crm/oportunidade_tarefas', () => ({
+	contar: jest.fn(async () => 0),
+	excluir: jest.fn(async () => ({ quantidade: 0, concluir: async () => {} })),
+	resumoDeVarias: jest.fn(async () => ({})),
+}));
 jest.mock('../../utils/usos', () => ({ emUso: jest.fn(async () => []), referenciaBloqueada: () => null }));
 
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const { emUso } = require('../../utils/usos');
 const op = require('../../controllers/crm/oportunidade');
+const tarefasCrm = require('../../controllers/crm/oportunidade_tarefas');
 
 const resposta = () => {
 	const res = { statusCode: 200, corpo: null };
@@ -218,6 +224,15 @@ describe('validação', () => {
 		expect(res.corpo.erros).toContain('O responsável precisa ser diferente do colaborador.');
 	});
 
+	test('status é obrigatório: vazio é recusado na inclusão e na alteração', async () => {
+		const res = await pedir(op.create, { body: corpoValido({ status: 0 }) });
+		expect(res.statusCode).toBe(422);
+		expect(res.corpo.erros).toContain('Escolha o status da oportunidade.');
+		const alt = await pedir(op.update, { params: { id: 6 }, body: { status: '' } });
+		expect(alt.statusCode).toBe(422);
+		expect(alt.corpo.erros).toContain('Escolha o status da oportunidade.');
+	});
+
 	test('produto repetido e fase fora da estratégia são recusados', async () => {
 		const res = await pedir(op.create, {
 			body: corpoValido({ fase: 77, produtos: [{ produto: 1, tabela: 1, unidade: 11, quantidade: 1, valor_unitario: 5 }, { produto: 1, tabela: 1, unidade: 11, quantidade: 2, valor_unitario: 5 }] }),
@@ -354,5 +369,126 @@ describe('notas', () => {
 		expect(sql).toContain("'False'");
 		expect(repl).toMatchObject({ op: 6, usuario: 3, tipo: 'Ligação', mensagem: 'Cliente pediu retorno amanhã.', contato: 'S' });
 		expect(auditoria.registrar).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ tabela: 'crm_oportunidade', acao: 'A' }));
+	});
+});
+
+describe('funil de vendas (190.07)', () => {
+	const rotasFunil = () => {
+		mockRotas.unshift(
+			[/FROM principal\.crm_estrategia est\s+WHERE est\.ID_ESTRATEGIA = :estrategia/, (r) => (Number(r.estrategia) === 5 ? [{ id: 5, nome: 'Venda consultiva' }] : [])],
+			[/GROUP BY COALESCE\(o\.LIG_ID_FASE, 0\)/, [{ fase: 31, quantidade: 2, total: '300.00' }, { fase: 33, quantidade: 1, total: '100.00' }, { fase: 77, quantidade: 1, total: '50.00' }]],
+			[/'N'\) atrasada\s+FROM/, [
+				{ ...baseOportunidade(), codigo: 1, fase: 31, total: '200.00', atrasada: 'S' },
+				{ ...baseOportunidade(), codigo: 2, fase: 31, total: '100.00', atrasada: 'N' },
+				{ ...baseOportunidade(), codigo: 3, fase: 33, total: '100.00', atrasada: 'N' },
+				{ ...baseOportunidade(), codigo: 4, fase: 77, total: '50.00', atrasada: 'N' },
+			]],
+		);
+	};
+
+	test('sem a 190.07: 403 com o caminho', async () => {
+		negar('190.07');
+		const res = await pedir(op.funil, { query: { estrategia: 5 } });
+		expect(res.statusCode).toBe(403);
+		expect(res.corpo.message).toContain('190.07');
+	});
+
+	test('sem estratégia: 422; estratégia de empresa não liberada: 404', async () => {
+		rotasFunil();
+		expect((await pedir(op.funil, {})).statusCode).toBe(422);
+		expect((await pedir(op.funil, { query: { estrategia: 8 } })).statusCode).toBe(404);
+	});
+
+	test('colunas na ordem das fases com quantidade, valor e cartões; fase de fora vai para "Fora das fases"', async () => {
+		rotasFunil();
+		const res = await pedir(op.funil, { query: { estrategia: 5, fase: 31 } });
+		expect(res.statusCode).toBe(200);
+		const { colunas } = res.corpo;
+		expect(colunas.map((c) => c.nome)).toEqual(['Primeiro contato', 'Negociação', 'Venda concluída', 'Fora das fases']);
+		expect(colunas[0]).toMatchObject({ quantidade: 2, total: 300 });
+		expect(colunas[0].cartoes.map((c) => c.codigo)).toEqual([1, 2]);
+		expect(colunas[0].cartoes[0]).toMatchObject({ atrasada: 'S', total: 200 });
+		expect(colunas[1]).toMatchObject({ quantidade: 0, total: 0, cartoes: [] });
+		expect(colunas[3]).toMatchObject({ fora: true, quantidade: 1, total: 50 });
+		expect(res.corpo).toMatchObject({ quantidade: 4, total: 450 });
+		// o filtro de fase da listagem não vale no funil (as colunas já são as fases) e a filial é aplicada
+		const sqls = require('../../databases/sq_principal').query.mock.calls.map((c) => c[0]);
+		expect(sqls.some((s) => /o\.LIG_ID_FASE = :fase/.test(s))).toBe(false);
+		expect(sqls.some((s) => /GROUP BY/.test(s) && /est\.LIG_ID_EMPRESA IN \(1\)/.test(s))).toBe(true);
+	});
+});
+
+describe('relatório de oportunidades (190.11)', () => {
+	let quantidade;
+	beforeEach(() => {
+		quantidade = 2;
+		mockRotas.unshift(
+			[/SELECT COUNT\(\*\) total FROM principal\.crm_oportunidade o/, () => [{ total: quantidade }]],
+			[/SELECT p\.LIG_ID_OPORTUNIDADE oportunidade/, [{ oportunidade: 1, produto: 1, descricao: 'Produto Um', unidade: 'UN', quantidade: '2', valor_unitario: '50', valor_desconto: '0', total: '100' }]],
+			[/SELECT s\.LIG_ID_OPORTUNIDADE oportunidade/, [{ oportunidade: 2, servico: 1, descricao: 'Instalação', valor_unitario: '80', valor_desconto: '0', total: '80' }]],
+			[/FROM principal\.cad_orca c WHERE c\.CRM IN/, [{ oportunidade: 1, codigo: 500, tipo: 1, situacao: 'AB', data_cadastro: '2026-12-10', total: '100' }]],
+			[/FROM principal\.crm_oportunidade o[\s\S]*ORDER BY/, [
+				{ ...baseOportunidade(), codigo: 1, total_produtos: '100', total_servicos: '0', total: '100' },
+				{ ...baseOportunidade(), codigo: 2, total_produtos: '0', total_servicos: '80', total: '80' },
+			]],
+		);
+	});
+
+	test('sem a 190.11: 403 com o caminho', async () => {
+		negar('190.11');
+		const res = await pedir(op.relatorio, {});
+		expect(res.statusCode).toBe(403);
+		expect(res.corpo.message).toContain('190.11');
+	});
+
+	test('acima de 3.000 oportunidades: 422 pedindo para restringir os filtros', async () => {
+		quantidade = 3001;
+		const res = await pedir(op.relatorio, {});
+		expect(res.statusCode).toBe(422);
+		expect(res.corpo.message).toContain('Restrinja os filtros');
+	});
+
+	test('traz produtos, serviços e pedidos só quando pedidos, com os totais', async () => {
+		const res = await pedir(op.relatorio, { query: { produtos: '1', servicos: '1', pedidos: '1' } });
+		expect(res.statusCode).toBe(200);
+		expect(res.corpo.totais).toEqual({ produtos: 100, servicos: 80, total: 180 });
+		const [um, dois] = res.corpo.data;
+		expect(um.produtos).toHaveLength(1);
+		expect(um.pedidos[0]).toMatchObject({ codigo: 500, tipo_texto: 'Orçamento', total: 100 });
+		expect(dois.servicos[0]).toMatchObject({ descricao: 'Instalação', total: 80 });
+
+		const sem = await pedir(op.relatorio, {});
+		expect(sem.corpo.data[0]).toMatchObject({ produtos: [], servicos: [], pedidos: [] });
+	});
+
+	test('pedidos gerados seguem a liberação de filial', async () => {
+		await pedir(op.relatorio, { query: { pedidos: '1' } });
+		const sqls = require('../../databases/sq_principal').query.mock.calls.map((c) => c[0]);
+		expect(sqls.some((s) => /cad_orca c WHERE c\.CRM IN \(1,2\) AND c\.FILIAL IN \(1\)/.test(s))).toBe(true);
+	});
+});
+
+describe('exclusão com as tarefas da oportunidade', () => {
+	test('com tarefas ligadas e sem confirmar: 409 confirmar_tarefas com a quantidade e nada excluído', async () => {
+		tarefasCrm.contar.mockResolvedValueOnce(3);
+		const res = await pedir(op.delete, { params: { id: '6' } });
+		expect(res.statusCode).toBe(409);
+		expect(res.corpo).toMatchObject({ codigo: 'confirmar_tarefas', quantidade: 3 });
+		expect(res.corpo.message).toContain('3 tarefas');
+		expect(mockGravacoes).toHaveLength(0);
+		expect(tarefasCrm.excluir).not.toHaveBeenCalled();
+	});
+
+	test('confirmado (?tarefas=1): as tarefas saem na mesma transação e a limpeza roda depois', async () => {
+		const concluir = jest.fn(async () => {});
+		tarefasCrm.contar.mockResolvedValueOnce(2);
+		tarefasCrm.excluir.mockResolvedValueOnce({ quantidade: 2, concluir });
+		const res = await pedir(op.delete, { params: { id: '6' }, query: { tarefas: '1' } });
+		expect(res.statusCode).toBe(200);
+		expect(tarefasCrm.excluir).toHaveBeenCalledWith(expect.anything(), [6], expect.anything());
+		expect(concluir).toHaveBeenCalled();
+		expect(res.corpo).toMatchObject({ tarefas: 2 });
+		expect(res.corpo.message).toContain('2 tarefas excluídas junto');
+		expect(gravou(/DELETE FROM principal\.crm_oportunidade WHERE/)).toHaveLength(1);
 	});
 });

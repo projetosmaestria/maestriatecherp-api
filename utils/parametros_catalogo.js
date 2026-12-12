@@ -894,7 +894,7 @@ const CRM_SISTEMA = {
 	},
 	MULTIPLOS_PEDIDOS_OPORTUNIDADE: {
 		tipo: 'sn', rotulo: 'Permitir mais de um pedido por oportunidade',
-		ajuda: 'Com "Não", cada oportunidade pode gerar um só orçamento, pedido, contrato ou O.S.: a segunda tentativa é recusada com o aviso de que a oportunidade já gerou um pedido. Com "Sim", a mesma oportunidade pode gerar vários. (Por enquanto só no SAX desktop: gerar o pedido a partir da oportunidade chega ao SAX Web numa próxima entrega.)',
+		ajuda: 'Com "Não", cada oportunidade pode gerar um só orçamento, pedido, contrato ou O.S.: a segunda tentativa é recusada com o aviso de que a oportunidade já gerou um pedido. Com "Sim", a mesma oportunidade pode gerar vários. Vale no SAX desktop e no SAX Web (Oportunidades > Mais ações > Gerar orçamento, contrato ou O.S.).',
 	},
 };
 

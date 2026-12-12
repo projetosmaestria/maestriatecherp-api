@@ -412,6 +412,7 @@ async function montar(body, atual, ac, par, { origem = 'M' } = {}) {
 		const [t] = await consultar(`SELECT ID id, PROJETO_ID projeto_id, ATIVIDADE_ID atividade_id, TIPO tipo, SITUACAO situacao, TITULO titulo
 			FROM ${PUB()}.projeto_tarefa WHERE ID = :tarefaId`, { tarefaId });
 		if (!t) problemas.push(`Tarefa ${tarefaId} não encontrada.`);
+		else if (!t.projeto_id) problemas.push(`A tarefa "${t.titulo}" é de uma oportunidade do CRM: não recebe lançamento de horas.`);
 		else {
 			projetoId = Number(t.projeto_id);
 			atividadeId = t.atividade_id ? Number(t.atividade_id) : null;
@@ -829,6 +830,7 @@ module.exports.semana = async function (req, res) {
 			(SELECT TRIM(x.DESCRICAO) FROM ${PUB()}.projeto_atividades x WHERE x.ID_ATIVIDADE = t.ATIVIDADE_ID) nome_atividade
 			FROM ${PUB()}.projeto_tarefa t
 			WHERE t.TIPO = 'T' AND t.SITUACAO IN ('A','E','I','R') AND NOT EXISTS (SELECT 1 FROM ${PUB()}.projeto_tarefa f WHERE f.PAI_ID = t.ID)
+				AND t.PROJETO_ID IS NOT NULL
 				AND (t.RESPONSAVEL_ID = :colaborador OR EXISTS (SELECT 1 FROM ${PUB()}.projeto_tarefa_pessoa pp WHERE pp.TAREFA_ID = t.ID AND pp.COLABORADOR_ID = :colaborador AND pp.PAPEL = 'A'))
 			ORDER BY nome_projeto, t.FIM_PREVISTO IS NULL, t.FIM_PREVISTO, t.ID LIMIT 50`, { colaborador });
 		const linhas = new Map();

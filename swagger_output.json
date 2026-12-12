@@ -7662,8 +7662,22 @@
         "tags": [
           "Geral"
         ],
-        "description": "Lista as tarefas, subtarefas e marcos dos projetos — Projetos > Tarefas e Minhas tarefas. Exige 1045.01.<br><br>  Sem a permissão 1045.07 (Ver todos os projetos), só aparecem os projetos de que o usuário participa (responsável do projeto, interessado do projeto, ou responsável, auxiliar, interessado ou criador de alguma tarefa).<br><br>  Cada linha traz a tarefa com <code>nome_projeto</code>, <code>nome_atividade</code>, <code>nome_responsavel</code>, <code>auxiliares</code> (nomes), <code>nivel</code> (1 a 3), <code>qtd_subtarefas</code>, <code>aguardando</code> (S/N), <code>atrasada</code> (S/N), <code>dias_atraso</code>, <code>pode_alterar</code> e <code>pode_concluir</code>.<br><br>  <b>Exemplo</b> — minhas tarefas abertas: <code>GET /projeto_tarefa?minhas=1&situacao=abertas</code>",
+        "description": "Lista as tarefas, subtarefas e marcos dos projetos — Projetos > Tarefas e Minhas tarefas.<br><br>  Sem a permissão 1045.07 (Ver todos os projetos), só aparecem os projetos de que o usuário participa (responsável do projeto, interessado do projeto, ou responsável, auxiliar, interessado ou criador de alguma tarefa).<br><br>  Cada linha traz a tarefa com <code>nome_projeto</code>, <code>nome_atividade</code>, <code>nome_responsavel</code>, <code>auxiliares</code> (nomes), <code>nivel</code> (1 a 3), <code>qtd_subtarefas</code>, <code>aguardando</code> (S/N), <code>atrasada</code> (S/N), <code>dias_atraso</code>, <code>pode_alterar</code> e <code>pode_concluir</code>.<br><br>  Tarefas do CRM (oportunidade; lead na etapa 4): com a 190.01 aparecem as das oportunidades de empresas liberadas ao usuário; o participante (responsável, auxiliar, interessado ou quem criou) sempre vê as dele. Exige 1045.01 ou 190.01. Cada linha traz também <code>origem</code> (P projeto, O oportunidade, L lead), <code>origem_texto</code>, <code>crm_tipo</code>, <code>crm_id</code>, <code>nome_crm</code> e <code>crm_link</code>.<br><br>  <b>Exemplo</b> — minhas tarefas abertas: <code>GET /projeto_tarefa?minhas=1&situacao=abertas</code>; tarefas de uma oportunidade: <code>GET /projeto_tarefa?crm_tipo=O&crm_id=15</code> (403 sem 190.01, 404 se a oportunidade não existe ou é de empresa não liberada)",
         "parameters": [
+          {
+            "name": "oportunidade,",
+            "in": "query"
+          },
+          {
+            "name": "crm_tipo,",
+            "in": "query"
+          },
+          {
+            "name": "crm_id",
+            "in": "query",
+            "type": "integer",
+            "description": "Código do registro do CRM (com crm_tipo)."
+          },
           {
             "name": "projeto_id",
             "in": "query",
@@ -7702,6 +7716,24 @@
             "in": "query",
             "type": "string",
             "description": "Palavras no título, no projeto ou no código (12, = código exato)."
+          },
+          {
+            "name": "origem",
+            "in": "query",
+            "type": "string",
+            "description": "P projeto, O oportunidade, L lead (lista separada por vírgula)."
+          },
+          {
+            "name": "crm_tipo",
+            "in": "query",
+            "type": "string",
+            "description": "O oportunidade (L lead, etapa 4): só as tarefas desse registro do CRM, com crm_id."
+          },
+          {
+            "name": "oportunidade",
+            "in": "query",
+            "type": "integer",
+            "description": "Atalho para crm_tipo=O&crm_id=N."
           },
           {
             "name": "atividade_id",
@@ -7796,6 +7828,12 @@
           "200": {
             "description": "OK"
           },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
           "422": {
             "description": "Unprocessable Entity"
           },
@@ -7814,10 +7852,16 @@
         "tags": [
           "Geral"
         ],
-        "description": "Cria uma tarefa, subtarefa ou marco.<br><br>  <b>Corpo:</b> titulo (até 200), tipo (T ou M), projeto_id, atividade_id, pai_id (tarefa-mãe: o projeto e a atividade vêm dela; até 3 níveis), descricao, responsavel_id, auxiliares ([{ colaborador_id, horas_alocadas }]), interessados ([colaborador_id]), prioridade (1–4), situacao (A, E, I, R, C, X), inicio_previsto, fim_previsto, inicio_real, fim_real (AAAA-MM-DD), horas_previstas, percentual (0–100), dependencias ([{ predecessora_id, tipo: TI|II|TT|IT, defasagem_dias }]).<br><br>  Exige 1045.02 (403) e participar do projeto (ou 1045.07). 422 com a lista dos problemas (projeto inativo, colaborador inexistente ou inativo, datas, ciclo de dependências, nível...). Avisa no sino o responsável, os auxiliares e os interessados. Registrado no log de auditoria e na linha do tempo.",
+        "description": "Cria uma tarefa, subtarefa ou marco.<br><br>  <b>Corpo:</b> titulo (até 200), tipo (T ou M), projeto_id <b>ou</b> oportunidade (ou crm_tipo + crm_id), atividade_id, pai_id (tarefa-mãe: o projeto e a atividade vêm dela; até 3 níveis), descricao, responsavel_id, auxiliares ([{ colaborador_id, horas_alocadas }]), interessados ([colaborador_id]), prioridade (1–4), situacao (A, E, I, R, C, X), inicio_previsto, fim_previsto, inicio_real, fim_real (AAAA-MM-DD), horas_previstas, percentual (0–100), dependencias ([{ predecessora_id, tipo: TI|II|TT|IT, defasagem_dias }]).<br><br>  Tarefa de projeto: exige 1045.02 (403) e participar do projeto (ou 1045.07). Tarefa da oportunidade: exige 190.03 (403) e a oportunidade de empresa liberada (404); só o básico (título, descrição, responsável, auxiliares e interessados, prazo, prioridade, situação, subtarefas): atividade, marco, predecessoras, horas e portal do cliente respondem 422, assim como projeto e oportunidade juntos ou nenhum dos dois. Subtarefa herda o dono da tarefa-mãe. 422 com a lista dos problemas (projeto inativo, colaborador inexistente ou inativo, datas, ciclo de dependências, nível...). Avisa no sino o responsável, os auxiliares e os interessados. Registrado no log de auditoria e na linha do tempo.",
         "responses": {
           "200": {
             "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
           },
           "422": {
             "description": "Unprocessable Entity"
@@ -7886,13 +7930,19 @@
         ]
       }
     },
-    "/projeto_tarefa/{id}/resumo": {
+    "/projeto_tarefa/crm/{tipo}/{id}/resumo": {
       "get": {
         "tags": [
           "Geral"
         ],
-        "description": "Prévia da tarefa na listagem: a tarefa (como no GET /:id) e os últimos 8 eventos da linha do tempo. Exige 1045.01; 404 para tarefa de projeto de que o usuário não participa.",
+        "description": "Tarefas de uma oportunidade (tipo O; lead na etapa 4) para a prévia e o card da tela: <code>{ registro: { tipo, id, descricao, empresa, rotulo, link }, total, tarefas_abertas, tarefas_atrasadas, proxima_tarefa: { codigo, titulo, prazo } | null, pode_criar, nova_tarefa }</code>. A próxima é a aberta de menor prazo (sem prazo por último), depois a de maior prioridade.<br><br>  Exige 190.01 (403); 404 se a oportunidade não existe ou é de empresa não liberada; 422 se a base ainda não tem as colunas do CRM.<br><br>  <b>Exemplo</b>: <code>GET /projeto_tarefa/crm/O/15/resumo</code>",
         "parameters": [
+          {
+            "name": "tipo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
           {
             "name": "id",
             "in": "path",
@@ -7904,8 +7954,44 @@
           "200": {
             "description": "OK"
           },
+          "403": {
+            "description": "Forbidden"
+          },
           "404": {
             "description": "Not Found"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/projeto_tarefa/{id}/resumo": {
+      "get": {
+        "tags": [
+          "Geral"
+        ],
+        "description": "Prévia da tarefa na listagem: a tarefa (como no GET /:id) e os últimos 8 eventos da linha do tempo. Exige 1045.01 (tarefa de oportunidade: 190.01 ou participar da tarefa); 404 para tarefa de projeto de que o usuário não participa ou de oportunidade de empresa não liberada.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
           },
           "500": {
             "description": "Internal Server Error"
@@ -7936,9 +8022,6 @@
         "responses": {
           "200": {
             "description": "OK"
-          },
-          "404": {
-            "description": "Not Found"
           },
           "500": {
             "description": "Internal Server Error"
@@ -8051,7 +8134,7 @@
         "tags": [
           "Geral"
         ],
-        "description": "Apaga o comentário e os arquivos dele. O autor nas primeiras 24 horas; depois, o responsável do projeto ou um supervisor.",
+        "description": "null0",
         "parameters": [
           {
             "name": "id",
@@ -8087,7 +8170,7 @@
         "tags": [
           "Geral"
         ],
-        "description": "null0",
+        "description": "O arquivo de um comentário (exige 1045.01 e ver a tarefa). <code>?miniatura=1</code> traz a miniatura da imagem; <code>?baixar=1</code> responde como download.",
         "parameters": [
           {
             "name": "id",
@@ -8120,7 +8203,7 @@
         "tags": [
           "Geral"
         ],
-        "description": "A tarefa com nomes, <code>auxiliares</code> e <code>interessados</code> ([{ codigo, nome, horas_alocadas }]), <code>predecessoras</code>, <code>sucessoras</code>, <code>subtarefas</code>, <code>versao</code>, <code>pode_alterar</code>, <code>pode_concluir</code> e <code>papeis</code> do usuário (R responsável, A auxiliar, I interessado, C criador, G gerente do projeto). Exige 1045.01; 404 para tarefa de projeto de que o usuário não participa.",
+        "description": "A tarefa com nomes, <code>auxiliares</code> e <code>interessados</code> ([{ codigo, nome, horas_alocadas }]), <code>predecessoras</code>, <code>sucessoras</code>, <code>subtarefas</code>, <code>versao</code>, <code>pode_alterar</code>, <code>pode_concluir</code> e <code>papeis</code> do usuário (R responsável, A auxiliar, I interessado, C criador, G gerente do projeto). Exige 1045.01 (tarefa de oportunidade: 190.01 ou participar da tarefa); 404 para tarefa de projeto de que o usuário não participa ou de oportunidade de empresa não liberada.",
         "parameters": [
           {
             "name": "id",
@@ -8132,9 +8215,6 @@
         "responses": {
           "200": {
             "description": "OK"
-          },
-          "404": {
-            "description": "Not Found"
           },
           "500": {
             "description": "Internal Server Error"
@@ -8151,7 +8231,7 @@
         "tags": [
           "Geral"
         ],
-        "description": "Altera a tarefa (mesmo corpo do POST, mais <code>versao</code> lida). Campo ou lista que não vem fica como está.<br><br>  Exige 1045.03 e ser responsável, auxiliar, criador ou responsável do projeto (ou 1045.06); concluir e cancelar não valem para o auxiliar. 409 se outra pessoa gravou depois da leitura; 422 com a lista.",
+        "description": "Altera a tarefa (mesmo corpo do POST, mais <code>versao</code> lida). Campo ou lista que não vem fica como está.<br><br>  Tarefa de projeto: exige 1045.03 e ser responsável, auxiliar, criador ou responsável do projeto (ou 1045.06). Tarefa da oportunidade: 190.03 e a oportunidade visível (o dono não muda). Concluir e cancelar não valem para o auxiliar. 409 se outra pessoa gravou depois da leitura; 422 com a lista.",
         "parameters": [
           {
             "name": "id",
@@ -8161,9 +8241,6 @@
           }
         ],
         "responses": {
-          "404": {
-            "description": "Not Found"
-          },
           "409": {
             "description": "Conflict"
           },
@@ -8182,7 +8259,7 @@
         "tags": [
           "Geral"
         ],
-        "description": "Remove uma ou mais tarefas (códigos separados por vírgula), com as subtarefas, pessoas, dependências e linha do tempo. Exige 1045.04; tudo ou nada (403 se não puder alterar alguma).",
+        "description": "Remove uma ou mais tarefas (códigos separados por vírgula), com as subtarefas, pessoas, dependências e linha do tempo. Exige 1045.04 (tarefas de projeto) ou 190.03 (tarefas de oportunidade); tudo ou nada (403 se não puder alterar alguma).",
         "parameters": [
           {
             "name": "id",
@@ -8234,9 +8311,6 @@
           "200": {
             "description": "OK"
           },
-          "404": {
-            "description": "Not Found"
-          },
           "409": {
             "description": "Conflict"
           },
@@ -8272,9 +8346,6 @@
         "responses": {
           "200": {
             "description": "OK"
-          },
-          "404": {
-            "description": "Not Found"
           },
           "500": {
             "description": "Internal Server Error"
@@ -73921,7 +73992,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Inclui orçamento (tipo 1) ou ordem de serviço (<code>tipo</code>=3) com <code>produtos</code>, <code>servicos</code> e <code>parcelas</code>, numa transação. Exige 017.05; com <code>finalizar</code>=true já grava aprovado (pedido) e exige 017.11. Usuário = o logado; totais recalculados (desconto geral rateado nos itens, como o desktop) e parcelas conferidas com o total (422 com a lista dos problemas). Endereço de entrega copiado do cliente. <b>Preço de cada produto pelo serviço de preços</b> (POST /pedidos_venda/precos): <code>unitario</code> ausente = o preço do cliente; diferente dele exige 017.61; <code>tabela</code> do item diferente da do orçamento exige 017.36; líquido abaixo do mínimo (desconto máximo do produto/tabela/unidade ou da forma, promoção) exige 017.14 ou <code>liberacao</code> do supervisor (POST /pedidos_venda/liberacao_preco) — 422 com o que passou do limite. <b>Desconto máximo do vendedor</b> (parâmetro da empresa, vale também no PUT): acima dele, <code>finalizar</code> exige <code>autorizacao_desconto</code> (POST /pedidos_venda/autorizacao_desconto) — sem ela, 422 com <code>codigo</code>=autorizacao_desconto e os itens; salvar sem finalizar passa, com o <code>aviso</code>. <b>Impostos calculados pela API</b> (serviço de tributação, na mesma transação; os impostos do corpo são ignorados) e gravados em cad_orca, pro_orca, ser_orca e pro_orca_ibscbs/ser_orca_ibscbs; TOTAL_GERAL pela fórmula do desktop (com ICMS ST, FCP-ST, ICMS recolhido e retenções). Campos fiscais: <code>transacao</code> (código; com a transação padrão da empresa preenchida vale ela — GET /pedidos_venda/transacoes), <code>consumidor_final</code> (S/N; sem ele, o do cliente), <code>indicador_presenca</code> (código da NF-e 0–5 ou 9; gravado no índice do desktop), <code>tributos</code> (N = caixa \"Tributos\" desmarcada: ICMS, IPI, PIS/COFINS, ISS e retenções zerados; IBS/CBS pela regra), <code>subtr_irff</code>/<code>subtr_inss</code>/<code>subtr_issqn</code>/<code>subtr_csll</code>. Transação obrigatória para finalizar. A resposta traz <code>avisos_impostos</code>.",
+        "description": "Inclui orçamento (tipo 1) ou ordem de serviço (<code>tipo</code>=3) com <code>produtos</code>, <code>servicos</code> e <code>parcelas</code>, numa transação. Exige 017.05; com <code>finalizar</code>=true já grava aprovado (pedido) e exige 017.11. Usuário = o logado; totais recalculados (desconto geral rateado nos itens, como o desktop) e parcelas conferidas com o total (422 com a lista dos problemas). Endereço de entrega copiado do cliente. <b>Preço de cada produto pelo serviço de preços</b> (POST /pedidos_venda/precos): <code>unitario</code> ausente = o preço do cliente; diferente dele exige 017.61; <code>tabela</code> do item diferente da do orçamento exige 017.36; líquido abaixo do mínimo (desconto máximo do produto/tabela/unidade ou da forma, promoção) exige 017.14 ou <code>liberacao</code> do supervisor (POST /pedidos_venda/liberacao_preco) — 422 com o que passou do limite. <b>Desconto máximo do vendedor</b> (parâmetro da empresa, vale também no PUT): acima dele, <code>finalizar</code> exige <code>autorizacao_desconto</code> (POST /pedidos_venda/autorizacao_desconto) — sem ela, 422 com <code>codigo</code>=autorizacao_desconto e os itens; salvar sem finalizar passa, com o <code>aviso</code>. <b>Impostos calculados pela API</b> (serviço de tributação, na mesma transação; os impostos do corpo são ignorados) e gravados em cad_orca, pro_orca, ser_orca e pro_orca_ibscbs/ser_orca_ibscbs; TOTAL_GERAL pela fórmula do desktop (com ICMS ST, FCP-ST, ICMS recolhido e retenções). Campos fiscais: <code>transacao</code> (código; com a transação padrão da empresa preenchida vale ela — GET /pedidos_venda/transacoes), <code>consumidor_final</code> (S/N; sem ele, o do cliente), <code>indicador_presenca</code> (código da NF-e 0–5 ou 9; gravado no índice do desktop), <code>tributos</code> (N = caixa \"Tributos\" desmarcada: ICMS, IPI, PIS/COFINS, ISS e retenções zerados; IBS/CBS pela regra), <code>subtr_irff</code>/<code>subtr_inss</code>/<code>subtr_issqn</code>/<code>subtr_csll</code>. Transação obrigatória para finalizar. A resposta traz <code>avisos_impostos</code>. <b>CRM</b>: <code>crm</code> (oportunidade), <code>evento</code>, <code>midia</code> e <code>campanha</code> (códigos conferidos, 422 se não existem; ausentes = 0 na inclusão e mantidos na alteração). <b>Unidade do produto</b>: <code>produtos[].unidade</code> (sigla) e/ou <code>produtos[].item_unid</code> precisam ser uma unidade do produto (422; unidade não fracionável só aceita quantidade inteira); o preço e pro_orca saem nessa unidade. Sem ela, a unidade de venda padrão (item novo) ou a gravada.",
         "responses": {
           "default": {
             "description": ""
@@ -73992,7 +74063,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Registro com cliente, entrega, produtos, serviços, parcelas, observações, histórico de status (log_status), se já tem algo faturado ou separado e as permissões do usuário. Exige a permissão de consulta da tela em que o registro aparece.",
+        "description": "Registro com cliente, entrega, produtos, serviços, parcelas, observações, histórico de status (log_status), se já tem algo faturado ou separado, a oportunidade do CRM que o gerou (<code>crm</code>, <code>crm_descricao</code>) e as permissões do usuário. Exige a permissão de consulta da tela em que o registro aparece.",
         "parameters": [
           {
             "name": "id",
@@ -74643,7 +74714,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "null1",
+        "description": "Baixa manual do pedido (AI/AP/FP -> BM): separação volta a N, grava data/hora da baixa e libera os lotes/séries reservados. Exige 019.12.",
         "parameters": [
           {
             "name": "id",
@@ -80059,6 +80130,67 @@
         ]
       }
     },
+    "/crm_oportunidade/funil": {
+      "get": {
+        "description": "",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "CRM e BI"
+        ]
+      }
+    },
+    "/crm_oportunidade/relatorio": {
+      "get": {
+        "description": "",
+        "parameters": [
+          {
+            "name": "produtos",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "servicos",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "pedidos",
+            "in": "query",
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "CRM e BI"
+        ]
+      }
+    },
     "/crm_oportunidade/{id}": {
       "get": {
         "description": "",
@@ -80223,6 +80355,42 @@
           },
           "404": {
             "description": "Not Found"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "CRM e BI"
+        ]
+      }
+    },
+    "/crm_oportunidade/{id}/gerar": {
+      "post": {
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
           },
           "422": {
             "description": "Unprocessable Entity"

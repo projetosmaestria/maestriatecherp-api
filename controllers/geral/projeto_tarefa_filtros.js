@@ -1,11 +1,16 @@
 const { catalogoPublico } = require('../../utils/filtro_avancado');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const portal = require('../../utils/projeto_portal');
+const CRM = require('../crm/oportunidade_tarefas');
 
 /*
  * Filtro avançado e colunas da grid de Projetos > Tarefas e Minhas tarefas (controllers/geral/projeto_tarefa.js).
  * A listagem é SQL próprio sobre publico.projeto_tarefa (apelido "t"). Mantenha CAMPOS e COLUNAS alinhados ao
  * incluir campos na tarefa.
+ *
+ * Tarefas do CRM (oportunidade; lead na etapa 4): PROJETO_ID vazio e o dono em CRM_TIPO/CRM_ID
+ * (controllers/crm/oportunidade_tarefas.js). Os campos do filtro que usam essas colunas só entram com o script
+ * script_crm_tarefas.sql aplicado; a coluna Origem existe sempre (sem o script, é sempre o projeto).
  */
 
 const PUB = () => bancoEmpresa.banco('publico');
@@ -23,6 +28,7 @@ const nomeColaborador = (coluna) => `(SELECT COALESCE(NULLIF(TRIM(v.NOME), ''), 
 
 // Nomes e indicadores calculados (apelido "t")
 const NOME = {
+	crm: () => CRM.nomeSql('t'),
 	projeto: () => `(SELECT TRIM(p.DESCRICAO) FROM ${PUB()}.projeto p WHERE p.ID_PROJETO = t.PROJETO_ID)`,
 	projetoAtivo: () => `(SELECT IF(p.ATIVO = 'N', 'N', 'S') FROM ${PUB()}.projeto p WHERE p.ID_PROJETO = t.PROJETO_ID)`,
 	gerente: () => `(SELECT p.LIG_ID_RESPONSAVEL FROM ${PUB()}.projeto p WHERE p.ID_PROJETO = t.PROJETO_ID)`,
@@ -59,7 +65,7 @@ const DIAS_ATRASO = `IF(t.SITUACAO IN ('A','E','I','R') AND t.FIM_PREVISTO < CUR
  * apelidos "pa" (mãe) e "av" (avó), ligados por LEFT JOIN na listagem.
  */
 const nivelChave = (ordem, id) => `CONCAT(LPAD(${ordem}, 6, '0'), LPAD(${id}, 10, '0'))`;
-const ESTRUTURA = `CONCAT(LPAD(t.PROJETO_ID, 10, '0'), LPAD(COALESCE(NULLIF(t.ATIVIDADE_ID, 0), 9999999999), 10, '0'),
+const ESTRUTURA = `CONCAT(LPAD(COALESCE(t.PROJETO_ID, 9999999999), 10, '0'), LPAD(COALESCE(NULLIF(t.ATIVIDADE_ID, 0), 9999999999), 10, '0'),
 	${nivelChave('COALESCE(av.ORDEM, pa.ORDEM, t.ORDEM)', 'COALESCE(av.ID, pa.ID, t.ID)')},
 	IF(pa.ID IS NULL, '', ${nivelChave('IF(av.ID IS NULL, t.ORDEM, pa.ORDEM)', 'IF(av.ID IS NULL, t.ID, pa.ID)')}),
 	IF(av.ID IS NULL, '', ${nivelChave('t.ORDEM', 't.ID')}))`;
@@ -85,6 +91,7 @@ function campos() {
 		projeto_codigo: { rotulo: 'Projeto (código)', grupo: 'Projeto', tipo: 'numero', sql: 't.PROJETO_ID' },
 		get projeto_ativo() { return { rotulo: 'Projeto ativo', grupo: 'Projeto', tipo: 'sn', sql: NOME.projetoAtivo() }; },
 		get atividade() { return { rotulo: 'Atividade (descrição)', grupo: 'Projeto', tipo: 'texto', sql: NOME.atividade(), semValor: 't.ATIVIDADE_ID IS NULL' }; },
+		...camposCrm(),
 
 		// Pessoas
 		get responsavel() { return { rotulo: 'Responsável', grupo: 'Pessoas', tipo: 'texto', sql: NOME.responsavel(), semValor: 't.RESPONSAVEL_ID IS NULL' }; },
@@ -116,15 +123,26 @@ function campos() {
 	};
 }
 
+/** Origem (projeto, oportunidade ou lead) e oportunidade: só com as colunas do CRM no banco. */
+function camposCrm() {
+	if (!CRM.disponivelAgora()) return {};
+	return {
+		origem: { rotulo: 'Origem (projeto, oportunidade ou lead)', grupo: 'Projeto', tipo: 'lista', valorTexto: true, sql: CRM.origemSql('t') },
+		oportunidade: { rotulo: 'Oportunidade (descrição)', grupo: 'Projeto', tipo: 'texto', sql: CRM.nomeSql('t'), semValor: "IFNULL(t.CRM_TIPO, '') <> 'O'" },
+		oportunidade_codigo: { rotulo: 'Oportunidade (código)', grupo: 'Projeto', tipo: 'numero', sql: "IF(t.CRM_TIPO = 'O', t.CRM_ID, NULL)" },
+	};
+}
+
 /*
  * Colunas da grid. Tipos próprios da tela (desenhados no front): tarefa (título com o recuo do nível, projeto e
- * atividade abaixo), pessoa (responsável), situacao, prioridade, percentual (barra) e prazo (fim previsto com atraso).
+ * atividade abaixo), origem (projeto ou registro do CRM, com link para a oportunidade), pessoa (responsável), situacao, prioridade, percentual (barra) e prazo (fim previsto com atraso).
  */
 function colunas() {
 	return {
 		codigo: { rotulo: 'Cód.', grupo: 'Identificação', tipo: 'numero', dado: 'id', ordem: 'id' },
 		tarefa: { rotulo: 'Tarefa', grupo: 'Identificação', tipo: 'tarefa', fixa: true, padrao: true, dado: 'titulo', ordem: 'estrutura' },
 		projeto: { rotulo: 'Projeto', grupo: 'Projeto', tipo: 'texto', dado: 'nome_projeto', ordem: 'nome_projeto' },
+		origem: { rotulo: 'Origem', grupo: 'Projeto', tipo: 'origem', dado: 'origem_texto', ordem: 'origem' },
 		atividade: { rotulo: 'Atividade', grupo: 'Projeto', tipo: 'texto', dado: 'nome_atividade', ordem: 'nome_atividade' },
 		responsavel: { rotulo: 'Responsável', grupo: 'Pessoas', tipo: 'pessoa', padrao: true, dado: 'nome_responsavel', ordem: 'nome_responsavel' },
 		auxiliares: { rotulo: 'Auxiliares', grupo: 'Pessoas', tipo: 'texto', padrao: true, dado: 'auxiliares' },
@@ -166,7 +184,7 @@ const ATALHOS = [
 ];
 
 const OPCOES = {
-	tipo: TIPOS, situacao: SITUACOES, prioridade: PRIORIDADES,
+	tipo: TIPOS, situacao: SITUACOES, prioridade: PRIORIDADES, origem: CRM.ORIGENS,
 	aprovacao_cliente: Object.entries(portal.APROVACAO_NOME).map(([valor, texto]) => ({ valor, texto })),
 };
 
@@ -176,6 +194,7 @@ const permitido = async () => () => true;
 /** GET /projeto_tarefa/filtros — campos, operadores, opções das listas e filtros prontos. */
 async function catalogo(req, res) {
 	try {
+		await CRM.disponivel();
 		const lista = catalogoPublico(campos(), await permitido(req)).map((c) => (OPCOES[c.campo] ? { ...c, opcoes: OPCOES[c.campo] } : c));
 		res.json({ campos: lista, atalhos: ATALHOS });
 	} catch (erro) {
@@ -186,5 +205,5 @@ async function catalogo(req, res) {
 
 module.exports = {
 	campos, colunas, permitido, catalogo, NOME, AGUARDANDO, ATRASADA, DIAS_ATRASO, ESTRUTURA, JUNCAO_ESTRUTURA,
-	SITUACOES, PRIORIDADES, TIPOS, ABERTAS,
+	SITUACOES, PRIORIDADES, TIPOS, ABERTAS, CRM,
 };

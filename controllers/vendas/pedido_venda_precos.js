@@ -283,19 +283,20 @@ async function prepararItens(req, { cab, codigo: orcamento = 0, produtos, servic
 		p.descontoInformado = !vazio(bruto.desconto);
 		p.liberacao = typeof bruto.liberacao === 'string' ? bruto.liberacao : '';
 	});
+	// Unidade do item: a informada no corpo (item.unidade, resolvida na gravação), senão a gravada, senão a padrão
+	const unidadeDo = (p) => {
+		if (p.unidade) return { itemUnid: p.unidade.item, fatorVal: p.unidade.fv };
+		const salvo = salvos.get(p.sequencia);
+		const mesmo = salvo && salvo.produto === p.produto;
+		return { itemUnid: mesmo ? salvo.itemUnid : 0, fatorVal: mesmo ? salvo.fatorVal : 0 };
+	};
 	const ctx = await precoVenda.carregar({
 		filial: efetivo.FILIAL, cliente: efetivo.CLIENTE, forma: efetivo.FORMA_PAGAMENTO, tabela: tabelaCab,
-		produtos: (produtos || []).map((p) => {
-			const salvo = salvos.get(p.sequencia);
-			const mesmo = salvo && salvo.produto === p.produto;
-			return { produto: p.produto, tabela: p.tabela, itemUnid: mesmo ? salvo.itemUnid : 0, fatorVal: mesmo ? salvo.fatorVal : 0 };
-		}),
+		produtos: (produtos || []).map((p) => ({ produto: p.produto, tabela: p.tabela, ...unidadeDo(p) })),
 		servicos: servicos || [],
 	});
 	for (const p of produtos || []) {
-		const salvo = salvos.get(p.sequencia);
-		const mesmo = salvo && salvo.produto === p.produto;
-		p.preco = ctx.produto({ produto: p.produto, tabela: p.tabela, itemUnid: mesmo ? salvo.itemUnid : 0, fatorVal: mesmo ? salvo.fatorVal : 0 });
+		p.preco = ctx.produto({ produto: p.produto, tabela: p.tabela, ...unidadeDo(p) });
 		if (!p.unitarioInformado) {
 			p.unitario = p.preco.unitario;
 			p.bruto = arred(p.quantidade * p.unitario);
@@ -334,7 +335,8 @@ function conferirItens(req, conf, { produtos, servicos }, erros) {
 		const salvo = salvos.get(p.sequencia);
 		const mesmo = salvo && salvo.produto === p.produto;
 		const unitarioMudou = !mesmo || diferente(p.unitario, salvo.unitario, tolUnit);
-		const mudou = !mesmo || unitarioMudou || diferente(p.quantidade, salvo.quantidade, 1e-7) || diferente(p.desconto, salvo.desconto) || p.tabela !== salvo.tabela;
+		const mudou = !mesmo || unitarioMudou || diferente(p.quantidade, salvo.quantidade, 1e-7) || diferente(p.desconto, salvo.desconto) || p.tabela !== salvo.tabela
+			|| (!!p.unidade && p.unidade.item !== salvo.itemUnid);
 		const pr = p.preco;
 		const rotulo = `produto ${p.produto} (item ${p.sequencia})`;
 		// Tabela do item diferente da do orçamento (desktop: troca da tabela com 017.36)

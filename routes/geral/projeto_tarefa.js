@@ -9,15 +9,20 @@ var visoes = require("../../controllers/geral/projeto_tarefa_visoes");
 router.get('/', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Geral'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-        /* #swagger.description = `Lista as tarefas, subtarefas e marcos dos projetos — Projetos > Tarefas e Minhas tarefas. Exige 1045.01.<br><br>
+        /* #swagger.description = `Lista as tarefas, subtarefas e marcos dos projetos — Projetos > Tarefas e Minhas tarefas.<br><br>
             Sem a permissão 1045.07 (Ver todos os projetos), só aparecem os projetos de que o usuário participa (responsável do projeto, interessado do projeto, ou responsável, auxiliar, interessado ou criador de alguma tarefa).<br><br>
             Cada linha traz a tarefa com <code>nome_projeto</code>, <code>nome_atividade</code>, <code>nome_responsavel</code>, <code>auxiliares</code> (nomes), <code>nivel</code> (1 a 3), <code>qtd_subtarefas</code>, <code>aguardando</code> (S/N), <code>atrasada</code> (S/N), <code>dias_atraso</code>, <code>pode_alterar</code> e <code>pode_concluir</code>.<br><br>
-            <b>Exemplo</b> — minhas tarefas abertas: <code>GET /projeto_tarefa?minhas=1&situacao=abertas</code>` */
+            Tarefas do CRM (oportunidade; lead na etapa 4): com a 190.01 aparecem as das oportunidades de empresas liberadas ao usuário; o participante (responsável, auxiliar, interessado ou quem criou) sempre vê as dele. Exige 1045.01 ou 190.01. Cada linha traz também <code>origem</code> (P projeto, O oportunidade, L lead), <code>origem_texto</code>, <code>crm_tipo</code>, <code>crm_id</code>, <code>nome_crm</code> e <code>crm_link</code>.<br><br>
+            <b>Exemplo</b> — minhas tarefas abertas: <code>GET /projeto_tarefa?minhas=1&situacao=abertas</code>; tarefas de uma oportunidade: <code>GET /projeto_tarefa?crm_tipo=O&crm_id=15</code> (403 sem 190.01, 404 se a oportunidade não existe ou é de empresa não liberada)` */
         /* #swagger.parameters['offset'] = { in: 'query', type: 'integer', description: 'Quantos registros pular. Padrão: 0.' } */
         /* #swagger.parameters['limit'] = { in: 'query', type: 'integer', description: 'Quantidade máxima. Padrão: 100; -1 traz todos.' } */
         /* #swagger.parameters['ordem'] = { in: 'query', type: 'string', description: 'JSON [{&quot;campo&quot;,&quot;ordem&quot;}]. Campos: estrutura (árvore, padrão), id, titulo, nome_projeto, nome_atividade, nome_responsavel, situacao, prioridade, inicio_previsto, fim_previsto, inicio_real, fim_real, horas_previstas, percentual, qtd_subtarefas, data_cadastro ou uma das colunas pedidas.' } */
         /* #swagger.parameters['texto'] = { in: 'query', type: 'string', description: 'Palavras no título, no projeto ou no código (12, = código exato).' } */
         /* #swagger.parameters['projeto_id'] = { in: 'query', type: 'integer' } */
+        /* #swagger.parameters['origem'] = { in: 'query', type: 'string', description: 'P projeto, O oportunidade, L lead (lista separada por vírgula).' } */
+        /* #swagger.parameters['crm_tipo'] = { in: 'query', type: 'string', description: 'O oportunidade (L lead, etapa 4): só as tarefas desse registro do CRM, com crm_id.' } */
+        /* #swagger.parameters['crm_id'] = { in: 'query', type: 'integer', description: 'Código do registro do CRM (com crm_tipo).' } */
+        /* #swagger.parameters['oportunidade'] = { in: 'query', type: 'integer', description: 'Atalho para crm_tipo=O&crm_id=N.' } */
         /* #swagger.parameters['atividade_id'] = { in: 'query', type: 'integer' } */
         /* #swagger.parameters['responsavel_id'] = { in: 'query', type: 'integer' } */
         /* #swagger.parameters['pessoa_id'] = { in: 'query', type: 'integer', description: 'Responsável ou auxiliar (com papel=R/A/I, só esse papel).' } */
@@ -56,11 +61,21 @@ router.get('/feriados', verificarjwt, (req, res) => {
 	visoes.feriados(req, res);
 });
 
+/* GET resumo das tarefas de um registro do CRM */
+router.get('/crm/:tipo/:id/resumo', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Geral'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Tarefas de uma oportunidade (tipo O; lead na etapa 4) para a prévia e o card da tela: <code>{ registro: { tipo, id, descricao, empresa, rotulo, link }, total, tarefas_abertas, tarefas_atrasadas, proxima_tarefa: { codigo, titulo, prazo } | null, pode_criar, nova_tarefa }</code>. A próxima é a aberta de menor prazo (sem prazo por último), depois a de maior prioridade.<br><br>
+            Exige 190.01 (403); 404 se a oportunidade não existe ou é de empresa não liberada; 422 se a base ainda não tem as colunas do CRM.<br><br>
+            <b>Exemplo</b>: <code>GET /projeto_tarefa/crm/O/15/resumo</code>` */
+	tarefa.crmResumo(req, res);
+});
+
 /* GET prévia */
 router.get('/:id/resumo', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Geral'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-        /* #swagger.description = `Prévia da tarefa na listagem: a tarefa (como no GET /:id) e os últimos 8 eventos da linha do tempo. Exige 1045.01; 404 para tarefa de projeto de que o usuário não participa.` */
+        /* #swagger.description = `Prévia da tarefa na listagem: a tarefa (como no GET /:id) e os últimos 8 eventos da linha do tempo. Exige 1045.01 (tarefa de oportunidade: 190.01 ou participar da tarefa); 404 para tarefa de projeto de que o usuário não participa ou de oportunidade de empresa não liberada.` */
 	tarefa.resumo(req, res);
 });
 
@@ -118,7 +133,7 @@ router.get('/:id/anexos/:anexo', verificarjwt, (req, res) => {
 router.get('/:id', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Geral'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-        /* #swagger.description = `A tarefa com nomes, <code>auxiliares</code> e <code>interessados</code> ([{ codigo, nome, horas_alocadas }]), <code>predecessoras</code>, <code>sucessoras</code>, <code>subtarefas</code>, <code>versao</code>, <code>pode_alterar</code>, <code>pode_concluir</code> e <code>papeis</code> do usuário (R responsável, A auxiliar, I interessado, C criador, G gerente do projeto). Exige 1045.01; 404 para tarefa de projeto de que o usuário não participa.` */
+        /* #swagger.description = `A tarefa com nomes, <code>auxiliares</code> e <code>interessados</code> ([{ codigo, nome, horas_alocadas }]), <code>predecessoras</code>, <code>sucessoras</code>, <code>subtarefas</code>, <code>versao</code>, <code>pode_alterar</code>, <code>pode_concluir</code> e <code>papeis</code> do usuário (R responsável, A auxiliar, I interessado, C criador, G gerente do projeto). Exige 1045.01 (tarefa de oportunidade: 190.01 ou participar da tarefa); 404 para tarefa de projeto de que o usuário não participa ou de oportunidade de empresa não liberada.` */
 	tarefa.read(req, res);
 });
 
@@ -127,8 +142,8 @@ router.post('/', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Geral'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
         /* #swagger.description = `Cria uma tarefa, subtarefa ou marco.<br><br>
-            <b>Corpo:</b> titulo (até 200), tipo (T ou M), projeto_id, atividade_id, pai_id (tarefa-mãe: o projeto e a atividade vêm dela; até 3 níveis), descricao, responsavel_id, auxiliares ([{ colaborador_id, horas_alocadas }]), interessados ([colaborador_id]), prioridade (1–4), situacao (A, E, I, R, C, X), inicio_previsto, fim_previsto, inicio_real, fim_real (AAAA-MM-DD), horas_previstas, percentual (0–100), dependencias ([{ predecessora_id, tipo: TI|II|TT|IT, defasagem_dias }]).<br><br>
-            Exige 1045.02 (403) e participar do projeto (ou 1045.07). 422 com a lista dos problemas (projeto inativo, colaborador inexistente ou inativo, datas, ciclo de dependências, nível...). Avisa no sino o responsável, os auxiliares e os interessados. Registrado no log de auditoria e na linha do tempo.` */
+            <b>Corpo:</b> titulo (até 200), tipo (T ou M), projeto_id <b>ou</b> oportunidade (ou crm_tipo + crm_id), atividade_id, pai_id (tarefa-mãe: o projeto e a atividade vêm dela; até 3 níveis), descricao, responsavel_id, auxiliares ([{ colaborador_id, horas_alocadas }]), interessados ([colaborador_id]), prioridade (1–4), situacao (A, E, I, R, C, X), inicio_previsto, fim_previsto, inicio_real, fim_real (AAAA-MM-DD), horas_previstas, percentual (0–100), dependencias ([{ predecessora_id, tipo: TI|II|TT|IT, defasagem_dias }]).<br><br>
+            Tarefa de projeto: exige 1045.02 (403) e participar do projeto (ou 1045.07). Tarefa da oportunidade: exige 190.03 (403) e a oportunidade de empresa liberada (404); só o básico (título, descrição, responsável, auxiliares e interessados, prazo, prioridade, situação, subtarefas): atividade, marco, predecessoras, horas e portal do cliente respondem 422, assim como projeto e oportunidade juntos ou nenhum dos dois. Subtarefa herda o dono da tarefa-mãe. 422 com a lista dos problemas (projeto inativo, colaborador inexistente ou inativo, datas, ciclo de dependências, nível...). Avisa no sino o responsável, os auxiliares e os interessados. Registrado no log de auditoria e na linha do tempo.` */
 	tarefa.create(req, res);
 });
 
@@ -153,7 +168,7 @@ router.put('/:id', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Geral'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
         /* #swagger.description = `Altera a tarefa (mesmo corpo do POST, mais <code>versao</code> lida). Campo ou lista que não vem fica como está.<br><br>
-            Exige 1045.03 e ser responsável, auxiliar, criador ou responsável do projeto (ou 1045.06); concluir e cancelar não valem para o auxiliar. 409 se outra pessoa gravou depois da leitura; 422 com a lista.` */
+            Tarefa de projeto: exige 1045.03 e ser responsável, auxiliar, criador ou responsável do projeto (ou 1045.06). Tarefa da oportunidade: 190.03 e a oportunidade visível (o dono não muda). Concluir e cancelar não valem para o auxiliar. 409 se outra pessoa gravou depois da leitura; 422 com a lista.` */
 	tarefa.update(req, res);
 });
 
@@ -161,7 +176,7 @@ router.put('/:id', verificarjwt, (req, res) => {
 router.delete('/:id', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Geral'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-        /* #swagger.description = `Remove uma ou mais tarefas (códigos separados por vírgula), com as subtarefas, pessoas, dependências e linha do tempo. Exige 1045.04; tudo ou nada (403 se não puder alterar alguma).` */
+        /* #swagger.description = `Remove uma ou mais tarefas (códigos separados por vírgula), com as subtarefas, pessoas, dependências e linha do tempo. Exige 1045.04 (tarefas de projeto) ou 190.03 (tarefas de oportunidade); tudo ou nada (403 se não puder alterar alguma).` */
 	tarefa.delete(req, res);
 });
 

@@ -1,0 +1,5 @@
+/*** SAX WEB: script_crm_oportunidades_relatorios_permissao.sql ***/
+
+/***INCLUINDO A FUNCAO 190.11 - RELATORIOS (CRM LISTA DE OPORTUNIDADES), SO SE FALTAR E SO COM A 190.10 JA NO CATALOGO***/
+/***IGNORAR_FALHA***/
+INSERT INTO `banco_principal`.`permissoes_funcoes` (PERMISSOES_ITEM_ID, ITEM_CODIGO, ITEM_NOME, ITEM, ITEM_NUMERO, ITEM_IDX, NUMERO_LINHA_ARQUIVO) SELECT 0, f.ITEM_CODIGO, f.ITEM_NOME, CONVERT(X'52656C6174C3B372696F73' USING utf8), '11', '190.11', NULL FROM `banco_principal`.`permissoes_funcoes` f WHERE f.ITEM_IDX = '190.10' AND NOT EXISTS (SELECT 1 FROM `banco_principal`.`permissoes_funcoes` x WHERE x.ITEM_IDX = '190.11') LIMIT 1;

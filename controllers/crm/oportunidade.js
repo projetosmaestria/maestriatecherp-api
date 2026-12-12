@@ -12,6 +12,7 @@ const precoVenda = require('../../services/precos/venda');
 const filtros = require('./oportunidade_filtros');
 const concorrentes = require('./oportunidade_concorrente');
 const regras = require('./oportunidade_regras');
+const tarefasCrm = require('./oportunidade_tarefas');
 
 /*
  * CRM e BI > Oportunidades (190 - CRM Lista de Oportunidades; TFRM_ConsultaOportunidade, TFRM_CadastroOportunidadeAbas
@@ -33,7 +34,8 @@ const regras = require('./oportunidade_regras');
  *     do login); voltar para uma fase aberta limpa o término efetivo (e o status que encerra volta ao primeiro aberto);
  *   - tudo gravado numa transação, com os registros automáticos do desktop depois da gravação (o desktop gravava antes
  *     e deixava registros sem oportunidade);
- *   - a exclusão confere os vínculos (pedidos gerados, tarefas, chamadas e registros de contato: 409) e leva junto os
+ *   - a exclusão confere os vínculos (pedidos gerados, tarefas antigas do desktop, chamadas e registros de contato: 409) e,
+ *     depois de o usuário confirmar a quantidade (?tarefas=1), leva junto as tarefas do SAX Web (Minhas tarefas), os
  *     itens, os concorrentes e as notas; tem histórico (o desktop não registrava).
  *
  * Visibilidade: a oportunidade segue a empresa da estratégia (Liberação de filial); sem estratégia, vale para todos.
@@ -50,11 +52,13 @@ const ITEM = '190 - CRM Lista de Oportunidades';
 const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba CRM &gt; Cadastro &gt; ';
 const FUNCOES = {
 	'02': 'Inserir Novo Registro', '03': 'Alterar Registro', '04': 'Excluir', '05': 'Inserir Nota(Anotações)', '06': 'Exibir Detalhes',
-	'08': 'Alterar Colaborador', '09': 'Alterar Responsável', 10: 'Alterar Responsável(Somente alterar para o usuário atual)',
+	'07': 'Exibir Funil de Vendas', '08': 'Alterar Colaborador', '09': 'Alterar Responsável', 10: 'Alterar Responsável(Somente alterar para o usuário atual)',
+	11: 'Relatórios',
 };
 const ACOES = {
 	'02': 'cadastrar oportunidades', '03': 'alterar oportunidades', '04': 'excluir oportunidades', '05': 'incluir notas nas oportunidades',
-	'06': 'ver os detalhes das oportunidades', '08': 'escolher outro colaborador na oportunidade', '09': 'escolher o responsável da oportunidade',
+	'06': 'ver os detalhes das oportunidades', '07': 'ver o funil de vendas', '08': 'escolher outro colaborador na oportunidade',
+	'09': 'escolher o responsável da oportunidade', 11: 'gerar os relatórios e exportar as oportunidades',
 };
 const ROTULOS = {
 	cliente: 'Cliente', descricao: 'Descrição', colaborador: 'Colaborador', responsavel: 'Responsável', estrategia: 'Estratégia', fase: 'Fase',
@@ -567,16 +571,19 @@ async function montar(req, body, atual) {
 		else colunas.PROBABILIDADE = p;
 	}
 
-	// Status: padrão o primeiro aberto
-	if (veio('status') && (Number(body.status) || 0) !== (atual ? Number(atual.status) || 0 : 0)) {
+	// Status (obrigatório): padrão o primeiro aberto
+	if (veio('status') && !(Number(body.status) || 0)) problemas.push('Escolha o status da oportunidade.');
+	else if (veio('status') && (Number(body.status) || 0) !== (atual ? Number(atual.status) || 0 : 0)) {
 		const status = Number(body.status) || 0;
-		if (!status) colunas.STATUS_OPORTUNIDADE_ID = null;
-		else {
+		{
 			const [s] = await consultar(`SELECT ID FROM ${PRI}.status_oportunidade_crm WHERE ID = :status`, { status });
 			if (!s) problemas.push(`O status ${status} não existe.`);
 			else colunas.STATUS_OPORTUNIDADE_ID = status;
 		}
-	} else if (criando) colunas.STATUS_OPORTUNIDADE_ID = await primeiroStatusAberto();
+	} else if (criando) {
+		colunas.STATUS_OPORTUNIDADE_ID = await primeiroStatusAberto();
+		if (!colunas.STATUS_OPORTUNIDADE_ID) problemas.push('Cadastre um status de oportunidade aberto (CRM e BI > Configurações > Status de oportunidades) ou escolha o status.');
+	}
 
 	// Descrição e observação (texto simples; o RTF do desktop é mantido se não mudar)
 	if (criando || veio('descricao')) {
@@ -906,17 +913,29 @@ async function remover(req, res) {
 			});
 		}
 		const lista = registros.map((r) => Number(r.codigo));
+		// Tarefas da oportunidade (Minhas tarefas) saem junto, depois de o usuário confirmar a quantidade (?tarefas=1)
+		const qtdTarefas = await tarefasCrm.contar(lista);
+		if (qtdTarefas && String((req.query || {}).tarefas) !== '1') {
+			return res.status(409).json({
+				codigo: 'confirmar_tarefas', quantidade: qtdTarefas,
+				message: `${qtdTarefas === 1 ? 'Há 1 tarefa ligada' : `Há ${qtdTarefas} tarefas ligadas`} ${lista.length === 1 ? 'a esta oportunidade' : 'a estas oportunidades'}. Ao excluir, ${qtdTarefas === 1 ? 'ela também será excluída' : 'elas também serão excluídas'}, com os comentários e anexos.`,
+			});
+		}
+		let tarefas = { quantidade: 0, concluir: async () => {} };
 		await principal.transaction(async (transaction) => {
+			tarefas = await tarefasCrm.excluir(req, lista, transaction);
 			await executar(`DELETE FROM ${PRI}.crm_oportunidade_auditoria WHERE LIG_ID_OPORTUNIDADE IN (:lista)`, { lista }, transaction);
 			await executar(`DELETE FROM ${PRI}.crm_oportunidade_concorrencia WHERE LIG_ID_OPORTUNIDADE IN (:lista)`, { lista }, transaction);
 			await executar(`DELETE FROM ${PRI}.crm_oportunidade_produto WHERE LIG_ID_OPORTUNIDADE IN (:lista)`, { lista }, transaction);
 			await executar(`DELETE FROM ${PRI}.crm_oportunidade_servico WHERE LIG_ID_OPORTUNIDADE IN (:lista)`, { lista }, transaction);
 			await executar(`DELETE FROM ${PRI}.crm_oportunidade WHERE ID_OPORTUNIDADE IN (:lista)`, { lista }, transaction);
 		});
+		await tarefas.concluir();
 		for (const antes of registros) {
 			await auditoria.registrar(req, { tabela: 'crm_oportunidade', entidade: 'Oportunidade', rotulos: ROTULOS, registroId: antes.codigo, acao: 'E', antes: paraLog(antes), descricao: antes.descricao });
 		}
-		res.json({ message: registros.length === 1 ? 'Oportunidade excluída.' : `${registros.length} oportunidades excluídas.` });
+		const comTarefas = tarefas.quantidade ? ` ${tarefas.quantidade === 1 ? '1 tarefa excluída junto.' : `${tarefas.quantidade} tarefas excluídas junto.`}` : '';
+		res.json({ message: (registros.length === 1 ? 'Oportunidade excluída.' : `${registros.length} oportunidades excluídas.`) + comTarefas, tarefas: tarefas.quantidade });
 	} catch (erro) {
 		console.error('Erro ao excluir a oportunidade do CRM:', erro);
 		res.status(500).json({ message: 'Erro ao excluir as oportunidades.' });
@@ -1051,7 +1070,153 @@ async function precos(req, res) {
 	}
 }
 
+/* ---------- funil de vendas ---------- */
+
+const CARTOES_POR_FASE = 60;
+const CARTOES_MAXIMO = 3000;
+
+/**
+ * GET /crm_oportunidade/funil (190.07) — estrategia (obrigatória) e os mesmos filtros da listagem (colaborador,
+ * responsavel, status, probabilidade, situacao, data_campo + data_de/data_ate, texto, avancado; a fase é a coluna).
+ * Uma coluna por fase da estratégia, na ordem das fases, com a quantidade e o valor de TODAS as oportunidades
+ * filtradas da fase (os totais seguem todos os filtros, ao contrário do desktop) e até 60 cartões por fase, em ordem
+ * da previsão de término. Oportunidades numa fase que saiu da estratégia vão para a coluna "Fora das fases".
+ */
+async function funil(req, res) {
+	if (!(await pode(req, '07'))) return res.status(403).json({ message: mensagemPermissao('07') });
+	const q = { ...(req.query || {}) };
+	delete q.fase;
+	delete q.ids;
+	const estrategia = Number(q.estrategia) || 0;
+	if (!estrategia) return responder422(res, ['Escolha a estratégia do funil.']);
+	try {
+		const [est] = await consultar(`SELECT est.ID_ESTRATEGIA id, TRIM(est.DESCRICAO) nome FROM ${PRI}.crm_estrategia est
+			WHERE est.ID_ESTRATEGIA = :estrategia${await condicaoEmpresa(req)}`, { estrategia });
+		if (!est) return res.status(404).json({ message: 'Estratégia não encontrada.' });
+		const fases = await fasesDa(estrategia);
+		const filtro = await condicoes(q, req);
+		const grupos = await consultar(`SELECT COALESCE(o.LIG_ID_FASE, 0) fase, COUNT(*) quantidade, COALESCE(SUM(${filtros.TOTAL()}), 0) total
+			FROM ${ORIGEM()} ${filtro.sql} GROUP BY COALESCE(o.LIG_ID_FASE, 0)`, filtro.repl);
+		const linhas = await consultar(`SELECT ${CAMPOS()}, IF(${filtros.ENCERRADA} = 'N' AND o.DATA_TERMINO > '1900-01-01' AND o.DATA_TERMINO < CURDATE(), 'S', 'N') atrasada
+			FROM ${ORIGEM()} ${filtro.sql}
+			ORDER BY IF(o.DATA_TERMINO > '1900-01-01', 0, 1), o.DATA_TERMINO, o.ID_OPORTUNIDADE LIMIT ${CARTOES_MAXIMO}`, filtro.repl);
+		const extras = await extrasDosCartoes(linhas.map((l) => Number(l.codigo)));
+		const cartao = (l) => {
+			const t = paraTela(l);
+			return {
+				codigo: Number(t.codigo), descricao: t.descricao, cliente: Number(t.cliente) || null, cliente_nome: t.cliente_apelido || t.cliente_nome,
+				cliente_cidade: t.cliente_cidade, cliente_uf: t.cliente_uf, colaborador_nome: t.colaborador_nome, responsavel_nome: t.responsavel_nome,
+				probabilidade: t.probabilidade, status: Number(t.status) || null, status_nome: t.status_nome, status_cor: Number(t.status_cor) || 0,
+				data_inicio: t.data_inicio, data_termino: t.data_termino, total: t.total, encerrada: t.encerrada, atrasada: l.atrasada,
+				...(extras[Number(t.codigo)] || {}),
+			};
+		};
+		const daFase = (codigo) => linhas.filter((l) => (Number(l.fase) || 0) === codigo);
+		const soma = (codigo) => grupos.find((g) => Number(g.fase) === codigo) || { quantidade: 0, total: 0 };
+		const colunas = fases.map((f, i) => {
+			const g = soma(f.fase);
+			const lista = daFase(f.fase);
+			return {
+				fase: f.fase, nome: f.descricao, ordem: i + 1, cor: f.cor, encerra: f.encerra,
+				quantidade: Number(g.quantidade), total: arred(g.total), cartoes: lista.slice(0, CARTOES_POR_FASE).map(cartao),
+			};
+		});
+		const daEstrategia = new Set(fases.map((f) => f.fase));
+		const fora = grupos.filter((g) => !daEstrategia.has(Number(g.fase)));
+		if (fora.length) {
+			const lista = linhas.filter((l) => !daEstrategia.has(Number(l.fase) || 0));
+			colunas.push({
+				fase: null, nome: 'Fora das fases', ordem: colunas.length + 1, cor: 0, encerra: 'N', fora: true,
+				quantidade: fora.reduce((s, g) => s + Number(g.quantidade), 0), total: arred(fora.reduce((s, g) => s + Number(g.total), 0)),
+				cartoes: lista.slice(0, CARTOES_POR_FASE).map(cartao),
+			});
+		}
+		const quantidade = colunas.reduce((s, c) => s + c.quantidade, 0);
+		const total = arred(colunas.reduce((s, c) => s + c.total, 0));
+		res.json({ estrategia: { codigo: Number(est.id), nome: est.nome }, quantidade, total, cartoes_por_fase: CARTOES_POR_FASE, colunas });
+	} catch (erro) {
+		if (erro instanceof ErroFiltro) return res.status(422).json({ message: erro.message, erros: [erro.message] });
+		console.error('Erro ao montar o funil de vendas:', erro);
+		res.status(500).json({ message: 'Erro ao carregar o funil de vendas.' });
+	}
+}
+
+/** Complemento dos cartões (tarefas abertas e atrasadas), quando as tarefas do CRM estão disponíveis. */
+async function extrasDosCartoes(ids) {
+	if (!ids.length || !tarefasCrm || !tarefasCrm.resumoDeVarias) return {};
+	try { return await tarefasCrm.resumoDeVarias(ids); } catch (e) { return {}; }
+}
+
+/* ---------- relatório ---------- */
+
+const LIMITE_RELATORIO = 3000;
+
+/** Produtos, serviços e pedidos de várias oportunidades de uma vez (relatório), agrupados pelo código. */
+async function itensDoRelatorio(req, ids, { produtos, servicos, pedidos }) {
+	const vazio = () => Object.fromEntries(ids.map((id) => [id, []]));
+	const resultado = { produtos: vazio(), servicos: vazio(), pedidos: vazio() };
+	if (!ids.length) return resultado;
+	const lista = ids.join(',');
+	const juntar = (destino, linhas) => linhas.forEach((l) => destino[l.oportunidade] && destino[l.oportunidade].push(l));
+	if (produtos) {
+		juntar(resultado.produtos, (await consultar(`SELECT p.LIG_ID_OPORTUNIDADE oportunidade, p.LIG_ID_PRODUTO produto, TRIM(pr.DESCRICAO) descricao,
+				TRIM(u.SIGLA) unidade, p.QUANTIDADE quantidade, p.VALOR_UNITARIO valor_unitario, p.VALOR_DESCONTO valor_desconto,
+				ROUND((p.QUANTIDADE * p.VALOR_UNITARIO) - p.VALOR_DESCONTO, 2) total
+			FROM ${PRI}.crm_oportunidade_produto p
+			LEFT JOIN ${PUB}.cad_prod pr ON pr.CODIGO = p.LIG_ID_PRODUTO
+			LEFT JOIN ${PUB}.unid_prod u ON u.CODIGO = p.LIG_ID_UNIDMEDIDA
+			WHERE p.LIG_ID_OPORTUNIDADE IN (${lista}) ORDER BY p.LIG_ID_OPORTUNIDADE, p.ID_REGISTRO`))
+			.map((p) => ({ ...p, quantidade: Number(p.quantidade), valor_unitario: Number(p.valor_unitario), valor_desconto: Number(p.valor_desconto), total: Number(p.total) })));
+	}
+	if (servicos) {
+		juntar(resultado.servicos, (await consultar(`SELECT s.LIG_ID_OPORTUNIDADE oportunidade, s.LIG_ID_SERVICO servico, TRIM(sv.APLICACAO) descricao,
+				s.VALOR_UNITARIO valor_unitario, s.VALOR_DESCONTO valor_desconto, ROUND(s.VALOR_UNITARIO - s.VALOR_DESCONTO, 2) total
+			FROM ${PRI}.crm_oportunidade_servico s LEFT JOIN ${PUB}.cad_serv sv ON sv.CODIGO = s.LIG_ID_SERVICO
+			WHERE s.LIG_ID_OPORTUNIDADE IN (${lista}) ORDER BY s.LIG_ID_OPORTUNIDADE, s.ID_REGISTRO`))
+			.map((s) => ({ ...s, valor_unitario: Number(s.valor_unitario), valor_desconto: Number(s.valor_desconto), total: Number(s.total) })));
+	}
+	if (pedidos) {
+		const { SITUACOES } = require('../vendas/pedido_venda');
+		juntar(resultado.pedidos, (await consultar(`SELECT c.CRM oportunidade, c.CODIGO codigo, c.TIPO tipo, c.SITUACAO situacao,
+				DATE_FORMAT(c.DATA_CADASTRO, '%Y-%m-%d') data_cadastro, c.TOTAL_GERAL total
+			FROM ${PRI}.cad_orca c WHERE c.CRM IN (${lista})${await filiais.condicao(req, 'c.FILIAL')} ORDER BY c.CRM, c.CODIGO`))
+			.map((p) => ({ ...p, tipo_texto: regras.TIPOS_PEDIDO[Number(p.tipo)] || 'Orçamento', situacao_texto: (SITUACOES || {})[p.situacao] || p.situacao || '', total: Number(p.total) || 0 })));
+	}
+	return resultado;
+}
+
+/**
+ * GET /crm_oportunidade/relatorio (190.11) — os filtros e a ordem da listagem + produtos=1, servicos=1, pedidos=1.
+ * Devolve as oportunidades (até 3.000; acima disso 422 pedindo para restringir os filtros) com os itens pedidos.
+ */
+async function relatorio(req, res) {
+	if (await semPermissao(req, res, 11)) return;
+	const q = req.query || {};
+	try {
+		const filtro = await condicoes(q, req);
+		const [{ total }] = await consultar(`SELECT COUNT(*) total FROM ${ORIGEM()} ${filtro.sql}`, filtro.repl);
+		if (Number(total) > LIMITE_RELATORIO) {
+			const mensagem = `O relatório aceita até ${LIMITE_RELATORIO.toLocaleString('pt-BR')} oportunidades por vez e os filtros trouxeram ${Number(total).toLocaleString('pt-BR')}. Restrinja os filtros (período, estratégia, colaborador...) e gere de novo.`;
+			return res.status(422).json({ message: mensagem, erros: [mensagem] });
+		}
+		const data = (await consultar(`SELECT ${CAMPOS()} FROM ${ORIGEM()} ${filtro.sql} ORDER BY ${ordenacao(q, [])}`, filtro.repl)).map(paraTela);
+		const sim = (v) => v === '1' || v === 'S' || v === true;
+		const itens = await itensDoRelatorio(req, data.map((r) => Number(r.codigo)), { produtos: sim(q.produtos), servicos: sim(q.servicos), pedidos: sim(q.pedidos) });
+		const totalGeral = arred(data.reduce((s, r) => s + r.total, 0));
+		res.json({
+			total: data.length,
+			totais: { produtos: arred(data.reduce((s, r) => s + r.total_produtos, 0)), servicos: arred(data.reduce((s, r) => s + r.total_servicos, 0)), total: totalGeral },
+			data: data.map((r) => ({ ...r, produtos: itens.produtos[r.codigo] || [], servicos: itens.servicos[r.codigo] || [], pedidos: itens.pedidos[r.codigo] || [] })),
+		});
+	} catch (erro) {
+		if (erro instanceof ErroFiltro) return res.status(422).json({ message: erro.message, erros: [erro.message] });
+		console.error('Erro ao gerar o relatório de oportunidades do CRM:', erro);
+		res.status(500).json({ message: 'Erro ao gerar o relatório de oportunidades.' });
+	}
+}
+
 module.exports = {
+	funil, relatorio,
 	index, read, create, update, delete: remover, mudarFase, notas, incluirNota, resumo, opcoes, tabelas, precos, filtros: filtros.catalogo,
 	// para os testes
 	mensagensDesktop, efeitoDaFase, validarProdutos, validarServicos, ROTULOS,
