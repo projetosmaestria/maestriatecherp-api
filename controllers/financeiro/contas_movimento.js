@@ -432,8 +432,10 @@ const desktopParaLog = (v) => Object.fromEntries(Object.entries(v).map(([k, x]) 
 const BUSCAS_CONTABEIS = {
     conta_contabil: {
         tabela: () => `${P()}_principal.plano_contabil`, chave: "CODIGO",
-        campos: "CODIGO AS codigo, TRIM(NOME) AS nome, TRIM(COD_CONTABIL) AS cod_contabil, TRIM(COD_RELACIONAL) AS cod_relacional",
-        filtro: "CODIGO IS NOT NULL AND CODIGO > 0 AND ATIVA = 'S' AND ANA_SIN = 'A'", texto: ["NOME", "COD_CONTABIL", "COD_RELACIONAL"], ordem: "COD_CONTABIL",
+        campos: "CODIGO AS codigo, TRIM(NOME) AS nome, TRIM(COD_CONTABIL) AS cod_contabil, TRIM(COD_RELACIONAL) AS cod_relacional, ANA_SIN AS ana_sin",
+        // sinteticas=S (resumo do balancete): também as contas sintéticas
+        filtro: (q) => `CODIGO IS NOT NULL AND CODIGO > 0 AND ATIVA = 'S'${q.sinteticas === "S" ? "" : " AND ANA_SIN = 'A'"}`,
+        texto: ["NOME", "COD_CONTABIL", "COD_RELACIONAL"], ordem: "COD_CONTABIL",
     },
     historico_contabil: {
         tabela: () => `${P()}_principal.contabil_historico`, chave: "ID_HISTORICO",
@@ -442,7 +444,7 @@ const BUSCAS_CONTABEIS = {
     },
 };
 
-/** GET /contas_movimento/busca/:tipo?texto=&offset=&limit= — conta contábil (analíticas ativas) ou histórico contábil. */
+/** GET /contas_movimento/busca/:tipo?texto=&offset=&limit= — conta contábil (analíticas ativas; com sinteticas=S, também as sintéticas) ou histórico contábil. */
 module.exports.buscaContabil = async function (req, res) {
     const b = BUSCAS_CONTABEIS[req.params.tipo];
     if (!b) return res.status(404).json({ message: "Busca não encontrada." });
@@ -451,7 +453,7 @@ module.exports.buscaContabil = async function (req, res) {
         const offset = Math.max(parseInt(q.offset, 10) || 0, 0);
         const limit = Math.min(Math.max(parseInt(q.limit, 10) || 20, 1), 100);
         const texto = String(q.texto || "").trim();
-        const cond = [b.filtro];
+        const cond = [typeof b.filtro === "function" ? b.filtro(q) : b.filtro];
         const valores = { offset, limit };
         // "12," busca o código exato, como os demais modais
         const codigo = /^(\d+)\s*[^\w\s]$/.exec(texto);
