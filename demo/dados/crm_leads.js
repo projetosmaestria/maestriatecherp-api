@@ -132,11 +132,11 @@ async function gerar(ctx) {
   // Tarefas do lead (Minhas tarefas, origem Lead): uma no prazo e uma atrasada
   const horizonte = await idLead('Construtora Horizonte Azul');
   if (horizonte) {
-    await u.api('POST', '/projeto_tarefa', { lead: horizonte, titulo: 'Montar a proposta das áreas comuns', responsavel: 3, fim_previsto: u.dia(6) });
-    await u.api('POST', '/projeto_tarefa', { lead: horizonte, titulo: 'Confirmar a visita ao canteiro', responsavel: 1, fim_previsto: u.dia(-1) });
+    await u.api('POST', '/projeto_tarefa', { lead: horizonte, titulo: 'Montar a proposta das áreas comuns', responsavel_id: 3, fim_previsto: u.dia(6) });
+    await u.api('POST', '/projeto_tarefa', { lead: horizonte, titulo: 'Confirmar a visita ao canteiro', responsavel_id: 1, fim_previsto: u.dia(-1) });
   }
   const ipe = await idLead('Condomínio Residencial Ipê Roxo');
-  if (ipe) await u.api('POST', '/projeto_tarefa', { lead: ipe, titulo: 'Levantar as medidas dos 14 banheiros', responsavel: 3, fim_previsto: u.dia(4) });
+  if (ipe) await u.api('POST', '/projeto_tarefa', { lead: ipe, titulo: 'Levantar as medidas dos 14 banheiros', responsavel_id: 3, fim_previsto: u.dia(4) });
 
   // Conversão: o Condomínio Ipê Roxo vira cliente (um cliente demo ainda sem lead) e ganha a oportunidade
   const [cliente] = await u.sql(`SELECT CODIGO codigo FROM ${T('publico', 'cad_clie')} WHERE COALESCE(LIG_ID_LEAD, 0) = 0 AND ATIVO = 'S' ORDER BY CODIGO LIMIT 1 OFFSET 3`);
