@@ -27,6 +27,7 @@ const ETAPAS = [
   ['Ocorrências de entrega (OCOREN): configurador (21 avisa o vendedor, 80 problema avisa o supervisor) e dois arquivos 3.1 fictícios importados pela API (coleta, entrega, entrega programada, fechado e entregue no dia seguinte, extravio com devolução, nota inexistente e emissor de fora pendentes, linha com data inválida)', require('./dados/ocorrencias_entrega')],
   ['Ocorrências da separação: sessões e leituras recusadas por leitor dos últimos 60 dias (SAX Separação)', require('./dados/separacao_ocorrencias')],
   ['Origem dos clientes no CRM (mídias, campanhas e eventos)', require('./dados/crm_origem')],
+  ['CRM: fases e situações de lead no cadastro de Status, status de oportunidades e estratégias pela API (uma inativa, uma reordenada), oportunidades paradas nas fases da "Venda consultiva" e os parâmetros do CRM da empresa 1', require('./dados/crm_estrategias')],
   ['Clientes: crédito, históricos, trocas de vendedor e movimentos de saldo/R.M.A.', require('./dados/clientes_acoes')],
   ['Clientes: atividades, formas de pagamento e contatos (relatório de clientes)', require('./dados/clientes_relatorio')],
   // Antes das alterações dinâmicas de clientes, que passam clientes para a Patrícia (7) pela API (o vendedor precisa existir)

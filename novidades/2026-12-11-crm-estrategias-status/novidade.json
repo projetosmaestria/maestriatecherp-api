@@ -1,0 +1,9 @@
+{
+  "titulo": "Estratégias e status de oportunidades do CRM no SAX Web",
+  "descricao": "As estratégias do CRM agora são cadastradas no SAX Web: monte a sequência de fases (os status marcados como \"CRM: fase\"), mude a ordem com as setas e escolha a empresa. Uma fase com leads ou oportunidades parados nela fica com cadeado e não pode sair da estratégia; a estratégia em uso não é excluída, é inativada.\nO cadastro de status de oportunidades também chegou, com a cor e a situação: \"Continua aberta\" ou \"Encerra a oportunidade\" (ganha, perdida, cancelada).\nOs parâmetros do CRM (estratégia, evento e fase padrão, situação do lead e status ao encerrar a estratégia) ficam em Empresas > Parâmetros da empresa > Regras das telas > CRM.\nOnde fica: CRM e BI > Cadastros > Estratégias e CRM e BI > Configurações > Status de oportunidades.\nPermissões: Aba CRM > Cadastro > 194 - Lista de Estratégias (Inativar é a 194.05) e 1049 - Status de oportunidades.",
+  "modulo": 6,
+  "data_inicio": "2026-12-11",
+  "data_fim": "2027-01-10",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-estrategias-e-status-de-oportunidades-do-crm/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

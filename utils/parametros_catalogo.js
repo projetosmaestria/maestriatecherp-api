@@ -849,6 +849,40 @@ const INVENTARIOS_EMPRESA = {
 	DECIMAL_PROD_QTDE: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE.ajuda}${NO_INVENTARIO} (SAX desktop e SAX Web), é o número de casas da quantidade digitada nos itens do inventário da empresa e da quantidade no livro de inventário; unidade não fracionável aceita só número inteiro. Na Correção inventário SPED, as quantidades aparecem com estas casas (vale a empresa do inventário), e no relatório Posição do estoque inventariado (Relatórios gerenciais) o saldo é arredondado e mostrado com elas, na empresa escolhida: "estoque zerado" é o saldo que aparece como zero.` },
 	DECIMAL_PROD_UNIT: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_UNIT, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_UNIT.ajuda}${NO_INVENTARIO}, os custos dos itens e do livro de inventário aparecem com estas casas.` },
 };
+/*
+ * CRM: tela "Parâmetros CRM" do SAX desktop (CRM > Configurações > Parâmetros gerais), por empresa, na tabela
+ * crm_parametros (services/parametro/crm_parametros.js). Cada item é o código de um cadastro do CRM, escolhido numa
+ * lista (`tipo: 'crm_vinculo'`, `fonte`); "Em branco" grava NULL (o desktop gravava 0).
+ */
+const SO_DESKTOP_CRM = ' (Por enquanto só no SAX desktop: os leads ainda não estão no SAX Web.)';
+const CRM_EMPRESA = {
+	crm_status_encerramento: {
+		tipo: 'crm_vinculo', fonte: 'status_oportunidade', tabela: 'crm_parametros', coluna: 'STATUS_ENCERRA_TAREFA',
+		rotulo: 'Status da oportunidade ao encerrar a estratégia',
+		ajuda: 'Quando a oportunidade passa para uma fase que encerra a estratégia (fase marcada com "CRM: encerra a estratégia" no cadastro de Status), ela recebe este status de oportunidade e a data de término. Em branco, a fase muda e a oportunidade continua com o status que tinha. A lista vem de CRM e BI > Configurações > Status de oportunidades. (No SAX desktop vale na troca de fase pelos Detalhes da oportunidade; lá, em branco, a oportunidade ficava sem status.)',
+	},
+	crm_estrategia_padrao: {
+		tipo: 'crm_vinculo', fonte: 'estrategia', tabela: 'crm_parametros', coluna: 'estrategia_padrao',
+		rotulo: 'Estratégia padrão dos leads',
+		ajuda: `Estratégia (sequência de fases) dada aos leads que entram sem estratégia: os importados da integração antiga do SAX Web e os cadastrados pelo botão Indicações. O lead começa na primeira fase dela. Só aparecem as estratégias desta empresa (CRM e BI > Cadastros > Estratégias).${SO_DESKTOP_CRM}`,
+	},
+	crm_evento_padrao: {
+		tipo: 'crm_vinculo', fonte: 'evento', tabela: 'crm_parametros', coluna: 'evento_padrao',
+		rotulo: 'Evento padrão das indicações',
+		ajuda: `Evento (de onde veio o contato) gravado nos leads cadastrados pelo botão Indicações dos detalhes do lead. A lista vem de CRM e BI > Cadastros > Eventos.${SO_DESKTOP_CRM}`,
+	},
+	crm_fase_vendedor: {
+		tipo: 'crm_vinculo', fonte: 'fase', tabela: 'crm_parametros', coluna: 'fase_vendedor',
+		rotulo: 'Fase inicial das indicações',
+		ajuda: `Fase em que começam os leads cadastrados pelo botão Indicações (no SAX desktop o rótulo é "Fase padrão ao atribuir vendedor", mas a atribuição de vendedor mantém a fase escolhida na hora). A lista traz os Status marcados como "CRM: fase".${SO_DESKTOP_CRM}`,
+	},
+	crm_situacao_vendedor: {
+		tipo: 'crm_vinculo', fonte: 'situacao_lead', tabela: 'crm_parametros', coluna: 'SITUACAO_PADRAO_VENDEDOR',
+		rotulo: 'Situação do lead ao atribuir vendedor',
+		ajuda: `Situação que o lead recebe quando um vendedor é atribuído a ele (Atribuir vendedor, na lista de leads). Em branco, a situação não muda. A lista traz os Status marcados como "CRM: situação do lead".${SO_DESKTOP_CRM}`,
+	},
+};
+
 const ASSUNTOS = {
 	colaboradores: { rotulo: 'Colaboradores e acesso', icone: 'fa-user-shield', sistema: COLABORADORES_SISTEMA },
 	clientes:{ rotulo: 'Clientes', icone: 'fa-users', sistema: CLIENTES_SISTEMA, empresa: CLIENTES_EMPRESA },
@@ -861,6 +895,7 @@ const ASSUNTOS = {
 			reativacao_dias_inativo: { tipo: 'numero', min: 2, max: 3650, padrao: 180, tabela: 'empresa_parametros', rotulo: 'Dias para cliente inativo', ajuda: 'Na Reativação de clientes (CRM e BI), o cliente sem comprar há mais que este número de dias é "inativo": entra no indicador de inativos, no valor que deixou de comprar e nos gráficos de inativos por vendedor, UF, rede/grupo e segmento. "Reativados" são os que voltaram a comprar depois de ficar mais que estes dias parados. Precisa ser maior que os dias para cliente em risco. (Só no SAX Web.)' },
 		},
 	},
+	crm: { rotulo: 'CRM: estratégias, leads e oportunidades', icone: 'fa-bullseye', empresa: CRM_EMPRESA },
 	fornecedores: { rotulo: 'Fornecedores', icone: 'fa-truck-loading', sistema: FORNECEDORES_SISTEMA },
 	produtos: { rotulo: 'Produtos', icone: 'fa-box', sistema: PRODUTOS_SISTEMA, empresa: PRODUTOS_EMPRESA },
 	precos: { rotulo: 'Preços e margens', icone: 'fa-percentage', sistema: PRECOS_SISTEMA, empresa: PRECOS_EMPRESA },

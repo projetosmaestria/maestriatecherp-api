@@ -243,6 +243,16 @@ const TELAS = {
 		const f = require('../crm/cadastros_filtros').evento;
 		return { nome: 'Eventos do CRM', campos: f.campos(), permitido: f.permitido };
 	},
+	// CRM e BI > Cadastros > Estratégias
+	crm_estrategias: () => {
+		const f = require('../crm/estrategia_filtros').estrategia;
+		return { nome: 'Estratégias do CRM', campos: f.campos(), permitido: f.permitido };
+	},
+	// CRM e BI > Configurações > Status de oportunidades
+	crm_status_oportunidades: () => {
+		const f = require('../crm/estrategia_filtros').status_oportunidade;
+		return { nome: 'Status de oportunidades', campos: f.campos(), permitido: f.permitido };
+	},
 	tipos_pedido: () => {
 		const f = require('../vendas/tipo_pedido_filtros');
 		return { nome: 'Tipos de pedido', campos: f.campos(), permitido: f.permitido };
