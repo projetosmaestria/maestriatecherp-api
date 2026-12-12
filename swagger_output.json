@@ -80731,6 +80731,69 @@
         ]
       }
     },
+    "/crm_lead/funil": {
+      "get": {
+        "description": "",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "CRM e BI"
+        ]
+      }
+    },
+    "/crm_lead/relatorio": {
+      "get": {
+        "description": "",
+        "parameters": [
+          {
+            "name": "notas",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "historico",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "tarefas",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "indicacoes",
+            "in": "query",
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "CRM e BI"
+        ]
+      }
+    },
     "/crm_lead/importacao/padroes": {
       "get": {
         "description": "",
@@ -81171,6 +81234,57 @@
           },
           "500": {
             "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "CRM e BI"
+        ]
+      }
+    },
+    "/crm_lead_historico/": {
+      "get": {
+        "description": "",
+        "parameters": [
+          {
+            "name": "somente_total",
+            "in": "query"
+          },
+          {
+            "name": "colunas",
+            "in": "query"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "colunas,",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "CRM e BI"
+        ]
+      }
+    },
+    "/crm_lead_historico/filtros": {
+      "get": {
+        "description": "",
+        "responses": {
+          "default": {
+            "description": ""
           }
         },
         "tags": [

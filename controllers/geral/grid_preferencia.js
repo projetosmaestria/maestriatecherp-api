@@ -289,6 +289,11 @@ const TELAS = {
 		const f = require('../crm/lead_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// CRM e BI > Histórico de leads
+	crm_leads_historico: () => {
+		const f = require('../crm/lead_historico_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// CRM e BI > Oportunidades
 	crm_oportunidades: () => {
 		const f = require('../crm/oportunidade_filtros');

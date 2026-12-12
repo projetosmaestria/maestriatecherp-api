@@ -2,6 +2,7 @@ var express = require('express');
 var verificarjwt = require('../../middlewares/verificarjwt');
 var c = require('../../controllers/crm/lead');
 var imp = require('../../controllers/crm/lead_importacao');
+var funil = require('../../controllers/crm/lead_funil');
 
 /*
  * CRM e BI > Leads (191). As permissões são conferidas no controller; a visibilidade (191.11 leads de outros, 191.12
@@ -21,6 +22,10 @@ router.get('/busca', verificarjwt, c.busca);
 router.post('/duplicidade', verificarjwt, c.duplicidade);
 /* PUT atribuir vendedor ou operador/captador aos leads escolhidos (191.13; tudo ou nada) */
 router.put('/atribuir', verificarjwt, c.atribuir);
+/* GET funil de leads (191.01): estrategia + filtros da listagem; colunas por fase com quantidade e cartões */
+router.get('/funil', verificarjwt, funil.funil);
+/* GET relatório de leads (191.17): filtros e ordem da listagem + notas, historico, tarefas, indicacoes */
+router.get('/relatorio', verificarjwt, funil.relatorio);
 /* Importação por planilha (191.10 + 191.14): padrões do evento e DDD, prévia (sem gravar) e gravação (acima de 1.000 linhas em segundo plano) */
 router.get('/importacao/padroes', verificarjwt, imp.padroes);
 router.post('/importacao/previa', verificarjwt, imp.previa);

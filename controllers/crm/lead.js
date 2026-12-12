@@ -1353,6 +1353,8 @@ module.exports = {
 	// usados pela importação e pelas indicações (lead_importacao.js)
 	montar, gravarNovo, gravarEventos, usuarioDoDesktop, situacaoDoLead, lerRegistro, registrarLog, registrarHistorico,
 	mascararTelefone, mascararDocumento, cpfValido, cnpjValido,
+	// usados pelo funil e pelo relatório (lead_funil.js)
+	condicoes, CAMPOS, ORIGEM, ordenacao, paraLinha, fasesDa, notasDo, contatosDo,
 	// para os testes
 	efeitoDaFase, conferirFase, procurarParecidos, ROTULOS, USOS,
 };

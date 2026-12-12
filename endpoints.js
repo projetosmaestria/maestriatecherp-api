@@ -368,6 +368,8 @@ module.exports = function (app) {
     app.use('/crm_concorrente', require('./routes/crm/concorrente'));
     app.use('/crm_oportunidade', require('./routes/crm/oportunidade'));
     app.use('/crm_lead', require('./routes/crm/lead'));
+    // CRM e BI > Histórico de leads (443)
+    app.use('/crm_lead_historico', require('./routes/crm/lead_historico'));
     app.use('/nfe', require('./routes/vendas/nfe'));
     app.use('/microrregiao', require('./routes/vendas/vend_microrregiao'));
     app.use('/parametros', require('./routes/parametro/parametros'));
