@@ -168,15 +168,16 @@ async function validarListas(body, dados, problemas) {
 		lista.filter((i) => !ok.includes(i)).forEach((i) => problemas.push(`Atividade ${i} não encontrada`));
 		listas.atividades = lista;
 	}
-	// Forma e tipo padrão: o padrão escolhido entra na lista do cliente; sem padrão, fica a primeira da lista
+	// Forma e tipo padrão: o padrão escolhido entra na lista do cliente; sem padrão, fica a primeira da lista.
+	// Sem nenhum, grava 0 como o desktop (as colunas não aceitam nulo: com null o cadastro respondia 500)
 	for (const [lista, campo] of [['formas', 'forma_pagamento_id'], ['tipos', 'tipo_recebimento_id']]) {
-		const padrao = body[campo] !== undefined ? Number(body[campo]) || null : undefined;
+		const padrao = body[campo] !== undefined ? Number(body[campo]) || 0 : undefined;
 		if (!listas[lista]) {
 			if (padrao !== undefined) dados[campo] = padrao;
 			continue;
 		}
 		if (padrao && !listas[lista].includes(padrao)) listas[lista].unshift(padrao);
-		dados[campo] = padrao || listas[lista][0] || null;
+		dados[campo] = padrao || listas[lista][0] || 0;
 	}
 	return listas;
 }
