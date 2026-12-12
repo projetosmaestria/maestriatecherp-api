@@ -98,6 +98,14 @@ function validar(cat, body) {
 			if (invalidas.length) { problemas.push(`${def.rotulo}: UF inválida (${[...new Set(invalidas)].join(', ')})`); continue; }
 			v = [...new Set(itens)].join(', ');
 			if (v.length > (def.max || 255)) { problemas.push(`${def.rotulo}: até ${def.max || 255} caracteres`); continue; }
+		} else if (def.tipo === 'texto' && def.formato === 'contas_contabeis') {
+			// Códigos reduzidos do plano contábil separados por vírgula (conferidos em gravarEmpresa), sem repetir; vazio = nenhuma
+			const itens = String(v ?? '').split(/[\s,;]+/).filter(Boolean);
+			if (itens.some((x) => !/^\d{1,9}$/.test(x))) { problemas.push(`${def.rotulo}: informe os códigos reduzidos das contas separados por vírgula (ex.: 13, 45)`); continue; }
+			const codigos = [...new Set(itens.map(Number))].filter((n) => n > 0);
+			if (codigos.length > 50) { problemas.push(`${def.rotulo}: no máximo 50 contas`); continue; }
+			v = codigos.join(', ');
+			if (v.length > (def.max || 255)) { problemas.push(`${def.rotulo}: até ${def.max || 255} caracteres`); continue; }
 		} else if (def.tipo === 'texto') {
 			v = String(v ?? '').trim();
 			if (v.length > (def.max || 255)) { problemas.push(`${def.rotulo}: até ${def.max || 255} caracteres`); continue; }
@@ -433,6 +441,14 @@ module.exports.gravarEmpresa = async function (req, res) {
 			else if (unidade && m.unidade !== unidade) problemas.push(`${cat[chave].rotulo}: o modelo "${m.nome}" não é por volume`);
 			else if (m.ativo !== 'S') problemas.push(`${cat[chave].rotulo}: o modelo "${m.nome}" está inativo`);
 			else if (m.filial && Number(m.filial) !== Number(filial)) problemas.push(`${cat[chave].rotulo}: o modelo "${m.nome}" é de outra empresa`);
+		}
+		// Contas do plano contábil (formato 'contas_contabeis'): precisam existir no plano
+		for (const [chave, v] of Object.entries(valores)) {
+			if (cat[chave].formato !== 'contas_contabeis' || !v) continue;
+			const codigos = String(v).split(', ').map(Number);
+			const existentes = new Set((await consultar('SELECT CODIGO c FROM plano_contabil WHERE CODIGO IN (:codigos)', { codigos })).map((l) => Number(l.c)));
+			const faltam = codigos.filter((c) => !existentes.has(c));
+			if (faltam.length) problemas.push(`${cat[chave].rotulo}: ${faltam.length > 1 ? 'as contas' : 'a conta'} ${faltam.join(', ')} não ${faltam.length > 1 ? 'existem' : 'existe'} no plano contábil`);
 		}
 		// Listas de status (separação no celular, conferência no SAX Separação): a tabela precisa existir e os
 		// status, no cadastro de status

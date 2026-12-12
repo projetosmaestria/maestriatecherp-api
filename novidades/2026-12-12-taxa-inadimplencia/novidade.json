@@ -1,0 +1,9 @@
+{
+  "titulo": "Taxa de inadimplência no SAX Web",
+  "descricao": "Agora a taxa de inadimplência sai no SAX Web: mês a mês, quanto do faturamento dos últimos 12 meses está vencido e sem pagamento, com o faturamento de cada empresa, o vencido total e um gráfico da taxa.\nEscolha uma ou várias empresas e o período. O faturamento vem das contas contábeis que você informa em Empresas > Parâmetros da empresa > Contábil: taxa de inadimplência. O vencido de cada mês é a posição no fim daquele mês, então o número de um mês passado não muda depois. Clique no faturamento para abrir o razão do mês e no vencido para ver os títulos. Exporte em PDF, XLSX e CSV.\nOnde fica: Contábil e Escrita > Contabilidade > Taxa de inadimplência.\nPermissão: Contábil e Escrita > Contábil > 169 - Previsão e Realização de receitas e despesas > Relatórios (169.02); para ver os títulos, também Recebimentos > Consultar (102.01).",
+  "modulo": 4,
+  "data_inicio": "2026-12-12",
+  "data_fim": "2027-01-11",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-taxa-de-inadimplencia/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
