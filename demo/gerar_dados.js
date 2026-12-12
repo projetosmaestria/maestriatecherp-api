@@ -31,6 +31,7 @@ const ETAPAS = [
   // Depois das estratégias do CRM (crm_estrategias, que gera as oportunidades da "Venda consultiva")
   ['CRM: concorrentes e os concorrentes das oportunidades', require('./dados/crm_concorrentes')],
   ['CRM: oportunidades (produtos, serviços, notas, mudança de fase e um orçamento ligado)', require('./dados/crm_oportunidades')],
+  ['CRM: leads (contatos, notas, fases, atribuições, retornos, tarefas, duplicado, indicação e um convertido com oportunidade)', require('./dados/crm_leads')],
   ['Clientes: crédito, históricos, trocas de vendedor e movimentos de saldo/R.M.A.', require('./dados/clientes_acoes')],
   ['Clientes: atividades, formas de pagamento e contatos (relatório de clientes)', require('./dados/clientes_relatorio')],
   // Antes das alterações dinâmicas de clientes, que passam clientes para a Patrícia (7) pela API (o vendedor precisa existir)
