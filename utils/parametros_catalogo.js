@@ -886,6 +886,10 @@ const CRM_EMPRESA = {
 		rotulo: 'Situação do lead ao encerrar a estratégia',
 		ajuda: 'Quando o lead passa para uma fase que encerra a estratégia (fase marcada com "CRM: encerra a estratégia" no cadastro de Status), ele recebe esta situação e a data de término da estratégia. Vale a empresa da estratégia do lead. Em branco, a fase muda e a situação do lead continua a mesma. A lista traz os Status marcados como "CRM: situação do lead". (Só no SAX Web: o SAX desktop gravava no lead o status de oportunidade de "Status da oportunidade ao encerrar a estratégia".)',
 	},
+	DDD_PADRAO_IMPORTACAO_LEADS: {
+		tipo: 'texto', max: 2, rotulo: 'DDD padrão na importação de leads',
+		ajuda: 'Na importação de leads por planilha (CRM e BI > Leads > Importar, no SAX Web e no SAX desktop), os telefones que vêm sem DDD recebem este DDD (dois dígitos, ex.: 43). Vale a empresa da estratégia escolhida na importação. Em branco ou "00", os telefones sem DDD não são importados e a linha mostra o aviso. No SAX Web, o 9 só é acrescentado em número de celular com 8 dígitos (o SAX desktop acrescentava também nos fixos).',
+	},
 	crm_lead_dias_vencimento: {
 		tipo: 'numero', min: 0, max: 3650, padrao: 30, tabela: 'empresa_parametros', rotulo: 'Dias até o vencimento do lead',
 		ajuda: 'O vencimento de um lead novo já vem preenchido com a data de hoje mais estes dias (pode ser mudado no cadastro). Lead vencido só aparece para quem tem a permissão "Visualizar Leads vencidos" (191.12). As atribuições de vendedor, operador e captador não mudam o vencimento, salvo se ele for informado nelas. Vale a empresa da estratégia do lead. Com zero, o vencimento vem com a data de hoje. (Só no SAX Web.)',
