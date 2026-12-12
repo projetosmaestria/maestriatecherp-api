@@ -178,6 +178,7 @@ const ETAPAS = [
   ['Contábil: histórico contábil (históricos pela API, um corrigido depois; usados em contas movimento e nos parâmetros da integração contábil; código relacional repetido; um sem uso para a exclusão)', require('./dados/historicos_contabeis')],
   ['Contábil: relatório razão (saldos das contas patrimoniais da empresa 1 gravados na última competência encerrada, base do saldo anterior)', require('./dados/razao_contabil')],
   ['Contábil: relatório diário (abril da empresa 2 com lançamentos de todos os dias úteis, para o livro sair com várias folhas e o transporte)', require('./dados/diario_contabil')],
+  ['Contábil: balancete (empresa 3 com abertura em 12 do ano passado, lotes de todos os meses do ano e competências encerradas com os saldos gravados até dois meses antes do atual)', require('./dados/balancete_contabil')],
 ];
 
 (async () => {

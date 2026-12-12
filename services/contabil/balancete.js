@@ -354,7 +354,7 @@ async function consultarBalancete(req, q) {
 		situacao: mensal ? situacoes.get(f.mes) || null : null,
 		situacao_texto: mensal ? textoSituacao(situacoes.get(f.mes)) : null,
 		tipo_competencia: tipo,
-		tipo_competencia_texto: tipo === 'A' ? 'Competência anual' : 'Competência mensal',
+		tipo_competencia_texto: tipo === 'A' ? 'Encerramento anual da empresa' : 'Encerramento mensal da empresa',
 		base: anteriores.base ? mesAno(anteriores.base) : null,
 		base_texto: textoBase(anteriores.base),
 		meses: Array.from({ length: 12 }, (_, i) => ({
