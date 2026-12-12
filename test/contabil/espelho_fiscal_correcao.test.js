@@ -3,7 +3,8 @@
  *   - 403 sem a 033.35, com o caminho;
  *   - nota cancelada e campos fora do permitido (NF-e própria autorizada só PIS/COFINS e créditos): 422;
  *   - totais refeitos pela soma dos itens só nos impostos alterados; total da nota com a diferença do IPI e da ST;
- *   - 409 com SPED gerado até confirmar; log campo a campo.
+ *   - 409 com SPED gerado até confirmar; log campo a campo;
+ *   - recalcular: comparação sem permissão, gravar com a 382.04, notas fora do recálculo, erro do cálculo por nota.
  * Rodar: npx jest test/contabil/espelho_fiscal_correcao
  */
 process.env.MULTI_EMPRESA = 'N';
@@ -23,6 +24,7 @@ jest.mock('../../utils/helper.util', () => ({
 	verificarPermissao: jest.fn(async (codigo) => mockEstado.permissoes.has(codigo)),
 }));
 jest.mock('../../utils/auditoria', () => ({ registrar: jest.fn(async () => {}), registrarLote: jest.fn(async () => {}) }));
+jest.mock('../../services/fiscal/tributacao/nota', () => ({ gravarTributos: jest.fn() }));
 jest.mock('../../controllers/financeiro/faturamento_documentos', () => ({ _interno: { lerTributos: jest.fn() } }));
 jest.mock('../../services/contabil/espelho_fiscal', () => {
 	class ErroEspelho extends Error { constructor(tipo, m, d) { super(m); this.tipo = tipo; this.detalhes = d; } }
@@ -40,6 +42,8 @@ jest.mock('../../services/contabil/espelho_fiscal', () => {
 const principal = require('../../databases/sq_principal');
 const auditoria = require('../../utils/auditoria');
 const controller = require('../../controllers/contabil/espelho_fiscal');
+const { gravarTributos } = require('../../services/fiscal/tributacao/nota');
+const { ErroCalculo } = require('../../services/fiscal/tributacao/contexto');
 
 const CAB = {
 	CODIGO: 10, FILIAL: 1, CHAVE_NFE: '', TRANSACAO: 5, DATA_EMISSAO: '2026-08-01', DATA_SAIDA_ENTRADA: '2026-08-02', NUMERO_NF: 8171,
@@ -160,4 +164,90 @@ test('nada mudou: não grava nem registra log', async () => {
 	expect(res.body.alterados).toBe(0);
 	expect(auditoria.registrar).not.toHaveBeenCalled();
 	expect(sqls().some((s) => /^UPDATE/.test(s.trim()))).toBe(false);
+});
+
+describe('recalcular', () => {
+	const post = async (corpo) => { const res = resposta(); await controller.recalcular({ body: corpo, userId: 1 }, res); return res; };
+	const previsto = (icms) => ({
+		previsto: {
+			produtos: [{ item: 1, colunas: { CFOP: '1.102', CST: '000' }, tributos: { BASE_ICMS: 100, VALOR_ICMS: icms, VALOR_PIS: 1.65, VALOR_COFINS: 7.6 } }],
+			servicos: [],
+			cabecalho: { BASE_ICMS: 100, VALOR_ICMS: icms, TOTAL_NF: 100 },
+		},
+		avisos: [],
+	});
+	beforeEach(() => {
+		gravarTributos.mockReset();
+		auditoria.registrarLote.mockClear();
+		mockEstado.cab = { ...CAB, BASE_ICMS: 100, VALOR_ICMS: 12, PIS_DEST: 1.65, COFINS_DEST: 7.6, TIPO_TRANSACAO: 'C', TRIBUT: 'S' };
+	});
+
+	test('sem gravar: atual × recalculado, sem permissão e sem gravar', async () => {
+		mockEstado.permissoes = new Set();
+		gravarTributos.mockResolvedValue(previsto(15));
+		const res = await post({ codigos: [10] });
+		expect(res.statusCode).toBe(200);
+		expect(res.body.notas[0]).toMatchObject({ codigo: 10, situacao: 'diferente', totais: [{ campo: 'VALOR_ICMS', atual: 12, recalculado: 15 }] });
+		expect(res.body.notas[0].itens[0].mudancas).toEqual([{ campo: 'VALOR_ICMS', rotulo: 'Valor do ICMS', atual: 12, recalculado: 15 }]);
+		expect(gravarTributos).toHaveBeenCalledTimes(1);
+		expect(gravarTributos.mock.calls[0][1]).toMatchObject({ espelho: true, somenteCalcular: true });
+		expect(sqls().some((x) => /^UPDATE/.test(x.trim()))).toBe(false);
+	});
+
+	test('gravar exige a 382.04', async () => {
+		mockEstado.permissoes = new Set();
+		const res = await post({ codigos: [10], gravar: true });
+		expect(res.statusCode).toBe(403);
+		expect(res.body.permissao).toBe('382.04');
+	});
+
+	test('gravar: regrava pelo serviço de tributação, PIS/COFINS da nota pela soma dos itens e log por nota', async () => {
+		mockEstado.permissoes = new Set(['382.04']);
+		gravarTributos.mockImplementation(async (codigo, op) => (op.somenteCalcular ? previsto(15) : { total: 100 }));
+		const res = await post({ codigos: [10], gravar: true });
+		expect(res.statusCode).toBe(200);
+		expect(res.body.notas[0].situacao).toBe('recalculada');
+		expect(gravarTributos.mock.calls[1][1]).toEqual(expect.objectContaining({ espelho: true }));
+		expect(gravarTributos.mock.calls[1][1].somenteCalcular).toBeUndefined();
+		const [, op] = principal.query.mock.calls.find(([sql]) => /SET PIS_DEST = :PIS_DEST, COFINS_DEST = :COFINS_DEST/.test(sql));
+		expect(op.replacements).toMatchObject({ PIS_DEST: 1.65, COFINS_DEST: 7.6, codigo: 10 });
+		expect(auditoria.registrarLote).toHaveBeenCalledWith(expect.anything(), [expect.objectContaining({
+			registroId: 10, acao: 'A', antes: { valor_icms: '12,00' }, depois: expect.objectContaining({ valor_icms: '15,00' }),
+		})]);
+	});
+
+	test('nota já certa não é regravada', async () => {
+		mockEstado.permissoes = new Set(['382.04']);
+		gravarTributos.mockResolvedValue(previsto(12));
+		const res = await post({ codigos: [10], gravar: true });
+		expect(res.body.notas[0].situacao).toBe('igual');
+		expect(gravarTributos).toHaveBeenCalledTimes(1);
+		expect(auditoria.registrarLote).not.toHaveBeenCalled();
+	});
+
+	test.each([
+		[{ CANCELADA: 'S' }, /cancelada/],
+		[{ ORIGEM_SERIE: 'P', SITUACAO_NFE: 'A' }, /própria autorizada/],
+		[{ TIPO_TRANSACAO: 'L' }, /complemento/],
+		[{ TRIBUT: 'N' }, /sem tributação/],
+	])('fora do recálculo: %o', async (cab, motivo) => {
+		Object.assign(mockEstado.cab, cab);
+		const res = await post({ codigos: [10] });
+		expect(res.body.notas[0]).toMatchObject({ situacao: 'fora', motivo: expect.stringMatching(motivo) });
+		expect(gravarTributos).not.toHaveBeenCalled();
+	});
+
+	test('erro do cálculo fica na nota; erro inesperado sobe (500)', async () => {
+		gravarTributos.mockRejectedValueOnce(new ErroCalculo('Não foi possível calcular', 422, ['Item 1: produto sem NCM']));
+		const res = await post({ codigos: [10] });
+		expect(res.body.notas[0]).toMatchObject({ situacao: 'erro', motivo: 'Item 1: produto sem NCM' });
+		gravarTributos.mockRejectedValueOnce(new Error('falha do banco'));
+		const erro = await post({ codigos: [10] });
+		expect(erro.statusCode).toBe(500);
+	});
+
+	test('sem notas ou mais de 200: 422', async () => {
+		expect((await post({ codigos: [] })).statusCode).toBe(422);
+		expect((await post({ codigos: Array.from({ length: 201 }, (_, i) => i + 1) })).statusCode).toBe(422);
+	});
 });

@@ -13,7 +13,7 @@ jest.mock('../../services/fiscal/tributacao/banco', () => ({
 	primeira: jest.fn(async () => mockBanco.nf),
 	consultar: jest.fn(async (sql) => {
 		if (/information_schema/.test(sql)) return null; // trocado no teste (todas as colunas existem)
-		if (/mvto_produtos mp/.test(sql)) return mockBanco.produtos;
+		if (/mvto_produtos(_espelho)? mp/.test(sql)) return mockBanco.produtos;
 		if (/mvto_servicos/.test(sql)) return mockBanco.servicos;
 		return [];
 	}),
@@ -101,7 +101,7 @@ describe('gravarTributos', () => {
 		// Todas as colunas existem
 		banco.consultar.mockImplementation(async (sql) => {
 			if (/information_schema/.test(sql)) return ['CFOP', 'FRETE', 'SEGURO', 'OUTRAS_DESP', 'VALOR_DIFAL', 'CST', 'ALIQ_ICMS', 'CHAVE_MVTO', 'PROD_SERV', 'ITEM', 'ENT_SAI', 'PRODUTO', 'BASE_ICMS', 'VALOR_ICMS', 'TOTAL_NF', 'TOTAL_PRODUTOS', 'DADOS5'].map((c) => ({ c }));
-			if (/mvto_produtos mp/.test(sql)) return mockBanco.produtos;
+			if (/mvto_produtos(_espelho)? mp/.test(sql)) return mockBanco.produtos;
 			if (/mvto_servicos/.test(sql)) return mockBanco.servicos;
 			return [];
 		});
@@ -153,5 +153,52 @@ describe('gravarTributos', () => {
 		calcular.mockResolvedValue({ produtos: { itens: [{ regras: {}, icms: {}, ipi: {}, pis: {}, cofins: {}, ibscbs: {} }], totais: {} }, total: { total: 10 }, avisos: [] });
 		const r = await nota.gravarTributos(9, { transaction });
 		expect(r.avisos).toEqual([expect.stringMatching(/^O item 1 ficou sem CFOP/)]);
+	});
+
+	// Espelho fiscal (recálculo, 382.04): tabelas _espelho, linha de tributos atualizada pelo item (CODIGO da origem), sem IBS/CBS
+	const preparar = () => {
+		mockBanco.nf = { CODIGO: 9, FILIAL: 1, TRANSACAO: 5, CLI_FOR: 'F', CODIGO_CLI_FOR: 33, ADIC_FINANCEIRO: 0, DADOS5: '' };
+		mockBanco.produtos = [
+			{ CODIGO: 101, ITEM: 1, PRODUTO: 50, QUANTIDADE: 1, FATOR_QTDE: 1, VALOR_UNITARIO: 100, TOTAL: 100, REGRA_ICMS: 4, CST: '', CFOP: '1.102', ENT_SAI: 'E' },
+			{ CODIGO: 102, ITEM: 2, PRODUTO: 51, QUANTIDADE: 1, FATOR_QTDE: 1, VALOR_UNITARIO: 10, TOTAL: 10, REGRA_ICMS: 4, CST: '', CFOP: '1.102', ENT_SAI: 'E' },
+		];
+		mockBanco.servicos = [];
+		const item = (base, valor) => ({ regras: { cfop: { cfop: '1102' } }, icms: { base, valor }, ipi: {}, pis: {}, cofins: {}, ibscbs: {} });
+		calcular.mockResolvedValue({ produtos: { itens: [item(100, 12), item(10, 1.2)], totais: { baseIcms: 110, icms: 13.2 } }, servicos: null, total: { total: 110 }, avisos: [] });
+	};
+
+	test('espelho: lê das tabelas _espelho, atualiza a linha de tributos de cada item e não mexe em IBS/CBS', async () => {
+		preparar();
+		// item 1 já tem a linha no espelho; o item 2 só no faturamento; nenhum outro
+		banco.primeira.mockImplementation(async (sql, repl) => {
+			if (/FROM teste_principal\.cad_nf_espelho/.test(sql)) return mockBanco.nf;
+			if (/FROM teste_principal\.mvto_tributos_espelho WHERE/.test(sql)) return repl.ITEM === 1 ? { CODIGO: 7001 } : null;
+			if (/FROM teste_principal\.mvto_tributos WHERE/.test(sql)) return repl.ITEM === 2 ? { CODIGO: 8002 } : null;
+			return null;
+		});
+		const r = await nota.gravarTributos(9, { transaction, espelho: true });
+		expect(banco.primeira.mock.calls[0][0]).toMatch(/FROM teste_principal\.cad_nf_espelho WHERE CODIGO/);
+		expect(banco.consultar.mock.calls.some(([sql]) => /FROM teste_principal\.mvto_produtos_espelho mp/.test(sql))).toBe(true);
+		const s = sqls();
+		expect(s.some((x) => /DELETE/.test(x))).toBe(false);
+		expect(s.some((x) => /ibscbs/.test(x))).toBe(false);
+		const updTrib = query.mock.calls.find(([sql]) => /UPDATE teste_principal\.mvto_tributos_espelho/.test(sql))[1].replacements;
+		expect(updTrib).toMatchObject({ v_BASE_ICMS: 100, v_VALOR_ICMS: 12, w_CODIGO: 7001 });
+		expect(updTrib).not.toHaveProperty('v_CHAVE_MVTO');
+		const ins = query.mock.calls.find(([sql]) => /INSERT INTO teste_principal\.mvto_tributos_espelho/.test(sql))[1].replacements;
+		expect(ins).toMatchObject({ CODIGO: 8002, ITEM: 2, VALOR_ICMS: 1.2 });
+		expect(s.some((x) => /UPDATE teste_principal\.mvto_produtos_espelho/.test(x))).toBe(true);
+		expect(s.some((x) => /UPDATE teste_principal\.cad_nf_espelho/.test(x))).toBe(true);
+		expect(r.avisos).toEqual([]);
+		banco.primeira.mockImplementation(async () => mockBanco.nf);
+	});
+
+	test('somenteCalcular: não grava (nem exige transação) e devolve as colunas previstas', async () => {
+		preparar();
+		const r = await nota.gravarTributos(9, { espelho: true, somenteCalcular: true });
+		expect(query).not.toHaveBeenCalled();
+		expect(r.previsto.produtos).toHaveLength(2);
+		expect(r.previsto.produtos[0]).toMatchObject({ item: 1, tributos: { BASE_ICMS: 100, VALOR_ICMS: 12, CHAVE_MVTO: 9 } });
+		expect(r.previsto.cabecalho).toMatchObject({ BASE_ICMS: 110, VALOR_ICMS: 13.2, TOTAL_NF: 110 });
 	});
 });

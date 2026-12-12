@@ -68909,6 +68909,41 @@
         }
       }
     },
+    "/contabil_espelho_fiscal/auditoria": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Auditoria das notas do espelho no período: totais da nota diferentes da soma dos itens (produtos, base e valor do ICMS, IPI), situação diferente do faturamento, chave de acesso inválida (NF-e, CT-e, NFC-e), CFOP incompatível com entrada/saída, CST incompatível com o regime da empresa (saídas) e nota sem itens. Devolve a contagem por regra e as notas (até 1.000) com os problemas.<br><br>  <b>Exemplo</b>: <code>GET /contabil_espelho_fiscal/auditoria?filiais=1,2&mes=2026-08</code>",
+        "parameters": [
+          {
+            "name": "filiais",
+            "in": "query",
+            "type": "string",
+            "description": "Empresas (códigos separados por vírgula).",
+            "example": "1,2"
+          },
+          {
+            "name": "mes",
+            "in": "query",
+            "type": "string",
+            "description": "Mês (AAAA-MM). Ou data_inicial e data_final.",
+            "example": "2026-08"
+          },
+          {
+            "name": "regras",
+            "in": "query",
+            "type": "string",
+            "description": "Regras a conferir, separadas por vírgula: totais, situacao, chave, cfop, cst, sem_itens. Padrão: todas."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/contabil_espelho_fiscal/pendentes": {
       "get": {
         "tags": [
@@ -69047,6 +69082,48 @@
         }
       }
     },
+    "/contabil_espelho_fiscal/recalcular": {
+      "post": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "null0",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "codigos": {
+                  "type": "array",
+                  "example": [
+                    33076,
+                    33077
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "gravar": {
+                  "type": "boolean",
+                  "example": false
+                },
+                "confirmar_sped": {
+                  "type": "boolean",
+                  "example": false
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/contabil_espelho_fiscal/notas": {
       "delete": {
         "tags": [
@@ -69119,8 +69196,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK"
+          "default": {
+            "description": ""
           }
         }
       }
@@ -69130,13 +69207,98 @@
         "tags": [
           "Contábil"
         ],
-        "description": "null1",
+        "description": "Nota do espelho com a comparação campo a campo com o faturamento e os tributos da nota e dos itens. 404 se a nota não está no espelho ou é de empresa não liberada.",
         "parameters": [
           {
             "name": "codigo",
             "in": "path",
             "required": true,
             "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Corrige uma nota do espelho fiscal (permissão 033.35). Nas entradas: chave de acesso, transação e data de entrada. Nos itens: CFOP, CST do ICMS (a origem não muda), CST do IPI/PIS/COFINS, alíquotas, bases e valores do ICMS, ICMS-ST, IPI, PIS e COFINS e os créditos. NF-e própria autorizada: só PIS/COFINS e créditos. Nota cancelada: 422. Os totais dos impostos alterados são refeitos pela soma dos itens; o total da nota acompanha a diferença do IPI e do ICMS-ST. Mês com SPED Fiscal gerado: 409 até confirmar_sped. Registra o log campo a campo.",
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "nota": {
+                  "type": "object",
+                  "properties": {
+                    "chave": {
+                      "type": "string",
+                      "example": "41260850271989000146550010000123451000007628"
+                    },
+                    "transacao": {
+                      "type": "number",
+                      "example": 12
+                    },
+                    "data_saida_entrada": {
+                      "type": "string",
+                      "example": "2026-08-28"
+                    }
+                  }
+                },
+                "itens": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "item": {
+                        "type": "number",
+                        "example": 1
+                      },
+                      "cfop": {
+                        "type": "string",
+                        "example": "1.102"
+                      },
+                      "cst": {
+                        "type": "string",
+                        "example": "000"
+                      },
+                      "aliq_icms": {
+                        "type": "number",
+                        "example": 12
+                      },
+                      "base_icms": {
+                        "type": "number",
+                        "example": 100
+                      },
+                      "valor_icms": {
+                        "type": "number",
+                        "example": 12
+                      },
+                      "creditar_icms": {
+                        "type": "string",
+                        "example": "S"
+                      }
+                    }
+                  }
+                },
+                "confirmar_sped": {
+                  "type": "boolean",
+                  "example": false
+                }
+              }
+            }
           }
         ],
         "responses": {

@@ -89,6 +89,14 @@ router.post('/atualizar', verificarjwt, (req, res) => {
     espelho.atualizar(req, res);
 });
 
+/* POST recalcular */
+router.post('/recalcular', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Contábil'] */
+    /* #swagger.description = `Recalcula os impostos das notas do espelho pelo serviço único de tributação (as mesmas regras do faturamento). Sem gravar: devolve, por nota, os totais e os itens que mudam (atual × recalculado). Com gravar: regrava itens, tributos e totais (permissão 382.04), uma transação por nota, com log. Ficam de fora: canceladas, NF-e própria autorizada, complemento e transação sem tributação. Mês com SPED Fiscal gerado: 409 até confirmar_sped. Até 200 notas por vez.` */
+    /* #swagger.parameters['body'] = { in: 'body', schema: { codigos: [33076, 33077], gravar: false, confirmar_sped: false } } */
+    espelho.recalcular(req, res);
+});
+
 /* DELETE notas escolhidas */
 router.delete('/notas', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Contábil'] */

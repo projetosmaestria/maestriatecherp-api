@@ -3,6 +3,8 @@ const principal = require('../../databases/sq_principal');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const espelho = require('./espelho_fiscal');
 const { problemaChave } = require('./espelho_fiscal_auditoria');
+const { gravarTributos } = require('../fiscal/tributacao/nota');
+const { ErroCalculo } = require('../fiscal/tributacao/contexto');
 
 /*
  * Corrigir uma nota do espelho fiscal (decisões 7 e 8 de docs/sped_fiscal/espelho_fiscal.md), no lugar da
@@ -114,7 +116,7 @@ async function lerCabecalho(req, codigo, transaction) {
 	const nota = await espelho.lerNota(req, codigo);
 	const [cab] = await consultar(`SELECT N.CODIGO, N.FILIAL, N.CHAVE_NFE, N.TRANSACAO, DATE_FORMAT(N.DATA_EMISSAO, '%Y-%m-%d') DATA_EMISSAO, DATE_FORMAT(N.DATA_SAIDA_ENTRADA, '%Y-%m-%d') DATA_SAIDA_ENTRADA, N.NUMERO_NF,
 			N.CANCELADA, N.SITUACAO_NFE, N.TOTAL_NF, N.BASE_ICMS, N.VALOR_ICMS, N.BASE_ICMS_SUB, N.VALOR_ICMS_SUB, N.BASE_IPI, N.VALOR_IPI,
-			N.PIS_DEST, N.COFINS_DEST, T.ENT_SAI, TRIM(S.ORIGEM) ORIGEM_SERIE, TRIM(S.MODELO) MODELO, TRIM(S.SERIE) SERIE
+			N.PIS_DEST, N.COFINS_DEST, N.BASE_FCP, N.VALOR_FCP, N.VALOR_DIFAL, T.ENT_SAI, T.TIPO TIPO_TRANSACAO, T.TRIBUT, TRIM(S.ORIGEM) ORIGEM_SERIE, TRIM(S.MODELO) MODELO, TRIM(S.SERIE) SERIE
 		FROM ${PRI}.cad_nf_espelho N
 		LEFT JOIN ${PRI}.transacoes T ON T.FILIAL = N.FILIAL AND T.CODIGO = N.TRANSACAO
 		LEFT JOIN ${PRI}.series S ON S.CODIGO = N.SERIE
@@ -274,4 +276,110 @@ async function corrigir(req, codigo, corpo) {
 	});
 }
 
-module.exports = { corrigir, editavel, lerCabecalho, CAMPOS_ITEM, TOTAIS, ehPropriaAutorizada, ehCancelada };
+/* ------------------------------------------------------------------ recalcular (382.04) */
+
+const MAX_RECALCULO = 200;
+// Totais comparados (coluna de cad_nf_espelho → rótulo)
+const TOTAIS_RECALCULO = {
+	BASE_ICMS: 'Base do ICMS', VALOR_ICMS: 'Valor do ICMS', BASE_ICMS_SUB: 'Base do ICMS-ST', VALOR_ICMS_SUB: 'Valor do ICMS-ST',
+	BASE_IPI: 'Base do IPI', VALOR_IPI: 'Valor do IPI', PIS_DEST: 'PIS', COFINS_DEST: 'COFINS', BASE_FCP: 'Base do FCP',
+	VALOR_FCP: 'Valor do FCP', VALOR_DIFAL: 'DIFAL', TOTAL_NF: 'Total da nota',
+};
+// Colunas dos itens comparadas (produto e linha de tributos)
+const ITEM_RECALCULO = {
+	colunas: { CFOP: 'CFOP', CST: 'CST do ICMS', ALIQ_ICMS: 'Alíquota do ICMS', CST_IPI: 'CST do IPI', CST_PIS: 'CST do PIS', CST_COFINS: 'CST da COFINS' },
+	tributos: { BASE_ICMS: 'Base do ICMS', VALOR_ICMS: 'Valor do ICMS', VALOR_SUBST: 'Valor do ICMS-ST', VALOR_IPI: 'Valor do IPI', VALOR_PIS: 'Valor do PIS', VALOR_COFINS: 'Valor da COFINS' },
+};
+
+/** Por que a nota não é recalculada ('' se pode). Como o desktop (UTributos.Recalcular_Nota) + a decisão 9. */
+function motivoSemRecalculo(cab) {
+	if (ehCancelada(cab)) return 'nota cancelada';
+	if (ehPropriaAutorizada(cab)) return 'NF-e própria autorizada: os impostos são os do XML';
+	if (['L', 'H'].includes(texto(cab.TIPO_TRANSACAO).toUpperCase())) return 'nota de complemento';
+	if (texto(cab.TRIBUT).toUpperCase() === 'N') return 'transação sem tributação';
+	return '';
+}
+
+const valorComparado = (v) => (typeof v === 'number' || /^-?\d+(\.\d+)?$/.test(texto(v)) ? r2(v) : texto(v));
+
+/** Atual × recalculado de uma nota (totais e itens que mudam). */
+async function compararRecalculo(cab, previsto, transaction) {
+	const totais = Object.entries(TOTAIS_RECALCULO)
+		.filter(([c]) => previsto.cabecalho[c] !== undefined && !igual(r2(cab[c]), r2(previsto.cabecalho[c])))
+		.map(([c, rotulo]) => ({ campo: c, rotulo, atual: r2(cab[c]), recalculado: r2(previsto.cabecalho[c]) }));
+	const atuais = await consultar(`SELECT p.ITEM, p.CFOP, p.CST, p.ALIQ_ICMS, p.CST_IPI, p.CST_PIS, p.CST_COFINS,
+			t.BASE_ICMS, t.VALOR_ICMS, t.VALOR_SUBST, t.VALOR_IPI, t.VALOR_PIS, t.VALOR_COFINS
+		FROM ${PRI}.mvto_produtos_espelho p
+		LEFT JOIN ${PRI}.mvto_tributos_espelho t ON t.CHAVE_MVTO = p.CHAVE_MVTO AND t.PROD_SERV = 'P' AND t.ITEM = p.ITEM
+		WHERE p.CHAVE_MVTO = :codigo AND p.TIPO = 'F'`, { codigo: cab.CODIGO }, transaction);
+	const porItem = new Map(atuais.map((a) => [n(a.ITEM), a]));
+	const itens = previsto.produtos.map((p) => {
+		const a = porItem.get(p.item) || {};
+		const mudancas = ['colunas', 'tributos'].flatMap((grupo) => Object.entries(ITEM_RECALCULO[grupo])
+			.filter(([c]) => p[grupo][c] !== undefined && !igual(valorComparado(a[c]), valorComparado(p[grupo][c])))
+			.map(([c, rotulo]) => ({ campo: c, rotulo, atual: valorComparado(a[c]), recalculado: valorComparado(p[grupo][c]) })));
+		return { item: p.item, mudancas };
+	}).filter((i) => i.mudancas.length);
+	return { totais, itens };
+}
+
+/**
+ * POST /contabil_espelho_fiscal/recalcular — { codigos, gravar, confirmar_sped }.
+ * Sem gravar: atual × recalculado de cada nota. Gravando: regrava itens, tributos e totais pelo serviço único de
+ * tributação (services/fiscal/tributacao/nota.js com as tabelas do espelho), uma transação por nota.
+ * @returns {{ notas: { codigo, numero, filial, situacao: 'igual'|'diferente'|'recalculada'|'fora'|'erro', motivo?, totais, itens, avisos }[] }}
+ */
+async function recalcular(req, corpo) {
+	const codigos = [...new Set(String(Array.isArray(corpo.codigos) ? corpo.codigos.join(',') : corpo.codigos || '')
+		.split(',').map((c) => parseInt(c, 10)).filter((c) => c > 0))];
+	if (!codigos.length) throw new ErroEspelho('invalido', 'Escolha ao menos uma nota.');
+	if (codigos.length > MAX_RECALCULO) throw new ErroEspelho('invalido', `Escolha no máximo ${MAX_RECALCULO} notas por vez.`);
+	const gravar = corpo.gravar === true || corpo.gravar === 'S';
+	const cabecalhos = [];
+	for (const codigo of codigos) cabecalhos.push((await lerCabecalho(req, codigo)).cab);
+	if (gravar) {
+		const recalculaveis = cabecalhos.filter((c) => !motivoSemRecalculo(c));
+		const porFilial = new Map();
+		recalculaveis.forEach((c) => porFilial.set(c.FILIAL, [...(porFilial.get(c.FILIAL) || []), c.DATA_SAIDA_ENTRADA].sort()));
+		const gerados = (await Promise.all([...porFilial].map(([f, d]) => espelho.spedGerado([f], d[0], d[d.length - 1])))).flat();
+		espelho.exigirConfirmacaoSped(gerados, corpo.confirmar_sped === true || corpo.confirmar_sped === 'S', 'recalcular as notas');
+	}
+	const notas = [];
+	for (const cab of cabecalhos) {
+		const base = { codigo: n(cab.CODIGO), numero: n(cab.NUMERO_NF), filial: n(cab.FILIAL), data: cab.DATA_SAIDA_ENTRADA };
+		const motivo = motivoSemRecalculo(cab);
+		if (motivo) {
+			notas.push({ ...base, situacao: 'fora', motivo, totais: [], itens: [], avisos: [] });
+			continue;
+		}
+		try {
+			notas.push(await principal.transaction(async (transaction) => {
+				const { previsto, avisos } = await gravarTributos(cab.CODIGO, { transaction, espelho: true, somenteCalcular: true });
+				// No espelho (como no desktop e no que o SPED lê), PIS_DEST e COFINS_DEST são a soma do PIS e da COFINS dos itens;
+				// o cabeçalho do serviço de tributação põe ali só os dos serviços
+				const somaItens = (c) => r2([...previsto.produtos, ...previsto.servicos].reduce((t, i) => t + n(i.tributos[c]), 0));
+				const pisCofins = { PIS_DEST: somaItens('VALOR_PIS'), COFINS_DEST: somaItens('VALOR_COFINS') };
+				Object.assign(previsto.cabecalho, pisCofins);
+				const comp = await compararRecalculo(cab, previsto, transaction);
+				const muda = comp.totais.length || comp.itens.length;
+				if (gravar && muda) {
+					await gravarTributos(cab.CODIGO, { transaction, espelho: true });
+					await executar(`UPDATE ${PRI}.cad_nf_espelho SET PIS_DEST = :PIS_DEST, COFINS_DEST = :COFINS_DEST WHERE CODIGO = :codigo`,
+						{ ...pisCofins, codigo: cab.CODIGO }, transaction);
+				}
+				return { ...base, situacao: !muda ? 'igual' : (gravar ? 'recalculada' : 'diferente'), ...comp, avisos };
+			}));
+		} catch (erro) {
+			if (!(erro instanceof ErroCalculo)) throw erro;
+			// problema do cálculo desta nota (regra que falta, cadastro incompleto): as demais seguem
+			const detalhes = Array.isArray(erro.detalhes) ? erro.detalhes.map((d) => (typeof d === 'string' ? d : d.mensagem || d.message || '')).filter(Boolean) : [];
+			notas.push({ ...base, situacao: 'erro', motivo: detalhes.length ? detalhes.join(' ') : erro.message, totais: [], itens: [], avisos: [] });
+		}
+	}
+	return { gravar, notas };
+}
+
+module.exports = {
+	corrigir, editavel, lerCabecalho, recalcular, motivoSemRecalculo, compararRecalculo,
+	CAMPOS_ITEM, TOTAIS, ehPropriaAutorizada, ehCancelada, MAX_RECALCULO,
+};

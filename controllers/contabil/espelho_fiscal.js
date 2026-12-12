@@ -15,6 +15,7 @@ const faturamentoDocumentos = require('../financeiro/faturamento_documentos');
  *   381.01 Sincronizar notas (e incluir as pendentes)   381.02 Gerar a recuperação de ST na sincronização
  *   382.01 Abrir a tela (o front barra)                 382.02 Excluir o período
  *   382.03 Excluir nota                                 382.05 Atualizar do faturamento
+ *   382.04 Recalcular (só para gravar; a comparação é consulta)
  *   033.35 Corrigir a nota (Alterar Tributos do Faturamento ESPELHO, como no desktop)
  * As consultas (GET) não são barradas aqui, como nas demais telas do contábil; o front barra a tela sem a 382.01.
  */
@@ -26,6 +27,7 @@ const PERMISSAO = {
 	recuperacaoSt: permissao('381.02', '381 - Sincronizar Notas', 'Gerar Entradas c/ST', 'gerar a recuperação de ST'),
 	excluirPeriodo: permissao('382.02', '382 - Auditar Notas', 'Excluir período', 'excluir o período do espelho fiscal'),
 	excluirNota: permissao('382.03', '382 - Auditar Notas', 'Excluir nota', 'excluir notas do espelho fiscal'),
+	recalcular: permissao('382.04', '382 - Auditar Notas', 'Recalcular', 'recalcular os impostos das notas do espelho fiscal'),
 	atualizar: permissao('382.05', '382 - Auditar Notas', 'Atualizar do faturamento', 'atualizar o espelho fiscal pelo faturamento'),
 	corrigir: {
 		codigo: '033.35',
@@ -211,6 +213,34 @@ module.exports.read = async function (req, res) {
 		res.json({ ...nota, tributos, editavel: correcao.editavel(cab) });
 	} catch (erro) {
 		responderErro(res, erro, 'carregar a nota do espelho');
+	}
+};
+
+/** POST /contabil_espelho_fiscal/recalcular — { codigos, gravar, confirmar_sped }: atual × recalculado; gravando, exige a 382.04. */
+module.exports.recalcular = async function (req, res) {
+	try {
+		const corpo = req.body || {};
+		const gravar = corpo.gravar === true || corpo.gravar === 'S';
+		if (gravar && await barrarSemPermissao(req, res, PERMISSAO.recalcular)) return;
+		const r = await correcao.recalcular(req, corpo);
+		const recalculadas = r.notas.filter((x) => x.situacao === 'recalculada');
+		if (recalculadas.length) {
+			const valor = (lista, campo) => Object.fromEntries(lista.map((t) => [t.campo.toLowerCase(), String(t[campo].toFixed ? t[campo].toFixed(2) : t[campo]).replace('.', ',')]));
+			await auditoria.registrarLote(req, recalculadas.map((x) => ({
+				...LOG, registroId: x.codigo, acao: 'A', descricao: `${espelho.descrever(x)} recalculada`,
+				antes: valor(x.totais, 'atual'), depois: { ...valor(x.totais, 'recalculado'), origem: `Recalculada (${x.itens.length} item(ns) alterado(s))` },
+				rotulos: { ...Object.fromEntries(x.totais.map((t) => [t.campo.toLowerCase(), t.rotulo])), origem: 'Origem' },
+			})));
+		}
+		const conta = (sit) => r.notas.filter((x) => x.situacao === sit).length;
+		const partes = gravar
+			? [`${recalculadas.length} nota(s) recalculada(s)`, conta('igual') && `${conta('igual')} já estava(m) certa(s)`]
+			: [`${conta('diferente')} nota(s) mudam com o recálculo`, conta('igual') && `${conta('igual')} ficam iguais`];
+		if (conta('fora')) partes.push(`${conta('fora')} fora do recálculo`);
+		if (conta('erro')) partes.push(`${conta('erro')} com erro no cálculo`);
+		res.json({ message: `${partes.filter(Boolean).join(', ')}.`, ...r });
+	} catch (erro) {
+		responderErro(res, erro, 'recalcular as notas do espelho');
 	}
 };
 
