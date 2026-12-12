@@ -909,6 +909,14 @@ const CRM_SISTEMA = {
 		tipo: 'sn', rotulo: 'Permitir mais de um pedido por oportunidade',
 		ajuda: 'Com "Não", cada oportunidade pode gerar um só orçamento, pedido, contrato ou O.S.: a segunda tentativa é recusada com o aviso de que a oportunidade já gerou um pedido. Com "Sim", a mesma oportunidade pode gerar vários. Vale no SAX desktop e no SAX Web (Oportunidades > Mais ações > Gerar orçamento, contrato ou O.S.).',
 	},
+	CRM_ENCERRAR_TAREFA_SEM_OBSERVACAO: {
+		tipo: 'sn', rotulo: 'Encerrar tarefa do CRM sem observação',
+		ajuda: 'Com "Não", ao concluir uma tarefa ligada a uma oportunidade ou a um lead o SAX Web pede a observação de encerramento (o que foi feito ou o resultado do contato), que fica registrada na linha do tempo da tarefa; no SAX desktop, o texto de encerramento da tarefa do CRM passa a ser obrigatório. Com "Sim", a tarefa pode ser concluída sem observação. Não vale para as tarefas de projeto.',
+	},
+	CRM_APONTAMENTO_CODIGO_BARRAS_COLABORADOR: {
+		tipo: 'sn', rotulo: 'Apontamento direto de tarefas pelo código de barras do colaborador',
+		ajuda: 'Com "Sim", o apontamento direto das tarefas do CRM exige a leitura do código de barras do colaborador (não aceita digitar o código). (Só no SAX desktop: as tarefas do CRM no SAX Web não têm apontamento de horas.)',
+	},
 };
 
 const ASSUNTOS = {

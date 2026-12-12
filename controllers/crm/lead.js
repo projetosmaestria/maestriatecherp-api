@@ -1286,18 +1286,23 @@ async function remover(req, res) {
 
 /* ---------- prévia e opções ---------- */
 
-/** GET /crm_lead/:id/resumo — prévia da listagem: o cadastro, as fases, as tarefas abertas e as últimas 5 notas. */
+/** GET /crm_lead/:id/resumo — prévia da listagem: o cadastro, as fases, as tarefas abertas, os 3 próximos compromissos e as últimas 5 notas. */
 async function resumo(req, res) {
 	if (await semPermissao(req, res, '01')) return;
 	try {
 		const r = await lerRegistro(req, helper.verificarDecodificarPk(req.params.id));
 		if (!r) return res.status(404).json({ message: 'Lead não encontrado.' });
-		const [ultimas, tarefas] = await Promise.all([
+		const [ultimas, tarefas, agenda] = await Promise.all([
 			notasDo(r.codigo, 5),
 			tarefasCrm.resumoDeVarias([r.codigo], undefined, 'L').catch(() => ({})),
+			require('./lead_compromissos').deVarios([r.codigo], { futuros: true }).catch(() => ({})),
 		]);
 		const t = tarefas[r.codigo] || { tarefas_abertas: 0, tarefas_atrasadas: 0, proxima_tarefa: null };
-		res.json({ ...r, notas: ultimas, tarefas: t.proxima_tarefa ? [{ ...t.proxima_tarefa, id: t.proxima_tarefa.codigo }] : [], tarefas_abertas: t.tarefas_abertas, tarefas_atrasadas: t.tarefas_atrasadas });
+		const proximos = agenda[r.codigo] || [];
+		res.json({
+			...r, notas: ultimas, tarefas: t.proxima_tarefa ? [{ ...t.proxima_tarefa, id: t.proxima_tarefa.codigo }] : [], tarefas_abertas: t.tarefas_abertas, tarefas_atrasadas: t.tarefas_atrasadas,
+			compromissos: proximos.slice(0, 3), compromissos_proximos: proximos.length,
+		});
 	} catch (erro) {
 		console.error('Erro ao montar o resumo do lead:', erro);
 		res.status(500).json({ message: 'Erro ao carregar o resumo do lead.' });

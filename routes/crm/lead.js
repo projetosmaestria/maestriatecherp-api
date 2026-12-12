@@ -3,6 +3,7 @@ var verificarjwt = require('../../middlewares/verificarjwt');
 var c = require('../../controllers/crm/lead');
 var imp = require('../../controllers/crm/lead_importacao');
 var funil = require('../../controllers/crm/lead_funil');
+var compromissos = require('../../controllers/crm/lead_compromissos');
 
 /*
  * CRM e BI > Leads (191). As permissões são conferidas no controller; a visibilidade (191.11 leads de outros, 191.12
@@ -24,13 +25,15 @@ router.post('/duplicidade', verificarjwt, c.duplicidade);
 router.put('/atribuir', verificarjwt, c.atribuir);
 /* GET funil de leads (191.01): estrategia + filtros da listagem; colunas por fase com quantidade e cartões */
 router.get('/funil', verificarjwt, funil.funil);
-/* GET relatório de leads (191.17): filtros e ordem da listagem + notas, historico, tarefas, indicacoes */
+/* GET relatório de leads (191.17): filtros e ordem da listagem + notas, historico, tarefas, compromissos, indicacoes */
 router.get('/relatorio', verificarjwt, funil.relatorio);
 /* Importação por planilha (191.10 + 191.14): padrões do evento e DDD, prévia (sem gravar) e gravação (acima de 1.000 linhas em segundo plano) */
 router.get('/importacao/padroes', verificarjwt, imp.padroes);
 router.post('/importacao/previa', verificarjwt, imp.previa);
 router.post('/importacao', verificarjwt, imp.importar);
 router.get('/:id', verificarjwt, c.read);
+/* GET compromissos da Agenda ligados ao lead (191.01): próximos e os 10 anteriores */
+router.get('/:id/compromissos', verificarjwt, compromissos.compromissos);
 /* GET resumo para a prévia da listagem */
 router.get('/:id/resumo', verificarjwt, c.resumo);
 /* GET/POST notas e histórico do lead (POST com a 191.03; a situação escolhida muda a situação do lead) */

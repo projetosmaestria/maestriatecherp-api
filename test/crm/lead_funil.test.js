@@ -3,7 +3,8 @@
  * e relatório de leads (GET /crm_lead/relatorio, 191.17). O controller da listagem (lead.js) é simulado: as condições
  * dos filtros têm teste próprio em lead.test.js. Cobre permissão (403), estratégia obrigatória (422), estratégia de
  * empresa não liberada (404), colunas na ordem das fases com quantidade e cartões, "Fora das fases", filtro avançado
- * inválido (422), limite do relatório (422) e os blocos pedidos (notas × histórico, tarefas novas e antigas, indicações).
+ * inválido (422), limite do relatório (422) e os blocos pedidos (notas × histórico, tarefas novas e antigas,
+ * compromissos da Agenda, indicações).
  * Rodar: npx jest test/crm/lead_funil.test.js
  */
 
@@ -94,6 +95,7 @@ beforeEach(() => {
 		]],
 		[/FROM publico\.projeto_tarefa/, [{ lead: 1, titulo: 'Enviar proposta', situacao: 'A', prazo: '2026-12-15', responsavel: 'Demo' }]],
 		[/FROM principal\.crm_tarefa/, [{ lead: 1, titulo: 'Tarefa antiga', prazo: null, situacao_nome: 'Encerrada', responsavel: 'Demo' }]],
+		[/FROM principal\.agenda a/, [{ id: 61, lead: 1, assunto: 'Reunião de apresentação', local: 'Escritório', inicio: '2026-12-20T09:00', fim: '2026-12-20T10:00', responsavel: 4, responsavel_nome: 'Paula' }]],
 		[/WHERE i\.lig_id_lead IN/, [{ lead: 1, codigo: 9, nome: 'Indicado', email: '', data_cadastro: '2026-12-12' }]],
 		[/SELECT CAMPOS_DO_LEAD/, LEADS],
 	];
@@ -200,5 +202,14 @@ describe('relatório de leads (GET /crm_lead/relatorio)', () => {
 			expect.objectContaining({ titulo: 'Tarefa antiga', antiga: true, situacao_nome: 'Encerrada' }),
 		]);
 		expect(ana.indicacoes).toEqual([expect.objectContaining({ codigo: 9, nome: 'Indicado' })]);
+		expect(ana.compromissos).toBeUndefined();
+	});
+
+	test('compromissos da Agenda ligados ao lead (etapa 5), só quando pedidos', async () => {
+		const res = await pedir(funil.relatorio, { compromissos: '1' });
+		const [ana, bruno] = res.corpo.data;
+		expect(ana.compromissos).toEqual([expect.objectContaining({ id: 61, assunto: 'Reunião de apresentação', responsavel_nome: 'Paula' })]);
+		expect(bruno.compromissos).toEqual([]);
+		expect(ana.tarefas).toBeUndefined();
 	});
 });

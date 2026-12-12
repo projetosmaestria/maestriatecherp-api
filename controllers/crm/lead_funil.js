@@ -6,6 +6,7 @@ const { ErroFiltro } = require('../../utils/filtro_avancado');
 const regras = require('./lead_regras');
 const lead = require('./lead');
 const tarefasCrm = require('./oportunidade_tarefas');
+const compromissosDoLead = require('./lead_compromissos');
 
 /*
  * CRM e BI > Leads, Etapa 4c (decisão 24 de docs/crm/01_leads_levantamento.md):
@@ -17,7 +18,8 @@ const tarefasCrm = require('./oportunidade_tarefas');
  *   ignorava o filtro de visibilidade nos totais; aqui totais e cartões saem da mesma condição.
  * - Relatório de leads (u_relLeadsCRM.pas, permissão 191.17): os leads dos filtros e da ordem da listagem, com notas,
  *   histórico de situação, tarefas e indicações quando pedidos. O PDF é montado no front (agrupamento, tipo
- *   detalhado/simples). Compromissos e chamadas não foram migrados (ficam fora). O desktop gerava sem permissão.
+ *   detalhado/simples). Compromissos da Agenda ligados ao lead entram desde a Etapa 5 (compromissos=1); chamadas não
+ *   foram migradas (decisão 7 de docs/crm/02_tarefas_levantamento.md). O desktop gerava sem permissão.
  */
 
 const PRI = () => bancoEmpresa.banco('principal');
@@ -102,9 +104,9 @@ async function funil(req, res) {
 
 const agruparPor = (linhas, chave) => linhas.reduce((m, l) => { (m[l[chave]] = m[l[chave]] || []).push(l); return m; }, {});
 
-/** Notas, histórico, tarefas e indicações de vários leads de uma vez (cada bloco só quando pedido). */
-async function blocosDoRelatorio(ids, { notas, historico, tarefas, indicacoes }) {
-	const r = { notas: {}, historico: {}, tarefas: {}, indicacoes: {} };
+/** Notas, histórico, tarefas, compromissos e indicações de vários leads de uma vez (cada bloco só quando pedido). */
+async function blocosDoRelatorio(ids, { notas, historico, tarefas, compromissos, indicacoes }) {
+	const r = { notas: {}, historico: {}, tarefas: {}, compromissos: {}, indicacoes: {} };
 	if (!ids.length) return r;
 	const lista = ids.join(',');
 	if (notas || historico) {
@@ -137,6 +139,7 @@ async function blocosDoRelatorio(ids, { notas, historico, tarefas, indicacoes })
 			...antigas.map((t) => ({ ...t, antiga: true })),
 		], 'lead');
 	}
+	if (compromissos) r.compromissos = await compromissosDoLead.deVarios(ids);
 	if (indicacoes) {
 		r.indicacoes = agruparPor(await consultar(`SELECT i.lig_id_lead lead, i.ID_LEAD codigo, TRIM(i.DESCRICAO) nome, TRIM(i.EMAIL) email,
 				DATE_FORMAT(IF(i.DATA_CADASTRO > '1900-01-01', i.DATA_CADASTRO, NULL), '%Y-%m-%d') data_cadastro
@@ -146,7 +149,7 @@ async function blocosDoRelatorio(ids, { notas, historico, tarefas, indicacoes })
 }
 
 /**
- * GET /crm_lead/relatorio (191.17) — os filtros e a ordem da listagem + notas=1, historico=1, tarefas=1, indicacoes=1.
+ * GET /crm_lead/relatorio (191.17) — os filtros e a ordem da listagem + notas=1, historico=1, tarefas=1, compromissos=1, indicacoes=1.
  * Até 3.000 leads; acima disso 422 pedindo para restringir os filtros.
  */
 async function relatorio(req, res) {
@@ -164,7 +167,7 @@ async function relatorio(req, res) {
 			...lead.paraLinha(r), cpf_cnpj: r.cpf_cnpj || '', cidade: r.cidade || '', uf: r.uf || '',
 			indicado_por: r.indicado_por_nome || '', indicado_por_id: Number(r.indicado_por_id) || null, data_atribuicao: r.data_atribuicao || null,
 		}));
-		const pedir = { notas: sim(q.notas), historico: sim(q.historico), tarefas: sim(q.tarefas), indicacoes: sim(q.indicacoes) };
+		const pedir = { notas: sim(q.notas), historico: sim(q.historico), tarefas: sim(q.tarefas), compromissos: sim(q.compromissos), indicacoes: sim(q.indicacoes) };
 		const b = await blocosDoRelatorio(data.map((r) => r.codigo), pedir);
 		res.json({
 			total: data.length,
@@ -173,6 +176,7 @@ async function relatorio(req, res) {
 				notas: pedir.notas ? b.notas[r.codigo] || [] : undefined,
 				historico: pedir.historico ? b.historico[r.codigo] || [] : undefined,
 				tarefas: pedir.tarefas ? b.tarefas[r.codigo] || [] : undefined,
+				compromissos: pedir.compromissos ? b.compromissos[r.codigo] || [] : undefined,
 				indicacoes: pedir.indicacoes ? b.indicacoes[r.codigo] || [] : undefined,
 			})),
 		});

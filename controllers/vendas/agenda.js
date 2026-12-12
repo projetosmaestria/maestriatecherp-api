@@ -3,6 +3,7 @@ const { criarTela } = require('./rota_tela');
 const servico = require('../../services/vendas/agenda');
 const filiais = require('../../utils/filiais_usuario');
 const { ErroBaixa } = require('../../services/financeiro/baixa/banco');
+const leadRegras = require('../crm/lead_regras');
 
 const google = servico.google.servico;
 
@@ -15,7 +16,7 @@ const google = servico.google.servico;
  *   GET    /agenda/leads             busca de lead (texto)
  *   GET    /agenda/relativos         busca do "relativo a" (tipo: CAMPANHA|OPORTUNIDADE|PRODUTO, texto)
  *   GET    /agenda/:id               o compromisso com os envolvidos
- *   POST   /agenda                   novo compromisso (578.02)
+ *   POST   /agenda                   novo compromisso (578.02; com origem=lead, também a 191.06 Criar Compromissos)
  *   PUT    /agenda/:id               altera (578.03)
  *   DELETE /agenda/:id               exclui com as cópias dos envolvidos (578.04)
  *
@@ -100,6 +101,8 @@ module.exports.detalhe = tela.rota('carregar o compromisso', {}, async (req, res
 });
 
 module.exports.novo = tela.rota('gravar o compromisso', { exige: 'novo', acao: 'incluir compromissos' }, async (req, res, usuario) => {
+	// Aberto pelo "Novo compromisso" do lead (CRM > Leads): também a 191.06 Criar Compromissos
+	if ((req.body || {}).origem === 'lead' && (await leadRegras.semPermissao(req, res, '06'))) return;
 	const r = await servico.gravacao.incluir(req.body || {});
 	const depois = await servico.consulta.detalhe(r.id, { ...usuario, pode: { ...usuario.pode, outros: true } });
 	await auditoria.registrar(req, {

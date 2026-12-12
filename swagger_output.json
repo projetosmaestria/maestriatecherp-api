@@ -80773,6 +80773,11 @@
             "type": "string"
           },
           {
+            "name": "compromissos",
+            "in": "query",
+            "type": "string"
+          },
+          {
             "name": "indicacoes",
             "in": "query",
             "type": "string"
@@ -80927,6 +80932,33 @@
         "responses": {
           "default": {
             "description": ""
+          }
+        },
+        "tags": [
+          "CRM e BI"
+        ]
+      }
+    },
+    "/crm_lead/{id}/compromissos": {
+      "get": {
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         },
         "tags": [

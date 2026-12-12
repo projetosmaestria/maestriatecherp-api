@@ -255,7 +255,21 @@ async function transferirAbertas(leadId, opId, transaction) {
 	return mover.length;
 }
 
+/**
+ * Parâmetro do sistema CRM_ENCERRAR_TAREFA_SEM_OBSERVACAO (desktop: Parâmetros do sistema > CRM): com 'N', concluir
+ * uma tarefa do CRM pede a observação de encerramento (como o ENCERRAMENTO da tarefa do desktop). Sem a coluna na base,
+ * não pede. Decisão 10a de docs/crm/02_tarefas_levantamento.md.
+ */
+async function observacaoObrigatoria() {
+	const { colunasExistentes } = require('../../utils/parametros_cliente');
+	const colunas = await colunasExistentes('parametros', ['CRM_ENCERRAR_TAREFA_SEM_OBSERVACAO']).catch(() => []);
+	if (!colunas.length) return false;
+	const [p] = await consultar(`SELECT CRM_ENCERRAR_TAREFA_SEM_OBSERVACAO v FROM ${PRI()}.parametros LIMIT 1`).catch(() => []);
+	return !!p && String(p.v || '').trim().toUpperCase() === 'N';
+}
+
 module.exports = {
+	observacaoObrigatoria,
 	TIPOS, ORIGENS, PERMISSAO, CAMINHO, mensagemPermissao, pode, podeTudo, permissaoDo, tipoValido, rotulo,
 	disponivel, disponivelAgora, registro, condicaoRegistrosVisiveis, nomeSql, origemSql, origemTextoSql,
 	contar, excluir, resumoDeVarias, transferirAbertas, SITUACOES_ABERTAS,
