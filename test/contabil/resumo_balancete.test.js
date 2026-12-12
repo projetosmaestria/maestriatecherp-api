@@ -74,8 +74,9 @@ function responder({
 		if (/FROM plano_contabil WHERE CODIGO > 0/.test(t)) return PLANO;
 		if (/SELECT CODIGO codigo FROM plano_contabil WHERE CODIGO IN/.test(t)) return PLANO.filter((p) => r.contas.includes(p.codigo)).map((p) => ({ codigo: p.codigo }));
 		if (/FROM resumo_contabil b/.test(t)) {
-			return blocos.filter((b) => !r.id || b.id === r.id).sort((a, b) => a.sequencia - b.sequencia)
-				.map((b) => ({ id: b.id, sequencia: b.sequencia, nome: b.nome, operacao: b.operacao, diferenca: b.diferenca || null }));
+			const ordem = [...blocos].sort((a, b) => a.sequencia - b.sequencia || a.id - b.id);
+			return ordem.filter((b) => !r.id || b.id === r.id)
+				.map((b) => ({ id: b.id, sequencia: b.sequencia, nome: b.nome, operacao: b.operacao, diferenca: b.diferenca || null, ordem: ordem.indexOf(b) + 1 }));
 		}
 		if (/FROM resumo_contabil_contas c/.test(t)) return contas.filter(([b]) => !r.id || b === r.id).map(([bloco, conta]) => ({ bloco, conta }));
 		if (/LOWER\(TRIM\(BLOCO\)\)/.test(t)) return blocos.filter((b) => b.nome.toLowerCase() === r.nome.toLowerCase() && b.id !== r.id).map((b) => ({ id: b.id }));
@@ -268,6 +269,7 @@ describe('blocos', () => {
 		await controller.incluir({ ...req, body: { nome: 'Contas a pagar', operacao: '-', diferenca: 'Diferença II', contas: [202, 202, 201] } }, res);
 		expect(res.statusCode).toBe(201);
 		expect(blocos.find((b) => b.id === 50)).toMatchObject({ sequencia: 5, operacao: '-', diferenca: 'Diferença II' });
+		expect(res.corpo.ordem).toBe(2);
 		expect(contas).toEqual([[50, 202], [50, 201]]);
 		expect(res.corpo.contas.map((c) => c.conta)).toEqual([201, 202]);
 		expect(auditoria.registrar).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({

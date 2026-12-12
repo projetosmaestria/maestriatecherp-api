@@ -87,7 +87,9 @@ function contasDoBloco(codigos, plano) {
 async function lerBlocos({ id = 0, plano = null, transaction } = {}) {
 	const filtro = id ? 'WHERE b.ID = :id' : '';
 	const [blocos, vinculos, oPlano] = await Promise.all([
-		consultar(`SELECT b.ID id, b.SEQUENCIA sequencia, TRIM(b.BLOCO) nome, b.OPERACAO operacao, TRIM(b.DIFERENCA) diferenca
+		// ordem: a posição do bloco entre todos (mesmo lendo um só)
+		consultar(`SELECT b.ID id, b.SEQUENCIA sequencia, TRIM(b.BLOCO) nome, b.OPERACAO operacao, TRIM(b.DIFERENCA) diferenca,
+			(SELECT COUNT(*) FROM resumo_contabil x WHERE x.SEQUENCIA < b.SEQUENCIA OR (x.SEQUENCIA = b.SEQUENCIA AND x.ID <= b.ID)) ordem
 			FROM resumo_contabil b ${filtro} ORDER BY b.SEQUENCIA, b.ID`, { id }, transaction),
 		consultar(`SELECT c.ID_BLOCO bloco, c.ID_CONTA conta FROM resumo_contabil_contas c
 			WHERE c.ID_BLOCO > 0 AND c.ID_CONTA > 0 ${id ? 'AND c.ID_BLOCO = :id' : ''} ORDER BY c.ID`, { id }, transaction),
@@ -99,11 +101,11 @@ async function lerBlocos({ id = 0, plano = null, transaction } = {}) {
 		if (!lista.includes(Number(v.conta))) lista.push(Number(v.conta));
 		porBloco.set(Number(v.bloco), lista);
 	}
-	return blocos.map((b, i) => {
+	return blocos.map((b) => {
 		const operacao = OPERACOES[b.operacao] ? b.operacao : '+';
 		return {
 			id: Number(b.id),
-			ordem: i + 1,
+			ordem: Number(b.ordem) || 0,
 			sequencia: Number(b.sequencia) || 0,
 			nome: b.nome || `Bloco ${b.id}`,
 			operacao,
@@ -196,7 +198,7 @@ async function alterarBloco(idBruto, corpo) {
 		});
 		await gravarContas(antes.id, d.contas, transaction);
 		const [depois] = await lerBlocos({ id: antes.id, transaction });
-		return { antes, depois: { ...depois, ordem: antes.ordem } };
+		return { antes, depois };
 	});
 }
 
