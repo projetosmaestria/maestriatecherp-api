@@ -69313,8 +69313,14 @@
         "tags": [
           "Contábil"
         ],
-        "description": "Histórico dos arquivos do SPED Fiscal (EFD ICMS/IPI) gerados pelo SAX Web nas empresas liberadas ao usuário, dos mais novos para os mais antigos: empresa, período, finalidade (0 original, 1 substituto), versão do leiaute, situação (P processando, C concluída, E erro, T transmitida), arquivo (nome, tamanho, SHA-256, linhas), transmissão e recibo. Permissão 383.01.<br><br>  <b>Exemplo</b>: <code>GET /contabil_sped_fiscal?filial=1&ano=2026&mes=11</code>",
+        "description": "Histórico dos arquivos do SPED Fiscal (EFD ICMS/IPI) gerados pelo SAX Web nas empresas liberadas ao usuário, no padrão das listagens (filtros, filtro avançado, colunas escolhidas e exportação): empresa, período, finalidade (0 original, 1 substituto), versão do leiaute, situação (P processando, C concluída, E erro, T transmitida), arquivo (nome, tamanho, SHA-256, linhas), transmissão e recibo. Responde <code>{ total, data }</code> (ou só <code>{ total }</code> com somente_total=1). Permissão 383.01.<br><br>  <b>Exemplo</b>: <code>GET /contabil_sped_fiscal?filial=1&periodo_inicio=2026-01&periodo_fim=2026-11&situacao=C,T</code>",
         "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Busca no nome do arquivo, recibo, período (MM/AAAA) e empresa."
+          },
           {
             "name": "filial",
             "in": "query",
@@ -69335,10 +69341,52 @@
             "example": 11
           },
           {
+            "name": "periodo_inicio",
+            "in": "query",
+            "type": "string",
+            "description": "AAAA-MM."
+          },
+          {
+            "name": "periodo_fim",
+            "in": "query",
+            "type": "string",
+            "description": "AAAA-MM."
+          },
+          {
             "name": "situacao",
             "in": "query",
             "type": "string",
-            "description": "P, C, E ou T."
+            "description": "P, C, E ou T (várias separadas por vírgula)."
+          },
+          {
+            "name": "finalidade",
+            "in": "query",
+            "type": "string",
+            "description": "0 original, 1 substituto."
+          },
+          {
+            "name": "avancado",
+            "in": "query",
+            "type": "string",
+            "description": "Filtro avançado (JSON) com os campos de /contabil_sped_fiscal/filtros."
+          },
+          {
+            "name": "colunas",
+            "in": "query",
+            "type": "string",
+            "description": "Colunas escolhidas (a,b,c), devolvidas como col_<chave>."
+          },
+          {
+            "name": "somente_total",
+            "in": "query",
+            "type": "integer",
+            "description": "1 = só a contagem."
+          },
+          {
+            "name": "ordem",
+            "in": "query",
+            "type": "string",
+            "description": "JSON [{ campo, ordem }]."
           },
           {
             "name": "offset",
@@ -69349,9 +69397,22 @@
             "name": "limit",
             "in": "query",
             "type": "integer",
-            "description": "Até 500 (padrão 50)."
+            "description": "Padrão 50, até 1000; -1 = todas (exportação)."
           }
         ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/contabil_sped_fiscal/filtros": {
+      "get": {
+        "tags": [
+          "Contábil"
+        ],
+        "description": "Catálogo do filtro avançado e das colunas do histórico das gerações do SPED Fiscal (campos, comparações, opções das listas e filtros prontos). Permissão 383.01.",
         "responses": {
           "default": {
             "description": ""
@@ -69364,7 +69425,7 @@
         "tags": [
           "Contábil"
         ],
-        "description": "Opções da geração do SPED Fiscal: empresas liberadas, período sugerido (mês anterior), versão do leiaute pela data inicial do período, contador da empresa, parâmetros do SPED da empresa (códigos de receita, dias de vencimento, conta do inventário), inventários encerrados, finalidades possíveis (substituto só com original concluída; original bloqueada depois de transmitida) e as gerações do período. Permissão 383.01.",
+        "description": "Opções da geração do SPED Fiscal: empresas liberadas, período sugerido (mês anterior), versão do leiaute pela data inicial do período, contador da empresa, parâmetros do SPED da empresa (códigos de receita, dias de vencimento, conta do inventário), inventários encerrados, finalidades possíveis (substituto só com original concluída; original bloqueada depois de transmitida), as gerações do período, o catálogo das opções da geração com os valores padrão (opcoes_geracao, padroes), a sincronização do espelho fiscal no período (espelho), os últimos 24 meses com a situação do arquivo (periodos) e se o usuário pode marcar como transmitida (pode_transmitir, 383.03). Permissão 383.01.",
         "parameters": [
           {
             "name": "filial",
@@ -69576,7 +69637,7 @@
         "tags": [
           "Contábil"
         ],
-        "description": "Marca a geração concluída como transmitida à Receita (data, padrão agora, e o número do recibo, opcional). Depois disso o período só aceita arquivo substituto. Permissão 383.01.",
+        "description": "Marca a geração concluída como transmitida à Receita (data, padrão agora, e o número do recibo, opcional). Depois disso o período só aceita arquivo substituto. Permissões 383.01 e 383.03 (Marcar como transmitida).",
         "parameters": [
           {
             "name": "id",
@@ -69600,6 +69661,413 @@
                 }
               }
             }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_sped_creditos/": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Lista as regras de crédito do SPED Fiscal (principal.sped_fiscal_creditos) das empresas liberadas ao usuário: por empresa, transação de entrada, série e CFOP, se o ICMS, o ICMS ST e o IPI das notas de entrada são creditados no arquivo (sem regra, os três são creditados). Exige 692.01 (403).<br><br>  <b>Exemplo</b>: <code>GET /contabil_sped_creditos?filial=1&texto=1.102</code>",
+        "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Código ou nome da transação, série, CFOP (com ou sem ponto) ou descrição do CFOP.",
+            "example": "1.102"
+          },
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "description": "Empresa (só as liberadas ao usuário).",
+            "example": 1
+          },
+          {
+            "name": "creditar_icms",
+            "in": "query",
+            "type": "string",
+            "description": "S = creditam o ICMS; N = não creditam.",
+            "example": "N"
+          },
+          {
+            "name": "creditar_icmsst",
+            "in": "query",
+            "type": "string",
+            "description": "S ou N."
+          },
+          {
+            "name": "creditar_ipi",
+            "in": "query",
+            "type": "string",
+            "description": "S ou N."
+          },
+          {
+            "name": "fora_da_transacao",
+            "in": "query",
+            "type": "string",
+            "description": "S = série ou CFOP que não estão mais na transação."
+          },
+          {
+            "name": "avancado",
+            "in": "query",
+            "type": "string",
+            "description": "Filtro avançado (JSON), com os campos de GET /contabil_sped_creditos/filtros."
+          },
+          {
+            "name": "colunas",
+            "in": "query",
+            "type": "string",
+            "description": "Colunas escolhidas na grid (catálogo de GET /grid_preferencia/contabil_sped_creditos)."
+          },
+          {
+            "name": "somente_total",
+            "in": "query",
+            "type": "string",
+            "description": "1 = devolve só o total (contagem do filtro avançado)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Inclui a regra de crédito. Exige 692.02 (403). 422 com todos os problemas (empresa, transação de entrada da empresa, série da empresa e CFOP de entrada existentes; pelo menos um dos três créditos desmarcado); 404 com empresa não liberada; 409 se já existe regra para a mesma empresa, transação, série e CFOP. Série ou CFOP fora da transação são aceitos e voltam em <code>avisos</code>.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "transacao": {
+                  "type": "number",
+                  "example": 2
+                },
+                "serie": {
+                  "type": "number",
+                  "example": 1
+                },
+                "cfop": {
+                  "type": "string",
+                  "example": "1.102"
+                },
+                "creditar_icms": {
+                  "type": "string",
+                  "example": "S"
+                },
+                "creditar_icmsst": {
+                  "type": "string",
+                  "example": "N"
+                },
+                "creditar_ipi": {
+                  "type": "string",
+                  "example": "N"
+                },
+                "icmsst_outras_despesas": {
+                  "type": "string",
+                  "example": "S"
+                },
+                "ipi_outras_despesas": {
+                  "type": "string",
+                  "example": "N"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/contabil_sped_creditos/filtros": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Campos, operadores, opções das listas e filtros prontos do filtro avançado das regras de crédito do SPED Fiscal. Exige 692.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_sped_creditos/opcoes": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Opções do formulário da regra de crédito: empresas liberadas, transações de entrada da empresa com as séries e os CFOPs de cada uma (cada CFOP da transação em 1.xxx, 2.xxx e 3.xxx, como o desktop) e todas as séries da empresa. Exige 692.01; empresa não liberada responde 404.",
+        "parameters": [
+          {
+            "name": "empresa",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "description": "Empresa (padrão: a primeira liberada).",
+            "example": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/contabil_sped_creditos/{id}": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Regra de crédito com os avisos de conferência (série ou CFOP que não estão mais na transação). Exige 692.01; 404 se não existe ou é de empresa não liberada.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Altera a regra de crédito (mesmo corpo da inclusão). Exige 692.03 (403); 404, 409 e 422 como na inclusão.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Exclui uma ou várias regras (códigos separados por vírgula), tudo ou nada: 404 se alguma não existe ou é de empresa não liberada (nada é excluído). Exige 692.04.<br><br>  <b>Exemplo</b>: <code>DELETE /contabil_sped_creditos/3,4</code>",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/contabil_sped_beneficio/": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Lista os códigos de ajuste com o indicador de benefício (IND_BENEFICIO) que vai no C197, D197, E111, E220 e 1921 a partir do leiaute 021 (01/01/2027). Código sem cadastro vai como 0. Vale para todas as empresas. Exige 692.01 (403).<br><br>  <b>Exemplo</b>: <code>GET /contabil_sped_beneficio?uf=PR</code>",
+        "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Parte do código ou da descrição.",
+            "example": "PR02"
+          },
+          {
+            "name": "uf",
+            "in": "query",
+            "type": "string",
+            "description": "Sigla da UF (dois primeiros caracteres do código).",
+            "example": "PR"
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "type": "string",
+            "description": "A = ajuste da apuração (8 caracteres); D = ajuste do documento (10 caracteres)."
+          },
+          {
+            "name": "indicador",
+            "in": "query",
+            "type": "string",
+            "description": "0, 1, 2, 3 ou 9."
+          },
+          {
+            "name": "avancado",
+            "in": "query",
+            "type": "string",
+            "description": "Filtro avançado (JSON), com os campos de GET /contabil_sped_beneficio/filtros."
+          },
+          {
+            "name": "colunas",
+            "in": "query",
+            "type": "string",
+            "description": "Colunas escolhidas na grid (catálogo de GET /grid_preferencia/contabil_sped_beneficio)."
+          },
+          {
+            "name": "somente_total",
+            "in": "query",
+            "type": "string",
+            "description": "1 = devolve só o total."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Inclui um código de ajuste (8 caracteres para a apuração ou 10 para o documento, começando pela UF; gravado em maiúsculas) com o indicador (0, 1, 2, 3 ou 9) e a descrição. Exige 692.02 (403); 422 com todos os problemas; 409 se o código já existe.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "cod_aj": {
+                  "type": "string",
+                  "example": "PR020211"
+                },
+                "indicador": {
+                  "type": "string",
+                  "example": "0"
+                },
+                "descricao": {
+                  "type": "string",
+                  "example": "Recuperação de ICMS ST"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/contabil_sped_beneficio/filtros": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Campos, operadores, opções das listas e filtros prontos do filtro avançado do indicador de benefício. Exige 692.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_sped_beneficio/opcoes": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Indicadores (0, 1, 2, 3, 9 com o texto), tipos de ajuste (8 ou 10 caracteres) e UFs aceitas no código. Exige 692.01.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/contabil_sped_beneficio/{id}": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Um código de ajuste com o indicador. Exige 692.01; 404 se não existe.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Altera o indicador, a descrição ou o próprio código. Exige 692.03 (403); 404, 409 e 422 como na inclusão.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Exclui um ou vários códigos (separados por vírgula), tudo ou nada (404 se algum não existe). O código excluído passa a ir no arquivo com o indicador 0. Exige 692.04.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
           }
         ],
         "responses": {
@@ -89778,6 +90246,9 @@
     },
     {
       "name": "Contábil"
+    },
+    {
+      "name": "Contábil - SPED Fiscal"
     },
     {
       "name": "Corretor de estoque"

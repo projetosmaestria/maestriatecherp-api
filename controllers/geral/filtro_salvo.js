@@ -295,6 +295,18 @@ const TELAS = {
 		const f = require('../contabil/espelho_fiscal_filtros');
 		return { nome: 'Espelho fiscal', campos: f.campos(), permitido: f.permitido };
 	},
+	contabil_sped_fiscal: () => {
+		const f = require('../contabil/sped_fiscal_filtros');
+		return { nome: 'Gerar SPED Fiscal', campos: f.campos(), permitido: f.permitido };
+	},
+	contabil_sped_creditos: () => {
+		const f = require('../contabil/sped_creditos_filtros');
+		return { nome: 'Créditos de ICMS, ICMS ST e IPI do SPED', campos: f.campos(), permitido: f.permitido };
+	},
+	contabil_sped_beneficio: () => {
+		const f = require('../contabil/sped_beneficio_filtros');
+		return { nome: 'Indicadores de benefício do SPED', campos: f.campos(), permitido: f.permitido };
+	},
 	ramos_atividade: () => {
 		const f = require('../imobiliaria/ramo_filtros');
 		return { nome: 'Ramos de atividade', campos: f.campos(), permitido: f.permitido };

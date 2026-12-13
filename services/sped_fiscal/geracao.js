@@ -164,6 +164,78 @@ async function listar({ filial, filiais, ano, mes, situacao, inicio = 0, limite 
 	return { total: Number(t && t.n) || 0, linhas: linhas.map(formatar) };
 }
 
+const ORDENACOES = {
+	periodo: ['G.ANO', 'G.MES'], empresa: ['G.FILIAL'], finalidade: ['G.FINALIDADE'], situacao: ['G.SITUACAO'], data_inicio: ['G.DATA_INICIO'],
+	usuario: ['G.LIG_ID_USUARIO'], data_transmissao: ['G.DATA_TRANSMISSAO'], recibo: ['G.RECIBO'], versao_leiaute: ['G.COD_VER'], perfil: ['G.PERFIL'],
+	linhas: ['G.QTD_LINHAS'], tamanho: ['G.TAMANHO_ARQUIVO'], nome_arquivo: ['G.NOME_ARQUIVO'], data_fim: ['G.DATA_FIM'], codigo: ['G.ID'],
+};
+
+function ordenacaoTela(ordemPedida, extras) {
+	const desempate = 'G.ID DESC';
+	try {
+		const pedida = JSON.parse(ordemPedida || '[]')[0];
+		const direcao = pedida && String(pedida.ordem).toLowerCase() === 'desc' ? 'DESC' : 'ASC';
+		if (pedida && ORDENACOES[pedida.campo]) return `${ORDENACOES[pedida.campo].map((c) => `${c} ${direcao}`).join(', ')}, ${desempate}`;
+		if (pedida && extras.includes(pedida.campo)) return `\`col_${pedida.campo}\` ${direcao}, ${desempate}`;
+	} catch (e) { /* ordem inválida: usa a padrão */ }
+	return desempate;
+}
+
+/**
+ * Listagem da tela (histórico das gerações) no padrão das listagens: só as empresas liberadas ao usuário, busca
+ * (período "11/2026", nome do arquivo, recibo ou usuário), empresa, ano, mês, período (de/até AAAA-MM), situação (uma
+ * ou várias, separadas por vírgula), finalidade, filtro avançado, colunas escolhidas, ordem e página.
+ * Devolve { total } com somente_total=1, senão { total, linhas } (linhas como as de ler(), com EMPRESA, USUARIO e col_*).
+ * Lança ErroGeracao(422) com o filtro avançado inválido.
+ */
+async function listarTela(req, q = {}) {
+	const filiais = require('../../utils/filiais_usuario');
+	const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avancado');
+	const colunasGrid = require('../../utils/colunas_grid');
+	const filtros = require('../../controllers/contabil/sped_fiscal_filtros');
+	const where = [`1 = 1${await filiais.condicao(req, 'G.FILIAL')}`];
+	const repl = {};
+	const num = (v) => (Number.isInteger(Number(v)) && Number(v) > 0 ? Number(v) : null);
+	if (num(q.filial || q.empresa)) { where.push('G.FILIAL = :filial'); repl.filial = num(q.filial || q.empresa); }
+	if (num(q.ano)) { where.push('G.ANO = :ano'); repl.ano = num(q.ano); }
+	if (num(q.mes)) { where.push('G.MES = :mes'); repl.mes = num(q.mes); }
+	const anoMes = (v) => (/^\d{4}-\d{2}$/.test(String(v || '')) ? String(v) : null);
+	if (anoMes(q.periodo_inicio)) { where.push("CONCAT(G.ANO, '-', LPAD(G.MES, 2, '0')) >= :pIni"); repl.pIni = anoMes(q.periodo_inicio); }
+	if (anoMes(q.periodo_fim)) { where.push("CONCAT(G.ANO, '-', LPAD(G.MES, 2, '0')) <= :pFim"); repl.pFim = anoMes(q.periodo_fim); }
+	const situacoes = String(q.situacao || '').toUpperCase().split(',').map((s) => s.trim()).filter((s) => SITUACOES[s]);
+	if (situacoes.length) { where.push('G.SITUACAO IN (:situacoes)'); repl.situacoes = situacoes; }
+	if (['0', '1'].includes(String(q.finalidade ?? ''))) { where.push('G.FINALIDADE = :finalidade'); repl.finalidade = String(q.finalidade); }
+	const t = String(q.texto ?? '').replace(/\s+/g, ' ').trim();
+	if (t) {
+		const partes = ['G.NOME_ARQUIVO LIKE :busca', 'G.RECIBO LIKE :busca', `${filtros.SQL.EMPRESA} LIKE :busca`, `${filtros.SQL.USUARIO()} LIKE :busca`, `${filtros.SQL.PERIODO} LIKE :busca`];
+		repl.busca = `%${t.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+		where.push(`(${partes.join(' OR ')})`);
+	}
+	if (q.avancado) {
+		try {
+			const compilado = compilar(q.avancado, filtros.campos(), { permitido: await filtros.permitido(req) });
+			if (compilado.sql) where.push(`(${sqlComValores(compilado, (v) => principal.escape(v))})`);
+		} catch (erro) {
+			if (erro instanceof ErroFiltro) throw new ErroGeracao(erro.message, 422);
+			throw erro;
+		}
+	}
+	const from = `${PRI}.sped_geracao G LEFT JOIN ${PRI}.empresas e ON e.FILIAL = G.FILIAL`;
+	const condicao = where.join(' AND ');
+	const [t0] = await principal.query(`SELECT COUNT(*) n FROM ${from} WHERE ${condicao}`, { replacements: repl, type: QueryTypes.SELECT });
+	const total = Number(t0 && t0.n) || 0;
+	if (String(q.somente_total) === '1') return { total };
+	const catalogo = filtros.colunas();
+	const extras = q.colunas ? colunasGrid.colunasValidas(catalogo, q.colunas).filter((c) => catalogo[c].sql) : [];
+	const limite = q.limit === undefined && q.length === undefined ? 50 : parseInt(q.limit ?? q.length, 10);
+	const pagina = limite > 0 ? ` LIMIT ${Math.min(limite, 1000)} OFFSET ${Math.max(parseInt(q.offset ?? q.start, 10) || 0, 0)}` : '';
+	const linhas = await principal.query(`SELECT G.ID, G.FILIAL, G.ANO, G.MES, G.DT_INI, G.DT_FIN, G.FINALIDADE, G.PERFIL, G.COD_VER, G.LIG_ID_USUARIO,
+		G.DATA_INICIO, G.DATA_FIM, G.DATA_TRANSMISSAO, G.RECIBO, G.SITUACAO, G.NOME_ARQUIVO, G.TAMANHO_ARQUIVO, G.SHA256, G.QTD_LINHAS,
+		G.ID_GERACAO_ORIGINAL, ${filtros.SQL.EMPRESA} EMPRESA, ${filtros.SQL.USUARIO()} USUARIO${extras.map((c) => `, ${catalogo[c].sql} \`col_${c}\``).join('')}
+		FROM ${from} WHERE ${condicao} ORDER BY ${ordenacaoTela(q.ordem, extras)}${pagina}`, { replacements: repl, type: QueryTypes.SELECT });
+	return { total, linhas: linhas.map(formatar) };
+}
+
 /** Última geração concluída ou transmitida do mês anterior (para os saldos credores a transportar). */
 async function anterior(filial, ano, mes) {
 	const a = Number(mes) === 1 ? Number(ano) - 1 : Number(ano);
@@ -173,4 +245,4 @@ async function anterior(filial, ano, mes) {
 	return l ? formatar(l) : null;
 }
 
-module.exports = { abrir, criar, concluir, falhar, marcarTransmitida, ler, listar, anterior, sha256, agora, ErroGeracao, SITUACOES };
+module.exports = { abrir, criar, concluir, falhar, marcarTransmitida, ler, listar, listarTela, anterior, sha256, agora, ErroGeracao, SITUACOES };

@@ -344,6 +344,21 @@ const TELAS = {
 		const f = require('../contabil/espelho_fiscal_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Contábil e Escrita > Escrita fiscal > SPED > Gerar SPED Fiscal
+	contabil_sped_fiscal: () => {
+		const f = require('../contabil/sped_fiscal_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Contábil e Escrita > Escrita fiscal > SPED > Créditos de ICMS, ICMS ST e IPI
+	contabil_sped_creditos: () => {
+		const f = require('../contabil/sped_creditos_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Contábil e Escrita > Escrita fiscal > SPED > Indicadores de benefício
+	contabil_sped_beneficio: () => {
+		const f = require('../contabil/sped_beneficio_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Imobiliária > Cadastros > Ramos de atividade
 	ramos_atividade: () => {
 		const f = require('../imobiliaria/ramo_filtros');

@@ -179,6 +179,7 @@ const ETAPAS = [
   ['Contábil: relatório razão (saldos das contas patrimoniais da empresa 1 gravados na última competência encerrada, base do saldo anterior)', require('./dados/razao_contabil')],
   ['Contábil: relatório diário (abril da empresa 2 com lançamentos de todos os dias úteis, para o livro sair com várias folhas e o transporte)', require('./dados/diario_contabil')],
   ['Contábil: espelho fiscal (mês passado da empresa 1 sincronizado pela API; uma saída cancelada no faturamento depois, para Diferenças; uma entrada com o IPI do cabeçalho acima dos itens, para a Auditoria; o CST do PIS de um item corrigido pela API, com histórico; o mês atual pendente)', require('./dados/espelho_fiscal')],
+  ['Contábil: SPED Fiscal (mês passado da empresa 1 pronto para gerar: IBGE das empresas, contador com CPF fictício, modelo fiscal das séries, notas com chave autorizadas e CFOP do cabeçalho, códigos de receita fictícios 1015/1023/1031/1040 e dias de vencimento; regras de crédito e indicadores de benefício pela API, um de cada alterado; a original do mês gerada pela API e marcada como transmitida e um substituto concluído)', require('./dados/sped_fiscal')],
 ];
 
 (async () => {
