@@ -490,6 +490,7 @@ module.exports.catalogo = async function (req, res) {
 };
 
 module.exports.CAMPOS = CAMPOS;
+module.exports.ORIGENS = ORIGENS;
 module.exports.COLUNAS = COLUNAS;
 module.exports.camposCompletos = camposCompletos;
 module.exports.colunasCompletas = colunasCompletas;
