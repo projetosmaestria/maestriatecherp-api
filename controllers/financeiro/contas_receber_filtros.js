@@ -84,6 +84,7 @@ function campos() {
 		data_pagamento: { rotulo: 'Recebimento', grupo: 'Datas', tipo: 'data', sql: 'ct_receb.DATA_PGTO' },
 		competencia: { rotulo: 'Competência', grupo: 'Datas', tipo: 'data', sql: COMPETENCIA },
 		promessa: { rotulo: 'Promessa de pagamento', grupo: 'Datas', tipo: 'data', sql: 'DATE(ct_receb.PROMESSADEPAGAMENTO)' },
+		data_desconto: { rotulo: 'Data do desconto (banco)', grupo: 'Datas', tipo: 'data', sql: 'ct_receb.DATA_DESCONTO' },
 	};
 }
 
@@ -122,6 +123,8 @@ function colunas() {
 		data_lancamento: { rotulo: 'Lançamento', grupo: 'Datas', tipo: 'data', dado: 'data_lancamento', ordem: 'data_lancamento' },
 		data_pagamento: { rotulo: 'Recebimento', grupo: 'Datas', tipo: 'data', dado: 'data_pagamento', ordem: 'data_pagamento' },
 		competencia: { rotulo: 'Competência', grupo: 'Datas', tipo: 'texto', dado: 'competencia', ordem: false },
+		data_desconto: { rotulo: 'Data do desconto', grupo: 'Datas', tipo: 'data', dado: 'data_desconto', ordem: 'data_desconto' },
+		get conta_desconto() { return { rotulo: 'Conta do desconto', grupo: 'Valores', tipo: 'texto', sql: nomeEm('ct_mvto', FIN(), 'CODIGO', 'ct_receb.CONTA_DESCONTO') }; },
 		get conta_baixa() {
 			return {
 				rotulo: 'Conta da baixa', grupo: 'Valores', tipo: 'texto', ordem: false,
@@ -141,6 +144,7 @@ const ATALHOS = [
 	{ nome: 'Vencem nos próximos 7 dias', definicao: { op: 'E', itens: [{ campo: 'vencimento', operador: 'proximos_7' }] } },
 	{ nome: 'Lançados manualmente (sem nota)', definicao: { op: 'E', itens: [{ campo: 'do_faturamento', operador: 'nao' }] } },
 	{ nome: 'Sem centro de custo', definicao: { op: 'E', itens: [{ campo: 'centro_custo', operador: 'vazio' }] } },
+	{ nome: 'Descontados no banco', definicao: { op: 'E', itens: [{ campo: 'descontado', operador: 'sim' }] } },
 	{ nome: 'Em cartório, caução ou perdidos', definicao: { op: 'OU', itens: [{ campo: 'em_cartorio', operador: 'sim' }, { campo: 'em_caucao', operador: 'sim' }, { campo: 'perdido', operador: 'sim' }] } },
 	{ nome: 'Acima de R$ 10.000', definicao: { op: 'E', itens: [{ campo: 'valor', operador: 'maior_igual', valor: 10000 }] } },
 ];
