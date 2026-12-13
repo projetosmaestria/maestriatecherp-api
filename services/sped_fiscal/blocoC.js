@@ -1,4 +1,5 @@
 const { arredondar, algarismos } = require('./formatar');
+const moedaBr = (v) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const { motivoExclusao, temItens, serieFiscal, MODELOS_C100, MODELOS_C500, MODELOS_D100, MODELOS_D500 } = require('./referencias');
 
 /*
@@ -287,7 +288,7 @@ function montarC100(nota, ctx, dados, ref, avisos, saida) {
 	else if (servicos.length && modelo === '01') { analiticos = analitico(servicos); servicosNoAnalitico = true; }
 	else {
 		analiticos = analiticoCabecalho(nota);
-		avisos.push({ reg: 'C190', chave: `nota ${nota.NUMERO_NF}`, mensagem: 'nota sem itens no espelho: C190 com os valores do cabeçalho' });
+		avisos.push({ reg: 'C190', chave: `nota ${nota.NUMERO_NF}`, mensagem: 'nota sem itens no espelho: o resumo da nota usa os valores do cabeçalho' });
 	}
 	const t = (campo) => r2(somar(calculados, campo));
 	const vlOprTotal = analiticos.reduce((s, g) => s + r2(g.vlOpr), 0);
@@ -296,7 +297,7 @@ function montarC100(nota, ctx, dados, ref, avisos, saida) {
 	const reforma = dtIni >= '2027-01-01';
 	const vlDoc = r2(vlOprTotal + servicoLiquido + (reforma ? ibsCbs : 0));
 	if (!reforma && Math.abs(vlDoc - r2(nota.TOTAL_NF)) > 0.05 && calculados.length) {
-		avisos.push({ reg: 'C100', chave: `nota ${nota.NUMERO_NF}`, mensagem: `VL_DOC (soma do C190: ${vlDoc.toFixed(2)}) difere do total da nota (${r2(nota.TOTAL_NF).toFixed(2)})` });
+		avisos.push({ reg: 'C100', chave: `nota ${nota.NUMERO_NF}`, mensagem: `soma do resumo por CST/CFOP (R$ ${moedaBr(vlDoc)}) diferente do total da nota (R$ ${moedaBr(r2(nota.TOTAL_NF))})` });
 	}
 	const semItens = !calculados.length;
 	const pisCofins = opcoes.informarPisCofins !== false && !nfce;

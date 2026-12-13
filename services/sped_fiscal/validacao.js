@@ -174,7 +174,7 @@ function traduzir(a) {
 		[/(produto|serviço) \d+ não cadastrado/, 'Produto ou serviço da nota não existe no cadastro.'],
 		[/não está no cadastro do produto/, 'Unidade usada na nota sem conversão no cadastro do produto: cadastre a unidade (com o fator) no produto.'],
 		[/produto sem NCM/, 'Produto sem NCM no cadastro.'],
-		[/VL_DOC .* difere do total/, 'Total da nota diferente da soma dos itens (resumo por CST/CFOP).'],
+		[/(VL_DOC .* difere|soma do resumo por CST\/CFOP .* diferente) do total/, 'Total da nota diferente da soma dos itens (resumo por CST/CFOP).'],
 		[/nota sem itens no espelho/, 'Nota sem itens no espelho: o resumo da nota usa os valores do cabeçalho.'],
 		[/unidade do item não encontrada/, 'Unidade do item não encontrada no cadastro do produto: usada a unidade do documento.'],
 		[/CSOSN .* convertido/, 'CSOSN convertido para o CST nas saídas.'],
