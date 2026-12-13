@@ -31,7 +31,7 @@ const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; B
 const PERMISSAO = { codigo: '383.01', caminho: CAMINHO, acao: 'gerar o SPED Fiscal' };
 const PERMISSAO_TRANSMITIDA = {
 	codigo: '383.03',
-	caminho: CAMINHO.replace('Marcar Acessar (383.01)', 'Marcar Marcar como transmitida (383.03)'),
+	caminho: CAMINHO.replace('Marcar Acessar (383.01)', 'Marcar "Marcar como transmitida" (383.03)'),
 	acao: 'marcar o SPED Fiscal como transmitido',
 };
 const NAO_LIBERADA = 'Empresa não encontrada ou não liberada para você.';

@@ -248,7 +248,7 @@ describe('permissão e empresas liberadas', () => {
 		await sped.transmitida(req({ params: { id: '1' }, body: { data: '2026-10-20' } }), r);
 		expect(r.statusCode).toBe(403);
 		expect(r.body.permissao).toBe('383.03');
-		expect(r.body.message).toMatch(/Marcar como transmitida \(383\.03\)/);
+		expect(r.body.message).toMatch(/Marcar "Marcar como transmitida" \(383\.03\)/);
 		expect(tabela[0].SITUACAO).toBe('C');
 		expect(auditoria.registrar).not.toHaveBeenCalled();
 	});
