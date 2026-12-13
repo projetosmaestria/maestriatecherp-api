@@ -492,14 +492,14 @@ module.exports.estornar = async function (req, res) {
 
 // ---------- Ajustes da adquirente lançados como despesa ----------
 // Cada ajuste (valor negativo, sem venda) vira um título a pagar já baixado e conciliado na conta de cartão escolhida,
-// com o fornecedor, plano, centro e tipo de pagamento da taxa da conta (services/financeiro/conciliadora/ajustes.js).
+// com o fornecedor e o tipo de pagamento da taxa da conta e o plano/centro da conta ou os escolhidos na janela (services/financeiro/conciliadora/ajustes.js).
 
 const LOG_AJUSTES = {
     tabela: 'conciliacao_conciliadora',
     entidade: 'Ajustes da adquirente (Conciliadora)',
     rotulos: {
         empresa: 'Empresa', periodo: 'Período de pagamento', ajustes: 'Ajustes lançados', valor: 'Valor das despesas',
-        conta: 'Conta movimento', titulos: 'Contas a pagar geradas', status: 'Situação',
+        conta: 'Conta movimento', plano: 'Plano financeiro', centro: 'Centro de custo', titulos: 'Contas a pagar geradas', status: 'Situação',
     },
 };
 
@@ -543,6 +543,11 @@ module.exports.lancarAjustes = async function (req, res) {
         const inicio = texto(req.body.data_inicial);
         const fim = texto(req.body.data_final) || inicio;
         const conta = Number(req.body.conta) || 0;
+        // Plano e centro escolhidos na janela (opcionais; sem eles valem os da taxa da conta; centro 0 = sem centro)
+        const vazio = (v) => v === undefined || v === null || v === '';
+        const plano = vazio(req.body.plano) ? undefined : Number(req.body.plano) || 0;
+        const centro = vazio(req.body.centro) ? undefined : Number(req.body.centro) || 0;
+        if (plano !== undefined && !(plano > 0)) return res.status(422).json({ message: 'Escolha o plano financeiro das despesas.' });
         const ids = [...new Set((Array.isArray(req.body.ids) ? req.body.ids : []).map(texto).filter(Boolean))];
         if (!ids.length) return res.status(422).json({ message: 'Selecione os ajustes a lançar.' });
         if (!conta) return res.status(422).json({ message: 'Escolha a conta de cartão onde a adquirente debitou os ajustes.' });
@@ -568,13 +573,14 @@ module.exports.lancarAjustes = async function (req, res) {
             return res.status(422).json({ message: `Nenhum ajuste foi lançado. Revise: ${problemas.slice(0, 10).join('; ')}${problemas.length > 10 ? '…' : ''}`, problemas });
         }
 
-        const r = await ajustes.lancar({ empresa, inicio, fim, itens, conta });
+        const r = await ajustes.lancar({ empresa, inicio, fim, itens, conta, plano, centro });
         await gravarLogsDesktop(req, r.logs);
         await auditoria.registrar(req, {
             ...LOG_AJUSTES, registroId: r.conciliacao_id, acao: 'I', descricao: `empresa ${empresa}`,
             depois: {
                 empresa, periodo: `${inicio.split('-').reverse().join('/')} a ${fim.split('-').reverse().join('/')}`,
                 ajustes: r.itens.map((x) => x.documento).join(', '), valor: r.total.toFixed(2), conta: `${r.conta.id} - ${r.conta.nome}`,
+                plano: `${r.plano_id} - ${r.plano}`, centro: r.centro_id ? `${r.centro_id} - ${r.centro}` : 'Sem centro',
                 titulos: r.itens.map((x) => x.ct_pagar).join(', '), status: 'PROCESSADO',
             },
         });
