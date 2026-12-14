@@ -1,0 +1,9 @@
+{
+  "titulo": "Previsão e realização trimestral no SAX Web",
+  "descricao": "Agora o relatório trimestral previsto x realizado sai no SAX Web. Escolha a empresa, o trimestre (ou o mês inicial) e o cenário: cada conta de resultado mostra, mês a mês, o previsto no cenário, o realizado na contabilidade e a diferença (verde quando favorável, vermelha quando desfavorável), e o acumulado do ano de janeiro até o último mês mostrado, com o % realizado.\nOs totais de receitas, despesas e resultado aparecem por mês e no ano. O realizado é calculado na hora e os meses ainda não encerrados aparecem como provisórios. Clique numa conta para abrir o razão do período. Exporte em PDF, XLSX (com os meses agrupados) e CSV.\nOnde fica: Contábil e Escrita > Contabilidade > Previsão e realização trimestral.\nPermissão: Contábil e Escrita > Contábil > 169 - Previsão e Realização de receitas e despesas > Relatórios (169.02).",
+  "modulo": 4,
+  "data_inicio": "2026-12-12",
+  "data_fim": "2027-01-11",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-previsao-e-realizacao-trimestral/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
