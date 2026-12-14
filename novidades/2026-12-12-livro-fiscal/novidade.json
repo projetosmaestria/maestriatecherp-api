@@ -1,0 +1,9 @@
+{
+  "titulo": "Livro fiscal no SAX Web",
+  "descricao": "Os registros de entrada e de saída agora saem no SAX Web: escolha a empresa e o período e veja cada nota por CFOP, CST e alíquota, com valor contábil, base e valor do ICMS, ICMS ST, IPI, outras e ISS. Dá para filtrar por CFOP, séries e situação das notas (inclusive as canceladas, mostradas fora dos totais), agrupar por data, estado, CFOP ou natureza da operação e ver os resumos por CFOP, por CST e por UF. Exporte o livro em PDF (com os resumos que escolher), XLSX (com os resumos em abas) e CSV.\nO termo de abertura ou de encerramento também está no SAX Web, com prévia antes de gerar o PDF. O texto do termo pode ser personalizado em Parâmetros > Modelos de documentos, no tipo \"Termo do livro fiscal\".\nOnde fica: Contábil e Escrita > Livro fiscal > Registros de entrada, Registros de saída e Termos abertura/encerramento.\nPermissões: Contábil e Escrita > Escrita Fiscal > Livro Fiscal > 069 - Registros de entradas, 097 - Registros de saídas e 067 - Termo de Abertura/Encerramento.",
+  "modulo": 4,
+  "data_inicio": "2026-12-12",
+  "data_fim": "2027-01-11",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-livro-fiscal/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

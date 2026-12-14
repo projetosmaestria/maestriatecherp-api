@@ -165,6 +165,12 @@ Os itens levam também PIS e COFINS no regime não cumulativo (1,65 % e 7,6 %): 
 a base combinada (`BASE_PIS_COFINS`) e a venda sem impostos por item mostra o aviso da Apuração do PIS/PASEP e da COFINS.
 Sozinho: `node demo/dados/apuracao_fiscal.js [--limpar]`.
 
+**Livro fiscal** (`demo/dados/livro_fiscal.js`, por SQL): no mês anterior à data base (o período com que os registros de
+entrada e de saída abrem), três notas da empresa 1 marcadas com `OBSERVACOES = 'Demo livro fiscal'`: CT-e de frete 1.353
+(transação 12, valores do cabeçalho, ICMS 12 %), nota complementar de ICMS (transação 17) e uma venda cancelada (só aparece
+com a situação "Canceladas" marcada, fora dos totais). As demais notas do período vêm do faturamento, dos serviços e das
+compras. Sozinho: `node demo/dados/livro_fiscal.js [--limpar]`.
+
 **Avaliação de fornecedores (IQF)** (`demo/dados/avaliacao_fornecedores.js`, por SQL; `docs/avaliacao_fornecedores.md`): liga a
 avaliação (`parametros_web`, início há ~14 meses), liga grupos às categorias (Insumo crítico: cimento, tubos, fios e disjuntores;
 Material de consumo: tintas, parafusos e EPI; Serviço: instalação e montagem) e grava 63 pedidos de compra dos últimos 12 meses com a
