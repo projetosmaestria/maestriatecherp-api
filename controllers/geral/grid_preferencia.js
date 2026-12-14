@@ -528,6 +528,16 @@ const TELAS = {
 		const f = require('../vendas/produtos_sem_movimento_filtros');
 		return { colunas: f.colunasComRotulos, permitido: f.permitido };
 	},
+	// Financeiro > Relatórios gerenciais > Relatório de recebimentos (relatório 375): colunas do analítico
+	relatorio_recebimentos: () => {
+		const f = require('../financeiro/relatorio_recebimentos_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Financeiro > Relatórios gerenciais > Relatório de pagamentos (relatório 386): colunas do analítico
+	relatorio_pagamentos: () => {
+		const f = require('../financeiro/relatorio_pagamentos_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	contas_receber: () => {
 		const f = require('../financeiro/contas_receber_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
