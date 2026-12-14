@@ -11,7 +11,8 @@ Regras (ver também a seção "Revisão do banco de dados" do CLAUDE.md do front
 - não crie chave estrangeira em campo que o desktop grava com `0` para "sem vínculo";
 - não exclua registros órfãos: o campo que faz o vínculo com o registro que não existe mais recebe `NULL` (se a coluna
   for `NOT NULL`, o script antes a altera para aceitar nulo);
-- rode com o cliente em UTF-8 para os comentários e textos manterem os acentos.
+- rode com o cliente em UTF-8 para os comentários e textos manterem os acentos;
+- coluna `enum` nova usa valores legíveis em maiúsculas com `_` (ex.: `enum('SIMPLES_DENTRO_DAS','SIMPLES_FORA_DAS','SIMPLES_MEI')`), nunca uma letra por opção (`enum('T','H','M')`); só sim/não fica `enum('N','S')`.
 
 ## Ordem de aplicação
 
