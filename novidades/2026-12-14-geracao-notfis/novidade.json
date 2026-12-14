@@ -1,0 +1,9 @@
+{
+  "titulo": "Geração do arquivo NOTFIS no SAX Web",
+  "descricao": "Agora a geração do arquivo NOTFIS (notas fiscais para a transportadora, layout PROCEDA 3.1 ou 5.0) está no SAX Web. Escolha a empresa e as notas: as da transportadora num período de saída ou as de uma expedição. A prévia mostra as notas que vão no arquivo, com totais, volumes, peso e avisos de dados incompletos (destinatário sem CEP ou CPF/CNPJ, nota sem chave de acesso ou sem peso). \"Gerar e baixar\" monta o arquivo, baixa no seu computador e avança o sequencial. Os arquivos gerados ficam no histórico, de onde podem ser baixados de novo, gerados de novo com as mesmas notas ou excluídos.\nOnde fica: Compra e Estoque > Compras > Gerar arquivo NOTFIS.\nPermissão: 694 (Aba Venda e Faturamento > Compra > Arquivos Transportadora > 694 - Arquivo NOTFIS: .01 Acessar).",
+  "modulo": 2,
+  "data_inicio": "2026-12-14",
+  "data_fim": "2027-01-13",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-geracao-do-arquivo-notfis/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
