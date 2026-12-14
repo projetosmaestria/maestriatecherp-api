@@ -1,0 +1,9 @@
+{
+  "titulo": "Efetuar contato direto do cadastro de clientes",
+  "descricao": "Agora dá para registrar um contato com o cliente sem sair da lista de clientes, como no menu de contexto do SAX desktop. No botão de mais ações de cada cliente (ou no rodapé da prévia), escolha Efetuar contato: a janela mostra o telefone, os compradores e os últimos contatos registrados.\nInforme o canal (telefone, WhatsApp, e-mail...), escreva o que foi tratado e marque se o contato foi efetivado. Contato efetivado atualiza a data do último contato do cliente e de todos os clientes da mesma rede/grupo. Um contato lançado por engano pode ser excluído na própria janela.\nOnde fica: Venda e Faturamento > Clientes > Clientes > mais ações > Efetuar contato. A mesma janela é usada no Dashboard da Gestão de Vendas, em Aniversariantes e na Reativação de clientes.\nPermissões: Gestão Vendas > 482 - Contatos efetuados (Consultar, Novo e Excluir; clientes de outros vendedores pedem Visualizar e Alterar Outros Vendedores).",
+  "modulo": 1,
+  "data_inicio": "2026-12-12",
+  "data_fim": "2027-01-11",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-cadastro-de-clientes/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
