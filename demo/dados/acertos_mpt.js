@@ -36,6 +36,20 @@ async function gerar(ctx = { contagem: {}, avisos: [] }) {
         PRECO_TABELA: 42.9 + k * 18, CUSTO_MEDIO: 28.4 + k * 9, UNIDADE: siglas.get(produto) || 'UND', FATOR_VAL: 1, FATOR_QTDE: 1, DATA_MVTO: data, HORA_MVTO: '10:12:00', RESPONSAVEL: 1, HISTORICO: HISTORICO_NOTA });
     });
   }
+  // Relatório 325: na nota do primeiro cliente, um produto com lote (Argamassa AC-III, lotes AC3-7781 e AC3-7790), para o
+  // extrato mostrar os lotes/séries do movimento (ITEM 90, longe dos itens das outras rotinas do demo)
+  const comLote = notas.find((n) => n.cli_for === 'C');
+  await u.sql(`DELETE FROM ${T('principal', 'mvto_lotes_series')} WHERE ITEM = 90 AND TIPO = 'F' AND LOTE_SERIE IN (5, 6)`);
+  if (comLote) {
+    const [nf] = await u.sql(`SELECT DATA_EMISSAO FROM ${T('principal', 'cad_nf')} WHERE CODIGO = ?`, [comLote.codigo]);
+    linhas.push({ COD_CLI_FOR: comLote.terceiro, CLI_FOR: 'C', ITEM: 90, CHAVE_MVTO: comLote.codigo, PRODUTO: 223, ENT_SAI: 'E', QUANTIDADE: 5, VALOR_UNITARIO: 64.5,
+      PRECO_TABELA: 64.5, CUSTO_MEDIO: 41.2, UNIDADE: 'SC', FATOR_VAL: 1, FATOR_QTDE: 1, DATA_MVTO: nf && nf.DATA_EMISSAO ? new Date(nf.DATA_EMISSAO).toISOString().slice(0, 10) : u.dia(-20),
+      HORA_MVTO: '10:12:00', RESPONSAVEL: 1, HISTORICO: HISTORICO_NOTA });
+    await u.inserir('principal', 'mvto_lotes_series', [
+      { CHAVE_MVTO: comLote.codigo, ITEM: 90, TIPO: 'F', LOTE_SERIE: 5, QUANTIDADE: 3, ENT_SAI: 'E' },
+      { CHAVE_MVTO: comLote.codigo, ITEM: 90, TIPO: 'F', LOTE_SERIE: 6, QUANTIDADE: 2, ENT_SAI: 'E' },
+    ]);
+  }
   if (linhas.length) await u.inserir('principal', 'mvto_saldos', linhas);
   else if (ctx.avisos) ctx.avisos.push('Acertos MPT: nenhuma nota do demo encontrada para os movimentos de nota.');
 
