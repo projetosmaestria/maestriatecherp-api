@@ -1,0 +1,9 @@
+{
+  "titulo": "Planejamento e realização em publicidade no SAX Web",
+  "descricao": "Agora o planejamento e realização em publicidade sai no SAX Web. Escolha a empresa, o ano e até qual competência: as contas marcadas para a publicidade aparecem mês a mês, nos blocos de receitas e de despesas, com o saldo do mês e o saldo acumulado a partir do saldo anterior.\nEm \"Contas da publicidade\" você marca as contas de cada empresa e pode indicar as receitas que são recuperação de despesa. O saldo anterior é alterado na própria tela. O realizado é calculado na hora e os meses ainda não encerrados aparecem como provisórios. Clique numa conta para abrir o razão do ano. Exporte em PDF, XLSX e CSV.\nOnde fica: Contábil e Escrita > Contabilidade > Planejamento e realização em publicidade.\nPermissões: Contábil e Escrita > Contábil > 169 - Previsão e Realização de receitas e despesas > Relatórios (169.02) para ver e Lançamentos (169.01) para gravar as contas e o saldo anterior.",
+  "modulo": 4,
+  "data_inicio": "2026-12-12",
+  "data_fim": "2027-01-11",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-planejamento-e-realizacao-em-publicidade/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
