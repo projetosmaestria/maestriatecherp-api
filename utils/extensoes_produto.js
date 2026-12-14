@@ -20,18 +20,38 @@ const licenca = require('./modulos_cliente');
  *
  * Um módulo entra no cadastro só com a licença da empresa (utils/modulos_cliente.js) e a coluna criada na base dela:
  * sem módulos instalados, ou sem a licença, o cadastro é o de sempre.
+ *
+ * NUCLEO: campos do próprio SAX Web (sem módulo nem licença) que dependem de um script de banco ainda não aplicado em
+ * todas as bases. Usam o mesmo caminho (coluna conferida, leitura, validação, gravação, log, filtro e coluna da grid).
  */
 
 const publico = () => bancoEmpresa.banco('publico');
 const temColuna = (...args) => require('../services/ppcp/roteiro').temColuna(...args);
 
-const comProduto = () => instalados.listar().filter((m) => m.produto && m.produto.campos);
+const USO_CONSUMO = 'Uso e consumo pessoal (sem crédito de IBS/CBS)';
+const NUCLEO = [{
+	nome: 'reforma_tributaria',
+	rotulo: 'Reforma tributária',
+	nucleo: true,
+	produto: {
+		// scripts_banco/script_reforma_tributaria_cadastros.sql (chamado 52439)
+		colunaTeste: 'USO_CONSUMO_PESSOAL',
+		campos: { uso_consumo_pessoal: { coluna: 'USO_CONSUMO_PESSOAL', tipo: 'sn', padrao: 'N' } },
+		rotulos: { uso_consumo_pessoal: USO_CONSUMO },
+		filtros: {
+			campos: { uso_consumo_pessoal: { rotulo: USO_CONSUMO, grupo: 'Fiscal', tipo: 'sn', sql: 'p.USO_CONSUMO_PESSOAL' } },
+			colunas: { uso_consumo_pessoal: { rotulo: 'Uso e consumo pessoal', grupo: 'Fiscal', tipo: 'sn', sql: 'p.USO_CONSUMO_PESSOAL' } },
+		},
+	},
+}];
+
+const comProduto = () => [...NUCLEO, ...instalados.listar()].filter((m) => m.produto && m.produto.campos);
 
 /** Módulos com campos no cadastro de produtos ativos para a empresa da requisição (licença + coluna na base). */
 async function ativos() {
 	const lista = [];
 	for (const m of comProduto()) {
-		if (!(await licenca.licenciado(m.nome))) continue;
+		if (!m.nucleo && !(await licenca.licenciado(m.nome))) continue;
 		const coluna = m.produto.colunaTeste || Object.values(m.produto.campos)[0].coluna;
 		if (await temColuna(`${publico()}.cad_prod`, coluna)) lista.push(m);
 	}
@@ -135,7 +155,16 @@ function textoLogLinha(linha) {
 	return comProduto().map((m) => (m.produto.estrutura && typeof m.produto.estrutura.textoLog === 'function' ? m.produto.estrutura.textoLog(linha) || '' : '')).join('');
 }
 
+/** Nomes dos campos do núcleo com a coluna na base da empresa (a tela mostra só esses). */
+async function nucleoAtivo() {
+	const nomes = [];
+	for (const m of NUCLEO) {
+		if (await temColuna(`${publico()}.cad_prod`, m.produto.colunaTeste)) nomes.push(...Object.keys(m.produto.campos));
+	}
+	return nomes;
+}
+
 module.exports = {
 	ativos, campos, todosCampos, rotulos, aplicarPadroes, conferir, mudou, semPermissao, paraLog,
-	camposFiltro, colunasGrid, estruturaAtiva, colunasEstrutura, textoLogLinha,
+	camposFiltro, colunasGrid, estruturaAtiva, colunasEstrutura, textoLogLinha, nucleoAtivo,
 };

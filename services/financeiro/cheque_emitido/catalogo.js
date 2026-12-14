@@ -60,7 +60,7 @@ function campos() {
 		fornecedor: { rotulo: 'Fornecedor', grupo: 'Favorecido', tipo: 'lista', sql: 'ce.FORNECEDOR', busca: { endpoint: '/fornecedor/', titulo: 'Selecionar fornecedor' } },
 		cliente: { rotulo: 'Cliente', grupo: 'Favorecido', tipo: 'lista', sql: 'ce.CLIENTE', busca: { endpoint: '/cliente/', titulo: 'Selecionar cliente' } },
 		favorecido: { rotulo: 'Nome do favorecido', grupo: 'Favorecido', tipo: 'texto', sql: FAVORECIDO },
-		fornecedor_documento: { rotulo: 'CNPJ/CPF do fornecedor', grupo: 'Favorecido', tipo: 'texto', normalizar: 'digitos', sql: 'fo.CNPJ' },
+		fornecedor_documento: { rotulo: 'CNPJ/CPF do fornecedor', grupo: 'Favorecido', tipo: 'texto', normalizar: 'documento', sql: 'fo.CNPJ' },
 	};
 }
 

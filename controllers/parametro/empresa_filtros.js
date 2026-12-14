@@ -40,7 +40,7 @@ function campos() {
 		data_cadastro: { rotulo: 'Data de cadastro', grupo: 'Identificação', tipo: 'data', sql: 'e.DATA_CADASTRO' },
 
 		// Fiscal
-		cnpj: { rotulo: 'CNPJ', grupo: 'Fiscal', tipo: 'texto', normalizar: 'digitos', sql: "REPLACE(REPLACE(REPLACE(e.CNPJ, '.', ''), '/', ''), '-', '')" },
+		cnpj: { rotulo: 'CNPJ', grupo: 'Fiscal', tipo: 'texto', normalizar: 'documento', sql: "REPLACE(REPLACE(REPLACE(e.CNPJ, '.', ''), '/', ''), '-', '')" },
 		inscricao: { rotulo: 'Inscrição estadual', grupo: 'Fiscal', tipo: 'texto', sql: 'e.INSCRICAO' },
 		cmc: { rotulo: 'Inscrição municipal', grupo: 'Fiscal', tipo: 'texto', sql: 'e.CMC' },
 		contrib: { rotulo: 'Contribuinte de ICMS', grupo: 'Fiscal', tipo: 'sn', sql: 'e.CONTRIB' },

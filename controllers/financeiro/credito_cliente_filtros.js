@@ -42,7 +42,7 @@ function campos() {
 		cliente: { rotulo: 'Cliente', grupo: 'Cliente', tipo: 'lista', sql: 'cr.CLIENTE', busca: { endpoint: '/cliente/', titulo: 'Selecionar cliente' } },
 		cliente_nome: { rotulo: 'Nome do cliente', grupo: 'Cliente', tipo: 'texto', sql: 'cl.NOME' },
 		cliente_apelido: { rotulo: 'Nome fantasia / apelido', grupo: 'Cliente', tipo: 'texto', sql: 'cl.APELIDO' },
-		cliente_documento: { rotulo: 'CPF/CNPJ do cliente', grupo: 'Cliente', tipo: 'texto', normalizar: 'digitos', sql: 'cl.CPF' },
+		cliente_documento: { rotulo: 'CPF/CNPJ do cliente', grupo: 'Cliente', tipo: 'texto', normalizar: 'documento', sql: 'cl.CPF' },
 		cliente_cidade: { rotulo: 'Cidade do cliente', grupo: 'Cliente', tipo: 'texto', sql: 'cl.CIDADE' },
 		cliente_uf: { rotulo: 'UF do cliente', grupo: 'Cliente', tipo: 'texto', sql: 'cl.ESTADO' },
 		cliente_ativo: { rotulo: 'Cliente ativo', grupo: 'Cliente', tipo: 'sn', sql: "IF(cl.ATIVO = 'N', 'N', 'S')" },

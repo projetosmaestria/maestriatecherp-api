@@ -63,7 +63,7 @@ function campos() {
 			busca: { endpoint: '/cliente/', titulo: 'Selecionar locatário' },
 		},
 		locatario_nome: { rotulo: 'Locatário (nome ou apelido)', grupo: 'Locatário', tipo: 'texto', sql: SQL.locatarioNome() },
-		locatario_documento: { rotulo: 'CPF/CNPJ do locatário', grupo: 'Locatário', tipo: 'texto', sql: "COALESCE(C.CPF, '')", normalizar: 'digitos' },
+		locatario_documento: { rotulo: 'CPF/CNPJ do locatário', grupo: 'Locatário', tipo: 'texto', sql: "COALESCE(C.CPF, '')", normalizar: 'documento' },
 		proprietario: {
 			rotulo: 'Proprietário', grupo: 'Proprietário', tipo: 'lista', sql: 'X.proprietario',
 			busca: { endpoint: '/fornecedor/', titulo: 'Selecionar proprietário' },

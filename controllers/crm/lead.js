@@ -1,6 +1,7 @@
 const { QueryTypes } = require('sequelize');
 const principal = require('../../databases/sq_principal');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const documentos = require('../../utils/documentos');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const filiais = require('../../utils/filiais_usuario');
@@ -47,6 +48,8 @@ const LIMITE_LOTE = 1000;
 
 const texto = (v) => String(v ?? '').trim();
 const digitos = (v) => String(v ?? '').replace(/\D/g, '');
+/** CPF/CNPJ sem pontuação, com as letras do CNPJ alfanumérico (em maiúsculas). */
+const limparDoc = (v) => documentos.limpar(v);
 const doisDigitos = (n) => String(n).padStart(2, '0');
 const hoje = () => {
 	const d = new Date();
@@ -69,36 +72,18 @@ const responder422 = (res, problemas) => res.status(422).json({ message: problem
 const verdadeiro = (c) => `UPPER(COALESCE(${c}, 'False')) = 'TRUE'`;
 /** Coluna só com os dígitos (MySQL 5.6 não tem REGEXP_REPLACE). */
 const soDigitos = (c) => `REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(COALESCE(${c}, ''), '.', ''), '-', ''), '/', ''), '(', ''), ')', ''), ' ', '')`;
+/** CPF/CNPJ da coluna sem pontuação e em maiúsculas (CNPJ alfanumérico). */
+const soDocumento = (c) => `UPPER(${soDigitos(c)})`;
 
-function mascararDocumento(d) {
-	if (d.length === 11) return d.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4');
-	if (d.length === 14) return d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
-	return d;
-}
+/** CPF/CNPJ com a máscara (o CNPJ pode ser alfanumérico; utils/documentos). */
+const mascararDocumento = (d) => documentos.formatar(d);
 /** Telefone no formato do desktop (máscara (99)9999-99999, até 15 caracteres). */
 function mascararTelefone(d) {
 	if (d.length === 11) return `(${d.slice(0, 2)})${d.slice(2, 7)}-${d.slice(7)}`;
 	if (d.length === 10) return `(${d.slice(0, 2)})${d.slice(2, 6)}-${d.slice(6)}`;
 	return d.slice(0, 15);
 }
-function cpfValido(cpf) {
-	if (!/^\d{11}$/.test(cpf) || /^(\d)\1{10}$/.test(cpf)) return false;
-	for (const t of [9, 10]) {
-		let soma = 0;
-		for (let i = 0; i < t; i++) soma += Number(cpf[i]) * (t + 1 - i);
-		if (((soma * 10) % 11) % 10 !== Number(cpf[t])) return false;
-	}
-	return true;
-}
-function cnpjValido(cnpj) {
-	if (!/^\d{14}$/.test(cnpj) || /^(\d)\1{13}$/.test(cnpj)) return false;
-	const calc = (base) => {
-		const pesos = base.length === 12 ? [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2] : [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
-		const resto = base.split('').reduce((s, d, i) => s + Number(d) * pesos[i], 0) % 11;
-		return resto < 2 ? 0 : 11 - resto;
-	};
-	return calc(cnpj.slice(0, 12)) === Number(cnpj[12]) && calc(cnpj.slice(0, 13)) === Number(cnpj[13]);
-}
+const { cpfValido, cnpjValido } = documentos;
 
 /* ---------- consulta ---------- */
 
@@ -752,8 +737,8 @@ async function procurarParecidos(req, { email, documento, telefones, ignorar }) 
 	const repl = { ignorar: Number(ignorar) || 0 };
 	const mail = texto(email).toLowerCase();
 	if (/@/.test(mail)) { partes.push('LOWER(TRIM(l.EMAIL)) = :email'); repl.email = mail; }
-	const doc = digitos(documento);
-	if (doc.length === 11 || doc.length === 14) { partes.push(`${soDigitos('l.CPF_CNPJ')} = :documento`); repl.documento = doc; }
+	const doc = limparDoc(documento);
+	if (doc.length === 11 || doc.length === 14) { partes.push(`${soDocumento('l.CPF_CNPJ')} = :documento`); repl.documento = doc; }
 	const fones = [...new Set((telefones || []).map(digitos).filter((d) => d.length >= 8))].slice(0, 20);
 	if (fones.length) {
 		partes.push(`EXISTS (SELECT 1 FROM ${PRI()}.crm_lead_contato pc WHERE pc.LIG_ID_LEAD = l.ID_LEAD AND ${soDigitos('pc.NUM_TELEFONE')} IN (:fones))`);
@@ -764,7 +749,7 @@ async function procurarParecidos(req, { email, documento, telefones, ignorar }) 
 	const visiveis = await regras.condicaoVisibilidade(req, 'l');
 	const [todos] = await consultar(`SELECT COUNT(*) qtd ${base}`, repl);
 	const linhas = await consultar(`SELECT l.ID_LEAD codigo, TRIM(l.DESCRICAO) nome, TRIM(l.EMAIL) email, ${filtros.TELEFONE()} telefone, TRIM(ev.descricao) evento,
-			${soDigitos('l.CPF_CNPJ')} doc, ${regras.CONVERTIDO('l')} convertido,
+			${soDocumento('l.CPF_CNPJ')} doc, ${regras.CONVERTIDO('l')} convertido,
 			(SELECT GROUP_CONCAT(${soDigitos('pc.NUM_TELEFONE')}) FROM ${PRI()}.crm_lead_contato pc WHERE pc.LIG_ID_LEAD = l.ID_LEAD) fones
 		${base}${visiveis} ORDER BY l.ID_LEAD DESC LIMIT 20`, repl);
 	const data = linhas.map((l) => {
@@ -810,8 +795,8 @@ async function procurarClientes(r) {
 	const repl = {};
 	const mail = texto(r.email).toLowerCase();
 	if (/@/.test(mail)) { partes.push('LOWER(TRIM(c.EMAIL)) = :email'); repl.email = mail; }
-	const doc = digitos(r.cpf_cnpj);
-	if (doc.length === 11 || doc.length === 14) { partes.push(`${soDigitos('c.CPF')} = :documento`); repl.documento = doc; }
+	const doc = limparDoc(r.cpf_cnpj);
+	if (doc.length === 11 || doc.length === 14) { partes.push(`${soDocumento('c.CPF')} = :documento`); repl.documento = doc; }
 	const fones = [...new Set((r.contatos || []).map((c) => digitos(c.telefone)).filter((d) => d.length >= 8))];
 	if (fones.length) {
 		partes.push(`(${['c.TELEFONE_COM', 'c.TELEFONE_RES', 'c.CELULAR'].map((col) => `${soDigitos(col)} IN (:fones)`).join(' OR ')})`);
@@ -820,7 +805,7 @@ async function procurarClientes(r) {
 	if (!partes.length) return [];
 	const linhas = await consultar(`SELECT c.CODIGO codigo, TRIM(c.NOME) nome, TRIM(c.APELIDO) apelido, TRIM(c.CPF) cpf_cnpj, TRIM(c.CIDADE) cidade, TRIM(c.ESTADO) uf,
 			TRIM(c.TELEFONE_COM) telefone, TRIM(c.CELULAR) celular, TRIM(c.EMAIL) email, IF(COALESCE(c.ATIVO, 'S') = 'N', 'N', 'S') ativo, NULLIF(c.LIG_ID_LEAD, 0) lead,
-			${soDigitos('c.CPF')} doc, ${soDigitos('c.TELEFONE_COM')} f1, ${soDigitos('c.TELEFONE_RES')} f2, ${soDigitos('c.CELULAR')} f3
+			${soDocumento('c.CPF')} doc, ${soDigitos('c.TELEFONE_COM')} f1, ${soDigitos('c.TELEFONE_RES')} f2, ${soDigitos('c.CELULAR')} f3
 		FROM ${PUB()}.cad_clie c WHERE ${partes.join(' OR ')} ORDER BY COALESCE(c.ATIVO, 'S') = 'N', c.NOME LIMIT 20`, repl);
 	return linhas.map(({ doc: d, f1, f2, f3, ...c }) => {
 		const motivos = [];
@@ -942,7 +927,7 @@ async function montar(req, body, atual) {
 		else colunas.TIPO_PESSOA = tipoPessoa || null;
 	}
 	if (criando || veio('cpf_cnpj')) {
-		const d = digitos(body.cpf_cnpj);
+		const d = limparDoc(body.cpf_cnpj);
 		if (!d) colunas.CPF_CNPJ = null;
 		else if (d.length === 11 ? !cpfValido(d) : d.length === 14 ? !cnpjValido(d) : true) problemas.push('CPF/CNPJ inválido.');
 		else if ((tipoPessoa === 'FISICA' && d.length !== 11) || (tipoPessoa === 'JURIDICA' && d.length !== 14)) problemas.push(tipoPessoa === 'FISICA' ? 'Pessoa física: informe um CPF.' : 'Pessoa jurídica: informe um CNPJ.');

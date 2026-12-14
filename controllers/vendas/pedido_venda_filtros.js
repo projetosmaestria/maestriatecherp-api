@@ -55,13 +55,13 @@ function camposContrato() {
 		cliente_financeiro: { rotulo: 'Cliente financeiro', grupo: 'Partes', tipo: 'lista', sql: 'c.CLIENTE_FINANC', busca: { endpoint: '/cliente/', titulo: 'Selecionar cliente' }, semValor: '(COALESCE(c.CLIENTE_FINANC, 0) = 0)' },
 		responsavel_financeiro: { rotulo: 'Responsável financeiro', grupo: 'Partes', tipo: 'lista', sql: 'c.CODIGO_RESPONSAVEL_FINANCEIRO', busca: { endpoint: '/cliente/', titulo: 'Selecionar responsável' }, semValor: '(c.CODIGO_RESPONSAVEL_FINANCEIRO IS NULL)' },
 		represent_legal: { rotulo: 'Representante legal', grupo: 'Partes', tipo: 'texto', sql: 'c.REPRESENT_LEGAL' },
-		cpf_repres: { rotulo: 'CPF do representante', grupo: 'Partes', tipo: 'texto', normalizar: 'digitos', sql: "REPLACE(REPLACE(c.CPF_REPRES, '.', ''), '-', '')" },
+		cpf_repres: { rotulo: 'CPF do representante', grupo: 'Partes', tipo: 'texto', normalizar: 'documento', sql: "REPLACE(REPLACE(c.CPF_REPRES, '.', ''), '-', '')" },
 		rg_repres: { rotulo: 'RG do representante', grupo: 'Partes', tipo: 'texto', sql: 'c.RG_REPRES' },
 		testemunha_1: { rotulo: 'Testemunha 1', grupo: 'Partes', tipo: 'texto', sql: 'c.TESTEMUNHA_1' },
-		cpf_test_1: { rotulo: 'CPF da testemunha 1', grupo: 'Partes', tipo: 'texto', normalizar: 'digitos', sql: "REPLACE(REPLACE(c.CPF_TEST_1, '.', ''), '-', '')" },
+		cpf_test_1: { rotulo: 'CPF da testemunha 1', grupo: 'Partes', tipo: 'texto', normalizar: 'documento', sql: "REPLACE(REPLACE(c.CPF_TEST_1, '.', ''), '-', '')" },
 		rg_test_1: { rotulo: 'RG da testemunha 1', grupo: 'Partes', tipo: 'texto', sql: 'c.RG_TEST_1' },
 		testemunha_2: { rotulo: 'Testemunha 2', grupo: 'Partes', tipo: 'texto', sql: 'c.TESTEMUNHA_2' },
-		cpf_test_2: { rotulo: 'CPF da testemunha 2', grupo: 'Partes', tipo: 'texto', normalizar: 'digitos', sql: "REPLACE(REPLACE(c.CPF_TEST_2, '.', ''), '-', '')" },
+		cpf_test_2: { rotulo: 'CPF da testemunha 2', grupo: 'Partes', tipo: 'texto', normalizar: 'documento', sql: "REPLACE(REPLACE(c.CPF_TEST_2, '.', ''), '-', '')" },
 		rg_test_2: { rotulo: 'RG da testemunha 2', grupo: 'Partes', tipo: 'texto', sql: 'c.RG_TEST_2' },
 	};
 }
@@ -220,7 +220,7 @@ function campos(tela) {
 		// Cliente
 		cliente: { rotulo: 'Cliente', grupo: 'Cliente', tipo: 'lista', sql: 'c.CLIENTE', busca: { endpoint: '/cliente/', titulo: 'Selecionar cliente' } },
 		cliente_nome: { rotulo: 'Nome do cliente', grupo: 'Cliente', tipo: 'texto', sql: "CONCAT_WS(' ', cl.NOME, cl.APELIDO)" },
-		cliente_documento: { rotulo: 'CPF/CNPJ do cliente', grupo: 'Cliente', tipo: 'texto', normalizar: 'digitos', sql: "REPLACE(cl.CPF, '/', '')" },
+		cliente_documento: { rotulo: 'CPF/CNPJ do cliente', grupo: 'Cliente', tipo: 'texto', normalizar: 'documento', sql: "REPLACE(cl.CPF, '/', '')" },
 		cliente_cidade: { rotulo: 'Cidade do cliente', grupo: 'Cliente', tipo: 'texto', sql: 'cl.CIDADE' },
 		cliente_uf: { rotulo: 'UF do cliente', grupo: 'Cliente', tipo: 'lista', valorTexto: true, sql: 'cl.ESTADO' },
 		cliente_rede_grupo: { rotulo: 'Rede/grupo do cliente', grupo: 'Cliente', tipo: 'lista', sql: 'cl.REDE_GRUPO', semValor: '(COALESCE(cl.REDE_GRUPO, 0) = 0)' },

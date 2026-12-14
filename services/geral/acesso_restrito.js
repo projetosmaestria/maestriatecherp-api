@@ -1,4 +1,5 @@
 const fetch = require('node-fetch');
+const { limpar: limparDocumento } = require('../../utils/documentos'); // CPF/CNPJ com letras (CNPJ alfanumérico)
 const { ErroEmpresa } = require('./empresa_cnpj');
 
 /*
@@ -60,7 +61,7 @@ async function listarEmpresas(email, senha) {
 
     return json.empresas
         .map((e) => ({
-            cnpj: String(e.cnpj || '').replace(/\D/g, ''),
+            cnpj: limparDocumento(e.cnpj),
             nome: String(e.unidade || e.nome || '').trim(),
             servidor_proprio: e.servidor_proprio === true,
         }))

@@ -24,7 +24,7 @@ function camposExtrato() {
 		tipo: { rotulo: 'Entrada/saída', grupo: 'Banco', tipo: 'lista', valorTexto: true, sql: 'l.TIPO', opcoes: { C: 'Entrada', D: 'Saída' } },
 		descricao: { rotulo: 'Histórico do banco', grupo: 'Banco', tipo: 'texto', sql: 'CONVERT(l.DESCRICAO USING utf8)' },
 		documento: { rotulo: 'Documento do banco', grupo: 'Banco', tipo: 'texto', sql: 'l.NUMERO_DOCUMENTO' },
-		cnpj_cpf: { rotulo: 'CPF/CNPJ (Pix)', grupo: 'Banco', tipo: 'texto', normalizar: 'digitos', sql: "REPLACE(REPLACE(REPLACE(IFNULL(l.CNPJ_CPF, ''), '.', ''), '-', ''), '/', '')" },
+		cnpj_cpf: { rotulo: 'CPF/CNPJ (Pix)', grupo: 'Banco', tipo: 'texto', normalizar: 'documento', sql: "REPLACE(REPLACE(REPLACE(IFNULL(l.CNPJ_CPF, ''), '.', ''), '-', ''), '/', '')" },
 		origem: { rotulo: 'Origem do extrato', grupo: 'Banco', tipo: 'lista', valorTexto: true, sql: "IFNULL(l.ORIGEM_EXTRATO, 'O')", opcoes: { O: 'Arquivo OFX', F: 'Open Finance' } },
 		situacao: { rotulo: 'Situação', grupo: 'Conciliação', tipo: 'lista', valorTexto: true, sql: SITUACAO_LINHA, opcoes: { P: 'Pendente', C: 'Conciliada', I: 'Ignorada' } },
 		sugestao_tipo: { rotulo: 'Sugestão', grupo: 'Conciliação', tipo: 'lista', valorTexto: true, sql: "IFNULL(l.SUGESTAO_TIPO, '-')", opcoes: { L: 'Lançamento da conta', T: 'Título em aberto', R: 'Regra de texto', '-': 'Sem par' } },

@@ -335,7 +335,7 @@ module.exports.regras = async function (req, res) {
 const COPIADOS = ['GRADE', 'GRUPO', 'DESCRICAO', 'DESCR_REDUZ', 'NUM_ORIGINAL', 'APLICACAO', 'CUSTO_MEDIO', 'DATA_LANCAMENTO', 'INDEXADO', 'PPB', 'MARCA', 'ORIGEM',
 	'USAR_DESC', 'ATIVO', 'NIVEL', 'MOV_SALDO', 'MSG_PRODUTO', 'OBSERVACOES1', 'OBSERVACOES2', 'OBSERVACOES3', 'SUBGRUPO', 'GARANTIA', 'PESO', 'PESO_LIQUIDO', 'PESO_BRUTO', 'TIPO',
 	'CONTR_LOTE_SERIE', 'CLASS_FISCAL', 'ESTOQUE_MIN', 'ESTOQUE_MAX', 'OUTRO_COD', 'VAL_INCLUSAO_DIG', 'JUST_INCLUSAO_DIG', 'PORCAO', 'UND_PORCAO', 'MED_INT', 'MED_DEC',
-	'MED_UTIL', 'PRODUTO_SEM_GTIN'];
+	'MED_UTIL', 'PRODUTO_SEM_GTIN', 'USO_CONSUMO_PESSOAL'];
 // Custo do produto novo (sem compra, sem bloqueio de recálculo) vem do serviço único de preços
 const ZERADOS = { ...servicoPrecos.custoMedio.CUSTO_PRODUTO_NOVO, NO_SITE: 'N' };
 // Tabelas filhas copiadas: banco, tabela, coluna do produto e colunas que não são copiadas (chave e sincronização)

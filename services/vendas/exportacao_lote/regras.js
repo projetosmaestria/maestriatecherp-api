@@ -124,7 +124,7 @@ function condicoesMdfe(f) {
 
 /** Nome base do arquivo: a chave de acesso ou, sem ela, o modelo, a série e o número. */
 function baseArquivo(doc) {
-	const chave = texto(doc.chave).replace(/\D/g, '');
+	const chave = texto(doc.chave).toUpperCase().replace(/[^0-9A-Z]/g, ''); // a chave pode ter o CNPJ alfanumérico
 	if (chave.length === 44) return chave;
 	return `${texto(doc.prefixo) || 'documento'}-${texto(doc.serie_nome) || doc.serie || 0}-${String(doc.numero || doc.codigo).padStart(9, '0')}`.replace(/[^\w.-]+/g, '_');
 }

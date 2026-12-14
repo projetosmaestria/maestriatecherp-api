@@ -42,7 +42,7 @@ function campos() {
 		fornecedor: { rotulo: 'Fornecedor', grupo: 'Fornecedor', tipo: 'lista', sql: 'cr.FORNECEDOR', busca: { endpoint: '/fornecedor/', titulo: 'Selecionar fornecedor' } },
 		fornecedor_razao: { rotulo: 'Razão social', grupo: 'Fornecedor', tipo: 'texto', sql: 'fo.RAZAO_SOCIAL' },
 		fornecedor_fantasia: { rotulo: 'Nome fantasia', grupo: 'Fornecedor', tipo: 'texto', sql: 'fo.NOME_FANTASIA' },
-		fornecedor_documento: { rotulo: 'CNPJ/CPF do fornecedor', grupo: 'Fornecedor', tipo: 'texto', normalizar: 'digitos', sql: 'fo.CNPJ' },
+		fornecedor_documento: { rotulo: 'CNPJ/CPF do fornecedor', grupo: 'Fornecedor', tipo: 'texto', normalizar: 'documento', sql: 'fo.CNPJ' },
 		fornecedor_cidade: { rotulo: 'Cidade do fornecedor', grupo: 'Fornecedor', tipo: 'texto', sql: 'fo.CIDADE' },
 		fornecedor_uf: { rotulo: 'UF do fornecedor', grupo: 'Fornecedor', tipo: 'texto', sql: 'fo.ESTADO' },
 		fornecedor_ativo: { rotulo: 'Fornecedor ativo', grupo: 'Fornecedor', tipo: 'sn', sql: "IF(fo.ATIVO = 'N', 'N', 'S')" },

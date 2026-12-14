@@ -13,6 +13,8 @@ const fornecedorColaborador = require('../../utils/fornecedor_colaborador');
 const parametrosCliente = require('../../utils/parametros_cliente');
 const { QueryTypes } = require('sequelize');
 const contatos = require('./fornecedor_contatos');
+const opcaoSimples = require('../../utils/opcao_simples_ibscbs');
+const documentos = require('../../utils/documentos');
 
 // Permissões de Cadastros > Colaboradores > Configurar Permissões > Cadastros > 002 - Fornecedores
 const PERMISSAO_NOVO = '002.02';
@@ -45,6 +47,7 @@ const LOG = {
 		atividade_id: 'Atividade do projeto', cliente_copia_id: 'Cliente cópia', banco: 'Banco', agencia: 'Agência', conta: 'Conta',
 		nome_titular_conta: 'Titular da conta', chave_pix: 'Chave PIX', prazo_entrega_estado: 'Prazos de entrega por UF',
 		marketplace: 'IDs nos marketplaces', transportadora_mercos: 'IDs no Mercos', contatos: 'Contatos',
+		opcao_simples_ibscbs: opcaoSimples.ROTULO,
 	},
 };
 // Bancos do cliente que também guardam o código do fornecedor (as tabelas sem prefixo ficam no _publico)
@@ -110,7 +113,17 @@ const USOS = () => [
 // Registro para o log com os contatos em texto (os contatos ficam em for_cont, fora do model)
 async function comContatos(f) {
 	if (!f) return f;
-	return { ...f, contatos: contatos.paraLog(await contatos.ler(f.codigo)) };
+	const registro = { ...f, contatos: contatos.paraLog(await contatos.ler(f.codigo)) };
+	if (await opcaoSimples.disponivel('cad_forn')) registro.opcao_simples_ibscbs = opcaoSimples.OPCOES[await opcaoSimples.ler('cad_forn', f.codigo)];
+	return registro;
+}
+
+/** Opção do Simples para IBS/CBS (fora do model: a coluna depende do script da reforma tributária). Tira do corpo. */
+function opcaoSimplesDoCorpo(req) {
+	const corpo = req.body || {};
+	const valor = corpo.opcao_simples_ibscbs;
+	delete corpo.opcao_simples_ibscbs;
+	return { valor, erro: opcaoSimples.validar(valor) };
 }
 
 /**
@@ -217,6 +230,16 @@ module.exports.codigosFiltrados = async function(req, filtros = {}) {
 	return data.map((f) => Number(f.codigo))
 }
 
+/** GET /fornecedor/parametros: opções do formulário que dependem do script aplicado na base da empresa. */
+module.exports.parametros = async function(req, res) {
+	try {
+		res.json({ tem_opcao_simples_ibscbs: await opcaoSimples.disponivel('cad_forn'), opcoes_simples_ibscbs: opcaoSimples.OPCOES })
+	} catch (erro) {
+		console.log(erro)
+		res.status(500).json({ message: 'Não foi possível carregar as opções do cadastro de fornecedores.' })
+	}
+}
+
 module.exports.read = async function(req, res) {
 	try{
 		const fornecedor = await FornecedorService.details({ codigo: helper.verificarDecodificarPk(req.params.id), token_api: req.token_api })
@@ -227,6 +250,8 @@ module.exports.read = async function(req, res) {
 			const selos = await seloAvaliacao.selosSeAtiva([fornecedor.codigo]).catch(() => null)
 			if (selos) fornecedor.avaliacao = resumoSelo(selos.get(Number(fornecedor.codigo)))
 			fornecedor.contatos = await contatos.ler(fornecedor.codigo)
+			fornecedor.tem_opcao_simples_ibscbs = await opcaoSimples.disponivel('cad_forn')
+			fornecedor.opcao_simples_ibscbs = await opcaoSimples.ler('cad_forn', fornecedor.codigo)
 			fornecedor.codigo = helper.verificarCodificarPk(fornecedor.codigo)
 		}
 		res.json(fornecedor)
@@ -241,12 +266,12 @@ module.exports.read = async function(req, res) {
  * desktop), a gravação é recusada e a mensagem mostra o fornecedor que já tem o documento.
  */
 async function documentoRepetido(cnpj, codigo) {
-	const digitos = String(cnpj || '').replace(/\D/g, '');
+	const digitos = documentos.limpar(cnpj); // letras e dígitos: CNPJ alfanumérico
 	if (!digitos || /^0+$/.test(digitos)) return null;
 	const empresa = await parametrosCliente.empresaDoLogin();
 	if (empresa && String(empresa.CPF_REPETIDO || '').toUpperCase() === 'S') return null;
 	const [outro] = await publico.query(`SELECT CODIGO codigo, TRIM(COALESCE(NULLIF(TRIM(NOME_FANTASIA), ''), RAZAO_SOCIAL)) nome FROM cad_forn
-		WHERE REPLACE(REPLACE(REPLACE(CNPJ, '.', ''), '/', ''), '-', '') = :digitos AND CODIGO <> :codigo LIMIT 1`,
+		WHERE UPPER(REPLACE(REPLACE(REPLACE(CNPJ, '.', ''), '/', ''), '-', '')) = :digitos AND CODIGO <> :codigo LIMIT 1`,
 	{ replacements: { digitos, codigo: Number(codigo) || 0 }, type: QueryTypes.SELECT });
 	return outro ? `Este CPF/CNPJ já está cadastrado no fornecedor ${outro.codigo} - ${outro.nome}. O parâmetro da empresa "Permitir CPF/CNPJ repetido" está desligado (Empresas > Parâmetros da empresa > Regras das telas).` : null;
 }
@@ -257,10 +282,13 @@ module.exports.create = async function(req, res) {
 		req.body.codigo = helper.verificarDecodificarPk(req.body.codigo)
 		const repetido = await documentoRepetido(req.body.cnpj, 0)
 		if (repetido) return res.status(422).json({ message: repetido, erros: [repetido] })
+		const simples = opcaoSimplesDoCorpo(req)
+		if (simples.erro) return res.status(422).json({ message: simples.erro, erros: [simples.erro] })
 		const ct = await contatosDoCorpo(req, res, 0)
 		if (ct.resposta) return ct.resposta
 		const fornecedor = await FornecedorService.create(req.body);
 		if (fornecedor && ct.lista) await contatos.gravar(fornecedor.codigo, ct.lista)
+		if (fornecedor) await opcaoSimples.gravar('cad_forn', fornecedor.codigo, simples.valor)
 		await auditoria.registrar(req, { ...LOG, registroId: fornecedor && fornecedor.codigo, acao: 'I', depois: await comContatos(fornecedor), descricao: descricaoLog(fornecedor) })
 		res.json(fornecedor);
 	}catch(erro){
@@ -278,17 +306,20 @@ module.exports.update = async function(req, res) {
 		pReq.codigo = helper.verificarDecodificarPk(req.params.id || pReq.codigo)
 		if(!pReq.codigo) return res.status(400).json({ message: 'Código do fornecedor não informado.' })
 
+		const simples = opcaoSimplesDoCorpo(req)
+		if (simples.erro) return res.status(422).json({ message: simples.erro, erros: [simples.erro] })
 		const antes = await comContatos(await FornecedorService.details({ codigo: pReq.codigo }))
 		if (!antes) return res.status(404).json({ message: 'Fornecedor não encontrado.' })
 		const ct = await contatosDoCorpo(req, res, pReq.codigo)
 		if (ct.resposta) return ct.resposta
-		if (pReq.cnpj !== undefined && antes && String(pReq.cnpj).replace(/\D/g, '') !== String(antes.cnpj || '').replace(/\D/g, '')) {
+		if (pReq.cnpj !== undefined && antes && documentos.limpar(pReq.cnpj) !== documentos.limpar(antes.cnpj)) {
 			const repetido = await documentoRepetido(pReq.cnpj, pReq.codigo)
 			if (repetido) return res.status(422).json({ message: repetido, erros: [repetido] })
 		}
 		let fornecedor = await FornecedorService.update(pReq)
 		if(!fornecedor) return res.status(404).json({ message: 'Fornecedor não encontrado.' })
 		if (ct.lista) await contatos.gravar(pReq.codigo, ct.lista)
+		await opcaoSimples.gravar('cad_forn', pReq.codigo, simples.valor)
 
 		const depois = await comContatos(await FornecedorService.details({ codigo: pReq.codigo }))
 		await auditoria.registrar(req, { ...LOG, registroId: pReq.codigo, acao: 'A', antes, depois, descricao: descricaoLog(depois) })

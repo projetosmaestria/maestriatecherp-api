@@ -32,7 +32,7 @@ function campos() {
 		nome: { rotulo: 'Nome / razão social', grupo: 'Identificação', tipo: 'texto', sql: 'cad_vend.NOME' },
 		apelido: { rotulo: 'Apelido (usuário)', grupo: 'Identificação', tipo: 'texto', sql: 'cad_vend.APELIDO' },
 		tipo: { rotulo: 'Tipo', grupo: 'Identificação', tipo: 'lista', valorTexto: true, sql: 'cad_vend.TIPO' },
-		cpf: { rotulo: 'CPF / CNPJ', grupo: 'Identificação', tipo: 'texto', normalizar: 'digitos', sql: digitosSql('cad_vend.CPF') },
+		cpf: { rotulo: 'CPF / CNPJ', grupo: 'Identificação', tipo: 'texto', normalizar: 'documento', sql: digitosSql('cad_vend.CPF') },
 		funcao: { rotulo: 'Função', grupo: 'Identificação', tipo: 'texto', sql: 'cad_vend.FUNCAO' },
 		ativo: { rotulo: 'Ativo', grupo: 'Situação e acesso', tipo: 'sn', sql: 'cad_vend.ATIVO' },
 		acesso: { rotulo: 'Acesso ao sistema', grupo: 'Situação e acesso', tipo: 'sn', sql: 'cad_vend.ACESSO' },

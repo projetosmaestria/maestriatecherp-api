@@ -31,7 +31,7 @@ function campos() {
 	return {
 		nome: { rotulo: 'Nome', grupo: 'Identificação', tipo: 'texto', sql: `${T}.NOME` },
 		codigo: { rotulo: 'Código', grupo: 'Identificação', tipo: 'numero', sql: `${T}.ID` },
-		cpf: { rotulo: 'CPF', grupo: 'Identificação', tipo: 'texto', sql: CPF_DIGITOS, normalizar: 'digitos' },
+		cpf: { rotulo: 'CPF', grupo: 'Identificação', tipo: 'texto', sql: CPF_DIGITOS, normalizar: 'documento' },
 		cnh: { rotulo: 'Número da CNH', grupo: 'CNH', tipo: 'texto', sql: `${T}.CNH`, normalizar: 'digitos' },
 		categoria: { rotulo: 'Categoria da CNH', grupo: 'CNH', tipo: 'lista', valorTexto: true, sql: `${T}.CATEGORIA` },
 		situacao_cnh: {

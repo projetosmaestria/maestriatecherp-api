@@ -48,7 +48,7 @@ function campos() {
 		razao_social: { rotulo: 'Razão social', grupo: 'Identificação', tipo: 'texto', sql: 'RAZAO_SOCIAL' },
 		nome_fantasia: { rotulo: 'Nome fantasia', grupo: 'Identificação', tipo: 'texto', sql: 'NOME_FANTASIA' },
 		fis_jur: { rotulo: 'Pessoa', grupo: 'Identificação', tipo: 'lista', valorTexto: true, sql: 'FIS_JUR' },
-		cnpj: { rotulo: 'CNPJ/CPF', grupo: 'Identificação', tipo: 'texto', normalizar: 'digitos', sql: "REPLACE(REPLACE(REPLACE(CNPJ, '.', ''), '/', ''), '-', '')" },
+		cnpj: { rotulo: 'CNPJ/CPF', grupo: 'Identificação', tipo: 'texto', normalizar: 'documento', sql: "REPLACE(REPLACE(REPLACE(CNPJ, '.', ''), '/', ''), '-', '')" },
 		inscricao: { rotulo: 'Inscrição estadual', grupo: 'Identificação', tipo: 'texto', sql: 'INSCRICAO' },
 		ativ_empr: { rotulo: 'Atividade', grupo: 'Identificação', tipo: 'lista', valorTexto: true, sql: 'ATIV_EMPR' },
 		ativo: { rotulo: 'Ativo', grupo: 'Identificação', tipo: 'sn', sql: 'ATIVO' },

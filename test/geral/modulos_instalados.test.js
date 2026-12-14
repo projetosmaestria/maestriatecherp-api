@@ -151,14 +151,17 @@ describe('consulta do CNPJ na Xkey: módulos liberados', () => {
 describe('cadastro de produtos', () => {
 	const modulo = () => instalados.porNome('exemplo');
 
+	// Os campos do núcleo (nucleo: true, sem licença) ficam de fora: aqui só os módulos licenciados.
+	const deModulo = (lista) => lista.filter((m) => !m.nucleo);
+
 	test('sem licença, nada do módulo entra no cadastro', async () => {
-		expect(await extensoes.ativos()).toEqual([]);
-		expect(await extensoes.camposFiltro()).toEqual({});
+		expect(deModulo(await naEmpresa(() => extensoes.ativos()))).toEqual([]);
+		expect(await naEmpresa(() => extensoes.camposFiltro())).not.toHaveProperty('exemplo_cor');
 	});
 
 	test('com licença e a coluna na base: campos, filtros, colunas e estrutura', async () => {
 		process.env.EXEMPLO_ATIVO = 'S';
-		const ativos = await naEmpresa(() => extensoes.ativos());
+		const ativos = deModulo(await naEmpresa(() => extensoes.ativos()));
 		expect(ativos.map((m) => m.nome)).toEqual(['exemplo']);
 		expect(roteiro.temColuna).toHaveBeenCalledWith('`teste_publico`.cad_prod', 'EXEMPLO_COR');
 		expect(Object.keys(extensoes.campos(ativos))).toEqual(['exemplo_cor', 'exemplo_vitrine']);
