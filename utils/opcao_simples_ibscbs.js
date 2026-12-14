@@ -6,17 +6,17 @@ const bancoEmpresa = require('./banco_empresa');
  * Reforma tributária (IBS/CBS): opção do optante do Simples Nacional, coluna OPCAO_SIMPLES_IBSCBS de cad_clie e cad_forn
  * (scripts_banco/script_reforma_tributaria_cadastros.sql). Só tem efeito quando REGIME_TRIBUT é S ou SE.
  *
- *   T  tradicional: IBS/CBS dentro do DAS (padrão)
- *   H  híbrido: IBS/CBS fora do DAS, pelo regime regular
- *   M  MEI
+ *   SIMPLES_DENTRO_DAS  IBS/CBS dentro do DAS (padrão)
+ *   SIMPLES_FORA_DAS    IBS/CBS fora do DAS, pelo regime regular
+ *   SIMPLES_MEI         MEI
  *
  * A coluna depende do script: sem ela na base da empresa, nada é lido nem gravado e a tela esconde o campo.
  * O cadastro de clientes usa OPCOES em controllers/geral/cliente_dados_adicionais.js; o de fornecedores usa ler/gravar.
  */
 
 const COLUNA = 'OPCAO_SIMPLES_IBSCBS';
-const PADRAO = 'T';
-const OPCOES = { T: 'No DAS (tradicional)', H: 'Fora do DAS (híbrido)', M: 'MEI' };
+const PADRAO = 'SIMPLES_DENTRO_DAS';
+const OPCOES = { SIMPLES_DENTRO_DAS: 'No DAS (tradicional)', SIMPLES_FORA_DAS: 'Fora do DAS (híbrido)', SIMPLES_MEI: 'MEI' };
 const ROTULO = 'Simples: IBS/CBS';
 const TABELAS = ['cad_clie', 'cad_forn'];
 

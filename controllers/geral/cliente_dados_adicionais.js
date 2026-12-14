@@ -165,7 +165,7 @@ const CAMPOS = {
 	// E-commerce: só vem do corpo com integração de loja virtual ativa
 	exibir_preco_api_ecommerce: { tipo: 'sn', rotulo: 'Exibir preço no e-commerce' },
 	// Reforma tributária (scripts_banco/script_reforma_tributaria_cadastros.sql): sem a coluna na base, não é lido nem gravado
-	opcao_simples_ibscbs: { tipo: 'lista', valores: OPCOES_SIMPLES_IBSCBS, rotulo: 'Simples: IBS/CBS', opcional: true, padrao: 'T' },
+	opcao_simples_ibscbs: { tipo: 'lista', valores: OPCOES_SIMPLES_IBSCBS, rotulo: 'Simples: IBS/CBS', opcional: true, padrao: 'SIMPLES_DENTRO_DAS' },
 };
 
 // Endereços do trabalho (_t), dos pais (_pai_mae) e do cônjuge (_conjuge): tamanhos das colunas

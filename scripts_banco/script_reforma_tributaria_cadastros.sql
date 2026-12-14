@@ -27,12 +27,12 @@ USE `${DB_PREFIX}_publico`;
 
 SET @sql = IF(EXISTS (SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = '${DB_PREFIX}_publico'
         AND TABLE_NAME = 'cad_clie' AND COLUMN_NAME = 'OPCAO_SIMPLES_IBSCBS'), 'DO 0',
-    'ALTER TABLE `${DB_PREFIX}_publico`.`cad_clie` ADD COLUMN `OPCAO_SIMPLES_IBSCBS` enum(''T'',''H'',''M'') NOT NULL DEFAULT ''T'' COMMENT ''Simples para IBS/CBS: T dentro do DAS, H fora do DAS, M MEI (vale com REGIME_TRIBUT S/SE)'' AFTER `REGIME_TRIBUT`');
+    'ALTER TABLE `${DB_PREFIX}_publico`.`cad_clie` ADD COLUMN `OPCAO_SIMPLES_IBSCBS` enum(''SIMPLES_DENTRO_DAS'',''SIMPLES_FORA_DAS'',''SIMPLES_MEI'') NOT NULL DEFAULT ''SIMPLES_DENTRO_DAS'' COMMENT ''Simples para IBS/CBS: SIMPLES_DENTRO_DAS, SIMPLES_FORA_DAS (regime regular) ou SIMPLES_MEI (vale com REGIME_TRIBUT S/SE)'' AFTER `REGIME_TRIBUT`');
 PREPARE comando FROM @sql; EXECUTE comando; DEALLOCATE PREPARE comando;
 
 SET @sql = IF(EXISTS (SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = '${DB_PREFIX}_publico'
         AND TABLE_NAME = 'cad_forn' AND COLUMN_NAME = 'OPCAO_SIMPLES_IBSCBS'), 'DO 0',
-    'ALTER TABLE `${DB_PREFIX}_publico`.`cad_forn` ADD COLUMN `OPCAO_SIMPLES_IBSCBS` enum(''T'',''H'',''M'') NOT NULL DEFAULT ''T'' COMMENT ''Simples para IBS/CBS: T dentro do DAS, H fora do DAS, M MEI (vale com REGIME_TRIBUT S/SE)'' AFTER `REGIME_TRIBUT`');
+    'ALTER TABLE `${DB_PREFIX}_publico`.`cad_forn` ADD COLUMN `OPCAO_SIMPLES_IBSCBS` enum(''SIMPLES_DENTRO_DAS'',''SIMPLES_FORA_DAS'',''SIMPLES_MEI'') NOT NULL DEFAULT ''SIMPLES_DENTRO_DAS'' COMMENT ''Simples para IBS/CBS: SIMPLES_DENTRO_DAS, SIMPLES_FORA_DAS (regime regular) ou SIMPLES_MEI (vale com REGIME_TRIBUT S/SE)'' AFTER `REGIME_TRIBUT`');
 PREPARE comando FROM @sql; EXECUTE comando; DEALLOCATE PREPARE comando;
 
 -- 2. Uso e consumo pessoal no produto --------------------------------------------------------------------------------

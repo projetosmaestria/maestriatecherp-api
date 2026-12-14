@@ -109,26 +109,26 @@ describe('opção do Simples para IBS/CBS (coluna opcional)', () => {
 	test('valida a lista e grava quando a coluna existe', async () => {
 		const problemas = [];
 		const dados = {};
-		await cadastro.validarCampos({ opcao_simples_ibscbs: 'H' }, dados, problemas);
+		await cadastro.validarCampos({ opcao_simples_ibscbs: 'SIMPLES_FORA_DAS' }, dados, problemas);
 		expect(problemas).toEqual([]);
 		await cadastro.validarCampos({ opcao_simples_ibscbs: 'X' }, {}, problemas);
 		expect(problemas).toEqual(['Simples: IBS/CBS inválido']);
 		await adicionais.gravar(10, adicionais.separar(dados));
 		const upd = mockConsultas.find((c) => c.sql.startsWith('UPDATE cad_clie'));
 		expect(upd.sql).toMatch(/`OPCAO_SIMPLES_IBSCBS` = :opcao_simples_ibscbs/);
-		expect(upd.valores.opcao_simples_ibscbs).toBe('H');
+		expect(upd.valores.opcao_simples_ibscbs).toBe('SIMPLES_FORA_DAS');
 	});
 
 	test('sem a coluna na base: não lê, não grava e a tela recebe o padrão', async () => {
 		mockColunas = new Set();
-		await adicionais.gravar(10, { opcao_simples_ibscbs: 'M' });
+		await adicionais.gravar(10, { opcao_simples_ibscbs: 'SIMPLES_MEI' });
 		expect(mockConsultas.find((c) => c.sql.startsWith('UPDATE cad_clie'))).toBeUndefined();
 		await adicionais.ler(10);
 		const sel = mockConsultas.find((c) => c.sql.startsWith('SELECT') && c.sql.includes('FROM cad_clie'));
 		expect(sel.sql).not.toMatch(/OPCAO_SIMPLES_IBSCBS/);
 		const op = await adicionais.opcoes({});
 		expect(op.tem_opcao_simples_ibscbs).toBe(false);
-		expect(op.opcoes_simples_ibscbs).toMatchObject({ T: expect.any(String), H: expect.any(String), M: 'MEI' });
+		expect(op.opcoes_simples_ibscbs).toMatchObject({ SIMPLES_DENTRO_DAS: expect.any(String), SIMPLES_FORA_DAS: expect.any(String), SIMPLES_MEI: 'MEI' });
 	});
 });
 
