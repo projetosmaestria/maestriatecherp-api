@@ -131,13 +131,18 @@ function competenciaDesktop(valor) {
 
 const baixado = (t) => n(t.valor_pago ?? t.VALOR_PAGO) > 0 || !!dataOuVazio(t.data_pagamento ?? t.DATA_PGTO);
 
-/** Situação do título para a tela: recebido, agrupado, perdido, cartorio, caucao, vencido, vence_hoje ou aberto. */
+/**
+ * Situação do título para a tela: recebido, agrupado, perdido, cartorio, caucao, descontado, vencido, vence_hoje ou aberto.
+ * Descontado no banco (DATA_DESCONTO preenchida, como a situação "DESCONTADO" da consulta do desktop) vem antes de
+ * vencido/a vencer; o recebido continua "Recebido" (chamado 52469).
+ */
 function situacaoDe(t) {
   if (baixado(t)) return "recebido";
   if (n(t.agrup_destino ?? t.AGRUP_DESTINO) > 0) return "agrupado";
   if (dataOuVazio(t.inadimplencia ?? t.INADIMPLENCIA)) return "perdido";
   if (dataOuVazio(t.cartorio ?? t.CARTORIO)) return "cartorio";
   if (dataOuVazio(t.caucao ?? t.CAUCAO)) return "caucao";
+  if (dataOuVazio(t.data_desconto ?? t.DATA_DESCONTO)) return "descontado";
   const venc = dataOuVazio(t.vencimento ?? t.VENCIMENTO);
   if (venc && venc < hoje()) return "vencido";
   if (venc && venc === hoje()) return "vence_hoje";
@@ -245,7 +250,7 @@ const SEM_DATA = (c) => `(ct_receb.${c} IS NULL OR ct_receb.${c} <= '1900-01-01'
 const AVISO_SEM_EMPRESA = "Seu usuário não tem empresa liberada, por isso nenhum título aparece. Peça a um supervisor para liberar as empresas em Cadastros > Colaboradores > Liberação de filial.";
 const ORDEM_FIXA = {
   codigo: "CODIGO", documento: "DOCUMENTO", parcela: "PARCELA", num_bloqueto: "NUM_BLOQUETO", vencimento: "VENCIMENTO", valor: "VALOR",
-  data_lancamento: "DATA_LANCAMENTO", data_pagamento: "DATA_PGTO", filial: "FILIAL", situacao: "DATA_PGTO",
+  data_lancamento: "DATA_LANCAMENTO", data_pagamento: "DATA_PGTO", filial: "FILIAL", situacao: "DATA_PGTO", data_desconto: "DATA_DESCONTO",
 };
 
 /** Dados de apoio de uma página de títulos: clientes, empresas, vendedores e notas. */
@@ -299,6 +304,7 @@ function formatarTitulo(t, c) {
     numero_nf: nf ? nf.numero : null,
     serie_nf: nf ? nf.serie : null,
     linha_digitavel: t.linha_digitavel || "",
+    data_desconto: dataOuVazio(t.data_desconto) || null,
     situacao: situacaoDe(t),
     baixado: baixado(t),
     ...extras,
@@ -443,6 +449,7 @@ module.exports.index = async function (req, res) {
     const opcoes = {
       where, order: ordenacao, raw: true,
       attributes: { include: [[Sequelize.literal("ct_receb.INADIMPLENCIA"), "inadimplencia"], [Sequelize.literal("ct_receb.LINHA_DIGITAVEL"), "linha_digitavel"],
+        [Sequelize.literal("ct_receb.DATA_DESCONTO"), "data_desconto"],
         ...extras.map((c) => [Sequelize.literal(catalogoColunas[c].sql), `col_${c}`])] },
     };
     if (limit !== -1) { opcoes.offset = offset; opcoes.limit = limit > 0 ? limit : 100; }
@@ -515,7 +522,7 @@ module.exports.read = async function (req, res) {
   try {
     const t = await tituloDaRota(req, res);
     if (!t) return;
-    const [extra] = await consultar(`SELECT CONTA_DESCONTO conta_desconto, REPASSE_FINANCEIRO_PROJETOS_ID repasse, INADIMPLENCIA inadimplencia, LINHA_DIGITAVEL linha_digitavel,
+    const [extra] = await consultar(`SELECT CONTA_DESCONTO conta_desconto, DATA_DESCONTO data_desconto, REPASSE_FINANCEIRO_PROJETOS_ID repasse, INADIMPLENCIA inadimplencia, LINHA_DIGITAVEL linha_digitavel,
         PROVISAO provisao, RECEBIMENTO_ANTECIPADO antecipado, DATA_PROTESTO_ENT protesto, EM_REMESSA em_remessa, IMPRESSO impresso
       FROM ${FIN()}.ct_receb WHERE CODIGO = :codigo`, { codigo: t.codigo });
     const titulo = { ...t, ...(extra || {}) };
