@@ -309,6 +309,7 @@ module.exports = function (app) {
     app.use('/contabil_resumo_balancete', require('./routes/contabil/resumo_balancete'));
     app.use('/contabil_demonstrativo_anual', require('./routes/contabil/demonstrativo_anual'));
     app.use('/contabil_taxa_inadimplencia', require('./routes/contabil/taxa_inadimplencia'));
+    app.use('/contabil_previsto_realizado', require('./routes/contabil/previsto_realizado'));
     app.use('/contabil_diario', require('./routes/contabil/diario'));
     app.use('/contabil_inventario', require('./routes/contabil/inventario'));
     app.use('/contabil_correcao_inventario', require('./routes/contabil/correcao_inventario'));

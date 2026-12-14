@@ -194,6 +194,7 @@ const ETAPAS = [
   ['Contábil: taxa de inadimplência (condomínio da empresa 4 e fundo de publicidade da empresa 3 faturando 16 lojistas desde janeiro do ano passado, títulos pagos em dia, com atraso e em aberto; contas do faturamento das duas empresas pela API, com uma troca no histórico)', require('./dados/taxa_inadimplencia')],
   ['Contábil: espelho fiscal (mês passado da empresa 1 sincronizado pela API; uma saída cancelada no faturamento depois, para Diferenças; uma entrada com o IPI do cabeçalho acima dos itens, para a Auditoria; o CST do PIS de um item corrigido pela API, com histórico; o mês atual pendente)', require('./dados/espelho_fiscal')],
   ['Contábil: SPED Fiscal (mês passado da empresa 1 pronto para gerar: IBGE das empresas, contador com CPF fictício, modelo fiscal das séries, notas com chave autorizadas e CFOP do cabeçalho, códigos de receita fictícios 1015/1023/1031/1040 e dias de vencimento; regras de crédito e indicadores de benefício pela API, um de cada alterado; a original do mês gerada pela API e marcada como transmitida e um substituto concluído)', require('./dados/sped_fiscal')],
+  ['Contábil: previsão e realização (condomínio fictício na empresa 12: resultado com o mesmo código reduzido nos planos contábil e financeiro, orçamentos do ano e do seguinte pela API, lotes do ano com encerramento nos meses encerrados, uma despesa sem previsão e o fundo de reserva fora do resultado)', require('./dados/previsto_realizado_contabil')],
 ];
 
 (async () => {
