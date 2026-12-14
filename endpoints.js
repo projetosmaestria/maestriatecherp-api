@@ -214,6 +214,7 @@ module.exports = function (app) {
     app.use('/departamento', require('./routes/compra/departamento'));
     app.use('/lote_montagem', require('./routes/compra/lote_montagem'));
     app.use('/necessidade_montagem', require('./routes/compra/necessidade_montagem'));
+    app.use('/comissao_montagem', require('./routes/compra/comissao_montagem'));
     app.use('/movimentacao_estoque', require('./routes/compra/movimentacao_estoque'));
     app.use('/planilha_estoque', require('./routes/compra/planilha_estoque'));
     app.use('/produtos_setores', require('./routes/compra/produtos_setores'));
@@ -410,6 +411,7 @@ module.exports = function (app) {
     app.use('/separacao_ocorrencia', require('./routes/vendas/separacao_ocorrencia'));
     app.use('/ocorrencias_entrega', require('./routes/vendas/ocorrencia_entrega'));
     app.use('/conemb', require('./routes/compras/conemb'));
+    app.use('/doccob', require('./routes/compras/doccob'));
     app.use('/pedidos_produto', require('./routes/vendas/pedidos_produto'));
     app.use('/produtos_locados', require('./routes/vendas/produtos_locados'));
     app.use('/conferencia', require('./routes/vendas/conferencia'));

@@ -1,0 +1,9 @@
+{
+  "titulo": "Relatório Comissão sobre montagem no SAX Web",
+  "descricao": "O relatório de comissão sobre montagem do SAX desktop agora está no SAX Web: a comissão de cada responsável pelos produtos dos lotes de montagem, com o valor do cadastro de comissão do produto para a empresa e o setor do lote e a mesma regra do lote grande do desktop. Filtre pelo período de finalização ou de abertura, situação do lote, setor, produto, responsável e lote, e agrupe por lote, produto ou responsável, com o subtotal de cada grupo e o total geral. A tela avisa as linhas sem valor cadastrado. Exporte em PDF (agrupado, como no desktop), Excel ou CSV.\nOnde fica: Compra e Estoque > Montagem > Comissão sobre montagem.\nPermissão: 063.05 (Aba Venda e Faturamento > Montagem > 063 - Lotes de montagem > Relatórios).",
+  "modulo": 2,
+  "data_inicio": "2026-12-14",
+  "data_fim": "2027-01-13",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-relatorio-comissao-sobre-montagem/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

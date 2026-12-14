@@ -1,0 +1,9 @@
+{
+  "titulo": "Importação do arquivo DOCCOB no SAX Web",
+  "descricao": "Agora a importação do arquivo DOCCOB (cobrança dos fretes enviada pela transportadora, layout PROCEDA 3.0A) está no SAX Web. Escolha o arquivo e veja a prévia antes de gravar: cada documento de cobrança com os conhecimentos cobrados, as notas de venda de cada um e os CT-es que ainda não têm nota de entrada lançada (marcados em vermelho). A transportadora e a empresa vêm sugeridas pelo CNPJ do arquivo. Com o plano financeiro, o tipo de pagamento, a data de lançamento e a competência, cada documento vira uma conta a pagar (documento COB + número), com o vencimento do arquivo ou o que você digitar e o histórico com os conhecimentos. Documentos já lançados, excluídos pela transportadora ou sem valor ficam de fora, e o resultado pode ser impresso.\nOnde fica: Compra e Estoque > Compras > Importar arquivo DOCCOB.\nPermissão: 491 (Aba Venda e Faturamento > Compra > Arquivos Transportadora > 491 - Arquivo DOCCOB: .01 Acessar).",
+  "modulo": 2,
+  "data_inicio": "2026-12-14",
+  "data_fim": "2027-01-13",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-importacao-do-arquivo-doccob/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
