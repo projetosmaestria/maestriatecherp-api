@@ -635,8 +635,8 @@ const FERIAS_SISTEMA = {
 
 // Cenários: FINANCEIRO/forms_cadastro/u_cadastrocenario.pas e forms_consulta/u_consultaprevisao.pas do desktop e Financeiro > Cenários do SAX Web
 const CENARIOS_SISTEMA = {
-	EXIBIR_CONTASRESULTADOCENARIO: { ...SN, rotulo: 'Mostrar só as contas de resultado na previsão do cenário', ajuda: 'Com "Sim", a previsão mensal do cenário (SAX desktop e SAX Web, Financeiro > Cenários) mostra só as contas do plano financeiro do tipo Resultado; as de Ativo e Passivo continuam no cenário, mas ficam fora da tela. Com "Não", aparecem todas as contas, com o filtro por tipo de conta.' },
-	EXIGIR_EMPRESA: { ...IMOBILIARIA_SISTEMA.EXIGIR_EMPRESA, ajuda: 'Com "Sim", o cenário novo já vem com a empresa do login (SAX desktop e SAX Web, Financeiro > Cenários). Nos dois, a empresa só pode ficar em branco ("Todas as empresas") quando o cenário tem centro de custo, projeto ou atividade.' },
+	EXIBIR_CONTASRESULTADOCENARIO: { ...SN, rotulo: 'Mostrar só as contas de resultado na previsão do cenário', ajuda: 'Com "Sim", a previsão mensal do cenário (SAX desktop e SAX Web, Financeiro > Cenários) mostra só as contas do plano financeiro do tipo Resultado; as de Ativo e Passivo continuam no cenário, mas ficam fora da tela. Vale também para o Previsto x realizado e o comparativo de cenários (SAX desktop e SAX Web, Financeiro > Previsto x realizado): com "Sim", o tipo de conta fica fixo em Resultado. Com "Não", aparecem todas as contas, com o filtro por tipo de conta.' },
+	EXIGIR_EMPRESA: { ...IMOBILIARIA_SISTEMA.EXIGIR_EMPRESA, ajuda: 'Com "Sim", o cenário novo já vem com a empresa do login (SAX desktop e SAX Web, Financeiro > Cenários). Nos dois, a empresa só pode ficar em branco ("Todas as empresas") quando o cenário tem centro de custo, projeto ou atividade. No comparativo de cenários do desktop e na visão por centro de custo do Previsto x realizado (SAX Web, Financeiro > Previsto x realizado), com "Sim" a tela já abre com a empresa do login; com "Não", com a primeira empresa liberada ao usuário (pode ser trocada).' },
 	ATIVAR_TETO_GASTOS: { ...PAGAR_SISTEMA.ATIVAR_TETO_GASTOS },
 };
 

@@ -174,6 +174,7 @@ module.exports = function (app) {
     app.use('/cheque_recebido', require('./routes/financeiro/cheque_recebido'));
     app.use('/deposito_cheque', require('./routes/financeiro/deposito_cheque'));
     app.use('/cenario', require('./routes/financeiro/cenario'));
+    app.use('/previsto_realizado', require('./routes/financeiro/previsto_realizado'));
     app.use('/ferias', require('./routes/financeiro/ferias'));
     app.use('/desconto_cheque', require('./routes/financeiro/desconto_cheque'));
     app.use('/cartao_receber', require('./routes/financeiro/cartao_receber.js'));

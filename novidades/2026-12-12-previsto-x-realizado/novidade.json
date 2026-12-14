@@ -1,0 +1,9 @@
+{
+  "titulo": "Previsto x realizado no SAX Web",
+  "descricao": "Agora dá para comparar a previsão dos cenários com o que foi realizado, conta a conta e mês a mês, sem sair do SAX Web. São três visões: por cenário (os 12 meses, com análise vertical), comparar cenários (de 2 a 12 cenários do mesmo ano, lado a lado) e por centro de custo (até 8 centros, cada um com o cenário dele no ano).\nO realizado pode ser pela competência dos títulos, o mesmo cálculo do DRE Gerencial, ou pelo caixa, com os lançamentos conciliados. Clique no valor realizado para ver os títulos ou lançamentos que o compõem. Nos cenários de teto de gastos, as despesas acima do teto ficam destacadas. Exporte em PDF, XLSX ou CSV.\nOnde fica: Financeiro > Previsto x realizado.\nPermissões: Financeiro > Movimentação > 169 - Previsão e Realização de Receitas e Despesas (Relatório) e 170 - Relatório Comparativo de Cenários.",
+  "modulo": 3,
+  "data_inicio": "2026-12-12",
+  "data_fim": "2027-01-11",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-previsto-x-realizado/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
