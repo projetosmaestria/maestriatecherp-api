@@ -1,0 +1,9 @@
+{
+  "titulo": "Catálogos do cliente no Mais ações de Clientes",
+  "descricao": "Agora o menu Mais ações de cada cliente tem um grupo Gestão de Vendas com duas opções, como no menu do SAX desktop:\nCatálogos enviados: mostra os catálogos do cliente, os que vieram em lotes e os enviados só para ele, e se já foram enviados. Dá para incluir um catálogo só para o cliente, marcar os selecionados como enviados (por exemplo, entregue em mãos), remover o envio individual que ainda não foi enviado e gerar a etiqueta de endereço do cliente em PDF, marcando o envio junto se quiser.\nCatálogos - Lote: abre Gestão de Vendas > Catálogos - Lotes com um lote novo já com os contatos do cliente que recebem catálogo.\nOnde fica: Venda e Faturamento > Clientes > botão ▾ ao lado de Ver (ou na prévia do cliente) > Gestão de Vendas.\nPermissões: Gestão Vendas > 479 - Catálogos (Visualizar Catálogos do Cliente e Vincular ao Cliente) e 480 - Catálogos - Lotes (Consultar e Imprimir Etiquetas).",
+  "modulo": 1,
+  "data_inicio": "2026-12-12",
+  "data_fim": "2027-01-11",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-cadastro-de-clientes/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
