@@ -36,6 +36,8 @@ const REGIMES_BENS = { P: 'Comunhão parcial de bens', U: 'Comunhão universal d
 const FORMAS_PGTO = { 0: 'Carteira', 1: 'Cheque', 2: 'Duplicata' };
 const PONTUALIDADES = { 0: 'Pontual', 1: 'De 1 a 3 dias de atraso', 2: 'De 4 a 5 dias de atraso', 3: '6 ou mais dias de atraso' };
 const TIPOS_UPLOAD = { RST: 'Pelo sistema (API)', FTP: 'Por FTP' };
+// Reforma tributária: opção do optante do Simples para o IBS/CBS (vale com regime S ou SE)
+const { OPCOES: OPCOES_SIMPLES_IBSCBS } = require('../../utils/opcao_simples_ibscbs');
 
 const MOEDA = { tipo: 'moeda', min: 0, max: 99999999.99 };
 const QTDE = { tipo: 'inteiro', min: 0, max: 2147483647 };
@@ -162,6 +164,8 @@ const CAMPOS = {
 	correcao_automatica: { tipo: 'sn', rotulo: 'Correção automática' },
 	// E-commerce: só vem do corpo com integração de loja virtual ativa
 	exibir_preco_api_ecommerce: { tipo: 'sn', rotulo: 'Exibir preço no e-commerce' },
+	// Reforma tributária (scripts_banco/script_reforma_tributaria_cadastros.sql): sem a coluna na base, não é lido nem gravado
+	opcao_simples_ibscbs: { tipo: 'lista', valores: OPCOES_SIMPLES_IBSCBS, rotulo: 'Simples: IBS/CBS', opcional: true, padrao: 'T' },
 };
 
 // Endereços do trabalho (_t), dos pais (_pai_mae) e do cônjuge (_conjuge): tamanhos das colunas
@@ -214,6 +218,16 @@ const ECOMMERCE = ['exibir_preco_api_ecommerce'];
 const BLOBS = Object.keys(CAMPOS).filter((c) => CAMPOS[c].tipo === 'blob');
 const DATAS = Object.keys(CAMPOS).filter((c) => CAMPOS[c].tipo === 'data');
 const coluna = (campo) => campo.toUpperCase();
+const temColuna = (...args) => require('../../services/ppcp/roteiro').temColuna(...args);
+
+/** Campos com coluna na base da empresa (os `opcional` dependem de script que pode não ter sido aplicado). */
+async function camposNaBase() {
+	const lista = [];
+	for (const c of Object.keys(CAMPOS)) {
+		if (!CAMPOS[c].opcional || await temColuna(`${bancoEmpresa.banco('publico')}.cad_clie`, coluna(c))) lista.push(c);
+	}
+	return lista;
+}
 
 // Textos das tabelas do desktop são latin1: pontuação tipográfica trocada e o resto que não cabe vira "?"
 const TROCAS_LATIN1 = { '—': '-', '–': '-', '‘': "'", '’': "'", '“': '"', '”': '"', '…': '...', '•': '-' };
@@ -244,7 +258,8 @@ function separar(dados) {
 
 /** Grava os campos separados (blobs em latin1). */
 async function gravar(codigo, extras) {
-	const campos = Object.keys(extras || {}).filter((c) => CAMPOS[c]);
+	const naBase = await camposNaBase();
+	const campos = Object.keys(extras || {}).filter((c) => CAMPOS[c] && naBase.includes(c));
 	if (!campos.length) return;
 	const valores = { codigo: Number(helper.verificarDecodificarPk(codigo)) || 0 };
 	campos.forEach((c) => { valores[c] = CAMPOS[c].tipo === 'blob' ? paraLatin1(extras[c]) : extras[c]; });
@@ -254,11 +269,14 @@ async function gravar(codigo, extras) {
 /** Valores gravados no formato da tela: blobs como texto, datas vazias como '', números como número. */
 async function ler(codigo) {
 	const c = Number(helper.verificarDecodificarPk(codigo)) || 0;
-	const cols = Object.keys(CAMPOS).map((k) => `\`${coluna(k)}\` AS \`${k}\``).join(', ');
+	const naBase = await camposNaBase();
+	const cols = naBase.map((k) => `\`${coluna(k)}\` AS \`${k}\``).join(', ');
 	const [l] = await consultar(`SELECT ${cols} FROM cad_clie WHERE CODIGO = :c`, { c });
 	if (!l) return {};
 	Object.keys(CAMPOS).forEach((k) => {
 		const def = CAMPOS[k];
+		if (!naBase.includes(k)) { l[k] = def.padrao; return; }
+		if (def.padrao !== undefined && (l[k] === null || l[k] === undefined || l[k] === '')) { l[k] = def.padrao; return; }
 		if (def.tipo === 'blob') l[k] = deBlob(l[k]);
 		else if (def.tipo === 'data') l[k] = dataLimpa(l[k]);
 		else if (['moeda', 'decimal', 'inteiro'].includes(def.tipo)) l[k] = Number(l[k]) || 0;
@@ -393,6 +411,9 @@ async function opcoes(req) {
 		transacoes, empresas, midias, campanhas, eventos, integracao_loja: integracaoLoja,
 		potenciais: POTENCIAIS, assinantes: ASSINANTES, sexos: SEXOS, estados_civis: ESTADOS_CIVIS, residencias: RESIDENCIAS,
 		regimes_bens: REGIMES_BENS, formas_pgto: FORMAS_PGTO, pontualidades: PONTUALIDADES, tipos_upload: TIPOS_UPLOAD,
+		opcoes_simples_ibscbs: OPCOES_SIMPLES_IBSCBS,
+		// sem o script da reforma tributária na base, a tela não mostra o campo
+		tem_opcao_simples_ibscbs: (await camposNaBase()).includes('opcao_simples_ibscbs'),
 	};
 }
 

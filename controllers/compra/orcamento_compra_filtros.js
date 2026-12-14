@@ -41,7 +41,7 @@ function campos() {
 
 		// Fornecedor
 		fornecedor: { rotulo: 'Fornecedor', grupo: 'Fornecedor', tipo: 'lista', sql: 'c.FORNECEDOR', busca: { endpoint: '/fornecedor/', titulo: 'Selecionar fornecedor' } },
-		fornecedor_documento: { rotulo: 'CNPJ/CPF do fornecedor', grupo: 'Fornecedor', tipo: 'texto', normalizar: 'digitos', sql: "REPLACE(REPLACE(REPLACE(f.CNPJ, '.', ''), '/', ''), '-', '')" },
+		fornecedor_documento: { rotulo: 'CNPJ/CPF do fornecedor', grupo: 'Fornecedor', tipo: 'texto', normalizar: 'documento', sql: "REPLACE(REPLACE(REPLACE(f.CNPJ, '.', ''), '/', ''), '-', '')" },
 		fornecedor_cidade: { rotulo: 'Cidade do fornecedor', grupo: 'Fornecedor', tipo: 'texto', sql: 'f.CIDADE' },
 		fornecedor_uf: { rotulo: 'UF do fornecedor', grupo: 'Fornecedor', tipo: 'lista', valorTexto: true, sql: 'f.ESTADO' },
 		contato: { rotulo: 'Contato', grupo: 'Fornecedor', tipo: 'texto', sql: 'c.CONTATO' },

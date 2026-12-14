@@ -275,6 +275,15 @@ describe('cadastro', () => {
 		expect(auditoria.registrar).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ tabela: 'crm_lead', acao: 'I' }));
 	});
 
+	test('CNPJ alfanumérico: aceito, gravado com a máscara e em maiúsculas', async () => {
+		const res = await pedir(lead.create, { body: corpoValido({ tipo_pessoa: 'J', cpf_cnpj: '12.abc.345/01de-35' }) });
+		expect(res.statusCode).toBe(201);
+		const [ins] = gravou(/INSERT INTO principal\.crm_lead \(/);
+		expect(ins.repl).toMatchObject({ TIPO_PESSOA: 'JURIDICA', CPF_CNPJ: '12.ABC.345/01DE-35' });
+		const erros = (await pedir(lead.create, { body: corpoValido({ tipo_pessoa: 'J', cpf_cnpj: '12.ABC.345/01DE-36' }) })).corpo.erros;
+		expect(erros).toContain('CPF/CNPJ inválido.');
+	});
+
 	test('alteração: telefone retirado é apagado e o convertido (SITUACAO/DATA_CONVERSAO) não é mexido', async () => {
 		const res = await pedir(lead.update, { params: { id: 14 }, body: { nome: 'Lead 14 com novo nome', contatos: [] } });
 		expect(res.statusCode).toBe(200);
@@ -409,6 +418,18 @@ describe('duplicidade', () => {
 		expect(res.corpo.data[0]).toMatchObject({ codigo: 10, motivo: 'mesmo e-mail, mesmo telefone' });
 		expect(res.corpo.outros).toBe(2);
 		expect(sqlVisivel).toContain('l.ID_LEAD <> :ignorar');
+	});
+
+	test('CNPJ alfanumérico: compara sem pontuação e em maiúsculas', async () => {
+		let consulta = null;
+		mockRotas.unshift([/SELECT COUNT\(\*\) qtd FROM principal\.crm_lead l LEFT JOIN principal\.crm_eventos ev/, [{ qtd: 1 }]], [/doc, .*convertido,[\s\S]*fones/, (r, sql) => {
+			consulta = { r, sql };
+			return [{ codigo: 11, nome: 'Lead 11', email: '', telefone: '', doc: '12ABC34501DE35', convertido: 0, fones: '' }];
+		}]);
+		const res = await pedir(lead.duplicidade, { body: { cpf_cnpj: '12.abc.345/01de-35' } });
+		expect(res.corpo.data[0]).toMatchObject({ codigo: 11, motivo: 'mesmo CPF/CNPJ' });
+		expect(consulta.sql).toMatch(/UPPER\(REPLACE/);
+		expect(consulta.r.documento).toBe('12ABC34501DE35');
 	});
 
 	test('sem e-mail, documento nem telefone: nada a procurar', async () => {

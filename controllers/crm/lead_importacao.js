@@ -208,8 +208,8 @@ function lerLinha(linha, ddd) {
 	else dados.nome = nome.length > 100 ? nome.slice(0, 100) : nome;
 	if (nome.length > 100) avisos.push('nome cortado em 100 caracteres');
 
-	let doc = digitos(v('cpf_cnpj'));
-	// O Excel guarda CPF/CNPJ como número e perde os zeros da frente
+	// Sem pontuação, com as letras do CNPJ alfanumérico; o Excel guarda CPF/CNPJ como número e perde os zeros da frente
+	let doc = String(v('cpf_cnpj') ?? '').toUpperCase().replace(/[^0-9A-Z]/g, '');
 	if (doc.length >= 9 && doc.length < 11) doc = doc.padStart(11, '0');
 	else if (doc.length >= 12 && doc.length < 14) doc = doc.padStart(14, '0');
 	if (doc) {

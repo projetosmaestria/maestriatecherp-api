@@ -13,6 +13,11 @@ router.get('/filtros', verificarjwt, (req, res) => {
 	fornecedor.filtros(req, res);
 });
 
+/* GET opções do formulário que dependem da base (antes de /:id): opção do Simples para IBS/CBS */
+router.get('/parametros', verificarjwt, (req, res) => {
+	fornecedor.parametros(req, res);
+});
+
 /* GET fornecedor */
 /* Prévia e "Mais ações" da listagem (controllers/compra/fornecedor_acoes.js) */
 const acoes = require('../../controllers/compra/fornecedor_acoes');

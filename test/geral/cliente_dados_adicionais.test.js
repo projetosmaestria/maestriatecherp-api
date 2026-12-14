@@ -10,6 +10,7 @@ process.env.DB_PREFIX = 'teste';
 const mockPermissoes = new Set();
 const mockConsultas = [];
 let mockExiste = () => true;
+let mockColunas = new Set(['OPCAO_SIMPLES_IBSCBS']);
 
 jest.mock('../../databases/sq_publico', () => ({
 	query: jest.fn(async (sql, op = {}) => {
@@ -31,11 +32,16 @@ jest.mock('../../utils/filiais_usuario', () => ({
 }));
 jest.mock('../../utils/parametros_cliente', () => ({ regras: async () => ({}) }));
 jest.mock('../../utils/auditoria', () => ({ registrar: jest.fn(async () => {}) }));
+// Colunas opcionais (scripts que podem não ter sido aplicados na base da empresa)
+jest.mock('../../services/ppcp/roteiro', () => ({ temColuna: jest.fn(async (tabela, coluna) => mockColunas.has(coluna)) }));
 
 const cadastro = require('../../controllers/geral/cliente_cadastro');
 const adicionais = require('../../controllers/geral/cliente_dados_adicionais');
 
-beforeEach(() => { mockPermissoes.clear(); mockConsultas.length = 0; mockExiste = () => true; });
+beforeEach(() => {
+	mockPermissoes.clear(); mockConsultas.length = 0; mockExiste = () => true;
+	mockColunas = new Set(['OPCAO_SIMPLES_IBSCBS']);
+});
 
 describe('validação dos campos adicionais', () => {
 	test('valores válidos são normalizados', async () => {
@@ -96,6 +102,33 @@ describe('gravação fora do model', () => {
 		const parcial = {};
 		adicionais.recadastro(parcial, { data_recad: '2026-01-10' }, false);
 		expect(parcial.data_recad).toBeUndefined();
+	});
+});
+
+describe('opção do Simples para IBS/CBS (coluna opcional)', () => {
+	test('valida a lista e grava quando a coluna existe', async () => {
+		const problemas = [];
+		const dados = {};
+		await cadastro.validarCampos({ opcao_simples_ibscbs: 'H' }, dados, problemas);
+		expect(problemas).toEqual([]);
+		await cadastro.validarCampos({ opcao_simples_ibscbs: 'X' }, {}, problemas);
+		expect(problemas).toEqual(['Simples: IBS/CBS inválido']);
+		await adicionais.gravar(10, adicionais.separar(dados));
+		const upd = mockConsultas.find((c) => c.sql.startsWith('UPDATE cad_clie'));
+		expect(upd.sql).toMatch(/`OPCAO_SIMPLES_IBSCBS` = :opcao_simples_ibscbs/);
+		expect(upd.valores.opcao_simples_ibscbs).toBe('H');
+	});
+
+	test('sem a coluna na base: não lê, não grava e a tela recebe o padrão', async () => {
+		mockColunas = new Set();
+		await adicionais.gravar(10, { opcao_simples_ibscbs: 'M' });
+		expect(mockConsultas.find((c) => c.sql.startsWith('UPDATE cad_clie'))).toBeUndefined();
+		await adicionais.ler(10);
+		const sel = mockConsultas.find((c) => c.sql.startsWith('SELECT') && c.sql.includes('FROM cad_clie'));
+		expect(sel.sql).not.toMatch(/OPCAO_SIMPLES_IBSCBS/);
+		const op = await adicionais.opcoes({});
+		expect(op.tem_opcao_simples_ibscbs).toBe(false);
+		expect(op.opcoes_simples_ibscbs).toMatchObject({ T: expect.any(String), H: expect.any(String), M: 'MEI' });
 	});
 });
 

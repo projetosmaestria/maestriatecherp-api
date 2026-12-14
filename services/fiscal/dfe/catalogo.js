@@ -28,7 +28,7 @@ const listaSituacoes = () => [
 function campos() {
 	return {
 		tipo: { rotulo: 'Tipo de documento', grupo: 'Documento', tipo: 'lista', valorTexto: true, sql: 'n.TIPO_NFE' },
-		chave: { rotulo: 'Chave de acesso', grupo: 'Documento', tipo: 'texto', sql: 'n.CHAVE_NFE', normalizar: 'digitos' },
+		chave: { rotulo: 'Chave de acesso', grupo: 'Documento', tipo: 'texto', sql: 'n.CHAVE_NFE', normalizar: 'documento' },
 		numero: { rotulo: 'Número (CT-e)', grupo: 'Documento', tipo: 'texto', sql: "IFNULL(n.NUMERO_CTE, '')" },
 		emissao: { rotulo: 'Emissão', grupo: 'Documento', tipo: 'data', sql: "NULLIF(n.DATA_EMISSAO, '0000-00-00')" },
 		autorizacao: { rotulo: 'Autorização', grupo: 'Documento', tipo: 'data', sql: `DATE(${SQL.base_prazo()})` },
@@ -37,17 +37,17 @@ function campos() {
 		entrada_saida: { rotulo: 'Entrada ou saída (NF-e)', grupo: 'Documento', tipo: 'lista', valorTexto: true, sql: 'n.ENT_SAI' },
 		nsu: { rotulo: 'NSU', grupo: 'Documento', tipo: 'numero', sql: 'n.NSU' },
 		emitente: { rotulo: 'Emitente (nome)', grupo: 'Emitente', tipo: 'texto', sql: 'n.NOME' },
-		emitente_doc: { rotulo: 'CNPJ/CPF do emitente', grupo: 'Emitente', tipo: 'texto', sql: 'n.CNPJ', normalizar: 'digitos' },
+		emitente_doc: { rotulo: 'CNPJ/CPF do emitente', grupo: 'Emitente', tipo: 'texto', sql: 'n.CNPJ', normalizar: 'documento' },
 		emitente_ie: { rotulo: 'Inscrição estadual do emitente', grupo: 'Emitente', tipo: 'texto', sql: 'n.IE' },
 		fornecedor: { rotulo: 'Emitente cadastrado como fornecedor', grupo: 'Emitente', tipo: 'sn', sql: `IF(${SQL.fornecedor()} IS NULL, 'N', 'S')` },
 		manifesto: { rotulo: 'Situação da manifestação', grupo: 'Manifestação', tipo: 'lista', valorTexto: true, sql: 'CAST(n.SITUACAO_MANIFESTO AS CHAR)' },
 		eventos: { rotulo: 'Quantidade de eventos', grupo: 'Manifestação', tipo: 'numero', sql: SQL.eventos() },
 		xml_completo: { rotulo: 'XML completo baixado', grupo: 'Manifestação', tipo: 'sn', sql: SQL.xml_completo() },
 		lancada: { rotulo: 'Lançado como nota no SAX', grupo: 'Lançamento', tipo: 'sn', sql: SQL.lancada() },
-		cte_remetente: { rotulo: 'CNPJ/CPF do remetente (CT-e)', grupo: 'CT-e', tipo: 'texto', sql: "IFNULL(n.CNPJ_REMETENTE, '')", normalizar: 'digitos' },
-		cte_destinatario: { rotulo: 'CNPJ/CPF do destinatário (CT-e)', grupo: 'CT-e', tipo: 'texto', sql: "IFNULL(n.CNPJ_DESTINATARIO, '')", normalizar: 'digitos' },
+		cte_remetente: { rotulo: 'CNPJ/CPF do remetente (CT-e)', grupo: 'CT-e', tipo: 'texto', sql: "IFNULL(n.CNPJ_REMETENTE, '')", normalizar: 'documento' },
+		cte_destinatario: { rotulo: 'CNPJ/CPF do destinatário (CT-e)', grupo: 'CT-e', tipo: 'texto', sql: "IFNULL(n.CNPJ_DESTINATARIO, '')", normalizar: 'documento' },
 		cte_valor_icms: { rotulo: 'Valor do ICMS (CT-e)', grupo: 'CT-e', tipo: 'numero', sql: 'IFNULL(n.VALOR_ICMS, 0)' },
-		cte_nfe: { rotulo: 'Chave de NF-e transportada (CT-e)', grupo: 'CT-e', tipo: 'texto', normalizar: 'digitos',
+		cte_nfe: { rotulo: 'Chave de NF-e transportada (CT-e)', grupo: 'CT-e', tipo: 'texto', normalizar: 'documento',
 			sql: `IFNULL((SELECT GROUP_CONCAT(d.CHAVE) FROM ${PRI()}.cte_destinadas_documentos d WHERE d.CTE_DESTINADA_ID = n.ID), '')` },
 	};
 }

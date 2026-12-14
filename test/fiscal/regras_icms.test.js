@@ -80,6 +80,14 @@ describe('escolha da regra (filtro)', () => {
 		expect(id(icms.escolher([regra(1, { APLIC_PROD: 'C', TIPO_PROD: 'SSSNSSSSSS' })], e))).toBe(0);
 		expect(id(icms.escolher([regra(1, { APLIC_PROD: 'C', TIPO_PROD: 'NNNSNNNNNN' })], e))).toBe(1);
 	});
+	test('condicional: tipo 10 e 11 (mão de obra, máquina) não casam, como o desktop (antes caíam na posição do tipo 9)', () => {
+		[10, 11].forEach((tipo) => {
+			const e = entrada(ctxVenda(), { ...PRODUTO, tipo });
+			expect(e.tipoProduto).toBe(tipo);
+			expect(id(icms.escolher([regra(1, { APLIC_PROD: 'C', TIPO_PROD: 'NNNNNNNNNS' })], e))).toBe(0);
+			expect(id(icms.escolher([regra(1, { APLIC_PROD: 'C', TIPO_PROD: 'SSSSSSSSSS' })], e))).toBe(0);
+		});
+	});
 	test('inverter destinatário/emitente troca os papéis e não filtra o consumidor final', () => {
 		const e = entrada(ctxVenda({ CONSUMIDOR_FINAL: 'S' }));
 		const inv = { INVERTER_DESTINATARIO_EMITENTE: 'S', UF_EMIT: 'SP', ATIV_EMIT: 'R', ATIV_DEST: 'I', CONSUM_FINAL: 'N' };

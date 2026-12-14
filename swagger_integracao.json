@@ -8716,6 +8716,28 @@
         ]
       }
     },
+    "/fornecedor/parametros": {
+      "get": {
+        "description": "Permissão do usuário de integração: <b>002.01</b>.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "Fornecedores"
+        ],
+        "summary": "Consultar - Fornecedores",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
     "/fornecedor/{id}/resumo": {
       "get": {
         "description": "Permissão do usuário de integração: <b>002.01</b>.",

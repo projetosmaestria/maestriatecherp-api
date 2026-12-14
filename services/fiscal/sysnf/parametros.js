@@ -1,4 +1,5 @@
 const b = require('./banco');
+const { limpar: limparDocumento } = require('../../../utils/documentos'); // CPF/CNPJ com letras (CNPJ alfanumérico)
 const bancoEmpresa = require('../../../utils/banco_empresa');
 const { DOCUMENTOS, TIPOS } = require('./constantes');
 
@@ -52,7 +53,7 @@ async function ler(filial, transaction = null) {
 	if (!l) throw new ErroParametros(404, 'Empresa não encontrada.');
 	const tipos = texto(l.SYSNF_TIPOS) ? normalizarTipos(l.SYSNF_TIPOS) : [];
 	return {
-		filial: f, cnpj: String(l.CNPJ || '').replace(/\D/g, ''),
+		filial: f, cnpj: limparDocumento(l.CNPJ),
 		url: texto(l.SYSNF_URL), token: texto(bancoEmpresa.config('SYSNF_TOKEN')), tokenEmitente: texto(l.SYSNF_TOKEN_EMITENTE), tipos,
 		get ativo() { return !!this.url; },
 		/** A empresa pode emitir este documento pelo SysNF? */
