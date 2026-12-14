@@ -28,7 +28,9 @@ const empresasXkey = require('./empresa_cnpj');
  *   é anotada) e a rotina vai para o próximo banco. Cada versão aplicada é anotada em versao_script_sax do cliente.
  * - Banco sem nenhuma versão anotada (ex.: o demo, gerado do zero) fica de fora: receberia os scripts desde 2015.
  * - Uma atualização por vez (nesta instância da API), acompanhada pela tela (situacao()) e que pode ser parada entre um
- *   banco e outro.
+ *   banco e outro. Se ela travar (ex.: timeout de uma API de cliente, banco que não responde), o Acesso restrito força a
+ *   parada (parar({ forcar: true })) e pode iniciar de novo; sem andamento por TRAVADA_MS ela já conta como travada e
+ *   iniciar() a encerra sozinho. A rotina antiga que ainda estiver presa só termina o comando dela, sem seguir.
  * - Verificação (verificar()): confere em segundo plano, sem executar nada, quantas versões faltam no banco de cada
  *   empresa; o último resultado de cada uma (refeito a cada empresa atualizada) faz a tela mostrar "Banco atualizado"
  *   e não deixar marcar. A atualização interrompe a verificação em andamento.
@@ -43,11 +45,17 @@ let ESPERA_LIMITE_MS = 60 * 1000;
 // API do cliente (servidor próprio): consulta o andamento a cada 3 s; 10 falhas seguidas na consulta encerram o cliente
 let ESPERA_REMOTA_MS = 3000;
 const FALHAS_REMOTAS_MAX = 10;
+// Sem nenhum andamento (versão, empresa ou resposta diferente da API do cliente) por este tempo, a atualização conta
+// como travada: iniciar() pode encerrá-la e a API do cliente parada assim deixa de ser acompanhada
+let TRAVADA_MS = 30 * 60 * 1000;
 
 let tarefa = null;
 
 const esperar = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const agora = () => new Date().toISOString();
+/** Anota que a atualização andou (para saber quando ela está travada). */
+const andou = (t) => { t.andamento = Date.now(); };
+const travada = (t) => !!t && t.situacao === 'executando' && Date.now() - (t.andamento || 0) > TRAVADA_MS;
 
 class ErroAtualizacao extends Error {
 	constructor(mensagem, status) {
@@ -186,7 +194,8 @@ function titulo(comando) {
 /* ---------- um banco ---------- */
 
 /**
- * Aplica no banco (servidor + prefixo) as versões que faltam. `aoAvancar(versao, i, total)` avisa a tela.
+ * Aplica no banco (servidor + prefixo) as versões que faltam. `aoAvancar(versao, i, total)` avisa a tela; se devolver
+ * false (parada forçada), para antes da versão, sem executá-la.
  * Devolve { situacao: 'atualizado' | 'ja_atualizado' | 'sem_historico' | 'erro', versoes: [...], falhas_ignoradas, erro }.
  */
 async function atualizarBanco(servidor, prefixo, scripts, aoAvancar = () => {}) {
@@ -215,7 +224,9 @@ async function atualizarBanco(servidor, prefixo, scripts, aoAvancar = () => {}) 
 
 		for (let i = 0; i < pendentes.length; i += 1) {
 			const s = pendentes[i];
-			aoAvancar(s.versao, i + 1, pendentes.length);
+			if (aoAvancar(s.versao, i + 1, pendentes.length) === false) {
+				return { situacao: 'erro', versoes: aplicadas, falhas_ignoradas: falhas, erro: `Parada forçada antes da versão ${s.versao}.` };
+			}
 			// Outra estação (desktop) pode ter aplicado a versão enquanto esta rodava: confere de novo, como o desktop
 			const [ja] = await conexao.query('SELECT id FROM versao_script_sax WHERE versao = ? LIMIT 1', [s.versao]);
 			if (ja.length) continue;
@@ -391,9 +402,25 @@ async function atualizarPelaApi(t, api, grupo, { email, senha }) {
 		const { chave } = s;
 		let pediuParar = false;
 		let falhas = 0;
+		let assinatura = '';
+		let mudou = Date.now();
 		while (s.situacao === 'executando') {
+			if (t.abandonada) {
+				// Parada forçada aqui: força lá também e deixa de acompanhar
+				await chamarApiCliente(api, '/parar', { corpo: { forcar: true }, chave }).catch(() => {});
+				break;
+			}
 			copiarRemotas(grupo, s.empresas);
 			if (s.atual) t.atual = { cnpj: s.atual.cnpj, nome: s.atual.nome, etapa: `${s.atual.etapa} — pela API do cliente` };
+			const agoraAssinatura = JSON.stringify([s.atual, (s.empresas || []).map((e) => [e.cnpj, e.situacao, e.versao_atual])]);
+			if (agoraAssinatura !== assinatura) {
+				assinatura = agoraAssinatura;
+				mudou = Date.now();
+				andou(t);
+			} else if (s.travada || Date.now() - mudou > TRAVADA_MS) {
+				await chamarApiCliente(api, '/parar', { corpo: { forcar: true }, chave }).catch(() => {});
+				throw new ErroAtualizacao(`A API do cliente (${api}) está sem andamento há mais de ${Math.round(TRAVADA_MS / 60000)} minutos: a atualização lá foi parada.`, 504);
+			}
 			if (t.parar && !pediuParar) {
 				pediuParar = true;
 				await chamarApiCliente(api, '/parar', { corpo: {}, chave }).catch(() => {});
@@ -503,9 +530,10 @@ async function executar(t, scripts, credenciais = {}) {
 	try {
 		for (const e of t.empresas) {
 			if (t.parar) {
-				e.situacao = 'parado';
+				if (emAberto(e)) e.situacao = 'parado';
 				continue;
 			}
+			andou(t);
 			t.atual = { cnpj: e.cnpj, nome: e.nome, etapa: 'Consultando o banco na MaestriaTech' };
 			let servidor;
 			try {
@@ -537,10 +565,14 @@ async function executar(t, scripts, credenciais = {}) {
 			t.atual.etapa = `Atualizando ${e.prefixo} (${servidor.host})`;
 			e.inicio = agora();
 			const r = await atualizarBanco(servidor, e.prefixo, scripts, (versao, i, total) => {
+				if (t.abandonada) return false;
+				andou(t);
 				t.atual.etapa = `Atualizando ${e.prefixo} (${servidor.host}): versão ${versao} (${i} de ${total})`;
 				e.versao_atual = versao;
 			});
 			Object.assign(e, r, { fim: agora(), versao_atual: null });
+			// Parada forçada no meio deste banco: a empresa fica como parada (o que já foi aplicado continua anotado)
+			if (t.abandonada && r.situacao === 'erro') e.situacao = 'parado';
 			e.versoes_aplicadas = r.versoes.length;
 			delete e.versoes;
 			e.ultima_aplicada = r.versoes.length ? r.versoes[r.versoes.length - 1] : null;
@@ -552,21 +584,26 @@ async function executar(t, scripts, credenciais = {}) {
 		}
 		for (const [api, grupo] of remotas) {
 			if (t.parar) {
-				grupo.forEach((e) => { e.situacao = 'parado'; });
+				grupo.forEach((e) => { if (emAberto(e)) e.situacao = 'parado'; });
 				continue;
 			}
 			await atualizarPelaApi(t, api, grupo, credenciais);
 		}
-		t.situacao = t.parar ? 'parado' : 'concluido';
+		// Parada forçada: a situação já foi encerrada por encerrarForcado()
+		if (!t.abandonada) t.situacao = t.parar ? 'parado' : 'concluido';
 	} catch (erro) {
 		console.error('[Atualizar banco] Erro inesperado:', erro);
-		t.situacao = 'erro';
-		t.erro = erro.message || String(erro);
+		if (!t.abandonada) {
+			t.situacao = 'erro';
+			t.erro = erro.message || String(erro);
+		}
 	} finally {
-		t.atual = null;
-		t.fim = agora();
-		const c = contadores(t);
-		console.log(`[Atualizar banco] ${t.situacao}: ${c.atualizados} atualizado(s), ${c.ja_atualizados} já em dia, ${c.erros} com erro, ${c.mesmo_banco} no mesmo banco de outra empresa`);
+		if (!t.abandonada) {
+			t.atual = null;
+			t.fim = agora();
+			const c = contadores(t);
+			console.log(`[Atualizar banco] ${t.situacao}: ${c.atualizados} atualizado(s), ${c.ja_atualizados} já em dia, ${c.erros} com erro, ${c.mesmo_banco} no mesmo banco de outra empresa`);
+		}
 	}
 }
 
@@ -607,6 +644,7 @@ function situacao() {
 		id: tarefa.id, situacao: tarefa.situacao, usuario: tarefa.usuario, inicio: tarefa.inicio, fim: tarefa.fim || null,
 		ultima_versao: tarefa.ultimaVersao, total_versoes: tarefa.totalVersoes, parar: tarefa.parar, erro: tarefa.erro || null,
 		atual: tarefa.atual, contadores: contadores(tarefa), empresas: tarefa.empresas, verificacao: resumoVerificacao(),
+		travada: travada(tarefa), ultimo_andamento: tarefa.andamento ? new Date(tarefa.andamento).toISOString() : null,
 	};
 }
 
@@ -617,7 +655,7 @@ function situacao() {
  * `cnpjs` (opcional) limita às empresas escolhidas; `remoto`: chamada da API central nesta API do cliente.
  */
 async function verificar({ email, senha, usuario, cnpjs = null, remoto = false }) {
-	if (tarefa && tarefa.situacao === 'executando') throw new ErroAtualizacao('Há uma atualização em andamento: a verificação fica para depois dela.', 409);
+	if (tarefa && tarefa.situacao === 'executando' && !travada(tarefa)) throw new ErroAtualizacao('Há uma atualização em andamento: a verificação fica para depois dela.', 409);
 	const lista = escolher(await acessoRestrito.listarEmpresas(email, senha), cnpjs);
 	if (verificacao && verificacao.situacao === 'executando') return situacao();
 	const scripts = await scriptsCentrais();
@@ -646,27 +684,45 @@ function escolher(lista, cnpjs) {
  * ficam só na memória da rotina, para a chamada à API do cliente (servidor próprio); não vão para a situação.
  */
 async function iniciar({ email, senha, usuario, cnpjs = null, remoto = false }) {
-	if (tarefa && tarefa.situacao === 'executando') {
-		throw new ErroAtualizacao(`Já existe uma atualização em andamento, iniciada por ${tarefa.usuario} às ${tarefa.inicio}.`, 409);
+	if (tarefa && tarefa.situacao === 'executando' && !travada(tarefa)) {
+		throw new ErroAtualizacao(`Já existe uma atualização em andamento, iniciada por ${tarefa.usuario} às ${tarefa.inicio}. Se ela não avança, use "Forçar parada" e inicie de novo.`, 409);
 	}
 	const lista = escolher(await acessoRestrito.listarEmpresas(email, senha), cnpjs);
 	const scripts = await scriptsCentrais();
 	if (!scripts.length) throw new ErroAtualizacao('Nenhum script encontrado no cadastro central.', 422);
+	// Atualização travada (sem andamento por TRAVADA_MS): encerrada aqui para a nova começar
+	if (travada(tarefa)) encerrarForcado(tarefa, `Encerrada sem andamento há mais de ${Math.round(TRAVADA_MS / 60000)} minutos, ao iniciar outra atualização.`);
 	// A verificação em andamento para (a atualização confere cada banco de novo)
 	if (verificacao && verificacao.situacao === 'executando') verificacao.parar = true;
 	tarefa = {
 		id: crypto.randomUUID(), situacao: 'executando', usuario: usuario || email, inicio: agora(), parar: false,
-		ultimaVersao: scripts[scripts.length - 1].versao, totalVersoes: scripts.length, atual: null,
+		ultimaVersao: scripts[scripts.length - 1].versao, totalVersoes: scripts.length, atual: null, andamento: Date.now(),
 		empresas: lista.map((e) => ({ cnpj: e.cnpj, nome: e.nome, externo: !!e.servidor_proprio, situacao: 'aguardando' })),
 	};
 	executar(tarefa, scripts, { email, senha, remoto });
 	return situacao();
 }
 
-/** Pede para parar depois do banco atual. */
-function parar() {
+/**
+ * Encerra na hora a atualização (parada forçada): as empresas que não terminaram ficam como paradas e a rotina em
+ * segundo plano, se ainda estiver presa num comando ou numa chamada, deixa de mexer nela e não segue para outro banco.
+ */
+function encerrarForcado(t, motivo) {
+	Object.assign(t, { parar: true, abandonada: true, situacao: 'parado', erro: motivo, atual: null, fim: agora() });
+	for (const e of t.empresas) {
+		if (emAberto(e)) Object.assign(e, { situacao: 'parado', erro: motivo, versao_atual: null, fim: e.inicio ? agora() : e.fim });
+	}
+	console.log(`[Atualizar banco] ${motivo}`);
+}
+
+/**
+ * Pede para parar depois do banco atual. `forcar`: encerra na hora (atualização travada), liberando iniciar outra; o
+ * comando que estiver rodando no banco não é desfeito (a versão dele não é anotada e entra na próxima atualização).
+ */
+function parar({ forcar = false, usuario = null } = {}) {
 	if (!tarefa || tarefa.situacao !== 'executando') throw new ErroAtualizacao('Não há atualização em andamento.', 409);
 	tarefa.parar = true;
+	if (forcar) encerrarForcado(tarefa, `Parada forçada${usuario ? ` por ${usuario}` : ''}.`);
 	return situacao();
 }
 
@@ -677,7 +733,7 @@ module.exports = {
 	_teste: {
 		renomearBancos, comandos, ignoraFalha, titulo, executar, servidorDe, blocoSemMarcador,
 		limpar: () => { tarefa = null; verificacao = null; resultados.clear(); },
-		esperas: (consulta, limite, remota = 0) => { ESPACO_CONSULTA_MS = consulta; ESPERA_LIMITE_MS = limite; ESPERA_REMOTA_MS = remota; },
+		esperas: (consulta, limite, remota = 0, travadaMs = 30 * 60 * 1000) => { ESPACO_CONSULTA_MS = consulta; ESPERA_LIMITE_MS = limite; ESPERA_REMOTA_MS = remota; TRAVADA_MS = travadaMs; },
 		tarefa: () => tarefa,
 	},
 };

@@ -12,7 +12,8 @@ const acessoRestrito = require('../../services/geral/acesso_restrito');
  *   POST /atualizar_banco/verificar  { email, senha }: confere em segundo plano quantas versões faltam em cada banco
  *                                    (a tela não deixa marcar os em dia); devolve a situação e a `chave`
  *   GET  /atualizar_banco            situação, empresa a empresa, e a verificação (header x-chave-atualizacao)
- *   POST /atualizar_banco/parar      para depois do banco atual (header x-chave-atualizacao)
+ *   POST /atualizar_banco/parar      para depois do banco atual; { forcar: true } encerra na hora a atualização travada
+ *                                    (libera iniciar outra) (header x-chave-atualizacao)
  *
  * A chave é um código assinado (12 horas) de quem iniciou: acompanhar e parar não pedem a senha de novo (a tela
  * consulta a cada 2 segundos, e a conferência da Xkey tem limite de tentativas). Cada início fica no log da API.
@@ -100,8 +101,9 @@ module.exports.verificar = async function (req, res) {
 module.exports.parar = async function (req, res) {
 	if (semChave(req, res)) return;
 	try {
-		const r = atualizacao.parar();
-		console.log(`[Atualizar banco] Parada pedida por ${lerChave(req)}`);
+		const forcar = !!(req.body && (req.body.forcar === true || req.body.forcar === 'S'));
+		const r = atualizacao.parar({ forcar, usuario: lerChave(req) });
+		console.log(`[Atualizar banco] Parada${forcar ? ' forçada' : ''} pedida por ${lerChave(req)}`);
 		res.json(r);
 	} catch (e) {
 		erro(res, e, 'Parar');
