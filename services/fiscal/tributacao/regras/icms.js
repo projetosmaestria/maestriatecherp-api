@@ -195,7 +195,9 @@ function montarEntrada(ctx, item, { devolucao = false } = {}) {
 		subgrupo: Number(p.subgrupo) || 0,
 		marca: Number(p.marca) || 0,
 		classFiscal: Number(p.classFiscal) || 0,
-		tipoProduto: Math.min(Math.max(Number(p.tipo) || 0, 0), 9),
+		// Tipo do produto 0 a 11 (cad_prod.TIPO); TIPO_PROD da regra tem 10 posições: tipo 10/11 não casa a regra condicional,
+		// como o desktop (SubStr(TIPO_PROD, Tipo + 1, 1) vazio). Antes era limitado a 9 e caía na posição de "locação".
+		tipoProduto: Math.max(Number(p.tipo) || 0, 0),
 		origem: texto(p.origem).charAt(0),
 		cest: cest ? Number(cest) : null,
 		ppb: texto(p.ppb),

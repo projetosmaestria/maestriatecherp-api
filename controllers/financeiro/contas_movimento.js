@@ -1,4 +1,5 @@
 const Op = require("sequelize").Op;
+const { limpar: limparDocumento } = require('../../utils/documentos'); // CPF/CNPJ com letras (CNPJ alfanumérico)
 const contasMovimento = require("../../models/financeiro/contas_movimento");
 const mvConta = require("../../models/financeiro/mv_conta");
 const helper = require("../../utils/helper.util");
@@ -988,7 +989,7 @@ module.exports.openFinance = async function (req, res) {
         }
 
         // Tratamento dos dados para envio ao Open Finance
-        const cnpjLimpo = String(empresa.cnpj || '').replace(/\D/g, '');
+        const cnpjLimpo = limparDocumento(empresa.cnpj);
         const cepLimpo = String(empresa.cep || '').replace(/\D/g, '');
 
         let headers;
@@ -1219,7 +1220,7 @@ module.exports.confirmarOpenFinance = async function (req, res) {
         }
 
         const empresa = await Filial.findOne({ where: { codigo: conta.filial } });
-        const cnpjLimpo = empresa ? String(empresa.cnpj || '').replace(/\D/g, '') : '';
+        const cnpjLimpo = empresa ? limparDocumento(empresa.cnpj) : '';
 
         // Se ainda não temos o openfinanceId recebido via payload/evento, consulta a TecnoSpeed via GET /account/:accountHash
         if (!openfinanceIdFinal && accountHashFinal) {

@@ -1,4 +1,5 @@
 const { QueryTypes } = require('sequelize');
+const { limpar: limparDocumento } = require('../../../utils/documentos'); // CPF/CNPJ com letras (CNPJ alfanumérico)
 const db_principal = require('../../../databases/sq_principal');
 const bancoEmpresa = require('../../../utils/banco_empresa');
 const filiais = require('../../../utils/filiais_usuario');
@@ -170,8 +171,8 @@ async function filialParaPrevia(req) {
 		.catch(() => consultar(sqlBase('1 = 1'), repl).catch(() => []));
 	if (!lista.length) return 0;
 	let cnpjLogin = '';
-	try { cnpjLogin = String(bancoEmpresa.atual().cnpj || '').replace(/\D/g, ''); } catch (e) { cnpjLogin = ''; }
-	const doLogin = cnpjLogin && lista.find((e) => String(e.cnpj || '').replace(/\D/g, '') === cnpjLogin);
+	try { cnpjLogin = limparDocumento(bancoEmpresa.atual().cnpj); } catch (e) { cnpjLogin = ''; }
+	const doLogin = cnpjLogin && lista.find((e) => limparDocumento(e.cnpj) === cnpjLogin);
 	if (doLogin && Number(doLogin.tem_logo)) return n(doLogin.filial);
 	const comLogo = lista.find((e) => Number(e.tem_logo));
 	return n((comLogo || doLogin || lista[0]).filial);

@@ -37,10 +37,12 @@ const dataIso = (v) => {
  * DEFINICAO_KILO_GRAMA e INSERIR_COD_BARRAS_XML (catálogo em utils/parametros_catalogo.js, assunto Produtos).
  */
 async function regras(transaction) {
-	const [s, e, niveis] = await Promise.all([
+	const [s, e, niveis, nucleo] = await Promise.all([
 		parametros.sistema(),
 		parametros.empresaDoLogin(),
 		consultar("SELECT TRIM(SIGLA) sigla, TRIM(COALESCE(DESCRICAO, '')) descricao, COALESCE(ATIVO, 'S') ativo FROM niveis WHERE TRIM(COALESCE(SIGLA, '')) <> '' ORDER BY SIGLA", {}, transaction).catch(() => []),
+		// Campos do núcleo que dependem de script de banco (utils/extensoes_produto.js NUCLEO)
+		require('../../utils/extensoes_produto').nucleoAtivo().catch(() => []),
 	]);
 	const sim = (v) => String(v || '').trim().toUpperCase() === 'S';
 	const casas = (v, padrao) => {
@@ -64,6 +66,8 @@ async function regras(transaction) {
 		rotulo_identificacao_2: texto(s.DESCRICAO_IDENTIFICACAO_2) || 'Outro código',
 		peso_unidade: { 1: 'kg', 2: 'g' }[Number(s.DEFINICAO_KILO_GRAMA)] || '',
 		validar_gtin: e ? sim(e.INSERIR_COD_BARRAS_XML) : false,
+		// Reforma tributária: a marcação aparece só com a coluna na base
+		tem_uso_consumo_pessoal: nucleo.includes('uso_consumo_pessoal'),
 	};
 }
 

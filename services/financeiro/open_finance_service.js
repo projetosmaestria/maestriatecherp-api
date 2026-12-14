@@ -1,4 +1,5 @@
 const fs = require('fs');
+const { limpar: limparDocumento } = require('../../utils/documentos'); // CPF/CNPJ com letras (CNPJ alfanumérico)
 const path = require('path');
 const b = require('./baixa/banco');
 const bancoEmpresa = require('../../utils/banco_empresa');
@@ -64,7 +65,7 @@ const USER_AGENT = 'SaxWeb/1.0';
 function cabecalhos(cnpjPagador) {
 	const c = configuracao();
 	if (!c.configurado || c.simulado) throw new ErroOpenFinance(503, 'O Open Finance não está configurado nesta instalação (OPEN_FINANCE_URL, OPEN_FINANCE_CNPJSH e OPEN_FINANCE_TOKENSH no .env da API). Fale com o suporte da Xkey.');
-	return { cnpjsh: c.cnpjsh, tokensh: c.tokensh, ...(cnpjPagador ? { payercpfcnpj: String(cnpjPagador).replace(/\D/g, '') } : {}), Accept: 'application/json', 'Content-Type': 'application/json', 'User-Agent': USER_AGENT };
+	return { cnpjsh: c.cnpjsh, tokensh: c.tokensh, ...(cnpjPagador ? { payercpfcnpj: limparDocumento(cnpjPagador) } : {}), Accept: 'application/json', 'Content-Type': 'application/json', 'User-Agent': USER_AGENT };
 }
 
 const urlBase = () => configuracao().url;
@@ -469,7 +470,7 @@ async function transacoesPorProtocolo(uniqueId, cnpj) {
 	for (let pagina = 1; pagina <= MAX_PAGINAS; pagina += 1) {
 		let json;
 		try {
-			await limites.aguardarVez(`${String(cnpj || '').replace(/\D/g, '')}|paginated`);
+			await limites.aguardarVez(`${limparDocumento(cnpj)}|paginated`);
 			json = await chamar('GET', `/statement/openfinance/${encodeURIComponent(uniqueId)}/paginated?pageLimit=${PAGINA}&page=${pagina}`, cnpj);
 		} catch (erro) {
 			if (erro.semTransacoes) break;

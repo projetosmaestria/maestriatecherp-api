@@ -164,7 +164,7 @@ function aguardarEnderecoOculto(conf, pedido, agora = Date.now()) {
 /** Dados do cliente (billing). */
 function dadosCliente(conf, pedido) {
     const b = pedido.billing || {};
-    const doc = String(b.documentId || '').replace(/\D/g, '');
+    const doc = documentos.limpar(b.documentId);
     const end = enderecoDoPedido(conf, pedido);
     const fone = telefone(b.phone);
     const pj = doc.length === 14;

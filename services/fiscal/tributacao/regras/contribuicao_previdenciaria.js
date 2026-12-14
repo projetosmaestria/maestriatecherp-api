@@ -96,7 +96,9 @@ function entrada(ctx, item, servico, opts = {}) {
 		subgrupo: Number(produto.subgrupo) || 0,
 		marca: Number(produto.marca) || 0,
 		classFiscal: Number(produto.classFiscal) || 0,
-		tipoProduto: Math.min(Math.max(Number(produto.tipo) || 0, 0), 9),
+		// Tipo do produto 0 a 11 (cad_prod.TIPO); TIPO_PROD da regra tem 10 posições: tipo 10/11 não casa a regra condicional,
+		// como o desktop (SubStr(TIPO_PROD, Tipo + 1, 1) vazio). Antes era limitado a 9 e caía na posição de "locação".
+		tipoProduto: Math.max(Number(produto.tipo) || 0, 0),
 		servico: servico ? servico.codigo : 0,
 		grupoServico: servico ? servico.grupo : 0,
 		cnae: Number(item.cnae !== undefined ? item.cnae : opts.cnae) || 0,

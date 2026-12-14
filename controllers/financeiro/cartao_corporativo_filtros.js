@@ -115,7 +115,7 @@ function camposCompras() {
 		portador_nome: { rotulo: 'Nome do portador', grupo: 'Portador', tipo: 'texto', sql: PORTADOR_NOME },
 		loja: { rotulo: 'Loja (fornecedor)', grupo: 'Loja', tipo: 'lista', sql: 'x.FORNECEDOR_ID', busca: { endpoint: '/fornecedor/', titulo: 'Selecionar loja' } },
 		loja_nome: { rotulo: 'Nome da loja', grupo: 'Loja', tipo: 'texto', sql: NOME_FORN('lo') },
-		loja_documento: { rotulo: 'CNPJ/CPF da loja', grupo: 'Loja', tipo: 'texto', normalizar: 'digitos', sql: 'lo.CNPJ' },
+		loja_documento: { rotulo: 'CNPJ/CPF da loja', grupo: 'Loja', tipo: 'texto', normalizar: 'documento', sql: 'lo.CNPJ' },
 		plano: { rotulo: 'Plano financeiro', grupo: 'Classificação', tipo: 'lista', sql: 'x.PLANO_ID' },
 		centro: { rotulo: 'Centro de custo', grupo: 'Classificação', tipo: 'lista', sql: 'x.CENTRO_CUSTO_ID' },
 		projeto: { rotulo: 'Projeto', grupo: 'Classificação', tipo: 'numero', sql: 'x.PROJETO_ID' },

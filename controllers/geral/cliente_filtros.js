@@ -65,7 +65,7 @@ function campos(ctx = CTX_PADRAO) {
 		nome: { rotulo: 'Razão social / nome', grupo: 'Identificação', tipo: 'texto', sql: 'cad_clie.NOME' },
 		apelido: { rotulo: 'Nome fantasia / apelido', grupo: 'Identificação', tipo: 'texto', sql: 'cad_clie.APELIDO' },
 		tipo: { rotulo: 'Pessoa', grupo: 'Identificação', tipo: 'lista', valorTexto: true, sql: 'cad_clie.FIS_JUR' },
-		doc: { rotulo: 'CPF/CNPJ', grupo: 'Identificação', tipo: 'texto', normalizar: 'digitos', sql: "REPLACE(REPLACE(REPLACE(cad_clie.CPF, '.', ''), '/', ''), '-', '')" },
+		doc: { rotulo: 'CPF/CNPJ', grupo: 'Identificação', tipo: 'texto', normalizar: 'documento', sql: "REPLACE(REPLACE(REPLACE(cad_clie.CPF, '.', ''), '/', ''), '-', '')" },
 		rg: { rotulo: 'IE / RG', grupo: 'Identificação', tipo: 'texto', sql: 'cad_clie.RG' },
 		ativ_empr: { rotulo: 'Atividade', grupo: 'Identificação', tipo: 'lista', valorTexto: true, sql: 'cad_clie.ATIV_EMPR' },
 		ativo: { rotulo: 'Ativo', grupo: 'Identificação', tipo: 'sn', sql: 'cad_clie.ATIVO' },

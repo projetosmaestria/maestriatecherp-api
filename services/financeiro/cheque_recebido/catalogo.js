@@ -64,7 +64,7 @@ function campos() {
 
 		cliente: { rotulo: 'Cliente', grupo: 'Cliente', tipo: 'lista', sql: 'ch.CLIENTE', busca: { endpoint: '/cliente/', titulo: 'Selecionar cliente' } },
 		cliente_nome: { rotulo: 'Nome do cliente', grupo: 'Cliente', tipo: 'texto', sql: 'cl.NOME' },
-		cliente_documento: { rotulo: 'CNPJ/CPF do cliente', grupo: 'Cliente', tipo: 'texto', normalizar: 'digitos', sql: 'cl.CPF' },
+		cliente_documento: { rotulo: 'CNPJ/CPF do cliente', grupo: 'Cliente', tipo: 'texto', normalizar: 'documento', sql: 'cl.CPF' },
 
 		alinea: { rotulo: 'Última alínea de devolução', grupo: 'Devolução', tipo: 'lista', valorTexto: true, sql: 'CAST(ch.ALINEA AS CHAR)' },
 		devolucao: { rotulo: 'Última devolução', grupo: 'Devolução', tipo: 'data', sql: data('ch.DATA_ULT_DEVOL') },

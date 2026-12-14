@@ -79,6 +79,10 @@ describe('PIS/COFINS: escolha da regra', () => {
 });
 
 describe('PIS/COFINS: entrada e consulta', () => {
+	test('tipo 10 e 11 do produto vão para a posição 11/12 do TIPO_PROD (vazia: a regra condicional não casa)', () => {
+		const { replacements } = cofins.montarConsulta(cofins.entrada(CTX, { produto: { ...PRODUTO, tipo: 11 } }));
+		expect(replacements.posicaoTipo).toBe(12);
+	});
 	test('origem/destino BR × EX, SUFRAMA, CFOP e transação reais', () => {
 		const e = cofins.entrada({ ...CTX, destino: { ...CTX.destino, uf: 'EX', suframa: '123' } }, { produto: PRODUTO, cfopId: 384 });
 		expect(e).toMatchObject({ familia: 'P', origem: 'BR', destino: 'EX', suframaDest: 'S', cfopId: 384, transacaoCodigo: 12, filial: 1, regimeDest: 'S' });

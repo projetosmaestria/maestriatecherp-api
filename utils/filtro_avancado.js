@@ -13,7 +13,8 @@
  *   sql: expressão SQL do campo (ou função (parametro) => expressão, quando o campo tem parâmetro)
  *   semValor: SQL do "sem valor" para listas e textos com regra própria (ex.: "p.MARCA = 0")
  *   especiais: operadores próprios do campo, sem valor: { chave: { rotulo, sql } }
- *   normalizar: 'digitos' compara só os dígitos (ex.: NCM com ou sem pontos)
+ *   normalizar: 'digitos' compara só os dígitos (ex.: NCM com ou sem pontos);
+ *               'documento' compara letras e dígitos sem a pontuação (CPF/CNPJ, também o CNPJ alfanumérico)
  */
 
 const MAX_CONDICOES = 30;
@@ -130,6 +131,7 @@ function compilar(definicao, catalogo, { permitido = () => true, aceitarPergunta
 			let t = String(Array.isArray(v) ? v[0] : v).trim().slice(0, 100);
 			let e = expr;
 			if (campo.normalizar === 'digitos') { t = t.replace(/\D/g, ''); e = `REPLACE(REPLACE(${expr}, '.', ''), '-', '')`; }
+			if (campo.normalizar === 'documento') { t = t.toUpperCase().replace(/[^0-9A-Z]/g, ''); e = `UPPER(REPLACE(REPLACE(REPLACE(${expr}, '.', ''), '-', ''), '/', ''))`; }
 			if (!t) throw new ErroFiltro(`Informe o valor de "${campo.rotulo}".`);
 			const like = { contem: `%${escaparLike(t)}%`, nao_contem: `%${escaparLike(t)}%`, comeca: `${escaparLike(t)}%`, termina: `%${escaparLike(t)}` }[operador];
 			if (operador === 'igual') return `(TRIM(${e}) = ${param(t)})`;
