@@ -55,9 +55,11 @@ async function consulta(sql, { replacements: r = {} } = {}) {
 	if (/UPDATE .*SET SITUACAO = 'T'/.test(sql)) { const l = tabela.find((x) => x.ID === r.id && x.SITUACAO === 'C'); if (l) Object.assign(l, { SITUACAO: 'T', DATA_TRANSMISSAO: r.data, RECIBO: r.recibo }); return [0, l ? 1 : 0]; }
 	if (/SELECT \* FROM .*sped_geracao WHERE ID = :id/.test(sql)) return tabela.filter((l) => l.ID === r.id).map((l) => ({ ...l }));
 	if (/SELECT ID, TOTAIS FROM/.test(sql)) return tabela.filter((l) => l.FILIAL === r.filial && l.ANO === r.a && l.MES === r.m && ['C', 'T'].includes(l.SITUACAO)).sort((a, b) => b.ID - a.ID);
-	const filtrar = () => tabela.filter((l) => r.lista.includes(l.FILIAL) && (!r.ano || l.ANO === r.ano) && (!r.mes || l.MES === r.mes) && (!r.situacao || l.SITUACAO === r.situacao));
+	const liberadas = (/G\.FILIAL IN \(([\d, ]+)\)/.exec(sql) || [])[1];
+	const filtrar = () => tabela.filter((l) => (!liberadas || liberadas.split(',').map(Number).includes(l.FILIAL)) && (!r.filial || l.FILIAL === r.filial)
+		&& (!r.ano || l.ANO === r.ano) && (!r.mes || l.MES === r.mes) && (!r.situacoes || r.situacoes.includes(l.SITUACAO)));
 	if (/SELECT COUNT\(\*\) n FROM .*sped_geracao/.test(sql)) return [{ n: filtrar().length }];
-	if (/FROM .*sped_geracao G WHERE/.test(sql)) return filtrar().sort((a, b) => b.ID - a.ID).map((l) => ({ ...l }));
+	if (/FROM .*sped_geracao G (WHERE|LEFT JOIN)/.test(sql)) return filtrar().sort((a, b) => b.ID - a.ID).map((l) => ({ ...l }));
 	if (/SELECT FILIAL FROM .*empresas WHERE FILIAL = :filial/.test(sql)) return [1, 2].includes(r.filial) ? [{ FILIAL: r.filial }] : [];
 	if (/SELECT FILIAL FROM .*empresas WHERE FILIAL > 0/.test(sql)) return [{ FILIAL: 1 }, { FILIAL: 2 }];
 	return [];
@@ -96,6 +98,8 @@ beforeEach(() => {
 	filiais.permitidas.mockResolvedValue(null);
 	filiais.liberada.mockReset();
 	filiais.liberada.mockResolvedValue(true);
+	filiais.condicao.mockReset();
+	filiais.condicao.mockResolvedValue('');
 	auditoria.registrar.mockClear();
 	notificacao.criar.mockClear();
 	jest.restoreAllMocks();
@@ -221,6 +225,7 @@ describe('permissão e empresas liberadas', () => {
 		proximo = 3;
 		filiais.permitidas.mockResolvedValue([1]);
 		filiais.liberada.mockImplementation(async (r, f) => Number(f) === 1);
+		filiais.condicao.mockResolvedValue(' AND G.FILIAL IN (1)');
 		const g = resposta();
 		await sped.gerar(req({ body: { filial: 2, ano: 2026, mes: 9 } }), g);
 		expect(g.statusCode).toBe(404);
@@ -229,10 +234,36 @@ describe('permissão e empresas liberadas', () => {
 		expect(s.statusCode).toBe(404);
 		const l = resposta();
 		await sped.index(req({ query: {} }), l);
-		expect(l.body.dados.map((x) => x.id)).toEqual([1]);
+		expect(l.body.data.map((x) => x.id)).toEqual([1]);
+		expect(l.body.total).toBe(1);
 		const l2 = resposta();
 		await sped.index(req({ query: { filial: '2' } }), l2);
-		expect(l2.body).toEqual({ total: 0, dados: [] });
+		expect(l2.body).toEqual({ total: 0, data: [] });
+	});
+
+	test('marcar como transmitida exige a 383.03 (além da 383.01)', async () => {
+		tabela.push({ ID: 1, FILIAL: 1, ANO: 2026, MES: 9, FINALIDADE: '0', SITUACAO: 'C' });
+		helper.verificarPermissao.mockImplementation(async (codigo) => codigo !== '383.03');
+		const r = resposta();
+		await sped.transmitida(req({ params: { id: '1' }, body: { data: '2026-10-20' } }), r);
+		expect(r.statusCode).toBe(403);
+		expect(r.body.permissao).toBe('383.03');
+		expect(r.body.message).toMatch(/Marcar "Marcar como transmitida" \(383\.03\)/);
+		expect(tabela[0].SITUACAO).toBe('C');
+		expect(auditoria.registrar).not.toHaveBeenCalled();
+	});
+
+	test('listagem: somente_total, filtro avançado inválido 422 e filtros catalogados', async () => {
+		tabela.push({ ID: 1, FILIAL: 1, ANO: 2026, MES: 9, FINALIDADE: '0', SITUACAO: 'C' }, { ID: 2, FILIAL: 1, ANO: 2026, MES: 10, FINALIDADE: '0', SITUACAO: 'T' });
+		const t = resposta();
+		await sped.index(req({ query: { somente_total: '1', situacao: 'T' } }), t);
+		expect(t.body).toEqual({ total: 1 });
+		const a = resposta();
+		await sped.index(req({ query: { avancado: JSON.stringify({ op: 'E', itens: [{ campo: 'nao_existe', operador: 'igual', valor: 'x' }] }) } }), a);
+		expect(a.statusCode).toBe(422);
+		const f = resposta();
+		await sped.filtros(req(), f);
+		expect(f.body.campos.map((c) => c.campo)).toEqual(expect.arrayContaining(['situacao', 'finalidade', 'ano', 'mes']));
 	});
 
 	test('período inválido responde 422', async () => {

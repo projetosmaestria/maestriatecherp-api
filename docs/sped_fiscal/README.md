@@ -50,8 +50,8 @@ ACBrSpedFiscal) para a API e o SAX Web. Sem chamado: Refatoração (migração).
 | 0 | Desktop para 2027: leiaute 021, CNPJ alfanumérico, IND_BENEFICIO, K010, 1400; script 4.4.0.9 | Ramo `tarefa/sped-fiscal-2027` (newsax e api). **Exige o ACBr atualizado** (SVN trunk2 de 07/12/2026 ou posterior: `vlVersao120`, `TACBrIndBeneficio`) na máquina de compilação |
 | 1 | Espelho no SAX Web (sincronizar, auditar, recalcular, alterar tributos); Livro fiscal com a opção espelho/notas; Apuração do ICMS no espelho | Enviada em 12/12/2026 (ver `espelho_fiscal.md`) |
 | 2 | Motor na API (blocos 0, C, D, E, H, 1, 9), validação prévia, geração em segundo plano com o sino; teste dourado contra o desktop (engepad jul–set/2026) e o PVA | Concluída na API em 12/12/2026 (rotas `/contabil_sped_fiscal`, ver `motor.md`); falta rodar o teste dourado com os TXT reais e validar no PVA |
-| 3 | Tela "Gerar SPED Fiscal" no padrão (arquivos por período, opções, inconsistências, download, histórico) e cadastro do indicador de benefício | Pendente |
-| 4 | Blocos G (CIAP) e K, créditos de ICMS (692), 1400, 1601 e regras de PR, SC e RS | Pendente |
+| 3 | Tela "Gerar SPED Fiscal" no padrão (arquivos por período, opções, inconsistências, download, histórico) e cadastro do indicador de benefício | API e desktop em 13/12/2026 (ramo `tarefa/sped-fiscal-tela`: listagem das gerações no padrão, opções da tela, 383.03 Marcar como transmitida, cadastros `/contabil_sped_creditos` e `/contabil_sped_beneficio`, dados do demo; ver `tela.md`); falta o front |
+| 4 | Blocos G (CIAP) e K, C176 calculado na API (consumo próprio do ressarcimento, ver `tela.md`), 1400, 1601 e regras de PR, SC e RS | Pendente |
 | 5 | SPED PIS/COFINS (`SpedPisCofins.pas`), levantamento próprio | Pendente |
 
 ## Referências

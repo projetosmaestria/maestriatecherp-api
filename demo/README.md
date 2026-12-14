@@ -215,6 +215,16 @@ apontada (2h30) e com o material usado (custos completos; excluir o retrabalho �
 excluído); duas linhas da planilha antiga importadas (`PLAN-0001` e `PLAN-0002`). Rodar depois de `previsao_carregamento.js` e
 `ppcp_ordem_producao.js`. Sozinho: `node demo/dados/retrabalhos.js` (refaz só o que ele criou).
 
+**SPED Fiscal** (`demo/dados/sped_fiscal.js`, depois do espelho fiscal; `docs/sped_fiscal/tela.md`): o mês passado da empresa 1
+pronto para gerar, tudo fictício — IBGE das empresas 1 e 2, contador da empresa 1 com CPF gerado, endereço e município,
+séries 55/65 com o modelo fiscal (`MOD_SINTEGRA`) igual ao modelo, notas do mês com chave marcadas como autorizadas
+(canceladas como canceladas) e o CFOP do cabeçalho pelo primeiro item, no faturamento e no espelho (sem criar diferença),
+códigos de receita fictícios das obrigações (E116 1015, E250 1023, E316 DIFAL 1031 e FCP 1040) e dias de vencimento (12, 9 e
+15); cinco regras de crédito pela API (compra para revenda credita só o ICMS, devolução alterada para creditar ICMS e IPI,
+uso e consumo sem crédito e com o CFOP fora da transação, com aviso) e quatro indicadores de benefício (um alterado); a
+original do mês gerada pela API e marcada como transmitida (recibo fictício) e um substituto concluído. Reexecutável (não
+duplica). Sozinho, com a API demo no ar: `node demo/dados/sped_fiscal.js` (`DEMO_API` para outra porta).
+
 ## O que foi copiado de engepad (só catálogos)
 
 `demo/copiar_catalogos.sh` copia apenas tabelas públicas ou técnicas, sem dados de empresa ou pessoa:

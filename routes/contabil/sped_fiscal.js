@@ -6,21 +6,36 @@ var sped = require("../../controllers/contabil/sped_fiscal");
 /* GET histórico das gerações */
 router.get('/', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Contábil'] */
-    /* #swagger.description = `Histórico dos arquivos do SPED Fiscal (EFD ICMS/IPI) gerados pelo SAX Web nas empresas liberadas ao usuário, dos mais novos para os mais antigos: empresa, período, finalidade (0 original, 1 substituto), versão do leiaute, situação (P processando, C concluída, E erro, T transmitida), arquivo (nome, tamanho, SHA-256, linhas), transmissão e recibo. Permissão 383.01.<br><br>
-        <b>Exemplo</b>: <code>GET /contabil_sped_fiscal?filial=1&ano=2026&mes=11</code>` */
+    /* #swagger.description = `Histórico dos arquivos do SPED Fiscal (EFD ICMS/IPI) gerados pelo SAX Web nas empresas liberadas ao usuário, no padrão das listagens (filtros, filtro avançado, colunas escolhidas e exportação): empresa, período, finalidade (0 original, 1 substituto), versão do leiaute, situação (P processando, C concluída, E erro, T transmitida), arquivo (nome, tamanho, SHA-256, linhas), transmissão e recibo. Responde <code>{ total, data }</code> (ou só <code>{ total }</code> com somente_total=1). Permissão 383.01.<br><br>
+        <b>Exemplo</b>: <code>GET /contabil_sped_fiscal?filial=1&periodo_inicio=2026-01&periodo_fim=2026-11&situacao=C,T</code>` */
+    /* #swagger.parameters['texto'] = { in: 'query', type: 'string', description: 'Busca no nome do arquivo, recibo, período (MM/AAAA) e empresa.' } */
     /* #swagger.parameters['filial'] = { in: 'query', type: 'integer', description: 'Empresa (sem ela, todas as liberadas).', example: 1 } */
     /* #swagger.parameters['ano'] = { in: 'query', type: 'integer', example: 2026 } */
     /* #swagger.parameters['mes'] = { in: 'query', type: 'integer', example: 11 } */
-    /* #swagger.parameters['situacao'] = { in: 'query', type: 'string', description: 'P, C, E ou T.' } */
+    /* #swagger.parameters['periodo_inicio'] = { in: 'query', type: 'string', description: 'AAAA-MM.' } */
+    /* #swagger.parameters['periodo_fim'] = { in: 'query', type: 'string', description: 'AAAA-MM.' } */
+    /* #swagger.parameters['situacao'] = { in: 'query', type: 'string', description: 'P, C, E ou T (várias separadas por vírgula).' } */
+    /* #swagger.parameters['finalidade'] = { in: 'query', type: 'string', description: '0 original, 1 substituto.' } */
+    /* #swagger.parameters['avancado'] = { in: 'query', type: 'string', description: 'Filtro avançado (JSON) com os campos de /contabil_sped_fiscal/filtros.' } */
+    /* #swagger.parameters['colunas'] = { in: 'query', type: 'string', description: 'Colunas escolhidas (a,b,c), devolvidas como col_<chave>.' } */
+    /* #swagger.parameters['somente_total'] = { in: 'query', type: 'integer', description: '1 = só a contagem.' } */
+    /* #swagger.parameters['ordem'] = { in: 'query', type: 'string', description: 'JSON [{ campo, ordem }].' } */
     /* #swagger.parameters['offset'] = { in: 'query', type: 'integer' } */
-    /* #swagger.parameters['limit'] = { in: 'query', type: 'integer', description: 'Até 500 (padrão 50).' } */
+    /* #swagger.parameters['limit'] = { in: 'query', type: 'integer', description: 'Padrão 50, até 1000; -1 = todas (exportação).' } */
     sped.index(req, res);
+});
+
+/* GET catálogo do filtro avançado */
+router.get('/filtros', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Contábil'] */
+    /* #swagger.description = `Catálogo do filtro avançado e das colunas do histórico das gerações do SPED Fiscal (campos, comparações, opções das listas e filtros prontos). Permissão 383.01.` */
+    sped.filtros(req, res);
 });
 
 /* GET opções da tela */
 router.get('/opcoes', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Contábil'] */
-    /* #swagger.description = `Opções da geração do SPED Fiscal: empresas liberadas, período sugerido (mês anterior), versão do leiaute pela data inicial do período, contador da empresa, parâmetros do SPED da empresa (códigos de receita, dias de vencimento, conta do inventário), inventários encerrados, finalidades possíveis (substituto só com original concluída; original bloqueada depois de transmitida) e as gerações do período. Permissão 383.01.` */
+    /* #swagger.description = `Opções da geração do SPED Fiscal: empresas liberadas, período sugerido (mês anterior), versão do leiaute pela data inicial do período, contador da empresa, parâmetros do SPED da empresa (códigos de receita, dias de vencimento, conta do inventário), inventários encerrados, finalidades possíveis (substituto só com original concluída; original bloqueada depois de transmitida), as gerações do período, o catálogo das opções da geração com os valores padrão (opcoes_geracao, padroes), a sincronização do espelho fiscal no período (espelho), os últimos 24 meses com a situação do arquivo (periodos) e se o usuário pode marcar como transmitida (pode_transmitir, 383.03). Permissão 383.01.` */
     /* #swagger.parameters['filial'] = { in: 'query', type: 'integer', example: 1 } */
     /* #swagger.parameters['ano'] = { in: 'query', type: 'integer', example: 2026 } */
     /* #swagger.parameters['mes'] = { in: 'query', type: 'integer', example: 11 } */
@@ -60,7 +75,7 @@ router.get('/:id/arquivo', verificarjwt, (req, res) => {
 /* PUT transmitida */
 router.put('/:id/transmitida', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Contábil'] */
-    /* #swagger.description = `Marca a geração concluída como transmitida à Receita (data, padrão agora, e o número do recibo, opcional). Depois disso o período só aceita arquivo substituto. Permissão 383.01.` */
+    /* #swagger.description = `Marca a geração concluída como transmitida à Receita (data, padrão agora, e o número do recibo, opcional). Depois disso o período só aceita arquivo substituto. Permissões 383.01 e 383.03 (Marcar como transmitida).` */
     /* #swagger.parameters['body'] = { in: 'body', schema: { data: '2026-12-15', recibo: '12.34.56.78.90-12' } } */
     sped.transmitida(req, res);
 });

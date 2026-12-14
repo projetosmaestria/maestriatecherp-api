@@ -11,14 +11,17 @@ const geracao = require('../../services/sped_fiscal/geracao');
 const execucao = require('../../services/sped_fiscal/execucao');
 const validacao = require('../../services/sped_fiscal/validacao');
 const blocoH = require('../../services/sped_fiscal/blocoH');
+const opcoesTela = require('../../services/sped_fiscal/opcoes_tela');
+const filtrosSped = require('./sped_fiscal_filtros');
 
 /*
  * Contábil e Escrita > Escrita fiscal > SPED Fiscal (EFD ICMS/IPI) no SAX Web: só a parte HTTP (permissão, leitura da
  * requisição, resposta e auditoria). Motor e regras em services/sped_fiscal/ (docs/sped_fiscal/motor.md).
  *
  * Permissão: 383.01 (383 - Sped Fiscal e Sped Pis/Cofins, "Acessar", a mesma do Gerar SPED Fiscal do desktop) em
- * todas as rotas, inclusive as consultas (o arquivo traz o movimento fiscal inteiro da empresa). A 383.02 ("Excuir")
- * não é usada: o histórico das gerações não é apagado (decisão 14).
+ * todas as rotas, inclusive as consultas (o arquivo traz o movimento fiscal inteiro da empresa); marcar como
+ * transmitida exige também a 383.03 (função nova do SAX Web, scripts_banco/script_sped_transmitida_permissao.sql).
+ * A 383.02 ("Excuir") não é usada: o histórico das gerações não é apagado (decisão 14).
  * Empresas: só as liberadas ao usuário (Colaboradores > Liberação de filial); geração de empresa não liberada responde 404.
  * Auditoria: geração (inclusão) e marcação de transmitida (alteração) em log_alteracao, tabela sped_geracao.
  */
@@ -26,6 +29,11 @@ const blocoH = require('../../services/sped_fiscal/blocoH');
 const PRI = bancoEmpresa.banco('principal');
 const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Contábil e Escrita &gt; Escrita Fiscal &gt; Sped Fiscal/Pis e Cofins &gt; 383 - Sped Fiscal e Sped Pis/Cofins &gt; Marcar Acessar (383.01)';
 const PERMISSAO = { codigo: '383.01', caminho: CAMINHO, acao: 'gerar o SPED Fiscal' };
+const PERMISSAO_TRANSMITIDA = {
+	codigo: '383.03',
+	caminho: CAMINHO.replace('Marcar Acessar (383.01)', 'Marcar "Marcar como transmitida" (383.03)'),
+	acao: 'marcar o SPED Fiscal como transmitido',
+};
 const NAO_LIBERADA = 'Empresa não encontrada ou não liberada para você.';
 const LOG = {
 	tabela: 'sped_geracao', entidade: 'SPED Fiscal',
@@ -35,11 +43,11 @@ const FINALIDADES = { 0: 'Original', 1: 'Substituto' };
 const texto = (v) => String(v ?? '').trim();
 const doisDig = (n) => String(n).padStart(2, '0');
 
-async function barrarSemPermissao(req, res) {
-	if (await helper.verificarPermissao(PERMISSAO.codigo, req.userId)) return null;
+async function barrarSemPermissao(req, res, permissao = PERMISSAO) {
+	if (await helper.verificarPermissao(permissao.codigo, req.userId)) return null;
 	return res.status(403).json({
-		message: `Você não tem permissão para ${PERMISSAO.acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${PERMISSAO.caminho}</small>`,
-		permissao: PERMISSAO.codigo,
+		message: `Você não tem permissão para ${permissao.acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${permissao.caminho}</small>`,
+		permissao: permissao.codigo,
 	});
 }
 
@@ -123,12 +131,54 @@ module.exports.opcoes = async function (req, res) {
 			],
 			geracoes_do_periodo: historico.linhas.map(resumoGeracao),
 			motivos_inventario: Object.entries(blocoH.MOTIVOS).map(([valor, t]) => ({ valor, texto: `${valor} - ${t}` })),
+			opcoes_geracao: opcoesTela.catalogo(),
+			padroes: opcoesTela.padroes(parametros),
+			espelho: await situacaoEspelho(alvo.filial, ano, mes),
+			periodos: await periodosDaEmpresa(alvo.filial, ano, mes),
+			pode_transmitir: !!await helper.verificarPermissao(PERMISSAO_TRANSMITIDA.codigo, req.userId),
 		});
 		res.json(saida);
 	} catch (erro) {
 		responderErro(res, erro, 'carregar as opções do SPED Fiscal');
 	}
 };
+
+/** Sincronização do espelho fiscal no período: { notas_no_espelho, notas_pendentes, ctes_pendentes, sincronizado, mensagem }. */
+async function situacaoEspelho(filial, ano, mes) {
+	const { dtIni, dtFin } = motor.periodo(ano, mes);
+	const p = await validacao.pendentesEspelho(filial, dtIni, dtFin);
+	const sincronizado = !p.notas && !p.ctes;
+	let mensagem = null;
+	if (!sincronizado) mensagem = `${[p.notas ? `${p.notas} nota(s)` : '', p.ctes ? `${p.ctes} CT-e` : ''].filter(Boolean).join(' e ')} do faturamento ainda não estão no espelho fiscal: sincronize em Contábil e Escrita > Espelho fiscal antes de gerar.`;
+	else if (!p.noEspelho) mensagem = 'Não há notas no espelho fiscal neste período: o arquivo sai sem movimento.';
+	return { notas_no_espelho: p.noEspelho, notas_pendentes: p.notas, ctes_pendentes: p.ctes, sincronizado, mensagem };
+}
+
+/**
+ * Os 24 meses até o escolhido (do mais novo para o mais antigo), com a situação do último arquivo de cada um
+ * (transmitida tem prioridade), para a tela mostrar os arquivos por período.
+ */
+async function periodosDaEmpresa(filial, ano, mes) {
+	const fim = Number(ano) * 12 + Number(mes) - 1;
+	const inicio = fim - 23;
+	const linhas = await principal.query(`SELECT ANO, MES, SITUACAO, FINALIDADE, ID FROM ${PRI}.sped_geracao
+		WHERE FILIAL = :filial AND (ANO * 12 + MES - 1) BETWEEN :inicio AND :fim ORDER BY ID DESC`,
+	{ replacements: { filial, inicio, fim }, type: QueryTypes.SELECT });
+	const saida = [];
+	for (let k = fim; k >= inicio; k--) {
+		const a = Math.floor(k / 12);
+		const m = (k % 12) + 1;
+		const doMes = linhas.filter((l) => Number(l.ANO) === a && Number(l.MES) === m);
+		const transmitida = doMes.find((l) => l.SITUACAO === 'T');
+		const ultima = transmitida || doMes.find((l) => ['C', 'P', 'E'].includes(l.SITUACAO)) || null;
+		saida.push({
+			ano: a, mes: m, texto: `${doisDig(m)}/${a}`, geracoes: doMes.length,
+			situacao: ultima ? ultima.SITUACAO : null, situacao_nome: ultima ? geracao.SITUACOES[ultima.SITUACAO] : 'Não gerado',
+			transmitido: !!transmitida, id: ultima ? Number(ultima.ID) : null,
+		});
+	}
+	return saida;
+}
 
 /** POST /contabil_sped_fiscal/validar { filial, ano, mes, finalidade, opcoes } — validação prévia (não grava nada). */
 module.exports.validar = async function (req, res) {
@@ -172,28 +222,33 @@ function resumoGeracao(g) {
 		perfil: g.PERFIL, versao_leiaute: g.COD_VER, usuario: g.LIG_ID_USUARIO, data_inicio: g.DATA_INICIO, data_fim: g.DATA_FIM,
 		data_transmissao: g.DATA_TRANSMISSAO, recibo: g.RECIBO, situacao: g.SITUACAO, situacao_nome: g.SITUACAO_DESCRICAO,
 		nome_arquivo: g.NOME_ARQUIVO, tamanho: g.TAMANHO_ARQUIVO, sha256: g.SHA256, linhas: g.QTD_LINHAS, id_original: g.ID_GERACAO_ORIGINAL,
+		periodo: `${doisDig(g.MES)}/${g.ANO}`,
+		...(g.EMPRESA !== undefined ? { empresa: g.EMPRESA ? `${g.FILIAL} - ${g.EMPRESA}` : String(g.FILIAL) } : {}),
+		...(g.USUARIO !== undefined ? { usuario_nome: g.USUARIO || '' } : {}),
+		...Object.fromEntries(Object.entries(g).filter(([k]) => k.startsWith('col_'))),
 	};
 }
 
-/** GET /contabil_sped_fiscal?filial=&ano=&mes=&situacao=&offset=&limit= — histórico das gerações das empresas liberadas. */
+/**
+ * GET /contabil_sped_fiscal — histórico das gerações das empresas liberadas, no padrão das listagens: texto, filial,
+ * ano, mes, periodo_inicio/periodo_fim (AAAA-MM), situacao (P, C, E, T; várias por vírgula), finalidade, avancado,
+ * colunas, somente_total, ordem, offset e limit (padrão 50; -1 = todas, para a exportação).
+ */
 module.exports.index = async function (req, res) {
 	try {
 		if (await barrarSemPermissao(req, res)) return;
-		const q = req.query;
-		const permitidas = await filiais.permitidas(req);
-		let lista;
-		if (Number(q.filial || q.empresa)) {
-			const f = Number(q.filial || q.empresa);
-			if (permitidas !== null && !permitidas.includes(f)) return res.json({ total: 0, dados: [] });
-			lista = [f];
-		} else if (permitidas === null) {
-			lista = (await principal.query(`SELECT FILIAL FROM ${PRI}.empresas WHERE FILIAL > 0`, { type: QueryTypes.SELECT })).map((l) => Number(l.FILIAL));
-		} else lista = permitidas;
-		const r = await geracao.listar({ filiais: lista, ano: q.ano, mes: q.mes, situacao: texto(q.situacao).toUpperCase(), inicio: q.offset ?? q.start, limite: q.limit ?? q.length });
-		res.json({ total: r.total, dados: r.linhas.map(resumoGeracao) });
+		const r = await geracao.listarTela(req, req.query);
+		if (String(req.query.somente_total) === '1') return res.json({ total: r.total });
+		res.json({ total: r.total, data: r.linhas.map(resumoGeracao) });
 	} catch (erro) {
 		responderErro(res, erro, 'listar as gerações do SPED Fiscal');
 	}
+};
+
+/** GET /contabil_sped_fiscal/filtros — catálogo do filtro avançado do histórico das gerações. */
+module.exports.filtros = async function (req, res) {
+	if (await barrarSemPermissao(req, res)) return;
+	return filtrosSped.catalogo(req, res);
 };
 
 async function lerGeracao(req, res) {
@@ -235,10 +290,11 @@ module.exports.arquivo = async function (req, res) {
 	}
 };
 
-/** PUT /contabil_sped_fiscal/:id/transmitida { data, recibo } — marca o arquivo como transmitido. */
+/** PUT /contabil_sped_fiscal/:id/transmitida { data, recibo } — marca o arquivo como transmitido (383.01 + 383.03). */
 module.exports.transmitida = async function (req, res) {
 	try {
 		if (await barrarSemPermissao(req, res)) return;
+		if (await barrarSemPermissao(req, res, PERMISSAO_TRANSMITIDA)) return;
 		const g = await lerGeracao(req, res);
 		if (!g) return;
 		const b = req.body || {};
