@@ -1,0 +1,9 @@
+{
+  "titulo": "Balancete no SAX Web",
+  "descricao": "Agora o balancete contábil sai no SAX Web. No fechamento mensal, cada conta do plano aparece com o saldo anterior, os débitos, os créditos e o saldo atual da competência, com os totais e o aviso quando débitos e créditos não conferem. No fechamento anual, aparece o saldo de cada conta no fim de cada mês do exercício.\nO saldo anterior parte do saldo da última competência encerrada antes do período, somado aos lançamentos feitos depois dela; contas de resultado começam do zero (ou acumulam, se você escolher). Filtre por tipo de conta, veja só as sintéticas, mostre as contas zeradas, busque uma conta e clique nela para abrir o razão. Exporte em PDF, XLSX e CSV.\nEm Competências, o menu da competência também abre o balancete dela.\nOnde fica: Contábil e Escrita > Contabilidade > Balancete.\nPermissão: Contábil e Escrita > Contábil > 167 - Relatório Balancete.",
+  "modulo": 4,
+  "data_inicio": "2026-12-11",
+  "data_fim": "2027-01-10",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-balancete/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

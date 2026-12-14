@@ -1,0 +1,9 @@
+{
+  "titulo": "Leads do CRM no SAX Web",
+  "descricao": "Os leads (contatos interessados que ainda não são clientes) chegaram ao SAX Web. A lista tem filtros por evento, estratégia, fase, situação, probabilidade, responsáveis, vencidos e possíveis duplicados, e a prévia ao lado mostra contatos, fases, tarefas e as últimas notas.\nPela prévia ou pelas Mais ações você registra notas, muda a fase, agenda o retorno, cria tarefas e atribui vendedor, operador ou captador a vários leads de uma vez. Ao cadastrar, o sistema avisa quando já existe um lead com o mesmo e-mail, CPF/CNPJ ou telefone.\n\"Converter em cliente e oportunidade\" cadastra o cliente a partir dos dados do lead (ou usa um cliente que já existe) e abre a oportunidade preenchida; as tarefas abertas do lead passam para ela.\nOnde fica: CRM e BI > Leads.\nPermissões: Aba CRM > Cadastro > 191 - CRM Lista de Leads (Visualizar 191.01, Converter 191.07, Atribuir vendedores 191.13, Data de retorno 191.16 e Relatórios 191.17).",
+  "modulo": 6,
+  "data_inicio": "2026-12-12",
+  "data_fim": "2027-01-11",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-leads-do-crm/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

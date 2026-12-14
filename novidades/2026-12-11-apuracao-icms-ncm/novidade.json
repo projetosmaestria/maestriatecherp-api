@@ -1,0 +1,9 @@
+{
+  "titulo": "Apuração do ICMS e Apuração do NCM no SAX Web",
+  "descricao": "A Apuração do ICMS agora sai no SAX Web. Escolha a empresa e a competência para ver o registro de apuração do mês. As entradas e as saídas aparecem por CFOP, com valor contábil, base de cálculo, imposto, isentas e outras. Também aparecem os subtotais do estado, de outros estados e do exterior, os créditos, os débitos e o saldo credor ou devedor (a recolher). Clique num CFOP para ver as notas dele. Quando uma nota tem itens gravados sem os impostos por item, a tela avisa e rateia a base e o ICMS do total da nota entre esses itens.\nA Apuração do NCM também chegou: escolha o período e se quer entradas, saídas ou as duas para ver a quantidade, o total, os descontos e o total com desconto de cada NCM e CFOP. Clique numa linha para ver as notas.\nAs duas telas exportam em PDF, XLSX e CSV. O PDF da Apuração do ICMS sai no layout do livro.\nOnde fica: Contábil e Escrita > Relatórios gerenciais > Apuração do ICMS e Apuração do NCM.\nPermissões: Contábil e Escrita > Escrita Fiscal > Relatórios > 313 - Apuração de ICMS e 1050 - Apuração por NCM.",
+  "modulo": 4,
+  "data_inicio": "2026-12-11",
+  "data_fim": "2027-01-10",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-apuracao-do-icms/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

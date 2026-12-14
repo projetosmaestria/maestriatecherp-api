@@ -596,4 +596,4 @@ async function ficticio(tipo, req, filial) {
 	});
 }
 
-module.exports = { carregar, ficticio, montarDados, tipoDoRegistro, mesesEntre, ErroProvedor, mimeImagem };
+module.exports = { carregar, ficticio, montarDados, tipoDoRegistro, mesesEntre, ErroProvedor, mimeImagem, empresa };

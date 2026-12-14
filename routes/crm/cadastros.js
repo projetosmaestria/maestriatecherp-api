@@ -17,6 +17,10 @@ module.exports = function (tipo) {
 	if (tipo === 'evento') {
 		/* GET parametros: integração RD Station ativa (campo "Tag RD Station") */
 		router.get('/parametros', verificarjwt, cadastros.parametrosEvento);
+		/* GET/PUT padrões para os leads do evento: estratégia, fase, situação e campos da importação (leitura 195.01 ou 191.10; gravação 195.03) */
+		var imp = require('../../controllers/crm/lead_importacao');
+		router.get('/:id/padroes_leads', verificarjwt, imp.lerPadroesEvento);
+		router.put('/:id/padroes_leads', verificarjwt, imp.gravarPadroesEvento);
 	}
 	router.get('/:id', verificarjwt, c.read);
 	router.post('/', verificarjwt, c.create);

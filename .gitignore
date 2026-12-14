@@ -80,3 +80,4 @@ _REMOTE_3128.gitignore
 _REMOTE_3181.gitignore
 .env.bkp
 ssl/
+dados/sped_dourado/

@@ -111,8 +111,8 @@ router.get('/ajustes/contas', verificarjwt, (req, res) => {
 router.post('/ajustes/lancar', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-        /* #swagger.description = `Lança os ajustes da adquirente selecionados da prévia (grupo ajustes, ainda não lançados; tudo ou nada, 422 com os recusados) como contas a pagar já baixadas e conciliadas na conta de cartão escolhida, pelo valor absoluto e na data de pagamento do ajuste, com o fornecedor, plano, centro e tipo de pagamento da taxa da conta (422 se a conta não tiver essa configuração). Grava um lote em conciliacao_conciliadora (os ajustes e os títulos ficam no CONTEUDO_JSON, sem itens), que o estorno do lote desfaz. Permissão 433.87.` */
-        /* #swagger.parameters['body'] = { in: 'body', schema: { empresa: 1, data_inicial: '2026-11-01', data_final: '2026-11-18', ids: ['970000101'], conta: 3 } } */
+        /* #swagger.description = `Lança os ajustes da adquirente selecionados da prévia (grupo ajustes, ainda não lançados; tudo ou nada, 422 com os recusados) como contas a pagar já baixadas e conciliadas na conta de cartão escolhida, pelo valor absoluto e na data de pagamento do ajuste, com o fornecedor e o tipo de pagamento da taxa da conta (422 se a conta não tiver essa configuração). O plano financeiro e o centro de custo são os da taxa da conta, salvo quando o corpo traz plano (conta de lançamento ativa) e/ou centro (centro ativo, ou 0 para sem centro): valem só para este lançamento (422 se inválidos). Grava um lote em conciliacao_conciliadora (os ajustes e os títulos ficam no CONTEUDO_JSON, sem itens), que o estorno do lote desfaz. Permissão 433.87.` */
+        /* #swagger.parameters['body'] = { in: 'body', schema: { empresa: 1, data_inicial: '2026-11-01', data_final: '2026-11-18', ids: ['970000101'], conta: 3, plano: 342, centro: 0 } } */
     conciliacao_cartao.lancarAjustes(req, res);
 });
 

@@ -74,7 +74,7 @@ module.exports.resumo = async function (req, res) {
 	try {
 		const t = await tituloDaRota(req, res);
 		if (!t) return;
-		const r = { codigo: t.CODIGO, cliente: t.CLIENTE, filial: t.FILIAL, plano: t.CENTRO_CUSTO, depart: t.DEPART, tipo: t.TIPO_RECEBIMENTO, nf: n(t.CHAVE_MVTO), vendedor: n(t.VENDEDOR), serie: n(t.SERIE), projeto: n(t.ID_PROJETO) };
+		const r = { codigo: t.CODIGO, cliente: t.CLIENTE, filial: t.FILIAL, plano: t.CENTRO_CUSTO, depart: t.DEPART, tipo: t.TIPO_RECEBIMENTO, nf: n(t.CHAVE_MVTO), vendedor: n(t.VENDEDOR), serie: n(t.SERIE), projeto: n(t.ID_PROJETO), conta_desconto: n(t.CONTA_DESCONTO) };
 		const [[c], [nomes], [nf], [rateio], [cobranca], [movimento], [pix], [promessa]] = await Promise.all([
 			consultar(`SELECT CODIGO codigo, TRIM(NOME) nome, TRIM(APELIDO) apelido, TRIM(CPF) cpf, TRIM(TELEFONE_COM) telefone, TRIM(TELEFONE_RES) telefone_res, TRIM(CELULAR) celular,
 				TRIM(EMAIL) email, TRIM(ENDERECO) endereco, TRIM(NUMERO) numero, TRIM(BAIRRO) bairro, TRIM(CIDADE) cidade, TRIM(ESTADO) estado, TRIM(CEP) cep, BLOQUEADO bloqueado, ATIVO ativo
@@ -85,7 +85,8 @@ module.exports.resumo = async function (req, res) {
 				(SELECT TRIM(NOME) FROM ${FIN()}.tip_rece WHERE CODIGO = :tipo AND :tipo > 0 LIMIT 1) tipo_recebimento,
 				(SELECT COALESCE(NULLIF(TRIM(NOME), ''), TRIM(APELIDO)) FROM ${PUB()}.cad_vend WHERE CODIGO = :vendedor AND :vendedor > 0) vendedor,
 				(SELECT TRIM(NOME) FROM ${PRI()}.series WHERE CODIGO = :serie AND :serie > 0) serie,
-				(SELECT TRIM(DESCRICAO) FROM ${PUB()}.projeto WHERE ID_PROJETO = :projeto AND :projeto > 0) projeto`, r).catch(() => [{}]),
+				(SELECT TRIM(DESCRICAO) FROM ${PUB()}.projeto WHERE ID_PROJETO = :projeto AND :projeto > 0) projeto,
+				(SELECT TRIM(NOME) FROM ${FIN()}.ct_mvto WHERE CODIGO = :conta_desconto AND :conta_desconto > 0) conta_desconto`, r).catch(() => [{}]),
 			r.nf ? consultar(`SELECT nf.CODIGO codigo, nf.NUMERO_NF numero, nf.DATA_EMISSAO data, nf.TOTAL_NF total, TRIM(s.NOME) serie FROM ${PRI()}.cad_nf nf LEFT JOIN ${PRI()}.series s ON s.CODIGO = nf.SERIE WHERE nf.CODIGO = :nf`, r).catch(() => [null]) : [null],
 			consultar(`SELECT COUNT(*) linhas, COALESCE(SUM(VALOR), 0) valor FROM ${FIN()}.ct_rateio WHERE RECEBER_ID = :codigo`, r),
 			consultar(`SELECT COUNT(*) total, MAX(CONCAT(DATA_LANCAMENTO, ' ', HORA_LANCAMENTO)) ultimo FROM ${FIN()}.hist_cob WHERE CODIGO_CR = :codigo`, r).catch(() => [{}]),
@@ -113,7 +114,8 @@ module.exports.resumo = async function (req, res) {
 			vendedor: (nomes && nomes.vendedor) || '', serie: (nomes && nomes.serie) || '', projeto: (nomes && nomes.projeto) || '',
 			num_bloqueto: texto(t.NUM_BLOQUETO), linha_digitavel: texto(t.LINHA_DIGITAVEL), pix: pix && pix.emv ? String(pix.emv) : '',
 			promessa: dataIso(t.PROMESSADEPAGAMENTO) || null, promessa_cliente: promessa ? dataIso(promessa.data) : null,
-			cobranca: { em_remessa: t.EM_REMESSA === 'S', impresso: t.IMPRESSO === 'S', cartorio: dataIso(t.CARTORIO), caucao: dataIso(t.CAUCAO), perdido: dataIso(t.INADIMPLENCIA), protesto: dataIso(t.DATA_PROTESTO_ENT) },
+			cobranca: { em_remessa: t.EM_REMESSA === 'S', impresso: t.IMPRESSO === 'S', cartorio: dataIso(t.CARTORIO), caucao: dataIso(t.CAUCAO), perdido: dataIso(t.INADIMPLENCIA), protesto: dataIso(t.DATA_PROTESTO_ENT),
+				descontado: dataIso(t.DATA_DESCONTO) ? { data: dataIso(t.DATA_DESCONTO), conta: (nomes && nomes.conta_desconto) || '' } : null },
 			nota: nf && nf.codigo ? { codigo: nf.codigo, numero: nf.numero, serie: nf.serie || '', data: dataIso(nf.data), total: r2(nf.total) } : null,
 			agrupamento: { origem: n(t.AGRUP_ORIGEM), destino: n(t.AGRUP_DESTINO) },
 			rateio: { linhas: n(rateio && rateio.linhas), valor: r2(rateio && rateio.valor) },

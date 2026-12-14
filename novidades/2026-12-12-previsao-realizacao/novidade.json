@@ -1,0 +1,9 @@
+{
+  "titulo": "Previsão e realização no SAX Web",
+  "descricao": "Agora a previsão e realização de receitas e despesas contábeis sai no SAX Web. Escolha a empresa, a competência e o cenário: cada conta de resultado mostra o previsto no cenário, o realizado na contabilidade, a diferença (verde quando favorável, vermelha quando desfavorável) e o % realizado. As contas com movimento e sem previsão aparecem marcadas.\nVeja também a coluna de outro mês ou cenário e o rateio (valor previsto, diferença a compensar e saldo a ser rateado), com as informações adicionais no fim do PDF. O realizado é calculado na hora e as competências ainda não encerradas aparecem como provisórias. Clique numa conta analítica para abrir o razão. Exporte em PDF, XLSX e CSV.\nOnde fica: Contábil e Escrita > Contabilidade > Previsão e realização.\nPermissão: Contábil e Escrita > Contábil > 169 - Previsão e Realização de receitas e despesas > Relatórios (169.02).",
+  "modulo": 4,
+  "data_inicio": "2026-12-12",
+  "data_fim": "2027-01-11",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-previsao-e-realizacao/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

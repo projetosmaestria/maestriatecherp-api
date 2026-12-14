@@ -19,7 +19,7 @@ module.exports = [
     email: 'rafael.lima@exemplo.com.br', celular: '(44) 99852-3317',
     // Compras: fornecedores e produtos completos, sem exclusão; lança nota de entrada (032.01) sem alterar os
     // tributos (033.19, print do "Acesso Negado" dos impostos digitados)
-    permissoes: ['002.01', '002.02', '002.03', '009.01', '009.02', '009.03', '010.01', '010.02', '010.03', '011.01', '012.01', '300.01', '057.01', '1003.01', '032.01'],
+    permissoes: ['002.01', '002.02', '002.03', '009.01', '009.02', '009.03', '010.01', '010.02', '010.03', '011.01', '012.01', '300.01', '057.01', '1003.01', '032.01', '325.01'],
   },
   {
     codigo: 4, nome: 'Juliana Prado Nogueira', apelido: 'Juliana Prado', supervisor: 'N', funcao: 'Analista financeira',
@@ -30,7 +30,7 @@ module.exports = [
   {
     codigo: 5, nome: 'Marcos Antunes Ribeiro', apelido: 'Marcos Antunes', supervisor: 'N', funcao: 'Encarregado de expedição',
     email: 'marcos.ribeiro@exemplo.com.br', celular: '(44) 99915-5532',
-    // Expedição: só consulta veículos, motoristas e caixas/carrinhos
-    permissoes: ['006.01', '1000.01', '1001.01', '007.01', '008.01'],
+    // Expedição: só consulta veículos, motoristas e caixas/carrinhos (e as oportunidades do CRM, sem gravar)
+    permissoes: ['006.01', '1000.01', '1001.01', '007.01', '008.01', '190.01', '190.06', '191.01'],
   },
 ];

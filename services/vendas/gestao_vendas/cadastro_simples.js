@@ -9,7 +9,8 @@ const t = require('./tabelas');
  *
  * Diferenças do desktop (erros corrigidos):
  * - o código é o auto-incremento do banco (o desktop lia o próximo número antes de gravar, com risco de repetir);
- * - a descrição é conferida sem os espaços, e não pode repetir outra do mesmo cadastro;
+ * - a descrição é gravada como o usuário digitou (sem forçar maiúsculas), conferida sem os espaços extras, e não
+ *   pode repetir outra do mesmo cadastro (a comparação não diferencia maiúsculas de minúsculas);
  * - a exclusão confere o uso antes (o desktop apagava o catálogo usado em lotes e, na frota com clientes, o banco
  *   recusava sem aviso);
  * - a pesquisa não acumula condições (no desktop cada tecla somava um filtro) e a lista vem em ordem.
@@ -66,9 +67,9 @@ function criarCadastroSimples(cfg) {
 		return { ...r, ...(cfg.detalhe ? await cfg.detalhe(r.id) : {}) };
 	}
 
-	/** Confere o corpo: descrição (obrigatória, até 100, sem repetir) e ativo. */
+	/** Confere o corpo: descrição (obrigatória, até 100, como digitada, sem repetir) e ativo. */
 	function validar(body = {}) {
-		const descricao = String(body.descricao ?? '').trim().replace(/\s+/g, ' ').toUpperCase();
+		const descricao = String(body.descricao ?? '').trim().replace(/\s+/g, ' ');
 		const problemas = [];
 		if (!descricao) problemas.push('Informe a descrição.');
 		if (descricao.length > t.LIMITES.descricao) problemas.push(`A descrição tem até ${t.LIMITES.descricao} caracteres.`);
@@ -81,7 +82,7 @@ function criarCadastroSimples(cfg) {
 		if (d.problemas.length) throw new ErroBaixa(422, d.problemas.join(' '));
 		return b.emTransacao(ctx.tr || null, async (tr) => {
 			const antes = id ? await ler(id, tr, { travar: true }) : null;
-			const [rep] = await b.consultar(`SELECT ${cfg.chave} id FROM ${tab()} WHERE UPPER(TRIM(DESCRICAO)) = :d AND ${cfg.chave} <> :id LIMIT 1`, { d: d.descricao, id: antes ? antes.id : 0 }, tr);
+			const [rep] = await b.consultar(`SELECT ${cfg.chave} id FROM ${tab()} WHERE UPPER(TRIM(DESCRICAO)) = UPPER(:d) AND ${cfg.chave} <> :id LIMIT 1`, { d: d.descricao, id: antes ? antes.id : 0 }, tr);
 			if (rep) throw new ErroBaixa(409, `Já existe ${cfg.artigo === 'a' ? 'uma' : 'um'} ${cfg.rotulo.toLowerCase()} com esta descrição (código ${rep.id}).`);
 			let codigo = antes ? antes.id : 0;
 			if (antes) await b.executar(`UPDATE ${tab()} SET DESCRICAO = :descricao, ATIVO = :ativo WHERE ${cfg.chave} = :id`, { ...d, id: codigo }, tr);

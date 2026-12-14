@@ -279,6 +279,31 @@ const TELAS = {
 		const f = require('../crm/cadastros_filtros').evento;
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// CRM e BI > Cadastros > Estratégias
+	crm_estrategias: () => {
+		const f = require('../crm/estrategia_filtros').estrategia;
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// CRM e BI > Leads
+	crm_leads: () => {
+		const f = require('../crm/lead_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// CRM e BI > Histórico de leads
+	crm_leads_historico: () => {
+		const f = require('../crm/lead_historico_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// CRM e BI > Oportunidades
+	crm_oportunidades: () => {
+		const f = require('../crm/oportunidade_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// CRM e BI > Configurações > Status de oportunidades
+	crm_status_oportunidades: () => {
+		const f = require('../crm/estrategia_filtros').status_oportunidade;
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Vendas > Cadastros > Tipos de pedido
 	tipos_pedido: () => {
 		const f = require('../vendas/tipo_pedido_filtros');
@@ -337,6 +362,26 @@ const TELAS = {
 	// Contábil > Inventário > Correção inventário SPED
 	contabil_correcao_inventario: () => {
 		const f = require('../contabil/correcao_inventario_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Contábil e Escrita > Escrita fiscal > Espelho fiscal
+	contabil_espelho_fiscal: () => {
+		const f = require('../contabil/espelho_fiscal_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Contábil e Escrita > Escrita fiscal > SPED > Gerar SPED Fiscal
+	contabil_sped_fiscal: () => {
+		const f = require('../contabil/sped_fiscal_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Contábil e Escrita > Escrita fiscal > SPED > Créditos de ICMS, ICMS ST e IPI
+	contabil_sped_creditos: () => {
+		const f = require('../contabil/sped_creditos_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Contábil e Escrita > Escrita fiscal > SPED > Indicadores de benefício
+	contabil_sped_beneficio: () => {
+		const f = require('../contabil/sped_beneficio_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	// Imobiliária > Cadastros > Ramos de atividade
@@ -502,6 +547,16 @@ const TELAS = {
 	produtos_sem_movimento: () => {
 		const f = require('../vendas/produtos_sem_movimento_filtros');
 		return { colunas: f.colunasComRotulos, permitido: f.permitido };
+	},
+	// Financeiro > Relatórios gerenciais > Relatório de recebimentos (relatório 375): colunas do analítico
+	relatorio_recebimentos: () => {
+		const f = require('../financeiro/relatorio_recebimentos_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Financeiro > Relatórios gerenciais > Relatório de pagamentos (relatório 386): colunas do analítico
+	relatorio_pagamentos: () => {
+		const f = require('../financeiro/relatorio_pagamentos_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	contas_receber: () => {
 		const f = require('../financeiro/contas_receber_filtros');

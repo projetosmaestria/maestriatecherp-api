@@ -1,0 +1,9 @@
+{
+  "titulo": "Títulos descontados no banco em Recebimentos",
+  "descricao": "Agora a listagem de Recebimentos mostra quais títulos foram descontados no banco: a coluna Situação ganhou o selo \"Descontado\" (o título já recebido continua como \"Recebido\") e a prévia do título mostra a data e a conta do desconto.\nPara ver só os descontados, use o filtro pronto \"Descontados no banco\" no menu ao lado do Filtro avançado. No Filtro avançado também dá para filtrar pela data do desconto, e em Colunas você pode incluir \"Data do desconto\" e \"Conta do desconto\" na grade e na exportação.\nOnde fica: Financeiro > Recebimentos.",
+  "modulo": 3,
+  "data_inicio": "2026-12-13",
+  "data_fim": "2027-01-12",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-contas-a-receber/",
+  "imagens": ["1.png", "2.png"]
+}

@@ -27,8 +27,12 @@ const filtros = require('./acerto_mpt_filtros');
  *                                     cod_cli_for, produto, data_inicial, data_final, codigos, avancado, colunas, ordem,
  *                                     offset, limit (-1 = todos), somente_total=1
  *   GET  /acerto_mpt/filtros          catálogo do filtro avançado (324.01)
- *   GET  /acerto_mpt/saldos           saldo por cliente/fornecedor e produto (324.01): cli_for, texto, cod_cli_for, produto,
- *                                     saldo (com | todos), ordem, offset, limit
+ *   GET  /acerto_mpt/saldos           saldos (324.01 ou 325.01): agrupar (par = cliente/fornecedor e produto | terceiro |
+ *                                     produto), os filtros da listagem, data_inicial (saldo anterior a ela) e data_final
+ *                                     (saldo até ela), saldo (com | positivo | negativo | zerado | todos), ordem, offset, limit
+ *   GET  /acerto_mpt/extrato          extrato (324.01 ou 325.01): por cliente/fornecedor e produto, saldo anterior, os
+ *                                     movimentos do período com o saldo corrido e o saldo final; mesmos filtros, grupos
+ *                                     paginados (offset, limit)
  *   GET  /acerto_mpt/produtos         dados das linhas do Novo acerto (324.01): cli_for, cod_cli_for, produtos=1,2
  *   GET  /acerto_mpt/:codigo          movimento com o saldo atual e o estorno (324.01); /:codigo/resumo igual
  *   POST /acerto_mpt                  novo acerto (324.02): { cli_for, cod_cli_for, data, historico, acertar_estoque,
@@ -43,6 +47,13 @@ const filtros = require('./acerto_mpt_filtros');
  * balanço conferidos, recusando produto que controla lote/série (esse vai pela tela de Acertos de estoque).
  * Empresas (filiais): os movimentos de nota seguem a Liberação de filial pela empresa da nota; os acertos manuais não têm
  * empresa e aparecem para quem tem a 324.01.
+ *
+ * Relatório 325 do desktop (RelAcertosSaldos.pas, "Movimentação de saldo/R.M.A. do cliente/fornecedor", decisões de
+ * 12/12/2026): a mesma tela abre com a 324.01 ou com a 325.01; clientes e fornecedores juntos (cli_for vazio); extrato com
+ * saldo anterior e final por cliente/fornecedor + produto; resumos por cliente/fornecedor e por produto; saldo positivo,
+ * negativo ou zerado (sem o corte em -1 do desktop); custo médio com 009.11 ou 325.02 e valor unitário com 325.03.
+ * Todos os filtros (inclusive o avançado) valem também para o saldo anterior: o saldo final é o anterior mais os
+ * movimentos listados.
  */
 
 // Cadastros > Colaboradores > Configurar Permissões > Venda e Faturamento > Estoque > 324 - Acertos de saldos/R.M.A.
@@ -70,6 +81,13 @@ class ErroMpt extends Error {
 		this.status = status;
 		this.extra = extra;
 	}
+}
+
+/** Consultar: 324.01 (Acertos de saldos) ou 325.01 (Movimentação de saldo/R.M.A., o relatório do desktop). */
+async function exigirConsulta(req, res, acao) {
+	if (await filtros.podeConsultar(req)) return true;
+	res.status(403).json({ message: `Você não tem permissão para ${acao}.<br><br><b>Solicite a um supervisor a liberação de uma das permissões no caminho:</b><br><small>${CAMINHO_PERMISSAO} &gt; ${PERMISSAO_CONSULTAR} - Consultar</small><br><small>${CAMINHO_PERMISSAO.replace('324 - Acertos de saldos/R.M.A.', 'Relatórios &gt; 325 - Movimentação de saldo/R.M.A. do cliente/fornecedor (produtos)')} &gt; 325.01 - Acessar</small>` });
+	return false;
 }
 
 async function exigir(req, res, codigo, acao) {
@@ -137,7 +155,7 @@ async function dadosProdutos(ids, { tipo, codigo, transaction } = {}) {
 
 module.exports.produtos = async function (req, res) {
 	try {
-		if (!await exigir(req, res, PERMISSAO_CONSULTAR, 'consultar os acertos MPT')) return;
+		if (!await exigirConsulta(req, res, 'consultar os acertos MPT')) return;
 		const tipo = cliFor(req.query.cli_for) || 'C';
 		const ids = String(req.query.produtos || '').split(',').map((x) => numero(helper.verificarDecodificarPk(x.trim())));
 		const lista = await dadosProdutos(ids, { tipo, codigo: req.query.cod_cli_for });
@@ -171,7 +189,7 @@ async function condicaoEmpresas(req) {
 const escaparLike = (t) => `%${t.replace(/[\\%_]/g, (c) => '\\' + c)}%`;
 
 /** Condições da listagem (filtros rápidos, visibilidade e avançado). */
-async function condicoes(req, q, permitido) {
+async function condicoes(req, q, permitido, { comDatas = true } = {}) {
 	const where = ['1 = 1'];
 	const repl = {};
 	const tipo = cliFor(q.cli_for);
@@ -190,8 +208,8 @@ async function condicoes(req, q, permitido) {
 	if (numero(q.cod_cli_for)) { where.push('m.COD_CLI_FOR = :cod_cli_for'); repl.cod_cli_for = numero(q.cod_cli_for); }
 	const produto = numero(helper.verificarDecodificarPk(q.produto));
 	if (produto) { where.push('m.PRODUTO = :produto'); repl.produto = produto; }
-	if (dataIso(q.data_inicial)) { where.push('m.DATA_MVTO >= :data_inicial'); repl.data_inicial = q.data_inicial; }
-	if (dataIso(q.data_final)) { where.push('m.DATA_MVTO <= :data_final'); repl.data_final = q.data_final; }
+	if (comDatas && dataIso(q.data_inicial)) { where.push('m.DATA_MVTO >= :data_inicial'); repl.data_inicial = q.data_inicial; }
+	if (comDatas && dataIso(q.data_final)) { where.push('m.DATA_MVTO <= :data_final'); repl.data_final = q.data_final; }
 	if (q.codigos) {
 		const codigos = String(q.codigos).split(',').map(numero).filter(Boolean).slice(0, 1000);
 		if (codigos.length) { where.push('m.CODIGO IN (:codigos)'); repl.codigos = codigos; }
@@ -234,7 +252,7 @@ const formatarLinha = (l) => ({
 
 module.exports.index = async function (req, res) {
 	try {
-		if (!await exigir(req, res, PERMISSAO_CONSULTAR, 'consultar os acertos MPT')) return;
+		if (!await exigirConsulta(req, res, 'consultar os acertos MPT')) return;
 		const q = req.query;
 		const permitido = await filtros.permitido(req);
 		const cond = await condicoes(req, q, permitido);
@@ -257,58 +275,210 @@ module.exports.index = async function (req, res) {
 
 module.exports.filtros = (req, res) => filtros.catalogo(req, res);
 
-/* ------------------------------------------------------------------ saldos por cliente/fornecedor e produto */
+/* ------------------------------------------------------------------ saldos, resumos e extrato */
 
+const SINAL = "IF(m.ENT_SAI = 'E', m.QUANTIDADE, -m.QUANTIDADE)";
+const UNIDADE_BASE = () => `(SELECT TRIM(u.SIGLA) FROM ${PUB()}.unid_prod u WHERE u.PRODUTO = m.PRODUTO AND ROUND(u.FATOR_VAL, 6) = 1 AND ROUND(u.FATOR_QTDE, 6) = 1 LIMIT 1)`;
+const AGRUPAMENTOS = { par: 'm.CLI_FOR, m.COD_CLI_FOR, m.PRODUTO', terceiro: 'm.CLI_FOR, m.COD_CLI_FOR', produto: 'm.PRODUTO' };
+// Saldo (final) a mostrar: o desktop cortava o negativo em -1 (um saldo de -0,5 sumia)
+const FILTROS_SALDO = { com: 'ROUND(saldo, 6) <> 0', positivo: 'ROUND(saldo, 6) > 0', negativo: 'ROUND(saldo, 6) < 0', zerado: 'ROUND(saldo, 6) = 0', todos: '' };
 const ORDEM_SALDOS = {
-	terceiro: 'terceiro_nome {d}, produto_descricao', produto: 'produto_descricao {d}, terceiro_nome', saldo: 'saldo {d}, terceiro_nome',
-	entradas: 'entradas {d}, terceiro_nome', saidas: 'saidas {d}, terceiro_nome', ultimo: 'ultimo {d}, terceiro_nome',
+	terceiro: ['terceiro_nome {d}', 'cod_cli_for {d}'], produto: ['produto_descricao {d}', 'produto {d}'], saldo: ['saldo {d}'], anterior: ['anterior {d}'],
+	entradas: ['entradas {d}'], saidas: ['saidas {d}'], ultimo: ['ultimo {d}'], movimentos: ['movimentos {d}'], produtos: ['produtos {d}'], terceiros: ['terceiros {d}'],
+	valor_custo: ['valor_custo {d}'], valor_unitario: ['valor_unitario {d}'],
+};
+const COLUNAS_AGRUPAMENTO = {
+	par: ['terceiro_nome', 'cod_cli_for', 'produto_descricao', 'produto'], terceiro: ['terceiro_nome', 'cod_cli_for', 'produtos'], produto: ['produto_descricao', 'produto', 'terceiros'],
+};
+
+/**
+ * Ligações da soma: só as que os filtros usam (a soma sobre 100 mil movimentos com todos os cadastros ligados levava
+ * vários segundos); os nomes, a unidade e o controle de lote vêm depois, já por grupo.
+ */
+function fromDaSoma(where) {
+	const usa = (alias) => new RegExp(`\\b${alias}\\.`).test(where);
+	const nf = usa('nf') || usa('tr');
+	return `FROM ${PRI()}.mvto_saldos m
+	${usa('cli') ? `LEFT JOIN ${PUB()}.cad_clie cli ON m.CLI_FOR = 'C' AND cli.CODIGO = m.COD_CLI_FOR` : ''}
+	${usa('frn') ? `LEFT JOIN ${PUB()}.cad_forn frn ON m.CLI_FOR = 'F' AND frn.CODIGO = m.COD_CLI_FOR` : ''}
+	${usa('p') ? `LEFT JOIN ${PUB()}.cad_prod p ON p.CODIGO = m.PRODUTO` : ''}
+	${usa('v') ? `LEFT JOIN ${PUB()}.cad_vend v ON v.CODIGO = m.RESPONSAVEL` : ''}
+	${nf ? `LEFT JOIN ${PRI()}.cad_nf nf ON m.CHAVE_MVTO > 0 AND nf.CODIGO = m.CHAVE_MVTO` : ''}
+	${usa('tr') ? `LEFT JOIN ${PRI()}.transacoes tr ON tr.CODIGO = nf.TRANSACAO AND tr.FILIAL = nf.FILIAL` : ''}
+	${usa('est') ? `LEFT JOIN (SELECT ${filtros.NUMERO_ESTORNADO('e')} de, MIN(e.CODIGO) por FROM ${PRI()}.mvto_saldos e
+		WHERE e.CHAVE_MVTO = 0 AND e.HISTORICO LIKE '${filtros.PREFIXO_ESTORNO}%' GROUP BY 1) est ON est.de = m.CODIGO AND m.CHAVE_MVTO = 0` : ''}`;
+}
+
+/**
+ * Consulta agrupada de saldos (base das visões Saldos, Resumos e Extrato). Com data_inicial, separa o saldo anterior a
+ * ela das entradas e saídas do período; com data_final, só conta até ela. Devolve { soma, sql, repl, agrupar, valores }:
+ * `soma` são só os números por grupo (para os totais); `sql`, os grupos com nomes e unidade (para a página).
+ */
+async function montarSaldos(req, q, { extrato = false } = {}) {
+	const permitido = await filtros.permitido(req);
+	const valores = await filtros.valoresPermitidos(req);
+	const cond = await condicoes(req, q, permitido, { comDatas: false });
+	const repl = { ...cond.repl };
+	const where = [cond.where, 'm.ITEM > 0'];
+	const inicial = dataIso(q.data_inicial);
+	const final = dataIso(q.data_final);
+	if (final) { where.push('m.DATA_MVTO <= :saldo_final'); repl.saldo_final = final; }
+	if (inicial) repl.saldo_inicial = inicial;
+	const noPeriodo = inicial ? 'm.DATA_MVTO >= :saldo_inicial' : '1 = 1';
+	const agrupar = !extrato && AGRUPAMENTOS[q.agrupar] ? q.agrupar : 'par';
+
+	const chaves = [];
+	if (agrupar !== 'produto') chaves.push('m.CLI_FOR CLI_FOR', 'm.COD_CLI_FOR COD_CLI_FOR');
+	if (agrupar !== 'terceiro') chaves.push('m.PRODUTO PRODUTO');
+	const somas = [
+		`SUM(IF(${noPeriodo}, 0, ${SINAL})) anterior`,
+		`SUM(IF(${noPeriodo} AND m.ENT_SAI = 'E', m.QUANTIDADE, 0)) entradas`,
+		`SUM(IF(${noPeriodo} AND m.ENT_SAI = 'S', m.QUANTIDADE, 0)) saidas`,
+		`SUM(${SINAL}) saldo`,
+		`SUM(IF(${noPeriodo}, 1, 0)) movimentos`,
+		`DATE_FORMAT(MAX(IF(${noPeriodo}, m.DATA_MVTO, NULL)), '%Y-%m-%d') ultimo`,
+	];
+	if (agrupar === 'terceiro') somas.push('COUNT(DISTINCT m.PRODUTO) produtos');
+	if (agrupar === 'produto') somas.push('COUNT(DISTINCT m.CLI_FOR, m.COD_CLI_FOR) terceiros');
+	// Valor do saldo: quantidade (unidade base) × custo médio ou valor unitário gravados em cada movimento
+	if (valores.custo) somas.push(`SUM(${SINAL} * IFNULL(m.CUSTO_MEDIO, 0)) valor_custo`);
+	if (valores.unitario) somas.push(`SUM(${SINAL} * m.VALOR_UNITARIO) valor_unitario`);
+
+	const filtroSaldo = FILTROS_SALDO[q.saldo] !== undefined ? FILTROS_SALDO[q.saldo] : (extrato ? '' : FILTROS_SALDO.com);
+	const having = [filtroSaldo, extrato ? 'movimentos > 0' : ''].filter(Boolean);
+	const whereSql = where.join(' AND ');
+	const soma = `SELECT ${[...chaves, ...somas].join(', ')} ${fromDaSoma(whereSql)} WHERE ${whereSql}
+		GROUP BY ${AGRUPAMENTOS[agrupar]}${having.length ? ` HAVING ${having.join(' AND ')}` : ''}`;
+
+	// Grupos com os nomes (o derivado se chama "m" para reaproveitar as expressões da listagem)
+	const nomes = [];
+	const ligacoes = [];
+	if (agrupar !== 'produto') {
+		nomes.push('m.CLI_FOR cli_for', 'm.COD_CLI_FOR cod_cli_for', `${filtros.SQL.TERCEIRO} terceiro_nome`, `${filtros.SQL.TERCEIRO_DOC} terceiro_doc`);
+		ligacoes.push(`LEFT JOIN ${PUB()}.cad_clie cli ON m.CLI_FOR = 'C' AND cli.CODIGO = m.COD_CLI_FOR`, `LEFT JOIN ${PUB()}.cad_forn frn ON m.CLI_FOR = 'F' AND frn.CODIGO = m.COD_CLI_FOR`);
+	}
+	if (agrupar !== 'terceiro') {
+		nomes.push('m.PRODUTO produto', "COALESCE(NULLIF(TRIM(p.DESCRICAO), ''), CONCAT('Produto ', m.PRODUTO)) produto_descricao", "NULLIF(TRIM(p.NUM_ORIGINAL), '') produto_referencia",
+			`${UNIDADE_BASE()} unidade`, "IF(p.CONTR_LOTE_SERIE = 'S', 'S', 'N') controla_lote");
+		ligacoes.push(`LEFT JOIN ${PUB()}.cad_prod p ON p.CODIGO = m.PRODUTO`);
+	}
+	const colunasSoma = somas.map((x) => `m.${x.split(' ').pop()}`);
+	const sql = `SELECT ${[...nomes, ...colunasSoma].join(', ')} FROM (${soma}) m ${ligacoes.join(' ')}`;
+	return { soma, sql, repl, agrupar, valores };
+}
+
+// Ordens que só existem em um agrupamento (ex.: "produtos" só no resumo por cliente/fornecedor)
+const ORDEM_DISPONIVEL = { terceiro: (a) => a !== 'produto', produto: (a) => a !== 'terceiro', produtos: (a) => a === 'terceiro', terceiros: (a) => a === 'produto' };
+
+function ordemDosSaldos(q, agrupar) {
+	let campo = agrupar === 'produto' ? 'produto' : 'terceiro';
+	let direcao = 'ASC';
+	try {
+		const pedida = JSON.parse(q.ordem || '[]')[0];
+		if (pedida && ORDEM_SALDOS[pedida.campo] && (!ORDEM_DISPONIVEL[pedida.campo] || ORDEM_DISPONIVEL[pedida.campo](agrupar))) {
+			campo = pedida.campo;
+			if (String(pedida.ordem).toLowerCase() === 'desc') direcao = 'DESC';
+		}
+	} catch (e) { /* ordem padrão */ }
+	// Desempate estável: o agrupamento na ordem natural
+	const desempate = COLUNAS_AGRUPAMENTO[agrupar].filter((c) => !['produtos', 'terceiros'].includes(c)).map((c) => `${c} ASC`);
+	return [...ORDEM_SALDOS[campo].map((x) => x.replace('{d}', direcao)), ...desempate].join(', ');
+}
+
+const formatarSaldo = (l) => {
+	const r = { ...l, anterior: n7(l.anterior), entradas: n7(l.entradas), saidas: n7(l.saidas), saldo: n7(l.saldo), movimentos: numero(l.movimentos) };
+	if (l.cod_cli_for !== undefined) r.cod_cli_for = numero(l.cod_cli_for);
+	if (l.produto !== undefined) r.produto = numero(l.produto);
+	['produtos', 'terceiros'].forEach((c) => { if (l[c] !== undefined) r[c] = numero(l[c]); });
+	['valor_custo', 'valor_unitario'].forEach((c) => { if (l[c] !== undefined) r[c] = Math.round(numero(l[c]) * 100) / 100; });
+	return r;
+};
+
+/** Contagem e totais de todos os grupos (rodapé da grid e do relatório). */
+async function totaisDosSaldos(base) {
+	const extras = ['valor_custo', 'valor_unitario'].filter((c) => base.valores[c === 'valor_custo' ? 'custo' : 'unitario']).map((c) => `, SUM(${c}) ${c}`).join('');
+	const [t] = await consultar(`SELECT COUNT(*) total, SUM(anterior) anterior, SUM(entradas) entradas, SUM(saidas) saidas, SUM(saldo) saldo, SUM(movimentos) movimentos${extras}
+		FROM (${base.soma}) t`, base.repl);
+	const totais = formatarSaldo(t || {});
+	delete totais.total;
+	return { total: numero(t && t.total), totais };
+}
+
+const pagina = (q, padrao) => {
+	const limit = q.limit === undefined ? padrao : parseInt(q.limit, 10);
+	return limit > 0 ? `LIMIT ${limit} OFFSET ${Math.max(parseInt(q.offset, 10) || 0, 0)}` : '';
 };
 
 module.exports.saldos = async function (req, res) {
 	try {
-		if (!await exigir(req, res, PERMISSAO_CONSULTAR, 'consultar os saldos MPT')) return;
+		if (!await exigirConsulta(req, res, 'consultar os saldos MPT')) return;
 		const q = req.query;
-		const where = ['m.ITEM > 0'];
-		const repl = {};
-		const tipo = cliFor(q.cli_for);
-		if (tipo) { where.push('m.CLI_FOR = :tipo'); repl.tipo = tipo; }
-		texto(q.texto).split(/\s+/).filter(Boolean).slice(0, 8).forEach((t, i) => {
-			repl[`t${i}`] = escaparLike(t);
-			const ou = [`p.DESCRICAO LIKE :t${i}`, `p.NUM_ORIGINAL LIKE :t${i}`, `cli.NOME LIKE :t${i}`, `frn.RAZAO_SOCIAL LIKE :t${i}`, `frn.NOME_FANTASIA LIKE :t${i}`];
-			if (/^\d+$/.test(t)) { repl[`n${i}`] = Number(t); ou.push(`m.PRODUTO = :n${i}`, `m.COD_CLI_FOR = :n${i}`); }
-			where.push(`(${ou.join(' OR ')})`);
-		});
-		if (numero(q.cod_cli_for)) { where.push('m.COD_CLI_FOR = :cod_cli_for'); repl.cod_cli_for = numero(q.cod_cli_for); }
-		const produto = numero(helper.verificarDecodificarPk(q.produto));
-		if (produto) { where.push('m.PRODUTO = :produto'); repl.produto = produto; }
-		const filtroEmpresas = await condicaoEmpresas(req);
-		const comSaldo = q.saldo !== 'todos' ? 'HAVING ROUND(saldo, 6) <> 0' : '';
-		const base = `SELECT m.CLI_FOR cli_for, m.COD_CLI_FOR cod_cli_for, MAX(${filtros.SQL.TERCEIRO}) terceiro_nome, m.PRODUTO produto,
-				MAX(COALESCE(NULLIF(TRIM(p.DESCRICAO), ''), CONCAT('Produto ', m.PRODUTO))) produto_descricao, MAX(NULLIF(TRIM(p.NUM_ORIGINAL), '')) produto_referencia,
-				MAX(TRIM(m.UNIDADE)) unidade, SUM(IF(m.ENT_SAI = 'E', m.QUANTIDADE, 0)) entradas, SUM(IF(m.ENT_SAI = 'S', m.QUANTIDADE, 0)) saidas,
-				SUM(IF(m.ENT_SAI = 'E', m.QUANTIDADE, -m.QUANTIDADE)) saldo, DATE_FORMAT(MAX(m.DATA_MVTO), '%Y-%m-%d') ultimo, COUNT(*) movimentos
-			FROM ${PRI()}.mvto_saldos m
-			LEFT JOIN ${PUB()}.cad_clie cli ON m.CLI_FOR = 'C' AND cli.CODIGO = m.COD_CLI_FOR
-			LEFT JOIN ${PUB()}.cad_forn frn ON m.CLI_FOR = 'F' AND frn.CODIGO = m.COD_CLI_FOR
-			LEFT JOIN ${PUB()}.cad_prod p ON p.CODIGO = m.PRODUTO
-			LEFT JOIN ${PRI()}.cad_nf nf ON m.CHAVE_MVTO > 0 AND nf.CODIGO = m.CHAVE_MVTO
-			WHERE ${where.join(' AND ')}${filtroEmpresas}
-			GROUP BY m.CLI_FOR, m.COD_CLI_FOR, m.PRODUTO ${comSaldo}`;
-		const [contagem] = await consultar(`SELECT COUNT(*) total FROM (${base}) t`, repl);
-		let ordem = 'terceiro_nome ASC, produto_descricao ASC';
-		try {
-			const pedida = JSON.parse(q.ordem || '[]')[0];
-			if (pedida && ORDEM_SALDOS[pedida.campo]) ordem = ORDEM_SALDOS[pedida.campo].replace('{d}', String(pedida.ordem).toLowerCase() === 'desc' ? 'DESC' : 'ASC');
-		} catch (e) { /* ordem padrão */ }
-		const limit = q.limit === undefined ? 100 : parseInt(q.limit, 10);
-		const pagina = limit > 0 ? `LIMIT ${limit} OFFSET ${Math.max(parseInt(q.offset, 10) || 0, 0)}` : '';
-		const linhas = await consultar(`SELECT * FROM (${base}) t ORDER BY ${ordem} ${pagina}`, repl);
-		res.json({
-			total: numero(contagem.total),
-			data: linhas.map((l) => ({ ...l, cod_cli_for: numero(l.cod_cli_for), produto: numero(l.produto), entradas: n7(l.entradas), saidas: n7(l.saidas), saldo: n7(l.saldo), movimentos: numero(l.movimentos) })),
-		});
+		const base = await montarSaldos(req, q);
+		const [{ total, totais }, linhas] = await Promise.all([
+			totaisDosSaldos(base),
+			consultar(`SELECT * FROM (${base.sql}) t ORDER BY ${ordemDosSaldos(q, base.agrupar)} ${pagina(q, 100)}`, base.repl),
+		]);
+		res.json({ total, totais, agrupar: base.agrupar, valores: base.valores, data: linhas.map(formatarSaldo) });
 	} catch (e) {
 		responderErro(res, e, 'consultar os saldos MPT');
+	}
+};
+
+const MAX_MOVIMENTOS_GRUPO = 500;
+
+/**
+ * GET /acerto_mpt/extrato — como o relatório analítico do desktop agrupado: cada cliente/fornecedor + produto com
+ * movimento no período traz o saldo anterior, os movimentos com o saldo corrido (unidade base) e o saldo final.
+ * Na tela, até 500 movimentos por grupo (mais_movimentos diz quantos ficaram de fora); com limit=-1 (exportação), todos.
+ */
+module.exports.extrato = async function (req, res) {
+	try {
+		if (!await exigirConsulta(req, res, 'consultar o extrato MPT')) return;
+		const q = req.query;
+		const base = await montarSaldos(req, q, { extrato: true });
+		const [{ total, totais }, linhasGrupos] = await Promise.all([
+			totaisDosSaldos(base),
+			consultar(`SELECT * FROM (${base.sql}) t ORDER BY ${ordemDosSaldos(q, 'par')} ${pagina(q, 20)}`, base.repl),
+		]);
+		const grupos = linhasGrupos.map(formatarSaldo);
+		if (!grupos.length) return res.json({ total, totais, valores: base.valores, data: [] });
+
+		const permitido = await filtros.permitido(req);
+		const cond = await condicoes(req, q, permitido);
+		const pares = grupos.map((g) => `('${g.cli_for === 'F' ? 'F' : 'C'}', ${numero(g.cod_cli_for)}, ${numero(g.produto)})`).join(', ');
+		const valores = [base.valores.custo ? ', m.CUSTO_MEDIO custo_base' : '', base.valores.unitario ? ', m.VALOR_UNITARIO unitario_base' : ''].join('');
+		const movimentos = await consultar(`SELECT ${COLUNAS_BASE()}, ${filtros.SQL.LOTES()} lotes${valores}
+			${FROM()} WHERE ${cond.where} AND m.ITEM > 0 AND (m.CLI_FOR, m.COD_CLI_FOR, m.PRODUTO) IN (${pares})
+			ORDER BY m.CLI_FOR, m.COD_CLI_FOR, m.PRODUTO, m.DATA_MVTO, m.HORA_MVTO, m.CODIGO`, cond.repl);
+
+		const chave = (x) => `${x.cli_for}|${numero(x.cod_cli_for)}|${numero(x.produto)}`;
+		const porGrupo = new Map(grupos.map((g) => [chave(g), { ...g, saldo_final: g.saldo, lista: [], mais_movimentos: 0 }]));
+		const semLimite = parseInt(q.limit, 10) < 0;
+		const corrido = new Map();
+		movimentos.forEach((m) => {
+			const g = porGrupo.get(chave(m));
+			if (!g) return;
+			const saldo = n7((corrido.has(g) ? corrido.get(g) : g.anterior) + (m.ent_sai === 'S' ? -1 : 1) * numero(m.quantidade_base));
+			corrido.set(g, saldo);
+			if (!semLimite && g.lista.length >= MAX_MOVIMENTOS_GRUPO) { g.mais_movimentos += 1; return; }
+			const fator = numero(m.fator) || 1;
+			const item = { ...formatarLinha(m), saldo, lotes: m.lotes || null };
+			delete item.custo_base;
+			delete item.unitario_base;
+			if (base.valores.custo) Object.assign(item, { custo: n7(numero(m.custo_base) * fator), valor_custo: Math.round(numero(m.custo_base) * numero(m.quantidade_base) * 100) / 100 });
+			if (base.valores.unitario) Object.assign(item, { unitario: n7(numero(m.unitario_base) * fator), valor_unitario: Math.round(numero(m.unitario_base) * numero(m.quantidade_base) * 100) / 100 });
+			g.lista.push(item);
+		});
+		res.json({
+			total, totais, valores: base.valores,
+			data: grupos.map((g) => {
+				const r = porGrupo.get(chave(g));
+				const { lista, ...dados } = r;
+				return { ...dados, movimentos_lista: lista };
+			}),
+		});
+	} catch (e) {
+		responderErro(res, e, 'consultar o extrato MPT');
 	}
 };
 
@@ -323,16 +493,18 @@ async function lerMovimento(req, codigo, transaction) {
 
 module.exports.detalhe = async function (req, res) {
 	try {
-		if (!await exigir(req, res, PERMISSAO_CONSULTAR, 'consultar os acertos MPT')) return;
+		if (!await exigirConsulta(req, res, 'consultar os acertos MPT')) return;
 		const codigo = numero(helper.verificarDecodificarPk(req.params.codigo));
 		const l = await lerMovimento(req, codigo);
 		if (!l) return res.status(404).json({ message: `Movimento ${codigo} não encontrado ou de uma empresa que você não pode consultar.` });
-		const custos = await helper.verificarPermissao(filtros.PERMISSAO_CUSTOS, req.userId);
+		const { custo: custos, unitario } = await filtros.valoresPermitidos(req);
 		const r = formatarLinha(l);
 		delete r.custo_medio;
+		delete r.valor_unitario;
 		if (custos) Object.assign(r, { custo_medio: n7(l.custo_medio), valor_medio: n7(numero(l.custo_medio) * numero(l.quantidade_base)) });
+		if (unitario) r.valor_unitario = n7(l.valor_unitario);
 		const saldo = (await saldosDoTerceiro(l.cli_for, l.cod_cli_for, [l.produto])).get(numero(l.produto)) || 0;
-		res.json({ ...r, valor_unitario: n7(l.valor_unitario), ver_custos: !!custos, saldo_atual: saldo, pode_estornar: r.situacao === 'normal' });
+		res.json({ ...r, ver_custos: !!custos, ver_unitario: !!unitario, saldo_atual: saldo, pode_estornar: r.situacao === 'normal' });
 	} catch (e) {
 		responderErro(res, e, 'consultar o movimento MPT');
 	}

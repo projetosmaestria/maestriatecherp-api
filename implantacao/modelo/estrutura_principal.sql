@@ -18712,6 +18712,18 @@ CREATE TABLE `solicitacao_altera_ultimo_custo` (
   CONSTRAINT `FK_SOLIC_ULT_CUSTO_FORN` FOREIGN KEY (`FORNECEDOR_ID`) REFERENCES `modelo_publico`.`cad_forn` (`CODIGO`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=latin1;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `sped_ajuste_beneficio`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `sped_ajuste_beneficio` (
+  `COD_AJ` varchar(10) NOT NULL COMMENT 'Codigo do ajuste da apuracao (E111/E220/1921) ou do documento (C197/D197), com a UF',
+  `IND_BENEFICIO` char(1) NOT NULL DEFAULT '0' COMMENT '0 nao compoe; 1, 2, 3 alineas a, b, c do art. 385, V, da LC 214/2025; 9 nao prevista nelas',
+  `DESCRICAO` varchar(255) DEFAULT NULL COMMENT 'Descricao do ajuste para quem consulta a tabela',
+  `DATA_ALTERACAO` datetime DEFAULT NULL,
+  `LIG_ID_USUARIO` int(11) DEFAULT NULL COMMENT 'Usuario que gravou por ultimo',
+  PRIMARY KEY (`COD_AJ`)
+) ENGINE=InnoDB DEFAULT CHARSET=latin1 COMMENT='SPED Fiscal: indicador de beneficio (IND_BENEFICIO, leiaute 021) por codigo de ajuste';
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `sped_contribuicoes`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;

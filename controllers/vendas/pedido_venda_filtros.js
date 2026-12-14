@@ -204,6 +204,8 @@ function campos(tela) {
 			emLista: (valores) => `(c.ID_PROJETO IN (${valores}) OR c.PROJETO_SERVICO_ID IN (${valores}))`,
 			semValor: '(COALESCE(c.ID_PROJETO, 0) = 0 AND COALESCE(c.PROJETO_SERVICO_ID, 0) = 0)',
 		},
+		// Oportunidade do CRM que gerou o registro (cad_orca.CRM; 0 = sem oportunidade, como o desktop grava)
+		oportunidade: { rotulo: 'Oportunidade (código)', grupo: 'Identificação', tipo: 'numero', sql: 'NULLIF(c.CRM, 0)' },
 		tipo_pedido: { rotulo: 'Tipo de pedido', grupo: 'Identificação', tipo: 'lista', sql: 'c.TIPO_PEDIDO', semValor: '(c.TIPO_PEDIDO = 0)' },
 		tipo_os: comOs ? { rotulo: 'Tipo de OS', grupo: 'Identificação', tipo: 'lista', sql: 'c.TIPO_OS', semValor: '(c.TIPO_OS = 0)' } : null,
 		destacar: { rotulo: 'Destacado', grupo: 'Identificação', tipo: 'sn', sql: "IF(c.DESTACAR = 'S', 'S', 'N')" },
@@ -327,6 +329,7 @@ function colunas(tela) {
 		empresa: { rotulo: 'Empresa', grupo: 'Identificação', tipo: 'texto', dado: 'empresa', ordem: 'empresa' },
 		id_interna: { rotulo: 'Id. interna', grupo: 'Identificação', tipo: 'texto', dado: 'id_interna', ordem: 'id_interna' },
 		projeto: { rotulo: 'Projeto', grupo: 'Identificação', tipo: 'texto', sql: `(SELECT CONCAT(pj.ID_PROJETO, ' - ', TRIM(pj.DESCRICAO)) FROM ${P()}_publico.projeto pj WHERE pj.ID_PROJETO = COALESCE(NULLIF(c.ID_PROJETO, 0), c.PROJETO_SERVICO_ID) AND COALESCE(NULLIF(c.ID_PROJETO, 0), c.PROJETO_SERVICO_ID) > 0)` },
+		oportunidade: { rotulo: 'Oportunidade', grupo: 'Identificação', tipo: 'texto', sql: `(SELECT CONCAT(op.ID_OPORTUNIDADE, IF(LEFT(op.DESCRICAO, 1) = '{', '', CONCAT(' - ', TRIM(LEFT(op.DESCRICAO, 80))))) FROM ${P()}_principal.crm_oportunidade op WHERE op.ID_OPORTUNIDADE = c.CRM AND c.CRM > 0)` },
 		tipo_pedido: { rotulo: 'Tipo de pedido', grupo: 'Identificação', tipo: 'texto', dado: 'tipo_pedido_nome', ordem: false },
 		tipo_os: comOs ? { rotulo: 'Tipo de OS', grupo: 'Identificação', tipo: 'texto', dado: 'tipo_os_nome', ordem: false } : null,
 		gerado: tela === 'orcamentos' ? { rotulo: 'Gerado', grupo: 'Identificação', tipo: 'texto', sql: casos('c.TIPO', GERADOS) } : null,

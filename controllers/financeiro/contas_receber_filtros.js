@@ -14,6 +14,10 @@ const bancoEmpresa = require('../../utils/banco_empresa');
 const P = () => bancoEmpresa.prefixo();
 const FIN = () => bancoEmpresa.banco('financeiro');
 const consultar = (sql, replacements) => db_financeiro.query(sql, { type: QueryTypes.SELECT, replacements });
+// Plano, centro de custo e projeto: o título entra também quando a classificação está numa linha do rateio (ct_rateio),
+// para a listagem achar os títulos que o relatório gerencial mostra no grupo (ajuste de 12/12/2026)
+const noRateio = (colunaTitulo, colunaRateio) => (p) => `(${colunaTitulo} IN (${p}) OR EXISTS (SELECT 1 FROM ${FIN()}.ct_rateio rl
+	WHERE rl.RECEBER_ID = ct_receb.CODIGO AND IFNULL(rl.AGRUP_DESTINO, 0) = 0 AND rl.${colunaRateio} IN (${p})))`;
 
 const UFS = ['AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT', 'PA', 'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO'];
 const dataValida = (expr) => `(${expr} > '1900-01-01')`;
@@ -59,11 +63,11 @@ function campos() {
 
 		// Classificação (o desktop grava 0 para "sem vínculo")
 		vendedor: { rotulo: 'Vendedor', grupo: 'Classificação', tipo: 'lista', sql: 'ct_receb.VENDEDOR', semValor: '(IFNULL(ct_receb.VENDEDOR, 0) = 0)' },
-		plano_financeiro: { rotulo: 'Plano financeiro', grupo: 'Classificação', tipo: 'lista', sql: 'ct_receb.CENTRO_CUSTO', semValor: '(ct_receb.CENTRO_CUSTO = 0)' },
-		centro_custo: { rotulo: 'Centro de custo', grupo: 'Classificação', tipo: 'lista', sql: 'ct_receb.DEPART', semValor: '(ct_receb.DEPART = 0)' },
+		plano_financeiro: { rotulo: 'Plano financeiro', grupo: 'Classificação', tipo: 'lista', sql: 'ct_receb.CENTRO_CUSTO', semValor: '(ct_receb.CENTRO_CUSTO = 0)', emLista: noRateio('ct_receb.CENTRO_CUSTO', 'PLANO_ID') },
+		centro_custo: { rotulo: 'Centro de custo', grupo: 'Classificação', tipo: 'lista', sql: 'ct_receb.DEPART', semValor: '(ct_receb.DEPART = 0)', emLista: noRateio('ct_receb.DEPART', 'CENTROCUSTO_ID') },
 		tipo_recebimento: { rotulo: 'Tipo de recebimento', grupo: 'Classificação', tipo: 'lista', sql: 'ct_receb.TIPO_RECEBIMENTO', semValor: '(ct_receb.TIPO_RECEBIMENTO = 0)' },
 		get forma_pagamento() { return { rotulo: 'Forma de pagamento (do faturamento)', grupo: 'Classificação', tipo: 'lista', sql: FORMA_NOTA(), semValor: `(IFNULL(${FORMA_NOTA()}, 0) = 0)` }; },
-		projeto: { rotulo: 'Projeto', grupo: 'Classificação', tipo: 'lista', sql: 'ct_receb.ID_PROJETO', semValor: '(IFNULL(ct_receb.ID_PROJETO, 0) = 0)' },
+		projeto: { rotulo: 'Projeto', grupo: 'Classificação', tipo: 'lista', sql: 'ct_receb.ID_PROJETO', semValor: '(IFNULL(ct_receb.ID_PROJETO, 0) = 0)', emLista: noRateio('ct_receb.ID_PROJETO', 'PROJETO_ID') },
 
 		// Valores
 		valor: { rotulo: 'Valor', grupo: 'Valores', tipo: 'numero', unidade: 'R$', sql: 'ct_receb.VALOR' },
@@ -84,6 +88,7 @@ function campos() {
 		data_pagamento: { rotulo: 'Recebimento', grupo: 'Datas', tipo: 'data', sql: 'ct_receb.DATA_PGTO' },
 		competencia: { rotulo: 'Competência', grupo: 'Datas', tipo: 'data', sql: COMPETENCIA },
 		promessa: { rotulo: 'Promessa de pagamento', grupo: 'Datas', tipo: 'data', sql: 'DATE(ct_receb.PROMESSADEPAGAMENTO)' },
+		data_desconto: { rotulo: 'Data do desconto (banco)', grupo: 'Datas', tipo: 'data', sql: 'ct_receb.DATA_DESCONTO' },
 	};
 }
 
@@ -122,6 +127,8 @@ function colunas() {
 		data_lancamento: { rotulo: 'Lançamento', grupo: 'Datas', tipo: 'data', dado: 'data_lancamento', ordem: 'data_lancamento' },
 		data_pagamento: { rotulo: 'Recebimento', grupo: 'Datas', tipo: 'data', dado: 'data_pagamento', ordem: 'data_pagamento' },
 		competencia: { rotulo: 'Competência', grupo: 'Datas', tipo: 'texto', dado: 'competencia', ordem: false },
+		data_desconto: { rotulo: 'Data do desconto', grupo: 'Datas', tipo: 'data', dado: 'data_desconto', ordem: 'data_desconto' },
+		get conta_desconto() { return { rotulo: 'Conta do desconto', grupo: 'Valores', tipo: 'texto', sql: nomeEm('ct_mvto', FIN(), 'CODIGO', 'ct_receb.CONTA_DESCONTO') }; },
 		get conta_baixa() {
 			return {
 				rotulo: 'Conta da baixa', grupo: 'Valores', tipo: 'texto', ordem: false,
@@ -141,6 +148,7 @@ const ATALHOS = [
 	{ nome: 'Vencem nos próximos 7 dias', definicao: { op: 'E', itens: [{ campo: 'vencimento', operador: 'proximos_7' }] } },
 	{ nome: 'Lançados manualmente (sem nota)', definicao: { op: 'E', itens: [{ campo: 'do_faturamento', operador: 'nao' }] } },
 	{ nome: 'Sem centro de custo', definicao: { op: 'E', itens: [{ campo: 'centro_custo', operador: 'vazio' }] } },
+	{ nome: 'Descontados no banco', definicao: { op: 'E', itens: [{ campo: 'descontado', operador: 'sim' }] } },
 	{ nome: 'Em cartório, caução ou perdidos', definicao: { op: 'OU', itens: [{ campo: 'em_cartorio', operador: 'sim' }, { campo: 'em_caucao', operador: 'sim' }, { campo: 'perdido', operador: 'sim' }] } },
 	{ nome: 'Acima de R$ 10.000', definicao: { op: 'E', itens: [{ campo: 'valor', operador: 'maior_igual', valor: 10000 }] } },
 ];

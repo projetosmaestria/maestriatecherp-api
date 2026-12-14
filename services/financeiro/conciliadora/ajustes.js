@@ -137,16 +137,44 @@ async function contas(empresa) {
 }
 
 /**
- * Lança os ajustes (itens da prévia, já conferidos pelo controller: grupo "ajustes") como despesa na conta de cartão.
- * Tudo numa transação, com a trava do COD_BAIXA. Devolve { conciliacao_id, itens: [{ id, ct_pagar, valor }], logs, total, conta }.
+ * Plano financeiro e centro de custo escolhidos na janela de lançamento (opcionais: sem eles valem os da conta).
+ * `plano` = código > 0 (conta de lançamento ativa); `centro` = undefined (o da conta), 0 (sem centro) ou código ativo.
+ * Devolve { plano_id, plano, centro_id, centro } ou lança 422 com a lista dos problemas.
  */
-async function lancar({ empresa, inicio, fim, itens, conta: contaId }) {
+async function escolhas(conta, { plano, centro }) {
+    const r = { plano_id: conta.plano_id, plano: conta.plano, centro_id: conta.centro_id, centro: conta.centro };
+    const problemas = [];
+    if (plano !== undefined && Number(plano) !== conta.plano_id) {
+        const [p] = await consultar(`SELECT CODIGO AS id, TRIM(NOME) AS nome FROM ${PRI()}.plano_financeiro WHERE CODIGO = :c AND TIPO = 'O' AND IFNULL(ATIVO, 'S') = 'S'`, { c: Number(plano) || 0 });
+        if (p) Object.assign(r, { plano_id: Number(p.id), plano: texto(p.nome) });
+        else problemas.push(`o plano financeiro ${Number(plano) || '(não informado)'} não existe, está inativo ou não é uma conta de lançamento (operacional)`);
+    }
+    if (centro !== undefined && Number(centro) !== conta.centro_id) {
+        if (!(Number(centro) > 0)) Object.assign(r, { centro_id: 0, centro: '' });
+        else {
+            const [c] = await consultar(`SELECT CODIGO AS id, TRIM(NOME) AS nome FROM ${PRI()}.centro_custo WHERE CODIGO = :c AND IFNULL(ATIVO, 'S') = 'S'`, { c: Number(centro) });
+            if (c) Object.assign(r, { centro_id: Number(c.id), centro: texto(c.nome) });
+            else problemas.push(`o centro de custo ${Number(centro)} não existe ou está inativo`);
+        }
+    }
+    if (problemas.length) throw new ErroBaixa(422, `Nenhum ajuste foi lançado: ${problemas.join('; ')}. Escolha outro e tente de novo.`, { problemas });
+    return r;
+}
+
+/**
+ * Lança os ajustes (itens da prévia, já conferidos pelo controller: grupo "ajustes") como despesa na conta de cartão.
+ * `plano`/`centro` opcionais trocam, só neste lançamento, o plano financeiro e o centro de custo da taxa da conta.
+ * Tudo numa transação, com a trava do COD_BAIXA. Devolve { conciliacao_id, itens: [{ id, ct_pagar, valor }], logs, total, conta, plano_id, plano, centro_id, centro }.
+ */
+async function lancar({ empresa, inicio, fim, itens, conta: contaId, plano, centro }) {
     const conta = (await contas(empresa)).find((c) => c.id === Number(contaId));
     if (!conta) throw new ErroBaixa(422, `A conta movimento ${Number(contaId) || '(não informada)'} não é uma conta de cartão ativa desta empresa. Escolha a conta de cartão onde a adquirente debitou os ajustes.`);
-    if (!conta.taxa_configurada) {
-        const falta = [conta.fornecedor_id ? '' : 'o fornecedor', conta.plano_id ? '' : 'o plano financeiro', conta.tipo_pagamento_id ? '' : 'o tipo de pagamento'].filter(Boolean);
+    // O plano da conta só é exigido quando a janela não escolheu outro
+    const falta = [conta.fornecedor_id ? '' : 'o fornecedor', conta.plano_id || Number(plano) > 0 ? '' : 'o plano financeiro', conta.tipo_pagamento_id ? '' : 'o tipo de pagamento'].filter(Boolean);
+    if (falta.length) {
         throw new ErroBaixa(422, `A conta movimento ${conta.id} - ${conta.nome} está sem ${falta.join(', ')} da taxa da Conciliadora. Configure a conta movimento ${conta.id} (seção "Conciliadora") e tente de novo.`, { conta: conta.id, configurar: true });
     }
+    const esc = await escolhas(conta, { plano, centro });
     const semData = itens.filter((i) => !dataDe(i));
     if (semData.length) throw new ErroBaixa(422, `Ajuste(s) sem data de pagamento: ${semData.map((i) => i.resumo_venda || i.id).join(', ')}.`);
 
@@ -166,14 +194,14 @@ async function lancar({ empresa, inicio, fim, itens, conta: contaId }) {
                 const documento = documentoDe(i);
                 const data = dataDe(i);
                 const ctPagar = await baixa.gerarPagamentoBaixado(t, logs, {
-                    data, centro: conta.centro_id, valor, plano: conta.plano_id, filial: Number(empresa), fornecedor: conta.fornecedor_id,
+                    data, centro: esc.centro_id, valor, plano: esc.plano_id, filial: Number(empresa), fornecedor: conta.fornecedor_id,
                     conta: conta.id, tipoPagamento: conta.tipo_pagamento_id, documento, historico: historicoDe(i),
                 });
-                logs.push(['1', `DESPESA DE AJUSTE DA ADQUIRENTE - MaestriaTech Conciliação - Título: ${ctPagar}; Documento: ${documento}; Data do pagamento: ${dataBr(data)}; Valor: ${moeda(valor)}; Conciliadora ID: ${i.id}`]);
+                logs.push(['1', `DESPESA DE AJUSTE DA ADQUIRENTE - MaestriaTech Conciliação - Título: ${ctPagar}; Documento: ${documento}; Data do pagamento: ${dataBr(data)}; Valor: ${moeda(valor)}; Plano: ${esc.plano_id}; Centro: ${esc.centro_id || "sem centro"}; Conciliadora ID: ${i.id}`]);
                 feitos.push({ item: i, ct_pagar: ctPagar, valor, documento });
             }
             const json = jsonAscii({
-                tipo: TIPO_LOTE, conta: conta.id,
+                tipo: TIPO_LOTE, conta: conta.id, plano: esc.plano_id, centro: esc.centro_id,
                 itens: feitos.map((f) => ({ ...f.item, ct_pagar: f.ct_pagar, valor_despesa: f.valor, documento: f.documento })),
             });
             const [lote] = await executar(`
@@ -183,7 +211,7 @@ async function lancar({ empresa, inicio, fim, itens, conta: contaId }) {
             logs.push(['1', `LANÇAMENTO DE AJUSTES DA ADQUIRENTE MaestriaTech - ${lote}`]);
             await t.commit();
             return {
-                conciliacao_id: lote, logs, conta,
+                conciliacao_id: lote, logs, conta, ...esc,
                 itens: feitos.map((f) => ({ id: f.item.id, ct_pagar: f.ct_pagar, valor: f.valor, documento: f.documento })),
                 total: r2(feitos.reduce((s, f) => s + f.valor, 0)),
             };

@@ -154,6 +154,23 @@ descrição "Teste dourado: …" (ICMS e IBS/CBS só para emitente de SP; IPI, F
 nota de origem 99001 para a devolução. Nas listagens do demo esses registros só aparecem com o filtro de inativos. O teste
 (`npm run test:dourado`) recria esses dados a cada execução. Sozinho: `node demo/dados/fiscal_dourado.js [--limpar]`.
 
+**Apuração do ICMS, do NCM e do PIS/COFINS** (`demo/dados/apuracao_fiscal.js`, por SQL): 16 notas da empresa 1 no mês anterior à data
+base (a competência com que a Apuração do ICMS abre), marcadas com `OBSERVACOES = 'Demo apuração fiscal'`, com o ICMS por item
+em `mvto_tributos`: compras 1.102 (19 %) e 2.102 (12 %), uso e consumo 1.556 sem crédito, devolução 1.202, CT-e de frete
+1.353 (transação 12, valores do cabeçalho), vendas 5.102 com item isento (CST 040), 6.102, 5.405 com ST, bonificação 5.910
+e uma venda sem impostos por item (ICMS só no total da nota), que mostra o aviso de rateio. Cria as regras de CFOP que
+faltavam (E 353, E 556, S 405, S 910 e S 933, com `APLICACAO` igual à marca). O saldo do mês fica devedor (a recolher).
+Os itens levam também PIS e COFINS no regime não cumulativo (1,65 % e 7,6 %): vendas com CST 01, ST com alíquota zero
+(06), bonificação em outras saídas (49), compras com crédito (50) e uso e consumo sem crédito (70); a compra 2.102 grava só
+a base combinada (`BASE_PIS_COFINS`) e a venda sem impostos por item mostra o aviso da Apuração do PIS/PASEP e da COFINS.
+Sozinho: `node demo/dados/apuracao_fiscal.js [--limpar]`.
+
+**Livro fiscal** (`demo/dados/livro_fiscal.js`, por SQL): no mês anterior à data base (o período com que os registros de
+entrada e de saída abrem), três notas da empresa 1 marcadas com `OBSERVACOES = 'Demo livro fiscal'`: CT-e de frete 1.353
+(transação 12, valores do cabeçalho, ICMS 12 %), nota complementar de ICMS (transação 17) e uma venda cancelada (só aparece
+com a situação "Canceladas" marcada, fora dos totais). As demais notas do período vêm do faturamento, dos serviços e das
+compras. Sozinho: `node demo/dados/livro_fiscal.js [--limpar]`.
+
 **Avaliação de fornecedores (IQF)** (`demo/dados/avaliacao_fornecedores.js`, por SQL; `docs/avaliacao_fornecedores.md`): liga a
 avaliação (`parametros_web`, início há ~14 meses), liga grupos às categorias (Insumo crítico: cimento, tubos, fios e disjuntores;
 Material de consumo: tintas, parafusos e EPI; Serviço: instalação e montagem) e grava 63 pedidos de compra dos últimos 12 meses com a
@@ -203,6 +220,16 @@ Produção resolvido há mais de um mês) e da serralheria `OPD-101` com OPs de 
 apontada (2h30) e com o material usado (custos completos; excluir o retrabalho → 409) e a da porta sem movimento (pode ser
 excluído); duas linhas da planilha antiga importadas (`PLAN-0001` e `PLAN-0002`). Rodar depois de `previsao_carregamento.js` e
 `ppcp_ordem_producao.js`. Sozinho: `node demo/dados/retrabalhos.js` (refaz só o que ele criou).
+
+**SPED Fiscal** (`demo/dados/sped_fiscal.js`, depois do espelho fiscal; `docs/sped_fiscal/tela.md`): o mês passado da empresa 1
+pronto para gerar, tudo fictício — IBGE das empresas 1 e 2, contador da empresa 1 com CPF gerado, endereço e município,
+séries 55/65 com o modelo fiscal (`MOD_SINTEGRA`) igual ao modelo, notas do mês com chave marcadas como autorizadas
+(canceladas como canceladas) e o CFOP do cabeçalho pelo primeiro item, no faturamento e no espelho (sem criar diferença),
+códigos de receita fictícios das obrigações (E116 1015, E250 1023, E316 DIFAL 1031 e FCP 1040) e dias de vencimento (12, 9 e
+15); cinco regras de crédito pela API (compra para revenda credita só o ICMS, devolução alterada para creditar ICMS e IPI,
+uso e consumo sem crédito e com o CFOP fora da transação, com aviso) e quatro indicadores de benefício (um alterado); a
+original do mês gerada pela API e marcada como transmitida (recibo fictício) e um substituto concluído. Reexecutável (não
+duplica). Sozinho, com a API demo no ar: `node demo/dados/sped_fiscal.js` (`DEMO_API` para outra porta).
 
 ## O que foi copiado de engepad (só catálogos)
 

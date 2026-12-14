@@ -121,6 +121,8 @@ function condicoes(filtros, filiaisLista, rateio, { semCartao = false } = {}) {
 	lista.push(`${plano} IN (:planos)`);
 	if (filtros.projetos && filtros.projetos.length) lista.push(`${projeto} IN (:projetos)`);
 	if (filtros.centrosCusto.length) lista.push(`${centro} IN (:centrosCusto)`);
+	// Atividade do projeto (Previsto x realizado: a do cenário); o DRE não filtra
+	if (filtros.atividades && filtros.atividades.length) lista.push(`${rateio ? 'ra.ATIVIDADE_ID' : 'P.ID_ATIVIDADE'} IN (:atividades)`);
 	return lista.join('\n           AND ');
 }
 
@@ -178,6 +180,7 @@ function condicoesCartao(filtros, filiaisLista, rateio) {
 	lista.push(`${plano} IN (:planos)`);
 	if (filtros.projetos && filtros.projetos.length) lista.push(`${projeto} IN (:projetos)`);
 	if (filtros.centrosCusto.length) lista.push(`${centro} IN (:centrosCusto)`);
+	if (filtros.atividades && filtros.atividades.length) lista.push(`${rateio ? 'ra.ATIVIDADE_ID' : 'IFNULL(P.ID_ATIVIDADE, 0)'} IN (:atividades)`);
 	return lista.join('\n           AND ');
 }
 
@@ -228,6 +231,7 @@ function substituicoes(filtros, filiaisLista, planoIds) {
 		fim: calculo.ultimoDia(filtros.periodos[filtros.periodos.length - 1]),
 		projetos: filtros.projetos && filtros.projetos.length ? filtros.projetos : [-1],
 		centrosCusto: filtros.centrosCusto.length ? filtros.centrosCusto : [-1],
+		atividades: filtros.atividades && filtros.atividades.length ? filtros.atividades : [-1],
 		filiais: filiaisLista && filiaisLista.length ? filiaisLista : [-1],
 	};
 }
@@ -583,5 +587,5 @@ async function opcoes(req) {
 
 module.exports = {
 	CALCULADAS, NOMES_CALCULADAS, ErroDre, planos, carregarModelo, sqlSomaTitulos, sqlListaTitulos, somarTitulos, apurar, titulos, sqlSomaCartao,
-	gravarValores, opcoes, empresasLiberadas, rotulosDosFiltros, valoresDigitados, regimePadrao, expressoesValor,
+	gravarValores, opcoes, empresasLiberadas, rotulosDosFiltros, valoresDigitados, regimePadrao, expressoesValor, substituicoes, usaCartao,
 };

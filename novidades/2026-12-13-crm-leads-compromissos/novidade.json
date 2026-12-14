@@ -1,0 +1,9 @@
+{
+  "titulo": "Compromissos no lead e observação ao concluir tarefas do CRM",
+  "descricao": "No lead (CRM e BI > Leads), o menu Mais ações ganhou \"Novo compromisso\": a Agenda abre com o compromisso já ligado ao lead e, ao gravar, você volta para o lead. O cadastro do lead mostra o cartão \"Compromissos\" (os próximos e os anteriores; clique para abrir na Agenda), o resumo da lista mostra os próximos compromissos e o Relatório de leads pode exibir os compromissos de cada lead.\nTarefas do CRM (de leads e oportunidades): com o parâmetro \"Encerrar tarefa do CRM sem observação\" = Não (Parâmetros do sistema, assunto CRM), ao concluir a tarefa o SAX Web pede a observação de encerramento, que fica registrada na linha do tempo da tarefa.\nPermissões: Aba CRM > Cadastro > 191 - CRM Lista de Leads > Criar Compromissos (191.06), além da Agenda (578 - Agenda - Vendas > Utilitários > Novo).",
+  "modulo": 6,
+  "data_inicio": "2026-12-13",
+  "data_fim": "2027-01-12",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-leads-do-crm/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

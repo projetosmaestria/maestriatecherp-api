@@ -13,7 +13,7 @@
  */
 
 /**
- * Tipos de documento (todos de cad_orca): orçamento (TIPO 1/2 em aberto), pedido (TIPO 1/2 aprovado em diante), contrato
+ * Tipos de documento de venda (cad_orca): orçamento (TIPO 1/2 em aberto), pedido (TIPO 1/2 aprovado em diante), contrato
  * (TIPO 4), ordem de serviço (TIPO 3, em qualquer fase, como o desktop: TIPO_DOC 'OS') e devolução de venda (TIPO 5, 'DV').
  */
 const TIPOS = {
@@ -26,6 +26,12 @@ const TIPOS = {
 	contrato_venda: { nome: 'Contrato de venda', modulo: 'Vendas', provedor: 'venda', desktop: 'C', listaDesktop: 'OUTROS', contrato: true },
 	ordem_servico: { nome: 'Ordem de serviço', modulo: 'Vendas', provedor: 'venda', desktop: 'OS', listaDesktop: 'OS' },
 	devolucao_venda: { nome: 'Devolução de venda', modulo: 'Vendas', provedor: 'venda', desktop: 'DV', listaDesktop: 'OUTROS' },
+	// Contábil e Escrita > Livro fiscal > Termos abertura/encerramento (provedores/livro_fiscal.js). Sem registro: os dados
+	// vêm da tela do termo. Só os grupos e os blocos listados valem para ele (cliente, itens, totais... não existem aqui).
+	termo_livro_fiscal: {
+		nome: 'Termo de abertura/encerramento do livro fiscal', modulo: 'Contábil e Escrita', provedor: 'livro_fiscal', semRegistro: true,
+		grupos: ['Empresa', 'Termo do livro fiscal', 'Página'], blocos: ['cabecalho_empresa', 'termo_livro_fiscal', 'rodape_pagina'],
+	},
 };
 
 /** Listas que se repetem: nome do data-repetir → nome da variável de cada linha. */
@@ -624,11 +630,36 @@ const GRUPOS = [
 		['assinaturas.empresa_cnpj', 'CNPJ da empresa', 'documento', '', { fonte: 'empresa.cnpj' }],
 		['assinaturas.vendedor_nome', 'Nome do vendedor', 'texto', '', { fonte: 'vendedor.nome' }],
 	] },
+	{ grupo: 'Termo do livro fiscal', tipos: ['termo_livro_fiscal'], ajuda: 'Valores escolhidos na tela do termo (Contábil e Escrita > Livro fiscal > Termos abertura/encerramento).', itens: [
+		['termo.tipo', 'Abertura ou Encerramento', 'texto'],
+		['termo.tipo_minusculo', 'abertura ou encerramento (minúsculas)', 'texto'],
+		['termo.tipo_maiusculo', 'ABERTURA ou ENCERRAMENTO (maiúsculas)', 'texto'],
+		['termo.abertura', 'É termo de abertura (S/N)', 'texto', 'Use nas condições: "mostrar só se" igual a S (abertura) ou N (encerramento).'],
+		['termo.livro', 'Entradas ou Saídas', 'texto'],
+		['termo.livro_minusculo', 'entradas ou saídas (minúsculas)', 'texto'],
+		['termo.livro_maiusculo', 'ENTRADAS ou SAÍDAS (maiúsculas)', 'texto'],
+		['termo.registro', 'Nome do livro ("Registro de Entradas")', 'texto'],
+		['termo.numero', 'Número do livro', 'inteiro'],
+		['termo.modelo', 'Modelo do livro', 'texto'],
+		['termo.folhas', 'Quantidade de folhas', 'inteiro'],
+		['termo.folhas_extenso', 'Quantidade de folhas por extenso', 'texto', 'No feminino, como pede "folhas" ("quinhentas", "duas mil e uma").'],
+		['termo.data', 'Data do termo', 'data'],
+		['termo.data_extenso', 'Data do termo por extenso', 'data_extenso', '', { fonte: 'termo.data' }],
+		['termo.local_data', 'Local e data', 'texto', 'Cidade da empresa e a data do termo por extenso ("Maringá, 12 de dezembro de 2026").'],
+	] },
 	{ grupo: 'Página', pagina: true, ajuda: 'Use no cabeçalho ou no rodapé: o número muda em cada página do PDF.', itens: [
 		['pagina.numero', 'Número da página', 'pagina'],
 		['pagina.total', 'Total de páginas', 'pagina'],
 	] },
 ];
+
+/** O grupo vale para o tipo: restrito por g.tipos e, nos tipos com lista própria (t.grupos), só os listados. */
+function grupoDoTipo(g, tipo) {
+	const t = TIPOS[tipo];
+	if (!t) return false;
+	if (g.tipos && !g.tipos.includes(tipo)) return false;
+	return !t.grupos || t.grupos.includes(g.grupo);
+}
 
 /** Variáveis do tipo: { chave: { chave, grupo, rotulo, tipo, descricao, fonte, lista } }. */
 function variaveis(tipo) {
@@ -636,7 +667,7 @@ function variaveis(tipo) {
 	const saida = {};
 	if (!t) return saida;
 	for (const g of GRUPOS) {
-		if (g.tipos && !g.tipos.includes(tipo)) continue;
+		if (!grupoDoTipo(g, tipo)) continue;
 		for (const [chave, rotulo, formato, descricao, extras] of g.itens) {
 			saida[chave] = { chave, grupo: (g.nomes && g.nomes[tipo]) || g.grupo, rotulo, tipo: formato, descricao: descricao || '', fonte: (extras && extras.fonte) || chave, lista: g.lista || null };
 		}
@@ -648,7 +679,7 @@ function variaveis(tipo) {
 function grupos(tipo, exemplos = {}) {
 	const t = TIPOS[tipo];
 	if (!t) return [];
-	return GRUPOS.filter((g) => !g.tipos || g.tipos.includes(tipo)).map((g) => ({
+	return GRUPOS.filter((g) => grupoDoTipo(g, tipo)).map((g) => ({
 		grupo: (g.nomes && g.nomes[tipo]) || g.grupo, lista: g.lista || null, ajuda: g.ajuda || '',
 		itens: g.itens.map(([chave, rotulo, formato, descricao]) => ({ chave, rotulo, tipo: formato, descricao: descricao || '', exemplo: exemplos[chave] ?? '' })),
 	}));
@@ -743,6 +774,9 @@ const CHECKLISTS = `<table class="doc-tabela" style="width:100%"><thead><tr><th 
 const TERMO_DEVOLUCAO = `<h3 style="text-align:center">TERMO DE DEVOLUÇÃO Nº {{documento.numero}}</h3>
 <p style="text-align:justify">Recebemos de {{cliente.nome}}, CPF/CNPJ {{cliente.documento}}, em {{documento.data_cadastro}}, os itens abaixo em devolução<span data-se="documento.origem" data-se-op="preenchido"> referentes ao pedido {{documento.origem}}</span>, no valor total de R$ {{totais.geral}} ({{totais.geral_extenso}}).</p>`;
 
+// Texto padrão do termo do livro fiscal (o mesmo usado quando a empresa não tem modelo)
+const TERMO_LIVRO_FISCAL = require('./provedores/livro_fiscal_texto');
+
 const BLOCOS = [
 	{ chave: 'cabecalho_empresa', nome: 'Cabeçalho da empresa com logomarca', icone: 'fa-building', html: CABECALHO_EMPRESA },
 	{ chave: 'dados_cliente', nome: 'Dados do cliente', icone: 'fa-user', html: DADOS_CLIENTE },
@@ -757,13 +791,14 @@ const BLOCOS = [
 	{ chave: 'vigencia', nome: 'Vigência do contrato', icone: 'fa-file-signature', html: VIGENCIA, tipos: ['contrato_venda'] },
 	{ chave: 'assinaturas', nome: 'Assinaturas (empresa e cliente)', icone: 'fa-signature', html: ASSINATURAS },
 	{ chave: 'testemunhas', nome: 'Testemunhas', icone: 'fa-user-friends', html: TESTEMUNHAS, tipos: ['contrato_venda'] },
+	{ chave: 'termo_livro_fiscal', nome: 'Termo de abertura/encerramento (texto padrão)', icone: 'fa-book', html: TERMO_LIVRO_FISCAL, tipos: ['termo_livro_fiscal'] },
 	{ chave: 'rodape_pagina', nome: 'Rodapé com "Página X de Y"', icone: 'fa-shoe-prints', html: RODAPE_PAGINA, area: 'rodape' },
 ];
 
 function blocos(tipo) {
 	const t = TIPOS[tipo];
 	if (!t) return [];
-	return BLOCOS.filter((b) => !b.tipos || b.tipos.includes(tipo)).map(({ tipos: _t, nomes, ...b }) => ({ ...b, nome: (nomes && nomes[tipo]) || b.nome }));
+	return BLOCOS.filter((b) => (!b.tipos || b.tipos.includes(tipo)) && (!t.blocos || t.blocos.includes(b.chave))).map(({ tipos: _t, nomes, ...b }) => ({ ...b, nome: (nomes && nomes[tipo]) || b.nome }));
 }
 
 module.exports = { TIPOS, LISTAS, GRUPOS, variaveis, grupos, blocos, listas, linhasDaLista };

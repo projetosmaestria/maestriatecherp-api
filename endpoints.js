@@ -157,6 +157,8 @@ module.exports = function (app) {
     app.use('/faturamentos', require('./routes/financeiro/faturamento_documentos.js'));
     app.use('/faturamentos', require('./routes/financeiro/faturamentos.js'));
     app.use('/contas_receber', require('./routes/financeiro/contas_receber.js'));
+    app.use('/relatorio_recebimentos', require('./routes/financeiro/relatorio_recebimentos'));
+    app.use('/relatorio_pagamentos', require('./routes/financeiro/relatorio_pagamentos'));
     app.use('/cobranca', require('./routes/financeiro/cobranca.js'));
     // Cobrança registrada pelo SAX Web (motor único de cobrança: services/financeiro/cobranca_bancaria)
     app.use('/cobranca_bancaria', require('./routes/financeiro/cobranca_bancaria'));
@@ -174,6 +176,7 @@ module.exports = function (app) {
     app.use('/cheque_recebido', require('./routes/financeiro/cheque_recebido'));
     app.use('/deposito_cheque', require('./routes/financeiro/deposito_cheque'));
     app.use('/cenario', require('./routes/financeiro/cenario'));
+    app.use('/previsto_realizado', require('./routes/financeiro/previsto_realizado'));
     app.use('/ferias', require('./routes/financeiro/ferias'));
     app.use('/desconto_cheque', require('./routes/financeiro/desconto_cheque'));
     app.use('/cartao_receber', require('./routes/financeiro/cartao_receber.js'));
@@ -302,10 +305,25 @@ module.exports = function (app) {
     app.use('/contabil_lancamento', require('./routes/contabil/lancamento'));
     app.use('/contabil_historico', require('./routes/contabil/historico'));
     app.use('/contabil_razao', require('./routes/contabil/razao'));
+    app.use('/contabil_balancete', require('./routes/contabil/balancete'));
+    app.use('/contabil_resumo_balancete', require('./routes/contabil/resumo_balancete'));
+    app.use('/contabil_demonstrativo_anual', require('./routes/contabil/demonstrativo_anual'));
+    app.use('/contabil_taxa_inadimplencia', require('./routes/contabil/taxa_inadimplencia'));
+    app.use('/contabil_previsto_realizado', require('./routes/contabil/previsto_realizado'));
+    app.use('/contabil_publicidade', require('./routes/contabil/publicidade'));
+    app.use('/contabil_diario', require('./routes/contabil/diario'));
     app.use('/contabil_inventario', require('./routes/contabil/inventario'));
     app.use('/contabil_correcao_inventario', require('./routes/contabil/correcao_inventario'));
+    app.use('/contabil_espelho_fiscal', require('./routes/contabil/espelho_fiscal'));
+    app.use('/contabil_sped_fiscal', require('./routes/contabil/sped_fiscal'));
+    app.use('/contabil_sped_creditos', require('./routes/contabil/sped_creditos'));
+    app.use('/contabil_sped_beneficio', require('./routes/contabil/sped_beneficio'));
     app.use('/contabil_posicao_inventario', require('./routes/contabil/posicao_inventario'));
     app.use('/contabil_movimento_inventario', require('./routes/contabil/movimento_inventario'));
+    app.use('/contabil_apuracao_icms', require('./routes/contabil/apuracao_icms'));
+    app.use('/contabil_apuracao_ncm', require('./routes/contabil/apuracao_ncm'));
+    app.use('/contabil_apuracao_pis_cofins', require('./routes/contabil/apuracao_pis_cofins'));
+    app.use('/contabil_livro_fiscal', require('./routes/contabil/livro_fiscal'));
     app.use('/dimob', require('./routes/imobiliaria/dimob'));
     app.use('/parametros_imobiliaria', require('./routes/imobiliaria/parametros_imobiliaria'));
     app.use('/dimob_arquivo', require('./routes/imobiliaria/dimob_arquivo'));
@@ -360,6 +378,15 @@ module.exports = function (app) {
     app.use('/crm_midia', require('./routes/crm/cadastros')('midia'));
     app.use('/crm_campanha', require('./routes/crm/cadastros')('campanha'));
     app.use('/crm_evento', require('./routes/crm/cadastros')('evento'));
+    // CRM e BI > Cadastros > Estratégias (194) e Configurações > Status de oportunidades (1049)
+    app.use('/crm_estrategia', require('./routes/crm/estrategia'));
+    app.use('/crm_status_oportunidade', require('./routes/crm/status_oportunidade'));
+    // CRM e BI: concorrentes (193) e oportunidades (190, com os concorrentes da oportunidade)
+    app.use('/crm_concorrente', require('./routes/crm/concorrente'));
+    app.use('/crm_oportunidade', require('./routes/crm/oportunidade'));
+    app.use('/crm_lead', require('./routes/crm/lead'));
+    // CRM e BI > Histórico de leads (443)
+    app.use('/crm_lead_historico', require('./routes/crm/lead_historico'));
     app.use('/nfe', require('./routes/vendas/nfe'));
     app.use('/microrregiao', require('./routes/vendas/vend_microrregiao'));
     app.use('/parametros', require('./routes/parametro/parametros'));

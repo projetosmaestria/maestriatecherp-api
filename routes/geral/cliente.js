@@ -41,6 +41,17 @@ router.get('/:id/saldos', verificarjwt, (req, res) => acoes.saldos(req, res));
 router.get('/:id/historicos', verificarjwt, (req, res) => acoes.historicos(req, res));
 router.get('/:id/historico_vendedor', verificarjwt, (req, res) => acoes.historicoVendedor(req, res));
 router.put('/:id/credito', verificarjwt, (req, res) => acoes.liberarCredito(req, res));
+router.get('/:id/contatos_efetuados', verificarjwt, (req, res) => acoes.contatosEfetuados(req, res));
+router.post('/:id/contatos_efetuados', verificarjwt, (req, res) => acoes.incluirContatoEfetuado(req, res)); // { canal, mensagem, efetivado }
+router.delete('/:id/contatos_efetuados/:contato', verificarjwt, (req, res) => acoes.excluirContatoEfetuado(req, res));
+
+/* Catálogos enviados do Mais ações (controllers/geral/cliente_catalogos.js) */
+const catalogos = require("../../controllers/geral/cliente_catalogos");
+router.get('/:id/catalogos', verificarjwt, (req, res) => catalogos.index(req, res));
+router.post('/:id/catalogos', verificarjwt, (req, res) => catalogos.adicionar(req, res)); // { catalogo }
+router.post('/:id/catalogos/enviados', verificarjwt, (req, res) => catalogos.enviados(req, res)); // { linhas: [] }
+router.post('/:id/catalogos/etiqueta', verificarjwt, (req, res) => catalogos.etiqueta(req, res)); // { gabarito, endereco, copias, posicao_inicial, marcar_envio, linhas }
+router.delete('/:id/catalogos/:linha', verificarjwt, (req, res) => catalogos.remover(req, res));
 
 /* Fotos, anexos e produtos que o cliente possui (controllers/geral/cliente_arquivos.js; gravam na hora) */
 const arquivos = require("../../controllers/geral/cliente_arquivos");

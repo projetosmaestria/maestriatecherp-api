@@ -6,6 +6,7 @@ const auditoria = require('../../utils/auditoria');
 const anexosDisco = require('../../services/geral/projeto_anexos');
 const T = require('./projeto_tarefa')._interno;
 const portal = require('../../utils/projeto_portal');
+const bancoEmpresa = require('../../utils/banco_empresa');
 
 /*
  * Linha do tempo das tarefas de projeto — etapa 2 da gestão de projetos (docs/projetos/gestao_projetos_decisoes.md,
@@ -59,23 +60,52 @@ function erro500(res, erro, acao) {
 	if (!res.headersSent) res.status(500).json({ message: `Erro ao ${acao}. Nada foi gravado.` });
 }
 
-/** Tarefa da rota visível ao usuário com 1045.01; senão responde (403/404) e devolve null. */
+/**
+ * Tarefa da rota visível ao usuário; senão responde (403/404) e devolve null. Projeto: 1045.01 e participar do
+ * projeto; CRM: participante da tarefa, ou 190.01 e a oportunidade visível (projeto_tarefa.js, conferirAcesso).
+ */
 async function tarefaDaRota(req, res) {
-	if (!await helper.verificarPermissao(T.PERMISSAO.consultar, req.userId)) {
-		T.semPermissao(res, 'consultar', 'Consultar (1045.01)');
-		return null;
-	}
 	const ac = await T.acesso(req);
-	const tarefa = await T.tarefaVisivel(req, tarefaPk(req), ac);
-	if (!tarefa) {
-		res.status(404).json({ message: `Tarefa ${req.params.id} não encontrada ou de um projeto de que você não participa.` });
-		return null;
-	}
-	return { tarefa, ac };
+	const tarefa = await T.tarefaDaRota(req, res, ac);
+	return tarefa ? { tarefa, ac } : null;
 }
 
-/** Participantes ativos do projeto com a permissão de consultar tarefas: os que podem ser mencionados. */
-async function mencionaveis(projetoId) {
+/**
+ * Tarefa do CRM: os participantes da tarefa e das outras tarefas do mesmo registro, o colaborador e o responsável da
+ * oportunidade (do lead: quem cadastrou, vendedor, operador e captador) — os que podem ver (participantes da tarefa ou
+ * com a 190.01; do lead, 191.01).
+ */
+async function mencionaveisCrm(tarefa) {
+	const pri = bancoEmpresa.banco('principal');
+	const linhas = await consultar(`SELECT v.CODIGO codigo, v.NOME nome, v.APELIDO apelido
+		FROM ${PUB()}.cad_vend v
+		WHERE IFNULL(v.ATIVO, 'S') <> 'N' AND v.CODIGO IN (
+			SELECT x.RESPONSAVEL_ID FROM ${PUB()}.projeto_tarefa x WHERE x.CRM_TIPO = :tipo AND x.CRM_ID = :id
+			UNION SELECT x.USUARIO_ID FROM ${PUB()}.projeto_tarefa x WHERE x.CRM_TIPO = :tipo AND x.CRM_ID = :id
+			UNION SELECT pp.COLABORADOR_ID FROM ${PUB()}.projeto_tarefa x JOIN ${PUB()}.projeto_tarefa_pessoa pp ON pp.TAREFA_ID = x.ID WHERE x.CRM_TIPO = :tipo AND x.CRM_ID = :id
+			UNION SELECT o.LIG_ID_COLABORADOR FROM ${pri}.crm_oportunidade o WHERE :tipo = 'O' AND o.ID_OPORTUNIDADE = :id
+			UNION SELECT o.COLABORADOR_RESPONSAVEL_ID FROM ${pri}.crm_oportunidade o WHERE :tipo = 'O' AND o.ID_OPORTUNIDADE = :id
+			UNION SELECT l.LIG_ID_COLABORADOR FROM ${pri}.crm_lead l WHERE :tipo = 'L' AND l.ID_LEAD = :id
+			UNION SELECT l.lig_id_responsavel FROM ${pri}.crm_lead l WHERE :tipo = 'L' AND l.ID_LEAD = :id
+			UNION SELECT l.lig_id_operador FROM ${pri}.crm_lead l WHERE :tipo = 'L' AND l.ID_LEAD = :id
+			UNION SELECT l.LIG_ID_CAPTADOR FROM ${pri}.crm_lead l WHERE :tipo = 'L' AND l.ID_LEAD = :id)
+		ORDER BY v.NOME`, { tipo: tarefa.crm_tipo, id: Number(tarefa.crm_id) });
+	const daTarefa = new Set([tarefa.responsavel_id, tarefa.usuario_id, ...(tarefa.auxiliares || []).map((p) => p.codigo), ...(tarefa.interessados || []).map((p) => p.codigo)].map(Number));
+	const comAcesso = await Promise.all(linhas.map((l) => daTarefa.has(Number(l.codigo)) || helper.verificarPermissao(tarefa.crm_tipo === 'L' ? '191.01' : '190.01', Number(l.codigo))));
+	return linhas.filter((l, i) => comAcesso[i])
+		.map((l) => ({ codigo: Number(l.codigo), nome: String(l.nome || '').trim(), apelido: String(l.apelido || '').trim() }));
+}
+
+/**
+ * Quem pode ser mencionado: na tarefa de projeto (código do projeto ou a tarefa), os participantes ativos do projeto
+ * com a permissão de consultar tarefas; na tarefa do CRM, mencionaveisCrm.
+ */
+async function mencionaveis(projetoOuTarefa) {
+	if (projetoOuTarefa && typeof projetoOuTarefa === 'object') {
+		if (projetoOuTarefa.crm_tipo) return mencionaveisCrm(projetoOuTarefa);
+		return mencionaveis(projetoOuTarefa.projeto_id);
+	}
+	const projetoId = projetoOuTarefa;
 	const linhas = await consultar(`SELECT v.CODIGO codigo, v.NOME nome, v.APELIDO apelido
 		FROM ${PUB()}.cad_vend v
 		WHERE IFNULL(v.ATIVO, 'S') <> 'N' AND v.CODIGO IN (
@@ -110,10 +140,12 @@ async function conferirTexto(campos, tarefa, exigeTexto) {
 	const pedidas = codigos(campos.mencoes);
 	let mencoes = [];
 	if (pedidas.length) {
-		const podem = new Map((await mencionaveis(tarefa.projeto_id)).map((p) => [p.codigo, p]));
+		const podem = new Map((await mencionaveis(tarefa)).map((p) => [p.codigo, p]));
 		const fora = pedidas.filter((c) => !podem.has(c));
 		if (fora.length) {
-			problemas.push(`Só é possível mencionar quem participa do projeto e pode consultar as tarefas (código ${fora.join(', ')}). Inclua a pessoa como interessada na tarefa ou no projeto, com a permissão 1045.01, antes de mencioná-la.`);
+			problemas.push(tarefa.crm_tipo
+				? `Só é possível mencionar quem participa das tarefas da oportunidade ou pode consultar as oportunidades (código ${fora.join(', ')}). Inclua a pessoa como interessada na tarefa antes de mencioná-la.`
+				: `Só é possível mencionar quem participa do projeto e pode consultar as tarefas (código ${fora.join(', ')}). Inclua a pessoa como interessada na tarefa ou no projeto, com a permissão 1045.01, antes de mencioná-la.`);
 		}
 		mencoes = pedidas.filter((c) => podem.has(c)).map((c) => podem.get(c));
 	}
@@ -188,7 +220,7 @@ module.exports.mencionaveis = async function (req, res) {
 		const r = await tarefaDaRota(req, res);
 		if (!r) return;
 		// Quem escreve não aparece na lista (mencionar a si mesmo não avisa ninguém)
-		res.json({ data: (await mencionaveis(r.tarefa.projeto_id)).filter((p) => p.codigo !== Number(req.userId)) });
+		res.json({ data: (await mencionaveis(r.tarefa)).filter((p) => p.codigo !== Number(req.userId)) });
 	} catch (erro) {
 		erro500(res, erro, 'listar quem pode ser mencionado');
 	}

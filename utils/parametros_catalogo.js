@@ -445,7 +445,7 @@ const CONCILIACAO_EMPRESA = {
 
 // Imobiliária (IMOBILIARIA/forms_cadastro/u_cadastroTipoAdmin.pas e demais telas do desktop que pedem a empresa)
 const IMOBILIARIA_SISTEMA = {
-	EXIGIR_EMPRESA: { ...SN, rotulo: 'Exigir a empresa nos cadastros', ajuda: 'No MaestriaTech desktop, os cadastros que têm o campo Empresa (como Imobiliária > Tipos de administração, contratos e vários cadastros de outros módulos) só são gravados com a empresa informada, e o cadastro novo já vem com a empresa do login. No MaestriaTech, os tipos de administração, os imóveis e os contratos de locação sempre exigem a empresa, com este parâmetro em "Sim" ou em "Não", e o cadastro novo já vem com a empresa do login. Em "Sim", a Consulta recibos do proprietário (Imobiliária > Recibos) também abre filtrada pela empresa do login, o Relatório recibo do proprietário (Imobiliária > Recibos) abre com a empresa do login já escolhida, como o recibo do proprietário do desktop, e a apuração nova do Repasse personalizado (Imobiliária > Relatórios gerenciais) já vem com a empresa do login, como no desktop; em "Não", a consulta e a apuração abrem com todas as empresas liberadas (a empresa pode ser trocada antes de consultar ou apurar) e o relatório abre sem empresa (ela vem da ordem de repasse escolhida). Em Imobiliária > Parâmetros gerais, com "Sim" a tela abre nos parâmetros da empresa do login, como no desktop; com "Não", o usuário escolhe a empresa. Em Contábil > Lote de lançamentos (MaestriaTech desktop e MaestriaTech), com "Sim" o lote novo já vem com a empresa do login (a competência sugerida é a primeira aberta depois da última encerrada dessa empresa); com "Não", o lote novo vem sem empresa quando o usuário tem mais de uma liberada. Em Contábil > Relatório razão (MaestriaTech desktop e MaestriaTech), com "Sim" a empresa é obrigatória e a tela já abre com a do login; com "Não", o razão pode sair com todas as empresas liberadas ao usuário (cada conta separada por empresa).' },
+	EXIGIR_EMPRESA: { ...SN, rotulo: 'Exigir a empresa nos cadastros', ajuda: 'No MaestriaTech desktop, os cadastros que têm o campo Empresa (como Imobiliária > Tipos de administração, contratos e vários cadastros de outros módulos) só são gravados com a empresa informada, e o cadastro novo já vem com a empresa do login. No MaestriaTech, os tipos de administração, os imóveis e os contratos de locação sempre exigem a empresa, com este parâmetro em "Sim" ou em "Não", e o cadastro novo já vem com a empresa do login. Em "Sim", a Consulta recibos do proprietário (Imobiliária > Recibos) também abre filtrada pela empresa do login, o Relatório recibo do proprietário (Imobiliária > Recibos) abre com a empresa do login já escolhida, como o recibo do proprietário do desktop, e a apuração nova do Repasse personalizado (Imobiliária > Relatórios gerenciais) já vem com a empresa do login, como no desktop; em "Não", a consulta e a apuração abrem com todas as empresas liberadas (a empresa pode ser trocada antes de consultar ou apurar) e o relatório abre sem empresa (ela vem da ordem de repasse escolhida). Em Imobiliária > Parâmetros gerais, com "Sim" a tela abre nos parâmetros da empresa do login, como no desktop; com "Não", o usuário escolhe a empresa. Em Contábil > Lote de lançamentos (MaestriaTech desktop e MaestriaTech), com "Sim" o lote novo já vem com a empresa do login (a competência sugerida é a primeira aberta depois da última encerrada dessa empresa); com "Não", o lote novo vem sem empresa quando o usuário tem mais de uma liberada. Em Contábil > Relatório razão (MaestriaTech desktop e MaestriaTech), com "Sim" a empresa é obrigatória e a tela já abre com a do login; com "Não", o razão pode sair com todas as empresas liberadas ao usuário (cada conta separada por empresa). Em Contábil > Relatório diário, com "Sim" a tela já abre com a empresa do login e ela é obrigatória (no MaestriaTech desktop o diário sempre precisa da empresa); com "Não", no MaestriaTech o diário pode sair com todas as empresas liberadas, cada empresa no seu livro.' },
 	HOSTNAME_EXTERNO_SHOPPING: { tipo: 'texto', max: 100, rotulo: 'Shopping: servidor da base externa', ajuda: 'Só para clientes com o módulo Shopping. Endereço do servidor de banco de dados da base externa do shopping. Ao gravar um imóvel com código externo (MaestriaTech desktop e MaestriaTech), a área interna, a área frontal e os coeficientes de condomínio e de publicidade são copiados para o imóvel com esse código na base externa. Em branco, a cópia não é feita.' },
 	DATABASE_EXTERNO_SHOPPING: { tipo: 'texto', max: 100, rotulo: 'Shopping: nome da base externa', ajuda: 'Prefixo dos bancos da base externa do shopping (sem "_shopping"): o imóvel é atualizado em <prefixo>_shopping e o registro da alteração vai para o log de <prefixo>_vendas.' },
 	PORTA_EXTERNO_SHOPPING: { tipo: 'texto', max: 10, rotulo: 'Shopping: porta da base externa', ajuda: 'Porta do servidor de banco de dados da base externa do shopping (em branco, 3306).' },
@@ -635,8 +635,8 @@ const FERIAS_SISTEMA = {
 
 // Cenários: FINANCEIRO/forms_cadastro/u_cadastrocenario.pas e forms_consulta/u_consultaprevisao.pas do desktop e Financeiro > Cenários do SAX Web
 const CENARIOS_SISTEMA = {
-	EXIBIR_CONTASRESULTADOCENARIO: { ...SN, rotulo: 'Mostrar só as contas de resultado na previsão do cenário', ajuda: 'Com "Sim", a previsão mensal do cenário (MaestriaTech desktop e MaestriaTech, Financeiro > Cenários) mostra só as contas do plano financeiro do tipo Resultado; as de Ativo e Passivo continuam no cenário, mas ficam fora da tela. Com "Não", aparecem todas as contas, com o filtro por tipo de conta.' },
-	EXIGIR_EMPRESA: { ...IMOBILIARIA_SISTEMA.EXIGIR_EMPRESA, ajuda: 'Com "Sim", o cenário novo já vem com a empresa do login (MaestriaTech desktop e MaestriaTech, Financeiro > Cenários). Nos dois, a empresa só pode ficar em branco ("Todas as empresas") quando o cenário tem centro de custo, projeto ou atividade.' },
+	EXIBIR_CONTASRESULTADOCENARIO: { ...SN, rotulo: 'Mostrar só as contas de resultado na previsão do cenário', ajuda: 'Com "Sim", a previsão mensal do cenário (MaestriaTech desktop e MaestriaTech, Financeiro > Cenários) mostra só as contas do plano financeiro do tipo Resultado; as de Ativo e Passivo continuam no cenário, mas ficam fora da tela. Vale também para o Previsto x realizado e o comparativo de cenários (MaestriaTech desktop e MaestriaTech, Financeiro > Previsto x realizado): com "Sim", o tipo de conta fica fixo em Resultado. Com "Não", aparecem todas as contas, com o filtro por tipo de conta.' },
+	EXIGIR_EMPRESA: { ...IMOBILIARIA_SISTEMA.EXIGIR_EMPRESA, ajuda: 'Com "Sim", o cenário novo já vem com a empresa do login (MaestriaTech desktop e MaestriaTech, Financeiro > Cenários). Nos dois, a empresa só pode ficar em branco ("Todas as empresas") quando o cenário tem centro de custo, projeto ou atividade. No comparativo de cenários do desktop e na visão por centro de custo do Previsto x realizado (MaestriaTech, Financeiro > Previsto x realizado), com "Sim" a tela já abre com a empresa do login; com "Não", com a primeira empresa liberada ao usuário (pode ser trocada).' },
 	ATIVAR_TETO_GASTOS: { ...PAGAR_SISTEMA.ATIVAR_TETO_GASTOS },
 };
 
@@ -829,14 +829,27 @@ const RANQUE_SISTEMA = {
 	ranque_transacoes: { tipo: 'transacoes_ranque', max: 500, padrao: '', tabela: 'parametros_ranquevendas_transacao', rotulo: 'Transações que entram no ranking', ajuda: `Transações de venda (e de devolução de venda) consideradas no ranking, por empresa. Em branco, entram todas as transações de venda e todas as devoluções de venda. Com transações de venda na lista, só elas contam como venda; com transações de devolução, só elas descontam.${NO_RANQUE}` },
 };
 
+// Financeiro: relatório de recebimentos (FINANCEIRO/forms_relatorio/u_relRecebimentos.pas, menu 375)
+const REL_RECEBIMENTOS_SISTEMA = {
+	FILTRO_SITUACAO_CONTA_RECEBER: { tipo: 'lista', opcoes: { OPCAO_UNICA: 'Uma situação por vez', OPCAO_MULTIPLA: 'Várias situações juntas' }, rotulo: 'Filtro de situação dos recebimentos', ajuda: 'No relatório de recebimentos do MaestriaTech desktop, se o filtro de situação (recebidos, pendentes, perdidos, caução, cartório) aceita uma situação por vez ou várias juntas. Só vale no desktop: no MaestriaTech o filtro de situação sempre aceita várias situações (o padrão é Pendentes).' },
+	EXIBIR_NOME_FILIAL: { ...AUX_SISTEMA.EXIBIR_NOME_FILIAL, ajuda: `${AUX_SISTEMA.EXIBIR_NOME_FILIAL.ajuda} No relatório de recebimentos (desktop e MaestriaTech: filtro "Empresa", totalizar por empresa e coluna Empresa), as empresas aparecem com este nome.` },
+	EXIBIR_NOME_CLI_FOR: { tipo: 'lista', opcoes: { R: 'Razão social', F: 'Nome fantasia' }, rotulo: 'Nome do cliente no relatório de recebimentos', ajuda: 'Qual nome do cliente aparece em destaque no relatório de recebimentos do MaestriaTech (o outro aparece abaixo); na tela, o usuário pode trocar para o outro nome. É o mesmo parâmetro que escolhe o nome do fornecedor no contas a pagar.' },
+};
+
+// Financeiro > Relatórios gerenciais > Relatório de pagamentos (FINANCEIRO/forms_relatorio/u_relPagamentos.pas do desktop)
+const REL_PAGAMENTOS_SISTEMA = {
+	EXIBIR_NOME_FILIAL: { ...AUX_SISTEMA.EXIBIR_NOME_FILIAL, ajuda: `${AUX_SISTEMA.EXIBIR_NOME_FILIAL.ajuda} No relatório de pagamentos (desktop e MaestriaTech: filtro "Empresa", totalizar por empresa e coluna Empresa), as empresas aparecem com este nome.` },
+	EXIBIR_NOME_CLI_FOR: { tipo: 'lista', opcoes: { R: 'Razão social', F: 'Nome fantasia' }, rotulo: 'Nome do fornecedor no relatório de pagamentos', ajuda: 'Qual nome do fornecedor aparece em destaque no relatório de pagamentos do MaestriaTech (o outro aparece abaixo); na tela, o usuário pode trocar para o outro nome. É o mesmo parâmetro que escolhe o nome do fornecedor no contas a pagar e o do cliente no relatório de recebimentos.' },
+};
+
 // Contábil: plano contábil (FINANCEIRO/forms_consulta/u_consultaPlanoContabil.pas e o cadastro do plano financeiro do desktop)
 const CONTABIL_SISTEMA = {
 	PLANO_IDENTICO: { ...SN, rotulo: 'Plano contábil idêntico ao plano financeiro', ajuda: 'Com "Sim", o plano contábil é uma cópia do plano financeiro: cada conta incluída ou alterada no plano financeiro (Financeiro > Cadastros > Plano Financeiro no MaestriaTech, ou no MaestriaTech desktop, com o módulo Contábil liberado) é copiada para o plano contábil com o mesmo código reduzido, e as contas dos lotes contábeis são as do plano financeiro. Por isso, no plano contábil (Contábil e Escrita > Cadastros > Plano contábil no MaestriaTech, e no MaestriaTech desktop) os botões Novo, Editar e Excluir ficam bloqueados: a conta é incluída, alterada ou excluída no plano financeiro. Com "Não", o plano contábil é cadastrado à parte, na própria tela, no padrão 00.00.000.000.0000.0000 (uma conta superior para cada nível), sem ligação automática com o plano financeiro.' },
 };
-// Contábil e Escrita > Contabilidade > Lote de lançamentos e Relatório razão (lote contábil e
-// CONTABIL/forms_relatorio/u_relRazaoContabil.pas do desktop): parâmetros do sistema que as telas leem
+// Contábil e Escrita > Contabilidade > Lote de lançamentos, Relatório razão e Relatório diário (lote contábil,
+// CONTABIL/forms_relatorio/u_relRazaoContabil.pas e u_relDiarioContabil.pas do desktop): parâmetros do sistema que as telas leem
 const CONTABIL_LANCAMENTOS_SISTEMA = {
-	EXIGIR_EMPRESA: { ...IMOBILIARIA_SISTEMA.EXIGIR_EMPRESA, ajuda: 'Em Contábil e Escrita > Contabilidade > Lote de lançamentos (MaestriaTech desktop e MaestriaTech), com "Sim" o lote novo já vem com a empresa do login (a competência sugerida é a primeira aberta depois da última encerrada dessa empresa); com "Não", o lote novo vem sem empresa quando o usuário tem mais de uma liberada. No Relatório razão (MaestriaTech desktop e MaestriaTech), com "Sim" a empresa é obrigatória e a tela já abre com a do login; com "Não", o razão pode sair com todas as empresas liberadas ao usuário, cada conta separada por empresa.' },
+	EXIGIR_EMPRESA: { ...IMOBILIARIA_SISTEMA.EXIGIR_EMPRESA, ajuda: 'Em Contábil e Escrita > Contabilidade > Lote de lançamentos (MaestriaTech desktop e MaestriaTech), com "Sim" o lote novo já vem com a empresa do login (a competência sugerida é a primeira aberta depois da última encerrada dessa empresa); com "Não", o lote novo vem sem empresa quando o usuário tem mais de uma liberada. No Relatório razão (MaestriaTech desktop e MaestriaTech), com "Sim" a empresa é obrigatória e a tela já abre com a do login; com "Não", o razão pode sair com todas as empresas liberadas ao usuário, cada conta separada por empresa. No Relatório diário, com "Sim" a tela já abre com a empresa do login e ela é obrigatória (no MaestriaTech desktop o diário sempre precisa da empresa); com "Não", no MaestriaTech o diário pode sair com todas as empresas liberadas, cada empresa no seu livro.' },
 };
 // Contábil e Escrita > Inventário > Inventários (CONTABIL/Inventarios.pas, DigitInvent.pas e RelInventario.pas e
 // _Shared/CadInventario.pas do desktop). Parâmetros que a tela lê, cada um no nível em que o desktop grava.
@@ -848,6 +861,102 @@ const INVENTARIOS_SISTEMA = {
 const INVENTARIOS_EMPRESA = {
 	DECIMAL_PROD_QTDE: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE.ajuda}${NO_INVENTARIO} (MaestriaTech desktop e MaestriaTech), é o número de casas da quantidade digitada nos itens do inventário da empresa e da quantidade no livro de inventário; unidade não fracionável aceita só número inteiro. Na Correção inventário SPED, as quantidades aparecem com estas casas (vale a empresa do inventário), e no relatório Posição do estoque inventariado (Relatórios gerenciais) o saldo é arredondado e mostrado com elas, na empresa escolhida: "estoque zerado" é o saldo que aparece como zero.` },
 	DECIMAL_PROD_UNIT: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_UNIT, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_UNIT.ajuda}${NO_INVENTARIO}, os custos dos itens e do livro de inventário aparecem com estas casas.` },
+};
+/*
+ * CRM: tela "Parâmetros CRM" do SAX desktop (CRM > Configurações > Parâmetros gerais), por empresa, na tabela
+ * crm_parametros (services/parametro/crm_parametros.js). Cada item é o código de um cadastro do CRM, escolhido numa
+ * lista (`tipo: 'crm_vinculo'`, `fonte`); "Em branco" grava NULL (o desktop gravava 0).
+ */
+// Os parâmetros do CRM valem também para os leads do SAX Web (CRM e BI > Leads; controllers/crm/lead.js)
+const CRM_EMPRESA = {
+	crm_status_encerramento: {
+		tipo: 'crm_vinculo', fonte: 'status_oportunidade', tabela: 'crm_parametros', coluna: 'STATUS_ENCERRA_TAREFA',
+		rotulo: 'Status da oportunidade ao encerrar a estratégia',
+		ajuda: 'Quando a oportunidade passa para uma fase que encerra a estratégia (fase marcada com "CRM: encerra a estratégia" no cadastro de Status), ela recebe este status de oportunidade e a data de término. Em branco, a fase muda e a oportunidade continua com o status que tinha. A lista vem de CRM e BI > Configurações > Status de oportunidades. Vale só para as oportunidades: o lead usa a "Situação do lead ao encerrar a estratégia". (No MaestriaTech desktop vale na troca de fase pelos Detalhes da oportunidade; lá, em branco, a oportunidade ficava sem status.)',
+	},
+	crm_estrategia_padrao: {
+		tipo: 'crm_vinculo', fonte: 'estrategia', tabela: 'crm_parametros', coluna: 'estrategia_padrao',
+		rotulo: 'Estratégia padrão dos leads',
+		ajuda: 'Estratégia (sequência de fases) que já vem escolhida no cadastro de um lead novo no MaestriaTech (CRM e BI > Leads > Novo lead), e a dada aos leads que entram sem estratégia no MaestriaTech desktop: os importados da integração antiga do MaestriaTech e os cadastrados pelo botão Indicações. O lead começa na primeira fase dela. Só aparecem as estratégias desta empresa (CRM e BI > Cadastros > Estratégias).',
+	},
+	crm_evento_padrao: {
+		tipo: 'crm_vinculo', fonte: 'evento', tabela: 'crm_parametros', coluna: 'evento_padrao',
+		rotulo: 'Evento padrão das indicações',
+		ajuda: 'Evento (de onde veio o contato) gravado nos leads cadastrados pelo botão Indicações dos detalhes do lead (no MaestriaTech, as indicações chegam na próxima etapa dos leads). Também é o evento que já vem escolhido nas oportunidades novas desta empresa. A lista vem de CRM e BI > Cadastros > Eventos.',
+	},
+	crm_fase_vendedor: {
+		tipo: 'crm_vinculo', fonte: 'fase', tabela: 'crm_parametros', coluna: 'fase_vendedor',
+		rotulo: 'Fase sugerida ao atribuir vendedor',
+		ajuda: 'No MaestriaTech, é a fase sugerida em "Atribuir vendedor" (CRM e BI > Leads, nos leads escolhidos ou em Mais ações) e a fase em que o lead fica quando a atribuição troca a estratégia sem escolher a fase (se ela não fizer parte da nova estratégia, vale a primeira fase). No MaestriaTech desktop, é a fase em que começam os leads cadastrados pelo botão Indicações (lá o rótulo é "Fase padrão ao atribuir vendedor", mas a atribuição mantém a fase escolhida na hora). A lista traz os Status marcados como "CRM: fase".',
+	},
+	crm_situacao_vendedor: {
+		tipo: 'crm_vinculo', fonte: 'situacao_lead', tabela: 'crm_parametros', coluna: 'SITUACAO_PADRAO_VENDEDOR',
+		rotulo: 'Situação do lead ao atribuir vendedor',
+		ajuda: 'Situação que o lead recebe quando um vendedor é atribuído a ele (Atribuir vendedor, na lista de leads do MaestriaTech e do MaestriaTech desktop). Vale a empresa da estratégia do lead. Em branco, a situação não muda. A lista traz os Status marcados como "CRM: situação do lead".',
+	},
+	crm_situacao_encerra_lead: {
+		tipo: 'crm_vinculo', fonte: 'situacao_lead', tabela: 'crm_parametros', coluna: 'SITUACAO_ENCERRA_LEAD',
+		rotulo: 'Situação do lead ao encerrar a estratégia',
+		ajuda: 'Quando o lead passa para uma fase que encerra a estratégia (fase marcada com "CRM: encerra a estratégia" no cadastro de Status), ele recebe esta situação e a data de término da estratégia. Vale a empresa da estratégia do lead. Em branco, a fase muda e a situação do lead continua a mesma. A lista traz os Status marcados como "CRM: situação do lead". (Só no MaestriaTech: o MaestriaTech desktop gravava no lead o status de oportunidade de "Status da oportunidade ao encerrar a estratégia".)',
+	},
+	DDD_PADRAO_IMPORTACAO_LEADS: {
+		tipo: 'texto', max: 2, rotulo: 'DDD padrão na importação de leads',
+		ajuda: 'Na importação de leads por planilha (CRM e BI > Leads > Importar, no MaestriaTech e no MaestriaTech desktop), os telefones que vêm sem DDD recebem este DDD (dois dígitos, ex.: 43). Vale a empresa da estratégia escolhida na importação. Em branco ou "00", os telefones sem DDD não são importados e a linha mostra o aviso. No MaestriaTech, o 9 só é acrescentado em número de celular com 8 dígitos (o MaestriaTech desktop acrescentava também nos fixos).',
+	},
+	crm_lead_dias_vencimento: {
+		tipo: 'numero', min: 0, max: 3650, padrao: 30, tabela: 'empresa_parametros', rotulo: 'Dias até o vencimento do lead',
+		ajuda: 'O vencimento de um lead novo já vem preenchido com a data de hoje mais estes dias (pode ser mudado no cadastro). Lead vencido só aparece para quem tem a permissão "Visualizar Leads vencidos" (191.12). As atribuições de vendedor, operador e captador não mudam o vencimento, salvo se ele for informado nelas. Vale a empresa da estratégia do lead. Com zero, o vencimento vem com a data de hoje. (Só no MaestriaTech.)',
+	},
+};
+
+/*
+ * CRM, parâmetros do sistema (principal.parametros; no SAX desktop, Parâmetros do sistema > CRM): o que vale para as
+ * oportunidades que já geraram orçamento, pedido, contrato ou O.S. (controllers/crm/oportunidade_regras.js).
+ */
+const CRM_SISTEMA = {
+	ALTERAR_OPORTUNIDADE_PEDIDO: {
+		tipo: 'sn', rotulo: 'Permitir alterar a oportunidade depois do pedido',
+		ajuda: 'Com "Não", a oportunidade que já gerou um orçamento, pedido, contrato ou O.S. não pode mais ser alterada (dados, produtos, serviços e concorrentes), no MaestriaTech e no MaestriaTech desktop. A fase e as notas continuam podendo ser mudadas, para acompanhar a negociação até o fim. Com "Sim", a oportunidade continua podendo ser alterada.',
+	},
+	MULTIPLOS_PEDIDOS_OPORTUNIDADE: {
+		tipo: 'sn', rotulo: 'Permitir mais de um pedido por oportunidade',
+		ajuda: 'Com "Não", cada oportunidade pode gerar um só orçamento, pedido, contrato ou O.S.: a segunda tentativa é recusada com o aviso de que a oportunidade já gerou um pedido. Com "Sim", a mesma oportunidade pode gerar vários. Vale no MaestriaTech desktop e no MaestriaTech (Oportunidades > Mais ações > Gerar orçamento, contrato ou O.S.).',
+	},
+	CRM_ENCERRAR_TAREFA_SEM_OBSERVACAO: {
+		tipo: 'sn', rotulo: 'Encerrar tarefa do CRM sem observação',
+		ajuda: 'Com "Não", ao concluir uma tarefa ligada a uma oportunidade ou a um lead o MaestriaTech pede a observação de encerramento (o que foi feito ou o resultado do contato), que fica registrada na linha do tempo da tarefa; no MaestriaTech desktop, o texto de encerramento da tarefa do CRM passa a ser obrigatório. Com "Sim", a tarefa pode ser concluída sem observação. Não vale para as tarefas de projeto.',
+	},
+	CRM_APONTAMENTO_CODIGO_BARRAS_COLABORADOR: {
+		tipo: 'sn', rotulo: 'Apontamento direto de tarefas pelo código de barras do colaborador',
+		ajuda: 'Com "Sim", o apontamento direto das tarefas do CRM exige a leitura do código de barras do colaborador (não aceita digitar o código). (Só no MaestriaTech desktop: as tarefas do CRM no MaestriaTech não têm apontamento de horas.)',
+	},
+};
+
+// Contábil e Escrita > Contabilidade > Taxa de inadimplência (CONTABIL/u_relTaxaInadimplencia.pas do desktop, que fixava
+// a conta 13 e as empresas 1 e 2 no código). Só do SAX Web, em empresa_parametros (script_taxa_inadimplencia.sql).
+const CONTABIL_INADIMPLENCIA_EMPRESA = {
+	inadimplencia_contas_faturamento: {
+		tipo: 'texto', formato: 'contas_contabeis', max: 255, padrao: '', tabela: 'empresa_parametros',
+		rotulo: 'Contas do faturamento (taxa de inadimplência)',
+		ajuda: 'Códigos reduzidos das contas do plano contábil que formam o faturamento da empresa na Taxa de inadimplência (Contábil e Escrita > Contabilidade), separados por vírgula (ex.: 13 ou 13, 45). O faturamento de cada mês é a soma dos lançamentos contábeis a débito nessas contas na competência do lote, sem os lotes de apuração e de encerramento; conta sintética soma as analíticas abaixo dela. Em branco, a empresa aparece na taxa com o faturamento zerado e um aviso. Só vale no MaestriaTech: no MaestriaTech desktop o relatório usa sempre a conta 13 e as empresas 1 e 2.',
+	},
+};
+// Contábil e Escrita > Escrita fiscal > SPED Fiscal (desktop CONTABIL/GerarSpedFiscal.pas; motor na API, docs/sped_fiscal/motor.md).
+// Os códigos de receita e o perfil já existiam em empresas (desktop: Empresa > Parâmetros > SPED); vencimento, código da
+// obrigação do E116 e conta do inventário são só do SAX Web (empresa_parametros, scripts_banco/script_sped_obrigacoes.sql).
+const SPED_RECEITA = (registro, obrigacao) => `Código de receita da obrigação ${obrigacao}, informado no registro ${registro} do SPED Fiscal (EFD ICMS/IPI) como manda a legislação da UF (no Paraná, por exemplo, o código da GR-PR). Em branco, o arquivo não é gerado quando há valor a recolher: a validação pede o código. Vale no MaestriaTech desktop (Gerar SPED Fiscal) e no MaestriaTech.`;
+const SPED_FISCAL_EMPRESA = {
+	SPED_PERFIL_EMPRESA: { tipo: 'lista', opcoes: { A: 'A', B: 'B', C: 'C' }, padrao: 'A', rotulo: 'Perfil de apresentação do arquivo', ajuda: 'Perfil da empresa no SPED Fiscal (A, B ou C), definido pela SEFAZ da UF. Vem marcado na geração do arquivo, que pode trocar. No perfil C a conta contábil do inventário não é informada. Vale no MaestriaTech desktop e no MaestriaTech.' },
+	SPED_E116: { tipo: 'texto', max: 20, rotulo: 'Código de receita do ICMS próprio', ajuda: SPED_RECEITA('E116', 'do ICMS próprio a recolher') },
+	SPED_E250: { tipo: 'texto', max: 20, rotulo: 'Código de receita do ICMS ST', ajuda: SPED_RECEITA('E250', 'do ICMS da substituição tributária') },
+	SPED_E316_DIFAL: { tipo: 'texto', max: 20, rotulo: 'Código de receita do DIFAL', ajuda: `${SPED_RECEITA('E316', 'do diferencial de alíquota (EC 87/2015) devido à UF de destino')} A geração aceita um código por UF nas opções; este vale quando a UF não tem um próprio. O desktop usava 100102 quando estava em branco; o MaestriaTech não usa código fixo.` },
+	SPED_E316_FCP: { tipo: 'texto', max: 20, rotulo: 'Código de receita do FCP', ajuda: `${SPED_RECEITA('E316', 'do Fundo de Combate à Pobreza da UF de destino')} O desktop usava 100137 quando estava em branco; o MaestriaTech não usa código fixo.` },
+	SPED_REG1926: { tipo: 'texto', max: 20, rotulo: 'Código de receita da apuração em separado', ajuda: SPED_RECEITA('1926', 'das apurações em separado (sub-apuração do ICMS)') },
+	sped_dia_venc_icms: { tipo: 'numero', min: 0, max: 31, padrao: 0, tabela: 'empresa_parametros', rotulo: 'Dia do vencimento do ICMS próprio', ajuda: 'Dia do mês seguinte ao período em que vence o ICMS próprio, usado no vencimento das obrigações do E116 e do 1926 (se o mês tiver menos dias, vale o último). 0 = sem parâmetro: a geração usa o dia 10 e avisa. O desktop usava o último dia do mês do período, que o validador aceita mas não é o vencimento real. (Só no MaestriaTech.)' },
+	sped_dia_venc_st: { tipo: 'numero', min: 0, max: 31, padrao: 0, tabela: 'empresa_parametros', rotulo: 'Dia do vencimento do ICMS ST', ajuda: 'Dia do mês seguinte ao período em que vence o ICMS da substituição tributária (obrigações do E250). 0 = sem parâmetro: a geração usa o dia 10 e avisa. (Só no MaestriaTech.)' },
+	sped_dia_venc_difal: { tipo: 'numero', min: 0, max: 31, padrao: 0, tabela: 'empresa_parametros', rotulo: 'Dia do vencimento do DIFAL e do FCP', ajuda: 'Dia do mês seguinte ao período em que vencem o diferencial de alíquota e o FCP devidos às UFs de destino (obrigações do E316). 0 = sem parâmetro: a geração usa o dia 10 e avisa. (Só no MaestriaTech.)' },
+	sped_cod_or_e116: { tipo: 'lista', opcoes: { '000': '000 - ICMS a recolher', '003': '003 - Antecipação do diferencial de alíquotas do ICMS', '004': '004 - Antecipação do ICMS da importação', '005': '005 - Antecipação tributária', '006': '006 - ICMS resultante da alíquota adicional dos itens incluídos no FCP', '090': '090 - Outras obrigações do ICMS' }, padrao: '000', tabela: 'empresa_parametros', rotulo: 'Código da obrigação do ICMS próprio', ajuda: 'Código da tabela 5.4 do SPED informado na obrigação do ICMS próprio a recolher (E116). Quase sempre 000. O débito especial, quando houver, sai à parte com o código 090. (Só no MaestriaTech.)' },
+	sped_conta_inventario: { tipo: 'numero', min: 0, max: 99999999, padrao: 0, tabela: 'empresa_parametros', rotulo: 'Conta contábil do inventário', ajuda: 'Código reduzido da conta do plano contábil (Contábil e Escrita > Plano contábil) em que o estoque está registrado, informada nos itens do inventário (H010) e no plano de contas do arquivo (0500). Obrigatória nos perfis A e B quando o arquivo leva o inventário; a geração pode trocar. 0 = sem conta. (Só no MaestriaTech; o desktop montava a conta pelo plano financeiro.)' },
 };
 const ASSUNTOS = {
 	colaboradores: { rotulo: 'Colaboradores e acesso', icone: 'fa-user-shield', sistema: COLABORADORES_SISTEMA },
@@ -861,6 +970,7 @@ const ASSUNTOS = {
 			reativacao_dias_inativo: { tipo: 'numero', min: 2, max: 3650, padrao: 180, tabela: 'empresa_parametros', rotulo: 'Dias para cliente inativo', ajuda: 'Na Reativação de clientes (CRM e BI), o cliente sem comprar há mais que este número de dias é "inativo": entra no indicador de inativos, no valor que deixou de comprar e nos gráficos de inativos por vendedor, UF, rede/grupo e segmento. "Reativados" são os que voltaram a comprar depois de ficar mais que estes dias parados. Precisa ser maior que os dias para cliente em risco. (Só no MaestriaTech.)' },
 		},
 	},
+	crm: { rotulo: 'CRM: estratégias, leads e oportunidades', icone: 'fa-bullseye', sistema: CRM_SISTEMA, empresa: CRM_EMPRESA },
 	fornecedores: { rotulo: 'Fornecedores', icone: 'fa-truck-loading', sistema: FORNECEDORES_SISTEMA },
 	produtos: { rotulo: 'Produtos', icone: 'fa-box', sistema: PRODUTOS_SISTEMA, empresa: PRODUTOS_EMPRESA },
 	precos: { rotulo: 'Preços e margens', icone: 'fa-percentage', sistema: PRECOS_SISTEMA, empresa: PRECOS_EMPRESA },
@@ -889,10 +999,14 @@ const ASSUNTOS = {
 	fluxo_caixa: { rotulo: 'Financeiro: fluxo de caixa', icone: 'fa-water', sistema: FLUXO_CAIXA_SISTEMA },
 	cenarios: { rotulo: 'Financeiro: cenários e teto de gastos', icone: 'fa-chart-area', sistema: CENARIOS_SISTEMA },
 	ferias: { rotulo: 'Financeiro: controle de férias', icone: 'fa-umbrella-beach', sistema: FERIAS_SISTEMA },
+	relatorio_recebimentos: { rotulo: 'Financeiro: relatório de recebimentos', icone: 'fa-file-invoice-dollar', sistema: REL_RECEBIMENTOS_SISTEMA },
+	relatorio_pagamentos: { rotulo: 'Financeiro: relatório de pagamentos', icone: 'fa-file-invoice', sistema: REL_PAGAMENTOS_SISTEMA },
 	conciliacao: { rotulo: 'Financeiro: conciliação bancária', icone: 'fa-university', sistema: CONCILIACAO_SISTEMA, empresa: CONCILIACAO_EMPRESA },
 	contabil: { rotulo: 'Contábil: plano contábil', icone: 'fa-sitemap', sistema: CONTABIL_SISTEMA },
-	contabil_lancamentos: { rotulo: 'Contábil: lotes e relatório razão', icone: 'fa-book', sistema: CONTABIL_LANCAMENTOS_SISTEMA },
+	contabil_lancamentos: { rotulo: 'Contábil: lotes, razão e diário', icone: 'fa-book', sistema: CONTABIL_LANCAMENTOS_SISTEMA },
 	inventarios: { rotulo: 'Contábil: inventários', icone: 'fa-clipboard-list', sistema: INVENTARIOS_SISTEMA, empresa: INVENTARIOS_EMPRESA },
+	contabil_inadimplencia: { rotulo: 'Contábil: taxa de inadimplência', icone: 'fa-percent', empresa: CONTABIL_INADIMPLENCIA_EMPRESA },
+	sped_fiscal: { rotulo: 'Contábil: SPED Fiscal', icone: 'fa-file-code', empresa: SPED_FISCAL_EMPRESA },
 	auxiliares: {
 		rotulo: 'Transações, grades e tipos de pedido', icone: 'fa-cogs',
 		// Transações (VENDAS/TRANSACOES.pas e CADTRANSACOES.pas do desktop; Cadastros > Transações do SAX Web)

@@ -11,6 +11,7 @@ const { compilar, sqlComValores, ErroFiltro } = require("../../utils/filtro_avan
 const colunasGrid = require("../../utils/colunas_grid");
 const filtrosReceber = require("./contas_receber_filtros");
 const acrescimosListagem = require("../../services/financeiro/acrescimos_listagem");
+const exclusaoBoleto = require("../../services/financeiro/cobranca_bancaria/exclusao");
 
 /*
  * Financeiro > Contas a receber (ct_receb), refeita no SAX Web com as regras do SAX desktop
@@ -31,7 +32,9 @@ const acrescimosListagem = require("../../services/financeiro/acrescimos_listage
  *   histórico com 141.01/.02/.03/.04/.05/.06. Agrupado em outro título, descontado ou de repasse: não é alterado.
  *   A baixa (valor pago, data, caixa) só pelo serviço único (services/financeiro/baixa/, rota /baixa_titulos).
  * Exclusão (102.04): tudo ou nada; 409 com os títulos que impedem (baixado, agrupamento, faturamento não rejeitado,
- *   descontado, repasse, transação, cartão, lançamento de baixa) — o caminho é estornar a baixa.
+ *   descontado, repasse, transação, cartão, lançamento de baixa) — o caminho é estornar a baixa. Título com boleto
+ *   registrado no banco (chamado 52462): exige também 102.34, a tela confirma (409 confirmar_boleto, depois
+ *   ?baixar_boleto=S) e a baixa é pedida ao banco antes de excluir (services/financeiro/cobranca_bancaria/exclusao.js).
  * Auditoria em ct_receb (utils/auditoria.js).
  */
 
@@ -49,6 +52,7 @@ const PERMISSAO = {
   novo: { codigo: "102.02", funcao: "102 - Geral &gt; Marcar Novo (102.02)" },
   alterar: { codigo: "102.03", funcao: "102 - Geral &gt; Marcar Alterar (102.03)" },
   excluir: { codigo: "102.04", funcao: "102 - Geral &gt; Marcar Excluir (102.04)" },
+  baixarBoleto: { codigo: "102.34", funcao: "102 - Geral &gt; Marcar Baixar Boleto Manualmente no Sistema do Banco (API) (102.34)" },
   lancamento: { codigo: "102.13", funcao: "102 - Geral &gt; Marcar Alterar data de lançamento (102.13)" },
   outrosVendedores: { codigo: "102.14", funcao: "102 - Geral &gt; Marcar Ver recebimentos de outros vend. mesmo Departamento (102.14)" },
   todosDepartamentos: { codigo: "102.39", funcao: "102 - Geral &gt; Marcar Ver recebimentos de outros vendedores de todos Departamentos (102.39)" },
@@ -127,13 +131,18 @@ function competenciaDesktop(valor) {
 
 const baixado = (t) => n(t.valor_pago ?? t.VALOR_PAGO) > 0 || !!dataOuVazio(t.data_pagamento ?? t.DATA_PGTO);
 
-/** Situação do título para a tela: recebido, agrupado, perdido, cartorio, caucao, vencido, vence_hoje ou aberto. */
+/**
+ * Situação do título para a tela: recebido, agrupado, perdido, cartorio, caucao, descontado, vencido, vence_hoje ou aberto.
+ * Descontado no banco (DATA_DESCONTO preenchida, como a situação "DESCONTADO" da consulta do desktop) vem antes de
+ * vencido/a vencer; o recebido continua "Recebido" (chamado 52469).
+ */
 function situacaoDe(t) {
   if (baixado(t)) return "recebido";
   if (n(t.agrup_destino ?? t.AGRUP_DESTINO) > 0) return "agrupado";
   if (dataOuVazio(t.inadimplencia ?? t.INADIMPLENCIA)) return "perdido";
   if (dataOuVazio(t.cartorio ?? t.CARTORIO)) return "cartorio";
   if (dataOuVazio(t.caucao ?? t.CAUCAO)) return "caucao";
+  if (dataOuVazio(t.data_desconto ?? t.DATA_DESCONTO)) return "descontado";
   const venc = dataOuVazio(t.vencimento ?? t.VENCIMENTO);
   if (venc && venc < hoje()) return "vencido";
   if (venc && venc === hoje()) return "vence_hoje";
@@ -241,7 +250,7 @@ const SEM_DATA = (c) => `(ct_receb.${c} IS NULL OR ct_receb.${c} <= '1900-01-01'
 const AVISO_SEM_EMPRESA = "Seu usuário não tem empresa liberada, por isso nenhum título aparece. Peça a um supervisor para liberar as empresas em Cadastros > Colaboradores > Liberação de filial.";
 const ORDEM_FIXA = {
   codigo: "CODIGO", documento: "DOCUMENTO", parcela: "PARCELA", num_bloqueto: "NUM_BLOQUETO", vencimento: "VENCIMENTO", valor: "VALOR",
-  data_lancamento: "DATA_LANCAMENTO", data_pagamento: "DATA_PGTO", filial: "FILIAL", situacao: "DATA_PGTO",
+  data_lancamento: "DATA_LANCAMENTO", data_pagamento: "DATA_PGTO", filial: "FILIAL", situacao: "DATA_PGTO", data_desconto: "DATA_DESCONTO",
 };
 
 /** Dados de apoio de uma página de títulos: clientes, empresas, vendedores e notas. */
@@ -295,6 +304,7 @@ function formatarTitulo(t, c) {
     numero_nf: nf ? nf.numero : null,
     serie_nf: nf ? nf.serie : null,
     linha_digitavel: t.linha_digitavel || "",
+    data_desconto: dataOuVazio(t.data_desconto) || null,
     situacao: situacaoDe(t),
     baixado: baixado(t),
     ...extras,
@@ -439,6 +449,7 @@ module.exports.index = async function (req, res) {
     const opcoes = {
       where, order: ordenacao, raw: true,
       attributes: { include: [[Sequelize.literal("ct_receb.INADIMPLENCIA"), "inadimplencia"], [Sequelize.literal("ct_receb.LINHA_DIGITAVEL"), "linha_digitavel"],
+        [Sequelize.literal("ct_receb.DATA_DESCONTO"), "data_desconto"],
         ...extras.map((c) => [Sequelize.literal(catalogoColunas[c].sql), `col_${c}`])] },
     };
     if (limit !== -1) { opcoes.offset = offset; opcoes.limit = limit > 0 ? limit : 100; }
@@ -511,7 +522,7 @@ module.exports.read = async function (req, res) {
   try {
     const t = await tituloDaRota(req, res);
     if (!t) return;
-    const [extra] = await consultar(`SELECT CONTA_DESCONTO conta_desconto, REPASSE_FINANCEIRO_PROJETOS_ID repasse, INADIMPLENCIA inadimplencia, LINHA_DIGITAVEL linha_digitavel,
+    const [extra] = await consultar(`SELECT CONTA_DESCONTO conta_desconto, DATA_DESCONTO data_desconto, REPASSE_FINANCEIRO_PROJETOS_ID repasse, INADIMPLENCIA inadimplencia, LINHA_DIGITAVEL linha_digitavel,
         PROVISAO provisao, RECEBIMENTO_ANTECIPADO antecipado, DATA_PROTESTO_ENT protesto, EM_REMESSA em_remessa, IMPRESSO impresso
       FROM ${FIN()}.ct_receb WHERE CODIGO = :codigo`, { codigo: t.codigo });
     const titulo = { ...t, ...(extra || {}) };
@@ -904,11 +915,44 @@ module.exports.delete = async function (req, res) {
     if (faltando.length) return res.status(404).json({ message: `Título(s) não encontrado(s): ${faltando.join(", ")}. Nada foi excluído.` });
 
     const bloqueados = await bloqueiosExclusao(req, visiveis);
+    // Boleto registrado no banco (chamado 52462; desktop: btnExcluirClick + baixarBoletoAPI, permissão 102.34)
+    const boletos = await exclusaoBoleto.analisar(lista);
+    for (const i of boletos.impedem) {
+      const ja = bloqueados.find((x) => Number(x.codigo) === i.codigo);
+      if (ja) ja.motivo += `; ${i.motivo}`;
+      else bloqueados.push(i);
+    }
     if (bloqueados.length) {
       return res.status(409).json({
         message: `Nenhum título foi excluído. Não podem ser excluídos:<br>${bloqueados.map((b) => `- ${b.codigo}${b.documento ? ` (doc. ${b.documento})` : ""}: ${b.motivo}`).join("<br>")}`,
         bloqueados,
       });
+    }
+
+    let baixadosNoBanco = new Set();
+    if (boletos.registrados.length) {
+      if (!(await pode(req, PERMISSAO.baixarBoleto))) {
+        return semPermissao(res, "excluir títulos com boleto registrado no banco (a exclusão pede ao banco a baixa do boleto)", PERMISSAO.baixarBoleto);
+      }
+      // A tela confirma com o usuário antes (?baixar_boleto=S), como o desktop pergunta se baixa no banco
+      if (String(req.query.baixar_boleto || "").toUpperCase() !== "S") {
+        const qtd = boletos.registrados.length;
+        return res.status(409).json({
+          message: `${qtd === 1 ? "1 título tem boleto registrado" : `${qtd} títulos têm boleto registrado`} no banco. Ao excluir, a baixa do boleto é pedida ao banco.`,
+          confirmar_boleto: true,
+          boletos: boletos.registrados.map((x) => ({ codigo: x.codigo, documento: x.documento })),
+        });
+      }
+      const baixa = await exclusaoBoleto.baixarNoBanco(boletos.baixar);
+      if (baixa.falhas.length) {
+        return res.status(409).json({
+          message: `Nenhum título foi excluído. O banco não baixou o boleto de:<br>${baixa.falhas.map((f) => `- ${f.codigo}${f.documento ? ` (doc. ${f.documento})` : ""}: ${f.motivo}`).join("<br>")}`
+            + (baixa.baixados.length ? `<br><br>Já baixados no banco (os títulos continuam no sistema; exclua de novo): ${baixa.baixados.join(", ")}.` : ""),
+          falhas: baixa.falhas,
+          baixados: baixa.baixados,
+        });
+      }
+      baixadosNoBanco = new Set([...baixa.baixados, ...boletos.motor.map((x) => x.codigo)]);
     }
 
     const antes = new Map();
@@ -920,8 +964,11 @@ module.exports.delete = async function (req, res) {
     });
     for (const c of lista) {
       const r = antes.get(c);
-      await auditoria.registrar(req, { ...LOG, registroId: c, acao: "E", antes: r, descricao: `doc. ${(r && r.documento) || ""}`.trim() });
+      const boleto = baixadosNoBanco.has(c) ? " (baixa do boleto pedida ao banco)" : "";
+      await auditoria.registrar(req, { ...LOG, registroId: c, acao: "E", antes: r, descricao: `doc. ${(r && r.documento) || ""}${boleto}`.trim() });
     }
+    // Boletos do motor do SAX Web: a varredura comanda a baixa no banco agora (sem esperar a rotina agendada)
+    if (boletos.motor.length) exclusaoBoleto.baixarDoMotor(boletos.motor).catch((e) => console.error("[Cobrança registrada] Baixa após exclusão:", e.message));
     res.json({ message: lista.length === 1 ? `Título ${lista[0]} excluído.` : `${lista.length} títulos excluídos.`, excluidos: lista });
   } catch (err) {
     const msg = String((err && err.parent && err.parent.sqlMessage) || (err && err.message) || "");

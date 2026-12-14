@@ -153,3 +153,22 @@ describe('filtros', () => {
 		expect(planilha.ordenar(lista, { ordem }).map((l) => l.produto)).toEqual([3, 1, 2]);
 	});
 });
+
+describe('movimentos do período por tipo (antigo relatório 056)', () => {
+	test('cada tipo convertido pela unidade exibida e a linha fecha com o saldo do período', () => {
+		const porTipo = { mov_faturamento: -8, mov_acerto: 4, mov_requisicao: -2, mov_transferencia: 6, mov_outros: 20 };
+		const l = pe.numerosDoProduto(produto, { ...quantidades, ...porTipo }, vendas, 'saida');
+		expect(l.mov_faturamento).toBe(-4);
+		expect(l.mov_transferencia).toBe(3);
+		expect(l.mov_producao).toBe(0);
+		const soma = Object.keys(pe.MOVIMENTOS_POR_TIPO).reduce((t, k) => t + l[k], 0);
+		expect(l.saldo_anterior + soma).toBeCloseTo(l.saldo_periodo, 7);
+	});
+
+	test('tipos sem repetição e todos somados no total', () => {
+		const tipos = Object.values(pe.MOVIMENTOS_POR_TIPO).flatMap((t) => t.tipos || []);
+		expect(new Set(tipos).size).toBe(tipos.length);
+		expect(tipos).toEqual(expect.arrayContaining(['F', 'A', 'P', 'PED', 'Q', 'R', 'B', 'E', 'T', 'C', 'I']));
+		for (const k of Object.keys(pe.MOVIMENTOS_POR_TIPO)) expect(pe.SOMAS).toContain(k);
+	});
+});

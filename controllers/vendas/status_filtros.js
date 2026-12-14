@@ -44,6 +44,7 @@ function campos() {
 		mostrar_fase: { rotulo: 'CRM: fase', grupo: 'Outros módulos', tipo: 'sn', sql: verdadeiro('MOSTRAR_FASE') },
 		mostrar_lead: { rotulo: 'CRM: situação do lead', grupo: 'Outros módulos', tipo: 'sn', sql: verdadeiro('mostrar_lead') },
 		encerra_estrategia: { rotulo: 'CRM: encerra a estratégia', grupo: 'Outros módulos', tipo: 'sn', sql: verdadeiro('ENCERRA_ESTRATEGIA') },
+		mostrar_historico_obs: { rotulo: 'CRM: tipo de nota', grupo: 'Outros módulos', tipo: 'sn', sql: verdadeiro('MOSTRAR_HISTORICO_OBS') },
 		motivo_pausa: {
 			rotulo: 'PPCP: motivo de pausa', grupo: 'Outros módulos', tipo: 'sn', sql: verdadeiro('MOSTRAR_MOTIVO_PAUSA'),
 			ajuda: 'Status oferecido como motivo ao pausar um apontamento de produção (marcado no MaestriaTech desktop).',
@@ -88,6 +89,7 @@ function colunas() {
 		mostrar_fase: { rotulo: 'CRM: fase', grupo: 'Outros módulos', tipo: 'sn', sql: verdadeiro('MOSTRAR_FASE') },
 		mostrar_lead: { rotulo: 'CRM: lead', grupo: 'Outros módulos', tipo: 'sn', sql: verdadeiro('mostrar_lead') },
 		encerra_estrategia: { rotulo: 'CRM: encerra estratégia', grupo: 'Outros módulos', tipo: 'sn', sql: verdadeiro('ENCERRA_ESTRATEGIA') },
+		mostrar_historico_obs: { rotulo: 'CRM: tipo de nota', grupo: 'Outros módulos', tipo: 'sn', sql: verdadeiro('MOSTRAR_HISTORICO_OBS') },
 		motivo_pausa: { rotulo: 'PPCP: motivo de pausa', grupo: 'Outros módulos', tipo: 'sn', sql: verdadeiro('MOSTRAR_MOTIVO_PAUSA') },
 		orcamentos: { rotulo: 'Orçamentos/pedidos', grupo: 'Uso', tipo: 'contagem', sql: ORCAMENTOS() },
 		compras: { rotulo: 'Compras', grupo: 'Uso', tipo: 'contagem', sql: COMPRAS() },

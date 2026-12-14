@@ -1027,6 +1027,9 @@
             "schema": {
               "type": "object",
               "properties": {
+                "lead": {
+                  "example": "any"
+                },
                 "vendedor_id": {
                   "example": "any"
                 },
@@ -1046,6 +1049,9 @@
         "responses": {
           "200": {
             "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
           },
           "422": {
             "description": "Unprocessable Entity"
@@ -1662,6 +1668,230 @@
           "Clientes"
         ],
         "summary": "Alterar - Clientes",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/cliente/{id}/contatos_efetuados": {
+      "get": {
+        "description": "Permissão do usuário de integração: <b>001.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "Clientes"
+        ],
+        "summary": "Consultar - Clientes",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      },
+      "post": {
+        "description": "Permissão do usuário de integração: <b>001.02</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        },
+        "tags": [
+          "Clientes"
+        ],
+        "summary": "Incluir - Clientes",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/cliente/{id}/contatos_efetuados/{contato}": {
+      "delete": {
+        "description": "Permissão do usuário de integração: <b>001.04</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "contato",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "Clientes"
+        ],
+        "summary": "Excluir - Clientes",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/cliente/{id}/catalogos": {
+      "get": {
+        "description": "Permissão do usuário de integração: <b>001.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Clientes"
+        ],
+        "summary": "Consultar - Clientes",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      },
+      "post": {
+        "description": "Permissão do usuário de integração: <b>001.02</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Clientes"
+        ],
+        "summary": "Incluir - Clientes",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/cliente/{id}/catalogos/enviados": {
+      "post": {
+        "description": "Permissão do usuário de integração: <b>001.02</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Clientes"
+        ],
+        "summary": "Incluir - Clientes",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/cliente/{id}/catalogos/etiqueta": {
+      "post": {
+        "description": "Permissão do usuário de integração: <b>001.02</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Clientes"
+        ],
+        "summary": "Incluir - Clientes",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/cliente/{id}/catalogos/{linha}": {
+      "delete": {
+        "description": "Permissão do usuário de integração: <b>001.04</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "linha",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Clientes"
+        ],
+        "summary": "Excluir - Clientes",
         "security": [
           {
             "apiKeyAuth": []
@@ -5848,12 +6078,18 @@
         "tags": [
           "Contas a receber"
         ],
-        "description": "Exclui um ou mais títulos (102.04; códigos separados por vírgula). Tudo ou nada: 409 com os títulos que impedem (recebido, com lançamento de baixa,  agrupamento, faturamento não rejeitado, descontado, repasse, transação, cartão, comissão paga) — o caminho é estornar a baixa. Auditoria de cada título excluído.<br><br>Permissão do usuário de integração: <b>102.04</b>.",
+        "description": "Exclui um ou mais títulos (102.04; códigos separados por vírgula). Tudo ou nada: 409 com os títulos que impedem (recebido, com lançamento de baixa,  agrupamento, faturamento não rejeitado, descontado, repasse, transação, cartão, comissão paga) — o caminho é estornar a baixa. Auditoria de cada título excluído.<br><br>  <b>Boleto registrado no banco</b> (registro pela API do banco ainda não baixado): exige também 102.34 (Baixar boleto manualmente no sistema do banco). Sem <code>baixar_boleto=S</code>, responde 409 com <code>confirmar_boleto: true</code> e a lista <code>boletos</code> para a tela confirmar. Com ele, a baixa do boleto registrado pelo SAX desktop é pedida ao banco antes da exclusão (se o banco recusar, 409 e nada é excluído); o boleto registrado pelo SAX Web é baixado pela fila da cobrança registrada logo depois. Boleto de um tipo sem a cobrança pelo SAX Web, por arquivo de remessa ou sem a identificação do banco impede a exclusão (409).<br><br>Permissão do usuário de integração: <b>102.04</b>.",
         "parameters": [
           {
             "name": "id",
             "in": "path",
             "required": true,
+            "type": "string"
+          },
+          {
+            "name": "baixar_boleto",
+            "in": "query",
+            "description": "S = confirma a baixa no banco dos boletos registrados dos títulos",
             "type": "string"
           }
         ],
@@ -6899,38 +7135,11 @@
             "in": "path",
             "required": true,
             "type": "string"
-          },
-          {
-            "name": "body",
-            "in": "body",
-            "schema": {
-              "type": "object",
-              "properties": {
-                "mes": {
-                  "example": "any"
-                },
-                "aliquota": {
-                  "example": "any"
-                }
-              }
-            }
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "404": {
-            "description": "Not Found"
-          },
-          "409": {
-            "description": "Conflict"
-          },
-          "422": {
-            "description": "Unprocessable Entity"
-          },
-          "500": {
-            "description": "Internal Server Error"
+          "default": {
+            "description": ""
           }
         },
         "summary": "Incluir - Empresas",
@@ -6962,17 +7171,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "404": {
-            "description": "Not Found"
-          },
-          "409": {
-            "description": "Conflict"
-          },
-          "500": {
-            "description": "Internal Server Error"
+          "default": {
+            "description": ""
           }
         },
         "summary": "Excluir - Empresas",
@@ -7462,6 +7662,33 @@
           "Empresas"
         ],
         "summary": "Excluir - Empresas",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/empresa/{id}/email_teste": {
+      "post": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Manda um e-mail de teste <code>{ conta: orcamento|nfe, para, email, nome, host, porta, usuario, senha, autenticar, tls, tls_tipo }</code> com os dados da tela, sem gravar (campo ausente = o gravado; senha em branco = a gravada). Exige 315.03; 502 com a resposta do servidor de e-mail se falhar.<br><br>Permissão do usuário de integração: <b>315.02</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "summary": "Incluir - Empresas",
         "security": [
           {
             "apiKeyAuth": []
@@ -8590,6 +8817,113 @@
           "Fornecedores"
         ],
         "summary": "Consultar - Fornecedores",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/fornecedor/{id}/contatos": {
+      "get": {
+        "description": "Permissão do usuário de integração: <b>002.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "Fornecedores"
+        ],
+        "summary": "Consultar - Fornecedores",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/fornecedor/{id}/saldos": {
+      "get": {
+        "description": "Permissão do usuário de integração: <b>002.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "Fornecedores"
+        ],
+        "summary": "Consultar - Fornecedores",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/fornecedor/copiar-clientes/previa": {
+      "post": {
+        "description": "Permissão do usuário de integração: <b>002.02</b>.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "Fornecedores"
+        ],
+        "summary": "Incluir - Fornecedores",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/fornecedor/copiar-clientes": {
+      "post": {
+        "description": "Permissão do usuário de integração: <b>002.02</b>.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "202": {
+            "description": "Accepted"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "Fornecedores"
+        ],
+        "summary": "Incluir - Fornecedores",
         "security": [
           {
             "apiKeyAuth": []
@@ -12570,6 +12904,85 @@
         ]
       }
     },
+    "/colaborador/{id}/conta_email": {
+      "get": {
+        "description": "Permissão do usuário de integração: <b>003.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Colaboradores"
+        ],
+        "summary": "Consultar - Colaboradores",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      },
+      "put": {
+        "description": "Permissão do usuário de integração: <b>003.03</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Colaboradores"
+        ],
+        "summary": "Alterar - Colaboradores",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/colaborador/{id}/conta_email/testar": {
+      "post": {
+        "description": "Permissão do usuário de integração: <b>003.02</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Colaboradores"
+        ],
+        "summary": "Incluir - Colaboradores",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
     "/colaborador/{id}/historicos": {
       "get": {
         "description": "Permissão do usuário de integração: <b>003.01</b>.",
@@ -12985,8 +13398,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK"
+          "500": {
+            "description": "Internal Server Error"
           }
         },
         "tags": [
@@ -13855,7 +14268,7 @@
         "tags": [
           "Pedidos de venda"
         ],
-        "description": "Registro com cliente, entrega, produtos, serviços, parcelas, observações, histórico de status (log_status), se já tem algo faturado ou separado e as permissões do usuário. Exige a permissão de consulta da tela em que o registro aparece.<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "description": "Registro com cliente, entrega, produtos, serviços, parcelas, observações, histórico de status (log_status), se já tem algo faturado ou separado, a oportunidade do CRM que o gerou (<code>crm</code>, <code>crm_descricao</code>) e as permissões do usuário. Exige a permissão de consulta da tela em que o registro aparece.<br><br>Permissão do usuário de integração: <b>019.03</b>.",
         "parameters": [
           {
             "name": "id",
@@ -14149,6 +14562,60 @@
         ]
       }
     },
+    "/pedidos_venda/{id}/link": {
+      "get": {
+        "tags": [
+          "Pedidos de venda"
+        ],
+        "description": "Link online do orçamento/pedido para o cliente: situação (sem o código) — validade, último envio, primeiro e último acesso e número de acessos. Exige 017.09 (orçamento) ou 019.08 (pedido).<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Consultar - Pedidos de venda",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/pedidos_venda/{id}/link/acessos": {
+      "get": {
+        "tags": [
+          "Pedidos de venda"
+        ],
+        "description": "Acessos ao link online do registro (data e hora, IP, navegador e ação: abriu ou baixou o PDF), os 200 mais recentes.<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "summary": "Consultar - Pedidos de venda",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
     "/pedidos_venda/{id}/comissao_marketplace": {
       "get": {
         "tags": [
@@ -14216,7 +14683,7 @@
         "tags": [
           "Pedidos de venda"
         ],
-        "description": "Motivos do cadastro de motivos de cancelamento de contrato (motivo_cancelamento_contrato).<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "description": "null2<br><br>Permissão do usuário de integração: <b>019.03</b>.",
         "responses": {
           "200": {
             "description": "OK"
@@ -14238,7 +14705,7 @@
         "tags": [
           "Pedidos de venda"
         ],
-        "description": "null0<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "description": "Parcelas do contrato com o título a receber gerado e a situação dele (sem título, aberto, vencido, parcial, baixado).<br><br>Permissão do usuário de integração: <b>019.03</b>.",
         "parameters": [
           {
             "name": "id",

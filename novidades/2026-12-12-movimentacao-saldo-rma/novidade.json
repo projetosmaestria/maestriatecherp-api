@@ -1,0 +1,9 @@
+{
+  "titulo": "Movimentação de saldo/R.M.A. no SAX Web",
+  "descricao": "O relatório de mercadoria em poder de clientes e fornecedores (R.M.A., comodato, remessa para conserto) agora sai no SAX Web, na mesma tela dos Acertos MPT. Veja o extrato de cada cliente/fornecedor e produto com o saldo anterior ao período, os movimentos com o saldo linha a linha, os lotes/séries e o saldo final, ou os resumos por cliente/fornecedor e por produto.\nFiltre clientes, fornecedores ou os dois, por período, saldo (com saldo, positivo, negativo ou zerado), sub-região, ramo de atividade, série da nota, categoria e situação do lote, e mostre o valor do saldo pelo custo médio ou pelo valor unitário. Exporte em PDF (agrupado, com saldo anterior e final), XLSX e CSV.\nOnde fica: Compra e Estoque > Estoque > Movimentação de saldo/R.M.A. (também em Venda e Faturamento > Relatórios gerenciais).\nPermissão: Venda e Faturamento > Estoque > Relatórios > 325 - Movimentação de saldo/R.M.A. (Exibir Custo Médio e Exibir Valor Unitário liberam os valores).",
+  "modulo": 2,
+  "data_inicio": "2026-12-12",
+  "data_fim": "2027-01-11",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-acertos-mpt/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

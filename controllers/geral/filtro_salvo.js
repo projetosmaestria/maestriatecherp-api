@@ -243,6 +243,31 @@ const TELAS = {
 		const f = require('../crm/cadastros_filtros').evento;
 		return { nome: 'Eventos do CRM', campos: f.campos(), permitido: f.permitido };
 	},
+	// CRM e BI > Cadastros > Estratégias
+	crm_estrategias: () => {
+		const f = require('../crm/estrategia_filtros').estrategia;
+		return { nome: 'Estratégias do CRM', campos: f.campos(), permitido: f.permitido };
+	},
+	// CRM e BI > Leads
+	crm_leads: () => {
+		const f = require('../crm/lead_filtros');
+		return { nome: 'Leads do CRM', campos: f.campos(), permitido: f.permitido };
+	},
+	// CRM e BI > Histórico de leads
+	crm_leads_historico: () => {
+		const f = require('../crm/lead_historico_filtros');
+		return { nome: 'Histórico de leads do CRM', campos: f.campos(), permitido: f.permitido };
+	},
+	// CRM e BI > Oportunidades
+	crm_oportunidades: () => {
+		const f = require('../crm/oportunidade_filtros');
+		return { nome: 'Oportunidades do CRM', campos: f.campos(), permitido: f.permitido };
+	},
+	// CRM e BI > Configurações > Status de oportunidades
+	crm_status_oportunidades: () => {
+		const f = require('../crm/estrategia_filtros').status_oportunidade;
+		return { nome: 'Status de oportunidades', campos: f.campos(), permitido: f.permitido };
+	},
 	tipos_pedido: () => {
 		const f = require('../vendas/tipo_pedido_filtros');
 		return { nome: 'Tipos de pedido', campos: f.campos(), permitido: f.permitido };
@@ -290,6 +315,22 @@ const TELAS = {
 	contabil_correcao_inventario: () => {
 		const f = require('../contabil/correcao_inventario_filtros');
 		return { nome: 'Correção inventário SPED', campos: f.campos(), permitido: f.permitido };
+	},
+	contabil_espelho_fiscal: () => {
+		const f = require('../contabil/espelho_fiscal_filtros');
+		return { nome: 'Espelho fiscal', campos: f.campos(), permitido: f.permitido };
+	},
+	contabil_sped_fiscal: () => {
+		const f = require('../contabil/sped_fiscal_filtros');
+		return { nome: 'Gerar SPED Fiscal', campos: f.campos(), permitido: f.permitido };
+	},
+	contabil_sped_creditos: () => {
+		const f = require('../contabil/sped_creditos_filtros');
+		return { nome: 'Créditos de ICMS, ICMS ST e IPI do SPED', campos: f.campos(), permitido: f.permitido };
+	},
+	contabil_sped_beneficio: () => {
+		const f = require('../contabil/sped_beneficio_filtros');
+		return { nome: 'Indicadores de benefício do SPED', campos: f.campos(), permitido: f.permitido };
 	},
 	ramos_atividade: () => {
 		const f = require('../imobiliaria/ramo_filtros');
@@ -427,6 +468,16 @@ const TELAS = {
 	produtos_sem_movimento: () => {
 		const f = require('../vendas/produtos_sem_movimento_filtros');
 		return { nome: 'Produtos sem movimentação', campos: f.campos(), permitido: f.permitido };
+	},
+	// Financeiro > Relatórios gerenciais > Relatório de recebimentos (relatório 375)
+	relatorio_recebimentos: () => {
+		const f = require('../financeiro/relatorio_recebimentos_filtros');
+		return { nome: 'Relatório de recebimentos', campos: f.campos(), permitido: f.permitido };
+	},
+	// Financeiro > Relatórios gerenciais > Relatório de pagamentos (relatório 386)
+	relatorio_pagamentos: () => {
+		const f = require('../financeiro/relatorio_pagamentos_filtros');
+		return { nome: 'Relatório de pagamentos', campos: f.campos(), permitido: f.permitido };
 	},
 	contas_receber: () => {
 		const f = require('../financeiro/contas_receber_filtros');

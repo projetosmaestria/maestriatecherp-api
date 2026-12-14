@@ -1,0 +1,9 @@
+{
+  "titulo": "Movimentos por tipo na Planilha do estoque geral",
+  "descricao": "A Planilha do estoque geral agora mostra, para cada produto, quanto o estoque mudou no período em cada tipo de movimento: faturamento, acertos, produção, requisições, balanço, expedição, transferências, corretor de estoque, inventário (contábil) e outros. Cada valor é entradas menos saídas, e a soma deles com o saldo anterior dá o saldo no fim do período. Escolha as colunas em \"Colunas\" > Movimentos por tipo, filtre por elas no filtro avançado e veja o detalhe na prévia do produto. Substitui o relatório \"Movimentação de produtos por tipo de movimento\" do desktop.\nOnde fica: Compras e Estoque > Estoque > Planilha do estoque geral.",
+  "modulo": 2,
+  "data_inicio": "2026-12-12",
+  "data_fim": "2027-01-11",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-planilha-do-estoque-geral/",
+  "imagens": ["1.png", "2.png"]
+}

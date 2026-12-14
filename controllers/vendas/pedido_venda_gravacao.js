@@ -100,6 +100,10 @@ const CABECALHO = {
 	represent_legal: ['REPRESENT_LEGAL', 'texto', 100], cpf_repres: ['CPF_REPRES', 'texto', 20], rg_repres: ['RG_REPRES', 'texto', 20],
 	testemunha_1: ['TESTEMUNHA_1', 'texto', 100], cpf_test_1: ['CPF_TEST_1', 'texto', 20], rg_test_1: ['RG_TEST_1', 'texto', 20],
 	testemunha_2: ['TESTEMUNHA_2', 'texto', 100], cpf_test_2: ['CPF_TEST_2', 'texto', 20], rg_test_2: ['RG_TEST_2', 'texto', 20],
+	// CRM (Etapa 3b das oportunidades): oportunidade que gerou o registro e a origem (evento, mídia, campanha), como o
+	// "Gerar orçamento/contrato/O.S." do desktop (u_consultaoportunidade.pas). Ausentes no corpo: a inclusão grava 0 (sem
+	// vínculo, como o desktop) e a alteração mantém o gravado; códigos conferidos em validarCodigos (422).
+	crm: ['CRM', 'codigo'], evento: ['EVENTO', 'codigo'], midia: ['MIDIA', 'codigo'], campanha: ['CAMPANHA', 'codigo'],
 };
 const CAMPOS_CONTRATO = ['inicio_vigencia', 'fim_vigencia', 'periodicidade', 'dia_vencimento', 'dia_limite', 'desconto_vencimento', 'data_fechamento',
 	'cliente_financeiro_id', 'responsavel_financeiro_id', 'represent_legal', 'cpf_repres', 'rg_repres', 'testemunha_1', 'cpf_test_1', 'rg_test_1',
@@ -127,7 +131,7 @@ const ROTULOS = {
 	inicio_vigencia: 'Início da vigência', fim_vigencia: 'Fim da vigência', periodicidade: 'Periodicidade', dia_vencimento: 'Dia de vencimento',
 	dia_limite: 'Dia limite', desconto_vencimento: 'Desconto até o vencimento', data_fechamento: 'Data de fechamento',
 	cliente_financeiro: 'Cliente financeiro', responsavel_financeiro: 'Responsável financeiro', represent_legal: 'Representante legal',
-	testemunhas: 'Testemunhas',
+	testemunhas: 'Testemunhas', oportunidade: 'Oportunidade do CRM',
 };
 
 /* ---------- conversões ---------- */
@@ -225,6 +229,10 @@ async function validarCodigos(cab, itens, servicos, parcelas, erros, obrigatorio
 	await confere(cab.TECNICO_EXECUCAO_OS_ID, `SELECT 1 FROM ${pub()}.cad_vend WHERE CODIGO = :codigo`, 'o técnico da execução', false);
 	await confere(cab.CLIENTE_FINANC, `SELECT 1 FROM ${pub()}.cad_clie WHERE CODIGO = :codigo`, 'o cliente financeiro', false);
 	await confere(cab.CODIGO_RESPONSAVEL_FINANCEIRO, `SELECT 1 FROM ${pub()}.cad_clie WHERE CODIGO = :codigo`, 'o responsável financeiro', false);
+	await confere(cab.CRM, `SELECT 1 FROM ${prin()}.crm_oportunidade WHERE ID_OPORTUNIDADE = :codigo`, 'a oportunidade', false);
+	await confere(cab.EVENTO, `SELECT 1 FROM ${prin()}.crm_eventos WHERE id = :codigo`, 'o evento', false);
+	await confere(cab.MIDIA, `SELECT 1 FROM ${prin()}.crm_midias WHERE id = :codigo`, 'a mídia', false);
+	await confere(cab.CAMPANHA, `SELECT 1 FROM ${prin()}.crm_campanhas WHERE id = :codigo`, 'a campanha', false);
 
 	const faltando = async (lista, sql, rotulo) => {
 		const codigos = [...new Set(lista)].filter(Boolean);
@@ -253,6 +261,11 @@ function lerListas(corpo, erros) {
 		item.bruto = arred(item.quantidade * item.unitario);
 		if (item.desconto > item.bruto + 0.005) erros.push(`O desconto do produto ${item.produto} é maior que o valor do item.`);
 		for (const [chave, def] of Object.entries(EXTRAS_ITEM)) if (p[chave] !== undefined) item.extras[def[0]] = converter(chave, def, p[chave], erros);
+		// Unidade do item (sigla de unid_prod e/ou o ITEM dela): conferida e resolvida em resolverUnidades; ausente = a
+		// unidade de venda padrão (item novo) ou a gravada (item existente), como antes
+		const sigla = vazio(p.unidade) ? '' : String(p.unidade).trim().toUpperCase();
+		const itemUnid = parseInt(p.item_unid, 10) || 0;
+		if (sigla || itemUnid) item.unidadeInformada = { sigla, item: itemUnid };
 		return item;
 	});
 	const servicos = lista('servicos') && lista('servicos').map((s, i) => {
@@ -325,10 +338,39 @@ async function unidadesPadrao(produtos) {
 	return mapa;
 }
 
+/**
+ * Unidade informada em cada produto (sigla e/ou ITEM de unid_prod): precisa ser uma unidade do produto, e a quantidade
+ * respeita a unidade (FRACIONAVEL = 'N' só inteiro; services/estoque/unidades.js). Grava em item.unidade
+ * { item, sigla, fv, fq } — o preço do item sai nessa unidade (pedido_venda_precos.js) e pro_orca grava UNIDADE,
+ * ITEM_UNID, FATOR_VAL e FATOR_QTDE dela. Problemas vão para `erros` (422).
+ */
+async function resolverUnidades(produtos, erros) {
+	const comUnidade = (produtos || []).filter((p) => p.unidadeInformada && p.produto);
+	if (!comUnidade.length) return;
+	const codigos = [...new Set(comUnidade.map((p) => p.produto))];
+	const linhas = await consultar(`
+		SELECT PRODUTO p, TRIM(SIGLA) sigla, ITEM item, FATOR_VAL fv, FATOR_QTDE fq, FRACIONAVEL fr FROM ${pub()}.unid_prod
+		 WHERE PRODUTO IN (:codigos) ORDER BY PRODUTO, ITEM`, { codigos });
+	const unidadesEstoque = require('../../services/estoque/unidades');
+	for (const p of comUnidade) {
+		const { sigla, item } = p.unidadeInformada;
+		const doProduto = linhas.filter((l) => Number(l.p) === p.produto);
+		const u = doProduto.find((l) => (!item || Number(l.item) === item) && (!sigla || String(l.sigla || '').toUpperCase() === sigla));
+		if (!u) {
+			const existentes = doProduto.map((l) => String(l.sigla || '').trim()).filter(Boolean);
+			erros.push(`A unidade ${sigla || `(item ${item})`} não é uma unidade do produto ${p.produto} (item ${p.sequencia})${existentes.length ? `; use ${existentes.join(', ')}` : ''}.`);
+			continue;
+		}
+		const msg = unidadesEstoque.conferirQuantidade({ quantidade: p.quantidade, unidade: { sigla: u.sigla, fracionavel: u.fr }, rotulo: `A quantidade do produto ${p.produto} (item ${p.sequencia})` });
+		if (msg) erros.push(msg);
+		p.unidade = { item: Number(u.item) || 1, sigla: String(u.sigla || '').trim(), fv: numero(u.fv) || 1, fq: numero(u.fq) || 1 };
+	}
+}
+
 /** Sincroniza pro_orca por sequência: atualiza, inclui e remove; nunca mexe em separado/movimentado/faturado. */
 async function gravarProdutos(codigo, produtos, tabela, transaction, erros) {
 	const existentes = await consultar(`
-		SELECT SEQUENCIA s, PRODUTO p, QTDE_SEPARADA sep, QTDE_MOV mov, QTDE_FATURADA fat FROM ${prin()}.pro_orca WHERE ORCAMENTO = :codigo`,
+		SELECT SEQUENCIA s, PRODUTO p, QTDE_SEPARADA sep, QTDE_MOV mov, QTDE_FATURADA fat, ITEM_UNID iu FROM ${prin()}.pro_orca WHERE ORCAMENTO = :codigo`,
 	{ codigo }, transaction);
 	const porSeq = new Map(existentes.map((e) => [Number(e.s), e]));
 	const novos = new Set(produtos.map((p) => p.sequencia));
@@ -337,10 +379,11 @@ async function gravarProdutos(codigo, produtos, tabela, transaction, erros) {
 		const pedido = produtos.find((p) => p.sequencia === Number(e.s));
 		if (emUso && (!pedido || pedido.produto !== Number(e.p))) erros.push(`O produto ${e.p} (item ${e.s}) já foi separado ou faturado e não pode ser removido nem trocado.`);
 		else if (emUso && pedido.quantidade < Math.max(numero(e.sep), numero(e.fat)) - 0.0000001) erros.push(`A quantidade do produto ${e.p} (item ${e.s}) não pode ficar abaixo do já separado ou faturado.`);
+		else if (emUso && pedido.unidade && pedido.unidade.item !== Number(e.iu)) erros.push(`A unidade do produto ${e.p} (item ${e.s}) não pode ser trocada: o item já foi separado ou faturado.`);
 	}
 	if (erros.length) return;
 	const entrando = produtos.filter((p) => !porSeq.has(p.sequencia) || Number(porSeq.get(p.sequencia).p) !== p.produto);
-	const unidades = await unidadesPadrao(entrando);
+	const unidades = await unidadesPadrao(entrando.filter((p) => !p.unidade));
 	// Custo do item novo, como o desktop grava ao incluir (base da margem do relatório; antes ficava zero)
 	const custos = entrando.length ? await custoItem.carregar({ produtos: entrando.map((p) => p.produto) }, transaction) : null;
 	for (const p of produtos) {
@@ -351,11 +394,16 @@ async function gravarProdutos(codigo, produtos, tabela, transaction, erros) {
 			...(p.preco ? { PRECO_TABELA: arred(p.preco.preco_tabela, 7), TOTAL_MINIMO: arred(p.totalMinimo || 0) } : {}),
 		};
 		const atual = porSeq.get(p.sequencia);
+		// Unidade informada no corpo (resolverUnidades): troca a do item gravado; sem ela, a gravada continua
+		const unidadeInformada = p.unidade ? {
+			UNIDADE: paraLatin1(p.unidade.sigla).slice(0, 6), ITEM_UNID: p.unidade.item, FATOR_VAL: p.unidade.fv, FATOR_QTDE: p.unidade.fq,
+		} : null;
 		if (atual && Number(atual.p) === p.produto) {
-			await atualizar('pro_orca', valores, { ORCAMENTO: codigo, SEQUENCIA: p.sequencia }, transaction);
+			const trocaUnidade = unidadeInformada && Number(atual.iu) !== p.unidade.item ? unidadeInformada : {};
+			await atualizar('pro_orca', { ...valores, ...trocaUnidade }, { ORCAMENTO: codigo, SEQUENCIA: p.sequencia }, transaction);
 		} else {
 			if (atual) await executar(`DELETE FROM ${prin()}.pro_orca WHERE ORCAMENTO = :codigo AND SEQUENCIA = :s`, { codigo, s: p.sequencia }, transaction);
-			const u = unidades.get(p.produto);
+			const u = p.unidade ? { sigla: p.unidade.sigla, item: p.unidade.item, fv: p.unidade.fv, fq: p.unidade.fq } : unidades.get(p.produto);
 			const custo = custoItem.custoDoItem(custos && custos.produtos.get(p.produto), { indice: custos && custos.indice, fatorQtde: u ? u.fq : 1 });
 			await inserir('pro_orca', {
 				ORCAMENTO: codigo, SEQUENCIA: p.sequencia, ...valores, UNIDADE: u ? paraLatin1(u.sigla).slice(0, 6) : 'UND', ITEM_UNID: u ? u.item : 1,
@@ -428,6 +476,7 @@ async function resumoParaLog(codigo, transaction) {
 		       IF(c.DATA_FECHAMENTO_CONTRATO > '1900-01-01', DATE_FORMAT(c.DATA_FECHAMENTO_CONTRATO, '%d/%m/%Y'), '') data_fechamento,
 		       c.CLIENTE_FINANC cliente_financeiro, c.CODIGO_RESPONSAVEL_FINANCEIRO responsavel_financeiro, TRIM(c.REPRESENT_LEGAL) represent_legal,
 		       CONCAT_WS(' / ', NULLIF(TRIM(c.TESTEMUNHA_1), ''), NULLIF(TRIM(c.TESTEMUNHA_2), '')) testemunhas, c.TIPO tipo_registro,
+		       IF(c.CRM > 0, c.CRM, '') oportunidade,
 		       (SELECT GROUP_CONCAT(CONCAT(p.PRODUTO, ' × ', ROUND(p.QUANTIDADE, 3)) ORDER BY p.SEQUENCIA SEPARATOR '; ') FROM ${prin()}.pro_orca p WHERE p.ORCAMENTO = c.CODIGO) itens,
 		       (SELECT GROUP_CONCAT(CONCAT(s.SERVICO, ' × ', ROUND(s.QUANTIDADE, 2)) ORDER BY s.SEQUENCIA SEPARATOR '; ') FROM ${prin()}.ser_orca s WHERE s.ORCAMENTO = c.CODIGO) servicos,
 		       (SELECT GROUP_CONCAT(CONCAT(x.PARCELA, ': ', x.VALOR, ' em ', DATE_FORMAT(x.VENCIMENTO, '%d/%m/%Y')) ORDER BY x.PARCELA SEPARATOR '; ') FROM ${prin()}.par_orca x WHERE x.ORCAMENTO = c.CODIGO) parcelas
@@ -668,10 +717,38 @@ function textoLiberacoes(liberacoes) {
 	return `; abaixo do mínimo com liberação de ${liberacoes.map((l) => `${l.supervisor} (produto ${l.produto}, item ${l.sequencia})`).join(', ')}`;
 }
 
+/** Resposta guardada em vez de enviada (criarPedido): { status, corpo }. */
+function coletor() {
+	const resultado = { status: 200, corpo: null };
+	const res = {
+		headersSent: false, resultado,
+		status(c) { resultado.status = c; return res; },
+		json(j) { resultado.corpo = j; res.headersSent = true; return res; },
+	};
+	return res;
+}
+
 /** POST /pedidos_venda — novo orçamento ou OS (com "finalizar", já aprovado como pedido). */
-module.exports.criar = async function (req, res) {
+module.exports.criar = (req, res) => incluir(req, res, req.body || {});
+
+/**
+ * A mesma inclusão do POST /pedidos_venda para quem gera o registro sem passar pela tela (ex.: "Gerar orçamento" da
+ * oportunidade do CRM, controllers/crm/oportunidade_pedido.js): todas as conferências, preço, impostos, vendedores,
+ * auditoria e resposta iguais. Devolve { status, corpo } (201 com { codigo, ... }; 403/409/422/500 com { message, erros? }).
+ * Opções (rodam dentro da transação da gravação; lançar um erro desfaz tudo):
+ *   antesDeGravar(transaction)       antes do INSERT de cad_orca (ex.: travar e conferir a origem). Para recusar com uma
+ *                                    resposta própria: throw Object.assign(new Error(), { resposta: { status, corpo } }).
+ *   depoisDeGravar(transaction, id)  depois dos itens, impostos e vendedores (ex.: nota na oportunidade).
+ */
+async function criarPedido(req, corpo, opcoes = {}) {
+	const res = coletor();
+	await incluir(req, res, corpo || {}, opcoes);
+	return res.resultado;
+}
+module.exports.criarPedido = criarPedido;
+
+async function incluir(req, res, corpo, { antesDeGravar = null, depoisDeGravar = null } = {}) {
 	try {
-		const corpo = req.body || {};
 		const origem = marcarOrigem(req);
 		const os = String(corpo.tipo) === '3';
 		const contrato = String(corpo.tipo) === '4';
@@ -694,6 +771,8 @@ module.exports.criar = async function (req, res) {
 		// Tabela do orçamento: a padrão do desktop (cliente → usuário → empresa); outra exige 017.36
 		await precosVenda.conferirTabelaCabecalho(req, { cab, informada: !vazio(corpo.tabela_id) && Number(cab.TABELA_PRECO_ID) > 0 }, erros);
 		await validarCodigos(cab, produtos, servicos, parcelas, erros, true);
+		// Unidade informada nos produtos: do produto e com quantidade válida para ela (preço e pro_orca nela)
+		await resolverUnidades(produtos, erros);
 		// Preço de venda do item para o cliente (services/precos/venda.js): unitário/desconto ausentes vêm dele
 		const precosConf = erros.length ? null : await precosVenda.prepararItens(req, {
 			cab, produtos, servicos, corpoProdutos: corpo.produtos || [], corpoServicos: corpo.servicos || [],
@@ -720,6 +799,7 @@ module.exports.criar = async function (req, res) {
 		let avisosImpostos = [];
 		let descVendedor = null;
 		const codigo = await db_principal.transaction(async (transaction) => {
+			if (antesDeGravar) await antesDeGravar(transaction);
 			// Impostos recalculados pela API (os do corpo são ignorados) e o total geral pela fórmula do desktop
 			const imp = await impostosParaConferir(req, { efetivo: cab, produtos, servicos, fiscal, transaction }, erros);
 			if (!imp) throw Object.assign(new Error('validacao'), { erros });
@@ -746,14 +826,17 @@ module.exports.criar = async function (req, res) {
 			if (erros.length) throw Object.assign(new Error('validacao'), { erros });
 			await gravarImpostosItens(id, imp, transaction);
 			await vendedoresPedido.gravarVendedores(transaction, { codigo: id, vendedor: cab.VENDEDOR, cliente: cab.CLIENTE, usuario, novo: true });
+			if (depoisDeGravar) await depoisDeGravar(transaction, id);
 			avisosImpostos = imp.avisos;
 			if (statusValido) await registrarStatus(id, status, statusValido.d, usuario, quando, transaction, origem.computador);
 			return id;
 		}).catch((e) => {
 			if (e.erros) return { erros: e.erros };
 			if (e.autorizacao) return { autorizacao: e.autorizacao };
+			if (e.resposta) return { resposta: e.resposta };
 			throw e;
 		});
+		if (codigo.resposta) return res.status(codigo.resposta.status).json(codigo.resposta.corpo);
 		if (codigo.erros) return erro422(res, codigo.erros, finalizar ? 'finalizar' : 'salvar');
 		if (codigo.autorizacao) return precosVenda.pedirAutorizacao(res, codigo.autorizacao);
 		const textosDesc = precosVenda.textosDescontoVendedor(descVendedor);
@@ -881,6 +964,7 @@ async function alterarOuFinalizar(req, res, { somenteFinalizar = false, atualiza
 		// Pedido aprovado: itens e pagamento ficam como estão (para mudar, estorna)
 		const listas = aprovado ? { produtos: null, servicos: null, parcelas: null } : lerListas(corpo, erros);
 		await validarCodigos(cab, listas.produtos || [], listas.servicos || [], listas.parcelas || [], erros, false);
+		await resolverUnidades(listas.produtos, erros);
 		// Regras dos parâmetros com o que fica gravado (o enviado sobre o que já estava)
 		const [gravado] = await consultar(`
 			SELECT FILIAL, CLIENTE, CONTATO, FRETE, TRANSPORTADORA, TIPO_PEDIDO, ID_INTERNA, DEPART, IFNULL(ID_PROJETO, 0) ID_PROJETO, IFNULL(ID_ATIVIDADE, 0) ID_ATIVIDADE, TRANSACAO, TABELA_PRECO_ID FROM ${prin()}.cad_orca WHERE CODIGO = :codigo`, { codigo });
@@ -1044,5 +1128,5 @@ module.exports.CAMPOS_CONTRATO = CAMPOS_CONTRATO;
 module.exports.interno = {
 	regrasContrato, regrasParcelasContrato, validarPagamento,
 	inserir, atualizar, gravarProdutos, gravarServicos, gravarParcelas, totais, ratearDesconto, validarCodigos, enderecoDoCliente,
-	resumoParaLog, calcularImpostos, gravarImpostosItens, valorNumero,
+	resumoParaLog, calcularImpostos, gravarImpostosItens, valorNumero, resolverUnidades,
 };

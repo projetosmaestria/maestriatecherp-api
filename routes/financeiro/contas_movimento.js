@@ -40,7 +40,7 @@ router.get('/filtros', verificarjwt, (req, res) => {
 router.get('/busca/:tipo', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-        /* #swagger.description = `Busca usada no cadastro de contas movimento: <code>tipo</code> = <b>conta_contabil</b> (plano de contas contábil, só contas analíticas ativas) ou <b>historico_contabil</b> (históricos da contabilidade). Aceita <code>texto</code> (ou "12," para o código exato), <code>offset</code> e <code>limit</code> (até 100). Responde <code>{ total, data: [{ codigo, nome, cod_contabil?, cod_relacional }] }</code>.` */
+        /* #swagger.description = `Busca usada no cadastro de contas movimento: <code>tipo</code> = <b>conta_contabil</b> (plano de contas contábil, só contas analíticas ativas) ou <b>historico_contabil</b> (históricos da contabilidade). Aceita <code>texto</code> (ou "12," para o código exato), <code>offset</code>, <code>limit</code> (até 100) e, na conta contábil, <code>sinteticas=S</code> para incluir as contas sintéticas (usado no resumo do balancete). Responde <code>{ total, data: [{ codigo, nome, cod_contabil?, cod_relacional, ana_sin? }] }</code>.` */
     contas_movimento.buscaContabil(req, res);
 });
 
