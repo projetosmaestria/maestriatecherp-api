@@ -119,11 +119,13 @@ async function situacoesDoExercicio(filial, exercicio) {
 	return new Map(linhas.map((l) => [Number(l.mes), l.status === 'E' ? 'E' : 'A']));
 }
 
-/** Contas do plano contábil marcadas para o balancete, com nome. */
-async function planoDoBalancete() {
+/**
+ * Contas do plano contábil com nome: só as marcadas para o balancete ou, com `todas` (o resumo do balancete), todas.
+ */
+async function planoDoBalancete({ todas = false } = {}) {
 	const linhas = await consultar(`SELECT CODIGO codigo, TRIM(COD_CONTABIL) cod_contabil, TRIM(NOME) nome, ANA_SIN ana_sin, TIPO_CONTA tipo,
 		DEB_CRE natureza, ATIVA ativa FROM plano_contabil
-		WHERE CODIGO > 0 AND REL_BALANCETE = 'T' AND NOME IS NOT NULL AND TRIM(NOME) <> ''`, {});
+		WHERE CODIGO > 0 ${todas ? '' : "AND REL_BALANCETE = 'T'"} AND NOME IS NOT NULL AND TRIM(NOME) <> ''`, {});
 	const vistos = new Set();
 	const plano = [];
 	for (const l of linhas) {
@@ -405,6 +407,8 @@ async function opcoes(req) {
 }
 
 module.exports = {
-	MODOS, NIVEIS, TIPOS_CONTA, comNatureza, natureza, profundidade, abaixoDe, lerFiltros, montar, ultimoMesDoAnual,
+	MODOS, NIVEIS, TIPOS_CONTA, MESES_CURTOS, comNatureza, natureza, profundidade, abaixoDe, lerFiltros, montar, ultimoMesDoAnual,
 	consultarBalancete, opcoes,
+	// Usados pelo resumo do balancete (services/contabil/resumo_balancete.js)
+	planoDoBalancete, movimentoDosMeses, saldosAnteriores, situacoesDoExercicio, comparar, textoSituacao, empresaDoFiltro, hoje, mesAno,
 };

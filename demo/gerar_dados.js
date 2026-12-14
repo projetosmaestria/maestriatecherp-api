@@ -186,6 +186,8 @@ const ETAPAS = [
   ['Contábil: relatório razão (saldos das contas patrimoniais da empresa 1 gravados na última competência encerrada, base do saldo anterior)', require('./dados/razao_contabil')],
   ['Contábil: relatório diário (abril da empresa 2 com lançamentos de todos os dias úteis, para o livro sair com várias folhas e o transporte)', require('./dados/diario_contabil')],
   ['Contábil: balancete (empresa 3 com abertura em 12 do ano passado, lotes de todos os meses do ano e competências encerradas com os saldos gravados até dois meses antes do atual)', require('./dados/balancete_contabil')],
+  ['Contábil: resumo do balancete (shopping fictício: empresas 4 e 11 com abertura, lotes do ano e competências encerradas até dois meses antes do atual; os seis blocos do ALAC pela API, com uma alteração e uma troca de ordem no histórico)', require('./dados/resumo_balancete')],
+  ['Contábil: demonstrativo anual (despesas do condomínio da empresa 4 mês a mês, com energia e água recuperadas dos lojistas; as 13 linhas do ALAC pela API — contas, líquidos, subtotal e a receita como informativa —, com uma alteração e uma troca de ordem no histórico)', require('./dados/demonstrativo_anual')],
 ];
 
 (async () => {
