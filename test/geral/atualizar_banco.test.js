@@ -7,13 +7,15 @@
  *  - empresas no mesmo banco atualizadas uma vez; banco já em dia; banco sem histórico fica de fora; empresa sem
  *    cadastro na Xkey vira erro e a rotina segue; parar depois do banco atual;
  *  - rotas: iniciar confere o e-mail e a senha na Xkey (401 sem acesso, 422 sem os campos) e devolve a chave; acompanhar
- *    e parar só com a chave (401 sem ela, vencida ou de outro tipo); 409 com outra em andamento.
+ *    e parar só com a chave (401 sem ela, vencida ou de outro tipo); 409 com outra em andamento; parada forçada e
+ *    atualização travada (sem andamento) liberam iniciar de novo, e a rotina presa não segue para outra versão.
  * Sem banco: mysql2 e a Xkey simulados.
  * Rodar: npx jest test/geral/atualizar_banco.test.js
  */
 
 const mockBancos = {}; // prefixo -> { versoes: Set, executados: [], inseridos: [] }
 let mockCentrais = [];
+let mockTrava = null; // comando com TRAVA espera esta promessa (banco que não responde)
 jest.mock('mysql2/promise', () => ({
 	createConnection: jest.fn(async (cfg) => {
 		if (cfg.database === 'xkeyhosts17') {
@@ -28,6 +30,7 @@ jest.mock('mysql2/promise', () => ({
 				if (/^SELECT DISTINCT versao FROM versao_script_sax/.test(sql)) return [[...b.versoes].map((versao) => ({ versao }))];
 				if (/^SELECT id FROM versao_script_sax WHERE versao/.test(sql)) return [b.versoes.has(valores[0]) ? [{ id: 1 }] : []];
 				if (/^INSERT INTO versao_script_sax/.test(sql)) { b.versoes.add(valores[1]); b.inseridos.push(valores[1]); return [{}]; }
+				if (/TRAVA/.test(sql) && mockTrava) await mockTrava;
 				if (/QUEBRA/.test(sql)) throw new Error("Table 'x' doesn't exist");
 				b.executados.push(sql);
 				return [{}];
@@ -80,6 +83,7 @@ beforeEach(() => {
 	jest.clearAllMocks();
 	servico._teste.limpar();
 	servico._teste.esperas(0, 0);
+	mockTrava = null;
 	delete process.env.DB_LOCAL_HOST;
 	process.env.XKEYHOSTS_DB_PASSWORD = 'segredo';
 	process.env.SECRET = 'segredo-de-teste';
@@ -397,6 +401,21 @@ describe('servidor próprio: pela API do cliente (o IP da Xkey é da rede intern
 		expect(chamadas().some((x) => x.url === `${API}/atualizar_banco/parar` && x.metodo === 'POST' && x.chave === 'chave-do-cliente')).toBe(true);
 	});
 
+	test('API do cliente sem andamento (mesma resposta por TRAVADA_MS): força a parada lá e a rotina segue', async () => {
+		servico._teste.esperas(0, 0, 2, 30);
+		const original = fetch.getMockImplementation();
+		fetch.mockImplementation(async (url, op) => {
+			if (url === `${API}/atualizar_banco` && op.method === 'GET') return responder(200, { situacao: 'executando', empresas: [{ cnpj: DELTA, situacao: 'atualizando', versao_atual: '4.3.4.8' }] });
+			return original(url, op);
+		});
+		await pedir(controller.iniciar, { body: { email: 'suporte@xkey', senha: 'certa', cnpjs: [DELTA] } });
+		const s = await fim();
+		expect(s.situacao).toBe('concluido');
+		expect(s.empresas[0].situacao).toBe('erro');
+		expect(s.empresas[0].erro).toMatch(/sem andamento há mais de/);
+		expect(chamadas().some((x) => x.url === `${API}/atualizar_banco/parar` && x.corpo && x.corpo.forcar === true)).toBe(true);
+	});
+
 	test('verificação: as do cliente conferidas pela API dele (cnpjs e remoto: true)', async () => {
 		const res = await pedir(controller.verificar, { body: { email: 'suporte@xkey', senha: 'certa' } });
 		expect(res.statusCode).toBe(202);
@@ -456,5 +475,50 @@ describe('rotas', () => {
 		const res = await pedir(controller.iniciar, { body: { email: 'a', senha: 'certa' } });
 		expect(res.statusCode).toBe(409);
 		expect(res.corpo.message).toMatch(/Já existe uma atualização em andamento/);
+	});
+
+	test('forçar parada: encerra na hora a atualização presa e libera iniciar de novo', async () => {
+		empresasXkey.localizar.mockImplementationOnce(() => new Promise(() => {})); // Xkey que nunca responde
+		await pedir(controller.iniciar, { body: { email: 'a', senha: 'certa', cnpjs: ['44444444000144'] } });
+		expect((await pedir(controller.iniciar, { body: { email: 'a', senha: 'certa' } })).statusCode).toBe(409);
+		const res = await pedir(controller.parar, { body: { forcar: true } });
+		expect(res.statusCode).toBe(200);
+		expect(res.corpo).toEqual(expect.objectContaining({ situacao: 'parado', erro: 'Parada forçada por suporte@xkey.' }));
+		expect(res.corpo.empresas[0].situacao).toBe('parado');
+		const nova = await pedir(controller.iniciar, { body: { email: 'a', senha: 'certa', cnpjs: ['44444444000144'] } });
+		expect(nova.statusCode).toBe(202);
+		const s = await fim();
+		expect(s.situacao).toBe('concluido');
+		expect(s.empresas[0].situacao).toBe('atualizado');
+	});
+
+	test('sem andamento por TRAVADA_MS: a situação avisa e o próximo iniciar encerra a anterior', async () => {
+		servico._teste.esperas(0, 0, 0, -1);
+		empresasXkey.localizar.mockImplementationOnce(() => new Promise(() => {}));
+		await pedir(controller.iniciar, { body: { email: 'a', senha: 'certa', cnpjs: ['44444444000144'] } });
+		const antiga = servico._teste.tarefa();
+		expect(servico.situacao().travada).toBe(true);
+		const res = await pedir(controller.iniciar, { body: { email: 'a', senha: 'certa', cnpjs: ['44444444000144'] } });
+		expect(res.statusCode).toBe(202);
+		expect(antiga).toEqual(expect.objectContaining({ situacao: 'parado' }));
+		expect(antiga.erro).toMatch(/^Encerrada sem andamento/);
+		expect((await fim()).empresas[0].situacao).toBe('atualizado');
+	});
+
+	test('forçada no meio de um banco: termina o comando preso e não aplica a versão seguinte', async () => {
+		let liberar;
+		mockTrava = new Promise((ok) => { liberar = ok; });
+		mockCentrais[0].script = 'UPDATE banco_principal.t SET TRAVA = 1;';
+		await pedir(controller.iniciar, { body: { email: 'a', senha: 'certa', cnpjs: ['44444444000144'] } });
+		const antiga = servico._teste.tarefa();
+		for (let i = 0; i < 100 && antiga.empresas[0].situacao !== 'atualizando'; i += 1) await new Promise((ok) => setTimeout(ok, 5));
+		await new Promise((ok) => setTimeout(ok, 5));
+		await pedir(controller.parar, { body: { forcar: true } });
+		liberar();
+		for (let i = 0; i < 100 && !antiga.empresas[0].fim; i += 1) await new Promise((ok) => setTimeout(ok, 5));
+		await new Promise((ok) => setTimeout(ok, 20));
+		expect(mockBancos.gama.inseridos).toEqual(['4.3.4.7']);
+		expect(antiga.situacao).toBe('parado');
+		expect(antiga.empresas[0].situacao).toBe('parado');
 	});
 });
