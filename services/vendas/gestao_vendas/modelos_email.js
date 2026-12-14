@@ -14,7 +14,8 @@ const { hoje } = require('./cadastro_simples');
  *   e o destinatário gravado (o desktop voltava para "Clientes" quem não mexia no campo);
  * - o formato (texto ou HTML) é escolhido no cadastro e vale no envio (no desktop o campo ficava escondido e o envio
  *   escolhia ao acaso);
- * - a lista mostra só os modelos das empresas liberadas, em ordem, e a prévia acompanha o modelo escolhido.
+ * - a lista mostra só os modelos das empresas liberadas, em ordem, e a prévia acompanha o modelo escolhido;
+ * - a descrição é gravada como o usuário digitou, sem forçar maiúsculas.
  */
 
 const DATA = (col) => `IF(${col} IS NULL OR ${col} = '0000-00-00', '', DATE_FORMAT(${col}, '%Y-%m-%d'))`;
@@ -58,7 +59,7 @@ async function ler(id, ctx, tr = null, { travar = false } = {}) {
 
 function validar(body = {}, ctx) {
 	const d = {
-		descricao: String(body.descricao ?? '').trim().replace(/\s+/g, ' ').toUpperCase(),
+		descricao: String(body.descricao ?? '').trim().replace(/\s+/g, ' '),
 		destinatario: String(body.destinatario || 'C').toUpperCase(),
 		formato: String(body.formato || 'M').toUpperCase(),
 		empresa: Number(body.empresa) || 0,
