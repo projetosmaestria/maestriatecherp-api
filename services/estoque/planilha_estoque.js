@@ -36,6 +36,28 @@ const QUANTIDADES = [
 	'estoque_atual', 'estoque_geral', 'estoque_real', 'estoque_inventario', 'a_receber', 'pedidos_venda', 'geral_menos_vendas',
 	'saldo_mais_compras', 'estoque_min', 'saldo_anterior', 'entradas', 'saidas', 'saldo_periodo', 'venda_quantidade',
 ];
+
+/*
+ * Movimentos do período por tipo (relatório 056 do desktop, "Movimentação de produtos por tipo de movimento",
+ * VENDAS/RelSaidasEntradasProd.pas): entradas − saídas de cada tipo de mvto_produtos.TIPO. O desktop mostrava só seis
+ * tipos e somava todos no saldo acumulado, então a linha não fechava; aqui transferência, corretor e os demais têm coluna
+ * e saldo anterior + soma dos tipos = saldo no fim do período. Requisição inclui o 'Q' (tipo gravado pelas requisições
+ * desde o desktop atual), que o 056 deixava de fora (só contava o 'R', requerimento), e produção inclui o 'PED' (consumo
+ * da ordem de produção).
+ */
+const MOVIMENTOS_POR_TIPO = {
+	mov_faturamento: { rotulo: 'Faturamento', tipos: ['F'] },
+	mov_acerto: { rotulo: 'Acertos', tipos: ['A'] },
+	mov_producao: { rotulo: 'Produção', tipos: ['P', 'PU', 'PP', 'PSD', 'PST', 'PED'] },
+	mov_requisicao: { rotulo: 'Requisições', tipos: ['Q', 'R'] },
+	mov_balanco: { rotulo: 'Balanço', tipos: ['B'] },
+	mov_expedicao: { rotulo: 'Expedição', tipos: ['E'] },
+	mov_transferencia: { rotulo: 'Transferências', tipos: ['T'] },
+	mov_corretor: { rotulo: 'Corretor de estoque', tipos: ['C'] },
+	mov_inventario: { rotulo: 'Inventário (contábil)', tipos: ['I'] },
+	mov_outros: { rotulo: 'Outros tipos', tipos: null }, // os que não estão acima (ex.: ajuste de empenho)
+};
+QUANTIDADES.push(...Object.keys(MOVIMENTOS_POR_TIPO));
 // Valores somados no total e nos grupos
 const SOMAS = [
 	...QUANTIDADES.filter((q) => q !== 'estoque_min'), 'peso_estoque',
@@ -106,6 +128,7 @@ function numerosDoProduto(p, q, v, unidade = 'saida') {
 		saldo_periodo: numero(q.saldo_anterior) + numero(q.entradas) - numero(q.saidas),
 		venda_quantidade: numero(q.venda_quantidade),
 	};
+	for (const k of Object.keys(MOVIMENTOS_POR_TIPO)) base[k] = numero(q[k]);
 	const linha = { unidade: u.sigla, fator_unidade: u.fator };
 	for (const [k, valor] of Object.entries(base)) linha[k] = arred(valor / u.fator, 7);
 
@@ -200,5 +223,5 @@ function semCustos(l) {
 
 module.exports = {
 	arred, situacao, unidadeExibida, lucroDasVendas, numerosDoProduto, entraNaSituacao, chaveDoGrupo, somar, resumoPorGrupo, semCustos,
-	AGRUPAMENTOS, SITUACOES_ESTOQUE, TIPOS_ESTOQUE, SITUACOES_CADASTRO, UNIDADES, QUANTIDADES, SOMAS, CUSTOS,
+	AGRUPAMENTOS, SITUACOES_ESTOQUE, TIPOS_ESTOQUE, SITUACOES_CADASTRO, UNIDADES, QUANTIDADES, SOMAS, CUSTOS, MOVIMENTOS_POR_TIPO,
 };
