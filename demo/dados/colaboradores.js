@@ -31,6 +31,6 @@ module.exports = [
     codigo: 5, nome: 'Marcos Antunes Ribeiro', apelido: 'Marcos Antunes', supervisor: 'N', funcao: 'Encarregado de expedição',
     email: 'marcos.ribeiro@exemplo.com.br', celular: '(44) 99915-5532',
     // Expedição: só consulta veículos, motoristas e caixas/carrinhos (e as oportunidades do CRM, sem gravar)
-    permissoes: ['006.01', '1000.01', '1001.01', '007.01', '008.01', '190.01', '190.06'],
+    permissoes: ['006.01', '1000.01', '1001.01', '007.01', '008.01', '190.01', '190.06', '191.01'],
   },
 ];

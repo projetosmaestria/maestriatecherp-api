@@ -886,6 +886,10 @@ const CRM_EMPRESA = {
 		rotulo: 'Situação do lead ao encerrar a estratégia',
 		ajuda: 'Quando o lead passa para uma fase que encerra a estratégia (fase marcada com "CRM: encerra a estratégia" no cadastro de Status), ele recebe esta situação e a data de término da estratégia. Vale a empresa da estratégia do lead. Em branco, a fase muda e a situação do lead continua a mesma. A lista traz os Status marcados como "CRM: situação do lead". (Só no SAX Web: o SAX desktop gravava no lead o status de oportunidade de "Status da oportunidade ao encerrar a estratégia".)',
 	},
+	DDD_PADRAO_IMPORTACAO_LEADS: {
+		tipo: 'texto', max: 2, rotulo: 'DDD padrão na importação de leads',
+		ajuda: 'Na importação de leads por planilha (CRM e BI > Leads > Importar, no SAX Web e no SAX desktop), os telefones que vêm sem DDD recebem este DDD (dois dígitos, ex.: 43). Vale a empresa da estratégia escolhida na importação. Em branco ou "00", os telefones sem DDD não são importados e a linha mostra o aviso. No SAX Web, o 9 só é acrescentado em número de celular com 8 dígitos (o SAX desktop acrescentava também nos fixos).',
+	},
 	crm_lead_dias_vencimento: {
 		tipo: 'numero', min: 0, max: 3650, padrao: 30, tabela: 'empresa_parametros', rotulo: 'Dias até o vencimento do lead',
 		ajuda: 'O vencimento de um lead novo já vem preenchido com a data de hoje mais estes dias (pode ser mudado no cadastro). Lead vencido só aparece para quem tem a permissão "Visualizar Leads vencidos" (191.12). As atribuições de vendedor, operador e captador não mudam o vencimento, salvo se ele for informado nelas. Vale a empresa da estratégia do lead. Com zero, o vencimento vem com a data de hoje. (Só no SAX Web.)',
@@ -904,6 +908,14 @@ const CRM_SISTEMA = {
 	MULTIPLOS_PEDIDOS_OPORTUNIDADE: {
 		tipo: 'sn', rotulo: 'Permitir mais de um pedido por oportunidade',
 		ajuda: 'Com "Não", cada oportunidade pode gerar um só orçamento, pedido, contrato ou O.S.: a segunda tentativa é recusada com o aviso de que a oportunidade já gerou um pedido. Com "Sim", a mesma oportunidade pode gerar vários. Vale no SAX desktop e no SAX Web (Oportunidades > Mais ações > Gerar orçamento, contrato ou O.S.).',
+	},
+	CRM_ENCERRAR_TAREFA_SEM_OBSERVACAO: {
+		tipo: 'sn', rotulo: 'Encerrar tarefa do CRM sem observação',
+		ajuda: 'Com "Não", ao concluir uma tarefa ligada a uma oportunidade ou a um lead o SAX Web pede a observação de encerramento (o que foi feito ou o resultado do contato), que fica registrada na linha do tempo da tarefa; no SAX desktop, o texto de encerramento da tarefa do CRM passa a ser obrigatório. Com "Sim", a tarefa pode ser concluída sem observação. Não vale para as tarefas de projeto.',
+	},
+	CRM_APONTAMENTO_CODIGO_BARRAS_COLABORADOR: {
+		tipo: 'sn', rotulo: 'Apontamento direto de tarefas pelo código de barras do colaborador',
+		ajuda: 'Com "Sim", o apontamento direto das tarefas do CRM exige a leitura do código de barras do colaborador (não aceita digitar o código). (Só no SAX desktop: as tarefas do CRM no SAX Web não têm apontamento de horas.)',
 	},
 };
 

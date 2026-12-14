@@ -1121,6 +1121,30 @@ async function autorEventos(req, atual) {
 	return (await usuarioDoDesktop(req)) || (atual && (atual.cadastrado_por || atual.vendedor)) || 0;
 }
 
+/**
+ * Grava um lead novo já validado por `montar` (transação própria), com o histórico automático. Usado pelo cadastro, pela
+ * importação e pelas indicações. Devolve o código.
+ */
+async function gravarNovo(req, m, { usuario, historico = 'Novo cadastro de lead.' } = {}) {
+	const quem = usuario === undefined ? await usuarioDoDesktop(req) : usuario;
+	const autor = quem || Number(m.colunas.lig_id_responsavel) || 0;
+	return principal.transaction(async (transaction) => {
+		const efeito = await efeitoDaFase({ atual: null, fase: m.colunas.LIG_ID_FASE, fases: m.fases, empresa: m.empresa, transaction });
+		const colunas = {
+			...m.colunas, ...efeito.colunas, SITUACAO: 'False', LIG_ID_COLABORADOR: quem || null,
+		};
+		if (!colunas.DATA_TERMINO_EFETIVO) colunas.DATA_TERMINO_EFETIVO = '0000-00-00 00:00:00';
+		if (efeito.colunas.status_lead && m.colunas.status_lead) colunas.status_lead = m.colunas.status_lead; // a escolhida no cadastro vale
+		const nomes = Object.keys(colunas);
+		const [novo] = await principal.query(`INSERT INTO ${PRI()}.crm_lead (${nomes.join(', ')}, DATA_CADASTRO) VALUES (${nomes.map((n) => `:${n}`).join(', ')}, CURDATE())`,
+			{ replacements: colunas, type: QueryTypes.INSERT, transaction });
+		await gravarContatos(novo, m.contatos, transaction);
+		await gravarEventos(novo, m.eventos, autor, transaction);
+		await registrarHistorico(novo, quem, [historico], transaction);
+		return novo;
+	});
+}
+
 /** POST /crm_lead — corpo do cadastro (191.02); aceita `duplicado_de` (gravado como possível duplicado). */
 async function create(req, res) {
 	if (await semPermissao(req, res, '02')) return;
@@ -1132,21 +1156,7 @@ async function create(req, res) {
 		const usuario = await usuarioDoDesktop(req);
 		const autor = usuario || Number(m.colunas.lig_id_responsavel) || 0;
 		if (m.eventos && m.eventos.length && !autor) return responder422(res, ['Seu usuário não está no cadastro de colaboradores: os eventos adicionais precisam de um colaborador.']);
-		const id = await principal.transaction(async (transaction) => {
-			const efeito = await efeitoDaFase({ atual: null, fase: m.colunas.LIG_ID_FASE, fases: m.fases, empresa: m.empresa, transaction });
-			const colunas = {
-				...m.colunas, ...efeito.colunas, SITUACAO: 'False', LIG_ID_COLABORADOR: usuario || null,
-			};
-			if (!colunas.DATA_TERMINO_EFETIVO) colunas.DATA_TERMINO_EFETIVO = '0000-00-00 00:00:00';
-			if (efeito.colunas.status_lead && m.colunas.status_lead) colunas.status_lead = m.colunas.status_lead; // a escolhida no cadastro vale
-			const nomes = Object.keys(colunas);
-			const [novo] = await principal.query(`INSERT INTO ${PRI()}.crm_lead (${nomes.join(', ')}, DATA_CADASTRO) VALUES (${nomes.map((n) => `:${n}`).join(', ')}, CURDATE())`,
-				{ replacements: colunas, type: QueryTypes.INSERT, transaction });
-			await gravarContatos(novo, m.contatos, transaction);
-			await gravarEventos(novo, m.eventos, autor, transaction);
-			await registrarHistorico(novo, usuario, ['Novo cadastro de lead.'], transaction);
-			return novo;
-		});
+		const id = await gravarNovo(req, m, { usuario });
 		const depois = await lerRegistro(req, id) || { codigo: id, nome: m.colunas.DESCRICAO };
 		await registrarLog(req, 'I', null, depois);
 		res.status(201).json(depois);
@@ -1276,18 +1286,23 @@ async function remover(req, res) {
 
 /* ---------- prévia e opções ---------- */
 
-/** GET /crm_lead/:id/resumo — prévia da listagem: o cadastro, as fases, as tarefas abertas e as últimas 5 notas. */
+/** GET /crm_lead/:id/resumo — prévia da listagem: o cadastro, as fases, as tarefas abertas, os 3 próximos compromissos e as últimas 5 notas. */
 async function resumo(req, res) {
 	if (await semPermissao(req, res, '01')) return;
 	try {
 		const r = await lerRegistro(req, helper.verificarDecodificarPk(req.params.id));
 		if (!r) return res.status(404).json({ message: 'Lead não encontrado.' });
-		const [ultimas, tarefas] = await Promise.all([
+		const [ultimas, tarefas, agenda] = await Promise.all([
 			notasDo(r.codigo, 5),
 			tarefasCrm.resumoDeVarias([r.codigo], undefined, 'L').catch(() => ({})),
+			require('./lead_compromissos').deVarios([r.codigo], { futuros: true }).catch(() => ({})),
 		]);
 		const t = tarefas[r.codigo] || { tarefas_abertas: 0, tarefas_atrasadas: 0, proxima_tarefa: null };
-		res.json({ ...r, notas: ultimas, tarefas: t.proxima_tarefa ? [{ ...t.proxima_tarefa, id: t.proxima_tarefa.codigo }] : [], tarefas_abertas: t.tarefas_abertas, tarefas_atrasadas: t.tarefas_atrasadas });
+		const proximos = agenda[r.codigo] || [];
+		res.json({
+			...r, notas: ultimas, tarefas: t.proxima_tarefa ? [{ ...t.proxima_tarefa, id: t.proxima_tarefa.codigo }] : [], tarefas_abertas: t.tarefas_abertas, tarefas_atrasadas: t.tarefas_atrasadas,
+			compromissos: proximos.slice(0, 3), compromissos_proximos: proximos.length,
+		});
 	} catch (erro) {
 		console.error('Erro ao montar o resumo do lead:', erro);
 		res.status(500).json({ message: 'Erro ao carregar o resumo do lead.' });
@@ -1301,7 +1316,7 @@ async function resumo(req, res) {
 async function opcoes(req, res) {
 	if (await semPermissao(req, res, '01')) return;
 	try {
-		const funcoes = ['11', '12', '02', '03', '04', '07', '13', '16', '17'];
+		const funcoes = ['11', '12', '02', '03', '04', '07', '13', '16', '17', '10', '14'];
 		const [l, permissoes] = await Promise.all([filtros.listas(req), Promise.all(funcoes.map((f) => pode(req, f)))]);
 		const p = Object.fromEntries(funcoes.map((f, i) => [f, !!permissoes[i]]));
 		const ativas = l.estrategias.filter((e) => e.ativo === 'S');
@@ -1326,7 +1341,7 @@ async function opcoes(req, res) {
 			padroes: { dias_vencimento: dias, estrategia: params.estrategia, evento: params.evento, fase_vendedor: params.fase_vendedor, situacao_vendedor: params.situacao_vendedor, empresa },
 			pode: {
 				ver_outros: p['11'], ver_vencidos: p['12'], incluir: p['02'], alterar: p['03'], excluir: p['04'], converter: p['07'],
-				atribuir: p['13'], retorno: p['16'], relatorios: p['17'],
+				atribuir: p['13'], retorno: p['16'], relatorios: p['17'], importar: p['10'] && p['14'],
 			},
 		});
 	} catch (erro) {
@@ -1340,6 +1355,11 @@ module.exports = {
 	duplicidade, parecidos, clientesParecidos, converter, resumo, opcoes, filtros: filtros.catalogo,
 	// usados pela oportunidade e pelo cadastro de clientes
 	conferirConversao, marcarConvertido,
+	// usados pela importação e pelas indicações (lead_importacao.js)
+	montar, gravarNovo, gravarEventos, usuarioDoDesktop, situacaoDoLead, lerRegistro, registrarLog, registrarHistorico,
+	mascararTelefone, mascararDocumento, cpfValido, cnpjValido,
+	// usados pelo funil e pelo relatório (lead_funil.js)
+	condicoes, CAMPOS, ORIGEM, ordenacao, paraLinha, fasesDa, notasDo, contatosDo,
 	// para os testes
 	efeitoDaFase, conferirFase, procurarParecidos, ROTULOS, USOS,
 };

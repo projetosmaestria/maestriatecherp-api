@@ -1,0 +1,9 @@
+{
+  "titulo": "Importar leads de planilha e cadastrar indicações",
+  "descricao": "Em CRM e BI > Leads, o botão \"Importar\" cadastra de uma vez os contatos de uma planilha XLSX ou CSV (feira, formulário do site, lista comprada). Você escolhe o evento, a estratégia e a fase, liga as colunas da planilha aos campos e clica em \"Conferir\" para ver, antes de gravar, o que acontece com cada linha: lead novo, lead que já existe (mesmo e-mail, CPF/CNPJ ou telefone) ou linha com erro.\nPara quem já existe, escolha entre ignorar, acrescentar o evento ao lead ou cadastrar marcado como possível duplicado. Telefone sem DDD recebe o \"DDD padrão na importação de leads\" da empresa. Planilhas com mais de 1.000 linhas são gravadas em segundo plano e o sino avisa quando terminar.\nNo cadastro de Eventos, o quadro \"Padrões para leads\" deixa a estratégia, a fase, a situação e as colunas já escolhidas na importação daquele evento. E nas Mais ações do lead, \"Indicações\" cadastra os contatos que ele indicou.\nPermissões: Aba CRM > Cadastro > 191 - CRM Lista de Leads (Importar Leads 191.10 e Importar Leads por Arquivo 191.14; Indicações com Inserir Novo Registro 191.02).",
+  "modulo": 6,
+  "data_inicio": "2026-12-13",
+  "data_fim": "2027-01-12",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-leads-do-crm/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

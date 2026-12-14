@@ -1,0 +1,9 @@
+{
+  "titulo": "Histórico de leads",
+  "descricao": "Em CRM e BI > Histórico de leads, você consulta num só lugar as notas e os registros automáticos de todos os leads (troca de fase, situação, atribuição, importação, indicações): quem registrou, quando, de qual lead e a mensagem completa.\nFiltre por período, origem (notas ou automáticos), contato telefônico, usuário, evento, mídia e estratégia, ou monte um filtro avançado com qualquer campo do registro e do lead. Clique na linha para ver a mensagem inteira ao lado; em Mais ações, \"Ver só o histórico deste lead\" mostra apenas os registros daquele lead. A lista pode ser exportada em planilha, CSV ou PDF.\nPermissão: Aba CRM > Cadastro > 443 - Histórico de Leads (Permitir 443.01).",
+  "modulo": 6,
+  "data_inicio": "2026-12-13",
+  "data_fim": "2027-01-12",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-historico-de-leads-do-crm/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

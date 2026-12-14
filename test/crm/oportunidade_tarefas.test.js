@@ -321,3 +321,70 @@ describe('funções para a tela da oportunidade (oportunidade_tarefas.js)', () =
 		});
 	});
 });
+
+describe('observação de encerramento (CRM_ENCERRAR_TAREFA_SEM_OBSERVACAO, decisão 10a de docs/crm/02_tarefas_levantamento.md)', () => {
+	const comentarios = () => principal.query.mock.calls.concat(publico.query.mock.calls)
+		.filter(([s]) => /INSERT INTO dp_publico\.projeto_registro[\s\S]*'C', 'comentario'/.test(s));
+	afterEach(() => jest.restoreAllMocks());
+
+	test('parâmetro = Não: concluir a tarefa do CRM sem a observação responde 422 e não grava nada', async () => {
+		jest.spyOn(CRM, 'observacaoObrigatoria').mockResolvedValue(true);
+		permitir('190.01', '190.03');
+		const res = resposta();
+		await tarefa.situacao(req({ params: { id: '40' }, body: { situacao: 'C', versao: 1 } }), res);
+		expect(res.statusCode).toBe(422);
+		expect(res.corpo.codigo).toBe('observacao_conclusao');
+		expect(res.corpo.erros[0]).toContain('observação de encerramento');
+		const gravou = principal.query.mock.calls.concat(publico.query.mock.calls).some(([s]) => /UPDATE dp_publico\.projeto_tarefa SET/.test(s));
+		expect(gravou).toBe(false);
+		expect(auditoria.registrar).not.toHaveBeenCalled();
+	});
+
+	test('com a observação: conclui e a observação entra na linha do tempo como comentário', async () => {
+		jest.spyOn(CRM, 'observacaoObrigatoria').mockResolvedValue(true);
+		permitir('190.01', '190.03');
+		principal.query.mockImplementation(async (sql, o) => (/UPDATE dp_publico\.projeto_tarefa SET/.test(sql) ? [null, 1] : banco(sql, o)));
+		const res = resposta();
+		await tarefa.situacao(req({ params: { id: '40' }, body: { situacao: 'C', versao: 1, observacao_conclusao: '  Cliente aceitou a visita.  ' } }), res);
+		expect(res.statusCode).toBe(200);
+		const [[, opcoes]] = comentarios();
+		expect(opcoes.replacements.texto).toBe('Encerramento: Cliente aceitou a visita.');
+		expect(opcoes.replacements.tarefa).toBe(40);
+		expect(opcoes.transaction).toBe('tx');
+	});
+
+	test('parâmetro = Sim: conclui sem pedir a observação (e sem comentário)', async () => {
+		jest.spyOn(CRM, 'observacaoObrigatoria').mockResolvedValue(false);
+		permitir('190.01', '190.03');
+		principal.query.mockImplementation(async (sql, o) => (/UPDATE dp_publico\.projeto_tarefa SET/.test(sql) ? [null, 1] : banco(sql, o)));
+		const res = resposta();
+		await tarefa.situacao(req({ params: { id: '40' }, body: { situacao: 'C', versao: 1 } }), res);
+		expect(res.statusCode).toBe(200);
+		expect(comentarios()).toHaveLength(0);
+	});
+
+	test('outras situações não pedem a observação, nem consultam o parâmetro', async () => {
+		const espiao = jest.spyOn(CRM, 'observacaoObrigatoria').mockResolvedValue(true);
+		permitir('190.01', '190.03');
+		principal.query.mockImplementation(async (sql, o) => (/UPDATE dp_publico\.projeto_tarefa SET/.test(sql) ? [null, 1] : banco(sql, o)));
+		const res = resposta();
+		await tarefa.situacao(req({ params: { id: '40' }, body: { situacao: 'E', versao: 1 } }), res);
+		expect(res.statusCode).toBe(200);
+		expect(espiao).not.toHaveBeenCalled();
+	});
+
+	test('observacaoObrigatoria lê o parâmetro: "N" pede, "S" não pede', async () => {
+		jest.restoreAllMocks();
+		const consultaColunas = (colunas, valor) => async (sql) => {
+			if (/information_schema\.COLUMNS/.test(sql)) return colunas.map((c) => ({ c }));
+			if (/CRM_ENCERRAR_TAREFA_SEM_OBSERVACAO v FROM/.test(sql)) return [{ v: valor }];
+			return [];
+		};
+		principal.query.mockImplementation(consultaColunas(['CRM_ENCERRAR_TAREFA_SEM_OBSERVACAO'], 'N'));
+		publico.query.mockImplementation(consultaColunas(['CRM_ENCERRAR_TAREFA_SEM_OBSERVACAO'], 'N'));
+		expect(await CRM.observacaoObrigatoria()).toBe(true);
+		principal.query.mockImplementation(consultaColunas(['CRM_ENCERRAR_TAREFA_SEM_OBSERVACAO'], 'S'));
+		publico.query.mockImplementation(consultaColunas(['CRM_ENCERRAR_TAREFA_SEM_OBSERVACAO'], 'S'));
+		expect(await CRM.observacaoObrigatoria()).toBe(false);
+	});
+});

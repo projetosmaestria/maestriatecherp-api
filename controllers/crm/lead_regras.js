@@ -29,14 +29,14 @@ const PERMISSAO = '191';
 const ITEM = '191 - CRM Lista de Leads';
 const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba CRM &gt; Cadastro &gt; ';
 const FUNCOES = {
-	'01': 'Visualizar', '02': 'Inserir Novo Registro', '03': 'Alterar Registro', '04': 'Excluir', '07': 'Converter para Cliente',
-	11: 'Visualizar Leads de outros colaboradores', 12: 'Visualizar Leads vencidos', 13: 'Atribuir vendedores',
-	16: 'Cadastrar Data de Retorno de Leads', 17: 'Relatórios',
+	'01': 'Visualizar', '02': 'Inserir Novo Registro', '03': 'Alterar Registro', '04': 'Excluir', '06': 'Criar Compromissos', '07': 'Converter para Cliente',
+	10: 'Importar Leads', 11: 'Visualizar Leads de outros colaboradores', 12: 'Visualizar Leads vencidos', 13: 'Atribuir vendedores',
+	14: 'Importar Leads por Arquivo', 16: 'Cadastrar Data de Retorno de Leads', 17: 'Relatórios',
 };
 const ACOES = {
-	'01': 'consultar os leads', '02': 'cadastrar leads', '03': 'alterar leads', '04': 'excluir leads', '07': 'converter leads em clientes',
-	11: 'ver os leads de outros colaboradores', 12: 'ver os leads vencidos', 13: 'atribuir vendedores, operadores e captadores aos leads',
-	16: 'agendar o retorno dos leads', 17: 'gerar os relatórios e exportar os leads',
+	'01': 'consultar os leads', '02': 'cadastrar leads', '03': 'alterar leads', '04': 'excluir leads', '06': 'criar compromissos para os leads', '07': 'converter leads em clientes',
+	10: 'importar leads', 11: 'ver os leads de outros colaboradores', 12: 'ver os leads vencidos', 13: 'atribuir vendedores, operadores e captadores aos leads',
+	14: 'importar leads por arquivo', 16: 'agendar o retorno dos leads', 17: 'gerar os relatórios e exportar os leads',
 };
 
 const pode = (req, funcao) => helper.verificarPermissao(`${PERMISSAO}.${funcao}`, req.userId);

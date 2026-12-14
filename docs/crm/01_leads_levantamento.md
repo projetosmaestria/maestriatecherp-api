@@ -75,3 +75,17 @@
     padrões por evento no cadastro de Eventos, DDD padrão, segundo plano acima de 1.000 linhas; indicações (191.02).
 24. 4c: funil de leads (191.01), relatório PDF (191.17), Histórico de leads (443) no padrão.
 25. Cada parte com testes, demo, wiki, novidade, artefato (d011, d024, d025) e saxweb-ia.
+
+## Etapa 4c — funil e relatório (13/12/2026)
+
+- **Funil de leads** (`u_dashboardcrmleadpipeline.pas`, 191.01): `GET /crm_lead/funil` (`controllers/crm/lead_funil.js`) e a tela
+  `crm/leads/funil`. Uma coluna por fase da estratégia, com a quantidade e até 30 cartões (quentes primeiro, depois pelo
+  nome); coluna "Fora das fases" para lead numa fase que não é da estratégia. Filtros iguais aos da listagem (a fase vira a
+  coluna) e valem também nas quantidades — no desktop a contagem por fase ignorava a visibilidade. Arrastar o cartão usa o
+  `PUT /crm_lead/:id/fase` (191.03; lead convertido não arrasta). Atualização automática a cada 2 minutos (timer do desktop).
+- **Relatório de leads** (`u_relLeadsCRM.pas`, 191.17 — o desktop gerava sem permissão): `GET /crm_lead/relatorio` com os filtros
+  e a ordem da listagem, até 3.000 leads (422 acima), e os blocos `notas`, `historico`, `tarefas` (do CRM e as antigas do
+  desktop) e `indicacoes`. O PDF (`Leads::relatorio`) é detalhado ou simples e agrupa por situação, evento, estratégia,
+  vendedor, operador ou captador. Ficam fora: compromissos (não migrados) e os períodos de histórico e de nascimento (a
+  listagem filtra por cadastro, vencimento, atribuição e retorno, e o filtro avançado cobre o resto).
+- **Histórico de leads (443)**: listagem no padrão em `crm/leads_historico` (`controllers/crm/lead_historico.js`).

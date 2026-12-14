@@ -1,0 +1,9 @@
+{
+  "titulo": "Funil de leads e relatório de leads",
+  "descricao": "Em CRM e BI > Funil de leads (ou no botão \"Funil de leads\" da lista), os leads aparecem em colunas, uma para cada fase da estratégia escolhida, com a quantidade em cada fase e os mais quentes primeiro. Cada cartão mostra o contato, a probabilidade, o vencimento, o vendedor, o próximo retorno e as tarefas atrasadas. Clique no cartão para ver o resumo do lead sem sair do funil; arraste o cartão para outra coluna para mudar a fase. Os filtros (evento, situação, responsáveis, período, vencidos) valem também nas quantidades.\nNa lista de leads, o menu Exportar ganhou o \"Relatório de leads\": com os filtros e a ordem da lista, no tipo detalhado (com notas, histórico de situação, tarefas e indicações de cada lead) ou simples, e agrupado por situação, evento, estratégia, vendedor, operador ou captador.\nPermissões: Aba CRM > Cadastro > 191 - CRM Lista de Leads (o funil usa Visualizar 191.01 e, para arrastar, Alterar 191.03; o relatório usa Relatórios 191.17).",
+  "modulo": 6,
+  "data_inicio": "2026-12-13",
+  "data_fim": "2027-01-12",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-leads-do-crm/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

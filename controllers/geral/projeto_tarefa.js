@@ -404,6 +404,31 @@ async function registrarEvento(req, tarefa, evento, texto, dados = null, transac
 	}, transaction, QueryTypes.INSERT);
 }
 
+/**
+ * Tarefa do CRM que passa a Concluída: com o parâmetro "Encerrar tarefa sem observação" = Não, a observação de
+ * encerramento (observacao_conclusao) é obrigatória e entra na linha do tempo como comentário. Devolve o texto a
+ * gravar ('' quando não há), ou null com o 422 já respondido.
+ */
+async function observacaoDaConclusao(res, body, crmTipo, situacaoAntes, situacaoDepois) {
+	const texto = String((body || {}).observacao_conclusao || '').trim().slice(0, 5000);
+	if (!crmTipo || situacaoDepois !== 'C' || situacaoAntes === 'C') return '';
+	if (!texto && (await CRM.observacaoObrigatoria())) {
+		const m = 'Informe a observação de encerramento para concluir a tarefa do CRM (parâmetro "Encerrar tarefa do CRM sem observação" = Não).';
+		res.status(422).json({ codigo: 'observacao_conclusao', message: m, erros: [m] });
+		return null;
+	}
+	return texto;
+}
+
+async function gravarObservacaoConclusao(req, tarefa, texto, transaction) {
+	if (!texto) return;
+	await executar(`INSERT INTO ${PUB()}.projeto_registro (PROJETO_ID, TAREFA_ID, ATIVIDADE_ID, TIPO, EVENTO, TEXTO, USUARIO_ID, DATA_HORA)
+		VALUES (:projeto, :tarefa, :atividade, 'C', 'comentario', :texto, :usuario, :agora)`, {
+		projeto: tarefa.projeto_id || null, tarefa: tarefa.id, atividade: tarefa.atividade_id || null,
+		texto: `Encerramento: ${texto}`, usuario: Number(req.userId) || 0, agora: agora(),
+	}, transaction, QueryTypes.INSERT);
+}
+
 /** Avisa (sino) sem atrapalhar a gravação se o aviso falhar. */
 async function avisar(usuarioId, req, tarefa, titulo, mensagem, registroLinha = 0) {
 	if (!Number(usuarioId) || Number(usuarioId) === Number(req.userId)) return;
@@ -1085,6 +1110,8 @@ module.exports.create = async function (req, res) {
 		} else if (!await helper.verificarPermissao(PERMISSAO.novo, req.userId)) return semPermissao(res, 'cadastrar', 'Novo (1045.02)');
 		const { dados, problemas, auxiliares, interessados, dependencias } = await montarDados(body, null, ac);
 		if (problemas.length) return res.status(422).json({ message: problemas.join('; '), erros: problemas });
+		const encerramento = await observacaoDaConclusao(res, body, dados.CRM_TIPO, null, dados.SITUACAO);
+		if (encerramento === null) return undefined;
 
 		const id = await db.transaction(async (transaction) => {
 			const [{ proxima }] = await consultar(`SELECT COALESCE(MAX(ORDEM), 0) + 1 proxima FROM ${PUB()}.projeto_tarefa
@@ -1094,6 +1121,7 @@ module.exports.create = async function (req, res) {
 			const [novo] = await executar(`INSERT INTO ${PUB()}.projeto_tarefa (${colunas.join(', ')}) VALUES (${colunas.map((c) => `:${c}`).join(', ')})`, linha, transaction, QueryTypes.INSERT);
 			await gravarPessoas(novo, auxiliares || [], interessados || [], transaction);
 			await gravarDependencias(novo, dependencias || [], transaction);
+			await gravarObservacaoConclusao(req, { id: novo, projeto_id: dados.PROJETO_ID, atividade_id: dados.ATIVIDADE_ID }, encerramento, transaction);
 			await recalcularMae(dados.PAI_ID, transaction, req);
 			return novo;
 		});
@@ -1139,6 +1167,8 @@ async function gravarAlteracao(req, res, atual, body, ac) {
 	if (['C', 'X'].includes(dados.SITUACAO) && dados.SITUACAO !== atual.situacao && !d.concluir) {
 		return res.status(403).json({ message: 'Só o responsável, quem criou a tarefa ou o responsável do projeto pode concluir ou cancelar a tarefa (o auxiliar não).' });
 	}
+	const encerramento = await observacaoDaConclusao(res, body, atual.crm_tipo, atual.situacao, dados.SITUACAO);
+	if (encerramento === null) return undefined;
 
 	await db.transaction(async (transaction) => {
 		const linha = { ...dados, ALTERADO_POR: ac.eu, DATA_ALTERACAO: agora() };
@@ -1158,6 +1188,7 @@ async function gravarAlteracao(req, res, atual, body, ac) {
 		}
 		await gravarPessoas(atual.id, auxiliares, interessados, transaction);
 		await gravarDependencias(atual.id, dependencias, transaction);
+		await gravarObservacaoConclusao(req, atual, encerramento, transaction);
 		await recalcularMae(dados.PAI_ID, transaction, req);
 		if (Number(dados.PAI_ID || 0) !== Number(atual.pai_id || 0)) await recalcularMae(atual.pai_id, transaction, req);
 	});
@@ -1195,7 +1226,7 @@ module.exports.situacao = async function (req, res) {
 		if (situacao === atual.situacao) return res.json(respostaComDireitos(atual, ac));
 		// Versão lida (lista, prévia ou cartão do quadro): outra pessoa alterou a tarefa depois → 409
 		if (versaoConflitante(res, req.body || {}, atual)) return undefined;
-		return await gravarAlteracao(req, res, atual, { situacao, versao: (req.body || {}).versao }, ac);
+		return await gravarAlteracao(req, res, atual, { situacao, versao: (req.body || {}).versao, observacao_conclusao: (req.body || {}).observacao_conclusao }, ac);
 	} catch (erro) {
 		if (erro && erro.versao) return res.status(409).json({ codigo: 'versao', message: 'Esta tarefa foi alterada por outra pessoa agora mesmo. Recarregue e tente de novo.' });
 		console.log(erro);
