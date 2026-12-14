@@ -9,6 +9,13 @@ const { arredondar } = require('../precos/calculo');
 const movimento = require('../estoque/movimento');
 const custo = require('./inventario_custo');
 const filtros = require('../../controllers/contabil/inventario_filtros');
+const { ORIGENS } = require('../../controllers/compra/produto_filtros');
+
+/** Origem fiscal do produto (cad_prod.ORIGEM) com código e nome, ex.: "0 - Nacional"; vazio quando não preenchida. */
+const origemProduto = (v) => {
+	const c = v === null || v === undefined ? '' : String(v).trim();
+	return c === '' ? '' : (ORIGENS[c] || c);
+};
 
 /*
  * Contábil e Escrita > Inventário > Inventários (SAX desktop: CONTABIL/Inventarios.pas, _Shared/CadInventario.pas,
@@ -390,7 +397,7 @@ async function itens(req, id, q = {}) {
 	const { fator } = await indice();
 	const linhas = await consultar(`SELECT it.PRODUTO produto, TRIM(p.DESCRICAO) descricao, TRIM(p.REFERENCIA) referencia,
 		TRIM(p.NUM_FABRICANTE) num_fabricante, ${unidadeFator1(pub, 'SIGLA')} unidade, ${unidadeFator1(pub, 'FRACIONAVEL')} fracionavel,
-		TRIM(cf.NCM) ncm, p.GRUPO grupo, TRIM(g.NOME) grupo_nome, p.SUBGRUPO subgrupo, TRIM(s.DESCRICAO) subgrupo_nome,
+		TRIM(cf.NCM) ncm, p.ORIGEM origem, p.GRUPO grupo, TRIM(g.NOME) grupo_nome, p.SUBGRUPO subgrupo, TRIM(s.DESCRICAO) subgrupo_nome,
 		p.INDEXADO indexado, p.ULT_CUSTO ult_custo, IF(p.CODIGO IS NULL, 'N', 'S') existe,
 		it.QUANTIDADE quantidade, it.CUSTO_DIGIT custo_digit, it.CUSTO_MEDIO custo_medio
 		FROM itens_inventario it ${PRODUTO_PUB(pub)}
@@ -413,6 +420,7 @@ async function itens(req, id, q = {}) {
 				num_fabricante: l.num_fabricante || '',
 				unidade: l.unidade || '',
 				ncm: l.ncm || '',
+				origem: origemProduto(l.origem),
 				grupo: Number(l.grupo) || 0,
 				grupo_nome: l.grupo_nome || '',
 				subgrupo: Number(l.subgrupo) || 0,
@@ -879,7 +887,7 @@ async function livro(req, id, q = {}) {
 	else if (q.estoque === 'positivo') where.push('it.QUANTIDADE > 0');
 	const porCodigo = q.ordem === 'codigo';
 	const ordem = `${String(q.separar_grupo).toUpperCase() === 'S' ? 'p.GRUPO, p.SUBGRUPO, ' : ''}${porCodigo ? 'it.PRODUTO' : 'p.DESCRICAO, it.PRODUTO'}`;
-	const linhas = await consultar(`SELECT it.PRODUTO produto, TRIM(p.DESCRICAO) descricao, TRIM(cf.NCM) ncm, ${unidadeFator1(pub, 'SIGLA')} unidade,
+	const linhas = await consultar(`SELECT it.PRODUTO produto, TRIM(p.DESCRICAO) descricao, TRIM(cf.NCM) ncm, p.ORIGEM origem, ${unidadeFator1(pub, 'SIGLA')} unidade,
 		p.GRUPO grupo, TRIM(g.NOME) grupo_nome, p.SUBGRUPO subgrupo, TRIM(s.DESCRICAO) subgrupo_nome,
 		it.QUANTIDADE quantidade, it.CUSTO_DIGIT custo
 		FROM itens_inventario it ${PRODUTO_PUB(pub)}
@@ -900,7 +908,7 @@ async function livro(req, id, q = {}) {
 		cidade_uf: [e.cidade, e.uf].filter(Boolean).join('/'),
 	} : null;
 	const itensLivro = linhas.map((l) => ({
-		produto: Number(l.produto), descricao: l.descricao || '', ncm: l.ncm || '', unidade: l.unidade || '',
+		produto: Number(l.produto), descricao: l.descricao || '', ncm: l.ncm || '', origem: origemProduto(l.origem), unidade: l.unidade || '',
 		grupo: Number(l.grupo) || 0, grupo_nome: l.grupo_nome || '', subgrupo: Number(l.subgrupo) || 0, subgrupo_nome: l.subgrupo_nome || '',
 		quantidade: n(l.quantidade), custo: n(l.custo), total: Math.round(n(l.quantidade) * n(l.custo) * 100) / 100,
 	}));
