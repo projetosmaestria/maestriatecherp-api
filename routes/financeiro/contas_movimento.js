@@ -93,10 +93,12 @@ router.delete('/:id', verificarjwt, async (req, res) => {
 
 /* POST Open Finance Contas Movimento */
 router.post('/:id/open_finance', verificarjwt, (req, res) => {
+        /* #swagger.description = `Habilita a conta movimento (tipo Bancária) no Open Finance da TecnoSpeed. Antes de cadastrar a conta de novo, procura um cadastro da mesma conta bancária no pagador: com a conexão ativa (no hash da conta ou em outro cadastro), conclui o vínculo com ele (grava o hash e o id, marca o Open Finance e gera o protocolo do extrato; resposta com vinculoConcluido e reaproveitado); com o cadastro da conta aguardando o consentimento, devolve o link dele. Sem nada aproveitável, cadastra a conta e devolve o link do conector (openfinanceLink e accountHash). 409: a TecnoSpeed não liberou o link (ex.: conexão ativa em outro cadastro que não foi encontrado); o hash da conta não é trocado. 400: conta já habilitada ou não bancária. 422: banco, agência ou conta faltando. 403: sem a permissão Alterar (122.03).` */
     contas_movimento.openFinance(req, res);
 });
 
 router.post('/open_finance/:id', verificarjwt, (req, res) => {
+        /* #swagger.description = `Habilita a conta movimento (tipo Bancária) no Open Finance da TecnoSpeed. Antes de cadastrar a conta de novo, procura um cadastro da mesma conta bancária no pagador: com a conexão ativa (no hash da conta ou em outro cadastro), conclui o vínculo com ele (grava o hash e o id, marca o Open Finance e gera o protocolo do extrato; resposta com vinculoConcluido e reaproveitado); com o cadastro da conta aguardando o consentimento, devolve o link dele. Sem nada aproveitável, cadastra a conta e devolve o link do conector (openfinanceLink e accountHash). 409: a TecnoSpeed não liberou o link (ex.: conexão ativa em outro cadastro que não foi encontrado); o hash da conta não é trocado. 400: conta já habilitada ou não bancária. 422: banco, agência ou conta faltando. 403: sem a permissão Alterar (122.03).` */
     contas_movimento.openFinance(req, res);
 });
 

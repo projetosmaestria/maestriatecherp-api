@@ -953,6 +953,73 @@ module.exports.delete = async function (req, res) {
 // Endereço e credenciais da TecnoSpeed: configuração da API (OPEN_FINANCE_URL, OPEN_FINANCE_CNPJSH, OPEN_FINANCE_TOKENSH),
 // nunca no código (services/financeiro/open_finance_service.js)
 const openFinanceConfig = require("../../services/financeiro/open_finance_service");
+const openFinanceVinculo = require("../../services/financeiro/open_finance_vinculo");
+
+/**
+ * Conclui o vínculo da conta com o Open Finance (conexão ativa na TecnoSpeed): grava OPEN_FINANCE, o hash e o id, registra
+ * a auditoria, põe a empresa nas rotinas e gera o protocolo do extrato. Usado ao confirmar depois do conector e pelo botão
+ * Open Finance quando a conta bancária já tem a conexão ativa num cadastro (open_finance_vinculo.procurar).
+ */
+async function concluirVinculo(req, conta, id, accountHash, openfinanceId, cnpjLimpo) {
+    // Atualiza a conta definindo OPEN_FINANCE = true, OPENFINANCE_HASH e OPENFINANCE_ID
+    const dadosAtualizacao = {
+        open_finance: true,
+        openfinance_id: openfinanceId
+    };
+
+    if (accountHash) {
+        dadosAtualizacao.openfinance_hash = accountHash;
+    }
+
+    const antes = paraLog(conta);
+
+    await contasMovimento.update(
+        dadosAtualizacao,
+        { where: { codigo: id } }
+    );
+
+    await conta.reload();
+    await auditoria.registrar(req, { ...LOG, registroId: conta.get("codigo"), acao: "A", antes, depois: paraLog(conta), descricao: conta.nome });
+    // A empresa passa a ser atendida pelas rotinas agendadas do Open Finance (open_finance_empresas.js)
+    await openFinanceConfig.conferirEmpresa().catch((e) => console.error("[Open Finance] lista de empresas:", e.message || e));
+
+    // Gera automaticamente o protocolo de busca de extrato (POST /statement/openfinance) ao concluir o vínculo
+    const resultadoProtocolo = await openFinanceConfig.gerarProtocoloExtrato(
+        accountHash,
+        cnpjLimpo,
+        null,
+        null,
+        // Com a conta: avisa no sino a situação da liberação no banco (pendente, liberado...), sem repetir
+        { forcar: true, conta: { codigo: id, nome: String(conta.nome || "").trim() }, aposVinculo: true }
+    );
+
+    if (resultadoProtocolo.ok) {
+        setImmediate(() => {
+            openFinanceConfig.sincronizarConta(id, { usuario: req.userId })
+                .catch((e) => console.error("[Open Finance] sincronização inicial pós-vínculo:", e.message || e));
+        });
+    }
+
+    const mensagemRetorno = resultadoProtocolo.ok
+        ? (resultadoProtocolo.jaAtivo
+            ? "Vínculo com o Open Finance concluído com sucesso! O protocolo de busca de extrato já está ativo."
+            : "Vínculo com o Open Finance concluído e protocolo de busca de extrato gerado com sucesso!")
+        : resultadoProtocolo.situacaoBanco
+        ? `Vínculo com o Open Finance concluído. ${resultadoProtocolo.mensagem} O SAX Web confere a cada 30 minutos e avisa no sino quando o banco liberar.`
+        : `Vínculo com o Open Finance concluído com sucesso, porém não foi possível gerar o protocolo de extrato neste momento (${resultadoProtocolo.mensagem}). Ele será gerado automaticamente na próxima sincronização.`;
+
+    return {
+        success: true,
+        vinculoConcluido: true,
+        protocoloGerado: Boolean(resultadoProtocolo.ok),
+        protocoloJaAtivo: Boolean(resultadoProtocolo.jaAtivo),
+        protocoloId: resultadoProtocolo.uniqueId || null,
+        protocoloMensagem: resultadoProtocolo.mensagem || "",
+        openfinanceId: openfinanceId,
+        accountHash: accountHash,
+        message: mensagemRetorno
+    };
+}
 
 module.exports.openFinance = async function (req, res) {
     if (!await helper.verificarPermissao(PERMISSAO_ALTERAR, req.userId)) return semPermissao(res, "habilitar o Open Finance em contas movimento", "Alterar (122.03)");
@@ -1099,6 +1166,30 @@ module.exports.openFinance = async function (req, res) {
             accountData.accountDac = accountNumberDigit;
         }
 
+        // Antes de cadastrar de novo: a conta bancária já tem cadastro na TecnoSpeed? Com a conexão ativa (no hash da conta
+        // ou em outro cadastro do pagador), conclui o vínculo com ele; o cadastro da própria conta ainda esperando o
+        // consentimento reenvia o link. Só cadastra (POST /account) quando não há nada aproveitável.
+        const existente = await openFinanceVinculo.procurar({
+            urlBase,
+            headers: accountHeaders,
+            hashAtual: conta.openfinance_hash || null,
+            dados: { bankCode, agency, accountNumber }
+        });
+        if (existente && existente.ativo) {
+            const r = await concluirVinculo(req, conta, id, existente.ativo.accountHash, existente.ativo.openfinanceId, cnpjLimpo);
+            return res.json({ ...r, reaproveitado: true, message: `Esta conta bancária já estava conectada ao Open Finance: o vínculo foi concluído com a conexão existente. ${r.message}` });
+        }
+        if (existente && existente.pendente) {
+            return res.json({
+                success: true,
+                reaproveitado: true,
+                openfinanceLink: existente.pendente.openfinanceLink,
+                accountHash: existente.pendente.accountHash,
+                openfinanceId: "",
+                message: "Esta conta já está cadastrada no Open Finance aguardando a autorização no banco. Prossiga com a conexão no conector."
+            });
+        }
+
         const accountPayload = [accountData];
         const accountUrl = `${urlBase}/account`;
 
@@ -1164,6 +1255,21 @@ module.exports.openFinance = async function (req, res) {
             openfinanceLink = accountResult.openfinanceLink;
             accountHash = accountResult.accountHash || "";
             openfinanceId = accountResult.openfinanceId || "";
+        }
+
+        // Sem o link a TecnoSpeed não deixa seguir (ex.: a conta bancária já tem conexão ativa em outro cadastro do pagador):
+        // o cadastro novo não serve, e o hash dele não substitui o da conta
+        if (!openfinanceLink) {
+            const acc = accountResult && Array.isArray(accountResult.accounts) ? accountResult.accounts[0] || {} : accountResult || {};
+            const motivo = String(acc.openfinanceLinkUnavailableReason || "").trim();
+            console.error(`[Open Finance] POST /account sem link (conta ${id}, pagador ${cnpjLimpo}, hash novo ${accountHash || "nenhum"}): ${motivo || "sem motivo"}`);
+            return res.status(409).json({
+                success: false,
+                accountHash: accountHash || null,
+                message: motivo
+                    ? `A TecnoSpeed não liberou a conexão desta conta: ${motivo} Confira na TecnoSpeed qual cadastro tem a conexão ativa ou fale com o suporte.`
+                    : "A TecnoSpeed não devolveu o link do conector para esta conta. Tente novamente mais tarde ou fale com o suporte."
+            });
         }
 
         // Se o accountHash foi gerado, persiste na conta
@@ -1271,64 +1377,7 @@ module.exports.confirmarOpenFinance = async function (req, res) {
             });
         }
 
-        // Atualiza a conta definindo OPEN_FINANCE = true, OPENFINANCE_HASH e OPENFINANCE_ID
-        const dadosAtualizacao = {
-            open_finance: true,
-            openfinance_id: openfinanceIdFinal
-        };
-
-        if (accountHashFinal) {
-            dadosAtualizacao.openfinance_hash = accountHashFinal;
-        }
-
-        const antes = paraLog(conta);
-
-        await contasMovimento.update(
-            dadosAtualizacao,
-            { where: { codigo: id } }
-        );
-
-        await conta.reload();
-        await auditoria.registrar(req, { ...LOG, registroId: conta.get("codigo"), acao: "A", antes, depois: paraLog(conta), descricao: conta.nome });
-        // A empresa passa a ser atendida pelas rotinas agendadas do Open Finance (open_finance_empresas.js)
-        await openFinanceConfig.conferirEmpresa().catch((e) => console.error("[Open Finance] lista de empresas:", e.message || e));
-
-        // Gera automaticamente o protocolo de busca de extrato (POST /statement/openfinance) ao concluir o vínculo
-        const resultadoProtocolo = await openFinanceConfig.gerarProtocoloExtrato(
-            accountHashFinal,
-            cnpjLimpo,
-            null,
-            null,
-            // Com a conta: avisa no sino a situação da liberação no banco (pendente, liberado...), sem repetir
-            { forcar: true, conta: { codigo: id, nome: String(conta.nome || "").trim() }, aposVinculo: true }
-        );
-
-        if (resultadoProtocolo.ok) {
-            setImmediate(() => {
-                openFinanceConfig.sincronizarConta(id, { usuario: req.userId })
-                    .catch((e) => console.error("[Open Finance] sincronização inicial pós-vínculo:", e.message || e));
-            });
-        }
-
-        const mensagemRetorno = resultadoProtocolo.ok
-            ? (resultadoProtocolo.jaAtivo
-                ? "Vínculo com o Open Finance concluído com sucesso! O protocolo de busca de extrato já está ativo."
-                : "Vínculo com o Open Finance concluído e protocolo de busca de extrato gerado com sucesso!")
-            : resultadoProtocolo.situacaoBanco
-            ? `Vínculo com o Open Finance concluído. ${resultadoProtocolo.mensagem} O SAX Web confere a cada 30 minutos e avisa no sino quando o banco liberar.`
-            : `Vínculo com o Open Finance concluído com sucesso, porém não foi possível gerar o protocolo de extrato neste momento (${resultadoProtocolo.mensagem}). Ele será gerado automaticamente na próxima sincronização.`;
-
-        return res.json({
-            success: true,
-            vinculoConcluido: true,
-            protocoloGerado: Boolean(resultadoProtocolo.ok),
-            protocoloJaAtivo: Boolean(resultadoProtocolo.jaAtivo),
-            protocoloId: resultadoProtocolo.uniqueId || null,
-            protocoloMensagem: resultadoProtocolo.mensagem || "",
-            openfinanceId: openfinanceIdFinal,
-            accountHash: accountHashFinal,
-            message: mensagemRetorno
-        });
+        return res.json(await concluirVinculo(req, conta, id, accountHashFinal, openfinanceIdFinal, cnpjLimpo));
 
     } catch (error) {
         console.error("Erro ao confirmar Open Finance:", error);
