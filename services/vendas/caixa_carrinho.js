@@ -440,6 +440,23 @@ module.exports.obterEmUsoUsuario = async function (usuarioId, empresaId) {
     }
 };
 
+// Carrinho do vínculo: o caixa_id (o carrinho que a leitura já mostrou na tela) manda; sem ele, o código exato, como a
+// busca da leitura. O id só entra quando nenhum carrinho tem aquele código (quem manda o id no campo codigo). Antes era
+// "id = 42 OU código = '000042'" e vinha outro carrinho cujo id era o número lido (chamado 52471: leu o 000042, id 51,
+// e caiu no id 42, que se chamava 000033 e aguardava conferência)
+async function localizarParaVincular(dados, idEmpresa) {
+    const daEmpresa = (where) => (idEmpresa ? { ...where, empresa_id: idEmpresa } : where);
+    const caixaId = dados.caixa_id ? parseInt(helper.verificarDecodificarPk(dados.caixa_id), 10) : 0;
+    if (caixaId > 0) {
+        return CaixaCarrinho.findOne({ where: daEmpresa({ id: caixaId }) });
+    }
+    const codigo = String(dados.codigo ?? '').trim();
+    if (!codigo) return null;
+    const porCodigo = await CaixaCarrinho.findOne({ where: daEmpresa({ codigo }) });
+    if (porCodigo || !/^\d+$/.test(codigo)) return porCodigo;
+    return CaixaCarrinho.findOne({ where: daEmpresa({ id: parseInt(codigo, 10) }) });
+}
+
 module.exports.vincular = async function (dados, usuarioId) {
     try {
         const codigoOuId = dados.codigo || dados.caixa_id;
@@ -457,21 +474,7 @@ module.exports.vincular = async function (dados, usuarioId) {
             throw new Error("Usuário não identificado.");
         }
 
-        let where = {};
-        if (typeof codigoOuId === 'number' || /^\d+$/.test(String(codigoOuId))) {
-            where[Op.or] = [
-                { id: parseInt(codigoOuId, 10) },
-                { codigo: String(codigoOuId).trim() }
-            ];
-        } else {
-            where.codigo = String(codigoOuId).trim();
-        }
-
-        if (idEmpresa) {
-            where.empresa_id = idEmpresa;
-        }
-
-        const caixa = await CaixaCarrinho.findOne({ where });
+        const caixa = await localizarParaVincular(dados, idEmpresa);
         if (!caixa) {
             throw new Error(`Caixa/carrinho '${codigoOuId}' não foi encontrado.`);
         }
