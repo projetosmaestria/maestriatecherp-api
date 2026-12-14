@@ -214,6 +214,7 @@ module.exports = function (app) {
     app.use('/departamento', require('./routes/compra/departamento'));
     app.use('/lote_montagem', require('./routes/compra/lote_montagem'));
     app.use('/necessidade_montagem', require('./routes/compra/necessidade_montagem'));
+    app.use('/comissao_montagem', require('./routes/compra/comissao_montagem'));
     app.use('/movimentacao_estoque', require('./routes/compra/movimentacao_estoque'));
     app.use('/planilha_estoque', require('./routes/compra/planilha_estoque'));
     app.use('/produtos_setores', require('./routes/compra/produtos_setores'));

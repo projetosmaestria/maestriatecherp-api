@@ -13113,7 +13113,7 @@
         "tags": [
           "Tributações - Regras de IPI e II"
         ],
-        "description": "Regras de tributação do IPI e do II (publico.regras_ipi_ii) na ordem do cálculo, com o resumo de operação, CST,\r \t IPI, produtos, transações e destino. Filtros: texto (descrição; número também no código; dois dígitos também no CST), avancado, colunas,\r \t ordem, offset, limit, somente_total=1. Exige 357.01.",
+        "description": "Regras de tributação do IPI e do II (publico.regras_ipi_ii) na ordem do cálculo, com o resumo de operação, CST, \t IPI, produtos, transações e destino. Filtros: texto (descrição; número também no código; dois dígitos também no CST), avancado, colunas, \t ordem, offset, limit, somente_total=1. Exige 357.01.",
         "responses": {
           "default": {
             "description": ""
@@ -13464,7 +13464,7 @@
         "tags": [
           "Tributações - Regras de IBS e CBS"
         ],
-        "description": "Regras de IBS e CBS (principal.regra_ibscbs) na ordem do cálculo, com o resumo de operação, tributação,   produtos, serviços, transações, atividades e destino. Filtros: texto (descrição; número também no código; 3 dígitos no CST; 6 no código   da classificação; 2 letras nas UFs), documento (NFE/CTE), avancado, colunas, ordem, offset, limit, somente_total=1. Exige 716.01.",
+        "description": "Regras de IBS e CBS (principal.regra_ibscbs) na ordem do cálculo, com o resumo de operação, tributação,  produtos, serviços, transações, atividades e destino. Filtros: texto (descrição; número também no código; 3 dígitos no CST; 6 no código  da classificação; 2 letras nas UFs), documento (NFE/CTE), avancado, colunas, ordem, offset, limit, somente_total=1. Exige 716.01.",
         "responses": {
           "default": {
             "description": ""
@@ -20940,7 +20940,7 @@
         "tags": [
           "Cadastros - Tipos de veículo"
         ],
-        "description": "Tipos de veículo (publico.cad_tipoveiculo, sem o ID 0) com o valor por km e o uso (veículos, previsões de viagem,\r \t cargas de produto). Filtros: texto (descrição; número também no código), avancado, colunas, ordem, offset, limit, somente_total=1.\r \t Devolve { total, valor_km (o banco tem o campo), data: [{ codigo, descricao, valor_km, uso }] }.",
+        "description": "Tipos de veículo (publico.cad_tipoveiculo, sem o ID 0) com o valor por km e o uso (veículos, previsões de viagem, \t cargas de produto). Filtros: texto (descrição; número também no código), avancado, colunas, ordem, offset, limit, somente_total=1. \t Devolve { total, valor_km (o banco tem o campo), data: [{ codigo, descricao, valor_km, uso }] }.",
         "responses": {
           "default": {
             "description": ""
@@ -23796,7 +23796,7 @@
         "tags": [
           "Financeiro - Créditos de clientes"
         ],
-        "description": "Extrato dos lançamentos de crédito e débito dos clientes (Financeiro > Créditos de clientes), com o resumo de saldos \t (anterior ao período, créditos e débitos do período e saldo final) calculado com os mesmos filtros.<br><br> \t <b>Filtros:</b> texto (histórico, nome, apelido ou CPF/CNPJ do cliente; número também no código, no cliente e no valor), cliente, tipo (C/D), \t caracteristica (N/E), origem (manual, baixa, nota), data_inicial, data_final, avancado (JSON do filtro avançado), colunas, ordem, offset, limit, \t somente_total=1 (só a contagem) e sem_resumo=1.<br><br>Exige a permissão 123.01 (403).",
+        "description": "Extrato dos lançamentos de crédito e débito dos clientes (Financeiro > Créditos de clientes), com o resumo de saldos\r \t (anterior ao período, créditos e débitos do período e saldo final) calculado com os mesmos filtros.<br><br>\r \t <b>Filtros:</b> texto (histórico, nome, apelido ou CPF/CNPJ do cliente; número também no código, no cliente e no valor), cliente, tipo (C/D),\r \t caracteristica (N/E), origem (manual, baixa, nota), data_inicial, data_final, avancado (JSON do filtro avançado), colunas, ordem, offset, limit,\r \t somente_total=1 (só a contagem) e sem_resumo=1.<br><br>Exige a permissão 123.01 (403).",
         "responses": {
           "default": {
             "description": ""
@@ -23807,7 +23807,7 @@
         "tags": [
           "Financeiro - Créditos de clientes"
         ],
-        "description": "Novo lançamento manual com a data de hoje. <b>Corpo:</b> cliente, tipo (C crédito / D débito), valor (> 0), \t historico (até 255 caracteres), caracteristica (N Normal / E Especial). O saldo do cliente é ajustado junto (no débito, o liberado também diminui). \t Exige a permissão 123.02 (403); dados inválidos respondem 422. Registrado no log de auditoria.",
+        "description": "Novo lançamento manual com a data de hoje. <b>Corpo:</b> cliente, tipo (C crédito / D débito), valor (> 0),\r \t historico (até 255 caracteres), caracteristica (N Normal / E Especial). O saldo do cliente é ajustado junto (no débito, o liberado também diminui).\r \t Exige a permissão 123.02 (403); dados inválidos respondem 422. Registrado no log de auditoria.",
         "responses": {
           "default": {
             "description": ""
@@ -23913,7 +23913,7 @@
         "tags": [
           "Financeiro - Créditos de clientes"
         ],
-        "description": "Exclui lançamentos manuais (vários códigos separados por vírgula), tudo ou nada: lançamento gerado ou usado por uma baixa de \t recebimento ou por uma nota responde 409 com a lista e nenhum é excluído. O saldo do cliente volta pelo valor de cada lançamento. \t Exige a permissão 123.04 (403). Registrado no log de auditoria.",
+        "description": "Exclui lançamentos manuais (vários códigos separados por vírgula), tudo ou nada: lançamento gerado ou usado por uma baixa de\r \t recebimento ou por uma nota responde 409 com a lista e nenhum é excluído. O saldo do cliente volta pelo valor de cada lançamento.\r \t Exige a permissão 123.04 (403). Registrado no log de auditoria.",
         "parameters": [
           {
             "name": "id",
@@ -26833,7 +26833,7 @@
         "tags": [
           "Financeiro - Créditos de fornecedores"
         ],
-        "description": "Extrato dos lançamentos de crédito e débito dos fornecedores (Financeiro > Fornecedores > Créditos de fornecedores), com o \t resumo de saldos (anterior ao período, créditos e débitos do período e saldo final) calculado com os mesmos filtros.<br><br> \t <b>Filtros:</b> texto (histórico, razão social, nome fantasia ou CNPJ/CPF do fornecedor; número também no código, no fornecedor e no valor), \t fornecedor, tipo (C/D), origem (manual, baixa, nota), valor_inicial, valor_final, data_inicial, data_final, avancado (JSON do filtro avançado), \t colunas, ordem, offset, limit, somente_total=1 (só a contagem) e sem_resumo=1.<br><br>Exige a permissão 111.01 (403).",
+        "description": "Extrato dos lançamentos de crédito e débito dos fornecedores (Financeiro > Fornecedores > Créditos de fornecedores), com o\r \t resumo de saldos (anterior ao período, créditos e débitos do período e saldo final) calculado com os mesmos filtros.<br><br>\r \t <b>Filtros:</b> texto (histórico, razão social, nome fantasia ou CNPJ/CPF do fornecedor; número também no código, no fornecedor e no valor),\r \t fornecedor, tipo (C/D), origem (manual, baixa, nota), valor_inicial, valor_final, data_inicial, data_final, avancado (JSON do filtro avançado),\r \t colunas, ordem, offset, limit, somente_total=1 (só a contagem) e sem_resumo=1.<br><br>Exige a permissão 111.01 (403).",
         "responses": {
           "default": {
             "description": ""
@@ -26844,7 +26844,7 @@
         "tags": [
           "Financeiro - Créditos de fornecedores"
         ],
-        "description": "Novo lançamento manual em reais com a data de hoje. <b>Corpo:</b> fornecedor, tipo (C crédito / D débito), valor (> 0), \t historico (até 255 caracteres). O saldo do fornecedor é ajustado junto. Exige a permissão 111.02 (403); dados inválidos respondem 422. \t Registrado no log de auditoria.",
+        "description": "Novo lançamento manual em reais com a data de hoje. <b>Corpo:</b> fornecedor, tipo (C crédito / D débito), valor (> 0),\r \t historico (até 255 caracteres). O saldo do fornecedor é ajustado junto. Exige a permissão 111.02 (403); dados inválidos respondem 422.\r \t Registrado no log de auditoria.",
         "responses": {
           "default": {
             "description": ""
@@ -26953,7 +26953,7 @@
         "tags": [
           "Financeiro - Créditos de fornecedores"
         ],
-        "description": "Exclui lançamentos (vários códigos separados por vírgula), tudo ou nada: lançamento gerado ou usado por uma baixa de \t pagamento responde 409 com a lista e nenhum é excluído. O saldo do fornecedor volta pelo valor de cada lançamento. \t Exige a permissão 111.04 (403). Registrado no log de auditoria.",
+        "description": "Exclui lançamentos (vários códigos separados por vírgula), tudo ou nada: lançamento gerado ou usado por uma baixa de\r \t pagamento responde 409 com a lista e nenhum é excluído. O saldo do fornecedor volta pelo valor de cada lançamento.\r \t Exige a permissão 111.04 (403). Registrado no log de auditoria.",
         "parameters": [
           {
             "name": "id",
@@ -35442,7 +35442,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Contas movimento que podem receber um talão de cheques: ativas, que não são do tipo caixa, de empresas liberadas ao usuário e, para quem não é supervisor, liberadas a ele em Colaboradores > Contas do colaborador. Exige a permissão 109.01.<br><br>\r  <b>Exemplo</b>: <code>GET /talao_cheque/contas?texto=itau&limit=20</code>",
+        "description": "Contas movimento que podem receber um talão de cheques: ativas, que não são do tipo caixa, de empresas liberadas ao usuário e, para quem não é supervisor, liberadas a ele em Colaboradores > Contas do colaborador. Exige a permissão 109.01.<br><br>  <b>Exemplo</b>: <code>GET /talao_cheque/contas?texto=itau&limit=20</code>",
         "parameters": [
           {
             "name": "texto",
@@ -35484,7 +35484,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Lista as folhas do talão (número com 6 dígitos, banco, agência e conta corrente), marcando em <code>codigo_existente</code> as que já estão cadastradas na conta. Não grava nada. No máximo 500 cheques por vez. Exige a permissão 109.01.<br><br>\r  <b>Exemplo</b>: <code>GET /talao_cheque/previa?conta=3&primeiro=101&ultimo=120&data=2026-11-04</code>",
+        "description": "Lista as folhas do talão (número com 6 dígitos, banco, agência e conta corrente), marcando em <code>codigo_existente</code> as que já estão cadastradas na conta. Não grava nada. No máximo 500 cheques por vez. Exige a permissão 109.01.<br><br>  <b>Exemplo</b>: <code>GET /talao_cheque/previa?conta=3&primeiro=101&ultimo=120&data=2026-11-04</code>",
         "parameters": [
           {
             "name": "conta",
@@ -41947,7 +41947,7 @@
         "tags": [
           "Financeiro - Agrupamento/desmembramento"
         ],
-        "description": "Abre a tela: parâmetros que mudam a regra (SEGUNDO_AGRUPAMENTO, ATUALIZAR_TITULOS_INDICE_FINAN, TIPO_PGTO_COMIS), \t permissões de cancelar e de rateio e, com <code>titulo</code>, os filtros a partir dele (cliente/fornecedor, tipo, plano e empresa). \t Exige 135.01 (R) ou 136.01 (P) (403).",
+        "description": "Abre a tela: parâmetros que mudam a regra (SEGUNDO_AGRUPAMENTO, ATUALIZAR_TITULOS_INDICE_FINAN, TIPO_PGTO_COMIS),\r \t permissões de cancelar e de rateio e, com <code>titulo</code>, os filtros a partir dele (cliente/fornecedor, tipo, plano e empresa).\r \t Exige 135.01 (R) ou 136.01 (P) (403).",
         "parameters": [
           {
             "name": "tipo",
@@ -41968,7 +41968,7 @@
         "tags": [
           "Financeiro - Agrupamento/desmembramento"
         ],
-        "description": "Títulos em aberto que podem ser agrupados (como o desktop: não baixados, não agrupados e, no receber, não  descontados nem em cartório, caução ou perdido; títulos gerados por agrupamento só com SEGUNDO_AGRUPAMENTO = S), com juros e multa de hoje  pelo tipo de recebimento. Filtros: pessoa (cliente/fornecedor), plano, tipo_recebimento, vencimento_inicial, vencimento_final, filial.  Seguem as empresas liberadas e as regras de visibilidade das listagens de contas a receber/pagar. Até 500 títulos (mais = true acima disso: use os filtros).",
+        "description": "Títulos em aberto que podem ser agrupados (como o desktop: não baixados, não agrupados e, no receber, não   descontados nem em cartório, caução ou perdido; títulos gerados por agrupamento só com SEGUNDO_AGRUPAMENTO = S), com juros e multa de hoje   pelo tipo de recebimento. Filtros: pessoa (cliente/fornecedor), plano, tipo_recebimento, vencimento_inicial, vencimento_final, filial.   Seguem as empresas liberadas e as regras de visibilidade das listagens de contas a receber/pagar. Até 500 títulos (mais = true acima disso: use os filtros).",
         "parameters": [
           {
             "name": "tipo",
@@ -41989,7 +41989,7 @@
         "tags": [
           "Financeiro - Agrupamento/desmembramento"
         ],
-        "description": "Parcelas novas sugeridas (GeraParcelas do desktop): total, quantidade, modo (intervalo = a cada N dias; \t dia = todo dia N do mês), primeira (dias ou meses até a primeira) e intervalo (dias ou dia do mês). A última parcela fecha a diferença.",
+        "description": "Parcelas novas sugeridas (GeraParcelas do desktop): total, quantidade, modo (intervalo = a cada N dias;\r \t dia = todo dia N do mês), primeira (dias ou meses até a primeira) e intervalo (dias ou dia do mês). A última parcela fecha a diferença.",
         "parameters": [
           {
             "name": "tipo",
@@ -42010,7 +42010,7 @@
         "tags": [
           "Financeiro - Agrupamento/desmembramento"
         ],
-        "description": "Só contas a pagar: rateio dos títulos originais (codigos separados por vírgula; título sem rateio vira uma \t linha de 100% com o plano e o centro de custo dele) e a sugestão para as parcelas novas, somada por plano, centro de custo, projeto e \t atividade, com o percentual sobre o total.",
+        "description": "Só contas a pagar: rateio dos títulos originais (codigos separados por vírgula; título sem rateio vira uma\r \t linha de 100% com o plano e o centro de custo dele) e a sugestão para as parcelas novas, somada por plano, centro de custo, projeto e\r \t atividade, com o percentual sobre o total.",
         "parameters": [
           {
             "name": "tipo",
@@ -42031,7 +42031,7 @@
         "tags": [
           "Financeiro - Agrupamento/desmembramento"
         ],
-        "description": "Efetua o agrupamento/desmembramento. <b>Corpo:</b> codigos (títulos originais), juros, multa, desconto, \t parcelas [{ parcela, documento, valor, vencimento, competencia (MM/AAAA) }] (a soma precisa ser o total: originais + juros + multa − \t desconto), dados { filial, serie, pessoa, tipo_recebimento, plano, centro, vendedor (só R, obrigatório) } e, só no pagar, rateio \t [{ plano, centro, projeto, atividade, percentual }] somando 100% (exige 115.21). Os títulos novos nascem em aberto com o grupo em \t AGRUP_ORIGEM; os originais ficam com AGRUP_DESTINO = grupo e desconto zerado. 422 com a lista dos problemas; 409 se um título mudou. \t Registrado no log de auditoria de cada título.",
+        "description": "Efetua o agrupamento/desmembramento. <b>Corpo:</b> codigos (títulos originais), juros, multa, desconto,\r \t parcelas [{ parcela, documento, valor, vencimento, competencia (MM/AAAA) }] (a soma precisa ser o total: originais + juros + multa −\r \t desconto), dados { filial, serie, pessoa, tipo_recebimento, plano, centro, vendedor (só R, obrigatório) } e, só no pagar, rateio\r \t [{ plano, centro, projeto, atividade, percentual }] somando 100% (exige 115.21). Os títulos novos nascem em aberto com o grupo em\r \t AGRUP_ORIGEM; os originais ficam com AGRUP_DESTINO = grupo e desconto zerado. 422 com a lista dos problemas; 409 se um título mudou.\r \t Registrado no log de auditoria de cada título.",
         "parameters": [
           {
             "name": "tipo",
@@ -42052,7 +42052,7 @@
         "tags": [
           "Financeiro - Agrupamento/desmembramento"
         ],
-        "description": "Cancela o agrupamento/desmembramento que gerou o título :id: os títulos de origem voltam a ficar em aberto \t e os gerados (com o rateio deles) são excluídos. 409 com a lista quando algum gerado foi baixado, descontado, agrupado de novo ou tem \t boleto; 422 se o título não foi gerado por agrupamento. Exige 102.12 (R) ou 115.10 (P). Registrado no log de auditoria.",
+        "description": "Cancela o agrupamento/desmembramento que gerou o título :id: os títulos de origem voltam a ficar em aberto\r \t e os gerados (com o rateio deles) são excluídos. 409 com a lista quando algum gerado foi baixado, descontado, agrupado de novo ou tem\r \t boleto; 422 se o título não foi gerado por agrupamento. Exige 102.12 (R) ou 115.10 (P). Registrado no log de auditoria.",
         "parameters": [
           {
             "name": "tipo",
@@ -42079,7 +42079,7 @@
         "tags": [
           "Financeiro - Utilitários de recálculo"
         ],
-        "description": "Conferência antes do recálculo (Financeiro > Utilitários do desktop). <b>tipo</b>: clientes (crédito do cliente \t × soma de cred_clie; crédito liberado acima do saldo), fornecedores (crédito × soma de cred_forn) ou contas (SALDO_SISTEMA e \t SALDO_CONCILIADO × soma dos lançamentos de mv_conta, só das empresas liberadas). Lista só os registros com diferença; <code>codigo</code> \t confere um só. Exige 132.01, 133.01 ou 131.01 (403).",
+        "description": "Conferência antes do recálculo (Financeiro > Utilitários do desktop). <b>tipo</b>: clientes (crédito do cliente\r \t × soma de cred_clie; crédito liberado acima do saldo), fornecedores (crédito × soma de cred_forn) ou contas (SALDO_SISTEMA e\r \t SALDO_CONCILIADO × soma dos lançamentos de mv_conta, só das empresas liberadas). Lista só os registros com diferença; <code>codigo</code>\r \t confere um só. Exige 132.01, 133.01 ou 131.01 (403).",
         "parameters": [
           {
             "name": "tipo",
@@ -42098,7 +42098,7 @@
         "tags": [
           "Financeiro - Utilitários de recálculo"
         ],
-        "description": "Recalcula pelos lançamentos os registros com diferença: <code> </code> </code>. Grava pelo serviço único de baixa, numa transação, e registra cada alteração no log de auditoria. \t Devolve os registros alterados com o antes e o depois. Exige 132.01, 133.01 ou 131.01 (403).",
+        "description": "Recalcula pelos lançamentos os registros com diferença: <code> </code> </code>. Grava pelo serviço único de baixa, numa transação, e registra cada alteração no log de auditoria.\r \t Devolve os registros alterados com o antes e o depois. Exige 132.01, 133.01 ou 131.01 (403).",
         "parameters": [
           {
             "name": "tipo",
@@ -42119,7 +42119,7 @@
         "tags": [
           "Financeiro - Emissão de recibo"
         ],
-        "description": "Dados de quem paga ou recebe no recibo avulso (Recibo.pas): <b>origem</b> empresa (só as liberadas), cliente  (endereço de cobrança quando houver; exige 001.01), fornecedor (exige 002.01) ou colaborador, e <b>codigo</b>. Devolve nome, documento,  RG/IE, endereço, bairro, CEP, cidade e UF. Exige 071.01.",
+        "description": "Dados de quem paga ou recebe no recibo avulso (Recibo.pas): <b>origem</b> empresa (só as liberadas), cliente   (endereço de cobrança quando houver; exige 001.01), fornecedor (exige 002.01) ou colaborador, e <b>codigo</b>. Devolve nome, documento,   RG/IE, endereço, bairro, CEP, cidade e UF. Exige 071.01.",
         "responses": {
           "default": {
             "description": ""
@@ -44532,6 +44532,44 @@
           },
           "404": {
             "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/comissao_montagem/": {
+      "get": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Comissão de cada responsável pelos produtos dos lotes de montagem, como o relatório do desktop: uma linha por responsável × produto do lote, valor unitário de prod_comis_montagem (empresa + setor + produto) e a regra do lote grande (grupo 1, subgrupo 2, 250 ou mais: quantidade dividida entre os responsáveis e 1,82 por unidade com mais de um). Subtotais por grupo e total geral. Filtros: <code>periodo</code> (finalizacao | abertura), <code>data_inicial</code> e <code>data_final</code> (obrigatórias), <code>situacao</code> (todos | A | F), <code>produto</code>, <code>setor</code>, <code>responsavel</code>, <code>lote</code>, <code>agrupar</code> (lote | produto | responsavel), <code>offset</code>, <code>limit</code> (-1 = todos). Até 20.000 linhas por filtro. Exige 063.05.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/comissao_montagem/opcoes": {
+      "get": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Setores das empresas liberadas, períodos, situações, agrupamentos e a regra do lote grande. Exige 063.05.",
+        "responses": {
+          "200": {
+            "description": "OK"
           },
           "500": {
             "description": "Internal Server Error"
@@ -55485,7 +55523,7 @@
         "tags": [
           "Vendas - Regras de comissão"
         ],
-        "description": "Regras de aplicação de comissão (principal.regras_comis) na ordem de prioridade do desktop, com o resumo de cada\r \t dimensão. Filtros: texto (descrição; número também no código), avancado, colunas, ordem, offset, limit, somente_total=1. Exige 360.01.",
+        "description": "Regras de aplicação de comissão (principal.regras_comis) na ordem de prioridade do desktop, com o resumo de cada \t dimensão. Filtros: texto (descrição; número também no código), avancado, colunas, ordem, offset, limit, somente_total=1. Exige 360.01.",
         "responses": {
           "default": {
             "description": ""
@@ -56415,7 +56453,7 @@
         "tags": [
           "Vendas - Regras de desconto"
         ],
-        "description": "Regras de aplicação de desconto (publico.regras_desconto) na ordem de prioridade do desktop, com o resumo de\r \t produtos, empresas e validade. Filtros: texto (descrição; número também no código), avancado, colunas, ordem, offset, limit, somente_total=1. Exige 487.01.",
+        "description": "Regras de aplicação de desconto (publico.regras_desconto) na ordem de prioridade do desktop, com o resumo de \t produtos, empresas e validade. Filtros: texto (descrição; número também no código), avancado, colunas, ordem, offset, limit, somente_total=1. Exige 487.01.",
         "responses": {
           "default": {
             "description": ""
