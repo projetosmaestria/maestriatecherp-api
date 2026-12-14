@@ -1,0 +1,9 @@
+{
+  "titulo": "Espelho fiscal no SAX Web",
+  "descricao": "O espelho fiscal, a cópia das notas que o SPED Fiscal lê, agora tem tela no SAX Web. Escolha o mês e veja na hora as notas do faturamento que ainda faltam no espelho e as que mudaram depois da sincronização (canceladas, valores ou datas diferentes), com o que mudou em cada uma.\nSincronize o mês ou só as notas escolhidas, atualize do faturamento as notas diferentes, rode a auditoria (totais que não batem com os itens, chave de acesso inválida, situação diferente do faturamento, CFOP ou CST incompatíveis, nota sem itens), corrija os impostos de uma nota e recalcule as notas pelo mesmo cálculo de impostos do faturamento. Toda correção fica no histórico.\nO livro fiscal passou a ler o espelho (com a opção de ler direto das notas do faturamento) e a Apuração do ICMS lê só o espelho, com aviso quando o mês não foi sincronizado.\nOnde fica: Contábil e Escrita > SPED > Espelho fiscal.\nPermissões: Contábil e Escrita > Escrita Fiscal > Sped Fiscal/Pis e Cofins > 381 - Sincronizar Notas e 382 - Auditar Notas; corrigir nota: Venda e Faturamento > Faturamento > 033 - Gerenciador de faturamentos.",
+  "modulo": 4,
+  "data_inicio": "2026-12-12",
+  "data_fim": "2027-01-11",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-espelho-fiscal/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

@@ -941,6 +941,23 @@ const CONTABIL_INADIMPLENCIA_EMPRESA = {
 		ajuda: 'Códigos reduzidos das contas do plano contábil que formam o faturamento da empresa na Taxa de inadimplência (Contábil e Escrita > Contabilidade), separados por vírgula (ex.: 13 ou 13, 45). O faturamento de cada mês é a soma dos lançamentos contábeis a débito nessas contas na competência do lote, sem os lotes de apuração e de encerramento; conta sintética soma as analíticas abaixo dela. Em branco, a empresa aparece na taxa com o faturamento zerado e um aviso. Só vale no SAX Web: no SAX desktop o relatório usa sempre a conta 13 e as empresas 1 e 2.',
 	},
 };
+// Contábil e Escrita > Escrita fiscal > SPED Fiscal (desktop CONTABIL/GerarSpedFiscal.pas; motor na API, docs/sped_fiscal/motor.md).
+// Os códigos de receita e o perfil já existiam em empresas (desktop: Empresa > Parâmetros > SPED); vencimento, código da
+// obrigação do E116 e conta do inventário são só do SAX Web (empresa_parametros, scripts_banco/script_sped_obrigacoes.sql).
+const SPED_RECEITA = (registro, obrigacao) => `Código de receita da obrigação ${obrigacao}, informado no registro ${registro} do SPED Fiscal (EFD ICMS/IPI) como manda a legislação da UF (no Paraná, por exemplo, o código da GR-PR). Em branco, o arquivo não é gerado quando há valor a recolher: a validação pede o código. Vale no SAX desktop (Gerar SPED Fiscal) e no SAX Web.`;
+const SPED_FISCAL_EMPRESA = {
+	SPED_PERFIL_EMPRESA: { tipo: 'lista', opcoes: { A: 'A', B: 'B', C: 'C' }, padrao: 'A', rotulo: 'Perfil de apresentação do arquivo', ajuda: 'Perfil da empresa no SPED Fiscal (A, B ou C), definido pela SEFAZ da UF. Vem marcado na geração do arquivo, que pode trocar. No perfil C a conta contábil do inventário não é informada. Vale no SAX desktop e no SAX Web.' },
+	SPED_E116: { tipo: 'texto', max: 20, rotulo: 'Código de receita do ICMS próprio', ajuda: SPED_RECEITA('E116', 'do ICMS próprio a recolher') },
+	SPED_E250: { tipo: 'texto', max: 20, rotulo: 'Código de receita do ICMS ST', ajuda: SPED_RECEITA('E250', 'do ICMS da substituição tributária') },
+	SPED_E316_DIFAL: { tipo: 'texto', max: 20, rotulo: 'Código de receita do DIFAL', ajuda: `${SPED_RECEITA('E316', 'do diferencial de alíquota (EC 87/2015) devido à UF de destino')} A geração aceita um código por UF nas opções; este vale quando a UF não tem um próprio. O desktop usava 100102 quando estava em branco; o SAX Web não usa código fixo.` },
+	SPED_E316_FCP: { tipo: 'texto', max: 20, rotulo: 'Código de receita do FCP', ajuda: `${SPED_RECEITA('E316', 'do Fundo de Combate à Pobreza da UF de destino')} O desktop usava 100137 quando estava em branco; o SAX Web não usa código fixo.` },
+	SPED_REG1926: { tipo: 'texto', max: 20, rotulo: 'Código de receita da apuração em separado', ajuda: SPED_RECEITA('1926', 'das apurações em separado (sub-apuração do ICMS)') },
+	sped_dia_venc_icms: { tipo: 'numero', min: 0, max: 31, padrao: 0, tabela: 'empresa_parametros', rotulo: 'Dia do vencimento do ICMS próprio', ajuda: 'Dia do mês seguinte ao período em que vence o ICMS próprio, usado no vencimento das obrigações do E116 e do 1926 (se o mês tiver menos dias, vale o último). 0 = sem parâmetro: a geração usa o dia 10 e avisa. O desktop usava o último dia do mês do período, que o validador aceita mas não é o vencimento real. (Só no SAX Web.)' },
+	sped_dia_venc_st: { tipo: 'numero', min: 0, max: 31, padrao: 0, tabela: 'empresa_parametros', rotulo: 'Dia do vencimento do ICMS ST', ajuda: 'Dia do mês seguinte ao período em que vence o ICMS da substituição tributária (obrigações do E250). 0 = sem parâmetro: a geração usa o dia 10 e avisa. (Só no SAX Web.)' },
+	sped_dia_venc_difal: { tipo: 'numero', min: 0, max: 31, padrao: 0, tabela: 'empresa_parametros', rotulo: 'Dia do vencimento do DIFAL e do FCP', ajuda: 'Dia do mês seguinte ao período em que vencem o diferencial de alíquota e o FCP devidos às UFs de destino (obrigações do E316). 0 = sem parâmetro: a geração usa o dia 10 e avisa. (Só no SAX Web.)' },
+	sped_cod_or_e116: { tipo: 'lista', opcoes: { '000': '000 - ICMS a recolher', '003': '003 - Antecipação do diferencial de alíquotas do ICMS', '004': '004 - Antecipação do ICMS da importação', '005': '005 - Antecipação tributária', '006': '006 - ICMS resultante da alíquota adicional dos itens incluídos no FCP', '090': '090 - Outras obrigações do ICMS' }, padrao: '000', tabela: 'empresa_parametros', rotulo: 'Código da obrigação do ICMS próprio', ajuda: 'Código da tabela 5.4 do SPED informado na obrigação do ICMS próprio a recolher (E116). Quase sempre 000. O débito especial, quando houver, sai à parte com o código 090. (Só no SAX Web.)' },
+	sped_conta_inventario: { tipo: 'numero', min: 0, max: 99999999, padrao: 0, tabela: 'empresa_parametros', rotulo: 'Conta contábil do inventário', ajuda: 'Código reduzido da conta do plano contábil (Contábil e Escrita > Plano contábil) em que o estoque está registrado, informada nos itens do inventário (H010) e no plano de contas do arquivo (0500). Obrigatória nos perfis A e B quando o arquivo leva o inventário; a geração pode trocar. 0 = sem conta. (Só no SAX Web; o desktop montava a conta pelo plano financeiro.)' },
+};
 const ASSUNTOS = {
 	colaboradores: { rotulo: 'Colaboradores e acesso', icone: 'fa-user-shield', sistema: COLABORADORES_SISTEMA },
 	clientes:{ rotulo: 'Clientes', icone: 'fa-users', sistema: CLIENTES_SISTEMA, empresa: CLIENTES_EMPRESA },
@@ -989,6 +1006,7 @@ const ASSUNTOS = {
 	contabil_lancamentos: { rotulo: 'Contábil: lotes, razão e diário', icone: 'fa-book', sistema: CONTABIL_LANCAMENTOS_SISTEMA },
 	inventarios: { rotulo: 'Contábil: inventários', icone: 'fa-clipboard-list', sistema: INVENTARIOS_SISTEMA, empresa: INVENTARIOS_EMPRESA },
 	contabil_inadimplencia: { rotulo: 'Contábil: taxa de inadimplência', icone: 'fa-percent', empresa: CONTABIL_INADIMPLENCIA_EMPRESA },
+	sped_fiscal: { rotulo: 'Contábil: SPED Fiscal', icone: 'fa-file-code', empresa: SPED_FISCAL_EMPRESA },
 	auxiliares: {
 		rotulo: 'Transações, grades e tipos de pedido', icone: 'fa-cogs',
 		// Transações (VENDAS/TRANSACOES.pas e CADTRANSACOES.pas do desktop; Cadastros > Transações do SAX Web)

@@ -287,6 +287,51 @@ async function inserir(transaction, tabela, valores) {
 	await executar(transaction, `INSERT INTO ${banco.PRI()}.${tabela} (${campos.join(', ')}) VALUES (${campos.map((c) => `:${c}`).join(', ')})`, valores);
 }
 
+/**
+ * Espelho fiscal: atualiza a linha de tributos do item (CHAVE_MVTO + PROD_SERV + ITEM) mantendo o CODIGO; sem ela, insere
+ * com o CODIGO da linha do faturamento. Devolve false se não há linha em nenhum dos dois.
+ */
+async function atualizarTributoEspelho(transaction, tabela, valores) {
+	const chave = { CHAVE_MVTO: valores.CHAVE_MVTO, PROD_SERV: valores.PROD_SERV, ITEM: valores.ITEM };
+	const onde = 'CHAVE_MVTO = :CHAVE_MVTO AND PROD_SERV = :PROD_SERV AND ITEM = :ITEM';
+	const atual = await banco.primeira(`SELECT CODIGO FROM ${banco.PRI()}.${tabela} WHERE ${onde} LIMIT 1`, chave, transaction);
+	if (atual) {
+		const resto = Object.fromEntries(Object.entries(valores).filter(([k]) => !(k in chave) && k !== 'CODIGO'));
+		await atualizar(transaction, tabela, resto, { CODIGO: num(atual.CODIGO) });
+		return true;
+	}
+	const origem = await banco.primeira(`SELECT CODIGO FROM ${banco.PRI()}.${tabela.replace(/_espelho$/, '')} WHERE ${onde} LIMIT 1`, chave, transaction);
+	if (!origem) return false;
+	await inserir(transaction, tabela, { ...valores, CODIGO: num(origem.CODIGO) });
+	return true;
+}
+
+/** O que gravarTributos gravaria (somenteCalcular): colunas dos itens, das linhas de tributos e do cabeçalho. */
+function previstoDaNota({ r, nf, somas, produtos, servicos, digitados, codigo, colunas }) {
+	const itensP = (r && r.produtos && r.produtos.itens) || [];
+	const itensS = (r && r.servicos && r.servicos.itens) || [];
+	const entSaiNota = letra(r && r.cabecalho && r.cabecalho.transacao && r.cabecalho.transacao.entSai, 'S');
+	const cab = cabecalhoNota(r, nf, somas);
+	if (cab.DADOS5 && texto(nf.DADOS5)) delete cab.DADOS5;
+	return {
+		previsto: {
+			produtos: produtos.map((l, i) => (itensP[i] ? {
+				item: num(l.ITEM),
+				colunas: filtrar(colunasItemNota(itensP[i], l, digitados[i]), colunas.colProd),
+				tributos: filtrar(linhaTributoProduto(itensP[i], { chave: num(codigo), item: num(l.ITEM), entSai: texto(l.ENT_SAI) || 'S', produto: num(l.PRODUTO) }), colunas.colTrib),
+			} : null)).filter(Boolean),
+			servicos: servicos.map((l, i) => (itensS[i] ? {
+				item: num(l.ITEM),
+				colunas: filtrar(colunasServicoNota(itensS[i], l), colunas.colServ),
+				tributos: filtrar(linhaTributoServico(itensS[i], { chave: num(codigo), item: num(l.ITEM), entSai: entSaiNota, servico: num(l.SERVICO) }), colunas.colTrib),
+			} : null)).filter(Boolean),
+			cabecalho: filtrar(cab, colunas.colNf),
+		},
+		avisos: [...((r && r.avisos) || [])],
+		resultado: r,
+	};
+}
+
 /** Texto em latin1 seguro (as colunas do desktop são latin1): troca o que não cabe por "?". */
 const latin1 = (obj) => Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, typeof v === 'string' ? v.replace(/[^\u0000-ÿ]/g, '?') : v]));
 
@@ -294,20 +339,26 @@ const latin1 = (obj) => Object.fromEntries(Object.entries(obj).map(([k, v]) => [
  * Calcula e grava os tributos da nota (relê o que foi gravado). Deve rodar dentro da transação da gravação da nota.
  * @param {number} codigo cad_nf.CODIGO
  * @param {object} opcoes
- * @param {object} opcoes.transaction transação do Sequelize (obrigatória)
+ * @param {object} opcoes.transaction transação do Sequelize (obrigatória para gravar)
+ * @param {boolean} [opcoes.espelho] lê e grava nas tabelas do espelho fiscal (cad_nf_espelho, mvto_*_espelho), usado pelo
+ *   recálculo do Espelho fiscal; IBS/CBS não têm espelho e ficam de fora
+ * @param {boolean} [opcoes.somenteCalcular] não grava: devolve em `previsto` as colunas que seriam gravadas (itens,
+ *   tributos e cabeçalho) para comparar com o que está na nota
  * @returns {Promise<{ total: number, totais: object, avisos: string[], resultado: object }>}
  * @throws {ErroCalculo} 422 com a lista dos problemas do cálculo
  */
-async function gravarTributos(codigo, { transaction } = {}) {
-	conexao(transaction);
-	const nf = await banco.primeira(`SELECT * FROM ${banco.PRI()}.cad_nf WHERE CODIGO = :codigo`, { codigo }, transaction);
+async function gravarTributos(codigo, { transaction, espelho = false, somenteCalcular = false } = {}) {
+	if (!somenteCalcular) conexao(transaction);
+	const sx = espelho ? '_espelho' : '';
+	const T = { nf: `cad_nf${sx}`, produtos: `mvto_produtos${sx}`, servicos: `mvto_servicos${sx}`, tributos: `mvto_tributos${sx}` };
+	const nf = await banco.primeira(`SELECT * FROM ${banco.PRI()}.${T.nf} WHERE CODIGO = :codigo`, { codigo }, transaction);
 	if (!nf) throw new Error(`Nota ${codigo} não encontrada para gravar os tributos`);
 	const produtos = await banco.consultar(`
 		SELECT mp.*, rf.BASE_ALIQUOTA AS FCP_BASE_ALIQUOTA, rf.SOMAR_TOTAL_NOTA AS FCP_SOMAR_TOTAL_NOTA
-		FROM ${banco.PRI()}.mvto_produtos mp
+		FROM ${banco.PRI()}.${T.produtos} mp
 		LEFT JOIN ${banco.PUB()}.regras_fcp rf ON rf.CODIGO = mp.REGRA_FCP
 		WHERE mp.CHAVE_MVTO = :codigo AND mp.TIPO = 'F' ORDER BY mp.ITEM`, { codigo }, transaction);
-	const servicos = await banco.consultar(`SELECT * FROM ${banco.PRI()}.mvto_servicos WHERE CHAVE_MVTO = :codigo ORDER BY ITEM`, { codigo }, transaction);
+	const servicos = await banco.consultar(`SELECT * FROM ${banco.PRI()}.${T.servicos} WHERE CHAVE_MVTO = :codigo ORDER BY ITEM`, { codigo }, transaction);
 
 	const digitados = produtos.map(itemDigitado);
 	const regrasInformadas = new Map();
@@ -325,12 +376,18 @@ async function gravarTributos(codigo, { transaction } = {}) {
 		r = await calcular(entrada, { transaction, incluirRegras: true, regrasInformadas });
 	}
 
-	const [colProd, colTrib, colServ, colNf] = await Promise.all(['mvto_produtos', 'mvto_tributos', 'mvto_servicos', 'cad_nf'].map((t) => colunasDa(t, transaction)));
-	await executar(transaction, `DELETE FROM ${banco.PRI()}.mvto_tributos WHERE CHAVE_MVTO = :codigo`, { codigo });
+	const [colProd, colTrib, colServ, colNf] = await Promise.all([T.produtos, T.tributos, T.servicos, T.nf].map((t) => colunasDa(t, transaction)));
+	if (somenteCalcular) return previstoDaNota({ r, nf, somas, produtos, servicos, digitados, codigo, colunas: { colProd, colTrib, colServ, colNf } });
+	// No espelho o CODIGO das linhas de tributos é o da origem (sem auto incremento): atualiza a linha de cada item
+	const semLinha = [];
+	const gravarTributo = espelho
+		? async (valores) => { if (!(await atualizarTributoEspelho(transaction, T.tributos, valores))) semLinha.push(num(valores.ITEM)); }
+		: (valores) => inserir(transaction, T.tributos, valores);
+	if (!espelho) await executar(transaction, `DELETE FROM ${banco.PRI()}.${T.tributos} WHERE CHAVE_MVTO = :codigo`, { codigo });
 
 	const itensP = (r && r.produtos && r.produtos.itens) || [];
 	const semCfop = [];
-	if (produtos.length) {
+	if (produtos.length && !espelho) {
 		await executar(transaction, `DELETE FROM ${banco.PRI()}.mvto_produtos_ibscbs WHERE MOVIMENTO_PRODUTO_ID IN (:ids)`, { ids: produtos.map((l) => num(l.CODIGO)) });
 	}
 	for (let i = 0; i < produtos.length; i += 1) {
@@ -339,15 +396,15 @@ async function gravarTributos(codigo, { transaction } = {}) {
 		if (!it) continue;
 		const colunasItem = colunasItemNota(it, l, digitados[i]);
 		if (!texto(colunasItem.CFOP !== undefined ? colunasItem.CFOP : l.CFOP)) semCfop.push(num(l.ITEM));
-		await atualizar(transaction, 'mvto_produtos', latin1(filtrar(colunasItem, colProd)), { CODIGO: num(l.CODIGO) });
-		await inserir(transaction, 'mvto_tributos', filtrar(linhaTributoProduto(it, {
+		await atualizar(transaction, T.produtos, latin1(filtrar(colunasItem, colProd)), { CODIGO: num(l.CODIGO) });
+		await gravarTributo(filtrar(linhaTributoProduto(it, {
 			chave: num(codigo), item: num(l.ITEM), entSai: texto(l.ENT_SAI) || 'S', produto: num(l.PRODUTO),
 		}), colTrib));
-		await inserir(transaction, 'mvto_produtos_ibscbs', { MOVIMENTO_PRODUTO_ID: num(l.CODIGO), ...latin1(pedidoImpostos.linhaIbsCbs(it.ibscbs)) });
+		if (!espelho) await inserir(transaction, 'mvto_produtos_ibscbs', { MOVIMENTO_PRODUTO_ID: num(l.CODIGO), ...latin1(pedidoImpostos.linhaIbsCbs(it.ibscbs)) });
 	}
 
 	const itensS = (r && r.servicos && r.servicos.itens) || [];
-	if (servicos.length) {
+	if (servicos.length && !espelho) {
 		await executar(transaction, `DELETE FROM ${banco.PRI()}.mvto_servico_ibscbs WHERE MOVIMENTO_SERVICO_ID IN (:ids)`, { ids: servicos.map((l) => num(l.CODIGO)) });
 	}
 	const entSaiNota = letra(r && r.cabecalho && r.cabecalho.transacao && r.cabecalho.transacao.entSai, 'S');
@@ -355,20 +412,23 @@ async function gravarTributos(codigo, { transaction } = {}) {
 		const l = servicos[i];
 		const it = itensS[i];
 		if (!it) continue;
-		await atualizar(transaction, 'mvto_servicos', latin1(filtrar(colunasServicoNota(it, l), colServ)), { CODIGO: num(l.CODIGO) });
-		await inserir(transaction, 'mvto_tributos', filtrar(linhaTributoServico(it, {
+		await atualizar(transaction, T.servicos, latin1(filtrar(colunasServicoNota(it, l), colServ)), { CODIGO: num(l.CODIGO) });
+		await gravarTributo(filtrar(linhaTributoServico(it, {
 			chave: num(codigo), item: num(l.ITEM), entSai: entSaiNota, servico: num(l.SERVICO),
 		}), colTrib));
-		if (it.ibscbs && num(it.ibscbs.regraId) > 0) {
+		if (!espelho && it.ibscbs && num(it.ibscbs.regraId) > 0) {
 			await inserir(transaction, 'mvto_servico_ibscbs', { MOVIMENTO_SERVICO_ID: num(l.CODIGO), ...latin1(pedidoImpostos.linhaIbsCbs(it.ibscbs)) });
 		}
 	}
 
 	const cab = cabecalhoNota(r, nf, somas);
 	if (cab.DADOS5 && texto(nf.DADOS5)) delete cab.DADOS5; // o digitado nos dados adicionais prevalece, como o desktop
-	await atualizar(transaction, 'cad_nf', latin1(filtrar(cab, colNf)), { CODIGO: num(codigo) });
+	await atualizar(transaction, T.nf, latin1(filtrar(cab, colNf)), { CODIGO: num(codigo) });
 
 	const avisos = [...((r && r.avisos) || [])];
+	if (semLinha.length) {
+		avisos.push(`${semLinha.length === 1 ? `O item ${semLinha[0]} não tem` : `Os itens ${semLinha.join(', ')} não têm`} linha de tributos no espelho nem no faturamento: os tributos dele(s) não foram gravados.`);
+	}
 	if (semCfop.length) {
 		avisos.push(`${semCfop.length === 1 ? `O item ${semCfop[0]} ficou` : `Os itens ${semCfop.join(', ')} ficaram`} sem CFOP: escolha o CFOP na nota ou cadastre a regra de CFOP da transação.`);
 	}

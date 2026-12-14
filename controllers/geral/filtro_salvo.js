@@ -316,6 +316,10 @@ const TELAS = {
 		const f = require('../contabil/correcao_inventario_filtros');
 		return { nome: 'Correção inventário SPED', campos: f.campos(), permitido: f.permitido };
 	},
+	contabil_espelho_fiscal: () => {
+		const f = require('../contabil/espelho_fiscal_filtros');
+		return { nome: 'Espelho fiscal', campos: f.campos(), permitido: f.permitido };
+	},
 	ramos_atividade: () => {
 		const f = require('../imobiliaria/ramo_filtros');
 		return { nome: 'Ramos de atividade', campos: f.campos(), permitido: f.permitido };

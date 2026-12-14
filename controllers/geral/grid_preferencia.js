@@ -364,6 +364,11 @@ const TELAS = {
 		const f = require('../contabil/correcao_inventario_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Contábil e Escrita > Escrita fiscal > Espelho fiscal
+	contabil_espelho_fiscal: () => {
+		const f = require('../contabil/espelho_fiscal_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Imobiliária > Cadastros > Ramos de atividade
 	ramos_atividade: () => {
 		const f = require('../imobiliaria/ramo_filtros');

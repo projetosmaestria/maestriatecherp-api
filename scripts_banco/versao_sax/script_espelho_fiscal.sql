@@ -1,0 +1,133 @@
+/*** SAX WEB: script_espelho_fiscal.sql ***/
+
+/***COLUNA TEMPORARIA PARA REMOVER ITENS REPETIDOS EM CAD_NF_ESPELHO***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`cad_nf_espelho` ADD COLUMN `ID_TMP_DUP` BIGINT NOT NULL AUTO_INCREMENT, ADD UNIQUE KEY `UQ_ID_TMP_DUP` (`ID_TMP_DUP`);
+
+/***REMOVE AS LINHAS REPETIDAS EM CAD_NF_ESPELHO (FICA A PRIMEIRA GRAVADA)***/
+/***IGNORAR_FALHA***/
+DELETE a FROM `banco_principal`.`cad_nf_espelho` a JOIN `banco_principal`.`cad_nf_espelho` b ON b.`CODIGO` = a.`CODIGO` AND b.`ID_TMP_DUP` < a.`ID_TMP_DUP`;
+
+/***REMOVE A COLUNA TEMPORARIA DE CAD_NF_ESPELHO***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`cad_nf_espelho` DROP COLUMN `ID_TMP_DUP`;
+
+/***CHAVE PRIMARIA EM CAD_NF_ESPELHO***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`cad_nf_espelho` ADD PRIMARY KEY (`CODIGO`);
+
+/***INDICE IX_CAD_NF_ESPELHO_PERIODO***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`cad_nf_espelho` ADD INDEX `IX_CAD_NF_ESPELHO_PERIODO` (`FILIAL`, `DATA_SAIDA_ENTRADA`);
+
+/***COLUNA TEMPORARIA PARA REMOVER ITENS REPETIDOS EM MVTO_PRODUTOS_ESPELHO***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`mvto_produtos_espelho` ADD COLUMN `ID_TMP_DUP` BIGINT NOT NULL AUTO_INCREMENT, ADD UNIQUE KEY `UQ_ID_TMP_DUP` (`ID_TMP_DUP`);
+
+/***REMOVE AS LINHAS REPETIDAS EM MVTO_PRODUTOS_ESPELHO (FICA A PRIMEIRA GRAVADA)***/
+/***IGNORAR_FALHA***/
+DELETE a FROM `banco_principal`.`mvto_produtos_espelho` a JOIN `banco_principal`.`mvto_produtos_espelho` b ON b.`CODIGO` = a.`CODIGO` AND b.`ID_TMP_DUP` < a.`ID_TMP_DUP`;
+
+/***REMOVE A COLUNA TEMPORARIA DE MVTO_PRODUTOS_ESPELHO***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`mvto_produtos_espelho` DROP COLUMN `ID_TMP_DUP`;
+
+/***CHAVE PRIMARIA EM MVTO_PRODUTOS_ESPELHO***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`mvto_produtos_espelho` ADD PRIMARY KEY (`CODIGO`);
+
+/***INDICE IX_MVTO_PRODUTOS_ESPELHO_NOTA***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`mvto_produtos_espelho` ADD INDEX `IX_MVTO_PRODUTOS_ESPELHO_NOTA` (`CHAVE_MVTO`);
+
+/***COLUNA TEMPORARIA PARA REMOVER ITENS REPETIDOS EM MVTO_TRIBUTOS_ESPELHO***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`mvto_tributos_espelho` ADD COLUMN `ID_TMP_DUP` BIGINT NOT NULL AUTO_INCREMENT, ADD UNIQUE KEY `UQ_ID_TMP_DUP` (`ID_TMP_DUP`);
+
+/***REMOVE AS LINHAS REPETIDAS EM MVTO_TRIBUTOS_ESPELHO (FICA A PRIMEIRA GRAVADA)***/
+/***IGNORAR_FALHA***/
+DELETE a FROM `banco_principal`.`mvto_tributos_espelho` a JOIN `banco_principal`.`mvto_tributos_espelho` b ON b.`CODIGO` = a.`CODIGO` AND b.`ID_TMP_DUP` < a.`ID_TMP_DUP`;
+
+/***REMOVE A COLUNA TEMPORARIA DE MVTO_TRIBUTOS_ESPELHO***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`mvto_tributos_espelho` DROP COLUMN `ID_TMP_DUP`;
+
+/***CHAVE PRIMARIA EM MVTO_TRIBUTOS_ESPELHO***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`mvto_tributos_espelho` ADD PRIMARY KEY (`CODIGO`);
+
+/***INDICE IX_MVTO_TRIBUTOS_ESPELHO_NOTA***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`mvto_tributos_espelho` ADD INDEX `IX_MVTO_TRIBUTOS_ESPELHO_NOTA` (`CHAVE_MVTO`);
+
+/***COLUNA TEMPORARIA PARA REMOVER ITENS REPETIDOS EM MVTO_SERVICOS_ESPELHO***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`mvto_servicos_espelho` ADD COLUMN `ID_TMP_DUP` BIGINT NOT NULL AUTO_INCREMENT, ADD UNIQUE KEY `UQ_ID_TMP_DUP` (`ID_TMP_DUP`);
+
+/***REMOVE AS LINHAS REPETIDAS EM MVTO_SERVICOS_ESPELHO (FICA A PRIMEIRA GRAVADA)***/
+/***IGNORAR_FALHA***/
+DELETE a FROM `banco_principal`.`mvto_servicos_espelho` a JOIN `banco_principal`.`mvto_servicos_espelho` b ON b.`CODIGO` = a.`CODIGO` AND b.`ID_TMP_DUP` < a.`ID_TMP_DUP`;
+
+/***REMOVE A COLUNA TEMPORARIA DE MVTO_SERVICOS_ESPELHO***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`mvto_servicos_espelho` DROP COLUMN `ID_TMP_DUP`;
+
+/***CHAVE PRIMARIA EM MVTO_SERVICOS_ESPELHO***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`mvto_servicos_espelho` ADD PRIMARY KEY (`CODIGO`);
+
+/***INDICE IX_MVTO_SERVICOS_ESPELHO_NOTA***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`mvto_servicos_espelho` ADD INDEX `IX_MVTO_SERVICOS_ESPELHO_NOTA` (`CHAVE_MVTO`);
+
+/***COLUNA TEMPORARIA PARA REMOVER ITENS REPETIDOS EM CAD_CTE_ESPELHO***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`cad_cte_espelho` ADD COLUMN `ID_TMP_DUP` BIGINT NOT NULL AUTO_INCREMENT, ADD UNIQUE KEY `UQ_ID_TMP_DUP` (`ID_TMP_DUP`);
+
+/***REMOVE AS LINHAS REPETIDAS EM CAD_CTE_ESPELHO (FICA A PRIMEIRA GRAVADA)***/
+/***IGNORAR_FALHA***/
+DELETE a FROM `banco_principal`.`cad_cte_espelho` a JOIN `banco_principal`.`cad_cte_espelho` b ON b.`ID_CTE` = a.`ID_CTE` AND b.`ID_TMP_DUP` < a.`ID_TMP_DUP`;
+
+/***REMOVE A COLUNA TEMPORARIA DE CAD_CTE_ESPELHO***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`cad_cte_espelho` DROP COLUMN `ID_TMP_DUP`;
+
+/***CHAVE PRIMARIA EM CAD_CTE_ESPELHO***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`cad_cte_espelho` ADD PRIMARY KEY (`ID_CTE`);
+
+/***INDICE IX_CAD_CTE_ESPELHO_PERIODO***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`cad_cte_espelho` ADD INDEX `IX_CAD_CTE_ESPELHO_PERIODO` (`LIG_ID_FILIAL`, `DATA_SAIDA_ENTRADA`);
+
+/***COLUNA TEMPORARIA PARA REMOVER ITENS REPETIDOS EM CTE_COMPOSICAO_SERVICO_ESPELHO***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`cte_composicao_servico_espelho` ADD COLUMN `ID_TMP_DUP` BIGINT NOT NULL AUTO_INCREMENT, ADD UNIQUE KEY `UQ_ID_TMP_DUP` (`ID_TMP_DUP`);
+
+/***REMOVE AS LINHAS REPETIDAS EM CTE_COMPOSICAO_SERVICO_ESPELHO (FICA A PRIMEIRA GRAVADA)***/
+/***IGNORAR_FALHA***/
+DELETE a FROM `banco_principal`.`cte_composicao_servico_espelho` a JOIN `banco_principal`.`cte_composicao_servico_espelho` b ON b.`ID` = a.`ID` AND b.`ID_TMP_DUP` < a.`ID_TMP_DUP`;
+
+/***REMOVE A COLUNA TEMPORARIA DE CTE_COMPOSICAO_SERVICO_ESPELHO***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`cte_composicao_servico_espelho` DROP COLUMN `ID_TMP_DUP`;
+
+/***CHAVE PRIMARIA EM CTE_COMPOSICAO_SERVICO_ESPELHO***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`cte_composicao_servico_espelho` ADD PRIMARY KEY (`ID`);
+
+/***INDICE IX_CTE_COMP_SERV_ESPELHO_CTE***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`cte_composicao_servico_espelho` ADD INDEX `IX_CTE_COMP_SERV_ESPELHO_CTE` (`LIG_ID_CTE`);
+
+/***PERMISSAO 382.03 EXCLUIR NOTA***/
+/***IGNORAR_FALHA***/
+INSERT INTO `banco_principal`.`permissoes_funcoes` (PERMISSOES_ITEM_ID, ITEM_CODIGO, ITEM_NOME, ITEM, ITEM_NUMERO, ITEM_IDX, NUMERO_LINHA_ARQUIVO) SELECT COALESCE((SELECT f.PERMISSOES_ITEM_ID FROM `banco_principal`.`permissoes_funcoes` f WHERE f.ITEM_IDX = '382.01' LIMIT 1), 0), '382', COALESCE((SELECT f.ITEM_NOME FROM `banco_principal`.`permissoes_funcoes` f WHERE f.ITEM_IDX = '382.01' LIMIT 1), 'Auditar notas'), 'Excluir nota', '03', '382.03', NULL FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `banco_principal`.`permissoes_funcoes` x WHERE x.ITEM_IDX = '382.03');
+
+/***PERMISSAO 382.04 RECALCULAR***/
+/***IGNORAR_FALHA***/
+INSERT INTO `banco_principal`.`permissoes_funcoes` (PERMISSOES_ITEM_ID, ITEM_CODIGO, ITEM_NOME, ITEM, ITEM_NUMERO, ITEM_IDX, NUMERO_LINHA_ARQUIVO) SELECT COALESCE((SELECT f.PERMISSOES_ITEM_ID FROM `banco_principal`.`permissoes_funcoes` f WHERE f.ITEM_IDX = '382.01' LIMIT 1), 0), '382', COALESCE((SELECT f.ITEM_NOME FROM `banco_principal`.`permissoes_funcoes` f WHERE f.ITEM_IDX = '382.01' LIMIT 1), 'Auditar notas'), 'Recalcular', '04', '382.04', NULL FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `banco_principal`.`permissoes_funcoes` x WHERE x.ITEM_IDX = '382.04');
+
+/***PERMISSAO 382.05 ATUALIZAR DO FATURAMENTO***/
+/***IGNORAR_FALHA***/
+INSERT INTO `banco_principal`.`permissoes_funcoes` (PERMISSOES_ITEM_ID, ITEM_CODIGO, ITEM_NOME, ITEM, ITEM_NUMERO, ITEM_IDX, NUMERO_LINHA_ARQUIVO) SELECT COALESCE((SELECT f.PERMISSOES_ITEM_ID FROM `banco_principal`.`permissoes_funcoes` f WHERE f.ITEM_IDX = '382.01' LIMIT 1), 0), '382', COALESCE((SELECT f.ITEM_NOME FROM `banco_principal`.`permissoes_funcoes` f WHERE f.ITEM_IDX = '382.01' LIMIT 1), 'Auditar notas'), 'Atualizar do faturamento', '05', '382.05', NULL FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `banco_principal`.`permissoes_funcoes` x WHERE x.ITEM_IDX = '382.05');

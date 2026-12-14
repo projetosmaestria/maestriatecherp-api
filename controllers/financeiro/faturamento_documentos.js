@@ -528,6 +528,7 @@ async function lerTributos(codigo, espelho) {
 			m.QUANTIDADE quantidade, m.TOTAL total, m.VALOR_DESCONTO desconto,
 			m.ALIQ_ICMS aliq_icms, m.INCI_ICMS inci_icms, m.ALIQ_SUBST aliq_st, m.MARG_SUBST marg_st, m.ALIQ_VAL_IPI aliq_ipi, m.TIPO_TRIBUT_IPI tipo_ipi,
 			m.ALIQ_PIS aliq_pis, m.ALIQ_COFINS aliq_cofins, m.ALIQ_FCP aliq_fcp, m.VALOR_DIFAL valor_difal_item,
+			m.CREDITAR_ICMS creditar_icms, m.CREDITAR_ICMSST creditar_icmsst, m.CREDITAR_IPI creditar_ipi,
 			t.BASE_ICMS base_icms, t.VALOR_ICMS valor_icms, t.VALOR_REC_ICMS valor_rec_icms, t.BASE_SUBST base_st, t.VALOR_SUBST valor_st,
 			t.BASE_SUBTR base_subtr, t.VALOR_SUBTR valor_subtr, t.BASE_IPI base_ipi, t.VALOR_IPI valor_ipi, t.BASE_PIS base_pis, t.VALOR_PIS valor_pis,
 			t.BASE_COFINS base_cofins, t.VALOR_COFINS valor_cofins, t.BASE_FCP base_fcp, t.VALOR_FCP valor_fcp, t.BASE_FCPST base_fcpst,
@@ -547,7 +548,7 @@ async function lerTributos(codigo, espelho) {
 	]);
 	const numericos = (o, fora = []) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, fora.includes(k) || (typeof v === 'string' && !/^-?\d+(\.\d+)?$/.test(v))
 		? (k === 'descricao' ? texto(v) : v === null ? '' : String(v).trim()) : n(v)]));
-	const textos = ['cfop', 'cst', 'cst_ipi', 'cst_pis', 'cst_cofins', 'descricao', 'tipo_ipi'];
+	const textos = ['cfop', 'cst', 'cst_ipi', 'cst_pis', 'cst_cofins', 'descricao', 'tipo_ipi', 'creditar_icms', 'creditar_icmsst', 'creditar_ipi'];
 	const listaItens = itens.map((i) => numericos(i, textos));
 	const listaServicos = servicos.map((s) => numericos(s, textos));
 	const somar = (lista, campo) => r2(lista.reduce((s, l) => s + n(l[campo]), 0));
@@ -840,4 +841,5 @@ module.exports.PERMISSOES = PERMISSOES;
 module.exports._interno = {
 	documentoEletronico, motivoSemImpressao, motivoSemDeclaracao, motivoSemEmail, montarDeclaracao, listaEmails, EMAIL_VALIDO,
 	condicaoListagem, sqlInformacoesFiscais, linhasAfetadas, normalizarCab, DOCUMENTOS,
+	lerTributos, // também usada pelo Espelho fiscal (controllers/contabil/espelho_fiscal.js)
 };
