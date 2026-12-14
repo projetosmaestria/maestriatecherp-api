@@ -932,6 +932,15 @@ const CRM_SISTEMA = {
 	},
 };
 
+// Contábil e Escrita > Contabilidade > Taxa de inadimplência (CONTABIL/u_relTaxaInadimplencia.pas do desktop, que fixava
+// a conta 13 e as empresas 1 e 2 no código). Só do SAX Web, em empresa_parametros (script_taxa_inadimplencia.sql).
+const CONTABIL_INADIMPLENCIA_EMPRESA = {
+	inadimplencia_contas_faturamento: {
+		tipo: 'texto', formato: 'contas_contabeis', max: 255, padrao: '', tabela: 'empresa_parametros',
+		rotulo: 'Contas do faturamento (taxa de inadimplência)',
+		ajuda: 'Códigos reduzidos das contas do plano contábil que formam o faturamento da empresa na Taxa de inadimplência (Contábil e Escrita > Contabilidade), separados por vírgula (ex.: 13 ou 13, 45). O faturamento de cada mês é a soma dos lançamentos contábeis a débito nessas contas na competência do lote, sem os lotes de apuração e de encerramento; conta sintética soma as analíticas abaixo dela. Em branco, a empresa aparece na taxa com o faturamento zerado e um aviso. Só vale no SAX Web: no SAX desktop o relatório usa sempre a conta 13 e as empresas 1 e 2.',
+	},
+};
 const ASSUNTOS = {
 	colaboradores: { rotulo: 'Colaboradores e acesso', icone: 'fa-user-shield', sistema: COLABORADORES_SISTEMA },
 	clientes:{ rotulo: 'Clientes', icone: 'fa-users', sistema: CLIENTES_SISTEMA, empresa: CLIENTES_EMPRESA },
@@ -979,6 +988,7 @@ const ASSUNTOS = {
 	contabil: { rotulo: 'Contábil: plano contábil', icone: 'fa-sitemap', sistema: CONTABIL_SISTEMA },
 	contabil_lancamentos: { rotulo: 'Contábil: lotes, razão e diário', icone: 'fa-book', sistema: CONTABIL_LANCAMENTOS_SISTEMA },
 	inventarios: { rotulo: 'Contábil: inventários', icone: 'fa-clipboard-list', sistema: INVENTARIOS_SISTEMA, empresa: INVENTARIOS_EMPRESA },
+	contabil_inadimplencia: { rotulo: 'Contábil: taxa de inadimplência', icone: 'fa-percent', empresa: CONTABIL_INADIMPLENCIA_EMPRESA },
 	auxiliares: {
 		rotulo: 'Transações, grades e tipos de pedido', icone: 'fa-cogs',
 		// Transações (VENDAS/TRANSACOES.pas e CADTRANSACOES.pas do desktop; Cadastros > Transações do SAX Web)
