@@ -412,6 +412,7 @@ module.exports = function (app) {
     app.use('/ocorrencias_entrega', require('./routes/vendas/ocorrencia_entrega'));
     app.use('/conemb', require('./routes/compras/conemb'));
     app.use('/doccob', require('./routes/compras/doccob'));
+    app.use('/notfis', require('./routes/compras/notfis'));
     app.use('/pedidos_produto', require('./routes/vendas/pedidos_produto'));
     app.use('/produtos_locados', require('./routes/vendas/produtos_locados'));
     app.use('/conferencia', require('./routes/vendas/conferencia'));
