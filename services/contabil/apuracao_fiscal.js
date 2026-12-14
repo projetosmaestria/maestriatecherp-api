@@ -506,4 +506,5 @@ module.exports = {
 	ErroApuracao, GRUPOS, TIPOS_NCM,
 	lerFiltrosIcms, lancamentosIcms, conferirEspelho, consultarIcms, notasIcms, descricoesCfop, grupoCfop,
 	lerFiltrosNcm, consultarNcm, notasNcm, opcoes,
+	lerData, dadosDasNotas,
 };

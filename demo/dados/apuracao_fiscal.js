@@ -5,6 +5,9 @@
 //     crédito e um CT-e de frete 1.353 (transação do tipo H: base e ICMS do cabeçalho);
 //   - saídas: vendas 5.102 (19 %) e 6.102 (12 %), 5.405 com ST (CST 60), item isento (CST 40), bonificação 5.910 e uma
 //     nota sem impostos por item (ICMS só no cabeçalho), para o aviso do rateio.
+// PIS/PASEP e COFINS (12/12/2026, Apuração do PIS/PASEP e da COFINS), no regime não cumulativo (1,65 % e 7,6 %): saídas
+// tributadas com CST 01, ST com alíquota zero (06), bonificação em "outras saídas" (49); entradas com crédito (50), uso
+// e consumo sem crédito (70); uma compra gravada só com a base combinada (BASE_PIS_COFINS) e a nota sem impostos por item.
 // Também cria as descrições de CFOP que faltam no demo (E 353, E 556, S 405, S 910 e S 933, só as que não existem).
 // Por SQL (notas fiscais completas não têm endpoint de inclusão). Reexecutável: apaga e recria só o que grava aqui
 // (notas marcadas em OBSERVACOES e regras de CFOP marcadas em APLICACAO).
@@ -57,17 +60,33 @@ async function descricoesCfop() {
   }
 }
 
+const PIS = 1.65;
+const COFINS = 7.6;
+/** CST do PIS/COFINS e se há a contribuição: pelo sentido e pelo CFOP (ST = alíquota zero, bonificação = outras). */
+function pisCofins(entSai, item) {
+  if (item.pc) return item.pc;
+  if (entSai === 'E') return item.cfop.endsWith('556') ? { cst: '70', tributa: false } : { cst: '50', tributa: true };
+  if (item.cfop.endsWith('405')) return { cst: '06', tributa: false };
+  if (item.cfop.endsWith('910')) return { cst: '49', tributa: false };
+  return { cst: '01', tributa: true };
+}
+
 /**
  * Grava uma nota com os itens e os impostos de cada item.
  * itens: [{ produto, quantidade, unitario, cfop, cst, aliquota (ICMS %, 0 = sem ICMS), semTributos }]
- * cab: { transacao, cliFor ('C'|'F'), codigo, data, numero, cfop, entSai, baseCab?, icmsCab? }
+ * cab: { transacao, cliFor ('C'|'F'), codigo, data, numero, cfop, entSai, baseCab?, icmsCab?, baseCombinada? }
  */
 async function nota(cab, itens) {
   const T = u.T;
   const calculados = itens.map((i, n) => {
     const total = dinheiro(i.quantidade * i.unitario);
     const base = i.aliquota > 0 ? total : 0;
-    return { ...i, item: n + 1, total, base, icms: dinheiro(base * i.aliquota / 100) };
+    const pc = pisCofins(cab.entSai, i);
+    const basePc = pc.tributa ? total : 0;
+    return {
+      ...i, item: n + 1, total, base, icms: dinheiro(base * i.aliquota / 100), cstPc: pc.cst, aliqPis: pc.tributa ? PIS : 0,
+      aliqCofins: pc.tributa ? COFINS : 0, basePc, pis: dinheiro(basePc * PIS / 100), cofins: dinheiro(basePc * COFINS / 100),
+    };
   });
   const total = dinheiro(calculados.reduce((s, i) => s + i.total, 0));
   const base = cab.baseCab != null ? cab.baseCab : dinheiro(calculados.reduce((s, i) => s + i.base, 0));
@@ -80,14 +99,16 @@ async function nota(cab, itens) {
   if (calculados.length) {
     await u.inserir('principal', 'mvto_produtos', calculados.map((i) => ({
       CHAVE_MVTO: r.insertId, ITEM: i.item, TIPO: 'F', ENT_SAI: cab.entSai, PRODUTO: i.produto, UNIDADE: 'UN', CFOP: i.cfop,
-      CST: i.cst, QUANTIDADE: i.quantidade, VALOR_UNITARIO: i.unitario, TOTAL: i.total, VALOR_DESCONTO: 0, SETOR: 1,
+      CST: i.cst, CST_PIS: i.cstPc, CST_COFINS: i.cstPc, ALIQ_PIS: i.aliqPis, ALIQ_COFINS: i.aliqCofins, QUANTIDADE: i.quantidade, VALOR_UNITARIO: i.unitario, TOTAL: i.total, VALOR_DESCONTO: 0, SETOR: 1,
       DATA_MVTO: cab.data, MOV_SALDO: 'N',
     })));
     const comTributos = calculados.filter((i) => !i.semTributos);
     if (comTributos.length) {
       await u.inserir('principal', 'mvto_tributos', comTributos.map((i) => ({
         CHAVE_MVTO: r.insertId, PROD_SERV: 'P', ITEM: i.item, ENT_SAI: cab.entSai, PRODUTO: i.produto,
-        BASE_ICMS: i.base, VALOR_ICMS: i.icms,
+        BASE_ICMS: i.base, VALOR_ICMS: i.icms, VALOR_PIS: i.pis, VALOR_COFINS: i.cofins,
+        // Compra gravada só com a base combinada: a apuração do PIS/COFINS usa BASE_PIS_COFINS
+        BASE_PIS: cab.baseCombinada ? 0 : i.basePc, BASE_COFINS: cab.baseCombinada ? 0 : i.basePc, BASE_PIS_COFINS: i.basePc,
       })));
     }
   }
@@ -112,7 +133,7 @@ async function gerar() {
     { produto: 9, quantidade: 120, unitario: 22.5, cfop: '1.102', cst: '000', aliquota: 19 },
     { produto: 11, quantidade: 300, unitario: 2.35, cfop: '1.102', cst: '000', aliquota: 19 },
   ]);
-  await nota({ ...F(29, 12), transacao: 50, cfop: '2.102' }, [
+  await nota({ ...F(29, 12), transacao: 50, cfop: '2.102', baseCombinada: true }, [
     { produto: 2, quantidade: 220, unitario: 24.7, cfop: '2.102', cst: '000', aliquota: 12 },
     { produto: 3, quantidade: 80, unitario: 41.2, cfop: '2.102', cst: '000', aliquota: 12 },
   ]);

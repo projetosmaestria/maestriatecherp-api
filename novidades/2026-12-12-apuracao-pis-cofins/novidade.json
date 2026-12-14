@@ -1,0 +1,9 @@
+{
+  "titulo": "Apuração do PIS/PASEP e da COFINS no SAX Web",
+  "descricao": "A Apuração do PIS/PASEP e a da COFINS agora saem no SAX Web, numa tela só, com os dois impostos lado a lado. Escolha o período, saídas ou entradas e se quer agrupar por CST ou por CFOP: para cada grupo aparecem o total dos itens e a base, a alíquota e o valor do PIS e da COFINS, além do total geral. Dá para escolher uma empresa ou todas as liberadas para você e filtrar por transações e séries. Clique num grupo para ver os itens, nota a nota.\nQuando algum item tem alíquota de PIS ou COFINS mas a nota não gravou os valores, a tela avisa quantos são, para você conferir.\nExporte em PDF, XLSX (resumo e itens) e CSV.\nOnde fica: Contábil e Escrita > Relatórios gerenciais > Apuração do PIS/PASEP e da COFINS.\nPermissão: Contábil e Escrita > Escrita Fiscal > Relatórios > 1051 - Apuração de PIS/COFINS.",
+  "modulo": 4,
+  "data_inicio": "2026-12-12",
+  "data_fim": "2027-01-11",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-apuracao-do-pis-pasep-e-cofins/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
