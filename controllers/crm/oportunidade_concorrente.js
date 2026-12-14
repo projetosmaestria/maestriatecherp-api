@@ -4,6 +4,7 @@ const bancoEmpresa = require('../../utils/banco_empresa');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const filiais = require('../../utils/filiais_usuario');
+const regras = require('./oportunidade_regras');
 
 /*
  * Concorrentes da oportunidade do CRM (aba "Concorrentes" do cadastro de oportunidade do SAX desktop,
@@ -62,6 +63,60 @@ function resposta(op, lista) {
 const moeda = (v) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const textoLog = (lista) => lista.map((l) => `${l.descricao}${Number(l.valor_proposta) > 0 ? ` (R$ ${moeda(l.valor_proposta)})` : ''}`).join('; ');
 
+/**
+ * Confere a lista { concorrente, valor_proposta } enviada (concorrente repetido, valor e se o concorrente existe).
+ * Devolve { lista: [{ concorrente, valor }], problemas }.
+ */
+async function validar(pedidos) {
+	const problemas = [];
+	if (!Array.isArray(pedidos)) problemas.push('Informe a lista de concorrentes.');
+	const lista = [];
+	const vistos = new Set();
+	for (const [i, p] of (Array.isArray(pedidos) ? pedidos : []).entries()) {
+		const linha = `Linha ${i + 1}`;
+		const concorrente = Number(p && p.concorrente) || 0;
+		const valor = p && p.valor_proposta !== undefined && p.valor_proposta !== null && p.valor_proposta !== '' ? Number(p.valor_proposta) : 0;
+		if (!concorrente) { problemas.push(`${linha}: escolha o concorrente.`); continue; }
+		if (vistos.has(concorrente)) problemas.push(`${linha}: o concorrente ${concorrente} já está na lista.`);
+		vistos.add(concorrente);
+		if (!Number.isFinite(valor) || valor < 0) problemas.push(`${linha}: o valor da proposta não pode ser negativo.`);
+		else if (valor > VALOR_MAXIMO) problemas.push(`${linha}: o valor da proposta deve ser de até R$ ${moeda(VALOR_MAXIMO)}.`);
+		lista.push({ concorrente, valor: Math.round(valor * 100) / 100 });
+	}
+	if (lista.length) {
+		const existentes = await consultar(`SELECT ID_CONCORRENTE id FROM ${PRI}.crm_concorrente WHERE ID_CONCORRENTE IN (${[...vistos].join(',')})`);
+		const ids = new Set(existentes.map((e) => Number(e.id)));
+		for (const c of vistos) if (!ids.has(c)) problemas.push(`O concorrente ${c} não existe.`);
+	}
+	return { lista, problemas };
+}
+
+/** Grava a lista na oportunidade: altera o valor das linhas que ficam, inclui as novas e retira as que saíram. */
+async function sincronizar(opId, lista, transaction) {
+	const atuais = await consultar(`SELECT ID_REGISTRO id, LIG_ID_CONCORRENTE concorrente, COALESCE(VALOR_PROPOSTA, 0) valor
+		FROM ${PRI}.crm_oportunidade_concorrencia WHERE LIG_ID_OPORTUNIDADE = :op ORDER BY ID_REGISTRO FOR UPDATE`, { op: opId }, transaction);
+	const porConcorrente = new Map();
+	const sobram = [];
+	for (const a of atuais) {
+		if (porConcorrente.has(Number(a.concorrente))) sobram.push(a.id); // repetido gravado antes: fica só a primeira linha
+		else porConcorrente.set(Number(a.concorrente), a);
+	}
+	for (const item of lista) {
+		const atual = porConcorrente.get(item.concorrente);
+		if (atual) {
+			porConcorrente.delete(item.concorrente);
+			if (Number(atual.valor) !== item.valor) {
+				await executar(`UPDATE ${PRI}.crm_oportunidade_concorrencia SET VALOR_PROPOSTA = :valor WHERE ID_REGISTRO = :id`, { valor: item.valor, id: atual.id }, transaction);
+			}
+		} else {
+			await executar(`INSERT INTO ${PRI}.crm_oportunidade_concorrencia (LIG_ID_OPORTUNIDADE, LIG_ID_CONCORRENTE, VALOR_PROPOSTA, DATA_CADASTRO)
+				VALUES (:op, :concorrente, :valor, CURDATE())`, { op: opId, concorrente: item.concorrente, valor: item.valor }, transaction);
+		}
+	}
+	const retirar = [...sobram, ...[...porConcorrente.values()].map((a) => a.id)];
+	if (retirar.length) await executar(`DELETE FROM ${PRI}.crm_oportunidade_concorrencia WHERE ID_REGISTRO IN (${retirar.map(Number).join(',')})`, {}, transaction);
+}
+
 /** GET /crm_oportunidade/:id/concorrentes */
 async function listar(req, res) {
 	try {
@@ -88,54 +143,14 @@ async function gravar(req, res) {
 		const op = await oportunidade(req, helper.verificarDecodificarPk(req.params.id));
 		if (!op) return res.status(404).json({ message: 'Oportunidade não encontrada.' });
 
-		const pedidos = (req.body || {}).concorrentes;
-		const problemas = [];
-		if (!Array.isArray(pedidos)) problemas.push('Informe a lista de concorrentes.');
-		const lista = [];
-		const vistos = new Set();
-		for (const [i, p] of (Array.isArray(pedidos) ? pedidos : []).entries()) {
-			const linha = `Linha ${i + 1}`;
-			const concorrente = Number(p && p.concorrente) || 0;
-			const valor = p && p.valor_proposta !== undefined && p.valor_proposta !== null && p.valor_proposta !== '' ? Number(p.valor_proposta) : 0;
-			if (!concorrente) { problemas.push(`${linha}: escolha o concorrente.`); continue; }
-			if (vistos.has(concorrente)) problemas.push(`${linha}: o concorrente ${concorrente} já está na lista.`);
-			vistos.add(concorrente);
-			if (!Number.isFinite(valor) || valor < 0) problemas.push(`${linha}: o valor da proposta não pode ser negativo.`);
-			else if (valor > VALOR_MAXIMO) problemas.push(`${linha}: o valor da proposta deve ser de até R$ ${moeda(VALOR_MAXIMO)}.`);
-			lista.push({ concorrente, valor: Math.round(valor * 100) / 100 });
-		}
-		if (lista.length) {
-			const existentes = await consultar(`SELECT ID_CONCORRENTE id FROM ${PRI}.crm_concorrente WHERE ID_CONCORRENTE IN (${[...vistos].join(',')})`);
-			const ids = new Set(existentes.map((e) => Number(e.id)));
-			for (const c of vistos) if (!ids.has(c)) problemas.push(`O concorrente ${c} não existe.`);
-		}
+		const bloqueio = await regras.alteracaoBloqueada(op.codigo);
+		if (bloqueio) return res.status(409).json({ message: bloqueio });
+
+		const { lista, problemas } = await validar((req.body || {}).concorrentes);
 		if (problemas.length) return res.status(422).json({ message: problemas.join('<br>'), erros: problemas });
 
 		const antes = await linhas(op.codigo);
-		await principal.transaction(async (transaction) => {
-			const atuais = await consultar(`SELECT ID_REGISTRO id, LIG_ID_CONCORRENTE concorrente, COALESCE(VALOR_PROPOSTA, 0) valor
-				FROM ${PRI}.crm_oportunidade_concorrencia WHERE LIG_ID_OPORTUNIDADE = :op ORDER BY ID_REGISTRO FOR UPDATE`, { op: op.codigo }, transaction);
-			const porConcorrente = new Map();
-			const sobram = [];
-			for (const a of atuais) {
-				if (porConcorrente.has(Number(a.concorrente))) sobram.push(a.id); // repetido gravado antes: fica só a primeira linha
-				else porConcorrente.set(Number(a.concorrente), a);
-			}
-			for (const item of lista) {
-				const atual = porConcorrente.get(item.concorrente);
-				if (atual) {
-					porConcorrente.delete(item.concorrente);
-					if (Number(atual.valor) !== item.valor) {
-						await executar(`UPDATE ${PRI}.crm_oportunidade_concorrencia SET VALOR_PROPOSTA = :valor WHERE ID_REGISTRO = :id`, { valor: item.valor, id: atual.id }, transaction);
-					}
-				} else {
-					await executar(`INSERT INTO ${PRI}.crm_oportunidade_concorrencia (LIG_ID_OPORTUNIDADE, LIG_ID_CONCORRENTE, VALOR_PROPOSTA, DATA_CADASTRO)
-						VALUES (:op, :concorrente, :valor, CURDATE())`, { op: op.codigo, concorrente: item.concorrente, valor: item.valor }, transaction);
-				}
-			}
-			const retirar = [...sobram, ...[...porConcorrente.values()].map((a) => a.id)];
-			if (retirar.length) await executar(`DELETE FROM ${PRI}.crm_oportunidade_concorrencia WHERE ID_REGISTRO IN (${retirar.map(Number).join(',')})`, {}, transaction);
-		});
+		await principal.transaction((transaction) => sincronizar(op.codigo, lista, transaction));
 		const depois = await linhas(op.codigo);
 		if (textoLog(antes) !== textoLog(depois)) {
 			await auditoria.registrar(req, {
@@ -150,4 +165,4 @@ async function gravar(req, res) {
 	}
 }
 
-module.exports = { listar, gravar, oportunidade };
+module.exports = { listar, gravar, oportunidade, validar, sincronizar, linhas, textoLog };

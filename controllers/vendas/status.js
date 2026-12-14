@@ -33,6 +33,7 @@ const LOG = {
 		exibir_em_orcamentos: 'Orçamentos', exibir_em_pedidos: 'Pedidos', aprovar_ordem_servico: 'Aprova ordem de serviço',
 		site: 'Site', visivel_cliente_online: 'Visível ao cliente online', status_projeto: 'Projetos', mostrar_financeiro: 'Financeiro',
 		mostrar_fase: 'CRM: fase', mostrar_lead: 'CRM: situação do lead', encerra_estrategia: 'CRM: encerra a estratégia',
+		mostrar_historico_obs: 'CRM: tipo de nota',
 	},
 };
 // A cor é gravada como inteiro BGR (TColor do Delphi); no log fica no formato #RRGGBB
@@ -46,7 +47,7 @@ const paraLog = (s) => {
 };
 
 const CAMPOS_SIM_NAO = ['exibir_em_orcamentos', 'exibir_em_pedidos', 'aprovar_ordem_servico', 'site', 'visivel_cliente_online'];
-const CAMPOS_TRUE_FALSE = ['situacao', 'status_projeto', 'mostrar_financeiro', 'mostrar_fase', 'mostrar_lead', 'encerra_estrategia'];
+const CAMPOS_TRUE_FALSE = ['situacao', 'status_projeto', 'mostrar_financeiro', 'mostrar_fase', 'mostrar_lead', 'encerra_estrategia', 'mostrar_historico_obs'];
 // Campos de ordenação da listagem (os da tabela; as colunas calculadas ordenam por col_<chave>)
 const ORDENACOES = Object.fromEntries(['codigo', 'descricao', 'ordem', 'situacao', 'cor', 'data_cadastro', 'data_alteracao', ...CAMPOS_SIM_NAO].map((c) => [c, c]));
 

@@ -279,6 +279,26 @@ const TELAS = {
 		const f = require('../crm/cadastros_filtros').evento;
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// CRM e BI > Cadastros > Estratégias
+	crm_estrategias: () => {
+		const f = require('../crm/estrategia_filtros').estrategia;
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// CRM e BI > Leads
+	crm_leads: () => {
+		const f = require('../crm/lead_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// CRM e BI > Oportunidades
+	crm_oportunidades: () => {
+		const f = require('../crm/oportunidade_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// CRM e BI > Configurações > Status de oportunidades
+	crm_status_oportunidades: () => {
+		const f = require('../crm/estrategia_filtros').status_oportunidade;
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Vendas > Cadastros > Tipos de pedido
 	tipos_pedido: () => {
 		const f = require('../vendas/tipo_pedido_filtros');

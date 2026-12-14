@@ -849,6 +849,64 @@ const INVENTARIOS_EMPRESA = {
 	DECIMAL_PROD_QTDE: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_QTDE.ajuda}${NO_INVENTARIO} (SAX desktop e SAX Web), é o número de casas da quantidade digitada nos itens do inventário da empresa e da quantidade no livro de inventário; unidade não fracionável aceita só número inteiro. Na Correção inventário SPED, as quantidades aparecem com estas casas (vale a empresa do inventário), e no relatório Posição do estoque inventariado (Relatórios gerenciais) o saldo é arredondado e mostrado com elas, na empresa escolhida: "estoque zerado" é o saldo que aparece como zero.` },
 	DECIMAL_PROD_UNIT: { ...PRODUTOS_EMPRESA.DECIMAL_PROD_UNIT, ajuda: `${PRODUTOS_EMPRESA.DECIMAL_PROD_UNIT.ajuda}${NO_INVENTARIO}, os custos dos itens e do livro de inventário aparecem com estas casas.` },
 };
+/*
+ * CRM: tela "Parâmetros CRM" do SAX desktop (CRM > Configurações > Parâmetros gerais), por empresa, na tabela
+ * crm_parametros (services/parametro/crm_parametros.js). Cada item é o código de um cadastro do CRM, escolhido numa
+ * lista (`tipo: 'crm_vinculo'`, `fonte`); "Em branco" grava NULL (o desktop gravava 0).
+ */
+// Os parâmetros do CRM valem também para os leads do SAX Web (CRM e BI > Leads; controllers/crm/lead.js)
+const CRM_EMPRESA = {
+	crm_status_encerramento: {
+		tipo: 'crm_vinculo', fonte: 'status_oportunidade', tabela: 'crm_parametros', coluna: 'STATUS_ENCERRA_TAREFA',
+		rotulo: 'Status da oportunidade ao encerrar a estratégia',
+		ajuda: 'Quando a oportunidade passa para uma fase que encerra a estratégia (fase marcada com "CRM: encerra a estratégia" no cadastro de Status), ela recebe este status de oportunidade e a data de término. Em branco, a fase muda e a oportunidade continua com o status que tinha. A lista vem de CRM e BI > Configurações > Status de oportunidades. Vale só para as oportunidades: o lead usa a "Situação do lead ao encerrar a estratégia". (No SAX desktop vale na troca de fase pelos Detalhes da oportunidade; lá, em branco, a oportunidade ficava sem status.)',
+	},
+	crm_estrategia_padrao: {
+		tipo: 'crm_vinculo', fonte: 'estrategia', tabela: 'crm_parametros', coluna: 'estrategia_padrao',
+		rotulo: 'Estratégia padrão dos leads',
+		ajuda: 'Estratégia (sequência de fases) que já vem escolhida no cadastro de um lead novo no SAX Web (CRM e BI > Leads > Novo lead), e a dada aos leads que entram sem estratégia no SAX desktop: os importados da integração antiga do SAX Web e os cadastrados pelo botão Indicações. O lead começa na primeira fase dela. Só aparecem as estratégias desta empresa (CRM e BI > Cadastros > Estratégias).',
+	},
+	crm_evento_padrao: {
+		tipo: 'crm_vinculo', fonte: 'evento', tabela: 'crm_parametros', coluna: 'evento_padrao',
+		rotulo: 'Evento padrão das indicações',
+		ajuda: 'Evento (de onde veio o contato) gravado nos leads cadastrados pelo botão Indicações dos detalhes do lead (no SAX Web, as indicações chegam na próxima etapa dos leads). Também é o evento que já vem escolhido nas oportunidades novas desta empresa. A lista vem de CRM e BI > Cadastros > Eventos.',
+	},
+	crm_fase_vendedor: {
+		tipo: 'crm_vinculo', fonte: 'fase', tabela: 'crm_parametros', coluna: 'fase_vendedor',
+		rotulo: 'Fase sugerida ao atribuir vendedor',
+		ajuda: 'No SAX Web, é a fase sugerida em "Atribuir vendedor" (CRM e BI > Leads, nos leads escolhidos ou em Mais ações) e a fase em que o lead fica quando a atribuição troca a estratégia sem escolher a fase (se ela não fizer parte da nova estratégia, vale a primeira fase). No SAX desktop, é a fase em que começam os leads cadastrados pelo botão Indicações (lá o rótulo é "Fase padrão ao atribuir vendedor", mas a atribuição mantém a fase escolhida na hora). A lista traz os Status marcados como "CRM: fase".',
+	},
+	crm_situacao_vendedor: {
+		tipo: 'crm_vinculo', fonte: 'situacao_lead', tabela: 'crm_parametros', coluna: 'SITUACAO_PADRAO_VENDEDOR',
+		rotulo: 'Situação do lead ao atribuir vendedor',
+		ajuda: 'Situação que o lead recebe quando um vendedor é atribuído a ele (Atribuir vendedor, na lista de leads do SAX Web e do SAX desktop). Vale a empresa da estratégia do lead. Em branco, a situação não muda. A lista traz os Status marcados como "CRM: situação do lead".',
+	},
+	crm_situacao_encerra_lead: {
+		tipo: 'crm_vinculo', fonte: 'situacao_lead', tabela: 'crm_parametros', coluna: 'SITUACAO_ENCERRA_LEAD',
+		rotulo: 'Situação do lead ao encerrar a estratégia',
+		ajuda: 'Quando o lead passa para uma fase que encerra a estratégia (fase marcada com "CRM: encerra a estratégia" no cadastro de Status), ele recebe esta situação e a data de término da estratégia. Vale a empresa da estratégia do lead. Em branco, a fase muda e a situação do lead continua a mesma. A lista traz os Status marcados como "CRM: situação do lead". (Só no SAX Web: o SAX desktop gravava no lead o status de oportunidade de "Status da oportunidade ao encerrar a estratégia".)',
+	},
+	crm_lead_dias_vencimento: {
+		tipo: 'numero', min: 0, max: 3650, padrao: 30, tabela: 'empresa_parametros', rotulo: 'Dias até o vencimento do lead',
+		ajuda: 'O vencimento de um lead novo já vem preenchido com a data de hoje mais estes dias (pode ser mudado no cadastro). Lead vencido só aparece para quem tem a permissão "Visualizar Leads vencidos" (191.12). As atribuições de vendedor, operador e captador não mudam o vencimento, salvo se ele for informado nelas. Vale a empresa da estratégia do lead. Com zero, o vencimento vem com a data de hoje. (Só no SAX Web.)',
+	},
+};
+
+/*
+ * CRM, parâmetros do sistema (principal.parametros; no SAX desktop, Parâmetros do sistema > CRM): o que vale para as
+ * oportunidades que já geraram orçamento, pedido, contrato ou O.S. (controllers/crm/oportunidade_regras.js).
+ */
+const CRM_SISTEMA = {
+	ALTERAR_OPORTUNIDADE_PEDIDO: {
+		tipo: 'sn', rotulo: 'Permitir alterar a oportunidade depois do pedido',
+		ajuda: 'Com "Não", a oportunidade que já gerou um orçamento, pedido, contrato ou O.S. não pode mais ser alterada (dados, produtos, serviços e concorrentes), no SAX Web e no SAX desktop. A fase e as notas continuam podendo ser mudadas, para acompanhar a negociação até o fim. Com "Sim", a oportunidade continua podendo ser alterada.',
+	},
+	MULTIPLOS_PEDIDOS_OPORTUNIDADE: {
+		tipo: 'sn', rotulo: 'Permitir mais de um pedido por oportunidade',
+		ajuda: 'Com "Não", cada oportunidade pode gerar um só orçamento, pedido, contrato ou O.S.: a segunda tentativa é recusada com o aviso de que a oportunidade já gerou um pedido. Com "Sim", a mesma oportunidade pode gerar vários. Vale no SAX desktop e no SAX Web (Oportunidades > Mais ações > Gerar orçamento, contrato ou O.S.).',
+	},
+};
+
 const ASSUNTOS = {
 	colaboradores: { rotulo: 'Colaboradores e acesso', icone: 'fa-user-shield', sistema: COLABORADORES_SISTEMA },
 	clientes:{ rotulo: 'Clientes', icone: 'fa-users', sistema: CLIENTES_SISTEMA, empresa: CLIENTES_EMPRESA },
@@ -861,6 +919,7 @@ const ASSUNTOS = {
 			reativacao_dias_inativo: { tipo: 'numero', min: 2, max: 3650, padrao: 180, tabela: 'empresa_parametros', rotulo: 'Dias para cliente inativo', ajuda: 'Na Reativação de clientes (CRM e BI), o cliente sem comprar há mais que este número de dias é "inativo": entra no indicador de inativos, no valor que deixou de comprar e nos gráficos de inativos por vendedor, UF, rede/grupo e segmento. "Reativados" são os que voltaram a comprar depois de ficar mais que estes dias parados. Precisa ser maior que os dias para cliente em risco. (Só no SAX Web.)' },
 		},
 	},
+	crm: { rotulo: 'CRM: estratégias, leads e oportunidades', icone: 'fa-bullseye', sistema: CRM_SISTEMA, empresa: CRM_EMPRESA },
 	fornecedores: { rotulo: 'Fornecedores', icone: 'fa-truck-loading', sistema: FORNECEDORES_SISTEMA },
 	produtos: { rotulo: 'Produtos', icone: 'fa-box', sistema: PRODUTOS_SISTEMA, empresa: PRODUTOS_EMPRESA },
 	precos: { rotulo: 'Preços e margens', icone: 'fa-percentage', sistema: PRECOS_SISTEMA, empresa: PRECOS_EMPRESA },

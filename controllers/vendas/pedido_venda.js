@@ -697,7 +697,8 @@ module.exports.read = async function (req, res) {
 			       c.TRANSACAO AS transacao_codigo, TRIM(tr.NOME) AS transacao_nome, c.CONSUMIDOR_FINAL AS consumidor_final,
 			       c.INDICADOR_PRESENCA AS indicador_presenca_indice, c.TRIBUTOS AS tributos, c.VALOR_ICMS_REC AS icms_recolhido,
 			       c.VALOR_FCPST AS fcp_st, IF(c.DESTACAR = 'S', 'S', 'N') AS destacar, IF(c.PRONTA_ENTREGA = 'S', 'S', 'N') AS pronta_entrega,
-			       CONVERT(c.OBSERVACOES USING latin1) AS observacoes
+			       CONVERT(c.OBSERVACOES USING latin1) AS observacoes,
+			       NULLIF(c.CRM, 0) AS crm, (SELECT op.DESCRICAO FROM ${P()}_principal.crm_oportunidade op WHERE op.ID_OPORTUNIDADE = c.CRM AND c.CRM > 0) AS crm_descricao
 			  FROM ${P()}_principal.cad_orca c
 			  LEFT JOIN ${P()}_principal.empresas e ON e.FILIAL = c.FILIAL
 			  LEFT JOIN ${P()}_publico.cad_clie cl ON cl.CODIGO = c.CLIENTE
@@ -756,8 +757,13 @@ module.exports.read = async function (req, res) {
 		// Etapa 6 do cálculo de impostos: transação, consumidor final e presença no código da NF-e (o banco guarda o índice
 		// do desktop: 6 → 9)
 		const { transacao_codigo: transacaoCodigo, transacao_nome: transacaoNome, indicador_presenca_indice: presencaIndice, ...cabecalho } = c;
+		// Oportunidade do CRM que gerou o registro (cad_orca.CRM; Etapa 3b das oportunidades): o formulário mostra o vínculo
+		const { ehRtf, rtfParaTexto } = require('../../utils/rtf_texto');
+		const crmDescricao = c.crm_descricao ? String(ehRtf(c.crm_descricao) ? rtfParaTexto(c.crm_descricao) : c.crm_descricao).trim() : '';
 		res.json({
 			...cabecalho,
+			crm: Number(c.crm) > 0 ? Number(c.crm) : null,
+			crm_descricao: Number(c.crm) > 0 ? crmDescricao : null,
 			transacao: Number(transacaoCodigo) > 0 ? { codigo: Number(transacaoCodigo), nome: transacaoNome || '' } : null,
 			consumidor_final: c.consumidor_final === 'S' ? 'S' : 'N',
 			indicador_presenca: require('../../services/vendas/pedido_impostos').presencaParaTela(presencaIndice),

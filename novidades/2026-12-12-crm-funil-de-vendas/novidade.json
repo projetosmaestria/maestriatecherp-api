@@ -1,0 +1,9 @@
+{
+  "titulo": "Funil de vendas, gerar orçamento e tarefas nas oportunidades",
+  "descricao": "O CRM ganhou o Funil de vendas: escolha a estratégia e veja cada fase com a quantidade, o valor e a parte do total, com cartões das oportunidades (previsão vencida em vermelho). Clique no cartão para ver a prévia e arraste-o para outra coluna para mudar a fase.\nNas Mais ações da oportunidade, \"Gerar orçamento\", \"Gerar contrato\" e \"Gerar O.S.\" criam o pedido em aberto com o cliente, o vendedor, os produtos e os serviços da oportunidade, e o orçamento mostra de qual oportunidade veio.\nCada oportunidade tem também a seção Tarefas (com responsável e prazo, que aparecem em Minhas tarefas) e o menu Exportar traz o Relatório de oportunidades em PDF, com produtos, serviços, pedidos e subtotais por colaborador, cliente, status e outros.\nOnde fica: CRM e BI > Funil de vendas e CRM e BI > Oportunidades.\nPermissões: Aba CRM > Cadastro > 190 - CRM Lista de Oportunidades (Exibir Funil de Vendas 190.07 e Relatórios 190.11).",
+  "modulo": 6,
+  "data_inicio": "2026-12-12",
+  "data_fim": "2027-01-11",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-oportunidades-do-crm/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
