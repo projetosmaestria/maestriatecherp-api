@@ -9,7 +9,7 @@ const { arredondar } = require('../precos/calculo');
 const movimento = require('../estoque/movimento');
 const custo = require('./inventario_custo');
 const filtros = require('../../controllers/contabil/inventario_filtros');
-const { ORIGENS } = require('../../controllers/compra/produto_filtros');
+const { ORIGENS } = require('../../utils/produto_origens');
 
 /** Origem fiscal do produto (cad_prod.ORIGEM) com código e nome, ex.: "0 - Nacional"; vazio quando não preenchida. */
 const origemProduto = (v) => {

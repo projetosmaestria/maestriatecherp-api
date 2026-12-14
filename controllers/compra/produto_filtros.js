@@ -19,12 +19,7 @@ const filiais = require('../../utils/filiais_usuario');
 const consultar = (sql, replacements) => publico.query(sql, { replacements, type: QueryTypes.SELECT });
 
 const PERMISSAO_CUSTOS = '009.11';
-const ORIGENS = {
-	0: '0 - Nacional', 1: '1 - Estrangeira (importação direta)', 2: '2 - Estrangeira (mercado interno)',
-	3: '3 - Nacional, conteúdo de importação acima de 40%', 4: '4 - Nacional, processos produtivos básicos',
-	5: '5 - Nacional, conteúdo de importação até 40%', 6: '6 - Estrangeira sem similar (importação direta)',
-	7: '7 - Estrangeira sem similar (mercado interno)', 8: '8 - Nacional, conteúdo de importação acima de 70%',
-};
+const { ORIGENS } = require('../../utils/produto_origens');
 
 const ESTOQUE_TOTAL = () => `(SELECT COALESCE(SUM(e.ESTOQUE), 0) FROM ${PRINCIPAL}.prod_setor e WHERE e.PRODUTO = p.CODIGO)`;
 /*
