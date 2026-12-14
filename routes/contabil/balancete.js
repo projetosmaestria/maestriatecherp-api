@@ -22,7 +22,7 @@ router.get('/', verificarjwt, (req, res) => {
     /* #swagger.parameters['nivel'] = { in: 'query', type: 'string', description: 'analitico (todas as contas) | sintetico (só as sintéticas).', example: 'analitico' } */
     /* #swagger.parameters['tipo_conta'] = { in: 'query', type: 'string', description: 'todas | A (ativo) | P (passivo) | L (patrimônio líquido) | patrimoniais (A, P e L) | R (resultado) | C (compensação).', example: 'todas' } */
     /* #swagger.parameters['zeradas'] = { in: 'query', type: 'string', description: 'S = inclui as contas sem saldo e sem movimento.', example: 'N' } */
-    /* #swagger.parameters['resultado'] = { in: 'query', type: 'string', description: 'S = as contas de resultado levam o saldo anterior (o "Ignorar lançamentos da apuração" do desktop); N = partem do zero.', example: 'N' } */
+    /* #swagger.parameters['resultado'] = { in: 'query', type: 'string', description: 'S = as contas de resultado levam o saldo anterior (o &quot;Ignorar lançamentos da apuração&quot; do desktop); N = partem do zero.', example: 'N' } */
     balancete.index(req, res);
 });
 

@@ -8,7 +8,7 @@ router.get('/', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Contábil'] */
     /* #swagger.description = `Relatório razão: uma linha por empresa e conta com lançamentos no período, com saldo anterior (saldo da última competência encerrada da empresa antes do período mais os lançamentos depois dela; conta de resultado parte do zero), débitos, créditos, saldo final (valor e D/C) e quantidade de lançamentos. Período pela competência do lote, pelas datas de lançamento ou pelos dois. Permissão 166.01; 422 com a lista dos problemas dos filtros.<br><br>
         <b>Exemplo</b>: <code>GET /contabil_razao?filial=1&competencia=2026-03&ordem=contabil</code>` */
-    /* #swagger.parameters['filial'] = { in: 'query', type: 'integer', description: 'Empresa (vazio = todas as liberadas; obrigatória com o parâmetro "Exigir a empresa nos cadastros").', example: 1 } */
+    /* #swagger.parameters['filial'] = { in: 'query', type: 'integer', description: 'Empresa (vazio = todas as liberadas; obrigatória com o parâmetro &quot;Exigir a empresa nos cadastros&quot;).', example: 1 } */
     /* #swagger.parameters['competencia'] = { in: 'query', type: 'string', description: 'Competência do lote (AAAA-MM ou MM/AAAA).', example: '2026-03' } */
     /* #swagger.parameters['data_inicial'] = { in: 'query', type: 'string', description: 'Data do lançamento a partir de (AAAA-MM-DD).' } */
     /* #swagger.parameters['data_final'] = { in: 'query', type: 'string', description: 'Data do lançamento até (AAAA-MM-DD).' } */

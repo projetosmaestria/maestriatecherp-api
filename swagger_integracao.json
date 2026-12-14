@@ -1027,6 +1027,9 @@
             "schema": {
               "type": "object",
               "properties": {
+                "lead": {
+                  "example": "any"
+                },
                 "vendedor_id": {
                   "example": "any"
                 },
@@ -1046,6 +1049,9 @@
         "responses": {
           "200": {
             "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
           },
           "422": {
             "description": "Unprocessable Entity"
@@ -1741,6 +1747,145 @@
         "responses": {
           "200": {
             "description": "OK"
+          }
+        },
+        "tags": [
+          "Clientes"
+        ],
+        "summary": "Excluir - Clientes",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/cliente/{id}/catalogos": {
+      "get": {
+        "description": "Permissão do usuário de integração: <b>001.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Clientes"
+        ],
+        "summary": "Consultar - Clientes",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      },
+      "post": {
+        "description": "Permissão do usuário de integração: <b>001.02</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Clientes"
+        ],
+        "summary": "Incluir - Clientes",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/cliente/{id}/catalogos/enviados": {
+      "post": {
+        "description": "Permissão do usuário de integração: <b>001.02</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Clientes"
+        ],
+        "summary": "Incluir - Clientes",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/cliente/{id}/catalogos/etiqueta": {
+      "post": {
+        "description": "Permissão do usuário de integração: <b>001.02</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Clientes"
+        ],
+        "summary": "Incluir - Clientes",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/cliente/{id}/catalogos/{linha}": {
+      "delete": {
+        "description": "Permissão do usuário de integração: <b>001.04</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "linha",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
           }
         },
         "tags": [
@@ -5933,12 +6078,18 @@
         "tags": [
           "Contas a receber"
         ],
-        "description": "Exclui um ou mais títulos (102.04; códigos separados por vírgula). Tudo ou nada: 409 com os títulos que impedem (recebido, com lançamento de baixa,  agrupamento, faturamento não rejeitado, descontado, repasse, transação, cartão, comissão paga) — o caminho é estornar a baixa. Auditoria de cada título excluído.<br><br>Permissão do usuário de integração: <b>102.04</b>.",
+        "description": "Exclui um ou mais títulos (102.04; códigos separados por vírgula). Tudo ou nada: 409 com os títulos que impedem (recebido, com lançamento de baixa,  agrupamento, faturamento não rejeitado, descontado, repasse, transação, cartão, comissão paga) — o caminho é estornar a baixa. Auditoria de cada título excluído.<br><br>  <b>Boleto registrado no banco</b> (registro pela API do banco ainda não baixado): exige também 102.34 (Baixar boleto manualmente no sistema do banco). Sem <code>baixar_boleto=S</code>, responde 409 com <code>confirmar_boleto: true</code> e a lista <code>boletos</code> para a tela confirmar. Com ele, a baixa do boleto registrado pelo SAX desktop é pedida ao banco antes da exclusão (se o banco recusar, 409 e nada é excluído); o boleto registrado pelo SAX Web é baixado pela fila da cobrança registrada logo depois. Boleto de um tipo sem a cobrança pelo SAX Web, por arquivo de remessa ou sem a identificação do banco impede a exclusão (409).<br><br>Permissão do usuário de integração: <b>102.04</b>.",
         "parameters": [
           {
             "name": "id",
             "in": "path",
             "required": true,
+            "type": "string"
+          },
+          {
+            "name": "baixar_boleto",
+            "in": "query",
+            "description": "S = confirma a baixa no banco dos boletos registrados dos títulos",
             "type": "string"
           }
         ],
@@ -14117,7 +14268,7 @@
         "tags": [
           "Pedidos de venda"
         ],
-        "description": "Registro com cliente, entrega, produtos, serviços, parcelas, observações, histórico de status (log_status), se já tem algo faturado ou separado e as permissões do usuário. Exige a permissão de consulta da tela em que o registro aparece.<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "description": "Registro com cliente, entrega, produtos, serviços, parcelas, observações, histórico de status (log_status), se já tem algo faturado ou separado, a oportunidade do CRM que o gerou (<code>crm</code>, <code>crm_descricao</code>) e as permissões do usuário. Exige a permissão de consulta da tela em que o registro aparece.<br><br>Permissão do usuário de integração: <b>019.03</b>.",
         "parameters": [
           {
             "name": "id",

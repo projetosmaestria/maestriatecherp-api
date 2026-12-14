@@ -35,7 +35,7 @@ router.get('/', verificarjwt, (req, res) => {
     /* #swagger.parameters['situacao'] = { in: 'query', type: 'string', description: 'todas, negativo (saldo < 0) ou positivo (saldo >= 0).' } */
     /* #swagger.parameters['sem_movimento'] = { in: 'query', type: 'string', description: 'S = inclui os produtos sem quantidade no inventário e sem nota no período.' } */
     /* #swagger.parameters['texto'] = { in: 'query', type: 'string', description: 'Código, descrição, código de barras ou referência.' } */
-    /* #swagger.parameters['ordem'] = { in: 'query', type: 'string', description: 'JSON [{"campo":"descricao|codigo|saldo","ordem":"asc|desc"}].' } */
+    /* #swagger.parameters['ordem'] = { in: 'query', type: 'string', description: 'JSON [{&quot;campo&quot;:&quot;descricao|codigo|saldo&quot;,&quot;ordem&quot;:&quot;asc|desc&quot;}].' } */
     /* #swagger.parameters['com_notas'] = { in: 'query', type: 'string', description: '1 = acrescenta as notas de cada produto.' } */
     /* #swagger.parameters['somente_total'] = { in: 'query', type: 'string', description: '1 = só o total e o cabeçalho.' } */
     movimento.index(req, res);

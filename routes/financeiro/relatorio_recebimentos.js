@@ -33,7 +33,7 @@ router.get('/', verificarjwt, (req, res) => {
         /* #swagger.parameters['tipo_data'] = { in: 'query', type: 'string', description: 'vencimento (padrão) | recebimento | lancamento | competencia' } */
         /* #swagger.parameters['data_inicial'] = { in: 'query', type: 'string', format: 'date' } */
         /* #swagger.parameters['data_final'] = { in: 'query', type: 'string', format: 'date' } */
-        /* #swagger.parameters['posicao'] = { in: 'query', type: 'string', format: 'date', description: 'Posição em (o "Retroativo" do desktop): títulos lançados até a data, com a situação daquele dia' } */
+        /* #swagger.parameters['posicao'] = { in: 'query', type: 'string', format: 'date', description: 'Posição em (o &quot;Retroativo&quot; do desktop): títulos lançados até a data, com a situação daquele dia' } */
         /* #swagger.parameters['agrupamento'] = { in: 'query', type: 'string', description: 'gerados (padrão) | originadores | todos' } */
         /* #swagger.parameters['vencidos'] = { in: 'query', type: 'string', description: 'considerar | desconsiderar clientes com títulos vencidos' } */
         /* #swagger.parameters['fora_resultado'] = { in: 'query', type: 'string', description: 'S = inclui os planos financeiros fora do resultado' } */
