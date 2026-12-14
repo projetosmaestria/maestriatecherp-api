@@ -47,6 +47,9 @@ const LIVROS = {
 };
 const SITUACOES = { A: 'Autorizadas', N: 'Não transmitidas', D: 'Denegadas', R: 'Rejeitadas', C: 'Canceladas' };
 const SITUACOES_PADRAO = ['A', 'N'];
+// Origem das notas: o espelho fiscal (cópia que o SPED Fiscal lê, padrão) ou as notas do faturamento
+const ORIGENS = { espelho: 'Espelho fiscal', notas: 'Notas do faturamento' };
+const sufixo = (f) => (f.origem === 'espelho' ? '_espelho' : '');
 const AGRUPAMENTOS = { nenhum: 'Sem agrupamento', data: 'Data', uf: 'Estado (UF)', cfop: 'CFOP', natureza: 'Natureza da operação' };
 const CFOPS_SUPRIMIR = ['1403', '2403'];
 const MAX_DIAS = 366;
@@ -177,6 +180,8 @@ async function lerFiltros(req, q, livro) {
 	const situacoesInvalidas = pedidas.filter((s) => !SITUACOES[s]);
 	if (situacoesInvalidas.length) problemas.push(`Situação inválida: ${situacoesInvalidas.join(', ')} (use ${Object.keys(SITUACOES).join(', ')}).`);
 	const situacoes = pedidas.filter((s) => SITUACOES[s]);
+	const origem = texto(q.origem).toLowerCase() || 'espelho';
+	if (!ORIGENS[origem]) problemas.push('Origem inválida: use espelho ou notas.');
 	const agrupar = texto(q.agrupar).toLowerCase() || 'nenhum';
 	if (!AGRUPAMENTOS[agrupar]) problemas.push(`Agrupamento inválido: use ${Object.keys(AGRUPAMENTOS).join(', ')}.`);
 
@@ -194,6 +199,7 @@ async function lerFiltros(req, q, livro) {
 		canceladas: situacoes.includes('C'),
 		suprimir: sim(q.suprimir),
 		agrupar,
+		origem,
 		texto: texto(q.texto).slice(0, 100),
 	};
 }
@@ -202,7 +208,7 @@ async function lerFiltros(req, q, livro) {
 function notasSql(f, joinExtra = '') {
 	const sit = ['P', 'T', ...f.situacoes];
 	const repl = { filial: f.filial, inicio: f.inicio, fim_exclusivo: somarDias(f.fim, 1), ent_sai: f.livro, sit };
-	let sql = `FROM cad_nf N
+	let sql = `FROM cad_nf${sufixo(f)} N
 	JOIN series S ON S.CODIGO = N.SERIE
 	JOIN transacoes T ON T.CODIGO = N.TRANSACAO AND T.FILIAL = N.FILIAL
 	${joinExtra}
@@ -220,6 +226,30 @@ function notasSql(f, joinExtra = '') {
 
 // Itens que são das notas "comuns" (fora CT-e e complemento)
 const COMUNS = "AND S.MODELO <> '57' AND T.TIPO NOT IN ('H', 'L')";
+
+/**
+ * Livro pelo espelho: notas do faturamento do período (mesmos filtros) que ainda não estão no espelho e quantas estão
+ * nele. Sem nenhuma no espelho e com notas no faturamento, o período não foi sincronizado.
+ */
+async function conferirEspelho(f) {
+	if (f.origem !== 'espelho') return null;
+	const faturamento = notasSql({ ...f, origem: 'notas' });
+	const espelho = notasSql(f);
+	const [[fora], [dentro]] = await Promise.all([
+		consultar(`SELECT COUNT(*) n ${faturamento.sql} AND NOT EXISTS (SELECT 1 FROM cad_nf_espelho E WHERE E.CODIGO = N.CODIGO)`, faturamento.repl),
+		consultar(`SELECT COUNT(*) n ${espelho.sql}`, espelho.repl),
+	]);
+	const pendentes = Number(fora && fora.n) || 0;
+	const noEspelho = Number(dentro && dentro.n) || 0;
+	if (!pendentes) return { pendentes: 0, no_espelho: noEspelho, mensagem: '' };
+	return {
+		pendentes,
+		no_espelho: noEspelho,
+		mensagem: noEspelho
+			? `${pendentes === 1 ? 'Uma nota do faturamento' : `${pendentes} notas do faturamento`} deste período ainda não ${pendentes === 1 ? 'está' : 'estão'} no espelho fiscal: sincronize em Espelho fiscal para o livro ficar completo.`
+			: 'Período não sincronizado: as notas deste período ainda não estão no espelho fiscal. Sincronize em Espelho fiscal ou escolha "Notas do faturamento".',
+	};
+}
 
 /** Cabeçalho das notas do livro. */
 async function lerNotas(f) {
@@ -239,8 +269,8 @@ async function lerNotas(f) {
 }
 
 async function lerProdutos(f) {
-	const { sql, repl } = notasSql(f, `JOIN mvto_produtos MP ON MP.CHAVE_MVTO = N.CODIGO AND MP.TIPO = 'F'
-	LEFT JOIN mvto_tributos B ON B.CHAVE_MVTO = MP.CHAVE_MVTO AND B.ITEM = MP.ITEM AND B.PROD_SERV = 'P'`);
+	const { sql, repl } = notasSql(f, `JOIN mvto_produtos${sufixo(f)} MP ON MP.CHAVE_MVTO = N.CODIGO AND MP.TIPO = 'F'
+	LEFT JOIN mvto_tributos${sufixo(f)} B ON B.CHAVE_MVTO = MP.CHAVE_MVTO AND B.ITEM = MP.ITEM AND B.PROD_SERV = 'P'`);
 	return consultar(`SELECT MP.CHAVE_MVTO nota, TRIM(MP.CFOP) cfop, TRIM(MP.CST) cst, MP.ALIQ_ICMS aliquota,
 			SUM(MP.TOTAL - MP.VALOR_DESCONTO) mercadorias, SUM(MP.FRETE + MP.SEGURO + MP.OUTRAS_DESP) acessorias,
 			SUM(COALESCE(B.BASE_ICMS, 0)) base_icms, SUM(COALESCE(B.VALOR_ICMS, 0)) icms,
@@ -253,8 +283,8 @@ async function lerProdutos(f) {
 }
 
 async function lerServicos(f) {
-	const { sql, repl } = notasSql(f, `JOIN mvto_servicos MS ON MS.CHAVE_MVTO = N.CODIGO
-	LEFT JOIN mvto_tributos B ON B.CHAVE_MVTO = MS.CHAVE_MVTO AND B.ITEM = MS.ITEM AND B.PROD_SERV = 'S'`);
+	const { sql, repl } = notasSql(f, `JOIN mvto_servicos${sufixo(f)} MS ON MS.CHAVE_MVTO = N.CODIGO
+	LEFT JOIN mvto_tributos${sufixo(f)} B ON B.CHAVE_MVTO = MS.CHAVE_MVTO AND B.ITEM = MS.ITEM AND B.PROD_SERV = 'S'`);
 	return consultar(`SELECT MS.CHAVE_MVTO nota, TRIM(MS.CFOP) cfop, MS.ALIQ_ISS aliquota, SUM(MS.TOTAL - MS.VALOR_DESCONTO) total,
 			SUM(COALESCE(B.VALOR_ISS, 0)) iss, SUM(COALESCE(B.VALOR_PIS, 0)) pis, SUM(COALESCE(B.VALOR_COFINS, 0)) cofins,
 			SUM(B.CHAVE_MVTO IS NULL) sem_tributos, SUM(IF(B.CHAVE_MVTO IS NULL, MS.TOTAL - MS.VALOR_DESCONTO, 0)) peso_sem_tributos
@@ -492,7 +522,7 @@ function paginar(q) {
  */
 async function consultar_(req, livro, q = {}) {
 	const f = await lerFiltros(req, q, livro);
-	const { linhas: todas, notasRateadas, divergentes } = await linhasDoLivro(f);
+	const [{ linhas: todas, notasRateadas, divergentes }, espelho] = await Promise.all([linhasDoLivro(f), conferirEspelho(f)]);
 	const linhas = buscar(todas, f.texto);
 
 	const totais = somaVazia();
@@ -524,7 +554,12 @@ async function consultar_(req, livro, q = {}) {
 		periodo: { inicio: f.inicio, fim: f.fim },
 		periodo_texto: `${dataBr(f.inicio)} a ${dataBr(f.fim)}`,
 		numero: f.numero,
+		origem: f.origem,
+		origem_nome: ORIGENS[f.origem],
+		espelho,
 		filtros: {
+			origem: f.origem,
+			origem_nome: ORIGENS[f.origem],
 			cfop: f.cfop,
 			series: f.series,
 			situacoes: f.situacoes,
@@ -566,6 +601,7 @@ async function opcoes(req) {
 		filial_inicial: empresas.length ? Number(empresas[0].filial) : 0,
 		situacoes: Object.entries(SITUACOES).map(([valor, t]) => ({ valor, texto: t, padrao: SITUACOES_PADRAO.includes(valor) })),
 		agrupamentos: Object.entries(AGRUPAMENTOS).map(([valor, t]) => ({ valor, texto: t })),
+		origens: Object.entries(ORIGENS).map(([valor, t]) => ({ valor, texto: t, padrao: valor === 'espelho' })),
 		hoje: h,
 		inicio_inicial: `${anterior}-01`,
 		fim_inicial: somarDias(`${h.slice(0, 7)}-01`, -1),
@@ -588,6 +624,6 @@ async function seriesDaEmpresa(req, q = {}) {
 }
 
 module.exports = {
-	ErroLivro, LIVROS, SITUACOES, AGRUPAMENTOS,
+	ErroLivro, LIVROS, SITUACOES, AGRUPAMENTOS, ORIGENS,
 	lerFiltros, linhasDoLivro, buscar, resumos, consultar: consultar_, opcoes, seriesDaEmpresa, ratear, normalizarCfop, lerEmpresa,
 };
