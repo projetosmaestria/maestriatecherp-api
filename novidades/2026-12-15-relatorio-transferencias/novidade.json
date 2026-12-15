@@ -1,0 +1,9 @@
+{
+  "titulo": "Relatório de transferências no SAX Web",
+  "descricao": "O relatório de transferências do SAX desktop agora está no SAX Web: liste as transferências entre setores e as requisições do período, na mesma ordem do desktop (situação, data do movimento, efetivação e código). Filtre pelo tipo, situação, requerente, setor de origem ou da baixa, setor de destino ou requisitante e centro de custo. Ative \"Exibir produtos\" para ver os itens de cada movimentação, com o custo médio ou o preço de uma tabela e os totais do período. Exporte tudo em PDF, Excel ou CSV.\nOnde fica: Compra e Estoque > Estoque > Relatório de transferências.\nPermissão: 052.01 (Aba Venda e Faturamento > Estoque > Movimentação interna > 052 - Relatório > Acessar); o custo usa a 053.08 e o preço a 053.09.",
+  "modulo": 2,
+  "data_inicio": "2026-12-15",
+  "data_fim": "2027-01-14",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-relatorio-de-transferencias/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
