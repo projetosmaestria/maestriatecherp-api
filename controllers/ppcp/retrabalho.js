@@ -212,10 +212,41 @@ module.exports.excluir = async function (req, res) {
 };
 
 /**
+ * Motivos da recusa da OP de retrabalho em linguagem do usuário: a OP segue o roteiro e a estrutura do produto,
+ * então a falta de um ou de outro vem com o caminho do cadastro; os demais motivos seguem como o serviço de OP diz.
+ */
+function motivosRecusaOp(problemas, nomeProduto) {
+	return (problemas || []).map((m) => {
+		const t = String(m || '');
+		if (/não tem roteiro de produção/i.test(t)) {
+			const nome = (t.match(/O produto (.+?) não tem roteiro/) || [])[1] || nomeProduto;
+			return `O produto ${nome} não tem roteiro de produção (nem o grupo dele). A OP de retrabalho segue o roteiro do produto: cadastre o roteiro do produto ou do grupo em PPCP > Cadastros > Roteiros de produção e gere a OP de novo.`;
+		}
+		if (/estrutura do produto/i.test(t)) {
+			return `O produto ${nomeProduto} não tem estrutura (componentes) cadastrada. A OP de retrabalho usa a estrutura do produto: cadastre-a em Cadastros > Produtos > Estrutura e gere a OP de novo.`;
+		}
+		return t;
+	}).filter(Boolean);
+}
+
+/** Recusa do serviço de OP (ErroOrdem) explicada para o retrabalho: cabeçalho com o motivo e a lista do que falta. */
+function recusarOp(res, r, erro, nomeProduto) {
+	if (erro.status !== 422) {
+		return res.status(erro.status).json({ success: false, message: erro.message, ...(erro.status === 409 ? { conflitos: erro.problemas } : {}) });
+	}
+	const motivos = motivosRecusaOp(erro.problemas && erro.problemas.length ? erro.problemas : [erro.message], nomeProduto);
+	return res.status(422).json({
+		success: false, erros: motivos,
+		message: `A OP de retrabalho do retrabalho ${r.codigo} não pode ser criada: ${motivos.join(' ')}`,
+	});
+}
+
+/**
  * POST /retrabalho/:id/gerar_op — gera a OP de retrabalho pelo serviço oficial de OP (services/ppcp/ordem_producao.js,
  * com roteiro, componentes e operações do produto) e liga ao retrabalho (1048.06). Corpo opcional: { produto,
  * quantidade (padrão 1), roteiro_id, inicio (padrão agora), lote (padrão RET-<código>), previsao, responsavel, setor_acabado, componentes, operacoes, observacoes }. A OP não é ligada ao pedido (o
  * pedido já foi produzido; ligar mudaria a previsão de carregamento). Retrabalho aberto passa a "Em produção".
+ * Com { verificar: true } só confere se a OP pode ser criada (nada é gravado): 200 { pode: true } ou 422 com os motivos.
  */
 module.exports.gerarOp = async function (req, res) {
 	try {
@@ -224,7 +255,8 @@ module.exports.gerarOp = async function (req, res) {
 		if (r.op_retrabalho) return res.status(409).json({ success: false, message: `O retrabalho ${r.codigo} já tem a OP de retrabalho ${r.op_retrabalho}.` });
 		const corpo = req.body || {};
 		const produto = servico.inteiro(corpo.produto) || r.produto;
-		if (!produto) return res.status(422).json({ success: false, message: 'Informe o produto da OP de retrabalho (o retrabalho não tem produto).', erros: ['Informe o produto da OP de retrabalho.'] });
+		if (!produto) return res.status(422).json({ success: false, message: `A OP de retrabalho do retrabalho ${r.codigo} não pode ser criada: o retrabalho não tem produto. Altere o retrabalho, escolha o item do pedido (ou a OP original) e gere a OP de novo.`, erros: ['O retrabalho não tem produto: altere o retrabalho, escolha o item do pedido (ou a OP original) e gere a OP de novo.'] });
+		const nomeProduto = Number(produto) === Number(r.produto) && r.produto_descricao ? `${produto} - ${r.produto_descricao}` : String(produto);
 		const ordem = require('../../services/ppcp/ordem_producao');
 		const observacoes = [`Retrabalho ${r.codigo}${r.pedido_numero ? ` - pedido ${r.pedido_numero}` : ''}${r.cliente_nome ? ` - ${r.cliente_apelido || r.cliente_nome}` : ''}`,
 			r.classificacao_nome ? `Classificação: ${r.classificacao_nome}` : '', servico.texto(corpo.observacoes) || r.descricao].filter(Boolean).join('\n').slice(0, 2000);
@@ -233,13 +265,20 @@ module.exports.gerarOp = async function (req, res) {
 			roteiro_id: corpo.roteiro_id, inicio: corpo.inicio || servico.agora(), previsao: corpo.previsao, responsavel: corpo.responsavel, setor_acabado: corpo.setor_acabado, componentes: corpo.componentes, operacoes: corpo.operacoes,
 			urgente: corpo.urgente, observacoes, pedidos: [], lote: servico.texto(corpo.lote) || `RET-${r.codigo}`,
 		};
+		if (corpo.verificar === true || corpo.verificar === 'S' || corpo.verificar === '1') {
+			try {
+				await ordem.montar(entrada, { req, origem: 'tela' });
+			} catch (erro) {
+				if (erro instanceof ordem.ErroOrdem) return recusarOp(res, r, erro, nomeProduto);
+				throw erro;
+			}
+			return res.json({ success: true, pode: true, codigo: r.codigo });
+		}
 		let criada;
 		try {
 			criada = await ordem.criarOrdem(entrada, { req, origem: 'tela', descricao: `OP de retrabalho do retrabalho ${r.codigo}` });
 		} catch (erro) {
-			if (erro instanceof ordem.ErroOrdem) {
-				return res.status(erro.status).json({ success: false, message: erro.message, ...(erro.status === 422 ? { erros: erro.problemas } : {}), ...(erro.status === 409 ? { conflitos: erro.problemas } : {}) });
-			}
+			if (erro instanceof ordem.ErroOrdem) return recusarOp(res, r, erro, nomeProduto);
 			throw erro;
 		}
 		const P = require('../../utils/banco_empresa').prefixo();
