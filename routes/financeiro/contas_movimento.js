@@ -44,6 +44,21 @@ router.get('/busca/:tipo', verificarjwt, (req, res) => {
     contas_movimento.buscaContabil(req, res);
 });
 
+/* Cadastros repetidos no Open Finance (antes de /:id): só o acesso restrito */
+router.get('/open_finance_repetidos', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Confere na TecnoSpeed, para cada conta movimento com o Open Finance ligado, os outros cadastros da mesma conta bancária no pagador (até 14/12/2026 cada clique em Open Finance criava um). Não altera nada. Responde <code>{ contas: [{ codigo, nome, descricao, em_uso, repetidos: [{ mascara, extrato_ativo, conexao_ativa, desligar, motivo }] }], total_desligar, falhas, incompleto }</code>; <code>desligar</code> = será desligado pela limpeza (nunca um hash usado por conta movimento nem um cadastro com a conexão do banco ativa). 403: só o acesso restrito. 502: a TecnoSpeed recusou.` */
+    contas_movimento.openFinanceRepetidos(req, res);
+});
+
+router.post('/open_finance_repetidos/limpar', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Desliga na TecnoSpeed o extrato dos cadastros repetidos marcados com <code>desligar</code> na conferência (<code>PUT /account/{hash}</code> com <code>statementActived: false</code>; a TecnoSpeed não exclui cadastro) e registra na auditoria da conta movimento. Responde a conferência com <code>desligado</code> em cada cadastro e o total em <code>desligados</code>. 403: só o acesso restrito. 502: a TecnoSpeed recusou.` */
+    contas_movimento.limparOpenFinanceRepetidos(req, res);
+});
+
 router.get('/:id', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */

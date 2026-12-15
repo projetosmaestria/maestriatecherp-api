@@ -131,6 +131,16 @@ describe('POST /contas_movimento/:id/open_finance', () => {
 	});
 	let accountCriada;
 
+	test('cadastros repetidos: só o acesso restrito confere e limpa (403 para os demais, mesmo supervisor)', async () => {
+		for (const acao of ['openFinanceRepetidos', 'limparOpenFinanceRepetidos']) {
+			const res = { statusCode: 200, corpo: null, status(c) { this.statusCode = c; return this; }, json(b) { this.corpo = b; return this; } };
+			await controller[acao]({ params: {}, body: {}, userId: 1, supervisor: 'S', restrito: false }, res);
+			expect(res.statusCode).toBe(403);
+			expect(res.corpo.message).toContain('acesso restrito');
+		}
+		expect(global.fetch).not.toHaveBeenCalled();
+	});
+
 	test('sem vaga na licença da Xkey: 409, sem procurar nem cadastrar na TecnoSpeed', async () => {
 		licenca.conferirVaga.mockRejectedValueOnce(new licenca.ErroLicenca('Limite de contas do Open Finance atingido: 1 em uso de 1 contratada(s).', 409));
 		const res = await chamar();

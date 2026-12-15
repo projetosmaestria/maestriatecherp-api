@@ -1407,6 +1407,48 @@ module.exports.confirmarOpenFinance = async function (req, res) {
         });
     }
 };
+// Cadastros repetidos no Open Finance (services/financeiro/open_finance_repetidos.js): só o acesso restrito
+const openFinanceRepetidos = require("../../services/financeiro/open_finance_repetidos");
+const SO_RESTRITO = "Só o acesso restrito (equipe da Xkey) pode conferir e limpar os cadastros repetidos do Open Finance.";
+
+function respostaErroOpenFinance(res, e, acao) {
+    if (e && e.status && e.status < 600) return res.status(e.status >= 500 || e.status === 401 || e.status === 403 ? 502 : e.status).json({ message: e.message });
+    console.error(`[Open Finance] Erro ao ${acao} os cadastros repetidos:`, e);
+    return res.status(500).json({ message: `Não foi possível ${acao} os cadastros repetidos do Open Finance.`, error: e.message });
+}
+
+// GET /contas_movimento/open_finance_repetidos
+module.exports.openFinanceRepetidos = async function (req, res) {
+    if (req.restrito !== true) return res.status(403).json({ message: SO_RESTRITO });
+    try {
+        return res.json(openFinanceRepetidos.semHashes(await openFinanceRepetidos.analisar()));
+    } catch (e) {
+        return respostaErroOpenFinance(res, e, "conferir");
+    }
+};
+
+// POST /contas_movimento/open_finance_repetidos/limpar
+module.exports.limparOpenFinanceRepetidos = async function (req, res) {
+    if (req.restrito !== true) return res.status(403).json({ message: SO_RESTRITO });
+    try {
+        const r = await openFinanceRepetidos.limpar();
+        for (const conta of r.contas) {
+            const desligados = conta.repetidos.filter((x) => x.desligado);
+            if (!desligados.length) continue;
+            await auditoria.registrar(req, {
+                tabela: LOG.tabela, entidade: LOG.entidade, registroId: conta.codigo, acao: "A",
+                antes: { open_finance_repetidos: `${desligados.length} cadastro(s) repetido(s) com o extrato ligado na TecnoSpeed` },
+                depois: { open_finance_repetidos: `Extrato desligado na TecnoSpeed: ${desligados.map((x) => x.mascara).join(", ")}` },
+                rotulos: { open_finance_repetidos: "Cadastros repetidos no Open Finance" },
+                descricao: conta.nome,
+            });
+        }
+        return res.json(openFinanceRepetidos.semHashes(r));
+    } catch (e) {
+        return respostaErroOpenFinance(res, e, "limpar");
+    }
+};
+
 // Cartões da conta (ct_cartao) com os dados da Conciliadora: integrar, produto e meio de captura.
 // Por SQL (não estão no model de cartões): bases com o SAX desktop antigo não têm essas colunas.
 const LOG_CARTAO = {
