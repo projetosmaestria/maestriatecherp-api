@@ -92063,7 +92063,7 @@
         "tags": [
           "PPCP"
         ],
-        "description": "Registra o retrabalho. Campos: pedido (código; texto = número interno), op, produto, item, data_ocorrencia, data_abertura, classificacao, descricao, situacao, op_retrabalho, outros_custos, outros_custos_descricao, id_origem, origem (W/A/I) e anexos_novos [{ nome, conteudo }].",
+        "description": "Registra o retrabalho. Campos: pedido (código; texto = número interno), op, produto, item, data_ocorrencia, data_abertura, classificacao, descricao, situacao, op_retrabalho, id_origem, origem (W/A/I) e anexos_novos [{ nome, conteudo }]. Sem a permissão 1048.08 (Alterar situação) a situação é sempre A (Aberto).",
         "parameters": [
           {
             "name": "body",
@@ -92321,6 +92321,592 @@
         }
       }
     },
+    "/retrabalho/termo/{termoId}/pdf": {
+      "get": {
+        "tags": [
+          "PPCP"
+        ],
+        "description": "PDF do termo de entrega do retrabalho (dados da empresa, do retrabalho e da entrega, declaração e campos de assinatura). <code>baixar=1</code> para download.",
+        "parameters": [
+          {
+            "name": "termoId",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "baixar",
+            "in": "query",
+            "type": "string",
+            "description": "1 = arquivo para download (attachment)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/retrabalho/termo/{termoId}/reenviar": {
+      "post": {
+        "tags": [
+          "PPCP"
+        ],
+        "description": "Envia de novo o termo (PDF + pedido de confirmação) pela fila do XKEYchat, opcionalmente para outro celular. Termo confirmado: 422. Sem o XKEYchat ativo na empresa do retrabalho: 409.",
+        "parameters": [
+          {
+            "name": "termoId",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "celular": {
+                  "type": "string",
+                  "example": "(48) 99999-9999"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/retrabalho/termo/{termoId}/assinado": {
+      "post": {
+        "tags": [
+          "PPCP"
+        ],
+        "description": "Anexa o termo assinado (PDF ou foto, até 5 MB) às fotos e arquivos do retrabalho, confirma o termo e passa o retrabalho para Resolvido.",
+        "parameters": [
+          {
+            "name": "termoId",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "arquivo": {
+                  "type": "object",
+                  "properties": {
+                    "nome": {
+                      "type": "string",
+                      "example": "termo-assinado.pdf"
+                    },
+                    "conteudo": {
+                      "type": "string",
+                      "example": "data:application/pdf;base64,..."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/retrabalho/termo/{termoId}/confirmar": {
+      "post": {
+        "tags": [
+          "PPCP"
+        ],
+        "description": "null0",
+        "parameters": [
+          {
+            "name": "termoId",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "observacao": {
+                  "type": "string",
+                  "example": "Respondeu no WhatsApp em 15/12"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/retrabalho/despesas": {
+      "get": {
+        "tags": [
+          "PPCP"
+        ],
+        "description": "Despesas dos retrabalhos das empresas liberadas . Padrão: só as aguardando aprovação.",
+        "parameters": [
+          {
+            "name": "situacao",
+            "in": "query",
+            "type": "string",
+            "description": "P aguardando aprovação, A aprovada, R recusada (uma ou várias, por vírgula; vazio = todas). Padrão P."
+          },
+          {
+            "name": "retrabalho",
+            "in": "query",
+            "type": "integer"
+          },
+          {
+            "name": "fornecedor",
+            "in": "query",
+            "type": "integer"
+          },
+          {
+            "name": "data_inicio",
+            "in": "query",
+            "type": "string",
+            "description": "Data da despesa a partir de (AAAA-MM-DD)."
+          },
+          {
+            "name": "data_fim",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "busca",
+            "in": "query",
+            "type": "string",
+            "description": "Descrição, documento, fornecedor ou número do retrabalho."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "PPCP"
+        ],
+        "description": "Exclui as despesas de <code>ids</code> (query ou corpo), tudo ou nada: aprovada não é excluída (409 com <code>conflitos</code>; o título fica no Contas a pagar).",
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "ids": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/retrabalho/despesas/ler_comprovante": {
+      "post": {
+        "tags": [
+          "PPCP"
+        ],
+        "description": "Lê a foto do comprovante (cupom NFC-e, DANFE, recibo) na própria API, sem gravar: QR code/código de barras (chave da NF-e/NFC-e) e texto. Devolve { lido, motivo?, sugestao: { fornecedor, fornecedor_nome, documento_emitente, documento_emitente_formatado, nome_emitente, documento, data, valor, chave, modelo }, confianca: { campo: 'certo'|'provavel' }, avisos }. PDF não é lido (lido: false).",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "arquivo": {
+                  "type": "object",
+                  "properties": {
+                    "nome": {
+                      "type": "string",
+                      "example": "cupom.jpg"
+                    },
+                    "conteudo": {
+                      "type": "string",
+                      "example": "data:image/jpeg;base64,..."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/retrabalho/despesas/aprovar": {
+      "post": {
+        "tags": [
+          "PPCP"
+        ],
+        "description": "Aprova as despesas e gera um título a pagar em aberto para cada uma (empresa do retrabalho, fornecedor do comprovante). Os dados do corpo completam o que falta na despesa (plano e centro do corpo valem para todas). Tudo ou nada: 422 com a lista do que falta (fornecedor, vencimento, plano financeiro, centro de custo e as regras do Contas a pagar), 403 no teto de gastos.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "ids": {
+                  "type": "array",
+                  "example": [
+                    1,
+                    2
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "fornecedor": {
+                  "type": "number",
+                  "example": 10
+                },
+                "vencimento": {
+                  "type": "string",
+                  "example": "2026-12-30"
+                },
+                "plano": {
+                  "type": "number",
+                  "example": 5
+                },
+                "centro": {
+                  "type": "number",
+                  "example": 3
+                },
+                "tipo_pagamento": {
+                  "type": "number",
+                  "example": 0
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/retrabalho/despesas/recusar": {
+      "post": {
+        "tags": [
+          "PPCP"
+        ],
+        "description": "Recusa despesas aguardando aprovação, com o motivo (obrigatório). A recusada sai do custo do retrabalho.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "ids": {
+                  "type": "array",
+                  "example": [
+                    3
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "motivo": {
+                  "type": "string",
+                  "example": "Comprovante ilegível"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/retrabalho/despesa/{despesaId}": {
+      "get": {
+        "tags": [
+          "PPCP"
+        ],
+        "description": "",
+        "parameters": [
+          {
+            "name": "despesaId",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "PPCP"
+        ],
+        "description": "Altera a despesa aguardando aprovação (campos não enviados ficam como estão). <code>comprovante</code> troca o arquivo; <code>remover_comprovante: true</code> tira. Aprovada ou recusada: 409.",
+        "parameters": [
+          {
+            "name": "despesaId",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "data": {
+                  "type": "string",
+                  "example": "2026-12-12"
+                },
+                "descricao": {
+                  "type": "string",
+                  "example": "Frete da devolução"
+                },
+                "valor": {
+                  "type": "string",
+                  "example": "350,00"
+                },
+                "fornecedor": {
+                  "type": "number",
+                  "example": 10
+                },
+                "documento": {
+                  "type": "string",
+                  "example": "4321"
+                },
+                "vencimento": {
+                  "type": "string",
+                  "example": ""
+                },
+                "plano": {
+                  "type": "number",
+                  "example": 0
+                },
+                "centro": {
+                  "type": "number",
+                  "example": 0
+                },
+                "comprovante": {
+                  "type": "object",
+                  "properties": {
+                    "nome": {
+                      "type": "string",
+                      "example": "recibo.jpg"
+                    },
+                    "conteudo": {
+                      "type": "string",
+                      "example": "data:image/jpeg;base64,..."
+                    }
+                  }
+                },
+                "remover_comprovante": {
+                  "type": "boolean",
+                  "example": false
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "PPCP"
+        ],
+        "description": "",
+        "parameters": [
+          {
+            "name": "despesaId",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "ids",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "ids": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
     "/retrabalho/anexo/{anexoId}": {
       "get": {
         "tags": [
@@ -92397,13 +92983,25 @@
         "tags": [
           "PPCP"
         ],
-        "description": "",
+        "description": "Altera o retrabalho (campos não enviados ficam como estão). Mudar a situação exige também a permissão 1048.08 (Alterar situação): sem ela, 403.",
         "parameters": [
           {
             "name": "id",
             "in": "path",
             "required": true,
             "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "situacao": {
+                  "example": "any"
+                }
+              }
+            }
           }
         ],
         "responses": {
@@ -92454,7 +93052,7 @@
         "tags": [
           "PPCP"
         ],
-        "description": "{ material, horas, custo_hora, mao_obra, outros, total, op_retrabalho, componentes, apontamentos }.",
+        "description": "{ material, horas, custo_hora, mao_obra, despesas, despesas_pendentes, despesas_aprovadas, despesas_quantidade, despesas_pendentes_quantidade, outros (= despesas, compatibilidade), total, op_retrabalho, componentes, apontamentos }.",
         "parameters": [
           {
             "name": "id",
@@ -92551,18 +93149,227 @@
         }
       }
     },
-    "/retrabalho/{id}/gerar_op": {
-      "post": {
+    "/retrabalho/{id}/despesas": {
+      "get": {
         "tags": [
           "PPCP"
         ],
-        "description": "null0",
+        "description": "Despesas do retrabalho (situação P aguardando aprovação, A aprovada com o título gerado e a situação dele, R recusada), totais (o custo soma pendentes e aprovadas) e as permissões { lancar (1048.10), aprovar (1048.11) }.",
         "parameters": [
           {
             "name": "id",
             "in": "path",
             "required": true,
             "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "PPCP"
+        ],
+        "description": "Lança a despesa (sem gerar financeiro). Obrigatórios: data (não futura), descricao e valor. Opcionais: fornecedor, documento, vencimento, plano, centro, origem (W/A), leitura (foto ou PDF até 5 MB).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "data": {
+                  "type": "string",
+                  "example": "2026-12-12"
+                },
+                "descricao": {
+                  "type": "string",
+                  "example": "Frete da devolução"
+                },
+                "valor": {
+                  "type": "string",
+                  "example": "350,00"
+                },
+                "fornecedor": {
+                  "type": "number",
+                  "example": 10
+                },
+                "documento": {
+                  "type": "string",
+                  "example": "4321"
+                },
+                "origem": {
+                  "type": "string",
+                  "example": "A"
+                },
+                "comprovante": {
+                  "type": "object",
+                  "properties": {
+                    "nome": {
+                      "type": "string",
+                      "example": "recibo.jpg"
+                    },
+                    "conteudo": {
+                      "type": "string",
+                      "example": "data:image/jpeg;base64,..."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/retrabalho/{id}/termos": {
+      "get": {
+        "tags": [
+          "PPCP"
+        ],
+        "description": "Termos de entrega do retrabalho (situação: G aguardando assinatura, A aguardando resposta, C confirmado, D com problema, F falha no envio, X sem resposta em 7 dias), as sugestões para um termo novo (responsável e celular do último termo da obra ou do pedido), se o XKEYchat está ativo e se o usuário tem a 1048.09.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/retrabalho/{id}/termo": {
+      "post": {
+        "tags": [
+          "PPCP"
+        ],
+        "description": "Gera o termo de entrega (retrabalho Enviado ou Resolvido; senão 422). <code>forma</code>: P só o PDF (GET /retrabalho/termo/:termoId/pdf), X envia o PDF e o pedido de confirmação pela fila do XKEYchat (só com a integração ativa na empresa do retrabalho; a resposta SIM confirma o termo e resolve o retrabalho, outra resposta deixa o termo com problema e avisa no sino), W devolve <code>link_whatsapp</code> (WhatsApp Web) com a mensagem. Celular obrigatório em X e W.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "forma": {
+                  "type": "string",
+                  "example": "X"
+                },
+                "data_entrega": {
+                  "type": "string",
+                  "example": "2026-12-15"
+                },
+                "hora_entrega": {
+                  "type": "string",
+                  "example": "14:30"
+                },
+                "responsavel": {
+                  "type": "string",
+                  "example": "Carlos Souza"
+                },
+                "documento": {
+                  "type": "string",
+                  "example": ""
+                },
+                "observacao": {
+                  "type": "string",
+                  "example": ""
+                },
+                "celular": {
+                  "type": "string",
+                  "example": "(48) 99999-9999"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/retrabalho/{id}/gerar_op": {
+      "post": {
+        "tags": [
+          "PPCP"
+        ],
+        "description": "Gera a OP de retrabalho pelo serviço oficial de OP (produto do retrabalho, quantidade 1, empresa do retrabalho) e a liga ao registro. Com verificar: true só confere se a OP pode ser criada, sem gravar (200 com pode: true). Recusa: 422 com o motivo em message e a lista em erros (ex.: produto sem roteiro de produção ou sem estrutura, com o caminho do cadastro).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "quantidade": {
+                  "type": "number",
+                  "example": 1
+                },
+                "verificar": {
+                  "type": "boolean",
+                  "example": false
+                }
+              }
+            }
           }
         ],
         "responses": {
@@ -92580,7 +93387,7 @@
         "tags": [
           "PPCP"
         ],
-        "description": "",
+        "description": "Muda só a situação (A Aberto, P Em produção, E Enviado, R Resolvido). Exige a permissão 1048.08 (Alterar situação).",
         "parameters": [
           {
             "name": "id",
