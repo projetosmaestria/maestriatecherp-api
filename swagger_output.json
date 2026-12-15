@@ -88784,6 +88784,131 @@
         ]
       }
     },
+    "/cruzamento_frete/opcoes": {
+      "get": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Empresas ativas liberadas ao usuário e o limite de notas por lista (incluídas ou selecionadas). Exige 486.04.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/cruzamento_frete/nota/{codigo}": {
+      "get": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Nota avulsa para incluir no relatório (botão Incluir nota, como no desktop): frete da nota, do pedido, da API e do CT-e que a referenciou. Entra mesmo cancelada ou rejeitada, com <code>cancelada: true</code> e o <code>aviso</code>. 404 quando não existe, não tem frete ou é de empresa não liberada; 422 sem código. Exige 486.04.",
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "description": "Código da nota (cad_nf.CODIGO; aceita o código codificado das buscas)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/cruzamento_frete/": {
+      "get": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Relatório cruzamento de frete, como o do desktop: notas emitidas no período com algum frete (na nota, no pedido ou calculado pela API), sem as canceladas ou rejeitadas, com o frete da nota, o frete da API e o frete do CT-e que referenciou a nota (o mais recente). Mais recentes primeiro. <code>totais</code> traz a quantidade de notas e a soma de cada frete do filtro inteiro. Só empresas liberadas (403 na empresa não liberada); 422 sem o período ou com a data inicial depois da final. Exige 486.04.",
+        "parameters": [
+          {
+            "name": "data_inicial",
+            "in": "query",
+            "type": "string",
+            "description": "Emissão a partir de (AAAA-MM-DD); obrigatória sem notas"
+          },
+          {
+            "name": "data_final",
+            "in": "query",
+            "type": "string",
+            "description": "Emissão até (AAAA-MM-DD); obrigatória sem notas"
+          },
+          {
+            "name": "empresa",
+            "in": "query",
+            "type": "integer",
+            "description": "Empresa (filial liberada); vazio = todas as liberadas"
+          },
+          {
+            "name": "transportadora",
+            "in": "query",
+            "type": "string",
+            "description": "Código da transportadora (cad_forn)"
+          },
+          {
+            "name": "vendedor",
+            "in": "query",
+            "type": "string",
+            "description": "Código do vendedor da nota (VEND1)"
+          },
+          {
+            "name": "incluir",
+            "in": "query",
+            "type": "string",
+            "description": "Códigos de notas avulsas, separados por vírgula: entram além do filtro, mesmo canceladas"
+          },
+          {
+            "name": "notas",
+            "in": "query",
+            "type": "string",
+            "description": "Só estes códigos, separados por vírgula (impressão das selecionadas); dispensa o período"
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer",
+            "description": "Início da página"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "description": "Tamanho da página (até 500; -1 = todas)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/doccob/opcoes": {
       "get": {
         "tags": [

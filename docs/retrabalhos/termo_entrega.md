@@ -17,7 +17,7 @@ cliente usa o XKEYchat, pedir o celular do responsável na obra e enviar a ele u
 | 8 | Textos da declaração do PDF e da mensagem do WhatsApp em Parâmetros da empresa (assunto "PPCP: retrabalhos"), com marcadores |
 | 9 | Sem o XKEYchat: PDF, ou WhatsApp Web com o texto (sem anexo e sem leitura da resposta: anexar o assinado ou "Marcar como confirmado") |
 | 10 | Respostas aceitas por **7 dias**; depois o termo aparece "Sem resposta" e pode ser reenviado |
-| 11 | Aplicativo: fica para uma segunda etapa |
+| 11 | Aplicativo: segunda etapa, entregue em 15/12/2026 (ver "No aplicativo" abaixo) |
 | 12 | "Anexar termo assinado" grava o arquivo nas fotos e arquivos do retrabalho e confirma o termo |
 
 ## Como funciona
@@ -35,6 +35,16 @@ cliente usa o XKEYchat, pedir o celular do responsável na obra e enviar a ele u
 - Histórico: cada passo grava no histórico do retrabalho (campo "Termo de entrega"); a resolução pela resposta grava a
   mudança de situação com a origem WHATSAPP.
 - Exclusão do retrabalho apaga os termos (ON DELETE CASCADE e DELETE explícito no controller).
+
+## No aplicativo
+
+Detalhe do retrabalho > cartão "Termo de entrega" (situação do último termo) > tela do termo
+(`lib/screens/ppcp/retrabalhos/termo_retrabalho_screen.dart` no `saxweb-aplicativo`), com as mesmas rotas da web:
+lista dos termos com a resposta, PDF (ver/imprimir ou compartilhar pelo aparelho), reenviar pelo XKEYchat, foto do termo
+assinado (câmera ou galeria, vai em `POST /retrabalho/termo/:termoId/assinado`) e "Marcar como confirmado"; "Novo termo"
+com PDF, XKEYchat (integração ativa) ou, sem ela, o WhatsApp do próprio aparelho (`link_whatsapp` aberto fora do app).
+Sem a 1048.09 os botões continuam visíveis e o toque mostra o acesso negado com o caminho. A lista mostra "Termo: <situação>"
+nos cartões. Nada mudou na API.
 
 ## Teste no demo
 
