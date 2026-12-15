@@ -70,6 +70,10 @@ const FUNCOES = {
     '1048.05': ['Relatórios', 'exportar os retrabalhos e ver a análise'],
     '1048.06': ['Gerar OP de retrabalho', 'gerar a ordem de produção de retrabalho'],
     '1048.07': ['Importar planilha', 'importar a planilha de retrabalhos'],
+    '1048.08': ['Alterar situação', 'alterar a situação dos retrabalhos'],
+    '1048.09': ['Termo de entrega', 'gerar e enviar o termo de entrega dos retrabalhos'],
+    '1048.10': ['Lançar despesas', 'lançar, alterar e excluir as despesas dos retrabalhos'],
+    '1048.11': ['Aprovar despesas e gerar financeiro', 'aprovar as despesas dos retrabalhos e gerar o título no Contas a pagar'],
 };
 // Funções de fora do módulo PPCP usadas por estas rotas: caminho completo do item
 const FORA_DO_PPCP = { '703': 'Aba PPCP &gt; Producao &gt; 703 - Imprimir quantidade superior de etiquetas', '1028': 'Aba PPCP &gt; Producao &gt; 1028 - Previsão de carregamento', '1048': 'Aba PPCP &gt; Producao &gt; 1048 - Retrabalhos', '009': 'Aba Venda e Faturamento &gt; Cadastros &gt; Produtos &gt; 009 - Cadastro' };

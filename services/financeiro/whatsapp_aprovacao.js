@@ -370,4 +370,6 @@ async function processarWebhook(empresaId, corpo) {
 module.exports = {
     MENSAGEM_PADRAO, MARCADORES, montarTexto, previa, podeEnviar, enviar, envios,
     empresaDaChave, processarWebhook, extrairMensagem, classificarResposta, normalizarTelefone,
+    // usados pelo termo de entrega dos retrabalhos (services/ppcp/retrabalho_termo.js), que divide o mesmo webhook
+    envioPendente, reivindicar, liberar,
 };

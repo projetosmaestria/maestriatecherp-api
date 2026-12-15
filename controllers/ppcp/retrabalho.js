@@ -6,6 +6,7 @@ const { mensagem } = require('../../middlewares/permissao_ppcp');
 const servico = require('../../services/ppcp/retrabalho');
 const importacao = require('../../services/ppcp/retrabalho_importacao');
 const filtros = require('./retrabalho_filtros');
+const termo = require('../../services/ppcp/retrabalho_termo');
 
 /*
  * PPCP > Retrabalhos (permissão 1048; docs/retrabalhos/decisoes.md). Regras e consultas em services/ppcp/retrabalho.js.
@@ -15,9 +16,12 @@ const filtros = require('./retrabalho_filtros');
  *   GET    /retrabalho/pedidos               busca de pedidos para o vínculo (1048.02 ou 1048.03)
  *   GET    /retrabalho/vinculo               pedido/OP para preencher a tela (1048.02 ou 1048.03)
  *   GET    /retrabalho/:id, /:id/resumo, /:id/custos, /:id/anexos, /anexo/:anexoId   (1048.01)
- *   POST   /retrabalho (1048.02) · PUT /retrabalho/:id e /:id/situacao (1048.03) · DELETE /retrabalho?ids= (1048.04)
+ *   POST   /retrabalho (1048.02) · PUT /retrabalho/:id (1048.03) · PUT /retrabalho/:id/situacao (1048.08) · DELETE /retrabalho?ids= (1048.04)
+ *   Situação só com 1048.08 (Alterar situação): sem ela, a inclusão grava sempre Aberto e a alteração não muda a situação (403).
  *   POST   /retrabalho/:id/gerar_op (1048.06) · POST /retrabalho/importar (1048.07)
  *   POST   /retrabalho/:id/anexos (1048.02 ou 1048.03) · DELETE /retrabalho/anexo/:anexoId (1048.03)
+ *   Termo de entrega (services/ppcp/retrabalho_termo.js): GET /retrabalho/:id/termos e GET /retrabalho/termo/:termoId/pdf
+ *   (1048.01) · POST /retrabalho/:id/termo, POST /retrabalho/termo/:termoId/reenviar, .../assinado e .../confirmar (1048.09)
  * Erros: 403 com o caminho da permissão, 404 (não existe ou empresa não liberada), 409 (exclusão bloqueada),
  * 422 { message, erros: [...] }.
  */
@@ -84,7 +88,7 @@ module.exports.ler = async function (req, res) {
 };
 
 async function permissoesDoUsuario(req) {
-	const codigos = { novo: '1048.02', alterar: '1048.03', excluir: '1048.04', relatorios: '1048.05', gerar_op: '1048.06', importar: '1048.07' };
+	const codigos = { novo: '1048.02', alterar: '1048.03', excluir: '1048.04', relatorios: '1048.05', gerar_op: '1048.06', importar: '1048.07', situacao: '1048.08', termo: '1048.09', despesas: '1048.10', aprovar_despesas: '1048.11' };
 	const valores = await Promise.all(Object.values(codigos).map((c) => pode(req, c)));
 	return Object.fromEntries(Object.keys(codigos).map((k, i) => [k, valores[i]]));
 }
@@ -124,11 +128,15 @@ module.exports.custos = async function (req, res) {
 
 /* ---------------------------------------------------------------- gravação */
 
-/** POST /retrabalho — inclui (1048.02). Aceita `anexos_novos` [{ nome, conteudo }] (aplicativo com fotos). */
+/**
+ * POST /retrabalho — inclui (1048.02). Aceita `anexos_novos` [{ nome, conteudo }] (aplicativo com fotos).
+ * Sem 1048.08 (Alterar situação) o retrabalho nasce sempre Aberto, qualquer que seja a situação enviada.
+ */
 module.exports.criar = async function (req, res) {
 	try {
 		const corpo = req.body || {};
-		const { erros, dados } = await servico.validar(req, corpo);
+		const somenteAberto = !(await pode(req, '1048.08'));
+		const { erros, dados } = await servico.validar(req, somenteAberto ? { ...corpo, situacao: 'A' } : corpo);
 		const lidos = servico.lerAnexos(corpo.anexos_novos);
 		const todos = [...erros, ...lidos.erros];
 		if (todos.length) return res.status(422).json({ success: false, message: 'Revise os dados do retrabalho.', erros: todos });
@@ -144,12 +152,17 @@ module.exports.criar = async function (req, res) {
 	} catch (erro) { falha(res, erro, 'registrar o retrabalho'); }
 };
 
-/** PUT /retrabalho/:id — altera (1048.03). Campos não enviados ficam como estão; `op_retrabalho` vincula uma OP existente. */
+/**
+ * PUT /retrabalho/:id — altera (1048.03). Campos não enviados ficam como estão; `op_retrabalho` vincula uma OP existente.
+ * Mudar a situação exige também 1048.08 (403 sem ela; enviar a mesma situação gravada é aceito).
+ */
 module.exports.alterar = async function (req, res) {
 	try {
 		const antes = await lerVisivel(req, res, req.params.id);
 		if (!antes) return;
 		const corpo = req.body || {};
+		const situacaoNova = corpo.situacao === undefined || corpo.situacao === null ? '' : String(corpo.situacao).trim().toUpperCase();
+		if (situacaoNova && situacaoNova !== antes.situacao && !(await pode(req, '1048.08'))) return negar(res, '1048.08');
 		const { erros, dados } = await servico.validar(req, corpo, { atual: antes, codigo: antes.codigo });
 		if (erros.length) return res.status(422).json({ success: false, message: 'Revise os dados do retrabalho.', erros });
 		await servico.atualizar(antes.codigo, dados, Number(req.userId) || 0);
@@ -159,7 +172,7 @@ module.exports.alterar = async function (req, res) {
 	} catch (erro) { falha(res, erro, 'alterar o retrabalho'); }
 };
 
-/** PUT /retrabalho/:id/situacao { situacao } — só a situação (1048.03), para o aplicativo e a grid. */
+/** PUT /retrabalho/:id/situacao { situacao } — só a situação (1048.08 Alterar situação), para o aplicativo e a grid. */
 module.exports.situacao = async function (req, res) {
 	try {
 		const antes = await lerVisivel(req, res, req.params.id);
@@ -203,6 +216,7 @@ module.exports.excluir = async function (req, res) {
 		for (const r of lidos) anexos.set(r.codigo, await servico.anexos(r.codigo));
 		const P = require('../../utils/banco_empresa').prefixo();
 		await db.transaction(async (transaction) => {
+			await servico.executar(`DELETE FROM ${P}_principal.retrabalho_termo WHERE RETRABALHO IN (:ids)`, { ids }, transaction);
 			await servico.executar(`DELETE FROM ${P}_principal.retrabalho_anexo WHERE RETRABALHO IN (:ids)`, { ids }, transaction);
 			await servico.executar(`DELETE FROM ${P}_principal.retrabalho WHERE CODIGO IN (:ids)`, { ids }, transaction);
 		});
@@ -212,10 +226,41 @@ module.exports.excluir = async function (req, res) {
 };
 
 /**
+ * Motivos da recusa da OP de retrabalho em linguagem do usuário: a OP segue o roteiro e a estrutura do produto,
+ * então a falta de um ou de outro vem com o caminho do cadastro; os demais motivos seguem como o serviço de OP diz.
+ */
+function motivosRecusaOp(problemas, nomeProduto) {
+	return (problemas || []).map((m) => {
+		const t = String(m || '');
+		if (/não tem roteiro de produção/i.test(t)) {
+			const nome = (t.match(/O produto (.+?) não tem roteiro/) || [])[1] || nomeProduto;
+			return `O produto ${nome} não tem roteiro de produção (nem o grupo dele). A OP de retrabalho segue o roteiro do produto: cadastre o roteiro do produto ou do grupo em PPCP > Cadastros > Roteiros de produção e gere a OP de novo.`;
+		}
+		if (/estrutura do produto/i.test(t)) {
+			return `O produto ${nomeProduto} não tem estrutura (componentes) cadastrada. A OP de retrabalho usa a estrutura do produto: cadastre-a em Cadastros > Produtos > Estrutura e gere a OP de novo.`;
+		}
+		return t;
+	}).filter(Boolean);
+}
+
+/** Recusa do serviço de OP (ErroOrdem) explicada para o retrabalho: cabeçalho com o motivo e a lista do que falta. */
+function recusarOp(res, r, erro, nomeProduto) {
+	if (erro.status !== 422) {
+		return res.status(erro.status).json({ success: false, message: erro.message, ...(erro.status === 409 ? { conflitos: erro.problemas } : {}) });
+	}
+	const motivos = motivosRecusaOp(erro.problemas && erro.problemas.length ? erro.problemas : [erro.message], nomeProduto);
+	return res.status(422).json({
+		success: false, erros: motivos,
+		message: `A OP de retrabalho do retrabalho ${r.codigo} não pode ser criada: ${motivos.join(' ')}`,
+	});
+}
+
+/**
  * POST /retrabalho/:id/gerar_op — gera a OP de retrabalho pelo serviço oficial de OP (services/ppcp/ordem_producao.js,
  * com roteiro, componentes e operações do produto) e liga ao retrabalho (1048.06). Corpo opcional: { produto,
  * quantidade (padrão 1), roteiro_id, inicio (padrão agora), lote (padrão RET-<código>), previsao, responsavel, setor_acabado, componentes, operacoes, observacoes }. A OP não é ligada ao pedido (o
  * pedido já foi produzido; ligar mudaria a previsão de carregamento). Retrabalho aberto passa a "Em produção".
+ * Com { verificar: true } só confere se a OP pode ser criada (nada é gravado): 200 { pode: true } ou 422 com os motivos.
  */
 module.exports.gerarOp = async function (req, res) {
 	try {
@@ -224,7 +269,8 @@ module.exports.gerarOp = async function (req, res) {
 		if (r.op_retrabalho) return res.status(409).json({ success: false, message: `O retrabalho ${r.codigo} já tem a OP de retrabalho ${r.op_retrabalho}.` });
 		const corpo = req.body || {};
 		const produto = servico.inteiro(corpo.produto) || r.produto;
-		if (!produto) return res.status(422).json({ success: false, message: 'Informe o produto da OP de retrabalho (o retrabalho não tem produto).', erros: ['Informe o produto da OP de retrabalho.'] });
+		if (!produto) return res.status(422).json({ success: false, message: `A OP de retrabalho do retrabalho ${r.codigo} não pode ser criada: o retrabalho não tem produto. Altere o retrabalho, escolha o item do pedido (ou a OP original) e gere a OP de novo.`, erros: ['O retrabalho não tem produto: altere o retrabalho, escolha o item do pedido (ou a OP original) e gere a OP de novo.'] });
+		const nomeProduto = Number(produto) === Number(r.produto) && r.produto_descricao ? `${produto} - ${r.produto_descricao}` : String(produto);
 		const ordem = require('../../services/ppcp/ordem_producao');
 		const observacoes = [`Retrabalho ${r.codigo}${r.pedido_numero ? ` - pedido ${r.pedido_numero}` : ''}${r.cliente_nome ? ` - ${r.cliente_apelido || r.cliente_nome}` : ''}`,
 			r.classificacao_nome ? `Classificação: ${r.classificacao_nome}` : '', servico.texto(corpo.observacoes) || r.descricao].filter(Boolean).join('\n').slice(0, 2000);
@@ -233,13 +279,20 @@ module.exports.gerarOp = async function (req, res) {
 			roteiro_id: corpo.roteiro_id, inicio: corpo.inicio || servico.agora(), previsao: corpo.previsao, responsavel: corpo.responsavel, setor_acabado: corpo.setor_acabado, componentes: corpo.componentes, operacoes: corpo.operacoes,
 			urgente: corpo.urgente, observacoes, pedidos: [], lote: servico.texto(corpo.lote) || `RET-${r.codigo}`,
 		};
+		if (corpo.verificar === true || corpo.verificar === 'S' || corpo.verificar === '1') {
+			try {
+				await ordem.montar(entrada, { req, origem: 'tela' });
+			} catch (erro) {
+				if (erro instanceof ordem.ErroOrdem) return recusarOp(res, r, erro, nomeProduto);
+				throw erro;
+			}
+			return res.json({ success: true, pode: true, codigo: r.codigo });
+		}
 		let criada;
 		try {
 			criada = await ordem.criarOrdem(entrada, { req, origem: 'tela', descricao: `OP de retrabalho do retrabalho ${r.codigo}` });
 		} catch (erro) {
-			if (erro instanceof ordem.ErroOrdem) {
-				return res.status(erro.status).json({ success: false, message: erro.message, ...(erro.status === 422 ? { erros: erro.problemas } : {}), ...(erro.status === 409 ? { conflitos: erro.problemas } : {}) });
-			}
+			if (erro instanceof ordem.ErroOrdem) return recusarOp(res, r, erro, nomeProduto);
 			throw erro;
 		}
 		const P = require('../../utils/banco_empresa').prefixo();
@@ -280,7 +333,7 @@ module.exports.incluirAnexos = async function (req, res) {
 
 async function anexoVisivel(req, res) {
 	const P = require('../../utils/banco_empresa').prefixo();
-	const [a] = await servico.consultar(`SELECT a.ID id, a.RETRABALHO retrabalho, a.NOME_ORIGINAL nome, a.TIPO tipo FROM ${P}_principal.retrabalho_anexo a WHERE a.ID = :id`, { id: idDe(req.params.anexoId) });
+	const [a] = await servico.consultar(`SELECT a.ID id, a.RETRABALHO retrabalho, a.DESPESA despesa, a.NOME_ORIGINAL nome, a.TIPO tipo FROM ${P}_principal.retrabalho_anexo a WHERE a.ID = :id`, { id: idDe(req.params.anexoId) });
 	if (!a || !(await servico.carregar(a.retrabalho, { req }))) { res.status(404).json({ success: false, message: 'Arquivo não encontrado.' }); return null; }
 	return a;
 }
@@ -305,6 +358,8 @@ module.exports.excluirAnexo = async function (req, res) {
 	try {
 		const a = await anexoVisivel(req, res);
 		if (!a) return;
+		// Comprovante de despesa: troca ou sai junto com a despesa (PUT/DELETE /retrabalho/despesa/:id, 1048.10)
+		if (a.despesa) return res.status(409).json({ success: false, message: `O arquivo ${a.nome} é o comprovante da despesa ${a.despesa}: troque-o ou exclua-o na própria despesa.` });
 		const P = require('../../utils/banco_empresa').prefixo();
 		await servico.executar(`DELETE FROM ${P}_principal.retrabalho_anexo WHERE ID = :id`, { id: a.id });
 		await auditoria.registrar(req, { ...LOG, registroId: Number(a.retrabalho), acao: 'A', antes: { anexos: a.nome }, depois: { anexos: '' }, descricao: `Retrabalho ${a.retrabalho}: arquivo ${a.nome} excluído` });
@@ -356,4 +411,87 @@ module.exports.importar = async function (req, res) {
 			message: `${incluidos} retrabalho(s) importado(s)${atualizados ? `, ${atualizados} atualizado(s)` : ''}${conta('erro') ? `; ${conta('erro')} linha(s) com erro não foram importadas` : ''}.`,
 		});
 	} catch (erro) { falha(res, erro, 'importar a planilha de retrabalhos'); }
+};
+
+/* ---------------------------------------------------------------- termo de entrega */
+
+/** GET /retrabalho/:id/termos — termos do retrabalho, sugestões para um novo e se o XKEYchat está ativo (1048.01). */
+module.exports.termos = async function (req, res) {
+	try {
+		const r = await lerVisivel(req, res, req.params.id);
+		if (!r) return;
+		res.json({ ...(await termo.painel(r)), permitido: await pode(req, '1048.09') });
+	} catch (erro) { falha(res, erro, 'carregar os termos de entrega'); }
+};
+
+/** POST /retrabalho/:id/termo { forma P|X|W, data_entrega, hora_entrega, responsavel, documento, observacao, celular } (1048.09). */
+module.exports.criarTermo = async function (req, res) {
+	try {
+		const r = await lerVisivel(req, res, req.params.id);
+		if (!r) return;
+		const feito = await termo.criar(req, r, req.body || {});
+		const t = feito.termo;
+		const message = t.forma === 'X'
+			? `Termo de entrega nº ${t.id} na fila do XKEYchat para ${t.celular_formatado}. A resposta aparece no retrabalho e no sino.`
+			: t.forma === 'W' ? `Termo de entrega nº ${t.id} gerado: envie a mensagem no WhatsApp Web.` : `Termo de entrega nº ${t.id} gerado.`;
+		res.status(201).json({ success: true, message, ...feito });
+	} catch (erro) { falha(res, erro, 'gerar o termo de entrega'); }
+};
+
+/** Termo + retrabalho visível (404 sem eles). */
+async function termoVisivel(req, res) {
+	const P = require('../../utils/banco_empresa').prefixo();
+	const [t] = await servico.consultar(`SELECT RETRABALHO retrabalho FROM ${P}_principal.retrabalho_termo WHERE ID = :id`, { id: idDe(req.params.termoId) });
+	const r = t ? await servico.carregar(t.retrabalho, { req }) : null;
+	if (!r) { res.status(404).json({ success: false, message: `Termo de entrega ${req.params.termoId} não encontrado.` }); return null; }
+	return { r, t: await termo.termoDo(r, idDe(req.params.termoId)) };
+}
+
+/** GET /retrabalho/termo/:termoId/pdf — o PDF do termo (inline; ?baixar=1 para download) (1048.01). */
+module.exports.termoPdf = async function (req, res) {
+	try {
+		const achado = await termoVisivel(req, res);
+		if (!achado) return;
+		const arquivo = await termo.pdf(achado.r, achado.t, { usuario: await termo.nomeUsuario(req.userId) });
+		const nome = `termo-entrega-retrabalho-${achado.r.codigo}-${achado.t.id}.pdf`;
+		res.set('Content-Type', 'application/pdf');
+		res.set('Content-Disposition', `${req.query.baixar ? 'attachment' : 'inline'}; filename="${nome}"`);
+		res.send(arquivo);
+	} catch (erro) { falha(res, erro, 'gerar o PDF do termo de entrega'); }
+};
+
+/** POST /retrabalho/termo/:termoId/reenviar { celular? } — de novo pelo XKEYchat (1048.09). */
+module.exports.reenviarTermo = async function (req, res) {
+	try {
+		const achado = await termoVisivel(req, res);
+		if (!achado) return;
+		const t = await termo.reenviar(req, achado.r, achado.t, req.body || {});
+		res.json({ success: true, message: `Termo de entrega nº ${t.id} na fila do XKEYchat para ${t.celular_formatado}.`, termo: t });
+	} catch (erro) { falha(res, erro, 'reenviar o termo de entrega'); }
+};
+
+/** POST /retrabalho/termo/:termoId/assinado { arquivo: { nome, conteudo } } — anexa o termo assinado e confirma (1048.09). */
+module.exports.termoAssinado = async function (req, res) {
+	try {
+		const achado = await termoVisivel(req, res);
+		if (!achado) return;
+		const corpo = req.body || {};
+		const lidos = servico.lerAnexos(corpo.arquivo ? [corpo.arquivo] : []);
+		if (!lidos.anexos.length && !lidos.erros.length) lidos.erros.push('Escolha o arquivo do termo assinado (PDF ou foto).');
+		if (lidos.erros.length) return res.status(422).json({ success: false, message: 'Revise o arquivo.', erros: lidos.erros });
+		const feito = await termo.confirmar(req, achado.r, achado.t, { anexo: lidos.anexos[0] });
+		res.json({ success: true, message: `Termo assinado anexado ao retrabalho ${achado.r.codigo}${feito.resolvido ? '; o retrabalho passou para Resolvido' : ''}.`, ...feito });
+	} catch (erro) { falha(res, erro, 'anexar o termo assinado'); }
+};
+
+/** POST /retrabalho/termo/:termoId/confirmar { observacao } — confirmação manual (ex.: resposta no WhatsApp Web) (1048.09). */
+module.exports.confirmarTermo = async function (req, res) {
+	try {
+		const achado = await termoVisivel(req, res);
+		if (!achado) return;
+		const observacao = String((req.body || {}).observacao || '').trim();
+		if (!observacao) return res.status(422).json({ success: false, message: 'Conte como o recebimento foi confirmado.', erros: ['Conte como o recebimento foi confirmado (ex.: respondeu no WhatsApp em 15/12).'] });
+		const feito = await termo.confirmar(req, achado.r, achado.t, { observacao });
+		res.json({ success: true, message: `Termo de entrega nº ${achado.t.id} confirmado${feito.resolvido ? '; o retrabalho passou para Resolvido' : ''}.`, ...feito });
+	} catch (erro) { falha(res, erro, 'confirmar o termo de entrega'); }
 };
