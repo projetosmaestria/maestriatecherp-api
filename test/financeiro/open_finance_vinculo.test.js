@@ -97,11 +97,16 @@ describe('POST /contas_movimento/:id/open_finance', () => {
 		sincronizarConta: jest.fn(async () => {}),
 	}));
 	jest.doMock('../../services/financeiro/open_finance_vinculo', () => ({ procurar: jest.fn() }));
+	jest.doMock('../../services/financeiro/open_finance_licenca', () => {
+		class ErroLicenca extends Error { constructor(m, s) { super(m); this.status = s; } }
+		return { conferirVaga: jest.fn(async () => ({ conferida: true })), ErroLicenca };
+	});
 
 	const contasMovimento = require('../../models/financeiro/contas_movimento');
 	const auditoria = require('../../utils/auditoria');
 	const helper = require('../../utils/helper.util');
 	const vinculo = require('../../services/financeiro/open_finance_vinculo');
+	const licenca = require('../../services/financeiro/open_finance_licenca');
 	const controller = require('../../controllers/financeiro/contas_movimento');
 
 	const conta = (extra = {}) => {
@@ -125,6 +130,24 @@ describe('POST /contas_movimento/:id/open_finance', () => {
 		});
 	});
 	let accountCriada;
+
+	test('sem vaga na licença da Xkey: 409, sem procurar nem cadastrar na TecnoSpeed', async () => {
+		licenca.conferirVaga.mockRejectedValueOnce(new licenca.ErroLicenca('Limite de contas do Open Finance atingido: 1 em uso de 1 contratada(s).', 409));
+		const res = await chamar();
+		expect(res.statusCode).toBe(409);
+		expect(res.corpo).toMatchObject({ success: false, licenca: true, message: expect.stringContaining('Limite') });
+		expect(licenca.conferirVaga).toHaveBeenCalledWith({ titular: '63354659000166', contaAtual: 5 });
+		expect(vinculo.procurar).not.toHaveBeenCalled();
+		expect(postAccount).toBeNull();
+		expect(contasMovimento.update).not.toHaveBeenCalled();
+	});
+
+	test('Xkey sem resposta: 503, sem cadastrar', async () => {
+		licenca.conferirVaga.mockRejectedValueOnce(new licenca.ErroLicenca('Não foi possível conferir na Xkey.', 503));
+		const res = await chamar();
+		expect(res.statusCode).toBe(503);
+		expect(postAccount).toBeNull();
+	});
 
 	test('conexão ativa encontrada: conclui o vínculo com ela, sem cadastrar de novo', async () => {
 		vinculo.procurar.mockResolvedValue({ ativo: { accountHash: 'hk0XVDLCUd', openfinanceId: 'of-1' } });

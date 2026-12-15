@@ -955,6 +955,19 @@ module.exports.delete = async function (req, res) {
 // nunca no código (services/financeiro/open_finance_service.js)
 const openFinanceConfig = require("../../services/financeiro/open_finance_service");
 const openFinanceVinculo = require("../../services/financeiro/open_finance_vinculo");
+const openFinanceLicenca = require("../../services/financeiro/open_finance_licenca");
+
+/** Confere a vaga na licença do Open Finance (quantidade contratada na Xkey); sem vaga ou sem a Xkey, responde e devolve false. */
+async function vagaNaLicenca(res, cnpjTitular, contaAtual) {
+    try {
+        await openFinanceLicenca.conferirVaga({ titular: cnpjTitular, contaAtual });
+        return true;
+    } catch (e) {
+        if (!(e instanceof openFinanceLicenca.ErroLicenca)) throw e;
+        res.status(e.status).json({ success: false, licenca: true, message: e.message });
+        return false;
+    }
+}
 
 /**
  * Conclui o vínculo da conta com o Open Finance (conexão ativa na TecnoSpeed): grava OPEN_FINANCE, o hash e o id, registra
@@ -1057,6 +1070,9 @@ module.exports.openFinance = async function (req, res) {
 
         // Tratamento dos dados para envio ao Open Finance
         const cnpjLimpo = limparDocumento(empresa.cnpj);
+
+        // Quantidade de contas contratada na Xkey (módulo OpenFinance do SAX - OpenFinance): sem vaga, não cadastra nem reaproveita
+        if (!(await vagaNaLicenca(res, cnpjLimpo, id))) return;
         const cepLimpo = String(empresa.cep || '').replace(/\D/g, '');
 
         let headers;
@@ -1377,6 +1393,9 @@ module.exports.confirmarOpenFinance = async function (req, res) {
                 message: "A habilitação do Open Finance não foi concluída. Necessário realizar todos os passos para habilitação."
             });
         }
+
+        // A vaga é conferida de novo ao concluir (outra conta pode ter sido ligada enquanto o titular autorizava no banco)
+        if (!conta.open_finance && !(await vagaNaLicenca(res, cnpjLimpo, id))) return;
 
         return res.json(await concluirVinculo(req, conta, id, accountHashFinal, openfinanceIdFinal, cnpjLimpo));
 
