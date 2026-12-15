@@ -16,6 +16,9 @@ const P = () => bancoEmpresa.prefixo();
 const PRI = () => `${P()}_principal`;
 const PROD = () => `${P()}_producao`;
 
+/** Dias em que a resposta ao termo de entrega pelo WhatsApp é aceita (depois: "Sem resposta"). */
+const PRAZO_TERMO = 7;
+
 /** Expressões SQL dos custos de um retrabalho (apelido "r"), chamadas na hora de usar. */
 const SQL = {
 	material: (a = 'r') => `(SELECT COALESCE(SUM(ae.CUSTO * IF(ae.UTILIZADO > 0, ae.UTILIZADO, ae.QUANTIDADE)), 0) FROM ${PROD()}.ajuste_empenho ae WHERE ae.PRODUCAO = ${a}.OP_RETRABALHO AND ${a}.OP_RETRABALHO > 0)`,
@@ -28,6 +31,14 @@ const SQL = {
 	dataPeriodo: (a = 'r') => `COALESCE(${a}.DATA_OCORRENCIA, ${a}.DATA_ABERTURA)`,
 	pedidoNumero: () => "COALESCE(NULLIF(NULLIF(TRIM(o.ID_INTERNA), ''), '0'), CAST(o.CODIGO AS CHAR))",
 	cliente: () => "COALESCE(NULLIF(TRIM(c.APELIDO), ''), TRIM(c.NOME))",
+	// Situação do último termo de entrega (services/ppcp/retrabalho_termo.js): N sem termo, G aguardando assinatura,
+	// A aguardando resposta, C confirmado, D com problema, F falha no envio (fila do XKEYchat), X sem resposta no prazo
+	termo: (a = 'r') => `IFNULL((SELECT CASE
+			WHEN t.SITUACAO = 'A' AND xe.SITUACAO IN ('FALHA', 'CANCELADO', 'BLOQUEADO') THEN 'F'
+			WHEN t.SITUACAO = 'A' AND t.DATA_ENVIO < DATE_SUB(NOW(), INTERVAL ${PRAZO_TERMO} DAY) THEN 'X'
+			ELSE t.SITUACAO END
+		FROM ${PRI()}.retrabalho_termo t LEFT JOIN ${PRI()}.xkeychat_envio xe ON xe.ID = t.ENVIO_ID
+		WHERE t.RETRABALHO = ${a}.CODIGO ORDER BY t.ID DESC LIMIT 1), 'N')`,
 };
 
 const SITUACOES = [
@@ -35,6 +46,15 @@ const SITUACOES = [
 	{ valor: 'P', texto: 'Em produção' },
 	{ valor: 'E', texto: 'Enviado' },
 	{ valor: 'R', texto: 'Resolvido' },
+];
+const TERMOS = [
+	{ valor: 'N', texto: 'Sem termo' },
+	{ valor: 'G', texto: 'Aguardando assinatura' },
+	{ valor: 'A', texto: 'Aguardando resposta' },
+	{ valor: 'C', texto: 'Confirmado' },
+	{ valor: 'D', texto: 'Com problema' },
+	{ valor: 'F', texto: 'Falha no envio' },
+	{ valor: 'X', texto: 'Sem resposta' },
 ];
 const ORIGENS = [
 	{ valor: 'W', texto: 'SAX Web' },
@@ -73,6 +93,9 @@ function campos() {
 		outros_custos: { rotulo: 'Outros custos', grupo: 'Custos', tipo: 'numero', sql: 'r.OUTROS_CUSTOS' },
 		custo_total: { rotulo: 'Custo total', grupo: 'Custos', tipo: 'numero', sql: SQL.total() },
 		anexos: { rotulo: 'Quantidade de fotos/arquivos', grupo: 'Retrabalho', tipo: 'numero', sql: SQL.anexos() },
+		termo: { rotulo: 'Termo de entrega (situação)', grupo: 'Termo de entrega', tipo: 'lista', valorTexto: true, sql: SQL.termo(), ajuda: 'Situação do último termo de entrega do retrabalho.' },
+		termo_responsavel: { rotulo: 'Termo de entrega: responsável na obra', grupo: 'Termo de entrega', tipo: 'texto', sql: `IFNULL((SELECT t.RESPONSAVEL FROM ${PRI()}.retrabalho_termo t WHERE t.RETRABALHO = r.CODIGO ORDER BY t.ID DESC LIMIT 1), '')` },
+		termo_data_entrega: { rotulo: 'Termo de entrega: data da entrega', grupo: 'Termo de entrega', tipo: 'data', sql: `(SELECT t.DATA_ENTREGA FROM ${PRI()}.retrabalho_termo t WHERE t.RETRABALHO = r.CODIGO ORDER BY t.ID DESC LIMIT 1)` },
 	};
 }
 
@@ -109,6 +132,7 @@ function colunas() {
 		custo_total: { rotulo: 'Custo total', grupo: 'Custos', tipo: 'moeda', sql: SQL.total() },
 		anexos: { rotulo: 'Fotos/arquivos', grupo: 'Retrabalho', tipo: 'numero', dado: 'qtd_anexos' },
 		criado_por: { rotulo: 'Registrado por', grupo: 'Retrabalho', tipo: 'texto', dado: 'criado_por_nome' },
+		termo: { rotulo: 'Termo de entrega', grupo: 'Termo de entrega', tipo: 'termo', dado: 'termo_situacao', ordem: 'termo' },
 	};
 }
 
@@ -118,6 +142,9 @@ const ATALHOS = [
 	{ nome: 'Sem classificação', definicao: { op: 'E', itens: [{ campo: 'classificacao', operador: 'vazio' }] } },
 	{ nome: 'Sem OP de retrabalho', definicao: { op: 'E', itens: [{ campo: 'tem_op_retrabalho', operador: 'nao' }, { campo: 'situacao', operador: 'nao_em', valor: ['R'] }] } },
 	{ nome: 'Abertos há mais de 30 dias', definicao: { op: 'E', itens: [{ campo: 'situacao', operador: 'nao_em', valor: ['R'] }, { campo: 'data_abertura', operador: 'mais_de_dias', valor: 30 }] } },
+	{ nome: 'Enviados sem termo de entrega', definicao: { op: 'E', itens: [{ campo: 'situacao', operador: 'em', valor: ['E'] }, { campo: 'termo', operador: 'em', valor: ['N'] }] } },
+	{ nome: 'Termo aguardando ou sem resposta', definicao: { op: 'E', itens: [{ campo: 'termo', operador: 'em', valor: ['G', 'A', 'X', 'F'] }] } },
+	{ nome: 'Termo com problema', definicao: { op: 'E', itens: [{ campo: 'termo', operador: 'em', valor: ['D'] }] } },
 	{ nome: 'Ocorridos nos últimos 90 dias', definicao: { op: 'E', itens: [{ campo: 'data_ocorrencia', operador: 'ultimos_dias', valor: 90 }] } },
 ];
 
@@ -140,6 +167,7 @@ async function opcoes(req) {
 		empresa: empresas.map((e) => ({ valor: Number(e.valor), texto: `${e.valor} - ${e.nome || ''}` })),
 		situacao: SITUACOES,
 		origem: ORIGENS,
+		termo: TERMOS,
 	};
 }
 
@@ -156,4 +184,4 @@ async function catalogo(req, res) {
 	}
 }
 
-module.exports = { campos, colunas, permitido, catalogo, opcoes, SQL, SITUACOES, ORIGENS, ATALHOS };
+module.exports = { campos, colunas, permitido, catalogo, opcoes, SQL, SITUACOES, ORIGENS, TERMOS, ATALHOS, PRAZO_TERMO };

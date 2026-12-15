@@ -6,6 +6,7 @@ const { mensagem } = require('../../middlewares/permissao_ppcp');
 const servico = require('../../services/ppcp/retrabalho');
 const importacao = require('../../services/ppcp/retrabalho_importacao');
 const filtros = require('./retrabalho_filtros');
+const termo = require('../../services/ppcp/retrabalho_termo');
 
 /*
  * PPCP > Retrabalhos (permissão 1048; docs/retrabalhos/decisoes.md). Regras e consultas em services/ppcp/retrabalho.js.
@@ -19,6 +20,8 @@ const filtros = require('./retrabalho_filtros');
  *   Situação só com 1048.08 (Alterar situação): sem ela, a inclusão grava sempre Aberto e a alteração não muda a situação (403).
  *   POST   /retrabalho/:id/gerar_op (1048.06) · POST /retrabalho/importar (1048.07)
  *   POST   /retrabalho/:id/anexos (1048.02 ou 1048.03) · DELETE /retrabalho/anexo/:anexoId (1048.03)
+ *   Termo de entrega (services/ppcp/retrabalho_termo.js): GET /retrabalho/:id/termos e GET /retrabalho/termo/:termoId/pdf
+ *   (1048.01) · POST /retrabalho/:id/termo, POST /retrabalho/termo/:termoId/reenviar, .../assinado e .../confirmar (1048.09)
  * Erros: 403 com o caminho da permissão, 404 (não existe ou empresa não liberada), 409 (exclusão bloqueada),
  * 422 { message, erros: [...] }.
  */
@@ -85,7 +88,7 @@ module.exports.ler = async function (req, res) {
 };
 
 async function permissoesDoUsuario(req) {
-	const codigos = { novo: '1048.02', alterar: '1048.03', excluir: '1048.04', relatorios: '1048.05', gerar_op: '1048.06', importar: '1048.07', situacao: '1048.08' };
+	const codigos = { novo: '1048.02', alterar: '1048.03', excluir: '1048.04', relatorios: '1048.05', gerar_op: '1048.06', importar: '1048.07', situacao: '1048.08', termo: '1048.09' };
 	const valores = await Promise.all(Object.values(codigos).map((c) => pode(req, c)));
 	return Object.fromEntries(Object.keys(codigos).map((k, i) => [k, valores[i]]));
 }
@@ -213,6 +216,7 @@ module.exports.excluir = async function (req, res) {
 		for (const r of lidos) anexos.set(r.codigo, await servico.anexos(r.codigo));
 		const P = require('../../utils/banco_empresa').prefixo();
 		await db.transaction(async (transaction) => {
+			await servico.executar(`DELETE FROM ${P}_principal.retrabalho_termo WHERE RETRABALHO IN (:ids)`, { ids }, transaction);
 			await servico.executar(`DELETE FROM ${P}_principal.retrabalho_anexo WHERE RETRABALHO IN (:ids)`, { ids }, transaction);
 			await servico.executar(`DELETE FROM ${P}_principal.retrabalho WHERE CODIGO IN (:ids)`, { ids }, transaction);
 		});
@@ -366,4 +370,87 @@ module.exports.importar = async function (req, res) {
 			message: `${incluidos} retrabalho(s) importado(s)${atualizados ? `, ${atualizados} atualizado(s)` : ''}${conta('erro') ? `; ${conta('erro')} linha(s) com erro não foram importadas` : ''}.`,
 		});
 	} catch (erro) { falha(res, erro, 'importar a planilha de retrabalhos'); }
+};
+
+/* ---------------------------------------------------------------- termo de entrega */
+
+/** GET /retrabalho/:id/termos — termos do retrabalho, sugestões para um novo e se o XKEYchat está ativo (1048.01). */
+module.exports.termos = async function (req, res) {
+	try {
+		const r = await lerVisivel(req, res, req.params.id);
+		if (!r) return;
+		res.json({ ...(await termo.painel(r)), permitido: await pode(req, '1048.09') });
+	} catch (erro) { falha(res, erro, 'carregar os termos de entrega'); }
+};
+
+/** POST /retrabalho/:id/termo { forma P|X|W, data_entrega, hora_entrega, responsavel, documento, observacao, celular } (1048.09). */
+module.exports.criarTermo = async function (req, res) {
+	try {
+		const r = await lerVisivel(req, res, req.params.id);
+		if (!r) return;
+		const feito = await termo.criar(req, r, req.body || {});
+		const t = feito.termo;
+		const message = t.forma === 'X'
+			? `Termo de entrega nº ${t.id} na fila do XKEYchat para ${t.celular_formatado}. A resposta aparece no retrabalho e no sino.`
+			: t.forma === 'W' ? `Termo de entrega nº ${t.id} gerado: envie a mensagem no WhatsApp Web.` : `Termo de entrega nº ${t.id} gerado.`;
+		res.status(201).json({ success: true, message, ...feito });
+	} catch (erro) { falha(res, erro, 'gerar o termo de entrega'); }
+};
+
+/** Termo + retrabalho visível (404 sem eles). */
+async function termoVisivel(req, res) {
+	const P = require('../../utils/banco_empresa').prefixo();
+	const [t] = await servico.consultar(`SELECT RETRABALHO retrabalho FROM ${P}_principal.retrabalho_termo WHERE ID = :id`, { id: idDe(req.params.termoId) });
+	const r = t ? await servico.carregar(t.retrabalho, { req }) : null;
+	if (!r) { res.status(404).json({ success: false, message: `Termo de entrega ${req.params.termoId} não encontrado.` }); return null; }
+	return { r, t: await termo.termoDo(r, idDe(req.params.termoId)) };
+}
+
+/** GET /retrabalho/termo/:termoId/pdf — o PDF do termo (inline; ?baixar=1 para download) (1048.01). */
+module.exports.termoPdf = async function (req, res) {
+	try {
+		const achado = await termoVisivel(req, res);
+		if (!achado) return;
+		const arquivo = await termo.pdf(achado.r, achado.t, { usuario: await termo.nomeUsuario(req.userId) });
+		const nome = `termo-entrega-retrabalho-${achado.r.codigo}-${achado.t.id}.pdf`;
+		res.set('Content-Type', 'application/pdf');
+		res.set('Content-Disposition', `${req.query.baixar ? 'attachment' : 'inline'}; filename="${nome}"`);
+		res.send(arquivo);
+	} catch (erro) { falha(res, erro, 'gerar o PDF do termo de entrega'); }
+};
+
+/** POST /retrabalho/termo/:termoId/reenviar { celular? } — de novo pelo XKEYchat (1048.09). */
+module.exports.reenviarTermo = async function (req, res) {
+	try {
+		const achado = await termoVisivel(req, res);
+		if (!achado) return;
+		const t = await termo.reenviar(req, achado.r, achado.t, req.body || {});
+		res.json({ success: true, message: `Termo de entrega nº ${t.id} na fila do XKEYchat para ${t.celular_formatado}.`, termo: t });
+	} catch (erro) { falha(res, erro, 'reenviar o termo de entrega'); }
+};
+
+/** POST /retrabalho/termo/:termoId/assinado { arquivo: { nome, conteudo } } — anexa o termo assinado e confirma (1048.09). */
+module.exports.termoAssinado = async function (req, res) {
+	try {
+		const achado = await termoVisivel(req, res);
+		if (!achado) return;
+		const corpo = req.body || {};
+		const lidos = servico.lerAnexos(corpo.arquivo ? [corpo.arquivo] : []);
+		if (!lidos.anexos.length && !lidos.erros.length) lidos.erros.push('Escolha o arquivo do termo assinado (PDF ou foto).');
+		if (lidos.erros.length) return res.status(422).json({ success: false, message: 'Revise o arquivo.', erros: lidos.erros });
+		const feito = await termo.confirmar(req, achado.r, achado.t, { anexo: lidos.anexos[0] });
+		res.json({ success: true, message: `Termo assinado anexado ao retrabalho ${achado.r.codigo}${feito.resolvido ? '; o retrabalho passou para Resolvido' : ''}.`, ...feito });
+	} catch (erro) { falha(res, erro, 'anexar o termo assinado'); }
+};
+
+/** POST /retrabalho/termo/:termoId/confirmar { observacao } — confirmação manual (ex.: resposta no WhatsApp Web) (1048.09). */
+module.exports.confirmarTermo = async function (req, res) {
+	try {
+		const achado = await termoVisivel(req, res);
+		if (!achado) return;
+		const observacao = String((req.body || {}).observacao || '').trim();
+		if (!observacao) return res.status(422).json({ success: false, message: 'Conte como o recebimento foi confirmado.', erros: ['Conte como o recebimento foi confirmado (ex.: respondeu no WhatsApp em 15/12).'] });
+		const feito = await termo.confirmar(req, achado.r, achado.t, { observacao });
+		res.json({ success: true, message: `Termo de entrega nº ${achado.t.id} confirmado${feito.resolvido ? '; o retrabalho passou para Resolvido' : ''}.`, ...feito });
+	} catch (erro) { falha(res, erro, 'confirmar o termo de entrega'); }
 };

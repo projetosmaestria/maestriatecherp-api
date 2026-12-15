@@ -51,6 +51,30 @@ router.post('/importar', verificarjwt, exigir('1048.07'), (req, res) => {
 	/* #swagger.parameters['body'] = { in: 'body', schema: { simular: true, atualizar: false, linhas: [{ ID: '51V', OP: '042.26.001-01', CLIENTE: '', DEALER: '', CIDADE: '', UF: '', 'DATA ABERTURA': '05/11/2026', 'DATA DA OCORRÊNCIA': '03/11/2026', 'CLASSIFICAÇÃO': 'Produção', 'DESCRIÇÃO DO PRODUTO': 'Placa com risco', STATUS: 'Produção' }] } } */
 	c.importar(req, res);
 });
+router.get('/termo/:termoId/pdf', verificarjwt, exigir('1048.01'), (req, res) => {
+	/* #swagger.tags = ['PPCP'] */
+	/* #swagger.description = `PDF do termo de entrega do retrabalho (dados da empresa, do retrabalho e da entrega, declaração e campos de assinatura). <code>baixar=1</code> para download.` */
+	/* #swagger.parameters['baixar'] = { in: 'query', type: 'string', description: '1 = arquivo para download (attachment).' } */
+	c.termoPdf(req, res);
+});
+router.post('/termo/:termoId/reenviar', verificarjwt, exigir('1048.09'), (req, res) => {
+	/* #swagger.tags = ['PPCP'] */
+	/* #swagger.description = `Envia de novo o termo (PDF + pedido de confirmação) pela fila do XKEYchat, opcionalmente para outro celular. Termo confirmado: 422. Sem o XKEYchat ativo na empresa do retrabalho: 409.` */
+	/* #swagger.parameters['body'] = { in: 'body', schema: { celular: '(48) 99999-9999' } } */
+	c.reenviarTermo(req, res);
+});
+router.post('/termo/:termoId/assinado', verificarjwt, exigir('1048.09'), (req, res) => {
+	/* #swagger.tags = ['PPCP'] */
+	/* #swagger.description = `Anexa o termo assinado (PDF ou foto, até 5 MB) às fotos e arquivos do retrabalho, confirma o termo e passa o retrabalho para Resolvido.` */
+	/* #swagger.parameters['body'] = { in: 'body', schema: { arquivo: { nome: 'termo-assinado.pdf', conteudo: 'data:application/pdf;base64,...' } } } */
+	c.termoAssinado(req, res);
+});
+router.post('/termo/:termoId/confirmar', verificarjwt, exigir('1048.09'), (req, res) => {
+	/* #swagger.tags = ['PPCP'] */
+	/* #swagger.description = `Confirma o termo manualmente (ex.: o responsável respondeu pelo WhatsApp Web), com a observação de como foi confirmado, e passa o retrabalho para Resolvido.` */
+	/* #swagger.parameters['body'] = { in: 'body', schema: { observacao: 'Respondeu no WhatsApp em 15/12' } } */
+	c.confirmarTermo(req, res);
+});
 router.get('/anexo/:anexoId', verificarjwt, exigir('1048.01'), (req, res) => {
 	/* #swagger.tags = ['PPCP'] */
 	c.anexo(req, res);
@@ -90,6 +114,17 @@ router.post('/:id/anexos', verificarjwt, exigir(['1048.03', '1048.02']), (req, r
 	/* #swagger.tags = ['PPCP'] */
 	/* #swagger.parameters['body'] = { in: 'body', schema: { origem: 'A', anexos: [{ nome: 'foto.jpg', conteudo: 'data:image/jpeg;base64,...' }] } } */
 	c.incluirAnexos(req, res);
+});
+router.get('/:id/termos', verificarjwt, exigir('1048.01'), (req, res) => {
+	/* #swagger.tags = ['PPCP'] */
+	/* #swagger.description = `Termos de entrega do retrabalho (situação: G aguardando assinatura, A aguardando resposta, C confirmado, D com problema, F falha no envio, X sem resposta em 7 dias), as sugestões para um termo novo (responsável e celular do último termo da obra ou do pedido), se o XKEYchat está ativo e se o usuário tem a 1048.09.` */
+	c.termos(req, res);
+});
+router.post('/:id/termo', verificarjwt, exigir('1048.09'), (req, res) => {
+	/* #swagger.tags = ['PPCP'] */
+	/* #swagger.description = `Gera o termo de entrega (retrabalho Enviado ou Resolvido; senão 422). <code>forma</code>: P só o PDF (GET /retrabalho/termo/:termoId/pdf), X envia o PDF e o pedido de confirmação pela fila do XKEYchat (só com a integração ativa na empresa do retrabalho; a resposta SIM confirma o termo e resolve o retrabalho, outra resposta deixa o termo com problema e avisa no sino), W devolve <code>link_whatsapp</code> (WhatsApp Web) com a mensagem. Celular obrigatório em X e W.` */
+	/* #swagger.parameters['body'] = { in: 'body', schema: { forma: 'X', data_entrega: '2026-12-15', hora_entrega: '14:30', responsavel: 'Carlos Souza', documento: '', observacao: '', celular: '(48) 99999-9999' } } */
+	c.criarTermo(req, res);
 });
 router.post('/:id/gerar_op', verificarjwt, exigir('1048.06'), (req, res) => {
 	/* #swagger.tags = ['PPCP'] */

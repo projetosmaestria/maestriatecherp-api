@@ -52,11 +52,12 @@ async function limpar() {
 	])];
 	if (registros.length) {
 		const ids = registros.map((l) => l.c);
+		if (await u.existeTabela('principal', 'retrabalho_termo')) await u.sql(`DELETE FROM ${T('principal', 'retrabalho_termo')} WHERE RETRABALHO IN (?)`, [ids]);
 		await u.sql(`DELETE FROM ${T('principal', 'retrabalho_anexo')} WHERE RETRABALHO IN (?)`, [ids]);
 		await u.sql(`DELETE FROM ${T('principal', 'retrabalho')} WHERE CODIGO IN (?)`, [ids]);
 		await u.sql(`DELETE FROM ${T('xlog', 'log_alteracao')} WHERE TABELA = 'retrabalho' AND REGISTRO_ID IN (?)`, [ids.map(String)]).catch(() => {});
 		// Numeração volta ao menor livre (o MySQL ajusta para o maior código + 1): os prints mostram números baixos
-		for (const t of ['retrabalho', 'retrabalho_anexo']) await u.sql(`ALTER TABLE ${T('principal', t)} AUTO_INCREMENT = 1`);
+		for (const t of ['retrabalho', 'retrabalho_anexo', 'retrabalho_termo']) await u.sql(`ALTER TABLE ${T('principal', t)} AUTO_INCREMENT = 1`).catch(() => {});
 	}
 	if (ops.length) {
 		await u.sql(`DELETE FROM ${T('xlog', 'log_alteracao')} WHERE TABELA = 'producoes' AND REGISTRO_ID IN (?)`, [ops.map(String)]).catch(() => {});
@@ -160,8 +161,20 @@ async function gerar(ctx) {
 	await u.api('POST', '/retrabalho/importar', { linhas, simular: true });
 	const importados = await u.api('POST', '/retrabalho/importar', { linhas, simular: false });
 
+	// Termo de entrega: o da fachada (resolvida) em PDF, confirmado manualmente; o do letreiro (enviado) pelo XKEYchat
+	// simulado, aguardando a resposta (responda com POST /_simulador/resposta { to: '5543999112233', text: 'SIM' })
+	const termos = {};
+	const fachada = await u.api('POST', `/retrabalho/${r.fachada}/termo`, {
+		forma: 'P', data_entrega: u.dia(-12), hora_entrega: '15:20', responsavel: 'Marcos Lima', documento: '', observacao: 'Entregue ao encarregado da obra',
+	});
+	termos.fachada = fachada.termo.id;
+	await u.api('POST', `/retrabalho/termo/${termos.fachada}/confirmar`, { observacao: 'Termo assinado na obra pelo encarregado' });
+	termos.letreiro = await u.api('POST', `/retrabalho/${r.letreiro}/termo`, {
+		forma: 'X', data_entrega: u.dia(-1), hora_entrega: '10:00', responsavel: 'Carla Nunes', celular: '(43) 99911-2233',
+	}).then((x) => x.termo.id).catch((e) => { console.warn('Termo pelo XKEYchat não enviado (simulador fora do ar?):', e.message); return null; });
+
 	if (ctx && ctx.contagem) ctx.contagem.retrabalhos = `${Object.keys(r).length + importados.resumo.incluidos} retrabalhos, OPs de retrabalho ${opGrade} e ${opPorta}`;
-	return { retrabalhos: r, ops: [opGrade, opPorta], importacao: importados.resumo };
+	return { retrabalhos: r, ops: [opGrade, opPorta], importacao: importados.resumo, termos };
 }
 
 module.exports = { gerar, limpar };

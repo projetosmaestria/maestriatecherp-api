@@ -85,7 +85,7 @@ const SELECT = () => `
 	r.CLASSIFICACAO classificacao, k.NOME classificacao_nome, r.DESCRICAO descricao, r.SITUACAO situacao,
 	DATE_FORMAT(r.DATA_RESOLUCAO, '%Y-%m-%d') data_resolucao, r.OP_RETRABALHO op_retrabalho, opr.SITUACAO op_retrabalho_situacao,
 	r.OUTROS_CUSTOS outros_custos, r.OUTROS_CUSTOS_DESCRICAO outros_custos_descricao, r.ORIGEM origem, r.ID_ORIGEM id_origem,
-	${catalogo.SQL.anexos()} qtd_anexos,
+	${catalogo.SQL.anexos()} qtd_anexos, ${catalogo.SQL.termo()} termo_situacao,
 	r.CRIADO_POR criado_por, COALESCE(NULLIF(TRIM(vc.APELIDO), ''), TRIM(vc.NOME)) criado_por_nome, DATE_FORMAT(r.CRIADO_EM, '%Y-%m-%d %H:%i:%s') criado_em,
 	r.ALTERADO_POR alterado_por, COALESCE(NULLIF(TRIM(va.APELIDO), ''), TRIM(va.NOME)) alterado_por_nome, DATE_FORMAT(r.ALTERADO_EM, '%Y-%m-%d %H:%i:%s') alterado_em`;
 
@@ -114,6 +114,8 @@ function formatar(l) {
 	r.outros_custos = dinheiro(r.outros_custos);
 	r.situacao_nome = SITUACOES[r.situacao] || r.situacao;
 	r.origem_nome = ORIGENS[r.origem] || r.origem;
+	r.termo_situacao = r.termo_situacao || 'N';
+	r.termo_situacao_nome = (catalogo.TERMOS.find((t) => t.valor === r.termo_situacao) || {}).texto || '';
 	r.pedido_numero = r.pedido ? r.pedido_numero : null;
 	r.descricao = String(r.descricao || '');
 	return r;
@@ -177,6 +179,8 @@ function ordemSql(q, cat, escolhidas) {
 	} catch (e) { pedida = null; }
 	if (!pedida || !pedida.campo) return 'r.CODIGO DESC';
 	const dir = String(pedida.ordem || pedida.direcao || 'asc').toLowerCase() === 'desc' ? 'DESC' : 'ASC';
+	// Termo de entrega: os que pedem atenção primeiro (com problema, falha, sem resposta, aguardando)
+	if (pedida.campo === 'termo') return `FIELD(${catalogo.SQL.termo()}, 'D', 'F', 'X', 'A', 'G', 'C', 'N') ${dir}, r.CODIGO DESC`;
 	const base = ORDENS[pedida.campo];
 	const expr = base || colunasGrid.ordemDa(cat, escolhidas, pedida.campo);
 	if (!expr) return 'r.CODIGO DESC';
