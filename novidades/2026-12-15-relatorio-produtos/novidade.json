@@ -1,0 +1,9 @@
+{
+  "titulo": "Relatório de produtos no SAX Web",
+  "descricao": "O relatório de produtos do SAX desktop agora está no SAX Web: escolha os campos que quer ver (código, identificações, unidade, estoque atual, custos, último fornecedor, grupo, marca, classificação fiscal e outros) e filtre por código, grupo, subgrupo, marca, categoria, NCM, setor, local, tipo, datas de cadastro ou lançamento, promoção e integração. Agrupe por grupo, marca, classificação fiscal ou categoria e exiba, para cada produto, o estoque por setor, a composição, os serviços, os associados e os clientes e fornecedores de um período. Exporte em PDF, Excel (uma aba por seção) ou CSV.\nOnde fica: Compra e Estoque > Estoque > Relatório de produtos.\nPermissão: 009.05 (Aba Venda e Faturamento > Cadastros > Produtos > 009 - Cadastro > Relatórios); custo médio e último custo usam a 009.11.",
+  "modulo": 2,
+  "data_inicio": "2026-12-15",
+  "data_fim": "2027-01-14",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-relatorio-de-produtos/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

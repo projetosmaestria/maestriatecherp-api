@@ -219,6 +219,7 @@ module.exports = function (app) {
     app.use('/planilha_estoque', require('./routes/compra/planilha_estoque'));
     app.use('/produtos_setores', require('./routes/compra/produtos_setores'));
     app.use('/comparativo_setores', require('./routes/compra/comparativo_setores'));
+    app.use('/relatorio_produtos', require('./routes/compra/relatorio_produtos'));
     app.use('/lotes_series', require('./routes/compra/lotes_series'));
     app.use('/corretor_lotes', require('./routes/compra/corretor_lotes'));
     app.use('/acerto_estoque', require('./routes/compra/acerto_estoque'));
