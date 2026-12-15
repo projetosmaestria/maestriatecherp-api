@@ -128,7 +128,8 @@ router.post('/:id/termo', verificarjwt, exigir('1048.09'), (req, res) => {
 });
 router.post('/:id/gerar_op', verificarjwt, exigir('1048.06'), (req, res) => {
 	/* #swagger.tags = ['PPCP'] */
-	/* #swagger.description = `Gera a OP de retrabalho pelo serviço oficial de OP (produto do retrabalho, quantidade 1, empresa do retrabalho) e a liga ao registro.` */
+	/* #swagger.description = `Gera a OP de retrabalho pelo serviço oficial de OP (produto do retrabalho, quantidade 1, empresa do retrabalho) e a liga ao registro. Com verificar: true só confere se a OP pode ser criada, sem gravar (200 com pode: true). Recusa: 422 com o motivo em message e a lista em erros (ex.: produto sem roteiro de produção ou sem estrutura, com o caminho do cadastro).` */
+	/* #swagger.parameters['body'] = { in: 'body', schema: { quantidade: 1, verificar: false } } */
 	c.gerarOp(req, res);
 });
 router.put('/:id/situacao', verificarjwt, exigir('1048.08'), (req, res) => {
