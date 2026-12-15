@@ -14,8 +14,8 @@ Recurso disponível para todas as empresas (controlado pela permissão), no mód
 6. Item/produto do retrabalho é registrado (produto do pedido ou da OP), para analisar por produto/subgrupo.
 7. Abertura também pelo aplicativo (com fotos); `ORIGEM` = `W` web, `A` app, `I` importação.
 8. Importação da planilha atual (XLSX): ID de origem guardado (`ID_ORIGEM`, ex.: `51V`), pedido casado por `ID_INTERNA`, classificação por nome, situação "Produção" → `P`. Simulação antes de gravar.
-9. Custos: OP de retrabalho gerada (ou vinculada) a partir do registro; material = empenho da OP (`ajuste_empenho`: custo × quantidade utilizada, ou prevista se ainda não utilizada); horas = `apontamento.TEMPO_GASTO` da OP; mão de obra = horas × parâmetro da empresa "Custo da hora de retrabalho"; mais "outros custos" digitados (frete, viagem). Total = soma.
-10. Permissão **1048 - Retrabalhos** (era 1045; ver "Ajustes da etapa 1"): `.01` Consultar, `.02` Novo, `.03` Alterar, `.04` Excluir, `.05` Relatórios, `.06` Gerar OP de retrabalho, `.07` Importar planilha, `.08` Alterar situação (15/12/2026).
+9. Custos: OP de retrabalho gerada (ou vinculada) a partir do registro; material = empenho da OP (`ajuste_empenho`: custo × quantidade utilizada, ou prevista se ainda não utilizada); horas = `apontamento.TEMPO_GASTO` da OP; mão de obra = horas × parâmetro da empresa "Custo da hora de retrabalho"; mais as despesas do retrabalho (frete, viagem, diária; pendentes e aprovadas — ver `despesas.md`; até 15/12/2026 era um campo único "Outros custos"). Total = soma.
+10. Permissão **1048 - Retrabalhos** (era 1045; ver "Ajustes da etapa 1"): `.01` Consultar, `.02` Novo, `.03` Alterar, `.04` Excluir, `.05` Relatórios, `.06` Gerar OP de retrabalho, `.07` Importar planilha, `.08` Alterar situação (15/12/2026), `.09` Termo de entrega (15/12/2026), `.10` Lançar despesas e `.11` Aprovar despesas e gerar financeiro (15/12/2026, `despesas.md`).
 11. Classificações usam a mesma permissão (1048.02/.03/.04 para gravar; consulta liberada para os modais).
 12. Banco: tabelas novas `retrabalho`, `retrabalho_classificacao`, `retrabalho_anexo` em `${DB_PREFIX}_principal`; sem chave estrangeira nos vínculos com pedido/OP/produto (desktop grava 0), validados na API (422). Nenhuma tabela do desktop é alterada, exceto o que o parâmetro de custo/hora exigir (seguir o padrão do catálogo de parâmetros).
 
@@ -30,7 +30,7 @@ Recurso disponível para todas as empresas (controlado pela permissão), no mód
 | `GET /retrabalho/vinculo?pedido=<codigo>` ou `?op=<codigo>` | Cliente, dealer, cidade, UF, ID_INTERNA, itens (produto, descrição) para preencher a tela |
 | `GET /retrabalho/:id` | Registro completo (com dados derivados) |
 | `GET /retrabalho/:id/resumo` | Prévia (painel lateral) |
-| `GET /retrabalho/:id/custos` | `{ material, horas, custo_hora, mao_obra, outros, total, op_retrabalho }` |
+| `GET /retrabalho/:id/custos` | `{ material, horas, custo_hora, mao_obra, despesas, despesas_pendentes, despesas_aprovadas, outros (= despesas), total, op_retrabalho }` |
 | `POST /retrabalho` | Inclui (1048.02) |
 | `PUT /retrabalho/:id` | Altera (1048.03) |
 | `PUT /retrabalho/:id/situacao` | Muda só a situação (1048.08 Alterar situação) — usado pelo app e pela grid |
@@ -40,7 +40,7 @@ Recurso disponível para todas as empresas (controlado pela permissão), no mód
 | `POST /retrabalho/importar` | `{ linhas: [...], simular: true|false }` → prévia com erros por linha / gravação (1048.07) |
 | `GET/POST/PUT/DELETE /retrabalho_classificacao` | Cadastro das classificações (409 se em uso → inativar) |
 
-Campos do corpo (`POST`/`PUT`): `pedido`, `op`, `produto`, `item`, `data_abertura`, `data_ocorrencia`, `data_resolucao`, `classificacao`, `descricao`, `situacao`, `op_retrabalho`, `outros_custos`, `outros_custos_descricao`, `id_origem`, `origem`, `anexos_novos` (`[{ nome, tipo, conteudo }]`, base64 ou data URL, só no `POST`).
+Campos do corpo (`POST`/`PUT`): `pedido`, `op`, `produto`, `item`, `data_abertura`, `data_ocorrencia`, `data_resolucao`, `classificacao`, `descricao`, `situacao`, `op_retrabalho`, `id_origem`, `origem`, `anexos_novos` (`[{ nome, tipo, conteudo }]`, base64 ou data URL, só no `POST`).
 
 ## Ajustes da etapa 1 (08/12/2026, banco e API)
 

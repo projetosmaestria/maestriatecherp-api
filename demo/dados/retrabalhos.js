@@ -3,10 +3,12 @@
 //   - custo da hora de mão de obra da empresa 1 (R$ 78,50) pela tela de parâmetros da empresa;
 //   - classificações: as 6 do script (incluídas pela API quando o banco foi recriado sem elas), "Fornecedor externo" incluída e "Montagem em campo" incluída e inativada;
 //   - retrabalhos dos pedidos de comunicação visual (PVC-20x, com redes/dealers e cidades diferentes):
-//       PVC-201 fachada: Instalação, resolvido, com diária da equipe em "outros custos"
+//       PVC-201 fachada: Instalação, resolvido, com a diária da equipe em despesa aprovada (título a pagar gerado)
 //       PVC-201 letreiro: Transporte, enviado (situação trocada pela API: histórico)
 //       PVC-204 totem: Expedição, aberto, com duas fotos
-//       PVC-205 pórtico: Projetos, aberto, alterado pela API (descrição e outros custos: histórico)
+//       PVC-205 pórtico: Projetos, aberto, alterado pela API (descrição: histórico) e com despesa sem fornecedor
+//   - despesas (script_retrabalho_despesas.sql, 1048.10/1048.11): aprovadas com título, pendentes (uma com cupom
+//     NFC-e fictício com QR, lido pela API) e uma recusada
 //       PVC-202 placa: Comercial, em produção
 //       PVC-206 fachada: Produção, resolvido há mais de um mês
 //   - retrabalhos dos pedidos da serralheria (OPD-101, produtos com roteiro e estrutura):
@@ -41,9 +43,41 @@ function png(largura, altura, fundo, faixa) {
 	return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), bloco('IHDR', ihdr), bloco('IDAT', zlib.deflateSync(Buffer.concat(linhas))), bloco('IEND', Buffer.alloc(0))]).toString('base64');
 }
 
+/**
+ * Cupom NFC-e fictício (JPEG com QR code de chave inventada) com o CNPJ de um fornecedor do demo, para o print da
+ * leitura do comprovante. Dígitos verificadores válidos; nenhum dado real.
+ */
+async function cupomFicticio({ nome, cnpj, valor, data, numero }) {
+	const sharp = require('sharp');
+	const bwip = require('bwip-js');
+	const c = String(cnpj || '').replace(/\D/g, '').padStart(14, '0');
+	const dv = (b) => { let t = 0; let p = 2; for (let i = b.length - 1; i >= 0; i--) { t += Number(b[i]) * p; p = p === 9 ? 2 : p + 1; } const r = t % 11; return b + (r < 2 ? 0 : 11 - r); };
+	const [a, m, d] = data.split('-');
+	const chave = dv(`42${a.slice(2)}${m}${c}65001${String(numero).padStart(9, '0')}1${'27182818'}`);
+	const qr = await bwip.toBuffer({ bcid: 'qrcode', text: `https://sat.sef.sc.gov.br/nfce/consulta?p=${chave}|2|1|1|DEMO`, scale: 4 });
+	const fmt = c.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
+	const moeda = valor.toFixed(2).replace('.', ',');
+	const linhas = [nome.toUpperCase().slice(0, 34), `CNPJ: ${fmt}`, 'Documento Auxiliar da NFC-e', '', '001 FRETE DE RETORNO      1   ' + moeda, '',
+		`VALOR TOTAL R$            ${moeda}`, 'FORMA PAGAMENTO     PIX', `VALOR PAGO R$             ${moeda}`, '', `NFC-e n ${String(numero).padStart(9, '0')} Serie 001`, `Emissao ${d}/${m}/${a} 10:12:40`];
+	const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="680" height="${linhas.length * 34 + 380}"><rect width="100%" height="100%" fill="#fbfaf5"/>${linhas.map((l, i) => `<text x="30" y="${50 + i * 34}" font-family="Courier New, monospace" font-size="23" fill="#222">${esc(l)}</text>`).join('')}</svg>`;
+	const base = await sharp(Buffer.from(svg)).png().toBuffer();
+	const jpg = await sharp(base).composite([{ input: qr, top: linhas.length * 34 + 60, left: 210 }]).jpeg({ quality: 82 }).toBuffer();
+	return `data:image/jpeg;base64,${jpg.toString('base64')}`;
+}
+
 async function limpar() {
 	const T = u.T;
 	if (!(await u.existeTabela('principal', 'retrabalho'))) return;
+	// Títulos a pagar gerados pela aprovação das despesas (histórico "Retrabalho N - despesa M: ...")
+	if (await u.existeTabela('principal', 'retrabalho_despesa')) {
+		const titulos = (await u.sql(`SELECT d.TITULO t FROM ${T('principal', 'retrabalho_despesa')} d JOIN ${T('principal', 'retrabalho')} r ON r.CODIGO = d.RETRABALHO
+			WHERE d.TITULO IS NOT NULL AND (r.ID_ORIGEM LIKE 'PLAN-%' OR r.PEDIDO IN (SELECT CODIGO FROM ${T('principal', 'cad_orca')} WHERE ID_INTERNA LIKE 'PVC-2%' OR ID_INTERNA LIKE 'OPD-10%'))`)).map((l) => l.t);
+		if (titulos.length) {
+			await u.sql(`DELETE FROM ${T('financeiro', 'ct_pagar')} WHERE CODIGO IN (?) AND IFNULL(VALOR_PAGO, 0) = 0`, [titulos]);
+			await u.sql(`DELETE FROM ${T('xlog', 'log_alteracao')} WHERE TABELA = 'ct_pagar' AND REGISTRO_ID IN (?)`, [titulos.map(String)]).catch(() => {});
+		}
+	}
 	const pedidos = (await u.sql(`SELECT CODIGO c FROM ${T('principal', 'cad_orca')} WHERE ID_INTERNA LIKE 'PVC-2%' OR ID_INTERNA LIKE 'OPD-10%'`)).map((l) => l.c);
 	const registros = await u.sql(`SELECT CODIGO c, OP_RETRABALHO op FROM ${T('principal', 'retrabalho')} WHERE ID_ORIGEM LIKE 'PLAN-%'${pedidos.length ? ' OR PEDIDO IN (?)' : ''}`, pedidos.length ? [pedidos] : []);
 	const ops = [...new Set([
@@ -53,11 +87,17 @@ async function limpar() {
 	if (registros.length) {
 		const ids = registros.map((l) => l.c);
 		if (await u.existeTabela('principal', 'retrabalho_termo')) await u.sql(`DELETE FROM ${T('principal', 'retrabalho_termo')} WHERE RETRABALHO IN (?)`, [ids]);
+		if (await u.existeTabela('principal', 'retrabalho_despesa')) {
+			const despesas = (await u.sql(`SELECT ID i FROM ${T('principal', 'retrabalho_despesa')} WHERE RETRABALHO IN (?)`, [ids])).map((l) => String(l.i));
+			if (despesas.length) await u.sql(`DELETE FROM ${T('xlog', 'log_alteracao')} WHERE TABELA = 'retrabalho_despesa' AND REGISTRO_ID IN (?)`, [despesas]).catch(() => {});
+			await u.sql(`DELETE FROM ${T('principal', 'retrabalho_anexo')} WHERE RETRABALHO IN (?)`, [ids]);
+			await u.sql(`DELETE FROM ${T('principal', 'retrabalho_despesa')} WHERE RETRABALHO IN (?)`, [ids]);
+		}
 		await u.sql(`DELETE FROM ${T('principal', 'retrabalho_anexo')} WHERE RETRABALHO IN (?)`, [ids]);
 		await u.sql(`DELETE FROM ${T('principal', 'retrabalho')} WHERE CODIGO IN (?)`, [ids]);
 		await u.sql(`DELETE FROM ${T('xlog', 'log_alteracao')} WHERE TABELA = 'retrabalho' AND REGISTRO_ID IN (?)`, [ids.map(String)]).catch(() => {});
 		// Numeração volta ao menor livre (o MySQL ajusta para o maior código + 1): os prints mostram números baixos
-		for (const t of ['retrabalho', 'retrabalho_anexo', 'retrabalho_termo']) await u.sql(`ALTER TABLE ${T('principal', t)} AUTO_INCREMENT = 1`).catch(() => {});
+		for (const t of ['retrabalho', 'retrabalho_anexo', 'retrabalho_termo', 'retrabalho_despesa']) await u.sql(`ALTER TABLE ${T('principal', t)} AUTO_INCREMENT = 1`).catch(() => {});
 	}
 	if (ops.length) {
 		await u.sql(`DELETE FROM ${T('xlog', 'log_alteracao')} WHERE TABELA = 'producoes' AND REGISTRO_ID IN (?)`, [ops.map(String)]).catch(() => {});
@@ -105,11 +145,10 @@ async function gerar(ctx) {
 	r.fachada = await criar({
 		pedido: pedidos['PVC-201'], item: 1, data_abertura: u.dia(-16), data_ocorrencia: u.dia(-17), classificacao: classes['Instalação'],
 		descricao: 'Fachada instalada fora de prumo: a equipe voltou à obra para reposicionar os suportes.', situacao: 'R', data_resolucao: u.dia(-12),
-		outros_custos: 420, outros_custos_descricao: 'Diária da equipe de instalação',
 	});
 	r.letreiro = await criar({
 		pedido: pedidos['PVC-201'], item: 3, data_abertura: u.dia(-9), data_ocorrencia: u.dia(-10), classificacao: classes['Transporte'],
-		descricao: 'Letreiro chegou com duas letras soltas por falta de calço na carga.', situacao: 'P', outros_custos: 180, outros_custos_descricao: 'Frete de retorno',
+		descricao: 'Letreiro chegou com duas letras soltas por falta de calço na carga.', situacao: 'P',
 	});
 	await u.api('PUT', `/retrabalho/${r.letreiro}/situacao`, { situacao: 'E' });
 	r.totem = await criar({
@@ -122,7 +161,7 @@ async function gerar(ctx) {
 		descricao: 'Medida do vão diferente do projeto.',
 	});
 	await u.api('PUT', `/retrabalho/${r.portico}`, {
-		descricao: 'Medida do vão 15 cm menor que a do projeto aprovado: refazer as travessas do pórtico.', outros_custos: 95, outros_custos_descricao: 'Nova visita técnica',
+		descricao: 'Medida do vão 15 cm menor que a do projeto aprovado: refazer as travessas do pórtico.',
 	});
 	r.placa = await criar({
 		pedido: pedidos['PVC-202'], item: 3, data_abertura: u.dia(-5), data_ocorrencia: u.dia(-6), classificacao: classes['Comercial'],
@@ -130,7 +169,7 @@ async function gerar(ctx) {
 	});
 	r.antigo = await criar({
 		pedido: pedidos['PVC-206'], item: 1, data_abertura: u.dia(-45), data_ocorrencia: u.dia(-46), classificacao: classes['Produção'],
-		descricao: 'Bolha na película do ACM percebida na conferência final.', situacao: 'R', data_resolucao: u.dia(-40), outros_custos: 60, outros_custos_descricao: 'Película nova',
+		descricao: 'Bolha na película do ACM percebida na conferência final.', situacao: 'R', data_resolucao: u.dia(-40),
 	});
 
 	// Serralheria: OPs de retrabalho pelo serviço oficial de OP
@@ -150,6 +189,33 @@ async function gerar(ctx) {
 		descricao: 'Fechadura do fornecedor veio com o cilindro invertido; trocar e regular a porta.',
 	});
 	const opPorta = (await u.api('POST', `/retrabalho/${r.porta}/gerar_op`, {})).op_retrabalho;
+
+	// Despesas: lançadas sem financeiro; aprovar gera o título a pagar (plano, centro e vencimento só na aprovação)
+	const despesas = {};
+	if (await u.existeTabela('principal', 'retrabalho_despesa')) {
+		const [forn] = await u.sql(`SELECT CODIGO c, COALESCE(NULLIF(TRIM(NOME_FANTASIA), ''), RAZAO_SOCIAL) n, CNPJ cnpj FROM ${T('publico', 'cad_forn')} WHERE ATIVO <> 'N' AND CNPJ <> '' ORDER BY CODIGO LIMIT 1`);
+		const [transp] = await u.sql(`SELECT CODIGO c, COALESCE(NULLIF(TRIM(NOME_FANTASIA), ''), RAZAO_SOCIAL) n, CNPJ cnpj FROM ${T('publico', 'cad_forn')} WHERE ATIVO <> 'N' AND CNPJ <> '' AND CODIGO <> ? ORDER BY CODIGO LIMIT 1`, [forn ? forn.c : 0]);
+		const [plano] = await u.sql(`SELECT CODIGO c FROM ${T('principal', 'plano_financeiro')} WHERE ATIVO <> 'N' ORDER BY CODIGO DESC LIMIT 1`);
+		const [centro] = await u.sql(`SELECT CODIGO c FROM ${T('principal', 'centro_custo')} WHERE ATIVO <> 'N' ORDER BY CODIGO LIMIT 1`);
+		const lancar = async (ret, dados) => (await u.api('POST', `/retrabalho/${ret}/despesas`, dados)).data.id;
+		despesas.diaria = await lancar(r.fachada, { data: u.dia(-15), descricao: 'Diária da equipe de instalação', valor: '420,00', fornecedor: forn && forn.c, documento: '1187', origem: 'A' });
+		despesas.pelicula = await lancar(r.antigo, { data: u.dia(-43), descricao: 'Película nova para o ACM', valor: '60,00', fornecedor: forn && forn.c, documento: '903' });
+		if (plano && centro) {
+			await u.api('POST', '/retrabalho/despesas/aprovar', { ids: [despesas.diaria, despesas.pelicula], vencimento: u.dia(10), plano: plano.c, centro: centro.c });
+		}
+		// Frete com o cupom fictício (o fornecedor sai da leitura do QR) e visita técnica sem fornecedor: aguardando aprovação
+		const cupom = transp ? await cupomFicticio({ nome: transp.n, cnpj: transp.cnpj, valor: 180, data: u.dia(-8), numero: 4321 }) : null;
+		const lido = cupom ? await u.api('POST', '/retrabalho/despesas/ler_comprovante', { arquivo: { nome: 'cupom-frete.jpg', conteudo: cupom } }, { tolerar: true }) : null;
+		const sug = (lido && lido.sugestao) || {};
+		despesas.frete = await lancar(r.letreiro, {
+			data: sug.data || u.dia(-8), descricao: 'Frete de retorno do letreiro', valor: sug.valor || '180,00', fornecedor: sug.fornecedor || (transp && transp.c),
+			documento: sug.documento || '4321', origem: 'A', leitura: lido && lido.sugestao ? lido.sugestao : undefined,
+			...(cupom ? { comprovante: { nome: 'cupom-frete.jpg', conteudo: cupom } } : {}),
+		});
+		despesas.visita = await lancar(r.portico, { data: u.dia(-1), descricao: 'Nova visita técnica para medir o vão', valor: '95,00' });
+		despesas.pedagio = await lancar(r.grade, { data: u.dia(-6), descricao: 'Pedágio da entrega', valor: '12,40' });
+		await u.api('POST', '/retrabalho/despesas/recusar', { ids: [despesas.pedagio], motivo: 'Sem comprovante do pedágio' });
+	} else if (ctx) ctx.avisos.push('Retrabalhos: aplique scripts_banco/script_retrabalho_despesas.sql no demo (despesas ignoradas).');
 
 	// Importação da planilha antiga (simulação e gravação)
 	const linhas = [
@@ -174,7 +240,7 @@ async function gerar(ctx) {
 	}).then((x) => x.termo.id).catch((e) => { console.warn('Termo pelo XKEYchat não enviado (simulador fora do ar?):', e.message); return null; });
 
 	if (ctx && ctx.contagem) ctx.contagem.retrabalhos = `${Object.keys(r).length + importados.resumo.incluidos} retrabalhos, OPs de retrabalho ${opGrade} e ${opPorta}`;
-	return { retrabalhos: r, ops: [opGrade, opPorta], importacao: importados.resumo, termos };
+	return { retrabalhos: r, ops: [opGrade, opPorta], importacao: importados.resumo, termos, despesas };
 }
 
 module.exports = { gerar, limpar };

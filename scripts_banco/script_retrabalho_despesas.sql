@@ -14,14 +14,14 @@
 --   2. retrabalho_anexo.DESPESA   comprovantes da despesa ficam com as fotos do retrabalho, marcados com a despesa
 --                                 (NULL = foto do retrabalho). Some com a despesa (ON DELETE CASCADE)
 --   3. "Outros custos"            cada retrabalho com OUTROS_CUSTOS <> 0 vira uma despesa aprovada sem título
---                                 (ORIGEM 'M') e as duas colunas ficam zeradas. As colunas continuam na tabela por
---                                 enquanto (a API antiga ainda as lê); um script futuro as remove
+--                                 (ORIGEM 'M'), uma vez só (não repete se o retrabalho já tem a despesa migrada). As
+--                                 colunas ficam como estão: a API antiga continua mostrando o valor até a nova chegar
+--                                 ao cliente (a nova ignora as colunas); um script futuro as remove
 --   4. Permissões 1048.10 - Lançar despesas e 1048.11 - Aprovar despesas e gerar financeiro
 --      Também no PERMISSOES.xml do desktop (10ª e 11ª linhas da chave 1048). Ninguém recebe: os supervisores liberam.
 --
 -- Impacto no SAX desktop: nenhum (tabela e coluna só do SAX Web; o título gerado é um título comum do Contas a pagar).
--- Reexecutável: tabela, coluna, chave e permissões só são criadas se ainda não existirem; a migração só pega os
--- retrabalhos que ainda têm "Outros custos".
+-- Reexecutável: tabela, coluna, chave e permissões só são criadas se ainda não existirem; a migração não repete.
 -- Rodar depois do script_retrabalhos.sql, do script_retrabalho_situacao_permissao.sql e do script_retrabalho_termo.sql.
 -- ==============================================================================
 
@@ -83,9 +83,8 @@ SELECT r.CODIGO, IFNULL(r.DATA_OCORRENCIA, r.DATA_ABERTURA),
        IF(TRIM(r.OUTROS_CUSTOS_DESCRICAO) = '', 'Outros custos', LEFT(TRIM(r.OUTROS_CUSTOS_DESCRICAO), 255)),
        r.OUTROS_CUSTOS, 'A', 'M', 0, NOW(), r.ALTERADO_POR, NOW()
   FROM `${DB_PREFIX}_principal`.`retrabalho` r
- WHERE r.OUTROS_CUSTOS <> 0;
-
-UPDATE `${DB_PREFIX}_principal`.`retrabalho` SET OUTROS_CUSTOS = 0, OUTROS_CUSTOS_DESCRICAO = '' WHERE OUTROS_CUSTOS <> 0;
+ WHERE r.OUTROS_CUSTOS <> 0
+   AND NOT EXISTS (SELECT 1 FROM `${DB_PREFIX}_principal`.`retrabalho_despesa` x WHERE x.RETRABALHO = r.CODIGO AND x.ORIGEM = 'M');
 
 -- 4. Permissões 1048.10 e 1048.11 ---------------------------------------------------------------------------------
 INSERT IGNORE INTO `${DB_PREFIX}_principal`.`permissoes_funcoes` (PERMISSOES_ITEM_ID, ITEM_CODIGO, ITEM_NOME, ITEM, ITEM_NUMERO, ITEM_IDX, NUMERO_LINHA_ARQUIVO)
