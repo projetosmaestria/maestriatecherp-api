@@ -411,6 +411,7 @@ module.exports = function (app) {
     app.use('/separacao_ocorrencia', require('./routes/vendas/separacao_ocorrencia'));
     app.use('/ocorrencias_entrega', require('./routes/vendas/ocorrencia_entrega'));
     app.use('/conemb', require('./routes/compras/conemb'));
+    app.use('/cruzamento_frete', require('./routes/compras/cruzamento_frete'));
     app.use('/doccob', require('./routes/compras/doccob'));
     app.use('/notfis', require('./routes/compras/notfis'));
     app.use('/pedidos_produto', require('./routes/vendas/pedidos_produto'));

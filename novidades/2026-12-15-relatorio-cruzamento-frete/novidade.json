@@ -1,0 +1,9 @@
+{
+  "titulo": "Relatório Cruzamento de frete no SAX Web",
+  "descricao": "O relatório de cruzamento de frete do SAX desktop agora está no SAX Web: para cada nota com frete, compare o frete cobrado na nota, o frete calculado pela API no pedido e o frete do CT-e da transportadora, com a diferença do CT-e para a nota e os totais do período. Filtre pela emissão, empresa, transportadora e vendedor da nota, e inclua notas avulsas (mesmo fora do período ou canceladas, com o aviso). Marque algumas notas para exportar só elas ou exporte todas do filtro em PDF, Excel ou CSV.\nOnde fica: Compra e Estoque > Compras > Cruzamento de frete.\nPermissão: 486.04 (Aba Venda e Faturamento > Compra > Arquivos Transportadora > 486 - Arquivo OCORREN > Relatórios).",
+  "modulo": 2,
+  "data_inicio": "2026-12-15",
+  "data_fim": "2027-01-14",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-relatorio-cruzamento-de-frete/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
