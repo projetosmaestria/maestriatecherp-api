@@ -92063,7 +92063,7 @@
         "tags": [
           "PPCP"
         ],
-        "description": "Registra o retrabalho. Campos: pedido (código; texto = número interno), op, produto, item, data_ocorrencia, data_abertura, classificacao, descricao, situacao, op_retrabalho, outros_custos, outros_custos_descricao, id_origem, origem (W/A/I) e anexos_novos [{ nome, conteudo }].",
+        "description": "Registra o retrabalho. Campos: pedido (código; texto = número interno), op, produto, item, data_ocorrencia, data_abertura, classificacao, descricao, situacao, op_retrabalho, outros_custos, outros_custos_descricao, id_origem, origem (W/A/I) e anexos_novos [{ nome, conteudo }]. Sem a permissão 1048.08 (Alterar situação) a situação é sempre A (Aberto).",
         "parameters": [
           {
             "name": "body",
@@ -92397,13 +92397,25 @@
         "tags": [
           "PPCP"
         ],
-        "description": "",
+        "description": "Altera o retrabalho (campos não enviados ficam como estão). Mudar a situação exige também a permissão 1048.08 (Alterar situação): sem ela, 403.",
         "parameters": [
           {
             "name": "id",
             "in": "path",
             "required": true,
             "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "situacao": {
+                  "example": "any"
+                }
+              }
+            }
           }
         ],
         "responses": {
@@ -92580,7 +92592,7 @@
         "tags": [
           "PPCP"
         ],
-        "description": "",
+        "description": "Muda só a situação (A Aberto, P Em produção, E Enviado, R Resolvido). Exige a permissão 1048.08 (Alterar situação).",
         "parameters": [
           {
             "name": "id",

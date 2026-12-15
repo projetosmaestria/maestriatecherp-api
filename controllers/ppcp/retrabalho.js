@@ -15,7 +15,8 @@ const filtros = require('./retrabalho_filtros');
  *   GET    /retrabalho/pedidos               busca de pedidos para o vínculo (1048.02 ou 1048.03)
  *   GET    /retrabalho/vinculo               pedido/OP para preencher a tela (1048.02 ou 1048.03)
  *   GET    /retrabalho/:id, /:id/resumo, /:id/custos, /:id/anexos, /anexo/:anexoId   (1048.01)
- *   POST   /retrabalho (1048.02) · PUT /retrabalho/:id e /:id/situacao (1048.03) · DELETE /retrabalho?ids= (1048.04)
+ *   POST   /retrabalho (1048.02) · PUT /retrabalho/:id (1048.03) · PUT /retrabalho/:id/situacao (1048.08) · DELETE /retrabalho?ids= (1048.04)
+ *   Situação só com 1048.08 (Alterar situação): sem ela, a inclusão grava sempre Aberto e a alteração não muda a situação (403).
  *   POST   /retrabalho/:id/gerar_op (1048.06) · POST /retrabalho/importar (1048.07)
  *   POST   /retrabalho/:id/anexos (1048.02 ou 1048.03) · DELETE /retrabalho/anexo/:anexoId (1048.03)
  * Erros: 403 com o caminho da permissão, 404 (não existe ou empresa não liberada), 409 (exclusão bloqueada),
@@ -84,7 +85,7 @@ module.exports.ler = async function (req, res) {
 };
 
 async function permissoesDoUsuario(req) {
-	const codigos = { novo: '1048.02', alterar: '1048.03', excluir: '1048.04', relatorios: '1048.05', gerar_op: '1048.06', importar: '1048.07' };
+	const codigos = { novo: '1048.02', alterar: '1048.03', excluir: '1048.04', relatorios: '1048.05', gerar_op: '1048.06', importar: '1048.07', situacao: '1048.08' };
 	const valores = await Promise.all(Object.values(codigos).map((c) => pode(req, c)));
 	return Object.fromEntries(Object.keys(codigos).map((k, i) => [k, valores[i]]));
 }
@@ -124,11 +125,15 @@ module.exports.custos = async function (req, res) {
 
 /* ---------------------------------------------------------------- gravação */
 
-/** POST /retrabalho — inclui (1048.02). Aceita `anexos_novos` [{ nome, conteudo }] (aplicativo com fotos). */
+/**
+ * POST /retrabalho — inclui (1048.02). Aceita `anexos_novos` [{ nome, conteudo }] (aplicativo com fotos).
+ * Sem 1048.08 (Alterar situação) o retrabalho nasce sempre Aberto, qualquer que seja a situação enviada.
+ */
 module.exports.criar = async function (req, res) {
 	try {
 		const corpo = req.body || {};
-		const { erros, dados } = await servico.validar(req, corpo);
+		const somenteAberto = !(await pode(req, '1048.08'));
+		const { erros, dados } = await servico.validar(req, somenteAberto ? { ...corpo, situacao: 'A' } : corpo);
 		const lidos = servico.lerAnexos(corpo.anexos_novos);
 		const todos = [...erros, ...lidos.erros];
 		if (todos.length) return res.status(422).json({ success: false, message: 'Revise os dados do retrabalho.', erros: todos });
@@ -144,12 +149,17 @@ module.exports.criar = async function (req, res) {
 	} catch (erro) { falha(res, erro, 'registrar o retrabalho'); }
 };
 
-/** PUT /retrabalho/:id — altera (1048.03). Campos não enviados ficam como estão; `op_retrabalho` vincula uma OP existente. */
+/**
+ * PUT /retrabalho/:id — altera (1048.03). Campos não enviados ficam como estão; `op_retrabalho` vincula uma OP existente.
+ * Mudar a situação exige também 1048.08 (403 sem ela; enviar a mesma situação gravada é aceito).
+ */
 module.exports.alterar = async function (req, res) {
 	try {
 		const antes = await lerVisivel(req, res, req.params.id);
 		if (!antes) return;
 		const corpo = req.body || {};
+		const situacaoNova = corpo.situacao === undefined || corpo.situacao === null ? '' : String(corpo.situacao).trim().toUpperCase();
+		if (situacaoNova && situacaoNova !== antes.situacao && !(await pode(req, '1048.08'))) return negar(res, '1048.08');
 		const { erros, dados } = await servico.validar(req, corpo, { atual: antes, codigo: antes.codigo });
 		if (erros.length) return res.status(422).json({ success: false, message: 'Revise os dados do retrabalho.', erros });
 		await servico.atualizar(antes.codigo, dados, Number(req.userId) || 0);
@@ -159,7 +169,7 @@ module.exports.alterar = async function (req, res) {
 	} catch (erro) { falha(res, erro, 'alterar o retrabalho'); }
 };
 
-/** PUT /retrabalho/:id/situacao { situacao } — só a situação (1048.03), para o aplicativo e a grid. */
+/** PUT /retrabalho/:id/situacao { situacao } — só a situação (1048.08 Alterar situação), para o aplicativo e a grid. */
 module.exports.situacao = async function (req, res) {
 	try {
 		const antes = await lerVisivel(req, res, req.params.id);

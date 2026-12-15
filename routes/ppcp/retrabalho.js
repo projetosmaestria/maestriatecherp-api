@@ -61,7 +61,7 @@ router.delete('/anexo/:anexoId', verificarjwt, exigir('1048.03'), (req, res) => 
 });
 router.post('/', verificarjwt, exigir('1048.02'), (req, res) => {
 	/* #swagger.tags = ['PPCP'] */
-	/* #swagger.description = `Registra o retrabalho. Campos: pedido (código; texto = número interno), op, produto, item, data_ocorrencia, data_abertura, classificacao, descricao, situacao, op_retrabalho, outros_custos, outros_custos_descricao, id_origem, origem (W/A/I) e anexos_novos [{ nome, conteudo }].` */
+	/* #swagger.description = `Registra o retrabalho. Campos: pedido (código; texto = número interno), op, produto, item, data_ocorrencia, data_abertura, classificacao, descricao, situacao, op_retrabalho, outros_custos, outros_custos_descricao, id_origem, origem (W/A/I) e anexos_novos [{ nome, conteudo }]. Sem a permissão 1048.08 (Alterar situação) a situação é sempre A (Aberto).` */
 	c.criar(req, res);
 });
 router.delete('/', verificarjwt, exigir('1048.04'), (req, res) => {
@@ -96,13 +96,15 @@ router.post('/:id/gerar_op', verificarjwt, exigir('1048.06'), (req, res) => {
 	/* #swagger.description = `Gera a OP de retrabalho pelo serviço oficial de OP (produto do retrabalho, quantidade 1, empresa do retrabalho) e a liga ao registro.` */
 	c.gerarOp(req, res);
 });
-router.put('/:id/situacao', verificarjwt, exigir('1048.03'), (req, res) => {
+router.put('/:id/situacao', verificarjwt, exigir('1048.08'), (req, res) => {
 	/* #swagger.tags = ['PPCP'] */
+	/* #swagger.description = `Muda só a situação (A Aberto, P Em produção, E Enviado, R Resolvido). Exige a permissão 1048.08 (Alterar situação).` */
 	/* #swagger.parameters['body'] = { in: 'body', schema: { situacao: 'R' } } */
 	c.situacao(req, res);
 });
 router.put('/:id', verificarjwt, exigir('1048.03'), (req, res) => {
 	/* #swagger.tags = ['PPCP'] */
+	/* #swagger.description = `Altera o retrabalho (campos não enviados ficam como estão). Mudar a situação exige também a permissão 1048.08 (Alterar situação): sem ela, 403.` */
 	c.alterar(req, res);
 });
 

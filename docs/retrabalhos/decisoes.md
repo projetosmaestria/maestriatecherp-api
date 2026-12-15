@@ -15,7 +15,7 @@ Recurso disponível para todas as empresas (controlado pela permissão), no mód
 7. Abertura também pelo aplicativo (com fotos); `ORIGEM` = `W` web, `A` app, `I` importação.
 8. Importação da planilha atual (XLSX): ID de origem guardado (`ID_ORIGEM`, ex.: `51V`), pedido casado por `ID_INTERNA`, classificação por nome, situação "Produção" → `P`. Simulação antes de gravar.
 9. Custos: OP de retrabalho gerada (ou vinculada) a partir do registro; material = empenho da OP (`ajuste_empenho`: custo × quantidade utilizada, ou prevista se ainda não utilizada); horas = `apontamento.TEMPO_GASTO` da OP; mão de obra = horas × parâmetro da empresa "Custo da hora de retrabalho"; mais "outros custos" digitados (frete, viagem). Total = soma.
-10. Permissão **1048 - Retrabalhos** (era 1045; ver "Ajustes da etapa 1"): `.01` Consultar, `.02` Novo, `.03` Alterar, `.04` Excluir, `.05` Relatórios, `.06` Gerar OP de retrabalho, `.07` Importar planilha.
+10. Permissão **1048 - Retrabalhos** (era 1045; ver "Ajustes da etapa 1"): `.01` Consultar, `.02` Novo, `.03` Alterar, `.04` Excluir, `.05` Relatórios, `.06` Gerar OP de retrabalho, `.07` Importar planilha, `.08` Alterar situação (15/12/2026).
 11. Classificações usam a mesma permissão (1048.02/.03/.04 para gravar; consulta liberada para os modais).
 12. Banco: tabelas novas `retrabalho`, `retrabalho_classificacao`, `retrabalho_anexo` em `${DB_PREFIX}_principal`; sem chave estrangeira nos vínculos com pedido/OP/produto (desktop grava 0), validados na API (422). Nenhuma tabela do desktop é alterada, exceto o que o parâmetro de custo/hora exigir (seguir o padrão do catálogo de parâmetros).
 
@@ -33,7 +33,7 @@ Recurso disponível para todas as empresas (controlado pela permissão), no mód
 | `GET /retrabalho/:id/custos` | `{ material, horas, custo_hora, mao_obra, outros, total, op_retrabalho }` |
 | `POST /retrabalho` | Inclui (1048.02) |
 | `PUT /retrabalho/:id` | Altera (1048.03) |
-| `PUT /retrabalho/:id/situacao` | Muda só a situação (1048.03) — usado pelo app e pela grid |
+| `PUT /retrabalho/:id/situacao` | Muda só a situação (1048.08 Alterar situação) — usado pelo app e pela grid |
 | `DELETE /retrabalho` (`ids` na query, `?ids=1,2`, ou no corpo) | Exclui selecionados, tudo ou nada (1048.04; 409 se tiver OP de retrabalho com movimento) |
 | `POST /retrabalho/:id/gerar_op` | Gera OP de retrabalho pelo serviço oficial de OP (1048.06); `PUT` com `op_retrabalho` vincula uma existente |
 | `GET /retrabalho/:id/anexos`, `POST /retrabalho/:id/anexos`, `GET /retrabalho/anexo/:anexoId`, `DELETE /retrabalho/anexo/:anexoId` | Fotos/arquivos (até 5 MB) |
@@ -54,3 +54,4 @@ Campos do corpo (`POST`/`PUT`): `pedido`, `op`, `produto`, `item`, `data_abertur
 - **Anexos**: até 20 por retrabalho, 5 MB cada; fotos, vídeos, PDF, Word, Excel e texto. `POST /:id/anexos` aceita `anexos` ou `anexos_novos` e `origem` (`A` no aplicativo).
 - **Classificações**: `GET /retrabalho_classificacao` sem permissão própria (modais e aplicativo); gravar com 1048.02/.03/.04; nome único sem diferença de maiúsculas e acentos (422); exclusão de classificação em uso → 409 (inativar).
 - **Front (próxima etapa)**: incluir o grupo 1048 em `permissoes_grupos()` do `Permission_helper.php` e as tabelas `retrabalho` e `retrabalho_classificacao` em `App\Controllers\Param\UserLog::CADASTROS`; a tela `retrabalhos` já está em `TELAS` de `filtro_salvo.js` e `grid_preferencia.js`.
+- **Alterar situação (1048.08, 15/12/2026, sem chamado)**: só quem tem a 1048.08 muda a situação (formulário, menu da grid, prévia e aplicativo; `PUT /:id/situacao` exige a 1048.08). Sem ela, o `POST` grava sempre Aberto (a situação enviada é ignorada) e o `PUT /:id` responde 403 se a situação mudar (os outros campos seguem a 1048.03). Ninguém recebeu a função no script (`script_retrabalho_situacao_permissao.sql`); supervisor e acesso restrito têm acesso total. Gerar a OP de retrabalho (1048.06) continua passando de Aberto para Em produção, e a importação (1048.07) grava a situação da planilha. `permissoes.situacao` vem em `GET /:id` e `/:id/resumo`.
