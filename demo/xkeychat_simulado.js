@@ -22,7 +22,8 @@
 //   falharEnvio, webhook (URL que recebe os eventos), atrasoWebhookMs }, POST /_simulador/reiniciar,
 //   POST /_simulador/evento { id, status, failureReason } (manda um MESSAGE_UPDATED para o webhook),
 //   POST /_simulador/sessao { to, minutosAtras, clienteEscreveu } (atendimento já aberto para o telefone),
-//   POST /_simulador/resposta { to } (o cliente escreve no atendimento aberto).
+//   POST /_simulador/resposta { to, text? } (o cliente escreve no atendimento aberto; com `text`, a mensagem do contato
+//   fica em /chat/v1/message/:id e o webhook recebe MESSAGE_RECEIVED — ex.: SIM ao termo de entrega do retrabalho).
 const http = require('http');
 const crypto = require('crypto');
 
@@ -117,7 +118,17 @@ function criar() {
     if (caminho === '/_simulador/resposta' && req.method === 'POST') {
       const s = sessaoDo(corpo.to);
       s.lastMessageIn = agoraIso();
-      return json(res, 200, s);
+      if (corpo.text === undefined) return json(res, 200, s);
+      const recebida = { id: uuid(), sessionId: s.id, to: null, de: corpo.to, body: { text: String(corpo.text) }, status: 'RECEIVED', direction: 'TO_HUB', criadaEm: agoraIso() };
+      db.mensagens.push(recebida);
+      if (config.webhook) {
+        const evento = JSON.stringify({ eventType: 'MESSAGE_RECEIVED', date: agoraIso(), content: { id: recebida.id, sessionId: s.id, direction: 'TO_HUB', text: recebida.body.text, contact: { phonenumber: corpo.to } } });
+        const u = new URL(config.webhook);
+        const r = http.request({ hostname: u.hostname, port: u.port, path: u.pathname + u.search, method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(evento) } });
+        r.on('error', () => {});
+        r.end(evento);
+      }
+      return json(res, 200, { sessao: s, mensagem: recebida });
     }
     if (caminho === '/_simulador/evento' && req.method === 'POST') {
       const m = db.mensagens.find((x) => x.id === corpo.id);

@@ -1,0 +1,9 @@
+{
+  "titulo": "Retrabalhos: despesas com comprovante e aprovação que gera o contas a pagar",
+  "descricao": "Agora cada retrabalho pode ter várias despesas (frete, diária, material, viagem...). Quem lança pode anexar a foto do comprovante: o SAX lê a nota ou o recibo e sugere o fornecedor, o documento, a data e o valor, para conferir antes de gravar. Também dá para lançar sem comprovante, digitando os dados. A despesa fica aguardando aprovação e não gera financeiro. Ao aprovar, informe o vencimento, o plano financeiro e o centro de custo: o título a pagar é gerado em aberto para o fornecedor do comprovante. A despesa também pode ser recusada, com o motivo. O botão \"Despesas a aprovar\" na listagem reúne as despesas pendentes de todos os retrabalhos. O antigo campo \"Outros custos\" virou despesa aprovada, e o custo do retrabalho soma as despesas.\nOnde fica: PPCP > Retrabalhos > Registros, no cadastro do retrabalho (seção Despesas) e no aplicativo, no detalhe do retrabalho.\nPermissões: 1048.10 - Lançar despesas e 1048.11 - Aprovar despesas e gerar financeiro (Aba PPCP > Produção > Retrabalhos).",
+  "modulo": 9,
+  "data_inicio": "2026-12-15",
+  "data_fim": "2027-01-14",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-retrabalhos/",
+  "imagens": ["1.jpg", "2.jpg", "3.jpg"]
+}

@@ -223,6 +223,7 @@ const MSG_SEM_VINCULO = 'Seu usuário da MaestriaTech ainda não está vinculado
 const MSG_BLOQUEADO = 'O colaborador vinculado ao seu usuário da MaestriaTech está bloqueado, inativo ou sem acesso ao sistema no cadastro de colaboradores. Procure um supervisor.';
 const MSG_EXPIROU = 'A escolha da empresa expirou. Entre de novo com o seu e-mail e senha.';
 const MSG_PROPRIO = 'Esta empresa tem servidor próprio: entre por usuário e senha.';
+const msgForaDoAr = (nomes) => `O servidor ${nomes.length > 1 ? 'das empresas' : 'da empresa'} ${nomes.join(', ')} está fora do ar ou sem acesso. Tente novamente em instantes ou entre em contato com o suporte.`;
 
 const recusa = (res, status, mensagem, extra = {}) => res.status(status).json({ auth: false, mensagem, message: mensagem, ...extra });
 
@@ -253,11 +254,16 @@ async function opcoesDeEntrada(usuario, lista, corpo) {
         tipo: 'local', cnpj: a.empresa.cnpj, nome: a.nome, colaborador: String(a.colaborador.apelido || a.colaborador.nome || '').trim(), acesso: a,
     }));
     let bloqueado = r.bloqueados.length > 0;
+    // Empresas cuja API (servidor próprio) não respondeu: sem outra opção, o login avisa o servidor fora do ar, não "sem vínculo"
+    const foraDoAr = [];
     if (!remoto) {
         for (const grupo of r.remotos) {
             const rr = await loginXkey.chamarApiCliente(grupo.api, 'auth/xkey',
                 { email: usuario.email, senha: corpo.senha, remoto: true, cnpjs: grupo.empresas.map((e) => e.cnpj) });
-            if (!rr) continue;
+            if (!rr) {
+                foraDoAr.push(...grupo.empresas.map((e) => e.nome || e.cnpj));
+                continue;
+            }
             const nomeDe = (cnpj) => (grupo.empresas.find((e) => e.cnpj === cnpj) || {}).nome;
             if (rr.auth && rr.empresa && rr.empresa.cnpj) {
                 const cnpj = empresas.normalizarCnpj(rr.empresa.cnpj);
@@ -275,7 +281,7 @@ async function opcoesDeEntrada(usuario, lista, corpo) {
         }
     }
     opcoes.sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR', { sensitivity: 'base' }));
-    return { opcoes, bloqueado };
+    return { opcoes, bloqueado, foraDoAr };
 }
 
 /*
@@ -290,7 +296,7 @@ async function entrarNaOpcao(req, res, opcao, xkey) {
     let resposta = opcao.resposta;
     if (!resposta) {
         const rr = await loginXkey.chamarApiCliente(opcao.api, 'auth/xkey/empresa', { chave: opcao.chave, cnpj: opcao.cnpj });
-        if (!rr) return recusa(res, 503, 'O servidor desta empresa não respondeu. Tente novamente ou entre por usuário e senha.');
+        if (!rr) return recusa(res, 503, msgForaDoAr([opcao.nome || opcao.cnpj]), { fora_do_ar: true });
         if (!rr.auth) {
             return recusa(res, rr.status >= 400 ? rr.status : 403, rr.mensagem || rr.message || 'Não foi possível entrar nesta empresa.', rr.sem_vinculo ? { sem_vinculo: true } : {});
         }
@@ -314,8 +320,11 @@ module.exports.xkey = async function (req, res) {
         const corpo = req.body || {};
         console.info(`[Auth/Xkey] POST /auth/xkey email="${corpo.email || corpo.usuario || ''}" remoto=${corpo.remoto === true}`);
         const { usuario, empresas: lista } = await loginXkey.conferirXkey(corpo.email || corpo.usuario, corpo.senha);
-        const { opcoes, bloqueado } = await opcoesDeEntrada(usuario, lista, corpo);
-        console.info(`[Auth/Xkey] usuarioId=${usuario.id} empresasRetornadas=${lista.length} opcoes=${opcoes.length} bloqueado=${bloqueado}`);
+        const { opcoes, bloqueado, foraDoAr } = await opcoesDeEntrada(usuario, lista, corpo);
+        console.info(`[Auth/Xkey] usuarioId=${usuario.id} empresasRetornadas=${lista.length} opcoes=${opcoes.length} bloqueado=${bloqueado} foraDoAr=${foraDoAr.length}`);
+        if (!opcoes.length && foraDoAr.length && !bloqueado) {
+            return recusa(res, 503, msgForaDoAr(foraDoAr), { fora_do_ar: true });
+        }
         if (!opcoes.length) {
             const mensagem = bloqueado ? MSG_BLOQUEADO : MSG_SEM_VINCULO;
             return res.json({ auth: false, sem_vinculo: true, bloqueado, mensagem, message: mensagem });

@@ -332,6 +332,20 @@ describe('servidor próprio (url_node): a API do cliente confere o vínculo e fa
 		expect(res.corpo).toMatchObject({ auth: false, sem_vinculo: true, bloqueado: true });
 	});
 
+	test('só a do cliente e a API dele fora do ar (ex.: túnel do ngrok desligado, 404 em HTML): 503 servidor fora do ar, não sem vínculo', async () => {
+		mockBancos.alfa.cad_vend[0].xkey = null;
+		const paginaNgrok = { ok: false, status: 404, headers: { get: () => 'text/html' }, json: async () => { throw new Error('não é JSON'); }, text: async () => '<html>ERR_NGROK_3200</html>' };
+		for (const cliente of [async () => { throw new Error('ECONNREFUSED'); }, async () => paginaNgrok]) {
+			rotas({ cliente });
+			const res = respostaExpress();
+			await auth.xkey({ body: { email: 'maria@cliente.com.br', senha: 'segredo' } }, res);
+			expect(res.statusCode).toBe(503);
+			expect(res.corpo).toMatchObject({ auth: false, fora_do_ar: true });
+			expect(res.corpo.sem_vinculo).toBeUndefined();
+			expect(res.corpo.mensagem).toMatch(/fora do ar ou sem acesso/);
+		}
+	});
+
 	test('do lado do cliente (remoto): a empresa com url_node é daqui, só os CNPJs pedidos, sem chamar outra API', async () => {
 		mockBancos.gama.cad_vend = [{ codigo: 3, nome: 'MARIA G', apelido: 'MARIA.G', bloqueado: 'N', xkey: 7 }];
 		rotas({ cliente: async () => { throw new Error('não deveria chamar a API do cliente'); } });
