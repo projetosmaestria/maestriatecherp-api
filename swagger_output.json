@@ -38716,6 +38716,50 @@
         ]
       }
     },
+    "/contas_movimento/open_finance_repetidos": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Confere na TecnoSpeed, para cada conta movimento com o Open Finance ligado, os outros cadastros da mesma conta bancária no pagador (até 14/12/2026 cada clique em Open Finance criava um). Não altera nada. Responde <code>{ contas: [{ codigo, nome, descricao, em_uso, repetidos: [{ mascara, extrato_ativo, conexao_ativa, desligar, motivo }] }], total_desligar, falhas, incompleto }</code>; <code>desligar</code> = será desligado pela limpeza (nunca um hash usado por conta movimento nem um cadastro com a conexão do banco ativa). 403: só o acesso restrito. 502: a TecnoSpeed recusou.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/contas_movimento/open_finance_repetidos/limpar": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Desliga na TecnoSpeed o extrato dos cadastros repetidos marcados com <code>desligar</code> na conferência (<code>PUT /account/{hash}</code> com <code>statementActived: false</code>; a TecnoSpeed não exclui cadastro) e registra na auditoria da conta movimento. Responde a conferência com <code>desligado</code> em cada cadastro e o total em <code>desligados</code>. 403: só o acesso restrito. 502: a TecnoSpeed recusou.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/contas_movimento/{id}": {
       "get": {
         "tags": [
@@ -38783,7 +38827,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Remove uma ou mais contas de movimento. Aceita múltiplos códigos separados por vírgula no parâmetro id (ex.: 12,15,20).",
+        "description": "null1",
         "parameters": [
           {
             "name": "id",
@@ -38892,7 +38936,7 @@
     },
     "/contas_movimento/{id}/open_finance": {
       "post": {
-        "description": "null0",
+        "description": "Habilita a conta movimento (tipo Bancária) no Open Finance da TecnoSpeed. Antes de cadastrar a conta de novo, procura um cadastro da mesma conta bancária no pagador: com a conexão ativa (no hash da conta ou em outro cadastro), conclui o vínculo com ele (grava o hash e o id, marca o Open Finance e gera o protocolo do extrato; resposta com vinculoConcluido e reaproveitado); com o cadastro da conta aguardando o consentimento, devolve o link dele. Sem nada aproveitável, cadastra a conta e devolve o link do conector (openfinanceLink e accountHash). Antes de tudo confere a vaga na licença contratada na Xkey (Usuários do módulo OpenFinance do SAX - OpenFinance, matriz e filiais somadas, contando as contas com o Open Finance ligado neste banco e as cadastradas pela API do Xkey Chamados): sem vaga ou sem a habilitação, 409 com licenca: true; sem resposta da Xkey, 503. 409: a TecnoSpeed não liberou o link (ex.: conexão ativa em outro cadastro que não foi encontrado); o hash da conta não é trocado. 400: conta já habilitada ou não bancária. 422: banco, agência ou conta faltando. 403: sem a permissão Alterar (122.03).",
         "parameters": [
           {
             "name": "id",
@@ -38931,7 +38975,7 @@
     },
     "/contas_movimento/open_finance/{id}": {
       "post": {
-        "description": "Habilita a conta movimento (tipo Bancária) no Open Finance da TecnoSpeed. Antes de cadastrar a conta de novo, procura um cadastro da mesma conta bancária no pagador: com a conexão ativa (no hash da conta ou em outro cadastro), conclui o vínculo com ele (grava o hash e o id, marca o Open Finance e gera o protocolo do extrato; resposta com vinculoConcluido e reaproveitado); com o cadastro da conta aguardando o consentimento, devolve o link dele. Sem nada aproveitável, cadastra a conta e devolve o link do conector (openfinanceLink e accountHash). 409: a TecnoSpeed não liberou o link (ex.: conexão ativa em outro cadastro que não foi encontrado); o hash da conta não é trocado. 400: conta já habilitada ou não bancária. 422: banco, agência ou conta faltando. 403: sem a permissão Alterar (122.03).",
+        "description": "Habilita a conta movimento (tipo Bancária) no Open Finance da TecnoSpeed. Antes de cadastrar a conta de novo, procura um cadastro da mesma conta bancária no pagador: com a conexão ativa (no hash da conta ou em outro cadastro), conclui o vínculo com ele (grava o hash e o id, marca o Open Finance e gera o protocolo do extrato; resposta com vinculoConcluido e reaproveitado); com o cadastro da conta aguardando o consentimento, devolve o link dele. Sem nada aproveitável, cadastra a conta e devolve o link do conector (openfinanceLink e accountHash). Antes de tudo confere a vaga na licença contratada na Xkey (Usuários do módulo OpenFinance do SAX - OpenFinance, matriz e filiais somadas, contando as contas com o Open Finance ligado neste banco e as cadastradas pela API do Xkey Chamados): sem vaga ou sem a habilitação, 409 com licenca: true; sem resposta da Xkey, 503. 409: a TecnoSpeed não liberou o link (ex.: conexão ativa em outro cadastro que não foi encontrado); o hash da conta não é trocado. 400: conta já habilitada ou não bancária. 422: banco, agência ou conta faltando. 403: sem a permissão Alterar (122.03).",
         "parameters": [
           {
             "name": "id",
@@ -38970,7 +39014,7 @@
     },
     "/contas_movimento/{id}/confirmar_open_finance": {
       "post": {
-        "description": "",
+        "description": "Conclui o vínculo da conta movimento com o Open Finance depois do conector (grava o hash e o id, marca o Open Finance e gera o protocolo do extrato). Confere de novo a vaga na licença contratada na Xkey: sem vaga, 409 com licenca: true; sem resposta da Xkey, 503. 400: vínculo não concluído no conector. 403: sem a permissão Alterar (122.03).",
         "parameters": [
           {
             "name": "id",
@@ -39018,7 +39062,7 @@
     },
     "/contas_movimento/confirmar_open_finance/{id}": {
       "post": {
-        "description": "",
+        "description": "Conclui o vínculo da conta movimento com o Open Finance depois do conector (grava o hash e o id, marca o Open Finance e gera o protocolo do extrato). Confere de novo a vaga na licença contratada na Xkey: sem vaga, 409 com licenca: true; sem resposta da Xkey, 503. 400: vínculo não concluído no conector. 403: sem a permissão Alterar (122.03).",
         "parameters": [
           {
             "name": "id",
@@ -44836,6 +44880,94 @@
         }
       }
     },
+    "/comparativo_setores/": {
+      "get": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Produtos que saíram do setor de destino no período (faturamento e transferência), com estoque atual, pedidos de venda e estoque real do destino e da origem e o saldo a transferir (menor entre as saídas e o estoque real da origem), em ordem de descrição. Filtros: <code>origem</code> e <code>destino</code> (obrigatórios e diferentes), <code>data_inicial</code>, <code>data_final</code> (até 2 anos), <code>situacao</code> (estoque atual da origem: todas | negativo | positivo | zerado), <code>exibir_zero=S</code>, <code>incluir_transferidos=S</code>, <code>unidade</code> (base | saida), <code>texto</code>, <code>offset</code>, <code>limit</code> (-1 = todos). Exige 051.02.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/comparativo_setores/opcoes": {
+      "get": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Setores liberados ao usuário, situações do estoque, unidades, padrões, casas decimais e limites da tela. Exige 051.02.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/relatorio_produtos/": {
+      "get": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Produtos do cadastro com os campos do relatório do desktop (código, identificações, unidade base, estoque atual nos setores liberados que compõem o estoque, último fornecedor, grupo, marca, classificação fiscal...), subtotais por agrupamento e, se pedidas, as seções de cada produto. Filtros: <code>codigo_de</code>, <code>codigo_ate</code>, <code>grupo</code>, <code>subgrupo</code> (grupo:subgrupo), <code>marca</code>, <code>categoria</code>, <code>fornecedor</code> (último fornecedor), <code>ncm</code> (começa com), <code>setores</code>, <code>local</code>, <code>situacao</code> (ativos | inativos | todos; padrão ativos), <code>indexado</code>, <code>site</code>, <code>fotos</code>, <code>observacoes</code> (todos | sim | nao), <code>tipos</code> (0 a 11), <code>data</code> (cadastro | recadastro), <code>data_de</code>, <code>data_ate</code>, <code>lancamento=S</code> com <code>lancamento_de</code>/<code>lancamento_ate</code>, <code>promocao=S</code> (tabela padrão do usuário), <code>canal</code> e <code>nao_integrados=S</code>, <code>texto</code>, <code>ordem</code> (codigo | barras | referencia | descricao | local), <code>agrupar</code> (nenhum | grupo | marca | classificacao | categoria). Seções: <code>exibir_setores</code>, <code>exibir_composicao</code>, <code>exibir_servicos</code>, <code>exibir_associados</code>, <code>exibir_clientes=S</code> com <code>clientes_de</code>/<code>clientes_ate</code> e <code>exibir_fornecedores=S</code> com <code>fornecedores_de</code>/<code>fornecedores_ate</code>. <code>offset</code>, <code>limit</code> (-1 = todos, até 20.000 produtos; 3.000 com seções por produto). Custos só com 009.11. Exige 009.05.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/relatorio_produtos/opcoes": {
+      "get": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Campos do relatório, seções, listas (grupos, subgrupos, marcas, categorias, tipos), setores liberados, locais, canais de integração com produtos, ordens, agrupamentos, rótulos, casas decimais, limites e permissões. Exige 009.05.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
     "/lotes_series/": {
       "get": {
         "tags": [
@@ -47309,6 +47441,126 @@
             "description": "Not Found"
           }
         }
+      }
+    },
+    "/relatorio_transferencias/opcoes": {
+      "get": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Opções da tela: tipos de movimento, situações, setores das empresas liberadas, centros de custo, se o usuário pode ver o custo médio (053.08) e o preço de venda (053.09) e as tabelas de preço ativas dele (supervisor: todas). Exige 052.01.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/relatorio_transferencias/": {
+      "get": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Relatório de transferências e requisições (movimentações internas), como o do desktop: movimentações do período pela data do movimento, na ordem situação, data do movimento, data da efetivação e código. Com <code>produtos=1</code>, cada movimentação traz os produtos e, com <code>valor</code>, o custo médio gravado no item (053.08) ou o preço da tabela (053.09), calculados na unidade base. <code>totais</code> traz movimentações, itens e o valor do filtro inteiro. Só setores de empresas liberadas (regras das telas de Requisições e de Transferências). 422 sem o período, com a data inicial depois da final ou exportando mais de 20.000 movimentações; 403 sem a permissão do valor ou com tabela não liberada. Exige 052.01.",
+        "parameters": [
+          {
+            "name": "data_inicial",
+            "in": "query",
+            "type": "string",
+            "required": true,
+            "description": "Data do movimento a partir de (AAAA-MM-DD)"
+          },
+          {
+            "name": "data_final",
+            "in": "query",
+            "type": "string",
+            "required": true,
+            "description": "Data do movimento até (AAAA-MM-DD)"
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "type": "string",
+            "description": "T = transferências (padrão), Q = requisições, todos"
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "type": "string",
+            "description": "Situações separadas por vírgula: A (em aberto), R (aguardando entrada de saldo), E (efetuada), C (cancelada), X (estornada); vazio = todas"
+          },
+          {
+            "name": "requerente",
+            "in": "query",
+            "type": "string",
+            "description": "Código do requerente (cad_vend)"
+          },
+          {
+            "name": "origem",
+            "in": "query",
+            "type": "string",
+            "description": "Setor de origem (na requisição, o setor da baixa)"
+          },
+          {
+            "name": "destino",
+            "in": "query",
+            "type": "string",
+            "description": "Setor de destino (na requisição, o setor requisitante)"
+          },
+          {
+            "name": "centro_custo",
+            "in": "query",
+            "type": "string",
+            "description": "Centro de custo"
+          },
+          {
+            "name": "produtos",
+            "in": "query",
+            "type": "string",
+            "description": "1 = traz os produtos de cada movimentação"
+          },
+          {
+            "name": "valor",
+            "in": "query",
+            "type": "string",
+            "description": "nenhum (padrão), custo (053.08) ou preco (053.09)"
+          },
+          {
+            "name": "tabela",
+            "in": "query",
+            "type": "integer",
+            "description": "Tabela de preços (com valor=preco)"
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer",
+            "description": "Início da página"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "description": "Tamanho da página (até 500; -1 = todas, até 20.000)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
       }
     },
     "/evolucao_estoque/opcoes": {

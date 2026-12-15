@@ -44,6 +44,21 @@ router.get('/busca/:tipo', verificarjwt, (req, res) => {
     contas_movimento.buscaContabil(req, res);
 });
 
+/* Cadastros repetidos no Open Finance (antes de /:id): só o acesso restrito */
+router.get('/open_finance_repetidos', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Confere na TecnoSpeed, para cada conta movimento com o Open Finance ligado, os outros cadastros da mesma conta bancária no pagador (até 14/12/2026 cada clique em Open Finance criava um). Não altera nada. Responde <code>{ contas: [{ codigo, nome, descricao, em_uso, repetidos: [{ mascara, extrato_ativo, conexao_ativa, desligar, motivo }] }], total_desligar, falhas, incompleto }</code>; <code>desligar</code> = será desligado pela limpeza (nunca um hash usado por conta movimento nem um cadastro com a conexão do banco ativa). 403: só o acesso restrito. 502: a TecnoSpeed recusou.` */
+    contas_movimento.openFinanceRepetidos(req, res);
+});
+
+router.post('/open_finance_repetidos/limpar', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Desliga na TecnoSpeed o extrato dos cadastros repetidos marcados com <code>desligar</code> na conferência (<code>PUT /account/{hash}</code> com <code>statementActived: false</code>; a TecnoSpeed não exclui cadastro) e registra na auditoria da conta movimento. Responde a conferência com <code>desligado</code> em cada cadastro e o total em <code>desligados</code>. 403: só o acesso restrito. 502: a TecnoSpeed recusou.` */
+    contas_movimento.limparOpenFinanceRepetidos(req, res);
+});
+
 router.get('/:id', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
@@ -93,21 +108,23 @@ router.delete('/:id', verificarjwt, async (req, res) => {
 
 /* POST Open Finance Contas Movimento */
 router.post('/:id/open_finance', verificarjwt, (req, res) => {
-        /* #swagger.description = `Habilita a conta movimento (tipo Bancária) no Open Finance da TecnoSpeed. Antes de cadastrar a conta de novo, procura um cadastro da mesma conta bancária no pagador: com a conexão ativa (no hash da conta ou em outro cadastro), conclui o vínculo com ele (grava o hash e o id, marca o Open Finance e gera o protocolo do extrato; resposta com vinculoConcluido e reaproveitado); com o cadastro da conta aguardando o consentimento, devolve o link dele. Sem nada aproveitável, cadastra a conta e devolve o link do conector (openfinanceLink e accountHash). 409: a TecnoSpeed não liberou o link (ex.: conexão ativa em outro cadastro que não foi encontrado); o hash da conta não é trocado. 400: conta já habilitada ou não bancária. 422: banco, agência ou conta faltando. 403: sem a permissão Alterar (122.03).` */
+        /* #swagger.description = `Habilita a conta movimento (tipo Bancária) no Open Finance da TecnoSpeed. Antes de cadastrar a conta de novo, procura um cadastro da mesma conta bancária no pagador: com a conexão ativa (no hash da conta ou em outro cadastro), conclui o vínculo com ele (grava o hash e o id, marca o Open Finance e gera o protocolo do extrato; resposta com vinculoConcluido e reaproveitado); com o cadastro da conta aguardando o consentimento, devolve o link dele. Sem nada aproveitável, cadastra a conta e devolve o link do conector (openfinanceLink e accountHash). Antes de tudo confere a vaga na licença contratada na Xkey (Usuários do módulo OpenFinance do SAX - OpenFinance, matriz e filiais somadas, contando as contas com o Open Finance ligado neste banco e as cadastradas pela API do Xkey Chamados): sem vaga ou sem a habilitação, 409 com licenca: true; sem resposta da Xkey, 503. 409: a TecnoSpeed não liberou o link (ex.: conexão ativa em outro cadastro que não foi encontrado); o hash da conta não é trocado. 400: conta já habilitada ou não bancária. 422: banco, agência ou conta faltando. 403: sem a permissão Alterar (122.03).` */
     contas_movimento.openFinance(req, res);
 });
 
 router.post('/open_finance/:id', verificarjwt, (req, res) => {
-        /* #swagger.description = `Habilita a conta movimento (tipo Bancária) no Open Finance da TecnoSpeed. Antes de cadastrar a conta de novo, procura um cadastro da mesma conta bancária no pagador: com a conexão ativa (no hash da conta ou em outro cadastro), conclui o vínculo com ele (grava o hash e o id, marca o Open Finance e gera o protocolo do extrato; resposta com vinculoConcluido e reaproveitado); com o cadastro da conta aguardando o consentimento, devolve o link dele. Sem nada aproveitável, cadastra a conta e devolve o link do conector (openfinanceLink e accountHash). 409: a TecnoSpeed não liberou o link (ex.: conexão ativa em outro cadastro que não foi encontrado); o hash da conta não é trocado. 400: conta já habilitada ou não bancária. 422: banco, agência ou conta faltando. 403: sem a permissão Alterar (122.03).` */
+        /* #swagger.description = `Habilita a conta movimento (tipo Bancária) no Open Finance da TecnoSpeed. Antes de cadastrar a conta de novo, procura um cadastro da mesma conta bancária no pagador: com a conexão ativa (no hash da conta ou em outro cadastro), conclui o vínculo com ele (grava o hash e o id, marca o Open Finance e gera o protocolo do extrato; resposta com vinculoConcluido e reaproveitado); com o cadastro da conta aguardando o consentimento, devolve o link dele. Sem nada aproveitável, cadastra a conta e devolve o link do conector (openfinanceLink e accountHash). Antes de tudo confere a vaga na licença contratada na Xkey (Usuários do módulo OpenFinance do SAX - OpenFinance, matriz e filiais somadas, contando as contas com o Open Finance ligado neste banco e as cadastradas pela API do Xkey Chamados): sem vaga ou sem a habilitação, 409 com licenca: true; sem resposta da Xkey, 503. 409: a TecnoSpeed não liberou o link (ex.: conexão ativa em outro cadastro que não foi encontrado); o hash da conta não é trocado. 400: conta já habilitada ou não bancária. 422: banco, agência ou conta faltando. 403: sem a permissão Alterar (122.03).` */
     contas_movimento.openFinance(req, res);
 });
 
 /* POST Confirmar Open Finance Contas Movimento */
 router.post('/:id/confirmar_open_finance', verificarjwt, (req, res) => {
+        /* #swagger.description = `Conclui o vínculo da conta movimento com o Open Finance depois do conector (grava o hash e o id, marca o Open Finance e gera o protocolo do extrato). Confere de novo a vaga na licença contratada na Xkey: sem vaga, 409 com licenca: true; sem resposta da Xkey, 503. 400: vínculo não concluído no conector. 403: sem a permissão Alterar (122.03).` */
     contas_movimento.confirmarOpenFinance(req, res);
 });
 
 router.post('/confirmar_open_finance/:id', verificarjwt, (req, res) => {
+        /* #swagger.description = `Conclui o vínculo da conta movimento com o Open Finance depois do conector (grava o hash e o id, marca o Open Finance e gera o protocolo do extrato). Confere de novo a vaga na licença contratada na Xkey: sem vaga, 409 com licenca: true; sem resposta da Xkey, 503. 400: vínculo não concluído no conector. 403: sem a permissão Alterar (122.03).` */
     contas_movimento.confirmarOpenFinance(req, res);
 });
 

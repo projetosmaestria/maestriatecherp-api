@@ -218,6 +218,8 @@ module.exports = function (app) {
     app.use('/movimentacao_estoque', require('./routes/compra/movimentacao_estoque'));
     app.use('/planilha_estoque', require('./routes/compra/planilha_estoque'));
     app.use('/produtos_setores', require('./routes/compra/produtos_setores'));
+    app.use('/comparativo_setores', require('./routes/compra/comparativo_setores'));
+    app.use('/relatorio_produtos', require('./routes/compra/relatorio_produtos'));
     app.use('/lotes_series', require('./routes/compra/lotes_series'));
     app.use('/corretor_lotes', require('./routes/compra/corretor_lotes'));
     app.use('/acerto_estoque', require('./routes/compra/acerto_estoque'));
@@ -226,6 +228,7 @@ module.exports = function (app) {
     app.use('/corretor_estoque', require('./routes/compra/corretor_estoque'));
     app.use('/transferencia_setores', require('./routes/compra/transferencia_setores'));
     app.use('/requisicoes', require('./routes/compra/requisicoes'));
+    app.use('/relatorio_transferencias', require('./routes/compra/relatorio_transferencias'));
     app.use('/evolucao_estoque', require('./routes/compra/evolucao_estoque'));
     app.use('/analise_pedidos_compra', require('./routes/compra/analise_pedidos_compra'));
     app.use('/setor', require('./routes/compra/setor'));

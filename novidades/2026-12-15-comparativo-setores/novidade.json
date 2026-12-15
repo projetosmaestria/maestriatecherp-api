@@ -1,0 +1,13 @@
+{
+  "titulo": "Comparativo de estoque entre setores no SAX Web",
+  "descricao": "O comparativo de estoque entre setores do SAX desktop agora está no SAX Web: escolha o setor de origem e o setor de destino e o período das saídas do destino para ver, produto a produto, as saídas, o estoque atual, os pedidos e o estoque real dos dois setores e o saldo a transferir da origem para o destino. Filtre pela situação do estoque da origem, busque por código ou descrição, veja as quantidades na unidade base ou no padrão de saída e inclua os produtos já transferidos no período. Exporte em PDF, Excel ou CSV.\nOnde fica: Compra e Estoque > Estoque > Comparativo entre setores.\nPermissão: 051.02 (Aba Venda e Faturamento > Estoque > 051 - Produtos nos setores > Relatórios).",
+  "modulo": 2,
+  "data_inicio": "2026-12-15",
+  "data_fim": "2027-01-14",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-comparativo-de-estoque-entre-setores/",
+  "imagens": [
+    "1.png",
+    "2.png",
+    "3.png"
+  ]
+}

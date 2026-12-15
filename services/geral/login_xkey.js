@@ -218,4 +218,4 @@ async function usuariosDoCnpj(cnpj) {
 		.filter((u) => u.id > 0);
 }
 
-module.exports = { conferirXkey, acessosDoUsuario, colaboradorDoUsuario, usuariosDoCnpj, chamarApiCliente, baseApi, urlXkey, semColuna, naEmpresa };
+module.exports = { conferirXkey, acessosDoUsuario, colaboradorDoUsuario, usuariosDoCnpj, chamarApiCliente, baseApi, urlXkey, postarXkey, semColuna, naEmpresa };

@@ -857,4 +857,6 @@ module.exports.relatorio = async function (req, res) {
 };
 
 module.exports.PERMISSOES = P;
+// Relatório de transferências (controllers/compra/relatorio_transferencias.js): mesma visibilidade das duas telas
+module.exports.condicaoVisivelDosDoisTipos = condicaoVisivelDosDoisTipos;
 module.exports._teste = { condicaoVisivelDosDoisTipos, conferirItens, conferirLotes, prepararGravacao, regraDoSaldo, conferirSetorBaixa, setoresDaBaixa, condicaoVisivel, ErroReq };

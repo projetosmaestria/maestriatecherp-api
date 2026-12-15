@@ -115,3 +115,23 @@ test('evolução de estoque: movimentos sem multiplicar pelo fator e saldo pela 
 	expect(mov).toContain("SUM(IF(m.ENT_SAI = 'E', 1, -1) * m.QUANTIDADE) liquido");
 	semFatorDuplo();
 });
+
+describe('estoqueReal.calcularPosicao com somenteFormula', () => {
+	const formula = { componentes: [{ chave: 'estoque_geral', ativo: true, sinal: 1 }, { chave: 'compra', ativo: false, sinal: 1 }, { chave: 'transferencia_saida', ativo: true, sinal: -1 }] };
+	const consultasDe = (trecho) => sqls.filter((s) => s.includes(trecho)).length;
+
+	test('sem a opção calcula todas as partes (a Movimentação de estoque mostra cada uma)', async () => {
+		await controller.estoqueReal.calcularPosicao({ setores: [1], produto: null, produtos: [] }, formula);
+		expect(consultasDe('cad_comp CC')).toBe(1);
+		expect(consultasDe('cad_orca CO')).toBeGreaterThan(0);
+	});
+
+	test('com a opção calcula só o estoque atual, as partes ativas e as extras pedidas', async () => {
+		await controller.estoqueReal.calcularPosicao({ setores: [1], produto: null, produtos: [] }, formula, { somenteFormula: true, extras: ['venda'] });
+		expect(consultasDe('prod_setor ps')).toBe(1);
+		expect(consultasDe('M.ORIGEM IN (:setores)')).toBe(1);
+		expect(consultasDe('cad_comp CC')).toBe(0);
+		expect(consultasDe("CO.SITUACAO IN ('AI', 'AP', 'FP')")).toBe(1);
+		expect(consultasDe("CO.SITUACAO = 'EA'")).toBe(0);
+	});
+});
