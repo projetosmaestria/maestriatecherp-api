@@ -44836,6 +44836,50 @@
         }
       }
     },
+    "/comparativo_setores/": {
+      "get": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Produtos que saíram do setor de destino no período (faturamento e transferência), com estoque atual, pedidos de venda e estoque real do destino e da origem e o saldo a transferir (menor entre as saídas e o estoque real da origem), em ordem de descrição. Filtros: <code>origem</code> e <code>destino</code> (obrigatórios e diferentes), <code>data_inicial</code>, <code>data_final</code> (até 2 anos), <code>situacao</code> (estoque atual da origem: todas | negativo | positivo | zerado), <code>exibir_zero=S</code>, <code>incluir_transferidos=S</code>, <code>unidade</code> (base | saida), <code>texto</code>, <code>offset</code>, <code>limit</code> (-1 = todos). Exige 051.02.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/comparativo_setores/opcoes": {
+      "get": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Setores liberados ao usuário, situações do estoque, unidades, padrões, casas decimais e limites da tela. Exige 051.02.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
     "/lotes_series/": {
       "get": {
         "tags": [

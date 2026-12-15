@@ -298,8 +298,12 @@ async function setoresDoUsuario(userId) {
 const filtroProduto = (f) => (coluna) => (f.produto ? ` AND ${coluna} = :produto` : '')
 	+ (f.produtos && f.produtos.length ? ` AND ${coluna} IN (:produtos)` : '');
 
-/** Posição por produto: estoque atual, cada componente da fórmula e o estoque real. */
-async function calcularPosicao(f, formula) {
+/**
+ * Posição por produto: estoque atual, cada componente da fórmula e o estoque real.
+ * `somenteFormula`: calcula só o estoque atual, as partes ativas da fórmula e as `extras` (chaves de COMPONENTES);
+ * as demais ficam fora de `componentes`. Sem ela, todas (a Movimentação de estoque mostra cada parte).
+ */
+async function calcularPosicao(f, formula, { somenteFormula = false, extras = [] } = {}) {
 	const produtos = new Map();
 	const linha = (codigo) => {
 		if (!produtos.has(codigo)) produtos.set(codigo, { produto: codigo, componentes: {} });
@@ -307,8 +311,10 @@ async function calcularPosicao(f, formula) {
 	};
 	if (!f.setores.length) return produtos;
 
+	const usadas = new Set(['estoque_geral', ...extras, ...formula.componentes.filter((c) => c.ativo).map((c) => c.chave)]);
+	const calcular = somenteFormula ? COMPONENTES.filter((c) => usadas.has(c.chave)) : COMPONENTES;
 	const repl = { setores: f.setores, produto: f.produto, produtos: f.produtos };
-	await Promise.all(COMPONENTES.map(async (c) => {
+	await Promise.all(calcular.map(async (c) => {
 		let linhas = [];
 		try {
 			linhas = await consultar(c.sql(filtroProduto(f)), repl);
