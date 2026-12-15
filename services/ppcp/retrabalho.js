@@ -23,7 +23,6 @@ const executar = (sql, replacements = {}, transaction) => db.query(sql, { replac
 const SITUACOES = { A: 'Aberto', P: 'Em produção', E: 'Enviado', R: 'Resolvido' };
 const ORIGENS = { W: 'SAX Web', A: 'Aplicativo', I: 'Importação da planilha' };
 const MAX_DESCRICAO = 5000;
-const MAX_OUTROS_DESCRICAO = 255;
 const MAX_ID_ORIGEM = 30;
 const MAX_ANEXO = 5 * 1024 * 1024;
 const LIMITE_ANEXOS = 20;
@@ -37,8 +36,7 @@ const TIPOS_ANEXO = {
 const ROTULOS = {
 	pedido: 'Pedido', op: 'OP original', produto: 'Produto', item: 'Item do pedido', empresa: 'Empresa',
 	data_abertura: 'Data de abertura', data_ocorrencia: 'Data da ocorrência', classificacao: 'Classificação', descricao: 'Descrição',
-	situacao: 'Situação', data_resolucao: 'Data da resolução', op_retrabalho: 'OP de retrabalho', outros_custos: 'Outros custos',
-	outros_custos_descricao: 'Descrição dos outros custos', origem: 'Origem', id_origem: 'ID da planilha', anexos: 'Fotos e arquivos',
+	situacao: 'Situação', data_resolucao: 'Data da resolução', op_retrabalho: 'OP de retrabalho', origem: 'Origem', id_origem: 'ID da planilha', anexos: 'Fotos e arquivos',
 };
 
 const pad2 = (n) => String(n).padStart(2, '0');
@@ -84,7 +82,7 @@ const SELECT = () => `
 	DATE_FORMAT(r.DATA_ABERTURA, '%Y-%m-%d') data_abertura, DATE_FORMAT(r.DATA_OCORRENCIA, '%Y-%m-%d') data_ocorrencia,
 	r.CLASSIFICACAO classificacao, k.NOME classificacao_nome, r.DESCRICAO descricao, r.SITUACAO situacao,
 	DATE_FORMAT(r.DATA_RESOLUCAO, '%Y-%m-%d') data_resolucao, r.OP_RETRABALHO op_retrabalho, opr.SITUACAO op_retrabalho_situacao,
-	r.OUTROS_CUSTOS outros_custos, r.OUTROS_CUSTOS_DESCRICAO outros_custos_descricao, r.ORIGEM origem, r.ID_ORIGEM id_origem,
+	${catalogo.SQL.despesas()} despesas, ${catalogo.SQL.despesasPendentes()} despesas_pendentes, r.ORIGEM origem, r.ID_ORIGEM id_origem,
 	${catalogo.SQL.anexos()} qtd_anexos, ${catalogo.SQL.termo()} termo_situacao,
 	r.CRIADO_POR criado_por, COALESCE(NULLIF(TRIM(vc.APELIDO), ''), TRIM(vc.NOME)) criado_por_nome, DATE_FORMAT(r.CRIADO_EM, '%Y-%m-%d %H:%i:%s') criado_em,
 	r.ALTERADO_POR alterado_por, COALESCE(NULLIF(TRIM(va.APELIDO), ''), TRIM(va.NOME)) alterado_por_nome, DATE_FORMAT(r.ALTERADO_EM, '%Y-%m-%d %H:%i:%s') alterado_em`;
@@ -104,14 +102,14 @@ const FROM = () => `
 
 /** Linha do banco -> objeto da API. */
 function formatar(l) {
-	const nums = ['codigo', 'filial', 'pedido', 'op', 'produto', 'item', 'op_retrabalho', 'qtd_anexos', 'criado_por', 'alterado_por'];
+	const nums = ['codigo', 'filial', 'pedido', 'op', 'produto', 'item', 'op_retrabalho', 'qtd_anexos', 'despesas_pendentes', 'criado_por', 'alterado_por'];
 	const r = { ...l };
 	nums.forEach((k) => { r[k] = Number(r[k]) || 0; });
 	r.cliente_id = Number(r.cliente_id) || null;
 	r.dealer_id = Number(r.dealer_id) || null;
 	r.classificacao = Number(r.classificacao) || null;
 	r.classificacao_nome = r.classificacao_nome || null;
-	r.outros_custos = dinheiro(r.outros_custos);
+	r.despesas = dinheiro(r.despesas);
 	r.situacao_nome = SITUACOES[r.situacao] || r.situacao;
 	r.origem_nome = ORIGENS[r.origem] || r.origem;
 	r.termo_situacao = r.termo_situacao || 'N';
@@ -167,7 +165,9 @@ async function condicoes(req, q = {}) {
 const ORDENS = {
 	codigo: 'r.CODIGO', data_ocorrencia: `${'r.DATA_OCORRENCIA IS NULL'}, r.DATA_OCORRENCIA`, data_abertura: 'r.DATA_ABERTURA', data_resolucao: 'r.DATA_RESOLUCAO',
 	pedido: 'o.ID_INTERNA', cliente: "COALESCE(NULLIF(TRIM(c.APELIDO), ''), c.NOME)", dealer: 'rg.NOME', classificacao: 'k.NOME', situacao: "FIELD(r.SITUACAO, 'A', 'P', 'E', 'R')",
-	produto: 'pr.DESCRICAO', op: 'r.OP', id_origem: 'r.ID_ORIGEM', op_retrabalho: 'r.OP_RETRABALHO', outros_custos: 'r.OUTROS_CUSTOS',
+	produto: 'pr.DESCRICAO', op: 'r.OP', id_origem: 'r.ID_ORIGEM', op_retrabalho: 'r.OP_RETRABALHO',
+	// Funções: o prefixo do banco só existe com a empresa da requisição
+	despesas: () => catalogo.SQL.despesas(), despesas_pendentes: () => catalogo.SQL.despesasPendentes(),
 };
 
 /** Ordem pedida: `ordem` em JSON [{campo, ordem}] ou `ordem=campo` + `direcao`. Padrão: os mais recentes primeiro. */
@@ -181,6 +181,8 @@ function ordemSql(q, cat, escolhidas) {
 	const dir = String(pedida.ordem || pedida.direcao || 'asc').toLowerCase() === 'desc' ? 'DESC' : 'ASC';
 	// Termo de entrega: os que pedem atenção primeiro (com problema, falha, sem resposta, aguardando)
 	if (pedida.campo === 'termo') return `FIELD(${catalogo.SQL.termo()}, 'D', 'F', 'X', 'A', 'G', 'C', 'N') ${dir}, r.CODIGO DESC`;
+	// Subconsultas (despesas): expressão única, sem separar por vírgula
+	if (typeof ORDENS[pedida.campo] === 'function') return `${ORDENS[pedida.campo]()} ${dir}, r.CODIGO DESC`;
 	const base = ORDENS[pedida.campo];
 	const expr = base || colunasGrid.ordemDa(cat, escolhidas, pedida.campo);
 	if (!expr) return 'r.CODIGO DESC';
@@ -227,7 +229,7 @@ async function anexos(codigo, transaction) {
 	const linhas = await consultar(`SELECT a.ID id, a.NOME_ORIGINAL nome, a.TIPO tipo, a.TAMANHO tamanho, a.ORIGEM origem,
 		DATE_FORMAT(a.CRIADO_EM, '%Y-%m-%d %H:%i:%s') criado_em, COALESCE(NULLIF(TRIM(v.APELIDO), ''), TRIM(v.NOME)) criado_por_nome
 		FROM ${PRI()}.retrabalho_anexo a LEFT JOIN ${PUB()}.cad_vend v ON v.CODIGO = a.CRIADO_POR AND a.CRIADO_POR > 0
-		WHERE a.RETRABALHO = :codigo ORDER BY a.ID`, { codigo }, transaction);
+		WHERE a.RETRABALHO = :codigo AND a.DESPESA IS NULL ORDER BY a.ID`, { codigo }, transaction);
 	return linhas.map((a) => ({ ...a, id: Number(a.id), tamanho: Number(a.tamanho) || 0, imagem: /^image\//.test(a.tipo) }));
 }
 
@@ -236,7 +238,7 @@ async function anexos(codigo, transaction) {
 /**
  * Custos de um retrabalho: material = empenho da OP de retrabalho (custo × utilizado, ou × previsto se ainda não
  * utilizado), horas = apontamentos da OP (TEMPO_GASTO), mão de obra = horas × custo da hora da empresa do retrabalho
- * (parâmetro "Custo da hora de retrabalho"), mais os outros custos digitados.
+ * (parâmetro "Custo da hora de retrabalho"), mais as despesas lançadas (pendentes e aprovadas; recusadas ficam fora).
  */
 async function custos(r) {
 	const op = Number(r.op_retrabalho) || 0;
@@ -267,10 +269,13 @@ async function custos(r) {
 	const horas = Math.round((segundos / 3600) * 100) / 100;
 	const material = dinheiro(comp.reduce((s, c) => s + c.total, 0));
 	const maoObra = dinheiro((segundos / 3600) * custoHora);
-	const outros = dinheiro(r.outros_custos);
+	const desp = await require('./retrabalho_despesa').totais(r.codigo);
 	return {
-		material, horas, custo_hora: custoHora, mao_obra: maoObra, outros, outros_descricao: r.outros_custos_descricao || '',
-		total: dinheiro(material + maoObra + outros),
+		material, horas, custo_hora: custoHora, mao_obra: maoObra,
+		despesas: desp.total, despesas_pendentes: desp.pendentes, despesas_aprovadas: desp.aprovadas, despesas_quantidade: desp.quantidade,
+		despesas_pendentes_quantidade: desp.pendentes_quantidade,
+		outros: desp.total, // compatibilidade com o aplicativo anterior (era "Outros custos")
+		total: dinheiro(material + maoObra + desp.total),
 		op_retrabalho: ordem ? { ...ordem, codigo: Number(ordem.codigo), produto: Number(ordem.produto), quantidade: Number(ordem.quantidade) || 0, situacao_nome: ordem.situacao === 'E' ? 'Encerrada' : 'Aberta' } : null,
 		componentes: comp,
 		apontamentos: apontamentos.map((a) => ({ id: Number(a.id), etapa: Number(a.etapa) || 0, descricao: a.descricao, situacao: a.situacao, horas: Math.round(((Number(a.segundos) || 0) / 3600) * 100) / 100 })),
@@ -288,7 +293,7 @@ async function analise(req, q = {}) {
 			NULLIF(c.REDE_GRUPO, 0) dealer_id, NULLIF(TRIM(rg.NOME), '') dealer, o.CLIENTE cliente_id, ${S.cliente()} cliente,
 			r.PRODUTO produto, TRIM(pr.DESCRICAO) produto_descricao, NULLIF(TRIM(sg.DESCRICAO), '') subgrupo,
 			DATE_FORMAT(${S.dataPeriodo()}, '%Y-%m') mes,
-			${S.material()} material, ${S.horas()} horas, ${S.custoHora()} custo_hora, r.OUTROS_CUSTOS outros
+			${S.material()} material, ${S.horas()} horas, ${S.custoHora()} custo_hora, ${S.despesas()} outros
 		${FROM()} WHERE ${where}`, repl);
 	const custosDe = (l) => {
 		const material = Number(l.material) || 0;
@@ -318,7 +323,7 @@ async function analise(req, q = {}) {
 	}, { material: 0, horas: 0, mao_obra: 0, outros: 0, total: 0 });
 	return {
 		total: linhas.length,
-		custos: { material: dinheiro(somas.material), horas: Math.round(somas.horas * 100) / 100, mao_obra: dinheiro(somas.mao_obra), outros: dinheiro(somas.outros), total: dinheiro(somas.total) },
+		custos: { material: dinheiro(somas.material), horas: Math.round(somas.horas * 100) / 100, mao_obra: dinheiro(somas.mao_obra), outros: dinheiro(somas.outros), despesas: dinheiro(somas.outros), total: dinheiro(somas.total) },
 		por_classificacao: agrupar((l) => Number(l.classificacao) || 0, (l) => l.classificacao_nome || 'Sem classificação'),
 		por_situacao: Object.keys(SITUACOES).map((s) => {
 			const doGrupo = linhas.filter((l) => l.situacao === s);
@@ -475,8 +480,8 @@ async function vinculo(req, q = {}) {
  * ficam como estão). Devolve { erros: [texto], dados } com os valores a gravar.
  *   pedido (código ou número interno) e/ou op — um dos dois é obrigatório; com a OP sem pedido, o pedido vem da OP
  *   produto e item (do pedido ou da OP), data_ocorrencia (não futura), data_abertura (padrão hoje), classificacao,
- *   descricao (obrigatória), situacao (A/P/E/R), op_retrabalho, outros_custos (>= 0), outros_custos_descricao,
- *   id_origem (único), origem (W/A/I).
+ *   descricao (obrigatória), situacao (A/P/E/R), op_retrabalho, id_origem (único), origem (W/A/I).
+ *   "Outros custos" viraram despesas do retrabalho (services/ppcp/retrabalho_despesa.js): outros_custos é ignorado.
  */
 async function validar(req, corpo = {}, { atual = null, transaction, codigo = 0 } = {}) {
 	const erros = [];
@@ -547,11 +552,6 @@ async function validar(req, corpo = {}, { atual = null, transaction, codigo = 0 
 	else if (descricao.length > MAX_DESCRICAO) erros.push(`A descrição aceita até ${MAX_DESCRICAO} caracteres.`);
 	const situacao = String(v('situacao', 'A') || 'A').trim().toUpperCase();
 	if (!SITUACOES[situacao]) erros.push('Situação inválida (use A, P, E ou R).');
-	const outros = numeroBr(v('outros_custos', 0));
-	if (outros === null || outros < 0) erros.push('Outros custos: informe um valor maior ou igual a zero.');
-	else if (outros > 99999999.99) erros.push('Outros custos: valor muito alto.');
-	const outrosDescricao = texto(v('outros_custos_descricao', ''));
-	if (outrosDescricao.length > MAX_OUTROS_DESCRICAO) erros.push(`A descrição dos outros custos aceita até ${MAX_OUTROS_DESCRICAO} caracteres.`);
 	const origem = String(v('origem', 'W') || 'W').trim().toUpperCase();
 	if (!ORIGENS[origem]) erros.push('Origem inválida (use W, A ou I).');
 	const idOrigem = texto(v('id_origem', '')).slice(0, 60) || null;
@@ -580,7 +580,7 @@ async function validar(req, corpo = {}, { atual = null, transaction, codigo = 0 
 		dados: {
 			filial, pedido: pedido ? pedido.codigo : 0, op: opEntrada, produto, item, data_abertura: dataAbertura || hoje(), data_ocorrencia: dataOcorrencia,
 			classificacao, descricao: descricao.slice(0, MAX_DESCRICAO), situacao, data_resolucao: resolucao, op_retrabalho: opRetrabalho,
-			outros_custos: dinheiro(outros), outros_custos_descricao: outrosDescricao.slice(0, MAX_OUTROS_DESCRICAO), origem, id_origem: idOrigem,
+			origem, id_origem: idOrigem,
 		},
 	};
 }
@@ -588,9 +588,9 @@ async function validar(req, corpo = {}, { atual = null, transaction, codigo = 0 
 /** INSERT do retrabalho já validado. Devolve o código. */
 async function inserir(d, usuario, transaction) {
 	const [id] = await db.query(`INSERT INTO ${PRI()}.retrabalho (FILIAL, PEDIDO, OP, PRODUTO, ITEM, DATA_ABERTURA, DATA_OCORRENCIA, CLASSIFICACAO, DESCRICAO, SITUACAO,
-			DATA_RESOLUCAO, OP_RETRABALHO, OUTROS_CUSTOS, OUTROS_CUSTOS_DESCRICAO, ORIGEM, ID_ORIGEM, CRIADO_POR, CRIADO_EM)
+			DATA_RESOLUCAO, OP_RETRABALHO, ORIGEM, ID_ORIGEM, CRIADO_POR, CRIADO_EM)
 		VALUES (:filial, :pedido, :op, :produto, :item, :data_abertura, :data_ocorrencia, :classificacao, :descricao, :situacao, :data_resolucao,
-			:op_retrabalho, :outros_custos, :outros_custos_descricao, :origem, :id_origem, :usuario, :agora)`,
+			:op_retrabalho, :origem, :id_origem, :usuario, :agora)`,
 	{ replacements: { ...d, usuario, agora: agora() }, transaction, type: QueryTypes.INSERT });
 	return Number(id);
 }
@@ -599,7 +599,7 @@ async function inserir(d, usuario, transaction) {
 async function atualizar(codigo, d, usuario, transaction) {
 	await executar(`UPDATE ${PRI()}.retrabalho SET FILIAL = :filial, PEDIDO = :pedido, OP = :op, PRODUTO = :produto, ITEM = :item, DATA_ABERTURA = :data_abertura,
 			DATA_OCORRENCIA = :data_ocorrencia, CLASSIFICACAO = :classificacao, DESCRICAO = :descricao, SITUACAO = :situacao, DATA_RESOLUCAO = :data_resolucao,
-			OP_RETRABALHO = :op_retrabalho, OUTROS_CUSTOS = :outros_custos, OUTROS_CUSTOS_DESCRICAO = :outros_custos_descricao, ORIGEM = :origem, ID_ORIGEM = :id_origem,
+			OP_RETRABALHO = :op_retrabalho, ORIGEM = :origem, ID_ORIGEM = :id_origem,
 			ALTERADO_POR = :usuario, ALTERADO_EM = :agora WHERE CODIGO = :codigo`, { ...d, codigo, usuario, agora: agora() }, transaction);
 }
 
@@ -660,7 +660,6 @@ function paraLog(r, listaAnexos) {
 		op: r.op || '', produto: r.produto ? `${r.produto} - ${r.produto_descricao || ''}` : '', item: r.item || '', empresa: r.filial ? `${r.filial} - ${r.empresa || ''}` : '',
 		data_abertura: r.data_abertura || '', data_ocorrencia: r.data_ocorrencia || '', classificacao: r.classificacao_nome || 'Sem classificação', descricao: r.descricao,
 		situacao: SITUACOES[r.situacao] || r.situacao, data_resolucao: r.data_resolucao || '', op_retrabalho: r.op_retrabalho || '',
-		outros_custos: Number(r.outros_custos || 0).toFixed(2).replace('.', ','), outros_custos_descricao: r.outros_custos_descricao || '',
 		origem: ORIGENS[r.origem] || r.origem, id_origem: r.id_origem || '',
 		...(listaAnexos ? { anexos: listaAnexos.map((a) => a.nome).join(', ') } : {}),
 	};

@@ -3,6 +3,7 @@ const router = express.Router();
 const verificarjwt = require('../../middlewares/verificarjwt');
 const { exigir } = require('../../middlewares/permissao_ppcp');
 const c = require('../../controllers/ppcp/retrabalho');
+const d = require('../../controllers/ppcp/retrabalho_despesa');
 
 // PPCP > Retrabalhos (1048; docs/retrabalhos/decisoes.md). As rotas fixas vêm antes de /:id.
 
@@ -75,6 +76,55 @@ router.post('/termo/:termoId/confirmar', verificarjwt, exigir('1048.09'), (req, 
 	/* #swagger.parameters['body'] = { in: 'body', schema: { observacao: 'Respondeu no WhatsApp em 15/12' } } */
 	c.confirmarTermo(req, res);
 });
+// Despesas do retrabalho (docs/retrabalhos/despesas.md): lançadas sem financeiro; aprovar gera o título a pagar
+router.get('/despesas', verificarjwt, exigir('1048.01'), (req, res) => {
+	/* #swagger.tags = ['PPCP'] */
+	/* #swagger.description = `Despesas dos retrabalhos das empresas liberadas (fila de aprovação): { total, valor_total, data, permissoes: { lancar, aprovar } }. Padrão: só as aguardando aprovação.` */
+	/* #swagger.parameters['situacao'] = { in: 'query', type: 'string', description: 'P aguardando aprovação, A aprovada, R recusada (uma ou várias, por vírgula; vazio = todas). Padrão P.' } */
+	/* #swagger.parameters['retrabalho'] = { in: 'query', type: 'integer' } */
+	/* #swagger.parameters['fornecedor'] = { in: 'query', type: 'integer' } */
+	/* #swagger.parameters['data_inicio'] = { in: 'query', type: 'string', description: 'Data da despesa a partir de (AAAA-MM-DD).' } */
+	/* #swagger.parameters['data_fim'] = { in: 'query', type: 'string' } */
+	/* #swagger.parameters['busca'] = { in: 'query', type: 'string', description: 'Descrição, documento, fornecedor ou número do retrabalho.' } */
+	d.listarTodas(req, res);
+});
+router.post('/despesas/ler_comprovante', verificarjwt, exigir('1048.10'), (req, res) => {
+	/* #swagger.tags = ['PPCP'] */
+	/* #swagger.description = `Lê a foto do comprovante (cupom NFC-e, DANFE, recibo) na própria API, sem gravar: QR code/código de barras (chave da NF-e/NFC-e) e texto. Devolve { lido, motivo?, sugestao: { fornecedor, fornecedor_nome, documento_emitente, documento_emitente_formatado, nome_emitente, documento, data, valor, chave, modelo }, confianca: { campo: 'certo'|'provavel' }, avisos }. PDF não é lido (lido: false).` */
+	/* #swagger.parameters['body'] = { in: 'body', schema: { arquivo: { nome: 'cupom.jpg', conteudo: 'data:image/jpeg;base64,...' } } } */
+	d.lerComprovante(req, res);
+});
+router.post('/despesas/aprovar', verificarjwt, exigir('1048.11'), (req, res) => {
+	/* #swagger.tags = ['PPCP'] */
+	/* #swagger.description = `Aprova as despesas e gera um título a pagar em aberto para cada uma (empresa do retrabalho, fornecedor do comprovante). Os dados do corpo completam o que falta na despesa (plano e centro do corpo valem para todas). Tudo ou nada: 422 com a lista do que falta (fornecedor, vencimento, plano financeiro, centro de custo e as regras do Contas a pagar), 403 no teto de gastos.` */
+	/* #swagger.parameters['body'] = { in: 'body', schema: { ids: [1, 2], fornecedor: 10, vencimento: '2026-12-30', plano: 5, centro: 3, tipo_pagamento: 0 } } */
+	d.aprovar(req, res);
+});
+router.post('/despesas/recusar', verificarjwt, exigir('1048.11'), (req, res) => {
+	/* #swagger.tags = ['PPCP'] */
+	/* #swagger.description = `Recusa despesas aguardando aprovação, com o motivo (obrigatório). A recusada sai do custo do retrabalho.` */
+	/* #swagger.parameters['body'] = { in: 'body', schema: { ids: [3], motivo: 'Comprovante ilegível' } } */
+	d.recusar(req, res);
+});
+router.delete('/despesas', verificarjwt, exigir('1048.10'), (req, res) => {
+	/* #swagger.tags = ['PPCP'] */
+	/* #swagger.description = `Exclui as despesas de <code>ids</code> (query ou corpo), tudo ou nada: aprovada não é excluída (409 com <code>conflitos</code>; o título fica no Contas a pagar).` */
+	d.excluir(req, res);
+});
+router.get('/despesa/:despesaId', verificarjwt, exigir('1048.01'), (req, res) => {
+	/* #swagger.tags = ['PPCP'] */
+	d.ler(req, res);
+});
+router.put('/despesa/:despesaId', verificarjwt, exigir('1048.10'), (req, res) => {
+	/* #swagger.tags = ['PPCP'] */
+	/* #swagger.description = `Altera a despesa aguardando aprovação (campos não enviados ficam como estão). <code>comprovante</code> troca o arquivo; <code>remover_comprovante: true</code> tira. Aprovada ou recusada: 409.` */
+	/* #swagger.parameters['body'] = { in: 'body', schema: { data: '2026-12-12', descricao: 'Frete da devolução', valor: '350,00', fornecedor: 10, documento: '4321', vencimento: '', plano: 0, centro: 0, comprovante: { nome: 'recibo.jpg', conteudo: 'data:image/jpeg;base64,...' }, remover_comprovante: false } } */
+	d.alterar(req, res);
+});
+router.delete('/despesa/:despesaId', verificarjwt, exigir('1048.10'), (req, res) => {
+	/* #swagger.tags = ['PPCP'] */
+	d.excluir(req, res);
+});
 router.get('/anexo/:anexoId', verificarjwt, exigir('1048.01'), (req, res) => {
 	/* #swagger.tags = ['PPCP'] */
 	c.anexo(req, res);
@@ -85,7 +135,7 @@ router.delete('/anexo/:anexoId', verificarjwt, exigir('1048.03'), (req, res) => 
 });
 router.post('/', verificarjwt, exigir('1048.02'), (req, res) => {
 	/* #swagger.tags = ['PPCP'] */
-	/* #swagger.description = `Registra o retrabalho. Campos: pedido (código; texto = número interno), op, produto, item, data_ocorrencia, data_abertura, classificacao, descricao, situacao, op_retrabalho, outros_custos, outros_custos_descricao, id_origem, origem (W/A/I) e anexos_novos [{ nome, conteudo }]. Sem a permissão 1048.08 (Alterar situação) a situação é sempre A (Aberto).` */
+	/* #swagger.description = `Registra o retrabalho. Campos: pedido (código; texto = número interno), op, produto, item, data_ocorrencia, data_abertura, classificacao, descricao, situacao, op_retrabalho, id_origem, origem (W/A/I) e anexos_novos [{ nome, conteudo }]. Sem a permissão 1048.08 (Alterar situação) a situação é sempre A (Aberto).` */
 	c.criar(req, res);
 });
 router.delete('/', verificarjwt, exigir('1048.04'), (req, res) => {
@@ -103,7 +153,7 @@ router.get('/:id/resumo', verificarjwt, exigir('1048.01'), (req, res) => {
 });
 router.get('/:id/custos', verificarjwt, exigir('1048.01'), (req, res) => {
 	/* #swagger.tags = ['PPCP'] */
-	/* #swagger.description = `{ material, horas, custo_hora, mao_obra, outros, total, op_retrabalho, componentes, apontamentos }.` */
+	/* #swagger.description = `{ material, horas, custo_hora, mao_obra, despesas, despesas_pendentes, despesas_aprovadas, despesas_quantidade, despesas_pendentes_quantidade, outros (= despesas, compatibilidade), total, op_retrabalho, componentes, apontamentos }.` */
 	c.custos(req, res);
 });
 router.get('/:id/anexos', verificarjwt, exigir('1048.01'), (req, res) => {
@@ -114,6 +164,17 @@ router.post('/:id/anexos', verificarjwt, exigir(['1048.03', '1048.02']), (req, r
 	/* #swagger.tags = ['PPCP'] */
 	/* #swagger.parameters['body'] = { in: 'body', schema: { origem: 'A', anexos: [{ nome: 'foto.jpg', conteudo: 'data:image/jpeg;base64,...' }] } } */
 	c.incluirAnexos(req, res);
+});
+router.get('/:id/despesas', verificarjwt, exigir('1048.01'), (req, res) => {
+	/* #swagger.tags = ['PPCP'] */
+	/* #swagger.description = `Despesas do retrabalho (situação P aguardando aprovação, A aprovada com o título gerado e a situação dele, R recusada), totais (o custo soma pendentes e aprovadas) e as permissões { lancar (1048.10), aprovar (1048.11) }.` */
+	d.listar(req, res);
+});
+router.post('/:id/despesas', verificarjwt, exigir('1048.10'), (req, res) => {
+	/* #swagger.tags = ['PPCP'] */
+	/* #swagger.description = `Lança a despesa (sem gerar financeiro). Obrigatórios: data (não futura), descricao e valor. Opcionais: fornecedor, documento, vencimento, plano, centro, origem (W/A), leitura (o que a leitura do comprovante sugeriu) e comprovante { nome, conteudo } (foto ou PDF até 5 MB).` */
+	/* #swagger.parameters['body'] = { in: 'body', schema: { data: '2026-12-12', descricao: 'Frete da devolução', valor: '350,00', fornecedor: 10, documento: '4321', origem: 'A', comprovante: { nome: 'recibo.jpg', conteudo: 'data:image/jpeg;base64,...' } } } */
+	d.criar(req, res);
 });
 router.get('/:id/termos', verificarjwt, exigir('1048.01'), (req, res) => {
 	/* #swagger.tags = ['PPCP'] */

@@ -14,7 +14,9 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "@tesseract.js-data/por": "^1.0.0",
     "@xmldom/xmldom": "0.8.15",
+    "@zxing/library": "^0.23.0",
     "archiver": "^7.0.1",
     "body-parser": "^1.20.0",
     "bwip-js": "^4.11.4",
@@ -44,6 +46,7 @@
     "swagger": "^0.7.5",
     "swagger-autogen": "^2.23.7",
     "swagger-ui-express": "^4.1.4",
+    "tesseract.js": "^7.0.0",
     "xlsx": "^0.18.5",
     "xml-crypto": "6.4.0"
   },

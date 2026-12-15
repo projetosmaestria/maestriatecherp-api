@@ -25,8 +25,12 @@ const SQL = {
 	horas: (a = 'r') => `(SELECT COALESCE(SUM(TIME_TO_SEC(ap.TEMPO_GASTO)), 0) / 3600 FROM ${PROD()}.apontamento ap WHERE ap.PRODUCAO = ${a}.OP_RETRABALHO AND ${a}.OP_RETRABALHO > 0)`,
 	custoHora: (a = 'r') => `COALESCE((SELECT ep.retrabalho_custo_hora FROM ${PRI()}.empresa_parametros ep WHERE ep.empresa_id = ${a}.FILIAL LIMIT 1), 0)`,
 	maoObra: (a = 'r') => `ROUND(${SQL.horas(a)} * ${SQL.custoHora(a)}, 2)`,
-	total: (a = 'r') => `ROUND(${SQL.material(a)} + ${SQL.horas(a)} * ${SQL.custoHora(a)} + ${a}.OUTROS_CUSTOS, 2)`,
-	anexos: (a = 'r') => `(SELECT COUNT(*) FROM ${PRI()}.retrabalho_anexo an WHERE an.RETRABALHO = ${a}.CODIGO)`,
+	// Despesas do retrabalho (services/ppcp/retrabalho_despesa.js): pendentes e aprovadas entram no custo; recusadas não
+	despesas: (a = 'r') => `(SELECT COALESCE(SUM(d.VALOR), 0) FROM ${PRI()}.retrabalho_despesa d WHERE d.RETRABALHO = ${a}.CODIGO AND d.SITUACAO <> 'R')`,
+	despesasPendentes: (a = 'r') => `(SELECT COUNT(*) FROM ${PRI()}.retrabalho_despesa d WHERE d.RETRABALHO = ${a}.CODIGO AND d.SITUACAO = 'P')`,
+	total: (a = 'r') => `ROUND(${SQL.material(a)} + ${SQL.horas(a)} * ${SQL.custoHora(a)} + ${SQL.despesas(a)}, 2)`,
+	// Fotos e arquivos do retrabalho (os comprovantes das despesas ficam fora: DESPESA preenchido)
+	anexos: (a = 'r') => `(SELECT COUNT(*) FROM ${PRI()}.retrabalho_anexo an WHERE an.RETRABALHO = ${a}.CODIGO AND an.DESPESA IS NULL)`,
 	// Data usada no período: a da ocorrência; sem ela, a de abertura
 	dataPeriodo: (a = 'r') => `COALESCE(${a}.DATA_OCORRENCIA, ${a}.DATA_ABERTURA)`,
 	pedidoNumero: () => "COALESCE(NULLIF(NULLIF(TRIM(o.ID_INTERNA), ''), '0'), CAST(o.CODIGO AS CHAR))",
@@ -90,7 +94,9 @@ function campos() {
 		tem_op_retrabalho: { rotulo: 'Tem OP de retrabalho', grupo: 'Custos', tipo: 'sn', sql: "IF(r.OP_RETRABALHO > 0, 'S', 'N')" },
 		custo_material: { rotulo: 'Custo de material', grupo: 'Custos', tipo: 'numero', sql: SQL.material() },
 		horas: { rotulo: 'Horas apontadas', grupo: 'Custos', tipo: 'numero', sql: SQL.horas() },
-		outros_custos: { rotulo: 'Outros custos', grupo: 'Custos', tipo: 'numero', sql: 'r.OUTROS_CUSTOS' },
+		despesas: { rotulo: 'Despesas (valor)', grupo: 'Custos', tipo: 'numero', sql: SQL.despesas(), ajuda: 'Soma das despesas pendentes e aprovadas (as recusadas ficam fora).' },
+		despesas_pendentes: { rotulo: 'Despesas aguardando aprovação (quantidade)', grupo: 'Custos', tipo: 'numero', sql: SQL.despesasPendentes() },
+		tem_despesa_pendente: { rotulo: 'Tem despesa aguardando aprovação', grupo: 'Custos', tipo: 'sn', sql: `IF(${SQL.despesasPendentes()} > 0, 'S', 'N')` },
 		custo_total: { rotulo: 'Custo total', grupo: 'Custos', tipo: 'numero', sql: SQL.total() },
 		anexos: { rotulo: 'Quantidade de fotos/arquivos', grupo: 'Retrabalho', tipo: 'numero', sql: SQL.anexos() },
 		termo: { rotulo: 'Termo de entrega (situação)', grupo: 'Termo de entrega', tipo: 'lista', valorTexto: true, sql: SQL.termo(), ajuda: 'Situação do último termo de entrega do retrabalho.' },
@@ -128,7 +134,8 @@ function colunas() {
 		custo_material: { rotulo: 'Material', grupo: 'Custos', tipo: 'moeda', sql: `ROUND(${SQL.material()}, 2)` },
 		horas: { rotulo: 'Horas', grupo: 'Custos', tipo: 'quantidade', sql: `ROUND(${SQL.horas()}, 2)` },
 		mao_obra: { rotulo: 'Mão de obra', grupo: 'Custos', tipo: 'moeda', sql: SQL.maoObra() },
-		outros_custos: { rotulo: 'Outros custos', grupo: 'Custos', tipo: 'moeda', dado: 'outros_custos', ordem: 'outros_custos' },
+		despesas: { rotulo: 'Despesas', grupo: 'Custos', tipo: 'moeda', dado: 'despesas', ordem: 'despesas' },
+		despesas_pendentes: { rotulo: 'Despesas a aprovar', grupo: 'Custos', tipo: 'numero', dado: 'despesas_pendentes', ordem: 'despesas_pendentes' },
 		custo_total: { rotulo: 'Custo total', grupo: 'Custos', tipo: 'moeda', sql: SQL.total() },
 		anexos: { rotulo: 'Fotos/arquivos', grupo: 'Retrabalho', tipo: 'numero', dado: 'qtd_anexos' },
 		criado_por: { rotulo: 'Registrado por', grupo: 'Retrabalho', tipo: 'texto', dado: 'criado_por_nome' },
@@ -145,6 +152,7 @@ const ATALHOS = [
 	{ nome: 'Enviados sem termo de entrega', definicao: { op: 'E', itens: [{ campo: 'situacao', operador: 'em', valor: ['E'] }, { campo: 'termo', operador: 'em', valor: ['N'] }] } },
 	{ nome: 'Termo aguardando ou sem resposta', definicao: { op: 'E', itens: [{ campo: 'termo', operador: 'em', valor: ['G', 'A', 'X', 'F'] }] } },
 	{ nome: 'Termo com problema', definicao: { op: 'E', itens: [{ campo: 'termo', operador: 'em', valor: ['D'] }] } },
+	{ nome: 'Com despesas a aprovar', definicao: { op: 'E', itens: [{ campo: 'tem_despesa_pendente', operador: 'sim' }] } },
 	{ nome: 'Ocorridos nos últimos 90 dias', definicao: { op: 'E', itens: [{ campo: 'data_ocorrencia', operador: 'ultimos_dias', valor: 90 }] } },
 ];
 

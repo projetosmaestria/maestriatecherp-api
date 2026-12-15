@@ -88,7 +88,7 @@ module.exports.ler = async function (req, res) {
 };
 
 async function permissoesDoUsuario(req) {
-	const codigos = { novo: '1048.02', alterar: '1048.03', excluir: '1048.04', relatorios: '1048.05', gerar_op: '1048.06', importar: '1048.07', situacao: '1048.08', termo: '1048.09' };
+	const codigos = { novo: '1048.02', alterar: '1048.03', excluir: '1048.04', relatorios: '1048.05', gerar_op: '1048.06', importar: '1048.07', situacao: '1048.08', termo: '1048.09', despesas: '1048.10', aprovar_despesas: '1048.11' };
 	const valores = await Promise.all(Object.values(codigos).map((c) => pode(req, c)));
 	return Object.fromEntries(Object.keys(codigos).map((k, i) => [k, valores[i]]));
 }
@@ -333,7 +333,7 @@ module.exports.incluirAnexos = async function (req, res) {
 
 async function anexoVisivel(req, res) {
 	const P = require('../../utils/banco_empresa').prefixo();
-	const [a] = await servico.consultar(`SELECT a.ID id, a.RETRABALHO retrabalho, a.NOME_ORIGINAL nome, a.TIPO tipo FROM ${P}_principal.retrabalho_anexo a WHERE a.ID = :id`, { id: idDe(req.params.anexoId) });
+	const [a] = await servico.consultar(`SELECT a.ID id, a.RETRABALHO retrabalho, a.DESPESA despesa, a.NOME_ORIGINAL nome, a.TIPO tipo FROM ${P}_principal.retrabalho_anexo a WHERE a.ID = :id`, { id: idDe(req.params.anexoId) });
 	if (!a || !(await servico.carregar(a.retrabalho, { req }))) { res.status(404).json({ success: false, message: 'Arquivo não encontrado.' }); return null; }
 	return a;
 }
@@ -358,6 +358,8 @@ module.exports.excluirAnexo = async function (req, res) {
 	try {
 		const a = await anexoVisivel(req, res);
 		if (!a) return;
+		// Comprovante de despesa: troca ou sai junto com a despesa (PUT/DELETE /retrabalho/despesa/:id, 1048.10)
+		if (a.despesa) return res.status(409).json({ success: false, message: `O arquivo ${a.nome} é o comprovante da despesa ${a.despesa}: troque-o ou exclua-o na própria despesa.` });
 		const P = require('../../utils/banco_empresa').prefixo();
 		await servico.executar(`DELETE FROM ${P}_principal.retrabalho_anexo WHERE ID = :id`, { id: a.id });
 		await auditoria.registrar(req, { ...LOG, registroId: Number(a.retrabalho), acao: 'A', antes: { anexos: a.nome }, depois: { anexos: '' }, descricao: `Retrabalho ${a.retrabalho}: arquivo ${a.nome} excluído` });
