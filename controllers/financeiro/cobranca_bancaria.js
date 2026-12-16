@@ -83,7 +83,6 @@ module.exports.salvarConvenio = async (req, res) => {
 	try {
 		if (!await exigir(req, res, PERM.configurar)) return;
 		const { antes, depois } = await servico.convenios.salvar(tipoDe(req), req.body || {}, req.userId);
-		servico.tipos.limpar();
 		await auditoria.registrar(req, {
 			tabela: LOG.tabela, entidade: LOG.entidade, registroId: depois.tipo, acao: antes.configurado ? 'A' : 'I', antes: antes.configurado ? paraLog(antes) : null,
 			depois: paraLog(depois), rotulos: servico.convenios.ROTULOS, descricao: `tipo de recebimento ${depois.tipo} - ${depois.tipo_nome}`,

@@ -248,6 +248,8 @@ async function dividirParcial(t, tipo, tit, { pago, vencimentoRestante, agrupado
 	const sobrescrever = {
 		VALOR: ':restante', VENCIMENTO: ':venc', VALOR_PAGO: '0', DATA_PGTO: "'0000-00-00'", DESCONTO: '0', JUROS: '0', VALOR_MULTA: '0', ACRESCIMO: '0',
 		COD_CAIXA: '0', PARCIAL: "'N'", NUM_BLOQUETO: "''", LINHA_DIGITAVEL: "''", DATA_LANCAMENTO: ':hoje', SAXWEB_ID: 'NULL', MERCOS_ID: 'NULL', IMPRESSO: "'N'", EM_REMESSA: "'N'",
+		// O boleto do banco fica com o título original: o restante não nasce com boleto registrado
+		DATA_REGISTRO_BOLETO_API: 'NULL', BOLETO_API_ID: 'NULL', CRESOL_ID: 'NULL', BAIXADO_API: "'N'",
 	};
 	// A pagar com aprovação por alçada: a divisão não reabre a aprovação (conexão do motor) e o restante herda a
 	// autorização do título original (services/financeiro/alcada/motor.js)
