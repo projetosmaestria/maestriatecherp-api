@@ -1,0 +1,69 @@
+/*** SAX WEB: script_repor_permissoes_1044_1048.sql ***/
+
+/***PERMISSOES COM CODIGO DE 4 CARACTERES (FAIXA 1000 DO SAX WEB)***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`permissoes_funcoes` MODIFY `ITEM_CODIGO` varchar(4) NOT NULL DEFAULT '0';
+
+/***REPONDO A PERMISSAO 1044 - RELATORIO DE PRODUTOS SEM MOVIMENTACAO (APAGADA AO REGERAR O CATALOGO NUM DESKTOP ANTIGO)***/
+/***IGNORAR_FALHA***/
+INSERT INTO `banco_principal`.`permissoes_item` (modulo_id, nome, opcao, tipo, metodo_requisicao, ITEM_PAI_ID, ITEM_IDX) SELECT i.modulo_id, CONCAT(SUBSTRING(i.nome, 1, LOCATE(i.opcao, i.nome) - 1), '1044 - Relatorio de produtos sem movimentacao'), '1044', 'funcao', 'GET', i.ITEM_PAI_ID, i.ITEM_IDX FROM `banco_principal`.`permissoes_item` i WHERE i.opcao = '026' AND i.modulo_id = 1 AND NOT EXISTS (SELECT 1 FROM `banco_principal`.`permissoes_item` x WHERE x.opcao = '1044') LIMIT 1;
+
+/***REPONDO A FUNCAO 1044.01 CONSULTAR***/
+/***IGNORAR_FALHA***/
+INSERT INTO `banco_principal`.`permissoes_funcoes` (PERMISSOES_ITEM_ID, ITEM_CODIGO, ITEM_NOME, ITEM, ITEM_NUMERO, ITEM_IDX, NUMERO_LINHA_ARQUIVO) SELECT 0, '1044', 'Relatorio de produtos sem movimentacao', 'Consultar', '01', '1044.01', NULL FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `banco_principal`.`permissoes_funcoes` x WHERE x.ITEM_IDX = '1044.01');
+
+/***REPONDO A FUNCAO 1044.02 RELATORIOS***/
+/***IGNORAR_FALHA***/
+INSERT INTO `banco_principal`.`permissoes_funcoes` (PERMISSOES_ITEM_ID, ITEM_CODIGO, ITEM_NOME, ITEM, ITEM_NUMERO, ITEM_IDX, NUMERO_LINHA_ARQUIVO) SELECT 0, '1044', 'Relatorio de produtos sem movimentacao', 'Relatorios', '02', '1044.02', NULL FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `banco_principal`.`permissoes_funcoes` x WHERE x.ITEM_IDX = '1044.02');
+
+/***REPONDO A PERMISSAO 1048 - RETRABALHOS NA PASTA PRODUCAO DO PPCP (AO LADO DA 1028, DA 703 OU DA 424, A QUE TIVER PASTA)***/
+/***IGNORAR_FALHA***/
+INSERT INTO `banco_principal`.`permissoes_item` (modulo_id, nome, opcao, tipo, metodo_requisicao, ITEM_PAI_ID, ITEM_IDX) SELECT i.modulo_id, CONCAT(SUBSTRING(i.nome, 1, LOCATE(i.opcao, i.nome) - 1), '1048 - Retrabalhos'), '1048', 'funcao', 'GET', i.ITEM_PAI_ID, i.ITEM_IDX FROM `banco_principal`.`permissoes_item` i WHERE i.opcao IN ('1028', '703', '424') AND NOT EXISTS (SELECT 1 FROM `banco_principal`.`permissoes_item` x WHERE x.opcao = '1048') ORDER BY (i.ITEM_PAI_ID IS NULL OR i.ITEM_PAI_ID = 0), FIELD(i.opcao, '1028', '703', '424') LIMIT 1;
+
+/***1048 SEM PASTA: PASSA PARA A PASTA DA 1028 OU DA 703***/
+/***IGNORAR_FALHA***/
+UPDATE `banco_principal`.`permissoes_item` r JOIN `banco_principal`.`permissoes_item` v ON v.opcao IN ('1028', '703') AND v.modulo_id = r.modulo_id AND v.ITEM_PAI_ID > 0 SET r.ITEM_PAI_ID = v.ITEM_PAI_ID WHERE r.opcao = '1048' AND (r.ITEM_PAI_ID IS NULL OR r.ITEM_PAI_ID = 0);
+
+/***REPONDO A FUNCAO 1048.01 CONSULTAR***/
+/***IGNORAR_FALHA***/
+INSERT INTO `banco_principal`.`permissoes_funcoes` (PERMISSOES_ITEM_ID, ITEM_CODIGO, ITEM_NOME, ITEM, ITEM_NUMERO, ITEM_IDX, NUMERO_LINHA_ARQUIVO) SELECT 0, '1048', 'Retrabalhos', CONVERT(X'436F6E73756C746172' USING utf8), '01', '1048.01', NULL FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `banco_principal`.`permissoes_funcoes` x WHERE x.ITEM_IDX = '1048.01');
+
+/***REPONDO A FUNCAO 1048.02 NOVO***/
+/***IGNORAR_FALHA***/
+INSERT INTO `banco_principal`.`permissoes_funcoes` (PERMISSOES_ITEM_ID, ITEM_CODIGO, ITEM_NOME, ITEM, ITEM_NUMERO, ITEM_IDX, NUMERO_LINHA_ARQUIVO) SELECT 0, '1048', 'Retrabalhos', CONVERT(X'4E6F766F' USING utf8), '02', '1048.02', NULL FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `banco_principal`.`permissoes_funcoes` x WHERE x.ITEM_IDX = '1048.02');
+
+/***REPONDO A FUNCAO 1048.03 ALTERAR***/
+/***IGNORAR_FALHA***/
+INSERT INTO `banco_principal`.`permissoes_funcoes` (PERMISSOES_ITEM_ID, ITEM_CODIGO, ITEM_NOME, ITEM, ITEM_NUMERO, ITEM_IDX, NUMERO_LINHA_ARQUIVO) SELECT 0, '1048', 'Retrabalhos', CONVERT(X'416C7465726172' USING utf8), '03', '1048.03', NULL FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `banco_principal`.`permissoes_funcoes` x WHERE x.ITEM_IDX = '1048.03');
+
+/***REPONDO A FUNCAO 1048.04 EXCLUIR***/
+/***IGNORAR_FALHA***/
+INSERT INTO `banco_principal`.`permissoes_funcoes` (PERMISSOES_ITEM_ID, ITEM_CODIGO, ITEM_NOME, ITEM, ITEM_NUMERO, ITEM_IDX, NUMERO_LINHA_ARQUIVO) SELECT 0, '1048', 'Retrabalhos', CONVERT(X'4578636C756972' USING utf8), '04', '1048.04', NULL FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `banco_principal`.`permissoes_funcoes` x WHERE x.ITEM_IDX = '1048.04');
+
+/***REPONDO A FUNCAO 1048.05 RELATORIOS***/
+/***IGNORAR_FALHA***/
+INSERT INTO `banco_principal`.`permissoes_funcoes` (PERMISSOES_ITEM_ID, ITEM_CODIGO, ITEM_NOME, ITEM, ITEM_NUMERO, ITEM_IDX, NUMERO_LINHA_ARQUIVO) SELECT 0, '1048', 'Retrabalhos', CONVERT(X'52656C6174C3B372696F73' USING utf8), '05', '1048.05', NULL FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `banco_principal`.`permissoes_funcoes` x WHERE x.ITEM_IDX = '1048.05');
+
+/***REPONDO A FUNCAO 1048.06 GERAR OP DE RETRABALHO***/
+/***IGNORAR_FALHA***/
+INSERT INTO `banco_principal`.`permissoes_funcoes` (PERMISSOES_ITEM_ID, ITEM_CODIGO, ITEM_NOME, ITEM, ITEM_NUMERO, ITEM_IDX, NUMERO_LINHA_ARQUIVO) SELECT 0, '1048', 'Retrabalhos', CONVERT(X'4765726172204F5020646520726574726162616C686F' USING utf8), '06', '1048.06', NULL FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `banco_principal`.`permissoes_funcoes` x WHERE x.ITEM_IDX = '1048.06');
+
+/***REPONDO A FUNCAO 1048.07 IMPORTAR PLANILHA***/
+/***IGNORAR_FALHA***/
+INSERT INTO `banco_principal`.`permissoes_funcoes` (PERMISSOES_ITEM_ID, ITEM_CODIGO, ITEM_NOME, ITEM, ITEM_NUMERO, ITEM_IDX, NUMERO_LINHA_ARQUIVO) SELECT 0, '1048', 'Retrabalhos', CONVERT(X'496D706F7274617220706C616E696C6861' USING utf8), '07', '1048.07', NULL FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `banco_principal`.`permissoes_funcoes` x WHERE x.ITEM_IDX = '1048.07');
+
+/***REPONDO A FUNCAO 1048.08 ALTERAR SITUACAO***/
+/***IGNORAR_FALHA***/
+INSERT INTO `banco_principal`.`permissoes_funcoes` (PERMISSOES_ITEM_ID, ITEM_CODIGO, ITEM_NOME, ITEM, ITEM_NUMERO, ITEM_IDX, NUMERO_LINHA_ARQUIVO) SELECT 0, '1048', 'Retrabalhos', CONVERT(X'416C7465726172207369747561C3A7C3A36F' USING utf8), '08', '1048.08', NULL FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `banco_principal`.`permissoes_funcoes` x WHERE x.ITEM_IDX = '1048.08');
+
+/***REPONDO A FUNCAO 1048.09 TERMO DE ENTREGA***/
+/***IGNORAR_FALHA***/
+INSERT INTO `banco_principal`.`permissoes_funcoes` (PERMISSOES_ITEM_ID, ITEM_CODIGO, ITEM_NOME, ITEM, ITEM_NUMERO, ITEM_IDX, NUMERO_LINHA_ARQUIVO) SELECT 0, '1048', 'Retrabalhos', 'Termo de entrega', '09', '1048.09', NULL FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `banco_principal`.`permissoes_funcoes` x WHERE x.ITEM_IDX = '1048.09');
+
+/***REPONDO A FUNCAO 1048.10 LANCAR DESPESAS***/
+/***IGNORAR_FALHA***/
+INSERT INTO `banco_principal`.`permissoes_funcoes` (PERMISSOES_ITEM_ID, ITEM_CODIGO, ITEM_NOME, ITEM, ITEM_NUMERO, ITEM_IDX, NUMERO_LINHA_ARQUIVO) SELECT 0, '1048', 'Retrabalhos', CONVERT(X'4C616EC3A76172206465737065736173' USING utf8), '10', '1048.10', NULL FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `banco_principal`.`permissoes_funcoes` x WHERE x.ITEM_IDX = '1048.10');
+
+/***REPONDO A FUNCAO 1048.11 APROVAR DESPESAS E GERAR FINANCEIRO***/
+/***IGNORAR_FALHA***/
+INSERT INTO `banco_principal`.`permissoes_funcoes` (PERMISSOES_ITEM_ID, ITEM_CODIGO, ITEM_NOME, ITEM, ITEM_NUMERO, ITEM_IDX, NUMERO_LINHA_ARQUIVO) SELECT 0, '1048', 'Retrabalhos', 'Aprovar despesas e gerar financeiro', '11', '1048.11', NULL FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `banco_principal`.`permissoes_funcoes` x WHERE x.ITEM_IDX = '1048.11');
