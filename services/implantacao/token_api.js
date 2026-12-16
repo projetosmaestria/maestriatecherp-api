@@ -67,7 +67,9 @@ async function gerar(corpo) {
 			[`${prefixo}_principal`, 'parametro_api_sax'],
 		);
 		if (!tabelas.length) {
-			throw new ErroImplantacao(`O banco ${prefixo}_principal (com a tabela parametro_api_sax) não existe no servidor ${ip}. Confira o prefixo e o IP.`, 404);
+			const erro = new ErroImplantacao(`O prefixo ${prefixo} não foi encontrado no servidor de banco ${ip} (banco ${prefixo}_principal com a tabela parametro_api_sax). Confira o IP do banco e o prefixo.`, 404);
+			erro.codigo = 'prefixo_nao_encontrado';
+			throw erro;
 		}
 		const tabela = `\`${prefixo}_principal\`.\`parametro_api_sax\``;
 		const [colunas] = await conexao.query(`SHOW COLUMNS FROM ${tabela}`);

@@ -98,6 +98,8 @@ module.exports.token = async function (req, res) {
 		if (erro.status) {
 			const corpo = { message: erro.message };
 			if (erro.erros) corpo.erros = erro.erros;
+			// O portal separa o prefixo que não está no IP informado de uma API (servidor próprio) que ainda não tem esta rota
+			if (erro.codigo) corpo.codigo = erro.codigo;
 			return res.status(erro.status).json(corpo);
 		}
 		console.error('[Implantação] Erro ao gerar o token da API:', erro);
