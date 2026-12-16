@@ -1,0 +1,13 @@
+{
+  "titulo": "Relatório de estoque e entrega futura no SAX Web",
+  "descricao": "O relatório de estoque e entrega futura do SAX desktop agora está no SAX Web: para cada produto, o estoque dos setores na data, o que os pedidos de venda em aberto feitos até a data ainda têm a entregar e o saldo, com o custo do saldo pelo custo médio ou pelo último custo. Escolha a empresa, o setor e a data, mostre só os produtos com pedidos a entregar ou com saldo negativo, filtre por grupos e tipo de pedido, agrupe por grupo com subtotais e veja os pedidos de cada produto. Exporte em PDF, Excel ou CSV.\nOnde fica: Compra e Estoque > Estoque > Estoque e entrega futura.\nPermissão: 051.02 (Aba Venda e Faturamento > Estoque > 051 - Produtos nos setores > Relatórios); os custos aparecem com a permissão 009.11.",
+  "modulo": 2,
+  "data_inicio": "2026-12-15",
+  "data_fim": "2027-01-14",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-relatorio-de-estoque-e-entrega-futura/",
+  "imagens": [
+    "1.png",
+    "2.png",
+    "3.png"
+  ]
+}
