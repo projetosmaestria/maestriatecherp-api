@@ -1,5 +1,6 @@
-const { createHash, randomBytes } = require('crypto');
+const { createHash } = require('crypto');
 const fiscal = require('./transacoes');
+const tokenApi = require('../token_api');
 
 /*
  * Dados iniciais do pacote Comércio (seção 4 de base_inicial_novos_clientes.md): o que a empresa precisa para comprar e
@@ -158,15 +159,10 @@ const etapas = [
 		nome: 'Token da API do SAX Web',
 		async executar({ g, ctx }) {
 			// O SAX Web envia ao banco o token_api que a Xkey guarda para a empresa; ele precisa existir aqui, ativo e sem restrição
-			const token = `mt_${randomBytes(24).toString('hex')}`;
-			const linha = {
-				TOKEN: token, DESCRICAO: 'API_SAXWEB', ATIVO: 'S', PERMITIR_TODAS_EMPRESAS: 'S', PERMITIR_SEM_EMPRESAS: 'S', PERMITIR_TODAS_MARCAS: 'S',
-				PERMITIR_TODOS_FORNECEDORES: 'S', PERMITIR_TODOS_SETORES: 'S', PERMITIR_TODOS_CENTROS_CUSTO: 'S', ATUALIZAR_DADOS_CLIENTE_PEDIDO: 'S',
-				PRODUTO_FILA: 'DESTACADO', PEDIDO_FILA: 'TODOS', SITUACOES_PEDIDO_COMPRA: '"AI"', SITUACOES_PEDIDO_VENDA: '"AI"', IDENTIFICACAO_PRODUTO: 'CODIGO', USERNAME: '', PASSWORD: '',
-			};
-			// Todas as permissões por recurso (CATEGORIA_GET, PEDIDO_POST...) liberadas, as que a estrutura da base tiver
-			(await g.colunas('parametro_api_sax')).forEach((coluna) => { if (/_(GET|POST|PUT|DELETE)$/.test(coluna)) linha[coluna] = 'S'; });
-			await g.inserir('parametro_api_sax', [linha]);
+			// Tudo liberado, inclusive as permissões por recurso (CATEGORIA_GET, PEDIDO_POST...) que a base tiver: a mesma linha do
+			// "Gerar token da API" do portal (services/implantacao/token_api.js). O gravador descarta as colunas que faltam.
+			const token = tokenApi.novoToken();
+			await g.inserir('parametro_api_sax', [tokenApi.linhaLiberada(token, await g.colunas('parametro_api_sax'), { filtrar: false })]);
 			ctx.tokenApi = token;
 		},
 	},
