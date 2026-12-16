@@ -66,7 +66,7 @@ describe('token da API pelo portal', () => {
 	test('banco do prefixo inexistente no servidor: 404 e nada é gravado', async () => {
 		const conexao = conexaoFalsa({ existe: false });
 		servidores.conectar.mockResolvedValue(conexao);
-		await expect(tokenApi.gerar({ prefixo: 'naoexiste', ip: '10.0.0.5' })).rejects.toMatchObject({ status: 404 });
+		await expect(tokenApi.gerar({ prefixo: 'naoexiste', ip: '10.0.0.5' })).rejects.toMatchObject({ status: 404, codigo: 'prefixo_nao_encontrado', message: expect.stringContaining('Confira o IP do banco') });
 		expect(conexao.consultas.some((c) => c.sql.startsWith('INSERT'))).toBe(false);
 		expect(conexao.end).toHaveBeenCalled();
 	});
