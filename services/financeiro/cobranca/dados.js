@@ -83,7 +83,7 @@ function instrucoes(titulo, tipo) {
 	const linhas = [];
 	if (tipo) {
 		if (n(tipo.multa) > 0) linhas.push(`Após o vencimento cobrar multa de ${String(n(tipo.multa)).replace('.', ',')}%.`);
-		if (n(tipo.juros) > 0) linhas.push(`Após o vencimento cobrar juros de ${String(n(tipo.juros)).replace('.', ',')}% ao mês.`);
+		if (n(tipo.juros) > 0) linhas.push(`Após o vencimento cobrar juros de ${String(n(tipo.juros)).replace('.', ',')}% ao dia.`);
 		if (n(tipo.dias_protesto) > 0) linhas.push(`Protestar após ${n(tipo.dias_protesto)} dias do vencimento.`);
 		[tipo.instrucoes_caixa, tipo.demonstrativo].map(t).filter(Boolean).forEach((x) => linhas.push(x));
 	}
