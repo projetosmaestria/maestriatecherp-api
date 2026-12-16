@@ -2,7 +2,8 @@ const { QueryTypes } = require('sequelize');
 const db_principal = require('../../databases/sq_principal');
 const auditoria = require('../../utils/auditoria');
 const filiais = require('../../utils/filiais_usuario');
-const fornecedorColaborador = require('../../utils/fornecedor_colaborador');
+const { chamar } = require('../../utils/chamar_handler');
+const fornecedoresSugeridos = require('../../services/compras/fornecedores_sugeridos');
 const unidades = require('../../services/estoque/unidades');
 const movinterno = require('../../services/estoque/movinterno');
 const nc = require('../../services/compras/necessidade_compra');
@@ -60,24 +61,6 @@ async function unidadesDe(produtos) {
 	return saida;
 }
 
-/**
- * Executa o handler de outra tela com outro corpo (mesma requisição: usuário, permissões, empresa e auditoria) e
- * devolve o que ele respondeu, sem enviar ainda.
- */
-function chamar(handler, req, corpo) {
-	return new Promise((resolve, reject) => {
-		const original = req.body;
-		req.body = corpo;
-		let status = 200;
-		const res = {
-			status(s) { status = s; return this; },
-			json(dados) { req.body = original; resolve({ status, dados }); return this; },
-			send(dados) { req.body = original; resolve({ status, dados }); return this; },
-		};
-		Promise.resolve(handler(req, res)).catch((e) => { req.body = original; reject(e); });
-	});
-}
-
 /* ---------------------------------------------------------------- aviso de documentos em andamento */
 
 /** POST /necessidade_compra/conferir — { produtos }: solicitações aguardando, cotações em aberto e pedidos a receber. */
@@ -114,14 +97,7 @@ async function sugestaoFornecedores(req, res) {
 		if (!(await exigir(req, res, 'consultar', 'consultar a necessidade de compra'))) return;
 		const produtos = [...new Set(String(req.query.produtos || '').split(',').map(inteiro).filter(Boolean))].slice(0, LIMITE_ITENS);
 		if (!produtos.length) return res.json({ data: [] });
-		const visivel = await fornecedorColaborador.condicao(req, 'fp.FORNECEDOR');
-		const linhas = await consultar(`SELECT fp.FORNECEDOR fornecedor, IF(f.NOME_FANTASIA REGEXP '[0-9A-Za-z]', TRIM(f.NOME_FANTASIA), TRIM(f.RAZAO_SOCIAL)) nome,
-				TRIM(f.CIDADE) cidade, TRIM(f.ESTADO) uf, COUNT(DISTINCT fp.PRODUTO) produtos, GROUP_CONCAT(DISTINCT fp.PRODUTO) codigos,
-				MAX(IF(fp.ULT_COMPRA > '1900-01-01', DATE_FORMAT(fp.ULT_COMPRA, '%Y-%m-%d'), NULL)) ult_compra
-			FROM ${PRINCIPAL()}.for_prod fp JOIN ${PUBLICO()}.cad_forn f ON f.CODIGO = fp.FORNECEDOR
-			WHERE fp.PRODUTO IN (:produtos) AND COALESCE(f.ATIVO, 'S') <> 'N'${visivel}
-			GROUP BY fp.FORNECEDOR ORDER BY produtos DESC, ult_compra DESC LIMIT 30`, { produtos });
-		res.json({ data: linhas.map((l) => ({ ...l, fornecedor: numero(l.fornecedor), produtos: numero(l.produtos), codigos: String(l.codigos || '').split(',').map(Number) })) });
+		res.json({ data: await fornecedoresSugeridos.sugerir(req, produtos) });
 	} catch (erro) {
 		console.error('Erro ao sugerir fornecedores:', erro);
 		res.status(500).json({ message: 'Não foi possível sugerir os fornecedores.' });
