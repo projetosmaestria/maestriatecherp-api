@@ -220,6 +220,7 @@ module.exports = function (app) {
     app.use('/produtos_setores', require('./routes/compra/produtos_setores'));
     app.use('/comparativo_setores', require('./routes/compra/comparativo_setores'));
     app.use('/estoque_entrega_futura', require('./routes/compra/estoque_entrega_futura'));
+    app.use('/necessidade_producao', require('./routes/compra/necessidade_producao'));
     app.use('/relatorio_produtos', require('./routes/compra/relatorio_produtos'));
     app.use('/lotes_series', require('./routes/compra/lotes_series'));
     app.use('/corretor_lotes', require('./routes/compra/corretor_lotes'));

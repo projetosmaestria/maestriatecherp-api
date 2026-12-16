@@ -1,0 +1,9 @@
+{
+  "titulo": "Necessidade de compra para produção no SAX Web",
+  "descricao": "A necessidade de compra para produção do SAX desktop agora está no SAX Web: monte a lista de produtos a fabricar com as quantidades, escolha o setor e veja, pela engenharia de cada produto em todos os níveis (com a perda), os subprodutos a produzir e as matérias-primas a comprar, descontando o estoque real do setor. Cada item mostra em que produtos é usado e a quantidade na unidade de compra. Marque as matérias-primas e gere uma cotação de compra com os fornecedores sugeridos. Exporte em PDF, Excel ou CSV.\nOnde fica: Compra e Estoque > Compras > Necessidade para produção (módulo PPCP).\nPermissão: 060.01 (Aba Venda e Faturamento > Compra > 060 - Necessidade de compra > Acessar); gerar a cotação usa a 029.02 e os custos a 009.11.",
+  "modulo": 2,
+  "data_inicio": "2026-12-16",
+  "data_fim": "2027-01-15",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-necessidade-de-compra-para-producao/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
