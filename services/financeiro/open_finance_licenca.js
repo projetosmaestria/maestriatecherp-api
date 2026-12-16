@@ -7,8 +7,10 @@
  * contas do grupo cadastradas pela API do Open Finance do Xkey Chamados. Sem vaga, o vínculo é recusado (409); sem
  * resposta da Xkey, também (503): a licença não é conferida, então a conta não é ligada.
  *
- * Consulta: POST saxweb_app/open_finance_licenca { cnpj, token, titular } na Xkey (saxwebv2), com o token_api da
- * empresa (não vai ao navegador) → { grupo, limite, em_uso_xkey }.
+ * Consulta: POST saxweb_app/open_finance_licenca { cnpj, titular } na Xkey (saxwebv2) → { grupo, limite, em_uso_xkey }.
+ * Sem token: a rota é só da API do SaxWeb e confere que o CNPJ tem o SaxWeb habilitado. O token do Open Finance
+ * (Habilitações > SAX - OpenFinance) é só dos aplicativos de terceiros no api/open_finance/* do Xkey Chamados: o ERP
+ * nunca o pede nem o envia.
  */
 const contasMovimento = require('../../models/financeiro/contas_movimento');
 const Filial = require('../../models/parametro/empresa');
@@ -49,7 +51,7 @@ async function consultarXkey(empresa, titular) {
 	const url = loginXkey.urlXkey('open_finance_licenca', 'XKEY_OPEN_FINANCE_LICENCA_URL');
 	let r;
 	try {
-		r = await loginXkey.postarXkey(url, { cnpj: empresa.cnpj, token: empresa.tokenApi, titular });
+		r = await loginXkey.postarXkey(url, { cnpj: empresa.cnpj, titular });
 	} catch (erro) {
 		throw new ErroLicenca(MSG_SEM_RESPOSTA, 503);
 	}
@@ -67,9 +69,6 @@ async function consultarXkey(empresa, titular) {
 async function conferirVaga({ titular, contaAtual = null }) {
 	const empresa = bancoEmpresa.atual();
 	if (simulado() || !empresa || !empresa.cnpj) return { conferida: false };
-	if (!empresa.tokenApi) {
-		throw new ErroLicenca('Esta empresa não tem o token da API cadastrado na Xkey, e a licença do Open Finance não pode ser conferida. Fale com o suporte.', 503);
-	}
 	const grupoLicenca = grupo(titular) || grupo(empresa.cnpj);
 	const { limite, emUsoXkey } = await consultarXkey(empresa, limparDocumento(titular || '') || empresa.cnpj);
 	const emUso = emUsoXkey + await emUsoNoErp(grupoLicenca, contaAtual);

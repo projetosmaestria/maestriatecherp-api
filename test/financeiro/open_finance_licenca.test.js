@@ -30,11 +30,11 @@ beforeEach(() => {
 });
 
 describe('open_finance_licenca.conferirVaga', () => {
-	test('com vaga: passa e consulta a Xkey com o token e o titular', async () => {
+	test('com vaga: passa e consulta a Xkey só com o CNPJ e o titular, sem token', async () => {
 		xkey(200, { grupo: '09419550', limite: 2, em_uso_xkey: 0 });
 		contasMovimento.findAll.mockResolvedValue([{ codigo: 10, filial: 1 }]);
 		await expect(licenca.conferirVaga({ titular: FILIAL, contaAtual: 20 })).resolves.toMatchObject({ conferida: true, limite: 2, emUso: 1 });
-		expect(loginXkey.postarXkey).toHaveBeenCalledWith(expect.any(String), { cnpj: MATRIZ, token: 'tok', titular: FILIAL });
+		expect(loginXkey.postarXkey).toHaveBeenCalledWith(expect.any(String), { cnpj: MATRIZ, titular: FILIAL });
 	});
 
 	test('sem vaga: 409 (conta da matriz e da filial somadas, a de outra raiz não conta)', async () => {
@@ -59,19 +59,20 @@ describe('open_finance_licenca.conferirVaga', () => {
 		await expect(licenca.conferirVaga({ titular: MATRIZ, contaAtual: 20 })).rejects.toMatchObject({ status: 409, message: expect.stringContaining('não tem o SAX - OpenFinance') });
 	});
 
-	test('Xkey fora do ar ou recusando o token: 503, sem ligar a conta', async () => {
+	test('Xkey fora do ar ou sem reconhecer a empresa: 503, sem ligar a conta', async () => {
 		loginXkey.postarXkey.mockRejectedValue(new Error('ECONNREFUSED'));
 		await expect(licenca.conferirVaga({ titular: MATRIZ })).rejects.toMatchObject({ status: 503 });
-		xkey(401, { erro: true });
+		xkey(404, { erro: true });
 		await expect(licenca.conferirVaga({ titular: MATRIZ })).rejects.toMatchObject({ status: 503, message: expect.stringContaining('não reconheceu') });
 		xkey(500, null);
 		await expect(licenca.conferirVaga({ titular: MATRIZ })).rejects.toMatchObject({ status: 503 });
 	});
 
-	test('empresa sem o token da API na Xkey: 503', async () => {
+	test('não depende de token: empresa sem token_api confere do mesmo jeito (o token do Open Finance é só de terceiros)', async () => {
 		bancoEmpresa.atual.mockReturnValue({ cnpj: MATRIZ, tokenApi: null });
-		await expect(licenca.conferirVaga({ titular: MATRIZ })).rejects.toMatchObject({ status: 503 });
-		expect(loginXkey.postarXkey).not.toHaveBeenCalled();
+		xkey(200, { grupo: '09419550', limite: 1, em_uso_xkey: 0 });
+		await expect(licenca.conferirVaga({ titular: MATRIZ })).resolves.toMatchObject({ conferida: true });
+		expect(loginXkey.postarXkey.mock.calls[0][1]).not.toHaveProperty('token');
 	});
 
 	test('ambiente simulado e banco único (demo) não conferem', async () => {
