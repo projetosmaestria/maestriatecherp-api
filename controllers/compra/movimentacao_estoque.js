@@ -4,6 +4,7 @@ const helper = require('../../utils/helper.util');
 const contexto = require('../../utils/contexto_requisicao');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const unidadesEstoque = require('../../services/estoque/unidades');
+const pedidosVenda = require('../../services/estoque/pedidos_venda');
 const colunasGrid = require('../../utils/colunas_grid');
 const { compilar } = require('../../utils/filtro_avancado');
 const filtros = require('./movimentacao_estoque_filtros');
@@ -50,7 +51,8 @@ const UNIDADES_EXIBICAO = { base: 'Unidade base (fator 1)', entrada: 'Unidade pa
 
 const SITUACOES = ['', 'todos', 'positivo', 'negativo', 'zerado', 'real_negativo', 'abaixo_minimo', 'movimentados'];
 
-const qtdPedido = (t) => `IF(${t}.QTDE_SEPARADA > (${t}.QUANTIDADE - ${t}.QTDE_MOV), ${t}.QTDE_SEPARADA, (${t}.QUANTIDADE - ${t}.QTDE_MOV)) * ${t}.FATOR_QTDE`;
+// Saldo a receber/entregar do item de pedido na unidade base (mesma conta para compra, venda e ordem de serviço)
+const qtdPedido = pedidosVenda.quantidadeAEntregar;
 
 /*
  * Componentes da fórmula do estoque real (marcações de Parâmetros no desktop). Cada consulta devolve
@@ -89,15 +91,12 @@ const COMPONENTES = [
 	{
 		chave: 'venda', tokens: ['funProdVenda'], sinal: -1, nome: 'Pedido de venda',
 		descricao: 'Saldo a entregar dos pedidos aprovados',
-		// Empresa que monta no faturamento (MONT_FATUR) não reserva o item "em produção" (P)
-		sql: (p) => `SELECT PO.PRODUTO produto, SUM(${qtdPedido('PO')} * IF(CO.TIPO = '5', -1, 1)) qtd
+		// Regra (MONT_FATUR, item em produção, TIPO 5) em services/estoque/pedidos_venda.js (também no Relatório de estoque e entrega futura)
+		sql: (p) => `SELECT PO.PRODUTO produto, SUM(${qtdPedido('PO')} * ${pedidosVenda.sinal('CO')}) qtd
 			FROM ${PRINCIPAL()}.cad_orca CO
 			JOIN ${PRINCIPAL()}.pro_orca PO ON PO.ORCAMENTO = CO.CODIGO
-			JOIN ${PRINCIPAL()}.setores s ON s.CODIGO = CO.SETOR
-			LEFT JOIN ${PRINCIPAL()}.empresas E ON E.FILIAL = IF(CO.FILIAL > 0, CO.FILIAL, s.FILIAL)
-			WHERE CO.SITUACAO IN ('AI', 'AP', 'FP')
-				AND ((COALESCE(E.MONT_FATUR, 'N') <> 'S' AND PO.APROVADO IN ('A', 'C', 'G', 'P'))
-					OR (E.MONT_FATUR = 'S' AND PO.APROVADO IN ('A', 'C', 'G')))
+			${pedidosVenda.joinEmpresa(PRINCIPAL())}
+			WHERE ${pedidosVenda.condicaoItemAberto()}
 				AND CO.SETOR IN (:setores)${p('PO.PRODUTO')}
 			GROUP BY PO.PRODUTO`,
 	},
