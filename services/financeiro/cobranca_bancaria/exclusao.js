@@ -1,4 +1,4 @@
-const { b, T, texto, n, semTabela } = require('./comum');
+const { b, T, ehArquivo, texto, n, semTabela } = require('./comum');
 const convenios = require('./convenio');
 const registro = require('./registro');
 
@@ -60,7 +60,7 @@ async function analisar(codigos) {
 		const conv = convCache.get(tit.tipo);
 		const impede = (motivo) => r.impedem.push({ codigo: tit.codigo, documento: tit.documento, motivo });
 		if (!conv) { impede('tem boleto registrado no banco pelo SAX desktop num tipo de recebimento sem a cobrança pelo SAX Web (baixe o boleto pelo SAX desktop antes)'); continue; }
-		if (conv.canal === 'CNAB240') { impede('tem boleto registrado no banco e a cobrança do tipo é por arquivo de remessa (baixe o boleto no banco antes)'); continue; }
+		if (ehArquivo(conv.canal)) { impede('tem boleto registrado no banco e a cobrança do tipo é por arquivo de remessa (baixe o boleto no banco antes)'); continue; }
 		let perfil = null;
 		try { perfil = require('./bancos').perfil(conv.banco); } catch (e) { perfil = null; }
 		if (!perfil || !perfil.criarCliente) { impede('tem boleto registrado no banco e o banco do tipo não baixa boletos pela API do SAX Web (baixe o boleto pelo SAX desktop antes)'); continue; }

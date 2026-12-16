@@ -106,6 +106,23 @@ function motivoSemBoleto(titulo) {
 	return null;
 }
 
+/**
+ * "Agência/Código do beneficiário" e carteira impressos no boleto. Nos bancos do CNAB 400 (Bradesco e Sicredi) o formato
+ * é o do manual do banco; com o cadastro incompleto (ou nos outros bancos), agência / cedente como sempre.
+ */
+function camposDoBanco(tipo) {
+	if (!tipo) return { agencia: '', carteira: '' };
+	const r = { agencia: juntar([tipo.agencia, t(tipo.cedente) || tipo.conta], ' / '), carteira: t(tipo.carteira_conta || tipo.carteira_tipo) };
+	try {
+		const perfil = require('../cobranca_bancaria/bancos').perfil(tipo.banco);
+		if (!perfil.cnab400) return r;
+		const conta = { conta: { agencia: tipo.agencia, numero: tipo.conta }, numero_cliente: tipo.cedente };
+		return { agencia: perfil.campoBeneficiario(conta), carteira: perfil.carteiraImpressa(tipo.carteira_tipo || tipo.carteira_conta) };
+	} catch (e) {
+		return r;
+	}
+}
+
 /** Monta os dados da 2ª via de um título (o motivo de bloqueio vem de motivoSemBoleto). */
 function montarBoleto(titulo, apoioDados) {
 	const linha = t(titulo.linha_digitavel).replace(/\D/g, '');
@@ -114,7 +131,7 @@ function montarBoleto(titulo, apoioDados) {
 	const emp = apoioDados.empresas.get(n(titulo.filial)) || {};
 	const cli = apoioDados.clientes.get(n(titulo.cliente)) || {};
 	const tipo = apoioDados.tipos.get(n(titulo.tipo_recebimento)) || null;
-	const agencia = tipo ? juntar([tipo.agencia, t(tipo.cedente) || tipo.conta], ' / ') : '';
+	const impresso = camposDoBanco(tipo);
 	return {
 		codigo: n(titulo.codigo),
 		linha_digitavel: linha,
@@ -130,9 +147,9 @@ function montarBoleto(titulo, apoioDados) {
 		data_processamento: new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' }),
 		especie_documento: 'DM',
 		aceite: t(tipo && tipo.aceite) === 'S' ? 'S' : 'N',
-		carteira: t(tipo && (tipo.carteira_conta || tipo.carteira_tipo)),
+		carteira: impresso.carteira,
 		local_pagamento: t(tipo && tipo.local_pgto),
-		agencia_codigo: agencia,
+		agencia_codigo: impresso.agencia,
 		instrucoes: instrucoes(titulo, tipo),
 		beneficiario: {
 			nome: t(emp.razao_social) || t(emp.nome_fantasia) || t(emp.nome_reduz),

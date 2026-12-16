@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const { b, T, ErroCobranca, texto, digitos, n, sn, agoraTexto, data, semTabela, semColuna } = require('./comum');
+const { b, T, ErroCobranca, ehArquivo, nomeCanal, layoutDe, texto, digitos, n, sn, agoraTexto, data, semTabela, semColuna } = require('./comum');
 const cofre = require('./cofre');
 const bancos = require('./bancos');
 const certificado = require('../../fiscal/dfe/certificado');
@@ -221,7 +221,7 @@ async function salvar(tipo, dados, usuario) {
 		const novo = {
 			banco: digitos(v('banco', atual.banco)).slice(0, 3),
 			ambiente: v('ambiente', atual.ambiente) === 'T' ? 'T' : 'P',
-			canal: v('canal', atual.canal) === 'CNAB240' ? 'CNAB240' : 'API',
+			canal: ehArquivo(v('canal', atual.canal)) ? v('canal', atual.canal) : 'API',
 			layout_arquivo: digitos(v('layout_arquivo', atual.layout_arquivo)).slice(0, 3),
 			layout_lote: digitos(v('layout_lote', atual.layout_lote)).slice(0, 3),
 			arquivo_teste: sn(v('arquivo_teste', atual.arquivo_teste)),
@@ -240,9 +240,9 @@ async function salvar(tipo, dados, usuario) {
 		};
 		let perfil = null;
 		try { perfil = bancos.perfil(novo.banco); } catch (e) { erros.push(e.message); }
-		const cnab = novo.canal === 'CNAB240';
-		if (perfil && cnab && !(perfil.capacidades && perfil.capacidades.cnab240)) erros.push(`O ${perfil.nome} ainda não tem remessa CNAB 240 no SAX Web.`);
-		if (perfil && !cnab && !perfil.criarCliente) erros.push(`O ${perfil.nome} não tem registro pela API: use o canal CNAB 240 (arquivo de remessa).`);
+		const cnab = ehArquivo(novo.canal);
+		if (perfil && cnab && !layoutDe(perfil, novo.canal)) erros.push(`O ${perfil.nome} ainda não tem remessa ${nomeCanal(novo.canal)} no SAX Web.`);
+		if (perfil && !cnab && !perfil.criarCliente) erros.push(`O ${perfil.nome} não tem registro pela API: use o canal ${perfil.cnab400 ? 'CNAB 400' : 'CNAB 240'} (arquivo de remessa).`);
 		// Pix no boleto só existe no registro pela API, e só nos bancos que têm
 		if (cnab || (perfil && perfil.capacidades && perfil.capacidades.pix === false)) novo.pix = 'N';
 		// Banco que não gera o nosso número pela API (Cresol): o SAX Web gera, como o desktop
@@ -267,6 +267,15 @@ async function salvar(tipo, dados, usuario) {
 			if (problema) erros.push(problema);
 		}
 		if (!novo.conta_corrente) erros.push('Informe a conta corrente do contrato.');
+		// Arquivo: confere já agora os dados da conta que entram no código de barras (agência, posto, carteira, conta)
+		else if (cnab && perfil && perfil.campoBeneficiario && perfil.cnab400 && novo.numero_cliente) {
+			try {
+				perfil.campoBeneficiario({ ...atual, ...novo });
+				if (perfil.carteiraImpressa) perfil.carteiraImpressa(atual.carteira);
+			} catch (e) {
+				if (!erros.includes(e.message)) erros.push(e.message);
+			}
+		}
 		if (novo.quem_nosso_numero === 'C') {
 			if (!(novo.proximo_nosso_numero > 0)) erros.push('Informe o próximo nosso número.');
 			else if (perfil && perfil.MAX_NOSSO_NUMERO && novo.proximo_nosso_numero > perfil.MAX_NOSSO_NUMERO) erros.push(`O nosso número do ${perfil.nome} vai até ${perfil.MAX_NOSSO_NUMERO}.`);
@@ -274,7 +283,9 @@ async function salvar(tipo, dados, usuario) {
 				// Não deixa voltar para um número já usado (nosso número repetido no banco)
 				const [m] = await b.consultar(`SELECT IFNULL(MAX(NOSSO_NUMERO), 0) AS maior FROM ${T.titulo()} WHERE CONVENIO_ID = :c`, { c: atual.id || 0 }, t);
 				const maiorDesktop = await maiorNossoNumeroGravado(t, atual.tipo, perfil);
-				const maior = Math.max(n(m && m.maior), maiorDesktop);
+				// Sicredi: o número do boleto leva o ano; compara só a sequência já usada neste ano
+				const sequencia = (x) => (perfil && perfil.sequenciaDoNumero ? perfil.sequenciaDoNumero(x) : x);
+				const maior = Math.max(sequencia(n(m && m.maior)), sequencia(maiorDesktop));
 				if (novo.proximo_nosso_numero <= maior) erros.push(`O próximo nosso número precisa ser maior que ${maior}, o maior já usado neste tipo de recebimento.`);
 			}
 		}

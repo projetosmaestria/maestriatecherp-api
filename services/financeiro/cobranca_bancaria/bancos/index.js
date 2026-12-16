@@ -10,7 +10,9 @@ const PERFIS = {
 	'077': require('./inter'),
 	104: require('./caixa'),
 	133: require('./cresol'),
+	237: require('./bradesco'),
 	341: require('./itau'),
+	748: require('./sicredi'),
 	756: require('./sicoob'),
 };
 
