@@ -191,13 +191,20 @@ async function carrinhoDoPedido(pedido, empresa, t = null) {
 	return cx;
 }
 
-/** Carrinho pelo id ou código informado na abertura (lido de novo com FOR UPDATE na transação). */
+/**
+ * Carrinho informado na abertura (lido de novo com FOR UPDATE na transação): o código exato na empresa manda, como a
+ * leitura (localizarPeloCodigo); o id só entra quando nenhum carrinho da empresa tem aquele código. Antes era
+ * "id = 40 OU código = '000040'" com o id na frente, e a leitura do 000040 abria o carrinho de id 40 (o 000031) —
+ * o mesmo erro do vínculo no aplicativo (chamado 52471).
+ */
 async function carrinhoParaAbrir(t, informado, empresa) {
 	const valor = c.texto(informado);
-	const porId = /^\d+$/.test(valor) ? Number(valor) : 0;
-	const r = await c.primeira(`SELECT ${COLUNAS_CARRINHO} FROM ${c.PRI()}.caixa_carrinho WHERE ${porId ? '(id = :id OR (codigo = :cod AND empresa_id = :f))' : 'codigo = :cod AND empresa_id = :f'}
-		ORDER BY (id = :id) DESC LIMIT 1 FOR UPDATE`, { id: porId, cod: valor, f: empresa.filial }, t);
-	return r ? carrinhoDaLinha(r) : null;
+	if (!valor) return null;
+	const porCodigo = await c.primeira(`SELECT ${COLUNAS_CARRINHO} FROM ${c.PRI()}.caixa_carrinho WHERE codigo = :cod AND empresa_id = :f
+		ORDER BY id LIMIT 1 FOR UPDATE`, { cod: valor, f: empresa.filial }, t);
+	if (porCodigo || !/^\d+$/.test(valor)) return porCodigo ? carrinhoDaLinha(porCodigo) : null;
+	const porId = await c.primeira(`SELECT ${COLUNAS_CARRINHO} FROM ${c.PRI()}.caixa_carrinho WHERE id = :id LIMIT 1 FOR UPDATE`, { id: Number(valor) }, t);
+	return porId ? carrinhoDaLinha(porId) : null;
 }
 
 /**

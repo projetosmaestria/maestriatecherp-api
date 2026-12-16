@@ -44965,6 +44965,112 @@
         }
       }
     },
+    "/necessidade_producao/": {
+      "get": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Explode a engenharia (com_prod, com a perda) dos produtos a produzir, nível a nível, somando o que cada componente precisa em todos os pais, e devolve os subprodutos a produzir e as matérias-primas a comprar. Com <code>descontar=S</code> (padrão) o estoque real positivo do setor é descontado uma vez de cada componente. Parâmetros: <code>setor</code> (liberado ao usuário), <code>produtos</code> (codigo:quantidade separados por vírgula, na unidade base, até 100), <code>descontar=S|N</code>. Custos só com 009.11. Exige o módulo PPCP e a 060.01.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/necessidade_producao/opcoes": {
+      "get": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Setores liberados ao usuário, casas decimais, se vê custos (009.11) e se pode gerar cotação (029.02). Exige o módulo PPCP e a 060.01.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/necessidade_producao/fornecedores": {
+      "get": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Fornecedores ativos sugeridos para os produtos (<code>produtos=1,2</code>), pelos vínculos de fornecedor do produto. Exige o módulo PPCP e a 060.01.",
+        "parameters": [
+          {
+            "name": "produtos",
+            "in": "query",
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/necessidade_producao/cotacao": {
+      "post": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Cotação de compra em aberto com as matérias-primas marcadas: <code>{ setor, prazo_resposta, mensagem_fornecedor, observacoes, fornecedores: [codigo], itens: [{ produto, quantidade }] }</code>. A quantidade vem na unidade base e vai para a cotação no padrão de entrada (arredondada para cima); a empresa é a do setor. Grava pelo POST /cotacoes_compra. Exige o módulo PPCP, a 060.01 e a 029.02.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "itens": {
+                  "example": "any"
+                },
+                "setor": {
+                  "example": "any"
+                },
+                "prazo_resposta": {
+                  "example": "any"
+                },
+                "mensagem_fornecedor": {
+                  "example": "any"
+                },
+                "observacoes": {
+                  "example": "any"
+                },
+                "fornecedores": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
     "/relatorio_produtos/": {
       "get": {
         "tags": [
