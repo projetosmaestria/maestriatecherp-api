@@ -90,7 +90,7 @@ async function gerar(convenioId, usuario) {
 				}
 				const boleto = { ...local.boleto, nossoNumero: local.nossoNumero };
 				// A varredura já troca a alteração de valor por baixa + boleto novo nestes bancos (registro.substituirPorArquivo)
-				if (dados.valor !== undefined && !layout.MOVIMENTOS.VALOR) {
+				if (dados.valor !== undefined && registro.valorPorSubstituicao(conv)) {
 					ignorados.push({ fila: f.ID, titulo: x.CONTA_RECEBER_ID, motivo: `O ${perfil.nome} não altera o valor do boleto por arquivo.` });
 					continue;
 				}

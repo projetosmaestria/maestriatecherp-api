@@ -106,8 +106,9 @@ const conferirNumeroCliente = (v) => (soDigitos(v).replace(/^0+/, '').length > 5
 
 module.exports = {
 	codigo: CODIGO, nome: NOME,
-	// O CNAB 400 do Sicredi não tem instrução para alterar o valor do boleto: baixa o atual e emite um novo (registro.js)
-	capacidades: { api: false, cnab240: false, cnab400: true, pix: false, alterarValor: false },
+	// O CNAB 400 do Sicredi não tem instrução para alterar o valor do boleto (baixa o atual e emite um novo: registro.js),
+	// nem marca de arquivo de teste, nem o prazo de baixa automática
+	capacidades: { api: false, cnab240: false, cnab400: true, pix: false, alterarValor: false, arquivoTeste: false, prazoBaixa: false },
 	rotuloNumeroCliente: 'o código do beneficiário no Sicredi (5 dígitos)',
 	MAX_NOSSO_NUMERO, dv, modulo11, formatarNossoNumero, lerNossoNumero, nossoNumero8, numeroDaSequencia, sequenciaDoNumero,
 	agenciaDe, codigoBeneficiario, conferirNumeroCliente, campoBeneficiario, carteiraImpressa: () => '1', campoLivre, codigoBarras,

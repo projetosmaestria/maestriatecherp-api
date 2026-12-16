@@ -484,4 +484,4 @@ async function gravarPix(contaReceber, { emv, provedor, tipo, valor, nn }) {
 	}
 }
 
-module.exports = { prepararLocal, ATIVOS, NO_BANCO, pedirRegistro, pedirComando, sincronizar, processarFila, agendarProcessamento, enfileirar, boletoAtual, novoBoleto, MAX_TENTATIVAS };
+module.exports = { valorPorSubstituicao, prepararLocal, ATIVOS, NO_BANCO, pedirRegistro, pedirComando, sincronizar, processarFila, agendarProcessamento, enfileirar, boletoAtual, novoBoleto, MAX_TENTATIVAS };
