@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const implantacao = require('../../services/implantacao');
+const tokenApi = require('../../services/implantacao/token_api');
 
 /*
  * Implantação de cliente novo (services/implantacao/): chamada pelo portal de chamados (app-chamados), não por usuário do
@@ -8,6 +9,7 @@ const implantacao = require('../../services/implantacao');
  *
  *   POST /implantacao        cria a base e cadastra a empresa e o supervisor; responde 202 com a tarefa (id)
  *   GET  /implantacao/:id    andamento da tarefa (etapas, avisos, resultado)
+ *   POST /implantacao/token  token da API (parametro_api_sax, tudo liberado) para um cliente que já tem base
  *
  * Tentativas com segredo errado são contadas por IP: 10 em 15 minutos bloqueiam o IP por 15 minutos (429).
  */
@@ -81,6 +83,26 @@ module.exports.situacao = function (req, res) {
 	// Exceção ao filtro de credenciais (utils/credenciais.js, aplicado em res.json): o portal guarda o token_api do resultado como
 	// o token da habilitação do cliente. Só chega aqui quem provou o segredo de serviço (autorizar); o andamento sai da memória em 12 horas.
 	return res.type('json').send(JSON.stringify(tarefa));
+};
+
+module.exports.token = async function (req, res) {
+	if (!autorizar(req, res)) return;
+	try {
+		const r = await tokenApi.gerar(req.body);
+		// Sem o token no log: só o prefixo e o servidor
+		console.log(`[Implantação] token da API gerado: prefixo ${r.prefixo}, servidor ${r.ip}`);
+		// Exceção ao filtro de credenciais (como no GET /:id): o portal grava o token na habilitação do cliente; só chega aqui quem
+		// provou o segredo de serviço.
+		return res.status(201).type('json').send(JSON.stringify(r));
+	} catch (erro) {
+		if (erro.status) {
+			const corpo = { message: erro.message };
+			if (erro.erros) corpo.erros = erro.erros;
+			return res.status(erro.status).json(corpo);
+		}
+		console.error('[Implantação] Erro ao gerar o token da API:', erro);
+		return res.status(500).json({ message: 'Não foi possível gerar o token da API.' });
+	}
 };
 
 module.exports._teste = { limpar: () => erros.clear() };

@@ -13,6 +13,12 @@ router.post('/', (req, res) => {
 	implantacao.iniciar(req, res);
 });
 
+router.post('/token', (req, res) => {
+	/* #swagger.tags = ['Geral'] */
+	/* #swagger.description = `Gera o token da API do SAX Web para um cliente que já tem base (o que antes só o desktop fazia em Parâmetros da API), chamado pelo portal de chamados. Header <code>x-implantacao-token</code>. Corpo: <code>prefixo</code> (prefixo dos bancos do cliente) e <code>ip</code> (servidor de banco). Grava em <code>&lt;prefixo&gt;_principal.parametro_api_sax</code> um token novo, ativo e com tudo liberado (todas as empresas, marcas, fornecedores, setores e centros de custo e todas as permissões por recurso); os tokens que já existem não mudam. Responde 201 com <code>prefixo</code>, <code>ip</code> e <code>token</code> (o portal grava como token da API da habilitação). 401 segredo inválido; 403 IP não liberado (IMPLANTACAO_SERVIDORES); 404 o banco do prefixo não existe no servidor; 422 dados inválidos (lista em <code>erros</code>); 429 muitas tentativas; 502 sem conexão com o servidor de banco; 503 desligada (sem IMPLANTACAO_TOKEN).` */
+	implantacao.token(req, res);
+});
+
 router.get('/:id', (req, res) => {
 	/* #swagger.tags = ['Geral'] */
 	/* #swagger.description = `Andamento da implantação (header <code>x-implantacao-token</code>): <code>situacao</code> (aguardando, executando, concluido, erro), <code>atual</code>, <code>etapas</code> (cada uma com situacao: aguardando, executando, ok, aviso, ignorado, erro; detalhe), <code>avisos</code>, <code>resultado</code> (prefixo, bancos, empresa, supervisor, token_api: o portal grava como token da API da habilitação) e <code>erro</code>. Guardado por 12 horas. 404 se não existe.` */
