@@ -245,7 +245,35 @@ describe('gravação', () => {
 		estado.registros[5] = { situacao: 'ENTRADA_SAIDA', nota_id: 12, numero_nf: 3456 };
 		await expect(gravacao.excluir(5)).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/nota 3456/) });
 		estado.registros[6] = { situacao: 'ENTRADA_SAIDA', nota_id: 12, numero_nf: 0 };
-		await expect(gravacao.excluir(6)).resolves.toMatchObject({ antes: { id: 6 } });
+		await expect(gravacao.excluir(6)).resolves.toMatchObject([{ antes: { id: 6 } }]);
 		expect(estado.executados.some((x) => /DELETE FROM principal.cad_pesagem/.test(x.sql) && x.p.id === 6)).toBe(true);
+	});
+
+	test('exclusão em lote é tudo ou nada', async () => {
+		estado.registros[5] = { situacao: 'ENTRADA_SAIDA', nota_id: 12, numero_nf: 3456 };
+		await expect(gravacao.excluir('7,5,8')).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/Nenhuma pesagem foi excluída/), detalhes: ['Pesagem 5 (nota 3456)'] });
+		expect((estado.executados || []).some((x) => /DELETE/.test(x.sql))).toBe(false);
+		const r = await gravacao.excluir('8,7,7,abc');
+		expect(r.map((x) => x.antes.id)).toEqual([7, 8]);
+		await expect(gravacao.excluir('abc')).rejects.toMatchObject({ status: 422 });
+	});
+
+	describe('origem/destino nova', () => {
+		let criar;
+		beforeEach(() => {
+			criar = jest.fn(async () => ({ codigo: 77 }));
+			jest.doMock('../../services/geral/cliente_contato', () => ({ create: criar }));
+			consulta.contatos = jest.fn(async () => [{ codigo: 1, texto: 'OBRA 1 / Portaria' }]);
+		});
+		test('grava o contato do cliente', async () => {
+			await expect(gravacao.novoContato({ cliente: 3, identificador: ' Obra 2 ', nome: 'Pátio norte' })).resolves.toMatchObject({ codigo: 77, texto: 'Obra 2 / Pátio norte' });
+			expect(criar).toHaveBeenCalledWith({ cliente_id: 3, identificador: 'Obra 2', nome: 'Pátio norte', telefone: '' });
+		});
+		test('sem cliente, sem nome, longa demais ou repetida não grava', async () => {
+			await expect(gravacao.novoContato({})).rejects.toMatchObject({ status: 422, message: expect.stringMatching(/cliente.*nome/) });
+			await expect(gravacao.novoContato({ cliente: 3, nome: 'x'.repeat(51) })).rejects.toMatchObject({ status: 422 });
+			await expect(gravacao.novoContato({ cliente: 3, identificador: 'obra 1', nome: 'portaria' })).rejects.toMatchObject({ status: 409 });
+			expect(criar).not.toHaveBeenCalled();
+		});
 	});
 });

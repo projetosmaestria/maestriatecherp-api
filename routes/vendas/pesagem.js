@@ -15,8 +15,14 @@ router.get('/', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Pesagem']
 	   #swagger.description = 'Pesagens (principal.cad_pesagem) com os cadastros ligados. Filtros: texto (placa ou código, até 10 termos), de/ate (entrada;
 	   sem nenhum dos dois, os últimos 30 dias), saida_de/saida_ate, situacoes (ENTRADA,SAIDA,TARA,ENTRADA_SAIDA), operador, produto, cliente, contato,
-	   sem_periodo=S, abertas_sempre=N (por padrão as em aberto aparecem fora do período), ordem, offset, limit (-1 = exportação). Exige 203.01.' */
+	   sem_periodo=S, abertas_sempre=N (por padrão as em aberto aparecem fora do período), avancado (filtro avançado em JSON, campos em /pesagem/filtros),
+	   somente_total=1 (só a contagem), ordem, offset, limit (-1 = exportação). Exige 203.01.' */
 	pesagem.index(req, res);
+});
+router.get('/filtros', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Pesagem']
+	   #swagger.description = 'Catálogo do filtro avançado da pesagem: campos, operadores, situações e filtros prontos. Exige 203.01.' */
+	pesagem.filtros(req, res);
 });
 router.get('/veiculo', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Pesagem']
@@ -27,6 +33,12 @@ router.get('/contatos', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Pesagem']
 	   #swagger.description = 'Contatos do cliente (cli_cont), usados como origem/destino. Exige 203.01.' */
 	pesagem.contatos(req, res);
+});
+router.post('/contatos', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Pesagem']
+	   #swagger.description = 'Cadastra uma origem/destino (contato do cliente): cliente, nome, identificador e telefone. Devolve codigo e texto; 409 quando o cliente já tem a mesma.
+	   Exige 203.01 e 001.06 (Contatos de clientes).' */
+	pesagem.novoContato(req, res);
 });
 router.get('/buscas/:tipo', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Pesagem']
@@ -52,7 +64,7 @@ router.put('/:id', verificarjwt, (req, res) => {
 });
 router.delete('/:id', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Pesagem']
-	   #swagger.description = 'Exclui a pesagem que não está ligada a uma nota fiscal. O título a receber do ticket continua no financeiro. Exige 203.04.' */
+	   #swagger.description = 'Exclui a pesagem, ou várias separadas por vírgula (1,2,3, até 200), que não estejam ligadas a uma nota fiscal. Tudo ou nada: com alguma ligada, 409 e nenhuma é excluída. O título a receber do ticket continua no financeiro. Exige 203.04.' */
 	pesagem.excluir(req, res);
 });
 

@@ -11,6 +11,8 @@ const PERMISSOES = {
 	excluir: '203.04',
 	relatorio: '203.05',
 	ticket: '203.06',
+	// Contatos do cliente: cadastrar origem/destino pela pesagem (btnAddDestinoOrigemClick)
+	contatos: '001.06',
 };
 const NOMES_PERMISSOES = {
 	'203.01': 'Faz Pesagem', '203.02': 'Pesagem manual', '203.03': 'Altera Data e/ou Hora', '203.04': 'Excluir Pesagem',
@@ -31,6 +33,9 @@ const TIPOS_PESO = { AUTOMATICO: 'Automático (balança)', MANUAL: 'Manual' };
 /** Tamanhos das colunas de cad_pesagem. */
 const TAMANHOS = { placa: 8, revisao: 10, nota: 10, traco: 10, motorista_nome: 150, observacao: 5000 };
 
+/** Tamanhos de cli_cont (origem/destino). */
+const TAMANHOS_CONTATO = { identificador: 100, nome: 50, telefone: 15 };
+
 /** Peso máximo aceito (decimal(20,3) cabe muito mais; isto só barra erro de digitação). */
 const PESO_MAXIMO = 999999999;
 
@@ -45,10 +50,12 @@ const historicoTicket = (id) => `RECEBIMENTO GERADO ATRAVES DO TIKET DE PESAGEM 
 const DIAS_PERIODO = 30;
 /** Máximo de linhas da exportação. */
 const LIMITE_EXPORTACAO = 20000;
+/** Máximo de pesagens excluídas de uma vez. */
+const LIMITE_EXCLUSAO = 200;
 /** Termos da busca por placa (o desktop separava até 10 palavras). */
 const TERMOS_BUSCA = 10;
 
 module.exports = {
-	PERMISSOES, NOMES_PERMISSOES, SITUACOES, EM_ABERTO, ETAPAS_NOVA, TIPOS_PESO, TAMANHOS, PESO_MAXIMO,
+	PERMISSOES, NOMES_PERMISSOES, SITUACOES, EM_ABERTO, ETAPAS_NOVA, TIPOS_PESO, TAMANHOS, TAMANHOS_CONTATO, LIMITE_EXCLUSAO, PESO_MAXIMO,
 	documentoTicket, historicoTicket, DIAS_PERIODO, LIMITE_EXPORTACAO, TERMOS_BUSCA,
 };
