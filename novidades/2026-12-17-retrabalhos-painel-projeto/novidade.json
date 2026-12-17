@@ -1,0 +1,12 @@
+{
+  "titulo": "Painel do projeto: retrabalhos e custos dos retrabalhos",
+  "descricao": "O Painel do projeto agora mostra os retrabalhos dos pedidos do projeto. No bloco Resultado há dois cartões novos: a quantidade de retrabalhos por situação e o custo deles, com material, mão de obra, despesas, o percentual sobre o total vendido e a margem realizada já com esse custo. O custo pago e as margens que você já conhece não mudam.\nNo fim da tela, a seção Retrabalhos e custos lista cada retrabalho e os lançamentos que formam o custo. A seção também sai no relatório em PDF e na planilha.\nOnde fica: Gerenciamento de Projetos > Consultas > Painel do projeto.\nPermissão: 1048.01 - Consultar (Aba PPCP > Producao > 1048 - Retrabalhos).",
+  "modulo": 7,
+  "data_inicio": "2026-12-17",
+  "data_fim": "2027-01-16",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-painel-do-projeto/",
+  "imagens": [
+    "1.png",
+    "2.png"
+  ]
+}

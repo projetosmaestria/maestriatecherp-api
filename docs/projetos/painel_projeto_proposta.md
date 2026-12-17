@@ -299,6 +299,16 @@ Data: 22/11/2026. As 21 decisões foram **aprovadas como recomendado**, com as r
 | `vendas_vendedor` | 017.03 ou 019.03 (+365.01) | `{ vendedor, pedidos, valor_vendido, faturados, valor_faturados, valor_a_faturar, base_comissao?, comissao?, comissao_paga?, comissao_liberada? }` (os campos de comissão só com 365.01; vendedor que só tem comissão aparece com pedidos 0); `totais` (com `comissao`, `base_comissao`, `comissao_paga`, `comissao_liberada`); `comissoes: { liberado: true, modo } | bloqueado` |
 | `sem_atividade` | 102.01 e/ou 115.01 | `{ usa_atividades, recebimentos: lista | bloqueado, pagamentos: lista | bloqueado }` |
 
+### Retrabalhos no painel (17/12/2026)
+
+Sem chamado: Refatoração. Código em `controllers/geral/projeto_retrabalhos.js`; sem mudança no banco; permissão 1048.01 (sem ela, bloco e seção bloqueados com o caminho).
+
+- Vínculo: retrabalho → pedido → projeto (`ID_PROJETO` ou `PROJETO_SERVICO_ID`, inclusive pedido cancelado); retrabalho só com a OP entra pelo pedido de origem dela. Só as empresas liberadas.
+- Custo: a mesma conta de PPCP > Retrabalhos (material da OP de retrabalho + horas × custo da hora da empresa + despesas pendentes e aprovadas).
+- Decisão: o custo **não** muda o pago nem as margens; a margem realizada já com ele vai à parte. Despesa com título pago no próprio projeto não é descontada de novo (`despesas_no_pago`).
+- `resultado.retrabalhos`: `{ quantidade, pedidos, abertos, em_producao, enviados, resolvidos, custo: { material, horas, mao_obra, despesas, total, horas_sem_custo }, despesas_pendentes, despesas_no_pago, percentual_vendido, margem_com_retrabalho } | bloqueado | null` (null: base sem as tabelas).
+- Seção `retrabalhos` (`situacao`: abertos, resolvidos; período pela data da ocorrência ou, sem ela, a de abertura): `itens` com `custos`, `custos` (lançamentos de material, mão de obra e despesas dos itens da página) e `totais` de todos os filtrados.
+
 ### Etapa 1 (API) — o que foi feito
 
 - `controllers/geral/projeto_resumo.js`: realizado pelo valor pago, vendas separadas com as notas (`sqlNotas`), custo estimado das atividades (`CUSTO_ESTIMADO_SQL`, `estimados()`), valores estimados nas atividades; prévia com `estimado`.

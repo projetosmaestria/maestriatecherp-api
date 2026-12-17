@@ -581,3 +581,84 @@ describe('painel ampliado (etapa 6)', () => {
 		expect(r.body.tarefas_visiveis).toBe(false);
 	});
 });
+
+describe('retrabalhos dos pedidos do projeto (1048.01)', () => {
+	const LINHAS = [
+		{ codigo: 1, situacao: 'R', pedido: 50, material: '100.456', horas: '2.5', custo_hora: '78.5', despesas: '50', despesas_pendentes: 0 },
+		{ codigo: 2, situacao: 'A', pedido: 50, material: '0', horas: '1', custo_hora: '0', despesas: '30', despesas_pendentes: 1 },
+	];
+	const comRetrabalhos = () => {
+		quando(/FROM teste_principal\.retrabalho r WHERE/, LINHAS);
+		quando(/JOIN teste_financeiro\.ct_pagar x ON x\.CODIGO = d\.TITULO/, [{ valor: '20' }]);
+	};
+
+	test('indicador: quantidade, custos, % do vendido e margem à parte, sem mudar o pago nem a margem realizada', async () => {
+		comRetrabalhos();
+		const r = (await pedir(analise.analise, { params: { id: '7' }, query: { empresa: '1' } })).body.resultado;
+		expect(r.retrabalhos).toMatchObject({
+			quantidade: 2, pedidos: 1, abertos: 1, em_producao: 0, enviados: 0, resolvidos: 1, despesas_pendentes: 1, despesas_no_pago: 20,
+			custo: { material: 100.46, horas: 3.5, mao_obra: 196.25, despesas: 80, total: 376.71, horas_sem_custo: 1 },
+			percentual_vendido: 9,
+		});
+		expect(r.custo.pago).toBe(880);
+		expect(r.margem.realizada.valor).toBe(270.5);
+		// 1150,50 - 880 - (376,71 - 20 já no pago)
+		expect(r.retrabalhos.margem_com_retrabalho.valor).toBe(-86.21);
+		const sql = sqls(/FROM teste_principal\.retrabalho r WHERE/)[0];
+		expect(sql).toMatch('ID_PROJETO = 7');
+		expect(sql).toMatch('PROJETO_SERVICO_ID = 7');
+		expect(sql).toMatch('r.FILIAL IN (1) AND r.FILIAL = 1');
+	});
+
+	test('sem 1048.01: indicador e seção bloqueados com o caminho, sem consultar os retrabalhos', async () => {
+		comRetrabalhos();
+		sem('1048.01');
+		const r = await pedir(analise.analise, { params: { id: '7' } });
+		expect(r.body.resultado.retrabalhos).toMatchObject({ bloqueado: true, permissao: '1048.01' });
+		expect(r.body.bloqueios.retrabalhos.mensagem).toMatch('1048 - Retrabalhos');
+		expect(r.body.permissoes.retrabalhos).toBe(false);
+		const s = await pedir(analise.secao, { params: { id: '7', secao: 'retrabalhos' } });
+		expect(s.status).toBe(403);
+		expect(s.body.message).toMatch('1048.01');
+		expect(sqls(/retrabalho/)).toHaveLength(0);
+	});
+
+	test('sem contas a pagar (115.01): mostra o custo, a margem fica sem valor e ct_pagar não é lida', async () => {
+		comRetrabalhos();
+		sem('115.01');
+		const r = (await pedir(analise.analise, { params: { id: '7' } })).body.resultado.retrabalhos;
+		expect(r.custo.total).toBe(376.71);
+		expect(r.margem_com_retrabalho).toMatchObject({ valor: null, motivo: expect.stringMatching('115.01') });
+		expect(sqls(/d\.TITULO AND x\.ID_PROJETO/)).toHaveLength(0);
+	});
+
+	test('base sem a tabela dos retrabalhos: o painel abre sem o indicador; outro erro não é escondido', async () => {
+		const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+		const falhar = (code) => quando(/FROM teste_principal\.retrabalho r WHERE/, () => { throw Object.assign(new Error(code), { original: { code } }); });
+		falhar('ER_NO_SUCH_TABLE');
+		const r = await pedir(analise.analise, { params: { id: '7' } });
+		expect(r.status).toBe(200);
+		expect(r.body.resultado.retrabalhos).toBeNull();
+		falhar('ER_LOCK_DEADLOCK');
+		expect((await pedir(analise.analise, { params: { id: '7' } })).status).toBe(500);
+		log.mockRestore();
+	});
+
+	test('seção: lista com custos, lançamentos que somam o custo, totais de todos, situação e período', async () => {
+		comRetrabalhos();
+		quando(/LEFT JOIN teste_principal\.retrabalho_classificacao k/, [{ codigo: 1, empresa: 1, data: '2026-03-05', pedido: 50, pedido_numero: 'PV-50', op_retrabalho: 9, situacao: 'R', descricao: ' Risco ', despesas_pendentes: 0 }]);
+		quando(/JOIN teste_producao\.ajuste_empenho ae/, [{ retrabalho: 1, produto: 5, descricao: 'Chapa', custo: '50.228', quantidade: '2', base: 'utilizado' }]);
+		quando(/retrabalho_despesa d LEFT JOIN/, [{ retrabalho: 1, id: 3, data: '2026-03-06', descricao: 'Frete', valor: '50', situacao: 'A', titulo: 88, fornecedor: 'Transportes Fictícios' }]);
+		const r = await pedir(analise.secao, { params: { id: '7', secao: 'retrabalhos' }, query: { limit: '1', situacao: 'resolvidos', inicio: '2026-03-01', fim: '2026-03-31' } });
+		expect(r.body).toMatchObject({ secao: 'retrabalhos', total: 2, limit: 1, totais: { total: 376.71 } });
+		expect(r.body.itens[0]).toMatchObject({ codigo: 1, descricao: 'Risco', situacao_nome: 'Resolvido', custos: { total: 346.71 } });
+		expect(r.body.custos.map((c) => [c.tipo, c.valor])).toEqual([['material', 100.46], ['mao_obra', 196.25], ['despesa', 50]]);
+		expect(r.body.custos.reduce((s, c) => s + c.valor, 0)).toBeCloseTo(346.71, 2);
+		const sql = sqls(/LEFT JOIN teste_principal\.retrabalho_classificacao k/)[0];
+		expect(sql).toMatch("r.SITUACAO = 'R'");
+		expect(sql).toMatch("BETWEEN '2026-03-01' AND '2026-03-31'");
+		expect(sql).toMatch('LIMIT 1 OFFSET 0');
+		// Despesa recusada não é custo
+		expect(sqls(/retrabalho_despesa d LEFT JOIN/)[0]).toMatch("d.SITUACAO <> 'R'");
+	});
+});

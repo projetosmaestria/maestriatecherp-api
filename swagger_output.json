@@ -6927,7 +6927,7 @@
         "tags": [
           "Geral"
         ],
-        "description": "Projetos > Consultas > Painel do projeto: andamento e resultado de um projeto.<br><br>  <code>projeto</code> (faixa: status com a cor, cliente, responsável, papel do usuário, prazos, planejamento), <code>andamento</code> (prazo %, atividades e % concluído, avanço físico das tarefas × tempo × financeiro, saúde com o motivo, atrasos, próximo marco, desvio da linha de base, financeiro com a mão de obra — R$ só com 115.01/1046.04 —, esforço, horas, OPs, a faturar), <code>resultado</code> (receita estimada × vendida × faturada pelas notas × recebida; custo estimado × pago com estouro; margens prevista, realizada e projetada; saldo; a receber/a pagar em aberto e vencidos; vendas por situação com custo; comissões), <code>no_periodo</code> (com inicio/fim), <code>series</code> (mensal: recebido, pago, a receber, a pagar, saldo acumulado e previsto), <code>previsto_realizado</code>, <code>permissoes</code> e <code>bloqueios</code>.<br><br>  Exige 1023.01 (403); 404 para projeto inexistente ou empresa não liberada. Blocos com a permissão da tela de origem (115.01, 102.01, 017.03/019.03, 424.01, 1033.01; comissões 365.01): sem ela volta <code>{ bloqueado: true, permissao, mensagem }</code>. Realizado = valor efetivamente pago/recebido; só as empresas liberadas.",
+        "description": "Projetos > Consultas > Painel do projeto: andamento e resultado de um projeto.<br><br>  <code>projeto</code> (faixa: status com a cor, cliente, responsável, papel do usuário, prazos, planejamento), <code>andamento</code> (prazo %, atividades e % concluído, avanço físico das tarefas × tempo × financeiro, saúde com o motivo, atrasos, próximo marco, desvio da linha de base, financeiro com a mão de obra — R$ só com 115.01/1046.04 —, esforço, horas, OPs, a faturar), <code>resultado</code> (receita estimada × vendida × faturada pelas notas × recebida; custo estimado × pago com estouro; margens prevista, realizada e projetada; saldo; a receber/a pagar em aberto e vencidos; vendas por situação com custo; comissões; <code>retrabalhos</code> dos pedidos do projeto com o custo de material, mão de obra e despesas e a margem realizada já com esse custo), <code>no_periodo</code> (com inicio/fim), <code>series</code> (mensal: recebido, pago, a receber, a pagar, saldo acumulado e previsto), <code>previsto_realizado</code>, <code>permissoes</code> e <code>bloqueios</code>.<br><br>  Exige 1023.01 (403); 404 para projeto inexistente ou empresa não liberada. Blocos com a permissão da tela de origem (115.01, 102.01, 017.03/019.03, 424.01, 1033.01; comissões 365.01; retrabalhos 1048.01): sem ela volta <code>{ bloqueado: true, permissao, mensagem }</code>. Realizado = valor efetivamente pago/recebido; só as empresas liberadas.",
         "parameters": [
           {
             "name": "id",
@@ -6975,7 +6975,7 @@
         "tags": [
           "Geral"
         ],
-        "description": "Lista de uma seção do Painel do projeto: recebimentos, pagamentos, orcamentos_pedidos, ops, atividades, equipe, vendas_vendedor, sem_atividade, horas (por pessoa, por atividade/tarefa e <code>por_tarefa</code> — tarefas principais, previstas × apontadas) ou burndown (<code>{ modo: horas|tarefas, agrupamento, inicio, fim, hoje, total, pontos: [{ data, restante, ideal }] }</code>). Devolve <code>{ secao, total, limit, offset, itens, totais }</code> (equipe e sem_atividade têm formato próprio).<br><br>  Mesmas permissões e empresas da análise: seção sem a permissão da tela de origem responde 403 com o caminho; comissões por vendedor só com 365.01.",
+        "description": "Lista de uma seção do Painel do projeto: recebimentos, pagamentos, orcamentos_pedidos, ops, atividades, equipe, vendas_vendedor, sem_atividade, retrabalhos (cada retrabalho com os custos e, em <code>custos</code>, os lançamentos de material, mão de obra e despesas dos retrabalhos da página; exige 1048.01), horas (por pessoa, por atividade/tarefa e <code>por_tarefa</code> — tarefas principais, previstas × apontadas) ou burndown (<code>{ modo: horas|tarefas, agrupamento, inicio, fim, hoje, total, pontos: [{ data, restante, ideal }] }</code>). Devolve <code>{ secao, total, limit, offset, itens, totais }</code> (equipe e sem_atividade têm formato próprio).<br><br>  Mesmas permissões e empresas da análise: seção sem a permissão da tela de origem responde 403 com o caminho; comissões por vendedor só com 365.01.",
         "parameters": [
           {
             "name": "id",
@@ -7005,7 +7005,7 @@
             "name": "situacao",
             "in": "query",
             "type": "string",
-            "description": "Títulos: aberto, vencido ou pago. Orçamentos/pedidos: em_aberto, reprovados, a_faturar, faturados, baixa_manual, cancelados ou vendidos (padrão: todos menos cancelados). OPs: abertas, encerradas ou atrasadas."
+            "description": "Títulos: aberto, vencido ou pago. Orçamentos/pedidos: em_aberto, reprovados, a_faturar, faturados, baixa_manual, cancelados ou vendidos (padrão: todos menos cancelados). OPs: abertas, encerradas ou atrasadas. Retrabalhos: abertos ou resolvidos."
           },
           {
             "name": "atividade",
@@ -31685,7 +31685,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Exclui um ou mais títulos (102.04; códigos separados por vírgula). Tudo ou nada: 409 com os títulos que impedem (recebido, com lançamento de baixa,  agrupamento, faturamento não rejeitado, descontado, repasse, transação, cartão, comissão paga) — o caminho é estornar a baixa. Auditoria de cada título excluído.<br><br>  <b>Boleto registrado no banco</b> (registro pela API do banco ainda não baixado): exige também 102.34 (Baixar boleto manualmente no sistema do banco). Sem <code>baixar_boleto=S</code>, responde 409 com <code>confirmar_boleto: true</code> e a lista <code>boletos</code> para a tela confirmar. Com ele, a baixa do boleto registrado pelo SAX desktop é pedida ao banco antes da exclusão (se o banco recusar, 409 e nada é excluído); o boleto registrado pelo SAX Web é baixado pela fila da cobrança registrada logo depois. Boleto de um tipo sem a cobrança pelo SAX Web, por arquivo de remessa ou sem a identificação do banco impede a exclusão (409).",
+        "description": "Exclui um ou mais títulos (102.04; códigos separados por vírgula). Tudo ou nada: 409 com os títulos que impedem (recebido, com lançamento de baixa,  agrupamento, faturamento não rejeitado, descontado, repasse, transação, cartão, comissão paga) — o caminho é estornar a baixa. Auditoria de cada título excluído.<br><br>  <b>Boleto registrado no banco</b> (registro pela API do banco ainda não baixado): exige também 102.34 (Baixar boleto manualmente no sistema do banco). Sem <code>baixar_boleto=S</code>, responde 409 com <code>confirmar_boleto: true</code> e a lista <code>boletos</code> para a tela confirmar. Com ele, a baixa do boleto, registrado pelo SAX desktop ou pelo SAX Web, é pedida ao banco antes da exclusão; se o banco recusar ou não responder, 409 com o motivo e nada é excluído. Só o boleto do SAX Web cobrado por arquivo de remessa é baixado depois, na próxima remessa. Boleto de um tipo sem a cobrança pelo SAX Web, por arquivo de remessa ou sem a identificação do banco impede a exclusão (409).",
         "parameters": [
           {
             "name": "id",
@@ -33226,7 +33226,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Gera a remessa CNAB 240 com os comandos da fila (número = sequência de remessa do tipo de recebimento, a mesma do desktop). Devolve { id, nsa, nome, titulos, registros, valor, ignorados }. Exige 113.03.",
+        "description": "Gera a remessa (CNAB 240 ou CNAB 400, conforme o canal do convênio) com os comandos da fila (número = sequência de remessa do tipo de recebimento, a mesma do desktop). Devolve { id, nsa, nome, titulos, registros, valor, ignorados }. Exige 113.03.",
         "parameters": [
           {
             "name": "tipo",
@@ -33322,7 +33322,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Importa o retorno CNAB 240: <code>{ conteudo (texto do arquivo), nome, tipo (opcional; obrigatório quando mais de um tipo usa o mesmo banco e beneficiário — 422 com escolher_tipo) }</code>. 409 se o arquivo já foi importado. Baixa os títulos pagos pelo serviço único de baixa. Exige 145.01.",
+        "description": "Importa o retorno </code>. 409 se o arquivo já foi importado. Baixa os títulos pagos pelo serviço único de baixa. Exige 145.01.",
         "parameters": [
           {
             "name": "body",
@@ -33348,12 +33348,7 @@
             "description": "OK"
           }
         },
-        "security": [
-          {
-            "apiKeyAuth": [],
-            "tokenApiSax": []
-          }
-        ]
+        "security": []
       }
     },
     "/cobranca_bancaria/retorno/{id}": {
@@ -33579,7 +33574,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Tipos de recebimento com cobrança registrada por remessa CNAB 240: banco, ativo, próximo número de remessa e comandos na fila (entradas, alterações, baixas). Exige 113.01.",
+        "description": "Tipos de recebimento com cobrança registrada por arquivo de remessa (CNAB 240 ou CNAB 400): banco, canal, ativo, próximo número de remessa e comandos na fila (entradas, alterações, baixas). Exige 113.01.",
         "responses": {
           "200": {
             "description": "OK"
@@ -41747,7 +41742,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Dados da janela de baixa de recebimentos: ?codigos=1,2&data=AAAA-MM-DD. Títulos com juros e multa sugeridos, destino (caixa aberto), parâmetros, permissões (102.17, 102.22, 102.24, 102.25, 102.37, com o aviso), crédito do cliente, contas, contas Pix, cartões e empresas. Permissão 102.08.",
+        "description": "Dados da janela de baixa de recebimentos: ?codigos=1,2&data=AAAA-MM-DD. Títulos com juros e multa sugeridos, destino (caixa aberto), parâmetros, permissões (102.17, 102.22, 102.24, 102.25, 102.37, com o aviso), boleto registrado no banco (boleto_banco: { pelo_saxweb, motivo }), crédito do cliente, contas, contas Pix, cartões e empresas. Permissão 102.08.",
         "parameters": [
           {
             "name": "tipo",
@@ -41914,7 +41909,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Baixa títulos. A receber (sem formas: baixa o total). A pagar . Com o caixa do usuário aberto, entra no caixa; sem caixa, na conta. Permissões 102.08 (e 102.17, 102.22, 102.24, 102.25, 102.37) e 115.07 (115.15 para não aprovados; sem ela, liberacao: { usuario, senha } de um supervisor, registrada no log).",
+        "description": "Baixa títulos. A receber e nada é baixado, e boleto_em_aberto: true baixa o título mesmo assim. A pagar . Com o caixa do usuário aberto, entra no caixa; sem caixa, na conta. Permissões 102.08 (e 102.17, 102.22, 102.24, 102.25, 102.37) e 115.07 (115.15 para não aprovados; sem ela, liberacao: { usuario, senha } de um supervisor, registrada no log).",
         "parameters": [
           {
             "name": "body",
