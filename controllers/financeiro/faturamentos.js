@@ -562,10 +562,11 @@ async function detalhesDaNota(faturamento, req = null) {
     // Quantidade, unidade e unitário na unidade do documento (mvto_produtos guarda a quantidade na unidade base)
     `SELECT m.CODIGO AS codigo, m.ITEM AS item, m.PRODUTO AS produto_id, p.DESCRICAO AS descricao,
             m.CFOP AS cfop, ${Unidades.sql.colunasItem('m', { unitario: 'valor_unitario' })}, m.VALOR_DESCONTO AS valor_desconto,
-            m.TOTAL AS total, m.SETOR AS setor,
+            m.TOTAL AS total, NULLIF(m.SETOR, 0) AS setor, TRIM(st.NOME) AS setor_nome,
             ROUND(m.CUSTO_MEDIO * IF(m.FATOR_QTDE > 0, m.FATOR_QTDE, 1), 4) AS custo
        FROM ${P()}_principal.mvto_produtos m
        LEFT JOIN ${P()}_publico.cad_prod p ON p.CODIGO = m.PRODUTO
+       LEFT JOIN ${P()}_principal.setores st ON st.CODIGO = m.SETOR AND m.SETOR > 0
       WHERE m.CHAVE_MVTO = :codigo AND m.TIPO = 'F'
       ORDER BY m.ITEM, m.CODIGO`,
     { codigo }

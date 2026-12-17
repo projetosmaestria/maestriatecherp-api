@@ -210,8 +210,9 @@ module.exports.resumo = async function (req, res) {
 		const [itens, [qtdItens], servicos, titulosBrutos, pedidosNf, xml] = await Promise.all([
 			// Quantidade, unidade e unitário na unidade do documento (mvto_produtos guarda a quantidade na unidade base)
 			consultar(`SELECT m.PRODUTO produto, COALESCE(NULLIF(TRIM(p.DESCRICAO), ''), CONCAT('Produto ', m.PRODUTO)) descricao,
-				${unidades.sql.colunasItem('m')}, m.TOTAL total
+				${unidades.sql.colunasItem('m')}, m.TOTAL total, NULLIF(m.SETOR, 0) setor, TRIM(st.NOME) setor_nome
 				FROM ${PRI()}.mvto_produtos m LEFT JOIN ${PUB()}.cad_prod p ON p.CODIGO = m.PRODUTO
+				LEFT JOIN ${PRI()}.setores st ON st.CODIGO = m.SETOR AND m.SETOR > 0
 				WHERE m.CHAVE_MVTO = :codigo AND m.TIPO = 'F' ORDER BY m.TOTAL DESC, m.ITEM LIMIT 6`, { codigo }),
 			consultar(`SELECT COUNT(*) itens FROM ${PRI()}.mvto_produtos m WHERE m.CHAVE_MVTO = :codigo AND m.TIPO = 'F'`, { codigo }),
 			consultar(`SELECT m.SERVICO servico, COALESCE(CONVERT(NULLIF(TRIM(x.APLICACAO), '') USING utf8mb4), CONVERT(NULLIF(TRIM(m.COMPLEMENTO), '') USING utf8mb4), CONCAT('Servico ', m.SERVICO)) descricao,
@@ -280,7 +281,7 @@ module.exports.resumo = async function (req, res) {
 				frete: r2(nf.frete), seguro: r2(nf.seguro), outras: r2(nf.outras), icms: r2(nf.icms), icms_st: r2(nf.icms_st),
 				ipi: r2(nf.ipi), fcp: r2(n(nf.fcp) + n(nf.fcp_st)), iss: r2(nf.iss), total: r2(nf.total),
 			},
-			itens: itens.map((i) => ({ produto: i.produto, descricao: i.descricao, ...unidades.camposItem(i), unitario: r2(i.unitario), total: r2(i.total) })),
+			itens: itens.map((i) => ({ produto: i.produto, descricao: i.descricao, ...unidades.camposItem(i), unitario: r2(i.unitario), total: r2(i.total), setor: i.setor ? n(i.setor) : null, setor_nome: i.setor_nome || null })),
 			itens_total: n(qtdItens && qtdItens.itens),
 			servicos: servicos.map((s) => ({ servico: s.servico, descricao: s.descricao, quantidade: Number(s.quantidade) || 0, total: r2(s.total) })),
 			titulos: {
