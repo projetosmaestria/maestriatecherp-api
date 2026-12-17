@@ -387,5 +387,9 @@ module.exports.filtros = async function (req, res) {
 	return cat.catalogo(req, res);
 };
 
+// Visibilidade e condição de título pago reaproveitadas pela Análise por centro de custo (analise_centro_custo.js)
+module.exports.acessoPagamentos = acessoPagamentos;
+module.exports.SQL_PAGO = PAGO;
+
 // Para os testes
 module.exports._interno = { contexto, condicoes, condicaoSituacao, sqlTitulos, montarTitulo, aplicarRateio, anexarCheques, acessoPagamentos, cache };
