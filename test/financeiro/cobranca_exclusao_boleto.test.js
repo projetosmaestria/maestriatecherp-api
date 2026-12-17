@@ -96,7 +96,7 @@ describe('analisar', () => {
 		const r = await exclusao.analisar([1, 2, 3]);
 		expect(r.baixar).toEqual([]);
 		expect(r.impedem.map((x) => x.codigo)).toEqual([1, 2, 3]);
-		expect(r.impedem[0].motivo).toMatch(/sem a cobrança pelo SAX Web/);
+		expect(r.impedem[0].motivo).toMatch(/sem a cobrança pelo MaestriaTech/);
 		expect(r.impedem[1].motivo).toMatch(/arquivo de remessa/);
 		expect(r.impedem[2].motivo).toMatch(/sem a identificação do banco/);
 	});
