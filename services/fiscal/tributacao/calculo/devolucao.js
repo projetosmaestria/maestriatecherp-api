@@ -73,6 +73,8 @@ function normalizarOrigem(l, { ibscbs = null, devolvidaBase = 0 } = {}) {
 	const quantidadeBase = num(l.QUANTIDADE);
 	return {
 		notaId: num(l.CHAVE_MVTO),
+		// Emissão da nota de origem (IBS/CBS na base do ICMS só quando a origem é de 2027 em diante; produtos.js)
+		dataEmissao: l.NOTA_DATA_EMISSAO || null,
 		item: num(l.ITEM),
 		movimentoId: num(l.CODIGO),
 		filial: num(l.FILIAL),

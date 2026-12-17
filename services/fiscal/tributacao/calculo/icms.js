@@ -53,8 +53,10 @@ function pisCofinsImportacao({ valor, desconto, frete, seguro, outras, regraCofi
  * @param {boolean} [p.somarOutrasDespesasBaseIcms] cad_nf.SOMAR_OUTRAS_DESPESAS_BASE_ICMS
  * @param {number} [p.despesasImportacao] aduaneiras/IOF/Siscomex/AFRMM que entram na base (importacao.despesasNaBaseIcms;
  *   0 = fora da base, como hoje — questão fiscal 13); só na importação, antes do cálculo "por dentro"
+ * @param {number} [p.ibsCbsNaBase] IBS (estadual + municipal) e CBS do item que entram na base (notas a partir de
+ *   01/01/2027 com o parâmetro ibscbs_base_icms_ufs; ver item.js). Entra como as demais parcelas, antes da incidência
  */
-function calcularICMS({ ctx, valor, desconto, frete = 0, seguro = 0, outras = 0, ipiBase = 0, regraIcms, impostosImportacao = null, somarOutrasDespesasBaseIcms = false, despesasImportacao = 0 }) {
+function calcularICMS({ ctx, valor, desconto, frete = 0, seguro = 0, outras = 0, ipiBase = 0, regraIcms, impostosImportacao = null, somarOutrasDespesasBaseIcms = false, despesasImportacao = 0, ibsCbsNaBase = 0 }) {
 	const r = regraIcms || {};
 	const tratamento = tratamentoDe(r);
 	const aliquota = num(r.aliquota);
@@ -73,7 +75,8 @@ function calcularICMS({ ctx, valor, desconto, frete = 0, seguro = 0, outras = 0,
 	const vIcms = valorNaBase('ICMS', {
 		valor, desconto, tipoDesconto: ctx.empresa && ctx.empresa.tipoDescontoTributos, subtrairDescontoIcms: !!r.subtrairDescontoBaseIcms,
 	});
-	const semIpi = vIcms + freteIcms + num(seguro) + outrasIcms + impostos + (ctx.importacao ? num(despesasImportacao) : 0);
+	const ibsCbs = arred(ibsCbsNaBase);
+	const semIpi = vIcms + freteIcms + num(seguro) + outrasIcms + impostos + (ctx.importacao ? num(despesasImportacao) : 0) + ibsCbs;
 
 	const porDentro = !!(ctx.importacao && r.importacaoBaseIcms);
 	let base;
@@ -107,6 +110,7 @@ function calcularICMS({ ctx, valor, desconto, frete = 0, seguro = 0, outras = 0,
 		recolhimento: { aliquota: recolhimento, valor: valorRecolhido },
 		desoneracao: { valor: 0, motivo: null },
 		creditoSimples: { aliquota: 0, valor: 0 },
+		...(ibsCbs > 0 ? { ibsCbsNaBase: ibsCbs } : {}),
 	};
 }
 
