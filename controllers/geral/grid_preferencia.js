@@ -239,6 +239,11 @@ const TELAS = {
 		const f = require('../financeiro/dre_variavel_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Vendas > Utilitários > Pesagem (Balança)
+	pesagem: () => {
+		const f = require('../../services/vendas/pesagem/catalogo');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Vendas > Cadastros > Caixas / carrinhos
 	caixas_carrinhos: () => {
 		const f = require('../vendas/caixa_carrinho_filtros');

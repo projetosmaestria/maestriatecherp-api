@@ -6,11 +6,13 @@
  *   consulta.js  estrutura do banco, parâmetros, opções, lista, detalhe, veículo pela placa, contatos e buscas
  *   gravacao.js  gravar (nova, próxima pesagem ou alteração da finalizada, com a tara do veículo e o título do
  *                ticket) e excluir, em transação
+ *   catalogo.js  colunas da grid e campos do filtro avançado
  * A leitura da balança é feita pelo navegador (a balança fica na rede da empresa); o ticket é impresso pelo SAX Web.
  */
 const tabelas = require('./tabelas');
 const regras = require('./regras');
 const consulta = require('./consulta');
 const gravacao = require('./gravacao');
+const catalogo = require('./catalogo');
 
-module.exports = { tabelas, regras, consulta, gravacao };
+module.exports = { tabelas, regras, consulta, gravacao, catalogo };

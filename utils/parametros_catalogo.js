@@ -958,6 +958,27 @@ const SPED_FISCAL_EMPRESA = {
 	sped_cod_or_e116: { tipo: 'lista', opcoes: { '000': '000 - ICMS a recolher', '003': '003 - Antecipação do diferencial de alíquotas do ICMS', '004': '004 - Antecipação do ICMS da importação', '005': '005 - Antecipação tributária', '006': '006 - ICMS resultante da alíquota adicional dos itens incluídos no FCP', '090': '090 - Outras obrigações do ICMS' }, padrao: '000', tabela: 'empresa_parametros', rotulo: 'Código da obrigação do ICMS próprio', ajuda: 'Código da tabela 5.4 do SPED informado na obrigação do ICMS próprio a recolher (E116). Quase sempre 000. O débito especial, quando houver, sai à parte com o código 090. (Só no SAX Web.)' },
 	sped_conta_inventario: { tipo: 'numero', min: 0, max: 99999999, padrao: 0, tabela: 'empresa_parametros', rotulo: 'Conta contábil do inventário', ajuda: 'Código reduzido da conta do plano contábil (Contábil e Escrita > Plano contábil) em que o estoque está registrado, informada nos itens do inventário (H010) e no plano de contas do arquivo (0500). Obrigatória nos perfis A e B quando o arquivo leva o inventário; a geração pode trocar. 0 = sem conta. (Só no SAX Web; o desktop montava a conta pelo plano financeiro.)' },
 };
+// Vendas > Utilitários > Pesagem (Balança) (_Shared/Pesagem.pas e CadPesagem.pas do desktop; services/vendas/pesagem).
+// A balança é lida pelo programa SAX Balança (repositório sax-separacao, modo balança) ou pelo XKEYBalancaSRV do desktop.
+const PESAGEM_OBRIGATORIO = (campo) => `Com "Sim", a pesagem só é gravada com ${campo}, na Pesagem (Balança) do SAX Web e do SAX desktop.`;
+const PESAGEM_MOSTRAR = (campo) => `Com "Sim", o campo ${campo} aparece no cadastro da pesagem, no SAX Web e no SAX desktop.`;
+const PESAGEM_SISTEMA = {
+	IP_BALACA_RODOVIARIA: { tipo: 'texto', formato: 'host', max: 100, rotulo: 'IP do computador da balança', ajuda: 'Endereço do computador em que o programa da balança está aberto (SAX Balança ou o Serviço Balança antigo), de onde a tela Pesagem (Balança) lê o peso a cada segundo. Use 127.0.0.1 quando a pesagem é feita no mesmo computador em que a balança está ligada; para pesar em outros computadores, informe o IP dele na rede (ex.: 192.168.0.20) e ligue no SAX Balança a opção "Outros computadores da rede também leem esta balança". Quem lê é o navegador de quem está pesando, então o endereço precisa ser alcançado por ele, não pela internet. Em branco, não há balança e toda pesagem é manual. Vale no SAX Web e no SAX desktop.' },
+	PORTA_BALACA_RODOVIARIA: { tipo: 'numero', min: 0, max: 65535, rotulo: 'Porta do programa da balança', ajuda: 'Porta em que o programa da balança responde, a mesma mostrada na tela dele (no SAX Balança, "Porta para o SAX Web"; o padrão é 82). Com 0, não há balança e toda pesagem é manual. Vale no SAX Web e no SAX desktop.' },
+	INFO_PESAGEM_MANUAL: { tipo: 'sn', rotulo: 'Mostrar se o peso foi manual ou da balança', ajuda: 'Com "Sim", o ticket da pesagem informa se cada peso foi lido da balança (automático) ou digitado (manual). Vale no SAX Web e no SAX desktop.' },
+	MULTIPLAS_ENTRADAS: { tipo: 'sn', vazioSim: true, rotulo: 'Permitir nova entrada com outra em aberto', ajuda: 'Com "Não", o veículo que já tem uma pesagem em aberto (entrou e ainda não saiu) não pode ter outra entrada: é preciso finalizar ou excluir a primeira. Com "Sim", a mesma placa pode ter várias entradas em aberto. Vale no SAX Web e no SAX desktop.' },
+	TARA_ENTRADA: { tipo: 'sn', rotulo: 'Finalizar na entrada com a tara informada', ajuda: 'Com "Sim", a pesagem de entrada que já leva a tara digitada é finalizada na hora: a tara vira o peso de saída e o peso líquido é calculado, sem a segunda pesagem. Vale no SAX Web e no SAX desktop.' },
+	OBRIGATORIO_PLACA: { tipo: 'sn', rotulo: 'Placa obrigatória', ajuda: PESAGEM_OBRIGATORIO('a placa do veículo') },
+	OBRIGATORIO_MOTORISTA: { tipo: 'sn', rotulo: 'Motorista obrigatório', ajuda: PESAGEM_OBRIGATORIO('o motorista') },
+	OBRIGATORIO_PRODUTO: { tipo: 'sn', rotulo: 'Produto obrigatório', ajuda: PESAGEM_OBRIGATORIO('o produto') },
+	OBRIGATORIO_CLIENTE: { tipo: 'sn', rotulo: 'Cliente obrigatório', ajuda: PESAGEM_OBRIGATORIO('o cliente') },
+	REVISAO_VISIVAL: { tipo: 'sn', rotulo: 'Mostrar o campo Revisão', ajuda: PESAGEM_MOSTRAR('Revisão') },
+	REVISAO_TEMPERATURA: { tipo: 'sn', rotulo: 'Mostrar o campo Temperatura', ajuda: PESAGEM_MOSTRAR('Temperatura') },
+	REVISAO_TRACO: { tipo: 'sn', rotulo: 'Mostrar o campo Traço', ajuda: PESAGEM_MOSTRAR('Traço') },
+	REVISAO_TRANSPORTADORA: { tipo: 'sn', rotulo: 'Mostrar o campo Transportadora', ajuda: PESAGEM_MOSTRAR('Transportadora') },
+	TIKET_PESAGEM_GERA_RECEBIMENTO: { tipo: 'sn', rotulo: 'Valor do ticket gera conta a receber', ajuda: 'Com "Sim", a pesagem com valor do ticket gera um título no contas a receber do cliente, com o tipo de recebimento do parâmetro abaixo (sem ele, o título não é gerado). Vale no SAX Web e no SAX desktop.' },
+	TIPO_RECEBIMENTO_TIKET_PESAGEM: { tipo: 'numero', min: 0, max: 999999999, rotulo: 'Tipo de recebimento do ticket (código)', ajuda: 'Código do tipo de recebimento (Financeiro > Cadastros > Tipos de recebimento) usado no título gerado pelo valor do ticket da pesagem. Com 0, o título não é gerado. Vale no SAX Web e no SAX desktop.' },
+};
 const ASSUNTOS = {
 	colaboradores: { rotulo: 'Colaboradores e acesso', icone: 'fa-user-shield', sistema: COLABORADORES_SISTEMA },
 	clientes:{ rotulo: 'Clientes', icone: 'fa-users', sistema: CLIENTES_SISTEMA, empresa: CLIENTES_EMPRESA },
@@ -982,6 +1003,7 @@ const ASSUNTOS = {
 		// Produto indexado: o preço de venda do item é o da tabela × o índice (services/precos/venda.js)
 		sistema: { ...VENDAS_SISTEMA, INDICE: { ...PRECOS_SISTEMA.INDICE, ajuda: `${PRECOS_SISTEMA.INDICE.ajuda} Nos orçamentos, pedidos e ordens de serviço (SAX desktop, SAX Web e aplicativo), o preço de venda do produto indexado é o preço da tabela multiplicado pelo índice, e o preço mínimo também (no SAX Web o índice 0 não zera o preço: vale o da tabela).` } },
 	},
+	pesagem: { rotulo: 'Vendas: pesagem (balança)', icone: 'fa-weight', sistema: PESAGEM_SISTEMA },
 	contratos: { rotulo: 'Contratos de venda', icone: 'fa-file-contract', sistema: CONTRATOS_SISTEMA, empresa: CONTRATOS_EMPRESA },
 	fiscal: { rotulo: 'Fiscal: cálculo de impostos', icone: 'fa-calculator', sistema: FISCAL_SISTEMA },
 	faturamentos: { rotulo: 'Faturamentos', icone: 'fa-file-invoice', sistema: FATURAMENTOS_SISTEMA, empresa: FATURAMENTOS_EMPRESA },
