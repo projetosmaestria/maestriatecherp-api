@@ -298,6 +298,7 @@ nas 30 telas (só coincidências genéricas: nomes de bancos do catálogo, de es
 | `copiar_catalogos.sh` | cópia dos catálogos públicos/técnicos |
 | `subir.sh` | sobe a API 3030 e o container `saxweb-demo` (8095); lê antes o `<módulo>/api/demo/ambiente.sh` de cada módulo contratado à parte instalado (simuladores do módulo e as variáveis que a API demo usa) |
 | `conciliadora_simulada.js` | simulador da API da Conciliadora (porta 3099), usado pela API demo |
+| `receita_cbs_simulada.js` | simulador da API de créditos da CBS da Receita (porta 3086), usado pela tela Créditos de CBS/IBS |
 | `sessao.sh`, `sessao.php`, `token.js` | sessão logada no front e JWT dos colaboradores fictícios |
 | `sem-cron.js` | desliga as rotinas agendadas na API demo |
 | `gerar_dados.js`, `dados/*.js` | gerador dos dados fictícios |

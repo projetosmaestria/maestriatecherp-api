@@ -1034,6 +1034,13 @@ const ASSUNTOS = {
 			retrabalho_termo_mensagem: { tipo: 'texto', max: 2000, padrao: '', tabela: 'empresa_parametros', rotulo: 'Termo de entrega: mensagem do WhatsApp', ajuda: 'Mensagem enviada pelo XKEYchat (ou aberta no WhatsApp Web) ao responsável na obra junto com o termo de entrega em PDF. Termine pedindo a resposta: SIM confirma o recebimento e passa o retrabalho para Resolvido; NÃO ou qualquer outra resposta deixa o termo "Com problema" e avisa no sino. Pode usar {responsavel}, {empresa}, {retrabalho}, {obra}, {cliente}, {produto}, {data_entrega} e {descricao}. Em branco, vale a mensagem padrão, que já pede "Responda SIM para confirmar o recebimento ou NÃO se houver algum problema". Vale a empresa do retrabalho. (Só no SAX Web.)' },
 		},
 	},
+	// Contábil e Escrita > Créditos de CBS/IBS (docs/fiscal/creditos_cbs_ibs.md; só do SAX Web, em empresa_parametros)
+	creditos_ibscbs: {
+		rotulo: 'Contábil: créditos de CBS/IBS', icone: 'fa-percentage',
+		empresa: {
+			credito_ibscbs_exigir_extincao: { tipo: 'sn', padrao: 'S', tabela: 'empresa_parametros', rotulo: 'Crédito só depois do pagamento do tributo pelo fornecedor', ajuda: 'Define como a tela Créditos de CBS/IBS mostra o crédito que a Receita (CBS) ou o Comitê Gestor (IBS) informa como "a apropriar". Ligado: a nota fica em "Aguardando o fornecedor" até o tributo da compra ser pago, porque a lei condiciona o crédito a esse pagamento. Desligado: a nota aparece só como "A apropriar", sem cobrança do fornecedor; use apenas se houver ato oficial que dispense a condição e com orientação do contador. O parâmetro muda o aviso na tela, e não o valor que o fisco aceita. Vale a empresa da nota. (Só no SAX Web.)' },
+		},
+	},
 	estoque: { rotulo: 'Estoque', icone: 'fa-boxes', empresa: ESTOQUE_EMPRESA },
 	setores_estoque: { rotulo: 'Estoque: setores', icone: 'fa-warehouse', sistema: SETORES_SISTEMA },
 	lotes_series: { rotulo: 'Estoque: lotes e séries', icone: 'fa-layer-group', sistema: LOTES_SISTEMA, empresa: LOTES_EMPRESA },

@@ -13,6 +13,7 @@
 #  - Cresol simulada na porta 3092 (demo/cresol_simulado.js; a API demo chama o simulador no lugar da Cresol)
 #  - Inter simulado na porta 3089 e Itaú simulado na porta 3088 (demo/inter_simulado.js e demo/itau_simulado.js; cobrança registrada)
 #  - Google simulado na porta 3087 (demo/google_agenda_simulado.js; OAuth e Calendar do Google Agenda da agenda)
+#  - Receita simulada na porta 3086 (demo/receita_cbs_simulada.js; créditos da CBS)
 # Reexecutar reinicia os dois. Log da API: $TMPDIR/saxweb-demo/api.log
 #
 # Variáveis opcionais: PORTA_API (3030), PORTA_FRONT (8095), PORTA_CONCILIADORA (3099), FRONT_DIR (../saxweb3.0, ao lado da pasta da API),
@@ -149,6 +150,13 @@ if [ -f "$RUN/google.pid" ] && kill -0 "$(cat "$RUN/google.pid")" 2>/dev/null; t
 fi
 nohup node "$(dirname "$0")/google_agenda_simulado.js" "$PORTA_GOOGLE" > "$RUN/google.log" 2>&1 &
 echo $! > "$RUN/google.pid"
+# --- Receita simulada (API de créditos da CBS; nada sai da máquina). Os dados são gravados por demo/dados/creditos_ibscbs.js ---
+PORTA_RECEITA_CBS="${PORTA_RECEITA_CBS:-3086}"
+if [ -f "$RUN/receita_cbs.pid" ] && kill -0 "$(cat "$RUN/receita_cbs.pid")" 2>/dev/null; then
+  kill "$(cat "$RUN/receita_cbs.pid")"; sleep 1
+fi
+RECEITA_CBS_DADOS="$RUN/receita_cbs.json" nohup node "$(dirname "$0")/receita_cbs_simulada.js" "$PORTA_RECEITA_CBS" > "$RUN/receita_cbs.log" 2>&1 &
+echo $! > "$RUN/receita_cbs.pid"
 # Chave dos acessos do Google Agenda no demo (só dados fictícios; derivada de um texto fixo)
 CHAVE_GOOGLE_DEMO="$(node -e "console.log(require('crypto').createHash('sha256').update('saxweb-demo-google-agenda').digest('hex'))")"
 # Chave de criptografia das credenciais da cobrança no demo (só dados fictícios; derivada de um texto fixo)
@@ -165,6 +173,7 @@ ASSINATURA_LIBERADA= ASSINATURA_RETORNO_URL="http://127.0.0.1:$PORTA_API" \
 CONCILIADORA_URL_SIMULADA="http://127.0.0.1:$PORTA_CONCILIADORA/api" OPEN_FINANCE_SIMULADO=S \
 PROJURIS_URL_API="http://127.0.0.1:$PORTA_PROJURIS" PROJURIS_URL_AUTH="http://127.0.0.1:$PORTA_PROJURIS/auth/token" PROJURIS_LIBERADO= PROJURIS_AGENDADO= \
 DFE_LIBERADO= DFE_AGENDADO= DFE_CHAVE_CRIPTOGRAFIA="$DFE_CHAVE_DEMO" \
+CBS_LIBERADO= CBS_AGENDADO= CBS_URL_API="http://127.0.0.1:$PORTA_RECEITA_CBS" \
 DFE_URL_NFE_DIST_HOMOLOGACAO="$SEFAZ_SIM/NFeDistribuicaoDFe/NFeDistribuicaoDFe.asmx" DFE_URL_NFE_DIST_PRODUCAO="$SEFAZ_SIM/NFeDistribuicaoDFe/NFeDistribuicaoDFe.asmx" \
 DFE_URL_NFE_EVENTO_HOMOLOGACAO="$SEFAZ_SIM/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx" DFE_URL_NFE_EVENTO_PRODUCAO="$SEFAZ_SIM/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx" \
 DFE_URL_CTE_DIST_HOMOLOGACAO="$SEFAZ_SIM/CTeDistribuicaoDFe/CTeDistribuicaoDFe.asmx" DFE_URL_CTE_DIST_PRODUCAO="$SEFAZ_SIM/CTeDistribuicaoDFe/CTeDistribuicaoDFe.asmx" \
