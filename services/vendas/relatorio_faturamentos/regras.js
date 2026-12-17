@@ -85,6 +85,9 @@ function nomeCliFor(modo) {
 /** Nome do vendedor (CV = cad_vend do VEND1). */
 const nomeVendedor = (modo) => (modo === 'apelido' ? "COALESCE(NULLIF(TRIM(CV.APELIDO), ''), TRIM(CV.NOME))" : "COALESCE(NULLIF(TRIM(CV.NOME), ''), TRIM(CV.APELIDO))");
 
+/** Devolução de venda (entrada do tipo Devolução) desconta no relatório; compras e demais entradas seguem positivas. */
+const SINAL_DEVOLUCAO = "IF(T.ENT_SAI = 'E' AND T.TIPO = 'D', -1, 1)";
+
 /** Soma das parcelas da nota: contas a pagar nas entradas, a receber nas saídas (como o desktop). */
 const somaParcelas = (fin) => `IF(T.ENT_SAI = 'E',
 	(SELECT SUM(pp.VALOR) FROM ${fin}.ct_pagar pp WHERE pp.CHAVE_MVTO = CN.CODIGO),
@@ -244,5 +247,5 @@ function descricaoFiltros(f, nomes = {}) {
 
 module.exports = {
 	normalizarFiltros, condicoes, condicoesProduto, nomeCliFor, nomeVendedor, somaParcelas, projetoDaNota, statusItens, expressaoGrupo, ordemSql,
-	outros, totalizar, descricaoFiltros, erro, COLUNA_DATA,
+	outros, totalizar, descricaoFiltros, erro, COLUNA_DATA, SINAL_DEVOLUCAO,
 };
