@@ -1,0 +1,9 @@
+{
+  "titulo": "Créditos de CBS/IBS no SAX Web",
+  "descricao": "Confira os créditos da CBS e do IBS das suas compras, nota por nota. A tela mostra o imposto destacado no XML do fornecedor, o crédito esperado (sem os itens que não dão direito e as devoluções) e o que o fisco informou. Cada nota tem uma situação: confere, aguardando o fornecedor, valor diferente, falta na Receita ou nota não lançada no SAX.\nCBS: busca direto na Receita, com a credencial que a própria empresa gera no portal. IBS: importação do arquivo baixado no portal do Comitê Gestor.\nOnde fica: Contábil e Escrita > Relatórios gerenciais > Créditos de CBS/IBS.\nPermissão: 1052.01 (Aba Contábil e Escrita > Escrita Fiscal > Relatórios > 1052 - Créditos de CBS/IBS > Consultar). A busca, a importação, a marcação, os relatórios e a credencial têm funções próprias.",
+  "modulo": 4,
+  "data_inicio": "2026-12-17",
+  "data_fim": "2027-01-16",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-creditos-de-cbs-ibs/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
