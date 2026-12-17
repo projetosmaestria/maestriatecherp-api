@@ -5,6 +5,7 @@ const bancoEmpresa = require('../../utils/banco_empresa');
 const filiais = require('../../utils/filiais_usuario');
 const R = require('./projeto_resumo');
 const S = require('../../utils/projeto_saude');
+const retrabalhos = require('./projeto_retrabalhos');
 
 /*
  * Projetos > Consultas > Painel do projeto (SAX Web): análise do andamento e do resultado de UM projeto.
@@ -13,7 +14,7 @@ const S = require('../../utils/projeto_saude');
  *   GET /projeto/:id/analise           faixa, andamento, resultado, no período, séries mensais, previsto × realizado
  *   GET /projeto/:id/analise/:secao    listas leves paginadas: recebimentos, pagamentos, orcamentos_pedidos, ops,
  *                                      atividades, equipe, vendas_vendedor, sem_atividade, horas (com por_tarefa) e
- *                                      burndown (etapa 6 da gestão de projetos)
+ *                                      burndown (etapa 6 da gestão de projetos) e retrabalhos (./projeto_retrabalhos.js)
  *
  * Etapa 6 (docs/projetos/gestao_projetos_decisoes.md): `andamento` traz a saúde com o motivo, o avanço físico das
  * tarefas × tempo × financeiro, atrasos, próximo marco, desvio da linha de base e o financeiro (custo estimado ×
@@ -62,7 +63,7 @@ const GRUPOS_VENDA = {
 	em_aberto: "c.SITUACAO = 'EA'", reprovados: "c.SITUACAO = 'RE'", a_faturar: "c.SITUACAO IN ('AI', 'AP')",
 	faturados: "c.SITUACAO IN ('FI', 'FP')", baixa_manual: "c.SITUACAO = 'BM'", cancelados: "c.SITUACAO = 'CA'", vendidos: R.VENDIDO,
 };
-const SECOES = ['recebimentos', 'pagamentos', 'orcamentos_pedidos', 'ops', 'atividades', 'equipe', 'vendas_vendedor', 'sem_atividade', 'horas', 'burndown'];
+const SECOES = ['recebimentos', 'pagamentos', 'orcamentos_pedidos', 'ops', 'atividades', 'equipe', 'vendas_vendedor', 'sem_atividade', 'horas', 'burndown', 'retrabalhos'];
 const PERMISSAO_CUSTO_HORAS = '1046.04';
 const MAX_MESES = 36;
 
@@ -387,6 +388,7 @@ module.exports.analise = async function (req, res) {
 		const lib = (b) => !ctx[b].bloqueado;
 		const podeComissoes = lib('vendas') && (await helper.verificarPermissao(COMISSOES.codigo, req.userId));
 
+		const ctxRetrabalhos = await retrabalhos.contexto(req, base.empresa);
 		const consultas = {
 			extras: consultar(sqlExtras(codigo, usuario)),
 			atividades: consultar(R.sqlAtividades({ codigo, periodos })),
@@ -410,6 +412,7 @@ module.exports.analise = async function (req, res) {
 		}
 		if (lib('vendas')) consultas.compartilhadas = consultar(sqlNotasCompartilhadas(ctx.vendas, codigo));
 		if (lib('ops')) consultas.ops = consultar(R.sqlOps(ctx.ops, { codigo, periodos }));
+		if (!ctxRetrabalhos.bloqueado) consultas.retrabalhos = retrabalhos.indicador(ctxRetrabalhos, codigo, { condPagar: lib('pagar') ? ctx.pagar.cond : null });
 		const chaves = Object.keys(consultas);
 		const r = Object.fromEntries((await Promise.all(Object.values(consultas))).map((v, i) => [chaves[i], v]));
 		const um = (k) => (r[k] && r[k][0]) || {};
@@ -503,6 +506,14 @@ module.exports.analise = async function (req, res) {
 				notas_compartilhadas: n(um('compartilhadas').notas),
 			},
 		};
+		// Retrabalhos dos pedidos do projeto: custo fora do pago e das margens acima; a margem com ele vai à parte
+		// (sem descontar de novo a despesa já paga neste projeto). null na base sem as tabelas dos retrabalhos.
+		const ret = ctxRetrabalhos.bloqueado ? ctxRetrabalhos : r.retrabalhos;
+		resultado.retrabalhos = !ret || ret.bloqueado ? ret || null : {
+			...ret,
+			percentual_vendido: lib('vendas') ? pct(ret.custo.total, vendas.valor_vendido) : null,
+			margem_com_retrabalho: ambos ? margem(recebido - pago - (ret.custo.total - ret.despesas_no_pago), recebido) : { valor: null, percentual: null, motivo: DEPENDE },
+		};
 
 		// ---- No período (opcional) ----
 		let noPeriodo = null;
@@ -523,6 +534,7 @@ module.exports.analise = async function (req, res) {
 
 		const bloqueios = Object.fromEntries(['pagar', 'receber', 'vendas', 'ops', 'atividades'].filter((b) => !lib(b)).map((b) => [b, ctx[b]]));
 		if (lib('vendas') && !podeComissoes) bloqueios.comissoes = R.bloqueado(COMISSOES);
+		if (ctxRetrabalhos.bloqueado) bloqueios.retrabalhos = ctxRetrabalhos;
 		res.json({
 			projeto: faixa(p, um('extras')),
 			periodo: per ? { inicio: per.ini, fim: per.fim } : null,
@@ -536,7 +548,7 @@ module.exports.analise = async function (req, res) {
 				custo: { estimado: custoEst, pago, a_pagar: resultado.custo.a_pagar },
 			},
 			atividades_com_valores: atividadesLib && (n(atvLinha.custo_estimado) > 0 || n(atvLinha.receita_estimada) > 0),
-			permissoes: { pagar: lib('pagar'), receber: lib('receber'), vendas: lib('vendas'), ops: lib('ops'), atividades: atividadesLib, comissoes: podeComissoes },
+			permissoes: { pagar: lib('pagar'), receber: lib('receber'), vendas: lib('vendas'), ops: lib('ops'), atividades: atividadesLib, comissoes: podeComissoes, retrabalhos: !ctxRetrabalhos.bloqueado },
 			bloqueios,
 		});
 	} catch (erro) {
@@ -862,6 +874,12 @@ module.exports.secao = async function (req, res) {
 				S.disponivel().then((ok) => (ok ? horasPorTarefa(req, base) : { por_tarefa: [], horas_fora_das_tarefas: null, tarefas_visiveis: false })),
 			]);
 			corpo = { ...detalhe, ...porTarefa };
+			break;
+		}
+		case 'retrabalhos': {
+			const bloco = await retrabalhos.contexto(req, base.empresa);
+			if (bloco.bloqueado) return negar(res, bloco);
+			corpo = await retrabalhos.secao(bloco, base.codigo, { pg: paginacao(q), per: base.per, situacao: String(q.situacao || '') });
 			break;
 		}
 		case 'burndown': corpo = await burndown(base); break;
