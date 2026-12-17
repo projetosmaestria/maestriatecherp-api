@@ -146,6 +146,10 @@ de antecipação; 1 com o título sem plano financeiro), 2 em atenção (diferen
 possíveis), 2 não localizados e 3 já baixados num lote de conciliação gravado. Sozinho:
 `node demo/dados/conciliadora_previa.js --limpar`.
 
+**Conciliação de cartões pela planilha da Iugu** (`demo/dados/conciliacao_iugu.js`, por SQL): conta movimento "Iugu", 13 faturas
+com todos os casos da tela, a tarifa mensal e um saque. A planilha para importar fica em `demo/iugu_movimento.xls` (gerada; não é
+versionada). Repor depois de conciliar: `node demo/dados/conciliacao_iugu.js --limpar`.
+
 **Teste dourado dos impostos** (`demo/dados/fiscal_dourado.js`, por SQL; `docs/fiscal/09_teste_dourado.md`): empresas
 11 (SP, regime normal, desconto explícito), 12 (SP, Simples, alíquota mensal) e 13 (SP, desconto implícito), cópias da
 filial 1 com transações 901 (venda) e 902 (devolução de venda) que calculam tributos; clientes 9001–9008 (SP, MG e RJ,

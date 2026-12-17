@@ -6,6 +6,9 @@ const localizacao = require('../../services/financeiro/conciliadora/localizacao'
 const vinculoManual = require('../../services/financeiro/conciliadora/vinculo_manual');
 const baixa = require('../../services/financeiro/conciliadora/baixa');
 const ajustes = require('../../services/financeiro/conciliadora/ajustes');
+const iuguLeitor = require('../../services/financeiro/iugu/leitor');
+const iuguLocalizacao = require('../../services/financeiro/iugu/localizacao');
+const crypto = require('crypto');
 const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
 
@@ -31,6 +34,11 @@ const bancoEmpresa = require('../../utils/banco_empresa');
  *   POST   /conciliacao_cartao/ajustes/lancar { empresa, data_inicial, data_final, ids, conta }
  *       ajustes da adquirente lançados como despesa já baixada e conciliada (services/financeiro/conciliadora/ajustes.js)
  *
+ *   POST   /conciliacao_cartao/arquivo { empresa, conta, nome, conteudo }               planilha de movimento da Iugu
+ *       a prévia vem da planilha (services/financeiro/iugu/), sem a Conciliadora; vincular, conciliar, lançar ajustes,
+ *       exportar e estornar são os mesmos, com `arquivo` (a chave devolvida) no lugar do período. A planilha não é
+ *       guardada: fica só a prévia na memória; importar de novo mostra o que já foi conciliado em "Já baixados".
+ *
  * Mesma permissão da tela do desktop (Integrações SAX > Conciliar Dados XKEY Conciliação).
  */
 
@@ -54,26 +62,46 @@ function semPermissao(res) {
     });
 }
 
-/** Empresas com a integração ativa; quem não é supervisor vê só as filiais liberadas para ele. */
-async function empresasDoUsuario(req) {
+/**
+ * Empresas da tela: com a integração Conciliadora ativa (`conciliadora`) ou com conta de cartão ativa (importação da
+ * planilha da Iugu). Quem não é supervisor vê só as filiais liberadas para ele.
+ */
+async function empresasDaTela(req) {
     const restringir = !helper.ehSupervisor(req.supervisor) && !req.restrito;
-    return consultar(`
-        SELECT e.FILIAL AS codigo, e.NOME_FANTASIA AS nome_fantasia, e.RAZAO_SOCIAL AS razao_social
-          FROM ${P()}_principal.empresas e
-         WHERE EXISTS (SELECT 1 FROM ${P()}_principal.integracao_conciliadora i WHERE i.EMPRESA_ID = e.FILIAL AND i.ATIVO = 'S')
-           ${restringir ? `AND e.FILIAL IN (SELECT uf.LIG_ID_FILIAL FROM ${P()}_principal.usuario_filial uf WHERE uf.LIG_ID_USUARIO = :usuario)` : ''}
-         ORDER BY e.FILIAL
+    const lista = await consultar(`
+        SELECT x.* FROM (
+            SELECT e.FILIAL AS codigo, e.NOME_FANTASIA AS nome_fantasia, e.RAZAO_SOCIAL AS razao_social,
+                   EXISTS (SELECT 1 FROM ${P()}_principal.integracao_conciliadora i WHERE i.EMPRESA_ID = e.FILIAL AND i.ATIVO = 'S') AS conciliadora,
+                   EXISTS (SELECT 1 FROM ${FIN()}.ct_mvto m JOIN ${FIN()}.ct_cartao c ON c.CONTA = m.CODIGO AND IFNULL(c.ATIVO, 'S') = 'S'
+                            WHERE m.FILIAL = e.FILIAL AND m.ATIVA = 'S') AS cartoes
+              FROM ${P()}_principal.empresas e
+              ${restringir ? `WHERE e.FILIAL IN (SELECT uf.LIG_ID_FILIAL FROM ${P()}_principal.usuario_filial uf WHERE uf.LIG_ID_USUARIO = :usuario)` : ''}
+        ) x WHERE x.conciliadora = 1 OR x.cartoes = 1 ORDER BY x.codigo
     `, { usuario: Number(req.userId) || 0 });
+    return lista.map((e) => ({ ...e, conciliadora: Number(e.conciliadora) === 1 }));
+}
+
+/** Só as com a integração Conciliadora ativa (consulta à Conciliadora e avisos do menu). */
+const empresasDoUsuario = async (req) => (await empresasDaTela(req)).filter((e) => e.conciliadora);
+
+const SEM_EMPRESA = 'Esta empresa não está liberada para você ou não tem conta de cartão ativa.';
+
+/** Chave da prévia guardada: a do arquivo importado (quando informada) ou a do período consultado. */
+const chavePrevia = (empresa, { arquivo, inicio, fim }) => `${bancoEmpresa.chave()}|${empresa}|${arquivo ? `arquivo:${arquivo}` : `${inicio}|${fim}`}`;
+
+function guardarPrevia(chave, dados) {
+    cache.set(chave, { quando: Date.now(), dados });
+    while (cache.size > CACHE_MAXIMO) cache.delete(cache.keys().next().value);
 }
 
 module.exports.empresas = async function (req, res) {
     try {
         if (!await helper.verificarPermissao(PERMISSAO_CONSULTAR, req.userId)) return semPermissao(res);
-        const lista = await empresasDoUsuario(req);
-        res.json({ data: lista.map((e) => ({ codigo: e.codigo, nome: texto(e.nome_fantasia) || texto(e.razao_social) })) });
+        const lista = await empresasDaTela(req);
+        res.json({ data: lista.map((e) => ({ codigo: e.codigo, nome: texto(e.nome_fantasia) || texto(e.razao_social), conciliadora: e.conciliadora })) });
     } catch (erro) {
         console.error('Erro em conciliacao_cartao.empresas:', erro);
-        res.status(500).json({ message: 'Erro ao listar as empresas com a integração ativa.' });
+        res.status(500).json({ message: 'Erro ao listar as empresas.' });
     }
 };
 
@@ -171,6 +199,13 @@ module.exports.previa = async function (req, res) {
     try {
         if (!await helper.verificarPermissao(PERMISSAO_CONSULTAR, req.userId)) return semPermissao(res);
         const empresa = Number(req.query.empresa) || 0;
+        const arquivo = texto(req.query.arquivo);
+        if (arquivo) {
+            if (!(await empresasDaTela(req)).some((e) => Number(e.codigo) === empresa)) return res.status(403).json({ message: SEM_EMPRESA });
+            const importado = cache.get(chavePrevia(empresa, { arquivo }));
+            if (!importado) return res.status(409).json({ message: 'A planilha importada não está mais guardada. Importe o arquivo de novo.' });
+            return res.json(importado.dados);
+        }
         const inicio = texto(req.query.data_inicial);
         const fim = texto(req.query.data_final) || inicio;
         const problemas = [];
@@ -203,6 +238,43 @@ module.exports.previa = async function (req, res) {
     }
 };
 
+// ---------- Planilha de movimento da Iugu ----------
+
+const ARQUIVO_MAXIMO = 10 * 1024 * 1024;
+
+module.exports.importarArquivo = async function (req, res) {
+    try {
+        if (!await helper.verificarPermissao(PERMISSAO_CONSULTAR, req.userId)) return semPermissao(res);
+        const b = req.body || {};
+        const empresa = Number(b.empresa) || 0;
+        const nome = texto(b.nome).slice(0, 150);
+        if (!(await empresasDaTela(req)).some((e) => Number(e.codigo) === empresa)) return res.status(403).json({ message: SEM_EMPRESA });
+        const conta = (await ajustes.contas(empresa)).find((c) => c.id === Number(b.conta));
+        if (!conta) return res.status(422).json({ message: 'Escolha a conta movimento da Iugu (conta ativa desta empresa, com cartões cadastrados).' });
+        if (!/\.(xls|xlsx|csv|txt)$/i.test(nome)) return res.status(422).json({ message: 'Escolha a planilha de movimento da Iugu em XLS, XLSX ou CSV.' });
+        const buffer = Buffer.from(String(b.conteudo || ''), 'base64');
+        if (!buffer.length) return res.status(422).json({ message: 'O arquivo está vazio.' });
+        if (buffer.length > ARQUIVO_MAXIMO) return res.status(422).json({ message: 'O arquivo passa de 10 MB: exporte um período menor.' });
+
+        const lido = iuguLeitor.ler(buffer, nome);
+        const itens = await iuguLocalizacao.localizar(empresa, conta.id, lido.itens);
+        await completar(itens, empresa);
+        const arquivo = crypto.createHash('sha256').update(`${conta.id}|`).update(buffer).digest('hex').slice(0, 32);
+        const dados = {
+            origem: 'iugu', arquivo, arquivo_nome: nome, conta: { id: conta.id, nome: conta.nome, taxa_configurada: conta.taxa_configurada },
+            empresa, data_inicial: lido.data_inicial, data_final: lido.data_final, margem: iuguLocalizacao.MARGEM, com_pix: false,
+            saldo: lido.saldo, linhas: lido.linhas, ignoradas: lido.ignoradas,
+            consultado_em: new Date().toISOString(), resumo: resumir(itens), itens,
+        };
+        guardarPrevia(chavePrevia(empresa, { arquivo }), dados);
+        res.json(dados);
+    } catch (erro) {
+        if (erro instanceof iuguLeitor.ErroArquivo) return res.status(422).json({ message: erro.message });
+        console.error('Erro em conciliacao_cartao.importarArquivo:', erro);
+        res.status(500).json({ message: 'Erro ao ler a planilha da Iugu. Nada foi gravado.' });
+    }
+};
+
 // ---------- Fase 3: vínculo manual ----------
 
 const LOG_VINCULO = {
@@ -230,22 +302,26 @@ async function validarVinculo(req, res) {
     if (!await helper.verificarPermissao(PERMISSAO_CONSULTAR, req.userId)) return semPermissao(res), null;
     const empresa = Number((req.body && req.body.empresa) || req.query.empresa) || 0;
     const id = texto((req.body && req.body.id) || req.query.id);
-    const empresas = await empresasDoUsuario(req);
-    if (!empresas.some((e) => Number(e.codigo) === empresa)) {
-        return res.status(403).json({ message: 'Esta empresa não tem a integração com a Conciliadora ativa ou não está liberada para você.' }), null;
-    }
+    const empresas = await empresasDaTela(req);
+    if (!empresas.some((e) => Number(e.codigo) === empresa)) return res.status(403).json({ message: SEM_EMPRESA }), null;
     if (!(await vinculoManual.existeTabela())) {
         return res.status(409).json({ message: 'Esta base ainda não tem a tabela de vínculo manual da Conciliadora. Atualize o SAX desktop.' }), null;
     }
     const previas = previasComPagamento(empresa, id);
-    if (!previas.length) return res.status(409).json({ message: 'A prévia deste período não está mais guardada. Clique em "Consultar de novo" e tente outra vez.' }), null;
+    if (!previas.length) return res.status(409).json({ message: 'A prévia não está mais guardada. Clique em "Consultar de novo" e tente outra vez.' }), null;
     return { empresa, id: previas[0].item.id, previas, empresas, permitidas: empresas.map((e) => Number(e.codigo)) };
 }
 
 /** Localiza de novo o pagamento e atualiza todas as prévias guardadas que o têm. */
 async function relocalizar(contexto) {
-    const conf = await conciliadora.configuracao(contexto.empresa);
-    const [novo] = await localizacao.localizar(contexto.empresa, [soPagamento(contexto.previas[0].item)], { margem: conf ? conf.margem : 0 });
+    const { origem, conta } = contexto.previas[0].guardado.dados;
+    const pagamento = soPagamento(contexto.previas[0].item);
+    let novo;
+    if (origem === 'iugu') [novo] = await iuguLocalizacao.localizar(contexto.empresa, conta.id, [pagamento]);
+    else {
+        const conf = await conciliadora.configuracao(contexto.empresa);
+        [novo] = await localizacao.localizar(contexto.empresa, [pagamento], { margem: conf ? conf.margem : 0 });
+    }
     await completar([novo], contexto.empresa);
     let resumo = null;
     for (const { guardado } of contexto.previas) {
@@ -266,8 +342,10 @@ module.exports.candidatos = async function (req, res) {
         const ctx = await validarVinculo(req, res);
         if (!ctx) return;
         const filiais = req.query.escopo === 'todas' ? ctx.permitidas : [ctx.empresa];
+        const { item } = ctx.previas[0];
+        const daIugu = ctx.previas[0].guardado.dados.origem === 'iugu';
         const r = await vinculoManual.buscarCandidatos({
-            filiais, pagamento: ctx.previas[0].item, busca: req.query.texto, offset: req.query.offset, limit: req.query.limit,
+            filiais, pagamento: daIugu ? { ...item, data_venda: iuguLocalizacao.vendaAproximada(item) } : item, busca: req.query.texto, offset: req.query.offset, limit: req.query.limit,
         });
         // Marca os lançamentos que já são de outro pagamento (vínculo manual ou localizado na prévia)
         const manuais = await vinculoManual.vinculosDosLancamentos(r.data.map((l) => l.id));
@@ -377,15 +455,16 @@ module.exports.conciliar = async function (req, res) {
     try {
         if (!await helper.verificarPermissao(PERMISSAO_CONSULTAR, req.userId)) return semPermissao(res);
         const empresa = Number(req.body.empresa) || 0;
-        const inicio = texto(req.body.data_inicial);
-        const fim = texto(req.body.data_final) || inicio;
+        const arquivo = texto(req.body.arquivo);
+        let inicio = texto(req.body.data_inicial);
+        let fim = texto(req.body.data_final) || inicio;
         const ids = [...new Set((Array.isArray(req.body.ids) ? req.body.ids : []).map(texto).filter(Boolean))];
         if (!ids.length) return res.status(422).json({ message: 'Selecione os pagamentos a conciliar.' });
-        if (!(await empresasDoUsuario(req)).some((e) => Number(e.codigo) === empresa)) {
-            return res.status(403).json({ message: 'Esta empresa não tem a integração com a Conciliadora ativa ou não está liberada para você.' });
-        }
-        const guardado = cache.get(`${bancoEmpresa.chave()}|${empresa}|${inicio}|${fim}`);
-        if (!guardado) return res.status(409).json({ message: 'A prévia deste período não está mais guardada. Clique em "Consultar de novo" e confira antes de conciliar.' });
+        if (!(await empresasDaTela(req)).some((e) => Number(e.codigo) === empresa)) return res.status(403).json({ message: SEM_EMPRESA });
+        const guardado = cache.get(chavePrevia(empresa, { arquivo, inicio, fim }));
+        if (!guardado) return res.status(409).json({ message: 'A prévia não está mais guardada. Clique em "Consultar de novo" e confira antes de conciliar.' });
+        // Planilha importada: o período do lote é o do arquivo
+        if (arquivo) ({ data_inicial: inicio, data_final: fim } = guardado.dados);
 
         // Mesmas conferências do desktop antes de gravar: todos localizados, em aberto e com as contas configuradas
         const porId = new Map(guardado.dados.itens.map((i) => [i.id.toLowerCase(), i]));
@@ -398,6 +477,12 @@ module.exports.conciliar = async function (req, res) {
             else if (i.pendencias) problemas.push(`NSU ${i.nsu || '-'} (${i.data_pagamento.split('-').reverse().join('/')}): tem pendência para a baixa`);
             else itens.push(i);
         }
+        // Dois pagamentos no mesmo lançamento creditariam a conta duas vezes
+        const porLancamento = new Map();
+        for (const i of itens) {
+            if (porLancamento.has(i.lancamento.id)) problemas.push(`NSU ${i.nsu || '-'}: o lançamento ${i.lancamento.id} também está em outro pagamento selecionado`);
+            porLancamento.set(i.lancamento.id, i);
+        }
         if (problemas.length) return res.status(422).json({ message: `Nenhum pagamento foi conciliado. Revise: ${problemas.slice(0, 10).join('; ')}${problemas.length > 10 ? '…' : ''}`, problemas });
 
         const r = await baixa.conciliar({
@@ -406,7 +491,7 @@ module.exports.conciliar = async function (req, res) {
         await gravarLogsDesktop(req, r.logs);
         const total = Math.round(itens.reduce((t, i) => t + i.valor_bruto, 0) * 100) / 100;
         await auditoria.registrar(req, {
-            ...LOG_LOTE, registroId: r.conciliacao_id, acao: 'I', descricao: `empresa ${empresa}`,
+            ...LOG_LOTE, registroId: r.conciliacao_id, acao: 'I', descricao: `empresa ${empresa}${arquivo ? ` - planilha da Iugu ${guardado.dados.arquivo_nome}` : ''}`,
             depois: {
                 empresa, periodo: `${inicio.split('-').reverse().join('/')} a ${fim.split('-').reverse().join('/')}`,
                 pagamentos: itens.length, valor_bruto: total.toFixed(2), status: 'PROCESSADO',
@@ -422,7 +507,7 @@ module.exports.conciliar = async function (req, res) {
 async function loteDaEmpresa(req, res, id) {
     const [lote] = await consultar(`SELECT ID AS id, EMPRESA_ID AS empresa, STATUS AS status FROM ${P()}_principal.conciliacao_conciliadora WHERE ID = :id`, { id: Number(id) || 0 });
     if (!lote) return res.status(404).json({ message: `Conciliação ${id} não encontrada.` }), null;
-    if (!(await empresasDoUsuario(req)).some((e) => Number(e.codigo) === Number(lote.empresa))) {
+    if (!(await empresasDaTela(req)).some((e) => Number(e.codigo) === Number(lote.empresa))) {
         return res.status(403).json({ message: 'Esta conciliação é de uma empresa que não está liberada para você.' }), null;
     }
     return lote;
@@ -432,9 +517,7 @@ module.exports.conciliacoes = async function (req, res) {
     try {
         if (!await helper.verificarPermissao(PERMISSAO_CONSULTAR, req.userId)) return semPermissao(res);
         const empresa = Number(req.query.empresa) || 0;
-        if (!(await empresasDoUsuario(req)).some((e) => Number(e.codigo) === empresa)) {
-            return res.status(403).json({ message: 'Esta empresa não tem a integração com a Conciliadora ativa ou não está liberada para você.' });
-        }
+        if (!(await empresasDaTela(req)).some((e) => Number(e.codigo) === empresa)) return res.status(403).json({ message: SEM_EMPRESA });
         const lista = await baixa.lotes(empresa, { limite: req.query.limite });
         res.json({ data: lista.map((l) => ({ ...l, itens: Number(l.itens), valor_bruto: Number(l.valor_bruto) })) });
     } catch (erro) {
@@ -522,9 +605,7 @@ module.exports.contasAjustes = async function (req, res) {
     try {
         if (!await helper.verificarPermissao(PERMISSAO_CONSULTAR, req.userId)) return semPermissaoLancar(res);
         const empresa = Number(req.query.empresa) || 0;
-        if (!(await empresasDoUsuario(req)).some((e) => Number(e.codigo) === empresa)) {
-            return res.status(403).json({ message: 'Esta empresa não tem a integração com a Conciliadora ativa ou não está liberada para você.' });
-        }
+        if (!(await empresasDaTela(req)).some((e) => Number(e.codigo) === empresa)) return res.status(403).json({ message: SEM_EMPRESA });
         const lista = await ajustes.contas(empresa);
         const usada = contaMaisUsada(empresa, texto(req.query.data_inicial), texto(req.query.data_final));
         const padrao = (lista.find((c) => c.id === Number(usada)) || lista.find((c) => c.integrando && c.taxa_configurada)
@@ -540,8 +621,9 @@ module.exports.lancarAjustes = async function (req, res) {
     try {
         if (!await helper.verificarPermissao(PERMISSAO_CONSULTAR, req.userId)) return semPermissaoLancar(res);
         const empresa = Number(req.body.empresa) || 0;
-        const inicio = texto(req.body.data_inicial);
-        const fim = texto(req.body.data_final) || inicio;
+        const arquivo = texto(req.body.arquivo);
+        let inicio = texto(req.body.data_inicial);
+        let fim = texto(req.body.data_final) || inicio;
         const conta = Number(req.body.conta) || 0;
         // Plano e centro escolhidos na janela (opcionais; sem eles valem os da taxa da conta; centro 0 = sem centro)
         const vazio = (v) => v === undefined || v === null || v === '';
@@ -551,11 +633,10 @@ module.exports.lancarAjustes = async function (req, res) {
         const ids = [...new Set((Array.isArray(req.body.ids) ? req.body.ids : []).map(texto).filter(Boolean))];
         if (!ids.length) return res.status(422).json({ message: 'Selecione os ajustes a lançar.' });
         if (!conta) return res.status(422).json({ message: 'Escolha a conta de cartão onde a adquirente debitou os ajustes.' });
-        if (!(await empresasDoUsuario(req)).some((e) => Number(e.codigo) === empresa)) {
-            return res.status(403).json({ message: 'Esta empresa não tem a integração com a Conciliadora ativa ou não está liberada para você.' });
-        }
-        const guardado = cache.get(`${bancoEmpresa.chave()}|${empresa}|${inicio}|${fim}`);
-        if (!guardado) return res.status(409).json({ message: 'A prévia deste período não está mais guardada. Clique em "Consultar de novo" e confira antes de lançar.' });
+        if (!(await empresasDaTela(req)).some((e) => Number(e.codigo) === empresa)) return res.status(403).json({ message: SEM_EMPRESA });
+        const guardado = cache.get(chavePrevia(empresa, { arquivo, inicio, fim }));
+        if (!guardado) return res.status(409).json({ message: 'A prévia não está mais guardada. Clique em "Consultar de novo" e confira antes de lançar.' });
+        if (arquivo) ({ data_inicial: inicio, data_final: fim } = guardado.dados);
 
         // Tudo ou nada: só ajustes da adquirente ainda não lançados
         const porId = new Map(guardado.dados.itens.map((i) => [i.id.toLowerCase(), i]));
@@ -576,7 +657,7 @@ module.exports.lancarAjustes = async function (req, res) {
         const r = await ajustes.lancar({ empresa, inicio, fim, itens, conta, plano, centro });
         await gravarLogsDesktop(req, r.logs);
         await auditoria.registrar(req, {
-            ...LOG_AJUSTES, registroId: r.conciliacao_id, acao: 'I', descricao: `empresa ${empresa}`,
+            ...LOG_AJUSTES, registroId: r.conciliacao_id, acao: 'I', descricao: `empresa ${empresa}${arquivo ? ` - planilha da Iugu ${guardado.dados.arquivo_nome}` : ''}`,
             depois: {
                 empresa, periodo: `${inicio.split('-').reverse().join('/')} a ${fim.split('-').reverse().join('/')}`,
                 ajustes: r.itens.map((x) => x.documento).join(', '), valor: r.total.toFixed(2), conta: `${r.conta.id} - ${r.conta.nome}`,
@@ -614,6 +695,7 @@ function periodoPadrao() {
 /** Resumo do aviso a partir de uma prévia do período padrão (dia 1 até hoje). */
 function guardarAviso(dados) {
     const { inicio, fim } = periodoPadrao();
+    if (dados.origem) return; // planilha importada não conta no aviso da Conciliadora
     if (dados.data_inicial !== inicio || dados.data_final !== fim) return;
     const r = dados.resumo;
     avisos.set(`${bancoEmpresa.chave()}|${dados.empresa}`, {
