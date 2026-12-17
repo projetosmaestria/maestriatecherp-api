@@ -142,7 +142,8 @@ function juntarPartes(linhas) {
 
 /**
  * Rateio (decisão 9a): o título com linhas em ct_rateio vira uma parte por linha, com os valores na proporção dela
- * (PERCENTUAL quando os percentuais somam 100; senão VALOR sobre a soma das linhas). coluna: RECEBER_ID ou PAGAR_ID.
+ * (VALOR da linha quando as linhas fecham o valor do título; senão PERCENTUAL quando os percentuais somam 100; senão
+ * VALOR sobre a soma das linhas). coluna: RECEBER_ID ou PAGAR_ID.
  * atende (de juntarPartes): só as partes que atenderam às condições ficam. dividir: falso nos agrupamentos que não
  * são pelo rateio; aí o título continua numa linha só, com os valores das partes que ficaram (rateio_percentual).
  */
@@ -175,7 +176,10 @@ async function aplicarRateio(titulos, { coluna, valores, atende = null, dividir 
 		if (!partes || !partes.length) { saida.push(t); continue; }
 		const somaPerc = partes.reduce((s, p) => s + n(p.percentual), 0);
 		const somaValor = partes.reduce((s, p) => s + n(p.valor), 0);
-		const usarPerc = Math.abs(somaPerc - 100) < 0.5;
+		// Linhas que fecham o valor do título: a fração vem do valor de cada uma (exato, sem o arredondamento do
+		// percentual de 3 casas); senão, do percentual quando ele soma 100, ou do valor sobre a soma das linhas
+		const valoresFecham = somaValor > 0 && Math.abs(somaValor - n(t.valor)) < 0.01;
+		const usarPerc = !valoresFecham && Math.abs(somaPerc - 100) < 0.5;
 		if (!usarPerc && somaValor <= 0) { saida.push(t); continue; }
 		const ficam = atende && atende.has(t.codigo) ? atende.get(t.codigo) : null;
 		const escolhidas = [];

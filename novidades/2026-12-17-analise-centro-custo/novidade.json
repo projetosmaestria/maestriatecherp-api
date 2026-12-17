@@ -1,0 +1,9 @@
+{
+  "titulo": "Análise por centro de custo no SAX Web",
+  "descricao": "A Análise por centro de custo do SAX desktop agora está no SAX Web. Veja os recebimentos e os pagamentos do período lado a lado, agrupados por centro de custo, plano financeiro ou projeto, com o resultado previsto (a receber − a pagar) e o realizado (recebido − pago). O título com rateio entra dividido pelas linhas do rateio. Filtre por lançamento, vencimento, pagamento ou competência, por empresa, por situação e por vários centros, planos e projetos; troque entre o analítico (os títulos com o subtotal de cada grupo) e o sintético (um total por grupo). Exporte em PDF, Excel ou CSV.\nOnde fica: Financeiro > Relatórios gerenciais > Análise por centro de custo.\nPermissões: 375.01 para os recebimentos e 386.01 para os pagamentos (Aba Financeiro > Relatório Gerencial > 375 - Relatório de recebimentos e 386 - Relatório de pagamentos); o resultado aparece com as duas.",
+  "modulo": 3,
+  "data_inicio": "2026-12-17",
+  "data_fim": "2027-01-16",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-analise-por-centro-de-custo/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
