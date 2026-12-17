@@ -17,6 +17,38 @@ const difalCalc = require('./calculo/difal');
 
 /** Chave do parâmetro do sistema do SAX Web (utils/parametros_catalogo.js, assunto fiscal). */
 const CHAVE_UFS_FCP_DIVISOR = 'difal_ufs_fcp_divisor';
+/** UFs da empresa em que o IBS e a CBS entram na base do ICMS a partir de INICIO_IBSCBS_BASE_ICMS (parametros_web). */
+const CHAVE_UFS_IBSCBS_BASE_ICMS = 'ibscbs_base_icms_ufs';
+/** Notas emitidas a partir desta data têm o IBS/CBS na base do ICMS (chamado 52439; Consulta 48/2026 da SEFA-PR). */
+const INICIO_IBSCBS_BASE_ICMS = '2027-01-01';
+
+/** Data (texto AAAA-MM-DD, Date ou data e hora) em AAAA-MM-DD; vazia ou inválida = ''. */
+function dataIso(v) {
+	if (v === null || v === undefined || v === '') return '';
+	if (v instanceof Date) {
+		if (Number.isNaN(v.getTime())) return '';
+		return `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, '0')}-${String(v.getDate()).padStart(2, '0')}`;
+	}
+	const m = String(v).trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+	if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+	const br = String(v).trim().match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+	return br ? `${br[3]}-${br[2]}-${br[1]}` : '';
+}
+
+/**
+ * IBS/CBS na base do ICMS (chamado 52439): a UF da empresa está em `parametros_web.ibscbs_base_icms_ufs` e a data de
+ * referência é a partir de 01/01/2027. Data de referência: a da emissão (sem ela, hoje); na devolução com a nota de origem,
+ * a emissão da nota de origem (a devolução repete a tributação da origem: nota de 2026 devolvida em 2027 fica sem). Pura.
+ * @param {object} ctx cabeçalho (empresa.uf)
+ * @param {string[]} ufs UFs do parâmetro
+ * @param {string|Date|null} data data de referência
+ */
+function ibsCbsNaBaseIcms(ctx, ufs, data) {
+	const uf = texto(ctx && ctx.empresa && ctx.empresa.uf).toUpperCase();
+	if (!uf || !(ufs || []).includes(uf)) return false;
+	const d = dataIso(data) || dataIso(new Date());
+	return d >= INICIO_IBSCBS_BASE_ICMS;
+}
 
 /*
  * Cálculo dos itens de PRODUTO de uma operação (etapa 2): carrega o cadastro dos produtos, busca as regras de cada
@@ -47,7 +79,9 @@ const campo = (item, ...nomes) => {
  * - `param_nfe.VENDA_ESTADUAL_OP_PRESENCIAL` da empresa (sem DIFAL na venda presencial);
  * - `empresas.TIPO_DESC_TRIBUT` quando o cabeçalho não o trouxer;
  * - `parametros_web.difal_ufs_fcp_divisor` (UFs que somam o FCP no divisor da base dupla do DIFAL, ponto 4 do fiscal;
- *   sem a tabela ou sem a linha = nenhuma).
+ *   sem a tabela ou sem a linha = nenhuma);
+ * - `parametros_web.ibscbs_base_icms_ufs` (UFs da empresa com o IBS/CBS na base do ICMS a partir de 01/01/2027;
+ *   chamado 52439; sem a tabela ou sem a linha = nenhuma).
  * Valores informados em `informados` têm prioridade (testes, simulação).
  */
 async function lerParametros(ctx, informados = {}, transaction = null) {
@@ -69,6 +103,15 @@ async function lerParametros(ctx, informados = {}, transaction = null) {
 			if ((erro && (erro.original || erro).errno) !== 1146) throw erro; // base sem a tabela parametros_web: nenhuma UF
 		}
 		p.ufsFcpDivisorDifal = [...difalCalc.listaUfs(linha && linha.VALOR)];
+	}
+	if (p.ufsIbsCbsBaseIcms === undefined) {
+		let linha = null;
+		try {
+			linha = await banco.primeira(`SELECT VALOR FROM ${banco.PRI()}.parametros_web WHERE CHAVE = :chave`, { chave: CHAVE_UFS_IBSCBS_BASE_ICMS }, transaction);
+		} catch (erro) {
+			if ((erro && (erro.original || erro).errno) !== 1146) throw erro; // base sem a tabela parametros_web: nenhuma UF
+		}
+		p.ufsIbsCbsBaseIcms = [...difalCalc.listaUfs(linha && linha.VALOR)];
 	}
 	if (p.tipoDescontoTributos === undefined) {
 		if (ctx.empresa && ctx.empresa.tipoDescontoTributos) p.tipoDescontoTributos = ctx.empresa.tipoDescontoTributos;
@@ -398,6 +441,8 @@ async function calcularProdutos(ctx, itens, opcoes = {}) {
 			reterDesoneracao: opcoes.reterDesoneracao,
 			despesasImportacaoNaBaseIcms: opcoes.despesasImportacaoNaBaseIcms,
 			ufsFcpDivisorDifal: parametros.ufsFcpDivisorDifal,
+			ibsCbsNaBaseIcms: ibsCbsNaBaseIcms(ctxCalc, parametros.ufsIbsCbsBaseIcms,
+				origens[i].origem && origens[i].origem.dataEmissao ? origens[i].origem.dataEmissao : data),
 			origem: regras.icms && regras.icms.copiadaDaOrigem ? regras.icms.origem : (produto ? produto.origem : ''),
 		});
 		for (const a of r.ibscbs.avisos) avisar(`Item ${i + 1}: ${a}`);
@@ -412,4 +457,4 @@ async function calcularProdutos(ctx, itens, opcoes = {}) {
 	return { itens: resultados, totais: calcularTotais(resultados, { reterDesoneracao: opcoes.reterDesoneracao !== false }), avisos };
 }
 
-module.exports = { calcularProdutos, resumoRegra, buscarRegras, regrasDaDevolucao, lerParametros, percentualCtm, icmsStUltimaEntrada, semRegras };
+module.exports = { calcularProdutos, ibsCbsNaBaseIcms, dataIso, INICIO_IBSCBS_BASE_ICMS, CHAVE_UFS_IBSCBS_BASE_ICMS, resumoRegra, buscarRegras, regrasDaDevolucao, lerParametros, percentualCtm, icmsStUltimaEntrada, semRegras };

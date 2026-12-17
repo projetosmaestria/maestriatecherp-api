@@ -37,7 +37,7 @@ function referencia(item, notaOrigem) {
 }
 
 const SQL_ITENS = () => `
-	SELECT mp.*, n.FILIAL, n.TRANSACAO, ri.CTM AS REGRA_ICMS_CTM,
+	SELECT mp.*, n.FILIAL, n.TRANSACAO, n.DATA_EMISSAO AS NOTA_DATA_EMISSAO, ri.CTM AS REGRA_ICMS_CTM,
 		rf.BASE_ALIQUOTA AS FCP_BASE_ALIQUOTA, rf.SOMAR_TOTAL_NOTA AS FCP_SOMAR_TOTAL_NOTA
 	FROM ${banco.PRI()}.mvto_produtos mp
 	JOIN ${banco.PRI()}.cad_nf n ON n.CODIGO = mp.CHAVE_MVTO
