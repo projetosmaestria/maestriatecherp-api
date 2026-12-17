@@ -12,7 +12,7 @@ router.get('/destino', verificarjwt, (req, res) => {
 });
 router.get('/preparar', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
-	/* #swagger.description = 'Dados da janela de baixa de recebimentos: ?codigos=1,2&data=AAAA-MM-DD. Títulos com juros e multa sugeridos, destino (caixa aberto), parâmetros, permissões (102.17, 102.22, 102.24, 102.25, 102.37, com o aviso), crédito do cliente, contas, contas Pix, cartões e empresas. Permissão 102.08.' */
+	/* #swagger.description = 'Dados da janela de baixa de recebimentos: ?codigos=1,2&data=AAAA-MM-DD. Títulos com juros e multa sugeridos, destino (caixa aberto), parâmetros, permissões (102.17, 102.22, 102.24, 102.25, 102.37, com o aviso), boleto registrado no banco (boleto_banco: { pelo_saxweb, motivo }), crédito do cliente, contas, contas Pix, cartões e empresas. Permissão 102.08.' */
 	baixa.preparar(req, res);
 });
 router.get('/credito', verificarjwt, (req, res) => {
@@ -52,7 +52,7 @@ router.post('/pagar/contabil', verificarjwt, (req, res) => {
 });
 router.post('/', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
-	/* #swagger.description = 'Baixa títulos. A receber (R): { tipo: R, titulos: [{ codigo, desconto, juros, multa }], data, conta (sem caixa), conciliar, antecipar, parcial, troco, historico, formas: { dinheiro, pix: { valor, conta }, cheques: [{ banco, agencia, conta, numero, valor, juros, vencimento, emitente, filial_deposito }], cartoes: [{ cartao, valor, parcelas, vencimento, doc, autorizacao }], credito: { cliente, valor } } } (sem formas: { especie: D|X, conta_pix } baixa o total). A pagar (P): { tipo: P, titulos, data, especie: D|X, conta, historico, conciliar, valor (sem formas), troco, antecipar, parcial, superior, formas: { dinheiro, credito: { valor, fornecedor }, cheques_emitidos: [{ folha, valor, vencimento }], cheques_recebidos: [codigo] } }. Com o caixa do usuário aberto, entra no caixa; sem caixa, na conta. Permissões 102.08 (e 102.17, 102.22, 102.24, 102.25, 102.37) e 115.07 (115.15 para não aprovados; sem ela, liberacao: { usuario, senha } de um supervisor, registrada no log).' */
+	/* #swagger.description = 'Baixa títulos. A receber (R): { tipo: R, titulos: [{ codigo, desconto, juros, multa }], data, conta (sem caixa), conciliar, antecipar, parcial, troco, historico, formas: { dinheiro, pix: { valor, conta }, cheques: [{ banco, agencia, conta, numero, valor, juros, vencimento, emitente, filial_deposito }], cartoes: [{ cartao, valor, parcelas, vencimento, doc, autorizacao }], credito: { cliente, valor } } } (sem formas: { especie: D|X, conta_pix } baixa o total). Título com boleto registrado no banco: a baixa do boleto é pedida ao banco antes; se o banco não baixar, responde 409 { boleto_nao_baixado: true, boletos: [{ codigo, documento, motivo }] } e nada é baixado, e boleto_em_aberto: true baixa o título mesmo assim. A pagar (P): { tipo: P, titulos, data, especie: D|X, conta, historico, conciliar, valor (sem formas), troco, antecipar, parcial, superior, formas: { dinheiro, credito: { valor, fornecedor }, cheques_emitidos: [{ folha, valor, vencimento }], cheques_recebidos: [codigo] } }. Com o caixa do usuário aberto, entra no caixa; sem caixa, na conta. Permissões 102.08 (e 102.17, 102.22, 102.24, 102.25, 102.37) e 115.07 (115.15 para não aprovados; sem ela, liberacao: { usuario, senha } de um supervisor, registrada no log).' */
 	baixa.baixar(req, res);
 });
 router.post('/estorno', verificarjwt, (req, res) => {

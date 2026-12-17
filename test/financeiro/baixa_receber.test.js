@@ -32,7 +32,7 @@ const sessao = { id: 50, caixa: 3, caixa_nome: 'Caixa da loja', filial: 1, situa
 
 function cenario({ titulos = [titulo()], caixa = true, params = {}, cliente = null, extras = {}, cartoes = [], regra = {} } = {}) {
 	falso.quando(/FROM fin\.ct_receb WHERE CODIGO = :codigo/, (r) => titulos.filter((t) => t.codigo === Number(r.codigo)).map((t) => ({ ...t })));
-	falso.quando(/FROM fin\.ct_receb R LEFT JOIN pub\.cad_clie/, () => titulos.map((t) => ({ codigo: t.codigo, cliente: t.pessoa, cliente_nome: 'Cliente Teste', antecipado: 'N', boleto_api: 0, cartoes: 0, ...(extras[t.codigo] || {}) })));
+	falso.quando(/FROM fin\.ct_receb R LEFT JOIN pub\.cad_clie/, () => titulos.map((t) => ({ codigo: t.codigo, cliente: t.pessoa, cliente_nome: 'Cliente Teste', antecipado: 'N', cartoes: 0, ...(extras[t.codigo] || {}) })));
 	falso.quando(/WHERE MC\.COD_VEND = :usuario AND MC\.STATUS = 'A'/, caixa ? [sessao] : []);
 	falso.quando(/CAMPO_CREDITO_BAIXA_RECEBER/, [{ campo_credito: 'C', credito_outro_cliente: 'N', atual_data_receb: 'N', desc_max: 10, conciliacao_baixa: 'N', empresa_cheque: 'N', tipo_comissao: 'P', liberacao_comissao: 'AP', ...params }]);
 	falso.quando(/FROM pri\.empresas WHERE FILIAL IN/, [{ filial: 1, bloq_cred_cli: params.bloq_cred_cli || 'N', doc_obrigatorio: 'N' }]);
@@ -202,10 +202,13 @@ describe('permissões e recusas', () => {
 		await receber.baixar({ titulos: [{ codigo: 10, desconto: 8 }], formas: { dinheiro: 92 } }, { usuario: 7, permissoes: { ...TODAS, '102.17': false } });
 	});
 
-	test('boleto registrado via API e título de venda no cartão (409)', async () => {
-		cenario({ extras: { 10: { boleto_api: 1 } } });
-		await expect(receber.baixar({ titulos: [10], formas: { dinheiro: 100 } }, { usuario: 7, permissoes: TODAS })).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/boleto registrado/) });
-		falso.limpar();
+	test('simular: confere tudo e não devolve baixa; as recusas são as mesmas', async () => {
+		cenario();
+		await expect(receber.baixar({ titulos: [10], formas: { dinheiro: 100 } }, { usuario: 7, permissoes: TODAS, simular: true })).resolves.toBeNull();
+		await expect(receber.baixar({ titulos: [10], formas: { dinheiro: 60 } }, { usuario: 7, permissoes: TODAS, simular: true })).rejects.toMatchObject({ status: 409, detalhes: { parcial: true } });
+	});
+
+	test('título de venda no cartão (409)', async () => {
 		cenario({ extras: { 10: { cartoes: 2 } } });
 		await expect(receber.baixar({ titulos: [10], formas: { dinheiro: 100 } }, { usuario: 7, permissoes: TODAS })).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/venda no cartão/) });
 	});
