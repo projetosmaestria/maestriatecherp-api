@@ -1,4 +1,4 @@
-const { b, T, ErroCobranca, texto, n, agoraTexto, hoje, data } = require('./comum');
+const { b, T, ErroCobranca, ehArquivo, texto, n, agoraTexto, hoje, data } = require('./comum');
 const convenios = require('./convenio');
 const montagem = require('./montagem');
 const rateio = require('./rateio');
@@ -24,6 +24,8 @@ const { avisar } = require('./aviso');
  * Banco que identifica o boleto por um id próprio (Cresol): o id devolvido no registro fica em cobranca_titulo.ID_BANCO
  * (e na coluna do desktop, ex.: ct_receb.CRESOL_ID) e vai junto em consultar/alterar/baixar. Banco que não altera o
  * valor pela API (capacidades.alterarValor = false): a alteração de valor baixa o boleto no banco e registra um novo.
+ * O mesmo vale para o arquivo sem instrução de alteração de valor (CNAB 400 do Sicredi): a baixa do boleto atual e a
+ * entrada do novo vão na próxima remessa, e o boleto novo já pode ser impresso (substituirPorArquivo).
  *
  * Banco que registra em duas fases (Inter: o POST devolve só o codigoSolicitacao e o boleto sai depois): o adaptador
  * devolve { pendente: true, idBanco }; o id fica gravado e o comando volta para a fila; a nova tentativa consulta pelo id
@@ -70,7 +72,7 @@ async function novoBoleto(t, convenio, contaReceber, { origem = 'A', usuario = 0
 		VALUES (:c, :cr, 'PENDENTE', :o, :u, NOW(), NOW())`, { c: convenio.id, cr: n(contaReceber), o: origem, u: n(usuario) }, t);
 	await enfileirar(t, { convenio, cobrancaTitulo: id, contaReceber, operacao: 'REGISTRAR', usuario });
 	// CNAB: o boleto já nasce com nosso número e linha digitável (pode ser impresso e enviado antes da remessa)
-	if (convenio.canal === 'CNAB240') await prepararLocal(t, convenio, id, contaReceber);
+	if (ehArquivo(convenio.canal)) await prepararLocal(t, convenio, id, contaReceber);
 	return { id, existente: false, situacao: 'PENDENTE' };
 }
 
@@ -141,7 +143,7 @@ async function pedirComando(codigo, operacao, dados, usuario) {
 		const boleto = await boletoAtual(t, codigo);
 		const conv = boleto ? await convenios.ler(await tipoDoConvenio(t, boleto.CONVENIO_ID), t) : null;
 		// CNAB, boleto ainda não enviado em remessa: muda só aqui (a entrada vai com os dados novos) ou cancela antes de ir ao banco
-		if (boleto && boleto.SITUACAO === 'PENDENTE' && conv && conv.canal === 'CNAB240') {
+		if (boleto && boleto.SITUACAO === 'PENDENTE' && conv && ehArquivo(conv.canal)) {
 			if (operacao === 'ALTERAR') { await prepararLocal(t, conv, boleto.ID, codigo, { refazer: true }); return 0; }
 			await b.executar(`UPDATE ${T.fila()} SET SITUACAO = 'CANCELADO', MENSAGEM = 'Cancelado antes de ir ao banco.', CONCLUIDO_EM = NOW() WHERE COBRANCA_TITULO_ID = :id AND SITUACAO = 'PENDENTE'`, { id: boleto.ID }, t);
 			await b.executar(`UPDATE ${T.titulo()} SET SITUACAO = 'BAIXADO', BAIXADO_EM = NOW(), MENSAGEM = 'Cancelado antes de ir ao banco (não entrou em remessa).', ATUALIZADO_EM = NOW() WHERE ID = :id`, { id: boleto.ID }, t);
@@ -152,6 +154,63 @@ async function pedirComando(codigo, operacao, dados, usuario) {
 	});
 	agendarProcessamento();
 	return r;
+}
+
+// Situação do boleto no banco que vale como baixa já feita (Cresol BAIXADO_*, Sicoob/Itaú Baixado(a), Inter CANCELADO/EXPIRADO)
+const FORA_DO_BANCO = /BAIXAD|CANCELAD|EXPIRAD/i;
+
+/**
+ * Baixa no banco agora, com a resposta do banco, o boleto do SAX Web de um título que vai ser excluído (chamado 52462).
+ * O comando passa pela cobranca_fila (histórico e trava contra a fila agendada), mas é executado na hora e, se o banco
+ * recusar ou não responder, NÃO fica para nova tentativa: o título continua no sistema e o boleto precisa continuar
+ * valendo. Na falha o boleto é consultado: já baixado no banco (ex.: a resposta anterior se perdeu) vale como feito.
+ * Cobrança por arquivo de remessa não tem resposta na hora: devolve { remessa: true } sem fazer nada.
+ */
+async function baixarAgora(codigo, usuario) {
+	const boleto = await boletoAtual(null, codigo);
+	if (!boleto || !['REGISTRADO', 'ENVIADO'].includes(boleto.SITUACAO)) throw new ErroCobranca(409, 'o boleto mudou de situação; atualize a tela e tente de novo');
+	const conv = await convenios.ler(await tipoDoConvenio(null, boleto.CONVENIO_ID));
+	if (ehArquivo(conv.canal)) return { remessa: true };
+	if (!conv.ativo) throw new ErroCobranca(409, 'a cobrança pelo SAX Web do tipo de recebimento do boleto está desligada', { transitorio: false });
+	// Pedido de baixa que já esperava na fila é aproveitado e, na falha, volta a esperar como estava
+	const [espera] = await b.consultar(`SELECT ID FROM ${T.fila()} WHERE COBRANCA_TITULO_ID = :ct AND OPERACAO = 'BAIXAR' AND SITUACAO IN ('PENDENTE','PROCESSANDO') LIMIT 1`, { ct: boleto.ID });
+	const id = espera ? n(espera.ID) : await b.inserir(`INSERT INTO ${T.fila()} (CONVENIO_ID, COBRANCA_TITULO_ID, CONTA_RECEBER_ID, OPERACAO, SITUACAO, PROXIMA_TENTATIVA, USUARIO_ID, CRIADO_EM)
+		VALUES (:c, :ct, :cr, 'BAIXAR', 'PROCESSANDO', NOW(), :u, NOW())`, { c: conv.id, ct: boleto.ID, cr: n(codigo), u: n(usuario) });
+	if (espera && !(await b.executar(`UPDATE ${T.fila()} SET SITUACAO = 'PROCESSANDO', PROXIMA_TENTATIVA = NOW() WHERE ID = :id AND SITUACAO = 'PENDENTE'`, { id }))) {
+		throw new ErroCobranca(409, 'a baixa deste boleto já está sendo enviada ao banco; tente de novo em instantes', { transitorio: false });
+	}
+	const item = { ID: id, COBRANCA_TITULO_ID: boleto.ID, CONTA_RECEBER_ID: n(codigo), OPERACAO: 'BAIXAR', DADOS: null };
+	const concluir = (m) => b.executar(`UPDATE ${T.fila()} SET SITUACAO = 'FEITO', MENSAGEM = :m, CONCLUIDO_EM = NOW(), TENTATIVAS = TENTATIVAS + 1 WHERE ID = :id`, { m: String(m || '').slice(0, 500), id });
+	try {
+		await concluir(await executar(conv, item));
+	} catch (e) {
+		if (await foraDoBanco(conv, boleto)) {
+			await marcarBaixado(boleto, 'O boleto já estava baixado no banco.');
+			await concluir('O boleto já estava baixado no banco.');
+			return { baixado: true };
+		}
+		const m = String((e && e.message) || 'o banco não respondeu').slice(0, 450);
+		await b.executar(`UPDATE ${T.fila()} SET SITUACAO = :s, MENSAGEM = :m, CONCLUIDO_EM = ${espera ? 'NULL' : 'NOW()'}, TENTATIVAS = TENTATIVAS + 1 WHERE ID = :id`,
+			{ s: espera ? 'PENDENTE' : 'ERRO', m: `Exclusão do título não feita: ${m}`, id });
+		throw e;
+	}
+	return { baixado: true };
+}
+
+/** O boleto já está baixado (e não pago) no banco? Sem resposta do banco, não. */
+async function foraDoBanco(conv, boleto) {
+	try {
+		const { api } = await convenios.cliente(conv);
+		const reg = await api.consultar(boleto.NOSSO_NUMERO, { idBanco: texto(boleto.ID_BANCO), vencimento: data(boleto.VENCIMENTO) });
+		return !!reg && FORA_DO_BANCO.test(texto(reg.situacao));
+	} catch (e) {
+		return false;
+	}
+}
+
+async function marcarBaixado(boleto, mensagem) {
+	await b.executar(`UPDATE ${T.titulo()} SET SITUACAO = 'BAIXADO', BAIXADO_EM = NOW(), MENSAGEM = :m, ATUALIZADO_EM = NOW() WHERE ID = :id AND SITUACAO = 'REGISTRADO'`, { m: mensagem, id: boleto.ID });
+	await b.executar(`UPDATE ${T.receber()} SET BAIXADO_API = 'S' WHERE CODIGO = :c AND TRIM(NUM_BLOQUETO) = :nb`, { c: boleto.CONTA_RECEBER_ID, nb: boleto.NOSSO_NUMERO_TEXTO });
 }
 
 async function tipoDoConvenio(t, id) {
@@ -200,7 +259,15 @@ async function sincronizar(conv) {
 		const dados = {};
 		if (Math.abs(n(d.valor) - n(d.valor_boleto)) > 0.004) dados.valor = n(d.valor);
 		if (data(d.vencimento) !== data(d.vencimento_boleto)) dados.vencimento = data(d.vencimento);
-		await enfileirar(null, { convenio: conv, cobrancaTitulo: d.id, contaReceber: d.codigo, operacao: 'ALTERAR', dados });
+		if (dados.valor !== undefined && valorPorSubstituicao(conv)) {
+			try {
+				await substituirPorArquivo(conv, d);
+			} catch (e) {
+				// O boleto atual continua valendo; o motivo aparece no boleto e a próxima varredura tenta de novo
+				await b.executar(`UPDATE ${T.titulo()} SET MENSAGEM = :m, ATUALIZADO_EM = NOW() WHERE ID = :id`, { m: `Valor alterado, mas o boleto novo não foi gerado: ${e.message}`.slice(0, 500), id: d.id });
+				continue;
+			}
+		} else await enfileirar(null, { convenio: conv, cobrancaTitulo: d.id, contaReceber: d.codigo, operacao: 'ALTERAR', dados });
 		r.alterar += 1;
 	}
 	const fechados = await b.consultar(`SELECT X.ID AS id, X.CONTA_RECEBER_ID AS codigo FROM ${T.titulo()} X LEFT JOIN ${T.receber()} R ON R.CODIGO = X.CONTA_RECEBER_ID
@@ -245,7 +312,7 @@ async function processarFila({ limite = 300 } = {}) {
 		await b.executar(`UPDATE ${T.fila()} SET SITUACAO = 'PENDENTE', PROXIMA_TENTATIVA = NOW() WHERE SITUACAO = 'PROCESSANDO' AND PROXIMA_TENTATIVA < DATE_SUB(NOW(), INTERVAL 15 MINUTE)`);
 		// Canal CNAB: os comandos esperam a remessa (remessa.js); aqui só os do canal API
 		const lista = await b.consultar(`SELECT * FROM ${T.fila()} WHERE SITUACAO = 'PENDENTE' AND (PROXIMA_TENTATIVA IS NULL OR PROXIMA_TENTATIVA <= NOW())
-			AND CONVENIO_ID IN (SELECT ID FROM ${T.convenio()} WHERE CANAL <> 'CNAB240')
+			AND CONVENIO_ID IN (SELECT ID FROM ${T.convenio()} WHERE CANAL NOT LIKE 'CNAB%')
 			ORDER BY FIELD(OPERACAO, 'BAIXAR', 'ALTERAR', 'REGISTRAR'), ID LIMIT ${Number(limite) || 300}`);
 		const convCache = new Map();
 		for (const item of lista) {
@@ -325,8 +392,7 @@ async function executar(conv, item) {
 	}
 	if (item.OPERACAO === 'BAIXAR') {
 		await api.baixar(boleto.NOSSO_NUMERO, idBanco);
-		await b.executar(`UPDATE ${T.titulo()} SET SITUACAO = 'BAIXADO', BAIXADO_EM = NOW(), MENSAGEM = 'Baixa comandada no banco.', ATUALIZADO_EM = NOW() WHERE ID = :id AND SITUACAO = 'REGISTRADO'`, { id: boleto.ID });
-		await b.executar(`UPDATE ${T.receber()} SET BAIXADO_API = 'S' WHERE CODIGO = :c AND TRIM(NUM_BLOQUETO) = :nb`, { c: boleto.CONTA_RECEBER_ID, nb: boleto.NOSSO_NUMERO_TEXTO });
+		await marcarBaixado(boleto, 'Baixa comandada no banco.');
 		return 'Baixa comandada no banco.';
 	}
 	throw new ErroCobranca(422, `Operação ${item.OPERACAO} desconhecida.`, { transitorio: false });
@@ -352,6 +418,37 @@ async function substituir(conv, perfil, api, boleto, idBanco) {
 	});
 	agendarProcessamento();
 	return `Valor alterado: boleto ${boleto.NOSSO_NUMERO_TEXTO} baixado no banco e um boleto novo enviado para registro${novo && novo.id ? ` (${novo.id})` : ''}.`;
+}
+
+/** O arquivo do banco não tem instrução para alterar o valor do boleto? (CNAB 400 do Sicredi) */
+function valorPorSubstituicao(conv) {
+	if (!ehArquivo(conv.canal)) return false;
+	const { capacidades } = require('./bancos').perfil(conv.banco);
+	return !!capacidades && capacidades.alterarValor === false;
+}
+
+/**
+ * Valor alterado num banco cujo arquivo não altera valor: põe na fila da remessa a baixa do boleto atual e um boleto
+ * novo, com outro nosso número e o valor de agora (já com a linha digitável). Avisa quem configurou o convênio.
+ */
+async function substituirPorArquivo(conv, { id, codigo }) {
+	const perfil = require('./bancos').perfil(conv.banco);
+	let anterior = '';
+	await b.emTransacao(null, async (t) => {
+		const boleto = await lerCobrancaTitulo(t, id, { travar: true });
+		if (!boleto || !['ENVIADO', 'REGISTRADO'].includes(boleto.SITUACAO)) return;
+		anterior = boleto.NOSSO_NUMERO_TEXTO;
+		await enfileirar(t, { convenio: conv, cobrancaTitulo: id, contaReceber: codigo, operacao: 'BAIXAR' });
+		await b.executar(`UPDATE ${T.titulo()} SET SITUACAO = 'BAIXADO', BAIXADO_EM = NOW(), MENSAGEM = :m, ATUALIZADO_EM = NOW() WHERE ID = :id`,
+			{ m: `Valor alterado: substituído por um boleto novo (o ${perfil.nome} não altera o valor por arquivo). A baixa vai na próxima remessa.`, id }, t);
+		await novoBoleto(t, conv, codigo, { origem: 'A' });
+	});
+	if (!anterior) return;
+	await avisar(conv, {
+		titulo: 'Boleto substituído',
+		mensagem: `Título ${codigo}: o valor mudou e o ${perfil.nome} não altera o valor por arquivo. A baixa do boleto ${anterior} e o boleto novo vão na próxima remessa: envie o boleto novo ao cliente.`,
+		registroId: codigo,
+	});
 }
 
 async function registrar(conv, perfil, api, boleto, item) {
@@ -443,4 +540,4 @@ async function gravarPix(contaReceber, { emv, provedor, tipo, valor, nn }) {
 	}
 }
 
-module.exports = { prepararLocal, ATIVOS, NO_BANCO, pedirRegistro, pedirComando, sincronizar, processarFila, agendarProcessamento, enfileirar, boletoAtual, novoBoleto, MAX_TENTATIVAS };
+module.exports = { valorPorSubstituicao, prepararLocal, ATIVOS, NO_BANCO, pedirRegistro, pedirComando, baixarAgora, sincronizar, processarFila, agendarProcessamento, enfileirar, boletoAtual, novoBoleto, MAX_TENTATIVAS };

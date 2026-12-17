@@ -324,6 +324,7 @@ module.exports.estornar = async function (req, res) {
 const receber = baixa.receber;
 const cartoesBaixa = require('../../services/financeiro/baixa/cartao');
 const jurosBaixa = require('../../services/financeiro/baixa/juros');
+const boletoRegistrado = require('../../services/financeiro/baixa/boleto_registrado');
 const PERMISSOES_RECEBER = ['102.17', '102.22', '102.24', '102.25', '102.37'];
 const ROTULOS_RECEBER = { ...ROTULOS, desconto: 'Desconto', juros: 'Juros', multa: 'Multa', valor: 'Valor', parcial: 'Parcial', agrup_destino: 'Grupo do agrupamento' };
 const cod = (v) => helper.verificarCodificarPk(v);
@@ -613,15 +614,22 @@ async function baixarRecebimento(req, res, d) {
 		const cad = await cartoesBaixa.ler(null, c.cartao);
 		if (cad && !(await filiais.liberada(req, cad.filial))) return res.status(422).json({ message: `O cartão ${cad.nome} é de uma empresa não liberada para você.` });
 	}
-	const r = await receber.baixar(pedido, { usuario: req.userId, permissoes: await permissoesReceber(req) });
+	// Boleto registrado no banco: a baixa do boleto é pedida junto; se o banco não baixar, a tela pergunta (boleto_em_aberto)
+	const permissoes = await permissoesReceber(req);
+	const r = await boletoRegistrado.baixarComBoleto(titulos.map((t) => t.codigo), (opcoes) => receber.baixar(pedido, { usuario: req.userId, permissoes, ...opcoes }),
+		{ semBanco: d.boleto_em_aberto === true || d.boleto_em_aberto === 'S' });
+	const boletoPedido = new Set(r.boletos_banco.pedidos);
+	const boletoAberto = new Map(r.boletos_banco.em_aberto.map((x) => [x.codigo, x]));
 	const onde = r.destino.tipo === 'caixa' ? `no caixa ${r.destino.sessao}` : `na conta ${r.destino.conta_nome}`;
 	const formas = Object.entries({ dinheiro: 'dinheiro', pix: 'Pix', cheques: 'cheque', cartoes: 'cartão', credito: 'crédito' }).filter(([k]) => r.formas[k] > 0).map(([k, n]) => `${n} R$ ${baixa.banco.moeda(r.formas[k])}`);
 	for (const f of r.titulos) {
 		await auditoria.registrar(req, {
 			tabela: 'ct_receb', entidade: 'Conta a receber', registroId: f.codigo, acao: 'A', antes: f.antes, depois: f.depois, rotulos: ROTULOS_RECEBER,
-			descricao: `baixa ${onde} (doc. ${f.documento || f.codigo})${formas.length ? `: ${formas.join(', ')}` : ''}${r.troco ? `; troco R$ ${baixa.banco.moeda(r.troco)}` : ''}${r.credito_gerado ? `; crédito gerado R$ ${baixa.banco.moeda(r.credito_gerado)}` : ''}${f.parcial ? `; baixa parcial, restante no título ${f.parcial.novo}` : ''}`,
+			descricao: `baixa ${onde} (doc. ${f.documento || f.codigo})${formas.length ? `: ${formas.join(', ')}` : ''}${r.troco ? `; troco R$ ${baixa.banco.moeda(r.troco)}` : ''}${r.credito_gerado ? `; crédito gerado R$ ${baixa.banco.moeda(r.credito_gerado)}` : ''}${f.parcial ? `; baixa parcial, restante no título ${f.parcial.novo}` : ''}${boletoPedido.has(f.codigo) ? '; baixa do boleto pedida ao banco' : ''}${boletoAberto.has(f.codigo) ? '; sem a baixa do boleto no banco (confirmado pelo usuário)' : ''}`,
 		});
 		await auditoria.logDesktop(req, '5', `BAIXA DE RECEBIMENTO - Documento: ${f.documento || f.codigo}; Valor Pago: ${baixa.banco.moeda(f.valor_pago)}; Data do Pgto.: ${baixa.banco.dataBr(r.data)}`);
+		if (boletoPedido.has(f.codigo)) await auditoria.logDesktop(req, '5', `BAIXA NO REGISTRO DO BOLETO VIA API - Cód.: ${f.codigo}; Documento: ${f.documento || f.codigo}`);
+		if (boletoAberto.has(f.codigo)) await auditoria.logDesktop(req, '5', `BAIXA DE RECEBIMENTO SEM A BAIXA DO BOLETO NO BANCO - Cód.: ${f.codigo}; Documento: ${f.documento || f.codigo}; Motivo: ${boletoAberto.get(f.codigo).motivo}`);
 		// Originadores do agrupamento/desmembramento baixados junto (BAIXA AUTO. DE RECEBIM. AGRUP./DESMEM. do desktop)
 		for (const o of (f.agrupamento ? f.agrupamento.originadores : [])) {
 			await auditoria.registrar(req, {
@@ -641,6 +649,8 @@ async function baixarRecebimento(req, res, d) {
 		const restantes = agrupados.reduce((s2, f) => s2 + f.agrupamento.originadores.filter((o) => o.restante).length, 0);
 		partes.push(`${qtd} título(s) original(is) do agrupamento também baixado(s)${restantes ? `; ${restantes} título(s) novo(s) com o restante` : ''}.`);
 	}
+	if (boletoPedido.size) partes.push(boletoPedido.size === 1 ? 'A baixa do boleto foi pedida ao banco.' : `A baixa de ${boletoPedido.size} boletos foi pedida ao banco.`);
+	if (boletoAberto.size) partes.push(`${boletoAberto.size === 1 ? 'O boleto não foi baixado' : `${boletoAberto.size} boletos não foram baixados`} no banco: se ainda estiver em aberto, baixe no banco ou pelo SAX desktop para o cliente não pagar de novo.`);
 	if (r.sem_movimento_conta) partes.push('O tipo de recebimento não movimenta conta: nada foi lançado na conta.');
 	return res.status(201).json({
 		message: partes.join(' '), cod_baixa: r.cod_baixa, destino: { ...r.destino, saldos: undefined }, total: r.total, pago: r.pago, troco: r.troco,
@@ -650,6 +660,7 @@ async function baixarRecebimento(req, res, d) {
 			originadores: f.agrupamento ? f.agrupamento.originadores.map((o) => ({ codigo: cod(o.codigo), documento: o.documento, valor_pago: o.depois.valor_pago, restante: o.restante ? { codigo: cod(o.restante.codigo), valor: o.restante.valor } : null })) : [],
 		})),
 		cheques: r.cheques, recebiveis: r.recebiveis,
+		boletos_banco: { pedidos: [...boletoPedido].map(cod), em_aberto: [...boletoAberto.values()].map((x) => ({ ...x, codigo: cod(x.codigo) })) },
 	});
 }
 

@@ -930,6 +930,7 @@ module.exports.delete = async function (req, res) {
     }
 
     let baixadosNoBanco = new Set();
+    let emRemessa = [];
     if (boletos.registrados.length) {
       if (!(await pode(req, PERMISSAO.baixarBoleto))) {
         return semPermissao(res, "excluir títulos com boleto registrado no banco (a exclusão pede ao banco a baixa do boleto)", PERMISSAO.baixarBoleto);
@@ -944,6 +945,13 @@ module.exports.delete = async function (req, res) {
         });
       }
       const baixa = await exclusaoBoleto.baixarNoBanco(boletos.baixar);
+      // Boletos registrados pelo SAX Web: também antes de excluir, só com a confirmação do banco
+      if (!baixa.falhas.length && boletos.motor.length) {
+        const motor = await exclusaoBoleto.baixarMotorNoBanco(boletos.motor, req.userId);
+        baixa.baixados.push(...motor.baixados);
+        baixa.falhas.push(...motor.falhas);
+        emRemessa = motor.remessa;
+      }
       if (baixa.falhas.length) {
         return res.status(409).json({
           message: `Nenhum título foi excluído. O banco não baixou o boleto de:<br>${baixa.falhas.map((f) => `- ${f.codigo}${f.documento ? ` (doc. ${f.documento})` : ""}: ${f.motivo}`).join("<br>")}`
@@ -952,7 +960,7 @@ module.exports.delete = async function (req, res) {
           baixados: baixa.baixados,
         });
       }
-      baixadosNoBanco = new Set([...baixa.baixados, ...boletos.motor.map((x) => x.codigo)]);
+      baixadosNoBanco = new Set([...baixa.baixados, ...emRemessa.map((x) => x.codigo)]);
     }
 
     const antes = new Map();
@@ -967,8 +975,8 @@ module.exports.delete = async function (req, res) {
       const boleto = baixadosNoBanco.has(c) ? " (baixa do boleto pedida ao banco)" : "";
       await auditoria.registrar(req, { ...LOG, registroId: c, acao: "E", antes: r, descricao: `doc. ${(r && r.documento) || ""}${boleto}`.trim() });
     }
-    // Boletos do motor do SAX Web: a varredura comanda a baixa no banco agora (sem esperar a rotina agendada)
-    if (boletos.motor.length) exclusaoBoleto.baixarDoMotor(boletos.motor).catch((e) => console.error("[Cobrança registrada] Baixa após exclusão:", e.message));
+    // Cobrança por arquivo de remessa: a varredura põe a baixa na próxima remessa (sem esperar a rotina agendada)
+    if (emRemessa.length) exclusaoBoleto.baixarDoMotor(emRemessa).catch((e) => console.error("[Cobrança registrada] Baixa após exclusão:", e.message));
     res.json({ message: lista.length === 1 ? `Título ${lista[0]} excluído.` : `${lista.length} títulos excluídos.`, excluidos: lista });
   } catch (err) {
     const msg = String((err && err.parent && err.parent.sqlMessage) || (err && err.message) || "");

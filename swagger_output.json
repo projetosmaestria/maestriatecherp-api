@@ -17227,7 +17227,7 @@
         "tags": [
           "Vendas - Pesagem"
         ],
-        "description": "Pesagens (principal.cad_pesagem) com os cadastros ligados. Filtros: texto (placa ou código, até 10 termos), de/ate (entrada; \t sem nenhum dos dois, os últimos 30 dias), saida_de/saida_ate, situacoes (ENTRADA,SAIDA,TARA,ENTRADA_SAIDA), operador, produto, cliente, contato, \t sem_periodo=S, abertas_sempre=N (por padrão as em aberto aparecem fora do período), ordem, offset, limit (-1 = exportação). Exige 203.01.",
+        "description": "Pesagens (principal.cad_pesagem) com os cadastros ligados. Filtros: texto (placa ou código, até 10 termos), de/ate (entrada; \t sem nenhum dos dois, os últimos 30 dias), saida_de/saida_ate, situacoes (ENTRADA,SAIDA,TARA,ENTRADA_SAIDA), operador, produto, cliente, contato, \t sem_periodo=S, abertas_sempre=N (por padrão as em aberto aparecem fora do período), avancado (filtro avançado em JSON, campos em /pesagem/filtros), \t somente_total=1 (só a contagem), ordem, offset, limit (-1 = exportação). Exige 203.01.",
         "responses": {
           "default": {
             "description": ""
@@ -17239,6 +17239,19 @@
           "Vendas - Pesagem"
         ],
         "description": "Pesagem nova: etapa (ENTRADA|SAIDA|TARA), peso e tipo_peso (AUTOMATICO só com balança configurada; MANUAL com balança exige 203.02), \t operador, veiculo/placa, cavalo/placa_cavalo, motorista ou motorista_nome, cliente, contato, transportadora, fornecedor, produto, nota, peso_nota, \t tara_desconto, valor_ticket, empresa (do título do ticket), revisao, traco, temperatura e observacao. Veículo com tara pesada hoje vira saída com a tara. Exige 203.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/pesagem/filtros": {
+      "get": {
+        "tags": [
+          "Vendas - Pesagem"
+        ],
+        "description": "Catálogo do filtro avançado da pesagem: campos, operadores, situações e filtros prontos. Exige 203.01.",
         "responses": {
           "default": {
             "description": ""
@@ -17265,6 +17278,17 @@
           "Vendas - Pesagem"
         ],
         "description": "Contatos do cliente (cli_cont), usados como origem/destino. Exige 203.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Vendas - Pesagem"
+        ],
+        "description": "Cadastra uma origem/destino (contato do cliente): cliente, nome, identificador e telefone. Devolve codigo e texto; 409 quando o cliente já tem a mesma. \t Exige 203.01 e 001.06 (Contatos de clientes).",
         "responses": {
           "default": {
             "description": ""
@@ -17336,7 +17360,7 @@
         "tags": [
           "Vendas - Pesagem"
         ],
-        "description": "Exclui a pesagem que não está ligada a uma nota fiscal. O título a receber do ticket continua no financeiro. Exige 203.04.",
+        "description": "Exclui a pesagem, ou várias separadas por vírgula (1,2,3, até 200), que não estejam ligadas a uma nota fiscal. Tudo ou nada: com alguma ligada, 409 e nenhuma é excluída. O título a receber do ticket continua no financeiro. Exige 203.04.",
         "parameters": [
           {
             "name": "id",

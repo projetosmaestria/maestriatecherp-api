@@ -8,26 +8,29 @@ const servico = require('../../services/vendas/pesagem');
  * services/vendas/pesagem.
  *
  *   GET    /pesagem/opcoes           empresas, parâmetros (balança, obrigatórios, campos), situações e o que pode
- *   GET    /pesagem                  lista (texto, de, ate, saida_de, saida_ate, situacoes, operador, produto, cliente, contato, ordem, offset, limit)
+ *   GET    /pesagem                  lista (texto, de, ate, saida_de, saida_ate, situacoes, operador, produto, cliente, contato, avancado, somente_total, ordem, offset, limit)
+ *   GET    /pesagem/filtros          campos do filtro avançado, situações e filtros prontos
  *   GET    /pesagem/veiculo          veículo pela placa ou código, a tara de hoje e a pesagem em aberto da placa
  *   GET    /pesagem/contatos         origens/destinos (contatos) do cliente
+ *   POST   /pesagem/contatos         cadastra uma origem/destino do cliente (001.06)
  *   GET    /pesagem/buscas/:tipo     buscas do cadastro (veiculo, motorista, cliente, fornecedor, produto, operador)
  *   GET    /pesagem/:id              a pesagem com os nomes, m³, título do ticket e o que impede excluir
  *   POST   /pesagem                  pesagem nova (entrada, saída ou tara)
  *   PUT    /pesagem/:id              próxima pesagem do registro em aberto, ou alteração dos dados da finalizada
- *   DELETE /pesagem/:id              exclui (203.04), menos a ligada a nota fiscal
+ *   DELETE /pesagem/:id              exclui uma ou várias (1,2,3; tudo ou nada; 203.04), menos a ligada a nota fiscal
  * Permissões do desktop (203 - Pesagem balança rodoviária): 203.01 para a tela (o desktop não conferia nenhuma);
  * 203.02 pesagem manual com balança configurada; 203.03 alterar data/hora da finalizada; 203.04 excluir;
  * 203.05 relatório e 203.06 reimprimir o ticket (conferidas pela tela).
  */
 
 const { PERMISSOES, NOMES_PERMISSOES } = servico.tabelas;
+const CAMINHO_CONTATOS = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Clientes &gt; 001 - Cadastro &gt; Marcar Contatos (001.06)';
 const tela = criarTela({
 	nome: 'Pesagem',
 	caminho: 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; 203 - Pesagem balança rodoviária',
 	permissoes: {
 		acessar: PERMISSOES.pesar, manual: PERMISSOES.manual, alterar_data: PERMISSOES.alterar_data, excluir: PERMISSOES.excluir,
-		relatorio: PERMISSOES.relatorio, ticket: PERMISSOES.ticket,
+		relatorio: PERMISSOES.relatorio, ticket: PERMISSOES.ticket, contatos: PERMISSOES.contatos,
 	},
 	nomes: NOMES_PERMISSOES,
 	usuarioDaTela: async (codigo, pode) => ({ codigo: Number(codigo) || 0, pode }),
@@ -36,7 +39,7 @@ const tela = criarTela({
 
 const podeDe = (u) => ({
 	manual: Boolean(u.pode.manual), alterar_data: Boolean(u.pode.alterar_data), excluir: Boolean(u.pode.excluir),
-	relatorio: Boolean(u.pode.relatorio), ticket: Boolean(u.pode.ticket),
+	relatorio: Boolean(u.pode.relatorio), ticket: Boolean(u.pode.ticket), contatos: Boolean(u.pode.contatos),
 });
 
 /** Empresas liberadas (lista; com todas liberadas, as cadastradas). */
@@ -54,9 +57,10 @@ const ROTULOS = {
 	transportadora: 'Transportadora', fornecedor: 'Fornecedor', produto: 'Produto', nota: 'Nota', peso_nota: 'Peso da nota', tara_desconto: 'Tara/desconto',
 	valor_ticket: 'Valor do ticket', revisao: 'Revisão', traco: 'Traço', temperatura: 'Temperatura', observacao: 'Observação',
 };
+const dataHora = (d, h) => (d ? `${String(d).slice(0, 10).split('-').reverse().join('/')}${h ? ` ${h}` : ''}` : '');
 const nomeDe = (cod, nome) => (cod ? `${cod}${nome ? ` - ${nome}` : ''}` : '');
 const paraHistorico = (p) => (p ? {
-	situacao: p.situacao_nome, entrada: [p.data_ent, p.hora_ent].filter(Boolean).join(' '), saida: [p.data_sai, p.hora_sai].filter(Boolean).join(' '),
+	situacao: p.situacao_nome, entrada: dataHora(p.data_ent, p.hora_ent), saida: dataHora(p.data_sai, p.hora_sai),
 	peso_1: `${kg(p.peso_1)} (${p.tipo_peso_1.toLowerCase()})`, peso_2: `${kg(p.peso_2)} (${p.tipo_peso_2.toLowerCase()})`, peso: kg(p.peso),
 	placa: p.placa, cavalo: p.placa_cavalo, motorista: p.motorista ? nomeDe(p.motorista, p.motorista_nome) : p.motorista_nome, operador: nomeDe(p.operador, p.operador_nome),
 	cliente: nomeDe(p.cliente, p.cliente_nome), contato: p.contato_nome, transportadora: nomeDe(p.transportadora, p.transportadora_nome),
@@ -119,11 +123,37 @@ module.exports.alterar = tela.rota('gravar a pesagem', {}, async (req, res, usua
 });
 
 module.exports.excluir = tela.rota('excluir a pesagem', { exige: 'excluir', acao: 'excluir pesagens' }, async (req, res) => {
-	const r = await servico.gravacao.excluir(req.params.id);
-	await auditoria.registrar(req, {
-		tabela: 'cad_pesagem', entidade: 'Pesagem', registroId: r.antes.id, acao: 'E', antes: paraHistorico(r.antes), depois: {}, rotulos: ROTULOS,
-		descricao: `Pesagem ${r.antes.id} excluída`,
+	const feitas = await servico.gravacao.excluir(req.params.id);
+	for (const r of feitas) {
+		await auditoria.registrar(req, {
+			tabela: 'cad_pesagem', entidade: 'Pesagem', registroId: r.antes.id, acao: 'E', antes: paraHistorico(r.antes), depois: {}, rotulos: ROTULOS,
+			descricao: `Pesagem ${r.antes.id} excluída`,
+		});
+	}
+	await tela.logsDesktop(req, feitas.map((r) => `EXCLUSAO DE PESAGEM ${r.antes.id} PLACA ${r.antes.placa || '-'}`));
+	return res.json({
+		excluido: feitas[0].antes.id, excluidos: feitas.map((r) => r.antes.id), titulo: feitas[0].titulo, titulos: feitas.map((r) => r.titulo).filter(Boolean),
+		message: feitas.length === 1 ? 'Pesagem excluída.' : `${feitas.length} pesagens excluídas.`,
 	});
-	await tela.logsDesktop(req, [`EXCLUSAO DE PESAGEM ${r.antes.id} PLACA ${r.antes.placa || '-'}`]);
-	return res.json({ excluido: r.antes.id, titulo: r.titulo, message: 'Pesagem excluída.' });
+});
+
+/** GET /pesagem/filtros: campos do filtro avançado, operadores, situações e filtros prontos. */
+module.exports.filtros = tela.rota('carregar os filtros avançados', {}, async (req, res) => {
+	res.json(servico.catalogo.publico());
+});
+
+/** POST /pesagem/contatos: origem/destino nova do cliente, com a permissão dos contatos de clientes (001.06). */
+module.exports.novoContato = tela.rota('cadastrar a origem/destino', {}, async (req, res, usuario) => {
+	if (!usuario.pode.contatos) {
+		return res.status(403).json({
+			message: `Você não tem permissão para alterar os contatos de clientes.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_CONTATOS}</small>`,
+			permissao: PERMISSOES.contatos,
+		});
+	}
+	const c = await servico.gravacao.novoContato(req.body || {});
+	await auditoria.registrar(req, {
+		tabela: 'cad_clie', entidade: 'Cliente', registroId: c.cliente, acao: 'A', antes: { contatos: '' }, depois: { contatos: c.texto }, rotulos: { contatos: 'Contato incluído' },
+		descricao: `${c.cliente_nome}: contato ${c.texto} incluído pela pesagem`,
+	});
+	return res.status(201).json({ codigo: c.codigo, texto: c.texto, message: 'Origem/destino cadastrada.' });
 });

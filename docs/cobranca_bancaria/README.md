@@ -101,6 +101,19 @@ Permissões de sempre (113.01, 113.03, 113.04, 113.05 e 102.34), sem código nov
 
 **A confirmar na homologação (com o piloto):** formato do `NUM_BLOQUETO` que o desktop grava para os dois bancos; se a francesinha do bolecode repete as liquidações da comum; o cálculo da tarifa do Itaú; se `filtrarDataPor=PAGAMENTO` do Inter traz cancelados e expirados; o aviso de pagamento do Itaú.
 
+## Etapa 5: Bradesco e Sicredi por arquivo CNAB 400 (16/12/2026, chamado 52495)
+
+1. **Canal CNAB400** em `cobranca_convenio.CANAL`: mesma tela, fila, remessa, retorno e permissões do CNAB 240; sem script de banco. Layouts em `docs/manuais/bancos/bradesco/cnab400_cobranca.md` e `docs/manuais/bancos/sicredi/cnab400_cobranca.md`.
+2. **Peças**: `cnab400.js` (núcleo), `bancos/<banco>.js` (nosso número, código de barras) e `bancos/<banco>_cnab400.js` (remessa e retorno). O retorno reconhece sozinho CNAB 240 ou 400 e recusa arquivo de remessa.
+3. **Nosso número igual ao do desktop** (carteira/número-DV no Bradesco; ano/byte+sequencial-DV no Sicredi), com a mesma sequência do tipo de recebimento. Conferido com 5.648 boletos já emitidos pelo desktop: 5.647 iguais (o outro teve o dígito editado à mão).
+4. **Sicredi não altera o valor por arquivo** (`capacidades.alterarValor = false`): a próxima remessa leva a baixa do boleto e um novo, e o sino avisa.
+5. **Conferências ao gravar o convênio**: no Sicredi, a agência da conta movimento precisa ter o posto (`0165.02`); no Bradesco, agência, conta com DV e carteira (padrão 09).
+6. **Sem QR Code Pix** nos dois.
+
+Testes: `npx jest test/financeiro/cobranca_cnab400`; demo `node demo/testar_cobranca_cnab.js [bradesco|sicredi]`.
+
+**Pendente (antes de produção):** comparar com 1 remessa e 1 retorno reais de cada banco e homologar o arquivo com o banco.
+
 ## Rateio de crédito no banco — Sicoob (decisões aprovadas em 11/12/2026, chamado 52427)
 
 O banco divide cada pagamento do boleto (inclusive pelo Pix do boleto híbrido) entre a conta do convênio e as contas de até 5 fornecedores, por percentual. Serviço `services/financeiro/cobranca_bancaria/rateio.js`; manual em `docs/manuais/bancos/sicoob/cnab240_cobranca.md` (segmento Y-50) e `cobranca_bancaria_v3.md` (`rateioCreditos`).
@@ -141,4 +154,4 @@ Desktop: Recebimentos > Cobrança > **113 - Bloquetos e arquivos de remessa para
 
 - Com "banco gera o nosso número", um tempo esgotado no registro pode, em tese, deixar um boleto no banco sem o número no SAX (a nova tentativa não tem como consultar sem o nosso número). Na Ingá o SAX Web gera o número.
 - O registro automático roda pela varredura (até 5 min depois do lançamento), não no mesmo instante.
-- CNAB 240/400 de outros bancos (inclusive o Itaú), Santander, Banco do Brasil e a remessa de pagamentos na estrutura comum: etapas seguintes.
+- CNAB 240/400 de outros bancos além de Sicoob, Caixa, Bradesco e Sicredi (inclusive o Itaú), Santander, Banco do Brasil e a remessa de pagamentos na estrutura comum: etapas seguintes.

@@ -293,6 +293,7 @@ nas 30 telas (só coincidências genéricas: nomes de bancos do catálogo, de es
 
 | Arquivo | Para quê |
 |---|---|
+| `publicar_demo.sh` | copia o `demo_*` com os dados para outro prefixo e servidor (acesso de teste de fora); não limpa senhas nem tokens |
 | `recriar.sh` | recria tudo (bancos, API, front e dados) |
 | `criar_bancos.sh` | estrutura dos `demo_*` a partir dos `engepad_*` + catálogos |
 | `copiar_catalogos.sh` | cópia dos catálogos públicos/técnicos |

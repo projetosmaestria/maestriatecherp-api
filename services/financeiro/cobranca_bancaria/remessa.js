@@ -1,14 +1,15 @@
 const crypto = require('crypto');
-const { b, T, ErroCobranca, n, texto, data } = require('./comum');
+const { b, T, ErroCobranca, ehArquivo, nomeCanal, layoutDe, n, texto, data } = require('./comum');
 const convenios = require('./convenio');
 const montagem = require('./montagem');
 const registro = require('./registro');
 const rateio = require('./rateio');
 
 /*
- * Remessa CNAB 240 da cobrança registrada (canal CNAB do convênio): junta os comandos da fila do convênio (REGISTRAR →
- * entrada, ALTERAR → vencimento/valor, BAIXAR → pedido de baixa) num arquivo do layout do banco (perfil.cnab240).
- *   - número do arquivo = tip_rece.SEQ_REMESSA (o mesmo do desktop), com trava; nome no padrão do desktop (cbDDMMnn.rem)
+ * Remessa CNAB (240 ou 400, conforme o convênio) da cobrança registrada (canal CNAB do convênio): junta os comandos da fila do convênio (REGISTRAR →
+ * entrada, ALTERAR → vencimento/valor, BAIXAR → pedido de baixa) num arquivo do layout do banco (perfil.cnab240 ou
+ * perfil.cnab400).
+ *   - número do arquivo = tip_rece.SEQ_REMESSA (o mesmo do desktop), com trava; nome no padrão do banco (ex.: cbDDMMnn.rem)
  *   - entrada: o boleto passa a ENVIADO (confirmado pelo retorno, ocorrência 02) e o título fica "em remessa"
  *     (ct_receb.EM_REMESSA/NOME_REMESSA, como o desktop); o código de barras é recalculado com os dados de agora
  *   - título que não pode mais ir ao banco (baixado, agrupado...) sai da fila com o motivo
@@ -22,17 +23,22 @@ async function convenioCnab(id, t = null) {
 	const [l] = await b.consultar(`SELECT TIPO_RECEBIMENTO_ID AS tipo FROM ${T.convenio()} WHERE ID = :id`, { id: n(id) }, t);
 	if (!l) throw new ErroCobranca(404, 'Convênio de cobrança não encontrado.');
 	const conv = await convenios.ler(l.tipo, t);
-	if (conv.canal !== 'CNAB240') throw new ErroCobranca(422, 'O convênio não é de remessa CNAB 240.');
+	if (!ehArquivo(conv.canal)) throw new ErroCobranca(422, 'O convênio não é de arquivo de remessa.');
 	return conv;
 }
 
-/** Boleto para comandos sem título (excluído) ou de baixa: dados do que foi enviado ao banco. */
-function boletoDoEnviado(x) {
+/**
+ * Boleto para comandos sem título (excluído) ou de baixa: dados do que foi enviado ao banco. O pagador vem do cadastro
+ * quando o título ainda existe (no CNAB 400 ele vai em todo registro); sem ele, o banco identifica pelo nosso número.
+ */
+async function boletoDoEnviado(t, x) {
+	const tit = await montagem.lerTitulo(t, x.CONTA_RECEBER_ID);
+	const cad = tit ? await montagem.lerPagador(t, n(tit.RESPONSAVEL) || tit.CLIENTE) : null;
 	return {
 		titulo: n(x.CONTA_RECEBER_ID), seuNumero: texto(x.SEU_NUMERO) || String(x.CONTA_RECEBER_ID), identificacao: String(x.CONTA_RECEBER_ID),
 		nossoNumero: n(x.NOSSO_NUMERO), valor: Number(x.VALOR) || 0, vencimento: data(x.VENCIMENTO), emissao: data(x.CRIADO_EM) || b.agora().data,
 		parcela: 1, especie: 'DM', aceite: false, juros: null, multa: null, desconto: null, protesto: null, negativacao: null, mensagens: [],
-		pagador: { documento: '', nome: '', endereco: '', bairro: '', cidade: '', cep: '', uf: '', email: '' },
+		pagador: cad ? montagem.pagadorDe(cad) : { documento: '', nome: '', endereco: '', bairro: '', cidade: '', cep: '', uf: '', email: '' },
 	};
 }
 
@@ -48,7 +54,8 @@ async function pendentes(convenioId) {
 async function gerar(convenioId, usuario) {
 	const conv = await convenioCnab(convenioId);
 	const perfil = require('./bancos').perfil(conv.banco);
-	if (!perfil.cnab240) throw new ErroCobranca(422, `O ${perfil.nome} ainda não tem remessa CNAB 240 no SAX Web.`);
+	const layout = layoutDe(perfil, conv.canal);
+	if (!layout) throw new ErroCobranca(422, `O ${perfil.nome} ainda não tem remessa ${nomeCanal(conv.canal)} no SAX Web.`);
 	if (!conv.ativo) throw new ErroCobranca(409, 'A cobrança pelo SAX Web está desligada neste tipo de recebimento.');
 	const empresa = await convenios.empresa(conv);
 	return b.emTransacao(null, async (t) => {
@@ -82,10 +89,15 @@ async function gerar(convenioId, usuario) {
 					continue;
 				}
 				const boleto = { ...local.boleto, nossoNumero: local.nossoNumero };
+				// A varredura já troca a alteração de valor por baixa + boleto novo nestes bancos (registro.substituirPorArquivo)
+				if (dados.valor !== undefined && registro.valorPorSubstituicao(conv)) {
+					ignorados.push({ fila: f.ID, titulo: x.CONTA_RECEBER_ID, motivo: `O ${perfil.nome} não altera o valor do boleto por arquivo.` });
+					continue;
+				}
 				if (dados.vencimento) itens.push({ fila: f, x, movimento: 'VENCIMENTO', boleto, texto: local.texto, valor: local.valor, vencimento: local.vencimento });
 				if (dados.valor !== undefined) itens.push({ fila: f, x, movimento: 'VALOR', boleto, texto: local.texto, valor: local.valor, vencimento: local.vencimento, repetido: !!dados.vencimento });
 			} else if (MOVIMENTO[f.OPERACAO]) {
-				itens.push({ fila: f, x, movimento: MOVIMENTO[f.OPERACAO], boleto: boletoDoEnviado(x), texto: x.NOSSO_NUMERO_TEXTO, valor: Number(x.VALOR) || 0, vencimento: data(x.VENCIMENTO) });
+				itens.push({ fila: f, x, movimento: MOVIMENTO[f.OPERACAO], boleto: await boletoDoEnviado(t, x), texto: x.NOSSO_NUMERO_TEXTO, valor: Number(x.VALOR) || 0, vencimento: data(x.VENCIMENTO) });
 			}
 		}
 		// Comandos que não podem ir ao banco saem da fila agora (entrada: boleto rejeitado com o motivo)
@@ -97,7 +109,7 @@ async function gerar(convenioId, usuario) {
 
 		const nsa = n(seq && seq.nsa) || 1;
 		const agora = new Date();
-		const arq = perfil.cnab240.gerarRemessa({ convenio: conv, empresa, nsa, data: agora, itens: itens.map((i) => ({ movimento: i.movimento, boleto: i.boleto })) });
+		const arq = layout.gerarRemessa({ convenio: conv, empresa, nsa, data: agora, itens: itens.map((i) => ({ movimento: i.movimento, boleto: i.boleto })) });
 		const hash = crypto.createHash('sha256').update(arq.conteudo).digest('hex');
 		const titulos = new Set(itens.map((i) => i.x.CONTA_RECEBER_ID)).size;
 		const valor = Math.round(itens.filter((i) => i.movimento === 'ENTRADA').reduce((s, i) => s + i.valor, 0) * 100) / 100;

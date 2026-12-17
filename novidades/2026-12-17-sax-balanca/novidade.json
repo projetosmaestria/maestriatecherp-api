@@ -1,0 +1,9 @@
+{
+  "titulo": "Balança ligada à Pesagem do SAX Web",
+  "descricao": "O SAX Separação agora também lê a balança. Ao instalar, escolha se a estação será usada na conferência de pedidos ou no controle de balança; na balança, o programa mostra o peso, fica ao lado do relógio do Windows e manda o peso para a tela de Pesagem. Funciona com Toledo (cabo ou rede), Filizola (cabo) e Weightech (cabo ou rede), e o peso só é gravado quando está estável.\nOnde fica: Vendas > Utilitários > Pesagem (Balança). O IP e a porta da balança ficam em Parâmetros > Parâmetros do sistema, no assunto Vendas: pesagem (balança).\nNa primeira pesagem, o navegador pergunta se o site pode acessar a rede local: permita, é assim que a tela lê a balança.\nPermissão: 203.01 (Aba Venda e Faturamento > 203 - Pesagem balança rodoviária); digitar o peso usa a 203.02 e mudar os parâmetros, a 076.01.",
+  "modulo": 1,
+  "data_inicio": "2026-12-21",
+  "data_fim": "2027-01-20",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-pesagem-balanca/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

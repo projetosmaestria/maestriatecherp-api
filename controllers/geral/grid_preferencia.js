@@ -60,7 +60,7 @@ const TELAS = {
 		const f = require('../vendas/vendas_custos_lucros_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
-	// Financeiro > Recebimentos > Remessas de cobrança (CNAB 240 da cobrança registrada)
+	// Financeiro > Recebimentos > Remessas de cobrança (CNAB da cobrança registrada)
 	cobranca_remessa: () => {
 		const f = require('../financeiro/cobranca_remessas_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
@@ -237,6 +237,11 @@ const TELAS = {
 	// Financeiro > Variáveis de DRE
 	dre_variaveis: () => {
 		const f = require('../financeiro/dre_variavel_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Vendas > Utilitários > Pesagem (Balança)
+	pesagem: () => {
+		const f = require('../../services/vendas/pesagem/catalogo');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	// Vendas > Cadastros > Caixas / carrinhos
