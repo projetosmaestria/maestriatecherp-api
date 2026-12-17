@@ -2,7 +2,7 @@ const { catalogoPublico } = require('../../utils/filtro_avancado');
 const bancoEmpresa = require('../../utils/banco_empresa');
 
 /*
- * Filtro avançado e colunas da grid de Financeiro > Recebimentos > Remessas de cobrança (listagem das remessas CNAB 240
+ * Filtro avançado e colunas da grid de Financeiro > Recebimentos > Remessas de cobrança (listagem das remessas CNAB
  * da cobrança registrada, controllers/financeiro/cobranca_remessas.js). A listagem é SQL direto sobre
  * financeiro.cobranca_remessa (apelido "r"), com o convênio ("c"), o tipo de recebimento ("t") e a conta movimento
  * ("m"). Mantenha CAMPOS e COLUNAS alinhados.

@@ -61,4 +61,11 @@ function data(v) {
 const semTabela = (e) => /ER_NO_SUCH_TABLE|doesn't exist/.test(String((e && (e.code || '')) + ' ' + (e && e.message)));
 const semColuna = (e) => /ER_BAD_FIELD_ERROR|Unknown column/.test(String((e && (e.code || '')) + ' ' + (e && e.message)));
 
-module.exports = { b, T, ErroCobranca, texto, digitos, n, sn, cortar, semAcento, agoraTexto, hoje, somarDias, data, semTabela, semColuna };
+/** Canal por arquivo (remessa e retorno): CNAB240 ou CNAB400, conforme o banco. */
+const ehArquivo = (canal) => /^CNAB(240|400)$/.test(String(canal || ''));
+/** "CNAB240" → "CNAB 240" (textos das telas e mensagens). */
+const nomeCanal = (canal) => String(canal || '').replace(/^CNAB(\d+)$/, 'CNAB $1');
+/** Layout do canal no perfil do banco (perfil.cnab240 ou perfil.cnab400); null quando o banco não tem. */
+const layoutDe = (perfil, canal) => (ehArquivo(canal) && perfil && perfil[String(canal).toLowerCase()]) || null;
+
+module.exports = { ehArquivo, nomeCanal, layoutDe, b, T, ErroCobranca, texto, digitos, n, sn, cortar, semAcento, agoraTexto, hoje, somarDias, data, semTabela, semColuna };

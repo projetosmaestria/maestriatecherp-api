@@ -4,7 +4,7 @@ const conferencia = require('./conferencia');
 const remessa = require('./remessa');
 const retorno = require('./retorno');
 const bancos = require('./bancos');
-const { b, T, ErroCobranca, n, semTabela } = require('./comum');
+const { b, T, ErroCobranca, ehArquivo, n, semTabela } = require('./comum');
 
 /*
  * Motor único de cobrança registrada (decisões de 30/11/2026; piloto Sicoob pela API v3 na Ingá).
@@ -25,7 +25,7 @@ const AVISO_CERTIFICADO_DIAS = 30;
 const certificadosAvisados = new Set();
 async function avisarCertificado(c, hoje = new Date()) {
 	const validade = c.credenciais && c.credenciais.validade ? new Date(c.credenciais.validade) : null;
-	if (!validade || Number.isNaN(validade.getTime()) || c.certificado_origem === 'D' || c.canal === 'CNAB240') return false;
+	if (!validade || Number.isNaN(validade.getTime()) || c.certificado_origem === 'D' || ehArquivo(c.canal)) return false;
 	const dias = require('../../fiscal/dfe/certificado').diasParaVencer(validade, hoje);
 	if (dias > AVISO_CERTIFICADO_DIAS) return false;
 	let emp = '_';
@@ -156,8 +156,8 @@ async function segundaViaDoBanco(codigo) {
 	const [cv] = await b.consultar(`SELECT TIPO_RECEBIMENTO_ID AS tipo FROM ${T.convenio()} WHERE ID = :id`, { id: atual.CONVENIO_ID });
 	const conv = await convenios.ler(cv.tipo);
 	const p = bancos.perfil(conv.banco);
-	if (!(p.capacidades && p.capacidades.pdf) || conv.canal === 'CNAB240') {
-		throw new ErroCobranca(422, `O ${p.nome} não emite a 2ª via pela API${conv.canal === 'CNAB240' ? ' na cobrança por arquivo de remessa' : ''}: use a 2ª via do boleto em Recebimentos > Cobranças, que tem a mesma linha digitável.`);
+	if (!(p.capacidades && p.capacidades.pdf) || ehArquivo(conv.canal)) {
+		throw new ErroCobranca(422, `O ${p.nome} não emite a 2ª via pela API${ehArquivo(conv.canal) ? ' na cobrança por arquivo de remessa' : ''}: use a 2ª via do boleto em Recebimentos > Cobranças, que tem a mesma linha digitável.`);
 	}
 	const { api } = await convenios.cliente(conv);
 	const r = await api.segundaVia(atual.NOSSO_NUMERO, { idBanco: String(atual.ID_BANCO || '').trim() });

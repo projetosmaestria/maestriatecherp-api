@@ -2,7 +2,7 @@ const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const servico = require('../../services/financeiro/cobranca_bancaria');
-const { b, T, ErroCobranca, n, data } = require('../../services/financeiro/cobranca_bancaria/comum');
+const { b, T, ErroCobranca, ehArquivo, n, data } = require('../../services/financeiro/cobranca_bancaria/comum');
 const rateio = require('../../services/financeiro/cobranca_bancaria/rateio');
 
 /*
@@ -215,7 +215,7 @@ module.exports.prorrogar = async (req, res) => {
 			tabela: 'ct_receb', entidade: 'Título a receber', registroId: codigo, acao: 'A', antes: { vencimento: data(antes.vencimento) }, depois: { vencimento },
 			rotulos: { vencimento: 'Vencimento (prorrogado no banco)' }, descricao: `doc. ${antes.documento}`,
 		});
-		const cnabP = await canalDoTitulo(codigo) === 'CNAB240';
+		const cnabP = ehArquivo(await canalDoTitulo(codigo));
 		res.json({ ok: true, mensagem: cnabP ? 'Vencimento alterado; a prorrogação vai na próxima remessa ao banco.' : 'Vencimento alterado; a prorrogação foi enviada ao banco.' });
 	} catch (e) { responderErro(res, e, 'prorrogar o boleto'); }
 };
@@ -230,7 +230,7 @@ module.exports.baixarNoBanco = async (req, res) => {
 			tabela: 'ct_receb', entidade: 'Título a receber', registroId: codigo, acao: 'A', antes: { boleto_banco: 'Registrado' }, depois: { boleto_banco: 'Baixa no banco solicitada' },
 			rotulos: { boleto_banco: 'Boleto no banco' },
 		});
-		const cnabB = await canalDoTitulo(codigo) === 'CNAB240';
+		const cnabB = ehArquivo(await canalDoTitulo(codigo));
 		res.json({ ok: true, mensagem: cnabB ? 'O pedido de baixa do boleto vai na próxima remessa ao banco. O título continua em aberto.' : 'A baixa do boleto foi enviada ao banco. O título continua em aberto.' });
 	} catch (e) { responderErro(res, e, 'baixar o boleto no banco'); }
 };
@@ -259,7 +259,7 @@ module.exports.pendentesRemessa = async (req, res) => {
 	try {
 		if (!await exigir(req, res, PERM.acessar)) return;
 		const c = await servico.convenios.ler(tipoDe(req));
-		if (!c.configurado || c.canal !== 'CNAB240') throw new ErroCobranca(422, 'O tipo de recebimento não tem cobrança registrada por remessa CNAB 240.');
+		if (!c.configurado || !ehArquivo(c.canal)) throw new ErroCobranca(422, 'O tipo de recebimento não tem cobrança registrada por arquivo de remessa.');
 		res.json({ convenio: c.id, tipo: c.tipo, proxima_remessa: c.seq_remessa, itens: await servico.remessa.pendentes(c.id) });
 	} catch (e) { responderErro(res, e, 'ler os títulos da próxima remessa'); }
 };
