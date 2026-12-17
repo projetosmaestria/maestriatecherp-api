@@ -8,8 +8,10 @@ const registro = require('./registro');
  * Desktop (FINANCEIRO/RECEBER.pas e u_consultaReceber.pas, btnExcluirClick + baixarBoletoAPI): título com
  * DATA_REGISTRO_BOLETO_API preenchida e BAIXADO_API <> 'S' tem o boleto em aberto no banco; ao excluir, o desktop pede
  * a baixa ao banco (permissão 102.34) e marca BAIXADO_API = 'S'. No SAX Web:
- *   - boleto do motor do SAX Web (cobranca_titulo registrado/enviado com o mesmo nosso número): a varredura baixa no
- *     banco o boleto do título excluído (registro.js, passo 3); depois da exclusão ela é chamada na hora;
+ *   - boleto do motor do SAX Web (cobranca_titulo registrado/enviado com o mesmo nosso número): também baixa no banco
+ *     antes de excluir (baixarMotorNoBanco, registro.baixarAgora) e, se o banco recusar ou não responder, nada é
+ *     excluído. Só na cobrança por arquivo de remessa, sem resposta na hora, a baixa vai depois, na próxima remessa
+ *     (varredura, registro.js, passo 3);
  *   - boleto do SAX desktop num tipo com a cobrança pelo SAX Web ativa por API: baixa no banco agora, antes de excluir;
  *     se o banco recusar ou não responder, nada é excluído;
  *   - os demais (tipo sem cobrança pelo SAX Web, cobrança por arquivo de remessa, banco sem baixa pela API ou boleto
@@ -94,6 +96,25 @@ async function baixarNoBanco(lista) {
 	return res;
 }
 
+/**
+ * Pede ao banco, antes da exclusão, a baixa dos boletos do motor do SAX Web. Banco fora do ar: para no primeiro, sem
+ * esperar o tempo limite de cada título. Devolve { baixados, falhas, remessa } (remessa: títulos da cobrança por arquivo).
+ */
+async function baixarMotorNoBanco(lista, usuario) {
+	const res = { baixados: [], falhas: [], remessa: [] };
+	for (const tit of lista) {
+		try {
+			const r = await registro.baixarAgora(tit.codigo, usuario);
+			if (r.remessa) res.remessa.push(tit);
+			else res.baixados.push(tit.codigo);
+		} catch (e) {
+			res.falhas.push({ codigo: tit.codigo, documento: tit.documento, motivo: texto(e && e.message) || 'o banco não respondeu' });
+			if (e && e.transitorio) break;
+		}
+	}
+	return res;
+}
+
 /** Depois da exclusão: a varredura dos convênios dos boletos do motor comanda a baixa no banco na hora. */
 async function baixarDoMotor(lista) {
 	const tipos = [...new Set((lista || []).map((x) => x.tipo))];
@@ -104,4 +125,4 @@ async function baixarDoMotor(lista) {
 	if (tipos.length) registro.agendarProcessamento();
 }
 
-module.exports = { registrados, analisar, baixarNoBanco, baixarDoMotor };
+module.exports = { registrados, analisar, baixarNoBanco, baixarMotorNoBanco, baixarDoMotor };

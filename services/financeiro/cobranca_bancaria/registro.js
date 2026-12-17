@@ -154,6 +154,63 @@ async function pedirComando(codigo, operacao, dados, usuario) {
 	return r;
 }
 
+// Situação do boleto no banco que vale como baixa já feita (Cresol BAIXADO_*, Sicoob/Itaú Baixado(a), Inter CANCELADO/EXPIRADO)
+const FORA_DO_BANCO = /BAIXAD|CANCELAD|EXPIRAD/i;
+
+/**
+ * Baixa no banco agora, com a resposta do banco, o boleto do SAX Web de um título que vai ser excluído (chamado 52462).
+ * O comando passa pela cobranca_fila (histórico e trava contra a fila agendada), mas é executado na hora e, se o banco
+ * recusar ou não responder, NÃO fica para nova tentativa: o título continua no sistema e o boleto precisa continuar
+ * valendo. Na falha o boleto é consultado: já baixado no banco (ex.: a resposta anterior se perdeu) vale como feito.
+ * Cobrança por arquivo de remessa não tem resposta na hora: devolve { remessa: true } sem fazer nada.
+ */
+async function baixarAgora(codigo, usuario) {
+	const boleto = await boletoAtual(null, codigo);
+	if (!boleto || !['REGISTRADO', 'ENVIADO'].includes(boleto.SITUACAO)) throw new ErroCobranca(409, 'o boleto mudou de situação; atualize a tela e tente de novo');
+	const conv = await convenios.ler(await tipoDoConvenio(null, boleto.CONVENIO_ID));
+	if (conv.canal === 'CNAB240') return { remessa: true };
+	if (!conv.ativo) throw new ErroCobranca(409, 'a cobrança pelo SAX Web do tipo de recebimento do boleto está desligada', { transitorio: false });
+	// Pedido de baixa que já esperava na fila é aproveitado e, na falha, volta a esperar como estava
+	const [espera] = await b.consultar(`SELECT ID FROM ${T.fila()} WHERE COBRANCA_TITULO_ID = :ct AND OPERACAO = 'BAIXAR' AND SITUACAO IN ('PENDENTE','PROCESSANDO') LIMIT 1`, { ct: boleto.ID });
+	const id = espera ? n(espera.ID) : await b.inserir(`INSERT INTO ${T.fila()} (CONVENIO_ID, COBRANCA_TITULO_ID, CONTA_RECEBER_ID, OPERACAO, SITUACAO, PROXIMA_TENTATIVA, USUARIO_ID, CRIADO_EM)
+		VALUES (:c, :ct, :cr, 'BAIXAR', 'PROCESSANDO', NOW(), :u, NOW())`, { c: conv.id, ct: boleto.ID, cr: n(codigo), u: n(usuario) });
+	if (espera && !(await b.executar(`UPDATE ${T.fila()} SET SITUACAO = 'PROCESSANDO', PROXIMA_TENTATIVA = NOW() WHERE ID = :id AND SITUACAO = 'PENDENTE'`, { id }))) {
+		throw new ErroCobranca(409, 'a baixa deste boleto já está sendo enviada ao banco; tente de novo em instantes', { transitorio: false });
+	}
+	const item = { ID: id, COBRANCA_TITULO_ID: boleto.ID, CONTA_RECEBER_ID: n(codigo), OPERACAO: 'BAIXAR', DADOS: null };
+	const concluir = (m) => b.executar(`UPDATE ${T.fila()} SET SITUACAO = 'FEITO', MENSAGEM = :m, CONCLUIDO_EM = NOW(), TENTATIVAS = TENTATIVAS + 1 WHERE ID = :id`, { m: String(m || '').slice(0, 500), id });
+	try {
+		await concluir(await executar(conv, item));
+	} catch (e) {
+		if (await foraDoBanco(conv, boleto)) {
+			await marcarBaixado(boleto, 'O boleto já estava baixado no banco.');
+			await concluir('O boleto já estava baixado no banco.');
+			return { baixado: true };
+		}
+		const m = String((e && e.message) || 'o banco não respondeu').slice(0, 450);
+		await b.executar(`UPDATE ${T.fila()} SET SITUACAO = :s, MENSAGEM = :m, CONCLUIDO_EM = ${espera ? 'NULL' : 'NOW()'}, TENTATIVAS = TENTATIVAS + 1 WHERE ID = :id`,
+			{ s: espera ? 'PENDENTE' : 'ERRO', m: `Exclusão do título não feita: ${m}`, id });
+		throw e;
+	}
+	return { baixado: true };
+}
+
+/** O boleto já está baixado (e não pago) no banco? Sem resposta do banco, não. */
+async function foraDoBanco(conv, boleto) {
+	try {
+		const { api } = await convenios.cliente(conv);
+		const reg = await api.consultar(boleto.NOSSO_NUMERO, { idBanco: texto(boleto.ID_BANCO), vencimento: data(boleto.VENCIMENTO) });
+		return !!reg && FORA_DO_BANCO.test(texto(reg.situacao));
+	} catch (e) {
+		return false;
+	}
+}
+
+async function marcarBaixado(boleto, mensagem) {
+	await b.executar(`UPDATE ${T.titulo()} SET SITUACAO = 'BAIXADO', BAIXADO_EM = NOW(), MENSAGEM = :m, ATUALIZADO_EM = NOW() WHERE ID = :id AND SITUACAO = 'REGISTRADO'`, { m: mensagem, id: boleto.ID });
+	await b.executar(`UPDATE ${T.receber()} SET BAIXADO_API = 'S' WHERE CODIGO = :c AND TRIM(NUM_BLOQUETO) = :nb`, { c: boleto.CONTA_RECEBER_ID, nb: boleto.NOSSO_NUMERO_TEXTO });
+}
+
 async function tipoDoConvenio(t, id) {
 	const [l] = await b.consultar(`SELECT TIPO_RECEBIMENTO_ID AS tipo FROM ${T.convenio()} WHERE ID = :id`, { id: n(id) }, t);
 	if (!l) throw new ErroCobranca(404, 'Convênio de cobrança não encontrado.');
@@ -325,8 +382,7 @@ async function executar(conv, item) {
 	}
 	if (item.OPERACAO === 'BAIXAR') {
 		await api.baixar(boleto.NOSSO_NUMERO, idBanco);
-		await b.executar(`UPDATE ${T.titulo()} SET SITUACAO = 'BAIXADO', BAIXADO_EM = NOW(), MENSAGEM = 'Baixa comandada no banco.', ATUALIZADO_EM = NOW() WHERE ID = :id AND SITUACAO = 'REGISTRADO'`, { id: boleto.ID });
-		await b.executar(`UPDATE ${T.receber()} SET BAIXADO_API = 'S' WHERE CODIGO = :c AND TRIM(NUM_BLOQUETO) = :nb`, { c: boleto.CONTA_RECEBER_ID, nb: boleto.NOSSO_NUMERO_TEXTO });
+		await marcarBaixado(boleto, 'Baixa comandada no banco.');
 		return 'Baixa comandada no banco.';
 	}
 	throw new ErroCobranca(422, `Operação ${item.OPERACAO} desconhecida.`, { transitorio: false });
@@ -443,4 +499,4 @@ async function gravarPix(contaReceber, { emv, provedor, tipo, valor, nn }) {
 	}
 }
 
-module.exports = { prepararLocal, ATIVOS, NO_BANCO, pedirRegistro, pedirComando, sincronizar, processarFila, agendarProcessamento, enfileirar, boletoAtual, novoBoleto, MAX_TENTATIVAS };
+module.exports = { prepararLocal, ATIVOS, NO_BANCO, pedirRegistro, pedirComando, baixarAgora, sincronizar, processarFila, agendarProcessamento, enfileirar, boletoAtual, novoBoleto, MAX_TENTATIVAS };
