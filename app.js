@@ -78,6 +78,8 @@
         require('./services/integracao/xkeychat_cron').iniciarCron();
         // Magento 2: só com MAGENTO2_AGENDADO=S (services/integracao/magento2/cron.js: pedidos a cada 5 min)
         require('./services/integracao/magento2/cron').iniciarCron();
+        // Loja Integrada: só com LOJAINTEGRADA_AGENDADO=S (services/integracao/lojaintegrada/cron.js: pedidos a cada 5 min)
+        require('./services/integracao/lojaintegrada/cron').iniciarCron();
         // Xkey Marketplace (Plug4Market): só com PLUG4MARKET_AGENDADO=S (services/integracao/plug4market/cron.js)
         require('./services/integracao/plug4market/cron').iniciarCron();
         // Documentos fiscais recebidos (Distribuição DF-e e avisos): só com DFE_AGENDADO=S (services/fiscal/dfe/cron.js)
