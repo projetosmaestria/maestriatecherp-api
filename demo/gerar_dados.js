@@ -22,6 +22,7 @@ const ETAPAS = [
   ['Orçamentos, ordens de serviço e pedidos de venda', require('./dados/pedidos_venda')],
   ['Laudo técnico da OS de manutenção corretiva (pela API, com uma alteração e três fotos desenhadas)', require('./dados/laudos_os')],
   ['Faturamento de vendas (notas de saída para o painel da tela inicial de Vendas)', require('./dados/faturamento')],
+  ['Pesagem (balança): finalizadas, em aberto, só saída, tara, uma ligada a nota e origem/destino nova pela API', require('./dados/pesagens')],
   ['Separação pendente (separações abertas dos pedidos AI/AP)', require('./dados/separacao')],
   ['Uso dos caixas/carrinhos: histórico de vínculos, dois em uso e um aguardando conferência', require('./dados/caixas_uso')],
   ['Ocorrências de entrega (OCOREN): configurador (21 avisa o vendedor, 80 problema avisa o supervisor) e dois arquivos 3.1 fictícios importados pela API (coleta, entrega, entrega programada, fechado e entregue no dia seguinte, extravio com devolução, nota inexistente e emissor de fora pendentes, linha com data inválida)', require('./dados/ocorrencias_entrega')],

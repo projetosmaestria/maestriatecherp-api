@@ -1,11 +1,12 @@
 const crypto = require('crypto');
-const { b, T, ErroCobranca, n, digitos } = require('./comum');
+const { b, T, ErroCobranca, ehArquivo, nomeCanal, layoutDe, n, digitos } = require('./comum');
 const convenios = require('./convenio');
 const eventos = require('./eventos');
 const bancos = require('./bancos');
 
 /*
- * Retorno CNAB 240 da cobrança registrada: o usuário envia o arquivo do banco; o SAX Web identifica o convênio (banco +
+ * Retorno CNAB (240 ou 400) da cobrança registrada: o usuário envia o arquivo do banco; o SAX Web identifica o layout
+ * pelo header e o convênio (banco +
  * código do beneficiário, ou o tipo de recebimento escolhido), recusa arquivo já importado (hash único por convênio),
  * lê as ocorrências pelo perfil do banco e grava cada uma como evento (chave única: a mesma ocorrência não é aplicada
  * duas vezes, nem quando vier de novo em outro arquivo), e aplica tudo pelo mesmo processador de eventos da API.
@@ -13,26 +14,32 @@ const bancos = require('./bancos');
 
 const MAX_BYTES = 5 * 1024 * 1024;
 
-/** Banco do arquivo (posições 1–3 do header de arquivo). */
-function bancoDoArquivo(texto) {
+/**
+ * Banco e layout do arquivo pelo header: CNAB 400 começa com "02RETORNO" (banco nas posições 77–79); CNAB 240 tem o
+ * banco em 1–3 e "0" na posição 8. Remessa enviada por engano é recusada com essa explicação.
+ */
+function arquivoDe(texto) {
 	const l = String(texto || '').replace(/^﻿/, '').split(/\r?\n/)[0] || '';
-	if (l.length < 200) throw new ErroCobranca(422, 'O arquivo não é um retorno CNAB 240 (a primeira linha deveria ter 240 colunas).');
-	if (l.charAt(7) !== '0') throw new ErroCobranca(422, 'A primeira linha do arquivo não é o header de arquivo do CNAB 240.');
-	return l.slice(0, 3);
+	if (/^01REMESSA/i.test(l)) throw new ErroCobranca(422, 'O arquivo é uma remessa, não um retorno.');
+	if (/^02RETORNO/i.test(l)) return { banco: l.slice(76, 79), canal: 'CNAB400' };
+	if (l.length < 200) throw new ErroCobranca(422, 'O arquivo não é um retorno de cobrança CNAB 240 ou CNAB 400.');
+	if (l.charAt(7) !== '0') throw new ErroCobranca(422, 'A primeira linha do arquivo não é o header de um retorno CNAB 240 ou CNAB 400.');
+	return { banco: l.slice(0, 3), canal: 'CNAB240' };
 }
 
-/** Convênio do arquivo: o tipo escolhido pelo usuário ou o único convênio CNAB ativo do banco e do beneficiário. */
-async function convenioDoArquivo(banco, lido, tipo) {
+/** Convênio do arquivo: o tipo escolhido pelo usuário ou o único convênio ativo do mesmo layout, banco e beneficiário. */
+async function convenioDoArquivo({ banco, canal }, lido, tipo) {
 	if (tipo) {
 		const c = await convenios.ler(tipo);
-		if (!c.configurado || c.canal !== 'CNAB240') throw new ErroCobranca(422, 'O tipo de recebimento escolhido não tem cobrança registrada por remessa CNAB 240.');
+		if (!c.configurado || !ehArquivo(c.canal)) throw new ErroCobranca(422, 'O tipo de recebimento escolhido não tem cobrança registrada por arquivo de remessa.');
 		if (c.banco !== banco) throw new ErroCobranca(422, `O arquivo é do banco ${banco} e o tipo de recebimento é do banco ${c.banco}.`);
+		if (c.canal !== canal) throw new ErroCobranca(422, `O arquivo é ${nomeCanal(canal)} e o tipo de recebimento usa ${nomeCanal(c.canal)}.`);
 		return c;
 	}
-	const ativos = (await convenios.ativos()).filter((c) => c.canal === 'CNAB240' && c.banco === banco);
+	const ativos = (await convenios.ativos()).filter((c) => c.canal === canal && c.banco === banco);
 	const doBeneficiario = ativos.filter((c) => !lido.beneficiario || digitos(c.numero_cliente).replace(/^0+/, '') === digitos(lido.beneficiario).replace(/^0+/, ''));
 	const lista = doBeneficiario.length ? doBeneficiario : ativos;
-	if (!lista.length) throw new ErroCobranca(422, `Nenhum tipo de recebimento com cobrança registrada por remessa no banco ${banco}${lido.beneficiario ? ` e beneficiário ${lido.beneficiario}` : ''}.`);
+	if (!lista.length) throw new ErroCobranca(422, `Nenhum tipo de recebimento com cobrança registrada por remessa ${nomeCanal(canal)} no banco ${banco}${lido.beneficiario ? ` e beneficiário ${lido.beneficiario}` : ''}.`);
 	if (lista.length > 1) throw new ErroCobranca(422, 'Mais de um tipo de recebimento usa este banco e beneficiário: escolha o tipo de recebimento do arquivo.', { escolherTipo: true, tipos: lista.map((c) => ({ codigo: c.tipo, nome: c.tipo_nome })) });
 	return lista[0];
 }
@@ -45,16 +52,17 @@ async function importar({ conteudo, nome = '', tipo = 0 }, usuario) {
 	const textoArq = String(conteudo || '');
 	if (!textoArq.trim()) throw new ErroCobranca(422, 'Envie o arquivo de retorno do banco.');
 	if (Buffer.byteLength(textoArq) > MAX_BYTES) throw new ErroCobranca(422, 'Arquivo de retorno grande demais (máximo 5 MB).');
-	const banco = bancoDoArquivo(textoArq);
-	const perfil = bancos.perfil(banco);
-	if (!perfil.cnab240) throw new ErroCobranca(422, `O ${perfil.nome} ainda não tem retorno CNAB 240 no MaestriaTech.`);
+	const arq = arquivoDe(textoArq);
+	const perfil = bancos.perfil(arq.banco);
+	const layout = layoutDe(perfil, arq.canal);
+	if (!layout) throw new ErroCobranca(422, `O ${perfil.nome} ainda não tem retorno ${nomeCanal(arq.canal)} no MaestriaTech.`);
 	let lido;
 	try {
-		lido = perfil.cnab240.lerRetorno(textoArq);
+		lido = layout.lerRetorno(textoArq);
 	} catch (e) {
 		throw new ErroCobranca(422, `Não foi possível ler o retorno do ${perfil.nome}: ${e.message}`);
 	}
-	const conv = await convenioDoArquivo(banco, lido, n(tipo));
+	const conv = await convenioDoArquivo(arq, lido, n(tipo));
 	const normalizado = textoArq.replace(/\r\n/g, '\n').trim();
 	const hash = crypto.createHash('sha256').update(normalizado).digest('hex');
 	const [ja] = await b.consultar(`SELECT ID, IMPORTADO_EM FROM ${T.retorno()} WHERE CONVENIO_ID = :c AND HASH = :h`, { c: conv.id, h: hash });
@@ -100,4 +108,4 @@ async function detalhe(id) {
 	return { ...r, resumo: r.resumo ? JSON.parse(r.resumo) : {}, itens: itens.map(({ dados, ...x }) => ({ ...x, descricao: descr({ dados, canal: x.canal }) })) };
 }
 
-module.exports = { importar, detalhe, bancoDoArquivo };
+module.exports = { importar, detalhe, arquivoDe };

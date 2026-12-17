@@ -1,0 +1,9 @@
+{
+  "titulo": "Pesagem (Balança): ticket de 80 mm, relatório por dia e filtros",
+  "descricao": "A tela de Pesagem ganhou o que faltava em relação ao SAX desktop.\n- Ticket: ao gravar, sai na bobina de 80 mm. Se preferir a folha A5, escolha ao lado de \"Imprimir o ticket ao gravar\"; a escolha fica lembrada naquele computador. Para reimprimir, use a seta ao lado do botão de cada pesagem.\n- Relatório de Pesagem em PDF (Exportar > PDF): pesagens separadas pelo dia da entrada, com o total pesado de cada dia e o total geral.\n- Origem/destino: o botão + ao lado do campo cadastra uma nova para o cliente sem sair da pesagem.\n- Lista: escolha as colunas, monte filtros avançados e salve os que mais usa, e marque várias pesagens para excluir de uma vez.\n- Histórico de alterações dentro de cada pesagem.\nOnde fica: Vendas > Utilitários > Pesagem (Balança).\nPermissões: 203.01 para a tela, 203.04 para excluir, 203.05 para o relatório, 203.06 para reimprimir o ticket, 001.06 para cadastrar origem/destino e 065.01 para ver o histórico.",
+  "modulo": 1,
+  "data_inicio": "2026-12-21",
+  "data_fim": "2027-01-20",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-pesagem-balanca/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

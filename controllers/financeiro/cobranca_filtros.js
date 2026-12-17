@@ -96,7 +96,7 @@ async function boletosNoBanco(codigos) {
 }
 
 /**
- * Canal do convênio de cada boleto (API ou CNAB240) e a remessa em que a entrada foi: as telas mudam os textos (no
+ * Canal do convênio de cada boleto (API, CNAB240 ou CNAB400) e a remessa em que a entrada foi: as telas mudam os textos (no
  * CNAB, "na fila da remessa"; a 2ª via do banco e a prorrogação/baixa imediatas são só da API). Sem a coluna (base sem
  * a etapa 2), fica sem canal e a tela trata como API.
  */

@@ -1,0 +1,9 @@
+{
+  "titulo": "Boletos do Bradesco e do Sicredi por arquivo de remessa",
+  "descricao": "A cobrança registrada do SAX Web agora gera a remessa e lê o retorno do Bradesco e do Sicredi (CNAB 400). Os boletos novos já saem com nosso número e linha digitável, e vão na próxima remessa junto com as alterações e os pedidos de baixa. Ao importar o retorno, os boletos pagos são baixados sozinhos, e os recusados aparecem com o motivo.\nOnde fica: ligue a cobrança em Financeiro > Cadastros > Tipo de Pag./Receb., no quadro Cobrança registrada. Depois, gere a remessa e importe o retorno em Recebimentos > Remessas de cobrança.\nAntes de começar, faça a homologação do arquivo com o banco.\nPermissões: 113.05 (configurar), 113.03 (gerar remessa) e 145.01 (importar retorno).",
+  "modulo": 3,
+  "data_inicio": "2026-12-16",
+  "data_fim": "2027-01-15",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-remessas-de-cobranca/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

@@ -51,6 +51,9 @@ function semPermissao(codigo, acao) {
 }
 const aviso = (codigo) => `Você não tem permissão para ${PERMISSOES[codigo].acao}.${CAMINHO(codigo, PERMISSOES[codigo].funcao)}`;
 
+/** Fim da simulação da baixa: desfaz a transação. */
+class Simulacao extends Error {}
+
 const num = (v) => (v === undefined || v === null || v === '' ? undefined : Number(v));
 
 /** Divide um valor entre os pesos (a última parte leva a diferença dos centavos). */
@@ -91,21 +94,13 @@ async function parametros(t, filiais = []) {
 	};
 }
 
-/** Campos do título a receber que só a baixa de recebimentos usa (cliente, antecipado, boleto registrado via API). */
+/** Campos do título a receber que só a baixa de recebimentos usa (cliente, antecipado, desconto no banco, cartões). */
 async function extras(t, codigos) {
 	if (!codigos.length) return new Map();
 	const linhas = await b.consultar(`SELECT R.CODIGO AS codigo, R.CLIENTE AS cliente, COALESCE(NULLIF(TRIM(C.NOME), ''), TRIM(C.APELIDO)) AS cliente_nome,
-		IFNULL(R.RECEBIMENTO_ANTECIPADO, 'N') AS antecipado, IF(R.DATA_REGISTRO_BOLETO_API > '1900-01-01', 1, 0) AS boleto_api, IFNULL(R.CONTA_DESCONTO, 0) AS conta_desconto,
+		IFNULL(R.RECEBIMENTO_ANTECIPADO, 'N') AS antecipado, IFNULL(R.CONTA_DESCONTO, 0) AS conta_desconto,
 		(SELECT COUNT(*) FROM ${b.FIN()}.contas_cartoes X WHERE X.CT_RECEB = R.CODIGO) AS cartoes, IFNULL(R.ID_INTERNA, 0) AS id_interna
-		, R.TIPO_RECEBIMENTO AS tipo_extra
 		FROM ${b.FIN()}.ct_receb R LEFT JOIN ${b.PUB()}.cad_clie C ON C.CODIGO = R.CLIENTE WHERE R.CODIGO IN (:codigos)`, { codigos }, t);
-	// Boleto da cobrança registrada pelo SAX Web: a baixa é liberada aqui e o motor comunica a baixa ao banco
-	// (services/financeiro/cobranca_bancaria, varredura). Os registrados pelo desktop continuam com o bloqueio.
-	const tiposSaxWeb = await require('../cobranca_bancaria/tipos').doSaxWeb(t);
-	for (const l of linhas) {
-		if (tiposSaxWeb.has(Number(l.tipo_extra))) l.boleto_api = 0;
-		delete l.tipo_extra;
-	}
 	return new Map(linhas.map((l) => [Number(l.codigo), l]));
 }
 
@@ -181,8 +176,9 @@ function normalizar(p) {
 const totalFormas = (f) => b.r2(f.dinheiro + f.pix.valor + f.cheques.reduce((s, c) => s + c.valor, 0) + f.cartoes.reduce((s, c) => s + c.valor, 0) + f.credito.valor);
 
 /**
- * Lê e trava os títulos e confere se podem ser baixados (409 com a lista): encontrado, em aberto, não agrupado, sem
- * boleto registrado via API e sem venda no cartão.
+ * Lê e trava os títulos e confere se podem ser baixados (409 com a lista): encontrado, em aberto, não agrupado e
+ * sem venda no cartão. Boleto registrado no banco não impede: quem baixa pela tela pede antes a baixa do boleto
+ * (boleto_registrado.js).
  */
 async function lerTitulos(t, codigos) {
 	const lidos = new Map();
@@ -199,7 +195,6 @@ async function lerTitulos(t, codigos) {
 		const ident = `O título a receber ${tit.codigo}${tit.documento ? ` (doc. ${tit.documento})` : ''}`;
 		if (tit.baixado) erros.push(`${ident} já está baixado${tit.data_pagamento ? ` em ${b.dataBr(tit.data_pagamento)}` : ''}.`);
 		if (Number(tit.agrup_destino) > 0) erros.push(`${ident} foi agrupado ou desmembrado e não é baixado diretamente.`);
-		if (Number(tit.boleto_api) > 0) erros.push(`${ident} tem boleto registrado no banco pela API: baixe-o pelo MaestriaTech desktop, que também comunica a baixa ao banco.`);
 		// Como o desktop (u_consultaReceber, baixa): título descontado no banco não entra na baixa de recebimentos
 		if (!tit.baixado && Number(tit.conta_desconto) > 0) erros.push(`${ident} foi descontado no banco (Desconto de duplicatas) e não é baixado pela baixa de recebimentos, como no MaestriaTech desktop. Se o banco devolveu o título, cancele o desconto dele antes.`);
 		if (!tit.baixado && !(Number(tit.agrup_origem) > 0) && Number(tit.cartoes) > 0) erros.push(`${ident} é de venda no cartão: a baixa dele é feita pela conciliação de cartões.`);
@@ -271,6 +266,7 @@ async function preparar({ codigos, data, usuario }) {
 	const empresa = params.empresas.get(filial) || {};
 	// Boleto com rateio de crédito no banco: o banco já divide o valor; a baixa manual não lança a parte dos fornecedores
 	const comRateio = await require('../cobranca_bancaria/rateio').titulosComRateio(null, titulos.map((x) => Number(x.codigo)));
+	const boletos = await require('./boleto_registrado').situacao(titulos.filter((x) => !x.baixado).map((x) => Number(x.codigo)));
 	return {
 		data: dia,
 		destino: sessao ? { tipo: 'caixa', sessao: sessao.id, caixa: sessao.caixa, caixa_nome: sessao.caixa_nome, saldo_dinheiro: saldos ? saldos.dinheiro : 0 } : { tipo: 'conta' },
@@ -281,7 +277,6 @@ async function preparar({ codigos, data, usuario }) {
 			let bloqueio = '';
 			if (tit.baixado) bloqueio = `${ident} já está baixado.`;
 			else if (Number(tit.agrup_destino) > 0) bloqueio = `${ident} foi agrupado ou desmembrado e não é baixado diretamente.`;
-			else if (Number(tit.boleto_api) > 0) bloqueio = `${ident} tem boleto registrado no banco pela API: baixe-o pelo MaestriaTech desktop.`;
 			else if (Number(tit.conta_desconto) > 0) bloqueio = `${ident} foi descontado no banco e não é baixado por aqui (se o banco devolveu o título, cancele o desconto antes).`;
 			else if (Number(tit.cartoes) > 0) bloqueio = `${ident} é de venda no cartão: a baixa é feita pela conciliação de cartões.`;
 			return {
@@ -289,6 +284,8 @@ async function preparar({ codigos, data, usuario }) {
 				valor: b.r2(tit.valor), desconto: b.r2(tit.desconto), acrescimo: b.r2(tit.acrescimo), juros: sug.juros, multa: sug.multa,
 				dias_atraso: sug.dias_atraso, tipo_recebimento: tit.tipo_recebimento, tipo_recebimento_nome: regra.nome || '',
 				antecipado: String(tit.antecipado || '').toUpperCase() === 'S' || String(regra.antecipado || '').toUpperCase() === 'S',
+				// Boleto registrado no banco: { pelo_saxweb, motivo } (a baixa do título pede a do boleto; null = sem boleto em aberto)
+				boleto_banco: boletos.get(Number(tit.codigo)) || null,
 				movimento_conta: String(regra.movimento_conta || 'S').toUpperCase() !== 'N', bloqueio,
 				aviso_rateio: comRateio.has(Number(tit.codigo)) ? `${ident} tem boleto com rateio no banco: quando o cliente paga o boleto, o banco já divide o valor com os fornecedores e a baixa pelo retorno lança essa divisão. A baixa manual não lança a parte dos fornecedores.` : '',
 				originadores: (originais.get(tit.codigo) || []).map((o) => ({ codigo: o.codigo, documento: o.documento, valor: b.r2(o.valor), vencimento: o.vencimento, nota: o.chave_mvto })),
@@ -361,9 +358,10 @@ async function baixarAgrupamento(t, { l, pago, parcial, data, vencimentoRestante
  * Baixa de títulos a receber (POST /baixa_titulos, tipo R). pedido (ver normalizar): { titulos: [{ codigo, desconto?,
  * juros?, multa? }], data, historico, conta (sem caixa), conciliar, antecipar, parcial, troco, formas: { dinheiro,
  * pix: { valor, conta }, cheques: [...], cartoes: [{ cartao, valor, parcelas, vencimento, doc, autorizacao }],
- * credito: { cliente, valor } } }. opcoes: { usuario, permissoes: { '102.17': bool, ... }, transaction }.
+ * credito: { cliente, valor } } }. opcoes: { usuario, permissoes: { '102.17': bool, ... }, transaction, simular }. Com
+ * simular, faz tudo e desfaz (as mesmas conferências e recusas, sem gravar nada).
  */
-async function baixar(pedidoBruto, { usuario, permissoes = null, transaction = null } = {}) {
+async function baixar(pedidoBruto, { usuario, permissoes = null, transaction = null, simular = false } = {}) {
 	const pedido = normalizar(pedidoBruto);
 	const pode = (c) => !permissoes || !!permissoes[c];
 	return b.comTravaCodBaixa(() => b.emTransacao(transaction, async (t) => {
@@ -658,12 +656,13 @@ async function baixar(pedidoBruto, { usuario, permissoes = null, transaction = n
 			} else feitos[i].comissao = await comissao.liberarNaBaixa(t, l.tit, { comCheque: totalCheques > 0 });
 		}
 		if (sessao) destino.saldos = await caixa.gravarSaldos(t, sessao.id);
+		if (simular) throw new Simulacao();
 		return {
 			cod_baixa: codBaixa, data: pedido.data, destino, total, pago, troco, credito_gerado: gerarCredito, credito_usado: usarCredito, parcial,
 			formas: { dinheiro: f.dinheiro, pix: f.pix.valor, cheques: totalCheques, cartoes: totalCartoes, credito: usarCredito },
 			titulos: feitos, creditos, cheques: chequesGravados, recebiveis, sem_movimento_conta: !sessao && !movConta,
 		};
-	}));
+	})).catch((e) => { if (e instanceof Simulacao) return null; throw e; });
 }
 
 /**

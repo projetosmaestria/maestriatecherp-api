@@ -157,16 +157,51 @@ async function gravar(id, body = {}, usuario, ctx = {}) {
 	});
 }
 
-/** Exclui a pesagem (203.04), menos a ligada a uma nota fiscal que existe. */
-async function excluir(id, ctx = {}) {
+/**
+ * Exclui as pesagens (203.04), um código ou "1,2,3". Tudo ou nada: com alguma ligada a uma nota fiscal que existe,
+ * nenhuma é excluída. Devolve [{ antes, titulo }].
+ */
+async function excluir(ids, ctx = {}) {
 	await consulta.exigirTabela();
+	const codigos = [...new Set(String(ids).split(',').map((x) => Number(x)).filter((x) => Number.isInteger(x) && x > 0))].sort((x, y) => x - y);
+	if (!codigos.length) throw new ErroBaixa(422, 'Informe a pesagem a excluir.');
+	if (codigos.length > t.LIMITE_EXCLUSAO) throw new ErroBaixa(422, `Exclua até ${t.LIMITE_EXCLUSAO} pesagens por vez.`);
 	return b.emTransacao(ctx.tr || null, async (tr) => {
-		const p = await consulta.ler(id, { tr, travar: true });
-		if (p.nota_id && p.numero_nf) throw new ErroBaixa(409, `Não é permitida a exclusão de pesagem ligada a uma nota fiscal (nota ${p.numero_nf}).`);
-		await b.executar(`DELETE FROM ${b.PRI()}.cad_pesagem WHERE ID = :id`, { id: p.id }, tr);
-		const tit = await consulta.tituloTicket(p.id, tr);
-		return { antes: p, titulo: tit };
+		const lidas = [];
+		for (const id of codigos) lidas.push(await consulta.ler(id, { tr, travar: true }));
+		const presas = lidas.filter((p) => p.nota_id && p.numero_nf);
+		if (presas.length) {
+			if (codigos.length === 1) throw new ErroBaixa(409, `Não é permitida a exclusão de pesagem ligada a uma nota fiscal (nota ${presas[0].numero_nf}).`);
+			const lista = presas.map((p) => `Pesagem ${p.id} (nota ${p.numero_nf})`);
+			throw new ErroBaixa(409, `Nenhuma pesagem foi excluída. Desmarque as ligadas a uma nota fiscal e exclua as demais:<br>${lista.join('<br>')}`, lista);
+		}
+		const feitas = [];
+		for (const p of lidas) {
+			await b.executar(`DELETE FROM ${b.PRI()}.cad_pesagem WHERE ID = :id`, { id: p.id }, tr);
+			feitas.push({ antes: p, titulo: await consulta.tituloTicket(p.id, tr) });
+		}
+		return feitas;
 	});
 }
 
-module.exports = { gravar, excluir };
+/** Origem/destino nova (contato do cliente, cli_cont), como o "Adiciona Destino/Origem" do cadastro do desktop. */
+async function novoContato(body = {}) {
+	const limpo = (v) => String(v ?? '').trim();
+	const c = { cliente: Number(body.cliente) || 0, identificador: limpo(body.identificador), nome: limpo(body.nome), telefone: limpo(body.telefone) };
+	const erros = [];
+	const cliente = c.cliente ? await consulta.nome('cliente', c.cliente) : '';
+	if (!cliente) erros.push('Escolha o cliente antes de cadastrar a origem/destino.');
+	if (!c.nome) erros.push('Informe o nome da origem/destino.');
+	for (const [campo, rotulo] of [['identificador', 'O identificador'], ['nome', 'O nome'], ['telefone', 'O telefone']]) {
+		if (c[campo].length > t.TAMANHOS_CONTATO[campo]) erros.push(`${rotulo} aceita até ${t.TAMANHOS_CONTATO[campo]} caracteres.`);
+	}
+	if (erros.length) throw new ErroBaixa(422, erros.join(' '));
+	const iguais = (x, y) => x.toLowerCase() === y.toLowerCase();
+	const texto = [c.identificador, c.nome].filter(Boolean).join(' / ');
+	const repetido = (await consulta.contatos(c.cliente)).find((x) => iguais(x.texto, texto));
+	if (repetido) throw new ErroBaixa(409, `O cliente já tem a origem/destino "${repetido.texto}": escolha-a na lista.`);
+	const salvo = await require('../../geral/cliente_contato').create({ cliente_id: c.cliente, identificador: c.identificador, nome: c.nome, telefone: c.telefone });
+	return { codigo: Number(salvo.codigo), texto, cliente: c.cliente, cliente_nome: cliente };
+}
+
+module.exports = { gravar, excluir, novoContato };

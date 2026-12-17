@@ -41,12 +41,14 @@ const cfopDaNota = (codigo) => `COALESCE((SELECT NULLIF(TRIM(MP.CFOP), '') FROM 
 
 /**
  * SELECT interno (uma linha por nota) com os filtros. extras: custos (custo dos produtos e serviços), parcelas (soma
- * das parcelas), projeto (projeto da 1ª parcela), setor (setor do 1º item).
+ * das parcelas), projeto (projeto da 1ª parcela), setor (setor do 1º item), sinal (valores da devolução de venda
+ * negativos: a lista e o relatório; as planilhas tratam o sinal à parte, como as do desktop).
  */
 function consultaNotas(f, ctx, extras = {}) {
 	const { pri, pub, fin } = bancos();
 	const c = regras.condicoes(f, { pri, pub, fin });
 	const itens = regras.statusItens(f);
+	const valor = (expr) => (extras.sinal ? `${expr} * ${regras.SINAL_DEVOLUCAO}` : expr);
 	const produtos = f.status_produtos
 		? `COALESCE((SELECT SUM(MP.TOTAL) FROM ${pri}.mvto_produtos MP WHERE MP.CHAVE_MVTO = CN.CODIGO AND MP.TIPO = 'F'${itens}), 0)`
 		: 'CN.TOTAL_PRODUTOS';
@@ -58,18 +60,18 @@ function consultaNotas(f, ctx, extras = {}) {
 		"CONCAT_WS(' / ', NULLIF(TRIM(IF(CN.CLI_FOR = 'C', C.TELEFONE_COM, F.TELEFONE)), ''), NULLIF(TRIM(IF(CN.CLI_FOR = 'C', C.CELULAR, F.CELULAR)), '')) AS telefone",
 		'CN.TRANSACAO AS transacao', 'TRIM(T.NOME) AS transacao_nome', 'T.ENT_SAI AS ent_sai', 'T.TIPO AS tipo', 'T.GERA_FINANCEIRO AS gera_financeiro',
 		'CN.VEND1 AS vendedor', `${regras.nomeVendedor(f.nome_vendedor)} AS vendedor_nome`, 'TRIM(V.PLACA) AS placa', 'CN.PEDIDO AS pedido',
-		'CN.TOTAL_PRODUTOS AS total_produtos_nota', `${produtos} AS produtos`, 'CN.DESC_PROD AS desc_prod', 'CN.TOTAL_SERVICOS AS servicos', 'CN.DESC_SERV AS desc_serv',
-		'CN.VALOR_FRETE AS frete', 'CN.VALOR_OUTRAS_DESPESAS AS outras_despesas', 'CN.VALOR_SEGURO AS seguro', 'CN.VALOR_ICMS_SUB AS icms_st', 'CN.TOTAL_NF AS total',
-		'CN.VALOR_ICMS AS icms', 'CN.PIS_DEST AS pis', 'CN.COFINS_DEST AS cofins', 'CN.CSLL_DEST AS csll', 'CN.IRRF AS irrf', 'CN.ISSQN AS iss', 'CN.ISSQN_RETIDO AS iss_retido',
+		`${valor('CN.TOTAL_PRODUTOS')} AS total_produtos_nota`, `${valor(produtos)} AS produtos`, `${valor('CN.DESC_PROD')} AS desc_prod`, `${valor('CN.TOTAL_SERVICOS')} AS servicos`, `${valor('CN.DESC_SERV')} AS desc_serv`,
+		`${valor('CN.VALOR_FRETE')} AS frete`, `${valor('CN.VALOR_OUTRAS_DESPESAS')} AS outras_despesas`, `${valor('CN.VALOR_SEGURO')} AS seguro`, `${valor('CN.VALOR_ICMS_SUB')} AS icms_st`, `${valor('CN.TOTAL_NF')} AS total`,
+		`${valor('CN.VALOR_ICMS')} AS icms`, `${valor('CN.PIS_DEST')} AS pis`, `${valor('CN.COFINS_DEST')} AS cofins`, `${valor('CN.CSLL_DEST')} AS csll`, `${valor('CN.IRRF')} AS irrf`, `${valor('CN.ISSQN')} AS iss`, `${valor('CN.ISSQN_RETIDO')} AS iss_retido`,
 		'CN.CENTRO_CUSTO AS plano', 'TRIM(PLA.NOME) AS plano_nome', 'CN.DEPART AS centro_custo',
 		'CN.TRANSPORTADORA AS transportadora', 'TRIM(TRA.RAZAO_SOCIAL) AS transportadora_nome', 'CN.CANCELADA AS cancelada', 'CN.SITUACAO_NFE AS situacao',
 		// As somas, a contagem e a página da grid (que calcula só o das notas da página) não pedem o CFOP de cada nota
 		extras.cfop === false ? "'' AS cfop" : `${cfopDaNota('CN.CODIGO')} AS cfop`,
 	];
 	if (extras.custos) {
-		colunas.push(`COALESCE((SELECT SUM(MP.CUSTO_MEDIO * MP.QUANTIDADE / IF(MP.FATOR_QTDE > 0, MP.FATOR_QTDE, 1)) FROM ${pri}.mvto_produtos MP
-			WHERE MP.CHAVE_MVTO = CN.CODIGO AND MP.TIPO = 'F'${itens}), 0) AS custo_prod`);
-		colunas.push(`COALESCE((SELECT SUM(MS.CUSTO_MEDIO * MS.QUANTIDADE) FROM ${pri}.mvto_servicos MS WHERE MS.CHAVE_MVTO = CN.CODIGO), 0) AS custo_serv`);
+		colunas.push(`${valor(`COALESCE((SELECT SUM(MP.CUSTO_MEDIO * MP.QUANTIDADE / IF(MP.FATOR_QTDE > 0, MP.FATOR_QTDE, 1)) FROM ${pri}.mvto_produtos MP
+			WHERE MP.CHAVE_MVTO = CN.CODIGO AND MP.TIPO = 'F'${itens}), 0)`)} AS custo_prod`);
+		colunas.push(`${valor(`COALESCE((SELECT SUM(MS.CUSTO_MEDIO * MS.QUANTIDADE) FROM ${pri}.mvto_servicos MS WHERE MS.CHAVE_MVTO = CN.CODIGO), 0)`)} AS custo_serv`);
 	}
 	if (extras.parcelas) colunas.push(`${regras.somaParcelas(fin)} AS parcelas`);
 	colunas.push(`${extras.projeto ? regras.projetoDaNota(fin) : 'NULL'} AS projeto`);
@@ -188,8 +190,8 @@ const SOMAS_SQL = `COUNT(*) AS quantidade, SUM(x.produtos) AS produtos, SUM(x.de
 /** Lista paginada com os totais de todas as notas dos filtros: { total, totais, data, filtros }. */
 async function listar(q = {}, ctx = {}) {
 	const { f, c } = filtrosDe(q, ctx);
-	const interna = consultaNotas(f, c);
-	const somas = consultaNotas(f, c, { cfop: false });
+	const interna = consultaNotas(f, c, { sinal: true });
+	const somas = consultaNotas(f, c, { cfop: false, sinal: true });
 	const [s] = await b.consultar(`SELECT ${SOMAS_SQL} FROM (${somas.sql}) x`, somas.params);
 	const totais = Object.fromEntries(Object.entries(s).map(([k, v]) => [k, k === 'quantidade' ? numero(v) : r2(v)]));
 	const limite = Math.min(Math.max(Number(q.limit) || 50, 1), t.LIMITES.pagina);
@@ -303,7 +305,7 @@ async function nomesDosFiltros(f) {
 async function relatorio(q = {}, ctx = {}) {
 	const { f, c } = filtrosDe(q, ctx);
 	const limite = f.detalhes.some((d) => d !== 'impostos') ? t.LIMITES.relatorio_detalhes : t.LIMITES.relatorio;
-	const consulta = consultaCompleta(f, c, { custos: f.custos, parcelas: f.divergencia, projeto: f.agrupar === 'projeto' });
+	const consulta = consultaCompleta(f, c, { sinal: true, custos: f.custos, parcelas: f.divergencia, projeto: f.agrupar === 'projeto' });
 	const [cont] = await b.consultar(`SELECT COUNT(*) AS n FROM (${consultaNotas(f, c, { cfop: false }).sql}) x`, consulta.params);
 	const linhas = (await b.consultar(`${consulta.sql} ORDER BY ${regras.ordemSql(f)} LIMIT ${limite}`, consulta.params)).map(linhaNota);
 	const ids = linhas.map((l) => l.id);

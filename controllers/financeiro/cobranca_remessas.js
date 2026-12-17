@@ -8,7 +8,7 @@ const bancos = require('../../services/financeiro/cobranca_bancaria/bancos');
 const filtros = require('./cobranca_remessas_filtros');
 
 /*
- * Financeiro > Recebimentos > Remessas de cobrança (rota /cobranca_remessas): consultas da tela das remessas CNAB 240 da
+ * Financeiro > Recebimentos > Remessas de cobrança (rota /cobranca_remessas): consultas da tela das remessas CNAB da
  * cobrança registrada pelo SAX Web — listagem das remessas (grid com colunas, filtro avançado, contagem e exportação),
  * a remessa com os títulos, os retornos importados e os tipos de recebimento com remessa (fila e próximo número).
  * Gerar, baixar, descartar e importar retorno ficam em /cobranca_bancaria (motor em services/financeiro/cobranca_bancaria).
@@ -203,21 +203,21 @@ exports.ler = async (req, res) => {
 };
 
 /**
- * GET /cobranca_remessas/tipos — tipos de recebimento com cobrança registrada por remessa CNAB 240 (filtro da tela e
+ * GET /cobranca_remessas/tipos — tipos de recebimento com cobrança registrada por arquivo de remessa (filtro da tela e
  * "Gerar remessa"): convênio, banco, ativo, próximo número de remessa e comandos na fila por operação.
  */
 exports.tipos = async (req, res) => {
 	try {
 		if (!await exigir(req, res, PERM.acessar)) return;
 		if (!await temTabelas()) return res.json({ tipos: [], sem_script: true, aviso: SEM_SCRIPT });
-		const linhas = await b.consultar(`SELECT t.CODIGO AS tipo, TRIM(t.NOME) AS tipo_nome, c.ID AS convenio, c.BANCO AS banco,
+		const linhas = await b.consultar(`SELECT t.CODIGO AS tipo, TRIM(t.NOME) AS tipo_nome, c.ID AS convenio, c.BANCO AS banco, c.CANAL AS canal,
 				IF(c.ATIVO = 'S' AND IFNULL(t.COBRANCA_SAXWEB, 'N') = 'S', 'S', 'N') AS ativo, IFNULL(c.ARQUIVO_TESTE, 'N') AS teste,
 				IFNULL(t.SEQ_REMESSA, 1) AS proxima_remessa, TRIM(m.NOME) AS conta_nome,
 				(SELECT COUNT(*) FROM ${FIN()}.cobranca_fila f WHERE f.CONVENIO_ID = c.ID AND f.SITUACAO = 'PENDENTE' AND f.OPERACAO = 'REGISTRAR') AS entradas,
 				(SELECT COUNT(*) FROM ${FIN()}.cobranca_fila f WHERE f.CONVENIO_ID = c.ID AND f.SITUACAO = 'PENDENTE' AND f.OPERACAO = 'ALTERAR') AS alteracoes,
 				(SELECT COUNT(*) FROM ${FIN()}.cobranca_fila f WHERE f.CONVENIO_ID = c.ID AND f.SITUACAO = 'PENDENTE' AND f.OPERACAO = 'BAIXAR') AS baixas
 			FROM ${FIN()}.cobranca_convenio c JOIN ${FIN()}.tip_rece t ON t.CODIGO = c.TIPO_RECEBIMENTO_ID LEFT JOIN ${FIN()}.ct_mvto m ON m.CODIGO = t.CONTA
-			WHERE c.CANAL = 'CNAB240' ${await filiais.condicao(req, FILIAL)} ORDER BY t.NOME`);
+			WHERE c.CANAL LIKE 'CNAB%' ${await filiais.condicao(req, FILIAL)} ORDER BY t.NOME`);
 		res.json({
 			tipos: linhas.map((l) => ({
 				...l, banco_nome: nomeBanco(l.banco), proxima_remessa: Number(l.proxima_remessa) || 1,

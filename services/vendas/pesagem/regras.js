@@ -49,7 +49,9 @@ function diasAtras(hoje, dias) {
 
 const ORDENACOES = {
 	codigo: 'p.ID', entrada: 'p.DATA_PESAGEM_ENT', saida: 'p.DATA_PESAGEM_SAI', placa: 'p.PLACA_VEICULO', situacao: 'p.ENTRADASAIDA',
-	peso: 'ABS(p.PESO)', cliente: 'cliente_nome', produto: 'produto_nome',
+	peso: 'ABS(p.PESO)', cliente: 'cliente_nome', produto: 'produto_nome', contato: 'contato_nome', operador: 'operador_nome', fornecedor: 'fornecedor_nome',
+	transportadora: 'transportadora_nome', numero_nf: 'numero_nf', nota: 'p.NOTA', peso_1: 'p.PESO_1', peso_2: 'p.PESO_2', diferenca: 'p.DIFERENCA_PESO', peso_nota: 'p.PESO_NOTA',
+	tara_desconto: 'tara_desconto', valor_ticket: 'valor_ticket', temperatura: 'p.TEMPERATURA', cavalo: 'p.PLACA_CAVALO', revisao: 'p.REVISAO', traco: 'p.TRACO',
 };
 
 /** Filtros da lista e do relatório (o desktop: placa, período de entrada e situação; o relatório: saída, operador, produto e origem/destino). */

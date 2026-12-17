@@ -3,6 +3,7 @@ const { ErroBaixa } = b;
 const bancoEmpresa = require('../../../utils/banco_empresa');
 const regras = require('./regras');
 const t = require('./tabelas');
+const catalogo = require('./catalogo');
 
 /*
  * Leituras da Pesagem: estrutura do banco (colunas de cad_pesagem e parâmetros variam entre bancos antigos),
@@ -97,7 +98,7 @@ function colunas(e) {
 		${col(e, 'CLIENTE_ID')} AS cliente, ${col(e, 'TRANSPORTADORA_ID')} AS transportadora, ${col(e, 'FORNECEDOR_ID')} AS fornecedor, ${col(e, 'VALOR_TIKET')} AS valor_ticket,
 		${col(e, 'MOTORISTA_ID')} AS motorista, ${col(e, 'MOTORISTA_NOME')} AS motorista_nome_digitado, p.NOTA_ID AS nota_id, p.ORCAMENTO_ID AS orcamento_id,
 		TRIM(op.NOME) AS operador_nome, nf.NUMERO_NF AS numero_nf, TRIM(pr.DESCRICAO) AS produto_nome,
-		TRIM(CONCAT(TRIM(cc.IDENTIFICADOR), IF(cc.CODIGO IS NULL, '', ' / '), TRIM(IFNULL(cc.NOME, '')))) AS contato_nome,
+		CONCAT_WS(' / ', NULLIF(TRIM(cc.IDENTIFICADOR), ''), NULLIF(TRIM(cc.NOME), '')) AS contato_nome,
 		TRIM(cl.NOME) AS cliente_nome, TRIM(tr.RAZAO_SOCIAL) AS transportadora_nome, TRIM(fo.RAZAO_SOCIAL) AS fornecedor_nome, TRIM(mo.NOME) AS motorista_nome,
 		TRIM(CONCAT_WS(' - ', NULLIF(TRIM(ma.DESCRICAO), ''), NULLIF(TRIM(md.DESCRICAO), ''))) AS veiculo_nome`;
 }
@@ -139,12 +140,21 @@ function paraTela(l) {
 	};
 }
 
-/** Lista paginada (ou até LIMITE_EXPORTACAO com limit -1), o total e a soma dos pesos líquidos. */
+/**
+ * Lista paginada (ou até LIMITE_EXPORTACAO com limit -1), o total e a soma dos pesos líquidos. `avancado` = filtro
+ * avançado (JSON, catalogo.js); `somente_total` = só a contagem, para a tela mostrar quantas o filtro traz.
+ */
 async function listar(q) {
 	const e = await exigirTabela();
 	const f = regras.normalizarFiltros(q, b.agora().data);
-	const { where, params } = regras.condicoes(f);
-	const [cont] = await b.consultar(`SELECT COUNT(*) AS total, SUM(IF(p.ENTRADASAIDA = 'ENTRADA_SAIDA', ABS(p.PESO), 0)) AS liquido FROM ${b.PRI()}.cad_pesagem p WHERE ${where}`, params);
+	const base = regras.condicoes(f);
+	const av = catalogo.compilar(q.avancado, (nome) => col(e, nome));
+	const where = av ? `${base.where} AND ${av.sql}` : base.where;
+	const params = av ? { ...base.params, ...av.repl } : base.params;
+	// Os cadastros ligados só entram na contagem quando o filtro avançado pode usá-los
+	const [cont] = await b.consultar(`SELECT COUNT(*) AS total, SUM(IF(p.ENTRADASAIDA = 'ENTRADA_SAIDA', ABS(p.PESO), 0)) AS liquido
+		${av ? fonte(e) : `FROM ${b.PRI()}.cad_pesagem p`} WHERE ${where}`, params);
+	if (String(q.somente_total || '') === '1') return { total: Number(cont.total) || 0 };
 	const pagina = f.limit === -1 ? `LIMIT ${t.LIMITE_EXPORTACAO}` : `LIMIT ${f.limit} OFFSET ${f.offset}`;
 	const linhas = await b.consultar(`SELECT ${colunas(e)} ${fonte(e)} WHERE ${where} ORDER BY ${regras.ordenacao(f)} ${pagina}`, params);
 	return {

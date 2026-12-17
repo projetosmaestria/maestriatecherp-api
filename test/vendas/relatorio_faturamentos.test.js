@@ -149,6 +149,32 @@ describe('consulta', () => {
 		expect(sqls[0]).toContain("'' AS cfop");
 	});
 
+	test('devolução de venda desconta na lista e no relatório; a divergência e as planilhas não mudam o sinal', async () => {
+		const sqls = [];
+		jest.spyOn(banco, 'consultar').mockImplementation(async (sql) => {
+			sqls.push(sql);
+			if (/COUNT\(\*\) AS (quantidade|n)\b/.test(sql)) return [{ quantidade: 1, n: 1, total: -95 }];
+			if (/AS total_produtos_nota/.test(sql)) return [{ id: 7, ent_sai: 'E', tipo: 'D', total_produtos_nota: -100, produtos: -100, desc_prod: -5, servicos: 0, desc_serv: 0, frete: 0, total: -95 }];
+			return [];
+		});
+		const sinal = "IF(T.ENT_SAI = 'E' AND T.TIPO = 'D', -1, 1)";
+		const lista = await consulta.listar(PERIODO);
+		expect(sqls.every((s) => s.includes(`CN.TOTAL_NF * ${sinal} AS total`) && s.includes(`CN.TOTAL_PRODUTOS * ${sinal} AS produtos`))).toBe(true);
+		expect(lista.data[0]).toMatchObject({ total: -95, produtos: -100, outros: 0 });
+
+		sqls.length = 0;
+		const rel = await consulta.relatorio({ ...PERIODO, divergencia: 'S', custos: 'S' });
+		expect(sqls.some((s) => s.includes(`CN.TOTAL_NF * ${sinal} AS total`) && s.includes(`${sinal} AS custo_prod`))).toBe(true);
+		expect(sqls[0]).toContain('ROUND(CN.TOTAL_NF, 2) <> ROUND(');
+		expect(rel.geral).toMatchObject({ total: -95, entradas: -95, saidas: 0 });
+
+		sqls.length = 0;
+		await consulta.planilha('transacao', PERIODO);
+		await consulta.planilha('geral', PERIODO);
+		expect(sqls.length).toBeGreaterThan(1);
+		expect(sqls.some((s) => s.includes(sinal))).toBe(false);
+	});
+
 	test('planilha desconhecida: 404', async () => {
 		const e = await consulta.planilha('xpto', PERIODO).catch((err) => err);
 		expect(e.status).toBe(404);

@@ -27,7 +27,7 @@ function criarTela({ nome, caminho, permissoes, nomes = {}, usuarioDaTela, acess
 	}
 
 	function responderErro(res, erro, contexto) {
-		if (erro instanceof ErroBaixa) return res.status(erro.status).json({ message: erro.message, erros: [erro.message] });
+		if (erro instanceof ErroBaixa) return res.status(erro.status).json({ message: erro.message, erros: Array.isArray(erro.detalhes) && erro.detalhes.length ? erro.detalhes : [erro.message] });
 		console.error(`${nome}: erro ao ${contexto}:`, erro);
 		return res.status(500).json({ message: `Não foi possível ${contexto}.` });
 	}

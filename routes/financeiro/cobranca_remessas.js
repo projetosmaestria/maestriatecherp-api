@@ -4,7 +4,7 @@ var verificarjwt = require('../../middlewares/verificarjwt');
 var c = require('../../controllers/financeiro/cobranca_remessas');
 
 /*
- * Financeiro > Recebimentos > Remessas de cobrança: consultas da tela das remessas CNAB 240 da cobrança registrada pelo
+ * Financeiro > Recebimentos > Remessas de cobrança: consultas da tela das remessas CNAB da cobrança registrada pelo
  * SAX Web (gerar, baixar, descartar e importar retorno ficam em /cobranca_bancaria). Permissões: 113.01 (remessas) e
  * 145.01 (retornos). Rotas fixas antes de /:id.
  */
@@ -26,7 +26,7 @@ router.get('/filtros', verificarjwt, (req, res) => {
 router.get('/tipos', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
 	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-	/* #swagger.description = `Tipos de recebimento com cobrança registrada por remessa CNAB 240: banco, ativo, próximo número de remessa e comandos na fila (entradas, alterações, baixas). Exige 113.01.` */
+	/* #swagger.description = `Tipos de recebimento com cobrança registrada por arquivo de remessa (CNAB 240 ou CNAB 400): banco, canal, ativo, próximo número de remessa e comandos na fila (entradas, alterações, baixas). Exige 113.01.` */
 	c.tipos(req, res);
 });
 

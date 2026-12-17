@@ -111,7 +111,7 @@ router.get('/convenio/:tipo/remessa', verificarjwt, (req, res) => {
 router.post('/convenio/:tipo/remessa', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
 	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-	/* #swagger.description = `Gera a remessa CNAB 240 com os comandos da fila (número = sequência de remessa do tipo de recebimento, a mesma do desktop). Devolve { id, nsa, nome, titulos, registros, valor, ignorados }. Exige 113.03.` */
+	/* #swagger.description = `Gera a remessa (CNAB 240 ou CNAB 400, conforme o canal do convênio) com os comandos da fila (número = sequência de remessa do tipo de recebimento, a mesma do desktop). Devolve { id, nsa, nome, titulos, registros, valor, ignorados }. Exige 113.03.` */
 	c.gerarRemessa(req, res);
 });
 
@@ -132,7 +132,7 @@ router.post('/remessa/:id/descartar', verificarjwt, (req, res) => {
 router.post('/retorno', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
 	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-	/* #swagger.description = `Importa o retorno CNAB 240: <code>{ conteudo (texto do arquivo), nome, tipo (opcional; obrigatório quando mais de um tipo usa o mesmo banco e beneficiário — 422 com escolher_tipo) }</code>. 409 se o arquivo já foi importado. Baixa os títulos pagos pelo serviço único de baixa. Exige 145.01.` */
+	/* #swagger.description = `Importa o retorno (CNAB 240 ou CNAB 400, reconhecido pelo arquivo): <code>{ conteudo (texto do arquivo), nome, tipo (opcional; obrigatório quando mais de um tipo usa o mesmo banco e beneficiário — 422 com escolher_tipo) }</code>. 409 se o arquivo já foi importado. Baixa os títulos pagos pelo serviço único de baixa. Exige 145.01.` */
 	c.importarRetorno(req, res);
 });
 
