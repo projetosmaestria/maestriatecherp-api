@@ -212,7 +212,7 @@ describe('controller', () => {
     beforeEach(() => {
         dbPrincipal.query.mockReset();
         dbPrincipal.query.mockImplementation(async (sql) => {
-            if (/FROM x_principal\.empresas/.test(sql)) return [{ codigo: 1, nome_fantasia: 'Demo' }];
+            if (/FROM x_principal\.empresas/.test(sql)) return [{ codigo: 1, nome_fantasia: 'Demo', conciliadora: 1, cartoes: 1 }];
             if (/information_schema/.test(sql)) return [{ n: 1 }];
             if (/FROM x_financeiro\.ct_mvto WHERE CODIGO IN/.test(sql)) return [{ id: 3, fornecedor: 40, plano: 7, tipo_pagamento: 5, plano_antecipacao: 8 }];
             return [];

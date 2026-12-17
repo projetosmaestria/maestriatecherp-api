@@ -123,7 +123,7 @@ const SELECT_LANCAMENTOS = () => `
            cr.CODIGO AS conta_receber_id, cr.DOCUMENTO AS documento, cr.CENTRO_CUSTO AS plano_financeiro_id,
            cr.DEPART AS centro_custo_id,
            cm.VALOR_BRUTO AS valor_bruto, cm.VALOR_LIQ AS valor_liquido, cm.JUROS AS taxa, cm.BAIXADO AS baixado,
-           cm.DOC_CARTAO AS nsu, cm.AUTORIZACAO_CARTAO AS autorizacao, cm.PARCELA AS parcela,
+           cm.DOC_CARTAO AS nsu, cm.AUTORIZACAO_CARTAO AS autorizacao, cm.CONTROLE_CARTAO AS controle, cm.PARCELA AS parcela,
            DATE_FORMAT(cm.DATA_LANCAMENTO, '%Y-%m-%d') AS data_lancamento, DATE_FORMAT(cm.DATA_CREDITO, '%Y-%m-%d') AS data_credito
       FROM ${FIN()}.cartao_mvtos cm
      INNER JOIN ${FIN()}.contas_cartoes cc ON cc.CARTAO = cm.CODIGO
@@ -391,6 +391,7 @@ function lancamentoParaTela(l) {
         taxa: numero(l.taxa),
         nsu: texto(l.nsu),
         autorizacao: texto(l.autorizacao),
+        controle: texto(l.controle),
         parcela: Number(l.parcela) || 0,
         data_lancamento: l.data_lancamento,
         data_credito: l.data_credito,
@@ -398,4 +399,4 @@ function lancamentoParaTela(l) {
     };
 }
 
-module.exports = { normalizar, localizar };
+module.exports = { normalizar, localizar, lancamentos, lancamentoParaTela };

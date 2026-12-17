@@ -1,0 +1,105 @@
+const { enderecoLocal } = require('../dfe/cliente');
+
+/*
+ * Cliente da API da Plataforma da CBS (docs.receitafederal.gov.br/apuracao-cbs): token OAuth2 por credencial
+ * (ClientId/ClientSecret gerados pelo contribuinte no portal) e as chamadas assíncronas de créditos.
+ *
+ *   CBS_LIBERADO=S   libera chamadas para fora da máquina. Sem ela só o simulador local responde (demo e testes).
+ *   CBS_URL_API      troca o servidor (só o simulador, ex.: http://127.0.0.1:3086). Vazio = api.receitafederal.gov.br.
+ *
+ * ClientSecret, token e URL assinada nunca entram em log, mensagem de erro ou banco.
+ */
+
+const SERVIDOR = 'https://api.receitafederal.gov.br';
+const CAMINHOS = { PRODUCAO: 'apuracao-cbs/v2', PRODUCAO_RESTRITA: 'prr-apuracao-cbs/v2' };
+const TEMPO_MS = 30000;
+const TEMPO_DOWNLOAD_MS = 180000;
+
+class ErroReceita extends Error {
+	constructor(mensagem, extra = {}) { super(mensagem); this.status = 502; Object.assign(this, extra); }
+}
+
+const servidor = (env) => String(env.CBS_URL_API || SERVIDOR).replace(/\/+$/, '');
+const liberado = (env = process.env) => enderecoLocal(servidor(env)) || env.CBS_LIBERADO === 'S';
+
+function exigirLiberado(env) {
+	if (!liberado(env)) throw new ErroReceita('A busca na Receita está desligada neste servidor. Fale com o suporte da MaestriaTech para liberar (CBS_LIBERADO).', { status: 409, desligado: true });
+}
+
+async function chamar(url, opcoes, { buscar = fetch, tempo = TEMPO_MS } = {}) {
+	try {
+		return await buscar(url, { ...opcoes, redirect: 'error', signal: AbortSignal.timeout(tempo) });
+	} catch (e) {
+		throw new ErroReceita(e.name === 'TimeoutError' ? 'A Receita demorou demais para responder. Tente de novo mais tarde.' : 'Não foi possível conectar com a Receita. Tente de novo mais tarde.', { rede: true });
+	}
+}
+
+const corpo = async (r) => { try { return await r.json(); } catch (e) { return {}; } };
+
+function erroDaResposta(r, j) {
+	const codigo = String(j.codigoErro || '').slice(0, 60) || null;
+	const detalhe = String(j.mensagemErro || '').slice(0, 200);
+	const extra = { http: r.status, codigo };
+	if (r.status === 429) return new ErroReceita('A Receita recusou: o limite de solicitações do dia acabou. Ele volta à meia-noite.', { ...extra, status: 409 });
+	if (r.status === 401 || r.status === 403) return new ErroReceita(`A Receita não autorizou a credencial para este CNPJ${detalhe ? ` (${detalhe})` : ''}. Confira o ClientId e o ClientSecret.`, { ...extra, status: 422 });
+	return new ErroReceita(`A Receita respondeu com erro ${r.status}${detalhe ? `: ${detalhe}` : ''}.`, extra);
+}
+
+const tokens = new Map();
+
+/** credencial: { id, segredo, ambiente, chave } — chave separa o token por empresa e credencial. */
+async function token(credencial, { env = process.env, buscar, agora = Date.now() } = {}) {
+	exigirLiberado(env);
+	const guardado = tokens.get(credencial.chave);
+	if (guardado && guardado.ate > agora) return guardado.valor;
+	const r = await chamar(`${servidor(env)}/token`, {
+		method: 'POST',
+		headers: { Authorization: `Basic ${Buffer.from(`${credencial.id}:${credencial.segredo}`).toString('base64')}`, 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+		body: 'grant_type=client_credentials',
+	}, { buscar });
+	const j = await corpo(r);
+	if (r.status === 400 || r.status === 401 || r.status === 403) throw new ErroReceita('A Receita não aceitou o ClientId e o ClientSecret. Gere uma nova credencial no portal e grave aqui.', { status: 422, http: r.status, credencial: true });
+	if (!r.ok || !j.access_token) throw new ErroReceita(`A Receita não devolveu a chave de acesso (erro ${r.status}).`, { http: r.status });
+	tokens.set(credencial.chave, { valor: j.access_token, ate: agora + Math.max((Number(j.expires_in) || 3600) - 120, 60) * 1000 });
+	return j.access_token;
+}
+
+async function requisitar(credencial, metodo, caminho, dados, opcoes = {}) {
+	const env = opcoes.env || process.env;
+	const t = await token(credencial, opcoes);
+	const r = await chamar(`${servidor(env)}/${CAMINHOS[credencial.ambiente] || CAMINHOS.PRODUCAO_RESTRITA}/${caminho}`, {
+		method: metodo, headers: { Authorization: `Bearer ${t}`, Accept: 'application/json', ...(dados ? { 'Content-Type': 'application/json' } : {}) }, body: dados ? JSON.stringify(dados) : undefined,
+	}, opcoes);
+	if (r.status === 401) tokens.delete(credencial.chave);
+	return { r, j: await corpo(r) };
+}
+
+/** Pede o arquivo de créditos. Devolve { tiquete, segundos }. */
+async function solicitarCreditos(credencial, base, opcoes) {
+	const { r, j } = await requisitar(credencial, 'POST', `creditos/${base}`, { urlRetorno: '' }, opcoes);
+	if (!r.ok || !j.tiqueteSolicitacao) throw erroDaResposta(r, j);
+	return { tiquete: String(j.tiqueteSolicitacao).slice(0, 100), segundos: Number(j.tEASegundos) > 0 ? Number(j.tEASegundos) : null };
+}
+
+/** Situação do tíquete: { situacao, codigo, mensagem }. */
+async function situacao(credencial, tiquete, opcoes) {
+	const { r, j } = await requisitar(credencial, 'GET', `situacao/${encodeURIComponent(tiquete)}`, null, opcoes);
+	const conhecida = ['PENDENTE', 'EM_PROCESSAMENTO', 'CONCLUIDA', 'ERRO', 'EXPIRADA'].includes(j.situacao);
+	if (!conhecida || r.status === 401) throw erroDaResposta(r, j);
+	return { situacao: j.situacao, codigo: String(j.codigoErro || '').slice(0, 60) || null, mensagem: String(j.mensagemErro || '').slice(0, 400) || null };
+}
+
+/** Baixa o arquivo do tíquete (texto JSON). */
+async function baixar(credencial, tiquete, opcoes = {}) {
+	const env = opcoes.env || process.env;
+	const { r, j } = await requisitar(credencial, 'GET', `download/${encodeURIComponent(tiquete)}`, null, opcoes);
+	if (!r.ok || !j.urlAssinada) throw Object.assign(erroDaResposta(r, j), r.status === 404 ? { indisponivel: true } : {});
+	const url = String(j.urlAssinada);
+	if (!/^https:\/\//i.test(url) && !(enderecoLocal(servidor(env)) && enderecoLocal(url))) throw new ErroReceita('A Receita devolveu um endereço de arquivo inválido.');
+	// A URL já é assinada: vai sem o token
+	const arquivo = await chamar(url, { method: 'GET' }, { buscar: opcoes.buscar, tempo: TEMPO_DOWNLOAD_MS });
+	if (!arquivo.ok) throw new ErroReceita(`Não foi possível baixar o arquivo da Receita (erro ${arquivo.status}).`, { http: arquivo.status });
+	return arquivo.text();
+}
+
+module.exports = { token, solicitarCreditos, situacao, baixar, liberado, esquecer: (chave) => tokens.delete(chave), ErroReceita };

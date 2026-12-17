@@ -74,16 +74,18 @@ function baseDupla(tipo, B, aliqSt, aliqIcms, fcp = 0) {
 
 /**
  * ICMS a subtrair / presumido (UTributos.pas:1138-1184). Só com INCID_SUBTR > 0.
+ * `ibsCbsNaBase`: IBS e CBS do item que entram na base do ICMS a partir de 01/01/2027 (ver item.js); somados ao líquido,
+ * como o frete.
  * @returns {{ base: number, aliquota: number, incidencia: number, valor: number }}
  */
-function calcularSubtracao({ valor, desconto, frete = 0, seguro = 0, outrasIcms = 0, valorIpi = 0, regraIcms }) {
+function calcularSubtracao({ valor, desconto, frete = 0, seguro = 0, outrasIcms = 0, valorIpi = 0, regraIcms, ibsCbsNaBase = 0 }) {
 	const r = regraIcms || {};
 	const aliquota = num(r.aliquotaSubtracao);
 	const incidencia = num(r.incidenciaSubtracao);
 	const res = { base: 0, aliquota, incidencia, valor: 0 };
 	if (!(incidencia > 0)) return res;
 	const ipi = r.somarIpiBaseIcmsPresumido ? num(valorIpi) : 0;
-	const liquido = valorNaBase('ST', { valor, desconto }) + num(frete) + num(seguro) + num(outrasIcms);
+	const liquido = valorNaBase('ST', { valor, desconto }) + num(frete) + num(seguro) + num(outrasIcms) + arred(ibsCbsNaBase);
 	// MVA: IPI dentro da redução; CTM: IPI depois da redução (como o desktop)
 	const base = r.ctm === 'C' ? arred((liquido * incidencia) / 100) + ipi : arred(((liquido + ipi) * incidencia) / 100);
 	res.valor = arred((base * aliquota) / 100);
@@ -102,9 +104,11 @@ function calcularSubtracao({ valor, desconto, frete = 0, seguro = 0, outrasIcms 
  * @param {object} p.regraIcms resultado de regras/icms.buscar
  * @param {number} [p.aliquotaFcp] alíquota da regra de FCP do item (base dupla com FCP)
  * @param {number} [p.ctmPercentual] percentual do CTM do CNAE (regras_ativ.CTM), só com regra.ctm = 'C'
+ * @param {number} [p.ibsCbsNaBase] IBS e CBS do item na base (a partir de 01/01/2027; ver item.js): somados às despesas
+ *   antes da MVA e da incidência. A pauta não recebe (o valor da pauta é fixado pela UF)
  * @returns {{ base, aliquota, margem, incidencia, reducao, pauta, valorMva, modalidade, baseDupla, valor, deducao }}
  */
-function calcularST({ valor, desconto, quantidade, frete = 0, seguro = 0, outrasIcms = 0, valorIpi = 0, icms, subtracao, regraIcms, aliquotaFcp = 0, ctmPercentual = 0 }) {
+function calcularST({ valor, desconto, quantidade, frete = 0, seguro = 0, outrasIcms = 0, valorIpi = 0, icms, subtracao, regraIcms, aliquotaFcp = 0, ctmPercentual = 0, ibsCbsNaBase = 0 }) {
 	const r = regraIcms || {};
 	const aliquota = num(r.aliquotaSt);
 	const margem = num(r.margemSt);
@@ -120,7 +124,9 @@ function calcularST({ valor, desconto, quantidade, frete = 0, seguro = 0, outras
 
 	const ipi = r.somarIpiBaseSt ? num(valorIpi) : 0;
 	const despesas = num(frete) + num(seguro) + num(outrasIcms);
-	const liquido = valorNaBase('ST', { valor, desconto });
+	// IBS/CBS na base (2027): fora da pauta, junto das despesas nos demais ramos
+	const ibsCbs = pauta > 0 ? 0 : arred(ibsCbsNaBase);
+	const liquido = valorNaBase('ST', { valor, desconto }) + ibsCbs;
 	const aI = num(icms && icms.aliquota);
 	const fcpBase = r.somarFcpBaseSt ? num(aliquotaFcp) : 0;
 

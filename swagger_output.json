@@ -31685,7 +31685,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Exclui um ou mais títulos (102.04; códigos separados por vírgula). Tudo ou nada: 409 com os títulos que impedem (recebido, com lançamento de baixa,  agrupamento, faturamento não rejeitado, descontado, repasse, transação, cartão, comissão paga) — o caminho é estornar a baixa. Auditoria de cada título excluído.<br><br>  <b>Boleto registrado no banco</b> (registro pela API do banco ainda não baixado): exige também 102.34 (Baixar boleto manualmente no sistema do banco). Sem <code>baixar_boleto=S</code>, responde 409 com <code>confirmar_boleto: true</code> e a lista <code>boletos</code> para a tela confirmar. Com ele, a baixa do boleto registrado pelo SAX desktop é pedida ao banco antes da exclusão (se o banco recusar, 409 e nada é excluído); o boleto registrado pelo SAX Web é baixado pela fila da cobrança registrada logo depois. Boleto de um tipo sem a cobrança pelo SAX Web, por arquivo de remessa ou sem a identificação do banco impede a exclusão (409).",
+        "description": "Exclui um ou mais títulos (102.04; códigos separados por vírgula). Tudo ou nada: 409 com os títulos que impedem (recebido, com lançamento de baixa,  agrupamento, faturamento não rejeitado, descontado, repasse, transação, cartão, comissão paga) — o caminho é estornar a baixa. Auditoria de cada título excluído.<br><br>  <b>Boleto registrado no banco</b> (registro pela API do banco ainda não baixado): exige também 102.34 (Baixar boleto manualmente no sistema do banco). Sem <code>baixar_boleto=S</code>, responde 409 com <code>confirmar_boleto: true</code> e a lista <code>boletos</code> para a tela confirmar. Com ele, a baixa do boleto, registrado pelo SAX desktop ou pelo SAX Web, é pedida ao banco antes da exclusão; se o banco recusar ou não responder, 409 com o motivo e nada é excluído. Só o boleto do SAX Web cobrado por arquivo de remessa é baixado depois, na próxima remessa. Boleto de um tipo sem a cobrança pelo SAX Web, por arquivo de remessa ou sem a identificação do banco impede a exclusão (409).",
         "parameters": [
           {
             "name": "id",
@@ -33226,7 +33226,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Gera a remessa CNAB 240 com os comandos da fila (número = sequência de remessa do tipo de recebimento, a mesma do desktop). Devolve { id, nsa, nome, titulos, registros, valor, ignorados }. Exige 113.03.",
+        "description": "Gera a remessa (CNAB 240 ou CNAB 400, conforme o canal do convênio) com os comandos da fila (número = sequência de remessa do tipo de recebimento, a mesma do desktop). Devolve { id, nsa, nome, titulos, registros, valor, ignorados }. Exige 113.03.",
         "parameters": [
           {
             "name": "tipo",
@@ -33322,7 +33322,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Importa o retorno CNAB 240: <code>{ conteudo (texto do arquivo), nome, tipo (opcional; obrigatório quando mais de um tipo usa o mesmo banco e beneficiário — 422 com escolher_tipo) }</code>. 409 se o arquivo já foi importado. Baixa os títulos pagos pelo serviço único de baixa. Exige 145.01.",
+        "description": "Importa o retorno </code>. 409 se o arquivo já foi importado. Baixa os títulos pagos pelo serviço único de baixa. Exige 145.01.",
         "parameters": [
           {
             "name": "body",
@@ -33348,12 +33348,7 @@
             "description": "OK"
           }
         },
-        "security": [
-          {
-            "apiKeyAuth": [],
-            "tokenApiSax": []
-          }
-        ]
+        "security": []
       }
     },
     "/cobranca_bancaria/retorno/{id}": {
@@ -33579,7 +33574,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Tipos de recebimento com cobrança registrada por remessa CNAB 240: banco, ativo, próximo número de remessa e comandos na fila (entradas, alterações, baixas). Exige 113.01.",
+        "description": "Tipos de recebimento com cobrança registrada por arquivo de remessa (CNAB 240 ou CNAB 400): banco, canal, ativo, próximo número de remessa e comandos na fila (entradas, alterações, baixas). Exige 113.01.",
         "responses": {
           "200": {
             "description": "OK"
@@ -39150,7 +39145,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Empresas com a integração com a Conciliadora ativa que o usuário pode consultar (quem não é supervisor vê só as filiais liberadas). Permissão 433.87.",
+        "description": "Empresas com a integração com a Conciliadora ativa (<b>conciliadora</b> verdadeiro) ou com conta de cartão ativa (importação da planilha da Iugu) que o usuário pode consultar (quem não é supervisor vê só as filiais liberadas). Permissão 433.87.",
         "responses": {
           "200": {
             "description": "OK"
@@ -39205,6 +39200,73 @@
             "type": "string",
             "description": "Envie 1 para ignorar o resultado guardado e consultar a Conciliadora de novo.",
             "example": "1"
+          },
+          {
+            "name": "arquivo",
+            "in": "query",
+            "type": "string",
+            "description": "Chave de uma planilha importada em /conciliacao_cartao/arquivo: devolve a prévia dela (sem as datas); 409 se não estiver mais guardada."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "502": {
+            "description": "Bad Gateway"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/conciliacao_cartao/arquivo": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Lê a planilha de movimento da Iugu (XLS, XLSX ou CSV em base64) e localiza cada fatura recebida nos lançamentos de cartão da conta: o NSU ou o Controle do cartão deve ser o código da fatura (coluna Código) ou o começo dele com 6 caracteres ou mais, na mesma parcela, com diferença de até R$ 0,05. Não grava nada: devolve a prévia no mesmo formato de /previa, com <b>arquivo</b> (a chave para conciliar, lançar ajustes e consultar a prévia), a conferência do saldo e as linhas ignoradas (saque, estorno...). Não exige a integração com a Conciliadora. 422 se o arquivo não for a planilha da Iugu ou se o saldo não fechar. Permissão 433.87.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "empresa": {
+                  "type": "number",
+                  "example": 1
+                },
+                "conta": {
+                  "type": "number",
+                  "example": 6
+                },
+                "nome": {
+                  "type": "string",
+                  "example": "movimento.xls"
+                },
+                "conteudo": {
+                  "type": "string",
+                  "example": "base64"
+                }
+              }
+            }
           }
         ],
         "responses": {
@@ -39219,9 +39281,6 @@
           },
           "500": {
             "description": "Internal Server Error"
-          },
-          "502": {
-            "description": "Bad Gateway"
           }
         },
         "security": [
@@ -39419,6 +39478,10 @@
                   "items": {
                     "type": "string"
                   }
+                },
+                "arquivo": {
+                  "type": "string",
+                  "example": ""
                 }
               }
             }
@@ -39520,7 +39583,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Estorna a conciliação como o SAX desktop: apaga os lançamentos do bruto e da taxa (acertando os saldos pelo valor lançado), as contas a pagar da taxa e da antecipação, desfaz a baixa dos cartões e marca o lote como ESTORNADO. Permissões 433.88 e 158.03.",
+        "description": "null0",
         "parameters": [
           {
             "name": "id",
@@ -39659,6 +39722,10 @@
                 "centro": {
                   "type": "number",
                   "example": 0
+                },
+                "arquivo": {
+                  "type": "string",
+                  "example": ""
                 }
               }
             }
@@ -41747,7 +41814,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Dados da janela de baixa de recebimentos: ?codigos=1,2&data=AAAA-MM-DD. Títulos com juros e multa sugeridos, destino (caixa aberto), parâmetros, permissões (102.17, 102.22, 102.24, 102.25, 102.37, com o aviso), crédito do cliente, contas, contas Pix, cartões e empresas. Permissão 102.08.",
+        "description": "Dados da janela de baixa de recebimentos: ?codigos=1,2&data=AAAA-MM-DD. Títulos com juros e multa sugeridos, destino (caixa aberto), parâmetros, permissões (102.17, 102.22, 102.24, 102.25, 102.37, com o aviso), boleto registrado no banco (boleto_banco: { pelo_saxweb, motivo }), crédito do cliente, contas, contas Pix, cartões e empresas. Permissão 102.08.",
         "parameters": [
           {
             "name": "tipo",
@@ -41914,7 +41981,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Baixa títulos. A receber (sem formas: baixa o total). A pagar . Com o caixa do usuário aberto, entra no caixa; sem caixa, na conta. Permissões 102.08 (e 102.17, 102.22, 102.24, 102.25, 102.37) e 115.07 (115.15 para não aprovados; sem ela, liberacao: { usuario, senha } de um supervisor, registrada no log).",
+        "description": "Baixa títulos. A receber e nada é baixado, e boleto_em_aberto: true baixa o título mesmo assim. A pagar . Com o caixa do usuário aberto, entra no caixa; sem caixa, na conta. Permissões 102.08 (e 102.17, 102.22, 102.24, 102.25, 102.37) e 115.07 (115.15 para não aprovados; sem ela, liberacao: { usuario, senha } de um supervisor, registrada no log).",
         "parameters": [
           {
             "name": "body",
@@ -44789,6 +44856,323 @@
             "description": ""
           }
         }
+      }
+    },
+    "/movimentacao_produtos/opcoes": {
+      "get": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Opções da tela: empresas e setores liberados, movimentos, transações ativas e séries, grupos, subgrupos, marcas, categorias, agrupamentos, ordens, unidades, situações, custos, situações do lote, como o parâmetro nomeia o controle de lote/série, padrões, casas decimais, se o usuário vê custos (009.11) e os limites. Exige 059.01.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/movimentacao_produtos/": {
+      "get": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Movimentação de produtos, como o relatório do desktop. <code>agrupar=nenhum</code>: lista de movimentos paginada por movimento. <code>agrupar=analitico</code> (padrão): por produto, com o saldo anterior (estoque atual dos setores menos os movimentos de estoque desde a data inicial), cada movimento com documento, cliente/fornecedor, responsável e saldo acumulado, e os totais com o estoque atual. <code>agrupar=sintetico</code>: uma linha por produto com entradas e saídas. Custo (médio ou último, gravado no movimento) só com 009.11. Quantidades na unidade escolhida (padrão de saída, de entrada ou base). <code>lotes=S</code> traz os lotes/séries de cada movimento. 422 sem o período, com filtro inválido, período acima de 2 anos ou exportando mais de 20.000 movimentos (sintético: 20.000 produtos); 403 com setor não liberado. Exige 059.01.",
+        "parameters": [
+          {
+            "name": "agrupar",
+            "in": "query",
+            "type": "string",
+            "description": "nenhum, analitico (padrão) ou sintetico"
+          },
+          {
+            "name": "data_inicial",
+            "in": "query",
+            "type": "string",
+            "required": true,
+            "description": "Data do movimento a partir de (AAAA-MM-DD)"
+          },
+          {
+            "name": "data_final",
+            "in": "query",
+            "type": "string",
+            "required": true,
+            "description": "Data do movimento até (AAAA-MM-DD)"
+          },
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "description": "Empresa (vazio = todas as liberadas)"
+          },
+          {
+            "name": "setor",
+            "in": "query",
+            "type": "integer",
+            "description": "Setor (vazio = todos os setores liberados da empresa)"
+          },
+          {
+            "name": "produto",
+            "in": "query",
+            "type": "string",
+            "description": "Produto"
+          },
+          {
+            "name": "lote",
+            "in": "query",
+            "type": "string",
+            "description": "Número do lote ou da série"
+          },
+          {
+            "name": "grupo",
+            "in": "query",
+            "type": "integer",
+            "description": "Grupo do produto"
+          },
+          {
+            "name": "subgrupo",
+            "in": "query",
+            "type": "string",
+            "description": "Subgrupo (grupo:subgrupo ou o código, com o grupo)"
+          },
+          {
+            "name": "marca",
+            "in": "query",
+            "type": "integer",
+            "description": "Marca do produto"
+          },
+          {
+            "name": "categoria",
+            "in": "query",
+            "type": "integer",
+            "description": "Categoria do produto"
+          },
+          {
+            "name": "fornecedor",
+            "in": "query",
+            "type": "string",
+            "description": "Produtos do fornecedor (relação do cadastro ou último fornecedor)"
+          },
+          {
+            "name": "movimento",
+            "in": "query",
+            "type": "string",
+            "description": "faturamento, acerto, balanco, inventario, expedicao, producao_acabado, producao_utilizado, producao_perdido, producao_substituido, producao_substituto, requisicao, correcao, transferencia, ajuste_empenho ou origem; vazio = todos"
+          },
+          {
+            "name": "ent_sai",
+            "in": "query",
+            "type": "string",
+            "description": "E = entradas, S = saídas; vazio = ambas"
+          },
+          {
+            "name": "estoque",
+            "in": "query",
+            "type": "string",
+            "description": "movimentou (padrão), nao_movimentou ou ambos"
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "type": "string",
+            "description": "normal (padrão), cancelada ou todas"
+          },
+          {
+            "name": "transacao",
+            "in": "query",
+            "type": "string",
+            "description": "Transação da nota (filial:código), só com faturamento"
+          },
+          {
+            "name": "serie",
+            "in": "query",
+            "type": "integer",
+            "description": "Série da nota, só com faturamento"
+          },
+          {
+            "name": "unidade",
+            "in": "query",
+            "type": "string",
+            "description": "saida (padrão), entrada ou base"
+          },
+          {
+            "name": "custo",
+            "in": "query",
+            "type": "string",
+            "description": "medio (padrão) ou ultimo"
+          },
+          {
+            "name": "ordem",
+            "in": "query",
+            "type": "string",
+            "description": "descricao (padrão) ou codigo"
+          },
+          {
+            "name": "somente_lote",
+            "in": "query",
+            "type": "string",
+            "description": "S = só produtos que controlam lote/série"
+          },
+          {
+            "name": "lotes",
+            "in": "query",
+            "type": "string",
+            "description": "S = traz os lotes/séries de cada movimento"
+          },
+          {
+            "name": "situacao_lote",
+            "in": "query",
+            "type": "string",
+            "description": "Com lotes=S: ativo (padrão), inativo ou todos"
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer",
+            "description": "Início da página (movimentos sem agrupar; produtos nos outros)"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "description": "Tamanho da página (até 200; -1 = todos, para exportar)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/movimentacao_intervalos/opcoes": {
+      "get": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Opções da tela: empresas liberadas, transações ativas, grupos, subgrupos, marcas, categorias, identificações do produto, unidades, os intervalos padrão (o mês atual e os três anteriores), casas decimais e limites. Exige 030.01.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/movimentacao_intervalos/": {
+      "get": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Movimentação de produtos por intervalo, como o relatório do desktop: entradas e saídas de faturamento (que mexeram no estoque, sem canceladas) de cada produto em cada intervalo, os totais, o saldo (entradas − saídas) e o estoque atual dos setores que compõem o estoque atual. Paginado por produto; <code>totais_base</code> traz os totais do filtro inteiro na unidade base. 422 com intervalos inválidos (até 6, em ordem e sem sobreposição) ou exportando mais de 20.000 produtos; 403 com empresa ou transação não liberada. Exige 030.01.",
+        "parameters": [
+          {
+            "name": "intervalos",
+            "in": "query",
+            "type": "string",
+            "required": true,
+            "description": "inicio:fim separados por vírgula (AAAA-MM-DD:AAAA-MM-DD), até 6"
+          },
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "description": "Empresa (vazio = todas as liberadas)"
+          },
+          {
+            "name": "transacoes",
+            "in": "query",
+            "type": "string",
+            "description": "Transações da nota (filial:código separados por vírgula); vazio = todas"
+          },
+          {
+            "name": "produto",
+            "in": "query",
+            "type": "string",
+            "description": "Produto"
+          },
+          {
+            "name": "grupo",
+            "in": "query",
+            "type": "integer",
+            "description": "Grupo do produto"
+          },
+          {
+            "name": "subgrupo",
+            "in": "query",
+            "type": "string",
+            "description": "Subgrupo (grupo:subgrupo ou o código, com o grupo)"
+          },
+          {
+            "name": "marca",
+            "in": "query",
+            "type": "integer",
+            "description": "Marca do produto"
+          },
+          {
+            "name": "categoria",
+            "in": "query",
+            "type": "integer",
+            "description": "Categoria do produto"
+          },
+          {
+            "name": "fornecedor",
+            "in": "query",
+            "type": "string",
+            "description": "Produtos do fornecedor (relação do cadastro ou último fornecedor)"
+          },
+          {
+            "name": "identificacao",
+            "in": "query",
+            "type": "string",
+            "description": "descricao (padrão), codigo, codigo_barras ou referencia: primeira coluna e ordem"
+          },
+          {
+            "name": "unidade",
+            "in": "query",
+            "type": "string",
+            "description": "base (padrão), saida ou entrada"
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer",
+            "description": "Início da página (produtos)"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "description": "Tamanho da página (até 200; -1 = todos, para exportar)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
       }
     },
     "/planilha_estoque/": {

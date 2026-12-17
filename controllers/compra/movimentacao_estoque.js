@@ -1007,3 +1007,7 @@ module.exports.comum = { semPermissao, lerFiltros, consultar, PERMISSAO_CUSTOS, 
 // Estoque atual e real (fórmula de Parâmetros) usados também pela prévia de Compras > Solicitações de compra
 module.exports.estoqueReal = { lerFormula, calcularPosicao };
 module.exports.documentos = documentos;
+// Lotes/séries de cada movimento (também na Movimentação de produtos)
+module.exports.lotesDosMovimentos = lotesDosMovimentos;
+// Cadastro e unidade exibida dos produtos (também no Relatório extrato de produtos)
+module.exports.cadastro = { cadastroProdutos, unidadeExibida };

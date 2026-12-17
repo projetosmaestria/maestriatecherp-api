@@ -1,0 +1,9 @@
+{
+  "titulo": "Conciliação de cartões pela planilha da Iugu",
+  "descricao": "A Conciliação de cartões agora importa a planilha de movimento da Iugu. O SAX Web encontra o lançamento de cartão de cada fatura recebida, confere o saldo do arquivo e mostra o que está pronto, o que precisa de atenção e o que não foi localizado. Você marca os prontos e concilia de uma vez, com a taxa já descontada. Funciona mesmo sem a integração com a Conciliadora.\nComo o lançamento é encontrado: pelo código da fatura na Iugu (coluna Código da planilha), que deve estar no NSU ou no Controle do cartão do lançamento, inteiro ou com pelo menos os 6 primeiros caracteres.\nOnde fica: Financeiro > Conciliação de cartões, botão Importar planilha. Nada é gravado até você conciliar, e a conciliação pode ser estornada.\nAntes de usar: informe na conta movimento da Iugu o fornecedor, o plano financeiro e o tipo de pagamento da taxa.\nPermissão: 433.87; para estornar, 433.88 e 158.03.",
+  "modulo": 3,
+  "data_inicio": "2026-12-17",
+  "data_fim": "2027-01-16",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-conciliacao-de-cartoes/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

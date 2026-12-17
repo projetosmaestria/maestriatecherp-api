@@ -221,6 +221,9 @@ module.exports = function (app) {
     app.use('/comparativo_setores', require('./routes/compra/comparativo_setores'));
     app.use('/estoque_entrega_futura', require('./routes/compra/estoque_entrega_futura'));
     app.use('/necessidade_producao', require('./routes/compra/necessidade_producao'));
+    app.use('/extrato_produtos', require('./routes/compra/extrato_produtos'));
+    app.use('/movimentacao_produtos', require('./routes/compra/movimentacao_produtos'));
+    app.use('/movimentacao_intervalos', require('./routes/compra/movimentacao_intervalos'));
     app.use('/relatorio_produtos', require('./routes/compra/relatorio_produtos'));
     app.use('/lotes_series', require('./routes/compra/lotes_series'));
     app.use('/corretor_lotes', require('./routes/compra/corretor_lotes'));
@@ -351,6 +354,8 @@ module.exports = function (app) {
     app.use('/fiscal/impostos', require('./routes/fiscal/impostos'));
     // Vendas > Documentos fiscais recebidos (MD-e e Distribuição DF-e de NF-e e CT-e; services/fiscal/dfe)
     app.use('/dfe', require('./routes/fiscal/dfe'));
+    // Contábil e Escrita > Créditos de CBS/IBS (services/fiscal/credito_ibscbs)
+    app.use('/credito_ibscbs', require('./routes/fiscal/credito_ibscbs'));
     // Fiscal > Integração SysNF: NFS-e, NFC-e e NF-e (services/fiscal/sysnf)
     app.use('/sysnf', require('./routes/fiscal/sysnf'));
     app.use('/pedidos_venda', require('./routes/vendas/pedidos_venda'));

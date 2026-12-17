@@ -190,6 +190,10 @@ async function gerar(ctx) {
 	});
 	const opPorta = (await u.api('POST', `/retrabalho/${r.porta}/gerar_op`, {})).op_retrabalho;
 
+	// Pedido da serralheria ligado a um projeto com movimento financeiro: custos completos no Painel do projeto
+	await u.sql(`UPDATE ${T('principal', 'cad_orca')} SET ID_PROJETO = (SELECT MAX(ID_PROJETO) FROM ${T('publico', 'projeto')} WHERE DESCRICAO LIKE '%Sarandi%')
+		WHERE CODIGO = ? AND IFNULL(ID_PROJETO, 0) = 0`, [pedidos['OPD-101']]);
+
 	// Despesas: lançadas sem financeiro; aprovar gera o título a pagar (plano, centro e vencimento só na aprovação)
 	const despesas = {};
 	if (await u.existeTabela('principal', 'retrabalho_despesa')) {
