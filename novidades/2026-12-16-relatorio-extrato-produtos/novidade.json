@@ -1,0 +1,9 @@
+{
+  "titulo": "Extrato de produtos no SAX Web",
+  "descricao": "O relatório extrato de produtos do SAX desktop agora está no SAX Web: para cada produto no setor, o saldo anterior, cada movimento do período (nota, transferência, acerto...) com o cliente ou fornecedor, as entradas com o custo, as saídas com o valor de venda e o saldo acumulado, além dos pedidos de venda a entregar e do saldo projetado. Troque para o mapa do movimento de estoque para ver uma linha por produto com estoque anterior, entradas, saídas, saldo, custos, última entrada e preços. O saldo anterior agora bate com o estoque atual do setor. Exporte em PDF, Excel ou CSV.\nOnde fica: Compra e Estoque > Estoque > Extrato de produtos.\nPermissão: 059.01 (Aba Venda e Faturamento > Estoque > Relatórios > 059 - Movimentação de produtos/séries/lotes > Acessar); os custos usam a 009.11 e o fornecedor das entradas a 474.01.",
+  "modulo": 2,
+  "data_inicio": "2026-12-16",
+  "data_fim": "2027-01-15",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-relatorio-extrato-de-produtos/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
