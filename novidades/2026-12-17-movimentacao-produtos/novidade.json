@@ -1,0 +1,9 @@
+{
+  "titulo": "Movimentação de produtos e por intervalo no SAX Web",
+  "descricao": "Dois relatórios de estoque do SAX desktop agora estão no SAX Web. A Movimentação de produtos mostra as entradas e saídas de cada produto no período, com o saldo anterior, o saldo depois de cada movimento, o documento e o responsável; troque para o sintético (uma linha por produto) ou para a lista de movimentos, e exiba os lotes e séries de cada movimento. A Movimentação por intervalo põe lado a lado as entradas e saídas de faturamento de cada produto em até seis intervalos de datas, com o saldo e o estoque atual. Exporte em PDF, Excel ou CSV.\nOnde fica: Compra e Estoque > Estoque > Movimentação de produtos e Movimentação por intervalo.\nPermissões: 059.01 (Aba Venda e Faturamento > Estoque > Relatórios > 059 - Movimentação de produtos/séries/lotes > Acessar), com a 009.11 para ver os custos, e 030.01 (> 030 - Movimentação de produtos por intervalo > Acessar).",
+  "modulo": 2,
+  "data_inicio": "2026-12-17",
+  "data_fim": "2027-01-16",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-relatorio-movimentacao-de-produtos/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

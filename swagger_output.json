@@ -44858,6 +44858,323 @@
         }
       }
     },
+    "/movimentacao_produtos/opcoes": {
+      "get": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Opções da tela: empresas e setores liberados, movimentos, transações ativas e séries, grupos, subgrupos, marcas, categorias, agrupamentos, ordens, unidades, situações, custos, situações do lote, como o parâmetro nomeia o controle de lote/série, padrões, casas decimais, se o usuário vê custos (009.11) e os limites. Exige 059.01.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/movimentacao_produtos/": {
+      "get": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Movimentação de produtos, como o relatório do desktop. <code>agrupar=nenhum</code>: lista de movimentos paginada por movimento. <code>agrupar=analitico</code> (padrão): por produto, com o saldo anterior (estoque atual dos setores menos os movimentos de estoque desde a data inicial), cada movimento com documento, cliente/fornecedor, responsável e saldo acumulado, e os totais com o estoque atual. <code>agrupar=sintetico</code>: uma linha por produto com entradas e saídas. Custo (médio ou último, gravado no movimento) só com 009.11. Quantidades na unidade escolhida (padrão de saída, de entrada ou base). <code>lotes=S</code> traz os lotes/séries de cada movimento. 422 sem o período, com filtro inválido, período acima de 2 anos ou exportando mais de 20.000 movimentos (sintético: 20.000 produtos); 403 com setor não liberado. Exige 059.01.",
+        "parameters": [
+          {
+            "name": "agrupar",
+            "in": "query",
+            "type": "string",
+            "description": "nenhum, analitico (padrão) ou sintetico"
+          },
+          {
+            "name": "data_inicial",
+            "in": "query",
+            "type": "string",
+            "required": true,
+            "description": "Data do movimento a partir de (AAAA-MM-DD)"
+          },
+          {
+            "name": "data_final",
+            "in": "query",
+            "type": "string",
+            "required": true,
+            "description": "Data do movimento até (AAAA-MM-DD)"
+          },
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "description": "Empresa (vazio = todas as liberadas)"
+          },
+          {
+            "name": "setor",
+            "in": "query",
+            "type": "integer",
+            "description": "Setor (vazio = todos os setores liberados da empresa)"
+          },
+          {
+            "name": "produto",
+            "in": "query",
+            "type": "string",
+            "description": "Produto"
+          },
+          {
+            "name": "lote",
+            "in": "query",
+            "type": "string",
+            "description": "Número do lote ou da série"
+          },
+          {
+            "name": "grupo",
+            "in": "query",
+            "type": "integer",
+            "description": "Grupo do produto"
+          },
+          {
+            "name": "subgrupo",
+            "in": "query",
+            "type": "string",
+            "description": "Subgrupo (grupo:subgrupo ou o código, com o grupo)"
+          },
+          {
+            "name": "marca",
+            "in": "query",
+            "type": "integer",
+            "description": "Marca do produto"
+          },
+          {
+            "name": "categoria",
+            "in": "query",
+            "type": "integer",
+            "description": "Categoria do produto"
+          },
+          {
+            "name": "fornecedor",
+            "in": "query",
+            "type": "string",
+            "description": "Produtos do fornecedor (relação do cadastro ou último fornecedor)"
+          },
+          {
+            "name": "movimento",
+            "in": "query",
+            "type": "string",
+            "description": "faturamento, acerto, balanco, inventario, expedicao, producao_acabado, producao_utilizado, producao_perdido, producao_substituido, producao_substituto, requisicao, correcao, transferencia, ajuste_empenho ou origem; vazio = todos"
+          },
+          {
+            "name": "ent_sai",
+            "in": "query",
+            "type": "string",
+            "description": "E = entradas, S = saídas; vazio = ambas"
+          },
+          {
+            "name": "estoque",
+            "in": "query",
+            "type": "string",
+            "description": "movimentou (padrão), nao_movimentou ou ambos"
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "type": "string",
+            "description": "normal (padrão), cancelada ou todas"
+          },
+          {
+            "name": "transacao",
+            "in": "query",
+            "type": "string",
+            "description": "Transação da nota (filial:código), só com faturamento"
+          },
+          {
+            "name": "serie",
+            "in": "query",
+            "type": "integer",
+            "description": "Série da nota, só com faturamento"
+          },
+          {
+            "name": "unidade",
+            "in": "query",
+            "type": "string",
+            "description": "saida (padrão), entrada ou base"
+          },
+          {
+            "name": "custo",
+            "in": "query",
+            "type": "string",
+            "description": "medio (padrão) ou ultimo"
+          },
+          {
+            "name": "ordem",
+            "in": "query",
+            "type": "string",
+            "description": "descricao (padrão) ou codigo"
+          },
+          {
+            "name": "somente_lote",
+            "in": "query",
+            "type": "string",
+            "description": "S = só produtos que controlam lote/série"
+          },
+          {
+            "name": "lotes",
+            "in": "query",
+            "type": "string",
+            "description": "S = traz os lotes/séries de cada movimento"
+          },
+          {
+            "name": "situacao_lote",
+            "in": "query",
+            "type": "string",
+            "description": "Com lotes=S: ativo (padrão), inativo ou todos"
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer",
+            "description": "Início da página (movimentos sem agrupar; produtos nos outros)"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "description": "Tamanho da página (até 200; -1 = todos, para exportar)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/movimentacao_intervalos/opcoes": {
+      "get": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Opções da tela: empresas liberadas, transações ativas, grupos, subgrupos, marcas, categorias, identificações do produto, unidades, os intervalos padrão (o mês atual e os três anteriores), casas decimais e limites. Exige 030.01.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/movimentacao_intervalos/": {
+      "get": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Movimentação de produtos por intervalo, como o relatório do desktop: entradas e saídas de faturamento (que mexeram no estoque, sem canceladas) de cada produto em cada intervalo, os totais, o saldo (entradas − saídas) e o estoque atual dos setores que compõem o estoque atual. Paginado por produto; <code>totais_base</code> traz os totais do filtro inteiro na unidade base. 422 com intervalos inválidos (até 6, em ordem e sem sobreposição) ou exportando mais de 20.000 produtos; 403 com empresa ou transação não liberada. Exige 030.01.",
+        "parameters": [
+          {
+            "name": "intervalos",
+            "in": "query",
+            "type": "string",
+            "required": true,
+            "description": "inicio:fim separados por vírgula (AAAA-MM-DD:AAAA-MM-DD), até 6"
+          },
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "description": "Empresa (vazio = todas as liberadas)"
+          },
+          {
+            "name": "transacoes",
+            "in": "query",
+            "type": "string",
+            "description": "Transações da nota (filial:código separados por vírgula); vazio = todas"
+          },
+          {
+            "name": "produto",
+            "in": "query",
+            "type": "string",
+            "description": "Produto"
+          },
+          {
+            "name": "grupo",
+            "in": "query",
+            "type": "integer",
+            "description": "Grupo do produto"
+          },
+          {
+            "name": "subgrupo",
+            "in": "query",
+            "type": "string",
+            "description": "Subgrupo (grupo:subgrupo ou o código, com o grupo)"
+          },
+          {
+            "name": "marca",
+            "in": "query",
+            "type": "integer",
+            "description": "Marca do produto"
+          },
+          {
+            "name": "categoria",
+            "in": "query",
+            "type": "integer",
+            "description": "Categoria do produto"
+          },
+          {
+            "name": "fornecedor",
+            "in": "query",
+            "type": "string",
+            "description": "Produtos do fornecedor (relação do cadastro ou último fornecedor)"
+          },
+          {
+            "name": "identificacao",
+            "in": "query",
+            "type": "string",
+            "description": "descricao (padrão), codigo, codigo_barras ou referencia: primeira coluna e ordem"
+          },
+          {
+            "name": "unidade",
+            "in": "query",
+            "type": "string",
+            "description": "base (padrão), saida ou entrada"
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer",
+            "description": "Início da página (produtos)"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "description": "Tamanho da página (até 200; -1 = todos, para exportar)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/planilha_estoque/": {
       "get": {
         "tags": [
