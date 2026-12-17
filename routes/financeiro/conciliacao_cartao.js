@@ -7,7 +7,7 @@ var conciliacao_cartao = require("../../controllers/financeiro/conciliacao_carta
 router.get('/empresas', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-        /* #swagger.description = `Empresas com a integração com a Conciliadora ativa que o usuário pode consultar (quem não é supervisor vê só as filiais liberadas). Permissão 433.87.` */
+        /* #swagger.description = `Empresas com a integração com a Conciliadora ativa (<b>conciliadora</b> verdadeiro) ou com conta de cartão ativa (importação da planilha da Iugu) que o usuário pode consultar (quem não é supervisor vê só as filiais liberadas). Permissão 433.87.` */
     conciliacao_cartao.empresas(req, res);
 });
 
@@ -20,7 +20,17 @@ router.get('/previa', verificarjwt, (req, res) => {
         /* #swagger.parameters['data_inicial'] = { in: 'query', type: 'string', format: 'date', required: true, description: 'Data de pagamento inicial (até 31 dias de período).', example: '2026-10-01' } */
         /* #swagger.parameters['data_final'] = { in: 'query', type: 'string', format: 'date', description: 'Data de pagamento final. Padrão: a inicial.', example: '2026-10-31' } */
         /* #swagger.parameters['atualizar'] = { in: 'query', type: 'string', description: 'Envie 1 para ignorar o resultado guardado e consultar a Conciliadora de novo.', example: '1' } */
+        /* #swagger.parameters['arquivo'] = { in: 'query', type: 'string', description: 'Chave de uma planilha importada em /conciliacao_cartao/arquivo: devolve a prévia dela (sem as datas); 409 se não estiver mais guardada.' } */
     conciliacao_cartao.previa(req, res);
+});
+
+/* POST Importar a planilha de movimento da Iugu */
+router.post('/arquivo', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Lê a planilha de movimento da Iugu (XLS, XLSX ou CSV em base64) e localiza cada fatura recebida nos lançamentos de cartão da conta: o NSU ou o Controle do cartão deve ser o código da fatura (coluna Código) ou o começo dele com 6 caracteres ou mais, na mesma parcela, com diferença de até R$ 0,05. Não grava nada: devolve a prévia no mesmo formato de /previa, com <b>arquivo</b> (a chave para conciliar, lançar ajustes e consultar a prévia), a conferência do saldo e as linhas ignoradas (saque, estorno...). Não exige a integração com a Conciliadora. 422 se o arquivo não for a planilha da Iugu ou se o saldo não fechar. Permissão 433.87.` */
+        /* #swagger.parameters['body'] = { in: 'body', schema: { empresa: 1, conta: 6, nome: 'movimento.xls', conteudo: 'base64' } } */
+    conciliacao_cartao.importarArquivo(req, res);
 });
 
 /* GET Lançamentos para o vínculo manual */
@@ -59,7 +69,7 @@ router.post('/conciliar', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
         /* #swagger.description = `Baixa os pagamentos selecionados da prévia (devem estar prontos e sem pendência), com as mesmas gravações do SAX desktop: lote em conciliacao_conciliadora, crédito do bruto em mv_conta já conciliado, contas a pagar da taxa e da antecipação baixadas e conciliadas, cartao_mvtos baixado e item_conciliacao_conciliadora. Tudo numa transação: com erro, nada é gravado. Permissão 433.87.` */
-        /* #swagger.parameters['body'] = { in: 'body', schema: { empresa: 1, data_inicial: '2026-10-01', data_final: '2026-10-30', ids: ['91400250.00'] } } */
+        /* #swagger.parameters['body'] = { in: 'body', schema: { empresa: 1, data_inicial: '2026-10-01', data_final: '2026-10-30', ids: ['91400250.00'], arquivo: '' } } */
     conciliacao_cartao.conciliar(req, res);
 });
 
@@ -112,7 +122,7 @@ router.post('/ajustes/lancar', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
         /* #swagger.description = `Lança os ajustes da adquirente selecionados da prévia (grupo ajustes, ainda não lançados; tudo ou nada, 422 com os recusados) como contas a pagar já baixadas e conciliadas na conta de cartão escolhida, pelo valor absoluto e na data de pagamento do ajuste, com o fornecedor e o tipo de pagamento da taxa da conta (422 se a conta não tiver essa configuração). O plano financeiro e o centro de custo são os da taxa da conta, salvo quando o corpo traz plano (conta de lançamento ativa) e/ou centro (centro ativo, ou 0 para sem centro): valem só para este lançamento (422 se inválidos). Grava um lote em conciliacao_conciliadora (os ajustes e os títulos ficam no CONTEUDO_JSON, sem itens), que o estorno do lote desfaz. Permissão 433.87.` */
-        /* #swagger.parameters['body'] = { in: 'body', schema: { empresa: 1, data_inicial: '2026-11-01', data_final: '2026-11-18', ids: ['970000101'], conta: 3, plano: 342, centro: 0 } } */
+        /* #swagger.parameters['body'] = { in: 'body', schema: { empresa: 1, data_inicial: '2026-11-01', data_final: '2026-11-18', ids: ['970000101'], conta: 3, plano: 342, centro: 0, arquivo: '' } } */
     conciliacao_cartao.lancarAjustes(req, res);
 });
 

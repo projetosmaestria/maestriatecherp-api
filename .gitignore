@@ -80,3 +80,6 @@ _REMOTE_3128.gitignore
 _REMOTE_3181.gitignore
 .env.bkp
 dados/sped_dourado/
+
+# Planilha fictícia gerada por demo/dados/conciliacao_iugu.js
+demo/iugu_movimento.xls
