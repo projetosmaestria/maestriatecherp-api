@@ -7,7 +7,7 @@ jest.mock('../../services/financeiro/cobranca_bancaria/convenio', () => ({
 	ativoDoTipo: jest.fn(), ativos: jest.fn(async () => []), ler: jest.fn(async (tipo) => ({ tipo })), cliente: jest.fn(),
 }));
 jest.mock('../../services/financeiro/cobranca_bancaria/registro', () => ({
-	NO_BANCO: "('ENVIADO','REGISTRADO')", sincronizar: jest.fn(async () => ({})), agendarProcessamento: jest.fn(),
+	NO_BANCO: "('ENVIADO','REGISTRADO')", baixarAgora: jest.fn(), sincronizar: jest.fn(async () => ({})), agendarProcessamento: jest.fn(),
 }));
 jest.mock('../../services/financeiro/cobranca_bancaria/comum', () => {
 	const real = jest.requireActual('../../services/financeiro/cobranca_bancaria/comum');
@@ -137,6 +137,27 @@ describe('baixarNoBanco', () => {
 		const r2 = await exclusao.baixarNoBanco([{ ...tit, candidatos: [errado] }]);
 		expect(r2.falhas[0].motivo).toMatch(/não foi encontrado/);
 		expect(api.baixar).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe('baixarMotorNoBanco', () => {
+	test('separa baixados, recusados pelo banco e cobrança por arquivo de remessa', async () => {
+		registro.baixarAgora.mockImplementation(async (c) => {
+			if (c === 2) throw Object.assign(new Error('Título liquidado'), { transitorio: false });
+			return c === 3 ? { remessa: true } : { baixado: true };
+		});
+		const r = await exclusao.baixarMotorNoBanco([{ codigo: 1 }, { codigo: 2, documento: 'B' }, { codigo: 3 }, { codigo: 4 }], 7);
+		expect(registro.baixarAgora).toHaveBeenCalledWith(1, 7);
+		expect(r.baixados).toEqual([1, 4]);
+		expect(r.falhas).toEqual([{ codigo: 2, documento: 'B', motivo: 'Título liquidado' }]);
+		expect(r.remessa).toEqual([{ codigo: 3 }]);
+	});
+
+	test('banco fora do ar: para no primeiro título', async () => {
+		registro.baixarAgora.mockRejectedValue(Object.assign(new Error('Banco indisponível'), { transitorio: true }));
+		const r = await exclusao.baixarMotorNoBanco([{ codigo: 1 }, { codigo: 2 }], 7);
+		expect(registro.baixarAgora).toHaveBeenCalledTimes(1);
+		expect(r.falhas).toHaveLength(1);
 	});
 });
 
