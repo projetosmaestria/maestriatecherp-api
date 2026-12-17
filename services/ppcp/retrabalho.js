@@ -123,7 +123,8 @@ function formatar(l) {
 
 /**
  * Condições da listagem e da análise: texto/busca, situacao (uma ou várias separadas por vírgula), classificacao
- * (código ou "sem"), dealer (código ou "sem"), cliente (código ou parte do nome), pedido, op, filial, data_inicio/
+ * (código ou "sem"), dealer (código ou "sem"), cliente (código ou parte do nome), projeto (códigos separados por vírgula
+ * ou "sem"; regra em retrabalho_filtros.js SQL.projeto), pedido, op, filial, data_inicio/
  * data_fim (data da ocorrência; sem ela, a de abertura), origem, ids e o filtro avançado. Lança ErroFiltro (422).
  */
 async function condicoes(req, q = {}) {
@@ -145,6 +146,11 @@ async function condicoes(req, q = {}) {
 	else if (inteiro(q.dealer)) { repl.dealer = inteiro(q.dealer); where.push('c.REDE_GRUPO = :dealer'); }
 	const cliente = String(q.cliente || '').trim().slice(0, 100);
 	if (/^\d+$/.test(cliente)) { repl.cliente = Number(cliente); where.push('o.CLIENTE = :cliente'); } else if (cliente) { repl.clienteTexto = escaparLike(cliente); where.push("CONCAT_WS(' ', c.NOME, c.APELIDO) LIKE :clienteTexto"); }
+	if (q.projeto === 'sem') where.push(`${catalogo.SQL.projeto()} IS NULL`);
+	else {
+		const projetos = [...new Set(String(q.projeto || '').split(',').map(inteiro).filter(Boolean))].slice(0, 100);
+		if (projetos.length) { repl.projetos = projetos; where.push(catalogo.SQL.doProjeto('projetos')); }
+	}
 	if (inteiro(q.pedido)) { repl.pedido = inteiro(q.pedido); where.push('r.PEDIDO = :pedido'); }
 	if (inteiro(q.op)) { repl.op = inteiro(q.op); where.push('(r.OP = :op OR r.OP_RETRABALHO = :op)'); }
 	if (q.filial !== undefined && q.filial !== '' && inteiro(q.filial)) { repl.filial = inteiro(q.filial); where.push('r.FILIAL = :filial'); }
@@ -285,14 +291,18 @@ async function custos(r) {
 
 /* ---------------------------------------------------------------- análise */
 
-/** GET /retrabalho/analise — totais por classificação, situação, dealer, cliente, mês, produto e subgrupo, com os custos. */
+/**
+ * GET /retrabalho/analise — totais por classificação, situação, dealer, cliente, mês, produto, subgrupo e projeto, com os
+ * custos. `projetos`: quantos projetos distintos têm retrabalho e quantos retrabalhos ficaram sem projeto; `por_projeto`
+ * vem completo (sem "Outros"), com "Sem projeto" (código 0), para os rankings por quantidade e por custo.
+ */
 async function analise(req, q = {}) {
 	const { where, repl } = await condicoes(req, q);
 	const S = catalogo.SQL;
 	const linhas = await consultar(`SELECT r.CODIGO codigo, r.SITUACAO situacao, r.CLASSIFICACAO classificacao, k.NOME classificacao_nome,
 			NULLIF(c.REDE_GRUPO, 0) dealer_id, NULLIF(TRIM(rg.NOME), '') dealer, o.CLIENTE cliente_id, ${S.cliente()} cliente,
 			r.PRODUTO produto, TRIM(pr.DESCRICAO) produto_descricao, NULLIF(TRIM(sg.DESCRICAO), '') subgrupo,
-			DATE_FORMAT(${S.dataPeriodo()}, '%Y-%m') mes,
+			DATE_FORMAT(${S.dataPeriodo()}, '%Y-%m') mes, ${S.projeto()} projeto_id,
 			${S.material()} material, ${S.horas()} horas, ${S.custoHora()} custo_hora, ${S.despesas()} outros
 		${FROM()} WHERE ${where}`, repl);
 	const custosDe = (l) => {
@@ -321,6 +331,16 @@ async function analise(req, q = {}) {
 		Object.keys(s).forEach((k) => { s[k] += c[k]; });
 		return s;
 	}, { material: 0, horas: 0, mao_obra: 0, outros: 0, total: 0 });
+	const idsProjeto = [...new Set(linhas.map((l) => Number(l.projeto_id) || 0).filter(Boolean))];
+	const nomesProjeto = new Map(idsProjeto.length ? (await consultar(`SELECT ID_PROJETO id, TRIM(DESCRICAO) descricao, ATIVO ativo
+		FROM ${PUB()}.projeto WHERE ID_PROJETO IN (:ids)`, { ids: idsProjeto })).map((p) => [Number(p.id), p]) : []);
+	const porProjeto = agrupar((l) => Number(l.projeto_id) || 0, (l) => {
+		const id = Number(l.projeto_id) || 0;
+		if (!id) return 'Sem projeto';
+		const p = nomesProjeto.get(id);
+		return `${id} - ${(p && p.descricao) || 'Projeto não encontrado'}`;
+	}).map((g) => ({ ...g, ativo: g.codigo ? ((nomesProjeto.get(g.codigo) || {}).ativo || 'S') : null }));
+	const semProjeto = porProjeto.find((g) => !g.codigo);
 	return {
 		total: linhas.length,
 		custos: { material: dinheiro(somas.material), horas: Math.round(somas.horas * 100) / 100, mao_obra: dinheiro(somas.mao_obra), outros: dinheiro(somas.outros), despesas: dinheiro(somas.outros), total: dinheiro(somas.total) },
@@ -334,6 +354,8 @@ async function analise(req, q = {}) {
 		por_mes: agrupar((l) => l.mes || '', (l) => l.mes || 'Sem data', { ordenarPor: 'codigo' }),
 		por_produto: agrupar((l) => Number(l.produto) || 0, (l) => (Number(l.produto) ? `${l.produto} - ${l.produto_descricao || ''}` : 'Sem produto'), { limite: 20 }),
 		por_subgrupo: agrupar((l) => l.subgrupo || '', (l) => l.subgrupo || 'Sem subgrupo', { limite: 20 }),
+		projetos: { quantidade: idsProjeto.length, retrabalhos_com_projeto: linhas.length - (semProjeto ? semProjeto.quantidade : 0), sem_projeto: semProjeto ? semProjeto.quantidade : 0 },
+		por_projeto: porProjeto,
 	};
 }
 

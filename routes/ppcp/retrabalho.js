@@ -16,6 +16,7 @@ router.get('/', verificarjwt, exigir('1048.01'), (req, res) => {
 	/* #swagger.parameters['classificacao'] = { in: 'query', type: 'string', description: 'Código da classificação ou &quot;sem&quot;.' } */
 	/* #swagger.parameters['dealer'] = { in: 'query', type: 'string', description: 'Código da rede/grupo do cliente ou &quot;sem&quot;.' } */
 	/* #swagger.parameters['cliente'] = { in: 'query', type: 'string', description: 'Código ou parte do nome do cliente.' } */
+	/* #swagger.parameters['projeto'] = { in: 'query', type: 'string', description: 'Códigos dos projetos, separados por vírgula, ou &quot;sem&quot;. O projeto é o do pedido (ou, sem pedido, o do pedido de origem da OP).' } */
 	/* #swagger.parameters['data_inicio'] = { in: 'query', type: 'string', description: 'Data da ocorrência (sem ela, de abertura) a partir de (AAAA-MM-DD).' } */
 	/* #swagger.parameters['data_fim'] = { in: 'query', type: 'string', description: 'Até (AAAA-MM-DD).' } */
 	/* #swagger.parameters['avancado'] = { in: 'query', type: 'string', description: 'Filtro avançado (JSON; catálogo em GET /retrabalho/filtros). 422 se inválido.' } */
@@ -30,7 +31,8 @@ router.get('/filtros', verificarjwt, exigir('1048.01'), (req, res) => {
 });
 router.get('/analise', verificarjwt, exigir('1048.05'), (req, res) => {
 	/* #swagger.tags = ['PPCP'] */
-	/* #swagger.description = `Mesmos filtros da listagem: totais por classificação (com "Sem classificação"), situação, dealer, cliente, mês, produto e subgrupo, e os custos somados.` */
+	/* #swagger.description = `Mesmos filtros da listagem (inclusive <code>projeto</code>): totais por classificação (com "Sem classificação"), situação, dealer, cliente, mês, produto, subgrupo e projeto (<code>por_projeto</code> completo, com "Sem projeto" no código 0), os custos somados e <code>projetos</code>: { quantidade (projetos distintos), retrabalhos_com_projeto, sem_projeto }.` */
+	/* #swagger.parameters['projeto'] = { in: 'query', type: 'string', description: 'Códigos dos projetos, separados por vírgula, ou &quot;sem&quot;.' } */
 	c.analise(req, res);
 });
 router.get('/pedidos', verificarjwt, exigir(['1048.02', '1048.03']), (req, res) => {
