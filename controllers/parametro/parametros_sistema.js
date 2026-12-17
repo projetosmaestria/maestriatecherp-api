@@ -109,6 +109,11 @@ function validar(cat, body) {
 			if (codigos.length > 50) { problemas.push(`${def.rotulo}: no máximo 50 contas`); continue; }
 			v = codigos.join(', ');
 			if (v.length > (def.max || 255)) { problemas.push(`${def.rotulo}: até ${def.max || 255} caracteres`); continue; }
+		} else if (def.tipo === 'texto' && def.formato === 'host') {
+			// Só o endereço (IP ou nome do computador): http://, porta e caminho ficam de fora
+			v = String(v ?? '').trim();
+			if (v && !/^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$/.test(v)) { problemas.push(`${def.rotulo}: informe só o IP ou o nome do computador, sem "http://" e sem a porta (ex.: 192.168.0.20)`); continue; }
+			if (v.length > (def.max || 255)) { problemas.push(`${def.rotulo}: até ${def.max || 255} caracteres`); continue; }
 		} else if (def.tipo === 'texto') {
 			v = String(v ?? '').trim();
 			if (v.length > (def.max || 255)) { problemas.push(`${def.rotulo}: até ${def.max || 255} caracteres`); continue; }
