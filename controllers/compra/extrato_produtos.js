@@ -7,6 +7,9 @@ const servico = require('../../services/estoque/extrato_produtos');
 const movimentacao = require('./movimentacao_estoque');
 const planilha = require('./planilha_estoque');
 const filtrosPlanilha = require('./planilha_estoque_filtros');
+const {
+	ErroFiltro, inteiro, simNao, dataIso, codigo, opcao, lerTransacao, lerSubgrupo, responder, hoje, paraLista, lerPaginacao: paginacaoComum,
+} = require('../../utils/filtros_relatorio');
 
 /*
  * Compras e Estoque > Estoque > Extrato de produtos (desktop _Shared/forms_relatorio/u_relExtratoProdutos.pas, menu
@@ -39,13 +42,6 @@ const LIMITE_EXPORTACAO_MAPA = 20000;
 const PRINCIPAL = () => bancoEmpresa.banco('principal');
 const consultar = (sql, replacements = {}) => db_principal.query(sql, { type: QueryTypes.SELECT, replacements });
 const numero = (v) => Number(v) || 0;
-const inteiro = (v) => (/^\d+$/.test(String(v ?? '').trim()) ? parseInt(v, 10) : 0);
-const hoje = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
-
-class ErroFiltro extends Error {
-	constructor(message, status = 422) { super(message); this.status = status; }
-}
-
 const corpoSemPermissao = (o_que) => ({
 	message: `Você não tem permissão para ${o_que}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO} &gt; ${PERMISSAO.item} (${PERMISSAO.codigo})</small>`,
 	permissao: PERMISSAO.codigo,
@@ -55,47 +51,6 @@ async function exigir(req, res) {
 	if (await helper.verificarPermissao(PERMISSAO.codigo, req.userId)) return true;
 	res.status(403).json(corpoSemPermissao('emitir o extrato de produtos'));
 	return false;
-}
-
-/** Data AAAA-MM-DD que existe no calendário (2026-02-30 não vale). */
-const dataIso = (v) => {
-	const t = String(v ?? '').trim();
-	if (!/^\d{4}-\d{2}-\d{2}$/.test(t)) return '';
-	const d = new Date(`${t}T00:00:00Z`);
-	return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === t ? t : '';
-};
-// Código como as buscas do front devolvem (codificado quando a empresa usa COD_HASHED)
-const codigo = (v) => {
-	const t = String(v ?? '').trim();
-	if (!t) return 0;
-	const n = Number(helper.verificarDecodificarPk(t));
-	return Number.isInteger(n) && n > 0 ? n : 0;
-};
-const opcao = (v, lista, padrao) => {
-	const t = String(v ?? '').trim().toLowerCase();
-	if (!t) return padrao;
-	if (!lista[t]) throw new ErroFiltro(`Valor inválido: ${t}. Use ${Object.keys(lista).join(', ')}.`);
-	return t;
-};
-const simNao = (v) => ['S', '1', 'TRUE'].includes(String(v ?? '').trim().toUpperCase());
-
-/** Transação "filial:codigo" (as transações são por empresa). */
-function lerTransacao(v) {
-	const t = String(v ?? '').trim();
-	if (!t) return null;
-	const r = /^(\d+):(\d+)$/.exec(t);
-	if (!r) throw new ErroFiltro('Transação inválida: use filial:código.');
-	return { filial: parseInt(r[1], 10), codigo: parseInt(r[2], 10) };
-}
-
-/** Subgrupo como as listas mandam ("grupo:subgrupo") ou só o código, junto do grupo. */
-function lerSubgrupo(v, grupo) {
-	const t = String(v ?? '').trim();
-	if (!t) return { grupo, subgrupo: 0 };
-	const r = /^(\d+):(\d+)$/.exec(t);
-	if (r) return { grupo: parseInt(r[1], 10), subgrupo: parseInt(r[2], 10) };
-	if (!inteiro(t)) throw new ErroFiltro('Subgrupo inválido.');
-	return { grupo, subgrupo: inteiro(t) };
 }
 
 /** CFOP com ou sem ponto (5.102 ou 5102). */
@@ -154,22 +109,7 @@ async function lerFiltros(req) {
 	return f;
 }
 
-function lerPaginacao(q = {}) {
-	const pedido = q.limit === undefined ? 50 : parseInt(q.limit, 10);
-	const limit = Number.isFinite(pedido) && pedido > 0 ? Math.min(pedido, LIMITE_PAGINA) : -1;
-	return { limit, offset: limit > 0 ? Math.max(parseInt(q.offset, 10) || 0, 0) : 0 };
-}
-
-async function responder(res, rotina, padrao) {
-	try {
-		await rotina();
-	} catch (erro) {
-		if (erro instanceof ErroFiltro) return res.status(erro.status).json(erro.corpo || { message: erro.message, erros: [erro.message] });
-		console.error(padrao, erro);
-		return res.status(500).json({ message: padrao });
-	}
-	return undefined;
-}
+const lerPaginacao = (q) => paginacaoComum(q, LIMITE_PAGINA);
 
 /** Dados de cadastro e unidade exibida de cada produto da página. */
 async function cadastroDosProdutos(produtos, unidade) {
@@ -300,8 +240,6 @@ async function transacoesESeries(req) {
 	};
 }
 
-const paraLista = (objeto) => Object.entries(objeto).map(([valor, texto]) => ({ valor, texto }));
-
 /** GET /extrato_produtos/opcoes */
 async function opcoes(req, res) {
 	await responder(res, async () => {
@@ -333,4 +271,4 @@ async function opcoes(req, res) {
 	}, 'Não foi possível carregar as opções da tela.');
 }
 
-module.exports = { index, opcoes, lerFiltros, lerPaginacao, ErroFiltro, PERMISSAO, LIMITE_EXPORTACAO_MOVIMENTOS, LIMITE_EXPORTACAO_MAPA };
+module.exports = { index, opcoes, lerFiltros, lerPaginacao, transacoesESeries, ErroFiltro, PERMISSAO, LIMITE_EXPORTACAO_MOVIMENTOS, LIMITE_EXPORTACAO_MAPA };
