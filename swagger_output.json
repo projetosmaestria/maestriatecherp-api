@@ -6927,7 +6927,7 @@
         "tags": [
           "Geral"
         ],
-        "description": "Projetos > Consultas > Painel do projeto: andamento e resultado de um projeto.<br><br>  <code>projeto</code> (faixa: status com a cor, cliente, responsável, papel do usuário, prazos, planejamento), <code>andamento</code> (prazo %, atividades e % concluído, avanço físico das tarefas × tempo × financeiro, saúde com o motivo, atrasos, próximo marco, desvio da linha de base, financeiro com a mão de obra — R$ só com 115.01/1046.04 —, esforço, horas, OPs, a faturar), <code>resultado</code> (receita estimada × vendida × faturada pelas notas × recebida; custo estimado × pago com estouro; margens prevista, realizada e projetada; saldo; a receber/a pagar em aberto e vencidos; vendas por situação com custo; comissões), <code>no_periodo</code> (com inicio/fim), <code>series</code> (mensal: recebido, pago, a receber, a pagar, saldo acumulado e previsto), <code>previsto_realizado</code>, <code>permissoes</code> e <code>bloqueios</code>.<br><br>  Exige 1023.01 (403); 404 para projeto inexistente ou empresa não liberada. Blocos com a permissão da tela de origem (115.01, 102.01, 017.03/019.03, 424.01, 1033.01; comissões 365.01): sem ela volta <code>{ bloqueado: true, permissao, mensagem }</code>. Realizado = valor efetivamente pago/recebido; só as empresas liberadas.",
+        "description": "Projetos > Consultas > Painel do projeto: andamento e resultado de um projeto.<br><br>  <code>projeto</code> (faixa: status com a cor, cliente, responsável, papel do usuário, prazos, planejamento), <code>andamento</code> (prazo %, atividades e % concluído, avanço físico das tarefas × tempo × financeiro, saúde com o motivo, atrasos, próximo marco, desvio da linha de base, financeiro com a mão de obra — R$ só com 115.01/1046.04 —, esforço, horas, OPs, a faturar), <code>resultado</code> (receita estimada × vendida × faturada pelas notas × recebida; custo estimado × pago com estouro; margens prevista, realizada e projetada; saldo; a receber/a pagar em aberto e vencidos; vendas por situação com custo; comissões; <code>retrabalhos</code> dos pedidos do projeto com o custo de material, mão de obra e despesas e a margem realizada já com esse custo), <code>no_periodo</code> (com inicio/fim), <code>series</code> (mensal: recebido, pago, a receber, a pagar, saldo acumulado e previsto), <code>previsto_realizado</code>, <code>permissoes</code> e <code>bloqueios</code>.<br><br>  Exige 1023.01 (403); 404 para projeto inexistente ou empresa não liberada. Blocos com a permissão da tela de origem (115.01, 102.01, 017.03/019.03, 424.01, 1033.01; comissões 365.01; retrabalhos 1048.01): sem ela volta <code>{ bloqueado: true, permissao, mensagem }</code>. Realizado = valor efetivamente pago/recebido; só as empresas liberadas.",
         "parameters": [
           {
             "name": "id",
@@ -6975,7 +6975,7 @@
         "tags": [
           "Geral"
         ],
-        "description": "Lista de uma seção do Painel do projeto: recebimentos, pagamentos, orcamentos_pedidos, ops, atividades, equipe, vendas_vendedor, sem_atividade, horas (por pessoa, por atividade/tarefa e <code>por_tarefa</code> — tarefas principais, previstas × apontadas) ou burndown (<code>{ modo: horas|tarefas, agrupamento, inicio, fim, hoje, total, pontos: [{ data, restante, ideal }] }</code>). Devolve <code>{ secao, total, limit, offset, itens, totais }</code> (equipe e sem_atividade têm formato próprio).<br><br>  Mesmas permissões e empresas da análise: seção sem a permissão da tela de origem responde 403 com o caminho; comissões por vendedor só com 365.01.",
+        "description": "Lista de uma seção do Painel do projeto: recebimentos, pagamentos, orcamentos_pedidos, ops, atividades, equipe, vendas_vendedor, sem_atividade, retrabalhos (cada retrabalho com os custos e, em <code>custos</code>, os lançamentos de material, mão de obra e despesas dos retrabalhos da página; exige 1048.01), horas (por pessoa, por atividade/tarefa e <code>por_tarefa</code> — tarefas principais, previstas × apontadas) ou burndown (<code>{ modo: horas|tarefas, agrupamento, inicio, fim, hoje, total, pontos: [{ data, restante, ideal }] }</code>). Devolve <code>{ secao, total, limit, offset, itens, totais }</code> (equipe e sem_atividade têm formato próprio).<br><br>  Mesmas permissões e empresas da análise: seção sem a permissão da tela de origem responde 403 com o caminho; comissões por vendedor só com 365.01.",
         "parameters": [
           {
             "name": "id",
@@ -7005,7 +7005,7 @@
             "name": "situacao",
             "in": "query",
             "type": "string",
-            "description": "Títulos: aberto, vencido ou pago. Orçamentos/pedidos: em_aberto, reprovados, a_faturar, faturados, baixa_manual, cancelados ou vendidos (padrão: todos menos cancelados). OPs: abertas, encerradas ou atrasadas."
+            "description": "Títulos: aberto, vencido ou pago. Orçamentos/pedidos: em_aberto, reprovados, a_faturar, faturados, baixa_manual, cancelados ou vendidos (padrão: todos menos cancelados). OPs: abertas, encerradas ou atrasadas. Retrabalhos: abertos ou resolvidos."
           },
           {
             "name": "atividade",
@@ -45002,323 +45002,6 @@
         }
       }
     },
-    "/movimentacao_produtos/opcoes": {
-      "get": {
-        "tags": [
-          "Compras"
-        ],
-        "description": "Opções da tela: empresas e setores liberados, movimentos, transações ativas e séries, grupos, subgrupos, marcas, categorias, agrupamentos, ordens, unidades, situações, custos, situações do lote, como o parâmetro nomeia o controle de lote/série, padrões, casas decimais, se o usuário vê custos (009.11) e os limites. Exige 059.01.",
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        },
-        "security": [
-          {
-            "apiKeyAuth": [],
-            "tokenApiSax": []
-          }
-        ]
-      }
-    },
-    "/movimentacao_produtos/": {
-      "get": {
-        "tags": [
-          "Compras"
-        ],
-        "description": "Movimentação de produtos, como o relatório do desktop. <code>agrupar=nenhum</code>: lista de movimentos paginada por movimento. <code>agrupar=analitico</code> (padrão): por produto, com o saldo anterior (estoque atual dos setores menos os movimentos de estoque desde a data inicial), cada movimento com documento, cliente/fornecedor, responsável e saldo acumulado, e os totais com o estoque atual. <code>agrupar=sintetico</code>: uma linha por produto com entradas e saídas. Custo (médio ou último, gravado no movimento) só com 009.11. Quantidades na unidade escolhida (padrão de saída, de entrada ou base). <code>lotes=S</code> traz os lotes/séries de cada movimento. 422 sem o período, com filtro inválido, período acima de 2 anos ou exportando mais de 20.000 movimentos (sintético: 20.000 produtos); 403 com setor não liberado. Exige 059.01.",
-        "parameters": [
-          {
-            "name": "agrupar",
-            "in": "query",
-            "type": "string",
-            "description": "nenhum, analitico (padrão) ou sintetico"
-          },
-          {
-            "name": "data_inicial",
-            "in": "query",
-            "type": "string",
-            "required": true,
-            "description": "Data do movimento a partir de (AAAA-MM-DD)"
-          },
-          {
-            "name": "data_final",
-            "in": "query",
-            "type": "string",
-            "required": true,
-            "description": "Data do movimento até (AAAA-MM-DD)"
-          },
-          {
-            "name": "filial",
-            "in": "query",
-            "type": "integer",
-            "description": "Empresa (vazio = todas as liberadas)"
-          },
-          {
-            "name": "setor",
-            "in": "query",
-            "type": "integer",
-            "description": "Setor (vazio = todos os setores liberados da empresa)"
-          },
-          {
-            "name": "produto",
-            "in": "query",
-            "type": "string",
-            "description": "Produto"
-          },
-          {
-            "name": "lote",
-            "in": "query",
-            "type": "string",
-            "description": "Número do lote ou da série"
-          },
-          {
-            "name": "grupo",
-            "in": "query",
-            "type": "integer",
-            "description": "Grupo do produto"
-          },
-          {
-            "name": "subgrupo",
-            "in": "query",
-            "type": "string",
-            "description": "Subgrupo (grupo:subgrupo ou o código, com o grupo)"
-          },
-          {
-            "name": "marca",
-            "in": "query",
-            "type": "integer",
-            "description": "Marca do produto"
-          },
-          {
-            "name": "categoria",
-            "in": "query",
-            "type": "integer",
-            "description": "Categoria do produto"
-          },
-          {
-            "name": "fornecedor",
-            "in": "query",
-            "type": "string",
-            "description": "Produtos do fornecedor (relação do cadastro ou último fornecedor)"
-          },
-          {
-            "name": "movimento",
-            "in": "query",
-            "type": "string",
-            "description": "faturamento, acerto, balanco, inventario, expedicao, producao_acabado, producao_utilizado, producao_perdido, producao_substituido, producao_substituto, requisicao, correcao, transferencia, ajuste_empenho ou origem; vazio = todos"
-          },
-          {
-            "name": "ent_sai",
-            "in": "query",
-            "type": "string",
-            "description": "E = entradas, S = saídas; vazio = ambas"
-          },
-          {
-            "name": "estoque",
-            "in": "query",
-            "type": "string",
-            "description": "movimentou (padrão), nao_movimentou ou ambos"
-          },
-          {
-            "name": "situacao",
-            "in": "query",
-            "type": "string",
-            "description": "normal (padrão), cancelada ou todas"
-          },
-          {
-            "name": "transacao",
-            "in": "query",
-            "type": "string",
-            "description": "Transação da nota (filial:código), só com faturamento"
-          },
-          {
-            "name": "serie",
-            "in": "query",
-            "type": "integer",
-            "description": "Série da nota, só com faturamento"
-          },
-          {
-            "name": "unidade",
-            "in": "query",
-            "type": "string",
-            "description": "saida (padrão), entrada ou base"
-          },
-          {
-            "name": "custo",
-            "in": "query",
-            "type": "string",
-            "description": "medio (padrão) ou ultimo"
-          },
-          {
-            "name": "ordem",
-            "in": "query",
-            "type": "string",
-            "description": "descricao (padrão) ou codigo"
-          },
-          {
-            "name": "somente_lote",
-            "in": "query",
-            "type": "string",
-            "description": "S = só produtos que controlam lote/série"
-          },
-          {
-            "name": "lotes",
-            "in": "query",
-            "type": "string",
-            "description": "S = traz os lotes/séries de cada movimento"
-          },
-          {
-            "name": "situacao_lote",
-            "in": "query",
-            "type": "string",
-            "description": "Com lotes=S: ativo (padrão), inativo ou todos"
-          },
-          {
-            "name": "offset",
-            "in": "query",
-            "type": "integer",
-            "description": "Início da página (movimentos sem agrupar; produtos nos outros)"
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "type": "integer",
-            "description": "Tamanho da página (até 200; -1 = todos, para exportar)"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        },
-        "security": [
-          {
-            "apiKeyAuth": [],
-            "tokenApiSax": []
-          }
-        ]
-      }
-    },
-    "/movimentacao_intervalos/opcoes": {
-      "get": {
-        "tags": [
-          "Compras"
-        ],
-        "description": "Opções da tela: empresas liberadas, transações ativas, grupos, subgrupos, marcas, categorias, identificações do produto, unidades, os intervalos padrão (o mês atual e os três anteriores), casas decimais e limites. Exige 030.01.",
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        },
-        "security": [
-          {
-            "apiKeyAuth": [],
-            "tokenApiSax": []
-          }
-        ]
-      }
-    },
-    "/movimentacao_intervalos/": {
-      "get": {
-        "tags": [
-          "Compras"
-        ],
-        "description": "Movimentação de produtos por intervalo, como o relatório do desktop: entradas e saídas de faturamento (que mexeram no estoque, sem canceladas) de cada produto em cada intervalo, os totais, o saldo (entradas − saídas) e o estoque atual dos setores que compõem o estoque atual. Paginado por produto; <code>totais_base</code> traz os totais do filtro inteiro na unidade base. 422 com intervalos inválidos (até 6, em ordem e sem sobreposição) ou exportando mais de 20.000 produtos; 403 com empresa ou transação não liberada. Exige 030.01.",
-        "parameters": [
-          {
-            "name": "intervalos",
-            "in": "query",
-            "type": "string",
-            "required": true,
-            "description": "inicio:fim separados por vírgula (AAAA-MM-DD:AAAA-MM-DD), até 6"
-          },
-          {
-            "name": "filial",
-            "in": "query",
-            "type": "integer",
-            "description": "Empresa (vazio = todas as liberadas)"
-          },
-          {
-            "name": "transacoes",
-            "in": "query",
-            "type": "string",
-            "description": "Transações da nota (filial:código separados por vírgula); vazio = todas"
-          },
-          {
-            "name": "produto",
-            "in": "query",
-            "type": "string",
-            "description": "Produto"
-          },
-          {
-            "name": "grupo",
-            "in": "query",
-            "type": "integer",
-            "description": "Grupo do produto"
-          },
-          {
-            "name": "subgrupo",
-            "in": "query",
-            "type": "string",
-            "description": "Subgrupo (grupo:subgrupo ou o código, com o grupo)"
-          },
-          {
-            "name": "marca",
-            "in": "query",
-            "type": "integer",
-            "description": "Marca do produto"
-          },
-          {
-            "name": "categoria",
-            "in": "query",
-            "type": "integer",
-            "description": "Categoria do produto"
-          },
-          {
-            "name": "fornecedor",
-            "in": "query",
-            "type": "string",
-            "description": "Produtos do fornecedor (relação do cadastro ou último fornecedor)"
-          },
-          {
-            "name": "identificacao",
-            "in": "query",
-            "type": "string",
-            "description": "descricao (padrão), codigo, codigo_barras ou referencia: primeira coluna e ordem"
-          },
-          {
-            "name": "unidade",
-            "in": "query",
-            "type": "string",
-            "description": "base (padrão), saida ou entrada"
-          },
-          {
-            "name": "offset",
-            "in": "query",
-            "type": "integer",
-            "description": "Início da página (produtos)"
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "type": "integer",
-            "description": "Tamanho da página (até 200; -1 = todos, para exportar)"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        },
-        "security": [
-          {
-            "apiKeyAuth": [],
-            "tokenApiSax": []
-          }
-        ]
-      }
-    },
     "/planilha_estoque/": {
       "get": {
         "tags": [
@@ -45634,6 +45317,521 @@
             "description": "Internal Server Error"
           }
         }
+      }
+    },
+    "/extrato_produtos/opcoes": {
+      "get": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Opções da tela: empresas e setores liberados, tipos de movimento, transações ativas e séries, grupos, subgrupos, marcas, modos, unidades, situações, padrões, casas decimais, se o usuário vê custos (009.11) e o fornecedor das entradas (474.01) e os limites. Exige 059.01.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/extrato_produtos/": {
+      "get": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Extrato de produtos, como o relatório do desktop, paginado por setor e produto. <code>modo=extrato</code>: saldo anterior (estoque atual do setor menos os movimentos de estoque desde a data inicial), cada movimento do período com o documento, o saldo acumulado e os valores (custo da entrada só com 009.11; valor de venda da saída de faturamento), os totais do produto, o estoque atual e, com <code>pedidos=S</code>, os pedidos de venda a entregar. <code>modo=mapa</code>: uma linha por setor e produto com estoque anterior, entradas, saídas, saldo, estoque atual, custo médio das compras e último custo (009.11), última entrada, preço médio de venda e preço da tabela padrão. Quantidades e valores na unidade escolhida (padrão de entrada, de saída ou base). <code>financeiro_real=S</code> usa no faturamento o valor médio das notas do mesmo pedido que geraram financeiro. 422 sem o período, com filtro inválido ou exportando mais de 20.000 movimentos (mapa: 20.000 linhas); 403 com setor não liberado ou filtrando fornecedor sem a 474.01. Exige 059.01.",
+        "parameters": [
+          {
+            "name": "modo",
+            "in": "query",
+            "type": "string",
+            "description": "extrato (padrão) ou mapa"
+          },
+          {
+            "name": "data_inicial",
+            "in": "query",
+            "type": "string",
+            "required": true,
+            "description": "Data do movimento a partir de (AAAA-MM-DD)"
+          },
+          {
+            "name": "data_final",
+            "in": "query",
+            "type": "string",
+            "required": true,
+            "description": "Data do movimento até (AAAA-MM-DD)"
+          },
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "description": "Empresa (vazio = todas as liberadas)"
+          },
+          {
+            "name": "setor",
+            "in": "query",
+            "type": "integer",
+            "description": "Setor (vazio = todos os setores liberados da empresa)"
+          },
+          {
+            "name": "unidade",
+            "in": "query",
+            "type": "string",
+            "description": "entrada (padrão), saida ou base"
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "type": "string",
+            "description": "Tipo do movimento (F = faturamento, A = acerto, B = balanço, T = transferência...); vazio = todos"
+          },
+          {
+            "name": "ent_sai",
+            "in": "query",
+            "type": "string",
+            "description": "E = entradas, S = saídas; vazio = ambas"
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "type": "string",
+            "description": "normal (padrão), cancelada ou todas"
+          },
+          {
+            "name": "estoque",
+            "in": "query",
+            "type": "string",
+            "description": "movimentou (padrão), nao_movimentou ou ambos"
+          },
+          {
+            "name": "custo",
+            "in": "query",
+            "type": "string",
+            "description": "Custo das entradas: medio (padrão) ou ultimo"
+          },
+          {
+            "name": "agrupar",
+            "in": "query",
+            "type": "string",
+            "description": "nenhum (padrão), grupo ou subgrupo"
+          },
+          {
+            "name": "transacao",
+            "in": "query",
+            "type": "string",
+            "description": "Transação da nota (filial:código)"
+          },
+          {
+            "name": "serie",
+            "in": "query",
+            "type": "integer",
+            "description": "Série da nota"
+          },
+          {
+            "name": "vendedor",
+            "in": "query",
+            "type": "string",
+            "description": "Vendedor da nota"
+          },
+          {
+            "name": "cliente",
+            "in": "query",
+            "type": "string",
+            "description": "Cliente da nota"
+          },
+          {
+            "name": "fornecedor",
+            "in": "query",
+            "type": "string",
+            "description": "Fornecedor da nota (474.01)"
+          },
+          {
+            "name": "produto",
+            "in": "query",
+            "type": "string",
+            "description": "Produto"
+          },
+          {
+            "name": "grupo",
+            "in": "query",
+            "type": "integer",
+            "description": "Grupo do produto"
+          },
+          {
+            "name": "subgrupo",
+            "in": "query",
+            "type": "string",
+            "description": "Subgrupo (grupo:subgrupo ou o código, com o grupo)"
+          },
+          {
+            "name": "marca",
+            "in": "query",
+            "type": "integer",
+            "description": "Marca do produto"
+          },
+          {
+            "name": "cfop",
+            "in": "query",
+            "type": "string",
+            "description": "CFOP do movimento (5.102 ou 5102)"
+          },
+          {
+            "name": "pedidos",
+            "in": "query",
+            "type": "string",
+            "description": "S = traz os pedidos de venda a entregar (extrato)"
+          },
+          {
+            "name": "financeiro_real",
+            "in": "query",
+            "type": "string",
+            "description": "S = valor do faturamento pelas notas do pedido que geraram financeiro"
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer",
+            "description": "Início da página (blocos de setor e produto)"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "description": "Tamanho da página (até 200; -1 = todos, para exportar)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/movimentacao_produtos/opcoes": {
+      "get": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Opções da tela: empresas e setores liberados, movimentos, transações ativas e séries, grupos, subgrupos, marcas, categorias, agrupamentos, ordens, unidades, situações, custos, situações do lote, como o parâmetro nomeia o controle de lote/série, padrões, casas decimais, se o usuário vê custos (009.11) e os limites. Exige 059.01.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/movimentacao_produtos/": {
+      "get": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Movimentação de produtos, como o relatório do desktop. <code>agrupar=nenhum</code>: lista de movimentos paginada por movimento. <code>agrupar=analitico</code> (padrão): por produto, com o saldo anterior (estoque atual dos setores menos os movimentos de estoque desde a data inicial), cada movimento com documento, cliente/fornecedor, responsável e saldo acumulado, e os totais com o estoque atual. <code>agrupar=sintetico</code>: uma linha por produto com entradas e saídas. Custo (médio ou último, gravado no movimento) só com 009.11. Quantidades na unidade escolhida (padrão de saída, de entrada ou base). <code>lotes=S</code> traz os lotes/séries de cada movimento. 422 sem o período, com filtro inválido, período acima de 2 anos ou exportando mais de 20.000 movimentos (sintético: 20.000 produtos); 403 com setor não liberado. Exige 059.01.",
+        "parameters": [
+          {
+            "name": "agrupar",
+            "in": "query",
+            "type": "string",
+            "description": "nenhum, analitico (padrão) ou sintetico"
+          },
+          {
+            "name": "data_inicial",
+            "in": "query",
+            "type": "string",
+            "required": true,
+            "description": "Data do movimento a partir de (AAAA-MM-DD)"
+          },
+          {
+            "name": "data_final",
+            "in": "query",
+            "type": "string",
+            "required": true,
+            "description": "Data do movimento até (AAAA-MM-DD)"
+          },
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "description": "Empresa (vazio = todas as liberadas)"
+          },
+          {
+            "name": "setor",
+            "in": "query",
+            "type": "integer",
+            "description": "Setor (vazio = todos os setores liberados da empresa)"
+          },
+          {
+            "name": "produto",
+            "in": "query",
+            "type": "string",
+            "description": "Produto"
+          },
+          {
+            "name": "lote",
+            "in": "query",
+            "type": "string",
+            "description": "Número do lote ou da série"
+          },
+          {
+            "name": "grupo",
+            "in": "query",
+            "type": "integer",
+            "description": "Grupo do produto"
+          },
+          {
+            "name": "subgrupo",
+            "in": "query",
+            "type": "string",
+            "description": "Subgrupo (grupo:subgrupo ou o código, com o grupo)"
+          },
+          {
+            "name": "marca",
+            "in": "query",
+            "type": "integer",
+            "description": "Marca do produto"
+          },
+          {
+            "name": "categoria",
+            "in": "query",
+            "type": "integer",
+            "description": "Categoria do produto"
+          },
+          {
+            "name": "fornecedor",
+            "in": "query",
+            "type": "string",
+            "description": "Produtos do fornecedor (relação do cadastro ou último fornecedor)"
+          },
+          {
+            "name": "movimento",
+            "in": "query",
+            "type": "string",
+            "description": "faturamento, acerto, balanco, inventario, expedicao, producao_acabado, producao_utilizado, producao_perdido, producao_substituido, producao_substituto, requisicao, correcao, transferencia, ajuste_empenho ou origem; vazio = todos"
+          },
+          {
+            "name": "ent_sai",
+            "in": "query",
+            "type": "string",
+            "description": "E = entradas, S = saídas; vazio = ambas"
+          },
+          {
+            "name": "estoque",
+            "in": "query",
+            "type": "string",
+            "description": "movimentou (padrão), nao_movimentou ou ambos"
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "type": "string",
+            "description": "normal (padrão), cancelada ou todas"
+          },
+          {
+            "name": "transacao",
+            "in": "query",
+            "type": "string",
+            "description": "Transação da nota (filial:código), só com faturamento"
+          },
+          {
+            "name": "serie",
+            "in": "query",
+            "type": "integer",
+            "description": "Série da nota, só com faturamento"
+          },
+          {
+            "name": "unidade",
+            "in": "query",
+            "type": "string",
+            "description": "saida (padrão), entrada ou base"
+          },
+          {
+            "name": "custo",
+            "in": "query",
+            "type": "string",
+            "description": "medio (padrão) ou ultimo"
+          },
+          {
+            "name": "ordem",
+            "in": "query",
+            "type": "string",
+            "description": "descricao (padrão) ou codigo"
+          },
+          {
+            "name": "somente_lote",
+            "in": "query",
+            "type": "string",
+            "description": "S = só produtos que controlam lote/série"
+          },
+          {
+            "name": "lotes",
+            "in": "query",
+            "type": "string",
+            "description": "S = traz os lotes/séries de cada movimento"
+          },
+          {
+            "name": "situacao_lote",
+            "in": "query",
+            "type": "string",
+            "description": "Com lotes=S: ativo (padrão), inativo ou todos"
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer",
+            "description": "Início da página (movimentos sem agrupar; produtos nos outros)"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "description": "Tamanho da página (até 200; -1 = todos, para exportar)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/movimentacao_intervalos/opcoes": {
+      "get": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Opções da tela: empresas liberadas, transações ativas, grupos, subgrupos, marcas, categorias, identificações do produto, unidades, os intervalos padrão (o mês atual e os três anteriores), casas decimais e limites. Exige 030.01.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/movimentacao_intervalos/": {
+      "get": {
+        "tags": [
+          "Compras"
+        ],
+        "description": "Movimentação de produtos por intervalo, como o relatório do desktop: entradas e saídas de faturamento (que mexeram no estoque, sem canceladas) de cada produto em cada intervalo, os totais, o saldo (entradas − saídas) e o estoque atual dos setores que compõem o estoque atual. Paginado por produto; <code>totais_base</code> traz os totais do filtro inteiro na unidade base. 422 com intervalos inválidos (até 6, em ordem e sem sobreposição) ou exportando mais de 20.000 produtos; 403 com empresa ou transação não liberada. Exige 030.01.",
+        "parameters": [
+          {
+            "name": "intervalos",
+            "in": "query",
+            "type": "string",
+            "required": true,
+            "description": "inicio:fim separados por vírgula (AAAA-MM-DD:AAAA-MM-DD), até 6"
+          },
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "description": "Empresa (vazio = todas as liberadas)"
+          },
+          {
+            "name": "transacoes",
+            "in": "query",
+            "type": "string",
+            "description": "Transações da nota (filial:código separados por vírgula); vazio = todas"
+          },
+          {
+            "name": "produto",
+            "in": "query",
+            "type": "string",
+            "description": "Produto"
+          },
+          {
+            "name": "grupo",
+            "in": "query",
+            "type": "integer",
+            "description": "Grupo do produto"
+          },
+          {
+            "name": "subgrupo",
+            "in": "query",
+            "type": "string",
+            "description": "Subgrupo (grupo:subgrupo ou o código, com o grupo)"
+          },
+          {
+            "name": "marca",
+            "in": "query",
+            "type": "integer",
+            "description": "Marca do produto"
+          },
+          {
+            "name": "categoria",
+            "in": "query",
+            "type": "integer",
+            "description": "Categoria do produto"
+          },
+          {
+            "name": "fornecedor",
+            "in": "query",
+            "type": "string",
+            "description": "Produtos do fornecedor (relação do cadastro ou último fornecedor)"
+          },
+          {
+            "name": "identificacao",
+            "in": "query",
+            "type": "string",
+            "description": "descricao (padrão), codigo, codigo_barras ou referencia: primeira coluna e ordem"
+          },
+          {
+            "name": "unidade",
+            "in": "query",
+            "type": "string",
+            "description": "base (padrão), saida ou entrada"
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer",
+            "description": "Início da página (produtos)"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "description": "Tamanho da página (até 200; -1 = todos, para exportar)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
       }
     },
     "/relatorio_produtos/": {
@@ -77982,6 +78180,252 @@
         }
       }
     },
+    "/credito_ibscbs/filtros": {
+      "get": {
+        "tags": [
+          "Fiscal - Créditos de CBS/IBS"
+        ],
+        "description": "Catálogo do filtro avançado e filtros prontos do tributo (tributo=CBS|IBS).",
+        "parameters": [
+          {
+            "name": "tributo",
+            "in": "query",
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/credito_ibscbs/estado": {
+      "get": {
+        "tags": [
+          "Fiscal - Créditos de CBS/IBS"
+        ],
+        "description": "Empresas liberadas e, por raiz de CNPJ, a última busca na Receita, a busca em andamento, as buscas usadas hoje e a última importação do IBS. Exige 1052.01.",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/credito_ibscbs/buscas": {
+      "get": {
+        "tags": [
+          "Fiscal - Créditos de CBS/IBS"
+        ],
+        "description": "Histórico das buscas na Receita e dos arquivos importados (limit até 200). Exige 1052.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/credito_ibscbs/sincronizar": {
+      "post": {
+        "tags": [
+          "Fiscal - Créditos de CBS/IBS"
+        ],
+        "description": "Lê o XML das notas novas do período, um lote por chamada { de, ate, apos }. Devolve { processadas, restantes, apos }: repita com apos até restantes = 0. Exige 1052.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/credito_ibscbs/reler": {
+      "post": {
+        "tags": [
+          "Fiscal - Créditos de CBS/IBS"
+        ],
+        "description": "Lê de novo o XML dos documentos { ids }. Exige 1052.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/credito_ibscbs/sem_direito": {
+      "post": {
+        "tags": [
+          "Fiscal - Créditos de CBS/IBS"
+        ],
+        "description": "Marca ou desmarca documentos sem direito a crédito { ids, marcar, motivo (5 a 255 letras, ao marcar) }. Exige 1052.04.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/credito_ibscbs/buscar": {
+      "post": {
+        "tags": [
+          "Fiscal - Créditos de CBS/IBS"
+        ],
+        "description": "Pede à Receita os créditos da CBS da raiz do CNPJ { base } (até 4 por dia). Exige 1052.02.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/credito_ibscbs/buscar/{id}/verificar": {
+      "post": {
+        "tags": [
+          "Fiscal - Créditos de CBS/IBS"
+        ],
+        "description": "Confere a busca e, concluída, baixa e grava os créditos. Exige 1052.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "base": {
+                  "example": "any"
+                },
+                "nome": {
+                  "example": "any"
+                },
+                "conteudo": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/credito_ibscbs/importar": {
+      "post": {
+        "tags": [
+          "Fiscal - Créditos de CBS/IBS"
+        ],
+        "description": "Importa o extrato do IBS do portal do Comitê Gestor { base, nome (.json ou .zip), conteudo (base64, até 30 MB) }. Exige 1052.03.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/credito_ibscbs/configuracoes": {
+      "get": {
+        "tags": [
+          "Fiscal - Créditos de CBS/IBS"
+        ],
+        "description": "Credencial da Receita por raiz de CNPJ (sem o segredo). Exige 1052.06.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/credito_ibscbs/configuracoes/{base}": {
+      "put": {
+        "tags": [
+          "Fiscal - Créditos de CBS/IBS"
+        ],
+        "description": "Grava { client_id, client_secret, ambiente: PRODUCAO|PRODUCAO_RESTRITA, agendado }. Sem client_secret, mantém o gravado. Exige 1052.06.",
+        "parameters": [
+          {
+            "name": "base",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/credito_ibscbs/configuracoes/{base}/credencial": {
+      "delete": {
+        "tags": [
+          "Fiscal - Créditos de CBS/IBS"
+        ],
+        "description": "Remove a credencial e desliga a busca diária. Exige 1052.06.",
+        "parameters": [
+          {
+            "name": "base",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/credito_ibscbs/": {
+      "get": {
+        "tags": [
+          "Fiscal - Créditos de CBS/IBS"
+        ],
+        "description": "Créditos por documento: tributo (CBS|IBS), de/ate (emissão), empresa, situacao (ou DIVERGENTES), texto, avancado, colunas, ordem, offset, \t limit (-1 = todos), somente_total=1. Devolve os totais do filtro. Só as empresas liberadas ao usuário. Exige 1052.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/credito_ibscbs/{id}": {
+      "get": {
+        "tags": [
+          "Fiscal - Créditos de CBS/IBS"
+        ],
+        "description": "Prévia do documento (tributo=CBS|IBS): valores, avisos, itens do XML, créditos informados pelo fisco e estornos. Exige 1052.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/sysnf/configuracao/{filial}": {
       "get": {
         "tags": [
@@ -88215,6 +88659,580 @@
         }
       }
     },
+    "/integracao/lojaintegrada/empresa/{id}": {
+      "get": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Configuração da integração Loja Integrada da empresa (as chaves nunca voltam: só possui_chave_api e possui_chave_aplicacao), listas de setores e de cupons × vendedores, ambiente (chamadas liberadas, rotina agendada, chave de criptografia) e contagens. 1014.01 ou 315.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Grava a configuração: { ativo, processado_por (WEB|DESKTOP; WEB desliga a automação do desktop), url (vazio = api.awsli.com.br), chave_api, chave_aplicacao (vazias mantêm as atuais), tipo_recebimento_padrao_id, forma_pagamento_padrao_id; pedidos: importar_pagos, pagos_como (PEDIDO|ORCAMENTO), importar_aguardando, importar_em_analise, cancelar_no_sax (S/N), tabela_preco_pedido_id, vendedor_padrao_id, setor_pedido_id, transportadora_padrao_id, frete_pedido (C|F|T|R|D|S), transportadora_por_estado (S/N), ultima_leitura_pedidos, vendedores_cupom [{ cupom, vendedor }] (troca a lista); estoque: integrar_estoque, calculo_estoque (ESTOQUE_ATUAL|ESTOQUE_REAL|ESTOQUE_CUSTOMIZADO), formula_estoque, setores_estoque [códigos] (troca a lista); preço: integrar_preco, tabela_preco_produto_id, enviar_custo; retorno: enviar_nota, situacao_faturado, enviado_ao_faturar, enviar_rastreio, enviar_cancelamento, conferencia_noturna (S/N) }. Ativa e processada pela WEB exige vendedor_padrao_id e tipo_recebimento_padrao_id. 422 com a lista dos campos. 1014.03 ou 315.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "setores_estoque": {
+                  "example": "any"
+                },
+                "vendedores_cupom": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/integracao/lojaintegrada/testar": {
+      "post": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Testa as chaves (GET pedido/search, situacao e pagamento) com o gravado da empresa e o digitado na tela: { empresa_id, url?, chave_api?, chave_aplicacao? }. Só consultas. 1014.06 ou 315.03.",
+        "parameters": [
+          {
+            "name": "empresa",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "empresa_id": {
+                  "example": "any"
+                },
+                "empresa": {
+                  "example": "any"
+                },
+                "url": {
+                  "example": "any"
+                },
+                "chave_api": {
+                  "example": "any"
+                },
+                "chave_aplicacao": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/integracao/lojaintegrada/empresa/{id}/pagamentos": {
+      "get": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "De-para das formas de pagamento da loja (forma_pagamento.codigo) para tipo de recebimento e forma de pagamento, o tipo padrão e as formas vistas nos pedidos sem de-para. 1014.01 ou 315.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Grava a lista inteira do de-para: { formas: [{ forma, descricao, tipo_recebimento_id, forma_pagamento_id? }], tipo_recebimento_padrao_id? }. Formas fora da lista são removidas. 422 com a lista dos problemas. 1014.03 ou 315.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "formas": {
+                  "example": "any"
+                },
+                "tipo_recereq": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/integracao/lojaintegrada/pedidos": {
+      "get": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Pedidos lidos da loja: offset, limit, ordem, busca, situacao (P,I,E,G,C), com_pendencia=1, empresa, data_inicial, data_final (data do pedido na loja), avancado, somente_total=1. { total, data }. 1014.01 ou 315.01.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/integracao/lojaintegrada/pedidos/filtros": {
+      "get": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Catálogo do filtro avançado dos pedidos da loja.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/integracao/lojaintegrada/pedidos/reprocessar": {
+      "post": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Lê de novo na loja e importa: { ids }. Tudo ou nada (409 se algum não pode). 433.66.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/integracao/lojaintegrada/pedidos/descartar": {
+      "post": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Descarta a pendência: { ids }. Com erro/aguardando vira descartado (não entra no SAX); importado só perde o aviso. Tudo ou nada. 433.67.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/integracao/lojaintegrada/pedidos/{id}": {
+      "get": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Pedido da loja: dados da importação, resumo (itens, totais, pagamento, entrega), pendências e o pedido do SAX. 1014.01 ou 315.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/integracao/lojaintegrada/empresa/{id}/sincronizar": {
+      "post": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Importa agora os pedidos alterados na loja desde a última leitura (e repete os com erro). 409 se desligada ou processada pelo desktop. 433.66.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "502": {
+            "description": "Bad Gateway"
+          }
+        }
+      }
+    },
+    "/integracao/lojaintegrada/empresa/{id}/log": {
+      "get": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Log das chamadas à loja: offset, limit, erros=1. 1014.01 ou 315.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/integracao/lojaintegrada/empresa/{id}/fila": {
+      "get": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Pendências LOJA_INTEGRADA da empresa (pendencias_integracao): situacao (aguardando, com_erro, esgotada, nao_enviado = objeto que a integração não envia; várias por vírgula), objeto (ESTOQUE_PRODUTO, PRECO_PRODUTO, NOTA_FISCAL, RASTREIO_TRANSPORTADORA, STATUS_PEDIDO), busca (código, produto, descrição ou resultado), offset, limit. { total, contagem: { total, aguardando, com_erro, esgotada, nao_enviado }, data: [{ id, objeto, objeto_nome, id_objeto (estoque: linha de prod_setor), produto_id, descricao, resultado, tentativas, situacao, situacao_nome, data_cadastro, data_integracao, pode_reenviar }] }. 404 com a empresa não liberada. 1014.01 ou 315.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Exclui as pendências escolhidas: { ids }, tudo ou nada (404 se alguma não existe mais). Nota, rastreio e cancelamento excluídos ficam marcados como avisados (não voltam à fila). Grava o log de alteração de cada uma. 433.67.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/integracao/lojaintegrada/empresa/{id}/fila/reenviar": {
+      "post": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Envia agora as pendências escolhidas, mesmo as que esgotaram as tentativas: { ids }. Tudo ou nada: 404 se alguma não existe mais, 409 se alguma for de objeto que a integração não envia ou a empresa for processada pelo desktop, 422 sem ids. { message, processadas, enviadas, erros, itens: [{ id, objeto, id_objeto, ok, aguardar, mensagem }] }. 433.65.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/integracao/lojaintegrada/empresa/{id}/fila/enviar": {
+      "post": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Procura notas autorizadas, rastreios e cancelamentos ainda não avisados à loja e envia a fila da empresa (como a rotina de cada minuto). { message, varredura: { notas, rastreios, cancelamentos }, processadas, enviadas, erros, itens }. 409 se desligada ou processada pelo desktop. 433.65.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        }
+      }
+    },
+    "/integracao/lojaintegrada/empresa/{id}/fila/conferir": {
+      "post": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Põe na fila o estoque e o preço de todos os produtos ligados à loja na empresa (a conferência noturna, sob demanda). { message, estoque, preco }. 409 se desligada ou processada pelo desktop. 433.65.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/integracao/lojaintegrada/vinculos/{tipo}/{id}": {
+      "get": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Vínculo com a Loja Integrada do registro (tipo = produto, grade ou padronizado; id = código do SAX) em cada empresa com a integração e liberada ao usuário. { tipo, id, descricao, ativo, grade (só produto), pode_alterar, pode_enviar, empresas: [{ empresa_id, empresa_nome, integracao_ativa (S/N), processado_por (WEB|DESKTOP), integrar (S/N), prazo_adicional (dias, vai à loja em situacao_em_estoque), codigos: [códigos do registro na loja] }] }. 404 tipo ou registro inexistente; 422 código inválido. 1014.01 ou 315.01.",
+        "parameters": [
+          {
+            "name": "tipo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Grava o vínculo nas empresas enviadas . Troca a lista de códigos de cada empresa enviada, numa transação, e grava o log de alteração no registro (Produto, Grade de produtos ou Padronizado). 422 com a lista dos problemas: empresa sem a integração ou não liberada, código vazio/repetido/inválido, prazo fora do limite, e código já usado por OUTRO registro do mesmo tipo na mesma empresa (usados: [{ empresa, codigo, registro, descricao }]). 409 sem empresa com a integração. Responde como o GET, com message. 1014.03, 315.03 ou 433.65.",
+        "parameters": [
+          {
+            "name": "tipo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/integracao/lojaintegrada/vinculos/{tipo}/{id}/enviar": {
+      "post": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Enviar agora: põe na fila o estoque e o preço do produto (tipo produto) ou de cada variação ativa da grade (tipo grade) em cada empresa liberada, com a integração ligada e em que o produto está marcado e tem código da loja. Empresas processadas pelo desktop recebem a pendência para o desktop enviar. { message, empresas: [{ empresa, produtos, estoque, preco, por (WEB|DESKTOP) }] }. 409 sem empresa marcada; 422 para padronizado (não tem estoque nem preço na loja). 433.65.",
+        "parameters": [
+          {
+            "name": "tipo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
     "/integracao/plug4market/empresa/{id}": {
       "get": {
         "tags": [
@@ -96614,6 +97632,9 @@
     },
     {
       "name": "Fiscal"
+    },
+    {
+      "name": "Fiscal - Créditos de CBS/IBS"
     },
     {
       "name": "Fiscal - Documentos fiscais recebidos"

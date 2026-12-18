@@ -40,6 +40,11 @@ const TELAS = {
 		const f = require('../integracao/magento2_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Parâmetros e Configurações > Integrações > Loja Integrada > Pedidos da loja
+	lojaintegrada_pedidos: () => {
+		const f = require('../integracao/lojaintegrada_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Parâmetros e Configurações > Integrações > Envios do XKEYchat
 	xkeychat_envios: () => {
 		const f = require('../integracao/xkeychat_filtros');
