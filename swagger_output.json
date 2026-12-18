@@ -32286,6 +32286,342 @@
         ]
       }
     },
+    "/transacao_recebimento/opcoes": {
+      "get": {
+        "tags": [
+          "Financeiro - Transação com recebimentos"
+        ],
+        "description": "Abre a tela: permissão de estorno (102.09 e 115.08), situações, tipos de data, limite de títulos por lado, \t onde a efetivação entra (caixa aberto do usuário ou conta) e as contas liberadas ao usuário. Exige 102.08 e 115.07 (403).",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/transacao_recebimento/titulos/{tipo}": {
+      "get": {
+        "tags": [
+          "Financeiro - Transação com recebimentos"
+        ],
+        "description": "Títulos em aberto que podem entrar na transação, em ordem de vencimento. :tipo = R (a receber do cliente: \t não pagos e fora de inadimplência, caução e cartório) ou P (a pagar do fornecedor: não pagos, desconto diferente do valor e fora \t de inadimplência); sem os agrupados e os que já estão em outra transação. Com transacao, os já ligados a ela vêm com selecionado = S. \t Só as empresas liberadas; no pagar, só fornecedores da lista do colaborador (403). Até 300 (mais = true acima disso).",
+        "parameters": [
+          {
+            "name": "tipo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "pessoa",
+            "in": "query",
+            "type": "integer",
+            "required": true,
+            "description": "Cliente (R) ou fornecedor (P)"
+          },
+          {
+            "name": "transacao",
+            "in": "query",
+            "type": "integer",
+            "description": "Transação em alteração"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/transacao_recebimento/": {
+      "get": {
+        "tags": [
+          "Financeiro - Transação com recebimentos"
+        ],
+        "description": "Transações com cliente, fornecedor, totais a receber e a pagar (valor devido dos títulos ligados), diferença \t (a receber − a pagar), situação (PENDENTE | EFETUADA), destino da baixa (CAIXA | CONTA) e título gerado pela diferença. Sem as \t transações com título de empresa não liberada ao usuário.",
+        "parameters": [
+          {
+            "name": "situacao",
+            "in": "query",
+            "type": "string",
+            "description": "TODAS (padrão) | PENDENTES | EFETUADAS"
+          },
+          {
+            "name": "tipo_data",
+            "in": "query",
+            "type": "string",
+            "description": "CADASTRO (padrão) | BAIXA"
+          },
+          {
+            "name": "data_inicial",
+            "in": "query",
+            "type": "string",
+            "format": "date"
+          },
+          {
+            "name": "data_final",
+            "in": "query",
+            "type": "string",
+            "format": "date"
+          },
+          {
+            "name": "cliente",
+            "in": "query",
+            "type": "integer"
+          },
+          {
+            "name": "fornecedor",
+            "in": "query",
+            "type": "integer"
+          },
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Código ou parte da descrição"
+          },
+          {
+            "name": "ordem",
+            "in": "query",
+            "type": "string",
+            "description": "id | descricao | data_cadastro | data_baixa | cliente | fornecedor | total_receber | total_pagar | situacao"
+          },
+          {
+            "name": "direcao",
+            "in": "query",
+            "type": "string",
+            "description": "asc | desc (padrão)"
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "description": "Padrão 50, até 500"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Financeiro - Transação com recebimentos"
+        ],
+        "description": "Inclui uma transação. <b>Corpo:</b> descricao (até 200), data_baixa, cliente, fornecedor, receber [códigos] \t e pagar [códigos] (pelo menos um de cada lado, até 300; cada título em aberto, do cliente/fornecedor informado e fora de outra \t transação). 422 com a lista dos problemas. Registrado no log de auditoria.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/transacao_recebimento/{id}": {
+      "get": {
+        "tags": [
+          "Financeiro - Transação com recebimentos"
+        ],
+        "description": "Transação com os títulos a receber e a pagar (empresa, documento, valor devido, vencimento, pagamento e nome). 404 fora das empresas liberadas.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Financeiro - Transação com recebimentos"
+        ],
+        "description": "Altera uma transação pendente (mesmo corpo da inclusão; os vínculos com os títulos são regravados). 409 se já foi efetuada.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Financeiro - Transação com recebimentos"
+        ],
+        "description": "Exclui uma transação pendente (409 se efetuada: estorne antes). Registrado no log de auditoria.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/transacao_recebimento/{id}/previa": {
+      "get": {
+        "tags": [
+          "Financeiro - Transação com recebimentos"
+        ],
+        "description": "Prévia da efetivação, sem gravar: valor compensado (o menor dos dois totais) e, em cada lado, os títulos \t baixados (em ordem crescente de valor), o parcial (com o restante, que vira um título em aberto) e os que ficam de fora; e onde a \t baixa entra (caixa aberto do usuário ou conta a escolher). 409 se já foi efetuada.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/transacao_recebimento/{id}/efetuar": {
+      "post": {
+        "tags": [
+          "Financeiro - Transação com recebimentos"
+        ],
+        "description": "Efetua a transação na data da baixa: em cada lado, os títulos em ordem crescente de valor são baixados até o \t valor compensado; o que passa vira baixa parcial (o restante fica num título novo em aberto, com vencimento_restante ou o do \t original) e os que sobram saem da transação. Lança no caixa aberto do usuário (dinheiro) ou, sem caixa, na conta informada \t (liberada ao usuário), com um COD_BAIXA só. <b>Corpo:</b> conta (sem caixa aberto), vencimento_restante. 409 se já foi efetuada ou um \t título mudou; 422 sem conta. Registrado no log de auditoria e no log do desktop.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "conta": {
+                  "example": "any"
+                },
+                "vencimento_restante": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/transacao_recebimento/{id}/estornar": {
+      "post": {
+        "tags": [
+          "Financeiro - Transação com recebimentos"
+        ],
+        "description": "Estorna a efetivação: desfaz a baixa de cada título (as conferências do estorno comum: lançamento conciliado, \t caixa encerrado), devolve ao título original o restante da baixa parcial e limpa o COD_BAIXA. 409 se o título gerado pela diferença \t já foi baixado (estorne-o antes) ou se a transação foi efetuada no desktop com título de diferença à parte. Exige também 102.09 e 115.08.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/cobranca/": {
       "get": {
         "tags": [
@@ -97683,6 +98019,9 @@
     },
     {
       "name": "Financeiro - Agrupamento/desmembramento"
+    },
+    {
+      "name": "Financeiro - Transação com recebimentos"
     },
     {
       "name": "Financeiro - Antecipação de cartões"

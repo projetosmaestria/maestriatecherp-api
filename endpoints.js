@@ -160,6 +160,8 @@ module.exports = function (app) {
     app.use('/relatorio_recebimentos', require('./routes/financeiro/relatorio_recebimentos'));
     app.use('/relatorio_pagamentos', require('./routes/financeiro/relatorio_pagamentos'));
     app.use('/analise_centro_custo', require('./routes/financeiro/analise_centro_custo'));
+    // Transação de pagamentos com recebimentos (encontro de contas; baixa pelo serviço único services/financeiro/baixa)
+    app.use('/transacao_recebimento', require('./routes/financeiro/transacao_recebimento'));
     app.use('/cobranca', require('./routes/financeiro/cobranca.js'));
     // Cobrança registrada pelo SAX Web (motor único de cobrança: services/financeiro/cobranca_bancaria)
     app.use('/cobranca_bancaria', require('./routes/financeiro/cobranca_bancaria'));
