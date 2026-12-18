@@ -1234,7 +1234,7 @@
         "tags": [
           "Auxiliares"
         ],
-        "description": "Dashboard de competência anual: o mesmo cálculo de <code>GET /dashboard_competence</code> para vários meses de um ano em uma só requisição (uma consulta somada por mês e plano em contas a pagar e outra em contas a receber). Use no lugar de uma requisição por mês.<br><br>\r  Resposta: <code>{ success, data: { ano, meses: [{ mes, competencia, planos, totalReceitas, totalDespesas }] } }</code>, um item por mês pedido, na ordem.<br><br>\r  Exige a permissão 723.01 (Competências anuais) ou 149.01 (DRE).<br><br><b>Exemplo</b>: <code>GET /dashboard_competence/anual?ano=2026&meses=01,02,03&filial=1</code>",
+        "description": "Dashboard de competência anual: o mesmo cálculo de <code>GET /dashboard_competence</code> para vários meses de um ano em uma só requisição (uma consulta somada por mês e plano em contas a pagar e outra em contas a receber). Use no lugar de uma requisição por mês.<br><br>  Resposta: <code>{ success, data: { ano, meses: [{ mes, competencia, planos, totalReceitas, totalDespesas }] } }</code>, um item por mês pedido, na ordem.<br><br>  Exige a permissão 723.01 (Competências anuais) ou 149.01 (DRE).<br><br><b>Exemplo</b>: <code>GET /dashboard_competence/anual?ano=2026&meses=01,02,03&filial=1</code>",
         "parameters": [
           {
             "name": "ano",
@@ -1305,7 +1305,7 @@
         "tags": [
           "Auxiliares"
         ],
-        "description": "Dashboard de competência: agrupa, por plano financeiro, os lançamentos de contas a pagar (ct_pagar) e a receber (ct_receb) de um mês/ano de competência (ou, opcionalmente, pela data de pagamento), calculando o saldo (receitas − despesas) de cada plano de forma hierárquica (o saldo de um plano pai soma o dos seus filhos) e os totais gerais de receitas e despesas para os cards do dashboard.<br><br>   Planos cujo nome contenha \"cancelamento\" ou \"devoluç\" são sempre tratados como despesa (saldo negativo), independentemente do valor apurado. Por padrão, apenas planos marcados como TOTAL_RESULT = 'S' entram no cálculo; use todos_planos=S para considerar todos os planos do tipo T/O.<br><br>   Exige a permissão 722.01 (Dashboard Competência) ou 149.01 (DRE).<br><br><b>Exemplo</b>: <code>GET /dashboard_competence?mes=07&ano=2026&filial=1</code>",
+        "description": "Dashboard de competência: agrupa, por plano financeiro, os lançamentos de contas a pagar (ct_pagar) e a receber (ct_receb) de um mês/ano de competência (ou, opcionalmente, pela data de pagamento), calculando o saldo (receitas − despesas) de cada plano de forma hierárquica (o saldo de um plano pai soma o dos seus filhos) e os totais gerais de receitas e despesas para os cards do dashboard.<br><br>  Planos cujo nome contenha \"cancelamento\" ou \"devoluç\" são sempre tratados como despesa (saldo negativo), independentemente do valor apurado. Por padrão, apenas planos marcados como TOTAL_RESULT = 'S' entram no cálculo; use todos_planos=S para considerar todos os planos do tipo T/O.<br><br>  Exige a permissão 722.01 (Dashboard Competência) ou 149.01 (DRE).<br><br><b>Exemplo</b>: <code>GET /dashboard_competence?mes=07&ano=2026&filial=1</code>",
         "parameters": [
           {
             "name": "mes",
@@ -13126,7 +13126,7 @@
         "tags": [
           "Tributações - Regras de IPI e II"
         ],
-        "description": "Regras de tributação do IPI e do II (publico.regras_ipi_ii) na ordem do cálculo, com o resumo de operação, CST,\r \t IPI, produtos, transações e destino. Filtros: texto (descrição; número também no código; dois dígitos também no CST), avancado, colunas,\r \t ordem, offset, limit, somente_total=1. Exige 357.01.",
+        "description": "Regras de tributação do IPI e do II (publico.regras_ipi_ii) na ordem do cálculo, com o resumo de operação, CST, \t IPI, produtos, transações e destino. Filtros: texto (descrição; número também no código; dois dígitos também no CST), avancado, colunas, \t ordem, offset, limit, somente_total=1. Exige 357.01.",
         "responses": {
           "default": {
             "description": ""
@@ -13477,7 +13477,7 @@
         "tags": [
           "Tributações - Regras de IBS e CBS"
         ],
-        "description": "Regras de IBS e CBS (principal.regra_ibscbs) na ordem do cálculo, com o resumo de operação, tributação,   produtos, serviços, transações, atividades e destino. Filtros: texto (descrição; número também no código; 3 dígitos no CST; 6 no código   da classificação; 2 letras nas UFs), documento (NFE/CTE), avancado, colunas, ordem, offset, limit, somente_total=1. Exige 716.01.",
+        "description": "Regras de IBS e CBS (principal.regra_ibscbs) na ordem do cálculo, com o resumo de operação, tributação,  produtos, serviços, transações, atividades e destino. Filtros: texto (descrição; número também no código; 3 dígitos no CST; 6 no código  da classificação; 2 letras nas UFs), documento (NFE/CTE), avancado, colunas, ordem, offset, limit, somente_total=1. Exige 716.01.",
         "responses": {
           "default": {
             "description": ""
@@ -17797,6 +17797,137 @@
         }
       }
     },
+    "/nota_debito_antecipacao/filtros": {
+      "get": {
+        "tags": [
+          "Vendas - Notas de débito de antecipações"
+        ],
+        "description": "Empresas liberadas, o que o usuário pode (acessar, emitir, dispensar, relatorios), situações, prazos, campos do filtro avançado, filtros prontos e colunas da grid. Exige 1053.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/nota_debito_antecipacao/": {
+      "get": {
+        "tags": [
+          "Vendas - Notas de débito de antecipações"
+        ],
+        "description": "Antecipações recebidas que exigem a nota de débito (NF-e finalidade débito, tipo 06). Filtros: situacao (PENDENTE,EMITIDA,DISPENSADA,CANCELADA), \t filial, cliente, pedido, de/ate (data do recebimento), prazo (vencido | vencendo = hoje ou amanhã | no_prazo; só pendentes), texto (cliente, CPF/CNPJ, pedido, número da nota); \t avancado (filtro avançado, JSON; 422 se inválido); colunas (a,b,c); ordem (id, cliente, pedido, data_recebimento, valor, prazo_emissao, situacao, filial, criado_em) e direcao; \t somente_total=1 (só a contagem); offset, limit (-1 = todos); exportar=1 exige 1053.04. Resposta { total, data, colunas, totais: { valor, pendentes, vencidas } }. \t Só as empresas liberadas ao usuário. Exige 1053.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/nota_debito_antecipacao/{id}/resumo": {
+      "get": {
+        "tags": [
+          "Vendas - Notas de débito de antecipações"
+        ],
+        "description": "Resumo para a prévia lateral (cliente, pedido, recebimento, prazo, notas de débito e de venda, o que pode ser feito). 404 se de empresa não liberada. Exige 1053.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/nota_debito_antecipacao/{id}": {
+      "get": {
+        "tags": [
+          "Vendas - Notas de débito de antecipações"
+        ],
+        "description": "Antecipação com as notas e, se pendente, a prévia da nota de débito (previa.itens rateados pelo pedido e previa.problemas do que falta configurar). Exige 1053.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/nota_debito_antecipacao/{id}/emitir": {
+      "post": {
+        "tags": [
+          "Vendas - Notas de débito de antecipações"
+        ],
+        "description": "Emite a nota de débito da antecipação pendente pela nota de saída (transação e série dos parâmetros da empresa; itens do pedido com o valor recebido rateado; \t CFOP 5.949/6.949; sem estoque, financeiro, crédito ou comissão). Não transmite: a transmissão é feita na tela da nota. 409 se já emitida, dispensada ou cancelada; \t 422 sem a configuração ou com recusa da nota. Resposta da nota de saída (nota, numero, serie, total, avisos) mais antecipacao e itens. Exige 1053.02.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/nota_debito_antecipacao/{id}/dispensar": {
+      "post": {
+        "tags": [
+          "Vendas - Notas de débito de antecipações"
+        ],
+        "description": "Dispensa a nota de débito da antecipação pendente { motivo } (pelo menos 5 caracteres; 422 sem ele). Exige 1053.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/nota_debito_antecipacao/{id}/cancelar": {
+      "post": {
+        "tags": [
+          "Vendas - Notas de débito de antecipações"
+        ],
+        "description": "Cancela a antecipação pendente ou dispensada { motivo }; emitida só depois de a nota de débito ser cancelada (409 com a nota). Exige 1053.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/xkey_marketplace/{cadastro}": {
       "get": {
         "tags": [
@@ -20977,7 +21108,7 @@
         "tags": [
           "Cadastros - Tipos de veículo"
         ],
-        "description": "Tipos de veículo (publico.cad_tipoveiculo, sem o ID 0) com o valor por km e o uso (veículos, previsões de viagem,\r \t cargas de produto). Filtros: texto (descrição; número também no código), avancado, colunas, ordem, offset, limit, somente_total=1.\r \t Devolve { total, valor_km (o banco tem o campo), data: [{ codigo, descricao, valor_km, uso }] }.",
+        "description": "Tipos de veículo (publico.cad_tipoveiculo, sem o ID 0) com o valor por km e o uso (veículos, previsões de viagem, \t cargas de produto). Filtros: texto (descrição; número também no código), avancado, colunas, ordem, offset, limit, somente_total=1. \t Devolve { total, valor_km (o banco tem o campo), data: [{ codigo, descricao, valor_km, uso }] }.",
         "responses": {
           "default": {
             "description": ""
@@ -23844,7 +23975,7 @@
         "tags": [
           "Financeiro - Créditos de clientes"
         ],
-        "description": "Novo lançamento manual com a data de hoje. <b>Corpo:</b> cliente, tipo (C crédito / D débito), valor (> 0), \t historico (até 255 caracteres), caracteristica (N Normal / E Especial). O saldo do cliente é ajustado junto (no débito, o liberado também diminui). \t Exige a permissão 123.02 (403); dados inválidos respondem 422. Registrado no log de auditoria.",
+        "description": "Novo lançamento manual com a data de hoje. <b>Corpo:</b> cliente, tipo (C crédito / D débito), valor (> 0), \t historico (até 255 caracteres), caracteristica (N Normal / E Especial). O saldo do cliente é ajustado junto (no débito, o liberado também diminui). \t antecipacao_pedido (S/N) e orcamento: crédito de antecipação do pedido de venda (só crédito; pedido do mesmo cliente, aprovado e com saldo a \t faturar, de empresa liberada, senão 422); a partir do início da nota de débito da empresa do pedido, cria a pendência da nota de débito \t (resposta com pedido e nota_debito { id, prazo }). \t Exige a permissão 123.02 (403); dados inválidos respondem 422. Registrado no log de auditoria.",
         "responses": {
           "default": {
             "description": ""
@@ -23950,7 +24081,7 @@
         "tags": [
           "Financeiro - Créditos de clientes"
         ],
-        "description": "Exclui lançamentos manuais (vários códigos separados por vírgula), tudo ou nada: lançamento gerado ou usado por uma baixa de \t recebimento ou por uma nota responde 409 com a lista e nenhum é excluído. O saldo do cliente volta pelo valor de cada lançamento. \t Exige a permissão 123.04 (403). Registrado no log de auditoria.",
+        "description": "Exclui lançamentos manuais (vários códigos separados por vírgula), tudo ou nada: lançamento gerado ou usado por uma baixa de \t recebimento ou por uma nota responde 409 com a lista e nenhum é excluído; crédito de antecipação com a nota de débito emitida também responde 409 \t (a pendência não emitida é cancelada junto). O saldo do cliente volta pelo valor de cada lançamento. \t Exige a permissão 123.04 (403). Registrado no log de auditoria.",
         "parameters": [
           {
             "name": "id",
@@ -35409,7 +35540,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Lista os cheques a pagar (tabela cheque_pagar), já com o fornecedor e a conta de movimento associados embutidos em cada registro.<br><br>   <b>Como funciona a busca:</b> todos os filtros abaixo são opcionais e combináveis (AND). Este endpoint não pagina — retorna sempre a lista completa que atende aos filtros, ordenada por vencimento (crescente).<br><br>   <b>Exemplo simples</b> — cheques da filial 1: <code>GET /cheque_pagar?filial=1</code><br>   <b>Exemplo combinando filtros</b> — cheques com vencimento em julho/2026: <code>GET /cheque_pagar?data_inicial=2026-07-01&data_final=2026-07-31</code><br>   <b>Exemplo de busca textual</b> — por nome: <code>GET /cheque_pagar?texto=Fornecedor</code>",
+        "description": "Lista os cheques a pagar (tabela cheque_pagar), já com o fornecedor e a conta de movimento associados embutidos em cada registro.<br><br>  <b>Como funciona a busca:</b> todos os filtros abaixo são opcionais e combináveis (AND). Este endpoint não pagina — retorna sempre a lista completa que atende aos filtros, ordenada por vencimento (crescente).<br><br>  <b>Exemplo simples</b> — cheques da filial 1: <code>GET /cheque_pagar?filial=1</code><br>  <b>Exemplo combinando filtros</b> — cheques com vencimento em julho/2026: <code>GET /cheque_pagar?data_inicial=2026-07-01&data_final=2026-07-31</code><br>  <b>Exemplo de busca textual</b> — por nome: <code>GET /cheque_pagar?texto=Fornecedor</code>",
         "parameters": [
           {
             "name": "data_pgto",
@@ -35594,7 +35725,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Remove um ou mais cheques a pagar. Aceita uma lista de códigos separados por vírgula em :id para remoção em lote.<br><br>\r  <b>Exemplo</b>: <code>DELETE /cheque_pagar/12,13,14</code>",
+        "description": "Remove um ou mais cheques a pagar. Aceita uma lista de códigos separados por vírgula em :id para remoção em lote.<br><br>  <b>Exemplo</b>: <code>DELETE /cheque_pagar/12,13,14</code>",
         "parameters": [
           {
             "name": "id",
@@ -35624,7 +35755,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Contas movimento que podem receber um talão de cheques: ativas, que não são do tipo caixa, de empresas liberadas ao usuário e, para quem não é supervisor, liberadas a ele em Colaboradores > Contas do colaborador. Exige a permissão 109.01.<br><br>\r  <b>Exemplo</b>: <code>GET /talao_cheque/contas?texto=itau&limit=20</code>",
+        "description": "Contas movimento que podem receber um talão de cheques: ativas, que não são do tipo caixa, de empresas liberadas ao usuário e, para quem não é supervisor, liberadas a ele em Colaboradores > Contas do colaborador. Exige a permissão 109.01.<br><br>  <b>Exemplo</b>: <code>GET /talao_cheque/contas?texto=itau&limit=20</code>",
         "parameters": [
           {
             "name": "texto",
@@ -35666,7 +35797,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Lista as folhas do talão (número com 6 dígitos, banco, agência e conta corrente), marcando em <code>codigo_existente</code> as que já estão cadastradas na conta. Não grava nada. No máximo 500 cheques por vez. Exige a permissão 109.01.<br><br>\r  <b>Exemplo</b>: <code>GET /talao_cheque/previa?conta=3&primeiro=101&ultimo=120&data=2026-11-04</code>",
+        "description": "Lista as folhas do talão (número com 6 dígitos, banco, agência e conta corrente), marcando em <code>codigo_existente</code> as que já estão cadastradas na conta. Não grava nada. No máximo 500 cheques por vez. Exige a permissão 109.01.<br><br>  <b>Exemplo</b>: <code>GET /talao_cheque/previa?conta=3&primeiro=101&ultimo=120&data=2026-11-04</code>",
         "parameters": [
           {
             "name": "conta",
@@ -40654,7 +40785,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Lista os lançamentos de movimento de contas (tabela mv_conta — extrato/lançamentos bancários).<br><br>   <b>Como funciona a busca:</b> todos os filtros abaixo são opcionais e combináveis (AND).<br><br>   <b>Exemplo simples</b> — lançamentos de 2026: <code>GET /mv_conta?data_inicial=2026-01-01&data_final=2026-12-31</code><br>   <b>Exemplo de busca textual</b> — por nome do histórico ou código exato: <code>GET /mv_conta?texto=tarifa</code>",
+        "description": "Lista os lançamentos de movimento de contas (tabela mv_conta — extrato/lançamentos bancários).<br><br>  <b>Como funciona a busca:</b> todos os filtros abaixo são opcionais e combináveis (AND).<br><br>  <b>Exemplo simples</b> — lançamentos de 2026: <code>GET /mv_conta?data_inicial=2026-01-01&data_final=2026-12-31</code><br>  <b>Exemplo de busca textual</b> — por nome do histórico ou código exato: <code>GET /mv_conta?texto=tarifa</code>",
         "parameters": [
           {
             "name": "offset",
@@ -40720,7 +40851,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Cria um novo lançamento de movimento de contas.<br><br>\r  Principais campos do body: <b>conta</b> (código da conta movimento), <b>data_mvto</b>, <b>credito_debito</b> (C ou D), <b>valor</b>, <b>historico</b>, <b>centro_custo</b>, <b>conciliado</b>, <b>data_conciliacao</b>, <b>id_projeto</b> e <b>id_atividade</b>. A data de cadastro é preenchida automaticamente com a data atual.",
+        "description": "Cria um novo lançamento de movimento de contas.<br><br>  Principais campos do body: <b>conta</b> (código da conta movimento), <b>data_mvto</b>, <b>credito_debito</b> (C ou D), <b>valor</b>, <b>historico</b>, <b>centro_custo</b>, <b>conciliado</b>, <b>data_conciliacao</b>, <b>id_projeto</b> e <b>id_atividade</b>. A data de cadastro é preenchida automaticamente com a data atual.",
         "parameters": [
           {
             "name": "body",
@@ -40784,7 +40915,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Atualiza um lançamento de movimento de contas existente.<br><br>   Principais campos do body: <b>conta</b>, <b>data_mvto</b>, <b>credito_debito</b> (C ou D), <b>valor</b>, <b>historico</b>, <b>centro_custo</b>, <b>conciliado</b>, <b>data_conciliacao</b>, <b>id_projeto</b>, <b>id_atividade</b> e <b>competencia</b>.",
+        "description": "Atualiza um lançamento de movimento de contas existente.<br><br>  Principais campos do body: <b>conta</b>, <b>data_mvto</b>, <b>credito_debito</b> (C ou D), <b>valor</b>, <b>historico</b>, <b>centro_custo</b>, <b>conciliado</b>, <b>data_conciliacao</b>, <b>id_projeto</b>, <b>id_atividade</b> e <b>competencia</b>.",
         "parameters": [
           {
             "name": "id",
@@ -42297,7 +42428,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Estorna a baixa de um título: { tipo: R|P, codigo, simular? }. A receber: desfaz a baixa inteira (títulos baixados juntos, cheques, cartões e créditos). A pagar: desfaz o título (e os originais do agrupamento), o crédito do fornecedor, os cheques emitidos/recebidos que nenhum outro título da baixa usa e o lote contábil aberto da baixa (lote encerrado bloqueia). Com simular, só devolve o que seria desfeito. Permissões 102.09 (receber) e 115.08 (pagar).",
+        "description": "Estorna a baixa de um título: { tipo: R|P, codigo, simular? }. A receber: desfaz a baixa inteira (títulos baixados juntos, cheques, cartões e créditos); recebimento antecipado com a nota de débito emitida responde 409 (estorne/cancele a nota antes) e a pendência não emitida é cancelada. A pagar: desfaz o título (e os originais do agrupamento), o crédito do fornecedor, os cheques emitidos/recebidos que nenhum outro título da baixa usa e o lote contábil aberto da baixa (lote encerrado bloqueia). Com simular, só devolve o que seria desfeito. Permissões 102.09 (receber) e 115.08 (pagar).",
         "parameters": [
           {
             "name": "body",
@@ -56461,7 +56592,7 @@
         "tags": [
           "Vendas - Padronizados"
         ],
-        "description": "Padronizados de produtos (publico.cad_padr). Filtros: texto (descrição, identificação, códigos; número também no código),\r \t mostrar_inativos=1, avancado (JSON do filtro avançado), colunas, ordem, offset, limit, somente_total=1. Exige 015.01.",
+        "description": "Padronizados de produtos (publico.cad_padr). Filtros: texto (descrição, identificação, códigos; número também no código), \t mostrar_inativos=1, avancado (JSON do filtro avançado), colunas, ordem, offset, limit, somente_total=1. Exige 015.01.",
         "parameters": [
           {
             "name": "tipo",
@@ -56801,7 +56932,7 @@
         "tags": [
           "Vendas - Regras de comissão"
         ],
-        "description": "Regras de aplicação de comissão (principal.regras_comis) na ordem de prioridade do desktop, com o resumo de cada\r \t dimensão. Filtros: texto (descrição; número também no código), avancado, colunas, ordem, offset, limit, somente_total=1. Exige 360.01.",
+        "description": "Regras de aplicação de comissão (principal.regras_comis) na ordem de prioridade do desktop, com o resumo de cada \t dimensão. Filtros: texto (descrição; número também no código), avancado, colunas, ordem, offset, limit, somente_total=1. Exige 360.01.",
         "responses": {
           "default": {
             "description": ""
@@ -57731,7 +57862,7 @@
         "tags": [
           "Vendas - Regras de desconto"
         ],
-        "description": "Regras de aplicação de desconto (publico.regras_desconto) na ordem de prioridade do desktop, com o resumo de\r \t produtos, empresas e validade. Filtros: texto (descrição; número também no código), avancado, colunas, ordem, offset, limit, somente_total=1. Exige 487.01.",
+        "description": "Regras de aplicação de desconto (publico.regras_desconto) na ordem de prioridade do desktop, com o resumo de \t produtos, empresas e validade. Filtros: texto (descrição; número também no código), avancado, colunas, ordem, offset, limit, somente_total=1. Exige 487.01.",
         "responses": {
           "default": {
             "description": ""
@@ -75557,7 +75688,7 @@
         "tags": [
           "Compra"
         ],
-        "description": "Listagem do cadastro de tabelas de preços (tab_precos), com as contagens de produtos com preço, clientes, colaboradores e dependentes.<br><br>\r \t\tQuem não é supervisor nem acesso restrito só vê as tabelas liberadas a ele (tabprecos_vendedor).<br>\r \t\t<b>Filtros:</b> texto (descrição, código externo ou código), ativo (S/N), sem_base=1 (só tabelas sem tabela base), excluir (código a deixar de fora),\r \t\tavancado (JSON do filtro avançado), colunas (colunas extras da grid), somente_total=1, ordem, offset, limit.",
+        "description": "Listagem do cadastro de tabelas de preços (tab_precos), com as contagens de produtos com preço, clientes, colaboradores e dependentes.<br><br> \t\tQuem não é supervisor nem acesso restrito só vê as tabelas liberadas a ele (tabprecos_vendedor).<br> \t\t<b>Filtros:</b> texto (descrição, código externo ou código), ativo (S/N), sem_base=1 (só tabelas sem tabela base), excluir (código a deixar de fora), \t\tavancado (JSON do filtro avançado), colunas (colunas extras da grid), somente_total=1, ordem, offset, limit.",
         "parameters": [
           {
             "name": "texto",
@@ -75629,7 +75760,7 @@
         "tags": [
           "Compra"
         ],
-        "description": "Inclui a tabela (024.02). Corpo: descricao, ativo, site, codigo_externo, ajuste_custo (L/P), ajuste_desc (P/V), tabela_base_id,   tipo_reajuste (PERCENTUAL/VALOR), reajuste, periodicidade_id, niveis [{ nivel, lbv }]. Cria as linhas zeradas de todos os produtos (prod_tabprecos e descmax_prod).",
+        "description": "Inclui a tabela (024.02). Corpo: descricao, ativo, site, codigo_externo, ajuste_custo (L/P), ajuste_desc (P/V), tabela_base_id,  tipo_reajuste (PERCENTUAL/VALOR), reajuste, periodicidade_id, niveis [{ nivel, lbv }]. Cria as linhas zeradas de todos os produtos (prod_tabprecos e descmax_prod).",
         "responses": {
           "200": {
             "description": "OK"
@@ -77282,7 +77413,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Lista o catálogo de todas as permissões (funções) possíveis de serem concedidas a um usuário (tabela permissoes_funcoes).<br><br>   Cada registro representa um código de permissão (campo <code>item_idx</code>, ex.: <code>102.01</code>) que pode ser atribuído a um colaborador via <code>POST /permissoes</code> (campo <code>operacoes</code>) ou a um grupo de usuário via <code>grupo_usuario</code>.<br><br>   Cada item também traz <code>tipo</code> (menu, submenu ou função, de acordo com o cadastro em <code>permissoes_item</code>) e <code>modulo</code> (id e nome do módulo em <code>permissoes_modulo</code> ao qual a permissão pertence), resolvidos casando <code>item_codigo</code> com <code>permissoes_item.opcao</code>. Quando não há correspondência em <code>permissoes_item</code>, ambos vêm como <code>null</code>. Atenção: esse código de 3 dígitos não é único entre módulos — em cerca de 10% dos casos o mesmo código existe em módulos diferentes; nessas ambiguidades é retornado o módulo de menor id de forma determinística, mas pode não ser o módulo correto.<br><br>   <b>Exemplo</b> — todas as permissões, sem paginar: <code>GET /permissoes_funcoes?limit=-1</code><br>   <b>Exemplo de busca textual</b> — por nome/descrição/código: <code>GET /permissoes_funcoes?texto=recebimentos</code>",
+        "description": "Lista o catálogo de todas as permissões (funções) possíveis de serem concedidas a um usuário (tabela permissoes_funcoes).<br><br>  Cada registro representa um código de permissão (campo <code>item_idx</code>, ex.: <code>102.01</code>) que pode ser atribuído a um colaborador via <code>POST /permissoes</code> (campo <code>operacoes</code>) ou a um grupo de usuário via <code>grupo_usuario</code>.<br><br>  Cada item também traz <code>tipo</code> (menu, submenu ou função, de acordo com o cadastro em <code>permissoes_item</code>) e <code>modulo</code> (id e nome do módulo em <code>permissoes_modulo</code> ao qual a permissão pertence), resolvidos casando <code>item_codigo</code> com <code>permissoes_item.opcao</code>. Quando não há correspondência em <code>permissoes_item</code>, ambos vêm como <code>null</code>. Atenção: esse código de 3 dígitos não é único entre módulos — em cerca de 10% dos casos o mesmo código existe em módulos diferentes; nessas ambiguidades é retornado o módulo de menor id de forma determinística, mas pode não ser o módulo correto.<br><br>  <b>Exemplo</b> — todas as permissões, sem paginar: <code>GET /permissoes_funcoes?limit=-1</code><br>  <b>Exemplo de busca textual</b> — por nome/descrição/código: <code>GET /permissoes_funcoes?texto=recebimentos</code>",
         "parameters": [
           {
             "name": "offset",
@@ -97923,6 +98054,9 @@
     },
     {
       "name": "Vendas - Modelos de produto"
+    },
+    {
+      "name": "Vendas - Notas de débito de antecipações"
     },
     {
       "name": "Vendas - Notas Fiscais de Serviço Qive"
