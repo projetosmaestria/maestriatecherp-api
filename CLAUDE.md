@@ -263,6 +263,16 @@ Toda alteração na API que cria, remove ou muda um endpoint (caminho, método, 
 - Mudou o que uma integração vê (login, rota liberada, permissão, resposta de erro)? Revise também o post da wiki "SAX Web: API para integrações" (`/wiki/saxweb-api-para-integracoes/`) e o de "Parâmetros da API" (`/wiki/saxweb-parametros-da-api/`).
 - Conflito nos JSON da documentação ao atualizar o ramo com a master: não resolva à mão; aceite qualquer um dos lados e rode `npm run doc` de novo.
 
+## `.gitignore`: só o Thiago ou projetos@xkeysti.com.br alteram (obrigatório)
+
+As regras do `.gitignore` deste repositório **só podem ser criadas, alteradas ou removidas pelo Thiago (thiago@xkeysti.com.br) ou pela conta projetos@xkeysti.com.br**. Em 13/11/2026 um commit acrescentou `test/` e restos de merge (`_BACKUP_`/`_BASE_`/`_LOCAL_`/`_REMOTE_*.gitignore`) ao `.gitignore`: por mais de um mês, todo teste novo ficou fora do git sem aviso e não rodou no pipeline (corrigido em 18/12/2026, commit `5118e9b8`).
+
+- Antes de mexer no `.gitignore`, confira quem está trabalhando (`git config user.email`). Se não for um desses dois e-mails, **não altere**: diga ao desenvolvedor que a mudança precisa ser pedida ao Thiago ou a projetos@xkeysti.com.br e siga sem ela.
+- Isso vale também para resolver conflito de merge no `.gitignore`: fique com o lado da master e não acrescente linhas.
+- A pasta `test/` **nunca** é ignorada; arquivo de conflito de merge (`*_BACKUP_*`, `*_BASE_*`, `*_LOCAL_*`, `*_REMOTE_*`, `*.orig`) é apagado, não acrescentado ao `.gitignore`.
+- Arquivo que não deve ir para o repositório (local, gerado, com segredo) fica fora do commit pelo `.git/info/exclude` do seu clone, que não é compartilhado.
+- Esta seção também só é alterada por essas duas pessoas.
+
 ## Notas sobre testes
 
 Os testes ficam em `test/<módulo>/` (não ao lado do código-fonte) e seguem o padrão jest com modelos simulados (`jest.mock`), sem banco, sem `.env` e sem subir o `app`: a suíte inteira (`npm test`) roda no pipeline e precisa passar. Modelo e conjunto mínimo de cada gravação na skill `teste-api` do `saxweb-ia`. Testes com banco ficam em `test/integracao/` (`npm run test:integracao`, `npm run test:dourado`).
