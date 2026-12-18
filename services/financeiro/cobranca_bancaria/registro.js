@@ -166,7 +166,7 @@ const FORA_DO_BANCO = /BAIXAD|CANCELAD|EXPIRAD/i;
  * valendo. Na falha o boleto é consultado: já baixado no banco (ex.: a resposta anterior se perdeu) vale como feito.
  * Cobrança por arquivo de remessa não tem resposta na hora: devolve { remessa: true } sem fazer nada.
  */
-async function baixarAgora(codigo, usuario) {
+async function baixarAgora(codigo, usuario, { acao = 'Exclusão do título' } = {}) {
 	const boleto = await boletoAtual(null, codigo);
 	if (!boleto || !['REGISTRADO', 'ENVIADO'].includes(boleto.SITUACAO)) throw new ErroCobranca(409, 'o boleto mudou de situação; atualize a tela e tente de novo');
 	const conv = await convenios.ler(await tipoDoConvenio(null, boleto.CONVENIO_ID));
@@ -191,7 +191,7 @@ async function baixarAgora(codigo, usuario) {
 		}
 		const m = String((e && e.message) || 'o banco não respondeu').slice(0, 450);
 		await b.executar(`UPDATE ${T.fila()} SET SITUACAO = :s, MENSAGEM = :m, CONCLUIDO_EM = ${espera ? 'NULL' : 'NOW()'}, TENTATIVAS = TENTATIVAS + 1 WHERE ID = :id`,
-			{ s: espera ? 'PENDENTE' : 'ERRO', m: `Exclusão do título não feita: ${m}`, id });
+			{ s: espera ? 'PENDENTE' : 'ERRO', m: `${acao} não feita: ${m}`, id });
 		throw e;
 	}
 	return { baixado: true };

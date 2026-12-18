@@ -30,6 +30,8 @@ const exclusaoBoleto = require("../../services/financeiro/cobranca_bancaria/excl
  *   Título baixado: só o histórico (142.01) e a competência (142.03). Título de faturamento: empresa só com o parâmetro
  *   ALTERAR_FILIAL_PAG_REC_FAT, cliente e vendedor fixos, valor só supervisor, documento/bloqueto/vencimento/plano/tipo/
  *   histórico com 141.01/.02/.03/.04/.05/.06. Agrupado em outro título, descontado ou de repasse: não é alterado.
+ *   Troca do tipo de recebimento com boleto registrado no banco (chamado 52384): exige 102.34, a tela confirma (409
+ *   confirmar_boleto, depois ?baixar_boleto=S), a baixa é pedida ao banco e os dados do boleto saem do título.
  *   A baixa (valor pago, data, caixa) só pelo serviço único (services/financeiro/baixa/, rota /baixa_titulos).
  * Exclusão (102.04): tudo ou nada; 409 com os títulos que impedem (baixado, agrupamento, faturamento não rejeitado,
  *   descontado, repasse, transação, cartão, lançamento de baixa) — o caminho é estornar a baixa. Título com boleto
@@ -845,15 +847,27 @@ module.exports.update = async function (req, res) {
     const erros = await validar(req, { ...antes, ...mudou, codigo: t.codigo });
     if (erros.length) return respostaValidacao(res, erros);
 
+    // Troca do tipo de um título com boleto registrado no banco (chamado 52384)
+    const troca = mudou.tipo_recebimento !== undefined ? await baixaBoletoNaTroca(req, res, t) : null;
+    if (troca && troca.respondido) return;
+
     // Valor do título mudou: o rateio é refeito pelos percentuais, a última linha com a diferença (services/financeiro/rateio.js)
     let recalculo = null;
     await db_financeiro.transaction(async (transaction) => {
       await gravarCampos(t.codigo, mudou, transaction);
+      if (troca) await apagarDadosBoleto(t.codigo, mudou.num_bloqueto !== undefined, transaction);
       if (mudou.valor !== undefined) recalculo = await rateioServico.recalcular(transaction, "R", t.codigo);
     });
-    await auditoria.registrar(req, { ...LOG, registroId: t.codigo, acao: "A", antes, depois: await lerParaLog(t.codigo), descricao: `doc. ${antes.documento || ""}`.trim() });
+    const boleto = troca ? " (tipo trocado: baixa do boleto pedida ao banco e dados do boleto apagados)" : "";
+    await auditoria.registrar(req, { ...LOG, registroId: t.codigo, acao: "A", antes, depois: await lerParaLog(t.codigo), descricao: `doc. ${antes.documento || ""}${boleto}`.trim() });
     if (recalculo) await auditoria.registrar(req, recalculo.log);
-    res.json({ codigo: helper.verificarCodificarPk(t.codigo), message: `Título a receber ${t.codigo} atualizado.` });
+    // Cobrança por arquivo de remessa: a varredura põe a baixa na próxima remessa (sem esperar a rotina agendada)
+    if (troca && troca.remessa.length) exclusaoBoleto.baixarDoMotor(troca.remessa).catch((e) => console.error("[Cobrança registrada] Baixa após a troca do tipo:", e.message));
+    res.json({
+      codigo: helper.verificarCodificarPk(t.codigo),
+      message: `Título a receber ${t.codigo} atualizado.${troca ? " A baixa do boleto foi pedida ao banco." : ""}`,
+      ...(troca ? { boleto_baixado: true } : {}),
+    });
   } catch (err) {
     const motivo = erroDeBanco(err);
     if (motivo) return respostaValidacao(res, [motivo]);
@@ -861,6 +875,67 @@ module.exports.update = async function (req, res) {
     res.status(500).json({ message: "Erro ao alterar o título a receber." });
   }
 };
+
+/**
+ * Troca do tipo de recebimento de um título com boleto registrado no banco e ainda não baixado (chamado 52384). Como o
+ * SAX desktop (CADRECEBER.pas: a troca do tipo apaga o nosso número e "apagar os dados do boleto" pede a baixa ao banco
+ * antes de gravar), com as mesmas rotinas e a mesma permissão da exclusão (102.34): a tela confirma (409 confirmar_boleto,
+ * depois ?baixar_boleto=S), a baixa é pedida ao banco e só então o título é gravado, sem os dados do boleto. Se o banco
+ * não baixar, nada é gravado. Boleto que o SAX Web não consegue baixar (cobrança por arquivo, banco sem baixa pela API,
+ * boleto sem a identificação do banco) impede a troca, com o caminho.
+ * Devolve null (sem boleto registrado), { respondido: true } (já respondeu à tela) ou { remessa } (baixa feita ou na fila).
+ */
+async function baixaBoletoNaTroca(req, res, t) {
+  const boletos = await exclusaoBoleto.analisar([t.codigo]);
+  if (!boletos.registrados.length) return null;
+  const responder = (status, corpo) => (res.status(status).json(corpo), { respondido: true });
+  const aviso = "O tipo de recebimento não foi alterado";
+  if (boletos.impedem.length) {
+    const i = boletos.impedem[0];
+    return responder(422, {
+      message: `${aviso}: o título ${i.razao}. Baixe o boleto pelo SAX desktop ou no banco e depois troque o tipo.`,
+      campos: ["tipo_recebimento"],
+      erros: [`Tipo de recebimento: o título ${i.razao}.`],
+    });
+  }
+  if (!(await pode(req, PERMISSAO.baixarBoleto))) {
+    semPermissao(res, "trocar o tipo de recebimento de um título com boleto registrado no banco (a troca pede ao banco a baixa do boleto)", PERMISSAO.baixarBoleto);
+    return { respondido: true };
+  }
+  // A tela confirma com o usuário antes (?baixar_boleto=S), como o desktop avisa que a troca apaga o nosso número
+  if (String(req.query.baixar_boleto || "").toUpperCase() !== "S") {
+    const r = boletos.registrados[0];
+    return responder(409, {
+      message: `Este título tem boleto registrado no banco${r.bloqueto ? ` (nosso número ${r.bloqueto})` : ""}. Ao trocar o tipo de recebimento, a baixa do boleto é pedida ao banco e os dados do boleto (nosso número e linha digitável) saem do título.`,
+      confirmar_boleto: true,
+      boletos: boletos.registrados.map((x) => ({ codigo: x.codigo, documento: x.documento, bloqueto: x.bloqueto })),
+    });
+  }
+  const baixa = await exclusaoBoleto.baixarNoBanco(boletos.baixar);
+  let remessa = [];
+  if (!baixa.falhas.length && boletos.motor.length) {
+    const motor = await exclusaoBoleto.baixarMotorNoBanco(boletos.motor, req.userId, { acao: "Troca do tipo de recebimento" });
+    baixa.falhas.push(...motor.falhas);
+    remessa = motor.remessa;
+  }
+  if (baixa.falhas.length) {
+    const f = baixa.falhas[0];
+    return responder(409, { message: `${aviso}: o banco não baixou o boleto (${f.motivo}). Tente de novo mais tarde ou baixe o boleto pelo SAX desktop.`, falhas: baixa.falhas });
+  }
+  return { remessa };
+}
+
+/**
+ * Dados do boleto que saem do título depois da baixa no banco, como "apagar os dados do boleto" do desktop. O bloqueto
+ * fica quando o usuário informou outro na mesma gravação. Colunas que a base não tem (ex.: CRESOL_ID) são ignoradas.
+ */
+async function apagarDadosBoleto(codigo, manterBloqueto, transaction) {
+  const valores = { NUM_BLOQUETO: "''", EM_REMESSA: "'N'", IMPRESSO: "'N'", NOME_REMESSA: "''", LINHA_DIGITAVEL: "''", CRESOL_ID: "NULL", BOLETO_API_ID: "NULL", DATA_REGISTRO_BOLETO_API: "NULL", BAIXADO_API: "'N'" };
+  if (manterBloqueto) delete valores.NUM_BLOQUETO;
+  const existentes = new Set((await db_financeiro.query(`SHOW COLUMNS FROM ${FIN()}.ct_receb`, { type: Sequelize.QueryTypes.SELECT, transaction })).map((c) => String(c.Field).toUpperCase()));
+  const sets = Object.entries(valores).filter(([c]) => existentes.has(c)).map(([c, v]) => `${c} = ${v}`);
+  if (sets.length) await db_financeiro.query(`UPDATE ${FIN()}.ct_receb SET ${sets.join(", ")} WHERE CODIGO = :codigo`, { replacements: { codigo }, transaction });
+}
 
 /** Motivos que impedem excluir cada título (desktop: btnExcluirClick). */
 async function bloqueiosExclusao(req, titulos) {
@@ -1017,4 +1092,4 @@ module.exports.LOG = LOG;
 module.exports.PERMISSAO_FATURAMENTO = PERMISSAO_FATURAMENTO;
 module.exports.parametroEmpresa = parametroEmpresa;
 module.exports.hoje = hoje;
-module.exports._interno = { normalizar, travasDeEdicao, iguais };
+module.exports._interno = { normalizar, travasDeEdicao, iguais, baixaBoletoNaTroca };
