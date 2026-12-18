@@ -120,7 +120,9 @@ router.put('/:id', verificarjwt, (req, res) => {
         /* #swagger.description = `Altera um título (102.03). Só os campos da tela: filial, documento, cliente, vendedor, valor, vencimento, historico, plano_financeiro, centro_custo, serie,
             tipo_recebimento, competencia (MM/AAAA), data_lancamento (102.13), num_bloqueto, desconto, juros, acrescimo, id_projeto, id_atividade, desconto_pontualidade, prazo_pontualidade e provisao.
             Valor pago, data de pagamento e caixa só pela rota /baixa_titulos. Título baixado: só histórico (142.01) e competência (142.03). Título de faturamento: campos pelo 141.
-            Agrupado, descontado e baixado ou de repasse: 409. Campo travado: 403 (permissão) ou 422 (regra). Validação: 422 com a lista.` */
+            Agrupado, descontado e baixado ou de repasse: 409. Campo travado: 403 (permissão) ou 422 (regra). Validação: 422 com a lista.<br><br>
+            <b>Troca do tipo de recebimento com boleto registrado no banco</b> (registro pela API do banco ainda não baixado): exige também 102.34 (Baixar boleto manualmente no sistema do banco). Sem <code>baixar_boleto=S</code>, responde 409 com <code>confirmar_boleto: true</code> e a lista <code>boletos</code> para a tela confirmar. Com ele, a baixa do boleto é pedida ao banco antes de gravar e os dados do boleto (nosso número, linha digitável, registro na API) saem do título; se o banco recusar ou não responder, 409 com o motivo e nada é gravado. Boleto que o SAX Web não baixa (tipo sem a cobrança pelo SAX Web, cobrança por arquivo de remessa ou sem a identificação do banco) impede a troca (422).` */
+        /* #swagger.parameters['baixar_boleto'] = { in: 'query', description: 'S = confirma a baixa no banco do boleto registrado ao trocar o tipo de recebimento', type: 'string' } */
     contas_receber.update(req, res);
 });
 

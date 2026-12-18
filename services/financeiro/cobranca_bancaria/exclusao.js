@@ -3,8 +3,9 @@ const convenios = require('./convenio');
 const registro = require('./registro');
 
 /*
- * Boleto registrado no banco quando o título a receber é excluído (chamado 52462) ou baixado por outra forma, como Pix
- * (chamado 52496; a baixa usa por services/financeiro/baixa/boleto_registrado.js).
+ * Boleto registrado no banco quando o título a receber é excluído (chamado 52462), baixado por outra forma, como Pix
+ * (chamado 52496; a baixa usa por services/financeiro/baixa/boleto_registrado.js), ou quando o tipo de recebimento do
+ * título é trocado no cadastro (chamado 52384; controllers/financeiro/contas_receber.js, update).
  *
  * Desktop (FINANCEIRO/RECEBER.pas e u_consultaReceber.pas, btnExcluirClick + baixarBoletoAPI): título com
  * DATA_REGISTRO_BOLETO_API preenchida e BAIXADO_API <> 'S' tem o boleto em aberto no banco; ao excluir, o desktop pede
@@ -170,14 +171,15 @@ async function baixarNoBanco(lista) {
 }
 
 /**
- * Pede ao banco, antes da exclusão, a baixa dos boletos do motor do SAX Web. Banco fora do ar: para no primeiro, sem
- * esperar o tempo limite de cada título. Devolve { baixados, falhas, remessa } (remessa: títulos da cobrança por arquivo).
+ * Pede ao banco, antes da exclusão (ou da troca do tipo de recebimento: `acao`), a baixa dos boletos do motor do SAX Web.
+ * Banco fora do ar: para no primeiro, sem esperar o tempo limite de cada título. Devolve { baixados, falhas, remessa }
+ * (remessa: títulos da cobrança por arquivo).
  */
-async function baixarMotorNoBanco(lista, usuario) {
+async function baixarMotorNoBanco(lista, usuario, { acao } = {}) {
 	const res = { baixados: [], falhas: [], remessa: [] };
 	for (const tit of lista) {
 		try {
-			const r = await registro.baixarAgora(tit.codigo, usuario);
+			const r = acao ? await registro.baixarAgora(tit.codigo, usuario, { acao }) : await registro.baixarAgora(tit.codigo, usuario);
 			if (r.remessa) res.remessa.push(tit);
 			else res.baixados.push(tit.codigo);
 		} catch (e) {
