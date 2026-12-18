@@ -225,7 +225,14 @@ async function gerarTituloDoOrcamento(t, { link, dados, cartaoId = 0, codBaixa, 
 		Object.assign(resultado, { destino: 'conta', lancamento, conta: Number(tipo.conta) });
 	}
 	if (antecipado) {
-		resultado.credito = await credito.lancar(t, { cliente: dados.cliente, valor, data: hoje, historico, tipo: 'C' });
+		resultado.credito = await credito.lancar(t, { cliente: dados.cliente, valor, data: hoje, historico, tipo: 'C', orcamento: dados.orcamento });
+		// Reforma Tributária (chamado 52508): pendência da nota de débito do pedido. O cliente já pagou pelo link, então o
+		// pedido não é recusado aqui; quem emite a nota confere os itens com saldo
+		const notaDebito = require('../../vendas/nota_debito_antecipacao/registro');
+		if (Number(dados.orcamento) > 0 && await notaDebito.exige(t, { filial: dados.filial, data: hoje })) {
+			const id = await notaDebito.registrar(t, { filial: dados.filial, cliente: dados.cliente, orcamento: dados.orcamento, credClieId: resultado.credito, ctReceb: codigo, data: hoje, valor });
+			if (id) resultado.nota_debito = { id, prazo: require('../../vendas/nota_debito_antecipacao/regras').prazo(hoje) };
+		}
 	}
 	logs.push(`BAIXA DO TITULO GERADO PELO LINK DE PAGAMENTO DO ORCAMENTO/PEDIDO - Cod.: ${codigo}; Valor: ${b.moeda(valor)}; Recebimento Antecipado: ${antecipado ? 'S' : 'N'}; Movimento de Conta: ${movimenta && !comCartao ? 'S' : 'N'}; Cartao: ${comCartao ? 'S' : 'N'}`);
 	return resultado;

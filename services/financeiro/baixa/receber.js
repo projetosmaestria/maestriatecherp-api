@@ -7,6 +7,7 @@ const credito = require('./credito');
 const cheque = require('./cheque');
 const cartao = require('./cartao');
 const juros = require('./juros');
+const notaDebito = require('../../vendas/nota_debito_antecipacao/registro');
 
 /*
  * Baixa de títulos a receber com todas as espécies, como o SAX desktop (BAIXAR_RECEBER.pas, btnBaixarClick;
@@ -361,7 +362,7 @@ async function baixarAgrupamento(t, { l, pago, parcial, data, vencimentoRestante
  * credito: { cliente, valor } } }. opcoes: { usuario, permissoes: { '102.17': bool, ... }, transaction, simular }. Com
  * simular, faz tudo e desfaz (as mesmas conferências e recusas, sem gravar nada).
  */
-async function baixar(pedidoBruto, { usuario, permissoes = null, transaction = null, simular = false } = {}) {
+async function baixar(pedidoBruto, { usuario, permissoes = null, transaction = null, simular = false, req = null } = {}) {
 	const pedido = normalizar(pedidoBruto);
 	const pode = (c) => !permissoes || !!permissoes[c];
 	return b.comTravaCodBaixa(() => b.emTransacao(transaction, async (t) => {
@@ -419,6 +420,10 @@ async function baixar(pedidoBruto, { usuario, permissoes = null, transaction = n
 			if (!clienteUnico) throw new b.ErroBaixa(422, 'Não é possível receber a mais na baixa de títulos de vários clientes: informe o valor a mais como troco.');
 		}
 		if (pedido.antecipar && !clienteUnico) throw new b.ErroBaixa(422, 'Com "Antecipar", baixe títulos de um só cliente.');
+		// Reforma Tributária (chamado 52508): a antecipação a partir do início da nota de débito (parâmetro da empresa)
+		// precisa do pedido de venda do cliente, de onde saem os itens da nota de débito
+		const exigeNotaDebito = pedido.antecipar && await notaDebito.exige(t, { filial: primeiro.tit.filial, data: pedido.data });
+		if (exigeNotaDebito) await notaDebito.conferirPedido(t, { orcamento: pedido.orcamento, cliente: clienteUnico, filial: primeiro.tit.filial });
 
 		// Crédito do cliente (saldo travado na transação)
 		let clienteCredito = null;
@@ -640,7 +645,10 @@ async function baixar(pedidoBruto, { usuario, permissoes = null, transaction = n
 		if (pedido.antecipar) {
 			const id = await credito.lancar(t, { cliente: clienteUnico, tipo: 'C', valor: pago, data: pedido.data, orcamento: pedido.orcamento,
 				historico: `Crédito gerado pela baixa do documento ${docs}, Valor ${b.moeda(pago)}, Cliente ${nomeCliente(primeiro.tit)} - Tipo Recebimento ${primeiro.regra.nome || ''} Hist ${pedido.historico}` });
-			creditos.push({ id, cliente: clienteUnico, tipo: 'C', valor: pago, antecipado: true });
+			const nd = exigeNotaDebito ? await notaDebito.antecipacao(t, {
+				filial: primeiro.tit.filial, cliente: clienteUnico, orcamento: pedido.orcamento, credClieId: id, ctReceb: primeiro.tit.codigo, data: pedido.data, valor: pago, usuario, req,
+			}) : null;
+			creditos.push({ id, cliente: clienteUnico, tipo: 'C', valor: pago, antecipado: true, ...(nd ? { nota_debito: { id: nd.id, prazo: nd.prazo } } : {}) });
 		}
 
 		// Agrupamento: os originadores ficam ligados aos mesmos lançamentos, cheques, cartões e créditos (como o desktop)
@@ -731,7 +739,7 @@ async function estornar(pedido, opcoes = {}) {
 	return opcoes.transaction || opcoes.simular ? estornarNaTransacao(pedido, opcoes) : b.comTravaCodBaixa(() => estornarNaTransacao(pedido, opcoes));
 }
 
-async function estornarNaTransacao({ codigo }, { simular = false, transaction = null } = {}) {
+async function estornarNaTransacao({ codigo }, { simular = false, transaction = null, req = null } = {}) {
 	return b.emTransacao(transaction, async (t) => {
 		const base = await titulo.ler(t, 'R', codigo, { travar: !simular });
 		if (!base) throw new b.ErroBaixa(404, `Título a receber ${codigo} não encontrado.`);
@@ -810,6 +818,9 @@ async function estornarNaTransacao({ codigo }, { simular = false, transaction = 
 				erros.push(`O crédito gerado nesta baixa para ${c.nome || `o cliente ${cliente}`} (R$ ${b.moeda(-delta)}) já foi usado: o saldo atual é R$ ${b.moeda(c.credito)}. Estorne antes o que usou o crédito.`);
 			}
 		}
+		// Nota de débito da antecipação: emitida bloqueia o estorno; pendente ou dispensada é cancelada junto
+		const nd = antecipados.length ? await notaDebito.aoEstornarTitulos(t, titulos.map((x) => x.codigo), { simular, req }) : { erros: [] };
+		erros.push(...nd.erros);
 		if (erros.length) throw new b.ErroBaixa(409, erros.join(' '), { erros });
 
 		const resumo = {

@@ -170,10 +170,17 @@ function validarManual({ historico, caracteristica }) {
 }
 
 /** Novo lançamento manual (crédito ou débito) com a data de hoje. Devolve o lançamento gravado. */
-async function lancarManual({ cliente, tipo, valor, historico, caracteristica = 'N' }, transaction = null) {
+/*
+ * Lançamento manual. `antecipacao` ({ orcamento }) marca o crédito como antecipação do pedido de venda (Reforma
+ * Tributária, chamado 52508): o pedido é conferido (mesmo cliente, aprovado e com saldo a faturar), fica gravado no
+ * crédito (ORCAMENTO_ID) e, a partir do início da nota de débito da empresa do pedido, nasce a pendência da nota.
+ * opcoes: { usuario, req } (req para a empresa liberada ao usuário e a auditoria da pendência).
+ */
+async function lancarManual({ cliente, tipo, valor, historico, caracteristica = 'N', antecipacao = null }, transaction = null, { usuario = null, req = null } = {}) {
 	const { texto, problemas } = validarManual({ historico, caracteristica });
 	const v = b.r2(valor);
 	if (!['C', 'D'].includes(tipo)) problemas.push('Informe se é crédito ou débito');
+	else if (antecipacao && tipo !== 'C') problemas.push('A antecipação de pedido é sempre um crédito do cliente');
 	if (!(Number(cliente) > 0)) problemas.push('Informe o cliente');
 	if (!(v > 0)) problemas.push('Informe um valor maior que zero');
 	else if (v > 99999999.99) problemas.push('O valor deve ser de até 99.999.999,99');
@@ -181,9 +188,18 @@ async function lancarManual({ cliente, tipo, valor, historico, caracteristica = 
 	return b.emTransacao(transaction, async (t) => {
 		const dono = await ler(t, cliente, { travar: true });
 		if (!dono) throw new b.ErroBaixa(422, 'Cliente não encontrado', ['Cliente não encontrado']);
-		const id = await lancar(t, { cliente: dono.codigo, tipo, valor: v, data: b.agora().data, historico: texto, caracteristica });
+		const notaDebito = antecipacao ? require('../../vendas/nota_debito_antecipacao/registro') : null;
+		const pedido = antecipacao ? await notaDebito.conferirPedido(t, { orcamento: antecipacao.orcamento, cliente: dono.codigo, filial: 0 }) : null;
+		if (pedido && req && !(await require('../../../utils/filiais_usuario').liberada(req, pedido.FILIAL))) {
+			throw new b.ErroBaixa(422, `O pedido ${pedido.CODIGO} é de uma empresa não liberada para você.`, ['Pedido de empresa não liberada']);
+		}
+		const hoje = b.agora().data;
+		const id = await lancar(t, { cliente: dono.codigo, tipo, valor: v, data: hoje, historico: texto, caracteristica, orcamento: pedido ? pedido.CODIGO : 0 });
+		const nota = pedido ? await notaDebito.antecipacao(t, {
+			filial: pedido.FILIAL, cliente: dono.codigo, orcamento: pedido.CODIGO, credClieId: id, data: hoje, valor: v, usuario, req,
+		}) : null;
 		const [gravado] = await lancamentos(t, [id]);
-		return { lancamento: gravado, antes: dono, depois: await ler(t, dono.codigo) };
+		return { lancamento: gravado, antes: dono, depois: await ler(t, dono.codigo), pedido: pedido ? Number(pedido.CODIGO) : 0, nota_debito: nota };
 	});
 }
 
@@ -205,7 +221,7 @@ async function alterarManual(codigo, { historico, caracteristica }, transaction 
  * Exclui lançamentos manuais, tudo ou nada: se algum veio de uma baixa ou de uma nota, nenhum é excluído (409 com a
  * lista). O saldo do cliente volta pelo valor de cada lançamento (crédito tirado diminui, débito tirado devolve).
  */
-async function excluirManual(codigos, transaction = null) {
+async function excluirManual(codigos, transaction = null, { req = null } = {}) {
 	return b.emTransacao(transaction, async (t) => {
 		const lista = await lancamentos(t, codigos, { travar: true });
 		if (!lista.length) throw new b.ErroBaixa(404, 'Lançamento(s) de crédito não encontrado(s).');
@@ -215,6 +231,9 @@ async function excluirManual(codigos, transaction = null) {
 			const detalhes = bloqueados.map((x) => `Lançamento ${x.l.codigo}: ${x.motivo}`);
 			throw new b.ErroBaixa(409, `Nenhum lançamento foi excluído: lançamento gerado ou usado por uma baixa ou nota não pode ser excluído aqui; desmarque-o. ${detalhes.join('; ')}`, detalhes);
 		}
+		// Crédito de antecipação de pedido: nota de débito emitida bloqueia; a pendência é cancelada junto
+		const nd = await require('../../vendas/nota_debito_antecipacao/registro').aoExcluirCreditos(t, lista.map((l) => l.codigo), { req });
+		if (nd.erros.length) throw new b.ErroBaixa(409, `Nenhum lançamento foi excluído: ${nd.erros.join(' ')}`, nd.erros);
 		for (const cliente of [...new Set(lista.map((l) => l.cliente))].sort((x, y) => x - y)) await ler(t, cliente, { travar: true });
 		for (const l of lista) await reverter(t, { cliente: l.cliente, tipo: l.tipo, valor: l.valor });
 		await b.executar(`DELETE FROM ${b.FIN()}.cred_clie WHERE CODIGO IN (:ids)`, { ids: lista.map((l) => l.codigo) }, t);
