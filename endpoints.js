@@ -56,6 +56,10 @@ module.exports = function (app) {
     app.use('/projeto_cronograma', require('./routes/geral/projeto_cronograma'));
     app.use('/projeto_carga', require('./routes/geral/projeto_carga'));
     app.use('/regiao', require('./routes/geral/regiao'));
+    // Editora > Cadastro: tipos de periódico (401), periodicidades (402) e periódicos (403)
+    app.use('/editora/tipo_periodico', require('./routes/editora/tipo_periodico'));
+    app.use('/editora/periodicidade', require('./routes/editora/periodicidade'));
+    app.use('/editora/periodico', require('./routes/editora/periodico'));
     app.use('/subregiao', require('./routes/geral/subregiao'));
     app.use('/tagliari_planilha', require('./routes/geral/tagliari_planilha'));
     app.use('/veiculos', require('./routes/geral/veiculos'));

@@ -861,6 +861,19 @@ const TELAS = {
 		return { colunas: c.colunas(), permitido: async () => () => true };
 	},
 	// Venda e Faturamento > Cadastros > Produtos > Características (sem as colunas de orçamento nos bancos sem carac_orca, ver consulta.opcoesBanco)
+	// Editora > Cadastro
+	editora_tipos_periodico: () => {
+		const s = require('../../services/editora/tipo_periodico');
+		return { colunas: s.colunas(), permitido: async () => () => true };
+	},
+	editora_periodicidades: () => {
+		const s = require('../../services/editora/periodicidade');
+		return { colunas: s.colunas(), permitido: async () => () => true };
+	},
+	editora_periodicos: () => {
+		const s = require('../../services/editora/periodico');
+		return { colunas: s.colunas(), permitido: async () => () => true };
+	},
 	caracteristicas: () => {
 		const c = require('../../services/vendas/caracteristica/catalogo');
 		return { colunas: c.colunas(), permitido: async () => () => true };

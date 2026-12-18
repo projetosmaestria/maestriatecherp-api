@@ -20,6 +20,7 @@ const ETAPAS = [
   ['Financeiro (bancos, contas, plano, títulos, conciliação, DRE)', require('./dados/financeiro')],
   ['Compras (notas de entrada, requisições e orçamentos para aprovação)', require('./dados/compras')],
   ['Orçamentos, ordens de serviço e pedidos de venda', require('./dados/pedidos_venda')],
+  ['Editora: tipos de periódico, periodicidades (uma alterada; Quinzenal e Boletim sem uso), periódicos pela API com planos de assinatura (um inativo, um como serviço, um alterado) e edições das duas primeiras revistas', require('./dados/editora')],
   ['Laudo técnico da OS de manutenção corretiva (pela API, com uma alteração e três fotos desenhadas)', require('./dados/laudos_os')],
   ['Faturamento de vendas (notas de saída para o painel da tela inicial de Vendas)', require('./dados/faturamento')],
   ['Pesagem (balança): finalizadas, em aberto, só saída, tara, uma ligada a nota e origem/destino nova pela API', require('./dados/pesagens')],
