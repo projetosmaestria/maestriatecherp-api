@@ -38,9 +38,9 @@ const erroDeTabela = (code, mensagem = code) => Object.assign(new Error(mensagem
 const prepararGarantias = (lista) => quando(/FROM garantia WHERE ID = :codigo/, (r) => lista.filter((g) => g.codigo === r.codigo));
 
 describe('leitura dos dados', () => {
-	test('tira espaços das pontas e grava em maiúsculas, como o desktop', () => {
-		const { dados, problemas } = garantias.lerDados({ descricao: '  12 meses pelo fabricante ' });
-		expect(dados).toEqual({ descricao: '12 MESES PELO FABRICANTE' });
+	test('tira espaços das pontas e grava como foi digitado (sem forçar maiúsculas)', () => {
+		const { dados, problemas } = garantias.lerDados({ descricao: '  12 meses pelo Fabricante ' });
+		expect(dados).toEqual({ descricao: '12 meses pelo Fabricante' });
 		expect(problemas).toEqual([]);
 	});
 
@@ -54,11 +54,11 @@ describe('leitura dos dados', () => {
 describe('validação no banco', () => {
 	test('descrição repetida é recusada (ignorando o próprio registro)', async () => {
 		quando(/FROM garantia WHERE UPPER\(TRIM\(DESCRICAO\)\) = :descricao/, (r) => (r.codigo === 7 ? [] : [{ codigo: 7 }]));
-		await expect(garantias.validar({ descricao: '1 ano' })).rejects.toMatchObject({ tipo: 'invalido', detalhes: { erros: ['A garantia "1 ANO" já foi cadastrada (código 7).'] } });
-		await expect(garantias.validar({ descricao: '1 ano' }, 7)).resolves.toEqual({ descricao: '1 ANO' });
+		await expect(garantias.validar({ descricao: '1 ano' })).rejects.toMatchObject({ tipo: 'invalido', detalhes: { erros: ['A garantia "1 ano" já foi cadastrada (código 7).'] } });
+		await expect(garantias.validar({ descricao: '1 ano' }, 7)).resolves.toEqual({ descricao: '1 ano' });
 	});
 
-	test('compara já em maiúsculas', async () => {
+	test('a repetição não diferencia maiúsculas de minúsculas', async () => {
 		quando(/FROM garantia WHERE UPPER/, (r) => { expect(r.descricao).toBe('6 MESES'); return []; });
 		await garantias.validar({ descricao: '6 meses' });
 	});

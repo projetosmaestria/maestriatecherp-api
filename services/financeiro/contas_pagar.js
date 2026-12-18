@@ -134,6 +134,26 @@ async function bloqueiosExclusao(codigos, transaction) {
 }
 
 /**
+ * Linhas que só existem por causa do título (rateio, históricos, alçada pendente e remessa não enviada): saem junto
+ * com ele, para não sobrar órfão (revisão do banco de 18/12/2026). A trilha da alçada fica, como histórico. Base sem
+ * as tabelas da alçada ou da remessa (a mesma API atende todos os clientes): a tabela que não existe é ignorada.
+ */
+const FILHOS = [
+    { tabela: 'ct_rateio', condicao: 'PAGAR_ID IN (:lista) AND IFNULL(RECEBER_ID, 0) = 0' },
+    { tabela: 'historico_pagar', condicao: 'PAGAR_ID IN (:lista)' },
+    { tabela: 'aprovacao_pendencia', condicao: 'PAGAR_ID IN (:lista)' },
+    { tabela: 'aprovacao_titulo', condicao: 'PAGAR_ID IN (:lista)' },
+    { tabela: 'pagamento_titulo', condicao: "PAGAR_ID IN (:lista) AND SITUACAO NOT IN ('RE', 'AG')" },
+];
+
+async function apagarFilhos(db, lista, transaction) {
+    for (const f of FILHOS) {
+        await db.query(`DELETE FROM ${P()}_financeiro.${f.tabela} WHERE ${f.condicao}`, { replacements: { lista }, transaction })
+            .catch((erro) => { if (!/doesn't exist|ER_NO_SUCH_TABLE/i.test(String((erro && erro.message) || ''))) throw erro; });
+    }
+}
+
+/**
  * Exclui títulos a pagar já conferidos por bloqueiosExclusao, na transação de quem chama. A quantidade excluída precisa
  * bater; erro do gatilho de ct_pagar (remessa, SQLSTATE 45000) sobe para quem chama responder 409.
  */
@@ -141,6 +161,7 @@ async function excluir(codigos, transaction) {
     const lista = [...new Set((codigos || []).map(Number).filter((c) => c > 0))];
     if (!lista.length) return 0;
     const db = (transaction && transaction.sequelize) || db_financeiro;
+    await apagarFilhos(db, lista, transaction);
     const [, meta] = await db.query(`DELETE FROM ${P()}_financeiro.ct_pagar WHERE CODIGO IN (:lista)`, { replacements: { lista }, transaction });
     const excluidos = meta && meta.affectedRows !== undefined ? meta.affectedRows : Number(meta) || 0;
     if (excluidos !== lista.length) throw new Error('A quantidade excluída não confere; nada foi excluído.');

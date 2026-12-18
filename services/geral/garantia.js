@@ -54,7 +54,8 @@ async function naTabela(operacao) {
 
 /** Lê e limpa o que veio da tela; devolve os dados e os problemas que não dependem do banco. */
 function lerDados(corpo) {
-	const descricao = String(corpo.descricao ?? '').trim().toUpperCase();
+	// Grava como o usuário digitou (o desktop forçava maiúsculas); a repetição é conferida sem diferenciar maiúsculas
+	const descricao = String(corpo.descricao ?? '').trim();
 	const problemas = [];
 	if (!descricao) problemas.push('Informe a descrição.');
 	else if (descricao.length > TAMANHO_DESCRICAO) problemas.push(`A descrição deve ter até ${TAMANHO_DESCRICAO} caracteres.`);
@@ -67,7 +68,7 @@ async function validar(corpo, codigoAtual = null) {
 	if (dados.descricao && !problemas.length) {
 		const [repetida] = await consultar(
 			'SELECT ID codigo FROM garantia WHERE UPPER(TRIM(DESCRICAO)) = :descricao AND ID <> :codigo LIMIT 1',
-			{ descricao: dados.descricao, codigo: codigoAtual || 0 });
+			{ descricao: dados.descricao.toUpperCase(), codigo: codigoAtual || 0 });
 		if (repetida) problemas.push(`A garantia "${dados.descricao}" já foi cadastrada (código ${helper.verificarCodificarPk(repetida.codigo)}).`);
 	}
 	if (problemas.length) throw new ErroGarantia('invalido', problemas.join(' '), { erros: problemas });

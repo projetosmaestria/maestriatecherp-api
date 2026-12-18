@@ -10,6 +10,7 @@ const regrasVenda = require('./pedido_venda_parametros');
 const formularioVenda = require('./pedido_venda_formulario');
 const pedidoVersao = require('../../services/vendas/pedido_versao');
 const statusPedido = require('../../services/vendas/status_pedido');
+const estoque = require('../../services/estoque/movimento');
 
 /*
  * Vendas > Orçamentos, Ordens de serviço e Pedidos (SAX Web). Uma tabela só no SAX desktop: cad_orca (cabeçalho),
@@ -591,7 +592,10 @@ module.exports.status = async function (req, res) {
 };
 
 // Partes do orçamento apagadas junto com ele (as demais tabelas ligadas por chave estrangeira bloqueiam a exclusão)
+// Tabelas filhas apagadas junto (pela coluna ORCAMENTO; comis_orca liga pelo COD_PED). comis_orca e a separação de lotes
+// (lotes_series_orca, pela rotina única de estoque) entraram na revisão do banco de 18/12/2026: ficavam órfãs.
 const PARTES = ['pro_orca', 'ser_orca', 'par_orca', 'obs_orc', 'grad_orca', 'hist_orc', 'vend_orca', 'comp_orca'];
+const PARTES_POR_PEDIDO = ['comis_orca'];
 
 /**
  * DELETE /pedidos_venda/:ids (lista separada por vírgula) — só orçamentos e OS em aberto ou reprovados, sem nada
@@ -637,6 +641,10 @@ module.exports.excluir = async function (req, res) {
 				for (const tabela of PARTES) {
 					await executar(`DELETE FROM ${P()}_principal.${tabela} WHERE ORCAMENTO IN (:codigos)`, { codigos }, transaction);
 				}
+				for (const tabela of PARTES_POR_PEDIDO) {
+					await executar(`DELETE FROM ${P()}_principal.${tabela} WHERE COD_PED IN (:codigos)`, { codigos }, transaction);
+				}
+				for (const orcamento of codigos) await estoque.apagarReservaLotesOrca({ orcamento }, { transaction, req });
 				// Anexos (anexo_pedido sai pela chave estrangeira; o arquivo em anexo ficaria sem vínculo): só os exclusivos do registro
 				await executar(`DELETE a FROM ${P()}_principal.anexo a JOIN ${P()}_principal.anexo_pedido v ON v.ANEXO_ID = a.ID
 					WHERE v.PEDIDO_ID IN (:codigos) AND NOT EXISTS (SELECT 1 FROM ${P()}_principal.anexo_pedido o WHERE o.ANEXO_ID = a.ID AND o.PEDIDO_ID NOT IN (:codigos))`, { codigos }, transaction);
