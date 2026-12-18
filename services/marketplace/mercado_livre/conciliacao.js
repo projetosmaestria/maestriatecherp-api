@@ -4,7 +4,7 @@ const localizacao = require('./localizacao');
 const leitor = require('./leitor_liberacoes');
 const movimentos = require('./movimentos');
 const contas = require('./contas');
-const { TIPOS } = require('./tipos');
+const { TIPOS, TARIFAS_PEDIDO, rotulo } = require('./tipos');
 
 const b = baixa.banco;
 
@@ -71,10 +71,22 @@ const DESPESAS = [
 // Custo de oferecer desconto: despesa só quando o título está pelo preço cheio (classificarVenda); na devolução, o
 // reembolso dele é separado como o das tarifas
 const DESPESA_CUPOM = { tipo: 'cupom', campo: 'cupomVendedor', desktop: 'DESCONTO' };
-const DESPESAS_LANCADAS = [...DESPESAS, DESPESA_CUPOM];
+// Taxas do pedido que vêm como movimento próprio (Shopee: taxa de serviço, de transação, afiliados): o débito do
+// movimento é a despesa do tipo dele (valoresDaVenda). O Mercado Livre não gera esses tipos.
+const DESPESAS_PEDIDO = TARIFAS_PEDIDO.map((tipo) => ({ tipo, campo: null, desktop: tipo === 'afiliados' ? 'COMISSAO' : 'TARIFA' }));
+const DESPESAS_LANCADAS = [...DESPESAS, DESPESA_CUPOM, ...DESPESAS_PEDIDO];
 const DEVOLUCOES = new Set(['devolucao', 'reclamacao', 'chargeback', 'frete_devolucao']);
 // Tipos que aparecem nos parâmetros da conta (plano, centro, fornecedor, tipo de pagamento)
-const TIPOS_PARAMETRO = ['comissao', 'frete', 'parcelamento', 'impostos', 'cupom', 'venda', 'cobranca', 'credito_avulso', 'devolucao', 'outro'];
+const TIPOS_PARAMETRO_ML = ['comissao', 'frete', 'parcelamento', 'impostos', 'cupom', 'venda', 'cobranca', 'credito_avulso', 'devolucao', 'outro'];
+const TIPOS_PARAMETRO_SHOPEE = ['comissao', ...TARIFAS_PEDIDO, 'frete', 'impostos', 'cupom', 'venda', 'ajuste', 'devolucao', 'outro'];
+const TIPOS_PARAMETRO = [...new Set([...TIPOS_PARAMETRO_ML, ...TIPOS_PARAMETRO_SHOPEE])];
+/** Tipos dos parâmetros da conta, conforme o marketplace. */
+const tiposParametro = (plataforma) => (String(plataforma || '').toUpperCase() === 'SHOPEE' ? TIPOS_PARAMETRO_SHOPEE : TIPOS_PARAMETRO_ML);
+// Nome da carteira do marketplace nas mensagens e históricos
+const CARTEIRAS = { SHOPEE: 'carteira da Shopee' };
+const NOMES = { SHOPEE: 'Shopee' };
+const carteira = (conta) => CARTEIRAS[String((conta && conta.plataforma) || '').toUpperCase()] || 'Mercado Pago';
+const nomeMarketplace = (conta) => NOMES[String((conta && conta.plataforma) || '').toUpperCase()] || 'Mercado Livre';
 
 const r2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
 const soma = (lista, f) => r2(lista.reduce((s, x) => s + (Number(f(x)) || 0), 0));
@@ -123,10 +135,13 @@ function valoresDaVenda(pendentes) {
     const desconto = soma(vendas, (m) => m.cupomVendedor);
     const despesas = {};
     for (const d of DESPESAS) despesas[d.tipo] = r2(-soma(vendas, (m) => m[d.campo]));
+    // Taxas do pedido em movimento próprio (Shopee): só contam junto com a venda
+    const taxas = vendas.length ? pendentes.filter((m) => TARIFAS_PEDIDO.includes(m.tipo)) : [];
+    for (const m of taxas) despesas[m.tipo] = r2((despesas[m.tipo] || 0) + m.valorDebito - m.valorCredito);
     return {
         vendas, bruto, desconto, valorTitulo: r2(bruto + desconto), despesas,
         totalDespesas: r2(Object.values(despesas).reduce((s, v) => s + v, 0)),
-        liquidoVenda: liquidoDe(vendas), liquido: liquidoDe(pendentes),
+        liquidoVenda: liquidoDe([...vendas, ...taxas]), liquido: liquidoDe(pendentes),
     };
 }
 
@@ -152,6 +167,8 @@ function lancamentosDaDevolucao(venda) {
         if (m.tipo === 'reserva') {
             reserva = r2(reserva + liquido);
             reservaMov = reservaMov || m;
+        } else if (liquido < 0 && TARIFAS_PEDIDO.includes(m.tipo)) {
+            item(m, 'D', m.tipo, -liquido, TIPOS[m.tipo].rotulo);
         } else if (liquido < 0) {
             item(m, 'D', 'devolucao', -liquido, `Devolução ao comprador (${m.descricao || (TIPOS[m.tipo] || TIPOS.devolucao).rotulo})`);
         } else if (m.tipo === 'venda') {
@@ -175,7 +192,7 @@ function lancamentosDaDevolucao(venda) {
 /** O que falta nos parâmetros para conciliar a devolução (lista de textos; vazia = pode conciliar). */
 function pendenciasDaDevolucao(venda, conta, params) {
     const faltam = [];
-    if (!(Number(conta.conta_movimento_id) > 0)) faltam.push('a conta movimento do Mercado Pago (cadastro da conta)');
+    if (!(Number(conta.conta_movimento_id) > 0)) faltam.push(`a conta movimento do ${carteira(conta)} (cadastro da conta)`);
     const usados = new Map();
     for (const x of venda.lancamentos_devolucao || []) usados.set(x.parametro, usados.get(x.parametro) || x.natureza === 'D');
     for (const [tipo, debito] of usados) {
@@ -333,10 +350,10 @@ async function parametros(conta, t) {
     const mapa = {};
     for (const l of linhas) mapa[l.tipo] = { ...(mapa[l.tipo] || {}), ...Object.fromEntries(Object.entries(l).filter(([, x]) => x !== null)) };
     const saida = {};
-    for (const tipo of TIPOS_PARAMETRO) {
+    for (const tipo of tiposParametro(conta.plataforma)) {
         const p = mapa[tipo] || {};
         saida[tipo] = {
-            tipo, rotulo: (TIPOS[tipo] || TIPOS.outro).rotulo, plano: Number(p.plano) || 0, centro: Number(p.centro) || 0,
+            tipo, rotulo: rotulo(tipo, conta.plataforma), plano: Number(p.plano) || 0, centro: Number(p.centro) || 0,
             fornecedor: Number(p.fornecedor) || Number(conta.fornecedor_id) || 0, tipo_pagamento: Number(p.tipo_pagamento) || Number(conta.tipo_pagamento_id) || 0,
             fornecedor_proprio: Number(p.fornecedor) || 0, tipo_pagamento_proprio: Number(p.tipo_pagamento) || 0,
         };
@@ -347,10 +364,10 @@ async function parametros(conta, t) {
 /** O que falta nos parâmetros para baixar a venda (lista de textos; vazia = pode baixar). */
 function pendenciasDaBaixa(venda, conta, params) {
     const faltam = [];
-    if (!(Number(conta.conta_movimento_id) > 0)) faltam.push('a conta movimento do Mercado Pago (cadastro da conta)');
+    if (!(Number(conta.conta_movimento_id) > 0)) faltam.push(`a conta movimento do ${carteira(conta)} (cadastro da conta)`);
     for (const d of DESPESAS_LANCADAS) {
         if (!(venda.despesas[d.tipo] > 0)) continue;
-        const p = params[d.tipo];
+        const p = params[d.tipo] || { rotulo: rotulo(d.tipo, conta.plataforma) };
         const n = [];
         if (!p.plano) n.push('plano financeiro');
         if (!p.fornecedor) n.push('fornecedor');
@@ -513,9 +530,9 @@ async function inserirLote(t, conta, params, { usuarioId }) {
              EMPRESA_TARIFAS_ID, FORNECEDOR_TARIFAS_ID, PLANO_FINANCEIRO_TARIFAS_ID, CENTRO_CUSTO_TARIFAS_ID, TIPO_PAGAMENTO_TARIFAS_ID, CONTA_CORRENTE_TARIFAS_ID,
              EMPRESA_FRETE_ID, FORNECEDOR_FRETE_ID, PLANO_FINANCEIRO_FRETE_ID, CENTRO_CUSTO_FRETE_ID, TIPO_PAGAMENTO_FRETE_ID, CONTA_CORRENTE_FRETE_ID,
              MARKETPLACE_CONTA_ID)
-        VALUES ('MERCADO_LIVRE', :agora, :usuario, :hoje, :conta,
+        VALUES (:marketplace, :agora, :usuario, :hoje, :conta,
              :empresa, :fc, :pc, :cc, :tc, :conta, :empresa, :ft, :pt, :ct, :tt, :conta, :empresa, :ff, :pf, :cf, :tf, :conta, :mkt)`, {
-        agora: agora(), usuario: Number(usuarioId) || 0, hoje: b.agora().data, conta: Number(conta.conta_movimento_id) || null, empresa: conta.empresa_id,
+        marketplace: conta.plataforma || 'MERCADO_LIVRE', agora: agora(), usuario: Number(usuarioId) || 0, hoje: b.agora().data, conta: Number(conta.conta_movimento_id) || null, empresa: conta.empresa_id,
         fc: p('comissao', 'fornecedor'), pc: p('comissao', 'plano'), cc: p('comissao', 'centro'), tc: p('comissao', 'tipo_pagamento'),
         ft: p('parcelamento', 'fornecedor'), pt: p('parcelamento', 'plano'), ct: p('parcelamento', 'centro'), tt: p('parcelamento', 'tipo_pagamento'),
         ff: p('frete', 'fornecedor'), pf: p('frete', 'plano'), cf: p('frete', 'centro'), tf: p('frete', 'tipo_pagamento'), mkt: conta.id,
@@ -555,7 +572,7 @@ function filialDaVenda(venda, conta) {
     return candidatas.find((n) => aceitas.has(n)) || Number(conta.empresa_id);
 }
 
-const historicoVenda = (venda) => `Mercado Livre pedido ${venda.numero || venda.chave}`;
+const historicoVenda = (venda, conta) => `${nomeMarketplace(conta)} pedido ${venda.numero || venda.chave}`;
 const dataDe = (venda) => String(venda.data || b.agora().data).slice(0, 10);
 
 /** Recarrega as vendas pedidas dentro da transação (com trava nos movimentos) e confere que existem. */
@@ -601,7 +618,7 @@ async function baixar(conta, { chaves, usuarioId }) {
                 const pv = params.venda;
                 const codigo = await baixa.titulo.inserirReceber(t, {
                     filial: filialDaVenda(v, conta), documento: String(v.numero).slice(-20), cliente: v.pedido.cliente || 0, valor: v.valor_titulo, data,
-                    historico: `${historicoVenda(v)} (Full)`, plano: pv.plano, centro: pv.centro, tipoRecebimento: pv.tipo_pagamento, vendedor: (v.pedido && v.pedido.vendedor) || 0,
+                    historico: `${historicoVenda(v, conta)} (Full)`, plano: pv.plano, centro: pv.centro, tipoRecebimento: pv.tipo_pagamento, vendedor: (v.pedido && v.pedido.vendedor) || 0,
                 });
                 await registrarLancamento(t, { lote, conta, grupo: v.chave, movimento: mov.id, tipo: 'TITULO_GERADO', receber: codigo, valor: v.valor_titulo, usuarioId });
                 baixas = [{ tituloId: codigo, valor: v.valor_titulo, desconto: 0, acrescimo: 0 }];
@@ -620,7 +637,7 @@ async function baixar(conta, { chaves, usuarioId }) {
             const codBaixa = await b.proximoCodigoBaixa(t);
             const r = await baixa.baixarPeloExtrato(t, {
                 conta: contaMov, tipoLancamento: 'C', data, valorLinha: v.valor_titulo, codBaixa, titulos: itens,
-                historico: `Baixa ${historicoVenda(v)} - conciliação marketplace (lote ${lote})`,
+                historico: `Baixa ${historicoVenda(v, conta)} - conciliação marketplace (lote ${lote})`,
             });
             for (const x of r.titulos) {
                 await registrarLancamento(t, { lote, conta, grupo: v.chave, movimento: mov.id, tipo: 'BAIXA', receber: x.codigo, mv: r.lancamento, valor: x.depois.valor_pago, ajustes: antes[x.codigo], usuarioId });
@@ -637,7 +654,7 @@ async function baixar(conta, { chaves, usuarioId }) {
                 const codigo = await baixa.gerarPagamentoBaixado(t, [], {
                     data, dataLancamento: data, valor, plano: p.plano, centro: p.centro, filial: filialDaVenda(v, conta), fornecedor: p.fornecedor,
                     conta: contaMov, tipoPagamento: p.tipo_pagamento, documento: String(v.numero).slice(-20),
-                    historico: `${p.rotulo} - ${historicoVenda(v)}`, historicoLancamento: `${p.rotulo} - ${historicoVenda(v)} (lote ${lote})`,
+                    historico: `${p.rotulo} - ${historicoVenda(v, conta)}`, historicoLancamento: `${p.rotulo} - ${historicoVenda(v, conta)} (lote ${lote})`,
                 });
                 const [vinc] = await baixa.titulo.vinculosConta(t, 'P', codigo);
                 await registrarLancamento(t, { lote, conta, grupo: v.chave, movimento: mov.id, tipo: 'DESPESA', despesaTipo: d.tipo, pagar: codigo, mv: vinc ? vinc.lancamento : null, valor, usuarioId });
@@ -679,7 +696,7 @@ async function conciliarDevolucao(conta, { chaves, usuarioId }) {
             for (const x of v.lancamentos_devolucao) {
                 const p = params[x.parametro];
                 const data = x.data || dataDe(v);
-                const texto = `${x.texto} - ${historicoVenda(v)}${doPedido}`;
+                const texto = `${x.texto} - ${historicoVenda(v, conta)}${doPedido}`;
                 const historico = `${texto} - conciliação marketplace (lote ${lote})`;
                 if (x.natureza === 'C') {
                     await conferirCodigos(t, { plano: p.plano, centro: p.centro }, { plano: true });
@@ -729,7 +746,7 @@ async function conferirCodigos(t, { plano, centro, fornecedor, tipoPagamento, co
  * dados: { plano, centro, fornecedor, tipo_pagamento, transferir, historico }; vazios = os dos parâmetros do tipo.
  */
 async function lancarAvulso(conta, { chaves, dados = {}, usuarioId }) {
-    if (!(Number(conta.conta_movimento_id) > 0)) throw new ErroConciliacao(422, 'Informe a conta movimento do Mercado Pago no cadastro da conta antes de lançar.');
+    if (!(Number(conta.conta_movimento_id) > 0)) throw new ErroConciliacao(422, `Informe a conta movimento do ${carteira(conta)} no cadastro da conta antes de lançar.`);
     return b.comTravaCodBaixa(() => b.emTransacao(null, async (t) => {
         const { vendas, params } = await vendasNaTransacao(conta, chaves, t);
         const erros = [];
@@ -763,7 +780,7 @@ async function lancarAvulso(conta, { chaves, dados = {}, usuarioId }) {
                 const contaSaque = Number(conta.conta_saque_id) || 0;
                 await conferirCodigos(t, { contaSaque }, { contaSaque: true });
                 const saida = await baixa.conta.lancar(t, { conta: contaMov, tipo: 'D', valor, data, conciliacao: data, historico: `Saque para a conta ${contaSaque} - ${historico}`, extras: { LANCAMENTO_DIRETO: 'S' } });
-                const entrada = await baixa.conta.lancar(t, { conta: contaSaque, tipo: 'C', valor, data, historico: `Saque do Mercado Pago (conta ${contaMov}) - ${historico}`, extras: { LANCAMENTO_DIRETO: 'S' } });
+                const entrada = await baixa.conta.lancar(t, { conta: contaSaque, tipo: 'C', valor, data, historico: `Saque do ${carteira(conta)} (conta ${contaMov}) - ${historico}`, extras: { LANCAMENTO_DIRETO: 'S' } });
                 await registrarLancamento(t, { lote, conta, grupo: v.chave, movimento: mov.id, tipo: 'TRANSFERENCIA', despesaTipo: 'saque', mv: saida, valor, usuarioId });
                 await registrarLancamento(t, { lote, conta, grupo: v.chave, movimento: mov.id, tipo: 'TRANSFERENCIA', despesaTipo: 'saque', mv: entrada, valor, usuarioId });
                 await vinculoDesktop(t, { lote, mv: saida, tipo: 'TARIFA', movimento: mov.id });
@@ -934,7 +951,7 @@ async function detalheLote(conta, lote) {
 }
 
 module.exports = {
-    SITUACOES, ACOES, DESPESAS, DESPESA_CUPOM, TIPOS_PARAMETRO, ErroConciliacao,
+    SITUACOES, ACOES, DESPESAS, DESPESA_CUPOM, DESPESAS_PEDIDO, TIPOS_PARAMETRO, tiposParametro, ErroConciliacao,
     movimentoDaLinha, agrupar, valoresDaVenda, classificarVenda, pendenciasDaBaixa, lancamentosDaDevolucao, pendenciasDaDevolucao,
     parametros, tolerancia, montarVendas, listar, importar, baixar, conciliarDevolucao, lancarAvulso, vincular, aceitarDiferenca, ignorar,
     lotes, estornar, detalheLote, filialDaVenda,

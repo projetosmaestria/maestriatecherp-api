@@ -88,13 +88,16 @@ module.exports.salvarConta = async function (req, res) {
             if (!antes || !(await filiais.liberada(req, antes.empresa_id))) return res.status(404).json({ message: NAO_ENCONTRADA });
         }
         const erros = [];
+        // Loja da Shopee só entra pela conexão (POST /contas/conectar); aqui só se alteram os dados dela
+        const shopee = Boolean(antes && antes.plataforma === 'SHOPEE');
+        const carteira = shopee ? 'carteira da Shopee' : 'Mercado Pago';
         const empresa = Number(b.empresa || (antes && antes.empresa_id));
         const numero = String(b.numero ?? (antes && antes.usuario_externo_id) ?? '').replace(/\D/g, '');
         if (!empresa || !(await filiais.liberada(req, empresa))) erros.push('Escolha a empresa (só as liberadas para você).');
         if (!/^\d{5,20}$/.test(numero)) erros.push('Informe o número da conta do Mercado Livre/Mercado Pago (só números, o mesmo do nome do arquivo reserve-release-<número>-...).');
         if (!String(b.apelido || '').trim()) erros.push('Informe o nome da conta (ex.: Loja principal).');
         if (String(b.apelido || '').trim().length > 60) erros.push('O nome da conta aceita no máximo 60 caracteres.');
-        if (!(Number(b.conta_movimento) > 0)) erros.push('Escolha a conta movimento do Mercado Pago (onde entram as baixas e as tarifas).');
+        if (!(Number(b.conta_movimento) > 0)) erros.push(`Escolha a conta movimento do ${carteira} (onde entram as baixas e as tarifas).`);
         const tol = b.tolerancia === '' || b.tolerancia === null || b.tolerancia === undefined ? null : Number(String(b.tolerancia).replace(',', '.'));
         if (tol !== null && (!Number.isFinite(tol) || tol < 0 || tol > 100)) erros.push('Tolerância inválida (de 0 a 100 reais; vazio = a da empresa).');
         const cod = (v) => Number(v) || 0;
@@ -103,7 +106,7 @@ module.exports.salvarConta = async function (req, res) {
         if (!(await existe(`SELECT CODIGO FROM ${baixa.banco.FIN()}.ct_mvto WHERE CODIGO = :c`, cod(b.conta_saque)))) erros.push(`Conta do saque ${b.conta_saque} não encontrada.`);
         if (!(await existe(`SELECT CODIGO FROM ${baixa.banco.PUB()}.cad_forn WHERE CODIGO = :c`, cod(b.fornecedor)))) erros.push(`Fornecedor ${b.fornecedor} não encontrado.`);
         if (!(await existe(`SELECT CODIGO FROM ${baixa.banco.FIN()}.tip_rece WHERE CODIGO = :c`, cod(b.tipo_pagamento)))) erros.push(`Tipo de pagamento ${b.tipo_pagamento} não encontrado.`);
-        if (cod(b.conta_saque) && cod(b.conta_saque) === cod(b.conta_movimento)) erros.push('A conta do saque deve ser a conta do banco, diferente da conta do Mercado Pago.');
+        if (cod(b.conta_saque) && cod(b.conta_saque) === cod(b.conta_movimento)) erros.push(`A conta do saque deve ser a conta do banco, diferente da conta do ${carteira}.`);
         // Outras empresas que faturam pela conta (chamado 52438): só as liberadas ao usuário e cadastradas; sem o campo, mantém
         let empresasFaturamento;
         if (b.empresas_faturamento !== undefined) {
@@ -123,6 +126,7 @@ module.exports.salvarConta = async function (req, res) {
         const r = await ml.contas.gravarManual({
             id, empresaId: empresa, numero, apelido: b.apelido, contaMovimento: b.conta_movimento, contaSaque: b.conta_saque,
             fornecedor: b.fornecedor, tipoPagamento: b.tipo_pagamento, tolerancia: tol, empresasFaturamento, usuarioId: req.userId,
+            plataforma: antes ? antes.plataforma : undefined,
         });
         const depois = await ml.contas.obter(r.id);
         await auditoria.registrar(req, { ...LOG_CONTA, registroId: r.id, acao: r.novo ? 'I' : 'A', antes: contaLog(r.antes), depois: contaLog(depois), descricao: depois.apelido });
@@ -169,12 +173,12 @@ module.exports.salvarParametros = async function (req, res) {
         const conta = await contaDaRota(req, res);
         if (!conta) return null;
         const tipos = (req.body && req.body.tipos) || {};
-        const validos = Object.fromEntries(Object.entries(tipos).filter(([k]) => ml.conciliacao.TIPOS_PARAMETRO.includes(k)));
+        const validos = Object.fromEntries(Object.entries(tipos).filter(([k]) => ml.conciliacao.tiposParametro(conta.plataforma).includes(k)));
         if (!Object.keys(validos).length) return res.status(422).json({ message: 'Nenhum parâmetro enviado.' });
         const erros = [];
         const existe = async (sql, c) => !c || (await baixa.banco.consultar(sql, { c })).length > 0;
         for (const [tipo, p] of Object.entries(validos)) {
-            const nome = ml.tipos.TIPOS[tipo] ? ml.tipos.TIPOS[tipo].rotulo : tipo;
+            const nome = ml.tipos.rotulo(tipo, conta.plataforma);
             if (!(await existe(`SELECT CODIGO FROM ${baixa.banco.PRI()}.plano_financeiro WHERE CODIGO = :c`, Number(p.plano) || 0))) erros.push(`${nome}: plano financeiro ${p.plano} não encontrado.`);
             if (!(await existe(`SELECT CODIGO FROM ${baixa.banco.PRI()}.centro_custo WHERE CODIGO = :c`, Number(p.centro) || 0))) erros.push(`${nome}: centro de custo ${p.centro} não encontrado.`);
             if (!(await existe(`SELECT CODIGO FROM ${baixa.banco.PUB()}.cad_forn WHERE CODIGO = :c`, Number(p.fornecedor) || 0))) erros.push(`${nome}: fornecedor ${p.fornecedor} não encontrado.`);
