@@ -76,6 +76,7 @@ async function emitir(id, { req }) {
 	const { corpo, itens, problemas } = await montarNota(r);
 	if (problemas.length) throw new b.ErroBaixa(422, problemas.join(' '), problemas);
 	const notaSaida = require('../nota_saida/gravacao');
+	const { ErroNotaSaida } = require('../nota_saida/conferencia');
 	const resposta = await notaSaida.gravar(corpo, {
 		req,
 		notaDebito: {
@@ -90,6 +91,10 @@ async function emitir(id, { req }) {
 				});
 			},
 		},
+	}).catch((e) => {
+		// Recusa da nota de saída (conferência, numeração, impostos): mesma resposta das outras ações da tela
+		if (e instanceof ErroNotaSaida) throw new b.ErroBaixa(e.status, `Nota de débito não emitida: ${e.message}`, e.erros && e.erros.length ? e.erros : [e.message]);
+		throw e;
 	});
 	return { ...resposta, antecipacao: Number(r.ID), itens };
 }

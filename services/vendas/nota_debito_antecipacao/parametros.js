@@ -16,7 +16,8 @@ const CACHE_MS = 5 * 60 * 1000;
 const cache = new Map();
 
 /** Existe a coluna/tabela no banco da empresa? Guardado 5 minutos por banco. */
-async function existe(banco, tabela, coluna = null, t = null) {
+async function existe(nome, tabela, coluna = null, t = null) {
+	const banco = String(nome).replace(/`/g, ''); // b.PRI() é o nome "vivo" (`demo_principal`), com crases
 	const chave = `${banco}.${tabela}.${coluna || ''}`;
 	const c = cache.get(chave);
 	if (c && Date.now() - c.em < CACHE_MS) return c.v;

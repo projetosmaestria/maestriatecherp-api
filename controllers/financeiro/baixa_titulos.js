@@ -660,6 +660,8 @@ async function baixarRecebimento(req, res, d) {
 			originadores: f.agrupamento ? f.agrupamento.originadores.map((o) => ({ codigo: cod(o.codigo), documento: o.documento, valor_pago: o.depois.valor_pago, restante: o.restante ? { codigo: cod(o.restante.codigo), valor: o.restante.valor } : null })) : [],
 		})),
 		cheques: r.cheques, recebiveis: r.recebiveis,
+		// Antecipação com a nota de débito exigida: pendência criada { id, prazo } (Vendas > Notas de débito de antecipações)
+		nota_debito: ((r.creditos || []).find((c) => c.nota_debito) || {}).nota_debito || null,
 		boletos_banco: { pedidos: [...boletoPedido].map(cod), em_aberto: [...boletoAberto.values()].map((x) => ({ ...x, codigo: cod(x.codigo) })) },
 	});
 }

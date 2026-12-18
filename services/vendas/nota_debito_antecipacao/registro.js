@@ -53,11 +53,12 @@ async function conferirPedido(t, { orcamento, cliente, filial }) {
 	const codigo = Number(orcamento) || 0;
 	if (!codigo) {
 		throw new b.ErroBaixa(422, 'A partir da Reforma Tributária, todo recebimento antecipado precisa estar ligado a um pedido de venda (a nota de débito '
-			+ 'é emitida com os itens do pedido): informe o pedido.', ['Informe o pedido de venda da antecipação']);
+			+ 'é emitida com os itens do pedido): informe o pedido.');
 	}
 	const [pedido] = await b.consultar(`SELECT CODIGO, FILIAL, CLIENTE, TIPO, SITUACAO FROM ${b.PRI()}.cad_orca WHERE CODIGO = :codigo`, { codigo }, t);
 	const erros = regras.conferirPedido(pedido || null, { cliente, filial, codigo });
-	if (erros.length) throw new b.ErroBaixa(422, erros.join(' '), erros);
+	// Sem detalhes: a baixa espalha os detalhes na resposta e o crédito manual usa a mensagem
+	if (erros.length) throw new b.ErroBaixa(422, erros.join(' '));
 	return pedido;
 }
 
