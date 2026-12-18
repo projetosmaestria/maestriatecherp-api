@@ -44,6 +44,43 @@ const MODELOS = {
 };
 const SITUACOES = { N: 'não emitida', T: 'emissão em andamento', R: 'rejeitada', P: 'pendente (sem resposta conclusiva)', A: 'autorizada', D: 'denegada', C: 'cancelada' };
 const PODE_EMITIR = ['', 'N', 'R'];
+
+/*
+ * Nota de débito de pagamento antecipado (Reforma Tributária, chamado 52508; services/vendas/nota_debito_antecipacao).
+ * Só leitura, para o envio ao SysNF (ainda não implementado aqui):
+ *   - a nota de débito é a NF-e de uma transação com TIPO_NOTA_DEBITO = 'PAGAMENTO_ANTECIPADO': finNFe 6 (débito) e
+ *     tpNFDebito 06 (pagamento antecipado), CFOP 5.949/6.949 já gravado nos itens;
+ *   - a nota de venda do pedido referencia as notas de débito emitidas (fatur_refer venda → débito, gravado no faturamento
+ *     do pedido): as chaves vão no grupo gPagAntecipado (refNFe) e NÃO entre as notas referenciadas (NFref), por isso
+ *     carregarDados tira as notas de débito de `referencias` (o corpo enviado hoje continua o mesmo de antes da nota de débito).
+ * Devolve { notaDebito: { tipo, finNFe, tpNFDebito } | null, pagamentosAntecipados: [{ nota, chave, pedido, valor }] }.
+ */
+const TIPOS_NOTA_DEBITO = { PAGAMENTO_ANTECIPADO: { finNFe: '6', tpNFDebito: '06' } };
+async function notaDebitoDoFaturamento(fatur, t = null) {
+	const f = int(fatur);
+	const vazio = { notaDebito: null, pagamentosAntecipados: [] };
+	// Estrutura do script_nota_debito_antecipado.sql (sem ela, nenhuma nota é de débito)
+	const banco = String(PRI()).replace(/`/g, '');
+	const [est] = f ? await b.consultar(`SELECT
+			(SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = :banco AND TABLE_NAME = 'transacoes' AND COLUMN_NAME = 'TIPO_NOTA_DEBITO') AS coluna,
+			(SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = :banco AND TABLE_NAME = 'nota_debito_antecipacao') AS tabela`, { banco }, t) : [];
+	if (!est || !(Number(est.coluna) > 0)) return vazio;
+	const [nf] = await b.consultar(`SELECT T.TIPO_NOTA_DEBITO FROM ${PRI()}.cad_nf N
+		LEFT JOIN ${PRI()}.transacoes T ON T.FILIAL = N.FILIAL AND T.CODIGO = N.TRANSACAO WHERE N.CODIGO = :f`, { f }, t);
+	const tipo = texto(nf && nf.TIPO_NOTA_DEBITO).toUpperCase();
+	const notaDebito = TIPOS_NOTA_DEBITO[tipo] ? { tipo, ...TIPOS_NOTA_DEBITO[tipo] } : null;
+	// Notas de débito que esta nota (de venda) referencia, com o pedido e o valor da antecipação quando houver
+	const comTabela = Number(est.tabela) > 0;
+	const linhas = await b.consultar(`SELECT D.CODIGO AS nota, D.CHAVE_NFE AS chave${comTabela ? ', A.ORCAMENTO_ID AS pedido, A.VALOR AS valor' : ''}
+		FROM ${PRI()}.fatur_refer FR JOIN ${PRI()}.cad_nf D ON D.CODIGO = FR.REFERENCIADO
+		JOIN ${PRI()}.transacoes TD ON TD.FILIAL = D.FILIAL AND TD.CODIGO = D.TRANSACAO AND TD.TIPO_NOTA_DEBITO = 'PAGAMENTO_ANTECIPADO'
+		${comTabela ? `LEFT JOIN ${PRI()}.nota_debito_antecipacao A ON A.NOTA_DEBITO_ID = D.CODIGO` : ''}
+		WHERE FR.REFERENCIADOR = :f ORDER BY D.CODIGO`, { f }, t);
+	return {
+		notaDebito,
+		pagamentosAntecipados: linhas.map((l) => ({ nota: int(l.nota), chave: so(l.chave), pedido: int(l.pedido), valor: Number(l.valor) || 0 })),
+	};
+}
 /** Situação do SysNF/SEFAZ → coluna SITUACAO_NFE. */
 const SITUACAO_SYSNF = { autorizada: 'A', autorizado: 'A', cancelada: 'C', cancelado: 'C', denegada: 'D', denegado: 'D', rejeitada: 'R', rejeitado: 'R', pendente: 'P' };
 
@@ -127,8 +164,11 @@ function criar(modeloDoc) {
 				FROM ${FIN()}.ct_receb CR JOIN ${FIN()}.tip_rece TP ON TP.CODIGO = CR.TIPO_RECEBIMENTO WHERE CR.CHAVE_MVTO = :f ORDER BY CR.PARCELA, CR.CODIGO`, { f }, t)
 			: [];
 
+		// Notas de débito de pagamento antecipado referenciadas pela venda vão no gPagAntecipado (notaDebitoDoFaturamento), não no NFref
+		const antecipacao = await notaDebitoDoFaturamento(f, t);
+		const chavesDebito = new Set(antecipacao.pagamentosAntecipados.map((x) => x.chave));
 		const referencias = (await b.consultar(`SELECT N.CHAVE_NFE FROM ${PRI()}.fatur_refer FR JOIN ${PRI()}.cad_nf N ON N.CODIGO = FR.REFERENCIADO WHERE FR.REFERENCIADOR = :f`, { f }, t))
-			.map((r) => so(r.CHAVE_NFE)).filter(chaveValida);
+			.map((r) => so(r.CHAVE_NFE)).filter(chaveValida).filter((c) => !chavesDebito.has(c));
 
 		let transportadora = null;
 		if (DOC.modelo === '55' && int(nf.TRANSPORTADORA) > 0) {
@@ -141,6 +181,8 @@ function criar(modeloDoc) {
 			modelo: DOC.modelo, nf, empresa, param, crt: payload.crtDaEmpresa(empresa), serieNumero: so(nf.SERIE_NUM), municipioEmpresa: mun && mun.NOME,
 			destinatario, itens, pagamentos: titulos, duplicatas: titulos.filter((x) => int(x.AGRUP_ORIGEM) === 0), referencias, transportadora,
 			ambiente: ambienteApi(param.AMBIENTE),
+			// Só para o envio da nota de débito ao SysNF (ainda não usado no corpo): ver notaDebitoDoFaturamento
+			notaDebito: antecipacao.notaDebito, pagamentosAntecipados: antecipacao.pagamentosAntecipados,
 		};
 	}
 
@@ -545,4 +587,4 @@ function criar(modeloDoc) {
 	};
 }
 
-module.exports = { MODELOS, SITUACOES, criar, nfe: criar('55'), nfce: criar('65') };
+module.exports = { MODELOS, SITUACOES, criar, nfe: criar('55'), nfce: criar('65'), notaDebitoDoFaturamento, TIPOS_NOTA_DEBITO };
