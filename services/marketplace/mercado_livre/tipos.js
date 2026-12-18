@@ -36,7 +36,34 @@ const TIPOS = {
     saque: { rotulo: 'Saque para o banco', grupo: 'saque', plano: false },
     saldo: { rotulo: 'Saldo (linha de conferência)', grupo: 'saldo', plano: false },
     outro: { rotulo: 'Outro movimento', grupo: 'outros', plano: true },
+    // Shopee (chamado 52493): taxas do pedido sem coluna própria em marketplace_movimento. Vêm como movimentos do mesmo
+    // pedido (débito) e entram na venda como despesa (grupo tarifa_pedido, conciliacao.js); o Mercado Livre não as usa.
+    taxa_servico: { rotulo: 'Taxa de serviço da Shopee', grupo: 'tarifa_pedido', plano: true },
+    taxa_transacao: { rotulo: 'Taxa de transação da Shopee', grupo: 'tarifa_pedido', plano: true },
+    afiliados: { rotulo: 'Comissão de afiliados (Shopee)', grupo: 'tarifa_pedido', plano: true },
+    ajuste: { rotulo: 'Ajuste da Shopee na carteira', grupo: 'outros', plano: true },
 };
+
+// Rótulos que mudam com o marketplace da conta (o tipo gravado é o mesmo)
+const ROTULOS_PLATAFORMA = {
+    SHOPEE: {
+        venda: 'Venda (repasse do pedido)',
+        comissao: 'Comissão da Shopee',
+        frete: 'Frete cobrado do vendedor (Shopee)',
+        impostos: 'Impostos retidos pela Shopee',
+        cupom: 'Desconto Pix (abatido nas taxas da Shopee)',
+        devolucao: 'Devolução ao comprador (Shopee)',
+    },
+};
+
+/** Rótulo do tipo para o marketplace da conta (MERCADO_LIVRE, SHOPEE). */
+function rotulo(tipo, plataforma = '') {
+    const p = ROTULOS_PLATAFORMA[String(plataforma || '').toUpperCase()];
+    return (p && p[tipo]) || (TIPOS[tipo] || TIPOS.outro).rotulo;
+}
+
+/** Tipos de taxa do pedido que vêm como movimento próprio (Shopee). */
+const TARIFAS_PEDIDO = Object.keys(TIPOS).filter((t) => TIPOS[t].grupo === 'tarifa_pedido');
 
 const POR_DESCRICAO = [
     [/^(payment|pagamento)$/, 'venda'],
@@ -102,4 +129,4 @@ function tipoDoFaturamento({ grupo = '', tipo = '', subtipo = '', bonificacao = 
     return 'tarifa_faturada';
 }
 
-module.exports = { TIPOS, tipoDaLiberacao, tipoDoFaturamento };
+module.exports = { TIPOS, TARIFAS_PEDIDO, ROTULOS_PLATAFORMA, rotulo, tipoDaLiberacao, tipoDoFaturamento };

@@ -18,6 +18,10 @@ const oauth = require('./oauth');
  */
 
 const PLATAFORMA = 'MERCADO_LIVRE';
+// Marketplaces com conta conectada (chamado 52493: Shopee, loja = shop_id em USUARIO_EXTERNO_ID)
+const PLATAFORMAS = ['MERCADO_LIVRE', 'SHOPEE'];
+const doMarketplace = (plataforma) => (plataforma === 'SHOPEE' ? 'da Shopee' : 'do Mercado Livre');
+const plataformaValida = (p) => (PLATAFORMAS.includes(String(p || '').toUpperCase()) ? String(p).toUpperCase() : PLATAFORMA);
 
 class ErroConta extends Error {
     constructor(mensagem, status = 400) {
@@ -71,14 +75,14 @@ const paraTela = (l) => (l ? {
     situacao_texto: l.manual === 'S' ? (l.situacao === 'D' ? 'Inativa' : 'Ativa (arquivo)') : (SITUACOES[l.situacao] || l.situacao),
 } : null);
 
-async function listar({ empresas = null, incluirDesconectadas = false } = {}, o = {}) {
+async function listar({ empresas = null, incluirDesconectadas = false, plataformas = PLATAFORMAS } = {}, o = {}) {
     const { db, banco } = opcoes(o);
     if (Array.isArray(empresas) && !empresas.length) return [];
-    const where = ['PLATAFORMA = :plataforma'];
+    const where = ['PLATAFORMA IN (:plataformas)'];
     if (Array.isArray(empresas)) where.push('EMPRESA_ID IN (:empresas)');
     if (!incluirDesconectadas) where.push("SITUACAO <> 'D'");
     const linhas = await db.query(`SELECT ${CAMPOS_TELA} FROM ${banco}.marketplace_conta WHERE ${where.join(' AND ')} ORDER BY EMPRESA_ID, APELIDO, ID`,
-        { type: QueryTypes.SELECT, replacements: { plataforma: PLATAFORMA, empresas } });
+        { type: QueryTypes.SELECT, replacements: { plataformas, empresas } });
     return linhas.map(paraTela);
 }
 
@@ -94,13 +98,14 @@ async function obter(id, o = {}) {
  * A mesma conta do marketplace só fica numa empresa (409 se já estiver ligada a outra).
  * Devolve { id, novo, antes }.
  */
-async function gravarConexao({ empresaId, apelido = '', token, externo, usuarioId = 0, agora = Date.now() }, o = {}) {
+async function gravarConexao({ empresaId, apelido = '', token, externo, usuarioId = 0, agora = Date.now(), plataforma = PLATAFORMA }, o = {}) {
     const { db, banco } = opcoes(o);
+    plataforma = plataformaValida(plataforma);
     const usuarioExternoId = String((externo && externo.id) || token.usuarioExternoId || '').trim();
-    if (!usuarioExternoId) throw new ErroConta('O Mercado Livre não informou qual é a conta autorizada.', 502);
-    const ctx = contexto(PLATAFORMA, usuarioExternoId);
+    if (!usuarioExternoId) throw new ErroConta(`${plataforma === 'SHOPEE' ? 'A Shopee' : 'O Mercado Livre'} não informou qual é a conta autorizada.`, 502);
+    const ctx = contexto(plataforma, usuarioExternoId);
     const valores = {
-        plataforma: PLATAFORMA, usuarioExternoId, empresaId: Number(empresaId), apelido: String(apelido || '').trim().slice(0, 60),
+        plataforma, usuarioExternoId, empresaId: Number(empresaId), apelido: String(apelido || '').trim().slice(0, 60),
         nomeExterno: String((externo && externo.apelido) || '').slice(0, 100),
         acesso: cripto.cifrar(token.acesso, ctx), renovacao: cripto.cifrar(token.renovacao, ctx),
         expira: paraLocal(token.expiraEm), escopos: token.escopos || '', agora: agoraLocal(agora), usuarioId: Number(usuarioId) || 0,
@@ -114,7 +119,7 @@ async function gravarConexao({ empresaId, apelido = '', token, externo, usuarioI
         let antes = null;
         if (atual) {
             if (Number(atual.empresa_id) !== valores.empresaId) {
-                throw new ErroConta(`Esta conta do Mercado Livre já está ligada à empresa ${atual.empresa_id}. Desconecte-a lá antes de ligar a outra empresa.`, 409);
+                throw new ErroConta(`Esta conta ${doMarketplace(plataforma)} já está ligada à empresa ${atual.empresa_id}. Desconecte-a lá antes de ligar a outra empresa.`, 409);
             }
             antes = await obter(atual.id, { db, banco, transaction: t });
             await db.query(`UPDATE ${banco}.marketplace_conta
@@ -154,10 +159,10 @@ async function desconectar(id, usuarioId = 0, o = {}) {
  * conta não fica em duas empresas (409); reativa a inativa da mesma empresa.
  * Devolve { id, novo, antes }.
  */
-async function gravarManual({ id = null, empresaId, numero, apelido = '', contaMovimento = null, contaSaque = null, fornecedor = null, tipoPagamento = null, tolerancia = null, empresasFaturamento, usuarioId = 0 }, o = {}) {
+async function gravarManual({ id = null, empresaId, numero, apelido = '', contaMovimento = null, contaSaque = null, fornecedor = null, tipoPagamento = null, tolerancia = null, empresasFaturamento, usuarioId = 0, plataforma = PLATAFORMA }, o = {}) {
     const { db, banco } = opcoes(o);
     const valores = {
-        plataforma: PLATAFORMA, numero: String(numero || '').trim(), empresaId: Number(empresaId), apelido: String(apelido || '').trim().slice(0, 60),
+        plataforma: plataformaValida(plataforma), numero: String(numero || '').trim(), empresaId: Number(empresaId), apelido: String(apelido || '').trim().slice(0, 60),
         contaMovimento: Number(contaMovimento) || null, contaSaque: Number(contaSaque) || null, fornecedor: Number(fornecedor) || null,
         tipoPagamento: Number(tipoPagamento) || null, tolerancia: tolerancia === null || tolerancia === undefined || tolerancia === '' ? null : Math.round(Number(tolerancia) * 100) / 100,
         agora: agoraLocal(), usuarioId: Number(usuarioId) || 0,
@@ -180,7 +185,7 @@ async function gravarManual({ id = null, empresaId, numero, apelido = '', contaM
         if (alvo) {
             antes = await obter(alvo, { db, banco, transaction: t });
             if (!antes) throw new ErroConta('Conta do marketplace não encontrada.', 404);
-            if (antes.manual !== 'S' && antes.usuario_externo_id !== valores.numero) throw new ErroConta('O número de uma conta conectada pelo Mercado Livre não pode ser alterado.', 409);
+            if (antes.manual !== 'S' && antes.usuario_externo_id !== valores.numero) throw new ErroConta(`O número de uma conta conectada ${antes.plataforma === 'SHOPEE' ? 'pela Shopee' : 'pelo Mercado Livre'} não pode ser alterado.`, 409);
             if (antes.usuario_externo_id !== valores.numero || Number(antes.empresa_id) !== valores.empresaId) {
                 const [uso] = await db.query(`SELECT COUNT(*) AS qtd FROM ${banco}.marketplace_movimento WHERE CONTA_ID = :id`, { type: QueryTypes.SELECT, replacements: { id: alvo }, transaction: t });
                 if (Number(uso && uso.qtd) > 0) throw new ErroConta('A conta já tem movimentos importados: o número e a empresa não podem mais ser alterados (cadastre outra conta).', 409);
@@ -235,7 +240,16 @@ async function gravarParametros(conta, tipos, usuarioId = 0, o = {}) {
  * TOKEN_EXPIRA_EM, SITUACAO }. Devolve { acesso, gravar } — gravar = colunas a atualizar (null se não renovou).
  * Lança ErroConta (com .reautorizar) quando a conta precisa ser autorizada de novo.
  */
-async function renovarSeNecessario(linha, { agora = Date.now(), renovar = oauth.renovar, env = process.env } = {}) {
+/** Renovação do acesso conforme o marketplace da conta (a da Shopee precisa da loja). */
+function renovacaoDa(linha) {
+    if (linha.PLATAFORMA === 'SHOPEE') {
+        const shopee = require('../shopee/oauth');
+        return (renovacao, x) => shopee.renovar(renovacao, { ...x, shopId: linha.USUARIO_EXTERNO_ID });
+    }
+    return oauth.renovar;
+}
+
+async function renovarSeNecessario(linha, { agora = Date.now(), renovar = null, env = process.env } = {}) {
     if (!linha) throw new ErroConta('Conta do marketplace não encontrada.', 404);
     if (linha.SITUACAO === 'D') throw new ErroConta('Esta conta do marketplace está desconectada. Conecte-a de novo.', 409);
     const ctx = contexto(linha.PLATAFORMA, linha.USUARIO_EXTERNO_ID);
@@ -258,7 +272,7 @@ async function renovarSeNecessario(linha, { agora = Date.now(), renovar = oauth.
     }
     let novo;
     try {
-        novo = await renovar(renovacao, { agora, env });
+        novo = await (renovar || renovacaoDa(linha))(renovacao, { agora, env });
     } catch (erro) {
         if (erro && erro.reautorizar) {
             const e = new ErroConta(erro.message, 409);
@@ -309,4 +323,4 @@ async function acessoValido(id, o = {}) {
     }
 }
 
-module.exports = { listar, obter, empresasDaConta, listaEmpresas, gravarConexao, gravarManual, gravarParametros, desconectar, renovarSeNecessario, acessoValido, contexto, ErroConta, PLATAFORMA, SITUACOES };
+module.exports = { listar, obter, empresasDaConta, listaEmpresas, gravarConexao, gravarManual, gravarParametros, desconectar, renovarSeNecessario, acessoValido, contexto, ErroConta, PLATAFORMA, PLATAFORMAS, SITUACOES };
