@@ -25103,6 +25103,672 @@
         ]
       }
     },
+    "/holerite/": {
+      "get": {
+        "tags": [
+          "Financeiro - Holerites"
+        ],
+        "description": "Lista os holerites com o funcionário, os valores e o pagamento gerado (título a pagar, plano, centro de custo, tipo, vencimento e pagamento). <code>resumo</code> traz as quantidades por situação (todos, sem pagamento, com pagamento, pagos) e as somas do líquido, dos vencimentos e dos descontos do que atende. Exige a permissão 138.01.<br><br>  <b>Exemplo</b>: <code>GET /holerite?competencia=06/2026&situacao=SEM_PAGAMENTO</code>",
+        "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Palavras do funcionário, da observação, do fornecedor ou do plano do título; uma palavra também acha pelo código do holerite, do funcionário ou do título, pela competência e pelo CPF.",
+            "example": "maria"
+          },
+          {
+            "name": "competencia",
+            "in": "query",
+            "type": "string",
+            "description": "Competência mm/aaaa.",
+            "example": "06/2026"
+          },
+          {
+            "name": "funcionario",
+            "in": "query",
+            "type": "string",
+            "description": "Código do funcionário (colaborador)."
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "type": "string",
+            "description": "TODOS, SEM_PAGAMENTO, COM_PAGAMENTO ou PAGOS.",
+            "example": "SEM_PAGAMENTO"
+          },
+          {
+            "name": "avancado",
+            "in": "query",
+            "type": "string",
+            "description": "Filtro avançado (JSON), com os campos de GET /holerite/filtros."
+          },
+          {
+            "name": "somente_total",
+            "in": "query",
+            "type": "string",
+            "description": "1 para devolver só a contagem.",
+            "example": "1"
+          },
+          {
+            "name": "colunas",
+            "in": "query",
+            "type": "string",
+            "description": "Colunas da grid (as calculadas voltam como col_<chave>).",
+            "example": "itens"
+          },
+          {
+            "name": "ordem",
+            "in": "query",
+            "type": "string",
+            "description": "Ordenação em JSON: [{&quot;campo&quot;:&quot;codigo&quot;,&quot;ordem&quot;:&quot;desc&quot;}]."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer",
+            "example": 0
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "description": "Padrão 100; -1 para todos (até 20.000).",
+            "example": 100
+          },
+          {
+            "name": "com_itens",
+            "in": "query",
+            "type": "string",
+            "description": "1 para trazer os vencimentos/descontos de cada holerite (<code>itens</code>), como no relatório.",
+            "example": "1"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Financeiro - Holerites"
+        ],
+        "description": "Cadastra um holerite. Funcionário e competência obrigatórios; cada item com um vencimento/desconto e só o valor do tipo dele. Os totais são recalculados: soma dos itens e, com <code>somar_salario_base</code>, o salário nos vencimentos e INSS + IRRF + FGTS nos descontos (como o desktop). Líquido negativo é recusado. Exige a permissão 138.02.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "funcionario": {
+                  "type": "number",
+                  "example": 12
+                },
+                "competencia": {
+                  "type": "string",
+                  "example": "06/2026"
+                },
+                "salario_base": {
+                  "type": "number",
+                  "example": 3000
+                },
+                "inss": {
+                  "type": "number",
+                  "example": 280
+                },
+                "fgts": {
+                  "type": "number",
+                  "example": 240
+                },
+                "fgts_mes": {
+                  "type": "number",
+                  "example": 240
+                },
+                "base_irrf": {
+                  "type": "number",
+                  "example": 2720
+                },
+                "valor_irrf": {
+                  "type": "number",
+                  "example": 0
+                },
+                "faixa_irrf": {
+                  "type": "number",
+                  "example": 1
+                },
+                "somar_salario_base": {
+                  "type": "boolean",
+                  "example": true
+                },
+                "observacao": {
+                  "type": "string",
+                  "example": ""
+                },
+                "itens": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "evento": {
+                        "type": "number",
+                        "example": 5
+                      },
+                      "vencimento": {
+                        "type": "number",
+                        "example": 150
+                      },
+                      "desconto": {
+                        "type": "number",
+                        "example": 0
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/holerite/filtros": {
+      "get": {
+        "tags": [
+          "Financeiro - Holerites"
+        ],
+        "description": "Campos, operadores, opções e filtros prontos do filtro avançado dos holerites.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/holerite/opcoes": {
+      "get": {
+        "tags": [
+          "Financeiro - Holerites"
+        ],
+        "description": "Permissões do usuário (novo, alterar, excluir, gerar, estornar, importacao) com os avisos, as situações e, para o pagamento, as empresas liberadas, as séries de cada empresa e os tipos de pagamento ativos.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/holerite/funcionario/{id}": {
+      "get": {
+        "tags": [
+          "Financeiro - Holerites"
+        ],
+        "description": "Funcionário para o cadastro do holerite: nome, salário (remuneração 1), CPF (<code>cpf_valido</code>) e o cadastro de fornecedor com o mesmo CPF, para onde vai o pagamento.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/holerite/irrf": {
+      "get": {
+        "tags": [
+          "Financeiro - Holerites"
+        ],
+        "description": "IRRF da base pela tabela progressiva vigente no ano inteiro da competência (Tabelas do IRPF): faixa, alíquota, dedução e valor. Sem tabela, valor 0 e <code>aviso</code>.<br><br>  <b>Exemplo</b>: <code>GET /holerite/irrf?competencia=06/2026&base=5000</code>",
+        "parameters": [
+          {
+            "name": "competencia",
+            "in": "query",
+            "type": "string",
+            "example": "06/2026"
+          },
+          {
+            "name": "base",
+            "in": "query",
+            "type": "number",
+            "example": 5000
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/holerite/lote": {
+      "get": {
+        "tags": [
+          "Financeiro - Holerites"
+        ],
+        "description": "Holerites da competência ainda sem pagamento, com o fornecedor de cada funcionário pelo CPF e se pode gerar (<code>pode_gerar</code>/<code>motivo</code>). Com projeto, só os colaboradores interessados nele. Exige a permissão 138.07.",
+        "parameters": [
+          {
+            "name": "competencia",
+            "in": "query",
+            "type": "string",
+            "example": "06/2026"
+          },
+          {
+            "name": "projeto",
+            "in": "query",
+            "type": "string",
+            "description": "Código do projeto (opcional)."
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Financeiro - Holerites"
+        ],
+        "description": "Gera um título a pagar em aberto para cada holerite escolhido (fornecedor pelo CPF do funcionário, documento mmaaaa/fornecedor, parcela 1, o usuário como comprador) e liga o holerite a ele. Tudo ou nada: holerite sem fornecedor, sem valor, já pago ou de outra competência recusa o lote (422 com <code>erros</code>). Exige a permissão 138.07.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "competencia": {
+                  "type": "string",
+                  "example": "06/2026"
+                },
+                "holerites": {
+                  "type": "array",
+                  "example": [
+                    101,
+                    102
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "empresa": {
+                  "type": "number",
+                  "example": 1
+                },
+                "serie": {
+                  "type": "number",
+                  "example": 0
+                },
+                "plano": {
+                  "type": "number",
+                  "example": 45
+                },
+                "centro": {
+                  "type": "number",
+                  "example": 3
+                },
+                "tipo_pagamento": {
+                  "type": "number",
+                  "example": 2
+                },
+                "vencimento": {
+                  "type": "string",
+                  "example": "2026-07-05"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/holerite/{id}": {
+      "get": {
+        "tags": [
+          "Financeiro - Holerites"
+        ],
+        "description": "Holerite com os vencimentos/descontos (<code>itens</code>) e o pagamento gerado. Exige a permissão 138.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Financeiro - Holerites"
+        ],
+        "description": "Altera o holerite e regrava os vencimentos/descontos. Holerite com pagamento gerado não muda (409: estorne o pagamento antes). Exige a permissão 138.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "funcionario": {
+                  "type": "number",
+                  "example": 12
+                },
+                "competencia": {
+                  "type": "string",
+                  "example": "06/2026"
+                },
+                "salario_base": {
+                  "type": "number",
+                  "example": 3000
+                },
+                "itens": {
+                  "type": "array",
+                  "example": [],
+                  "items": {}
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Financeiro - Holerites"
+        ],
+        "description": "Exclui o holerite com os itens. Com título gerado pago, com lançamento ou em remessa: 409. Com título em aberto: 409 com <code>requer_confirmacao</code> até vir <code>confirmar=1</code>, e então o título é excluído junto. Exige a permissão 138.04.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "confirmar",
+            "in": "query",
+            "type": "string",
+            "example": "1"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/holerite/{id}/pagamento": {
+      "get": {
+        "tags": [
+          "Financeiro - Holerites"
+        ],
+        "description": "Sugestões para gerar o pagamento do holerite: fornecedor com o CPF do funcionário, documento, histórico, vencimento (hoje) e valor (líquido). Exige a permissão 138.07.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Financeiro - Holerites"
+        ],
+        "description": "Gera o título a pagar em aberto do holerite (valor líquido, competência do holerite) e liga o holerite a ele. Empresa liberada ao usuário, plano analítico e tipo de pagamento ativo. Exige a permissão 138.07.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "empresa": {
+                  "type": "number",
+                  "example": 1
+                },
+                "serie": {
+                  "type": "number",
+                  "example": 0
+                },
+                "fornecedor": {
+                  "type": "number",
+                  "example": 88
+                },
+                "plano": {
+                  "type": "number",
+                  "example": 45
+                },
+                "centro": {
+                  "type": "number",
+                  "example": 3
+                },
+                "tipo_pagamento": {
+                  "type": "number",
+                  "example": 2
+                },
+                "documento": {
+                  "type": "string",
+                  "example": "062026/88"
+                },
+                "vencimento": {
+                  "type": "string",
+                  "example": "2026-07-05"
+                },
+                "historico": {
+                  "type": "string",
+                  "example": ""
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Financeiro - Holerites"
+        ],
+        "description": "Estorna o pagamento: exclui o título ainda em aberto (mesma exclusão do Contas a pagar; pago, com lançamento ou em remessa: 409) e solta o holerite. Exige a permissão 138.08.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/holerite/{id}/importacao": {
+      "get": {
+        "tags": [
+          "Financeiro - Holerites"
+        ],
+        "description": "Quantos holerites vieram da mesma importação de planilha deste (observação \"Importação da Planilha ...\") e quais já geraram pagamento. Exige a permissão 138.04.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Financeiro - Holerites"
+        ],
+        "description": "Estorna a importação da planilha: exclui todos os holerites dela com os itens, tudo ou nada (409 se algum já gerou pagamento). Exige a permissão 138.04.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/indice_financeiro/": {
       "get": {
         "tags": [
@@ -97722,6 +98388,10 @@
     },
     {
       "name": "Financeiro - Financiamentos e empréstimos"
+    },
+    {
+      "name": "Financeiro - Holerites",
+      "description": "Holerites (Gestão de pessoal): consulta, cadastro, pagamento individual e em lote, estornos."
     },
     {
       "name": "Financeiro - Novo lançamento de conta"

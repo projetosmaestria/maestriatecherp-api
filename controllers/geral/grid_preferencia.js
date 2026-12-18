@@ -779,6 +779,8 @@ const TELAS = {
 	},
 	// Financeiro > Gestão de pessoal > Vencimentos/descontos
 	vencimentos_descontos: () => ({ colunas: require('../../services/financeiro/vencimento_desconto/catalogo').colunas(), permitido: async () => () => true }),
+	// Financeiro > Gestão de pessoal > Holerites
+	holerites: () => ({ colunas: require('../../services/financeiro/holerite/catalogo').colunas(), permitido: async () => () => true }),
 	// Financeiro > Cadastros > Índice financeiro
 	indices_financeiros: () => {
 		const f = require('../financeiro/indice_financeiro_filtros');

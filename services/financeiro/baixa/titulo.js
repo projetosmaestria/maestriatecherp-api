@@ -171,20 +171,22 @@ async function excluirReceberGerado(t, codigo) {
  * ct_pagar), o que não acontece quando ele é inserido em aberto e baixado em seguida.
  */
 async function inserirPagar(t, { filial, documento, fornecedor, valor, data, historico, plano, centro, tipoPagamento, projeto = 0, atividade = 0, pago = false, idApontamento = 0,
-	lancamento = null, competencia = null, serie = 0, parcela = 0 }) {
+	lancamento = null, competencia = null, serie = 0, parcela = 0, comprador = 0 }) {
 	// lancamento/competencia/serie/parcela: pagamento de comissões (services/vendas/comissao_pagamento.js); sem eles, como sempre
 	// (lançamento = vencimento = data, competência do mês da data, sem série e parcela 0)
 	// idApontamento: título do fornecedor gerado pelo apontamento de produção (célula externa, services/ppcp/apontamento.js)
+	// comprador: usuário que gerou o título (pagamento de holerites em lote, services/financeiro/holerite/pagamento.js)
 	const comApontamento = Number(idApontamento) > 0;
+	const comComprador = Number(comprador) > 0;
 	// baixas-somente-leitura: só a baixa (gerarPagamentoBaixado) insere o título já pago
 	return b.inserir(`
 		INSERT INTO ${b.FIN()}.ct_pagar (FILIAL, DOCUMENTO, FORNECEDOR, VALOR, VENCIMENTO, HISTORICO, CENTRO_CUSTO, SERIE, DEPART, VALOR_PAGO,
 		       DATA_PGTO, PARCIAL, PERC_MULTA, PERC_JUROS, DATA_LANCAMENTO, DESCONTO, JUROS, CHAVE_MVTO, PARCELA, ACEITE, TIPO_PAGAMENTO,
-		       COMPETENCIA, IMPRESSO, AGRUP_ORIGEM, AGRUP_DESTINO, PROVISAO, ID_PROJETO, ID_ATIVIDADE${comApontamento ? ', ID_APONTAMENTO' : ''})
+		       COMPETENCIA, IMPRESSO, AGRUP_ORIGEM, AGRUP_DESTINO, PROVISAO, ID_PROJETO, ID_ATIVIDADE${comApontamento ? ', ID_APONTAMENTO' : ''}${comComprador ? ', COMPRADOR' : ''})
 		VALUES (:filial, :documento, :fornecedor, :valor, :data, :historico, :plano, :serie, :centro, :valorPago, :dataPgto, 'N', 0, 0, :lancamento, 0, 0, 0, :parcela, ' ',
-		       :tipoPagamento, :competencia, 'N', 0, 0, 'N', :projeto, :atividade${comApontamento ? ', :idApontamento' : ''})
+		       :tipoPagamento, :competencia, 'N', 0, 0, 'N', :projeto, :atividade${comApontamento ? ', :idApontamento' : ''}${comComprador ? ', :comprador' : ''})
 	`, {
-		idApontamento: Number(idApontamento) || 0,
+		idApontamento: Number(idApontamento) || 0, comprador: Number(comprador) || 0,
 		filial, documento: String(documento || '').slice(0, 30), fornecedor, valor: b.r2(valor), data, historico: b.ascii(historico), plano: plano || 0,
 		centro: centro || 0, tipoPagamento: tipoPagamento || 0, competencia: competencia || b.competencia(data),
 		lancamento: lancamento || data, serie: Number(serie) || 0, parcela: Number(parcela) || 0,

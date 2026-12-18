@@ -669,6 +669,8 @@ const TELAS = {
 		const f = require('../financeiro/cartao_bandeira_filtros');
 		return { nome: 'Redes e bandeiras de cartão', campos: f.campos(), permitido: f.permitido };
 	},
+	// Financeiro > Gestão de pessoal > Holerites
+	holerites: () => ({ nome: 'Holerites', campos: require('../../services/financeiro/holerite/catalogo').campos(), permitido: async () => () => true }),
 	descontos_duplicatas: () => {
 		const f = require('../financeiro/desconto_duplicata_filtros');
 		return { nome: 'Descontos de duplicatas', campos: f.campos(), permitido: f.permitido };
