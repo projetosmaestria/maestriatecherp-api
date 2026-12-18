@@ -1,0 +1,9 @@
+{
+  "titulo": "Integração com a Loja Integrada pelo SAX Web",
+  "descricao": "Agora a integração com a Loja Integrada pode ser feita pelo SAX Web, como no SAX desktop.\n\nOs pedidos da loja entram no SAX a cada 5 minutos: o pedido pago entra como pedido aprovado e o que aguarda pagamento entra como orçamento, que vira pedido quando a loja confirma o pagamento. O estoque, o preço, a nota fiscal, o rastreio e o cancelamento vão do SAX para a loja.\n\nOnde fica: Parâmetros e Configurações > Parâmetros > Loja de integrações > Loja Integrada (ative a integração e ela aparece no menu Integrações > Loja Integrada, com os pedidos importados). O código de cada produto na loja fica em Produtos, Grades e Padronizados > Mais ações > Loja Integrada.",
+  "modulo": 11,
+  "data_inicio": "2026-12-17",
+  "data_fim": "2027-01-16",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-integracao-loja-integrada/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
