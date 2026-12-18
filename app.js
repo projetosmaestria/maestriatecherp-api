@@ -67,6 +67,8 @@
         require('./services/compras/solicitacao_aviso_cron').iniciarCron();
         // Tarefas de projeto: avisos de prazo (vence amanhã / venceu) todo dia às 7h (services/geral/projeto_tarefa_prazo_cron.js)
         require('./services/geral/projeto_tarefa_prazo_cron').iniciarCron();
+        // Notas de débito de antecipações: aviso das pendentes com o prazo acabando, todo dia às 7h30 (services/vendas/nota_debito_antecipacao/aviso_cron.js)
+        require('./services/vendas/nota_debito_antecipacao/aviso_cron').iniciarCron();
         // Google Agenda: só com GOOGLE_AGENDA_AGENDADO=S (services/vendas/agenda/google/cron.js: a cada 5 min)
         require('./services/vendas/agenda/google/cron').iniciarCron();
         require('./services/compras/avaliacao_fornecedor/cron').iniciarCron();

@@ -99,6 +99,7 @@ module.exports = function (app) {
     app.use('/separacao_faturamento', require('./routes/vendas/separacao_faturamento'));
     app.use('/conta_corrente_vendedor', require('./routes/vendas/conta_corrente_vendedor'));
     app.use('/controle_sucata', require('./routes/vendas/controle_sucata'));
+    app.use('/nota_debito_antecipacao', require('./routes/vendas/nota_debito_antecipacao'));
     app.use('/xkey_marketplace', require('./routes/geral/xkey_marketplace'));
     app.use('/acerto_ambulante', require('./routes/vendas/acerto_ambulante'));
     app.use('/relatorio_cte', require('./routes/vendas/relatorio_cte'));
