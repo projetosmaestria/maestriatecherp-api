@@ -23,7 +23,7 @@ function numero(v) {
 /**
  * Tipo conferido e normalizado a partir do corpo da tela. Lança ErroBaixa(422) com todos os problemas.
  * A descrição vai em maiúsculas, como no desktop; espaços repetidos viram um só.
- * Devolve { DESCRICAO, VALOR_KM }.
+ * Devolve { DESCRICAO, VALOR_KM, ATIVO } (ativo ausente no corpo = S).
  */
 function normalizar(d) {
 	const problemas = [];
@@ -33,7 +33,8 @@ function normalizar(d) {
 	const valorKm = numero(d.valor_km);
 	if (!Number.isFinite(valorKm) || valorKm < 0 || valorKm > MAX_VALOR_KM) problemas.push('Informe um valor por km válido (zero ou mais).');
 	if (problemas.length) throw erro(422, problemas.join(' '), problemas);
-	return { DESCRICAO: descricao, VALOR_KM: b.r2(valorKm) };
+	const ativo = d.ativo === undefined || d.ativo === null || d.ativo === '' ? 'S' : (d.ativo === true || String(d.ativo).toUpperCase() === 'S' ? 'S' : 'N');
+	return { DESCRICAO: descricao, VALOR_KM: b.r2(valorKm), ATIVO: ativo };
 }
 
 module.exports = { TAMANHO_DESCRICAO, erro, numero, normalizar };

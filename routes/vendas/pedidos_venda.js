@@ -95,6 +95,26 @@ router.get('/parametros', verificarjwt, (req, res) => {
 	/* #swagger.description = `Regras dos parâmetros do sistema usadas pelas telas de vendas: <code>motivo_exclusao_reprovacao</code> e <code>motivo_minimo</code> (MOTIVO_EXCLUIR_REPROVAR_ORC), <code>duplicar_desabilitado</code> (DESABILITAR_DUPLICAR_ORCA), <code>visibilidade</code> (PERMISSAO_FILIAL_SETOR), <code>setor_da_empresa</code> (SETOR_ESTOQU_FILIAL_SELECIONADA sem 050.08: busca de setor só da empresa do registro) e <code>projeto_ativo</code> (módulo Projetos liberado). Com <code>?filial=</code>, também <code>projeto_obrigatorio</code> e <code>atividade_obrigatoria</code> da empresa (só no orçamento).` */
 	acoes.parametros(req, res);
 });
+/* Previsão de viagem do orçamento (chamado 51693; controllers/vendas/previsao_viagem.js). A gravação vai no POST/PUT do orçamento. */
+const previsaoViagem = require('../../controllers/vendas/previsao_viagem');
+router.get('/previsao_viagem/situacao', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Previsão de viagem do orçamento: <code>ativa</code> (parâmetro do sistema PREVISAO_VIAGENS e as tabelas do desktop), <code>permitido</code> (017.80 Previsão de Viagem), <code>com_cte</code> (o banco tem a coluna COM_CTE) e os tipos de veículo ativos com o valor por km.` */
+	previsaoViagem.situacao(req, res);
+});
+router.get('/previsao_viagem/km', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Distância da cidade (municipios.DISTANCIA_KM), como o desktop: <code>?cliente=</code> (cidade de entrega do cliente, senão a do endereço principal) ou <code>?ibge=</code>. Devolve { km, cidade, uf, ibge, origem: entrega|principal|cidade }.` */
+	previsaoViagem.km(req, res);
+});
+router.post('/previsao_viagem/calcular', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Sugestão da previsão de viagem: { produtos: [{ produto, quantidade }], km, escolhas: { produto: tipo }, veiculo_menor: S|N, viagens: [{ tipo, quantidade }] (as corrigidas pela tela, só para mais), dados: { forma_pagamento_id, data_base: DATA_CADASTRO|DATA_PREVISAO_ENTREGA, quantidade_parcelas, dias_primeira, formato: DIA_VENCIMENTO|INTERVALO_PARCELAS, dia_intervalo, tipo_recebimento_id }, filial, data_cadastro, previsao_entrega }. Viagens de cada produto com casas decimais pela capacidade cadastrada no produto (carga_produto_tipoveiculo); por tipo, a soma arredondada para cima, e a sobra num veículo menor e mais barato quando cabe. Valor da viagem = km × valor por km do tipo. Devolve { sugestao: { itens, tipos, sem_capacidade }, viagens, erros, total_viagens, valor_total, parcelas, avisos_parcelas, tipos }.` */
+	previsaoViagem.calcular(req, res);
+});
 router.get('/:id/faturar', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas'] */
 	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */

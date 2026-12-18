@@ -97,6 +97,7 @@ Gravado **pelos endpoints da API demo** (assim cada registro tem histórico real
 | Marcas de veículos | 15 | |
 | Modelos de veículos | 26 | |
 | Veículos | 15 | placas Mercosul fictícias; 2 de transportadora parceira |
+| Tipos de veículo e previsão de viagem | 3 tipos + 1 orçamento | CARRETA LS (R$ 17/km), TRUCK (R$ 12,50/km) e VANDERLEIA inativa; capacidade do cimento e da argamassa; orçamento do cliente 2 CIF a 110 km com 3 carretas + 1 truck |
 | Motoristas | 15 | CPF/CNH fictícios, ligados aos veículos; 1 com CNH vencida |
 | Tipos de pedido | 15 | compras/vendas; 1 inativo |
 | Transações | 18 | 2 modelos (por SQL, ver abaixo) + 16 copiadas deles pela API; 2 inativas |

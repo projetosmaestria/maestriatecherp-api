@@ -720,10 +720,15 @@ module.exports.read = async function (req, res) {
 		const consulta = permissaoConsulta(c);
 		if (!(await pode(consulta, req))) return semPermissao(res, `consultar ${entidade(c).toLowerCase()}`, consulta);
 
+		// Previsão de viagem (chamado 51693): o frete do CIF está embutido no unitário (como o desktop); vai à parte em
+		// frete_unitario para o formulário mostrar o unitário sem frete
+		const previsaoViagem = require('../../services/vendas/previsao_viagem');
+		const estPrevisao = await previsaoViagem.estrutura();
 		const [itens, servicos, parcelas, observacoes, historico] = await Promise.all([
 			consultar(`
 				SELECT p.SEQUENCIA AS sequencia, p.PRODUTO AS produto_codigo, TRIM(d.DESCRICAO) AS descricao, TRIM(p.COMPLEMENTO) AS complemento,
 				       TRIM(p.UNIDADE) AS unidade, p.QUANTIDADE AS quantidade, p.UNITARIO AS unitario, p.DESCONTO AS desconto,
+				       ${estPrevisao.tabelas ? 'COALESCE(p.VALOR_PREVISAO_FRETE_UNITARIO, 0)' : '0'} AS frete_unitario,
 				       p.QTDE_SEPARADA AS separado, p.QTDE_MOV AS movimentado, p.QTDE_FATURADA AS faturado
 				  FROM ${P()}_principal.pro_orca p
 				  LEFT JOIN ${P()}_publico.cad_prod d ON d.CODIGO = p.PRODUTO
@@ -779,11 +784,16 @@ module.exports.read = async function (req, res) {
 			observacoes: String(c.observacoes || '').replace(/\0/g, '').trim(),
 			...Object.fromEntries(['total_produtos', 'total_servicos', 'desconto_produtos', 'desconto_servicos', 'frete', 'seguro', 'outras_despesas', 'ipi', 'icms_st', 'iss', 'total_geral', 'icms_recolhido', 'fcp_st']
 				.map((k) => [k, numero(c[k])])),
-			itens: itens.map((i) => ({ ...i, quantidade: numero(i.quantidade), unitario: arred(i.unitario, 4), desconto: numero(i.desconto),
+			itens: itens.map((i) => ({ ...i, quantidade: numero(i.quantidade), unitario: arred(i.unitario, 4), frete_unitario: arred(i.frete_unitario, 7),
+				// sem o frete da previsão de viagem, a partir do gravado exato (o unitário acima vem arredondado em 4 casas)
+				unitario_sem_frete: arred(numero(i.unitario) - numero(i.frete_unitario), 7), desconto: numero(i.desconto),
 				separado: numero(i.separado), movimentado: numero(i.movimentado), faturado: numero(i.faturado), total: total(i.quantidade, i.unitario, i.desconto) })),
 			servicos: servicos.map((s) => ({ ...s, quantidade: numero(s.quantidade), unitario: arred(s.unitario, 4), desconto: numero(s.desconto),
 				faturado: numero(s.faturado), total: total(s.quantidade, s.unitario, s.desconto) })),
 			parcelas: parcelas.map((p) => ({ ...p, valor: numero(p.valor) })),
+			// Previsão de viagem gravada (null sem previsão) e se ela está ligada (parâmetro "Previsão de viagens" e as tabelas)
+			previsao_viagem: estPrevisao.tabelas && String(c.tipo) === '1' ? await previsaoViagem.ler(codigo) : null,
+			previsao_viagem_ativa: String(c.tipo) === '1' ? await previsaoViagem.ativa() : false,
 			// ?formulario=1: dados do formulário de edição/visualização do SAX Web (cadastros mesmo inativos; ver pedido_venda_formulario.js)
 			...(String(req.query.formulario || '') === '1' ? { formulario: await formularioVenda.carregar(codigo) } : {}),
 			// Contrato: vigência, cobrança, partes, adendos, títulos e o que a tela pode fazer (empresa Educação = só consulta)

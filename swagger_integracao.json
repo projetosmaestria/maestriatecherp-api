@@ -11090,6 +11090,89 @@
         ]
       }
     },
+    "/produto/cargas/disponivel": {
+      "get": {
+        "tags": [
+          "Produtos"
+        ],
+        "description": "Se a seção \"Capacidade por tipo de veículo\" do cadastro de produtos está disponível: { disponivel (tabela do desktop e\r \t parâmetro do sistema \"Previsão de viagens\" = S), tabela, parametro, tipos: [{ codigo, descricao, valor_km }] (tipos de veículo ativos) }.<br><br>Permissão do usuário de integração: <b>009.01</b>.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Consultar - Produtos",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/produto/{id}/cargas": {
+      "get": {
+        "tags": [
+          "Produtos"
+        ],
+        "description": "Capacidade do produto por tipo de veículo (principal.carga_produto_tipoveiculo): quantas unidades cabem numa viagem de cada\r \t tipo. Devolve { disponivel, tabela, parametro, itens: [{ tipo_veiculo_id, descricao, ativo, valor_km, quantidade }], tipos (ativos),\r \t pode_alterar, aviso }. Exige 009.01.<br><br>Permissão do usuário de integração: <b>009.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Consultar - Produtos",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Produtos"
+        ],
+        "description": "Substitui a capacidade do produto por tipo de veículo: { cargas: [{ tipo_veiculo_id, quantidade }] }. Exige 009.03 (Alterar).\r \t 422 para tipo inexistente, inativo (que ainda não estava no produto) ou repetido e quantidade zero ou negativa. Registra no histórico do produto.<br><br>Permissão do usuário de integração: <b>009.03</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Alterar - Produtos",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
     "/produto/{id}/estrutura": {
       "get": {
         "description": "Permissão do usuário de integração: <b>009.01</b>.",
@@ -14404,6 +14487,44 @@
         "summary": "Consultar - Pedidos de venda"
       }
     },
+    "/pedidos_venda/previsao_viagem/situacao": {
+      "get": {
+        "tags": [
+          "Pedidos de venda"
+        ],
+        "description": "Previsão de viagem do orçamento: <code>ativa</code> (parâmetro do sistema PREVISAO_VIAGENS e as tabelas do desktop), <code>permitido</code> (017.80 Previsão de Viagem), <code>com_cte</code> (o banco tem a coluna COM_CTE) e os tipos de veículo ativos com o valor por km.<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Consultar - Pedidos de venda"
+      }
+    },
+    "/pedidos_venda/previsao_viagem/km": {
+      "get": {
+        "tags": [
+          "Pedidos de venda"
+        ],
+        "description": "Distância da cidade (municipios.DISTANCIA_KM), como o desktop: <code>?cliente=</code> (cidade de entrega do cliente, senão a do endereço principal) ou <code>?ibge=</code>. Devolve { km, cidade, uf, ibge, origem: entrega|principal|cidade }.<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Consultar - Pedidos de venda"
+      }
+    },
     "/pedidos_venda/{id}/faturar": {
       "get": {
         "tags": [
@@ -14622,7 +14743,7 @@
         "tags": [
           "Pedidos de venda"
         ],
-        "description": "Acessos ao link online do registro (data e hora, IP, navegador e ação: abriu ou baixou o PDF), os 200 mais recentes.<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "description": "null0<br><br>Permissão do usuário de integração: <b>019.03</b>.",
         "parameters": [
           {
             "name": "id",
@@ -14711,7 +14832,7 @@
         "tags": [
           "Pedidos de venda"
         ],
-        "description": "null2<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "description": "Motivos do cadastro de motivos de cancelamento de contrato (motivo_cancelamento_contrato).<br><br>Permissão do usuário de integração: <b>019.03</b>.",
         "responses": {
           "200": {
             "description": "OK"
