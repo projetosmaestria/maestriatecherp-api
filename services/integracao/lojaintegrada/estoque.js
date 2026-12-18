@@ -109,7 +109,10 @@ async function enviar(conf, http, produtos, opcoes = {}) {
                 if (erro.status === 404) { definitivo = true; falhas.push(`o produto ${id} não existe na loja (confira o código em Produtos > Mais ações > Loja Integrada)`); } else falhas.push(`a loja recusou o estoque do produto ${id}: ${erro.message}`);
             }
         }
-        if (falhas.length) resultado.set(produto, { ok: false, definitivo: definitivo && falhas.length === l.ids.length, quantidade, mensagem: `Não enviado: ${falhas.join('; ')}` });
+        if (falhas.length) {
+            const parcial = falhas.length < l.ids.length ? ` (o estoque ${quantidade} foi aos demais códigos)` : '';
+            resultado.set(produto, { ok: false, definitivo: definitivo && !parcial, quantidade, mensagem: `Não enviado: ${falhas.join('; ')}${parcial}` });
+        }
         else resultado.set(produto, { ok: true, quantidade, mensagem: `estoque ${quantidade} enviado (${l.ids.length > 1 ? `códigos ${l.ids.join(', ')}` : `código ${l.ids[0]}`} da loja)` });
     }
     return resultado;

@@ -3,7 +3,8 @@
 // pagamento da loja (PagSeguro e Mercado Pago no cartão, PIX; o boleto fica de propósito sem de-para, para cair no tipo
 // padrão com a pendência), cupom → vendedor, produtos do demo ligados aos ids da loja e pedidos fictícios importados
 // pela API em duas leituras: na 2ª, um boleto pago vira pedido aprovado e um pedido cancelado na loja é cancelado no SAX.
-// Ficam pedidos importados, orçamentos, cancelados e com erro/pendência para a tela e os prints.
+// Ficam pedidos importados, orçamentos, cancelados e com erro/pendência para a tela e os prints. Por fim o estoque e o
+// preço dos ligados vão à loja pela fila (um código que a loja não tem, 990001, fica com o erro na fila).
 // Sozinho: node demo/dados/lojaintegrada.js [--limpar]   (com a API demo e o simulador no ar: demo/subir.sh)
 const u = require('./util');
 
@@ -23,6 +24,9 @@ async function limpar() {
   if (orcas.length) {
     const ids = orcas.map((o) => Number(o.c));
     for (const t of ['pro_orca', 'par_orca', 'ser_orca', 'obs_orc']) await u.sql(`DELETE FROM ${T('principal', t)} WHERE ORCAMENTO IN (${ids.join(',')})`).catch(() => {});
+    // Notas e rastreios fictícios do teste de ponta a ponta (demo/testar_lojaintegrada.js)
+    await u.sql(`DELETE FROM ${T('principal', 'codigo_rastreamento')} WHERE COD_ORCAMENTO IN (${ids.join(',')})`).catch(() => {});
+    await u.sql(`DELETE FROM ${T('principal', 'cad_nf')} WHERE PEDIDO IN (${ids.join(',')}) AND NUMERO_CLI_FOR = 'LOJAINT-DEMO'`).catch(() => {});
     await u.sql(`DELETE FROM ${T('principal', 'cad_orca')} WHERE CODIGO IN (${ids.join(',')})`);
   }
   await u.sql(`DELETE FROM ${T('publico', 'produto_lojaintegrada_filial')} WHERE EMPRESA_ID = 1`).catch(() => {});
@@ -59,6 +63,7 @@ async function gerar(ctx) {
   const outros = tipos.slice(1);
   const [setor] = await u.sql(`SELECT CODIGO c FROM ${T('principal', 'setores')} WHERE FILIAL IN (0, 1) AND IFNULL(ATIVO, 'S') <> 'N' ORDER BY CODIGO LIMIT 1`);
   const vendedores = await u.sql(`SELECT CODIGO c FROM ${T('publico', 'cad_vend')} WHERE CODIGO > 1 AND IFNULL(ATIVO, 'S') <> 'N' ORDER BY CODIGO LIMIT 2`);
+  const [tabela] = await u.sql(`SELECT CODIGO c FROM ${T('publico', 'tab_precos')} WHERE IFNULL(ATIVO, 'S') <> 'N' ORDER BY CODIGO LIMIT 1`);
   const [tr] = await u.sql(`SELECT CODIGO c FROM ${T('principal', 'transacoes')} WHERE FILIAL = 1 AND TIPO = 'V' ORDER BY CODIGO LIMIT 1`);
   if (tr) await u.sql(`UPDATE ${T('principal', 'empresa_parametros')} SET transacao_venda = ? WHERE empresa_id = 1 AND IFNULL(transacao_venda, 0) = 0`, [tr.c]);
 
@@ -70,6 +75,9 @@ async function gerar(ctx) {
     importar_aguardando: 'S', importar_em_analise: 'S', cancelar_no_sax: 'S', setor_pedido_id: setor ? setor.c : null,
     vendedor_padrao_id: vendedores[0] ? vendedores[0].c : null, frete_pedido: 'C', ultima_leitura_pedidos: desde,
     setores_estoque: setor ? [setor.c] : [], vendedores_cupom: vendedores[1] ? [{ cupom: CUPOM, vendedor: vendedores[1].c }] : [],
+    // Fila de envio à loja (etapas 3 a 5): estoque, preço com custo, nota, situação ao faturar, rastreio e cancelamento
+    integrar_estoque: 'S', calculo_estoque: 'ESTOQUE_ATUAL', integrar_preco: 'S', tabela_preco_produto_id: tabela ? tabela.c : null, enviar_custo: 'S',
+    enviar_nota: 'S', situacao_faturado: 'pedido_em_separacao', enviado_ao_faturar: 'N', enviar_rastreio: 'S', enviar_cancelamento: 'S', conferencia_noturna: 'S',
   });
   const teste = await u.api('POST', '/integracao/lojaintegrada/testar', { empresa_id: 1 });
   if (!teste || !teste.ok) aviso(ctx, `Loja Integrada: o teste de conexão com o simulador falhou (${teste && teste.motivo})`);
@@ -105,6 +113,11 @@ async function gerar(ctx) {
   await simulador(`/_simulador/pedido/${cancelar.numero}`, { situacao: 'pedido_cancelado' });
   const r2 = await u.api('POST', '/integracao/lojaintegrada/empresa/1/sincronizar', {}, { tolerar: true });
   if (!ctx || !ctx.avisos) console.log('Loja Integrada:', r1 && r1.message, '|', r2 && r2.message, '| pedido pago', pago.numero);
+
+  // Estoque e preço de todos os ligados pela fila (um código que a loja não tem fica com o erro na fila, para a tela)
+  await u.sql(`INSERT INTO ${T('publico', 'produto_lojaintegrada_ids')} (PRODUTO_ID, LOJAINTEGRADA_ID, EMPRESA_ID) VALUES (?, '990001', 1)`, [produtos[3].c]);
+  await u.api('POST', '/integracao/lojaintegrada/empresa/1/fila/conferir', {}, { tolerar: true });
+  await u.api('POST', '/integracao/lojaintegrada/empresa/1/fila/enviar', {}, { tolerar: true });
 
   const [r] = await u.sql(`SELECT (SELECT COUNT(*) FROM ${T('principal', 'integracao_lojaintegrada')}) empresas,
     (SELECT COUNT(*) FROM ${T('principal', 'integracao_lojaintegrada_pagamento')}) formas, (SELECT COUNT(*) FROM ${T('xlog', 'log_lojaintegrada')}) chamadas,

@@ -82,7 +82,10 @@ async function enviar(conf, http, produtos, opcoes = {}) {
             }
         }
         const valor = (v) => String(v.toFixed(2)).replace('.', ',');
-        if (falhas.length) resultado.set(produto, { ok: false, definitivo: definitivo && falhas.length === ids.length, mensagem: `Não enviado: ${falhas.join('; ')}` });
+        if (falhas.length) {
+            const parcial = falhas.length < ids.length ? ' (o preço foi aos demais códigos)' : '';
+            resultado.set(produto, { ok: false, definitivo: definitivo && !parcial, mensagem: `Não enviado: ${falhas.join('; ')}${parcial}` });
+        }
         else {
             resultado.set(produto, {
                 ok: true,
