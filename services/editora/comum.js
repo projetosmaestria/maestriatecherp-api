@@ -121,6 +121,10 @@ async function usos(vinculos, id, t = null) {
 /** Códigos da URL ("1,2,3") sem repetidos. */
 const codigos = (lista) => [...new Set(lista.map(Number).filter((n) => n > 0))];
 
+// Log de alterações no formato da tela: datas em dd/mm/aaaa e valores em reais ("24,90")
+const dataLog = (v) => (/^\d{4}-\d{2}-\d{2}/.test(String(v || '')) ? String(v).slice(0, 10).split('-').reverse().join('/') : (v || ''));
+const moedaLog = (v) => (v === null || v === undefined || v === '' || !Number(v) ? '' : (Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+
 module.exports = {
-	b, PRI, PUB, LIMITE_LISTA, erro, texto, data, numero, inteiro, condicoes, ordem, listar, repetido, codigos, temColuna, usos,
+	b, PRI, PUB, LIMITE_LISTA, erro, texto, data, numero, inteiro, condicoes, ordem, listar, repetido, codigos, temColuna, usos, dataLog, moedaLog,
 };

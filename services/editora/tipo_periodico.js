@@ -127,6 +127,6 @@ module.exports = {
 	nome: 'tipo de periódico', campos, colunas, ATALHOS, LIMITES, opcoes: () => ({}),
 	listar: (q, op) => c.listar(q, def, op), ler, gravar, excluir,
 	ROTULOS: { nome: 'Tipo de periódico', data_inicio: 'Data de início', observacoes: 'Observações' },
-	paraLog: (r) => (r ? { nome: r.nome, data_inicio: r.data_inicio, observacoes: r.observacoes } : null),
+	paraLog: (r) => (r ? { nome: r.nome, data_inicio: c.dataLog(r.data_inicio), observacoes: r.observacoes } : null),
 	descricao: (r) => `${r.codigo} - ${r.nome}`,
 };

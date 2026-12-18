@@ -292,7 +292,7 @@ async function gravarPlanos(t, id, lista) {
 	}
 }
 
-const resumoPlanos = (lista) => lista.map((p) => `${p.tabela_nome || p.tabela_id} / ${p.periodicidade_nome} / ${p.midia_nome || 'sem mídia'} / ${p.quantidade_edicoes} ed. / ${p.valor.toFixed(2)}`).join('; ');
+const resumoPlanos = (lista) => lista.map((p) => `${p.tabela_nome || p.tabela_id} / ${p.periodicidade_nome} / ${p.midia_nome || 'sem mídia'} / ${p.quantidade_edicoes} ed. / R$ ${c.moedaLog(p.valor)}${p.valor_promocao ? ` (promoção R$ ${c.moedaLog(p.valor_promocao)}${p.validade ? ` até ${c.dataLog(p.validade)}` : ''})` : ''}`).join('; ');
 
 async function gravar(id, dados) {
 	const corpo = normalizar(dados);
@@ -366,8 +366,8 @@ module.exports = {
 	},
 	paraLog: (r) => (r ? {
 		nome: r.nome, tipo_nome: r.tipo_nome, periodicidade_nome: r.periodicidade_nome, editor_nome: r.editor_nome, dia_publicacao: r.dia_publicacao,
-		data_inicio: r.data_inicio, data_fim: r.data_fim, ativo: r.ativo, valor_exemplar: r.valor_exemplar, permitir_assinaturas: r.permitir_assinaturas,
-		definir_como_servico: r.definir_como_servico, servico_nome: r.servico_id ? `${r.servico_id} - ${r.servico_nome}` : '', valor_servico: r.valor_servico,
+		data_inicio: c.dataLog(r.data_inicio), data_fim: c.dataLog(r.data_fim), ativo: r.ativo, valor_exemplar: c.moedaLog(r.valor_exemplar), permitir_assinaturas: r.permitir_assinaturas,
+		definir_como_servico: r.definir_como_servico, servico_nome: r.servico_id ? `${r.servico_id} - ${r.servico_nome}` : '', valor_servico: c.moedaLog(r.valor_servico),
 		planos: r.planos,
 	} : null),
 	descricao: (r) => `${r.codigo} - ${r.nome}`,
