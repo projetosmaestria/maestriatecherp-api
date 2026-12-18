@@ -1,6 +1,8 @@
 /*
- * Loja Integrada — rotinas agendadas: importação de pedidos a cada 5 minutos (pedidos.js). A fila LOJA_INTEGRADA
- * (estoque, preço, nota, rastreio, situação e cancelamento) e a conferência noturna entram nesta lista na etapa 3.
+ * Loja Integrada — rotinas agendadas: importação de pedidos a cada 5 minutos (pedidos.js), fila LOJA_INTEGRADA a cada
+ * minuto (fila.js: varredura do retorno à loja + envio de estoque, preço, nota, rastreio, situação e cancelamento) e
+ * conferência noturna às 02:30 (fila.js rotinaNoturna: enfileira estoque e preço de todos os produtos ligados, só nas
+ * empresas que a ligaram).
  *
  * SÓ rodam com LOJAINTEGRADA_AGENDADO=S no ambiente da API e nunca com SAX_SEM_CRON (demo/sem-cron.js): a API de
  * desenvolvimento não dispara nada sozinha. As chamadas à loja fora da máquina ainda exigem LOJAINTEGRADA_LIBERADO=S
@@ -13,6 +15,8 @@
 // [{ nome, quando (cron), rotina: async (empresas) => {} }]
 const TAREFAS = [
     { nome: 'pedidos', quando: '*/5 * * * *', rotina: (empresas) => require('./pedidos').rotina(empresas) },
+    { nome: 'fila', quando: '* * * * *', rotina: (empresas) => require('./fila').rotina(empresas) },
+    { nome: 'conferencia', quando: '30 2 * * *', rotina: (empresas) => require('./fila').rotinaNoturna(empresas) },
 ];
 
 let agendadas = [];

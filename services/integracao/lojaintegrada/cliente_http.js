@@ -60,6 +60,14 @@ function montarUrl(base, caminho, query, chaves) {
     return url.toString();
 }
 
+/** multipart/form-data só com campos de texto (a nota fiscal do pedido, como o desktop: TIdMultiPartFormDataStream). */
+function montarMultipart(campos) {
+    const limite = `----SaxWebLojaIntegrada${Date.now().toString(16)}${Math.random().toString(16).slice(2, 10)}`;
+    const partes = Object.entries(campos || {}).filter(([, v]) => v !== undefined && v !== null)
+        .map(([k, v]) => `--${limite}\r\nContent-Disposition: form-data; name="${String(k).replace(/"/g, '')}"\r\n\r\n${String(v)}\r\n`);
+    return { tipo: `multipart/form-data; boundary=${limite}`, corpo: Buffer.from(`${partes.join('')}--${limite}--\r\n`, 'utf8') };
+}
+
 function esperaAntes(tentativa, resposta) {
     const cabecalho = resposta && resposta.headers && typeof resposta.headers.get === 'function' ? resposta.headers.get('retry-after') : null;
     const retry = cabecalho === null || cabecalho === undefined || String(cabecalho).trim() === '' ? NaN : Number(cabecalho);
@@ -91,8 +99,11 @@ function criarCliente(conf, opcoes = {}) {
     const origem = opcoes.origem || null;
     let ultima = 0;
 
-    /** Uma chamada. Devolve o JSON (ou null sem corpo). Erro: ErroLojaIntegrada com status. */
-    async function chamar(metodo, caminho, { query = null, corpo = undefined } = {}) {
+    /**
+     * Uma chamada. Devolve o JSON (ou null sem corpo). Erro: ErroLojaIntegrada com status.
+     * corpo = JSON; formulario = { campo: valor } enviado como multipart/form-data (nota fiscal: integration/pedido/nf).
+     */
+    async function chamar(metodo, caminho, { query = null, corpo = undefined, formulario = null } = {}) {
         const m = String(metodo || 'GET').toUpperCase();
         if (!acessoCompleto(conf)) throw new ErroLojaIntegrada('O acesso à Loja Integrada não foi configurado (chave da API e chave da aplicação).', 0, { configuracao: true });
         const url = montarUrl(conf.urlBase, caminho, query, conf);
@@ -108,10 +119,14 @@ function criarCliente(conf, opcoes = {}) {
             let resposta = null;
             let erroRede = null;
             try {
+                const multipart = formulario ? montarMultipart(formulario) : null;
                 resposta = await fetch(url, {
                     method: m, timeout: tempoLimite,
-                    headers: { Accept: 'application/json', ...(corpo !== undefined ? { 'Content-Type': 'application/json' } : {}) },
-                    body: corpo !== undefined ? JSON.stringify(corpo) : undefined,
+                    headers: {
+                        Accept: 'application/json',
+                        ...(multipart ? { 'Content-Type': multipart.tipo } : (corpo !== undefined ? { 'Content-Type': 'application/json' } : {})),
+                    },
+                    body: multipart ? multipart.corpo : (corpo !== undefined ? JSON.stringify(corpo) : undefined),
                 });
             } catch (e) {
                 erroRede = e;
@@ -165,4 +180,4 @@ function criarCliente(conf, opcoes = {}) {
     return { chamar, listarTodos, conf };
 }
 
-module.exports = { criarCliente, chamadaPermitida, montarUrl, esperaAntes, mensagemDaLoja, ErroLojaIntegrada, TENTATIVAS, POR_PAGINA };
+module.exports = { criarCliente, chamadaPermitida, montarUrl, montarMultipart, esperaAntes, mensagemDaLoja, ErroLojaIntegrada, TENTATIVAS, POR_PAGINA };

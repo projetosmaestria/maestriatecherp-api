@@ -3,6 +3,7 @@ const router = express.Router();
 const verificarjwt = require('../../middlewares/verificarjwt');
 const lojaintegrada = require('../../controllers/integracao/lojaintegrada');
 const pedidosLI = require('../../controllers/integracao/lojaintegrada_pedidos');
+const filaLI = require('../../controllers/integracao/lojaintegrada_fila');
 
 /* Integração Loja Integrada (api.awsli.com.br): configuração por empresa, de-para das formas de pagamento e pedidos lidos
    da loja. Permissão 1014 - Parâmetros das integrações (ou 315); ações 433.65 a 433.67. Levantamento:
@@ -70,6 +71,52 @@ router.get('/empresa/:id/log', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Integrações']
        #swagger.description = 'Log das chamadas à loja: offset, limit, erros=1. 1014.01 ou 315.01.' */
     pedidosLI.log(req, res);
+});
+
+// Fila de envio à loja (etapas 3 a 5: estoque, preço, nota, rastreio e situação do pedido). Consultar 1014.01/315.01;
+// enviar 433.65 (Integrar Objetos Loja Integrada); excluir 433.67. Só na empresa processada pela web.
+router.get('/empresa/:id/fila', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Integrações']
+       #swagger.description = 'Pendências LOJA_INTEGRADA da empresa (pendencias_integracao): situacao (aguardando, com_erro, esgotada, nao_enviado = objeto que a integração não envia; várias por vírgula), objeto (ESTOQUE_PRODUTO, PRECO_PRODUTO, NOTA_FISCAL, RASTREIO_TRANSPORTADORA, STATUS_PEDIDO), busca (código, produto, descrição ou resultado), offset, limit. { total, contagem: { total, aguardando, com_erro, esgotada, nao_enviado }, data: [{ id, objeto, objeto_nome, id_objeto (estoque: linha de prod_setor), produto_id, descricao, resultado, tentativas, situacao, situacao_nome, data_cadastro, data_integracao, pode_reenviar }] }. 404 com a empresa não liberada. 1014.01 ou 315.01.' */
+    filaLI.listar(req, res);
+});
+router.post('/empresa/:id/fila/reenviar', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Integrações']
+       #swagger.description = 'Envia agora as pendências escolhidas, mesmo as que esgotaram as tentativas: { ids }. Tudo ou nada: 404 se alguma não existe mais, 409 se alguma for de objeto que a integração não envia ou a empresa for processada pelo desktop, 422 sem ids. { message, processadas, enviadas, erros, itens: [{ id, objeto, id_objeto, ok, aguardar, mensagem }] }. 433.65.' */
+    filaLI.reenviar(req, res);
+});
+router.post('/empresa/:id/fila/enviar', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Integrações']
+       #swagger.description = 'Procura notas autorizadas, rastreios e cancelamentos ainda não avisados à loja e envia a fila da empresa (como a rotina de cada minuto). { message, varredura: { notas, rastreios, cancelamentos }, processadas, enviadas, erros, itens }. 409 se desligada ou processada pelo desktop. 433.65.' */
+    filaLI.enviar(req, res);
+});
+router.post('/empresa/:id/fila/conferir', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Integrações']
+       #swagger.description = 'Põe na fila o estoque e o preço de todos os produtos ligados à loja na empresa (a conferência noturna, sob demanda). { message, estoque, preco }. 409 se desligada ou processada pelo desktop. 433.65.' */
+    filaLI.conferir(req, res);
+});
+router.delete('/empresa/:id/fila', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Integrações']
+       #swagger.description = 'Exclui as pendências escolhidas: { ids }, tudo ou nada (404 se alguma não existe mais). Nota, rastreio e cancelamento excluídos ficam marcados como avisados (não voltam à fila). Grava o log de alteração de cada uma. 433.67.' */
+    filaLI.excluir(req, res);
+});
+
+// Vínculo de produto, grade e serviço padronizado com a loja, por empresa (Mais ações > Loja Integrada; tela do desktop
+// Produto Loja Integrada). Consultar 1014.01/315.01; gravar 1014.03/315.03 ou 433.65; enviar agora 433.65.
+router.get('/vinculos/:tipo/:id', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Integrações']
+       #swagger.description = 'Vínculo com a Loja Integrada do registro (tipo = produto, grade ou padronizado; id = código do SAX) em cada empresa com a integração e liberada ao usuário. { tipo, id, descricao, ativo, grade (só produto), pode_alterar, pode_enviar, empresas: [{ empresa_id, empresa_nome, integracao_ativa (S/N), processado_por (WEB|DESKTOP), integrar (S/N), prazo_adicional (dias, vai à loja em situacao_em_estoque), codigos: [códigos do registro na loja] }] }. 404 tipo ou registro inexistente; 422 código inválido. 1014.01 ou 315.01.' */
+    filaLI.vinculos(req, res);
+});
+router.put('/vinculos/:tipo/:id', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Integrações']
+       #swagger.description = 'Grava o vínculo nas empresas enviadas (as demais ficam como estão): { empresas: [{ empresa_id, integrar (S/N), prazo_adicional (0 a 999 dias, vazio = 0), codigos: [até 50 códigos da loja, até 20 caracteres, letras, números, - e _] }] }. Troca a lista de códigos de cada empresa enviada, numa transação, e grava o log de alteração no registro (Produto, Grade de produtos ou Padronizado). 422 com a lista dos problemas: empresa sem a integração ou não liberada, código vazio/repetido/inválido, prazo fora do limite, e código já usado por OUTRO registro do mesmo tipo na mesma empresa (usados: [{ empresa, codigo, registro, descricao }]). 409 sem empresa com a integração. Responde como o GET, com message. 1014.03, 315.03 ou 433.65.' */
+    filaLI.salvarVinculos(req, res);
+});
+router.post('/vinculos/:tipo/:id/enviar', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Integrações']
+       #swagger.description = 'Enviar agora: põe na fila o estoque e o preço do produto (tipo produto) ou de cada variação ativa da grade (tipo grade) em cada empresa liberada, com a integração ligada e em que o produto está marcado e tem código da loja. Empresas processadas pelo desktop recebem a pendência para o desktop enviar. { message, empresas: [{ empresa, produtos, estoque, preco, por (WEB|DESKTOP) }] }. 409 sem empresa marcada; 422 para padronizado (não tem estoque nem preço na loja). 433.65.' */
+    filaLI.enviarVinculo(req, res);
 });
 
 module.exports = router;
