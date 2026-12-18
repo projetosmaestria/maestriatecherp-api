@@ -1,0 +1,9 @@
+{
+  "titulo": "Análise de retrabalhos: filtro por projeto e rankings dos projetos",
+  "descricao": "A Análise de retrabalhos agora tem o filtro Projeto (um ou vários) e o quadro Projetos, com quantos projetos têm retrabalho, a média de retrabalhos por projeto e quantos retrabalhos ficaram sem projeto. Dois gráficos novos mostram os projetos com mais retrabalhos e os projetos com maior custo de retrabalho. Clique num projeto para abrir os registros dele. O projeto do retrabalho é o do pedido (ou, sem pedido, o do pedido de origem da OP). A listagem de retrabalhos também ganhou o filtro Projeto, a coluna Projeto e os campos de projeto no filtro avançado.\nOnde fica: PPCP > Retrabalhos > Análise.\nPermissão: 1048.05 - Relatórios (Aba PPCP > Produção > Retrabalhos).",
+  "modulo": 9,
+  "data_inicio": "2026-12-17",
+  "data_fim": "2027-01-16",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-retrabalhos/",
+  "imagens": ["1.jpg", "2.jpg"]
+}

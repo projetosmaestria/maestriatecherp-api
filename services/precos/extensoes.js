@@ -10,8 +10,15 @@
  *             e o produto marcado para a loja na empresa (produto_magento2_filial) — regra de InserePendenciaIntegracao
  *             Magento2 (uFuncoesIntegracoes.pas), só que restrita às tabelas que a loja recebe.
  *
+ *   LOJA_INTEGRADA  PRECO_PRODUTO (prioridade 8, ID_OBJETO = produto) para cada empresa com a integração ligada,
+ *             "enviar os preços" diferente de N, a tabela gravada igual à "Tabela de preço do produto" da integração
+ *             (TABELA_PRECO_PRODUTO_ID) e o produto marcado para a loja na empresa (produto_lojaintegrada_filial) — regra
+ *             de InserePendenciaIntegracaoLojaIntegrada, só que restrita à tabela que a loja recebe. Preço de grade: cada
+ *             variação marcada. aoGravarCusto: com "enviar o custo" (ENVIAR_CUSTO diferente de N), o custo novo também
+ *             põe o preço na fila (o corpo leva o custo médio).
+ *
  * Pendência (fora da etapa A de Custos e preços): o desktop, ao gravar preço, inclui também pendências de Precode, MKX,
- * IntegraCommerce, Skyhub, Commerceplus, TrayCorp, Tray, Plug4Market, SISECommerce, Webcontinental, Loja Integrada,
+ * IntegraCommerce, Skyhub, Commerceplus, TrayCorp, Tray, Plug4Market, SISECommerce, Webcontinental,
  * VTEX, a fila da API SAX (fila_api_sax, objeto preço do produto) e atualiza o preço dos padronizados (parâmetro
  * ATUALIZAR_PRECO_PADRONIZADO) — DADOS.pas:14794-14812. Entram em INTEGRACOES quando forem refeitas. Preço de grade
  * (grade_tabprecos, aoGravarPreco({ grade })): MAGENTO2 põe na fila o preço de cada variação da grade (etapa 6).
@@ -48,6 +55,21 @@ const INTEGRACOES = [
 			return Number(r && r.affectedRows) || 0;
 		},
 	},
+	{
+		api: 'LOJA_INTEGRADA',
+		async gravar({ produto, grade, tabelas, transaction, PRI, PUB, seq }) {
+			if (!(await existem(transaction, PRI, ['integracao_lojaintegrada']))) return 0;
+			if (!(await existem(transaction, PUB, ['produto_lojaintegrada_filial']))) return 0;
+			const [r] = await seq.query(`INSERT INTO ${PRI}.pendencias_integracao (ID_OBJETO, OBJETO, API, DATA_CADASTRO, EMPRESA_ID, PRIORIDADE, VALOR, tabela_preco_id, CONTEUDO_JSON)
+				SELECT DISTINCT p.CODIGO, 'PRECO_PRODUTO', 'LOJA_INTEGRADA', NOW(), i.EMPRESA_ID, 8, '', 0, ''
+				  FROM ${PRI}.integracao_lojaintegrada i
+				  JOIN ${PUB}.cad_prod p ON ${grade ? 'p.GRADE = :grade' : 'p.CODIGO = :produto'}
+				  JOIN ${PUB}.produto_lojaintegrada_filial f ON f.PRODUTO_ID = p.CODIGO AND f.EMPRESA_ID = i.EMPRESA_ID AND f.INTEGRAR_LOJAINTEGRADA = 'S'
+				 WHERE i.ATIVO = 'S' AND COALESCE(i.INTEGRAR_PRECO, 'S') <> 'N' ${tabelas ? 'AND i.TABELA_PRECO_PRODUTO_ID IN (:tabelas)' : "AND COALESCE(i.ENVIAR_CUSTO, 'S') <> 'N'"}
+				ON DUPLICATE KEY UPDATE DATA_CADASTRO = VALUES(DATA_CADASTRO)`, { replacements: { produto: produto || 0, grade: grade || 0, tabelas }, transaction });
+			return Number(r && r.affectedRows) || 0;
+		},
+	},
 ];
 
 /**
@@ -78,7 +100,20 @@ async function aoGravarPreco(dados) {
  * @param {{produto:number, custo:number, origem:string, transaction:object}} dados
  * @returns {Promise<void>}
  */
-async function aoGravarCusto(dados) { // eslint-disable-line no-unused-vars
+async function aoGravarCusto(dados) {
+	const produto = Number(dados && dados.produto) || 0;
+	if (!produto) return 0;
+	try {
+		const bancoEmpresa = require('../../utils/banco_empresa');
+		const transaction = dados.transaction || null;
+		const seq = (transaction && transaction.sequelize) || require('../../databases/sq_principal');
+		const ctx = { produto, grade: 0, tabelas: null, transaction, seq, PRI: bancoEmpresa.banco('principal'), PUB: bancoEmpresa.banco('publico') };
+		// Só as integrações que mandam o custo junto com o preço (tabelas = null: o gravar() filtra por "enviar o custo")
+		return await INTEGRACOES.find((i) => i.api === 'LOJA_INTEGRADA').gravar(ctx);
+	} catch (erro) {
+		console.error(`[precos] pendência de integração do custo do produto ${produto}:`, erro.message);
+		return 0;
+	}
 }
 
 module.exports = { aoGravarPreco, aoGravarCusto, INTEGRACOES };

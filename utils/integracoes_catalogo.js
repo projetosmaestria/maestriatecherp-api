@@ -53,7 +53,12 @@ const INTEGRACOES = [
     // Lojas virtuais
     desktop('tray', 'Tray', 'lojas', 'Loja virtual Tray: produtos, estoque, preços e pedidos.', '#0f5fd7', [tab('integracao_tray')], MENU + 'Tray'),
     desktop('traycorp', 'Tray Corp', 'lojas', 'Plataforma Tray Corp para lojas de grande porte.', '#0b3f8f', [tab('integracao_traycorp')], MENU + 'Tray Corp'),
-    desktop('lojaintegrada', 'Loja Integrada', 'lojas', 'Loja virtual Loja Integrada: catálogo, estoque e pedidos.', '#1abc9c', [tab('integracao_lojaintegrada')], MENU + 'Loja Integrada'),
+    {
+        chave: 'lojaintegrada', nome: 'Loja Integrada', bloco: 'lojas', logo: 'lojaintegrada', cor: '#1abc9c', nivel: 'empresa', web: 'refeita',
+        descricao: 'Loja virtual Loja Integrada: pedidos da loja no MaestriaTech; estoque e preços do MaestriaTech na loja; nota, rastreio e situação de volta à loja.',
+        flag: [tab('integracao_lojaintegrada')], tela: 'param/integracoes/lojaintegrada', icone: 'fa-shopping-bag',
+        caminhoDesktop: MENU + 'Loja Integrada', permissoes: ['1014.01', '315.01', '433.66'],
+    },
     desktop('magento1', 'Magento 1', 'lojas', 'Integração antiga com lojas Magento 1.', '#ee672f', [emp('INTEGRACAO_MAGENTO_ATIVA')], CADASTRO + 'Magento', { logo: 'magento' }),
     {
         chave: 'magento2', nome: 'Magento 2', bloco: 'lojas', logo: 'magento', cor: '#ee672f', nivel: 'empresa', web: 'refeita',

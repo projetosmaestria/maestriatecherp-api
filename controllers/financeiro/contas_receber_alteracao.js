@@ -356,7 +356,7 @@ async function analisar(req, corpo, transaction) {
     const rateio = n(t.rateios) > 0;
 
     if (alteracoes.tipo_recebimento !== undefined && n(t.tipo_recebimento) !== alteracoes.tipo_recebimento) {
-      if (banco) ignorar("tipo_recebimento", "Enviado ao banco (bloqueto, remessa ou boleto registrado): o tipo não muda; para mudar, dê a instrução de alteração na cobrança.");
+      if (banco) ignorar("tipo_recebimento", "Enviado ao banco (bloqueto, remessa ou boleto registrado): o tipo não muda na alteração dinâmica. Para trocar, edite o título (com boleto registrado, a troca pede ao banco a baixa do boleto) ou dê a instrução de alteração na cobrança.");
       else if (descontado) ignorar("tipo_recebimento", "Título descontado no banco: o tipo não muda.");
       else if (nf && semPermissaoNota.tipo_recebimento) ignorar("tipo_recebimento", "Título de nota fiscal: falta a permissão 141.05 para alterar o tipo de recebimento.", semPermissaoNota.tipo_recebimento);
       else mudar("tipo_recebimento", rotulo(nomes.tipos, t.tipo_recebimento, "Sem tipo"), novos.tipo_recebimento, { valor: alteracoes.tipo_recebimento });

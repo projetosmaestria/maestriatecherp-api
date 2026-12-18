@@ -486,6 +486,8 @@ async function mudarSituacao(req, res, nome) {
 		if (acao.motivo) await gravarObservacao(codigo, usuario, `${acao.motivo} : ${motivo}`, quando, transaction);
 		// Pedido da loja Magento 2 (empresa processada pela web): pendência para cancelar na loja, sem chamar a loja aqui
 		if (nome === 'cancelar') await require('../../services/integracao/magento2/retorno').aoCancelarPedido(codigo, transaction);
+		// Pedido da Loja Integrada (empresa processada pela web): idem, situação pedido_cancelado na loja pela fila
+		if (nome === 'cancelar') await require('../../services/integracao/lojaintegrada/retorno').aoCancelarPedido(codigo, transaction);
 		return { status: 200 };
 	});
 	if (resultado.negado) return semPermissao(res, 'estornar pedidos que já tiveram produtos separados', PERMISSAO.estornar_separado);

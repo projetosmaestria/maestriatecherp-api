@@ -9,12 +9,15 @@ const filiais = require('../../utils/filiais_usuario');
  * A listagem é SQL sobre principal.retrabalho (apelido "r") com o pedido (o), o cliente (c), a rede/grupo do cliente
  * (rg = dealer), o produto (pr) e o subgrupo dele (sg), a classificação (k), a empresa (e) e a OP de retrabalho (opr).
  * Os custos (material do empenho, horas apontadas e custo da hora da empresa) entram por subconsulta (SQL abaixo).
+ * Projeto: o do pedido (cad_orca.ID_PROJETO ou PROJETO_SERVICO_ID); o retrabalho registrado só com a OP usa o pedido de
+ * origem da OP (ped_prod) — a mesma regra do Painel do projeto.
  * Mantenha CAMPOS e COLUNAS alinhados ao incluir campos no cadastro.
  */
 
 const P = () => bancoEmpresa.prefixo();
 const PRI = () => `${P()}_principal`;
 const PROD = () => `${P()}_producao`;
+const PUB = () => `${P()}_publico`;
 
 /** Dias em que a resposta ao termo de entrega pelo WhatsApp é aceita (depois: "Sem resposta"). */
 const PRAZO_TERMO = 7;
@@ -33,6 +36,15 @@ const SQL = {
 	anexos: (a = 'r') => `(SELECT COUNT(*) FROM ${PRI()}.retrabalho_anexo an WHERE an.RETRABALHO = ${a}.CODIGO AND an.DESPESA IS NULL)`,
 	// Data usada no período: a da ocorrência; sem ela, a de abertura
 	dataPeriodo: (a = 'r') => `COALESCE(${a}.DATA_OCORRENCIA, ${a}.DATA_ABERTURA)`,
+	// Projeto do retrabalho (um só, para agrupar): o do pedido; sem pedido, o do pedido de origem da OP original
+	projeto: (a = 'r') => `COALESCE(NULLIF(o.ID_PROJETO, 0), NULLIF(o.PROJETO_SERVICO_ID, 0), IF(${a}.PEDIDO = 0 AND ${a}.OP > 0,
+		(SELECT MIN(COALESCE(NULLIF(o2.ID_PROJETO, 0), NULLIF(o2.PROJETO_SERVICO_ID, 0))) FROM ${PROD()}.ped_prod pp
+			JOIN ${PRI()}.cad_orca o2 ON o2.CODIGO = pp.PEDIDO WHERE pp.PRODUCAO = ${a}.OP), NULL))`,
+	projetoNome: (a = 'r') => `(SELECT CONCAT(pj.ID_PROJETO, ' - ', TRIM(pj.DESCRICAO)) FROM ${PUB()}.projeto pj WHERE pj.ID_PROJETO = ${SQL.projeto(a)})`,
+	/** Retrabalhos de algum dos projetos (`:nome` = lista de códigos), pelo pedido ou pelo pedido de origem da OP. */
+	doProjeto: (nome, a = 'r') => `(o.ID_PROJETO IN (:${nome}) OR o.PROJETO_SERVICO_ID IN (:${nome}) OR (${a}.PEDIDO = 0 AND ${a}.OP > 0 AND ${a}.OP IN (
+		SELECT pp.PRODUCAO FROM ${PROD()}.ped_prod pp JOIN ${PRI()}.cad_orca o2 ON o2.CODIGO = pp.PEDIDO
+		WHERE o2.ID_PROJETO IN (:${nome}) OR o2.PROJETO_SERVICO_ID IN (:${nome}))))`,
 	pedidoNumero: () => "COALESCE(NULLIF(NULLIF(TRIM(o.ID_INTERNA), ''), '0'), CAST(o.CODIGO AS CHAR))",
 	cliente: () => "COALESCE(NULLIF(TRIM(c.APELIDO), ''), TRIM(c.NOME))",
 	// Situação do último termo de entrega (services/ppcp/retrabalho_termo.js): N sem termo, G aguardando assinatura,
@@ -86,6 +98,9 @@ function campos() {
 		cidade: { rotulo: 'Cidade do cliente', grupo: 'Pedido e cliente', tipo: 'texto', sql: "IFNULL(c.CIDADE, '')" },
 		uf: { rotulo: 'UF do cliente', grupo: 'Pedido e cliente', tipo: 'texto', sql: "IFNULL(c.ESTADO, '')" },
 		empresa: { rotulo: 'Empresa', grupo: 'Pedido e cliente', tipo: 'lista', sql: 'r.FILIAL' },
+		projeto: { rotulo: 'Projeto (código)', grupo: 'Projeto', tipo: 'numero', sql: `IFNULL(${SQL.projeto()}, 0)`, ajuda: 'O projeto do pedido (ou do pedido de origem da OP).' },
+		projeto_descricao: { rotulo: 'Projeto (descrição)', grupo: 'Projeto', tipo: 'texto', sql: `IFNULL(${SQL.projetoNome()}, '')` },
+		tem_projeto: { rotulo: 'Tem projeto', grupo: 'Projeto', tipo: 'sn', sql: `IF(${SQL.projeto()} IS NULL, 'N', 'S')` },
 		op: { rotulo: 'OP original', grupo: 'Produção', tipo: 'numero', sql: 'r.OP' },
 		produto: { rotulo: 'Produto (descrição)', grupo: 'Produção', tipo: 'texto', sql: "IFNULL(pr.DESCRICAO, '')" },
 		produto_codigo: { rotulo: 'Produto (código)', grupo: 'Produção', tipo: 'numero', sql: 'r.PRODUTO' },
@@ -128,6 +143,7 @@ function colunas() {
 		cidade: { rotulo: 'Cidade', grupo: 'Pedido e cliente', tipo: 'texto', dado: 'cidade' },
 		uf: { rotulo: 'UF', grupo: 'Pedido e cliente', tipo: 'texto', dado: 'uf' },
 		empresa: { rotulo: 'Empresa', grupo: 'Pedido e cliente', tipo: 'texto', dado: 'empresa' },
+		projeto: { rotulo: 'Projeto', grupo: 'Projeto', tipo: 'texto', sql: SQL.projetoNome() },
 		id_origem: { rotulo: 'ID da planilha', grupo: 'Retrabalho', tipo: 'texto', dado: 'id_origem', ordem: 'id_origem' },
 		origem: { rotulo: 'Origem', grupo: 'Retrabalho', tipo: 'texto', dado: 'origem_nome' },
 		op_retrabalho: { rotulo: 'OP de retrabalho', grupo: 'Custos', tipo: 'numero', dado: 'op_retrabalho', ordem: 'op_retrabalho' },
