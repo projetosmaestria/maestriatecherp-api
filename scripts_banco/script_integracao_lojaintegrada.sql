@@ -86,7 +86,7 @@ SET @sql := IF(@existe = 0, 'ALTER TABLE `${DB_PREFIX}_principal`.`integracao_lo
 PREPARE st FROM @sql; EXECUTE st; DEALLOCATE PREPARE st;
 
 SET @existe := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = '${DB_PREFIX}_principal' AND TABLE_NAME = 'integracao_lojaintegrada' AND COLUMN_NAME = 'SITUACAO_FATURADO');
-SET @sql := IF(@existe = 0, 'ALTER TABLE `${DB_PREFIX}_principal`.`integracao_lojaintegrada` ADD COLUMN `SITUACAO_FATURADO` VARCHAR(50) DEFAULT NULL COMMENT ''SAX Web: situacao do pedido na loja ao autorizar a nota (ex.: pedido_em_separacao; vazio = nao muda)''', 'SELECT 1');
+SET @sql := IF(@existe = 0, 'ALTER TABLE `${DB_PREFIX}_principal`.`integracao_lojaintegrada` ADD COLUMN `SITUACAO_FATURADO` VARCHAR(50) DEFAULT NULL COMMENT ''SAX Web: situacao do pedido na loja ao autorizar a nota (ex.: pedido_em_separacao, vazio = nao muda)''', 'SELECT 1');
 PREPARE st FROM @sql; EXECUTE st; DEALLOCATE PREPARE st;
 
 SET @existe := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = '${DB_PREFIX}_principal' AND TABLE_NAME = 'integracao_lojaintegrada' AND COLUMN_NAME = 'ENVIAR_RASTREIO');
