@@ -232,6 +232,11 @@ module.exports.salvar = async function (req, res) {
         if (flags.importar_pagos === 'N' && flags.importar_aguardando === 'N' && ativo === 'S' && processadoPor === 'WEB') {
             problemas.push('Marque ao menos "Importar pedidos pagos" ou "Importar aguardando pagamento" para a web ler os pedidos');
         }
+        // Com a web importando os pedidos, vendedor e tipo de recebimento padrão são obrigatórios (a tela pede o mesmo)
+        if (ativo === 'S' && processadoPor === 'WEB') {
+            if (!(vendedorPadrao > 0)) problemas.push('Para importar pelo SAX Web, escolha o vendedor padrão');
+            if (!(tipoPadrao > 0)) problemas.push('Para importar pelo SAX Web, escolha o tipo de recebimento padrão');
+        }
 
         let setoresNovos;
         if (b.setores_estoque !== undefined) {
