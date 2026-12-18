@@ -602,24 +602,8 @@ const Transacoes = database.define('transacoes', {
         defaultValue: 'N',
         field: 'LEVAR_OBS_XML'
     },
-    comis_cortesia: {
-        type: Sequelize.ENUM(['N', 'S']),
-        allowNull: false,
-        defaultValue: 'N',
-        field: 'COMIS_CORTESIA'
-    },
-    comis_garantia: {
-        type: Sequelize.ENUM(['N', 'S']),
-        allowNull: false,
-        defaultValue: 'N',
-        field: 'COMIS_GARANTIA'
-    },
-    comis_repasse: {
-        type: Sequelize.ENUM(['N', 'S']),
-        allowNull: false,
-        defaultValue: 'N',
-        field: 'COMIS_REPASSE'
-    },
+    // COMIS_CORTESIA, COMIS_GARANTIA e COMIS_REPASSE (sem sufixo) são colunas antigas que muitos bancos não têm:
+    // as marcas de comissão são as _PROD e _SERV acima
     permiti_troca_cpf: {
         type: Sequelize.ENUM(['N', 'S']),
         defaultValue: 'N',
