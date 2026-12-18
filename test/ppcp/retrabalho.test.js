@@ -17,6 +17,15 @@ describe('Retrabalhos: catálogos do filtro avançado e das colunas', () => {
 		expect(colunasGrid.colunasValidas(colunas, 'custo_total,xyz')).toEqual(['codigo', 'custo_total']);
 	});
 
+	test('projeto no filtro avançado e na grid pela regra do pedido (ou do pedido de origem da OP)', () => {
+		const c = compilar({ op: 'E', itens: [{ campo: 'tem_projeto', operador: 'sim' }, { campo: 'projeto', operador: 'igual', valor: 7 }] }, campos);
+		expect(c.sql).toContain('o.ID_PROJETO');
+		expect(c.sql).toContain('x_producao.ped_prod');
+		expect(colunasGrid.colunasValidas(colunas, 'projeto')).toEqual(['codigo', 'projeto']);
+		expect(colunasGrid.selectExtra(colunas, ['projeto'])).toContain('x_publico.projeto');
+		expect(f.SQL.doProjeto('projetos')).toMatch(/o\.ID_PROJETO IN \(:projetos\) OR o\.PROJETO_SERVICO_ID IN \(:projetos\)/);
+	});
+
 	test('campo fora do catálogo é recusado', () => {
 		expect(() => compilar({ op: 'E', itens: [{ campo: 'senha', operador: 'igual', valor: 1 }] }, campos)).toThrow();
 	});
