@@ -59,9 +59,11 @@ const ROTULOS = {
 };
 const dataHora = (d, h) => (d ? `${String(d).slice(0, 10).split('-').reverse().join('/')}${h ? ` ${h}` : ''}` : '');
 const nomeDe = (cod, nome) => (cod ? `${cod}${nome ? ` - ${nome}` : ''}` : '');
+/** Como o peso foi obtido, no texto do histórico (o banco grava AUTOMATICO/MANUAL). */
+const tipoPeso = (t) => (String(t || '').toUpperCase() === 'MANUAL' ? 'manual' : 'automático');
 const paraHistorico = (p) => (p ? {
 	situacao: p.situacao_nome, entrada: dataHora(p.data_ent, p.hora_ent), saida: dataHora(p.data_sai, p.hora_sai),
-	peso_1: `${kg(p.peso_1)} (${p.tipo_peso_1.toLowerCase()})`, peso_2: `${kg(p.peso_2)} (${p.tipo_peso_2.toLowerCase()})`, peso: kg(p.peso),
+	peso_1: `${kg(p.peso_1)} (${tipoPeso(p.tipo_peso_1)})`, peso_2: `${kg(p.peso_2)} (${tipoPeso(p.tipo_peso_2)})`, peso: kg(Math.abs(Number(p.peso) || 0)),
 	placa: p.placa, cavalo: p.placa_cavalo, motorista: p.motorista ? nomeDe(p.motorista, p.motorista_nome) : p.motorista_nome, operador: nomeDe(p.operador, p.operador_nome),
 	cliente: nomeDe(p.cliente, p.cliente_nome), contato: p.contato_nome, transportadora: nomeDe(p.transportadora, p.transportadora_nome),
 	fornecedor: nomeDe(p.fornecedor, p.fornecedor_nome), produto: nomeDe(p.produto, p.produto_nome), nota: p.nota, peso_nota: kg(p.peso_nota),
