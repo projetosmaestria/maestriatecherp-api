@@ -71,7 +71,7 @@ const paraLog = (linha) => regras.paraLog(linha);
  * médio), o parâmetro do sistema "Faturamento automático de pedidos" e se o cliente tem o módulo Editora.
  */
 async function contextoDaFilial(filial) {
-    const contexto = { regime: 'N', faturarAutomatico: 'N', editora: false };
+    const contexto = { regime: 'N', faturarAutomatico: 'N', editora: false, notaDebito: false };
     try {
         const [e] = await consultar('SELECT REGIME_TRIBUT regime FROM empresas WHERE FILIAL = :filial', { filial });
         if (e && e.regime) contexto.regime = String(e.regime);
@@ -83,6 +83,10 @@ async function contextoDaFilial(filial) {
     try {
         contexto.editora = await modulos.ativo('editora');
     } catch (erro) { contexto.editora = false; }
+    // Nota de débito de pagamento antecipado: só com a coluna transacoes.TIPO_NOTA_DEBITO (script_nota_debito_antecipado.sql)
+    try {
+        contexto.notaDebito = await require('../../services/vendas/nota_debito_antecipacao/parametros').temColunaTransacao();
+    } catch (erro) { contexto.notaDebito = false; }
     return contexto;
 }
 
@@ -152,7 +156,7 @@ async function prepararGravacao(anterior, corpo, filial) {
     if (!problemas.length) problemas.push(...await conferirVinculos(registro, anterior, filial));
     const listas = await relacoes.preparar(registro, corpo);
     problemas.push(...listas.problemas);
-    return { registro, colunas: regras.alteradas(anterior, registro), listas, problemas };
+    return { registro, colunas: regras.alteradas(anterior, registro), listas, problemas, contexto };
 }
 
 /** Dados do histórico: colunas do catálogo + CFOP relacional e grupos de serviço (textos legíveis). */
@@ -268,7 +272,7 @@ module.exports.index = async function (req, res) {
         if (req.query.somente_total === '1') return res.json({ total: await Transacao.count({ where: finalWhere }) });
 
         // Colunas escolhidas na grid que não são campos da tabela entram como col_<chave>
-        const catalogoColunas = filtrosTransacao.colunas();
+        const catalogoColunas = await filtrosTransacao.colunasDaBase(req);
         const extras = listagem.colunasExtras(catalogoColunas, req.query.colunas);
         if (extras.length) {
             try {
@@ -396,7 +400,7 @@ module.exports.read = async function (req, res) {
         if (linha.ID) {
             t.vinculos = await textosVinculos(linha);
             const contexto = await contextoDaFilial(linha.FILIAL);
-            t.contexto = { regime: contexto.regime, faturar_automatico: contexto.faturarAutomatico, editora: contexto.editora };
+            t.contexto = { regime: contexto.regime, faturar_automatico: contexto.faturarAutomatico, editora: contexto.editora, nota_debito: contexto.notaDebito };
             const [uso] = await consultar('SELECT COUNT(*) qtd FROM cad_nf WHERE FILIAL = :filial AND TRANSACAO = :codigo', { filial: linha.FILIAL, codigo: linha.CODIGO });
             t.uso_faturamento = Number(uso && uso.qtd) || 0;
             // CFOP relacional (com os conflitos e as relações sem regra) e grupos de serviço aceitos
@@ -418,8 +422,8 @@ module.exports.campos = async function (req, res) {
         const filial = Number(req.query.filial) || 0;
         const contexto = await contextoDaFilial(filial);
         res.json({
-            ...regras.catalogo({ editora: contexto.editora }),
-            contexto: { regime: contexto.regime, faturar_automatico: contexto.faturarAutomatico, editora: contexto.editora },
+            ...regras.catalogo({ editora: contexto.editora, notaDebito: contexto.notaDebito }),
+            contexto: { regime: contexto.regime, faturar_automatico: contexto.faturarAutomatico, editora: contexto.editora, nota_debito: contexto.notaDebito },
             padroes: Object.fromEntries(Object.entries(regras.novo()).map(([k, v]) => [k.toLowerCase(), v])),
         });
     } catch (erro) {
@@ -475,7 +479,7 @@ module.exports.create = async function (req, res) {
         }
         // O nome é sempre conferido (único na empresa); sem nome no corpo, fica o do modelo
         if (body.nome === undefined) body.nome = anterior.NOME;
-        const { registro, colunas, listas, problemas } = await prepararGravacao({ ...anterior, NOME: null }, body, filial);
+        const { registro, colunas, listas, problemas, contexto } = await prepararGravacao({ ...anterior, NOME: null }, body, filial);
         if (problemas.length) return responder422(res, problemas);
 
         // A transação, o CFOP relacional e os grupos de serviço na mesma transação do banco
@@ -488,7 +492,7 @@ module.exports.create = async function (req, res) {
             }
             const [{ proximo }] = await principal.query('SELECT IFNULL(MAX(CODIGO), 0) + 1 proximo FROM transacoes WHERE FILIAL = :filial FOR UPDATE', { replacements: { filial }, type: QueryTypes.SELECT, transaction });
             const valores = { FILIAL: filial, CODIGO: proximo, ID_RELATORIO_COBRANCA: 0 };
-            regras.CAMPOS.forEach((c) => { valores[c.coluna] = registro[c.coluna]; });
+            regras.camposDaBase(contexto).forEach((c) => { valores[c.coluna] = registro[c.coluna]; });
             const nomes = Object.keys(valores);
             const [id] = await principal.query(
                 `INSERT INTO transacoes (${nomes.map((c) => `\`${c}\``).join(', ')}) VALUES (${nomes.map((c, i) => `:v${i}`).join(', ')})`,

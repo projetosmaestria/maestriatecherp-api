@@ -9,6 +9,7 @@ const parametrosRanque = require('../../utils/parametros_ranque');
 const transacaoVenda = require('../../services/fiscal/tributacao/transacao_venda');
 const statusEmpresa = require('../../services/parametro/status_empresa');
 const crmParametros = require('../../services/parametro/crm_parametros');
+const notaDebitoParametros = require('../../services/vendas/nota_debito_antecipacao/parametros');
 
 /*
  * Tela Parâmetros > Parâmetros do sistema (SAX Web): parâmetros do desktop usados pelas telas do SAX Web, por
@@ -64,7 +65,7 @@ function legivel(def, v) {
 	if (def.tipo === 'texto') return v === null || v === undefined ? '' : String(v);
 	if (def.tipo === 'transacoes_ranque') return parametrosRanque.listaTransacoes(v).map((x) => x.replace('-', '/')).join(', ') || 'Todas as de venda';
 	if (def.tipo === 'data') return dataIso(v) ? dataIso(v).split('-').reverse().join('/') : '';
-	if (def.tipo === 'transacao') return Number(v) > 0 ? String(Number(v)) : 'Em branco';
+	if (def.tipo === 'transacao' || def.tipo === 'serie') return Number(v) > 0 ? String(Number(v)) : 'Em branco';
 	if (def.tipo === 'etiqueta_modelo') return Number(v) > 0 ? String(Number(v)) : (def.etiqueta && def.etiqueta.padraoTexto) || 'Modelo padrão de faturamento';
 	if (def.tipo === 'status_lista') return listaCodigos(v).length ? listaCodigos(v).join(', ') : 'Todos os status';
 	if (def.tipo === 'crm_vinculo') return crmParametros.legivel(v);
@@ -122,10 +123,10 @@ function validar(cat, body) {
 			if (v === null || String(v).trim() === '') v = null;
 			else if (!dataIso(v)) { problemas.push(`${def.rotulo}: informe uma data válida`); continue; }
 			else v = dataIso(v);
-		} else if (def.tipo === 'transacao') {
-			// Código de transações da empresa (conferido em gravarEmpresa); vazio ou 0 = sem transação (NULL)
+		} else if (def.tipo === 'transacao' || def.tipo === 'serie') {
+			// Código de transações ou de séries da empresa (conferido em gravarEmpresa); vazio ou 0 = em branco (NULL)
 			v = v === null || String(v).trim() === '' ? 0 : Number(v);
-			if (!Number.isInteger(v) || v < 0 || v > def.max) { problemas.push(`${def.rotulo}: escolha uma transação da lista`); continue; }
+			if (!Number.isInteger(v) || v < 0 || v > def.max) { problemas.push(`${def.rotulo}: escolha ${def.tipo === 'serie' ? 'uma série' : 'uma transação'} da lista`); continue; }
 			if (v === 0) v = null;
 		} else if (def.tipo === 'crm_vinculo') {
 			// Código de um cadastro do CRM (conferido em gravarEmpresa); vazio ou 0 = em branco (NULL)
@@ -253,16 +254,28 @@ async function comOpcoesDeStatus(assuntos, valores) {
  * não sirva mais, para a tela mostrar o valor atual. Sem `opcoes` a tela desenha um campo numérico.
  */
 async function comOpcoesDeTransacao(assuntos, filial, valores) {
-	const temTransacao = assuntos.some((a) => (a.empresa || []).some((c) => c.tipo === 'transacao'));
+	const temTransacao = assuntos.some((a) => (a.empresa || []).some((c) => c.tipo === 'transacao' || c.tipo === 'serie'));
 	if (!temTransacao) return assuntos;
 	const lista = await transacaoVenda.listar(null, filial);
 	const opcoesBase = { 0: 'Em branco (o vendedor escolhe a transação)', ...Object.fromEntries(lista.map((t) => [t.codigo, `${t.codigo} - ${t.nome}`])) };
+	// Nota de débito de antecipação: só as transações marcadas como nota de débito e as séries de NF-e da empresa
+	const usa = (f) => assuntos.some((a) => (a.empresa || []).some(f));
+	const deNotaDebito = usa((c) => c.transacao === 'nota_debito') ? await notaDebitoParametros.transacoes(filial) : [];
+	const series = usa((c) => c.tipo === 'serie') ? await notaDebitoParametros.series(filial) : [];
+	const opcoesNotaDebito = { 0: 'Em branco (falta configurar)', ...Object.fromEntries(deNotaDebito.map((t) => [t.codigo, `${t.codigo} - ${t.nome}`])) };
+	const opcoesSerie = { 0: 'Em branco (falta configurar)', ...Object.fromEntries(series.map((x) => [x.codigo, `${x.codigo} - ${x.nome}`])) };
 	return assuntos.map((a) => ({
 		...a,
 		empresa: (a.empresa || []).map((c) => {
+			if (c.tipo === 'serie') {
+				const atual = Number(valores && valores[c.chave]) || 0;
+				const opcoes = { ...opcoesSerie };
+				if (atual && !opcoes[atual]) opcoes[atual] = `${atual} - série que não serve mais (escolha outra)`;
+				return { ...c, opcoes };
+			}
 			if (c.tipo !== 'transacao') return c;
 			const atual = Number(valores && valores[c.chave]) || 0;
-			const opcoes = { ...opcoesBase };
+			const opcoes = { ...(c.transacao === 'nota_debito' ? opcoesNotaDebito : opcoesBase) };
 			if (atual && !opcoes[atual]) opcoes[atual] = `${atual} - transação que não serve mais (escolha outra)`;
 			return { ...c, opcoes };
 		}),
@@ -444,8 +457,15 @@ module.exports.gravarEmpresa = async function (req, res) {
 		// Transação (tipo 'transacao'): de saída para cliente, ativa e de venda/outras saídas/transferência desta empresa
 		for (const [chave, v] of Object.entries(valores)) {
 			if (cat[chave].tipo !== 'transacao' || !v) continue;
-			const erros = await transacaoVenda.validar({ codigo: v, filial, conferirVendedor: false });
+			const erros = cat[chave].transacao === 'nota_debito'
+				? await notaDebitoParametros.conferirTransacao(v, filial)
+				: await transacaoVenda.validar({ codigo: v, filial, conferirVendedor: false });
 			erros.forEach((e) => problemas.push(`${cat[chave].rotulo}: ${e}`));
+		}
+		// Série (tipo 'serie'): de NF-e (modelo 55) desta empresa
+		for (const [chave, v] of Object.entries(valores)) {
+			if (cat[chave].tipo !== 'serie' || !v) continue;
+			(await notaDebitoParametros.conferirSerie(v, filial)).forEach((e) => problemas.push(`${cat[chave].rotulo}: ${e}`));
 		}
 		// Modelo de etiqueta (tipo 'etiqueta_modelo'): da origem (e unidade) do parâmetro, ativo, de todas as empresas ou desta
 		for (const [chave, v] of Object.entries(valores)) {
