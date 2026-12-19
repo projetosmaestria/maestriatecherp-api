@@ -29,7 +29,7 @@ Sem mudança de estrutura e sem script de banco. As bases de teste `engepad`/`de
 2. Tipo de periódico e Periodicidade sem prévia e sem "Mais ações".
 3. Periódico com prévia; planos de assinatura dentro do formulário; sem "Mais ações" (o desktop não tem menu de contexto).
 4. Mídia escolhida numa lista simples (`editora_midias`); a tela Mídias (404) não foi migrada.
-5. "Gerar edições" e a tela Edições (009) ficam para a etapa 2.
+5. "Gerar edições" e a tela Edições (009): fora do escopo (decisão de 19/12/2026); continuam só no SAX desktop.
 6. Permissões 401, 402 e 403 (.01 a .05) conferidas no front e na API.
 7. Registro em uso não é excluído (409); o periódico é inativado.
 8. Textos como o usuário digitou; nome repetido conferido sem diferenciar maiúsculas.
@@ -42,6 +42,11 @@ Sem mudança de estrutura e sem script de banco. As bases de teste `engepad`/`de
 listagem com colunas escolhidas e filtro avançado, `/filtros` (catálogo), leitura, inclusão, alteração e exclusão
 em lote (tudo ou nada, 409 com o uso), auditoria em `log_alteracao`.
 
+## Fora do escopo
+
+- Edições (009) e Gerar edições: retiradas do planejamento em 19/12/2026 a pedido do usuário. No desktop cada edição é
+  um produto (código da edição = código do produto, permissão 009); continuam só no SAX desktop.
+
 ## Pendente (etapa 2)
 
-- Gerar edições e a tela Edições (009); Mídias (404); demais telas do menu da Editora.
+- Mídias (404).
