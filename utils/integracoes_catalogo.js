@@ -118,7 +118,12 @@ const INTEGRACOES = [
     desktop('vipp', 'ViPP', 'logistica', 'Postagens pelo ViPP (Visual Postagem).', '#f39200', [tab('integracao_vipp', 'ATIVA'), emp('INTEGRACAO_VIPP_ATIVA')], MENU + 'ViPP'),
     desktop('intelipost', 'Intelipost', 'logistica', 'Cotação de frete e gestão de entregas Intelipost.', '#ff4f00', [tab('integracao_intelipost')], MENU + 'Intelipost'),
     desktop('frenet', 'Frenet', 'logistica', 'Cotação de frete em várias transportadoras.', '#00c389', [tab('integracao_frenet')], MENU + 'Frenet'),
-    desktop('datafrete', 'Datafrete', 'logistica', 'Cotação e auditoria de fretes Datafrete.', '#004d99', [tab('integracao_datafrete')], MENU + 'Datafrete'),
+    {
+        chave: 'datafrete', nome: 'Datafrete', bloco: 'logistica', logo: 'datafrete', cor: '#004d99', nivel: 'empresa', web: 'refeita',
+        descricao: 'Cotação de frete no orçamento e no pedido: compara as transportadoras ligadas à Datafrete e preenche a transportadora, o valor e a previsão de entrega.',
+        flag: [tab('integracao_datafrete')], tela: 'param/integracoes/datafrete', icone: 'fa-truck',
+        caminhoDesktop: MENU + 'Datafrete', permissoes: ['1014.01', '315.01'],
+    },
     desktop('loggi', 'Loggi', 'logistica', 'Coletas e entregas pela Loggi.', '#00baff', [tab('integracao_loggi')], MENU + 'Loggi'),
     desktop('ssw', 'SSW', 'logistica', 'Sistema de transportadoras SSW: cotação e rastreio.', '#003a70', [tab('integracao_ssw')], MENU + 'SSW'),
     desktop('estoca', 'Estoca', 'logistica', 'Armazém e fulfillment Estoca.', '#5b2c83', [tab('integracao_estoca')], MENU + 'Estoca'),

@@ -1093,6 +1093,18 @@ const ASSUNTOS = {
 			FOTOS: { ...PRODUTOS_SISTEMA.FOTOS, ajuda: `${PRODUTOS_SISTEMA.FOTOS.ajuda} A integração Magento 2 lê as fotos desta pasta quando elas são gravadas como arquivo.` },
 		},
 	},
+	// Cotação de fretes Datafrete (desktop _Shared/integracoes/datafrete/uIntegracaoDatafrete.pas e CadOrcamentos.pas): a
+	// configuração por empresa fica na tela da integração (tabela integracao_datafrete); lê estes do sistema e da empresa
+	datafrete: {
+		rotulo: 'Integração Datafrete (cotação de frete)', icone: 'fa-truck',
+		sistema: {
+			VALOR_FRETE_CONSULTA_API: { ...SN, padrao: 'S', rotulo: 'Valor cotado vai para o frete do pedido', ajuda: 'Ao escolher uma opção de frete na cotação da Datafrete (orçamento/pedido e cotação de volumes), "Sim" preenche o valor do frete do pedido com o valor cotado (e ele entra no total); "Não" guarda o valor só como frete cotado e deixa o frete do pedido zerado. Vale no SAX desktop e no SAX Web.' },
+			DEFINICAO_KILO_GRAMA: { ...PRODUTOS_SISTEMA.DEFINICAO_KILO_GRAMA, ajuda: `${PRODUTOS_SISTEMA.DEFINICAO_KILO_GRAMA.ajuda} Na cotação da Datafrete, com "Gramas (g)" o peso do produto é dividido por 1.000 (a Datafrete recebe quilos).` },
+		},
+		empresa: {
+			STATUS_PEDIDO_FRETE_COTADO_ID: { tipo: 'numero', min: 0, max: 99999, rotulo: 'Status do pedido com frete cotado (código)', ajuda: 'Status que o pedido recebe quando o frete é cotado na cotação de volumes (pela Datafrete ou manual, com valor). Zero ou vazio não muda o status. O histórico do pedido registra a troca. Vale no SAX desktop e no SAX Web.' },
+		},
+	},
 	pedidos_produto: { rotulo: 'Vendas: relatório de pedidos por produto', icone: 'fa-boxes', sistema: PEDIDOS_PRODUTO_SISTEMA, empresa: PEDIDOS_PRODUTO_EMPRESA },
 	vendas_custos_lucros: { rotulo: 'Vendas: relatório de vendas, custos e lucros', icone: 'fa-balance-scale', sistema: VCL_SISTEMA, empresa: VCL_EMPRESA },
 	ranqueamento_vendas: { rotulo: 'Vendas: ranqueamento de vendas', icone: 'fa-trophy', sistema: RANQUE_SISTEMA },
