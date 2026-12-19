@@ -188,8 +188,13 @@ Produtos só com a integração ativa; desktop sem mudança.
   `/empresa/:id/categorias-loja` e `/empresa/:id/atributos`). Chamadas à loja (categorias e atributos) com o cliente da
   empresa: na empresa do desktop só login, sem gravar token. "Enviar agora" põe PRODUTO/ANUNCIO/FOTO (ou PADRONIZADO/...) na
   fila para as empresas do desktop; as da web esperam a 6b (409 com o aviso).
+- Produtos: coluna e filtro avançado "Anunciado na Xkey Marketplace" (anúncio com integrar marcado) e "SKU na Xkey
+  Marketplace" (os SKUs do produto em qualquer empresa), marcados `xkeymarketplace: true` em `controllers/compra/produto_filtros.js`
+  e escondidos por `permissaoDosCampos` quando nenhuma empresa liberada ao usuário tem a integração ligada.
+- Front: `public/dist/js/helpers/xkeymarketplace_catalogo.js` (Mais ações > Xkey Marketplace em Produtos, Grades,
+  Padronizados, Serviços padronizados, Grupos, Subgrupos e Características de grade).
 - Simulador: `GET /custom-categories`, `/custom-categories/:id` e `/attributes?type=N`.
-- Testes: `test/geral/plug4market_catalogo.test.js`.
+- Testes: `test/geral/plug4market_catalogo.test.js` e `test/geral/produto_filtros_xkey.test.js`.
 
 ## Pendências
 
