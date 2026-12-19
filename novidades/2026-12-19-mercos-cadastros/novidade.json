@@ -1,0 +1,9 @@
+{
+  "titulo": "Mercos: cadastros e cargas iniciais pelo SAX Web",
+  "descricao": "Nas empresas em que a integração com a Mercos é feita pelo SAX Web, os cadastros também saem daqui: produtos (com as variações de grade), grupos, subgrupos, tabelas de preço, clientes (com tabelas, condições de pagamento e vendedor), transportadoras, condições e formas de pagamento, status e tipos de pedido. Cada cadastro marcado para a Mercos e gravado no SAX Web entra sozinho na fila de envio, inclusive as exclusões.\nOnde fica: Parâmetros e Configurações > Integrações > Mercos, no quadro \"Cargas iniciais\": um botão para cada carga (cadastros auxiliares, clientes, produtos, estoques e preços), que põe tudo na fila em segundo plano, e \"Buscar códigos dos produtos\", que liga os produtos já cadastrados na Mercos aos do SAX para não criar repetidos.\nO SAX desktop continua enviando as fotos, as promoções e as alterações de pedido.\nPermissão: 433.11, em Aba Venda e Faturamento > Configurações > 433 - Integrações SAX.",
+  "modulo": 11,
+  "data_inicio": "2026-12-19",
+  "data_fim": "2027-01-18",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-integracao-mercos/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
