@@ -122,6 +122,10 @@ const periodicidade = criar({
 	servico: require('../../services/editora/periodicidade'), codigo: '402', item: '402 - Periodicidade',
 	tabela: 'editora_periodicidade', entidade: 'Periodicidade', plural: 'periodicidades', artigo: 'a',
 });
+const midia = criar({
+	servico: require('../../services/editora/midia'), codigo: '404', item: '404 - Mídias',
+	tabela: 'editora_midias', entidade: 'Mídia', plural: 'mídias', artigo: 'a',
+});
 const periodicoServico = require('../../services/editora/periodico');
 const periodico = criar({
 	servico: periodicoServico, codigo: '403', item: '403 - Periódico',
@@ -138,4 +142,4 @@ periodico.midias = async function (req, res) {
 	}
 };
 
-module.exports = { criar, tipoPeriodico, periodicidade, periodico };
+module.exports = { criar, tipoPeriodico, periodicidade, periodico, midia };

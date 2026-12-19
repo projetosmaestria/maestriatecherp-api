@@ -128,7 +128,8 @@ títulos em aberto. `demo/extrato_exemplo.ofx` (Banco do Brasil, agência 3456-7
 movimento 4) é gerado junto e é coerente com esses dados: importado na tela, 8 transações casam com
 lançamentos/títulos e 3 ficam sem par (tarifas e rendimento), para mostrar os dois casos.
 
-**Editora** (`demo/dados/editora.js`, pela API, com histórico): 3 mídias (por SQL), 7 periodicidades, 4 tipos de
+**Editora** (`demo/dados/editora.js`, pela API, com histórico): 4 mídias (Áudio (podcast) sem uso; Impresso também nas
+edições do jornal, por SQL), 7 periodicidades, 4 tipos de
 periódico e 5 periódicos — Revista Casa & Obra com 4 planos de assinatura, Jornal do Construtor, Revista Jardim Vivo
 inativa, Anuário de Fornecedores como serviço e Revista Arquitetura Hoje. As duas primeiras ganham edições (por SQL),
 o que bloqueia a exclusão (409, "inative"). Sozinho: `node demo/dados/editora.js --limpar`. Sessão no módulo:

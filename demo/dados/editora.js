@@ -6,7 +6,7 @@
 // Sozinho: node demo/dados/editora.js [--limpar]   (com a API demo no ar)
 const u = require('./util');
 
-const MIDIAS = ['Impresso', 'Digital (PDF)', 'Impresso + digital'];
+const MIDIAS = ['Impresso', 'Digital (PDF)', 'Impresso + digital', 'Áudio (podcast)'];
 const PERIODICIDADES = [['Semanal', 7], ['Quinzenal', 15], ['Mensal', 30], ['Bimestral', 60], ['Trimestral', 90], ['Semestral', 180], ['Anual', 365]];
 const TIPOS = [
   ['Revista', u.dia(-900), 'Publicações com reportagens e ensaios fotográficos.'],
@@ -17,7 +17,7 @@ const TIPOS = [
 
 async function limpar() {
   const P = (t) => u.T('principal', t);
-  for (const t of ['editora_planoperiodico', 'editora_precosperiodico', 'editora_midiasperiodico', 'editora_edicao', 'editora_periodico', 'editora_midias', 'editora_periodicidade', 'editora_tipoperiodico']) {
+  for (const t of ['editora_planoperiodico', 'editora_precosperiodico', 'editora_midiasperiodico', 'editora_midiasedicao', 'editora_edicao', 'editora_periodico', 'editora_midias', 'editora_periodicidade', 'editora_tipoperiodico']) {
     await u.sql(`DELETE FROM ${P(t)}`).catch(() => {});
   }
   await u.sql(`DELETE FROM ${u.T('xlog', 'log_alteracao')} WHERE TABELA IN ('editora_tipoperiodico', 'editora_periodicidade', 'editora_periodico')`).catch(() => {});
@@ -32,7 +32,9 @@ async function gerar(ctx) {
     return 0;
   }
   const midias = {};
-  for (const m of MIDIAS) midias[m] = (await u.sql(`INSERT INTO ${P('editora_midias')} SET Descricao = ?`, [m])).insertId;
+  // Mídias pela API (o histórico ganha a inclusão e uma alteração); "Áudio (podcast)" fica sem uso, para a exclusão liberada
+  for (const m of MIDIAS) midias[m] = u.idDe(await u.api('POST', '/editora/midia', { nome: m === 'Digital (PDF)' ? 'Digital' : m }));
+  await u.api('PUT', `/editora/midia/${midias['Digital (PDF)']}`, { nome: 'Digital (PDF)' });
 
   const per = {};
   for (const [nome, dias] of PERIODICIDADES) per[nome] = u.idDe(await u.api('POST', '/editora/periodicidade', { nome, periodo_dias: dias }));
@@ -75,9 +77,11 @@ async function gerar(ctx) {
       const dias = i === 0 ? -30 * n : -7 * n;
       await u.sql(`INSERT INTO ${P('editora_edicao')} SET id = ?, id_periodico = ?, nomeEdicao = ?, dataLancamento = ?, nroedicao = ?, volume = ?, tiragem = ?, status = 'FECHADA'`,
         [edicao++, ids[i], `${PERIODICOS[i].nome} nº ${100 + qtd - n + 1}`, u.dia(dias), 100 + qtd - n + 1, 1, i === 0 ? 5000 : 12000]);
+      // Mídia da edição (vínculo do desktop): o jornal sai impresso
+      if (i === 1) await u.sql(`INSERT INTO ${P('editora_midiasedicao')} SET id_Midias = ?, id_Edicao = ?`, [midias.Impresso, edicao - 1]);
     }
   }
-  if (ctx && ctx.contagem) ctx.contagem['Editora (periódicos)'] = `${PERIODICOS.length} periódicos, ${TIPOS.length} tipos, ${PERIODICIDADES.length} periodicidades, ${edicao - 1} edições`;
+  if (ctx && ctx.contagem) ctx.contagem['Editora (periódicos)'] = `${PERIODICOS.length} periódicos, ${TIPOS.length} tipos, ${PERIODICIDADES.length} periodicidades, ${MIDIAS.length} mídias, ${edicao - 1} edições`;
   return PERIODICOS.length;
 }
 

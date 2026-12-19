@@ -874,6 +874,10 @@ const TELAS = {
 		const s = require('../../services/editora/periodico');
 		return { colunas: s.colunas(), permitido: async () => () => true };
 	},
+	editora_midias: () => {
+		const s = require('../../services/editora/midia');
+		return { colunas: s.colunas(), permitido: async () => () => true };
+	},
 	caracteristicas: () => {
 		const c = require('../../services/vendas/caracteristica/catalogo');
 		return { colunas: c.colunas(), permitido: async () => () => true };

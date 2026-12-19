@@ -10488,6 +10488,102 @@
         }
       }
     },
+    "/editora/midia/": {
+      "get": {
+        "tags": [
+          "Editora - Mídias"
+        ],
+        "description": "Mídias dos periódicos (principal.editora_midias) com a quantidade de planos de assinatura, periódicos e edições que as usam. Filtros: texto, avancado, colunas, ordem, offset, limit, somente_total=1. Também usada pelos modais de busca.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Editora - Mídias"
+        ],
+        "description": "Nova mídia: nome (até 255 caracteres). Recusa (409) mídia repetida, sem diferenciar maiúsculas. Exige 404.02.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/editora/midia/filtros": {
+      "get": {
+        "tags": [
+          "Editora - Mídias"
+        ],
+        "description": "Catálogo do filtro avançado, filtros prontos e limites dos campos.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/editora/midia/{id}": {
+      "get": {
+        "tags": [
+          "Editora - Mídias"
+        ],
+        "description": "Mídia com os periódicos que a usam. Exige 404.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Editora - Mídias"
+        ],
+        "description": "Altera (mesmo corpo do POST). Exige 404.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Editora - Mídias"
+        ],
+        "description": "Exclui (códigos separados por vírgula, tudo ou nada). Recusa (409) as usadas em planos de assinatura, periódicos ou edições, listando o uso. Exige 404.04.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/subregiao/": {
       "get": {
         "description": "",
@@ -97969,6 +98065,9 @@
     },
     {
       "name": "CRM e BI"
+    },
+    {
+      "name": "Editora - Mídias"
     },
     {
       "name": "Editora - Periodicidades"

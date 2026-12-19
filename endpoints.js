@@ -60,6 +60,7 @@ module.exports = function (app) {
     app.use('/editora/tipo_periodico', require('./routes/editora/tipo_periodico'));
     app.use('/editora/periodicidade', require('./routes/editora/periodicidade'));
     app.use('/editora/periodico', require('./routes/editora/periodico'));
+    app.use('/editora/midia', require('./routes/editora/midia'));
     app.use('/subregiao', require('./routes/geral/subregiao'));
     app.use('/tagliari_planilha', require('./routes/geral/tagliari_planilha'));
     app.use('/veiculos', require('./routes/geral/veiculos'));

@@ -1,0 +1,9 @@
+{
+  "titulo": "Editora: cadastro de mídias no SAX Web",
+  "descricao": "As mídias dos periódicos (impresso, digital, impresso + digital...) agora são cadastradas no SAX Web, em Editora > Cadastro > Mídias, com busca, filtro avançado, colunas à escolha, exportação em Excel, CSV e PDF e histórico de alterações.\n\nA lista mostra em quantos periódicos e planos de assinatura cada mídia é usada. A mídia em uso não é excluída: o aviso mostra onde ela está, para você trocar nos planos antes.",
+  "modulo": 10,
+  "data_inicio": "2026-12-19",
+  "data_fim": "2027-01-18",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-midias/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
