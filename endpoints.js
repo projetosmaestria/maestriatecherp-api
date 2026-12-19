@@ -417,6 +417,7 @@ module.exports = function (app) {
     app.use('/xkeychat', require('./routes/integracao/xkeychat'));
     app.use('/integracao/magento2', require('./routes/integracao/magento2'));
     app.use('/integracao/lojaintegrada', require('./routes/integracao/lojaintegrada'));
+    app.use('/integracao/sisecommerce', require('./routes/integracao/sisecommerce'));
     app.use('/integracao/plug4market', require('./routes/integracao/plug4market'));
     app.use('/caixa_carrinho', require('./routes/vendas/caixa_carrinho'));
     app.use('/caixa_padrao', require('./routes/vendas/caixa_padrao'));
