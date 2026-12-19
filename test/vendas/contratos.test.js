@@ -79,7 +79,8 @@ function base() {
 		parametros: ['PARCELA_PROPORCIONAL_CONTRATO', 'PRAZO_AVISO_VENCIMENTO_CONTRATO'],
 		empresas: ['CRIAR_PARCELA_APROVAR_CONTRATO', 'SISTEMA'],
 		cad_clie_auditoria: ['LIG_ID_CLIENTE'],
-		integracao_assinaturaeletronicad4sign: ['STATUS_ASSINATURA_CONCLUIDA'],
+		integracao_assinaturaeletronicad4sign: ['STATUS_ASSINATURA_CONCLUIDA', 'COFRE_PADRAO', 'PASTA_PADRAO'],
+		arquivos_upload: ['COFRE', 'PASTA'],
 	}[r.tabela] || []).map((c) => ({ c })));
 	quando(/information_schema\.TABLES/, [{ ok: 1 }]);
 	quando(/FROM teste_principal\.parametros LIMIT 1/, [{ PARCELA_PROPORCIONAL_CONTRATO: 'N', PRAZO_AVISO_VENCIMENTO_CONTRATO: 30 }]);
@@ -727,6 +728,88 @@ describe('assinatura eletrônica', () => {
 			const pdf = Buffer.from(res.corpo.pdf, 'base64').toString('latin1');
 			expect(pdf.startsWith('%PDF-1.4 teste')).toBe(true);
 			expect(pdf).toMatch(/assinado \(simulador\)/);
+		});
+
+		/* ---- orçamentos e pedidos (ORCAMENTOS.pas "Assinatura Eletrônica"), cofre e pasta ---- */
+		test('orçamento: envia no cofre e na pasta escolhidos (uuid_folder), sem /safes, e grava COFRE/PASTA para o desktop', async () => {
+			registro = { ...registro, tipo: '1', situacao: 'EA' };
+			configD4(`http://127.0.0.1:${porta}/d4sign`);
+			const espiao = jest.spyOn(global, 'fetch');
+			const res = await pedir(assinatura.enviar, { body: { pdf: PDF, signatarios: [{ email: 'ana@exemplo.com.br' }], cofre: 'cofre-ficticio-0002', pasta: 'pasta-ficticia-0003' } });
+			expect(res.statusCode).toBe(201);
+			expect(res.corpo.message).toMatch(/^Orçamento de venda 10 enviado/);
+			const urls = espiao.mock.calls.map(([u, o]) => `${(o && o.method) || 'GET'} ${new URL(u).pathname}`);
+			espiao.mockRestore();
+			expect(urls[0]).toBe('POST /d4sign/api/v1/documents/cofre-ficticio-0002/upload');
+			const e = ligarEnvio();
+			const doc = docSim(e.documento);
+			expect(doc).toMatchObject({ cofre: 'cofre-ficticio-0002', pasta: 'pasta-ficticia-0003', nome: 'Orcamento-de-venda-10.pdf' });
+			const up = gravados(/INSERT INTO teste_principal\.arquivos_upload/)[0];
+			expect(up.sql).toMatch(/, COFRE, PASTA\)/);
+			expect(up.repl).toMatchObject({ cofre: 'cofre-ficticio-0002', pasta: 'pasta-ficticia-0003' });
+			// ALTERA_STATUS = S vale também para orçamento e pedido (GravaLogStatus do desktop)
+			expect(gravados(/cad_orca SET STATUS = :status/).map((g) => g.repl.status)).toEqual([7]);
+		});
+		test('sem escolha: usa o cofre e a pasta padrão da empresa', async () => {
+			registro = { ...registro, tipo: '1', situacao: 'AI', data_pedido: '2026-12-01' };
+			configD4(`http://127.0.0.1:${porta}/d4sign`, { cofre_padrao: 'cofre-ficticio-0001', pasta_padrao: 'pasta-ficticia-0002' });
+			const res = await pedir(assinatura.enviar, { body: { pdf: PDF, signatarios: [{ email: 'ana@exemplo.com.br' }] } });
+			expect(res.statusCode).toBe(201);
+			expect(res.corpo.message).toMatch(/^Pedido de venda 10 enviado/);
+			const e = ligarEnvio();
+			expect(docSim(e.documento)).toMatchObject({ cofre: 'cofre-ficticio-0001', pasta: 'pasta-ficticia-0002' });
+		});
+		test('cofre ou pasta inválidos e pasta sem cofre: 422 sem chamar a D4Sign', async () => {
+			configD4(`http://127.0.0.1:${porta}/d4sign`);
+			const espiao = jest.spyOn(global, 'fetch');
+			const res = await pedir(assinatura.enviar, { body: { pdf: PDF, signatarios: [{ email: 'ana@exemplo.com.br' }], cofre: 'x/../y', pasta: 'pasta-ficticia-0003' } });
+			const sem = await pedir(assinatura.enviar, { body: { pdf: PDF, signatarios: [{ email: 'ana@exemplo.com.br' }], pasta: 'pasta-ficticia-0003' } });
+			expect(espiao).not.toHaveBeenCalled();
+			espiao.mockRestore();
+			expect(res.statusCode).toBe(422);
+			expect(res.corpo.erros).toEqual(expect.arrayContaining(['Cofre da D4Sign inválido.']));
+			expect(sem.corpo.erros).toEqual(['Escolha o cofre da pasta.']);
+		});
+		test('base sem COFRE/PASTA em arquivos_upload (seis bases antigas): grava sem as colunas, e o envio segue', async () => {
+			const parametrosCliente = require('../../utils/parametros_cliente');
+			const espiao = jest.spyOn(parametrosCliente, 'colunasExistentes').mockImplementation(async (tabela) => (tabela === 'arquivos_upload' ? [] : ['STATUS_ASSINATURA_CONCLUIDA']));
+			configD4(`http://127.0.0.1:${porta}/d4sign`);
+			const res = await pedir(assinatura.enviar, { body: { pdf: PDF, signatarios: [{ email: 'ana@exemplo.com.br' }], cofre: 'cofre-ficticio-0001' } });
+			espiao.mockRestore();
+			expect(res.statusCode).toBe(201);
+			const up = gravados(/INSERT INTO teste_principal\.arquivos_upload/)[0];
+			expect(up.sql).not.toMatch(/COFRE|PASTA/);
+		});
+		test('devolução não vai para assinatura (409) e registro de outro vendedor sem "ver de outros": 404', async () => {
+			registro = { ...registro, tipo: '5' };
+			expect((await pedir(assinatura.consultar)).statusCode).toBe(409);
+			registro = { ...registro, tipo: '1', vendedor: 99 };
+			negar('017.13');
+			expect((await pedir(assinatura.consultar)).statusCode).toBe(404);
+		});
+		test('consultar orçamento: e-mail do destinatário primeiro, registro e plataforma com o cofre padrão (sem segredos)', async () => {
+			registro = { ...registro, tipo: '1', situacao: 'EA' };
+			configD4(`http://127.0.0.1:${porta}/d4sign`, { cofre_padrao: 'cofre-ficticio-0001', pasta_padrao: null });
+			quando(/cliente_nome/, (r, sql) => [{ cliente_nome: 'Cliente Exemplo', cliente_email: /EMAIL_DESTINATARIO/.test(sql) ? 'destino@exemplo.com.br' : 'cadastro@exemplo.com.br', cliente_celular: '44999990000' }]);
+			const res = await pedir(assinatura.consultar);
+			expect(res.statusCode).toBe(200);
+			expect(res.corpo.registro).toEqual({ codigo: 10, tipo: '1', nome: 'Orçamento de venda' });
+			expect(res.corpo.sugeridos[0].email).toBe('destino@exemplo.com.br');
+			expect(res.corpo.plataforma).toMatchObject({ plataforma: 'D4SIGN', escolhe_cofre: true, cofre_padrao: 'cofre-ficticio-0001' });
+			expect(JSON.stringify(res.corpo)).not.toMatch(/token-ficticio|chave-ficticia/);
+		});
+		test('cofres: lista os cofres e as pastas do cofre padrão; ?cofre= troca o cofre; sem 017.86: 403', async () => {
+			configD4(`http://127.0.0.1:${porta}/d4sign`, { cofre_padrao: 'cofre-ficticio-0001', pasta_padrao: 'pasta-ficticia-0002' });
+			const r1 = await pedir(assinatura.cofres);
+			expect(r1.statusCode).toBe(200);
+			expect(r1.corpo.cofres.map((c) => c.nome)).toEqual(['Contratos (fictício)', 'Orçamentos e pedidos (fictício)']);
+			expect(r1.corpo).toMatchObject({ cofre: 'cofre-ficticio-0001', pasta: 'pasta-ficticia-0002' });
+			expect(r1.corpo.pastas.map((p) => p.nome)).toEqual(['Clientes', 'Fornecedores']);
+			const r2 = await pedir(assinatura.cofres, { query: { cofre: 'cofre-ficticio-0002' } });
+			expect(r2.corpo).toMatchObject({ cofre: 'cofre-ficticio-0002', pasta: null });
+			expect(r2.corpo.pastas).toEqual([{ uuid: 'pasta-ficticia-0003', nome: '2026' }]);
+			negar('017.86');
+			expect((await pedir(assinatura.cofres)).statusCode).toBe(403);
 		});
 	});
 

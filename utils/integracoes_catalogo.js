@@ -173,7 +173,12 @@ const INTEGRACOES = [
     // Assinatura eletrônica
     desktop('assinatura_xkey', 'XKEY Assinatura', 'assinatura', 'Assinatura eletrônica de contratos e documentos da Xkey.', '#1f4e79', [tab('integracao_assinaturaeletronica')],
         MENU + 'Assinatura Eletrônica > XKEY Assinatura Eletronica', { logo: 'xkey' }),
-    desktop('d4sign', 'D4Sign', 'assinatura', 'Assinatura eletrônica pela D4Sign.', '#0057ff', [tab('integracao_assinaturaeletronicad4sign')], MENU + 'Assinatura Eletrônica > D4Sign'),
+    {
+        chave: 'd4sign', nome: 'D4Sign', bloco: 'assinatura', logo: 'd4sign', cor: '#0057ff', nivel: 'empresa', web: 'refeita',
+        descricao: 'Assinatura eletrônica pela D4Sign de contratos, orçamentos e pedidos de venda, com cofre e pasta, acompanhamento e troca de status.',
+        flag: [tab('integracao_assinaturaeletronicad4sign')], tela: 'param/integracoes/d4sign', icone: 'fa-signature',
+        caminhoDesktop: MENU + 'Assinatura Eletrônica > D4Sign', permissoes: ['1014.01', '315.01'],
+    },
     desktop('zapsign', 'ZapSign', 'assinatura', 'Assinatura eletrônica pela ZapSign.', '#3b5bfd', [tab('integracao_zapsignassinaturaeletronica')],
         null, { aviso: 'A ZapSign ainda é configurada pelo suporte da Xkey (não há tela no SAX desktop) e será refeita no SAX Web em breve.' }),
 ];
