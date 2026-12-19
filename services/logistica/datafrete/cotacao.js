@@ -168,6 +168,7 @@ async function cotar(dados, { http: cliente_http = http, hoje = new Date() } = {
         aviso: Number(dados.empresa) && Number(dados.empresa) !== origem.codigo ? `Calculado a partir da empresa ${origem.codigo} - ${origem.nome} (CEP ${origem.cep}).` : null,
         ordem: conf.ordem,
         opcoes,
+        requisicao_json: JSON.stringify({ ...corpo, token: '***' }),
         resposta_json: conf.token ? resposta.bruto.split(conf.token).join('***') : resposta.bruto,
     };
 }

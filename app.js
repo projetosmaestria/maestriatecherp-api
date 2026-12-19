@@ -80,6 +80,8 @@
         require('./services/integracao/magento2/cron').iniciarCron();
         // Loja Integrada: só com LOJAINTEGRADA_AGENDADO=S (services/integracao/lojaintegrada/cron.js: pedidos a cada 5 min)
         require('./services/integracao/lojaintegrada/cron').iniciarCron();
+        // Datafrete (envio das notas da cotação): só com DATAFRETE_AGENDADO=S (services/logistica/datafrete/cron.js)
+        require('./services/logistica/datafrete/cron').iniciarCron();
         // Conciliação Shopee (repasses das lojas): só com SHOPEE_AGENDADO=S (services/marketplace/shopee/cron.js: diária às 06:30)
         require('./services/marketplace/shopee/cron').iniciarCron();
         // Xkey Marketplace (Plug4Market): só com PLUG4MARKET_AGENDADO=S (services/integracao/plug4market/cron.js)

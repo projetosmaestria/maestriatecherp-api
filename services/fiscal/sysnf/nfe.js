@@ -204,13 +204,16 @@ function criar(modeloDoc) {
 	}
 
 	/** Grava a nota autorizada em cad_nf (tudo ou nada). O XML (nfeProc) é buscado depois, sem desfazer a autorização. */
-	function gravarAutorizada(cab, { chave, protocolo, ambiente, agora }) {
-		return b.emTransacao(null, async (t) => {
+	async function gravarAutorizada(cab, { chave, protocolo, ambiente, agora }) {
+		const r = await b.emTransacao(null, async (t) => {
 			await colunas.atualizar(t, PRI, 'cad_nf', {
 				CHAVE_NFE: so(chave), PROTOCOLO_NFE: Number(so(protocolo)) || 0, EMISSAO_NFE: 1, AMBIENTE_NFE: ambiente === 'producao' ? 1 : 2,
 				SITUACAO_NFE: 'A', ULT_MOTIVO_NFE: '', DATA_EMISSAO: dataBrasilia(agora),
 			}, { CODIGO: int(cab.CODIGO) });
 		});
+		// Nota com cotação Datafrete entra na fila de envio à Datafrete (como o desktop); nunca atrapalha a autorização
+		await require('../../logistica/datafrete/fila').enfileirarNota(int(cab.CODIGO));
+		return r;
 	}
 
 	/** Busca o XML autorizado no SysNF e guarda em xml_fatur.XML_NFE. Falha não desfaz nada: devolve false. */

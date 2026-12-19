@@ -381,6 +381,8 @@ async function gravar(req, sessaoId, corpo = {}) {
 		throw e;
 	}
 	await auditoria.registrar(req, { tabela: 'cad_orca', entidade: 'Pedido de venda', registroId: resposta.pedido, acao: 'A', antes, depois, rotulos: ROTULOS_AUDITORIA, descricao: 'conferência no SAX Separação' });
+	// Volumes conferidos sem cotação de frete: o vendedor é avisado no sino (só com a Datafrete ligada; falha não atrapalha)
+	if (resposta.volumes) await require('../../logistica/datafrete/volumes').avisarAguardando(resposta.pedido);
 	return resposta;
 }
 
