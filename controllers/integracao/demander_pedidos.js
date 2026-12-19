@@ -175,6 +175,7 @@ async function resumoDasLinhas(linhas) {
         forma_pagamento_nome: await nome(`SELECT NOME n FROM ${P()}_financeiro.tip_rece WHERE CODIGO = :c`, p.forma_pagamento),
         condicao_pagamento_nome: await nome(`SELECT DESCRICAO n FROM ${P()}_publico.cad_fpgt WHERE CODIGO = :c`, p.condicao_pagamento),
         lista_preco_nome: await nome(`SELECT DESCRICAO n FROM ${P()}_publico.tab_precos WHERE CODIGO = :c`, p.lista_preco),
+        tipo_pedido_nome: await nome(`SELECT TIPO n FROM ${P()}_publico.tipos_pedidos WHERE CODIGO = :c`, p.tipo_pedido),
         transportadora_nome: await nome(`SELECT IF(TRIM(IFNULL(NOME_FANTASIA, '')) <> '', NOME_FANTASIA, RAZAO_SOCIAL) n FROM ${P()}_publico.cad_forn WHERE CODIGO = :c`, p.transportadora),
     };
     return {
