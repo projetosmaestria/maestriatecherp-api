@@ -55,6 +55,8 @@ const LISTAS = {
 	subprodutos: { escopo: 'subproduto', rotulo: 'Subproduto', plural: 'Subprodutos' },
 	// Parcelas de serviço (parcela_servico_orcamento), como »»[PARCS]
 	parcelas_servico: { escopo: 'parcela_servico', rotulo: 'Parcela de serviço', plural: 'Parcelas de serviço' },
+	// Previsão de viagem do orçamento/pedido (previsao_viagem_orcamento), uma linha por tipo de veículo (chamado 51693)
+	viagens: { escopo: 'viagem', rotulo: 'Viagem prevista', plural: 'Viagens previstas', tipos: ['orcamento_venda', 'pedido_venda'] },
 };
 // Nome da lista de produtos conforme o tipo (na OS são as peças; na devolução, os itens devolvidos)
 const ROTULO_ITENS = { ordem_servico: ['Peça (produto)', 'Peças (produtos)'], devolucao_venda: ['Item devolvido', 'Itens devolvidos'] };
@@ -549,6 +551,23 @@ const GRUPOS = [
 		['totais.parcelas_servico', 'Soma das parcelas de serviço', 'moeda'],
 		['totais.quantidade_parcelas_servico', 'Quantidade de parcelas de serviço', 'inteiro'],
 	] },
+	{ grupo: 'Previsão de viagem', tipos: ['orcamento_venda', 'pedido_venda'], ajuda: 'Previsão de viagem do orçamento/pedido (frete por tipo de veículo). Ao imprimir, escolhe-se o frete junto com o produto (CIF) ou separado (FOB): os valores dos itens e o frete dos totais seguem a escolha. Sem previsão, sai vazio.', itens: [
+		['previsao.km', 'Distância (km)', 'quantidade'],
+		['previsao.modalidade', 'Modalidade do frete', 'texto', 'CIF, FOB ou Outro (CT-e), como gravado na previsão.'],
+		['previsao.com_cte', 'Com CT-e', 'texto', 'Sim ou Não.'],
+		['previsao.total_viagens', 'Quantidade de viagens', 'quantidade'],
+		['previsao.valor_total', 'Valor total do frete', 'moeda'],
+		['previsao.impressao', 'Frete na impressão', 'texto', '"Frete junto com o produto" (CIF) ou "Frete separado do produto" (FOB), conforme a escolha ao imprimir.'],
+		['previsao.frete_no_produto', 'Frete embutido nos produtos', 'moeda', 'Parte do frete que está no valor unitário dos itens (impressão CIF).'],
+		['previsao.frete_separado', 'Frete separado', 'moeda', 'Frete fora do valor dos produtos (impressão FOB).'],
+		['previsao.observacoes', 'Observações do frete', 'texto'],
+	] },
+	{ grupo: 'Viagens previstas', tipos: ['orcamento_venda', 'pedido_venda'], lista: 'viagens', ajuda: 'Use dentro de uma linha marcada com "Repetir para cada viagem prevista" (uma linha por tipo de veículo).', itens: [
+		['viagem.tipo', 'Tipo de veículo', 'texto'],
+		['viagem.quantidade', 'Quantidade de viagens', 'quantidade'],
+		['viagem.valor_viagem', 'Valor da viagem', 'moeda'],
+		['viagem.valor_total', 'Total do tipo', 'moeda'],
+	] },
 	{ grupo: 'Ordem de serviço', tipos: ['ordem_servico'], itens: [
 		['os.tipo_codigo', 'Código do tipo de OS', 'texto'],
 		['os.tipo', 'Tipo de OS', 'texto'],
@@ -724,6 +743,12 @@ const TABELA_PARCELAS = `<table class="doc-tabela" data-se="totais.quantidade_pa
 <tr data-repetir="parcelas"><td style="text-align:center">{{parcela.numero}}</td><td style="text-align:center">{{parcela.vencimento}}</td><td style="text-align:right">{{parcela.valor}}</td><td>{{parcela.tipo_recebimento}}</td></tr>
 </tbody></table><p></p>`;
 
+// Previsão de viagem (chamado 51693): km, viagens por tipo de veículo e como o frete sai nesta impressão
+const PREVISAO_VIAGEM = `<div data-se="previsao.total_viagens" data-se-op="maior" data-se-valor="0"><p><strong>Previsão de viagem:</strong> {{previsao.km}} km · {{previsao.total_viagens}} viagem(ns) · {{previsao.modalidade}} · {{previsao.impressao}}</p>
+<table class="doc-tabela" style="width:70%"><thead><tr><th>Tipo de veículo</th><th style="width:18%;text-align:right">Viagens</th><th style="width:22%;text-align:right">Valor da viagem</th><th style="width:22%;text-align:right">Total</th></tr></thead><tbody>
+<tr data-repetir="viagens"><td>{{viagem.tipo}}</td><td style="text-align:right">{{viagem.quantidade}}</td><td style="text-align:right">{{viagem.valor_viagem}}</td><td style="text-align:right">{{viagem.valor_total}}</td></tr>
+</tbody></table><p></p></div>`;
+
 const TOTAIS = `<table class="doc-sem-borda" style="width:100%"><tbody><tr>
 <td style="width:55%;vertical-align:top"><strong>Forma de pagamento:</strong> {{documento.forma_pagamento}}</td>
 <td style="width:45%;vertical-align:top"><table class="doc-tabela" style="width:100%"><tbody>
@@ -787,6 +812,7 @@ const BLOCOS = [
 	{ chave: 'tabela_servicos', nome: 'Tabela de serviços', icone: 'fa-tools', html: TABELA_SERVICOS },
 	{ chave: 'tabela_parcelas', nome: 'Tabela de parcelas', icone: 'fa-calendar-alt', html: TABELA_PARCELAS },
 	{ chave: 'checklists', nome: 'Check-lists da OS', icone: 'fa-tasks', html: CHECKLISTS, tipos: ['ordem_servico'] },
+	{ chave: 'previsao_viagem', nome: 'Previsão de viagem (km e viagens)', icone: 'fa-truck', html: PREVISAO_VIAGEM, tipos: ['orcamento_venda', 'pedido_venda'] },
 	{ chave: 'totais', nome: 'Totais e forma de pagamento', icone: 'fa-calculator', html: TOTAIS },
 	{ chave: 'vigencia', nome: 'Vigência do contrato', icone: 'fa-file-signature', html: VIGENCIA, tipos: ['contrato_venda'] },
 	{ chave: 'assinaturas', nome: 'Assinaturas (empresa e cliente)', icone: 'fa-signature', html: ASSINATURAS },

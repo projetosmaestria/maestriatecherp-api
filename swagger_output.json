@@ -34387,7 +34387,7 @@
         "tags": [
           "Modelos de documentos"
         ],
-        "description": "Modelos ativos e liberados ao usuário para o registro (?registro=) ou para ?tipo=&filial=, o padrão primeiro. Usado na escolha do modelo ao imprimir (sem a 1034).",
+        "description": "Modelos ativos e liberados ao usuário para o registro (?registro=) ou para ?tipo=&filial=, o padrão primeiro. Usado na escolha do modelo ao imprimir (sem a 1034). Com previsão de viagem gravada no registro, <code>previsao_viagem</code> { modalidade CIF|FOB|OUTRO } (a tela oferece imprimir com o frete junto ou separado).",
         "responses": {
           "default": {
             "description": ""
@@ -34406,7 +34406,7 @@
         "tags": [
           "Modelos de documentos"
         ],
-        "description": "Documento pronto do registro (HTML completo para o Dompdf), com o modelo escolhido ou o padrão do tipo e da empresa. Permissão de imprimir do registro (017.09 orçamento/contrato em aberto, 019.08 pedido/contrato finalizado) e a visibilidade do GET /pedidos_venda/:id. 404 sem modelo liberado.",
+        "description": "Documento pronto do registro (HTML completo para o Dompdf), com o modelo escolhido ou o padrão do tipo e da empresa. Permissão de imprimir do registro (017.09 orçamento/contrato em aberto, 019.08 pedido/contrato finalizado) e a visibilidade do GET /pedidos_venda/:id. 404 sem modelo liberado. <code>frete</code>=CIF|FOB (registro com previsão de viagem): CIF sai com o frete rateado no valor unitário dos produtos, FOB com o produto sem o frete e o frete no total; o total geral é o mesmo; sem ele, como gravado.",
         "parameters": [
           {
             "name": "body",
@@ -34450,7 +34450,7 @@
         "tags": [
           "Modelos de documentos"
         ],
-        "description": "Prévia do modelo em edição com um registro real (registro) ou com dados fictícios. Exige 1034.01.",
+        "description": "Prévia do modelo em edição com um registro real (registro) ou com dados fictícios; com <code>frete</code>=CIF|FOB, o registro com previsão de viagem sai com o frete junto ou separado (como no render). Exige 1034.01.",
         "parameters": [
           {
             "name": "body",
@@ -79515,7 +79515,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Prévia da janela \"Faturar pedido\" (etapa 1 do faturamento de saída): <code>transacoes</code> de venda liberadas ao usuário, <code>transacao</code> escolhida (<code>?transacao=</code>; padrão a do pedido) com plano financeiro, setor e se confere a separação, <code>series</code> da empresa com o <code>numero</code> que a nota vai receber (<code>numero_editavel</code>/<code>numero_obrigatorio</code> pela numeração da série), <code>itens</code> com o que falta faturar (<code>saldo</code>) e o máximo de agora (<code>maximo</code>: a separada quando a transação confere a separação), <code>parcelas</code> do pedido e <code>permissoes.liberar_credito</code> (017.21). Com <code>?pedidos=702,703</code> (vários pedidos do mesmo cliente numa nota, etapa 3, até 50): <code>pedidos</code> (cliente, forma de pagamento, vendedores), <code>pendencias</code> (cliente, empresa, transação ou responsável diferentes), itens com o campo <code>pedido</code>, <code>parcelas</code> de cada pedido, <code>parcelas_nota</code> (forma igual), <code>formas_diferentes</code>, <code>formas</code>, <code>tipos_recebimento</code>, <code>tipo_recebimento_padrao</code> e <code>vendedores</code>. Exige 019.16; pedido de empresa não liberada ou não visível = 404.",
+        "description": "Prévia da janela \"Faturar pedido\" (etapa 1 do faturamento de saída): <code>transacoes</code> de venda liberadas ao usuário, <code>transacao</code> escolhida (<code>?transacao=</code>; padrão a do pedido) com plano financeiro, setor e se confere a separação, <code>series</code> da empresa com o <code>numero</code> que a nota vai receber (<code>numero_editavel</code>/<code>numero_obrigatorio</code> pela numeração da série), <code>itens</code> com o que falta faturar (<code>saldo</code>) e o máximo de agora (<code>maximo</code>: a separada quando a transação confere a separação), <code>parcelas</code> do pedido e <code>permissoes.liberar_credito</code> (017.21). Com <code>?pedidos=702,703</code> (vários pedidos do mesmo cliente numa nota, etapa 3, até 50): <code>pedidos</code> (cliente, forma de pagamento, vendedores), <code>pendencias</code> (cliente, empresa, transação ou responsável diferentes), itens com o campo <code>pedido</code>, <code>parcelas</code> de cada pedido, <code>parcelas_nota</code> (forma igual), <code>formas_diferentes</code>, <code>formas</code>, <code>tipos_recebimento</code>, <code>tipo_recebimento_padrao</code> e <code>vendedores</code>. Com o parâmetro \"Previsão de viagens\" e previsão gravada no pedido: <code>previsao_viagem</code> [{ pedido, modalidade CIF|FOB|OUTRO, com_cte, km, valor_frete, viagens [{ tipo, descricao, previstas, faturadas }], veiculo (placa do pedido), previstas, faturadas, acima, sem_tipo }] e <code>permissoes.faturar_acima_previsao</code> (031.11). Exige 019.16; pedido de empresa não liberada ou não visível = 404.",
         "parameters": [
           {
             "name": "id",
@@ -79540,7 +79540,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Fatura o pedido (tipos 1 a 3, aprovado ou faturado em parte) numa transação: { transacao, serie, numero_nf? (série com numeração digitada ou editável), plano?, setor?, itens?: [{ tipo: P|S, sequencia, quantidade }] (sem ele, tudo o que falta), atualizar_situacao? (transação que pergunta), liberar_credito? (017.21), observacoes?, pedidos? (vários pedidos do mesmo cliente, empresa, transação e responsável numa nota, até 50: cad_nf.PEDIDO = 0 e um vínculo por pedido; itens com <code>pedido</code>), forma_pagamento? e tipo_recebimento? (vários pedidos: obrigatória quando as formas dos pedidos são diferentes; refaz as parcelas a partir de hoje) }. Grava cad_nf, vendedores, produtos pela rotina única de estoque (com os lotes separados no pedido), serviços, tributos pelo serviço de tributação (empresa sem recalcular: os do pedido como digitados), títulos a receber das parcelas do pedido (total diferente: reparte pela cobrança do frete; com responsável financeiro, o título dele pelo agrupamento), pedidos_nf/itens_ped_fatur/lotes_series_ped_fatur, quantidades e situação do pedido (FP/FI) e datas de compra do cliente; depois as comissões. 201 com <code>nota</code>, <code>numero</code>, <code>serie</code>, <code>total</code>, <code>titulos</code>, <code>situacao</code>, <code>transmitir_automatico</code> e <code>avisos</code>. 403 sem 019.16; 422 com a lista dos problemas; 409 número repetido na série ou venda bloqueada (<code>codigo</code>=credito, <code>motivos</code>, <code>pode_liberar</code>).",
+        "description": "Fatura o pedido (tipos 1 a 3, aprovado ou faturado em parte) numa transação: { transacao, serie, numero_nf? (série com numeração digitada ou editável), plano?, setor?, itens?: [{ tipo: P|S, sequencia, quantidade }] (sem ele, tudo o que falta), atualizar_situacao? (transação que pergunta), liberar_credito? (017.21), observacoes?, pedidos? (vários pedidos do mesmo cliente, empresa, transação e responsável numa nota, até 50: cad_nf.PEDIDO = 0 e um vínculo por pedido; itens com <code>pedido</code>), forma_pagamento? e tipo_recebimento? (vários pedidos: obrigatória quando as formas dos pedidos são diferentes; refaz as parcelas a partir de hoje) }. Grava cad_nf, vendedores, produtos pela rotina única de estoque (com os lotes separados no pedido), serviços, tributos pelo serviço de tributação (empresa sem recalcular: os do pedido como digitados), títulos a receber das parcelas do pedido (total diferente: reparte pela cobrança do frete; com responsável financeiro, o título dele pelo agrupamento), pedidos_nf/itens_ped_fatur/lotes_series_ped_fatur, quantidades e situação do pedido (FP/FI) e datas de compra do cliente; depois as comissões. 201 com <code>nota</code>, <code>numero</code>, <code>serie</code>, <code>total</code>, <code>titulos</code>, <code>situacao</code>, <code>transmitir_automatico</code> e <code>avisos</code>. 403 sem 019.16; 422 com a lista dos problemas; 409 número repetido na série, venda bloqueada (<code>codigo</code>=credito, <code>motivos</code>, <code>pode_liberar</code>), viagens acima das previstas para o tipo do veículo da placa sem a 031.11 (<code>codigo</code>=previsao_viagem, <code>permissao</code>) ou confirmação pendente (<code>codigo</code>=confirmar, <code>confirmacoes</code> [{ chave, titulo, mensagem }]: previsao_acima com a 031.11, fob_sem_frete com frete FOB zerado; reenvie com <code>confirmacoes</code>: [chaves]). Previsão do tipo Outro devolve o aviso de conferir o CT-e.",
         "parameters": [
           {
             "name": "id",

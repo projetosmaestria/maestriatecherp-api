@@ -15,6 +15,8 @@ const nucleoSaida = require('../nota_saida_nucleo');
 const dados = require('./dados');
 const regras = require('./regras');
 const notaSaidaRegras = require('../nota_saida/regras');
+const helper = require('../../../utils/helper.util');
+const previsaoFaturamento = require('../previsao_viagem/faturamento');
 
 /*
  * Faturar o pedido de venda (POST /pedidos_venda/:id/faturar), etapa 1 do faturamento de saída (decisões aprovadas em
@@ -287,6 +289,45 @@ async function conferirCredito(ds, c, corpo, { req, transaction }) {
 	}
 }
 
+/**
+ * Previsão de viagem dos pedidos (chamado 51693, etapa 2): viagens acima do previsto para o tipo do veículo da placa
+ * (031.11 + confirmação; sem a permissão, 409), FOB com o frete zerado (confirmação) e o aviso do tipo Outro (CT-e).
+ * As confirmações voltam no corpo em `confirmacoes` ('previsao_acima', 'fob_sem_frete').
+ * @returns {{ historico: Map<number, string>, avisos: string[] }}
+ */
+async function conferirPrevisao(ds, corpo, { req, transaction }) {
+	const confirmados = new Set((Array.isArray(corpo.confirmacoes) ? corpo.confirmacoes : []).map(String));
+	const placa = texto(ds[0].pedido.PLACA_VEICULO);
+	const perguntas = [];
+	const bloqueios = [];
+	const historico = new Map();
+	const avisos = [];
+	let podeAcima = null;
+	for (const d of ds) {
+		const pedido = num(d.pedido.CODIGO);
+		const s = await previsaoFaturamento.situacao(pedido, placa, transaction);
+		if (!s) continue;
+		if (s.acima) {
+			const m = previsaoFaturamento.mensagens(s);
+			if (podeAcima === null) podeAcima = await helper.verificarPermissao(previsaoFaturamento.PERMISSAO_ACIMA.codigo, req && req.userId);
+			if (!podeAcima) bloqueios.push(m.bloqueio);
+			else if (!confirmados.has('previsao_acima')) perguntas.push({ chave: 'previsao_acima', titulo: 'Acima das viagens previstas', mensagem: m.pergunta });
+			else historico.set(pedido, m.historico);
+		}
+		if (s.modalidade === 'FOB' && !(num(d.pedido.VALOR_FRETE) > 0) && !confirmados.has('fob_sem_frete')) {
+			perguntas.push({ chave: 'fob_sem_frete', titulo: 'Frete FOB sem valor', mensagem: previsaoFaturamento.PERGUNTA_FOB(pedido) });
+		}
+		if (s.modalidade === 'OUTRO') avisos.push(previsaoFaturamento.AVISO_OUTRO(pedido));
+	}
+	if (bloqueios.length) {
+		throw new ErroFaturar(409, bloqueios.join(' '), bloqueios, { codigo: 'previsao_viagem', permissao: previsaoFaturamento.PERMISSAO_ACIMA });
+	}
+	if (perguntas.length) {
+		throw new ErroFaturar(409, perguntas.map((x) => x.mensagem).join(' '), perguntas.map((x) => x.mensagem), { codigo: 'confirmar', confirmacoes: perguntas });
+	}
+	return { historico, avisos };
+}
+
 const inserir = nucleoSaida.colunas.inserir;
 
 /** Dias que os vencimentos do pedido são empurrados (RECALC_VENCTO da empresa + ATUALIZAR_VENCIMENTO_PARCELAS da transação). */
@@ -373,7 +414,7 @@ function listaDePedidos(codigos) {
 /**
  * Fatura um pedido (etapa 1) ou vários pedidos do mesmo cliente numa nota (etapa 3), numa transação só.
  * corpo: { transacao, serie, numero_nf?, plano?, setor?, itens?: [{ pedido?, tipo, sequencia, quantidade }],
- * atualizar_situacao?, liberar_credito?, observacoes?, forma_pagamento? e tipo_recebimento? (vários pedidos) }.
+ * atualizar_situacao?, liberar_credito?, observacoes?, forma_pagamento? e tipo_recebimento? (vários pedidos), confirmacoes? }.
  * Devolve { nota, numero, serie, total, titulos, situacao, pedidos: [{ pedido, situacao, situacao_separacao }], avisos }.
  */
 async function faturar(codigos, corpo = {}, { req } = {}) {
@@ -418,6 +459,8 @@ async function faturar(codigos, corpo = {}, { req } = {}) {
 			seguro += arred(num(x.d.pedido.VALOR_SEGURO) * fracao);
 		}
 
+		const previsao = await conferirPrevisao(ds, corpo, { req, transaction: t });
+
 		const observacoesPedidos = [...new Set(ds.map((d) => texto(d.pedido.OBSERVACOES)).filter(Boolean))].join(' | ');
 		const cabecalho = {
 			filial: c.filial, serie: num(c.serie.CODIGO), transacao: num(c.tr.CODIGO), cli_for: 'C', codigo_cli_for: num(p.CLIENTE),
@@ -455,6 +498,7 @@ async function faturar(codigos, corpo = {}, { req } = {}) {
 		const lotesUsados = new Map();
 		const avisos = [];
 		avisos.push(...nucleoSaida.avisosCredito(credito));
+		avisos.push(...previsao.avisos);
 		const [par] = await b.consultar(`SELECT INDICE FROM ${b.PRI()}.parametros LIMIT 1`, {}, t).catch(() => [null]);
 		const casasQtde = 7;
 		for (const [indice, i] of todosProdutos.entries()) {
@@ -542,7 +586,7 @@ async function faturar(codigos, corpo = {}, { req } = {}) {
 				tabela: 'cad_orca', entidade: 'Pedido de venda', registroId: num(d.pedido.CODIGO), acao: 'A',
 				antes: { situacao: texto(d.pedido.SITUACAO) }, depois: { situacao: situacoes[i].situacao },
 				rotulos: { situacao: 'Situação' },
-				descricao: `faturado na nota ${texto(c.serie.NOME)}-${numeracao.numero}${outros.length ? ` junto com o(s) pedido(s) ${outros.join(', ')}` : ''}${credito && credito.liberado ? ' com o bloqueio de venda liberado' : ''}`,
+				descricao: `faturado na nota ${texto(c.serie.NOME)}-${numeracao.numero}${outros.length ? ` junto com o(s) pedido(s) ${outros.join(', ')}` : ''}${credito && credito.liberado ? ' com o bloqueio de venda liberado' : ''}${previsao.historico.has(num(d.pedido.CODIGO)) ? `, ${previsao.historico.get(num(d.pedido.CODIGO))}` : ''}`,
 			});
 		}
 		const sitBase = situacoes.find((x) => x.pedido === lista[0]) || situacoes[0];
@@ -565,4 +609,4 @@ async function faturar(codigos, corpo = {}, { req } = {}) {
 	return r;
 }
 
-module.exports = { faturar, conferir, conferirVarios, listaDePedidos, ErroFaturar, PERMISSAO_LIBERAR_CREDITO, digitadosDoPedido, escolhas };
+module.exports = { faturar, conferir, conferirVarios, conferirPrevisao, listaDePedidos, ErroFaturar, PERMISSAO_LIBERAR_CREDITO, digitadosDoPedido, escolhas };
