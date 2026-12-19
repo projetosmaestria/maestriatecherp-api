@@ -21,4 +21,10 @@ const ESPERA = { tentativas: 3, maxSegundos: 10, intervaloMs: 350 };
 
 const TEMPO_LIMITE_MS = 30000;
 
-module.exports = { PERMISSOES, NOMES_PERMISSOES, URLS, PAGINACAO, ESPERA, TEMPO_LIMITE_MS };
+/**
+ * A importação dos pedidos e o envio pela API (PROCESSADO_POR = 'WEB') chegam nas etapas 2 e 3 (docs/integracao_mercos):
+ * enquanto false, a tela não deixa escolher "Quem processa" = SAX Web (o desktop seria desligado sem ninguém importar).
+ */
+const WEB_DISPONIVEL = false;
+
+module.exports = { PERMISSOES, NOMES_PERMISSOES, URLS, PAGINACAO, ESPERA, TEMPO_LIMITE_MS, WEB_DISPONIVEL };

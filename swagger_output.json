@@ -1234,7 +1234,7 @@
         "tags": [
           "Auxiliares"
         ],
-        "description": "Dashboard de competência anual: o mesmo cálculo de <code>GET /dashboard_competence</code> para vários meses de um ano em uma só requisição (uma consulta somada por mês e plano em contas a pagar e outra em contas a receber). Use no lugar de uma requisição por mês.<br><br>\r  Resposta: <code>{ success, data: { ano, meses: [{ mes, competencia, planos, totalReceitas, totalDespesas }] } }</code>, um item por mês pedido, na ordem.<br><br>\r  Exige a permissão 723.01 (Competências anuais) ou 149.01 (DRE).<br><br><b>Exemplo</b>: <code>GET /dashboard_competence/anual?ano=2026&meses=01,02,03&filial=1</code>",
+        "description": "Dashboard de competência anual: o mesmo cálculo de <code>GET /dashboard_competence</code> para vários meses de um ano em uma só requisição (uma consulta somada por mês e plano em contas a pagar e outra em contas a receber). Use no lugar de uma requisição por mês.<br><br>  Resposta: <code>{ success, data: { ano, meses: [{ mes, competencia, planos, totalReceitas, totalDespesas }] } }</code>, um item por mês pedido, na ordem.<br><br>  Exige a permissão 723.01 (Competências anuais) ou 149.01 (DRE).<br><br><b>Exemplo</b>: <code>GET /dashboard_competence/anual?ano=2026&meses=01,02,03&filial=1</code>",
         "parameters": [
           {
             "name": "ano",
@@ -1305,7 +1305,7 @@
         "tags": [
           "Auxiliares"
         ],
-        "description": "Dashboard de competência: agrupa, por plano financeiro, os lançamentos de contas a pagar (ct_pagar) e a receber (ct_receb) de um mês/ano de competência (ou, opcionalmente, pela data de pagamento), calculando o saldo (receitas − despesas) de cada plano de forma hierárquica (o saldo de um plano pai soma o dos seus filhos) e os totais gerais de receitas e despesas para os cards do dashboard.<br><br>   Planos cujo nome contenha \"cancelamento\" ou \"devoluç\" são sempre tratados como despesa (saldo negativo), independentemente do valor apurado. Por padrão, apenas planos marcados como TOTAL_RESULT = 'S' entram no cálculo; use todos_planos=S para considerar todos os planos do tipo T/O.<br><br>   Exige a permissão 722.01 (Dashboard Competência) ou 149.01 (DRE).<br><br><b>Exemplo</b>: <code>GET /dashboard_competence?mes=07&ano=2026&filial=1</code>",
+        "description": "Dashboard de competência: agrupa, por plano financeiro, os lançamentos de contas a pagar (ct_pagar) e a receber (ct_receb) de um mês/ano de competência (ou, opcionalmente, pela data de pagamento), calculando o saldo (receitas − despesas) de cada plano de forma hierárquica (o saldo de um plano pai soma o dos seus filhos) e os totais gerais de receitas e despesas para os cards do dashboard.<br><br>  Planos cujo nome contenha \"cancelamento\" ou \"devoluç\" são sempre tratados como despesa (saldo negativo), independentemente do valor apurado. Por padrão, apenas planos marcados como TOTAL_RESULT = 'S' entram no cálculo; use todos_planos=S para considerar todos os planos do tipo T/O.<br><br>  Exige a permissão 722.01 (Dashboard Competência) ou 149.01 (DRE).<br><br><b>Exemplo</b>: <code>GET /dashboard_competence?mes=07&ano=2026&filial=1</code>",
         "parameters": [
           {
             "name": "mes",
@@ -13126,7 +13126,7 @@
         "tags": [
           "Tributações - Regras de IPI e II"
         ],
-        "description": "Regras de tributação do IPI e do II (publico.regras_ipi_ii) na ordem do cálculo, com o resumo de operação, CST,\r \t IPI, produtos, transações e destino. Filtros: texto (descrição; número também no código; dois dígitos também no CST), avancado, colunas,\r \t ordem, offset, limit, somente_total=1. Exige 357.01.",
+        "description": "Regras de tributação do IPI e do II (publico.regras_ipi_ii) na ordem do cálculo, com o resumo de operação, CST, \t IPI, produtos, transações e destino. Filtros: texto (descrição; número também no código; dois dígitos também no CST), avancado, colunas, \t ordem, offset, limit, somente_total=1. Exige 357.01.",
         "responses": {
           "default": {
             "description": ""
@@ -13477,7 +13477,7 @@
         "tags": [
           "Tributações - Regras de IBS e CBS"
         ],
-        "description": "Regras de IBS e CBS (principal.regra_ibscbs) na ordem do cálculo, com o resumo de operação, tributação,   produtos, serviços, transações, atividades e destino. Filtros: texto (descrição; número também no código; 3 dígitos no CST; 6 no código   da classificação; 2 letras nas UFs), documento (NFE/CTE), avancado, colunas, ordem, offset, limit, somente_total=1. Exige 716.01.",
+        "description": "Regras de IBS e CBS (principal.regra_ibscbs) na ordem do cálculo, com o resumo de operação, tributação,  produtos, serviços, transações, atividades e destino. Filtros: texto (descrição; número também no código; 3 dígitos no CST; 6 no código  da classificação; 2 letras nas UFs), documento (NFE/CTE), avancado, colunas, ordem, offset, limit, somente_total=1. Exige 716.01.",
         "responses": {
           "default": {
             "description": ""
@@ -15693,6 +15693,171 @@
           "Integração Mercos"
         ],
         "description": "Sem consultar=S: as empresas com a Integração Mercos ativa (liberadas ao usuário). Com consultar=S: os produtos da Mercos (todas as páginas) \t de cada empresa (ou da empresa pedida), com saldo e preço de tabela, ligados ao SAX pelo código Mercos da empresa (produto_mercos_ids), em cadastrados e \t não cadastrados; com produto (código do SAX), só os códigos Mercos desse produto. Só leitura. Exige 433.11.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/mercos/empresas": {
+      "get": {
+        "tags": [
+          "Integração Mercos"
+        ],
+        "description": "Empresas liberadas ao usuário com a situação da Integração Mercos: { data: [{ codigo, nome, configurada, ativa, processado_por (WEB|DESKTOP) }] }. 1014.01 ou 315.01.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/mercos/empresa/{id}": {
+      "get": {
+        "tags": [
+          "Integração Mercos"
+        ],
+        "description": "Parâmetros da Integração Mercos da empresa (integracao_mercos e as listas mercos_setor_estoque, mercos_tabela_preco e mercos_tipo_pedido). Os tokens nunca voltam: só possui_application_token/possui_company_token e tokens_do_desktop. Traz componentes_disponiveis . Empresa sem linha volta com configurado = false e os padrões do desktop. 404 empresa não liberada. 1014.01 ou 315.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Integração Mercos"
+        ],
+        "description": "Grava os parâmetros da empresa (cria a linha se faltar). Token vazio mantém o atual; os da web são gravados cifrados em CREDENCIAIS_WEB (as colunas do desktop não são alteradas). Listas setores_estoque [{ setor }], tabelas_preco [{ tabela, padrao S/N }] (uma padrão) e tipos_pedido_status [{ tipo, status }] trocadas inteiras quando enviadas. 422 com a lista dos problemas (códigos inexistentes, tokens faltando para ligar, \"Quem processa\" = SAX Web antes de a importação pela web estar disponível). 409 sem a chave de criptografia no servidor. Grava o log de alteração. 1014.03 ou 315.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/mercos/testar": {
+      "post": {
+        "tags": [
+          "Integração Mercos"
+        ],
+        "description": "Testa o acesso à Mercos com o gravado e o digitado ({ empresa_id, url?, application_token?, company_token? }), só com consultas: GET /formas_pagamento, /condicoes_pagamento e /segmentos. { ok, motivo?, formas_pagamento, condicoes_pagamento, segmentos, avisos }. 1014.06 ou 315.03.",
+        "parameters": [
+          {
+            "name": "empresa",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "empresa_id": {
+                  "example": "any"
+                },
+                "empresa": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/mercos/segmentos": {
+      "get": {
+        "tags": [
+          "Integração Mercos"
+        ],
+        "description": "Segmentos de clientes da Mercos da empresa (?empresa=), para o vínculo do cliente: { data: [{ id, nome }] }. Só consulta. 409 sem os tokens; 502 quando a Mercos não responde. 1014.01, 315.01 ou 433.11.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/mercos/vinculos/{tipo}/{id}": {
+      "get": {
+        "tags": [
+          "Integração Mercos"
+        ],
+        "description": "Vínculo do registro com a Mercos em cada empresa com a integração e liberada ao usuário: { tipo, id, descricao, ativo, integrar_por_empresa, segmento, unidades (produto: [{ unidade_id, sigla, descricao, padrao_saida }]), conflitos: [{ empresa, codigo, registro, descricao }] (código também usado por outro registro), pode_alterar, empresas: [{ empresa_id, empresa_nome, integracao_ativa, processado_por, integrar (S/N), segmento, codigos: [{ codigo, unidade_id }] }] }. 404 tipo ou registro inexistente. 1014.01, 315.01 ou 433.11.",
+        "parameters": [
+          {
+            "name": "tipo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Integração Mercos"
+        ],
+        "description": "Grava o vínculo nas empresas enviadas (as demais ficam como estão), numa transação: { empresas: [{ empresa_id, integrar (S/N; não vale para produto), segmento (cliente), codigos: [{ codigo (só números), unidade_id (produto: uma unidade do produto, um código por unidade) }] }] }. 422 com a lista dos problemas e, para código NOVO já usado por outro registro do mesmo tipo na mesma empresa, usados: [{ empresa, codigo, registro, descricao }]. 409 sem empresa com a integração. Grava o log de alteração no cadastro. 1014.03, 315.03 ou 433.11.",
+        "parameters": [
+          {
+            "name": "tipo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
         "responses": {
           "default": {
             "description": ""
@@ -20977,7 +21142,7 @@
         "tags": [
           "Cadastros - Tipos de veículo"
         ],
-        "description": "Tipos de veículo (publico.cad_tipoveiculo, sem o ID 0) com o valor por km e o uso (veículos, previsões de viagem,\r \t cargas de produto). Filtros: texto (descrição; número também no código), avancado, colunas, ordem, offset, limit, somente_total=1.\r \t Devolve { total, valor_km (o banco tem o campo), data: [{ codigo, descricao, valor_km, uso }] }.",
+        "description": "Tipos de veículo (publico.cad_tipoveiculo, sem o ID 0) com o valor por km e o uso (veículos, previsões de viagem, \t cargas de produto). Filtros: texto (descrição; número também no código), avancado, colunas, ordem, offset, limit, somente_total=1. \t Devolve { total, valor_km (o banco tem o campo), data: [{ codigo, descricao, valor_km, uso }] }.",
         "responses": {
           "default": {
             "description": ""
@@ -35409,7 +35574,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Lista os cheques a pagar (tabela cheque_pagar), já com o fornecedor e a conta de movimento associados embutidos em cada registro.<br><br>   <b>Como funciona a busca:</b> todos os filtros abaixo são opcionais e combináveis (AND). Este endpoint não pagina — retorna sempre a lista completa que atende aos filtros, ordenada por vencimento (crescente).<br><br>   <b>Exemplo simples</b> — cheques da filial 1: <code>GET /cheque_pagar?filial=1</code><br>   <b>Exemplo combinando filtros</b> — cheques com vencimento em julho/2026: <code>GET /cheque_pagar?data_inicial=2026-07-01&data_final=2026-07-31</code><br>   <b>Exemplo de busca textual</b> — por nome: <code>GET /cheque_pagar?texto=Fornecedor</code>",
+        "description": "Lista os cheques a pagar (tabela cheque_pagar), já com o fornecedor e a conta de movimento associados embutidos em cada registro.<br><br>  <b>Como funciona a busca:</b> todos os filtros abaixo são opcionais e combináveis (AND). Este endpoint não pagina — retorna sempre a lista completa que atende aos filtros, ordenada por vencimento (crescente).<br><br>  <b>Exemplo simples</b> — cheques da filial 1: <code>GET /cheque_pagar?filial=1</code><br>  <b>Exemplo combinando filtros</b> — cheques com vencimento em julho/2026: <code>GET /cheque_pagar?data_inicial=2026-07-01&data_final=2026-07-31</code><br>  <b>Exemplo de busca textual</b> — por nome: <code>GET /cheque_pagar?texto=Fornecedor</code>",
         "parameters": [
           {
             "name": "data_pgto",
@@ -35594,7 +35759,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Remove um ou mais cheques a pagar. Aceita uma lista de códigos separados por vírgula em :id para remoção em lote.<br><br>\r  <b>Exemplo</b>: <code>DELETE /cheque_pagar/12,13,14</code>",
+        "description": "Remove um ou mais cheques a pagar. Aceita uma lista de códigos separados por vírgula em :id para remoção em lote.<br><br>  <b>Exemplo</b>: <code>DELETE /cheque_pagar/12,13,14</code>",
         "parameters": [
           {
             "name": "id",
@@ -35624,7 +35789,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Contas movimento que podem receber um talão de cheques: ativas, que não são do tipo caixa, de empresas liberadas ao usuário e, para quem não é supervisor, liberadas a ele em Colaboradores > Contas do colaborador. Exige a permissão 109.01.<br><br>\r  <b>Exemplo</b>: <code>GET /talao_cheque/contas?texto=itau&limit=20</code>",
+        "description": "Contas movimento que podem receber um talão de cheques: ativas, que não são do tipo caixa, de empresas liberadas ao usuário e, para quem não é supervisor, liberadas a ele em Colaboradores > Contas do colaborador. Exige a permissão 109.01.<br><br>  <b>Exemplo</b>: <code>GET /talao_cheque/contas?texto=itau&limit=20</code>",
         "parameters": [
           {
             "name": "texto",
@@ -35666,7 +35831,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Lista as folhas do talão (número com 6 dígitos, banco, agência e conta corrente), marcando em <code>codigo_existente</code> as que já estão cadastradas na conta. Não grava nada. No máximo 500 cheques por vez. Exige a permissão 109.01.<br><br>\r  <b>Exemplo</b>: <code>GET /talao_cheque/previa?conta=3&primeiro=101&ultimo=120&data=2026-11-04</code>",
+        "description": "Lista as folhas do talão (número com 6 dígitos, banco, agência e conta corrente), marcando em <code>codigo_existente</code> as que já estão cadastradas na conta. Não grava nada. No máximo 500 cheques por vez. Exige a permissão 109.01.<br><br>  <b>Exemplo</b>: <code>GET /talao_cheque/previa?conta=3&primeiro=101&ultimo=120&data=2026-11-04</code>",
         "parameters": [
           {
             "name": "conta",
@@ -40654,7 +40819,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Lista os lançamentos de movimento de contas (tabela mv_conta — extrato/lançamentos bancários).<br><br>   <b>Como funciona a busca:</b> todos os filtros abaixo são opcionais e combináveis (AND).<br><br>   <b>Exemplo simples</b> — lançamentos de 2026: <code>GET /mv_conta?data_inicial=2026-01-01&data_final=2026-12-31</code><br>   <b>Exemplo de busca textual</b> — por nome do histórico ou código exato: <code>GET /mv_conta?texto=tarifa</code>",
+        "description": "Lista os lançamentos de movimento de contas (tabela mv_conta — extrato/lançamentos bancários).<br><br>  <b>Como funciona a busca:</b> todos os filtros abaixo são opcionais e combináveis (AND).<br><br>  <b>Exemplo simples</b> — lançamentos de 2026: <code>GET /mv_conta?data_inicial=2026-01-01&data_final=2026-12-31</code><br>  <b>Exemplo de busca textual</b> — por nome do histórico ou código exato: <code>GET /mv_conta?texto=tarifa</code>",
         "parameters": [
           {
             "name": "offset",
@@ -40720,7 +40885,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Cria um novo lançamento de movimento de contas.<br><br>\r  Principais campos do body: <b>conta</b> (código da conta movimento), <b>data_mvto</b>, <b>credito_debito</b> (C ou D), <b>valor</b>, <b>historico</b>, <b>centro_custo</b>, <b>conciliado</b>, <b>data_conciliacao</b>, <b>id_projeto</b> e <b>id_atividade</b>. A data de cadastro é preenchida automaticamente com a data atual.",
+        "description": "Cria um novo lançamento de movimento de contas.<br><br>  Principais campos do body: <b>conta</b> (código da conta movimento), <b>data_mvto</b>, <b>credito_debito</b> (C ou D), <b>valor</b>, <b>historico</b>, <b>centro_custo</b>, <b>conciliado</b>, <b>data_conciliacao</b>, <b>id_projeto</b> e <b>id_atividade</b>. A data de cadastro é preenchida automaticamente com a data atual.",
         "parameters": [
           {
             "name": "body",
@@ -40784,7 +40949,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Atualiza um lançamento de movimento de contas existente.<br><br>   Principais campos do body: <b>conta</b>, <b>data_mvto</b>, <b>credito_debito</b> (C ou D), <b>valor</b>, <b>historico</b>, <b>centro_custo</b>, <b>conciliado</b>, <b>data_conciliacao</b>, <b>id_projeto</b>, <b>id_atividade</b> e <b>competencia</b>.",
+        "description": "Atualiza um lançamento de movimento de contas existente.<br><br>  Principais campos do body: <b>conta</b>, <b>data_mvto</b>, <b>credito_debito</b> (C ou D), <b>valor</b>, <b>historico</b>, <b>centro_custo</b>, <b>conciliado</b>, <b>data_conciliacao</b>, <b>id_projeto</b>, <b>id_atividade</b> e <b>competencia</b>.",
         "parameters": [
           {
             "name": "id",
@@ -56461,7 +56626,7 @@
         "tags": [
           "Vendas - Padronizados"
         ],
-        "description": "Padronizados de produtos (publico.cad_padr). Filtros: texto (descrição, identificação, códigos; número também no código),\r \t mostrar_inativos=1, avancado (JSON do filtro avançado), colunas, ordem, offset, limit, somente_total=1. Exige 015.01.",
+        "description": "Padronizados de produtos (publico.cad_padr). Filtros: texto (descrição, identificação, códigos; número também no código), \t mostrar_inativos=1, avancado (JSON do filtro avançado), colunas, ordem, offset, limit, somente_total=1. Exige 015.01.",
         "parameters": [
           {
             "name": "tipo",
@@ -56801,7 +56966,7 @@
         "tags": [
           "Vendas - Regras de comissão"
         ],
-        "description": "Regras de aplicação de comissão (principal.regras_comis) na ordem de prioridade do desktop, com o resumo de cada\r \t dimensão. Filtros: texto (descrição; número também no código), avancado, colunas, ordem, offset, limit, somente_total=1. Exige 360.01.",
+        "description": "Regras de aplicação de comissão (principal.regras_comis) na ordem de prioridade do desktop, com o resumo de cada \t dimensão. Filtros: texto (descrição; número também no código), avancado, colunas, ordem, offset, limit, somente_total=1. Exige 360.01.",
         "responses": {
           "default": {
             "description": ""
@@ -57731,7 +57896,7 @@
         "tags": [
           "Vendas - Regras de desconto"
         ],
-        "description": "Regras de aplicação de desconto (publico.regras_desconto) na ordem de prioridade do desktop, com o resumo de\r \t produtos, empresas e validade. Filtros: texto (descrição; número também no código), avancado, colunas, ordem, offset, limit, somente_total=1. Exige 487.01.",
+        "description": "Regras de aplicação de desconto (publico.regras_desconto) na ordem de prioridade do desktop, com o resumo de \t produtos, empresas e validade. Filtros: texto (descrição; número também no código), avancado, colunas, ordem, offset, limit, somente_total=1. Exige 487.01.",
         "responses": {
           "default": {
             "description": ""
@@ -75557,7 +75722,7 @@
         "tags": [
           "Compra"
         ],
-        "description": "Listagem do cadastro de tabelas de preços (tab_precos), com as contagens de produtos com preço, clientes, colaboradores e dependentes.<br><br>\r \t\tQuem não é supervisor nem acesso restrito só vê as tabelas liberadas a ele (tabprecos_vendedor).<br>\r \t\t<b>Filtros:</b> texto (descrição, código externo ou código), ativo (S/N), sem_base=1 (só tabelas sem tabela base), excluir (código a deixar de fora),\r \t\tavancado (JSON do filtro avançado), colunas (colunas extras da grid), somente_total=1, ordem, offset, limit.",
+        "description": "Listagem do cadastro de tabelas de preços (tab_precos), com as contagens de produtos com preço, clientes, colaboradores e dependentes.<br><br> \t\tQuem não é supervisor nem acesso restrito só vê as tabelas liberadas a ele (tabprecos_vendedor).<br> \t\t<b>Filtros:</b> texto (descrição, código externo ou código), ativo (S/N), sem_base=1 (só tabelas sem tabela base), excluir (código a deixar de fora), \t\tavancado (JSON do filtro avançado), colunas (colunas extras da grid), somente_total=1, ordem, offset, limit.",
         "parameters": [
           {
             "name": "texto",
@@ -75629,7 +75794,7 @@
         "tags": [
           "Compra"
         ],
-        "description": "Inclui a tabela (024.02). Corpo: descricao, ativo, site, codigo_externo, ajuste_custo (L/P), ajuste_desc (P/V), tabela_base_id,   tipo_reajuste (PERCENTUAL/VALOR), reajuste, periodicidade_id, niveis [{ nivel, lbv }]. Cria as linhas zeradas de todos os produtos (prod_tabprecos e descmax_prod).",
+        "description": "Inclui a tabela (024.02). Corpo: descricao, ativo, site, codigo_externo, ajuste_custo (L/P), ajuste_desc (P/V), tabela_base_id,  tipo_reajuste (PERCENTUAL/VALOR), reajuste, periodicidade_id, niveis [{ nivel, lbv }]. Cria as linhas zeradas de todos os produtos (prod_tabprecos e descmax_prod).",
         "responses": {
           "200": {
             "description": "OK"
@@ -77282,7 +77447,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Lista o catálogo de todas as permissões (funções) possíveis de serem concedidas a um usuário (tabela permissoes_funcoes).<br><br>   Cada registro representa um código de permissão (campo <code>item_idx</code>, ex.: <code>102.01</code>) que pode ser atribuído a um colaborador via <code>POST /permissoes</code> (campo <code>operacoes</code>) ou a um grupo de usuário via <code>grupo_usuario</code>.<br><br>   Cada item também traz <code>tipo</code> (menu, submenu ou função, de acordo com o cadastro em <code>permissoes_item</code>) e <code>modulo</code> (id e nome do módulo em <code>permissoes_modulo</code> ao qual a permissão pertence), resolvidos casando <code>item_codigo</code> com <code>permissoes_item.opcao</code>. Quando não há correspondência em <code>permissoes_item</code>, ambos vêm como <code>null</code>. Atenção: esse código de 3 dígitos não é único entre módulos — em cerca de 10% dos casos o mesmo código existe em módulos diferentes; nessas ambiguidades é retornado o módulo de menor id de forma determinística, mas pode não ser o módulo correto.<br><br>   <b>Exemplo</b> — todas as permissões, sem paginar: <code>GET /permissoes_funcoes?limit=-1</code><br>   <b>Exemplo de busca textual</b> — por nome/descrição/código: <code>GET /permissoes_funcoes?texto=recebimentos</code>",
+        "description": "Lista o catálogo de todas as permissões (funções) possíveis de serem concedidas a um usuário (tabela permissoes_funcoes).<br><br>  Cada registro representa um código de permissão (campo <code>item_idx</code>, ex.: <code>102.01</code>) que pode ser atribuído a um colaborador via <code>POST /permissoes</code> (campo <code>operacoes</code>) ou a um grupo de usuário via <code>grupo_usuario</code>.<br><br>  Cada item também traz <code>tipo</code> (menu, submenu ou função, de acordo com o cadastro em <code>permissoes_item</code>) e <code>modulo</code> (id e nome do módulo em <code>permissoes_modulo</code> ao qual a permissão pertence), resolvidos casando <code>item_codigo</code> com <code>permissoes_item.opcao</code>. Quando não há correspondência em <code>permissoes_item</code>, ambos vêm como <code>null</code>. Atenção: esse código de 3 dígitos não é único entre módulos — em cerca de 10% dos casos o mesmo código existe em módulos diferentes; nessas ambiguidades é retornado o módulo de menor id de forma determinística, mas pode não ser o módulo correto.<br><br>  <b>Exemplo</b> — todas as permissões, sem paginar: <code>GET /permissoes_funcoes?limit=-1</code><br>  <b>Exemplo de busca textual</b> — por nome/descrição/código: <code>GET /permissoes_funcoes?texto=recebimentos</code>",
         "parameters": [
           {
             "name": "offset",

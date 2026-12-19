@@ -86,6 +86,17 @@ echo $! > "$RUN/lojaintegrada.pid"
 # Chave fictícia SÓ do demo para cifrar as chaves da loja gravadas na base demo (nunca use em servidor real)
 LOJAINTEGRADA_CHAVE_DEMO="$(node -e "console.log(require('crypto').createHash('sha256').update('saxweb-demo-lojaintegrada').digest('hex'))")"
 
+# --- Mercos simulada (as bases do servidor de testes têm tokens REAIS de produção: o demo só fala com o simulador; a
+# integração da empresa 1 do demo aponta para cá — demo/dados/mercos.js) ---
+PORTA_MERCOS="${PORTA_MERCOS:-3085}"
+if [ -f "$RUN/mercos.pid" ] && kill -0 "$(cat "$RUN/mercos.pid")" 2>/dev/null; then
+  kill "$(cat "$RUN/mercos.pid")"; sleep 1
+fi
+nohup node "$(dirname "$0")/mercos_simulado.js" "$PORTA_MERCOS" > "$RUN/mercos.log" 2>&1 &
+echo $! > "$RUN/mercos.pid"
+# Chave fictícia SÓ do demo para cifrar os tokens da Mercos gravados na base demo (nunca use em servidor real)
+MERCOS_CHAVE_DEMO="$(node -e "console.log(require('crypto').createHash('sha256').update('saxweb-demo-mercos').digest('hex'))")"
+
 # --- Xkey Marketplace (Plug4Market) simulada (as bases do servidor de testes têm acessos REAIS de produção: o demo só fala
 # com o simulador; a integração da empresa 1 do demo aponta para cá — demo/dados/xkey_marketplace.js) ---
 PORTA_PLUG4MARKET="${PORTA_PLUG4MARKET:-3093}"
@@ -180,6 +191,7 @@ CHAVE_COBRANCA_DEMO="$(node -e "console.log(require('crypto').createHash('sha256
 XKEYCHAT_LIBERADO= XKEYCHAT_AGENDADO= \
 MAGENTO2_LIBERADO= MAGENTO2_AGENDADO= MAGENTO2_CHAVE_CRIPTOGRAFIA="$MAGENTO2_CHAVE_DEMO" \
 LOJAINTEGRADA_LIBERADO= LOJAINTEGRADA_AGENDADO= LOJAINTEGRADA_CHAVE_CRIPTOGRAFIA="$LOJAINTEGRADA_CHAVE_DEMO" \
+MERCOS_LIBERADO= MERCOS_AGENDADO= MERCOS_CHAVE_CRIPTOGRAFIA="$MERCOS_CHAVE_DEMO" \
 PLUG4MARKET_LIBERADO= PLUG4MARKET_AGENDADO= PLUG4MARKET_CHAVE_CRIPTOGRAFIA="$PLUG4MARKET_CHAVE_DEMO" \
 ASSINATURA_LIBERADA= ASSINATURA_RETORNO_URL="http://127.0.0.1:$PORTA_API" \
 CONCILIADORA_URL_SIMULADA="http://127.0.0.1:$PORTA_CONCILIADORA/api" OPEN_FINANCE_SIMULADO=S \

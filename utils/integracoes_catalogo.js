@@ -91,7 +91,12 @@ const INTEGRACOES = [
     desktop('mkx', 'MKX', 'marketplaces', 'Integração MKX: produtos, estoque e pedidos.', '#37474f', [emp('INTEGRACAO_MKX', ['ATIVO'])], CADASTRO + 'MKX'),
 
     // Força de vendas e B2B
-    desktop('mercos', 'Mercos', 'forca_vendas', 'Força de vendas Mercos: clientes, produtos e pedidos dos vendedores.', '#2b9348', [tab('integracao_mercos', 'INTEGRACAO_MERCOS', ['ATIVO'])], MENU + 'Mercos'),
+    {
+        chave: 'mercos', nome: 'Mercos', bloco: 'forca_vendas', logo: 'mercos', cor: '#2b9348', nivel: 'empresa', web: 'refeita',
+        descricao: 'Força de vendas Mercos: clientes, produtos e pedidos dos vendedores.',
+        flag: [tab('integracao_mercos', 'INTEGRACAO_MERCOS', ['ATIVO'])], tela: 'param/integracoes/mercos', icone: 'fa-handshake',
+        caminhoDesktop: MENU + 'Mercos', permissoes: ['1014.01', '315.01'],
+    },
     desktop('demander', 'Demander', 'forca_vendas', 'Portal B2B Demander.', '#ff5722', [tab('integracao_demander')], MENU + 'Demander'),
     desktop('solumobi', 'Solumobi', 'forca_vendas', 'Força de vendas Solumobi.', '#0288d1', [emp('INTEGRACAO_SOLUMOBI', ['ATIVO'])], CADASTRO + 'Solumobi'),
 

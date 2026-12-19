@@ -14,11 +14,22 @@ const paraTela = (e) => ({
 	configurada: Boolean(String(e.url || '').trim() && String(e.application_token || '').trim() && String(e.company_token || '').trim()),
 });
 
-/** Empresas ativas liberadas ao usuário. ctx.filiaisEmpresa: condição sobre e.FILIAL. */
+/**
+ * Empresas ativas liberadas ao usuário. ctx.filiaisEmpresa: condição sobre e.FILIAL. URL e tokens: os gravados pela web
+ * (CREDENCIAIS_WEB, configuracao.js) quando existem; senão os do desktop.
+ */
 async function ativas(ctx, tr = null) {
 	const l = await b.consultar(`SELECT ${COLUNAS} FROM ${b.PRI()}.integracao_mercos im JOIN ${b.PRI()}.empresas e ON e.FILIAL = im.EMPRESA_ID
 		WHERE im.INTEGRACAO_MERCOS = 'ATIVO' ${ctx.filiaisEmpresa || ''} ORDER BY im.EMPRESA_ID`, {}, tr).catch(() => []);
-	return l.map((x) => ({ ...x, filial: Number(x.filial) }));
+	const configuracao = require('./configuracao');
+	const lista = [];
+	for (const x of l) {
+		const e = { ...x, filial: Number(x.filial) };
+		const conf = await configuracao.configuracao(e.filial, tr).catch(() => null);
+		if (conf) Object.assign(e, { url: conf.urlBase, application_token: conf.applicationToken, company_token: conf.companyToken });
+		lista.push(e);
+	}
+	return lista;
 }
 
 /** A empresa (ativa e liberada) com a configuração da API. 404 quando não é uma delas. */
