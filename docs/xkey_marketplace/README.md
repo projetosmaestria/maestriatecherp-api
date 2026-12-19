@@ -3,20 +3,20 @@
 No código e no banco: `plug4market`. Para o usuário: sempre **Xkey Marketplace**. Molde: Magento 2
 (`docs/integracao_magento2/`).
 
-## Situação (28/11/2026)
+## Situação (19/12/2026)
 
 | Etapa | O que é | Situação |
 |---|---|---|
 | 0 | Revisão e script do banco | Pronto (`scripts_banco/script_integracao_plug4market.sql` + `versao_sax/`); aplicado só no demo |
 | 1 | Cliente HTTP, autenticação, simulador, testar conexão | Pronto |
 | 2 | Tela de configuração (`param/integracoes/xkey-marketplace`), Loja de integrações, dados do demo | Pronto |
-| 3 | Fila web: estoque, preço, confirmação, nota (com a etiqueta), rastreio e entrega | Enviado (29/11/2026, `tarefa/xkey-marketplace`) |
-| 4 | Importação de pedidos + tela de pedidos | Enviado (29/11/2026, `tarefa/xkey-marketplace`) |
+| 3 | Fila web: estoque, preço, confirmação, nota (com a etiqueta), rastreio e entrega | Na master (enviado em 29/11/2026, `tarefa/xkey-marketplace`) |
+| 4 | Importação de pedidos + tela de pedidos | Na master (enviado em 29/11/2026, `tarefa/xkey-marketplace`) |
 | 5 | Fulfillment | Depois |
 | 6a | Mais ações > Xkey Marketplace nos cadastros: anúncios e canais por empresa (produto, grade, padronizado), fotos marcadas, categorias do grupo e do subgrupo, códigos das características; "Enviar agora" | Enviado (19/12/2026, `tarefa/xkey-marketplace-catalogo`) |
 | 6b | Envio do catálogo pela web (produto, anúncio do Mercado Livre, fotos por URL, padronizado) | Enviado (19/12/2026, mesmo ramo) |
 | 6c | "Buscar canais" por SKU (no anúncio) e em massa (tela da integração) | Enviado (19/12/2026, mesmo ramo) |
-| 8 | Desktop pula as empresas `PROCESSADO_POR = 'WEB'` | Enviado (newsax `tarefa/xkey-marketplace`, falta compilar e testar) |
+| 8 | Desktop pula as empresas `PROCESSADO_POR = 'WEB'` | No develop do newsax; falta compilar e testar |
 
 **Piloto: base `rem`** — nada foi alterado nela; aplicar o script e configurar só quando o piloto for marcado.
 
@@ -258,5 +258,10 @@ PRODUTO, ANUNCIO_PRODUTO, FOTO_PRODUTO, PADRONIZADO, ANUNCIO_PADRONIZADO, FOTO_P
 - Etapas 3/4, fora desta entrega: faturamento fulfillment e Estoca (etapa 5), comissão marketplace ao importar
   (`TComissaoMarketplaceUtils`), IPI "por dentro" com "Calcular o IPI no pedido" (hoje só aviso), "Separar os produtos
   automaticamente", impressão da etiqueta na web (só busca e grava).
-- Etapa 8: enviada no desktop (newsax, ramo `tarefa/xkey-marketplace`; pula empresas `PROCESSADO_POR = 'WEB'`, coluna ausente vale DESKTOP); falta compilar e testar. Script do banco gravado na versao_script_sax como 4.3.6.0 (29/11/2026).
-- Post da wiki `saxweb-integracao-xkey-marketplace` (o botão Ajuda já aponta para ele) e o artefato de refatoração.
+- Etapa 8: no develop do desktop (newsax; pula empresas `PROCESSADO_POR = 'WEB'`, coluna ausente vale DESKTOP); falta compilar e testar. Script do banco gravado na versao_script_sax como 4.3.6.0 (29/11/2026).
+- Etapa 6 (6a–6c): merge dos PRs api #157, saxweb3.0 #146 e saxweb-ia #45.
+- Piloto na base `rem`: aplicar o script e configurar a empresa quando o piloto for marcado.
+- Medição no 241 dos vínculos das tabelas de anúncios (falta um acesso ao banco que funcione).
+
+Feitos: post da wiki `saxweb-integracao-xkey-marketplace` (id 7981, revisado a cada etapa até a 6c) e o artefato de
+refatoração (Parâmetros > Xkey Marketplace e as ações dos cadastros).
