@@ -8,7 +8,11 @@
 // "Quem processa" = SAX Web (etapa 2): o colaborador 2 recebe o código 7101 (criador dos pedidos do simulador) e o setor
 // por tipo de pedido, e uma sincronização importa os pedidos fictícios do simulador — 3 importados, 1 cancelado e 2 com
 // pendência (produto bloqueado para recálculo de preço e produto sem vínculo), para a tela "Pedidos da Mercos".
-// Sozinho: node demo/dados/mercos.js [--limpar]   (com a API demo e o simulador no ar: demo/subir.sh)
+// Etapa 3 (gerarEtapa3, também sozinha com --etapa3): fila de envio à Mercos — tabelas de preço do site com código da
+// Mercos, produtos 1 a 3 e 5 marcados "Site" (o 5 sem código da Mercos: erro para o usuário), a nota autorizada do
+// pedido 267 ligada ao pedido 880005 do simulador, o status de um pedido trocado para um status sem código da Mercos
+// (erro), estoque e preço na fila e o "Enviar títulos vencidos"; depois uma rodada da fila manda o resto ao simulador.
+// Sozinho: node demo/dados/mercos.js [--limpar | --etapa3]   (com a API demo e o simulador no ar: demo/subir.sh)
 const u = require('./util');
 
 const PORTA = process.env.PORTA_MERCOS || 3085;
@@ -97,14 +101,57 @@ async function gerar(ctx) {
   const setorVenda = setores[1] || setores[0];
   await u.api('PUT', '/mercos/colaborador/2', { mercos_id: '7101', setores: tipoVenda && setorVenda ? [{ tipo_pedido_id: tipoVenda, setor_id: setorVenda.c }] : [] }, { tolerar: true });
   const sinc = await u.api('POST', '/mercos/empresa/1/sincronizar', {}, { tolerar: true });
-  if (ctx && ctx.contagem) ctx.contagem.Mercos = `integração da empresa 1, ${vinculos} vínculo(s) e ${sinc ? sinc.lidos : 0} pedido(s) lido(s)`;
+  const etapa3 = await gerarEtapa3(ctx);
+  if (ctx && ctx.contagem) ctx.contagem.Mercos = `integração da empresa 1, ${vinculos} vínculo(s), ${sinc ? sinc.lidos : 0} pedido(s) lido(s) e ${etapa3} pendência(s) na fila`;
   return vinculos;
 }
 
-module.exports = { gerar, limpar };
+/** Etapa 3: fila de envio à Mercos com envios feitos e erros para a tela (dados fictícios do demo). */
+async function gerarEtapa3(ctx) {
+  const T = u.T;
+  const tabelas = await u.sql(`SELECT TABELA_PRECO_ID c FROM ${T('principal', 'mercos_tabela_preco')} ORDER BY ID`);
+  for (const [i, t] of tabelas.entries()) await u.sql(`UPDATE ${T('publico', 'tab_precos')} SET SITE = 'S', MERCOS_ID = ? WHERE CODIGO = ?`, [501 + i, t.c]);
+  await u.sql(`UPDATE ${T('publico', 'cad_prod')} SET DESTACAR = 'S' WHERE CODIGO IN (1, 2, 3, 5)`);
+  // Nota autorizada de um pedido da Mercos (faturamento enviado à Mercos pela fila)
+  const [nota] = await u.sql(`SELECT CODIGO c, PEDIDO p, TRANSACAO t FROM ${T('principal', 'cad_nf')} WHERE FILIAL = 1 AND SITUACAO_NFE = 'A' AND PEDIDO > 0 ORDER BY CODIGO DESC LIMIT 1`);
+  if (nota) {
+    await u.sql(`UPDATE ${T('principal', 'cad_orca')} SET MERCOS = 'S', COD_EXTERNO = 880005 WHERE CODIGO = ?`, [nota.p]);
+    await u.sql(`UPDATE ${T('principal', 'transacoes')} SET INTEGRA_FATURAMENTO_MERCOS = 'S' WHERE CODIGO = ?`, [nota.t]);
+  }
+  // Estoque (linhas de prod_setor dos setores da integração) e preço dos produtos marcados, como o SAX grava
+  const linhas = await u.sql(`SELECT ps.CODIGO c FROM ${T('principal', 'prod_setor')} ps JOIN ${T('principal', 'mercos_setor_estoque')} s ON s.SETOR_ESTOQUE_ID = ps.SETOR
+    WHERE ps.PRODUTO IN (1, 2, 3, 5)`);
+  // Hora local (a conexão do gerador fica em UTC; o SAX grava a hora local)
+  const d = new Date();
+  const z = (x) => String(x).padStart(2, '0');
+  const agora = `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`;
+  const inserir = (id, objeto, prioridade) => u.sql(`INSERT INTO ${T('principal', 'pendencias_integracao')} (ID_OBJETO, OBJETO, API, DATA_CADASTRO, EMPRESA_ID, PRIORIDADE, VALOR, tabela_preco_id, CONTEUDO_JSON)
+    VALUES (?, ?, 'MERCOS', ?, 1, ?, '', 0, '') ON DUPLICATE KEY UPDATE DATA_CADASTRO = VALUES(DATA_CADASTRO)`, [id, objeto, agora, prioridade]);
+  for (const l of linhas) await inserir(l.c, 'ESTOQUE_PRODUTO', 15);
+  for (const p of [1, 2, 3, 5]) await inserir(p, 'PRECO_PRODUTO', 16);
+  // Status sem código da Mercos num pedido da Mercos (a tela de Vendas põe na fila; o envio dá erro para o usuário)
+  const [semCodigo] = await u.sql(`SELECT s.CODIGO c FROM ${T('publico', 'cad_status')} s WHERE s.SITE = 'S' AND IFNULL(s.EXIBIR_EM_PEDIDOS, 'S') <> 'N'
+    AND NOT EXISTS (SELECT 1 FROM ${T('publico', 'status_mercos_ids')} m WHERE m.STATUS_ID = s.CODIGO AND m.EMPRESA_ID = 1) ORDER BY s.CODIGO LIMIT 1`);
+  const [pedido] = await u.sql(`SELECT CODIGO c FROM ${T('principal', 'cad_orca')} WHERE MERCOS = 'S' AND SITUACAO = 'AI' AND COD_EXTERNO <> 880005 ORDER BY CODIGO DESC LIMIT 1`);
+  if (semCodigo && pedido) await u.api('PUT', `/pedidos_venda/${pedido.c}/status`, { status: semCodigo.c }, { tolerar: true });
+  // O estoque só vai com a leitura dos pedidos em dia (como o desktop): lê de novo antes de enviar a fila
+  await u.api('POST', '/mercos/empresa/1/sincronizar', {}, { tolerar: true });
+  const titulos = await u.api('POST', '/mercos/empresa/1/fila/titulos', {}, { tolerar: true });
+  await u.api('POST', '/mercos/empresa/1/fila/enviar', {}, { tolerar: true });
+  const [{ qtd }] = await u.sql(`SELECT COUNT(*) qtd FROM ${T('principal', 'pendencias_integracao')} WHERE API = 'MERCOS'`);
+  aviso(ctx, `Mercos (etapa 3): ${titulos ? titulos.vencidos : 0} título(s) vencido(s) enviado(s); ${qtd} pendência(s) na fila`);
+  return qtd;
+}
+
+module.exports = { gerar, gerarEtapa3, limpar };
 
 if (require.main === module) {
   (async () => {
+    if (process.argv.includes('--etapa3')) {
+      await u.prepararApi();
+      console.log(`Mercos (etapa 3): ${await gerarEtapa3()} pendência(s) na fila`);
+      return;
+    }
     if (process.argv.includes('--limpar')) await limpar();
     const qtd = await gerar();
     console.log(`Mercos: ${qtd} vínculo(s)`);

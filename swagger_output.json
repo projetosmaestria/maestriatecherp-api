@@ -16032,6 +16032,139 @@
         }
       }
     },
+    "/mercos/empresa/{id}/fila": {
+      "get": {
+        "tags": [
+          "Integração Mercos"
+        ],
+        "description": "Fila de envio à Mercos da empresa . A web envia ESTOQUE_PRODUTO, PRECO_PRODUTO, STATUS_PEDIDO, NOTA_FISCAL e CONTA_RECEBER; os cadastros (situacao = desktop) seguem com o SAX desktop. Filtros: situacao (lista separada por vírgula), objeto, busca, offset, limit. 404 empresa não liberada. 1014.01, 315.01 ou 433.11.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Integração Mercos"
+        ],
+        "description": "Exclui as pendências escolhidas { ids } (tudo ou nada; 404 se alguma não existe mais). Grava o log de alteração. 433.14.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/mercos/empresa/{id}/fila/reenviar": {
+      "post": {
+        "tags": [
+          "Integração Mercos"
+        ],
+        "description": "Envia agora as pendências escolhidas { ids }, mesmo as que esgotaram as tentativas: { message, processadas, enviadas, erros, itens: [{ id, objeto, id_objeto, ok, aguardar, mensagem }] }. 404 se alguma não existe mais; 409 com cadastro enviado pelo SAX desktop entre elas, com a integração desligada ou processada pelo desktop, ou com a rotina enviando a fila. 433.11.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/mercos/empresa/{id}/fila/enviar": {
+      "post": {
+        "tags": [
+          "Integração Mercos"
+        ],
+        "description": "Varre as notas (autorizadas ainda não enviadas e canceladas já enviadas) e envia agora a fila da empresa, respeitando as esperas entre as tentativas: { message, varredura: { notas, exclusoes }, processadas, enviadas, erros, itens }. 409 com a integração desligada, processada pelo desktop, sem tokens ou com a rotina enviando a fila. 433.11.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        }
+      }
+    },
+    "/mercos/empresa/{id}/fila/titulos": {
+      "post": {
+        "tags": [
+          "Integração Mercos"
+        ],
+        "description": "Enviar títulos vencidos: põe na fila os títulos vencidos e em aberto ainda não enviados e os já enviados pagos desde a última vez (só clientes com código da Mercos na empresa), grava a data e envia a fila: { message, vencidos, pagos, envio }. 409 com \"Enviar os títulos vencidos\" desmarcado, integração desligada ou processada pelo desktop. 433.15.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        }
+      }
+    },
     "/guia_icms_st/opcoes": {
       "get": {
         "tags": [

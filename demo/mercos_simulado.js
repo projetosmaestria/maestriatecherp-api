@@ -12,6 +12,11 @@
 //        9100/9110/9120, condição 201, forma 101, tipo 4401, criador 7101. Um cliente novo (5559001), um item sem vínculo
 //        (9999), um orçamento (status 1) e um cancelado (status 0).
 //   GET  clientes/:id — o cadastro do cliente na Mercos.
+//   Envios da fila SAX → Mercos (etapa 3), guardados em `recebidos` [{ metodo, caminho, corpo }] para os testes e a demo:
+//   PUT  ajustar_estoque_em_lote · POST produtos_tabela_preco_em_lote · POST pedidos/:id/status · POST pedidos/cancelar/:id
+//   POST faturamento (devolve o cabeçalho MeusPedidosID) · PUT faturamento/:id · POST titulos_vencidos (MeusPedidosID)
+//   PUT  titulos_vencidos/:id. Pedido, faturamento ou título que não existe → 404. `recusar[caminho sem o id] = status`
+//   força um erro (ex.: sim.recusar['ajustar_estoque_em_lote'] = 400).
 //   Paginação: até 50 registros por chamada, ordenados por ultima_alteracao; com mais, o cabeçalho
 //   MEUSPEDIDOS_LIMITOU_REGISTROS = 1 e a próxima página vem com ?alterado_apos=<ultima_alteracao do último>.
 // Autenticação: cabeçalhos ApplicationToken e CompanyToken iguais aos TOKENS abaixo; outro acesso → 401.
@@ -95,9 +100,41 @@ function criar({ limite = 0 } = {}) {
   const dados = dadosIniciais();
   let chamadas = 0;
   let porta = 0;
+  const recebidos = [];
+  const recusar = {};
+  const criados = { faturamento: new Set(), titulos_vencidos: new Set() };
+  let proximoId = 770000;
   const responder = (res, status, corpo, cabecalhos = {}) => {
     res.writeHead(status, { 'Content-Type': 'application/json', ...cabecalhos });
     res.end(corpo === undefined ? '' : JSON.stringify(corpo));
+  };
+  // Envio (POST/PUT): lê o corpo, guarda e responde como a Mercos
+  const receber = (req, res, caminho) => {
+    let texto = '';
+    req.on('data', (c) => { texto += c; });
+    req.on('end', () => {
+      let corpo = null;
+      try { corpo = texto ? JSON.parse(texto) : null; } catch (e) { return responder(res, 400, { mensagem: 'JSON inválido.' }); }
+      const metodo = req.method;
+      recebidos.push({ metodo, caminho, corpo });
+      const base = caminho.replace(/\/\d+$/, '').replace(/\/\d+\/status$/, '/status');
+      if (recusar[base]) return responder(res, recusar[base], { mensagem: `Recusado pelo simulador (${base}).` });
+      const id = Number((caminho.match(/(\d+)(\/status)?$/) || [])[1]) || 0;
+      const existePedido = (x) => dados.pedidos.some((p) => Number(p.id) === x);
+      if (metodo === 'PUT' && caminho === 'ajustar_estoque_em_lote') return responder(res, 200, Array.isArray(corpo) ? corpo : []);
+      if (metodo === 'POST' && caminho === 'produtos_tabela_preco_em_lote') return responder(res, 201, Array.isArray(corpo) ? corpo : []);
+      if (metodo === 'POST' && /^pedidos\/\d+\/status$/.test(caminho)) return existePedido(id) ? responder(res, 200, {}) : responder(res, 404, { mensagem: 'Pedido não encontrado.' });
+      if (metodo === 'POST' && /^pedidos\/cancelar\/\d+$/.test(caminho)) return existePedido(id) ? responder(res, 200, {}) : responder(res, 404, { mensagem: 'Pedido não encontrado.' });
+      for (const r of ['faturamento', 'titulos_vencidos']) {
+        if (metodo === 'POST' && caminho === r) {
+          proximoId += 1;
+          criados[r].add(proximoId);
+          return responder(res, 201, undefined, { MeusPedidosID: String(proximoId) });
+        }
+        if (metodo === 'PUT' && new RegExp(`^${r}/\\d+$`).test(caminho)) return criados[r].has(id) ? responder(res, 200, {}) : responder(res, 404, { mensagem: 'Registro não encontrado.' });
+      }
+      return responder(res, 405, { mensagem: 'Método não simulado.' });
+    });
   };
   const servidor = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1');
@@ -107,7 +144,7 @@ function criar({ limite = 0 } = {}) {
     chamadas += 1;
     if (limite && chamadas % limite === 0) return responder(res, 429, { tempo_ate_permitir_novamente: 1 });
     const caminho = url.pathname.replace(/^\/api\/v[12]\//, '').replace(/\/+$/, '');
-    if (req.method !== 'GET') return responder(res, 405, { mensagem: 'Método não simulado.' });
+    if (req.method !== 'GET') return receber(req, res, caminho);
     const recurso = Object.keys(dados).find((k) => caminho === k || caminho.startsWith(`${k}/`));
     if (!recurso) return responder(res, 404, { mensagem: 'Recurso não encontrado.' });
     const resto = caminho.slice(recurso.length).replace(/^\//, '');
@@ -122,6 +159,9 @@ function criar({ limite = 0 } = {}) {
   });
   return {
     dados,
+    recebidos,
+    recusar,
+    criados,
     get porta() { return porta; },
     ouvir: (p = 0) => new Promise((pronto) => servidor.listen(p, '127.0.0.1', () => { porta = servidor.address().port; pronto(porta); })),
     fechar: () => new Promise((pronto) => servidor.close(() => pronto())),

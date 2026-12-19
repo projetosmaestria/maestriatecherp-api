@@ -488,6 +488,8 @@ async function mudarSituacao(req, res, nome) {
 		if (nome === 'cancelar') await require('../../services/integracao/magento2/retorno').aoCancelarPedido(codigo, transaction);
 		// Pedido da Loja Integrada (empresa processada pela web): idem, situação pedido_cancelado na loja pela fila
 		if (nome === 'cancelar') await require('../../services/integracao/lojaintegrada/retorno').aoCancelarPedido(codigo, transaction);
+		// Pedido da Mercos: pendência para cancelar na Mercos (fila da empresa: web ou desktop)
+		if (nome === 'cancelar') await require('../../services/integracao/mercos/retorno').aoCancelarPedido(codigo, transaction);
 		return { status: 200 };
 	});
 	if (resultado.negado) return semPermissao(res, 'estornar pedidos que já tiveram produtos separados', PERMISSAO.estornar_separado);
@@ -555,6 +557,8 @@ async function trocarStatus(req, codigo, status, { verificarAcesso = true, apeli
 			codigo, de: Number(r.status) || 0, para: status, descricaoPara: novo.descricao, apelido: quem.apelido,
 			computador: req.computadorAuditoria || 'SAX Web', origem: origem || 'alterado pelo usuário',
 		});
+		// Pedido da Mercos: pendência para enviar o status novo (só vai o status marcado "Site")
+		await require('../../services/integracao/mercos/retorno').aoTrocarStatus(codigo, transaction);
 		return { status: 200 };
 	});
 	if (resultado.status !== 200 || resultado.igual) return { ...resultado, descricao: novo.descricao };

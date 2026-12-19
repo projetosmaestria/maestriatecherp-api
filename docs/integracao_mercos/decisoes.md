@@ -128,3 +128,48 @@ Diferenças conscientes em relação ao desktop (etapa 2):
   setores por tipo de pedido mostra e troca só os setores das empresas liberadas ao usuário (as linhas de outras
   empresas ficam).
 - **Script**: `scripts_banco/script_integracao_mercos_pedidos.sql`, versão do desktop 4.4.3.1 (id 3459).
+
+## Etapa 3 — fila SAX → Mercos pela web (19/12/2026)
+Decisões aprovadas pelo usuário antes da implementação:
+1. **Desktop**: pula só os objetos da etapa 3 das empresas com `PROCESSADO_POR = 'WEB'` (estoque, preço, situação do
+   pedido, nota fiscal e título vencido) — no processamento da fila (`u_IntegracaoSAXWeb.pas`, lotes de estoque e preço
+   e laço principal), no "Títulos vencidos" (433.15) e em `IntegrarObjeto`/`IntegrarObjetoArray`. Os cadastros
+   (produtos, clientes, tabelas, formas de pagamento...) continuam com o desktop até a etapa 4, que amplia a lista.
+2. **Títulos**: só os **vencidos e em aberto** dos clientes com código da Mercos na empresa (o desktop mandava também os
+   vencidos já pagos). Varredura diária (06:30) e botão "Enviar títulos vencidos" (433.15); o título já enviado que
+   foi pago é atualizado na Mercos com a data de pagamento.
+3. **Fila**: painel "Fila de envio à Mercos" na tela Integrações > Mercos, como o da Loja Integrada: situação, erro,
+   tentativas, reenviar (433.11) e excluir (433.14).
+4. **Item "Site"**: mantido como o desktop — com "Somente sincronizar itens com o campo Site" desmarcado nada é
+   enviado; marcado, só os itens com "Site". A tela explica isso.
+
+Regras do envio (serviços `services/integracao/mercos/fila.js`, `estoque_preco.js` e `retorno.js`):
+- **Fila** na tabela do desktop (`pendencias_integracao`, `API = 'MERCOS'`, mesmas prioridades: título 6, estoque 15,
+  preço 16, situação 21, nota 22). A web envia só nas empresas ativas com "SAX Web"; o envio olha o estado atual do
+  registro. Erro: novas tentativas em 5, 15, 60 e 240 minutos (até 5; o desktop tentava para sempre), depois espera o
+  usuário; erro definitivo (sem código da Mercos, status sem vínculo) vai direto para o usuário; o sino avisa quem
+  tem a 433.11 e os supervisores. Rodada a cada 5 minutos, logo depois da leitura dos pedidos (`MERCOS_AGENDADO=S`).
+- **Estoque**: `PUT /ajustar_estoque_em_lote` (lotes de "Produtos por envio", 50 sem valor) com a soma dos setores da
+  integração em que o produto tem linha, pelo estoque real ou pela fórmula da integração (rotina de estoque da API);
+  unidade que não é a padrão de saída multiplica pelo fator de quantidade; duas casas, sem zerar negativo (como o
+  desktop). Só vai com a leitura dos pedidos feita há até 15 minutos (o desktop exigia 5), para o saldo já descontar
+  os pedidos da Mercos.
+- **Preço**: `POST /produtos_tabela_preco_em_lote` em todas as tabelas marcadas "Site" com código da Mercos em que o
+  produto tem preço (a chave da fila não guarda a tabela), pelo serviço único de preços (índice do produto indexado),
+  com o fator de valor da unidade. O ponto de extensão de preços (`services/precos/extensoes.js`) põe na fila quando a
+  tabela gravada é do site.
+- **Produto sem código da Mercos**: aguarda se o cadastro do produto ainda está na fila (o desktop o envia); senão,
+  erro para o usuário ligar o código (Produtos > Mais ações > Mercos).
+- **Situação**: pedido da Mercos cancelado → `POST /pedidos/cancelar/{id}` (não volta para a Mercos o cancelado por
+  ela); senão `POST /pedidos/{id}/status` com o código do status na empresa, só status marcado "Site". Vendas põe na
+  fila ao cancelar e ao trocar o status (empresa do pedido com a integração ativa).
+- **Nota**: `POST /faturamento` (ou `PUT` quando já enviada) com série-número, valor, emissão e produtos; o código vai
+  para `pedidos_faturados_mercos`. Só nota autorizada de pedido da Mercos com a transação "Integra faturamento Mercos"
+  (as outras aguardam a autorização). A varredura de cada rodada põe na fila as notas autorizadas dos últimos 10 dias
+  ainda não enviadas e as canceladas já enviadas (`PUT /faturamento/{id}` `{ excluido: true }`).
+- **Título**: `POST /titulos_vencidos` (código gravado em `ct_receb.MERCOS_ID`) ou `PUT /titulos_vencidos/{id}`, corpo
+  do desktop (código do título como documento, observação com documento e histórico, valor pago quando agrupado).
+- **Endpoints** (`controllers/integracao/mercos_fila.js`): `GET /mercos/empresa/:id/fila` (1014.01, 315.01 ou
+  433.11), `POST .../fila/reenviar` e `.../fila/enviar` (433.11), `POST .../fila/titulos` (433.15), `DELETE .../fila`
+  (433.14, com log de alteração).
+- Sem script de banco nesta etapa (tabelas e colunas do desktop).

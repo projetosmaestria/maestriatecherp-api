@@ -22,8 +22,9 @@ const ESPERA = { tentativas: 3, maxSegundos: 10, intervaloMs: 350 };
 const TEMPO_LIMITE_MS = 30000;
 
 /**
- * "Quem processa" = SAX Web: desde a etapa 2 a web importa os pedidos (services/integracao/mercos/pedidos.js); o envio
- * SAX → Mercos (fila) continua com o SAX desktop até a etapa 3 (docs/integracao_mercos/decisoes.md).
+ * "Quem processa" = SAX Web: desde a etapa 2 a web importa os pedidos (services/integracao/mercos/pedidos.js) e, desde a
+ * etapa 3, envia à Mercos estoque, preço, situação, nota e títulos (fila.js); os cadastros continuam com o SAX desktop
+ * até a etapa 4 (docs/integracao_mercos/decisoes.md).
  */
 const WEB_DISPONIVEL = true;
 

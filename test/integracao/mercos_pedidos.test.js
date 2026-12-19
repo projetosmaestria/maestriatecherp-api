@@ -94,7 +94,7 @@ describe('URL e rotina agendada', () => {
 		expect(cron.ligado({ MERCOS_AGENDADO: 'S' })).toBe(true);
 		expect(cron.ligado({ MERCOS_AGENDADO: 'S', SAX_SEM_CRON: '1' })).toBe(false);
 		expect(cron.ligado({})).toBe(false);
-		expect(cron.TAREFAS.map((t) => t.nome)).toEqual(['pedidos']);
+		expect(cron.TAREFAS.map((t) => t.nome)).toEqual(['pedidos', 'titulos']);
 	});
 });
 

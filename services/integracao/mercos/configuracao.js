@@ -46,7 +46,7 @@ const CAMPOS = [
     // Acesso e envio de cadastros
     { campo: 'url', coluna: 'URL_MERCOS', tipo: 'texto', max: 90, padrao: URL_PADRAO, rotulo: 'Endereço da API' },
     { campo: 'automatica_desktop', coluna: 'INTEGRACAO_AUTOMATICA_MERCOS', tipo: 'sn', padrao: 'N', rotulo: 'Integração automática pelo SAX desktop (a cada 5 minutos)' },
-    { campo: 'somente_site', coluna: 'SINCRONIZAR_SITE_MERCOS', tipo: 'sn', padrao: 'N', rotulo: 'Enviar só os itens marcados "Site"' },
+    { campo: 'somente_site', coluna: 'SINCRONIZAR_SITE_MERCOS', tipo: 'sn', padrao: 'N', rotulo: 'Somente sincronizar itens com o campo "Site"' },
     { campo: 'unidade_produto', coluna: 'INTEGRAR_PRODUTO_UNIDADE_MERCOS', tipo: 'lista', opcoes: UNIDADES, padrao: 'UNIDADE_PADRAO_SAIDA', rotulo: 'Unidades de medida enviadas' },
     { campo: 'integrar_produtos', coluna: 'INTEGRAR_PRODUTOS', tipo: 'sn', padrao: 'S', rotulo: 'Enviar os produtos' },
     { campo: 'integrar_produtos_automatico', coluna: 'INTEGRAR_PRODUTOS_AUTOMATICO', tipo: 'sn', padrao: 'N', rotulo: 'Enviar o produto ao gravar o cadastro' },
