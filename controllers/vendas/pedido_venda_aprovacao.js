@@ -41,7 +41,7 @@ const ACOES = {
 // Textos gravados no histórico do registro (hist_orc), iguais aos do desktop
 const TEXTO_SOLICITAR = 'PEDIDO/ORÇAMENTO ENVIADO PARA SOLICITAÇÃO DE APROVAÇÃO.';
 const TEXTO_CANCELAR = 'CANCELAMENTO DA SOLICITAÇÃO DE APROVAÇÃO DO PEDIDO/ORÇAMENTO.';
-const CAMINHO_PARAMETRO = 'Empresas &gt; Parâmetros da empresa &gt; Regras das telas &gt; Vendas: "Status de solicitação de aprovação"';
+const CAMINHO_PARAMETRO = 'Empresas > Parâmetros da empresa > Regras das telas > Vendas: "Status de solicitação de aprovação"';
 
 const maiuscula = (t) => `${t.charAt(0).toUpperCase()}${t.slice(1)}`;
 const artigo = (nome) => (nome.startsWith('ordem') ? 'a' : 'o');

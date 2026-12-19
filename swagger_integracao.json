@@ -14711,7 +14711,7 @@
         "tags": [
           "Pedidos de venda"
         ],
-        "description": "null2<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "description": "Motivos do cadastro de motivos de cancelamento de contrato (motivo_cancelamento_contrato).<br><br>Permissão do usuário de integração: <b>019.03</b>.",
         "responses": {
           "200": {
             "description": "OK"

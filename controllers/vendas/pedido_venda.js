@@ -777,6 +777,8 @@ module.exports.read = async function (req, res) {
 			// "Aprovado pelo cliente" (017.26), para os selos da visualização como na prévia: só no orçamento/OS em aberto
 			// (no pedido a DATA_APROV é a da finalização)
 			aprovado_cliente_em: c.situacao === 'EA' && !ehContrato(c) ? (c.data_aprovacao || null) : null,
+			// Aguardando aprovação (Mais ações > Solicitar aprovação, pedido_venda_aprovacao.js): S/N, para a barra da visualização
+			aguardando_aprovacao: (await require('./pedido_venda_aprovacao').aguardando({ ...c, status: c.status_codigo ?? c.status }).catch(() => false)) ? 'S' : 'N',
 			observacoes: String(c.observacoes || '').replace(/\0/g, '').trim(),
 			...Object.fromEntries(['total_produtos', 'total_servicos', 'desconto_produtos', 'desconto_servicos', 'frete', 'seguro', 'outras_despesas', 'ipi', 'icms_st', 'iss', 'total_geral', 'icms_recolhido', 'fcp_st']
 				.map((k) => [k, numero(c[k])])),
