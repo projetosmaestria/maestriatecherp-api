@@ -80,6 +80,11 @@ async function descricoes(produtos, t = null) {
 	return new Map(linhas.map((l) => [Number(l.c), l.d || '']));
 }
 
+// municipios.UF guarda o código IBGE do estado (41 = PR): a tela mostra a sigla
+const UF_IBGE = { 11: 'RO', 12: 'AC', 13: 'AM', 14: 'RR', 15: 'PA', 16: 'AP', 17: 'TO', 21: 'MA', 22: 'PI', 23: 'CE', 24: 'RN', 25: 'PB', 26: 'PE', 27: 'AL', 28: 'SE', 29: 'BA',
+	31: 'MG', 32: 'ES', 33: 'RJ', 35: 'SP', 41: 'PR', 42: 'SC', 43: 'RS', 50: 'MS', 51: 'MT', 52: 'GO', 53: 'DF' };
+const siglaUf = (v) => (/^\d+$/.test(String(v ?? '').trim()) ? UF_IBGE[Number(v)] || '' : String(v ?? '').trim().toUpperCase());
+
 /**
  * Distância da cidade (municipios.DISTANCIA_KM), como o desktop: pelo código IBGE (o de entrega do cliente, senão o do
  * endereço principal). Devolve { km, cidade, uf, origem } ou null.
@@ -99,7 +104,7 @@ async function kmDaCidade({ cliente = 0, ibge = '' } = {}, t = null) {
 	if (!codigo || codigo === '0') return null;
 	const [m] = await b.consultar(`SELECT COALESCE(DISTANCIA_KM, 0) AS km, TRIM(NOME) AS cidade, TRIM(UF) AS uf FROM ${PUB()}.municipios WHERE CODIGO_IBGE = :codigo LIMIT 1`, { codigo }, t)
 		.catch(() => []);
-	return m ? { km: b.r2(m.km), cidade: m.cidade || '', uf: m.uf || '', ibge: codigo, origem } : null;
+	return m ? { km: b.r2(m.km), cidade: m.cidade || '', uf: siglaUf(m.uf), ibge: codigo, origem } : null;
 }
 
 const MODALIDADES = ['CIF', 'FOB', 'OUTRO'];
@@ -183,4 +188,4 @@ async function tipoRecebimentoValido(codigo, t = null) {
 	return !!r;
 }
 
-module.exports = { MODALIDADES, estrutura, ativa, tipos, capacidades, descricoes, kmDaCidade, ler, formaPagamento, recebimentoPadrao, tipoRecebimentoValido };
+module.exports = { siglaUf, MODALIDADES, estrutura, ativa, tipos, capacidades, descricoes, kmDaCidade, ler, formaPagamento, recebimentoPadrao, tipoRecebimentoValido };

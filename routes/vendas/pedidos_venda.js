@@ -100,7 +100,7 @@ const previsaoViagem = require('../../controllers/vendas/previsao_viagem');
 router.get('/previsao_viagem/situacao', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas'] */
 	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-	/* #swagger.description = `Previsão de viagem do orçamento: <code>ativa</code> (parâmetro do sistema PREVISAO_VIAGENS e as tabelas do desktop), <code>permitido</code> (017.80 Previsão de Viagem), <code>com_cte</code> (o banco tem a coluna COM_CTE) e os tipos de veículo ativos com o valor por km.` */
+	/* #swagger.description = `Previsão de viagem do orçamento: <code>ativa</code> (parâmetro do sistema PREVISAO_VIAGENS e as tabelas do desktop), <code>permitido</code> (017.80 Previsão de Viagem), <code>com_cte</code> (o banco tem a coluna COM_CTE), os tipos de veículo ativos com o valor por km e, com <code>?filial=</code>, <code>rota</code> (a empresa tem a chave da API do Google Maps: a tela mostra o botão "Calcular pela rota").` */
 	previsaoViagem.situacao(req, res);
 });
 router.get('/previsao_viagem/km', verificarjwt, (req, res) => {
@@ -108,6 +108,12 @@ router.get('/previsao_viagem/km', verificarjwt, (req, res) => {
 	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
 	/* #swagger.description = `Distância da cidade (municipios.DISTANCIA_KM), como o desktop: <code>?cliente=</code> (cidade de entrega do cliente, senão a do endereço principal) ou <code>?ibge=</code>. Devolve { km, cidade, uf, ibge, origem: entrega|principal|cidade }.` */
 	previsaoViagem.km(req, res);
+});
+router.get('/previsao_viagem/rota', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Distância pela rota do Google Maps (botão "Calcular pela rota" da previsão de viagem): <code>?filial=</code> (origem: endereço da empresa, que precisa ter o parâmetro "Chave da API do Google Maps"), <code>?orcamento=</code> (destino: endereço de entrega gravado no orçamento, se for do mesmo cliente) e <code>?cliente=</code> (senão o de entrega do cliente, senão o principal). A API consulta o Google Routes com a chave da empresa (que nunca vai para o navegador; a mesma rota fica guardada por 12 horas). Devolve { km (só ida, de carro), duracao_min, origem { nome, texto }, destino { texto, fonte: orcamento|entrega|principal }, link (a rota no Google Maps) }. Exige 017.80 (403); empresa não liberada = 404; sem chave, sem endereço ou sem rota = 422; erro do Google = 502.` */
+	previsaoViagem.rota(req, res);
 });
 router.post('/previsao_viagem/calcular', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas'] */

@@ -80,12 +80,28 @@ function listaCodigos(v) {
 /** Origem e unidade do modelo de etiqueta de um parâmetro (padrão: faturamento, qualquer unidade). */
 const etiquetaDe = (def) => ({ origem: 'FATURAMENTO', unidade: null, padraoTexto: 'Modelo padrão de faturamento', ...(def.etiqueta || {}) });
 
+/*
+ * Parâmetro secreto (`segredo: true` no catálogo, ex.: chave da API do Google Maps): nunca volta inteiro para a tela nem
+ * para o log; vai mascarado (só os 4 últimos caracteres). A tela devolve a máscara quando o usuário não mexeu no campo, e
+ * a máscara não é gravada (fica o valor que já estava).
+ */
+const MASCARA = '••••••••';
+const mascarar = (v) => {
+	const t = v === null || v === undefined ? '' : String(v).trim();
+	return t ? `${MASCARA}${t.slice(-4)}` : '';
+};
+const ehMascara = (v) => String(v ?? '').startsWith(MASCARA);
+/** Valores com os segredos mascarados (para a tela e para o log). */
+const semSegredos = (cat, linha) => Object.fromEntries(Object.entries(linha).map(([k, v]) => [k, cat[k] && cat[k].segredo ? mascarar(v) : v]));
+
 /** Valida o corpo pelo catálogo; devolve { valores, problemas } só com as chaves conhecidas que vieram. */
 function validar(cat, body) {
 	const valores = {};
 	const problemas = [];
 	for (const [chave, def] of Object.entries(cat)) {
 		if (body[chave] === undefined) continue;
+		// Segredo não alterado (a tela devolveu a máscara): mantém o gravado
+		if (def.segredo && ehMascara(body[chave])) continue;
 		let v = body[chave];
 		if (def.tipo === 'sn') {
 			v = String(v).toUpperCase();
@@ -180,7 +196,7 @@ const assuntosDo = (nivel) => Object.entries(ASSUNTOS).filter(([, a]) => Object.
 	.map(([chave, a]) => ({ chave, rotulo: a.rotulo, icone: a.icone, [nivel]: catalogo(a[nivel]) }));
 
 const rotulos = (cat) => Object.fromEntries(Object.entries(cat).map(([k, d]) => [k, d.rotulo]));
-const paraLog = (cat, linha) => Object.fromEntries(Object.entries(cat).map(([k, d]) => [k, legivel(d, linha[k])]));
+const paraLog = (cat, linha) => Object.fromEntries(Object.entries(cat).map(([k, d]) => [k, d.segredo ? mascarar(linha[k]) : legivel(d, linha[k])]));
 
 /*
  * Parâmetros só do SAX Web, por empresa (catálogo com tabela: 'empresa_parametros' — ex.: os das Cotações): ficam na
@@ -357,7 +373,7 @@ module.exports.empresa = async function (req, res) {
 		res.json({
 			assuntos: await crmParametros.comOpcoes(await comOpcoesDeStatus(await comOpcoesDeEtiqueta(await comOpcoesDeTransacao(assuntosDo('empresa'), filial, web(filial)), filial, web(filial)), web(filial)), filial, web(filial)),
 			filial: linha.filial, nome: linha.nome || linha.razao_social,
-			valores: normalizar(cat, { ...linha, ...web(filial) }), filial_login: login ? login.filial : null,
+			valores: semSegredos(cat, normalizar(cat, { ...linha, ...web(filial) })), filial_login: login ? login.filial : null,
 		});
 	} catch (erro) {
 		console.error('Parâmetros da empresa:', erro);
@@ -505,4 +521,4 @@ module.exports.gravarEmpresa = async function (req, res) {
 };
 
 // Para os testes (sem banco)
-module.exports._teste = { validar, legivel, normalizar, listaCodigos, comOpcoesDeEtiqueta, comOpcoesDeStatus, valoresWeb };
+module.exports._teste = { validar, legivel, normalizar, mascarar, semSegredos, paraLog, listaCodigos, comOpcoesDeEtiqueta, comOpcoesDeStatus, valoresWeb };

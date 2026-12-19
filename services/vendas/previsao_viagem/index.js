@@ -1,12 +1,14 @@
 const b = require('./banco');
 const calculo = require('./calculo');
 const consulta = require('./consulta');
+const rota = require('./rota');
 
 /*
  * Previsão de viagem do orçamento no SAX Web (chamado 51693; decisões de 18/12/2026). SAX desktop:
  * VENDAS/uFrmPrevisaoViagemOrcamento.pas, objetos/uCalculoPrevisaoViagem.pas e TCad_Orcamentos.sbPrevisaoViagemClick.
  *   calculo.js   sugestão de veículos, conferência das viagens, rateio CIF e parcelas (funções puras)
  *   consulta.js  estrutura do banco, parâmetro, tipos, capacidades, km da cidade e a previsão gravada
+ *   rota.js      distância pela rota do Google Maps (chave da empresa; botão "Calcular pela rota")
  *
  * Fluxo na gravação do orçamento (controllers/vendas/pedido_venda_gravacao.js):
  *   1. preparar(): confere o corpo `previsao_viagem` (permissão 017.80, parâmetro, km, modalidade, viagens só para mais)
@@ -208,6 +210,6 @@ function textoLog(g) {
 }
 
 module.exports = {
-	PERMISSAO, MODALIDADE_FRETE, calculo, consulta, calcular, parcelasDoFrete, preparar, semFreteGravado, aplicar, gravar, gravadaParaReaplicar, textoLog,
+	PERMISSAO, MODALIDADE_FRETE, calculo, consulta, rota, calcular, parcelasDoFrete, preparar, semFreteGravado, aplicar, gravar, gravadaParaReaplicar, textoLog,
 	estrutura: consulta.estrutura, ativa: consulta.ativa, ler: consulta.ler, kmDaCidade: consulta.kmDaCidade,
 };

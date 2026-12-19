@@ -79458,7 +79458,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Previsão de viagem do orçamento: <code>ativa</code> (parâmetro do sistema PREVISAO_VIAGENS e as tabelas do desktop), <code>permitido</code> (017.80 Previsão de Viagem), <code>com_cte</code> (o banco tem a coluna COM_CTE) e os tipos de veículo ativos com o valor por km.",
+        "description": "Previsão de viagem do orçamento: <code>ativa</code> (parâmetro do sistema PREVISAO_VIAGENS e as tabelas do desktop), <code>permitido</code> (017.80 Previsão de Viagem), <code>com_cte</code> (o banco tem a coluna COM_CTE), os tipos de veículo ativos com o valor por km e, com <code>?filial=</code>, <code>rota</code> (a empresa tem a chave da API do Google Maps: a tela mostra o botão \"Calcular pela rota\").",
         "responses": {
           "default": {
             "description": ""
@@ -79481,6 +79481,25 @@
         "responses": {
           "default": {
             "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/pedidos_venda/previsao_viagem/rota": {
+      "get": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Distância pela rota do Google Maps (botão \"Calcular pela rota\" da previsão de viagem): <code>?filial=</code> (origem: endereço da empresa, que precisa ter o parâmetro \"Chave da API do Google Maps\"), <code>?orcamento=</code> (destino: endereço de entrega gravado no orçamento, se for do mesmo cliente) e <code>?cliente=</code> (senão o de entrega do cliente, senão o principal). A API consulta o Google Routes com a chave da empresa (que nunca vai para o navegador; a mesma rota fica guardada por 12 horas). Devolve { km (só ida, de carro), duracao_min, origem { nome, texto }, destino { texto, fonte: orcamento|entrega|principal }, link (a rota no Google Maps) }. Exige 017.80 (403); empresa não liberada = 404; sem chave, sem endereço ou sem rota = 422; erro do Google = 502.",
+        "responses": {
+          "403": {
+            "description": "Forbidden"
           }
         },
         "security": [
@@ -80124,7 +80143,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "null0",
+        "description": "null1",
         "parameters": [
           {
             "name": "id",
@@ -80971,7 +80990,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Grava o laudo técnico { tecnico, data (aaaa-mm-dd), hora (hh:mm), descricao }: altera o existente ou inclui. Técnico obrigatório (cad_vend); 422 com a lista dos problemas. Exige 017.45; registra na auditoria do registro.",
+        "description": "null0",
         "parameters": [
           {
             "name": "id",
@@ -80998,7 +81017,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "null0",
+        "description": "Inclui uma foto no laudo (multipart, campo <code>foto</code>, até 5 MB; JPG, ou JPG/PNG com as fotos na pasta), gravada conforme o parâmetro GRAVAR_FOTO (no banco ou na pasta de fotos do desktop como LAUDO-<OS>-<seq>). 409 sem o laudo gravado. Exige 017.45.",
         "parameters": [
           {
             "name": "id",
