@@ -1,0 +1,9 @@
+{
+  "titulo": "Pedidos da Mercos importados pelo SAX Web",
+  "descricao": "Os pedidos e orçamentos que os representantes fazem na Mercos agora podem entrar no SAX pelo SAX Web, a cada 5 minutos ou pelo botão \"Sincronizar pedidos\": cliente (cadastrado na hora, se for novo), vendedor, setor, itens com o desconto, frete, parcelas e impostos. Orçamento que virou pedido na Mercos é aprovado no SAX, e pedido cancelado na Mercos é cancelado no SAX, conforme os parâmetros. O tipo de pedido de compra vira pedido de compra.\nOnde fica: Parâmetros e Configurações > Integrações > Mercos > Pedidos da Mercos. Para ligar, escolha \"SAX Web\" em \"Quem processa\" nos parâmetros da empresa; o SAX desktop continua enviando à Mercos o estoque, os preços e a situação dos pedidos.\nA tela mostra o que entrou, o que ficou sem importar e o motivo (ex.: produto sem vínculo), com Reprocessar depois de corrigir o cadastro, Descartar, filtros, colunas, filtro avançado e exportação.\nNo cadastro de colaboradores, Mais ações > Mercos liga o colaborador ao usuário da Mercos e escolhe o setor de estoque por tipo de pedido.\nPermissões: 433.13 - Sincronizar Pedidos Mercos e 433.14 - Excluir Pendências Mercos (Aba Venda e Faturamento > Configurações > 433 - Integrações SAX).",
+  "modulo": 11,
+  "data_inicio": "2026-12-19",
+  "data_fim": "2027-01-18",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-integracao-mercos/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
