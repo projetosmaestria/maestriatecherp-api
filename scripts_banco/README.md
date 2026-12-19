@@ -129,6 +129,11 @@ Os scripts são independentes entre si, exceto:
     (`services/integracao/mercos/pedidos.js`, rotas `/mercos/pedidos` e `/mercos/colaborador`): a API grava em
     `pedido_mercos_importacao` e conta com a chave única de `setor_estoque_tipo_pedid_mercos` (sem o script, a tela Pedidos
     da Mercos e a importação respondem erro; o resto da API não é afetado).
+35. `script_integracao_mercos_fotos_promocao.sql` (depois do 34) **antes** de subir a API com o envio das fotos e da
+    promoção à Mercos pela web (`services/integracao/mercos/fotos_promocao.js`): a API grava `mercos_foto` (fotos já
+    enviadas, NOVA) e as colunas `EMPRESA_ID`/`PRODUTO_MERCOS_ID` de `promocao_produto_mercos` (sem o script, só esses
+    envios da fila dão erro). Impacto no desktop: nenhum. Versão do desktop 4.4.3.4 (id 3462,
+    `versao_sax/script_integracao_mercos_fotos_promocao.sql`); aplicado no demo e no engepad local em 19/12/2026.
 
 ## Atualização pelo desktop (versao_script_sax)
 

@@ -16,6 +16,12 @@ const { QueryTypes } = require('sequelize');
  *   FORNECEDOR, CONDICAO_PAGAMENTO,
  *   TIPO_RECEBIMENTO, STATUS,
  *   TIPO_PEDIDO
+ *   FOTO_PRODUTO (etapa 5)          as regras do PRODUTO; entra ao incluir, reordenar ou remover uma foto do produto
+ *                                   (controllers/compra/produto_cadastro.js) e na carga de produtos (os que têm foto);
+ *   ALTERACAO_PEDIDO_VENDA (etapa 5) aoAlterarPedido: pedido importado da Mercos (pedido_mercos) gravado no SAX Web ou
+ *                                   no aplicativo, na empresa que o importou, com "Enviar à Mercos as alterações do
+ *                                   pedido feitas no SAX" ligado (CadOrcamentos.pas faz o mesmo ao gravar);
+ * PRECO_PROMOCIONAL entra depois do envio do preço (fila.js → fotos_promocao.enfileirarPromocoes).
  * GRUPO_PRODUTO, SUBGRUPO_PRODUTO e CARACTERISTICA_GRADE já entram pela gravação dos próprios cadastros
  * (services/geral/cadastro_integracoes.js e carac_grade_integracoes.js).
  *
@@ -77,7 +83,7 @@ const PRODUTO_OK = "IFNULL(p.DESTACAR, 'N') <> 'N' AND IFNULL(p.ATIVO, 'S') <> '
  */
 function selecao(objeto, { todos = false } = {}) {
     const filtroEmpresa = '(:empresa = 0 OR i.EMPRESA_ID = :empresa)';
-    if (objeto === 'PRODUTO') {
+    if (objeto === 'PRODUTO' || objeto === 'FOTO_PRODUTO') {
         return `SELECT p.CODIGO AS id, i.EMPRESA_ID AS empresa FROM ${B('principal')}.integracao_mercos i
             JOIN ${B('publico')}.cad_prod p ON ${todos ? '1 = 1' : 'p.CODIGO IN (:ids)'} AND ${PRODUTO_OK}
             WHERE ${ATIVAS} AND ${SITE} AND IFNULL(i.INTEGRAR_PRODUTOS, 'S') <> 'N' AND ${filtroEmpresa}`;
@@ -176,6 +182,21 @@ async function aoGravarCliente(codigo, { tabelas = false, formas = false, vended
     return total;
 }
 
+/**
+ * Pedido gravado no SAX Web ou no aplicativo: se veio da Mercos (pedido_mercos), a alteração entra na fila da empresa
+ * que o importou (sem o controle da importação, a empresa do pedido), com "Enviar à Mercos as alterações do pedido".
+ */
+async function aoAlterarPedido(codigo, { transaction = null } = {}) {
+    const lista = ids(codigo);
+    if (!lista.length) return 0;
+    return semFalha(`alteração do pedido ${lista.join(',')}`, () => inserirSelecao('ALTERACAO_PEDIDO_VENDA', `SELECT o.CODIGO AS id, i.EMPRESA_ID AS empresa
+        FROM ${B('principal')}.cad_orca o
+        JOIN ${B('principal')}.pedido_mercos m ON m.PEDIDO_SAX_ID = o.CODIGO
+        JOIN ${B('principal')}.integracao_mercos i ON ${ATIVAS} AND IFNULL(i.INTEGRAR_ATUALIZACAO_PEDIDO, 'N') = 'S'
+         AND i.EMPRESA_ID = COALESCE((SELECT c.EMPRESA_ID FROM ${B('principal')}.pedido_mercos_importacao c WHERE c.PEDIDO_ID = o.CODIGO ORDER BY c.ID DESC LIMIT 1), o.FILIAL)
+        WHERE o.CODIGO IN (:ids) AND IFNULL(o.MERCOS, 'N') = 'S' AND IFNULL(o.COD_EXTERNO, 0) > 0 AND IFNULL(o.SITUACAO, '') <> 'CA'`, { ids: lista }, { transaction }));
+}
+
 /** Marca "Enviar à Mercos" ligada em Mais ações > Mercos: o registro entra na fila da empresa (melhoria da web). */
 async function aoMarcarVinculo(tipo, id) {
     const objeto = OBJETO_DO_TIPO[tipo];
@@ -187,7 +208,7 @@ async function aoMarcarVinculo(tipo, id) {
 
 const CARGAS = {
     clientes: { rotulo: 'Clientes', objetos: ['CLIENTE', 'TABELA_PRECO_CLIENTE', 'CONDICAO_PAGAMENTO_CLIENTE'] },
-    produtos: { rotulo: 'Produtos', objetos: ['PRODUTO'] },
+    produtos: { rotulo: 'Produtos', objetos: ['PRODUTO', 'FOTO_PRODUTO'] },
     estoques: { rotulo: 'Estoques', objetos: ['ESTOQUE_PRODUTO'] },
     precos: { rotulo: 'Preços', objetos: ['PRECO_PRODUTO'] },
     auxiliares: { rotulo: 'Cadastros auxiliares', objetos: ['FORNECEDOR', 'TABELA_PRECO', 'TIPO_RECEBIMENTO', 'CONDICAO_PAGAMENTO', 'GRUPO_PRODUTO', 'SUBGRUPO_PRODUTO', 'TIPO_PEDIDO', 'STATUS'] },
@@ -210,6 +231,11 @@ function selecaoCarga(objeto) {
             JOIN ${B('publico')}.cad_prod p ON ${PRODUTO_OK}
             WHERE ${ATIVAS} AND ${SITE} AND ${empresa}
               AND EXISTS (SELECT 1 FROM ${B('publico')}.tab_precos t WHERE IFNULL(t.SITE, 'N') = 'S')`;
+    }
+    if (objeto === 'FOTO_PRODUTO') {
+        // só os produtos com foto (o envio manda só as fotos que ainda não foram)
+        return `SELECT x.id, x.empresa FROM (${selecao('PRODUTO', { todos: true })}) x
+            WHERE EXISTS (SELECT 1 FROM ${B('publico')}.fotos_prod f WHERE f.PRODUTO = x.id)`;
     }
     if (objeto === 'GRUPO_PRODUTO') {
         return `SELECT g.CODIGO AS id, i.EMPRESA_ID AS empresa FROM ${B('principal')}.integracao_mercos i
@@ -241,5 +267,5 @@ async function carga(empresaId, tipo) {
 }
 
 module.exports = {
-    PRIORIDADES, MARCADOS, OBJETO_DO_TIPO, CARGAS, selecao, selecaoCarga, aoGravar, aoGravarCliente, aoExcluir, codigosNaMercos, aoMarcarVinculo, carga,
+    PRIORIDADES, MARCADOS, OBJETO_DO_TIPO, CARGAS, selecao, selecaoCarga, aoGravar, aoGravarCliente, aoExcluir, codigosNaMercos, aoMarcarVinculo, aoAlterarPedido, carga,
 };

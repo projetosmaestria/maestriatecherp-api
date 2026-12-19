@@ -20,6 +20,10 @@
 //   Cadastros (etapa 4): POST/PUT em clientes, transportadoras, condicoes_pagamento, formas_pagamento, pedidos/status,
 //   pedidos/tipo, produtos, categorias, tabelas_preco e variacoes (o criado aparece nos GET); ligações do cliente
 //   (clientes_tabela_preco, clientes_condicoes_pagamento, usuarios_clientes) só respondem 200.
+//   Etapa 5: POST imagens_produto (produto que não existe → 404; código no MeusPedidosID; guardadas em `imagens`),
+//   POST promocoes (201 com { id, regras: [{ regra_id }] }) e PUT promocoes/:id (404 se não existe) e PUT pedidos/:id
+//   (v2): altera os campos do pedido e os itens ({ id, ... } altera, { id, excluido } exclui, sem id inclui); item que
+//   não existe → 422 "Os itens <ids> não existem no pedido".
 //   Paginação: até 50 registros por chamada, ordenados por ultima_alteracao; com mais, o cabeçalho
 //   MEUSPEDIDOS_LIMITOU_REGISTROS = 1 e a próxima página vem com ?alterado_apos=<ultima_alteracao do último>.
 // Autenticação: cabeçalhos ApplicationToken e CompanyToken iguais aos TOKENS abaixo; outro acesso → 401.
@@ -120,6 +124,8 @@ function criar({ limite = 0 } = {}) {
   const recusar = {};
   const criados = { faturamento: new Set(), titulos_vencidos: new Set() };
   let proximoId = 770000;
+  const imagens = [];
+  const promocoes = new Map();
   const responder = (res, status, corpo, cabecalhos = {}) => {
     res.writeHead(status, { 'Content-Type': 'application/json', ...cabecalhos });
     res.end(corpo === undefined ? '' : JSON.stringify(corpo));
@@ -140,6 +146,41 @@ function criar({ limite = 0 } = {}) {
       if (metodo === 'PUT' && caminho === 'ajustar_estoque_em_lote') return responder(res, 200, Array.isArray(corpo) ? corpo : []);
       if (metodo === 'POST' && caminho === 'produtos_tabela_preco_em_lote') return responder(res, 201, Array.isArray(corpo) ? corpo : []);
       if (metodo === 'POST' && /^pedidos\/\d+\/status$/.test(caminho)) return existePedido(id) ? responder(res, 200, {}) : responder(res, 404, { mensagem: 'Pedido não encontrado.' });
+      // Etapa 5: fotos, promoções e alteração do pedido
+      if (metodo === 'POST' && caminho === 'imagens_produto') {
+        const prod = (dados.produtos || []).find((x) => Number(x.id) === Number(corpo && corpo.produto_id) && !x.excluido);
+        if (!prod) return responder(res, 404, { mensagem: 'Produto não encontrado.' });
+        proximoId += 1;
+        imagens.push({ id: proximoId, produto_id: prod.id, ordem: corpo.ordem, tamanho: String(corpo.imagem_base64 || '').length });
+        return responder(res, 201, undefined, { MeusPedidosID: String(proximoId) });
+      }
+      if (metodo === 'POST' && caminho === 'promocoes') {
+        proximoId += 1;
+        const regras = (Array.isArray(corpo && corpo.regras) ? corpo.regras : []).map((r, i) => ({ ...r, regra_id: proximoId * 10 + i + 1 }));
+        promocoes.set(proximoId, { ...(corpo || {}), id: proximoId, regras });
+        return responder(res, 201, { id: proximoId, regras }, { MeusPedidosID: String(proximoId) });
+      }
+      if (metodo === 'PUT' && /^promocoes\/\d+$/.test(caminho)) {
+        if (!promocoes.has(id)) return responder(res, 404, { mensagem: 'Promoção não encontrada.' });
+        promocoes.set(id, { ...promocoes.get(id), ...(corpo || {}), id });
+        return responder(res, 200, {});
+      }
+      if (metodo === 'PUT' && /^pedidos\/\d+$/.test(caminho)) {
+        const ped = dados.pedidos.find((x) => Number(x.id) === id);
+        if (!ped) return responder(res, 404, { mensagem: 'Pedido não encontrado.' });
+        const itens = Array.isArray(corpo && corpo.itens) ? corpo.itens : [];
+        const faltam = itens.filter((i) => i.id && !ped.itens.some((x) => Number(x.id) === Number(i.id))).map((i) => i.id);
+        if (faltam.length) return responder(res, 422, { mensagem: `Os itens ${faltam.join(', ')} não existem no pedido.` });
+        const { itens: _ignorar, ...cab } = corpo || {};
+        Object.assign(ped, cab);
+        for (const i of itens) {
+          const atual = i.id ? ped.itens.find((x) => Number(x.id) === Number(i.id)) : null;
+          if (atual) Object.assign(atual, { ...i, quantidade: Number(i.quantidade ?? atual.quantidade), excluido: !!i.excluido });
+          else ped.itens.push({ id: id * 10 + ped.itens.length, excluido: false, ...i, quantidade: Number(i.quantidade) || 0 });
+        }
+        ped.ultima_alteracao = new Date().toISOString().slice(0, 19).replace('T', ' ');
+        return responder(res, 200, {});
+      }
       if (metodo === 'POST' && /^pedidos\/cancelar\/\d+$/.test(caminho)) return existePedido(id) ? responder(res, 200, {}) : responder(res, 404, { mensagem: 'Pedido não encontrado.' });
       for (const r of ['faturamento', 'titulos_vencidos']) {
         if (metodo === 'POST' && caminho === r) {
@@ -199,6 +240,8 @@ function criar({ limite = 0 } = {}) {
     recebidos,
     recusar,
     criados,
+    imagens,
+    promocoes,
     get porta() { return porta; },
     ouvir: (p = 0) => new Promise((pronto) => servidor.listen(p, '127.0.0.1', () => { porta = servidor.address().port; pronto(porta); })),
     fechar: () => new Promise((pronto) => servidor.close(() => pronto())),

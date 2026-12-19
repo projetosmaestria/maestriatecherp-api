@@ -212,3 +212,22 @@ Regras e detalhes:
   vínculo vendedor × cliente não é enviado, como no desktop.
 - **Herdado do desktop**: o MERCOS_ID de grupo, subgrupo, tabela de preço e característica é um só para todas as
   empresas; com contas Mercos diferentes por empresa, o envio na segunda conta tende a dar 404.
+
+## Etapa 5 — fotos, promoções e alteração de pedidos (19/12/2026)
+
+1. **Fotos: só as novas ou trocadas.** A tabela `mercos_foto` (por empresa e código do produto na Mercos) guarda o
+   hash de cada foto enviada; incluir, reordenar ou remover uma foto em Produtos põe `FOTO_PRODUTO` na fila. A foto
+   apagada no SAX continua na Mercos (a exclusão não é documentada pela Mercos): o usuário a apaga lá.
+2. **Promoção: envio ligado** (no desktop a rotina existia, mas nada a enfileirava). Depois do preço do produto, entra
+   `PRECO_PROMOCIONAL` para cada tabela com "Site" com a promoção marcada ou já criada na Mercos. Promoção desmarcada
+   é encerrada (início e fim = ontem) e o controle apagado. O controle (`promocao_produto_mercos`) passa a ser por
+   empresa e código da unidade (`EMPRESA_ID`, `PRODUTO_MERCOS_ID`); a linha do desktop (os dois nulos) é adotada na
+   primeira vez.
+3. **Alteração de pedido como o desktop.** Gravar no SAX Web ou no aplicativo um pedido vindo da Mercos põe
+   `ALTERACAO_PEDIDO_VENDA` na fila, com "Enviar à Mercos as alterações do pedido feitas no SAX" ligado. O envio
+   compara com a última versão enviada (`JSON_ULTIMA_ALTERACAO`, ou o pedido importado) e manda só o que mudou
+   (PUT v2); se a Mercos diz que itens não existem, envia de novo uma vez sem essas exclusões. Pedido cancelado não vai.
+4. **O desktop pula tudo das empresas da web** (`objetoProcessadoPelaWeb` com fotos, preço promocional e alteração de
+   pedido): para essas empresas a integração fica toda no SAX Web.
+
+Script: `scripts_banco/script_integracao_mercos_fotos_promocao.sql` (versão do desktop 4.4.3.4).

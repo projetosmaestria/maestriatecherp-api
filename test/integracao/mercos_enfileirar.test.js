@@ -3,6 +3,8 @@ const fila = require('../../services/integracao/mercos/fila');
 const retorno = require('../../services/integracao/mercos/retorno');
 const produto = require('../../services/integracao/mercos/cadastros_produto');
 const venda = require('../../services/integracao/mercos/cadastros_venda');
+const fotosPromocao = require('../../services/integracao/mercos/fotos_promocao');
+const alteracao = require('../../services/integracao/mercos/alteracao_pedido');
 
 jest.mock('../../utils/banco_empresa', () => ({ banco: (n) => `demo_${n}`, prefixo: () => 'demo' }));
 
@@ -16,13 +18,13 @@ describe('pendências dos cadastros gravados na web (etapa 4)', () => {
     });
 
     test('todo objeto da web tem prioridade e quem envie', () => {
-        const processadores = { ...produto.PROCESSADORES, ...venda.PROCESSADORES };
+        const processadores = { ...produto.PROCESSADORES, ...venda.PROCESSADORES, ...fotosPromocao.PROCESSADORES, ...alteracao.PROCESSADORES };
         for (const o of fila.OBJETOS_WEB) {
             expect(enfileirar.PRIORIDADES[o]).toBeGreaterThan(0);
             if (!['ESTOQUE_PRODUTO', 'PRECO_PRODUTO', 'STATUS_PEDIDO', 'NOTA_FISCAL', 'CONTA_RECEBER'].includes(o)) expect(typeof processadores[o]).toBe('function');
         }
-        // seguem com o desktop até a etapa 5
-        for (const o of ['FOTO_PRODUTO', 'PRECO_PROMOCIONAL', 'ALTERACAO_PEDIDO_VENDA']) expect(fila.OBJETOS_WEB).not.toContain(o);
+        // etapa 5: a web envia tudo o que o desktop enviava
+        for (const o of ['FOTO_PRODUTO', 'PRECO_PROMOCIONAL', 'ALTERACAO_PEDIDO_VENDA']) expect(fila.OBJETOS_WEB).toContain(o);
     });
 
     test('regras do desktop ao enfileirar', () => {
@@ -38,7 +40,8 @@ describe('pendências dos cadastros gravados na web (etapa 4)', () => {
         expect(c).toMatch(/INTEGRAR_MERCOS = 'S'/);
         expect(enfileirar.selecao('STATUS')).toMatch(/status_mercos_filial f ON .*f\.STATUS_ID IN \(:ids\)/s);
         expect(enfileirar.selecao('CLIENTE', { todos: true })).not.toMatch(/:ids/);
-        expect(() => enfileirar.selecao('FOTO_PRODUTO')).toThrow();
+        expect(enfileirar.selecao('FOTO_PRODUTO')).toBe(enfileirar.selecao('PRODUTO')); // etapa 5: as regras do produto
+        expect(() => enfileirar.selecao('PRECO_PROMOCIONAL')).toThrow(); // entra depois do envio do preço (fila.js)
     });
 
     test('cargas: objetos com regra e enviados pela web', () => {
@@ -50,6 +53,9 @@ describe('pendências dos cadastros gravados na web (etapa 4)', () => {
             }
         }
         expect(enfileirar.selecaoCarga('ESTOQUE_PRODUTO')).toMatch(/GROUP BY ps\.PRODUTO/);
+        // etapa 5: a carga de produtos leva também as fotos dos produtos que têm foto
+        expect(enfileirar.CARGAS.produtos.objetos).toEqual(['PRODUTO', 'FOTO_PRODUTO']);
+        expect(enfileirar.selecaoCarga('FOTO_PRODUTO')).toMatch(/fotos_prod f WHERE f\.PRODUTO = x\.id/);
     });
 
     test('tipo da tela de vínculos → objeto da fila', () => {

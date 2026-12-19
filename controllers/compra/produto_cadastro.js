@@ -1030,6 +1030,7 @@ module.exports.fotoEnviar = async function (req, res) {
 				await inserir('INSERT INTO fotos_prod (PRODUTO, SEQ, DESCRICAO, FOTO) VALUES (:codigo, :seq, :descricao, :foto)', { codigo, seq, descricao, foto: gravado.valor }, transaction);
 			});
 			await fotos.gravarCopias(codigo);
+			await require('../../services/integracao/mercos/enfileirar').aoGravar('FOTO_PRODUTO', codigo); // Mercos: fotos novas na fila (etapa 5)
 			await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: 'A', antes: { foto: '' }, depois: { foto: descricao }, rotulos: { foto: 'Foto incluída' }, descricao: produto.descricao });
 			res.json(await listarFotos(codigo));
 		} catch (erro) {
@@ -1053,6 +1054,7 @@ module.exports.fotoOrdenar = async function (req, res) {
 		atuais.forEach((f) => { if (!ordem.includes(f.codigo)) ordem.push(f.codigo); });
 		await publico.transaction((transaction) => renumerarFotos(codigo, ordem, transaction));
 		await fotos.gravarCopias(codigo);
+		await require('../../services/integracao/mercos/enfileirar').aoGravar('FOTO_PRODUTO', codigo); // Mercos: fotos novas na fila (etapa 5)
 		res.json(await listarFotos(codigo));
 	} catch (erro) {
 		console.log(erro);
@@ -1075,6 +1077,7 @@ module.exports.fotoRemover = async function (req, res) {
 			await renumerarFotos(codigo, atuais.filter((f) => f.codigo !== id).map((f) => f.codigo), transaction);
 		});
 		await fotos.gravarCopias(codigo);
+		await require('../../services/integracao/mercos/enfileirar').aoGravar('FOTO_PRODUTO', codigo); // Mercos: fotos novas na fila (etapa 5)
 		const [produto] = await consultar('SELECT DESCRICAO descricao FROM cad_prod WHERE CODIGO = :codigo', { codigo });
 		await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: 'A', antes: { foto: foto.descricao }, depois: { foto: '' }, rotulos: { foto: 'Foto removida' }, descricao: produto ? produto.descricao : '' });
 		res.json(await listarFotos(codigo));

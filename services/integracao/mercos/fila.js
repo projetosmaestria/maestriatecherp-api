@@ -13,8 +13,9 @@ const { QueryTypes } = require('sequelize');
  * em lote (estoque_preco.js); STATUS_PEDIDO, NOTA_FISCAL e CONTA_RECEBER (retorno.js); e, desde a etapa 4, os cadastros:
  * PRODUTO, CARACTERISTICA_GRADE, GRUPO_PRODUTO, SUBGRUPO_PRODUTO e TABELA_PRECO (cadastros_produto.js); CLIENTE e as
  * listas do cliente, FORNECEDOR (transportadora), CONDICAO_PAGAMENTO, TIPO_RECEBIMENTO, STATUS e TIPO_PEDIDO
- * (cadastros_venda.js). Seguem com o desktop até a etapa 5: FOTO_PRODUTO, PRECO_PROMOCIONAL e ALTERACAO_PEDIDO_VENDA
- * (aparecem no painel como "enviado pelo SAX desktop"). As pendências dos cadastros gravados na web: enfileirar.js.
+ * (cadastros_venda.js); e, desde a etapa 5, FOTO_PRODUTO e PRECO_PROMOCIONAL (fotos_promocao.js) e
+ * ALTERACAO_PEDIDO_VENDA (alteracao_pedido.js) — a web envia tudo o que o desktop enviava. As pendências dos cadastros
+ * gravados na web: enfileirar.js; as promoções entram na fila depois do envio do preço do produto (enviarGrupo).
  *
  * Estoque: como o desktop, só vai com a leitura dos pedidos em dia (DATA_ULTIMA_INTEGRACAO_PEDIDO há até
  * MINUTOS_PEDIDOS minutos), para não mandar à Mercos um saldo que ainda não desconta os pedidos dela; senão aguarda.
@@ -37,6 +38,8 @@ const OBJETOS_WEB = [
     // etapa 4: cadastros
     'FORNECEDOR', 'TABELA_PRECO', 'TIPO_RECEBIMENTO', 'CONDICAO_PAGAMENTO', 'CLIENTE', 'TABELA_PRECO_CLIENTE', 'VENDEDOR_USUARIO_CLIENTE',
     'CONDICAO_PAGAMENTO_CLIENTE', 'CARACTERISTICA_GRADE', 'GRUPO_PRODUTO', 'SUBGRUPO_PRODUTO', 'PRODUTO', 'TIPO_PEDIDO', 'STATUS',
+    // etapa 5: fotos, promoção e alteração do pedido
+    'FOTO_PRODUTO', 'PRECO_PROMOCIONAL', 'ALTERACAO_PEDIDO_VENDA',
 ];
 const NOMES_OBJETO = {
     ESTOQUE_PRODUTO: 'Estoque do produto', PRECO_PRODUTO: 'Preço do produto', STATUS_PEDIDO: 'Situação do pedido', NOTA_FISCAL: 'Nota fiscal (faturamento)',
@@ -184,6 +187,11 @@ async function enviarGrupo(conf, cliente, objeto, linhas, opcoes = {}) {
         } catch (erro) {
             return linhas.map((p) => ({ p, r: resultadoDoErro(erro) }));
         }
+        // Preço enviado: a promoção dos produtos (tabelas "Site" com promoção marcada ou já criada) entra na fila
+        if (!estoque && !opcoes.semPromocoes) {
+            const enviados = produtos.filter((x) => { const r = mapa.get(x); return r && r.ok && !r.nada; });
+            if (enviados.length) await require('./fotos_promocao').enfileirarPromocoes(conf.empresaId, enviados);
+        }
         return linhas.map((p) => {
             const cod = produto(p);
             if (!cod) return { p, r: { ok: true, nada: true, mensagem: 'linha de estoque excluída: nada a enviar' } };
@@ -194,6 +202,7 @@ async function enviarGrupo(conf, cliente, objeto, linhas, opcoes = {}) {
     const fn = {
         STATUS_PEDIDO: retorno.processarStatus, NOTA_FISCAL: retorno.processarNota, CONTA_RECEBER: retorno.processarTitulo,
         ...require('./cadastros_produto').PROCESSADORES, ...require('./cadastros_venda').PROCESSADORES,
+        ...require('./fotos_promocao').PROCESSADORES, ...require('./alteracao_pedido').PROCESSADORES,
     }[objeto];
     if (!fn) return linhas.map((p) => ({ p, r: { ok: false, definitivo: true, mensagem: `Envio de ${NOMES_OBJETO[objeto] || objeto} não disponível no SAX Web.` } }));
     const saida = [];
@@ -274,9 +283,10 @@ function paraTela(p) {
 
 const DESCRICAO = () => `CASE
     WHEN q.OBJETO = 'ESTOQUE_PRODUTO' THEN CONVERT((SELECT CONCAT(TRIM(cp.DESCRICAO), ' (setor ', ps.SETOR, ')') FROM ${B('principal')}.prod_setor ps JOIN ${B('publico')}.cad_prod cp ON cp.CODIGO = ps.PRODUTO WHERE ps.CODIGO = q.ID_OBJETO) USING utf8)
-    WHEN q.OBJETO IN ('PRECO_PRODUTO', 'PRECO_PROMOCIONAL', 'PRODUTO', 'FOTO_PRODUTO') THEN CONVERT(CONCAT(IF(q.VALOR <> '', 'Exclusão: ', ''), IFNULL(CONVERT((SELECT TRIM(DESCRICAO) FROM ${B('publico')}.cad_prod WHERE CODIGO = q.ID_OBJETO) USING utf8), CONVERT(CONCAT('código ', q.ID_OBJETO) USING utf8))) USING utf8)
+    WHEN q.OBJETO IN ('PRECO_PRODUTO', 'PRODUTO', 'FOTO_PRODUTO') THEN CONVERT(CONCAT(IF(q.VALOR <> '', 'Exclusão: ', ''), IFNULL(CONVERT((SELECT TRIM(DESCRICAO) FROM ${B('publico')}.cad_prod WHERE CODIGO = q.ID_OBJETO) USING utf8), CONVERT(CONCAT('código ', q.ID_OBJETO) USING utf8))) USING utf8)
+    WHEN q.OBJETO = 'PRECO_PROMOCIONAL' THEN CONVERT(CONCAT(IFNULL(CONVERT((SELECT TRIM(DESCRICAO) FROM ${B('publico')}.cad_prod WHERE CODIGO = q.ID_OBJETO) USING utf8), CONVERT(CONCAT('código ', q.ID_OBJETO) USING utf8)), IFNULL(CONVERT((SELECT CONCAT(' (tabela ', TRIM(t.DESCRICAO), ')') FROM ${B('publico')}.tab_precos t WHERE t.CODIGO = q.tabela_preco_id) USING utf8), CONVERT('' USING utf8))) USING utf8)
     WHEN q.OBJETO = 'NOTA_FISCAL' THEN CONVERT((SELECT CONCAT(IF(q.VALOR <> '', 'Exclusão da nota ', 'Nota '), n.NUMERO_NF, ' do pedido ', n.PEDIDO) FROM ${B('principal')}.cad_nf n WHERE n.CODIGO = q.ID_OBJETO) USING utf8)
-    WHEN q.OBJETO = 'STATUS_PEDIDO' THEN CONVERT(CONCAT('Pedido ', q.ID_OBJETO) USING utf8)
+    WHEN q.OBJETO IN ('STATUS_PEDIDO', 'ALTERACAO_PEDIDO_VENDA') THEN CONVERT(CONCAT('Pedido ', q.ID_OBJETO) USING utf8)
     WHEN q.OBJETO = 'CONTA_RECEBER' THEN CONVERT((SELECT CONCAT('Título ', r.CODIGO, ' (documento ', TRIM(r.DOCUMENTO), ')') FROM ${B('financeiro')}.ct_receb r WHERE r.CODIGO = q.ID_OBJETO) USING utf8)
     WHEN q.OBJETO IN ('CLIENTE', 'TABELA_PRECO_CLIENTE', 'VENDEDOR_USUARIO_CLIENTE', 'CONDICAO_PAGAMENTO_CLIENTE') THEN CONVERT(CONCAT(IF(q.VALOR <> '', 'Exclusão: ', ''), IFNULL(CONVERT((SELECT TRIM(c.NOME) FROM ${B('publico')}.cad_clie c WHERE c.CODIGO = q.ID_OBJETO) USING utf8), CONVERT(CONCAT('código ', q.ID_OBJETO) USING utf8))) USING utf8)
     WHEN q.OBJETO IN ('FORNECEDOR') THEN CONVERT(CONCAT(IF(q.VALOR <> '', 'Exclusão: ', ''), IFNULL(CONVERT((SELECT COALESCE(NULLIF(TRIM(f.NOME_FANTASIA), ''), TRIM(f.RAZAO_SOCIAL)) FROM ${B('publico')}.cad_forn f WHERE f.CODIGO = q.ID_OBJETO) USING utf8), CONVERT(CONCAT('código ', q.ID_OBJETO) USING utf8))) USING utf8)

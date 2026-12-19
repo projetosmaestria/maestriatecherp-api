@@ -12,7 +12,9 @@
 // Mercos, produtos 1 a 3 e 5 marcados "Site" (o 5 sem código da Mercos: erro para o usuário), a nota autorizada do
 // pedido 267 ligada ao pedido 880005 do simulador, o status de um pedido trocado para um status sem código da Mercos
 // (erro), estoque e preço na fila e o "Enviar títulos vencidos"; depois uma rodada da fila manda o resto ao simulador.
-// Sozinho: node demo/dados/mercos.js [--limpar | --etapa3 | --etapa4]   (com a API demo e o simulador no ar: demo/subir.sh)
+// Etapa 5 (gerarEtapa5, também sozinha com --etapa5): duas fotos fictícias no produto 1, a promoção já marcada do
+// produto 2 (vai depois do preço), uma foto com erro (produto 16 sem código) e uma alteração do pedido 193 da Mercos, enviadas pela fila ao simulador.
+// Sozinho: node demo/dados/mercos.js [--limpar | --etapa3 | --etapa4 | --etapa5]   (com a API demo e o simulador no ar: demo/subir.sh)
 const u = require('./util');
 
 const PORTA = process.env.PORTA_MERCOS || 3085;
@@ -103,6 +105,7 @@ async function gerar(ctx) {
   const sinc = await u.api('POST', '/mercos/empresa/1/sincronizar', {}, { tolerar: true });
   const etapa3 = await gerarEtapa3(ctx);
   await gerarEtapa4(ctx);
+  await gerarEtapa5(ctx);
   if (ctx && ctx.contagem) ctx.contagem.Mercos = `integração da empresa 1, ${vinculos} vínculo(s), ${sinc ? sinc.lidos : 0} pedido(s) lido(s) e ${etapa3} pendência(s) na fila`;
   return vinculos;
 }
@@ -147,7 +150,7 @@ async function gerarEtapa3(ctx) {
 /*
  * Etapa 4 (gerarEtapa4, também sozinha com --etapa4): envio dos cadastros pela web — cargas iniciais dos cadastros
  * auxiliares, clientes e produtos (pela API, como o botão da tela), leitura dos pedidos (o produto leva o saldo) e o
- * envio da fila contra o simulador; uma foto de produto fica na fila como "enviado pelo SAX desktop" (etapa 5).
+ * envio da fila contra o simulador.
  */
 async function gerarEtapa4(ctx) {
   const T = u.T;
@@ -166,16 +169,54 @@ async function gerarEtapa4(ctx) {
   }
   await u.api('POST', '/mercos/empresa/1/sincronizar', {}, { tolerar: true });
   const envio = await u.api('POST', '/mercos/empresa/1/fila/enviar', {}, { tolerar: true });
-  await u.sql(`INSERT INTO ${T('principal', 'pendencias_integracao')} (ID_OBJETO, OBJETO, API, DATA_CADASTRO, EMPRESA_ID, PRIORIDADE, VALOR, tabela_preco_id, CONTEUDO_JSON)
-    VALUES (5, 'FOTO_PRODUTO', 'MERCOS', NOW(), 1, 14, '', 0, '') ON DUPLICATE KEY UPDATE DATA_CADASTRO = VALUES(DATA_CADASTRO)`);
   aviso(ctx, `Mercos (etapa 4): cargas ${cargas.join(', ')}; ${envio ? envio.enviadas : 0} envio(s) feitos, ${envio ? envio.erros : 0} com erro`);
   return envio ? envio.enviadas : 0;
 }
 
-module.exports = { gerar, gerarEtapa3, gerarEtapa4, limpar };
+/** Etapa 5: fotos, promoção e alteração de pedido enviadas pela fila ao simulador (dados fictícios do demo). */
+async function gerarEtapa5(ctx) {
+  const T = u.T;
+  const { fotosDemo } = require('./magento2');
+  if (!(await u.existeTabela('principal', 'mercos_foto'))) { aviso(ctx, 'Mercos: rode o scripts_banco/script_integracao_mercos_fotos_promocao.sql no demo (etapa 5)'); return 0; }
+  await u.sql(`DELETE FROM ${T('principal', 'mercos_foto')} WHERE EMPRESA_ID = 1`);
+  await u.sql(`DELETE FROM ${T('publico', 'promocao_produto_mercos')} WHERE EMPRESA_ID = 1`);
+  await u.sql(`DELETE FROM ${T('principal', 'pendencias_integracao')} WHERE API = 'MERCOS' AND OBJETO IN ('FOTO_PRODUTO', 'PRECO_PROMOCIONAL', 'ALTERACAO_PEDIDO_VENDA')`);
+  // Fotos fictícias no produto 1 (a tela de produtos põe na fila ao incluir; aqui a foto entra direto no banco)
+  await fotosDemo(1, [[38, 82, 101], [214, 120, 40]]);
+  // Hora local (a conexão do gerador fica em UTC; o SAX grava a hora local)
+  const d = new Date();
+  const z = (x) => String(x).padStart(2, '0');
+  const agora = `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`;
+  const fila = (id, objeto, prioridade) => u.sql(`INSERT INTO ${T('principal', 'pendencias_integracao')} (ID_OBJETO, OBJETO, API, DATA_CADASTRO, EMPRESA_ID, PRIORIDADE, VALOR, tabela_preco_id, CONTEUDO_JSON)
+    VALUES (?, ?, 'MERCOS', ?, 1, ?, '', 0, '') ON DUPLICATE KEY UPDATE DATA_CADASTRO = VALUES(DATA_CADASTRO)`, [id, objeto, agora, prioridade]);
+  await fila(1, 'FOTO_PRODUTO', 14);
+  // Erro para a tela: produto 16 com fotos, marcado "Site", mas ainda sem código da Mercos
+  await u.sql(`UPDATE ${T('publico', 'cad_prod')} SET DESTACAR = 'S' WHERE CODIGO = 16`);
+  await fila(16, 'FOTO_PRODUTO', 14);
+  // Preço do produto 2 (a promoção da tabela do site já está marcada): a promoção entra na fila depois do preço
+  await fila(2, 'PRECO_PRODUTO', 16);
+  // Alteração de um pedido da Mercos: liga o envio das alterações e grava o pedido pela API, como a tela de Vendas
+  await u.sql(`UPDATE ${T('principal', 'integracao_mercos')} SET INTEGRAR_ATUALIZACAO_PEDIDO = 'S' WHERE EMPRESA_ID = 1`);
+  const [pedido] = await u.sql(`SELECT o.CODIGO c FROM ${T('principal', 'cad_orca')} o JOIN ${T('principal', 'pedido_mercos')} m ON m.PEDIDO_SAX_ID = o.CODIGO
+    WHERE o.MERCOS = 'S' AND o.SITUACAO IN ('EA', 'AI') AND o.COD_EXTERNO > 0 ORDER BY o.CODIGO DESC LIMIT 1`).catch(() => []);
+  if (pedido) await u.api('PUT', `/pedidos_venda/${pedido.c}`, { observacoes: 'Entregar pela manhã (alterado no SAX Web)' }, { tolerar: true });
+  let envio = null;
+  for (let i = 0; i < 2; i += 1) envio = await u.api('POST', '/mercos/empresa/1/fila/enviar', {}, { tolerar: true });
+  const [{ fotos }] = await u.sql(`SELECT COUNT(*) fotos FROM ${T('principal', 'mercos_foto')} WHERE EMPRESA_ID = 1`);
+  aviso(ctx, `Mercos (etapa 5): ${fotos} foto(s) enviada(s); ${envio ? envio.enviadas : 0} envio(s) na última rodada, ${envio ? envio.erros : 0} com erro`);
+  return Number(fotos);
+}
+
+module.exports = { gerar, gerarEtapa3, gerarEtapa4, gerarEtapa5, limpar };
 
 if (require.main === module) {
   (async () => {
+    if (process.argv.includes('--etapa5')) {
+      await u.prepararApi();
+      console.log(`Mercos (etapa 5): ${await gerarEtapa5()} foto(s) enviada(s)`);
+      if (u.falhas && u.falhas.length) console.log('Falhas:', u.falhas);
+      return;
+    }
     if (process.argv.includes('--etapa4')) {
       await u.prepararApi();
       console.log(`Mercos (etapa 4): ${await gerarEtapa4()} envio(s) de cadastro`);
