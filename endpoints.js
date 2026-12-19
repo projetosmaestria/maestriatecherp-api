@@ -415,6 +415,7 @@ module.exports = function (app) {
     app.use('/empresa_parametros', require('./routes/parametro/empresa_parametros'));
     app.use('/whatsapp', require('./routes/integracao/whatsapp'));
     app.use('/xkeychat', require('./routes/integracao/xkeychat'));
+    app.use('/integracao/demander', require('./routes/integracao/demander'));
     app.use('/integracao/magento2', require('./routes/integracao/magento2'));
     app.use('/integracao/lojaintegrada', require('./routes/integracao/lojaintegrada'));
     app.use('/integracao/plug4market', require('./routes/integracao/plug4market'));
