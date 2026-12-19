@@ -79918,6 +79918,67 @@
         }
       }
     },
+    "/pedidos_venda/{id}/cotacao_frete": {
+      "get": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Cotação de frete por volumes do registro: volumes (peso em kg e medidas na unidade da integração), cotação gravada (Datafrete ou manual), dados de frete do pedido, <code>somente_leitura</code> (faturado, baixado, cancelado ou reprovado), <code>permissoes</code> { volumes (433.113), cotar (433.114) } e <code>versao</code> do registro. Exige 433.111.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Grava os volumes (433.113) e/ou a cotação (433.114): <code>cotacao</code> = { tipo: INTEGRACAO, id_cotacao, opcao, requisicao_json, resposta_json } ou { tipo: MANUAL, transportadora, valor, numero, observacao, previsao }. A cotação também vai para o pedido (transportadora, previsão, valor do frete da API e código da cotação) e, com valor, troca o status para o \"frete cotado\" da empresa (STATUS_PEDIDO_FRETE_COTADO_ID), grava os históricos e avisa no sino quem tem \"Avisar cotação para faturamento\". Volumes sem cotação avisam o vendedor. <code>versao</code> opcional (409 se o registro mudou). Devolve a nova <code>versao</code>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/pedidos_venda/{id}/cotacao_frete/cotar": {
+      "post": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Cota o frete na Datafrete com os volumes (corpo <code>volumes</code> ou os gravados) e o total dos produtos dividido entre eles; não grava nada. <code>empresa_escolhida</code> quando a API pediu (409 escolher_empresa). Mesma resposta de POST /datafrete/cotar. Exige 433.111 e 433.114.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/pedidos_venda/{id}/duplicar": {
       "post": {
         "tags": [
@@ -80137,7 +80198,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Acessos ao link online do registro (data e hora, IP, navegador e ação: abriu ou baixou o PDF), os 200 mais recentes.",
+        "description": "null0",
         "parameters": [
           {
             "name": "id",
@@ -80283,7 +80344,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "null2",
+        "description": "Motivos do cadastro de motivos de cancelamento de contrato (motivo_cancelamento_contrato).",
         "responses": {
           "200": {
             "description": "OK"
@@ -81011,7 +81072,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Inclui uma foto no laudo (multipart, campo <code>foto</code>, até 5 MB; JPG, ou JPG/PNG com as fotos na pasta), gravada conforme o parâmetro GRAVAR_FOTO (no banco ou na pasta de fotos do desktop como LAUDO-<OS>-<seq>). 409 sem o laudo gravado. Exige 017.45.",
+        "description": "null0",
         "parameters": [
           {
             "name": "id",
@@ -81099,7 +81160,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "null0",
+        "description": "Remove uma foto do laudo (o arquivo gravado pelo SAX Web também sai) e renumera as demais. Exige 017.45.",
         "parameters": [
           {
             "name": "id",

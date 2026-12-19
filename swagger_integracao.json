@@ -14672,6 +14672,33 @@
         ]
       }
     },
+    "/pedidos_venda/{id}/cotacao_frete": {
+      "get": {
+        "tags": [
+          "Pedidos de venda"
+        ],
+        "description": "Cotação de frete por volumes do registro: volumes (peso em kg e medidas na unidade da integração), cotação gravada (Datafrete ou manual), dados de frete do pedido, <code>somente_leitura</code> (faturado, baixado, cancelado ou reprovado), <code>permissoes</code> { volumes (433.113), cotar (433.114) } e <code>versao</code> do registro. Exige 433.111.<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "summary": "Consultar - Pedidos de venda",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
     "/pedidos_venda/{id}/link": {
       "get": {
         "tags": [
@@ -14704,7 +14731,7 @@
         "tags": [
           "Pedidos de venda"
         ],
-        "description": "Acessos ao link online do registro (data e hora, IP, navegador e ação: abriu ou baixou o PDF), os 200 mais recentes.<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "description": "null0<br><br>Permissão do usuário de integração: <b>019.03</b>.",
         "parameters": [
           {
             "name": "id",
@@ -14793,7 +14820,7 @@
         "tags": [
           "Pedidos de venda"
         ],
-        "description": "null2<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "description": "Motivos do cadastro de motivos de cancelamento de contrato (motivo_cancelamento_contrato).<br><br>Permissão do usuário de integração: <b>019.03</b>.",
         "responses": {
           "200": {
             "description": "OK"
