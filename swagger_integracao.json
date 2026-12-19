@@ -7592,6 +7592,91 @@
         ]
       }
     },
+    "/empresa/{id}/integracao_datafrete": {
+      "get": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Configuração da cotação de fretes Datafrete da empresa (tabela integracao_datafrete do SAX desktop; 1014.01 ou 315.01). O token nunca é devolvido: vem só acesso_configurado.<br><br>Permissão do usuário de integração: <b>315.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Consultar - Empresas",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Grava a integração com a Datafrete (1014.03 ou, na transição, 315.03). Corpo: ativo (S/N), url, token, sku (CODIGO, IDENTIFICACAO_1, IDENTIFICACAO_2), ordem (MENOR_VALOR, MENOR_PRAZO), unidade (CENTIMETRO, METRO), largura, altura e comprimento (códigos das características).<br> \t Token vazio mantém o atual. Para ligar: URL, token e as três características. Responde 422 com a lista dos campos a revisar.<br><br>Permissão do usuário de integração: <b>315.03</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "summary": "Alterar - Empresas",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/empresa/{id}/integracao_datafrete/testar": {
+      "post": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Testa a Datafrete (1014.06 ou, na transição, 315.03) simulando o frete de uma caixa de 1 kg da empresa para o próprio CEP. Não grava nada. Campos do corpo (url, token, ordem) substituem os gravados no teste. Responde { ok, opcoes, transportadoras } ou { ok: false, motivo }.<br><br>Permissão do usuário de integração: <b>315.02</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "summary": "Incluir - Empresas",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
     "/empresa/{id}": {
       "get": {
         "description": "Permissão do usuário de integração: <b>315.01</b>.",
@@ -8728,9 +8813,6 @@
         "responses": {
           "200": {
             "description": "OK"
-          },
-          "500": {
-            "description": "Internal Server Error"
           }
         },
         "tags": [

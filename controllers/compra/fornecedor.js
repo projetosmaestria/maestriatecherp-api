@@ -235,7 +235,7 @@ module.exports.codigosFiltrados = async function(req, filtros = {}) {
 /** GET /fornecedor/parametros: opções do formulário que dependem do script aplicado na base da empresa. */
 module.exports.parametros = async function(req, res) {
 	try {
-		res.json({ tem_opcao_simples_ibscbs: await opcaoSimples.disponivel('cad_forn'), opcoes_simples_ibscbs: opcaoSimples.OPCOES })
+		res.json({ tem_opcao_simples_ibscbs: await opcaoSimples.disponivel('cad_forn'), opcoes_simples_ibscbs: opcaoSimples.OPCOES, tem_datafrete: await datafreteCampo.integracaoAtiva(req).catch(() => false) })
 	} catch (erro) {
 		console.log(erro)
 		res.status(500).json({ message: 'Não foi possível carregar as opções do cadastro de fornecedores.' })

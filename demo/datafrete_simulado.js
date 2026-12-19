@@ -2,7 +2,7 @@
 // máquina). Nenhum teste do SAX Web chama a Datafrete de verdade.
 // Sobe junto com a API demo (subir.sh); a integração Datafrete da empresa 1 do demo aponta a URL para cá
 // (demo/dados/datafrete.js).
-// Sozinho: node demo/datafrete_simulado.js [porta]   (padrão 3085)
+// Sozinho: node demo/datafrete_simulado.js [porta]   (padrão 3084)
 // Nos testes: const sim = require('./demo/datafrete_simulado').criar(); const porta = await sim.ouvir(0); ... sim.fechar()
 //
 // Rotas imitadas (formato do desktop, uIntegracaoDatafrete.pas):
@@ -91,7 +91,7 @@ function criar() {
   return {
     TOKEN,
     estado: () => estado,
-    ouvir: (porta = 3085) => new Promise((ok) => servidor.listen(porta, '127.0.0.1', () => ok(servidor.address().port))),
+    ouvir: (porta = 3084) => new Promise((ok) => servidor.listen(porta, '127.0.0.1', () => ok(servidor.address().port))),
     fechar: () => new Promise((ok) => servidor.close(() => ok())),
   };
 }
@@ -99,6 +99,6 @@ function criar() {
 module.exports = { criar, TOKEN, TABELAS };
 
 if (require.main === module) {
-  const porta = Number(process.argv[2]) || 3085;
+  const porta = Number(process.argv[2]) || 3084;
   criar().ouvir(porta).then((p) => console.log(`Datafrete simulada em http://127.0.0.1:${p}`));
 }
