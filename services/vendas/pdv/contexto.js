@@ -142,6 +142,7 @@ async function contexto(req, filialQuery) {
 		exige_doc: docObrigatorio || (conciliadora && c.texto(x.integrar_conciliadora).toUpperCase() === 'S'),
 	}));
 	const sessao = await caixa.abertaDoUsuario(null, req.userId);
+	const pixCfg = await require('./pix').resumo(emp.filial, emp.conta_pix);
 	const avisos = [];
 	if (!est) avisos.push('Esta estação ainda não foi configurada: configure o documento, a série e o caixa (F12 > Configurar estação).');
 	else if (!est.ativa) avisos.push('Esta estação está inativa.');
@@ -154,7 +155,9 @@ async function contexto(req, filialQuery) {
 		transacao: tr ? { codigo: Number(tr.CODIGO), nome: c.texto(tr.NOME), tabela: Number(tr.TAB_PRECOS) || 0 } : null,
 		cliente_padrao: cli, tabela: (cli && cli.tabela) || (tr && Number(tr.TAB_PRECOS)) || 0,
 		vendedor, vendedor_obrigatorio: par.vendedor_principal === 'V',
-		cartoes, pix: { conta: emp.conta_pix, disponivel: !!emp.conta_pix },
+		// PIX: modo DINAMICO (cobrança no banco, confirmada sozinha), ESTATICO (QR com a chave da conta, o operador
+		// confirma) ou MANUAL (sem QR); etapa 5, services/vendas/pdv/pix/
+		cartoes, pix: { conta: emp.conta_pix, disponivel: !!emp.conta_pix || pixCfg.modo === 'DINAMICO', ...pixCfg },
 		caixa: sessao ? { sessao: sessao.id, caixa: sessao.caixa, nome: sessao.caixa_nome, aberto_em: `${sessao.data_abertura} ${sessao.hora_abertura}` } : null,
 		parametros: {
 			incluir_ao_ler: emp.incluir_ao_ler, itens_multiplos_modo: emp.itens_multiplos_modo, itens_multiplos: emp.itens_multiplos,

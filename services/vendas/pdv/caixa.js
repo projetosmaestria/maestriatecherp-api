@@ -20,6 +20,7 @@ const regras = require('./regras');
  * senha do supervisor (token de uso único, como na venda). Saldos e a diferença do fechamento só com a 156.03.
  */
 
+// baixas-somente-leitura: rótulo do log de auditoria (a gravação do caixa é do serviço caixa_balcao)
 const LOG = {
 	tabela: 'mov_caixa', entidade: 'Caixa',
 	rotulos: { abertura: 'Abertura', transferencia: 'Transferência', fechamento: 'Fechamento', situacao: 'Situação' },
@@ -246,7 +247,7 @@ async function gaveta(req, corpo = {}) {
 }
 
 module.exports = {
-	situacao, contas, abrir, fechar, gaveta,
+	situacao, contas, abrir, fechar, gaveta, base, sessaoDaEstacao,
 	sangria: (req, corpo) => movimentar(req, corpo || {}, 'sangria'),
 	suprimento: (req, corpo) => movimentar(req, corpo || {}, 'suprimento'),
 };

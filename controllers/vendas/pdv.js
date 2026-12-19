@@ -37,3 +37,7 @@ module.exports.vendas = (req, res) => responder(res, servico.vendas(req, req.que
 module.exports.cupom = (req, res) => responder(res, servico.cupom(req, req.params.chave));
 module.exports.reemitirNfce = (req, res) => responder(res, servico.reemitirNfce(req, req.params.chave, req.body || {}));
 module.exports.cancelarVenda = (req, res) => responder(res, servico.cancelarVenda(req, req.params.chave, req.body || {}));
+module.exports.gerarPix = (req, res) => responder(res, servico.gerarPix(req, req.body || {}), 201);
+module.exports.consultarPix = (req, res) => responder(res, servico.consultarPix(req, req.params.id, req.query));
+module.exports.confirmarPix = (req, res) => responder(res, servico.confirmarPix(req, req.params.id, req.body || {}));
+module.exports.cancelarPix = (req, res) => responder(res, servico.cancelarPix(req, req.params.id, req.body || {}));

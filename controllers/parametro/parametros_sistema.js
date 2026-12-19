@@ -65,6 +65,7 @@ function legivel(def, v) {
 	if (def.tipo === 'transacoes_ranque') return parametrosRanque.listaTransacoes(v).map((x) => x.replace('-', '/')).join(', ') || 'Todas as de venda';
 	if (def.tipo === 'data') return dataIso(v) ? dataIso(v).split('-').reverse().join('/') : '';
 	if (def.tipo === 'transacao') return Number(v) > 0 ? String(Number(v)) : 'Em branco';
+	if (def.tipo === 'tipo_recebimento') return Number(v) > 0 ? String(Number(v)) : 'Em branco';
 	if (def.tipo === 'etiqueta_modelo') return Number(v) > 0 ? String(Number(v)) : (def.etiqueta && def.etiqueta.padraoTexto) || 'Modelo padrão de faturamento';
 	if (def.tipo === 'status_lista') return listaCodigos(v).length ? listaCodigos(v).join(', ') : 'Todos os status';
 	if (def.tipo === 'crm_vinculo') return crmParametros.legivel(v);
@@ -126,6 +127,11 @@ function validar(cat, body) {
 			// Código de transações da empresa (conferido em gravarEmpresa); vazio ou 0 = sem transação (NULL)
 			v = v === null || String(v).trim() === '' ? 0 : Number(v);
 			if (!Number.isInteger(v) || v < 0 || v > def.max) { problemas.push(`${def.rotulo}: escolha uma transação da lista`); continue; }
+			if (v === 0) v = null;
+		} else if (def.tipo === 'tipo_recebimento') {
+			// Código de um tipo de recebimento com a integração do PIX (conferido em gravarEmpresa); vazio ou 0 = em branco (NULL)
+			v = v === null || String(v).trim() === '' ? 0 : Number(v);
+			if (!Number.isInteger(v) || v < 0 || v > def.max) { problemas.push(`${def.rotulo}: escolha um tipo de recebimento da lista`); continue; }
 			if (v === 0) v = null;
 		} else if (def.tipo === 'crm_vinculo') {
 			// Código de um cadastro do CRM (conferido em gravarEmpresa); vazio ou 0 = em branco (NULL)
@@ -248,6 +254,43 @@ async function comOpcoesDeStatus(assuntos, valores) {
 }
 
 /**
+ * Parâmetros do tipo 'tipo_recebimento' (PIX dinâmico do SAX PDV): `opcoes` com os tipos de recebimento ativos desta
+ * empresa (ou sem empresa) que têm o PIX do Sicredi ou um convênio de cobrança ativo do Sicoob, Inter ou Itaú, mais
+ * "Em branco" (0) e o gravado, mesmo que não sirva mais.
+ */
+async function tiposRecebimentoPix(filial) {
+	const { QueryTypes } = require('sequelize');
+	const db = require('../../databases/sq_principal');
+	const fin = `${require('../../utils/banco_empresa').prefixo()}_financeiro`;
+	const consultar = (sql) => db.query(sql, { type: QueryTypes.SELECT, replacements: { filial } }).catch(() => []);
+	const sicredi = await consultar(`SELECT CODIGO, TRIM(NOME) NOME FROM ${fin}.tip_rece WHERE ATIVO = 'S' AND (FILIAL = :filial OR IFNULL(FILIAL, 0) = 0)
+		AND TRIM(IFNULL(PIX_SICREDI_CLIENT_ID, '')) <> '' ORDER BY NOME`);
+	const convenios = await consultar(`SELECT T.CODIGO, TRIM(T.NOME) NOME, C.BANCO FROM ${fin}.tip_rece T JOIN ${fin}.cobranca_convenio C ON C.TIPO_RECEBIMENTO_ID = T.CODIGO
+		WHERE T.ATIVO = 'S' AND C.ATIVO = 'S' AND C.BANCO IN ('756', '077', '341') AND (T.FILIAL = :filial OR IFNULL(T.FILIAL, 0) = 0) ORDER BY T.NOME`);
+	const bancos = { 756: 'Sicoob', '077': 'Inter', 341: 'Itaú' };
+	const lista = [...sicredi.map((r) => ({ codigo: Number(r.CODIGO), nome: `${r.NOME} (PIX Sicredi)` })),
+		...convenios.map((r) => ({ codigo: Number(r.CODIGO), nome: `${r.NOME} (${bancos[String(r.BANCO).trim()] || r.BANCO})` }))];
+	return [...new Map(lista.map((x) => [x.codigo, x])).values()];
+}
+
+async function comOpcoesDeTipoRecebimento(assuntos, filial, valores) {
+	const tem = assuntos.some((a) => (a.empresa || []).some((c) => c.tipo === 'tipo_recebimento'));
+	if (!tem) return assuntos;
+	const lista = await tiposRecebimentoPix(filial);
+	const base = { 0: 'Em branco (QR Code estático com a chave da conta)', ...Object.fromEntries(lista.map((t) => [t.codigo, `${t.codigo} - ${t.nome}`])) };
+	return assuntos.map((a) => ({
+		...a,
+		empresa: (a.empresa || []).map((c) => {
+			if (c.tipo !== 'tipo_recebimento') return c;
+			const atual = Number(valores && valores[c.chave]) || 0;
+			const opcoes = { ...base };
+			if (atual && !opcoes[atual]) opcoes[atual] = `${atual} - tipo sem integração do PIX (escolha outro)`;
+			return { ...c, opcoes };
+		}),
+	}));
+}
+
+/**
  * Parâmetros do tipo 'transacao' (etapa 6 do cálculo de impostos): `opcoes` com as transações de saída para cliente,
  * ativas, de venda/outras saídas/transferência da empresa (transacao_venda.js), "Em branco" (0) e a gravada, mesmo que
  * não sirva mais, para a tela mostrar o valor atual. Sem `opcoes` a tela desenha um campo numérico.
@@ -355,7 +398,7 @@ module.exports.empresa = async function (req, res) {
 		const login = await parametrosCliente.empresaDoLogin();
 		const web = await valoresWeb(cat, [filial]);
 		res.json({
-			assuntos: await crmParametros.comOpcoes(await comOpcoesDeStatus(await comOpcoesDeEtiqueta(await comOpcoesDeTransacao(assuntosDo('empresa'), filial, web(filial)), filial, web(filial)), web(filial)), filial, web(filial)),
+			assuntos: await crmParametros.comOpcoes(await comOpcoesDeStatus(await comOpcoesDeEtiqueta(await comOpcoesDeTipoRecebimento(await comOpcoesDeTransacao(assuntosDo('empresa'), filial, web(filial)), filial, web(filial)), filial, web(filial)), web(filial)), filial, web(filial)),
 			filial: linha.filial, nome: linha.nome || linha.razao_social,
 			valores: normalizar(cat, { ...linha, ...web(filial) }), filial_login: login ? login.filial : null,
 		});
@@ -447,6 +490,13 @@ module.exports.gravarEmpresa = async function (req, res) {
 			const erros = await transacaoVenda.validar({ codigo: v, filial, conferirVendedor: false });
 			erros.forEach((e) => problemas.push(`${cat[chave].rotulo}: ${e}`));
 		}
+		// Tipo de recebimento do PIX do PDV (tipo 'tipo_recebimento'): com a integração do PIX nesta empresa
+		for (const [chave, v] of Object.entries(valores)) {
+			if (cat[chave].tipo !== 'tipo_recebimento' || !v) continue;
+			if (!(await tiposRecebimentoPix(filial)).some((x) => x.codigo === Number(v))) {
+				problemas.push(`${cat[chave].rotulo}: o tipo de recebimento ${v} não tem o PIX do Sicredi nem um convênio ativo do Sicoob, Inter ou Itaú nesta empresa`);
+			}
+		}
 		// Modelo de etiqueta (tipo 'etiqueta_modelo'): da origem (e unidade) do parâmetro, ativo, de todas as empresas ou desta
 		for (const [chave, v] of Object.entries(valores)) {
 			if (cat[chave].tipo !== 'etiqueta_modelo' || !v) continue;
@@ -505,4 +555,4 @@ module.exports.gravarEmpresa = async function (req, res) {
 };
 
 // Para os testes (sem banco)
-module.exports._teste = { validar, legivel, normalizar, listaCodigos, comOpcoesDeEtiqueta, comOpcoesDeStatus, valoresWeb };
+module.exports._teste = { validar, legivel, normalizar, listaCodigos, comOpcoesDeEtiqueta, comOpcoesDeStatus, comOpcoesDeTipoRecebimento, valoresWeb };

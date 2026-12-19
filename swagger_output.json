@@ -91928,7 +91928,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Grava a venda direto no faturamento (nota de saída com o perfil da Venda rápida), numa transação só: itens com o estoque, impostos, títulos, baixa dos títulos à vista no caixa aberto do operador (dinheiro com troco, PIX e cartões; \"a prazo\" pela forma do cliente), dados do consumidor da NFC-e (CPF/nome), autorizações usadas e o registro da venda da estação. Corpo: <code>{ empresa, chave (UUID da estação), cliente, cpf, nome, vendedor, itens: [{ produto, quantidade, valor_unitario, desconto, unidade_id, multiplicado, lotes }], desconto_geral, total, pagamentos: { dinheiro, pix, cartoes: [{ cartao, valor, parcelas, doc, autorizacao }], prazo }, autorizacoes: [token], offline, vendida_em }</code>. A chave torna a gravação idempotente: a mesma venda de novo devolve a já gravada com <code>repetida: true</code>. Caixa obrigatório (422 caixa_fechado). Valor unitário diferente do preço exige 020.02, desconto 020.08, multiplicador conforme a empresa (020.12), preço abaixo do mínimo 020.03, venda bloqueada 020.04: sem a permissão, 403 precisa_autorizacao com a <code>permissao</code> para pedir a senha do supervisor. Total diferente do calculado: 409 total_diferente.",
+        "description": "Grava a venda direto no faturamento (nota de saída com o perfil da Venda rápida), numa transação só: itens com o estoque, impostos, títulos, baixa dos títulos à vista no caixa aberto do operador (dinheiro com troco, PIX e cartões; \"a prazo\" pela forma do cliente), dados do consumidor da NFC-e (CPF/nome), autorizações usadas e o registro da venda da estação. Corpo: <code>{ empresa, chave (UUID da estação), cliente, cpf, nome, vendedor, itens: [{ produto, quantidade, valor_unitario, desconto, unidade_id, multiplicado, lotes }], desconto_geral, total, pagamentos: { dinheiro, pix (valor ou { valor, cobrancas: [id do POST /pdv/pix] }), cartoes: [{ cartao, valor, parcelas, doc, autorizacao }], prazo }, autorizacoes: [token], offline, vendida_em }</code>. A chave torna a gravação idempotente: a mesma venda de novo devolve a já gravada com <code>repetida: true</code>. Caixa obrigatório (422 caixa_fechado). Valor unitário diferente do preço exige 020.02, desconto 020.08, multiplicador conforme a empresa (020.12), preço abaixo do mínimo 020.03, venda bloqueada 020.04: sem a permissão, 403 precisa_autorizacao com a <code>permissao</code> para pedir a senha do supervisor. Total diferente do calculado: 409 total_diferente. As cobranças PIX informadas precisam estar pagas (ou confirmadas pelo operador), ser desta estação e não usadas, com a soma igual ao PIX da venda (422 pix_invalido / pix_valor_diferente); o PIX é baixado na conta da cobrança e a cobrança fica ligada à nota e ao título.",
         "responses": {
           "default": {
             "description": ""
@@ -92136,6 +92136,106 @@
           "Vendas"
         ],
         "description": "Registra no log que a gaveta do caixa desta estação foi aberta (na venda com dinheiro ou pelo menu do caixa). Corpo: <code>{ empresa, motivo }</code>. Não exige permissão além do acesso à Venda rápida.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/pdv/pix": {
+      "post": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Gera o QR Code do PIX da venda. Corpo: <code>{ empresa, valor, chave_venda }</code>. Com o tipo de recebimento da integração em Empresas > Parâmetros da empresa (Sicredi, Sicoob, Inter ou Itaú), cria a cobrança imediata no banco (<code>modo: DINAMICO</code>, vale 10 minutos, o banco confirma o pagamento); sem integração, ou com o banco fora do ar, monta o QR estático com a chave PIX da conta (<code>modo: ESTATICO</code>, o operador confirma) e devolve o motivo em <code>aviso</code>. Devolve <code>{ id, modo, txid, valor, copia_cola, situacao, expira_em, segundos_restantes, banco, conta, aviso }</code>. Exige o caixa da estação aberto. 422 pix_sem_qr sem chave nem integração; 502 pix_banco_recusou quando o banco recusa e a conta não tem chave.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/pdv/pix/{id}": {
+      "get": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Situação do QR desta estação (<code>empresa</code> na query). A cobrança dinâmica ativa é consultada no banco (no máximo uma vez a cada 2 segundos): <code>situacao</code> ATIVA, CONCLUIDA (paga, com <code>e2eid</code>), CONFIRMADA_PELO_OPERADOR, CANCELADA, EXPIRADA; <code>paga</code> diz se pode concluir a venda. Erro do banco fica em <code>mensagem</code> sem mudar a situação.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/pdv/pix/{id}/confirmar": {
+      "post": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "\"Recebi o PIX\" do QR estático: o operador confirma que o valor entrou (<code>{ empresa }</code>); grava CONFIRMADA_PELO_OPERADOR e o log do desktop com o operador, o valor e o txid. A cobrança dinâmica é confirmada pelo banco (422 pix_dinamico).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/pdv/pix/{id}/cancelar": {
+      "post": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Cancela o QR (o cliente vai pagar de outro jeito; <code>{ empresa }</code>). A cobrança dinâmica é removida no banco; se o cliente já pagou, 409 pix_ja_pago com o PIX (conclua a venda com ele ou devolva pelo banco). PIX já usado numa venda: 409 pix_usado.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
         "responses": {
           "default": {
             "description": ""

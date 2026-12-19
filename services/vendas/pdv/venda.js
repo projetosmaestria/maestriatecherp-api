@@ -7,6 +7,7 @@ const regrasNota = require('../nota_saida/regras');
 const dadosNota = require('../nota_saida/dados');
 const documentos = require('../../../utils/documentos');
 const c = require('../conferencia/comum');
+const pix = require('./pix');
 const regras = require('./regras');
 const ctx = require('./contexto');
 const estacao = require('./estacao');
@@ -79,7 +80,7 @@ async function gravarConsumidor(t, nota, v) {
 
 /**
  * POST /pdv/vendas — corpo: { empresa, chave, cliente?, cpf?, nome?, vendedor?, itens: [{ produto, quantidade,
- * valor_unitario, desconto, unidade_id, multiplicado, lotes }], desconto_geral, total, pagamentos: { dinheiro, pix,
+ * valor_unitario, desconto, unidade_id, multiplicado, lotes }], desconto_geral, total, pagamentos: { dinheiro, pix (valor ou { valor, cobrancas }),
  * cartoes: [{ cartao, valor, parcelas, doc, autorizacao }], prazo }, autorizacoes: [token], offline, vendida_em }.
  */
 async function gravar(req, corpo = {}) {
@@ -158,7 +159,10 @@ async function gravar(req, corpo = {}) {
 	// Pagamento (conferido pelo total da estação; o total da nota calculado é conferido de novo nas parcelas)
 	if (v.total === undefined) throw new regras.ErroPdv(422, 'campos_invalidos', 'Informe o total da venda.');
 	const pagamento = regras.conferirPagamento(v.pagamentos, v.total);
-	if (pagamento.pix > 0 && !emp.conta_pix) throw new regras.ErroPdv(422, 'sem_conta_pix', 'A empresa não tem a conta padrão do PIX (Empresas > Parâmetros).');
+	// PIX com QR (etapa 5): as cobranças pagas/confirmadas geradas em POST /pdv/pix; conferidas e travadas ao gravar
+	const pixInformado = v.pagamentos && v.pagamentos.pix && typeof v.pagamentos.pix === 'object' ? v.pagamentos.pix : {};
+	const cobrancasPix = pagamento.pix > 0 && Array.isArray(pixInformado.cobrancas) ? pixInformado.cobrancas : [];
+	if (pagamento.pix > 0 && !emp.conta_pix && !cobrancasPix.length) throw new regras.ErroPdv(422, 'sem_conta_pix', 'A empresa não tem a conta padrão do PIX (Empresas > Parâmetros).');
 	const cartoesLidos = [];
 	for (const x of pagamento.cartoes) {
 		const l = await cartao.ler(null, x.cartao);
@@ -211,19 +215,26 @@ async function gravar(req, corpo = {}) {
 		// Baixa dos títulos à vista no caixa aberto (dinheiro com troco, PIX e cartões), pelo serviço único de baixa
 		const especies = new Map(parcelasGeradas.map((p) => [p.parcela, p.especie]));
 		const avista = titulos.filter((x) => !x.responsavel && especies.get(x.parcela) && especies.get(x.parcela) !== 'prazo');
+		const pixCob = cobrancasPix.length ? await pix.conferirParaVenda(t, { ids: cobrancasPix, estacao: est.id, valor: pagamento.pix }) : null;
+		const contaPix = (pixCob && pixCob.conta) || emp.conta_pix;
+		if (pagamento.pix > 0 && !contaPix) throw new regras.ErroPdv(422, 'sem_conta_pix', 'A empresa não tem a conta padrão do PIX (Empresas > Parâmetros).');
 		let baixaFeita = null;
 		if (avista.length) {
 			baixaFeita = await baixa.receber.baixar({
 				titulos: avista.map((x) => ({ codigo: x.codigo })), data: hoje.data,
 				historico: `Venda rápida ${serie.nome}-${numero} (SAX PDV ${nomeEstacao})`, troco: pagamento.troco,
 				formas: {
-					dinheiro: pagamento.dinheiro, pix: pagamento.pix > 0 ? { valor: pagamento.pix, conta: emp.conta_pix } : undefined,
+					dinheiro: pagamento.dinheiro, pix: pagamento.pix > 0 ? { valor: pagamento.pix, conta: contaPix } : undefined,
 					cartoes: pagamento.cartoes.map((x) => ({ cartao: x.cartao, valor: x.valor, parcelas: x.parcelas, doc: x.doc, autorizacao: x.autorizacao })),
 				},
 			}, { usuario: Number(req.userId), permissoes: null, transaction: t });
 		}
+		if (pixCob) {
+			const tituloPix = avista.find((x) => especies.get(x.parcela) === 'pix');
+			await pix.ligarVenda(t, pixCob.ids, { chave: v.chave, nota, titulo: tituloPix ? tituloPix.codigo : null });
+		}
 		const formas = {
-			dinheiro: pagamento.dinheiro, troco: pagamento.troco, pix: pagamento.pix, prazo: pagamento.prazo, forma_prazo: formaReg ? c.texto(formaReg.DESCRICAO) || null : null,
+			dinheiro: pagamento.dinheiro, troco: pagamento.troco, pix: pagamento.pix, pix_cobrancas: pixCob ? pixCob.ids : undefined, prazo: pagamento.prazo, forma_prazo: formaReg ? c.texto(formaReg.DESCRICAO) || null : null,
 			cartoes: pagamento.cartoes.map((x, i) => ({ cartao: x.cartao, nome: c.texto(cartoesLidos[i].nome), tipo: c.texto(cartoesLidos[i].tipo) === 'D' ? 'debito' : 'credito', valor: x.valor, parcelas: x.parcelas || 1 })),
 		};
 		await c.executar(`INSERT INTO ${c.PRI()}.pdv_venda (CHAVE, ESTACAO_ID, FILIAL, USUARIO_ID, CAIXA_SESSAO_ID, FATURAMENTO_ID, ORIGEM, SITUACAO, TOTAL, PAGAMENTOS, VENDIDA_EM, RECEBIDA_EM)

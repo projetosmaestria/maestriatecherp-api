@@ -31,6 +31,16 @@
 --  7. principal.pdv_venda, para o cupom e o cancelamento (etapa 4): PAGAMENTOS (formas, valores e troco da venda,
 --     em JSON, para o cupom impresso), a situação CANCELANDO (NFC-e já cancelada na SEFAZ e estorno no SAX a concluir)
 --     e quem cancelou, quando e o motivo.
+--  8. PIX com QR Code no PDV (etapa 5, decisões de 19/12/2026):
+--     - principal.pdv_pix (nova): uma linha por QR gerado na estação, antes de a venda existir. MODO DINAMICO =
+--       cobrança imediata (/cob) criada no banco pela integração (Sicredi, Sicoob, Inter, Itaú), confirmada pela
+--       consulta ao banco; ESTATICO = QR montado pela API com a chave PIX da conta e o valor, confirmado pelo operador
+--       ("Recebi o PIX", com log). TXID único; liga à venda (CHAVE_VENDA, FATURAMENTO_ID, TITULO_ID) quando ela grava.
+--       Não usa financeiro.conta_receber_pix porque aquela exige o título a receber já gravado.
+--     - financeiro.ct_mvto.CHAVE_PIX: chave PIX da conta movimento (QR estático; também a chave da cobrança dinâmica
+--       quando a integração não tem chave própria).
+--     - principal.empresa_parametros.pdv_pix_tipo_recebimento_id: tipo de recebimento com a integração do banco que
+--       gera o QR dinâmico do PDV (NULL = só o estático).
 --
 -- As autorizações na hora do supervisor (senha digitada na estação) usam a tabela xlog.conferencia_autorizacao do
 -- script_conferencia_api.sql, que precisa estar aplicado antes.
@@ -147,5 +157,57 @@ SET @tipo := (SELECT COLUMN_TYPE FROM information_schema.COLUMNS
                WHERE TABLE_SCHEMA = '${DB_PREFIX}_principal' AND TABLE_NAME = 'pdv_venda' AND COLUMN_NAME = 'SITUACAO');
 SET @sql := IF(@tipo NOT LIKE '%CANCELANDO%',
   'ALTER TABLE `${DB_PREFIX}_principal`.`pdv_venda` MODIFY `SITUACAO` enum(''GRAVADA'',''CANCELANDO'',''CANCELADA'') NOT NULL DEFAULT ''GRAVADA'' COMMENT ''CANCELANDO = NFC-e cancelada na SEFAZ e estorno no SAX a concluir''',
+  'SELECT 1');
+PREPARE st FROM @sql; EXECUTE st; DEALLOCATE PREPARE st;
+
+-- 8. PIX com QR Code (etapa 5) ------------------------------------------------------------------------------------------
+USE `${DB_PREFIX}_principal`;
+CREATE TABLE IF NOT EXISTS `${DB_PREFIX}_principal`.`pdv_pix` (
+  `ID` int(10) NOT NULL AUTO_INCREMENT,
+  `CHAVE_VENDA` varchar(36) NOT NULL DEFAULT '' COMMENT 'Chave da venda gerada na estação (pdv_venda.CHAVE quando gravada)',
+  `ESTACAO_ID` int(10) NOT NULL DEFAULT '0' COMMENT 'Estação que gerou o QR (pdv_estacao.ID)',
+  `CAIXA_SESSAO_ID` int(10) DEFAULT NULL COMMENT 'Sessão de caixa aberta (financeiro.mov_caixa.CODIGO)',
+  `FILIAL` int(10) NOT NULL DEFAULT '0',
+  `USUARIO_ID` int(10) NOT NULL DEFAULT '0' COMMENT 'Operador (publico.cad_vend.CODIGO)',
+  `MODO` enum('DINAMICO','ESTATICO') NOT NULL COMMENT 'DINAMICO = cobrança no banco; ESTATICO = QR com a chave da conta',
+  `PROVEDOR` enum('SICREDI','SICOOB','INTER','ITAU') DEFAULT NULL COMMENT 'Banco da cobrança dinâmica',
+  `TIPO_RECEBIMENTO_ID` int(10) DEFAULT NULL COMMENT 'Tipo de recebimento com a integração (financeiro.tip_rece.CODIGO)',
+  `CONTA_ID` int(10) DEFAULT NULL COMMENT 'Conta do PIX (financeiro.ct_mvto.CODIGO)',
+  `TXID` varchar(35) NOT NULL,
+  `VALOR` decimal(15,2) NOT NULL DEFAULT '0.00',
+  `COPIA_COLA` text COMMENT 'BR Code (pix copia e cola) mostrado no QR',
+  `LOCATION` varchar(255) DEFAULT NULL COMMENT 'Location da cobrança dinâmica',
+  `SITUACAO` enum('ATIVA','CONCLUIDA','CONFIRMADA_PELO_OPERADOR','CANCELADA','EXPIRADA','ERRO') NOT NULL DEFAULT 'ATIVA',
+  `E2EID` varchar(35) DEFAULT NULL COMMENT 'EndToEndId do PIX recebido (dinâmico)',
+  `VALOR_PAGO` decimal(15,2) DEFAULT NULL,
+  `CRIADA_EM` datetime DEFAULT NULL,
+  `EXPIRA_EM` datetime DEFAULT NULL,
+  `PAGA_EM` datetime DEFAULT NULL,
+  `CONFIRMADA_POR` int(10) DEFAULT NULL COMMENT 'Operador que confirmou o QR estático',
+  `ULTIMA_CONSULTA` datetime DEFAULT NULL,
+  `MENSAGEM` varchar(500) DEFAULT NULL COMMENT 'Último erro do banco',
+  `FATURAMENTO_ID` int(10) DEFAULT NULL COMMENT 'Nota da venda (cad_nf.CODIGO)',
+  `TITULO_ID` int(10) DEFAULT NULL COMMENT 'Título do PIX (financeiro.ct_receb.CODIGO)',
+  PRIMARY KEY (`ID`),
+  UNIQUE KEY `UNQ_PDV_PIX_TXID` (`TXID`),
+  KEY `IDX_PDV_PIX_VENDA` (`CHAVE_VENDA`),
+  KEY `IDX_PDV_PIX_SESSAO` (`CAIXA_SESSAO_ID`),
+  KEY `IDX_PDV_PIX_SITUACAO` (`SITUACAO`, `CRIADA_EM`)
+) ENGINE=InnoDB DEFAULT CHARSET=latin1 COMMENT='PIX com QR Code do SAX PDV (cobrança dinâmica no banco ou QR estático)';
+
+SET @existe := (SELECT COUNT(*) FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = '${DB_PREFIX}_principal' AND TABLE_NAME = 'empresa_parametros' AND COLUMN_NAME = 'pdv_pix_tipo_recebimento_id');
+SET @tabela := (SELECT COUNT(*) FROM information_schema.TABLES
+                 WHERE TABLE_SCHEMA = '${DB_PREFIX}_principal' AND TABLE_NAME = 'empresa_parametros');
+SET @sql := IF(@existe = 0 AND @tabela = 1,
+  'ALTER TABLE `${DB_PREFIX}_principal`.`empresa_parametros` ADD COLUMN `pdv_pix_tipo_recebimento_id` int(11) DEFAULT NULL COMMENT ''SAX PDV: tipo de recebimento com a integração do banco que gera o QR dinâmico; NULL = só o estático''',
+  'SELECT 1');
+PREPARE st FROM @sql; EXECUTE st; DEALLOCATE PREPARE st;
+
+USE `${DB_PREFIX}_financeiro`;
+SET @existe := (SELECT COUNT(*) FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = '${DB_PREFIX}_financeiro' AND TABLE_NAME = 'ct_mvto' AND COLUMN_NAME = 'CHAVE_PIX');
+SET @sql := IF(@existe = 0,
+  'ALTER TABLE `${DB_PREFIX}_financeiro`.`ct_mvto` ADD COLUMN `CHAVE_PIX` varchar(77) NULL DEFAULT NULL COMMENT ''Chave PIX da conta (QR estático do SAX PDV)''',
   'SELECT 1');
 PREPARE st FROM @sql; EXECUTE st; DEALLOCATE PREPARE st;

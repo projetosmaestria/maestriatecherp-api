@@ -15,6 +15,7 @@
 #  - Inter simulado na porta 3089 e Itaú simulado na porta 3088 (demo/inter_simulado.js e demo/itau_simulado.js; cobrança registrada)
 #  - Google simulado na porta 3087 (demo/google_agenda_simulado.js; OAuth e Calendar do Google Agenda da agenda)
 #  - Receita simulada na porta 3086 (demo/receita_cbs_simulada.js; créditos da CBS)
+#  - PIX simulado na porta 3083 (demo/pix_simulado.js; cobrança PIX do SAX PDV no Sicredi, Sicoob, Inter e Itaú)
 # Reexecutar reinicia os dois. Log da API: $TMPDIR/saxweb-demo/api.log
 #
 # Variáveis opcionais: PORTA_API (3030), PORTA_FRONT (8095), PORTA_CONCILIADORA (3099), FRONT_DIR (../saxweb3.0, ao lado da pasta da API),
@@ -168,6 +169,13 @@ if [ -f "$RUN/receita_cbs.pid" ] && kill -0 "$(cat "$RUN/receita_cbs.pid")" 2>/d
 fi
 RECEITA_CBS_DADOS="$RUN/receita_cbs.json" nohup node "$(dirname "$0")/receita_cbs_simulada.js" "$PORTA_RECEITA_CBS" > "$RUN/receita_cbs.log" 2>&1 &
 echo $! > "$RUN/receita_cbs.pid"
+# --- PIX simulado (cobrança imediata do SAX PDV nos quatro bancos; nada sai da máquina) ---
+PORTA_PIX="${PORTA_PIX:-3083}"
+if [ -f "$RUN/pix.pid" ] && kill -0 "$(cat "$RUN/pix.pid")" 2>/dev/null; then
+  kill "$(cat "$RUN/pix.pid")"; sleep 1
+fi
+nohup node "$(dirname "$0")/pix_simulado.js" "$PORTA_PIX" > "$RUN/pix.log" 2>&1 &
+echo $! > "$RUN/pix.pid"
 # Chave dos acessos do Google Agenda no demo (só dados fictícios; derivada de um texto fixo)
 CHAVE_GOOGLE_DEMO="$(node -e "console.log(require('crypto').createHash('sha256').update('saxweb-demo-google-agenda').digest('hex'))")"
 # Chave de criptografia das credenciais da cobrança no demo (só dados fictícios; derivada de um texto fixo)
@@ -193,6 +201,7 @@ DFE_URL_CTE_EVENTO_HOMOLOGACAO="$SEFAZ_SIM/CTeRecepcaoEventoV4/CTeRecepcaoEvento
 COBRANCA_SICOOB_URL="http://127.0.0.1:$PORTA_SICOOB/cobranca-bancaria/v3" COBRANCA_SICOOB_TOKEN_URL="http://127.0.0.1:$PORTA_SICOOB/token" \
 COBRANCA_CRESOL_URL="http://127.0.0.1:$PORTA_CRESOL" COBRANCA_CRESOL_TOKEN_URL="http://127.0.0.1:$PORTA_CRESOL/token" COBRANCA_CRESOL_APP_SECRET=segredo-demo-cresol \
 COBRANCA_INTER_URL="http://127.0.0.1:$PORTA_INTER" COBRANCA_ITAU_URL="http://127.0.0.1:$PORTA_ITAU" \
+PDV_PIX_SIMULADOR_URL="http://127.0.0.1:$PORTA_PIX" \
 COBRANCA_CHAVE_CRIPTOGRAFIA="$CHAVE_COBRANCA_DEMO" COBRANCA_MOVIMENTO_ESPERA_MS=300 \
 GOOGLE_AGENDA_CLIENT_ID=cliente-demo-google GOOGLE_AGENDA_CLIENT_SECRET=segredo-demo-google GOOGLE_AGENDA_CHAVE="$CHAVE_GOOGLE_DEMO" \
 GOOGLE_AGENDA_REDIRECT_URI="http://localhost:$PORTA_API/google_agenda/retorno" GOOGLE_AGENDA_AGENDADO= \

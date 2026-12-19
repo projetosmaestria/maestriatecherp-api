@@ -180,6 +180,8 @@ async function cancelar(req, chave, corpo = {}) {
 		fora_do_prazo: !!(sefaz && sefaz.fora_do_prazo), autorizado_por: r.autorizadores,
 		// cartão: o estorno é na maquininha
 		cartoes: ((consulta.json(l.PAGAMENTOS) || {}).cartoes || []).map((x) => ({ nome: x.nome, valor: x.valor })),
+		// PIX: a devolução ao cliente é feita pelo aplicativo do banco (o estorno no SAX tira o valor da conta do PIX)
+		pix: Number((consulta.json(l.PAGAMENTOS) || {}).pix) || 0,
 	};
 }
 
