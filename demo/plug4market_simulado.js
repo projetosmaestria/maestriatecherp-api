@@ -24,6 +24,8 @@
 //        "Erro ao gerar etiqueta... Tente novamente em alguns minutos", como a Plug4Market devolve quando ainda não gerou)
 //   GET  /products/:sku | PUT /products/:sku { productId, sku?, stock, crossDockingDays } ou { price, salePrice,
 //        saleDateStart, saleDateEnd, salesChannels } — preço e estoque (SKU desconhecido → 404; SKU em recusarSkus → 400)
+//   GET  /custom-categories | /custom-categories/:id       árvore de categorias personalizadas (raiz e filhos de um nó)
+//   GET  /attributes?type=N                                atributos (0 cor, 1 tamanho, 2 sabor, 3 voltagem, 4 potência, 6 modelo)
 // Pedidos de exemplo para a importação (etapa 4): um que aparece duas vezes na mesma listagem (P4M-1016, repetido), um com
 // SKU que não existe no SAX (P4M-1017, P4M-NAO-EXISTE), um com SKU ligado a dois produtos no demo (P4M-1018, P4M-DUP-006),
 // um de canal com etiqueta (P4M-1019, canal 26) e um kit (P4M-1020).
@@ -42,6 +44,27 @@ const SENHA = 'senha-ficticia-p4m';
 const LOJAS = ['11222333000181', '11222333000262']; // CNPJs das empresas 1 e 2 do demo (fictícios)
 const POR_PAGINA = 10;
 const STATUS = ['CREATED', 'APPROVED', 'INVOICED', 'SHIPPED', 'COMPLETED', 'CANCELED'];
+
+// Árvore de categorias personalizadas da loja (fictícia): { id, parent ('#' = raiz), alternativeId, text, children }
+const CATEGORIAS = [
+  { id: 'c1', parent: '#', alternativeId: 'MODA', text: 'Moda', children: true },
+  { id: 'c11', parent: 'c1', alternativeId: 'MODA-CAMISETAS', text: 'Camisetas', children: false },
+  { id: 'c12', parent: 'c1', alternativeId: 'MODA-CALCADOS', text: 'Calçados', children: true },
+  { id: 'c121', parent: 'c12', alternativeId: 'MODA-CALCADOS-TENIS', text: 'Tênis', children: false },
+  { id: 'c122', parent: 'c12', alternativeId: 'MODA-CALCADOS-SANDALIAS', text: 'Sandálias', children: false },
+  { id: 'c2', parent: '#', alternativeId: 'CASA', text: 'Casa e decoração', children: true },
+  { id: 'c21', parent: 'c2', alternativeId: 'CASA-COZINHA', text: 'Cozinha', children: false },
+  { id: 'c3', parent: '#', alternativeId: 'FERRAMENTAS', text: 'Ferramentas', children: false },
+];
+// Atributos por tipo (GET /attributes?type=N: 0 cor, 1 tamanho, 2 sabor, 3 voltagem, 4 potência, 6 modelo)
+const ATRIBUTOS = {
+  0: [{ id: '1001', value: 'Azul' }, { id: '1002', value: 'Preto' }, { id: '1003', value: 'Branco' }, { id: '1004', value: 'Vermelho' }],
+  1: [{ id: '2001', value: 'P' }, { id: '2002', value: 'M' }, { id: '2003', value: 'G' }, { id: '2004', value: 'GG' }],
+  2: [{ id: '3001', value: 'Morango' }, { id: '3002', value: 'Chocolate' }],
+  3: [{ id: '4001', value: '110V' }, { id: '4002', value: '220V' }, { id: '4003', value: 'Bivolt' }],
+  4: [{ id: '5001', value: '500W' }],
+  6: [{ id: '6001', value: 'Padrão' }],
+};
 
 const p2 = (n) => String(n).padStart(2, '0');
 const iso = (ms) => { const d = new Date(ms); return `${d.getUTCFullYear()}-${p2(d.getUTCMonth() + 1)}-${p2(d.getUTCDate())}T${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}:${p2(d.getUTCSeconds())}Z`; };
@@ -298,6 +321,21 @@ function criar() {
       if (p.status !== 'SHIPPED') return erro(res, 400, 'O pedido precisa estar enviado (SHIPPED) para ser entregue');
       p.deliveredAt = c.deliveredAt || iso(Date.now()); p.status = 'COMPLETED'; tocar(); return responder(res, 200, {});
     }
+    // Catálogo (etapa 6a): categorias personalizadas da loja e atributos (como a Plug4Market: lista na raiz e, para cada nó
+    // com children=true, GET /custom-categories/{id} devolve os filhos)
+    if (rota === 'custom-categories' && M === 'GET') {
+      return responder(res, 200, CATEGORIAS.filter((c) => c.parent === '#'));
+    }
+    if ((x = rota.match(/^custom-categories\/([^/]+)$/)) && M === 'GET') {
+      const id = decodeURIComponent(x[1]);
+      if (!CATEGORIAS.some((c) => c.id === id)) return erro(res, 404, 'Categoria não encontrada');
+      return responder(res, 200, CATEGORIAS.filter((c) => c.parent === id));
+    }
+    if (rota === 'attributes' && M === 'GET') {
+      const tipo = url.searchParams.get('type');
+      if (!(tipo in ATRIBUTOS)) return erro(res, 400, 'type inválido');
+      return responder(res, 200, ATRIBUTOS[tipo]);
+    }
     if ((x = rota.match(/^products\/([^/]+)$/)) && (M === 'GET' || M === 'PUT')) {
       const sku = decodeURIComponent(x[1]);
       const p = dados.produtos.find((y) => y.sku === sku);
@@ -340,7 +378,7 @@ function criar() {
   };
 }
 
-module.exports = { criar, dadosIniciais, montarPedido, USUARIO, SENHA, LOJAS, CANAIS, CANAIS_COM_ETIQUETA, PRODUTOS, PRODUTO_DUP, SKU_INEXISTENTE, STATUS };
+module.exports = { criar, dadosIniciais, montarPedido, USUARIO, SENHA, LOJAS, CANAIS, CANAIS_COM_ETIQUETA, PRODUTOS, PRODUTO_DUP, SKU_INEXISTENTE, STATUS, CATEGORIAS, ATRIBUTOS };
 
 if (require.main === module) {
   const p = Number(process.argv[2]) || 3093;

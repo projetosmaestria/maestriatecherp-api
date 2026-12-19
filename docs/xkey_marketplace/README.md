@@ -13,7 +13,9 @@ No código e no banco: `plug4market`. Para o usuário: sempre **Xkey Marketplace
 | 3 | Fila web: estoque, preço, confirmação, nota (com a etiqueta), rastreio e entrega | Enviado (29/11/2026, `tarefa/xkey-marketplace`) |
 | 4 | Importação de pedidos + tela de pedidos | Enviado (29/11/2026, `tarefa/xkey-marketplace`) |
 | 5 | Fulfillment | Depois |
-| 6 | Catálogo/anúncios, fotos por URL, "Buscar canais" | Depois (até lá no desktop) |
+| 6a | Mais ações > Xkey Marketplace nos cadastros: anúncios e canais por empresa (produto, grade, padronizado), fotos marcadas, categorias do grupo e do subgrupo, códigos das características; "Enviar agora" para o desktop | Em andamento (19/12/2026, `tarefa/xkey-marketplace-catalogo`) |
+| 6b | Envio do catálogo pela web (produto, anúncio, fotos por URL, padronizado) | Depois (até lá no desktop) |
+| 6c | "Buscar canais" por SKU e em massa | Depois |
 | 8 | Desktop pula as empresas `PROCESSADO_POR = 'WEB'` | Enviado (newsax `tarefa/xkey-marketplace`, falta compilar e testar) |
 
 **Piloto: base `rem`** — nada foi alterado nela; aplicar o script e configurar só quando o piloto for marcado.
@@ -162,6 +164,32 @@ permissões 403, 404, 422, gravação só das colunas existentes, volta ao deskt
   na primeira leitura; 5) "Sincronizar agora" só lê os pedidos se o usuário também tiver a 433.75; 6) data de entrega vazia
   espera, sem gastar tentativa, em vez de mandar uma data inválida.
 - Testes: `test/geral/plug4market_fila.test.js` e `plug4market_pedidos.test.js`.
+
+## Etapa 6a (19/12/2026)
+
+Decisões aprovadas em 19/12/2026 (todas as recomendações): entregas 6a (vínculos), 6b (envio pela web) e 6c (buscar canais);
+permissões sem código novo (consultar 1014.01/315.01, gravar 1014.03/315.03/433.74, enviar 433.74 — descrição da 433.74
+ampliada); anúncios atualizados pelo ID e canais pela diferença (o desktop apagava e recriava); SKU repetido na empresa = 422
+(mesmo tipo; produto × padronizado entre si); fotos marcadas na própria janela (a grade não envia fotos, como no desktop);
+padronizado continua como produto simples (6b: com `productId` no anúncio do Mercado Livre); anúncio inativo é pulado sem
+parar os demais (6b); grupo/subgrupo sem a flag "Ativo" (o envio nunca a leu; o valor gravado fica), árvore só com o último
+nível e a categoria principal na mesma janela; "Atualizar categorias" troca o cache da empresa; característica com o campo da
+variação e os códigos por empresa (código apagado sai; só a empresa enviada é trocada); colunas e filtro "Anúncio"/"SKU" em
+Produtos só com a integração ativa; desktop sem mudança.
+
+- Levantamento do desktop: `TFrmProdutoFilialPlug4Market` (+ `...Canais`), `TFrmGrupoFilialPlug4Market`,
+  `TFrmCaracteristicaFilialPlug4Market` e `TFrmPesquisaAtributosPlug4Market` (pasta `_Shared/integracoes/Plug4Market/`);
+  nenhuma delas conferia permissão.
+- Banco: `scripts_banco/script_plug4market_catalogo.sql` (SKU de 100 na grade e no padronizado; sai a chave estrangeira que
+  ligava o anúncio da grade e do padronizado a `cad_prod`; órfãos → NULL; chaves únicas em canais, grupo/subgrupo por empresa
+  e códigos das características, com os repetidos apagados; índice e limpeza do cache de categorias).
+- API: `services/integracao/plug4market/{anuncios,categorias,caracteristicas}.js` e `controllers/integracao/plug4market_catalogo.js`
+  (rotas `/integracao/plug4market/catalogo/:tipo/:id`, `/categorias/:tipo/:id`, `/caracteristica/:id`,
+  `/empresa/:id/categorias-loja` e `/empresa/:id/atributos`). Chamadas à loja (categorias e atributos) com o cliente da
+  empresa: na empresa do desktop só login, sem gravar token. "Enviar agora" põe PRODUTO/ANUNCIO/FOTO (ou PADRONIZADO/...) na
+  fila para as empresas do desktop; as da web esperam a 6b (409 com o aviso).
+- Simulador: `GET /custom-categories`, `/custom-categories/:id` e `/attributes?type=N`.
+- Testes: `test/geral/plug4market_catalogo.test.js`.
 
 ## Pendências
 
