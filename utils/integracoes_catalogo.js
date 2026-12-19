@@ -95,7 +95,7 @@ const INTEGRACOES = [
     {
         chave: 'demander', nome: 'Demander', bloco: 'forca_vendas', logo: 'demander', cor: '#ff5722', nivel: 'empresa', web: 'refeita',
         descricao: 'Portal B2B Demander: pedidos e orçamentos do portal no SAX, com o cadastro dos clientes novos.',
-        flag: [tab('integracao_demander')], tela: 'param/integracoes/demander', icone: 'fa-handshake-o',
+        flag: [tab('integracao_demander')], tela: 'param/integracoes/demander', icone: 'fa-handshake',
         caminhoDesktop: MENU + 'Demander', permissoes: ['1014.01', '315.01', '433.94'],
     },
     desktop('solumobi', 'Solumobi', 'forca_vendas', 'Força de vendas Solumobi.', '#0288d1', [emp('INTEGRACAO_SOLUMOBI', ['ATIVO'])], CADASTRO + 'Solumobi'),

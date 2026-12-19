@@ -165,7 +165,20 @@ async function resumoDasLinhas(linhas) {
             .forEach((x) => nomes.set(Number(x.c), x.d));
     }
     const cli = p.cliente || {};
+    // Nomes dos códigos do pedido (vazio quando o código não existe no SAX: a pendência já avisa)
+    const nome = async (sql, codigo) => {
+        if (!/^\d+$/.test(String(codigo ?? '').trim())) return '';
+        const [l] = await consultar(sql, { c: Number(codigo) }).catch(() => []);
+        return l ? String(l.n || '').trim() : '';
+    };
+    const nomes2 = {
+        forma_pagamento_nome: await nome(`SELECT NOME n FROM ${P()}_financeiro.tip_rece WHERE CODIGO = :c`, p.forma_pagamento),
+        condicao_pagamento_nome: await nome(`SELECT DESCRICAO n FROM ${P()}_publico.cad_fpgt WHERE CODIGO = :c`, p.condicao_pagamento),
+        lista_preco_nome: await nome(`SELECT DESCRICAO n FROM ${P()}_publico.tab_precos WHERE CODIGO = :c`, p.lista_preco),
+        transportadora_nome: await nome(`SELECT IF(TRIM(IFNULL(NOME_FANTASIA, '')) <> '', NOME_FANTASIA, RAZAO_SOCIAL) n FROM ${P()}_publico.cad_forn WHERE CODIGO = :c`, p.transportadora),
+    };
     return {
+        ...nomes2,
         emissao: p.emissao, previsao_entrega: p.previsao_entrega, status: p.status, tipo_pedido: p.tipo_pedido, cancelado: p.cancelado,
         forma_pagamento: p.forma_pagamento, condicao_pagamento: p.condicao_pagamento, lista_preco: p.lista_preco, transportadora: p.transportadora,
         ordem_compra: p.ordem_compra, valor_produtos: p.valor_produtos, valor_desconto: p.valor_desconto, valor_frete: p.valor_frete,
