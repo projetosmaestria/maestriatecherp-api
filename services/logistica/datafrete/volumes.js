@@ -61,7 +61,7 @@ function validarVolumes(lista) {
 /** Linha da cotação do pedido (a primeira) com a transportadora. */
 async function linha(pedido, transaction) {
     const [c] = await sel(`
-        SELECT c.ID id, c.DATA data, c.VALOR valor, c.COTACAO_SELECIONADA_ID selecionada, c.DATA_PREVISAO_ENTREGA previsao, c.TRANSPORTADORA_ID transportadora,
+        SELECT c.ID id, DATE_FORMAT(c.DATA, '%Y-%m-%d %T') data, c.VALOR valor, c.COTACAO_SELECIONADA_ID selecionada, c.DATA_PREVISAO_ENTREGA previsao, c.TRANSPORTADORA_ID transportadora,
                c.COTACAO_MANUAL manual, c.NUMERO_COTACAO_MANUAL numero_manual, c.OBSERVACAO_MANUAL observacao_manual,
                TRIM(COALESCE(NULLIF(TRIM(f.NOME_FANTASIA), ''), f.RAZAO_SOCIAL)) transportadora_nome
           FROM ${P()}_principal.cotacao_frete_pedido c
@@ -78,7 +78,7 @@ function paraCotacao(c) {
     if (!(valor > 0) && !selecionada && !manual) return null;
     return {
         tipo: manual ? 'MANUAL' : 'INTEGRACAO',
-        data: c.data ? String(c.data instanceof Date ? c.data.toISOString() : c.data).replace('T', ' ').slice(0, 19) : null,
+        data: c.data || null,
         valor,
         previsao: dataIso(c.previsao),
         transportadora: Number(c.transportadora) > 0 ? { codigo: Number(c.transportadora), nome: texto(c.transportadora_nome) } : null,
