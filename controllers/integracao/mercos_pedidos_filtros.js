@@ -62,7 +62,7 @@ function colunas() {
 }
 
 const ATALHOS = [
-    { nome: 'Com erro (não entraram no SAX)', definicao: { op: 'E', itens: [{ campo: 'situacao', operador: 'em', valor: ['COM_ERRO'] }] } },
+    { nome: 'Não importados (pendência ou erro)', definicao: { op: 'E', itens: [{ campo: 'situacao', operador: 'em', valor: ['COM_ERRO'] }] } },
     { nome: 'Com pendência', definicao: { op: 'E', itens: [{ campo: 'com_pendencia', operador: 'sim' }] } },
     { nome: 'Orçamentos em aberto no SAX', definicao: { op: 'E', itens: [{ campo: 'situacao_sax', operador: 'em', valor: ['EA'] }] } },
     { nome: 'Pedidos de compra', definicao: { op: 'E', itens: [{ campo: 'destino', operador: 'em', valor: ['COMPRA'] }] } },

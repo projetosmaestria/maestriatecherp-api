@@ -36,7 +36,7 @@ const MAX_TENTATIVAS = 5;
 const ESPERAS_MINUTOS = [5, 15, 60, 240];
 const FOLGA_MINUTOS = 10;
 const DIAS_INICIAIS = Number(process.env.MERCOS_PEDIDOS_DIAS_INICIAIS) || 3;
-const SITUACOES = { AGUARDANDO: 'Aguardando', IMPORTADO: 'Importado', COM_ERRO: 'Com erro', DESCARTADO: 'Descartado', CANCELADO: 'Cancelado' };
+const SITUACOES = { AGUARDANDO: 'Aguardando', IMPORTADO: 'Importado', COM_ERRO: 'Não importado', DESCARTADO: 'Descartado', CANCELADO: 'Cancelado' };
 const STATUS_MERCOS = { ORCAMENTO: 'Orçamento', PEDIDO: 'Pedido', CANCELADO: 'Cancelado' };
 /** Prioridade da pendência no desktop (posição do objeto na lista de InserePendenciaIntegracaoMercos + 1). */
 const PRIORIDADES = { ESTOQUE_PRODUTO: 15, STATUS_PEDIDO: 21 };
