@@ -24,6 +24,10 @@
 --              a 020.07 continua sendo cancelar a venda ainda em andamento)
 --       156.04 Abertura de Caixa - Sangria
 --       156.05 Abertura de Caixa - Suprimento
+--  6. financeiro.pdv_fechamento (nova): fechamento cego do caixa no PDV (decisões de 19/12/2026). O operador conta o
+--     dinheiro da gaveta sem ver o saldo; uma linha por sessão de caixa (mov_caixa) com o dinheiro calculado, o
+--     informado e a diferença, quem fechou, a estação e quando. A diferença só aparece para quem tem a 156.03.
+--     Fechar de novo a mesma sessão (depois de reaberta) regrava a linha; a mudança fica no log de auditoria.
 --
 -- As autorizações na hora do supervisor (senha digitada na estação) usam a tabela xlog.conferencia_autorizacao do
 -- script_conferencia_api.sql, que precisa estar aplicado antes.
@@ -107,3 +111,19 @@ INSERT IGNORE INTO `${DB_PREFIX}_principal`.`permissoes_funcoes` (PERMISSOES_ITE
   (0, '020', 'Venda rápida', 'Cancelar cupom emitido', '14', '020.14', NULL),
   (0, '156', 'Abertura de Caixa', 'Sangria', '04', '156.04', NULL),
   (0, '156', 'Abertura de Caixa', 'Suprimento', '05', '156.05', NULL);
+
+-- 6. Fechamento cego do caixa no PDV --------------------------------------------------------------------------------------
+USE `${DB_PREFIX}_financeiro`;
+CREATE TABLE IF NOT EXISTS `${DB_PREFIX}_financeiro`.`pdv_fechamento` (
+  `ID` int(10) NOT NULL AUTO_INCREMENT,
+  `SESSAO_ID` int(10) NOT NULL COMMENT 'Sessão de caixa fechada (mov_caixa.CODIGO)',
+  `ESTACAO_ID` int(10) DEFAULT NULL COMMENT 'Estação do PDV que fechou (principal.pdv_estacao.ID)',
+  `DINHEIRO_CALCULADO` decimal(15,2) NOT NULL DEFAULT '0.00' COMMENT 'Saldo em dinheiro calculado no fechamento',
+  `DINHEIRO_INFORMADO` decimal(15,2) NOT NULL DEFAULT '0.00' COMMENT 'Dinheiro contado pelo operador (sem ver o calculado)',
+  `DIFERENCA` decimal(15,2) NOT NULL DEFAULT '0.00' COMMENT 'Informado - calculado (negativo = faltou dinheiro)',
+  `USUARIO_ID` int(10) NOT NULL DEFAULT '0' COMMENT 'Operador que fechou (publico.cad_vend.CODIGO)',
+  `FECHADO_EM` datetime DEFAULT NULL,
+  PRIMARY KEY (`ID`),
+  UNIQUE KEY `UNQ_PDV_FECHAMENTO_SESSAO` (`SESSAO_ID`),
+  KEY `IDX_PDV_FECHAMENTO_ESTACAO` (`ESTACAO_ID`, `FECHADO_EM`)
+) ENGINE=InnoDB DEFAULT CHARSET=latin1 COMMENT='Fechamento cego do caixa no SAX PDV (dinheiro contado x calculado)';

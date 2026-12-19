@@ -26,3 +26,9 @@ module.exports.buscarProdutos = (req, res) => responder(res, servico.buscarProdu
 module.exports.buscarClientes = (req, res) => responder(res, servico.buscarClientes(req, req.query));
 module.exports.autorizar = (req, res) => responder(res, servico.autorizar(req, req.body || {}), 201);
 module.exports.gravarVenda = (req, res) => responder(res, servico.gravarVenda(req, req.body || {}), 201);
+module.exports.situacaoCaixa = (req, res) => responder(res, servico.situacaoCaixa(req, req.query));
+module.exports.contasCaixa = (req, res) => responder(res, servico.contasCaixa(req, req.query));
+module.exports.abrirCaixa = (req, res) => responder(res, servico.abrirCaixa(req, req.body || {}), 201);
+module.exports.sangria = (req, res) => responder(res, servico.sangria(req, req.body || {}), 201);
+module.exports.suprimento = (req, res) => responder(res, servico.suprimento(req, req.body || {}), 201);
+module.exports.fecharCaixa = (req, res) => responder(res, servico.fecharCaixa(req, req.body || {}));

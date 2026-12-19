@@ -59,7 +59,7 @@ router.get('/clientes', verificarjwt, (req, res) => {
 router.post('/autorizacoes', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas'] */
 	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-	/* #swagger.description = `Senha do supervisor: <code>{ permissao, usuario, senha }</code>. Confere o login (tentativas, bloqueio) e a permissão de quem autoriza e devolve um token de 5 minutos, de uso único, preso à permissão, ao operador e à estação, para mandar em <code>autorizacoes</code> da venda. Vale para 020.02, 020.03, 020.04, 020.06, 020.07, 020.08, 020.12, 020.13 e 020.14; cancelar item (020.06) e cancelar a venda em andamento (020.07) não gravam nada: a autorização fica registrada e volta <code>usada: true</code>.` */
+	/* #swagger.description = `Senha do supervisor: <code>{ permissao, usuario, senha }</code>. Confere o login (tentativas, bloqueio) e a permissão de quem autoriza e devolve um token de 5 minutos, de uso único, preso à permissão, ao operador e à estação, para mandar em <code>autorizacoes</code> da venda. Vale para 020.02, 020.03, 020.04, 020.06, 020.07, 020.08, 020.12, 020.13, 020.14 e, no caixa, 156.01 (abrir/fechar), 156.04 (sangria) e 156.05 (suprimento); cancelar item (020.06) e cancelar a venda em andamento (020.07) não gravam nada: a autorização fica registrada e volta <code>usada: true</code>.` */
 	pdv.autorizar(req, res);
 });
 
@@ -68,6 +68,48 @@ router.post('/vendas', verificarjwt, (req, res) => {
 	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
 	/* #swagger.description = `Grava a venda direto no faturamento (nota de saída com o perfil da Venda rápida), numa transação só: itens com o estoque, impostos, títulos, baixa dos títulos à vista no caixa aberto do operador (dinheiro com troco, PIX e cartões; "a prazo" pela forma do cliente), dados do consumidor da NFC-e (CPF/nome), autorizações usadas e o registro da venda da estação. Corpo: <code>{ empresa, chave (UUID da estação), cliente, cpf, nome, vendedor, itens: [{ produto, quantidade, valor_unitario, desconto, unidade_id, multiplicado, lotes }], desconto_geral, total, pagamentos: { dinheiro, pix, cartoes: [{ cartao, valor, parcelas, doc, autorizacao }], prazo }, autorizacoes: [token], offline, vendida_em }</code>. A chave torna a gravação idempotente: a mesma venda de novo devolve a já gravada com <code>repetida: true</code>. Caixa obrigatório (422 caixa_fechado). Valor unitário diferente do preço exige 020.02, desconto 020.08, multiplicador conforme a empresa (020.12), preço abaixo do mínimo 020.03, venda bloqueada 020.04: sem a permissão, 403 precisa_autorizacao com a <code>permissao</code> para pedir a senha do supervisor. Total diferente do calculado: 409 total_diferente.` */
 	pdv.gravarVenda(req, res);
+});
+
+router.get('/caixa', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Caixa do SAX PDV na <code>empresa</code>: o caixa configurado na estação desta máquina, a sessão aberta do operador (<code>da_estacao</code> diz se é a do caixa da estação) e as permissões 156.01 (abrir/fechar), 156.04 (sangria), 156.05 (suprimento) e 156.03 (ver saldos). Os <code>saldos</code> da sessão só voltam com a 156.03 (fechamento cego).` */
+	pdv.situacaoCaixa(req, res);
+});
+
+router.get('/caixa/contas', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Contas para a sangria, o suprimento e o fundo de troco: contas movimento ativas que não são caixa, liberadas ao operador (empresa e conta), as da <code>empresa</code> primeiro.` */
+	pdv.contasCaixa(req, res);
+});
+
+router.post('/caixa/abrir', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Abre o caixa da estação para o operador. Corpo: <code>{ empresa, fundo_troco, conta, autorizacoes }</code>. O fundo de troco é opcional; com valor, lança um suprimento da <code>conta</code> escolhida para o caixa, com o plano das transferências (Parâmetros do sistema). Exige 156.01 e, com o fundo, 156.05; sem elas, 403 precisa_autorizacao com a <code>permissao</code> para pedir a senha do supervisor. 409 se o operador já tem outro caixa aberto.` */
+	pdv.abrirCaixa(req, res);
+});
+
+router.post('/caixa/sangria', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Sangria: tira dinheiro do caixa aberto da estação para a <code>conta</code> escolhida. Corpo: <code>{ empresa, valor, conta, historico, autorizacoes }</code>. Exige 156.04 (ou a senha do supervisor). Limitada ao dinheiro do caixa: sem a 156.03 a recusa não mostra o saldo (422 sangria_acima_do_caixa). Os saldos depois da sangria só voltam com a 156.03.` */
+	pdv.sangria(req, res);
+});
+
+router.post('/caixa/suprimento', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Suprimento: põe dinheiro da <code>conta</code> escolhida no caixa aberto da estação. Corpo: <code>{ empresa, valor, conta, historico, autorizacoes }</code>. Exige 156.05 (ou a senha do supervisor).` */
+	pdv.suprimento(req, res);
+});
+
+router.post('/caixa/fechar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Fechamento cego do caixa da estação: o operador informa só o dinheiro contado (<code>{ empresa, dinheiro, autorizacoes }</code>), sem ver o saldo. Fecha a sessão (saldos gravados) e guarda o informado, o calculado e a diferença. O calculado e a diferença só voltam com a 156.03; o operador vê só "caixa fechado". Exige 156.01 (ou a senha do supervisor). 503 sem_script se a base não tem a tabela do fechamento.` */
+	pdv.fecharCaixa(req, res);
 });
 
 module.exports = router;

@@ -42,6 +42,9 @@ const AUTORIZAVEIS = {
 	'020.12': 'multiplicar itens',
 	'020.13': 'trocar o vendedor',
 	'020.14': 'cancelar um cupom já emitido',
+	'156.01': 'abrir ou fechar o caixa',
+	'156.04': 'fazer sangria',
+	'156.05': 'fazer suprimento',
 };
 
 /**
