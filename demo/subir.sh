@@ -15,7 +15,7 @@
 #  - Inter simulado na porta 3089 e Itaú simulado na porta 3088 (demo/inter_simulado.js e demo/itau_simulado.js; cobrança registrada)
 #  - Google simulado na porta 3087 (demo/google_agenda_simulado.js; OAuth e Calendar do Google Agenda da agenda)
 #  - Receita simulada na porta 3086 (demo/receita_cbs_simulada.js; créditos da CBS)
-#  - PIX simulado na porta 3083 (demo/pix_simulado.js; cobrança PIX do SAX PDV no Sicredi, Sicoob, Inter e Itaú)
+#  - PIX simulado na porta 3090 (demo/pix_simulado.js; cobrança PIX do SAX PDV no Sicredi, Sicoob, Inter e Itaú)
 # Reexecutar reinicia os dois. Log da API: $TMPDIR/saxweb-demo/api.log
 #
 # Variáveis opcionais: PORTA_API (3030), PORTA_FRONT (8095), PORTA_CONCILIADORA (3099), FRONT_DIR (../saxweb3.0, ao lado da pasta da API),
@@ -170,7 +170,7 @@ fi
 RECEITA_CBS_DADOS="$RUN/receita_cbs.json" nohup node "$(dirname "$0")/receita_cbs_simulada.js" "$PORTA_RECEITA_CBS" > "$RUN/receita_cbs.log" 2>&1 &
 echo $! > "$RUN/receita_cbs.pid"
 # --- PIX simulado (cobrança imediata do SAX PDV nos quatro bancos; nada sai da máquina) ---
-PORTA_PIX="${PORTA_PIX:-3083}"
+PORTA_PIX="${PORTA_PIX:-3090}"
 if [ -f "$RUN/pix.pid" ] && kill -0 "$(cat "$RUN/pix.pid")" 2>/dev/null; then
   kill "$(cat "$RUN/pix.pid")"; sleep 1
 fi

@@ -1,7 +1,7 @@
 // Simulador da API Pix (cobrança imediata /cob, padrão do BACEN) do Sicredi, Sicoob, Inter e Itaú para o SAX PDV no
 // ambiente demo e nos testes (dados fictícios; nada sai da máquina). Sobe junto com a API demo (subir.sh), que usa
 // PDV_PIX_SIMULADOR_URL apontando para cá.
-// Sozinho: node demo/pix_simulado.js [porta]   (padrão 3083)
+// Sozinho: node demo/pix_simulado.js [porta]   (padrão 3090)
 // Nos testes: const sim = require('./demo/pix_simulado').criar(); const porta = await sim.ouvir(0); ... sim.fechar()
 //
 // Rotas imitadas (sem TLS mútuo: o simulador só atende 127.0.0.1), {banco} = sicredi, sicoob, inter ou itau:
@@ -99,13 +99,13 @@ function criar() {
 
 	return {
 		cobs, conf, chamadas, pagar,
-		ouvir: (porta = 3083) => new Promise((ok) => servidor.listen(porta, '127.0.0.1', () => ok(servidor.address().port))),
+		ouvir: (porta = 3090) => new Promise((ok) => servidor.listen(porta, '127.0.0.1', () => ok(servidor.address().port))),
 		fechar: () => new Promise((ok) => servidor.close(() => ok())),
 	};
 }
 
 if (require.main === module) {
-	const porta = Number(process.argv[2]) || 3083;
+	const porta = Number(process.argv[2]) || 3090;
 	criar().ouvir(porta).then((p) => console.log(`PIX simulado (Sicredi, Sicoob, Inter, Itaú) em http://127.0.0.1:${p}`));
 }
 
