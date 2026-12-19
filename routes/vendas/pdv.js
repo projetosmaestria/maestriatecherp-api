@@ -12,7 +12,7 @@ var pdv = require('../../controllers/vendas/pdv');
 router.get('/contexto', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas'] */
 	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-	/* #swagger.description = `Contexto do SAX PDV para a empresa da estação (<code>empresa</code>): a estação desta máquina (null = ainda não configurada), a série pelo documento da estação (NFC-e ou não fiscal), a transação (a da estação ou a primeira de saída do terminal de caixa), o cliente padrão da empresa com a tabela e a forma, o vendedor inicial (VENDEDOR_PRINC) e se é obrigatório, os cartões ativos da empresa, a conta do PIX, o caixa aberto do operador, os parâmetros da Venda rápida (incluir ao ler, multiplicador e máximo, descrição pela referência, separação automática, casas da quantidade), se a venda offline está ligada, as permissões 020 e 156 e os avisos do que falta configurar.` */
+	/* #swagger.description = `Contexto do SAX PDV para a empresa da estação (<code>empresa</code>): a estação desta máquina (null = ainda não configurada), a série pelo documento da estação (NFC-e ou não fiscal), a transação (a da estação ou a primeira de saída do terminal de caixa), o cliente padrão da empresa com a tabela e a forma, o vendedor inicial (VENDEDOR_PRINC) e se é obrigatório, os cartões ativos da empresa (com <code>exige_doc</code> quando a baixa pede o DOC/NSU do comprovante: DOC obrigatório da empresa ou cartão integrado à XKEY Conciliação), a conta do PIX, o caixa aberto do operador, os parâmetros da Venda rápida (incluir ao ler, multiplicador e máximo, descrição pela referência, separação automática, casas da quantidade), se a venda offline está ligada, as permissões 020 e 156 e os avisos do que falta configurar.` */
 	pdv.contexto(req, res);
 });
 
@@ -23,6 +23,12 @@ router.get('/estacoes', verificarjwt, (req, res) => {
 	pdv.estacoes(req, res);
 });
 
+router.get('/estacao/opcoes', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Opções da configuração da estação na <code>empresa</code>: documentos, séries de NFC-e (modelo 65) e não fiscais, transações de saída ativas (as do terminal de caixa primeiro) e caixas. Exige 020.11 (Alterar Empresa/Filial) ou supervisor.` */
+	pdv.opcoesEstacao(req, res);
+});
 router.put('/estacao', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas'] */
 	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
@@ -40,10 +46,16 @@ router.get('/produto/:codigo', verificarjwt, (req, res) => {
 router.get('/produtos', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas'] */
 	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-	/* #swagger.description = `Busca por nome ou código do fabricante (<code>busca</code>, palavras em qualquer ordem), produtos ativos, até 30, com o preço para o <code>cliente</code>.` */
+	/* #swagger.description = `Busca por nome ou código do fabricante (<code>busca</code>, palavras em qualquer ordem), produtos ativos, até 30, com o preço para o <code>cliente</code>. Com <code>codigos</code> (códigos internos separados por vírgula, até 500), devolve esses produtos com o preço para o cliente (a tela recalcula os itens quando o cliente muda).` */
 	pdv.buscarProdutos(req, res);
 });
 
+router.get('/clientes', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Cliente da venda (F2): <code>busca</code> pelo CPF/CNPJ, pelo código ou pelo nome (palavras em qualquer ordem); só ativos, até 20, com a cidade e se está bloqueado.` */
+	pdv.buscarClientes(req, res);
+});
 router.post('/autorizacoes', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas'] */
 	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */

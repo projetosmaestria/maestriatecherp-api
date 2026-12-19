@@ -19,8 +19,10 @@ function responder(res, promessa, status = 200) {
 
 module.exports.contexto = (req, res) => responder(res, servico.contexto(req, req.query.empresa));
 module.exports.estacoes = (req, res) => responder(res, servico.estacoes(req, req.query.empresa));
+module.exports.opcoesEstacao = (req, res) => responder(res, servico.opcoesEstacao(req, req.query.empresa));
 module.exports.configurarEstacao = (req, res) => responder(res, servico.configurarEstacao(req, req.body || {}));
 module.exports.produtoPorCodigo = (req, res) => responder(res, servico.produtoPorCodigo(req, req.params.codigo, req.query));
 module.exports.buscarProdutos = (req, res) => responder(res, servico.buscarProdutos(req, req.query));
+module.exports.buscarClientes = (req, res) => responder(res, servico.buscarClientes(req, req.query));
 module.exports.autorizar = (req, res) => responder(res, servico.autorizar(req, req.body || {}), 201);
 module.exports.gravarVenda = (req, res) => responder(res, servico.gravarVenda(req, req.body || {}), 201);

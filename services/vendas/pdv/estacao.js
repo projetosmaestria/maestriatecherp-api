@@ -143,4 +143,28 @@ async function configurar(req, corpo = {}) {
 	return depois;
 }
 
-module.exports = { DOCUMENTOS, MODELOS_FISCAIS, montar, daMaquina, registrarContato, listar, configurar };
+/**
+ * GET /pdv/estacao/opcoes?empresa= — o que pode ser escolhido na configuração da estação (020.11 ou supervisor): as
+ * séries da empresa (NFC-e = modelo 65; não fiscal = as que não são NF-e, NFC-e nem NFS-e), as transações de saída
+ * ativas (as do terminal de caixa primeiro) e os caixas (contas do tipo caixa da empresa ou sem empresa).
+ */
+async function opcoes(req, filialQuery) {
+	const filial = c.inteiro(filialQuery);
+	if (!(await filiais.liberada(req, filial))) throw new regras.ErroPdv(403, 'empresa_nao_liberada', 'Empresa não liberada para você.');
+	await c.exigirPermissao(req, '020.11', 'configurar a estação do SAX PDV');
+	const series = await c.consultar(`SELECT CODIGO, TRIM(NOME) NOME, TRIM(MODELO) MODELO FROM ${c.PRI()}.series WHERE FILIAL = :filial ORDER BY NOME`, { filial });
+	const transacoes = await c.consultar(`SELECT CODIGO, TRIM(NOME) NOME, TERM_CAIXA FROM ${c.PRI()}.transacoes
+		WHERE FILIAL = :filial AND ENT_SAI = 'S' AND IFNULL(ATIVA, 'S') <> 'N' ORDER BY IF(TERM_CAIXA = 'S', 0, 1), NOME`, { filial });
+	const caixas = await c.consultar(`SELECT CODIGO, TRIM(NOME) NOME FROM ${c.P()}_financeiro.ct_mvto
+		WHERE TIPO_CONTA = 'C' AND IFNULL(FILIAL, 0) IN (0, :filial) ORDER BY NOME`, { filial });
+	const serie = (s) => ({ codigo: Number(s.CODIGO), nome: c.texto(s.NOME), modelo: c.texto(s.MODELO) });
+	return {
+		documentos: Object.entries(DOCUMENTOS).map(([codigo, nome]) => ({ codigo, nome })),
+		series_nfce: series.filter((s) => c.texto(s.MODELO) === '65').map(serie),
+		series_nao_fiscais: series.filter((s) => !MODELOS_FISCAIS.includes(c.texto(s.MODELO))).map(serie),
+		transacoes: transacoes.map((t) => ({ codigo: Number(t.CODIGO), nome: c.texto(t.NOME), terminal_caixa: c.sim(t.TERM_CAIXA) })),
+		caixas: caixas.map((x) => ({ codigo: Number(x.CODIGO), nome: c.texto(x.NOME) })),
+	};
+}
+
+module.exports = { DOCUMENTOS, MODELOS_FISCAIS, montar, daMaquina, registrarContato, listar, opcoes, configurar };

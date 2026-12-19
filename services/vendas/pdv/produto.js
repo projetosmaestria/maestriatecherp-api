@@ -151,10 +151,16 @@ async function porCodigo(req, codigoLido, query = {}) {
 	return { via, produto, quantidade, multiplicado: !!multiplicador, total_etiqueta: total };
 }
 
-/** GET /pdv/produtos?empresa=&busca=&cliente= — busca por nome (palavras em qualquer ordem) ou código. */
+/**
+ * GET /pdv/produtos?empresa=&busca=&cliente= — busca por nome (palavras em qualquer ordem) ou código. Com
+ * <code>codigos=1,2,3</code> (códigos internos, até 500), devolve esses produtos com o preço para o cliente: a tela
+ * recalcula os itens quando o cliente da venda muda.
+ */
 async function buscar(req, query = {}) {
 	const filial = c.inteiro(query.empresa);
 	const b = await base(req, filial, query.cliente);
+	const codigos = [...new Set(c.texto(query.codigos).split(',').map((x) => c.inteiro(x)).filter((x) => x > 0))].slice(0, 500);
+	if (codigos.length) return { produtos: await montar(b, filial, codigos.map((codigo) => ({ codigo }))) };
 	const palavras = regras.palavras(query.busca);
 	if (!palavras.length) return { produtos: [] };
 	const r = {};

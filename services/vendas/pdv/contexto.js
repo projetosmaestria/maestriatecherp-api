@@ -134,8 +134,12 @@ async function contexto(req, filialQuery) {
 	const cli = emp.cliente_padrao ? await cliente(emp.cliente_padrao) : null;
 	const vendedorCodigo = regrasNota.vendedorInicial({ parametro: par.vendedor_principal, vendedorCliente: cli && cli.vendedor, usuario: req.userId });
 	const vendedor = vendedorCodigo ? { codigo: vendedorCodigo, apelido: await c.apelidoDe(vendedorCodigo) } : null;
+	// DOC (NSU) do comprovante: a baixa exige com "DOC obrigatório" da empresa ou no cartão integrado à XKEY Conciliação
+	const docObrigatorio = c.sim(((await c.primeira(`SELECT DOC_OBRIGATORIO FROM ${c.PRI()}.empresas WHERE FILIAL = :f`, { f: filial })) || {}).DOC_OBRIGATORIO);
+	const conciliadora = await cartao.integracaoAtiva(null, filial);
 	const cartoes = (await cartao.listar(null, { condicaoFilial: ` AND M.FILIAL = ${Number(filial)}` })).map((x) => ({
 		codigo: Number(x.codigo), nome: c.texto(x.nome), tipo: c.texto(x.tipo) === 'D' ? 'debito' : 'credito', parcelas_padrao: Number(x.parcelas_padrao) || 1,
+		exige_doc: docObrigatorio || (conciliadora && c.texto(x.integrar_conciliadora).toUpperCase() === 'S'),
 	}));
 	const sessao = await caixa.abertaDoUsuario(null, req.userId);
 	const avisos = [];
@@ -163,4 +167,36 @@ async function contexto(req, filialQuery) {
 	};
 }
 
-module.exports = { parametrosSistema, empresa, transacao, tiposRecebimento, cliente, serieDaEstacao, exigirAcesso, contexto };
+/**
+ * GET /pdv/clientes?empresa=&busca= — cliente da venda (F2): pelo CPF/CNPJ (só dígitos) ou pelo nome (palavras em
+ * qualquer ordem), só os ativos, até 20, com a cidade e se está bloqueado (a nota confere o bloqueio ao gravar).
+ */
+async function buscarClientes(req, query = {}) {
+	const filial = c.inteiro(query.empresa);
+	await exigirAcesso(req, filial);
+	const busca = c.texto(query.busca);
+	const digitos = busca.replace(/\D/g, '');
+	const r = {};
+	let cond;
+	if (digitos.length >= 11 && digitos.length === busca.replace(/[\s./-]/g, '').length) {
+		r.doc = digitos;
+		cond = `REPLACE(REPLACE(REPLACE(REPLACE(C.CPF, '.', ''), '-', ''), '/', ''), ' ', '') = :doc`;
+	} else if (/^\d+$/.test(busca)) {
+		r.codigo = Number(busca);
+		cond = 'C.CODIGO = :codigo';
+	} else {
+		const palavras = regras.palavras(busca);
+		if (!palavras.length) return { clientes: [] };
+		cond = palavras.map((p, i) => { r[`p${i}`] = `%${p}%`; return `C.NOME LIKE :p${i}`; }).join(' AND ');
+	}
+	const linhas = await c.consultar(`SELECT C.CODIGO, TRIM(C.NOME) NOME, TRIM(C.CPF) CPF, TRIM(C.CIDADE) CIDADE, TRIM(C.ESTADO) ESTADO, C.BLOQUEADO
+		FROM ${c.PUB()}.cad_clie C WHERE IFNULL(C.ATIVO, 'S') <> 'N' AND ${cond} ORDER BY C.NOME LIMIT 20`, r);
+	return {
+		clientes: linhas.map((l) => ({
+			codigo: Number(l.CODIGO), nome: c.texto(l.NOME), documento: c.texto(l.CPF), cidade: c.texto(l.CIDADE), estado: c.texto(l.ESTADO),
+			bloqueado: c.texto(l.BLOQUEADO).toUpperCase() === 'S',
+		})),
+	};
+}
+
+module.exports = { parametrosSistema, empresa, transacao, tiposRecebimento, cliente, serieDaEstacao, exigirAcesso, contexto, buscarClientes };

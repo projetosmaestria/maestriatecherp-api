@@ -91768,7 +91768,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Contexto do SAX PDV para a empresa da estação (<code>empresa</code>): a estação desta máquina (null = ainda não configurada), a série pelo documento da estação (NFC-e ou não fiscal), a transação (a da estação ou a primeira de saída do terminal de caixa), o cliente padrão da empresa com a tabela e a forma, o vendedor inicial (VENDEDOR_PRINC) e se é obrigatório, os cartões ativos da empresa, a conta do PIX, o caixa aberto do operador, os parâmetros da Venda rápida (incluir ao ler, multiplicador e máximo, descrição pela referência, separação automática, casas da quantidade), se a venda offline está ligada, as permissões 020 e 156 e os avisos do que falta configurar.",
+        "description": "Contexto do SAX PDV para a empresa da estação (<code>empresa</code>): a estação desta máquina (null = ainda não configurada), a série pelo documento da estação (NFC-e ou não fiscal), a transação (a da estação ou a primeira de saída do terminal de caixa), o cliente padrão da empresa com a tabela e a forma, o vendedor inicial (VENDEDOR_PRINC) e se é obrigatório, os cartões ativos da empresa (com <code>exige_doc</code> quando a baixa pede o DOC/NSU do comprovante: DOC obrigatório da empresa ou cartão integrado à XKEY Conciliação), a conta do PIX, o caixa aberto do operador, os parâmetros da Venda rápida (incluir ao ler, multiplicador e máximo, descrição pela referência, separação automática, casas da quantidade), se a venda offline está ligada, as permissões 020 e 156 e os avisos do que falta configurar.",
         "responses": {
           "default": {
             "description": ""
@@ -91788,6 +91788,25 @@
           "Vendas"
         ],
         "description": "Estações do SAX PDV da <code>empresa</code>. Exige 020.11 (Alterar Empresa/Filial) ou supervisor.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/pdv/estacao/opcoes": {
+      "get": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Opções da configuração da estação na <code>empresa</code>: documentos, séries de NFC-e (modelo 65) e não fiscais, transações de saída ativas (as do terminal de caixa primeiro) e caixas. Exige 020.11 (Alterar Empresa/Filial) ou supervisor.",
         "responses": {
           "default": {
             "description": ""
@@ -91852,7 +91871,26 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Busca por nome ou código do fabricante (<code>busca</code>, palavras em qualquer ordem), produtos ativos, até 30, com o preço para o <code>cliente</code>.",
+        "description": "Busca por nome ou código do fabricante (<code>busca</code>, palavras em qualquer ordem), produtos ativos, até 30, com o preço para o <code>cliente</code>. Com <code>codigos</code> (códigos internos separados por vírgula, até 500), devolve esses produtos com o preço para o cliente (a tela recalcula os itens quando o cliente muda).",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/pdv/clientes": {
+      "get": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Cliente da venda (F2): <code>busca</code> pelo CPF/CNPJ, pelo código ou pelo nome (palavras em qualquer ordem); só ativos, até 20, com a cidade e se está bloqueado.",
         "responses": {
           "default": {
             "description": ""

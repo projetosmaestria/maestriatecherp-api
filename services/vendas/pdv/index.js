@@ -15,9 +15,11 @@ module.exports = {
 	regras,
 	contexto: contexto.contexto,
 	estacoes: estacao.listar,
+	opcoesEstacao: estacao.opcoes,
 	configurarEstacao: estacao.configurar,
 	produtoPorCodigo: produto.porCodigo,
 	buscarProdutos: produto.buscar,
+	buscarClientes: contexto.buscarClientes,
 	autorizar: autorizacao.emitir,
 	gravarVenda: venda.gravar,
 };
