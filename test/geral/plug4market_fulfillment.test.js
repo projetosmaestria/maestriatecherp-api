@@ -152,6 +152,16 @@ describe('Faturar o pedido importado', () => {
         expect(executadas.find((e) => /SET SIT_SEPAR = 'I', FILIAL = :empresa/.test(e.sql)).repl).toEqual({ codigo: 700, empresa: 2 });
     });
 
+    test('"somente faturar" e "faturar e transmitir" usam o número da própria série, não o da nota do marketplace', async () => {
+        for (const modo of ['FATURAR', 'FATURAR_TRANSMITIR']) {
+            regras.length = 0;
+            banco({ regra: { ...REGRA, faturar: modo } });
+            const faturar = jest.fn(async () => notaFaturada);
+            await fat.faturarPedido(conf(), 700, { nota: fat.notaDoMarketplace(faturado()), fulfillment: true, empresaEmitente: 1, faturar, transmitir: async () => ({}) }).catch(() => {});
+            expect(faturar.mock.calls[0][1]).not.toHaveProperty('numero_nf_externo');
+        }
+    });
+
     test('sem XML: grava a chave e avisa "XML pendente" (tabela de avisos da nota e sino)', async () => {
         banco();
         const criar = jest.fn(async () => 1);

@@ -253,8 +253,9 @@ async function faturarPedido(conf, codigo, ctx = {}) {
         const faturar = ctx.faturar || require('../../vendas/faturar_pedido').faturar;
         r = await faturar([n(codigo)], {
             transacao: regra.transacao, serie: regra.serie, plano: regra.plano || undefined, atualizar_situacao: true,
-            // Nota do marketplace (receber ou só faturar): o número dela; transmitir emite a nossa, com o número da série
-            ...(nf && nf.numero && regra.faturar !== 'FATURAR_TRANSMITIR' ? { numero_nf_externo: nf.numero } : {}),
+            // Só "faturar e receber" grava a nota do marketplace com o número dela; "somente faturar" e "transmitir" usam o número
+            // da própria série (a nota do SAX, se transmitida depois, não pode repetir o número da nota do marketplace)
+            ...(nf && nf.numero && regra.faturar === 'FATURAR_RECEBER' ? { numero_nf_externo: nf.numero } : {}),
         }, { req, integracao: true });
     } catch (erro) {
         const lista = Array.isArray(erro.erros) && erro.erros.length ? erro.erros : [erro.message];
