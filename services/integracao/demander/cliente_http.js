@@ -9,7 +9,7 @@ const { decodificar } = require('./arquivo');
  *   2. GET <essa URL>                                                → o arquivo de texto (arquivo.js)
  *
  * Limite da Demander: 2 requisições a cada 300 segundos (429). Uma leitura = as 2 chamadas. Aqui:
- *   - antes de ler, confere a janela das últimas chamadas da empresa (memória do processo): sem espaço, não chama e
+ *   - antes de ler, confere a janela das últimas chamadas da empresa (memória do processo; só fora da máquina): sem espaço, não chama e
  *     devolve ErroDemander { limite: true, esperarSegundos } — a rotina adia para a rodada seguinte, sem ficar parada;
  *   - 429 da Demander: o mesmo erro (não repete na hora; o desktop esperava 5 minutos parado);
  *   - erro de rede ou 5xx: repete uma vez só a 1ª chamada (a 2ª é o download, que já gastou o limite).
@@ -72,7 +72,8 @@ function mensagemLimite(segundos) {
 
 /**
  * Cliente de uma empresa. conf: configuração de configuracao.js (url, token, empresaId).
- * opcoes (testes): { fetch, esperar, registrarLog, origem, env, tempoLimiteMs, semJanela }.
+ * opcoes (testes): { fetch, esperar, registrarLog, origem, env, tempoLimiteMs, janela }. A janela do limite vale para a Demander
+ * de verdade; no simulador local (demo e testes) só com janela: true.
  */
 function criarCliente(conf, opcoes = {}) {
     const fetch = opcoes.fetch || fetchPadrao;
@@ -81,12 +82,13 @@ function criarCliente(conf, opcoes = {}) {
     const env = opcoes.env || process.env;
     const tempoLimite = opcoes.tempoLimiteMs || TEMPO_LIMITE_MS;
     const origem = opcoes.origem || null;
+    const usarJanela = opcoes.janela ?? !enderecoLocal(conf.url);
 
     async function get(url, etapa, tentativa = 1) {
         if (!chamadaPermitida(url, env)) {
             throw new ErroDemander('As chamadas à Demander estão desligadas neste servidor (falta liberar no servidor da API: DEMANDER_LIBERADO=S).', 0, { desligado: true });
         }
-        if (!opcoes.semJanela) marcarChamada(conf);
+        if (usarJanela) marcarChamada(conf);
         const inicio = Date.now();
         let resposta;
         try {
@@ -121,7 +123,7 @@ function criarCliente(conf, opcoes = {}) {
      */
     async function lerArquivo(periodoInicial) {
         if (!acessoCompleto(conf)) throw new ErroDemander('O acesso à Demander não foi configurado (endereço e token).', 0, { configuracao: true });
-        if (!opcoes.semJanela) {
+        if (usarJanela) {
             const esperarSegundos = espacoNaJanela(conf);
             if (esperarSegundos > 0) throw new ErroDemander(mensagemLimite(esperarSegundos), 0, { limite: true, esperarSegundos });
         }

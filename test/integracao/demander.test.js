@@ -81,14 +81,14 @@ describe('cliente HTTP contra o simulador', () => {
             .rejects.toMatchObject({ desligado: true });
     });
     test('limite: a 2ª leitura na mesma janela não chama; 429 da Demander vira limite', async () => {
-        const cliente = http.criarCliente(conf());
+        const cliente = http.criarCliente(conf(), { janela: true });
         await cliente.lerArquivo('2026-12-01 00:00:00');
         const antes = sim.estado.chamadas.length;
         await expect(cliente.lerArquivo('2026-12-01 00:00:00')).rejects.toMatchObject({ limite: true });
         expect(sim.estado.chamadas.length).toBe(antes);
         http.limparJanelas();
         sim.estado.config.limite = true;
-        await expect(http.criarCliente(conf(), { semJanela: true }).lerArquivo('2026-12-01 00:00:00')).rejects.toMatchObject({ limite: true, status: 429 });
+        await expect(http.criarCliente(conf()).lerArquivo('2026-12-01 00:00:00')).rejects.toMatchObject({ limite: true, status: 429 });
         expect(http.mensagemLimite(90)).toMatch(/2 min/);
     });
 });

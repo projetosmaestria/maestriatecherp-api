@@ -2,7 +2,7 @@
 // sai da máquina). Nenhum teste do SAX Web chama a Demander de verdade.
 // Sobe junto com a API demo (subir.sh); a integração Demander da empresa 1 do demo aponta a URL para cá
 // (demo/dados/demander.js).
-// Sozinho: node demo/demander_simulado.js [porta]   (padrão 3097)
+// Sozinho: node demo/demander_simulado.js [porta]   (padrão 3083)
 // Nos testes: const sim = require('./demo/demander_simulado').criar(); const porta = await sim.ouvir(0); ... sim.fechar()
 //
 // Como a Demander (docs/integracao_demander/levantamento.md):
@@ -142,6 +142,6 @@ function criar() {
 module.exports = { criar, linha, linhasDoPedido, TOKEN };
 
 if (require.main === module) {
-  const p = Number(process.argv[2]) || 3097;
+  const p = Number(process.argv[2]) || 3083;
   criar().ouvir(p).then((x) => console.log(`Demander simulada em http://127.0.0.1:${x}/exportacao_dados.php`));
 }
