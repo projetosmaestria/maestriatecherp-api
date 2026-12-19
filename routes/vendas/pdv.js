@@ -133,6 +133,13 @@ router.post('/caixa/suprimento', verificarjwt, (req, res) => {
 	pdv.suprimento(req, res);
 });
 
+router.post('/caixa/gaveta', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Registra no log que a gaveta do caixa desta estação foi aberta (na venda com dinheiro ou pelo menu do caixa). Corpo: <code>{ empresa, motivo }</code>. Não exige permissão além do acesso à Venda rápida.` */
+	pdv.gaveta(req, res);
+});
+
 router.post('/caixa/fechar', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas'] */
 	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */

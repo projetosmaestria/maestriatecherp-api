@@ -31,6 +31,7 @@ module.exports = {
 	abrirCaixa: caixa.abrir,
 	sangria: caixa.sangria,
 	suprimento: caixa.suprimento,
+	gaveta: caixa.gaveta,
 	fecharCaixa: caixa.fechar,
 	vendas: consulta.listar,
 	cupom: consulta.cupom,

@@ -234,8 +234,19 @@ async function fechar(req, corpo = {}) {
 	};
 }
 
+/**
+ * Gaveta aberta (etapa 4): na venda com dinheiro ou pelo F12. Não pede permissão (como a gaveta do desktop), mas fica
+ * no log do desktop com o operador, a estação e o motivo.
+ */
+async function gaveta(req, corpo = {}) {
+	const { est } = await base(req, corpo.empresa);
+	const motivo = c.cortar(c.texto(corpo.motivo), 100) || 'pelo menu do caixa';
+	await auditoria.logDesktop(req, '5', `SAX PDV: GAVETA ABERTA NA ESTACAO ${est.descricao || est.nome} - ${motivo}`);
+	return { registrada: true };
+}
+
 module.exports = {
-	situacao, contas, abrir, fechar,
+	situacao, contas, abrir, fechar, gaveta,
 	sangria: (req, corpo) => movimentar(req, corpo || {}, 'sangria'),
 	suprimento: (req, corpo) => movimentar(req, corpo || {}, 'suprimento'),
 };

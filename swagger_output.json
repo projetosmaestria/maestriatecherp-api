@@ -92130,6 +92130,25 @@
         ]
       }
     },
+    "/pdv/caixa/gaveta": {
+      "post": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Registra no log que a gaveta do caixa desta estação foi aberta (na venda com dinheiro ou pelo menu do caixa). Corpo: <code>{ empresa, motivo }</code>. Não exige permissão além do acesso à Venda rápida.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/pdv/caixa/fechar": {
       "post": {
         "tags": [
