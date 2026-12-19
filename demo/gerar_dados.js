@@ -61,6 +61,7 @@ const ETAPAS = [
   ['PPCP: horários de trabalho (comercial em uso pelas células e recursos, dois turnos sem uso e noturno 22h às 6h inativo, pela API)', require('./dados/ppcp_horarios')],
   ['PPCP: roteiro por grupo de produtos (Esquadrias metálicas: roteiros do grupo e do produto, produtos sem roteiro e OPs)', require('./dados/ppcp_roteiro_grupo')],
   ['PPCP: ordens de produção pela tela nova (pedidos fictícios, OP sem pedido, com pedidos, do grupo, duplicada, do gerador, apontada e encerrada)', require('./dados/ppcp_ordem_producao')],
+  ['Ambientes e contatos nos itens do orçamento 3 (relatório por ambiente / contato do Mais ações de Vendas)', require('./dados/ambientes_orcamento')],
   ['PPCP: previsão de carregamento (pedidos de comunicação visual com projeto, dealers, OPs com a etapa CARREGAMENTO e insumos)', require('./dados/previsao_carregamento')],
   ['Grades: uniforme com 35 variações, portão com composição e serviços, sem preço na tabela padrão, sem NCM, inativa com variação ativa, sem variação e estoque fora do estoque atual', require('./dados/grades')],
   ['Características de grade: Estampa enviada ao site (valor com estrutura do item, valor sem uso, valor renomeado pelo desktop com variações fora da lista) na grade Camiseta estampada com modelo de nome, e Sabor sem uso (pela API)', require('./dados/caracteristicas_grade')],

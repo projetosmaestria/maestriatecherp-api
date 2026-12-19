@@ -14644,12 +14644,68 @@
         ]
       }
     },
+    "/pedidos_venda/{id}/relatorio_ambiente": {
+      "get": {
+        "tags": [
+          "Pedidos de venda"
+        ],
+        "description": "Dados do relatório \"por ambiente / contato\" do registro (o \"Visualizar (Ambiente/Contato)\" do desktop): cabeçalho (cliente, contato, vendedor, forma de pagamento e totais), empresa do registro, ambientes usados nos itens e os itens agrupados com o subtotal de cada grupo. Parâmetros: <code>agrupar</code> = ambiente (padrão), produto ou contato; <code>ordem</code> = nome (padrão), codigo ou personalizado (só por ambiente, com <code>ambientes</code> = códigos na ordem desejada; os que faltarem vão para o fim, por nome). Exige a permissão de imprimir do desktop: 017.09 (orçamento, OS e contrato em aberto) ou 019.08 (pedido); sem ela, 403 com o caminho. 404 para registro não liberado.<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "agrupar",
+            "in": "query",
+            "type": "string",
+            "enum": [
+              "ambiente",
+              "produto",
+              "contato"
+            ]
+          },
+          {
+            "name": "ordem",
+            "in": "query",
+            "type": "string",
+            "enum": [
+              "nome",
+              "codigo",
+              "personalizado"
+            ]
+          },
+          {
+            "name": "ambientes",
+            "in": "query",
+            "type": "string",
+            "description": "Códigos dos ambientes na ordem personalizada, separados por vírgula"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Consultar - Pedidos de venda",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
     "/pedidos_venda/{id}/comissao_marketplace": {
       "get": {
         "tags": [
           "Pedidos de venda"
         ],
-        "description": "Demonstrativo da comissão marketplace do pedido (só leitura, como o \"Comissão Marketplace...\" do desktop): quadro do pedido (valor de venda e frete), comissões e tarifas com a origem de cada linha (regra, planilha do desktop, lançamento manual ou planilha importada na web; a planilha vale sobre a regra, que aparece como previsto), quadro do frete, custo (quantidade × custo médio), resultado e margem. Exige 696.01 e a consulta do registro; 404 para registro não liberado.<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "description": "null0<br><br>Permissão do usuário de integração: <b>019.03</b>.",
         "parameters": [
           {
             "name": "id",
@@ -14711,7 +14767,7 @@
         "tags": [
           "Pedidos de venda"
         ],
-        "description": "null2<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "description": "Motivos do cadastro de motivos de cancelamento de contrato (motivo_cancelamento_contrato).<br><br>Permissão do usuário de integração: <b>019.03</b>.",
         "responses": {
           "200": {
             "description": "OK"

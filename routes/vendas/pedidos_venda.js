@@ -227,6 +227,14 @@ router.post('/:id/email', verificarjwt, (req, res) => {
 	/* #swagger.description = `Envia o registro por e-mail <code>{ email, anexo, link }</code> (até 5 endereços; sem e-mail, o do cliente) pela conta do vendedor ou da empresa (regra do colaborador e <code>EMAIL_VENDEDOR_ORCAMENTO</code> da empresa), com o assunto da empresa; <code>link</code> é o link online do orçamento. 422 com <code>sem_conta</code> quando não há conta de e-mail configurada. Exige a permissão de imprimir do desktop: 017.09 (orçamento, OS e contrato em aberto) ou 019.08 (pedido); sem ela, 403 com o caminho. 502 se o envio falhar.` */
 	acoes.email(req, res);
 });
+router.get('/:id/relatorio_ambiente', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Dados do relatório "por ambiente / contato" do registro (o "Visualizar (Ambiente/Contato)" do desktop): cabeçalho (cliente, contato, vendedor, forma de pagamento e totais), empresa do registro, ambientes usados nos itens e os itens agrupados com o subtotal de cada grupo. Parâmetros: <code>agrupar</code> = ambiente (padrão), produto ou contato; <code>ordem</code> = nome (padrão), codigo ou personalizado (só por ambiente, com <code>ambientes</code> = códigos na ordem desejada; os que faltarem vão para o fim, por nome). Exige a permissão de imprimir do desktop: 017.09 (orçamento, OS e contrato em aberto) ou 019.08 (pedido); sem ela, 403 com o caminho. 404 para registro não liberado.` */
+	/* #swagger.parameters['agrupar'] = { in: 'query', type: 'string', enum: ['ambiente', 'produto', 'contato'] } */
+	/* #swagger.parameters['ordem'] = { in: 'query', type: 'string', enum: ['nome', 'codigo', 'personalizado'] } */
+	/* #swagger.parameters['ambientes'] = { in: 'query', type: 'string', description: 'Códigos dos ambientes na ordem personalizada, separados por vírgula' } */
+	acoes.relatorioAmbiente(req, res);
+});
 router.get('/:id/comissao_marketplace', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas'] */
 	/* #swagger.description = `Demonstrativo da comissão marketplace do pedido (só leitura, como o "Comissão Marketplace..." do desktop): quadro do pedido (valor de venda e frete), comissões e tarifas com a origem de cada linha (regra, planilha do desktop, lançamento manual ou planilha importada na web; a planilha vale sobre a regra, que aparece como previsto), quadro do frete, custo (quantidade × custo médio), resultado e margem. Exige 696.01 e a consulta do registro; 404 para registro não liberado.` */
