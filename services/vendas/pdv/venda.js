@@ -11,6 +11,7 @@ const regras = require('./regras');
 const ctx = require('./contexto');
 const estacao = require('./estacao');
 const autorizacao = require('./autorizacao');
+const fiscal = require('./fiscal');
 
 /*
  * Venda do SAX PDV (POST /pdv/vendas): grava direto no faturamento pela nota de saída (decisão 1), com o perfil da
@@ -18,6 +19,9 @@ const autorizacao = require('./autorizacao');
  * títulos à vista no caixa aberto do operador (serviço único de baixa), os dados do consumidor da NFC-e, as
  * autorizações usadas e a linha em principal.pdv_venda. A chave da venda (UUID da estação) torna a gravação
  * idempotente: reenviar devolve a venda já gravada (o SAX PDV reenvia depois de queda de rede).
+ *
+ * NFC-e (etapa 4): depois de gravar, a NFC-e é emitida pelo SysNF (fiscal.js) e o resultado vem em `nfce`; a falha
+ * da emissão não desfaz a venda. O reenvio da mesma chave tenta de novo a NFC-e ainda não autorizada.
  */
 
 const ROTULO_MODELOS = 'de NFC-e (65) ou não fiscal';
@@ -25,7 +29,7 @@ const ROTULO_MODELOS = 'de NFC-e (65) ou não fiscal';
 const duplicada = (e) => /Duplicate entry|ER_DUP_ENTRY|1062/i.test(String((e && (e.original && e.original.message)) || (e && e.message) || ''));
 
 /** Venda já gravada com a chave (idempotência). */
-async function existente(chave, t = null) {
+async function existente(chave, t = null, { emitirNfce = false } = {}) {
 	let l;
 	try {
 		l = await c.primeira(`SELECT V.ID, V.CHAVE, V.FATURAMENTO_ID, V.TOTAL, V.SITUACAO, N.NUMERO_NF, N.SERIE, TRIM(S.NOME) SERIE_NOME, TRIM(S.MODELO) MODELO
@@ -36,9 +40,11 @@ async function existente(chave, t = null) {
 		throw e;
 	}
 	if (!l) return null;
+	const nfce = emitirNfce && c.texto(l.MODELO) === '65' && c.texto(l.SITUACAO) === 'GRAVADA' ? await fiscal.emitir(Number(l.FATURAMENTO_ID)) : null;
 	return {
 		chave: l.CHAVE, nota: Number(l.FATURAMENTO_ID), numero: Number(l.NUMERO_NF), serie: { codigo: Number(l.SERIE), nome: c.texto(l.SERIE_NOME), modelo: c.texto(l.MODELO) },
 		total: regras.r2(l.TOTAL), situacao: c.texto(l.SITUACAO), emitir_nfce: c.texto(l.MODELO) === '65', repetida: true,
+		...(nfce ? { nfce } : {}),
 	};
 }
 
@@ -84,7 +90,7 @@ async function gravar(req, corpo = {}) {
 	req.origemAuditoria = 'SAX_PDV';
 	req.computadorAuditoria = c.cortar(`SAX PDV ${nomeEstacao}`, 30);
 
-	const ja = await existente(v.chave);
+	const ja = await existente(v.chave, null, { emitirNfce: true });
 	if (ja) return ja;
 
 	// Estação, série, transação e caixa
@@ -216,10 +222,14 @@ async function gravar(req, corpo = {}) {
 				},
 			}, { usuario: Number(req.userId), permissoes: null, transaction: t });
 		}
-		await c.executar(`INSERT INTO ${c.PRI()}.pdv_venda (CHAVE, ESTACAO_ID, FILIAL, USUARIO_ID, CAIXA_SESSAO_ID, FATURAMENTO_ID, ORIGEM, SITUACAO, TOTAL, VENDIDA_EM, RECEBIDA_EM)
-			VALUES (:chave, :estacao, :filial, :usuario, :sessao, :nota, :origem, 'GRAVADA', :total, :vendida, NOW())`, {
+		const formas = {
+			dinheiro: pagamento.dinheiro, troco: pagamento.troco, pix: pagamento.pix, prazo: pagamento.prazo, forma_prazo: formaReg ? c.texto(formaReg.DESCRICAO) || null : null,
+			cartoes: pagamento.cartoes.map((x, i) => ({ cartao: x.cartao, nome: c.texto(cartoesLidos[i].nome), tipo: c.texto(cartoesLidos[i].tipo) === 'D' ? 'debito' : 'credito', valor: x.valor, parcelas: x.parcelas || 1 })),
+		};
+		await c.executar(`INSERT INTO ${c.PRI()}.pdv_venda (CHAVE, ESTACAO_ID, FILIAL, USUARIO_ID, CAIXA_SESSAO_ID, FATURAMENTO_ID, ORIGEM, SITUACAO, TOTAL, PAGAMENTOS, VENDIDA_EM, RECEBIDA_EM)
+			VALUES (:chave, :estacao, :filial, :usuario, :sessao, :nota, :origem, 'GRAVADA', :total, :pagamentos, :vendida, NOW())`, {
 			chave: v.chave, estacao: est.id, filial, usuario: Number(req.userId) || 0, sessao: Number(sessao.id), nota, origem: v.offline ? 'OFFLINE' : 'ONLINE',
-			total, vendida: v.vendidaEm ? v.vendidaEm.replace('T', ' ') : c.agoraSql(),
+			total, pagamentos: JSON.stringify(formas), vendida: v.vendidaEm ? v.vendidaEm.replace('T', ' ') : c.agoraSql(),
 		}, t);
 		await c.executar(`UPDATE ${c.PRI()}.pdv_estacao SET ULTIMO_CONTATO = NOW() WHERE ID = :id`, { id: est.id }, t);
 		return { autorizadores, baixa: baixaFeita ? { grupo: baixaFeita.grupo || baixaFeita.cod_baixa || null } : null };
@@ -231,17 +241,18 @@ async function gravar(req, corpo = {}) {
 	} catch (e) {
 		// A mesma venda chegou duas vezes ao mesmo tempo: vale a que gravou primeiro
 		if (duplicada(e)) {
-			const outra = await existente(v.chave);
+			const outra = await existente(v.chave, null, { emitirNfce: true });
 			if (outra) return outra;
 		}
 		if (e instanceof baixa.ErroBaixa) throw new regras.ErroPdv(e.status || 422, 'baixa_recusada', `O recebimento não foi aceito: ${e.message}`, { erros: e.detalhes || [e.message] });
 		throw traduzir(e);
 	}
 	const extra = r.extra || {};
+	const nfce = r.serie.modelo === '65' ? await fiscal.emitir(r.nota) : null;
 	return {
 		chave: v.chave, nota: r.nota, numero: r.numero, serie: { codigo: r.serie.codigo, nome: r.serie.nome, modelo: r.serie.modelo },
 		total: r.total, troco: pagamento.troco, titulos: r.titulos, emitir_nfce: r.serie.modelo === '65',
-		autorizado_por: extra.autorizadores || [], avisos: r.avisos || [], repetida: false,
+		autorizado_por: extra.autorizadores || [], avisos: r.avisos || [], repetida: false, ...(nfce ? { nfce } : {}),
 	};
 }
 

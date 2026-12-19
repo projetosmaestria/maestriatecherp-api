@@ -27,3 +27,23 @@ INSERT IGNORE INTO `banco_principal`.`permissoes_funcoes` (PERMISSOES_ITEM_ID, I
 /***CRIANDO A TABELA PDV_FECHAMENTO (FECHAMENTO CEGO DO CAIXA NO SAX PDV)***/
 /***IGNORAR_FALHA***/
 CREATE TABLE IF NOT EXISTS `banco_financeiro`.`pdv_fechamento` (`ID` int(10) NOT NULL AUTO_INCREMENT, `SESSAO_ID` int(10) NOT NULL COMMENT 'Sessao de caixa fechada (mov_caixa.CODIGO)', `ESTACAO_ID` int(10) DEFAULT NULL COMMENT 'Estacao do PDV que fechou (principal.pdv_estacao.ID)', `DINHEIRO_CALCULADO` decimal(15,2) NOT NULL DEFAULT '0.00' COMMENT 'Saldo em dinheiro calculado no fechamento', `DINHEIRO_INFORMADO` decimal(15,2) NOT NULL DEFAULT '0.00' COMMENT 'Dinheiro contado pelo operador (sem ver o calculado)', `DIFERENCA` decimal(15,2) NOT NULL DEFAULT '0.00' COMMENT 'Informado - calculado (negativo = faltou dinheiro)', `USUARIO_ID` int(10) NOT NULL DEFAULT '0' COMMENT 'Operador que fechou (publico.cad_vend.CODIGO)', `FECHADO_EM` datetime DEFAULT NULL, PRIMARY KEY (`ID`), UNIQUE KEY `UNQ_PDV_FECHAMENTO_SESSAO` (`SESSAO_ID`), KEY `IDX_PDV_FECHAMENTO_ESTACAO` (`ESTACAO_ID`, `FECHADO_EM`)) ENGINE=InnoDB DEFAULT CHARSET=latin1 COMMENT='Fechamento cego do caixa no SAX PDV (dinheiro contado x calculado)';
+
+/***PAGAMENTOS DA VENDA DO SAX PDV (CUPOM)***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`pdv_venda` ADD COLUMN `PAGAMENTOS` text NULL COMMENT 'Formas, valores e troco da venda (JSON) para o cupom' AFTER `TOTAL`;
+
+/***DATA DO CANCELAMENTO DA VENDA DO SAX PDV***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`pdv_venda` ADD COLUMN `CANCELADA_EM` datetime NULL DEFAULT NULL AFTER `RECEBIDA_EM`;
+
+/***QUEM CANCELOU A VENDA DO SAX PDV***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`pdv_venda` ADD COLUMN `CANCELADA_POR` int(10) NULL DEFAULT NULL COMMENT 'Operador que cancelou (publico.cad_vend.CODIGO)' AFTER `CANCELADA_EM`;
+
+/***MOTIVO DO CANCELAMENTO DA VENDA DO SAX PDV***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`pdv_venda` ADD COLUMN `MOTIVO_CANCELAMENTO` varchar(255) NULL DEFAULT NULL AFTER `CANCELADA_POR`;
+
+/***SITUACAO CANCELANDO NA VENDA DO SAX PDV***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`pdv_venda` MODIFY `SITUACAO` enum('GRAVADA','CANCELANDO','CANCELADA') NOT NULL DEFAULT 'GRAVADA' COMMENT 'CANCELANDO = NFC-e cancelada na SEFAZ e estorno no SAX a concluir';

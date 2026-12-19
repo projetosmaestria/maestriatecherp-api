@@ -91940,6 +91940,99 @@
             "tokenApiSax": []
           }
         ]
+      },
+      "get": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Vendas do SAX PDV na <code>empresa</code>. <code>lista=caixa</code> (padrão): as da sessão de caixa aberta do operador, mais recentes primeiro (reimprimir e cancelar); <code>lista=pendentes</code>: as NFC-e desta estação ainda não autorizadas (não emitida, rejeitada ou pendente) dos últimos 30 dias. Cada venda traz número, série, total, situação, documento e a situação da NFC-e.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/pdv/vendas/{chave}/cupom": {
+      "get": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Dados do cupom impresso da venda (o SAX PDV monta o ESC/POS): emitente, itens, totais (com os tributos aproximados do XML), pagamentos e troco, consumidor, operador e estação; na NFC-e, chave, protocolo, data da autorização, QR Code e URL de consulta (do XML autorizado) e se é homologação ou contingência; e se a venda foi cancelada.",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/pdv/vendas/{chave}/nfce": {
+      "post": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "null2",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/pdv/vendas/{chave}/cancelar": {
+      "post": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Cancela o cupom </code>. Só vendas do caixa aberto do operador nesta estação. Confere antes (estorno das baixas, título recebido fora da venda, comissão paga: 409 cancelamento_bloqueado com os motivos); a NFC-e autorizada é cancelada na SEFAZ pelo SysNF; depois, numa transação, estorna as baixas da venda (o dinheiro sai do caixa), devolve o estoque (o item fica cancelado), apaga os títulos e as comissões não pagas e cancela o faturamento. Se o estorno falhar depois da SEFAZ, a venda fica \"cancelando\" (500 cancelamento_a_concluir) e repetir conclui. Devolve os cartões da venda para estornar na maquininha.",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": []
       }
     },
     "/pdv/caixa": {
@@ -91947,7 +92040,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "null0",
+        "description": "Caixa do SAX PDV na <code>empresa</code>: o caixa configurado na estação desta máquina, a sessão aberta do operador (<code>da_estacao</code> diz se é a do caixa da estação) e as permissões 156.01 (abrir/fechar), 156.04 (sangria), 156.05 (suprimento) e 156.03 (ver saldos). Os <code>saldos</code> da sessão só voltam com a 156.03 (fechamento cego).",
         "responses": {
           "default": {
             "description": ""

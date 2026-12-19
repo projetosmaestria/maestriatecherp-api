@@ -28,6 +28,9 @@
 --     dinheiro da gaveta sem ver o saldo; uma linha por sessão de caixa (mov_caixa) com o dinheiro calculado, o
 --     informado e a diferença, quem fechou, a estação e quando. A diferença só aparece para quem tem a 156.03.
 --     Fechar de novo a mesma sessão (depois de reaberta) regrava a linha; a mudança fica no log de auditoria.
+--  7. principal.pdv_venda, para o cupom e o cancelamento (etapa 4): PAGAMENTOS (formas, valores e troco da venda,
+--     em JSON, para o cupom impresso), a situação CANCELANDO (NFC-e já cancelada na SEFAZ e estorno no SAX a concluir)
+--     e quem cancelou, quando e o motivo.
 --
 -- As autorizações na hora do supervisor (senha digitada na estação) usam a tabela xlog.conferencia_autorizacao do
 -- script_conferencia_api.sql, que precisa estar aplicado antes.
@@ -127,3 +130,22 @@ CREATE TABLE IF NOT EXISTS `${DB_PREFIX}_financeiro`.`pdv_fechamento` (
   UNIQUE KEY `UNQ_PDV_FECHAMENTO_SESSAO` (`SESSAO_ID`),
   KEY `IDX_PDV_FECHAMENTO_ESTACAO` (`ESTACAO_ID`, `FECHADO_EM`)
 ) ENGINE=InnoDB DEFAULT CHARSET=latin1 COMMENT='Fechamento cego do caixa no SAX PDV (dinheiro contado x calculado)';
+
+-- 7. pdv_venda: pagamentos do cupom e dados do cancelamento -----------------------------------------------------------
+USE `${DB_PREFIX}_principal`;
+SET @existe := (SELECT COUNT(*) FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = '${DB_PREFIX}_principal' AND TABLE_NAME = 'pdv_venda' AND COLUMN_NAME = 'PAGAMENTOS');
+SET @sql := IF(@existe = 0,
+  'ALTER TABLE `${DB_PREFIX}_principal`.`pdv_venda` ADD COLUMN `PAGAMENTOS` text NULL COMMENT ''Formas, valores e troco da venda (JSON) para o cupom'' AFTER `TOTAL`,
+     ADD COLUMN `CANCELADA_EM` datetime NULL DEFAULT NULL AFTER `RECEBIDA_EM`,
+     ADD COLUMN `CANCELADA_POR` int(10) NULL DEFAULT NULL COMMENT ''Operador que cancelou (publico.cad_vend.CODIGO)'' AFTER `CANCELADA_EM`,
+     ADD COLUMN `MOTIVO_CANCELAMENTO` varchar(255) NULL DEFAULT NULL AFTER `CANCELADA_POR`',
+  'SELECT 1');
+PREPARE st FROM @sql; EXECUTE st; DEALLOCATE PREPARE st;
+
+SET @tipo := (SELECT COLUMN_TYPE FROM information_schema.COLUMNS
+               WHERE TABLE_SCHEMA = '${DB_PREFIX}_principal' AND TABLE_NAME = 'pdv_venda' AND COLUMN_NAME = 'SITUACAO');
+SET @sql := IF(@tipo NOT LIKE '%CANCELANDO%',
+  'ALTER TABLE `${DB_PREFIX}_principal`.`pdv_venda` MODIFY `SITUACAO` enum(''GRAVADA'',''CANCELANDO'',''CANCELADA'') NOT NULL DEFAULT ''GRAVADA'' COMMENT ''CANCELANDO = NFC-e cancelada na SEFAZ e estorno no SAX a concluir''',
+  'SELECT 1');
+PREPARE st FROM @sql; EXECUTE st; DEALLOCATE PREPARE st;

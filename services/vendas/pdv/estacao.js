@@ -2,6 +2,7 @@ const filiais = require('../../../utils/filiais_usuario');
 const auditoria = require('../../../utils/auditoria');
 const c = require('../conferencia/comum');
 const regras = require('./regras');
+const fiscal = require('./fiscal');
 
 /*
  * Estação do SAX PDV (principal.pdv_estacao, script_pdv.sql): uma linha por computador (header x-estacao) e empresa,
@@ -87,6 +88,8 @@ async function configurar(req, corpo = {}) {
 	const erros = [];
 	if (!DOCUMENTOS[documento]) erros.push('Documento inválido (use NFCE ou NAO_FISCAL).');
 	if (documento === 'NFCE' && !serieNfce) erros.push('Escolha a série da NFC-e (modelo 65) da estação.');
+	// NFC-e só pelo SysNF (decisão da etapa 4): sem ele, a estação vende só não fiscal
+	if (documento === 'NFCE' && !(await fiscal.emiteNfce(filial))) erros.push(fiscal.MSG_SEM_SYSNF);
 	if (documento === 'NAO_FISCAL' && !serieNaoFiscal) erros.push('Escolha a série não fiscal da estação.');
 	const serie = async (codigo, modelo, rotulo) => {
 		if (!codigo) return;
@@ -146,7 +149,8 @@ async function configurar(req, corpo = {}) {
 /**
  * GET /pdv/estacao/opcoes?empresa= — o que pode ser escolhido na configuração da estação (020.11 ou supervisor): as
  * séries da empresa (NFC-e = modelo 65; não fiscal = as que não são NF-e, NFC-e nem NFS-e), as transações de saída
- * ativas (as do terminal de caixa primeiro) e os caixas (contas do tipo caixa da empresa ou sem empresa).
+ * ativas (as do terminal de caixa primeiro) e os caixas (contas do tipo caixa da empresa ou sem empresa). A NFC-e
+ * vem com `disponivel: false` e o motivo quando a empresa não emite NFC-e pelo SysNF.
  */
 async function opcoes(req, filialQuery) {
 	const filial = c.inteiro(filialQuery);
@@ -158,8 +162,11 @@ async function opcoes(req, filialQuery) {
 	const caixas = await c.consultar(`SELECT CODIGO, TRIM(NOME) NOME FROM ${c.P()}_financeiro.ct_mvto
 		WHERE TIPO_CONTA = 'C' AND IFNULL(FILIAL, 0) IN (0, :filial) ORDER BY NOME`, { filial });
 	const serie = (s) => ({ codigo: Number(s.CODIGO), nome: c.texto(s.NOME), modelo: c.texto(s.MODELO) });
+	const nfce = await fiscal.emiteNfce(filial);
 	return {
-		documentos: Object.entries(DOCUMENTOS).map(([codigo, nome]) => ({ codigo, nome })),
+		documentos: Object.entries(DOCUMENTOS).map(([codigo, nome]) => ({
+			codigo, nome, disponivel: codigo !== 'NFCE' || nfce, motivo: codigo === 'NFCE' && !nfce ? fiscal.MSG_SEM_SYSNF : null,
+		})),
 		series_nfce: series.filter((s) => c.texto(s.MODELO) === '65').map(serie),
 		series_nao_fiscais: series.filter((s) => !MODELOS_FISCAIS.includes(c.texto(s.MODELO))).map(serie),
 		transacoes: transacoes.map((t) => ({ codigo: Number(t.CODIGO), nome: c.texto(t.NOME), terminal_caixa: c.sim(t.TERM_CAIXA) })),

@@ -5,12 +5,14 @@ const produto = require('./produto');
 const autorizacao = require('./autorizacao');
 const venda = require('./venda');
 const caixa = require('./caixa');
+const consulta = require('./consulta');
+const cancelamento = require('./cancelamento');
 
 /*
  * SAX PDV (frente de caixa do SAX Separação) pela API — rotas /pdv (routes/vendas/pdv.js). Migração da Venda rápida
  * do desktop: contexto da estação, busca de produto, configuração da estação, senha do supervisor e a venda gravada
  * direto no faturamento (nota de saída com o perfil da Venda rápida), e o caixa da estação (abrir com o fundo de
- * troco, sangria, suprimento e fechamento cego).
+ * troco, sangria, suprimento e fechamento cego), a NFC-e pelo SysNF, o cupom impresso e o cancelamento do cupom.
  */
 module.exports = {
 	ErroPdv: regras.ErroPdv,
@@ -30,4 +32,8 @@ module.exports = {
 	sangria: caixa.sangria,
 	suprimento: caixa.suprimento,
 	fecharCaixa: caixa.fechar,
+	vendas: consulta.listar,
+	cupom: consulta.cupom,
+	reemitirNfce: consulta.reemitir,
+	cancelarVenda: cancelamento.cancelar,
 };

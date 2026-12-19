@@ -70,6 +70,34 @@ router.post('/vendas', verificarjwt, (req, res) => {
 	pdv.gravarVenda(req, res);
 });
 
+router.get('/vendas', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Vendas do SAX PDV na <code>empresa</code>. <code>lista=caixa</code> (padrão): as da sessão de caixa aberta do operador, mais recentes primeiro (reimprimir e cancelar); <code>lista=pendentes</code>: as NFC-e desta estação ainda não autorizadas (não emitida, rejeitada ou pendente) dos últimos 30 dias. Cada venda traz número, série, total, situação, documento e a situação da NFC-e.` */
+	pdv.vendas(req, res);
+});
+
+router.get('/vendas/:chave/cupom', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Dados do cupom impresso da venda (o SAX PDV monta o ESC/POS): emitente, itens, totais (com os tributos aproximados do XML), pagamentos e troco, consumidor, operador e estação; na NFC-e, chave, protocolo, data da autorização, QR Code e URL de consulta (do XML autorizado) e se é homologação ou contingência; e se a venda foi cancelada.` */
+	pdv.cupom(req, res);
+});
+
+router.post('/vendas/:chave/nfce', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Tenta de novo a NFC-e da venda pelo SysNF: não emitida ou rejeitada é emitida; pendente é consultada na SEFAZ (nunca reenviada). Corpo opcional <code>{ cpf, nome }</code> corrige o consumidor, só enquanto a NFC-e não foi enviada (409 nfce_enviada). Devolve <code>nfce</code> com a situação (A autorizada, R rejeitada, P pendente, N não emitida...), a chave e o motivo.` */
+	pdv.reemitirNfce(req, res);
+});
+
+router.post('/vendas/:chave/cancelar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Cancela o cupom (020.14 ou a senha do supervisor): <code>{ justificativa (15 a 255 caracteres), autorizacoes }</code>. Só vendas do caixa aberto do operador nesta estação. Confere antes (estorno das baixas, título recebido fora da venda, comissão paga: 409 cancelamento_bloqueado com os motivos); a NFC-e autorizada é cancelada na SEFAZ pelo SysNF; depois, numa transação, estorna as baixas da venda (o dinheiro sai do caixa), devolve o estoque (o item fica cancelado), apaga os títulos e as comissões não pagas e cancela o faturamento. Se o estorno falhar depois da SEFAZ, a venda fica "cancelando" (500 cancelamento_a_concluir) e repetir conclui. Devolve os cartões da venda para estornar na maquininha.` */
+	pdv.cancelarVenda(req, res);
+});
+
 router.get('/caixa', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas'] */
 	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
