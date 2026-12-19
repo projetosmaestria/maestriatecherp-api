@@ -55,6 +55,19 @@ router.put('/vinculos/:tipo/:id', verificarjwt, (req, res) => {
 	conf.salvarVinculos(req, res);
 });
 
+// Vínculo do colaborador com a Mercos (Colaboradores > Mais ações > Mercos): código do usuário na Mercos e setor de estoque
+// por tipo de pedido, usados na importação dos pedidos.
+router.get('/colaborador/:id', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Integração Mercos']
+	   #swagger.description = 'Código do colaborador na Mercos (cad_vend.MERCOS_ID, único) e setor de estoque por tipo de pedido dos pedidos importados: { id, nome, ativo, mercos_id, setores_por_tipo: [{ tipo_pedido_id, tipo_pedido, setor_id, setor, empresa }] (só os setores das empresas liberadas ao usuário), setores_ocultos (linhas de outras empresas), opções tipos_pedido: [{ valor, texto }] e setores: [{ valor, texto, empresa }], empresas, pode_alterar }. 404 colaborador inexistente. 1014.01, 315.01 ou 433.11.' */
+	conf.colaborador(req, res);
+});
+router.put('/colaborador/:id', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Integração Mercos']
+	   #swagger.description = 'Grava o código na Mercos (vazio tira) e a lista de setor por tipo de pedido (troca as linhas dos setores das empresas liberadas; as de outras empresas ficam), numa transação: { mercos_id, setores: [{ tipo_pedido_id, setor_id }] }. 422 com os problemas (tipo repetido, setor de empresa não liberada, código já usado por outro colaborador). 409 sem empresa com a integração. Grava o log de alteração do colaborador. 1014.03, 315.03 ou 433.11.' */
+	conf.salvarColaborador(req, res);
+});
+
 // Pedidos lidos da Mercos (etapa 2: importação pelo SAX Web). Tela Parâmetros e Configurações > Integrações > Mercos > Pedidos da Mercos.
 router.get('/pedidos', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Integração Mercos']
@@ -83,7 +96,7 @@ router.get('/pedidos/:id', verificarjwt, (req, res) => {
 });
 router.post('/empresa/:id/sincronizar', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Integração Mercos']
-	   #swagger.description = 'Importa agora os pedidos alterados na Mercos da empresa (GET /v2/pedidos?alterado_apos=, todas as páginas): { message, lidos, importados, aprovados, cancelados, com_pendencia, com_erro, sem_mudanca, ignorados, mensagens }. 409 com a integração desligada, processada pelo SAX desktop, sem opção de importação marcada ou já em andamento. 502 quando a Mercos não responde. 433.13.' */
+	   #swagger.description = 'Importa agora os pedidos alterados na Mercos da empresa (GET /v2/pedidos?alterado_apos=, todas as páginas): { message, lidos, importados, aprovados, cancelados, com_pendencia (aguardam ajuste de cadastro), com_erro (falha ao gravar), com_aviso (importados usando um padrão), sem_mudanca, ignorados, mensagens }. 409 com a integração desligada, processada pelo SAX desktop, sem opção de importação marcada ou já em andamento. 502 quando a Mercos não responde. 433.13.' */
 	pedidos.sincronizar(req, res);
 });
 

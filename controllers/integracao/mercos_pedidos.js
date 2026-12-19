@@ -257,7 +257,7 @@ module.exports.sincronizar = async function (req, res) {
         if (!conf) return res.status(409).json({ message: 'Configure a integração Mercos desta empresa antes de sincronizar.' });
         const r = await pedidos.importar(conf, { req });
         await auditoria.logDesktop(req, '5', `MERCOS: PEDIDOS SINCRONIZADOS PELO SAX WEB (EMPRESA ${empresaId}): ${r.lidos} LIDOS, ${r.importados} IMPORTADOS, ${r.com_erro} COM ERRO`).catch(() => {});
-        res.json({ message: `${r.lidos} pedido(s) lido(s): ${r.importados} importado(s), ${r.aprovados} aprovado(s), ${r.cancelados} cancelado(s), ${r.com_erro} com erro, ${r.com_pendencia} com pendência.`, ...r });
+        res.json({ message: `${r.lidos} pedido(s) lido(s): ${r.importados} importado(s), ${r.aprovados} aprovado(s), ${r.cancelados} cancelado(s), ${r.com_pendencia} com pendência de cadastro, ${r.com_erro} com erro${r.com_aviso ? ` (${r.com_aviso} importado(s) com aviso)` : ''}.`, ...r });
     } catch (erro) {
         if (erro instanceof pedidos.ErroImportacao) return res.status(erro.status).json({ message: erro.message });
         if (erro instanceof pedidos.Pendencia) return res.status(409).json({ message: erro.message });

@@ -7,6 +7,11 @@
 // Base: /api/v1 (e /api/v2 para os pedidos, como a Mercos). Rotas imitadas (formato da documentação da Mercos):
 //   GET  formas_pagamento | condicoes_pagamento | segmentos | produtos | pedidos/status | pedidos/tipo   (lista)
 //   GET  <recurso>/:id
+//   GET  pedidos (v2) e pedidos/:id — pedidos fictícios recentes (horas antes de agora), ligados aos códigos que o demo
+//        grava no Mais ações > Mercos (demo/dados/mercos.js): clientes 5551002/5551003, transportadora 8801, produtos
+//        9100/9110/9120, condição 201, forma 101, tipo 4401, criador 7101. Um cliente novo (5559001), um item sem vínculo
+//        (9999), um orçamento (status 1) e um cancelado (status 0).
+//   GET  clientes/:id — o cadastro do cliente na Mercos.
 //   Paginação: até 50 registros por chamada, ordenados por ultima_alteracao; com mais, o cabeçalho
 //   MEUSPEDIDOS_LIMITOU_REGISTROS = 1 e a próxima página vem com ?alterado_apos=<ultima_alteracao do último>.
 // Autenticação: cabeçalhos ApplicationToken e CompanyToken iguais aos TOKENS abaixo; outro acesso → 401.
@@ -16,6 +21,43 @@ const http = require('http');
 
 const TOKENS = { application: 'app-token-ficticio-mercos', company: 'company-token-ficticio-mercos' };
 const POR_PAGINA = 50;
+
+// Data no formato da Mercos (AAAA-MM-DD HH:MM:SS), horas antes de agora (hora local)
+function horasAtras(h) {
+  const d = new Date(Date.now() - h * 3600 * 1000);
+  const z = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`;
+}
+
+const CLIENTES = [
+  { id: 5551002, razao_social: 'Mercearia Bom Preço Ltda', nome_fantasia: 'Bom Preço', tipo: 'J', cnpj: '11.444.777/0001-61', inscricao_estadual: 'ISENTO',
+    rua: 'Rua das Palmeiras', numero: '120', complemento: '', bairro: 'Centro', cidade: 'Curitiba', estado: 'PR', cep: '80010-000', segmento_id: 301,
+    emails: [{ email: 'compras@bompreco.exemplo' }], telefones: [{ numero: '41999990001' }] },
+  { id: 5551003, razao_social: 'Distribuidora Horizonte Ltda', nome_fantasia: 'Horizonte', tipo: 'J', cnpj: '22.333.444/0001-81', inscricao_estadual: '',
+    rua: 'Avenida Brasil', numero: '2000', complemento: 'Galpão 3', bairro: 'Industrial', cidade: 'Londrina', estado: 'PR', cep: '86010-000', segmento_id: 302,
+    emails: [], telefones: [{ numero: '4333330002' }] },
+  { id: 5559001, razao_social: 'Casa do Construtor Exemplo Ltda', nome_fantasia: 'Casa do Construtor', tipo: 'J', cnpj: '11.222.333/0001-81', inscricao_estadual: '',
+    rua: 'Rua Sete de Setembro', numero: '45', complemento: '', bairro: 'Centro', cidade: 'Maringá', estado: 'PR', cep: '87013-000', segmento_id: 304,
+    emails: [{ email: 'contato@casaconstrutor.exemplo' }], telefones: [{ numero: '44988880003' }] },
+];
+
+function pedido(id, numero, horas, cliente, status, itens, extra = {}) {
+  const c = CLIENTES.find((x) => x.id === cliente) || {};
+  const lista = itens.map(([produto, qtd, tabela, liquido], i) => ({
+    id: id * 10 + i, produto_id: produto, produto_codigo: String(produto), produto_nome: `Produto Mercos ${produto}`, tabela_preco_id: null,
+    quantidade: qtd, preco_tabela: tabela, preco_liquido: liquido, subtotal: Math.round(qtd * liquido * 100) / 100, excluido: false,
+  }));
+  const total = Math.round(lista.reduce((t, x) => t + x.subtotal, 0) * 100) / 100;
+  return {
+    id, numero, status, cliente_id: cliente, criador_id: 7101, tipo_pedido_id: 4401, condicao_pagamento_id: 201, condicao_pagamento: '30 dias',
+    forma_pagamento_id: 101, transportadora_id: 8801, transportadora_nome: 'Transportadora da Mercos', valor_frete: 0, total,
+    data_emissao: horasAtras(horas + 1).slice(0, 10), ultima_alteracao: horasAtras(horas), observacoes: 'Pedido de demonstração vindo da Mercos.',
+    contato_nome: 'Comprador', extras: [], endereco_entrega: null, representada_id: 1, representada_nome_fantasia: 'Empresa demo', representada_razao_social: 'Empresa demo',
+    cliente_razao_social: c.razao_social, cliente_nome_fantasia: c.nome_fantasia, cliente_cnpj: c.cnpj, cliente_rua: c.rua, cliente_numero: c.numero,
+    cliente_complemento: c.complemento, cliente_bairro: c.bairro, cliente_cidade: c.cidade, cliente_estado: c.estado, cliente_cep: c.cep,
+    itens: lista, ...extra,
+  };
+}
 
 function dadosIniciais() {
   const data = (i) => `2026-12-${String(1 + (i % 18)).padStart(2, '0')} 10:${String(i % 60).padStart(2, '0')}:00`;
@@ -37,6 +79,15 @@ function dadosIniciais() {
       id: 9000 + i, codigo: `${100 + i}-UN`, nome: `Produto de demonstração ${i + 1}`, preco_tabela: 10 + i * 2.5, saldo_estoque: 5 * i,
       unidade: 'UN', ativo: true, excluido: false, ultima_alteracao: data(i),
     })),
+    clientes: CLIENTES.map((c) => ({ ...c, excluido: false, ultima_alteracao: horasAtras(30) })),
+    pedidos: [
+      pedido(880001, 1001, 20, 5551002, 2, [[9100, 10, 12.5, 12.5], [9110, 4, 30, 27]]),
+      pedido(880002, 1002, 18, 5551003, 2, [[9120, 6, 18, 18]], { valor_frete: 25 }),
+      pedido(880003, 1003, 16, 5559001, 2, [[9100, 2, 12.5, 12.5]]),
+      pedido(880004, 1004, 14, 5551002, 1, [[9110, 3, 30, 30]]),
+      pedido(880005, 1005, 12, 5551003, 2, [[9100, 1, 12.5, 12.5], [9999, 2, 8, 8]]),
+      pedido(880006, 1006, 10, 5551002, 0, [[9120, 1, 18, 18]]),
+    ],
   };
 }
 

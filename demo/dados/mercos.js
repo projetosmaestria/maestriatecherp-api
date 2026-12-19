@@ -5,7 +5,9 @@
 // cadastro pelo Mais ações > Mercos: clientes com segmento, uma transportadora, produtos com o código por unidade,
 // formas de pagamento, tipos de recebimento, status e tipos de pedido. Para a janela mostrar o aviso de código repetido,
 // um código da Mercos fica em dois clientes, gravado direto no banco (como o desktop gravava).
-// "Quem processa" fica no SAX desktop: a importação pelo SAX Web chega na etapa 2.
+// "Quem processa" = SAX Web (etapa 2): o colaborador 2 recebe o código 7101 (criador dos pedidos do simulador) e o setor
+// por tipo de pedido, e uma sincronização importa os pedidos fictícios do simulador — 3 importados, 1 cancelado e 2 com
+// pendência (produto bloqueado para recálculo de preço e produto sem vínculo), para a tela "Pedidos da Mercos".
 // Sozinho: node demo/dados/mercos.js [--limpar]   (com a API demo e o simulador no ar: demo/subir.sh)
 const u = require('./util');
 
@@ -23,7 +25,9 @@ async function limpar() {
     await u.sql(`DELETE FROM ${T('publico', `${t}_mercos_ids`)} WHERE EMPRESA_ID = 1`).catch(() => {});
     await u.sql(`DELETE FROM ${T('publico', `${t}_mercos_filial`)} WHERE EMPRESA_ID = 1`).catch(() => {});
   }
-  for (const t of ['mercos_setor_estoque', 'mercos_tabela_preco', 'mercos_tipo_pedido']) await u.sql(`DELETE FROM ${T('principal', t)}`).catch(() => {});
+  for (const t of ['mercos_setor_estoque', 'mercos_tabela_preco', 'mercos_tipo_pedido', 'pedido_mercos_importacao']) await u.sql(`DELETE FROM ${T('principal', t)}`).catch(() => {});
+  await u.sql(`UPDATE ${T('publico', 'cad_vend')} SET MERCOS_ID = NULL WHERE MERCOS_ID = 7101`).catch(() => {});
+  await u.sql(`DELETE FROM ${T('publico', 'setor_estoque_tipo_pedid_mercos')} WHERE VENDEDOR_ID = 2`).catch(() => {});
   await u.sql(`DELETE FROM ${T('principal', 'integracao_mercos')}`);
 }
 
@@ -50,10 +54,10 @@ async function gerar(ctx) {
   // 1ª gravação desligada (endereço e tokens), 2ª liga e escolhe as regras — o histórico mostra a alteração
   await u.api('PUT', '/mercos/empresa/1', { ativo: 'N', url: URL_MERCOS, application_token: sim.TOKENS.application, company_token: sim.TOKENS.company });
   await u.api('PUT', '/mercos/empresa/1', {
-    ativo: 'S', processado_por: 'DESKTOP', automatica_desktop: 'S', integrar_produtos: 'S', somente_site: 'S', integrar_estoque: 'S',
+    ativo: 'S', processado_por: 'WEB', automatica_desktop: 'S', integrar_produtos: 'S', somente_site: 'S', integrar_estoque: 'S',
     calculo_estoque: 'ESTOQUE_CUSTOMIZADO', componentes_estoque: ['estoque_geral', 'pedido_venda'], setores_estoque: setores.map((s) => s.c),
     tabelas_preco: tabelas.map((t, i) => ({ tabela: t.c, padrao: i === 0 ? 'S' : 'N' })),
-    pedidos_como: 'ORCAMENTO', importar_pedidos: 'S', importar_orcamentos: 'S', atualizar_cancelado: 'S', desconto_explicito: 'S',
+    pedidos_como: 'PEDIDO', importar_pedidos: 'S', importar_orcamentos: 'S', atualizar_cancelado: 'S', desconto_explicito: 'S',
     cor_pedido: '#2e7d32', status_pedido_id: status[0] ? status[0].c : null, setor_estoque_id: setores[0] ? setores[0].c : null,
     tipo_recebimento_padrao_id: tipoRec ? tipoRec.c : null, enviar_vinculo_vendedor: 'S', integrar_contas_receber: 'S',
     tipos_pedido_status: tiposPedido.length && status[1] ? [{ tipo: tiposPedido[0].c, status: status[1].c }] : [],
@@ -88,7 +92,12 @@ async function gerar(ctx) {
   if (clientes.length > 1) {
     await u.sql(`INSERT INTO ${T('publico', 'cliente_mercos_ids')} (CLIENTE_ID, EMPRESA_ID, MERCOS_ID) VALUES (?, 1, ?)`, [clientes[1].c, '5551000']).catch(() => {});
   }
-  if (ctx && ctx.contagem) ctx.contagem.Mercos = `integração da empresa 1 e ${vinculos} vínculo(s)`;
+  // Colaborador da Mercos (Colaboradores > Mais ações > Mercos) e a importação dos pedidos
+  const tipoVenda = tiposPedido[0] ? tiposPedido[0].c : null;
+  const setorVenda = setores[1] || setores[0];
+  await u.api('PUT', '/mercos/colaborador/2', { mercos_id: '7101', setores: tipoVenda && setorVenda ? [{ tipo_pedido_id: tipoVenda, setor_id: setorVenda.c }] : [] }, { tolerar: true });
+  const sinc = await u.api('POST', '/mercos/empresa/1/sincronizar', {}, { tolerar: true });
+  if (ctx && ctx.contagem) ctx.contagem.Mercos = `integração da empresa 1, ${vinculos} vínculo(s) e ${sinc ? sinc.lidos : 0} pedido(s) lido(s)`;
   return vinculos;
 }
 

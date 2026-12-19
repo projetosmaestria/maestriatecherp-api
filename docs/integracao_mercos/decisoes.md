@@ -106,3 +106,25 @@ Regras da importação (decisões 2 a 9 da etapa 1, mais o que o levantamento mo
 - **Impostos** pela gravação única do pedido (`pedido_venda_gravacao`, decisão 9).
 - **Depois de gravar**: pendência STATUS_PEDIDO para o desktop mandar a situação à Mercos (como ele fazia), estoque
   dos itens com "Reenviar o estoque" e solicitação de compra do item sem estoque com a opção.
+
+Diferenças conscientes em relação ao desktop (etapa 2):
+- **Orçamento que virou pedido**: a web só **aprova** o orçamento (situação AI e o status de conversão da empresa), e
+  só se ninguém o alterou no SAX depois da importação (versão do pedido); o desktop regravava o pedido inteiro com os
+  itens da Mercos. A alteração de pedidos já importados fica para a etapa 5.
+- **Pedido novo com status 2** só entra com "Importar os pedidos" marcado (o desktop também importava quando só
+  "Atualizar orçamento" estava marcado).
+- **Sem vínculo** de tipo de pedido, condição, forma de pagamento ou transportadora: o pedido entra com os padrões e um
+  aviso (o desktop parava com erro). Continuam bloqueando: cliente não achado, cliente novo sem CPF/CNPJ (o desktop
+  gravava 000.000.000-00), sem vendedor, sem setor, sem tipo de recebimento, produto sem vínculo (ou o código em dois
+  produtos) e produto bloqueado para recálculo de preço — o pedido fica "com pendência" até o ajuste no cadastro e é
+  lido de novo nas tentativas seguintes ou pelo "Reprocessar".
+- **Cliente achado pelo CPF/CNPJ** é ligado ao código da Mercos da empresa; telefone vazio fica vazio (sem o
+  "(00)0000-0000").
+- **Solicitação de compra** gerada pela importação: `GERACAO = 'A'` (automática), situação aguardando.
+- **Resumo da sincronização**: "com pendência de cadastro" (aguarda o ajuste), "com erro" (falha ao gravar) e
+  "importado com aviso" (usou um padrão ou o total difere do da Mercos) contados à parte.
+- **Colaborador** (Mais ações > Mercos, `GET/PUT /mercos/colaborador/:id`): o código na Mercos é único na base (o
+  desktop já tinha a chave `unq_usuario_mercos_id`; a web responde 422 com o colaborador que já o usa) e a lista de
+  setores por tipo de pedido mostra e troca só os setores das empresas liberadas ao usuário (as linhas de outras
+  empresas ficam).
+- **Script**: `scripts_banco/script_integracao_mercos_pedidos.sql`, versão do desktop 4.4.3.1 (id 3459).

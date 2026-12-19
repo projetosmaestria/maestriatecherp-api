@@ -131,7 +131,8 @@ async function registrarErro(registro, pedido, erro) {
         PROXIMA_TENTATIVA: tentativas < MAX_TENTATIVAS && espera ? horaLocal(espera) : null,
         DATA_ALTERACAO_MERCOS: conversao.dataHora(pedido.ultima_alteracao),
     });
-    return { resultado: 'erro', pendencia: textoPendencia(lista) };
+    // pendência de cadastro (vínculo, documento, setor...) aguarda o ajuste; erro é falha ao gravar
+    return { resultado: erro instanceof Pendencia ? 'pendencia' : 'erro', pendencia: textoPendencia(lista) };
 }
 
 // ------------------------------------------------------------------------------------------------- vínculos
@@ -792,13 +793,14 @@ async function processarPedido(conf, pedido, ctx = {}) {
 // ------------------------------------------------------------------------------------------------- importação
 
 function novoResumo() {
-    return { lidos: 0, importados: 0, aprovados: 0, cancelados: 0, com_pendencia: 0, com_erro: 0, sem_mudanca: 0, ignorados: 0, mensagens: [] };
+    return { lidos: 0, importados: 0, aprovados: 0, cancelados: 0, com_pendencia: 0, com_erro: 0, com_aviso: 0, sem_mudanca: 0, ignorados: 0, mensagens: [] };
 }
 function contar(resumo, r, numero) {
     resumo.lidos += 1;
     const chave = { importado: 'importados', aprovado: 'aprovados', cancelado: 'cancelados', pendencia: 'com_pendencia', erro: 'com_erro', sem_mudanca: 'sem_mudanca', ignorado: 'ignorados' }[r.resultado];
     if (chave) resumo[chave] += 1;
-    if (r.resultado === 'importado' && r.pendencia) resumo.com_pendencia += 1;
+    // importado, mas com algo que usou o padrão (tipo de pedido, condição, transportadora sem vínculo) ou total diferente
+    if (r.resultado === 'importado' && r.pendencia) resumo.com_aviso += 1;
     if ((r.resultado === 'erro' || r.resultado === 'pendencia') && resumo.mensagens.length < 20) resumo.mensagens.push(`Pedido ${numero}: ${r.pendencia}`);
 }
 
