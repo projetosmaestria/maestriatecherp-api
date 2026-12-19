@@ -72,6 +72,17 @@ router.post('/catalogo/:tipo/:id/enviar', verificarjwt, (req, res) => {
        #swagger.description = 'Enviar agora: põe na fila produto, anúncio e fotos (grade: cada produto ativo dela; padronizado: padronizado, anúncio e fotos) nas empresas liberadas com a integração ligada e anúncio ativo. Empresas processadas pelo SAX desktop: ele envia nos próximos minutos. Empresas processadas pelo SAX Web (etapa 6b): até 30 pendências são enviadas na hora (o resultado vem em envio: { enviadas, erros, aguardando, itens: [{ objeto, id_objeto, empresa, ok, aguardar, mensagem }] }; envio null quando ficam para a próxima rodada da fila). { message, pendencias, empresas, empresas_web, envio }. 409 sem anúncio ativo, sem empresa ligada ou grade sem produto ativo. 433.74.' */
     catalogoP4m.enviar(req, res);
 });
+// Etapa 6c: buscar canais na Xkey Marketplace pelo SKU (por anúncio, sem gravar) e em massa por empresa (gravando)
+router.post('/catalogo/:tipo/:id/canais/buscar', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Integrações']
+       #swagger.description = 'Buscar canais de um anúncio (botão "Anúncios/Canais" do desktop): lê o SKU na Xkey Marketplace (GET /products/{sku}) e devolve os canais enviados no corpo acrescidos dos que a loja já tem, sem gravar (a tela mostra e o usuário grava). Corpo: { empresa_id, sku, canais: [{ id?, canal_id, tabela_preco_id, anuncio_ml }] }. Canal da loja (salesChannels, menos o 7) vira o canal de venda ativo de mesmo código, com a tabela padrão da integração; cada anúncio do Mercado Livre (mercadoLivreAds) preenche o canal do Mercado Livre do mesmo tipo de listagem sem código ou inclui o canal ativo desse tipo. Resposta: { message, alterado, empresa_id, sku, canais (formato do GET /catalogo), incluidos, atualizados, avisos }. 404 quando o SKU não está na loja; 502 com a mensagem da loja; 422 sem empresa ou SKU. 1014.03, 315.03 ou 433.74.' */
+    catalogoP4m.buscarCanais(req, res);
+});
+router.post('/empresa/:id/canais/buscar', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Integrações']
+       #swagger.description = 'Atualizar canais dos produtos (em massa, por empresa): para cada anúncio de produto e de padronizado com SKU, lê o SKU na Xkey Marketplace e grava os canais que faltam (só acrescenta; mesmas regras do buscar por anúncio), com o log de alteração de cada registro alterado. Corpo: { tabela_preco_id (obrigatória: tabela dos canais incluídos), canal_id? (canal de venda do SAX: busca só esse canal) }. Até 20 anúncios responde com o resultado { message, total, consultados, anuncios_alterados, canais_incluidos, anuncios_ml, nao_encontrados, erros, avisos }; acima disso responde 202 { message, total, notificacao_id, segundo_plano } e avisa no sino ao terminar. 409 se já estiver rodando para a empresa. 1014.03, 315.03 ou 433.74.' */
+    catalogoP4m.buscarCanaisEmMassa(req, res);
+});
 router.get('/categorias/:tipo/:id', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Integrações']
        #swagger.description = 'Categorias da Xkey Marketplace do grupo ou subgrupo (tipo = grupo ou subgrupo; o subgrupo pelo ID): { tipo, id, descricao, ativo, principal (categoria principal, para todas as empresas), pode_alterar, empresas: [{ empresa_id, empresa_nome, integracao_ativa, processado_por, categorias: [{ id, alternative_id, descricao }] }] }. 1014.01 ou 315.01.' */

@@ -43,6 +43,9 @@
 //        loja passam a ser recusados: força a renovação), limitePorMinuto, etiquetaIndisponivel: n (as próximas n etiquetas
 //        vêm "com erro"), recusarSkus: [skus] (PUT do produto → 400) },
 //   POST /_simulador/pedido { ...campos } (acrescenta pedido fictício; devolve o pedido).
+//   POST /_simulador/produto { sku, ...campos } (cria ou altera o produto da loja, ex.: salesChannels: [3, 26] e
+//        mercadoLivreAds: [{ id, listingTypeId }], para testar o "Buscar canais" da etapa 6c).
+// O GET /products/:sku devolve salesChannels como lista de códigos (números), como a Plug4Market.
 const http = require('http');
 
 const USUARIO = 'demo@xkeymarketplace.ficticio';
@@ -221,6 +224,15 @@ function criar() {
       config = { ...config, ...c };
       return responder(res, 200, config);
     }
+    if (rota === '_simulador/produto' && M === 'POST') {
+      const c = corpo || {};
+      const sku = String(c.sku || '').trim();
+      if (!sku) return erro(res, 400, 'sku obrigatório');
+      let p = dados.produtos.find((y) => y.sku === sku);
+      if (!p) { p = { sku, productId: sku, price: 0, salePrice: null, stock: 0, crossDockingDays: 0, salesChannels: [], mercadoLivreAds: [] }; dados.produtos.push(p); }
+      Object.assign(p, c);
+      return responder(res, 200, p);
+    }
     if (rota === '_simulador/pedido' && M === 'POST') {
       const n = dados.pedidos.length;
       const p = { ...montarPedido(n, { status: (corpo && corpo.status) || 'APPROVED' }), ...(corpo || {}) };
@@ -349,7 +361,7 @@ function criar() {
       const sku = decodeURIComponent(x[1]);
       const p = dados.produtos.find((y) => y.sku === sku);
       if (!p) return erro(res, 404, 'Produto não encontrado');
-      if (M === 'GET') return responder(res, 200, p);
+      if (M === 'GET') return responder(res, 200, { ...p, salesChannels: (p.salesChannels || []).map((y) => (y && typeof y === 'object' ? Number(y.id) : Number(y))).filter((n) => n > 0) });
       if ((config.recusarSkus || []).includes(sku)) return erro(res, 400, `Produto ${sku} bloqueado no canal (simulado)`);
       const c = corpo || {};
       if (c.stock !== undefined) {

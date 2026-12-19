@@ -15,7 +15,7 @@ No código e no banco: `plug4market`. Para o usuário: sempre **Xkey Marketplace
 | 5 | Fulfillment | Depois |
 | 6a | Mais ações > Xkey Marketplace nos cadastros: anúncios e canais por empresa (produto, grade, padronizado), fotos marcadas, categorias do grupo e do subgrupo, códigos das características; "Enviar agora" | Enviado (19/12/2026, `tarefa/xkey-marketplace-catalogo`) |
 | 6b | Envio do catálogo pela web (produto, anúncio do Mercado Livre, fotos por URL, padronizado) | Enviado (19/12/2026, mesmo ramo) |
-| 6c | "Buscar canais" por SKU e em massa | Depois |
+| 6c | "Buscar canais" por SKU (no anúncio) e em massa (tela da integração) | Enviado (19/12/2026, mesmo ramo) |
 | 8 | Desktop pula as empresas `PROCESSADO_POR = 'WEB'` | Enviado (newsax `tarefa/xkey-marketplace`, falta compilar e testar) |
 
 **Piloto: base `rem`** — nada foi alterado nela; aplicar o script e configurar só quando o piloto for marcado.
@@ -226,6 +226,32 @@ PRODUTO, ANUNCIO_PRODUTO, FOTO_PRODUTO, PADRONIZADO, ANUNCIO_PADRONIZADO, FOTO_P
 - Simulador: `POST /products`, `PUT /products/:sku` com cadastro e `images`, `POST /products/announcements` e
   `PUT /products/:sku/announcements` (mercadoLivreAds).
 - Testes: `test/geral/plug4market_catalogo_envio.test.js` (+ ajustes em `plug4market_fila` e `plug4market_catalogo`).
+
+## Etapa 6c (19/12/2026)
+
+"Buscar canais" pelo SKU (`services/integracao/plug4market/canais_busca.js`), levantado de
+`TFrmProdutoFilialCanaisPlug4Market.btnAnunciosCanaisClick` e `TFrmParametroPlug4Market.sbAtualizarCanaisVendasProdutosClick`:
+`GET /products/{sku}` → `salesChannels` (códigos) e `mercadoLivreAds`.
+
+- Canal da loja (menos o 7) vira o canal de venda ativo de mesmo código (`canais_vendas_plug4market.CANAL_VENDA_ID`, o de
+  menor ID), se o anúncio ainda não tem canal com esse código. Cada anúncio do Mercado Livre que não está em nenhum canal
+  preenche o primeiro canal do Mercado Livre sem código com o mesmo tipo de listagem (gold_special = CLASSICO, gold_pro =
+  PREMIUM) ou inclui o canal ativo do Mercado Livre desse tipo com o código. Só acrescenta; nada é tirado.
+- Por anúncio: botão "Buscar canais na loja" no cartão do anúncio (Mais ações > Xkey Marketplace) →
+  `POST /integracao/plug4market/catalogo/:tipo/:id/canais/buscar` `{ empresa_id, sku, canais }` devolve os canais sem gravar,
+  com a tabela padrão da integração nos incluídos; a tela mostra e o usuário salva (como o desktop). 404 se a loja não tem o SKU.
+- Em massa: bloco "Buscar os canais dos anúncios na loja" na seção Canais de venda da tela da integração →
+  `POST /integracao/plug4market/empresa/:id/canais/buscar` `{ tabela_preco_id (obrigatória), canal_id? }`: anúncios de produto
+  e de padronizado da empresa com SKU, gravando direto, com o log de alteração de cada registro alterado. Até 20 anúncios
+  responde com o resultado; acima disso, 202 e segue em segundo plano com a notificação no sino (link para a tela da
+  integração); 409 se já estiver rodando para a empresa.
+- Permissão: 1014.03, 315.03 ou 433.74 (gravar). Vale também para empresa processada pelo SAX desktop (só leitura na loja,
+  login sem gravar token).
+- Diferenças conscientes: código de canal sem canal de venda ativo no SAX vira aviso (o desktop gravava canal 0); não repete
+  canal de mesmo código; anúncio do Mercado Livre cujo canal já está no anúncio com outro código vira aviso; em massa inclui
+  os padronizados (o desktop só os produtos); sem tabela escolhida no por anúncio, vale a do canal.
+- Simulador: `POST /_simulador/produto { sku, salesChannels, mercadoLivreAds... }`; o GET devolve `salesChannels` em números.
+- Testes: `test/geral/plug4market_canais_busca.test.js`.
 
 ## Pendências
 

@@ -6,6 +6,8 @@ const anuncios = require('../../services/integracao/plug4market/anuncios');
 const categorias = require('../../services/integracao/plug4market/categorias');
 const caracteristicas = require('../../services/integracao/plug4market/caracteristicas');
 const retorno = require('../../services/integracao/plug4market/retorno');
+const canaisBusca = require('../../services/integracao/plug4market/canais_busca');
+const notificacao = require('../../utils/notificacao');
 const { criarCliente, ErroPlug4Market } = require('../../services/integracao/plug4market/cliente_http');
 
 /*
@@ -18,6 +20,8 @@ const { criarCliente, ErroPlug4Market } = require('../../services/integracao/plu
  *   GET  /integracao/plug4market/catalogo/:tipo/:id               anúncios por empresa (produto|grade|padronizado)
  *   PUT  /integracao/plug4market/catalogo/:tipo/:id               grava as empresas enviadas (+ fotos)
  *   POST /integracao/plug4market/catalogo/:tipo/:id/enviar        põe produto, anúncio e fotos na fila
+ *   POST /integracao/plug4market/catalogo/:tipo/:id/canais/buscar canais do SKU na loja, sem gravar (etapa 6c)
+ *   POST /integracao/plug4market/empresa/:id/canais/buscar        canais de todos os anúncios da empresa, gravando (etapa 6c)
  *   GET  /integracao/plug4market/categorias/:tipo/:id             categoria principal + personalizadas (grupo|subgrupo)
  *   PUT  /integracao/plug4market/categorias/:tipo/:id
  *   GET  /integracao/plug4market/empresa/:id/categorias-loja      árvore da loja (atualizar=1 busca na Xkey Marketplace)
@@ -228,6 +232,184 @@ module.exports.enviar = async function (req, res) {
         });
     } catch (erro) { erroInterno(res, 'enviar', erro, 'Erro ao pôr na fila da Xkey Marketplace.'); }
 };
+
+// ------------------------------------------------------------------------------------------------ buscar canais (etapa 6c)
+
+/** Canais com os nomes para a tela (mesmo formato de anuncios.anuncios()). */
+async function canaisParaTela(lista, cadastrados) {
+    const porId = new Map(cadastrados.map((c) => [c.id, c]));
+    const tabelas = await anuncios.tabelasPreco(lista.map((c) => c.tabela_preco_id));
+    return lista.map((c) => {
+        const cad = porId.get(c.canal_id) || {};
+        return {
+            id: c.id || null, canal_id: c.canal_id, canal_nome: cad.descricao || `Canal ${c.canal_id} (não encontrado)`, canal_codigo: cad.codigo || null,
+            tipo_listagem: cad.tipo_listagem || 'NENHUM', canal_ativo: cad.ativo || 'S', tabela_preco_id: c.tabela_preco_id || 0,
+            tabela_preco_nome: tabelas.get(c.tabela_preco_id) || '', anuncio_ml: c.anuncio_ml || '',
+        };
+    });
+}
+
+/**
+ * "Buscar canais" de um anúncio (botão "Anúncios/Canais" do desktop): lê o SKU na Xkey Marketplace e devolve os canais do
+ * anúncio acrescidos dos que a loja já tem, sem gravar — a tela mostra e o usuário grava (como no desktop).
+ * Corpo: { empresa_id, sku, canais: [{ id?, canal_id, tabela_preco_id, anuncio_ml }] } (os canais que estão na tela).
+ */
+module.exports.buscarCanais = async function (req, res) {
+    if (!await pode(req, 'gravar')) return semPermissao(res, 'buscar os canais na Xkey Marketplace', 'gravar');
+    try {
+        const tipo = tipoDe(req, res, anuncios.TIPOS, 'produto, grade ou padronizado');
+        if (!tipo) return;
+        const reg = await anuncios.registro(tipo, req.params.id);
+        if (!reg) return res.status(404).json({ message: naoEncontrado(tipo, req.params.id) });
+        const corpo = req.body || {};
+        const empresa = Number(corpo.empresa_id);
+        const sku = String(corpo.sku ?? '').trim();
+        const erros = [];
+        if (!(Number.isInteger(empresa) && empresa > 0)) erros.push('Informe a empresa do anúncio.');
+        if (!sku) erros.push('Informe o código (SKU) do anúncio: os canais são buscados na Xkey Marketplace pelo SKU.');
+        if (corpo.canais !== undefined && !Array.isArray(corpo.canais)) erros.push('Os canais devem vir numa lista.');
+        if (erros.length) return res.status(422).json({ message: erros.join('<br>'), erros });
+        const c = await clienteDa(req, res, empresa);
+        if (!c) return;
+        const e = (await empresasLiberadas(req)).find((x) => x.empresa === empresa);
+        let produto;
+        try { produto = await canaisBusca.produtoDaLoja(c.cliente, sku); } catch (erro) { return erroDaLoja(res, erro, `buscar o SKU ${sku}`); }
+        if (!produto) {
+            return res.status(404).json({ message: `O SKU ${sku} não foi encontrado na Xkey Marketplace da empresa ${empresa}. Grave o anúncio e use "Enviar agora" antes de buscar os canais.` });
+        }
+        const cadastrados = await anuncios.canaisCadastrados();
+        const atuais = (corpo.canais || []).map((x) => ({ id: Number(x && x.id) || null, canal_id: Number(x && x.canal_id) || 0, tabela_preco_id: Number(x && x.tabela_preco_id) || 0, anuncio_ml: String((x && x.anuncio_ml) || '') }));
+        const r = canaisBusca.mesclar({ canaisAtuais: atuais, loja: canaisBusca.daLoja(produto), cadastrados, tabela: e ? e.tabela_padrao : 0, ml: anuncios.TIPOS[tipo].ml });
+        const partes = [];
+        if (r.incluidos.length) partes.push(`<b>Canais incluídos:</b><br>${r.incluidos.join('<br>')}`);
+        if (r.atualizados.length) partes.push(`<b>Anúncios do Mercado Livre preenchidos:</b><br>${r.atualizados.join('<br>')}`);
+        if (r.avisos.length) partes.push(`<b>Atenção:</b><br>${r.avisos.join('<br>')}`);
+        const message = r.alterado
+            ? `${partes.join('<br><br>')}<br><br>Confira e grave para guardar os canais.`
+            : `Os anúncios e canais estão atualizados. Nenhuma alteração foi feita.${r.avisos.length ? `<br><br>${partes.join('<br><br>')}` : ''}`;
+        res.json({ message, alterado: r.alterado, empresa_id: empresa, sku, canais: await canaisParaTela(r.canais, cadastrados), incluidos: r.incluidos, atualizados: r.atualizados, avisos: r.avisos });
+    } catch (erro) { erroInterno(res, 'buscarCanais', erro, 'Erro ao buscar os canais na Xkey Marketplace.'); }
+};
+
+/**
+ * "Atualizar canais dos produtos" (em massa, por empresa): para cada anúncio de produto e de padronizado com SKU, lê o SKU
+ * na Xkey Marketplace e grava os canais que faltam (só acrescenta). Até EM_MASSA_NA_HORA anúncios responde com o resultado;
+ * acima disso, roda em segundo plano e avisa no sino. Corpo: { tabela_preco_id (obrigatória: tabela dos canais incluídos),
+ * canal_id? (canal de venda do SAX para buscar só ele) }.
+ */
+const EM_MASSA_NA_HORA = 20;
+const emMassaRodando = new Set();
+module.exports.buscarCanaisEmMassa = async function (req, res) {
+    if (!await pode(req, 'gravar')) return semPermissao(res, 'atualizar os canais dos anúncios na Xkey Marketplace', 'gravar');
+    try {
+        const empresa = idValido(req, res);
+        if (!empresa) return;
+        const corpo = req.body || {};
+        const tabela = Number(corpo.tabela_preco_id);
+        const canalId = corpo.canal_id === undefined || corpo.canal_id === null || corpo.canal_id === '' ? 0 : Number(corpo.canal_id);
+        const erros = [];
+        const cadastrados = await anuncios.canaisCadastrados();
+        if (!(Number.isInteger(tabela) && tabela > 0)) erros.push('Escolha a tabela de preços dos canais que forem incluídos.');
+        else if (!(await anuncios.tabelasPreco([tabela])).has(tabela)) erros.push(`A tabela de preços ${tabela} não existe.`);
+        const canal = canalId ? cadastrados.find((x) => x.id === canalId) : null;
+        if (!(Number.isInteger(canalId) && canalId >= 0) || (canalId && !canal)) erros.push('Canal de venda não encontrado.');
+        if (erros.length) return res.status(422).json({ message: erros.join('<br>'), erros });
+        const c = await clienteDa(req, res, empresa);
+        if (!c) return;
+        const chave = `${require('../../utils/banco_empresa').banco('publico')}:${empresa}`;
+        if (emMassaRodando.has(chave)) return res.status(409).json({ message: `Os canais da empresa ${empresa} já estão sendo buscados na Xkey Marketplace. Aguarde o aviso no sino.` });
+        const lista = await canaisBusca.anunciosComSku(empresa);
+        if (!lista.length) return res.json({ message: `A empresa ${empresa} não tem anúncio com código (SKU) para buscar os canais.`, total: 0 });
+        const filtro = canal ? canal.codigo : 0;
+        const nomeFiltro = canal ? ` (só o canal ${canal.descricao})` : '';
+        emMassaRodando.add(chave);
+        const rodar = () => executarEmMassa(req, { empresa, cliente: c.cliente, lista, cadastrados, tabela, filtro });
+        if (lista.length <= EM_MASSA_NA_HORA) {
+            try {
+                const r = await rodar();
+                return res.json({ message: resumoEmMassa(empresa, r, nomeFiltro), total: lista.length, ...r });
+            } catch (erro) {
+                if (erro instanceof ErroPlug4Market) return erroDaLoja(res, erro, 'buscar os canais');
+                throw erro;
+            } finally { emMassaRodando.delete(chave); }
+        }
+        let aviso;
+        try {
+            aviso = await notificacao.criar(req.userId, {
+                tipo: 'XKEY_MARKETPLACE', situacao: 'P', titulo: `Xkey Marketplace: buscando os canais (empresa ${empresa})`,
+                mensagem: `Buscando na Xkey Marketplace os canais de ${lista.length} anúncio(s) da empresa ${empresa}${nomeFiltro}.`,
+                link: `param/integracoes/xkey-marketplace/${empresa}`,
+            });
+        } catch (erro) { emMassaRodando.delete(chave); throw erro; }
+        res.status(202).json({
+            message: `Buscando os canais de ${lista.length} anúncio(s) da empresa ${empresa}${nomeFiltro} na Xkey Marketplace. Você será avisado no sino quando terminar.`,
+            total: lista.length, notificacao_id: aviso, segundo_plano: true,
+        });
+        rodar()
+            .then((r) => notificacao.concluir(aviso, { titulo: `Xkey Marketplace: canais buscados (empresa ${empresa})`, mensagem: resumoEmMassa(empresa, r, nomeFiltro).replace(/<br>/g, '\n').replace(/<[^>]+>/g, '') }))
+            .catch((erro) => {
+                console.error('Erro em plug4market_catalogo.buscarCanaisEmMassa:', erro && erro.message);
+                return notificacao.concluir(aviso, { situacao: 'E', titulo: `Xkey Marketplace: erro ao buscar os canais (empresa ${empresa})`, mensagem: erro instanceof ErroPlug4Market ? `Não foi possível buscar os canais na Xkey Marketplace: ${erro.message}.` : 'Erro ao buscar os canais na Xkey Marketplace.' });
+            })
+            .catch(() => {})
+            .finally(() => emMassaRodando.delete(chave));
+    } catch (erro) { erroInterno(res, 'buscarCanaisEmMassa', erro, 'Erro ao buscar os canais na Xkey Marketplace.'); }
+};
+
+/** Percorre os anúncios, grava o que faltar e registra a auditoria de cada registro alterado. */
+async function executarEmMassa(req, { empresa, cliente, lista, cadastrados, tabela, filtro }) {
+    const sq = require('../../databases/sq_principal');
+    const r = { consultados: 0, anuncios_alterados: 0, canais_incluidos: 0, anuncios_ml: 0, nao_encontrados: [], erros: [], avisos: [] };
+    const antesPorRegistro = new Map();
+    const avisos = new Set();
+    for (const item of lista) {
+        let produto;
+        try {
+            produto = await canaisBusca.produtoDaLoja(cliente, item.sku);
+        } catch (erro) {
+            if (!(erro instanceof ErroPlug4Market) || erro.etapa) throw erro; // login ou loja recusados: para tudo
+            r.erros.push(`SKU ${item.sku}: ${erro.message}`);
+            continue;
+        }
+        r.consultados += 1;
+        if (!produto) { r.nao_encontrados.push(item.sku); continue; }
+        const antes = await canaisBusca.canaisDoAnuncio(item.tipo, item.anuncio_id);
+        const m = canaisBusca.mesclar({ canaisAtuais: antes, loja: canaisBusca.daLoja(produto), cadastrados, tabela, filtro, ml: anuncios.TIPOS[item.tipo].ml });
+        m.avisos.forEach((a) => avisos.add(a));
+        if (!m.alterado) continue;
+        const chave = `${item.tipo}:${item.registro}`;
+        if (!antesPorRegistro.has(chave)) antesPorRegistro.set(chave, { ...item, mapa: await anuncios.anuncios(item.tipo, item.registro, [empresa]) });
+        await sq.transaction(async (t) => canaisBusca.aplicar(item.tipo, item.anuncio_id, antes, m.canais, t));
+        r.anuncios_alterados += 1;
+        r.canais_incluidos += m.canais.filter((x) => !x.id).length;
+        r.anuncios_ml += m.atualizados.length + m.canais.filter((x) => !x.id && x.anuncio_ml).length;
+    }
+    r.avisos = [...avisos];
+    const nomes = new Map((await anuncios.empresasDaIntegracao()).map((e) => [e.empresa, e.nome]));
+    for (const reg of antesPorRegistro.values()) {
+        const T = anuncios.TIPOS[reg.tipo];
+        const a = anuncios.paraLog(reg.mapa, nomes);
+        const d = anuncios.paraLog(await anuncios.anuncios(reg.tipo, reg.registro, [empresa]), nomes);
+        const dados = await anuncios.registro(reg.tipo, reg.registro);
+        await auditoria.registrar(req, {
+            tabela: T.tabelaLog, entidade: T.entidade, registroId: reg.registro, acao: 'A', antes: a.valores, depois: d.valores, rotulos: { ...a.rotulos, ...d.rotulos },
+            descricao: `${(dados && dados.descricao) || reg.registro}: canais buscados na Xkey Marketplace`,
+        }).catch((erro) => console.error('Auditoria dos canais da Xkey Marketplace:', erro && erro.message));
+    }
+    await auditoria.logDesktop(req, '5', `XKEY MARKETPLACE: CANAIS BUSCADOS PELO SAX WEB (EMPRESA ${empresa}, ${r.anuncios_alterados} ANUNCIO(S) ALTERADO(S))`).catch(() => {});
+    return r;
+}
+
+function resumoEmMassa(empresa, r, nomeFiltro = '') {
+    const linhas = [`Empresa ${empresa}${nomeFiltro}: ${r.consultados} anúncio(s) consultado(s) na Xkey Marketplace.`];
+    if (r.anuncios_alterados) linhas.push(`${r.anuncios_alterados} anúncio(s) atualizado(s): ${r.canais_incluidos} canal(is) incluído(s) e ${r.anuncios_ml} anúncio(s) do Mercado Livre ligado(s).`);
+    else linhas.push('Os anúncios e canais estão atualizados. Nenhuma alteração foi feita.');
+    const lista = (titulo, itens) => { if (itens.length) linhas.push(`<b>${titulo} (${itens.length}):</b> ${itens.slice(0, 20).join(', ')}${itens.length > 20 ? '…' : ''}`); };
+    lista('SKU não encontrado na Xkey Marketplace', r.nao_encontrados);
+    if (r.erros.length) linhas.push(`<b>Erros (${r.erros.length}):</b><br>${r.erros.slice(0, 10).join('<br>')}${r.erros.length > 10 ? '<br>…' : ''}`);
+    if (r.avisos.length) linhas.push(`<b>Atenção:</b><br>${r.avisos.slice(0, 10).join('<br>')}`);
+    return linhas.join('<br>');
+}
 
 // ------------------------------------------------------------------------------------------------ categorias
 
