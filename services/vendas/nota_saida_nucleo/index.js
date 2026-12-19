@@ -90,12 +90,13 @@ class ErroCredito extends Error {
  * @param {object} p { entrada (para conferirFaturamento), req, transaction, permissao: { codigo, nome }, liberar }
  * @returns {Promise<object|null>} a conferência (com `liberado: true` quando liberada)
  */
-async function conferirCredito({ entrada, req, transaction, permissao, liberar = false }) {
+async function conferirCredito({ entrada, req, transaction, permissao, liberar = false, autorizado = false }) {
 	const bloqueio = require('../bloqueio_venda');
 	if (typeof bloqueio.conferirFaturamento !== 'function') return null;
 	const conferencia = await bloqueio.conferirFaturamento(entrada, { transaction });
 	if (!conferencia || !conferencia.bloqueado) return conferencia;
-	const podeLiberar = !conferencia.recusado && await helper.verificarPermissao(permissao.codigo, req && req.userId);
+	// autorizado: liberação feita na hora por um supervisor (SAX PDV, senha na estação)
+	const podeLiberar = !conferencia.recusado && (autorizado || await helper.verificarPermissao(permissao.codigo, req && req.userId));
 	if (liberar && podeLiberar) return { ...conferencia, liberado: true };
 	throw new ErroCredito(conferencia, podeLiberar, permissao);
 }

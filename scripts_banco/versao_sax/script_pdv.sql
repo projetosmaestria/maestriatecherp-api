@@ -1,0 +1,25 @@
+/*** SAX WEB: script_pdv.sql (SAX PDV, frente de caixa do SAX Separacao: estacoes, vendas, venda offline e permissoes) ***/
+
+/***CRIANDO A TABELA PDV_ESTACAO (ESTACOES DO SAX PDV)***/
+/***IGNORAR_FALHA***/
+CREATE TABLE IF NOT EXISTS `banco_principal`.`pdv_estacao` (`ID` int(10) NOT NULL AUTO_INCREMENT, `FILIAL` int(10) NOT NULL DEFAULT '0' COMMENT 'Empresa da estacao (empresas.FILIAL)', `NOME` varchar(60) NOT NULL DEFAULT '' COMMENT 'Nome do computador (header x-estacao do SAX PDV)', `DESCRICAO` varchar(60) NOT NULL DEFAULT '' COMMENT 'Nome mostrado ao operador e nos relatorios (ex.: Caixa 02)', `DOCUMENTO` enum('NFCE','NAO_FISCAL') NOT NULL DEFAULT 'NFCE' COMMENT 'Documento que a estacao emite na venda', `SERIE_NFCE` int(10) DEFAULT NULL COMMENT 'Serie modelo 65 propria da estacao (series.CODIGO, unica)', `SERIE_NAO_FISCAL` int(10) DEFAULT NULL COMMENT 'Serie nao fiscal da estacao (series.CODIGO)', `TRANSACAO` int(10) DEFAULT NULL COMMENT 'Transacao da venda (transacoes.CODIGO), nulo = a de terminal de caixa da empresa', `CAIXA` int(10) DEFAULT NULL COMMENT 'Caixa fisico da estacao (financeiro.ct_mvto.CODIGO, tipo C)', `VENDA_OFFLINE` enum('N','S') NOT NULL DEFAULT 'N' COMMENT 'S = a estacao pode vender sem conexao (com PDV_VENDA_OFFLINE da empresa)', `ATIVA` enum('N','S') NOT NULL DEFAULT 'S', `VERSAO_APP` varchar(20) NOT NULL DEFAULT '' COMMENT 'Versao do SAX PDV no ultimo contato', `ULTIMO_CONTATO` datetime DEFAULT NULL, `CADASTRO` datetime DEFAULT NULL, `ALTERADO_POR` int(10) DEFAULT NULL COMMENT 'Ultimo usuario que configurou (publico.cad_vend.CODIGO)', PRIMARY KEY (`ID`), UNIQUE KEY `UNQ_PDV_ESTACAO_NOME` (`FILIAL`, `NOME`), UNIQUE KEY `UNQ_PDV_ESTACAO_SERIE_NFCE` (`SERIE_NFCE`), KEY `IDX_PDV_ESTACAO_SERIE_NAO_FISCAL` (`SERIE_NAO_FISCAL`)) ENGINE=InnoDB DEFAULT CHARSET=latin1 COMMENT='Estacoes do SAX PDV (frente de caixa)';
+
+/***CRIANDO A TABELA PDV_VENDA (VENDAS DO SAX PDV, CHAVE UNICA DA ESTACAO)***/
+/***IGNORAR_FALHA***/
+CREATE TABLE IF NOT EXISTS `banco_principal`.`pdv_venda` (`ID` int(10) NOT NULL AUTO_INCREMENT, `CHAVE` char(36) NOT NULL COMMENT 'Chave unica da venda gerada na estacao (UUID): reenviar nao grava de novo', `ESTACAO_ID` int(10) NOT NULL DEFAULT '0' COMMENT 'pdv_estacao.ID', `FILIAL` int(10) NOT NULL DEFAULT '0', `USUARIO_ID` int(10) NOT NULL DEFAULT '0' COMMENT 'Operador (publico.cad_vend.CODIGO)', `CAIXA_SESSAO_ID` int(10) DEFAULT NULL COMMENT 'Sessao de caixa (financeiro.mov_caixa.CODIGO)', `FATURAMENTO_ID` int(10) DEFAULT NULL COMMENT 'Faturamento gerado (cad_nf.CODIGO)', `ORIGEM` enum('ONLINE','OFFLINE') NOT NULL DEFAULT 'ONLINE' COMMENT 'OFFLINE = feita sem conexao e enviada depois', `SITUACAO` enum('GRAVADA','CANCELADA') NOT NULL DEFAULT 'GRAVADA', `TOTAL` decimal(15,2) NOT NULL DEFAULT '0.00', `VENDIDA_EM` datetime DEFAULT NULL COMMENT 'Hora da venda na estacao', `RECEBIDA_EM` datetime DEFAULT NULL COMMENT 'Hora em que a API gravou', PRIMARY KEY (`ID`), UNIQUE KEY `UNQ_PDV_VENDA_CHAVE` (`CHAVE`), KEY `IDX_PDV_VENDA_FATURAMENTO` (`FATURAMENTO_ID`), KEY `IDX_PDV_VENDA_ESTACAO` (`ESTACAO_ID`, `RECEBIDA_EM`), KEY `IDX_PDV_VENDA_SESSAO` (`CAIXA_SESSAO_ID`)) ENGINE=InnoDB DEFAULT CHARSET=latin1 COMMENT='Vendas do SAX PDV (chave unica da estacao, online/offline)';
+
+/***ADICIONANDO CAMPO PDV_VENDA_OFFLINE EM EMPRESAS***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`empresas` ADD COLUMN `PDV_VENDA_OFFLINE` enum('N','S') NOT NULL DEFAULT 'N' COMMENT 'SAX PDV: permite vender sem conexao (NFC-e em contingencia)';
+
+/***CAD_NF.COD_CAIXA PASSA A ACEITAR NULO (SESSAO DE CAIXA QUE NAO EXISTE MAIS)***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`cad_nf` MODIFY `COD_CAIXA` int(10) NULL DEFAULT '0';
+
+/***ORFAOS DE CAD_NF.COD_CAIXA RECEBEM NULO***/
+/***IGNORAR_FALHA***/
+UPDATE `banco_principal`.`cad_nf` N LEFT JOIN `banco_financeiro`.`mov_caixa` M ON M.CODIGO = N.COD_CAIXA SET N.COD_CAIXA = NULL WHERE N.COD_CAIXA > 0 AND M.CODIGO IS NULL;
+
+/***PERMISSOES 020.14 CANCELAR CUPOM EMITIDO, 156.04 SANGRIA E 156.05 SUPRIMENTO***/
+/***IGNORAR_FALHA***/
+INSERT IGNORE INTO `banco_principal`.`permissoes_funcoes` (PERMISSOES_ITEM_ID, ITEM_CODIGO, ITEM_NOME, ITEM, ITEM_NUMERO, ITEM_IDX, NUMERO_LINHA_ARQUIVO) VALUES (0, '020', 'Venda rápida', 'Cancelar cupom emitido', '14', '020.14', NULL), (0, '156', 'Abertura de Caixa', 'Sangria', '04', '156.04', NULL), (0, '156', 'Abertura de Caixa', 'Suprimento', '05', '156.05', NULL);

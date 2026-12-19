@@ -1,0 +1,61 @@
+var express = require('express');
+var router = express.Router();
+var verificarjwt = require('../../middlewares/verificarjwt');
+var pdv = require('../../controllers/vendas/pdv');
+
+/*
+ * SAX PDV (frente de caixa do SAX Separação) pela API. Todas as rotas exigem login, a permissão 020.01 (Venda rápida >
+ * Acessar) e a empresa liberada para o usuário. Headers: x-estacao (nome do computador, obrigatório: identifica a
+ * estação) e x-versao-app. Erros: { codigo, message, ...dados }.
+ */
+
+router.get('/contexto', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Contexto do SAX PDV para a empresa da estação (<code>empresa</code>): a estação desta máquina (null = ainda não configurada), a série pelo documento da estação (NFC-e ou não fiscal), a transação (a da estação ou a primeira de saída do terminal de caixa), o cliente padrão da empresa com a tabela e a forma, o vendedor inicial (VENDEDOR_PRINC) e se é obrigatório, os cartões ativos da empresa, a conta do PIX, o caixa aberto do operador, os parâmetros da Venda rápida (incluir ao ler, multiplicador e máximo, descrição pela referência, separação automática, casas da quantidade), se a venda offline está ligada, as permissões 020 e 156 e os avisos do que falta configurar.` */
+	pdv.contexto(req, res);
+});
+
+router.get('/estacoes', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Estações do SAX PDV da <code>empresa</code>. Exige 020.11 (Alterar Empresa/Filial) ou supervisor.` */
+	pdv.estacoes(req, res);
+});
+
+router.put('/estacao', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Configura a estação desta máquina (x-estacao) na empresa. Corpo: <code>{ empresa, descricao, documento (NFCE ou NAO_FISCAL), serie_nfce, serie_nao_fiscal, transacao, caixa, venda_offline, ativa }</code>. A série de NFC-e precisa ser do modelo 65, da empresa e única por estação; a não fiscal não pode ser NF-e nem NFC-e; a transação, de saída e ativa; o caixa, uma conta do tipo caixa da empresa. Exige 020.11 ou supervisor. 422 com a lista dos problemas.` */
+	pdv.configurarEstacao(req, res);
+});
+
+router.get('/produto/:codigo', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Produto pelo código lido (aceita o multiplicador <code>N*código</code>): referência da grade (código de barras), embalagem (código de barras da unidade), código do fabricante, código interno, original ou outro código e, por último, etiqueta de balança (EAN-13: 7 dígitos do código do fabricante + valor em centavos; quantidade = valor ÷ preço, 3 casas). Devolve <code>{ via, produto, quantidade, multiplicado, total_etiqueta }</code> com o preço do serviço único para o <code>cliente</code> (padrão: o da empresa), a unidade, o estoque do setor da transação e se é de balança; o código de mais de um produto devolve <code>{ via: 'varios', produtos }</code>. 404 nao_encontrado.` */
+	pdv.produtoPorCodigo(req, res);
+});
+
+router.get('/produtos', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Busca por nome ou código do fabricante (<code>busca</code>, palavras em qualquer ordem), produtos ativos, até 30, com o preço para o <code>cliente</code>.` */
+	pdv.buscarProdutos(req, res);
+});
+
+router.post('/autorizacoes', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Senha do supervisor: <code>{ permissao, usuario, senha }</code>. Confere o login (tentativas, bloqueio) e a permissão de quem autoriza e devolve um token de 5 minutos, de uso único, preso à permissão, ao operador e à estação, para mandar em <code>autorizacoes</code> da venda. Vale para 020.02, 020.03, 020.04, 020.06, 020.07, 020.08, 020.12, 020.13 e 020.14; cancelar item (020.06) e cancelar a venda em andamento (020.07) não gravam nada: a autorização fica registrada e volta <code>usada: true</code>.` */
+	pdv.autorizar(req, res);
+});
+
+router.post('/vendas', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Grava a venda direto no faturamento (nota de saída com o perfil da Venda rápida), numa transação só: itens com o estoque, impostos, títulos, baixa dos títulos à vista no caixa aberto do operador (dinheiro com troco, PIX e cartões; "a prazo" pela forma do cliente), dados do consumidor da NFC-e (CPF/nome), autorizações usadas e o registro da venda da estação. Corpo: <code>{ empresa, chave (UUID da estação), cliente, cpf, nome, vendedor, itens: [{ produto, quantidade, valor_unitario, desconto, unidade_id, multiplicado, lotes }], desconto_geral, total, pagamentos: { dinheiro, pix, cartoes: [{ cartao, valor, parcelas, doc, autorizacao }], prazo }, autorizacoes: [token], offline, vendida_em }</code>. A chave torna a gravação idempotente: a mesma venda de novo devolve a já gravada com <code>repetida: true</code>. Caixa obrigatório (422 caixa_fechado). Valor unitário diferente do preço exige 020.02, desconto 020.08, multiplicador conforme a empresa (020.12), preço abaixo do mínimo 020.03, venda bloqueada 020.04: sem a permissão, 403 precisa_autorizacao com a <code>permissao</code> para pedir a senha do supervisor. Total diferente do calculado: 409 total_diferente.` */
+	pdv.gravarVenda(req, res);
+});
+
+module.exports = router;

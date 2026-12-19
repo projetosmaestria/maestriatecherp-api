@@ -429,6 +429,7 @@ module.exports = function (app) {
     app.use('/pedidos_produto', require('./routes/vendas/pedidos_produto'));
     app.use('/produtos_locados', require('./routes/vendas/produtos_locados'));
     app.use('/conferencia', require('./routes/vendas/conferencia'));
+    app.use('/pdv', require('./routes/vendas/pdv'));
 
     // PPCP
     app.use('/operacoes', require('./routes/ppcp/operacoes.js'));
