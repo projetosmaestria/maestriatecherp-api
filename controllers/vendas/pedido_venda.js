@@ -316,6 +316,7 @@ module.exports.index = async function (req, res) {
 			       NULLIF(TRIM(c.ID_INTERNA), '') AS id_interna, tp.TIPO AS tipo_pedido_nome, tos.DESCRICAO AS tipo_os_nome,
 			       IF(c.DESTACAR = 'S', 'S', 'N') AS destacar, IF(c.PRONTA_ENTREGA = 'S', 'S', 'N') AS pronta_entrega,
 			       ${dataSql('c.DATA_APROV', 'data_aprovacao')},
+			       IF(${filtrosVenda.aguardandoAprovacaoSql()}, 'S', 'N') AS aguardando_aprovacao,
 			       (SELECT COUNT(*) FROM ${P()}_principal.pro_orca p WHERE p.ORCAMENTO = c.CODIGO) AS itens,
 			       (SELECT COUNT(*) FROM ${P()}_principal.ser_orca s WHERE s.ORCAMENTO = c.CODIGO) AS servicos
 			       ${extrasContrato}

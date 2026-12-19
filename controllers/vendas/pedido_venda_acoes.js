@@ -27,6 +27,7 @@ const {
  *   POST/DELETE /pedidos_venda/:id/aprovacao_cliente  017.26  "Aprovado pelo cliente" / "Retirar aprovação" do orçamento
  *                                              ou OS em aberto (DATA_APROV/HORA_APROV; continua EA)
  *   GET  /pedidos_venda/:id/historico_status   trocas de status (cad_orca_status e log_status)
+ *   POST/DELETE /pedidos_venda/:id/solicitar_aprovacao  017.81 / 017.82  solicitação de aprovação (pedido_venda_aprovacao.js)
  *   POST /pedidos_venda/:id/duplicar           017.12  novo orçamento/OS em aberto com os mesmos dados (DESABILITAR_DUPLICAR_ORCA)
  *   PUT  /pedidos_venda/:id/vendedor           019.37  troca o vendedor { vendedor } (cad_orca, vend_orca e comis_orca), também
  *                                              no orçamento/OS em aberto (o desktop confere a 019.37 nas duas fases); cria
@@ -246,6 +247,8 @@ module.exports.resumo = async function (req, res) {
 			// Anexos (anexo_pedido) e o PDF do modelo de documento no e-mail (RELATORIO_ORCAMENTO_ANEXO_EMAIL da empresa)
 			anexos: (await require('../../services/vendas/anexos_venda').contar([codigo])).get(codigo) || 0,
 			anexar_pdf_email: await anexarPdfEmail(r),
+			// Aguardando aprovação (Mais ações > Solicitar aprovação): quando, quem e a descrição; null fora dela
+			solicitacao_aprovacao: await require('./pedido_venda_aprovacao').blocoResumo(r),
 			// Contrato: vigência, partes, adendos, títulos com a situação, renovação e assinatura
 			...(ehContrato(r) ? { contrato: await require('./contrato_venda').blocoResumo(codigo, r.situacao, r.filial) } : {}),
 			observacoes_bloqueadas: ultimaObservacao === null && !(await pode(permObs, req))
