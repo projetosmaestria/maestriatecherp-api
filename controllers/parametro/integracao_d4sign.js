@@ -107,6 +107,8 @@ async function paraTela(empresaId) {
     return {
         ...base,
         ativo: sn(l.ATIVO), ambiente: ambienteDaUrl(l.URL), url: texto(l.URL).replace(/\/+$/, ''),
+        // Endereço local (simulador do ambiente demo): chamado mesmo com as chamadas desligadas no servidor
+        local: !!cliente.enderecoLocal(texto(l.URL)),
         possui_token: texto(l.TOKEN) !== '', possui_chave: texto(l.CHAVE) !== '', salva_contrato: sn(l.SALVA_CONTRATO),
         altera_status: sn(l.ALTERA_STATUS),
         status_solicitacao: solicitacao, status_solicitacao_nome: await nomeStatus(solicitacao),

@@ -811,6 +811,17 @@ describe('assinatura eletrônica', () => {
 			negar('017.86');
 			expect((await pedir(assinatura.cofres)).statusCode).toBe(403);
 		});
+		test('ativa: empresas com D4Sign ou XKEY ligada, só as liberadas ao usuário', async () => {
+			const filiais = require('../../utils/filiais_usuario');
+			quando(/UNION SELECT EMPRESA_ID/, [{ empresa: 1 }, { empresa: 2 }, { empresa: 1 }]);
+			const r1 = await pedir(assinatura.ativa);
+			expect(r1.corpo).toEqual({ ativa: true, empresas: [1] });
+			quando(/UNION SELECT EMPRESA_ID/, [{ empresa: 2 }]);
+			expect((await pedir(assinatura.ativa)).corpo).toEqual({ ativa: false, empresas: [] });
+			// Supervisor (sem restrição de filial): todas
+			filiais.permitidas.mockResolvedValueOnce(null);
+			expect((await pedir(assinatura.ativa)).corpo).toEqual({ ativa: true, empresas: [2] });
+		});
 	});
 
 	test('normalizarRetorno: type_post da D4Sign (2 não é cancelamento) e status da XKEY', () => {

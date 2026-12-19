@@ -7417,6 +7417,145 @@
         ]
       }
     },
+    "/empresa/{id}/integracao_d4sign": {
+      "get": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Configuração da assinatura eletrônica pela D4Sign da empresa (tabela integracao_assinaturaeletronicad4sign do SAX desktop): ativo, ambiente (producao, sandbox ou outro) e url, salva_contrato, altera_status, status_solicitacao e status_concluida (com os nomes), cofre_padrao e pasta_padrao. Token e chave nunca são devolvidos: só possui_token e possui_chave. colunas_web diz se a base já tem as colunas do SAX Web. Permissão 1014.01 (ou 315.01).<br><br>Permissão do usuário de integração: <b>315.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Consultar - Empresas",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Grava a integração com a D4Sign (1014.03 ou 315.03). Corpo: ativo (S/N), ambiente (producao, sandbox, outro + url), token e chave (vazios mantêm os atuais), salva_contrato (S/N), altera_status (S/N), status_solicitacao e status_concluida (códigos de status; sem altera_status ficam zerados, como o desktop), cofre_padrao e pasta_padrao (uuid). Para ligar, o token precisa estar informado; status inexistente responde 422. Com auditoria.<br><br>Permissão do usuário de integração: <b>315.03</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "summary": "Alterar - Empresas",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/empresa/{id}/integracao_d4sign/testar": {
+      "post": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Testa o acesso à D4Sign (1014.06 ou 315.03): lista os cofres da conta { ok, cofres: [{ uuid, nome }] } ou { ok: false, motivo }. ambiente/url, token e chave do corpo substituem os gravados no teste, sem gravar.<br><br>Permissão do usuário de integração: <b>315.02</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Incluir - Empresas",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/empresa/{id}/integracao_d4sign/pastas": {
+      "post": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Pastas de um cofre da D4Sign { cofre } → { pastas: [{ uuid, nome }] }, para escolher a pasta padrão (1014.06 ou 315.03). Acesso como no teste.<br><br>Permissão do usuário de integração: <b>315.02</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "cofre": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Incluir - Empresas",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
     "/empresa/{id}/integracao_conciliadora": {
       "get": {
         "tags": [
@@ -14824,6 +14963,129 @@
           "Pedidos de venda"
         ],
         "description": "PDF do contrato assinado { nome, pdf (base64) }, baixado na hora da D4Sign (POST /documents/{uuid}/download → link temporário). Só para contrato com a assinatura concluída (409). Exige a consulta do contrato.<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Consultar - Pedidos de venda",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/pedidos_venda/assinatura/ativa": {
+      "get": {
+        "tags": [
+          "Pedidos de venda"
+        ],
+        "description": "Se alguma empresa liberada ao usuário tem a assinatura eletrônica ligada . Orçamentos e pedidos só mostram o item \"Assinatura eletrônica\" com ela ativa, como o desktop.<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Consultar - Pedidos de venda",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/pedidos_venda/{id}/assinatura": {
+      "get": {
+        "tags": [
+          "Pedidos de venda"
+        ],
+        "description": "Situação e histórico da assinatura eletrônica do contrato, orçamento ou pedido de venda: registro { codigo, tipo, nome }, plataforma ativa na empresa do registro (sem segredos; D4Sign com escolhe_cofre e os padrões cofre_padrao/pasta_padrao), atual, historico, desktop (último envio feito pelo SAX desktop que não passou pelo SAX Web, ou null), sugeridos (cliente — no orçamento/pedido o e-mail do destinatário primeiro — e responsável financeiro) e pode_enviar (017.86). Mesmas regras de leitura do GET /pedidos_venda/:id; devolução responde 409.<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Consultar - Pedidos de venda",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/pedidos_venda/{id}/assinatura/cofres": {
+      "get": {
+        "tags": [
+          "Pedidos de venda"
+        ],
+        "description": "D4Sign: cofres da conta (GET /safes) e as pastas (GET /folders/{cofre}/find) do cofre pedido em ?cofre= ou, sem ele, do cofre padrão da empresa (Integrações > D4Sign) ou do primeiro. Resposta { cofres: [{ uuid, nome }], pastas: [{ uuid, nome }], cofre, pasta, cofre_padrao, pasta_padrao }. 409 sem a D4Sign ativa na empresa do registro. Exige 017.86.<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "cofre",
+            "in": "query",
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Consultar - Pedidos de venda",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/pedidos_venda/{id}/assinatura/documento": {
+      "get": {
+        "tags": [
+          "Pedidos de venda"
+        ],
+        "description": "PDF assinado { nome, pdf (base64) }, baixado na hora da D4Sign. Só com a assinatura concluída (409).<br><br>Permissão do usuário de integração: <b>019.03</b>.",
         "parameters": [
           {
             "name": "id",

@@ -1,0 +1,9 @@
+{
+  "titulo": "Assinatura eletrônica pela D4Sign em orçamentos e pedidos",
+  "descricao": "Orçamentos e pedidos de venda agora podem ir para assinatura eletrônica pela D4Sign, como já acontecia com os contratos. No menu Mais ações do orçamento ou do pedido, escolha Assinatura eletrônica: confira o signatário, o modelo de documento, o cofre e a pasta da D4Sign e envie. Na mesma janela você acompanha quem já assinou, reenvia o lembrete, cancela a solicitação e baixa o documento assinado. Quando configurado, o status do orçamento ou do pedido muda ao solicitar e ao concluir a assinatura.\nOnde fica: Vendas > Orçamentos ou Pedidos > Mais ações > Assinatura eletrônica. A configuração (token, cofre e pasta padrão, status) fica em Parâmetros e Configurações > Integrações > D4Sign.\nPermissões: 017.86 para enviar (Aba Venda e Faturamento > Venda > 017 - Contratos (em aberto)/Orçamentos/Ordens de serviço); 1014 para configurar a integração.",
+  "modulo": 1,
+  "data_inicio": "2026-12-19",
+  "data_fim": "2027-01-18",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-integracao-d4sign/",
+  "imagens": ["1.jpg", "2.jpg", "3.jpg"]
+}
