@@ -3,11 +3,14 @@
 // cliente 2 com a previsão CIF a 110 km (3 carretas + 1 truck, sobra no veículo menor), gravado pela API.
 // Etapa 2 (faturamento): os veículos 1 e 2 ganham tipo (carreta e truck) e um pedido aprovado do cliente 3 com previsão
 // FOB de 1 truck e a placa do truck, com os itens separados, para faturar em duas notas: a 2ª passa das viagens previstas.
+// Etapa 3 (conta a pagar do frete): plano "Fretes sobre vendas" no parâmetro da empresa 1, o truck com a transportadora
+// fictícia 19 como proprietária e um pedido CIF aprovado do cliente 4 com previsão de 2 trucks, para faturar e ver o título.
 // Reexecutável: reaproveita os tipos pela descrição e só cria o orçamento se o cliente 2 ainda não tiver um com previsão
 // (o pedido FOB é achado pela marca nas observações).
 const u = require('./util');
 
 const MARCA_FOB = 'Demo: previsão de viagem FOB';
+const MARCA_FRETE = 'Demo: conta a pagar do frete';
 
 const TIPOS = [
   { descricao: 'CARRETA LS', valor_km: 17, ativo: 'S', cargas: { 1: 140, 2: 1200 } },
@@ -84,6 +87,44 @@ async function gerar(ctx) {
       await u.sql(`UPDATE ${T('principal', 'cad_orca')} SET SIT_SEPAR = 'I' WHERE CODIGO = ?`, [codigo]);
       const { finalizar } = require('./pedidos_venda');
       if (!(await finalizar(codigo, { indice: codigo - 1, forma: 1, cadastro: u.dia(0) }))) ctx.avisos.push(`Previsão de viagem: o pedido FOB ${codigo} não foi aprovado.`);
+    }
+  }
+
+  // Etapa 3: conta a pagar do frete (só com o script_previsao_viagem_frete_pagar.sql)
+  const [colFrete] = await u.sql(`SELECT COUNT(*) n FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'empresa_parametros' AND COLUMN_NAME = 'frete_pagar_plano'`, [T('principal', 'empresa_parametros').split('.')[0].replace(/`/g, '')]);
+  if (!Number(colFrete && colFrete.n)) ctx.avisos.push('Conta a pagar do frete: rode o script_previsao_viagem_frete_pagar.sql.');
+  else {
+    let [plano] = await u.sql(`SELECT CODIGO FROM ${T('principal', 'plano_financeiro')} WHERE NOME = 'Fretes sobre vendas'`);
+    if (!plano) {
+      // Copia a conta analítica de despesa "Frete sobre compras" (mesmo grupo e tipo) com outro nome e código
+      await u.sql(`INSERT INTO ${T('principal', 'plano_financeiro')} (CODIGO, NOME, PLANO_CONTAS, TIPO, SUPERIOR, COD_CONTABIL, TIPO_CONTA, ATIVO, COD_RELACIONAL, TOTAL_RESULT, RECEITA_DESPESA, ID_CONTA_TITULAR, DATA_CADASTRO)
+        SELECT m.mx + 1, 'Fretes sobre vendas', PLANO_CONTAS, TIPO, SUPERIOR, CONCAT(COD_CONTABIL, '1'), TIPO_CONTA, 'S', COD_RELACIONAL, TOTAL_RESULT, 'D', ID_CONTA_TITULAR, CURDATE()
+        FROM ${T('principal', 'plano_financeiro')} JOIN (SELECT MAX(CODIGO) mx FROM ${T('principal', 'plano_financeiro')}) m WHERE NOME = 'Frete sobre compras' LIMIT 1`);
+      [plano] = await u.sql(`SELECT CODIGO FROM ${T('principal', 'plano_financeiro')} WHERE NOME = 'Fretes sobre vendas'`);
+    }
+    if (plano) {
+      await u.sql(`INSERT INTO ${T('principal', 'empresa_parametros')} (empresa_id, frete_pagar_plano, frete_pagar_dias_vencimento) VALUES (1, ?, 30)
+        ON DUPLICATE KEY UPDATE frete_pagar_plano = VALUES(frete_pagar_plano), frete_pagar_dias_vencimento = VALUES(frete_pagar_dias_vencimento)`, [plano.CODIGO]);
+    }
+    await u.sql(`UPDATE ${T('publico', 'cad_veic')} SET VEICULO_PROPRIETARIO_ID = 19 WHERE CODIGO = 2`);
+    const [ja] = await u.sql(`SELECT CODIGO FROM ${T('principal', 'cad_orca')} WHERE OBSERVACOES LIKE ?`, [`${MARCA_FRETE}%`]);
+    if (!ja && truck) {
+      const r = await u.api('POST', '/pedidos_venda', {
+        tipo: 1, filial_id: 1, cliente_id: 4, vendedor_id: 1, setor_id: 1, forma_pagamento_id: 1, placa_veiculo: truck.PLACA, estado_veiculo: 'SC',
+        observacoes: `${MARCA_FRETE}: duas viagens de truck, frete junto com o produto.`,
+        produtos: [{ sequencia: 1, produto: 1, quantidade: 120, unitario: 41.23, desconto: 0 }],
+        previsao_viagem: {
+          km: 80, modalidade: 'CIF', com_cte: 'N', veiculo_menor: 'S', quantidade_parcelas: 1, dias_primeira: 30, escolhas: { 1: ids.TRUCK },
+          formato: 'INTERVALO_PARCELAS', dia_intervalo: 30, data_base: 'DATA_CADASTRO', observacoes: 'Duas viagens de truck.',
+        },
+      }, { tolerar: true });
+      const codigo = u.idDe(r);
+      if (codigo) {
+        await u.sql(`UPDATE ${T('principal', 'pro_orca')} SET QTDE_SEPARADA = QUANTIDADE WHERE ORCAMENTO = ?`, [codigo]);
+        await u.sql(`UPDATE ${T('principal', 'cad_orca')} SET SIT_SEPAR = 'I' WHERE CODIGO = ?`, [codigo]);
+        const { finalizar } = require('./pedidos_venda');
+        if (!(await finalizar(codigo, { indice: codigo - 1, forma: 1, cadastro: u.dia(0) }))) ctx.avisos.push(`Conta a pagar do frete: o pedido ${codigo} não foi aprovado.`);
+      }
     }
   }
   ctx.contagem['Previsão de viagem: tipos de veículo'] = TIPOS.length;

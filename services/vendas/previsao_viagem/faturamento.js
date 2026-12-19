@@ -49,7 +49,7 @@ async function notasPorTipo(pedido, t = null) {
 
 /**
  * Situação das viagens do pedido para a nota com a placa informada, ou null (parâmetro desligado ou pedido sem previsão).
- * { pedido, modalidade, com_cte, km, valor_total, viagens: [{ tipo, descricao, previstas, faturadas }], veiculo, previstas,
+ * { pedido, modalidade, com_cte, km, valor_total, viagens: [{ tipo, descricao, previstas, faturadas, valor_viagem }], veiculo, previstas,
  *   faturadas, acima, sem_tipo }
  */
 async function situacao(pedido, placa, t = null) {
@@ -57,7 +57,7 @@ async function situacao(pedido, placa, t = null) {
 	const prev = await consulta.ler(pedido, t);
 	if (!prev) return null;
 	const [porTipo, v] = await Promise.all([notasPorTipo(pedido, t), veiculo(placa, t)]);
-	const viagens = prev.viagens.map((x) => ({ tipo: x.tipo, descricao: x.descricao, previstas: Math.trunc(x.quantidade), faturadas: porTipo.get(x.tipo) || 0 }));
+	const viagens = prev.viagens.map((x) => ({ tipo: x.tipo, descricao: x.descricao, previstas: Math.trunc(x.quantidade), faturadas: porTipo.get(x.tipo) || 0, valor_viagem: x.valor_viagem }));
 	const doTipo = v && v.tipo ? viagens.find((x) => x.tipo === v.tipo) : null;
 	const previstas = doTipo ? doTipo.previstas : 0;
 	const faturadas = v && v.tipo ? porTipo.get(v.tipo) || 0 : 0;

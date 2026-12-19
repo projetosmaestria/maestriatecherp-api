@@ -127,7 +127,7 @@ describe('conferência no faturamento (gravação)', () => {
 
 	test('pedido sem previsão: nada muda', async () => {
 		consulta.ler.mockResolvedValue(null);
-		await expect(conferirPrevisao(ds(), {}, { req: {} })).resolves.toEqual({ historico: new Map(), avisos: [] });
+		await expect(conferirPrevisao(ds(), {}, { req: {} })).resolves.toEqual({ historico: new Map(), avisos: [], situacoes: [] });
 	});
 });
 

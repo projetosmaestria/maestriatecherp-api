@@ -57,6 +57,8 @@ module.exports.previa = async function (req, res) {
 		dados.permissoes = { liberar_credito: await pode({ codigo: '017.21' }, req) };
 		// Previsão de viagem: faturar acima das viagens previstas para o tipo do veículo (031.11, como o desktop)
 		if (dados.previsao_viagem) dados.permissoes.faturar_acima_previsao = await pode({ codigo: '031.11' }, req);
+		// Conta a pagar do frete: trocar fornecedor, valor e vencimento, ou não gerar (1054.01); sem ela, o quadro fica só leitura
+		if (dados.frete_pagar) dados.permissoes.alterar_frete_pagar = await pode({ codigo: '1054.01' }, req);
 		res.json(dados);
 	} catch (erro) {
 		console.error('Prévia do faturamento do pedido:', erro);

@@ -16,6 +16,7 @@ const dados = require('./dados');
 const regras = require('./regras');
 const notaSaidaRegras = require('../nota_saida/regras');
 const helper = require('../../../utils/helper.util');
+const fretePagar = require('../previsao_viagem/frete_pagar');
 const previsaoFaturamento = require('../previsao_viagem/faturamento');
 
 /*
@@ -302,11 +303,13 @@ async function conferirPrevisao(ds, corpo, { req, transaction }) {
 	const bloqueios = [];
 	const historico = new Map();
 	const avisos = [];
+	const situacoes = [];
 	let podeAcima = null;
 	for (const d of ds) {
 		const pedido = num(d.pedido.CODIGO);
 		const s = await previsaoFaturamento.situacao(pedido, placa, transaction);
 		if (!s) continue;
+		situacoes.push(s);
 		if (s.acima) {
 			const m = previsaoFaturamento.mensagens(s);
 			if (podeAcima === null) podeAcima = await helper.verificarPermissao(previsaoFaturamento.PERMISSAO_ACIMA.codigo, req && req.userId);
@@ -325,7 +328,28 @@ async function conferirPrevisao(ds, corpo, { req, transaction }) {
 	if (perguntas.length) {
 		throw new ErroFaturar(409, perguntas.map((x) => x.mensagem).join(' '), perguntas.map((x) => x.mensagem), { codigo: 'confirmar', confirmacoes: perguntas });
 	}
-	return { historico, avisos };
+	return { historico, avisos, situacoes };
+}
+
+/**
+ * Conta a pagar do frete (chamado 51693, etapa 3): proposta pela previsão e o que o usuário mudou na janela
+ * (corpo.frete_pagar, só com a 1054.01). Devolve { proposta, titulo, aviso, alterado }; 403/422 viram ErroFaturar.
+ */
+async function conferirFretePagar(ds, c, previsao, corpo, { req, transaction, hoje }) {
+	const p = ds[0].pedido;
+	const proposta = await fretePagar.proposta({
+		situacoes: previsao.situacoes, filial: c.filial, centro: num(p.DEPART) || num(c.tr.DEPART),
+		transportadoraPedido: num(p.TRANSPORTADORA), emissao: hoje.data, transaction,
+	});
+	if (!proposta) return { proposta: null, titulo: null, aviso: '', alterado: false };
+	const podeAlterar = corpo.frete_pagar ? await helper.verificarPermissao(fretePagar.PERMISSAO_ALTERAR.codigo, req && req.userId) : false;
+	try {
+		const r = await fretePagar.decidir(proposta, corpo.frete_pagar, { podeAlterar, filial: c.filial, req, transaction });
+		return { proposta, ...r };
+	} catch (e) {
+		if (e instanceof fretePagar.ErroFretePagar) throw new ErroFaturar(e.status, e.message, e.erros, e.extra);
+		throw e;
+	}
 }
 
 const inserir = nucleoSaida.colunas.inserir;
@@ -460,6 +484,7 @@ async function faturar(codigos, corpo = {}, { req } = {}) {
 		}
 
 		const previsao = await conferirPrevisao(ds, corpo, { req, transaction: t });
+		const fretePg = await conferirFretePagar(ds, c, previsao, corpo, { req, transaction: t, hoje });
 
 		const observacoesPedidos = [...new Set(ds.map((d) => texto(d.pedido.OBSERVACOES)).filter(Boolean))].join(' | ');
 		const cabecalho = {
@@ -499,6 +524,7 @@ async function faturar(codigos, corpo = {}, { req } = {}) {
 		const avisos = [];
 		avisos.push(...nucleoSaida.avisosCredito(credito));
 		avisos.push(...previsao.avisos);
+		if (fretePg.aviso) avisos.push(fretePg.aviso);
 		const [par] = await b.consultar(`SELECT INDICE FROM ${b.PRI()}.parametros LIMIT 1`, {}, t).catch(() => [null]);
 		const casasQtde = 7;
 		for (const [indice, i] of todosProdutos.entries()) {
@@ -572,6 +598,19 @@ async function faturar(codigos, corpo = {}, { req } = {}) {
 			}
 		}
 
+		// Conta a pagar do frete na mesma transação da nota (ligada pela CHAVE_MVTO: a exclusão da nota apaga o título)
+		let freteTitulo = null;
+		if (fretePg.titulo) {
+			const g = await fretePagar.gravar(t, { titulo: fretePg.titulo, proposta: fretePg.proposta, nf: chave, numero: numeracao.numero, serie: num(c.serie.CODIGO), hoje });
+			freteTitulo = { titulo: g.codigo, fornecedor: fretePg.titulo.fornecedor, valor: fretePg.titulo.valor, vencimento: fretePg.titulo.vencimento, historico: g.historico, alterado: fretePg.alterado };
+			const cadastroPagar = require('../../../controllers/financeiro/contas_pagar')._cadastro;
+			await auditoria.registrar(req, {
+				...cadastroPagar.LOG, registroId: g.codigo, acao: 'I',
+				depois: { filial: c.filial, documento: String(numeracao.numero), chave_mvto: chave, fornecedor: fretePg.titulo.fornecedor, valor: fretePg.titulo.valor, vencimento: fretePg.titulo.vencimento, historico: g.historico, centro_custo: fretePg.titulo.centro_custo, depart: fretePg.titulo.depart },
+				descricao: `conta a pagar do frete gerada no faturamento da nota ${texto(c.serie.NOME)}-${numeracao.numero}${fretePg.alterado ? ' (alterada no faturamento)' : ''}`,
+			});
+		}
+
 		const situacoes = [];
 		for (const x of c.pedidos) {
 			await vincularPedido(t, { d: x.d, x, nf: chave, lotesUsados });
@@ -586,7 +625,7 @@ async function faturar(codigos, corpo = {}, { req } = {}) {
 				tabela: 'cad_orca', entidade: 'Pedido de venda', registroId: num(d.pedido.CODIGO), acao: 'A',
 				antes: { situacao: texto(d.pedido.SITUACAO) }, depois: { situacao: situacoes[i].situacao },
 				rotulos: { situacao: 'Situação' },
-				descricao: `faturado na nota ${texto(c.serie.NOME)}-${numeracao.numero}${outros.length ? ` junto com o(s) pedido(s) ${outros.join(', ')}` : ''}${credito && credito.liberado ? ' com o bloqueio de venda liberado' : ''}${previsao.historico.has(num(d.pedido.CODIGO)) ? `, ${previsao.historico.get(num(d.pedido.CODIGO))}` : ''}`,
+				descricao: `faturado na nota ${texto(c.serie.NOME)}-${numeracao.numero}${outros.length ? ` junto com o(s) pedido(s) ${outros.join(', ')}` : ''}${credito && credito.liberado ? ' com o bloqueio de venda liberado' : ''}${previsao.historico.has(num(d.pedido.CODIGO)) ? `, ${previsao.historico.get(num(d.pedido.CODIGO))}` : ''}${freteTitulo && i === 0 ? `, conta a pagar do frete ${freteTitulo.titulo} gerada` : ''}${fretePg.proposta && !freteTitulo && fretePg.alterado && i === 0 ? ', conta a pagar do frete não gerada (escolhido no faturamento)' : ''}`,
 			});
 		}
 		const sitBase = situacoes.find((x) => x.pedido === lista[0]) || situacoes[0];
@@ -595,7 +634,7 @@ async function faturar(codigos, corpo = {}, { req } = {}) {
 			total, titulos: titulos.titulos, situacao: sitBase.situacao, situacao_separacao: sitBase.sitSepar,
 			pedidos: situacoes.map((x) => ({ pedido: x.pedido, situacao: x.situacao, situacao_separacao: x.sitSepar })),
 			transmitir_automatico: sn(c.tr.TRANSMITE_SEFAZ_AUTOMATICAMENTE), credito_liberado: !!(credito && credito.liberado),
-			avisos, comissaoDoPedido: sn(ds[0].parametros.COMIS_ORC), codigosPedidos,
+			frete_pagar: freteTitulo, avisos, comissaoDoPedido: sn(ds[0].parametros.COMIS_ORC), codigosPedidos,
 		};
 	});
 	// Com responsável financeiro, o número do grupo dos títulos é reservado (trava nomeada, como o agrupamento)
@@ -609,4 +648,4 @@ async function faturar(codigos, corpo = {}, { req } = {}) {
 	return r;
 }
 
-module.exports = { faturar, conferir, conferirVarios, conferirPrevisao, listaDePedidos, ErroFaturar, PERMISSAO_LIBERAR_CREDITO, digitadosDoPedido, escolhas };
+module.exports = { faturar, conferir, conferirVarios, conferirPrevisao, conferirFretePagar, listaDePedidos, ErroFaturar, PERMISSAO_LIBERAR_CREDITO, digitadosDoPedido, escolhas };
