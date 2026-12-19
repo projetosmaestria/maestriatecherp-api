@@ -19,6 +19,10 @@ const documentos = require('../../../utils/documentos');
  *   Faturamento automático (etapa 5): todo pedido gravado como aprovado (AI), inclusive o APPROVED comum, é faturado quando o
  *   canal tem linha no "Faturamento por canal" (FULFILLMENT 'N'; 'S' para o OrderType 1 com a opção do fulfillment).
  *   Falha no faturamento não desfaz o pedido: fica a pendência e "Reprocessar" tenta de novo.
+ *   Comissão marketplace (decisão 11 da etapa 5, como o desktop TComissaoMarketplaceUtils): calculada quando o pedido entra
+ *   aprovado (AI), antes do faturamento, e quando o orçamento vira pedido; recalculada no cancelamento de um pedido aprovado.
+ *   Usa o recálculo do Gerenciador (recalculo.recalcularPedido: só os lançamentos da regra, conciliada não muda). Falha não
+ *   desfaz nada: vira uma linha na MENSAGEM do pedido (comissaoDepois).
  *
  * Controle: cada pedido lido vira uma linha de principal.pedido_plug4market (única por empresa + id da Plug4Market),
  * ligada ao cad_orca por PEDIDO_ID. Pedido que o SAX já tem (cad_orca.PLUG4MARKET_ID, inclusive importado pelo desktop)
@@ -618,15 +622,47 @@ async function gravarNovo(conf, pedido, registro, m, ctx) {
     });
     await require('../../../utils/auditoria').logDesktop(reqSistema(ctx.req), '5', `PEDIDO CADASTRADO PELA IMPORTACAO DE PEDIDOS XKEY MARKETPLACE (SAX WEB) CODIGO SAX: ${codigo} CODIGO XKEY MARKETPLACE: ${pedido.orderId}`).catch(() => {});
     // Faturamento automático pelo "Faturamento por canal" (etapa 5): falha vira pendência, o pedido fica
+    let msgComissao = null;
     if (m.situacao === 'AI') {
+        msgComissao = await comissaoDepois(codigo, ctx, 'CALCULADA NA IMPORTACAO');
         fat = await faturarDepois(conf, pedido, codigo, ctx, { nota: m.nota, emitente: m.emitente });
         if (fat.pendencias.length || fat.descricao) {
             const lista = [...fat.pendencias, ...avisos];
             await marcar(registro.ID, { PENDENCIA: textoPendencia(lista), MENSAGEM: [fat.descricao ? `Pedido ${fat.descricao}` : '', ...lista].filter(Boolean).join('\n') || null });
             avisos.splice(0, avisos.length, ...lista);
         }
+        await acrescentarMensagem(registro.ID, msgComissao);
     }
     return { resultado: 'importado', pedido_id: codigo, situacao: fat.faturado ? 'FI' : m.situacao, faturado: fat.faturado, nota_id: fat.nota || null, cliente_criado: cliente.criado, pendencia: textoPendencia(avisos) };
+}
+
+/**
+ * Comissão marketplace do pedido pelas regras (como o desktop, ao gravar o pedido; aqui também ao aprovar o orçamento e
+ * ao cancelar): troca só os lançamentos da regra e não mexe no pedido já conciliado. Falha não impede a importação nem o
+ * faturamento: devolve a mensagem para o pedido (o recálculo do Gerenciador de comissões corrige). Base sem as tabelas
+ * de comissão marketplace: nada a fazer. Devolve a mensagem ou null.
+ */
+async function comissaoDepois(codigo, ctx, motivo) {
+    try {
+        const r = await (ctx.recalcularComissao || require('../../vendas/gestao_comissao_marketplace/recalculo').recalcularPedido)(codigo);
+        if (r.resultado === 'calculada') {
+            const valor = Number(r.total || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            await require('../../../utils/auditoria').logDesktop(reqSistema(ctx.req), '5',
+                `PEDIDO ${codigo}: COMISSAO MARKETPLACE ${motivo} PELA INTEGRACAO XKEY MARKETPLACE (SAX WEB): R$ ${valor} EM ${r.lancamentos} LANCAMENTO(S)`).catch(() => {});
+        }
+        return null;
+    } catch (e) {
+        // Base sem as tabelas de comissão marketplace (422 da estrutura ou tabela inexistente): nada a calcular
+        if (e.status === 422 || e.statusCode === 422 || /doesn't exist|ER_NO_SUCH_TABLE/i.test(`${e.code || ''} ${e.message || ''}`)) return null;
+        console.error('[plug4market] comissão marketplace do pedido', codigo, e.message);
+        return `Comissão marketplace não calculada: ${e.message} (use o recálculo do Gerenciador de comissões marketplace)`;
+    }
+}
+
+/** Acrescenta uma linha à mensagem do pedido lido (sem mexer na pendência). */
+async function acrescentarMensagem(registroId, linha) {
+    if (!linha) return;
+    await executar(`UPDATE ${B('principal')}.pedido_plug4market SET MENSAGEM = CONCAT_WS('\n', NULLIF(MENSAGEM, ''), :linha) WHERE ID = :id`, { linha, id: Number(registroId) }).catch(() => {});
 }
 
 /**
@@ -664,6 +700,7 @@ async function faturarExistente(conf, pedido, registro, existente, ctx) {
     const v = vendas();
     const codigo = Number(existente.codigo);
     const alteradoEm = dataMarketplace(pedido.updatedAt);
+    let msgComissao = null;
     if (existente.situacao === 'EA') {
         const quando = v.agora();
         const ok = await db().transaction(async (t) => {
@@ -679,6 +716,7 @@ async function faturarExistente(conf, pedido, registro, existente, ctx) {
                 antes: { situacao: v.SITUACOES.EA, data_pedido: '' }, depois: { situacao: v.SITUACOES.AI, data_pedido: v.dataBr(quando.data) },
                 descricao: `nº ${codigo} aprovado pela integração Xkey Marketplace: orçamento atualizado para pedido (pedido ${pedido.orderId} faturado no marketplace)`,
             });
+            msgComissao = await comissaoDepois(codigo, ctx, 'CALCULADA NA APROVACAO');
         }
     }
     await executar(`UPDATE ${B('principal')}.cad_orca SET DATA_ATUALIZACAO_INTEGRACAO = :a WHERE CODIGO = :codigo`, { a: alteradoEm, codigo }).catch(() => {});
@@ -686,7 +724,7 @@ async function faturarExistente(conf, pedido, registro, existente, ctx) {
     const lista = fat.pendencias;
     await marcar(registro.ID, {
         PEDIDO_ID: codigo, SITUACAO: 'I', TENTATIVAS: 0, PROXIMA_TENTATIVA: null, PENDENCIA: textoPendencia(lista),
-        MENSAGEM: [fat.descricao ? `Pedido ${fat.descricao}` : '', ...lista].filter(Boolean).join('\n') || null, UPDATED_AT_PLUG4MARKET: alteradoEm,
+        MENSAGEM: [fat.descricao ? `Pedido ${fat.descricao}` : '', ...lista, msgComissao].filter(Boolean).join('\n') || null, UPDATED_AT_PLUG4MARKET: alteradoEm,
     });
     if (fat.faturado) return { resultado: 'faturado', pedido_id: codigo, nota_id: fat.nota, pendencia: textoPendencia(lista) };
     if (lista.length) return { resultado: 'pendencia', pedido_id: codigo, pendencia: textoPendencia(lista) };
@@ -745,6 +783,8 @@ async function cancelarNoSax(conf, pedido, registro, existente, ctx) {
         depois: { situacao: v.SITUACOES.CA, data_cancelamento: v.dataBr(quando.data), motivo: `Pedido ${pedido.orderId} cancelado no Xkey Marketplace` },
         descricao: `nº ${codigo} cancelado pela integração Xkey Marketplace (cancelado no marketplace)`,
     });
+    // Pedido (não orçamento) cancelado: recalcula a comissão (regras sem "considerar cancelamento" deixam de valer)
+    if (r.antes.situacao === 'AI') await acrescentarMensagem(registro.ID, await comissaoDepois(codigo, ctx, 'RECALCULADA NO CANCELAMENTO'));
     return { resultado: 'cancelado', pedido_id: codigo };
 }
 
@@ -791,11 +831,13 @@ async function processarPedido(conf, pedido, ctx = {}) {
             if (status === 'APPROVED' && existente.situacao === 'EA' && conf.gravarComo !== 'ORCAMENTO' && existente.atualizacao !== alteradoEm) {
                 const r = await aprovarNoSax(conf, pedido, registro, existente, ctx);
                 if (r.resultado !== 'aprovado') return r;
-                // Como o desktop: o pedido aprovado é faturado pelo "Faturamento por canal"
+                // O pedido aprovado ganha a comissão marketplace e é faturado pelo "Faturamento por canal" (como o desktop)
+                const msgComissao = await comissaoDepois(Number(existente.codigo), ctx, 'CALCULADA NA APROVACAO');
                 const fat = await faturarDepois(conf, pedido, Number(existente.codigo), ctx);
                 if (fat.faturado || fat.pendencias.length) {
                     await marcar(registro.ID, { PENDENCIA: textoPendencia(fat.pendencias), MENSAGEM: [fat.descricao ? `Pedido ${fat.descricao}` : '', ...fat.pendencias].filter(Boolean).join('\n') || null });
                 }
+                await acrescentarMensagem(registro.ID, msgComissao);
                 return { ...r, faturado: fat.faturado, nota_id: fat.nota || null, pendencia: textoPendencia(fat.pendencias) };
             }
             // "Reprocessar" do pedido com o faturamento pendente: tenta de novo (decisão 8)
@@ -948,5 +990,5 @@ async function reprocessar(conf, registros, { req = null, http = null } = {}) {
 module.exports = {
     lojaVirtual,
     importar, reprocessar, processarPedido, montar, itens, resumo, dadosCliente, endereco, enderecoDoPedido, enderecoOculto, aguardarEnderecoOculto, telefone, uf, itensDosSkus, transportadoraDoPedido,
-    situacaoNova, leituras, dataMarketplace, faturarDepois, faturamentoPendente, STATUS_FATURADOS, Pendencia, ErroImportacao, SITUACOES, SITUACOES_MARKETPLACE, MAX_TENTATIVAS, textoPendencia, resolverCliente,
+    situacaoNova, leituras, dataMarketplace, faturarDepois, comissaoDepois, faturamentoPendente, STATUS_FATURADOS, Pendencia, ErroImportacao, SITUACOES, SITUACOES_MARKETPLACE, MAX_TENTATIVAS, textoPendencia, resolverCliente,
 };

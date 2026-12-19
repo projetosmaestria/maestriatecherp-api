@@ -10,11 +10,14 @@
 // mostra os "já importados" e envia a fila (estoque, preço e confirmação; um SKU recusado pelo marketplace de propósito).
 // Etapa 5: "Importar os pedidos fulfillment já faturados" ligado, faturamento por canal do Mercado Livre (fulfillment com a
 // nota do marketplace, só a empresa do CNPJ emitente; os demais só faturados) e um pedido fulfillment faturado a mais.
+// Comissão marketplace: duas regras fictícias (produtos 12% com coparticipação de 50% no desconto; frete pelo canal 50%),
+// calculadas nos pedidos aprovados na importação.
 // Sozinho: node demo/dados/xkey_marketplace.js [--limpar]   (com a API demo e o simulador no ar: demo/subir.sh;
 // DEMO_API aponta para outra cópia da API demo)
 const u = require('./util');
 
 const PORTA = process.env.PORTA_PLUG4MARKET || 3093;
+const PREFIXO_REGRA = 'Xkey Marketplace (demo):';
 const URL_SIM = `http://127.0.0.1:${PORTA}`;
 
 function aviso(ctx, texto) {
@@ -45,6 +48,11 @@ async function limpar() {
         await u.sql(`DELETE FROM ${T('principal', 'cad_nf')} WHERE CODIGO IN (${l})`).catch(() => {});
       }
       await u.sql(`DELETE FROM ${T('principal', 'aviso_pedido_fulfillment')} WHERE PEDIDO_ID IN (${pedidos.join(',')})`).catch(() => {});
+      const comissoes = (await u.sql(`SELECT ID i FROM ${T('principal', 'comissao_marketplace')} WHERE PEDIDO_ID IN (${pedidos.join(',')})`).catch(() => [])).map((x) => Number(x.i));
+      if (comissoes.length) {
+        for (const t of ['item_comissao_produto_marketplace', 'item_comissao_frete_marketplace']) await u.sql(`DELETE FROM ${T('principal', t)} WHERE COMISSAO_MARKETPLACE_ID IN (${comissoes.join(',')})`).catch(() => {});
+        await u.sql(`DELETE FROM ${T('principal', 'comissao_marketplace')} WHERE ID IN (${comissoes.join(',')})`).catch(() => {});
+      }
       for (const t of ['pro_orca', 'par_orca']) await u.sql(`DELETE FROM ${T('principal', t)} WHERE ORCAMENTO IN (${pedidos.join(',')})`).catch(() => {});
       await u.sql(`DELETE FROM ${T('principal', 'cad_orca')} WHERE CODIGO IN (${pedidos.join(',')}) AND PLUG4MARKET = 'S'`).catch(() => {});
     }
@@ -54,6 +62,13 @@ async function limpar() {
   await u.sql(`DELETE FROM ${T('publico', 'produto_plug4market_anuncio')} WHERE PLUG4MARKET_ID LIKE 'P4M-%'`).catch(() => {});
   await u.sql(`DELETE FROM ${T('publico', 'fornecedor_marketplaces_ids')} WHERE MARKETPLACE = 'PLUG4MARKET'`).catch(() => {});
   await u.sql(`UPDATE ${T('publico', 'cad_forn')} SET PLUG4MARKET_ID = NULL WHERE PLUG4MARKET_ID = 'Transportadora Fictícia Expressa'`).catch(() => {});
+  const regras = (await u.sql(`SELECT ID i FROM ${T('principal', 'regra_comis_marketplace')} WHERE DESCRICAO LIKE ?`, [`${PREFIXO_REGRA}%`]).catch(() => [])).map((x) => Number(x.i));
+  if (regras.length) {
+    for (const t of ['empresa', 'regiao', 'formapgto', 'vendedor', 'produto', 'clasfiscal', 'marca', 'grupo', 'subgrupo']) {
+      await u.sql(`DELETE FROM ${T('principal', `regra_comis_marketplace_${t}`)} WHERE REGRA_ID IN (${regras.join(',')})`).catch(() => {});
+    }
+    await u.sql(`DELETE FROM ${T('principal', 'regra_comis_marketplace')} WHERE ID IN (${regras.join(',')})`).catch(() => {});
+  }
   await u.sql(`DELETE FROM ${T('principal', 'integracao_plug4market')}`);
   await u.sql(`DELETE FROM ${T('principal', 'canais_vendas_plug4market')} WHERE CANAL_VENDA_ID BETWEEN 101 AND 199 OR CANAL_VENDA_ID = 26`).catch(() => {});
   if (await u.existeTabela('xlog', 'log_plug4market')) await u.sql(`DELETE FROM ${T('xlog', 'log_plug4market')}`);
@@ -166,6 +181,17 @@ async function gerarPedidos(ctx, { canais, vendedores, tipos, tabela }) {
   const [serieNfe] = await u.sql(`SELECT CODIGO codigo FROM ${T('principal', 'series')} WHERE FILIAL = 1 AND MODELO = '55' ORDER BY CODIGO LIMIT 1`);
   const ml = canais.find((c) => Number(c.canal_venda_id) === 101);
   const [statusFul] = await u.sql(`SELECT CODIGO codigo FROM ${T('publico', 'status')} ORDER BY CODIGO DESC LIMIT 1`);
+  // Comissão marketplace (decisão 11 da etapa 5): regras fictícias, calculadas nos pedidos aprovados ao importar
+  const hoje = new Date();
+  const ano = hoje.getFullYear();
+  for (const regra of [
+    { descricao: `${PREFIXO_REGRA} produtos 12%`, tipo_regra: 'PRODUTO', perc_comissao: 12, coparticipacao_desconto: 50 },
+    { descricao: `${PREFIXO_REGRA} frete pelo canal 50%`, tipo_regra: 'FRETE', frete_por_conta: 'C', perc_comissao: 50 },
+  ]) {
+    await u.api('POST', '/regra_comissao_marketplace', {
+      ...regra, ativo: 'S', data_inicio: `${ano - 1}-01-01`, data_fim: `${ano + 1}-12-31`, considerar_cancelamento: 'N', permitir_aplicacao_conjunta: 'N',
+    }, { tolerar: true });
+  }
   if (ml && trVenda && serieNfe) {
     await u.api('PUT', '/integracao/plug4market/empresa/1', {
       sincronizar_fulfillment: 'S', aviso_faturamento_fulfillment: 'S', status_pedido_fulfillment_id: statusFul ? statusFul.codigo : null,

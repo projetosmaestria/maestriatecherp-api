@@ -341,3 +341,67 @@ describe('Retorno ao marketplace só com nota de venda', () => {
         expect(sqls.find((x) => /FROM teste_principal\.cad_nf n LEFT JOIN/.test(x))).toMatch(/IF\(n\.CLI_FOR = 'C', n\.PEDIDO, 0\) AS pedido/);
     });
 });
+
+// ------------------------------------------------------------------------------------------------ comissão marketplace
+
+describe('Comissão marketplace do pedido (decisão 11 da etapa 5)', () => {
+    let registro;
+    // O teste de configuração faz jest.resetModules(): o require tardio do serviço pega outra instância do mock
+    const aud = () => require('../../utils/auditoria');
+    beforeEach(() => { aud().logDesktop.mockImplementation(async () => {}); aud().registrar.mockImplementation(async () => {}); aud().logDesktop.mockClear(); });
+    function banco({ existente, regra = null }) {
+        registro = { ID: 9, SITUACAO: 'I', TENTATIVAS: 0, PEDIDO_ID: existente.codigo, MENSAGEM: null };
+        regras.push([/FROM teste_principal\.cad_orca WHERE PLUG4MARKET_ID = :id/, () => [existente]]);
+        regras.push([/FROM teste_principal\.pedido_plug4market WHERE EMPRESA_ID = :empresa AND PLUG4MARKET_ID = :id/, () => [registro]]);
+        regras.push([/UPDATE teste_principal\.pedido_plug4market SET (?!MENSAGEM = CONCAT_WS)/, (r) => { Object.assign(registro, r); return [1]; }]);
+        regras.push([/SELECT c\.CODIGO AS codigo, c\.TIPO AS tipo/, () => [{ codigo: existente.codigo, situacao: existente.situacao, faturado: 0 }]]);
+        regras.push([/FROM teste_principal\.cad_orca WHERE CODIGO = :codigo/, () => [{ codigo: existente.codigo, situacao: 'AI', filial: 1, canal: 4 }]]);
+        regras.push([/FROM teste_principal\.faturamento_pedido_plug4market f\s+JOIN/, regra ? [regra] : []]);
+    }
+    const aprovado = (extra = {}) => ({ ...simulador.montarPedido(5, { status: 'APPROVED', canal: { id: '4', nome: 'Magalu' } }), ...extra });
+    const mensagemAcrescentada = () => executadas.filter((e) => /SET MENSAGEM = CONCAT_WS/.test(e.sql)).map((e) => e.repl.linha);
+
+    test('orçamento aprovado no marketplace vira pedido e ganha a comissão antes do faturamento', async () => {
+        banco({ existente: { codigo: 330, situacao: 'EA', atualizacao: null } });
+        const ordem = [];
+        const recalcularComissao = jest.fn(async () => { ordem.push('comissao'); return { resultado: 'calculada', total: 15, lancamentos: 1 }; });
+        const r = await pedidos.processarPedido(conf(), aprovado(), { recalcularComissao, faturar: jest.fn(async () => { ordem.push('faturar'); }) });
+        expect(r.resultado).toBe('aprovado');
+        expect(recalcularComissao).toHaveBeenCalledWith(330);
+        expect(aud().logDesktop).toHaveBeenCalledWith(expect.anything(), '5', expect.stringMatching(/PEDIDO 330: COMISSAO MARKETPLACE CALCULADA NA APROVACAO .*R\$ 15,00 EM 1 LANCAMENTO/));
+        expect(mensagemAcrescentada()).toEqual([]);
+    });
+
+    test('cancelado no marketplace: o pedido tem a comissão recalculada; o orçamento não (nunca teve comissão)', async () => {
+        const recalcularComissao = jest.fn(async () => ({ resultado: 'calculada', total: 0, lancamentos: 0 }));
+        banco({ existente: { codigo: 331, situacao: 'AI', atualizacao: null } });
+        expect((await pedidos.processarPedido(conf(), aprovado({ status: 'CANCELED' }), { recalcularComissao })).resultado).toBe('cancelado');
+        expect(recalcularComissao).toHaveBeenCalledWith(331);
+        expect(aud().logDesktop).toHaveBeenCalledWith(expect.anything(), '5', expect.stringMatching(/RECALCULADA NO CANCELAMENTO/));
+        regras.length = 0;
+        recalcularComissao.mockClear();
+        banco({ existente: { codigo: 332, situacao: 'EA', atualizacao: null } });
+        expect((await pedidos.processarPedido(conf(), aprovado({ status: 'CANCELED' }), { recalcularComissao })).resultado).toBe('cancelado');
+        expect(recalcularComissao).not.toHaveBeenCalled();
+    });
+
+    test('orçamento que chega faturado vira pedido, ganha a comissão e é faturado', async () => {
+        banco({ existente: { codigo: 333, situacao: 'EA', atualizacao: null }, regra: REGRA });
+        const recalcularComissao = jest.fn(async () => ({ resultado: 'igual', total: 15, lancamentos: 1 }));
+        const r = await pedidos.processarPedido(conf(), faturado(), { recalcularComissao, faturar: jest.fn(async () => ({ nota: 902, numero: 5014, serie: { codigo: 7, nome: 'Marketplace' }, avisos: [] })), criarNotificacao: jest.fn() });
+        expect(r.resultado).toBe('faturado');
+        expect(recalcularComissao).toHaveBeenCalledWith(333);
+        expect(aud().logDesktop).not.toHaveBeenCalledWith(expect.anything(), '5', expect.stringMatching(/COMISSAO/));
+    });
+
+    test('falha no cálculo não impede a importação: fica a mensagem no pedido (sem pendência); base sem as tabelas, nada', async () => {
+        banco({ existente: { codigo: 334, situacao: 'EA', atualizacao: null } });
+        const falha = jest.fn(async () => { throw new Error('Deadlock found'); });
+        expect((await pedidos.processarPedido(conf(), aprovado(), { recalcularComissao: falha, faturar: jest.fn() })).resultado).toBe('aprovado');
+        expect(mensagemAcrescentada()).toEqual([expect.stringMatching(/^Comissão marketplace não calculada: Deadlock found \(use o recálculo do Gerenciador/)]);
+        expect(registro.PENDENCIA || null).toBeNull();
+        const semTabela = Object.assign(new Error('Este banco ainda não tem as tabelas de comissão marketplace.'), { status: 422 });
+        expect(await pedidos.comissaoDepois(1, { recalcularComissao: async () => { throw semTabela; } }, 'X')).toBeNull();
+        expect(await pedidos.comissaoDepois(1, { recalcularComissao: async () => { throw Object.assign(new Error("Table 'x.regra_comis_marketplace' doesn't exist"), { code: 'ER_NO_SUCH_TABLE' }); } }, 'X')).toBeNull();
+    });
+});

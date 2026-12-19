@@ -122,7 +122,7 @@ Decisões aprovadas em 19/12/2026 (Estoca: não se aplica ao SAX Web). Fonte no 
 | 8 | Falha no faturamento não desfaz o pedido importado: fica a pendência "Faturamento não feito ..."; "Reprocessar" fatura de novo | `pedidos.js` (`faturamentoPendente`, `faturarExistente`) |
 | 9 | Pedido que o SAX já tem (EA/AI) e chega faturado: o orçamento vira pedido e é faturado pela linha do canal; sem linha, fica aprovado com aviso (o desktop o marcava FI sem nota) | `pedidos.js` (`faturarExistente`) |
 | 10 | O estoque segue a transação escolhida na linha (para fulfillment, use uma transação que não movimenta o estoque: quem entregou foi o marketplace) | wiki |
-| 11 | Comissão marketplace fora desta etapa (pendência) | — |
+| 11 | Comissão marketplace (feita depois, em 19/12/2026, no mesmo ramo; ver abaixo) | `pedidos.js` (`comissaoDepois`), `services/vendas/gestao_comissao_marketplace/recalculo.js` (`recalcularPedido`) |
 | 12 | Ramo `tarefa/xkey-marketplace-fulfillment`; desktop sem alteração | — |
 
 Também nesta etapa:
@@ -135,9 +135,27 @@ Também nesta etapa:
 - Demo: o simulador numera as notas a partir de 880000 (a série 1 do demo já tem 5001+), a transação do fulfillment é uma que
   aceita pessoa física (o comprador do marketplace) e a limpeza do gerador apaga as notas de venda do faturamento automático.
 
+Comissão marketplace (decisão 11, aprovada em 19/12/2026; desktop: `TComissaoMarketplaceUtils.calcularComissao` em
+`uIntegracaoPlug4Market.pas` ~l. 6060):
+
+- Calculada quando o pedido entra aprovado (AI) na importação, antes do faturamento, e quando o orçamento vira pedido
+  (APPROVED ou já faturado). Orçamento (EA) não tem comissão.
+- Pelo mesmo cálculo do Gerenciador de comissões marketplace (`recalcularPedido`): troca só os lançamentos da regra
+  (`TIPO_LANCAMENTO_ID` 0), numa transação; comissão já conciliada não é mexida; mesma assinatura, nada muda (o desktop
+  gravava de novo e podia repetir lançamentos).
+- Cancelamento pelo marketplace de um pedido aprovado: recalcula (as regras sem "Considerar cancelamento" saem).
+- Falha não impede a importação nem o faturamento: vira uma linha na mensagem do pedido (não pendência) e o recálculo do
+  Gerenciador corrige. Base sem as tabelas da comissão ou sem regra: segue em silêncio.
+- Linha no log do desktop ("PEDIDO n: COMISSAO MARKETPLACE CALCULADA NA IMPORTACAO ... R$ v EM n LANCAMENTO(S)").
+- Sem permissão nova (a 696 continua valendo para o Gerenciador) e sem mudança no front.
+- Demo: o gerador cria duas regras ("Xkey Marketplace (demo): ..."; produtos 12% com coparticipação 50% e frete por conta do
+  canal 50%). Testes: `test/vendas/comissao_marketplace_pedido.test.js` e o bloco "Comissão marketplace do pedido" de
+  `test/geral/plug4market_fulfillment.test.js`.
+
 Simulador: os pedidos faturados, enviados e entregues trazem `invoices[0]` com XML fictício de NF-e autorizada (chave com
 dígito verificador, CNPJ fictício da empresa 1 do demo, protocolo, homologação) e `OrderType` (1 = fulfillment);
-`POST /_simulador/pedido` aceita `saleChannel`, `OrderType`, `cnpjEmitente` e `invoices: []`.
+`POST /_simulador/pedido` aceita `saleChannel`, `OrderType`, `cnpjEmitente` e `invoices: []`; com o `id` de um pedido que já
+existe, atualiza esse pedido (ex.: `{"id":"P4M-1003","status":"CANCELED","integratedStore":true}` para testar o cancelamento).
 Testes: `test/geral/plug4market_fulfillment.test.js` (nota, leituras, linha do canal, modo integração, receber, transmitir,
 avisos, pedido existente que chega faturado, "Reprocessar" e o fulfillment do Mercado Livre).
 
@@ -202,8 +220,7 @@ permissões 403, 404, 422, gravação só das colunas existentes, volta ao deskt
 
 ## Pendências
 
-- Etapas 3/4, fora desta entrega: faturamento fulfillment e Estoca (etapa 5), comissão marketplace ao importar
-  (`TComissaoMarketplaceUtils`), IPI "por dentro" com "Calcular o IPI no pedido" (hoje só aviso), "Separar os produtos
+- Etapas 3/4, fora desta entrega: IPI "por dentro" com "Calcular o IPI no pedido" (hoje só aviso), "Separar os produtos
   automaticamente", impressão da etiqueta na web (só busca e grava).
 - Etapa 8: enviada no desktop (newsax, ramo `tarefa/xkey-marketplace`; pula empresas `PROCESSADO_POR = 'WEB'`, coluna ausente vale DESKTOP); falta compilar e testar. Script do banco gravado na versao_script_sax como 4.3.6.0 (29/11/2026).
 - Post da wiki `saxweb-integracao-xkey-marketplace` (o botão Ajuda já aponta para ele) e o artefato de refatoração.

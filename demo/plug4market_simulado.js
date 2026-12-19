@@ -37,6 +37,7 @@
 //   POST /_simulador/pedido { ...campos } (acrescenta pedido fictício; devolve o pedido). Com status INVOICED/SHIPPED/COMPLETED o
 //        pedido já vem com a nota do marketplace (invoices[0] com XML fictício); OrderType: 1 = fulfillment; cnpjEmitente
 //        troca o CNPJ do emitente do XML; invoices: [] tira a nota.
+//        Com o id de um pedido que já existe, só muda os campos informados (ex.: { id, status: 'CANCELED' }).
 const http = require('http');
 
 const USUARIO = 'demo@xkeymarketplace.ficticio';
@@ -222,6 +223,9 @@ function criar() {
     if (rota === '_simulador/pedido' && M === 'POST') {
       const n = dados.pedidos.length;
       const c = corpo || {};
+      // Pedido que já existe (mesmo id): muda os campos informados (ex.: status CANCELED) e a data de alteração
+      const existente = c.id ? dados.pedidos.find((x) => x.id === c.id) : null;
+      if (existente) { Object.assign(existente, c, { updatedAt: iso(Date.now()) }); return responder(res, 200, existente); }
       const canal = c.saleChannel ? { id: String(c.saleChannel), nome: c.saleChannelName || `Canal ${c.saleChannel} (simulado)` } : undefined;
       const p = { ...montarPedido(n, { status: c.status || 'APPROVED', fulfillment: Number(c.OrderType) === 1, cnpjEmitente: c.cnpjEmitente || LOJAS[0], ...(canal ? { canal } : {}) }), ...c };
       delete p.cnpjEmitente;
