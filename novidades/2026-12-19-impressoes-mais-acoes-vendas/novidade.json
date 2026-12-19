@@ -1,0 +1,9 @@
+{
+  "titulo": "Relatório padrão, sem valores e bobina de 80 colunas no Mais ações",
+  "descricao": "As impressões do menu do SAX desktop chegaram ao SAX Web. No botão ▾ ao lado de \"Ver\" (Mais ações) de cada orçamento, pedido ou ordem de serviço, o grupo Imprimir agora tem:\n- Relatório padrão (PDF): abre o modelo de documento marcado como padrão para o tipo do registro; sem modelo padrão, sai o relatório completo, com cliente, itens e totais.\n- Relatório sem valores (PDF): o mesmo relatório sem preços nem totais, para separação ou entrega.\n- Bobina 80 colunas (PDF): o resumo do pedido no tamanho da impressora térmica.\nOnde fica: Vendas > Orçamentos, Ordens de serviço e Pedidos > Mais ações > Imprimir. Imprimir não marca o pedido como impresso; para isso use a Impressão de pedidos em lote.\nPermissão: a de visualizar e imprimir, 017.09 nos orçamentos e ordens de serviço em aberto e 019.08 nos pedidos.",
+  "modulo": 1,
+  "data_inicio": "2026-12-21",
+  "data_fim": "2027-01-20",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-pedidos-de-venda/",
+  "imagens": ["1.png", "2.png"]
+}
