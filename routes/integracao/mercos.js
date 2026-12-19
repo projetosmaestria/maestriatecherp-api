@@ -3,6 +3,7 @@ const router = express.Router();
 const verificarjwt = require('../../middlewares/verificarjwt');
 const mercos = require('../../controllers/integracao/mercos');
 const conf = require('../../controllers/integracao/mercos_configuracao');
+const pedidos = require('../../controllers/integracao/mercos_pedidos');
 
 /* Venda e Faturamento > Integração Mercos (permissão 433.11 - Sincronizar Dados Mercos). */
 
@@ -27,7 +28,7 @@ router.get('/empresa/:id', verificarjwt, (req, res) => {
 });
 router.put('/empresa/:id', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Integração Mercos']
-	   #swagger.description = 'Grava os parâmetros da empresa (cria a linha se faltar). Token vazio mantém o atual; os da web são gravados cifrados em CREDENCIAIS_WEB (as colunas do desktop não são alteradas). Listas setores_estoque [{ setor }], tabelas_preco [{ tabela, padrao S/N }] (uma padrão) e tipos_pedido_status [{ tipo, status }] trocadas inteiras quando enviadas. 422 com a lista dos problemas (códigos inexistentes, tokens faltando para ligar, "Quem processa" = SAX Web antes de a importação pela web estar disponível). 409 sem a chave de criptografia no servidor. Grava o log de alteração. 1014.03 ou 315.03.' */
+	   #swagger.description = 'Grava os parâmetros da empresa (cria a linha se faltar). Token vazio mantém o atual; o token novo é gravado cifrado em CREDENCIAIS_WEB e também nas colunas do desktop (até 50 caracteres), que continua enviando a fila SAX → Mercos. processado_por = WEB: o SAX Web importa os pedidos (a automação do desktop fica como escolhida). Listas setores_estoque [{ setor }], tabelas_preco [{ tabela, padrao S/N }] (uma padrão) e tipos_pedido_status [{ tipo, status }] trocadas inteiras quando enviadas. 422 com a lista dos problemas (códigos inexistentes, tokens faltando para ligar, setor de estoque e tipo de recebimento padrão faltando com "Quem processa" = SAX Web). 409 sem a chave de criptografia no servidor. Grava o log de alteração. 1014.03 ou 315.03.' */
 	conf.salvar(req, res);
 });
 router.post('/testar', verificarjwt, (req, res) => {
@@ -52,6 +53,38 @@ router.put('/vinculos/:tipo/:id', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Integração Mercos']
 	   #swagger.description = 'Grava o vínculo nas empresas enviadas (as demais ficam como estão), numa transação: { empresas: [{ empresa_id, integrar (S/N; não vale para produto), segmento (cliente), codigos: [{ codigo (só números), unidade_id (produto: uma unidade do produto, um código por unidade) }] }] }. 422 com a lista dos problemas e, para código NOVO já usado por outro registro do mesmo tipo na mesma empresa, usados: [{ empresa, codigo, registro, descricao }]. 409 sem empresa com a integração. Grava o log de alteração no cadastro. 1014.03, 315.03 ou 433.11.' */
 	conf.salvarVinculos(req, res);
+});
+
+// Pedidos lidos da Mercos (etapa 2: importação pelo SAX Web). Tela Parâmetros e Configurações > Integrações > Mercos > Pedidos da Mercos.
+router.get('/pedidos', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Integração Mercos']
+	   #swagger.description = 'Pedidos lidos da Mercos (tabela de controle da importação), das empresas liberadas ao usuário: { total, data: [{ id, empresa, mercos_id, numero, data_emissao, data_alteracao, status_mercos (CANCELADO|ORCAMENTO|PEDIDO), cliente_nome, cliente_documento, valor_total, situacao (AGUARDANDO|IMPORTADO|COM_ERRO|DESCARTADO|CANCELADO), pendencia, tentativas, proxima_tentativa, pedido_id, pedido_compra_id, destino (VENDA|COMPRA), pedido_situacao, pedido_total, pode_reprocessar, pode_descartar }] }. Filtros: situacao (lista separada por vírgula), destino (VENDA,COMPRA), com_pendencia=1, empresa, data_inicial/data_final (emissão), busca (número, cliente, documento, pendência, código da Mercos ou do SAX), avancado (JSON do filtro avançado; 422 se inválido), ordem, offset, limit; somente_total=1 devolve só { total }. 1014.01, 315.01 ou 433.13.' */
+	pedidos.listar(req, res);
+});
+router.get('/pedidos/filtros', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Integração Mercos']
+	   #swagger.description = 'Catálogo do filtro avançado dos pedidos da Mercos: { campos, atalhos }.' */
+	pedidos.filtros(req, res);
+});
+router.post('/pedidos/reprocessar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Integração Mercos']
+	   #swagger.description = 'Lê de novo na Mercos (GET /v2/pedidos/{id}) e importa os pedidos escolhidos: { ids: [..] } (até 200). Só os com erro, aguardando, descartados ou com pendência; 409 sem reprocessar nenhum quando algum não pode (lista em invalidos) ou quando a empresa não é processada pelo SAX Web. { message, resultados: [{ id, numero, resultado, pedido_id, pedido_compra_id, pendencia }] }. 433.13.' */
+	pedidos.reprocessar(req, res);
+});
+router.post('/pedidos/descartar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Integração Mercos']
+	   #swagger.description = 'Descarta a pendência dos pedidos escolhidos: { ids: [..] }. Tudo ou nada: 409 quando algum não tem pendência. Não importado → DESCARTADO (a rotina não tenta mais); importado com pendência → só apaga a pendência. Grava o log de alteração. 433.14.' */
+	pedidos.descartar(req, res);
+});
+router.get('/pedidos/:id', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Integração Mercos']
+	   #swagger.description = 'Detalhe de um pedido lido da Mercos: a linha da listagem, o resumo do pedido (itens, cliente, pagamento, entrega), as pendências e o pedido de venda ou de compra do SAX. 404 inexistente ou de empresa não liberada. 1014.01, 315.01 ou 433.13.' */
+	pedidos.detalhe(req, res);
+});
+router.post('/empresa/:id/sincronizar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Integração Mercos']
+	   #swagger.description = 'Importa agora os pedidos alterados na Mercos da empresa (GET /v2/pedidos?alterado_apos=, todas as páginas): { message, lidos, importados, aprovados, cancelados, com_pendencia, com_erro, sem_mudanca, ignorados, mensagens }. 409 com a integração desligada, processada pelo SAX desktop, sem opção de importação marcada ou já em andamento. 502 quando a Mercos não responde. 433.13.' */
+	pedidos.sincronizar(req, res);
 });
 
 module.exports = router;

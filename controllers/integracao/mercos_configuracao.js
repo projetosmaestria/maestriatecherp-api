@@ -267,9 +267,9 @@ module.exports.salvar = async function (req, res) {
             const falta = configuracao.CAMPOS_SEGREDO.filter(([k]) => !credenciais[k]).map(([, r]) => r);
             if (falta.length) problemas.push(`Para ligar, informe: ${falta.join(', ')}`);
         }
-        // Enquanto o SAX desktop processa a empresa, ele lê os tokens das colunas dele: o token novo vai também para elas
-        // (varchar(50) no desktop). Com o SAX Web processando, só a versão cifrada é gravada.
-        const paraDesktop = v.processadoPor !== 'WEB' && Object.keys(novos).length > 0;
+        // O SAX desktop lê os tokens das colunas dele: o token novo vai também para elas (varchar(50) no desktop). Com o SAX
+        // Web importando os pedidos (etapa 2), o desktop continua enviando a fila SAX → Mercos até a etapa 3 e precisa deles.
+        const paraDesktop = Object.keys(novos).length > 0;
         if (paraDesktop) {
             configuracao.CAMPOS_SEGREDO.filter(([k]) => novos[k] && novos[k].length > 50).forEach(([, r]) => problemas.push(`${r} aceita no máximo 50 caracteres (limite do SAX desktop)`));
         }
@@ -290,8 +290,9 @@ module.exports.salvar = async function (req, res) {
             ...v.valores,
             // Colunas de código do desktop: 0 = nenhum (o desktop grava 0)
             ...Object.fromEntries(configuracao.CAMPOS.filter((c) => c.tipo === 'codigo').map((c) => [c.campo, v.valores[c.campo] || (['TIPO_RECEBIMENTO_PADRAO_ID', 'FORMA_PAGAMENTO_PADRAO_ID'].includes(c.coluna) ? null : 0)])),
-            // Com a web processando, a automação do desktop (serviço do Windows) é desligada para não importar em dobro
-            automatica_desktop: web ? 'N' : v.valores.automatica_desktop,
+            // A automação do desktop continua como escolhida: com a web processando, o desktop (versão com o ajuste da etapa 2)
+            // pula a importação de pedidos dessa empresa e segue enviando a fila SAX → Mercos
+            automatica_desktop: v.valores.automatica_desktop,
             tokenApp: credenciais.application_token || null, tokenCompany: credenciais.company_token || null,
         };
         await db_principal.transaction(async (t) => {

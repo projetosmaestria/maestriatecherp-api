@@ -11,7 +11,8 @@ const cripto = require('../../marketplace/mercado_livre/cripto');
  * (AES-256-GCM, utilitário services/marketplace/mercado_livre/cripto.js, contexto MERCOS:<empresa> como dado
  * autenticado). Chave: MERCOS_CHAVE_CRIPTOGRAFIA (ou, sem ela, MARKETPLACE_CHAVE_CRIPTOGRAFIA), fora do banco. Sem
  * credenciais da web (empresa configurada só no desktop), valem as colunas do desktop APPLICATION_TOKEN_MERCOS e
- * COMPANY_TOKEN_MERCOS — a web nunca grava nelas. Nenhum segredo sai desta camada: a tela recebe só "configurado".
+ * COMPANY_TOKEN_MERCOS. O token digitado na web vai também para essas colunas (o desktop continua enviando a fila SAX →
+ * Mercos até a etapa 3). Nenhum segredo sai desta camada: a tela recebe só "configurado".
  *
  * CAMPOS é o catálogo dos parâmetros da tela: nome na tela → coluna do desktop, tipo, padrão e rótulo (o mesmo rótulo vai
  * para o log de alteração). As colunas mantêm o sentido do desktop.

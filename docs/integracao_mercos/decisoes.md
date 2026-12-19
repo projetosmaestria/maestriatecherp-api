@@ -54,3 +54,55 @@ desktop)". As 12 decisões abaixo foram aprovadas como recomendadas; na etapa 1 
   ao gravar um código novo já usado); códigos repetidos gravados antes pelo desktop aparecem como conflito na janela.
 - Log: parâmetros em `log_alteracao` com a tabela `integracao_mercos` (registro = empresa); vínculos no log do próprio
   cadastro (`cad_clie`, `cad_forn`, `cad_prod`, `cad_fpgt`, `tip_rece`, `cad_status`, `tipos_pedidos`).
+
+## Etapa 2 — importação dos pedidos (19/12/2026)
+Decisões aprovadas pelo usuário antes da implementação:
+1. **Desktop**: ajuste pequeno no SAX desktop (`uIntegracaoMercos.pas`, PR no `newsax`), como na Plug4Market: a
+   importação de pedidos do desktop (`sincronizarPedidos` e `getQuantidadePedidosParaIntegrar`) pula as empresas com
+   `PROCESSADO_POR = 'WEB'`. Nesta etapa a web importa os pedidos e o **desktop continua enviando a fila SAX → Mercos**
+   (estoque, preço, situação, nota, títulos) até a etapa 3; por isso "SAX Web" **não desliga mais**
+   `INTEGRACAO_AUTOMATICA_MERCOS` e o token digitado continua indo também para as colunas do desktop. Com um desktop
+   antigo, o pedido gravado pela web não é importado de novo (o desktop procura `cad_orca.COD_EXTERNO`).
+2. **Colaboradores**: "Mais ações > Mercos" no cadastro de colaboradores (só com a integração ativa): código do
+   colaborador na Mercos (`cad_vend.MERCOS_ID`, um só, com chave única no banco) e o setor de estoque por tipo de pedido
+   (`publico.setor_estoque_tipo_pedid_mercos`), como a aba Mercos do desktop.
+3. **Pedido de compra** (tipo de pedido da Mercos igual a `TIPO_PEDIDO_COMPRA_ID`): já nesta etapa, como o desktop —
+   o cliente vira fornecedor (o ligado em `cad_clie.FORNECEDOR_COPIA_ID`, o de mesmo CPF/CNPJ ou um novo copiado do
+   cliente), o pedido entra como pedido de compra em aberto (`cad_comp`, `MERCOS = 'S'`, `CODIGO_EXTERNO`) com os produtos
+   e as parcelas, e o JSON vai para `pedido_compra_mercos`.
+4. **Tela "Pedidos da Mercos"** no padrão completo (como "Pedidos da Loja Integrada"): filtros, colunas escolhidas,
+   filtro avançado, filtros salvos, exportação, seleção múltipla, Sincronizar agora, Reprocessar, Descartar,
+   histórico e post na wiki.
+
+Regras da importação (decisões 2 a 9 da etapa 1, mais o que o levantamento mostrou):
+- **Leitura**: `GET /v2/pedidos?alterado_apos=<última leitura − 10 min>` com todas as páginas (o desktop lia só a
+  primeira, até 50 pedidos por rodada). A data só avança depois de ler todas as páginas; pedido com erro não trava o
+  avanço: fica na tabela de controle com novas tentativas em 5, 15, 60 e 240 minutos (até 5). Rotina a cada 5 minutos
+  (`MERCOS_AGENDADO=S`), "Sincronizar agora" na tela (433.13, a mesma função do desktop).
+- **Controle**: tabela nova `principal.pedido_mercos_importacao` (uma linha por empresa + id do pedido na Mercos,
+  situação `AGUARDANDO`, `IMPORTADO`, `COM_ERRO`, `DESCARTADO`, `CANCELADO`). O JSON do pedido continua indo para
+  `pedido_mercos` (o desktop usa ao enviar alterações do pedido).
+- **Pedido já existente**: procurado por `cad_orca.COD_EXTERNO` com `MERCOS = 'S'` (o desktop não olhava o canal; outros
+  canais usam a mesma coluna). Faturado (FI/FP): nada muda. Orçamento (EA) que virou pedido na Mercos: aprovado com
+  "Aprovar no SAX o orçamento que virou pedido", com o status de conversão da empresa. Cancelado na Mercos: cancelado no
+  SAX com "Cancelar no SAX", se não foi faturado nem separado; senão, pendência.
+- **Situação do pedido novo**: status 1 (orçamento) → EA; status 2 (pedido) → AI, ou EA com "Pedidos entram como
+  orçamento"; status 0 (cancelado) não entra.
+- **Cliente**: pelo código da Mercos da empresa (`cliente_mercos_ids`), depois pelo CPF/CNPJ; novo é cadastrado com os
+  dados de `GET /v1/clientes/{id}` (inativo com "Cliente novo entra inativo", observação do cliente novo, vendedor de
+  quem o cadastrou com a opção) e ligado à empresa (`cliente_mercos_ids` + `cliente_mercos_filial` com o segmento).
+  Existente: "Atualizar o cadastro do cliente" atualiza; sem ela, só os campos vazios (decisão 8).
+- **Vendedor**: o do cliente ("Vendedor do pedido = vendedor do cliente") ou o criador do pedido na Mercos
+  (`cad_vend.MERCOS_ID`); sem vendedor: pendência. **Setor**: vendedor × tipo de pedido, senão o setor padrão.
+  **Status**: o do tipo de pedido (`mercos_tipo_pedido`), senão o status inicial.
+- **Itens**: produto pela unidade ligada ao código da Mercos (`produto_mercos_ids` com `UNIDADE_ID`); produto sem
+  vínculo: pedido com erro (não grava). Desconto explícito: preço de tabela + desconto, como o desktop. Tabela de preço
+  do item pelo vínculo da Mercos, senão a padrão da integração.
+- **Pagamento**: condição de pagamento → forma de pagamento (`forma_pagamento_mercos_ids`), forma de pagamento →
+  tipo de recebimento (`tipo_recebimento_mercos_ids`); sem vínculo, os padrões da integração + pendência (decisão 6).
+  Parcelas pela forma de pagamento do SAX (como a gravação do pedido de venda).
+- **Frete** importado (`valor_frete`, decisão 7); CIF/FOB pelo campo extra com a opção. Transportadora: a do cliente
+  (com a opção) ou o vínculo da Mercos; sem vínculo, sem transportadora + pendência (decisão 6).
+- **Impostos** pela gravação única do pedido (`pedido_venda_gravacao`, decisão 9).
+- **Depois de gravar**: pendência STATUS_PEDIDO para o desktop mandar a situação à Mercos (como ele fazia), estoque
+  dos itens com "Reenviar o estoque" e solicitação de compra do item sem estoque com a opção.

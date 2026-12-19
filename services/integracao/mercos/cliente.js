@@ -36,8 +36,11 @@ function criarCliente({ requisitar = globalThis.fetch, esperar = (ms) => new Pro
 		}
 	}
 
-	/** GET com espera no limite de requisições. Devolve { json, limitou }. empresa: { filial, url, application_token, company_token }. */
-	async function requisicao(empresa, caminho) {
+	/**
+	 * GET com espera no limite de requisições. Devolve { json, limitou }. empresa: { filial, url, application_token, company_token }.
+	 * v2: troca /v1 por /v2 na URL da empresa (pedidos), como o desktop.
+	 */
+	async function requisicao(empresa, caminho, { v2 = false } = {}) {
 		if (!regras.texto(empresa.url)) throw new ErroBaixa(422, `A URL da API Mercos da empresa ${empresa.filial} não está configurada (Parâmetros da Integração Mercos).`);
 		if (!regras.texto(empresa.application_token) || !regras.texto(empresa.company_token)) {
 			throw new ErroBaixa(422, `Os tokens de acesso da API Mercos da empresa ${empresa.filial} não foram configurados (Parâmetros da Integração Mercos).`);
@@ -47,7 +50,8 @@ function criarCliente({ requisitar = globalThis.fetch, esperar = (ms) => new Pro
 			Accept: 'application/json', 'Content-Type': 'application/json',
 		};
 		for (let tentativa = 0; ; tentativa++) {
-			const resposta = await chamar(regras.juntarUrl(empresa.url, caminho), cabecalhos);
+			const base = v2 ? regras.urlV2(empresa.url) : empresa.url;
+			const resposta = await chamar(regras.juntarUrl(base, caminho), cabecalhos);
 			const corpo = await resposta.text();
 			if (resposta.status === 429 && tentativa < ESPERA.tentativas) {
 				let segundos = 1;
@@ -68,17 +72,20 @@ function criarCliente({ requisitar = globalThis.fetch, esperar = (ms) => new Pro
 	}
 
 	/** GET de um registro. */
-	async function get(empresa, caminho) {
-		return (await requisicao(empresa, caminho)).json;
+	async function get(empresa, caminho, opcoes = {}) {
+		return (await requisicao(empresa, caminho, opcoes)).json;
 	}
 
-	/** GET de uma lista com todas as páginas. Devolve { registros, incompleta }. */
-	async function listar(empresa, caminho) {
+	/**
+	 * GET de uma lista com todas as páginas. Devolve { registros, incompleta }. opcoes: { alteradoApos (data da primeira
+	 * página, AAAA-MM-DD HH:MM:SS), v2 (pedidos) }.
+	 */
+	async function listar(empresa, caminho, { alteradoApos: inicio = '', v2 = false } = {}) {
 		const todos = [];
-		let alteradoApos = '';
+		let alteradoApos = inicio || '';
 		for (let pagina = 0; pagina < PAGINACAO.maxPaginas; pagina++) {
 			const url = alteradoApos ? `${caminho}?alterado_apos=${encodeURIComponent(alteradoApos)}` : caminho;
-			const { json, limitou } = await requisicao(empresa, url);
+			const { json, limitou } = await requisicao(empresa, url, { v2 });
 			const registros = Array.isArray(json) ? json : [];
 			todos.push(...registros);
 			const proxima = regras.proximaPagina(limitou, registros, alteradoApos);
