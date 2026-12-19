@@ -159,7 +159,12 @@ const INTEGRACOES = [
     desktop('corpem', 'CorpEM', 'erp', 'Armazém CorpEM: notas, separação e estoque.', '#1565c0', [tab('integracao_corpem')], MENU + 'Wapstore/CorpEM'),
     desktop('coletorpro', 'Coletor Pró', 'erp', 'Coletores de dados para inventário e conferência.', '#ef6c00', [tab('integracao_coletorpro')], MENU + 'Coletor Pró'),
     desktop('poscontrole', 'XKEY PDV', 'erp', 'Frente de caixa da Xkey ligada ao SAX.', '#1f4e79', [tab('integracao_poscontrole')], MENU + 'XKEY PDV', { logo: 'xkey' }),
-    desktop('balanca', 'Balança', 'erp', 'Leitura do peso das balanças da empresa.', '#607d8b', [tab('integracao_balanca', 'INTEGRACAO_ATIVA', ['S'], 'FILIAL')], MENU + 'Balança'),
+    {
+        chave: 'balanca', nome: 'Balanças', bloco: 'erp', logo: 'balanca', cor: '#607d8b', nivel: 'empresa', web: 'refeita',
+        descricao: 'Carga de produtos e preços para balanças etiquetadoras (Filizola, Toledo, Urano e Ramuza), gravada na pasta da balança pelo SAX Balança.',
+        flag: [tab('balancas', 'INTEGRACAO_ATIVA', ['S'], 'FILIAL')], tela: 'param/integracoes/balanca', icone: 'fa-weight',
+        caminhoDesktop: MENU + 'Balança', permissoes: ['1014.01', '315.01', '433.91'],
+    },
     desktop('nextop', 'Nextop', 'erp', 'Integração com o sistema Nextop.', '#3949ab', [tab('integracao_nextop')], MENU + 'Nextop'),
     {
         chave: 'projuris', nome: 'ProJuris', bloco: 'erp', logo: 'projuris', cor: '#283593', nivel: 'empresa', web: 'refeita',

@@ -7417,6 +7417,85 @@
         ]
       }
     },
+    "/empresa/{id}/integracao_balanca": {
+      "get": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Balanças etiquetadoras da empresa (tabela balancas do SAX desktop): modelo (código do desktop, 0 Filizola a 9 Toledo MGV5 Ver1), pasta onde a carga é gravada, se está ativa e quantos produtos tem; e se a integração está ligada (ativo). Traz a lista de modelos. Permissão 1014.01 (ou 315.01).<br><br>Permissão do usuário de integração: <b>315.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "summary": "Consultar - Empresas",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Grava a integração com as balanças (1014.03 ou 315.03). Corpo: ativo (S/N) e balancas [{ id (vazio = nova), modelo, caminho, ativa (S/N) }], um modelo por empresa. Balança fora da lista é excluída; com produtos vinculados responde 409 (inative). Para ligar, ao menos uma balança ativa (422).<br><br>Permissão do usuário de integração: <b>315.03</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "ativo": {
+                  "example": "any"
+                },
+                "req": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Alterar - Empresas",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
     "/empresa/{id}/integracao_conciliadora": {
       "get": {
         "tags": [
@@ -7695,6 +7774,221 @@
           }
         },
         "summary": "Incluir - Empresas",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/balanca_carga/ativa": {
+      "get": {
+        "tags": [
+          "Carga das balanças"
+        ],
+        "description": "Se alguma empresa liberada ao usuário tem a integração com balanças ligada e uma balança ativa: { ativa }. O item &quot;Balanças&quot; do Mais ações de Produtos só aparece quando ativa (como o desktop).<br><br>Permissão do usuário de integração: <b>433.91</b>.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Consultar - Carga das balanças",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/balanca_carga/modelos": {
+      "get": {
+        "tags": [
+          "Carga das balanças"
+        ],
+        "description": "Modelos de balança aceitos: { data: [{ codigo, nome, arquivos }] }. O código é o gravado pelo SAX desktop em balancas.MODELO_BALANCA.<br><br>Permissão do usuário de integração: <b>433.91</b>.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Consultar - Carga das balanças",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/balanca_carga/produto/{id}": {
+      "get": {
+        "tags": [
+          "Carga das balanças"
+        ],
+        "description": "Balanças do produto em cada empresa liberada com a integração ligada: { produto, empresas: [{ empresa_id, empresa_nome, tabela_preco_id, tabela_preco_nome, balancas: [{ id, modelo, modelo_nome, caminho, marcada }] }] }. Permissão 009.01.<br><br>Permissão do usuário de integração: <b>433.91</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "summary": "Consultar - Carga das balanças",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/balanca_carga/": {
+      "get": {
+        "tags": [
+          "Carga das balanças"
+        ],
+        "description": "Balanças ativas das empresas liberadas com a integração ligada, cada uma com a versão da carga (muda quando um produto, preço ou vínculo muda), o total de produtos, quantos ficaram de fora, os arquivos do modelo e a última gravação informada pela estação. Filtro: empresa. Permissão 433.91 (ou 1014.01 / 315.01).<br><br>Permissão do usuário de integração: <b>433.91</b>.",
+        "parameters": [
+          {
+            "name": "empresa",
+            "in": "query",
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Consultar - Carga das balanças",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/balanca_carga/{id}": {
+      "get": {
+        "tags": [
+          "Carga das balanças"
+        ],
+        "description": "Carga da balança: { id, modelo, caminho, versao, total, fora: [{ codigo, descricao, motivo }], arquivos: [{ nome, codificacao: latin1, conteudo (base64) }] }, nos layouts do ACBrCargaBal usado pelo desktop (linhas com CRLF). Fora da carga: produto inativo, inexistente ou sem preço na tabela do vínculo. ?produtos=1 traz também a lista de produtos. Permissão 433.91 (ou 1014.01 / 315.01).<br><br>Permissão do usuário de integração: <b>433.91</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "produtos",
+            "in": "query",
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "summary": "Consultar - Carga das balanças",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/balanca_carga/{id}/arquivo": {
+      "get": {
+        "tags": [
+          "Carga das balanças"
+        ],
+        "description": "Carga da balança em .zip, com os arquivos do modelo (para copiar à mão na pasta da balança). 422 sem produtos. Permissão 433.91.<br><br>Permissão do usuário de integração: <b>433.91</b>.",
+        "produces": [
+          "application/zip"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        },
+        "summary": "Consultar - Carga das balanças",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/balanca_carga/{id}/gravada": {
+      "post": {
+        "tags": [
+          "Carga das balanças"
+        ],
+        "description": "A estação informa que gravou a carga: { versao, pasta, estacao } (ou { erro } quando não conseguiu). Fica na balança como a última gravação, mostrada na tela. Permissão 433.91.<br><br>Permissão do usuário de integração: <b>433.91</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "x-estacao",
+            "in": "header",
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "versao": {
+                  "example": "any"
+                },
+                "estacao": {
+                  "example": "any"
+                },
+                "erro": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "summary": "Incluir - Carga das balanças",
         "security": [
           {
             "apiKeyAuth": []
@@ -15677,6 +15971,9 @@
     },
     {
       "name": "Características de grade"
+    },
+    {
+      "name": "Carga das balanças"
     },
     {
       "name": "Categorias"

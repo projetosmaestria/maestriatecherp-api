@@ -1,0 +1,9 @@
+{
+  "titulo": "Carga de produtos para as balanças etiquetadoras",
+  "descricao": "Os produtos e os preços do SAX agora vão para as balanças que imprimem etiqueta (Filizola, Toledo MGV5, MGV6 e MGV7, Urano e Ramuza) direto pelo SAX Web, sem o \"Sincronizar balanças\" do SAX desktop.\nOnde fica: Parâmetros e Configurações > Integrações > Balanças, para cadastrar as balanças de cada empresa e a pasta de cada uma; e Produtos > Mais ações > Balanças, para escolher em quais balanças o produto vai e de qual tabela sai o preço.\nO SAX Balança (o SAX Separação instalado no computador da balança) grava a carga na pasta sozinho, sempre que um produto, um preço ou um vínculo muda. Sem ele, baixe o arquivo na tela das balanças e copie para a pasta.\nPermissões: configurar as balanças usa a 1014 (Parâmetros das integrações) ou a 315; ligar o produto às balanças, a 009.03; baixar a carga, a 433.91 (Integrar Produtos Balança).",
+  "modulo": 2,
+  "data_inicio": "2026-12-21",
+  "data_fim": "2027-01-20",
+  "link_wiki": "",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

@@ -42,6 +42,7 @@ const ROTAS = [
 	['/movimentacao_estoque', 'Movimentação de estoque', consulta('051.01')],
 	['/lotes_series', 'Lotes e séries', consulta('009.01')],
 	['/setor', 'Setores de estoque', consulta('050.01')],
+	['/balanca_carga', 'Carga das balanças', { GET: '433.91', POST: '433.91' }],
 	// Pedidos e notas
 	['/pedido', 'Pedidos de venda', { GET: '019.03', POST: '017.05', PUT: '019.05', DELETE: '019.25' }],
 	['/pedidos_venda', 'Pedidos de venda', consulta('019.03')],

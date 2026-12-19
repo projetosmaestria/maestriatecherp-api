@@ -205,6 +205,7 @@ module.exports = function (app) {
     app.use('/empresa', require('./routes/parametro/empresa'));
     app.use('/integracoes', require('./routes/parametro/integracoes'));
     app.use('/projuris', require('./routes/parametro/projuris'));
+    app.use('/balanca_carga', require('./routes/parametro/balanca_carga'));
     app.use('/pendencias_integracao', require('./routes/geral/pendencias_integracao'));
     app.use('/espaco_usado', require('./routes/parametro/espaco_usado'));
     app.use('/campos', require('./routes/parametro/parametro_web_campos'));
