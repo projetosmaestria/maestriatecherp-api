@@ -70,7 +70,7 @@ async function gerar(ctx) {
   for (const [i, c] of clientes.entries()) await vincular('cliente', c.c, { integrar: 'S', segmento: segmentos[i % segmentos.length], codigos: [String(5551000 + i)] });
   const transp = await primeiro(`SELECT CODIGO c FROM ${T('publico', 'cad_forn')} ORDER BY CODIGO LIMIT 1`);
   if (transp) await vincular('fornecedor', transp.c, { integrar: 'S', codigos: ['8801'] });
-  const produtos = await lista(`SELECT DISTINCT p.CODIGO c FROM ${T('publico', 'cad_prod')} p JOIN ${T('publico', 'unid_prod')} up ON up.CODPROD = p.CODIGO ORDER BY p.CODIGO LIMIT 4`).catch(() => []);
+  const produtos = await lista(`SELECT DISTINCT p.CODIGO c FROM ${T('publico', 'cad_prod')} p JOIN ${T('publico', 'unid_prod')} up ON up.PRODUTO = p.CODIGO AND IFNULL(up.CODUNID, 0) > 0 ORDER BY p.CODIGO LIMIT 4`);
   for (const [i, p] of produtos.entries()) {
     const v = await u.api('GET', `/mercos/vinculos/produto/${p.c}`, undefined, { tolerar: true });
     const unidades = (v && v.unidades) || [];
