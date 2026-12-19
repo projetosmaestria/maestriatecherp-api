@@ -61,6 +61,17 @@ async function gerar(ctx) {
   });
   await u.api('PUT', '/empresa/1/integracao_datafrete', { ativo: 'S', ordem: 'MENOR_VALOR' });
 
+  // Orçamento em aberto do cliente 2 com poucos itens dos produtos com medidas, para os prints do "Cotar frete"
+  const [ja] = await u.sql(`SELECT COUNT(*) qtd FROM ${T('principal', 'cad_orca')} WHERE TIPO = '1' AND SITUACAO = 'EA' AND CAST(OBSERVACOES AS CHAR) LIKE 'Entrega na obra (fictícia)%'`);
+  if (!ja.qtd) {
+    const [setor] = await u.sql(`SELECT SETOR s FROM ${T('principal', 'cad_orca')} WHERE FILIAL = 1 AND SETOR > 0 LIMIT 1`);
+    await u.api('POST', '/pedidos_venda', {
+      tipo: 1, filial_id: 1, cliente_id: 2, vendedor_id: 2, setor_id: setor ? setor.s : 0, forma_pagamento_id: 3, contato: 'Obras',
+      produtos: [{ produto: 4, quantidade: 6 }, { produto: 2, quantidade: 4 }, { produto: 1, quantidade: 8 }],
+      observacoes: 'Entrega na obra (fictícia): cotar o frete antes de fechar.',
+    }, { tolerar: true });
+  }
+
   if (ctx && ctx.contagem) ctx.contagem['Datafrete (transportadoras/produtos com medidas)'] = `${TRANSPORTADORAS.length}/${Object.keys(MEDIDAS).length}`;
   else console.log('Datafrete: integração da empresa 1 ligada ao simulador');
   return 1;
