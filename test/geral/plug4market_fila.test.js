@@ -3,7 +3,7 @@
  *   estoque (tipo de saldo do anúncio, fator do setor, anúncio desligado encerra, SKU da grade, fórmula vazia), preço (tabela
  *   do anúncio, promoção com validade, canais menos o Mercado Livre, sellerId e listingType, preço zerado), retorno
  *   (confirmação, nota só autorizada, etiqueta gravada onde o desktop lê e nova tentativa sem reenviar a nota, rastreio,
- *   entregue), fila (tentativas, esgotada com aviso no sino, aguardar não gasta tentativa, catálogo fica para o desktop,
+ *   entregue), fila (tentativas, esgotada com aviso no sino, aguardar não gasta tentativa, objeto desconhecido fica para o desktop,
  *   ordem da rodada: pedidos antes do estoque) e as rotas da fila (403/404/409/422/auditoria).
  * Rodar: npx jest test/geral/plug4market_fila.test.js
  */
@@ -261,9 +261,10 @@ describe('Retorno ao marketplace', () => {
 describe('Fila', () => {
     const linha = (extra = {}) => ({ id: 1, objeto: 'ESTOQUE_PRODUTO', id_objeto: 5, empresa: 1, prioridade: 3, resultado: null, conteudo: '', data_cadastro: '2026-11-29 10:00:00', data_integracao: null, ...extra });
 
-    test('situação: aguardando, com erro, esgotada, catálogo (ainda pelo desktop) e espera crescente', () => {
+    test('situação: aguardando, com erro, esgotada, só pelo desktop (objeto que a web não conhece) e espera crescente', () => {
         expect(fila.situacao(linha())).toBe('aguardando');
-        expect(fila.situacao(linha({ objeto: 'PRODUTO' }))).toBe('catalogo');
+        expect(fila.situacao(linha({ objeto: 'PRODUTO' }))).toBe('aguardando'); // catálogo pela web desde a etapa 6b
+        expect(fila.situacao(linha({ objeto: 'PRECO_PADRONIZADO' }))).toBe('catalogo');
         const c = (t) => JSON.stringify({ cadastro: '2026-11-29 10:00:00', tentativas: t });
         expect(fila.situacao(linha({ resultado: 'x', conteudo: c(2) }))).toBe('com_erro');
         expect(fila.situacao(linha({ resultado: 'x', conteudo: c(5) }))).toBe('esgotada');
@@ -272,7 +273,8 @@ describe('Fila', () => {
         const agora = Date.parse('2026-11-29T10:10:00');
         expect(fila.podeTentar(linha({ resultado: 'x', conteudo: c(1), data_integracao: '2026-11-29 10:06:00' }), { agora })).toBe(false);
         expect(fila.podeTentar(linha({ resultado: 'x', conteudo: c(1), data_integracao: '2026-11-29 10:04:00' }), { agora })).toBe(true);
-        expect(fila.podeTentar(linha({ objeto: 'FOTO_PRODUTO' }), { manual: true })).toBe(false);
+        expect(fila.podeTentar(linha({ objeto: 'FOTO_PRODUTO' }), { manual: true })).toBe(true);
+        expect(fila.podeTentar(linha({ objeto: 'PRECO_PADRONIZADO' }), { manual: true })).toBe(false);
     });
 
     test('processar: sucesso apaga; erro conta tentativa; a 5ª esgota e avisa no sino (433.74 e supervisores); aguardar não gasta', async () => {
@@ -280,7 +282,7 @@ describe('Fila', () => {
             linha({ id: 1, objeto: 'STATUS_PEDIDO', id_objeto: 500 }),
             linha({ id: 2, objeto: 'ESTOQUE_PRODUTO', id_objeto: 5, resultado: 'erro', conteudo: JSON.stringify({ cadastro: '2026-11-29 10:00:00', tentativas: 4 }), data_integracao: '2026-11-29 00:00:00' }),
             linha({ id: 3, objeto: 'NOTA_FISCAL', id_objeto: 77 }),
-            linha({ id: 4, objeto: 'PRODUTO', id_objeto: 5 }),
+            linha({ id: 4, objeto: 'PRECO_PADRONIZADO', id_objeto: 5 }), // só o desktop envia: a web pula
         ];
         regras.push([/GET_LOCK/, [{ ok: 1 }]]);
         regras.push([/FROM teste_principal\.pendencias_integracao WHERE API = 'PLUG4MARKET'/, () => linhas]);
@@ -351,9 +353,9 @@ describe('Rotas da fila', () => {
         expect((await pedir(filaCtl.listar, { params: { id: '2' } })).status).toBe(404);
     });
 
-    test('422 sem pendências escolhidas; 409 com pendência do catálogo; excluir grava auditoria e marca o retorno', async () => {
+    test('422 sem pendências escolhidas; 409 com pendência só do desktop; excluir grava auditoria e marca o retorno', async () => {
         expect((await pedir(filaCtl.reenviar, { params: { id: '1' }, body: { ids: [] } })).status).toBe(422);
-        regras.push([/FROM teste_principal\.pendencias_integracao WHERE API = 'PLUG4MARKET' AND EMPRESA_ID/, [{ id: 4, objeto: 'FOTO_PRODUTO', id_objeto: 5, conteudo: '', data_cadastro: 'x' }]]);
+        regras.push([/FROM teste_principal\.pendencias_integracao WHERE API = 'PLUG4MARKET' AND EMPRESA_ID/, [{ id: 4, objeto: 'PRECO_PADRONIZADO', id_objeto: 5, conteudo: '', data_cadastro: 'x' }]]);
         expect((await pedir(filaCtl.reenviar, { params: { id: '1' }, body: { ids: [4] } })).status).toBe(409);
         regras.length = 0;
         regras.push([/FROM teste_principal\.pendencias_integracao WHERE API = 'PLUG4MARKET' AND EMPRESA_ID/, [{ id: 5, objeto: 'NOTA_FISCAL', id_objeto: 77, resultado: 'x', conteudo: '', data_cadastro: 'x' }]]);

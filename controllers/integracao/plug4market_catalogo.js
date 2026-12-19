@@ -168,9 +168,11 @@ module.exports.salvarAnuncios = async function (req, res) {
 
 /**
  * "Enviar agora": põe na fila produto, anúncio e fotos (grade: cada produto ativo dela; padronizado: os do padronizado)
- * nas empresas liberadas com a integração ligada, processadas pelo SAX desktop e em que o registro tem anúncio ativo. As
- * empresas processadas pela web ficam de fora até a etapa 6b (o envio do catálogo pela web).
+ * nas empresas liberadas com a integração ligada e em que o registro tem anúncio ativo. Nas empresas processadas pelo SAX
+ * desktop, ele envia nos próximos minutos; nas processadas pelo SAX Web (etapa 6b), a web envia na hora quando são até
+ * ENVIO_NA_HORA pendências (as demais ficam para a próxima rodada da fila ou "Sincronizar agora").
  */
+const ENVIO_NA_HORA = 30;
 module.exports.enviar = async function (req, res) {
     if (!await pode(req, 'enviar')) return semPermissao(res, 'enviar à Xkey Marketplace', 'enviar');
     try {
@@ -187,27 +189,42 @@ module.exports.enviar = async function (req, res) {
         }
         const web = comAnuncio.filter((e) => e.processado_por === 'WEB');
         const desktop = comAnuncio.filter((e) => e.processado_por !== 'WEB');
-        if (!desktop.length) {
-            return res.status(409).json({ message: `A(s) empresa(s) ${web.map((e) => e.empresa).join(', ')} é(são) processada(s) pelo SAX Web, que ainda não envia o catálogo (produtos, anúncios e fotos): o envio pela web chega na próxima etapa da integração. Os anúncios ficam gravados.` });
-        }
         const { QueryTypes } = require('sequelize');
+        const sq = require('../../databases/sq_principal');
         const B = (n) => require('../../utils/banco_empresa').banco(n);
         const ids = tipo === 'grade'
-            ? (await require('../../databases/sq_principal').query(`SELECT CODIGO AS c FROM ${B('publico')}.cad_prod WHERE GRADE = :g AND IFNULL(ATIVO, 'S') <> 'N'`,
+            ? (await sq.query(`SELECT CODIGO AS c FROM ${B('publico')}.cad_prod WHERE GRADE = :g AND IFNULL(ATIVO, 'S') <> 'N'`,
                 { type: QueryTypes.SELECT, replacements: { g: Number(reg.codigo) } })).map((l) => Number(l.c))
             : [Number(reg.codigo)];
         if (!ids.length) return res.status(409).json({ message: `A grade ${reg.codigo} não tem produtos ativos para enviar.` });
         let total = 0;
-        for (const e of desktop) {
+        for (const e of comAnuncio) {
             for (const idObjeto of ids) {
                 for (const objeto of OBJETOS_ENVIO[tipo]) { await retorno.enfileirar({ objeto, idObjeto, empresa: e.empresa }); total += 1; }
             }
         }
-        await auditoria.logDesktop(req, '5', `XKEY MARKETPLACE: ${tipo.toUpperCase()} ${reg.codigo} POSTO NA FILA PELO SAX WEB (EMPRESA(S) ${desktop.map((e) => e.empresa).join(',')})`).catch(() => {});
+        await auditoria.logDesktop(req, '5', `XKEY MARKETPLACE: ${tipo.toUpperCase()} ${reg.codigo} POSTO NA FILA PELO SAX WEB (EMPRESA(S) ${comAnuncio.map((e) => e.empresa).join(',')})`).catch(() => {});
+        const partes = [];
+        if (desktop.length) partes.push(`Empresa(s) ${desktop.map((e) => e.empresa).join(', ')}: na fila do SAX desktop, que envia nos próximos minutos.`);
+        let envio = null;
+        if (web.length) {
+            const linhas = await sq.query(`SELECT ID AS id FROM ${B('principal')}.pendencias_integracao WHERE API = 'PLUG4MARKET' AND EMPRESA_ID IN (:empresas)
+                AND OBJETO IN (:objetos) AND ID_OBJETO IN (:ids)`, { type: QueryTypes.SELECT, replacements: { empresas: web.map((e) => e.empresa), objetos: OBJETOS_ENVIO[tipo], ids } });
+            const nomesWeb = web.map((e) => e.empresa).join(', ');
+            if (linhas.length && linhas.length <= ENVIO_NA_HORA) {
+                const r = await require('../../services/integracao/plug4market/fila').processar({ ids: linhas.map((l) => Number(l.id)), manual: true, req });
+                if (r.ocupado) partes.push(`Empresa(s) ${nomesWeb}: na fila do SAX Web, que já está enviando outras pendências; o envio sai em instantes.`);
+                else {
+                    envio = { enviadas: r.enviadas, erros: r.erros, aguardando: r.aguardando || 0, itens: r.itens.map((i) => ({ objeto: i.objeto, id_objeto: i.id_objeto, empresa: i.empresa, ok: i.ok, aguardar: !!i.aguardar, mensagem: i.mensagem })) };
+                    partes.push(`Empresa(s) ${nomesWeb}: ${r.enviadas} envio(s) feito(s) agora pelo SAX Web${r.erros ? `, ${r.erros} com erro (veja abaixo e na fila de envio da integração)` : ''}${r.aguardando ? `, ${r.aguardando} aguardando` : ''}.`);
+                }
+            } else {
+                partes.push(`Empresa(s) ${nomesWeb}: ${linhas.length} pendência(s) na fila do SAX Web, enviadas na próxima rodada (ou em Parâmetros > Integrações > Xkey Marketplace > Sincronizar agora).`);
+            }
+        }
         res.json({
-            message: `${maiuscula(anuncios.ARTIGO[tipo])} ${reg.codigo} foi posto na fila da Xkey Marketplace da(s) empresa(s) ${desktop.map((e) => e.empresa).join(', ')}: o SAX desktop envia nos próximos minutos.`
-                + (web.length ? ` A(s) empresa(s) ${web.map((e) => e.empresa).join(', ')}, processada(s) pelo SAX Web, ainda não envia(m) o catálogo pela web.` : ''),
-            pendencias: total, empresas: desktop.map((e) => e.empresa), sem_envio_web: web.map((e) => e.empresa),
+            message: `${maiuscula(anuncios.ARTIGO[tipo])} ${reg.codigo} foi posto na fila da Xkey Marketplace. ${partes.join(' ')}`,
+            pendencias: total, empresas: comAnuncio.map((e) => e.empresa), empresas_web: web.map((e) => e.empresa), envio,
         });
     } catch (erro) { erroInterno(res, 'enviar', erro, 'Erro ao pôr na fila da Xkey Marketplace.'); }
 };

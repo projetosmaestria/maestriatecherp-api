@@ -69,7 +69,7 @@ router.put('/catalogo/:tipo/:id', verificarjwt, (req, res) => {
 });
 router.post('/catalogo/:tipo/:id/enviar', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Integrações']
-       #swagger.description = 'Enviar agora: põe na fila produto, anúncio e fotos (grade: cada produto ativo dela; padronizado: padronizado, anúncio e fotos) nas empresas liberadas com a integração ligada e anúncio ativo, processadas pelo SAX desktop (que envia). Empresas processadas pelo SAX Web ainda não enviam o catálogo (etapa 6b): vêm em sem_envio_web. { message, pendencias, empresas, sem_envio_web }. 409 sem anúncio ativo, sem empresa ligada ou só com empresas da web. 433.74.' */
+       #swagger.description = 'Enviar agora: põe na fila produto, anúncio e fotos (grade: cada produto ativo dela; padronizado: padronizado, anúncio e fotos) nas empresas liberadas com a integração ligada e anúncio ativo. Empresas processadas pelo SAX desktop: ele envia nos próximos minutos. Empresas processadas pelo SAX Web (etapa 6b): até 30 pendências são enviadas na hora (o resultado vem em envio: { enviadas, erros, aguardando, itens: [{ objeto, id_objeto, empresa, ok, aguardar, mensagem }] }; envio null quando ficam para a próxima rodada da fila). { message, pendencias, empresas, empresas_web, envio }. 409 sem anúncio ativo, sem empresa ligada ou grade sem produto ativo. 433.74.' */
     catalogoP4m.enviar(req, res);
 });
 router.get('/categorias/:tipo/:id', verificarjwt, (req, res) => {

@@ -5,7 +5,7 @@
  *                                                         simulada, conferir só o último nível
  *   services/integracao/plug4market/caracteristicas.js   validar, gravar só a empresa enviada
  *   controllers/integracao/plug4market_catalogo.js       403 com o caminho, 404, 422 com a lista e SKU de outro registro,
- *                                                         enviar só para empresas do desktop
+ *                                                         enviar: fila do desktop e envio na hora nas empresas da web (6b)
  * Rodar: npx jest test/geral/plug4market_catalogo.test.js
  */
 const regras = [];
@@ -30,6 +30,13 @@ jest.mock('../../utils/banco_empresa', () => ({
 jest.mock('../../utils/auditoria', () => ({ registrar: jest.fn(async () => {}), logDesktop: jest.fn(async () => {}) }));
 jest.mock('../../utils/filiais_usuario', () => ({ liberada: jest.fn(async (req, f) => Number(f) === 1 || Number(f) === 2) }));
 jest.mock('../../services/integracao/plug4market/log', () => ({ registrar: jest.fn() }));
+jest.mock('../../services/integracao/plug4market/fila', () => ({
+    processar: jest.fn(async () => ({ processadas: 3, enviadas: 2, erros: 1, aguardando: 0, itens: [
+        { id: 7, objeto: 'PRODUTO', id_objeto: 100, empresa: 2, ok: true, mensagem: 'cadastro enviado (A)' },
+        { id: 8, objeto: 'ANUNCIO_PRODUTO', id_objeto: 100, empresa: 2, ok: true, nada: true, mensagem: 'nada' },
+        { id: 9, objeto: 'FOTO_PRODUTO', id_objeto: 100, empresa: 2, ok: false, mensagem: 'Não enviado: fotos por FTP.' },
+    ] })),
+}));
 jest.mock('../../services/integracao/plug4market/configuracao', () => ({
     ...jest.requireActual('../../services/integracao/plug4market/configuracao'),
     configuracao: jest.fn(async (e) => ({ empresaId: e, ativo: true, skuProduto: 'CODIGO', processadoPor: e === 2 ? 'WEB' : 'DESKTOP' })),
@@ -214,14 +221,23 @@ describe('controller', () => {
         expect(res.corpo.message).toMatch(/o SKU CAM-01 já é do produto 200 \(Boné\)/);
         expect(auditoria.registrar).not.toHaveBeenCalled();
     });
-    test('enviar: 409 quando só há anúncio em empresa processada pela web', async () => {
-        regras.unshift([/FROM teste_publico\.produto_plug4market_anuncio WHERE PRODUTO_ID = :id AND EMPRESA_ID IN/, [
-            { id: 1, empresa: 2, sku: 'A', descricao: '', tabela_preco_id: 0, prazo_adicional: 0, saldo_fixo: 0, tipo_saldo: 'SALDO_REAL', ativo: 'S', ativo_painel: 'S' },
-        ]]);
+    test('enviar (6b): empresa processada pela web põe na fila e envia na hora só as pendências do registro', async () => {
+        const fila = require('../../services/integracao/plug4market/fila');
+        regras.unshift(
+            [/FROM teste_publico\.produto_plug4market_anuncio WHERE PRODUTO_ID = :id AND EMPRESA_ID IN/, [
+                { id: 1, empresa: 2, sku: 'A', descricao: '', tabela_preco_id: 0, prazo_adicional: 0, saldo_fixo: 0, tipo_saldo: 'SALDO_REAL', ativo: 'S', ativo_painel: 'S' },
+            ]],
+            [/SELECT ID AS id FROM teste_principal\.pendencias_integracao WHERE API = 'PLUG4MARKET' AND EMPRESA_ID IN/, [{ id: 7 }, { id: 8 }, { id: 9 }]],
+        );
         const res = resposta();
         await ctrl.enviar({ params: { tipo: 'produto', id: '100' }, userId: 1 }, res);
-        expect(res.statusCode).toBe(409);
-        expect(res.corpo.message).toMatch(/processada\(s\) pelo SAX Web/);
+        expect(res.statusCode).toBe(200);
+        const objetos = executadas.filter((e) => /INSERT INTO teste_principal\.pendencias_integracao/.test(e.sql)).map((e) => `${e.repl.objeto}:${e.repl.empresa}`);
+        expect(objetos).toEqual(['PRODUTO:2', 'ANUNCIO_PRODUTO:2', 'FOTO_PRODUTO:2']);
+        expect(fila.processar).toHaveBeenCalledWith(expect.objectContaining({ ids: [7, 8, 9], manual: true }));
+        expect(res.corpo).toMatchObject({ empresas_web: [2], envio: { enviadas: 2, erros: 1 } });
+        expect(res.corpo.envio.itens[2]).toMatchObject({ objeto: 'FOTO_PRODUTO', ok: false });
+        expect(res.corpo.message).toMatch(/2 envio\(s\) feito\(s\) agora pelo SAX Web, 1 com erro/);
     });
     test('enviar: põe produto, anúncio e fotos na fila da empresa do desktop', async () => {
         regras.unshift([/FROM teste_publico\.produto_plug4market_anuncio WHERE PRODUTO_ID = :id AND EMPRESA_ID IN/, [
