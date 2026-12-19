@@ -104,6 +104,43 @@ Tomadas na implementação (para revisão):
 10. **Integração automática** (`INTEGRACAO_AUTOMATICA`): a rotina da web (etapas 3–4) só vai processar empresas WEB com ela ligada.
 11. **Estoca**: só as opções existentes (decisão "só a chamada existente").
 
+## Etapa 5 (19/12/2026): pedidos fulfillment e faturamento automático
+
+Decisões aprovadas em 19/12/2026 (Estoca: não se aplica ao SAX Web). Fonte no desktop: `uIntegracaoPlug4Market.pas`
+(leitura dos faturados ~l. 1040–1180, fulfillment ~l. 1340–1530, faturamento depois de salvar ~l. 5990–6260),
+`uFaturamentoPedidoPlug4Market.CreateCanalVenda`, `uAvisoPedidoFulfillment` e `uAvisoNotaFiscalFulfillment`.
+
+| # | Decisão | Onde |
+|---|---|---|
+| 1 | Com "Importar os pedidos fulfillment já faturados pelo canal" (`SINCRONIZAR_FULFILLMENT`), lê também `INVOICED`, `SHIPPED` e `COMPLETED` com `integratedStore=False` (como o desktop: todos os já faturados no marketplace). O pedido novo entra aprovado (AI) e é faturado em seguida; fulfillment (OrderType 1) marca `MAGALU_FULFILLMENT`/`B2W_FULFILLMENT`/`MERCADOLIVRE_FULFILLMENT` (canais 4/6/7) e leva o "Status do pedido fulfillment". O fulfillment do Mercado Livre antes de faturado continua descartado e volta quando chega faturado. Nota do marketplace: `invoices[0]` (chave, número, data, XML) | `pedidos.js` (`leituras`, `situacaoNova`, `montar`, `processarPedido`), `faturamento.js` (`notaDoMarketplace`) |
+| 2 | Faturamento automático pelo "Faturamento por canal" também nos pedidos comuns: todo pedido gravado como aprovado (inclusive o APPROVED e o orçamento aprovado depois) procura a linha do canal com `FULFILLMENT` 'N'; o OrderType 1 com a opção do fulfillment, a linha 'S' | `pedidos.js` (`faturarDepois`), `faturamento.js` (`regraDoCanal`) |
+| 3 | Fatura pelo serviço único `services/vendas/faturar_pedido` em modo integração (`opcoes.integracao`, só pelo código): aceita o pedido fulfillment, sem bloqueio de venda nem transações liberadas ao vendedor (usuário do sistema), número da nota do marketplace (`numero_nf`); antes, separação completa (`SIT_SEPAR` 'I', `QTDE_SEPARADA` = saldo) e a empresa da linha no pedido | `gravacao.js` (`conferirSituacao`, `faturar`), `faturamento.js` (`prepararPedido`, `faturarPedido`) |
+| 4 | "Faturar e receber a NF-e": a nota recebe chave, protocolo, ambiente e data de emissão do XML do marketplace e fica autorizada (`SITUACAO_NFE` 'A'), com o XML em `xml_fatur` (o desktop consultava a SEFAZ com o certificado). Sem o XML: só a chave e o aviso "XML pendente". A nota que veio do marketplace não volta para ele (`RETORNO_NOTA_ID`) | `faturamento.js` (`receberNota`) |
+| 5 | "Faturar e transmitir a NF-e": o mesmo caminho do Gerenciador de faturamentos (SysNF quando a empresa usa, senão o serviço do desktop). Falha: a nota fica gravada, com aviso | `faturamento.js` (`transmitirNota`) |
+| 6 | Empresa do pedido e da nota: a do CNPJ emitente do XML (`emit/CNPJ`), quando achada em `empresas`. Opção nova na tela, "Empresa do CNPJ" (`BUSCAR_CNPJ_EMPRESA`, coluna do desktop; o script cria onde falta): a linha só vale para a empresa do CNPJ emitente. Com mais de uma linha, a da empresa do CNPJ e depois a da empresa do pedido | `faturamento.js` (`empresaDoCnpj`, `regraDoCanal`), `controllers/integracao/plug4market.js`, `scripts_banco/script_integracao_plug4market.sql` seção 10 |
+| 7 | Aviso de falha em três lugares: `aviso_pedido_fulfillment` / `aviso_nota_fiscal_fulfillment` (API 'PLUG4MARKET', os do desktop), pendência na linha do pedido e, com "Avisar o faturamento dos pedidos fulfillment", o sino de quem tem a 433.75 (e supervisores) com a empresa liberada | `faturamento.js` (`avisar`, `destinatarios`) |
+| 8 | Falha no faturamento não desfaz o pedido importado: fica a pendência "Faturamento não feito ..."; "Reprocessar" fatura de novo | `pedidos.js` (`faturamentoPendente`, `faturarExistente`) |
+| 9 | Pedido que o SAX já tem (EA/AI) e chega faturado: o orçamento vira pedido e é faturado pela linha do canal; sem linha, fica aprovado com aviso (o desktop o marcava FI sem nota) | `pedidos.js` (`faturarExistente`) |
+| 10 | O estoque segue a transação escolhida na linha (para fulfillment, use uma transação que não movimenta o estoque: quem entregou foi o marketplace) | wiki |
+| 11 | Comissão marketplace fora desta etapa (pendência) | — |
+| 12 | Ramo `tarefa/xkey-marketplace-fulfillment`; desktop sem alteração | — |
+
+Também nesta etapa:
+
+- Linha que existe mas vale só para a empresa do CNPJ emitente: o aviso diz o motivo (sem o XML da nota, CNPJ que não é de
+  empresa do SAX ou nota de outra empresa), e o "Reprocessar" também reconhece essa pendência.
+- Correção no retorno ao marketplace (etapa 4): a varredura e a leitura da nota só consideram nota de venda (`cad_nf.CLI_FOR`
+  'C'). Na nota de entrada, `PEDIDO` é o pedido de compra, que pode ter o mesmo código de um pedido do marketplace e era enviado
+  a ele como se fosse a nota da venda.
+- Demo: o simulador numera as notas a partir de 880000 (a série 1 do demo já tem 5001+), a transação do fulfillment é uma que
+  aceita pessoa física (o comprador do marketplace) e a limpeza do gerador apaga as notas de venda do faturamento automático.
+
+Simulador: os pedidos faturados, enviados e entregues trazem `invoices[0]` com XML fictício de NF-e autorizada (chave com
+dígito verificador, CNPJ fictício da empresa 1 do demo, protocolo, homologação) e `OrderType` (1 = fulfillment);
+`POST /_simulador/pedido` aceita `saleChannel`, `OrderType`, `cnpjEmitente` e `invoices: []`.
+Testes: `test/geral/plug4market_fulfillment.test.js` (nota, leituras, linha do canal, modo integração, receber, transmitir,
+avisos, pedido existente que chega faturado, "Reprocessar" e o fulfillment do Mercado Livre).
+
 ## API (etapas 1 e 2)
 
 - `services/integracao/plug4market/`: `cliente_http.js`, `configuracao.js`, `conexao.js` (testar), `log.js`

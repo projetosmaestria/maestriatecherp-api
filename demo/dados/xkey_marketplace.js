@@ -8,6 +8,8 @@
 // canal com etiqueta, intermediadores por canal, transportadora pelo nome do envio, e duas sincronizações pela API: a 1ª
 // importa os pedidos (aprovados, cancelados, repetido na leitura, SKU inexistente, SKU repetido no cadastro, kit) e a 2ª
 // mostra os "já importados" e envia a fila (estoque, preço e confirmação; um SKU recusado pelo marketplace de propósito).
+// Etapa 5: "Importar os pedidos fulfillment já faturados" ligado, faturamento por canal do Mercado Livre (fulfillment com a
+// nota do marketplace, só a empresa do CNPJ emitente; os demais só faturados) e um pedido fulfillment faturado a mais.
 // Sozinho: node demo/dados/xkey_marketplace.js [--limpar]   (com a API demo e o simulador no ar: demo/subir.sh;
 // DEMO_API aponta para outra cópia da API demo)
 const u = require('./util');
@@ -30,6 +32,19 @@ async function limpar() {
   if (await u.existeTabela('principal', 'pedido_plug4market')) {
     const pedidos = (await u.sql(`SELECT PEDIDO_ID p FROM ${T('principal', 'pedido_plug4market')} WHERE PEDIDO_ID > 0`)).map((x) => Number(x.p));
     if (pedidos.length) {
+      // Notas de venda do faturamento automático (etapa 5; a de entrada usa PEDIDO para o pedido de compra): sem isso, a nova geração repete os números do simulador na série (409)
+      const notas = (await u.sql(`SELECT CODIGO c FROM ${T('principal', 'cad_nf')} WHERE PEDIDO IN (${pedidos.join(',')}) AND CLI_FOR = 'C'`)).map((x) => Number(x.c));
+      if (notas.length) {
+        const l = notas.join(',');
+        await u.sql(`DELETE FROM ${T('financeiro', 'ct_receb')} WHERE CHAVE_MVTO IN (${l}) AND DOCUMENTO LIKE 'NF-%'`).catch(() => {});
+        await u.sql(`DELETE FROM ${T('principal', 'mvto_produtos')} WHERE TIPO = 'F' AND CHAVE_MVTO IN (${l})`).catch(() => {});
+        await u.sql(`DELETE FROM ${T('principal', 'mvto_tributos')} WHERE ENT_SAI = 'S' AND CHAVE_MVTO IN (${l})`).catch(() => {});
+        for (const [t, c] of [['itens_ped_fatur', 'FATUR'], ['pedidos_nf', 'NF'], ['vend_nf', 'COD_NF'], ['xml_fatur', 'FATUR'], ['aviso_nota_fiscal_fulfillment', 'NOTA_FISCAL_ID']]) {
+          await u.sql(`DELETE FROM ${T('principal', t)} WHERE ${c} IN (${l})`).catch(() => {});
+        }
+        await u.sql(`DELETE FROM ${T('principal', 'cad_nf')} WHERE CODIGO IN (${l})`).catch(() => {});
+      }
+      await u.sql(`DELETE FROM ${T('principal', 'aviso_pedido_fulfillment')} WHERE PEDIDO_ID IN (${pedidos.join(',')})`).catch(() => {});
       for (const t of ['pro_orca', 'par_orca']) await u.sql(`DELETE FROM ${T('principal', t)} WHERE ORCAMENTO IN (${pedidos.join(',')})`).catch(() => {});
       await u.sql(`DELETE FROM ${T('principal', 'cad_orca')} WHERE CODIGO IN (${pedidos.join(',')}) AND PLUG4MARKET = 'S'`).catch(() => {});
     }
@@ -143,6 +158,24 @@ async function gerarPedidos(ctx, { canais, vendedores, tipos, tabela }) {
     recuperar_etiqueta_ao_faturar: 'S', transportador_padrao_id: fornecedores[0].c, canais: todos.map((c) => c.id),
     vendedores: [...canais.slice(0, 3), ...(etiqueta ? [etiqueta] : [])].map((c, i) => ({ canal: String(c.canal_venda_id), vendedor_id: vendedores[i % vendedores.length].codigo, tipo_recebimento_id: tipos[i % 2].codigo })),
   }, { tolerar: true });
+  // Etapa 5: pedidos já faturados no marketplace (fulfillment) e faturamento automático pelo "Faturamento por canal":
+  // Mercado Livre fulfillment com a nota do marketplace ("faturar e receber", só a empresa do CNPJ emitente, transação de
+  // faturamento automático, se aceitar pessoa física, que é o comprador do marketplace) e os demais do Mercado Livre só faturados; Shopee sem linha (o pedido faturado fica com aviso)
+  const [trFulfillment] = await u.sql(`SELECT CODIGO codigo FROM ${T('principal', 'transacoes')} WHERE FILIAL = 1 AND ENT_SAI = 'S' AND TIPO = 'V' AND IFNULL(ATIVA, 'S') = 'S' AND IFNULL(TIPO_PESSOA, 'INDIFERENTE') <> 'JURIDICA' ORDER BY NOME LIKE '%autom%' DESC, CODIGO LIMIT 1`);
+  const [trVenda] = await u.sql(`SELECT CODIGO codigo FROM ${T('principal', 'transacoes')} WHERE FILIAL = 1 AND ENT_SAI = 'S' AND TIPO = 'V' AND IFNULL(ATIVA, 'S') = 'S' ORDER BY CODIGO LIMIT 1`);
+  const [serieNfe] = await u.sql(`SELECT CODIGO codigo FROM ${T('principal', 'series')} WHERE FILIAL = 1 AND MODELO = '55' ORDER BY CODIGO LIMIT 1`);
+  const ml = canais.find((c) => Number(c.canal_venda_id) === 101);
+  const [statusFul] = await u.sql(`SELECT CODIGO codigo FROM ${T('publico', 'status')} ORDER BY CODIGO DESC LIMIT 1`);
+  if (ml && trVenda && serieNfe) {
+    await u.api('PUT', '/integracao/plug4market/empresa/1', {
+      sincronizar_fulfillment: 'S', aviso_faturamento_fulfillment: 'S', status_pedido_fulfillment_id: statusFul ? statusFul.codigo : null,
+      faturamento: [
+        { canal_id: ml.id, empresa_id: 1, transacao_id: (trFulfillment || trVenda).codigo, serie_id: serieNfe.codigo, faturar: 'FATURAR_RECEBER', fulfillment: 'S', buscar_cnpj: 'S' },
+        { canal_id: ml.id, empresa_id: 1, transacao_id: trVenda.codigo, serie_id: serieNfe.codigo, faturar: 'FATURAR', fulfillment: 'N', buscar_cnpj: 'N' },
+      ],
+    }, { tolerar: true });
+    await fetch(`${URL_SIM}/_simulador/pedido`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'INVOICED', OrderType: 1, saleChannel: '101', saleChannelName: 'Mercado Livre (simulado)' }) });
+  }
   // 1ª sincronização (só pedidos) e 2ª (rodada completa: "já importados", fila com um SKU recusado de propósito)
   const r1 = await u.api('POST', '/integracao/plug4market/empresa/1/pedidos/sincronizar', {}, { tolerar: true });
   await fetch(`${URL_SIM}/_simulador/config`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ recusarSkus: ['P4M-TOR-005'] }) });

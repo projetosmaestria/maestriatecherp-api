@@ -488,3 +488,19 @@ UPDATE `${DB_PREFIX}_principal`.`pedido_plug4market` p
   LEFT JOIN `${DB_PREFIX}_principal`.`cad_orca` o ON o.CODIGO = p.PEDIDO_ID
    SET p.PEDIDO_ID = NULL
  WHERE p.PEDIDO_ID IS NOT NULL AND o.CODIGO IS NULL;
+
+-- ==============================================================================
+-- Etapa 5 (19/12/2026): faturamento automático e pedidos fulfillment pelo SAX Web
+-- ==============================================================================
+-- 10. principal.faturamento_pedido_plug4market.BUSCAR_CNPJ_EMPRESA (S/N, padrão N): "Buscar a empresa pelo CNPJ do
+--     emitente" — a linha do "Faturamento por canal" só vale quando a empresa dela é a do CNPJ emitente da nota que o
+--     marketplace mandou. A coluna é do desktop (TFaturamentoPedidoPlug4Market, criada pela atualização dele); esta seção
+--     só a cria nas bases que ainda não a têm (ex.: o demo). Mesma definição do desktop. A API funciona sem a coluna
+--     (a opção fica desligada).
+SET @existe := (SELECT COUNT(*) FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = '${DB_PREFIX}_principal' AND TABLE_NAME = 'faturamento_pedido_plug4market' AND COLUMN_NAME = 'BUSCAR_CNPJ_EMPRESA');
+SET @tabela := (SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = '${DB_PREFIX}_principal' AND TABLE_NAME = 'faturamento_pedido_plug4market');
+SET @sql := IF(@tabela = 1 AND @existe = 0,
+  'ALTER TABLE `${DB_PREFIX}_principal`.`faturamento_pedido_plug4market` ADD COLUMN `BUSCAR_CNPJ_EMPRESA` ENUM(''S'',''N'') DEFAULT ''N''',
+  'SELECT 1');
+PREPARE st FROM @sql; EXECUTE st; DEALLOCATE PREPARE st;

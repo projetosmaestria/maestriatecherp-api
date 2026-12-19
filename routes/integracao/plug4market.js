@@ -16,7 +16,7 @@ router.get('/empresa/:id', verificarjwt, (req, res) => {
 });
 router.put('/empresa/:id', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Integrações']
-       #swagger.description = 'Grava a configuração: { ativo, processado_por (DESKTOP|WEB), url, usuario, senha (vazia mantém a atual), fotos_origem (URL|FTP), integracao_automatica; catálogo: sku_produto (CODIGO|IDENTIFICACAO_1|IDENTIFICACAO_2), campo_descricao_produto, tabela_preco_produto_id, integrar_preco, caracteristica_largura_id, caracteristica_altura_id, caracteristica_comprimento_id, fator_peso; estoque: integrar_estoque, sincronizar_estoque (ESTOQUE_REAL|ESTOQUE_ATUAL|ESTOQUE_CUSTOMIZADO), formula_parcelas [chaves], setores_estoque [códigos], setor_estoque_pedido_id, integra_estoque_sincronizar_ped; pedidos: sincronizar_pedidos, sincronizar_orcamentos, sincronizar_pedidos_orcamentos (ORCAMENTO|PEDIDO), sincronizar_pedidos_integrados, sincronizar_cancelados, data_integracao_cancelados, sincronizar_fulfillment, aviso_faturamento_fulfillment, tabela_preco_pedido_id, tipo_recebimento_pedido_id, forma_pagamento_pedido_id, modalidade_frete_pedido, status_pedido_id, status_pedido_fulfillment_id, endereco_pedido, vendedor_padrao_id, transportador_padrao_id e as opções S/N; vendedores [{ canal, vendedor_id, tipo_recebimento_id, forma_pagamento_id }], canais [ids], faturamento [{ canal_id, empresa_id, transacao_id, serie_id, plano_financeiro_id, faturar, fulfillment }] (listas trocadas inteiras) }. 422 com a lista dos campos. 1014.03.' */
+       #swagger.description = 'Grava a configuração: { ativo, processado_por (DESKTOP|WEB), url, usuario, senha (vazia mantém a atual), fotos_origem (URL|FTP), integracao_automatica; catálogo: sku_produto (CODIGO|IDENTIFICACAO_1|IDENTIFICACAO_2), campo_descricao_produto, tabela_preco_produto_id, integrar_preco, caracteristica_largura_id, caracteristica_altura_id, caracteristica_comprimento_id, fator_peso; estoque: integrar_estoque, sincronizar_estoque (ESTOQUE_REAL|ESTOQUE_ATUAL|ESTOQUE_CUSTOMIZADO), formula_parcelas [chaves], setores_estoque [códigos], setor_estoque_pedido_id, integra_estoque_sincronizar_ped; pedidos: sincronizar_pedidos, sincronizar_orcamentos, sincronizar_pedidos_orcamentos (ORCAMENTO|PEDIDO), sincronizar_pedidos_integrados, sincronizar_cancelados, data_integracao_cancelados, sincronizar_fulfillment, aviso_faturamento_fulfillment, tabela_preco_pedido_id, tipo_recebimento_pedido_id, forma_pagamento_pedido_id, modalidade_frete_pedido, status_pedido_id, status_pedido_fulfillment_id, endereco_pedido, vendedor_padrao_id, transportador_padrao_id e as opções S/N; vendedores [{ canal, vendedor_id, tipo_recebimento_id, forma_pagamento_id }], canais [ids], faturamento [{ canal_id, empresa_id, transacao_id, serie_id, plano_financeiro_id, faturar (FATURAR|FATURAR_TRANSMITIR|FATURAR_RECEBER), fulfillment (S|N), buscar_cnpj (S|N: só quando a empresa é a do CNPJ emitente da nota do marketplace) }] (listas trocadas inteiras) }. 422 com a lista dos campos. 1014.03.' */
     plug4market.salvar(req, res);
 });
 router.get('/empresa/:id/opcoes', verificarjwt, (req, res) => {
@@ -68,7 +68,7 @@ router.get('/pedidos/filtros', verificarjwt, (req, res) => {
 });
 router.post('/pedidos/reprocessar', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Integrações']
-       #swagger.description = 'Lê de novo no marketplace e importa os pedidos escolhidos: { ids } (com erro, aguardando, descartados ou com pendência). Tudo ou nada: 409 listando os que não podem. 433.75.' */
+       #swagger.description = 'Lê de novo no marketplace e importa os pedidos escolhidos: { ids } (com erro, aguardando, descartados ou com pendência); o pedido com o faturamento pendente é faturado de novo pelo Faturamento por canal (resultado faturado). Tudo ou nada: 409 listando os que não podem. 433.75.' */
     pedidosP4m.reprocessar(req, res);
 });
 router.post('/pedidos/descartar', verificarjwt, (req, res) => {
@@ -83,7 +83,7 @@ router.get('/pedidos/:id', verificarjwt, (req, res) => {
 });
 router.post('/empresa/:id/pedidos/sincronizar', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Integrações']
-       #swagger.description = 'Importa agora os pedidos da empresa (criados, aprovados e cancelados, conforme a configuração) e devolve o relatório (importados, já importados antes, repetidos, com erro). 409 se desligada, processada pelo desktop ou já em andamento. 433.75.' */
+       #swagger.description = 'Importa agora os pedidos da empresa (criados, aprovados, já faturados no marketplace — fulfillment — e cancelados, conforme a configuração), fatura os aprovados pelo Faturamento por canal e devolve o relatório (importados, aprovados, faturados, já importados antes, repetidos, com erro). 409 se desligada, processada pelo desktop ou já em andamento. 433.75.' */
     pedidosP4m.sincronizar(req, res);
 });
 

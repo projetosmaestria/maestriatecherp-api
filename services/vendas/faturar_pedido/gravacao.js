@@ -85,14 +85,17 @@ function escolhas(corpo, pedido = 0, unico = true) {
 	return m;
 }
 
-/** Tipo, situação e fulfillment do pedido (o que impede faturar qualquer item dele). */
-function conferirSituacao(p, prefixo) {
+/**
+ * Tipo, situação e fulfillment do pedido (o que impede faturar qualquer item dele). Com `integracao` (faturamento
+ * automático do Xkey Marketplace, etapa 5), o pedido fulfillment é aceito: a nota é a que o marketplace emitiu.
+ */
+function conferirSituacao(p, prefixo, { integracao = false } = {}) {
 	const erros = [];
 	if (!regras.TIPOS_FATURAVEIS.includes(String(p.TIPO))) erros.push(`${prefixo}Só pedidos de venda e ordens de serviço podem ser faturados aqui (contratos e devoluções têm rotina própria).`);
 	if (!regras.SITUACOES_FATURAVEIS.includes(texto(p.SITUACAO).toUpperCase())) {
 		erros.push(`${prefixo}O pedido está na situação ${texto(p.SITUACAO) || 'em aberto'}: só pedidos aprovados (integral ou parcial) ou faturados em parte podem ser faturados.`);
 	}
-	if (['MERCADOLIVRE_FULFILLMENT', 'B2W_FULFILLMENT', 'MAGALU_FULFILLMENT'].some((col) => sn(p[col]))) {
+	if (!integracao && ['MERCADOLIVRE_FULFILLMENT', 'B2W_FULFILLMENT', 'MAGALU_FULFILLMENT'].some((col) => sn(p[col]))) {
 		erros.push(`${prefixo}O pedido foi gerado como fulfillment (o marketplace emite a nota): não é faturado aqui.`);
 	}
 	return erros;
@@ -145,7 +148,7 @@ function conferirItens(d, tr, corpo, { varios, empresa }) {
  * o plano, a forma de pagamento e o balanço (consultas).
  * @returns {{ tr, serie, pedidos: Array<{ d, produtos, servicos }>, setor, plano, geraFinanceiro, filial, vendedores, forma, tipoRecebimento }}
  */
-async function conferirVarios(ds, corpo, { req, transaction }) {
+async function conferirVarios(ds, corpo, { req, transaction, integracao = false }) {
 	const varios = ds.length > 1;
 	const base = ds[0];
 	const p = base.pedido;
@@ -157,7 +160,7 @@ async function conferirVarios(ds, corpo, { req, transaction }) {
 		const clientes = await dados.nomesClientes(ds.map((d) => d.pedido.CLIENTE), transaction);
 		erros.push(...regras.conferirJuncao(ds.map((d) => d.pedido), { clientes }));
 	}
-	for (const d of ds) erros.push(...conferirSituacao(d.pedido, prefixo(d)));
+	for (const d of ds) erros.push(...conferirSituacao(d.pedido, prefixo(d), { integracao }));
 
 	const codTransacao = num(corpo.transacao) || num(p.TRANSACAO);
 	const tr = codTransacao ? await dados.transacao(filial, codTransacao, transaction) : null;
@@ -166,7 +169,8 @@ async function conferirVarios(ds, corpo, { req, transaction }) {
 	else {
 		if (texto(tr.ENT_SAI).toUpperCase() !== 'S' || texto(tr.TIPO).toUpperCase() !== 'V') erros.push(`A transação ${codTransacao} - ${texto(tr.NOME)} não é de venda (saída).`);
 		if (texto(tr.ATIVA).toUpperCase() === 'N') erros.push(`A transação ${codTransacao} - ${texto(tr.NOME)} está inativa.`);
-		erros.push(...await transacaoVenda.validar({ codigo: codTransacao, filial, req, conferirVendedor: true, transaction }));
+		// Integração: quem fatura é o sistema (transação do "Faturamento por canal"), não um vendedor
+		erros.push(...await transacaoVenda.validar({ codigo: codTransacao, filial, req, conferirVendedor: !integracao, transaction }));
 		// Tipo de pessoa aceito pela transação (transacoes.TIPO_PESSOA × cad_clie.FIS_JUR)
 		const tipoPessoa = texto(tr.TIPO_PESSOA).toUpperCase();
 		if (tipoPessoa === 'FISICA' || tipoPessoa === 'JURIDICA') {
@@ -374,9 +378,13 @@ function listaDePedidos(codigos) {
  * Fatura um pedido (etapa 1) ou vários pedidos do mesmo cliente numa nota (etapa 3), numa transação só.
  * corpo: { transacao, serie, numero_nf?, plano?, setor?, itens?: [{ pedido?, tipo, sequencia, quantidade }],
  * atualizar_situacao?, liberar_credito?, observacoes?, forma_pagamento? e tipo_recebimento? (vários pedidos) }.
+ * opcoes.integracao (só pelo código, nunca pela rota): faturamento automático do Xkey Marketplace (etapa 5, 19/12/2026,
+ * docs/xkey_marketplace/README.md) — aceita o pedido fulfillment, não confere o bloqueio de venda do cliente nem as
+ * transações liberadas ao vendedor (quem fatura é o sistema, como o desktop) e, com corpo.numero_nf_externo (a nota que o
+ * marketplace emitiu), a nota leva esse número em qualquer série, sem mexer no último número dela.
  * Devolve { nota, numero, serie, total, titulos, situacao, pedidos: [{ pedido, situacao, situacao_separacao }], avisos }.
  */
-async function faturar(codigos, corpo = {}, { req } = {}) {
+async function faturar(codigos, corpo = {}, { req, integracao = false } = {}) {
 	const usuarioId = num(req && req.userId);
 	const lista = listaDePedidos(codigos);
 	const varios = lista.length > 1;
@@ -390,8 +398,8 @@ async function faturar(codigos, corpo = {}, { req } = {}) {
 		// Pedidos travados sempre na mesma ordem (do menor código), para dois faturamentos não se travarem um ao outro
 		const ds = [];
 		for (const codigo of [...lista].sort((a, z) => a - z)) ds.push(await dados.carregar(codigo, { transaction: t, travar: true }));
-		const c = await conferirVarios(ds, corpo, { req, transaction: t });
-		const credito = await conferirCredito(ds, c, corpo, { req, transaction: t });
+		const c = await conferirVarios(ds, corpo, { req, transaction: t, integracao });
+		const credito = integracao ? null : await conferirCredito(ds, c, corpo, { req, transaction: t });
 		const hoje = nucleo.hojeLocal();
 		const p = ds[0].pedido;
 		const emp = ds[0].empresa || {};
@@ -399,7 +407,11 @@ async function faturar(codigos, corpo = {}, { req } = {}) {
 		let numeracao;
 		try {
 			// Número igual ao do pedido (NUM_AUTO = 1) só com um pedido; com vários, o próximo da série (FuncoesVendas.pas l. 6335)
-			numeracao = await nucleo.numeroDaSerie({ serie: num(c.serie.CODIGO), pedido: varios ? 0 : num(p.CODIGO), informado: corpo.numero_nf }, { transaction: t });
+			// Integração com a nota já emitida pelo marketplace (numero_nf_externo): o número dela, qualquer que seja a série
+			const externo = integracao && num(corpo.numero_nf_externo) > 0;
+			numeracao = await nucleo.numeroDaSerie({
+				serie: num(c.serie.CODIGO), pedido: varios ? 0 : num(p.CODIGO), informado: externo ? corpo.numero_nf_externo : corpo.numero_nf, forcarInformado: externo,
+			}, { transaction: t });
 		} catch (e) {
 			if (e instanceof nucleo.ErroNumeracao) throw new ErroFaturar(e.status, e.message, [e.message]);
 			throw e;
@@ -565,4 +577,4 @@ async function faturar(codigos, corpo = {}, { req } = {}) {
 	return r;
 }
 
-module.exports = { faturar, conferir, conferirVarios, listaDePedidos, ErroFaturar, PERMISSAO_LIBERAR_CREDITO, digitadosDoPedido, escolhas };
+module.exports = { faturar, conferir, conferirVarios, conferirSituacao, listaDePedidos, ErroFaturar, PERMISSAO_LIBERAR_CREDITO, digitadosDoPedido, escolhas };

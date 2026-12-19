@@ -67,7 +67,8 @@ async function pedidoDoMarketplace(codigo) {
 }
 
 async function notaFiscal(codigo) {
-    const [n] = await consultar(`SELECT n.CODIGO AS codigo, n.PEDIDO AS pedido, n.NUMERO_NF AS numero, TRIM(IFNULL(s.SERIE, n.SERIE)) AS serie, TRIM(n.CHAVE_NFE) AS chave,
+    // PEDIDO só vale em nota de venda (cliente): na de entrada é o pedido de compra, que pode ter o mesmo código
+    const [n] = await consultar(`SELECT n.CODIGO AS codigo, IF(n.CLI_FOR = 'C', n.PEDIDO, 0) AS pedido, n.NUMERO_NF AS numero, TRIM(IFNULL(s.SERIE, n.SERIE)) AS serie, TRIM(n.CHAVE_NFE) AS chave,
             IFNULL(n.SITUACAO_NFE, 'N') AS situacao_nfe, IFNULL(n.CANCELADA, 'N') AS cancelada, n.TRANSPORTADORA AS transportadora, n.FILIAL AS filial,
             DATE_FORMAT(n.DATA_HORA_CONTINGENCIA, '%Y-%m-%dT%H:%i:%sZ') AS data_hora, DATE_FORMAT(n.DATA_EMISSAO, '%Y-%m-%d') AS emissao
           FROM ${B('principal')}.cad_nf n LEFT JOIN ${B('principal')}.series s ON s.CODIGO = n.SERIE AND s.FILIAL = n.FILIAL
@@ -269,7 +270,7 @@ async function varrer(conf) {
         WHERE p.EMPRESA_ID = :empresa AND p.SITUACAO = 'I' AND p.PEDIDO_ID > 0 AND p.RETORNO_CONFIRMADO IS NULL AND ${naFila('STATUS_PEDIDO', 'p.PEDIDO_ID')} LIMIT 200`, e);
     for (const x of confirmar) { await enfileirar({ objeto: 'STATUS_PEDIDO', idObjeto: x.id, empresa: conf.empresaId }); r.confirmacoes += 1; }
     const notas = await consultar(`SELECT n.CODIGO AS id FROM ${B('principal')}.pedido_plug4market p
-          JOIN ${B('principal')}.cad_nf n ON n.PEDIDO = p.PEDIDO_ID
+          JOIN ${B('principal')}.cad_nf n ON n.PEDIDO = p.PEDIDO_ID AND n.CLI_FOR = 'C'
          WHERE p.EMPRESA_ID = :empresa AND p.SITUACAO = 'I' AND p.PEDIDO_ID > 0 AND n.CODIGO > IFNULL(p.RETORNO_NOTA_ID, 0)
            AND IFNULL(n.CANCELADA, 'N') <> 'S' AND n.SITUACAO_NFE = 'A' AND ${naFila('NOTA_FISCAL', 'n.CODIGO')}
          ORDER BY n.CODIGO LIMIT 200`, e);
@@ -278,7 +279,7 @@ async function varrer(conf) {
             IF(p.RETORNO_ENTREGUE IS NULL, 0, 1) AS entrega_avisada
           FROM ${B('principal')}.pedido_plug4market p
           JOIN ${B('principal')}.codigo_rastreamento c ON c.COD_ORCAMENTO = p.PEDIDO_ID
-            OR c.COD_NF IN (SELECT n.CODIGO FROM ${B('principal')}.cad_nf n WHERE n.PEDIDO = p.PEDIDO_ID)
+            OR c.COD_NF IN (SELECT n.CODIGO FROM ${B('principal')}.cad_nf n WHERE n.PEDIDO = p.PEDIDO_ID AND n.CLI_FOR = 'C')
          WHERE p.EMPRESA_ID = :empresa AND p.SITUACAO = 'I' AND p.PEDIDO_ID > 0 AND TRIM(c.COD_RASTREIO) <> ''
            AND (c.CODIGO > IFNULL(p.RETORNO_RASTREIO_ID, 0) OR (c.CODIGO = p.RETORNO_RASTREIO_ID AND (TRIM(c.COD_RASTREIO) <> IFNULL(p.RETORNO_RASTREIO, '')
                 OR (c.DATA_ENTREGA > '1900-01-01' AND p.RETORNO_ENTREGUE IS NULL))))
@@ -297,15 +298,15 @@ async function aoExcluir(linhas) {
     for (const l of linhas) {
         try {
             if (l.objeto === 'NOTA_FISCAL') {
-                await executar(`UPDATE ${B('principal')}.pedido_plug4market p JOIN ${B('principal')}.cad_nf n ON n.PEDIDO = p.PEDIDO_ID
+                await executar(`UPDATE ${B('principal')}.pedido_plug4market p JOIN ${B('principal')}.cad_nf n ON n.PEDIDO = p.PEDIDO_ID AND n.CLI_FOR = 'C'
                     SET p.RETORNO_NOTA_ID = GREATEST(IFNULL(p.RETORNO_NOTA_ID, 0), n.CODIGO) WHERE n.CODIGO = :id`, { id: l.id_objeto });
             } else if (l.objeto === 'RASTREIO_TRANSPORTADORA') {
                 await executar(`UPDATE ${B('principal')}.pedido_plug4market p JOIN ${B('principal')}.codigo_rastreamento c
-                      ON c.COD_ORCAMENTO = p.PEDIDO_ID OR c.COD_NF IN (SELECT n.CODIGO FROM ${B('principal')}.cad_nf n WHERE n.PEDIDO = p.PEDIDO_ID)
+                      ON c.COD_ORCAMENTO = p.PEDIDO_ID OR c.COD_NF IN (SELECT n.CODIGO FROM ${B('principal')}.cad_nf n WHERE n.PEDIDO = p.PEDIDO_ID AND n.CLI_FOR = 'C')
                     SET p.RETORNO_RASTREIO_ID = c.CODIGO, p.RETORNO_RASTREIO = LEFT(TRIM(c.COD_RASTREIO), 60) WHERE c.CODIGO = :id`, { id: l.id_objeto });
             } else if (l.objeto === 'RASTREIO_TRANSPORTADORA_ENTREGUE') {
                 await executar(`UPDATE ${B('principal')}.pedido_plug4market p JOIN ${B('principal')}.codigo_rastreamento c
-                      ON c.COD_ORCAMENTO = p.PEDIDO_ID OR c.COD_NF IN (SELECT n.CODIGO FROM ${B('principal')}.cad_nf n WHERE n.PEDIDO = p.PEDIDO_ID)
+                      ON c.COD_ORCAMENTO = p.PEDIDO_ID OR c.COD_NF IN (SELECT n.CODIGO FROM ${B('principal')}.cad_nf n WHERE n.PEDIDO = p.PEDIDO_ID AND n.CLI_FOR = 'C')
                     SET p.RETORNO_ENTREGUE = NOW() WHERE c.CODIGO = :id AND p.RETORNO_ENTREGUE IS NULL`, { id: l.id_objeto });
             } else if (l.objeto === 'STATUS_PEDIDO') {
                 await executar(`UPDATE ${B('principal')}.pedido_plug4market SET RETORNO_CONFIRMADO = NOW() WHERE PEDIDO_ID = :id AND RETORNO_CONFIRMADO IS NULL`, { id: l.id_objeto });
