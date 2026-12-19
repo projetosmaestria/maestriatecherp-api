@@ -23,7 +23,8 @@ describe('situação das pendências', () => {
     const linha = (x = {}) => ({ objeto: 'ESTOQUE_PRODUTO', resultado: null, conteudo: '', data_cadastro: '2026-12-19 10:00:00', data_integracao: null, ...x });
     test('aguardando, com erro, esgotada e cadastro do desktop', () => {
         expect(fila.situacao(linha())).toBe('aguardando');
-        expect(fila.situacao(linha({ objeto: 'PRODUTO' }))).toBe('desktop');
+        expect(fila.situacao(linha({ objeto: 'PRODUTO' }))).toBe('aguardando');
+        expect(fila.situacao(linha({ objeto: 'FOTO_PRODUTO' }))).toBe('desktop');
         const json = (o) => JSON.stringify({ cadastro: '2026-12-19 10:00:00', ...o });
         expect(fila.situacao(linha({ resultado: 'x', conteudo: json({ tentativas: 2 }) }))).toBe('com_erro');
         expect(fila.situacao(linha({ resultado: 'x', conteudo: json({ tentativas: 5 }) }))).toBe('esgotada');
@@ -40,7 +41,7 @@ describe('situação das pendências', () => {
             data_integracao: (() => { const d = new Date(agora - minutos * 60000); const z = (x) => String(x).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}:00`; })(),
         });
         expect(fila.podeTentar(linha(), { agora })).toBe(true);
-        expect(fila.podeTentar(linha({ objeto: 'CLIENTE' }), { manual: true })).toBe(false);
+        expect(fila.podeTentar(linha({ objeto: 'PRECO_PROMOCIONAL' }), { manual: true })).toBe(false);
         expect(fila.podeTentar(erro(5, 999), { agora })).toBe(false);
         expect(fila.podeTentar(erro(5, 0), { agora, manual: true })).toBe(true);
         expect(fila.podeTentar(erro(1, 3), { agora })).toBe(false); // 1ª falha: espera 5 min

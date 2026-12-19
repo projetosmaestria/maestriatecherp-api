@@ -103,12 +103,12 @@ router.post('/empresa/:id/sincronizar', verificarjwt, (req, res) => {
 
 router.get('/empresa/:id/fila', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Integração Mercos']
-	   #swagger.description = 'Fila de envio à Mercos da empresa (pendencias_integracao com API = MERCOS): { total, contagem: { total, aguardando, com_erro, esgotada, desktop }, data: [{ id, objeto, objeto_nome, id_objeto, descricao, produto_id, valor, data_cadastro, data_integracao, resultado, tentativas, situacao (aguardando|com_erro|esgotada|desktop), situacao_nome, pode_reenviar }] }. A web envia ESTOQUE_PRODUTO, PRECO_PRODUTO, STATUS_PEDIDO, NOTA_FISCAL e CONTA_RECEBER; os cadastros (situacao = desktop) seguem com o SAX desktop. Filtros: situacao (lista separada por vírgula), objeto, busca, offset, limit. 404 empresa não liberada. 1014.01, 315.01 ou 433.11.' */
+	   #swagger.description = 'Fila de envio à Mercos da empresa (pendencias_integracao com API = MERCOS): { total, contagem: { total, aguardando, com_erro, esgotada, desktop }, data: [{ id, objeto, objeto_nome, id_objeto, descricao, produto_id, valor, data_cadastro, data_integracao, resultado, tentativas, situacao (aguardando|com_erro|esgotada|desktop), situacao_nome, pode_reenviar }] }. A web envia estoque, preço, situação do pedido, nota fiscal, títulos vencidos e os cadastros (produto, grupo, subgrupo, característica de grade, tabela de preço, cliente e listas do cliente, transportadora, condição e forma de pagamento, status e tipo de pedido); fotos, preço promocional e alteração de pedido (situacao = desktop) seguem com o SAX desktop. Filtros: situacao (lista separada por vírgula), objeto, busca, offset, limit. 404 empresa não liberada. 1014.01, 315.01 ou 433.11.' */
 	fila.listar(req, res);
 });
 router.post('/empresa/:id/fila/reenviar', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Integração Mercos']
-	   #swagger.description = 'Envia agora as pendências escolhidas { ids }, mesmo as que esgotaram as tentativas: { message, processadas, enviadas, erros, itens: [{ id, objeto, id_objeto, ok, aguardar, mensagem }] }. 404 se alguma não existe mais; 409 com cadastro enviado pelo SAX desktop entre elas, com a integração desligada ou processada pelo desktop, ou com a rotina enviando a fila. 433.11.' */
+	   #swagger.description = 'Envia agora as pendências escolhidas { ids }, mesmo as que esgotaram as tentativas: { message, processadas, enviadas, erros, itens: [{ id, objeto, id_objeto, ok, aguardar, mensagem }] }. 404 se alguma não existe mais; 409 com pendência que o SAX desktop ainda envia entre elas, com a integração desligada ou processada pelo desktop, ou com a rotina enviando a fila. 433.11.' */
 	fila.reenviar(req, res);
 });
 router.post('/empresa/:id/fila/enviar', verificarjwt, (req, res) => {
@@ -125,6 +125,16 @@ router.delete('/empresa/:id/fila', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Integração Mercos']
 	   #swagger.description = 'Exclui as pendências escolhidas { ids } (tudo ou nada; 404 se alguma não existe mais). Grava o log de alteração. 433.14.' */
 	fila.excluir(req, res);
+});
+router.post('/empresa/:id/carga/codigos', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Integração Mercos']
+	   #swagger.description = 'Busca na Mercos os códigos dos produtos (todo o catálogo, GET /produtos) e vincula aos produtos do SAX pelo SKU (código-sigla da unidade), em segundo plano: responde 202 e o sino avisa ao terminar ({ lidos, vinculados, sem_produto }). 409 com a integração desligada, processada pelo desktop ou sem tokens. 433.11.' */
+	fila.codigos(req, res);
+});
+router.post('/empresa/:id/carga/:tipo', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Integração Mercos']
+	   #swagger.description = 'Carga inicial: põe na fila de envio à Mercos todos os registros da empresa que passam nas regras da integração (tipo = clientes, produtos, estoques, precos ou auxiliares: tabelas de preço, grupos, subgrupos, transportadoras, condições e formas de pagamento, status e tipos de pedido); a rotina automática envia aos poucos. { message, tipo, rotulo, objetos: { OBJETO: quantidade }, total }. 422 tipo desconhecido; 409 com a integração desligada, processada pelo desktop ou sem tokens. 433.11.' */
+	fila.carga(req, res);
 });
 
 module.exports = router;

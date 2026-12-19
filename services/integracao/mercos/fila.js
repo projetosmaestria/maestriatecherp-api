@@ -10,8 +10,11 @@ const { QueryTypes } = require('sequelize');
  * enviar estes objetos das empresas da web. O envio olha o ESTADO ATUAL do registro.
  *
  * Objetos enviados pela web: ESTOQUE_PRODUTO (ID_OBJETO = linha de prod_setor) e PRECO_PRODUTO (ID_OBJETO = produto),
- * em lote (estoque_preco.js); STATUS_PEDIDO, NOTA_FISCAL e CONTA_RECEBER (retorno.js). Os de cadastro (PRODUTO,
- * CLIENTE, TABELA_PRECO...) seguem com o desktop até a etapa 4: aparecem no painel como "enviado pelo SAX desktop".
+ * em lote (estoque_preco.js); STATUS_PEDIDO, NOTA_FISCAL e CONTA_RECEBER (retorno.js); e, desde a etapa 4, os cadastros:
+ * PRODUTO, CARACTERISTICA_GRADE, GRUPO_PRODUTO, SUBGRUPO_PRODUTO e TABELA_PRECO (cadastros_produto.js); CLIENTE e as
+ * listas do cliente, FORNECEDOR (transportadora), CONDICAO_PAGAMENTO, TIPO_RECEBIMENTO, STATUS e TIPO_PEDIDO
+ * (cadastros_venda.js). Seguem com o desktop até a etapa 5: FOTO_PRODUTO, PRECO_PROMOCIONAL e ALTERACAO_PEDIDO_VENDA
+ * (aparecem no painel como "enviado pelo SAX desktop"). As pendências dos cadastros gravados na web: enfileirar.js.
  *
  * Estoque: como o desktop, só vai com a leitura dos pedidos em dia (DATA_ULTIMA_INTEGRACAO_PEDIDO há até
  * MINUTOS_PEDIDOS minutos), para não mandar à Mercos um saldo que ainda não desconta os pedidos dela; senão aguarda.
@@ -29,7 +32,12 @@ const MAX_TENTATIVAS = 5;
 const ESPERAS_MINUTOS = [5, 15, 60, 240];
 const POR_RODADA = 2000;
 const MINUTOS_PEDIDOS = 15;
-const OBJETOS_WEB = ['ESTOQUE_PRODUTO', 'PRECO_PRODUTO', 'STATUS_PEDIDO', 'NOTA_FISCAL', 'CONTA_RECEBER'];
+const OBJETOS_WEB = [
+    'ESTOQUE_PRODUTO', 'PRECO_PRODUTO', 'STATUS_PEDIDO', 'NOTA_FISCAL', 'CONTA_RECEBER',
+    // etapa 4: cadastros
+    'FORNECEDOR', 'TABELA_PRECO', 'TIPO_RECEBIMENTO', 'CONDICAO_PAGAMENTO', 'CLIENTE', 'TABELA_PRECO_CLIENTE', 'VENDEDOR_USUARIO_CLIENTE',
+    'CONDICAO_PAGAMENTO_CLIENTE', 'CARACTERISTICA_GRADE', 'GRUPO_PRODUTO', 'SUBGRUPO_PRODUTO', 'PRODUTO', 'TIPO_PEDIDO', 'STATUS',
+];
 const NOMES_OBJETO = {
     ESTOQUE_PRODUTO: 'Estoque do produto', PRECO_PRODUTO: 'Preço do produto', STATUS_PEDIDO: 'Situação do pedido', NOTA_FISCAL: 'Nota fiscal (faturamento)',
     CONTA_RECEBER: 'Título vencido', PRODUTO: 'Produto', FOTO_PRODUTO: 'Fotos do produto', CLIENTE: 'Cliente', FORNECEDOR: 'Fornecedor', TABELA_PRECO: 'Tabela de preço',
@@ -183,7 +191,11 @@ async function enviarGrupo(conf, cliente, objeto, linhas, opcoes = {}) {
         });
     }
     const retorno = require('./retorno');
-    const fn = { STATUS_PEDIDO: retorno.processarStatus, NOTA_FISCAL: retorno.processarNota, CONTA_RECEBER: retorno.processarTitulo }[objeto];
+    const fn = {
+        STATUS_PEDIDO: retorno.processarStatus, NOTA_FISCAL: retorno.processarNota, CONTA_RECEBER: retorno.processarTitulo,
+        ...require('./cadastros_produto').PROCESSADORES, ...require('./cadastros_venda').PROCESSADORES,
+    }[objeto];
+    if (!fn) return linhas.map((p) => ({ p, r: { ok: false, definitivo: true, mensagem: `Envio de ${NOMES_OBJETO[objeto] || objeto} não disponível no SAX Web.` } }));
     const saida = [];
     for (const p of linhas) {
         let r;
@@ -226,7 +238,7 @@ async function processar({ empresaId = 0, ids = [], manual = false, req = null, 
             if (!grupos.has(chave)) grupos.set(chave, { conf, objeto: p.objeto, linhas: [] });
             grupos.get(chave).linhas.push(p);
         }
-        const prioridade = require('./retorno').PRIORIDADES;
+        const prioridade = require('./enfileirar').PRIORIDADES;
         const ordem = [...grupos.values()].sort((a, b) => (prioridade[a.objeto] || 99) - (prioridade[b.objeto] || 99));
         const http = cliente || require('./cliente').criarCliente();
         const esgotadas = new Map();
@@ -262,11 +274,20 @@ function paraTela(p) {
 
 const DESCRICAO = () => `CASE
     WHEN q.OBJETO = 'ESTOQUE_PRODUTO' THEN CONVERT((SELECT CONCAT(TRIM(cp.DESCRICAO), ' (setor ', ps.SETOR, ')') FROM ${B('principal')}.prod_setor ps JOIN ${B('publico')}.cad_prod cp ON cp.CODIGO = ps.PRODUTO WHERE ps.CODIGO = q.ID_OBJETO) USING utf8)
-    WHEN q.OBJETO IN ('PRECO_PRODUTO', 'PRECO_PROMOCIONAL', 'PRODUTO', 'FOTO_PRODUTO') THEN CONVERT((SELECT TRIM(DESCRICAO) FROM ${B('publico')}.cad_prod WHERE CODIGO = q.ID_OBJETO) USING utf8)
+    WHEN q.OBJETO IN ('PRECO_PRODUTO', 'PRECO_PROMOCIONAL', 'PRODUTO', 'FOTO_PRODUTO') THEN CONVERT(CONCAT(IF(q.VALOR <> '', 'Exclusão: ', ''), IFNULL(CONVERT((SELECT TRIM(DESCRICAO) FROM ${B('publico')}.cad_prod WHERE CODIGO = q.ID_OBJETO) USING utf8), CONVERT(CONCAT('código ', q.ID_OBJETO) USING utf8))) USING utf8)
     WHEN q.OBJETO = 'NOTA_FISCAL' THEN CONVERT((SELECT CONCAT(IF(q.VALOR <> '', 'Exclusão da nota ', 'Nota '), n.NUMERO_NF, ' do pedido ', n.PEDIDO) FROM ${B('principal')}.cad_nf n WHERE n.CODIGO = q.ID_OBJETO) USING utf8)
     WHEN q.OBJETO = 'STATUS_PEDIDO' THEN CONVERT(CONCAT('Pedido ', q.ID_OBJETO) USING utf8)
     WHEN q.OBJETO = 'CONTA_RECEBER' THEN CONVERT((SELECT CONCAT('Título ', r.CODIGO, ' (documento ', TRIM(r.DOCUMENTO), ')') FROM ${B('financeiro')}.ct_receb r WHERE r.CODIGO = q.ID_OBJETO) USING utf8)
-    WHEN q.OBJETO = 'CLIENTE' THEN CONVERT((SELECT TRIM(c.NOME) FROM ${B('publico')}.cad_clie c WHERE c.CODIGO = q.ID_OBJETO) USING utf8)
+    WHEN q.OBJETO IN ('CLIENTE', 'TABELA_PRECO_CLIENTE', 'VENDEDOR_USUARIO_CLIENTE', 'CONDICAO_PAGAMENTO_CLIENTE') THEN CONVERT(CONCAT(IF(q.VALOR <> '', 'Exclusão: ', ''), IFNULL(CONVERT((SELECT TRIM(c.NOME) FROM ${B('publico')}.cad_clie c WHERE c.CODIGO = q.ID_OBJETO) USING utf8), CONVERT(CONCAT('código ', q.ID_OBJETO) USING utf8))) USING utf8)
+    WHEN q.OBJETO IN ('FORNECEDOR') THEN CONVERT(CONCAT(IF(q.VALOR <> '', 'Exclusão: ', ''), IFNULL(CONVERT((SELECT COALESCE(NULLIF(TRIM(f.NOME_FANTASIA), ''), TRIM(f.RAZAO_SOCIAL)) FROM ${B('publico')}.cad_forn f WHERE f.CODIGO = q.ID_OBJETO) USING utf8), CONVERT(CONCAT('código ', q.ID_OBJETO) USING utf8))) USING utf8)
+    WHEN q.OBJETO IN ('TABELA_PRECO') THEN CONVERT(CONCAT(IF(q.VALOR <> '', 'Exclusão: ', ''), IFNULL(CONVERT((SELECT TRIM(t.DESCRICAO) FROM ${B('publico')}.tab_precos t WHERE t.CODIGO = q.ID_OBJETO) USING utf8), CONVERT(CONCAT('código ', q.ID_OBJETO) USING utf8))) USING utf8)
+    WHEN q.OBJETO IN ('CONDICAO_PAGAMENTO') THEN CONVERT(CONCAT(IF(q.VALOR <> '', 'Exclusão: ', ''), IFNULL(CONVERT((SELECT TRIM(f.DESCRICAO) FROM ${B('publico')}.cad_fpgt f WHERE f.CODIGO = q.ID_OBJETO) USING utf8), CONVERT(CONCAT('código ', q.ID_OBJETO) USING utf8))) USING utf8)
+    WHEN q.OBJETO IN ('TIPO_RECEBIMENTO') THEN CONVERT(CONCAT(IF(q.VALOR <> '', 'Exclusão: ', ''), IFNULL(CONVERT((SELECT TRIM(t.NOME) FROM ${B('financeiro')}.tip_rece t WHERE t.CODIGO = q.ID_OBJETO) USING utf8), CONVERT(CONCAT('código ', q.ID_OBJETO) USING utf8))) USING utf8)
+    WHEN q.OBJETO IN ('STATUS') THEN CONVERT(CONCAT(IF(q.VALOR <> '', 'Exclusão: ', ''), IFNULL(CONVERT((SELECT TRIM(t.DESCRICAO) FROM ${B('publico')}.cad_status t WHERE t.CODIGO = q.ID_OBJETO) USING utf8), CONVERT(CONCAT('código ', q.ID_OBJETO) USING utf8))) USING utf8)
+    WHEN q.OBJETO IN ('TIPO_PEDIDO') THEN CONVERT(CONCAT(IF(q.VALOR <> '', 'Exclusão: ', ''), IFNULL(CONVERT((SELECT TRIM(t.TIPO) FROM ${B('publico')}.tipos_pedidos t WHERE t.CODIGO = q.ID_OBJETO) USING utf8), CONVERT(CONCAT('código ', q.ID_OBJETO) USING utf8))) USING utf8)
+    WHEN q.OBJETO IN ('GRUPO_PRODUTO') THEN CONVERT(CONCAT(IF(q.VALOR <> '', 'Exclusão: ', ''), IFNULL(CONVERT((SELECT TRIM(g.NOME) FROM ${B('publico')}.cad_pgru g WHERE g.CODIGO = q.ID_OBJETO) USING utf8), CONVERT(CONCAT('código ', q.ID_OBJETO) USING utf8))) USING utf8)
+    WHEN q.OBJETO IN ('SUBGRUPO_PRODUTO') THEN CONVERT(CONCAT(IF(q.VALOR <> '', 'Exclusão: ', ''), IFNULL(CONVERT((SELECT TRIM(g.DESCRICAO) FROM ${B('publico')}.subgrupos g WHERE g.ID = q.ID_OBJETO) USING utf8), CONVERT(CONCAT('código ', q.ID_OBJETO) USING utf8))) USING utf8)
+    WHEN q.OBJETO IN ('CARACTERISTICA_GRADE') THEN CONVERT(CONCAT(IF(q.VALOR <> '', 'Exclusão: ', ''), IFNULL(CONVERT((SELECT TRIM(g.DESCRICAO) FROM ${B('publico')}.carac_grade g WHERE g.CODIGO = q.ID_OBJETO) USING utf8), CONVERT(CONCAT('código ', q.ID_OBJETO) USING utf8))) USING utf8)
     ELSE '' END`;
 const PRODUTO = () => `CASE WHEN q.OBJETO = 'ESTOQUE_PRODUTO' THEN (SELECT ps.PRODUTO FROM ${B('principal')}.prod_setor ps WHERE ps.CODIGO = q.ID_OBJETO)
     WHEN q.OBJETO IN ('PRECO_PRODUTO', 'PRECO_PROMOCIONAL', 'PRODUTO', 'FOTO_PRODUTO') THEN q.ID_OBJETO ELSE NULL END`;

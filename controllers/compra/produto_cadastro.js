@@ -807,6 +807,8 @@ module.exports.create = async function (req, res) {
 		});
 		const produto = await lerProduto(codigo);
 		await auditoria.registrar(req, { ...logCom(produto), registroId: codigo, acao: 'I', depois: paraLog(produto), descricao: produto.descricao });
+		// Mercos: o produto (com o preço) entra na fila, como o desktop ao gravar
+		await require('../../services/integracao/mercos/enfileirar').aoGravar('PRODUTO', codigo);
 		res.json({ ...produto, estrutura_alterada: !!(composicao.estrutura && composicao.estrutura.length) });
 	} catch (erro) {
 		if (erro && erro.status) return res.status(erro.status).json({ message: erro.message });
@@ -869,6 +871,8 @@ module.exports.update = async function (req, res) {
 		});
 		const depois = await lerProduto(codigo);
 		await auditoria.registrar(req, { ...logCom(antes, depois), registroId: codigo, acao: 'A', antes: paraLog(antes), depois: paraLog(depois), descricao: depois.descricao });
+		// Mercos: o produto (com o preço) entra na fila, como o desktop ao gravar
+		await require('../../services/integracao/mercos/enfileirar').aoGravar('PRODUTO', codigo);
 		// A tela pergunta se atualiza o custo pela composição quando a estrutura mudou (como o desktop)
 		res.json({ ...depois, estrutura_alterada: composicao.mudou, lotes_aplicado: lotesAplicado });
 	} catch (erro) {
@@ -898,6 +902,8 @@ module.exports.delete = async function (req, res) {
 			if (usos.length) bloqueados.push(`${produto.codigo} - ${produto.descricao}: ${usos.join(', ')}`);
 		}
 		if (bloqueados.length) return res.status(409).json({ message: `Produto com movimento não pode ser excluído; inative o cadastro. ${bloqueados.join('; ')}` });
+		const mercos = require('../../services/integracao/mercos/enfileirar');
+		const codigosMercos = await mercos.codigosNaMercos('PRODUTO', produtos.map((p) => p.codigo));
 
 		await publico.transaction(async (transaction) => {
 			for (const produto of produtos) {
@@ -924,6 +930,8 @@ module.exports.delete = async function (req, res) {
 			}
 		});
 		for (const produto of produtos) await auditoria.registrar(req, { ...logCom(produto), registroId: produto.codigo, acao: 'E', antes: paraLog(produto), descricao: produto.descricao });
+		// Mercos: o produto excluído sai da Mercos (um envio por código, na empresa dona do código)
+		await mercos.aoExcluir('PRODUTO', codigosMercos);
 		res.json({ message: `${produtos.length} produto(s) removido(s).` });
 	} catch (erro) {
 		const tabela = referenciaBloqueada(erro);

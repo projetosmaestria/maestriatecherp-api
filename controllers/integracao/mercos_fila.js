@@ -14,6 +14,10 @@ const retorno = require('../../services/integracao/mercos/retorno');
  *   POST   /mercos/empresa/:id/fila/enviar      varre as notas e envia a fila da empresa                433.11
  *   POST   /mercos/empresa/:id/fila/titulos     põe na fila os títulos vencidos (e os pagos já enviados) 433.15
  *   DELETE /mercos/empresa/:id/fila             { ids } exclui (tudo ou nada)                           433.14
+ *   POST   /mercos/empresa/:id/carga/:tipo      carga inicial (clientes, produtos, estoques, precos,    433.11
+ *                                               auxiliares): põe na fila; a rotina envia aos poucos (etapa 4)
+ *   POST   /mercos/empresa/:id/carga/codigos    busca na Mercos os códigos dos produtos pelo SKU, em     433.11
+ *                                               segundo plano; o sino avisa ao terminar
  */
 
 const CAMINHO_1014 = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Supervisor &gt; 1014 - Parâmetros das integrações';
@@ -86,7 +90,7 @@ module.exports.reenviar = async function (req, res) {
         const fora = linhas.filter((l) => !fila.OBJETOS_WEB.includes(l.objeto));
         if (fora.length) {
             return res.status(409).json({
-                message: `Nada foi enviado: ${fora.length} pendência(s) (${[...new Set(fora.map((l) => fila.NOMES_OBJETO[l.objeto] || l.objeto))].join(', ')}) são cadastros que o SAX desktop ainda envia (Integrações SAX). Desmarque-as.`,
+                message: `Nada foi enviado: ${fora.length} pendência(s) (${[...new Set(fora.map((l) => fila.NOMES_OBJETO[l.objeto] || l.objeto))].join(', ')}) o SAX desktop ainda envia (Integrações SAX). Desmarque-as.`,
                 ids: fora.map((l) => l.id),
             });
         }
@@ -146,6 +150,56 @@ module.exports.excluir = async function (req, res) {
         }
         res.json({ message: `${linhas.length} pendência(s) excluída(s).` });
     } catch (erro) { erroInterno(res, 'excluir', erro, 'Erro ao excluir as pendências da Mercos.'); }
+};
+
+const enfileirar = () => require('../../services/integracao/mercos/enfileirar');
+
+module.exports.carga = async function (req, res) {
+    if (!await pode(req, 'enviar')) return semPermissao(res, 'fazer a carga inicial da Mercos', 'enviar');
+    try {
+        const empresa = await empresaLiberada(req);
+        if (!empresa) return res.status(404).json({ message: NAO_LIBERADA });
+        const tipo = String(req.params.tipo || '');
+        if (!enfileirar().CARGAS[tipo]) return res.status(422).json({ message: 'Carga desconhecida.', erros: ['Carga desconhecida.'] });
+        if (!await confDaWeb(res, empresa)) return;
+        const r = await enfileirar().carga(empresa, tipo);
+        await auditoria.logDesktop(req, '5', `MERCOS: CARGA INICIAL DE ${r.rotulo.toUpperCase()} POSTA NA FILA PELO SAX WEB (EMPRESA ${empresa}): ${JSON.stringify(r.objetos)}`.slice(0, 1000)).catch(() => {});
+        const detalhes = Object.entries(r.objetos).filter(([, n]) => n > 0).map(([o, n]) => `${fila.NOMES_OBJETO[o] || o}: ${n}`);
+        res.json({
+            message: r.total
+                ? `${r.rotulo}: ${r.total} envio(s) na fila (${detalhes.join(', ')}). A rotina automática envia aos poucos; acompanhe na fila de envio.`
+                : `${r.rotulo}: nada a enviar com os parâmetros atuais (confira "Somente itens com Site" e os cadastros marcados para a Mercos).`,
+            ...r,
+        });
+    } catch (erro) { erroInterno(res, 'carga', erro, 'Erro ao fazer a carga inicial da Mercos.'); }
+};
+
+module.exports.codigos = async function (req, res) {
+    if (!await pode(req, 'enviar')) return semPermissao(res, 'buscar os códigos dos produtos na Mercos', 'enviar');
+    try {
+        const empresa = await empresaLiberada(req);
+        if (!empresa) return res.status(404).json({ message: NAO_LIBERADA });
+        const conf = await confDaWeb(res, empresa);
+        if (!conf) return;
+        const usuario = Number(req.userId) || 0;
+        // Leitura de todo o catálogo da Mercos: em segundo plano, com o aviso no sino ao terminar
+        setImmediate(async () => {
+            const notificacao = require('../../utils/notificacao');
+            const link = `param/integracoes/mercos/${empresa}`;
+            try {
+                const r = await require('../../services/integracao/mercos/cadastros_produto').buscarCodigosPorSku(conf, require('../../services/integracao/mercos/cliente').criarCliente());
+                await auditoria.logDesktop(req, '5', `MERCOS: CODIGOS DOS PRODUTOS BUSCADOS PELO SKU NO SAX WEB (EMPRESA ${empresa}): ${JSON.stringify(r)}`.slice(0, 1000)).catch(() => {});
+                await notificacao.criar(usuario, {
+                    tipo: 'MERCOS_FILA', titulo: `Mercos: códigos dos produtos buscados (empresa ${empresa})`, link,
+                    mensagem: `${Number(r.lidos) || 0} produto(s) lidos na Mercos, ${Number(r.vinculados) || 0} vinculado(s) a produtos do SAX pelo SKU${Number(r.sem_produto) ? ` e ${r.sem_produto} sem produto correspondente no SAX` : ''}.`,
+                });
+            } catch (erro) {
+                console.error(`[mercos] busca dos códigos pelo SKU (empresa ${empresa}):`, erro && erro.message);
+                await notificacao.criar(usuario, { tipo: 'MERCOS_FILA', titulo: `Mercos: falha ao buscar os códigos dos produtos (empresa ${empresa})`, link, mensagem: String(erro && erro.message || erro) }).catch(() => {});
+            }
+        });
+        res.status(202).json({ message: 'Busca dos códigos dos produtos na Mercos iniciada. O sino avisa quando terminar.' });
+    } catch (erro) { erroInterno(res, 'codigos', erro, 'Erro ao buscar os códigos dos produtos na Mercos.'); }
 };
 
 module.exports.PERMISSOES = PERMISSOES;

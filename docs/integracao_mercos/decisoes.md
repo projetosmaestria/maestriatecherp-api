@@ -173,3 +173,42 @@ Regras do envio (serviços `services/integracao/mercos/fila.js`, `estoque_preco.
   433.11), `POST .../fila/reenviar` e `.../fila/enviar` (433.11), `POST .../fila/titulos` (433.15), `DELETE .../fila`
   (433.14, com log de alteração).
 - Sem script de banco nesta etapa (tabelas e colunas do desktop).
+
+## Etapa 4 — cadastros e cargas iniciais pela web (19/12/2026)
+
+Decisões aprovadas pelo usuário:
+
+1. **Cadastros gravados no SAX Web entram na fila em todas as empresas** com a Mercos ativa (web ou desktop), com as
+   regras de `InserePendenciaIntegracaoMercos` (`services/integracao/mercos/enfileirar.js`). Antes, o que era gravado
+   na web (fora grupo, subgrupo e característica de grade) não chegava à Mercos.
+2. **Produto com grade como o desktop**: o desktop tem `integrarProdutoGrade`, mas nunca a chama; o produto com grade
+   vai como os demais, e as características de grade vão como variações (`/variacoes`).
+3. **Cargas iniciais pela fila, em segundo plano**: cada botão põe na fila os registros da empresa que passam nas regras
+   (`POST /mercos/empresa/:id/carga/:tipo`: auxiliares, clientes, produtos, estoques, precos) e a rotina envia aos
+   poucos; "Buscar códigos dos produtos" (`/carga/codigos`) lê o catálogo da Mercos e liga pelo SKU, com aviso no sino.
+   Permissão 433.11.
+4. **O desktop pula os cadastros das empresas da web** (`objetoProcessadoPelaWeb` ampliado; botões de carga do
+   `TFrmParametroMercos` avisam que a carga é no SAX Web). Ficam com o desktop até a etapa 5: fotos, preço promocional
+   e alteração de pedido.
+
+Regras e detalhes:
+
+- **Quem enfileira na web**: inclusão/alteração/exclusão de clientes (e alteração dinâmica, troca de vendedor da rede),
+  produtos, tabelas de preço, fornecedores, formas de pagamento, tipos de recebimento, status e tipos de pedido; marcar
+  o registro em Mais ações > Mercos também o põe na fila (melhoria: no desktop era preciso gravar o cadastro de novo).
+- **Regras por empresa** (iguais ao desktop): produto com "Somente itens com Site" e "Enviar os produtos" ligados, ativo e
+  com "Site"; tabela de preço com "Site"; os demais com "Somente itens com Site" e o registro marcado para a Mercos na
+  empresa (`<tipo>_mercos_filial.INTEGRAR_MERCOS`). O envio confere de novo pelo estado atual.
+- **Exclusão**: uma pendência por código da Mercos (VALOR = código), só na empresa dona do código (o desktop mandava para
+  todas as ativas); os códigos são lidos antes de apagar. Os cadastros cuja tela barra a exclusão por vínculo com a
+  Mercos (ex.: status) seguem o caminho de inativar.
+- **Vendedor do cliente**: na troca, VALOR = código na Mercos do vendedor anterior (tira o vínculo antigo).
+- **Envios** (`cadastros_produto.js` e `cadastros_venda.js`, corpos do desktop): POST cria e grava o código devolvido
+  (cabeçalho MeusPedidosID); com código, PUT em cada um; exclusão lê o registro e faz PUT `{ excluido: true }`.
+  POST sem código devolvido é erro definitivo (nova tentativa criaria outro registro). Dependência sem código ainda
+  (subgrupo sem o grupo, listas do cliente sem o cliente) aguarda quando a dependência está na fila.
+- **Carga de estoque**: uma linha de estoque por produto (o envio soma os setores da integração, etapa 3).
+- **Rótulo corrigido**: "Não limitar o acesso do vendedor aos clientes" (`ENVIAR_VINCULO_VENDEDOR_CLIENTE`): ligado, o
+  vínculo vendedor × cliente não é enviado, como no desktop.
+- **Herdado do desktop**: o MERCOS_ID de grupo, subgrupo, tabela de preço e característica é um só para todas as
+  empresas; com contas Mercos diferentes por empresa, o envio na segunda conta tende a dar 404.

@@ -17,6 +17,9 @@
 //   POST faturamento (devolve o cabeçalho MeusPedidosID) · PUT faturamento/:id · POST titulos_vencidos (MeusPedidosID)
 //   PUT  titulos_vencidos/:id. Pedido, faturamento ou título que não existe → 404. `recusar[caminho sem o id] = status`
 //   força um erro (ex.: sim.recusar['ajustar_estoque_em_lote'] = 400).
+//   Cadastros (etapa 4): POST/PUT em clientes, transportadoras, condicoes_pagamento, formas_pagamento, pedidos/status,
+//   pedidos/tipo, produtos, categorias, tabelas_preco e variacoes (o criado aparece nos GET); ligações do cliente
+//   (clientes_tabela_preco, clientes_condicoes_pagamento, usuarios_clientes) só respondem 200.
 //   Paginação: até 50 registros por chamada, ordenados por ultima_alteracao; com mais, o cabeçalho
 //   MEUSPEDIDOS_LIMITOU_REGISTROS = 1 e a próxima página vem com ?alterado_apos=<ultima_alteracao do último>.
 // Autenticação: cabeçalhos ApplicationToken e CompanyToken iguais aos TOKENS abaixo; outro acesso → 401.
@@ -76,15 +79,25 @@ function dadosIniciais() {
     segmentos: [
       { id: 301, nome: 'Varejo' }, { id: 302, nome: 'Atacado' }, { id: 303, nome: 'Distribuidor' }, { id: 304, nome: 'Construção civil' },
     ].map((x, i) => ({ ...x, excluido: false, ultima_alteracao: data(i) })),
-    'pedidos/status': [{ id: 401, nome: 'Em análise' }, { id: 402, nome: 'Aprovado' }, { id: 403, nome: 'Faturado' }]
+    'pedidos/status': [{ id: 401, nome: 'Em análise' }, { id: 402, nome: 'Aprovado' }, { id: 403, nome: 'Faturado' },
+      { id: 7001, nome: 'Aguardando aprovação' }, { id: 7002, nome: 'Em separação' }, { id: 7003, nome: 'Despachado' }]
       .map((x, i) => ({ ...x, excluido: false, ultima_alteracao: data(i) })),
-    'pedidos/tipo': [{ id: 501, nome: 'Venda' }, { id: 502, nome: 'Bonificação' }, { id: 503, nome: 'Reposição' }]
+    'pedidos/tipo': [{ id: 501, nome: 'Venda' }, { id: 502, nome: 'Bonificação' }, { id: 503, nome: 'Reposição' }, { id: 4401, nome: 'Venda' }, { id: 4402, nome: 'Bonificação' }]
       .map((x, i) => ({ ...x, excluido: false, ultima_alteracao: data(i) })),
     produtos: Array.from({ length: 12 }, (_, i) => ({
       id: 9000 + i, codigo: `${100 + i}-UN`, nome: `Produto de demonstração ${i + 1}`, preco_tabela: 10 + i * 2.5, saldo_estoque: 5 * i,
       unidade: 'UN', ativo: true, excluido: false, ultima_alteracao: data(i),
-    })),
-    clientes: CLIENTES.map((c) => ({ ...c, excluido: false, ultima_alteracao: horasAtras(30) })),
+    })).concat([[9100, '1-SC', 'Cimento CP II-E 32 50 kg'], [9110, '2-SC', 'Argamassa colante AC-I 20 kg'], [9120, '3-SC', 'Argamassa colante AC-III 20 kg'],
+      [9130, '4-KG', 'Rejunte flexível cinza platina 1 kg']].map(([id, codigo, nome], i) => ({ id, codigo, nome, preco_tabela: 20 + i, saldo_estoque: 0, unidade: codigo.split('-')[1], ativo: true, excluido: false, ultima_alteracao: data(20 + i) }))),
+    clientes: [
+      ...CLIENTES,
+      // códigos dos vínculos do demo (etapa 1) que não vêm nos pedidos: existem na Mercos para o envio dos cadastros
+      { id: 5551000, razao_social: 'Atacadão Exemplo Ltda', nome_fantasia: 'Atacadão Exemplo', tipo: 'J', cnpj: '33.444.555/0001-81', estado: 'SC', cidade: 'Joinville' },
+      { id: 5551001, razao_social: 'Comercial Vale Verde Ltda', nome_fantasia: 'Vale Verde', tipo: 'J', cnpj: '44.555.666/0001-81', estado: 'SC', cidade: 'Blumenau' },
+    ].map((c) => ({ ...c, excluido: false, ultima_alteracao: horasAtras(30) })),
+    // Cadastros com os códigos dos vínculos do demo (etapa 4: o envio faz PUT neles)
+    transportadoras: [{ id: 8801, nome: 'Transportadora Demonstração', cidade: 'Joinville', estado: 'SC' }].map((x, i) => ({ ...x, excluido: false, ultima_alteracao: data(i) })),
+    tabelas_preco: [{ id: 501, nome: 'Tabela varejo', tipo: 'P' }, { id: 502, nome: 'Tabela atacado', tipo: 'P' }].map((x, i) => ({ ...x, excluido: false, ultima_alteracao: data(i) })),
     pedidos: [
       pedido(880001, 1001, 20, 5551002, 2, [[9100, 10, 12.5, 12.5], [9110, 4, 30, 27]]),
       pedido(880002, 1002, 18, 5551003, 2, [[9120, 6, 18, 18]], { valor_frete: 25 }),
@@ -95,6 +108,9 @@ function dadosIniciais() {
     ],
   };
 }
+
+const CADASTROS = ['clientes', 'transportadoras', 'condicoes_pagamento', 'formas_pagamento', 'pedidos/status', 'pedidos/tipo', 'produtos', 'categorias', 'tabelas_preco', 'variacoes'];
+const LIGACOES = ['clientes_tabela_preco', 'clientes_condicoes_pagamento', 'usuarios_clientes'];
 
 function criar({ limite = 0 } = {}) {
   const dados = dadosIniciais();
@@ -132,6 +148,27 @@ function criar({ limite = 0 } = {}) {
           return responder(res, 201, undefined, { MeusPedidosID: String(proximoId) });
         }
         if (metodo === 'PUT' && new RegExp(`^${r}/\\d+$`).test(caminho)) return criados[r].has(id) ? responder(res, 200, {}) : responder(res, 404, { mensagem: 'Registro não encontrado.' });
+      }
+      // Cadastros (etapa 4): POST cria (código no cabeçalho MeusPedidosID; variação também no corpo), PUT altera ou
+      // exclui ({ excluido: true }); código que não existe → 404. Ligações do cliente só respondem 200.
+      if (metodo === 'POST' && LIGACOES.some((l) => caminho === l || caminho === `${l}/liberar_todas`)) return responder(res, 200, {});
+      const cadastro = CADASTROS.find((r) => caminho === r || new RegExp(`^${r}/\\d+$`).test(caminho));
+      if (cadastro) {
+        if (!dados[cadastro]) dados[cadastro] = [];
+        const agora = new Date().toISOString().slice(0, 19).replace('T', ' ');
+        if (metodo === 'POST' && caminho === cadastro) {
+          proximoId += 1;
+          const novo = { ...(corpo || {}), id: proximoId, excluido: false, ultima_alteracao: agora };
+          if (Array.isArray(novo.itens_variacao)) novo.itens_variacao = novo.itens_variacao.map((it, i) => ({ ...it, id: proximoId * 100 + i + 1 }));
+          dados[cadastro].push(novo);
+          return responder(res, 201, cadastro === 'variacoes' ? { id: proximoId } : undefined, { MeusPedidosID: String(proximoId) });
+        }
+        if (metodo === 'PUT' && caminho !== cadastro) {
+          const atual = dados[cadastro].find((x) => Number(x.id) === id);
+          if (!atual) return responder(res, 404, { mensagem: 'Registro não encontrado.' });
+          Object.assign(atual, corpo || {}, { id, ultima_alteracao: agora });
+          return responder(res, 200, {});
+        }
       }
       return responder(res, 405, { mensagem: 'Método não simulado.' });
     });

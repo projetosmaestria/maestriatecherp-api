@@ -61,7 +61,7 @@ const CAMPOS = [
     { campo: 'cliente_novo_bloqueado', coluna: 'CRIA_CLI_STATUS_BLOQUEADO', tipo: 'sn', padrao: 'N', rotulo: 'Cliente novo entra inativo' },
     { campo: 'observacao_cliente_novo', coluna: 'OBSERVACAO_CAD_CLI', tipo: 'texto', max: 2000, padrao: '', rotulo: 'Observação do cliente novo' },
     { campo: 'vendedor_que_cadastrou', coluna: 'VENDEDOR_QUE_CADASTROU', tipo: 'sn', padrao: 'N', rotulo: 'Vendedor do cliente novo = quem o cadastrou na Mercos' },
-    { campo: 'enviar_vinculo_vendedor', coluna: 'ENVIAR_VINCULO_VENDEDOR_CLIENTE', tipo: 'sn', padrao: 'S', rotulo: 'Enviar o vendedor do cliente' },
+    { campo: 'enviar_vinculo_vendedor', coluna: 'ENVIAR_VINCULO_VENDEDOR_CLIENTE', tipo: 'sn', padrao: 'S', rotulo: 'Não limitar o acesso do vendedor aos clientes (não envia o vendedor do cliente)' },
     { campo: 'bloquear_vencidos', coluna: 'BLOQ_CLIENTE_RECEBER_VENCIDO', tipo: 'sn', padrao: 'N', rotulo: 'Bloquear na Mercos o cliente com títulos vencidos' },
     { campo: 'integrar_contas_receber', coluna: 'INTEGRAR_CONTA_RECEBER', tipo: 'sn', padrao: 'S', rotulo: 'Enviar os títulos vencidos do contas a receber' },
     // Pedidos

@@ -12,7 +12,7 @@
 // Mercos, produtos 1 a 3 e 5 marcados "Site" (o 5 sem código da Mercos: erro para o usuário), a nota autorizada do
 // pedido 267 ligada ao pedido 880005 do simulador, o status de um pedido trocado para um status sem código da Mercos
 // (erro), estoque e preço na fila e o "Enviar títulos vencidos"; depois uma rodada da fila manda o resto ao simulador.
-// Sozinho: node demo/dados/mercos.js [--limpar | --etapa3]   (com a API demo e o simulador no ar: demo/subir.sh)
+// Sozinho: node demo/dados/mercos.js [--limpar | --etapa3 | --etapa4]   (com a API demo e o simulador no ar: demo/subir.sh)
 const u = require('./util');
 
 const PORTA = process.env.PORTA_MERCOS || 3085;
@@ -102,6 +102,7 @@ async function gerar(ctx) {
   await u.api('PUT', '/mercos/colaborador/2', { mercos_id: '7101', setores: tipoVenda && setorVenda ? [{ tipo_pedido_id: tipoVenda, setor_id: setorVenda.c }] : [] }, { tolerar: true });
   const sinc = await u.api('POST', '/mercos/empresa/1/sincronizar', {}, { tolerar: true });
   const etapa3 = await gerarEtapa3(ctx);
+  await gerarEtapa4(ctx);
   if (ctx && ctx.contagem) ctx.contagem.Mercos = `integração da empresa 1, ${vinculos} vínculo(s), ${sinc ? sinc.lidos : 0} pedido(s) lido(s) e ${etapa3} pendência(s) na fila`;
   return vinculos;
 }
@@ -143,10 +144,43 @@ async function gerarEtapa3(ctx) {
   return qtd;
 }
 
-module.exports = { gerar, gerarEtapa3, limpar };
+/*
+ * Etapa 4 (gerarEtapa4, também sozinha com --etapa4): envio dos cadastros pela web — cargas iniciais dos cadastros
+ * auxiliares, clientes e produtos (pela API, como o botão da tela), leitura dos pedidos (o produto leva o saldo) e o
+ * envio da fila contra o simulador; uma foto de produto fica na fila como "enviado pelo SAX desktop" (etapa 5).
+ */
+async function gerarEtapa4(ctx) {
+  const T = u.T;
+  // O simulador guarda em memória: códigos criados por ele numa rodada anterior (770000 em diante) não existem mais
+  await u.sql(`UPDATE ${T('publico', 'cad_pgru')} SET MERCOS_ID = NULL WHERE MERCOS_ID >= 770000`);
+  await u.sql(`UPDATE ${T('publico', 'subgrupos')} SET MERCOS_ID = NULL WHERE MERCOS_ID >= 770000`);
+  await u.sql(`UPDATE ${T('publico', 'carac_grade')} SET MERCOS_ID = NULL WHERE MERCOS_ID >= 770000`);
+  for (const t of ['produto', 'cliente', 'fornecedor', 'forma_pagamento', 'tipo_recebimento', 'status', 'tipo_pedido']) {
+    await u.sql(`DELETE FROM ${T('publico', `${t}_mercos_ids`)} WHERE MERCOS_ID >= 770000`);
+  }
+  await u.sql(`DELETE FROM ${T('principal', 'pendencias_integracao')} WHERE API = 'MERCOS' AND OBJETO IN ('GRUPO_PRODUTO', 'SUBGRUPO_PRODUTO', 'PRODUTO')`);
+  const cargas = [];
+  for (const tipo of ['auxiliares', 'clientes', 'produtos']) {
+    const r = await u.api('POST', `/mercos/empresa/1/carga/${tipo}`, {}, { tolerar: true });
+    if (r) cargas.push(`${r.rotulo}: ${r.total}`);
+  }
+  await u.api('POST', '/mercos/empresa/1/sincronizar', {}, { tolerar: true });
+  const envio = await u.api('POST', '/mercos/empresa/1/fila/enviar', {}, { tolerar: true });
+  await u.sql(`INSERT INTO ${T('principal', 'pendencias_integracao')} (ID_OBJETO, OBJETO, API, DATA_CADASTRO, EMPRESA_ID, PRIORIDADE, VALOR, tabela_preco_id, CONTEUDO_JSON)
+    VALUES (5, 'FOTO_PRODUTO', 'MERCOS', NOW(), 1, 14, '', 0, '') ON DUPLICATE KEY UPDATE DATA_CADASTRO = VALUES(DATA_CADASTRO)`);
+  aviso(ctx, `Mercos (etapa 4): cargas ${cargas.join(', ')}; ${envio ? envio.enviadas : 0} envio(s) feitos, ${envio ? envio.erros : 0} com erro`);
+  return envio ? envio.enviadas : 0;
+}
+
+module.exports = { gerar, gerarEtapa3, gerarEtapa4, limpar };
 
 if (require.main === module) {
   (async () => {
+    if (process.argv.includes('--etapa4')) {
+      await u.prepararApi();
+      console.log(`Mercos (etapa 4): ${await gerarEtapa4()} envio(s) de cadastro`);
+      return;
+    }
     if (process.argv.includes('--etapa3')) {
       await u.prepararApi();
       console.log(`Mercos (etapa 3): ${await gerarEtapa3()} pendência(s) na fila`);

@@ -462,6 +462,8 @@ module.exports.salvarVinculos = async function (req, res) {
             tabela: vinculos.TABELA_LOG[tipo], entidade: T.entidade, registroId: Number(reg.codigo), acao: 'A', antes: a.valores, depois: d.valores,
             rotulos: { ...a.rotulos, ...d.rotulos }, descricao: `${reg.descricao || reg.codigo}: vínculo com a Mercos`,
         });
+        // Registro marcado para a Mercos entra na fila da empresa (a regra de cada empresa é conferida ao enfileirar)
+        await require('../../services/integracao/mercos/enfileirar').aoMarcarVinculo(tipo, Number(reg.codigo));
         res.json({ message: 'Vínculo com a Mercos gravado.', ...(await montarResposta(tipo, reg, liberadas)), pode_alterar: true });
     } catch (erro) { erroInterno(res, 'salvarVinculos', erro, 'Erro ao gravar o vínculo com a Mercos.'); }
 };
