@@ -101,7 +101,7 @@ const ROTULOS = {
 	garantia: 'Garantia (meses)', msg_produto: 'Mensagem ao vender', observacoes: 'Observação 1', observacoes2: 'Observação 2', observacoes3: 'Observação 3',
 	aplicacao: 'Informação', nivel: 'Nível', usar_desc: 'Ativar desconto máximo', descricao_ecommerce: 'Descrição para e-commerce',
 	informacao_html: 'Informações (HTML)', url_video: 'Vídeo', unidades: 'Unidades', precos: 'Preços',
-	beneficios: 'Benefício fiscal por empresa e CST', fornecedores: 'Fornecedores do produto', autores: 'Autores (comissão de direitos autorais)',
+	beneficios: 'Benefício fiscal por empresa e CST', fornecedores: 'Fornecedores do produto', autores: 'Autores (comissão de direitos autorais)', especialidades: 'Especialidades',
 	valor_unidade_produzida: 'Valor por unidade produzida (PCP)', local_produto: 'Local do produto (PCP)',
 };
 const LOG = { tabela: 'cad_prod', entidade: 'Produto', rotulos: ROTULOS };
@@ -332,6 +332,7 @@ async function lerProduto(codigo, transaction) {
 	produto.beneficios = await vinculos.lerBeneficios(codigo, transaction);
 	produto.fornecedores = await vinculos.lerFornecedores(codigo, transaction);
 	produto.autores = await vinculos.lerAutores(codigo, transaction);
+	produto.especialidades = await vinculos.lerEspecialidades(codigo, transaction);
 	produto.estrutura = await estrutura.interno.lerEstrutura(codigo, transaction);
 	return produto;
 }
@@ -341,7 +342,7 @@ module.exports.read = async function (req, res) {
 		// Produto novo: só as tabelas de preço ativas, para a tela montar os campos de preço
 		// Junto: regras dos parâmetros (nível, M.P.T., casas, rótulos), empresas da grade de benefício e se pode mudar preços
 		const [regras, empresas, podePrecos, setores, editora] = await Promise.all([vinculos.regras(), vinculos.empresas(), podeAlterarPrecos(req.userId), estrutura.interno.setoresAtivos(), editoraAtiva()]);
-		// editora: módulo Editora contratado (a tela mostra e grava os autores do produto)
+		// editora: módulo Editora contratado (a tela mostra e grava os autores e as especialidades do produto)
 		const extras = { regras, empresas, pode_precos: !!podePrecos, setores, editora };
 		if (req.params.id === 'novo') {
 			const precos = await consultar("SELECT CODIGO tabela, DESCRICAO tabela_nome, PADRAO padrao FROM tab_precos WHERE ATIVO = 'S' ORDER BY PADRAO = 'S' DESC, DESCRICAO");
@@ -619,6 +620,7 @@ function paraLog(produto) {
 	p.beneficios = vinculos.resumoBeneficios(produto.beneficios);
 	p.fornecedores = vinculos.resumoFornecedores(produto.fornecedores);
 	p.autores = vinculos.resumoAutores(produto.autores);
+	p.especialidades = vinculos.resumoEspecialidades(produto.especialidades);
 	Object.assign(p, estrutura.interno.camposLog(produto.estrutura));
 	// Campos dos módulos instalados (só os que vieram no produto lido, isto é, com o módulo ativo)
 	extensoes.paraLog(produto, p);
@@ -743,16 +745,21 @@ async function precosAlterados(codigo, precos) {
 }
 
 /**
- * Benefícios fiscais, fornecedores e autores da tela (só quando vêm no corpo) e o cBenef único do produto (CBENEF_PROD), que
+ * Benefícios fiscais, fornecedores, autores e especialidades da tela (só quando vêm no corpo) e o cBenef único do produto (CBENEF_PROD), que
  * acompanha o código da primeira linha da grade, como o desktop (a NF-e usa a grade, por empresa e CST).
  */
 async function montarVinculos(body, dados, antes, problemas, modulos = []) {
 	const beneficios = await vinculos.montarBeneficios(body.beneficios, antes ? antes.beneficios : [], problemas);
 	const fornecedores = await vinculos.montarFornecedores(body.fornecedores, antes ? antes.fornecedores : [], antes ? antes.codigo : 0, problemas);
 	// Autores (fornecedores com a comissão de direitos autorais): só com o módulo Editora; sem ele, ficam como estão
-	const autores = await editoraAtiva()
+	const comEditora = await editoraAtiva();
+	const autores = comEditora
 		? await vinculos.montarAutores(body.autores, antes ? antes.autores : [], problemas)
 		: { autores: null, mudou: false };
+	// Especialidades (Editora > Cadastro > Especialidades): também só com o módulo Editora, como a aba do desktop
+	const especialidades = comEditora
+		? await vinculos.montarEspecialidades(body.especialidades, antes ? antes.especialidades : [], problemas)
+		: { especialidades: null, mudou: false };
 	if (beneficios.beneficios) dados.cbenef = beneficios.beneficios.length ? beneficios.beneficios[0].codigo : '';
 	// Estrutura (composição, com_prod): só quando vem no corpo; com as colunas extras dos módulos ativos
 	const modulosEstrutura = await extensoes.estruturaAtiva(modulos);
@@ -760,7 +767,7 @@ async function montarVinculos(body, dados, antes, problemas, modulos = []) {
 	const composicao = await estrutura.interno.montarEstrutura(body.estrutura, antes ? antes.estrutura : [], antes ? antes.codigo : 0, problemas, undefined, extensao);
 	composicao.colunas = extensao ? extensoes.colunasEstrutura(modulosEstrutura) : null;
 	composicao.mudouExtras = !!(composicao.mudouModulos && composicao.mudouModulos.size);
-	return { beneficios, fornecedores, autores, composicao };
+	return { beneficios, fornecedores, autores, especialidades, composicao };
 }
 
 const respostaConfirmar = (res, confirmar) => res.status(409).json({ message: confirmar.mensagem, titulo: confirmar.titulo, confirmar: confirmar.chave });
@@ -780,7 +787,7 @@ module.exports.create = async function (req, res) {
 		await conferirSerie(dados, unidades, problemas);
 		await loteCadastro.preparar({ antes: null, dados }, problemas);
 		const precos = montarPrecos(body.precos, problemas);
-		const { beneficios, fornecedores, autores, composicao } = await montarVinculos(body, dados, null, problemas, modulos);
+		const { beneficios, fornecedores, autores, especialidades, composicao } = await montarVinculos(body, dados, null, problemas, modulos);
 		if (problemas.length) return res.status(422).json({ message: problemas.join('; '), problemas });
 		if (confirmar) return respostaConfirmar(res, confirmar);
 		if (await precosAlterados(0, precos) && !await podeAlterarPrecos(req.userId)) return semPermissaoPrecos(res, 'informar preços de produtos');
@@ -800,6 +807,7 @@ module.exports.create = async function (req, res) {
 			if (beneficios.beneficios && beneficios.beneficios.length) await vinculos.gravarBeneficios(id, beneficios.beneficios, transaction);
 			if (fornecedores.fornecedores && fornecedores.fornecedores.length) await vinculos.gravarFornecedores(id, fornecedores.fornecedores, [], transaction);
 			if (autores.autores && autores.autores.length) await vinculos.gravarAutores(id, autores.autores, transaction);
+			if (especialidades.especialidades && especialidades.especialidades.length) await vinculos.gravarEspecialidades(id, especialidades.especialidades, transaction);
 			if (composicao.estrutura && composicao.estrutura.length) await estrutura.interno.gravarEstrutura(id, composicao.estrutura, [], transaction, composicao.colunas);
 			// Como o desktop: o produto novo já nasce nos setores ativos (saldo zero, unidade de entrada)
 			await estoque.criarLinhasSetores(id, { transaction, req });
@@ -832,7 +840,7 @@ module.exports.update = async function (req, res) {
 		// Controla lote/série: só muda sem estoque e fora da grade; desligar só sem lote identificado (como o desktop)
 		const mudancaLote = await loteCadastro.preparar({ antes, dados }, problemas);
 		const precos = montarPrecos(body.precos, problemas);
-		const { beneficios, fornecedores, autores, composicao } = await montarVinculos(body, dados, antes, problemas, modulos);
+		const { beneficios, fornecedores, autores, especialidades, composicao } = await montarVinculos(body, dados, antes, problemas, modulos);
 		if (problemas.length) return res.status(422).json({ message: problemas.join('; '), problemas });
 		if (confirmar) return respostaConfirmar(res, confirmar);
 		// Permissão própria de cada módulo instalado para os campos dele
@@ -862,6 +870,7 @@ module.exports.update = async function (req, res) {
 			if (beneficios.mudou) await vinculos.gravarBeneficios(codigo, beneficios.beneficios, transaction);
 			if (fornecedores.mudou) await vinculos.gravarFornecedores(codigo, fornecedores.fornecedores, antes.fornecedores, transaction);
 			if (autores.mudou) await vinculos.gravarAutores(codigo, autores.autores, transaction);
+			if (especialidades.mudou) await vinculos.gravarEspecialidades(codigo, especialidades.especialidades, transaction);
 			if (composicao.mudou || composicao.mudouExtras) await estrutura.interno.gravarEstrutura(codigo, composicao.estrutura, antes.estrutura, transaction, composicao.colunas);
 			await sincronizarUnidadeEntrada(codigo, antes.unidades, { transaction, req });
 			// Registro 0205 do SPED: a descrição anterior, como o desktop
@@ -912,6 +921,7 @@ module.exports.delete = async function (req, res) {
 				await executar('DELETE FROM beneficio_fiscal_produto WHERE PRODUTO_ID = :codigo', repl, transaction);
 				// Autores do produto (módulo Editora)
 				await vinculos.apagarAutores(produto.codigo, transaction);
+				await vinculos.apagarEspecialidades(produto.codigo, transaction);
 				// Estrutura e serviços do próprio produto (componente de outro produto já foi barrado nos usos)
 				await estrutura.interno.excluirEstrutura(produto.codigo, transaction);
 				// Lote vazio do controle de lote/série (lote identificado já foi barrado nos usos)

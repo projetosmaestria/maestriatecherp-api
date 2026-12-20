@@ -374,6 +374,9 @@ const rotuloCaracteristica = (c) => `${c.descricao}${c.unidade && c.unidade.toUp
  * Autores do desktop. Só entram nos catálogos com o módulo Editora contratado (empresas_liberacao).
  */
 const AUTORES = 'FROM autores_edicao_produto ap WHERE ap.PRODUTO_ID = p.CODIGO';
+// Especialidades do produto (produto_especialidade), como a aba Especialidades do desktop no modo Editora
+const ESPECIALIDADES = 'FROM produto_especialidade pe WHERE pe.PRODUTO_ID = p.CODIGO';
+const NOME_ESPECIALIDADE = "CONCAT(TRIM(e.DESCRICAO), IF(TRIM(IFNULL(e.ESPECIFICACAO, '')) <> '', CONCAT(' - ', TRIM(e.ESPECIFICACAO)), ''))";
 const NOME_FORN = "IF(f.NOME_FANTASIA REGEXP '[0-9A-Za-zÀ-ú]', TRIM(f.NOME_FANTASIA), TRIM(f.RAZAO_SOCIAL))";
 const CAMPOS_EDITORA = {
 	autor_produto: {
@@ -385,6 +388,10 @@ const CAMPOS_EDITORA = {
 		rotulo: 'Comissão total dos autores (%)', grupo: 'Editora', tipo: 'numero', unidade: '%',
 		sql: `(SELECT COALESCE(SUM(ap.COMISSAO), 0) ${AUTORES})`,
 	},
+	especialidade_produto: {
+		rotulo: 'Especialidade', grupo: 'Editora', tipo: 'lista', sql: 'p.CODIGO', ajuda: 'Especialidades cadastradas no produto (seção Especialidades do cadastro).',
+		emLista: (valores) => `EXISTS (SELECT 1 ${ESPECIALIDADES} AND pe.ESPECIALIDADE_ID IN (${valores}))`, semValor: `(NOT EXISTS (SELECT 1 ${ESPECIALIDADES}))`,
+	},
 };
 // O nome do fornecedor é latin1 e o FORMAT devolve no conjunto da conexão: sem converter os dois para o mesmo conjunto,
 // o CONCAT falha com "Illegal mix of collations" e a listagem com a coluna Autores responde 500.
@@ -394,6 +401,10 @@ const COLUNAS_EDITORA = {
 		sql: `(SELECT GROUP_CONCAT(CONCAT(CONVERT(${NOME_FORN} USING utf8mb4), ' (', CONVERT(REPLACE(FORMAT(ap.COMISSAO, 2), '.', ',') USING utf8mb4), '%)') ORDER BY ap.AUTOR_ID SEPARATOR ', ') FROM autores_edicao_produto ap JOIN cad_forn f ON f.CODIGO = ap.AUTOR_ID WHERE ap.PRODUTO_ID = p.CODIGO)`,
 	},
 	comissao_autores: { rotulo: 'Comissão dos autores (%)', grupo: 'Editora', tipo: 'numero', sql: CAMPOS_EDITORA.comissao_autores.sql },
+	especialidades_produto: {
+		rotulo: 'Especialidades', grupo: 'Editora', tipo: 'texto',
+		sql: `(SELECT GROUP_CONCAT(${NOME_ESPECIALIDADE} ORDER BY pe.ID SEPARATOR ', ') FROM produto_especialidade pe JOIN especialidades e ON e.ID = pe.ESPECIALIDADE_ID WHERE pe.PRODUTO_ID = p.CODIGO)`,
+	},
 };
 const editora = () => modulosCliente.ativo('editora').catch(() => false);
 
@@ -447,7 +458,7 @@ async function permissaoDosCampos(req) {
 
 /** Opções das listas pequenas (a de fornecedor é buscada na tela). */
 async function opcoes() {
-	const [grupos, subgrupos, marcas, categorias, unidades, niveis, setores, cadastroUnidades] = await Promise.all([
+	const [grupos, subgrupos, marcas, categorias, unidades, niveis, setores, cadastroUnidades, especialidades] = await Promise.all([
 		consultar('SELECT CODIGO valor, TRIM(NOME) texto FROM cad_pgru ORDER BY NOME'),
 		consultar(`SELECT CONCAT(s.COD_GRUPO, ':', s.CODIGO) valor, CONCAT(TRIM(g.NOME), ' › ', TRIM(s.DESCRICAO)) texto
 			FROM subgrupos s JOIN cad_pgru g ON g.CODIGO = s.COD_GRUPO ORDER BY g.NOME, s.DESCRICAO`),
@@ -457,6 +468,8 @@ async function opcoes() {
 		consultar("SELECT DISTINCT LEFT(TRIM(SIGLA), 1) valor, CONCAT(LEFT(TRIM(SIGLA), 1), IF(TRIM(COALESCE(DESCRICAO, '')) NOT IN ('', TRIM(SIGLA)), CONCAT(' - ', TRIM(DESCRICAO)), '')) texto FROM niveis WHERE TRIM(COALESCE(SIGLA, '')) <> '' ORDER BY 1").catch(() => []),
 		consultar(`SELECT CODIGO valor, TRIM(NOME) texto FROM ${PRINCIPAL}.setores ORDER BY NOME`).catch(() => []),
 		consultar("SELECT CODIGO valor, CONCAT(TRIM(SIGLA), ' - ', TRIM(DESCRICAO)) texto FROM cad_unid ORDER BY SIGLA"),
+		// Só usada com o módulo Editora (campo especialidade_produto)
+		consultar(`SELECT e.ID valor, ${NOME_ESPECIALIDADE} texto FROM especialidades e WHERE e.ID > 0 ORDER BY 2`).catch(() => []),
 	]);
 	return {
 		grupo: grupos, subgrupo: subgrupos, marca: marcas, categoria: categorias, unidade: unidades, unidade_medida: cadastroUnidades,
@@ -464,6 +477,7 @@ async function opcoes() {
 		nivel: niveis,
 		origem: Object.entries(ORIGENS).map(([valor, texto]) => ({ valor, texto })),
 		estoque_setor: setores,
+		especialidade_produto: especialidades,
 	};
 }
 
