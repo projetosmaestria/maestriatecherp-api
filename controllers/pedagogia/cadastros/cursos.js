@@ -165,7 +165,7 @@ module.exports = {
 			consultar(`SELECT CODIGO valor, DESCRICAO texto, IF(SITUACAO = 'False', 'N', 'S') ativo FROM ${PUB}.cad_status
 				WHERE mostrar_curso = 'True' AND CODIGO <> 0 ORDER BY DESCRICAO`),
 			consultar(`SELECT ID_RELATORIO valor, DESCRICAO texto FROM ${PUB}.relatorio ORDER BY DESCRICAO`).catch(() => []),
-			filiais.condicao(req, 'e.FILIAL').then((cond) => consultar(`SELECT e.FILIAL valor, CONCAT(e.FILIAL, ' - ', TRIM(e.DESCRICAO)) texto
+			filiais.condicao(req, 'e.FILIAL').then((cond) => consultar(`SELECT e.FILIAL valor, CONCAT(e.FILIAL, ' - ', COALESCE(NULLIF(TRIM(e.DESCRICAO_MULTIEMPRESA), ''), NULLIF(TRIM(e.NOME_FANTASIA), ''), e.RAZAO_SOCIAL)) texto
 				FROM ${PRI}.empresas e WHERE 1 = 1 ${cond} ORDER BY e.FILIAL`)),
 			consultar(`SELECT ID valor, DESCRICAO texto, TIPOVALORDESCONTOPONTUALIDADE tipo_desconto, VALOR_DESCONTO_PONTUALIDADE valor_desconto,
 				CARENCIA_DESCONTO_PONTUALIDADE carencia, IF(ATIVO = 0, 'N', 'S') ativo FROM ${PRI}.tipo_condicao_parcela_orcamento ORDER BY DESCRICAO`).catch(() => []),
@@ -179,7 +179,7 @@ module.exports = {
 		const [categorias, relatorios, empresas] = await Promise.all([
 			consultar(`SELECT CODIGO valor, DESCRICAO texto FROM ${PUB}.cad_status WHERE mostrar_curso = 'True' AND CODIGO <> 0 ORDER BY DESCRICAO`),
 			consultar(`SELECT ID_RELATORIO valor, DESCRICAO texto FROM ${PUB}.relatorio ORDER BY DESCRICAO`).catch(() => []),
-			filiais.condicao(req, 'e.FILIAL').then((cond) => consultar(`SELECT e.FILIAL valor, CONCAT(e.FILIAL, ' - ', TRIM(e.DESCRICAO)) texto FROM ${PRI}.empresas e WHERE 1 = 1 ${cond} ORDER BY e.FILIAL`)),
+			filiais.condicao(req, 'e.FILIAL').then((cond) => consultar(`SELECT e.FILIAL valor, CONCAT(e.FILIAL, ' - ', COALESCE(NULLIF(TRIM(e.DESCRICAO_MULTIEMPRESA), ''), NULLIF(TRIM(e.NOME_FANTASIA), ''), e.RAZAO_SOCIAL)) texto FROM ${PRI}.empresas e WHERE 1 = 1 ${cond} ORDER BY e.FILIAL`)),
 		]);
 		const lista = (l) => l.map((x) => ({ valor: String(x.valor), texto: x.texto }));
 		return { categoria: lista(categorias), relatorio: lista(relatorios), empresa: lista(empresas) };
@@ -210,7 +210,7 @@ module.exports = {
 				d.VALOR_DESCONTO_PONTUALIDADE valor, d.CARENCIA_DESCONTO_PONTUALIDADE carencia, IF(d.CONDICAO_PADRAO = 'True', 'S', 'N') padrao
 				FROM ${PED}.curso_desconto d LEFT JOIN ${PRI}.tipo_condicao_parcela_orcamento t ON t.ID = d.TIPO_CONDICAO_PARCELA_ID
 				WHERE d.CURSO_ID = :codigo ORDER BY t.DESCRICAO`, { codigo }),
-			consultar(`SELECT ce.LIG_ID_EMPRESA empresa, CONCAT(ce.LIG_ID_EMPRESA, ' - ', TRIM(IFNULL(e.DESCRICAO, ''))) nome_empresa, ce.SITUACAO situacao
+			consultar(`SELECT ce.LIG_ID_EMPRESA empresa, CONCAT(ce.LIG_ID_EMPRESA, ' - ', IFNULL(COALESCE(NULLIF(TRIM(e.DESCRICAO_MULTIEMPRESA), ''), NULLIF(TRIM(e.NOME_FANTASIA), ''), e.RAZAO_SOCIAL), '')) nome_empresa, ce.SITUACAO situacao
 				FROM ${PED}.curso_empresa ce LEFT JOIN ${PRI}.empresas e ON e.FILIAL = ce.LIG_ID_EMPRESA
 				WHERE ce.LIG_ID_CURSO = :codigo ORDER BY ce.LIG_ID_EMPRESA`, { codigo }),
 			Number(r.relatorio) ? consultar(`SELECT DESCRICAO d FROM ${PUB}.relatorio WHERE ID_RELATORIO = :id`, { id: r.relatorio }).catch(() => []) : [],
