@@ -202,9 +202,9 @@ O agrupar e a distribuição (8, 19, 20) ficaram fora do escopo.
 
 ## 6. Pendências
 
-- **Ordem de recebimentos**: uma nota por título recebido, pelos itens da parcela, sem gerar título, ligando o `ct_receb`. Fica no desktop.
+- **Ordem de recebimentos**: feita no SAX Web (ver `03_recebimentos_cancelar.md`).
 - **Modelos 21/22** (`TIPO_UTILIZACAO`): o núcleo não grava, e o SysNF não reconhece o modelo. Fica no desktop.
-- **Cancelar a ordem (330.08)**: depende de um serviço de cancelamento de faturamento que a API não tem (estoque, títulos, comissões e pedido). Fica no desktop. O item aparece no "Mais ações" com o aviso.
+- **Cancelar a ordem (330.08)**: feito no SAX Web com o serviço único de cancelamento (ver `03_recebimentos_cancelar.md`).
 - **Piloto** numa base real com ordens grandes (até 528 notas):
   - medir o tempo por nota;
   - conferir a numeração em paralelo com o desktop;
