@@ -47,7 +47,7 @@ const PODE_EMITIR = ['', 'N', 'R'];
 
 /*
  * Nota de débito de pagamento antecipado (Reforma Tributária, chamado 52508; services/vendas/nota_debito_antecipacao).
- * Só leitura, para o envio ao SysNF (ainda não implementado aqui):
+ * Lido para o envio ao SysNF (nfe_payload: finalidade 6 + tipo_nota_debito, pagamentos_antecipados):
  *   - a nota de débito é a NF-e de uma transação com TIPO_NOTA_DEBITO = 'PAGAMENTO_ANTECIPADO': finNFe 6 (débito) e
  *     tpNFDebito 06 (pagamento antecipado), CFOP 5.949/6.949 já gravado nos itens;
  *   - a nota de venda do pedido referencia as notas de débito emitidas (fatur_refer venda → débito, gravado no faturamento
@@ -81,6 +81,25 @@ async function notaDebitoDoFaturamento(fatur, t = null) {
 		pagamentosAntecipados: linhas.map((l) => ({ nota: int(l.nota), chave: so(l.chave), pedido: int(l.pedido), valor: Number(l.valor) || 0 })),
 	};
 }
+/*
+ * IBS/CBS do item da NF-e (mvto_produtos_ibscbs, uma linha por item; vale a mais recente), como o desktop (NFe.pas, ADDNFe):
+ * colunas IB_* lidas por nfe_payload.montarIbsCbs. IB_EXIGE_REGULAR: a classificação pede o grupo de tributação regular
+ * (classificacao_tributaria_ibscbs.TRIBUTACAO_REGULAR = 'OBRIGATORIO', mesma consulta de TClassificacaoTributariaIBSCBS).
+ */
+const colunasIbsCbs = () => `, IB.SITUACAO_TRIBUTARIA_IBSCBS AS IB_CST, IB.CLASSIFICACAO_TRIBUTARIA_IBSCBS AS IB_CLASSIFICACAO, IB.VALOR_BASE_CALCULO AS IB_BASE,
+				IB.ALIQUOTA_IBS_ESTADUAL AS IB_ALIQ_UF, IB.ALIQUOTA_IBS_MUNICIPAL AS IB_ALIQ_MUN, IB.ALIQUOTA_CBS AS IB_ALIQ_CBS,
+				IB.VALOR_IBS_ESTADUAL AS IB_VALOR_UF, IB.VALOR_IBS_MUNICIPAL AS IB_VALOR_MUN, IB.VALOR_CBS AS IB_VALOR_CBS,
+				IB.REDUCAO_ALIQUOTA_IBS_ESTADUAL AS IB_RED_UF, IB.REDUCAO_ALIQUOTA_IBS_MUNICIPAL AS IB_RED_MUN, IB.REDUCAO_ALIQUOTA_CBS AS IB_RED_CBS,
+				IB.ALIQUOTA_EFETIVA_IBS_ESTADUAL AS IB_EFET_UF, IB.ALIQUOTA_EFETIVA_IBS_MUNICIPAL AS IB_EFET_MUN, IB.ALIQUOTA_EFETIVA_CBS AS IB_EFET_CBS,
+				IB.DIFERIMENTO_IBS_ESTADUAL AS IB_DIF_UF, IB.DIFERIMENTO_IBS_MUNICIPAL AS IB_DIF_MUN, IB.DIFERIMENTO_CBS AS IB_DIF_CBS,
+				IB.VALOR_DIFERIMENTO_IBS_ESTADUAL AS IB_VDIF_UF, IB.VALOR_DIFERIMENTO_IBS_MUNICIPAL AS IB_VDIF_MUN, IB.VALOR_DIFERIMENTO_CBS AS IB_VDIF_CBS,
+				IB.DEVOLUCAO_IBS_ESTADUAL AS IB_DEV_UF, IB.DEVOLUCAO_IBS_MUNICIPAL AS IB_DEV_MUN, IB.DEVOLUCAO_CBS AS IB_DEV_CBS,
+				IB.VALOR_DEVOLUCAO_IBS_ESTADUAL AS IB_VDEV_UF, IB.VALOR_DEVOLUCAO_IBS_MUNICIPAL AS IB_VDEV_MUN, IB.VALOR_DEVOLUCAO_CBS AS IB_VDEV_CBS,
+				IB.SITUACAO_TRIBUTARIA_REGULAR_ID AS IB_REG_CST, IB.CLASSIFICACAO_TRIBUT_REGULAR_ID AS IB_REG_CLASSIFICACAO,
+				IB.ALIQUOTA_IBS_ESTADUAL_REGULAR AS IB_REG_ALIQ_UF, IB.ALIQUOTA_IBS_MUNICIPAL_REGULAR AS IB_REG_ALIQ_MUN, IB.ALIQUOTA_CBS_REGULAR AS IB_REG_ALIQ_CBS,
+				IB.VALOR_IBS_ESTADUAL_REGULAR AS IB_REG_VALOR_UF, IB.VALOR_IBS_MUNICIPAL_REGULAR AS IB_REG_VALOR_MUN, IB.VALOR_CBS_REGULAR AS IB_REG_VALOR_CBS,
+				(SELECT COUNT(*) FROM ${PRI()}.classificacao_tributaria_ibscbs C WHERE C.SITUACAO_TRIBUTARIA_IBSCBS_ID = IB.SITUACAO_TRIBUTARIA_IBSCBS
+					AND TRIM(C.CODIGO) = TRIM(IB.CLASSIFICACAO_TRIBUTARIA_IBSCBS) AND C.TRIBUTACAO_REGULAR = 'OBRIGATORIO') AS IB_EXIGE_REGULAR`;
 /** Situação do SysNF/SEFAZ → coluna SITUACAO_NFE. */
 const SITUACAO_SYSNF = { autorizada: 'A', autorizado: 'A', cancelada: 'C', cancelado: 'C', denegada: 'D', denegado: 'D', rejeitada: 'R', rejeitado: 'R', pendente: 'P' };
 
@@ -153,8 +172,10 @@ function criar(modeloDoc) {
 				TR.BASE_COFINS AS T_BASE_COFINS, TR.BASE_PIS_COFINS AS T_BASE_PIS_COFINS, TR.VALOR_PIS AS T_VALOR_PIS, TR.VALOR_COFINS AS T_VALOR_COFINS,
 				TR.BASE_FCP AS T_BASE_FCP, TR.VALOR_FCP AS T_VALOR_FCP, TR.ALIQ_CREDICMS AS T_ALIQ_CREDICMS, TR.VALOR_CREDICMS AS T_VALOR_CREDICMS,
 				P.DESCRICAO, P.DESCR_REDUZ, P.APLICACAO, P.NUM_FABRICANTE, P.NUM_ORIGINAL, P.OUTRO_COD, P.PRODUTO_SEM_GTIN, P.CEST, P.CBENEF_PROD, CF.NCM, CF.EX
+				${DOC.modelo === '55' ? colunasIbsCbs() : ''}
 			FROM ${PRI()}.mvto_produtos MP
 			LEFT JOIN ${PRI()}.mvto_tributos TR ON TR.CHAVE_MVTO = MP.CHAVE_MVTO AND TR.ITEM = MP.ITEM AND TR.PROD_SERV = 'P'
+			${DOC.modelo === '55' ? `LEFT JOIN ${PRI()}.mvto_produtos_ibscbs IB ON IB.ID = (SELECT MAX(X.ID) FROM ${PRI()}.mvto_produtos_ibscbs X WHERE X.MOVIMENTO_PRODUTO_ID = MP.CODIGO)` : ''}
 			LEFT JOIN ${PUB()}.cad_prod P ON P.CODIGO = MP.PRODUTO
 			LEFT JOIN ${PUB()}.class_fiscal CF ON CF.CODIGO = P.CLASS_FISCAL
 			WHERE MP.TIPO = 'F' AND MP.CHAVE_MVTO = :f ORDER BY MP.ITEM`, { f }, t);
@@ -166,6 +187,7 @@ function criar(modeloDoc) {
 
 		// Notas de débito de pagamento antecipado referenciadas pela venda vão no gPagAntecipado (notaDebitoDoFaturamento), não no NFref
 		const antecipacao = await notaDebitoDoFaturamento(f, t);
+		if (antecipacao.notaDebito) nf.TIPO_NOTA_DEBITO = antecipacao.notaDebito.tipo; // payload.finalidade → 6
 		const chavesDebito = new Set(antecipacao.pagamentosAntecipados.map((x) => x.chave));
 		const referencias = (await b.consultar(`SELECT N.CHAVE_NFE FROM ${PRI()}.fatur_refer FR JOIN ${PRI()}.cad_nf N ON N.CODIGO = FR.REFERENCIADO WHERE FR.REFERENCIADOR = :f`, { f }, t))
 			.map((r) => so(r.CHAVE_NFE)).filter(chaveValida).filter((c) => !chavesDebito.has(c));
@@ -181,7 +203,7 @@ function criar(modeloDoc) {
 			modelo: DOC.modelo, nf, empresa, param, crt: payload.crtDaEmpresa(empresa), serieNumero: so(nf.SERIE_NUM), municipioEmpresa: mun && mun.NOME,
 			destinatario, itens, pagamentos: titulos, duplicatas: titulos.filter((x) => int(x.AGRUP_ORIGEM) === 0), referencias, transportadora,
 			ambiente: ambienteApi(param.AMBIENTE),
-			// Só para o envio da nota de débito ao SysNF (ainda não usado no corpo): ver notaDebitoDoFaturamento
+			// Nota de débito e pagamentos antecipados (gPagAntecipado): ver notaDebitoDoFaturamento
 			notaDebito: antecipacao.notaDebito, pagamentosAntecipados: antecipacao.pagamentosAntecipados,
 		};
 	}
