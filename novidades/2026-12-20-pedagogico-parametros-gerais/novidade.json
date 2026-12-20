@@ -1,0 +1,9 @@
+{
+  "titulo": "Parâmetros gerais do Pedagógico no SAX Web",
+  "descricao": "Os parâmetros gerais do Pedagógico agora podem ser consultados e alterados no SAX Web, por empresa, com a explicação de cada um: status do contrato na matrícula, no pagamento da matrícula, na primeira presença, sem presença, por faltas seguidas e no cancelamento; se o contrato pode ficar sem turma; status da turma no início e no lançamento da primeira e da última pauta; e o documento do cancelamento de contrato.\nOnde fica: Parâmetros e Configurações > Empresas > Parâmetros da empresa > Regras das telas, no bloco Pedagógico (busque por \"pedagógico\"). Alterar aqui vale também no SAX desktop, e toda alteração fica no Log de usuário.\nPermissão: 315.03 (Cadastro/parâmetros de empresas > Alterar).",
+  "modulo": 11,
+  "data_inicio": "2026-12-20",
+  "data_fim": "2027-01-19",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-parametros-da-empresa/",
+  "imagens": ["1.png", "2.png"]
+}

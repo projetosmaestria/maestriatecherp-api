@@ -9,6 +9,7 @@ const parametrosRanque = require('../../utils/parametros_ranque');
 const transacaoVenda = require('../../services/fiscal/tributacao/transacao_venda');
 const statusEmpresa = require('../../services/parametro/status_empresa');
 const crmParametros = require('../../services/parametro/crm_parametros');
+const pedagogicoParametros = require('../../services/parametro/pedagogico_parametros');
 
 /*
  * Tela Parâmetros > Parâmetros do sistema (SAX Web): parâmetros do desktop usados pelas telas do SAX Web, por
@@ -25,7 +26,8 @@ const crmParametros = require('../../services/parametro/crm_parametros');
  * Os valores ficam nas mesmas tabelas do desktop (principal.parametros e principal.empresas): mudar aqui vale
  * também no SAX desktop. Os só do SAX Web ficam em principal.empresa_parametros (por empresa) e
  * principal.parametros_web (para todas as empresas, utils/parametros_web.js). Os do CRM ficam em principal.crm_parametros
- * (por empresa, services/parametro/crm_parametros.js). Os Parâmetros de Ranque de Vendas ficam nas
+ * (por empresa, services/parametro/crm_parametros.js); os do Pedagógico, em pedagogico.parametro (por empresa,
+ * services/parametro/pedagogico_parametros.js). Os Parâmetros de Ranque de Vendas ficam nas
  * tabelas do desktop principal.parametros_ranquevendas e _transacao (utils/parametros_ranque.js). Toda alteração entra no log de alterações (Parâmetros > Log de usuário).
  */
 
@@ -42,7 +44,7 @@ async function permitido(req, res, p) {
 	return false;
 }
 
-const catalogo = (cat) => Object.entries(cat).map(([chave, { valores, tabela, ...d }]) => ({ chave, ...d, opcoes: d.opcoes || (d.tipo === 'sn' ? { S: 'Sim', N: 'Não' } : undefined) }));
+const catalogo = (cat) => Object.entries(cat).map(([chave, { valores, tabela, coluna, numero, ...d }]) => ({ chave, ...d, opcoes: d.opcoes || (d.tipo === 'sn' ? { S: 'Sim', N: 'Não' } : undefined) }));
 
 /** Data do banco ou da tela como AAAA-MM-DD ('' quando vazia ou inválida). */
 function dataIso(v) {
@@ -68,6 +70,7 @@ function legivel(def, v) {
 	if (def.tipo === 'etiqueta_modelo') return Number(v) > 0 ? String(Number(v)) : (def.etiqueta && def.etiqueta.padraoTexto) || 'Modelo padrão de faturamento';
 	if (def.tipo === 'status_lista') return listaCodigos(v).length ? listaCodigos(v).join(', ') : 'Todos os status';
 	if (def.tipo === 'crm_vinculo') return crmParametros.legivel(v);
+	if (def.tipo === 'ped_vinculo') return pedagogicoParametros.legivel(v);
 	return v === null || v === undefined ? '' : String(v);
 }
 
@@ -127,8 +130,8 @@ function validar(cat, body) {
 			v = v === null || String(v).trim() === '' ? 0 : Number(v);
 			if (!Number.isInteger(v) || v < 0 || v > def.max) { problemas.push(`${def.rotulo}: escolha uma transação da lista`); continue; }
 			if (v === 0) v = null;
-		} else if (def.tipo === 'crm_vinculo') {
-			// Código de um cadastro do CRM (conferido em gravarEmpresa); vazio ou 0 = em branco (NULL)
+		} else if (def.tipo === 'crm_vinculo' || def.tipo === 'ped_vinculo') {
+			// Código de um cadastro do CRM ou do Pedagógico (conferido em gravarEmpresa); vazio ou 0 = em branco (NULL)
 			v = v === null || String(v).trim() === '' ? 0 : Number(v);
 			if (!Number.isInteger(v) || v < 0 || v > 999999999) { problemas.push(`${def.rotulo}: escolha um item da lista`); continue; }
 		} else if (def.tipo === 'etiqueta_modelo') {
@@ -215,8 +218,10 @@ async function valoresWeb(cat, listaFiliais) {
 		if (!status.has(cat[k].tabela)) status.set(cat[k].tabela, await statusEmpresa.ler(cat[k].tabela, listaFiliais));
 	}
 	const crm = await crmParametros.ler(cat, listaFiliais);
+	const pedagogico = await pedagogicoParametros.ler(cat, listaFiliais);
 	return (filial) => ({
 		...crm(filial),
+		...pedagogico(filial),
 		...Object.fromEntries(chaves.map((k) => {
 			const l = mapa.get(Number(filial));
 			return [k, l && l[k] !== undefined && l[k] !== null ? l[k] : (cat[k].padrao ?? null)];
@@ -327,9 +332,9 @@ module.exports.index = async function (req, res) {
 		// Lista de transações do ranque: as opções vêm do banco (venda e devolução de todas as empresas)
 		const comOpcoes = (lista) => lista.map((c) => (c.tipo === 'transacoes_ranque' ? { ...c, opcoes: opcoesRanque } : c));
 		res.json({
-			assuntos: Object.entries(ASSUNTOS).map(([chave, a]) => ({
+			assuntos: await pedagogicoParametros.semAssuntoSeAusente(Object.entries(ASSUNTOS).map(([chave, a]) => ({
 				chave, rotulo: a.rotulo, icone: a.icone, sistema: comOpcoes(catalogo(a.sistema || {})), empresa: catalogo(a.empresa || {}),
-			})),
+			}))),
 			sistema: normalizar(SISTEMA, { ...sistema, ...webSistema, ...ranque }),
 			empresas: empresas.map((e) => ({
 				filial: e.filial, nome: e.nome_fantasia || e.razao_social, razao_social: e.razao_social, cnpj: e.cnpj, ativo: e.ativo,
@@ -355,7 +360,7 @@ module.exports.empresa = async function (req, res) {
 		const login = await parametrosCliente.empresaDoLogin();
 		const web = await valoresWeb(cat, [filial]);
 		res.json({
-			assuntos: await crmParametros.comOpcoes(await comOpcoesDeStatus(await comOpcoesDeEtiqueta(await comOpcoesDeTransacao(assuntosDo('empresa'), filial, web(filial)), filial, web(filial)), web(filial)), filial, web(filial)),
+			assuntos: await pedagogicoParametros.comOpcoes(await pedagogicoParametros.semAssuntoSeAusente(await crmParametros.comOpcoes(await comOpcoesDeStatus(await comOpcoesDeEtiqueta(await comOpcoesDeTransacao(assuntosDo('empresa'), filial, web(filial)), filial, web(filial)), web(filial)), filial, web(filial))), web(filial)),
 			filial: linha.filial, nome: linha.nome || linha.razao_social,
 			valores: normalizar(cat, { ...linha, ...web(filial) }), filial_login: login ? login.filial : null,
 		});
@@ -437,7 +442,9 @@ module.exports.gravarEmpresa = async function (req, res) {
 		const listasStatus = Object.fromEntries(Object.entries(valores).filter(([k]) => ehStatusLista(cat[k])));
 		// Os do CRM vão para crm_parametros (uma linha por empresa)
 		const crm = Object.fromEntries(Object.entries(valores).filter(([k]) => crmParametros.ehCrm(cat[k])));
-		const desktop = Object.fromEntries(Object.entries(valores).filter(([k]) => !ehWeb(cat[k]) && !ehStatusLista(cat[k]) && !crmParametros.ehCrm(cat[k])));
+		// Os do Pedagógico vão para pedagogico.parametro (uma linha por empresa)
+		const pedagogico = Object.fromEntries(Object.entries(valores).filter(([k]) => pedagogicoParametros.ehPedagogico(cat[k])));
+		const desktop = Object.fromEntries(Object.entries(valores).filter(([k]) => !ehWeb(cat[k]) && !ehStatusLista(cat[k]) && !crmParametros.ehCrm(cat[k]) && !pedagogicoParametros.ehPedagogico(cat[k])));
 		const colunasWeb = await parametrosCliente.colunasExistentes('empresa_parametros', Object.keys(web));
 		Object.keys(desktop).filter((c) => !colunas.includes(c)).forEach((c) => problemas.push(`${cat[c].rotulo}: este parâmetro não existe nesta base`));
 		Object.keys(web).filter((c) => !colunasWeb.includes(c)).forEach((c) => problemas.push(`${cat[c].rotulo}: este parâmetro ainda não existe nesta base (peça ao suporte para aplicar o script do banco)`));
@@ -480,9 +487,14 @@ module.exports.gravarEmpresa = async function (req, res) {
 			if (!(await crmParametros.existe())) Object.keys(crm).forEach((k) => problemas.push(`${cat[k].rotulo}: este parâmetro não existe nesta base (CRM não instalado)`));
 			else problemas.push(...(await crmParametros.problemas(cat, crm, filial, antes)));
 		}
+		if (Object.keys(pedagogico).length) {
+			if (!(await pedagogicoParametros.existe())) Object.keys(pedagogico).forEach((k) => problemas.push(`${cat[k].rotulo}: este parâmetro não existe nesta base (Pedagógico não instalado)`));
+			else problemas.push(...(await pedagogicoParametros.problemas(cat, pedagogico, antes)));
+		}
 		if (problemas.length) return res.status(422).json({ message: problemas.join('; '), erros: problemas });
 		if (!Object.keys(valores).length) return res.status(422).json({ message: 'Nada a gravar.' });
 		await crmParametros.gravar(cat, crm, filial);
+		await pedagogicoParametros.gravar(cat, pedagogico, filial);
 		// Troca a lista da empresa (o mesmo que o POST /empresa_parametros faz com status_separacao/status_conferencia)
 		for (const [k, v] of Object.entries(listasStatus)) await statusEmpresa.gravar(cat[k].tabela, filial, listaCodigos(v));
 		if (Object.keys(desktop).length) {

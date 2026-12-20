@@ -980,6 +980,32 @@ const PESAGEM_SISTEMA = {
 	TIKET_PESAGEM_GERA_RECEBIMENTO: { tipo: 'sn', rotulo: 'Valor do ticket gera conta a receber', ajuda: 'Com "Sim", a pesagem com valor do ticket gera um título no contas a receber do cliente, com o tipo de recebimento do parâmetro abaixo (sem ele, o título não é gerado). Vale no SAX Web e no SAX desktop.' },
 	TIPO_RECEBIMENTO_TIKET_PESAGEM: { tipo: 'numero', min: 0, max: 999999999, rotulo: 'Tipo de recebimento do ticket (código)', ajuda: 'Código do tipo de recebimento (Financeiro > Cadastros > Tipos de recebimento) usado no título gerado pelo valor do ticket da pesagem. Com 0, o título não é gerado. Vale no SAX Web e no SAX desktop.' },
 };
+/*
+ * Pedagógico: tela "Parâmetros gerais" do SAX desktop (Pedagógico > Parâmetros gerais, TFRM_CadastroParametroPedagogico,
+ * e a aba Pedagógico de Parâmetros do sistema), por empresa, na tabela pedagogico.parametro
+ * (services/parametro/pedagogico_parametros.js). Os status vêm de Vendas > Status; "Em branco" grava NULL (o desktop
+ * gravava 0). O assunto some da tela nas bases sem o Pedagógico (`pedagogico: true`).
+ */
+const PED = { tabela: 'pedagogico_parametro', pedagogico: true };
+const PED_STATUS = { ...PED, tipo: 'ped_vinculo', fonte: 'status' };
+const PED_SO_DESKTOP = ' Por enquanto vale só no SAX desktop: no SAX Web a regra passa a valer junto com a tela que a usa.';
+const PEDAGOGICO_EMPRESA = {
+	ped_status_matricula: { ...PED_STATUS, coluna: 'LIG_STATUS_CONTRATO_01', rotulo: 'Status do contrato na matrícula do aluno', ajuda: `Status que o contrato do aluno recebe quando é registrado (matrícula). Em branco, o contrato fica com o status escolhido no próprio contrato.${PED_SO_DESKTOP}` },
+	ped_status_pagamento: { ...PED_STATUS, coluna: 'LIG_STATUS_CONTRATO_02', rotulo: 'Status do contrato no pagamento da matrícula', ajuda: `Status que o contrato recebe quando todas as parcelas da matrícula são baixadas no contas a receber; a data da matrícula passa a ser a data desse pagamento e a mudança fica no histórico de status do contrato. Em branco, o pagamento não muda o status.${PED_SO_DESKTOP}` },
+	ped_perc_minimo_pagamento: { ...PED, coluna: 'PERC_MIN_CONTRATO_02', tipo: 'percentual', min: 0, max: 100, rotulo: '(%) mínimo do pagamento da matrícula', ajuda: 'Percentual mínimo da matrícula a ser pago para aplicar o "Status do contrato no pagamento da matrícula". O valor é gravado, mas hoje não tem efeito: nem o SAX desktop nem o SAX Web o usam (o status muda quando todas as parcelas da matrícula são baixadas).' },
+	ped_status_primeira_presenca: { ...PED_STATUS, coluna: 'LIG_STATUS_CONTRATO_03', rotulo: 'Status do contrato na primeira presença', ajuda: `Status que o contrato recebe quando o aluno tem a primeira presença lançada na pauta de chamada (aluno frequentando). Em branco, a presença não muda o status.${PED_SO_DESKTOP}` },
+	ped_status_sem_presenca: { ...PED_STATUS, coluna: 'LIG_STATUS_CONTRATO_04', rotulo: 'Status do contrato sem nenhuma presença', ajuda: `Status que o contrato recebe quando o aluno só tem faltas nas pautas de chamada lançadas (nunca veio a uma aula). Em branco, as faltas não mudam o status.${PED_SO_DESKTOP}` },
+	ped_status_faltas_seguidas: { ...PED_STATUS, coluna: 'LIG_STATUS_CONTRATO_05', rotulo: 'Status do contrato por faltas seguidas', ajuda: `Status que o contrato recebe quando o aluno chega ao número de faltas seguidas abaixo; a aula também fica marcada como evasão na pauta. Em branco, as faltas seguidas não mudam o status.${PED_SO_DESKTOP}` },
+	ped_numero_faltas: { ...PED, coluna: 'NUM_FALTAS_CONTRATO_05', tipo: 'numero', min: 0, max: 999, rotulo: 'Número de faltas seguidas', ajuda: `Quantidade de faltas seguidas na pauta de chamada que aplica o "Status do contrato por faltas seguidas" e marca a evasão. Com zero, toda falta conta como evasão: informe um número quando usar o status por faltas seguidas.${PED_SO_DESKTOP}` },
+	ped_status_cancelamento: { ...PED_STATUS, coluna: 'LIG_STATUS_CONTRATO_06', rotulo: 'Status do contrato no cancelamento', ajuda: `Status que o contrato recebe ao ser cancelado pelo cancelamento de contrato do Pedagógico (o contrato também passa para a situação Cancelado). Sem ele, o cancelamento de contrato do SAX desktop avisa e não continua.${PED_SO_DESKTOP}` },
+	ped_contrato_sem_turma: { ...PED, coluna: 'CONTRATO_SEM_TURMA', tipo: 'sn', numero: { S: 2, N: 1 }, rotulo: 'Permitir contrato sem turma', ajuda: `Com "Sim", o contrato do aluno pode ser gravado sem uma turma. Com "Não", o contrato exige a turma. Sem configuração vale Sim.${PED_SO_DESKTOP}` },
+	ped_status_turma_inicio: { ...PED_STATUS, coluna: 'LIG_ID_STATUS_TURMA01', rotulo: 'Status da turma no início', ajuda: `Status com que a turma nova é criada (também na turma criada a partir de outra) e um dos status em que a turma aceita lançar pauta de chamada, reposição de aula e o relatório da pauta; também é o status das turmas que podem receber alunos transferidos.${PED_SO_DESKTOP}` },
+	ped_status_turma_pauta_inicial: { ...PED_STATUS, coluna: 'LIG_ID_STATUS_TURMA02', rotulo: 'Status da turma no lançamento da primeira pauta', ajuda: `Status que a turma recebe quando a pauta de chamada começa a ser lançada (turma em andamento); com o status de início, são os status em que a turma aceita pauta, reposição de aula e o relatório da pauta. Em branco, o SAX desktop deixa a turma sem status ao lançar a pauta.${PED_SO_DESKTOP} Atenção: o SAX desktop usa aqui o valor da primeira empresa que tem parâmetros do Pedagógico, e não o da empresa da turma.` },
+	ped_status_turma_pauta_final: { ...PED_STATUS, coluna: 'LIG_ID_STATUS_TURMA03', rotulo: 'Status da turma no lançamento da última pauta', ajuda: `Status que a turma recebe quando a última pauta de chamada é lançada (turma concluída). Em branco, o SAX desktop deixa a turma sem status ao lançar a última pauta.${PED_SO_DESKTOP} Atenção: o SAX desktop usa aqui o valor da primeira empresa que tem parâmetros do Pedagógico, e não o da empresa da turma.` },
+	ped_documento_cancelamento: { ...PED, tipo: 'ped_vinculo', fonte: 'relatorio', coluna: 'LIG_RELATORIO_02', rotulo: 'Documento do cancelamento de contrato', ajuda: `Relatório do SAX desktop impresso ao cancelar o contrato pelo cancelamento de contrato do Pedagógico (ex.: termo de cancelamento). Em branco, nada é impresso.${PED_SO_DESKTOP}` },
+	ped_documento_transferencia: { ...PED, tipo: 'ped_vinculo', fonte: 'relatorio', coluna: 'LIG_RELATORIO_01', rotulo: 'Documento da transferência entre turmas', ajuda: 'Relatório do SAX desktop para a transferência do aluno entre turmas. O valor é gravado, mas hoje não tem efeito: nem o SAX desktop nem o SAX Web imprimem este documento.' },
+	ped_documento_reposicao: { ...PED, tipo: 'ped_vinculo', fonte: 'relatorio', coluna: 'LIG_RELATORIO_03', rotulo: 'Documento da reposição de aulas', ajuda: 'Relatório do SAX desktop para a reposição de aulas. O valor é gravado, mas hoje não tem efeito: nem o SAX desktop nem o SAX Web imprimem este documento.' },
+};
 const ASSUNTOS = {
 	colaboradores: { rotulo: 'Colaboradores e acesso', icone: 'fa-user-shield', sistema: COLABORADORES_SISTEMA },
 	clientes:{ rotulo: 'Clientes', icone: 'fa-users', sistema: CLIENTES_SISTEMA, empresa: CLIENTES_EMPRESA },
@@ -1006,6 +1032,7 @@ const ASSUNTOS = {
 	},
 	pesagem: { rotulo: 'Vendas: pesagem (balança)', icone: 'fa-weight', sistema: PESAGEM_SISTEMA },
 	contratos: { rotulo: 'Contratos de venda', icone: 'fa-file-contract', sistema: CONTRATOS_SISTEMA, empresa: CONTRATOS_EMPRESA },
+	pedagogico: { rotulo: 'Pedagógico: contratos de alunos e turmas', icone: 'fa-graduation-cap', empresa: PEDAGOGICO_EMPRESA },
 	fiscal: { rotulo: 'Fiscal: cálculo de impostos', icone: 'fa-calculator', sistema: FISCAL_SISTEMA },
 	faturamentos: { rotulo: 'Faturamentos', icone: 'fa-file-invoice', sistema: FATURAMENTOS_SISTEMA, empresa: FATURAMENTOS_EMPRESA },
 	etiquetas: { rotulo: 'Etiquetas (pedidos, faturamentos e caixas)', icone: 'fa-tags', sistema: ETIQUETAS_SISTEMA, empresa: ETIQUETAS_EMPRESA },
