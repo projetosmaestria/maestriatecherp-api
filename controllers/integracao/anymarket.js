@@ -188,7 +188,7 @@ async function validar(b, antes) {
     r.ativo = texto(valor('ativo')).toUpperCase() === 'S' ? 'S' : 'N';
     r.processadoPor = texto(valor('processado_por')).toUpperCase() === 'WEB' ? 'WEB' : 'DESKTOP';
     r.url = texto(valor('url'));
-    if (r.url && (!/^https:\/\/[^\s/]+/i.test(r.url) || r.url.length > 200)) problemas.push('Endereço da API inválido (comece com https:// e use até 200 caracteres; vazio = o da AnyMarket)');
+    if (!configuracao.urlValida(r.url)) problemas.push('Endereço da API inválido (comece com https:// e use até 200 caracteres; vazio = o da AnyMarket)');
     for (const c of CAMPOS) {
         const v = valor(c.campo);
         if (c.tipo === 'sn') {
@@ -356,7 +356,7 @@ module.exports.testar = async function (req, res) {
         if (!await empresaExiste(empresaId, req)) return res.status(404).json({ message: NAO_LIBERADA });
         const gravada = (await configuracao.configuracao(empresaId)) || configuracao.montar({ EMPRESA_ID: empresaId, ATIVO: 'N' });
         const url = texto(b.url) || gravada.url;
-        if (url && !/^https:\/\//i.test(url)) return res.status(422).json({ message: 'Revise os campos: Endereço da API inválido.', campos: ['Endereço da API inválido'] });
+        if (!configuracao.urlValida(url)) return res.status(422).json({ message: 'Revise os campos: Endereço da API inválido.', campos: ['Endereço da API inválido'] });
         const conf = {
             ...gravada, url, urlBase: configuracao.urlBase(url),
             token: texto(b.token) || gravada.token,

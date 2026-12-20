@@ -99,6 +99,17 @@ function decifrarCredenciais(empresaId, valor, env = process.env) {
     }
 }
 
+/**
+ * Endereço aceito para a API: https:// (até 200 caracteres) ou, só para o simulador do ambiente demo e dos testes,
+ * http:// na própria máquina (127.0.0.1 ou localhost) — o token nunca trafega sem criptografia fora dela.
+ */
+function urlValida(url) {
+    const u = texto(url);
+    if (!u) return true;
+    if (u.length > 200) return false;
+    return /^https:\/\/[^\s/]+/i.test(u) || /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/i.test(u);
+}
+
 /** URL base da API (com /v2 e sem barra no fim). Vazia = a de produção da AnyMarket. */
 function urlBase(url) {
     let u = texto(url).replace(/\/+$/, '');
@@ -333,6 +344,6 @@ async function ativaEm(empresas) {
 module.exports = {
     CAMPOS_SEGREDO, CALCULOS_ESTOQUE, PAGOS_COMO, DATAS_PEDIDO, PRODUTO_POR, GERAR_PARCELA, TIPOS_ANUNCIO, URL_PADRAO, URL_SANDBOX, PLATAFORMA,
     FORMULA_PARTES, ErroConfiguracao, marcacoesDaFormula, formulaDasMarcacoes,
-    ambienteCifra, cifraDisponivel, cifrarCredenciais, decifrarCredenciais, urlBase, montar, acessoCompleto, paraTela,
+    ambienteCifra, cifraDisponivel, cifrarCredenciais, decifrarCredenciais, urlBase, urlValida, montar, acessoCompleto, paraTela,
     linha, configuracao, empresasDaWeb, setoresEstoque, vendedoresMarketplace, ativaEm, temColuna,
 };

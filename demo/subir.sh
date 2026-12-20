@@ -8,6 +8,7 @@
 #  - Assinatura eletrônica simulada na porta 3096 (demo/assinatura_simulado.js; XKEY Assinatura e D4Sign, com retorno)
 #  - Magento 2 simulado na porta 3094 (demo/magento2_simulado.js; a integração da empresa 1 aponta para ele)
 #  - Loja Integrada simulada na porta 3095 (demo/lojaintegrada_simulado.js; a integração da empresa 1 aponta para ela)
+#  - AnyMarket simulada na porta 3104 (demo/anymarket_simulado.js; a integração AnyMarket da empresa 1 aponta para ela)
 #  - Xkey Marketplace (Plug4Market) simulada na porta 3093 (demo/plug4market_simulado.js; a integração da empresa 1 aponta para ela)
 #  - SEFAZ simulada na porta 3092 (a 3095 é do iFood simulado do módulo Food) (demo/sefaz_dfe_simulado.js; Distribuição DF-e e eventos dos documentos fiscais recebidos)
 #  - Sicoob simulado na porta 3091 (demo/sicoob_simulado.js; cobrança registrada: a API demo chama o simulador no lugar do Sicoob)
@@ -85,6 +86,17 @@ nohup node "$(dirname "$0")/lojaintegrada_simulado.js" "$PORTA_LOJAINTEGRADA" > 
 echo $! > "$RUN/lojaintegrada.pid"
 # Chave fictícia SÓ do demo para cifrar as chaves da loja gravadas na base demo (nunca use em servidor real)
 LOJAINTEGRADA_CHAVE_DEMO="$(node -e "console.log(require('crypto').createHash('sha256').update('saxweb-demo-lojaintegrada').digest('hex'))")"
+
+# --- AnyMarket simulada (nenhum teste chama a AnyMarket de verdade; a integração da empresa 1 do demo aponta para cá —
+# demo/dados/anymarket.js) ---
+PORTA_ANYMARKET="${PORTA_ANYMARKET:-3104}"
+if [ -f "$RUN/anymarket.pid" ] && kill -0 "$(cat "$RUN/anymarket.pid")" 2>/dev/null; then
+  kill "$(cat "$RUN/anymarket.pid")"; sleep 1
+fi
+nohup node "$(dirname "$0")/anymarket_simulado.js" "$PORTA_ANYMARKET" > "$RUN/anymarket.log" 2>&1 &
+echo $! > "$RUN/anymarket.pid"
+# Chave fictícia SÓ do demo para cifrar o token gravado na base demo (nunca use em servidor real)
+ANYMARKET_CHAVE_DEMO="$(node -e "console.log(require('crypto').createHash('sha256').update('saxweb-demo-anymarket').digest('hex'))")"
 
 # --- Xkey Marketplace (Plug4Market) simulada (as bases do servidor de testes têm acessos REAIS de produção: o demo só fala
 # com o simulador; a integração da empresa 1 do demo aponta para cá — demo/dados/xkey_marketplace.js) ---
@@ -180,6 +192,7 @@ CHAVE_COBRANCA_DEMO="$(node -e "console.log(require('crypto').createHash('sha256
 XKEYCHAT_LIBERADO= XKEYCHAT_AGENDADO= \
 MAGENTO2_LIBERADO= MAGENTO2_AGENDADO= MAGENTO2_CHAVE_CRIPTOGRAFIA="$MAGENTO2_CHAVE_DEMO" \
 LOJAINTEGRADA_LIBERADO= LOJAINTEGRADA_AGENDADO= LOJAINTEGRADA_CHAVE_CRIPTOGRAFIA="$LOJAINTEGRADA_CHAVE_DEMO" \
+ANYMARKET_LIBERADO= ANYMARKET_AGENDADO= ANYMARKET_CHAVE_CRIPTOGRAFIA="$ANYMARKET_CHAVE_DEMO" \
 PLUG4MARKET_LIBERADO= PLUG4MARKET_AGENDADO= PLUG4MARKET_CHAVE_CRIPTOGRAFIA="$PLUG4MARKET_CHAVE_DEMO" \
 ASSINATURA_LIBERADA= ASSINATURA_RETORNO_URL="http://127.0.0.1:$PORTA_API" \
 CONCILIADORA_URL_SIMULADA="http://127.0.0.1:$PORTA_CONCILIADORA/api" OPEN_FINANCE_SIMULADO=S \

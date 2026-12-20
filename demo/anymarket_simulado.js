@@ -2,7 +2,7 @@
 // da máquina). Nenhum teste do SAX Web chama a AnyMarket de verdade.
 // Sobe junto com a API demo (subir.sh); a integração AnyMarket da empresa 1 do demo aponta a URL para cá
 // (demo/dados/anymarket.js).
-// Sozinho: node demo/anymarket_simulado.js [porta]   (padrão 3096)
+// Sozinho: node demo/anymarket_simulado.js [porta]   (padrão 3104)
 // Nos testes: const sim = require('./demo/anymarket_simulado').criar(); const porta = await sim.ouvir(0); ... sim.fechar()
 //
 // Base /v2/. Autenticação pelo header gumgaToken (TOKEN abaixo; outro → 401) e o header platform (registrado em cada
@@ -263,6 +263,6 @@ function criar() {
 module.exports = { criar, dadosIniciais, montarPedido, cpfFicticio, TOKEN, MARKETPLACES };
 
 if (require.main === module) {
-  const p = Number(process.argv[2]) || 3096;
+  const p = Number(process.argv[2]) || 3104;
   criar().ouvir(p).then((x) => console.log(`AnyMarket simulada em http://127.0.0.1:${x}/v2/`));
 }
