@@ -11,8 +11,10 @@
  * Como o preço vai depende de "Controle de preço" do produto (ou da grade) na empresa (CONTROLE_PRECO, o
  * definitionPriceScope da AnyMarket):
  *   SKU              PATCH /v2/products/{produto}/skus/{sku} (merge-patch) { price: preço "de", sellPrice: preço "por" }.
- *                    {produto} = código da grade (grade_anymarket_ids) ou o código TIPO ID do produto; {sku} = código TIPO
- *                    SKU do produto (produto_anymarket_ids). Sem os dois códigos, erro definitivo.
+ *                    Códigos como o catálogo grava (etapa 2): variação de grade = id do produto da grade
+ *                    (grade_anymarket_ids, tipo ID) + id do SKU (produto_anymarket_ids, tipo ID); produto simples (ou
+ *                    código que falta) = procurado na AnyMarket pelo partnerId do SKU (código tipo SKU ou, sem ele, o
+ *                    código do produto): GET /v2/products?sku=. SKU que não está na AnyMarket = erro definitivo.
  *   SKU_MARKETPLACE  GET /v2/skus/marketplaces?partnerID={sku} e PUT /v2/skus/marketplaces/prices
  *                    [{ id do anúncio, price, discountPrice }] em todos os anúncios do SKU.
  *   COST             o preço sai do custo na AnyMarket: vai junto com o estoque (PUT stocks cost); aqui nada é enviado.
@@ -58,12 +60,24 @@ function montar(ctx, tabela, { hoje = hojeLocal() } = {}) {
 const valor = (v) => String(Number(v).toFixed(2)).replace('.', ',');
 const descricao = (m) => `preço ${valor(m.de)}${m.por < m.de ? ` por ${valor(m.por)}${m.validade ? ` até ${m.validade.split('-').reverse().join('/')}` : ''}` : ''}`;
 
-async function enviarSku(http, l, m) {
-    const produtoId = l.gradeIds[0] || l.ids[0];
-    const skuId = l.skus[0];
-    if (!produtoId || !skuId) {
-        return { ok: false, definitivo: true, mensagem: 'Não enviado: faltam os códigos do produto e do SKU na AnyMarket (Produtos > Mais ações > AnyMarket)' };
+/** Produto e SKU da AnyMarket: { produtoId, skuId } ou null (não está na AnyMarket). */
+async function localizarSku(http, l, produto) {
+    if (l.grade && l.gradeIds[0] && l.ids[0]) return { produtoId: l.gradeIds[0], skuId: l.ids[0] };
+    const partner = l.skus[0] || String(produto);
+    const r = await http.chamar('GET', 'products', { query: { sku: partner, limit: 5 } });
+    for (const p of (Array.isArray(r) ? r : (r && r.content) || [])) {
+        const s = (p.skus || []).find((x) => texto(x.partnerId) === partner);
+        if (s) return { produtoId: p.id, skuId: s.id };
     }
+    return null;
+}
+
+async function enviarSku(http, l, m, produto) {
+    const achado = await localizarSku(http, l, produto);
+    if (!achado) {
+        return { ok: false, definitivo: true, mensagem: `Não enviado: o SKU ${l.skus[0] || produto} não está na AnyMarket (envie o produto pelo catálogo ou confira o código em Produtos > Mais ações > AnyMarket)` };
+    }
+    const { produtoId, skuId } = achado;
     try {
         await http.chamar('PATCH', `products/${encodeURIComponent(produtoId)}/skus/${encodeURIComponent(skuId)}`, { corpo: { price: m.de, sellPrice: m.por }, tipoConteudo: 'application/merge-patch+json' });
     } catch (erro) {
@@ -119,7 +133,7 @@ async function enviar(conf, http, produtos, opcoes = {}) {
         if (m.problema) { resultado.set(produto, { ok: false, definitivo: true, mensagem: `Não enviado: ${m.problema}` }); continue; }
         const l = ligados.get(produto);
         try {
-            resultado.set(produto, l.controle === 'SKU_MARKETPLACE' ? await enviarAnuncios(http, l, m, produto) : await enviarSku(http, l, m));
+            resultado.set(produto, l.controle === 'SKU_MARKETPLACE' ? await enviarAnuncios(http, l, m, produto) : await enviarSku(http, l, m, produto));
         } catch (erro) {
             resultado.set(produto, { ok: false, mensagem: `Não enviado: ${erro.message}` });
         }

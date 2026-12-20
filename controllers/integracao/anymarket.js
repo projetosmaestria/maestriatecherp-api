@@ -42,13 +42,18 @@ const texto = (v) => String(v ?? '').trim();
  */
 const CAMPOS = [
     // Dados
-    { campo: 'integrar_produto', coluna: 'INTEGRAR_PRODUTO', tipo: 'sn', rotulo: 'Integrar produtos (catálogo, etapa 2)' },
+    { campo: 'integrar_produto', coluna: 'INTEGRAR_PRODUTO', tipo: 'sn', rotulo: 'Enviar o catálogo (produtos, grades, marcas, categorias e fotos)' },
     { campo: 'integrar_preco', coluna: 'INTEGRAR_PRECO_PRODUTO', tipo: 'sn', rotulo: 'Enviar os preços' },
     { campo: 'tabela_preco_produto_id', coluna: 'TABELA_PRECO_PRODUTO_ID', tipo: 'int', tabela: 'publico.tab_precos', rotulo: 'Tabela de preços enviada' },
     // Estoques
     { campo: 'integrar_estoque', coluna: 'INTEGRAR_ESTOQUE', tipo: 'sn', rotulo: 'Enviar o estoque' },
     { campo: 'calculo_estoque', coluna: 'SINCRONIZAR_ESTOQUE', tipo: 'lista', lista: configuracao.CALCULOS_ESTOQUE, rotulo: 'Cálculo do estoque' },
     { campo: 'produto_estoque_por', coluna: 'SINCRONIZAR_PRODUTO_ESTOQUE', tipo: 'lista', lista: configuracao.PRODUTO_POR, rotulo: 'Estoque enviado pelo código' },
+    { campo: 'estoque_por_local', coluna: 'ESTOQUE_POR_LOCAL', tipo: 'sn', opcional: true, rotulo: 'Enviar o estoque por local (um local da AnyMarket por setor)' },
+    // Catálogo: medidas do produto (cm) pelas características, como o desktop
+    { campo: 'caracteristica_largura_id', coluna: 'CARACTERISTICA_LARGURA_ID', tipo: 'int', tabela: 'publico.caracteristicas', rotulo: 'Característica da largura (cm)' },
+    { campo: 'caracteristica_altura_id', coluna: 'CARACTERISTICA_ALTURA_ID', tipo: 'int', tabela: 'publico.caracteristicas', rotulo: 'Característica da altura (cm)' },
+    { campo: 'caracteristica_comprimento_id', coluna: 'CARACTERISTICA_COMPRIMENTO_ID', tipo: 'int', tabela: 'publico.caracteristicas', rotulo: 'Característica do comprimento (cm)' },
     // Pedidos
     { campo: 'importar_pagos', coluna: 'SINCRONIZAR_PEDIDOS', tipo: 'sn', rotulo: 'Importar pedidos pagos' },
     { campo: 'pagos_como', coluna: 'SINCRONIZAR_PEDIDOS_ORCAMENTOS', tipo: 'lista', lista: configuracao.PAGOS_COMO, rotulo: 'Pedidos pagos entram como' },
@@ -190,6 +195,8 @@ async function validar(b, antes) {
     r.url = texto(valor('url'));
     if (!configuracao.urlValida(r.url)) problemas.push('Endereço da API inválido (comece com https:// e use até 200 caracteres; vazio = o da AnyMarket)');
     for (const c of CAMPOS) {
+        // Coluna da etapa 2 ainda não criada na base (script não aplicado): fica como está
+        if (c.opcional && !(await configuracao.temColuna('integracao_anymarket', c.coluna))) continue;
         const v = valor(c.campo);
         if (c.tipo === 'sn') {
             r.valores[c.coluna] = texto(v).toUpperCase() === 'S' ? 'S' : 'N';

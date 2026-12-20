@@ -1,7 +1,7 @@
 /*
  * AnyMarket — rotinas agendadas: leitura do feed de pedidos a cada 5 minutos (pedidos.js, como o desktop) e fila
  * ANYMARKET a cada minuto (fila.js: varredura do retorno — nota, XML, rastreio, cancelamento — e envio de estoque e
- * preço). Objetos de catálogo (produto, grade, marca, categorias, setor, foto) ficam na fila para a etapa 2.
+ * preço; desde a etapa 2, também o catálogo: produto, grade, marca, categorias, local de estoque e fotos).
  *
  * SÓ rodam com ANYMARKET_AGENDADO=S no ambiente da API e nunca com SAX_SEM_CRON (demo/sem-cron.js): a API de
  * desenvolvimento não dispara nada sozinha. As chamadas à AnyMarket fora da máquina ainda exigem ANYMARKET_LIBERADO=S

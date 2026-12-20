@@ -13,9 +13,11 @@ const cripto = require('../../marketplace/mercado_livre/cripto');
  * da API v3: CREDENCIAIS_WEB guarda também client_id/client_secret quando houver (tipo_autenticacao OAUTH).
  * Nenhum segredo sai desta camada: as telas recebem só "configurado" (paraTela).
  *
- * Colunas do desktop reaproveitadas com o mesmo sentido (ver 02_desktop_telas_banco.md). Fora da web nesta etapa: FTP
- * (decisão 13: fotos pela URL da API), características de medida (etapa 2, catálogo), faturamento do Full (etapa 3:
- * MAGALU_FULFILLMENT, transação/série/plano, aviso, WhatsApp) e TABELA_PRECO_ID (sem uso no desktop).
+ * Colunas do desktop reaproveitadas com o mesmo sentido (ver 02_desktop_telas_banco.md), inclusive as características de
+ * medida do catálogo (CARACTERISTICA_LARGURA_ID/_ALTURA_ID/_COMPRIMENTO_ID, etapa 2). Coluna nova da web na etapa 2:
+ * ESTOQUE_POR_LOCAL (S = estoque enviado por local de estoque da AnyMarket, um local por setor; N = a soma dos setores,
+ * como o desktop). Fora da web: FTP (decisão 13: fotos pela URL da API), faturamento do Full (etapa 3: MAGALU_FULFILLMENT,
+ * transação/série/plano, aviso, WhatsApp) e TABELA_PRECO_ID (sem uso no desktop).
  */
 
 const CAMPOS_SEGREDO = ['token', 'client_id', 'client_secret'];
@@ -152,6 +154,11 @@ function montar(l, { setores = [], vendedores = [] } = {}, env = process.env) {
         formulaEstoque: texto(l.FORMULA_ESTOQUE),
         produtoEstoquePor: umDe(l.SINCRONIZAR_PRODUTO_ESTOQUE, PRODUTO_POR, 'SKU'),
         setores: setores.map((s) => Number(s.setor)).filter(Boolean),
+        estoquePorLocal: sn(l.ESTOQUE_POR_LOCAL, false),
+        // Catálogo (etapa 2): características com a largura, a altura e o comprimento do produto (em cm)
+        caracteristicaLargura: Number(l.CARACTERISTICA_LARGURA_ID) || null,
+        caracteristicaAltura: Number(l.CARACTERISTICA_ALTURA_ID) || null,
+        caracteristicaComprimento: Number(l.CARACTERISTICA_COMPRIMENTO_ID) || null,
         // Pedidos
         importarPagos: sn(l.SINCRONIZAR_PEDIDOS, false),
         importarPendentes: sn(l.SINCRONIZAR_ORCAMENTOS, false),
@@ -222,6 +229,10 @@ function paraTela(conf, l) {
         formula_marcacoes: marcacoesDaFormula(conf.formulaEstoque),
         produto_estoque_por: conf.produtoEstoquePor,
         setores: conf.setores,
+        estoque_por_local: s(conf.estoquePorLocal),
+        caracteristica_largura_id: conf.caracteristicaLargura,
+        caracteristica_altura_id: conf.caracteristicaAltura,
+        caracteristica_comprimento_id: conf.caracteristicaComprimento,
         importar_pagos: s(conf.importarPagos),
         importar_pendentes: s(conf.importarPendentes),
         pagos_como: conf.pagosComo,
@@ -270,12 +281,14 @@ const COLUNAS = `ID, EMPRESA_ID, ATIVO, INTEGRACAO_AUTOMATICA, CONVERT(URL USING
     SEPARAR_PRODUTOS_PEDIDO, ATUALIZA_PEDIDO_ENVIADO_FATURAR, INTEGRA_ESTOQUE_SINCRONIZAR_PED, INTEGRA_TRANSPORTADORA_ESTADO,
     ATUALIZAR_PEDIDO_CONEMB, ATUALIZAR_PEDIDO_OCORREN, REMOVER_PEDIDO_FILA, SINCRONIZAR_PRODUTO_PEDIDO, NOME_CLIENTE_BILLING_ADDRESS,
     ENDERECO_CLIENTE_BILLING_ADDRES, CALCULAR_IPI_PEDIDO, VENDEDOR_PADRAO_ID, TRANSPORTADORA_PADRAO_ID, REMOVE_FULFILLMENT_SEM_ENDERECO,
-    DATE_FORMAT(DATA_ALTERACAO_WEB, '%Y-%m-%d %H:%i:%s') AS DATA_ALTERACAO_WEB`;
+    CARACTERISTICA_LARGURA_ID, CARACTERISTICA_ALTURA_ID, CARACTERISTICA_COMPRIMENTO_ID, DATE_FORMAT(DATA_ALTERACAO_WEB, '%Y-%m-%d %H:%i:%s') AS DATA_ALTERACAO_WEB`;
 
 /** Linha da empresa (com segredos — uso interno) ou null. */
 async function linha(empresaId, transaction) {
     const { principal, bancoEmpresa } = db();
-    const [l] = await principal.query(`SELECT ${COLUNAS} FROM ${bancoEmpresa.banco('principal')}.integracao_anymarket
+    // ESTOQUE_POR_LOCAL: coluna da etapa 2 (script_integracao_anymarket.sql, seção 6); sem ela, vale a soma dos setores
+    const porLocal = (await temColuna('integracao_anymarket', 'ESTOQUE_POR_LOCAL', transaction)) ? 'ESTOQUE_POR_LOCAL' : "'N' AS ESTOQUE_POR_LOCAL";
+    const [l] = await principal.query(`SELECT ${COLUNAS}, ${porLocal} FROM ${bancoEmpresa.banco('principal')}.integracao_anymarket
          WHERE EMPRESA_ID = :empresaId ORDER BY (ATIVO = 'S') DESC, ID LIMIT 1`,
     { type: QueryTypes.SELECT, replacements: { empresaId: Number(empresaId) || 0 }, transaction });
     return l || null;

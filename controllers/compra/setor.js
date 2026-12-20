@@ -318,6 +318,7 @@ module.exports.create = async function(req, res) {
 
 		const setor = await lerSetor(codigo);
 		await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: 'I', depois: paraLog(setor), descricao: rotulo(setor) });
+		await require('../../services/integracao/anymarket/enfileirar').setor(codigo);
 		res.json(setor);
 	}catch(erro){
 		console.log(erro)
@@ -349,6 +350,7 @@ module.exports.update = async function(req, res) {
 		});
 		const depois = await lerSetor(codigo);
 		await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: 'A', antes: paraLog(atual), depois: paraLog(depois), descricao: rotulo(depois) });
+		await require('../../services/integracao/anymarket/enfileirar').setor(codigo);
 		res.json(depois);
 	}catch(erro){
 		console.log(erro)

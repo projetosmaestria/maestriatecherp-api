@@ -8,11 +8,11 @@ const { QueryTypes } = require('sequelize');
  * Só as empresas com a integração ligada e PROCESSADO_POR = 'WEB' (as demais continuam com o desktop). O envio olha o
  * ESTADO ATUAL do registro (estoque e preço de agora, nota e pedido de agora): várias mudanças viram um envio só.
  *
- * Objetos enviados pela web (prioridades do desktop): PRECO_PRODUTO 11 (ID_OBJETO = produto, precos.js),
- * ESTOQUE_PRODUTO 12 (ID_OBJETO = linha de prod_setor, estoque.js), STATUS_PEDIDO 17, XML_NOTA_FISCAL 18, NOTA_FISCAL 19
- * e RASTREIO_TRANSPORTADORA 20 (retorno.js). Os objetos de catálogo (PRODUTO, GRADE, MARCA, CATEGORIA, GRUPO, SUBGRUPO,
- * SETOR_ESTOQUE, FOTO_PRODUTO, FOTO_GRADE) ficam para a etapa 2: continuam na fila, parados e marcados "não enviado:
- * etapa 2", sem ser apagados (o envio do catálogo pela web vai usá-los).
+ * Objetos enviados pela web (prioridades do desktop): catálogo (etapa 2, catalogo.js) SETOR_ESTOQUE 0, MARCA_PRODUTO 5,
+ * CATEGORIA_PRODUTO 6, GRUPO_PRODUTO 7, SUBGRUPO_PRODUTO 8, PRODUTO 9, FOTO_PRODUTO 13, GRADE 14 e FOTO_GRADE 15;
+ * PRECO_PRODUTO 11 (ID_OBJETO = produto, precos.js), ESTOQUE_PRODUTO 12 (ID_OBJETO = linha de prod_setor, estoque.js),
+ * STATUS_PEDIDO 17, XML_NOTA_FISCAL 18, NOTA_FISCAL 19 e RASTREIO_TRANSPORTADORA 20 (retorno.js). Objeto que a
+ * integração não envia fica parado, marcado "não enviado" (a tela permite excluir).
  *
  * Tentativas: sucesso apaga a linha (só se ninguém a renovou durante o envio: DATA_CADASTRO igual à lida); erro grava
  * RESULTADO e DATA_INTEGRACAO e conta em CONTEUDO_JSON.tentativas, com nova tentativa automática depois de 5, 15, 60 e
@@ -27,9 +27,12 @@ const API = 'ANYMARKET';
 const MAX_TENTATIVAS = 5;
 const ESPERAS_MINUTOS = [5, 15, 60, 240];
 const POR_RODADA = 300;
-const OBJETOS_WEB = ['PRECO_PRODUTO', 'ESTOQUE_PRODUTO', 'STATUS_PEDIDO', 'XML_NOTA_FISCAL', 'NOTA_FISCAL', 'RASTREIO_TRANSPORTADORA'];
-const OBJETOS_ETAPA_2 = ['SETOR_ESTOQUE', 'MARCA_PRODUTO', 'CATEGORIA_PRODUTO', 'GRUPO_PRODUTO', 'SUBGRUPO_PRODUTO', 'PRODUTO', 'FOTO_PRODUTO', 'GRADE', 'FOTO_GRADE'];
-const PRIORIDADES = { PRECO_PRODUTO: 11, ESTOQUE_PRODUTO: 12, STATUS_PEDIDO: 17, XML_NOTA_FISCAL: 18, NOTA_FISCAL: 19, RASTREIO_TRANSPORTADORA: 20 };
+const OBJETOS_CATALOGO = ['SETOR_ESTOQUE', 'MARCA_PRODUTO', 'CATEGORIA_PRODUTO', 'GRUPO_PRODUTO', 'SUBGRUPO_PRODUTO', 'PRODUTO', 'FOTO_PRODUTO', 'GRADE', 'FOTO_GRADE'];
+const OBJETOS_WEB = [...OBJETOS_CATALOGO, 'PRECO_PRODUTO', 'ESTOQUE_PRODUTO', 'STATUS_PEDIDO', 'XML_NOTA_FISCAL', 'NOTA_FISCAL', 'RASTREIO_TRANSPORTADORA'];
+const PRIORIDADES = {
+    SETOR_ESTOQUE: 0, MARCA_PRODUTO: 5, CATEGORIA_PRODUTO: 6, GRUPO_PRODUTO: 7, SUBGRUPO_PRODUTO: 8, PRODUTO: 9, PRECO_PRODUTO: 11, ESTOQUE_PRODUTO: 12,
+    FOTO_PRODUTO: 13, GRADE: 14, FOTO_GRADE: 15, STATUS_PEDIDO: 17, XML_NOTA_FISCAL: 18, NOTA_FISCAL: 19, RASTREIO_TRANSPORTADORA: 20,
+};
 const NOMES_OBJETO = {
     ESTOQUE_PRODUTO: 'Estoque do produto', PRECO_PRODUTO: 'Preço do produto', NOTA_FISCAL: 'Nota fiscal (faturado)', XML_NOTA_FISCAL: 'XML da nota fiscal',
     RASTREIO_TRANSPORTADORA: 'Rastreio (enviado/entregue)', STATUS_PEDIDO: 'Situação do pedido (cancelado)', PRODUTO: 'Produto', FOTO_PRODUTO: 'Fotos do produto',
@@ -154,8 +157,20 @@ function resultadoDoErro(erro) {
     return { ok: false, mensagem: `Erro ao enviar: ${erro && erro.message ? erro.message : erro}` };
 }
 
-/** Envia um grupo de linhas da mesma empresa e do mesmo objeto. Devolve [{ p, r }]. */
-async function enviarGrupo(conf, http, objeto, linhas) {
+/** Envia um grupo de linhas da mesma empresa e do mesmo objeto. Devolve [{ p, r }]. rodada: catálogos da rodada (testes: dados, opcoesCatalogo). */
+async function enviarGrupo(conf, http, objeto, linhas, rodada = {}) {
+    if (OBJETOS_CATALOGO.includes(objeto)) {
+        rodada.catalogos = rodada.catalogos || new Map();
+        if (!rodada.catalogos.has(conf.empresaId)) rodada.catalogos.set(conf.empresaId, require('./catalogo').criarCatalogo(conf, http, rodada.dados || undefined, rodada.opcoesCatalogo || {}));
+        const catalogo = rodada.catalogos.get(conf.empresaId);
+        const saida = [];
+        for (const p of linhas) {
+            let r;
+            try { r = await catalogo.processar(objeto, Number(p.id_objeto)); } catch (erro) { r = resultadoDoErro(erro); }
+            saida.push({ p, r });
+        }
+        return saida;
+    }
     if (objeto === 'ESTOQUE_PRODUTO' || objeto === 'PRECO_PRODUTO') {
         const estoque = objeto === 'ESTOQUE_PRODUTO';
         const ligado = estoque ? conf.integrarEstoque : conf.integrarPreco;
@@ -166,7 +181,7 @@ async function enviarGrupo(conf, http, objeto, linhas) {
         const produtos = [...new Set(linhas.map(produto).filter((n) => n > 0))];
         let mapa = new Map();
         try {
-            if (produtos.length) mapa = await require(estoque ? './estoque' : './precos').enviar(conf, http, produtos);
+            if (produtos.length) mapa = await require(estoque ? './estoque' : './precos').enviar(conf, http, produtos, { rodada });
         } catch (erro) {
             return linhas.map((p) => ({ p, r: resultadoDoErro(erro) }));
         }
@@ -191,7 +206,7 @@ async function enviarGrupo(conf, http, objeto, linhas) {
  * Processa a fila. opcoes: { empresaId, ids (escolhidas na tela), manual (tela: tenta também as esgotadas), req,
  * http (testes: conf → cliente), configuracoes (testes) }. Devolve { processadas, enviadas, erros, itens }.
  */
-async function processar({ empresaId = 0, ids = [], manual = false, req = null, http = null, configuracoes = null } = {}) {
+async function processar({ empresaId = 0, ids = [], manual = false, req = null, http = null, configuracoes = null, rodada = {} } = {}) {
     return comTrava(async () => {
         const filtros = ["API = 'ANYMARKET'", 'OBJETO IN (:objetos)'];
         const repl = { objetos: OBJETOS_WEB };
@@ -225,7 +240,7 @@ async function processar({ empresaId = 0, ids = [], manual = false, req = null, 
         const esgotadas = new Map();
         for (const g of ordem) {
             if (!clientes.has(g.conf.empresaId)) clientes.set(g.conf.empresaId, http ? http(g.conf) : require('./cliente_http').criarCliente(g.conf, { origem: 'fila' }));
-            const resultados = await enviarGrupo(g.conf, clientes.get(g.conf.empresaId), g.objeto, g.linhas);
+            const resultados = await enviarGrupo(g.conf, clientes.get(g.conf.empresaId), g.objeto, g.linhas, rodada);
             for (const { p, r } of resultados) {
                 resumo.processadas += 1;
                 if (r.ok) resumo.enviadas += 1; else resumo.erros += 1;
@@ -286,7 +301,7 @@ function paraTela(p) {
         id: Number(p.id), objeto: p.objeto, objeto_nome: NOMES_OBJETO[p.objeto] || p.objeto, id_objeto: Number(p.id_objeto), empresa: Number(p.empresa),
         prioridade: Number(p.prioridade) || 0, valor: p.valor || '', resultado: texto(p.resultado), data_cadastro: p.data_cadastro, data_integracao: p.data_integracao,
         tentativas: tentativasDe(p), situacao: s, descricao: p.descricao || '', produto_id: Number(p.produto_id) || null,
-        situacao_nome: { aguardando: 'Aguardando envio', com_erro: 'Com erro (nova tentativa automática)', esgotada: 'Com erro (aguarda você)', nao_enviado: OBJETOS_ETAPA_2.includes(p.objeto) ? 'Não enviado: catálogo fica para a etapa 2' : 'Não enviado pela integração (exclua)' }[s],
+        situacao_nome: { aguardando: 'Aguardando envio', com_erro: 'Com erro (nova tentativa automática)', esgotada: 'Com erro (aguarda você)', nao_enviado: 'Não enviado pela integração (exclua)' }[s],
         pode_reenviar: s !== 'nao_enviado',
     };
 }
@@ -294,12 +309,18 @@ function paraTela(p) {
 const DESCRICAO = () => `CASE
     WHEN q.OBJETO = 'ESTOQUE_PRODUTO' THEN (SELECT CONCAT(TRIM(cp.DESCRICAO), ' (setor ', ps.SETOR, ')') FROM ${B('principal')}.prod_setor ps JOIN ${B('publico')}.cad_prod cp ON cp.CODIGO = ps.PRODUTO WHERE ps.CODIGO = q.ID_OBJETO)
     WHEN q.OBJETO IN ('PRECO_PRODUTO', 'PRODUTO', 'FOTO_PRODUTO') THEN (SELECT TRIM(DESCRICAO) FROM ${B('publico')}.cad_prod WHERE CODIGO = q.ID_OBJETO)
+    WHEN q.OBJETO IN ('GRADE', 'FOTO_GRADE') THEN (SELECT TRIM(DESCRICAO) FROM ${B('publico')}.grades WHERE CODIGO = q.ID_OBJETO)
+    WHEN q.OBJETO = 'MARCA_PRODUTO' THEN (SELECT TRIM(DESCRICAO) FROM ${B('publico')}.cad_pmar WHERE CODIGO = q.ID_OBJETO)
+    WHEN q.OBJETO = 'CATEGORIA_PRODUTO' THEN (SELECT TRIM(DESCRICAO) FROM ${B('publico')}.cad_categ WHERE CODIGO = q.ID_OBJETO)
+    WHEN q.OBJETO = 'GRUPO_PRODUTO' THEN (SELECT TRIM(NOME) FROM ${B('publico')}.cad_pgru WHERE CODIGO = q.ID_OBJETO)
+    WHEN q.OBJETO = 'SUBGRUPO_PRODUTO' THEN (SELECT TRIM(DESCRICAO) FROM ${B('publico')}.subgrupos WHERE ID = q.ID_OBJETO)
+    WHEN q.OBJETO = 'SETOR_ESTOQUE' THEN (SELECT TRIM(NOME) FROM ${B('principal')}.setores WHERE CODIGO = q.ID_OBJETO)
     WHEN q.OBJETO IN ('NOTA_FISCAL', 'XML_NOTA_FISCAL') THEN (SELECT CONCAT('Nota ', n.NUMERO_NF, ' do pedido ', n.PEDIDO) FROM ${B('principal')}.cad_nf n WHERE n.CODIGO = q.ID_OBJETO)
     WHEN q.OBJETO = 'RASTREIO_TRANSPORTADORA' THEN (SELECT CONCAT('Rastreio ', TRIM(c.COD_RASTREIO)) FROM ${B('principal')}.codigo_rastreamento c WHERE c.CODIGO = q.ID_OBJETO)
     WHEN q.OBJETO = 'STATUS_PEDIDO' THEN CONCAT('Pedido ', q.ID_OBJETO)
     ELSE '' END`;
 const PRODUTO = () => `CASE WHEN q.OBJETO = 'ESTOQUE_PRODUTO' THEN (SELECT ps.PRODUTO FROM ${B('principal')}.prod_setor ps WHERE ps.CODIGO = q.ID_OBJETO)
-    WHEN q.OBJETO = 'PRECO_PRODUTO' THEN q.ID_OBJETO ELSE NULL END`;
+    WHEN q.OBJETO IN ('PRECO_PRODUTO', 'PRODUTO', 'FOTO_PRODUTO') THEN q.ID_OBJETO ELSE NULL END`;
 
 /** Lista da tela (situacao, objeto, busca, offset, limit). */
 async function listar(empresaId, q = {}) {
@@ -344,5 +365,5 @@ async function rotina(empresas) {
 
 module.exports = {
     API, MAX_TENTATIVAS, ESPERAS_MINUTOS, OBJETOS_WEB, PRIORIDADES, NOMES_OBJETO, processar, conferir, enfileirarProdutos, listar, linhasDaEmpresa, excluir,
-    rotina, notificarEsgotadas, OBJETOS_ETAPA_2, situacao, podeTentar, tentativasDe, paraTela, enviarGrupo, lerJson,
+    rotina, notificarEsgotadas, OBJETOS_CATALOGO, situacao, podeTentar, tentativasDe, paraTela, enviarGrupo, lerJson,
 };

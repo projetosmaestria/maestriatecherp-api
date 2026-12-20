@@ -23,6 +23,10 @@ const { QueryTypes } = require('sequelize');
  * Envio: PUT /v2/stocks [{ partnerId, quantity, cost, additionalTime }] em lotes de até 200 (limite da AnyMarket). O custo
  * médio vai junto, como o desktop (é o preço quando o produto tem o preço controlado pelo custo, CONTROLE_PRECO = COST),
  * e o prazo adicional é o "Prazo adicional (cross-docking)" do produto na empresa (PRAZO_ADICIONAL).
+ *
+ * Estoque por local (etapa 2, decisão 11; "Enviar o estoque por local" = ESTOQUE_POR_LOCAL): em vez da soma, uma linha
+ * por setor da integração com o saldo daquele setor e stockLocalId = o local de estoque da AnyMarket do setor (criado
+ * pelo catálogo com o nome do setor quando ainda não existe; id em setores.ANYMARKET_ID). O desktop só mandava a soma.
  */
 
 const db = () => require('../../../databases/sq_principal');
@@ -139,17 +143,38 @@ async function enviar(conf, http, produtos, opcoes = {}) {
         ok: true, nada: true, mensagem: mapa.get(p) ? 'produto sem código da AnyMarket nesta empresa: nada a enviar' : 'produto desmarcado para a AnyMarket nesta empresa: nada a enviar',
     }));
     const custoDe = await custos(comCodigo, opcoes);
+    // Estoque por local: local da AnyMarket de cada setor (erro aqui vale para todos os produtos)
+    const locais = new Map();
+    if (conf.estoquePorLocal && comCodigo.length) {
+        const localDoSetor = opcoes.localDoSetor || localDoSetorPadrao(conf, http, opcoes.rodada);
+        for (const s of setores) {
+            try { locais.set(s, await localDoSetor(s)); } catch (erro) {
+                throw new ErroEstoque(`não foi possível criar ou achar o local de estoque do setor ${s} na AnyMarket: ${erro.message}`, { configuracao: !!erro.definitivo });
+            }
+        }
+    }
     for (const produto of comCodigo) {
         let quantidade;
+        const porSetor = [];
         try {
-            quantidade = await saldoDoProduto(conf, produto, setores, opcoes);
+            if (locais.size) {
+                for (const s of setores) porSetor.push({ setor: s, quantidade: await saldoDoProduto(conf, produto, [s], opcoes) });
+                quantidade = r4(porSetor.reduce((t, x) => t + x.quantidade, 0));
+            } else {
+                quantidade = await saldoDoProduto(conf, produto, setores, opcoes);
+            }
         } catch (erro) {
             resultado.set(produto, { ok: false, mensagem: `Erro ao calcular o estoque: ${erro.message}` });
             continue;
         }
         const l = mapa.get(produto);
+        const cost = custoDe.has(produto) ? custoDe.get(produto) : undefined;
         for (const partnerId of partnerIds(conf, produto, l)) {
-            linhas.push({ produto, corpo: { partnerId, quantity: quantidade, cost: custoDe.has(produto) ? custoDe.get(produto) : undefined, additionalTime: l.prazo }, quantidade });
+            if (locais.size) {
+                for (const x of porSetor) linhas.push({ produto, corpo: { partnerId, quantity: x.quantidade, cost, additionalTime: l.prazo, stockLocalId: locais.get(x.setor) }, quantidade, porSetor });
+            } else {
+                linhas.push({ produto, corpo: { partnerId, quantity: quantidade, cost, additionalTime: l.prazo }, quantidade });
+            }
         }
     }
     // Um SKU recusado faz a AnyMarket recusar o lote inteiro: lote recusado (400/404/422) é reenviado um a um, para só o
@@ -177,12 +202,22 @@ async function enviar(conf, http, produtos, opcoes = {}) {
                     mensagem: `Não enviado: a AnyMarket recusou o estoque (SKU ${x.corpo.partnerId}): ${erroLote.message}${definitivo ? '. Confira o código em Produtos > Mais ações > AnyMarket' : ''}`,
                 });
             } else if (!anterior || anterior.ok) {
-                const codigos = linhas.filter((y) => y.produto === x.produto).map((y) => y.corpo.partnerId);
-                resultado.set(x.produto, { ok: true, quantidade: x.quantidade, mensagem: `estoque ${x.quantidade} enviado (SKU ${codigos.join(', ')})` });
+                const codigos = [...new Set(linhas.filter((y) => y.produto === x.produto).map((y) => y.corpo.partnerId))];
+                const detalhe = x.porSetor ? ` por local: ${x.porSetor.map((s) => `setor ${s.setor} = ${s.quantidade}`).join(', ')}` : '';
+                resultado.set(x.produto, { ok: true, quantidade: x.quantidade, mensagem: `estoque ${x.quantidade} enviado${detalhe} (SKU ${codigos.join(', ')})` });
             }
         }
     }
     return resultado;
+}
+
+/** Local de estoque da AnyMarket do setor pelo catálogo (um por rodada da fila, para conferir cada local uma vez só). */
+function localDoSetorPadrao(conf, http, rodada) {
+    const r = rodada || {};
+    r.catalogos = r.catalogos || new Map();
+    if (!r.catalogos.has(conf.empresaId)) r.catalogos.set(conf.empresaId, require('./catalogo').criarCatalogo(conf, http, r.dados || undefined, r.opcoesCatalogo || {}));
+    const catalogo = r.catalogos.get(conf.empresaId);
+    return (setor) => catalogo.localDoSetor(setor);
 }
 
 /**

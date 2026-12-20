@@ -7,9 +7,11 @@ const { QueryTypes } = require('sequelize');
  * Tabelas do desktop (publico):
  *   produto_anymarket_filial / grade_anymarket_filial  por empresa: INTEGRAR_ANYMARKET (S/N), PRAZO_ADICIONAL (cross-docking,
  *       dias, vai no estoque), CONTROLE_PRECO (SKU, SKU_MARKETPLACE ou COST: o definitionPriceScope da AnyMarket) e
- *       ATUALIZAR_CADASTRO_PRODUTO (S/N, usado no envio do catálogo, etapa 2);
+ *       ATUALIZAR_CADASTRO_PRODUTO (S/N: o envio do catálogo atualiza o cadastro que já está na AnyMarket);
  *   produto_anymarket_ids / grade_anymarket_ids / padronizado_anymarket_ids  códigos na AnyMarket por empresa, com o tipo
- *       (TIPO_CODIGO: SKU = código do SKU, ID = id do produto). Padronizado (kit) só tem códigos.
+ *       (TIPO_CODIGO). Produto (simples ou variação): SKU = partnerId do SKU (o código do estoque e dos pedidos), ID = id
+ *       do SKU na AnyMarket. Grade: ID = id do produto (com as variações) na AnyMarket. O envio do catálogo (catalogo.js)
+ *       e o "Ligar a um produto da AnyMarket" gravam assim. Padronizado (kit) só tem códigos.
  *   transportadora_anymarket      códigos da transportadora na AnyMarket (nome da forma de envio, sem empresa);
  *   fornecedor_anymarket_estados  UFs que a transportadora atende (escolha da transportadora do pedido pela UF).
  *

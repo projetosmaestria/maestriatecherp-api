@@ -3,7 +3,7 @@
  * conversão do pedido (datas, rateio do desconto, frete fora do total, situação, tipo de anúncio e vendedor,
  * intermediador, transportadora, cliente, parcelas), cliente HTTP (headers, 429, chamadas só locais), estoque (lotes,
  * código por SKU/PARTNER_ID, negativo vira 0, SKU recusado isolado), preço (promoção válida, SKU por merge-patch, anúncios,
- * pelo custo), fila (catálogo parado para a etapa 2), retorno (nota INVOICED, sem voltar atrás, cancelamento, pendência na
+ * pelo custo), fila (catálogo enviado desde a etapa 2; objeto desconhecido parado), retorno (nota INVOICED, sem voltar atrás, cancelamento, pendência na
  * transação do cancelamento), vínculos (validação) e as rotas (permissões, 422, auditoria).
  * Rodar: npx jest test/geral/anymarket.test.js
  */
@@ -234,14 +234,23 @@ describe('Preço', () => {
         expect(precos.montar(ctx({ PRECO: 0 }), 1).problema).toMatch(/zerado/);
     });
 
-    test('SKU: PATCH merge-patch no produto/sku; sem os códigos é definitivo; pelo custo não envia', async () => {
-        const lig = new Map([[101, { skus: ['555'], ids: ['444'], prazo: 0, controle: 'SKU', grade: 0, gradeIds: [] }]]);
-        const r = await precos.enviar(conf(), cliente(conf()), [101], { ligados: lig, contexto: contexto({ PROMOCAO: 40, PROMOCIONAL_MARCADO: 'S' }) });
+    test('SKU: PATCH merge-patch no produto/sku (variação: id da grade + id do SKU; simples: achado pelo partnerId); fora da AnyMarket é definitivo; pelo custo não envia', async () => {
+        const variacao = new Map([[101, { skus: ['555'], ids: ['444'], prazo: 0, controle: 'SKU', grade: 7, gradeIds: ['333'] }]]);
+        const r = await precos.enviar(conf(), cliente(conf()), [101], { ligados: variacao, contexto: contexto({ PROMOCAO: 40, PROMOCIONAL_MARCADO: 'S' }) });
         expect(r.get(101)).toMatchObject({ ok: true });
-        expect(estado().skus['444/555']).toEqual({ price: 50, sellPrice: 40 });
+        expect(estado().skus['333/444']).toEqual({ price: 50, sellPrice: 40 });
         expect(chamadas()[0]).toMatchObject({ metodo: 'PATCH', tipo: 'application/merge-patch+json' });
+        // Produto simples: procurado pelo partnerId do SKU (o código SKU gravado ou o código do produto)
+        const c = cliente(conf());
+        const marca = await c.chamar('POST', 'brands', { corpo: { name: 'Marca fictícia' } });
+        const categoria = await c.chamar('POST', 'categories', { corpo: { name: 'Categoria fictícia' } });
+        const produto = await c.chamar('POST', 'products', { corpo: { title: 'Produto fictício', description: 'x', category: { id: categoria.id }, brand: { id: marca.id }, skus: [{ title: 'Produto fictício', partnerId: '101', amount: 0, price: 10 }] } });
+        const simples = await precos.enviar(conf(), cliente(conf()), [101], { ligados: new Map([[101, { skus: [], ids: [], prazo: 0, controle: 'SKU', grade: 0, gradeIds: [] }]]), contexto: contexto() });
+        expect(simples.get(101)).toMatchObject({ ok: true });
+        expect(estado().produtos.find((p) => p.id === produto.id).skus[0]).toMatchObject({ price: 50, sellPrice: 50 });
         const sem = await precos.enviar(conf(), cliente(conf()), [101], { ligados: new Map([[101, { skus: ['555'], ids: [], prazo: 0, controle: 'SKU', grade: 0, gradeIds: [] }]]), contexto: contexto() });
         expect(sem.get(101)).toMatchObject({ ok: false, definitivo: true });
+        expect(sem.get(101).mensagem).toMatch(/não está na AnyMarket/);
         const custo = await precos.enviar(conf(), cliente(conf()), [101], { ligados: new Map([[101, { skus: ['555'], ids: ['444'], controle: 'COST', gradeIds: [] }]]), contexto: contexto() });
         expect(custo.get(101)).toMatchObject({ ok: true, nada: true });
     });
@@ -263,10 +272,13 @@ describe('Preço', () => {
 
 describe('Fila', () => {
     const linha = (extra = {}) => ({ id: 1, objeto: 'ESTOQUE_PRODUTO', id_objeto: 76, empresa: 1, data_cadastro: '2026-12-20 10:00:00', resultado: '', conteudo: '', ...extra });
-    test('catálogo fica parado (etapa 2), sem tentar; tentativas como na Loja Integrada', () => {
-        expect(fila.situacao(linha({ objeto: 'PRODUTO' }))).toBe('nao_enviado');
-        expect(fila.paraTela(linha({ objeto: 'FOTO_GRADE' })).situacao_nome).toMatch(/etapa 2/);
-        expect(fila.podeTentar(linha({ objeto: 'GRADE' }), { manual: true })).toBe(false);
+    test('catálogo enviado pela web (etapa 2); objeto desconhecido fica parado; tentativas como na Loja Integrada', () => {
+        expect(fila.situacao(linha({ objeto: 'PRODUTO' }))).toBe('aguardando');
+        expect(fila.podeTentar(linha({ objeto: 'GRADE' }))).toBe(true);
+        expect(fila.situacao(linha({ objeto: 'FOTO_PADRONIZADO' }))).toBe('nao_enviado');
+        expect(fila.paraTela(linha({ objeto: 'FOTO_PADRONIZADO' })).situacao_nome).toMatch(/Não enviado pela integração/);
+        expect(fila.podeTentar(linha({ objeto: 'FOTO_PADRONIZADO' }), { manual: true })).toBe(false);
+        expect(fila.PRIORIDADES).toMatchObject({ SETOR_ESTOQUE: 0, MARCA_PRODUTO: 5, CATEGORIA_PRODUTO: 6, GRUPO_PRODUTO: 7, SUBGRUPO_PRODUTO: 8, PRODUTO: 9, FOTO_PRODUTO: 13, GRADE: 14, FOTO_GRADE: 15 });
         expect(fila.situacao(linha({ objeto: 'XML_NOTA_FISCAL' }))).toBe('aguardando');
         expect(fila.situacao(linha({ resultado: 'x', conteudo: JSON.stringify({ cadastro: '2026-12-20 10:00:00', tentativas: 5 }) }))).toBe('esgotada');
         expect(fila.PRIORIDADES).toMatchObject({ PRECO_PRODUTO: 11, ESTOQUE_PRODUTO: 12, STATUS_PEDIDO: 17, XML_NOTA_FISCAL: 18, NOTA_FISCAL: 19, RASTREIO_TRANSPORTADORA: 20 });
@@ -369,12 +381,12 @@ describe('Rotas', () => {
         expect(executadas.filter((e) => /DELETE|INSERT|UPDATE/.test(e.sql))).toHaveLength(0);
     });
 
-    test('reenviar pendência do catálogo: 409 sem enviar', async () => {
+    test('reenviar pendência que a integração não envia: 409 sem enviar', async () => {
         regras.push([/FROM teste_principal\.pendencias_integracao WHERE API = 'ANYMARKET' AND EMPRESA_ID = :empresa AND ID IN/,
-            [{ id: 1, objeto: 'PRODUTO', id_objeto: 101, empresa: 1, data_cadastro: '2026-12-20 10:00:00', resultado: '', conteudo: '' }]]);
+            [{ id: 1, objeto: 'FOTO_PADRONIZADO', id_objeto: 101, empresa: 1, data_cadastro: '2026-12-20 10:00:00', resultado: '', conteudo: '' }]]);
         const r = await pedir(ctlFila.reenviar, { params: { id: '1' }, body: { ids: [1] } });
         expect(r.status).toBe(409);
-        expect(r.corpo.message).toMatch(/catálogo/);
+        expect(r.corpo.message).toMatch(/não são enviadas pela integração/);
     });
 
     test('configuração: ligar pela web sem token, tipo de recebimento e setores dá 422 com a lista', async () => {
