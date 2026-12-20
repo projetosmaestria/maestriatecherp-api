@@ -97555,7 +97555,7 @@
         "tags": [
           "Pedagogia - Disciplinas"
         ],
-        "description": "Lista as disciplinas (banco da Pedagogia) com sigla, valor da hora-aula, situação, quantidade de aulas e de cursos que a usam. Resposta { total, data }. Base sem o banco da Pedagogia responde 503 com o aviso.",
+        "description": "Lista as disciplinas (banco da Pedagogia) com sigla, valor da hora-aula, situação, quantidade e duração total das aulas (<code>carga_minutos</code>) e quantidade de cursos que a usam. Resposta { total, data }. Base sem o banco da Pedagogia responde 503 com o aviso.",
         "parameters": [
           {
             "name": "texto",

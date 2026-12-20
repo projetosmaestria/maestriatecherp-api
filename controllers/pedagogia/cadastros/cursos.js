@@ -35,6 +35,15 @@ const TIPOS_DESCONTO = { VALOR: 'Valor (R$)', PERCENTUAL: 'Percentual (%)' };
 const banco = () => require('../../../utils/banco_empresa').banco('pedagogico');
 const bancoPub = () => require('../../../utils/banco_empresa').banco('publico');
 
+// Campo do filtro avançado ligado a uma lista do curso (pacote, sub-pacote, disciplina): "é um destes" vale se algum
+// dos escolhidos está na lista do curso; o 0 do desktop ("pacote inteiro") não conta como vínculo
+const vinculo = (rotulo, tabela, coluna) => ({
+	rotulo, grupo: 'Estrutura', tipo: 'lista',
+	sql: `(SELECT GROUP_CONCAT(DISTINCT x.${coluna}) FROM ${banco()}.${tabela} x WHERE x.LIG_ID_CURSO = ${T}.ID_CURSO AND x.${coluna} <> 0)`,
+	semValor: `NOT EXISTS (SELECT 1 FROM ${banco()}.${tabela} x WHERE x.LIG_ID_CURSO = ${T}.ID_CURSO AND x.${coluna} <> 0)`,
+	emLista: (valores) => `EXISTS (SELECT 1 FROM ${banco()}.${tabela} x WHERE x.LIG_ID_CURSO = ${T}.ID_CURSO AND x.${coluna} IN (${valores}))`,
+});
+
 // Contagens (o banco vem da requisição: funções)
 const PACOTES = (PED) => `(SELECT COUNT(*) FROM ${PED}.curso_pacote cp WHERE cp.LIG_ID_CURSO = ${T}.ID_CURSO)`;
 const DISCIPLINAS = (PED) => `(SELECT COUNT(*) FROM ${PED}.curso_disciplina cd WHERE cd.LIG_ID_CURSO = ${T}.ID_CURSO)`;
@@ -115,6 +124,9 @@ module.exports = {
 		get qtd_turmas() { return { rotulo: 'Turmas do curso', grupo: 'Uso', tipo: 'numero', sql: TURMAS(banco()) }; },
 		get qtd_empresas() { return { rotulo: 'Empresas que usam o curso', grupo: 'Uso', tipo: 'numero', sql: EMPRESAS(banco()) }; },
 		get qtd_condicoes() { return { rotulo: 'Condições de parcelamento', grupo: 'Uso', tipo: 'numero', sql: CONDICOES(banco()) }; },
+		get pacote() { return vinculo('Pacote do curso', 'curso_pacote', 'LIG_ID_PACOTE'); },
+		get sub_pacote() { return vinculo('Sub-pacote do curso', 'curso_pacote', 'LIG_ID_PACOTESUB'); },
+		get disciplina() { return vinculo('Disciplina do curso', 'curso_disciplina', 'LIG_ID_DISCIPLINA'); },
 		get empresa() {
 			return {
 				rotulo: 'Empresa que usa o curso', grupo: 'Uso', tipo: 'lista',
@@ -175,14 +187,21 @@ module.exports = {
 		]);
 		return { categorias, relatorios, empresas, condicoes, pacotes, subpacotes, formatos: FORMATOS, avaliacoes: AVALIACOES, tipos_desconto: TIPOS_DESCONTO };
 	},
-	async opcoesFiltro({ consultar, PRI, PUB }, req) {
-		const [categorias, relatorios, empresas] = await Promise.all([
+	async opcoesFiltro({ consultar, PED, PRI, PUB }, req) {
+		const [categorias, relatorios, empresas, pacotes, subpacotes, disciplinas] = await Promise.all([
 			consultar(`SELECT CODIGO valor, DESCRICAO texto FROM ${PUB}.cad_status WHERE mostrar_curso = 'True' AND CODIGO <> 0 ORDER BY DESCRICAO`),
 			consultar(`SELECT ID_RELATORIO valor, DESCRICAO texto FROM ${PUB}.relatorio ORDER BY DESCRICAO`).catch(() => []),
 			filiais.condicao(req, 'e.FILIAL').then((cond) => consultar(`SELECT e.FILIAL valor, CONCAT(e.FILIAL, ' - ', COALESCE(NULLIF(TRIM(e.DESCRICAO_MULTIEMPRESA), ''), NULLIF(TRIM(e.NOME_FANTASIA), ''), e.RAZAO_SOCIAL)) texto FROM ${PRI}.empresas e WHERE 1 = 1 ${cond} ORDER BY e.FILIAL`)),
+			consultar(`SELECT ID_PACOTE valor, DESCRICAO texto FROM ${PED}.pacote WHERE ID_PACOTE <> 0 ORDER BY DESCRICAO`),
+			consultar(`SELECT s.ID_PACOTE_SUB valor, CONCAT(p.DESCRICAO, ' > ', s.DESCRICAO) texto FROM ${PED}.pacote_sub s JOIN ${PED}.pacote p ON p.ID_PACOTE = s.LIG_ID_PACOTE
+				WHERE s.ID_PACOTE_SUB <> 0 ORDER BY p.DESCRICAO, s.DESCRICAO`),
+			consultar(`SELECT ID_DISCIPLINA valor, CONCAT(DESCRICAO, IF(SIGLA <> '', CONCAT(' (', SIGLA, ')'), '')) texto FROM ${PED}.disciplina ORDER BY DESCRICAO LIMIT 2000`),
 		]);
 		const lista = (l) => l.map((x) => ({ valor: String(x.valor), texto: x.texto }));
-		return { categoria: lista(categorias), relatorio: lista(relatorios), empresa: lista(empresas) };
+		return {
+			categoria: lista(categorias), relatorio: lista(relatorios), empresa: lista(empresas),
+			pacote: lista(pacotes), sub_pacote: lista(subpacotes), disciplina: lista(disciplinas),
+		};
 	},
 
 	/** Listas do curso para o formulário, a visualização e a prévia. */

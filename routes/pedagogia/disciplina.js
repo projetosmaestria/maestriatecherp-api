@@ -13,7 +13,7 @@ const c = () => cadastros.controlador('disciplinas');
 router.get('/', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Pedagogia - Disciplinas'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Lista as disciplinas (banco da Pedagogia) com sigla, valor da hora-aula, situação, quantidade de aulas e de cursos que a usam. Resposta { total, data }. Base sem o banco da Pedagogia responde 503 com o aviso.` */
+    /* #swagger.description = `Lista as disciplinas (banco da Pedagogia) com sigla, valor da hora-aula, situação, quantidade e duração total das aulas (<code>carga_minutos</code>) e quantidade de cursos que a usam. Resposta { total, data }. Base sem o banco da Pedagogia responde 503 com o aviso.` */
     /* #swagger.parameters['texto'] = { in: 'query', type: 'string', description: 'Descrição ou sigla (ou o código).' } */
     /* #swagger.parameters['ativo'] = { in: 'query', type: 'string', description: 'S ativas, N inativas, vazio todas.' } */
     /* #swagger.parameters['ordem'] = { in: 'query', type: 'string', description: 'Ordenação em JSON: [{&quot;campo&quot;:&quot;descricao&quot;,&quot;ordem&quot;:&quot;asc&quot;}].' } */

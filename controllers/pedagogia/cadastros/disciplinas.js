@@ -17,6 +17,7 @@ module.exports = {
 
 	select: ({ PED }) => `${T}.ID_DISCIPLINA codigo, ${T}.DESCRICAO descricao, ${T}.SIGLA sigla, ${T}.VALOR valor_hora, ${ATIVO} ativo,
 		(SELECT COUNT(*) FROM ${PED}.aula a WHERE a.LIG_ID_DISCIPLINA = ${T}.ID_DISCIPLINA) qtd_aulas,
+		(SELECT COALESCE(ROUND(SUM(TIME_TO_SEC(a.DURACAO)) / 60), 0) FROM ${PED}.aula a WHERE a.LIG_ID_DISCIPLINA = ${T}.ID_DISCIPLINA) carga_minutos,
 		(SELECT COUNT(DISTINCT cd.LIG_ID_CURSO) FROM ${PED}.curso_disciplina cd WHERE cd.LIG_ID_DISCIPLINA = ${T}.ID_DISCIPLINA) qtd_cursos`,
 	busca: { textos: [`${T}.DESCRICAO`, `${T}.SIGLA`], codigos: [`${T}.ID_DISCIPLINA`] },
 	filtros: {
