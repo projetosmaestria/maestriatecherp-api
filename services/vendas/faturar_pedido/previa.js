@@ -31,7 +31,8 @@ async function montar(codigo, { req, transacao: escolhida = 0, pedidos = [] } = 
 	const d = ds[0];
 	const p = d.pedido;
 	const filial = num(p.FILIAL);
-	const transacoesLista = (await transacaoVenda.listar(req, filial)).filter((t) => String(t.tipo || '').toUpperCase() === 'V');
+	// Venda (V) e outras saídas (O), como o desktop (decisão 5 da ordem de faturamento, 20/12/2026)
+	const transacoesLista = (await transacaoVenda.listar(req, filial)).filter((t) => ['V', 'O'].includes(String(t.tipo || '').toUpperCase()));
 	const codTr = num(escolhida) || num(p.TRANSACAO) || (transacoesLista[0] && num(transacoesLista[0].codigo)) || 0;
 	const tr = codTr ? await dados.transacao(filial, codTr) : null;
 	const series = (await dados.seriesDaEmpresa(filial)).map((s) => {

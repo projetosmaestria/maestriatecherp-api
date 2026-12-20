@@ -824,10 +824,12 @@ module.exports.delete = async function (req, res) {
       for (const titulo of nota.titulos) {
         await auditoria.registrar(req, {
           tabela: titulo.tipo === "P" ? "ct_pagar" : "ct_receb", entidade: titulo.tipo === "P" ? "Conta a pagar" : "Conta a receber",
-          registroId: titulo.codigo, acao: "E",
-          rotulos: { documento: "Documento", valor: "Valor" },
-          antes: { documento: titulo.documento, valor: titulo.valor },
-          descricao: `doc. ${titulo.documento} - excluído com o faturamento ${descricaoNota(nota)}`,
+          // Título da parcela do contrato gerado antes da nota: fica, só sem a ligação com ela (services/financeiro/faturamento_exclusao.js)
+          registroId: titulo.codigo, acao: Number(titulo.preservar) ? "A" : "E",
+          rotulos: { documento: "Documento", valor: "Valor", nota: "Faturamento" },
+          antes: Number(titulo.preservar) ? { nota: descricaoNota(nota) } : { documento: titulo.documento, valor: titulo.valor },
+          depois: Number(titulo.preservar) ? { nota: "" } : undefined,
+          descricao: Number(titulo.preservar) ? `doc. ${titulo.documento} - desligado do faturamento ${descricaoNota(nota)} excluído` : `doc. ${titulo.documento} - excluído com o faturamento ${descricaoNota(nota)}`,
         });
       }
     }

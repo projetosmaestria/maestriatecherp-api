@@ -31,6 +31,12 @@ const notaSaidaRegras = require('../nota_saida/regras');
  * e responsável numa nota só (até 50), na mesma transação: cad_nf.PEDIDO = 0, um vínculo por pedido, itens numerados na
  * ordem dos pedidos, vendedores de todos (limite da série), parcelas juntadas (forma igual) ou refeitas pela forma
  * escolhida (formas diferentes), crédito conferido uma vez para o total e a situação de cada pedido.
+ * Ordem de faturamento (20/12/2026, docs/ordem_faturamento/02_faturar_estornar.md): `faturar` aceita `ganchos` do modo
+ * ordem (services/vendas/ordem_faturamento/faturar.js), chamados dentro da mesma transação da nota: `aoCarregar` (ajusta
+ * os pedidos lidos: desconto e NBS da ordem, parcela do contrato), `titulos` (liga o título já existente da parcela do
+ * contrato), `aposGravar` (vínculos com a ordem), `aceitaContrato` e `permissaoCredito`. Transação de outras saídas
+ * (TIPO 'O') aceita também no faturar pedido comum (decisão 5). Contrato (TIPO 4), como o desktop: serviços somam só
+ * QTDE_FATURADA, a situação do contrato não muda e as parcelas não são marcadas em bloco.
  */
 
 class ErroFaturar extends Error {
@@ -85,11 +91,17 @@ function escolhas(corpo, pedido = 0, unico = true) {
 	return m;
 }
 
+// Contrato (cad_orca.TIPO 4): só pela ordem de faturamento, que fatura a parcela do mês (a situação do contrato não muda)
+const ehContrato = (p) => String(p && p.TIPO) === '4';
+const SITUACOES_CONTRATO = ['AI', 'AP', 'FP', 'FI'];
+
 /** Tipo, situação e fulfillment do pedido (o que impede faturar qualquer item dele). */
-function conferirSituacao(p, prefixo) {
+function conferirSituacao(p, prefixo, { aceitaContrato = false } = {}) {
 	const erros = [];
-	if (!regras.TIPOS_FATURAVEIS.includes(String(p.TIPO))) erros.push(`${prefixo}Só pedidos de venda e ordens de serviço podem ser faturados aqui (contratos e devoluções têm rotina própria).`);
-	if (!regras.SITUACOES_FATURAVEIS.includes(texto(p.SITUACAO).toUpperCase())) {
+	if (aceitaContrato && ehContrato(p)) {
+		if (!SITUACOES_CONTRATO.includes(texto(p.SITUACAO).toUpperCase())) erros.push(`${prefixo}O contrato está na situação ${texto(p.SITUACAO) || 'em branco'} (baixado, cancelado ou não aprovado): não é faturado.`);
+	} else if (!regras.TIPOS_FATURAVEIS.includes(String(p.TIPO))) erros.push(`${prefixo}Só pedidos de venda e ordens de serviço podem ser faturados aqui (contratos e devoluções têm rotina própria).`);
+	else if (!regras.SITUACOES_FATURAVEIS.includes(texto(p.SITUACAO).toUpperCase())) {
 		erros.push(`${prefixo}O pedido está na situação ${texto(p.SITUACAO) || 'em aberto'}: só pedidos aprovados (integral ou parcial) ou faturados em parte podem ser faturados.`);
 	}
 	if (['MERCADOLIVRE_FULFILLMENT', 'B2W_FULFILLMENT', 'MAGALU_FULFILLMENT'].some((col) => sn(p[col]))) {
@@ -145,7 +157,7 @@ function conferirItens(d, tr, corpo, { varios, empresa }) {
  * o plano, a forma de pagamento e o balanço (consultas).
  * @returns {{ tr, serie, pedidos: Array<{ d, produtos, servicos }>, setor, plano, geraFinanceiro, filial, vendedores, forma, tipoRecebimento }}
  */
-async function conferirVarios(ds, corpo, { req, transaction }) {
+async function conferirVarios(ds, corpo, { req, transaction, ganchos = {} }) {
 	const varios = ds.length > 1;
 	const base = ds[0];
 	const p = base.pedido;
@@ -157,14 +169,15 @@ async function conferirVarios(ds, corpo, { req, transaction }) {
 		const clientes = await dados.nomesClientes(ds.map((d) => d.pedido.CLIENTE), transaction);
 		erros.push(...regras.conferirJuncao(ds.map((d) => d.pedido), { clientes }));
 	}
-	for (const d of ds) erros.push(...conferirSituacao(d.pedido, prefixo(d)));
+	for (const d of ds) erros.push(...conferirSituacao(d.pedido, prefixo(d), { aceitaContrato: !!ganchos.aceitaContrato }));
 
 	const codTransacao = num(corpo.transacao) || num(p.TRANSACAO);
 	const tr = codTransacao ? await dados.transacao(filial, codTransacao, transaction) : null;
 	if (!codTransacao) erros.push('Escolha a transação do faturamento.');
 	else if (!tr) erros.push(`A transação ${codTransacao} não existe na empresa ${filial}.`);
 	else {
-		if (texto(tr.ENT_SAI).toUpperCase() !== 'S' || texto(tr.TIPO).toUpperCase() !== 'V') erros.push(`A transação ${codTransacao} - ${texto(tr.NOME)} não é de venda (saída).`);
+		// Venda (V) ou outras saídas (O: remessa, bonificação...), como o desktop (decisão 5 de 20/12/2026)
+		if (texto(tr.ENT_SAI).toUpperCase() !== 'S' || !['V', 'O'].includes(texto(tr.TIPO).toUpperCase())) erros.push(`A transação ${codTransacao} - ${texto(tr.NOME)} não é de venda nem de outras saídas.`);
 		if (texto(tr.ATIVA).toUpperCase() === 'N') erros.push(`A transação ${codTransacao} - ${texto(tr.NOME)} está inativa.`);
 		erros.push(...await transacaoVenda.validar({ codigo: codTransacao, filial, req, conferirVendedor: true, transaction }));
 		// Tipo de pessoa aceito pela transação (transacoes.TIPO_PESSOA × cad_clie.FIS_JUR)
@@ -260,7 +273,7 @@ async function conferir(d, corpo, opcoes) {
  * Bloqueio de venda do cliente (decisão 7 da etapa 1): 409 com os motivos; quem tem 017.21 (ou supervisor) pode liberar.
  * Com vários pedidos, conferido uma vez para o total da nota (decisão 7 da etapa 3), com os itens e os vendedores de todos.
  */
-async function conferirCredito(ds, c, corpo, { req, transaction }) {
+async function conferirCredito(ds, c, corpo, { req, transaction, permissao = PERMISSAO_LIBERAR_CREDITO }) {
 	const p = ds[0].pedido;
 	const todos = (campo) => ds.flatMap((d) => d[campo]);
 	const prodCalc = c.pedidos.flatMap((x) => x.produtos);
@@ -280,7 +293,7 @@ async function conferirCredito(ds, c, corpo, { req, transaction }) {
 	};
 	// Item em permuta (recusado) não tem liberação, nem pela 017.21 nem pelo supervisor (núcleo comum)
 	try {
-		return await nucleoSaida.conferirCredito({ entrada, req, transaction, permissao: PERMISSAO_LIBERAR_CREDITO, liberar: !!corpo.liberar_credito });
+		return await nucleoSaida.conferirCredito({ entrada, req, transaction, permissao, liberar: !!corpo.liberar_credito });
 	} catch (e) {
 		if (e instanceof nucleoSaida.ErroCredito) throw new ErroFaturar(409, e.message, e.erros, e.extra);
 		throw e;
@@ -291,6 +304,8 @@ const inserir = nucleoSaida.colunas.inserir;
 
 /** Dias que os vencimentos do pedido são empurrados (RECALC_VENCTO da empresa + ATUALIZAR_VENCIMENTO_PARCELAS da transação). */
 function deslocamento(p, c, emp, hoje) {
+	// Contrato: o vencimento vem do mês da ordem (o desktop empurrava pelos dias desde o cadastro do contrato)
+	if (ehContrato(p)) return 0;
 	return sn(emp.RECALC_VENCTO) && sn(c.tr.ATUALIZAR_VENCIMENTO_PARCELAS)
 		? Math.max(0, regras.diasEntre(String(p.DATA_CADASTRO instanceof Date ? p.DATA_CADASTRO.toISOString() : p.DATA_CADASTRO).slice(0, 10), hoje.data)) : 0;
 }
@@ -324,6 +339,8 @@ async function gravarTitulos(t, { ds, c, nf, numero, total, extras, hoje }) {
 /** Atualiza os itens do pedido e grava os vínculos dele com a nota (um registro de pedidos_nf por pedido — decisão 6). */
 async function vincularPedido(t, { d, x, nf, lotesUsados }) {
 	const pedido = num(d.pedido.CODIGO);
+	// Contrato: os serviços somam só o faturado; QTDE_MOV fica, para a parcela do mês seguinte (FuncoesVendas.pas l. 9307-9310)
+	const contrato = ehContrato(d.pedido);
 	await b.executar(`INSERT IGNORE INTO ${b.PRI()}.pedidos_nf (NF, PEDIDO, COMP_VEND) VALUES (:nf, :pedido, 'V')`, { nf, pedido }, t);
 	for (const i of x.produtos) {
 		await b.executar(`INSERT INTO ${b.PRI()}.itens_ped_fatur (PEDIDO, COMP_VEND, FATUR, SEQUENCIA, PROD_SERV, QTDE_MOV, QTDE_FATURADA)
@@ -334,8 +351,8 @@ async function vincularPedido(t, { d, x, nf, lotesUsados }) {
 	}
 	for (const i of x.servicos) {
 		await b.executar(`INSERT INTO ${b.PRI()}.itens_ped_fatur (PEDIDO, COMP_VEND, FATUR, SEQUENCIA, PROD_SERV, QTDE_MOV, QTDE_FATURADA)
-			VALUES (:pedido, 'V', :nf, :seq, 'S', :q, :q)`, { pedido, nf, seq: i.sequencia, q: i.quantidade }, t);
-		await b.executar(`UPDATE ${b.PRI()}.ser_orca SET QTDE_MOV = QTDE_MOV + :q, QTDE_FATURADA = QTDE_FATURADA + :q
+			VALUES (:pedido, 'V', :nf, :seq, 'S', :mov, :q)`, { pedido, nf, seq: i.sequencia, q: i.quantidade, mov: contrato ? 0 : i.quantidade }, t);
+		await b.executar(`UPDATE ${b.PRI()}.ser_orca SET ${contrato ? '' : 'QTDE_MOV = QTDE_MOV + :q, '}QTDE_FATURADA = QTDE_FATURADA + :q
 			WHERE ORCAMENTO = :pedido AND SEQUENCIA = :seq`, { pedido, seq: i.sequencia, q: i.quantidade }, t);
 	}
 }
@@ -349,14 +366,16 @@ async function atualizarSituacao(t, { d, c, corpo, hoje }) {
 	const atualizar = regras.atualizarSituacao(c.tr, corpo.atualizar_situacao);
 	const status = num(d.empresa && d.empresa.STATUS_PEDIDO_SEPAR_FINALIZADA);
 	const tudoFaturado = prods.every((l) => num(l.QTDE_FATURADA) >= num(l.QUANTIDADE) - 1e-7);
-	await b.executar(`UPDATE ${b.PRI()}.cad_orca SET ${atualizar ? 'SITUACAO = :situacao, ' : ''}SIT_SEPAR = :sitSepar, DATA_BAIXA = :data, HORA_BAIXA = :hora
+	// Contrato: a situação não muda e só a parcela do mês é marcada (pelo gancho da ordem), como o desktop (l. 9487-9497)
+	const contrato = ehContrato(d.pedido);
+	await b.executar(`UPDATE ${b.PRI()}.cad_orca SET ${atualizar && !contrato ? 'SITUACAO = :situacao, ' : ''}SIT_SEPAR = :sitSepar, DATA_BAIXA = :data, HORA_BAIXA = :hora
 		${status && tudoFaturado ? ', STATUS = :status' : ''} WHERE CODIGO = :pedido`, { situacao, sitSepar, data: hoje.data, hora: hoje.hora, status, pedido }, t);
 	// Parcelas do pedido: faturadas quando o pedido termina; faturado em parte, continuam para o próximo faturamento (que
 	// reparte o total dele nelas), como o desktop (FuncoesVendas.pas l. 9580-9610)
-	if (situacao === 'FI' && c.geraFinanceiro) {
+	if (situacao === 'FI' && c.geraFinanceiro && !contrato) {
 		await b.executar(`UPDATE ${b.PRI()}.par_orca SET FATURADO = 'S' WHERE ORCAMENTO = :pedido`, { pedido }, t);
 	}
-	return { pedido, situacao: atualizar ? situacao : texto(d.pedido.SITUACAO), sitSepar, atualizada: atualizar };
+	return { pedido, situacao: atualizar && !contrato ? situacao : texto(d.pedido.SITUACAO), sitSepar, atualizada: atualizar && !contrato };
 }
 
 /** Lista de pedidos do corpo/da rota: inteiros positivos, sem repetir, até o limite (422 acima — decisão 9). */
@@ -375,8 +394,9 @@ function listaDePedidos(codigos) {
  * corpo: { transacao, serie, numero_nf?, plano?, setor?, itens?: [{ pedido?, tipo, sequencia, quantidade }],
  * atualizar_situacao?, liberar_credito?, observacoes?, forma_pagamento? e tipo_recebimento? (vários pedidos) }.
  * Devolve { nota, numero, serie, total, titulos, situacao, pedidos: [{ pedido, situacao, situacao_separacao }], avisos }.
+ * `ganchos` (modo ordem): { aceitaContrato, permissaoCredito, aoCarregar(t, ds), titulos(t, contexto), aposGravar(t, contexto) }.
  */
-async function faturar(codigos, corpo = {}, { req } = {}) {
+async function faturar(codigos, corpo = {}, { req, ganchos = {} } = {}) {
 	const usuarioId = num(req && req.userId);
 	const lista = listaDePedidos(codigos);
 	const varios = lista.length > 1;
@@ -390,8 +410,9 @@ async function faturar(codigos, corpo = {}, { req } = {}) {
 		// Pedidos travados sempre na mesma ordem (do menor código), para dois faturamentos não se travarem um ao outro
 		const ds = [];
 		for (const codigo of [...lista].sort((a, z) => a - z)) ds.push(await dados.carregar(codigo, { transaction: t, travar: true }));
-		const c = await conferirVarios(ds, corpo, { req, transaction: t });
-		const credito = await conferirCredito(ds, c, corpo, { req, transaction: t });
+		if (ganchos.aoCarregar) await ganchos.aoCarregar(t, ds);
+		const c = await conferirVarios(ds, corpo, { req, transaction: t, ganchos });
+		const credito = await conferirCredito(ds, c, corpo, { req, transaction: t, permissao: ganchos.permissaoCredito || PERMISSAO_LIBERAR_CREDITO });
 		const hoje = nucleo.hojeLocal();
 		const p = ds[0].pedido;
 		const emp = ds[0].empresa || {};
@@ -514,7 +535,12 @@ async function faturar(codigos, corpo = {}, { req } = {}) {
 		const total = arred(tributos.total);
 
 		let titulos = { titulos: [], regerada: false };
-		if (c.geraFinanceiro) {
+		// Modo ordem: o título que a parcela do contrato já tem é ligado à nota em vez de gerar outro (decisão 7)
+		const ligados = c.geraFinanceiro && ganchos.titulos ? await ganchos.titulos(t, { ds, c, nota: chave, numero: numeracao.numero, total }) : null;
+		if (ligados) {
+			titulos = ligados;
+			avisos.push(...(ligados.avisos || []));
+		} else if (c.geraFinanceiro) {
 			const [cab] = await b.consultar(`SELECT * FROM ${b.PRI()}.cad_nf WHERE CODIGO = :chave`, { chave }, t);
 			titulos = await gravarTitulos(t, {
 				ds, c, nf: chave, numero: numeracao.numero, total, hoje,
@@ -534,6 +560,7 @@ async function faturar(codigos, corpo = {}, { req } = {}) {
 			situacoes.push(await atualizarSituacao(t, { d: x.d, c, corpo, hoje }));
 		}
 		await nucleoSaida.datasDeCompra(t, { cliente: num(p.CLIENTE), total, hoje, atualizaRede: sn(ds[0].parametros.ATUALIZA_DATA_COMPRA_REDE_GRUPO) });
+		if (ganchos.aposGravar) await ganchos.aposGravar(t, { ds, c, nota: chave, numero: numeracao.numero, total });
 
 		const codigosPedidos = ds.map((d) => num(d.pedido.CODIGO));
 		for (const [i, d] of ds.entries()) {
@@ -565,4 +592,4 @@ async function faturar(codigos, corpo = {}, { req } = {}) {
 	return r;
 }
 
-module.exports = { faturar, conferir, conferirVarios, listaDePedidos, ErroFaturar, PERMISSAO_LIBERAR_CREDITO, digitadosDoPedido, escolhas };
+module.exports = { faturar, conferir, conferirVarios, conferirCredito, listaDePedidos, ErroFaturar, PERMISSAO_LIBERAR_CREDITO, digitadosDoPedido, escolhas };
