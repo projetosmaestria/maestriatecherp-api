@@ -45,6 +45,10 @@ const TELAS = {
 		const f = require('../integracao/lojaintegrada_filtros');
 		return { nome: 'Pedidos da Loja Integrada', campos: f.campos(), permitido: f.permitido };
 	},
+	anymarket_pedidos: () => {
+		const f = require('../integracao/anymarket_filtros');
+		return { nome: 'Pedidos da AnyMarket', campos: f.campos(), permitido: f.permitido };
+	},
 	xkeychat_envios: () => {
 		const f = require('../integracao/xkeychat_filtros');
 		return { nome: 'Envios do XKEYchat', campos: f.campos(), permitido: f.permitido };
