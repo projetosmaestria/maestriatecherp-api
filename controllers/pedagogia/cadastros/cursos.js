@@ -448,7 +448,7 @@ module.exports = {
 			req_informatica: sn(r.req_informatica), relatorio: r.nome_relatorio || '', obs: r.obs || '', ativo: r.ativo === 'N' ? 'Inativo' : 'Ativo',
 			pacotes: (r.pacotes || []).map(pacote).join('; '),
 			disciplinas: (r.disciplinas || []).map((d) => `${d.prioridade}. ${d.nome_disciplina}${d.nome_pacote ? ` (${pacote(d)})` : ''} média ${Number(d.media)} freq. ${Number(d.frequencia)}%`).join('; '),
-			condicoes: (r.condicoes || []).map((c) => `${c.nome_condicao}: ${c.tipo_desconto === 'PERCENTUAL' ? `${Number(c.valor)}%` : `R$ ${Number(c.valor).toFixed(2)}`}, carência ${c.carencia}${c.padrao === 'S' ? ' (padrão)' : ''}`).join('; '),
+			condicoes: (r.condicoes || []).map((c) => `${c.nome_condicao}: ${c.tipo_desconto === 'PERCENTUAL' ? `${Number(c.valor).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%` : `R$ ${Number(c.valor).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}, carência ${c.carencia} dia(s)${c.padrao === 'S' ? ' (padrão)' : ''}`).join('; '),
 			empresas: (r.empresas || []).map((e) => e.nome_empresa).join('; '),
 		};
 	},
