@@ -230,7 +230,7 @@ async function gerarTituloDoOrcamento(t, { link, dados, cartaoId = 0, codBaixa, 
 		// pedido não é recusado aqui; quem emite a nota confere os itens com saldo
 		const notaDebito = require('../../vendas/nota_debito_antecipacao/registro');
 		if (Number(dados.orcamento) > 0 && await notaDebito.exige(t, { filial: dados.filial, data: hoje })) {
-			const id = await notaDebito.registrar(t, { filial: dados.filial, cliente: dados.cliente, orcamento: dados.orcamento, credClieId: resultado.credito, ctReceb: codigo, data: hoje, valor });
+			const id = await notaDebito.registrar(t, { filial: dados.filial, cliente: dados.cliente, orcamento: dados.orcamento, credClieId: resultado.credito, ctReceb: codigo, data: hoje, valor, limitar: false });
 			if (id) resultado.nota_debito = { id, prazo: require('../../vendas/nota_debito_antecipacao/regras').prazo(hoje) };
 		}
 	}

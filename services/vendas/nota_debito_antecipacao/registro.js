@@ -63,14 +63,30 @@ async function conferirPedido(t, { orcamento, cliente, filial }) {
 }
 
 /**
+ * Antecipação acima do pedido é bloqueada (422): o valor somado ao já antecipado (pendências não canceladas) não pode
+ * passar do total dos produtos aprovados. O link de pagamento confere ao gerar o link, não ao receber (o dinheiro já
+ * entrou): por isso registrar() aceita limitar: false.
+ */
+async function conferirLimite(t, { orcamento, valor, ignorar = 0 }) {
+	const codigo = Number(orcamento) || 0;
+	if (!codigo || !(await parametros.instalado(t))) return;
+	const linhas = await b.consultar(`SELECT PRODUTO, QUANTIDADE, QTDE_MOV, UNITARIO, DESCONTO, APROVADO FROM ${b.PRI()}.pro_orca WHERE ORCAMENTO = :codigo`, { codigo }, t);
+	const [ja] = await b.consultar(`SELECT IFNULL(SUM(VALOR), 0) AS VALOR FROM ${TABELA()} WHERE ORCAMENTO_ID = :codigo AND SITUACAO <> 'CANCELADA'
+		AND ID <> :ignorar`, { codigo, ignorar: Number(ignorar) || 0 }, t);
+	const problema = regras.conferirLimite({ pedido: codigo, valor, total: regras.totalAntecipavel(linhas), antecipado: ja ? Number(ja.VALOR) || 0 : 0 });
+	if (problema) throw new b.ErroBaixa(422, problema);
+}
+
+/**
  * Grava a pendência. dados: { filial, cliente, orcamento, credClieId, ctReceb, data, valor, usuario, req }.
  * Devolve o ID (0 sem a tabela ou sem valor).
  */
-async function registrar(t, { filial, cliente, orcamento, credClieId, ctReceb = null, data, valor, usuario = null, req = null }) {
+async function registrar(t, { filial, cliente, orcamento, credClieId, ctReceb = null, data, valor, usuario = null, req = null, limitar = true }) {
 	if (!(await parametros.instalado(t))) return 0;
 	const v = b.r2(valor);
 	const dataReceb = regras.dataIso(data) || b.agora().data;
 	if (!(v > 0) || !(Number(credClieId) > 0)) return 0;
+	if (limitar) await conferirLimite(t, { orcamento, valor: v });
 	const agora = `${b.agora().data} ${b.agora().hora}`;
 	const id = await b.inserir(`INSERT INTO ${TABELA()} (FILIAL, CLIENTE, ORCAMENTO_ID, CRED_CLIE_ID, CT_RECEB_ID, DATA_RECEBIMENTO, VALOR, PRAZO_EMISSAO,
 		SITUACAO, USUARIO_ID, CRIADO_EM, ATUALIZADO_EM)
@@ -131,4 +147,4 @@ function aoExcluirCreditos(t, creditos, opcoes = {}) {
 	return cancelarOuBloquear(t, { onde: 'CRED_CLIE_ID IN (:lista)', params: { lista }, motivo: 'Crédito da antecipação excluído', oQue: 'O crédito', ...opcoes });
 }
 
-module.exports = { TABELA, ROTULOS, aposConfirmar, auditar, paraAuditoria, exige, conferirPedido, registrar, antecipacao, aoEstornarTitulos, aoExcluirCreditos };
+module.exports = { TABELA, ROTULOS, aposConfirmar, auditar, paraAuditoria, exige, conferirPedido, conferirLimite, registrar, antecipacao, aoEstornarTitulos, aoExcluirCreditos };

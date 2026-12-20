@@ -135,6 +135,27 @@ function itensComSaldo(linhas) {
  * (o líquido de cada item fica exatamente o valor rateado).
  * @returns {Array<{ produto, linha, quantidade, unitario, desconto, valor }>}
  */
+/**
+ * Total do pedido que pode ser antecipado (pura): soma dos líquidos dos produtos aprovados inteiros (sem descontar o já
+ * faturado), a mesma base do rateio da nota de débito. Serviços não entram (a nota de débito leva só produtos).
+ */
+function totalAntecipavel(linhas) {
+	return arred(itensComSaldo((linhas || []).map((l) => ({ ...l, QTDE_MOV: 0 }))).reduce((s, i) => s + i.liquido, 0));
+}
+
+const moeda = (v) => num(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/**
+ * Antecipação que passa do pedido (pura; decisão de 20/12/2026: bloquear). Devolve a mensagem, ou '' quando cabe
+ * (valor + já antecipado <= total dos produtos aprovados, com tolerância de 1 centavo).
+ */
+function conferirLimite({ pedido, valor, total, antecipado }) {
+	const disponivel = arred(Math.max(0, num(total) - num(antecipado)));
+	if (arred(valor) <= disponivel + 0.009) return '';
+	return `O recebimento antecipado de R$ ${moeda(valor)} passa do valor do pedido ${pedido}: produtos aprovados R$ ${moeda(total)}, `
+		+ `já antecipado R$ ${moeda(antecipado)}, disponível R$ ${moeda(disponivel)}. Receba no máximo o disponível ou ajuste o pedido.`;
+}
+
 function ratear(valorRecebido, itens) {
 	const total = arred(valorRecebido);
 	const lista = (itens || []).filter((i) => i.liquido > 0);
@@ -158,6 +179,17 @@ function ratear(valorRecebido, itens) {
 	}).filter((x) => x.valor > 0);
 }
 
+/**
+ * Tributos da nota de débito de pagamento antecipado (pura; decisão de 20/12/2026): sem ICMS e sem PIS/COFINS, o IBS/CBS
+ * continua pela regra fiscal. ICMS não tributado com a origem do produto: CST 41 no regime normal, CSOSN 400 no Simples
+ * (S/SE); PIS e COFINS 08 (sem incidência); sem IPI. Vai como "tributos digitados" (dispensa a regra de ICMS do item).
+ */
+function tributosNotaDebito({ origem, regime }) {
+	const o = String(Math.trunc(num(origem)) % 10);
+	const simples = ['S', 'SE'].includes(texto(regime).toUpperCase() || 'S');
+	return { cst: o + (simples ? '400' : '41'), cst_pis: '08', cst_cofins: '08' };
+}
+
 /** Motivo informado para dispensar ou cancelar (obrigatório, até 255 caracteres). Devolve { motivo } ou { erro }. */
 function motivo(v) {
 	const m = texto(v).replace(/\s+/g, ' ');
@@ -171,5 +203,5 @@ const ehTransacaoNotaDebito = (tr) => !!tr && texto(tr.TIPO_NOTA_DEBITO ?? tr.ti
 module.exports = {
 	SITUACOES, TIPO_NOTA_DEBITO, INICIO_PADRAO, DIAS_PRAZO, MOTIVO_DISPENSA_FATURAMENTO, MOTIVO_ESTORNO, TIPOS_PEDIDO, SITUACOES_PEDIDO,
 	num, texto, arred, dataIso, somarDias, prazo, exigeNota, dispensaPelaVenda, situacaoPrazo, cfop, conferirPedido, saldoItem, itensComSaldo,
-	ratear, motivo, ehTransacaoNotaDebito,
+	totalAntecipavel, conferirLimite, tributosNotaDebito, ratear, motivo, ehTransacaoNotaDebito,
 };

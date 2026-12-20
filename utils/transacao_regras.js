@@ -81,7 +81,7 @@ const CAMPOS = [
 	sn('ALTERAR_VALOR_PRODUTO_DEVOLUCAO', 'configuracao', 'Alterar o valor do produto na devolução', 'Permite mudar o valor dos produtos da nota referenciada. Só com "Referenciar faturamento".'),
 	sn('DIGITAR_CHAVE_NF', 'configuracao', 'Permitir digitar a chave de acesso', 'Permite digitar a chave de acesso da NF-e no faturamento.'),
 	sn('PERMITI_TROCA_CPF', 'configuracao', 'Permitir trocar o CPF', 'Permite informar outro CPF/CNPJ na nota (ex.: CPF na nota do consumidor).'),
-	lista('TIPO_NOTA_DEBITO', 'configuracao', 'Nota de débito', 'Marque "Nota de débito de pagamento antecipado" na transação da NF-e de nota de débito (finalidade 6) exigida pela Reforma Tributária para os pagamentos antecipados de clientes (Venda e Faturamento > Faturamento > Notas de débito de antecipações). Só em transação de saída para cliente; ela não movimenta estoque nem financeiro e não gera comissão. Só no SAX Web.', TIPO_NOTA_DEBITO, null, { notaDebito: true, nulo: true }),
+	lista('TIPO_NOTA_DEBITO', 'configuracao', 'Nota de débito', 'Marque "Nota de débito de pagamento antecipado" na transação da NF-e de nota de débito (finalidade 6) exigida pela Reforma Tributária para os pagamentos antecipados de clientes (Venda e Faturamento > Faturamento > Notas de débito de antecipações). Só em transação de saída para cliente; ela não movimenta estoque nem financeiro e não gera comissão, e fica com "Calcular tributos" ligado (sai sem ICMS e PIS/COFINS, com o IBS/CBS da regra fiscal). Só no SAX Web.', TIPO_NOTA_DEBITO, null, { notaDebito: true, nulo: true }),
 	lista('UNIDADE_MEDIDA_IMPORTACAO', 'configuracao', 'Unidade de medida na importação do XML', 'Qual unidade do XML do fornecedor é usada ao importar a nota.', { 0: 'Unidade comercial', 1: 'Unidade tributária' }, '0'),
 	sn('PERMITIR_DESCONTO_DEVOLUCAO', 'configuracao', 'Permitir desconto da devolução no faturamento', 'Permite abater o valor de uma devolução no faturamento.'),
 	sn('LEVAR_OBS_XML', 'configuracao', 'Levar a observação do faturamento para o XML', 'Imprime a observação do faturamento no XML da nota.'),
@@ -352,6 +352,8 @@ function montar(anterior, corpo = {}, contexto = {}) {
 		if (!comissaoLivre) r.COMISSAO = 'N';
 		if (em('L')) r.TRIBUT = 'S';
 	}
+	// Nota de débito: tributos ligados (a nota sai sem ICMS e PIS/COFINS, mas o IBS/CBS vem da regra fiscal)
+	if (r.TIPO_NOTA_DEBITO) r.TRIBUT = 'S';
 	if (r.TRIBUT !== 'S') {
 		r.EXIG_ISS = 'NI';
 		r.CREDITAR_TRIBUTO = 'N';

@@ -65,12 +65,15 @@ async function conferirTransacao(codigo, filial, t = null) {
 	const c = Number(codigo) || 0;
 	if (!c) return [];
 	if (!(await temColunaTransacao(t))) return ['esta base ainda não tem a marcação de transação de nota de débito (peça ao suporte para aplicar o script do banco).'];
-	const [tr] = await b.consultar(`SELECT CODIGO, TRIM(NOME) AS NOME, TIPO_NOTA_DEBITO, ENT_SAI, CLI_FOR, ATIVA FROM ${b.PRI()}.transacoes WHERE FILIAL = :filial AND CODIGO = :c`,
+	const [tr] = await b.consultar(`SELECT CODIGO, TRIM(NOME) AS NOME, TIPO_NOTA_DEBITO, ENT_SAI, CLI_FOR, ATIVA, TRIBUT FROM ${b.PRI()}.transacoes WHERE FILIAL = :filial AND CODIGO = :c`,
 		{ filial: Number(filial) || 0, c }, t);
 	if (!tr) return [`a transação ${c} não existe na empresa ${filial}.`];
 	if (!regras.ehTransacaoNotaDebito(tr)) return [`a transação ${c} - ${tr.NOME} não está marcada como "Nota de débito de pagamento antecipado" (Cadastros > Transações > Configuração).`];
 	if (regras.texto(tr.ENT_SAI).toUpperCase() !== 'S' || regras.texto(tr.CLI_FOR).toUpperCase() === 'F') return [`a transação ${c} - ${tr.NOME} precisa ser de saída para cliente.`];
 	if (regras.texto(tr.ATIVA).toUpperCase() === 'N') return [`a transação ${c} - ${tr.NOME} está inativa.`];
+	if (regras.texto(tr.TRIBUT).toUpperCase() === 'N') {
+		return [`a transação ${c} - ${tr.NOME} está sem "Calcular tributos" (Cadastros > Transações > Tributos): ligue-o para a nota de débito levar o IBS/CBS.`];
+	}
 	return [];
 }
 

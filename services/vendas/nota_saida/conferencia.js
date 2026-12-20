@@ -99,6 +99,9 @@ async function conferir(n, { req, transaction = null, hoje, notaDebito: pelaAnte
 	if (transacaoNotaDebito && !pelaAntecipacao) {
 		erros.push(`A transação ${tr.CODIGO} - ${texto(tr.NOME)} é de nota de débito de pagamento antecipado: emita a nota pela tela Vendas > Notas de débito de antecipações.`);
 	}
+	if (notaDebito && texto(tr.TRIBUT).toUpperCase() === 'N') {
+		erros.push(`A transação ${tr.CODIGO} - ${texto(tr.NOME)} está sem "Calcular tributos" (Cadastros > Transações > Tributos): ligue-o para a nota de débito levar o IBS/CBS.`);
+	}
 	if (pelaAntecipacao && tr && !transacaoNotaDebito) {
 		erros.push(`A transação ${tr.CODIGO} - ${texto(tr.NOME)} não está marcada como "Nota de débito de pagamento antecipado" (Cadastros > Transações > Configuração).`);
 	}
@@ -164,8 +167,10 @@ async function conferir(n, { req, transaction = null, hoje, notaDebito: pelaAnte
 			if (p.custo < 0) erros.push(`${rotulo}: custo inválido.`);
 			exigir(PERMISSOES.custo, 'alterar o custo dos produtos da nota');
 		}
-		if (p.tributos && !complementar && !sn(tr && tr.TRANSF_IMPOSTOS)) exigir(PERMISSOES.tributos, 'alterar os tributos dos itens da nota');
-		const digitado = p.tributos ? tributacaoNota.colunasDigitadas(p.tributos, rot) : { colunas: null, erros: [] };
+		if (p.tributos && !complementar && !notaDebito && !sn(tr && tr.TRANSF_IMPOSTOS)) exigir(PERMISSOES.tributos, 'alterar os tributos dos itens da nota');
+		// Nota de débito: sem ICMS e PIS/COFINS, sempre (o que vier da tela é ignorado); IBS/CBS pela regra fiscal
+		const tributos = notaDebito ? regrasNotaDebito.tributosNotaDebito({ origem: cad.ORIGEM, regime: empresa && empresa.REGIME_TRIBUT }) : p.tributos;
+		const digitado = tributos ? tributacaoNota.colunasDigitadas(tributos, rot) : { colunas: null, erros: [] };
 		erros.push(...digitado.erros);
 		if (digitado.colunas) erros.push(...conferirTributosDigitados({ rotulo, cst: digitado.colunas.CST, cfop: p.cfop, regime: empresa && empresa.REGIME_TRIBUT }));
 		if (complementar && !digitado.colunas && !(bruto > 0)) erros.push(`${rotulo}: na complementar, informe o valor ou os impostos a complementar.`);

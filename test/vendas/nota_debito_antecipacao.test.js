@@ -134,9 +134,15 @@ describe('pedido da antecipação', () => {
 });
 
 describe('pendência na antecipação', () => {
-	const respostas = (inicio) => [
+	const respostas = (inicio, antecipado = 0) => [
 		[/FROM pri\.empresa_parametros/, [{ inicio, transacao: 51, serie: 1 }]],
 		[/FROM pri\.cad_orca WHERE CODIGO = :codigo/, [{ CODIGO: 50, FILIAL: 1, CLIENTE: 9, TIPO: '1', SITUACAO: 'AP' }]],
+		// Pedido de R$ 500,00 em produtos aprovados (o serviço e o item não aprovado não contam)
+		[/FROM pri\.pro_orca WHERE ORCAMENTO = :codigo/, [
+			{ PRODUTO: 7, QUANTIDADE: 10, QTDE_MOV: 4, UNITARIO: 55, DESCONTO: 50, APROVADO: 'A' },
+			{ PRODUTO: 8, QUANTIDADE: 1, QTDE_MOV: 0, UNITARIO: 900, DESCONTO: 0, APROVADO: 'N' },
+		]],
+		[/SUM\(VALOR\), 0\) AS VALOR FROM pri\.nota_debito_antecipacao/, [{ VALOR: antecipado }]],
 		[/SELECT \* FROM pri\.nota_debito_antecipacao WHERE ID = :id/, [{ ID: 77, SITUACAO: 'PENDENTE', VALOR: 300, ORCAMENTO_ID: 50 }]],
 	];
 
@@ -146,6 +152,25 @@ describe('pendência na antecipação', () => {
 		expect(r).toEqual({ id: 77, prazo: '2027-02-03' });
 		const ins = comandos.find((c) => /INSERT INTO pri\.nota_debito_antecipacao/.test(c.sql));
 		expect(ins.p).toMatchObject({ filial: 1, cliente: 9, orcamento: 50, cred: 12, receb: 900, data: '2027-01-29', valor: 300, prazo: '2027-02-03', usuario: 3 });
+	});
+
+	test('acima do pedido: 422 com o disponível, e nada é gravado', async () => {
+		banco(respostas('2027-01-01', 300));
+		const erro = await registro.antecipacao(null, { filial: 1, cliente: 9, orcamento: 50, credClieId: 12, data: '2027-01-29', valor: 200.01 }).catch((e) => e);
+		expect(erro).toBeInstanceOf(ErroBaixa);
+		expect(erro.status || erro.codigo || 422).toBe(422);
+		expect(erro.message).toMatch(/passa do valor do pedido 50.*R\$ 500,00.*R\$ 300,00.*disponível R\$ 200,00/);
+		expect(comandos).toEqual([]);
+	});
+
+	test('até o disponível: grava', async () => {
+		banco(respostas('2027-01-01', 300));
+		expect(await registro.antecipacao(null, { filial: 1, cliente: 9, orcamento: 50, credClieId: 12, data: '2027-01-29', valor: 200 })).toMatchObject({ id: 77 });
+	});
+
+	test('link de pagamento (limitar: false): grava mesmo acima do pedido', async () => {
+		banco(respostas('2027-01-01', 500));
+		expect(await registro.registrar(null, { filial: 1, cliente: 9, orcamento: 50, credClieId: 12, data: '2027-01-29', valor: 100, limitar: false })).toBe(77);
 	});
 
 	test('recebimento antes do início: nada muda (sem pendência e sem exigir o pedido)', async () => {
@@ -202,8 +227,33 @@ describe('faturamento do pedido', () => {
 	});
 });
 
+describe('limite e tributos (puras)', () => {
+	test('total antecipável: produtos aprovados inteiros, com o desconto', () => {
+		expect(regras.totalAntecipavel([
+			{ PRODUTO: 7, QUANTIDADE: 10, QTDE_MOV: 10, UNITARIO: 55, DESCONTO: 50, APROVADO: 'A' },
+			{ PRODUTO: 0, QUANTIDADE: 1, QTDE_MOV: 0, UNITARIO: 100, DESCONTO: 0, APROVADO: 'A' },
+			{ PRODUTO: 9, QUANTIDADE: 2, QTDE_MOV: 0, UNITARIO: 10, DESCONTO: 0, APROVADO: 'N' },
+		])).toBe(500);
+	});
+	test('limite com tolerância de 1 centavo', () => {
+		expect(regras.conferirLimite({ pedido: 5, valor: 100, total: 100, antecipado: 0 })).toBe('');
+		expect(regras.conferirLimite({ pedido: 5, valor: 100.01, total: 100, antecipado: 0 })).toMatch(/passa do valor do pedido 5/);
+		expect(regras.conferirLimite({ pedido: 5, valor: 1, total: 100, antecipado: 150 })).toMatch(/disponível R\$ 0,00/);
+	});
+	test('tributos da nota de débito: ICMS não tributado com a origem, PIS/COFINS 08', () => {
+		expect(regras.tributosNotaDebito({ origem: 0, regime: 'N' })).toEqual({ cst: '041', cst_pis: '08', cst_cofins: '08' });
+		expect(regras.tributosNotaDebito({ origem: '2', regime: 'S' })).toEqual({ cst: '2400', cst_pis: '08', cst_cofins: '08' });
+		expect(regras.tributosNotaDebito({ origem: null, regime: 'SE' }).cst).toBe('0400');
+	});
+});
+
 describe('transação de nota de débito', () => {
 	const base = Object.fromEntries(transacaoRegras.CAMPOS.map((c) => [c.coluna, c.padrao]));
+	test('marcada: "Calcular tributos" fica ligado', () => {
+		const anterior = { ...base, NOME: 'Nota de débito', NATUREZA: 'Nota de débito', SERIE1: 1, TIPO: 'O', ENT_SAI: 'S', CLI_FOR: 'C', PRODUTOS: 'S', TRIBUT: 'N' };
+		const r = transacaoRegras.montar(anterior, { tipo_nota_debito: 'PAGAMENTO_ANTECIPADO' }, { notaDebito: true });
+		expect(r.registro.TRIBUT).toBe('S');
+	});
 	test('marcada: sem financeiro, estoque, crédito e comissão', () => {
 		const anterior = { ...base, NOME: 'Nota de débito', NATUREZA: 'Nota de débito', SERIE1: 1, TIPO: 'O', ENT_SAI: 'S', CLI_FOR: 'C', PRODUTOS: 'S', GERA_FINANCEIRO: 'S', COMISSAO: 'S', MOV_ESTOQUE: 'SSSSSSSSSSSS' };
 		const r = transacaoRegras.montar(anterior, { tipo_nota_debito: 'PAGAMENTO_ANTECIPADO' }, { notaDebito: true });

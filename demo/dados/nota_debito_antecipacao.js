@@ -1,5 +1,6 @@
 // Vendas > Notas de débito de antecipações (Reforma Tributária, chamado 52508), na empresa 1:
-//   - transação "Nota de débito - pagamento antecipado" (cópia da Bonificação pela API, marcada como PAGAMENTO_ANTECIPADO)
+//   - transação "Nota de débito - pagamento antecipado" (cópia da Bonificação pela API, marcada como PAGAMENTO_ANTECIPADO;
+//     a API liga "Calcular tributos" nela)
 //     e os parâmetros da empresa (início há 60 dias, essa transação e a série de NF-e), pela API;
 //   - pedido A da Marcenaria Veio da Madeira (cliente 22) com duas antecipações pelo crédito manual de antecipação
 //     (API): uma recebida há 8 dias, ainda pendente e com o prazo vencido (a data é recuada no banco depois de criada,
