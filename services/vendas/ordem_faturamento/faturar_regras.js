@@ -10,7 +10,8 @@
  *   escalarServicos     serviços do contrato reduzidos na proporção, com os centavos no último
  * Ordem de recebimentos (20/12/2026, docs/ordem_faturamento/03_recebimentos_cancelar.md):
  *   valorDoTitulo       valor da nota de um título recebido (getValorRecebimento/getValorPagoRecebimento do desktop)
- *   servicosNoValor     serviços da parcela rateados para somar exatamente o valor do título
+ *   itensNoValor        produtos e serviços da parcela rateados para somar exatamente o valor do título
+ *                       (servicosNoValor: o mesmo, nome antigo)
  *   motivoTitulo        o que deixa um título da ordem de fora (não recebido, ligado a outra nota, situação do pedido)
  */
 
@@ -160,13 +161,16 @@ function valorDoTitulo(titulo) {
 }
 
 /**
- * Serviços da parcela com o valor do título (decisão R2): cada serviço fica com a sua parte do valor, na proporção do
- * líquido dele (o desktop: UNI_SERV = valor do recebimento × unitário / total dos serviços — FuncoesVendas.pas
- * l. 7878-7891), sem desconto, a quantidade do pedido e os centavos que sobram no último (no desconto dele, para a nota
- * somar exatamente o título). Altera as linhas recebidas e as devolve. Pura.
+ * Itens da parcela (produtos e serviços juntos) com o valor do título (decisão R2): cada item fica com a sua parte do
+ * valor, na proporção do líquido dele, sem desconto, a quantidade do pedido e os centavos que sobram no último (no
+ * desconto dele, para a nota somar exatamente o título). O desktop faz a conta separada para produtos e serviços
+ * (UNI_SERV = valor × unitário / total dos serviços, FuncoesVendas.pas l. 7878-7891; UNI_PROD = valor / soma dos
+ * unitários × valor, l. 6931-6943) e, com as duas opções da transação ligadas, põe o valor inteiro do título nos
+ * produtos e também nos serviços (TOTAL_PROD e TOTAL_SERV = valor, l. 4352-4361 e 4704-4712): a nota saía com o dobro do
+ * título — defeito não copiado (docs/ordem_faturamento/03_recebimentos_cancelar.md). Altera as linhas e as devolve. Pura.
  */
-function servicosNoValor(servicos, valor) {
-	const lista = (servicos || []).filter((l) => num(l.QUANTIDADE) > 0);
+function itensNoValor(itens, valor) {
+	const lista = (itens || []).filter((l) => num(l.QUANTIDADE) > 0);
 	const alvo = arred(valor);
 	if (!lista.length || !(alvo > 0)) return lista;
 	const liquido = (l) => Math.max(0, num(l.UNITARIO) * num(l.QUANTIDADE) - num(l.DESCONTO));
@@ -185,6 +189,9 @@ function servicosNoValor(servicos, valor) {
 	});
 	return lista;
 }
+
+/** Serviços da parcela no valor do título (nome antigo de itensNoValor, para os serviços sozinhos). */
+const servicosNoValor = (servicos, valor) => itensNoValor(servicos, valor);
 
 const SITUACOES_RECEBIMENTO = ['AI', 'AP', 'FP', 'FI'];
 
@@ -211,5 +218,5 @@ function motivoDoErro(e) {
 
 module.exports = {
 	PRODUTO_APROVADO, serieComunicacao, foraDoEscopo, mensagemForaDoEscopo, ordenar, descontosDaOrdem, competenciaValida, mesDe,
-	vencimentoContrato, fatorProporcional, escalarServicos, motivoDoErro, arred, valorDoTitulo, servicosNoValor, motivoTitulo, SITUACOES_RECEBIMENTO,
+	vencimentoContrato, fatorProporcional, escalarServicos, motivoDoErro, arred, valorDoTitulo, itensNoValor, servicosNoValor, motivoTitulo, SITUACOES_RECEBIMENTO,
 };

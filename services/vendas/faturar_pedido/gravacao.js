@@ -40,7 +40,9 @@ const notaSaidaRegras = require('../nota_saida/regras');
  * Ordem de recebimentos (20/12/2026, docs/ordem_faturamento/03_recebimentos_cancelar.md): com `ganchos.recebimento` a nota
  * é de um título já recebido — pedido faturado (FI) também entra, os itens e a situação do pedido não mudam (a nota não
  * consome a quantidade do pedido; itens_ped_fatur fica com quantidade zero, só como vínculo) e as parcelas não são
- * marcadas em bloco (o gancho marca a do título).
+ * marcadas em bloco (o gancho marca a do título). Os produtos da parcela entram na nota sem movimentar o estoque (o
+ * movimento fica com ENT_SAI 'X', sem setor, separação nem lotes): a nota de cada título leva a quantidade inteira do
+ * item, e o desktop, que baixava o estoque dela a cada parcela, tirava do estoque várias vezes o mesmo produto.
  */
 
 class ErroFaturar extends Error {
@@ -119,10 +121,10 @@ function conferirSituacao(p, prefixo, { aceitaContrato = false, recebimento = fa
 }
 
 /** Itens de um pedido com a quantidade escolhida, conferidos (saldo, permuta, recálculo, valor zero). */
-function conferirItens(d, tr, corpo, { varios, empresa }) {
+function conferirItens(d, tr, corpo, { varios, empresa, recebimento = false }) {
 	const p = d.pedido;
 	const erros = [];
-	const aFaturar = dados.itensAFaturar(d, tr);
+	const aFaturar = dados.itensAFaturar(d, tr, { semEstoque: recebimento });
 	const escolha = escolhas(corpo, num(p.CODIGO), !varios);
 	const doPedido = varios ? `Pedido ${num(p.CODIGO)}, ` : '';
 	const produtos = [];
@@ -207,7 +209,7 @@ async function conferirVarios(ds, corpo, { req, transaction, ganchos = {} }) {
 	// Itens de cada pedido com o que falta faturar e a quantidade escolhida
 	const pedidos = [];
 	for (const d of ds) {
-		const r = conferirItens(d, tr, corpo, { varios, empresa: base.empresa });
+		const r = conferirItens(d, tr, corpo, { varios, empresa: base.empresa, recebimento: !!ganchos.recebimento });
 		erros.push(...r.erros);
 		pedidos.push({ d, produtos: r.produtos, servicos: r.servicos });
 	}
@@ -350,9 +352,11 @@ async function vincularPedido(t, { d, x, nf, lotesUsados, recebimento = false })
 	if (recebimento) {
 		// Ordem de recebimentos: só o vínculo (a nota é do título recebido e não consome a quantidade do pedido)
 		await b.executar(`INSERT IGNORE INTO ${b.PRI()}.pedidos_nf (NF, PEDIDO, COMP_VEND) VALUES (:nf, :pedido, 'V')`, { nf, pedido }, t);
-		for (const i of x.servicos) {
-			await b.executar(`INSERT INTO ${b.PRI()}.itens_ped_fatur (PEDIDO, COMP_VEND, FATUR, SEQUENCIA, PROD_SERV, QTDE_MOV, QTDE_FATURADA)
-				VALUES (:pedido, 'V', :nf, :seq, 'S', 0, 0)`, { pedido, nf, seq: i.sequencia }, t);
+		for (const [tipo, lista] of [['P', x.produtos], ['S', x.servicos]]) {
+			for (const i of lista) {
+				await b.executar(`INSERT INTO ${b.PRI()}.itens_ped_fatur (PEDIDO, COMP_VEND, FATUR, SEQUENCIA, PROD_SERV, QTDE_MOV, QTDE_FATURADA)
+					VALUES (:pedido, 'V', :nf, :seq, :tipo, 0, 0)`, { pedido, nf, seq: i.sequencia, tipo }, t);
+			}
 		}
 		return;
 	}
@@ -486,7 +490,12 @@ async function faturar(codigos, corpo = {}, { req, ganchos = {} } = {}) {
 		await nucleoSaida.gravarVendedores(t, chave, c.vendedores);
 
 		// Produtos pela rotina única de estoque, com os lotes separados em cada pedido; itens numerados na ordem dos pedidos
-		const transacaoModel = await Transacoes.findOne({ where: { codigo: num(c.tr.CODIGO), filial: c.filial }, transaction: t });
+		let transacaoModel = await Transacoes.findOne({ where: { codigo: num(c.tr.CODIGO), filial: c.filial }, transaction: t });
+		// Ordem de recebimentos: os produtos entram na nota sem movimentar o estoque nem o saldo do cliente
+		if (ganchos.recebimento && transacaoModel) {
+			const base = typeof transacaoModel.get === 'function' ? transacaoModel.get({ plain: true }) : { ...transacaoModel };
+			transacaoModel = { ...base, mov_estoque: 'N'.repeat(Math.max(20, String(base.mov_estoque || '').length)), mov_saldo: 'N' };
+		}
 		const todosProdutos = c.pedidos.flatMap((x) => x.produtos.map((i) => ({ ...i, d: x.d })));
 		const todosServicos = c.pedidos.flatMap((x) => x.servicos);
 		const modelos = new Map((await Produto.findAll({ where: { codigo: [...new Set(todosProdutos.map((i) => i.produto))] } })).map((x) => [num(x.codigo), x]));
@@ -494,6 +503,7 @@ async function faturar(codigos, corpo = {}, { req, ganchos = {} } = {}) {
 		const lotesUsados = new Map();
 		const avisos = [];
 		avisos.push(...nucleoSaida.avisosCredito(credito));
+		if (ganchos.recebimento && todosProdutos.length) avisos.push('Os produtos entraram na nota sem movimentar o estoque: a nota do recebimento não consome o pedido.');
 		const [par] = await b.consultar(`SELECT INDICE FROM ${b.PRI()}.parametros LIMIT 1`, {}, t).catch(() => [null]);
 		const casasQtde = 7;
 		for (const [indice, i] of todosProdutos.entries()) {

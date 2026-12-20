@@ -8,7 +8,9 @@
  *  - motivos: título pago, comissão paga; título recebido da ordem de recebimentos não impede;
  *  - cancelar: órgão chamado com a justificativa, estoque de volta com os itens cancelados, títulos, nota cancelada
  *    com data, justificativa e usuário, auditoria e log do desktop; órgão que recusa não desfaz nada;
- *  - nota já cancelada é ignorada; falha no SAX depois do órgão avisa que a nota já está cancelada no órgão.
+ *  - nota já cancelada é ignorada; falha no SAX depois do órgão avisa que a nota já está cancelada no órgão;
+ *  - WMS ligado: o endereçamento da nota no armazém volta na mesma transação (histórico apagado, log do desktop);
+ *    desligado ou sem as tabelas: o armazém não é tocado.
  * Rodar: npx jest test/financeiro/faturamento_cancelamento
  */
 process.env.MULTI_EMPRESA = 'N';
@@ -20,6 +22,7 @@ const mockReset = () => Object.assign(mockBanco, {
 	colunasNf: ['CANCELADA', 'DATA_CANCELAMENTO', 'JUSTIFICATIVA_CANCELAMENTO', 'VENDEDOR_ID_CANCELAMENTO'],
 	nota: { codigo: 501, numero_nf: 15, filial: 1, serie: 2, serie_nome: 'NF', situacao_nfe: 'A', cli_for: 'C', codigo_cli_for: 70, dt_saida_entrada: '2026-12-20', total_nf: 150.5, nf_devolvida: 0, ent_sai: 'S' },
 	cancelada: 'N', receber: [], pagar: [], comissaoPaga: false, itens: [{ CODIGO: 9001 }, { CODIGO: 9002 }], falharDesfazer: false, sql: [],
+	wms: 'N', historico: [], endereco: null,
 });
 mockReset();
 
@@ -36,6 +39,9 @@ jest.mock('../../databases/sq_principal', () => ({
 		if (/AS recebimento\s+FROM teste_financeiro\.ct_receb WHERE CHAVE_MVTO/.test(sql)) return mockBanco.receber;
 		if (/FROM teste_principal\.comis_pgto WHERE COD_NF/.test(sql) && /^SELECT/.test(sql.trim())) return mockBanco.comissaoPaga ? [{ achou: 1 }] : [];
 		if (/SELECT CODIGO FROM teste_principal\.mvto_produtos WHERE CHAVE_MVTO/.test(sql)) return mockBanco.itens;
+		if (/SELECT ATIVAR_RECURSOS_WMS FROM/.test(sql)) return [{ ATIVAR_RECURSOS_WMS: mockBanco.wms }];
+		if (/FROM teste_principal\.amz_historico WHERE ID_FATURA/.test(sql)) return mockBanco.historico;
+		if (/FROM teste_principal\.amz_endereco_produto\s+WHERE/.test(sql)) return mockBanco.endereco ? [mockBanco.endereco] : [];
 		return [];
 	}),
 	transaction: jest.fn(async (fn) => fn({ id: 'tx' })),
@@ -165,6 +171,32 @@ describe('cancelar', () => {
 	test('NFS-e pelo SysNF vai com o motivo 1 (erro na emissão)', async () => {
 		await cancelamento.cancelar(501, { justificativa: JUST, roteador: roteador({ tipo: 'nfse', nome: 'NFS-e', situacao: 'A', usa_sysnf: true }) });
 		expect(sysnf.nfse.cancelar).toHaveBeenCalledWith(501, { motivo: 1, justificativa: JUST }, expect.any(Object));
+	});
+	test('WMS ligado: o endereçamento da nota volta ao armazém dentro da transação, com aviso e log do desktop', async () => {
+		mockBanco.tabelas.push('principal.amz_historico', 'principal.amz_endereco_produto', 'principal.amz_predios_endereco', 'principal.amz_endereco_lotes_ped');
+		mockBanco.wms = 'S';
+		mockBanco.historico = [{ ID: 1, ID_PRODUTO: 50, ID_VOLUME: 0, ID_PREDIO: 3, NIVEL: 2, POSICAO: 4, QTDE: 5, ENT_SAI: 'S', ID_LOTEPEDIDO: 77 }];
+		mockBanco.endereco = { ID: 900, QTDE_POSICAO: 10 };
+		const req = { userId: 5 };
+		const r = await cancelamento.cancelar(501, { justificativa: JUST, req, roteador: roteador(NFE_SYSNF) });
+		const soma = mockBanco.sql.find((x) => /UPDATE teste_principal\.amz_endereco_produto SET QTDE_POSICAO = QTDE_POSICAO \+ :q/.test(x.sql));
+		expect(soma.r).toEqual({ q: 5, id: 900 });
+		expect(executou(/UPDATE teste_principal\.amz_predios_endereco SET OCUPADO/)).toBe(true);
+		expect(mockBanco.sql.find((x) => /amz_endereco_lotes_ped SET ENDERECO_FLAG = 'R'/.test(x.sql)).r).toEqual({ lote: 77, produto: 50 });
+		expect(mockBanco.sql.find((x) => /DELETE FROM teste_principal\.amz_historico WHERE ID_FATURA/.test(x.sql)).r).toEqual({ nota: 501 });
+		// depois de marcar a nota, na mesma transação: se o armazém falhar, o cancelamento no SAX é desfeito junto
+		const iNota = mockBanco.sql.findIndex((x) => /UPDATE teste_principal\.cad_nf SET CANCELADA = 'S'/.test(x.sql));
+		const iHist = mockBanco.sql.findIndex((x) => /DELETE FROM teste_principal\.amz_historico/.test(x.sql));
+		expect(iHist).toBeGreaterThan(iNota);
+		expect(r.avisos).toEqual([expect.stringMatching(/Armazém \(WMS\): o endereçamento de 1 item/)]);
+		expect(auditoria.logDesktop).toHaveBeenCalledWith(req, '5', expect.stringMatching(/^WMS - O produto 50\/volume: 0 foi adicionado no endereço: Prédio: 3, Nível: 2, Posição: 4, Qtde: 5,0000/));
+	});
+	test('WMS desligado (ou sem as tabelas): o armazém não é tocado', async () => {
+		mockBanco.tabelas.push('principal.amz_historico', 'principal.amz_endereco_produto');
+		mockBanco.historico = [{ ID: 1, ID_PRODUTO: 50, QTDE: 5, ENT_SAI: 'S' }];
+		await cancelamento.cancelar(501, { justificativa: JUST, roteador: roteador(NFE_SYSNF) });
+		expect(executou(/amz_historico WHERE ID_FATURA/)).toBe(false);
+		expect(executou(/amz_endereco_produto/)).toBe(false);
 	});
 	test('justificativa curta: 422 antes de qualquer leitura', async () => {
 		await expect(cancelamento.cancelar(501, { justificativa: 'errado' })).rejects.toMatchObject({ status: 422 });

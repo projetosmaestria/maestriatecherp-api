@@ -219,7 +219,8 @@ router.delete('/:id', verificarjwt, async (req, res) => {
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
         /* #swagger.description = `Exclui uma ou mais notas de faturamento (códigos separados por vírgula em :id), tudo ou nada: junto com a nota saem os itens (com o estoque devolvido), tributos, vendedores, rejeições da NF-e, fotos, envios do WhatsApp e os títulos em aberto que ela gerou.<br><br>
             Permissões: 033.09 (Excluir - Entrada) ou 033.04 (Excluir - Saída) e, para nota lançada antes de um balanço encerrado, 033.43 (403 com o caminho).<br>
-            Nota com NF-e transmitida/autorizada/cancelada, título pago ou com baixa, serviços, lotes, comissões, custo, SPED, GNRE ou integrações bloqueia a exclusão: 409 com <code>bloqueados</code> (uma linha por nota com os motivos) e nenhuma nota é excluída.<br><br>
+            Nota com NF-e transmitida/autorizada/cancelada, título pago ou com baixa, serviços, lotes, comissões, custo, SPED, GNRE ou integrações bloqueia a exclusão: 409 com <code>bloqueados</code> (uma linha por nota com os motivos) e nenhuma nota é excluída.<br>
+            Com o armazém (WMS) ligado, o endereçamento das notas volta aos endereços na mesma transação; <code>avisos</code> (quando houver) traz o que foi desfeito e o que não pôde ser baixado do endereço.<br><br>
             <b>Exemplo</b>: <code>DELETE /faturamentos/12,13,14</code>` */
     faturamentos.delete(req, res);
 });
@@ -239,7 +240,7 @@ router.get('/:id/cancelar', verificarjwt, (req, res) => {
 router.post('/:id/cancelar', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-        /* #swagger.description = `Cancela um faturamento de saída, como o desktop: a nota eletrônica autorizada é cancelada no órgão pelo SysNF (sem o SysNF, cancele no SAX desktop) e, no SAX, numa transação, o estoque volta (os itens ficam na nota, cancelados), o pedido recebe de volta o que a nota levou, os títulos em aberto saem (o da parcela do contrato e o título recebido da ordem de recebimentos só são desligados), comissões não pagas, notas referenciadas e o crédito do cliente da nota saem, a nota sai da ordem de faturamento e fica cancelada com a data, a justificativa e quem cancelou. Nota já cancelada: nada muda. Exige 033.03 (Cancelar - Saída).` */
+        /* #swagger.description = `Cancela um faturamento de saída, como o desktop: a nota eletrônica autorizada é cancelada no órgão pelo SysNF (sem o SysNF, cancele no SAX desktop) e, no SAX, numa transação, o estoque volta (os itens ficam na nota, cancelados), o pedido recebe de volta o que a nota levou, os títulos em aberto saem (o da parcela do contrato e o título recebido da ordem de recebimentos só são desligados), comissões não pagas, notas referenciadas e o crédito do cliente da nota saem, a nota sai da ordem de faturamento e fica cancelada com a data, a justificativa e quem cancelou. Com o armazém (WMS) ligado, o endereçamento da nota volta aos endereços na mesma transação (aviso em <code>avisos</code>). Nota já cancelada: nada muda. Exige 033.03 (Cancelar - Saída).` */
         /* #swagger.parameters['body'] = { in: 'body', schema: { justificativa: 'Nota emitida com o valor errado' }, description: '<code>justificativa</code> de 15 a 255 caracteres (obrigatória).' } */
         /* #swagger.responses[200] = { description: 'Cancelado.', schema: { codigo: 501, documento: 'NF-000000015', situacao: 'cancelada', orgao: { documento: 'NF-e', situacao: 'C' }, avisos: [], message: 'Faturamento NF-000000015 cancelado.' } } */
         /* #swagger.responses[403] = { description: 'Sem a permissão 033.03.' } */

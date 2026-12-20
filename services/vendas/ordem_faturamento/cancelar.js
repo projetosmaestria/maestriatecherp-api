@@ -80,7 +80,7 @@ async function processar(estado, { ordem, notas, justificativa, req, liberarTrav
 			const descricao = descricaoDa(n);
 			try {
 				const r = await cancelamento.cancelar(num(n.FATUR), { ...opcoes, justificativa, req });
-				estado.notas.push({ nota: num(n.FATUR), descricao, pedido: num(n.PEDIDO), total: num(n.TOTAL_NF), situacao: r.situacao, no_orgao: !!r.orgao });
+				estado.notas.push({ nota: num(n.FATUR), descricao, pedido: num(n.PEDIDO), total: num(n.TOTAL_NF), situacao: r.situacao, no_orgao: !!r.orgao, ...(r.avisos && r.avisos.length ? { avisos: r.avisos } : {}) });
 			} catch (e) {
 				if (!(e instanceof cancelamento.ErroCancelamento)) console.error(`Cancelamento da ordem ${num(ordem.CODIGO)}: erro na nota ${num(n.FATUR)}:`, e);
 				const motivo = e instanceof cancelamento.ErroCancelamento && e.extra && e.extra.motivos ? e.extra.motivos.join('; ') : fr.motivoDoErro(e);

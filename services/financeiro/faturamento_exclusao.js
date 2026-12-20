@@ -7,6 +7,7 @@ const locacaoSerie = require('../estoque/locacao_serie');
 const estornoPedido = require('../vendas/faturar_pedido/estorno');
 const credito = require('./baixa/credito');
 const creditoFornecedor = require('./baixa/credito_fornecedor');
+const wms = require('../estoque/wms_nota');
 
 /*
  * Exclusão de faturamentos (DELETE /faturamentos/:ids), tudo ou nada.
@@ -34,6 +35,9 @@ const creditoFornecedor = require('./baixa/credito_fornecedor');
  * da parcela do contrato que já existia antes da nota (gerado na aprovação do contrato, HISTORICO "Contrato..: N", ou
  * da condição de parcelamento do desktop, TIPO_CONDICAO_PARCELA_ID) não é apagado: só perde a ligação com a nota, como o
  * desktop (DADOS.pas l. 17325-17342). Se ele já foi recebido, a nota não é excluída (estorne a baixa antes).
+ * WMS (20/12/2026, docs/ordem_faturamento/03_recebimentos_cancelar.md): com ATIVAR_RECURSOS_WMS = 'S', o endereçamento
+ * da nota no armazém (amz_historico) é desfeito na mesma transação, como o desktop ao excluir a nota (ConsNF.pas
+ * l. 5081-5160) e ao estornar a ordem (OrdensFatur.pas l. 331-360) — services/estoque/wms_nota.js.
  */
 
 const P = () => bancoEmpresa.prefixo();
@@ -384,10 +388,16 @@ async function excluir(notas, { req } = {}) {
     const tabelas = await existentes();
     const codigos = notas.map((n) => Number(n.codigo));
     const fotos = await caminhosDasFotos(codigos);
+    const armazem = { linhas: 0, logs: [], avisos: [] };
 
     await db_principal.transaction(async (transaction) => {
         for (const nota of notas) {
             await devolverEstoque(nota.codigo, transaction, req);
+            // WMS: endereçamento da nota no armazém desfeito (só com o recurso ligado e histórico da nota)
+            const w = await wms.desfazerDaNota(nota.codigo, { transaction, entSaiNota: String(nota.ent_sai || 'S').trim() || 'S' });
+            armazem.linhas += w.linhas;
+            armazem.logs.push(...w.logs);
+            armazem.avisos.push(...w.avisos);
             // Locação por série (produtos_locados): apaga as locações da nota e reabre as devoluções que ela registrou,
             // como o ExcluirFatur do desktop (services/estoque/locacao_serie.js)
             if (tabelas.has(nomeTabela('principal', 'produtos_locados').toLowerCase())) {
@@ -430,6 +440,8 @@ async function excluir(notas, { req } = {}) {
     });
 
     fotos.forEach((caminho) => fs.unlink(caminho, () => {}));
+    await wms.registrarLogs(req, armazem.logs);
+    return { armazem };
 }
 
 /**

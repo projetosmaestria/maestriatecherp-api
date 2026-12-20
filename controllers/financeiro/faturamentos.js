@@ -810,11 +810,14 @@ module.exports.delete = async function (req, res) {
       });
     }
 
-    await FaturamentoExclusao.excluir(notas, { req });
+    const excluido = await FaturamentoExclusao.excluir(notas, { req });
     await FaturamentoExclusao.auditar(req, notas, { logNf: LOG_NF, descricaoNota });
 
     const aviso = naoEncontradas.length ? ` Não encontrado(s): ${naoEncontradas.join(", ")}.` : "";
-    res.json({ message: `${notas.length} faturamento(s) excluído(s).${aviso}`, excluidos: notas.map((n) => n.codigo) });
+    // Armazém (WMS): endereçamento das notas desfeito e o que não pôde ser baixado do endereço
+    const armazem = (excluido && excluido.armazem) || { linhas: 0, avisos: [] };
+    const avisos = [...(armazem.linhas ? [`Armazém (WMS): o endereçamento de ${armazem.linhas} item(ns) foi desfeito.`] : []), ...armazem.avisos];
+    res.json({ message: `${notas.length} faturamento(s) excluído(s).${aviso}`, excluidos: notas.map((n) => n.codigo), ...(avisos.length ? { avisos } : {}) });
   } catch (erro) {
     if (EstoqueMovimento.responderErro(res, erro)) return;
     // Crédito do cliente gerado pela nota já usado numa baixa (services/financeiro/baixa/credito.excluirDaNota)

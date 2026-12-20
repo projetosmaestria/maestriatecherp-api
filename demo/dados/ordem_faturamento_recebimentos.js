@@ -8,7 +8,10 @@
 //     (situação fictícia: no demo não há prefeitura nem SysNF de NFS-e) e a outra não transmitida: o Cancelar da ordem
 //     cancela a primeira só no SAX e lista a segunda (use Estornar);
 //   - "pedidos para cancelar": dois pedidos de produtos faturados pela ordem na série "Pe" (modelo 00, sem documento
-//     eletrônico): o Cancelar cancela as duas notas só no SAX e a ordem fica cancelada.
+//     eletrônico): o Cancelar cancela as duas notas só no SAX e a ordem fica cancelada;
+//   - "recebimento com produtos": pedido de produtos aprovado, com o título da parcela recebido (baixa fictícia), numa
+//     ordem de recebimentos em aberto com a transação 21 (produtos e serviços) e a série "Pe" (sem documento eletrônico):
+//     a prévia mostra a nota com o produto no valor do título, sem movimentar o estoque.
 // Nada é transmitido nem cancelado em órgão nenhum. Reexecutável (marcas nas observações dos pedidos).
 // Sozinho: node demo/dados/ordem_faturamento_recebimentos.js   (API demo no ar; DEMO_API=http://localhost:3045 para outra porta)
 const u = require('./util');
@@ -143,10 +146,28 @@ async function gerar(ctx = { contagem: {}, avisos: [] }) {
   if (oc.nova) qtd++;
   await faturarSeAberta(oc.codigo, ctx);
 
+  // 4. Recebimento com produtos: título da parcela do pedido recebido, ordem de recebimentos em aberto
+  const pd = await pedido('D1', 4, 2, [[15, 2, 80], [27, 1, 45]]);
+  const [par] = await u.sql(`SELECT CODIGO, VALOR, IFNULL(ORDEM_FATUR, 0) ordem FROM ${T('principal', 'par_orca')} WHERE ORCAMENTO = ? ORDER BY PARCELA LIMIT 1`, [pd]);
+  const [tit] = await u.sql(`SELECT CODIGO FROM ${T('financeiro', 'ct_receb')} WHERE PARCELA_ID = ? LIMIT 1`, [par.CODIGO]);
+  if (!tit) {
+    const [padrao] = await u.sql(`SELECT TIPO_RECEBIMENTO t, DEPART d FROM ${T('financeiro', 'ct_receb')} WHERE IFNULL(TIPO_RECEBIMENTO, 0) > 0 ORDER BY CODIGO DESC LIMIT 1`);
+    await u.inserir('financeiro', 'ct_receb', [{
+      FILIAL: 1, DOCUMENTO: `REC-PROD-${pd}`, CLIENTE: 4, VALOR: Number(par.VALOR), VENCIMENTO: u.dia(10), HISTORICO: `(Contr./Ped.: ${pd}) recebimento antecipado (demonstração)`,
+      DATA_LANCAMENTO: u.dia(-3), CHAVE_MVTO: 0, PARCELA: 1, PARCELA_ID: par.CODIGO, VALOR_PAGO: Number(par.VALOR), DATA_PGTO: u.dia(-2), PROVISAO: 'N',
+      DESCONTO: 0, JUROS: 0, ACRESCIMO: 0, AGRUP_ORIGEM: 0, AGRUP_DESTINO: 0, CENTRO_CUSTO: plano.CODIGO, TIPO_RECEBIMENTO: padrao ? padrao.t : 0, DEPART: padrao ? padrao.d : 0,
+      COMPETENCIA: `${u.dia(-3).slice(5, 7)}/${u.dia(-3).slice(0, 4)}`,
+    }]);
+  }
+  // Transação 21 (produtos e serviços: a ordem de recebimentos só aceita transação com serviços) com a série "Pe"
+  await u.sql(`UPDATE ${T('principal', 'transacoes')} SET SERIE2 = 3 WHERE CODIGO = 21 AND FILIAL = 1 AND IFNULL(SERIE2, 0) = 0 AND SERIE1 <> 3`);
+  const od = await criarOrdem({ tipo: 'recebimentos', transacao: 21, serie: 3, plano: plano.CODIGO, parcelas: [par.CODIGO] }, Number(par.ordem) || 0);
+  if (od.nova) qtd++;
+
   // Colaborador 3: consulta, mas não cancela (print do "Acesso Negado" do Cancelar)
   await u.sql(`INSERT IGNORE INTO ${T('principal', 'permissoes')} (VENDEDOR, OPCOES) VALUES (3, '330.01'), (3, '330.09')`);
   ctx.contagem['ordens de faturamento (recebimentos/cancelar)'] = qtd;
-  return { qtd, ordens: { recebimentos_aberta: oa.codigo, recebimentos_faturada: ob.codigo, pedidos_cancelar: oc.codigo } };
+  return { qtd, ordens: { recebimentos_aberta: oa.codigo, recebimentos_faturada: ob.codigo, pedidos_cancelar: oc.codigo, recebimento_produtos: od.codigo } };
 }
 
 if (require.main === module) {

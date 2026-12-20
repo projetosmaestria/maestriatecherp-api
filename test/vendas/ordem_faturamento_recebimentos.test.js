@@ -3,11 +3,13 @@
  * docs/ordem_faturamento/03_recebimentos_cancelar.md. Sem banco (consultas falsas por expressão regular); o núcleo do
  * faturar pedido é falso, o que se confere é a orquestração:
  *  - regras puras: valor do título (pago em parte), serviços rateados no valor, motivos do título;
- *  - prévia: uma linha por título (entra, já faturado, não recebido, ligado a outra nota, parcela com produtos);
+ *  - prévia: uma linha por título (entra, já faturado, não recebido, ligado a outra nota, parcela com produtos entra);
  *  - faturar em segundo plano: uma nota por título, pendência para o título não recebido, ordem vira F só com todos;
  *  - ganchos: título travado e conferido, só os serviços da parcela no valor do título, responsável financeiro como
  *    destinatário, nenhum título novo, título ligado à nota (CHAVE_MVTO) e parcela marcada;
- *  - estorno de nota de recebimento: só a parcela do título é liberada e o pedido não é recalculado.
+ *  - estorno de nota de recebimento: só a parcela do título é liberada e o pedido não é recalculado;
+ *  - parcela com produtos (20/12/2026): produtos e serviços da parcela rateados no valor do título, transação que não
+ *    fatura o que a parcela tem recusa, nota com impostos que somam ao total (IPI/ST) diferente do título recusa.
  * Rodar: npx jest test/vendas/ordem_faturamento_recebimentos
  */
 process.env.MULTI_EMPRESA = 'N';
@@ -16,7 +18,7 @@ process.env.DB_PREFIX = 'teste';
 const mockDb = {};
 const mockReset = () => Object.assign(mockDb, {
 	ordem: null, parametros: {}, serie: { CODIGO: 1, NOME: 'NFS', MODELO: '99', ORIGEM: 'P' }, titulos: [], ligacao: { servicos: [], produtos: [] },
-	titulo: null, cliente: null, sql: [],
+	titulo: null, cliente: null, sql: [], transacao: { CODIGO: 3, NOME: 'VENDA', PRODUTOS: 'S', SERVICOS: 'S' },
 });
 mockReset();
 
@@ -62,7 +64,7 @@ jest.mock('../../services/vendas/faturar_pedido/gravacao', () => {
 	}
 	return { ErroFaturar, conferirVarios: jest.fn(async () => ({ pedidos: [] })), conferirCredito: jest.fn(async () => null) };
 });
-jest.mock('../../services/vendas/faturar_pedido/dados', () => ({ carregar: jest.fn() }));
+jest.mock('../../services/vendas/faturar_pedido/dados', () => ({ carregar: jest.fn(), transacao: jest.fn(async () => mockDb.transacao) }));
 jest.mock('../../services/financeiro/faturamento_exclusao', () => ({ analisar: jest.fn(), excluir: jest.fn(async () => {}), auditar: jest.fn(async () => {}) }));
 
 const fr = require('../../services/vendas/ordem_faturamento/faturar_regras');
@@ -128,12 +130,12 @@ describe('regras puras dos recebimentos', () => {
 });
 
 describe('prévia da ordem de recebimentos', () => {
-	test('uma linha por título: entra com o valor do título, já faturado, não recebido e parcela com produtos', async () => {
+	test('uma linha por título: entra com o valor do título, já faturado, não recebido; parcela com produtos entra', async () => {
 		mockDb.ordem = ordemRec();
 		mockDb.titulos = [titulo(1), titulo(2, { NOTA_DA_ORDEM: 900, CHAVE_MVTO: 900 }), titulo(3, { VALOR_PAGO: 0 }), titulo(4, { VALOR_PAGO: 60 }), titulo(5)];
 		mockDb.ligacao = { servicos: [], produtos: [] };
 		dados.carregar.mockImplementation(async () => pedidoCarregado());
-		// parcela do título 5 tem um produto (fica para o desktop)
+		// parcela do título 5 tem um produto (entra, sem movimentar o estoque)
 		const { itensDaParcela } = rec;
 		expect(typeof itensDaParcela).toBe('function');
 		dados.carregar.mockImplementationOnce(async () => pedidoCarregado())
@@ -146,8 +148,8 @@ describe('prévia da ordem de recebimentos', () => {
 		expect(p.pedidos[1]).toMatchObject({ faturado: true, nota: 900 });
 		expect(p.pedidos[2].motivo).toMatch(/não foi recebido/);
 		expect(p.pedidos[3]).toMatchObject({ entra: true, valor: 60 });
-		expect(p.pedidos[4].motivo).toMatch(/tem produtos.*SAX desktop/);
-		expect(p.resumo).toMatchObject({ notas: 2, total: 160, fora: 2, ja_faturados: 1 });
+		expect(p.pedidos[4]).toMatchObject({ entra: true, valor: 100, avisos: [expect.stringMatching(/1 produto\(s\) na nota, sem movimentar o estoque/)] });
+		expect(p.resumo).toMatchObject({ notas: 3, total: 260, fora: 1, ja_faturados: 1 });
 		expect(mockDb.sql.some((x) => /^\s*(UPDATE|INSERT|DELETE)/.test(x.sql))).toBe(false);
 	});
 });
@@ -233,5 +235,63 @@ describe('ganchos do título', () => {
 		mockDb.ordem = ordemRec({ SITUACAO: 'F' });
 		await expect(g.aoCarregar({}, [pedidoCarregado()])).rejects.toThrow(/não está mais em aberto/);
 		expect(gravacao.ErroFaturar).toBeDefined();
+	});
+});
+
+describe('parcela com produtos', () => {
+	const prod = (extra = {}) => ({ CODIGO: 9, SEQUENCIA: 1, APROVADO: 'A', QUANTIDADE: 2, UNITARIO: 150, DESCONTO: 0, QTDE_MOV: 2, ...extra });
+	const ganchos = () => rec.ganchosRecebimento(mockDb.ordem, titulo(1), { lerOrdem: faturar.lerOrdem, nbsDaOrdem: faturar.nbsDaOrdem });
+	const liquido = (l) => Math.round(l.UNITARIO * l.QUANTIDADE * 100) / 100 - l.DESCONTO;
+
+	test('itens no valor do título: produtos e serviços juntos, pelo líquido, soma exata', () => {
+		const itens = [{ QUANTIDADE: 3, UNITARIO: 33.33, DESCONTO: 0 }, { QUANTIDADE: 1, UNITARIO: 100, DESCONTO: 0 }, { QUANTIDADE: 7, UNITARIO: 1, DESCONTO: 2 }];
+		fr.itensNoValor(itens, 87.01);
+		expect(Math.round(itens.reduce((t, l) => t + liquido(l), 0) * 100) / 100).toBe(87.01);
+		expect(fr.servicosNoValor).toBeDefined();
+	});
+	test('produto e serviço ligados à parcela: os dois na nota, quantidade inteira, valor do título rateado', async () => {
+		mockDb.ordem = ordemRec();
+		mockDb.titulo = { CODIGO: 1, CHAVE_MVTO: 0, VALOR: 200, VALOR_PAGO: 200, ORDEM_FATUR: 20 };
+		mockDb.ligacao = { servicos: [501], produtos: [9] };
+		const d = pedidoCarregado({ produtos: [prod(), prod({ CODIGO: 10, SEQUENCIA: 2 })] });
+		const g = ganchos();
+		await g.aoCarregar({}, [d]);
+		expect(d.produtos.map((l) => l.CODIGO)).toEqual([9]);
+		expect(d.servicos.map((l) => l.CODIGO)).toEqual([501]);
+		expect(d.produtos[0]).toMatchObject({ QUANTIDADE: 2, QTDE_MOV: 0 });
+		// líquidos 300 (produto) e 200 (serviço): 120 + 80
+		expect(liquido(d.produtos[0])).toBe(120);
+		expect(liquido(d.servicos[0])).toBe(80);
+		expect(g.contexto).toMatchObject({ valor: 200, produtos: 1 });
+	});
+	test('sem ligação parcela-item: todos os produtos e serviços aprovados do pedido (recusado fica fora)', async () => {
+		mockDb.ordem = ordemRec();
+		mockDb.titulo = { CODIGO: 1, CHAVE_MVTO: 0, VALOR: 100, VALOR_PAGO: 100, ORDEM_FATUR: 20 };
+		const d = pedidoCarregado({ produtos: [prod(), prod({ CODIGO: 10, SEQUENCIA: 2, APROVADO: 'R' })] });
+		await ganchos().aoCarregar({}, [d]);
+		expect(d.produtos.map((l) => l.CODIGO)).toEqual([9]);
+		expect(d.servicos).toHaveLength(2);
+		expect(Math.round([...d.produtos, ...d.servicos].reduce((t, l) => t + liquido(l), 0) * 100) / 100).toBe(100);
+	});
+	test('transação que não fatura produtos (ou serviços) e a parcela tem: recusa com o motivo', async () => {
+		mockDb.ordem = ordemRec();
+		mockDb.titulo = { CODIGO: 1, CHAVE_MVTO: 0, VALOR: 100, VALOR_PAGO: 100, ORDEM_FATUR: 20 };
+		mockDb.transacao = { CODIGO: 3, NOME: 'SERVIÇOS', PRODUTOS: 'N', SERVICOS: 'S' };
+		await expect(ganchos().aoCarregar({}, [pedidoCarregado({ produtos: [prod()] })])).rejects.toThrow(/tem produtos e a transação 3 - SERVIÇOS não fatura produtos/);
+		mockDb.transacao = { CODIGO: 4, NOME: 'MERCADORIAS', PRODUTOS: 'S', SERVICOS: 'N' };
+		await expect(ganchos().aoCarregar({}, [pedidoCarregado({ produtos: [prod()] })])).rejects.toThrow(/tem serviços e a transação 4 - MERCADORIAS não fatura serviços/);
+		// só serviços com transação só de serviços: segue
+		mockDb.transacao = { CODIGO: 3, NOME: 'SERVIÇOS', PRODUTOS: 'N', SERVICOS: 'S' };
+		await expect(ganchos().aoCarregar({}, [pedidoCarregado()])).resolves.toBeUndefined();
+	});
+	test('nota com produtos que, com IPI/ST, passa do título: recusa antes dos vínculos; só serviços não confere', async () => {
+		mockDb.ordem = ordemRec();
+		mockDb.titulo = { CODIGO: 1, CHAVE_MVTO: 0, VALOR: 100, VALOR_PAGO: 100, ORDEM_FATUR: 20 };
+		const g = ganchos();
+		await g.aoCarregar({}, [pedidoCarregado({ produtos: [prod()] })]);
+		await expect(g.aposGravar({}, { nota: 701, total: 110 })).rejects.toThrow(/daria R\$ 110,00, diferente do valor recebido \(R\$ 100,00\): fature este título no SAX desktop/);
+		expect(mockDb.sql.some((x) => /fatur_ordem/.test(x.sql) && /INSERT/.test(x.sql))).toBe(false);
+		await expect(g.aposGravar({}, { nota: 701, total: 100 })).resolves.toBeUndefined();
+		expect(() => rec.conferirTotal({ produtos: 0, valor: 100 }, 95)).not.toThrow();
 	});
 });

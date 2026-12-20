@@ -6,6 +6,7 @@ const locacaoSerie = require('../estoque/locacao_serie');
 const estornoPedido = require('../vendas/faturar_pedido/estorno');
 const credito = require('./baixa/credito');
 const exclusao = require('./faturamento_exclusao');
+const wms = require('../estoque/wms_nota');
 
 /*
  * Cancelamento do faturamento de saída — serviço único (decisão C1 de 20/12/2026,
@@ -23,7 +24,9 @@ const exclusao = require('./faturamento_exclusao');
  *      antes dela (parcela do contrato, título recebido da ordem de recebimentos) só são desligados, as comissões não
  *      pagas, as notas referenciadas, DI/adições e o crédito do cliente gerado pela nota saem, a nota sai da ordem de
  *      faturamento, os serviços ficam CANCELADA = 'S' e a nota recebe CANCELADA = 'S', a data, a justificativa e quem
- *      cancelou. Auditoria campo a campo e o log do desktop ("CANCELAMENTO DO FATURAMENTO - ...").
+ *      cancelou. Com o WMS ligado (ATIVAR_RECURSOS_WMS), o endereçamento da nota no armazém é desfeito na mesma transação
+ *      (services/estoque/wms_nota.js, como OrdensFatur.pas l. 518-545 e UNotaFiscalUtils.pas l. 164-190).
+ *      Auditoria campo a campo e o log do desktop ("CANCELAMENTO DO FATURAMENTO - ...", e os do WMS).
  * Fica de fora (motivo na prévia): nota de entrada, nota não transmitida (use Excluir/Estornar), aguardando a Receita,
  * denegada, título pago/com baixa ou boleto, título do responsável financeiro baixado, comissão paga, crédito do cliente
  * já usado, balanço encerrado depois da nota, conta corrente do vendedor, devolução lançada, cheques.
@@ -185,7 +188,7 @@ async function colunasDaNota() {
 async function desfazer(nota, { justificativa, req }) {
 	const codigo = num(nota.codigo);
 	const colunas = await colunasDaNota();
-	await db_principal.transaction(async (transaction) => {
+	return db_principal.transaction(async (transaction) => {
 		// Estoque de volta pela rotina única; o item fica na nota, cancelado
 		const itens = await consultar(`SELECT CODIGO FROM ${P()}_principal.mvto_produtos WHERE CHAVE_MVTO = :codigo AND TIPO = 'F' AND IFNULL(CANCELADA, 'N') <> 'S'`, { codigo }, transaction);
 		await estoque.estornarVarios(itens.map((i) => i.CODIGO), {
@@ -228,6 +231,8 @@ async function desfazer(nota, { justificativa, req }) {
 		if (colunas.has('VENDEDOR_ID_CANCELAMENTO')) { sets.push('VENDEDOR_ID_CANCELAMENTO = :usuario'); valores.usuario = num(req && req.userId); }
 		await executar(`UPDATE ${P()}_principal.cad_nf SET ${sets.join(', ')} WHERE CODIGO = :codigo`, valores, transaction);
 		await exclusao.desmarcarDevolvida(nota, transaction);
+		// WMS: o que a nota tirou dos endereços do armazém volta (só com o recurso ligado e histórico da nota)
+		return wms.desfazerDaNota(codigo, { transaction, entSaiNota: texto(nota.ent_sai) || 'S' });
 	});
 }
 
@@ -271,8 +276,9 @@ async function cancelar(codigo, opcoes = {}) {
 	if (a.ignorada) return { codigo: a.resumo.codigo, documento: a.resumo.documento, situacao: 'ja_cancelada', orgao: null, avisos: ['A nota já estava cancelada.'] };
 	if (!a.pode) throw new ErroCancelamento(409, `O faturamento ${a.resumo.documento} não pode ser cancelado pelo SAX Web: ${a.motivos.join('; ')}.`, { motivos: a.motivos });
 	const noOrgao = await cancelarNoOrgao(a.nota, a.orgao, justificativa, opcoes);
+	let armazem;
 	try {
-		await desfazer(a.nota, { justificativa, req: opcoes.req });
+		armazem = await desfazer(a.nota, { justificativa, req: opcoes.req });
 	} catch (e) {
 		if (noOrgao || a.orgao.acao === 'ja_cancelada') {
 			const msg = texto(e && e.message);
@@ -283,9 +289,14 @@ async function cancelar(codigo, opcoes = {}) {
 		throw e;
 	}
 	await auditar(opcoes.req, a.nota, { justificativa, orgao: a.orgao });
+	await wms.registrarLogs(opcoes.req, (armazem && armazem.logs) || []);
 	return {
 		codigo: a.resumo.codigo, documento: a.resumo.documento, situacao: 'cancelada',
-		orgao: a.orgao.acao === 'sysnf' ? { documento: a.orgao.nome, ...noOrgao } : null, avisos: [],
+		orgao: a.orgao.acao === 'sysnf' ? { documento: a.orgao.nome, ...noOrgao } : null,
+		avisos: [
+			...(armazem && armazem.linhas ? [`Armazém (WMS): o endereçamento de ${armazem.linhas} item(ns) da nota foi desfeito.`] : []),
+			...((armazem && armazem.avisos) || []),
+		],
 	};
 }
 
