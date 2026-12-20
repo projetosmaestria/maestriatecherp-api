@@ -6,6 +6,7 @@
 //     "Construtora Bloqueio Exemplo Ltda" bloqueado no cadastro;
 //   - colaborador 7 (Patrícia) com Faturar/Estornar a ordem, Faturar pedido, Saídas e NF-e, mas sem a 031.08 (liberar a venda);
 //   - moeda "Dólar americano" (USD) para a nota de exportação;
+//   - transação 61 "Devolução de compra com financeiro (demo)" (cópia da 11 que gera o financeiro: contas a pagar com rateio);
 //   - ordem "desconto": pedido com desconto da ordem de R$ 10,00 (rateado nos produtos ao faturar);
 //   - ordem "crédito": um pedido do cliente bloqueado e um de cliente livre;
 //   - ordem "trava": dois pedidos para conferir a trava contra execução dupla;
@@ -137,6 +138,22 @@ async function produtoLote() {
   return { produto: p.CODIGO, lote: l ? l.CODIGO : 0 };
 }
 
+/**
+ * Transação 61 "Devolução de compra com financeiro (demo)": cópia da 11 (devolução de compra, fornecedor) que gera o
+ * financeiro, para a nota de saída a fornecedor gravar o contas a pagar com rateio.
+ */
+async function transacaoDevolucaoFinanceiro() {
+  const tabela = u.T('principal', 'transacoes');
+  const [ja] = await u.sql(`SELECT CODIGO FROM ${tabela} WHERE FILIAL = 1 AND CODIGO = 61`);
+  if (ja) return 61;
+  const cols = (await u.sql(`SELECT COLUMN_NAME c FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'transacoes' AND COLUMN_NAME <> 'ID' ORDER BY ORDINAL_POSITION`, [`${u.PREFIXO}_principal`])).map((l) => l.c);
+  const fixos = { CODIGO: 61, NOME: 'Devolução de compra com financeiro (demo)', GERA_FINANCEIRO: 'S' };
+  await u.sql(`INSERT INTO ${tabela} (${cols.map((c) => `\`${c}\``).join(', ')})
+    SELECT ${cols.map((c) => (fixos[c] !== undefined ? '?' : `\`${c}\``)).join(', ')} FROM ${tabela} WHERE FILIAL = 1 AND CODIGO = 11`,
+  cols.filter((c) => fixos[c] !== undefined).map((c) => fixos[c]));
+  return 61;
+}
+
 async function moeda() {
   const tabela = u.T('principal', 'moedas');
   const [m] = await u.sql(`SELECT ID FROM ${tabela} WHERE SIMBOLO = 'USD'`);
@@ -150,6 +167,7 @@ async function gerar(ctx = { contagem: {}, avisos: [] }) {
   const bloqueado = await clienteBloqueado(ctx);
   await bloqueioVenda();
   const usd = await moeda();
+  const devolucao = await transacaoDevolucaoFinanceiro();
   // Colaborador 7: fatura e estorna a ordem, fatura pedido e emite nota manual, sem liberar a venda bloqueada (031.08)
   await u.sql(`INSERT IGNORE INTO ${T('principal', 'permissoes')} (VENDEDOR, OPCOES) VALUES
     (7, '330.01'), (7, '330.04'), (7, '330.07'), (7, '330.09'), (7, '033.01'), (7, '033.20'), (7, '019.03'), (7, '019.09'), (7, '019.16'), (7, '031.01')`);
@@ -194,7 +212,7 @@ async function gerar(ctx = { contagem: {}, avisos: [] }) {
 
   ctx.contagem['faturamento de saída: ordens de teste'] = novas;
   return {
-    cliente_bloqueado: bloqueado, moeda: usd, produto_lote: sl,
+    cliente_bloqueado: bloqueado, moeda: usd, produto_lote: sl, transacao_devolucao: devolucao,
     ordens: { desconto: od.codigo, credito: oc.codigo, trava: ot.codigo },
     pedidos: { desconto: d1.codigo, credito: [c1.codigo, c2.codigo], comissao: [k1.codigo, k2.codigo], lote: l1 && l1.codigo, servicos: s1.codigo, bloqueado: b1.codigo },
   };
