@@ -1175,6 +1175,8 @@ const TELAS = {
 	}])),
 	// PPCP > Cadastros auxiliares (ppcp_celulas, ppcp_maquinas, ppcp_recursos, ppcp_ferramentas, ppcp_conjuntos, ppcp_motivos_perda, ppcp_operadores)
 	...require('../ppcp/cadastros').telasGrid(),
+	// Pedagogia > Cursos: pedagogia_cursos, pedagogia_pacotes, pedagogia_sub_pacotes
+	...require('../pedagogia/cadastros').telasGrid(),
 };
 
 const formulario = (tela) => `SAXWEB:${tela}`;

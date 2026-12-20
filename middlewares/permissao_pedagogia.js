@@ -1,0 +1,39 @@
+const helper = require('../utils/helper.util');
+
+/*
+ * Permissões das rotas da Pedagogia (módulo Pedagógico do catálogo, grupo "Cursos"): responde 403 com o caminho de
+ * liberação antes de chegar ao controller. Supervisor e acesso restrito passam (helper.verificarPermissao).
+ *
+ *   router.post('/', verificarjwt, exigir('1055.02'), ...)
+ */
+
+const ITENS = { 1055: '1055 - Cursos', 1056: '1056 - Pacotes e sub-pacotes' };
+const FUNCOES = {
+	'1055.02': ['Novo', 'cadastrar cursos'],
+	'1055.03': ['Alterar', 'alterar cursos'],
+	'1055.04': ['Excluir', 'excluir cursos'],
+	'1056.02': ['Novo', 'cadastrar pacotes e sub-pacotes'],
+	'1056.03': ['Alterar', 'alterar pacotes e sub-pacotes'],
+	'1056.04': ['Excluir', 'excluir pacotes e sub-pacotes'],
+};
+const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Pedagógico &gt; Cursos';
+
+function mensagem(codigo) {
+	const [item] = codigo.split('.');
+	const [funcao, acao] = FUNCOES[codigo] || ['', 'fazer esta operação'];
+	return `Você não tem permissão para ${acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO} &gt; ${ITENS[item] || item} &gt; Marcar ${funcao || 'a função'} (${codigo})</small>`;
+}
+
+function exigir(codigo) {
+	return async (req, res, next) => {
+		try {
+			if (await helper.verificarPermissao(codigo, req.userId)) return next();
+			return res.status(403).json({ success: false, message: mensagem(codigo), permissao: codigo });
+		} catch (erro) {
+			console.error('Erro ao conferir permissão da Pedagogia:', erro);
+			return res.status(500).json({ success: false, message: 'Não foi possível conferir a permissão agora.' });
+		}
+	};
+}
+
+module.exports = { exigir, mensagem };
