@@ -38,7 +38,7 @@ const LOG = {
     tabela: 'integracao_nextop',
     entidade: 'Integração Nextop',
     rotulos: {
-        ativo: 'Integração ativa', servidor: 'Servidor', porta: 'Porta', integrar_pedido: 'Integrar a separação de pedidos',
+        ativo: 'Integração ligada', servidor: 'Servidor', porta: 'Porta', integrar_pedido: 'Enviar a separação de pedidos com leitor',
         caixa_pedido: 'Caixa da Nextop dos pedidos',
     },
 };
