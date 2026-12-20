@@ -26,7 +26,7 @@ ALTER TABLE `banco_principal`.`integracao_anymarket` ADD COLUMN `PROCESSADO_POR`
 
 /***ADICIONANDO CAMPO VENDEDOR_PADRAO_ID EM INTEGRACAO_ANYMARKET***/
 /***IGNORAR_FALHA***/
-ALTER TABLE `banco_principal`.`integracao_anymarket` ADD COLUMN `VENDEDOR_PADRAO_ID` INT(10) DEFAULT NULL COMMENT 'SAX Web: vendedor dos pedidos sem vendedor ligado ao marketplace (cad_vend.CODIGO); o pedido entra com aviso';
+ALTER TABLE `banco_principal`.`integracao_anymarket` ADD COLUMN `VENDEDOR_PADRAO_ID` INT(10) DEFAULT NULL COMMENT 'SAX Web: vendedor dos pedidos sem vendedor ligado ao marketplace (cad_vend.CODIGO), o pedido entra com aviso';
 
 /***ADICIONANDO CAMPO TRANSPORTADORA_PADRAO_ID EM INTEGRACAO_ANYMARKET***/
 /***IGNORAR_FALHA***/
@@ -137,7 +137,7 @@ CREATE TABLE IF NOT EXISTS `banco_publico`.`padronizado_anymarket_ids` (
   `PADRONIZADO_ID` int(10) NOT NULL DEFAULT '0' COMMENT 'cad_padr.CODIGO (kit)',
   `ANYMARKET_ID` varchar(20) NOT NULL DEFAULT '' COMMENT 'Codigo do SKU do kit na AnyMarket',
   `EMPRESA_ID` int(10) DEFAULT NULL,
-  `TIPO_CODIGO` enum('SKU','ID') DEFAULT 'SKU' COMMENT 'SKU = partnerId; ID = id do SKU na AnyMarket',
+  `TIPO_CODIGO` enum('SKU','ID') DEFAULT 'SKU' COMMENT 'SKU = partnerId, ID = id do SKU na AnyMarket',
   PRIMARY KEY (`ID`),
   UNIQUE KEY `UNQ_PADRONIZADO_ANYMARKET_ID` (`PADRONIZADO_ID`, `ANYMARKET_ID`, `EMPRESA_ID`),
   KEY `IDX_PADRONIZADO_ANYMARKET_CODIGO` (`EMPRESA_ID`, `ANYMARKET_ID`)

@@ -75,7 +75,7 @@ SET @existe := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHE
 SET @sql := IF(@existe = 0, 'ALTER TABLE `${DB_PREFIX}_principal`.`integracao_anymarket` ADD COLUMN `PROCESSADO_POR` ENUM(''DESKTOP'',''WEB'') DEFAULT NULL COMMENT ''SAX Web: WEB = a API le o feed de pedidos e processa a fila desta empresa (o desktop deve pular). NULL = desktop''', 'SELECT 1');
 PREPARE st FROM @sql; EXECUTE st; DEALLOCATE PREPARE st;
 SET @existe := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = '${DB_PREFIX}_principal' AND TABLE_NAME = 'integracao_anymarket' AND COLUMN_NAME = 'VENDEDOR_PADRAO_ID');
-SET @sql := IF(@existe = 0, 'ALTER TABLE `${DB_PREFIX}_principal`.`integracao_anymarket` ADD COLUMN `VENDEDOR_PADRAO_ID` INT(10) DEFAULT NULL COMMENT ''SAX Web: vendedor dos pedidos sem vendedor ligado ao marketplace (cad_vend.CODIGO); o pedido entra com aviso''', 'SELECT 1');
+SET @sql := IF(@existe = 0, 'ALTER TABLE `${DB_PREFIX}_principal`.`integracao_anymarket` ADD COLUMN `VENDEDOR_PADRAO_ID` INT(10) DEFAULT NULL COMMENT ''SAX Web: vendedor dos pedidos sem vendedor ligado ao marketplace (cad_vend.CODIGO), o pedido entra com aviso''', 'SELECT 1');
 PREPARE st FROM @sql; EXECUTE st; DEALLOCATE PREPARE st;
 SET @existe := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = '${DB_PREFIX}_principal' AND TABLE_NAME = 'integracao_anymarket' AND COLUMN_NAME = 'TRANSPORTADORA_PADRAO_ID');
 SET @sql := IF(@existe = 0, 'ALTER TABLE `${DB_PREFIX}_principal`.`integracao_anymarket` ADD COLUMN `TRANSPORTADORA_PADRAO_ID` INT(10) DEFAULT NULL COMMENT ''SAX Web: transportadora quando a do pedido nao tem cadastro em transportadora_anymarket nem pelo estado (cad_forn.CODIGO)''', 'SELECT 1');
@@ -213,7 +213,7 @@ CREATE TABLE IF NOT EXISTS `${DB_PREFIX}_publico`.`padronizado_anymarket_ids` (
   `PADRONIZADO_ID` int(10) NOT NULL DEFAULT '0' COMMENT 'cad_padr.CODIGO (kit)',
   `ANYMARKET_ID` varchar(20) NOT NULL DEFAULT '' COMMENT 'Codigo do SKU do kit na AnyMarket',
   `EMPRESA_ID` int(10) DEFAULT NULL,
-  `TIPO_CODIGO` enum('SKU','ID') DEFAULT 'SKU' COMMENT 'SKU = partnerId; ID = id do SKU na AnyMarket',
+  `TIPO_CODIGO` enum('SKU','ID') DEFAULT 'SKU' COMMENT 'SKU = partnerId, ID = id do SKU na AnyMarket',
   PRIMARY KEY (`ID`),
   UNIQUE KEY `UNQ_PADRONIZADO_ANYMARKET_ID` (`PADRONIZADO_ID`, `ANYMARKET_ID`, `EMPRESA_ID`),
   KEY `IDX_PADRONIZADO_ANYMARKET_CODIGO` (`EMPRESA_ID`, `ANYMARKET_ID`)
