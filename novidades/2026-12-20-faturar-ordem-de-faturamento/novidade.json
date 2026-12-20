@@ -1,0 +1,9 @@
+{
+  "titulo": "Faturar e estornar a ordem de faturamento",
+  "descricao": "A ordem de faturamento agora é faturada pelo SAX Web: o botão Faturar mostra antes uma prévia com as notas que serão geradas (uma por pedido ou contrato), o total estimado e os pedidos que ficam de fora com o motivo. O faturamento roda em segundo plano e o sino avisa quando terminar. Pedido que der erro fica pendente: a ordem continua em aberto e \"Faturar os pendentes\" fatura só o que faltou. No contrato, a nota sai pela parcela do mês do vencimento dos contratos e o título já gerado na aprovação é ligado à nota.\nDepois, \"Transmitir as notas\" envia as NF-e da ordem de uma vez, e \"Estornar\" exclui as notas da ordem (a que não puder ser excluída fica e aparece no resultado).\nOnde fica: Vendas > Ordem de faturamento > abra a ordem (botão Faturar ou Mais ações).\nPermissões: 330.04 Faturar e 330.07 Estornar (Aba Vendas > 330 - Ordens de faturamento); transmitir usa a 033.20. Ordem de recebimentos, série modelo 21/22, multifaturamento e o cancelamento continuam no SAX desktop.",
+  "modulo": 1,
+  "data_inicio": "2026-12-20",
+  "data_fim": "2027-01-19",
+  "link_wiki": "",
+  "imagens": ["1.jpg", "2.jpg", "3.jpg"]
+}

@@ -93,13 +93,15 @@ function escolhas(corpo, pedido = 0, unico = true) {
 
 // Contrato (cad_orca.TIPO 4): só pela ordem de faturamento, que fatura a parcela do mês (a situação do contrato não muda)
 const ehContrato = (p) => String(p && p.TIPO) === '4';
-const SITUACOES_CONTRATO = ['AI', 'AP', 'FP', 'FI'];
+// Contrato na ordem de faturamento: o aprovado continua "em aberto" (EA, como o desktop) ou aprovado (AI...); fora
+// ficam o cancelado (CA), o reprovado (RE) e o baixado (BM) — o desktop faturava qualquer situação
+const SITUACOES_CONTRATO = ['EA', 'AI', 'AP', 'FP', 'FI'];
 
 /** Tipo, situação e fulfillment do pedido (o que impede faturar qualquer item dele). */
 function conferirSituacao(p, prefixo, { aceitaContrato = false } = {}) {
 	const erros = [];
 	if (aceitaContrato && ehContrato(p)) {
-		if (!SITUACOES_CONTRATO.includes(texto(p.SITUACAO).toUpperCase())) erros.push(`${prefixo}O contrato está na situação ${texto(p.SITUACAO) || 'em branco'} (baixado, cancelado ou não aprovado): não é faturado.`);
+		if (!SITUACOES_CONTRATO.includes(texto(p.SITUACAO).toUpperCase())) erros.push(`${prefixo}O contrato está na situação ${texto(p.SITUACAO) || 'em branco'} (cancelado, reprovado ou baixado): não é faturado.`);
 	} else if (!regras.TIPOS_FATURAVEIS.includes(String(p.TIPO))) erros.push(`${prefixo}Só pedidos de venda e ordens de serviço podem ser faturados aqui (contratos e devoluções têm rotina própria).`);
 	else if (!regras.SITUACOES_FATURAVEIS.includes(texto(p.SITUACAO).toUpperCase())) {
 		erros.push(`${prefixo}O pedido está na situação ${texto(p.SITUACAO) || 'em aberto'}: só pedidos aprovados (integral ou parcial) ou faturados em parte podem ser faturados.`);
