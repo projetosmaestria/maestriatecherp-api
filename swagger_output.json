@@ -88274,7 +88274,7 @@
         "tags": [
           "Integrações"
         ],
-        "description": "Grava os parâmetros: { ativo, processado_por (WEB|DESKTOP; WEB desliga a integração automática do desktop), automatica_desktop (S/N, só com o desktop processando), url, token (vazio mantém o atual), ultima_leitura (aaaa-mm-dd hh:nn:ss), importar_orcamentos, importar_pedidos, orcamento_para_pedido, pedido_para_cancelado, separar_automaticamente, transportadora_do_cliente, aviso_faturamento (S/N), status_orcamento_demander, status_pedido_demander (códigos de status na Demander), centro_custo_id, status_pedido_id, setor_estoque_id, tabela_preco_padrao_id, tipo_pedido_padrao_id, observacao_interna, observacao_cliente, observacao_integracao (OBSERVACAO_1|OBSERVACAO_2|COMPLEMENTO|NAO_IMPORTAR), tipos_pedido [{ tipo_pedido_id, status_id }] (troca a lista), faturamentos [{ empresa_id, faturar (FATURAR|FATURAR_TRANSMITIR|FATURAR_RECEBER), transacao_id, serie_id, plano_financeiro_id }] (troca a lista) }. Ativa exige url e token; ativa e processada pela WEB exige setor de estoque e os códigos de status das opções marcadas. 422 com a lista dos campos; 409 sem a chave de criptografia no servidor. 1014.03 ou 315.03.",
+        "description": "Grava os parâmetros: { ativo, processado_por (WEB|DESKTOP; WEB desliga a integração automática do desktop), automatica_desktop (S/N, só com o desktop processando), url, token (vazio mantém o atual), ultima_leitura (aaaa-mm-dd hh:nn:ss), importar_orcamentos, importar_pedidos, orcamento_para_pedido, pedido_para_cancelado, separar_automaticamente, transportadora_do_cliente, aviso_faturamento (S/N), status_orcamento_demander, status_pedido_demander (códigos de status na Demander), centro_custo_id, status_pedido_id, setor_estoque_id, tabela_preco_padrao_id, tipo_pedido_padrao_id, observacao_interna, observacao_cliente, observacao_integracao (OBSERVACAO_1|OBSERVACAO_2|COMPLEMENTO|NAO_IMPORTAR), tipos_pedido [{ tipo_pedido_id, status_id }] (troca a lista), faturamentos [{ empresa_id, faturar (FATURAR|FATURAR_TRANSMITIR; FATURAR_RECEBER, gravado pelo desktop, vale como FATURAR), transacao_id, serie_id, plano_financeiro_id }] (troca a lista) }. Ativa exige url e token; ativa e processada pela WEB exige setor de estoque e os códigos de status das opções marcadas. 422 com a lista dos campos; 409 sem a chave de criptografia no servidor. 1014.03 ou 315.03.",
         "parameters": [
           {
             "name": "id",
@@ -88402,6 +88402,48 @@
           },
           "422": {
             "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/integracao/demander/pedidos/{id}/faturar": {
+      "post": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Fatura agora o pedido do SAX gerado pela integração, pela linha da empresa em \"Faturamento por empresa\" (transação, série e plano), pelo serviço único de faturamento (saldo inteiro, conferência de crédito sem liberar). Com \"Faturar e transmitir\", transmite a NF-e/NFC-e pelo mesmo caminho do Gerenciador de faturamentos. 200 { resultado: faturado | transmitido | transmissao_pendente, nota_id, numero, serie, avisos, mensagem }; 422 { resultado: erro_faturamento | erro_transmissao, mensagem } (o erro fica gravado no pedido); 409 sem pedido aprovado no SAX, já faturado ou empresa sem linha de faturamento; 404 pedido de empresa não liberada. 019.16.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/integracao/demander/pedidos/{id}/transmitir": {
+      "post": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Transmite a nota que a integração gerou para o pedido (SysNF quando a empresa está habilitada; senão o serviço do desktop). Nota pendente na SEFAZ não é reenviada (409). 200 { resultado: transmitido | transmissao_pendente, mensagem }; 422 { resultado: erro_transmissao, mensagem }. 033.20.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
           }
         }
       }

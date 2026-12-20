@@ -1,19 +1,23 @@
 const { catalogoPublico } = require('../../utils/filtro_avancado');
 const { SITUACOES } = require('../../services/integracao/demander/pedidos');
+const { SITUACOES_FATURAMENTO } = require('../../services/integracao/demander/faturamento');
 
 /*
  * Filtro avançado e colunas da grid de Parâmetros e Configurações > Integrações > Demander > Pedidos da Demander
  * (controllers/integracao/demander_pedidos.js). SQL sobre ${DB_PREFIX}_principal.pedido_demander com o apelido "p",
- * o pedido do SAX em "o" (cad_orca), o cliente do SAX em "c" e o vendedor em "v". Mantenha CAMPOS e COLUNAS alinhados.
+ * o pedido do SAX em "o" (cad_orca), o cliente do SAX em "c", o vendedor em "v" e a nota do faturamento automático em "nf"
+ * (cad_nf). Mantenha CAMPOS e COLUNAS alinhados.
  */
 
 const SQL = {
     CLIENTE: "COALESCE(NULLIF(TRIM(c.APELIDO), ''), NULLIF(TRIM(c.NOME), ''), p.CLIENTE_NOME, '')",
     VENDEDOR: "COALESCE(NULLIF(TRIM(v.APELIDO), ''), NULLIF(TRIM(v.NOME), ''), CAST(p.VENDEDOR_ID AS CHAR), '')",
     COM_PENDENCIA: "IF(IFNULL(p.PENDENCIA, '') <> '', 'S', 'N')",
+    FATURAMENTO: "IFNULL(p.FATURAMENTO, 'NAO_FATURADO')",
 };
 
 const SITUACOES_SAX = { EA: 'Orçamento em aberto', RE: 'Reprovado', AI: 'Pedido aprovado', AP: 'Aprovado parcial', FP: 'Faturado parcial', FI: 'Faturado', BM: 'Baixado', CA: 'Cancelado' };
+const FATURAMENTOS = { NAO_FATURADO: 'Não faturado pela integração', ...SITUACOES_FATURAMENTO };
 const ORIGENS = { LEITURA: 'Leitura da Demander', PRONTA_ENTREGA: 'Enviado pela Demander (pronta entrega)' };
 
 function campos() {
@@ -37,6 +41,10 @@ function campos() {
         pedido_sax: { rotulo: 'Código do pedido no SAX', grupo: 'SAX', tipo: 'numero', sql: 'p.PEDIDO_ID' },
         situacao_sax: { rotulo: 'Situação no SAX', grupo: 'SAX', tipo: 'lista', valorTexto: true, sql: 'o.SITUACAO' },
         total_sax: { rotulo: 'Total no SAX', grupo: 'SAX', tipo: 'numero', sql: 'o.TOTAL_GERAL' },
+        faturamento: { rotulo: 'Faturamento automático', grupo: 'Faturamento', tipo: 'lista', valorTexto: true, sql: SQL.FATURAMENTO },
+        nota_numero: { rotulo: 'Número da nota fiscal', grupo: 'Faturamento', tipo: 'numero', sql: 'nf.NUMERO_NF' },
+        data_faturamento: { rotulo: 'Faturado (ou tentado) em', grupo: 'Faturamento', tipo: 'data', sql: 'p.DATA_FATURAMENTO' },
+        faturamento_mensagem: { rotulo: 'Mensagem do faturamento', grupo: 'Faturamento', tipo: 'texto', sql: 'p.FATURAMENTO_MENSAGEM' },
     };
 }
 
@@ -57,6 +65,8 @@ function colunas() {
         total_sax: { rotulo: 'Total no SAX', grupo: 'SAX', tipo: 'moeda', dado: 'pedido_total', ordem: 'total_sax' },
         data_cadastro: { rotulo: 'Lido em', grupo: 'Importação', tipo: 'datahora', dado: 'data_cadastro', ordem: 'data_cadastro' },
         empresa: { rotulo: 'Empresa', grupo: 'Importação', tipo: 'numero', dado: 'empresa', ordem: 'empresa' },
+        faturamento: { rotulo: 'Faturamento', grupo: 'Faturamento', tipo: 'faturamento_demander', padrao: true, dado: 'faturamento', ordem: 'faturamento' },
+        data_faturamento: { rotulo: 'Faturado em', grupo: 'Faturamento', tipo: 'datahora', dado: 'data_faturamento', ordem: 'data_faturamento' },
     };
 }
 
@@ -65,6 +75,7 @@ const ATALHOS = [
     { nome: 'Com pendência', definicao: { op: 'E', itens: [{ campo: 'com_pendencia', operador: 'sim' }] } },
     { nome: 'Orçamentos em aberto no SAX', definicao: { op: 'E', itens: [{ campo: 'situacao_sax', operador: 'em', valor: ['EA'] }] } },
     { nome: 'Cancelados na Demander', definicao: { op: 'E', itens: [{ campo: 'cancelado_demander', operador: 'sim' }] } },
+    { nome: 'Com erro no faturamento automático', definicao: { op: 'E', itens: [{ campo: 'faturamento', operador: 'em', valor: ['ERRO_FATURAMENTO', 'ERRO_TRANSMISSAO'] }] } },
 ];
 
 async function permitido() {
@@ -76,10 +87,11 @@ async function montarCatalogo(req, { empresas = [] } = {}) {
         situacao: Object.entries(SITUACOES).map(([valor, texto]) => ({ valor, texto })),
         situacao_sax: Object.entries(SITUACOES_SAX).map(([valor, texto]) => ({ valor, texto })),
         origem: Object.entries(ORIGENS).map(([valor, texto]) => ({ valor, texto })),
+        faturamento: Object.entries(FATURAMENTOS).map(([valor, texto]) => ({ valor, texto })),
         empresa: empresas.map((e) => ({ valor: e.codigo, texto: e.nome ? `${e.codigo} - ${e.nome}` : String(e.codigo) })),
     };
     const lista = catalogoPublico(campos(), await permitido(req)).map((c) => (opcoes[c.campo] ? { ...c, opcoes: opcoes[c.campo] } : c));
     return { campos: lista, atalhos: ATALHOS };
 }
 
-module.exports = { campos, colunas, permitido, montarCatalogo, ATALHOS, SQL, SITUACOES_SAX, ORIGENS };
+module.exports = { campos, colunas, permitido, montarCatalogo, ATALHOS, SQL, SITUACOES_SAX, ORIGENS, FATURAMENTOS };

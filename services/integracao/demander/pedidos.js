@@ -523,6 +523,30 @@ async function cancelarNoSax(conf, registro, p, ctx) {
     return { resultado: 'cancelado', pedido_id: codigo };
 }
 
+/**
+ * Etapa 3: o pedido que entrou (ou foi aprovado) como pedido aprovado é faturado pela linha de "Faturamento por empresa"
+ * (services/integracao/demander/faturamento.js). Com pendência da importação, não fatura sozinho: o usuário confere e
+ * usa "Faturar agora". Erro no faturamento não desfaz a importação.
+ */
+async function faturarDepois(conf, registroId, r, ctx) {
+    const virouPedido = (r.resultado === 'importado' && r.situacao === 'AI') || r.resultado === 'aprovado';
+    if (!virouPedido) return r;
+    const faturamento = require('./faturamento');
+    try {
+        if (!(await faturamento.linhaDaEmpresa(conf))) return r;
+        if (r.pendencia) {
+            const mensagem = `Não faturado automaticamente: confira a pendência da importação (${r.pendencia}) e use "Faturar agora".`;
+            await executar(`UPDATE ${B('principal')}.pedido_demander SET FATURAMENTO = 'ERRO_FATURAMENTO', FATURAMENTO_MENSAGEM = :m, DATA_FATURAMENTO = NOW()
+                WHERE ID = :id AND NOTA_ID IS NULL`, { m: mensagem, id: registroId });
+            return { ...r, faturamento: { resultado: 'erro_faturamento', mensagem } };
+        }
+        return { ...r, faturamento: await faturamento.faturar(conf, registroId, { req: ctx.req || null, automatico: true }) };
+    } catch (erro) {
+        console.error(`[demander] faturamento do registro ${registroId}:`, erro && erro.message);
+        return { ...r, faturamento: { resultado: 'erro_faturamento', mensagem: erro && erro.message } };
+    }
+}
+
 /** Qual situação o pedido novo teria no SAX: 'EA', 'AI' ou null (não entra pela configuração), com o motivo. */
 function situacaoNova(conf, p) {
     const ehOrcamento = conf.statusOrcamentoDemander !== null && p.status === conf.statusOrcamentoDemander;
@@ -553,7 +577,7 @@ async function processarPedido(conf, p, ctx = {}) {
         const ehPedido = conf.statusPedidoDemander !== null && p.status === conf.statusPedidoDemander;
         if (Number(registro.PEDIDO_ID)) {
             if (p.cancelado) return await cancelarNoSax(conf, registro, p, ctx);
-            if (ehPedido) return await aprovarNoSax(conf, registro, p, ctx);
+            if (ehPedido) return await faturarDepois(conf, registro.ID, await aprovarNoSax(conf, registro, p, ctx), ctx);
             return await marcarImportado(registro);
         }
         if (p.cancelado) {
@@ -566,7 +590,7 @@ async function processarPedido(conf, p, ctx = {}) {
             return { resultado: 'ignorado' };
         }
         const m = await montar(conf, p, situacao, ctx.req);
-        return await gravarNovo(conf, p, registro, m, ctx);
+        return await faturarDepois(conf, registro.ID, await gravarNovo(conf, p, registro, m, ctx), ctx);
     } catch (erro) {
         if (!(erro instanceof Pendencia)) console.error(`[demander] pedido ${p.numero}:`, erro && erro.message);
         const lista = erro && Array.isArray(erro.erros) ? erro.erros : null;
@@ -584,7 +608,7 @@ async function gravarUltimaLeitura(conf, data) {
 }
 
 function novoResumo() {
-    return { lidos: 0, importados: 0, aprovados: 0, cancelados: 0, com_pendencia: 0, com_erro: 0, sem_mudanca: 0, ignorados: 0, mensagens: [] };
+    return { lidos: 0, importados: 0, aprovados: 0, cancelados: 0, com_pendencia: 0, com_erro: 0, sem_mudanca: 0, ignorados: 0, faturados: 0, nao_faturados: 0, mensagens: [] };
 }
 function contar(resumo, r, numero) {
     resumo.lidos += 1;
@@ -592,6 +616,12 @@ function contar(resumo, r, numero) {
     if (chave) resumo[chave] += 1;
     if (r.resultado === 'importado' && r.pendencia) resumo.com_pendencia += 1;
     if ((r.resultado === 'erro' || r.resultado === 'pendencia') && resumo.mensagens.length < 20) resumo.mensagens.push(`Pedido ${numero}: ${r.pendencia}`);
+    const f = r.faturamento && r.faturamento.resultado;
+    if (['faturado', 'transmitido', 'transmissao_pendente', 'erro_transmissao'].includes(f)) resumo.faturados += 1;
+    if (['erro_faturamento', 'erro_transmissao'].includes(f)) {
+        if (f === 'erro_faturamento') resumo.nao_faturados += 1;
+        if (resumo.mensagens.length < 20) resumo.mensagens.push(`Pedido ${numero}: ${r.faturamento.mensagem}`);
+    }
 }
 
 /** Processa o conteúdo de um arquivo (lido da Demander ou enviado por ela). Devolve o resumo e o cabeçalho. */
@@ -683,5 +713,5 @@ async function rotina(empresas) {
 module.exports = {
     importar, reprocessar, processarPedido, processarArquivo, montar, resolverCliente, itensDoPedido, parcelasDaForma, observacoes, situacaoNova,
     telefoneValido, formatarDocumento, conferirConfiguracao, rotina, Pendencia, ErroImportacao, SITUACOES, MAX_TENTATIVAS, ESPERAS_MINUTOS,
-    FOLGA_MINUTOS, DIAS_INICIAIS, textoPendencia,
+    FOLGA_MINUTOS, DIAS_INICIAIS, textoPendencia, faturarDepois,
 };

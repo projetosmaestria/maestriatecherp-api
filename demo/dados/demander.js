@@ -65,6 +65,22 @@ async function gerar(ctx) {
     return 0;
   }
   const [tr] = await u.sql(`SELECT CODIGO c FROM ${T('principal', 'transacoes')} WHERE FILIAL = 1 AND TIPO = 'V' ORDER BY CODIGO LIMIT 1`);
+  // Etapa 3: faturamento automático pela série de NF-e da empresa 1, com uma transação própria do demo que não confere a
+  // separação (cópia da transação de venda). Só "Faturar": a transmissão não é disparada pelo gerador.
+  const [serieNfe] = await u.sql(`SELECT CODIGO c FROM ${T('principal', 'series')} WHERE FILIAL = 1 AND MODELO = '55' ORDER BY CODIGO LIMIT 1`);
+  let trFat = null;
+  if (tr) {
+    const [ja] = await u.sql(`SELECT CODIGO c FROM ${T('principal', 'transacoes')} WHERE FILIAL = 1 AND NOME = 'Venda Demander (demo)' LIMIT 1`);
+    if (ja) trFat = ja.c;
+    else {
+      const cols = (await u.sql(`SELECT COLUMN_NAME n FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'transacoes'
+        ORDER BY ORDINAL_POSITION`, [`${u.PREFIXO}_principal`])).map((x) => x.n).filter((c) => c !== 'ID');
+      const [mx] = await u.sql(`SELECT MAX(CODIGO) + 1 c FROM ${T('principal', 'transacoes')}`);
+      const sel = cols.map((c) => (c === 'CODIGO' ? `${Number(mx.c)}` : c === 'NOME' ? "'Venda Demander (demo)'" : c === 'VERIF_SEPAR_PROD' ? "'N'" : `\`${c}\``));
+      await u.sql(`INSERT INTO ${T('principal', 'transacoes')} (${cols.map((c) => `\`${c}\``).join(', ')}) SELECT ${sel.join(', ')} FROM ${T('principal', 'transacoes')} WHERE CODIGO = ?`, [tr.c]);
+      trFat = Number(mx.c);
+    }
+  }
   if (tr) await u.sql(`UPDATE ${T('principal', 'empresa_parametros')} SET transacao_venda = ? WHERE empresa_id = 1 AND IFNULL(transacao_venda, 0) = 0`, [tr.c]);
 
   // Empresa 1: 1ª gravação desligada (endereço e token), 2ª liga, passa para o SAX Web e escolhe as regras
@@ -76,6 +92,8 @@ async function gerar(ctx) {
     setor_estoque_id: setor.c, status_pedido_id: status[0] ? status[0].c : null, transportadora_do_cliente: 'N', tabela_preco_padrao_id: tabela.c,
     observacao_interna: 'OBSERVACAO_2', observacao_cliente: 'OBSERVACAO_1', observacao_integracao: 'NAO_IMPORTAR',
     tipos_pedido: tipos.length > 1 && status.length > 1 ? [{ tipo_pedido_id: tipos[1].c, status_id: status[1].c }] : [],
+    aviso_faturamento: 'S',
+    faturamentos: trFat && serieNfe ? [{ empresa_id: 1, faturar: 'FATURAR', transacao_id: trFat, serie_id: serieNfe.c, plano_financeiro_id: null }] : [],
   });
   const teste = await u.api('POST', '/integracao/demander/testar', { empresa_id: 1 }, { tolerar: true });
   if (!teste || !teste.ok) aviso(ctx, `Demander: o teste de acesso ao simulador falhou (${teste && teste.message})`);
@@ -121,8 +139,9 @@ async function gerar(ctx) {
 
   const [r] = await u.sql(`SELECT (SELECT COUNT(*) FROM ${T('principal', 'integracao_demander')}) empresas, (SELECT COUNT(*) FROM ${T('xlog', 'log_demander')}) chamadas,
     (SELECT COUNT(*) FROM ${T('principal', 'pedido_demander')}) pedidos, (SELECT COUNT(*) FROM ${T('principal', 'pedido_demander')} WHERE SITUACAO = 'COM_ERRO') erros,
-    (SELECT COUNT(*) FROM ${T('principal', 'cad_orca')} WHERE DEMANDER = 'S') no_sax`);
-  if (ctx && ctx.contagem) ctx.contagem['Demander (empresas/chamadas/pedidos/erros/no SAX)'] = `${r.empresas}/${r.chamadas}/${r.pedidos}/${r.erros}/${r.no_sax}`;
+    (SELECT COUNT(*) FROM ${T('principal', 'cad_orca')} WHERE DEMANDER = 'S') no_sax,
+    (SELECT COUNT(*) FROM ${T('principal', 'pedido_demander')} WHERE NOTA_ID IS NOT NULL) faturados`);
+  if (ctx && ctx.contagem) ctx.contagem['Demander (empresas/chamadas/pedidos/erros/no SAX/faturados)'] = `${r.empresas}/${r.chamadas}/${r.pedidos}/${r.erros}/${r.no_sax}/${r.faturados}`;
   else console.log('Demander:', r, teste && teste.ok ? 'acesso ok' : 'acesso com falha');
   return Number(r.empresas) || 0;
 }

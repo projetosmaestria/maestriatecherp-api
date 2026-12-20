@@ -10,6 +10,7 @@ const pedidos = require('../../services/integracao/demander/pedidos');
 const arquivo = require('../../services/integracao/demander/arquivo');
 const filtrosTela = require('./demander_filtros');
 const { ErroDemander } = require('../../services/integracao/demander/cliente_http');
+const faturamento = require('../../services/integracao/demander/faturamento');
 
 /*
  * Integração Demander — pedidos lidos do portal (etapa 2), acompanhamento e ações. Visibilidade por empresa liberada.
@@ -19,6 +20,8 @@ const { ErroDemander } = require('../../services/integracao/demander/cliente_htt
  *   GET  /integracao/demander/pedidos/:id                 detalhe: itens e cliente do arquivo, pendências e pedido   1014.01 / 315.01
  *   POST /integracao/demander/pedidos/reprocessar         { ids } processa de novo as linhas guardadas              433.94
  *   POST /integracao/demander/pedidos/descartar           { ids } descarta a pendência (tudo ou nada)              433.94
+ *   POST /integracao/demander/pedidos/:id/faturar         fatura agora pela linha de "Faturamento por empresa"      019.16
+ *   POST /integracao/demander/pedidos/:id/transmitir      transmite a nota gerada pela integração                   033.20
  *   POST /integracao/demander/empresa/:id/sincronizar     lê a Demander e importa agora                            433.94
  *   GET  /integracao/demander/empresa/:id/log             log das chamadas à Demander                              1014.01 / 315.01
  */
@@ -30,14 +33,18 @@ const texto = (v) => String(v ?? '').trim();
 const dataHora = (c) => `DATE_FORMAT(${c}, '%Y-%m-%d %H:%i:%s')`;
 
 const CAMINHO_1014 = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Supervisor &gt; 1014 - Parâmetros das integrações';
+const CAMINHO_019 = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Venda &gt; 019 - Contratos (finalizados)/Pedidos';
+const CAMINHO_033 = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Faturamento &gt; 033 - Gerenciador de faturamentos';
 const CAMINHO_433 = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Configurações &gt; 433 - Integrações SAX';
 const PERMISSOES = {
     consultar: { codigos: ['1014.01', '315.01'], caminho: `${CAMINHO_1014} &gt; Marcar Consultar (1014.01)` },
     sincronizar: { codigos: ['433.94'], caminho: `${CAMINHO_433} &gt; Marcar Sincronizar Pedidos Demander (433.94)` },
+    faturar: { codigos: ['019.16'], caminho: `${CAMINHO_019} &gt; Marcar Faturar (019.16)` },
+    transmitir: { codigos: ['033.20'], caminho: `${CAMINHO_033} &gt; Marcar Nota Fiscal Eletrônica (NF-e) (033.20)` },
 };
 const LOG = {
     tabela: 'pedido_demander', entidade: 'Demander: pedido da Demander',
-    rotulos: { situacao: 'Situação da importação', pendencia: 'Pendência', pedido: 'Pedido no SAX' },
+    rotulos: { situacao: 'Situação da importação', pendencia: 'Pendência', pedido: 'Pedido no SAX', faturamento: 'Faturamento', nota: 'Nota fiscal' },
 };
 const NAO_LIBERADA = 'Empresa não encontrada ou não liberada para você (Cadastros > Colaboradores > Liberação de filial).';
 
@@ -62,10 +69,13 @@ const ORDEM = {
     id: 'p.ID', data_pedido: 'p.DATA_PEDIDO_DEMANDER', numero: 'p.NUMERO', cliente: filtrosTela.SQL.CLIENTE, vendedor: filtrosTela.SQL.VENDEDOR,
     valor_total: 'p.VALOR_TOTAL', situacao: 'p.SITUACAO', pedido_id: 'p.PEDIDO_ID', status_demander: 'p.STATUS_DEMANDER', tentativas: 'p.TENTATIVAS',
     total_sax: 'o.TOTAL_GERAL', data_cadastro: 'p.DATA_CADASTRO', empresa: 'p.EMPRESA_ID', origem: 'p.ORIGEM',
+    faturamento: 'p.FATURAMENTO', nota: 'nf.NUMERO_NF', data_faturamento: 'p.DATA_FATURAMENTO',
 };
 const JUNCOES = () => `LEFT JOIN ${P()}_principal.cad_orca o ON o.CODIGO = p.PEDIDO_ID
     LEFT JOIN ${P()}_publico.cad_clie c ON c.CODIGO = o.CLIENTE
-    LEFT JOIN ${P()}_publico.cad_vend v ON v.CODIGO = p.VENDEDOR_ID`;
+    LEFT JOIN ${P()}_publico.cad_vend v ON v.CODIGO = p.VENDEDOR_ID
+    LEFT JOIN ${P()}_principal.cad_nf nf ON nf.CODIGO = p.NOTA_ID
+    LEFT JOIN ${P()}_principal.series sr ON sr.CODIGO = nf.SERIE`;
 class ErroAvancado extends Error {}
 
 async function montarFiltro(req) {
@@ -75,6 +85,14 @@ async function montarFiltro(req) {
     const situacoes = String(q.situacao || '').split(',').map((s) => texto(s).toUpperCase()).filter((s) => pedidos.SITUACOES[s]);
     if (situacoes.length) { onde.push('p.SITUACAO IN (:situacoes)'); repl.situacoes = situacoes; }
     if (String(q.com_pendencia) === '1') onde.push("IFNULL(p.PENDENCIA, '') <> ''");
+    const fats = String(q.faturamento || '').split(',').map((s) => texto(s).toUpperCase()).filter((s) => faturamento.SITUACOES_FATURAMENTO[s] || s === 'NAO_FATURADO');
+    if (fats.length) {
+        const reais = fats.filter((s) => s !== 'NAO_FATURADO');
+        const partes = [];
+        if (reais.length) { partes.push('p.FATURAMENTO IN (:faturamentos)'); repl.faturamentos = reais; }
+        if (fats.includes('NAO_FATURADO')) partes.push('p.FATURAMENTO IS NULL');
+        onde.push(`(${partes.join(' OR ')})`);
+    }
     if (n(q.empresa)) { onde.push('p.EMPRESA_ID = :empresa'); repl.empresa = n(q.empresa); }
     if (/^\d{4}-\d{2}-\d{2}$/.test(texto(q.data_inicial))) { onde.push('p.DATA_PEDIDO_DEMANDER >= :di'); repl.di = `${texto(q.data_inicial)} 00:00:00`; }
     if (/^\d{4}-\d{2}-\d{2}$/.test(texto(q.data_final))) { onde.push('p.DATA_PEDIDO_DEMANDER <= :df'); repl.df = `${texto(q.data_final)} 23:59:59`; }
@@ -103,6 +121,8 @@ const SELECT_LINHA = () => `p.ID id, p.EMPRESA_ID empresa, p.NUMERO numero, p.ID
     p.VALOR_TOTAL valor_total, p.STATUS_DEMANDER status_demander, p.CANCELADO_DEMANDER cancelado_demander, p.ORIGEM origem,
     p.SITUACAO situacao, p.PENDENCIA pendencia, p.TENTATIVAS tentativas, ${dataHora('p.PROXIMA_TENTATIVA')} proxima_tentativa,
     p.PEDIDO_ID pedido_id, o.SITUACAO pedido_situacao, o.TOTAL_GERAL pedido_total,
+    p.FATURAMENTO faturamento, p.NOTA_ID nota_id, nf.NUMERO_NF nota_numero, TRIM(sr.NOME) nota_serie, sr.MODELO nota_modelo, nf.SITUACAO_NFE nota_situacao_nfe,
+    p.FATURAMENTO_MENSAGEM faturamento_mensagem, ${dataHora('p.DATA_FATURAMENTO')} data_faturamento,
     ${dataHora('p.DATA_CADASTRO')} data_cadastro, ${dataHora('p.DATA_ATUALIZACAO')} data_atualizacao`;
 
 function paraTela(l) {
@@ -116,6 +136,12 @@ function paraTela(l) {
         situacao_nome: pedidos.SITUACOES[l.situacao] || l.situacao, origem_nome: filtrosTela.ORIGENS[l.origem] || l.origem || '',
         pedido_situacao_nome: l.pedido_situacao ? (filtrosTela.SITUACOES_SAX[l.pedido_situacao] || l.pedido_situacao) : '',
         tem_pendencia: temPendencia,
+        nota_id: n(l.nota_id) || null, nota_numero: n(l.nota_numero) || null, nota_serie: texto(l.nota_serie),
+        faturamento: l.faturamento || null, faturamento_nome: l.faturamento ? (faturamento.SITUACOES_FATURAMENTO[l.faturamento] || l.faturamento) : '',
+        faturamento_mensagem: texto(l.faturamento_mensagem),
+        pode_faturar: !!n(l.pedido_id) && !n(l.nota_id) && ['AI', 'AP'].includes(l.pedido_situacao),
+        pode_transmitir: !!n(l.nota_id) && faturamento.MODELOS_FISCAIS.includes(texto(l.nota_modelo)) && ['ERRO_TRANSMISSAO', 'FATURADO'].includes(l.faturamento)
+            && !['A', 'P', 'C', 'D', 'T'].includes(texto(l.nota_situacao_nfe)),
         pode_reprocessar: !(l.situacao === 'CANCELADO' || (l.situacao === 'IMPORTADO' && !temPendencia)),
         pode_descartar: ['COM_ERRO', 'AGUARDANDO'].includes(l.situacao) || (l.situacao === 'IMPORTADO' && temPendencia),
     };
@@ -289,6 +315,58 @@ module.exports.descartar = async function (req, res) {
     } catch (erro) { erroInterno(res, 'descartar', erro, 'Erro ao descartar as pendências.'); }
 };
 
+/** Linha de um pedido (empresa liberada) e a configuração da empresa, para "Faturar agora" e "Transmitir agora". */
+async function registroEConfiguracao(req, res) {
+    const id = n(req.params.id);
+    const [l] = id ? await consultar(`SELECT p.ID, p.EMPRESA_ID, p.NUMERO, p.PEDIDO_ID, p.FATURAMENTO, p.NOTA_ID FROM ${P()}_principal.pedido_demander p
+        WHERE p.ID = :id ${await filiais.condicao(req, 'p.EMPRESA_ID')}`, { id }) : [];
+    if (!l) { res.status(404).json({ message: 'Pedido da Demander não encontrado (ou de empresa não liberada para você).' }); return null; }
+    const conf = await configuracao.configuracao(l.EMPRESA_ID);
+    if (!conf || !conf.ativo || conf.processadoPor !== 'WEB') {
+        res.status(409).json({ message: `A integração Demander da empresa ${l.EMPRESA_ID} está desligada ou é processada pelo SAX desktop.` });
+        return null;
+    }
+    return { linha: l, conf };
+}
+
+async function registrarAcaoFaturamento(req, linha, r, descricao) {
+    await auditoria.registrar(req, {
+        ...LOG, registroId: linha.ID, acao: 'A', descricao,
+        antes: { faturamento: faturamento.SITUACOES_FATURAMENTO[linha.FATURAMENTO] || 'Não faturado', nota: n(linha.NOTA_ID) || '' },
+        depois: { faturamento: r.resultado, nota: r.nota_id || n(linha.NOTA_ID) || '' },
+    });
+}
+
+const RESPOSTA_ERRO = { erro_faturamento: 422, erro_transmissao: 422 };
+
+module.exports.faturar = async function (req, res) {
+    if (!await pode(req, 'faturar')) return semPermissao(res, 'faturar pedidos', 'faturar');
+    try {
+        const x = await registroEConfiguracao(req, res);
+        if (!x) return;
+        const r = await faturamento.faturar(x.conf, x.linha.ID, { req, automatico: false });
+        await registrarAcaoFaturamento(req, x.linha, r, `pedido ${x.linha.NUMERO} da Demander faturado pela tela ("Faturar agora")`);
+        return res.status(RESPOSTA_ERRO[r.resultado] || 200).json({ message: r.mensagem, ...r });
+    } catch (erro) {
+        if (erro instanceof faturamento.ErroFaturamentoDemander) return res.status(erro.status).json({ message: erro.message });
+        erroInterno(res, 'faturar', erro, 'Erro ao faturar o pedido da Demander.');
+    }
+};
+
+module.exports.transmitir = async function (req, res) {
+    if (!await pode(req, 'transmitir')) return semPermissao(res, 'transmitir a NF-e', 'transmitir');
+    try {
+        const x = await registroEConfiguracao(req, res);
+        if (!x) return;
+        const r = await faturamento.transmitir(x.conf, x.linha.ID, { req });
+        await registrarAcaoFaturamento(req, x.linha, r, `nota do pedido ${x.linha.NUMERO} da Demander transmitida pela tela ("Transmitir agora")`);
+        return res.status(RESPOSTA_ERRO[r.resultado] || 200).json({ message: r.mensagem, ...r });
+    } catch (erro) {
+        if (erro instanceof faturamento.ErroFaturamentoDemander) return res.status(erro.status).json({ message: erro.message });
+        erroInterno(res, 'transmitir', erro, 'Erro ao transmitir a nota do pedido da Demander.');
+    }
+};
+
 module.exports.sincronizar = async function (req, res) {
     if (!await pode(req, 'sincronizar')) return semPermissao(res, 'sincronizar os pedidos da Demander', 'sincronizar');
     const empresaId = req.params.id;
@@ -298,7 +376,8 @@ module.exports.sincronizar = async function (req, res) {
         if (!conf) return res.status(409).json({ message: 'Configure a integração Demander desta empresa antes de sincronizar.' });
         const r = await pedidos.importar(conf, { req, origem: 'sincronizar' });
         await auditoria.logDesktop(req, '5', `DEMANDER: PEDIDOS SINCRONIZADOS PELO SAX WEB (EMPRESA ${empresaId}): ${r.lidos} LIDOS, ${r.importados} IMPORTADOS, ${r.com_erro} COM ERRO`).catch(() => {});
-        res.json({ message: `${r.lidos} pedido(s) lido(s): ${r.importados} importado(s), ${r.aprovados} finalizado(s), ${r.cancelados} cancelado(s), ${r.com_erro} com erro, ${r.com_pendencia} com pendência.`, ...r });
+        const fat = r.faturados || r.nao_faturados ? `, ${r.faturados} faturado(s)${r.nao_faturados ? `, ${r.nao_faturados} não faturado(s)` : ''}` : '';
+        res.json({ message: `${r.lidos} pedido(s) lido(s): ${r.importados} importado(s), ${r.aprovados} finalizado(s), ${r.cancelados} cancelado(s), ${r.com_erro} com erro, ${r.com_pendencia} com pendência${fat}.`, ...r });
     } catch (erro) {
         if (erro instanceof pedidos.ErroImportacao) return res.status(erro.status).json({ message: erro.message });
         if (erro instanceof arquivo.ErroArquivo) return res.status(502).json({ message: `O arquivo da Demander veio com erro: ${erro.message}.` });

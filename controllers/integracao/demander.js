@@ -35,7 +35,7 @@ const NAO_LIBERADA = 'Empresa não encontrada ou não liberada para você (Cadas
 const P = () => bancoEmpresa.prefixo();
 const texto = (v) => String(v ?? '').trim();
 const OBS = { OBSERVACAO_1: 'Observação 1', OBSERVACAO_2: 'Observação 2', COMPLEMENTO: 'Complemento', NAO_IMPORTAR: 'Não importar' };
-const FATURAR = { FATURAR: 'Faturar', FATURAR_TRANSMITIR: 'Faturar e transmitir', FATURAR_RECEBER: 'Faturar e receber' };
+const FATURAR = { FATURAR: 'Faturar', FATURAR_TRANSMITIR: 'Faturar e transmitir', FATURAR_RECEBER: 'Faturar e receber (vale como Faturar)' };
 const LOG = {
     tabela: 'integracao_demander', entidade: 'Integração Demander',
     rotulos: {

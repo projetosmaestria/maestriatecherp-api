@@ -8,7 +8,8 @@ desktop)". As 12 decisões abaixo foram aprovadas como recomendadas.
    tudo da tela do desktop (dados, pedidos, tipos de pedido × status, faturamento por empresa, avisos e "Quem processa").
 2. **Importação pela API**: leitor do arquivo, rotina agendada, tela "Pedidos da Demander" no padrão completo,
    "Sincronizar agora" (433.94) e ajuste no desktop para pular as empresas processadas pela web.
-3. Faturamento automático e transmissão pelo serviço `services/vendas/faturar_pedido`.
+3. Faturamento automático e transmissão pelo serviço `services/vendas/faturar_pedido` (decisões abaixo, em
+   "Etapa 3").
 4. "Pronta entrega" na API nova (depende de a Demander trocar a URL; até lá a ServiceAPI do desktop atende).
 
 ## Decisões
@@ -51,9 +52,47 @@ desktop)". As 12 decisões abaixo foram aprovadas como recomendadas.
 - Log: parâmetros em `log_alteracao` com a tabela `integracao_demander` (registro = empresa); ações nos pedidos com a
   tabela `pedido_demander`; o pedido gravado no log do próprio pedido de venda.
 
+## Etapa 3 — faturamento automático (19/12/2026, decisões aprovadas como recomendadas)
+1. Só faturam os pedidos que a **web** importou ou aprovou e que ficaram como pedido aprovado (AI). Os importados pelo
+   desktop não são faturados pela API.
+2. Vale a linha de "Faturamento por empresa" **da empresa do pedido**; sem linha para a empresa, não fatura (o desktop
+   usava a primeira linha da lista).
+3. Faturamento pelo serviço único `services/vendas/faturar_pedido`: saldo total, tudo ou nada, com a conferência de
+   crédito. Cliente bloqueado não é faturado e fica com aviso; a rotina nunca libera crédito.
+4. "Faturar e transmitir" transmite a NF-e/NFC-e como o Gerenciador de faturamentos: SysNF quando a empresa usa,
+   senão o serviço do desktop. Nota que ficou pendente na SEFAZ (P) nunca é reenviada.
+5. A tela oferece só "Faturar" e "Faturar e transmitir". Linha antiga com "Faturar e receber" vale como "Faturar".
+6. Erro não desfaz a importação: o pedido fica importado, o resultado vai para as colunas novas de `pedido_demander`
+   (`FATURAMENTO`, `NOTA_ID`, `FATURAMENTO_MENSAGEM`, `DATA_FATURAMENTO`) e para `aviso_pedido_fulfillment` /
+   `aviso_nota_fiscal_fulfillment` com `API = 'DEMANDER'` (usuário: quem pediu ou o vendedor do pedido). Sem nova
+   tentativa automática: a tela tem "Faturar agora" e "Transmitir agora".
+7. Com "Avisar o faturamento de pedidos fulfillment", erro no faturamento ou na transmissão avisa no sino quem tem
+   433.94.
+8. Tela "Pedidos da Demander": situação do faturamento (com a nota) na grid, no filtro, nas colunas, no filtro
+   avançado, na prévia e na exportação; Mais ações "Abrir a nota", "Faturar agora" (019.16) e "Transmitir agora"
+   (033.20). Nenhum código de permissão novo.
+9. Banco: `scripts_banco/script_integracao_demander_faturamento.sql` só acrescenta colunas e índices em
+   `pedido_demander`. Sem impacto no desktop.
+10. Desktop: nada muda.
+11. Mesmo ramo `tarefa/integracao-demander` (api e saxweb3.0).
+12. Post da wiki revisado, novidade, documentação da API, testes e artefato.
+
+### Regras técnicas (etapa 3)
+- `services/integracao/demander/faturamento.js`: `faturar` (automático depois da importação, ou manual), `transmitir`
+  (manual) e `transmitirNota`. Trava em memória por registro; o pedido precisa estar em AI ou AP, sem nota.
+- Situações: `FATURADO`, `TRANSMITIDO`, `TRANSMISSAO_PENDENTE`, `ERRO_FATURAMENTO`, `ERRO_TRANSMISSAO`; sem valor =
+  não faturado pela integração (`NAO_FATURADO` nos filtros).
+- Pedido importado com pendência não é faturado automaticamente (mensagem pede para conferir e usar "Faturar agora").
+- A rotina agendada fatura com contexto de acesso restrito (as transações não são limitadas pelo vendedor); "Faturar
+  agora" usa o usuário logado e confere 019.16 (e 033.20 para transmitir) na API.
+- Rotas: `POST /integracao/demander/pedidos/:id/faturar` e `/transmitir` (422 com `resultado` `erro_*` quando o
+  faturamento ou a transmissão falham).
+
 ## Diferenças conscientes em relação ao desktop
 - Orçamento que virou pedido: a web **aprova** o orçamento existente (o desktop regravava o pedido inteiro com os itens
   da Demander).
 - Pedido novo com status de pedido só entra com "Importar pedidos" marcado.
 - Sem setor de estoque nos parâmetros: o pedido fica com pendência (o desktop gravava setor 0).
 - Pedido de transportadora com código inexistente: a mensagem cita a Demander (o desktop dizia "MERCOS").
+- Faturamento pela linha da empresa do pedido (o desktop usava a primeira linha) e o aviso no sino com
+  "Avisar o faturamento de pedidos fulfillment" (o desktop não lia essa opção para a Demander).
