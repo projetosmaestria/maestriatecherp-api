@@ -152,13 +152,21 @@ async function enviar(conf, http, produtos, opcoes = {}) {
             linhas.push({ produto, corpo: { partnerId, quantity: quantidade, cost: custoDe.has(produto) ? custoDe.get(produto) : undefined, additionalTime: l.prazo }, quantidade });
         }
     }
-    for (let k = 0; k < linhas.length; k += LOTE) {
-        const lote = linhas.slice(k, k + LOTE);
+    // Um SKU recusado faz a AnyMarket recusar o lote inteiro: lote recusado (400/404/422) é reenviado um a um, para só o
+    // SKU com problema ficar com o erro
+    const lotes = [];
+    for (let k = 0; k < linhas.length; k += LOTE) lotes.push(linhas.slice(k, k + LOTE));
+    while (lotes.length) {
+        const lote = lotes.shift();
         let erroLote = null;
         try {
             await http.chamar('PUT', 'stocks', { corpo: lote.map((x) => x.corpo) });
         } catch (erro) {
             erroLote = erro;
+        }
+        if (erroLote && lote.length > 1 && [400, 404, 422].includes(erroLote.status)) {
+            lotes.unshift(...lote.map((x) => [x]));
+            continue;
         }
         for (const x of lote) {
             const anterior = resultado.get(x.produto);

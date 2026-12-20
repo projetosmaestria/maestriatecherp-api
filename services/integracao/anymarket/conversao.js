@@ -2,7 +2,7 @@ const documentos = require('../../../utils/documentos');
 
 /*
  * AnyMarket — leitura do pedido (GET /v2/orders/{id}) para a importação (pedidos.js). Tudo PURO (testes em
- * test/integracao_anymarket/conversao.test.js).
+ * test/geral/anymarket.test.js).
  *
  * Campos usados (os do desktop, uIntegracaoAnyMarket.pas getPedidosAnyMarket):
  *   id, status, fulfillment, accountName, marketPlace, marketPlaceId, marketPlaceNumber, createdAt, paymentDate

@@ -138,7 +138,8 @@ function codigosDoItem(item, modo) {
 
 /**
  * Itens → produtos do SAX (produto_anymarket_ids da empresa) ou kit (padronizado_anymarket_ids, decisão 10: desmembrado
- * nos produtos dele, valor e desconto na proporção do valor de cada um no cadastro).
+ * nos produtos dele, valor e desconto na proporção do valor de cada um no cadastro). Sem vínculo, o partnerId numérico
+ * igual ao código de um produto marcado para a AnyMarket na empresa (o partnerId que o SAX manda ao criar o SKU).
  * Devolve { linhas: [{ produto, quantidade, unitario, desconto, padronizado, nome }], problemas }.
  */
 async function produtosDosItens(conf, itens) {
@@ -152,6 +153,12 @@ async function produtosDosItens(conf, itens) {
         ORDER BY (i.EMPRESA_ID = :empresa) DESC`, { empresa: conf.empresaId, codigos });
     const pads = await consultar(`SELECT TRIM(i.ANYMARKET_ID) AS codigo, IFNULL(i.TIPO_CODIGO, 'SKU') AS tipo, i.PADRONIZADO_ID AS padronizado
         FROM ${B('publico')}.padronizado_anymarket_ids i WHERE i.EMPRESA_ID = :empresa AND TRIM(i.ANYMARKET_ID) IN (:codigos)`, { empresa: conf.empresaId, codigos });
+    // Sem vínculo gravado: o partnerId que o SAX manda ao criar o SKU na AnyMarket é o código do produto (como o desktop);
+    // vale quando o produto está marcado para a AnyMarket nesta empresa
+    const numericos = [...new Set(itens.map((i) => i.partner_id).filter((c) => /^\d{1,10}$/.test(c)).map(Number))];
+    const marcados = numericos.length ? new Set((await consultar(`SELECT f.PRODUTO_ID AS produto FROM ${B('publico')}.produto_anymarket_filial f
+        JOIN ${B('publico')}.cad_prod p ON p.CODIGO = f.PRODUTO_ID WHERE f.EMPRESA_ID = :empresa AND f.INTEGRAR_ANYMARKET = 'S' AND f.PRODUTO_ID IN (:numericos)`,
+    { empresa: conf.empresaId, numericos })).map((l) => Number(l.produto))) : new Set();
     const achar = (lista, campo, c) => [...new Set(lista.filter((l) => l.codigo === c.codigo && l.tipo === c.tipo).map((l) => Number(l[campo])))];
     const consulta = require('../../vendas/padronizado/consulta');
     for (const it of itens) {
@@ -186,6 +193,10 @@ async function produtosDosItens(conf, itens) {
                 encontrado = true;
                 break;
             }
+        }
+        if (!encontrado && marcados.has(Number(it.partner_id))) {
+            linhas.push({ produto: Number(it.partner_id), quantidade: it.quantidade, unitario: it.unitario, desconto: it.desconto, padronizado: 0, nome: it.nome });
+            encontrado = true;
         }
         if (!encontrado) {
             const cod = it.partner_id || it.sku_id || it.produto_id;
