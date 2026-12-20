@@ -25,6 +25,9 @@ const colunasGrid = require('../../../utils/colunas_grid');
  *   ordenacoes, ordemPadrao, campos(), colunas(), atalhos, opcoes(ctx), datas: { cadastro, alteracao },
  *   montar(body, ctx) => { dados, listas? }, unico?: [{ colunas, mensagem, escopo?(dados) }],
  *   detalhar?(registro, ctx), gravarListas?(codigo, listas, ctx), usos(), semUso, rotulos, paraLog(r), descricao(r),
+ *   preparar?(ctx) (antes de cada operação: confere algo da base, ex.: coluna criada por script),
+ *   depoisDeGravar?(codigo, ctx, { novo, atual, dados, listas, req, transaction }) => extra (na mesma transação da
+ *   gravação; o que devolve vai junto na resposta; erro com status 422 desfaz tudo e responde 422),
  *   restricao?(req) => ' AND ...' (registro que pertence a uma empresa: só as liberadas ao usuário entram na listagem,
  *   e ler, alterar ou excluir uma de empresa não liberada responde 404)
  * }
@@ -135,10 +138,14 @@ function lerOrdem(def, q, catalogo, chaves) {
 function criarControlador(def) {
 	const LOG = { tabela: def.tabela, entidade: primeira(def.nome.singular), rotulos: def.rotulos, ignorar: def.ignorarNoLog || [] };
 	const permitido = () => () => true;
+	// Definição que precisa conferir algo da base antes de montar o SQL (ex.: coluna criada por script)
+	const preparar = async () => { if (def.preparar) await def.preparar(ctx()); };
 
 	// Erro comum: base sem o banco da Pedagogia vira 503 com o aviso; o resto, 500 com a mensagem da operação
 	const falha = (res, erro, mensagem) => {
 		if (semBanco(erro)) return res.status(503).json({ message: SEM_BANCO });
+		// Regra da definição que só dá para conferir ao gravar (ex.: pré-pauta que não cabe nos horários da turma)
+		if (erro && erro.status === 422) return res.status(422).json({ message: erro.message, erros: [erro.message] });
 		console.error(`${mensagem}:`, erro);
 		return res.status(500).json({ message: `${mensagem}.` });
 	};
@@ -146,6 +153,7 @@ function criarControlador(def) {
 	/** GET /<recurso>/filtros — catálogo do filtro avançado, com as opções das listas e os filtros prontos. */
 	async function filtros(req, res) {
 		try {
+			await preparar();
 			const opcoes = def.opcoesFiltro ? await def.opcoesFiltro(ctx(), req) : {};
 			const lista = catalogoPublico(def.campos(), permitido())
 				.map((c) => (opcoes[c.campo] ? { ...c, opcoes: opcoes[c.campo] } : c))
@@ -159,6 +167,7 @@ function criarControlador(def) {
 	/** GET /<recurso>/opcoes — listas que o formulário e os filtros da tela usam. */
 	async function opcoes(req, res) {
 		try {
+			await preparar();
 			res.json(def.opcoes ? await def.opcoes(ctx(), req) : {});
 		} catch (erro) {
 			falha(res, erro, 'Erro ao carregar as opções da tela');
@@ -168,6 +177,7 @@ function criarControlador(def) {
 	/** GET /<recurso>/ — listagem: texto, filtros rápidos, avancado, somente_total, colunas, ordem, offset, limit (-1 = todos). */
 	async function index(req, res) {
 		try {
+			await preparar();
 			const q = req.query;
 			const where = [];
 			const repl = {};
@@ -228,6 +238,7 @@ function criarControlador(def) {
 
 	async function read(req, res) {
 		try {
+			await preparar();
 			const registro = await detalhar(def, Number(helper.verificarDecodificarPk(req.params.id)) || 0, undefined, req);
 			if (!registro) return res.status(404).json({ message: naoEncontrado(def) });
 			res.json(saida(registro));
@@ -239,6 +250,7 @@ function criarControlador(def) {
 	/** GET /<recurso>/:id/resumo — prévia do registro na listagem (definição com resumo()). */
 	async function resumo(req, res) {
 		try {
+			await preparar();
 			const codigo = Number(helper.verificarDecodificarPk(req.params.id)) || 0;
 			const registro = await detalhar(def, codigo, undefined, req);
 			if (!registro) return res.status(404).json({ message: naoEncontrado(def) });
@@ -277,17 +289,21 @@ function criarControlador(def) {
 
 	async function create(req, res) {
 		try {
+			await preparar();
 			const { dados, listas, problemas } = await validar(req);
 			if (problemas.length) return res.status(422).json({ message: problemas.join('; '), erros: problemas });
 			if (def.datas && def.datas.cadastro) dados[def.datas.cadastro] = hoje();
 
+			let extra = null;
 			const codigo = await principal.transaction(async (t) => {
 				const [sql, valores] = insercao(dados);
 				const [id] = await principal.query(`INSERT INTO ${PED()}.${def.tabela} ${sql}`, { replacements: valores, type: QueryTypes.INSERT, transaction: t });
 				if (def.gravarListas) await def.gravarListas(id, listas, ctxTransacao(t), { novo: true });
+				if (def.depoisDeGravar) extra = await def.depoisDeGravar(id, ctxTransacao(t), { novo: true, dados, listas, req, transaction: t });
 				return id;
 			});
 			const registro = await detalhar(def, codigo);
+			if (extra) Object.assign(registro, extra);
 			await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: 'I', depois: def.paraLog(registro), descricao: def.descricao(registro) });
 			res.json(saida(registro));
 		} catch (erro) {
@@ -297,6 +313,7 @@ function criarControlador(def) {
 
 	async function update(req, res) {
 		try {
+			await preparar();
 			const codigo = Number(helper.verificarDecodificarPk(req.params.id)) || 0;
 			const atual = await detalhar(def, codigo, undefined, req);
 			if (!atual) return res.status(404).json({ message: naoEncontrado(def) });
@@ -306,12 +323,15 @@ function criarControlador(def) {
 			if (def.datas && def.datas.alteracao) dados[def.datas.alteracao] = hoje();
 
 			const antes = def.paraLog(atual);
+			let extra = null;
 			await principal.transaction(async (t) => {
 				const sets = Object.keys(dados).map((c) => `\`${c}\` = :${c}`).join(', ');
 				await executar(`UPDATE ${PED()}.${def.tabela} SET ${sets} WHERE ${def.pk} = :codigo_registro`, { ...dados, codigo_registro: codigo }, t);
 				if (def.gravarListas) await def.gravarListas(codigo, listas, ctxTransacao(t), { novo: false, atual });
+				if (def.depoisDeGravar) extra = await def.depoisDeGravar(codigo, ctxTransacao(t), { novo: false, atual, dados, listas, req, transaction: t });
 			});
 			const registro = await detalhar(def, codigo);
+			if (extra) Object.assign(registro, extra);
 			await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: 'A', antes, depois: def.paraLog(registro), descricao: def.descricao(registro) });
 			res.json(saida(registro));
 		} catch (erro) {
@@ -337,6 +357,7 @@ function criarControlador(def) {
 	/** DELETE /<recurso>/:id[,id...] — tudo ou nada: com um selecionado em uso, nenhum é excluído (409 com os usos). */
 	async function remover(req, res) {
 		try {
+			await preparar();
 			const codigos = [...new Set(String(req.params.id).split(',').map((c) => Number(helper.verificarDecodificarPk(c)) || 0).filter(Boolean))];
 			const registros = [];
 			for (const codigo of codigos) {
@@ -381,6 +402,7 @@ const DEFINICOES = {
 	sub_pacotes: require('./sub_pacotes'),
 	disciplinas: require('./disciplinas'),
 	salas: require('./salas'),
+	turmas: require('./turmas'),
 };
 
 const controladores = {};
