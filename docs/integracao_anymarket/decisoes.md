@@ -50,3 +50,35 @@ Todas as decisões abaixo foram aprovadas como recomendadas em 20/12/2026.
 ## Em aberto
 - Cliente que usa a AnyMarket hoje e base para conferir (só leitura): a DP tem pedidos AnyMarket só até 11/2025.
 - Token de sandbox (v2) ou credenciais OAuth (v3).
+
+## Etapa 2 — catálogo (feita em 20/12/2026)
+Serviços em `services/integracao/anymarket/` (`catalogo.js`, `catalogo_dados.js`, `fotos.js`, `enfileirar.js`), na mesma
+fila (`pendencias_integracao`, prioridades do desktop: setor 0, marca 5, categoria 6, grupo 7, subgrupo 8, produto 9,
+preço 11, estoque 12, foto do produto 13, grade 14, foto da grade 15).
+
+- **Quando entra na fila**: como no desktop (`InserePendenciaIntegracaoAnyMarket`): cadastro e fotos de produtos e grades
+  e setores com SITE = S, nos cadastros da web; marca, grupo, subgrupo e categoria pela rotina comum dos cadastros.
+  Cadastro só com "Enviar o catálogo" (`INTEGRAR_PRODUTO`) e o registro marcado na empresa com "Integrar" e "Atualizar
+  cadastro"; fotos com o registro marcado. Variação de grade marcada vai como GRADE / FOTO_GRADE. "Enviar agora"
+  (Mais ações > AnyMarket) põe também o catálogo e as fotos.
+- **Auxiliares** (marca, categoria, grupo, subgrupo, local de estoque): o id gravado (`ANYMARKET_ID`) é conferido com
+  PUT; sem id ou 404, procura pelo partnerId e só então cria (o desktop repetia o POST). partnerId por tipo (`cat-`,
+  `grp-`, `sub-`, `var-`; marca pelo código) para grupo e subgrupo não colidirem; o partnerId antigo (só o número) com o
+  mesmo nome é aceito.
+- **Produto**: procura pelo SKU (partnerId) antes de criar; existente com "Atualizar cadastro" recebe PATCH do produto e
+  do SKU (título, EAN, ativo); sem ele, só grava os códigos. EAN só com GTIN válido (8, 12, 13 ou 14 dígitos);
+  `priceFactor` = 1 + LBC/100; promoção vencida não vai. O id do SKU fica em `produto_anymarket_ids` (TIPO_CODIGO = ID).
+- **Grade**: produto com variações (tipos `var-<característica>` e valores), um SKU por variação; variação inativa vai
+  com `active: false`; o id do produto fica em `grade_anymarket_ids`.
+- **Fotos** pela URL pública da API (`ANYMARKET_URL_FOTOS` ou `API_URL_PUBLICA`, com `/cnpj/<cnpj>`), com a versão (MD5)
+  na URL: troca só o que mudou; imagens de fora do SAX saem na 1ª sincronização; imagem que a AnyMarket não baixa
+  (status ERROR) volta como erro na fila. Sem o FTP do desktop.
+- **Estoque por local** (`ESTOQUE_POR_LOCAL = 'S'`): uma linha por setor com o `stockLocalId` do setor; sem ela, a soma.
+- **Medidas** pelas características escolhidas na integração (largura, altura, comprimento).
+- **Consulta de produtos da AnyMarket** (decisão 18 revista): paginada (até 100 por vez), filtro pelo SKU e busca no
+  título da página, com o produto do SAX ligado ou a sugestão pelo código; "ligar" grava os códigos (422 se já são de
+  outro registro).
+- **Fila**: pendência com erro renovada pelo SAX depois da última tentativa é tentada já.
+- **Pendente**: a numeração da versão do desktop (`script_integracao_anymarket_catalogo.sql`, "a reservar"), as telas
+  do front, a wiki e a novidade; `ANYMARKET_ID` dos cadastros auxiliares é um só para todas as empresas (como no
+  desktop): empresas com contas AnyMarket diferentes conferem o id pelo PUT e, no 404, procuram de novo pelo partnerId.

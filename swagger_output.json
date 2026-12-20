@@ -89345,7 +89345,7 @@
         "tags": [
           "Integrações"
         ],
-        "description": "Configuração da integração AnyMarket da empresa. O token nunca volta: só possui_token, token_do_desktop e tipo_autenticacao (TOKEN|OAUTH). Campos (S/N salvo indicação): ativo, processado_por (WEB|DESKTOP), url, automatica_desktop; Dados: integrar_produto, integrar_preco, tabela_preco_produto_id; Estoques: integrar_estoque, calculo_estoque (ESTOQUE_ATUAL|ESTOQUE_REAL|ESTOQUE_CUSTOMIZADO), formula_estoque, formula_marcacoes [chaves], produto_estoque_por (SKU|PARTNER_ID), setores [códigos], setores_nomes [{ setor, nome }]; Pedidos: importar_pagos, pagos_como (PEDIDO|ORCAMENTO), importar_pendentes, importar_fulfillment, remover_full_sem_endereco, cancelar_no_sax, cancelar_aprovados, data_pedido (DATA_ANYMARKET|DATA_ATUAL), produto_pedido_por (SKU|PARTNER_ID), tabela_preco_pedido_id, tipo_recebimento_padrao_id, forma_pagamento_padrao_id, setor_pedido_id, tipo_pedido_id, vendedor_padrao_id (+ _nome), transportadora_padrao_id (+ _nome), transportadora_por_estado, separar_produtos, estoque_ao_importar, enviado_ao_faturar, atualizar_conemb, atualizar_ocoren, confirmar_feed, nome_cobranca, endereco_cobranca, calcular_ipi; Vendedores: vendedores [{ vendedor, nome, marketplace, gerar_parcela (UNICA|TODAS), tipo_anuncio (TODOS|MERCADOLIVRE_CLASSICO|MERCADOLIVRE_PREMIUM), preencher_frete }]. Também formula_partes [{ chave, rotulo }], ambiente { chamadas_liberadas, rotina_agendada, cifra_configurada } e contagens { pedidos_pendentes, pedidos_com_pendencia, fila, chamadas_com_erro_24h }. 404 com a empresa não liberada. 1014.01 ou 315.01.",
+        "description": "Configuração da integração AnyMarket da empresa. O token nunca volta: só possui_token, token_do_desktop e tipo_autenticacao (TOKEN|OAUTH). Campos (S/N salvo indicação): ativo, processado_por (WEB|DESKTOP), url, automatica_desktop; Dados: integrar_produto (envia o catálogo: produtos, grades, marcas, categorias, locais de estoque e fotos), integrar_preco, tabela_preco_produto_id, caracteristica_largura_id, caracteristica_altura_id, caracteristica_comprimento_id (características com as medidas do produto em cm); Estoques: integrar_estoque, calculo_estoque (ESTOQUE_ATUAL|ESTOQUE_REAL|ESTOQUE_CUSTOMIZADO), formula_estoque, formula_marcacoes [chaves], produto_estoque_por (SKU|PARTNER_ID), estoque_por_local (S = estoque de cada setor no seu local de estoque da AnyMarket; N = a soma dos setores), setores [códigos], setores_nomes [{ setor, nome }]; Pedidos: importar_pagos, pagos_como (PEDIDO|ORCAMENTO), importar_pendentes, importar_fulfillment, remover_full_sem_endereco, cancelar_no_sax, cancelar_aprovados, data_pedido (DATA_ANYMARKET|DATA_ATUAL), produto_pedido_por (SKU|PARTNER_ID), tabela_preco_pedido_id, tipo_recebimento_padrao_id, forma_pagamento_padrao_id, setor_pedido_id, tipo_pedido_id, vendedor_padrao_id (+ _nome), transportadora_padrao_id (+ _nome), transportadora_por_estado, separar_produtos, estoque_ao_importar, enviado_ao_faturar, atualizar_conemb, atualizar_ocoren, confirmar_feed, nome_cobranca, endereco_cobranca, calcular_ipi; Vendedores: vendedores [{ vendedor, nome, marketplace, gerar_parcela (UNICA|TODAS), tipo_anuncio (TODOS|MERCADOLIVRE_CLASSICO|MERCADOLIVRE_PREMIUM), preencher_frete }]. Também formula_partes [{ chave, rotulo }], ambiente { chamadas_liberadas, rotina_agendada, cifra_configurada } e contagens { pedidos_pendentes, pedidos_com_pendencia, fila, chamadas_com_erro_24h }. 404 com a empresa não liberada. 1014.01 ou 315.01.",
         "parameters": [
           {
             "name": "id",
@@ -89564,7 +89564,7 @@
         "tags": [
           "Integrações"
         ],
-        "description": "Pendências ANYMARKET da empresa (pendencias_integracao): situacao (aguardando, com_erro, esgotada, nao_enviado = catálogo, que fica para a etapa 2; várias por vírgula), objeto (PRECO_PRODUTO, ESTOQUE_PRODUTO, STATUS_PEDIDO, XML_NOTA_FISCAL, NOTA_FISCAL, RASTREIO_TRANSPORTADORA ou do catálogo), busca, offset, limit. { total, contagem: { total, aguardando, com_erro, esgotada, nao_enviado }, data: [{ id, objeto, objeto_nome, id_objeto (estoque: linha de prod_setor), produto_id, descricao, resultado, tentativas, situacao, situacao_nome, data_cadastro, data_integracao, pode_reenviar }] }. 404 com a empresa não liberada. 1014.01 ou 315.01.",
+        "description": "Pendências ANYMARKET da empresa (pendencias_integracao): situacao (aguardando, com_erro, esgotada, nao_enviado = objeto que a integração não envia; várias por vírgula), objeto (catálogo: SETOR_ESTOQUE, MARCA_PRODUTO, CATEGORIA_PRODUTO, GRUPO_PRODUTO, SUBGRUPO_PRODUTO, PRODUTO, FOTO_PRODUTO, GRADE, FOTO_GRADE; PRECO_PRODUTO, ESTOQUE_PRODUTO, STATUS_PEDIDO, XML_NOTA_FISCAL, NOTA_FISCAL, RASTREIO_TRANSPORTADORA), busca, offset, limit. { total, contagem: { total, aguardando, com_erro, esgotada, nao_enviado }, data: [{ id, objeto, objeto_nome, id_objeto (estoque: linha de prod_setor; subgrupo: ID do subgrupo), produto_id, descricao (nome do produto, grade, marca, categoria, grupo, subgrupo ou setor), resultado, tentativas, situacao, situacao_nome, data_cadastro, data_integracao, pode_reenviar }] }. 404 com a empresa não liberada. 1014.01 ou 315.01.",
         "parameters": [
           {
             "name": "id",
@@ -89613,7 +89613,7 @@
         "tags": [
           "Integrações"
         ],
-        "description": "Envia agora as pendências escolhidas, mesmo as que esgotaram as tentativas: { ids }. Tudo ou nada: 404 se alguma não existe mais, 409 se alguma for do catálogo (etapa 2) ou a empresa for processada pelo desktop, 422 sem ids. { message, processadas, enviadas, erros, itens: [{ id, objeto, id_objeto, ok, aguardar, mensagem }] }. 433.50.",
+        "description": "Envia agora as pendências escolhidas, mesmo as que esgotaram as tentativas: { ids }. Tudo ou nada: 404 se alguma não existe mais, 409 se alguma não for enviada pela integração ou a empresa for processada pelo desktop, 422 sem ids. { message, processadas, enviadas, erros, itens: [{ id, objeto, id_objeto, ok, aguardar, mensagem }] }. 433.50.",
         "parameters": [
           {
             "name": "id",
@@ -89677,6 +89677,61 @@
             "in": "path",
             "required": true,
             "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/integracao/anymarket/empresa/{id}/produtos": {
+      "get": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Produtos cadastrados na AnyMarket da empresa, uma página por chamada (sem ler tudo): offset, limit (até 100), sku (partnerId do SKU, filtro feito pela AnyMarket), busca (no título, dentro da página lida). { total (da AnyMarket), offset, limit, data: [{ id, titulo, ativo, tem_variacoes, categoria, marca, grade_sax: { grade_id, descricao } | null, skus: [{ id, partner_id, titulo, ean, preco, preco_venda, ativo, variacoes, produto_sax: { produto_id, descricao } | null (ligado na empresa), sugestao_sax: { produto_id, descricao, grade_id } | null (produto do SAX com o código igual ao partnerId) }] }] }. 404 com a empresa não liberada; 409 sem acesso configurado; 502 se a AnyMarket não responde. 1014.01 ou 315.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "busca",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "sku",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "name": "busca,",
+            "in": "query"
+          },
+          {
+            "name": "sku,",
+            "in": "query"
+          },
+          {
+            "name": "offset,",
+            "in": "query"
           }
         ],
         "responses": {
@@ -89758,7 +89813,7 @@
         "tags": [
           "Integrações"
         ],
-        "description": "Enviar agora: põe na fila o estoque e o preço do produto (tipo produto) ou de cada variação ativa da grade (tipo grade) em cada empresa liberada, com a integração ligada e em que o produto está marcado. Empresas processadas pelo desktop recebem a pendência para o desktop enviar. { message, empresas: [{ empresa, produtos, estoque, preco, por }] }. 409 sem empresa marcada; 422 para padronizado. 433.50.",
+        "description": "Enviar agora: põe na fila, em cada empresa liberada com a integração ligada e em que o registro está marcado, o cadastro e as fotos (PRODUTO e FOTO_PRODUTO, ou GRADE e FOTO_GRADE; só com \"Enviar o catálogo\" ligado na integração) e o estoque e o preço do produto (tipo produto) ou de cada variação ativa da grade (tipo grade). Empresas processadas pelo desktop recebem a pendência para o desktop enviar. { message, empresas: [{ empresa, produtos, catalogo (true/false), estoque, preco, por }] }. 409 sem empresa marcada; 422 para padronizado. 433.50.",
         "parameters": [
           {
             "name": "tipo",
@@ -89782,6 +89837,60 @@
           },
           "409": {
             "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/integracao/anymarket/vinculos/{tipo}/{id}/ligar": {
+      "post": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Liga o produto (tipo produto) ou a grade (tipo grade) do SAX a um produto que já está na AnyMarket, conferido na AnyMarket: { empresa_id, produto_anymarket_id, sku_id (produto: obrigatório quando o produto da AnyMarket tem mais de um SKU) }. Produto: grava o partnerId do SKU (tipo SKU) e o id do SKU (tipo ID). Grade: grava o id do produto (tipo ID) e liga cada variação ao SKU com o mesmo partnerId (o código SKU gravado ou o código da variação). Marca o registro para a AnyMarket na empresa (mantém prazo, controle de preço e \"atualizar cadastro\"), numa transação, com log de alteração. Resposta: { message, skus_ligados, variacoes_sem_sku, skus_sem_variacao } + o vínculo como no GET. 422: produto inexistente na AnyMarket, SKU a escolher (skus: [{ id, partner_id, titulo }]), SKU sem partnerId, nenhuma variação ligada ou código já ligado a outro registro (nada é gravado). 409 sem acesso configurado; 502 se a AnyMarket não responde. 1014.03, 315.03 ou 433.50.",
+        "parameters": [
+          {
+            "name": "tipo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "empresa_id": {
+                  "example": "any"
+                },
+                "empresa": {
+                  "example": "any"
+                },
+                "produto_anymarket_id": {
+                  "example": "any"
+                },
+                "sku_id": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
           },
           "422": {
             "description": "Unprocessable Entity"
