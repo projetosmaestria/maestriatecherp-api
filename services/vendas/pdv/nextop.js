@@ -109,9 +109,9 @@ async function caixaDaSessao(sessao, t = null) {
 	}
 }
 
-/** Grava o caixa Nextop na sessão aberta (abertura do caixa). */
+/** Grava o caixa Nextop na sessão aberta (abertura do caixa), pelo serviço único do caixa. */
 async function gravarCaixaDaSessao(t, sessao, caixaNextop) {
-	await c.executar(`UPDATE ${c.P()}_financeiro.mov_caixa SET NEXTOP_ID = :n WHERE CODIGO = :s`, { n: caixaNextop || null, s: Number(sessao) }, t);
+	await caixaBalcao.gravarCaixaNextop(t, sessao, caixaNextop);
 }
 
 /**

@@ -7592,6 +7592,67 @@
         ]
       }
     },
+    "/empresa/{id}/integracao_nextop": {
+      "get": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Configuração da Nextop (monitoramento do caixa) da empresa: tabela integracao_nextop do SAX desktop, mais as estações do SAX PDV com o caixa da Nextop de cada uma e os tipos de recebimento com a espécie da Nextop. Permissão 1014.01 (ou 315.01).<br><br>Permissão do usuário de integração: <b>315.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Consultar - Empresas",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Grava a configuração da Nextop da empresa (permissão 1014.03 ou, na transição, 315.03). Corpo: ativo (S/N), servidor (IP ou nome, sem porta), porta (1 a 65535), integrar_pedido (S/N) e caixa_pedido (1 a 999, obrigatório para integrar a separação de pedidos). Responde 422 com a lista dos campos a revisar.<br><br>Permissão do usuário de integração: <b>315.03</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "summary": "Alterar - Empresas",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
     "/empresa/{id}": {
       "get": {
         "description": "Permissão do usuário de integração: <b>315.01</b>.",

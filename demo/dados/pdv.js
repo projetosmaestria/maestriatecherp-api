@@ -114,11 +114,17 @@ async function gerar(ctx = { avisos: [], contagem: {} }) {
   if (await u.existeTabela('principal', 'integracao_nextop')) {
     const T = u.T('principal', 'integracao_nextop');
     const [ja] = await u.sql(`SELECT ID FROM ${T} WHERE EMPRESA_ID = ?`, [EMPRESA]);
-    const linha = { EMPRESA_ID: EMPRESA, ATIVO: 'S', SERVIDOR: '127.0.0.1', PORTA: 8090, INTEGRAR_PEDIDO: 'N', CAIXA_PEDIDO_ID: 0 };
+    // A separação de pedidos com leitor também vai à Nextop, no caixa 9 (Integrações > Nextop)
+    const linha = { EMPRESA_ID: EMPRESA, ATIVO: 'S', SERVIDOR: '127.0.0.1', PORTA: 8090, INTEGRAR_PEDIDO: 'S', CAIXA_PEDIDO_ID: 9 };
     if (ja) await u.sql(`UPDATE ${T} SET ? WHERE ID = ?`, [linha, ja.ID]);
     else await u.sql(`INSERT INTO ${T} SET ?`, [linha]);
     await u.sql(`UPDATE ${u.T('financeiro', 'tip_rece')} SET ESPECIE_PAGAMENTO_NEXTOP = CASE TRIM(TIPO_RECEBIMENTO)
       WHEN '01' THEN '1' WHEN '03' THEN '3' WHEN '04' THEN '3' ELSE '99' END`);
+    // Na Loja de integrações e no menu Integrações
+    if (await u.existeTabela('principal', 'integracao_empresa')) {
+      await u.sql(`INSERT IGNORE INTO ${u.T('principal', 'integracao_empresa')} (EMPRESA_ID, INTEGRACAO, ATIVO, DATA_ATIVACAO, USUARIO_ATIVACAO_ID)
+        VALUES (?, 'nextop', 'S', NOW(), 1)`, [EMPRESA]);
+    }
   } else {
     ctx.avisos.push('SAX PDV: o banco demo não tem as tabelas da Nextop (integracao_nextop); a integração fica desligada.');
   }
