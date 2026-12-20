@@ -98036,6 +98036,718 @@
         ]
       }
     },
+    "/turma/filtros": {
+      "get": {
+        "tags": [
+          "Pedagogia - Turmas"
+        ],
+        "description": "Campos, operadores, opções (empresas liberadas, cursos, pacotes, status de turma, salas, dias) e filtros prontos do filtro avançado da listagem de turmas.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/turma/opcoes": {
+      "get": {
+        "tags": [
+          "Pedagogia - Turmas"
+        ],
+        "description": "Listas da tela de turmas: <code>empresas</code> liberadas, <code>cursos</code>, <code>pacotes</code> de cada curso, <code>subpacotes</code>, <code>status</code> de turma (com <code>oculto</code> = \"não exibir na consulta\"), <code>salas</code> das empresas liberadas, <code>dias</code> da semana, <code>status_inicial</code> por empresa (parâmetro do Pedagógico), <code>pode_alterar_status</code> (182.01) e <code>integracao_saxweb</code>.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/turma/conflitos": {
+      "post": {
+        "tags": [
+          "Pedagogia - Turmas"
+        ],
+        "description": "Confere, antes de gravar, se a sala ou o professor de cada horário já está em outra turma em andamento no mesmo dia e hora: { codigo (turma atual, opcional), horarios: [{ dia, inicio, fim, sala, professor }] } → { avisos: [texto] }. Só aviso: a gravação não é bloqueada.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "horarios": {
+                  "example": "any"
+                },
+                "codigo": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/turma/": {
+      "get": {
+        "tags": [
+          "Pedagogia - Turmas"
+        ],
+        "description": "Lista as turmas das empresas liberadas ao usuário, com curso, pacote, empresa, status, datas de início e término, andamento (A_INICIAR, EM_ANDAMENTO, ENCERRADA), alunos ativos, aulas previstas e lançadas, próxima aula, dias e professores. Resposta { total, data }. Filtro avançado inválido: 422. Base sem o banco da Pedagogia: 503.",
+        "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Nome da turma, curso (nome ou sigla), observações ou o código."
+          },
+          {
+            "name": "empresa",
+            "in": "query",
+            "type": "integer",
+            "description": "Só as turmas desta empresa."
+          },
+          {
+            "name": "curso",
+            "in": "query",
+            "type": "integer",
+            "description": "Só as turmas deste curso."
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "type": "integer",
+            "description": "Só as turmas deste status."
+          },
+          {
+            "name": "andamento",
+            "in": "query",
+            "type": "string",
+            "description": "A_INICIAR, EM_ANDAMENTO ou ENCERRADA."
+          },
+          {
+            "name": "ocultos",
+            "in": "query",
+            "type": "string",
+            "description": "N tira as turmas de status marcado como &quot;não exibir na consulta de turmas&quot; (padrão da tela); S ou vazio mostra todas."
+          },
+          {
+            "name": "professor",
+            "in": "query",
+            "type": "integer",
+            "description": "Só as turmas com este professor em algum horário."
+          },
+          {
+            "name": "sala",
+            "in": "query",
+            "type": "integer",
+            "description": "Só as turmas com esta sala em algum horário."
+          },
+          {
+            "name": "avancado",
+            "in": "query",
+            "type": "string",
+            "description": "Filtro avançado (JSON), com os campos de GET /turma/filtros."
+          },
+          {
+            "name": "somente_total",
+            "in": "query",
+            "type": "string",
+            "description": "1 para devolver só a contagem."
+          },
+          {
+            "name": "colunas",
+            "in": "query",
+            "type": "string",
+            "description": "Colunas extras da grid (devolvidas como col_&lt;chave&gt;)."
+          },
+          {
+            "name": "ordem",
+            "in": "query",
+            "type": "string",
+            "description": "Ordenação em JSON: [{&quot;campo&quot;:&quot;descricao&quot;,&quot;ordem&quot;:&quot;asc&quot;}]. Padrão: as que começam por último primeiro."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer",
+            "description": "Início da página."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "description": "Padrão 100; -1 para todos."
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Pedagogia - Turmas"
+        ],
+        "description": "Inclui uma turma: { descricao (até 100, única sem diferenciar maiúsculas), empresa (liberada), curso, pacote (do curso, quando ele tem pacotes), status (vazio = status inicial da empresa; outro exige 182.01), capacidade (0 = sem limite), permitir_matricula (S/N), data_inicio (AAAA-MM-DD), obs, id_saxweb (só com a integração), horarios: [{ dia (DOMINGO ... SABADO), inicio, fim (HH:MM), sala (da empresa da turma), professor, subpacote (0 = sem) }] }. Gera as pré-pautas na mesma transação e devolve <code>pre_pauta</code> { geradas, termino } e <code>avisos</code> (conflitos de sala/professor). 422 com a lista de problemas (ou quando a carga não cabe em 2 anos); 403 sem a 434.02.",
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/turma/{id}/resumo": {
+      "get": {
+        "tags": [
+          "Pedagogia - Turmas"
+        ],
+        "description": "Prévia da turma na listagem: os dados, os horários, os alunos ativos (<code>alunos</code>) e as próximas aulas previstas (<code>proximas</code>). 404 se não existe ou é de empresa não liberada.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/turma/{id}/aulas": {
+      "get": {
+        "tags": [
+          "Pedagogia - Turmas"
+        ],
+        "description": "Aulas da turma: pré-pautas e pautas (data, hora, tempo, disciplina, professor, <code>lancada</code>, <code>manual</code>, <code>com_chamada</code>) e os períodos sem aula justificados só para a turma (<code>feriados</code>).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/turma/{id}/alunos": {
+      "get": {
+        "tags": [
+          "Pedagogia - Turmas"
+        ],
+        "description": "Alunos da turma (contratos), com a situação na turma (ATIVO, REMOVIDO, TRANSFERIDO), o status do contrato, a justificativa e as datas de entrada e saída. Resposta { capacidade, ativos, alunos }.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Pedagogia - Turmas"
+        ],
+        "description": "Inclui o aluno . Aluno removido volta para a turma (o transferido entra de novo). Turma com \"Permitir matrículas\" = Não: 422. Capacidade completa: 409 com <code>precisa_confirmar</code> (repita com confirmar = true). Já ativo na turma: 409. 403 sem a 434.07.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/turma/{id}/contratos": {
+      "get": {
+        "tags": [
+          "Pedagogia - Turmas"
+        ],
+        "description": "Contratos do curso da turma que não estão ativos nela (para incluir aluno). Sem texto, os mais recentes; com texto, por nome do aluno, CPF ou número do contrato (até 50).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Nome do aluno, CPF ou número do contrato."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/turma/{id}": {
+      "get": {
+        "tags": [
+          "Pedagogia - Turmas"
+        ],
+        "description": "Turma pelo código, com os horários. 404 se não existe ou é de empresa não liberada ao usuário.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Pedagogia - Turmas"
+        ],
+        "description": "Altera a turma (mesmo corpo da inclusão). Mudando a data de início, o curso, o pacote ou os horários, as pré-pautas automáticas são geradas de novo (as lançadas, com chamada e manuais ficam). Trocar o status exige 182.01. 404, 422, 403 sem a 434.03; auditoria com o antes e o depois.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Pedagogia - Turmas"
+        ],
+        "description": "Exclui uma ou várias turmas (ex.: <code>DELETE /turma/3,7</code>). Tudo ou nada: turma com pauta lançada, com chamada ou manual, alunos, avaliações, reposições ou turmas criadas a partir dela responde 409 com os vínculos. Sem uso, as pré-pautas automáticas, os horários e os períodos sem aula da turma saem junto. 403 sem a 434.04.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/turma/{id}/recalcular": {
+      "post": {
+        "tags": [
+          "Pedagogia - Turmas"
+        ],
+        "description": "Gera de novo as pré-pautas automáticas da turma (as lançadas, com chamada e manuais ficam) e grava o término (data da última aula). Feriados: os pedagógicos da empresa da turma e os da própria turma. 422 quando falta horário ou a carga não cabe em 2 anos; 403 sem a 434.06.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/turma/{id}/justificar": {
+      "post": {
+        "tags": [
+          "Pedagogia - Turmas"
+        ],
+        "description": "Justifica um dia (ou período) sem aula só desta turma: { inicio, fim, descricao (motivo, até 100) }. Grava um feriado pedagógico da turma e recalcula a pré-pauta. 409 quando o período tem aula lançada ou com chamada; 422 com os problemas; 403 sem a 434.06.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "inicio": {
+                  "example": "any"
+                },
+                "fim": {
+                  "example": "any"
+                },
+                "descricao": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/turma/{id}/pre_pauta": {
+      "post": {
+        "tags": [
+          "Pedagogia - Turmas"
+        ],
+        "description": "Inclui uma pré-pauta manual . 422 com os problemas; 403 sem a 434.10.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "data": {
+                  "example": "any"
+                },
+                "hora": {
+                  "example": "any"
+                },
+                "tempo": {
+                  "example": "any"
+                },
+                "disciplina": {
+                  "example": "any"
+                },
+                "professor": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/turma/{id}/alunos/{contrato}": {
+      "delete": {
+        "tags": [
+          "Pedagogia - Turmas"
+        ],
+        "description": "Remove o aluno da turma . 404 se o aluno não está ativo na turma; 422 sem justificativa; 403 sem a 434.07.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "contrato",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "justificativa": {
+                  "example": "any"
+                },
+                "data": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/turma/{id}/professor_sala": {
+      "put": {
+        "tags": [
+          "Pedagogia - Turmas"
+        ],
+        "description": "Troca o professor e/ou a sala de horários da turma: { trocas: [{ horario (código do horário), professor, sala }], a_partir_de (AAAA-MM-DD, opcional) }. O professor muda também nas pré-pautas daquele horário ainda não lançadas e sem chamada (a partir da data, quando informada); as aulas lançadas ficam com o professor que deu a aula. Devolve os <code>avisos</code> de conflito. 403 sem a 434.09.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "a_partir_de": {
+                  "example": "any"
+                },
+                "trocas": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/turma/{id}/copia": {
+      "post": {
+        "tags": [
+          "Pedagogia - Turmas"
+        ],
+        "description": "Cria uma turma a partir desta: { descricao (nome novo, único), data_inicio, levar_alunos (padrão sim: os alunos ativos ficam nas duas turmas) }. Copia curso, pacote, empresa, capacidade, observações e horários; status inicial da empresa; gera a pré-pauta nova. 422 com os problemas; 403 sem a 434.08.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "descricao": {
+                  "example": "any"
+                },
+                "data_inicio": {
+                  "example": "any"
+                },
+                "levar_alunos": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/enderecamento/": {
       "get": {
         "description": "",
@@ -98967,6 +99679,9 @@
     },
     {
       "name": "Pedagogia - Sub-pacotes"
+    },
+    {
+      "name": "Pedagogia - Turmas"
     },
     {
       "name": "PPCP"

@@ -13,6 +13,10 @@
  *   - ao incluir, e ao alterar a data de início, o curso, o pacote ou os horários, as pré-pautas automáticas são geradas
  *     de novo na mesma transação (services/pedagogia/pre_pauta.js) e o término passa a ser a data da última aula;
  *   - conflito de sala ou professor com outra turma em andamento é só um aviso (avisos na resposta), não bloqueia.
+ * Gatilhos do desktop no banco da Pedagogia: TRI_PAUTA_DELETE_02 (excluir um horário apaga TODAS as pautas da turma,
+ * inclusive as lançadas e a chamada) e TRI_PAUTA_DELETE_01 (trocar o curso ou a data de início faz o mesmo). Por isso os
+ * horários são gravados no lugar (alterados pelo código) e, com aula lançada, com chamada ou manual, não dá para remover
+ * horário nem trocar o curso ou a data de início (422 com a explicação).
  * Exclusão: só a turma sem pauta lançada, sem alunos, sem avaliações, sem reposições e sem turmas criadas a partir dela;
  * as pré-pautas automáticas, os horários e os feriados da própria turma saem junto. Com uso, 409 com os vínculos.
  * Código da turma no "SAXWeb" (integração antiga do desktop): no formulário só com a integração ativa; mantido quando não vem.
@@ -24,7 +28,8 @@ const prePauta = require('../../../services/pedagogia/pre_pauta');
 
 const T = 't';
 const banco = () => require('../../../utils/banco_empresa').banco('pedagogico');
-const data = (coluna) => `NULLIF(${T}.${coluna}, '0000-00-00')`;
+// Datas como texto AAAA-MM-DD (o formulário e a comparação do que mudou usam o texto)
+const data = (coluna) => `DATE_FORMAT(NULLIF(${T}.${coluna}, '0000-00-00'), '%Y-%m-%d')`;
 const NOME_EMPRESA = (e) => `COALESCE(NULLIF(TRIM(${e}.DESCRICAO_MULTIEMPRESA), ''), NULLIF(TRIM(${e}.NOME_FANTASIA), ''), ${e}.RAZAO_SOCIAL)`;
 
 // A coluna LIG_ID_EMPRESA vem do script_pedagogia_turmas.sql; sem ela (ou nula, turma do desktop) vale a empresa da sala
@@ -37,7 +42,7 @@ const EMPRESA = (PED, t = T) => (comColuna.get(PED) ? `COALESCE(NULLIF(${t}.LIG_
 const ALUNOS = (PED) => `(SELECT COUNT(*) FROM ${PED}.contrato_turma ct WHERE ct.LIG_ID_TURMA_ORIGEM = ${T}.ID_TURMA AND ct.SITUACAO = 'True')`;
 const AULAS_PREVISTAS = (PED) => `(SELECT COUNT(*) FROM ${PED}.pauta p WHERE p.LIG_ID_TURMA = ${T}.ID_TURMA)`;
 const AULAS_LANCADAS = (PED) => `(SELECT COUNT(*) FROM ${PED}.pauta p WHERE p.LIG_ID_TURMA = ${T}.ID_TURMA AND p.SITUACAO_PAUTA = 'True')`;
-const PROXIMA_AULA = (PED) => `(SELECT MIN(p.AULA_DATA) FROM ${PED}.pauta p WHERE p.LIG_ID_TURMA = ${T}.ID_TURMA AND p.SITUACAO_PAUTA <> 'True' AND p.AULA_DATA >= CURDATE())`;
+const PROXIMA_AULA = (PED) => `(SELECT DATE_FORMAT(MIN(p.AULA_DATA), '%Y-%m-%d') FROM ${PED}.pauta p WHERE p.LIG_ID_TURMA = ${T}.ID_TURMA AND p.SITUACAO_PAUTA <> 'True' AND p.AULA_DATA >= CURDATE())`;
 const MINUTOS_SEMANA = (PED) => `(SELECT COALESCE(ROUND(SUM(GREATEST(TIME_TO_SEC(TIMEDIFF(h.HORA_FINAL, h.HORA_INICIAL)), 0)) / 60), 0)
 	FROM ${PED}.turma_horario h WHERE h.LIG_ID_TURMA = ${T}.ID_TURMA)`;
 const PROFESSORES = (PED, PUB) => `(SELECT GROUP_CONCAT(DISTINCT v.NOME ORDER BY v.NOME SEPARATOR ', ') FROM ${PED}.turma_horario h
@@ -71,9 +76,11 @@ const listaEmpresas = (consultar, PRI, cond) => consultar(`SELECT e.FILIAL valor
 	FROM ${PRI}.empresas e WHERE 1 = 1 ${cond} ORDER BY e.FILIAL`);
 
 /** Status que o desktop oferece para turma (cad_status com "Mostrar em turma"). */
-const listaStatus = (consultar, PUB) => consultar(`SELECT CODIGO valor, TRIM(DESCRICAO) texto, COR cor,
-	IF(UPPER(COALESCE(SITUACAO, 'True')) = 'FALSE', 'N', 'S') ativo, IF(NAO_EXIBIR_TURMA_CONSULTA = 'True', 'S', 'N') oculto
-	FROM ${PUB}.cad_status WHERE MOSTRAR_TURMA = 'True' ORDER BY DESCRICAO`).catch(() => []);
+// (mais os status já gravados em turmas, para a turma antiga continuar com o dela)
+const listaStatus = (consultar, PUB, PED) => consultar(`SELECT CODIGO valor, TRIM(DESCRICAO) texto, COR cor,
+	IF(UPPER(COALESCE(SITUACAO, 'True')) = 'FALSE', 'N', 'S') ativo, IF(NAO_EXIBIR_TURMA_CONSULTA = 'True', 'S', 'N') oculto,
+	IF(MOSTRAR_TURMA = 'True', 'S', 'N') de_turma
+	FROM ${PUB}.cad_status WHERE MOSTRAR_TURMA = 'True' OR CODIGO IN (SELECT DISTINCT LIG_ID_STATUS FROM ${PED}.turma) ORDER BY DESCRICAO`).catch(() => []);
 
 /** Status inicial do parâmetro da empresa (Parâmetros da empresa > Pedagógico, LIG_ID_STATUS_TURMA01). */
 async function statusInicial(consultar, PED, empresa) {
@@ -186,7 +193,7 @@ module.exports = {
 		curso: { rotulo: 'Curso', grupo: 'Curso', tipo: 'lista', sql: `${T}.LIG_ID_CURSO` },
 		pacote: { rotulo: 'Pacote', grupo: 'Curso', tipo: 'lista', sql: `${T}.LIG_ID_PACOTE` },
 		status: { rotulo: 'Status', grupo: 'Identificação', tipo: 'lista', sql: `${T}.LIG_ID_STATUS` },
-		andamento: { rotulo: 'Andamento', grupo: 'Datas', tipo: 'lista', sql: ANDAMENTO, opcoes: Object.entries(ANDAMENTOS).map(([valor, texto]) => ({ valor, texto })) },
+		andamento: { rotulo: 'Andamento', grupo: 'Datas', tipo: 'lista', sql: ANDAMENTO },
 		capacidade: { rotulo: 'Capacidade de alunos', grupo: 'Alunos', tipo: 'numero', sql: `${T}.CAPACIDADE_ALUNO` },
 		permitir_matricula: { rotulo: 'Permite matrículas', grupo: 'Alunos', tipo: 'sn', sql: `IF(${T}.PERMITIR_MATRICULA = 'False', 'N', 'S')` },
 		get qtd_alunos() { return { rotulo: 'Alunos ativos', grupo: 'Alunos', tipo: 'numero', sql: ALUNOS(banco()) }; },
@@ -199,7 +206,7 @@ module.exports = {
 		get minutos_semana() { return { rotulo: 'Horas por semana (minutos)', grupo: 'Aulas', tipo: 'numero', sql: MINUTOS_SEMANA(banco()), ajuda: 'Soma dos horários semanais, em minutos (60 = 1 hora).' }; },
 		get professor() {
 			return {
-				rotulo: 'Professor', grupo: 'Horários', tipo: 'lista', busca: 'colaborador',
+				rotulo: 'Professor', grupo: 'Horários', tipo: 'lista',
 				sql: `(SELECT GROUP_CONCAT(DISTINCT x.LIG_ID_PROFESSOR) FROM ${banco()}.turma_horario x WHERE x.LIG_ID_TURMA = ${T}.ID_TURMA)`,
 				semValor: `NOT EXISTS (SELECT 1 FROM ${banco()}.turma_horario x WHERE x.LIG_ID_TURMA = ${T}.ID_TURMA)`,
 				emLista: (valores) => `EXISTS (SELECT 1 FROM ${banco()}.turma_horario x WHERE x.LIG_ID_TURMA = ${T}.ID_TURMA AND x.LIG_ID_PROFESSOR IN (${valores}))`,
@@ -216,7 +223,6 @@ module.exports = {
 		get dia_semana() {
 			return {
 				rotulo: 'Dia da semana com aula', grupo: 'Horários', tipo: 'lista',
-				opcoes: prePauta.DIAS.map((d) => ({ valor: d, texto: ROTULO_DIA[d] })),
 				sql: `(SELECT GROUP_CONCAT(DISTINCT UPPER(x.DIA_SEMANA)) FROM ${banco()}.turma_horario x WHERE x.LIG_ID_TURMA = ${T}.ID_TURMA)`,
 				semValor: `NOT EXISTS (SELECT 1 FROM ${banco()}.turma_horario x WHERE x.LIG_ID_TURMA = ${T}.ID_TURMA)`,
 				emLista: (valores) => `EXISTS (SELECT 1 FROM ${banco()}.turma_horario x WHERE x.LIG_ID_TURMA = ${T}.ID_TURMA AND UPPER(x.DIA_SEMANA) IN (${valores}))`,
@@ -267,7 +273,7 @@ module.exports = {
 			consultar(`SELECT cp.LIG_ID_CURSO curso, cp.LIG_ID_PACOTE valor, p.DESCRICAO texto FROM ${PED}.curso_pacote cp
 				JOIN ${PED}.pacote p ON p.ID_PACOTE = cp.LIG_ID_PACOTE WHERE cp.LIG_ID_PACOTE <> 0 ORDER BY p.DESCRICAO`).catch(() => []),
 			consultar(`SELECT s.LIG_ID_PACOTE pacote, s.ID_PACOTE_SUB valor, s.DESCRICAO texto FROM ${PED}.pacote_sub s WHERE s.ID_PACOTE_SUB <> 0 ORDER BY s.DESCRICAO`).catch(() => []),
-			listaStatus(consultar, PUB),
+			listaStatus(consultar, PUB, PED),
 			consultar(`SELECT s.ID_SALA valor, s.DESCRICAO texto, s.LIG_ID_EMPRESA empresa, IF(s.SITUACAO = 'False', 'N', 'S') ativo
 				FROM ${PED}.sala s WHERE 1 = 1 ${await filiais.condicao(req, 's.LIG_ID_EMPRESA')} ORDER BY s.DESCRICAO`).catch(() => []),
 			consultar(`SELECT COUNT(*) qtd FROM ${PRI}.empresas WHERE INTEGRASAXWEB = 'S'`).catch(() => [{ qtd: 0 }]),
@@ -282,15 +288,20 @@ module.exports = {
 		};
 	},
 	async opcoesFiltro({ consultar, PED, PRI, PUB }, req) {
-		const [empresas, cursos, pacotes, status, salas] = await Promise.all([
+		const [empresas, cursos, pacotes, status, salas, professores] = await Promise.all([
 			listaEmpresas(consultar, PRI, await filiais.condicao(req, 'e.FILIAL')),
 			consultar(`SELECT ID_CURSO valor, DESCRICAO texto FROM ${PED}.curso ORDER BY DESCRICAO`).catch(() => []),
 			consultar(`SELECT ID_PACOTE valor, DESCRICAO texto FROM ${PED}.pacote WHERE ID_PACOTE <> 0 ORDER BY DESCRICAO`).catch(() => []),
-			listaStatus(consultar, PUB),
+			listaStatus(consultar, PUB, PED),
 			consultar(`SELECT s.ID_SALA valor, s.DESCRICAO texto FROM ${PED}.sala s WHERE 1 = 1 ${await filiais.condicao(req, 's.LIG_ID_EMPRESA')} ORDER BY s.DESCRICAO`).catch(() => []),
+			consultar(`SELECT DISTINCT v.CODIGO valor, v.NOME texto FROM ${PED}.turma_horario h JOIN ${PUB}.cad_vend v ON v.CODIGO = h.LIG_ID_PROFESSOR ORDER BY v.NOME`).catch(() => []),
 		]);
 		const lista = (l) => l.map((x) => ({ valor: String(x.valor), texto: x.texto }));
-		return { empresa: lista(empresas), curso: lista(cursos), pacote: lista(pacotes), status: lista(status), sala: lista(salas) };
+		return {
+			empresa: lista(empresas), curso: lista(cursos), pacote: lista(pacotes), status: lista(status), sala: lista(salas), professor: lista(professores),
+			andamento: Object.entries(ANDAMENTOS).map(([valor, texto]) => ({ valor, texto })),
+			dia_semana: prePauta.DIAS.map((d) => ({ valor: d, texto: ROTULO_DIA[d] })),
+		};
 	},
 
 	/** Horários da turma (com sala, professor e sub-pacote) para o formulário, a prévia e o log. */
@@ -373,8 +384,8 @@ module.exports = {
 			const pode = await helper.verificarPermissao('182.01', req && req.userId).catch(() => false);
 			if (!pode) {
 				v.problema(atual
-					? 'Você não tem permissão para trocar o status da turma (Permissões de Acesso > Aba Pedagógico > 182 - Permissao Alterar Status Pedagogico > Marcar Permitir (182.01))'
-					: 'Você não tem permissão para escolher um status diferente do inicial da empresa (Permissões de Acesso > Aba Pedagógico > 182 - Permissao Alterar Status Pedagogico > Marcar Permitir (182.01))');
+					? 'Você não tem permissão para trocar o status da turma (Permissões de Acesso > Aba Pedagógico > Status > 182 - Alterar Status da Turma > Marcar Permitir (182.01))'
+					: 'Você não tem permissão para escolher um status diferente do inicial da empresa (Permissões de Acesso > Aba Pedagógico > Status > 182 - Alterar Status da Turma > Marcar Permitir (182.01))');
 				status = atual ? atualStatus : inicial;
 			}
 		}
@@ -396,6 +407,8 @@ module.exports = {
 		const horarios = [];
 		if (!pedidos.length) v.problema('Inclua ao menos um horário (dia da semana, início, fim, sala e professor)');
 		const salas = new Map();
+		const existentes = new Set(((atual && atual.horarios) || []).map((h) => Number(h.codigo)));
+		const usados = new Set();
 		const subpacotesDoPacote = dados.LIG_ID_PACOTE
 			? new Set((await consultar(`SELECT ID_PACOTE_SUB s FROM ${PED}.pacote_sub WHERE LIG_ID_PACOTE = :p`, { p: dados.LIG_ID_PACOTE })).map((x) => Number(x.s)))
 			: new Set();
@@ -426,24 +439,51 @@ module.exports = {
 			// Mesmo dia com horários que se sobrepõem na própria turma
 			const sobreposto = horarios.find((o) => o.dia === dia && prePauta.minutos(o.inicio) < prePauta.minutos(fim) && prePauta.minutos(o.fim) > prePauta.minutos(ini));
 			if (sobreposto && horaValida(ini) && horaValida(fim)) v.problema(`${linha}: sobrepõe outro horário da turma no mesmo dia (${ROTULO_DIA[dia]} ${sobreposto.inicio}–${sobreposto.fim})`);
-			horarios.push({ dia, inicio: ini, fim, sala, professor, subpacote });
+			// Na alteração, o código liga a linha ao horário gravado (alterado no lugar)
+			let codigoHorario = atual ? parseInt(h && h.codigo, 10) || 0 : 0;
+			if (codigoHorario && (!existentes.has(codigoHorario) || usados.has(codigoHorario))) codigoHorario = 0;
+			if (codigoHorario) usados.add(codigoHorario);
+			horarios.push({ codigo: codigoHorario, dia, inicio: ini, fim, sala, professor, subpacote });
+		}
+
+		// Aulas que o recálculo mantém: os gatilhos do desktop as apagariam ao remover horário ou trocar curso/início
+		if (atual) {
+			const [{ qtd }] = await consultar(`SELECT COUNT(*) qtd FROM ${PED}.pauta p WHERE p.LIG_ID_TURMA = :codigo AND ${prePauta.MANTIDA('p', PED)}`, { codigo: codigoAtual });
+			if (Number(qtd) > 0) {
+				const removidos = [...existentes].filter((c) => !usados.has(c)).length;
+				const explicacao = `a turma tem ${qtd} aula(s) lançada(s), com chamada ou manual(is) e o banco do SAX apaga todas as aulas da turma (inclusive essas) nessa operação`;
+				if (removidos) v.problema(`Não dá para remover horário: ${explicacao}. Altere o dia, a hora, a sala ou o professor do horário em vez de removê-lo`);
+				if (dados.LIG_ID_CURSO && dados.LIG_ID_CURSO !== Number(atual.curso)) v.problema(`Não dá para trocar o curso: ${explicacao}`);
+				if (dados.DATA_INICIO && dados.DATA_INICIO !== (atual.data_inicio ? String(atual.data_inicio).slice(0, 10) : null)) v.problema(`Não dá para trocar a data de início: ${explicacao}`);
+			}
 		}
 
 		const avisos = await conflitos({ consultar, PED, PUB }, horarios, codigoAtual);
 		// Gera de novo a pré-pauta na inclusão e quando muda o que ela usa
-		const regerar = !atual || dados.DATA_INICIO !== (atual.data_inicio ? String(atual.data_inicio).slice(0, 10) : null)
+		const regerar = !atual || [...existentes].some((c) => !usados.has(c)) || dados.DATA_INICIO !== (atual.data_inicio ? String(atual.data_inicio).slice(0, 10) : null)
 			|| dados.LIG_ID_CURSO !== Number(atual.curso) || dados.LIG_ID_PACOTE !== Number(atual.pacote)
 			|| assinaturaHorarios(horarios) !== assinaturaHorarios(atual.horarios);
 		return { dados, listas: { horarios, avisos, regerar } };
 	},
 	unico: [{ colunas: ['DESCRICAO'], mensagem: 'Já existe uma turma com este nome' }],
 
-	/** Horários: apaga e grava de novo (nada liga a eles por código; a pré-pauta guarda o professor e a hora). */
-	async gravarListas(codigo, { horarios }, { executar, PED }) {
-		await executar(`DELETE FROM ${PED}.turma_horario WHERE LIG_ID_TURMA = :codigo`, { codigo });
+	/**
+	 * Horários gravados no lugar: altera os que vieram com código, inclui os novos e remove os que saíram (a remoção dispara
+	 * o gatilho do desktop que apaga as pautas da turma; só chega aqui sem aula mantida, e a pré-pauta é gerada de novo).
+	 */
+	async gravarListas(codigo, { horarios }, { executar, PED }, { novo, atual } = {}) {
+		const manter = new Set(horarios.filter((h) => h.codigo).map((h) => h.codigo));
+		const sair = novo ? [] : ((atual && atual.horarios) || []).map((h) => Number(h.codigo)).filter((id) => !manter.has(id));
+		if (sair.length) await executar(`DELETE FROM ${PED}.turma_horario WHERE LIG_ID_TURMA = :codigo AND ID_CONTROLE IN (:sair)`, { codigo, sair });
 		for (const h of horarios) {
-			await executar(`INSERT INTO ${PED}.turma_horario (LIG_ID_TURMA, LIG_ID_SUBPACOTE, LIG_ID_SALA, LIG_ID_PROFESSOR, DIA_SEMANA, HORA_INICIAL, HORA_FINAL, DATA_CADASTRO)
-				VALUES (:codigo, :subpacote, :sala, :professor, :dia, :inicio, :fim, CURDATE())`, { codigo, ...h, inicio: `${h.inicio}:00`, fim: `${h.fim}:00` });
+			const valores = { codigo, id: h.codigo, subpacote: h.subpacote, sala: h.sala, professor: h.professor, dia: h.dia, inicio: `${h.inicio}:00`, fim: `${h.fim}:00` };
+			if (h.codigo) {
+				await executar(`UPDATE ${PED}.turma_horario SET LIG_ID_SUBPACOTE = :subpacote, LIG_ID_SALA = :sala, LIG_ID_PROFESSOR = :professor, DIA_SEMANA = :dia,
+					HORA_INICIAL = :inicio, HORA_FINAL = :fim WHERE ID_CONTROLE = :id AND LIG_ID_TURMA = :codigo`, valores);
+			} else {
+				await executar(`INSERT INTO ${PED}.turma_horario (LIG_ID_TURMA, LIG_ID_SUBPACOTE, LIG_ID_SALA, LIG_ID_PROFESSOR, DIA_SEMANA, HORA_INICIAL, HORA_FINAL, DATA_CADASTRO)
+					VALUES (:codigo, :subpacote, :sala, :professor, :dia, :inicio, :fim, CURDATE())`, valores);
+			}
 		}
 	},
 	/** Na mesma transação: gera a pré-pauta quando preciso e devolve o resultado e os avisos de conflito. */

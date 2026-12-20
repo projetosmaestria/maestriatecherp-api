@@ -226,4 +226,52 @@ async function gerar({ banco, transaction, PED, turma, empresaSql }) {
 	};
 }
 
-module.exports = { planejar, gerar, dadosDaTurma, ErroPrePauta, DIAS, minutos, hora, MANTIDA };
+/**
+ * Recalcula as turmas afetadas por feriados que mudaram (Financeiro > Feriados): [{ filial, turma, inicio, fim,
+ * pedagogico }]. Feriado da turma recalcula a turma; feriado pedagógico da empresa recalcula as turmas da empresa
+ * (liberadas ao usuário) com aula no período (início até o fim do feriado e término depois do início). Cada turma na sua
+ * transação; a que não dá para recalcular (ex.: sem horário) vira aviso. Devolve { turmas: [{ codigo, descricao,
+ * termino_antes, termino, geradas }], avisos }.
+ */
+async function recalcularAfetadas(feriados, req) {
+	const principal = require('../../databases/sq_principal');
+	const bancoEmpresa = require('../../utils/banco_empresa');
+	const filiais = require('../../utils/filiais_usuario');
+	const def = require('../../controllers/pedagogia/cadastros').DEFINICOES.turmas;
+	const PED = bancoEmpresa.banco('pedagogico');
+	const consultar = consultarCom(principal);
+	const relevantes = feriados.filter((f) => f && (f.pedagogico || f.turma) && f.inicio && f.fim);
+	if (!relevantes.length) return { turmas: [], avisos: [] };
+	try {
+		await def.preparar({ consultar, PED });
+	} catch (e) {
+		return { turmas: [], avisos: [] }; // base sem turmas
+	}
+	const empresa = def.EMPRESA(PED);
+	const restricao = req ? await filiais.condicao(req, empresa) : '';
+	const codigos = new Set();
+	for (const f of relevantes) {
+		const linhas = f.turma
+			? await consultar(`SELECT t.ID_TURMA id FROM ${PED}.turma t WHERE t.ID_TURMA = :turma`, { turma: f.turma })
+			: await consultar(`SELECT t.ID_TURMA id FROM ${PED}.turma t
+				WHERE ${empresa} = :filial AND t.DATA_INICIO <= :fim
+				  AND (t.DATA_TERMINO IS NULL OR t.DATA_TERMINO = '0000-00-00' OR t.DATA_TERMINO >= :inicio) ${restricao}`, { filial: f.filial, inicio: f.inicio, fim: f.fim });
+		linhas.forEach((l) => codigos.add(Number(l.id)));
+	}
+	const turmas = [];
+	const avisos = [];
+	for (const codigo of codigos) {
+		const [t] = await consultar(`SELECT DESCRICAO descricao, DATE_FORMAT(NULLIF(DATA_TERMINO, '0000-00-00'), '%Y-%m-%d') termino FROM ${PED}.turma WHERE ID_TURMA = :codigo`, { codigo });
+		if (!t) continue;
+		try {
+			const r = await principal.transaction((transaction) => gerar({ banco: principal, transaction, PED, turma: codigo, empresaSql: empresa }));
+			turmas.push({ codigo, descricao: t.descricao, termino_antes: t.termino, termino: r.termino, geradas: r.geradas });
+		} catch (erro) {
+			if (!(erro instanceof ErroPrePauta)) throw erro;
+			avisos.push(`Turma ${t.descricao}: ${erro.message}`);
+		}
+	}
+	return { turmas, avisos };
+}
+
+module.exports = { planejar, gerar, recalcularAfetadas, dadosDaTurma, ErroPrePauta, DIAS, minutos, hora, MANTIDA };
