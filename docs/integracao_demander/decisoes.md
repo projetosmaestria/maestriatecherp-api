@@ -10,7 +10,8 @@ desktop)". As 12 decisões abaixo foram aprovadas como recomendadas.
    "Sincronizar agora" (433.94) e ajuste no desktop para pular as empresas processadas pela web.
 3. Faturamento automático e transmissão pelo serviço `services/vendas/faturar_pedido` (decisões abaixo, em
    "Etapa 3").
-4. "Pronta entrega" na API nova (depende de a Demander trocar a URL; até lá a ServiceAPI do desktop atende).
+4. "Pronta entrega" na API nova (decisões abaixo, em "Etapa 4"; vale quando a Demander trocar o servidor — até lá a
+   ServiceAPI do desktop atende).
 
 ## Decisões
 1. Entrega nas 4 etapas acima; até a etapa 2 "Quem processa" fica no desktop.
@@ -88,6 +89,45 @@ desktop)". As 12 decisões abaixo foram aprovadas como recomendadas.
 - Rotas: `POST /integracao/demander/pedidos/:id/faturar` e `/transmitir` (422 com `resultado` `erro_*` quando o
   faturamento ou a transmissão falham).
 
+## Etapa 4 — pronta entrega (19/12/2026, decisões aprovadas como recomendadas)
+1. **Endereço**: `POST /integracao/demander/pronta-entrega` (com `/cnpj/<cnpj>` na instalação de várias empresas) e a
+   cópia no caminho da ServiceAPI do desktop, `/sax/demander/ws-pronta-entrega`, para a Demander só trocar o servidor.
+   Corpo e resposta iguais aos do desktop; o corpo também é aceito em texto (o desktop lia o corpo cru).
+2. **Autenticação**: Basic auth do usuário e da senha de Parâmetros > Parâmetros da API, só com o parâmetro **ativo**
+   (o desktop aceitava o inativo); usuário e senha conferidos exatamente (maiúsculas e minúsculas contam) e a senha
+   comparada sem diferença de tempo;
+   validade e IPs permitidos do parâmetro valem quando a base os tem. 30 envios por minuto por parâmetro; 10 tentativas
+   erradas por minuto bloqueiam o IP por 1 minuto (429 com Retry-After). 401 com `WWW-Authenticate`. A senha nunca
+   vai para o log.
+3. **Empresa**: a única com a integração ativa entre as liberadas no parâmetro (todas ou `parametro_api_sax_empresas`);
+   nenhuma ou mais de uma → 422 pedindo para restringir o parâmetro (o desktop processava o arquivo em todas).
+4. **"Quem processa"**: vale com SAX desktop ou SAX Web, como no desktop; as regras de importação são as da leitura.
+5. **Pedido repetido**: o já importado não entra de novo (responde a situação atual); dois envios do mesmo pedido ao
+   mesmo tempo esperam um pelo outro (fila em memória por empresa + número).
+6. **Faturamento**: na hora, pelas regras da etapa 3; com "Faturar e transmitir", a resposta sai depois da transmissão.
+   O reenvio de pedido que ficou com erro no faturamento fatura de novo (o desktop só procurava a nota).
+7. **Resposta**: `retorno` com os textos do desktop ("NFOK" ou "PEDIDO n IMPORTADO E NÃO FATURADO"), `codclientezada` e
+   `mensagem` com o motivo quando não há nota ou XML. 200 importado (faturado ou não); 401 login; 403 IP; 422 arquivo
+   inválido, empresa não definida ou pedido que não entrou (`retorno` "pedido n não encontrado/integrado" e a pendência
+   em `mensagem`); 429 limite; 500 só o inesperado (o desktop respondia 500 para tudo).
+8. **XML**: o XML autorizado da nota (`xml_fatur.XML_NFE`); nota pendente ou não transmitida volta sem `xmlnfe`. Pedido
+   faturado fora da integração: vale a última nota não cancelada do pedido (como o desktop).
+9. **Telas**: Pedidos da Demander com o filtro "Origem" (segmentado), o selo "pronta entrega", a origem na prévia, na
+   exportação (coluna Origem e filtro) e no filtro pronto "Enviados pela Demander (pronta entrega)"; tela da integração
+   com o cartão "Pronta entrega" (endereço para a Demander, parâmetros da API que podem enviar e último recebimento).
+10. **Responsável**: o pedido fica com a origem `PRONTA_ENTREGA` e o colaborador do parâmetro da API como usuário
+    (sem colaborador, o vendedor do pedido — ver as correções abaixo). Cada recebimento vai para o log das chamadas
+    (`log_demander`, origem `pronta_entrega`, sem a senha e sem o conteúdo).
+11. **Banco e desktop**: nenhum script (a coluna `ORIGEM` é da etapa 1); o desktop não muda.
+12. Mesmos ramos; documentação da API (inclusive `/doc/integracao`, com o esquema Basic), testes, simulador do demo
+    (`POST /_simulador/pronta-entrega`), post da wiki, novidade e artefato.
+
+### Correções achadas no teste da etapa 4 (valem para a rotina das etapas 2 e 3)
+- `cad_orca.LIG_ID_USUARIO` tem a FK `FK_MOVIMENTACAO_USUARIO` para `cad_vend` e o gatilho `TRI_GERENCIA_STATUS_INSERT`
+  copia o usuário para `cad_orca_status` (que não aceita nulo): o pedido gravado sem usuário (rotina agendada, pronta
+  entrega de parâmetro sem colaborador) falhava. Agora leva o **vendedor do pedido**.
+- `cad_nf.usuario_faturamento_id` é obrigatório: o faturamento automático sem usuário também leva o vendedor do pedido.
+
 ## Diferenças conscientes em relação ao desktop
 - Orçamento que virou pedido: a web **aprova** o orçamento existente (o desktop regravava o pedido inteiro com os itens
   da Demander).
@@ -96,3 +136,5 @@ desktop)". As 12 decisões abaixo foram aprovadas como recomendadas.
 - Pedido de transportadora com código inexistente: a mensagem cita a Demander (o desktop dizia "MERCOS").
 - Faturamento pela linha da empresa do pedido (o desktop usava a primeira linha) e o aviso no sino com
   "Avisar o faturamento de pedidos fulfillment" (o desktop não lia essa opção para a Demander).
+- Pronta entrega: só parâmetro da API ativo, empresa única entre as liberadas, status HTTP por tipo de erro, novo
+  faturamento no reenvio do pedido com erro e XML só da nota autorizada.

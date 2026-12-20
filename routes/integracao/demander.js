@@ -3,13 +3,30 @@ const router = express.Router();
 const verificarjwt = require('../../middlewares/verificarjwt');
 const demander = require('../../controllers/integracao/demander');
 const pedidosDemander = require('../../controllers/integracao/demander_pedidos');
+const prontaEntrega = require('../../controllers/integracao/demander_pronta_entrega');
 
 /* Integração Demander (portal B2B): parâmetros por empresa e pedidos lidos do portal. Permissão 1014 - Parâmetros das
    integrações (ou 315); sincronizar, reprocessar e descartar com 433.94. Levantamento e decisões: docs/integracao_demander/. */
 
+/* Pronta entrega (etapa 4): pedido enviado pela Demander. Público (sem verificarjwt): Basic auth de Parâmetros > Parâmetros
+   da API; a empresa vem do /cnpj/<cnpj> da URL. Corpo também em texto (o desktop lia o corpo cru). A cópia no caminho da
+   ServiceAPI do desktop (/sax/demander/ws-pronta-entrega) fica em routes/integracao/demander_desktop.js. */
+const corpoTexto = express.text({ type: () => true, limit: '20mb' });
+router.post('/pronta-entrega', corpoTexto, (req, res) => {
+    /* #swagger.tags = ['Integrações']
+       #swagger.description = `Pedido enviado pela Demander ("pronta entrega"), como na ServiceAPI do desktop. Endereço: <code>&lt;API&gt;/cnpj/&lt;CNPJ&gt;/integracao/demander/pronta-entrega</code> (também aceito no caminho antigo <code>/sax/demander/ws-pronta-entrega</code>). Autenticação <b>Basic</b> com o usuário e a senha de um parâmetro <b>ativo</b> de Parâmetros &gt; Parâmetros da API; a empresa do pedido é a única com a integração Demander ativa entre as liberadas no parâmetro. Corpo: <code>{ "arquivo": ["16|...", "17|...", "18|..."] }</code> (linhas do arquivo da Demander, sem o cabeçalho). O pedido é importado pelas regras da tela Integrações &gt; Demander (vale com "Quem processa" = SAX desktop ou SAX Web), faturado pela linha de "Faturamento por empresa" e, com "Faturar e transmitir", transmitido antes da resposta. Pedido já importado não entra de novo (o reenvio fatura de novo o que ficou com erro no faturamento). Limite de 30 envios por minuto por parâmetro.`
+       #swagger.parameters['body'] = { in: 'body', required: true, schema: { arquivo: ['16|...', '17|...', '18|...'] } }
+       #swagger.responses[200] = { description: 'Pedido no SAX. <code>retorno</code>: "NFOK" (com nota) ou "PEDIDO n IMPORTADO E NÃO FATURADO"; <code>xmlnfe</code>: XML da nota autorizada; <code>codclientezada</code>: código do cliente no SAX; <code>mensagem</code>: motivo quando não há nota ou XML.', schema: { retorno: 'NFOK', xmlnfe: '<nfeProc>...</nfeProc>', codclientezada: 123, mensagem: '' } }
+       #swagger.responses[401] = { description: 'Usuário ou senha ausentes, inválidos, de parâmetro inativo ou vencido ({ retorno, mensagem }).' }
+       #swagger.responses[403] = { description: 'IP não liberado no parâmetro da API.' }
+       #swagger.responses[422] = { description: 'Arquivo inválido, empresa não definida (nenhuma ou mais de uma com a integração ativa) ou pedido que não entrou no SAX ({ retorno: "pedido n não encontrado/integrado", mensagem: pendência }).' }
+       #swagger.responses[429] = { description: 'Limite de envios por minuto ou de tentativas de login (header Retry-After).' } */
+    prontaEntrega.receber(req, res);
+});
+
 router.get('/empresa/:id', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Integrações']
-       #swagger.description = 'Parâmetros da integração Demander da empresa (o token nunca volta: só possui_token), tipos de pedido × status, faturamento por empresa, ambiente (chamadas liberadas, rotina agendada, chave de criptografia) e contagens. 404 com a empresa não liberada. 1014.01 ou 315.01.' */
+       #swagger.description = 'Parâmetros da integração Demander da empresa (o token nunca volta: só possui_token), tipos de pedido × status, faturamento por empresa, ambiente (chamadas liberadas, rotina agendada, chave de criptografia), contagens e pronta_entrega (parâmetros da API que podem enviar pedidos para a empresa: id, descricao, usuario, empresas_ativas; ultimo_recebimento: data, status, resumo; pedidos_recebidos). 404 com a empresa não liberada. 1014.01 ou 315.01.' */
     demander.obter(req, res);
 });
 router.put('/empresa/:id', verificarjwt, (req, res) => {
@@ -27,7 +44,7 @@ router.post('/testar', verificarjwt, (req, res) => {
 // Visibilidade pelas empresas liberadas ao usuário.
 router.get('/pedidos', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Integrações']
-       #swagger.description = 'Pedidos lidos da Demander: offset, limit, ordem, busca, situacao (AGUARDANDO, IMPORTADO, COM_ERRO, DESCARTADO, CANCELADO; várias por vírgula), com_pendencia=1, empresa, data_inicial, data_final (data do pedido na Demander), avancado, somente_total=1. { total, data }. 422 com filtro avançado inválido. 1014.01 ou 315.01.' */
+       #swagger.description = 'Pedidos lidos da Demander: offset, limit, ordem, busca, situacao (AGUARDANDO, IMPORTADO, COM_ERRO, DESCARTADO, CANCELADO; várias por vírgula), origem (LEITURA, PRONTA_ENTREGA), com_pendencia=1, empresa, data_inicial, data_final (data do pedido na Demander), avancado, somente_total=1. { total, data }. 422 com filtro avançado inválido. 1014.01 ou 315.01.' */
     pedidosDemander.listar(req, res);
 });
 router.get('/pedidos/filtros', verificarjwt, (req, res) => {

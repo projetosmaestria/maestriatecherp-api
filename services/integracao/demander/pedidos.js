@@ -411,7 +411,9 @@ async function gravarNovo(conf, p, registro, m, ctx) {
         const id = await g.inserir('cad_orca', {
             TIPO: '1', SITUACAO: m.situacao, DATA_CADASTRO: dataCad, HORA_CADASTRO: horaCad,
             ...(aprovado ? { DATA_PEDIDO: quando.data, HORA_PEDIDO: quando.hora, DATA_APROV: quando.data, HORA_APROV: quando.hora } : {}),
-            LIG_ID_USUARIO: usuario, TABELA: 'P', QTDE_PARCELAS: parcelas.length,
+            // Sem usuário (rotina agendada, pronta entrega de parâmetro sem colaborador): o vendedor do pedido — a FK
+            // FK_MOVIMENTACAO_USUARIO recusa 0 e o gatilho TRI_GERENCIA_STATUS_INSERT copia o usuário para cad_orca_status
+            LIG_ID_USUARIO: usuario || Number(m.cab.VENDEDOR) || null, TABELA: 'P', QTDE_PARCELAS: parcelas.length,
             ...m.cab, ...totais, ...imp.cabecalho, TRANSACAO: m.transacao || 0,
         }, t);
         const errosT = [];

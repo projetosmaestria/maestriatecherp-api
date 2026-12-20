@@ -80,7 +80,8 @@ describe('faturar', () => {
         expect(codigo).toBe(273);
         expect(corpo).toEqual({ transacao: 15, serie: 3, plano: 40 });
         expect(corpo.liberar_credito).toBeUndefined();
-        expect(req).toMatchObject({ userId: 0, restrito: true });
+        // Rotina sem usuário: a nota leva o vendedor do pedido (cad_nf.usuario_faturamento_id é obrigatório)
+        expect(req).toMatchObject({ userId: 4, restrito: true });
         expect(ultimo()).toMatchObject({ FATURAMENTO: 'FATURADO', NOTA_ID: 901 });
         expect(sysnf.nfe.emitir).not.toHaveBeenCalled();
         expect(desktop.transmitir).not.toHaveBeenCalled();

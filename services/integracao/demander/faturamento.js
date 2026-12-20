@@ -199,7 +199,10 @@ async function faturar(conf, registroId, { req = null, automatico = true } = {})
         const linha = await linhaDaEmpresa(conf);
         if (!linha) return parar(`A empresa ${conf.empresaId} não está em "Faturamento por empresa" na tela da integração Demander.`);
 
-        const reqFaturar = req || reqRotina();
+        // Sem usuário (rotina, pronta entrega de parâmetro da API sem colaborador) a nota leva o vendedor do pedido:
+        // cad_nf.usuario_faturamento_id é obrigatório e precisa ser um colaborador existente
+        const reqFaturar = { ...(req || reqRotina()) };
+        if (!n(reqFaturar.userId)) reqFaturar.userId = n(registro.PEDIDO_VENDEDOR);
         // Aviso de fulfillment: usuário da tela, ou o vendedor do pedido na rotina (a tabela exige um usuário existente)
         const usuarioAviso = n(req && req.userId) || n(registro.PEDIDO_VENDEDOR);
         if (!n(linha.transacao_id) || !n(linha.serie_id)) {

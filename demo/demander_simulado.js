@@ -11,7 +11,9 @@
 //   Token diferente → 401. Limite de 2 chamadas a cada 300 s por token (429), desligado por padrão (config limite: true).
 // Controle (só do simulador): GET /_simulador/estado, POST /_simulador/config { limite, falhar500, token },
 //   POST /_simulador/reiniciar, POST /_simulador/pedido { ...campos } (acrescenta um pedido fictício; devolve o número),
-//   POST /_simulador/pedido/:numero { ...campos } (altera um pedido: status, cancelado...; alterado = agora).
+//   POST /_simulador/pedido/:numero { ...campos } (altera um pedido: status, cancelado...; alterado = agora),
+//   POST /_simulador/pronta-entrega { destino, usuario, senha, numero } (envia o pedido ao SAX como a "pronta entrega" da
+//   Demander: POST no destino com Basic auth e { arquivo: [linhas 16/17/18] }; devolve { status, corpo } da resposta).
 const http = require('http');
 
 const TOKEN = 'token-ficticio-demander';
@@ -61,6 +63,18 @@ function linhasDoPedido(p) {
   ];
 }
 
+/** Envia o pedido ao SAX como a Demander faz na "pronta entrega" (corpo { arquivo: [linhas] }, Basic auth). */
+async function enviarProntaEntrega(destino, usuario, senha, pedido) {
+  const r = await fetch(destino, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Basic ${Buffer.from(`${usuario}:${senha}`).toString('base64')}` },
+    body: JSON.stringify({ arquivo: linhasDoPedido(pedido) }),
+  });
+  const texto = await r.text();
+  let corpo; try { corpo = JSON.parse(texto); } catch (e) { corpo = texto; }
+  return { status: r.status, corpo };
+}
+
 function criar() {
   const estado = { pedidos: [], config: { limite: false, falhar500: false, token: TOKEN }, chamadas: [], arquivos: new Map(), proximoNumero: 70001 };
   const reiniciar = () => {
@@ -97,6 +111,12 @@ function criar() {
       if (c === 'reiniciar' && req.method === 'POST') { reiniciar(); return responder(res, 200, { ok: true }, 'application/json'); }
       if (c === 'config' && req.method === 'POST') { Object.assign(estado.config, await corpoJson(req)); return responder(res, 200, estado.config, 'application/json'); }
       if (c === 'pedido' && req.method === 'POST') { const p = novoPedido(await corpoJson(req)); return responder(res, 200, { numero: p.numero }, 'application/json'); }
+      if (c === 'pronta-entrega' && req.method === 'POST') {
+        const dados = await corpoJson(req);
+        const p = estado.pedidos.find((x) => x.numero === Number(dados.numero));
+        if (!p || !dados.destino) return responder(res, 404, { erro: 'informe destino e o número de um pedido do simulador' }, 'application/json');
+        return responder(res, 200, await enviarProntaEntrega(dados.destino, dados.usuario, dados.senha, p), 'application/json');
+      }
       const m = c.match(/^pedido\/(\d+)$/);
       if (m && req.method === 'POST') {
         const atual = estado.pedidos.find((x) => x.numero === Number(m[1]));
@@ -139,7 +159,7 @@ function criar() {
   };
 }
 
-module.exports = { criar, linha, linhasDoPedido, TOKEN };
+module.exports = { criar, linha, linhasDoPedido, enviarProntaEntrega, TOKEN };
 
 if (require.main === module) {
   const p = Number(process.argv[2]) || 3083;

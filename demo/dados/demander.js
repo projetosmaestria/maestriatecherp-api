@@ -3,6 +3,8 @@
 // status e pedidos fictícios importados pela API em duas leituras: orçamentos (cliente do demo e cliente novo cadastrado
 // pelo arquivo), um pedido, um com produto e outro com vendedor que não existem no SAX (ficam com erro); na 2ª leitura
 // um orçamento vira pedido (finalizado no SAX) e outro é cancelado na Demander (cancelado no SAX).
+// Etapa 4: parâmetro da API fictício "Demander (pronta entrega)" (usuário e senha fictícios, só a empresa 1) e um pedido
+// enviado pelo simulador como a pronta entrega da Demander (importado e faturado na hora).
 // Sozinho: node demo/dados/demander.js [--limpar]   (com a API demo e o simulador no ar: demo/subir.sh)
 const u = require('./util');
 
@@ -10,6 +12,7 @@ const PORTA = process.env.PORTA_DEMANDER || 3083;
 const URL_DEMANDER = `http://127.0.0.1:${PORTA}`;
 const STATUS_ORCAMENTO = 1;
 const STATUS_PEDIDO = 2;
+const PARAMETRO_PRONTA_ENTREGA = { descricao: 'Demander (pronta entrega)', usuario: 'demander-demo', senha: 'senha-ficticia-demo' };
 
 function aviso(ctx, texto) {
   if (ctx && ctx.avisos) ctx.avisos.push(texto); else console.log(texto);
@@ -29,6 +32,11 @@ async function limpar() {
   await u.sql(`DELETE FROM ${T('principal', 'demander_tipo_pedido')}`).catch(() => {});
   await u.sql(`DELETE FROM ${T('principal', 'faturamento_pedido_demander')}`).catch(() => {});
   await u.sql(`DELETE FROM ${T('principal', 'integracao_demander')}`);
+  const params = await u.sql(`SELECT ID id FROM ${T('principal', 'parametro_api_sax')} WHERE DESCRICAO = ?`, [PARAMETRO_PRONTA_ENTREGA.descricao]).catch(() => []);
+  for (const { id } of params) {
+    await u.sql(`DELETE FROM ${T('principal', 'parametro_api_sax_empresas')} WHERE PARAMETRO_API_SAX_ID = ?`, [id]).catch(() => {});
+    await u.sql(`DELETE FROM ${T('principal', 'parametro_api_sax')} WHERE ID = ?`, [id]);
+  }
   await u.sql(`UPDATE ${T('publico', 'cad_clie')} SET DEMANDER_ID = NULL WHERE DEMANDER_ID IS NOT NULL`).catch(() => {});
 }
 
@@ -137,11 +145,23 @@ async function gerar(ctx) {
   const r2 = await u.api('POST', '/integracao/demander/empresa/1/sincronizar', {}, { tolerar: true });
   if (!ctx || !ctx.avisos) console.log('Demander:', r1 && r1.message, '|', r2 && r2.message, '| orçamento', orc2.numero);
 
+  // Etapa 4: pronta entrega — parâmetro da API fictício (só a empresa 1) e um pedido enviado pelo simulador
+  const tok = () => Array.from({ length: 25 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
+  const PE = PARAMETRO_PRONTA_ENTREGA;
+  const ins = await u.sql(`INSERT INTO ${T('principal', 'parametro_api_sax')} (TOKEN, DESCRICAO, ATIVO, PERMITIR_TODAS_EMPRESAS, PERMITIR_SEM_EMPRESAS, USERNAME, PASSWORD)
+    VALUES (?, ?, 'S', 'N', 'N', ?, ?)`, [`${tok()}.${tok()}`, PE.descricao, PE.usuario, PE.senha]);
+  await u.sql(`INSERT INTO ${T('principal', 'parametro_api_sax_empresas')} (EMPRESA_ID, PARAMETRO_API_SAX_ID) VALUES (1, ?)`, [ins.insertId]);
+  const pronta = await simulador('/_simulador/pedido', { ...base, status: STATUS_PEDIDO, cliente: clienteDemo, itens: [it(0, 2, 32.5), it(2, 1, 14.9)], ordem_compra: 'OC-PE-001' });
+  const envio = await simulador('/_simulador/pronta-entrega', { destino: `${u.API}/integracao/demander/pronta-entrega`, usuario: PE.usuario, senha: PE.senha, numero: pronta.numero });
+  if (!envio || envio.status !== 200) aviso(ctx, `Demander: a pronta entrega respondeu ${envio && envio.status}: ${JSON.stringify(envio && envio.corpo).slice(0, 200)}`);
+  else if (!ctx || !ctx.avisos) console.log('Demander: pronta entrega', pronta.numero, '→', envio.corpo.retorno, envio.corpo.mensagem || '');
+
   const [r] = await u.sql(`SELECT (SELECT COUNT(*) FROM ${T('principal', 'integracao_demander')}) empresas, (SELECT COUNT(*) FROM ${T('xlog', 'log_demander')}) chamadas,
     (SELECT COUNT(*) FROM ${T('principal', 'pedido_demander')}) pedidos, (SELECT COUNT(*) FROM ${T('principal', 'pedido_demander')} WHERE SITUACAO = 'COM_ERRO') erros,
     (SELECT COUNT(*) FROM ${T('principal', 'cad_orca')} WHERE DEMANDER = 'S') no_sax,
-    (SELECT COUNT(*) FROM ${T('principal', 'pedido_demander')} WHERE NOTA_ID IS NOT NULL) faturados`);
-  if (ctx && ctx.contagem) ctx.contagem['Demander (empresas/chamadas/pedidos/erros/no SAX/faturados)'] = `${r.empresas}/${r.chamadas}/${r.pedidos}/${r.erros}/${r.no_sax}/${r.faturados}`;
+    (SELECT COUNT(*) FROM ${T('principal', 'pedido_demander')} WHERE NOTA_ID IS NOT NULL) faturados,
+    (SELECT COUNT(*) FROM ${T('principal', 'pedido_demander')} WHERE ORIGEM = 'PRONTA_ENTREGA') pronta_entrega`);
+  if (ctx && ctx.contagem) ctx.contagem['Demander (empresas/chamadas/pedidos/erros/no SAX/faturados/pronta entrega)'] = `${r.empresas}/${r.chamadas}/${r.pedidos}/${r.erros}/${r.no_sax}/${r.faturados}/${r.pronta_entrega}`;
   else console.log('Demander:', r, teste && teste.ok ? 'acesso ok' : 'acesso com falha');
   return Number(r.empresas) || 0;
 }

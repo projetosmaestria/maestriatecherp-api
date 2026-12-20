@@ -27,7 +27,7 @@ function campos() {
         pendencia: { rotulo: 'Texto da pendência', grupo: 'Importação', tipo: 'texto', sql: 'p.PENDENCIA' },
         tentativas: { rotulo: 'Tentativas', grupo: 'Importação', tipo: 'numero', sql: 'p.TENTATIVAS' },
         origem: { rotulo: 'Origem', grupo: 'Importação', tipo: 'lista', valorTexto: true, sql: 'p.ORIGEM' },
-        data_cadastro: { rotulo: 'Lido da Demander em', grupo: 'Importação', tipo: 'data', sql: 'p.DATA_CADASTRO' },
+        data_cadastro: { rotulo: 'Recebido da Demander em', grupo: 'Importação', tipo: 'data', sql: 'p.DATA_CADASTRO' },
         empresa: { rotulo: 'Empresa', grupo: 'Importação', tipo: 'lista', sql: 'p.EMPRESA_ID' },
         numero: { rotulo: 'Número do pedido na Demander', grupo: 'Demander', tipo: 'texto', sql: 'p.NUMERO' },
         identificador: { rotulo: 'Identificador na Demander', grupo: 'Demander', tipo: 'texto', sql: 'p.IDENTIFICADOR' },
@@ -63,7 +63,7 @@ function colunas() {
         pendencia: { rotulo: 'Pendência', grupo: 'Importação', tipo: 'texto', dado: 'pendencia' },
         origem: { rotulo: 'Origem', grupo: 'Importação', tipo: 'texto', dado: 'origem_nome', ordem: 'origem' },
         total_sax: { rotulo: 'Total no SAX', grupo: 'SAX', tipo: 'moeda', dado: 'pedido_total', ordem: 'total_sax' },
-        data_cadastro: { rotulo: 'Lido em', grupo: 'Importação', tipo: 'datahora', dado: 'data_cadastro', ordem: 'data_cadastro' },
+        data_cadastro: { rotulo: 'Recebido em', grupo: 'Importação', tipo: 'datahora', dado: 'data_cadastro', ordem: 'data_cadastro' },
         empresa: { rotulo: 'Empresa', grupo: 'Importação', tipo: 'numero', dado: 'empresa', ordem: 'empresa' },
         faturamento: { rotulo: 'Faturamento', grupo: 'Faturamento', tipo: 'faturamento_demander', padrao: true, dado: 'faturamento', ordem: 'faturamento' },
         data_faturamento: { rotulo: 'Faturado em', grupo: 'Faturamento', tipo: 'datahora', dado: 'data_faturamento', ordem: 'data_faturamento' },
@@ -76,6 +76,7 @@ const ATALHOS = [
     { nome: 'Orçamentos em aberto no SAX', definicao: { op: 'E', itens: [{ campo: 'situacao_sax', operador: 'em', valor: ['EA'] }] } },
     { nome: 'Cancelados na Demander', definicao: { op: 'E', itens: [{ campo: 'cancelado_demander', operador: 'sim' }] } },
     { nome: 'Com erro no faturamento automático', definicao: { op: 'E', itens: [{ campo: 'faturamento', operador: 'em', valor: ['ERRO_FATURAMENTO', 'ERRO_TRANSMISSAO'] }] } },
+    { nome: 'Enviados pela Demander (pronta entrega)', definicao: { op: 'E', itens: [{ campo: 'origem', operador: 'em', valor: ['PRONTA_ENTREGA'] }] } },
 ];
 
 async function permitido() {

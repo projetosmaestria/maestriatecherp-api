@@ -153,7 +153,10 @@ module.exports.obter = async function (req, res) {
         if (!await temPermissao(req, 'consultar')) return semPermissao(res, 'consultar a integração Demander', 'consultar');
         if (!await empresaExiste(req.params.id, req)) return res.status(404).json({ message: NAO_LIBERADA });
         const dados = await paraTela(req.params.id);
-        res.json({ ...dados, ...(await nomesDosCodigos(dados)), contagens: await contagens(req.params.id) });
+        res.json({
+            ...dados, ...(await nomesDosCodigos(dados)), contagens: await contagens(req.params.id),
+            pronta_entrega: await require('../../services/integracao/demander/pronta_entrega').situacaoDaEmpresa(req.params.id),
+        });
     } catch (erro) {
         console.error('Erro em demander.obter:', erro.message);
         res.status(500).json({ message: 'Erro ao consultar a integração Demander.' });

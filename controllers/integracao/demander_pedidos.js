@@ -93,6 +93,8 @@ async function montarFiltro(req) {
         if (fats.includes('NAO_FATURADO')) partes.push('p.FATURAMENTO IS NULL');
         onde.push(`(${partes.join(' OR ')})`);
     }
+    const origem = texto(q.origem).toUpperCase();
+    if (filtrosTela.ORIGENS[origem]) { onde.push('p.ORIGEM = :origem'); repl.origem = origem; }
     if (n(q.empresa)) { onde.push('p.EMPRESA_ID = :empresa'); repl.empresa = n(q.empresa); }
     if (/^\d{4}-\d{2}-\d{2}$/.test(texto(q.data_inicial))) { onde.push('p.DATA_PEDIDO_DEMANDER >= :di'); repl.di = `${texto(q.data_inicial)} 00:00:00`; }
     if (/^\d{4}-\d{2}-\d{2}$/.test(texto(q.data_final))) { onde.push('p.DATA_PEDIDO_DEMANDER <= :df'); repl.df = `${texto(q.data_final)} 23:59:59`; }
