@@ -24,11 +24,14 @@ function campos() {
 	};
 }
 
-/* Colunas da grid. Tipos próprios da tela (desenhados no front): especialidade (descrição em destaque), codigo e contagem ("Nenhum" quando zero). */
+/*
+ * Colunas da grid. Tipos próprios da tela (desenhados no front): especialidade (descrição em destaque com a especificação
+ * abaixo), codigo e contagem ("Nenhum" quando zero). A coluna Especificação separada é opcional (serve para ordenar por ela).
+ */
 function colunas() {
 	return {
 		descricao: { rotulo: 'Especialidade', grupo: 'Identificação', tipo: 'especialidade', fixa: true, padrao: true, dado: 'descricao', ordem: 'descricao' },
-		especificacao: { rotulo: 'Especificação', grupo: 'Identificação', tipo: 'texto', padrao: true, dado: 'especificacao', ordem: 'especificacao' },
+		especificacao: { rotulo: 'Especificação', grupo: 'Identificação', tipo: 'texto', dado: 'especificacao', ordem: 'especificacao' },
 		codigo: { rotulo: 'Cód.', grupo: 'Identificação', tipo: 'codigo', padrao: true, dado: 'codigo', ordem: 'codigo' },
 		clientes: { rotulo: 'Clientes', grupo: 'Uso', tipo: 'contagem', padrao: true, dado: 'qtd_clientes', ordem: 'clientes' },
 		produtos: { rotulo: 'Produtos', grupo: 'Uso', tipo: 'contagem', padrao: true, dado: 'qtd_produtos', ordem: 'produtos' },
