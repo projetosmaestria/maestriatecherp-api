@@ -1234,7 +1234,7 @@
         "tags": [
           "Auxiliares"
         ],
-        "description": "Dashboard de competência anual: o mesmo cálculo de <code>GET /dashboard_competence</code> para vários meses de um ano em uma só requisição (uma consulta somada por mês e plano em contas a pagar e outra em contas a receber). Use no lugar de uma requisição por mês.<br><br>\r  Resposta: <code>{ success, data: { ano, meses: [{ mes, competencia, planos, totalReceitas, totalDespesas }] } }</code>, um item por mês pedido, na ordem.<br><br>\r  Exige a permissão 723.01 (Competências anuais) ou 149.01 (DRE).<br><br><b>Exemplo</b>: <code>GET /dashboard_competence/anual?ano=2026&meses=01,02,03&filial=1</code>",
+        "description": "Dashboard de competência anual: o mesmo cálculo de <code>GET /dashboard_competence</code> para vários meses de um ano em uma só requisição (uma consulta somada por mês e plano em contas a pagar e outra em contas a receber). Use no lugar de uma requisição por mês.<br><br>  Resposta: <code>{ success, data: { ano, meses: [{ mes, competencia, planos, totalReceitas, totalDespesas }] } }</code>, um item por mês pedido, na ordem.<br><br>  Exige a permissão 723.01 (Competências anuais) ou 149.01 (DRE).<br><br><b>Exemplo</b>: <code>GET /dashboard_competence/anual?ano=2026&meses=01,02,03&filial=1</code>",
         "parameters": [
           {
             "name": "ano",
@@ -1305,7 +1305,7 @@
         "tags": [
           "Auxiliares"
         ],
-        "description": "Dashboard de competência: agrupa, por plano financeiro, os lançamentos de contas a pagar (ct_pagar) e a receber (ct_receb) de um mês/ano de competência (ou, opcionalmente, pela data de pagamento), calculando o saldo (receitas − despesas) de cada plano de forma hierárquica (o saldo de um plano pai soma o dos seus filhos) e os totais gerais de receitas e despesas para os cards do dashboard.<br><br>   Planos cujo nome contenha \"cancelamento\" ou \"devoluç\" são sempre tratados como despesa (saldo negativo), independentemente do valor apurado. Por padrão, apenas planos marcados como TOTAL_RESULT = 'S' entram no cálculo; use todos_planos=S para considerar todos os planos do tipo T/O.<br><br>   Exige a permissão 722.01 (Dashboard Competência) ou 149.01 (DRE).<br><br><b>Exemplo</b>: <code>GET /dashboard_competence?mes=07&ano=2026&filial=1</code>",
+        "description": "Dashboard de competência: agrupa, por plano financeiro, os lançamentos de contas a pagar (ct_pagar) e a receber (ct_receb) de um mês/ano de competência (ou, opcionalmente, pela data de pagamento), calculando o saldo (receitas − despesas) de cada plano de forma hierárquica (o saldo de um plano pai soma o dos seus filhos) e os totais gerais de receitas e despesas para os cards do dashboard.<br><br>  Planos cujo nome contenha \"cancelamento\" ou \"devoluç\" são sempre tratados como despesa (saldo negativo), independentemente do valor apurado. Por padrão, apenas planos marcados como TOTAL_RESULT = 'S' entram no cálculo; use todos_planos=S para considerar todos os planos do tipo T/O.<br><br>  Exige a permissão 722.01 (Dashboard Competência) ou 149.01 (DRE).<br><br><b>Exemplo</b>: <code>GET /dashboard_competence?mes=07&ano=2026&filial=1</code>",
         "parameters": [
           {
             "name": "mes",
@@ -13126,7 +13126,7 @@
         "tags": [
           "Tributações - Regras de IPI e II"
         ],
-        "description": "Regras de tributação do IPI e do II (publico.regras_ipi_ii) na ordem do cálculo, com o resumo de operação, CST,\r \t IPI, produtos, transações e destino. Filtros: texto (descrição; número também no código; dois dígitos também no CST), avancado, colunas,\r \t ordem, offset, limit, somente_total=1. Exige 357.01.",
+        "description": "Regras de tributação do IPI e do II (publico.regras_ipi_ii) na ordem do cálculo, com o resumo de operação, CST, \t IPI, produtos, transações e destino. Filtros: texto (descrição; número também no código; dois dígitos também no CST), avancado, colunas, \t ordem, offset, limit, somente_total=1. Exige 357.01.",
         "responses": {
           "default": {
             "description": ""
@@ -13477,7 +13477,7 @@
         "tags": [
           "Tributações - Regras de IBS e CBS"
         ],
-        "description": "Regras de IBS e CBS (principal.regra_ibscbs) na ordem do cálculo, com o resumo de operação, tributação,   produtos, serviços, transações, atividades e destino. Filtros: texto (descrição; número também no código; 3 dígitos no CST; 6 no código   da classificação; 2 letras nas UFs), documento (NFE/CTE), avancado, colunas, ordem, offset, limit, somente_total=1. Exige 716.01.",
+        "description": "Regras de IBS e CBS (principal.regra_ibscbs) na ordem do cálculo, com o resumo de operação, tributação,  produtos, serviços, transações, atividades e destino. Filtros: texto (descrição; número também no código; 3 dígitos no CST; 6 no código  da classificação; 2 letras nas UFs), documento (NFE/CTE), avancado, colunas, ordem, offset, limit, somente_total=1. Exige 716.01.",
         "responses": {
           "default": {
             "description": ""
@@ -14498,7 +14498,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "null1",
+        "description": "Cadastra a ordem (situação em aberto) e liga os contratos/pedidos (ou as parcelas, no tipo recebimentos). Empresa, transação, série e plano obrigatórios e conferidos na empresa; cada pedido precisa estar disponível para o tipo na hora de gravar; o desconto só muda no pedido com separação \"I\". Devolve <code>avisos</code> (ex.: transação que fatura pelo valor dos itens). Exige 330.02.",
         "parameters": [
           {
             "name": "body",
@@ -14571,8 +14571,8 @@
           }
         ],
         "responses": {
-          "201": {
-            "description": "Created"
+          "default": {
+            "description": ""
           }
         },
         "security": [
@@ -14887,6 +14887,407 @@
         ]
       }
     },
+    "/ordem_faturamento/{id}/faturar": {
+      "get": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "null0",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Prévia.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "ordem": {
+                  "type": "object",
+                  "properties": {
+                    "codigo": {
+                      "type": "string",
+                      "example": "MTI="
+                    },
+                    "codigo_real": {
+                      "type": "number",
+                      "example": 12
+                    },
+                    "situacao": {
+                      "type": "string",
+                      "example": "A"
+                    },
+                    "venc_contrato": {
+                      "type": "string",
+                      "example": "01/2027"
+                    }
+                  }
+                },
+                "fora_do_escopo": {
+                  "type": "array",
+                  "example": [],
+                  "items": {}
+                },
+                "mensagem": {
+                  "type": "string",
+                  "example": ""
+                },
+                "pedidos": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "pedido": {
+                        "type": "number",
+                        "example": 345
+                      },
+                      "tipo": {
+                        "type": "string",
+                        "example": "1"
+                      },
+                      "contrato": {
+                        "type": "boolean",
+                        "example": false
+                      },
+                      "situacao": {
+                        "type": "string",
+                        "example": "AI"
+                      },
+                      "cliente": {
+                        "type": "number",
+                        "example": 10
+                      },
+                      "cliente_nome": {
+                        "type": "string",
+                        "example": "Cliente"
+                      },
+                      "valor": {
+                        "type": "number",
+                        "example": 150.5
+                      },
+                      "entra": {
+                        "type": "boolean",
+                        "example": true
+                      },
+                      "motivo": {
+                        "type": "string",
+                        "example": ""
+                      },
+                      "avisos": {
+                        "type": "array",
+                        "example": [],
+                        "items": {}
+                      },
+                      "credito": {}
+                    }
+                  }
+                },
+                "resumo": {
+                  "type": "object",
+                  "properties": {
+                    "notas": {
+                      "type": "number",
+                      "example": 1
+                    },
+                    "total": {
+                      "type": "number",
+                      "example": 150.5
+                    },
+                    "fora": {
+                      "type": "number",
+                      "example": 0
+                    },
+                    "ja_faturados": {
+                      "type": "number",
+                      "example": 0
+                    },
+                    "bloqueados_credito": {
+                      "type": "number",
+                      "example": 0
+                    }
+                  }
+                },
+                "permissoes": {
+                  "type": "object",
+                  "properties": {
+                    "liberar_credito": {
+                      "type": "boolean",
+                      "example": true
+                    }
+                  }
+                },
+                "em_execucao": {}
+              },
+              "xml": {
+                "name": "main"
+              }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão 330.04 (mensagem com o caminho)."
+          },
+          "404": {
+            "description": "Ordem não encontrada ou de empresa não liberada."
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Fatura a ordem em segundo plano: uma nota por pedido/contrato (na ordem da prévia), cada uma na sua transação, pelo mesmo motor do faturar pedido. Fatura só os pedidos que ainda não têm nota da ordem (serve também para \"Faturar os pendentes\"). O andamento fica no sino (notificação tipo ORDEM_FATURAMENTO) e em GET /ordem_faturamento/{id}/andamento. A ordem passa a faturada (F) só quando todos os pedidos têm nota; com pendências continua em aberto. Uma execução por ordem de cada vez. Exige 330.04 (e 031.08 para liberar crédito).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "liberar_credito": {
+                  "type": "array",
+                  "example": [
+                    345
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                }
+              }
+            },
+            "description": "<code>liberar_credito</code>: pedidos de cliente bloqueado a faturar mesmo assim (031.08)."
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Iniciado.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "notificacao": {
+                  "type": "number",
+                  "example": 81
+                },
+                "total": {
+                  "type": "number",
+                  "example": 3
+                },
+                "pedidos": {
+                  "type": "array",
+                  "example": [
+                    345,
+                    346,
+                    347
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "message": {
+                  "type": "string",
+                  "example": "Faturamento da ordem 12 iniciado: 3 pedido(s). O sino avisa quando terminar."
+                }
+              },
+              "xml": {
+                "name": "main"
+              }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão 330.04, ou pediu liberar crédito sem a 031.08."
+          },
+          "404": {
+            "description": "Ordem não encontrada."
+          },
+          "409": {
+            "description": "A ordem já está sendo faturada ou estornada."
+          },
+          "422": {
+            "description": "Ordem não está em aberto, está fora do escopo do SAX Web (fature no desktop) ou não tem pedidos a faturar."
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/ordem_faturamento/{id}/estornar": {
+      "post": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Estorna a ordem em segundo plano: exclui as notas que ela gerou, uma a uma, pela mesma exclusão do Gerenciador de faturamentos (estoque, títulos, situação dos pedidos e a parcela do contrato daquela nota). Nota que não pode ser excluída (NF-e transmitida, título pago, balanço sem a 033.43...) fica e é listada, sem impedir as outras. A ordem volta para em aberto só quando não sobra nota. Exige 330.07.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "notas": {
+                  "type": "array",
+                  "example": [
+                    "MTIz"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "description": "<code>notas</code> (opcional): só estas notas da ordem."
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Iniciado.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "notificacao": {
+                  "type": "number",
+                  "example": 82
+                },
+                "total": {
+                  "type": "number",
+                  "example": 2
+                },
+                "message": {
+                  "type": "string",
+                  "example": "Estorno da ordem 12 iniciado: 2 nota(s). O sino avisa quando terminar."
+                }
+              },
+              "xml": {
+                "name": "main"
+              }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão 330.07."
+          },
+          "409": {
+            "description": "A ordem já está sendo faturada ou estornada."
+          },
+          "422": {
+            "description": "Ordem cancelada ou sem notas."
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/ordem_faturamento/{id}/andamento": {
+      "get": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Andamento da última execução (faturar ou estornar) da ordem: <code>em_execucao</code> e, em <code>ultima</code>, a situação do aviso (P em processamento, C concluído, E erro), total, feitos, notas geradas/excluídas e pendências com o motivo. Exige 330.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Andamento.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "ordem": {
+                  "type": "number",
+                  "example": 12
+                },
+                "situacao_ordem": {
+                  "type": "string",
+                  "example": "A"
+                },
+                "em_execucao": {},
+                "ultima": {
+                  "type": "object",
+                  "properties": {
+                    "notificacao": {
+                      "type": "number",
+                      "example": 81
+                    },
+                    "situacao": {
+                      "type": "string",
+                      "example": "C"
+                    },
+                    "titulo": {
+                      "type": "string",
+                      "example": "Ordem 12: 2 nota(s), 1 pendência(s)"
+                    },
+                    "operacao": {
+                      "type": "string",
+                      "example": "faturar"
+                    },
+                    "total": {
+                      "type": "number",
+                      "example": 3
+                    },
+                    "feitos": {
+                      "type": "number",
+                      "example": 3
+                    },
+                    "notas": {
+                      "type": "array",
+                      "example": [],
+                      "items": {}
+                    },
+                    "pendencias": {
+                      "type": "array",
+                      "example": [],
+                      "items": {}
+                    }
+                  }
+                }
+              },
+              "xml": {
+                "name": "main"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/ordem_faturamento/{id}": {
       "get": {
         "tags": [
@@ -14972,8 +15373,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK"
+          "default": {
+            "description": ""
           }
         },
         "security": [
@@ -14997,8 +15398,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK"
+          "default": {
+            "description": ""
           }
         },
         "security": [
@@ -20977,7 +21378,7 @@
         "tags": [
           "Cadastros - Tipos de veículo"
         ],
-        "description": "Tipos de veículo (publico.cad_tipoveiculo, sem o ID 0) com o valor por km e o uso (veículos, previsões de viagem,\r \t cargas de produto). Filtros: texto (descrição; número também no código), avancado, colunas, ordem, offset, limit, somente_total=1.\r \t Devolve { total, valor_km (o banco tem o campo), data: [{ codigo, descricao, valor_km, uso }] }.",
+        "description": "Tipos de veículo (publico.cad_tipoveiculo, sem o ID 0) com o valor por km e o uso (veículos, previsões de viagem, \t cargas de produto). Filtros: texto (descrição; número também no código), avancado, colunas, ordem, offset, limit, somente_total=1. \t Devolve { total, valor_km (o banco tem o campo), data: [{ codigo, descricao, valor_km, uso }] }.",
         "responses": {
           "default": {
             "description": ""
@@ -35409,7 +35810,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Lista os cheques a pagar (tabela cheque_pagar), já com o fornecedor e a conta de movimento associados embutidos em cada registro.<br><br>   <b>Como funciona a busca:</b> todos os filtros abaixo são opcionais e combináveis (AND). Este endpoint não pagina — retorna sempre a lista completa que atende aos filtros, ordenada por vencimento (crescente).<br><br>   <b>Exemplo simples</b> — cheques da filial 1: <code>GET /cheque_pagar?filial=1</code><br>   <b>Exemplo combinando filtros</b> — cheques com vencimento em julho/2026: <code>GET /cheque_pagar?data_inicial=2026-07-01&data_final=2026-07-31</code><br>   <b>Exemplo de busca textual</b> — por nome: <code>GET /cheque_pagar?texto=Fornecedor</code>",
+        "description": "Lista os cheques a pagar (tabela cheque_pagar), já com o fornecedor e a conta de movimento associados embutidos em cada registro.<br><br>  <b>Como funciona a busca:</b> todos os filtros abaixo são opcionais e combináveis (AND). Este endpoint não pagina — retorna sempre a lista completa que atende aos filtros, ordenada por vencimento (crescente).<br><br>  <b>Exemplo simples</b> — cheques da filial 1: <code>GET /cheque_pagar?filial=1</code><br>  <b>Exemplo combinando filtros</b> — cheques com vencimento em julho/2026: <code>GET /cheque_pagar?data_inicial=2026-07-01&data_final=2026-07-31</code><br>  <b>Exemplo de busca textual</b> — por nome: <code>GET /cheque_pagar?texto=Fornecedor</code>",
         "parameters": [
           {
             "name": "data_pgto",
@@ -35594,7 +35995,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Remove um ou mais cheques a pagar. Aceita uma lista de códigos separados por vírgula em :id para remoção em lote.<br><br>\r  <b>Exemplo</b>: <code>DELETE /cheque_pagar/12,13,14</code>",
+        "description": "Remove um ou mais cheques a pagar. Aceita uma lista de códigos separados por vírgula em :id para remoção em lote.<br><br>  <b>Exemplo</b>: <code>DELETE /cheque_pagar/12,13,14</code>",
         "parameters": [
           {
             "name": "id",
@@ -35624,7 +36025,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Contas movimento que podem receber um talão de cheques: ativas, que não são do tipo caixa, de empresas liberadas ao usuário e, para quem não é supervisor, liberadas a ele em Colaboradores > Contas do colaborador. Exige a permissão 109.01.<br><br>\r  <b>Exemplo</b>: <code>GET /talao_cheque/contas?texto=itau&limit=20</code>",
+        "description": "Contas movimento que podem receber um talão de cheques: ativas, que não são do tipo caixa, de empresas liberadas ao usuário e, para quem não é supervisor, liberadas a ele em Colaboradores > Contas do colaborador. Exige a permissão 109.01.<br><br>  <b>Exemplo</b>: <code>GET /talao_cheque/contas?texto=itau&limit=20</code>",
         "parameters": [
           {
             "name": "texto",
@@ -35666,7 +36067,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Lista as folhas do talão (número com 6 dígitos, banco, agência e conta corrente), marcando em <code>codigo_existente</code> as que já estão cadastradas na conta. Não grava nada. No máximo 500 cheques por vez. Exige a permissão 109.01.<br><br>\r  <b>Exemplo</b>: <code>GET /talao_cheque/previa?conta=3&primeiro=101&ultimo=120&data=2026-11-04</code>",
+        "description": "Lista as folhas do talão (número com 6 dígitos, banco, agência e conta corrente), marcando em <code>codigo_existente</code> as que já estão cadastradas na conta. Não grava nada. No máximo 500 cheques por vez. Exige a permissão 109.01.<br><br>  <b>Exemplo</b>: <code>GET /talao_cheque/previa?conta=3&primeiro=101&ultimo=120&data=2026-11-04</code>",
         "parameters": [
           {
             "name": "conta",
@@ -40654,7 +41055,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Lista os lançamentos de movimento de contas (tabela mv_conta — extrato/lançamentos bancários).<br><br>   <b>Como funciona a busca:</b> todos os filtros abaixo são opcionais e combináveis (AND).<br><br>   <b>Exemplo simples</b> — lançamentos de 2026: <code>GET /mv_conta?data_inicial=2026-01-01&data_final=2026-12-31</code><br>   <b>Exemplo de busca textual</b> — por nome do histórico ou código exato: <code>GET /mv_conta?texto=tarifa</code>",
+        "description": "Lista os lançamentos de movimento de contas (tabela mv_conta — extrato/lançamentos bancários).<br><br>  <b>Como funciona a busca:</b> todos os filtros abaixo são opcionais e combináveis (AND).<br><br>  <b>Exemplo simples</b> — lançamentos de 2026: <code>GET /mv_conta?data_inicial=2026-01-01&data_final=2026-12-31</code><br>  <b>Exemplo de busca textual</b> — por nome do histórico ou código exato: <code>GET /mv_conta?texto=tarifa</code>",
         "parameters": [
           {
             "name": "offset",
@@ -40720,7 +41121,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Cria um novo lançamento de movimento de contas.<br><br>\r  Principais campos do body: <b>conta</b> (código da conta movimento), <b>data_mvto</b>, <b>credito_debito</b> (C ou D), <b>valor</b>, <b>historico</b>, <b>centro_custo</b>, <b>conciliado</b>, <b>data_conciliacao</b>, <b>id_projeto</b> e <b>id_atividade</b>. A data de cadastro é preenchida automaticamente com a data atual.",
+        "description": "Cria um novo lançamento de movimento de contas.<br><br>  Principais campos do body: <b>conta</b> (código da conta movimento), <b>data_mvto</b>, <b>credito_debito</b> (C ou D), <b>valor</b>, <b>historico</b>, <b>centro_custo</b>, <b>conciliado</b>, <b>data_conciliacao</b>, <b>id_projeto</b> e <b>id_atividade</b>. A data de cadastro é preenchida automaticamente com a data atual.",
         "parameters": [
           {
             "name": "body",
@@ -40784,7 +41185,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Atualiza um lançamento de movimento de contas existente.<br><br>   Principais campos do body: <b>conta</b>, <b>data_mvto</b>, <b>credito_debito</b> (C ou D), <b>valor</b>, <b>historico</b>, <b>centro_custo</b>, <b>conciliado</b>, <b>data_conciliacao</b>, <b>id_projeto</b>, <b>id_atividade</b> e <b>competencia</b>.",
+        "description": "Atualiza um lançamento de movimento de contas existente.<br><br>  Principais campos do body: <b>conta</b>, <b>data_mvto</b>, <b>credito_debito</b> (C ou D), <b>valor</b>, <b>historico</b>, <b>centro_custo</b>, <b>conciliado</b>, <b>data_conciliacao</b>, <b>id_projeto</b>, <b>id_atividade</b> e <b>competencia</b>.",
         "parameters": [
           {
             "name": "id",
@@ -56461,7 +56862,7 @@
         "tags": [
           "Vendas - Padronizados"
         ],
-        "description": "Padronizados de produtos (publico.cad_padr). Filtros: texto (descrição, identificação, códigos; número também no código),\r \t mostrar_inativos=1, avancado (JSON do filtro avançado), colunas, ordem, offset, limit, somente_total=1. Exige 015.01.",
+        "description": "Padronizados de produtos (publico.cad_padr). Filtros: texto (descrição, identificação, códigos; número também no código), \t mostrar_inativos=1, avancado (JSON do filtro avançado), colunas, ordem, offset, limit, somente_total=1. Exige 015.01.",
         "parameters": [
           {
             "name": "tipo",
@@ -56801,7 +57202,7 @@
         "tags": [
           "Vendas - Regras de comissão"
         ],
-        "description": "Regras de aplicação de comissão (principal.regras_comis) na ordem de prioridade do desktop, com o resumo de cada\r \t dimensão. Filtros: texto (descrição; número também no código), avancado, colunas, ordem, offset, limit, somente_total=1. Exige 360.01.",
+        "description": "Regras de aplicação de comissão (principal.regras_comis) na ordem de prioridade do desktop, com o resumo de cada \t dimensão. Filtros: texto (descrição; número também no código), avancado, colunas, ordem, offset, limit, somente_total=1. Exige 360.01.",
         "responses": {
           "default": {
             "description": ""
@@ -57731,7 +58132,7 @@
         "tags": [
           "Vendas - Regras de desconto"
         ],
-        "description": "Regras de aplicação de desconto (publico.regras_desconto) na ordem de prioridade do desktop, com o resumo de\r \t produtos, empresas e validade. Filtros: texto (descrição; número também no código), avancado, colunas, ordem, offset, limit, somente_total=1. Exige 487.01.",
+        "description": "Regras de aplicação de desconto (publico.regras_desconto) na ordem de prioridade do desktop, com o resumo de \t produtos, empresas e validade. Filtros: texto (descrição; número também no código), avancado, colunas, ordem, offset, limit, somente_total=1. Exige 487.01.",
         "responses": {
           "default": {
             "description": ""
@@ -75557,7 +75958,7 @@
         "tags": [
           "Compra"
         ],
-        "description": "Listagem do cadastro de tabelas de preços (tab_precos), com as contagens de produtos com preço, clientes, colaboradores e dependentes.<br><br>\r \t\tQuem não é supervisor nem acesso restrito só vê as tabelas liberadas a ele (tabprecos_vendedor).<br>\r \t\t<b>Filtros:</b> texto (descrição, código externo ou código), ativo (S/N), sem_base=1 (só tabelas sem tabela base), excluir (código a deixar de fora),\r \t\tavancado (JSON do filtro avançado), colunas (colunas extras da grid), somente_total=1, ordem, offset, limit.",
+        "description": "Listagem do cadastro de tabelas de preços (tab_precos), com as contagens de produtos com preço, clientes, colaboradores e dependentes.<br><br> \t\tQuem não é supervisor nem acesso restrito só vê as tabelas liberadas a ele (tabprecos_vendedor).<br> \t\t<b>Filtros:</b> texto (descrição, código externo ou código), ativo (S/N), sem_base=1 (só tabelas sem tabela base), excluir (código a deixar de fora), \t\tavancado (JSON do filtro avançado), colunas (colunas extras da grid), somente_total=1, ordem, offset, limit.",
         "parameters": [
           {
             "name": "texto",
@@ -75629,7 +76030,7 @@
         "tags": [
           "Compra"
         ],
-        "description": "Inclui a tabela (024.02). Corpo: descricao, ativo, site, codigo_externo, ajuste_custo (L/P), ajuste_desc (P/V), tabela_base_id,   tipo_reajuste (PERCENTUAL/VALOR), reajuste, periodicidade_id, niveis [{ nivel, lbv }]. Cria as linhas zeradas de todos os produtos (prod_tabprecos e descmax_prod).",
+        "description": "Inclui a tabela (024.02). Corpo: descricao, ativo, site, codigo_externo, ajuste_custo (L/P), ajuste_desc (P/V), tabela_base_id,  tipo_reajuste (PERCENTUAL/VALOR), reajuste, periodicidade_id, niveis [{ nivel, lbv }]. Cria as linhas zeradas de todos os produtos (prod_tabprecos e descmax_prod).",
         "responses": {
           "200": {
             "description": "OK"
@@ -77282,7 +77683,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Lista o catálogo de todas as permissões (funções) possíveis de serem concedidas a um usuário (tabela permissoes_funcoes).<br><br>   Cada registro representa um código de permissão (campo <code>item_idx</code>, ex.: <code>102.01</code>) que pode ser atribuído a um colaborador via <code>POST /permissoes</code> (campo <code>operacoes</code>) ou a um grupo de usuário via <code>grupo_usuario</code>.<br><br>   Cada item também traz <code>tipo</code> (menu, submenu ou função, de acordo com o cadastro em <code>permissoes_item</code>) e <code>modulo</code> (id e nome do módulo em <code>permissoes_modulo</code> ao qual a permissão pertence), resolvidos casando <code>item_codigo</code> com <code>permissoes_item.opcao</code>. Quando não há correspondência em <code>permissoes_item</code>, ambos vêm como <code>null</code>. Atenção: esse código de 3 dígitos não é único entre módulos — em cerca de 10% dos casos o mesmo código existe em módulos diferentes; nessas ambiguidades é retornado o módulo de menor id de forma determinística, mas pode não ser o módulo correto.<br><br>   <b>Exemplo</b> — todas as permissões, sem paginar: <code>GET /permissoes_funcoes?limit=-1</code><br>   <b>Exemplo de busca textual</b> — por nome/descrição/código: <code>GET /permissoes_funcoes?texto=recebimentos</code>",
+        "description": "Lista o catálogo de todas as permissões (funções) possíveis de serem concedidas a um usuário (tabela permissoes_funcoes).<br><br>  Cada registro representa um código de permissão (campo <code>item_idx</code>, ex.: <code>102.01</code>) que pode ser atribuído a um colaborador via <code>POST /permissoes</code> (campo <code>operacoes</code>) ou a um grupo de usuário via <code>grupo_usuario</code>.<br><br>  Cada item também traz <code>tipo</code> (menu, submenu ou função, de acordo com o cadastro em <code>permissoes_item</code>) e <code>modulo</code> (id e nome do módulo em <code>permissoes_modulo</code> ao qual a permissão pertence), resolvidos casando <code>item_codigo</code> com <code>permissoes_item.opcao</code>. Quando não há correspondência em <code>permissoes_item</code>, ambos vêm como <code>null</code>. Atenção: esse código de 3 dígitos não é único entre módulos — em cerca de 10% dos casos o mesmo código existe em módulos diferentes; nessas ambiguidades é retornado o módulo de menor id de forma determinística, mas pode não ser o módulo correto.<br><br>  <b>Exemplo</b> — todas as permissões, sem paginar: <code>GET /permissoes_funcoes?limit=-1</code><br>  <b>Exemplo de busca textual</b> — por nome/descrição/código: <code>GET /permissoes_funcoes?texto=recebimentos</code>",
         "parameters": [
           {
             "name": "offset",
