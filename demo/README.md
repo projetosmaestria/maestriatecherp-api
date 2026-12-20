@@ -235,6 +235,12 @@ uso e consumo sem crédito e com o CFOP fora da transação, com aviso) e quatro
 original do mês gerada pela API e marcada como transmitida (recibo fictício) e um substituto concluído. Reexecutável (não
 duplica). Sozinho, com a API demo no ar: `node demo/dados/sped_fiscal.js` (`DEMO_API` para outra porta).
 
+**SAX PDV** (`demo/dados/pdv.js`; frente de caixa do SAX Separação): transação 52 "Venda a consumidor no PDV (NFC-e)" com
+CFOP 5.102, ICMS 19,5 % e PIS/COFINS só para ela; a empresa 1 emitindo NFC-e pelo SysNF simulado (`demo/sysnf_simulado.js`,
+porta 3049, subido por `subir.sh`) e com a venda sem conexão ligada; estações `CAIXA-TESTE-01` (NFC-e, série 2, venda
+offline) e `CAIXA-TESTE-04` (não fiscal, série 3), as duas no caixa 1. No SAX Separação, rode com `COMPUTERNAME=CAIXA-TESTE-01`
+para usar a estação de NFC-e. Reexecutável; `node demo/dados/pdv.js --limpar` desfaz.
+
 ## O que foi copiado de engepad (só catálogos)
 
 `demo/copiar_catalogos.sh` copia apenas tabelas públicas ou técnicas, sem dados de empresa ou pessoa:
@@ -303,6 +309,7 @@ nas 30 telas (só coincidências genéricas: nomes de bancos do catálogo, de es
 | `copiar_catalogos.sh` | cópia dos catálogos públicos/técnicos |
 | `subir.sh` | sobe a API 3030 e o container `saxweb-demo` (8095); lê antes o `<módulo>/api/demo/ambiente.sh` de cada módulo contratado à parte instalado (simuladores do módulo e as variáveis que a API demo usa) |
 | `conciliadora_simulada.js` | simulador da API da Conciliadora (porta 3099), usado pela API demo |
+| `sysnf_simulado.js` | simulador do SysNF (porta 3049): autoriza e cancela a NFC-e do SAX PDV no demo |
 | `receita_cbs_simulada.js` | simulador da API de créditos da CBS da Receita (porta 3086), usado pela tela Créditos de CBS/IBS |
 | `sessao.sh`, `sessao.php`, `token.js` | sessão logada no front e JWT dos colaboradores fictícios |
 | `sem-cron.js` | desliga as rotinas agendadas na API demo |
