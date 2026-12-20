@@ -16,7 +16,9 @@ const faturar = require('./faturar');
  *   - a ordem só vira "cancelada" (C) quando todas as notas foram canceladas; só então os pedidos e as parcelas saem da
  *     ordem (cad_orca.ORDEM_FATUR/DESC_ORDEM/FATUR_ORDEM e par_orca.ORDEM_FATUR zerados), sem forçar a situação AI do
  *     pedido (a situação já foi recalculada pela nota cancelada);
- *   - a ordem em aberto com notas (faturada em parte) também pode ser cancelada.
+ *   - a ordem em aberto com notas (faturada em parte) também pode ser cancelada;
+ *   - cancelamento parcial: a ordem faturada volta para "em aberto" (o que teve a nota cancelada ficou sem nota), para
+ *     "Faturar os pendentes" ou cancelar de novo depois de resolver as pendências.
  * Em segundo plano, com o aviso no sino e a mesma trava do faturar/estornar.
  */
 
@@ -43,7 +45,7 @@ async function previa(id, req, opcoes = {}) {
 		const base = { nota: helper.verificarCodificarPk(num(n.FATUR)), codigo: num(n.FATUR), descricao: descricaoDa(n), pedido: num(n.PEDIDO), total: num(n.TOTAL_NF) };
 		try {
 			const a = await cancelamento.analisar(num(n.FATUR), opcoes);
-			const acao = a.ignorada ? 'ja_cancelada' : (a.orgao.acao === 'sysnf' ? 'orgao' : (a.orgao.acao === 'ja_cancelada' ? 'so_sax_orgao_cancelado' : 'so_sax'));
+			const acao = a.ignorada ? 'ja_cancelada' : !a.pode ? null : (a.orgao.acao === 'sysnf' ? 'orgao' : (a.orgao.acao === 'ja_cancelada' ? 'so_sax_orgao_cancelado' : 'so_sax'));
 			lista.push({ ...base, eletronico: a.resumo.eletronico, cancela: a.pode, ignorada: a.ignorada, acao, motivos: a.motivos });
 		} catch (e) {
 			lista.push({ ...base, cancela: false, ignorada: false, acao: null, motivos: [fr.motivoDoErro(e)] });
@@ -94,6 +96,10 @@ async function processar(estado, { ordem, notas, justificativa, req, liberarTrav
 			await liberarPedidos(ordem);
 			await b.executar(`UPDATE ${b.PRI()}.ordens_fatur SET SITUACAO = 'C' WHERE CODIGO = :codigo AND SITUACAO <> 'C'`, { codigo: num(ordem.CODIGO) });
 			cancelada = true;
+		} else if (estado.notas.length) {
+			// Parcial: o que teve a nota cancelada voltou a não ter nota, então a ordem faturada volta para "em aberto"
+			// (como no faturar, a ordem só fica F com tudo faturado) e dá para "Faturar os pendentes" ou cancelar de novo
+			await b.executar(`UPDATE ${b.PRI()}.ordens_fatur SET SITUACAO = 'A' WHERE CODIGO = :codigo AND SITUACAO = 'F'`, { codigo: num(ordem.CODIGO) });
 		}
 		const atual = await faturar.lerOrdem(ordem.CODIGO);
 		estado.situacao_ordem = cancelada ? 'C' : texto(atual && atual.SITUACAO);
@@ -121,7 +127,7 @@ async function processar(estado, { ordem, notas, justificativa, req, liberarTrav
 		const mensagem = [
 			`${estado.notas.length} nota(s) cancelada(s)${estado.notas.length ? `: ${estado.notas.slice(0, 30).map((x) => x.descricao).join(', ')}` : ''}.`,
 			estado.pendencias.length ? `Não canceladas: ${estado.pendencias.slice(0, 20).map((x) => `${x.descricao} (${x.motivo})`).join('; ')}.` : '',
-			cancelada ? 'A ordem foi cancelada e os pedidos saíram dela.' : 'A ordem não foi cancelada porque ainda tem notas: resolva as pendências e cancele de novo.',
+			cancelada ? 'A ordem foi cancelada e os pedidos saíram dela.' : 'A ordem não foi cancelada porque ainda tem notas: resolva as pendências e cancele de novo (ou fature de novo o que ficou sem nota).',
 		].filter(Boolean).join(' ');
 		await faturar.concluirExecucao(estado, { titulo, mensagem, situacao: estado.notas.length || !estado.pendencias.length ? 'C' : 'E' });
 	} catch (e) {

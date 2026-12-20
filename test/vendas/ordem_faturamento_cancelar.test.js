@@ -5,7 +5,8 @@
  *  - 403 sem 330.08 (prévia e cancelar), com o caminho;
  *  - 422: justificativa curta, ordem já cancelada, ordem sem notas;
  *  - prévia: o que acontece com cada nota e se a ordem vira cancelada ao fim;
- *  - cancelamento parcial: a nota que não cancela fica (pendência), as outras seguem e a ordem não é cancelada;
+ *  - cancelamento parcial: a nota que não cancela fica (pendência), as outras seguem, a ordem não é cancelada e volta
+ *    para em aberto;
  *  - tudo cancelado: ordem C, pedidos e parcelas fora da ordem (sem forçar a situação), auditoria e log do desktop;
  *  - trava contra duas execuções da mesma ordem.
  * Rodar: npx jest test/vendas/ordem_faturamento_cancelar
@@ -133,7 +134,7 @@ test('prévia: cada nota com a ação ou os motivos e se a ordem vira cancelada'
 	const r = res();
 	await controller.previaCancelar({ ...req, params: { id: 'pk12' } }, r);
 	expect(r.statusCode).toBe(200);
-	expect(r.body.notas.map((n) => [n.codigo, n.cancela, n.acao])).toEqual([[501, true, 'orgao'], [502, true, 'so_sax'], [503, false, 'so_sax']]);
+	expect(r.body.notas.map((n) => [n.codigo, n.cancela, n.acao])).toEqual([[501, true, 'orgao'], [502, true, 'so_sax'], [503, false, null]]);
 	expect(r.body.resumo).toMatchObject({ notas: 3, cancelam: 2, no_orgao: 1, ficam: 1, total: 200 });
 	expect(r.body.ordem_cancelada_ao_fim).toBe(false);
 	expect(mockDb.sql.some((x) => /^\s*(UPDATE|INSERT|DELETE)/.test(x.sql))).toBe(false);
@@ -158,7 +159,8 @@ test('parcial: a nota bloqueada fica, as outras são canceladas e a ordem não �
 	const fim = notificacao.concluir.mock.calls[0][1];
 	expect(fim.parametros.notas).toEqual([expect.objectContaining({ nota: 501, no_orgao: true })]);
 	expect(fim.parametros.pendencias).toEqual([expect.objectContaining({ nota: 502, motivo: 'título(s) já pago(s): X-2' })]);
-	expect(fim.parametros.situacao_ordem).toBe('F');
+	// a ordem faturada volta para em aberto (o pedido da nota cancelada ficou sem nota)
+	expect(mockDb.sql.some((x) => /UPDATE teste_principal\.ordens_fatur SET SITUACAO = 'A' WHERE CODIGO = :codigo AND SITUACAO = 'F'/.test(x.sql))).toBe(true);
 	expect(fim.mensagem).toMatch(/A ordem não foi cancelada/);
 	expect(mockDb.sql.some((x) => /SET SITUACAO = 'C'/.test(x.sql))).toBe(false);
 	expect(mockDb.sql.some((x) => /cad_orca SET ORDEM_FATUR = 0/.test(x.sql))).toBe(false);
