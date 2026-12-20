@@ -210,7 +210,7 @@ describe('faturamento do pedido', () => {
 			{ ID: 1, SITUACAO: 'EMITIDA', NOTA_DEBITO_ID: 99102, ORCAMENTO_ID: 50, VALOR: 200, DATA_RECEBIMENTO: '2027-03-01' },
 			{ ID: 2, SITUACAO: 'PENDENTE', ORCAMENTO_ID: 50, VALOR: 350, DATA_RECEBIMENTO: '2027-03-06', PRAZO_EMISSAO: '2027-03-11' },
 			{ ID: 3, SITUACAO: 'PENDENTE', ORCAMENTO_ID: 51, VALOR: 500, DATA_RECEBIMENTO: '2027-03-01', PRAZO_EMISSAO: '2027-03-03' },
-		]]]);
+		]], [/FROM pri\.itens_ped_fatur i JOIN pri\.pro_orca/, [{ PEDIDO: 50, VALOR: 400 }, { PEDIDO: 51, VALOR: 900 }]]]);
 		const r = await faturamento.aoFaturar(null, { pedidos: [50, 51], nota: 99200, dataEmissao: '2027-03-10' });
 		expect(r.referenciadas).toEqual([99102]);
 		expect(r.dispensadas).toEqual([2]);
@@ -221,9 +221,40 @@ describe('faturamento do pedido', () => {
 		expect(r.avisos[0]).toMatch(/pedido 51 tem recebimento antecipado de R\$ 500,00 em 01\/03\/2027 sem a nota de débito/);
 	});
 
+	test('venda em até 5 dias que fatura só parte: dispensa o faturado e a nota de débito fica com o restante', async () => {
+		banco([[/FROM pri\.nota_debito_antecipacao WHERE ORCAMENTO_ID IN/, [
+			{ ID: 4, SITUACAO: 'PENDENTE', ORCAMENTO_ID: 50, VALOR: 30000, VALOR_DISPENSADO: 0, DATA_RECEBIMENTO: '2027-03-06', PRAZO_EMISSAO: '2027-03-11' },
+			{ ID: 5, SITUACAO: 'PENDENTE', ORCAMENTO_ID: 50, VALOR: 20000, VALOR_DISPENSADO: 0, DATA_RECEBIMENTO: '2027-03-08', PRAZO_EMISSAO: '2027-03-13' },
+		]], [/FROM pri\.itens_ped_fatur i JOIN pri\.pro_orca/, [{ PEDIDO: 50, VALOR: 5000 }]]]);
+		const r = await faturamento.aoFaturar(null, { pedidos: [50], nota: 99300, dataEmissao: '2027-03-10' });
+		expect(r.dispensadas).toEqual([]);
+		const parcial = comandos.find((c) => c.p.id === 4);
+		expect(parcial.sql).toMatch(/SET VALOR_DISPENSADO = :dispensado, MOTIVO = :motivo/);
+		expect(parcial.p.dispensado).toBe(5000);
+		expect(comandos.find((c) => c.p.id === 5)).toBeUndefined();
+		expect(r.avisos[0]).toMatch(/faturou só parte dele: emita a nota de débito do restante \(R\$ 25\.000,00\)/);
+	});
+
 	test('pedidos sem antecipação: nada', async () => {
 		banco([[/FROM pri\.nota_debito_antecipacao WHERE ORCAMENTO_ID IN/, []]]);
 		expect(await faturamento.aoFaturar(null, { pedidos: [50], nota: 99200, dataEmissao: '2027-03-10' })).toEqual({ avisos: [], referenciadas: [], dispensadas: [] });
+	});
+});
+
+describe('dispensa parcial (pura)', () => {
+	const p = (ID, VALOR, DATA_RECEBIMENTO, VALOR_DISPENSADO = 0) => ({ ID, VALOR, VALOR_DISPENSADO, DATA_RECEBIMENTO });
+	test('o fornecido cobre a mais antiga e parte da seguinte; fora dos 5 dias não entra', () => {
+		expect(regras.dispensaParcial([p(1, 100, '2027-03-01'), p(2, 300, '2027-03-06'), p(3, 200, '2027-03-07')], 350, '2027-03-10')).toEqual([
+			{ id: 2, dispensado: 300, restante: 0, total: true },
+			{ id: 3, dispensado: 50, restante: 150, total: false },
+		]);
+	});
+	test('já dispensada em parte: só o aberto conta, e o valor da nota é o restante', () => {
+		expect(regras.dispensaParcial([p(1, 300, '2027-03-08', 100)], 500, '2027-03-10')).toEqual([{ id: 1, dispensado: 200, restante: 0, total: true }]);
+		expect(regras.valorNota(p(1, 300, '2027-03-08', 100))).toBe(200);
+	});
+	test('sem produto do pedido na venda: nada é dispensado', () => {
+		expect(regras.dispensaParcial([p(1, 300, '2027-03-08')], 0, '2027-03-10')).toEqual([]);
 	});
 });
 

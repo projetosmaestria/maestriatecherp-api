@@ -24,7 +24,7 @@ function aposConfirmar(t, rotina) {
 
 /** Linha de auditoria (Parâmetros > Log de usuário), tabela nota_debito_antecipacao. */
 const ROTULOS = {
-	situacao: 'Situação', motivo: 'Motivo', nota_debito: 'Nota de débito', nota_venda: 'Nota de venda', valor: 'Valor recebido',
+	situacao: 'Situação', motivo: 'Motivo', nota_debito: 'Nota de débito', nota_venda: 'Nota de venda', valor: 'Valor recebido', valor_dispensado: 'Faturado em até 5 dias',
 	pedido: 'Pedido', cliente: 'Cliente', data_recebimento: 'Recebimento', prazo_emissao: 'Prazo para emitir', filial: 'Empresa',
 };
 function auditar(req, t, { id, acao, antes = null, depois = null, descricao = '' }) {
@@ -37,7 +37,7 @@ function auditar(req, t, { id, acao, antes = null, depois = null, descricao = ''
 /** Registro no formato da auditoria. */
 const paraAuditoria = (r) => (r ? {
 	situacao: regras.SITUACOES[r.SITUACAO] || r.SITUACAO, motivo: r.MOTIVO || '', nota_debito: Number(r.NOTA_DEBITO_ID) || '', nota_venda: Number(r.NOTA_VENDA_ID) || '',
-	valor: b.r2(r.VALOR), pedido: Number(r.ORCAMENTO_ID) || '', cliente: Number(r.CLIENTE) || '', data_recebimento: regras.dataIso(r.DATA_RECEBIMENTO),
+	valor: b.r2(r.VALOR), valor_dispensado: b.r2(r.VALOR_DISPENSADO), pedido: Number(r.ORCAMENTO_ID) || '', cliente: Number(r.CLIENTE) || '', data_recebimento: regras.dataIso(r.DATA_RECEBIMENTO),
 	prazo_emissao: regras.dataIso(r.PRAZO_EMISSAO), filial: Number(r.FILIAL) || '',
 } : null);
 

@@ -33,7 +33,7 @@ async function destinatarios(filial) {
 async function avisarEmpresa({ criar = null } = {}) {
 	if (!(await parametros.instalado())) return { avisadas: 0 };
 	const notificacao = criar ? { criar } : require('../../../utils/notificacao');
-	const linhas = await b.consultar(`SELECT nd.ID, nd.FILIAL, nd.ORCAMENTO_ID, nd.VALOR, DATE_FORMAT(nd.PRAZO_EMISSAO, '%Y-%m-%d') AS PRAZO,
+	const linhas = await b.consultar(`SELECT nd.ID, nd.FILIAL, nd.ORCAMENTO_ID, (nd.VALOR - nd.VALOR_DISPENSADO) AS VALOR, DATE_FORMAT(nd.PRAZO_EMISSAO, '%Y-%m-%d') AS PRAZO,
 		COALESCE(NULLIF(TRIM(c.NOME), ''), TRIM(c.APELIDO)) AS CLIENTE_NOME, nd.PRAZO_EMISSAO < CURDATE() AS VENCIDA
 		FROM ${b.PRI()}.nota_debito_antecipacao nd LEFT JOIN ${b.PUB()}.cad_clie c ON c.CODIGO = nd.CLIENTE
 		WHERE nd.SITUACAO = 'PENDENTE' AND nd.PRAZO_EMISSAO <= DATE_ADD(CURDATE(), INTERVAL 1 DAY)

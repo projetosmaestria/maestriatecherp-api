@@ -25,7 +25,7 @@ const FROM = (bd) => `FROM ${bd.PRI}.nota_debito_antecipacao nd
 const SELECT = (bd) => `nd.ID AS id, nd.FILIAL AS filial, TRIM(COALESCE(NULLIF(TRIM(e.NOME_REDUZ), ''), e.NOME_FANTASIA)) AS empresa_nome,
 	nd.CLIENTE AS cliente, ${catalogo.NOME_CLIENTE} AS cliente_nome, TRIM(cc.CPF) AS cliente_documento, TRIM(cc.CIDADE) AS cliente_cidade, TRIM(cc.ESTADO) AS cliente_uf,
 	nd.ORCAMENTO_ID AS pedido, o.SITUACAO AS pedido_situacao, nd.CRED_CLIE_ID AS credito, nd.CT_RECEB_ID AS titulo,
-	${DATA('nd.DATA_RECEBIMENTO')} AS data_recebimento, nd.VALOR AS valor, ${DATA('nd.PRAZO_EMISSAO')} AS prazo_emissao, ${catalogo.SQL_PRAZO} AS prazo,
+	${DATA('nd.DATA_RECEBIMENTO')} AS data_recebimento, nd.VALOR AS valor, nd.VALOR_DISPENSADO AS valor_dispensado, (nd.VALOR - nd.VALOR_DISPENSADO) AS valor_nota, ${DATA('nd.PRAZO_EMISSAO')} AS prazo_emissao, ${catalogo.SQL_PRAZO} AS prazo,
 	nd.SITUACAO AS situacao, nd.MOTIVO AS motivo,
 	nd.NOTA_DEBITO_ID AS nota_debito, nfd.NUMERO_NF AS nota_debito_numero, TRIM(sd.NOME) AS nota_debito_serie, nfd.SITUACAO_NFE AS nota_debito_situacao_nfe,
 	IFNULL(nfd.CANCELADA, 'N') AS nota_debito_cancelada, nfd.CHAVE_NFE AS nota_debito_chave,

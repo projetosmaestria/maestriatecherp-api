@@ -62,7 +62,8 @@ CREATE TABLE IF NOT EXISTS `${DB_PREFIX}_principal`.`nota_debito_antecipacao` (
   `CRED_CLIE_ID` int(10) NOT NULL COMMENT 'Lancamento de credito do cliente (financeiro.cred_clie.CODIGO) gerado pela antecipacao',
   `CT_RECEB_ID` int(10) NULL DEFAULT NULL COMMENT 'Titulo a receber baixado como antecipado (financeiro.ct_receb.CODIGO); NULL no credito manual',
   `DATA_RECEBIMENTO` date NOT NULL COMMENT 'Data do recebimento antecipado',
-  `VALOR` decimal(15,2) NOT NULL COMMENT 'Valor recebido antecipadamente (base da nota de debito)',
+  `VALOR` decimal(15,2) NOT NULL COMMENT 'Valor recebido antecipadamente',
+  `VALOR_DISPENSADO` decimal(15,2) NOT NULL DEFAULT 0.00 COMMENT 'Parte do recebido faturada em ate 5 dias (dispensada); a nota de debito sai sobre VALOR - VALOR_DISPENSADO',
   `PRAZO_EMISSAO` date NOT NULL COMMENT 'Ultimo dia para emitir: o menor entre o recebimento + 5 dias e o dia 3 do mes seguinte',
   `SITUACAO` enum('PENDENTE','EMITIDA','DISPENSADA','CANCELADA') NOT NULL DEFAULT 'PENDENTE' COMMENT 'PENDENTE = falta emitir; EMITIDA = nota de debito gravada; DISPENSADA = venda faturada em ate 5 dias ou dispensa manual; CANCELADA = recebimento estornado ou cancelamento manual',
   `MOTIVO` varchar(255) NULL DEFAULT NULL COMMENT 'Motivo da dispensa ou do cancelamento',
@@ -80,6 +81,12 @@ CREATE TABLE IF NOT EXISTS `${DB_PREFIX}_principal`.`nota_debito_antecipacao` (
   KEY `IDX_NOTA_DEBITO_ANTEC_NOTA` (`NOTA_DEBITO_ID`),
   KEY `IDX_NOTA_DEBITO_ANTEC_TITULO` (`CT_RECEB_ID`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='Recebimentos antecipados de pedidos de venda que exigem NF-e de nota de debito (Reforma Tributaria 2027)';
+
+-- Bases que já têm a tabela (criada antes da dispensa parcial, 20/12/2026)
+SET @sql = IF(EXISTS (SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = '${DB_PREFIX}_principal' AND TABLE_NAME = 'nota_debito_antecipacao' AND COLUMN_NAME = 'VALOR_DISPENSADO'), 'DO 0',
+  'ALTER TABLE `${DB_PREFIX}_principal`.`nota_debito_antecipacao` ADD COLUMN `VALOR_DISPENSADO` decimal(15,2) NOT NULL DEFAULT 0.00 COMMENT ''Parte do recebido faturada em ate 5 dias (dispensada); a nota de debito sai sobre VALOR - VALOR_DISPENSADO'' AFTER `VALOR`');
+PREPARE comando FROM @sql; EXECUTE comando; DEALLOCATE PREPARE comando;
+UPDATE `${DB_PREFIX}_principal`.`nota_debito_antecipacao` SET VALOR_DISPENSADO = VALOR WHERE SITUACAO = 'DISPENSADA' AND IFNULL(NOTA_VENDA_ID, 0) > 0 AND VALOR_DISPENSADO = 0;
 
 -- 5. Permissão 1053 - Notas de débito de antecipações ---------------------------------------------------------------
 -- Item da árvore ao lado do "033 - Gerenciador de faturamentos" (Venda e Faturamento > Faturamento), com o mesmo recuo.

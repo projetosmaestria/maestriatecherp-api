@@ -47,7 +47,8 @@ async function montarNota(r, { t = null } = {}) {
 	// Itens com saldo a faturar; pedido já faturado por inteiro (venda saiu depois do prazo): todos os aprovados
 	let itens = regras.itensComSaldo(linhas);
 	if (!itens.length) itens = regras.itensComSaldo(linhas.map((l) => ({ ...l, QTDE_MOV: 0 })));
-	const rateio = regras.ratear(r.VALOR, itens);
+	const valor = regras.valorNota(r);
+	const rateio = regras.ratear(valor, itens);
 	if (!rateio.length) return { problemas: [`O pedido ${pedido.CODIGO} não tem produtos aprovados com valor para a nota de débito.`] };
 	const [emp] = await b.consultar(`SELECT ESTADO FROM ${b.PRI()}.empresas WHERE FILIAL = :f`, { f: Number(r.FILIAL) }, t);
 	const [cli] = await b.consultar(`SELECT ESTADO FROM ${b.PUB()}.cad_clie WHERE CODIGO = :c`, { c: Number(r.CLIENTE) }, t);
@@ -63,7 +64,8 @@ async function montarNota(r, { t = null } = {}) {
 	});
 	const corpo = {
 		filial: Number(r.FILIAL), transacao: p.transacao, serie: p.serie, destinatario: { tipo: 'C', codigo: Number(r.CLIENTE) }, produtos,
-		observacoes: `Nota de débito de pagamento antecipado referente ao pedido ${pedido.CODIGO}: recebimento de R$ ${b.moeda(r.VALOR)} em ${b.dataBr(regras.dataIso(r.DATA_RECEBIMENTO))}.`,
+		observacoes: `Nota de débito de pagamento antecipado referente ao pedido ${pedido.CODIGO}: recebimento de R$ ${b.moeda(r.VALOR)} em ${b.dataBr(regras.dataIso(r.DATA_RECEBIMENTO))}`
+			+ (valor < b.r2(r.VALOR) ? `, dos quais R$ ${b.moeda(b.r2(r.VALOR) - valor)} já faturados em até 5 dias; nota de débito de R$ ${b.moeda(valor)}.` : '.'),
 	};
 	return { corpo, itens: rateio.map((i) => ({ produto: i.produto, quantidade: i.quantidade, unitario: i.unitario, desconto: i.desconto, valor: i.valor, cfop })), problemas };
 }

@@ -77,6 +77,31 @@ function dispensaPelaVenda(dataRecebimento, dataEmissaoVenda) {
 	return !!r && !!e && e <= somarDias(r, DIAS_PRAZO);
 }
 
+/** Valor da nota de débito (pura): o recebido menos o que já foi faturado em até 5 dias (VALOR_DISPENSADO). */
+const valorNota = (r) => arred(Math.max(0, num(r && r.VALOR) - num(r && r.VALOR_DISPENSADO)));
+
+/**
+ * Dispensa pelo faturamento em até 5 dias, só do que a venda forneceu (pura; chamado 52508: a nota de débito sai sobre
+ * "a parcela ainda não fornecida"). pendencias: as PENDENTE de um pedido, da mais antiga para a mais nova; fornecido: valor
+ * líquido dos produtos do pedido nesta nota de venda. O fornecido é consumido nessa ordem, só pelas que estão dentro dos
+ * 5 dias. Devolve [{ id, dispensado (deste faturamento), restante, total }] só das que tiveram dispensa.
+ */
+function dispensaParcial(pendencias, fornecido, emissao) {
+	let resta = arred(fornecido);
+	const r = [];
+	for (const p of pendencias || []) {
+		if (!(resta > 0.004)) break;
+		if (!dispensaPelaVenda(p.DATA_RECEBIMENTO, emissao)) continue;
+		const aberto = valorNota(p);
+		if (!(aberto > 0)) continue;
+		const dispensado = arred(Math.min(aberto, resta));
+		resta = arred(resta - dispensado);
+		const restante = arred(aberto - dispensado);
+		r.push({ id: num(p.ID), dispensado, restante: restante > 0.009 ? restante : 0, total: !(restante > 0.009) });
+	}
+	return r;
+}
+
 /** Situação do prazo de uma pendência na data de hoje: VENCIDO, VENCE_HOJE, VENCE_AMANHA, NO_PRAZO. */
 function situacaoPrazo(prazoEmissao, hoje) {
 	const p = dataIso(prazoEmissao);
@@ -203,5 +228,5 @@ const ehTransacaoNotaDebito = (tr) => !!tr && texto(tr.TIPO_NOTA_DEBITO ?? tr.ti
 module.exports = {
 	SITUACOES, TIPO_NOTA_DEBITO, INICIO_PADRAO, DIAS_PRAZO, MOTIVO_DISPENSA_FATURAMENTO, MOTIVO_ESTORNO, TIPOS_PEDIDO, SITUACOES_PEDIDO,
 	num, texto, arred, dataIso, somarDias, prazo, exigeNota, dispensaPelaVenda, situacaoPrazo, cfop, conferirPedido, saldoItem, itensComSaldo,
-	totalAntecipavel, conferirLimite, tributosNotaDebito, ratear, motivo, ehTransacaoNotaDebito,
+	totalAntecipavel, conferirLimite, tributosNotaDebito, valorNota, dispensaParcial, ratear, motivo, ehTransacaoNotaDebito,
 };
