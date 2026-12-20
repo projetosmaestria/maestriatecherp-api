@@ -17,6 +17,13 @@
  *             variação marcada. aoGravarCusto: com "enviar o custo" (ENVIAR_CUSTO diferente de N), o custo novo também
  *             põe o preço na fila (o corpo leva o custo médio).
  *
+ *   ANYMARKET  PRECO_PRODUTO (prioridade 11, ID_OBJETO = produto) para cada empresa com a integração ligada, "integrar
+ *             preços" (INTEGRAR_PRECO_PRODUTO) diferente de N, a tabela gravada igual à "Tabela de preço do produto" da
+ *             integração (TABELA_PRECO_PRODUTO_ID) e o produto marcado na empresa (produto_anymarket_filial) ou a grade
+ *             dele (grade_anymarket_filial) — regra de InserePendenciaIntegracaoAnyMarket, restrita à tabela enviada.
+ *             aoGravarCusto: produto com o preço controlado pelo custo (CONTROLE_PRECO = COST: o custo vai no
+ *             PUT /v2/stocks) também entra na fila.
+ *
  * Pendência (fora da etapa A de Custos e preços): o desktop, ao gravar preço, inclui também pendências de Precode, MKX,
  * IntegraCommerce, Skyhub, Commerceplus, TrayCorp, Tray, Plug4Market, SISECommerce, Webcontinental,
  * VTEX, a fila da API SAX (fila_api_sax, objeto preço do produto) e atualiza o preço dos padronizados (parâmetro
@@ -70,6 +77,25 @@ const INTEGRACOES = [
 			return Number(r && r.affectedRows) || 0;
 		},
 	},
+	{
+		api: 'ANYMARKET',
+		async gravar({ produto, grade, tabelas, transaction, PRI, PUB, seq }) {
+			if (!(await existem(transaction, PRI, ['integracao_anymarket']))) return 0;
+			if (!(await existem(transaction, PUB, ['produto_anymarket_filial', 'grade_anymarket_filial']))) return 0;
+			// tabelas = null (custo gravado): só os produtos com o preço controlado pelo custo (CONTROLE_PRECO = COST)
+			const custo = tabelas ? '' : " AND 'COST' IN (IFNULL(f.CONTROLE_PRECO, ''), IFNULL(gf.CONTROLE_PRECO, ''))";
+			const [r] = await seq.query(`INSERT INTO ${PRI}.pendencias_integracao (ID_OBJETO, OBJETO, API, DATA_CADASTRO, EMPRESA_ID, PRIORIDADE, VALOR, tabela_preco_id, CONTEUDO_JSON)
+				SELECT DISTINCT p.CODIGO, 'PRECO_PRODUTO', 'ANYMARKET', NOW(), i.EMPRESA_ID, 11, '', 0, ''
+				  FROM ${PRI}.integracao_anymarket i
+				  JOIN ${PUB}.cad_prod p ON ${grade ? 'p.GRADE = :grade' : 'p.CODIGO = :produto'}
+				  LEFT JOIN ${PUB}.produto_anymarket_filial f ON f.PRODUTO_ID = p.CODIGO AND f.EMPRESA_ID = i.EMPRESA_ID AND f.INTEGRAR_ANYMARKET = 'S'
+				  LEFT JOIN ${PUB}.grade_anymarket_filial gf ON gf.GRADE_ID = p.GRADE AND IFNULL(p.GRADE, 0) > 0 AND gf.EMPRESA_ID = i.EMPRESA_ID AND gf.INTEGRAR_ANYMARKET = 'S'
+				 WHERE i.ATIVO = 'S' AND COALESCE(i.INTEGRAR_PRECO_PRODUTO, 'S') <> 'N' AND (f.ID IS NOT NULL OR gf.ID IS NOT NULL)
+				   ${tabelas ? 'AND i.TABELA_PRECO_PRODUTO_ID IN (:tabelas)' : custo}
+				ON DUPLICATE KEY UPDATE DATA_CADASTRO = VALUES(DATA_CADASTRO)`, { replacements: { produto: produto || 0, grade: grade || 0, tabelas }, transaction });
+			return Number(r && r.affectedRows) || 0;
+		},
+	},
 ];
 
 /**
@@ -108,8 +134,13 @@ async function aoGravarCusto(dados) {
 		const transaction = dados.transaction || null;
 		const seq = (transaction && transaction.sequelize) || require('../../databases/sq_principal');
 		const ctx = { produto, grade: 0, tabelas: null, transaction, seq, PRI: bancoEmpresa.banco('principal'), PUB: bancoEmpresa.banco('publico') };
-		// Só as integrações que mandam o custo junto com o preço (tabelas = null: o gravar() filtra por "enviar o custo")
-		return await INTEGRACOES.find((i) => i.api === 'LOJA_INTEGRADA').gravar(ctx);
+		// Só as integrações que mandam o custo junto com o preço (tabelas = null: o gravar() filtra por "enviar o custo"
+		// na Loja Integrada e por CONTROLE_PRECO = COST na AnyMarket)
+		let total = 0;
+		for (const integracao of INTEGRACOES.filter((i) => ['LOJA_INTEGRADA', 'ANYMARKET'].includes(i.api))) {
+			try { total += await integracao.gravar(ctx); } catch (erro) { console.error(`[precos] pendência ${integracao.api} do custo do produto ${produto}:`, erro.message); }
+		}
+		return total;
 	} catch (erro) {
 		console.error(`[precos] pendência de integração do custo do produto ${produto}:`, erro.message);
 		return 0;
