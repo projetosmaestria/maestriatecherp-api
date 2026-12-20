@@ -83,7 +83,7 @@ Menu "Finalizar e faturar" da consulta de orçamentos (`ORCAMENTOS.pas:6214-6245
 - O pedido base (frete, setor, endereço) é o de menor código, que também é a ordem das travas.
 - A conferência de bloqueio de venda (pedidos em aberto do cliente) desconsidera todos os pedidos que estão sendo faturados.
 - A validação de transação que totaliza a nota (`TOTAL_NF = 'A'`) com pedido de parcelas separadas por produto/serviço passou a valer também para um pedido só.
-- Comissão por item: os itens da nota são ligados aos de `itens_ped_fatur` pelo código do produto/serviço (primeiro o de mesma quantidade), e o item comissiona só os vendedores do pedido dele (sem ligação, vale para todos, como antes).
+- Comissão por item: o item comissiona só os vendedores do pedido dele (sem ligação, vale para todos, como antes). A ligação é exata: os itens da nota e os vínculos de `itens_ped_fatur` são gravados na mesma ordem, pedido a pedido, então o k-ésimo vínculo de produto (ou de serviço) é o item k da nota. Só quando a quantidade de vínculos ou o produto de alguma posição não confere (nota gravada por outro caminho, como o desktop) o item é achado pelo código do produto/serviço, primeiro o de mesma quantidade (ajuste de 20/12/2026: pela quantidade, o mesmo produto em dois pedidos com unidades diferentes trocava os vendedores).
 
 ## Entregas
 
