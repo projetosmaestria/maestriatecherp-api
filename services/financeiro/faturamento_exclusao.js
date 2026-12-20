@@ -414,4 +414,44 @@ async function excluir(notas, { req } = {}) {
     fotos.forEach((caminho) => fs.unlink(caminho, () => {}));
 }
 
-module.exports = { analisar, excluir, desmarcarDevolvida, estornarCreditoFornecedor, desligarDaOrdem, condicaoTituloPreservado };
+/**
+ * Auditoria da exclusão (log de alteração e log do desktop): a nota excluída e cada título dela — excluído, ou só
+ * desligado quando é o título da parcela do contrato gerado antes da nota. Usada pelo DELETE /faturamentos e pelo
+ * estorno da ordem de faturamento. `logNf` = rótulos do cad_nf do controller; `descricaoNota(nota)` = texto da nota.
+ */
+const LOG_NF_EXCLUSAO = {
+    tabela: 'cad_nf', entidade: 'Faturamento',
+    rotulos: {
+        filial: 'Empresa', serie: 'Série', numero_nf: 'Número', cli_for: 'Cliente/fornecedor', codigo_cli_for: 'Código do cliente/fornecedor',
+        dt_saida_entrada: 'Data de entrada/saída', total_nf: 'Total da nota', parcelas: 'Parcelas',
+    },
+};
+const descricaoNotaExcluida = (n) => `nº ${n.numero_nf} (empresa ${n.filial}, série ${n.serie})`;
+
+async function auditar(req, notas, { logNf = LOG_NF_EXCLUSAO, descricaoNota = descricaoNotaExcluida } = {}) {
+    const auditoria = require('../../utils/auditoria');
+    for (const nota of notas) {
+        await auditoria.registrar(req, {
+            ...logNf, registroId: nota.codigo, acao: 'E',
+            antes: {
+                filial: nota.filial, serie: nota.serie, numero_nf: nota.numero_nf, cli_for: nota.cli_for, codigo_cli_for: nota.codigo_cli_for,
+                dt_saida_entrada: nota.dt_saida_entrada, total_nf: nota.total_nf,
+                parcelas: nota.titulos.length ? `${nota.titulos.length} título(s): ${nota.titulos.map((t) => t.documento || t.codigo).join(', ')}` : '',
+            },
+            descricao: descricaoNota(nota),
+        });
+        for (const titulo of nota.titulos) {
+            const preservado = Number(titulo.preservar);
+            await auditoria.registrar(req, {
+                tabela: titulo.tipo === 'P' ? 'ct_pagar' : 'ct_receb', entidade: titulo.tipo === 'P' ? 'Conta a pagar' : 'Conta a receber',
+                registroId: titulo.codigo, acao: preservado ? 'A' : 'E',
+                rotulos: { documento: 'Documento', valor: 'Valor', nota: 'Faturamento' },
+                antes: preservado ? { nota: descricaoNota(nota) } : { documento: titulo.documento, valor: titulo.valor },
+                depois: preservado ? { nota: '' } : undefined,
+                descricao: preservado ? `doc. ${titulo.documento} - desligado do faturamento ${descricaoNota(nota)} excluído` : `doc. ${titulo.documento} - excluído com o faturamento ${descricaoNota(nota)}`,
+            });
+        }
+    }
+}
+
+module.exports = { analisar, excluir, auditar, descricaoNotaExcluida, desmarcarDevolvida, estornarCreditoFornecedor, desligarDaOrdem, condicaoTituloPreservado };
