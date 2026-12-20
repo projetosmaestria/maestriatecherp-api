@@ -252,6 +252,9 @@ const FATURAMENTOS_SISTEMA = {
 	GERA_REFERENCIA_CODIGO_BARRAS: { ...SN, rotulo: 'Gerar referência pelo código de barras', ajuda: 'Na importação de XML, cria uma referência do produto com o código de barras. (Só no SAX desktop.)' },
 	// Nota de saída manual (SAX desktop VENDAS/NF.pas; SAX Web POST /faturamentos/saida, docs/faturamento_saida/02_nota_saida_manual.md)
 	BLOQUEAR_GRUPO: { ...SN, rotulo: 'Bloquear a venda pela rede/grupo do cliente', ajuda: 'Com "Sim", o bloqueio de venda do cliente considera também os outros clientes da mesma rede/grupo (títulos vencidos, limite de crédito). Vale no faturamento do pedido e na nota de saída de venda, no SAX desktop e no SAX Web; quem tem a permissão "Liberar venda" (031.08 na nota, 017.21 no pedido) libera.' },
+	// Ordem de faturamento (SAX desktop VENDAS/OrdensFatur.pas; SAX Web POST /ordem_faturamento/:id/faturar, docs/ordem_faturamento/02_faturar_estornar.md)
+	FATURAR_FATURADOS_ORDEM_FATUR: { ...SN, rotulo: 'Faturar de novo pedidos já faturados pela ordem de faturamento', ajuda: 'Com "Sim", o faturamento da ordem de faturamento no SAX desktop inclui também os pedidos já faturados (situação Faturado), faturando de novo a quantidade já faturada. No SAX Web esses pedidos ficam de fora da ordem, com o aviso de que só o SAX desktop fatura de novo. (Só no SAX desktop.)' },
+	MULTI_FATURAMENTO: { ...SN, rotulo: 'Multifaturamento (garantia, cortesia e assinatura)', ajuda: 'Com "Sim", a ordem de faturamento ganha transações, séries e planos próprios para garantia, cortesia e assinatura, e cada pedido pode gerar até quatro notas. O SAX Web mostra essas abas no cadastro da ordem, mas o faturamento de ordem com multifaturamento é feito só no SAX desktop (o SAX Web recusa e avisa).' },
 };
 const FATURAMENTOS_EMPRESA = {
 	SERVICO_PADRAO_IMPORTACAO_XML: { tipo: 'numero', min: 0, max: 99999, rotulo: 'Serviço padrão na importação de XML (código)', ajuda: 'Serviço usado nos itens de serviço da nota importada por XML. (Só no SAX desktop.)' },
@@ -262,6 +265,9 @@ const FATURAMENTOS_EMPRESA = {
 	CUSTO_ZERADO: { ...SN, vazioSim: true, rotulo: 'Permitir produto com custo médio zero na nota de saída', ajuda: 'Com "Não", a nota de saída (menos devolução e complementar) não é gravada com produto de custo médio zero, e a mensagem lista os produtos. Com "Sim" (ou em branco), grava e avisa. Vale no SAX desktop e no SAX Web (nota de saída manual).' },
 	SOLICITA_CONFIRMACAO_VENDA: { ...SN, rotulo: 'Pedir confirmação antes de gravar a nota', ajuda: 'Pergunta "Deseja gravar?" antes de gravar a nota. (Só no SAX desktop: no SAX Web a nota de saída mostra a prévia com os totais e só grava no botão Salvar.)' },
 	RECALC_TRIBUTOS: { ...SN, vazioSim: true, rotulo: 'Recalcular os impostos ao faturar o pedido', ajuda: 'Com "Sim", os impostos da nota são calculados pelas regras fiscais da transação. Com "Não", os CSTs e as alíquotas gravados nos itens do pedido são usados como impostos digitados (itens sem CST no pedido seguem as regras). Vale no SAX desktop e no SAX Web.' },
+	// Faturar pedido e ordem de faturamento (SAX desktop VENDAS/FuncoesVendas.pas Faturar l. 9361-9430)
+	STATUS_PEDIDO_SEPAR_FINALIZADA: { tipo: 'numero', min: 0, max: 99999, rotulo: 'Status do pedido faturado por inteiro (código)', ajuda: 'Código do status (Vendas > Status) que o pedido recebe quando todos os produtos foram faturados, no faturamento do pedido e da ordem de faturamento. Zero = não muda o status. Vale no SAX desktop e no SAX Web.' },
+	SEPAR_AUTO_VENDA: { ...SN, rotulo: 'Separar de novo os produtos do contrato ao faturar', ajuda: 'Com "Sim", ao faturar um contrato pela ordem de faturamento, o SAX desktop repõe a quantidade separada dos produtos do contrato para o mês seguinte. No SAX Web a ordem fatura só contratos de serviços (contrato com produtos continua no SAX desktop). (Só no SAX desktop.)' },
 };
 
 // PPCP (produção): todos ficam em principal.parametros (aba PCP da tela de parâmetros do desktop).

@@ -18,8 +18,10 @@ const catalogo = require('./catalogo');
 const consulta = require('./consulta');
 const gravacao = require('./gravacao');
 const relatorio = require('./relatorio');
-const faturar = require('./faturar');
-const estornar = require('./estornar');
+
+// Faturar/estornar carregados na hora: trazem o núcleo do faturar pedido e a exclusão de faturamentos (models do banco)
+const faturar = () => require('./faturar');
+const estornar = () => require('./estornar');
 
 module.exports = {
 	regras, catalogo, ErroOrdem: regras.ErroOrdem,
@@ -28,5 +30,6 @@ module.exports = {
 	empresas: consulta.empresas,
 	salvar: gravacao.salvar, excluir: gravacao.excluir,
 	relatorio: relatorio.gerar,
-	previaFaturar: faturar.previa, faturar: faturar.iniciar, andamento: faturar.andamento, estornar: estornar.iniciar,
+	previaFaturar: (...a) => faturar().previa(...a), faturar: (...a) => faturar().iniciar(...a),
+	andamento: (...a) => faturar().andamento(...a), estornar: (...a) => estornar().iniciar(...a),
 };
