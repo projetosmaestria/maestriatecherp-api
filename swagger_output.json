@@ -97550,12 +97550,50 @@
         ]
       }
     },
+    "/disciplina/filtros": {
+      "get": {
+        "tags": [
+          "Pedagogia - Disciplinas"
+        ],
+        "description": "Campos, operadores, opções (cursos, pacotes e sub-pacotes) e filtros prontos do filtro avançado da listagem de disciplinas.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/disciplina/opcoes": {
+      "get": {
+        "tags": [
+          "Pedagogia - Disciplinas"
+        ],
+        "description": "Listas da tela de disciplinas: <code>cursos</code> (filtro rápido) e <code>integracao_saxweb</code> (true quando alguma empresa tem a integração SAXWeb antiga ativa: o formulário mostra o código da disciplina nela). Base sem o banco da Pedagogia responde 503 com o aviso.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/disciplina/": {
       "get": {
         "tags": [
           "Pedagogia - Disciplinas"
         ],
-        "description": "Lista as disciplinas (banco da Pedagogia) com sigla, valor da hora-aula, situação, quantidade e duração total das aulas (<code>carga_minutos</code>) e quantidade de cursos que a usam. Resposta { total, data }. Base sem o banco da Pedagogia responde 503 com o aviso.",
+        "description": "Lista as disciplinas (banco da Pedagogia) com sigla, valor da hora-aula, situação, quantidade e duração total das aulas (<code>carga_minutos</code>) e quantidade de cursos que a usam. Resposta { total, data }. Filtro avançado inválido: 422. Base sem o banco da Pedagogia responde 503 com o aviso.",
         "parameters": [
           {
             "name": "texto",
@@ -97568,6 +97606,30 @@
             "in": "query",
             "type": "string",
             "description": "S ativas, N inativas, vazio todas."
+          },
+          {
+            "name": "curso",
+            "in": "query",
+            "type": "integer",
+            "description": "Só as disciplinas deste curso."
+          },
+          {
+            "name": "avancado",
+            "in": "query",
+            "type": "string",
+            "description": "Filtro avançado (JSON), com os campos de GET /disciplina/filtros."
+          },
+          {
+            "name": "somente_total",
+            "in": "query",
+            "type": "string",
+            "description": "1 para devolver só a contagem."
+          },
+          {
+            "name": "colunas",
+            "in": "query",
+            "type": "string",
+            "description": "Colunas extras da grid (devolvidas como col_&lt;chave&gt;)."
           },
           {
             "name": "ordem",
@@ -97599,14 +97661,34 @@
             "tokenApiSax": []
           }
         ]
+      },
+      "post": {
+        "tags": [
+          "Pedagogia - Disciplinas"
+        ],
+        "description": "Inclui uma disciplina: { descricao (até 100), sigla (até 5, sem repetir, sem diferenciar maiúsculas), valor_hora (0 a 999,99), ativo (S/N), id_saxweb (opcional: código na integração SAXWeb antiga), aulas [{ descricao (até 100), duracao (HH:MM, maior que zero, até 99:59) }] (ao menos uma; a prioridade é a ordem da lista) }. 422 com a lista de todos os problemas; 403 sem a permissão 1057.02; auditoria na inclusão.",
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
       }
     },
-    "/disciplina/{id}": {
+    "/disciplina/{id}/resumo": {
       "get": {
         "tags": [
           "Pedagogia - Disciplinas"
         ],
-        "description": "Disciplina pelo código. 404 se não existe.",
+        "description": "Prévia da disciplina na listagem: os dados do registro com as <code>aulas</code>, os <code>cursos</code> que a usam (pacote, sub-pacote, média e frequência) e as quantidades de turmas dos cursos, contratos de aluno e pautas de chamada. 404 se a disciplina não existe.",
         "parameters": [
           {
             "name": "id",
@@ -97618,6 +97700,89 @@
         "responses": {
           "default": {
             "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/disciplina/{id}": {
+      "get": {
+        "tags": [
+          "Pedagogia - Disciplinas"
+        ],
+        "description": "Disciplina pelo código, com a lista <code>aulas</code> [{ codigo, descricao, duracao (HH:MM), minutos, prioridade, qtd_conteudos }] na ordem. 404 se não existe.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Pedagogia - Disciplinas"
+        ],
+        "description": "Altera a disciplina (mesmo corpo da inclusão). Cada aula que já existe vem com o <code>codigo</code> e é alterada no lugar (os conteúdos programáticos dela continuam); aula sem código é incluída e a que saiu da lista é removida com os conteúdos. <code>id_saxweb</code> ausente mantém o valor gravado. 404 se não existe; 422 com os problemas; 403 sem a permissão 1057.03; auditoria com o antes e o depois.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Pedagogia - Disciplinas"
+        ],
+        "description": "Exclui uma ou várias disciplinas (ex.: <code>DELETE /disciplina/3,7</code>), com as aulas e os conteúdos. Tudo ou nada: disciplina usada em cursos, contratos de aluno, pautas de chamada ou avaliações responde 409 com os vínculos e nenhuma é excluída (o caminho é inativar). 403 sem a permissão 1057.04.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         },
         "security": [
