@@ -194,7 +194,7 @@ async function gravarCredito(t, { c, nf, numero, total, hoje, parcelas }) {
 		return nucleoSaida.gravarTitulosReceber(t, {
 			filial: c.n.filial, cliente: c.dest.codigo, responsavel: 0, nota: nf, numero, serie: c.serie, plano: c.plano, depart: c.n.depart,
 			vendedor: c.vendedores[0] || 0, historico: `Crédito/recebimento do faturamento ${doc}`, projeto: c.n.projeto, atividade: c.n.atividade,
-			moeda: c.n.moeda && c.n.moeda.id, empresa: c.empresa, hoje, parcelas: [{ parcela: 1, valor: total, vencimento, tipo_recebimento: (parcelas[0] && parcelas[0].tipo) || num(c.dest.tipoRecebimento) }],
+			moeda: c.n.moeda && c.n.moeda.id, indiceMoeda: c.n.moeda && c.n.moeda.indice, empresa: c.empresa, hoje, parcelas: [{ parcela: 1, valor: total, vencimento, tipo_recebimento: (parcelas[0] && parcelas[0].tipo) || num(c.dest.tipoRecebimento) }],
 		});
 	}
 	if (c.geraCredito === 'CONTA_PAGAR') {
@@ -282,7 +282,7 @@ async function gravar(corpo, { req } = {}) {
 				titulos = await nucleoSaida.gravarTitulosReceber(t, {
 					filial: n.filial, cliente: d.codigo, responsavel: n.responsavel, nota: chave, numero, serie: c.serie, plano: c.plano,
 					depart: n.depart || num(c.tr.DEPART), vendedor: c.vendedores[0] || 0, historico: n.observacoes.slice(0, 200), projeto: n.projeto,
-					atividade: n.atividade, moeda: n.moeda && n.moeda.id, empresa: c.empresa, hoje,
+					atividade: n.atividade, moeda: n.moeda && n.moeda.id, indiceMoeda: n.moeda && n.moeda.indice, empresa: c.empresa, hoje,
 					parcelas: parcelas.map((p) => ({ parcela: p.parcela, valor: p.valor, vencimento: p.vencimento, tipo_recebimento: p.tipo })),
 				});
 			} else {

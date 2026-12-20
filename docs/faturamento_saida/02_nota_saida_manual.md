@@ -193,3 +193,8 @@ As duas últimas estão no cálculo comum (`services/fiscal/tributacao`), não n
 **Impacto:** a nota de entrada passou a numerar pela série. Com série de número digitado (NUM_AUTO 3), o número da nota é obrigatório (422). A tela de nota de entrada da web e o aplicativo ainda não enviam o número.
 
 **Faltam:** a tela da web (etapa 2b), o aplicativo, o post da wiki, a novidade e o artefato.
+
+### Ajuste de 20/12/2026 (testes no demo)
+
+- **Moeda nos títulos a receber:** a nota (manual ou pelo pedido) em moeda estrangeira gravava só a moeda no título. Agora grava também o índice (cotação) e o valor convertido (valor ÷ índice), como o desktop (`FuncoesVendas.pas` l. 8345-8359). Sem índice, os dois ficam nulos. O contas a pagar (destinatário fornecedor) continua sem moeda, como a nota de entrada da web.
+- **Conferido no demo pela API:** serviços (série SV), produto com lote, devolução de compra a fornecedor com contas a pagar e rateio (e a exclusão desfazendo a devolução e o rateio), complementar com nota referenciada (sem estoque), exportação com moeda e cliente com venda bloqueada (409 sem a 031.08; liberada pelo supervisor com o aviso na nota).

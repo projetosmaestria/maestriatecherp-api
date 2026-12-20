@@ -211,3 +211,17 @@ O agrupar e a distribuição (8, 19, 20) ficaram fora do escopo.
   - conferir contratos com títulos de aprovação do desktop (`TIPO_CONDICAO_PARCELA_ID`).
 - **Desktop**: gravar a versão do script de índices na `versao_script_sax`. Falta a autorização e a reserva do número.
 - **Wiki**: revisar o post "SAX Web: ordem de faturamento" (`saxweb-ordem-de-faturamento`) com faturar, estornar e transmitir. Depois, preencher o `link_wiki` da novidade.
+
+## 7. Testes no demo e ajustes (20/12/2026)
+
+Casos em `demo/dados/faturamento_saida_casos.js` (o bloqueio de venda fica desligado no demo; o teste liga e desliga).
+
+| Teste | Resultado |
+|---|---|
+| Desconto da ordem (R$ 10,00 num pedido de R$ 165,00) | Nota com desconto de R$ 10,00 só nos produtos, rateado pelo bruto (6,64 + 3,36), total R$ 155,00 |
+| Crédito bloqueado sem a 031.08 | O pedido fica de fora na prévia, sem a caixa de liberar; a prévia passou a dizer que quem tem a 031.08 libera em "Faturar os pendentes" |
+| Crédito bloqueado com a 031.08 | "Faturar os pendentes" com "Liberar a venda" fatura o pedido e a ordem vira "Faturada" |
+| Trava contra execução dupla | Segundo faturar durante o primeiro: 409 "já está sendo faturada"; dois estornos simultâneos: um 202 e um 409 |
+| Transmitir as notas (chamada interceptada, nada transmitido) | Vai para as notas não transmitidas da ordem, uma a uma; rejeição, erro 500 e 403 tratados. O motivo das pendências do SysNF (422 com `erros`) passou a aparecer na lista |
+| Botões da visualização | "Faturar" é o primário e "Alterar" fica com contorno (ou primário quando não há "Faturar"); conferido a 1440 e 390 px |
+| Comissão em nota com dois pedidos do mesmo produto e quantidade | Cada item ligado ao vendedor do seu pedido pela posição gravada no faturamento (ver `docs/faturamento_saida/03_varios_pedidos.md`) |

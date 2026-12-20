@@ -339,7 +339,7 @@ async function gravarTitulos(t, { ds, c, nf, numero, total, extras, hoje }) {
 	const gravados = await nucleoSaida.gravarTitulosReceber(t, {
 		filial: c.filial, cliente: num(p.CLIENTE), responsavel: num(p.CLIENTE_FINANC), nota: nf, numero, serie: c.serie, plano: c.plano,
 		depart: num(p.DEPART) || num(c.tr.DEPART), vendedor: num(p.VENDEDOR), historico: `(Contr./Ped.: ${ds.map((d) => num(d.pedido.CODIGO)).join(', ')})`,
-		projeto: num(p.ID_PROJETO), atividade: num(p.ID_ATIVIDADE), moeda: num(p.ID_MOEDA), empresa: emp, hoje, parcelas: r.parcelas,
+		projeto: num(p.ID_PROJETO), atividade: num(p.ID_ATIVIDADE), moeda: num(p.ID_MOEDA), indiceMoeda: num(p.indice_moeda ?? p.INDICE_MOEDA), empresa: emp, hoje, parcelas: r.parcelas,
 	});
 	return { titulos: gravados, regerada: r.regerada, refeitaPelaForma: !!c.forma };
 }
