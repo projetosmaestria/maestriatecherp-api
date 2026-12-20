@@ -73,12 +73,22 @@ async function listar(req, query = {}) {
 }
 
 /** GET /pdv/vendas/:chave/cupom — tudo o que o cupom impresso mostra. */
+/** Cabeçalho do cupom: razão social, CNPJ, endereço e telefone da empresa (também vai na carga da venda offline). */
+async function emitenteDe(filial) {
+	const emp = await c.primeira(`SELECT E.RAZAO_SOCIAL, E.NOME_FANTASIA, E.CNPJ, E.INSCRICAO, E.ENDERECO, E.NUMERO, E.COMPLEMENTO, E.BAIRRO, E.CEP, E.ESTADO, E.TELEFONE,
+			COALESCE(M.NOME, E.CIDADE) AS CIDADE
+		FROM ${c.PRI()}.empresas E LEFT JOIN ${c.PUB()}.municipios M ON M.CODIGO_IBGE = E.COD_CIDADE_IBGE WHERE E.FILIAL = :f`, { f: filial });
+	return emp ? {
+		razao_social: c.texto(emp.RAZAO_SOCIAL), nome_fantasia: c.texto(emp.NOME_FANTASIA), cnpj: c.texto(emp.CNPJ), inscricao: c.texto(emp.INSCRICAO),
+		endereco: [c.texto(emp.ENDERECO), c.texto(emp.NUMERO), c.texto(emp.COMPLEMENTO), c.texto(emp.BAIRRO)].filter(Boolean).join(', '),
+		cidade: c.texto(emp.CIDADE), uf: c.texto(emp.ESTADO), cep: c.texto(emp.CEP), telefone: c.texto(emp.TELEFONE),
+	} : null;
+}
+
 async function cupom(req, chave) {
 	const l = await lerVenda(req, chave);
 	const nota = Number(l.FATURAMENTO_ID);
-	const emp = await c.primeira(`SELECT E.RAZAO_SOCIAL, E.NOME_FANTASIA, E.CNPJ, E.INSCRICAO, E.ENDERECO, E.NUMERO, E.COMPLEMENTO, E.BAIRRO, E.CEP, E.ESTADO, E.TELEFONE,
-			COALESCE(M.NOME, E.CIDADE) AS CIDADE
-		FROM ${c.PRI()}.empresas E LEFT JOIN ${c.PUB()}.municipios M ON M.CODIGO_IBGE = E.COD_CIDADE_IBGE WHERE E.FILIAL = :f`, { f: Number(l.FILIAL) });
+	const emitente = await emitenteDe(Number(l.FILIAL));
 	const itens = await c.consultar(`SELECT MP.ITEM, MP.PRODUTO, MP.QUANTIDADE, MP.UNIDADE, MP.VALOR_UNITARIO, MP.VALOR_DESCONTO, MP.TOTAL,
 			TRIM(P.DESCRICAO) AS DESCRICAO, TRIM(P.NUM_FABRICANTE) AS CODIGO_BARRAS
 		FROM ${c.PRI()}.mvto_produtos MP LEFT JOIN ${c.PUB()}.cad_prod P ON P.CODIGO = MP.PRODUTO
@@ -99,11 +109,7 @@ async function cupom(req, chave) {
 	}
 	return {
 		...resumo(l),
-		emitente: emp ? {
-			razao_social: c.texto(emp.RAZAO_SOCIAL), nome_fantasia: c.texto(emp.NOME_FANTASIA), cnpj: c.texto(emp.CNPJ), inscricao: c.texto(emp.INSCRICAO),
-			endereco: [c.texto(emp.ENDERECO), c.texto(emp.NUMERO), c.texto(emp.COMPLEMENTO), c.texto(emp.BAIRRO)].filter(Boolean).join(', '),
-			cidade: c.texto(emp.CIDADE), uf: c.texto(emp.ESTADO), cep: c.texto(emp.CEP), telefone: c.texto(emp.TELEFONE),
-		} : null,
+		emitente,
 		itens: itens.map((i) => ({
 			item: Number(i.ITEM), produto: Number(i.PRODUTO), codigo: c.texto(i.CODIGO_BARRAS) || String(i.PRODUTO), descricao: c.texto(i.DESCRICAO),
 			quantidade: Number(i.QUANTIDADE), unidade: c.texto(i.UNIDADE), valor_unitario: regras.r2(i.VALOR_UNITARIO), desconto: regras.r2(i.VALOR_DESCONTO), total: regras.r2(i.TOTAL),
@@ -151,4 +157,4 @@ async function reemitir(req, chave, corpo = {}) {
 	return { chave: l.CHAVE, nota, nfce: await fiscal.emitir(nota) };
 }
 
-module.exports = { SQL_VENDA, lerVenda, listar, cupom, reemitir, resumo, json };
+module.exports = { emitenteDe, SQL_VENDA, lerVenda, listar, cupom, reemitir, resumo, json };

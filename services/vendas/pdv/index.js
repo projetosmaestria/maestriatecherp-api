@@ -8,6 +8,7 @@ const caixa = require('./caixa');
 const consulta = require('./consulta');
 const cancelamento = require('./cancelamento');
 const pix = require('./pix');
+const carga = require('./carga');
 
 /*
  * SAX PDV (frente de caixa do SAX Separação) pela API — rotas /pdv (routes/vendas/pdv.js). Migração da Venda rápida
@@ -25,6 +26,7 @@ module.exports = {
 	configurarEstacao: estacao.configurar,
 	produtoPorCodigo: produto.porCodigo,
 	buscarProdutos: produto.buscar,
+	carga: carga.carga,
 	buscarClientes: contexto.buscarClientes,
 	autorizar: autorizacao.emitir,
 	gravarVenda: venda.gravar,

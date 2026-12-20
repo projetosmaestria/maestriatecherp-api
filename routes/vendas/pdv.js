@@ -50,6 +50,13 @@ router.get('/produtos', verificarjwt, (req, res) => {
 	pdv.buscarProdutos(req, res);
 });
 
+router.get('/carga', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Carga da venda offline (etapa 7a): os produtos ativos para a estação vender sem conexão, em páginas por código (<code>apos</code>, <code>quantos</code> até 2000; padrão 1000). Cada produto traz as unidades (sigla, fracionável, balança, código de barras da embalagem, preço para o cliente padrão da empresa), os outros códigos aceitos na leitura (original e outro código) e as referências da grade. <code>proximo</code> é o <code>apos</code> da próxima página (null na última). 422 offline_desligado sem a venda offline na empresa e na estação.` */
+	pdv.carga(req, res);
+});
+
 router.get('/clientes', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas'] */
 	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */

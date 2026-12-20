@@ -88,6 +88,13 @@ describe('normalização da venda', () => {
 		expect(v).toMatchObject({ chave, cpf: '12345678909', total: 14, offline: false, itens: [{ produto: 5, quantidade: 1.5, unitario: 10, desconto: 1, multiplicado: true }] });
 	});
 
+	test('venda offline (etapa 7a): data e hora da venda e a sessão de caixa', () => {
+		const v = r.normalizarVenda({ chave, itens: [{ produto: 5, quantidade: 1, valor_unitario: 10 }], total: 10, pagamentos: { dinheiro: 10 }, offline: true, vendida_em: '2026-12-19T14:05:09.123Z', caixa_sessao: '6' });
+		expect(v).toMatchObject({ offline: true, vendidaEm: '2026-12-19 14:05:09', caixaSessao: 6 });
+		const e = erro(() => r.normalizarVenda({ chave, itens: [{ produto: 5, quantidade: 1 }], offline: 'S' }));
+		expect(e.dados.erros).toEqual([expect.stringMatching(/data e a hora da venda offline/)]);
+	});
+
 	test('lista todos os problemas', () => {
 		const e = erro(() => r.normalizarVenda({ chave: 'x', itens: [{ produto: 0, quantidade: 0 }], cpf: '123' }));
 		expect(e.status).toBe(422);

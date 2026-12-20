@@ -170,4 +170,4 @@ async function buscar(req, query = {}) {
 	return { produtos: await montar(b, filial, l.map((x) => ({ codigo: Number(x.CODIGO) }))) };
 }
 
-module.exports = { porCodigo, buscar, base, montar };
+module.exports = { porCodigo, buscar, base, montar, unidades, balancaIntegrada, descricaoReferencia };

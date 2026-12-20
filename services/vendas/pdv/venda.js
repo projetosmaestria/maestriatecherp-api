@@ -111,6 +111,14 @@ async function gravar(req, corpo = {}) {
 		throw new regras.ErroPdv(422, 'caixa_de_outra_estacao', `O caixa aberto (${sessao.caixa_nome}) não é o desta estação (${est.caixa.nome}). Feche-o e abra o caixa da estação.`);
 	}
 	if (v.offline && !(emp.venda_offline && est.venda_offline)) throw new regras.ErroPdv(422, 'offline_desligado', 'A venda offline não está ligada para esta empresa ou estação.');
+	if (v.offline) {
+		// Etapa 7a: venda feita sem conexão e enviada depois (só documento não fiscal; a NFC-e em contingência é a 7b)
+		if (est.documento === 'NFCE') throw new regras.ErroPdv(422, 'offline_nfce', 'A venda offline com NFC-e (contingência) ainda não está disponível: a estação emite NFC-e.');
+		if (v.caixaSessao && v.caixaSessao !== Number(sessao.id)) {
+			throw new regras.ErroPdv(422, 'caixa_trocado', `A venda offline foi feita na sessão de caixa ${v.caixaSessao}, que não é a aberta agora (${sessao.id}). Procure o supervisor: a venda está guardada nesta estação.`);
+		}
+		if (v.vendidaEm > c.agoraSql(new Date(Date.now() + 10 * 60000))) throw new regras.ErroPdv(422, 'campos_invalidos', `A data da venda offline (${v.vendidaEm}) está no futuro: confira o relógio desta estação.`);
+	}
 
 	// Autorizações (lidas agora, usadas na transação) e permissões
 	const lidas = autorizacao.ler(req, v.autorizacoes);
@@ -139,8 +147,15 @@ async function gravar(req, corpo = {}) {
 		filial, cliente: cli.codigo, forma: cli.forma, tabela,
 		produtos: v.itens.map((it) => ({ produto: it.produto, tabela, itemUnid: it.itemUnid })),
 	});
+	// Venda offline: vale o preço cobrado (o da carga da estação); a diferença para o preço de agora fica no log
+	const precosDiferentes = [];
 	for (const it of v.itens) {
 		const r = precos.produto({ produto: it.produto, tabela, itemUnid: it.itemUnid });
+		if (v.offline) {
+			if (Math.abs(it.unitario - regras.r2(r.unitario)) > regras.TOL) precosDiferentes.push({ numero: it.numero, produto: it.produto, cobrado: it.unitario, atual: regras.r2(r.unitario) });
+			if (it.desconto > 0) await exigir(req, liberadas, '020.08', 'dar desconto no item');
+			continue;
+		}
 		if (Math.abs(it.unitario - regras.r2(r.unitario)) > regras.TOL) await exigir(req, liberadas, '020.02', 'alterar o valor unitário');
 		if (it.desconto > 0) await exigir(req, liberadas, '020.08', 'dar desconto no item');
 		// Preço mínimo (a nota confere de novo): aqui para a tela poder pedir a senha do supervisor (020.03)
@@ -159,6 +174,7 @@ async function gravar(req, corpo = {}) {
 	// Pagamento (conferido pelo total da estação; o total da nota calculado é conferido de novo nas parcelas)
 	if (v.total === undefined) throw new regras.ErroPdv(422, 'campos_invalidos', 'Informe o total da venda.');
 	const pagamento = regras.conferirPagamento(v.pagamentos, v.total);
+	if (v.offline && pagamento.prazo > 0) throw new regras.ErroPdv(422, 'offline_prazo', 'Venda a prazo não é feita sem conexão.');
 	// PIX com QR (etapa 5): as cobranças pagas/confirmadas geradas em POST /pdv/pix; conferidas e travadas ao gravar
 	const pixInformado = v.pagamentos && v.pagamentos.pix && typeof v.pagamentos.pix === 'object' ? v.pagamentos.pix : {};
 	const cobrancasPix = pagamento.pix > 0 && Array.isArray(pixInformado.cobrancas) ? pixInformado.cobrancas : [];
@@ -209,6 +225,14 @@ async function gravar(req, corpo = {}) {
 			const operador = await c.apelidoDe(req.userId, t);
 			for (const a of autorizadores) {
 				await c.logDesktop(t, req, operador, '5', `SAX PDV: ${a.permissao} (${regras.AUTORIZAVEIS[a.permissao]}) AUTORIZADO POR ${a.apelido} NA VENDA ${serie.nome}-${numero}`);
+			}
+		}
+		if (v.offline) {
+			const operador = await c.apelidoDe(req.userId, t);
+			const [d, h] = v.vendidaEm.split(' ');
+			await c.logDesktop(t, req, operador, '5', `SAX PDV: VENDA OFFLINE ${serie.nome}-${numero} FEITA EM ${d.split('-').reverse().join('/')} ${h.slice(0, 5)} E ENVIADA AO VOLTAR A CONEXAO (${nomeEstacao})`);
+			for (const x of precosDiferentes) {
+				await c.logDesktop(t, req, operador, '5', `SAX PDV: VENDA OFFLINE ${serie.nome}-${numero} ITEM ${x.numero} PRODUTO ${x.produto} COBRADO R$ ${c.decimalBr(x.cobrado)} (PRECO ATUAL R$ ${c.decimalBr(x.atual)})`);
 			}
 		}
 		await gravarConsumidor(t, nota, v);

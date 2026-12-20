@@ -216,13 +216,16 @@ function normalizarVenda(corpo = {}) {
 	const cpf = texto(c.cpf).replace(/\D/g, '');
 	if (cpf && cpf.length !== 11 && cpf.length !== 14) erros.push('CPF/CNPJ do consumidor inválido.');
 	const autorizacoes = (Array.isArray(c.autorizacoes) ? c.autorizacoes : []).map(texto).filter(Boolean);
+	const offline = c.offline === true || c.offline === 'S';
+	const vendidaEm = texto(c.vendida_em).replace('T', ' ').slice(0, 19) || null;
+	if (offline && !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})?$/.test(vendidaEm || '')) erros.push('Informe a data e a hora da venda offline (vendida_em).');
 	if (erros.length) throw new ErroPdv(422, 'campos_invalidos', erros.join(' '), { erros });
 	return {
 		chave, itens, cpf, nomeConsumidor: texto(c.nome || c.nome_consumidor).slice(0, 60),
 		cliente: Math.trunc(num(c.cliente)), vendedor: Math.trunc(num(c.vendedor)),
 		descontoGeral: r2(c.desconto_geral), total: c.total === undefined ? undefined : r2(c.total),
 		pagamentos: c.pagamentos || {}, autorizacoes,
-		offline: c.offline === true || c.offline === 'S', vendidaEm: texto(c.vendida_em).slice(0, 19) || null,
+		offline, vendidaEm, caixaSessao: Math.trunc(num(c.caixa_sessao)),
 	};
 }
 
