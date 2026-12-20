@@ -281,6 +281,11 @@ describe('Fila', () => {
         expect(fila.PRIORIDADES).toMatchObject({ SETOR_ESTOQUE: 0, MARCA_PRODUTO: 5, CATEGORIA_PRODUTO: 6, GRUPO_PRODUTO: 7, SUBGRUPO_PRODUTO: 8, PRODUTO: 9, FOTO_PRODUTO: 13, GRADE: 14, FOTO_GRADE: 15 });
         expect(fila.situacao(linha({ objeto: 'XML_NOTA_FISCAL' }))).toBe('aguardando');
         expect(fila.situacao(linha({ resultado: 'x', conteudo: JSON.stringify({ cadastro: '2026-12-20 10:00:00', tentativas: 5 }) }))).toBe('esgotada');
+        // Erro definitivo renovado pelo SAX (ex.: "Enviar agora" depois de ligar o produto): tenta já, sem a espera
+        const renovada = linha({ resultado: 'x', data_cadastro: '2026-12-20 10:05:00', data_integracao: '2026-12-20 10:01:00', conteudo: JSON.stringify({ cadastro: '2026-12-20 10:00:00', tentativas: 5, definitivo: true }) });
+        expect(fila.situacao(renovada)).toBe('com_erro');
+        expect(fila.podeTentar(renovada, { agora: Date.parse('2026-12-20T10:06:00') })).toBe(true);
+        expect(fila.podeTentar(linha({ resultado: 'x', data_integracao: '2026-12-20 10:01:00', conteudo: JSON.stringify({ cadastro: '2026-12-20 10:00:00', tentativas: 1 }) }), { agora: Date.parse('2026-12-20T10:02:00') })).toBe(false);
         expect(fila.PRIORIDADES).toMatchObject({ PRECO_PRODUTO: 11, ESTOQUE_PRODUTO: 12, STATUS_PEDIDO: 17, XML_NOTA_FISCAL: 18, NOTA_FISCAL: 19, RASTREIO_TRANSPORTADORA: 20 });
     });
     test('estoque desligado: a pendência sai como nada a enviar', async () => {

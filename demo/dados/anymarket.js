@@ -4,14 +4,17 @@
 // Livre e da Shopee (o Magalu fica sem, para a pendência), transportadora pelo código do envio, produtos do demo ligados por SKU (e um pelo próprio código, sem vínculo), o
 // kit do demo ligado a um SKU e pedidos fictícios importados pela API em duas leituras do feed: na 2ª, um pedido
 // aguardando pagamento é pago e um pedido pago é cancelado na AnyMarket. Ficam pedidos importados, orçamento, cancelado,
-// Full, com erro de produto não ligado e cliente PJ para a tela e os prints. Por fim o estoque e o preço dos ligados vão
-// à AnyMarket pela fila (um SKU que a AnyMarket recusa, AM-990001, fica com o erro na fila).
+// Full, com erro de produto não ligado e cliente PJ para a tela e os prints. Catálogo (etapa 2): os quatro produtos
+// ligados por SKU (com marca, grupo e fotos fictícias) e uma grade com foto são criados na AnyMarket pela fila (marca,
+// categoria, local, produto, SKUs, variações e fotos); um produto sem marca fica com o erro na fila. Por fim o estoque e
+// o preço dos ligados vão à AnyMarket pela fila (um SKU que a AnyMarket recusa, AM-990001, fica com o erro na fila).
 // Sozinho: node demo/dados/anymarket.js [--limpar]   (com a API demo e o simulador no ar: demo/subir.sh)
 const u = require('./util');
 
 const PORTA = process.env.PORTA_ANYMARKET || 3104;
 const URL_ANYMARKET = `http://127.0.0.1:${PORTA}`;
 const SKU = (codigo) => `AM-${codigo}`;
+const MARCA_FOTO = 'AnyMarket demo'; // DESCRICAO das fotos fictícias (o --limpar apaga só elas)
 
 function aviso(ctx, texto) {
   if (ctx && ctx.avisos) ctx.avisos.push(texto); else console.log(texto);
@@ -30,6 +33,8 @@ async function limpar() {
       await u.sql(`DELETE FROM ${T('principal', 'cad_orca')} WHERE CODIGO IN (${ids.join(',')})`);
     }
   }
+  await u.sql(`DELETE FROM ${T('publico', 'fotos_prod')} WHERE DESCRICAO LIKE ?`, [`${MARCA_FOTO}%`]).catch(() => {});
+  await u.sql(`DELETE FROM ${T('publico', 'fotos_grade')} WHERE DESCRICAO LIKE ?`, [`${MARCA_FOTO}%`]).catch(() => {});
   for (const t of ['produto_anymarket_filial', 'produto_anymarket_ids', 'grade_anymarket_filial', 'grade_anymarket_ids', 'padronizado_anymarket_ids']) {
     if (await u.existeTabela('publico', t)) await u.sql(`DELETE FROM ${T('publico', t)} WHERE EMPRESA_ID = 1`);
   }
@@ -50,6 +55,18 @@ async function simulador(rota, corpo) {
   return r.json();
 }
 
+/** Fotos fictícias (PNG gerado na hora) no produto ou na grade. */
+async function fotosDemo(tipo, id, cores) {
+  const T = u.T;
+  const { pngDemo } = require('./magento2');
+  const [tabela, coluna] = tipo === 'grade' ? ['fotos_grade', 'GRADE'] : ['fotos_prod', 'PRODUTO'];
+  await u.sql(`DELETE FROM ${T('publico', tabela)} WHERE ${coluna} = ? AND DESCRICAO LIKE ?`, [id, `${MARCA_FOTO}%`]);
+  const [m] = await u.sql(`SELECT IFNULL(MAX(SEQ), 0) s FROM ${T('publico', tabela)} WHERE ${coluna} = ?`, [id]);
+  for (const [i, cor] of cores.entries()) {
+    await u.sql(`INSERT INTO ${T('publico', tabela)} (${coluna}, SEQ, DESCRICAO, FOTO) VALUES (?, ?, ?, ?)`, [id, Number(m.s) + i + 1, `${MARCA_FOTO} ${i + 1}`, pngDemo(cor)]);
+  }
+}
+
 async function gerar(ctx) {
   const T = u.T;
   if (!(await u.existeTabela('principal', 'pedido_anymarket'))) { aviso(ctx, 'AnyMarket: rode antes o scripts_banco/script_integracao_anymarket.sql no demo'); return 0; }
@@ -68,6 +85,7 @@ async function gerar(ctx) {
   const [tabela] = await u.sql(`SELECT CODIGO c FROM ${T('publico', 'tab_precos')} WHERE IFNULL(ATIVO, 'S') <> 'N' ORDER BY CODIGO LIMIT 1`);
   const [tr] = await u.sql(`SELECT CODIGO c FROM ${T('principal', 'transacoes')} WHERE FILIAL = 1 AND TIPO = 'V' ORDER BY CODIGO LIMIT 1`);
   if (tr) await u.sql(`UPDATE ${T('principal', 'empresa_parametros')} SET transacao_venda = ? WHERE empresa_id = 1 AND IFNULL(transacao_venda, 0) = 0`, [tr.c]);
+  const carac = async (nome) => ((await u.sql(`SELECT CODIGO c FROM ${T('publico', 'caracteristicas')} WHERE DESCRICAO = ?`, [nome]))[0] || {}).c || null;
   if (!setores.length || vendedores.length < 2) { aviso(ctx, 'AnyMarket: o demo precisa de um setor da empresa 1 e de dois vendedores ativos'); return 0; }
 
   // Empresa 1: 1ª gravação desligada (endereço e token), 2ª liga e escolhe as regras — o histórico mostra a alteração
@@ -78,6 +96,7 @@ async function gerar(ctx) {
     data_pedido: 'DATA_ANYMARKET', produto_pedido_por: 'SKU', setor_pedido_id: setores[0].c, vendedor_padrao_id: vendedores[0].c,
     confirmar_feed: 'S', integrar_estoque: 'S', calculo_estoque: 'ESTOQUE_ATUAL', produto_estoque_por: 'SKU', setores: setores.map((s) => s.c),
     integrar_preco: 'S', tabela_preco_produto_id: tabela ? tabela.c : null,
+    integrar_produto: 'S', caracteristica_largura_id: await carac('Largura'), caracteristica_altura_id: await carac('Espessura'), caracteristica_comprimento_id: await carac('Comprimento'),
     vendedores: [
       { marketplace: 'MERCADO_LIVRE', vendedor: vendedores[1].c, gerar_parcela: 'UNICA', tipo_anuncio: 'MERCADOLIVRE_PREMIUM', preencher_frete: 'S' },
       { marketplace: 'MERCADO_LIVRE', vendedor: vendedores[1].c, gerar_parcela: 'TODAS', tipo_anuncio: 'MERCADOLIVRE_CLASSICO', preencher_frete: 'S' },
@@ -96,15 +115,33 @@ async function gerar(ctx) {
   const [transp] = await u.sql(`SELECT CODIGO c FROM ${T('publico', 'cad_forn')} WHERE RAZAO_SOCIAL LIKE 'Transportes%' ORDER BY CODIGO LIMIT 1`);
   if (transp) await u.api('PUT', `/integracao/anymarket/transportadora/${transp.c}`, { codigos: ['MERCADO_ENVIOS', 'SHOPEE_XPRESS'], estados: [] }, { tolerar: true });
 
-  // Produtos do demo ligados por SKU e pelo id do produto na AnyMarket (pela API, com o histórico); o 5º fica marcado sem
-  // códigos (no pedido vale o próprio código; o preço dele fica com o erro na fila)
-  const produtos = await u.sql(`SELECT CODIGO c, TRIM(DESCRICAO) d FROM ${T('publico', 'cad_prod')} WHERE IFNULL(ATIVO, 'S') <> 'N' AND IFNULL(BLOQ_RECALC, 'N') <> 'S' ORDER BY CODIGO LIMIT 5`);
-  if (produtos.length < 5) { aviso(ctx, 'AnyMarket: o demo precisa de 5 produtos ativos'); return 0; }
+  // Produtos simples do demo (com marca e grupo) ligados por SKU (pela API, com o histórico) e com "Atualizar cadastro":
+  // o catálogo cria o produto na AnyMarket e grava o id do SKU. O 5º fica marcado sem códigos e sem "Atualizar cadastro"
+  // (no pedido vale o próprio código; o preço dele fica com o erro na fila até ser ligado pela consulta de produtos)
+  const produtos = await u.sql(`SELECT CODIGO c, TRIM(DESCRICAO) d FROM ${T('publico', 'cad_prod')} WHERE IFNULL(ATIVO, 'S') <> 'N' AND IFNULL(BLOQ_RECALC, 'N') <> 'S'
+    AND IFNULL(GRADE, 0) = 0 AND MARCA > 0 AND GRUPO > 0 ORDER BY CODIGO LIMIT 5`);
+  if (produtos.length < 5) { aviso(ctx, 'AnyMarket: o demo precisa de 5 produtos ativos com marca e grupo'); return 0; }
   for (let i = 0; i < 5; i += 1) {
     await u.api('PUT', `/integracao/anymarket/vinculos/produto/${produtos[i].c}`, {
-      empresas: [{ empresa_id: 1, integrar: 'S', prazo_adicional: i === 2 ? 3 : 0, controle_preco: i === 1 ? 'SKU_MARKETPLACE' : 'SKU', codigos: i < 4 ? [SKU(produtos[i].c), { codigo: String(81000 + i), tipo: 'ID' }] : [] }],
+      empresas: [{ empresa_id: 1, integrar: 'S', prazo_adicional: i === 2 ? 3 : 0, controle_preco: i === 1 ? 'SKU_MARKETPLACE' : 'SKU', atualizar_cadastro: i < 4 ? 'S' : 'N', codigos: i < 4 ? [SKU(produtos[i].c)] : [] }],
     });
+    if (i < 2) await fotosDemo('produto', produtos[i].c, i === 0 ? [[38, 82, 101], [214, 120, 40]] : [[60, 130, 80]]);
   }
+  // Um produto sem marca marcado com "Atualizar cadastro": fica com o erro na fila (a AnyMarket exige a marca)
+  const [semMarca] = await u.sql(`SELECT CODIGO c FROM ${T('publico', 'cad_prod')} WHERE IFNULL(ATIVO, 'S') <> 'N' AND IFNULL(GRADE, 0) = 0 AND IFNULL(MARCA, 0) = 0 AND GRUPO > 0 ORDER BY CODIGO LIMIT 1`);
+  if (semMarca) await u.api('PUT', `/integracao/anymarket/vinculos/produto/${semMarca.c}`, { empresas: [{ empresa_id: 1, integrar: 'S', atualizar_cadastro: 'S', codigos: [SKU(semMarca.c)] }] }, { tolerar: true });
+  // Uma grade (com marca, grupo e foto) enviada como produto com variações
+  const [grade] = await u.sql(`SELECT g.CODIGO c FROM ${T('publico', 'grades')} g WHERE g.MARCA > 0 AND g.GRUPO > 0
+    AND (SELECT COUNT(*) FROM ${T('publico', 'cad_prod')} p WHERE p.GRADE = g.CODIGO AND IFNULL(p.ATIVO, 'S') <> 'N') BETWEEN 2 AND 6 ORDER BY g.CODIGO DESC LIMIT 1`);
+  if (grade) {
+    await u.api('PUT', `/integracao/anymarket/vinculos/grade/${grade.c}`, { empresas: [{ empresa_id: 1, integrar: 'S', atualizar_cadastro: 'S', codigos: [] }] }, { tolerar: true });
+    await fotosDemo('grade', grade.c, [[180, 40, 40]]);
+  }
+  // "Enviar agora" de cada um (menos o 5º, que fica fora da AnyMarket): catálogo e fotos (e o estoque e o preço) na fila;
+  // a fila manda o catálogo antes do preço
+  for (const c of [...produtos.slice(0, 4).map((p) => p.c), ...(semMarca ? [semMarca.c] : [])]) await u.api('POST', `/integracao/anymarket/vinculos/produto/${c}/enviar`, {}, { tolerar: true });
+  if (grade) await u.api('POST', `/integracao/anymarket/vinculos/grade/${grade.c}/enviar`, {}, { tolerar: true });
+  await u.api('POST', '/integracao/anymarket/empresa/1/fila/enviar', {}, { tolerar: true });
   // Anúncios do produto com o preço por anúncio (SKU_MARKETPLACE) no Mercado Livre e na Shopee
   await simulador('/_simulador/anuncio', { partnerId: SKU(produtos[1].c), marketPlace: 'MERCADO_LIVRE', price: 149 });
   await simulador('/_simulador/anuncio', { partnerId: SKU(produtos[1].c), marketPlace: 'SHOPEE', price: 149 });
@@ -146,7 +183,7 @@ async function gerar(ctx) {
   return Number(r.empresas) || 0;
 }
 
-module.exports = { gerar, limpar, URL_ANYMARKET, SKU };
+module.exports = { gerar, limpar, URL_ANYMARKET, SKU, MARCA_FOTO };
 
 if (require.main === module) {
   (async () => {

@@ -77,6 +77,8 @@ function podeTentar(p, { manual = false, agora = Date.now() } = {}) {
     if (s === 'esgotada') return false;
     if (!texto(p.resultado)) return true;
     const c = lerJson(p.conteudo);
+    // Renovada pelo SAX depois da última tentativa (cadastro alterado, "Enviar agora", produto ligado): vai já
+    if (!c.aguardar && c.cadastro && texto(c.cadastro) !== texto(p.data_cadastro)) return true;
     const ultima = p.data_integracao ? Date.parse(`${texto(p.data_integracao).replace(' ', 'T')}`) : 0;
     const espera = c.aguardar ? 15 : ESPERAS_MINUTOS[Math.max(0, Math.min(ESPERAS_MINUTOS.length - 1, tentativasDe(p) - 1))];
     return !ultima || agora - ultima >= espera * 60000;

@@ -9,6 +9,10 @@
 // PAID_WAITING_DELIVERY com o rastreio e CONCLUDED com a entrega; pedido cancelado pela tela de Vendas fica CANCELED na
 // AnyMarket; o pedido cancelado pela própria AnyMarket não recebe o cancelamento de volta; enviar de novo não repete nada.
 // Vínculos (Mais ações > AnyMarket): ler, 422 do código de outro produto, gravar com histórico e "enviar agora".
+// Catálogo (etapa 2): produtos e grade criados pelo gerador com marca, categoria, SKU (id gravado no SAX) e fotos por URL
+// (a URL abre a foto na API); enviar de novo não cria nada (atualiza o cadastro); foto nova vai e a removida sai;
+// consulta dos produtos da AnyMarket com o produto do SAX ligado; ligar um produto que já está na AnyMarket (sugestão
+// pelo código, 422 do código de outro produto) e o preço dele passa a ir.
 // Rodar: DEMO_API=http://localhost:3043 node demo/testar_anymarket.js
 const u = require('./dados/util');
 const { SKU } = require('./dados/anymarket');
@@ -26,7 +30,8 @@ function conferir(nome, ok, detalhe = '') {
 async function produtosLigados(T) {
   return u.sql(`SELECT i.PRODUTO_ID p, TRIM(i.ANYMARKET_ID) sku, TRIM(c.DESCRICAO) d FROM ${T('publico', 'produto_anymarket_ids')} i
     JOIN ${T('publico', 'cad_prod')} c ON c.CODIGO = i.PRODUTO_ID WHERE i.EMPRESA_ID = 1 AND i.TIPO_CODIGO = 'SKU' AND i.ANYMARKET_ID LIKE 'AM-%'
-     AND i.ANYMARKET_ID <> 'AM-990001' ORDER BY i.PRODUTO_ID`);
+     AND i.ANYMARKET_ID <> 'AM-990001' AND EXISTS (SELECT 1 FROM ${T('publico', 'produto_anymarket_ids')} x WHERE x.PRODUTO_ID = i.PRODUTO_ID AND x.EMPRESA_ID = 1
+     AND x.TIPO_CODIGO = 'ID') ORDER BY i.PRODUTO_ID`);
 }
 
 async function faturar(T, pedido, { numero, rastreio = '' }) {
@@ -95,8 +100,10 @@ async function estoqueEPreco(T, ligados) {
     const e = am.estoque[l.sku];
     conferir(`estoque do SKU ${l.sku} na AnyMarket = saldo dos setores ${setores.join(',')} no SAX (${q})`, e && Number(e.quantity) === q, JSON.stringify(e));
   }
-  const precos = Object.keys(am.skus).length + am.anuncios.filter((x) => x.discountPrice > 0).length;
-  conferir('preços enviados (SKU e anúncios)', precos >= ligados.length, JSON.stringify([am.skus, am.anuncios]));
+  // Preço: no SKU do produto criado pelo catálogo (PATCH products/:id/skus/:sku) ou nos anúncios (SKU_MARKETPLACE)
+  const skusComPreco = new Set(am.chamadas.filter((c) => c.metodo === 'PATCH' && /^products\/\d+\/skus\/\d+$/.test(c.rota) && /"price"/.test(c.corpo || '')).map((c) => c.rota));
+  const precos = skusComPreco.size + Object.keys(am.skus).length + am.anuncios.filter((x) => x.discountPrice > 0).length;
+  conferir('preços enviados (SKU e anúncios)', precos >= ligados.length, JSON.stringify([[...skusComPreco], am.anuncios]));
   const fila = await u.api('GET', '/integracao/anymarket/empresa/1/fila?situacao=com_erro,esgotada');
   conferir('SKU que a AnyMarket recusa (AM-990001) fica na fila com o erro', fila.data.some((l) => /AM-990001/.test(l.resultado || l.mensagem || '')), JSON.stringify(fila.contagem));
   conferir('o envio mandou estoque e preço dos demais', envio.enviadas >= ligados.length, JSON.stringify([envio.enviadas, envio.erros]));
@@ -172,7 +179,7 @@ async function vinculos(T, ligados) {
   const [{ n: semMudar }] = await u.sql(`SELECT COUNT(*) n FROM ${T('publico', 'produto_anymarket_ids')} WHERE PRODUTO_ID = ? AND EMPRESA_ID = 1 AND ANYMARKET_ID = ?`, [alvo.p, outro.sku]);
   conferir('o 422 não gravou nada (tudo ou nada)', Number(semMudar) === 0, String(semMudar));
   const atual = (e1.codigos || []).map((c) => (typeof c === 'string' ? { codigo: c, tipo: 'SKU' } : c));
-  const ok = await u.api('PUT', `/integracao/anymarket/vinculos/produto/${alvo.p}`, { empresas: [{ empresa_id: 1, integrar: 'S', prazo_adicional: 3, controle_preco: e1.controle_preco, codigos: atual }] });
+  const ok = await u.api('PUT', `/integracao/anymarket/vinculos/produto/${alvo.p}`, { empresas: [{ empresa_id: 1, integrar: 'S', prazo_adicional: 3, controle_preco: e1.controle_preco, atualizar_cadastro: e1.atualizar_cadastro, codigos: atual }] });
   const e1b = ok.empresas.find((e) => Number(e.empresa_id) === 1);
   conferir('gravar o prazo adicional', Number(e1b.prazo_adicional) === 3, JSON.stringify(e1b));
   const [log] = await u.sql(`SELECT COUNT(*) n FROM ${T('xlog', 'log_alteracao')} WHERE TABELA = 'cad_prod' AND REGISTRO_ID = ? AND RESUMO LIKE '%AnyMarket%'`, [String(alvo.p)]).catch(() => [{ n: -1 }]);
@@ -182,7 +189,95 @@ async function vinculos(T, ligados) {
   await u.api('POST', '/integracao/anymarket/empresa/1/fila/enviar', {});
   const am = await estado();
   conferir('o prazo adicional vai à AnyMarket em additionalTime', am.estoque[alvo.sku] && am.estoque[alvo.sku].additionalTime === 3, JSON.stringify(am.estoque[alvo.sku]));
-  await u.api('PUT', `/integracao/anymarket/vinculos/produto/${alvo.p}`, { empresas: [{ empresa_id: 1, integrar: 'S', prazo_adicional: 0, controle_preco: e1.controle_preco, codigos: atual }] });
+  await u.api('PUT', `/integracao/anymarket/vinculos/produto/${alvo.p}`, { empresas: [{ empresa_id: 1, integrar: 'S', prazo_adicional: 0, controle_preco: e1.controle_preco, atualizar_cadastro: e1.atualizar_cadastro, codigos: atual }] });
+}
+
+const simuladorAnyMarket = async (metodo, rota, corpo) => {
+  const { TOKEN } = require('./anymarket_simulado');
+  const r = await fetch(`${URL_ANYMARKET}/v2/${rota}`, { method: metodo, headers: { 'Content-Type': 'application/json', gumgaToken: TOKEN, platform: 'TESTE' }, body: corpo ? JSON.stringify(corpo) : undefined });
+  return r.json();
+};
+const idsDe = async (T, produto) => (await u.sql(`SELECT TRIM(ANYMARKET_ID) c FROM ${T('publico', 'produto_anymarket_ids')} WHERE PRODUTO_ID = ? AND EMPRESA_ID = 1 AND TIPO_CODIGO = 'ID'`, [produto])).map((x) => x.c);
+const contar = (am, metodo, padrao) => am.chamadas.filter((c) => c.metodo === metodo && padrao.test(c.rota)).length;
+
+async function catalogo(T, ligados) {
+  const { MARCA_FOTO } = require('./dados/anymarket');
+  let am = await estado();
+  // Produtos simples criados pelo gerador
+  for (const l of ligados) {
+    const p = am.produtos.find((x) => x.skus.some((k) => k.partnerId === l.sku));
+    const [c] = await u.sql(`SELECT MARCA m, GRUPO g FROM ${T('publico', 'cad_prod')} WHERE CODIGO = ?`, [l.p]);
+    const sku = p && p.skus.find((k) => k.partnerId === l.sku);
+    const marca = p && am.marcas.find((m) => m.id === Number(p.brand.id));
+    const categoria = p && am.categorias.find((m) => m.id === Number(p.category.id));
+    conferir(`produto ${l.p} criado na AnyMarket com o SKU ${l.sku} e o id do SKU gravado no SAX`, sku && (await idsDe(T, l.p)).includes(String(sku.id)), JSON.stringify(p && p.skus));
+    conferir(`produto ${l.p}: marca e categoria do SAX (marca ${c.m}, grupo ${c.g})`, marca && marca.partnerId === String(c.m) && categoria && /^(grp|sub|cat)-\d+$/.test(categoria.partnerId || ''), JSON.stringify([marca, categoria]));
+  }
+  // Fotos por URL (a AnyMarket baixa pelo endereço público da API)
+  const comFoto = ligados[0];
+  const produtoAm = () => am.produtos.find((x) => x.skus.some((k) => k.partnerId === comFoto.sku));
+  const [{ n: fotosSax }] = await u.sql(`SELECT COUNT(*) n FROM ${T('publico', 'fotos_prod')} WHERE PRODUTO = ? AND LENGTH(FOTO) > 0`, [comFoto.p]);
+  conferir(`fotos do produto ${comFoto.p} na AnyMarket (${fotosSax}) pela URL da API, a 1ª como principal`, produtoAm().images.length === Number(fotosSax) && produtoAm().images.every((i) => /\/produto\/foto\/arquivo\/\d+\?v=\w+$/.test(i.originalImage || i.url)) && produtoAm().images.filter((i) => i.main).length === 1, JSON.stringify(produtoAm().images));
+  const url = (produtoAm().images[0] || {}).originalImage || '';
+  if (/^http:\/\/(localhost|127\.0\.0\.1)/.test(url)) {
+    const r = await fetch(url);
+    conferir('a URL da foto abre a imagem na API (sem login)', r.ok && /image\//.test(r.headers.get('content-type') || ''), `${r.status} ${r.headers.get('content-type')}`);
+  }
+  // Grade: produto com variações, um SKU por variação ativa
+  const [g] = await u.sql(`SELECT GRADE_ID g, TRIM(ANYMARKET_ID) id FROM ${T('publico', 'grade_anymarket_ids')} WHERE EMPRESA_ID = 1 AND TIPO_CODIGO = 'ID' ORDER BY ID LIMIT 1`);
+  conferir('a grade foi criada na AnyMarket (id gravado no SAX)', !!g, 'sem grade_anymarket_ids');
+  if (g) {
+    const pg = am.produtos.find((x) => String(x.id) === g.id);
+    const [{ n: ativas }] = await u.sql(`SELECT COUNT(*) n FROM ${T('publico', 'cad_prod')} WHERE GRADE = ? AND IFNULL(ATIVO, 'S') <> 'N'`, [g.g]);
+    conferir(`grade ${g.g}: produto com variações e ${ativas} SKU(s) com as características`, pg && pg.hasVariations && pg.skus.filter((k) => k.active !== false).length === Number(ativas) && pg.skus.every((k) => k.variations && Object.keys(k.variations).length), JSON.stringify(pg && pg.skus));
+    conferir('grade: a foto da grade foi para a AnyMarket', pg && pg.images.length >= 1, JSON.stringify(pg && pg.images));
+  }
+  // Enviar de novo: atualiza o cadastro (PATCH) sem criar produto, SKU nem foto
+  const antes = { postProd: contar(am, 'POST', /^products$/), postSku: contar(am, 'POST', /^products\/\d+\/skus$/), img: contar(am, 'POST', /images$/) + contar(am, 'DELETE', /images\/\d+$/), patch: contar(am, 'PATCH', /^products\/\d+$/) };
+  await u.api('POST', `/integracao/anymarket/vinculos/produto/${comFoto.p}/enviar`, {});
+  await u.api('POST', '/integracao/anymarket/empresa/1/fila/enviar', {});
+  am = await estado();
+  const depois = { postProd: contar(am, 'POST', /^products$/), postSku: contar(am, 'POST', /^products\/\d+\/skus$/), img: contar(am, 'POST', /images$/) + contar(am, 'DELETE', /images\/\d+$/), patch: contar(am, 'PATCH', /^products\/\d+$/) };
+  conferir('enviar de novo atualiza o cadastro sem criar produto, SKU ou foto', depois.postProd === antes.postProd && depois.postSku === antes.postSku && depois.img === antes.img && depois.patch > antes.patch, JSON.stringify([antes, depois]));
+  // Foto nova vai; removida sai
+  const { pngDemo } = require('./dados/magento2');
+  const [m] = await u.sql(`SELECT IFNULL(MAX(SEQ), 0) s FROM ${T('publico', 'fotos_prod')} WHERE PRODUTO = ?`, [comFoto.p]);
+  const nova = await u.inserir('publico', 'fotos_prod', [{ PRODUTO: comFoto.p, SEQ: Number(m.s) + 1, DESCRICAO: `${MARCA_FOTO} teste`, FOTO: pngDemo([10, 10, 200]) }]);
+  await u.api('POST', `/integracao/anymarket/vinculos/produto/${comFoto.p}/enviar`, {});
+  await u.api('POST', '/integracao/anymarket/empresa/1/fila/enviar', {});
+  am = await estado();
+  conferir('foto nova incluída na AnyMarket', produtoAm().images.length === Number(fotosSax) + 1 && produtoAm().images.some((i) => new RegExp(`/arquivo/${nova}\\?`).test(i.originalImage || '')), JSON.stringify(produtoAm().images));
+  await u.sql(`DELETE FROM ${T('publico', 'fotos_prod')} WHERE CODIGO = ?`, [nova]);
+  await u.api('POST', `/integracao/anymarket/vinculos/produto/${comFoto.p}/enviar`, {});
+  await u.api('POST', '/integracao/anymarket/empresa/1/fila/enviar', {});
+  am = await estado();
+  conferir('foto removida no SAX sai da AnyMarket', produtoAm().images.length === Number(fotosSax) && !produtoAm().images.some((i) => new RegExp(`/arquivo/${nova}\\?`).test(i.originalImage || '')), JSON.stringify(produtoAm().images));
+  // Consulta dos produtos da AnyMarket com o produto do SAX ligado
+  const cons = await u.api('GET', `/integracao/anymarket/empresa/1/produtos?sku=${encodeURIComponent(comFoto.sku)}`);
+  const s0 = cons.data && cons.data[0] && cons.data[0].skus.find((k) => k.partner_id === comFoto.sku);
+  conferir('consulta de produtos: o SKU volta com o produto do SAX ligado', s0 && s0.produto_sax && s0.produto_sax.produto_id === Number(comFoto.p), JSON.stringify(cons));
+  // Ligar um produto que já está na AnyMarket (cadastrado lá com o código do SAX como partnerId)
+  const [fora] = await u.sql(`SELECT f.PRODUTO_ID p FROM ${T('publico', 'produto_anymarket_filial')} f JOIN ${T('publico', 'cad_prod')} c ON c.CODIGO = f.PRODUTO_ID
+    WHERE f.EMPRESA_ID = 1 AND f.INTEGRAR_ANYMARKET = 'S' AND IFNULL(c.GRADE, 0) = 0
+      AND NOT EXISTS (SELECT 1 FROM ${T('publico', 'produto_anymarket_ids')} i WHERE i.PRODUTO_ID = f.PRODUTO_ID AND i.EMPRESA_ID = 1) ORDER BY f.PRODUTO_ID LIMIT 1`);
+  conferir('o gerador deixou um produto marcado fora da AnyMarket', !!fora, 'nenhum');
+  if (!fora) return;
+  const base = am.produtos[0];
+  const criado = await simuladorAnyMarket('POST', 'products', { title: 'Produto já cadastrado na AnyMarket', description: 'Cadastrado direto no painel', category: { id: base.category.id }, brand: { id: base.brand.id }, priceFactor: 1, skus: [{ title: 'Produto já cadastrado na AnyMarket', partnerId: String(fora.p), price: 10, amount: 0 }] });
+  const sug = await u.api('GET', `/integracao/anymarket/empresa/1/produtos?sku=${fora.p}`);
+  const k = sug.data && sug.data[0] && sug.data[0].skus[0];
+  conferir('consulta de produtos: sugere o produto do SAX pelo código', k && !k.produto_sax && k.sugestao_sax && k.sugestao_sax.produto_id === Number(fora.p), JSON.stringify(sug));
+  // O produto da AnyMarket do 1º ligado não pode ser ligado a outro produto do SAX (código em uso: 422, nada gravado)
+  const nFalhas = u.falhas.length;
+  const r422 = await u.api('POST', `/integracao/anymarket/vinculos/produto/${fora.p}/ligar`, { empresa_id: 1, produto_anymarket_id: produtoAm().id }, { tolerar: true });
+  const erro = u.falhas.length > nFalhas ? u.falhas[u.falhas.length - 1] : '';
+  conferir('ligar ao produto da AnyMarket de outro produto do SAX: 422 com o código em uso', r422 === null && erro.includes('-> 422') && erro.includes(comFoto.sku) && !(await idsDe(T, fora.p)).length, erro);
+  const lig = await u.api('POST', `/integracao/anymarket/vinculos/produto/${fora.p}/ligar`, { empresa_id: 1, produto_anymarket_id: criado.id });
+  conferir('ligar: grava o SKU e o id do SKU e marca o produto', lig.skus_ligados === 1 && (await idsDe(T, fora.p)).includes(String(criado.skus[0].id)), JSON.stringify(lig));
+  await u.api('POST', `/integracao/anymarket/vinculos/produto/${fora.p}/enviar`, {});
+  await u.api('POST', '/integracao/anymarket/empresa/1/fila/enviar', {});
+  am = await estado();
+  conferir('o preço do produto ligado vai ao SKU dele na AnyMarket', am.chamadas.some((c) => c.metodo === 'PATCH' && c.rota === `products/${criado.id}/skus/${criado.skus[0].id}` && /"price"/.test(c.corpo || '')), 'sem PATCH do preço');
 }
 
 (async () => {
@@ -194,6 +289,7 @@ async function vinculos(T, ligados) {
   await estoqueEPreco(T, ligados);
   await retorno(T, ligados);
   await vinculos(T, ligados);
+  await catalogo(T, ligados);
   await u.fechar();
   console.log(falhas ? `${falhas} falha(s)` : 'Tudo certo.');
   process.exitCode = falhas ? 1 : 0;
