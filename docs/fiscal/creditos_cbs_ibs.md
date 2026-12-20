@@ -36,12 +36,29 @@ Fontes lidas em 17/12/2026. Confira de novo antes de mudar uma regra.
 
 ## Cálculo
 
-`esperado = destacado no XML − itens sem direito − estornos` (nunca menor que zero).
+`esperado = destacado no XML + crédito presumido − itens sem direito − estornos` (nunca menor que zero).
 
-- **Destacado:** total `IBSCBSTot` da nota; sem ele, a soma dos itens. Valor monofásico não entra.
-- **Sem direito:** itens com CST 400, 410, 510, 515 ou 550 e itens de produto marcado como uso e consumo pessoal.
-- **Estorno:** devolução de compra (finNFe 4), perda em estoque (nota de débito tipo 07) e nota de crédito do fornecedor (finNFe 5). Só abate
-  quando cita uma única nota; citando nenhuma ou várias, a tela avisa e não escolhe por conta própria.
+Revisado em 20/12/2026 com os XSDs oficiais da NF-e da reforma (`leiauteNFe_v4.00.xsd` e `DFeTiposBasicos_v1.00.xsd`, guardados
+no SysNF em `schemas/NFe`) e com a NT 2025.002 (v1.50 a v1.52).
+
+- **Destacado:** total `IBSCBSTot` da nota; sem ele, a soma dos itens. Valor monofásico não entra. Pela NT 2025.002, `vIBSUF`,
+  `vIBSMun` e `vCBS` já vêm sem o diferimento (`vDif`) e sem a devolução de tributos (`vDevTrib`). Os valores dos grupos
+  `gTransfCred` (CST 800, transferência de crédito) e `gAjusteCompet` (CST 811, ajuste de competência) ficam fora do `gIBSCBS` e do
+  `IBSCBSTot` e são somados à parte (o IBS desses grupos não é dividido entre estado e município: vai todo no estadual).
+- **Crédito presumido:** `gCredPresOper` (`gCBSCredPres`/`gIBSCredPres`, `vCredPres`) e `gCredPresIBSZFM` dos itens. Pelo XSD é de
+  quem emitiu a nota, então só conta na compra que a própria empresa emitiu (ex.: entrada de produtor rural). O de condição
+  suspensiva (`vCredPresCondSus`) não conta. Fica em `PRESUMIDO_CBS`/`PRESUMIDO_IBS` (`script_creditos_ibscbs_presumido.sql`;
+  sem o script, o presumido não entra e a tela funciona como antes).
+- **Sem direito:** itens com CST 400, 410 ou 550 e itens de produto marcado como uso e consumo pessoal. O diferimento (CST 510 e
+  515) não tira o item: a parte diferida já está fora do valor, e a parte não diferida é devida e dá crédito.
+- **Estorno:** devolução de compra (finNFe 4), nota de débito própria que tira crédito (`tpNFDebito` 01 transferência para
+  cooperativa, 02 anulação de crédito por saídas imunes ou isentas, 05 transferência na sucessão, 07 perda em estoque) e nota de
+  crédito do fornecedor (finNFe 5, exceto `tpNFCredito` 02 e 05). Só abate quando cita uma única nota; citando nenhuma ou várias, a
+  tela avisa e não escolhe por conta própria.
+- **Nota de crédito própria** com `tpNFCredito` 02 (crédito presumido do IBS na ZFM) ou 05 (crédito recebido na sucessão) é crédito
+  da empresa. As demais notas de débito e de crédito próprias mexem só no débito e ficam fora.
+- **Notas lidas antes da revisão:** com `PRESUMIDO_CBS` nulo, a API lê o XML de novo uma vez (classificação e valores novos), sem
+  mexer no que o usuário marcou como sem direito.
 - **Nota que só o fisco tem:** o esperado é o valor que ele informou.
 
 | Situação | Quando |
@@ -84,6 +101,10 @@ sem data de produção.
 
 ## Limites conhecidos
 
-- NFS-e e contas de energia e comunicação não são lidas: aparecem como "Sem XML".
+- NFS-e e contas de energia e comunicação não são lidas: aparecem como "Sem XML". O SysNF já baixa do Ambiente Nacional as NFS-e
+  em que a empresa é tomadora, com o XML completo (IBS e CBS no `IBSCBS/totCIBS`; lá o `vIBSUF` vem **antes** do diferimento, que
+  fica em `vDifUF`, ao contrário da NF-e): etapa seguinte, no backlog.
+- Notas de débito próprias só são lidas quando o SAX as tem como entrada ou como saída ao fornecedor (o SAX ainda não emite nota
+  de débito da reforma).
 - A primeira busca não traz meses anteriores, e mais de 8 dias entre buscas deixa lacuna. A tela avisa.
 - A API real ainda não foi testada: faltava a credencial de um cliente.
