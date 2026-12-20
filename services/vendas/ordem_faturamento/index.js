@@ -10,8 +10,11 @@
  *   faturar.js    prévia, faturar (e faturar os pendentes) em segundo plano pelo núcleo do faturar pedido e andamento
  *   faturar_regras.js  regras puras do faturar (escopo, ordem das notas, desconto da ordem, parcela do contrato)
  *   estornar.js   estorno nota a nota pela exclusão do Gerenciador de faturamentos, em segundo plano
- * Faturar e estornar: docs/ordem_faturamento/02_faturar_estornar.md. Cancelar a ordem (330.08), ordens de recebimentos e
- * séries modelo 21/22 continuam no SAX desktop.
+ *   recebimentos.js  ordem de recebimentos: uma nota por título recebido, ligado à nota (decisões R1–R4)
+ *   cancelar.js   cancelar a ordem (330.08): prévia e cancelamento nota a nota em segundo plano pelo serviço único
+ *                 services/financeiro/faturamento_cancelamento.js (decisões C1–C5)
+ * Faturar e estornar: docs/ordem_faturamento/02_faturar_estornar.md; recebimentos e cancelar:
+ * docs/ordem_faturamento/03_recebimentos_cancelar.md. Séries modelo 21/22 continuam no SAX desktop.
  */
 const regras = require('./regras');
 const catalogo = require('./catalogo');

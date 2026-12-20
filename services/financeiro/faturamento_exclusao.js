@@ -173,7 +173,23 @@ async function condicaoTituloPreservado(apelido = '') {
     const a = apelido ? `${apelido}.` : '';
     const condicoes = [`(IFNULL(${a}PARCELA_ID, 0) > 0 AND CONVERT(CONVERT(${a}HISTORICO USING latin1) USING utf8) LIKE 'Contrato..:%')`];
     if (cache.lista.has('TIPO_CONDICAO_PARCELA_ID')) condicoes.push(`IFNULL(${a}TIPO_CONDICAO_PARCELA_ID, 0) > 0`);
+    const recebimento = await condicaoTituloRecebimento(apelido);
+    if (recebimento !== '0') condicoes.push(recebimento);
     return `(${condicoes.join(' OR ')})`;
+}
+
+/*
+ * Título recebido que uma ordem de faturamento de recebimentos ligou à nota (docs/ordem_faturamento/03_recebimentos_cancelar.md):
+ * a parcela do título está numa ordem de recebimentos. Ele existia antes da nota e já foi baixado: ao excluir, estornar ou
+ * cancelar a nota, só perde a ligação (CHAVE_MVTO = 0), como os títulos da condição de parcelamento no CancelarFatur do
+ * desktop (FuncoesVendas.pas l. 12260-12275), e a baixa não impede. '0' quando o banco não tem a ordem de faturamento.
+ */
+async function condicaoTituloRecebimento(apelido = '') {
+    const tabelas = await existentes();
+    if (!tabelas.has(nomeTabela('principal', 'ordens_fatur').toLowerCase())) return '0';
+    const a = apelido ? `${apelido}.` : '';
+    return `(IFNULL(${a}PARCELA_ID, 0) > 0 AND ${a}PARCELA_ID IN (SELECT po_rec.CODIGO FROM ${P()}_principal.par_orca po_rec
+        JOIN ${P()}_principal.ordens_fatur of_rec ON of_rec.CODIGO = po_rec.ORDEM_FATUR WHERE of_rec.ORDEM_FATURAMENTO_RECEBIMENTO = 'S'))`;
 }
 
 async function titulosDaNota(codigo) {
@@ -183,7 +199,8 @@ async function titulosDaNota(codigo) {
           FROM ${P()}_financeiro.ct_pagar WHERE CHAVE_MVTO = :codigo`, { codigo });
     const receber = await consultar(`
         SELECT CODIGO AS codigo, DOCUMENTO AS documento, VALOR AS valor, VALOR_PAGO AS valor_pago,
-               IF(DATA_PGTO > '1900-01-01', 1, 0) AS pago, 'R' AS tipo, IF(${await condicaoTituloPreservado()}, 1, 0) AS preservar
+               IF(DATA_PGTO > '1900-01-01', 1, 0) AS pago, 'R' AS tipo, IF(${await condicaoTituloPreservado()}, 1, 0) AS preservar,
+               IF(${await condicaoTituloRecebimento()}, 1, 0) AS recebimento
           FROM ${P()}_financeiro.ct_receb WHERE CHAVE_MVTO = :codigo`, { codigo });
     return [...pagar, ...receber];
 }
@@ -221,7 +238,8 @@ async function motivosDaNota(nota, titulos) {
     const pagos = titulos.filter((t) => pago(t) && !Number(t.preservar));
     if (pagos.length) motivos.push(`título(s) já pago(s): ${pagos.map((t) => t.documento || t.codigo).join(', ')}`);
     // Título da parcela do contrato já recebido: ficaria sem a nota que o originou (decisão 13: a exclusão continua barrada)
-    const contratoPagos = titulos.filter((t) => pago(t) && Number(t.preservar));
+    // (o título recebido ligado por uma ordem de recebimentos fica com a baixa: não impede)
+    const contratoPagos = titulos.filter((t) => pago(t) && Number(t.preservar) && !Number(t.recebimento));
     if (contratoPagos.length) {
         motivos.push(`título da parcela do contrato já recebido: ${contratoPagos.map((t) => t.documento || t.codigo).join(', ')} (estorne a baixa do título antes de excluir a nota)`);
     }
@@ -454,4 +472,4 @@ async function auditar(req, notas, { logNf = LOG_NF_EXCLUSAO, descricaoNota = de
     }
 }
 
-module.exports = { analisar, excluir, auditar, descricaoNotaExcluida, desmarcarDevolvida, estornarCreditoFornecedor, desligarDaOrdem, condicaoTituloPreservado };
+module.exports = { analisar, excluir, auditar, descricaoNotaExcluida, desmarcarDevolvida, estornarCreditoFornecedor, desligarDaOrdem, condicaoTituloPreservado, condicaoTituloRecebimento, titulosDaNota, motivosDaNota };

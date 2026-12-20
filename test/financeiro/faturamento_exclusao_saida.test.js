@@ -131,3 +131,29 @@ test('auditar: título preservado vira alteração (desligado) e os outros exclu
 	expect(acoes).toEqual(['cad_nf:E', 'ct_receb:A', 'ct_receb:E']);
 	espiao.mockRestore();
 });
+
+/*
+ * Ordem de recebimentos (20/12/2026, docs/ordem_faturamento/03_recebimentos_cancelar.md): o título recebido que a ordem
+ * ligou à nota existia antes dela; ao excluir/estornar a nota ele só é desligado e a baixa dele não impede.
+ */
+test('ordem de recebimentos: título recebido só é desligado e a baixa não impede a exclusão', async () => {
+	mockBanco.tabelas = ['principal.fatur_ordem', 'principal.ordens_fatur'];
+	let isolada;
+	jest.isolateModules(() => { isolada = require('../../services/financeiro/faturamento_exclusao'); });
+	const condicao = await isolada.condicaoTituloRecebimento();
+	expect(condicao).toMatch(/ORDEM_FATURAMENTO_RECEBIMENTO = 'S'/);
+	expect(await isolada.condicaoTituloPreservado()).toContain(condicao);
+	const motivos = await isolada.motivosDaNota({ codigo: 555, situacao_nfe: 'N' }, [
+		{ codigo: 1, tipo: 'R', documento: 'R-1', pago: 1, valor_pago: 100, preservar: 1, recebimento: 1 },
+	]);
+	expect(motivos).toEqual([]);
+	// título do contrato recebido (não da ordem de recebimentos) continua impedindo
+	const contrato = await isolada.motivosDaNota({ codigo: 555, situacao_nfe: 'N' }, [
+		{ codigo: 2, tipo: 'R', documento: 'C-2', pago: 1, valor_pago: 100, preservar: 1, recebimento: 0 },
+	]);
+	expect(contrato.join(' ')).toMatch(/parcela do contrato já recebido/);
+	// sem a tabela da ordem no banco, a condição é falsa
+	mockBanco.tabelas = [];
+	jest.isolateModules(() => { isolada = require('../../services/financeiro/faturamento_exclusao'); });
+	expect(await isolada.condicaoTituloRecebimento()).toBe('0');
+});

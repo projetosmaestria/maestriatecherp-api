@@ -477,8 +477,11 @@ async function ler(codigo, req = null, t = null) {
 			alterar: situacao === 'A',
 			excluir: faturamentos.length === 0,
 			// Faturar/estornar pelo SAX Web (services/vendas/ordem_faturamento/faturar.js e estornar.js); a prévia diz o que fica de fora
-			faturar: situacao === 'A' && !recebimentos,
+			// (a de recebimentos também, desde 20/12/2026: uma nota por título — docs/ordem_faturamento/03_recebimentos_cancelar.md)
+			faturar: situacao === 'A',
 			estornar: situacao !== 'C' && faturamentos.length > 0,
+			// Cancelar (330.08, services/vendas/ordem_faturamento/cancelar.js): ordem faturada ou com notas, como o desktop
+			cancelar: situacao !== 'C' && faturamentos.length > 0,
 		},
 		estrutura: { nbs: est.nbs },
 	};
