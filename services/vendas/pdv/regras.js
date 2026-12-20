@@ -219,13 +219,25 @@ function normalizarVenda(corpo = {}) {
 	const offline = c.offline === true || c.offline === 'S';
 	const vendidaEm = texto(c.vendida_em).replace('T', ' ').slice(0, 19) || null;
 	if (offline && !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})?$/.test(vendidaEm || '')) erros.push('Informe a data e a hora da venda offline (vendida_em).');
+	// NFC-e emitida em contingência na estação (etapa 7b): número, chave e o XML assinado
+	let nfce = null;
+	if (c.nfce && typeof c.nfce === 'object') {
+		nfce = { numero: Math.trunc(num(c.nfce.numero)), chave: texto(c.nfce.chave), xml: String(c.nfce.xml ?? '').trim(), dhCont: texto(c.nfce.dh_cont).replace('T', ' ').slice(0, 19) };
+		if (!offline) erros.push('A NFC-e em contingência só vem na venda offline.');
+		if (!(nfce.numero > 0)) erros.push('Informe o número da NFC-e em contingência.');
+		if (!/^\d{44}$/.test(nfce.chave)) erros.push('A chave da NFC-e em contingência deve ter 44 dígitos.');
+		if (!nfce.xml) erros.push('Envie o XML assinado da NFC-e em contingência.');
+		if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})?$/.test(nfce.dhCont)) erros.push('Informe a data e a hora da entrada em contingência (dh_cont).');
+	}
 	if (erros.length) throw new ErroPdv(422, 'campos_invalidos', erros.join(' '), { erros });
 	return {
 		chave, itens, cpf, nomeConsumidor: texto(c.nome || c.nome_consumidor).slice(0, 60),
 		cliente: Math.trunc(num(c.cliente)), vendedor: Math.trunc(num(c.vendedor)),
 		descontoGeral: r2(c.desconto_geral), total: c.total === undefined ? undefined : r2(c.total),
 		pagamentos: c.pagamentos || {}, autorizacoes,
-		offline, vendidaEm, caixaSessao: Math.trunc(num(c.caixa_sessao)),
+		offline, vendidaEm, caixaSessao: Math.trunc(num(c.caixa_sessao)), nfce,
+		// Venda online depois da contingência: o último número de NFC-e que a estação usou sem conexão (a numeração normal segue dele)
+		nfceOfflineAte: Math.trunc(num(c.nfce_offline_ate)),
 	};
 }
 

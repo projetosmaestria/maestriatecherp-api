@@ -13,6 +13,7 @@ const ctx = require('./contexto');
 const estacao = require('./estacao');
 const autorizacao = require('./autorizacao');
 const fiscal = require('./fiscal');
+const contingencia = require('./contingencia');
 
 /*
  * Venda do SAX PDV (POST /pdv/vendas): grava direto no faturamento pela nota de saída (decisão 1), com o perfil da
@@ -81,7 +82,8 @@ async function gravarConsumidor(t, nota, v) {
 /**
  * POST /pdv/vendas — corpo: { empresa, chave, cliente?, cpf?, nome?, vendedor?, itens: [{ produto, quantidade,
  * valor_unitario, desconto, unidade_id, multiplicado, lotes }], desconto_geral, total, pagamentos: { dinheiro, pix (valor ou { valor, cobrancas }),
- * cartoes: [{ cartao, valor, parcelas, doc, autorizacao }], prazo }, autorizacoes: [token], offline, vendida_em }.
+ * cartoes: [{ cartao, valor, parcelas, doc, autorizacao }], prazo }, autorizacoes: [token], offline, vendida_em, caixa_sessao,
+ * nfce: { numero, chave, xml, dh_cont } (NFC-e em contingência, etapa 7b), nfce_offline_ate (venda online: último número usado offline) }.
  */
 async function gravar(req, corpo = {}) {
 	const filial = c.inteiro(corpo.empresa || corpo.filial);
@@ -111,9 +113,19 @@ async function gravar(req, corpo = {}) {
 		throw new regras.ErroPdv(422, 'caixa_de_outra_estacao', `O caixa aberto (${sessao.caixa_nome}) não é o desta estação (${est.caixa.nome}). Feche-o e abra o caixa da estação.`);
 	}
 	if (v.offline && !(emp.venda_offline && est.venda_offline)) throw new regras.ErroPdv(422, 'offline_desligado', 'A venda offline não está ligada para esta empresa ou estação.');
+	let ambienteNfce = null;
+	if (v.nfce && est.documento !== 'NFCE') throw new regras.ErroPdv(422, 'campos_invalidos', 'Esta estação não emite NFC-e: a venda offline não leva NFC-e em contingência.');
 	if (v.offline) {
-		// Etapa 7a: venda feita sem conexão e enviada depois (só documento não fiscal; a NFC-e em contingência é a 7b)
-		if (est.documento === 'NFCE') throw new regras.ErroPdv(422, 'offline_nfce', 'A venda offline com NFC-e (contingência) ainda não está disponível: a estação emite NFC-e.');
+		// Etapa 7a: venda feita sem conexão e enviada depois. Etapa 7b: na estação de NFC-e, com a NFC-e em contingência
+		if (est.documento === 'NFCE') {
+			if (!v.nfce) throw new regras.ErroPdv(422, 'offline_nfce', 'A venda offline desta estação precisa da NFC-e emitida em contingência.');
+			if (!(await fiscal.emiteNfce(filial))) throw new regras.ErroPdv(422, 'sem_sysnf', fiscal.MSG_SEM_SYSNF);
+			const s = await c.primeira(`SELECT SERIE FROM ${c.PRI()}.series WHERE CODIGO = :s`, { s: serie.codigo });
+			const emitente = await c.primeira(`SELECT CNPJ FROM ${c.PRI()}.empresas WHERE FILIAL = :f`, { f: filial });
+			const param = await c.primeira(`SELECT AMBIENTE FROM ${c.PRI()}.param_nfe WHERE FILIAL = :f LIMIT 1`, { f: filial });
+			ambienteNfce = param && Number(param.AMBIENTE) === 1 ? 1 : 2;
+			contingencia.conferirNfce(v.nfce, { cnpj: emitente && emitente.CNPJ, serieNumero: Number(String((s && s.SERIE) || '').replace(/\D/g, '')) || 0, total: v.total, ambiente: ambienteNfce });
+		}
 		if (v.caixaSessao && v.caixaSessao !== Number(sessao.id)) {
 			throw new regras.ErroPdv(422, 'caixa_trocado', `A venda offline foi feita na sessão de caixa ${v.caixaSessao}, que não é a aberta agora (${sessao.id}). Procure o supervisor: a venda está guardada nesta estação.`);
 		}
@@ -194,6 +206,8 @@ async function gravar(req, corpo = {}) {
 		// A série da estação: NFC-e (65) ou a não fiscal configurada (qualquer modelo que não seja NF-e, NFC-e ou NFS-e)
 		modelos: est.documento === 'NFCE' ? { 65: 'NFC-e' } : { [serie.modelo || '01']: 'não fiscal' }, rotuloModelos: ROTULO_MODELOS,
 		permissoes: regras.PERMISSOES_NOTA, liberadas, dataEmissaoLivre: v.offline, transacaoDaEstacao: true, entidade: 'Venda rápida (SAX PDV)',
+		// NFC-e em contingência (etapa 7b): o número dado pela estação, que já está no documento entregue ao consumidor
+		...(v.nfce ? { numeroFixo: v.nfce.numero } : {}),
 		colunasCabecalho: { COD_CAIXA: Number(sessao.id), SIT_SEPAR: emp.separacao_automatica ? 'I' : 'N' },
 		colunasItem: (p) => (emp.separacao_automatica ? { QTDE_SEPARADA: c.arred(p.quantidade * ((p.unid && p.unid.fatorQtde) || 1)) } : {}),
 		parcelas: async ({ total, c: cn }) => {
@@ -231,11 +245,16 @@ async function gravar(req, corpo = {}) {
 			const operador = await c.apelidoDe(req.userId, t);
 			const [d, h] = v.vendidaEm.split(' ');
 			await c.logDesktop(t, req, operador, '5', `SAX PDV: VENDA OFFLINE ${serie.nome}-${numero} FEITA EM ${d.split('-').reverse().join('/')} ${h.slice(0, 5)} E ENVIADA AO VOLTAR A CONEXAO (${nomeEstacao})`);
+			if (v.nfce) {
+				const [dc, hc] = v.nfce.dhCont.split(' ');
+				await c.logDesktop(t, req, operador, '5', `SAX PDV: NFC-E ${numero} EMITIDA EM CONTINGENCIA OFFLINE (CONTINGENCIA DESDE ${dc.split('-').reverse().join('/')} ${hc.slice(0, 5)}) CHAVE ${v.nfce.chave}`);
+			}
 			for (const x of precosDiferentes) {
 				await c.logDesktop(t, req, operador, '5', `SAX PDV: VENDA OFFLINE ${serie.nome}-${numero} ITEM ${x.numero} PRODUTO ${x.produto} COBRADO R$ ${c.decimalBr(x.cobrado)} (PRECO ATUAL R$ ${c.decimalBr(x.atual)})`);
 			}
 		}
 		await gravarConsumidor(t, nota, v);
+		if (v.nfce) await contingencia.gravarNaNota(t, nota, v.nfce, ambienteNfce);
 		// Baixa dos títulos à vista no caixa aberto (dinheiro com troco, PIX e cartões), pelo serviço único de baixa
 		const especies = new Map(parcelasGeradas.map((p) => [p.parcela, p.especie]));
 		const avista = titulos.filter((x) => !x.responsavel && especies.get(x.parcela) && especies.get(x.parcela) !== 'prazo');
@@ -269,6 +288,9 @@ async function gravar(req, corpo = {}) {
 		await c.executar(`UPDATE ${c.PRI()}.pdv_estacao SET ULTIMO_CONTATO = NOW() WHERE ID = :id`, { id: est.id }, t);
 		return { autorizadores, baixa: baixaFeita ? { grupo: baixaFeita.grupo || baixaFeita.cod_baixa || null } : null };
 	};
+
+	// Venda online logo depois da contingência: os números que a estação usou sem conexão ficam reservados
+	if (!v.offline && est.documento === 'NFCE' && v.nfceOfflineAte > 0) await contingencia.reservarNumeros(serie.codigo, v.nfceOfflineAte);
 
 	let r;
 	try {

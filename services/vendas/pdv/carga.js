@@ -2,12 +2,17 @@ const precoVenda = require('../../precos/venda');
 const c = require('../conferencia/comum');
 const regras = require('./regras');
 const produto = require('./produto');
+const contingencia = require('./contingencia');
 
 /*
  * Carga da venda offline do SAX PDV (etapa 7a): os produtos ativos que a estação guarda para vender sem conexão, com
  * todas as unidades, os códigos que a leitura aceita (embalagem, referência da grade, código do fabricante, original
  * ou outro código) e o preço de cada unidade para o cliente padrão da empresa (sem conexão a venda é sempre para o
  * consumidor). Em páginas por código (`apos`), para a estação baixar aos poucos e em segundo plano.
+ *
+ * Estação que emite NFC-e (etapa 7b): a primeira página traz `fiscal` (emitente, série, ambiente, endereços do QR Code e
+ * responsável técnico, ou `disponivel: false` com o motivo) e cada produto traz `tributacao` (pronta para a NFC-e em
+ * contingência) ou `tributacao: { erro }` (o produto só é vendido com conexão).
  */
 
 const POR_PAGINA = 1000;
@@ -38,6 +43,7 @@ async function carga(req, query = {}) {
 		const s = serieCodigo ? await c.primeira(`SELECT CODIGO, TRIM(NOME) NOME, SERIE, TRIM(TIPO_IMPR) TIPO_IMPR FROM ${c.PRI()}.series WHERE CODIGO = :s`, { s: serieCodigo }) : null;
 		base.emitente = await require('./consulta').emitenteDe(filial);
 		base.serie = s ? { codigo: Number(s.CODIGO), nome: c.texto(s.NOME), numero: c.texto(s.SERIE), tipo_impressao: c.texto(s.TIPO_IMPR) || null } : null;
+		if (est.documento === 'NFCE') base.fiscal = await contingencia.dadosFiscais(filial, est);
 	}
 	if (!codigos.length) return { ...base, produtos: [], proximo: null };
 
@@ -68,6 +74,17 @@ async function carga(req, query = {}) {
 		return { valor_unitario: regras.r2(r.unitario), preco_minimo: regras.r2(r.minimo_unitario), sem_preco: !!r.sem_preco, desconto_maximo_perc: c.n(r.desconto_maximo_perc) };
 	};
 
+	// NFC-e em contingência: tributação pronta de cada produto (o cálculo da venda, para uma unidade)
+	let tributacao = null;
+	if (est.documento === 'NFCE') {
+		const emp = await c.primeira(`SELECT REGIME_TRIBUT FROM ${c.PRI()}.empresas WHERE FILIAL = :f`, { f: filial });
+		const param = await c.primeira(`SELECT DESCRICAO_PROD FROM ${c.PRI()}.param_nfe WHERE FILIAL = :f LIMIT 1`, { f: filial });
+		const tr = await require('./contexto').transacao(filial, est.transacao && est.transacao.codigo);
+		tributacao = tr
+			? await contingencia.tributacaoDosProdutos({ filial, transacao: Number(tr.CODIGO), cliente: base.cliente, crt: require('../../fiscal/sysnf/nfe_payload').crtDaEmpresa(emp || {}), modeloDescricao: c.texto(param && param.DESCRICAO_PROD), cad })
+			: new Map(codigos.map((p) => [p, { erro: 'Sem NFC-e em contingência: a empresa não tem transação de saída para o terminal de caixa.' }]));
+	}
+
 	const produtos = cad.map((p) => {
 		const codigo = Number(p.CODIGO);
 		const l = unids.get(codigo) || [];
@@ -84,6 +101,7 @@ async function carga(req, query = {}) {
 			referencias: (refsPorProduto.get(codigo) || []).map((r) => ({
 				codigo_barras: r.COD_BARRAS, descricao: produto.descricaoReferencia(b.emp, p.DESCRICAO, r.REFERENCIA),
 			})),
+			...(tributacao ? { tributacao: tributacao.get(codigo) || { erro: 'Sem tributação para a contingência.' } } : {}),
 		};
 	});
 	return { ...base, produtos, proximo: cad.length < quantos ? null : codigos[codigos.length - 1] };

@@ -29,8 +29,11 @@ async function emiteNfce(filial) {
 
 const MSG_SEM_SYSNF = 'A empresa não emite NFC-e pelo SysNF (Empresas > Parâmetros da empresa > aba Documentos fiscais (SysNF): conexão e NFC-e habilitada).';
 
+/** Horas desde a emissão em contingência (o prazo de transmissão é de 24 horas). */
+const horas = (d) => sysnf.nfce.horasEmContingencia({ DATA_HORA_CONTINGENCIA: d });
+
 async function situacaoDaNota(nota, t = null) {
-	const l = await c.primeira(`SELECT N.FILIAL, N.SITUACAO_NFE, N.CHAVE_NFE, N.PROTOCOLO_NFE, N.ULT_MOTIVO_NFE, N.AMBIENTE_NFE, N.CANCELADA, TRIM(S.MODELO) MODELO
+	const l = await c.primeira(`SELECT N.FILIAL, N.SITUACAO_NFE, N.CHAVE_NFE, N.PROTOCOLO_NFE, N.ULT_MOTIVO_NFE, N.AMBIENTE_NFE, N.CANCELADA, N.EMISSAO_NFE, N.DATA_HORA_CONTINGENCIA, TRIM(S.MODELO) MODELO
 		FROM ${c.PRI()}.cad_nf N LEFT JOIN ${c.PRI()}.series S ON S.CODIGO = N.SERIE WHERE N.CODIGO = :nota`, { nota }, t);
 	if (!l) return null;
 	const situacao = c.texto(l.SITUACAO_NFE) || 'N';
@@ -39,6 +42,9 @@ async function situacaoDaNota(nota, t = null) {
 		chave: /^\d{44}$/.test(c.texto(l.CHAVE_NFE)) ? c.texto(l.CHAVE_NFE) : null, protocolo: Number(l.PROTOCOLO_NFE) ? c.texto(l.PROTOCOLO_NFE) : null,
 		ambiente: Number(l.AMBIENTE_NFE) === 1 ? 'producao' : Number(l.AMBIENTE_NFE) === 2 ? 'homologacao' : null,
 		motivo: c.texto(l.ULT_MOTIVO_NFE) || null, cancelada: c.texto(l.CANCELADA) === 'S',
+		// Etapa 7b: emitida em contingência offline na estação (tpEmis 9); P = ainda não autorizada (transmissão pendente)
+		contingencia: Number(l.EMISSAO_NFE) === 9,
+		...(Number(l.EMISSAO_NFE) === 9 && situacao === 'P' ? { horas_em_contingencia: horas(l.DATA_HORA_CONTINGENCIA) } : {}),
 	};
 }
 
@@ -54,7 +60,9 @@ async function emitir(nota, { http, env } = {}) {
 	let motivo = null;
 	let codigo = null;
 	try {
-		if (antes.situacao === 'P' || antes.situacao === 'T') await sysnf.nfce.consultar(nota, { http, env });
+		// Contingência (etapa 7b): o XML assinado na estação vai ao SysNF; a rota é idempotente pela chave
+		if (antes.contingencia && antes.situacao === 'P') await sysnf.nfce.transmitirContingencia(nota, { http, env });
+		else if (antes.situacao === 'P' || antes.situacao === 'T') await sysnf.nfce.consultar(nota, { http, env });
 		else await sysnf.nfce.emitir(nota, { http, env });
 	} catch (e) {
 		if (!(e && e.status)) console.error('SAX PDV: emissão da NFC-e', nota, e);

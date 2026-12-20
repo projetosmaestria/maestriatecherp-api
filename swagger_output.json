@@ -91890,18 +91890,13 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Carga da venda offline (etapa 7a): os produtos ativos para a estação vender sem conexão, em páginas por código (<code>apos</code>, <code>quantos</code> até 2000; padrão 1000). Cada produto traz as unidades (sigla, fracionável, balança, código de barras da embalagem, preço para o cliente padrão da empresa), os outros códigos aceitos na leitura (original e outro código) e as referências da grade. <code>proximo</code> é o <code>apos</code> da próxima página (null na última). 422 offline_desligado sem a venda offline na empresa e na estação.",
+        "description": "Carga da venda offline (etapa 7a): os produtos ativos para a estação vender sem conexão, em páginas por código (<code>apos</code>, <code>quantos</code> até 2000; padrão 1000). Cada produto traz as unidades (sigla, fracionável, balança, código de barras da embalagem, preço para o cliente padrão da empresa), os outros códigos aceitos na leitura (original e outro código) e as referências da grade. <code>proximo</code> é o <code>apos</code> da próxima página (null na última). Na estação de NFC-e (etapa 7b), a primeira página traz <code>fiscal</code> (emitente, série com o último número, ambiente, endereços do QR Code e da consulta, responsável técnico e o prazo de transmissão; <code>disponivel: false</code> com o <code>motivo</code> quando falta algo) e cada produto traz <code>tributacao</code> pela transação da estação </code> quando ela não pode ser calculada sem conexão. 422 offline_desligado sem a venda offline na empresa e na estação.",
         "responses": {
           "default": {
             "description": ""
           }
         },
-        "security": [
-          {
-            "apiKeyAuth": [],
-            "tokenApiSax": []
-          }
-        ]
+        "security": []
       }
     },
     "/pdv/clientes": {
@@ -91947,7 +91942,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Grava a venda direto no faturamento (nota de saída com o perfil da Venda rápida), numa transação só: itens com o estoque, impostos, títulos, baixa dos títulos à vista no caixa aberto do operador (dinheiro com troco, PIX e cartões; \"a prazo\" pela forma do cliente), dados do consumidor da NFC-e (CPF/nome), autorizações usadas e o registro da venda da estação. Corpo: <code>{ empresa, chave (UUID da estação), cliente, cpf, nome, vendedor, itens: [{ produto, quantidade, valor_unitario, desconto, unidade_id, multiplicado, lotes }], desconto_geral, total, pagamentos: { dinheiro, pix (valor ou { valor, cobrancas: [id do POST /pdv/pix] }), cartoes: [{ cartao, valor, parcelas, doc, autorizacao }], prazo }, autorizacoes: [token], offline, vendida_em }</code>. A chave torna a gravação idempotente: a mesma venda de novo devolve a já gravada com <code>repetida: true</code>. Caixa obrigatório (422 caixa_fechado). Valor unitário diferente do preço exige 020.02, desconto 020.08, multiplicador conforme a empresa (020.12), preço abaixo do mínimo 020.03, venda bloqueada 020.04: sem a permissão, 403 precisa_autorizacao com a <code>permissao</code> para pedir a senha do supervisor. Total diferente do calculado: 409 total_diferente. As cobranças PIX informadas precisam estar pagas (ou confirmadas pelo operador), ser desta estação e não usadas, com a soma igual ao PIX da venda (422 pix_invalido / pix_valor_diferente); o PIX é baixado na conta da cobrança e a cobrança fica ligada à nota e ao título.",
+        "description": "null0",
         "responses": {
           "default": {
             "description": ""
@@ -92010,7 +92005,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "null3",
+        "description": "Tenta de novo a NFC-e da venda pelo SysNF: não emitida ou rejeitada é emitida; pendente é consultada na SEFAZ (nunca reenviada). Corpo opcional <code>{ cpf, nome }</code> corrige o consumidor, só enquanto a NFC-e não foi enviada (409 nfce_enviada). Devolve <code>nfce</code> com a situação (A autorizada, R rejeitada, P pendente, N não emitida...), a chave e o motivo.",
         "parameters": [
           {
             "name": "chave",

@@ -241,7 +241,10 @@ async function gravar(corpo, { req, perfil = null, aoGravar = null } = {}) {
 
 		let numeracao;
 		try {
-			numeracao = await nucleo.numeroDaSerie({ serie: num(c.serie.CODIGO), informado: n.numeroNf, cliFor: n.cliFor, codigoCliFor: n.codigoCliFor }, { transaction: t });
+			// SAX PDV em contingência (etapa 7b): o número já foi dado pela estação, sem conexão, e está no documento entregue
+			numeracao = perfil && perfil.numeroFixo
+				? await nucleo.numeroFixoDaSerie({ serie: num(c.serie.CODIGO), numero: perfil.numeroFixo }, { transaction: t })
+				: await nucleo.numeroDaSerie({ serie: num(c.serie.CODIGO), informado: n.numeroNf, cliFor: n.cliFor, codigoCliFor: n.codigoCliFor }, { transaction: t });
 		} catch (e) {
 			if (e instanceof nucleo.ErroNumeracao) throw new ErroNotaSaida(e.status, e.message, [e.message]);
 			throw e;
