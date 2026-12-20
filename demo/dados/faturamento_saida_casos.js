@@ -168,9 +168,10 @@ async function gerar(ctx = { contagem: {}, avisos: [] }) {
   await bloqueioVenda();
   const usd = await moeda();
   const devolucao = await transacaoDevolucaoFinanceiro();
-  // Colaborador 7: fatura e estorna a ordem, fatura pedido e emite nota manual, sem liberar a venda bloqueada (031.08)
+  // Colaborador 7: fatura e estorna a ordem, fatura pedido e emite nota manual, sem liberar a venda bloqueada (031.08);
+  // com Clientes > Consultar (001.01), sem a qual a busca de cliente da nota manual volta vazia para vendedor
   await u.sql(`INSERT IGNORE INTO ${T('principal', 'permissoes')} (VENDEDOR, OPCOES) VALUES
-    (7, '330.01'), (7, '330.04'), (7, '330.07'), (7, '330.09'), (7, '033.01'), (7, '033.20'), (7, '019.03'), (7, '019.09'), (7, '019.16'), (7, '031.01')`);
+    (7, '001.01'), (7, '330.01'), (7, '330.04'), (7, '330.07'), (7, '330.09'), (7, '033.01'), (7, '033.20'), (7, '019.03'), (7, '019.09'), (7, '019.16'), (7, '031.01')`);
   // ... e as transações de venda e de serviços liberadas na empresa 1 (Colaboradores > Transações liberadas)
   for (const tr of [1, 19]) {
     const [ja] = await u.sql(`SELECT CODIGO FROM ${T('principal', 'transacoes_vendedor')} WHERE VENDEDOR = 7 AND COD_TRANSACAO = ? AND EMPRESA = 1`, [tr]);
