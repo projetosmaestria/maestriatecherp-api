@@ -8724,18 +8724,15 @@
     },
     "/fornecedor/parametros": {
       "get": {
-        "description": "Permissão do usuário de integração: <b>002.01</b>.",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          }
-        },
         "tags": [
           "Fornecedores"
         ],
+        "description": "Opções do formulário e da listagem que dependem da base: opção do Simples para IBS/CBS (tem_opcao_simples_ibscbs, opcoes_simples_ibscbs) e chamada_capital (true com o módulo Shopping liberado).<br><br>Permissão do usuário de integração: <b>002.01</b>.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
         "summary": "Consultar - Fornecedores",
         "security": [
           {
@@ -8905,6 +8902,33 @@
           "Fornecedores"
         ],
         "summary": "Consultar - Fornecedores",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/fornecedor/{id}/chamada-capital": {
+      "put": {
+        "tags": [
+          "Fornecedores"
+        ],
+        "description": "Agrupar (S) ou desagrupar (N) os imóveis do proprietário no faturamento da chamada de capital do Shopping (cad_forn.AGRUP_CHAMADACAP). Corpo: { agrupar: \"S\" | \"N\" }. Só com o módulo Shopping liberado (422 sem ele). Permissão 002.03; grava a auditoria.<br><br>Permissão do usuário de integração: <b>002.03</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "summary": "Alterar - Fornecedores",
         "security": [
           {
             "apiKeyAuth": []

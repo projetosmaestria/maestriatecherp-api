@@ -15,6 +15,7 @@ const { QueryTypes } = require('sequelize');
 const contatos = require('./fornecedor_contatos');
 const opcaoSimples = require('../../utils/opcao_simples_ibscbs');
 const documentos = require('../../utils/documentos');
+const modulos = require('../../utils/modulos_cliente');
 
 // Permissões de Cadastros > Colaboradores > Configurar Permissões > Cadastros > 002 - Fornecedores
 const PERMISSAO_NOVO = '002.02';
@@ -48,6 +49,7 @@ const LOG = {
 		nome_titular_conta: 'Titular da conta', chave_pix: 'Chave PIX', prazo_entrega_estado: 'Prazos de entrega por UF',
 		marketplace: 'IDs nos marketplaces', transportadora_mercos: 'IDs no Mercos', contatos: 'Contatos',
 		opcao_simples_ibscbs: opcaoSimples.ROTULO,
+		agrup_chamadacap: 'Agrupa os imóveis na chamada de capital',
 	},
 };
 // Bancos do cliente que também guardam o código do fornecedor (as tabelas sem prefixo ficam no _publico)
@@ -233,10 +235,49 @@ module.exports.codigosFiltrados = async function(req, filtros = {}) {
 /** GET /fornecedor/parametros: opções do formulário que dependem do script aplicado na base da empresa. */
 module.exports.parametros = async function(req, res) {
 	try {
-		res.json({ tem_opcao_simples_ibscbs: await opcaoSimples.disponivel('cad_forn'), opcoes_simples_ibscbs: opcaoSimples.OPCOES })
+		res.json({
+			tem_opcao_simples_ibscbs: await opcaoSimples.disponivel('cad_forn'), opcoes_simples_ibscbs: opcaoSimples.OPCOES,
+			// Módulo Shopping liberado: a tela mostra "Agrupar/desagrupar na chamada de capital" e o campo na prévia
+			chamada_capital: await modulos.ativo('shopping').catch(() => false),
+		})
 	} catch (erro) {
 		console.log(erro)
 		res.status(500).json({ message: 'Não foi possível carregar as opções do cadastro de fornecedores.' })
+	}
+}
+
+/**
+ * PUT /fornecedor/:id/chamada-capital { agrupar: 'S' | 'N' } — "Agrupar/desagrupar proprietário na chamada de capital"
+ * do desktop (u_consultafornecedor.pas, ppAgruparFaturChamadaCapClick): com S, os imóveis do proprietário saem num
+ * só faturamento na chamada de capital do Shopping. Só com o módulo Shopping liberado; exige Alterar (002.03), como
+ * qualquer alteração do cadastro (o desktop não conferia permissão), e grava a auditoria.
+ */
+module.exports.chamadaCapital = async function(req, res) {
+	if (!await helper.verificarPermissao(PERMISSAO_ALTERAR, req.userId)) return semPermissao(res, 'alterar', 'Alterar (002.03)')
+	try {
+		if (!await modulos.ativo('shopping').catch(() => false)) {
+			return res.status(422).json({ message: 'O agrupamento na chamada de capital só vale com o módulo Shopping liberado para a empresa.' })
+		}
+		const agrupar = String((req.body || {}).agrupar || '').toUpperCase()
+		if (!['S', 'N'].includes(agrupar)) return res.status(422).json({ message: 'Informe agrupar = S ou N.', erros: ['Informe agrupar = S ou N.'] })
+		const codigo = Number(helper.verificarDecodificarPk(req.params.id)) || 0
+		const [f] = await publico.query('SELECT CODIGO codigo, TRIM(RAZAO_SOCIAL) razao_social, AGRUP_CHAMADACAP agrup_chamadacap FROM cad_forn WHERE CODIGO = :codigo',
+			{ replacements: { codigo }, type: QueryTypes.SELECT })
+		if (!f) return res.status(404).json({ message: 'Fornecedor não encontrado.' })
+		if (f.agrup_chamadacap !== agrupar) {
+			await publico.query('UPDATE cad_forn SET AGRUP_CHAMADACAP = :agrupar WHERE CODIGO = :codigo', { replacements: { agrupar, codigo } })
+			await auditoria.registrar(req, {
+				...LOG, registroId: codigo, acao: 'A', antes: { agrup_chamadacap: f.agrup_chamadacap }, depois: { agrup_chamadacap: agrupar },
+				descricao: `${f.razao_social}: ${agrupar === 'S' ? 'agrupou' : 'desagrupou'} os imóveis na chamada de capital`,
+			})
+		}
+		res.json({
+			codigo: helper.verificarCodificarPk(codigo), agrup_chamadacap: agrupar,
+			message: agrupar === 'S' ? 'Os imóveis deste proprietário serão agrupados no faturamento da chamada de capital.' : 'Os imóveis deste proprietário serão faturados separadamente na chamada de capital.',
+		})
+	} catch (erro) {
+		console.error('Chamada de capital do fornecedor:', erro)
+		res.status(500).json({ message: 'Não foi possível alterar o agrupamento na chamada de capital agora.' })
 	}
 }
 
