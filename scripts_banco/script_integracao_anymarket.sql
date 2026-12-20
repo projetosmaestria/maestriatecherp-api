@@ -24,6 +24,12 @@
 --                                              e o retorno (nota, XML, rastreio, cancelamento).
 --   5. log_anymarket (xlog)                    NOVA, só da web: log das chamadas à AnyMarket (sem token nem dados
 --                                              pessoais).
+--   6. Catálogo (etapa 2, 20/12/2026)          integracao_anymarket.ESTOQUE_POR_LOCAL (N/S, aceita nulo; S = estoque de
+--                                              cada setor no seu local da AnyMarket); vínculos que o envio do catálogo
+--                                              lê: cad_pgru.CATEGORIA_PRODUTO_ID (categoria do grupo) e as
+--                                              características de medida da integração — órfãos viram NULL. Os ids
+--                                              da AnyMarket (ANYMARKET_ID de cad_pmar, cad_categ, cad_pgru, subgrupos
+--                                              e setores) já existem no desktop e não mudam.
 --
 -- Órfãos: nenhum registro é apagado; o campo do vínculo com registro que não existe mais vira NULL (a coluna passa a
 -- aceitar nulo só quando há órfão). Sem chave estrangeira em campos que o desktop grava com 0.
@@ -245,3 +251,23 @@ CREATE TABLE IF NOT EXISTS `${DB_PREFIX}_xlog`.`log_anymarket` (
   KEY `IDX_LOG_ANYMARKET_EMPRESA` (`EMPRESA_ID`, `DATA`),
   KEY `IDX_LOG_ANYMARKET_DATA` (`DATA`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8 COMMENT='AnyMarket: log das chamadas a AnyMarket (SAX Web)';
+
+-- 6. Catálogo (etapa 2) -----------------------------------------------------------------------------------------
+USE `${DB_PREFIX}_principal`;
+
+SET @existe := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = '${DB_PREFIX}_principal' AND TABLE_NAME = 'integracao_anymarket' AND COLUMN_NAME = 'ESTOQUE_POR_LOCAL');
+SET @sql := IF(@existe = 0, 'ALTER TABLE `${DB_PREFIX}_principal`.`integracao_anymarket` ADD COLUMN `ESTOQUE_POR_LOCAL` ENUM(''N'',''S'') DEFAULT ''N'' COMMENT ''SAX Web: S = estoque de cada setor enviado ao seu local de estoque da AnyMarket (stockLocalId), N = a soma dos setores, como o desktop''', 'SELECT 1');
+PREPARE st FROM @sql; EXECUTE st; DEALLOCATE PREPARE st;
+SELECT 'integracao_anymarket: caracteristicas de medida orfas (viram NULL)' AS aviso, COUNT(*) AS qtd FROM `${DB_PREFIX}_principal`.`integracao_anymarket` i
+ WHERE (IFNULL(i.`CARACTERISTICA_LARGURA_ID`, 0) <> 0 AND NOT EXISTS (SELECT 1 FROM `${DB_PREFIX}_publico`.`caracteristicas` c WHERE c.`CODIGO` = i.`CARACTERISTICA_LARGURA_ID`))
+    OR (IFNULL(i.`CARACTERISTICA_ALTURA_ID`, 0) <> 0 AND NOT EXISTS (SELECT 1 FROM `${DB_PREFIX}_publico`.`caracteristicas` c WHERE c.`CODIGO` = i.`CARACTERISTICA_ALTURA_ID`))
+    OR (IFNULL(i.`CARACTERISTICA_COMPRIMENTO_ID`, 0) <> 0 AND NOT EXISTS (SELECT 1 FROM `${DB_PREFIX}_publico`.`caracteristicas` c WHERE c.`CODIGO` = i.`CARACTERISTICA_COMPRIMENTO_ID`));
+UPDATE `${DB_PREFIX}_principal`.`integracao_anymarket` i SET i.`CARACTERISTICA_LARGURA_ID` = NULL WHERE IFNULL(i.`CARACTERISTICA_LARGURA_ID`, 0) <> 0 AND NOT EXISTS (SELECT 1 FROM `${DB_PREFIX}_publico`.`caracteristicas` c WHERE c.`CODIGO` = i.`CARACTERISTICA_LARGURA_ID`);
+UPDATE `${DB_PREFIX}_principal`.`integracao_anymarket` i SET i.`CARACTERISTICA_ALTURA_ID` = NULL WHERE IFNULL(i.`CARACTERISTICA_ALTURA_ID`, 0) <> 0 AND NOT EXISTS (SELECT 1 FROM `${DB_PREFIX}_publico`.`caracteristicas` c WHERE c.`CODIGO` = i.`CARACTERISTICA_ALTURA_ID`);
+UPDATE `${DB_PREFIX}_principal`.`integracao_anymarket` i SET i.`CARACTERISTICA_COMPRIMENTO_ID` = NULL WHERE IFNULL(i.`CARACTERISTICA_COMPRIMENTO_ID`, 0) <> 0 AND NOT EXISTS (SELECT 1 FROM `${DB_PREFIX}_publico`.`caracteristicas` c WHERE c.`CODIGO` = i.`CARACTERISTICA_COMPRIMENTO_ID`);
+
+USE `${DB_PREFIX}_publico`;
+
+SELECT 'cad_pgru.CATEGORIA_PRODUTO_ID: orfaos (viram NULL)' AS aviso, COUNT(*) AS qtd FROM `${DB_PREFIX}_publico`.`cad_pgru` g
+ WHERE IFNULL(g.`CATEGORIA_PRODUTO_ID`, 0) <> 0 AND NOT EXISTS (SELECT 1 FROM `${DB_PREFIX}_publico`.`cad_categ` c WHERE c.`CODIGO` = g.`CATEGORIA_PRODUTO_ID`);
+UPDATE `${DB_PREFIX}_publico`.`cad_pgru` g SET g.`CATEGORIA_PRODUTO_ID` = NULL WHERE IFNULL(g.`CATEGORIA_PRODUTO_ID`, 0) <> 0 AND NOT EXISTS (SELECT 1 FROM `${DB_PREFIX}_publico`.`cad_categ` c WHERE c.`CODIGO` = g.`CATEGORIA_PRODUTO_ID`);
