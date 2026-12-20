@@ -1549,11 +1549,39 @@
             "in": "path",
             "required": true,
             "type": "string"
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "data_inicial",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "data_final",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "agrupar",
+            "in": "query",
+            "type": "string"
           }
         ],
         "responses": {
-          "default": {
-            "description": ""
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         },
         "tags": [
@@ -1579,8 +1607,11 @@
           }
         ],
         "responses": {
-          "default": {
-            "description": ""
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         },
         "tags": [
@@ -1606,8 +1637,11 @@
           }
         ],
         "responses": {
-          "default": {
-            "description": ""
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         },
         "tags": [
@@ -1633,8 +1667,68 @@
           }
         ],
         "responses": {
-          "default": {
-            "description": ""
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "Clientes"
+        ],
+        "summary": "Consultar - Clientes",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/cliente/{id}/conta_corrente": {
+      "get": {
+        "description": "Conta corrente do cliente (Imprimir do desktop): notas de saída do cliente no período (sem as canceladas), com total, recebido, a receber, vencido e agrupado dos títulos de cada nota e, com itens=1, os itens. Filtros: data_inicial, data_final (AAAA-MM-DD), filial (só as liberadas ao usuário), so_financeiro=1 (só notas com títulos). Permissão 001.05; cliente de outro vendedor exige 001.22. Devolve também as empresas liberadas para o filtro.<br><br>Permissão do usuário de integração: <b>001.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "data_inicial",
+            "in": "query"
+          },
+          {
+            "name": "data_final",
+            "in": "query"
+          },
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "so_financeiro",
+            "in": "query"
+          },
+          {
+            "name": "itens",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         },
         "tags": [
@@ -1660,8 +1754,14 @@
           }
         ],
         "responses": {
-          "default": {
-            "description": ""
+          "200": {
+            "description": "OK"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         },
         "tags": [
@@ -1683,6 +1783,11 @@
             "name": "id",
             "in": "path",
             "required": true,
+            "type": "string"
+          },
+          {
+            "name": "offset",
+            "in": "query",
             "type": "string"
           }
         ],

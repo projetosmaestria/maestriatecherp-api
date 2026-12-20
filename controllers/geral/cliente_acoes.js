@@ -17,6 +17,7 @@ const saldosTerceiros = require('../../services/estoque/saldos_terceiros');
  *   GET /cliente/:id/saldos              001.17  movimentos de saldo/R.M.A. (mvto_saldos) e saldo por produto
  *   GET /cliente/:id/historicos          001.10  históricos do cliente gravados pelo desktop (cad_clie_auditoria)
  *   GET /cliente/:id/historico_vendedor  001.36  trocas de vendedor (historico_vendedor_cliente)
+ *   GET /cliente/:id/conta_corrente      001.05  notas do período com recebido/a receber dos títulos e os itens (Imprimir)
  *   PUT /cliente/:id/credito             364.01  crédito liberado (até o crédito disponível), como MostraCredito.pas
  *   GET|POST /cliente/:id/contatos_efetuados, DELETE /cliente/:id/contatos_efetuados/:contato
  *                                        482.01/.02/.04  "Efetuar contato" (Gestão de Vendas); cliente de outro vendedor:
@@ -322,6 +323,106 @@ module.exports.registrarTrocaVendedor = async function (req, cliente, anterior, 
 	});
 };
 
+// ---------------------------------------------------------------- Conta corrente do cliente (Imprimir do desktop)
+
+/*
+ * "Imprimir > Conta corrente do cliente" da consulta de clientes (u_relatorioContaCorrenteClientes.pas +
+ * relatorioContaCorrenteCliente.fr3): notas do cliente no período, com o total, o recebido e o que falta receber dos
+ * títulos de cada nota e, opcionalmente, os itens. Permissão de relatórios do cadastro (001.05, a do Imprimir) e 001.22
+ * para clientes de outros vendedores; só as empresas liberadas ao usuário. Corrige o desktop: o filtro de empresa era
+ * ignorado, notas canceladas entravam, título agrupado em outro título contava como "a pagar" e os itens vinham de
+ * qualquer movimento com o mesmo número (transferências e requisições), somados por produto.
+ */
+PERMISSOES.relatorios = { codigo: '001.05', nome: 'Relatórios', acao: 'emitir relatórios de clientes', caminho: CAMINHO_001 };
+const LIMITE_NOTAS_CC = 3000;
+const RECEBIDO_CC = "(IFNULL(r.VALOR_PAGO, 0) > 0 OR r.DATA_PGTO > '1900-01-01')";
+
+/** GET /cliente/:id/conta_corrente?data_inicial&data_final&filial&itens=1&so_financeiro=1 */
+module.exports.contaCorrente = async function (req, res) {
+	/* #swagger.description = 'Conta corrente do cliente (Imprimir do desktop): notas de saída do cliente no período (sem as canceladas), com total, recebido, a receber, vencido e agrupado dos títulos de cada nota e, com itens=1, os itens. Filtros: data_inicial, data_final (AAAA-MM-DD), filial (só as liberadas ao usuário), so_financeiro=1 (só notas com títulos). Permissão 001.05; cliente de outro vendedor exige 001.22. Devolve também as empresas liberadas para o filtro.' */
+	try {
+		const c = await clienteDaAcao(req, res, PERMISSOES.relatorios);
+		if (!c) return;
+		const pri = PRINCIPAL();
+		const fin = `${P()}_financeiro`;
+		const q = req.query || {};
+		const r = { cliente: c.codigo, hoje: new Date().toISOString().slice(0, 10) };
+		const filtros = [];
+		if (dataValida(q.data_inicial)) { filtros.push('nf.DATA_EMISSAO >= :inicial'); r.inicial = q.data_inicial; }
+		if (dataValida(q.data_final)) { filtros.push('nf.DATA_EMISSAO <= :final'); r.final = q.data_final; }
+		if (r.inicial && r.final && r.inicial > r.final) return res.status(422).json({ message: 'A data inicial é maior que a final.', erros: ['A data inicial é maior que a final.'] });
+		const filial = n(q.filial);
+		if (filial) {
+			if (!(await filiais.liberada(req, filial))) return res.status(403).json({ message: 'Você não tem acesso a esta empresa. Peça a liberação em Colaboradores &gt; Liberação de filial.' });
+			filtros.push('nf.FILIAL = :filial'); r.filial = filial;
+		}
+		if (q.so_financeiro === '1') filtros.push(`EXISTS (SELECT 1 FROM ${fin}.ct_receb r WHERE r.CHAVE_MVTO = nf.CODIGO)`);
+		const fNf = await filiais.condicao(req, 'nf.FILIAL');
+		const fEmp = await filiais.condicao(req, 'e.FILIAL');
+		const [empresas, notas] = await Promise.all([
+			consultar(`SELECT e.FILIAL filial, TRIM(e.NOME_REDUZ) nome FROM ${pri}.empresas e WHERE e.SITUACAO = 'A'${fEmp} ORDER BY e.FILIAL`, {}),
+			consultar(`SELECT nf.CODIGO codigo, nf.FILIAL filial, TRIM(s.NOME) serie, nf.NUMERO_NF numero, DATE_FORMAT(nf.DATA_EMISSAO, '%Y-%m-%d') emissao,
+				nf.TOTAL_PRODUTOS total_produtos, nf.TOTAL_NF total_nf, TRIM(t.NOME) transacao,
+				f.titulos, f.recebido, f.a_receber, f.vencido, f.agrupado
+				FROM ${pri}.cad_nf nf
+				LEFT JOIN ${pri}.series s ON s.FILIAL = nf.FILIAL AND s.CODIGO = nf.SERIE
+				LEFT JOIN ${pri}.transacoes t ON t.FILIAL = nf.FILIAL AND t.CODIGO = nf.TRANSACAO
+				LEFT JOIN (SELECT r.CHAVE_MVTO, COUNT(*) titulos,
+					SUM(IF(${RECEBIDO_CC}, r.VALOR, 0)) recebido,
+					SUM(IF(NOT ${RECEBIDO_CC} AND IFNULL(r.AGRUP_DESTINO, 0) = 0, r.VALOR, 0)) a_receber,
+					SUM(IF(NOT ${RECEBIDO_CC} AND IFNULL(r.AGRUP_DESTINO, 0) = 0 AND r.VENCIMENTO < :hoje, r.VALOR, 0)) vencido,
+					SUM(IF(NOT ${RECEBIDO_CC} AND IFNULL(r.AGRUP_DESTINO, 0) > 0, r.VALOR, 0)) agrupado
+					FROM ${fin}.ct_receb r
+					WHERE r.CHAVE_MVTO IN (SELECT x.CODIGO FROM ${pri}.cad_nf x WHERE x.CLI_FOR = 'C' AND x.CODIGO_CLI_FOR = :cliente)
+					GROUP BY r.CHAVE_MVTO) f ON f.CHAVE_MVTO = nf.CODIGO
+				WHERE nf.CLI_FOR = 'C' AND nf.CODIGO_CLI_FOR = :cliente AND COALESCE(nf.CANCELADA, 'N') <> 'S'${fNf}${filtros.length ? ' AND ' + filtros.join(' AND ') : ''}
+				ORDER BY nf.FILIAL, nf.DATA_EMISSAO, nf.CODIGO LIMIT ${LIMITE_NOTAS_CC + 1}`, r),
+		]);
+		const limiteAtingido = notas.length > LIMITE_NOTAS_CC;
+		if (limiteAtingido) notas.length = LIMITE_NOTAS_CC;
+		const itensPorNota = new Map();
+		if (q.itens === '1' && notas.length) {
+			const codigos = notas.map((x) => x.codigo);
+			const [produtos, servicos] = await Promise.all([
+				consultar(`SELECT m.CHAVE_MVTO nota, m.ITEM item, m.PRODUTO codigo, TRIM(p.DESCRICAO) descricao, ${estoqueUnidades.sql.colunasItem('m')}, m.TOTAL total
+					FROM ${pri}.mvto_produtos m LEFT JOIN cad_prod p ON p.CODIGO = m.PRODUTO
+					WHERE m.CHAVE_MVTO IN (:codigos) AND m.TIPO = 'F' AND COALESCE(m.CANCELADA, 'N') = 'N' ORDER BY m.CHAVE_MVTO, m.ITEM`, { codigos }),
+				consultar(`SELECT m.CHAVE_MVTO nota, m.ITEM item, m.SERVICO codigo, COALESCE(NULLIF(TRIM(sv.APLICACAO), ''), TRIM(m.COMPLEMENTO)) descricao,
+					m.QUANTIDADE quantidade, '' unidade, m.VALOR_UNITARIO unitario, m.TOTAL total
+					FROM ${pri}.mvto_servicos m LEFT JOIN cad_serv sv ON sv.CODIGO = m.SERVICO
+					WHERE m.CHAVE_MVTO IN (:codigos) AND COALESCE(m.CANCELADA, 'N') = 'N' ORDER BY m.CHAVE_MVTO, m.ITEM`, { codigos }),
+			]);
+			for (const [tipo, lista] of [['produto', produtos], ['servico', servicos]]) {
+				for (const l of lista) {
+					const campos = tipo === 'produto' ? estoqueUnidades.camposItem(l) : { quantidade: n(l.quantidade), unidade: '' };
+					if (!itensPorNota.has(l.nota)) itensPorNota.set(l.nota, []);
+					itensPorNota.get(l.nota).push({ tipo, item: n(l.item), codigo: n(l.codigo), descricao: l.descricao || '', ...campos, unitario: n(l.unitario), total: r2(l.total) });
+				}
+			}
+		}
+		const totais = { notas: notas.length, total_produtos: 0, total_nf: 0, recebido: 0, a_receber: 0, vencido: 0, agrupado: 0 };
+		const lista = notas.map((x) => {
+			const nota = {
+				codigo: n(x.codigo), filial: n(x.filial), serie: x.serie || '', numero: n(x.numero), emissao: x.emissao, transacao: x.transacao || '',
+				total_produtos: r2(x.total_produtos), total_nf: r2(x.total_nf), titulos: n(x.titulos),
+				recebido: r2(x.recebido), a_receber: r2(x.a_receber), vencido: r2(x.vencido), agrupado: r2(x.agrupado),
+			};
+			for (const k of ['total_produtos', 'total_nf', 'recebido', 'a_receber', 'vencido', 'agrupado']) totais[k] = r2(totais[k] + nota[k]);
+			if (q.itens === '1') nota.itens = itensPorNota.get(x.codigo) || [];
+			return nota;
+		});
+		res.json({
+			cliente: { codigo: n(c.codigo), nome: c.nome, apelido: c.apelido },
+			filtros: { data_inicial: r.inicial || '', data_final: r.final || '', filial, itens: q.itens === '1', so_financeiro: q.so_financeiro === '1' },
+			empresas: empresas.map((e) => ({ filial: n(e.filial), nome: e.nome })),
+			notas: lista, totais, limite: LIMITE_NOTAS_CC, limite_atingido: limiteAtingido,
+		});
+	} catch (erro) {
+		console.error('Erro na conta corrente do cliente:', erro);
+		res.status(500).json({ message: 'Não foi possível gerar a conta corrente do cliente.' });
+	}
+};
+
 // ---------------------------------------------------------------- Efetuar contato (Gestão de Vendas > Contatos efetuados)
 
 /*
@@ -370,7 +471,7 @@ module.exports.contatosEfetuados = async function (req, res) {
 		if (!x) return;
 		const { ctx, c } = x;
 		if (c.outro && c.vendedor && !ctx.pode.contatos_outros_ver) return semPermissao(res, PERMISSOES_CONTATO.contatos_outros_ver);
-		res.json(await gestaoVendas().dashboardAcoes.contatos(c, ctx));
+		res.json(await gestaoVendas().dashboardAcoes.contatos(c, ctx, { offset: req.query.offset }));
 	} catch (erro) {
 		erroContato(res, erro, 'carregar os contatos do cliente');
 	}
