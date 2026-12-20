@@ -224,6 +224,32 @@ router.delete('/:id', verificarjwt, async (req, res) => {
     faturamentos.delete(req, res);
 });
 
+/* GET prévia do cancelamento do faturamento */
+router.get('/:id/cancelar', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Prévia do cancelamento de um faturamento de saída, sem gravar: documento eletrônico (<code>eletronico</code>: tipo, situação e se a empresa o emite pelo SysNF), <code>orgao</code> (<code>sysnf</code> cancela no órgão pelo SysNF, <code>nenhuma</code> nota sem documento eletrônico, <code>ja_cancelada</code> já cancelada no órgão), <code>ignorada</code> (a nota já está cancelada) e, com <code>cancela</code> = false, os <code>motivos</code> (nota de entrada, não transmitida, autorizada fora do SysNF, título pago, comissão paga, balanço encerrado...). Exige 033.03 (Cancelar - Saída).` */
+        /* #swagger.responses[200] = { description: 'Prévia.', schema: { codigo: 501, numero: 15, serie: 'NF', filial: 1, documento: 'NF-000000015', total: 150.5, emissao: '2026-12-20', eletronico: { tipo: 'nfe', nome: 'NF-e', situacao: 'A', sysnf: true }, ignorada: false, cancela: true, orgao: 'sysnf', motivos: [], justificativa: { minimo: 15, maximo: 255 } } } */
+        /* #swagger.responses[403] = { description: 'Sem a permissão 033.03 (mensagem com o caminho).' } */
+        /* #swagger.responses[404] = { description: 'Faturamento não encontrado ou não visível ao usuário.' } */
+    faturamentos.previaCancelar(req, res);
+});
+
+/* POST cancelar o faturamento */
+router.post('/:id/cancelar', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Cancela um faturamento de saída, como o desktop: a nota eletrônica autorizada é cancelada no órgão pelo SysNF (sem o SysNF, cancele no SAX desktop) e, no SAX, numa transação, o estoque volta (os itens ficam na nota, cancelados), o pedido recebe de volta o que a nota levou, os títulos em aberto saem (o da parcela do contrato e o título recebido da ordem de recebimentos só são desligados), comissões não pagas, notas referenciadas e o crédito do cliente da nota saem, a nota sai da ordem de faturamento e fica cancelada com a data, a justificativa e quem cancelou. Nota já cancelada: nada muda. Exige 033.03 (Cancelar - Saída).` */
+        /* #swagger.parameters['body'] = { in: 'body', schema: { justificativa: 'Nota emitida com o valor errado' }, description: '<code>justificativa</code> de 15 a 255 caracteres (obrigatória).' } */
+        /* #swagger.responses[200] = { description: 'Cancelado.', schema: { codigo: 501, documento: 'NF-000000015', situacao: 'cancelada', orgao: { documento: 'NF-e', situacao: 'C' }, avisos: [], message: 'Faturamento NF-000000015 cancelado.' } } */
+        /* #swagger.responses[403] = { description: 'Sem a permissão 033.03.' } */
+        /* #swagger.responses[404] = { description: 'Faturamento não encontrado.' } */
+        /* #swagger.responses[409] = { description: 'A nota não pode ser cancelada pelo SAX Web (motivos).' } */
+        /* #swagger.responses[422] = { description: 'Justificativa ausente ou fora do tamanho, ou o órgão recusou o cancelamento.' } */
+        /* #swagger.responses[502] = { description: 'O SysNF não respondeu.' } */
+    faturamentos.cancelar(req, res);
+});
+
 /* POST Transmitir */
 router.post('/transmitir', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */

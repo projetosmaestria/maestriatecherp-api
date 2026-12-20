@@ -64,7 +64,7 @@ function travar(codigo, operacao) {
 	const mapa = execucoes();
 	const atual = mapa.get(num(codigo));
 	if (atual) {
-		throw new ErroOrdem('situacao', `A ordem ${num(codigo)} já está ${atual.operacao === 'estornar' ? 'sendo estornada' : 'sendo faturada'} (iniciado às ${atual.inicio.slice(11, 16)}). Aguarde o aviso no sino.`, { em_execucao: true });
+		throw new ErroOrdem('situacao', `A ordem ${num(codigo)} já está ${({ estornar: 'sendo estornada', cancelar: 'sendo cancelada' })[atual.operacao] || 'sendo faturada'} (iniciado às ${atual.inicio.slice(11, 16)}). Aguarde o aviso no sino.`, { em_execucao: true });
 	}
 	mapa.set(num(codigo), { operacao, inicio: notificacao.agora().dataHora });
 	return () => mapa.delete(num(codigo));

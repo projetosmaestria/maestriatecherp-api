@@ -9,7 +9,8 @@ const ordens = require('../../services/vendas/ordem_faturamento');
  * Permissões do item 330 como no desktop: Acessar (330.01, também nas consultas, como o ConsultaOrdemFatur do desktop),
  * Nova (330.02), Alterar (330.03), Faturar (330.04, também "Faturar os pendentes" e a prévia), Excluir (330.05),
  * Estornar (330.07) e Visualizar/imprimir (330.09). Relatórios (330.06) vale para a exportação da grade, no front.
- * Cancelar (330.08) continua no SAX desktop. Faturar/estornar: docs/ordem_faturamento/02_faturar_estornar.md.
+ * Cancelar (330.08) desde 20/12/2026, nota a nota pelo serviço único services/financeiro/faturamento_cancelamento.js.
+ * Faturar/estornar: docs/ordem_faturamento/02_faturar_estornar.md; recebimentos e cancelar: 03_recebimentos_cancelar.md.
  */
 
 // Parâmetros > Colaboradores > Configurar Permissões > Aba Vendas > 330 - Ordens de faturamento
@@ -20,6 +21,7 @@ const PERMISSAO = {
 	faturar: { codigo: '330.04', funcao: 'Faturar (330.04)', acao: 'faturar ordens de faturamento' },
 	excluir: { codigo: '330.05', funcao: 'Excluir (330.05)', acao: 'excluir ordens de faturamento' },
 	estornar: { codigo: '330.07', funcao: 'Estornar (330.07)', acao: 'estornar ordens de faturamento' },
+	cancelar: { codigo: '330.08', funcao: 'Cancelar (330.08)', acao: 'cancelar ordens de faturamento' },
 	imprimir: { codigo: '330.09', funcao: 'Visualizar/imprimir (330.09)', acao: 'visualizar/imprimir ordens de faturamento' },
 };
 const CAMINHO_PERMISSAO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Vendas &gt; 330 - Ordens de faturamento';
@@ -172,5 +174,11 @@ module.exports.faturar = acao(PERMISSAO.faturar, 'faturar a ordem de faturamento
 /** POST /ordem_faturamento/:id/estornar — exclui as notas da ordem em segundo plano (330.07); 202. */
 module.exports.estornar = acao(PERMISSAO.estornar, 'estornar a ordem de faturamento', (req) => ordens.estornar(req.params.id, req.body || {}, req), 202);
 
-/** GET /ordem_faturamento/:id/andamento — andamento da última execução (faturar/estornar) da ordem (330.01). */
+/** GET /ordem_faturamento/:id/cancelar — prévia do cancelamento: o que acontece com cada nota (330.08). */
+module.exports.previaCancelar = acao(PERMISSAO.cancelar, 'montar a prévia do cancelamento', (req) => ordens.previaCancelar(req.params.id, req));
+
+/** POST /ordem_faturamento/:id/cancelar — cancela as notas da ordem em segundo plano, com a justificativa (330.08); 202. */
+module.exports.cancelar = acao(PERMISSAO.cancelar, 'cancelar a ordem de faturamento', (req) => ordens.cancelar(req.params.id, req.body || {}, req), 202);
+
+/** GET /ordem_faturamento/:id/andamento — andamento da última execução (faturar/estornar/cancelar) da ordem (330.01). */
 module.exports.andamento = leitura('consultar o andamento da ordem de faturamento', (req) => ordens.andamento(req.params.id, req));

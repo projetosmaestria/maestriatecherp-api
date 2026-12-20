@@ -1,0 +1,173 @@
+/*
+ * Cancelamento do faturamento de saída — serviço único (decisão C1 de 20/12/2026,
+ * docs/ordem_faturamento/03_recebimentos_cancelar.md), sem banco e sem órgão: o SysNF é falso (nenhuma nota é
+ * transmitida nem cancelada de verdade). Confere:
+ *  - justificativa de 15 a 255 caracteres (422);
+ *  - caminho no órgão: autorizada com SysNF (cancela), sem SysNF (desktop), não transmitida (excluir/estornar),
+ *    aguardando, denegada, já cancelada no órgão (só o SAX), série sem documento eletrônico;
+ *  - motivos: título pago, comissão paga; título recebido da ordem de recebimentos não impede;
+ *  - cancelar: órgão chamado com a justificativa, estoque de volta com os itens cancelados, títulos, nota cancelada
+ *    com data, justificativa e usuário, auditoria e log do desktop; órgão que recusa não desfaz nada;
+ *  - nota já cancelada é ignorada; falha no SAX depois do órgão avisa que a nota já está cancelada no órgão.
+ * Rodar: npx jest test/financeiro/faturamento_cancelamento
+ */
+process.env.MULTI_EMPRESA = 'N';
+process.env.DB_PREFIX = 'teste';
+
+const mockBanco = {};
+const mockReset = () => Object.assign(mockBanco, {
+	tabelas: ['principal.fatur_ordem', 'principal.ordens_fatur', 'principal.comis_pgto', 'principal.mvto_saldos', 'principal.ref_mvto'],
+	colunasNf: ['CANCELADA', 'DATA_CANCELAMENTO', 'JUSTIFICATIVA_CANCELAMENTO', 'VENDEDOR_ID_CANCELAMENTO'],
+	nota: { codigo: 501, numero_nf: 15, filial: 1, serie: 2, serie_nome: 'NF', situacao_nfe: 'A', cli_for: 'C', codigo_cli_for: 70, dt_saida_entrada: '2026-12-20', total_nf: 150.5, nf_devolvida: 0, ent_sai: 'S' },
+	cancelada: 'N', receber: [], pagar: [], comissaoPaga: false, itens: [{ CODIGO: 9001 }, { CODIGO: 9002 }], falharDesfazer: false, sql: [],
+});
+mockReset();
+
+jest.mock('../../databases/sq_principal', () => ({
+	query: jest.fn(async (sql, opcoes = {}) => {
+		mockBanco.sql.push({ sql, r: opcoes.replacements || {} });
+		if (mockBanco.falharDesfazer && /UPDATE teste_principal\.cad_nf SET CANCELADA/.test(sql)) throw new Error('falha simulada');
+		if (/information_schema\.TABLES/.test(sql)) return mockBanco.tabelas.map((t) => ({ s: `teste_${t.split('.')[0]}`, t: t.split('.')[1] }));
+		if (/information_schema\.COLUMNS .*TABLE_NAME = 'cad_nf'/s.test(sql)) return mockBanco.colunasNf.map((c) => ({ c }));
+		if (/information_schema\.COLUMNS/.test(sql)) return [{ c: 'PARCELA_ID' }];
+		if (/FROM teste_principal\.cad_nf n\s+WHERE n\.CODIGO IN/.test(sql)) return mockBanco.nota ? [{ ...mockBanco.nota }] : [];
+		if (/IFNULL\(CANCELADA, 'N'\) AS cancelada/.test(sql)) return [{ cancelada: mockBanco.cancelada, situacao_nfse: '', emissao: '2026-12-20', transacao: 3 }];
+		if (/FROM teste_financeiro\.ct_pagar WHERE CHAVE_MVTO/.test(sql)) return mockBanco.pagar;
+		if (/AS recebimento\s+FROM teste_financeiro\.ct_receb WHERE CHAVE_MVTO/.test(sql)) return mockBanco.receber;
+		if (/FROM teste_principal\.comis_pgto WHERE COD_NF/.test(sql) && /^SELECT/.test(sql.trim())) return mockBanco.comissaoPaga ? [{ achou: 1 }] : [];
+		if (/SELECT CODIGO FROM teste_principal\.mvto_produtos WHERE CHAVE_MVTO/.test(sql)) return mockBanco.itens;
+		return [];
+	}),
+	transaction: jest.fn(async (fn) => fn({ id: 'tx' })),
+}));
+jest.mock('../../services/estoque/movimento', () => ({ estornarVarios: jest.fn(async () => []) }));
+jest.mock('../../services/estoque/locacao_serie', () => ({ desfazerNota: jest.fn(async () => {}) }));
+jest.mock('../../services/vendas/faturar_pedido/estorno', () => ({ devolverPedidos: jest.fn(async () => []), titulosResponsavelBaixados: jest.fn(async () => []) }));
+jest.mock('../../services/financeiro/baixa/credito', () => ({ excluirDaNota: jest.fn(async () => []), usos: jest.fn(async () => new Map()) }));
+jest.mock('../../services/financeiro/baixa/credito_fornecedor', () => ({ lancar: jest.fn(async () => 1) }));
+jest.mock('../../utils/auditoria', () => ({ registrar: jest.fn(async () => {}), logDesktop: jest.fn(async () => {}) }));
+// Órgão falso: o SysNF nunca é chamado de verdade
+jest.mock('../../services/fiscal/sysnf', () => ({
+	nfe: { cancelar: jest.fn(async () => ({ situacao: 'C', mensagem: 'NF-e cancelada.', protocolo: '135260000000001' })) },
+	nfce: { cancelar: jest.fn() }, nfse: { cancelar: jest.fn(async () => ({ situacao: 'C' })) },
+}));
+
+const sysnf = require('../../services/fiscal/sysnf');
+const estoque = require('../../services/estoque/movimento');
+const estornoPedido = require('../../services/vendas/faturar_pedido/estorno');
+const auditoria = require('../../utils/auditoria');
+
+let cancelamento;
+const roteador = (doc) => ({ documento: jest.fn(async () => doc) });
+const NFE_SYSNF = { tipo: 'nfe', nome: 'NF-e', situacao: 'A', usa_sysnf: true };
+const JUST = 'Nota emitida com o valor errado';
+const executou = (re) => mockBanco.sql.some((x) => re.test(x.sql));
+
+beforeEach(() => {
+	mockReset();
+	jest.clearAllMocks();
+	// módulos novos: as listas de tabelas e colunas ficam guardadas no primeiro uso
+	jest.isolateModules(() => { cancelamento = require('../../services/financeiro/faturamento_cancelamento'); });
+});
+
+describe('regras', () => {
+	test('justificativa de 15 a 255 caracteres', () => {
+		expect(() => cancelamento.justificativaValida('curta demais')).toThrow(/de 15 a 255/);
+		expect(() => cancelamento.justificativaValida('x'.repeat(256))).toThrow(/de 15 a 255/);
+		expect(cancelamento.justificativaValida(`  ${JUST}  `)).toBe(JUST);
+	});
+	test('caminho no órgão por situação do documento', () => {
+		const c = cancelamento.caminhoNoOrgao;
+		expect(c(null)).toEqual({ acao: 'nenhuma' });
+		expect(c({ tipo: null })).toEqual({ acao: 'nenhuma' });
+		expect(c(NFE_SYSNF)).toMatchObject({ acao: 'sysnf', tipo: 'nfe' });
+		expect(c({ ...NFE_SYSNF, usa_sysnf: false }).motivo).toMatch(/cancele no SAX desktop/);
+		expect(c({ ...NFE_SYSNF, situacao: 'N' }).motivo).toMatch(/não transmitida.*Excluir.*Estornar/);
+		expect(c({ ...NFE_SYSNF, situacao: 'R' }).motivo).toMatch(/rejeitada/);
+		expect(c({ ...NFE_SYSNF, situacao: 'T' }).motivo).toMatch(/aguardando/);
+		expect(c({ ...NFE_SYSNF, situacao: 'D' }).motivo).toMatch(/denegada/);
+		expect(c({ ...NFE_SYSNF, situacao: 'C' })).toMatchObject({ acao: 'ja_cancelada' });
+	});
+});
+
+describe('análise', () => {
+	test('título pago e comissão paga impedem; título recebido da ordem de recebimentos não', async () => {
+		mockBanco.receber = [{ codigo: 1, documento: 'R-1', valor: 100, valor_pago: 100, pago: 1, tipo: 'R', preservar: 1, recebimento: 1 }];
+		let a = await cancelamento.analisar(501, { roteador: roteador(NFE_SYSNF) });
+		expect(a).toMatchObject({ pode: true, ignorada: false, motivos: [] });
+		expect(a.resumo).toMatchObject({ codigo: 501, documento: 'NF-000000015', eletronico: { tipo: 'nfe', sysnf: true } });
+
+		mockBanco.receber = [{ codigo: 2, documento: 'X-2', valor: 100, valor_pago: 100, pago: 1, tipo: 'R', preservar: 0, recebimento: 0 }];
+		mockBanco.comissaoPaga = true;
+		a = await cancelamento.analisar(501, { roteador: roteador(NFE_SYSNF) });
+		expect(a.pode).toBe(false);
+		expect(a.motivos.join(' | ')).toMatch(/título\(s\) já pago\(s\): X-2/);
+		expect(a.motivos.join(' | ')).toMatch(/comissão já paga/);
+	});
+	test('nota de entrada e não transmitida ficam de fora; nota já cancelada é ignorada', async () => {
+		mockBanco.nota.ent_sai = 'E';
+		let a = await cancelamento.analisar(501, { roteador: roteador({ ...NFE_SYSNF, situacao: 'N' }) });
+		expect(a.motivos).toEqual(expect.arrayContaining([expect.stringMatching(/nota de entrada/), expect.stringMatching(/não transmitida/)]));
+		mockReset();
+		mockBanco.cancelada = 'S';
+		a = await cancelamento.analisar(501, { roteador: roteador(NFE_SYSNF) });
+		expect(a.ignorada).toBe(true);
+		const r = await cancelamento.cancelar(501, { justificativa: JUST, roteador: roteador(NFE_SYSNF) });
+		expect(r.situacao).toBe('ja_cancelada');
+		expect(sysnf.nfe.cancelar).not.toHaveBeenCalled();
+	});
+});
+
+describe('cancelar', () => {
+	test('órgão pelo SysNF e o SAX desfeito: estoque, pedido, títulos, nota cancelada, auditoria e log', async () => {
+		mockBanco.receber = [{ codigo: 1, documento: 'R-1', valor: 100, valor_pago: 100, pago: 1, tipo: 'R', preservar: 1, recebimento: 1 }];
+		const req = { userId: 5 };
+		const r = await cancelamento.cancelar(501, { justificativa: JUST, req, roteador: roteador(NFE_SYSNF) });
+		expect(r).toMatchObject({ codigo: 501, situacao: 'cancelada', orgao: { documento: 'NF-e', situacao: 'C' } });
+		expect(sysnf.nfe.cancelar).toHaveBeenCalledWith(501, { justificativa: JUST }, expect.any(Object));
+		expect(estoque.estornarVarios).toHaveBeenCalledWith([9001, 9002], expect.objectContaining({ manterCancelado: true, observacao: 'cancelamento do faturamento' }));
+		expect(estornoPedido.devolverPedidos).toHaveBeenCalledWith(501, expect.anything());
+		expect(executou(/UPDATE teste_financeiro\.ct_receb SET CHAVE_MVTO = 0 WHERE CHAVE_MVTO = :codigo AND .*ORDEM_FATURAMENTO_RECEBIMENTO = 'S'/s)).toBe(true);
+		expect(executou(/DELETE FROM teste_financeiro\.ct_receb WHERE CHAVE_MVTO = :codigo/)).toBe(true);
+		expect(executou(/DELETE FROM teste_principal\.fatur_ordem WHERE FATUR = :nota/)).toBe(true);
+		expect(executou(/UPDATE teste_principal\.mvto_servicos SET CANCELADA = 'S'/)).toBe(true);
+		expect(executou(/DELETE FROM teste_principal\.mvto_saldos WHERE CHAVE_MVTO/)).toBe(true);
+		const nf = mockBanco.sql.find((x) => /UPDATE teste_principal\.cad_nf SET CANCELADA = 'S'/.test(x.sql));
+		expect(nf.sql).toMatch(/DATA_CANCELAMENTO = CURDATE\(\), JUSTIFICATIVA_CANCELAMENTO = :justificativa, VENDEDOR_ID_CANCELAMENTO = :usuario/);
+		expect(nf.r).toEqual({ codigo: 501, justificativa: JUST, usuario: 5 });
+		// a nota não é apagada
+		expect(executou(/DELETE FROM teste_principal\.cad_nf/)).toBe(false);
+		// o título recebido é só desligado (alteração), a nota vira cancelada (alteração)
+		expect(auditoria.registrar.mock.calls.map(([, o]) => `${o.tabela}:${o.acao}`)).toEqual(['cad_nf:A', 'ct_receb:A']);
+		expect(auditoria.logDesktop).toHaveBeenCalledWith(req, '5', expect.stringMatching(/^CANCELAMENTO DO FATURAMENTO - Número: NF-000000015; Empresa: 1; Tipo: S; Transação: 3; Cliente\/Fornec\.: 70; Valor: 150,50/));
+	});
+	test('órgão recusa: nada é desfeito no SAX', async () => {
+		sysnf.nfe.cancelar.mockRejectedValueOnce(Object.assign(new Error('Prazo de cancelamento superior ao previsto'), { status: 422 }));
+		await expect(cancelamento.cancelar(501, { justificativa: JUST, roteador: roteador(NFE_SYSNF) })).rejects.toMatchObject({ status: 422, message: expect.stringMatching(/O órgão não cancelou a NF-e: Prazo/) });
+		expect(estoque.estornarVarios).not.toHaveBeenCalled();
+		expect(executou(/UPDATE teste_principal\.cad_nf SET CANCELADA/)).toBe(false);
+	});
+	test('bloqueada: 409 com os motivos e o órgão não é chamado', async () => {
+		mockBanco.comissaoPaga = true;
+		await expect(cancelamento.cancelar(501, { justificativa: JUST, roteador: roteador(NFE_SYSNF) })).rejects.toMatchObject({ status: 409, extra: { motivos: ['comissão já paga'] } });
+		expect(sysnf.nfe.cancelar).not.toHaveBeenCalled();
+	});
+	test('falha no SAX depois do órgão: avisa que a nota já está cancelada no órgão; de novo, só o SAX', async () => {
+		mockBanco.falharDesfazer = true;
+		await expect(cancelamento.cancelar(501, { justificativa: JUST, roteador: roteador(NFE_SYSNF) }))
+			.rejects.toMatchObject({ extra: { cancelada_no_orgao: true }, message: expect.stringMatching(/está cancelada no órgão.*o órgão não é chamado outra vez/) });
+		mockBanco.falharDesfazer = false;
+		sysnf.nfe.cancelar.mockClear();
+		const r = await cancelamento.cancelar(501, { justificativa: JUST, roteador: roteador({ ...NFE_SYSNF, situacao: 'C' }) });
+		expect(r.situacao).toBe('cancelada');
+		expect(sysnf.nfe.cancelar).not.toHaveBeenCalled();
+	});
+	test('NFS-e pelo SysNF vai com o motivo 1 (erro na emissão)', async () => {
+		await cancelamento.cancelar(501, { justificativa: JUST, roteador: roteador({ tipo: 'nfse', nome: 'NFS-e', situacao: 'A', usa_sysnf: true }) });
+		expect(sysnf.nfse.cancelar).toHaveBeenCalledWith(501, { motivo: 1, justificativa: JUST }, expect.any(Object));
+	});
+	test('justificativa curta: 422 antes de qualquer leitura', async () => {
+		await expect(cancelamento.cancelar(501, { justificativa: 'errado' })).rejects.toMatchObject({ status: 422 });
+		expect(mockBanco.sql).toHaveLength(0);
+	});
+});

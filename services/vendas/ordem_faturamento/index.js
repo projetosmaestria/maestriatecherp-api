@@ -25,6 +25,7 @@ const relatorio = require('./relatorio');
 // Faturar/estornar carregados na hora: trazem o núcleo do faturar pedido e a exclusão de faturamentos (models do banco)
 const faturar = () => require('./faturar');
 const estornar = () => require('./estornar');
+const cancelar = () => require('./cancelar');
 
 module.exports = {
 	regras, catalogo, ErroOrdem: regras.ErroOrdem,
@@ -35,4 +36,5 @@ module.exports = {
 	relatorio: relatorio.gerar,
 	previaFaturar: (...a) => faturar().previa(...a), faturar: (...a) => faturar().iniciar(...a),
 	andamento: (...a) => faturar().andamento(...a), estornar: (...a) => estornar().iniciar(...a),
+	previaCancelar: (...a) => cancelar().previa(...a), cancelar: (...a) => cancelar().iniciar(...a),
 };

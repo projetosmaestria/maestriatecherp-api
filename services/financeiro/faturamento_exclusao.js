@@ -472,4 +472,6 @@ async function auditar(req, notas, { logNf = LOG_NF_EXCLUSAO, descricaoNota = de
     }
 }
 
-module.exports = { analisar, excluir, auditar, descricaoNotaExcluida, desmarcarDevolvida, estornarCreditoFornecedor, desligarDaOrdem, condicaoTituloPreservado, condicaoTituloRecebimento, titulosDaNota, motivosDaNota };
+module.exports = { analisar, excluir, auditar, descricaoNotaExcluida, desmarcarDevolvida, estornarCreditoFornecedor, desligarDaOrdem, condicaoTituloPreservado, condicaoTituloRecebimento, titulosDaNota, motivosDaNota,
+    // Usados pelo cancelamento do faturamento (services/financeiro/faturamento_cancelamento.js)
+    existentes, nomeTabela, lerNotas, creditosDaNota, balancoPosterior, documentoNota, VINCULOS_TITULO, SITUACOES };

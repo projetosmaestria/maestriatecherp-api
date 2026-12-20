@@ -15046,7 +15046,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Fatura a ordem em segundo plano: uma nota por pedido/contrato (na ordem da prévia), cada uma na sua transação, pelo mesmo motor do faturar pedido. Fatura só os pedidos que ainda não têm nota da ordem (serve também para \"Faturar os pendentes\"). O andamento fica no sino (notificação tipo ORDEM_FATURAMENTO) e em GET /ordem_faturamento/{id}/andamento. A ordem passa a faturada (F) só quando todos os pedidos têm nota; com pendências continua em aberto. Uma execução por ordem de cada vez. Exige 330.04 (e 031.08 para liberar crédito).",
+        "description": "Fatura a ordem em segundo plano: uma nota por pedido/contrato (na ordem da prévia), cada uma na sua transação, pelo mesmo motor do faturar pedido. Fatura só os pedidos que ainda não têm nota da ordem (serve também para \"Faturar os pendentes\"). Na ordem de recebimentos, uma nota por título recebido, só com os serviços da parcela e no valor do título; o título fica ligado à nota, sem gerar outro, e a nota sai no nome do responsável financeiro quando a ordem está assim. O andamento fica no sino (notificação tipo ORDEM_FATURAMENTO) e em GET /ordem_faturamento/{id}/andamento. A ordem passa a faturada (F) só quando todos os pedidos têm nota; com pendências continua em aberto. Uma execução por ordem de cada vez. Exige 330.04 (e 031.08 para liberar crédito).",
         "parameters": [
           {
             "name": "id",
@@ -15076,7 +15076,7 @@
         ],
         "responses": {
           "202": {
-            "description": "Iniciado.",
+            "description": "Iniciado (na ordem de recebimentos vem também titulos).",
             "schema": {
               "type": "object",
               "properties": {
@@ -15205,12 +15205,263 @@
         ]
       }
     },
+    "/ordem_faturamento/{id}/cancelar": {
+      "get": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Prévia do cancelamento da ordem, sem gravar: cada nota da ordem com o que acontece (<code>acao</code>: <code>orgao</code> cancela no órgão pelo SysNF e desfaz no SAX, <code>so_sax</code> nota sem documento eletrônico, <code>so_sax_orgao_cancelado</code> já cancelada no órgão, <code>ja_cancelada</code> ignorada) ou, com <code>cancela</code> = false, os <code>motivos</code> de ficar (não transmitida: use Estornar; autorizada fora do SysNF: cancele no desktop; título pago; comissão paga; balanço encerrado...). <code>ordem_cancelada_ao_fim</code> diz se a ordem vira cancelada (só quando todas as notas são canceladas). Exige 330.08.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Prévia.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "ordem": {
+                  "type": "object",
+                  "properties": {
+                    "codigo": {
+                      "type": "string",
+                      "example": "MTI="
+                    },
+                    "codigo_real": {
+                      "type": "number",
+                      "example": 12
+                    },
+                    "situacao": {
+                      "type": "string",
+                      "example": "F"
+                    }
+                  }
+                },
+                "notas": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "nota": {
+                        "type": "string",
+                        "example": "NTAx"
+                      },
+                      "codigo": {
+                        "type": "number",
+                        "example": 501
+                      },
+                      "descricao": {
+                        "type": "string",
+                        "example": "NF-15"
+                      },
+                      "pedido": {
+                        "type": "number",
+                        "example": 345
+                      },
+                      "total": {
+                        "type": "number",
+                        "example": 150.5
+                      },
+                      "eletronico": {
+                        "type": "object",
+                        "properties": {
+                          "tipo": {
+                            "type": "string",
+                            "example": "nfe"
+                          },
+                          "nome": {
+                            "type": "string",
+                            "example": "NF-e"
+                          },
+                          "situacao": {
+                            "type": "string",
+                            "example": "A"
+                          },
+                          "sysnf": {
+                            "type": "boolean",
+                            "example": true
+                          }
+                        }
+                      },
+                      "cancela": {
+                        "type": "boolean",
+                        "example": true
+                      },
+                      "ignorada": {
+                        "type": "boolean",
+                        "example": false
+                      },
+                      "acao": {
+                        "type": "string",
+                        "example": "orgao"
+                      },
+                      "motivos": {
+                        "type": "array",
+                        "example": [],
+                        "items": {}
+                      }
+                    }
+                  }
+                },
+                "resumo": {
+                  "type": "object",
+                  "properties": {
+                    "notas": {
+                      "type": "number",
+                      "example": 1
+                    },
+                    "cancelam": {
+                      "type": "number",
+                      "example": 1
+                    },
+                    "total": {
+                      "type": "number",
+                      "example": 150.5
+                    },
+                    "no_orgao": {
+                      "type": "number",
+                      "example": 1
+                    },
+                    "ficam": {
+                      "type": "number",
+                      "example": 0
+                    },
+                    "ja_canceladas": {
+                      "type": "number",
+                      "example": 0
+                    }
+                  }
+                },
+                "ordem_cancelada_ao_fim": {
+                  "type": "boolean",
+                  "example": true
+                },
+                "justificativa": {
+                  "type": "object",
+                  "properties": {
+                    "minimo": {
+                      "type": "number",
+                      "example": 15
+                    },
+                    "maximo": {
+                      "type": "number",
+                      "example": 255
+                    }
+                  }
+                },
+                "em_execucao": {}
+              },
+              "xml": {
+                "name": "main"
+              }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão 330.08 (mensagem com o caminho)."
+          },
+          "404": {
+            "description": "Ordem não encontrada ou de empresa não liberada."
+          },
+          "422": {
+            "description": "Ordem já cancelada."
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Cancela a ordem em segundo plano, nota a nota, pelo mesmo cancelamento do Gerenciador de faturamentos (POST /faturamentos/{id}/cancelar): a nota eletrônica autorizada é cancelada no órgão pelo SysNF e, no SAX, o estoque volta, os títulos em aberto saem (o título recebido da ordem de recebimentos e o da parcela do contrato só são desligados), o pedido é recalculado e a nota fica cancelada com a justificativa. Nota que não pode ser cancelada fica e é listada, sem parar as outras. A ordem vira cancelada (C) e os pedidos saem dela só quando todas as notas foram canceladas. O andamento fica no sino e em GET /ordem_faturamento/{id}/andamento. Exige 330.08.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "justificativa": {
+                  "type": "string",
+                  "example": "Serviço faturado em duplicidade"
+                },
+                "notas": {
+                  "type": "array",
+                  "example": [
+                    "NTAx"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "description": "<code>justificativa</code> de 15 a 255 caracteres (obrigatória); <code>notas</code> (opcional): só estas notas da ordem."
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Iniciado.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "notificacao": {
+                  "type": "number",
+                  "example": 83
+                },
+                "total": {
+                  "type": "number",
+                  "example": 2
+                },
+                "message": {
+                  "type": "string",
+                  "example": "Cancelamento da ordem 12 iniciado: 2 nota(s). O sino avisa quando terminar."
+                }
+              },
+              "xml": {
+                "name": "main"
+              }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão 330.08."
+          },
+          "409": {
+            "description": "A ordem já está sendo faturada, estornada ou cancelada."
+          },
+          "422": {
+            "description": "Justificativa ausente ou fora do tamanho, ordem já cancelada ou sem notas."
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/ordem_faturamento/{id}/andamento": {
       "get": {
         "tags": [
           "Vendas"
         ],
-        "description": "Andamento da última execução (faturar ou estornar) da ordem: <code>em_execucao</code> e, em <code>ultima</code>, a situação do aviso (P em processamento, C concluído, E erro), total, feitos, notas geradas/excluídas e pendências com o motivo. Exige 330.01.",
+        "description": "Andamento da última execução (faturar, estornar ou cancelar) da ordem: <code>em_execucao</code> e, em <code>ultima</code>, a situação do aviso (P em processamento, C concluído, E erro), total, feitos, notas geradas/excluídas/canceladas e pendências com o motivo. Exige 330.01.",
         "parameters": [
           {
             "name": "id",
@@ -15293,7 +15544,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Ordem completa: dados de faturamento (com os nomes), contratos/pedidos ou parcelas ligados, faturamentos (notas) gerados e o que a situação permite (<code>permite.alterar</code> só em aberto, <code>permite.excluir</code> só sem faturamentos). Exige 330.01.",
+        "description": "Ordem completa: dados de faturamento (com os nomes), contratos/pedidos ou parcelas ligados, faturamentos (notas) gerados e o que a situação permite (<code>permite.alterar</code> só em aberto, <code>permite.excluir</code> só sem faturamentos, <code>permite.faturar</code> em aberto, <code>permite.estornar</code> e <code>permite.cancelar</code> com notas e não cancelada). Exige 330.01.",
         "parameters": [
           {
             "name": "id",
@@ -31296,6 +31547,222 @@
             "description": "Not Found"
           }
         }
+      }
+    },
+    "/faturamentos/{id}/cancelar": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Prévia do cancelamento de um faturamento de saída, sem gravar: documento eletrônico (<code>eletronico</code>: tipo, situação e se a empresa o emite pelo SysNF), <code>orgao</code> (<code>sysnf</code> cancela no órgão pelo SysNF, <code>nenhuma</code> nota sem documento eletrônico, <code>ja_cancelada</code> já cancelada no órgão), <code>ignorada</code> (a nota já está cancelada) e, com <code>cancela</code> = false, os <code>motivos</code> (nota de entrada, não transmitida, autorizada fora do SysNF, título pago, comissão paga, balanço encerrado...). Exige 033.03 (Cancelar - Saída).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Prévia.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "codigo": {
+                  "type": "number",
+                  "example": 501
+                },
+                "numero": {
+                  "type": "number",
+                  "example": 15
+                },
+                "serie": {
+                  "type": "string",
+                  "example": "NF"
+                },
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "documento": {
+                  "type": "string",
+                  "example": "NF-000000015"
+                },
+                "total": {
+                  "type": "number",
+                  "example": 150.5
+                },
+                "emissao": {
+                  "type": "string",
+                  "example": "2026-12-20"
+                },
+                "eletronico": {
+                  "type": "object",
+                  "properties": {
+                    "tipo": {
+                      "type": "string",
+                      "example": "nfe"
+                    },
+                    "nome": {
+                      "type": "string",
+                      "example": "NF-e"
+                    },
+                    "situacao": {
+                      "type": "string",
+                      "example": "A"
+                    },
+                    "sysnf": {
+                      "type": "boolean",
+                      "example": true
+                    }
+                  }
+                },
+                "ignorada": {
+                  "type": "boolean",
+                  "example": false
+                },
+                "cancela": {
+                  "type": "boolean",
+                  "example": true
+                },
+                "orgao": {
+                  "type": "string",
+                  "example": "sysnf"
+                },
+                "motivos": {
+                  "type": "array",
+                  "example": [],
+                  "items": {}
+                },
+                "justificativa": {
+                  "type": "object",
+                  "properties": {
+                    "minimo": {
+                      "type": "number",
+                      "example": 15
+                    },
+                    "maximo": {
+                      "type": "number",
+                      "example": 255
+                    }
+                  }
+                }
+              },
+              "xml": {
+                "name": "main"
+              }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão 033.03 (mensagem com o caminho)."
+          },
+          "404": {
+            "description": "Faturamento não encontrado ou não visível ao usuário."
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Cancela um faturamento de saída, como o desktop: a nota eletrônica autorizada é cancelada no órgão pelo SysNF (sem o SysNF, cancele no SAX desktop) e, no SAX, numa transação, o estoque volta (os itens ficam na nota, cancelados), o pedido recebe de volta o que a nota levou, os títulos em aberto saem (o da parcela do contrato e o título recebido da ordem de recebimentos só são desligados), comissões não pagas, notas referenciadas e o crédito do cliente da nota saem, a nota sai da ordem de faturamento e fica cancelada com a data, a justificativa e quem cancelou. Nota já cancelada: nada muda. Exige 033.03 (Cancelar - Saída).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "justificativa": {
+                  "type": "string",
+                  "example": "Nota emitida com o valor errado"
+                }
+              }
+            },
+            "description": "<code>justificativa</code> de 15 a 255 caracteres (obrigatória)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cancelado.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "codigo": {
+                  "type": "number",
+                  "example": 501
+                },
+                "documento": {
+                  "type": "string",
+                  "example": "NF-000000015"
+                },
+                "situacao": {
+                  "type": "string",
+                  "example": "cancelada"
+                },
+                "orgao": {
+                  "type": "object",
+                  "properties": {
+                    "documento": {
+                      "type": "string",
+                      "example": "NF-e"
+                    },
+                    "situacao": {
+                      "type": "string",
+                      "example": "C"
+                    }
+                  }
+                },
+                "avisos": {
+                  "type": "array",
+                  "example": [],
+                  "items": {}
+                },
+                "message": {
+                  "type": "string",
+                  "example": "Faturamento NF-000000015 cancelado."
+                }
+              },
+              "xml": {
+                "name": "main"
+              }
+            }
+          },
+          "403": {
+            "description": "Sem a permissão 033.03."
+          },
+          "404": {
+            "description": "Faturamento não encontrado."
+          },
+          "409": {
+            "description": "A nota não pode ser cancelada pelo SAX Web (motivos)."
+          },
+          "422": {
+            "description": "Justificativa ausente ou fora do tamanho, ou o órgão recusou o cancelamento."
+          },
+          "502": {
+            "description": "O SysNF não respondeu."
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
       }
     },
     "/faturamentos/transmitir": {
