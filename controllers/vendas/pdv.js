@@ -42,3 +42,5 @@ module.exports.gerarPix = (req, res) => responder(res, servico.gerarPix(req, req
 module.exports.consultarPix = (req, res) => responder(res, servico.consultarPix(req, req.params.id, req.query));
 module.exports.confirmarPix = (req, res) => responder(res, servico.confirmarPix(req, req.params.id, req.body || {}));
 module.exports.cancelarPix = (req, res) => responder(res, servico.cancelarPix(req, req.params.id, req.body || {}));
+module.exports.reservarCupomNextop = (req, res) => responder(res, servico.reservarCupomNextop(req, req.body || {}), 201);
+module.exports.cancelarCupomNextop = (req, res) => responder(res, servico.cancelarCupomNextop(req, req.params.cupom, req.body || {}));

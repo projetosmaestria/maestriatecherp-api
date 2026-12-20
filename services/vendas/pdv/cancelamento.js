@@ -10,6 +10,7 @@ const estacao = require('./estacao');
 const autorizacao = require('./autorizacao');
 const fiscal = require('./fiscal');
 const consulta = require('./consulta');
+const nextop = require('./nextop');
 
 /*
  * Cancelamento do cupom no SAX PDV (020.14, etapa 4, decisões de 19/12/2026). Só as vendas do caixa aberto do
@@ -113,7 +114,9 @@ async function estornar(req, { l, est, justificativa, lidas, baixas }) {
 			+ `Transação: ${d.TRANSACAO}/${c.texto(d.TRANSACAO_NOME)}; Cliente/Fornec.: ${d.CODIGO_CLI_FOR}/${c.texto(d.CLIENTE)}; Valor: ${b.moeda(d.TOTAL_NF)} (SAX PDV; ${justificativa})`);
 		if (apagados) await c.logDesktop(t, req, operador, '3', `${apagados} CONTA(S) RECEBER (CT_RECEB) DO FATURAMENTO ${numero} EXCLUIDA(S) AO CANCELAR FATURAMENTO (SAX PDV)`);
 		for (const a of autorizadores) await c.logDesktop(t, req, operador, '5', `SAX PDV: 020.14 (${regras.AUTORIZAVEIS['020.14']}) AUTORIZADO POR ${a.apelido} NO CUPOM ${numero}`);
-		return { autorizadores, numero, titulos_apagados: apagados };
+		// Nextop: o cupom da venda fica cancelado (a estação manda o cancelamento do cupom ao monitoramento)
+		const cupomNextop = await nextop.cancelarDaNota(t, nota);
+		return { autorizadores, numero, titulos_apagados: apagados, cupomNextop, total: Number(d.TOTAL_NF) || 0 };
 	});
 }
 
@@ -182,6 +185,8 @@ async function cancelar(req, chave, corpo = {}) {
 		cartoes: ((consulta.json(l.PAGAMENTOS) || {}).cartoes || []).map((x) => ({ nome: x.nome, valor: x.valor })),
 		// PIX: a devolução ao cliente é feita pelo aplicativo do banco (o estorno no SAX tira o valor da conta do PIX)
 		pix: Number((consulta.json(l.PAGAMENTOS) || {}).pix) || 0,
+		// Nextop: cupom e total para o CancelamentoCupom da estação (null sem a integração)
+		nextop: r.cupomNextop ? { cupom: r.cupomNextop, total: r.total } : null,
 	};
 }
 

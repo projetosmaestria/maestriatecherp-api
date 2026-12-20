@@ -238,6 +238,8 @@ function normalizarVenda(corpo = {}) {
 		offline, vendidaEm, caixaSessao: Math.trunc(num(c.caixa_sessao)), nfce,
 		// Venda online depois da contingência: o último número de NFC-e que a estação usou sem conexão (a numeração normal segue dele)
 		nfceOfflineAte: Math.trunc(num(c.nfce_offline_ate)),
+		// Nextop: o cupom reservado em POST /pdv/nextop/cupom (ou da reserva da venda offline), ligado à nota ao gravar
+		cupomNextop: Math.trunc(num(c.cupom_nextop)),
 	};
 }
 

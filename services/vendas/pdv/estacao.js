@@ -3,6 +3,7 @@ const auditoria = require('../../../utils/auditoria');
 const c = require('../conferencia/comum');
 const regras = require('./regras');
 const fiscal = require('./fiscal');
+const nextop = require('./nextop');
 
 /*
  * Estação do SAX PDV (principal.pdv_estacao, script_pdv.sql): uma linha por computador (header x-estacao) e empresa,
@@ -15,7 +16,7 @@ const DOCUMENTOS = { NFCE: 'NFC-e', NAO_FISCAL: 'Não fiscal' };
 const MODELOS_FISCAIS = ['55', '65', '99'];
 
 const SQL = () => `SELECT E.ID, E.FILIAL, E.NOME, E.DESCRICAO, E.DOCUMENTO, E.SERIE_NFCE, E.SERIE_NAO_FISCAL, E.TRANSACAO, E.CAIXA,
-		E.VENDA_OFFLINE, E.ATIVA, E.VERSAO_APP, E.ULTIMO_CONTATO,
+		E.VENDA_OFFLINE, E.ATIVA, E.VERSAO_APP, E.ULTIMO_CONTATO, E.NEXTOP_CAIXA,
 		TRIM(SN.NOME) AS SERIE_NFCE_NOME, TRIM(SF.NOME) AS SERIE_NAO_FISCAL_NOME, TRIM(SN.MODELO) AS SERIE_NFCE_MODELO, TRIM(SF.MODELO) AS SERIE_NAO_FISCAL_MODELO, TRIM(T.NOME) AS TRANSACAO_NOME, TRIM(CX.NOME) AS CAIXA_NOME
 	FROM ${c.PRI()}.pdv_estacao E
 	LEFT JOIN ${c.PRI()}.series SN ON SN.CODIGO = E.SERIE_NFCE
@@ -34,6 +35,8 @@ function montar(l) {
 		caixa: l.CAIXA ? { codigo: Number(l.CAIXA), nome: c.texto(l.CAIXA_NOME) } : null,
 		venda_offline: c.sim(l.VENDA_OFFLINE), ativa: c.texto(l.ATIVA).toUpperCase() !== 'N',
 		versao_app: c.texto(l.VERSAO_APP), ultimo_contato: c.dataSql(l.ULTIMO_CONTATO),
+		// Nextop: número do caixa desta estação no monitoramento (sugerido na abertura do caixa); 0 = sem
+		nextop_caixa: Number(l.NEXTOP_CAIXA) || 0,
 	};
 }
 
@@ -85,7 +88,9 @@ async function configurar(req, corpo = {}) {
 	const serieNaoFiscal = c.inteiro(corpo.serie_nao_fiscal) || null;
 	const transacao = c.inteiro(corpo.transacao) || null;
 	const caixa = c.inteiro(corpo.caixa) || null;
+	const nextopCaixa = nextop.numeroCaixa(corpo.nextop_caixa) || null;
 	const erros = [];
+	if (nextopCaixa !== null && !(nextopCaixa >= 1 && nextopCaixa <= 999)) erros.push('O caixa da Nextop vai de 1 a 999.');
 	if (!DOCUMENTOS[documento]) erros.push('Documento inválido (use NFCE ou NAO_FISCAL).');
 	if (documento === 'NFCE' && !serieNfce) erros.push('Escolha a série da NFC-e (modelo 65) da estação.');
 	// NFC-e só pelo SysNF (decisão da etapa 4): sem ele, a estação vende só não fiscal
@@ -121,26 +126,26 @@ async function configurar(req, corpo = {}) {
 	const valores = {
 		filial, nome, descricao: c.cortar(corpo.descricao, 60), documento, serieNfce, serieNaoFiscal, transacao, caixa,
 		offline: c.marcado(corpo.venda_offline) ? 'S' : 'N', ativa: corpo.ativa === undefined || c.marcado(corpo.ativa) ? 'S' : 'N',
-		usuario: Number(req.userId) || 0,
+		usuario: Number(req.userId) || 0, nextopCaixa,
 	};
 	if (antes) {
 		await c.executar(`UPDATE ${c.PRI()}.pdv_estacao SET DESCRICAO = :descricao, DOCUMENTO = :documento, SERIE_NFCE = :serieNfce,
 			SERIE_NAO_FISCAL = :serieNaoFiscal, TRANSACAO = :transacao, CAIXA = :caixa, VENDA_OFFLINE = :offline, ATIVA = :ativa,
-			ALTERADO_POR = :usuario WHERE ID = :id`, { ...valores, id: antes.id });
+			NEXTOP_CAIXA = :nextopCaixa, ALTERADO_POR = :usuario WHERE ID = :id`, { ...valores, id: antes.id });
 	} else {
 		await c.executar(`INSERT INTO ${c.PRI()}.pdv_estacao (FILIAL, NOME, DESCRICAO, DOCUMENTO, SERIE_NFCE, SERIE_NAO_FISCAL, TRANSACAO, CAIXA,
-			VENDA_OFFLINE, ATIVA, CADASTRO, ALTERADO_POR) VALUES (:filial, :nome, :descricao, :documento, :serieNfce, :serieNaoFiscal, :transacao,
-			:caixa, :offline, :ativa, NOW(), :usuario)`, valores);
+			VENDA_OFFLINE, ATIVA, NEXTOP_CAIXA, CADASTRO, ALTERADO_POR) VALUES (:filial, :nome, :descricao, :documento, :serieNfce, :serieNaoFiscal, :transacao,
+			:caixa, :offline, :ativa, :nextopCaixa, NOW(), :usuario)`, valores);
 	}
 	const depois = await daMaquina(req, filial);
 	const resumo = (e) => e && ({
 		documento: e.documento_nome, serie_nfce: e.serie_nfce ? e.serie_nfce.nome : '', serie_nao_fiscal: e.serie_nao_fiscal ? e.serie_nao_fiscal.nome : '',
 		transacao: e.transacao ? `${e.transacao.codigo} - ${e.transacao.nome}` : '', caixa: e.caixa ? `${e.caixa.codigo} - ${e.caixa.nome}` : '',
-		venda_offline: e.venda_offline ? 'Sim' : 'Não', ativa: e.ativa ? 'Sim' : 'Não', descricao: e.descricao,
+		venda_offline: e.venda_offline ? 'Sim' : 'Não', ativa: e.ativa ? 'Sim' : 'Não', descricao: e.descricao, nextop_caixa: e.nextop_caixa ? String(e.nextop_caixa) : '',
 	});
 	await auditoria.registrar(req, {
 		tabela: 'pdv_estacao', entidade: 'Estação do SAX PDV', registroId: depois.id, acao: antes ? 'A' : 'I', antes: resumo(antes), depois: resumo(depois),
-		rotulos: { documento: 'Documento', serie_nfce: 'Série da NFC-e', serie_nao_fiscal: 'Série não fiscal', transacao: 'Transação', caixa: 'Caixa', venda_offline: 'Venda offline', ativa: 'Ativa', descricao: 'Descrição' },
+		rotulos: { documento: 'Documento', serie_nfce: 'Série da NFC-e', serie_nao_fiscal: 'Série não fiscal', transacao: 'Transação', caixa: 'Caixa', venda_offline: 'Venda offline', ativa: 'Ativa', descricao: 'Descrição', nextop_caixa: 'Caixa da Nextop' },
 		descricao: `estação ${nome} do SAX PDV ${antes ? 'alterada' : 'incluída'}`,
 	}).catch((e) => console.error('Log da estação do PDV', e && e.message));
 	return depois;
@@ -171,6 +176,8 @@ async function opcoes(req, filialQuery) {
 		series_nao_fiscais: series.filter((s) => !MODELOS_FISCAIS.includes(c.texto(s.MODELO))).map(serie),
 		transacoes: transacoes.map((t) => ({ codigo: Number(t.CODIGO), nome: c.texto(t.NOME), terminal_caixa: c.sim(t.TERM_CAIXA) })),
 		caixas: caixas.map((x) => ({ codigo: Number(x.CODIGO), nome: c.texto(x.NOME) })),
+		// Nextop ativa na empresa: a configuração mostra o "Caixa da Nextop" da estação
+		nextop: await nextop.ativa(filial),
 	};
 }
 

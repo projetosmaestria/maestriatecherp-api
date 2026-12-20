@@ -9,13 +9,14 @@ const consulta = require('./consulta');
 const cancelamento = require('./cancelamento');
 const pix = require('./pix');
 const carga = require('./carga');
+const nextop = require('./nextop');
 
 /*
  * SAX PDV (frente de caixa do SAX Separação) pela API — rotas /pdv (routes/vendas/pdv.js). Migração da Venda rápida
  * do desktop: contexto da estação, busca de produto, configuração da estação, senha do supervisor e a venda gravada
  * direto no faturamento (nota de saída com o perfil da Venda rápida), e o caixa da estação (abrir com o fundo de
  * troco, sangria, suprimento e fechamento cego), a NFC-e pelo SysNF, o cupom impresso, o cancelamento do cupom e o
- * PIX com QR Code (cobrança dinâmica no banco ou QR estático com a chave da conta).
+ * PIX com QR Code (cobrança dinâmica no banco ou QR estático com a chave da conta) e a Nextop (cupom do monitoramento).
  */
 module.exports = {
 	ErroPdv: regras.ErroPdv,
@@ -45,4 +46,6 @@ module.exports = {
 	consultarPix: pix.consultar,
 	confirmarPix: pix.confirmar,
 	cancelarPix: pix.cancelar,
+	reservarCupomNextop: nextop.reservar,
+	cancelarCupomNextop: nextop.cancelar,
 };

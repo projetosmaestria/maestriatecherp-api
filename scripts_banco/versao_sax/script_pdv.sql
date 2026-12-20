@@ -59,3 +59,7 @@ ALTER TABLE `banco_principal`.`empresa_parametros` ADD COLUMN `pdv_pix_tipo_rece
 /***CHAVE PIX DA CONTA MOVIMENTO***/
 /***IGNORAR_FALHA***/
 ALTER TABLE `banco_financeiro`.`ct_mvto` ADD COLUMN `CHAVE_PIX` varchar(77) NULL DEFAULT NULL COMMENT 'Chave PIX da conta (QR estatico do SAX PDV)';
+
+/***CAIXA DA NEXTOP DA ESTACAO DO SAX PDV***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`pdv_estacao` ADD COLUMN `NEXTOP_CAIXA` int(10) NULL DEFAULT NULL COMMENT 'Nextop: caixa desta estacao no monitoramento (1 a 999), sugerido na abertura do caixa' AFTER `VENDA_OFFLINE`;

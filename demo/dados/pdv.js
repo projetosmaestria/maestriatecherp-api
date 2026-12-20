@@ -5,7 +5,10 @@
 //   para não mudar o cálculo das outras telas;
 // - estações CAIXA-TESTE-01 (NFC-e, série 2, com a venda offline) e CAIXA-TESTE-04 (não fiscal, série 3), no caixa 1;
 // - empresa 1 emitindo NFC-e pelo SysNF simulado (demo/sysnf_simulado.js, porta 3049, subido por demo/subir.sh) e com a
-//   venda offline ligada.
+//   venda offline ligada;
+// - Nextop (monitoramento do caixa) ativa na empresa 1, com o servidor na própria máquina (127.0.0.1:8090: sem o
+//   servidor da Nextop, a estação só registra que não conseguiu enviar), as estações nos caixas 1 e 4 da Nextop e a
+//   espécie Nextop dos tipos de recebimento de dinheiro (1) e cartão (3).
 // Por SQL (configuração fiscal sem endpoint de inclusão no SAX Web). Reexecutável: apaga e recria só o que grava.
 //
 // Uso: node demo/dados/pdv.js            (recria)
@@ -104,8 +107,21 @@ async function gerar(ctx = { avisos: [], contagem: {} }) {
     PDV_VENDA_OFFLINE = 'S' WHERE FILIAL = ?`, [SYSNF_URL, EMPRESA]);
 
   // Estações: NFC-e com a venda offline (contingência) e não fiscal, as duas no caixa 1
-  await estacao('CAIXA-TESTE-01', { DESCRICAO: 'Caixa 01', DOCUMENTO: 'NFCE', SERIE_NFCE: 2, SERIE_NAO_FISCAL: null, TRANSACAO, CAIXA: 1, VENDA_OFFLINE: 'S' });
-  await estacao('CAIXA-TESTE-04', { DESCRICAO: 'Caixa 04', DOCUMENTO: 'NAO_FISCAL', SERIE_NFCE: null, SERIE_NAO_FISCAL: 3, TRANSACAO, CAIXA: 1, VENDA_OFFLINE: 'S' });
+  await estacao('CAIXA-TESTE-01', { DESCRICAO: 'Caixa 01', DOCUMENTO: 'NFCE', SERIE_NFCE: 2, SERIE_NAO_FISCAL: null, TRANSACAO, CAIXA: 1, VENDA_OFFLINE: 'S', NEXTOP_CAIXA: 1 });
+  await estacao('CAIXA-TESTE-04', { DESCRICAO: 'Caixa 04', DOCUMENTO: 'NAO_FISCAL', SERIE_NFCE: null, SERIE_NAO_FISCAL: 3, TRANSACAO, CAIXA: 1, VENDA_OFFLINE: 'S', NEXTOP_CAIXA: 4 });
+
+  // Nextop ativa na empresa 1 (as tabelas são do desktop; bases sem elas ficam sem a integração)
+  if (await u.existeTabela('principal', 'integracao_nextop')) {
+    const T = u.T('principal', 'integracao_nextop');
+    const [ja] = await u.sql(`SELECT ID FROM ${T} WHERE EMPRESA_ID = ?`, [EMPRESA]);
+    const linha = { EMPRESA_ID: EMPRESA, ATIVO: 'S', SERVIDOR: '127.0.0.1', PORTA: 8090, INTEGRAR_PEDIDO: 'N', CAIXA_PEDIDO_ID: 0 };
+    if (ja) await u.sql(`UPDATE ${T} SET ? WHERE ID = ?`, [linha, ja.ID]);
+    else await u.sql(`INSERT INTO ${T} SET ?`, [linha]);
+    await u.sql(`UPDATE ${u.T('financeiro', 'tip_rece')} SET ESPECIE_PAGAMENTO_NEXTOP = CASE TRIM(TIPO_RECEBIMENTO)
+      WHEN '01' THEN '1' WHEN '03' THEN '3' WHEN '04' THEN '3' ELSE '99' END`);
+  } else {
+    ctx.avisos.push('SAX PDV: o banco demo não tem as tabelas da Nextop (integracao_nextop); a integração fica desligada.');
+  }
 
   ctx.contagem['SAX PDV (estações e regras)'] = 5;
   return ids;

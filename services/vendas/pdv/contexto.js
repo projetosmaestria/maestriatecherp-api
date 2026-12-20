@@ -143,12 +143,15 @@ async function contexto(req, filialQuery) {
 	}));
 	const sessao = await caixa.abertaDoUsuario(null, req.userId);
 	const pixCfg = await require('./pix').resumo(emp.filial, emp.conta_pix);
+	// Nextop (monitoramento do caixa): servidor, porta, caixa e a espécie de cada forma de pagamento; null = desligada
+	const nextopCfg = await require('./nextop').configuracao(filial, est, sessao, { ...(await tiposRecebimento(filial, par.tipo_pgto_filial)), prazo: cli && cli.tipo_recebimento });
 	const avisos = [];
 	if (!est) avisos.push('Esta estação ainda não foi configurada: configure o documento, a série e o caixa (F12 > Configurar estação).');
 	else if (!est.ativa) avisos.push('Esta estação está inativa.');
 	if (!tr) avisos.push('A empresa não tem transação de saída para o terminal de caixa: marque uma em Cadastros > Transações (Terminal de caixa).');
 	if (!emp.cliente_padrao) avisos.push('A empresa não tem cliente padrão (Empresas > Parâmetros): escolha o cliente em cada venda.');
 	if (!sessao) avisos.push('Abra o caixa para vender (F12 > Abrir caixa).');
+	if (nextopCfg && !nextopCfg.caixa_estacao) avisos.push('A Nextop está ativa: informe o caixa da Nextop desta estação (F12 > Configurar estação).');
 	return {
 		empresa: { codigo: emp.filial, nome: emp.nome },
 		estacao: est, serie: serieDaEstacao(est),
@@ -165,6 +168,7 @@ async function contexto(req, filialQuery) {
 			casas_quantidade: emp.casas_quantidade, preco_cliente: par.preco_cliente,
 		},
 		venda_offline: emp.venda_offline && !!(est && est.venda_offline),
+		nextop: nextopCfg,
 		permissoes: await permissoes(req), supervisor: !!(req.restrito || helper.ehSupervisor(req.supervisor)),
 		avisos,
 	};

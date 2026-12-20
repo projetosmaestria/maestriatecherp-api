@@ -8,6 +8,7 @@ const ctx = require('./contexto');
 const estacao = require('./estacao');
 const autorizacao = require('./autorizacao');
 const regras = require('./regras');
+const nextop = require('./nextop');
 
 /*
  * Caixa no SAX PDV (etapa 3, decisões de 19/12/2026): abrir o caixa da estação (com o fundo de troco opcional),
@@ -115,9 +116,13 @@ async function contas(req, query = {}) {
 	return { contas: linhas.map((l) => ({ codigo: Number(l.codigo), nome: c.texto(l.nome) })) };
 }
 
-/** POST /pdv/caixa/abrir — { empresa, fundo_troco, conta, historico, autorizacoes }: abre o caixa da estação. */
+/**
+ * POST /pdv/caixa/abrir — { empresa, fundo_troco, conta, historico, nextop_caixa, autorizacoes }: abre o caixa da
+ * estação. Com a Nextop ativa, o caixa da Nextop (o informado ou o da estação) é obrigatório e vai para a sessão.
+ */
 async function abrir(req, corpo = {}) {
-	const { est } = await base(req, corpo.empresa);
+	const { filial, est } = await base(req, corpo.empresa);
+	const caixaNextop = await nextop.caixaDaAbertura(filial, est, corpo.nextop_caixa);
 	const lidas = autorizacao.ler(req, corpo.autorizacoes);
 	const liberadas = new Set(lidas.keys());
 	await exigir(req, liberadas, '156.01', 'abrir o caixa');
@@ -135,6 +140,7 @@ async function abrir(req, corpo = {}) {
 		r = await b.emTransacao(null, async (t) => {
 			const autorizadores = await autorizacao.consumir(t, lidas);
 			const s = await caixa.abrir(t, { usuario: req.userId, caixa: est.caixa.codigo, todos: supervisor(req) });
+			if (caixaNextop) await nextop.gravarCaixaDaSessao(t, s.id, caixaNextop);
 			const sup = fundo > 0 ? await caixa.transferirContaParaCaixa(t, {
 				sessao: s.id, conta: origem, valor: fundo, plano: p, historico: `Fundo de troco (SAX PDV ${est.descricao || est.nome})`, permitida: permitida(req),
 			}) : null;
@@ -148,6 +154,8 @@ async function abrir(req, corpo = {}) {
 	return {
 		sessao: { id: r.s.id, caixa: Number(r.s.caixa), nome: r.s.caixa_nome },
 		fundo_troco: fundo, autorizado_por: r.autorizadores,
+		// Nextop: a estação manda a abertura do caixa (valor do caixa = soma das espécies da sessão, como o desktop)
+		...(caixaNextop ? { nextop: { caixa: caixaNextop, valor: nextop.valorDoCaixa(await caixa.saldosDaSessao(null, r.s.id)) } } : {}),
 	};
 }
 
@@ -194,8 +202,14 @@ async function movimentar(req, corpo, tipo) {
  * serviço de caixa) e guarda o dinheiro contado × o calculado em pdv_fechamento. A diferença só volta com a 156.03.
  */
 async function fechar(req, corpo = {}) {
-	const { est } = await base(req, corpo.empresa);
-	await sessaoDaEstacao(req, est);
+	const { filial, est } = await base(req, corpo.empresa);
+	const aberta = await sessaoDaEstacao(req, est);
+	// Nextop: o desktop não fecha o caixa com cupom aberto (CadMov_Caixa.btnFecharCaixaClick)
+	const comNextop = await nextop.ativa(filial);
+	if (comNextop) {
+		const abertos = await nextop.abertosNaSessao(aberta.id);
+		if (abertos.length) throw nextop.erroCupomAberto(abertos, req.userId);
+	}
 	const lidas = autorizacao.ler(req, corpo.autorizacoes);
 	await exigir(req, new Set(lidas.keys()), '156.01', 'fechar o caixa');
 	if (corpo.dinheiro === undefined || corpo.dinheiro === null || corpo.dinheiro === '' || regras.num(corpo.dinheiro) < 0) {
@@ -208,6 +222,7 @@ async function fechar(req, corpo = {}) {
 			const autorizadores = await autorizacao.consumir(t, lidas);
 			const s = await sessaoDaEstacao(req, est, t);
 			const f = await caixa.fechar(t, { sessao: s.id });
+			const valorNextop = nextop.valorDoCaixa(f.saldos);
 			const calculado = regras.r2(f.saldos.dinheiro);
 			const diferenca = regras.r2(informado - calculado);
 			await b.executar(`INSERT INTO ${b.FIN()}.pdv_fechamento (SESSAO_ID, ESTACAO_ID, DINHEIRO_CALCULADO, DINHEIRO_INFORMADO, DIFERENCA, USUARIO_ID, FECHADO_EM)
@@ -215,7 +230,7 @@ async function fechar(req, corpo = {}) {
 				ON DUPLICATE KEY UPDATE ESTACAO_ID = VALUES(ESTACAO_ID), DINHEIRO_CALCULADO = VALUES(DINHEIRO_CALCULADO), DINHEIRO_INFORMADO = VALUES(DINHEIRO_INFORMADO),
 					DIFERENCA = VALUES(DIFERENCA), USUARIO_ID = VALUES(USUARIO_ID), FECHADO_EM = VALUES(FECHADO_EM)`,
 			{ sessao: s.id, estacao: est.id, calculado, informado, diferenca, usuario: Number(req.userId) || 0 }, t);
-			return { s, calculado, diferenca, autorizadores };
+			return { s, calculado, diferenca, autorizadores, valorNextop };
 		});
 	} catch (e) {
 		if (e && /pdv_fechamento/.test(String(e.message || '')) && c.tabelaNaoExiste(e)) {
@@ -232,6 +247,8 @@ async function fechar(req, corpo = {}) {
 	return {
 		fechado: true, sessao: r.s.id, informado, autorizado_por: r.autorizadores,
 		...(ve ? { calculado: r.calculado, diferenca: r.diferenca } : {}),
+		// Nextop: o fechamento do caixa vai com o valor total da sessão (como o desktop); a tela não o mostra
+		...(comNextop ? { nextop: { valor: r.valorNextop } } : {}),
 	};
 }
 

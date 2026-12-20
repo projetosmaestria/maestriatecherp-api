@@ -41,6 +41,10 @@
 --       quando a integração não tem chave própria).
 --     - principal.empresa_parametros.pdv_pix_tipo_recebimento_id: tipo de recebimento com a integração do banco que
 --       gera o QR dinâmico do PDV (NULL = só o estático).
+--  9. Nextop no PDV (decisões de 20/12/2026): principal.pdv_estacao.NEXTOP_CAIXA, o número do caixa desta estação no
+--     monitoramento da Nextop (1 a 999), sugerido na abertura do caixa (vai para financeiro.mov_caixa.NEXTOP_ID, como o
+--     "Caixa Nextop" do Movimento de caixa do desktop). As tabelas da Nextop (integracao_nextop, cupom_nextop,
+--     cupom_aberto_nextop) e as colunas mov_caixa.NEXTOP_ID e tip_rece.ESPECIE_PAGAMENTO_NEXTOP já são do desktop.
 --
 -- As autorizações na hora do supervisor (senha digitada na estação) usam a tabela xlog.conferencia_autorizacao do
 -- script_conferencia_api.sql, que precisa estar aplicado antes.
@@ -209,5 +213,14 @@ SET @existe := (SELECT COUNT(*) FROM information_schema.COLUMNS
                  WHERE TABLE_SCHEMA = '${DB_PREFIX}_financeiro' AND TABLE_NAME = 'ct_mvto' AND COLUMN_NAME = 'CHAVE_PIX');
 SET @sql := IF(@existe = 0,
   'ALTER TABLE `${DB_PREFIX}_financeiro`.`ct_mvto` ADD COLUMN `CHAVE_PIX` varchar(77) NULL DEFAULT NULL COMMENT ''Chave PIX da conta (QR estático do SAX PDV)''',
+  'SELECT 1');
+PREPARE st FROM @sql; EXECUTE st; DEALLOCATE PREPARE st;
+
+-- 9. Nextop: caixa da estação no monitoramento -------------------------------------------------------------------------
+USE `${DB_PREFIX}_principal`;
+SET @existe := (SELECT COUNT(*) FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = '${DB_PREFIX}_principal' AND TABLE_NAME = 'pdv_estacao' AND COLUMN_NAME = 'NEXTOP_CAIXA');
+SET @sql := IF(@existe = 0,
+  'ALTER TABLE `${DB_PREFIX}_principal`.`pdv_estacao` ADD COLUMN `NEXTOP_CAIXA` int(10) NULL DEFAULT NULL COMMENT ''Nextop: caixa desta estação no monitoramento (1 a 999), sugerido na abertura do caixa'' AFTER `VENDA_OFFLINE`',
   'SELECT 1');
 PREPARE st FROM @sql; EXECUTE st; DEALLOCATE PREPARE st;

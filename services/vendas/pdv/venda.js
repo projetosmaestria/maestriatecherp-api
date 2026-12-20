@@ -14,6 +14,7 @@ const estacao = require('./estacao');
 const autorizacao = require('./autorizacao');
 const fiscal = require('./fiscal');
 const contingencia = require('./contingencia');
+const nextop = require('./nextop');
 
 /*
  * Venda do SAX PDV (POST /pdv/vendas): grava direto no faturamento pela nota de saída (decisão 1), com o perfil da
@@ -286,7 +287,8 @@ async function gravar(req, corpo = {}) {
 			total, pagamentos: JSON.stringify(formas), vendida: v.vendidaEm ? v.vendidaEm.replace('T', ' ') : c.agoraSql(),
 		}, t);
 		await c.executar(`UPDATE ${c.PRI()}.pdv_estacao SET ULTIMO_CONTATO = NOW() WHERE ID = :id`, { id: est.id }, t);
-		return { autorizadores, baixa: baixaFeita ? { grupo: baixaFeita.grupo || baixaFeita.cod_baixa || null } : null };
+		const avisoNextop = v.cupomNextop ? await nextop.ligarVenda(t, { serie: serie.codigo, cupom: v.cupomNextop, nota, usuario: Number(req.userId) || 0 }) : null;
+		return { autorizadores, baixa: baixaFeita ? { grupo: baixaFeita.grupo || baixaFeita.cod_baixa || null } : null, avisoNextop };
 	};
 
 	// Venda online logo depois da contingência: os números que a estação usou sem conexão ficam reservados
@@ -309,7 +311,8 @@ async function gravar(req, corpo = {}) {
 	return {
 		chave: v.chave, nota: r.nota, numero: r.numero, serie: { codigo: r.serie.codigo, nome: r.serie.nome, modelo: r.serie.modelo },
 		total: r.total, troco: pagamento.troco, titulos: r.titulos, emitir_nfce: r.serie.modelo === '65',
-		autorizado_por: extra.autorizadores || [], avisos: r.avisos || [], repetida: false, ...(nfce ? { nfce } : {}),
+		autorizado_por: extra.autorizadores || [], avisos: [...(r.avisos || []), ...(extra.avisoNextop ? [extra.avisoNextop] : [])], repetida: false, ...(nfce ? { nfce } : {}),
+		...(v.cupomNextop ? { cupom_nextop: v.cupomNextop } : {}),
 	};
 }
 
