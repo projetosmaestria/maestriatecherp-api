@@ -23,8 +23,8 @@ const tabelas = require('../../services/integracao/mercos/tabelas');
  *   GET  /mercos/segmentos?empresa=             segmentos de clientes da Mercos (só consulta)             1014.01 / 315.01 / 433.11
  *   GET  /mercos/vinculos/:tipo/:id             vínculo do registro com a Mercos em cada empresa          1014.01 / 315.01 / 433.11
  *   PUT  /mercos/vinculos/:tipo/:id             grava as empresas enviadas (tudo ou nada)                 1014.03 / 315.03 / 433.11
- *   GET  /mercos/colaborador/:id                código do colaborador na Mercos e setor por tipo de pedido 1014.01 / 315.01 / 433.11
- *   PUT  /mercos/colaborador/:id                grava o código e a lista (tudo ou nada)                   1014.03 / 315.03 / 433.11
+ *   GET  /mercos/colaborador/:id                código do colaborador na Mercos e setor por tipo de pedido, por empresa 1014.01 / 315.01 / 433.11
+ *   PUT  /mercos/colaborador/:id                grava por empresa { empresas: [{ empresa_id, mercos_id, setores }] } (tudo ou nada) 1014.03 / 315.03 / 433.11
  */
 
 const PERMISSOES = {
@@ -468,16 +468,24 @@ module.exports.salvarVinculos = async function (req, res) {
     } catch (erro) { erroInterno(res, 'salvarVinculos', erro, 'Erro ao gravar o vínculo com a Mercos.'); }
 };
 
+/**
+ * Vínculo do colaborador por empresa liberada (código do usuário na Mercos e setores por tipo de pedido de cada
+ * empresa; origem 'desktop' = o do desktop, que vale enquanto a base usa uma conta Mercos só).
+ */
 async function respostaColaborador(reg, liberadas) {
     const ids = liberadas.map((e) => e.empresa);
-    const todos = await colaboradorMercos.setores(reg.codigo);
+    const lista = await colaboradorMercos.porEmpresa(reg.codigo, ids);
+    const porId = new Map(lista.map((x) => [x.empresa, x]));
     return {
-        id: Number(reg.codigo), nome: reg.nome || '', ativo: reg.ativo, mercos_id: reg.mercos_id,
-        // linhas de setores de empresas não liberadas ao usuário: contadas, não mostradas (ficam como estão ao gravar)
-        setores_por_tipo: todos.filter((s) => s.empresa && ids.includes(s.empresa)),
-        setores_ocultos: todos.filter((s) => !(s.empresa && ids.includes(s.empresa))).length,
+        id: Number(reg.codigo), nome: reg.nome || '', ativo: reg.ativo,
         ...(await colaboradorMercos.opcoes(ids)),
-        empresas: liberadas.map((e) => ({ empresa_id: e.empresa, empresa_nome: e.nome, integracao_ativa: e.ativo ? 'S' : 'N', processado_por: e.processado_por })),
+        empresas: liberadas.map((e) => {
+            const x = porId.get(e.empresa) || {};
+            return {
+                empresa_id: e.empresa, empresa_nome: e.nome, integracao_ativa: e.ativo ? 'S' : 'N', processado_por: e.processado_por,
+                mercos_id: x.mercos_id || null, mercos_origem: x.mercos_origem || '', setores_por_tipo: x.setores || [], setores_origem: x.setores_origem || '',
+            };
+        }),
     };
 }
 
@@ -499,23 +507,26 @@ module.exports.salvarColaborador = async function (req, res) {
         if (!liberadas.length) return res.status(409).json({ message: 'Nenhuma empresa liberada para você tem a integração Mercos (Parâmetros e Configurações > Integrações > Mercos).' });
         const ops = await colaboradorMercos.opcoes(liberadas.map((e) => e.empresa));
         const setoresDoUsuario = ops.setores.map((s) => s.valor);
-        const v = colaboradorMercos.validar(req.body || {}, ops.tipos_pedido.map((t) => t.valor), setoresDoUsuario);
+        const idsEmpresas = liberadas.map((e) => e.empresa);
+        const v = colaboradorMercos.validarEmpresas(req.body || {}, idsEmpresas, ops.tipos_pedido.map((t) => t.valor), setoresDoUsuario,
+            new Map(ops.setores.map((x) => [x.valor, x.empresa])));
         if (v.erros.length) return res.status(422).json({ message: `Corrija antes de gravar:<br>${v.erros.join('<br>')}`, erros: v.erros });
-        const outro = await colaboradorMercos.codigoEmUso(v.mercosId, reg.codigo);
-        if (outro) {
-            const msg = `O código ${v.mercosId} da Mercos já é do colaborador ${outro.codigo}${outro.nome ? ` (${outro.nome})` : ''}: cada usuário da Mercos aponta para um só colaborador do SAX.`;
-            return res.status(422).json({ message: msg, erros: [msg] });
+        // Um usuário da Mercos aponta para um só colaborador em cada empresa (cada conta tem os seus números)
+        const usados = await colaboradorMercos.codigosEmUsoEmpresas(reg.codigo, v.empresas);
+        if (usados.length) {
+            const erros = usados.map((u) => `Empresa ${u.empresa}: o código ${u.codigo} da Mercos já é do colaborador ${u.colaborador}${u.nome ? ` (${u.nome})` : ''}.`);
+            return res.status(422).json({ message: `Cada usuário da Mercos aponta para um só colaborador do SAX:<br>${erros.join('<br>')}`, erros, usados });
         }
-        const antes = colaboradorMercos.paraLog(reg, await colaboradorMercos.setores(reg.codigo));
-        // o setor de outra empresa (não liberada) continua; o que o usuário vê é trocado pela lista enviada
-        await db_principal.transaction(async (t) => colaboradorMercos.gravar(reg.codigo, v, setoresDoUsuario, t));
-        const novo = await colaboradorMercos.colaborador(reg.codigo);
-        const depois = colaboradorMercos.paraLog(novo, await colaboradorMercos.setores(reg.codigo));
+        const nomes = new Map(liberadas.map((e) => [e.empresa, e.nome]));
+        const gravadas = v.empresas.map((e) => e.empresa);
+        const antes = colaboradorMercos.paraLogEmpresas(await colaboradorMercos.porEmpresa(reg.codigo, gravadas), nomes);
+        await db_principal.transaction(async (t) => colaboradorMercos.gravarEmpresas(reg.codigo, v.empresas, setoresDoUsuario, t));
+        const depois = colaboradorMercos.paraLogEmpresas(await colaboradorMercos.porEmpresa(reg.codigo, gravadas), nomes);
         await auditoria.registrar(req, {
             tabela: 'cad_vend', entidade: 'Colaborador', registroId: Number(reg.codigo), acao: 'A', antes: antes.valores, depois: depois.valores,
-            rotulos: depois.rotulos, descricao: `${reg.nome || reg.codigo}: vínculo com a Mercos`,
+            rotulos: { ...antes.rotulos, ...depois.rotulos }, descricao: `${reg.nome || reg.codigo}: vínculo com a Mercos`,
         });
-        res.json({ message: 'Vínculo com a Mercos gravado.', ...(await respostaColaborador(novo, liberadas)), pode_alterar: true });
+        res.json({ message: 'Vínculo com a Mercos gravado.', ...(await respostaColaborador(reg, liberadas)), pode_alterar: true });
     } catch (erro) {
         if (erro && /unq_usuario_mercos_id|Duplicate entry/i.test(String(erro.message || ''))) {
             return res.status(422).json({ message: 'O código da Mercos já é de outro colaborador: cada usuário da Mercos aponta para um só colaborador do SAX.' });

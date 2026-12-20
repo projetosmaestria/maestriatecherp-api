@@ -95,10 +95,10 @@ const DADOS = {
             WHERE v.PRODUTO_ID = :produto AND v.EMPRESA_ID = :empresa AND TRIM(IFNULL(v.MERCOS_ID, '')) NOT IN ('', '0') ORDER BY v.ID`, { produto: n(produto), empresa: n(empresa) });
         return r.map((l) => ({ mercos: texto(l.m), sigla: texto(l.sigla) }));
     },
-    async tabelaMercos(tabela) {
+    /** Código da Mercos da tabela de preço na empresa (codigos.js). */
+    async tabelaMercos(tabela, empresa) {
         if (!(n(tabela) > 0)) return 0;
-        const [l] = await consultar(`SELECT IFNULL(MERCOS_ID, 0) AS m FROM ${B('publico')}.tab_precos WHERE CODIGO = :t`, { t: n(tabela) });
-        return l ? n(l.m) : 0;
+        return n(await require('./codigos').codigo(empresa, 'TABELA_PRECO', n(tabela)));
     },
     async gravarUltimaAlteracao(codigo, json) {
         await executar(`UPDATE ${B('principal')}.pedido_mercos SET JSON_ULTIMA_ALTERACAO = :json WHERE PEDIDO_SAX_ID = :codigo`, { codigo: n(codigo), json });
@@ -165,7 +165,7 @@ async function processarAlteracao(conf, cliente, id, p = {}, opcoes = {}) {
     for (const x of itensSax) {
         const codigos = await dados.codigosDoProduto(x.produto, e);
         const daUnidade = codigos.find((c) => c.sigla && c.sigla.toUpperCase() === x.sigla.toUpperCase()) || codigos[0] || null;
-        itens.push({ ...x, produtoMercos: daUnidade ? daUnidade.mercos : '', tabelaMercos: await dados.tabelaMercos(x.tabela) });
+        itens.push({ ...x, produtoMercos: daUnidade ? daUnidade.mercos : '', tabelaMercos: await dados.tabelaMercos(x.tabela, e) });
     }
     const cabecalho = {
         cliente: await dados.codigo('cliente', 'CLIENTE_ID', pedido.cliente, e),

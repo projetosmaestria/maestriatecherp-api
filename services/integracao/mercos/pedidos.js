@@ -155,11 +155,13 @@ async function codigoIbge(cidade, uf) {
     } catch (e) { return ''; }
 }
 
-/** Colaborador do SAX com o código da Mercos (cad_vend.MERCOS_ID, Colaboradores > Mais ações > Mercos). */
-async function colaboradorMercos(mercosId) {
+/**
+ * Colaborador do SAX com o código do usuário da Mercos NA EMPRESA (Colaboradores > Mais ações > Mercos; codigos.js:
+ * a linha da empresa ou, com uma conta Mercos só na base, cad_vend.MERCOS_ID do desktop).
+ */
+async function colaboradorMercos(mercosId, empresa) {
     if (!n(mercosId)) return 0;
-    const [v] = await consultar(`SELECT CODIGO AS codigo FROM ${B('publico')}.cad_vend WHERE MERCOS_ID = :id ORDER BY CODIGO LIMIT 1`, { id: n(mercosId) });
-    return v ? n(v.codigo) : 0;
+    return n(await require('./codigos').registro(empresa, 'COLABORADOR', String(n(mercosId))));
 }
 
 const COLUNAS_CLIENTE = `CODIGO AS codigo, TRIM(NOME) AS nome, TRIM(APELIDO) AS apelido, TRIM(CPF) AS doc, TRIM(RG) AS rg, TRIM(EMAIL) AS email,
@@ -280,7 +282,12 @@ async function produtosDosItens(conf, itens, tabelaPadrao) {
             FATOR_VAL AS fv, FATOR_QTDE AS fq, IFNULL(PADR_SAI, 'N') AS padrao FROM ${B('publico')}.unid_prod WHERE PRODUTO IN (:produtos) ORDER BY PRODUTO, ITEM`,
     { produtos }) : [];
     const tabelasMercos = [...new Set(itens.map((i) => n(i.tabela_preco_id)).filter(Boolean))];
-    const tabelas = tabelasMercos.length ? await consultar(`SELECT MERCOS_ID AS mercos, CODIGO AS codigo FROM ${B('publico')}.tab_precos WHERE MERCOS_ID IN (:t)`, { t: tabelasMercos }) : [];
+    // Tabela do SAX pelo código da Mercos da empresa (codigos.js)
+    const tabelas = [];
+    for (const t of tabelasMercos) {
+        const codigo = await require('./codigos').registro(conf.empresaId, 'TABELA_PRECO', String(t));
+        if (codigo) tabelas.push({ mercos: t, codigo });
+    }
     const descontoExplicito = sim(conf, 'desconto_explicito');
     const separar = sim(conf, 'separar_automaticamente');
     itens.forEach((it, k) => {
@@ -330,12 +337,14 @@ async function statusDoPedido(conf, tipoPedido) {
     return n(opcao(conf, 'status_pedido_id'));
 }
 
-/** Setor de estoque: o do vendedor × tipo de pedido (setor_estoque_tipo_pedid_mercos), senão o padrão. */
+/**
+ * Setor de estoque: o do vendedor × tipo de pedido na empresa (mercos_colaborador_setor) ou, sem linha da empresa e com
+ * uma conta Mercos só na base, o do desktop (setor_estoque_tipo_pedid_mercos); senão o padrão da integração.
+ */
 async function setorDoPedido(conf, vendedor, tipoPedido) {
     if (vendedor && tipoPedido) {
-        const [s] = await consultar(`SELECT SETOR_ESTOQUE_ID AS s FROM ${B('publico')}.setor_estoque_tipo_pedid_mercos WHERE VENDEDOR_ID = :v AND TIPO_PEDIDO_ID = :t ORDER BY ID DESC LIMIT 1`,
-            { v: vendedor, t: tipoPedido });
-        if (s && n(s.s)) return n(s.s);
+        const s = await require('./colaborador').setorDoTipo(conf.empresaId, vendedor, tipoPedido);
+        if (s) return s;
     }
     return n(opcao(conf, 'setor_estoque_id'));
 }
@@ -358,7 +367,7 @@ async function montar(conf, pedido, ctx, situacao) {
     if (!existente && !dadosCli.doc) problemas.push(`Cliente ${clienteId} da Mercos (${dadosCli.nome || 'sem nome'}) sem CPF/CNPJ válido: corrija o cadastro na Mercos`);
     if (!existente && !dadosCli.nome) problemas.push(`Cliente ${clienteId} da Mercos sem razão social`);
 
-    const criador = await colaboradorMercos(pedido.criador_id);
+    const criador = await colaboradorMercos(pedido.criador_id, conf.empresaId);
     const vendedorNovo = sim(conf, 'vendedor_que_cadastrou') ? criador : 0;
     let vendedor;
     if (sim(conf, 'vendedor_do_cliente')) {

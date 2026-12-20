@@ -26,7 +26,7 @@ const { QueryTypes } = require('sequelize');
  *   CONDICAO_PAGAMENTO_CLIENTE  POST /clientes_condicoes_pagamento { cliente_id, condicoes_pagamento_liberadas } ou
  *                               POST /clientes_condicoes_pagamento/liberar_todas { cliente_id }
  *   VENDEDOR_USUARIO_CLIENTE    POST /usuarios_clientes { cliente_id, usuario_id, liberado: true } com o vendedor do
- *                               cliente (cad_vend.MERCOS_ID); VALOR = código do vendedor anterior: antes,
+ *                               cliente (usuário da Mercos da empresa, codigos.js); VALOR = código do vendedor anterior: antes,
  *                               { ..., usuario_id: anterior, liberado: false }. Com "Enviar o vínculo do vendedor com o
  *                               cliente (não limitar o acesso)" marcado, o desktop não aplica a restrição: nada a enviar.
  *   Cliente sem código ainda: aguarda se o CLIENTE dele está na fila da empresa; senão não vai (erro para o usuário).
@@ -122,11 +122,12 @@ const DADOS = {
               AND r.VENCIMENTO < DATE_SUB(CURDATE(), INTERVAL IFNULL(c.DIAS_BLOQUEIO, 0) DAY) AND r.CLIENTE = :c`, { c: n(clienteId) });
         return n(r && r.q);
     },
-    /** Códigos da Mercos das tabelas de preço liberadas ao cliente (tabprecos_cliente → tab_precos.MERCOS_ID). */
-    async tabelasDoCliente(clienteId) {
-        const linhas = await consultar(`SELECT DISTINCT tc.COD_TABELA AS tabela, IFNULL(t.MERCOS_ID, 0) AS m FROM ${B('publico')}.tabprecos_cliente tc
-            LEFT JOIN ${B('publico')}.tab_precos t ON t.CODIGO = tc.COD_TABELA WHERE tc.CLIENTE = :c ORDER BY tc.COD_TABELA`, { c: n(clienteId) });
-        return linhas.map((l) => ({ tabela: n(l.tabela), mercos: n(l.m) }));
+    /** Códigos da Mercos, na empresa, das tabelas de preço liberadas ao cliente (tabprecos_cliente; codigos.js). */
+    async tabelasDoCliente(clienteId, empresa) {
+        const linhas = await consultar(`SELECT DISTINCT tc.COD_TABELA AS tabela FROM ${B('publico')}.tabprecos_cliente tc
+            WHERE tc.CLIENTE = :c ORDER BY tc.COD_TABELA`, { c: n(clienteId) });
+        const mapa = await require('./codigos').codigos(empresa, 'TABELA_PRECO', linhas.map((l) => n(l.tabela)));
+        return linhas.map((l) => ({ tabela: n(l.tabela), mercos: n(mapa.get(n(l.tabela))) }));
     },
     /** Formas de pagamento liberadas ao cliente com o primeiro código da Mercos de cada uma na empresa (ou 0). */
     async formasDoCliente(clienteId, empresa) {
@@ -137,11 +138,11 @@ const DADOS = {
             WHERE a.CLIENTE_ID = :c ORDER BY a.FORMA_PAGAMENTO_ID`, { c: n(clienteId), e: n(empresa) });
         return linhas.map((l) => ({ forma: n(l.forma), mercos: n(l.m) }));
     },
-    /** Código da Mercos do vendedor do cliente (cad_clie.VENDEDOR → cad_vend.MERCOS_ID). */
-    async vendedorDoCliente(clienteId) {
-        const [r] = await consultar(`SELECT IFNULL(v.MERCOS_ID, 0) AS m FROM ${B('publico')}.cad_clie c LEFT JOIN ${B('publico')}.cad_vend v ON v.CODIGO = c.VENDEDOR
-            WHERE c.CODIGO = :c`, { c: n(clienteId) });
-        return n(r && r.m);
+    /** Código da Mercos, na empresa, do vendedor do cliente (cad_clie.VENDEDOR → usuário da Mercos; codigos.js). */
+    async vendedorDoCliente(clienteId, empresa) {
+        const [r] = await consultar(`SELECT IFNULL(c.VENDEDOR, 0) AS v FROM ${B('publico')}.cad_clie c WHERE c.CODIGO = :c`, { c: n(clienteId) });
+        if (!(n(r && r.v) > 0)) return 0;
+        return n(await require('./codigos').codigo(empresa, 'COLABORADOR', n(r.v)));
     },
     /** O cliente tem envio pendente na fila da empresa? */
     async naFila(objeto, id, empresa) {
@@ -352,7 +353,7 @@ async function TABELA_PRECO_CLIENTE(conf, cliente, id, p = {}, opcoes = {}) {
     const dados = dadosDe(opcoes);
     const c = await preparaLigacao(conf, id, dados);
     if (c.r) return c.r;
-    const tabelas = await dados.tabelasDoCliente(id);
+    const tabelas = await dados.tabelasDoCliente(id, conf.empresaId);
     const todas = !tabelas.length;
     const caminho = todas ? '/clientes_tabela_preco/liberar_todas' : '/clientes_tabela_preco';
     const corpo = todas ? { cliente_id: c.codigo } : { cliente_id: c.codigo, tabelas_liberadas: tabelas.filter((t) => t.mercos > 0).map((t) => t.mercos) };
@@ -382,7 +383,7 @@ async function VENDEDOR_USUARIO_CLIENTE(conf, cliente, id, p = {}, opcoes = {}) 
     if (c.r) return c.r;
     if (sim(conf, 'enviar_vinculo_vendedor')) return nada('"Enviar o vínculo do vendedor com o cliente (não limitar o acesso)" está marcado: o acesso do vendedor não é limitado na Mercos');
     const anterior = n(p.valor);
-    const atual = await dados.vendedorDoCliente(id);
+    const atual = await dados.vendedorDoCliente(id, conf.empresaId);
     try {
         if (anterior > 0 && anterior !== atual) {
             await cliente.enviar(empresaMercos(conf), 'POST', '/usuarios_clientes', { cliente_id: c.codigo, usuario_id: anterior, liberado: false });

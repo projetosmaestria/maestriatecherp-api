@@ -30,6 +30,11 @@ const { QueryTypes } = require('sequelize');
  *   itens_variacao: [{ id, nome, cor? }] } (cor = valor reduzido na característica "COR"); depois GET /variacoes/{código}
  *   e grava o código de cada item (item_caracteristica_grade_mercos), achado pelo código ou pelo nome. Só a marcada "Site".
  *
+ * Códigos de grupo, subgrupo, tabela, característica e itens: por EMPRESA (codigos.js, publico.mercos_codigo_empresa);
+ *   o código do desktop (coluna MERCOS_ID do cadastro) é adotado quando a base usa uma conta Mercos só ou, com contas
+ *   diferentes, depois de conferido na Mercos da empresa (GET do código com o mesmo nome). Os códigos antigos de produto
+ *   (produtos_mercos_exclusao, gravados só pelo desktop, sem empresa) só são excluídos com uma conta só.
+ *
  * Diferenças conscientes em relação ao desktop (docs/integracao_mercos/decisoes.md):
  *   - subgrupo cujo grupo ainda não tem código: aguarda se o grupo está na fila, senão erro claro (o desktop mandava
  *     categoria_pai_id "0");
@@ -64,6 +69,38 @@ const aguardar = (mensagem) => ({ ok: false, aguardar: true, mensagem });
 const definitivo = (mensagem) => ({ ok: false, definitivo: true, mensagem });
 const empresaMercos = (conf) => require('./configuracao').paraCliente(conf);
 const naoExiste = (erro) => erro && Number(erro.statusMercos) === 404;
+const codigosEmpresa = () => require('./codigos');
+
+/** Código da Mercos do registro na empresa do contexto (sem empresa no contexto: nenhum). */
+async function codigoDaEmpresa(ctx, objeto, registro, nome) {
+    if (!ctx || ctx.empresa === undefined) return '';
+    const conferir = ctx.conferir ? (codigo) => ctx.conferir(codigo, nome) : null;
+    return codigosEmpresa().codigo(ctx.empresa, objeto, registro, { conferir });
+}
+
+/** Caminho na Mercos de cada objeto (para conferir o código do desktop com contas diferentes). */
+const CAMINHOS = { GRUPO_PRODUTO: '/categorias', SUBGRUPO_PRODUTO: '/categorias', TABELA_PRECO: '/tabelas_preco', CARACTERISTICA_GRADE: '/variacoes' };
+const mesmoNome = (a, b) => texto(a).toLocaleUpperCase('pt-BR') === texto(b).toLocaleUpperCase('pt-BR');
+
+/**
+ * Contexto da leitura do registro: empresa da integração e a conferência na Mercos desta empresa (GET do código; o
+ * código do desktop só é adotado se existe com o mesmo nome; 404 = não é desta conta).
+ */
+function contexto(conf, cliente, objeto) {
+    return {
+        empresa: conf.empresaId,
+        conferir: async (codigo, nome) => {
+            try {
+                const r = await cliente.get(empresaMercos(conf), `${CAMINHOS[objeto]}/${texto(codigo)}`);
+                const registro = Array.isArray(r) ? r[0] : r;
+                return !!(registro && typeof registro === 'object' && !registro.excluido && mesmoNome(registro.nome, nome));
+            } catch (erro) {
+                if (naoExiste(erro)) return false;
+                throw erro;
+            }
+        },
+    };
+}
 
 // ------------------------------------------------------------------------------------------------ dados (banco)
 
@@ -107,8 +144,12 @@ const DADOS = {
         await executar(`INSERT INTO ${B('publico')}.produto_mercos_ids (PRODUTO_ID, MERCOS_ID, EMPRESA_ID, UNIDADE_ID) VALUES (:produto, :mercos, :empresa, :unidade)`,
             { produto, empresa, unidade: n(unidade), mercos: String(mercos) });
     },
-    /** Códigos antigos a excluir na Mercos (produtos_mercos_exclusao, EXCLUIDO = 'N'). */
-    async exclusoesPendentes(produto) {
+    /**
+     * Códigos antigos a excluir na Mercos (produtos_mercos_exclusao, EXCLUIDO = 'N'). Só o desktop grava essa lista, sem a
+     * empresa: a web só a envia quando a base usa uma conta Mercos só (com contas diferentes, não se sabe de qual é o código).
+     */
+    async exclusoesPendentes(produto, empresa) {
+        if (empresa !== undefined && !(await codigosEmpresa().contaUnica(empresa))) return [];
         const r = await consultar(`SELECT DISTINCT PRODUTO_MERCOS_ID AS m FROM ${B('publico')}.produtos_mercos_exclusao WHERE PRODUTO_SAX_ID = :produto AND EXCLUIDO = 'N' AND PRODUTO_MERCOS_ID > 0`, { produto });
         return r.map((l) => n(l.m));
     },
@@ -139,47 +180,66 @@ const DADOS = {
             { empresa, objeto, id });
         return !!l;
     },
-    async grupo(codigo) {
-        const [l] = await consultar(`SELECT CODIGO AS codigo, TRIM(NOME) AS nome, IFNULL(NO_SITE, 'N') AS site, IFNULL(MERCOS_ID, 0) AS mercos FROM ${B('publico')}.cad_pgru WHERE CODIGO = :codigo`, { codigo });
-        return l ? { codigo: n(l.codigo), nome: texto(l.nome), site: texto(l.site).toUpperCase() === 'S', mercos: n(l.mercos) } : null;
+    /*
+     * Grupo, subgrupo, tabela e característica: `mercos` é o código da EMPRESA (codigos.js: a linha da empresa ou o código
+     * do desktop adotado). ctx = { empresa, conferir(codigo, nome) } — conferir só é usado com contas Mercos diferentes.
+     */
+    async grupo(codigo, ctx = {}) {
+        const [l] = await consultar(`SELECT CODIGO AS codigo, TRIM(NOME) AS nome, IFNULL(NO_SITE, 'N') AS site FROM ${B('publico')}.cad_pgru WHERE CODIGO = :codigo`, { codigo });
+        if (!l) return null;
+        const nome = texto(l.nome);
+        return { codigo: n(l.codigo), nome, site: texto(l.site).toUpperCase() === 'S', mercos: n(await codigoDaEmpresa(ctx, 'GRUPO_PRODUTO', l.codigo, nome)) };
     },
-    async subgrupo(id) {
-        const [l] = await consultar(`SELECT s.ID AS id, TRIM(s.DESCRICAO) AS nome, IFNULL(s.NO_SITE, 'N') AS site, IFNULL(s.MERCOS_ID, 0) AS mercos, s.COD_GRUPO AS grupo
+    async subgrupo(id, ctx = {}) {
+        const [l] = await consultar(`SELECT s.ID AS id, TRIM(s.DESCRICAO) AS nome, IFNULL(s.NO_SITE, 'N') AS site, s.COD_GRUPO AS grupo
             FROM ${B('publico')}.subgrupos s WHERE s.ID = :id`, { id });
-        return l ? { id: n(l.id), nome: texto(l.nome), site: texto(l.site).toUpperCase() === 'S', mercos: n(l.mercos), grupo: n(l.grupo) } : null;
+        if (!l) return null;
+        const nome = texto(l.nome);
+        return { id: n(l.id), nome, site: texto(l.site).toUpperCase() === 'S', mercos: n(await codigoDaEmpresa(ctx, 'SUBGRUPO_PRODUTO', l.id, nome)), grupo: n(l.grupo) };
     },
-    async tabela(codigo) {
-        const [l] = await consultar(`SELECT CODIGO AS codigo, TRIM(DESCRICAO) AS nome, IFNULL(SITE, 'N') AS site, IFNULL(MERCOS_ID, 0) AS mercos FROM ${B('publico')}.tab_precos WHERE CODIGO = :codigo`, { codigo });
-        return l ? { codigo: n(l.codigo), nome: texto(l.nome), site: texto(l.site).toUpperCase() === 'S', mercos: n(l.mercos) } : null;
+    async tabela(codigo, ctx = {}) {
+        const [l] = await consultar(`SELECT CODIGO AS codigo, TRIM(DESCRICAO) AS nome, IFNULL(SITE, 'N') AS site FROM ${B('publico')}.tab_precos WHERE CODIGO = :codigo`, { codigo });
+        if (!l) return null;
+        const nome = texto(l.nome);
+        return { codigo: n(l.codigo), nome, site: texto(l.site).toUpperCase() === 'S', mercos: n(await codigoDaEmpresa(ctx, 'TABELA_PRECO', l.codigo, nome)) };
     },
-    async gravarMercosId(objeto, chave, mercos) {
-        const alvo = {
-            GRUPO_PRODUTO: [`${B('publico')}.cad_pgru`, 'CODIGO'], SUBGRUPO_PRODUTO: [`${B('publico')}.subgrupos`, 'ID'],
-            TABELA_PRECO: [`${B('publico')}.tab_precos`, 'CODIGO'], CARACTERISTICA_GRADE: [`${B('publico')}.carac_grade`, 'CODIGO'],
-        }[objeto];
-        await executar(`UPDATE ${alvo[0]} SET MERCOS_ID = :mercos WHERE ${alvo[1]} = :chave`, { mercos: objeto === 'CARACTERISTICA_GRADE' ? String(mercos) : n(mercos), chave });
+    /** Grava o código devolvido pela Mercos na empresa (e na coluna do desktop quando a base usa uma conta só). */
+    async gravarMercosId(objeto, chave, mercos, empresa) {
+        await codigosEmpresa().gravar(empresa, objeto, chave, mercos);
     },
-    async caracteristica(codigo) {
-        const [l] = await consultar(`SELECT CODIGO AS codigo, TRIM(DESCRICAO) AS nome, IFNULL(SITE, 'N') AS site, TRIM(IFNULL(MERCOS_ID, '')) AS mercos, IFNULL(ORDEM, 0) AS ordem,
+    async caracteristica(codigo, ctx = {}) {
+        const [l] = await consultar(`SELECT CODIGO AS codigo, TRIM(DESCRICAO) AS nome, IFNULL(SITE, 'N') AS site, TRIM(IFNULL(MERCOS_ID, '')) AS desktop, IFNULL(ORDEM, 0) AS ordem,
                 IFNULL(CARACTERISTICA_PLUG4MARKET, '') AS tipo FROM ${B('publico')}.carac_grade WHERE CODIGO = :codigo`, { codigo });
         if (!l) return null;
-        const itens = await consultar(`SELECT i.CODIGO AS codigo, TRIM(i.VALOR) AS valor, TRIM(IFNULL(i.VALOR_REDUZIDO, '')) AS reduzido,
-                (SELECT TRIM(m.MERCOS_ID) FROM ${B('publico')}.item_caracteristica_grade_mercos m WHERE m.CARACTERISTICA_ID = i.CODIGO ORDER BY m.ID LIMIT 1) AS mercos
+        const nome = texto(l.nome);
+        const mercos = texto(await codigoDaEmpresa(ctx, 'CARACTERISTICA_GRADE', l.codigo, nome));
+        // Os itens seguem a variação: código do desktop só quando a variação desta empresa é a mesma do desktop
+        const mesmaDoDesktop = !!mercos && mercos === texto(l.desktop);
+        const itens = await consultar(`SELECT i.CODIGO AS codigo, TRIM(i.VALOR) AS valor, TRIM(IFNULL(i.VALOR_REDUZIDO, '')) AS reduzido
             FROM ${B('publico')}.itens_carac i WHERE i.CARAC = :codigo ORDER BY i.ITEM`, { codigo });
-        return {
-            codigo: n(l.codigo), nome: texto(l.nome), site: texto(l.site).toUpperCase() === 'S', mercos: texto(l.mercos), ordem: n(l.ordem), cor: texto(l.tipo).toUpperCase() === 'COR',
-            itens: itens.map((i) => ({ codigo: n(i.codigo), valor: texto(i.valor), reduzido: texto(i.reduzido), mercos: texto(i.mercos) })),
-        };
+        const lista = [];
+        for (const i of itens) {
+            let m = '';
+            if (ctx.empresa !== undefined) {
+                const c = codigosEmpresa();
+                m = await c.daEmpresa(ctx.empresa, 'ITEM_CARACTERISTICA_GRADE', i.codigo);
+                if (!m && mesmaDoDesktop) {
+                    m = await c.doDesktop('ITEM_CARACTERISTICA_GRADE', i.codigo);
+                    if (m) await c.gravar(ctx.empresa, 'ITEM_CARACTERISTICA_GRADE', i.codigo, m);
+                }
+            }
+            lista.push({ codigo: n(i.codigo), valor: texto(i.valor), reduzido: texto(i.reduzido), mercos: texto(m) });
+        }
+        return { codigo: n(l.codigo), nome, site: texto(l.site).toUpperCase() === 'S', mercos, ordem: n(l.ordem), cor: texto(l.tipo).toUpperCase() === 'COR', itens: lista };
     },
-    /** Grava o código da Mercos do item da característica (pelo código já gravado ou pelo nome). Devolve true se achou o item. */
-    async gravarItemCaracteristica(caracteristica, mercos, nome) {
-        let [item] = await consultar(`SELECT i.CODIGO AS c FROM ${B('publico')}.item_caracteristica_grade_mercos m JOIN ${B('publico')}.itens_carac i ON i.CODIGO = m.CARACTERISTICA_ID
-            WHERE m.MERCOS_ID = :mercos AND i.CARAC = :caracteristica LIMIT 1`, { mercos: String(mercos), caracteristica });
+    /** Grava o código da Mercos do item da característica na empresa (achado pelo código já gravado ou pelo nome). Devolve true se achou o item. */
+    async gravarItemCaracteristica(caracteristica, mercos, nome, empresa) {
+        let [item] = await consultar(`SELECT i.CODIGO AS c FROM ${B('publico')}.mercos_codigo_empresa m JOIN ${B('publico')}.itens_carac i ON i.CODIGO = m.REGISTRO_ID
+            WHERE m.EMPRESA_ID = :empresa AND m.OBJETO = 'ITEM_CARACTERISTICA_GRADE' AND m.MERCOS_ID = :mercos AND i.CARAC = :caracteristica LIMIT 1`,
+        { mercos: String(mercos), caracteristica, empresa: n(empresa) });
         if (!item) [item] = await consultar(`SELECT CODIGO AS c FROM ${B('publico')}.itens_carac WHERE CARAC = :caracteristica AND UPPER(TRIM(VALOR)) = :nome LIMIT 1`, { caracteristica, nome: texto(nome).toUpperCase() });
         if (!item) return false;
-        const [ja] = await consultar(`SELECT ID AS id FROM ${B('publico')}.item_caracteristica_grade_mercos WHERE CARACTERISTICA_ID = :c LIMIT 1`, { c: n(item.c) });
-        if (ja) await executar(`UPDATE ${B('publico')}.item_caracteristica_grade_mercos SET MERCOS_ID = :mercos WHERE CARACTERISTICA_ID = :c`, { c: n(item.c), mercos: String(mercos) });
-        else await executar(`INSERT INTO ${B('publico')}.item_caracteristica_grade_mercos (CARACTERISTICA_ID, MERCOS_ID) VALUES (:c, :mercos)`, { c: n(item.c), mercos: String(mercos) });
+        await codigosEmpresa().gravar(empresa, 'ITEM_CARACTERISTICA_GRADE', item.c, String(mercos));
         return true;
     },
     /** Unidade do produto pela sigla (códigos pelo SKU): CODUNID ou 0. */
@@ -312,7 +372,7 @@ async function processarProduto(conf, cliente, id, p = {}, opcoes = {}) {
         }
     }
     // Códigos antigos do produto (unidade retirada no cadastro): o desktop os exclui depois de cada envio, sem parar no erro
-    for (const m of await dados.exclusoesPendentes(produto.codigo).catch(() => [])) {
+    for (const m of await dados.exclusoesPendentes(produto.codigo, conf.empresaId).catch(() => [])) {
         try { await excluirProdutoMercos(conf, cliente, m, dados); } catch (e) { /* como o desktop: fica para o próximo envio */ }
     }
     if (erros.length) return { ok: false, mensagem: `Não enviado: ${erros.join('; ')}${enviados.length ? ` (enviados: ${enviados.join(', ')})` : ''}` };
@@ -343,14 +403,14 @@ async function criarOuAlterar(conf, cliente, { caminho, mercos, corpo, objeto, c
     const r = await cliente.enviar(empresaMercos(conf), 'POST', caminho, corpo);
     const novo = n(r && r.id) || n(r && r.json && r.json.id);
     if (!novo) return { ok: false, mensagem: `Não enviado: a Mercos não devolveu o código do ${rotulo} criado` };
-    await dados.gravarMercosId(objeto, chave, novo);
+    await dados.gravarMercosId(objeto, chave, novo, conf.empresaId);
     return { ok: true, mensagem: `${rotulo} criado na Mercos (código ${novo})` };
 }
 
 async function processarGrupo(conf, cliente, id, p = {}, opcoes = {}) {
     const dados = dadosDe(opcoes);
     if (n(p.valor) > 0) return excluirNaMercos(conf, cliente, '/categorias', n(p.valor), {}, 'grupo');
-    const g = await dados.grupo(n(id));
+    const g = await dados.grupo(n(id), contexto(conf, cliente, 'GRUPO_PRODUTO'));
     if (!g) return nada('grupo excluído do SAX: nada a enviar');
     if (!g.site) return nada('grupo sem a marca "Site": nada a enviar');
     return criarOuAlterar(conf, cliente, { caminho: '/categorias', mercos: g.mercos, corpo: { nome: g.nome }, objeto: 'GRUPO_PRODUTO', chave: g.codigo, rotulo: 'grupo' }, dados);
@@ -359,10 +419,10 @@ async function processarGrupo(conf, cliente, id, p = {}, opcoes = {}) {
 async function processarSubgrupo(conf, cliente, id, p = {}, opcoes = {}) {
     const dados = dadosDe(opcoes);
     if (n(p.valor) > 0) return excluirNaMercos(conf, cliente, '/categorias', n(p.valor), {}, 'subgrupo');
-    const s = await dados.subgrupo(n(id));
+    const s = await dados.subgrupo(n(id), contexto(conf, cliente, 'SUBGRUPO_PRODUTO'));
     if (!s) return nada('subgrupo excluído do SAX: nada a enviar');
     if (!s.site) return nada('subgrupo sem a marca "Site": nada a enviar');
-    const g = await dados.grupo(s.grupo);
+    const g = await dados.grupo(s.grupo, contexto(conf, cliente, 'GRUPO_PRODUTO'));
     if (!g || !g.mercos) {
         if (g && await dados.naFila(conf.empresaId, 'GRUPO_PRODUTO', g.codigo)) return aguardar('Aguardando o envio do grupo à Mercos (o subgrupo vai dentro dele)');
         return definitivo(`Não enviado: o grupo ${g ? `"${g.nome}"` : s.grupo} ainda não está na Mercos (marque "Site" no grupo e grave-o para enviá-lo)`);
@@ -375,7 +435,7 @@ async function processarSubgrupo(conf, cliente, id, p = {}, opcoes = {}) {
 async function processarTabela(conf, cliente, id, p = {}, opcoes = {}) {
     const dados = dadosDe(opcoes);
     if (n(p.valor) > 0) return excluirNaMercos(conf, cliente, '/tabelas_preco', n(p.valor), { tipo: 'P' }, 'tabela de preço');
-    const t = await dados.tabela(n(id));
+    const t = await dados.tabela(n(id), contexto(conf, cliente, 'TABELA_PRECO'));
     if (!t) return nada('tabela de preço excluída do SAX: nada a enviar');
     if (!t.site) return nada('tabela de preço sem a marca "Site": nada a enviar');
     return criarOuAlterar(conf, cliente, { caminho: '/tabelas_preco', mercos: t.mercos, corpo: { nome: t.nome, tipo: 'P' }, objeto: 'TABELA_PRECO', chave: t.codigo, rotulo: 'tabela de preço' }, dados);
@@ -394,7 +454,7 @@ function corpoVariacao(c, { alteracao = false } = {}) {
 
 async function processarCaracteristica(conf, cliente, id, p = {}, opcoes = {}) {
     const dados = dadosDe(opcoes);
-    const c = await dados.caracteristica(n(id));
+    const c = await dados.caracteristica(n(id), contexto(conf, cliente, 'CARACTERISTICA_GRADE'));
     if (!c) return nada('característica de grade excluída do SAX: nada a enviar');
     if (!c.site) return nada('característica de grade sem a marca "Site": nada a enviar');
     let mercos = texto(c.mercos);
@@ -402,7 +462,7 @@ async function processarCaracteristica(conf, cliente, id, p = {}, opcoes = {}) {
         const r = await cliente.enviar(empresaMercos(conf), 'POST', '/variacoes', corpoVariacao(c));
         mercos = String(n(r && r.json && r.json.id) || n(r && r.id) || '');
         if (!n(mercos)) return { ok: false, mensagem: 'Não enviado: a Mercos não devolveu o código da variação criada' };
-        await dados.gravarMercosId('CARACTERISTICA_GRADE', c.codigo, mercos);
+        await dados.gravarMercosId('CARACTERISTICA_GRADE', c.codigo, mercos, conf.empresaId);
     } else {
         await cliente.enviar(empresaMercos(conf), 'PUT', `/variacoes/${mercos}`, corpoVariacao(c, { alteracao: true }));
     }
@@ -413,7 +473,7 @@ async function processarCaracteristica(conf, cliente, id, p = {}, opcoes = {}) {
         const lida = await cliente.get(empresaMercos(conf), `/variacoes/${mercos}`);
         for (const v of (Array.isArray(lida) ? lida : [lida]).filter((x) => x && typeof x === 'object')) {
             for (const i of Array.isArray(v.itens_variacao) ? v.itens_variacao : []) {
-                if (n(i.id) && await dados.gravarItemCaracteristica(c.codigo, n(i.id), i.nome)) itens += 1;
+                if (n(i.id) && await dados.gravarItemCaracteristica(c.codigo, n(i.id), i.nome, conf.empresaId)) itens += 1;
             }
         }
     } catch (erro) {

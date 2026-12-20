@@ -231,3 +231,26 @@ Regras e detalhes:
    pedido): para essas empresas a integração fica toda no SAX Web.
 
 Script: `scripts_banco/script_integracao_mercos_fotos_promocao.sql` (versão do desktop 4.4.3.4).
+
+## Código da Mercos por empresa (20/12/2026)
+
+Problema herdado do desktop: grupo, subgrupo, tabela de preço, característica e item da grade e o usuário da Mercos do
+colaborador têm **um código só para todas as empresas** (`MERCOS_ID` no cadastro), mas cada empresa pode ter a sua conta
+Mercos, com outros números. Na base com contas diferentes, o código de uma conta era enviado à outra. Decisões aprovadas:
+
+1. **Tabela por empresa** (`publico.mercos_codigo_empresa`, OBJETO com enum legível). O código do desktop é adotado na
+   primeira vez quando todas as empresas ativas usam a mesma conta (mesmo CompanyToken); com contas diferentes, só depois
+   de conferir na Mercos da empresa (GET com o mesmo nome); sem confirmação, o envio cria um registro novo na conta dela.
+   Com uma conta só, a web continua gravando a coluna do desktop, que segue vendo o mesmo código.
+2. **Colaborador por empresa**: o código do usuário na Mercos e o setor de estoque por tipo de pedido passam a ser por
+   empresa (Colaboradores > Mais ações > Mercos mostra um cartão por empresa; o que veio do desktop aparece "do SAX
+   desktop"). O setor fica em tabela nova (`publico.mercos_colaborador_setor`) porque a tela do desktop apaga e regrava
+   todas as linhas do colaborador ao salvar. Cada empresa só aceita os seus setores.
+3. **Item da grade** na mesma tabela nova (e não numa coluna em `item_caracteristica_grade_mercos`), porque o desktop lê
+   essa tabela com JOIN e uma linha por empresa duplicaria a grade dele.
+4. **Exclusões de produto** (`produtos_mercos_exclusao`) sem coluna nova: só o desktop grava a tabela; a web envia
+   essas exclusões apenas quando a base usa uma conta só.
+5. Levantamento no 241 em 20/12/2026: nenhuma base tinha duas contas Mercos ativas diferentes (line2015 com 2 empresas e
+   o mesmo token), então a adoção automática cobre as bases atuais.
+
+Script: `scripts_banco/script_integracao_mercos_codigos_empresa.sql` (versão do desktop 4.4.3.6, id 3464).

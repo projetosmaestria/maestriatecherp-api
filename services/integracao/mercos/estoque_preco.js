@@ -21,7 +21,7 @@ const { QueryTypes } = require('sequelize');
  * casas, sem truncar nem zerar negativos (como o desktop).
  *
  * Preço: POST /produtos_tabela_preco_em_lote [{ tabela_id, produto_id, preco }] para cada tabela de preço marcada "Site"
- * e com código da Mercos (tab_precos.MERCOS_ID) em que o produto tem preço. A chave da fila do desktop não guarda a
+ * e com código da Mercos na empresa (codigos.js) em que o produto tem preço. A chave da fila do desktop não guarda a
  * tabela (OBJETO + ID_OBJETO + VALOR + API): a web manda o preço do produto em todas as tabelas de uma vez. Valor pelo
  * serviço único de preços (services/precos: índice do produto indexado), arredondado a 2 casas.
  */
@@ -195,10 +195,11 @@ async function enviarEstoque(conf, cliente, produtos, opcoes = {}) {
     return resultado;
 }
 
-/** Tabelas de preço enviadas: marcadas "Site" e com código da Mercos. Map(tabela → código da Mercos). */
-async function tabelasDoSite() {
-    const r = await consultar(`SELECT CODIGO AS t, MERCOS_ID AS m FROM ${B('publico')}.tab_precos WHERE IFNULL(SITE, 'N') = 'S' AND IFNULL(MERCOS_ID, 0) > 0`);
-    return new Map(r.map((l) => [Number(l.t), Number(l.m)]));
+/** Tabelas de preço enviadas: marcadas "Site" e com código da Mercos na empresa (codigos.js). Map(tabela → código da Mercos). */
+async function tabelasDoSite(empresa) {
+    const r = await consultar(`SELECT CODIGO AS t FROM ${B('publico')}.tab_precos WHERE IFNULL(SITE, 'N') = 'S'`);
+    const mapa = await require('./codigos').codigos(empresa, 'TABELA_PRECO', r.map((l) => Number(l.t)));
+    return new Map([...mapa].map(([t, m]) => [Number(t), Number(m)]).filter(([, m]) => m > 0));
 }
 
 /** Linhas do lote de preço de um produto (pura). ctx = precos.tabelas.contexto(produto). */
@@ -229,7 +230,7 @@ async function enviarPreco(conf, cliente, produtos, opcoes = {}) {
     const { enviar, resultados } = separar(conf, lista, situacoes, codigos, naFila, 'os preços');
     resultados.forEach((r, p) => resultado.set(p, r));
     if (!enviar.length) return resultado;
-    const tabelas = opcoes.tabelas || await tabelasDoSite();
+    const tabelas = opcoes.tabelas || await tabelasDoSite(conf.empresaId);
     const contexto = opcoes.contexto || ((ps) => require('../../precos').tabelas.contexto(ps));
     const ctxs = await contexto(enviar);
     const itens = [];

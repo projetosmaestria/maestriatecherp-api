@@ -128,18 +128,30 @@ async function aoGravar(objeto, lista, { transaction = null, valor = '' } = {}) 
     return semFalha(`${objeto} ${codigos.slice(0, 5).join(',')}`, () => inserirSelecao(objeto, selecao(objeto), { ids: codigos, empresa: 0 }, { valor, transaction }));
 }
 
+/** Objetos com o código da Mercos por empresa (codigos.js). */
+const POR_EMPRESA = ['TABELA_PRECO', 'GRUPO_PRODUTO', 'SUBGRUPO_PRODUTO'];
+
 /**
  * Códigos do registro na Mercos, por empresa ativa: [{ id, empresa, mercos }]. Ler ANTES de excluir.
- * PRODUTO: um por unidade (produto_mercos_ids); TABELA_PRECO: tab_precos.MERCOS_ID (em todas as empresas ativas).
+ * PRODUTO: um por unidade (produto_mercos_ids); TABELA_PRECO, GRUPO_PRODUTO e SUBGRUPO_PRODUTO: o código de cada
+ * empresa ativa (mercos_codigo_empresa, ou o do desktop quando a base usa uma conta só — codigos.js).
  */
 async function codigosNaMercos(objeto, lista, { transaction = null } = {}) {
     const codigos = ids(lista);
     if (!codigos.length) return [];
     return semFalha(`códigos ${objeto}`, async () => {
         let sql;
-        if (objeto === 'TABELA_PRECO') {
-            sql = `SELECT t.CODIGO AS id, i.EMPRESA_ID AS empresa, t.MERCOS_ID AS mercos FROM ${B('publico')}.tab_precos t
-                JOIN ${B('principal')}.integracao_mercos i ON ${ATIVAS} WHERE t.CODIGO IN (:ids) AND IFNULL(t.MERCOS_ID, 0) > 0`;
+        if (POR_EMPRESA.includes(objeto)) {
+            const cod = require('./codigos');
+            const empresas = await consultar(`SELECT DISTINCT i.EMPRESA_ID AS e FROM ${B('principal')}.integracao_mercos i WHERE ${ATIVAS}`, {}, transaction);
+            const r = [];
+            for (const { e } of empresas) {
+                for (const id of codigos) {
+                    const m = Number(await cod.codigo(Number(e), objeto, id, { transaction })) || 0;
+                    if (m > 0) r.push({ id, empresa: Number(e), mercos: m });
+                }
+            }
+            return r;
         } else {
             const [tipo, coluna] = objeto === 'PRODUTO' ? ['produto', 'PRODUTO_ID'] : MARCADOS[objeto] || [];
             if (!tipo) return [];
@@ -173,11 +185,18 @@ async function aoGravarCliente(codigo, { tabelas = false, formas = false, vended
     if (tabelas) total += await aoGravar('TABELA_PRECO_CLIENTE', codigo, { transaction });
     if (formas) total += await aoGravar('CONDICAO_PAGAMENTO_CLIENTE', codigo, { transaction });
     if (vendedorAnterior !== null && Number(vendedorAnterior || 0) !== Number(vendedorNovo || 0)) {
-        const anterior = Number(vendedorAnterior) > 0 ? await semFalha('vendedor anterior', async () => {
-            const [l] = await consultar(`SELECT MERCOS_ID AS m FROM ${B('publico')}.cad_vend WHERE CODIGO = :c`, { c: Number(vendedorAnterior) }, transaction);
-            return Number(l && l.m) || 0;
-        }) : 0;
-        total += await aoGravar('VENDEDOR_USUARIO_CLIENTE', codigo, { transaction, valor: anterior > 0 ? String(anterior) : '' });
+        // VALOR = código da Mercos do vendedor anterior NA EMPRESA (cada conta tem o seu número do usuário): uma
+        // pendência por empresa ativa, com o código dela (codigos.js)
+        const lista = ids(codigo);
+        const empresas = lista.length ? await semFalha('empresas do vendedor anterior', () => consultar(`SELECT DISTINCT i.EMPRESA_ID AS e
+            FROM ${B('principal')}.integracao_mercos i WHERE ${ATIVAS}`, {}, transaction)) : [];
+        for (const { e } of empresas || []) {
+            const anterior = Number(vendedorAnterior) > 0
+                ? await semFalha('vendedor anterior', async () => Number(await require('./codigos').codigo(Number(e), 'COLABORADOR', Number(vendedorAnterior), { transaction })) || 0)
+                : 0;
+            total += await semFalha(`VENDEDOR_USUARIO_CLIENTE ${lista.slice(0, 5).join(',')}`, () => inserirSelecao('VENDEDOR_USUARIO_CLIENTE', selecao('VENDEDOR_USUARIO_CLIENTE'),
+                { ids: lista, empresa: Number(e) }, { valor: anterior > 0 ? String(anterior) : '', transaction })) || 0;
+        }
     }
     return total;
 }

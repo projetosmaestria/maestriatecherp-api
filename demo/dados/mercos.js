@@ -51,7 +51,7 @@ async function gerar(ctx) {
 
   const primeiro = async (sql) => (await u.sql(sql))[0] || null;
   const lista = (sql) => u.sql(sql);
-  const setores = await lista(`SELECT CODIGO c FROM ${T('principal', 'setores')} WHERE IFNULL(ATIVO, 'S') <> 'N' ORDER BY CODIGO LIMIT 2`);
+  const setores = await lista(`SELECT CODIGO c FROM ${T('principal', 'setores')} WHERE FILIAL = 1 AND IFNULL(ATIVO, 'S') <> 'N' ORDER BY CODIGO LIMIT 2`);
   const tabelas = await lista(`SELECT CODIGO c FROM ${T('publico', 'tab_precos')} WHERE IFNULL(ATIVO, 'S') <> 'N' ORDER BY CODIGO LIMIT 2`);
   const tipoRec = await primeiro(`SELECT CODIGO c FROM ${T('financeiro', 'tip_rece')} WHERE FILIAL IN (0, 1) AND IFNULL(ATIVO, 'S') = 'S' ORDER BY CODIGO LIMIT 1`);
   const status = await lista(`SELECT CODIGO c FROM ${T('publico', 'cad_status')} ORDER BY CODIGO LIMIT 3`);
@@ -101,7 +101,8 @@ async function gerar(ctx) {
   // Colaborador da Mercos (Colaboradores > Mais ações > Mercos) e a importação dos pedidos
   const tipoVenda = tiposPedido[0] ? tiposPedido[0].c : null;
   const setorVenda = setores[1] || setores[0];
-  await u.api('PUT', '/mercos/colaborador/2', { mercos_id: '7101', setores: tipoVenda && setorVenda ? [{ tipo_pedido_id: tipoVenda, setor_id: setorVenda.c }] : [] }, { tolerar: true });
+  // Por empresa: cada conta Mercos tem o seu número do usuário (a janela mostra um cartão por empresa)
+  await u.api('PUT', '/mercos/colaborador/2', { empresas: [{ empresa_id: 1, mercos_id: '7101', setores: tipoVenda && setorVenda ? [{ tipo_pedido_id: tipoVenda, setor_id: setorVenda.c }] : [] }] }, { tolerar: true });
   const sinc = await u.api('POST', '/mercos/empresa/1/sincronizar', {}, { tolerar: true });
   const etapa3 = await gerarEtapa3(ctx);
   await gerarEtapa4(ctx);

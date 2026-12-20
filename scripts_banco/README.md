@@ -134,6 +134,13 @@ Os scripts são independentes entre si, exceto:
     enviadas, NOVA) e as colunas `EMPRESA_ID`/`PRODUTO_MERCOS_ID` de `promocao_produto_mercos` (sem o script, só esses
     envios da fila dão erro). Impacto no desktop: nenhum. Versão do desktop 4.4.3.4 (id 3462,
     `versao_sax/script_integracao_mercos_fotos_promocao.sql`); aplicado no demo e no engepad local em 19/12/2026.
+36. `script_integracao_mercos_codigos_empresa.sql` (depois do 35) **antes** de subir a API com o código da Mercos por
+    empresa (`services/integracao/mercos/codigos.js`): tabelas NOVAS `mercos_codigo_empresa` (código na Mercos de grupo,
+    subgrupo, tabela de preço, característica e item da grade e do usuário da Mercos do colaborador, por empresa) e
+    `mercos_colaborador_setor` (setor de estoque por tipo de pedido do colaborador, por empresa). Sem o script, os envios
+    desses cadastros e a importação de pedidos dão erro. Impacto no desktop: nenhum (ele continua lendo as colunas e a
+    tabela dele, que a web mantém quando a base usa uma conta Mercos só). Versão do desktop 4.4.3.6 (id 3464,
+    `versao_sax/script_integracao_mercos_codigos_empresa.sql`); aplicado no demo e no engepad local em 20/12/2026.
 
 ## Atualização pelo desktop (versao_script_sax)
 
@@ -255,6 +262,7 @@ sem os objetos, como num cliente novo, e de novo sobre o resultado):
 | 4.4.2.1 | integracao_lojaintegrada (chaves e índices das tabelas da Loja Integrada, campos da web, de-para de pagamento, pedido_lojaintegrada, grade_lojaintegrada_filial e log_lojaintegrada; 17/12/2026, id 3449) |
 | 4.4.2.8 | integracao_mercos (colunas da web em `integracao_mercos`, chaves únicas por empresa e por tipo de pedido, órfãos dos vínculos da Mercos como NULL, vínculos sem código removidos, repetidos das `_mercos_filial` unidos, índices (empresa, código da Mercos); sem chamado, Melhoria interna; Rodney; 19/12/2026, id 3456) |
 | 4.4.3.1 | integracao_mercos_pedidos (tabela `pedido_mercos_importacao`, índice IDX_CAD_COMP_CODIGO_EXTERNO, repetidos de `setor_estoque_tipo_pedid_mercos` unidos e chave única (colaborador, tipo de pedido); o índice de `cad_orca.COD_EXTERNO` não entra porque o desktop já tem o índice COD_EXTERNO; sem chamado, Melhoria interna; Rodney; 19/12/2026, id 3459) |
+| 4.4.3.6 | integracao_mercos_codigos_empresa (tabelas `mercos_codigo_empresa` e `mercos_colaborador_setor`, código da Mercos e setor do colaborador por empresa; sem chamado, Melhoria interna; Rodney; 20/12/2026, id 3464) |
 
 Já estavam na tabela (versões de 4.2.4.6 a 4.2.8.0): separacao_caixa_parametros, log_alteracao, vinculos_fornecedor,
 contas_movimento_open_finance, faturamento_app_whatsapp, filtro_salvo, integracao_conciliadora_unica,

@@ -79,6 +79,36 @@ describe('vínculo do colaborador', () => {
 		expect(colaborador.validar({ mercos_id: '0' }, [], []).erros).toHaveLength(1);
 		expect(colaborador.validar({ setores: 'x' }, [], []).erros).toHaveLength(1);
 	});
+	test('por empresa: cada empresa com o seu código e só os seus setores', () => {
+		const setorEmpresa = new Map([[2, 1], [3, 2]]);
+		const v = colaborador.validarEmpresas({ empresas: [
+			{ empresa_id: 1, mercos_id: '7101', setores: [{ tipo_pedido_id: 1, setor_id: 2 }] },
+			{ empresa_id: 2, mercos_id: '88', setores: [{ tipo_pedido_id: 1, setor_id: 3 }] },
+		] }, [1, 2], [1, 2], [2, 3], setorEmpresa);
+		expect(v).toEqual({ erros: [], empresas: [
+			{ empresa: 1, mercosId: 7101, setores: [{ tipo_pedido_id: 1, setor_id: 2 }] },
+			{ empresa: 2, mercosId: 88, setores: [{ tipo_pedido_id: 1, setor_id: 3 }] },
+		] });
+		const e = colaborador.validarEmpresas({ empresas: [
+			{ empresa_id: 1, setores: [{ tipo_pedido_id: 1, setor_id: 3 }] },
+			{ empresa_id: 1 },
+			{ empresa_id: 5, mercos_id: '1' },
+		] }, [1, 2], [1], [2, 3], setorEmpresa);
+		expect(e.erros).toEqual([
+			'Empresa 1: Linha 1: o setor 3 não existe, está inativo ou é de uma empresa não liberada para você.',
+			'Empresa 1: está repetida.',
+			'A empresa 5 não tem a integração Mercos ou não está liberada para você.',
+		]);
+		expect(colaborador.validarEmpresas({}, [1], [], []).erros).toEqual(['Informe o vínculo de ao menos uma empresa.']);
+	});
+	test('por empresa: o corpo antigo vale para todas as empresas, cada setor na sua', () => {
+		const v = colaborador.validarEmpresas({ mercos_id: '7101', setores: [{ tipo_pedido_id: 1, setor_id: 2 }, { tipo_pedido_id: 2, setor_id: 3 }] },
+			[1, 2], [1, 2], [2, 3], new Map([[2, 1], [3, 2]]));
+		expect(v).toEqual({ erros: [], empresas: [
+			{ empresa: 1, mercosId: 7101, setores: [{ tipo_pedido_id: 1, setor_id: 2 }] },
+			{ empresa: 2, mercosId: 7101, setores: [{ tipo_pedido_id: 2, setor_id: 3 }] },
+		] });
+	});
 	test('log legível', () => {
 		const l = colaborador.paraLog({ mercos_id: 7101 }, [{ tipo_pedido: 'Venda balcão', setor: 'Depósito' }]);
 		expect(l.valores).toEqual({ mercos_id: '7101', mercos_setores: 'Venda balcão → Depósito' });

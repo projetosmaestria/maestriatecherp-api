@@ -60,12 +60,12 @@ router.put('/vinculos/:tipo/:id', verificarjwt, (req, res) => {
 // por tipo de pedido, usados na importação dos pedidos.
 router.get('/colaborador/:id', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Integração Mercos']
-	   #swagger.description = 'Código do colaborador na Mercos (cad_vend.MERCOS_ID, único) e setor de estoque por tipo de pedido dos pedidos importados: { id, nome, ativo, mercos_id, setores_por_tipo: [{ tipo_pedido_id, tipo_pedido, setor_id, setor, empresa }] (só os setores das empresas liberadas ao usuário), setores_ocultos (linhas de outras empresas), opções tipos_pedido: [{ valor, texto }] e setores: [{ valor, texto, empresa }], empresas, pode_alterar }. 404 colaborador inexistente. 1014.01, 315.01 ou 433.11.' */
+	   #swagger.description = 'Vínculo do colaborador com a Mercos POR EMPRESA liberada ao usuário (cada conta Mercos tem o seu número do usuário): { id, nome, ativo, empresas: [{ empresa_id, empresa_nome, integracao_ativa, processado_por, mercos_id, mercos_origem (empresa = gravado para a empresa; desktop = o do desktop, cad_vend.MERCOS_ID, que vale com uma conta Mercos só na base; vazio = sem código), setores_por_tipo: [{ tipo_pedido_id, tipo_pedido, setor_id, setor, empresa }], setores_origem (empresa|desktop|vazio) }], opções tipos_pedido: [{ valor, texto }] e setores: [{ valor, texto, empresa }], pode_alterar }. Só consulta: nada é gravado. 404 colaborador inexistente. 1014.01, 315.01 ou 433.11.' */
 	conf.colaborador(req, res);
 });
 router.put('/colaborador/:id', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Integração Mercos']
-	   #swagger.description = 'Grava o código na Mercos (vazio tira) e a lista de setor por tipo de pedido (troca as linhas dos setores das empresas liberadas; as de outras empresas ficam), numa transação: { mercos_id, setores: [{ tipo_pedido_id, setor_id }] }. 422 com os problemas (tipo repetido, setor de empresa não liberada, código já usado por outro colaborador). 409 sem empresa com a integração. Grava o log de alteração do colaborador. 1014.03, 315.03 ou 433.11.' */
+	   #swagger.description = 'Grava o vínculo nas empresas enviadas (as demais ficam como estão), numa transação: { empresas: [{ empresa_id, mercos_id (vazio tira), setores: [{ tipo_pedido_id, setor_id }] }] } (o corpo antigo { mercos_id, setores } vale para todas as empresas liberadas). Os setores enviados trocam os da empresa; com uma conta Mercos só na base, o código e os setores também vão para as colunas do desktop. 422 com os problemas (tipo repetido, setor de empresa não liberada, empresa sem a integração) e, para código já usado por outro colaborador na mesma empresa, usados: [{ empresa, codigo, colaborador, nome }]. 409 sem empresa com a integração. Grava o log de alteração do colaborador. 1014.03, 315.03 ou 433.11.' */
 	conf.salvarColaborador(req, res);
 });
 

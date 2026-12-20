@@ -2403,8 +2403,14 @@
       "post": {
         "description": "",
         "responses": {
-          "default": {
-            "description": ""
+          "200": {
+            "description": "OK"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         },
         "tags": [
@@ -2450,8 +2456,14 @@
           }
         ],
         "responses": {
-          "default": {
-            "description": ""
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         },
         "tags": [
@@ -2469,8 +2481,17 @@
           }
         ],
         "responses": {
-          "default": {
-            "description": ""
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         },
         "tags": [
@@ -2488,8 +2509,17 @@
           }
         ],
         "responses": {
-          "default": {
-            "description": ""
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         },
         "tags": [
@@ -2597,8 +2627,17 @@
           }
         ],
         "responses": {
-          "default": {
-            "description": ""
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         },
         "tags": [
@@ -15806,9 +15845,25 @@
           "Integração Mercos"
         ],
         "description": "Segmentos de clientes da Mercos da empresa (?empresa=), para o vínculo do cliente: { data: [{ id, nome }] }. Só consulta. 409 sem os tokens; 502 quando a Mercos não responde. 1014.01, 315.01 ou 433.11.",
+        "parameters": [
+          {
+            "name": "empresa",
+            "in": "query",
+            "type": "string"
+          }
+        ],
         "responses": {
-          "default": {
-            "description": ""
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "502": {
+            "description": "Bad Gateway"
           }
         }
       }
@@ -15834,8 +15889,11 @@
           }
         ],
         "responses": {
-          "default": {
-            "description": ""
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
           }
         }
       },
@@ -15859,8 +15917,17 @@
           }
         ],
         "responses": {
-          "default": {
-            "description": ""
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
           }
         }
       }
@@ -15870,7 +15937,7 @@
         "tags": [
           "Integração Mercos"
         ],
-        "description": "Código do colaborador na Mercos (cad_vend.MERCOS_ID, único) e setor de estoque por tipo de pedido dos pedidos importados: { id, nome, ativo, mercos_id, setores_por_tipo: [{ tipo_pedido_id, tipo_pedido, setor_id, setor, empresa }] (só os setores das empresas liberadas ao usuário), setores_ocultos (linhas de outras empresas), opções tipos_pedido: [{ valor, texto }] e setores: [{ valor, texto, empresa }], empresas, pode_alterar }. 404 colaborador inexistente. 1014.01, 315.01 ou 433.11.",
+        "description": "Vínculo do colaborador com a Mercos POR EMPRESA liberada ao usuário . Só consulta: nada é gravado. 404 colaborador inexistente. 1014.01, 315.01 ou 433.11.",
         "parameters": [
           {
             "name": "id",
@@ -15889,7 +15956,7 @@
         "tags": [
           "Integração Mercos"
         ],
-        "description": "Grava o código na Mercos (vazio tira) e a lista de setor por tipo de pedido (troca as linhas dos setores das empresas liberadas; as de outras empresas ficam), numa transação: { mercos_id, setores: [{ tipo_pedido_id, setor_id }] }. 422 com os problemas (tipo repetido, setor de empresa não liberada, código já usado por outro colaborador). 409 sem empresa com a integração. Grava o log de alteração do colaborador. 1014.03, 315.03 ou 433.11.",
+        "description": "Grava o vínculo nas empresas enviadas (as demais ficam como estão), numa transação: { empresas: [{ empresa_id, mercos_id (vazio tira), setores: [{ tipo_pedido_id, setor_id }] }] } (o corpo antigo { mercos_id, setores } vale para todas as empresas liberadas). Os setores enviados trocam os da empresa; com uma conta Mercos só na base, o código e os setores também vão para as colunas do desktop. 422 com os problemas (tipo repetido, setor de empresa não liberada, empresa sem a integração) e, para código já usado por outro colaborador na mesma empresa, usados: [{ empresa, codigo, colaborador, nome }]. 409 sem empresa com a integração. Grava o log de alteração do colaborador. 1014.03, 315.03 ou 433.11.",
         "parameters": [
           {
             "name": "id",
