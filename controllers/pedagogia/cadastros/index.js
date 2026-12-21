@@ -7,8 +7,8 @@ const { compilar, catalogoPublico, ErroFiltro } = require('../../../utils/filtro
 const colunasGrid = require('../../../utils/colunas_grid');
 
 /*
- * Cadastros da Pedagogia (módulo Pedagogia, menu Cursos do SAX desktop: u_menupedagogico / uMenuSax > Movimentações >
- * Cursos): cursos, pacotes e sub-pacotes, e a consulta de disciplinas usada pela busca do curso. Um só motor (listagem
+ * Cadastros da Pedagogia (módulo Pedagogia, menus Cursos e Disciplinas do SAX desktop: u_menupedagogico / uMenuSax >
+ * Movimentações > Cursos): cursos, pacotes, sub-pacotes e disciplinas (com as aulas). Um só motor (listagem
  * com busca, filtros rápidos, filtro avançado, colunas escolhidas, detalhe, inclusão, alteração e exclusão com
  * auditoria e bloqueio por uso) e uma definição por cadastro em ./<cadastro>.js, no molde de controllers/ppcp/cadastros.
  *

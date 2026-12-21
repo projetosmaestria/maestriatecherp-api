@@ -1,13 +1,17 @@
 const helper = require('../utils/helper.util');
 
 /*
- * Permissões das rotas da Pedagogia (módulo Pedagógico do catálogo, grupo "Cursos"): responde 403 com o caminho de
+ * Permissões das rotas da Pedagogia (módulo Pedagógico do catálogo, grupos "Cursos" e "Disciplinas"): responde 403 com o caminho de
  * liberação antes de chegar ao controller. Supervisor e acesso restrito passam (helper.verificarPermissao).
  *
  *   router.post('/', verificarjwt, exigir('1055.02'), ...)
  */
 
-const ITENS = { 1055: '1055 - Cursos', 1056: '1056 - Pacotes e sub-pacotes' };
+const ITENS = {
+	1055: ['Cursos', '1055 - Cursos'],
+	1056: ['Cursos', '1056 - Pacotes e sub-pacotes'],
+	1057: ['Disciplinas', '1057 - Disciplinas'],
+};
 const FUNCOES = {
 	'1055.02': ['Novo', 'cadastrar cursos'],
 	'1055.03': ['Alterar', 'alterar cursos'],
@@ -15,13 +19,16 @@ const FUNCOES = {
 	'1056.02': ['Novo', 'cadastrar pacotes e sub-pacotes'],
 	'1056.03': ['Alterar', 'alterar pacotes e sub-pacotes'],
 	'1056.04': ['Excluir', 'excluir pacotes e sub-pacotes'],
+	'1057.02': ['Novo', 'cadastrar disciplinas'],
+	'1057.03': ['Alterar', 'alterar disciplinas'],
+	'1057.04': ['Excluir', 'excluir disciplinas'],
 };
-const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Pedagógico &gt; Cursos';
+const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Pedagógico';
 
 function mensagem(codigo) {
 	const [item] = codigo.split('.');
 	const [funcao, acao] = FUNCOES[codigo] || ['', 'fazer esta operação'];
-	return `Você não tem permissão para ${acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO} &gt; ${ITENS[item] || item} &gt; Marcar ${funcao || 'a função'} (${codigo})</small>`;
+	return `Você não tem permissão para ${acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO} &gt; ${(ITENS[item] || ['Cursos', item]).join(' &gt; ')} &gt; Marcar ${funcao || 'a função'} (${codigo})</small>`;
 }
 
 function exigir(codigo) {
