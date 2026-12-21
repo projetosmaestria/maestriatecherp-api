@@ -1,0 +1,9 @@
+{
+  "titulo": "Demander: pronta entrega no SAX Web",
+  "descricao": "A pronta entrega da Demander agora também é atendida pelo SAX Web: a Demander envia o pedido, o SAX importa, fatura pela linha da empresa em \"Faturamento por empresa\" e devolve a nota na hora, como fazia o SAX desktop.\n\nEm Integrações > Demander, o card \"Pronta entrega\" mostra o endereço para passar à Demander, os parâmetros da API (usuário e senha) que podem enviar pedidos para a empresa e o último recebimento. Quem já usa a pronta entrega pelo SAX desktop só precisa trocar o servidor.\n\nNa tela Pedidos da Demander, o filtro \"Origem\" separa os pedidos enviados pela Demander (com o selo \"pronta entrega\") dos lidos pela integração. O pedido com pendência fica com erro, como na leitura, e pode ser reprocessado depois de corrigir o cadastro.",
+  "modulo": 11,
+  "data_inicio": "2026-12-19",
+  "data_fim": "2027-01-18",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-integracao-demander/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

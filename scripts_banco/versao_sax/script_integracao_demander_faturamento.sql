@@ -1,0 +1,25 @@
+/*** SAX WEB: script_integracao_demander_faturamento.sql ***/
+
+/***ADICIONANDO CAMPO FATURAMENTO EM PEDIDO_DEMANDER***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`pedido_demander` ADD COLUMN `FATURAMENTO` ENUM('FATURADO','TRANSMITIDO','TRANSMISSAO_PENDENTE','ERRO_FATURAMENTO','ERRO_TRANSMISSAO') DEFAULT NULL COMMENT 'Faturamento automatico (etapa 3): NULL = nao faturado pela integracao';
+
+/***ADICIONANDO CAMPO NOTA_ID EM PEDIDO_DEMANDER***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`pedido_demander` ADD COLUMN `NOTA_ID` INT(10) DEFAULT NULL COMMENT 'cad_nf.CODIGO da nota gerada pelo faturamento automatico';
+
+/***ADICIONANDO CAMPO FATURAMENTO_MENSAGEM EM PEDIDO_DEMANDER***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`pedido_demander` ADD COLUMN `FATURAMENTO_MENSAGEM` TEXT COMMENT 'Ultimo erro ou aviso do faturamento ou da transmissao';
+
+/***ADICIONANDO CAMPO DATA_FATURAMENTO EM PEDIDO_DEMANDER***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`pedido_demander` ADD COLUMN `DATA_FATURAMENTO` DATETIME DEFAULT NULL COMMENT 'Ultima tentativa de faturar ou transmitir';
+
+/***CRIANDO INDICE IDX_PEDIDO_DEMANDER_FATURAMENTO EM PEDIDO_DEMANDER***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`pedido_demander` ADD KEY `IDX_PEDIDO_DEMANDER_FATURAMENTO` (`EMPRESA_ID`, `FATURAMENTO`);
+
+/***CRIANDO INDICE IDX_PEDIDO_DEMANDER_NOTA EM PEDIDO_DEMANDER***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`pedido_demander` ADD KEY `IDX_PEDIDO_DEMANDER_NOTA` (`NOTA_ID`);

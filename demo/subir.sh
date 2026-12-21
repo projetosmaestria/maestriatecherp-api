@@ -9,6 +9,7 @@
 #  - Magento 2 simulado na porta 3094 (demo/magento2_simulado.js; a integração da empresa 1 aponta para ele)
 #  - Loja Integrada simulada na porta 3095 (demo/lojaintegrada_simulado.js; a integração da empresa 1 aponta para ela)
 #  - SIS eCommerce simulada na porta 3085 (demo/sisecommerce_simulado.js; a integração da empresa 1 aponta para ela)
+#  - Demander simulada na porta 3083 (demo/demander_simulado.js; a integração Demander da empresa 1 aponta para ela)
 #  - Xkey Marketplace (Plug4Market) simulada na porta 3093 (demo/plug4market_simulado.js; a integração da empresa 1 aponta para ela)
 #  - SEFAZ simulada na porta 3092 (a 3095 é do iFood simulado do módulo Food) (demo/sefaz_dfe_simulado.js; Distribuição DF-e e eventos dos documentos fiscais recebidos)
 #  - Sicoob simulado na porta 3091 (demo/sicoob_simulado.js; cobrança registrada: a API demo chama o simulador no lugar do Sicoob)
@@ -97,6 +98,15 @@ nohup node "$(dirname "$0")/sisecommerce_simulado.js" "$PORTA_SISECOMMERCE" > "$
 echo $! > "$RUN/sisecommerce.pid"
 # Chave fictícia SÓ do demo para cifrar o token da loja gravado na base demo (nunca use em servidor real)
 SISECOMMERCE_CHAVE_DEMO="$(node -e "console.log(require('crypto').createHash('sha256').update('saxweb-demo-sisecommerce').digest('hex'))")"
+# --- Demander simulada (nenhum teste chama a Demander de verdade; a integração da empresa 1 do demo aponta para cá) ---
+PORTA_DEMANDER="${PORTA_DEMANDER:-3083}"
+if [ -f "$RUN/demander.pid" ] && kill -0 "$(cat "$RUN/demander.pid")" 2>/dev/null; then
+  kill "$(cat "$RUN/demander.pid")"; sleep 1
+fi
+nohup node "$(dirname "$0")/demander_simulado.js" "$PORTA_DEMANDER" > "$RUN/demander.log" 2>&1 &
+echo $! > "$RUN/demander.pid"
+# Chave fictícia SÓ do demo para cifrar o token da Demander gravado na base demo (nunca use em servidor real)
+DEMANDER_CHAVE_DEMO="$(node -e "console.log(require('crypto').createHash('sha256').update('saxweb-demo-demander').digest('hex'))")"
 
 # --- Xkey Marketplace (Plug4Market) simulada (as bases do servidor de testes têm acessos REAIS de produção: o demo só fala
 # com o simulador; a integração da empresa 1 do demo aponta para cá — demo/dados/xkey_marketplace.js) ---
@@ -194,12 +204,14 @@ CHAVE_COBRANCA_DEMO="$(node -e "console.log(require('crypto').createHash('sha256
 
 # As variáveis do ambiente prevalecem sobre o .env (dotenv não sobrescreve): o demo usa sempre o MySQL local
 # (DEMO_DB_HOST/DEMO_DB_PORT) com uma empresa só (MULTI_EMPRESA=N), mesmo com o .env apontando para outra
-# base ou com várias empresas. O XKEYchat do demo aponta para o simulador (demo/dados/xkeychat.js grava a URL local);
+# base ou com várias empresas. O serviço do SAX desktop (transmissão de notas, impressões: API_HOST) fica num endereço local
+# fechado (porta 9): o .env pode apontar para um servidor real e nada do demo pode chegar a ele. O XKEYchat do demo aponta para o simulador (demo/dados/xkeychat.js grava a URL local);
 # XKEYCHAT_LIBERADO e XKEYCHAT_AGENDADO ficam vazios (nada sai da máquina; sem rotinas agendadas)
 XKEYCHAT_LIBERADO= XKEYCHAT_AGENDADO= \
 MAGENTO2_LIBERADO= MAGENTO2_AGENDADO= MAGENTO2_CHAVE_CRIPTOGRAFIA="$MAGENTO2_CHAVE_DEMO" \
 LOJAINTEGRADA_LIBERADO= LOJAINTEGRADA_AGENDADO= LOJAINTEGRADA_CHAVE_CRIPTOGRAFIA="$LOJAINTEGRADA_CHAVE_DEMO" \
 SISECOMMERCE_LIBERADO= SISECOMMERCE_AGENDADO= SISECOMMERCE_CHAVE_CRIPTOGRAFIA="$SISECOMMERCE_CHAVE_DEMO" \
+DEMANDER_LIBERADO= DEMANDER_AGENDADO= DEMANDER_CHAVE_CRIPTOGRAFIA="$DEMANDER_CHAVE_DEMO" \
 PLUG4MARKET_LIBERADO= PLUG4MARKET_AGENDADO= PLUG4MARKET_CHAVE_CRIPTOGRAFIA="$PLUG4MARKET_CHAVE_DEMO" \
 ASSINATURA_LIBERADA= ASSINATURA_RETORNO_URL="http://127.0.0.1:$PORTA_API" \
 CONCILIADORA_URL_SIMULADA="http://127.0.0.1:$PORTA_CONCILIADORA/api" OPEN_FINANCE_SIMULADO=S \
@@ -218,6 +230,7 @@ GOOGLE_AGENDA_CLIENT_ID=cliente-demo-google GOOGLE_AGENDA_CLIENT_SECRET=segredo-
 GOOGLE_AGENDA_REDIRECT_URI="http://localhost:$PORTA_API/google_agenda/retorno" GOOGLE_AGENDA_AGENDADO= \
 GOOGLE_AGENDA_AUTH_URL="http://127.0.0.1:$PORTA_GOOGLE/o/oauth2/v2/auth" GOOGLE_AGENDA_TOKEN_URL="http://127.0.0.1:$PORTA_GOOGLE/token" \
 GOOGLE_AGENDA_REVOKE_URL="http://127.0.0.1:$PORTA_GOOGLE/revoke" GOOGLE_AGENDA_API_URL="http://127.0.0.1:$PORTA_GOOGLE/calendar/v3" \
+API_HOST=127.0.0.1 API_PORT=9 \
 MULTI_EMPRESA=N DB_HOST="${DEMO_DB_HOST:-127.0.0.1}" DB_PORT="${DEMO_DB_PORT:-3307}" DB_PREFIX=demo PORT="$PORTA_API" nohup node -r ./demo/sem-cron.js app.js > "$RUN/api.log" 2>&1 &
 echo $! > "$RUN/api.pid"
 for i in $(seq 1 30); do

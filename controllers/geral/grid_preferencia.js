@@ -35,6 +35,11 @@ const TELAS = {
 		const f = require('../integracao/plug4market_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Parâmetros e Configurações > Integrações > Demander > Pedidos da Demander
+	demander_pedidos: () => {
+		const f = require('../integracao/demander_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Parâmetros e Configurações > Integrações > Magento 2 > Pedidos importados
 	magento2_pedidos: () => {
 		const f = require('../integracao/magento2_filtros');

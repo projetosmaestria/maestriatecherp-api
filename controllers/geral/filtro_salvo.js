@@ -37,6 +37,10 @@ const TELAS = {
 		const f = require('../integracao/plug4market_filtros');
 		return { nome: 'Pedidos do Xkey Marketplace', campos: f.campos(), permitido: f.permitido };
 	},
+	demander_pedidos: () => {
+		const f = require('../integracao/demander_filtros');
+		return { nome: 'Pedidos da Demander', campos: f.campos(), permitido: f.permitido };
+	},
 	magento2_pedidos: () => {
 		const f = require('../integracao/magento2_filtros');
 		return { nome: 'Pedidos do Magento 2', campos: f.campos(), permitido: f.permitido };

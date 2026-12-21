@@ -1,0 +1,9 @@
+{
+  "titulo": "Demander: faturamento automático dos pedidos",
+  "descricao": "Com o SAX Web processando a integração com a Demander, o pedido que entra (ou que vira pedido) como pedido aprovado agora pode ser faturado na hora, como no SAX desktop.\n\nEm Integrações > Demander, card \"Faturamento por empresa\", escolha para cada empresa a transação, a série e o plano financeiro, e se a nota também deve ser transmitida (\"Faturar e transmitir\", para NF-e e NFC-e). O faturamento confere o crédito do cliente: cliente bloqueado não é faturado.\n\nNa tela Pedidos da Demander, a coluna e o filtro \"Faturamento\" mostram o que foi faturado, com o número da nota, e o que deu erro. Em \"Mais ações\" ficam \"Abrir a nota\", \"Faturar agora\" e \"Transmitir agora\". Com \"Avisar o faturamento de pedidos fulfillment\" ligado, as falhas aparecem no sino.",
+  "modulo": 11,
+  "data_inicio": "2026-12-19",
+  "data_fim": "2027-01-18",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-integracao-demander/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
