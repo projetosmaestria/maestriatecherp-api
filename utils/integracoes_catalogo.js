@@ -69,7 +69,12 @@ const INTEGRACOES = [
     desktop('vtex', 'VTEX', 'lojas', 'Plataforma VTEX: catálogo, estoque, preços e pedidos.', '#f71963', [tab('integracao_vtex')], MENU + 'VTEX'),
     desktop('wapstore', 'Wapstore', 'lojas', 'Loja virtual Wapstore.', '#5a2ca0', [tab('integracao_wapstore')], MENU + 'Wapstore/CorpEM'),
     desktop('commerceplus', 'Commerce Plus', 'lojas', 'Loja virtual Commerce Plus.', '#0077b6', [tab('integracao_commerceplus')], MENU + 'Commerceplus'),
-    desktop('sisecommerce', 'SIS eCommerce', 'lojas', 'Loja virtual SIS eCommerce.', '#2b6cb0', [tab('integracao_sisecommerce')], MENU + 'SISeCommerce'),
+    {
+        chave: 'sisecommerce', nome: 'SIS eCommerce', bloco: 'lojas', logo: 'sisecommerce', cor: '#2b6cb0', nivel: 'empresa', web: 'refeita',
+        descricao: 'Loja virtual SIS eCommerce: pedidos e orçamentos da loja no SAX; estoque e preços do SAX na loja.',
+        flag: [tab('integracao_sisecommerce')], tela: 'param/integracoes/sisecommerce', icone: 'fa-shopping-basket',
+        caminhoDesktop: MENU + 'SISeCommerce', permissoes: ['1014.01', '315.01', '433.72'],
+    },
     desktop('gdplace', 'GDPLACE', 'lojas', 'Plataforma GDPLACE.', '#00897b', [tab('integracao_gdplace')], MENU + 'GDPLACE'),
     desktop('virtuemart', 'VirtueMart', 'lojas', 'Integração antiga com lojas VirtueMart (Joomla).', '#3b5998', [emp('INTEGRACAO_VIRTUEMART_ATIVA')], CADASTRO + 'VirtueMart'),
     desktop('saxweb_site', 'Site SAX', 'lojas', 'Site da Xkey ligado ao SAX: turmas, eventos, contratos e pedidos.', '#1f4e79', [tab('integracao_saxweb'), emp('INTEGRASAXWEB')], MENU + 'SaxWeb', { logo: 'xkey' }),

@@ -45,6 +45,11 @@ const TELAS = {
 		const f = require('../integracao/lojaintegrada_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Parâmetros e Configurações > Integrações > SIS eCommerce > Pedidos da loja
+	sisecommerce_pedidos: () => {
+		const f = require('../integracao/sisecommerce_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Parâmetros e Configurações > Integrações > Envios do XKEYchat
 	xkeychat_envios: () => {
 		const f = require('../integracao/xkeychat_filtros');

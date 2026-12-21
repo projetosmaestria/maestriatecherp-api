@@ -17,8 +17,13 @@
  *             variação marcada. aoGravarCusto: com "enviar o custo" (ENVIAR_CUSTO diferente de N), o custo novo também
  *             põe o preço na fila (o corpo leva o custo médio).
  *
+ *   SISECOMMERCE  PRECO_PRODUTO (prioridade 1, ID_OBJETO = produto, como InserePendenciaIntegracaoSISeCommerce) para cada
+ *             empresa com a integração ligada, "enviar os preços" diferente de N, a tabela gravada igual à "Tabela de
+ *             preço do produto" (TABELA_PRECO_PRODUTO_ID) e o produto marcado na empresa (produto_sisecommerce_filial).
+ *             O desktop punha na fila qualquer tabela; a SIS não recebe custo (aoGravarCusto não a chama).
+ *
  * Pendência (fora da etapa A de Custos e preços): o desktop, ao gravar preço, inclui também pendências de Precode, MKX,
- * IntegraCommerce, Skyhub, Commerceplus, TrayCorp, Tray, Plug4Market, SISECommerce, Webcontinental,
+ * IntegraCommerce, Skyhub, Commerceplus, TrayCorp, Tray, Plug4Market, Webcontinental,
  * VTEX, a fila da API SAX (fila_api_sax, objeto preço do produto) e atualiza o preço dos padronizados (parâmetro
  * ATUALIZAR_PRECO_PADRONIZADO) — DADOS.pas:14794-14812. Entram em INTEGRACOES quando forem refeitas. Preço de grade
  * (grade_tabprecos, aoGravarPreco({ grade })): MAGENTO2 põe na fila o preço de cada variação da grade (etapa 6).
@@ -66,6 +71,22 @@ const INTEGRACOES = [
 				  JOIN ${PUB}.cad_prod p ON ${grade ? 'p.GRADE = :grade' : 'p.CODIGO = :produto'}
 				  JOIN ${PUB}.produto_lojaintegrada_filial f ON f.PRODUTO_ID = p.CODIGO AND f.EMPRESA_ID = i.EMPRESA_ID AND f.INTEGRAR_LOJAINTEGRADA = 'S'
 				 WHERE i.ATIVO = 'S' AND COALESCE(i.INTEGRAR_PRECO, 'S') <> 'N' ${tabelas ? 'AND i.TABELA_PRECO_PRODUTO_ID IN (:tabelas)' : "AND COALESCE(i.ENVIAR_CUSTO, 'S') <> 'N'"}
+				ON DUPLICATE KEY UPDATE DATA_CADASTRO = VALUES(DATA_CADASTRO)`, { replacements: { produto: produto || 0, grade: grade || 0, tabelas }, transaction });
+			return Number(r && r.affectedRows) || 0;
+		},
+	},
+	{
+		api: 'SISECOMMERCE',
+		async gravar({ produto, grade, tabelas, transaction, PRI, PUB, seq }) {
+			if (!tabelas) return 0;
+			if (!(await existem(transaction, PRI, ['integracao_sisecommerce']))) return 0;
+			if (!(await existem(transaction, PUB, ['produto_sisecommerce_filial']))) return 0;
+			const [r] = await seq.query(`INSERT INTO ${PRI}.pendencias_integracao (ID_OBJETO, OBJETO, API, DATA_CADASTRO, EMPRESA_ID, PRIORIDADE, VALOR, tabela_preco_id, CONTEUDO_JSON)
+				SELECT DISTINCT p.CODIGO, 'PRECO_PRODUTO', 'SISECOMMERCE', NOW(), i.EMPRESA_ID, 1, '', 0, ''
+				  FROM ${PRI}.integracao_sisecommerce i
+				  JOIN ${PUB}.cad_prod p ON ${grade ? 'p.GRADE = :grade' : 'p.CODIGO = :produto'}
+				  JOIN ${PUB}.produto_sisecommerce_filial f ON f.PRODUTO_ID = p.CODIGO AND f.EMPRESA_ID = i.EMPRESA_ID AND f.INTEGRAR_SISECOMMERCE = 'S'
+				 WHERE i.ATIVO = 'S' AND COALESCE(i.INTEGRAR_PRECO, 'S') <> 'N' AND i.TABELA_PRECO_PRODUTO_ID IN (:tabelas)
 				ON DUPLICATE KEY UPDATE DATA_CADASTRO = VALUES(DATA_CADASTRO)`, { replacements: { produto: produto || 0, grade: grade || 0, tabelas }, transaction });
 			return Number(r && r.affectedRows) || 0;
 		},
