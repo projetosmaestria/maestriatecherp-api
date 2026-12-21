@@ -7,6 +7,7 @@ const locacaoSerie = require('../estoque/locacao_serie');
 const estornoPedido = require('../vendas/faturar_pedido/estorno');
 const credito = require('./baixa/credito');
 const creditoFornecedor = require('./baixa/credito_fornecedor');
+const wms = require('../estoque/wms_nota');
 
 /*
  * Exclusão de faturamentos (DELETE /faturamentos/:ids), tudo ou nada.
@@ -34,6 +35,9 @@ const creditoFornecedor = require('./baixa/credito_fornecedor');
  * da parcela do contrato que já existia antes da nota (gerado na aprovação do contrato, HISTORICO "Contrato..: N", ou
  * da condição de parcelamento do desktop, TIPO_CONDICAO_PARCELA_ID) não é apagado: só perde a ligação com a nota, como o
  * desktop (DADOS.pas l. 17325-17342). Se ele já foi recebido, a nota não é excluída (estorne a baixa antes).
+ * WMS (20/12/2026, docs/ordem_faturamento/03_recebimentos_cancelar.md): com ATIVAR_RECURSOS_WMS = 'S', o endereçamento
+ * da nota no armazém (amz_historico) é desfeito na mesma transação, como o desktop ao excluir a nota (ConsNF.pas
+ * l. 5081-5160) e ao estornar a ordem (OrdensFatur.pas l. 331-360) — services/estoque/wms_nota.js.
  */
 
 const P = () => bancoEmpresa.prefixo();
@@ -173,7 +177,23 @@ async function condicaoTituloPreservado(apelido = '') {
     const a = apelido ? `${apelido}.` : '';
     const condicoes = [`(IFNULL(${a}PARCELA_ID, 0) > 0 AND CONVERT(CONVERT(${a}HISTORICO USING latin1) USING utf8) LIKE 'Contrato..:%')`];
     if (cache.lista.has('TIPO_CONDICAO_PARCELA_ID')) condicoes.push(`IFNULL(${a}TIPO_CONDICAO_PARCELA_ID, 0) > 0`);
+    const recebimento = await condicaoTituloRecebimento(apelido);
+    if (recebimento !== '0') condicoes.push(recebimento);
     return `(${condicoes.join(' OR ')})`;
+}
+
+/*
+ * Título recebido que uma ordem de faturamento de recebimentos ligou à nota (docs/ordem_faturamento/03_recebimentos_cancelar.md):
+ * a parcela do título está numa ordem de recebimentos. Ele existia antes da nota e já foi baixado: ao excluir, estornar ou
+ * cancelar a nota, só perde a ligação (CHAVE_MVTO = 0), como os títulos da condição de parcelamento no CancelarFatur do
+ * desktop (FuncoesVendas.pas l. 12260-12275), e a baixa não impede. '0' quando o banco não tem a ordem de faturamento.
+ */
+async function condicaoTituloRecebimento(apelido = '') {
+    const tabelas = await existentes();
+    if (!tabelas.has(nomeTabela('principal', 'ordens_fatur').toLowerCase())) return '0';
+    const a = apelido ? `${apelido}.` : '';
+    return `(IFNULL(${a}PARCELA_ID, 0) > 0 AND ${a}PARCELA_ID IN (SELECT po_rec.CODIGO FROM ${P()}_principal.par_orca po_rec
+        JOIN ${P()}_principal.ordens_fatur of_rec ON of_rec.CODIGO = po_rec.ORDEM_FATUR WHERE of_rec.ORDEM_FATURAMENTO_RECEBIMENTO = 'S'))`;
 }
 
 async function titulosDaNota(codigo) {
@@ -183,7 +203,8 @@ async function titulosDaNota(codigo) {
           FROM ${P()}_financeiro.ct_pagar WHERE CHAVE_MVTO = :codigo`, { codigo });
     const receber = await consultar(`
         SELECT CODIGO AS codigo, DOCUMENTO AS documento, VALOR AS valor, VALOR_PAGO AS valor_pago,
-               IF(DATA_PGTO > '1900-01-01', 1, 0) AS pago, 'R' AS tipo, IF(${await condicaoTituloPreservado()}, 1, 0) AS preservar
+               IF(DATA_PGTO > '1900-01-01', 1, 0) AS pago, 'R' AS tipo, IF(${await condicaoTituloPreservado()}, 1, 0) AS preservar,
+               IF(${await condicaoTituloRecebimento()}, 1, 0) AS recebimento
           FROM ${P()}_financeiro.ct_receb WHERE CHAVE_MVTO = :codigo`, { codigo });
     return [...pagar, ...receber];
 }
@@ -221,7 +242,8 @@ async function motivosDaNota(nota, titulos) {
     const pagos = titulos.filter((t) => pago(t) && !Number(t.preservar));
     if (pagos.length) motivos.push(`título(s) já pago(s): ${pagos.map((t) => t.documento || t.codigo).join(', ')}`);
     // Título da parcela do contrato já recebido: ficaria sem a nota que o originou (decisão 13: a exclusão continua barrada)
-    const contratoPagos = titulos.filter((t) => pago(t) && Number(t.preservar));
+    // (o título recebido ligado por uma ordem de recebimentos fica com a baixa: não impede)
+    const contratoPagos = titulos.filter((t) => pago(t) && Number(t.preservar) && !Number(t.recebimento));
     if (contratoPagos.length) {
         motivos.push(`título da parcela do contrato já recebido: ${contratoPagos.map((t) => t.documento || t.codigo).join(', ')} (estorne a baixa do título antes de excluir a nota)`);
     }
@@ -366,10 +388,16 @@ async function excluir(notas, { req } = {}) {
     const tabelas = await existentes();
     const codigos = notas.map((n) => Number(n.codigo));
     const fotos = await caminhosDasFotos(codigos);
+    const armazem = { linhas: 0, logs: [], avisos: [] };
 
     await db_principal.transaction(async (transaction) => {
         for (const nota of notas) {
             await devolverEstoque(nota.codigo, transaction, req);
+            // WMS: endereçamento da nota no armazém desfeito (só com o recurso ligado e histórico da nota)
+            const w = await wms.desfazerDaNota(nota.codigo, { transaction, entSaiNota: String(nota.ent_sai || 'S').trim() || 'S' });
+            armazem.linhas += w.linhas;
+            armazem.logs.push(...w.logs);
+            armazem.avisos.push(...w.avisos);
             // Locação por série (produtos_locados): apaga as locações da nota e reabre as devoluções que ela registrou,
             // como o ExcluirFatur do desktop (services/estoque/locacao_serie.js)
             if (tabelas.has(nomeTabela('principal', 'produtos_locados').toLowerCase())) {
@@ -412,6 +440,8 @@ async function excluir(notas, { req } = {}) {
     });
 
     fotos.forEach((caminho) => fs.unlink(caminho, () => {}));
+    await wms.registrarLogs(req, armazem.logs);
+    return { armazem };
 }
 
 /**
@@ -454,4 +484,6 @@ async function auditar(req, notas, { logNf = LOG_NF_EXCLUSAO, descricaoNota = de
     }
 }
 
-module.exports = { analisar, excluir, auditar, descricaoNotaExcluida, desmarcarDevolvida, estornarCreditoFornecedor, desligarDaOrdem, condicaoTituloPreservado };
+module.exports = { analisar, excluir, auditar, descricaoNotaExcluida, desmarcarDevolvida, estornarCreditoFornecedor, desligarDaOrdem, condicaoTituloPreservado, condicaoTituloRecebimento, titulosDaNota, motivosDaNota,
+    // Usados pelo cancelamento do faturamento (services/financeiro/faturamento_cancelamento.js)
+    existentes, nomeTabela, lerNotas, creditosDaNota, balancoPosterior, documentoNota, VINCULOS_TITULO, SITUACOES };

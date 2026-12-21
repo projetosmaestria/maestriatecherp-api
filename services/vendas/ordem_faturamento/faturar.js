@@ -12,6 +12,10 @@ const dadosPedido = require('../faturar_pedido/dados');
 const regras = require('./regras');
 const fr = require('./faturar_regras');
 
+// Ordem de recebimentos (carregado na hora: recebimentos.js usa as funções deste arquivo)
+const rec = () => require('./recebimentos');
+const ehRecebimentos = (ordem) => String((ordem && ordem.ORDEM_FATURAMENTO_RECEBIMENTO) || '').trim().toUpperCase() === 'S';
+
 /*
  * Faturar a Ordem de Faturamento (330.04) pelo SAX Web — decisões aprovadas em 20/12/2026,
  * docs/ordem_faturamento/02_faturar_estornar.md. Como o btnFaturarClick do desktop (VENDAS/OrdensFatur.pas l. 814-1698),
@@ -30,6 +34,9 @@ const fr = require('./faturar_regras');
  * Contrato (cad_orca.TIPO 4, decisão 7): fatura os serviços pela parcela do mês do "vencimento dos contratos"
  * (total do contrato ou proporcional com PARCELA_PROPORCIONAL_CONTRATO), liga o título que a parcela já tem (senão
  * gera um com o vencimento no dia do contrato) e marca só essa parcela; a situação do contrato não muda.
+ * Ordem de recebimentos (decisões R1–R4 de 20/12/2026, docs/ordem_faturamento/03_recebimentos_cancelar.md): uma nota por
+ * título recebido, pelo mesmo caminho (prévia, segundo plano, pendências, trava), com os ganchos de recebimentos.js; a
+ * ordem vira "F" quando todos os títulos têm nota.
  */
 
 const PERMISSAO_LIBERAR = { codigo: '031.08', nome: 'Liberar venda' };
@@ -57,7 +64,7 @@ function travar(codigo, operacao) {
 	const mapa = execucoes();
 	const atual = mapa.get(num(codigo));
 	if (atual) {
-		throw new ErroOrdem('situacao', `A ordem ${num(codigo)} já está ${atual.operacao === 'estornar' ? 'sendo estornada' : 'sendo faturada'} (iniciado às ${atual.inicio.slice(11, 16)}). Aguarde o aviso no sino.`, { em_execucao: true });
+		throw new ErroOrdem('situacao', `A ordem ${num(codigo)} já está ${({ estornar: 'sendo estornada', cancelar: 'sendo cancelada' })[atual.operacao] || 'sendo faturada'} (iniciado às ${atual.inicio.slice(11, 16)}). Aguarde o aviso no sino.`, { em_execucao: true });
 	}
 	mapa.set(num(codigo), { operacao, inicio: notificacao.agora().dataHora });
 	return () => mapa.delete(num(codigo));
@@ -306,6 +313,7 @@ async function simular(ordem, linha, { req, par, seriesMap }) {
  */
 async function previa(id, req) {
 	const ordem = await ordemDoUsuario(id, req);
+	if (ehRecebimentos(ordem)) return previaRecebimentos(ordem, req);
 	const par = await parametros();
 	const lista = await pedidosDaOrdem(ordem.CODIGO);
 	const seriesMap = await series([ordem.SERIE, ...lista.map((p) => p.SERIE)]);
@@ -335,6 +343,34 @@ async function previa(id, req) {
 		resumo: {
 			notas: entram.length, total: fr.arred(entram.reduce((s, p) => s + p.valor, 0)), fora: pedidos.filter((p) => !p.entra && !p.faturado).length,
 			ja_faturados: pedidos.filter((p) => p.faturado).length, bloqueados_credito: pedidos.filter((p) => p.credito && p.credito.bloqueado).length,
+		},
+		permissoes: { liberar_credito: await helper.verificarPermissao(PERMISSAO_LIBERAR.codigo, req && req.userId) },
+		em_execucao: exec ? exec.operacao : null,
+	};
+}
+
+/** Prévia da ordem de recebimentos: uma linha por título (decisões R1–R3). */
+async function previaRecebimentos(ordem, req) {
+	const par = await parametros();
+	const lista = await rec().titulosDaOrdem(ordem.CODIGO);
+	const seriesMap = await series([ordem.SERIE, ...lista.map((p) => p.SERIE)]);
+	const fora = fr.foraDoEscopo(ordem, { parametros: par, serie: seriesMap.get(num(ordem.SERIE)), pedidos: lista });
+	const situacao = texto(ordem.SITUACAO);
+	const titulos = [];
+	if (!fora.length && situacao === 'A') {
+		for (const l of lista) titulos.push(await rec().simularTitulo(ordem, l, { req, seriesMap, corpoDoPedido, nbsDaOrdem, permissaoCredito: PERMISSAO_LIBERAR }));
+	}
+	const entram = titulos.filter((x) => x.entra);
+	const exec = emExecucao(ordem.CODIGO);
+	return {
+		ordem: { codigo: helper.verificarCodificarPk(num(ordem.CODIGO)), codigo_real: num(ordem.CODIGO), situacao, venc_contrato: texto(ordem.VENC_CONTR), recebimentos: true },
+		fora_do_escopo: fora,
+		mensagem: fora.length ? fr.mensagemForaDoEscopo(fora) : (situacao !== 'A' ? `A ordem está ${situacao === 'F' ? 'faturada' : 'cancelada'}: só a ordem em aberto é faturada.` : ''),
+		// Mesmo formato da ordem de pedidos (a tela mostra a lista), com o título em cada linha
+		pedidos: titulos,
+		resumo: {
+			notas: entram.length, total: fr.arred(entram.reduce((s, x) => s + x.valor, 0)), fora: titulos.filter((x) => !x.entra && !x.faturado).length,
+			ja_faturados: titulos.filter((x) => x.faturado).length, bloqueados_credito: titulos.filter((x) => x.credito && x.credito.bloqueado).length,
 		},
 		permissoes: { liberar_credito: await helper.verificarPermissao(PERMISSAO_LIBERAR.codigo, req && req.userId) },
 		em_execucao: exec ? exec.operacao : null,
@@ -377,21 +413,29 @@ async function concluirExecucao(estado, { titulo, mensagem, situacao = 'C' }) {
 async function processar(estado, { ordem, pedidos, liberar, req, liberarTrava }) {
 	try {
 		const par = await parametros();
+		const recebimentos = ehRecebimentos(ordem);
 		for (const linha of pedidos) {
 			const pedido = num(linha.CODIGO);
+			const titulo = recebimentos ? { titulo: num(linha.TITULO), documento: texto(linha.DOCUMENTO) } : {};
 			try {
-				const r = await faturarPedido.faturar([pedido], corpoDoPedido(ordem, linha, liberar.has(pedido)), { req, ganchos: ganchosDaOrdem(ordem, par) });
-				estado.notas.push({ nota: helper.verificarCodificarPk(r.nota), codigo: num(r.nota), numero: r.numero, serie: r.serie.nome, modelo: r.serie.modelo, pedido, cliente: texto(linha.CLIENTE_NOME), total: r.total, avisos: (r.avisos || []).slice(0, 5) });
+				// Ordem de recebimentos: título que não pode entrar (não recebido, ligado a outra nota...) vira pendência sem tentar
+				const motivo = recebimentos ? fr.motivoTitulo(linha) : '';
+				if (motivo) throw new gravacaoPedido.ErroFaturar(422, motivo, [motivo]);
+				const ganchos = recebimentos
+					? rec().ganchosRecebimento(ordem, linha, { lerOrdem, nbsDaOrdem, permissaoCredito: PERMISSAO_LIBERAR })
+					: ganchosDaOrdem(ordem, par);
+				const r = await faturarPedido.faturar([pedido], corpoDoPedido(ordem, linha, liberar.has(pedido)), { req, ganchos });
+				estado.notas.push({ nota: helper.verificarCodificarPk(r.nota), codigo: num(r.nota), numero: r.numero, serie: r.serie.nome, modelo: r.serie.modelo, pedido, ...titulo, cliente: texto(linha.CLIENTE_NOME), total: r.total, avisos: (r.avisos || []).slice(0, 5) });
 			} catch (e) {
 				if (!(e instanceof gravacaoPedido.ErroFaturar)) console.error(`Ordem de faturamento ${num(ordem.CODIGO)}: erro no pedido ${pedido}:`, e);
-				estado.pendencias.push({ pedido, cliente: texto(linha.CLIENTE_NOME), motivo: fr.motivoDoErro(e), credito: !!(e && e.extra && e.extra.codigo === 'credito') });
+				estado.pendencias.push({ pedido, ...titulo, cliente: texto(linha.CLIENTE_NOME), motivo: fr.motivoDoErro(e), credito: !!(e && e.extra && e.extra.codigo === 'credito') });
 			}
 			estado.feitos += 1;
 			await notificacao.atualizar(estado.notificacao, { parametros: estado, mensagem: `Faturando a ordem ${num(ordem.CODIGO)}: ${estado.feitos} de ${estado.total}.` }).catch(() => null);
 		}
 
-		// A ordem vira "F" só quando todos os pedidos dela têm nota (decisão 2)
-		const restantes = (await pedidosDaOrdem(ordem.CODIGO)).filter((p) => !num(p.NOTA_DA_ORDEM));
+		// A ordem vira "F" só quando todos os pedidos (na de recebimentos, todos os títulos) têm nota (decisão 2)
+		const restantes = (await (recebimentos ? rec().titulosDaOrdem(ordem.CODIGO) : pedidosDaOrdem(ordem.CODIGO))).filter((p) => !num(p.NOTA_DA_ORDEM));
 		estado.restantes = restantes.length;
 		let faturada = false;
 		if (!restantes.length) {
@@ -414,7 +458,7 @@ async function processar(estado, { ordem, pedidos, liberar, req, liberarTrava })
 			: `Ordem ${num(ordem.CODIGO)}: ${estado.notas.length} nota(s), ${estado.pendencias.length} pendência(s)`;
 		const mensagem = [
 			`${estado.notas.length} nota(s) gerada(s)${estado.notas.length ? `: ${estado.notas.slice(0, 30).map((x) => `${x.serie}-${x.numero}`).join(', ')}${estado.notas.length > 30 ? '...' : ''}` : ''}.`,
-			estado.pendencias.length ? `Não faturados: ${estado.pendencias.slice(0, 20).map((x) => `pedido ${x.pedido} (${x.motivo})`).join('; ')}. Abra a ordem e use "Faturar os pendentes" depois de resolver.` : '',
+			estado.pendencias.length ? `Não faturados: ${estado.pendencias.slice(0, 20).map((x) => `${x.titulo ? `título ${x.documento || x.titulo} do pedido ${x.pedido}` : `pedido ${x.pedido}`} (${x.motivo})`).join('; ')}. Abra a ordem e use "Faturar os pendentes" depois de resolver.` : '',
 			estado.notas.length ? 'Transmita as notas pela tela da ordem (Transmitir as notas).' : '',
 		].filter(Boolean).join(' ');
 		await concluirExecucao(estado, { titulo, mensagem, situacao: estado.notas.length || !estado.pendencias.length ? 'C' : 'E' });
@@ -437,12 +481,13 @@ async function iniciar(id, corpo, req) {
 	const situacao = texto(ordem.SITUACAO);
 	if (situacao !== 'A') throw new ErroOrdem('invalido', `A ordem ${num(ordem.CODIGO)} está ${situacao === 'F' ? 'faturada' : 'cancelada'}: só a ordem em aberto é faturada.`);
 	const par = await parametros();
-	const lista = await pedidosDaOrdem(ordem.CODIGO);
+	const recebimentos = ehRecebimentos(ordem);
+	const lista = recebimentos ? await rec().titulosDaOrdem(ordem.CODIGO) : await pedidosDaOrdem(ordem.CODIGO);
 	const seriesMap = await series([ordem.SERIE]);
 	const fora = fr.foraDoEscopo(ordem, { parametros: par, serie: seriesMap.get(num(ordem.SERIE)), pedidos: lista });
 	if (fora.length) throw new ErroOrdem('invalido', fr.mensagemForaDoEscopo(fora), { fora_do_escopo: fora });
 	const pedidos = lista.filter((p) => !num(p.NOTA_DA_ORDEM));
-	if (!pedidos.length) throw new ErroOrdem('invalido', 'Todos os pedidos da ordem já foram faturados.');
+	if (!pedidos.length) throw new ErroOrdem('invalido', recebimentos ? 'Todos os títulos da ordem já foram faturados.' : 'Todos os pedidos da ordem já foram faturados.');
 	const liberar = new Set((Array.isArray(corpo && corpo.liberar_credito) ? corpo.liberar_credito : []).map(num).filter(Boolean));
 	if (liberar.size && !(await helper.verificarPermissao(PERMISSAO_LIBERAR.codigo, req.userId))) {
 		throw new ErroOrdem('permissao', `Você não tem permissão para liberar a venda de cliente bloqueado.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_LIBERAR}</small>`, { permissao: PERMISSAO_LIBERAR.codigo });
@@ -461,7 +506,11 @@ async function iniciar(id, corpo, req) {
 		});
 		// Depois da resposta, no contexto desta requisição (mesma empresa e usuário)
 		setImmediate(() => processar(estado, { ordem, pedidos, liberar, req, liberarTrava }));
-		return { notificacao: estado.notificacao, total: pedidos.length, pedidos: pedidos.map((p) => num(p.CODIGO)), message: `Faturamento da ordem ${num(ordem.CODIGO)} iniciado: ${pedidos.length} pedido(s). O sino avisa quando terminar.` };
+		return {
+			notificacao: estado.notificacao, total: pedidos.length, pedidos: [...new Set(pedidos.map((p) => num(p.CODIGO)))],
+			...(recebimentos ? { titulos: pedidos.map((p) => num(p.TITULO)) } : {}),
+			message: `Faturamento da ordem ${num(ordem.CODIGO)} iniciado: ${pedidos.length} ${recebimentos ? 'título(s)' : 'pedido(s)'}. O sino avisa quando terminar.`,
+		};
 	} catch (e) {
 		liberarTrava();
 		throw e;
@@ -471,4 +520,5 @@ async function iniciar(id, corpo, req) {
 module.exports = {
 	PERMISSAO_LIBERAR, TIPO_NOTIFICACAO, HORAS_ABANDONO, LINK, previa, iniciar, andamento, processar, travar, emExecucao, lerOrdem, ordemDoUsuario,
 	pedidosDaOrdem, notasDaOrdem, ajustarPedido, ganchosDaOrdem, nbsDaOrdem, corpoDoPedido, encerrarAbandonadas, concluirExecucao, avisoNbs,
+	parametros, ehRecebimentos,
 };

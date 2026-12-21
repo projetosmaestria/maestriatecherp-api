@@ -810,11 +810,14 @@ module.exports.delete = async function (req, res) {
       });
     }
 
-    await FaturamentoExclusao.excluir(notas, { req });
+    const excluido = await FaturamentoExclusao.excluir(notas, { req });
     await FaturamentoExclusao.auditar(req, notas, { logNf: LOG_NF, descricaoNota });
 
     const aviso = naoEncontradas.length ? ` Não encontrado(s): ${naoEncontradas.join(", ")}.` : "";
-    res.json({ message: `${notas.length} faturamento(s) excluído(s).${aviso}`, excluidos: notas.map((n) => n.codigo) });
+    // Armazém (WMS): endereçamento das notas desfeito e o que não pôde ser baixado do endereço
+    const armazem = (excluido && excluido.armazem) || { linhas: 0, avisos: [] };
+    const avisos = [...(armazem.linhas ? [`Armazém (WMS): o endereçamento de ${armazem.linhas} item(ns) foi desfeito.`] : []), ...armazem.avisos];
+    res.json({ message: `${notas.length} faturamento(s) excluído(s).${aviso}`, excluidos: notas.map((n) => n.codigo), ...(avisos.length ? { avisos } : {}) });
   } catch (erro) {
     if (EstoqueMovimento.responderErro(res, erro)) return;
     // Crédito do cliente gerado pela nota já usado numa baixa (services/financeiro/baixa/credito.excluirDaNota)
@@ -828,6 +831,59 @@ module.exports.delete = async function (req, res) {
     }
     console.error("Erro ao excluir faturamento:", erro);
     res.status(500).json({ message: "Erro ao excluir o faturamento. Nada foi excluído." });
+  }
+};
+
+/*
+ * Cancelar o faturamento de saída (decisão C1 de 20/12/2026, docs/ordem_faturamento/03_recebimentos_cancelar.md):
+ * GET /faturamentos/:id/cancelar (prévia) e POST /faturamentos/:id/cancelar { justificativa } pelo serviço único
+ * services/financeiro/faturamento_cancelamento.js (o mesmo do Cancelar da ordem de faturamento). Exige 033.03 -
+ * Cancelar (Saída); a nota precisa estar visível ao usuário (empresa liberada...).
+ */
+const PERMISSAO_CANCELAR = { codigo: '033.03', nome: 'Cancelar (Saída)' };
+const FaturamentoCancelamento = () => require("../../services/financeiro/faturamento_cancelamento");
+
+async function notaParaCancelar(req, res) {
+  if (!(await helper.verificarPermissao(PERMISSAO_CANCELAR.codigo, req.userId))) {
+    semPermissaoFaturamento(res, "cancelar faturamentos de saída", PERMISSAO_CANCELAR);
+    return null;
+  }
+  const codigo = Number(helper.verificarDecodificarPk(req.params.id)) || 0;
+  const [id] = codigo ? await acoesFaturamento.visiveis(req, [codigo]) : [];
+  if (!id) {
+    res.status(404).json({ message: "Faturamento não encontrado." });
+    return null;
+  }
+  return id;
+}
+
+function responderCancelamento(res, erro, contexto) {
+  if (erro && erro.constructor && erro.constructor.name === "ErroCancelamento") return res.status(erro.status).json({ message: erro.message, ...(erro.extra || {}) });
+  if (EstoqueMovimento.responderErro(res, erro)) return;
+  if (erro && erro.status && erro.constructor && erro.constructor.name === "ErroBaixa") return res.status(erro.status).json({ message: erro.message });
+  console.error(`Erro ao ${contexto}:`, erro);
+  return res.status(500).json({ message: `Erro ao ${contexto}.` });
+}
+
+module.exports.previaCancelar = async function (req, res) {
+  try {
+    const id = await notaParaCancelar(req, res);
+    if (!id) return;
+    const a = await FaturamentoCancelamento().analisar(id);
+    res.json({ ...a.resumo, ignorada: a.ignorada, cancela: a.pode, orgao: a.orgao.acao || null, motivos: a.motivos, justificativa: { minimo: 15, maximo: 255 } });
+  } catch (erro) {
+    responderCancelamento(res, erro, "montar a prévia do cancelamento");
+  }
+};
+
+module.exports.cancelar = async function (req, res) {
+  try {
+    const id = await notaParaCancelar(req, res);
+    if (!id) return;
+    const r = await FaturamentoCancelamento().cancelar(id, { justificativa: (req.body || {}).justificativa, req });
+    res.json({ ...r, message: r.situacao === "ja_cancelada" ? `O faturamento ${r.documento} já estava cancelado.` : `Faturamento ${r.documento} cancelado.` });
+  } catch (erro) {
+    responderCancelamento(res, erro, "cancelar o faturamento");
   }
 };
 

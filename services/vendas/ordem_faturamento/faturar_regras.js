@@ -8,6 +8,11 @@
  *   vencimentoContrato  dia do contrato no mês do "vencimento dos contratos" (FuncoesVendas l. 8197-8226)
  *   fatorProporcional   parcela proporcional do contrato (PARCELA_PROPORCIONAL_CONTRATO; FuncoesVendas l. 3517-3535)
  *   escalarServicos     serviços do contrato reduzidos na proporção, com os centavos no último
+ * Ordem de recebimentos (20/12/2026, docs/ordem_faturamento/03_recebimentos_cancelar.md):
+ *   valorDoTitulo       valor da nota de um título recebido (getValorRecebimento/getValorPagoRecebimento do desktop)
+ *   itensNoValor        produtos e serviços da parcela rateados para somar exatamente o valor do título
+ *                       (servicosNoValor: o mesmo, nome antigo)
+ *   motivoTitulo        o que deixa um título da ordem de fora (não recebido, ligado a outra nota, situação do pedido)
  */
 
 const num = (v) => Number(v) || 0;
@@ -22,14 +27,14 @@ const serieComunicacao = (serie) => !!serie && ['21', '22'].includes(texto(serie
 
 /**
  * Motivos que impedem faturar a ordem pelo SAX Web (lista vazia = pode). A ordem que usa qualquer um deles é faturada
- * pelo SAX desktop (decisão 1): ordem de recebimentos, série modelo 21/22, multifaturamento, distribuição de valores
+ * pelo SAX desktop (decisão 1): série modelo 21/22, multifaturamento, distribuição de valores
  * entre empresas, WMS, agrupar pedidos do mesmo cliente, devolução e "não faturar frete".
  * @param {object} ordem linha de ordens_fatur
  * @param {object} p { parametros (linha de parametros), serie (série da ordem), pedidos (linhas com TIPO) }
  */
 function foraDoEscopo(ordem, { parametros = {}, serie = null, pedidos = [] } = {}) {
 	const motivos = [];
-	if (sn(ordem.ORDEM_FATURAMENTO_RECEBIMENTO)) motivos.push('é uma ordem de recebimentos (nota pelas parcelas recebidas)');
+	// Ordem de recebimentos: faturada pelo SAX Web desde 20/12/2026 (uma nota por título recebido — decisão R1)
 	if (serieComunicacao(serie)) motivos.push(`a série ${texto(serie.NOME) || num(ordem.SERIE)} é de nota modelo 21/22 (comunicação)`);
 	if (sn(parametros.MULTI_FATURAMENTO) || sn(ordem.MULTI_FATURAMENTO)) motivos.push('o multifaturamento (garantia, cortesia e assinatura) está ligado');
 	if (num(ordem.PERCENTUAL_DISTRIBUICAO_PRODUTO) > 0 || num(ordem.VALOR_DISTRIBUICAO_PRODUTO) > 0 || num(ordem.TRANSACAO_DISTRIBUICAO) > 0) {
@@ -142,6 +147,68 @@ function escalarServicos(servicos, fator) {
 	return lista;
 }
 
+/* ---------- Ordem de recebimentos (decisões R1–R4 de 20/12/2026) ---------- */
+
+/**
+ * Valor da nota de um título recebido, como o desktop (FuncoesVendas.pas l. 4352-4361; FuncoesFinanceiro.pas
+ * getValorRecebimento/getValorPagoRecebimento l. 3261-3283): o valor do título; recebido em parte (valor pago maior que
+ * zero e menor que o valor), o valor pago. Pura.
+ */
+function valorDoTitulo(titulo) {
+	const valor = arred(titulo && titulo.VALOR);
+	const pago = arred(titulo && titulo.VALOR_PAGO);
+	return pago > 0 && pago < valor ? pago : valor;
+}
+
+/**
+ * Itens da parcela (produtos e serviços juntos) com o valor do título (decisão R2): cada item fica com a sua parte do
+ * valor, na proporção do líquido dele, sem desconto, a quantidade do pedido e os centavos que sobram no último (no
+ * desconto dele, para a nota somar exatamente o título). O desktop faz a conta separada para produtos e serviços
+ * (UNI_SERV = valor × unitário / total dos serviços, FuncoesVendas.pas l. 7878-7891; UNI_PROD = valor / soma dos
+ * unitários × valor, l. 6931-6943) e, com as duas opções da transação ligadas, põe o valor inteiro do título nos
+ * produtos e também nos serviços (TOTAL_PROD e TOTAL_SERV = valor, l. 4352-4361 e 4704-4712): a nota saía com o dobro do
+ * título — defeito não copiado (docs/ordem_faturamento/03_recebimentos_cancelar.md). Altera as linhas e as devolve. Pura.
+ */
+function itensNoValor(itens, valor) {
+	const lista = (itens || []).filter((l) => num(l.QUANTIDADE) > 0);
+	const alvo = arred(valor);
+	if (!lista.length || !(alvo > 0)) return lista;
+	const liquido = (l) => Math.max(0, num(l.UNITARIO) * num(l.QUANTIDADE) - num(l.DESCONTO));
+	const base = lista.reduce((s, l) => s + liquido(l), 0);
+	let soma = 0;
+	lista.forEach((l, i) => {
+		const q = num(l.QUANTIDADE);
+		const ultimo = i === lista.length - 1;
+		const parte = ultimo ? arred(alvo - soma) : arred(base > 0 ? (alvo * liquido(l)) / base : alvo / lista.length);
+		l.UNITARIO = Math.round((parte / q) * 1e6) / 1e6;
+		// Diferença de arredondamento de quantidade × unitário vai para o desconto (só para menos; para mais sobe o unitário)
+		let bruto = arred(l.UNITARIO * q);
+		if (bruto < parte) { l.UNITARIO = Math.ceil((parte / q) * 1e6) / 1e6; bruto = arred(l.UNITARIO * q); }
+		l.DESCONTO = arred(Math.max(0, bruto - parte));
+		soma = arred(soma + bruto - l.DESCONTO);
+	});
+	return lista;
+}
+
+/** Serviços da parcela no valor do título (nome antigo de itensNoValor, para os serviços sozinhos). */
+const servicosNoValor = (servicos, valor) => itensNoValor(servicos, valor);
+
+const SITUACOES_RECEBIMENTO = ['AI', 'AP', 'FP', 'FI'];
+
+/**
+ * Motivo de um título da ordem de recebimentos ficar de fora antes de simular a nota ('' = segue): título sem
+ * recebimento (decisão R1: uma nota por título recebido), já ligado a outra nota e pedido fora das situações que o
+ * desktop fatura nessa ordem (OrdensFatur.pas l. 1346-1349: AI, AP, FP e FI, ou contrato em qualquer situação). Pura.
+ */
+function motivoTitulo(l) {
+	if (!(num(l.VALOR_PAGO) > 0)) return `O título ${texto(l.DOCUMENTO) || num(l.TITULO)} ainda não foi recebido.`;
+	if (num(l.CHAVE_MVTO) > 0 && !num(l.NOTA_DA_ORDEM)) return `O título ${texto(l.DOCUMENTO) || num(l.TITULO)} já está ligado a outra nota (faturamento ${num(l.CHAVE_MVTO)}).`;
+	if (texto(l.TIPO) !== '4' && !SITUACOES_RECEBIMENTO.includes(texto(l.SITUACAO).toUpperCase())) {
+		return `O pedido ${num(l.CODIGO)} está na situação ${texto(l.SITUACAO) || 'em branco'}: só pedidos aprovados ou faturados entram na ordem de recebimentos.`;
+	}
+	return '';
+}
+
 /** Texto curto de um erro do faturamento para a lista de pendências. */
 function motivoDoErro(e) {
 	if (!e) return 'Erro desconhecido.';
@@ -151,5 +218,5 @@ function motivoDoErro(e) {
 
 module.exports = {
 	PRODUTO_APROVADO, serieComunicacao, foraDoEscopo, mensagemForaDoEscopo, ordenar, descontosDaOrdem, competenciaValida, mesDe,
-	vencimentoContrato, fatorProporcional, escalarServicos, motivoDoErro, arred,
+	vencimentoContrato, fatorProporcional, escalarServicos, motivoDoErro, arred, valorDoTitulo, itensNoValor, servicosNoValor, motivoTitulo, SITUACOES_RECEBIMENTO,
 };

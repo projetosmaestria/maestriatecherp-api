@@ -104,12 +104,13 @@ afterEach(() => { global.setImmediate.mockRestore(); });
 const terminar = () => Promise.all(pendentes.splice(0).map((fn) => fn()));
 
 describe('regras puras', () => {
-	test('fora do escopo: recebimentos, 21/22, multifaturamento, distribuição, WMS, agrupar, frete e devolução', () => {
+	test('fora do escopo: 21/22, multifaturamento, distribuição, WMS, agrupar, frete e devolução (recebimentos não)', () => {
 		expect(fr.foraDoEscopo(ordemAberta())).toEqual([]);
 		const m = fr.foraDoEscopo(ordemAberta({ ORDEM_FATURAMENTO_RECEBIMENTO: 'S', AGRUP_PED: 'S', NAO_FATURAR_FRETE: 'S', TRANSACAO_DISTRIBUICAO: 9 }), {
 			parametros: { MULTI_FATURAMENTO: 'S', ATIVAR_RECURSOS_WMS: 'S' }, serie: { NOME: 'NFCOM', MODELO: '22' }, pedidos: [{ CODIGO: 7, TIPO: '5' }],
 		});
-		expect(m).toHaveLength(8);
+		expect(m).toHaveLength(7);
+		expect(m.join(' ')).not.toMatch(/recebimentos/);
 		expect(fr.mensagemForaDoEscopo(m)).toMatch(/Fature no SAX desktop\.$/);
 	});
 	test('ordem das notas como o desktop: região, sub-região, prioridade, cliente, ..., pedido mais novo primeiro', () => {
@@ -158,12 +159,12 @@ describe('permissões e conferências da ordem', () => {
 		expect(r.body.permissao).toBe('031.08');
 	});
 	test('422: ordem fora do escopo, ordem faturada e nada a faturar; 404 sem a ordem', async () => {
-		mockDb.ordem = ordemAberta({ ORDEM_FATURAMENTO_RECEBIMENTO: 'S' });
+		mockDb.ordem = ordemAberta({ AGRUP_PED: 'S' });
 		mockDb.pedidos = [linha(1)];
 		let r = res();
 		await controller.faturar({ ...req, params: { id: 'pk12' }, body: {} }, r);
 		expect(r.statusCode).toBe(422);
-		expect(r.body.message).toMatch(/ordem de recebimentos.*Fature no SAX desktop/);
+		expect(r.body.message).toMatch(/agrupa os pedidos.*Fature no SAX desktop/);
 		expect(r.body.fora_do_escopo).toHaveLength(1);
 
 		mockDb.ordem = ordemAberta({ SITUACAO: 'F' });
