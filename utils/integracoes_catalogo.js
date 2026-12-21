@@ -88,7 +88,12 @@ const INTEGRACOES = [
         flag: [tab('integracao_plug4market')], tela: 'param/integracoes/xkey-marketplace', icone: 'fa-store',
         caminhoDesktop: MENU + 'Xkey Marketplace', permissoes: ['1014.01'],
     },
-    desktop('anymarket', 'AnyMarket', 'marketplaces', 'Hub AnyMarket: anúncios e pedidos de vários marketplaces.', '#6c2bd9', [tab('integracao_anymarket')], MENU + 'AnyMarket'),
+    {
+        chave: 'anymarket', nome: 'AnyMarket', bloco: 'marketplaces', logo: 'anymarket', cor: '#6c2bd9', nivel: 'empresa', web: 'refeita',
+        descricao: 'Hub AnyMarket: pedidos dos marketplaces no SAX; estoque e preços do SAX nos anúncios; nota, XML, rastreio e cancelamento de volta à AnyMarket.',
+        flag: [tab('integracao_anymarket')], tela: 'param/integracoes/anymarket', icone: 'fa-store-alt',
+        caminhoDesktop: MENU + 'AnyMarket', permissoes: ['1014.01', '315.01', '433.51'],
+    },
     desktop('skyhub', 'SkyHub', 'marketplaces', 'Hub SkyHub (Americanas Marketplace).', '#e60014', [tab('integracao_skyhub')], MENU + 'Skyhub'),
     desktop('integracommerce', 'Integra Commerce', 'marketplaces', 'Hub Integra Commerce para marketplaces.', '#00a3e0', [tab('integracao_integracommerce')], MENU + 'Integra Commerce'),
     desktop('webcontinental', 'Webcontinental', 'marketplaces', 'Marketplace Webcontinental.', '#c8102e', [tab('integracao_webcontinental')], MENU + 'Webcontinental'),

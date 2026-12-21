@@ -817,6 +817,7 @@ module.exports.create = async function (req, res) {
 		await auditoria.registrar(req, { ...logCom(produto), registroId: codigo, acao: 'I', depois: paraLog(produto), descricao: produto.descricao });
 		// Mercos: o produto (com o preço) entra na fila, como o desktop ao gravar
 		await require('../../services/integracao/mercos/enfileirar').aoGravar('PRODUTO', codigo);
+		await require('../../services/integracao/anymarket/enfileirar').produto(codigo);
 		res.json({ ...produto, estrutura_alterada: !!(composicao.estrutura && composicao.estrutura.length) });
 	} catch (erro) {
 		if (erro && erro.status) return res.status(erro.status).json({ message: erro.message });
@@ -882,6 +883,7 @@ module.exports.update = async function (req, res) {
 		await auditoria.registrar(req, { ...logCom(antes, depois), registroId: codigo, acao: 'A', antes: paraLog(antes), depois: paraLog(depois), descricao: depois.descricao });
 		// Mercos: o produto (com o preço) entra na fila, como o desktop ao gravar
 		await require('../../services/integracao/mercos/enfileirar').aoGravar('PRODUTO', codigo);
+		await require('../../services/integracao/anymarket/enfileirar').produto(codigo);
 		// A tela pergunta se atualiza o custo pela composição quando a estrutura mudou (como o desktop)
 		res.json({ ...depois, estrutura_alterada: composicao.mudou, lotes_aplicado: lotesAplicado });
 	} catch (erro) {
@@ -1042,6 +1044,7 @@ module.exports.fotoEnviar = async function (req, res) {
 			await fotos.gravarCopias(codigo);
 			await require('../../services/integracao/mercos/enfileirar').aoGravar('FOTO_PRODUTO', codigo); // Mercos: fotos novas na fila (etapa 5)
 			await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: 'A', antes: { foto: '' }, depois: { foto: descricao }, rotulos: { foto: 'Foto incluída' }, descricao: produto.descricao });
+			await require('../../services/integracao/anymarket/enfileirar').fotosProduto(codigo);
 			res.json(await listarFotos(codigo));
 		} catch (erro) {
 			// Arquivo copiado para a pasta e gravação desfeita: não deixa o arquivo solto
@@ -1065,6 +1068,7 @@ module.exports.fotoOrdenar = async function (req, res) {
 		await publico.transaction((transaction) => renumerarFotos(codigo, ordem, transaction));
 		await fotos.gravarCopias(codigo);
 		await require('../../services/integracao/mercos/enfileirar').aoGravar('FOTO_PRODUTO', codigo); // Mercos: fotos novas na fila (etapa 5)
+		await require('../../services/integracao/anymarket/enfileirar').fotosProduto(codigo);
 		res.json(await listarFotos(codigo));
 	} catch (erro) {
 		console.log(erro);
@@ -1090,6 +1094,7 @@ module.exports.fotoRemover = async function (req, res) {
 		await require('../../services/integracao/mercos/enfileirar').aoGravar('FOTO_PRODUTO', codigo); // Mercos: fotos novas na fila (etapa 5)
 		const [produto] = await consultar('SELECT DESCRICAO descricao FROM cad_prod WHERE CODIGO = :codigo', { codigo });
 		await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: 'A', antes: { foto: foto.descricao }, depois: { foto: '' }, rotulos: { foto: 'Foto removida' }, descricao: produto ? produto.descricao : '' });
+		await require('../../services/integracao/anymarket/enfileirar').fotosProduto(codigo);
 		res.json(await listarFotos(codigo));
 	} catch (erro) {
 		console.log(erro);
