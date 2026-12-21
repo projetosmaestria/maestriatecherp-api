@@ -34,7 +34,7 @@ const PUB = () => bancoEmpresa.banco('publico');
 const consultar = (sql, replacements = {}, transaction) => principal.query(sql, { type: QueryTypes.SELECT, replacements, transaction });
 const def = cadastros.DEFINICOES.pautas;
 const ctx = () => ({ consultar, PED: PED(), PRI: PRI(), PUB: PUB() });
-const ctxT = (t) => ({ consultar: chamada.consultarCom(principal, t), executar: chamada.executarCom(principal, t), PED: PED(), PRI: PRI(), PUB: PUB() });
+const ctxT = (t) => ({ consultar: chamada.consultarCom(principal, t), executar: chamada.executarCom(principal, t), PED: PED(), PRI: PRI(), PUB: PUB(), transaction: t });
 
 const LOG = {
 	tabela: 'pauta', entidade: 'Pauta de chamada',
@@ -302,7 +302,7 @@ async function gravarChamada(req, res) {
 			repContratos.forEach((r) => contratos.add(Number(r.contrato)));
 			const mudancas = [];
 			for (const contrato of contratos) {
-				const m = await chamada.recalcularContrato(c, { contrato, params, pauta: presencas.has(contrato) ? codigo : null, usuario: req.userId });
+				const m = await chamada.recalcularContrato(c, { contrato, params, pauta: presencas.has(contrato) ? codigo : null, usuario: req.userId, origem: `chamada da turma ${aula.nome_turma} em ${dataBr(dataNova)} (pauta ${codigo})` });
 				if (m) mudancas.push(m);
 			}
 			await chamada.recalcularFrequencia(c, { pauta: codigo, turma: aula.turma });
@@ -350,7 +350,7 @@ async function excluirChamada(req, res) {
 			const params = await chamada.parametros(c.consultar, PED(), aula.empresa);
 			const mudancas = [];
 			for (const contrato of contratos) {
-				const m = await chamada.recalcularContrato(c, { contrato, params, usuario: req.userId });
+				const m = await chamada.recalcularContrato(c, { contrato, params, usuario: req.userId, origem: `chamada excluída da turma ${aula.nome_turma} em ${dataBr(aula.data)} (pauta ${codigo})` });
 				if (m) mudancas.push(m);
 			}
 			await chamada.recalcularFrequencia(c, { turma: aula.turma });
@@ -411,7 +411,7 @@ async function linhaDa(aula, controle) {
 async function recalcularUm(aula, contrato, req, t) {
 	const c = ctxT(t);
 	const params = await chamada.parametros(c.consultar, PED(), aula.empresa);
-	const m = await chamada.recalcularContrato(c, { contrato, params, usuario: req.userId });
+	const m = await chamada.recalcularContrato(c, { contrato, params, usuario: req.userId, origem: `pauta ${aula.codigo} da turma ${aula.nome_turma} (justificativa ou reposição)` });
 	await chamada.recalcularFrequencia(c, { turma: aula.turma });
 	return m;
 }

@@ -80,7 +80,7 @@ module.exports = {
 		qtd_alunos: 'qtd_alunos', presentes: 'presentes', faltas: 'faltas', perc_presenca: 'perc_presenca', frequente: `${P}.FREQUENTE`,
 		evasao: `${P}.EVASAO`, disciplina_finalizada: 'disciplina_finalizada', minutos: `${P}.AULA_TEMPO`, data_alteracao: `${P}.DATA_ALTERACAO`,
 		// Mais recentes primeiro (data e hora), como a consulta do desktop pelo número
-		data_desc: `DATEDIFF('2100-01-01', ${P}.AULA_DATA) ASC, ${P}.AULA_HORA DESC`,
+		data_desc: `TIMESTAMPDIFF(SECOND, TIMESTAMP(${P}.AULA_DATA, IFNULL(${P}.AULA_HORA, '00:00:00')), '2100-01-01 00:00:00')`,
 	},
 	ordemPadrao: 'data_desc',
 

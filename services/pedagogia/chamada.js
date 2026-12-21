@@ -1,4 +1,5 @@
 const { QueryTypes } = require('sequelize');
+const statusPedido = require('../vendas/status_pedido');
 
 /*
  * Chamada das pautas (Pedagogia > Pautas de chamada). Regras do desktop (PEDAGOGICO/data_module/u_dm_pauta.pas:
@@ -12,7 +13,8 @@ const { QueryTypes } = require('sequelize');
  *     faltas seguidas >= NUM_FALTAS_CONTRATO_05; limite 0 ou vazio desliga) refeitas em todas as chamadas do contrato;
  *     status do contrato pelos parâmetros da empresa da turma: só faltas → LIG_STATUS_CONTRATO_04; faltas seguidas no
  *     limite → _05; última aula com presença → _03; status 0 no parâmetro não muda nada. Mudança de status grava o
- *     histórico do contrato (cad_orca_status);
+ *     histórico do contrato (cad_orca_status) — nas bases do desktop pelo gatilho TRI_GERENCIA_STATUS_UPDATE, com o
+ *     usuário acertado pela API — e o Log de status (services/vendas/status_pedido.js, rotina única da troca);
  *   - FREQUENTE da aula = alunos da chamada cujo status conta frequência (cad_status.FREQUENCIA_ALUNO_TURMA); EVASAO =
  *     FREQUENTE menos o da aula lançada anterior da turma pela data (na primeira, o da última aula lançada da turma de
  *     origem) — o desktop usava a linha anterior pelo código, inclusive pré-pautas;
@@ -91,7 +93,7 @@ async function elegiveis(consultar, { PED, PRI, PUB }, { turma, disciplina, data
  * Refaz faltas consecutivas, evasão e status do contrato (regra nova). `pauta` (opcional) recebe o status final em
  * pauta_aula.LIG_ID_STATUS. Devolve a mudança de status { contrato, aluno, nome, de, para, nome_de, nome_para } ou null.
  */
-async function recalcularContrato({ consultar, executar, PED, PRI, PUB }, { contrato, params, pauta, usuario }) {
+async function recalcularContrato({ consultar, executar, PED, PRI, PUB, transaction }, { contrato, params, pauta, usuario, origem = '' }) {
 	const chamadas = await consultar(`SELECT pa.ID_CONTROLE id, pa.PRESENCA presenca, pa.FALTA_JUSTIFICADA justificada,
 		pa.FALTAS_CONSECUTIVAS consecutivas, pa.EVASAO evasao,
 		EXISTS (SELECT 1 FROM ${PED}.pauta_aula_reposicao r WHERE r.LIG_ID_PAUTA_AULA = pa.ID_CONTROLE AND r.PRESENCA = 'True') reposicao_presente
@@ -100,7 +102,7 @@ async function recalcularContrato({ consultar, executar, PED, PRI, PUB }, { cont
 	const conta = contarFaltas(chamadas, params && params.limite);
 	for (const [i, c] of chamadas.entries()) {
 		const l = conta.linhas[i];
-		if (Number(c.consecutivas) !== l.consecutivas || (c.evasao || 'N') !== l.evasao) {
+		if (c.consecutivas === null || c.evasao === null || Number(c.consecutivas) !== l.consecutivas || c.evasao !== l.evasao) {
 			await executar(`UPDATE ${PED}.pauta_aula SET FALTAS_CONSECUTIVAS = :consecutivas, EVASAO = :evasao WHERE ID_CONTROLE = :id`, { id: c.id, ...l });
 		}
 	}
@@ -114,9 +116,18 @@ async function recalcularContrato({ consultar, executar, PED, PRI, PUB }, { cont
 	if (novo && novo !== final) {
 		const [s] = await consultar(`SELECT CODIGO, IFNULL(TRIM(DESCRICAO), '') nome FROM ${PUB}.cad_status WHERE CODIGO = :s`, { s: novo });
 		if (s) {
-			await executar(`UPDATE ${PRI}.cad_orca SET STATUS = :novo WHERE CODIGO = :contrato`, { novo, contrato });
-			await executar(`INSERT INTO ${PRI}.cad_orca_status (LIG_ID_USUARIO, LIG_ID_MOVIMENTACAO, LIG_ID_STATUS, DATA_CADASTRO, HORA_CADASTRO)
-				VALUES (:usuario, :contrato, :novo, CURDATE(), CURTIME())`, { usuario: Number(usuario) || 0, contrato, novo });
+			// O gatilho TRI_GERENCIA_STATUS_UPDATE do desktop já grava o histórico (com o usuário do contrato): a API acerta o
+			// usuário na linha dele e só grava quando a base não tem o gatilho
+			const [{ ultimo }] = await consultar(`SELECT IFNULL(MAX(ID_REGISTRO), 0) ultimo FROM ${PRI}.cad_orca_status WHERE LIG_ID_MOVIMENTACAO = :contrato`, { contrato });
+			// Rotina única da troca de status (grava também o Log de status do desktop)
+			await statusPedido.trocar(transaction, { codigo: contrato, para: novo, apelido: await statusPedido.apelidoDaRequisicao(transaction), origem: origem || 'pauta de chamada do Pedagógico' });
+			const [doGatilho] = await consultar(`SELECT MAX(ID_REGISTRO) id FROM ${PRI}.cad_orca_status WHERE LIG_ID_MOVIMENTACAO = :contrato AND ID_REGISTRO > :ultimo`, { contrato, ultimo });
+			if (doGatilho && doGatilho.id) {
+				await executar(`UPDATE ${PRI}.cad_orca_status SET LIG_ID_USUARIO = :usuario WHERE ID_REGISTRO = :id`, { usuario: Number(usuario) || 0, id: doGatilho.id });
+			} else {
+				await executar(`INSERT INTO ${PRI}.cad_orca_status (LIG_ID_USUARIO, LIG_ID_MOVIMENTACAO, LIG_ID_STATUS, DATA_CADASTRO, HORA_CADASTRO)
+					VALUES (:usuario, :contrato, :novo, CURDATE(), CURTIME())`, { usuario: Number(usuario) || 0, contrato, novo });
+			}
 			mudanca = { contrato, aluno: atual.aluno, nome: atual.nome, de: final, para: novo, nome_de: atual.nome_status, nome_para: s.nome };
 			final = novo;
 		}
