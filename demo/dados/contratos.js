@@ -65,6 +65,15 @@ async function gerar(ctx) {
   // XKEY Assinatura da empresa 1 ligada ao simulador (token fictício)
   await u.sql(`DELETE FROM ${T('principal', 'integracao_assinaturaeletronica')} WHERE EMPRESA_ID = 1`);
   await u.inserir('principal', 'integracao_assinaturaeletronica', [{ EMPRESA_ID: 1, ATIVO: 'S', URL: `${SIM}/xkey`, IDENTIFICADOR: 'demo', TOKEN: 'token-ficticio-assinatura', SALVA_CONTRATO: 'N' }]);
+  // D4Sign da empresa 1 ligada ao mesmo simulador (Integrações > D4Sign; cofre e pasta fictícios). Com as duas ligadas,
+  // a XKEY Assinatura é a usada no envio: para os prints da D4Sign, desligue a XKEY na tabela acima
+  await u.sql(`DELETE FROM ${T('principal', 'integracao_assinaturaeletronicad4sign')} WHERE EMPRESA_ID = 1`);
+  const colD4 = new Set((await u.sql(`SHOW COLUMNS FROM ${T('principal', 'integracao_assinaturaeletronicad4sign')}`)).map((c) => c.Field));
+  await u.inserir('principal', 'integracao_assinaturaeletronicad4sign', [{
+    EMPRESA_ID: 1, ATIVO: 'S', URL: `${SIM}/d4sign`, TOKEN: 'token-ficticio-d4sign', CHAVE: 'chave-ficticia-d4sign', SALVA_CONTRATO: 'N',
+    ALTERA_STATUS: 'S', STATUS_SOLICITACAO_ASSINATURA: 2,
+    ...(colD4.has('COFRE_PADRAO') ? { COFRE_PADRAO: 'cofre-ficticio-0002', PASTA_PADRAO: 'pasta-ficticia-0003' } : {}),
+  }]);
   const [setor] = await u.sql(`SELECT CODIGO FROM ${T('principal', 'setores')} ORDER BY CODIGO LIMIT 1`);
   const [plano] = await u.sql(`SELECT CODIGO FROM ${T('principal', 'plano_financeiro')} WHERE RECEITA_DESPESA = 'R' ORDER BY CODIGO DESC LIMIT 1`);
   const base = { setor: setor.CODIGO, vendedor: 2 };

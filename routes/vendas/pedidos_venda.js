@@ -371,6 +371,48 @@ router.get('/:id/contrato/assinatura/documento', verificarjwt, (req, res) => {
 	assinatura.documento(req, res);
 });
 
+/* Assinatura eletrônica de contratos, orçamentos e pedidos de venda (menu "Assinatura Eletrônica" de ORCAMENTOS.pas) */
+router.get('/assinatura/ativa', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Se alguma empresa liberada ao usuário tem a assinatura eletrônica ligada (XKEY Assinatura ou D4Sign): { ativa, empresas }. Orçamentos e pedidos só mostram o item "Assinatura eletrônica" com ela ativa, como o desktop.` */
+	assinatura.ativa(req, res);
+});
+router.get('/:id/assinatura', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Situação e histórico da assinatura eletrônica do contrato, orçamento ou pedido de venda: registro { codigo, tipo, nome }, plataforma ativa na empresa do registro (sem segredos; D4Sign com escolhe_cofre e os padrões cofre_padrao/pasta_padrao), atual, historico, desktop (último envio feito pelo SAX desktop que não passou pelo SAX Web, ou null), sugeridos (cliente — no orçamento/pedido o e-mail do destinatário primeiro — e responsável financeiro) e pode_enviar (017.86). Mesmas regras de leitura do GET /pedidos_venda/:id; devolução responde 409.` */
+	assinatura.consultar(req, res);
+});
+router.get('/:id/assinatura/cofres', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `D4Sign: cofres da conta (GET /safes) e as pastas (GET /folders/{cofre}/find) do cofre pedido em ?cofre= ou, sem ele, do cofre padrão da empresa (Integrações > D4Sign) ou do primeiro. Resposta { cofres: [{ uuid, nome }], pastas: [{ uuid, nome }], cofre, pasta, cofre_padrao, pasta_padrao }. 409 sem a D4Sign ativa na empresa do registro. Exige 017.86.` */
+	assinatura.cofres(req, res);
+});
+router.post('/:id/assinatura', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Envia o PDF do contrato, orçamento ou pedido { pdf (base64), signatarios: [{ nome, email, celular }], cofre, pasta } para a plataforma da empresa (XKEY Assinatura ou D4Sign). D4Sign: o cofre e a pasta (uuid) escolhidos ou, vazios, os padrões da empresa (sem padrão, o primeiro cofre, sem pasta); depois upload (com uuid_folder), webhook do documento (com ASSINATURA_RETORNO_URL), createlist e sendtosigner. Grava contrato_assinatura e, para o desktop, arquivos_upload (com COFRE/PASTA quando a base tem as colunas) e assinatura_eletronica (com SALVA_CONTRATO = S, o PDF). Com ALTERA_STATUS = S (D4Sign) troca o status para STATUS_SOLICITACAO_ASSINATURA (log_status), como o desktop. Cancelado ou reprovado: 409. Exige 017.86.` */
+	assinatura.enviar(req, res);
+});
+router.post('/:id/assinatura/reenviar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Reenvia o lembrete aos signatários que ainda não assinaram (D4Sign: POST /documents/{uuid}/resend; XKEY: /reminders/email). Exige 017.86.` */
+	assinatura.reenviar(req, res);
+});
+router.post('/:id/assinatura/cancelar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Cancela a solicitação de assinatura (D4Sign: POST /documents/{uuid}/cancel; XKEY: /requests/cancelled). Exige 017.86.` */
+	assinatura.cancelar(req, res);
+});
+router.post('/:id/assinatura/atualizar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Consulta a situação da assinatura na plataforma (D4Sign GET /documents/{uuid}: 4 ou 5 → ASSINADO, 6 → CANCELADO). Com ASSINADO aplica o status automático da integração (STATUS_ASSINATURA_CONCLUIDA).` */
+	assinatura.atualizar(req, res);
+});
+router.get('/:id/assinatura/documento', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `PDF assinado { nome, pdf (base64) }, baixado na hora da D4Sign. Só com a assinatura concluída (409).` */
+	assinatura.documento(req, res);
+});
+
 router.get('/:id', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Vendas'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
