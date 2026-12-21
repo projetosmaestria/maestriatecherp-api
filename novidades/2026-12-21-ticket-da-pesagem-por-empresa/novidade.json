@@ -1,0 +1,12 @@
+{
+  "titulo": "Ticket da pesagem com a logo e os campos da sua empresa",
+  "descricao": "O ticket da Pesagem (Balança) agora sai com a logo e o nome da empresa e com os campos que a empresa escolher, na ordem que preferir. Nota e fornecedor passaram a sair no ticket.\nOnde configurar: Parâmetros e Configurações > Empresas, menu \"Mais ações\" da empresa > Parâmetros da empresa > aba Regras das telas > Vendas: pesagem (balança). Marque os campos do ticket, use as setas para mudar a ordem, ligue ou desligue a logo e, se quiser, troque o título. Vale para todos os operadores da empresa do login.\nOnde fica o ticket: Venda e Faturamento > Utilitários > Pesagem (Balança), ao gravar a pesagem ou pelo menu Ticket de cada pesagem.\nPermissão para alterar os parâmetros: 315.03 (Cadastro/parâmetros de empresas > Alterar).",
+  "modulo": 1,
+  "data_inicio": "2026-12-21",
+  "data_fim": "2027-01-20",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-pesagem-balanca/",
+  "imagens": [
+    "1.png",
+    "2.png"
+  ]
+}
