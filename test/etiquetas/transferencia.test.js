@@ -125,7 +125,7 @@ describe('envelope e validação da importação', () => {
 	test('cada modelo passa pela validação do cadastro; todos os problemas por modelo', () => {
 		const arq = env({ modelos: [
 			tr.paraArquivo(modeloDaBase()),
-			{ nome: '', origem: 'PRODUTO', unidade: 'X', layout: { elementos: [{ tipo: 'estrela' }] } },
+			{ nome: '', origem: 'FORNECEDOR', unidade: 'X', layout: { elementos: [{ tipo: 'estrela' }] } },
 			{ ...tr.paraArquivo(modeloDaBase()), nome: 'Por item errado', unidade: 'DOCUMENTO', layout: { elementos: [{ tipo: 'texto', x: 1, y: 1, largura: 20, altura: 5, texto: '{item.codigo}' }] } },
 			'texto solto',
 		] });

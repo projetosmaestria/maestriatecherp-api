@@ -14,6 +14,7 @@ const servico = require('../../services/vendas/pesagem');
  *   GET    /pesagem/contatos         origens/destinos (contatos) do cliente
  *   POST   /pesagem/contatos         cadastra uma origem/destino do cliente (001.06)
  *   GET    /pesagem/buscas/:tipo     buscas do cadastro (veiculo, motorista, cliente, fornecedor, produto, operador)
+ *   GET    /pesagem/ticket           modelo do ticket: título, empresa do login, logo sim/não e campos na ordem
  *   GET    /pesagem/:id              a pesagem com os nomes, m³, título do ticket e o que impede excluir
  *   POST   /pesagem                  pesagem nova (entrada, saída ou tara)
  *   PUT    /pesagem/:id              próxima pesagem do registro em aberto, ou alteração dos dados da finalizada
@@ -91,6 +92,10 @@ module.exports.contatos = tela.rota('buscar os contatos do cliente', {}, async (
 
 module.exports.buscar = tela.rota('buscar', {}, async (req, res) => {
 	res.json(await servico.consulta.buscar(req.params.tipo, req.query));
+});
+
+module.exports.ticket = tela.rota('carregar o modelo do ticket', {}, async (req, res) => {
+	res.json(await servico.consulta.modeloTicket());
 });
 
 module.exports.detalhe = tela.rota('carregar a pesagem', {}, async (req, res, usuario) => {

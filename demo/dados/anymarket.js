@@ -8,6 +8,9 @@
 // ligados por SKU (com marca, grupo e fotos fictícias) e uma grade com foto são criados na AnyMarket pela fila (marca,
 // categoria, local, produto, SKUs, variações e fotos); um produto sem marca fica com o erro na fila. Por fim o estoque e
 // o preço dos ligados vão à AnyMarket pela fila (um SKU que a AnyMarket recusa, AM-990001, fica com o erro na fila).
+// Full (etapa 3): faturamento automático ligado (transação de venda e série de NF-e da empresa 1); um Full do Mercado
+// Livre faturado com a nota do marketplace, um com o XML indisponível (XML pendente), um sem a chave (nota emitida, a
+// transmissão falha no demo) e um da Shopee que fica com o aviso "faturar manualmente".
 // Sozinho: node demo/dados/anymarket.js [--limpar]   (com a API demo e o simulador no ar: demo/subir.sh)
 const u = require('./util');
 
@@ -30,6 +33,19 @@ async function limpar() {
       // Notas e rastreios fictícios do teste de ponta a ponta (demo/testar_anymarket.js)
       await u.sql(`DELETE FROM ${T('principal', 'codigo_rastreamento')} WHERE COD_ORCAMENTO IN (${ids.join(',')})`).catch(() => {});
       await u.sql(`DELETE FROM ${T('principal', 'cad_nf')} WHERE PEDIDO IN (${ids.join(',')}) AND NUMERO_CLI_FOR = 'ANYMARKET-DEMO'`).catch(() => {});
+      // Notas de venda do faturamento do Full (etapa 3): sem isso, a nova geração repete os números do simulador na série (409)
+      const notas = (await u.sql(`SELECT CODIGO c FROM ${T('principal', 'cad_nf')} WHERE PEDIDO IN (${ids.join(',')}) AND CLI_FOR = 'C'`)).map((x) => Number(x.c));
+      if (notas.length) {
+        const l = notas.join(',');
+        await u.sql(`DELETE FROM ${T('financeiro', 'ct_receb')} WHERE CHAVE_MVTO IN (${l}) AND DOCUMENTO LIKE 'NF-%'`).catch(() => {});
+        await u.sql(`DELETE FROM ${T('principal', 'mvto_produtos')} WHERE TIPO = 'F' AND CHAVE_MVTO IN (${l})`).catch(() => {});
+        await u.sql(`DELETE FROM ${T('principal', 'mvto_tributos')} WHERE ENT_SAI = 'S' AND CHAVE_MVTO IN (${l})`).catch(() => {});
+        for (const [t, c] of [['itens_ped_fatur', 'FATUR'], ['pedidos_nf', 'NF'], ['vend_nf', 'COD_NF'], ['xml_fatur', 'FATUR'], ['aviso_nota_fiscal_fulfillment', 'NOTA_FISCAL_ID']]) {
+          await u.sql(`DELETE FROM ${T('principal', t)} WHERE ${c} IN (${l})`).catch(() => {});
+        }
+        await u.sql(`DELETE FROM ${T('principal', 'cad_nf')} WHERE CODIGO IN (${l})`).catch(() => {});
+      }
+      await u.sql(`DELETE FROM ${T('principal', 'aviso_pedido_fulfillment')} WHERE PEDIDO_ID IN (${ids.join(',')})`).catch(() => {});
       await u.sql(`DELETE FROM ${T('principal', 'cad_orca')} WHERE CODIGO IN (${ids.join(',')})`);
     }
   }
@@ -86,6 +102,10 @@ async function gerar(ctx) {
   const [tr] = await u.sql(`SELECT CODIGO c FROM ${T('principal', 'transacoes')} WHERE FILIAL = 1 AND TIPO = 'V' ORDER BY CODIGO LIMIT 1`);
   if (tr) await u.sql(`UPDATE ${T('principal', 'empresa_parametros')} SET transacao_venda = ? WHERE empresa_id = 1 AND IFNULL(transacao_venda, 0) = 0`, [tr.c]);
   const carac = async (nome) => ((await u.sql(`SELECT CODIGO c FROM ${T('publico', 'caracteristicas')} WHERE DESCRICAO = ?`, [nome]))[0] || {}).c || null;
+  // Faturamento do Full (etapa 3): transação de venda que aceita pessoa física e a série de NF-e da empresa 1
+  const [trFull] = await u.sql(`SELECT CODIGO c FROM ${T('principal', 'transacoes')} WHERE FILIAL = 1 AND ENT_SAI = 'S' AND TIPO = 'V' AND IFNULL(ATIVA, 'S') = 'S'
+    AND IFNULL(TIPO_PESSOA, 'INDIFERENTE') <> 'JURIDICA' ORDER BY NOME LIKE '%autom%' DESC, CODIGO LIMIT 1`);
+  const [serieFull] = await u.sql(`SELECT CODIGO c FROM ${T('principal', 'series')} WHERE FILIAL = 1 AND MODELO = '55' ORDER BY CODIGO LIMIT 1`);
   if (!setores.length || vendedores.length < 2) { aviso(ctx, 'AnyMarket: o demo precisa de um setor da empresa 1 e de dois vendedores ativos'); return 0; }
 
   // Empresa 1: 1ª gravação desligada (endereço e token), 2ª liga e escolhe as regras — o histórico mostra a alteração
@@ -96,6 +116,8 @@ async function gerar(ctx) {
     data_pedido: 'DATA_ANYMARKET', produto_pedido_por: 'SKU', setor_pedido_id: setores[0].c, vendedor_padrao_id: vendedores[0].c,
     confirmar_feed: 'S', integrar_estoque: 'S', calculo_estoque: 'ESTOQUE_ATUAL', produto_estoque_por: 'SKU', setores: setores.map((s) => s.c),
     integrar_preco: 'S', tabela_preco_produto_id: tabela ? tabela.c : null,
+    faturar_full: trFull && serieFull ? 'S' : 'N', transacao_full_id: trFull ? trFull.c : null, serie_full_id: serieFull ? serieFull.c : null,
+    avisar_faturamento_full: 'S',
     integrar_produto: 'S', caracteristica_largura_id: await carac('Largura'), caracteristica_altura_id: await carac('Espessura'), caracteristica_comprimento_id: await carac('Comprimento'),
     vendedores: [
       { marketplace: 'MERCADO_LIVRE', vendedor: vendedores[1].c, gerar_parcela: 'UNICA', tipo_anuncio: 'MERCADOLIVRE_PREMIUM', preencher_frete: 'S' },
@@ -154,7 +176,13 @@ async function gerar(ctx) {
   await simulador('/_simulador/pedido', { marketPlace: 'MERCADO_LIVRE', itens: [item(2, 1, 259, { listingType: 'gold_pro' })], frete: 0 });
   const pendente = await simulador('/_simulador/pedido', { marketPlace: 'SHOPEE', status: 'PENDING', metodo: 'Boleto', itens: [item(3, 3, 39.5)] });
   const cancelar = await simulador('/_simulador/pedido', { marketPlace: 'MAGAZINE_LUIZA', itens: [item(1, 2, 149)], desconto: 10 });
-  await simulador('/_simulador/pedido', { marketPlace: 'MERCADO_LIVRE', fulfillment: true, itens: [item(0, 1, 89.9)] });
+  // Full (etapa 3): o do Mercado Livre com a nota do marketplace é faturado com ela; com o XML indisponível fica "XML
+  // pendente"; sem a chave, a nota é emitida e a transmissão falha no demo (sem o serviço do desktop); o da Shopee não é
+  // faturado sozinho (aviso "faturar manualmente")
+  await simulador('/_simulador/pedido', { marketPlace: 'MERCADO_LIVRE', fulfillment: true, status: 'INVOICED', notaFull: 'COM_CHAVE', itens: [item(0, 1, 89.9)] });
+  await simulador('/_simulador/pedido', { marketPlace: 'MERCADO_LIVRE', fulfillment: true, status: 'PAID_WAITING_DELIVERY', notaFull: 'SEM_XML', itens: [item(2, 1, 259)], frete: 0 });
+  await simulador('/_simulador/pedido', { marketPlace: 'MERCADO_LIVRE', fulfillment: true, status: 'INVOICED', itens: [item(1, 1, 149)] });
+  await simulador('/_simulador/pedido', { marketPlace: 'SHOPEE', fulfillment: true, status: 'INVOICED', itens: [item(3, 2, 39.5)] });
   await simulador('/_simulador/pedido', { marketPlace: 'SHOPEE', itens: [{ partnerId: 'AM-SEM-VINCULO', titulo: 'Caneca personalizada', quantidade: 2, preco: 39.9 }, item(0, 1, 89.9)] });
   await simulador('/_simulador/pedido', { marketPlace: 'SHOPEE', cnpj: '11222333000181', frete: 49.9, itens: [item(2, 10, 35), { partnerId: String(produtos[4].c), titulo: produtos[4].d, quantidade: 1, preco: 19.9 }] });
   await simulador('/_simulador/pedido', { marketPlace: 'MAGAZINE_LUIZA', itens: [item(3, 1, 39.5)] });
