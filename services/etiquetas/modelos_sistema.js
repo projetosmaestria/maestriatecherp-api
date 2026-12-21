@@ -191,7 +191,21 @@ const ENDERECO_ESTOQUE = {
 	],
 };
 
-const MODELOS = [CORREIOS_PEDIDO, CORREIOS_FATURAMENTO, DANFE, CAIXA, ITEM_PEDIDO, ENDERECO_6183, ENDERECO_ESTOQUE].map((m) => ({
+// ------------------------------------------------------------------- Mala direta de clientes (folha Pimaco 6180)
+// Utilitários > Etiquetas > 086 - Clientes (TForm_EtiqClientes): nome, endereço escolhido na geração e os dados adicionais 1.
+const MALA_DIRETA_6180 = {
+	chave: 'MALA_DIRETA_PIMACO_6180', nome: 'Mala direta - Pimaco 6180', origem: 'CLIENTE', unidade: 'DOCUMENTO', gabarito: 'PIMACO_6180', padrao: true,
+	descricao: 'Mala direta em folha Carta Pimaco 6180 (30 por folha), uma por cliente ou sócio: nome, endereço, bairro, CEP, cidade e os dados adicionais 1 digitados na tela.',
+	elementos: [
+		t('nome', 2.5, 1.6, 61.7, 5, '{cliente.nome}', { tamanho: 9, ...B, ajuste: 'reduzir', linhas_max: 1 }),
+		t('endereco', 2.5, 6.8, 61.7, 4, '{cliente.endereco_completo}', { tamanho: 7.5, ajuste: 'cortar' }),
+		t('bairro', 2.5, 10.9, 61.7, 4, '{cliente.bairro}', { tamanho: 7.5, ajuste: 'cortar' }),
+		t('cidade', 2.5, 15, 61.7, 4.4, '{cliente.cep}  {cliente.cidade_uf}', { tamanho: 8, ...B, ajuste: 'cortar' }),
+		t('dados', 2.5, 19.6, 61.7, 3.8, '{mala.dados1}', { tamanho: 6.5, ajuste: 'cortar', ocultar_vazio: true }),
+	],
+};
+
+const MODELOS = [CORREIOS_PEDIDO, CORREIOS_FATURAMENTO, DANFE, CAIXA, ITEM_PEDIDO, ENDERECO_6183, ENDERECO_ESTOQUE, MALA_DIRETA_6180].map((m) => ({
 	...m,
 	midia: gabaritos.midia(m.gabarito),
 	layout: { versao: 1, elementos: m.elementos },

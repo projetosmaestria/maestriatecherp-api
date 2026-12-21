@@ -59116,7 +59116,7 @@
         "tags": [
           "Etiquetas"
         ],
-        "description": "PDF das etiquetas { modelo_id | origem, registros: [{ id, copias, volumes, itens: [{ seq, copias, volumes }], caixas: [ids] }], copias, posicao_inicial, extras: { texto1, texto2, texto3 }, setor, incluir_faturadas, simular }. simular=true devolve só a contagem. Cabeçalhos X-Etiquetas-Total, -Paginas, -Geracao, -Avisos.",
+        "description": "PDF das etiquetas { modelo_id | origem, registros: [{ id, copias, volumes, itens: [{ seq, copias, volumes }], caixas: [ids] }], copias, posicao_inicial, extras: { texto1, texto2, texto3 }, setor, incluir_faturadas, simular }. Mala direta (origem CLIENTE): registros com quantidade e dados (3 textos) por cliente, mala_direta: { endereco: PRINCIPAL | COBRANCA | ENTREGA, tipo: CLIENTES | SOCIOS } (com SOCIOS, os ids são os dos sócios) e filial (empresa das variáveis empresa.*); até 2.000 clientes. simular=true devolve só a contagem. Cabeçalhos X-Etiquetas-Total, -Paginas, -Geracao, -Avisos.",
         "responses": {
           "default": {
             "description": ""
@@ -97622,6 +97622,209 @@
           "Geral"
         ]
       }
+    },
+    "/mala_direta/clientes/opcoes": {
+      "get": {
+        "tags": [
+          "Mala direta - Clientes"
+        ],
+        "description": "Opções dos filtros da mala direta: atividades, regiões com as sub-regiões, redes/grupos, formas de pagamento, cidades e estados dos clientes, e os valores aceitos de endereço, tipo (clientes ou sócios), pessoa, ativo, compras e ordem. Exige a permissão 086.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/mala_direta/clientes/": {
+      "get": {
+        "tags": [
+          "Mala direta - Clientes"
+        ],
+        "description": "Lista os clientes (ou os sócios dos clientes) que atendem aos filtros, com o endereço escolhido (principal, de cobrança ou de entrega; sem rua no escolhido, vale o principal), contato principal, vendedor e nascimento. Até 5.000 registros (<code>truncado</code> avisa quando passou). O <code>id</code> de cada linha vai em <code>registros</code> de POST /etiquetas/gerar (origem CLIENTE). Exige a permissão 086.01.<br><br>  <b>Exemplo</b>: <code>GET /mala_direta/clientes?estado=PR&ativo=S&aniversario_de=01/12&aniversario_ate=31/12&endereco=COBRANCA</code>",
+        "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Palavras do nome ou apelido; com 3 dígitos ou mais, também no CPF/CNPJ.",
+            "example": "horizonte"
+          },
+          {
+            "name": "cliente",
+            "in": "query",
+            "type": "string",
+            "description": "Um cliente (código codificado), como o campo Cliente do desktop."
+          },
+          {
+            "name": "codigo_de",
+            "in": "query",
+            "type": "integer",
+            "description": "Código inicial."
+          },
+          {
+            "name": "codigo_ate",
+            "in": "query",
+            "type": "integer",
+            "description": "Código final."
+          },
+          {
+            "name": "vendedor",
+            "in": "query",
+            "type": "string",
+            "description": "Vendedor do cadastro do cliente (código codificado)."
+          },
+          {
+            "name": "rede_grupo",
+            "in": "query",
+            "type": "string",
+            "description": "Rede/grupo (código codificado)."
+          },
+          {
+            "name": "forma_pagamento",
+            "in": "query",
+            "type": "string",
+            "description": "Forma de pagamento liberada ao cliente (código codificado)."
+          },
+          {
+            "name": "atividades",
+            "in": "query",
+            "type": "string",
+            "description": "Atividades (códigos separados por vírgula): qualquer atividade do cliente.",
+            "example": "3,7"
+          },
+          {
+            "name": "sem_atividade",
+            "in": "query",
+            "type": "string",
+            "description": "S para incluir os clientes sem atividade.",
+            "example": "S"
+          },
+          {
+            "name": "regioes",
+            "in": "query",
+            "type": "string",
+            "description": "Regiões (códigos): clientes em qualquer sub-região delas."
+          },
+          {
+            "name": "subregioes",
+            "in": "query",
+            "type": "string",
+            "description": "Sub-regiões (códigos separados por vírgula)."
+          },
+          {
+            "name": "sem_subregiao",
+            "in": "query",
+            "type": "string",
+            "description": "S para incluir os clientes sem sub-região."
+          },
+          {
+            "name": "aniversario_de",
+            "in": "query",
+            "type": "string",
+            "description": "Aniversário de (dd/mm); do cliente ou, com tipo SOCIOS, do sócio. De 15/12 a 15/01 vira o ano.",
+            "example": "01/12"
+          },
+          {
+            "name": "aniversario_ate",
+            "in": "query",
+            "type": "string",
+            "description": "Aniversário até (dd/mm).",
+            "example": "31/12"
+          },
+          {
+            "name": "ativo",
+            "in": "query",
+            "type": "string",
+            "description": "TODOS, S ou N.",
+            "example": "S"
+          },
+          {
+            "name": "pessoa",
+            "in": "query",
+            "type": "string",
+            "description": "TODAS, FISICA ou JURIDICA (sócios: sempre JURIDICA).",
+            "example": "TODAS"
+          },
+          {
+            "name": "cidade",
+            "in": "query",
+            "type": "string",
+            "description": "Cidade (exata, como no cadastro)."
+          },
+          {
+            "name": "estado",
+            "in": "query",
+            "type": "string",
+            "description": "UF.",
+            "example": "PR"
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "type": "string",
+            "description": "CLIENTES (um por cliente) ou SOCIOS (um por sócio do cliente).",
+            "example": "CLIENTES"
+          },
+          {
+            "name": "so_contatos",
+            "in": "query",
+            "type": "string",
+            "description": "S para só os cadastrados como contato (CLIENTE_CONTATO = S)."
+          },
+          {
+            "name": "nunca_faturou",
+            "in": "query",
+            "type": "string",
+            "description": "S para só os clientes sem nenhuma nota."
+          },
+          {
+            "name": "compra",
+            "in": "query",
+            "type": "string",
+            "description": "TODOS, COMPROU_APOS (com nota a partir da data) ou NAO_COMPROU_APOS (com nota até a data e nenhuma depois).",
+            "example": "NAO_COMPROU_APOS"
+          },
+          {
+            "name": "compra_data",
+            "in": "query",
+            "type": "string",
+            "description": "Data das compras (dd/mm/aaaa), obrigatória com compra diferente de TODOS.",
+            "example": "01/06/2026"
+          },
+          {
+            "name": "endereco",
+            "in": "query",
+            "type": "string",
+            "description": "PRINCIPAL, COBRANCA ou ENTREGA.",
+            "example": "PRINCIPAL"
+          },
+          {
+            "name": "ordem",
+            "in": "query",
+            "type": "string",
+            "description": "CODIGO, NOME ou CIDADE (estado, cidade e nome).",
+            "example": "NOME"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
     }
   },
   "security": [
@@ -97983,6 +98186,9 @@
     },
     {
       "name": "Zxing"
+    },
+    {
+      "name": "Mala direta - Clientes"
     }
   ]
 }

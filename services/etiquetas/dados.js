@@ -1,5 +1,5 @@
 /*
- * Leitura dos documentos das etiquetas (pedido, faturamento, caixa da separação e endereço do estoque) com os valores das variáveis já
+ * Leitura dos documentos das etiquetas (pedido, faturamento, caixa da separação, endereço do estoque e cliente da mala direta) com os valores das variáveis já
  * formatados (services/etiquetas/variaveis.js). Só as empresas (filiais) liberadas ao usuário: o documento de outra
  * empresa não é lido (o controller responde 404, como um registro que não existe).
  *
@@ -424,6 +424,59 @@ async function enderecos(req, ids) {
 	}));
 }
 
+// ------------------------------------------------------------------ clientes (mala direta)
+/**
+ * Empresa das variáveis empresa.* da mala direta (cliente não pertence a uma empresa): a escolhida na geração ou a do
+ * modelo; sem nenhuma, a primeira liberada ao usuário. Empresa não liberada: 404, como um registro que não existe.
+ */
+async function empresaDaMalaDireta(req, filial) {
+	const pedida = Number(filial) || 0;
+	if (pedida && !(await filiais.liberada(req, pedida))) throw Object.assign(new Error('Empresa não encontrada (ou não liberada para você).'), { status: 404 });
+	const [linha] = await consultar(`SELECT E.FILIAL, ${EMPRESA_COLUNAS} FROM ${PRI()}.empresas E
+		WHERE ${pedida ? 'E.FILIAL = :filial' : '1 = 1'}${pedida ? '' : await filiais.condicao(req, 'E.FILIAL')}
+		ORDER BY E.FILIAL LIMIT 1`, { filial: pedida });
+	if (!linha) throw Object.assign(new Error(pedida ? 'Empresa não encontrada.' : 'Nenhuma empresa liberada para você.'), { status: 404 });
+	return linha;
+}
+
+/** Valores de um cliente/sócio da mala direta (linha de services/mala_direta/clientes, registro da tela e a empresa). */
+function valoresCliente(r, reg = {}, emp = {}) {
+	const dadosTela = Array.isArray(reg.dados) ? reg.dados : [reg.dados1, reg.dados2, reg.dados3];
+	const qtd = Number(reg.quantidade);
+	const paisCod = String(r.P_PAIS_COD || '').trim();
+	return {
+		...pessoa('cliente', { ...r, P_PAIS: !paisCod || paisCod === '1058' ? '1058' : (limpo(r.P_PAIS_NOME) || paisCod) }),
+		'cliente.endereco_numero': juntar([r.P_ENDERECO, r.P_NUMERO], ', '), 'cliente.contato': limpo(r.CONTATO), 'cliente.email': limpo(r.P_EMAIL),
+		'cliente.nascimento': r.P_NASC || '', 'cliente.vendedor_codigo': Number(r.VEND_CODIGO) > 0 ? String(r.VEND_CODIGO) : '',
+		'cliente.vendedor': limpo(r.VEND_NOME), 'cliente.vendedor_apelido': limpo(r.VEND_APELIDO),
+		'socio.nome': limpo(r.SOCIO), 'socio.cpf': limpo(r.SOCIO_CPF), 'socio.nascimento': r.SOCIO_NASC || '',
+		// Quantidade da tela (o desktop começa com 1); dados adicionais até 200 caracteres
+		'mala.quantidade': Number.isFinite(qtd) && reg.quantidade !== '' && reg.quantidade !== undefined && reg.quantidade !== null ? String(qtd) : '1',
+		'mala.dados1': String(dadosTela[0] ?? '').slice(0, 200), 'mala.dados2': String(dadosTela[1] ?? '').slice(0, 200), 'mala.dados3': String(dadosTela[2] ?? '').slice(0, 200),
+		...empresa(emp),
+	};
+}
+
+/**
+ * Clientes (ou sócios, com tipo SOCIOS) da mala direta no formato de services/etiquetas/expansao.js. `registros` = os
+ * da tela (quantidade e dados adicionais por cliente); `endereco` = PRINCIPAL, COBRANCA ou ENTREGA.
+ */
+async function clientes(req, ids, { registros = [], endereco, tipo, filial } = {}) {
+	if (!ids.length) return [];
+	const malaDireta = require('../mala_direta/clientes');
+	const socios = tipo === 'SOCIOS';
+	const [emp, linhas] = await Promise.all([empresaDaMalaDireta(req, filial), malaDireta.linhasDaEtiqueta(ids, { endereco, tipo })]);
+	const porId = new Map(registros.map((r) => [Number(r.id), r]));
+	return linhas.map((r) => {
+		const id = Number(socios ? r.SOCIO_ID : r.P_CODIGO);
+		return {
+			id, filial: emp.FILIAL, volumes: 0, itens: [],
+			rotulo: socios ? `Sócio ${limpo(r.SOCIO)} (cliente ${r.P_CODIGO})` : `Cliente ${r.P_CODIGO}`,
+			valores: { ...valoresCliente(r, porId.get(id), emp), _filial: emp.FILIAL },
+		};
+	});
+}
+
 /** Logo da empresa (LOGOMARCA ou, na falta, LOGONFE) como PNG para o PDF; null sem logo. */
 async function logoEmpresa(filial) {
 	const [linha] = await consultar(`SELECT LOGOMARCA, LOGONFE FROM ${PRI()}.empresas WHERE FILIAL = :filial LIMIT 1`, { filial: Number(filial) || 0 });
@@ -438,7 +491,7 @@ async function logoEmpresa(filial) {
 }
 
 module.exports = {
-	pedidos, notas, caixas, enderecos, logoEmpresa,
+	pedidos, notas, caixas, enderecos, clientes, logoEmpresa,
 	// puras (testes)
-	valoresEndereco, limpo, numero, quantidade, valoresVolumeCotacao, chaveFormatada, numeroNota, geral, extras, valoresPedido, valoresItemPedido, valoresNota, valoresItemNota, dataHoraXml, enderecoCompleto,
+	valoresEndereco, valoresCliente, empresaDaMalaDireta, limpo, numero, quantidade, valoresVolumeCotacao, chaveFormatada, numeroNota, geral, extras, valoresPedido, valoresItemPedido, valoresNota, valoresItemNota, dataHoraXml, enderecoCompleto,
 };
