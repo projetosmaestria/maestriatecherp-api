@@ -95386,6 +95386,86 @@
         }
       }
     },
+    "/integracao/anymarket/webhook/{chave}": {
+      "post": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Webhook público da AnyMarket (sem login): a chave da URL identifica a empresa e o cabeçalho x-sax-webhook-token a autentica (os dois gerados pelo SAX ao ativar as notificações). Corpo da AnyMarket: { type: ORDER, event: <status>, content: { id } }. Responde 200 { recebido: true } na hora e depois lê o pedido (GET orders/{id}) e o processa como a leitura do feed; 404 com a chave desconhecida e 401 com o código errado. Notificação de empresa desligada ou processada pelo SAX desktop, de outro tipo ou sem id é recebida e ignorada.",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/integracao/anymarket/empresa/{id}/webhook": {
+      "get": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Situação das notificações em tempo real da empresa: { disponivel (o servidor tem endereço público em HTTPS), motivo, ativo, url (endereço cadastrado na AnyMarket), na_anymarket (a regra ainda existe lá: true, false ou null sem consultar), erro }. 404 com a empresa não liberada. 1014.01 ou 315.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Ativa as notificações em tempo real: cadastra (ou atualiza) na AnyMarket a regra PUSH de pedidos (/v2/callbacks/rules) com o endereço público da API e um código no cabeçalho, guardados cifrados. Exige a integração ligada e processada pelo SAX Web, com o token. 409 sem o endereço público em HTTPS no servidor; 502 quando a AnyMarket recusa. Grava o log de alteração. 1014.03 ou 315.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Desativa as notificações em tempo real: apaga a regra na AnyMarket (a que já não existe lá não impede) e os códigos gravados. Os pedidos continuam entrando pela leitura a cada 5 minutos. Grava o log de alteração. 1014.03 ou 315.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/integracao/anymarket/pedidos": {
       "get": {
         "tags": [

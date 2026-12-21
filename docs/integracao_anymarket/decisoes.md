@@ -115,3 +115,33 @@ l. 4713-4905), com os defeitos dele corrigidos.
     grava a coluna.
 12. **Entrega** no mesmo ramo `tarefa/integracao-anymarket`; simulador com a nota do Full (com chave, XML indisponível e sem
     nota) e `demo/testar_anymarket.js` com os quatro caminhos.
+
+## Etapa 4 — pedidos em tempo real (webhook), aprovada em 21/12/2026 (todas como recomendado)
+Código: `services/integracao/anymarket/webhook.js`, `controllers/integracao/anymarket_webhook.js`; testes em
+`test/geral/anymarket_webhook.test.js` e na seção "Tempo real" de `demo/testar_anymarket.js`.
+
+1. **Escopo**: só as notificações de pedido (`ORDER`, todas as situações). Produto, anúncio, perguntas, devoluções,
+   reservas e alerta de risco ficam fora.
+2. **A leitura do feed a cada 5 minutos continua**, como contingência (a AnyMarket põe no feed o que não conseguiu entregar).
+3. **Endereço público**: `<API_URL_PUBLICA>[/cnpj/<cnpj>]/integracao/anymarket/webhook/<chave>`; chave aleatória por empresa
+   e o código no cabeçalho `x-sax-webhook-token` (autenticação `HEADER` da regra). Chave desconhecida 404; código errado 401.
+4. **Regra cadastrada pela tela** (Ativar/Desativar) em `/v2/callbacks/rules` (o `/v2/callbacks` está depreciado): `PUSH`,
+   `ORDER`, `fulfillment` conforme "Importar os pedidos do Full" (atualizada ao salvar quando essa opção muda). A tela mostra
+   se a regra ainda existe lá e o endereço. Sem `API_URL_PUBLICA` em HTTPS (ou a própria máquina, no demo), não ativa.
+5. **Resposta imediata** (a AnyMarket espera 1,5 s) e processamento em seguida: o pedido é lido de novo
+   (`GET /orders/{id}`) e processado por `pedidos.processarPedido`. Pedido desconhecido ganha a linha "Aguardando" (sem
+   `STATUS_ANYMARKET`), retomada pela rotina de 5 minutos depois de 2 minutos; o que a AnyMarket não tem (404) é descartado.
+6. **Repetidas e fora de ordem**: sempre o estado atual da AnyMarket; fila por empresa que não repete o pedido que espera
+   a vez e trava por pedido em `processarPedido` (notificação e feed do mesmo pedido não rodam juntos).
+7. **Empresa no desktop ou desligada**: a notificação recebe 200 e é ignorada; ao salvar assim com as notificações ativas,
+   a tela pergunta se deve desativá-las.
+8. **Permissões**: ativar/desativar com a de alterar a configuração (1014.03 ou 315.03, as mesmas do "Salvar"; a proposta
+   citou 1014.02 por engano), consultar a situação com 1014.01/315.01; log de auditoria da troca. O webhook não usa login.
+9. **Banco**: sem script; chave, código e id da regra cifrados em `CREDENCIAIS_WEB` com o token (`webhook_*`).
+10. **OAuth2 (v3)** fora desta etapa (sem credenciais de teste).
+11. **Testes**: simulador com `/v2/callbacks/rules` e o envio das notificações; jest e ponta a ponta.
+12. **Entrega** no mesmo ramo `tarefa/integracao-anymarket` (PRs api #183 e saxweb3.0 #172).
+
+Correção achada nos testes desta etapa: sem login (rotina de 5 minutos e notificações), o pedido era gravado com o
+usuário 0 e falhava na chave estrangeira `cad_orca.LIG_ID_USUARIO → cad_vend`. Agora vale o logado, senão o vendedor do
+pedido, senão o primeiro supervisor ativo (também na observação do cancelamento e no faturamento do Full).
