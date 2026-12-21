@@ -34,7 +34,12 @@
 //   traz invoice { series, number, accessKey, date, invoiceLink }; o link aponta para GET /_simulador/nfe/:id.xml (XML
 //   fictício de NF-e autorizada, sem autenticação) ou, com SEM_XML, para um link que responde 404. Sem notaFull, sem invoice.
 //   { partnerId, marketPlace, price } (cria um anúncio do SKU).
+//   Notificações (etapa 4): /v2/callbacks/rules (GET, POST, GET/PUT/DELETE /:id) guarda as regras; com uma regra PUSH de
+//   ORDER, criar ou alterar um pedido pelo /_simulador faz um POST { type: 'ORDER', event: status, content: { id } } na
+//   urlNotification, com o cabeçalho da autenticação da regra (pedido Full só com fulfillment: true). As entregas ficam em
+//   estado().dados.notificacoes ({ regra, pedido, evento, status }).
 const http = require('http');
+const texto = (v) => String(v ?? '').trim();
 
 const TOKEN = 'token-ficticio-anymarket-demo';
 const ORDEM = { PENDING: 1, PAID_WAITING_SHIP: 2, INVOICED: 3, PAID_WAITING_DELIVERY: 4, CONCLUDED: 5, CANCELED: 9 };
@@ -145,6 +150,9 @@ function dadosIniciais() {
     proximoId: 61001,
     xmls: {}, // pedido → xml
     historico: [], // { pedido, status, invoice, tracking }
+    regras: [], // regras de notificação (/v2/callbacks/rules)
+    proximaRegra: 901,
+    notificacoes: [], // { regra, pedido, evento, status } entregas feitas
   };
 }
 
@@ -164,6 +172,37 @@ function criar() {
   const erro = (res, status, mensagem) => enviar(res, status, mensagem ? { code: String(status), message: mensagem } : null);
   const noFeed = (p) => { dados.feed[p.id] = `tk-${p.id}-${sequenciaToken++}`; };
   const pedido = (id) => dados.pedidos.find((p) => p.id === Number(id));
+
+  /** Avisa as regras PUSH de ORDER (como a AnyMarket: só diz o que mudou; o pedido vem do GET orders/{id}). */
+  async function notificar(p) {
+    for (const regra of dados.regras) {
+      if (regra.notificationEngine !== 'PUSH') continue;
+      const n = (regra.notifications || []).find((x) => x && x.notificationType === 'ORDER');
+      if (!n || (p.fulfillment && !n.fulfillment)) continue;
+      if (Array.isArray(n.eventTypes) && n.eventTypes.length && !n.eventTypes.includes(p.status)) continue;
+      const a = regra.authentication || {};
+      const headers = { 'Content-Type': 'application/json' };
+      let destino = regra.urlNotification;
+      if (a.type === 'HEADER' && a.name) headers[a.name] = a.token;
+      if (a.type === 'QUERY_PARAM' && a.name) destino += `${destino.includes('?') ? '&' : '?'}${encodeURIComponent(a.name)}=${encodeURIComponent(a.token)}`;
+      const registro = { regra: regra.id, pedido: p.id, evento: p.status, status: 0 };
+      dados.notificacoes.push(registro);
+      try {
+        const r = await fetch(destino, { method: 'POST', headers, body: JSON.stringify({ type: 'ORDER', event: p.status, content: { id: String(p.id), oi: `${p.id}.`, metadata: '' } }), signal: AbortSignal.timeout(5000) });
+        registro.status = r.status;
+      } catch (e) {
+        registro.status = 0; registro.erro = e.message;
+      }
+    }
+  }
+  const validarRegra = (b) => {
+    if (!b || !texto(b.name)) return 'name: obrigatório';
+    if (!['PUSH', 'FEED'].includes(b.notificationEngine)) return 'notificationEngine: PUSH ou FEED';
+    if (b.notificationEngine === 'PUSH' && !/^https?:\/\//.test(String(b.urlNotification || ''))) return 'urlNotification: começa com http:// ou https://';
+    if (String(b.urlNotification || '').length > 255) return 'urlNotification: até 255 caracteres';
+    if (!Array.isArray(b.notifications) || !b.notifications.length) return 'notifications: informe ao menos um tipo';
+    return null;
+  };
 
   async function tratar(req, res, texto) {
     const url = new URL(req.url, 'http://local');
@@ -186,6 +225,7 @@ function criar() {
         const p = montarPedido(dados.proximo++, { ...corpo, base: `http://${req.headers.host}` });
         dados.pedidos.push(p);
         noFeed(p);
+        await notificar(p);
         return ok(res, p);
       }
       if (c === 'anuncio' && M === 'POST') {
@@ -200,6 +240,7 @@ function criar() {
         Object.assign(p, corpo);
         if (corpo.status) { p.marketPlaceStatus = corpo.status; if (corpo.status !== 'PENDING' && !p.paymentDate) p.paymentDate = agoraIso(); }
         noFeed(p);
+        await notificar(p);
         return ok(res, p);
       }
       return erro(res, 404, 'Rota do simulador desconhecida');
@@ -263,6 +304,28 @@ function criar() {
       if (corpo.tracking) p.tracking = { ...(p.tracking || {}), ...corpo.tracking };
       dados.historico.push({ pedido: p.id, status: novo, invoice: corpo.invoice || null, tracking: corpo.tracking || null, cancelDetails: corpo.cancelDetails || null });
       return ok(res, p);
+    }
+    if (rota === 'callbacks/rules' && M === 'GET') return ok(res, dados.regras);
+    if (rota === 'callbacks/rules' && M === 'POST') {
+      const b = json();
+      const problema = validarRegra(b);
+      if (problema) return erro(res, 400, problema);
+      const regra = { ...b, id: dados.proximaRegra++, origin: 'MANUAL' };
+      dados.regras.push(regra);
+      return ok(res, regra);
+    }
+    if ((x = rota.match(/^callbacks\/rules\/(\d+)$/))) {
+      const i = dados.regras.findIndex((y) => y.id === Number(x[1]));
+      if (i < 0) return erro(res, 404, 'Regra não encontrada');
+      if (M === 'GET') return ok(res, dados.regras[i]);
+      if (M === 'DELETE') { dados.regras.splice(i, 1); return enviar(res, 204, null); }
+      if (M === 'PUT') {
+        const b = json();
+        const problema = validarRegra(b);
+        if (problema) return erro(res, 400, problema);
+        dados.regras[i] = { ...b, id: dados.regras[i].id, origin: 'MANUAL' };
+        return ok(res, dados.regras[i]);
+      }
     }
     if (M === 'PUT' && rota === 'stocks') {
       const lista = json();

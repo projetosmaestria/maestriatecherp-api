@@ -56,6 +56,7 @@ class ErroImportacao extends Error {
 const r2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
 const texto = (v) => String(v ?? '').trim();
 const emAndamento = new Set();
+const travasPedido = new Map(); // `${prefixo}:${empresa}:${id}` → promessa do processamento em andamento
 
 const db = () => require('../../../databases/sq_principal');
 const B = (nome) => require('../../../utils/banco_empresa').banco(nome);
@@ -608,8 +609,24 @@ async function faturarDepois(conf, pedido, registro, r, ctx) {
 /**
  * Um pedido da AnyMarket (JSON completo do GET /v2/orders/{id}). ctx: { req, forcar, feedToken, http, faturarAgora }.
  * Devolve { resultado: importado | aprovado | cancelado | pendencia | erro | sem_mudanca | ignorado | descartado, ... }.
+ * Um de cada vez por pedido (etapa 4): a notificação e a leitura do feed do mesmo pedido não rodam juntas.
  */
 async function processarPedido(conf, pedido, ctx = {}) {
+    const chave = `${prefixo()}:${conf.empresaId}:${Number(pedido && pedido.id)}`;
+    const anterior = travasPedido.get(chave) || Promise.resolve();
+    let liberar;
+    const minha = anterior.then(() => new Promise((ok) => { liberar = ok; }));
+    travasPedido.set(chave, minha);
+    await anterior;
+    try {
+        return await processarPedidoSemTrava(conf, pedido, ctx);
+    } finally {
+        if (liberar) liberar();
+        if (travasPedido.get(chave) === minha) travasPedido.delete(chave);
+    }
+}
+
+async function processarPedidoSemTrava(conf, pedido, ctx = {}) {
     const anterior = await registroDo(conf.empresaId, pedido.id);
     let registro = await registrarLeitura(conf, pedido, ctx.feedToken);
     const status = texto(pedido.status).toUpperCase();
@@ -662,6 +679,13 @@ async function processarPedido(conf, pedido, ctx = {}) {
 }
 
 // ------------------------------------------------------------------------------------------------- feed e importação
+
+/** Notificação de um pedido que a AnyMarket não tem (404): a linha que só tinha a notificação é descartada. */
+async function descartarNaoEncontrado(conf, anymarketId) {
+    await executar(`UPDATE ${B('principal')}.pedido_anymarket SET SITUACAO = 'DESCARTADO', MENSAGEM = 'Pedido não encontrado na AnyMarket (notificação sem pedido)',
+            DATA_ATUALIZACAO = NOW() WHERE EMPRESA_ID = :empresa AND ANYMARKET_ID = :id AND STATUS_ANYMARKET IS NULL AND PEDIDO_ID IS NULL`,
+    { empresa: conf.empresaId, id: Number(anymarketId) });
+}
 
 /** Confirma o pedido no feed (PUT /v2/orders/feeds/{id} com { token }) e apaga o token guardado. */
 async function confirmarFeed(conf, cliente, anymarketId, token) {
@@ -734,9 +758,11 @@ async function importar(conf, { req = null, http = null } = {}) {
             // Feed sem confirmação (opção desligada ou só pedidos com erro): a próxima leitura traria os mesmos
             if (!confirmouAlgum || itens.length < LIMITE_FEED) break;
         }
-        // Novas tentativas dos pedidos com erro cuja espera venceu
+        // Novas tentativas dos pedidos com erro cuja espera venceu e notificações (etapa 4) que não chegaram a ler o
+        // pedido (linha "Aguardando" sem status da AnyMarket há mais de 2 minutos: a API caiu ou a leitura falhou)
         const repetir = await consultar(`SELECT ANYMARKET_ID AS id, FEED_TOKEN AS token FROM ${B('principal')}.pedido_anymarket
-            WHERE EMPRESA_ID = :empresa AND SITUACAO = 'COM_ERRO' AND TENTATIVAS < :max AND PROXIMA_TENTATIVA IS NOT NULL AND PROXIMA_TENTATIVA <= NOW()
+            WHERE EMPRESA_ID = :empresa AND ((SITUACAO = 'COM_ERRO' AND TENTATIVAS < :max AND PROXIMA_TENTATIVA IS NOT NULL AND PROXIMA_TENTATIVA <= NOW())
+                OR (SITUACAO = 'AGUARDANDO' AND STATUS_ANYMARKET IS NULL AND DATA_ATUALIZACAO < NOW() - INTERVAL 2 MINUTE))
             ORDER BY PROXIMA_TENTATIVA LIMIT 50`, { empresa: conf.empresaId, max: MAX_TENTATIVAS });
         for (const { id, token } of repetir) {
             if (vistos.has(Number(id))) continue;
@@ -746,6 +772,7 @@ async function importar(conf, { req = null, http = null } = {}) {
                 contar(resumo, r, id);
                 if (podeConfirmar(r) && token) await confirmarFeed(conf, cliente, id, token).catch(() => false);
             } catch (erro) {
+                if (erro && erro.status === 404) await descartarNaoEncontrado(conf, id).catch(() => null);
                 if (resumo.mensagens.length < 20) resumo.mensagens.push(`Pedido ${id}: ${erro.message}`);
             }
         }
@@ -787,5 +814,5 @@ async function rotina(empresas) {
 module.exports = {
     importar, reprocessar, processarPedido, montar, resolverCliente, produtosDosItens, codigosDoItem, intermediadorDoPedido, transportadoraDoPedido,
     setorDoPedido, ajustarParcelas, confirmarFeed, podeConfirmar, rotina, Pendencia, ErroImportacao, SITUACOES, MAX_TENTATIVAS, ESPERAS_MINUTOS,
-    PENDENCIA_INTERMEDIADOR, AVISO_FULL, textoPendencia, registroDo, marcar,
+    PENDENCIA_INTERMEDIADOR, AVISO_FULL, textoPendencia, registroDo, marcar, descartarNaoEncontrado,
 };

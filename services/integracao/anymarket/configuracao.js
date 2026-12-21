@@ -23,7 +23,8 @@ const cripto = require('../../marketplace/mercado_livre/cripto');
  * sempre manda o telefone dele (a web não lê nem grava a coluna).
  */
 
-const CAMPOS_SEGREDO = ['token', 'client_id', 'client_secret'];
+// webhook_*: notificações em tempo real (etapa 4, webhook.js): chave da URL, código do cabeçalho e id da regra na AnyMarket
+const CAMPOS_SEGREDO = ['token', 'client_id', 'client_secret', 'webhook_chave', 'webhook_token', 'webhook_regra'];
 const CALCULOS_ESTOQUE = ['ESTOQUE_ATUAL', 'ESTOQUE_REAL', 'ESTOQUE_CUSTOMIZADO'];
 const PAGOS_COMO = ['PEDIDO', 'ORCAMENTO'];
 const DATAS_PEDIDO = ['DATA_ANYMARKET', 'DATA_ATUAL'];
@@ -146,6 +147,7 @@ function montar(l, { setores = [], vendedores = [] } = {}, env = process.env) {
         clientId: credenciais.client_id || '',
         clientSecret: credenciais.client_secret || '',
         erroCredenciais,
+        webhook: { chave: credenciais.webhook_chave || '', token: credenciais.webhook_token || '', regra: credenciais.webhook_regra || '' },
         automatica: l.INTEGRACAO_AUTOMATICA === 'S',
         // Dados
         integrarProduto: sn(l.INTEGRAR_PRODUTO, true),
@@ -228,6 +230,7 @@ function paraTela(conf, l) {
         tipo_autenticacao: conf.tipoAutenticacao,
         erro_credenciais: conf.erroCredenciais,
         acesso_completo: acessoCompleto(conf),
+        webhook_ativo: !!(conf.webhook && conf.webhook.regra),
         automatica_desktop: s(conf.automatica),
         integrar_produto: s(conf.integrarProduto),
         integrar_preco: s(conf.integrarPreco),

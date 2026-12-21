@@ -340,7 +340,8 @@ module.exports.salvar = async function (req, res) {
         const confAtual = configuracao.montar(linhaAtual);
         let credenciais = {};
         if (confAtual && !confAtual.erroCredenciais && linhaAtual.CREDENCIAIS_WEB) credenciais = configuracao.decifrarCredenciais(empresaId, linhaAtual.CREDENCIAIS_WEB);
-        else if (confAtual && confAtual.tokenDoDesktop) credenciais = { token: confAtual.token };
+        // Só os dados das notificações gravados (etapa 4) e o token ainda do desktop: o token continua valendo
+        if (confAtual && confAtual.tokenDoDesktop && !credenciais.token) credenciais = { ...credenciais, token: confAtual.token };
         credenciais = { ...credenciais, ...v.novos };
         if (v.ativo === 'S' && !credenciais.token && !(credenciais.client_id && credenciais.client_secret)) problemas.push('Para ligar, informe o token da AnyMarket');
         if (problemas.length) return res.status(422).json({ message: `Revise os campos: ${problemas.join('; ')}.`, campos: problemas });
@@ -391,7 +392,16 @@ module.exports.salvar = async function (req, res) {
             await require('../parametro/integracoes').registrarAtivacao(req, Number(empresaId), 'anymarket')
                 .catch((e) => console.error('AnyMarket: falha ao registrar a ativação na loja de integrações:', e.message));
         }
-        res.json({ message: 'Integração AnyMarket salva.', data: depois });
+        // Notificações ativas (etapa 4): a regra na AnyMarket acompanha "Importar os pedidos do Full"
+        let avisoWebhook = '';
+        if (depois.webhook_ativo && antes.importar_fulfillment !== depois.importar_fulfillment && depois.processado_por === 'WEB' && depois.ativo === 'S') {
+            try {
+                await require('../../services/integracao/anymarket/webhook').ativar(await configuracao.configuracao(empresaId));
+            } catch (erro) {
+                avisoWebhook = ` Não foi possível atualizar as notificações em tempo real na AnyMarket (${erro.message}): use "Ativar" de novo.`;
+            }
+        }
+        res.json({ message: `Integração AnyMarket salva.${avisoWebhook}`, data: depois });
     } catch (erro) {
         if (erro instanceof configuracao.ErroConfiguracao) return res.status(409).json({ message: erro.message });
         console.error('Erro em anymarket.salvar:', erro.message);
@@ -440,4 +450,7 @@ module.exports.ativa = async function (req, res) {
 module.exports.PERMISSOES = PERMISSOES;
 module.exports.temPermissao = temPermissao;
 module.exports.empresaExiste = empresaExiste;
+module.exports.semPermissao = semPermissao;
+module.exports.NAO_LIBERADA = NAO_LIBERADA;
+module.exports.LOG = LOG;
 module.exports._interno = { validar, paraLog, CAMPOS };
