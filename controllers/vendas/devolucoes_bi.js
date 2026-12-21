@@ -12,8 +12,17 @@
  * A devolução é descontada na data dela (nf.DATA_EMISSAO, a mesma coluna das vendas no painel), mesmo que a venda
  * seja de outro período. Notas, clientes, positivação e "última venda" contam só as notas de venda.
  *
- * Todas as expressões usam o alias da transação da nota (padrão "t").
+ * Venda devolvida fora da soma (chamado 52519, 21/12/2026): a devolução só é descontada quando a venda devolvida também
+ * entra. Se a nota de devolução aponta a nota de venda (cad_nf.NF_DEVOLVIDA, gravado pelo desktop ao devolver a partir
+ * da nota) e a transação dessa venda não entra na soma (ex.: "VENDA ENTRE LOJAS" sem "Gerar BI"), a devolução fica de
+ * fora. A devolução sem a nota de origem continua sendo descontada.
+ *
+ * Todas as expressões usam o alias da transação da nota (padrão "t"); TRANSACAO usa também o da nota (padrão "nf").
  */
+
+const bancoEmpresa = require('../../utils/banco_empresa');
+
+const pri = () => `${bancoEmpresa.prefixo()}_principal`;
 
 const n = (v) => Number(v) || 0;
 const r2 = (v) => Math.round(n(v) * 100) / 100;
@@ -21,8 +30,21 @@ const q4 = (v) => Number(n(v).toFixed(4));
 
 /** A transação da nota é devolução de venda. */
 const DEVOLUCAO = (t = 't') => `(${t}.TIPO = 'D' AND ${t}.ENT_SAI = 'E')`;
-/** Transações que entram nos painéis: as de venda com "Gerar BI" e as devoluções de venda. */
-const TRANSACAO = (t = 't') => `(${t}.GERAR_BI = 'S' OR ${DEVOLUCAO(t)})`;
+/** Condição de venda que entra na soma, para a transação de alias `ot` (padrão: "Gerar BI"). */
+const VENDA_BI = (ot) => `IFNULL(${ot}.GERAR_BI, 'N') = 'S'`;
+/**
+ * A venda devolvida pela nota `nf` entra na soma (vendaConta: condição sobre a transação da venda, alias "ot_dev"), ou a
+ * devolução não aponta a nota de venda.
+ */
+const ORIGEM_CONTA = (nf = 'nf', vendaConta = VENDA_BI) => `NOT EXISTS (SELECT 1 FROM ${pri()}.cad_nf nf_dev
+        JOIN ${pri()}.transacoes ot_dev ON ot_dev.CODIGO = nf_dev.TRANSACAO AND ot_dev.FILIAL = nf_dev.FILIAL
+        WHERE IFNULL(${nf}.NF_DEVOLVIDA, 0) > 0 AND nf_dev.CODIGO = ${nf}.NF_DEVOLVIDA AND NOT (${vendaConta('ot_dev')}))`;
+/**
+ * Transações que entram nos painéis: as de venda com "Gerar BI" e as devoluções de venda cuja venda devolvida também
+ * entra (ou sem a nota de origem). vendaConta troca a regra da venda (ex.: todas as de venda no relatório de custos).
+ */
+const TRANSACAO = (t = 't', nf = 'nf', vendaConta = VENDA_BI) =>
+    `((${vendaConta(t)} AND NOT ${DEVOLUCAO(t)}) OR (${DEVOLUCAO(t)} AND ${ORIGEM_CONTA(nf, vendaConta)}))`;
 /** -1 na devolução, 1 na venda. */
 const SINAL = (t = 't') => `IF(${DEVOLUCAO(t)}, -1, 1)`;
 /** Valor/quantidade com o sinal da transação (venda soma, devolução subtrai). */
@@ -70,4 +92,4 @@ function separarRanking(linhas, campo = 'faturado', campoQuantidade = 'quantidad
     return { ranking, fora };
 }
 
-module.exports = { DEVOLUCAO, TRANSACAO, SINAL, assinado, soVenda, daDevolucao, ITEM_DO_LADO, camposDevolucao, resumoDevolucao, separarRanking };
+module.exports = { DEVOLUCAO, TRANSACAO, VENDA_BI, ORIGEM_CONTA, SINAL, assinado, soVenda, daDevolucao, ITEM_DO_LADO, camposDevolucao, resumoDevolucao, separarRanking };

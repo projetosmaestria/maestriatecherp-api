@@ -22,7 +22,9 @@ const { ErroDre, ultimoDia } = require('./dre_calculo');
  *     empresas diferentes com o mesmo número);
  *   - notas e itens cancelados ficam de fora (o desktop somava);
  *   - as devoluções de venda do período (transação de devolução, TIPO 'D', do lado de entrada) são abatidas
- *     (pode ser desligado);
+ *     (pode ser desligado), menos as de uma venda que não entra: quando a nota de devolução aponta a nota de venda
+ *     (cad_nf.NF_DEVOLVIDA) e essa venda não é de uma transação considerada com "Gerar BI" (ex.: "VENDA ENTRE LOJAS"),
+ *     a devolução fica de fora; sem a nota de origem, é abatida (chamado 52519, 21/12/2026);
  *   - só as empresas liberadas para o usuário (Colaboradores > Liberação de filial).
  * Variável com lista própria de transações (dre_variavel.TRANSACOES_MODO = 'L', decisão de 26/11/2026): entram só as
  * transações escolhidas nela, com ou sem "Gerar BI" (saídas de venda, prestação ou outra), ignorando o filtro de
@@ -53,8 +55,13 @@ function sqlCmv({ transacoes, filiaisLista, descontarDevolucoes, exigirMarca = t
 	const venda = `((CN.FILIAL, CN.TRANSACAO) IN (${pares})${exigirMarca ? " AND T.GERAR_BI = 'S'" : ''} AND ${LADO} = 'S')`;
 	const ehDevolucao = `(T.TIPO = 'D' AND ${LADO} = 'E')`;
 	// Lista própria: só a devolução da nota de venda de uma transação da lista (pela nota devolvida)
+	// Modo "Gerar BI": a devolução de uma venda que não entra (ex.: "VENDA ENTRE LOJAS" sem a marca) fica de fora; sem a
+	// nota de origem, continua sendo abatida (chamado 52519)
+	const origemConta = `NOT EXISTS (SELECT 1 FROM cad_nf NV JOIN transacoes TV ON TV.CODIGO = NV.TRANSACAO AND TV.FILIAL = NV.FILIAL
+		         WHERE IFNULL(CN.NF_DEVOLVIDA, 0) > 0 AND NV.CODIGO = CN.NF_DEVOLVIDA
+		           AND NOT ((NV.FILIAL, NV.TRANSACAO) IN (${pares})${exigirMarca ? " AND IFNULL(TV.GERAR_BI, 'N') = 'S'" : ''}))`;
 	const devolucao = !descontarDevolucoes ? '(1 = 0)'
-		: devolucaoPelaOrigem ? `(${ehDevolucao} AND (NO.FILIAL, NO.TRANSACAO) IN (${pares}))` : ehDevolucao;
+		: devolucaoPelaOrigem ? `(${ehDevolucao} AND (NO.FILIAL, NO.TRANSACAO) IN (${pares}))` : `(${ehDevolucao} AND ${origemConta})`;
 	const semOrigem = descontarDevolucoes && devolucaoPelaOrigem ? `(${ehDevolucao} AND NO.CODIGO IS NULL)` : '(1 = 0)';
 	const qtd = `(MP.QUANTIDADE / ${fator()})`;
 	const filtroFilial = filiaisLista === null ? '' : `AND CN.FILIAL IN (${filiaisLista.length ? filiaisLista.map((f) => Number(f) | 0).join(',') : '-1'})`;
