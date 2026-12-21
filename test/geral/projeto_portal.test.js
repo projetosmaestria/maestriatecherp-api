@@ -31,8 +31,8 @@ const PROJETO = { id: 12, descricao: 'ImplantaÃ§Ã£o das lojas', ativo: 'S', clie
 const LINK = (o = {}) => ({ id: 1, projeto_id: 12, filial: 1, nome: 'Fernanda', email: 'f@exemplo.com.br', telefone: '(44) 99999-1234', expira_em: '2027-03-08 10:00:00', revogado_em: null, ...o });
 let banco;
 
-// Relógio do teste no mesmo instante de regras.agora() simulado: situacaoLink usa a hora real como padrão e, sem isto,
-// o link renovado por 10 dias (até 18/12/2026) passou a sair vencido depois dessa data.
+// RelÃ³gio do teste no mesmo instante de regras.agora() simulado: situacaoLink usa a hora real como padrÃ£o e, sem isto,
+// o link renovado por 10 dias (atÃ© 18/12/2026) passou a sair vencido depois dessa data.
 beforeAll(() => jest.useFakeTimers({ now: new Date('2026-12-08T13:00:00Z'), doNotFake: ['nextTick', 'setImmediate', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'clearImmediate', 'queueMicrotask', 'hrtime', 'performance'] }));
 afterAll(() => jest.useRealTimers());
 
@@ -161,7 +161,7 @@ describe('envio', () => {
 		expect(banco.atualizados.some((u) => u.r.canal === 'C')).toBe(true);
 	});
 
-	test('WhatsApp sem o XKEYchat: 409 sem_xkeychat; link de outra rota: 422', async () => {
+	test('WhatsApp sem o MaestriaTech Chat: 409 sem_xkeychat; link de outra rota: 422', async () => {
 		xkeychat.ativo.mockImplementation(async () => false);
 		const sem = await pedir('whatsapp', { body: { link: URL } });
 		expect(sem.status).toBe(409);
@@ -170,7 +170,7 @@ describe('envio', () => {
 		expect((await pedir('whatsapp', { body: { link: 'https://x.com/cotacao/abc' } })).status).toBe(422);
 	});
 
-	test('WhatsApp pelo XKEYchat: fila com o link no texto, origem projeto_portal', async () => {
+	test('WhatsApp pelo MaestriaTech Chat: fila com o link no texto, origem projeto_portal', async () => {
 		const r = await pedir('whatsapp', { body: { link: URL } });
 		expect(r.status).toBe(200);
 		const item = fila.enfileirar.mock.calls[0][0][0];

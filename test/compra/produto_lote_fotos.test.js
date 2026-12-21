@@ -120,7 +120,7 @@ describe('Fotos pelo parâmetro GRAVAR_FOTO (CadProdutos.pas)', () => {
 	});
 	test('pasta: CAMINHO_FOTOS do .env; parametros.FOTOS do Windows não é usado quando não existe no servidor', () => {
 		process.env.CAMINHO_FOTOS = pasta;
-		expect(fotos.resolverPasta('C:/XKEY-SAX/IMAGENSPRODUTOS/')).toBe(pasta);
+		expect(fotos.resolverPasta('C:/MaestriaTech-MaestriaTech/IMAGENSPRODUTOS/')).toBe(pasta);
 		delete process.env.CAMINHO_FOTOS;
 		// Pasta do parâmetro que não existe no servidor (uma que existisse nesta máquina, como C:/XKEY-SAX, mudaria o resultado).
 		expect(fotos.resolverPasta(path.join(pasta, 'sem-pasta-no-servidor', 'IMAGENSPRODUTOS'))).toBe('');
