@@ -78,12 +78,16 @@ function regraNumero({ numAuto, ultNf, pedido = 0, informado = 0 }) {
  * Usado pela nota de entrada, pelo faturar pedido e pela nota de saída manual (decisão 4 da etapa 2 do faturamento).
  * Lança ErroNumeracao (422 sem número digitado; 409 número repetido).
  */
-async function numeroDaSerie({ serie, pedido = 0, informado = 0, cliFor = '', codigoCliFor = 0 }, { transaction }) {
+async function numeroDaSerie({ serie, pedido = 0, informado = 0, cliFor = '', codigoCliFor = 0, forcarInformado = false }, { transaction }) {
     const [s] = await db_principal.query(`SELECT CODIGO, NOME, NUM_AUTO, ULT_NF, REPETIR, MODELO, ORIGEM FROM ${P()}_principal.series WHERE CODIGO = :serie FOR UPDATE`, {
         type: QueryTypes.SELECT, replacements: { serie }, transaction,
     });
     if (!s) throw new ErroNumeracao(`Série ${serie} não encontrada.`);
-    const r = regraNumero({ numAuto: s.NUM_AUTO, ultNf: s.ULT_NF, pedido, informado });
+    // Nota emitida fora do SAX (ex.: a que o marketplace emitiu, no faturamento automático do Xkey Marketplace): o número
+    // dela, qualquer que seja a numeração da série, sem mexer no último número da série
+    const r = forcarInformado && (parseInt(informado, 10) || 0) > 0
+        ? { numero: parseInt(informado, 10), atualizarSerie: false }
+        : regraNumero({ numAuto: s.NUM_AUTO, ultNf: s.ULT_NF, pedido, informado });
     if (r.erro) throw new ErroNumeracao(r.erro);
     if (String(s.REPETIR || '').trim().toUpperCase() !== 'SIM') {
         const porDestinatario = String(s.ORIGEM || '').trim().toUpperCase() === 'T' && cliFor && Number(codigoCliFor) > 0;
@@ -100,6 +104,25 @@ async function numeroDaSerie({ serie, pedido = 0, informado = 0, cliFor = '', co
         await db_principal.query(`UPDATE ${P()}_principal.series SET ULT_NF = :numero WHERE CODIGO = :serie`, { replacements: { numero: r.numero, serie }, transaction });
     }
     return { numero: r.numero, serie: s };
+}
+
+/**
+ * Número dado fora do SAX: a NFC-e emitida em contingência offline pela estação do SAX PDV (etapa 7b), que numera a
+ * série exclusiva dela sem conexão. Trava a série, recusa número já usado (409; a nota já foi entregue ao consumidor com
+ * esse número, então nunca troca) e leva o ULT_NF até ele, para a numeração normal continuar depois.
+ */
+async function numeroFixoDaSerie({ serie, numero }, { transaction }) {
+    const [s] = await db_principal.query(`SELECT CODIGO, NOME, ULT_NF, MODELO FROM ${P()}_principal.series WHERE CODIGO = :serie FOR UPDATE`, {
+        type: QueryTypes.SELECT, replacements: { serie }, transaction,
+    });
+    if (!s) throw new ErroNumeracao(`Série ${serie} não encontrada.`);
+    if (!(Number(numero) > 0)) throw new ErroNumeracao('Informe o número da nota.');
+    const [usada] = await db_principal.query(`SELECT CODIGO FROM ${P()}_principal.cad_nf WHERE SERIE = :serie AND NUMERO_NF = :numero LIMIT 1`, {
+        type: QueryTypes.SELECT, replacements: { serie, numero: Number(numero) }, transaction,
+    });
+    if (usada) throw new ErroNumeracao(`Já existe um faturamento na série ${String(s.NOME || serie).trim()} com o número ${numero}.`, 409);
+    await db_principal.query(`UPDATE ${P()}_principal.series SET ULT_NF = GREATEST(IFNULL(ULT_NF, 0), :numero) WHERE CODIGO = :serie`, { replacements: { numero: Number(numero), serie }, transaction });
+    return { numero: Number(numero), serie: s };
 }
 
 async function gravarItem({ nf, item, indice, transacao, setor, hoje, transaction, req, filial, casasQtde = 7, indiceCusto = 1, fornecedor = 0, despesas = null }) {
@@ -159,4 +182,4 @@ async function gravarItem({ nf, item, indice, transacao, setor, hoje, transactio
     return { avisos: [...(mov.avisos || []), ...(rastro.aviso ? [rastro.aviso] : []), ...locacao.avisos] };
 }
 
-module.exports = { hojeLocal, numero, inteiro, dataIso, arred, gravarItem, regraNumero, numeroDaSerie, ErroNumeracao };
+module.exports = { numeroFixoDaSerie, hojeLocal, numero, inteiro, dataIso, arred, gravarItem, regraNumero, numeroDaSerie, ErroNumeracao };

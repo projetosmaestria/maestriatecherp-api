@@ -15,6 +15,8 @@ router.get('/filtros', verificarjwt, (req, res) => {
 
 /* GET opções do formulário que dependem da base (antes de /:id): opção do Simples para IBS/CBS */
 router.get('/parametros', verificarjwt, (req, res) => {
+	// #swagger.tags = ['Fornecedores']
+	// #swagger.description = 'Opções do formulário e da listagem que dependem da base: opção do Simples para IBS/CBS (tem_opcao_simples_ibscbs, opcoes_simples_ibscbs) e chamada_capital (true com o módulo Shopping liberado).'
 	fornecedor.parametros(req, res);
 });
 
@@ -27,6 +29,13 @@ router.get('/:id/compras', verificarjwt, (req, res) => acoes.compras(req, res));
 router.get('/:id/vinculados', verificarjwt, (req, res) => acoes.vinculados(req, res));
 router.get('/:id/contatos', verificarjwt, (req, res) => acoes.contatos(req, res));
 router.get('/:id/saldos', verificarjwt, (req, res) => acoes.saldos(req, res));
+
+/* PUT agrupar/desagrupar o proprietário na chamada de capital (módulo Shopping) */
+router.put('/:id/chamada-capital', verificarjwt, (req, res) => {
+	// #swagger.tags = ['Fornecedores']
+	// #swagger.description = 'Agrupar (S) ou desagrupar (N) os imóveis do proprietário no faturamento da chamada de capital do Shopping (cad_forn.AGRUP_CHAMADACAP). Corpo: { agrupar: "S" | "N" }. Só com o módulo Shopping liberado (422 sem ele). Permissão 002.03; grava a auditoria.'
+	fornecedor.chamadaCapital(req, res);
+});
 
 /* Cópia dos fornecedores selecionados ou filtrados para o cadastro de clientes (controllers/compra/fornecedor_copia_cliente.js) */
 const copiaCliente = require('../../controllers/compra/fornecedor_copia_cliente');

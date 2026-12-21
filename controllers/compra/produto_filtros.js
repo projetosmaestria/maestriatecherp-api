@@ -118,6 +118,11 @@ const CUSTO_COMPOSICAO = () => `(SELECT SUM((COALESCE(ce.QUANTIDADE, 0) + COALES
 // "Informação" (APLICACAO) é blob gravado em latin1 pelo desktop
 const INFORMACAO = 'CONVERT(p.APLICACAO USING latin1)';
 
+// Xkey Marketplace: anúncio ativo (integrar marcado) e os SKUs do produto em qualquer empresa (cadastro compartilhado)
+const XM_ANUNCIOS = "FROM produto_plug4market_anuncio xa WHERE xa.PRODUTO_ID = p.CODIGO AND TRIM(IFNULL(xa.PLUG4MARKET_ID, '')) <> ''";
+const XM_ANUNCIO = `IF(EXISTS (SELECT 1 ${XM_ANUNCIOS} AND IFNULL(xa.INTEGRAR_PLUG4MARKET, 'S') <> 'N'), 'S', 'N')`;
+const XM_SKU = `(SELECT GROUP_CONCAT(DISTINCT TRIM(xa.PLUG4MARKET_ID) ORDER BY TRIM(xa.PLUG4MARKET_ID) SEPARATOR ', ') ${XM_ANUNCIOS})`;
+
 const CAMPOS = {
 	// Identificação
 	codigo: { rotulo: 'Código', grupo: 'Identificação', tipo: 'numero', sql: 'p.CODIGO' },
@@ -252,6 +257,10 @@ const CAMPOS = {
 	cm_cubico: { rotulo: 'Volume', grupo: 'Logística', tipo: 'numero', unidade: 'cm³', sql: 'p.cm_cubico' },
 	volumes: { rotulo: 'Volumes', grupo: 'Logística', tipo: 'numero', sql: 'p.VOLUMES' },
 	garantia: { rotulo: 'Garantia', grupo: 'Logística', tipo: 'numero', unidade: 'meses', sql: 'p.GARANTIA' },
+
+	// Xkey Marketplace (Mais ações > Xkey Marketplace): só com a integração ligada em alguma empresa liberada ao usuário
+	xm_anuncio: { rotulo: 'Anunciado na Xkey Marketplace', grupo: 'Integrações', tipo: 'sn', xkeymarketplace: true, sql: XM_ANUNCIO },
+	xm_sku: { rotulo: 'SKU na Xkey Marketplace', grupo: 'Integrações', tipo: 'texto', xkeymarketplace: true, sql: XM_SKU },
 };
 
 /*
@@ -326,6 +335,8 @@ const COLUNAS = {
 	cm_cubico: { rotulo: 'Volume (cm³)', grupo: 'Logística', tipo: 'quantidade', sql: 'p.cm_cubico' },
 	volumes: { rotulo: 'Volumes', grupo: 'Logística', tipo: 'quantidade', sql: 'p.VOLUMES' },
 	garantia: { rotulo: 'Garantia (meses)', grupo: 'Logística', tipo: 'numero', sql: 'p.GARANTIA' },
+	xm_anuncio: { rotulo: 'Anunciado na Xkey Marketplace', grupo: 'Integrações', tipo: 'sn', xkeymarketplace: true, sql: XM_ANUNCIO },
+	xm_sku: { rotulo: 'SKU na Xkey Marketplace', grupo: 'Integrações', tipo: 'texto', xkeymarketplace: true, sql: XM_SKU },
 };
 
 // Filtros prontos: exemplos e ponto de partida (podem ser abertos, ajustados e salvos com outro nome)
@@ -374,6 +385,9 @@ const rotuloCaracteristica = (c) => `${c.descricao}${c.unidade && c.unidade.toUp
  * Autores do desktop. Só entram nos catálogos com o módulo Editora contratado (empresas_liberacao).
  */
 const AUTORES = 'FROM autores_edicao_produto ap WHERE ap.PRODUTO_ID = p.CODIGO';
+// Especialidades do produto (produto_especialidade), como a aba Especialidades do desktop no modo Editora
+const ESPECIALIDADES = 'FROM produto_especialidade pe WHERE pe.PRODUTO_ID = p.CODIGO';
+const NOME_ESPECIALIDADE = "CONCAT(TRIM(e.DESCRICAO), IF(TRIM(IFNULL(e.ESPECIFICACAO, '')) <> '', CONCAT(' - ', TRIM(e.ESPECIFICACAO)), ''))";
 const NOME_FORN = "IF(f.NOME_FANTASIA REGEXP '[0-9A-Za-zÀ-ú]', TRIM(f.NOME_FANTASIA), TRIM(f.RAZAO_SOCIAL))";
 const CAMPOS_EDITORA = {
 	autor_produto: {
@@ -385,6 +399,10 @@ const CAMPOS_EDITORA = {
 		rotulo: 'Comissão total dos autores (%)', grupo: 'Editora', tipo: 'numero', unidade: '%',
 		sql: `(SELECT COALESCE(SUM(ap.COMISSAO), 0) ${AUTORES})`,
 	},
+	especialidade_produto: {
+		rotulo: 'Especialidade', grupo: 'Editora', tipo: 'lista', sql: 'p.CODIGO', ajuda: 'Especialidades cadastradas no produto (seção Especialidades do cadastro).',
+		emLista: (valores) => `EXISTS (SELECT 1 ${ESPECIALIDADES} AND pe.ESPECIALIDADE_ID IN (${valores}))`, semValor: `(NOT EXISTS (SELECT 1 ${ESPECIALIDADES}))`,
+	},
 };
 // O nome do fornecedor é latin1 e o FORMAT devolve no conjunto da conexão: sem converter os dois para o mesmo conjunto,
 // o CONCAT falha com "Illegal mix of collations" e a listagem com a coluna Autores responde 500.
@@ -394,6 +412,10 @@ const COLUNAS_EDITORA = {
 		sql: `(SELECT GROUP_CONCAT(CONCAT(CONVERT(${NOME_FORN} USING utf8mb4), ' (', CONVERT(REPLACE(FORMAT(ap.COMISSAO, 2), '.', ',') USING utf8mb4), '%)') ORDER BY ap.AUTOR_ID SEPARATOR ', ') FROM autores_edicao_produto ap JOIN cad_forn f ON f.CODIGO = ap.AUTOR_ID WHERE ap.PRODUTO_ID = p.CODIGO)`,
 	},
 	comissao_autores: { rotulo: 'Comissão dos autores (%)', grupo: 'Editora', tipo: 'numero', sql: CAMPOS_EDITORA.comissao_autores.sql },
+	especialidades_produto: {
+		rotulo: 'Especialidades', grupo: 'Editora', tipo: 'texto',
+		sql: `(SELECT GROUP_CONCAT(${NOME_ESPECIALIDADE} ORDER BY pe.ID SEPARATOR ', ') FROM produto_especialidade pe JOIN especialidades e ON e.ID = pe.ESPECIALIDADE_ID WHERE pe.PRODUTO_ID = p.CODIGO)`,
+	},
 };
 const editora = () => modulosCliente.ativo('editora').catch(() => false);
 
@@ -434,20 +456,37 @@ async function colunasCompletas() {
 	return { ...COLUNAS, ...(await editora() ? COLUNAS_EDITORA : {}), ...extras, ...await extensoes.colunasGrid() };
 }
 
-/** (chave, campo) => o usuário pode usar o campo. */
+/** A Xkey Marketplace está ligada em alguma empresa liberada ao usuário (falha ao consultar = desligada). */
+async function xkeyMarketplaceAtiva(req) {
+	try {
+		const ativas = (await require('../../services/integracao/plug4market/anuncios').empresasDaIntegracao()).filter((e) => e.ativo);
+		if (!ativas.length) return false;
+		const permitidas = await filiais.permitidas(req);
+		return ativas.some((e) => permitidas === null || permitidas.includes(e.empresa));
+	} catch (erro) {
+		return false;
+	}
+}
+
+/**
+ * (chave, campo) => o usuário pode usar o campo. Campos de integração (`xkeymarketplace: true`) só existem com a
+ * integração ligada em alguma empresa liberada (regra dos campos de integração: ocultar, e não avisar).
+ */
 async function permissaoDosCampos(req) {
 	const custos = await helper.verificarPermissao(PERMISSAO_CUSTOS, req.userId);
+	const xkey = await xkeyMarketplaceAtiva(req);
 	// Permissões próprias dos campos dos módulos instalados (conferidas uma vez)
 	const outras = {};
 	for (const c of Object.values({ ...await extensoes.camposFiltro(), ...await extensoes.colunasGrid() })) {
 		if (c.permissao && c.permissao !== PERMISSAO_CUSTOS && outras[c.permissao] === undefined) outras[c.permissao] = await helper.verificarPermissao(c.permissao, req.userId);
 	}
-	return (chave, campo) => !campo.permissao || (campo.permissao === PERMISSAO_CUSTOS ? custos : !!outras[campo.permissao]);
+	return (chave, campo) => (!campo.xkeymarketplace || xkey)
+		&& (!campo.permissao || (campo.permissao === PERMISSAO_CUSTOS ? custos : !!outras[campo.permissao]));
 }
 
 /** Opções das listas pequenas (a de fornecedor é buscada na tela). */
 async function opcoes() {
-	const [grupos, subgrupos, marcas, categorias, unidades, niveis, setores, cadastroUnidades] = await Promise.all([
+	const [grupos, subgrupos, marcas, categorias, unidades, niveis, setores, cadastroUnidades, especialidades] = await Promise.all([
 		consultar('SELECT CODIGO valor, TRIM(NOME) texto FROM cad_pgru ORDER BY NOME'),
 		consultar(`SELECT CONCAT(s.COD_GRUPO, ':', s.CODIGO) valor, CONCAT(TRIM(g.NOME), ' › ', TRIM(s.DESCRICAO)) texto
 			FROM subgrupos s JOIN cad_pgru g ON g.CODIGO = s.COD_GRUPO ORDER BY g.NOME, s.DESCRICAO`),
@@ -457,6 +496,8 @@ async function opcoes() {
 		consultar("SELECT DISTINCT LEFT(TRIM(SIGLA), 1) valor, CONCAT(LEFT(TRIM(SIGLA), 1), IF(TRIM(COALESCE(DESCRICAO, '')) NOT IN ('', TRIM(SIGLA)), CONCAT(' - ', TRIM(DESCRICAO)), '')) texto FROM niveis WHERE TRIM(COALESCE(SIGLA, '')) <> '' ORDER BY 1").catch(() => []),
 		consultar(`SELECT CODIGO valor, TRIM(NOME) texto FROM ${PRINCIPAL}.setores ORDER BY NOME`).catch(() => []),
 		consultar("SELECT CODIGO valor, CONCAT(TRIM(SIGLA), ' - ', TRIM(DESCRICAO)) texto FROM cad_unid ORDER BY SIGLA"),
+		// Só usada com o módulo Editora (campo especialidade_produto)
+		consultar(`SELECT e.ID valor, ${NOME_ESPECIALIDADE} texto FROM especialidades e WHERE e.ID > 0 ORDER BY 2`).catch(() => []),
 	]);
 	return {
 		grupo: grupos, subgrupo: subgrupos, marca: marcas, categoria: categorias, unidade: unidades, unidade_medida: cadastroUnidades,
@@ -464,6 +505,7 @@ async function opcoes() {
 		nivel: niveis,
 		origem: Object.entries(ORIGENS).map(([valor, texto]) => ({ valor, texto })),
 		estoque_setor: setores,
+		especialidade_produto: especialidades,
 	};
 }
 

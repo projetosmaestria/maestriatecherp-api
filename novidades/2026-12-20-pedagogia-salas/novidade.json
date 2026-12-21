@@ -1,0 +1,9 @@
+{
+  "titulo": "Pedagogia no SAX Web: salas de aula",
+  "descricao": "O cadastro de salas de aula chegou ao SAX Web. Cada sala tem o nome, a empresa onde fica e observações (capacidade, equipamentos...). Ao clicar numa sala da lista, a prévia ao lado mostra a ocupação da semana, com o dia, o horário, a turma e o professor de cada aula das turmas em andamento. A lista sai no Exportar (PDF, XLSX ou CSV) e o menu Mais ações duplica o cadastro.\nOnde fica: Pedagogia > Salas de aula > Salas.\nVocê vê e cadastra só as salas das empresas liberadas para você. O nome não se repete na mesma empresa, e a sala usada em horários de turma, de atividade extra classe ou em reposições não é excluída: inative-a.\nPermissão: 1058 (Salas de aula), em Aba Pedagógico > Salas de Aula.",
+  "modulo": 5,
+  "data_inicio": "2026-12-21",
+  "data_fim": "2027-01-20",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-salas-de-aula/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

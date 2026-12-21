@@ -132,12 +132,28 @@ async function criar(usuarioId, dados = {}) {
  * Conclui a notificação de uma rotina em segundo plano (situação C = concluída ou E = erro), com o título e o texto
  * finais; volta a aparecer como não lida no sino.
  */
-async function concluir(id, { situacao = 'C', titulo, mensagem }) {
+async function concluir(id, { situacao = 'C', titulo, mensagem, parametros }) {
 	await xlog.query(
 		`UPDATE avisoslog SET SITUACAO = :situacao, TITULO = :titulo, HISTORICO = :mensagem, VISUALIZADO_USUARIO = 'N', USUARIO_ALERTADO = 'N'
-		 WHERE ID = :id`,
-		{ replacements: { id: Number(id) || 0, situacao: situacao === 'E' ? 'E' : 'C', titulo: texto(titulo, 150), mensagem: texto(mensagem || titulo, 5000) } },
+		 ${parametros === undefined ? '' : ', PARAMETROS = :parametros'} WHERE ID = :id`,
+		{
+			replacements: {
+				id: Number(id) || 0, situacao: situacao === 'E' ? 'E' : 'C', titulo: texto(titulo, 150), mensagem: texto(mensagem || titulo, 5000),
+				parametros: parametros === undefined ? null : JSON.stringify(parametros),
+			},
+		},
 	);
 }
 
-module.exports = { criar, concluir, linkValido, texto, agora, garantirEstrutura };
+/**
+ * Progresso de uma rotina em segundo plano ainda em processamento (situação P): regrava os parâmetros (JSON) e, se
+ * informada, a mensagem, sem marcar como não lida (ex.: faturamento da ordem de faturamento, nota a nota).
+ */
+async function atualizar(id, { parametros, mensagem }) {
+	await xlog.query(
+		`UPDATE avisoslog SET PARAMETROS = :parametros${mensagem ? ', HISTORICO = :mensagem' : ''} WHERE ID = :id AND SITUACAO = 'P'`,
+		{ replacements: { id: Number(id) || 0, parametros: JSON.stringify(parametros ?? null), mensagem: texto(mensagem, 5000) } },
+	);
+}
+
+module.exports = { criar, concluir, atualizar, linkValido, texto, agora, garantirEstrutura };

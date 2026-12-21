@@ -89,6 +89,24 @@ async function carregarItens(pedido, situacao, t = null) {
 	}));
 }
 
+/**
+ * Nextop na separação com leitor (SeparPedidoComLeitor.pas): com a integração ligada e "enviar a separação de pedidos"
+ * (INTEGRAR_PEDIDO = 'S' com o caixa dos pedidos), o app abre na Nextop um cupom com o número do pedido, envia cada
+ * leitura como item (pelo preço do pedido) e fecha o cupom ao gravar. null quando não envia.
+ */
+async function nextopDaSeparacao(filial, pedido, clienteCod) {
+	const nextop = require('../pdv/nextop');
+	const p = await nextop.parametro(filial);
+	if (!p || !p.ativo || !p.integrar_pedido || !(p.caixa_pedido > 0)) return null;
+	const cli = clienteCod > 0 ? await c.primeira(`SELECT TRIM(NOME) NOME, TRIM(CPF) CPF FROM ${c.PUB()}.cad_clie WHERE CODIGO = :c`, { c: clienteCod }) : null;
+	const precos = await c.consultar(`SELECT SEQUENCIA, UNITARIO FROM ${c.PRI()}.pro_orca WHERE ORCAMENTO = :p`, { p: pedido });
+	return {
+		ativo: true, servidor: p.servidor, porta: p.porta, caixa: p.caixa_pedido,
+		cliente_documento: c.texto(cli && cli.CPF).replace(/\D/g, ''), cliente_nome: c.texto(cli && cli.NOME),
+		precos: Object.fromEntries(precos.map((r) => [Number(r.SEQUENCIA), Math.round(c.n(r.UNITARIO) * 1000000) / 1000000])),
+	};
+}
+
 /** Referências da grade (cad_prod_referencia.COD_BARRAS) e embalagens (unid_prod.CODIGO_BARRAS) dos produtos. */
 async function codigosDosProdutos(produtos, t = null) {
 	const lista = [...new Set(produtos.filter((p) => p > 0))];
@@ -291,6 +309,7 @@ async function abrir(req, corpo = {}) {
 			carrinho: carrinho ? { id: carrinho.id, codigo: carrinho.codigo, nome: carrinho.nome, movimentos: carrinho.movimentos.length } : null,
 			caixas_padrao: await ctx.caixasPadrao(req, empresa.filial),
 			autorizado_por: autorizador ? autorizador.apelido : null,
+			nextop: await nextopDaSeparacao(empresa.filial, pedido, clienteCod).catch(() => null),
 		};
 	} catch (e) {
 		await t.rollback().catch(() => {});
@@ -299,4 +318,4 @@ async function abrir(req, corpo = {}) {
 	return resposta;
 }
 
-module.exports = { abrir, carregarItens, codigosDosProdutos, recusaPedido, limparObservacao, observacoesDoPedido, historicoSeparacao, cabecalho };
+module.exports = { abrir, nextopDaSeparacao, carregarItens, codigosDosProdutos, recusaPedido, limparObservacao, observacoesDoPedido, historicoSeparacao, cabecalho };

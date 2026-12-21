@@ -24,6 +24,12 @@ const CST_PIS_COFINS = {
 };
 const CST_IPI_TRIBUTADO = ['00', '49', '50', '99'];
 const UF_SEM_FCPST = ['SC', 'AC', 'AP', 'CE', 'PA'];
+// IBS/CBS (reforma tributária): CSTs que levam o grupo gIBSCBS com base, alíquotas e valores; os demais (isenção, imunidade...)
+// vão só com CST e classificação. Tipo da nota de débito (transacoes.TIPO_NOTA_DEBITO) → tpNFDebito do SysNF.
+const CST_IBSCBS_COM_VALORES = ['000', '200', '221', '222', '510', '515', '550', '830'];
+const TIPO_NOTA_DEBITO = { PAGAMENTO_ANTECIPADO: '06' };
+/** NT 2025.002, regra VB01-10 (SomarIBSCBSNoTotalNota do desktop): o IBS e a CBS só entram no total da nota a partir de 2027. */
+const ibsCbsNoTotal = (ano = new Date().getFullYear()) => ano >= 2027;
 const MARCA_PROD = '(?:»|\\uFFFD)';
 
 // ------------------------------------------------------------------ validação de documento
@@ -182,6 +188,38 @@ function montarIpi(it) {
 	return r;
 }
 
+/**
+ * IBS/CBS do item (mvto_produtos_ibscbs, colunas IB_* lidas em nfe.js), como o desktop (NFe.pas, ADDNFe): só vai com CST e
+ * classificação preenchidos; redução, diferimento e devolução quando houver; tributação regular quando a classificação a exige.
+ */
+function montarIbsCbs(it) {
+	const cst = texto(it.IB_CST);
+	const classificacao = texto(it.IB_CLASSIFICACAO);
+	if (!cst || !classificacao) return null;
+	const r = { cst, classificacao_tributaria: classificacao };
+	if (!CST_IBSCBS_COM_VALORES.includes(cst)) return r;
+	r.base = r2(it.IB_BASE);
+	const tributo = (sufixo) => {
+		const t = { aliquota: num(it[`IB_ALIQ_${sufixo}`]), valor: r2(it[`IB_VALOR_${sufixo}`]) };
+		if (num(it[`IB_RED_${sufixo}`]) > 0) { t.reducao = num(it[`IB_RED_${sufixo}`]); t.aliquota_efetiva = num(it[`IB_EFET_${sufixo}`]); }
+		if (num(it[`IB_DIF_${sufixo}`]) > 0) { t.diferimento = num(it[`IB_DIF_${sufixo}`]); t.valor_diferido = r2(it[`IB_VDIF_${sufixo}`]); }
+		if (texto(it[`IB_DEV_${sufixo}`]) === 'S') t.valor_devolvido = r2(it[`IB_VDEV_${sufixo}`]);
+		return t;
+	};
+	r.ibs_uf = tributo('UF');
+	r.ibs_municipio = tributo('MUN');
+	r.cbs = tributo('CBS');
+	if (num(it.IB_EXIGE_REGULAR) > 0) {
+		r.regular = {
+			cst: texto(it.IB_REG_CST), classificacao_tributaria: texto(it.IB_REG_CLASSIFICACAO),
+			ibs_uf: { aliquota: num(it.IB_REG_ALIQ_UF), valor: r2(it.IB_REG_VALOR_UF) },
+			ibs_municipio: { aliquota: num(it.IB_REG_ALIQ_MUN), valor: r2(it.IB_REG_VALOR_MUN) },
+			cbs: { aliquota: num(it.IB_REG_ALIQ_CBS), valor: r2(it.IB_REG_VALOR_CBS) },
+		};
+	}
+	return r;
+}
+
 function montarItem(it, ctx) {
 	const v = valoresDoItem(it, ctx.descontoExplicito ? 'E' : 'I');
 	const icms = montarIcms(it, ctx);
@@ -194,6 +232,8 @@ function montarItem(it, ctx) {
 	if (ipi) tributos.ipi = ipi;
 	if (cest) tributos.cest = cest;
 	if (texto(it.CBENEF_PROD)) tributos.cbenef = texto(it.CBENEF_PROD);
+	const ibsCbs = ctx.modelo === '55' ? montarIbsCbs(it) : null;
+	if (ibsCbs) tributos.ibs_cbs = ibsCbs;
 	tributos.total_tributos = r2(num(icms.vICMS) + num(icms.vICMSST) + (ipi && ipi.vIPI ? ipi.vIPI : 0) + num(pis.vPIS) + num(cofins.vCOFINS));
 
 	const gtin = texto(it.PRODUTO_SEM_GTIN) === 'S' ? '' : so(it.NUM_FABRICANTE);
@@ -275,8 +315,12 @@ function montarCobranca(dados) {
 
 const dataIso = (d) => (d instanceof Date ? new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10) : texto(d).slice(0, 10));
 
-/** Finalidade da NF-e a partir do tipo da transação: D devolução (4), L complementar (2), demais normal (1). */
+/**
+ * Finalidade da NF-e a partir da transação: nota de débito (6) quando TIPO_NOTA_DEBITO está preenchido (nfe.js o copia da
+ * transação), D devolução (4), L complementar (2), demais normal (1).
+ */
 function finalidade(nf) {
+	if (TIPO_NOTA_DEBITO[texto(nf.TIPO_NOTA_DEBITO).toUpperCase()]) return '6';
 	const t = texto(nf.TIPO_TRANSACAO);
 	return t === 'D' ? '4' : t === 'L' ? '2' : '1';
 }
@@ -351,7 +395,7 @@ function informacoesComplementares(nf) {
 
 // ------------------------------------------------------------------ totais e conferência local
 
-function totais(itens, modelo) {
+function totais(itens, modelo, ano = new Date().getFullYear()) {
 	const s = (f) => itens.reduce((a, i) => a + f(i), 0);
 	const icms = (i) => i.tributos.icms;
 	const prod = s((i) => i.valor_total);
@@ -359,7 +403,10 @@ function totais(itens, modelo) {
 	const outros = s((i) => num(i.outros) + num(i.frete) + num(i.seguro));
 	const st = modelo === '55' ? s((i) => num(icms(i).vICMSST) + num(icms(i).vFCPST)) : 0;
 	const ipi = modelo === '55' ? s((i) => num(i.tributos.ipi && i.tributos.ipi.vIPI)) : 0;
-	return { produtos: r2(prod), desconto: r2(desc), total: r2(prod - desc + outros + st + ipi) };
+	const ibsCbs = modelo === '55' ? s((i) => { const x = i.tributos.ibs_cbs; return x && x.base !== undefined ? num(x.ibs_uf.valor) + num(x.ibs_municipio.valor) + num(x.cbs.valor) : 0; }) : 0;
+	const total = r2(prod - desc + outros + st + ipi);
+	// totalNota = vNFTot: o que os pagamentos somam (a partir de 2027 com o IBS e a CBS)
+	return { produtos: r2(prod), desconto: r2(desc), total, ibsCbs: r2(ibsCbs), totalNota: ibsCbs > 0 && ibsCbsNoTotal(ano) ? r2(total + ibsCbs) : total };
 }
 
 /** Problemas que impedem a emissão, em português (lista vazia = pode emitir). */
@@ -376,6 +423,12 @@ function conferirDados(dados) {
 	if (modelo === '55') {
 		const fin = finalidade(nf);
 		if (['2', '4'].includes(fin) && !(dados.referencias || []).length) e.push(fin === '4' ? 'Devolução exige a nota referenciada (chave de 44 dígitos) no faturamento.' : 'NF-e complementar exige a nota referenciada (chave de 44 dígitos) no faturamento.');
+		if (fin === '6') {
+			const sem = dados.itens.map((it, i) => (texto(it.IB_CST) && texto(it.IB_CLASSIFICACAO) ? 0 : i + 1)).filter(Boolean);
+			if (sem.length) e.push(`A nota de débito exige o IBS/CBS calculado em todos os itens (falta no item ${sem.join(', ')}): confira a regra de IBS/CBS da transação.`);
+		}
+		const semChave = (dados.pagamentosAntecipados || []).filter((x) => so(x.chave).length !== 44);
+		if (fin === '1' && semChave.length) e.push(`A nota de débito de pagamento antecipado ${semChave.map((x) => x.nota).join(', ')} referenciada por esta nota ainda não foi autorizada (sem chave): emita-a antes.`);
 		const d = dados.destinatario;
 		if (!d || !(cpfValido(d.documento) || cnpjValido(d.documento))) e.push('O destinatário precisa ter CPF ou CNPJ válido.');
 		else {
@@ -410,7 +463,7 @@ function conferirPagamentos(corpo, modelo) {
 	const t = totais(corpo.itens, modelo);
 	const pag = corpo.pagamentos.reduce((a, p) => a + num(p.valor), 0);
 	if (corpo.pagamentos.every((p) => p.tipo === '90')) return [];
-	return Math.abs(r2(pag) - t.total) > 0.01 ? [`Os pagamentos (R$ ${r2(pag).toFixed(2)}) diferem do total da nota calculado pelos itens (R$ ${t.total.toFixed(2)}). Confira os títulos do faturamento.`] : [];
+	return Math.abs(r2(pag) - t.totalNota) > 0.01 ? [`Os pagamentos (R$ ${r2(pag).toFixed(2)}) diferem do total da nota calculado pelos itens (R$ ${t.totalNota.toFixed(2)}${t.totalNota !== t.total ? ', com o IBS e a CBS' : ''}). Confira os títulos do faturamento.`] : [];
 }
 
 // ------------------------------------------------------------------ corpo de emissão
@@ -459,12 +512,16 @@ function montarCorpo(dados) {
 	const fin = finalidade(dados.nf);
 	corpo.natureza_operacao = cortar(dados.nf.NATUREZA, 60);
 	corpo.finalidade = Number(fin);
+	if (fin === '6') corpo.tipo_nota_debito = TIPO_NOTA_DEBITO[texto(dados.nf.TIPO_NOTA_DEBITO).toUpperCase()];
 	corpo.tipo_operacao = texto(dados.nf.ENT_SAI_TRANSACAO) === '0' ? 0 : 1;
 	const d = montarDestinatario(dados.destinatario, '55');
 	corpo.destinatario = d;
 	corpo.indFinal = texto(dados.nf.PARA_CONSUMO) === 'S' || (d && d.cpf) ? 1 : 0;
 	corpo.indPres = ['2', '3'].includes(fin) ? 0 : 1;
 	if ((dados.referencias || []).length) corpo.referencias = dados.referencias.map((chave) => ({ chave }));
+	// Notas de débito de pagamento antecipado que esta venda abate (gPagAntecipado), fora do NFref
+	const antecipados = (dados.pagamentosAntecipados || []).map((x) => so(x.chave)).filter((c) => c.length === 44);
+	if (fin === '1' && antecipados.length) corpo.pagamentos_antecipados = antecipados;
 	corpo.transporte = montarTransporte(dados);
 	const cobranca = montarCobranca(dados);
 	if (cobranca) corpo.cobranca = cobranca;
@@ -475,6 +532,6 @@ function montarCorpo(dados) {
 }
 
 module.exports = {
-	CFOP_NFCE, cpfValido, cnpjValido, gtinValido, crtDaEmpresa, simples, descricaoDoProduto, valoresDoItem, montarIcms, montarPisCofins, montarIpi, montarItem,
+	CFOP_NFCE, CST_IBSCBS_COM_VALORES, TIPO_NOTA_DEBITO, ibsCbsNoTotal, montarIbsCbs, cpfValido, cnpjValido, gtinValido, crtDaEmpresa, simples, descricaoDoProduto, valoresDoItem, montarIcms, montarPisCofins, montarIpi, montarItem,
 	montarPagamentos, montarCobranca, montarDestinatario, montarTransporte, informacoesComplementares, finalidade, totais, conferirDados, conferirPagamentos, montarCorpo,
 };

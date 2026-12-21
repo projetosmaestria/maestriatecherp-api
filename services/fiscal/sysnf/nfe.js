@@ -33,6 +33,8 @@ const so = (v) => String(v ?? '').replace(/\D/g, '');
 const cortar = (v, n = 255) => String(v ?? '').slice(0, n);
 const ambienteApi = (a) => (int(a) === 1 ? 'producao' : 'homologacao');
 const dataBrasilia = (agora) => new Date(agora.getTime() - 3 * 3600000).toISOString().slice(0, 10);
+/** NFC-e emitida em contingência offline na estação (tpEmis 9): o XML já assinado fica em xml_fatur e só falta transmitir. */
+const ehContingencia = (cab) => int(cab && cab.EMISSAO_NFE) === 9 && texto(cab && cab.SITUACAO_NFE) !== 'R';
 const chaveValida = (c) => /^\d{44}$/.test(so(c)) && !/^0+$/.test(so(c)) && so(c) === texto(c);
 /** XML só com ASCII: letras acentuadas viram referências numéricas (&#225;), como o desktop, que guarda a string em ANSI. */
 const xmlAscii = (x) => [...String(x ?? '')].map((c) => (c.codePointAt(0) < 128 ? c : `&#${c.codePointAt(0)};`)).join('');
@@ -44,6 +46,62 @@ const MODELOS = {
 };
 const SITUACOES = { N: 'não emitida', T: 'emissão em andamento', R: 'rejeitada', P: 'pendente (sem resposta conclusiva)', A: 'autorizada', D: 'denegada', C: 'cancelada' };
 const PODE_EMITIR = ['', 'N', 'R'];
+
+/*
+ * Nota de débito de pagamento antecipado (Reforma Tributária, chamado 52508; services/vendas/nota_debito_antecipacao).
+ * Lido para o envio ao SysNF (nfe_payload: finalidade 6 + tipo_nota_debito, pagamentos_antecipados):
+ *   - a nota de débito é a NF-e de uma transação com TIPO_NOTA_DEBITO = 'PAGAMENTO_ANTECIPADO': finNFe 6 (débito) e
+ *     tpNFDebito 06 (pagamento antecipado), CFOP 5.949/6.949 já gravado nos itens;
+ *   - a nota de venda do pedido referencia as notas de débito emitidas (fatur_refer venda → débito, gravado no faturamento
+ *     do pedido): as chaves vão no grupo gPagAntecipado (refNFe) e NÃO entre as notas referenciadas (NFref), por isso
+ *     carregarDados tira as notas de débito de `referencias` (o corpo enviado hoje continua o mesmo de antes da nota de débito).
+ * Devolve { notaDebito: { tipo, finNFe, tpNFDebito } | null, pagamentosAntecipados: [{ nota, chave, pedido, valor }] }.
+ */
+const TIPOS_NOTA_DEBITO = { PAGAMENTO_ANTECIPADO: { finNFe: '6', tpNFDebito: '06' } };
+async function notaDebitoDoFaturamento(fatur, t = null) {
+	const f = int(fatur);
+	const vazio = { notaDebito: null, pagamentosAntecipados: [] };
+	// Estrutura do script_nota_debito_antecipado.sql (sem ela, nenhuma nota é de débito)
+	const banco = String(PRI()).replace(/`/g, '');
+	const [est] = f ? await b.consultar(`SELECT
+			(SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = :banco AND TABLE_NAME = 'transacoes' AND COLUMN_NAME = 'TIPO_NOTA_DEBITO') AS coluna,
+			(SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = :banco AND TABLE_NAME = 'nota_debito_antecipacao') AS tabela`, { banco }, t) : [];
+	if (!est || !(Number(est.coluna) > 0)) return vazio;
+	const [nf] = await b.consultar(`SELECT T.TIPO_NOTA_DEBITO FROM ${PRI()}.cad_nf N
+		LEFT JOIN ${PRI()}.transacoes T ON T.FILIAL = N.FILIAL AND T.CODIGO = N.TRANSACAO WHERE N.CODIGO = :f`, { f }, t);
+	const tipo = texto(nf && nf.TIPO_NOTA_DEBITO).toUpperCase();
+	const notaDebito = TIPOS_NOTA_DEBITO[tipo] ? { tipo, ...TIPOS_NOTA_DEBITO[tipo] } : null;
+	// Notas de débito que esta nota (de venda) referencia, com o pedido e o valor da antecipação quando houver
+	const comTabela = Number(est.tabela) > 0;
+	const linhas = await b.consultar(`SELECT D.CODIGO AS nota, D.CHAVE_NFE AS chave${comTabela ? ', A.ORCAMENTO_ID AS pedido, A.VALOR AS valor' : ''}
+		FROM ${PRI()}.fatur_refer FR JOIN ${PRI()}.cad_nf D ON D.CODIGO = FR.REFERENCIADO
+		JOIN ${PRI()}.transacoes TD ON TD.FILIAL = D.FILIAL AND TD.CODIGO = D.TRANSACAO AND TD.TIPO_NOTA_DEBITO = 'PAGAMENTO_ANTECIPADO'
+		${comTabela ? `LEFT JOIN ${PRI()}.nota_debito_antecipacao A ON A.NOTA_DEBITO_ID = D.CODIGO` : ''}
+		WHERE FR.REFERENCIADOR = :f ORDER BY D.CODIGO`, { f }, t);
+	return {
+		notaDebito,
+		pagamentosAntecipados: linhas.map((l) => ({ nota: int(l.nota), chave: so(l.chave), pedido: int(l.pedido), valor: Number(l.valor) || 0 })),
+	};
+}
+/*
+ * IBS/CBS do item da NF-e (mvto_produtos_ibscbs, uma linha por item; vale a mais recente), como o desktop (NFe.pas, ADDNFe):
+ * colunas IB_* lidas por nfe_payload.montarIbsCbs. IB_EXIGE_REGULAR: a classificação pede o grupo de tributação regular
+ * (classificacao_tributaria_ibscbs.TRIBUTACAO_REGULAR = 'OBRIGATORIO', mesma consulta de TClassificacaoTributariaIBSCBS).
+ */
+const colunasIbsCbs = () => `, IB.SITUACAO_TRIBUTARIA_IBSCBS AS IB_CST, IB.CLASSIFICACAO_TRIBUTARIA_IBSCBS AS IB_CLASSIFICACAO, IB.VALOR_BASE_CALCULO AS IB_BASE,
+				IB.ALIQUOTA_IBS_ESTADUAL AS IB_ALIQ_UF, IB.ALIQUOTA_IBS_MUNICIPAL AS IB_ALIQ_MUN, IB.ALIQUOTA_CBS AS IB_ALIQ_CBS,
+				IB.VALOR_IBS_ESTADUAL AS IB_VALOR_UF, IB.VALOR_IBS_MUNICIPAL AS IB_VALOR_MUN, IB.VALOR_CBS AS IB_VALOR_CBS,
+				IB.REDUCAO_ALIQUOTA_IBS_ESTADUAL AS IB_RED_UF, IB.REDUCAO_ALIQUOTA_IBS_MUNICIPAL AS IB_RED_MUN, IB.REDUCAO_ALIQUOTA_CBS AS IB_RED_CBS,
+				IB.ALIQUOTA_EFETIVA_IBS_ESTADUAL AS IB_EFET_UF, IB.ALIQUOTA_EFETIVA_IBS_MUNICIPAL AS IB_EFET_MUN, IB.ALIQUOTA_EFETIVA_CBS AS IB_EFET_CBS,
+				IB.DIFERIMENTO_IBS_ESTADUAL AS IB_DIF_UF, IB.DIFERIMENTO_IBS_MUNICIPAL AS IB_DIF_MUN, IB.DIFERIMENTO_CBS AS IB_DIF_CBS,
+				IB.VALOR_DIFERIMENTO_IBS_ESTADUAL AS IB_VDIF_UF, IB.VALOR_DIFERIMENTO_IBS_MUNICIPAL AS IB_VDIF_MUN, IB.VALOR_DIFERIMENTO_CBS AS IB_VDIF_CBS,
+				IB.DEVOLUCAO_IBS_ESTADUAL AS IB_DEV_UF, IB.DEVOLUCAO_IBS_MUNICIPAL AS IB_DEV_MUN, IB.DEVOLUCAO_CBS AS IB_DEV_CBS,
+				IB.VALOR_DEVOLUCAO_IBS_ESTADUAL AS IB_VDEV_UF, IB.VALOR_DEVOLUCAO_IBS_MUNICIPAL AS IB_VDEV_MUN, IB.VALOR_DEVOLUCAO_CBS AS IB_VDEV_CBS,
+				IB.SITUACAO_TRIBUTARIA_REGULAR_ID AS IB_REG_CST, IB.CLASSIFICACAO_TRIBUT_REGULAR_ID AS IB_REG_CLASSIFICACAO,
+				IB.ALIQUOTA_IBS_ESTADUAL_REGULAR AS IB_REG_ALIQ_UF, IB.ALIQUOTA_IBS_MUNICIPAL_REGULAR AS IB_REG_ALIQ_MUN, IB.ALIQUOTA_CBS_REGULAR AS IB_REG_ALIQ_CBS,
+				IB.VALOR_IBS_ESTADUAL_REGULAR AS IB_REG_VALOR_UF, IB.VALOR_IBS_MUNICIPAL_REGULAR AS IB_REG_VALOR_MUN, IB.VALOR_CBS_REGULAR AS IB_REG_VALOR_CBS,
+				(SELECT COUNT(*) FROM ${PRI()}.classificacao_tributaria_ibscbs C WHERE C.SITUACAO_TRIBUTARIA_IBSCBS_ID = IB.SITUACAO_TRIBUTARIA_IBSCBS
+					AND TRIM(C.CODIGO) = TRIM(IB.CLASSIFICACAO_TRIBUTARIA_IBSCBS) AND C.TRIBUTACAO_REGULAR = 'OBRIGATORIO') AS IB_EXIGE_REGULAR`;
 /** Situação do SysNF/SEFAZ → coluna SITUACAO_NFE. */
 const SITUACAO_SYSNF = { autorizada: 'A', autorizado: 'A', cancelada: 'C', cancelado: 'C', denegada: 'D', denegado: 'D', rejeitada: 'R', rejeitado: 'R', pendente: 'P' };
 
@@ -55,7 +113,7 @@ function criar(modeloDoc) {
 
 	async function lerCabecalho(fatur, t = null) {
 		const [n] = await b.consultar(`SELECT N.CODIGO, N.FILIAL, N.NUMERO_NF, N.SITUACAO_NFE, N.CHAVE_NFE, N.PROTOCOLO_NFE, N.AMBIENTE_NFE, N.ULT_MOTIVO_NFE,
-				S.SERIE AS SERIE_NUM, S.MODELO
+				N.EMISSAO_NFE, N.DATA_HORA_CONTINGENCIA, S.SERIE AS SERIE_NUM, S.MODELO
 			FROM ${PRI()}.cad_nf N LEFT JOIN ${PRI()}.series S ON S.CODIGO = N.SERIE WHERE N.CODIGO = :f`, { f: int(fatur) }, t);
 		if (!n) throw new ErroDocumento(404, 'Faturamento não encontrado.');
 		if (texto(n.MODELO) !== DOC.modelo) throw new ErroDocumento(422, `Este faturamento não é de uma série modelo ${DOC.modelo} (${NOME}).`);
@@ -116,8 +174,10 @@ function criar(modeloDoc) {
 				TR.BASE_COFINS AS T_BASE_COFINS, TR.BASE_PIS_COFINS AS T_BASE_PIS_COFINS, TR.VALOR_PIS AS T_VALOR_PIS, TR.VALOR_COFINS AS T_VALOR_COFINS,
 				TR.BASE_FCP AS T_BASE_FCP, TR.VALOR_FCP AS T_VALOR_FCP, TR.ALIQ_CREDICMS AS T_ALIQ_CREDICMS, TR.VALOR_CREDICMS AS T_VALOR_CREDICMS,
 				P.DESCRICAO, P.DESCR_REDUZ, P.APLICACAO, P.NUM_FABRICANTE, P.NUM_ORIGINAL, P.OUTRO_COD, P.PRODUTO_SEM_GTIN, P.CEST, P.CBENEF_PROD, CF.NCM, CF.EX
+				${DOC.modelo === '55' ? colunasIbsCbs() : ''}
 			FROM ${PRI()}.mvto_produtos MP
 			LEFT JOIN ${PRI()}.mvto_tributos TR ON TR.CHAVE_MVTO = MP.CHAVE_MVTO AND TR.ITEM = MP.ITEM AND TR.PROD_SERV = 'P'
+			${DOC.modelo === '55' ? `LEFT JOIN ${PRI()}.mvto_produtos_ibscbs IB ON IB.ID = (SELECT MAX(X.ID) FROM ${PRI()}.mvto_produtos_ibscbs X WHERE X.MOVIMENTO_PRODUTO_ID = MP.CODIGO)` : ''}
 			LEFT JOIN ${PUB()}.cad_prod P ON P.CODIGO = MP.PRODUTO
 			LEFT JOIN ${PUB()}.class_fiscal CF ON CF.CODIGO = P.CLASS_FISCAL
 			WHERE MP.TIPO = 'F' AND MP.CHAVE_MVTO = :f ORDER BY MP.ITEM`, { f }, t);
@@ -127,8 +187,12 @@ function criar(modeloDoc) {
 				FROM ${FIN()}.ct_receb CR JOIN ${FIN()}.tip_rece TP ON TP.CODIGO = CR.TIPO_RECEBIMENTO WHERE CR.CHAVE_MVTO = :f ORDER BY CR.PARCELA, CR.CODIGO`, { f }, t)
 			: [];
 
+		// Notas de débito de pagamento antecipado referenciadas pela venda vão no gPagAntecipado (notaDebitoDoFaturamento), não no NFref
+		const antecipacao = await notaDebitoDoFaturamento(f, t);
+		if (antecipacao.notaDebito) nf.TIPO_NOTA_DEBITO = antecipacao.notaDebito.tipo; // payload.finalidade → 6
+		const chavesDebito = new Set(antecipacao.pagamentosAntecipados.map((x) => x.chave));
 		const referencias = (await b.consultar(`SELECT N.CHAVE_NFE FROM ${PRI()}.fatur_refer FR JOIN ${PRI()}.cad_nf N ON N.CODIGO = FR.REFERENCIADO WHERE FR.REFERENCIADOR = :f`, { f }, t))
-			.map((r) => so(r.CHAVE_NFE)).filter(chaveValida);
+			.map((r) => so(r.CHAVE_NFE)).filter(chaveValida).filter((c) => !chavesDebito.has(c));
 
 		let transportadora = null;
 		if (DOC.modelo === '55' && int(nf.TRANSPORTADORA) > 0) {
@@ -141,6 +205,8 @@ function criar(modeloDoc) {
 			modelo: DOC.modelo, nf, empresa, param, crt: payload.crtDaEmpresa(empresa), serieNumero: so(nf.SERIE_NUM), municipioEmpresa: mun && mun.NOME,
 			destinatario, itens, pagamentos: titulos, duplicatas: titulos.filter((x) => int(x.AGRUP_ORIGEM) === 0), referencias, transportadora,
 			ambiente: ambienteApi(param.AMBIENTE),
+			// Nota de débito e pagamentos antecipados (gPagAntecipado): ver notaDebitoDoFaturamento
+			notaDebito: antecipacao.notaDebito, pagamentosAntecipados: antecipacao.pagamentosAntecipados,
 		};
 	}
 
@@ -203,14 +269,21 @@ function criar(modeloDoc) {
 		else await b.executar(`INSERT INTO ${PRI()}.xml_fatur (FATUR, ${coluna}) VALUES (:f, :xml)`, { f: int(fatur), xml }, t);
 	}
 
-	/** Grava a nota autorizada em cad_nf (tudo ou nada). O XML (nfeProc) é buscado depois, sem desfazer a autorização. */
-	function gravarAutorizada(cab, { chave, protocolo, ambiente, agora }) {
-		return b.emTransacao(null, async (t) => {
+	/**
+	 * Grava a nota autorizada em cad_nf (tudo ou nada). O XML (nfeProc) é buscado depois, sem desfazer a autorização.
+	 * NFC-e em contingência (EMISSAO_NFE 9): mantém o tipo de emissão e a data da venda (a nota vale desde a emissão offline).
+	 */
+	async function gravarAutorizada(cab, { chave, protocolo, ambiente, agora }) {
+		const contingencia = ehContingencia(cab);
+		const r = await b.emTransacao(null, async (t) => {
 			await colunas.atualizar(t, PRI, 'cad_nf', {
-				CHAVE_NFE: so(chave), PROTOCOLO_NFE: Number(so(protocolo)) || 0, EMISSAO_NFE: 1, AMBIENTE_NFE: ambiente === 'producao' ? 1 : 2,
-				SITUACAO_NFE: 'A', ULT_MOTIVO_NFE: '', DATA_EMISSAO: dataBrasilia(agora),
+				CHAVE_NFE: so(chave), PROTOCOLO_NFE: Number(so(protocolo)) || 0, EMISSAO_NFE: contingencia ? 9 : 1, AMBIENTE_NFE: ambiente === 'producao' ? 1 : 2,
+				SITUACAO_NFE: 'A', ULT_MOTIVO_NFE: '', ...(contingencia ? {} : { DATA_EMISSAO: dataBrasilia(agora) }),
 			}, { CODIGO: int(cab.CODIGO) });
 		});
+		// Nota com cotação Datafrete entra na fila de envio à Datafrete (como o desktop); nunca atrapalha a autorização
+		await require('../../logistica/datafrete/fila').enfileirarNota(int(cab.CODIGO));
+		return r;
 	}
 
 	/** Busca o XML autorizado no SysNF e guarda em xml_fatur.XML_NFE. Falha não desfaz nada: devolve false. */
@@ -404,6 +477,112 @@ function criar(modeloDoc) {
 		throw new ErroDocumento(409, `A situação da ${NOME} na SEFAZ é ${r.situacao}.`, { situacao: 'P', chave_acesso: chave });
 	}
 
+	// ------------------------------------------------------------------ NFC-e em contingência offline (SAX PDV, etapa 7b)
+
+	/** Rota do SysNF que recebe a NFC-e já assinada na estação (especificação em docs/sysnf/nfce_contingencia.md). */
+	const CAMINHO_CONTINGENCIA = '/api/v1/nfce/contingencia';
+	/** Prazo para transmitir a NFC-e emitida em contingência offline, contado da emissão (horas). */
+	const PRAZO_CONTINGENCIA_HORAS = 24;
+
+	/** Horas desde a emissão em contingência (DATA_HORA_CONTINGENCIA, hora de Brasília gravada sem fuso). */
+	function horasEmContingencia(cab, agora = new Date()) {
+		const d = cab && cab.DATA_HORA_CONTINGENCIA;
+		if (!d) return null;
+		const t = d instanceof Date ? d.getTime() : Date.parse(`${String(d).replace(' ', 'T')}-03:00`);
+		return Number.isFinite(t) ? Math.max(0, (agora.getTime() - t) / 3600000) : null;
+	}
+
+	/** Aviso do prazo de transmissão (vazio enquanto há folga). */
+	function avisoDoPrazo(cab, agora) {
+		const h = horasEmContingencia(cab, agora);
+		if (h === null) return '';
+		if (h >= PRAZO_CONTINGENCIA_HORAS) return ` Atenção: passaram ${Math.floor(h)} horas da emissão em contingência; o prazo para transmitir é de ${PRAZO_CONTINGENCIA_HORAS} horas.`;
+		if (h >= PRAZO_CONTINGENCIA_HORAS - 6) return ` Faltam ${Math.max(0, Math.ceil(PRAZO_CONTINGENCIA_HORAS - h))} horas para o fim do prazo de transmissão da contingência.`;
+		return '';
+	}
+
+	/** Rejeição da NFC-e em contingência: o número volta a ficar livre para a emissão normal (tentar de novo no PDV). */
+	async function rejeitarContingencia(cab, motivo) {
+		await b.executar(`UPDATE ${PRI()}.cad_nf SET SITUACAO_NFE = 'R', CHAVE_NFE = '', ULT_MOTIVO_NFE = :m WHERE CODIGO = :c AND SITUACAO_NFE = 'P'`,
+			{ m: cortar(`NFC-e em contingência rejeitada: ${motivo} Corrija o cadastro e emita de novo (sai como NFC-e normal, com o mesmo número).`), c: int(cab.CODIGO) });
+	}
+
+	/**
+	 * Transmite pelo SysNF a NFC-e emitida em contingência offline na estação (tpEmis 9, XML assinado em xml_fatur.XML_NFE).
+	 * A rota do SysNF é idempotente pela chave: reenviar devolve a situação atual sem transmitir de novo. Autorizada grava
+	 * protocolo e XML; sem resposta conclusiva (ou o SysNF sem a rota) continua P para a próxima tentativa; rejeitada libera
+	 * o número para a emissão normal. Devolve { situacao, mensagem, chave_acesso, protocolo } ou lança ErroDocumento.
+	 */
+	async function transmitirContingencia(fatur, opcoes = {}) {
+		if (DOC.modelo !== '65') throw new ErroDocumento(422, 'Só a NFC-e é emitida em contingência offline.');
+		const { env, agora = new Date() } = opcoes;
+		const cab = await lerCabecalho(fatur);
+		if (int(cab.EMISSAO_NFE) !== 9) throw new ErroDocumento(422, 'Esta NFC-e não foi emitida em contingência.');
+		if (['A', 'C', 'D'].includes(cab.SITUACAO_NFE)) {
+			return { situacao: cab.SITUACAO_NFE, mensagem: `${NOME} ${SITUACOES[cab.SITUACAO_NFE]}.`, chave_acesso: cab.CHAVE_NFE || null, protocolo: int(cab.PROTOCOLO_NFE) ? String(cab.PROTOCOLO_NFE) : null };
+		}
+		if (cab.SITUACAO_NFE !== 'P' || !cab.CHAVE_NFE) throw new ErroDocumento(409, 'A NFC-e em contingência foi rejeitada: emita de novo (sai como NFC-e normal).', { situacao: cab.SITUACAO_NFE || 'N' });
+		const config = await parametros.ler(cab.FILIAL);
+		exigirConfiguracao(config, env);
+		const [x] = await b.consultar(`SELECT XML_NFE FROM ${PRI()}.xml_fatur WHERE FATUR = :f ORDER BY CODIGO DESC LIMIT 1`, { f: int(cab.CODIGO) });
+		const xml = texto(x && x.XML_NFE);
+		if (!xml.includes(cab.CHAVE_NFE)) throw new ErroDocumento(409, 'O XML assinado da NFC-e em contingência não está guardado no faturamento.');
+		const empresa = await lerEmpresa(cab.FILIAL);
+		const param = await lerParam(cab.FILIAL);
+		const contexto = { ambiente: ambienteApi(param.AMBIENTE), agora };
+		const prazo = avisoDoPrazo(cab, agora);
+		const corpo = { empresa_cnpj: so(empresa.CNPJ), numero: String(int(cab.NUMERO_NF)), serie: String(int(so(cab.SERIE_NUM)) || 1), chave_acesso: cab.CHAVE_NFE, xml };
+
+		let d;
+		try {
+			d = (await requisitar(config, { metodo: 'POST', caminho: CAMINHO_CONTINGENCIA, corpo, idempotencia: `sax-cont-${cab.CHAVE_NFE}`, tempoLimiteMs: 90000, http: opcoes.http, env: env || process.env })).dados;
+		} catch (e) {
+			const c2 = e.corpo || {};
+			const s = situacaoDe(c2);
+			// SysNF sem a rota (versão anterior à contingência): a nota espera, guardada no SAX
+			if (e.status === 404 && !e.codigo && !s) {
+				await marcarPendente(cab, `NFC-e em contingência aguardando transmissão: o SysNF ainda não recebe NFC-e em contingência.${prazo}`, cab.CHAVE_NFE);
+				throw new ErroDocumento(503, `O SysNF ainda não recebe a NFC-e emitida em contingência. A nota continua guardada e será transmitida quando a rota existir.${prazo}`, { situacao: 'P', codigo: 'sysnf_sem_contingencia', chave_acesso: cab.CHAVE_NFE });
+			}
+			if (e.status === 409 && (e.codigo === 'numero_ja_utilizado' || c2.codigo === 'numero_ja_utilizado')) {
+				await marcarPendente(cab, `O número ${int(cab.NUMERO_NF)} já tem outra NFC-e no SysNF (chave diferente da contingência). Procure o suporte.`, cab.CHAVE_NFE);
+				throw new ErroDocumento(409, `O número ${int(cab.NUMERO_NF)} já tem outra NFC-e no SysNF, com chave diferente da emitida em contingência. Procure o suporte antes de qualquer outra tentativa.`, { situacao: 'P', chave_acesso: cab.CHAVE_NFE });
+			}
+			if (e.status < 500 && !e.rede && (s === 'R' || s === 'D' || s === 'A' || s === 'P')) d = c2;
+			else if (e.status < 500 && !e.rede) {
+				// XML recusado antes de transmitir (assinatura, esquema...): continua P, com o motivo; transmitir de novo não muda nada
+				const motivo = mensagemDoSysnf(c2, e) || e.message;
+				await marcarPendente(cab, `NFC-e em contingência recusada pelo SysNF antes da SEFAZ: ${motivo}${prazo}`, cab.CHAVE_NFE);
+				throw new ErroDocumento(422, `O SysNF recusou o XML da NFC-e em contingência: ${motivo}`, { situacao: 'P', chave_acesso: cab.CHAVE_NFE });
+			} else {
+				await marcarPendente(cab, `NFC-e em contingência: envio sem resposta conclusiva do SysNF; será tentado de novo.${prazo}`, cab.CHAVE_NFE);
+				throw new ErroDocumento(504, `O SysNF não respondeu. A NFC-e em contingência continua guardada e será transmitida de novo.${prazo}`, { situacao: 'P', chave_acesso: cab.CHAVE_NFE });
+			}
+		}
+		const s = situacaoDe(d);
+		if (s === 'A') {
+			try { await gravarAutorizada(cab, { chave: cab.CHAVE_NFE, protocolo: protocoloDe(d), ambiente: contexto.ambiente, agora }); } catch (e) {
+				await marcarPendente(cab, 'NFC-e em contingência autorizada, mas o resultado não foi gravado. Use consultar situação.', cab.CHAVE_NFE);
+				throw new ErroDocumento(500, 'A NFC-e em contingência foi autorizada, mas não foi possível gravar o resultado. Use "consultar situação".', { situacao: 'P', chave_acesso: cab.CHAVE_NFE });
+			}
+			const xmlProc = texto(d.xml || d.xml_autorizado);
+			let xmlGravado = false;
+			if (/<nfeProc/.test(xmlProc)) { await gravarXml(null, cab.CODIGO, 'XML_NFE', xmlAscii(xmlProc)); xmlGravado = true; } else xmlGravado = await guardarXml(config, cab, cab.CHAVE_NFE, opcoes);
+			return { situacao: 'A', mensagem: 'NFC-e em contingência autorizada.', numero: int(cab.NUMERO_NF), serie: texto(cab.SERIE_NUM), chave_acesso: cab.CHAVE_NFE, protocolo: protocoloDe(d) || null, ambiente: contexto.ambiente, xml_gravado: xmlGravado };
+		}
+		const motivo = mensagemDoSysnf(d) || 'NFC-e em contingência não autorizada.';
+		if (s === 'D') {
+			await gravarSituacao(cab, 'D', motivo, d);
+			throw new ErroDocumento(422, `NFC-e em contingência denegada pela SEFAZ: ${motivo}`, { situacao: 'D' });
+		}
+		if (s === 'R') {
+			await rejeitarContingencia(cab, motivo);
+			throw new ErroDocumento(422, `NFC-e em contingência rejeitada pela SEFAZ: ${motivo}`, { situacao: 'R', erros: d.erros || [] });
+		}
+		await marcarPendente(cab, `NFC-e em contingência transmitida, aguardando a SEFAZ.${prazo}`, cab.CHAVE_NFE);
+		throw new ErroDocumento(504, `A NFC-e em contingência foi entregue ao SysNF e aguarda a SEFAZ. Tente de novo em instantes.${prazo}`, { situacao: 'P', chave_acesso: cab.CHAVE_NFE });
+	}
+
 	// ------------------------------------------------------------------ consulta
 
 	/**
@@ -451,6 +630,8 @@ function criar(modeloDoc) {
 		} else if (r.situacao === 'denegada' && situacao !== 'D') {
 			await gravarSituacao(cab, 'D', r.motivo, { chave_acesso: chave, protocolo: r.protocolo });
 			situacao = 'D'; atualizado = true;
+		} else if (r.situacao === 'nao_consta' && situacao === 'P' && ehContingencia(cab)) {
+			// NFC-e em contingência ainda não transmitida: a SEFAZ não conhece a chave até o envio do XML (transmitirContingencia)
 		} else if ((r.situacao === 'nao_consta' || r.situacao === 'rejeitada') && (situacao === 'T' || situacao === 'P')) {
 			await liberar(cab, 'R', r.motivo || 'A SEFAZ não recebeu a nota.');
 			situacao = 'R'; atualizado = true;
@@ -538,11 +719,11 @@ function criar(modeloDoc) {
 	}
 
 	return {
-		modelo: DOC.modelo, chave: DOC.chave, nome: NOME, previa, emitir, consultar, cancelar, corrigir,
+		modelo: DOC.modelo, chave: DOC.chave, nome: NOME, previa, emitir, consultar, cancelar, corrigir, transmitirContingencia, horasEmContingencia,
 		pdf: (fatur, op, ctx) => arquivo(fatur, 'pdf', { ...(op || {}), ...(ctx || {}) }), xml: (fatur, ctx) => arquivo(fatur, 'xml', ctx || {}),
 		// internos expostos para teste
 		carregarDados, conferirSituacaoParaEmitir, exigirConfiguracao, consultarNaSefaz,
 	};
 }
 
-module.exports = { MODELOS, SITUACOES, criar, nfe: criar('55'), nfce: criar('65') };
+module.exports = { MODELOS, SITUACOES, criar, nfe: criar('55'), nfce: criar('65'), notaDebitoDoFaturamento, TIPOS_NOTA_DEBITO };

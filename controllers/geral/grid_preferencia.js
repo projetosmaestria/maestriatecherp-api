@@ -35,6 +35,11 @@ const TELAS = {
 		const f = require('../integracao/plug4market_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Parâmetros e Configurações > Integrações > Demander > Pedidos da Demander
+	demander_pedidos: () => {
+		const f = require('../integracao/demander_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Parâmetros e Configurações > Integrações > Magento 2 > Pedidos importados
 	magento2_pedidos: () => {
 		const f = require('../integracao/magento2_filtros');
@@ -43,6 +48,21 @@ const TELAS = {
 	// Parâmetros e Configurações > Integrações > Loja Integrada > Pedidos da loja
 	lojaintegrada_pedidos: () => {
 		const f = require('../integracao/lojaintegrada_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Parâmetros e Configurações > Integrações > SIS eCommerce > Pedidos da loja
+	sisecommerce_pedidos: () => {
+		const f = require('../integracao/sisecommerce_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Parâmetros e Configurações > Integrações > Mercos > Pedidos da Mercos
+	mercos_pedidos: () => {
+		const f = require('../integracao/mercos_pedidos_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Parâmetros e Configurações > Integrações > AnyMarket > Pedidos importados
+	anymarket_pedidos: () => {
+		const f = require('../integracao/anymarket_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	// Parâmetros e Configurações > Integrações > Envios do XKEYchat
@@ -398,6 +418,11 @@ const TELAS = {
 	// Imobiliária > Cadastros > Ramos de atividade
 	ramos_atividade: () => {
 		const f = require('../imobiliaria/ramo_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Editora > Cadastro > Especialidades
+	especialidades: () => {
+		const f = require('../editora/especialidade_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	// Imobiliária > Cadastros > Tabela do imposto de renda - pessoa física
@@ -779,6 +804,8 @@ const TELAS = {
 	},
 	// Financeiro > Gestão de pessoal > Vencimentos/descontos
 	vencimentos_descontos: () => ({ colunas: require('../../services/financeiro/vencimento_desconto/catalogo').colunas(), permitido: async () => () => true }),
+	// Financeiro > Gestão de pessoal > Holerites
+	holerites: () => ({ colunas: require('../../services/financeiro/holerite/catalogo').colunas(), permitido: async () => () => true }),
 	// Financeiro > Cadastros > Índice financeiro
 	indices_financeiros: () => {
 		const f = require('../financeiro/indice_financeiro_filtros');
@@ -861,6 +888,23 @@ const TELAS = {
 		return { colunas: c.colunas(), permitido: async () => () => true };
 	},
 	// Venda e Faturamento > Cadastros > Produtos > Características (sem as colunas de orçamento nos bancos sem carac_orca, ver consulta.opcoesBanco)
+	// Editora > Cadastro
+	editora_tipos_periodico: () => {
+		const s = require('../../services/editora/tipo_periodico');
+		return { colunas: s.colunas(), permitido: async () => () => true };
+	},
+	editora_periodicidades: () => {
+		const s = require('../../services/editora/periodicidade');
+		return { colunas: s.colunas(), permitido: async () => () => true };
+	},
+	editora_periodicos: () => {
+		const s = require('../../services/editora/periodico');
+		return { colunas: s.colunas(), permitido: async () => () => true };
+	},
+	editora_midias: () => {
+		const s = require('../../services/editora/midia');
+		return { colunas: s.colunas(), permitido: async () => () => true };
+	},
 	caracteristicas: () => {
 		const c = require('../../services/vendas/caracteristica/catalogo');
 		return { colunas: c.colunas(), permitido: async () => () => true };
@@ -1021,6 +1065,11 @@ const TELAS = {
 		const c = require('../../services/vendas/controle_sucata/catalogo');
 		return { colunas: c.colunas(), permitido: async () => () => true };
 	},
+	// Vendas > Notas de débito de antecipações
+	nota_debito_antecipacao: () => {
+		const c = require('../../services/vendas/nota_debito_antecipacao/catalogo');
+		return { colunas: c.colunas(), permitido: c.permitido };
+	},
 	// Vendas > Integração Xkey Marketplace > Categorias
 	xkm_categorias: () => ({ colunas: () => require('./xkey_marketplace').colunasDe('categorias'), permitido: async () => () => true }),
 	// Vendas > Integração Xkey Marketplace > SubCategorias
@@ -1175,6 +1224,8 @@ const TELAS = {
 	}])),
 	// PPCP > Cadastros auxiliares (ppcp_celulas, ppcp_maquinas, ppcp_recursos, ppcp_ferramentas, ppcp_conjuntos, ppcp_motivos_perda, ppcp_operadores)
 	...require('../ppcp/cadastros').telasGrid(),
+	// Pedagogia > Cursos: pedagogia_cursos, pedagogia_pacotes, pedagogia_sub_pacotes
+	...require('../pedagogia/cadastros').telasGrid(),
 };
 
 const formulario = (tela) => `SAXWEB:${tela}`;

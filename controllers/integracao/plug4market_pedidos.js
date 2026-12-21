@@ -209,7 +209,7 @@ module.exports.reprocessar = async function (req, res) {
                 depois: { situacao: r.resultado, pendencia: r.pendencia || '', pedido: r.pedido_id || '' },
             });
         }
-        const ok = resultados.filter((r) => !['erro', 'pendencia'].includes(r.resultado)).length;
+        const ok = resultados.filter((r) => !['erro', 'pendencia'].includes(r.resultado) && !r.pendencia).length;
         res.json({ message: `${ok} de ${resultados.length} pedido(s) processado(s) sem pendência.`, resultados });
     } catch (erro) { erroInterno(res, 'reprocessar', erro, 'Erro ao reprocessar os pedidos.'); }
 };
@@ -253,7 +253,7 @@ module.exports.sincronizar = async function (req, res) {
         if (!conf) return res.status(409).json({ message: 'Configure a integração Xkey Marketplace desta empresa antes de sincronizar.' });
         const r = await pedidos.importar(conf, { req });
         await auditoria.logDesktop(req, '5', `XKEY MARKETPLACE: PEDIDOS SINCRONIZADOS PELO SAX WEB (EMPRESA ${empresaId}): ${r.lidos} LIDOS, ${r.importados} IMPORTADOS, ${r.com_erro} COM ERRO`).catch(() => {});
-        res.json({ message: `${r.lidos} pedido(s) lido(s): ${r.importados} importado(s), ${r.aprovados} aprovado(s), ${r.cancelados} cancelado(s), ${r.ja_importados} já importado(s) antes, ${r.repetidos} repetido(s), ${r.com_erro} com erro, ${r.com_pendencia} com pendência.`, ...r });
+        res.json({ message: `${r.lidos} pedido(s) lido(s): ${r.importados} importado(s), ${r.aprovados} aprovado(s), ${r.faturados} faturado(s), ${r.cancelados} cancelado(s), ${r.ja_importados} já importado(s) antes, ${r.repetidos} repetido(s), ${r.com_erro} com erro, ${r.com_pendencia} com pendência.`, ...r });
     } catch (erro) {
         if (erro instanceof pedidos.ErroImportacao) return res.status(erro.status).json({ message: erro.message });
         if (erro instanceof pedidos.Pendencia) return res.status(409).json({ message: erro.message });

@@ -843,6 +843,7 @@ module.exports.create = async function (req, res) {
 		});
 		const grade = await lerGrade(codigo);
 		await auditoria.registrar(req, { ...logCom(grade), registroId: codigo, acao: 'I', depois: { ...paraLog(grade), ...(copiaDe ? { copia_de: copiaDe } : {}) }, rotulos: { ...logCom(grade).rotulos, copia_de: 'Cópia da grade' }, descricao: grade.descricao });
+		await require('../../services/integracao/anymarket/enfileirar').grade(codigo);
 		res.json({ ...grade, avisos: resultado.avisos });
 	} catch (erro) {
 		if (erro && erro.status) return res.status(erro.status).json({ message: erro.message });
@@ -910,6 +911,7 @@ module.exports.update = async function (req, res) {
 		});
 		const depois = await lerGrade(codigo);
 		await auditoria.registrar(req, { ...logCom(antes, depois), registroId: codigo, acao: 'A', antes: paraLog(antes), depois: paraLog(depois), descricao: depois.descricao });
+		await require('../../services/integracao/anymarket/enfileirar').grade(codigo);
 		res.json({ ...depois, avisos: resultado.avisos });
 	} catch (erro) {
 		if (erro && erro.status) return res.status(erro.status).json({ message: erro.message, produto: erro.produto });

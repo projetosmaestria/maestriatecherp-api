@@ -138,7 +138,7 @@ async function consultar(req, { todas = false } = {}) {
             id: l.id, api: l.api, api_nome: nomeApi(l.api), objeto: l.objeto, objeto_nome: nomeObjeto(l.api, l.objeto), id_objeto: l.id_objeto,
             empresa: l.empresa, empresa_nome: l.empresa_nome || '', data_cadastro: l.data_cadastro, data_integracao: l.data_integracao,
             situacao: texto(l.resultado) ? 'erro' : 'aguardando', resultado: texto(l.resultado), tentativas: Number(conteudo.tentativas) || 0,
-            origem: conteudo.origem === 'SAXWEB' || l.api === 'XKEYCHAT' || pendenciasModulos.porApi(l.api) ? 'SAX Web' : 'SAX desktop', ultimo_evento: eventos.length ? eventos[eventos.length - 1].evento : '',
+            origem: conteudo.origem === 'SAXWEB' || l.api === 'XKEYCHAT' || (pendenciasModulos.porApi(l.api) && !pendenciasModulos.porApi(l.api).embutida) ? 'SAX Web' : 'SAX desktop', ultimo_evento: eventos.length ? eventos[eventos.length - 1].evento : '',
             documento: l.documento || '', cliente_nome: l.cliente_nome || '', valor: l.valor === null ? null : Number(l.valor), valor_pago: Number(l.valor_pago) || 0, vencimento: l.vencimento,
             reprocessa_na_web: (l.api === 'PROJURIS' && l.objeto === 'CONTA_RECEBER') || typeof (pendenciasModulos.porApi(l.api) || {}).reprocessar === 'function',
         };

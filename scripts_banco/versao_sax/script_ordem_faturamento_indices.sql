@@ -1,0 +1,13 @@
+/*** SAX WEB: script_ordem_faturamento_indices.sql ***/
+
+/***CRIANDO INDICE ORDEM_FATUR EM CAD_ORCA***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`cad_orca` ADD INDEX `IDX_CAD_ORCA_ORDEM_FATUR` (`ORDEM_FATUR`);
+
+/***CRIANDO INDICE FATUR_ORDEM EM CAD_ORCA***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`cad_orca` ADD INDEX `IDX_CAD_ORCA_FATUR_ORDEM` (`FATUR_ORDEM`);
+
+/***CRIANDO INDICE ORDEM EM FATUR_ORDEM***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`fatur_ordem` ADD INDEX `IDX_FATUR_ORDEM_ORDEM` (`ORDEM`);

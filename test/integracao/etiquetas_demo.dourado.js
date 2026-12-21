@@ -85,7 +85,7 @@ test('modelos prontos listados (os 6, com 3 padrões)', async () => {
 	const r = await chamar(1, 'get', '/etiquetas/modelos?sistema=S&limit=-1');
 	expect(r.status).toBe(200);
 	const lista = json(r).data;
-	expect(lista.map((m) => m.chave_sistema).sort()).toEqual(['CAIXA_SEPARACAO', 'CORREIOS_FATURAMENTO', 'CORREIOS_PEDIDO', 'DANFE_SIMPLIFICADO_ETIQUETA', 'ENDERECO_PEDIDO_PIMACO_6183', 'ITEM_PEDIDO_100X50']);
+	expect(lista.map((m) => m.chave_sistema).sort()).toEqual(['CAIXA_SEPARACAO', 'CORREIOS_FATURAMENTO', 'CORREIOS_PEDIDO', 'DANFE_SIMPLIFICADO_ETIQUETA', 'DESPACHO_ITEM_100X50', 'ENDERECO_PEDIDO_PIMACO_6183', 'ITEM_PEDIDO_100X50']);
 	expect(lista.filter((m) => m.padrao === 'S').map((m) => m.origem).sort()).toEqual(['CAIXA', 'FATURAMENTO', 'PEDIDO']);
 });
 

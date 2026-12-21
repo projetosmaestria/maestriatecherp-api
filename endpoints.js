@@ -56,6 +56,11 @@ module.exports = function (app) {
     app.use('/projeto_cronograma', require('./routes/geral/projeto_cronograma'));
     app.use('/projeto_carga', require('./routes/geral/projeto_carga'));
     app.use('/regiao', require('./routes/geral/regiao'));
+    // Editora > Cadastro: tipos de periódico (401), periodicidades (402) e periódicos (403)
+    app.use('/editora/tipo_periodico', require('./routes/editora/tipo_periodico'));
+    app.use('/editora/periodicidade', require('./routes/editora/periodicidade'));
+    app.use('/editora/periodico', require('./routes/editora/periodico'));
+    app.use('/editora/midia', require('./routes/editora/midia'));
     app.use('/subregiao', require('./routes/geral/subregiao'));
     app.use('/tagliari_planilha', require('./routes/geral/tagliari_planilha'));
     app.use('/veiculos', require('./routes/geral/veiculos'));
@@ -99,6 +104,7 @@ module.exports = function (app) {
     app.use('/separacao_faturamento', require('./routes/vendas/separacao_faturamento'));
     app.use('/conta_corrente_vendedor', require('./routes/vendas/conta_corrente_vendedor'));
     app.use('/controle_sucata', require('./routes/vendas/controle_sucata'));
+    app.use('/nota_debito_antecipacao', require('./routes/vendas/nota_debito_antecipacao'));
     app.use('/xkey_marketplace', require('./routes/geral/xkey_marketplace'));
     app.use('/acerto_ambulante', require('./routes/vendas/acerto_ambulante'));
     app.use('/relatorio_cte', require('./routes/vendas/relatorio_cte'));
@@ -136,6 +142,7 @@ module.exports = function (app) {
     app.use('/solicitacao_viagem', require('./routes/financeiro/solicitacao_viagem'));
     app.use('/sistema_folha', require('./routes/financeiro/sistema_folha'));
     app.use('/vencimento_desconto', require('./routes/financeiro/vencimento_desconto'));
+    app.use('/holerite', require('./routes/financeiro/holerite'));
     app.use('/indice_financeiro', require('./routes/financeiro/indice_financeiro'));
     app.use('/feriado', require('./routes/financeiro/feriado'));
     app.use('/cartao_bandeira', require('./routes/financeiro/cartao_bandeira'));
@@ -160,6 +167,8 @@ module.exports = function (app) {
     app.use('/relatorio_recebimentos', require('./routes/financeiro/relatorio_recebimentos'));
     app.use('/relatorio_pagamentos', require('./routes/financeiro/relatorio_pagamentos'));
     app.use('/analise_centro_custo', require('./routes/financeiro/analise_centro_custo'));
+    // Transação de pagamentos com recebimentos (encontro de contas; baixa pelo serviço único services/financeiro/baixa)
+    app.use('/transacao_recebimento', require('./routes/financeiro/transacao_recebimento'));
     app.use('/cobranca', require('./routes/financeiro/cobranca.js'));
     // Cobrança registrada pelo SAX Web (motor único de cobrança: services/financeiro/cobranca_bancaria)
     app.use('/cobranca_bancaria', require('./routes/financeiro/cobranca_bancaria'));
@@ -205,6 +214,9 @@ module.exports = function (app) {
     app.use('/empresa', require('./routes/parametro/empresa'));
     app.use('/integracoes', require('./routes/parametro/integracoes'));
     app.use('/projuris', require('./routes/parametro/projuris'));
+    app.use('/balanca_carga', require('./routes/parametro/balanca_carga'));
+    app.use('/datafrete', require('./routes/parametro/datafrete'));
+    app.use('/nextop', require('./routes/parametro/nextop'));
     app.use('/pendencias_integracao', require('./routes/geral/pendencias_integracao'));
     app.use('/espaco_usado', require('./routes/parametro/espaco_usado'));
     app.use('/campos', require('./routes/parametro/parametro_web_campos'));
@@ -294,6 +306,8 @@ module.exports = function (app) {
     app.use('/grupo_servico', require('./routes/compra/grupo_servico'));
     app.use('/tipo_administracao', require('./routes/imobiliaria/tipo_administracao'));
     app.use('/ramo', require('./routes/imobiliaria/ramo'));
+    // Editora > Cadastro > Especialidades
+    app.use('/especialidade', require('./routes/editora/especialidade'));
     app.use('/tabela_irpf', require('./routes/imobiliaria/tabela_irpf'));
     app.use('/tabela_reducao', require('./routes/imobiliaria/tabela_reducao'));
     app.use('/imovel', require('./routes/imobiliaria/imovel'));
@@ -417,8 +431,12 @@ module.exports = function (app) {
     app.use('/empresa_parametros', require('./routes/parametro/empresa_parametros'));
     app.use('/whatsapp', require('./routes/integracao/whatsapp'));
     app.use('/xkeychat', require('./routes/integracao/xkeychat'));
+    app.use('/integracao/demander', require('./routes/integracao/demander'));
+    app.use('/sax/demander', require('./routes/integracao/demander_desktop'));
     app.use('/integracao/magento2', require('./routes/integracao/magento2'));
     app.use('/integracao/lojaintegrada', require('./routes/integracao/lojaintegrada'));
+    app.use('/integracao/sisecommerce', require('./routes/integracao/sisecommerce'));
+    app.use('/integracao/anymarket', require('./routes/integracao/anymarket'));
     app.use('/integracao/plug4market', require('./routes/integracao/plug4market'));
     app.use('/caixa_carrinho', require('./routes/vendas/caixa_carrinho'));
     app.use('/caixa_padrao', require('./routes/vendas/caixa_padrao'));
@@ -431,6 +449,7 @@ module.exports = function (app) {
     app.use('/pedidos_produto', require('./routes/vendas/pedidos_produto'));
     app.use('/produtos_locados', require('./routes/vendas/produtos_locados'));
     app.use('/conferencia', require('./routes/vendas/conferencia'));
+    app.use('/pdv', require('./routes/vendas/pdv'));
 
     // PPCP
     app.use('/operacoes', require('./routes/ppcp/operacoes.js'));
@@ -458,6 +477,14 @@ module.exports = function (app) {
     app.use('/apontamento', require('./routes/ppcp/apontamento.js'));
     app.use('/analise_ppcp', require('./routes/ppcp/analise_ppcp.js'));
     app.use('/analise_ordens_producao', require('./routes/ppcp/analise_ordens_producao.js'));
+
+    // Pedagogia > Cursos, Disciplinas, Salas de Aula e Turmas (controllers/pedagogia/cadastros)
+    app.use('/curso', require('./routes/pedagogia/curso.js'));
+    app.use('/pacote', require('./routes/pedagogia/pacote.js'));
+    app.use('/pacote_sub', require('./routes/pedagogia/pacote_sub.js'));
+    app.use('/disciplina', require('./routes/pedagogia/disciplina.js'));
+    app.use('/sala', require('./routes/pedagogia/sala.js'));
+    app.use('/turma', require('./routes/pedagogia/turma.js'));
 
     // enderecamento
     app.use('/enderecamento', require('./routes/enderecamento/enderecamento'));

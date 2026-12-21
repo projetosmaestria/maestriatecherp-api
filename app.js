@@ -67,6 +67,8 @@
         require('./services/compras/solicitacao_aviso_cron').iniciarCron();
         // Tarefas de projeto: avisos de prazo (vence amanhã / venceu) todo dia às 7h (services/geral/projeto_tarefa_prazo_cron.js)
         require('./services/geral/projeto_tarefa_prazo_cron').iniciarCron();
+        // Notas de débito de antecipações: aviso das pendentes com o prazo acabando, todo dia às 7h30 (services/vendas/nota_debito_antecipacao/aviso_cron.js)
+        require('./services/vendas/nota_debito_antecipacao/aviso_cron').iniciarCron();
         // Google Agenda: só com GOOGLE_AGENDA_AGENDADO=S (services/vendas/agenda/google/cron.js: a cada 5 min)
         require('./services/vendas/agenda/google/cron').iniciarCron();
         require('./services/compras/avaliacao_fornecedor/cron').iniciarCron();
@@ -76,10 +78,20 @@
         require('./services/financeiro/projuris/cron').iniciarCron();
         // XKEYchat (fila de envios e cobrança automática): só com XKEYCHAT_AGENDADO=S (services/integracao/xkeychat_cron.js)
         require('./services/integracao/xkeychat_cron').iniciarCron();
+        // Demander: só com DEMANDER_AGENDADO=S (services/integracao/demander/cron.js: pedidos a cada 5 min)
+        require('./services/integracao/demander/cron').iniciarCron();
         // Magento 2: só com MAGENTO2_AGENDADO=S (services/integracao/magento2/cron.js: pedidos a cada 5 min)
         require('./services/integracao/magento2/cron').iniciarCron();
         // Loja Integrada: só com LOJAINTEGRADA_AGENDADO=S (services/integracao/lojaintegrada/cron.js: pedidos a cada 5 min)
         require('./services/integracao/lojaintegrada/cron').iniciarCron();
+        // SIS eCommerce: só com SISECOMMERCE_AGENDADO=S (services/integracao/sisecommerce/cron.js: pedidos a cada 5 min)
+        require('./services/integracao/sisecommerce/cron').iniciarCron();
+        // Datafrete (envio das notas da cotação): só com DATAFRETE_AGENDADO=S (services/logistica/datafrete/cron.js)
+        require('./services/logistica/datafrete/cron').iniciarCron();
+        // Mercos: só com MERCOS_AGENDADO=S (services/integracao/mercos/cron.js: pedidos a cada 5 min)
+        require('./services/integracao/mercos/cron').iniciarCron();
+        // AnyMarket: só com ANYMARKET_AGENDADO=S (services/integracao/anymarket/cron.js: pedidos a cada 5 min, fila a cada minuto)
+        require('./services/integracao/anymarket/cron').iniciarCron();
         // Conciliação Shopee (repasses das lojas): só com SHOPEE_AGENDADO=S (services/marketplace/shopee/cron.js: diária às 06:30)
         require('./services/marketplace/shopee/cron').iniciarCron();
         // Xkey Marketplace (Plug4Market): só com PLUG4MARKET_AGENDADO=S (services/integracao/plug4market/cron.js)
@@ -88,6 +100,8 @@
         require('./services/fiscal/dfe/cron').iniciarCron();
         // Créditos de CBS/IBS (busca diária na Receita): só com CBS_AGENDADO=S (services/fiscal/credito_ibscbs/cron.js)
         require('./services/fiscal/credito_ibscbs/cron').iniciarCron();
+        // SAX PDV: NFC-e em contingência transmitidas a cada 5 min, só com PDV_CONTINGENCIA_AGENDADO=S (services/vendas/pdv/contingencia_cron.js)
+        require('./services/vendas/pdv/contingencia_cron').iniciarCron();
         // Módulos contratados à parte: rotinas que cada módulo declara, só com a trava do servidor ligada (utils/modulos_rotinas.js)
         require('./utils/modulos_rotinas').iniciarRotinas();
         

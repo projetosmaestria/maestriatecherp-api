@@ -69,7 +69,12 @@ const INTEGRACOES = [
     desktop('vtex', 'VTEX', 'lojas', 'Plataforma VTEX: catálogo, estoque, preços e pedidos.', '#f71963', [tab('integracao_vtex')], MENU + 'VTEX'),
     desktop('wapstore', 'Wapstore', 'lojas', 'Loja virtual Wapstore.', '#5a2ca0', [tab('integracao_wapstore')], MENU + 'Wapstore/CorpEM'),
     desktop('commerceplus', 'Commerce Plus', 'lojas', 'Loja virtual Commerce Plus.', '#0077b6', [tab('integracao_commerceplus')], MENU + 'Commerceplus'),
-    desktop('sisecommerce', 'SIS eCommerce', 'lojas', 'Loja virtual SIS eCommerce.', '#2b6cb0', [tab('integracao_sisecommerce')], MENU + 'SISeCommerce'),
+    {
+        chave: 'sisecommerce', nome: 'SIS eCommerce', bloco: 'lojas', logo: 'sisecommerce', cor: '#2b6cb0', nivel: 'empresa', web: 'refeita',
+        descricao: 'Loja virtual SIS eCommerce: pedidos e orçamentos da loja no SAX; estoque e preços do SAX na loja.',
+        flag: [tab('integracao_sisecommerce')], tela: 'param/integracoes/sisecommerce', icone: 'fa-shopping-basket',
+        caminhoDesktop: MENU + 'SISeCommerce', permissoes: ['1014.01', '315.01', '433.72'],
+    },
     desktop('gdplace', 'GDPLACE', 'lojas', 'Plataforma GDPLACE.', '#00897b', [tab('integracao_gdplace')], MENU + 'GDPLACE'),
     desktop('virtuemart', 'VirtueMart', 'lojas', 'Integração antiga com lojas VirtueMart (Joomla).', '#3b5998', [emp('INTEGRACAO_VIRTUEMART_ATIVA')], CADASTRO + 'VirtueMart'),
     desktop('saxweb_site', 'Site SAX', 'lojas', 'Site da Xkey ligado ao SAX: turmas, eventos, contratos e pedidos.', '#1f4e79', [tab('integracao_saxweb'), emp('INTEGRASAXWEB')], MENU + 'SaxWeb', { logo: 'xkey' }),
@@ -83,7 +88,12 @@ const INTEGRACOES = [
         flag: [tab('integracao_plug4market')], tela: 'param/integracoes/xkey-marketplace', icone: 'fa-store',
         caminhoDesktop: MENU + 'Xkey Marketplace', permissoes: ['1014.01'],
     },
-    desktop('anymarket', 'AnyMarket', 'marketplaces', 'Hub AnyMarket: anúncios e pedidos de vários marketplaces.', '#6c2bd9', [tab('integracao_anymarket')], MENU + 'AnyMarket'),
+    {
+        chave: 'anymarket', nome: 'AnyMarket', bloco: 'marketplaces', logo: 'anymarket', cor: '#6c2bd9', nivel: 'empresa', web: 'refeita',
+        descricao: 'Hub AnyMarket: pedidos dos marketplaces no SAX; estoque e preços do SAX nos anúncios; nota, XML, rastreio e cancelamento de volta à AnyMarket.',
+        flag: [tab('integracao_anymarket')], tela: 'param/integracoes/anymarket', icone: 'fa-store-alt',
+        caminhoDesktop: MENU + 'AnyMarket', permissoes: ['1014.01', '315.01', '433.51'],
+    },
     desktop('skyhub', 'SkyHub', 'marketplaces', 'Hub SkyHub (Americanas Marketplace).', '#e60014', [tab('integracao_skyhub')], MENU + 'Skyhub'),
     desktop('integracommerce', 'Integra Commerce', 'marketplaces', 'Hub Integra Commerce para marketplaces.', '#00a3e0', [tab('integracao_integracommerce')], MENU + 'Integra Commerce'),
     desktop('webcontinental', 'Webcontinental', 'marketplaces', 'Marketplace Webcontinental.', '#c8102e', [tab('integracao_webcontinental')], MENU + 'Webcontinental'),
@@ -91,8 +101,18 @@ const INTEGRACOES = [
     desktop('mkx', 'MKX', 'marketplaces', 'Integração MKX: produtos, estoque e pedidos.', '#37474f', [emp('INTEGRACAO_MKX', ['ATIVO'])], CADASTRO + 'MKX'),
 
     // Força de vendas e B2B
-    desktop('mercos', 'Mercos', 'forca_vendas', 'Força de vendas Mercos: clientes, produtos e pedidos dos vendedores.', '#2b9348', [tab('integracao_mercos', 'INTEGRACAO_MERCOS', ['ATIVO'])], MENU + 'Mercos'),
-    desktop('demander', 'Demander', 'forca_vendas', 'Portal B2B Demander.', '#ff5722', [tab('integracao_demander')], MENU + 'Demander'),
+    {
+        chave: 'mercos', nome: 'Mercos', bloco: 'forca_vendas', logo: 'mercos', cor: '#2b9348', nivel: 'empresa', web: 'refeita',
+        descricao: 'Força de vendas Mercos: clientes, produtos e pedidos dos vendedores.',
+        flag: [tab('integracao_mercos', 'INTEGRACAO_MERCOS', ['ATIVO'])], tela: 'param/integracoes/mercos', icone: 'fa-handshake',
+        caminhoDesktop: MENU + 'Mercos', permissoes: ['1014.01', '315.01'],
+    },
+    {
+        chave: 'demander', nome: 'Demander', bloco: 'forca_vendas', logo: 'demander', cor: '#ff5722', nivel: 'empresa', web: 'refeita',
+        descricao: 'Portal B2B Demander: pedidos e orçamentos do portal no SAX, com o cadastro dos clientes novos.',
+        flag: [tab('integracao_demander')], tela: 'param/integracoes/demander', icone: 'fa-handshake',
+        caminhoDesktop: MENU + 'Demander', permissoes: ['1014.01', '315.01', '433.94'],
+    },
     desktop('solumobi', 'Solumobi', 'forca_vendas', 'Força de vendas Solumobi.', '#0288d1', [emp('INTEGRACAO_SOLUMOBI', ['ATIVO'])], CADASTRO + 'Solumobi'),
 
     // Pagamentos e bancos
@@ -118,7 +138,12 @@ const INTEGRACOES = [
     desktop('vipp', 'ViPP', 'logistica', 'Postagens pelo ViPP (Visual Postagem).', '#f39200', [tab('integracao_vipp', 'ATIVA'), emp('INTEGRACAO_VIPP_ATIVA')], MENU + 'ViPP'),
     desktop('intelipost', 'Intelipost', 'logistica', 'Cotação de frete e gestão de entregas Intelipost.', '#ff4f00', [tab('integracao_intelipost')], MENU + 'Intelipost'),
     desktop('frenet', 'Frenet', 'logistica', 'Cotação de frete em várias transportadoras.', '#00c389', [tab('integracao_frenet')], MENU + 'Frenet'),
-    desktop('datafrete', 'Datafrete', 'logistica', 'Cotação e auditoria de fretes Datafrete.', '#004d99', [tab('integracao_datafrete')], MENU + 'Datafrete'),
+    {
+        chave: 'datafrete', nome: 'Datafrete', bloco: 'logistica', logo: 'datafrete', cor: '#004d99', nivel: 'empresa', web: 'refeita',
+        descricao: 'Cotação de frete no orçamento e no pedido: compara as transportadoras ligadas à Datafrete e preenche a transportadora, o valor e a previsão de entrega.',
+        flag: [tab('integracao_datafrete')], tela: 'param/integracoes/datafrete', icone: 'fa-truck',
+        caminhoDesktop: MENU + 'Datafrete', permissoes: ['1014.01', '315.01'],
+    },
     desktop('loggi', 'Loggi', 'logistica', 'Coletas e entregas pela Loggi.', '#00baff', [tab('integracao_loggi')], MENU + 'Loggi'),
     desktop('ssw', 'SSW', 'logistica', 'Sistema de transportadoras SSW: cotação e rastreio.', '#003a70', [tab('integracao_ssw')], MENU + 'SSW'),
     desktop('estoca', 'Estoca', 'logistica', 'Armazém e fulfillment Estoca.', '#5b2c83', [tab('integracao_estoca')], MENU + 'Estoca'),
@@ -159,8 +184,18 @@ const INTEGRACOES = [
     desktop('corpem', 'CorpEM', 'erp', 'Armazém CorpEM: notas, separação e estoque.', '#1565c0', [tab('integracao_corpem')], MENU + 'Wapstore/CorpEM'),
     desktop('coletorpro', 'Coletor Pró', 'erp', 'Coletores de dados para inventário e conferência.', '#ef6c00', [tab('integracao_coletorpro')], MENU + 'Coletor Pró'),
     desktop('poscontrole', 'XKEY PDV', 'erp', 'Frente de caixa da Xkey ligada ao SAX.', '#1f4e79', [tab('integracao_poscontrole')], MENU + 'XKEY PDV', { logo: 'xkey' }),
-    desktop('balanca', 'Balança', 'erp', 'Leitura do peso das balanças da empresa.', '#607d8b', [tab('integracao_balanca', 'INTEGRACAO_ATIVA', ['S'], 'FILIAL')], MENU + 'Balança'),
-    desktop('nextop', 'Nextop', 'erp', 'Integração com o sistema Nextop.', '#3949ab', [tab('integracao_nextop')], MENU + 'Nextop'),
+    {
+        chave: 'balanca', nome: 'Balanças', bloco: 'erp', logo: 'balanca', cor: '#607d8b', nivel: 'empresa', web: 'refeita',
+        descricao: 'Carga de produtos e preços para balanças etiquetadoras (Filizola, Toledo, Urano e Ramuza), gravada na pasta da balança pelo SAX Balança.',
+        flag: [tab('balancas', 'INTEGRACAO_ATIVA', ['S'], 'FILIAL')], tela: 'param/integracoes/balanca', icone: 'fa-weight',
+        caminhoDesktop: MENU + 'Balança', permissoes: ['1014.01', '315.01', '433.91'],
+    },
+    {
+        chave: 'nextop', nome: 'Nextop', bloco: 'erp', logo: 'nextop', cor: '#3949ab', nivel: 'empresa', web: 'refeita',
+        descricao: 'Monitoramento do caixa junto com as câmeras: o SAX PDV e a separação de pedidos mandam à Nextop os itens, os pagamentos e o caixa.',
+        flag: [tab('integracao_nextop')], tela: 'param/integracoes/nextop', icone: 'fa-video-camera',
+        caminhoDesktop: MENU + 'Nextop', permissoes: ['1014.01', '315.01'],
+    },
     {
         chave: 'projuris', nome: 'ProJuris', bloco: 'erp', logo: 'projuris', cor: '#283593', nivel: 'empresa', web: 'refeita',
         descricao: 'Traz do sistema jurídico ProJuris os clientes, as unidades e os títulos a receber e devolve a ele as baixas e os estornos.',
@@ -173,7 +208,12 @@ const INTEGRACOES = [
     // Assinatura eletrônica
     desktop('assinatura_xkey', 'XKEY Assinatura', 'assinatura', 'Assinatura eletrônica de contratos e documentos da Xkey.', '#1f4e79', [tab('integracao_assinaturaeletronica')],
         MENU + 'Assinatura Eletrônica > XKEY Assinatura Eletronica', { logo: 'xkey' }),
-    desktop('d4sign', 'D4Sign', 'assinatura', 'Assinatura eletrônica pela D4Sign.', '#0057ff', [tab('integracao_assinaturaeletronicad4sign')], MENU + 'Assinatura Eletrônica > D4Sign'),
+    {
+        chave: 'd4sign', nome: 'D4Sign', bloco: 'assinatura', logo: 'd4sign', cor: '#0057ff', nivel: 'empresa', web: 'refeita',
+        descricao: 'Assinatura eletrônica pela D4Sign de contratos, orçamentos e pedidos de venda, com cofre e pasta, acompanhamento e troca de status.',
+        flag: [tab('integracao_assinaturaeletronicad4sign')], tela: 'param/integracoes/d4sign', icone: 'fa-signature',
+        caminhoDesktop: MENU + 'Assinatura Eletrônica > D4Sign', permissoes: ['1014.01', '315.01'],
+    },
     desktop('zapsign', 'ZapSign', 'assinatura', 'Assinatura eletrônica pela ZapSign.', '#3b5bfd', [tab('integracao_zapsignassinaturaeletronica')],
         null, { aviso: 'A ZapSign ainda é configurada pelo suporte da Xkey (não há tela no SAX desktop) e será refeita no SAX Web em breve.' }),
 ];

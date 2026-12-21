@@ -1,0 +1,9 @@
+{
+  "titulo": "Xkey Marketplace: pedidos já faturados e faturamento automático",
+  "descricao": "Os pedidos que chegam já faturados pelo marketplace (faturados, enviados ou entregues, inclusive os fulfillment) agora entram no SAX Web e são faturados sozinhos pela linha do canal em \"Faturamento por canal\". Em \"Faturar e receber\", a nota fica com a chave, o protocolo e o XML que o marketplace emitiu, sem transmitir de novo; em \"Faturar e transmitir\", a nota é transmitida como no Gerenciador de faturamentos.\nOnde fica: Integrações > Xkey Marketplace > Configuração > \"Faturamento por canal\". A coluna nova \"Empresa do CNPJ\" faz a linha valer só para a empresa que emitiu a nota. Para ler os já faturados, ligue \"Importar os pedidos fulfillment já faturados pelo canal\".\nSe o faturamento não for feito, o pedido continua importado, com a pendência na lista de pedidos e o aviso no sino (com \"Avisar o faturamento dos pedidos fulfillment\" ligado); depois de corrigir, use \"Reprocessar\". Para fulfillment, escolha uma transação que não movimente o estoque: quem entregou foi o marketplace.\nA comissão marketplace também é calculada na importação (pelas regras do Gerenciador de comissões marketplace), quando o pedido entra aprovado, e recalculada se o marketplace cancelar o pedido.\nPermissão: sincronizar e reprocessar 433.75 (Aba Venda e Faturamento > Configurações > 433 - Integrações SAX).",
+  "modulo": 1,
+  "data_inicio": "2026-12-21",
+  "data_fim": "2027-01-20",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-integracao-xkey-marketplace/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

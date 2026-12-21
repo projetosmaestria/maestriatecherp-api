@@ -286,6 +286,7 @@ module.exports.create = async function (req, res) {
 		});
 		const codigo = Number(helper.verificarDecodificarPk(forma.codigo));
 		await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: 'I', depois: paraLog(forma, taxas ? await taxasDaForma(codigo) : null), descricao: forma.descricao });
+		await require('../../services/integracao/mercos/enfileirar').aoGravar('CONDICAO_PAGAMENTO', codigo);
 		res.json(forma);
 	} catch (erro) {
 		console.error('Erro ao cadastrar forma de pagamento:', erro);
@@ -313,6 +314,7 @@ module.exports.update = async function (req, res) {
 		});
 		await forma.reload();
 		await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: 'A', antes, depois: paraLog(forma, taxas ? await taxasDaForma(codigo) : null), descricao: forma.descricao });
+		await require('../../services/integracao/mercos/enfileirar').aoGravar('CONDICAO_PAGAMENTO', codigo);
 		res.json(forma);
 	} catch (erro) {
 		console.error('Erro ao alterar forma de pagamento:', erro);
@@ -405,6 +407,7 @@ module.exports.delete = async function (req, res) {
 			antes.push({ codigo, dados: paraLog(forma, await taxasDaForma(codigo)), descricao: forma.descricao });
 		}
 		const codigos = antes.map((a) => a.codigo);
+		const codigosMercos = await require('../../services/integracao/mercos/enfileirar').codigosNaMercos('CONDICAO_PAGAMENTO', codigos);
 		await db_publico.transaction(async (transaction) => {
 			await db_publico.query(`DELETE FROM ${P()}_publico.tiporec_fpgto WHERE FORMA_PGTO IN (:codigos)`, { replacements: { codigos }, transaction });
 			await db_publico.query(`DELETE FROM ${P()}_publico.cad_fpgt WHERE CODIGO IN (:codigos)`, { replacements: { codigos }, transaction });
@@ -412,6 +415,7 @@ module.exports.delete = async function (req, res) {
 		for (const a of antes) {
 			await auditoria.registrar(req, { ...LOG, registroId: a.codigo, acao: 'E', antes: a.dados, descricao: a.descricao });
 		}
+		await require('../../services/integracao/mercos/enfileirar').aoExcluir('CONDICAO_PAGAMENTO', codigosMercos);
 		res.json({ message: `${codigos.length} forma(s) de pagamento excluída(s).` });
 	} catch (erro) {
 		const msg = String((erro && erro.parent && erro.parent.sqlMessage) || (erro && erro.message) || '');

@@ -19,7 +19,8 @@ const { colunasExistentes } = require('../../utils/parametros_cliente');
  *                               https://sandbox.d4sign.com.br; os caminhos abaixo já levam /api/v1, como no desktop).
  *                               Autenticação: tokenAPI e cryptKey na query string (documentação); vão também nos headers
  *                               de mesmo nome, como o desktop (uIntegracaoD4Sign.pas) sempre mandou.
- *       GET  /api/v1/safes                                → [{ uuid_safe, name-safe }] (o primeiro cofre)
+ *       GET  /api/v1/safes                                → [{ uuid_safe, name-safe }] (cofres; sem escolha nem padrão, o primeiro)
+ *       GET  /api/v1/folders/{uuid-safe}/find             → [{ uuid_safe, uuid_folder, name, dt_cadastro }] (pastas)
  *       POST /api/v1/documents/{uuid-safe}/upload         multipart file (+ uuid_folder) → { uuid }
  *       POST /api/v1/documents/{uuid}/webhooks            { url } → retorno (webhook 1.0) deste documento
  *       POST /api/v1/documents/{uuid}/createlist          { signers: [{ email, act: 1, foreign: 0, certificadoicpbr: 0,
@@ -60,15 +61,53 @@ async function configuracao(filial) {
 	const xkey = await consultar(`SELECT URL url, TOKEN token, IDENTIFICADOR identificador, SALVA_CONTRATO salva FROM ${PRI()}.integracao_assinaturaeletronica
 		WHERE ATIVO = 'S' AND EMPRESA_ID IN (:filial, 0) ORDER BY EMPRESA_ID = :filial DESC LIMIT 1`, { filial: Number(filial) || 0 }).catch(() => []);
 	if (xkey[0] && semBarra(xkey[0].url)) return { plataforma: 'XKEY', ...xkey[0], url: semBarra(xkey[0].url) };
-	// STATUS_ASSINATURA_CONCLUIDA é do SAX Web (scripts_banco/script_contratos.sql): sem a coluna, não há troca ao concluir
-	const concluida = (await colunasExistentes('integracao_assinaturaeletronicad4sign', ['STATUS_ASSINATURA_CONCLUIDA']).catch(() => [])).length
-		? 'STATUS_ASSINATURA_CONCLUIDA' : '0';
 	const d4 = await consultar(`SELECT URL url, TOKEN token, CHAVE chave, SALVA_CONTRATO salva, ALTERA_STATUS altera_status,
-			STATUS_SOLICITACAO_ASSINATURA status, ${concluida} status_concluida
-		FROM ${PRI()}.integracao_assinaturaeletronicad4sign WHERE ATIVO = 'S' AND EMPRESA_ID IN (:filial, 0) ORDER BY EMPRESA_ID = :filial DESC LIMIT 1`, { filial: Number(filial) || 0 }).catch(() => []);
+			STATUS_SOLICITACAO_ASSINATURA status, ${await colunasD4Sign()}
+		FROM ${PRI()}.integracao_assinaturaeletronicad4sign WHERE ATIVO = 'S' AND EMPRESA_ID IN (:filial, 0) ORDER BY EMPRESA_ID = :filial DESC, ID LIMIT 1`, { filial: Number(filial) || 0 }).catch(() => []);
 	if (d4[0] && semBarra(d4[0].url)) return { plataforma: 'D4SIGN', ...d4[0], url: semBarra(d4[0].url) };
 	return null;
 }
+
+/**
+ * Colunas do SAX Web na integração D4Sign (sem elas, valem 0/nulo): STATUS_ASSINATURA_CONCLUIDA
+ * (scripts_banco/script_contratos.sql) e COFRE_PADRAO/PASTA_PADRAO (scripts_banco/script_d4sign_cofre_pasta.sql).
+ */
+async function colunasD4Sign() {
+	const existe = new Set((await colunasExistentes('integracao_assinaturaeletronicad4sign', ['STATUS_ASSINATURA_CONCLUIDA', 'COFRE_PADRAO', 'PASTA_PADRAO']).catch(() => []))
+		.map((c) => String(c).toUpperCase()));
+	return [
+		existe.has('STATUS_ASSINATURA_CONCLUIDA') ? 'STATUS_ASSINATURA_CONCLUIDA status_concluida' : '0 status_concluida',
+		existe.has('COFRE_PADRAO') ? 'COFRE_PADRAO cofre_padrao' : 'NULL cofre_padrao',
+		existe.has('PASTA_PADRAO') ? 'PASTA_PADRAO pasta_padrao' : 'NULL pasta_padrao',
+	].join(', ');
+}
+
+/** Configuração da D4Sign montada com os valores da tela (teste antes de gravar), sem ler o banco. */
+function configuracaoD4Sign({ url, token, chave }) {
+	return { plataforma: 'D4SIGN', url: semBarra(url), token: String(token || '').trim(), chave: String(chave || '').trim() };
+}
+
+/** Cofres da conta D4Sign (GET /api/v1/safes): [{ uuid, nome }], em ordem alfabética. */
+async function listarCofres(conf) {
+	const lista = await chamar(conf, '/api/v1/safes');
+	return (Array.isArray(lista) ? lista : [])
+		.map((c) => ({ uuid: String(c.uuid_safe || c.uuid || ''), nome: String(c['name-safe'] || c.name_safe || c.name || '').trim() }))
+		.filter((c) => c.uuid)
+		.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+}
+
+/** Pastas de um cofre (GET /api/v1/folders/{uuid-safe}/find): [{ uuid, nome }], em ordem alfabética. */
+async function listarPastas(conf, cofre) {
+	if (!UUID.test(String(cofre || ''))) throw new ErroAssinatura('Cofre inválido.', 422);
+	const lista = await chamar(conf, `/api/v1/folders/${encodeURIComponent(cofre)}/find`);
+	return (Array.isArray(lista) ? lista : [])
+		.map((p) => ({ uuid: String(p.uuid_folder || p.uuid || ''), nome: String(p.name || p.nome || '').trim() }))
+		.filter((p) => p.uuid)
+		.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+}
+
+// Identificadores da D4Sign (uuid) e o que o desktop grava: só letras, números e hífen
+const UUID = /^[A-Za-z0-9-]{8,50}$/;
 
 /** O que a tela pode saber da configuração (sem segredos). */
 function publica(conf) {
@@ -76,6 +115,8 @@ function publica(conf) {
 	return {
 		ativa: true, plataforma: conf.plataforma, nome: conf.plataforma === 'XKEY' ? 'XKEY Assinatura' : 'D4Sign',
 		liberada: chamadaPermitida(conf.url), simulador: enderecoLocal(conf.url), baixa_assinado: conf.plataforma === 'D4SIGN',
+		// D4Sign: cofre e pasta escolhidos no envio (lista em GET /pedidos_venda/:id/assinatura/cofres), começando pelos padrões
+		escolhe_cofre: conf.plataforma === 'D4SIGN', cofre_padrao: conf.cofre_padrao || null, pasta_padrao: conf.pasta_padrao || null,
 	};
 }
 
@@ -141,9 +182,11 @@ function signatariosD4(d) {
 
 /**
  * Envia o PDF para assinatura. signatarios: [{ nome, email, celular }]. retorno: URL do retorno (webhook) deste envio
- * ou null (sem endereço público para a plataforma chamar). Devolve { documento, chave, url, cofre, webhook }.
+ * ou null (sem endereço público para a plataforma chamar). D4Sign: cofre e pasta (uuid) escolhidos no envio; sem eles,
+ * os padrões da empresa e, sem padrão, o primeiro cofre da conta. Devolve { documento, chave, url, cofre, pasta, webhook }.
  */
-async function enviar(conf, { pdfBase64, nome, signatarios, assunto, mensagem, retorno }) {
+async function enviar(conf, { pdfBase64, nome, signatarios, assunto, mensagem, retorno, cofre: cofreEscolhido, pasta: pastaEscolhida }) {
+	const escolha = { cofre: cofreEscolhido, pasta: pastaEscolhida };
 	if (conf.plataforma === 'XKEY') {
 		// A XKEY Assinatura não tem cadastro de retorno pela API: só o simulador recebe o endereço (header x-retorno)
 		const extras = retorno && enderecoLocal(conf.url) ? { 'x-retorno': retorno } : {};
@@ -159,10 +202,18 @@ async function enviar(conf, { pdfBase64, nome, signatarios, assunto, mensagem, r
 		const d = (req && req.data) || {};
 		return { documento, chave: d.signing_key || '', url: `https://app.plugsign.com.br/view/${documento}`, pedido: d.id || null, webhook: !!extras['x-retorno'] };
 	}
-	const cofres = await chamar(conf, '/api/v1/safes');
-	const cofre = primeiro(cofres).uuid_safe || primeiro(cofres).uuid || null;
+	// Cofre e pasta: os escolhidos no envio, senão os padrões da empresa (Integrações > D4Sign), senão o primeiro cofre
+	let cofre = UUID.test(String(escolha.cofre || '')) ? escolha.cofre : (UUID.test(String(conf.cofre_padrao || '')) ? conf.cofre_padrao : null);
+	let pasta = UUID.test(String(escolha.pasta || '')) ? escolha.pasta : null;
+	if (!pasta && cofre && cofre === conf.cofre_padrao && UUID.test(String(conf.pasta_padrao || ''))) pasta = conf.pasta_padrao;
+	if (!cofre) {
+		const cofres = await chamar(conf, '/api/v1/safes');
+		cofre = primeiro(cofres).uuid_safe || primeiro(cofres).uuid || null;
+	}
 	if (!cofre) throw new ErroAssinatura('Nenhum cofre encontrado na conta D4Sign.');
-	const up = await chamar(conf, `/api/v1/documents/${encodeURIComponent(cofre)}/upload`, { metodo: 'POST', form: arquivo(pdfBase64, nome) });
+	const form = arquivo(pdfBase64, nome);
+	if (pasta) form.append('uuid_folder', pasta);
+	const up = await chamar(conf, `/api/v1/documents/${encodeURIComponent(cofre)}/upload`, { metodo: 'POST', form });
 	const documento = up && up.uuid;
 	if (!documento) throw new ErroAssinatura('A D4Sign não devolveu o documento enviado.');
 	// Webhook do documento antes de enviar aos signatários (não impede o envio: sem ele, vale "Atualizar situação")
@@ -175,7 +226,7 @@ async function enviar(conf, { pdfBase64, nome, signatarios, assunto, mensagem, r
 	const chaves = signatariosD4(lista);
 	if (!chaves.length) throw new ErroAssinatura('A D4Sign não cadastrou os signatários do documento.');
 	await chamar(conf, doc('/sendtosigner', documento), { metodo: 'POST', json: { skip_email: '0', workflow: '0', message: mensagem } });
-	return { documento, chave: chaves[0].chave, chaves, url: null, cofre, webhook };
+	return { documento, chave: chaves[0].chave, chaves, url: null, cofre, pasta, webhook };
 }
 
 /**
@@ -261,6 +312,6 @@ function normalizarRetorno(corpo = {}) {
 }
 
 module.exports = {
-	configuracao, publica, statusAutomatico, enviar, reenviar, cancelar, consultarSituacao, baixarAssinado, normalizarRetorno,
+	configuracao, configuracaoD4Sign, listarCofres, listarPastas, publica, statusAutomatico, enviar, reenviar, cancelar, consultarSituacao, baixarAssinado, normalizarRetorno,
 	situacaoD4Sign, chamadaPermitida, enderecoLocal, ErroAssinatura,
 };

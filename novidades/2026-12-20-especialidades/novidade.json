@@ -1,0 +1,9 @@
+{
+  "titulo": "Módulo Editora no SAX Web: cadastro de especialidades",
+  "descricao": "O módulo Editora chegou ao SAX Web com o cadastro de especialidades, as áreas de interesse (ex.: Engenharia - Construção civil) usadas nos cadastros de clientes e de produtos. A listagem mostra quantos clientes e produtos usam cada especialidade, tem filtro avançado, escolha de colunas e exportação em XLSX, CSV e PDF, e uma especialidade em uso não pode ser excluída.\nOnde fica: Editora > Cadastro > Especialidades. No cadastro de produtos, a nova seção Especialidades liga o livro às suas áreas.\nPermissão: 423 (Aba Editora > Cadastro > 423 - Especialidades): .01 consultar, .02 incluir, .03 alterar, .04 excluir e .05 relatórios.",
+  "modulo": 10,
+  "data_inicio": "2026-12-21",
+  "data_fim": "2027-01-20",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-especialidades/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

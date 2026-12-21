@@ -95,10 +95,12 @@ async function carregar(codigo, { transaction = null, travar = false } = {}) {
 /**
  * Itens com o que falta faturar, conforme a transação (pura sobre o que foi lido): produtos aprovados com saldo (a
  * quantidade separada quando a transação confere a separação e o tipo movimenta estoque) e serviços aprovados com saldo.
+ * `semEstoque` (nota da ordem de recebimentos): nenhum produto movimenta o estoque, então vai o saldo inteiro, sem
+ * separação, sem setor e sem lotes.
  */
-function itensAFaturar(d, tr) {
+function itensAFaturar(d, tr, { semEstoque = false } = {}) {
 	const movEstoque = String((tr && tr.MOV_ESTOQUE) || '').split('');
-	const movimenta = (tipo) => !!tr && String(tr.ENT_SAI || '').toUpperCase() !== 'X' && movEstoque[num(tipo)] !== 'N';
+	const movimenta = (tipo) => !semEstoque && !!tr && String(tr.ENT_SAI || '').toUpperCase() !== 'X' && movEstoque[num(tipo)] !== 'N';
 	const verifica = sn(tr && tr.VERIF_SEPAR_PROD);
 	const produtosP = sn(tr ? tr.PRODUTOS : 'S') ? d.produtos.filter((l) => regras.APROVADOS_PRODUTO.includes(String(l.APROVADO || '').toUpperCase())) : [];
 	const servicosP = sn(tr ? tr.SERVICOS : 'S') ? d.servicos.filter((l) => regras.APROVADOS_SERVICO.includes(String(l.APROVADO || '').toUpperCase())) : [];

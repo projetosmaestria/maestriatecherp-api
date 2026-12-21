@@ -21,13 +21,23 @@ const STATUS_DO_ERRO = { invalido: 422, nao_encontrado: 404, sem_tabela: 409, so
 // Auditoria (xlog.log_alteracao): nomes dos campos como aparecem na tela; os S/N viram Sim/Não
 const LOG = { tabela: 'feriado', entidade: 'Feriado', rotulos: {
 	empresa: 'Empresa', descricao: 'Descrição', data_inicial: 'Período inicial', data_final: 'Período final',
-	administrativo: 'Feriado administrativo', ativo: 'Ativo',
+	administrativo: 'Feriado administrativo', pedagogico: 'Feriado pedagógico (sem aula)', ativo: 'Ativo',
 } };
 const simNao = (v) => (v === 'S' ? 'Sim' : 'Não');
 const paraLog = (f) => ({
 	empresa: `${f.filial} - ${f.empresa}`, descricao: f.descricao, data_inicial: f.data_inicial, data_final: f.data_final,
-	administrativo: simNao(f.administrativo), ativo: simNao(f.ativo),
+	administrativo: simNao(f.administrativo), pedagogico: simNao(f.pedagogico), ativo: simNao(f.ativo),
 });
+
+/** Histórico das turmas cuja pré-pauta foi recalculada por causa do feriado. */
+async function registrarRecalculo(req, recalculo) {
+	for (const t of (recalculo && recalculo.turmas) || []) {
+		await auditoria.registrar(req, {
+			tabela: 'turma', entidade: 'Turma', registroId: t.codigo, acao: 'A', descricao: `${t.descricao}: pré-pauta recalculada (feriado)`,
+			antes: { data_termino: t.termino_antes || '' }, depois: { data_termino: t.termino || '' }, rotulos: { data_termino: 'Data de término' },
+		});
+	}
+}
 
 async function barrarSemPermissao(req, res, permissao) {
 	if (await helper.verificarPermissao(permissao.codigo, req.userId)) return null;
@@ -79,6 +89,7 @@ module.exports.create = async function (req, res) {
 		if (await barrarSemPermissao(req, res, PERMISSAO.novo)) return;
 		const feriado = await feriados.incluir(req.body, req);
 		await auditoria.registrar(req, { ...LOG, registroId: feriado.codigo, acao: 'I', depois: paraLog(feriado), descricao: feriado.descricao });
+		await registrarRecalculo(req, feriado.recalculo);
 		res.status(201).json(feriado);
 	} catch (erro) {
 		responderErro(res, erro, 'cadastrar o feriado');
@@ -88,9 +99,10 @@ module.exports.create = async function (req, res) {
 module.exports.update = async function (req, res) {
 	try {
 		if (await barrarSemPermissao(req, res, PERMISSAO.alterar)) return;
-		const { antes, depois } = await feriados.alterar(req.params.id, req.body, req);
+		const { antes, depois, recalculo } = await feriados.alterar(req.params.id, req.body, req);
 		await auditoria.registrar(req, { ...LOG, registroId: depois.codigo, acao: 'A', antes: paraLog(antes), depois: paraLog(depois), descricao: depois.descricao });
-		res.json(depois);
+		await registrarRecalculo(req, recalculo);
+		res.json({ ...depois, recalculo });
 	} catch (erro) {
 		responderErro(res, erro, 'alterar o feriado');
 	}
@@ -104,7 +116,8 @@ module.exports.delete = async function (req, res) {
 		for (const feriado of excluidos) {
 			await auditoria.registrar(req, { ...LOG, registroId: feriado.codigo, acao: 'E', antes: paraLog(feriado), descricao: feriado.descricao });
 		}
-		res.json({ message: excluidos.length === 1 ? `Feriado ${excluidos[0].descricao} excluído.` : `${excluidos.length} feriados excluídos.` });
+		await registrarRecalculo(req, excluidos.recalculo);
+		res.json({ message: excluidos.length === 1 ? `Feriado ${excluidos[0].descricao} excluído.` : `${excluidos.length} feriados excluídos.`, recalculo: excluidos.recalculo });
 	} catch (erro) {
 		responderErro(res, erro, 'excluir o(s) feriado(s)');
 	}

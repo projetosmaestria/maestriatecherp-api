@@ -30,9 +30,21 @@ const bancoEmpresa = require('./banco_empresa');
 
 const texto = (v) => String(v ?? '').trim();
 
-/** Definições das pendências dos módulos instalados, por código da API: { EXEMPLO: { ...pendencias, modulo } }. */
+/**
+ * Integrações da própria API tratadas pela mesma tela (embutida: true; as pendências delas vêm também do desktop).
+ * Carregadas sob demanda para não pesar no início da API.
+ */
+const EMBUTIDAS = [
+    () => require('../services/logistica/datafrete/fila').pendencias,
+];
+
+/** Definições das pendências dos módulos instalados e das embutidas, por código da API: { EXEMPLO: { ...pendencias, modulo } }. */
 function definicoes() {
     const mapa = {};
+    for (const carregar of EMBUTIDAS) {
+        const p = carregar();
+        mapa[texto(p.api).toUpperCase()] = { ...p, api: texto(p.api).toUpperCase(), objetos: p.objetos || {}, permissoes: p.permissoes || {}, modulo: null };
+    }
     for (const modulo of instalados.listar()) {
         const p = modulo.pendencias;
         if (!p || !texto(p.api)) continue;

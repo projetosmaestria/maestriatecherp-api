@@ -95,17 +95,43 @@ router.get('/parametros', verificarjwt, (req, res) => {
 	/* #swagger.description = `Regras dos parâmetros do sistema usadas pelas telas de vendas: <code>motivo_exclusao_reprovacao</code> e <code>motivo_minimo</code> (MOTIVO_EXCLUIR_REPROVAR_ORC), <code>duplicar_desabilitado</code> (DESABILITAR_DUPLICAR_ORCA), <code>visibilidade</code> (PERMISSAO_FILIAL_SETOR), <code>setor_da_empresa</code> (SETOR_ESTOQU_FILIAL_SELECIONADA sem 050.08: busca de setor só da empresa do registro) e <code>projeto_ativo</code> (módulo Projetos liberado). Com <code>?filial=</code>, também <code>projeto_obrigatorio</code> e <code>atividade_obrigatoria</code> da empresa (só no orçamento).` */
 	acoes.parametros(req, res);
 });
+/* Previsão de viagem do orçamento (chamado 51693; controllers/vendas/previsao_viagem.js). A gravação vai no POST/PUT do orçamento. */
+const previsaoViagem = require('../../controllers/vendas/previsao_viagem');
+router.get('/previsao_viagem/situacao', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Previsão de viagem do orçamento: <code>ativa</code> (parâmetro do sistema PREVISAO_VIAGENS e as tabelas do desktop), <code>permitido</code> (017.80 Previsão de Viagem), <code>com_cte</code> (o banco tem a coluna COM_CTE), os tipos de veículo ativos com o valor por km e, com <code>?filial=</code>, <code>rota</code> (a empresa tem a chave da API do Google Maps: a tela mostra o botão "Calcular pela rota").` */
+	previsaoViagem.situacao(req, res);
+});
+router.get('/previsao_viagem/km', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Distância da cidade (municipios.DISTANCIA_KM), como o desktop: <code>?cliente=</code> (cidade de entrega do cliente, senão a do endereço principal) ou <code>?ibge=</code>. Devolve { km, cidade, uf, ibge, origem: entrega|principal|cidade }.` */
+	previsaoViagem.km(req, res);
+});
+router.get('/previsao_viagem/rota', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Distância pela rota do Google Maps (botão "Calcular pela rota" da previsão de viagem): <code>?filial=</code> (origem: endereço da empresa, que precisa ter o parâmetro "Chave da API do Google Maps"), <code>?orcamento=</code> (destino: endereço de entrega gravado no orçamento, se for do mesmo cliente) e <code>?cliente=</code> (senão o de entrega do cliente, senão o principal). A API consulta o Google Routes com a chave da empresa (que nunca vai para o navegador; a mesma rota fica guardada por 12 horas). Devolve { km (só ida, de carro), duracao_min, origem { nome, texto }, destino { texto, fonte: orcamento|entrega|principal }, link (a rota no Google Maps) }. Exige 017.80 (403); empresa não liberada = 404; sem chave, sem endereço ou sem rota = 422; erro do Google = 502.` */
+	previsaoViagem.rota(req, res);
+});
+router.post('/previsao_viagem/calcular', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Sugestão da previsão de viagem: { produtos: [{ produto, quantidade }], km, escolhas: { produto: tipo }, veiculo_menor: S|N, viagens: [{ tipo, quantidade }] (as corrigidas pela tela, só para mais), dados: { forma_pagamento_id, data_base: DATA_CADASTRO|DATA_PREVISAO_ENTREGA, quantidade_parcelas, dias_primeira, formato: DIA_VENCIMENTO|INTERVALO_PARCELAS, dia_intervalo, tipo_recebimento_id }, filial, data_cadastro, previsao_entrega }. Viagens de cada produto com casas decimais pela capacidade cadastrada no produto (carga_produto_tipoveiculo); por tipo, a soma arredondada para cima, e a sobra num veículo menor e mais barato quando cabe. Valor da viagem = km × valor por km do tipo. Devolve { sugestao: { itens, tipos, sem_capacidade }, viagens, erros, total_viagens, valor_total, parcelas, avisos_parcelas, tipos }.` */
+	previsaoViagem.calcular(req, res);
+});
 router.get('/:id/faturar', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas'] */
 	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-	/* #swagger.description = `Prévia da janela "Faturar pedido" (etapa 1 do faturamento de saída): <code>transacoes</code> de venda liberadas ao usuário, <code>transacao</code> escolhida (<code>?transacao=</code>; padrão a do pedido) com plano financeiro, setor e se confere a separação, <code>series</code> da empresa com o <code>numero</code> que a nota vai receber (<code>numero_editavel</code>/<code>numero_obrigatorio</code> pela numeração da série), <code>itens</code> com o que falta faturar (<code>saldo</code>) e o máximo de agora (<code>maximo</code>: a separada quando a transação confere a separação), <code>parcelas</code> do pedido e <code>permissoes.liberar_credito</code> (017.21). Com <code>?pedidos=702,703</code> (vários pedidos do mesmo cliente numa nota, etapa 3, até 50): <code>pedidos</code> (cliente, forma de pagamento, vendedores), <code>pendencias</code> (cliente, empresa, transação ou responsável diferentes), itens com o campo <code>pedido</code>, <code>parcelas</code> de cada pedido, <code>parcelas_nota</code> (forma igual), <code>formas_diferentes</code>, <code>formas</code>, <code>tipos_recebimento</code>, <code>tipo_recebimento_padrao</code> e <code>vendedores</code>. Exige 019.16; pedido de empresa não liberada ou não visível = 404.` */
+	/* #swagger.description = `Prévia da janela "Faturar pedido" (etapa 1 do faturamento de saída): <code>transacoes</code> de venda liberadas ao usuário, <code>transacao</code> escolhida (<code>?transacao=</code>; padrão a do pedido) com plano financeiro, setor e se confere a separação, <code>series</code> da empresa com o <code>numero</code> que a nota vai receber (<code>numero_editavel</code>/<code>numero_obrigatorio</code> pela numeração da série), <code>itens</code> com o que falta faturar (<code>saldo</code>) e o máximo de agora (<code>maximo</code>: a separada quando a transação confere a separação), <code>parcelas</code> do pedido e <code>permissoes.liberar_credito</code> (017.21). Com <code>?pedidos=702,703</code> (vários pedidos do mesmo cliente numa nota, etapa 3, até 50): <code>pedidos</code> (cliente, forma de pagamento, vendedores), <code>pendencias</code> (cliente, empresa, transação ou responsável diferentes), itens com o campo <code>pedido</code>, <code>parcelas</code> de cada pedido, <code>parcelas_nota</code> (forma igual), <code>formas_diferentes</code>, <code>formas</code>, <code>tipos_recebimento</code>, <code>tipo_recebimento_padrao</code> e <code>vendedores</code>. Com o parâmetro "Previsão de viagens" e previsão gravada no pedido: <code>previsao_viagem</code> [{ pedido, modalidade CIF|FOB|OUTRO, com_cte, km, valor_frete, viagens [{ tipo, descricao, previstas, faturadas }], veiculo (placa do pedido), previstas, faturadas, acima, sem_tipo }] e <code>permissoes.faturar_acima_previsao</code> (031.11); com o parâmetro da empresa "Plano financeiro da conta a pagar do frete", também <code>frete_pagar</code> { gerar, motivo, proprio, pedidos, placa, tipo, fornecedor { codigo, nome }, origem proprietario|transportadora_veiculo|transportadora_pedido, valor (viagem do tipo), vencimento, dias, plano, centro, historico } e <code>permissoes.alterar_frete_pagar</code> (1054.01). Exige 019.16; pedido de empresa não liberada ou não visível = 404.` */
 	require('../../controllers/vendas/pedido_venda_faturar').previa(req, res);
 });
 
 router.post('/:id/faturar', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas'] */
 	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-	/* #swagger.description = `Fatura o pedido (tipos 1 a 3, aprovado ou faturado em parte) numa transação: { transacao, serie, numero_nf? (série com numeração digitada ou editável), plano?, setor?, itens?: [{ tipo: P|S, sequencia, quantidade }] (sem ele, tudo o que falta), atualizar_situacao? (transação que pergunta), liberar_credito? (017.21), observacoes?, pedidos? (vários pedidos do mesmo cliente, empresa, transação e responsável numa nota, até 50: cad_nf.PEDIDO = 0 e um vínculo por pedido; itens com <code>pedido</code>), forma_pagamento? e tipo_recebimento? (vários pedidos: obrigatória quando as formas dos pedidos são diferentes; refaz as parcelas a partir de hoje) }. Grava cad_nf, vendedores, produtos pela rotina única de estoque (com os lotes separados no pedido), serviços, tributos pelo serviço de tributação (empresa sem recalcular: os do pedido como digitados), títulos a receber das parcelas do pedido (total diferente: reparte pela cobrança do frete; com responsável financeiro, o título dele pelo agrupamento), pedidos_nf/itens_ped_fatur/lotes_series_ped_fatur, quantidades e situação do pedido (FP/FI) e datas de compra do cliente; depois as comissões. 201 com <code>nota</code>, <code>numero</code>, <code>serie</code>, <code>total</code>, <code>titulos</code>, <code>situacao</code>, <code>transmitir_automatico</code> e <code>avisos</code>. 403 sem 019.16; 422 com a lista dos problemas; 409 número repetido na série ou venda bloqueada (<code>codigo</code>=credito, <code>motivos</code>, <code>pode_liberar</code>).` */
+	/* #swagger.description = `Fatura o pedido (tipos 1 a 3, aprovado ou faturado em parte) numa transação: { transacao, serie, numero_nf? (série com numeração digitada ou editável), plano?, setor?, itens?: [{ tipo: P|S, sequencia, quantidade }] (sem ele, tudo o que falta), atualizar_situacao? (transação que pergunta), liberar_credito? (017.21), observacoes?, pedidos? (vários pedidos do mesmo cliente, empresa, transação e responsável numa nota, até 50: cad_nf.PEDIDO = 0 e um vínculo por pedido; itens com <code>pedido</code>), forma_pagamento? e tipo_recebimento? (vários pedidos: obrigatória quando as formas dos pedidos são diferentes; refaz as parcelas a partir de hoje) }. Grava cad_nf, vendedores, produtos pela rotina única de estoque (com os lotes separados no pedido), serviços, tributos pelo serviço de tributação (empresa sem recalcular: os do pedido como digitados), títulos a receber das parcelas do pedido (total diferente: reparte pela cobrança do frete; com responsável financeiro, o título dele pelo agrupamento), pedidos_nf/itens_ped_fatur/lotes_series_ped_fatur, quantidades e situação do pedido (FP/FI) e datas de compra do cliente; depois as comissões. 201 com <code>nota</code>, <code>numero</code>, <code>serie</code>, <code>total</code>, <code>titulos</code>, <code>situacao</code>, <code>transmitir_automatico</code> e <code>avisos</code>. 403 sem 019.16; 422 com a lista dos problemas; 409 número repetido na série, venda bloqueada (<code>codigo</code>=credito, <code>motivos</code>, <code>pode_liberar</code>), viagens acima das previstas para o tipo do veículo da placa sem a 031.11 (<code>codigo</code>=previsao_viagem, <code>permissao</code>) ou confirmação pendente (<code>codigo</code>=confirmar, <code>confirmacoes</code> [{ chave, titulo, mensagem }]: previsao_acima com a 031.11, fob_sem_frete com frete FOB zerado; reenvie com <code>confirmacoes</code>: [chaves]). Previsão do tipo Outro devolve o aviso de conferir o CT-e. Conta a pagar do frete (parâmetro da empresa com o plano; CIF e FOB): título em aberto na mesma transação, para o proprietário do veículo da placa (sem ele, a transportadora do veículo; sem ela, a do pedido), com o valor da viagem do tipo, vencimento na emissão + dias do parâmetro, documento = número da nota e CHAVE_MVTO = nota; veículo próprio, sem placa, sem tipo ou sem fornecedor não gera e avisa. <code>frete_pagar</code>? { gerar, fornecedor, valor, vencimento } troca os dados ou não gera (exige 1054.01: 403 com <code>permissao</code>); título inválido = 422. A resposta traz <code>frete_pagar</code> { titulo, fornecedor, valor, vencimento, historico, alterado } ou null.` */
 	require('../../controllers/vendas/pedido_venda_faturar').faturar(req, res);
 });
 
@@ -171,10 +197,36 @@ router.delete('/:id/aprovacao_cliente', verificarjwt, (req, res) => {
 	/* #swagger.description = `"Retirar aprovação": limpa a aprovação do cliente do orçamento ou OS em aberto. Exige 017.26; 409 se não estiver aprovado.` */
 	acoes.retirarAprovacaoCliente(req, res);
 });
+router.post('/:id/solicitar_aprovacao', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = '"Solicitar aprovação" do orçamento ou OS em aberto (menu da consulta de orçamentos do desktop): o registro recebe o status do parâmetro da empresa "Status de solicitação de aprovação" (STATUS_SOLICITACAO_APROVACAO_ID) e a data da solicitação (DATA_SOLICITACAO_APROVACAO); grava o histórico do registro (hist_orc) com o texto do desktop e a descrição, a linha no Log de status e a auditoria, e avisa no sino os colaboradores com "Receber alertas de pedidos aguardando aprovação" (todos os vendedores ou os da lista "Vendedores com pedido aguardando aprovação"). Corpo: { descricao } (opcional, até 500). Exige 017.81; 422 sem o status no parâmetro da empresa; 409 se já aguarda aprovação, fora de "Em aberto" ou contrato.' */
+	require('../../controllers/vendas/pedido_venda_aprovacao').solicitar(req, res);
+});
+router.delete('/:id/solicitar_aprovacao', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = '"Cancelar solicitação de aprovação": o orçamento ou OS que aguarda aprovação volta para sem status, a data da solicitação é limpa, o histórico do cancelamento fica no registro e o vendedor é avisado no sino. Corpo: { motivo } (opcional, até 500). Exige 017.82; 409 se o registro não está no status de solicitação de aprovação.' */
+	require('../../controllers/vendas/pedido_venda_aprovacao').cancelar(req, res);
+});
 router.get('/:id/historico_status', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas'] */
 	/* #swagger.description = `Trocas de status do registro (cad_orca_status e log_status), mais recentes primeiro.` */
 	acoes.historicoStatus(req, res);
+});
+// Cotação de frete por volumes (Datafrete ou manual), como o "Cotação DataFrete" do desktop (433.111/.113/.114)
+router.get('/:id/cotacao_frete', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Cotação de frete por volumes do registro: volumes (peso em kg e medidas na unidade da integração), cotação gravada (Datafrete ou manual), dados de frete do pedido, <code>somente_leitura</code> (faturado, baixado, cancelado ou reprovado), <code>permissoes</code> { volumes (433.113), cotar (433.114) } e <code>versao</code> do registro. Exige 433.111.` */
+	require('../../controllers/vendas/pedido_venda_cotacao_frete').obter(req, res);
+});
+router.post('/:id/cotacao_frete/cotar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Cota o frete na Datafrete com os volumes (corpo <code>volumes</code> ou os gravados) e o total dos produtos dividido entre eles; não grava nada. <code>empresa_escolhida</code> quando a API pediu (409 escolher_empresa). Mesma resposta de POST /datafrete/cotar. Exige 433.111 e 433.114.` */
+	require('../../controllers/vendas/pedido_venda_cotacao_frete').cotar(req, res);
+});
+router.put('/:id/cotacao_frete', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Grava os volumes (433.113) e/ou a cotação (433.114): <code>cotacao</code> = { tipo: INTEGRACAO, id_cotacao, opcao, requisicao_json, resposta_json } ou { tipo: MANUAL, transportadora, valor, numero, observacao, previsao }. A cotação também vai para o pedido (transportadora, previsão, valor do frete da API e código da cotação) e, com valor, troca o status para o "frete cotado" da empresa (STATUS_PEDIDO_FRETE_COTADO_ID), grava os históricos e avisa no sino quem tem "Avisar cotação para faturamento". Volumes sem cotação avisam o vendedor. <code>versao</code> opcional (409 se o registro mudou). Devolve a nova <code>versao</code>.` */
+	require('../../controllers/vendas/pedido_venda_cotacao_frete').gravar(req, res);
 });
 router.post('/:id/duplicar', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas'] */
@@ -224,8 +276,16 @@ router.get('/:id/link/acessos', verificarjwt, (req, res) => {
 });
 router.post('/:id/email', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas'] */
-	/* #swagger.description = `Envia o registro por e-mail <code>{ email, anexo, link }</code> (até 5 endereços; sem e-mail, o do cliente) pela conta do vendedor ou da empresa (regra do colaborador e <code>EMAIL_VENDEDOR_ORCAMENTO</code> da empresa), com o assunto da empresa; <code>link</code> é o link online do orçamento. 422 com <code>sem_conta</code> quando não há conta de e-mail configurada. Exige a permissão de imprimir do desktop: 017.09 (orçamento, OS e contrato em aberto) ou 019.08 (pedido); sem ela, 403 com o caminho. 502 se o envio falhar.` */
+	/* #swagger.description = 'Envia o registro por e-mail <code>{ email, anexo, link }</code> (até 5 endereços; sem e-mail, o do cliente) pela conta do vendedor ou da empresa (regra do colaborador e <code>EMAIL_VENDEDOR_ORCAMENTO</code> da empresa), com o assunto da empresa; <code>link</code> é o link online do orçamento. 422 com <code>sem_conta</code> quando não há conta de e-mail configurada. Exige a permissão de imprimir do desktop: 017.09 (orçamento, OS e contrato em aberto) ou 019.08 (pedido); sem ela, 403 com o caminho. 502 se o envio falhar.' */
 	acoes.email(req, res);
+});
+router.get('/:id/relatorio_ambiente', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Dados do relatório "por ambiente / contato" do registro (o "Visualizar (Ambiente/Contato)" do desktop): cabeçalho (cliente, contato, vendedor, forma de pagamento e totais), empresa do registro, ambientes usados nos itens e os itens agrupados com o subtotal de cada grupo. Parâmetros: <code>agrupar</code> = ambiente (padrão), produto ou contato; <code>ordem</code> = nome (padrão), codigo ou personalizado (só por ambiente, com <code>ambientes</code> = códigos na ordem desejada; os que faltarem vão para o fim, por nome). Exige a permissão de imprimir do desktop: 017.09 (orçamento, OS e contrato em aberto) ou 019.08 (pedido); sem ela, 403 com o caminho. 404 para registro não liberado.` */
+	/* #swagger.parameters['agrupar'] = { in: 'query', type: 'string', enum: ['ambiente', 'produto', 'contato'] } */
+	/* #swagger.parameters['ordem'] = { in: 'query', type: 'string', enum: ['nome', 'codigo', 'personalizado'] } */
+	/* #swagger.parameters['ambientes'] = { in: 'query', type: 'string', description: 'Códigos dos ambientes na ordem personalizada, separados por vírgula' } */
+	acoes.relatorioAmbiente(req, res);
 });
 router.get('/:id/comissao_marketplace', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas'] */
@@ -327,6 +387,48 @@ router.get('/:id/contrato/assinatura/documento', verificarjwt, (req, res) => {
 	assinatura.documento(req, res);
 });
 
+/* Assinatura eletrônica de contratos, orçamentos e pedidos de venda (menu "Assinatura Eletrônica" de ORCAMENTOS.pas) */
+router.get('/assinatura/ativa', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Se alguma empresa liberada ao usuário tem a assinatura eletrônica ligada (XKEY Assinatura ou D4Sign): { ativa, empresas }. Orçamentos e pedidos só mostram o item "Assinatura eletrônica" com ela ativa, como o desktop.` */
+	assinatura.ativa(req, res);
+});
+router.get('/:id/assinatura', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Situação e histórico da assinatura eletrônica do contrato, orçamento ou pedido de venda: registro { codigo, tipo, nome }, plataforma ativa na empresa do registro (sem segredos; D4Sign com escolhe_cofre e os padrões cofre_padrao/pasta_padrao), atual, historico, desktop (último envio feito pelo SAX desktop que não passou pelo SAX Web, ou null), sugeridos (cliente — no orçamento/pedido o e-mail do destinatário primeiro — e responsável financeiro) e pode_enviar (017.86). Mesmas regras de leitura do GET /pedidos_venda/:id; devolução responde 409.` */
+	assinatura.consultar(req, res);
+});
+router.get('/:id/assinatura/cofres', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `D4Sign: cofres da conta (GET /safes) e as pastas (GET /folders/{cofre}/find) do cofre pedido em ?cofre= ou, sem ele, do cofre padrão da empresa (Integrações > D4Sign) ou do primeiro. Resposta { cofres: [{ uuid, nome }], pastas: [{ uuid, nome }], cofre, pasta, cofre_padrao, pasta_padrao }. 409 sem a D4Sign ativa na empresa do registro. Exige 017.86.` */
+	assinatura.cofres(req, res);
+});
+router.post('/:id/assinatura', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Envia o PDF do contrato, orçamento ou pedido { pdf (base64), signatarios: [{ nome, email, celular }], cofre, pasta } para a plataforma da empresa (XKEY Assinatura ou D4Sign). D4Sign: o cofre e a pasta (uuid) escolhidos ou, vazios, os padrões da empresa (sem padrão, o primeiro cofre, sem pasta); depois upload (com uuid_folder), webhook do documento (com ASSINATURA_RETORNO_URL), createlist e sendtosigner. Grava contrato_assinatura e, para o desktop, arquivos_upload (com COFRE/PASTA quando a base tem as colunas) e assinatura_eletronica (com SALVA_CONTRATO = S, o PDF). Com ALTERA_STATUS = S (D4Sign) troca o status para STATUS_SOLICITACAO_ASSINATURA (log_status), como o desktop. Cancelado ou reprovado: 409. Exige 017.86.` */
+	assinatura.enviar(req, res);
+});
+router.post('/:id/assinatura/reenviar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Reenvia o lembrete aos signatários que ainda não assinaram (D4Sign: POST /documents/{uuid}/resend; XKEY: /reminders/email). Exige 017.86.` */
+	assinatura.reenviar(req, res);
+});
+router.post('/:id/assinatura/cancelar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Cancela a solicitação de assinatura (D4Sign: POST /documents/{uuid}/cancel; XKEY: /requests/cancelled). Exige 017.86.` */
+	assinatura.cancelar(req, res);
+});
+router.post('/:id/assinatura/atualizar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Consulta a situação da assinatura na plataforma (D4Sign GET /documents/{uuid}: 4 ou 5 → ASSINADO, 6 → CANCELADO). Com ASSINADO aplica o status automático da integração (STATUS_ASSINATURA_CONCLUIDA).` */
+	assinatura.atualizar(req, res);
+});
+router.get('/:id/assinatura/documento', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `PDF assinado { nome, pdf (base64) }, baixado na hora da D4Sign. Só com a assinatura concluída (409).` */
+	assinatura.documento(req, res);
+});
+
 router.get('/:id', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Vendas'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
@@ -399,7 +501,7 @@ router.post('/:id/laudo/fotos', verificarjwt, (req, res) => {
 router.put('/:id/laudo/fotos/ordem', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Vendas'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Nova ordem das fotos do laudo { ordem: [códigos] } (renumera SEQ 1, 2, 3...). Exige 017.45.` */
+    /* #swagger.description = 'Nova ordem das fotos do laudo { ordem: [códigos] } (renumera SEQ 1, 2, 3...). Exige 017.45.' */
     laudo.fotoOrdenar(req, res);
 });
 router.put('/:id/laudo/fotos/:foto', verificarjwt, (req, res) => {
@@ -411,7 +513,7 @@ router.put('/:id/laudo/fotos/:foto', verificarjwt, (req, res) => {
 router.delete('/:id/laudo/fotos/:foto', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Vendas'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Remove uma foto do laudo (o arquivo gravado pelo SAX Web também sai) e renumera as demais. Exige 017.45.` */
+    /* #swagger.description = 'Remove uma foto do laudo (o arquivo gravado pelo SAX Web também sai) e renumera as demais. Exige 017.45.' */
     laudo.fotoRemover(req, res);
 });
 router.get('/:id/laudo/fotos/:foto/imagem', verificarjwt, (req, res) => {

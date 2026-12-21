@@ -123,6 +123,10 @@ const loteSerieSql = () => `(SELECT GROUP_CONCAT(DISTINCT NULLIF(TRIM(CONCAT_WS(
 const ITENS_ESPECIAIS_SQL = "IF(c.COM_CONTRATO = 'S' OR c.COM_CORTESIA = 'S' OR c.COM_GARANTIA = 'S', 'S', 'N')";
 // Aprovado pelo cliente (017.26): data da aprovação do orçamento/OS ainda em aberto (no pedido a DATA_APROV é a da finalização)
 const APROVADO_CLIENTE_SQL = "IF(c.SITUACAO = 'EA', c.DATA_APROV, NULL)";
+// Aguardando aprovação (Mais ações > Solicitar aprovação, 017.81): orçamento/OS em aberto no status do parâmetro da
+// empresa STATUS_SOLICITACAO_APROVACAO_ID (pedido_venda_aprovacao.js), como o aviso do desktop (u_login.pas)
+const aguardandoAprovacaoSql = () => `(c.SITUACAO = 'EA' AND c.TIPO <> 4 AND c.STATUS > 0 AND c.STATUS = COALESCE((SELECT NULLIF(ea.STATUS_SOLICITACAO_APROVACAO_ID, 0) FROM ${P()}_principal.empresas ea WHERE ea.FILIAL = c.FILIAL), 0))`;
+const solicitacaoAprovacaoSql = () => `IF(${aguardandoAprovacaoSql()}, c.DATA_SOLICITACAO_APROVACAO, NULL)`;
 
 const descricaoCrm = (tabela, coluna) => `(SELECT TRIM(x.descricao) FROM ${P()}_principal.${tabela} x WHERE x.id = ${coluna} AND ${coluna} > 0)`;
 
@@ -216,6 +220,14 @@ function campos(tela) {
 			rotulo: 'Aprovado pelo cliente em', grupo: 'Identificação', tipo: 'data', sql: APROVADO_CLIENTE_SQL,
 			ajuda: 'Orçamentos e OS em aberto marcados como aprovados pelo cliente (Mais ações > Aprovado pelo cliente). "Com data" = aprovados; "sem data" = ainda não.',
 		} : null,
+		aguardando_aprovacao: !pedidos ? {
+			rotulo: 'Aguardando aprovação', grupo: 'Identificação', tipo: 'sn', sql: `IF(${aguardandoAprovacaoSql()}, 'S', 'N')`,
+			ajuda: 'Orçamentos e OS em aberto com a aprovação solicitada (Mais ações > Solicitar aprovação), no status de solicitação de aprovação da empresa.',
+		} : null,
+		solicitacao_aprovacao: !pedidos ? {
+			rotulo: 'Solicitação de aprovação em', grupo: 'Identificação', tipo: 'data', sql: `DATE(${solicitacaoAprovacaoSql()})`,
+			ajuda: 'Data em que a aprovação foi solicitada, dos orçamentos e OS que ainda aguardam aprovação.',
+		} : null,
 
 		// Cliente
 		cliente: { rotulo: 'Cliente', grupo: 'Cliente', tipo: 'lista', sql: 'c.CLIENTE', busca: { endpoint: '/cliente/', titulo: 'Selecionar cliente' } },
@@ -300,7 +312,7 @@ function campos(tela) {
 }
 
 // Campos e colunas da consulta de orçamentos/pedidos do desktop que a tela de contratos não usa
-const SO_ORCAMENTOS_PEDIDOS = ['destacar', 'prioridade', 'impresso', 'lote_pedido', 'aprovado_cliente', 'itens_especiais', 'lote_serie', 'pronta_entrega'];
+const SO_ORCAMENTOS_PEDIDOS = ['destacar', 'prioridade', 'impresso', 'lote_pedido', 'aprovado_cliente', 'aguardando_aprovacao', 'solicitacao_aprovacao', 'itens_especiais', 'lote_serie', 'pronta_entrega'];
 
 /*
  * Colunas da grid: as padrão são as da listagem original; as com `dado` já vêm no SELECT da listagem e as com `sql`
@@ -338,6 +350,8 @@ function colunas(tela) {
 		impresso: { rotulo: pedidos ? 'Pedido impresso' : 'Impresso', grupo: 'Identificação', tipo: 'sn', sql: "IF(c.IMPRESSO = 'S', 'S', 'N')" },
 		lote_pedido: { rotulo: pedidos ? 'Lote de pedidos' : 'Lote de orçamentos', grupo: 'Identificação', tipo: 'numero', sql: 'NULLIF(c.LOTE_PED, 0)' },
 		aprovado_cliente: !pedidos ? { rotulo: 'Aprovado pelo cliente em', grupo: 'Identificação', tipo: 'data', sql: dataSql(APROVADO_CLIENTE_SQL) } : null,
+		aguardando_aprovacao: !pedidos ? { rotulo: 'Aguardando aprovação', grupo: 'Identificação', tipo: 'sn', dado: 'aguardando_aprovacao', ordem: false } : null,
+		solicitacao_aprovacao: !pedidos ? { rotulo: 'Solicitação de aprovação em', grupo: 'Identificação', tipo: 'data', sql: dataSql(solicitacaoAprovacaoSql()) } : null,
 		cliente_documento: { rotulo: 'CPF/CNPJ', grupo: 'Cliente', tipo: 'texto', dado: 'cliente_documento', ordem: false },
 		cliente_cidade: { rotulo: 'Cidade/UF', grupo: 'Cliente', tipo: 'texto', sql: "NULLIF(CONCAT_WS('/', NULLIF(TRIM(cl.CIDADE), ''), NULLIF(TRIM(cl.ESTADO), '')), '')" },
 		cliente_telefone: { rotulo: 'Telefone', grupo: 'Cliente', tipo: 'telefone', dado: 'cliente_celular', ordem: false },
@@ -406,6 +420,7 @@ const ATALHOS = [
 	{ telas: ['controle'], nome: 'Entregues nos últimos 7 dias', definicao: { op: 'E', itens: [{ campo: 'data_entrega_rastreio', operador: 'ultimos_dias', valor: 7 }] } },
 	{ telas: ['pedidos', 'controle'], nome: 'Entrega atrasada', definicao: { op: 'E', itens: [{ campo: 'previsao_entrega', operador: 'atrasada' }] } },
 	{ telas: ['pedidos', 'controle'], nome: 'Separação pendente', definicao: { op: 'E', itens: [{ campo: 'sit_separ', operador: 'em', valor: ['N', 'P'] }] } },
+	{ telas: ['orcamentos', 'os'], nome: 'Aguardando aprovação', definicao: { op: 'E', itens: [{ campo: 'aguardando_aprovacao', operador: 'sim' }] } },
 	{ telas: ['orcamentos', 'os'], nome: 'Validade vencida', definicao: { op: 'E', itens: [{ campo: 'data_validade', operador: 'vencida' }] } },
 	{ telas: ['orcamentos', 'os'], nome: 'Em aberto há mais de 30 dias', definicao: { op: 'E', itens: [{ campo: 'data_cadastro', operador: 'mais_de_dias', valor: 30 }] } },
 	{ telas: ['contratos'], nome: 'Vencendo no prazo de aviso', definicao: { op: 'E', itens: [{ campo: 'fim_vigencia', operador: 'vencendo' }] } },
@@ -480,6 +495,7 @@ module.exports.catalogo = async function (req, res) {
 };
 
 module.exports.TELAS_GRID = TELAS_GRID;
+module.exports.aguardandoAprovacaoSql = aguardandoAprovacaoSql;
 module.exports.campos = campos;
 module.exports.colunas = colunas;
 module.exports.permitido = permitido;
