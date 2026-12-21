@@ -158,6 +158,7 @@ const ITEM_PEDIDO = [
 	v('item.item_ordem_compra', 'Item da ordem de compra', 'numero', '2', { desktop: 'A28', sql: 'pro_orca.ITEM_ORDEM_COMPRA' }),
 	v('item.contato', 'Contato do item', 'texto', 'Eng. Marta', { desktop: 'A75', sql: 'cli_cont.NOME (pro_orca.CONTATO_ID)' }),
 	v('item.volumes_produto', 'Volumes do produto (cadastro)', 'quantidade', '1', { desktop: 'V01', sql: 'cad_prod.VOLUMES' }),
+	v('item.caracteristica', 'Característica do produto (descrição/unidade/valor)', 'texto', 'Potência/W/50000', { sql: 'carac_prod + caracteristicas (a primeira do produto, como a etiqueta de despacho do desktop)' }),
 ];
 
 // ---------------------------------------------------------------- faturamento (cad_nf + mvto_produtos)

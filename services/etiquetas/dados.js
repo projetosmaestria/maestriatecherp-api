@@ -148,6 +148,9 @@ async function lerItensPedido(ids, setor) {
 	return consultar(`SELECT PO.ORCAMENTO, PO.SEQUENCIA, PO.PRODUTO, PO.COMPLEMENTO, PO.UNIDADE, PO.QUANTIDADE, PO.QTDE_SEPARADA, PO.UNITARIO,
 			PO.ORDEM_COMPRA, PO.ITEM_ORDEM_COMPRA, P.DESCRICAO, P.DESCR_REDUZ, P.NUM_FABRICANTE, P.NUM_ORIGINAL, P.OUTRO_COD, P.peso PESO, P.VOLUMES,
 			P.CUSTO_MEDIO, P.ULT_CUSTO, G.NOME GRUPO, M.DESCRICAO MARCA, CT.NOME CONTATO,
+			(SELECT CONCAT_WS('|', CC.DESCRICAO, CC.UNIDADE, IFNULL(CC.TIPO, 'NUMERO'), CP.VALOR) FROM ${PUB()}.carac_prod CP
+				LEFT JOIN ${PUB()}.caracteristicas CC ON CC.CODIGO = CP.CARAC
+				WHERE CP.PRODUTO = PO.PRODUTO ORDER BY CP.CODIGO LIMIT 1) CARACTERISTICA,
 			(SELECT PT.PRECO FROM ${PUB()}.prod_tabprecos PT WHERE PT.TABELA = PO.TABELA AND PT.PRODUTO = PO.PRODUTO LIMIT 1) PRECO_TABELA,
 			(SELECT PS.LOCAL_PRODUTO FROM ${PRI()}.prod_setor PS WHERE PS.PRODUTO = PO.PRODUTO AND PS.SETOR = :setor LIMIT 1) LOCAL_SETOR
 		FROM ${PRI()}.pro_orca PO
@@ -186,7 +189,23 @@ function valoresItemPedido(i, casas, podeCusto) {
 		'item.custo_medio': podeCusto ? numero(i.CUSTO_MEDIO, casas.unit) : '', 'item.ultimo_custo': podeCusto ? numero(i.ULT_CUSTO, casas.unit) : '',
 		'item.local': limpo(i.LOCAL_SETOR), 'item.ordem_compra': limpo(i.ORDEM_COMPRA), 'item.item_ordem_compra': Number(i.ITEM_ORDEM_COMPRA) > 0 ? String(i.ITEM_ORDEM_COMPRA) : '',
 		'item.contato': limpo(i.CONTATO), 'item.volumes_produto': Number(i.VOLUMES) > 0 ? quantidade(i.VOLUMES, 2) : '',
+		'item.caracteristica': caracteristica(i.CARACTERISTICA),
 	};
+}
+
+/**
+ * Primeira característica do produto como a etiqueta de despacho do desktop: "descrição/unidade/valor"; valor do tipo
+ * NUMERO sem os zeros à direita (o cadastro grava "45,0000000").
+ */
+function caracteristica(bruto) {
+	if (!bruto) return '';
+	const [descricao = '', unidade = '', tipo = 'NUMERO', ...resto] = String(bruto).split('|');
+	let valor = resto.join('|').trim();
+	if (tipo !== 'TEXTO' && valor !== '') {
+		const n = Number(valor.replace(/\./g, '').replace(',', '.'));
+		if (Number.isFinite(n)) valor = n.toLocaleString('pt-BR', { maximumFractionDigits: 4, useGrouping: false });
+	}
+	return [limpo(descricao), limpo(unidade), valor].join('/');
 }
 
 const VARIAVEIS_VOLUME_COTACAO = ['volume.peso', 'volume.largura', 'volume.altura', 'volume.comprimento', 'volume.medidas', 'volume.cubagem'];

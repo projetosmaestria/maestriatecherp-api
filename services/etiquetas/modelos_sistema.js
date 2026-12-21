@@ -159,6 +159,25 @@ const ITEM_PEDIDO = {
 	],
 };
 
+// ------------------------------------------------------------------- Despacho do item (rolo 100 × 50)
+// "Imprimir etiquetas de despacho" do menu do orçamento no desktop (ORCAMENTOS.pas): cliente, cidade/UF, modelo
+// (código/descrição do produto), quantidade, a primeira característica do produto e o campo "Responsável".
+const DESPACHO_ITEM = {
+	chave: 'DESPACHO_ITEM_100X50', nome: 'Despacho do item 100 × 50', origem: 'PEDIDO', unidade: 'ITEM', gabarito: 'ROLO_100X50', padrao: false,
+	descricao: 'Etiqueta de despacho por item do pedido (× cópias = etiquetas por produto), como a do SAX desktop: cliente, cidade/UF, modelo (código/descrição), quantidade, característica do produto e o campo para o responsável.',
+	elementos: [
+		t('cliente', 3, 2, 94, 6, 'Cliente: {cliente.nome}', { tamanho: 11, ...B, ajuste: 'reduzir', linhas_max: 1 }),
+		t('cidade', 3, 9, 94, 5, 'Cidade: {cliente.cidade}   UF: {cliente.uf}', { tamanho: 10, ajuste: 'cortar' }),
+		linha('l1', 3, 15.5, 94),
+		t('modelo_rotulo', 3, 17, 94, 4, 'Modelo:', { tamanho: 8 }),
+		t('modelo', 3, 21, 94, 10, '{item.codigo}/{item.descricao}', { tamanho: 12, ...B, ajuste: 'reduzir', linhas_max: 2 }),
+		t('quantidade', 3, 33, 40, 5, 'Qtde.: {item.quantidade} {item.unidade}', { tamanho: 10, ...B, ajuste: 'cortar' }),
+		t('caracteristica', 45, 33, 52, 5, '{item.caracteristica}', { tamanho: 10, ajuste: 'reduzir', linhas_max: 1, ocultar_vazio: true }),
+		t('responsavel', 3, 41, 70, 5, 'Responsável: ____________________', { tamanho: 9, ajuste: 'cortar' }),
+		t('pedido', 74, 41, 23, 5, 'Nº {pedido.numero}', { tamanho: 9, alinhamento: 'direita' }),
+	],
+};
+
 // ------------------------------------------------------------------- Endereçamento em folha Pimaco 6183 (pedido)
 const ENDERECO_6183 = {
 	chave: 'ENDERECO_PEDIDO_PIMACO_6183', nome: 'Endereçamento do pedido - Pimaco 6183', origem: 'PEDIDO', unidade: 'DOCUMENTO', gabarito: 'PIMACO_6183', padrao: false,
@@ -191,7 +210,7 @@ const ENDERECO_ESTOQUE = {
 	],
 };
 
-const MODELOS = [CORREIOS_PEDIDO, CORREIOS_FATURAMENTO, DANFE, CAIXA, ITEM_PEDIDO, ENDERECO_6183, ENDERECO_ESTOQUE].map((m) => ({
+const MODELOS = [CORREIOS_PEDIDO, CORREIOS_FATURAMENTO, DANFE, CAIXA, ITEM_PEDIDO, DESPACHO_ITEM, ENDERECO_6183, ENDERECO_ESTOQUE].map((m) => ({
 	...m,
 	midia: gabaritos.midia(m.gabarito),
 	layout: { versao: 1, elementos: m.elementos },
