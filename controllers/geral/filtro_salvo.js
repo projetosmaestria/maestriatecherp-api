@@ -963,6 +963,8 @@ const TELAS = {
 		}])),
 	// PPCP > Cadastros auxiliares: ppcp_celulas, ppcp_maquinas, ppcp_recursos, ppcp_ferramentas, ppcp_conjuntos, ppcp_motivos_perda, ppcp_operadores
 	...require('../ppcp/cadastros').telasFiltroSalvo(),
+	// Pedagogia > Cursos: pedagogia_cursos, pedagogia_pacotes, pedagogia_sub_pacotes
+	...require('../pedagogia/cadastros').telasFiltroSalvo(),
 };
 
 const LOG = { tabela: 'filtro_salvo', entidade: 'Filtro salvo', rotulos: { nome: 'Nome', compartilhado: 'Para todos', definicao: 'Condições', tela: 'Tela' } };

@@ -1,0 +1,9 @@
+{
+  "titulo": "Pedagogia no SAX Web: cursos, pacotes e sub-pacotes",
+  "descricao": "O módulo Pedagogia chegou ao SAX Web, começando pelo menu Cursos. Em Cursos você cadastra o curso numa página só: dados principais, pacotes (curso modular), disciplinas com média e frequência mínimas, condições de parcelamento, empresas e observação. Ao clicar num curso da lista, a prévia ao lado mostra a carga horária, as disciplinas, o desconto de pontualidade e as turmas mais recentes. Em Pacotes e Sub-pacotes você organiza as disciplinas dos cursos modulares, e a lista de pacotes registrados agora sai no Exportar (PDF, XLSX ou CSV).\nOnde fica: Pedagogia > Cursos > Cursos, Pacotes e Sub-pacotes.\nCurso ou pacote em uso por uma turma não é excluído: inative-o.\nPermissões: 1055 (Cursos) e 1056 (Pacotes e sub-pacotes), em Aba Pedagógico > Cursos.",
+  "modulo": 5,
+  "data_inicio": "2026-12-21",
+  "data_fim": "2027-01-20",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-cursos/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

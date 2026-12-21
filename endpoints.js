@@ -470,6 +470,12 @@ module.exports = function (app) {
     app.use('/analise_ppcp', require('./routes/ppcp/analise_ppcp.js'));
     app.use('/analise_ordens_producao', require('./routes/ppcp/analise_ordens_producao.js'));
 
+    // Pedagogia > Cursos (controllers/pedagogia/cadastros)
+    app.use('/curso', require('./routes/pedagogia/curso.js'));
+    app.use('/pacote', require('./routes/pedagogia/pacote.js'));
+    app.use('/pacote_sub', require('./routes/pedagogia/pacote_sub.js'));
+    app.use('/disciplina', require('./routes/pedagogia/disciplina.js'));
+
     // enderecamento
     app.use('/enderecamento', require('./routes/enderecamento/enderecamento'));
     app.use('/enderecamento_area', require('./routes/enderecamento/enderecamento_area'));
