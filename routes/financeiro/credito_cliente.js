@@ -41,6 +41,9 @@ router.post('/', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro - Créditos de clientes']
 	   #swagger.description = `Novo lançamento manual com a data de hoje. <b>Corpo:</b> cliente, tipo (C crédito / D débito), valor (> 0),
 	   historico (até 255 caracteres), caracteristica (N Normal / E Especial). O saldo do cliente é ajustado junto (no débito, o liberado também diminui).
+	   antecipacao_pedido (S/N) e orcamento: crédito de antecipação do pedido de venda (só crédito; pedido do mesmo cliente, aprovado e com saldo a
+	   faturar, de empresa liberada, senão 422); a partir do início da nota de débito da empresa do pedido, cria a pendência da nota de débito
+	   (resposta com pedido e nota_debito { id, prazo }).
 	   Exige a permissão 123.02 (403); dados inválidos respondem 422. Registrado no log de auditoria.` */
 	credito.create(req, res);
 });
@@ -54,7 +57,8 @@ router.put('/:id', verificarjwt, (req, res) => {
 router.delete('/:id', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro - Créditos de clientes']
 	   #swagger.description = `Exclui lançamentos manuais (vários códigos separados por vírgula), tudo ou nada: lançamento gerado ou usado por uma baixa de
-	   recebimento ou por uma nota responde 409 com a lista e nenhum é excluído. O saldo do cliente volta pelo valor de cada lançamento.
+	   recebimento ou por uma nota responde 409 com a lista e nenhum é excluído; crédito de antecipação com a nota de débito emitida também responde 409
+	   (a pendência não emitida é cancelada junto). O saldo do cliente volta pelo valor de cada lançamento.
 	   Exige a permissão 123.04 (403). Registrado no log de auditoria.` */
 	credito.delete(req, res);
 });

@@ -112,9 +112,12 @@ function creditosDaNota(tx, nota) {
 /**
  * Nota com vários pedidos (faturamento de saída, etapa 3, decisão 5 de 06/12/2026): cada item da nota recebe os
  * vendedores do pedido de onde veio (`vendedores`), para a comissão de cada item seguir o vendedor do pedido de origem.
- * O item é achado nos vínculos da nota (itens_ped_fatur) pelo produto/serviço, primeiro com a mesma quantidade e depois
- * pelo código; sem vínculo (nota de um pedido só, nota manual, ou item que não se acha), o item fica sem a lista e vale
- * para todos os vendedores da nota, como antes. Altera as listas recebidas.
+ * Ligação exata: o faturar pedido grava os itens da nota (mvto_produtos/mvto_servicos.ITEM 1, 2, 3...) e os vínculos
+ * (itens_ped_fatur, CODIGO crescente) na mesma ordem, pedido a pedido (gravacao.js), então o k-ésimo vínculo de produto é
+ * o item k da nota (idem para serviços). Vale quando a quantidade de vínculos é a de itens e o produto/serviço de cada
+ * posição confere; senão (nota gravada por outro caminho, como o desktop), o item é achado pelo produto/serviço, primeiro
+ * com a mesma quantidade e depois pelo código. Sem vínculo (nota de um pedido só, nota manual, ou item que não se acha),
+ * o item fica sem a lista e vale para todos os vendedores da nota, como antes. Altera as listas recebidas.
  */
 async function vendedoresDosItens(tx, nota, produtos, servicos) {
 	const pedidos = await b.consultar(`SELECT DISTINCT PEDIDO AS pedido FROM ${b.PRI()}.pedidos_nf WHERE NF = :nota AND COMP_VEND = 'V'`, { nota }, tx).catch(() => []);
@@ -132,17 +135,29 @@ async function vendedoresDosItens(tx, nota, produtos, servicos) {
 	const doPedido = new Map(codigos.map((c) => [c, []]));
 	for (const v of vend) if (n(v.vendedor) && doPedido.has(n(v.pedido))) doPedido.get(n(v.pedido)).push(n(v.vendedor));
 	for (const c of cab) if (doPedido.has(n(c.pedido)) && !doPedido.get(n(c.pedido)).length && n(c.vendedor)) doPedido.get(n(c.pedido)).push(n(c.vendedor));
+	const aplicar = (it, v) => {
+		const lista = doPedido.get(n(v.pedido)) || [];
+		if (lista.length) it.vendedores = [...new Set(lista)];
+	};
+	const tipoDe = (v) => String(v.tipo || 'P').toUpperCase();
+	// Ligação exata pela posição (mesma ordem de gravação dos itens e dos vínculos)
+	const porPosicao = (tipo, itens, campo) => {
+		const doTipo = vinculos.filter((v) => tipoDe(v) === tipo);
+		const ordenados = [...itens].sort((x, y) => n(x.item) - n(y.item));
+		if (doTipo.length !== ordenados.length || !ordenados.every((it, k) => n(doTipo[k].chave) === n(it[campo]))) return false;
+		ordenados.forEach((it, k) => aplicar(it, doTipo[k]));
+		return true;
+	};
 	const usados = new Set();
 	const achar = (tipo, it, chave) => {
-		const livres = vinculos.map((v, i) => ({ v, i })).filter(({ v, i }) => !usados.has(i) && String(v.tipo || 'P').toUpperCase() === tipo && n(v.chave) === n(chave));
+		const livres = vinculos.map((v, i) => ({ v, i })).filter(({ v, i }) => !usados.has(i) && tipoDe(v) === tipo && n(v.chave) === n(chave));
 		const escolhido = livres.find(({ v }) => Math.abs(n(v.quantidade) - n(it.quantidade)) < 1e-6) || livres[0];
 		if (!escolhido) return;
 		usados.add(escolhido.i);
-		const lista = doPedido.get(n(escolhido.v.pedido)) || [];
-		if (lista.length) it.vendedores = [...new Set(lista)];
+		aplicar(it, escolhido.v);
 	};
-	for (const it of produtos) achar('P', it, it.produto);
-	for (const it of servicos) achar('S', it, it.servico);
+	if (!porPosicao('P', produtos, 'produto')) for (const it of produtos) achar('P', it, it.produto);
+	if (!porPosicao('S', servicos, 'servico')) for (const it of servicos) achar('S', it, it.servico);
 }
 
 /** Tudo o que o cálculo precisa de uma nota (formato descrito em calculo.js). null se a nota não existe. */
@@ -241,4 +256,4 @@ async function basesDoPeriodo(tx, ctx, { vendedores, meses, excluirNotas }) {
 		GROUP BY VEND, DATE_FORMAT(${campo}, '%Y-%m')`, { vendedores, meses, excluir: excluirNotas }, tx);
 }
 
-module.exports = { CONDICAO_TRANSACAO, contexto, listarNotas, carregarNota, comissoesGravadas, creditosDaNota, basesDoPeriodo, CAMPO_PERIODO, PARAMETROS };
+module.exports = { CONDICAO_TRANSACAO, contexto, listarNotas, carregarNota, vendedoresDosItens, comissoesGravadas, creditosDaNota, basesDoPeriodo, CAMPO_PERIODO, PARAMETROS };

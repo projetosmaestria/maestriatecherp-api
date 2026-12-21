@@ -311,6 +311,61 @@ async function apagarAutores(produto, transaction) {
 
 const resumoAutores = (lista) => (lista || []).map((a) => `${a.autor} - ${nomeFornecedor(a)} (${(Number(a.comissao) || 0).toFixed(2).replace('.', ',')}%)`).join('; ');
 
+// ---------- Especialidades do produto (produto_especialidade, módulo Editora) ----------
+
+/*
+ * Como a aba Especialidades do cadastro de produtos do SAX desktop (só no modo Editora): a lista de especialidades do
+ * cadastro Editora > Cadastro > Especialidades. A tabela só tem PRODUTO_ID e ESPECIALIDADE_ID (chave estrangeira para
+ * especialidades), e o desktop a regrava inteira ao salvar o produto; aqui também. Sem a tabela na base, a lista vem vazia.
+ */
+async function lerEspecialidades(produto, transaction) {
+	try {
+		const linhas = await consultar(`SELECT pe.ESPECIALIDADE_ID codigo, TRIM(e.DESCRICAO) descricao, TRIM(IFNULL(e.ESPECIFICACAO, '')) especificacao
+			FROM produto_especialidade pe LEFT JOIN especialidades e ON e.ID = pe.ESPECIALIDADE_ID
+			WHERE pe.PRODUTO_ID = :produto ORDER BY pe.ID`, { produto }, transaction);
+		return linhas.map((l) => ({ ...l, codigo: Number(l.codigo) }));
+	} catch (erro) {
+		if (semTabela(erro)) return [];
+		throw erro;
+	}
+}
+
+/** Valida a lista da tela (códigos ou { codigo }): especialidade existente e cada uma uma vez só. */
+async function montarEspecialidades(lista, atuais, problemas, transaction) {
+	if (!Array.isArray(lista)) return { especialidades: null, mudou: false };
+	const codigos = lista.map((e) => Number(e && typeof e === 'object' ? e.codigo ?? e.especialidade_id : e) || 0);
+	if (codigos.some((c) => c <= 0)) problemas.push('Especialidades: escolha a especialidade em todas as linhas');
+	const validos = codigos.filter((c) => c > 0);
+	const unicos = [...new Set(validos)];
+	if (unicos.length !== validos.length) problemas.push('Especialidades: a mesma especialidade está na lista mais de uma vez');
+	const existentes = unicos.length
+		? (await consultar('SELECT ID codigo FROM especialidades WHERE ID IN (:unicos)', { unicos }, transaction)).map((r) => Number(r.codigo))
+		: [];
+	unicos.filter((c) => !existentes.includes(c)).forEach((c) => problemas.push(`Especialidade ${c} não encontrada`));
+	const anteriores = (atuais || []).map((e) => Number(e.codigo));
+	const mudou = unicos.length !== anteriores.length || unicos.some((c, i) => c !== anteriores[i]);
+	return { especialidades: unicos, mudou };
+}
+
+async function gravarEspecialidades(produto, especialidades, transaction) {
+	await executar('DELETE FROM produto_especialidade WHERE PRODUTO_ID = :produto', { produto }, transaction);
+	for (const especialidade of especialidades) {
+		await executar('INSERT INTO produto_especialidade (PRODUTO_ID, ESPECIALIDADE_ID) VALUES (:produto, :especialidade)', { produto, especialidade }, transaction);
+	}
+}
+
+/** Exclusão do produto: as especialidades saem junto (a chave estrangeira já apaga em cascata nas bases que a têm). */
+async function apagarEspecialidades(produto, transaction) {
+	try {
+		await executar('DELETE FROM produto_especialidade WHERE PRODUTO_ID = :produto', { produto }, transaction);
+	} catch (erro) {
+		if (!semTabela(erro)) throw erro;
+	}
+}
+
+const resumoEspecialidades = (lista) => (lista || [])
+	.map((e) => `${e.codigo} - ${texto(e.descricao) || '?'}${texto(e.especificacao) ? ` (${texto(e.especificacao)})` : ''}`).join('; ');
+
 // ---------- Registro 0205 do SPED ----------
 
 const cacheSped = bancoEmpresa.porEmpresa(() => ({ existe: undefined }));
@@ -344,5 +399,6 @@ module.exports = {
 	lerBeneficios, montarBeneficios, gravarBeneficios, resumoBeneficios,
 	lerFornecedores, montarFornecedores, gravarFornecedores, resumoFornecedores, nomeFornecedor,
 	lerAutores, montarAutores, gravarAutores, apagarAutores, resumoAutores,
+	lerEspecialidades, montarEspecialidades, gravarEspecialidades, apagarEspecialidades, resumoEspecialidades,
 	gravarReg205,
 };

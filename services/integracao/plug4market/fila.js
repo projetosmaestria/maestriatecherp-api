@@ -11,8 +11,8 @@ const { QueryTypes } = require('sequelize');
  *
  * Objetos enviados pela web: ESTOQUE_PRODUTO, ESTOQUE_PADRONIZADO (estoque.js), PRECO_PRODUTO (precos.js), STATUS_PEDIDO
  * (confirmação da importação), NOTA_FISCAL (só autorizada, com a etiqueta), RASTREIO_TRANSPORTADORA e
- * RASTREIO_TRANSPORTADORA_ENTREGUE (retorno.js). O catálogo (PRODUTO, ANUNCIO_PRODUTO, FOTO_PRODUTO, PADRONIZADO,
- * ANUNCIO_PADRONIZADO, FOTO_PADRONIZADO) fica na fila para a etapa 6 (até lá, pelo SAX desktop).
+ * RASTREIO_TRANSPORTADORA_ENTREGUE (retorno.js) e, desde a etapa 6b, o catálogo: PRODUTO, ANUNCIO_PRODUTO, FOTO_PRODUTO,
+ * PADRONIZADO, ANUNCIO_PADRONIZADO e FOTO_PADRONIZADO (catalogo_envio.js). Objeto que a web não conhece fica para o desktop.
  *
  * Tentativas: sucesso apaga a linha (só se ninguém a renovou durante o envio: DATA_CADASTRO igual à lida); erro grava
  * RESULTADO e DATA_INTEGRACAO e conta em CONTEUDO_JSON.tentativas, com nova tentativa depois de 5, 15, 60 e 240 minutos,
@@ -28,7 +28,8 @@ const MAX_TENTATIVAS = 5;
 const ESPERAS_MINUTOS = [5, 15, 60, 240];
 const ESPERA_AGUARDAR_MINUTOS = 15;
 const POR_RODADA = 300;
-const OBJETOS_WEB = ['ESTOQUE_PRODUTO', 'ESTOQUE_PADRONIZADO', 'PRECO_PRODUTO', 'STATUS_PEDIDO', 'NOTA_FISCAL', 'RASTREIO_TRANSPORTADORA', 'RASTREIO_TRANSPORTADORA_ENTREGUE'];
+const OBJETOS_WEB = ['PRODUTO', 'PRECO_PRODUTO', 'ESTOQUE_PRODUTO', 'FOTO_PRODUTO', 'ANUNCIO_PRODUTO', 'PADRONIZADO', 'ESTOQUE_PADRONIZADO', 'FOTO_PADRONIZADO',
+    'ANUNCIO_PADRONIZADO', 'STATUS_PEDIDO', 'NOTA_FISCAL', 'RASTREIO_TRANSPORTADORA', 'RASTREIO_TRANSPORTADORA_ENTREGUE'];
 const NOMES_OBJETO = {
     ESTOQUE_PRODUTO: 'Estoque do produto', ESTOQUE_PADRONIZADO: 'Estoque do serviço padronizado', PRECO_PRODUTO: 'Preço do produto',
     STATUS_PEDIDO: 'Confirmação do pedido', NOTA_FISCAL: 'Nota fiscal (faturado)', RASTREIO_TRANSPORTADORA: 'Envio com rastreio',
@@ -157,6 +158,7 @@ function mensagemErro(erro) {
 async function enviarLinha(conf, http, p) {
     const retorno = require('./retorno');
     const estoque = require('./estoque');
+    const catalogo = require('./catalogo_envio');
     const id = Number(p.id_objeto);
     try {
         switch (p.objeto) {
@@ -167,10 +169,17 @@ async function enviarLinha(conf, http, p) {
             case 'NOTA_FISCAL': return await retorno.processarNota(conf, http, id, p);
             case 'RASTREIO_TRANSPORTADORA': return await retorno.processarRastreio(conf, http, id);
             case 'RASTREIO_TRANSPORTADORA_ENTREGUE': return await retorno.processarEntregue(conf, http, id);
+            case 'PRODUTO': return await catalogo.enviarCadastro(conf, http, 'produto', id);
+            case 'ANUNCIO_PRODUTO': return await catalogo.enviarAnuncios(conf, http, 'produto', id);
+            case 'FOTO_PRODUTO': return await catalogo.enviarFotos(conf, http, 'produto', id);
+            case 'PADRONIZADO': return await catalogo.enviarCadastro(conf, http, 'padronizado', id);
+            case 'ANUNCIO_PADRONIZADO': return await catalogo.enviarAnuncios(conf, http, 'padronizado', id);
+            case 'FOTO_PADRONIZADO': return await catalogo.enviarFotos(conf, http, 'padronizado', id);
             default: return { ok: false, definitivo: true, mensagem: 'objeto ainda enviado pelo SAX desktop' };
         }
     } catch (erro) {
         if (erro instanceof estoque.ErroEstoque && erro.configuracao) return { ok: false, definitivo: true, mensagem: `Não enviado: ${erro.message}.` };
+        if (erro instanceof require('./catalogo_envio').ErroCatalogo) return { ok: false, definitivo: !!erro.definitivo, aguardar: !!erro.aguardar, mensagem: `Não enviado: ${erro.message}.` };
         return { ok: false, mensagem: mensagemErro(erro) };
     }
 }
@@ -228,7 +237,7 @@ function paraTela(p) {
         id: Number(p.id), objeto: p.objeto, objeto_nome: NOMES_OBJETO[p.objeto] || p.objeto, id_objeto: Number(p.id_objeto), empresa: Number(p.empresa),
         prioridade: Number(p.prioridade) || 0, resultado: texto(p.resultado), data_cadastro: p.data_cadastro, data_integracao: p.data_integracao,
         tentativas: tentativasDe(p), situacao: s, descricao: texto(p.descricao),
-        situacao_nome: { aguardando: 'Aguardando envio', com_erro: 'Com erro (nova tentativa automática)', esgotada: 'Com erro (aguarda você)', catalogo: 'Catálogo: ainda enviado pelo SAX desktop' }[s],
+        situacao_nome: { aguardando: 'Aguardando envio', com_erro: 'Com erro (nova tentativa automática)', esgotada: 'Com erro (aguarda você)', catalogo: 'Enviado só pelo SAX desktop' }[s],
         pode_reenviar: s !== 'catalogo',
     };
 }

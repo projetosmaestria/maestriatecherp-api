@@ -38,6 +38,9 @@ jest.mock('../../utils/banco_empresa', () => ({
 }));
 jest.mock('../../utils/auditoria', () => ({ registrar: jest.fn(async () => {}) }));
 jest.mock('../../utils/usos', () => ({ emUso: jest.fn(async () => []), referenciaBloqueada: () => null, PRINCIPAL: 'teste_principal' }));
+jest.mock('../../services/integracao/mercos/enfileirar', () => ({
+	codigosNaMercos: jest.fn(async () => []), aoExcluir: jest.fn(async () => 0),
+}));
 jest.mock('../../services/geral/cadastro_integracoes', () => ({
 	pendencias: jest.fn(async () => 0), pendenciasExclusao: jest.fn(async () => 0), ativas: jest.fn(async () => ({ plug4market: false, wapstore: false, vtex: false, poscontrole: false })),
 }));
@@ -47,6 +50,7 @@ const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const usos = require('../../utils/usos');
 const integracoes = require('../../services/geral/cadastro_integracoes');
+const mercosFila = require('../../services/integracao/mercos/enfileirar');
 const Marca = require('../../models/geral/marca');
 const Grupo = require('../../models/geral/grupo');
 const Subgrupo = require('../../models/geral/subgrupo');
@@ -250,10 +254,13 @@ describe('marca', () => {
 describe('grupo', () => {
 	test('excluir grupo com código na Mercos manda a exclusão para a integração', async () => {
 		Grupo.findAll.mockResolvedValue([registro({ codigo: 5, nome: 'Velho', ativo: 'N' })]);
-		mockBanco.query.mockImplementation(async (sql) => (/MERCOS_ID > 0/.test(sql) ? [{ ID_OBJETO: 5, MERCOS_ID: 321 }] : []));
+		mockBanco.query.mockResolvedValue([]);
+		mercosFila.codigosNaMercos.mockResolvedValueOnce([{ id: 5, empresa: 1, mercos: 321 }]);
 		const r = await pedir(grupo.delete, { params: { id: '5' } });
 		expect(r.statusCode).toBe(200);
-		expect(integracoes.pendenciasExclusao).toHaveBeenCalledWith('GRUPO_PRODUTO', { ID_OBJETO: 5, MERCOS_ID: 321 });
+		// código de cada empresa (lido antes de excluir) vira a pendência de exclusão na empresa dona do código
+		expect(mercosFila.codigosNaMercos).toHaveBeenCalledWith('GRUPO_PRODUTO', [5]);
+		expect(mercosFila.aoExcluir).toHaveBeenCalledWith('GRUPO_PRODUTO', [{ id: 5, empresa: 1, mercos: 321 }]);
 	});
 
 	test('categoria que não existe: 422', async () => {
@@ -316,9 +323,10 @@ describe('subgrupo', () => {
 
 	test('excluir subgrupo com código na Mercos manda a exclusão para a integração', async () => {
 		Subgrupo.findAll.mockResolvedValue([atual()]);
-		mockBanco.query.mockImplementation(async (sql) => (/MERCOS_ID > 0/.test(sql) ? [{ ID_OBJETO: 40, MERCOS_ID: 9 }] : []));
+		mockBanco.query.mockResolvedValue([]);
+		mercosFila.codigosNaMercos.mockResolvedValueOnce([{ id: 40, empresa: 2, mercos: 9 }]);
 		await pedir(subgrupo.delete, { params: { id: '40' } });
-		expect(integracoes.pendenciasExclusao).toHaveBeenCalledWith('SUBGRUPO_PRODUTO', { ID_OBJETO: 40, MERCOS_ID: 9 });
+		expect(mercosFila.aoExcluir).toHaveBeenCalledWith('SUBGRUPO_PRODUTO', [{ id: 40, empresa: 2, mercos: 9 }]);
 	});
 });
 

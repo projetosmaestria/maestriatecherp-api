@@ -333,6 +333,7 @@ module.exports.fotoEnviar = async function (req, res) {
 				await fotosNasVariacoes(g.codigo, transaction);
 			});
 			await registrarFoto(req, g, '', descricao, 'Foto incluída');
+			await require('../../services/integracao/anymarket/enfileirar').fotosGrade(g.codigo);
 			res.json(await listarFotos(g.codigo));
 		} catch (erro) {
 			if (gravado && cfg) { try { fs.unlinkSync(path.join(cfg.pasta, gravado)); } catch (e) { /* já não existe */ } }
@@ -358,6 +359,7 @@ module.exports.fotoOrdenar = async function (req, res) {
 		const ordem = (Array.isArray(req.body && req.body.ordem) ? req.body.ordem : []).map(Number).filter((id) => atuais.some((f) => f.codigo === id));
 		atuais.forEach((f) => { if (!ordem.includes(f.codigo)) ordem.push(f.codigo); });
 		await require('../../databases/sq_publico').transaction((transaction) => renumerar(g.codigo, ordem, transaction));
+		await require('../../services/integracao/anymarket/enfileirar').fotosGrade(g.codigo);
 		res.json(await listarFotos(g.codigo));
 	} catch (erro) { erro500(res, erro); }
 };
@@ -380,6 +382,7 @@ module.exports.fotoRemover = async function (req, res) {
 			if (cfg.acessivel) { try { fs.unlinkSync(path.join(cfg.pasta, foto.arquivo)); } catch (e) { /* já não existe */ } }
 		}
 		await registrarFoto(req, g, foto.descricao, '', 'Foto removida');
+		await require('../../services/integracao/anymarket/enfileirar').fotosGrade(g.codigo);
 		res.json(await listarFotos(g.codigo));
 	} catch (erro) { erro500(res, erro); }
 };

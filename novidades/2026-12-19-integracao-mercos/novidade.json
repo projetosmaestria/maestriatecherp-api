@@ -1,0 +1,9 @@
+{
+  "titulo": "Integração Mercos no SAX Web",
+  "descricao": "Os parâmetros da integração com a Mercos (força de vendas) agora ficam no SAX Web: acesso com os tokens e teste de conexão, produtos, estoque (setores ou estoque calculado), tabelas de preço, clientes e títulos vencidos, pedidos e o status por tipo de pedido, por empresa e com histórico de alterações.\nOnde fica: Parâmetros e Configurações > Integrações > Mercos (depois de ativar a Mercos na Loja de integrações).\nOs códigos de cada registro na Mercos ficam no próprio cadastro, em Mais ações > Mercos: clientes (com o segmento), fornecedores, produtos (um código por unidade de medida), formas de pagamento, tipos de recebimento, status e tipos de pedido. Um mesmo código da Mercos aponta para um só registro do SAX.\nNesta etapa o SAX desktop continua fazendo a troca de dados com a Mercos, com os parâmetros gravados aqui.\nPermissão: 1014 - Parâmetros das integrações (Aba Venda e Faturamento > Supervisor).",
+  "modulo": 11,
+  "data_inicio": "2026-12-19",
+  "data_fim": "2027-01-18",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-integracao-mercos/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

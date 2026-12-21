@@ -262,11 +262,13 @@ module.exports.create = async function (req, res) {
 	if (!await permitido(req, res, 'novo')) return;
 	try {
 		const b = req.body || {};
-		const { lancamento, antes, depois } = await baixa.credito.lancarManual({
-			cliente: helper.verificarDecodificarPk(b.cliente), tipo: b.tipo, valor: b.valor, historico: b.historico, caracteristica: b.caracteristica || 'N',
-		});
-		await auditoria.registrar(req, { ...LOG, registroId: lancamento.codigo, acao: 'I', depois: paraLog(lancamento, antes.nome), descricao: rotulo(lancamento) });
-		res.status(201).json({ ...lancamento, saldo_anterior: antes.credito, saldo_atual: depois.credito });
+		// antecipacao_pedido = S: crédito de antecipação do pedido `orcamento` (nota de débito da Reforma Tributária)
+		const antecipacao = String(b.antecipacao_pedido || '').toUpperCase() === 'S' ? { orcamento: Number(b.orcamento) || 0 } : null;
+		const { lancamento, antes, depois, pedido, nota_debito: notaDebito } = await baixa.credito.lancarManual({
+			cliente: helper.verificarDecodificarPk(b.cliente), tipo: b.tipo, valor: b.valor, historico: b.historico, caracteristica: b.caracteristica || 'N', antecipacao,
+		}, null, { usuario: req.userId, req });
+		await auditoria.registrar(req, { ...LOG, registroId: lancamento.codigo, acao: 'I', depois: paraLog(lancamento, antes.nome), descricao: `${rotulo(lancamento)}${pedido ? `; antecipação do pedido ${pedido}` : ''}` });
+		res.status(201).json({ ...lancamento, saldo_anterior: antes.credito, saldo_atual: depois.credito, pedido: pedido || null, nota_debito: notaDebito || null });
 	} catch (erro) {
 		responderErro(res, erro);
 	}
@@ -289,7 +291,7 @@ module.exports.delete = async function (req, res) {
 	if (!await permitido(req, res, 'excluir')) return;
 	try {
 		const codigos = String(req.params.id).split(',').map((v) => Number(helper.verificarDecodificarPk(v)) || 0).filter((n) => n > 0);
-		const excluidos = await baixa.credito.excluirManual(codigos);
+		const excluidos = await baixa.credito.excluirManual(codigos, null, { req });
 		for (const l of excluidos) await auditoria.registrar(req, { ...LOG, registroId: l.codigo, acao: 'E', antes: paraLog(l), descricao: rotulo(l) });
 		res.json({ message: `${excluidos.length} lançamento(s) de crédito excluído(s). O saldo do cliente foi ajustado.` });
 	} catch (erro) {

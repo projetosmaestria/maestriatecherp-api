@@ -64,7 +64,7 @@ router.post('/modelos/:id/copiar', verificarjwt, (req, res) => {
 });
 router.post('/gerar', verificarjwt, (req, res) => {
 	// #swagger.tags = ['Etiquetas']
-	// #swagger.description = 'PDF das etiquetas { modelo_id | origem, registros: [{ id, copias, volumes, itens: [{ seq, copias, volumes }], caixas: [ids] }], copias, posicao_inicial, extras: { texto1, texto2, texto3 }, setor, incluir_faturadas, simular }. simular=true devolve só a contagem. Cabeçalhos X-Etiquetas-Total, -Paginas, -Geracao, -Avisos.'
+	// #swagger.description = 'PDF das etiquetas { modelo_id | origem, registros: [{ id, copias, volumes, itens: [{ seq, copias, volumes }], caixas: [ids] }], copias, posicao_inicial, extras: { texto1, texto2, texto3 }, setor, incluir_faturadas, simular }. Mala direta (origem CLIENTE): registros com quantidade e dados (3 textos) por cliente, mala_direta: { endereco: PRINCIPAL | COBRANCA | ENTREGA, tipo: CLIENTES | SOCIOS } (com SOCIOS, os ids são os dos sócios) e filial (empresa das variáveis empresa.*); até 2.000 clientes. simular=true devolve só a contagem. Cabeçalhos X-Etiquetas-Total, -Paginas, -Geracao, -Avisos.'
 	etiquetas.gerar(req, res);
 });
 router.post('/previa', verificarjwt, (req, res) => {

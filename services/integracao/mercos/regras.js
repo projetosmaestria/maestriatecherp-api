@@ -8,6 +8,12 @@ const numero = (v) => { const n = Number(String(v ?? '').replace(',', '.')); ret
 /** Junta a URL base da empresa (ex.: https://app.mercos.com/api/v1) com o caminho, sem barra dobrada. */
 const juntarUrl = (base, caminho) => `${texto(base).replace(/\/+$/, '')}/${texto(caminho).replace(/^\/+/, '')}`;
 
+/** URL da API v2 (pedidos): troca /v1 por /v2, como o desktop; sem /v1 na URL, acrescenta /v2 no lugar. */
+const urlV2 = (base) => {
+	const t = texto(base).replace(/\/+$/, '');
+	return /\/v1(\/|$)/.test(t) ? t.replace(/\/v1(\/|$)/, '/v2$1') : t;
+};
+
 /** Mensagem de erro da Mercos (getMensagemErroMercos do desktop): JSON com "mensagem"/"erros" ou o texto. */
 function mensagemErro(status, corpo) {
 	let detalhe = '';
@@ -47,4 +53,4 @@ function semRepetidos(lista) {
 	return lista.filter((p) => { const k = texto(p.id); if (vistos.has(k)) return false; vistos.add(k); return true; });
 }
 
-module.exports = { texto, numero, juntarUrl, mensagemErro, produtoDaMercos, proximaPagina, semRepetidos };
+module.exports = { texto, numero, juntarUrl, urlV2, mensagemErro, produtoDaMercos, proximaPagina, semRepetidos };

@@ -48,7 +48,7 @@ const forma = (codigo, t = null) => (num(codigo) ? primeira(`SELECT * FROM ${b.P
 async function produtos(codigos, t = null) {
 	const lista = [...new Set(codigos.map(num).filter(Boolean))];
 	if (!lista.length) return new Map();
-	const l = await b.consultar(`SELECT CODIGO, DESCRICAO, TIPO, ATIVO, GRUPO, CUSTO_MEDIO, ULT_CUSTO, CONTR_LOTE_SERIE, BLOQ_RECALC
+	const l = await b.consultar(`SELECT CODIGO, DESCRICAO, TIPO, ATIVO, GRUPO, ORIGEM, CUSTO_MEDIO, ULT_CUSTO, CONTR_LOTE_SERIE, BLOQ_RECALC
 		FROM ${b.PUB()}.cad_prod WHERE CODIGO IN (:lista)`, { lista }, t);
 	return new Map(l.map((p) => [num(p.CODIGO), p]));
 }

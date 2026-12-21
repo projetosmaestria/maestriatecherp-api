@@ -16,6 +16,8 @@ const ORIGENS = {
 	CAIXA: { rotulo: 'Caixa da separação', unidades: ['VOLUME'] },
 	// Endereço do estoque (Compras > Estoque > Endereços, decisão 14 de docs/enderecamento/decisoes.md): uma por endereço
 	ENDERECO: { rotulo: 'Endereço do estoque', unidades: ['DOCUMENTO'] },
+	// Mala direta de clientes (Utilitários > Etiquetas > 086 - Clientes, TForm_EtiqClientes): uma por cliente ou sócio
+	CLIENTE: { rotulo: 'Cliente (mala direta)', unidades: ['DOCUMENTO'] },
 };
 
 const UNIDADES = {
@@ -158,6 +160,7 @@ const ITEM_PEDIDO = [
 	v('item.item_ordem_compra', 'Item da ordem de compra', 'numero', '2', { desktop: 'A28', sql: 'pro_orca.ITEM_ORDEM_COMPRA' }),
 	v('item.contato', 'Contato do item', 'texto', 'Eng. Marta', { desktop: 'A75', sql: 'cli_cont.NOME (pro_orca.CONTATO_ID)' }),
 	v('item.volumes_produto', 'Volumes do produto (cadastro)', 'quantidade', '1', { desktop: 'V01', sql: 'cad_prod.VOLUMES' }),
+	v('item.caracteristica', 'Característica do produto (descrição/unidade/valor)', 'texto', 'Potência/W/50000', { sql: 'carac_prod + caracteristicas (a primeira do produto, como a etiqueta de despacho do desktop)' }),
 ];
 
 // ---------------------------------------------------------------- faturamento (cad_nf + mvto_produtos)
@@ -246,10 +249,34 @@ const ENDERECO = [
 	v('endereco.seta_codigo', 'Seta (código C, B, D, E, CD, CE, BD ou BE; use no elemento Seta)', 'codigo', 'CD', { sql: 'enderecamento.seta' }),
 ];
 
+// ---------------------------------------------------------------- mala direta de clientes (EtiqClientes.pas)
+// O endereço (principal, de cobrança ou de entrega) é escolhido na geração; cobrança/entrega sem rua usam o principal.
+const CLIENTE_MALA = [
+	v('cliente.endereco_numero', 'Endereço (rua, número)', 'texto', 'Rua das Acácias, 450', { desktop: 'A6', sql: 'cad_clie.ENDERECO, NUMERO (ou _C / _E)' }),
+	v('cliente.contato', 'Contato principal', 'texto', 'Mariana Souza', { desktop: 'A3', sql: 'cli_cont.NOME (SEQUENCIA = 1)' }),
+	v('cliente.email', 'E-mail', 'texto', 'compras@horizonte.com.br', { sql: 'cad_clie.EMAIL' }),
+	v('cliente.nascimento', 'Data de nascimento / fundação', 'data', '15/03/1985', { sql: 'cad_clie.DATA_NASC' }),
+	v('cliente.vendedor_codigo', 'Código do vendedor', 'numero', '12', { desktop: 'B1', sql: 'cad_clie.VENDEDOR' }),
+	v('cliente.vendedor', 'Nome do vendedor', 'texto', 'Carlos Pereira', { desktop: 'B2', sql: 'cad_vend.NOME' }),
+	v('cliente.vendedor_apelido', 'Apelido do vendedor', 'texto', 'Carlos', { desktop: 'B3', sql: 'cad_vend.APELIDO' }),
+];
+const SOCIO = [
+	v('socio.nome', 'Nome do sócio', 'texto', 'Roberto Almeida', { desktop: 'B8', sql: 'cli_socios.SOCIO' }),
+	v('socio.cpf', 'CPF do sócio', 'codigo', '123.456.789-09', { sql: 'cli_socios.CPF' }),
+	v('socio.nascimento', 'Nascimento do sócio', 'data', '22/08/1970', { desktop: 'B9', sql: 'cli_socios.DATA_NASC' }),
+];
+const MALA = [
+	v('mala.quantidade', 'Quantidade (digitada na tela)', 'numero', '1', { desktop: 'B4', sql: 'digitado na geração, por cliente' }),
+	v('mala.dados1', 'Dados adicionais 1 (digitado na tela)', 'texto', 'Promoção de dezembro', { desktop: 'B5', sql: 'digitado na geração, por cliente' }),
+	v('mala.dados2', 'Dados adicionais 2 (digitado na tela)', 'texto', 'Cupom NATAL10', { desktop: 'B6', sql: 'digitado na geração, por cliente' }),
+	v('mala.dados3', 'Dados adicionais 3 (digitado na tela)', 'texto', 'Válido até 31/12', { desktop: 'B7', sql: 'digitado na geração, por cliente' }),
+];
+
 const comGrupo = (grupo, nivel, lista) => lista.map((x) => ({ ...x, grupo, nivel }));
 
 const DESK_CLIENTE_PEDIDO = { codigo: 'A00', nome: 'A01', apelido: 'A02', endereco: 'A03', cidade_uf: 'A04', documento: 'A05', cep: 'A29', telefone: 'A30', residencial: 'A31', celular: 'A32' };
 const DESK_DEST = { codigo: 'C0', nome: 'C1', apelido: 'C2', documento: 'C3', ie: 'C4', endereco: 'C5', bairro: 'C6', cep: 'C7', cidade: 'C8', uf: 'D0', pais: 'P0', telefone: 'C9' };
+const DESK_CLIENTE_MALA = { codigo: 'A0', nome: 'A1', apelido: 'A2', documento: 'A4', ie: 'A5', bairro: 'A7', cep: 'A8', cidade_uf: 'A9', pais: 'P0', telefone: 'B0' };
 const ENTREGA_PEDIDO_SQL = { nome: 'cad_orca.NOME_CLIENTE_ENTREGA (ou cad_clie.NOME)', endereco: 'cad_clie.*_E quando o CEP de entrega está preenchido; senão o endereço principal' };
 const ENTREGA_NOTA_SQL = { nome: 'cad_nf.NOME_CLIENTE_ENTREGA (ou o destinatário)', endereco: 'cad_nf.*_CLI_FOR quando preenchido; senão cad_clie.*_E (cliente) ou cad_forn (fornecedor)' };
 
@@ -281,6 +308,15 @@ const CATALOGO = {
 		...comGrupo('Cliente', 'documento', pessoa('cliente', DESK_CLIENTE_PEDIDO)),
 		...comGrupo('Entrega', 'documento', ENTREGA({}, ENTREGA_PEDIDO_SQL)),
 		...comGrupo('Volume', 'volume', VOLUME),
+		...comGrupo('Empresa', 'documento', EMPRESA),
+		...comGrupo('Textos digitados', 'extra', EXTRAS),
+		...comGrupo('Outros', 'geral', GERAL),
+	],
+	CLIENTE: [
+		...comGrupo('Cliente', 'documento', [...pessoa('cliente', DESK_CLIENTE_MALA, 'cad_clie (endereço escolhido)'), ...CLIENTE_MALA]
+			.map((x) => (x.chave === 'cliente.complemento' ? { ...x, desktop: 'C0' } : x))),
+		...comGrupo('Sócio', 'documento', SOCIO),
+		...comGrupo('Mala direta', 'documento', MALA),
 		...comGrupo('Empresa', 'documento', EMPRESA),
 		...comGrupo('Textos digitados', 'extra', EXTRAS),
 		...comGrupo('Outros', 'geral', GERAL),

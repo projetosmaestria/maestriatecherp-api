@@ -8,6 +8,9 @@
 #  - Assinatura eletrônica simulada na porta 3096 (demo/assinatura_simulado.js; XKEY Assinatura e D4Sign, com retorno)
 #  - Magento 2 simulado na porta 3094 (demo/magento2_simulado.js; a integração da empresa 1 aponta para ele)
 #  - Loja Integrada simulada na porta 3095 (demo/lojaintegrada_simulado.js; a integração da empresa 1 aponta para ela)
+#  - SIS eCommerce simulada na porta 3085 (demo/sisecommerce_simulado.js; a integração da empresa 1 aponta para ela)
+#  - Demander simulada na porta 3083 (demo/demander_simulado.js; a integração Demander da empresa 1 aponta para ela)
+#  - AnyMarket simulada na porta 3104 (demo/anymarket_simulado.js; a integração AnyMarket da empresa 1 aponta para ela)
 #  - Xkey Marketplace (Plug4Market) simulada na porta 3093 (demo/plug4market_simulado.js; a integração da empresa 1 aponta para ela)
 #  - SEFAZ simulada na porta 3092 (a 3095 é do iFood simulado do módulo Food) (demo/sefaz_dfe_simulado.js; Distribuição DF-e e eventos dos documentos fiscais recebidos)
 #  - Sicoob simulado na porta 3091 (demo/sicoob_simulado.js; cobrança registrada: a API demo chama o simulador no lugar do Sicoob)
@@ -15,6 +18,9 @@
 #  - Inter simulado na porta 3089 e Itaú simulado na porta 3088 (demo/inter_simulado.js e demo/itau_simulado.js; cobrança registrada)
 #  - Google simulado na porta 3087 (demo/google_agenda_simulado.js; OAuth e Calendar do Google Agenda da agenda)
 #  - Receita simulada na porta 3086 (demo/receita_cbs_simulada.js; créditos da CBS)
+#  - Datafrete simulada na porta 3084 (demo/datafrete_simulado.js; cotação de fretes; a integração da empresa 1 aponta para ela)
+#  - PIX simulado na porta 3090 (demo/pix_simulado.js; cobrança PIX do SAX PDV no Sicredi, Sicoob, Inter e Itaú)
+#  - SysNF simulado na porta 3049 (demo/sysnf_simulado.js; NFC-e do SAX PDV, inclusive a contingência offline)
 # Reexecutar reinicia os dois. Log da API: $TMPDIR/saxweb-demo/api.log
 #
 # Variáveis opcionais: PORTA_API (3030), PORTA_FRONT (8095), PORTA_CONCILIADORA (3099), FRONT_DIR (../saxweb3.0, ao lado da pasta da API),
@@ -85,6 +91,45 @@ nohup node "$(dirname "$0")/lojaintegrada_simulado.js" "$PORTA_LOJAINTEGRADA" > 
 echo $! > "$RUN/lojaintegrada.pid"
 # Chave fictícia SÓ do demo para cifrar as chaves da loja gravadas na base demo (nunca use em servidor real)
 LOJAINTEGRADA_CHAVE_DEMO="$(node -e "console.log(require('crypto').createHash('sha256').update('saxweb-demo-lojaintegrada').digest('hex'))")"
+
+# --- SIS eCommerce simulada (nenhum teste chama a loja de verdade; a integração da empresa 1 do demo aponta para cá) ---
+PORTA_SISECOMMERCE="${PORTA_SISECOMMERCE:-3085}"
+if [ -f "$RUN/sisecommerce.pid" ] && kill -0 "$(cat "$RUN/sisecommerce.pid")" 2>/dev/null; then
+  kill "$(cat "$RUN/sisecommerce.pid")"; sleep 1
+fi
+nohup node "$(dirname "$0")/sisecommerce_simulado.js" "$PORTA_SISECOMMERCE" > "$RUN/sisecommerce.log" 2>&1 &
+echo $! > "$RUN/sisecommerce.pid"
+# Chave fictícia SÓ do demo para cifrar o token da loja gravado na base demo (nunca use em servidor real)
+SISECOMMERCE_CHAVE_DEMO="$(node -e "console.log(require('crypto').createHash('sha256').update('saxweb-demo-sisecommerce').digest('hex'))")"
+# --- Demander simulada (nenhum teste chama a Demander de verdade; a integração da empresa 1 do demo aponta para cá) ---
+PORTA_DEMANDER="${PORTA_DEMANDER:-3083}"
+if [ -f "$RUN/demander.pid" ] && kill -0 "$(cat "$RUN/demander.pid")" 2>/dev/null; then
+  kill "$(cat "$RUN/demander.pid")"; sleep 1
+fi
+nohup node "$(dirname "$0")/demander_simulado.js" "$PORTA_DEMANDER" > "$RUN/demander.log" 2>&1 &
+echo $! > "$RUN/demander.pid"
+# Chave fictícia SÓ do demo para cifrar o token da Demander gravado na base demo (nunca use em servidor real)
+DEMANDER_CHAVE_DEMO="$(node -e "console.log(require('crypto').createHash('sha256').update('saxweb-demo-demander').digest('hex'))")"
+# --- Mercos simulada (as bases do servidor de testes têm tokens REAIS de produção: o demo só fala com o simulador; a
+# integração da empresa 1 do demo aponta para cá — demo/dados/mercos.js) ---
+PORTA_MERCOS="${PORTA_MERCOS:-3085}"
+if [ -f "$RUN/mercos.pid" ] && kill -0 "$(cat "$RUN/mercos.pid")" 2>/dev/null; then
+  kill "$(cat "$RUN/mercos.pid")"; sleep 1
+fi
+nohup node "$(dirname "$0")/mercos_simulado.js" "$PORTA_MERCOS" > "$RUN/mercos.log" 2>&1 &
+echo $! > "$RUN/mercos.pid"
+# Chave fictícia SÓ do demo para cifrar os tokens da Mercos gravados na base demo (nunca use em servidor real)
+MERCOS_CHAVE_DEMO="$(node -e "console.log(require('crypto').createHash('sha256').update('saxweb-demo-mercos').digest('hex'))")"
+# --- AnyMarket simulada (nenhum teste chama a AnyMarket de verdade; a integração da empresa 1 do demo aponta para cá —
+# demo/dados/anymarket.js) ---
+PORTA_ANYMARKET="${PORTA_ANYMARKET:-3104}"
+if [ -f "$RUN/anymarket.pid" ] && kill -0 "$(cat "$RUN/anymarket.pid")" 2>/dev/null; then
+  kill "$(cat "$RUN/anymarket.pid")"; sleep 1
+fi
+nohup node "$(dirname "$0")/anymarket_simulado.js" "$PORTA_ANYMARKET" > "$RUN/anymarket.log" 2>&1 &
+echo $! > "$RUN/anymarket.pid"
+# Chave fictícia SÓ do demo para cifrar o token gravado na base demo (nunca use em servidor real)
+ANYMARKET_CHAVE_DEMO="$(node -e "console.log(require('crypto').createHash('sha256').update('saxweb-demo-anymarket').digest('hex'))")"
 
 # --- Xkey Marketplace (Plug4Market) simulada (as bases do servidor de testes têm acessos REAIS de produção: o demo só fala
 # com o simulador; a integração da empresa 1 do demo aponta para cá — demo/dados/xkey_marketplace.js) ---
@@ -168,6 +213,27 @@ if [ -f "$RUN/receita_cbs.pid" ] && kill -0 "$(cat "$RUN/receita_cbs.pid")" 2>/d
 fi
 RECEITA_CBS_DADOS="$RUN/receita_cbs.json" nohup node "$(dirname "$0")/receita_cbs_simulada.js" "$PORTA_RECEITA_CBS" > "$RUN/receita_cbs.log" 2>&1 &
 echo $! > "$RUN/receita_cbs.pid"
+# --- Datafrete simulada (cotação de fretes; nada sai da máquina). A integração da empresa 1 aponta para cá — demo/dados/datafrete.js ---
+PORTA_DATAFRETE="${PORTA_DATAFRETE:-3084}"
+if [ -f "$RUN/datafrete.pid" ] && kill -0 "$(cat "$RUN/datafrete.pid")" 2>/dev/null; then
+  kill "$(cat "$RUN/datafrete.pid")"; sleep 1
+fi
+nohup node "$(dirname "$0")/datafrete_simulado.js" "$PORTA_DATAFRETE" > "$RUN/datafrete.log" 2>&1 &
+echo $! > "$RUN/datafrete.pid"
+# --- PIX simulado (cobrança imediata do SAX PDV nos quatro bancos; nada sai da máquina) ---
+PORTA_PIX="${PORTA_PIX:-3090}"
+if [ -f "$RUN/pix.pid" ] && kill -0 "$(cat "$RUN/pix.pid")" 2>/dev/null; then
+  kill "$(cat "$RUN/pix.pid")"; sleep 1
+fi
+nohup node "$(dirname "$0")/pix_simulado.js" "$PORTA_PIX" > "$RUN/pix.log" 2>&1 &
+echo $! > "$RUN/pix.pid"
+# --- SysNF simulado (NFC-e do SAX PDV, com a rota da contingência; demo/dados/pdv.js aponta a empresa 1 para ele) ---
+PORTA_SYSNF="${PORTA_SYSNF:-3049}"
+if [ -f "$RUN/sysnf.pid" ] && kill -0 "$(cat "$RUN/sysnf.pid")" 2>/dev/null; then
+  kill "$(cat "$RUN/sysnf.pid")"; sleep 1
+fi
+nohup node "$(dirname "$0")/sysnf_simulado.js" "$PORTA_SYSNF" > "$RUN/sysnf.log" 2>&1 &
+echo $! > "$RUN/sysnf.pid"
 # Chave dos acessos do Google Agenda no demo (só dados fictícios; derivada de um texto fixo)
 CHAVE_GOOGLE_DEMO="$(node -e "console.log(require('crypto').createHash('sha256').update('saxweb-demo-google-agenda').digest('hex'))")"
 # Chave de criptografia das credenciais da cobrança no demo (só dados fictícios; derivada de um texto fixo)
@@ -175,17 +241,22 @@ CHAVE_COBRANCA_DEMO="$(node -e "console.log(require('crypto').createHash('sha256
 
 # As variáveis do ambiente prevalecem sobre o .env (dotenv não sobrescreve): o demo usa sempre o MySQL local
 # (DEMO_DB_HOST/DEMO_DB_PORT) com uma empresa só (MULTI_EMPRESA=N), mesmo com o .env apontando para outra
-# base ou com várias empresas. O XKEYchat do demo aponta para o simulador (demo/dados/xkeychat.js grava a URL local);
+# base ou com várias empresas. O serviço do SAX desktop (transmissão de notas, impressões: API_HOST) fica num endereço local
+# fechado (porta 9): o .env pode apontar para um servidor real e nada do demo pode chegar a ele. O XKEYchat do demo aponta para o simulador (demo/dados/xkeychat.js grava a URL local);
 # XKEYCHAT_LIBERADO e XKEYCHAT_AGENDADO ficam vazios (nada sai da máquina; sem rotinas agendadas)
 XKEYCHAT_LIBERADO= XKEYCHAT_AGENDADO= \
 MAGENTO2_LIBERADO= MAGENTO2_AGENDADO= MAGENTO2_CHAVE_CRIPTOGRAFIA="$MAGENTO2_CHAVE_DEMO" \
 LOJAINTEGRADA_LIBERADO= LOJAINTEGRADA_AGENDADO= LOJAINTEGRADA_CHAVE_CRIPTOGRAFIA="$LOJAINTEGRADA_CHAVE_DEMO" \
+SISECOMMERCE_LIBERADO= SISECOMMERCE_AGENDADO= SISECOMMERCE_CHAVE_CRIPTOGRAFIA="$SISECOMMERCE_CHAVE_DEMO" \
+DEMANDER_LIBERADO= DEMANDER_AGENDADO= DEMANDER_CHAVE_CRIPTOGRAFIA="$DEMANDER_CHAVE_DEMO" \
+MERCOS_LIBERADO= MERCOS_AGENDADO= MERCOS_CHAVE_CRIPTOGRAFIA="$MERCOS_CHAVE_DEMO" \
+ANYMARKET_LIBERADO= ANYMARKET_AGENDADO= ANYMARKET_CHAVE_CRIPTOGRAFIA="$ANYMARKET_CHAVE_DEMO" ANYMARKET_URL_FOTOS="http://localhost:$PORTA_API" \
 PLUG4MARKET_LIBERADO= PLUG4MARKET_AGENDADO= PLUG4MARKET_CHAVE_CRIPTOGRAFIA="$PLUG4MARKET_CHAVE_DEMO" \
 ASSINATURA_LIBERADA= ASSINATURA_RETORNO_URL="http://127.0.0.1:$PORTA_API" \
 CONCILIADORA_URL_SIMULADA="http://127.0.0.1:$PORTA_CONCILIADORA/api" OPEN_FINANCE_SIMULADO=S \
 PROJURIS_URL_API="http://127.0.0.1:$PORTA_PROJURIS" PROJURIS_URL_AUTH="http://127.0.0.1:$PORTA_PROJURIS/auth/token" PROJURIS_LIBERADO= PROJURIS_AGENDADO= \
 DFE_LIBERADO= DFE_AGENDADO= DFE_CHAVE_CRIPTOGRAFIA="$DFE_CHAVE_DEMO" \
-CBS_LIBERADO= CBS_AGENDADO= CBS_URL_API="http://127.0.0.1:$PORTA_RECEITA_CBS" \
+DATAFRETE_LIBERADO= CBS_LIBERADO= CBS_AGENDADO= CBS_URL_API="http://127.0.0.1:$PORTA_RECEITA_CBS" \
 DFE_URL_NFE_DIST_HOMOLOGACAO="$SEFAZ_SIM/NFeDistribuicaoDFe/NFeDistribuicaoDFe.asmx" DFE_URL_NFE_DIST_PRODUCAO="$SEFAZ_SIM/NFeDistribuicaoDFe/NFeDistribuicaoDFe.asmx" \
 DFE_URL_NFE_EVENTO_HOMOLOGACAO="$SEFAZ_SIM/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx" DFE_URL_NFE_EVENTO_PRODUCAO="$SEFAZ_SIM/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx" \
 DFE_URL_CTE_DIST_HOMOLOGACAO="$SEFAZ_SIM/CTeDistribuicaoDFe/CTeDistribuicaoDFe.asmx" DFE_URL_CTE_DIST_PRODUCAO="$SEFAZ_SIM/CTeDistribuicaoDFe/CTeDistribuicaoDFe.asmx" \
@@ -193,11 +264,13 @@ DFE_URL_CTE_EVENTO_HOMOLOGACAO="$SEFAZ_SIM/CTeRecepcaoEventoV4/CTeRecepcaoEvento
 COBRANCA_SICOOB_URL="http://127.0.0.1:$PORTA_SICOOB/cobranca-bancaria/v3" COBRANCA_SICOOB_TOKEN_URL="http://127.0.0.1:$PORTA_SICOOB/token" \
 COBRANCA_CRESOL_URL="http://127.0.0.1:$PORTA_CRESOL" COBRANCA_CRESOL_TOKEN_URL="http://127.0.0.1:$PORTA_CRESOL/token" COBRANCA_CRESOL_APP_SECRET=segredo-demo-cresol \
 COBRANCA_INTER_URL="http://127.0.0.1:$PORTA_INTER" COBRANCA_ITAU_URL="http://127.0.0.1:$PORTA_ITAU" \
+PDV_PIX_SIMULADOR_URL="http://127.0.0.1:$PORTA_PIX" SYSNF_TOKEN=token-app-demo \
 COBRANCA_CHAVE_CRIPTOGRAFIA="$CHAVE_COBRANCA_DEMO" COBRANCA_MOVIMENTO_ESPERA_MS=300 \
 GOOGLE_AGENDA_CLIENT_ID=cliente-demo-google GOOGLE_AGENDA_CLIENT_SECRET=segredo-demo-google GOOGLE_AGENDA_CHAVE="$CHAVE_GOOGLE_DEMO" \
 GOOGLE_AGENDA_REDIRECT_URI="http://localhost:$PORTA_API/google_agenda/retorno" GOOGLE_AGENDA_AGENDADO= \
 GOOGLE_AGENDA_AUTH_URL="http://127.0.0.1:$PORTA_GOOGLE/o/oauth2/v2/auth" GOOGLE_AGENDA_TOKEN_URL="http://127.0.0.1:$PORTA_GOOGLE/token" \
 GOOGLE_AGENDA_REVOKE_URL="http://127.0.0.1:$PORTA_GOOGLE/revoke" GOOGLE_AGENDA_API_URL="http://127.0.0.1:$PORTA_GOOGLE/calendar/v3" \
+API_HOST=127.0.0.1 API_PORT=9 \
 MULTI_EMPRESA=N DB_HOST="${DEMO_DB_HOST:-127.0.0.1}" DB_PORT="${DEMO_DB_PORT:-3307}" DB_PREFIX=demo PORT="$PORTA_API" nohup node -r ./demo/sem-cron.js app.js > "$RUN/api.log" 2>&1 &
 echo $! > "$RUN/api.pid"
 for i in $(seq 1 30); do

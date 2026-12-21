@@ -582,6 +582,11 @@ async function excluir(t, { sessao }) {
 	return s;
 }
 
+/** "Caixa Nextop" da sessão (mov_caixa.NEXTOP_ID, do desktop): gravado na abertura pelo SAX PDV (services/vendas/pdv/nextop.js). */
+async function gravarCaixaNextop(t, sessao, caixaNextop) {
+	await b.executar(`UPDATE ${b.FIN()}.mov_caixa SET NEXTOP_ID = :n WHERE CODIGO = :sessao`, { n: caixaNextop || null, sessao: Number(sessao) }, t);
+}
+
 module.exports = {
 	SITUACOES, ESPECIES, TIPOS_LANCAMENTO, SALDOS_ZERADOS,
 	condicaoSessoes, sqlComponentes, sqlCreditos, sqlChequesRecebidos, saldosDosComponentes, saldos, saldosDaSessao, totais, totalGeral, gravarSaldos,
@@ -589,4 +594,5 @@ module.exports = {
 	SQL_SESSAO, montarSessao, ler, abertaDoUsuario, caixasDisponiveis, abrir, fechar, reabrir,
 	lancar, excluirLancamento, transferirContaParaCaixa, transferirCaixaParaConta, transferirCaixaParaCaixa,
 	planoValido, planoPadraoTransferencias, temMovimento, liberarCheques, encerrar, estornarEncerramento, vinculosDaSessao, excluir,
+	gravarCaixaNextop,
 };

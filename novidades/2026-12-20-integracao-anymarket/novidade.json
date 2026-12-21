@@ -1,0 +1,9 @@
+{
+  "titulo": "Integração com a AnyMarket no SAX Web",
+  "descricao": "A integração com a AnyMarket (hub do Mercado Livre, Shopee, Amazon e outros marketplaces) agora também pode ser feita pelo SAX Web, como no SAX desktop: os pedidos dos marketplaces entram no SAX a cada 5 minutos ou pelo botão \"Sincronizar agora\", e o estoque, o preço, a nota, o rastreio e os cancelamentos voltam para a AnyMarket pela fila de envio.\nOnde fica: Parâmetros e Configurações > Integrações > AnyMarket. Em cada empresa você escolhe quem processa a integração (SAX desktop ou SAX Web), informa o token, os vendedores por marketplace e as regras de estoque e preço. Em \"Pedidos importados\" estão os pedidos lidos, com os que ficaram com erro e o botão para reprocessar.\nO código de cada produto, grade ou padronizado na AnyMarket fica no menu Mais ações > AnyMarket da listagem; a forma de envio de cada transportadora, no cadastro do fornecedor, cartão AnyMarket.\nPermissões: 1014 - Parâmetros das integrações (consultar e alterar) e 433 - Integrações (Integrar Objetos, Sincronizar Pedidos e Excluir Pendências AnyMarket).",
+  "modulo": 11,
+  "data_inicio": "2026-12-20",
+  "data_fim": "2027-01-19",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-integracao-anymarket/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

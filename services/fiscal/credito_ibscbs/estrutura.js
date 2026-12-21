@@ -1,7 +1,8 @@
 const bancoEmpresa = require('../../../utils/banco_empresa');
 const b = require('../dfe/banco');
 
-/* O que o banco da empresa atual tem: tabelas desta tela, XML dos documentos recebidos e uso pessoal do produto. */
+/* O que o banco da empresa atual tem: tabelas desta tela, XML dos documentos recebidos, uso pessoal do produto e o crédito
+ * presumido (script_creditos_ibscbs_presumido; sem ele, o crédito presumido fica fora e a tela funciona como antes). */
 
 class ErroCredito extends Error {
 	constructor(status, mensagem, extra = {}) { super(mensagem); this.status = status; Object.assign(this, extra); }
@@ -22,8 +23,9 @@ async function estrutura() {
 		(SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = :pri AND TABLE_NAME = 'dfe_documento_xml') dfe,
 		(SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = :pri AND TABLE_NAME = 'mvto_produtos_ibscbs') nota,
 		(SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = :pri AND TABLE_NAME = 'empresa_parametros' AND COLUMN_NAME = 'credito_ibscbs_exigir_extincao') parametro,
-		(SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = :pub AND TABLE_NAME = 'cad_prod' AND COLUMN_NAME = 'USO_CONSUMO_PESSOAL') pessoal`, { pri: `${p}_principal`, pub: `${p}_publico` });
-	g.valor = { tabelas: Number(l.tabelas) === 5, dfe: Number(l.dfe) === 1, nota: Number(l.nota) === 1, parametro: Number(l.parametro) === 1, pessoal: Number(l.pessoal) === 1 };
+		(SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = :pub AND TABLE_NAME = 'cad_prod' AND COLUMN_NAME = 'USO_CONSUMO_PESSOAL') pessoal,
+		(SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = :pri AND TABLE_NAME = 'credito_ibscbs_documento' AND COLUMN_NAME = 'PRESUMIDO_CBS') presumido`, { pri: `${p}_principal`, pub: `${p}_publico` });
+	g.valor = { tabelas: Number(l.tabelas) === 5, dfe: Number(l.dfe) === 1, nota: Number(l.nota) === 1, parametro: Number(l.parametro) === 1, pessoal: Number(l.pessoal) === 1, presumido: Number(l.presumido) === 1 };
 	return g.valor;
 }
 

@@ -33,10 +33,10 @@ async function aguardarVez(chave, porSegundo) {
 
 /**
  * requisicao({ url, metodo, cabecalhos, corpo (objeto → JSON | string), form (objeto → x-www-form-urlencoded),
- *              cert, key, ca, limite: { chave, porSegundo } })
+ *              cert, key, ca, passphrase, limite: { chave, porSegundo } })
  * Devolve { status, corpo (texto), json (ou null), cabecalhos }. Falha de rede: ErroCobranca 502 com transitorio = true.
  */
-async function requisicao({ url, metodo = 'GET', cabecalhos = {}, corpo = null, form = null, cert = null, key = null, ca = null, limite = null }) {
+async function requisicao({ url, metodo = 'GET', cabecalhos = {}, corpo = null, form = null, cert = null, key = null, ca = null, passphrase = null, limite = null }) {
 	if (!liberado(url)) {
 		throw new ErroCobranca(503, 'As chamadas ao banco estão desligadas neste servidor (COBRANCA_BANCARIA_LIBERADO). Use o simulador ou fale com o suporte da Xkey.', { transitorio: false });
 	}
@@ -57,7 +57,7 @@ async function requisicao({ url, metodo = 'GET', cabecalhos = {}, corpo = null, 
 	return new Promise((resolve, reject) => {
 		const req = modulo.request({
 			host: u.hostname, port: u.port || undefined, path: `${u.pathname}${u.search}`, method: metodo, headers: h,
-			...(u.protocol === 'https:' ? { cert: cert || undefined, key: key || undefined, ca: ca || undefined, minVersion: 'TLSv1.2' } : {}),
+			...(u.protocol === 'https:' ? { cert: cert || undefined, key: key || undefined, ca: ca || undefined, passphrase: passphrase || undefined, minVersion: 'TLSv1.2' } : {}),
 			timeout: TEMPO_LIMITE_MS,
 		}, (res) => {
 			const partes = [];

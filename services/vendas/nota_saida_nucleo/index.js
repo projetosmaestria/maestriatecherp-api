@@ -31,7 +31,8 @@ const { arred } = regras;
  * grupo é reservado por quem chama (agrupamento.comTrava('R', ...)).
  * @param {object} t transação
  * @param {object} p { filial, cliente, responsavel, nota, numero, serie: { CODIGO, NOME }, plano, depart, vendedor,
- *   historico, projeto, atividade, moeda, empresa (linha de empresas), hoje, parcelas: [{ parcela, valor, vencimento,
+ *   historico, projeto, atividade, moeda, indiceMoeda (cotação: grava o índice e o valor convertido, como o desktop em
+ *   FuncoesVendas.pas l. 8345-8359), empresa (linha de empresas), hoje, parcelas: [{ parcela, valor, vencimento,
  *   tipo_recebimento, origem?, acrescimo? }] }
  * @returns {Promise<Array<{ codigo, cliente, responsavel?, parcela, valor, vencimento, documento }>>}
  */
@@ -53,6 +54,8 @@ async function gravarTitulosReceber(t, p) {
 			CARTORIO: '0000-00-00', CAUCAO: '0000-00-00', COD_CAIXA: 0, OBS_PERDIDO: '', COMPETENCIA: p.hoje.competencia,
 			ID_PROJETO: num(p.projeto) || null, ID_ATIVIDADE: num(p.atividade) || null, PARCELA_ID: parc.origem || null,
 			MOEDA_ID: num(p.moeda) || null,
+			indice_moeda: num(p.moeda) && num(p.indiceMoeda) > 0 ? num(p.indiceMoeda) : null,
+			VALOR_MOEDA_CONVERTIDO: num(p.moeda) && num(p.indiceMoeda) > 0 ? arred(num(parc.valor) / num(p.indiceMoeda)) : null,
 		};
 		const codigo = await colunas.inserir(t, b.FIN, 'ct_receb', { ...base, CLIENTE: num(p.cliente), CHAVE_MVTO: p.nota, AGRUP_ORIGEM: 0, AGRUP_DESTINO: grupo });
 		gravados.push({ codigo, cliente: num(p.cliente), parcela: parc.parcela, valor: arred(parc.valor), vencimento: parc.vencimento, documento: base.DOCUMENTO });
@@ -90,12 +93,13 @@ class ErroCredito extends Error {
  * @param {object} p { entrada (para conferirFaturamento), req, transaction, permissao: { codigo, nome }, liberar }
  * @returns {Promise<object|null>} a conferência (com `liberado: true` quando liberada)
  */
-async function conferirCredito({ entrada, req, transaction, permissao, liberar = false }) {
+async function conferirCredito({ entrada, req, transaction, permissao, liberar = false, autorizado = false }) {
 	const bloqueio = require('../bloqueio_venda');
 	if (typeof bloqueio.conferirFaturamento !== 'function') return null;
 	const conferencia = await bloqueio.conferirFaturamento(entrada, { transaction });
 	if (!conferencia || !conferencia.bloqueado) return conferencia;
-	const podeLiberar = !conferencia.recusado && await helper.verificarPermissao(permissao.codigo, req && req.userId);
+	// autorizado: liberação feita na hora por um supervisor (SAX PDV, senha na estação)
+	const podeLiberar = !conferencia.recusado && (autorizado || await helper.verificarPermissao(permissao.codigo, req && req.userId));
 	if (liberar && podeLiberar) return { ...conferencia, liberado: true };
 	throw new ErroCredito(conferencia, podeLiberar, permissao);
 }

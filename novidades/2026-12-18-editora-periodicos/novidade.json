@@ -1,0 +1,9 @@
+{
+  "titulo": "Editora no SAX Web: periódicos, tipos e periodicidades",
+  "descricao": "O módulo Editora chegou ao SAX Web. Em Editora > Cadastro ficam os Tipos de periódico, as Periodicidades e os Periódicos, com filtros, colunas à escolha, filtro avançado, exportação em Excel, CSV e PDF e histórico de alterações.\n\nNo cadastro do periódico você define o tipo, a periodicidade, o editor responsável, o dia de publicação e o valor do exemplar, e monta os planos de assinatura (tabela de preço, periodicidade da cobrança, mídia, quantidade de edições, valor e promoção) na mesma tela. Clique num periódico da lista para ver a prévia com os planos e as últimas edições.\n\nAs demais telas da Editora continuam no SAX desktop e aparecem no menu com a marca \"desktop\".",
+  "modulo": 10,
+  "data_inicio": "2026-12-18",
+  "data_fim": "2027-01-17",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-periodicos/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

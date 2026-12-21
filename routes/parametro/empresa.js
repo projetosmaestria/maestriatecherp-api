@@ -4,6 +4,10 @@ var verificarjwt = require("../../middlewares/verificarjwt");
 var empresa = require("../../controllers/parametro/empresa");
 var integracaoConciliadora = require("../../controllers/parametro/integracao_conciliadora");
 var integracaoProjuris = require("../../controllers/parametro/integracao_projuris");
+var integracaoBalanca = require("../../controllers/parametro/integracao_balanca");
+var integracaoD4sign = require("../../controllers/parametro/integracao_d4sign");
+var integracaoDatafrete = require("../../controllers/parametro/integracao_datafrete");
+var integracaoNextop = require("../../controllers/parametro/integracao_nextop");
 
 /* GET empresas (formato antigo: selects de empresa das telas, PDFs e aplicativo — não muda) */
 router.get('/', verificarjwt, (req, res) => {
@@ -88,6 +92,40 @@ router.post('/:id/integracao_projuris/sincronizar', verificarjwt, (req, res) => 
 	integracaoProjuris.sincronizar(req, res);
 });
 
+/* Integração com as balanças (Parâmetros e Configurações > Integrações > Balanças): carga de produtos */
+router.get('/:id/integracao_balanca', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = 'Balanças etiquetadoras da empresa (tabela balancas do SAX desktop): modelo (código do desktop, 0 Filizola a 9 Toledo MGV5 Ver1), pasta onde a carga é gravada, se está ativa e quantos produtos tem; e se a integração está ligada (ativo). Traz a lista de modelos. Permissão 1014.01 (ou 315.01).' */
+	integracaoBalanca.obter(req, res);
+});
+router.put('/:id/integracao_balanca', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = 'Grava a integração com as balanças (1014.03 ou 315.03). Corpo: ativo (S/N) e balancas [{ id (vazio = nova), modelo, caminho, ativa (S/N) }], um modelo por empresa. Balança fora da lista é excluída; com produtos vinculados responde 409 (inative). Para ligar, ao menos uma balança ativa (422).' */
+	integracaoBalanca.salvar(req, res);
+});
+
+/* Integração com a D4Sign (Parâmetros e Configurações > Integrações > D4Sign; assinatura eletrônica) */
+router.get('/:id/integracao_d4sign', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = 'Configuração da assinatura eletrônica pela D4Sign da empresa (tabela integracao_assinaturaeletronicad4sign do SAX desktop): ativo, ambiente (producao, sandbox ou outro) e url, salva_contrato, altera_status, status_solicitacao e status_concluida (com os nomes), cofre_padrao e pasta_padrao. Token e chave nunca são devolvidos: só possui_token e possui_chave. colunas_web diz se a base já tem as colunas do SAX Web. Permissão 1014.01 (ou 315.01).' */
+	integracaoD4sign.obter(req, res);
+});
+router.put('/:id/integracao_d4sign', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = 'Grava a integração com a D4Sign (1014.03 ou 315.03). Corpo: ativo (S/N), ambiente (producao, sandbox, outro + url), token e chave (vazios mantêm os atuais), salva_contrato (S/N), altera_status (S/N), status_solicitacao e status_concluida (códigos de status; sem altera_status ficam zerados, como o desktop), cofre_padrao e pasta_padrao (uuid). Para ligar, o token precisa estar informado; status inexistente responde 422. Com auditoria.' */
+	integracaoD4sign.salvar(req, res);
+});
+router.post('/:id/integracao_d4sign/testar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = 'Testa o acesso à D4Sign (1014.06 ou 315.03): lista os cofres da conta { ok, cofres: [{ uuid, nome }] } ou { ok: false, motivo }. ambiente/url, token e chave do corpo substituem os gravados no teste, sem gravar.' */
+	integracaoD4sign.testar(req, res);
+});
+router.post('/:id/integracao_d4sign/pastas', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = 'Pastas de um cofre da D4Sign { cofre } → { pastas: [{ uuid, nome }] }, para escolher a pasta padrão (1014.06 ou 315.03). Acesso como no teste.' */
+	integracaoD4sign.pastas(req, res);
+});
+
 /* Integração com a Conciliadora (Parâmetros e Configurações > Integrações > Conciliadora) */
 router.get('/:id/integracao_conciliadora', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Empresas']
@@ -119,6 +157,36 @@ router.get('/:id/integracao_conciliadora/meios_captura', verificarjwt, (req, res
 	/* #swagger.tags = ['Empresas']
 	   #swagger.description = 'Meios de captura da Conciliadora (GET /MeiosCaptura), para o cadastro do cartão. Guardados por 10 minutos.' */
 	integracaoConciliadora.meiosCaptura(req, res);
+});
+
+/* Integração com a Datafrete (Parâmetros e Configurações > Integrações > Datafrete) */
+router.get('/:id/integracao_datafrete', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = 'Configuração da cotação de fretes Datafrete da empresa (tabela integracao_datafrete do SAX desktop; 1014.01 ou 315.01). O token nunca é devolvido: vem só acesso_configurado.' */
+	integracaoDatafrete.obter(req, res);
+});
+router.put('/:id/integracao_datafrete', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = `Grava a integração com a Datafrete (1014.03 ou, na transição, 315.03). Corpo: ativo (S/N), url, token, sku (CODIGO, IDENTIFICACAO_1, IDENTIFICACAO_2), ordem (MENOR_VALOR, MENOR_PRAZO), unidade (CENTIMETRO, METRO), largura, altura e comprimento (códigos das características).<br>
+	   Token vazio mantém o atual. Para ligar: URL, token e as três características. Responde 422 com a lista dos campos a revisar.` */
+	integracaoDatafrete.salvar(req, res);
+});
+router.post('/:id/integracao_datafrete/testar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = 'Testa a Datafrete (1014.06 ou, na transição, 315.03) simulando o frete de uma caixa de 1 kg da empresa para o próprio CEP. Não grava nada. Campos do corpo (url, token, ordem) substituem os gravados no teste. Responde { ok, opcoes, transportadoras } ou { ok: false, motivo }.' */
+	integracaoDatafrete.testar(req, res);
+});
+
+/* Integração com a Nextop (Parâmetros e Configurações > Integrações > Nextop) */
+router.get('/:id/integracao_nextop', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = 'Configuração da Nextop (monitoramento do caixa) da empresa: tabela integracao_nextop do SAX desktop, mais as estações do SAX PDV com o caixa da Nextop de cada uma e os tipos de recebimento com a espécie da Nextop. Permissão 1014.01 (ou 315.01).' */
+	integracaoNextop.obter(req, res);
+});
+router.put('/:id/integracao_nextop', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = 'Grava a configuração da Nextop da empresa (permissão 1014.03 ou, na transição, 315.03). Corpo: ativo (S/N), servidor (IP ou nome, sem porta), porta (1 a 65535), integrar_pedido (S/N) e caixa_pedido (1 a 999, obrigatório para integrar a separação de pedidos). Responde 422 com a lista dos campos a revisar.' */
+	integracaoNextop.salvar(req, res);
 });
 
 /* GET empresa (com setor_padrao_pedido e setores_empresa: setor de estoque dos pedidos, como o desktop) */

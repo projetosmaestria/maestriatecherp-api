@@ -15,6 +15,8 @@ const { QueryTypes } = require('sequelize');
 const contatos = require('./fornecedor_contatos');
 const opcaoSimples = require('../../utils/opcao_simples_ibscbs');
 const documentos = require('../../utils/documentos');
+const datafreteCampo = require('../../utils/datafrete_campo');
+const modulos = require('../../utils/modulos_cliente');
 
 // Permissões de Cadastros > Colaboradores > Configurar Permissões > Cadastros > 002 - Fornecedores
 const PERMISSAO_NOVO = '002.02';
@@ -47,7 +49,8 @@ const LOG = {
 		atividade_id: 'Atividade do projeto', cliente_copia_id: 'Cliente cópia', banco: 'Banco', agencia: 'Agência', conta: 'Conta',
 		nome_titular_conta: 'Titular da conta', chave_pix: 'Chave PIX', prazo_entrega_estado: 'Prazos de entrega por UF',
 		marketplace: 'IDs nos marketplaces', transportadora_mercos: 'IDs no Mercos', contatos: 'Contatos',
-		opcao_simples_ibscbs: opcaoSimples.ROTULO,
+		opcao_simples_ibscbs: opcaoSimples.ROTULO, datafrete_id: datafreteCampo.ROTULO,
+		agrup_chamadacap: 'Agrupa os imóveis na chamada de capital',
 	},
 };
 // Bancos do cliente que também guardam o código do fornecedor (as tabelas sem prefixo ficam no _publico)
@@ -115,6 +118,7 @@ async function comContatos(f) {
 	if (!f) return f;
 	const registro = { ...f, contatos: contatos.paraLog(await contatos.ler(f.codigo)) };
 	if (await opcaoSimples.disponivel('cad_forn')) registro.opcao_simples_ibscbs = opcaoSimples.OPCOES[await opcaoSimples.ler('cad_forn', f.codigo)];
+	registro.datafrete_id = (await datafreteCampo.ler(f.codigo)) || '';
 	return registro;
 }
 
@@ -233,10 +237,50 @@ module.exports.codigosFiltrados = async function(req, filtros = {}) {
 /** GET /fornecedor/parametros: opções do formulário que dependem do script aplicado na base da empresa. */
 module.exports.parametros = async function(req, res) {
 	try {
-		res.json({ tem_opcao_simples_ibscbs: await opcaoSimples.disponivel('cad_forn'), opcoes_simples_ibscbs: opcaoSimples.OPCOES })
+		res.json({
+			tem_opcao_simples_ibscbs: await opcaoSimples.disponivel('cad_forn'), opcoes_simples_ibscbs: opcaoSimples.OPCOES,
+			tem_datafrete: await datafreteCampo.integracaoAtiva(req).catch(() => false),
+			// Módulo Shopping liberado: a tela mostra "Agrupar/desagrupar na chamada de capital" e o campo na prévia
+			chamada_capital: await modulos.ativo('shopping').catch(() => false),
+		})
 	} catch (erro) {
 		console.log(erro)
 		res.status(500).json({ message: 'Não foi possível carregar as opções do cadastro de fornecedores.' })
+	}
+}
+
+/**
+ * PUT /fornecedor/:id/chamada-capital { agrupar: 'S' | 'N' } — "Agrupar/desagrupar proprietário na chamada de capital"
+ * do desktop (u_consultafornecedor.pas, ppAgruparFaturChamadaCapClick): com S, os imóveis do proprietário saem num
+ * só faturamento na chamada de capital do Shopping. Só com o módulo Shopping liberado; exige Alterar (002.03), como
+ * qualquer alteração do cadastro (o desktop não conferia permissão), e grava a auditoria.
+ */
+module.exports.chamadaCapital = async function(req, res) {
+	if (!await helper.verificarPermissao(PERMISSAO_ALTERAR, req.userId)) return semPermissao(res, 'alterar', 'Alterar (002.03)')
+	try {
+		if (!await modulos.ativo('shopping').catch(() => false)) {
+			return res.status(422).json({ message: 'O agrupamento na chamada de capital só vale com o módulo Shopping liberado para a empresa.' })
+		}
+		const agrupar = String((req.body || {}).agrupar || '').toUpperCase()
+		if (!['S', 'N'].includes(agrupar)) return res.status(422).json({ message: 'Informe agrupar = S ou N.', erros: ['Informe agrupar = S ou N.'] })
+		const codigo = Number(helper.verificarDecodificarPk(req.params.id)) || 0
+		const [f] = await publico.query('SELECT CODIGO codigo, TRIM(RAZAO_SOCIAL) razao_social, AGRUP_CHAMADACAP agrup_chamadacap FROM cad_forn WHERE CODIGO = :codigo',
+			{ replacements: { codigo }, type: QueryTypes.SELECT })
+		if (!f) return res.status(404).json({ message: 'Fornecedor não encontrado.' })
+		if (f.agrup_chamadacap !== agrupar) {
+			await publico.query('UPDATE cad_forn SET AGRUP_CHAMADACAP = :agrupar WHERE CODIGO = :codigo', { replacements: { agrupar, codigo } })
+			await auditoria.registrar(req, {
+				...LOG, registroId: codigo, acao: 'A', antes: { agrup_chamadacap: f.agrup_chamadacap }, depois: { agrup_chamadacap: agrupar },
+				descricao: `${f.razao_social}: ${agrupar === 'S' ? 'agrupou' : 'desagrupou'} os imóveis na chamada de capital`,
+			})
+		}
+		res.json({
+			codigo: helper.verificarCodificarPk(codigo), agrup_chamadacap: agrupar,
+			message: agrupar === 'S' ? 'Os imóveis deste proprietário serão agrupados no faturamento da chamada de capital.' : 'Os imóveis deste proprietário serão faturados separadamente na chamada de capital.',
+		})
+	} catch (erro) {
+		console.error('Chamada de capital do fornecedor:', erro)
+		res.status(500).json({ message: 'Não foi possível alterar o agrupamento na chamada de capital agora.' })
 	}
 }
 
@@ -252,6 +296,8 @@ module.exports.read = async function(req, res) {
 			fornecedor.contatos = await contatos.ler(fornecedor.codigo)
 			fornecedor.tem_opcao_simples_ibscbs = await opcaoSimples.disponivel('cad_forn')
 			fornecedor.opcao_simples_ibscbs = await opcaoSimples.ler('cad_forn', fornecedor.codigo)
+			fornecedor.tem_datafrete = await datafreteCampo.integracaoAtiva(req).catch(() => false)
+			fornecedor.datafrete_id = await datafreteCampo.ler(fornecedor.codigo)
 			fornecedor.codigo = helper.verificarCodificarPk(fornecedor.codigo)
 		}
 		res.json(fornecedor)
@@ -284,12 +330,17 @@ module.exports.create = async function(req, res) {
 		if (repetido) return res.status(422).json({ message: repetido, erros: [repetido] })
 		const simples = opcaoSimplesDoCorpo(req)
 		if (simples.erro) return res.status(422).json({ message: simples.erro, erros: [simples.erro] })
+		const df = datafreteCampo.doCorpo(req.body)
+		const dfErro = df.problema || (df.veio ? await datafreteCampo.repetido(df.valor, 0) : null)
+		if (dfErro) return res.status(422).json({ message: dfErro, erros: [dfErro] })
 		const ct = await contatosDoCorpo(req, res, 0)
 		if (ct.resposta) return ct.resposta
 		const fornecedor = await FornecedorService.create(req.body);
 		if (fornecedor && ct.lista) await contatos.gravar(fornecedor.codigo, ct.lista)
 		if (fornecedor) await opcaoSimples.gravar('cad_forn', fornecedor.codigo, simples.valor)
+		if (fornecedor && df.veio) await datafreteCampo.gravar(fornecedor.codigo, df.valor)
 		await auditoria.registrar(req, { ...LOG, registroId: fornecedor && fornecedor.codigo, acao: 'I', depois: await comContatos(fornecedor), descricao: descricaoLog(fornecedor) })
+		await require('../../services/integracao/mercos/enfileirar').aoGravar('FORNECEDOR', Number(helper.verificarDecodificarPk(fornecedor && fornecedor.codigo)))
 		res.json(fornecedor);
 	}catch(erro){
 		if(erro instanceof FornecedorService.VinculoInvalido) return res.status(422).json({ message: erro.message })
@@ -308,6 +359,9 @@ module.exports.update = async function(req, res) {
 
 		const simples = opcaoSimplesDoCorpo(req)
 		if (simples.erro) return res.status(422).json({ message: simples.erro, erros: [simples.erro] })
+		const df = datafreteCampo.doCorpo(pReq)
+		const dfErro = df.problema || (df.veio ? await datafreteCampo.repetido(df.valor, pReq.codigo) : null)
+		if (dfErro) return res.status(422).json({ message: dfErro, erros: [dfErro] })
 		const antes = await comContatos(await FornecedorService.details({ codigo: pReq.codigo }))
 		if (!antes) return res.status(404).json({ message: 'Fornecedor não encontrado.' })
 		const ct = await contatosDoCorpo(req, res, pReq.codigo)
@@ -320,9 +374,11 @@ module.exports.update = async function(req, res) {
 		if(!fornecedor) return res.status(404).json({ message: 'Fornecedor não encontrado.' })
 		if (ct.lista) await contatos.gravar(pReq.codigo, ct.lista)
 		await opcaoSimples.gravar('cad_forn', pReq.codigo, simples.valor)
+		if (df.veio) await datafreteCampo.gravar(pReq.codigo, df.valor)
 
 		const depois = await comContatos(await FornecedorService.details({ codigo: pReq.codigo }))
 		await auditoria.registrar(req, { ...LOG, registroId: pReq.codigo, acao: 'A', antes, depois, descricao: descricaoLog(depois) })
+		await require('../../services/integracao/mercos/enfileirar').aoGravar('FORNECEDOR', Number(helper.verificarDecodificarPk(pReq.codigo)))
 		
 		fornecedor.codigo = helper.verificarCodificarPk(fornecedor.codigo)
 		
@@ -358,10 +414,12 @@ module.exports.delete = async function(req, res) {
 			return res.status(409).json({ message: `Fornecedor em uso não pode ser excluído; inative o cadastro.${nenhum} ${bloqueados.join('; ')}`, bloqueados })
 		}
 
+		const codigosMercos = await require('../../services/integracao/mercos/enfileirar').codigosNaMercos('FORNECEDOR', fornecedores.map((f) => Number(f.codigo)))
 		await FornecedorService.delete(fornecedores.map((f) => Number(f.codigo)))
 		for (const antes of fornecedores) {
 			await auditoria.registrar(req, { ...LOG, registroId: antes.codigo, acao: 'E', antes, descricao: descricaoLog(antes) })
 		}
+		await require('../../services/integracao/mercos/enfileirar').aoExcluir('FORNECEDOR', codigosMercos)
 		res.json({ message: `${fornecedores.length} fornecedor(es) removido(s).` })
 	}catch(erro){
 		// Chave estrangeira do banco (tabela do SAX desktop) ainda aponta para o fornecedor

@@ -149,6 +149,26 @@ describe('colunas escolhidas', () => {
 		expect(sql).not.toContain('xx');
 	});
 
+	test('preço de venda, preço promocional e engenharia nas duas grids e no filtro avançado (chamado 52506)', async () => {
+		for (const catalogo of [filtros.colunasPosicao(), filtros.colunasMovimentos()]) {
+			expect(catalogo.preco_venda).toMatchObject({ tipo: 'moeda' });
+			expect(catalogo.preco_promocional).toMatchObject({ tipo: 'moeda' });
+			expect(catalogo.engenharia).toMatchObject({ tipo: 'texto' });
+			// Tabela de preços padrão; a promoção só em vigor; engenharia = componentes da estrutura (com_prod)
+			expect(catalogo.preco_venda.sql).toMatch(/pt\.PRECO FROM `teste_publico`\.prod_tabprecos pt[\s\S]*tp\.PADRAO = 'S'/);
+			expect(catalogo.preco_promocional.sql).toMatch(/pt\.PROMOCAO > 0 AND \(pt\.VALID_PROM IS NULL OR pt\.VALID_PROM < '1900-01-01' OR pt\.VALID_PROM >= CURDATE\(\)\)/);
+			expect(catalogo.engenharia.sql).toMatch(/FROM `teste_publico`\.com_prod ce JOIN `teste_publico`\.cad_prod c ON c\.CODIGO = ce\.SUBPRODUTO WHERE ce\.PRODUTO = p\.CODIGO/);
+		}
+		for (const campos of [filtros.camposPosicao(), filtros.camposMovimentos()]) {
+			expect(Object.keys(campos)).toEqual(expect.arrayContaining(['preco_venda', 'preco_promocional', 'tem_engenharia', 'usa_componente']));
+		}
+		const r = await posicao({ colunas: 'produto,preco_venda,preco_promocional,engenharia' });
+		expect(r.statusCode).toBe(200);
+		const extra = sqls.find((s) => /SELECT p\.CODIGO codigo, /.test(s.sql) && /col_/.test(s.sql)).sql;
+		expect(extra).toEqual(expect.stringContaining('`col_preco_venda`'));
+		expect(extra).toEqual(expect.stringContaining('`col_engenharia`'));
+	});
+
 	test('catálogo do painel: padrão = painel original, gráficos novos fora do padrão', () => {
 		const padrao = colunasGrid.colunasPadrao(filtros.itensPainel());
 		expect(padrao).toHaveLength(14);

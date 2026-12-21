@@ -1,0 +1,9 @@
+{
+  "titulo": "Transação com recebimentos no SAX Web",
+  "descricao": "A Transação de pagamentos com recebimentos do SAX desktop agora está no SAX Web. Faça o encontro de contas com quem é cliente e fornecedor ao mesmo tempo: marque os títulos a receber do cliente e os títulos a pagar do fornecedor, veja os totais e a diferença e, ao efetuar, um lado baixa o outro até o menor dos dois totais. Antes de confirmar, a prévia mostra o que cada título paga, o título que fica com baixa parcial (o restante vira um título em aberto com o vencimento que você escolher) e os que ficam de fora. A baixa entra no seu caixa aberto ou na conta escolhida, e o estorno desfaz tudo e devolve o restante ao título original.\nOnde fica: Financeiro > Pagamentos > Transação com recebimentos.\nPermissões: 102.08 e 115.07 (Baixar recebimentos e pagamentos); para estornar, 102.09 e 115.08.",
+  "modulo": 3,
+  "data_inicio": "2026-12-18",
+  "data_fim": "2027-01-17",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-transacao-com-recebimentos/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

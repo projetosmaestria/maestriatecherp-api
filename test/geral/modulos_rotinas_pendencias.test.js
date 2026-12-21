@@ -119,9 +119,10 @@ describe('rotinas agendadas dos módulos', () => {
 
 describe('pendências de integração dos módulos', () => {
 	test('definições por código da API e permissões de consulta', () => {
-		expect(Object.keys(pendencias.definicoes())).toEqual(['EXEMPLO']);
+		// DATAFRETE é embutida na API (services/logistica/datafrete/fila.js); EXEMPLO vem do módulo instalado
+		expect(Object.keys(pendencias.definicoes())).toEqual(['DATAFRETE', 'EXEMPLO']);
 		expect(pendencias.porApi('exemplo').nome).toBe('Exemplo');
-		expect(pendencias.codigos('consultar')).toEqual(['9999.01']);
+		expect(pendencias.codigos('consultar')).toEqual(['433.47', '433.48', '9999.01']);
 		expect(controller._interno.nomeApi('EXEMPLO')).toBe('Exemplo');
 		expect(controller._interno.nomeObjeto('EXEMPLO', 'PEDIDO_VENDA')).toBe('Pedido do Exemplo');
 		expect(controller._interno.nomeObjeto('PROJURIS', 'CONTA_RECEBER')).toBe('Título a receber');

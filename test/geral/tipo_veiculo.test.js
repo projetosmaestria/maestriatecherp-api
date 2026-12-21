@@ -13,7 +13,7 @@ const { compilar } = require('../../utils/filtro_avancado');
 
 describe('normalizar', () => {
 	test('descrição em maiúsculas, sem espaços repetidos; valor por km com 2 casas', () => {
-		expect(regras.normalizar({ descricao: '  carreta   ls ', valor_km: '17,505' })).toEqual({ DESCRICAO: 'CARRETA LS', VALOR_KM: 17.51 });
+		expect(regras.normalizar({ descricao: '  carreta   ls ', valor_km: '17,505' })).toEqual({ DESCRICAO: 'CARRETA LS', VALOR_KM: 17.51, ATIVO: 'S' });
 	});
 
 	test('valor por km vazio vale zero, como no desktop', () => {
@@ -24,6 +24,13 @@ describe('normalizar', () => {
 	test('descrição obrigatória e até 50 caracteres', () => {
 		expect(() => regras.normalizar({ descricao: ' ' })).toThrow('Informe a descrição');
 		expect(() => regras.normalizar({ descricao: 'X'.repeat(51) })).toThrow('até 50');
+	});
+
+	test('ativo: padrão S; N, false ou "n" desativam', () => {
+		expect(regras.normalizar({ descricao: 'VANDERLEIA', ativo: 'N' }).ATIVO).toBe('N');
+		expect(regras.normalizar({ descricao: 'VANDERLEIA', ativo: false }).ATIVO).toBe('N');
+		expect(regras.normalizar({ descricao: 'VANDERLEIA', ativo: true }).ATIVO).toBe('S');
+		expect(regras.normalizar({ descricao: 'VANDERLEIA', ativo: 's' }).ATIVO).toBe('S');
 	});
 
 	test('valor por km negativo ou inválido é recusado; junta os problemas', () => {
@@ -44,6 +51,14 @@ describe('catálogo', () => {
 		expect(padrao(catalogo.colunas())).toEqual(['codigo', 'descricao', 'valor_km', 'uso']);
 		expect(padrao(catalogo.colunas({ ...catalogo.COMPLETO, valorKm: false }))).toEqual(['codigo', 'descricao', 'uso']);
 		expect(catalogo.campos({ ...catalogo.COMPLETO, valorKm: false }).valor_km).toBeUndefined();
+	});
+
+	test('Ativo: coluna opcional e campo do filtro; sem a coluna no banco, saem', () => {
+		expect(catalogo.colunas().ativo).toMatchObject({ tipo: 'sn', dado: 'ativo' });
+		expect(catalogo.colunas().ativo.padrao).toBeFalsy();
+		expect(catalogo.campos().ativo.tipo).toBe('sn');
+		expect(catalogo.colunas({ ...catalogo.COMPLETO, ativo: false }).ativo).toBeUndefined();
+		expect(catalogo.campos({ ...catalogo.COMPLETO, ativo: false }).ativo).toBeUndefined();
 	});
 
 	test('banco antigo: o uso só olha as tabelas que existem', () => {

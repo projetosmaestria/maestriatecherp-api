@@ -64,18 +64,22 @@ async function pedidosDoRecalculo(f, { filiais = '' } = {}) {
 		params.pedido = f.pedido;
 		params.pedido_num = /^\d{1,10}$/.test(f.pedido) ? Number(f.pedido) : -1;
 	}
-	const linhas = await b.consultar(`SELECT co.CODIGO AS codigo, ${col('ID_INTERNA', "''")} AS id_interna, co.FILIAL AS filial, co.VENDEDOR AS vendedor,
-			DATE_FORMAT(co.DATA_CADASTRO, '%Y-%m-%d') AS data, ${col('FORMA_PAGAMENTO', '0')} AS forma_pagamento, ${col('VALOR_FRETE', '0')} AS valor_frete,
-			co.SITUACAO AS situacao, ${col('PRECODE', "'N'")} AS precode, ${col('ANYMARKET', "'N'")} AS anymarket, ${col('PLUG4MARKET_ID', "''")} AS plug4market_id
-		FROM ${b.PRI()}.cad_orca co WHERE ${sql.join(' AND ')}${filiais} ORDER BY co.CODIGO LIMIT ${t.LIMITE_RECALCULO + 1}`, params);
+	const linhas = await b.consultar(`SELECT ${colunasPedido(col)} FROM ${b.PRI()}.cad_orca co WHERE ${sql.join(' AND ')}${filiais} ORDER BY co.CODIGO LIMIT ${t.LIMITE_RECALCULO + 1}`, params);
 	if (linhas.length > t.LIMITE_RECALCULO) {
 		throw regras.erro(422, `O filtro pega mais de ${t.LIMITE_RECALCULO.toLocaleString('pt-BR')} pedidos. Diminua o período ou filtre a empresa ou o vendedor.`);
 	}
-	return linhas.map((p) => ({
-		codigo: Number(p.codigo), id_interna: p.id_interna ? String(p.id_interna).trim() : '', filial: Number(p.filial) || 0, vendedor: Number(p.vendedor) || 0,
-		data: p.data, forma_pagamento: Number(p.forma_pagamento) || 0, valor_frete: Number(p.valor_frete) || 0, cancelado: p.situacao === 'CA', api: calculo.apiDoPedido(p),
-	}));
+	return linhas.map(pedidoDoCalculo);
 }
+
+/** Colunas do pedido usadas no cálculo (col: coluna de cad_orca ou o valor padrão quando a base não a tem). */
+const colunasPedido = (col) => `co.CODIGO AS codigo, ${col('ID_INTERNA', "''")} AS id_interna, co.FILIAL AS filial, co.VENDEDOR AS vendedor,
+	DATE_FORMAT(co.DATA_CADASTRO, '%Y-%m-%d') AS data, ${col('FORMA_PAGAMENTO', '0')} AS forma_pagamento, ${col('VALOR_FRETE', '0')} AS valor_frete,
+	co.SITUACAO AS situacao, ${col('PRECODE', "'N'")} AS precode, ${col('ANYMARKET', "'N'")} AS anymarket, ${col('PLUG4MARKET_ID', "''")} AS plug4market_id`;
+
+const pedidoDoCalculo = (p) => ({
+	codigo: Number(p.codigo), id_interna: p.id_interna ? String(p.id_interna).trim() : '', filial: Number(p.filial) || 0, vendedor: Number(p.vendedor) || 0,
+	data: p.data, forma_pagamento: Number(p.forma_pagamento) || 0, valor_frete: Number(p.valor_frete) || 0, cancelado: p.situacao === 'CA', api: calculo.apiDoPedido(p),
+});
 
 /** Itens dos pedidos com a classificação do produto e os fornecedores: Map pedido -> itens (na ordem do desktop). */
 async function itensDosPedidos(codigos) {
@@ -148,6 +152,38 @@ async function simular(q = {}, opcoesUsuario = {}) {
 	};
 }
 
+/** Apaga os lançamentos calculados pela regra (com os itens); os manuais e os da conciliação (TIPO_LANCAMENTO_ID > 0) ficam. */
+async function apagarDaRegra(ids, tr) {
+	if (!ids.length) return;
+	await b.executar(`DELETE FROM ${b.PRI()}.item_comissao_produto_marketplace WHERE COMISSAO_MARKETPLACE_ID IN (:ids)`, { ids }, tr);
+	await b.executar(`DELETE FROM ${b.PRI()}.item_comissao_frete_marketplace WHERE COMISSAO_MARKETPLACE_ID IN (:ids)`, { ids }, tr);
+	await b.executar(`DELETE FROM ${b.PRI()}.comissao_marketplace WHERE ID IN (:ids) AND COALESCE(TIPO_LANCAMENTO_ID, 0) = 0`, { ids }, tr);
+}
+
+/**
+ * Calcula a comissão de um pedido pelas regras (integrações de marketplace, ao importar, aprovar ou cancelar o pedido):
+ * troca só os lançamentos da regra, numa transação, e não mexe no pedido com comissão da regra já conciliada.
+ * Devolve { resultado: calculada | igual | conciliada | sem_pedido, antes, total, lancamentos }.
+ */
+async function recalcularPedido(codigo) {
+	const e = await consulta.estrutura();
+	const col = (c, padrao) => (e.pedido.has(c) ? `co.${c}` : padrao);
+	const [linha] = await b.consultar(`SELECT ${colunasPedido(col)} FROM ${b.PRI()}.cad_orca co WHERE co.CODIGO = :codigo`, { codigo: Number(codigo) || 0 });
+	if (!linha) return { resultado: 'sem_pedido' };
+	const p = pedidoDoCalculo(linha);
+	const [regrasAtivas, itens] = await Promise.all([regrasDoCalculo(), itensDosPedidos([p.codigo])]);
+	const novo = calculo.calcularPedido(p, itens.get(p.codigo) || [], regrasAtivas);
+	return b.emTransacao(null, async (tr) => {
+		const atual = (await comissoesAtuais([p.codigo], tr, { travar: true })).get(p.codigo);
+		const base = { antes: somar(atual.regra), total: somar(novo), lancamentos: novo.length };
+		if (atual.conciliada) return { resultado: 'conciliada', ...base, total: base.antes };
+		if (assinatura(atual.regra) === assinatura(novo)) return { resultado: 'igual', ...base };
+		await apagarDaRegra(atual.regra.map((x) => x.id), tr);
+		await gravarLancamentos(p.codigo, novo, tr);
+		return { resultado: 'calculada', ...base };
+	});
+}
+
 /** Grava os lançamentos recalculados de um pedido (já sem os antigos da regra). */
 async function gravarLancamentos(pedido, lancamentos, tr) {
 	for (const l of lancamentos) {
@@ -178,12 +214,7 @@ async function aplicar(q = {}, opcoesUsuario = {}) {
 		const gravou = await b.emTransacao(null, async (tr) => {
 			const atual = (await comissoesAtuais([p.pedido], tr, { travar: true })).get(p.pedido);
 			if (atual.conciliada) return false;
-			const ids = atual.regra.map((x) => x.id);
-			if (ids.length) {
-				await b.executar(`DELETE FROM ${b.PRI()}.item_comissao_produto_marketplace WHERE COMISSAO_MARKETPLACE_ID IN (:ids)`, { ids }, tr);
-				await b.executar(`DELETE FROM ${b.PRI()}.item_comissao_frete_marketplace WHERE COMISSAO_MARKETPLACE_ID IN (:ids)`, { ids }, tr);
-				await b.executar(`DELETE FROM ${b.PRI()}.comissao_marketplace WHERE ID IN (:ids) AND COALESCE(TIPO_LANCAMENTO_ID, 0) = 0`, { ids }, tr);
-			}
+			await apagarDaRegra(atual.regra.map((x) => x.id), tr);
 			await gravarLancamentos(p.pedido, s.calculados.get(p.pedido), tr);
 			return true;
 		});
@@ -192,4 +223,4 @@ async function aplicar(q = {}, opcoesUsuario = {}) {
 	return { resumo: { ...s.resumo, alterados: alterados.length, ignorados: ignorados.length }, alterados, ignorados, filtros: s.filtros };
 }
 
-module.exports = { regrasDoCalculo, pedidosDoRecalculo, itensDosPedidos, comissoesAtuais, simular, aplicar, gravarLancamentos, assinatura };
+module.exports = { regrasDoCalculo, pedidosDoRecalculo, itensDosPedidos, comissoesAtuais, simular, aplicar, gravarLancamentos, assinatura, recalcularPedido, apagarDaRegra };

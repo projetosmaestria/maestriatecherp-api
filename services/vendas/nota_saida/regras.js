@@ -159,7 +159,7 @@ function normalizar(corpo = {}) {
 }
 
 /** Tipo da transação aceito pela nota manual (V, O, D, L) ou mensagem do motivo. Pura. */
-function conferirTransacao(tr) {
+function conferirTransacao(tr, { notaDebito = false } = {}) {
 	const erros = [];
 	const nome = `${tr.CODIGO} - ${texto(tr.NOME)}`;
 	if (texto(tr.ENT_SAI).toUpperCase() !== 'S') erros.push(`A transação ${nome} não é de saída.`);
@@ -168,7 +168,8 @@ function conferirTransacao(tr) {
 	if (!TIPOS[tipo]) {
 		erros.push(`A transação ${nome} é de um tipo que a nota de saída manual ainda não faz (só venda, outras saídas, devolução e complementar; transferência e permuta ficam para depois).`);
 	}
-	if (texto(tr.INTEGRACAO).toUpperCase() === 'O') {
+	// A nota de débito de pagamento antecipado já sai do pedido (pela tela das antecipações)
+	if (texto(tr.INTEGRACAO).toUpperCase() === 'O' && !notaDebito) {
 		erros.push(`A transação ${nome} exige pedido (integração obrigatória): fature pelos pedidos de venda. Em Vendas > Pedidos, marque os pedidos do cliente na grid e use Faturar (vários pedidos vão na mesma nota).`);
 	}
 	return erros;

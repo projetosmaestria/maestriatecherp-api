@@ -2,6 +2,7 @@ const { QueryTypes } = require('sequelize');
 const publico = require('../../databases/sq_publico');
 const { catalogoPublico } = require('../../utils/filtro_avancado');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const modulos = require('../../utils/modulos_cliente');
 
 /*
  * Filtro avançado e colunas da grid da listagem de Cadastros > Fornecedores (services/compras/fornecedor.js).
@@ -80,6 +81,9 @@ function campos() {
 		centro_custo: { rotulo: 'Centro de custo', grupo: 'Vínculos', tipo: 'lista', sql: 'DEPART', semValor: '(DEPART = 0)' },
 		plano_financeiro: { rotulo: 'Plano financeiro', grupo: 'Vínculos', tipo: 'lista', sql: 'CENTRO_CUSTO', semValor: '(CENTRO_CUSTO = 0)' },
 
+		// Integração (só com a integração ligada em alguma empresa liberada)
+		datafrete_id: { datafrete: true, rotulo: 'Código no Datafrete', grupo: 'Integração', tipo: 'numero', sql: 'NULLIF(cad_forn.DATAFRETE_ID, 0)', ajuda: 'Código da transportadora na Datafrete (cotação de frete). Vazio: fornecedor não ligado à Datafrete.' },
+
 		// Pagamento
 		chave_pix: { rotulo: 'Chave PIX', grupo: 'Pagamento', tipo: 'texto', sql: 'CHAVE_PIX' },
 		banco: { rotulo: 'Banco', grupo: 'Pagamento', tipo: 'texto', sql: 'BANCO' },
@@ -96,6 +100,9 @@ function campos() {
 		// Avaliação de fornecedores (com o parâmetro ligado)
 		avaliacao_classe: { rotulo: 'Classe da avaliação', grupo: 'Avaliação', tipo: 'lista', valorTexto: true, avaliacao: true, get sql() { return CLASSE_AVALIACAO(); } },
 		avaliacao_iqf: { rotulo: 'IQF (nota da avaliação)', grupo: 'Avaliação', tipo: 'numero', avaliacao: true, get sql() { return ULTIMA_AVALIACAO('av.IQF'); } },
+
+		// Shopping (só com o módulo liberado): proprietário com os imóveis agrupados no faturamento da chamada de capital
+		agrup_chamadacap: { rotulo: 'Agrupa os imóveis na chamada de capital', grupo: 'Shopping', tipo: 'sn', shopping: true, sql: 'AGRUP_CHAMADACAP' },
 
 		// Datas e observações
 		data_cadastro: { rotulo: 'Data de cadastro', grupo: 'Datas e observações', tipo: 'data', sql: 'DATA_CADASTRO' },
@@ -140,6 +147,7 @@ function colunas() {
 		banco: { rotulo: 'Banco', grupo: 'Pagamento', tipo: 'texto', sql: textoSql('BANCO') },
 		agencia: { rotulo: 'Agência', grupo: 'Pagamento', tipo: 'texto', sql: textoSql('AGENCIA') },
 		conta: { rotulo: 'Conta', grupo: 'Pagamento', tipo: 'texto', sql: textoSql('CONTA') },
+		datafrete_id: { datafrete: true, rotulo: 'Código no Datafrete', grupo: 'Integração', tipo: 'numero', sql: 'NULLIF(cad_forn.DATAFRETE_ID, 0)' },
 		dados_pagamento: { rotulo: 'Tem dados para pagamento', grupo: 'Pagamento', tipo: 'sn', sql: `IF(${FORMA_PAGAMENTO} = 'SEM', 'N', 'S')` },
 		forma_pagamento: { rotulo: 'Forma de pagamento', grupo: 'Pagamento', tipo: 'texto', sql: casos(FORMA_PAGAMENTO, FORMAS_PAGAMENTO) },
 		get pedidos_compra() { return { rotulo: 'Pedidos de compra', grupo: 'Movimento', tipo: 'quantidade', sql: PEDIDOS() }; },
@@ -147,6 +155,7 @@ function colunas() {
 		get a_pagar() { return { rotulo: 'A pagar em aberto', grupo: 'Movimento', tipo: 'moeda', sql: A_PAGAR() }; },
 		get avaliacao_classe() { return { rotulo: 'Classe da avaliação', grupo: 'Avaliação', tipo: 'avaliacao', avaliacao: true, sql: CLASSE_AVALIACAO() }; },
 		get avaliacao_iqf() { return { rotulo: 'IQF', grupo: 'Avaliação', tipo: 'numero', avaliacao: true, sql: ULTIMA_AVALIACAO('av.IQF') }; },
+		agrup_chamadacap: { rotulo: 'Agrupa na chamada de capital', grupo: 'Shopping', tipo: 'sn', shopping: true, sql: 'AGRUP_CHAMADACAP' },
 		data_cadastro: { rotulo: 'Cadastro', grupo: 'Datas e observações', tipo: 'data', dado: 'data_cadastro', ordem: 'data_cadastro' },
 		observacoes: { rotulo: 'Observações', grupo: 'Datas e observações', tipo: 'texto', sql: `NULLIF(TRIM(CONCAT_WS(' ', ${textoSql('OBSERVACOES')}, ${textoSql('OBSERVACOES2')})), '')`, ordem: false },
 	};
@@ -165,12 +174,16 @@ const ATALHOS = [
 
 /**
  * Todos os campos valem para quem consulta a tela (a restrição por tipo de fornecedor é da listagem), menos os da
- * avaliação de fornecedores com o parâmetro desligado.
+ * avaliação de fornecedores com o parâmetro desligado e os do Shopping (chamada de capital) sem o módulo liberado.
  */
-async function permitido() {
-	const par = await require('../../services/compras/avaliacao_fornecedor/config').parametros().catch(() => null);
+async function permitido(req) {
+	const [par, shopping, datafrete] = await Promise.all([
+		require('../../services/compras/avaliacao_fornecedor/config').parametros().catch(() => null),
+		modulos.ativo('shopping').catch(() => false),
+		require('../../utils/datafrete_campo').permitido(req),
+	]);
 	const avaliacao = !!(par && par.ativa);
-	return (chave, c) => avaliacao || !(c && c.avaliacao);
+	return (chave, c) => (avaliacao || !(c && c.avaliacao)) && (shopping || !(c && c.shopping)) && datafrete(chave, c);
 }
 
 const doMapa = (mapa) => Object.entries(mapa).map(([valor, texto]) => ({ valor, texto }));

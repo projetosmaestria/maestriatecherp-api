@@ -569,6 +569,7 @@ module.exports.create = async function (req, res) {
 
 		const depois = await carregar(null, codigo);
 		await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: 'I', depois: paraLog(depois), descricao: depois.descricao });
+		await require('../../services/integracao/mercos/enfileirar').aoGravar('TABELA_PRECO', codigo);
 		res.json(depois);
 	} catch (erro) {
 		console.error('Inclusão de tabela de preços:', erro);
@@ -606,6 +607,7 @@ module.exports.update = async function (req, res) {
 			const novo = await carregar(null, pk(dep.codigo));
 			await auditoria.registrar(req, { ...LOG, registroId: pk(dep.codigo), acao: 'A', antes: paraLog(dep), depois: paraLog(novo), descricao: `${novo.descricao} (ajustes herdados da tabela base)` });
 		}
+		await require('../../services/integracao/mercos/enfileirar').aoGravar('TABELA_PRECO', codigo);
 		res.json(depois);
 	} catch (erro) {
 		console.error('Alteração de tabela de preços:', erro);
@@ -702,6 +704,7 @@ module.exports.duplicar = async function (req, res) {
 
 		const depois = await carregar(null, codigo);
 		await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: 'I', depois: paraLog(depois), descricao: `${depois.descricao} (cópia da tabela ${antes.codigo} - ${antes.descricao})` });
+		await require('../../services/integracao/mercos/enfileirar').aoGravar('TABELA_PRECO', codigo);
 		res.json({ message: `Tabela duplicada: "${depois.descricao}", com os preços de ${depois.produtos.toLocaleString('pt-BR')} produto(s).`, data: depois });
 	} catch (erro) {
 		console.error('Duplicar tabela de preços:', erro);
@@ -802,6 +805,7 @@ module.exports.delete = async function (req, res) {
 			});
 		}
 
+		const codigosMercos = await require('../../services/integracao/mercos/enfileirar').codigosNaMercos('TABELA_PRECO', codigos);
 		await publico.transaction(async (transaction) => {
 			const repl = { codigos };
 			await executar('UPDATE cad_clie SET COD_TABELA = 0 WHERE COD_TABELA IN (:codigos)', repl, transaction);
@@ -815,6 +819,7 @@ module.exports.delete = async function (req, res) {
 		});
 
 		for (const d of registros) await auditoria.registrar(req, { ...LOG, registroId: pk(d.codigo), acao: 'E', antes: paraLog(d), descricao: d.descricao });
+		await require('../../services/integracao/mercos/enfileirar').aoExcluir('TABELA_PRECO', codigosMercos);
 		res.json({ message: registros.length === 1 ? 'Tabela de preços excluída.' : `${registros.length} tabelas de preços excluídas.` });
 	} catch (erro) {
 		console.error('Exclusão de tabela de preços:', erro);

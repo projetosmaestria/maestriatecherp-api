@@ -103,7 +103,9 @@ describe('consulta', () => {
 		const ctx = await contexto({ query: { tipo_data: 'emissao', transacoes: 'todas', custo: 'ultimo', agrupar: 'marca' } });
 		const sql = semEspacos(sqlAgrupado(ctx));
 		expect(sql).toContain('nf.DATA_EMISSAO BETWEEN :ini AND :fim');
-		expect(sql).toContain("(t.ENT_SAI = 'S' AND t.TIPO = 'V') OR");
+		expect(sql).toContain("(((t.ENT_SAI = 'S' AND t.TIPO = 'V') AND NOT (t.TIPO = 'D' AND t.ENT_SAI = 'E')) OR");
+		// Chamado 52519: a devolução só entra se a venda devolvida for de transação de venda (ou sem a nota de origem)
+		expect(sql).toContain("nf_dev.CODIGO = nf.NF_DEVOLVIDA AND NOT ((ot_dev.ENT_SAI = 'S' AND ot_dev.TIPO = 'V'))");
 		expect(sql).toContain('mp.QUANTIDADE * mp.ULT_CUSTO');
 		expect(sql).toContain('nf.FILIAL IN (1,4)');
 		expect(sql).toContain('GROUP BY IFNULL(p.MARCA, 0)');
@@ -117,7 +119,8 @@ describe('consulta', () => {
 		const ctx = await contexto({ query: { colunas: 'liquido,contribuicao' } });
 		const sql = semEspacos(sqlAgrupado(ctx));
 		expect(sql).toContain('nf.DATA_SAIDA_ENTRADA BETWEEN');
-		expect(sql).toContain("t.GERAR_BI = 'S' OR (t.TIPO = 'D' AND t.ENT_SAI = 'E')");
+		expect(sql).toContain("(IFNULL(t.GERAR_BI, 'N') = 'S' AND NOT (t.TIPO = 'D' AND t.ENT_SAI = 'E')) OR ((t.TIPO = 'D' AND t.ENT_SAI = 'E') AND NOT EXISTS");
+		expect(sql).toContain("nf_dev.CODIGO = nf.NF_DEVOLVIDA AND NOT (IFNULL(ot_dev.GERAR_BI, 'N') = 'S')");
 		expect(sql).toContain('mvto_tributos tt');
 		expect(sql).toContain('comis_ger cg WHERE cg.COD_NF = nf.CODIGO AND cg.VEND = nf.VEND1');
 	});

@@ -17,6 +17,7 @@ jest.mock('../../databases/sq_principal', () => ({
 		if (/FROM teste_financeiro\.cred_forn/.test(sql)) return mockBanco.credForn;
 		if (/FROM teste_financeiro\.cred_clie WHERE NOTA_ID/.test(sql)) return mockBanco.credClie.map((c) => ({ CODIGO: c }));
 		if (/FROM teste_principal\.mvto_produtos WHERE CHAVE_MVTO/.test(sql)) return [];
+		if (/SELECT DISTINCT ORDEM FROM teste_principal\.fatur_ordem/.test(sql)) return (mockBanco.ordens || []).map((o) => ({ ORDEM: o }));
 		return [];
 	}),
 	transaction: jest.fn(async (fn) => fn({ id: 'tx' })),
@@ -85,4 +86,74 @@ test('crédito do cliente usado numa baixa: a exclusão não acontece (o erro do
 	const erro = Object.assign(new Error('Nenhum lançamento de crédito foi excluído'), { status: 409 });
 	credito.excluirDaNota.mockRejectedValueOnce(erro);
 	await expect(exclusao.excluir([nota({ cli_for: 'C' })], { req: {} })).rejects.toMatchObject({ status: 409 });
+});
+
+/*
+ * Ordem de faturamento (decisão 13 de 20/12/2026, docs/ordem_faturamento/02_faturar_estornar.md): a exclusão da nota pelo
+ * Gerenciador (ou pelo estorno da ordem) tira a nota da ordem e volta a ordem para "em aberto" quando fica sem notas; o
+ * título da parcela do contrato gerado antes da nota só é desligado.
+ */
+test('desligarDaOrdem: apaga fatur_ordem, zera FATUR_ORDEM e volta a ordem sem notas para em aberto', async () => {
+	mockBanco.ordens = [12];
+	const ordens = await exclusao.desligarDaOrdem(555, {});
+	expect(ordens).toEqual([12]);
+	expect(executou(/DELETE FROM teste_principal\.fatur_ordem WHERE FATUR = :nota/)).toBe(true);
+	expect(executou(/UPDATE teste_principal\.cad_orca SET FATUR_ORDEM = 0 WHERE FATUR_ORDEM = :nota/)).toBe(true);
+	const volta = mockBanco.sql.find((x) => /UPDATE teste_principal\.ordens_fatur SET SITUACAO = 'A'/.test(x.sql));
+	expect(volta.sql).toMatch(/SITUACAO = 'F'/);
+	expect(volta.sql).toMatch(/NOT EXISTS \(SELECT 1 FROM teste_principal\.fatur_ordem/);
+	expect(volta.r).toEqual({ ordem: 12 });
+	mockBanco.ordens = [];
+});
+
+test('excluir pelo Gerenciador: com fatur_ordem no banco, a nota sai da ordem e o título do contrato só é desligado', async () => {
+	mockBanco.tabelas = ['principal.fatur_ordem'];
+	mockBanco.ordens = [12];
+	// módulo novo: a lista de tabelas existentes fica guardada no primeiro uso
+	let isolada;
+	jest.isolateModules(() => { isolada = require('../../services/financeiro/faturamento_exclusao'); });
+	await isolada.excluir([nota({ cli_for: 'C', codigo_cli_for: 1200, nf_devolvida: 0 })], { req: {} });
+	expect(executou(/DELETE FROM teste_principal\.fatur_ordem WHERE FATUR = :nota/)).toBe(true);
+	expect(executou(/UPDATE teste_principal\.ordens_fatur SET SITUACAO = 'A'/)).toBe(true);
+	const ordem = (re) => mockBanco.sql.findIndex((x) => re.test(x.sql));
+	// o título preservado é desligado antes de apagar os títulos da nota
+	expect(ordem(/UPDATE teste_financeiro\.ct_receb SET CHAVE_MVTO = 0 WHERE CHAVE_MVTO = :codigo AND/)).toBeGreaterThan(-1);
+	expect(ordem(/UPDATE teste_financeiro\.ct_receb SET CHAVE_MVTO = 0/)).toBeLessThan(ordem(/DELETE FROM teste_financeiro\.ct_receb/));
+	expect(mockBanco.sql.find((x) => /SET CHAVE_MVTO = 0 WHERE CHAVE_MVTO = :codigo AND/.test(x.sql)).sql).toMatch(/LIKE 'Contrato\.\.:%'/);
+	mockBanco.ordens = [];
+});
+
+test('auditar: título preservado vira alteração (desligado) e os outros exclusão', async () => {
+	const auditoria = require('../../utils/auditoria');
+	const espiao = jest.spyOn(auditoria, 'registrar').mockImplementation(async () => {});
+	await exclusao.auditar({}, [{ ...nota(), titulos: [{ codigo: 1, tipo: 'R', documento: 'A', valor: 10, preservar: 1 }, { codigo: 2, tipo: 'R', documento: 'B', valor: 5, preservar: 0 }] }]);
+	const acoes = espiao.mock.calls.map(([, o]) => `${o.tabela}:${o.acao}`);
+	expect(acoes).toEqual(['cad_nf:E', 'ct_receb:A', 'ct_receb:E']);
+	espiao.mockRestore();
+});
+
+/*
+ * Ordem de recebimentos (20/12/2026, docs/ordem_faturamento/03_recebimentos_cancelar.md): o título recebido que a ordem
+ * ligou à nota existia antes dela; ao excluir/estornar a nota ele só é desligado e a baixa dele não impede.
+ */
+test('ordem de recebimentos: título recebido só é desligado e a baixa não impede a exclusão', async () => {
+	mockBanco.tabelas = ['principal.fatur_ordem', 'principal.ordens_fatur'];
+	let isolada;
+	jest.isolateModules(() => { isolada = require('../../services/financeiro/faturamento_exclusao'); });
+	const condicao = await isolada.condicaoTituloRecebimento();
+	expect(condicao).toMatch(/ORDEM_FATURAMENTO_RECEBIMENTO = 'S'/);
+	expect(await isolada.condicaoTituloPreservado()).toContain(condicao);
+	const motivos = await isolada.motivosDaNota({ codigo: 555, situacao_nfe: 'N' }, [
+		{ codigo: 1, tipo: 'R', documento: 'R-1', pago: 1, valor_pago: 100, preservar: 1, recebimento: 1 },
+	]);
+	expect(motivos).toEqual([]);
+	// título do contrato recebido (não da ordem de recebimentos) continua impedindo
+	const contrato = await isolada.motivosDaNota({ codigo: 555, situacao_nfe: 'N' }, [
+		{ codigo: 2, tipo: 'R', documento: 'C-2', pago: 1, valor_pago: 100, preservar: 1, recebimento: 0 },
+	]);
+	expect(contrato.join(' ')).toMatch(/parcela do contrato já recebido/);
+	// sem a tabela da ordem no banco, a condição é falsa
+	mockBanco.tabelas = [];
+	jest.isolateModules(() => { isolada = require('../../services/financeiro/faturamento_exclusao'); });
+	expect(await isolada.condicaoTituloRecebimento()).toBe('0');
 });

@@ -33,6 +33,28 @@ const consultar = (sql, replacements = {}) => principal.query(sql, { replacement
 const ENT_SAI = { E: 'Entrada', S: 'Saída', X: 'Não movimentou estoque' };
 const nomeFornecedor = (alias) => `IF(${alias}.NOME_FANTASIA REGEXP '[0-9A-Za-zÀ-ú]', TRIM(${alias}.NOME_FANTASIA), TRIM(${alias}.RAZAO_SOCIAL))`;
 
+/*
+ * Preços da aba "Definição de preços" do cadastro do produto (prod_tabprecos), na tabela de preços padrão
+ * (tab_precos.PADRAO = 'S'), como a coluna Preço da listagem de produtos: preço de venda (PRECO) e preço
+ * promocional (PROMOCAO), este só enquanto a promoção vale (sem validade = tempo indeterminado).
+ */
+const precoTabelaPadrao = (campo, condicao = '') => `(SELECT pt.${campo} FROM ${PUBLICO()}.prod_tabprecos pt
+	JOIN ${PUBLICO()}.tab_precos tp ON tp.CODIGO = pt.TABELA AND tp.PADRAO = 'S'
+	WHERE pt.PRODUTO = p.CODIGO AND IFNULL(pt.LIG_PROD_REFERENCIA, 0) = 0${condicao} ORDER BY pt.CODIGO LIMIT 1)`;
+const PRECO_VENDA = () => precoTabelaPadrao('PRECO');
+const PRECO_PROMOCIONAL = () => precoTabelaPadrao('PROMOCAO',
+	" AND pt.PROMOCAO > 0 AND (pt.VALID_PROM IS NULL OR pt.VALID_PROM < '1900-01-01' OR pt.VALID_PROM >= CURDATE())");
+/*
+ * Engenharia (estrutura do produto, com_prod): os componentes do 1º nível como "código - descrição (qtd. N)",
+ * na ordem da estrutura. A quantidade (decimal) sai com vírgula e sem zeros à direita; numérica no CONCAT, para não
+ * misturar a collation do cadastro (latin1) com a da conexão.
+ */
+const ESTRUTURA = () => `FROM ${PUBLICO()}.com_prod ce WHERE ce.PRODUTO = p.CODIGO`;
+const ENGENHARIA = () => `(SELECT GROUP_CONCAT(CONCAT(c.CODIGO, ' - ', TRIM(c.DESCRICAO), ' (qtd. ',
+		REPLACE(TRIM(TRAILING '.' FROM TRIM(TRAILING '0' FROM ROUND(ce.QUANTIDADE, 3))), '.', ','), ')')
+		ORDER BY ce.SEQ, ce.CODIGO SEPARATOR '; ')
+	FROM ${PUBLICO()}.com_prod ce JOIN ${PUBLICO()}.cad_prod c ON c.CODIGO = ce.SUBPRODUTO WHERE ce.PRODUTO = p.CODIGO)`;
+
 /* ---------- campos do cadastro do produto (alias "p" = cad_prod), usados nas duas grids ---------- */
 
 function camposProduto(grupoPrefixo = '') {
@@ -86,6 +108,19 @@ function camposProduto(grupoPrefixo = '') {
 		ult_compra: { rotulo: 'Data da última compra', grupo: g('Compras'), tipo: 'data', sql: 'p.ULT_COMPRA' },
 		ult_custo: { rotulo: 'Último custo', grupo: g('Compras'), tipo: 'numero', unidade: 'R$', sql: 'p.ULT_CUSTO', permissao: PERMISSAO_CUSTOS },
 		data_cadastro: { rotulo: 'Data de cadastro do produto', grupo: g('Compras'), tipo: 'data', sql: 'p.DATA_CADASTRO' },
+
+		preco_venda: { rotulo: 'Preço de venda (tabela padrão)', grupo: g('Preços'), tipo: 'numero', unidade: 'R$', get sql() { return PRECO_VENDA(); } },
+		preco_promocional: {
+			rotulo: 'Preço promocional (tabela padrão)', grupo: g('Preços'), tipo: 'numero', unidade: 'R$', get sql() { return PRECO_PROMOCIONAL(); },
+			ajuda: 'Só a promoção em vigor (sem validade ou com a validade a partir de hoje).',
+		},
+
+		tem_engenharia: { rotulo: 'Tem engenharia (componentes)', grupo: g('Engenharia'), tipo: 'sn', sql: `IF(EXISTS (SELECT 1 ${ESTRUTURA()}), 'S', 'N')` },
+		usa_componente: {
+			rotulo: 'Usa o componente', grupo: g('Engenharia'), tipo: 'lista', sql: 'p.CODIGO', ajuda: 'Produtos que têm o componente escolhido na engenharia (1º nível).',
+			emLista: (valores) => `EXISTS (SELECT 1 ${ESTRUTURA()} AND ce.SUBPRODUTO IN (${valores}))`, semValor: `(NOT EXISTS (SELECT 1 ${ESTRUTURA()}))`,
+			busca: { endpoint: '/produto/cadastro', titulo: 'Selecionar componente' },
+		},
 	};
 }
 
@@ -216,6 +251,9 @@ function colunasPosicao() {
 		},
 		ult_compra: { rotulo: 'Última compra', grupo: 'Compras', tipo: 'data', sql: "IF(p.ULT_COMPRA > '1900-01-01', DATE_FORMAT(p.ULT_COMPRA, '%Y-%m-%d'), NULL)" },
 		ult_custo: { rotulo: 'Último custo', grupo: 'Custos', tipo: 'custo', sql: 'p.ULT_CUSTO', permissao: PERMISSAO_CUSTOS },
+		preco_venda: { rotulo: 'Preço de venda', grupo: 'Preços', tipo: 'moeda', get sql() { return PRECO_VENDA(); } },
+		preco_promocional: { rotulo: 'Preço promocional', grupo: 'Preços', tipo: 'moeda', get sql() { return PRECO_PROMOCIONAL(); } },
+		engenharia: { rotulo: 'Engenharia (componentes)', grupo: 'Cadastro', tipo: 'texto', get sql() { return ENGENHARIA(); } },
 	};
 }
 
@@ -250,6 +288,9 @@ function colunasMovimentos() {
 		grupo: { rotulo: 'Grupo do produto', grupo: 'Produto', tipo: 'texto', sql: `(SELECT TRIM(g.NOME) FROM ${PUBLICO()}.cad_pgru g WHERE g.CODIGO = p.GRUPO)` },
 		marca: { rotulo: 'Marca', grupo: 'Produto', tipo: 'texto', sql: `(SELECT TRIM(ma.DESCRICAO) FROM ${PUBLICO()}.cad_pmar ma WHERE ma.CODIGO = p.MARCA AND p.MARCA <> 0)` },
 		ncm: { rotulo: 'NCM', grupo: 'Produto', tipo: 'texto', sql: `(SELECT cf.NCM FROM ${PUBLICO()}.class_fiscal cf WHERE cf.CODIGO = p.CLASS_FISCAL)` },
+		preco_venda: { rotulo: 'Preço de venda', grupo: 'Produto', tipo: 'moeda', get sql() { return PRECO_VENDA(); } },
+		preco_promocional: { rotulo: 'Preço promocional', grupo: 'Produto', tipo: 'moeda', get sql() { return PRECO_PROMOCIONAL(); } },
+		engenharia: { rotulo: 'Engenharia (componentes)', grupo: 'Produto', tipo: 'texto', get sql() { return ENGENHARIA(); } },
 	};
 }
 

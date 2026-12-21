@@ -16,8 +16,20 @@ const semEspacos = (s) => String(s).replace(/\s+/g, ' ');
 describe('critério da devolução de venda (como o relatório Vendas/Custos/Lucros do desktop)', () => {
 	test('devolução = transação TIPO D com ENT_SAI E; entra com ou sem Gerar BI', () => {
 		expect(dev.DEVOLUCAO()).toBe("(t.TIPO = 'D' AND t.ENT_SAI = 'E')");
-		expect(dev.TRANSACAO()).toBe("(t.GERAR_BI = 'S' OR (t.TIPO = 'D' AND t.ENT_SAI = 'E'))");
+		const sql = semEspacos(dev.TRANSACAO());
+		expect(sql).toContain("((IFNULL(t.GERAR_BI, 'N') = 'S' AND NOT (t.TIPO = 'D' AND t.ENT_SAI = 'E')) OR ((t.TIPO = 'D' AND t.ENT_SAI = 'E') AND NOT EXISTS");
 		expect(dev.TRANSACAO('ta')).toContain("ta.TIPO = 'D' AND ta.ENT_SAI = 'E'");
+	});
+
+	test('chamado 52519: devolução de venda que não entra (ex.: venda entre lojas sem Gerar BI) fica de fora', () => {
+		const sql = semEspacos(dev.TRANSACAO());
+		// A venda devolvida (NF_DEVOLVIDA) precisa ser de transação com Gerar BI; sem a nota de origem, a devolução entra
+		expect(sql).toContain('FROM teste_principal.cad_nf nf_dev JOIN teste_principal.transacoes ot_dev ON ot_dev.CODIGO = nf_dev.TRANSACAO AND ot_dev.FILIAL = nf_dev.FILIAL');
+		expect(sql).toContain("WHERE IFNULL(nf.NF_DEVOLVIDA, 0) > 0 AND nf_dev.CODIGO = nf.NF_DEVOLVIDA AND NOT (IFNULL(ot_dev.GERAR_BI, 'N') = 'S')");
+		// Outra regra de venda (relatório de custos com todas as transações de venda) vale também para a origem
+		const todas = semEspacos(dev.TRANSACAO('t', 'n2', (ot) => `(${ot}.TIPO = 'V')`));
+		expect(todas).toContain("(((t.TIPO = 'V') AND NOT");
+		expect(todas).toContain("nf_dev.CODIGO = n2.NF_DEVOLVIDA AND NOT ((ot_dev.TIPO = 'V'))");
 	});
 
 	test('a regra em JS equivalente ao SQL: remessa/retorno de industrialização e devolução de compra ficam de fora', () => {
@@ -97,7 +109,7 @@ describe('Segmentação de grade descontando a devolução', () => {
 
 		// SQL: transações de venda com Gerar BI e as devoluções de venda; quantidade e valor com o sinal
 		const ranking = sqls.find((s) => /AS chave, COUNT\(DISTINCT/.test(s));
-		expect(ranking).toContain("(t.GERAR_BI = 'S' OR (t.TIPO = 'D' AND t.ENT_SAI = 'E'))");
+		expect(ranking).toContain(semEspacos(dev.TRANSACAO()));
 		expect(ranking).toContain("SUM((IF((t.TIPO = 'D' AND t.ENT_SAI = 'E'), -1, 1) * mp.QUANTIDADE)) AS quantidade");
 		expect(ranking).toContain("COUNT(DISTINCT IF((t.TIPO = 'D' AND t.ENT_SAI = 'E'), NULL, nf.CODIGO)) AS notas");
 		expect(ranking).not.toMatch(/t\.GERAR_BI = 'S' JOIN/);

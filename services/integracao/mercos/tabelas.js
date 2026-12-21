@@ -8,7 +8,7 @@ const PERMISSOES = { mercos: '433.11' };
 const NOMES_PERMISSOES = { '433.11': 'Sincronizar Dados Mercos' };
 
 /** Caminho dos produtos na API v1 da Mercos (a URL base é a da empresa: integracao_mercos.URL_MERCOS). */
-const URLS = { produtos: '/produtos' };
+const URLS = { produtos: '/produtos', pedidos: '/pedidos', clientes: '/clientes' };
 
 /**
  * A Mercos devolve até 50 registros por chamada: com o cabeçalho MEUSPEDIDOS_LIMITOU_REGISTROS = 1 há mais, e a próxima
@@ -21,4 +21,11 @@ const ESPERA = { tentativas: 3, maxSegundos: 10, intervaloMs: 350 };
 
 const TEMPO_LIMITE_MS = 30000;
 
-module.exports = { PERMISSOES, NOMES_PERMISSOES, URLS, PAGINACAO, ESPERA, TEMPO_LIMITE_MS };
+/**
+ * "Quem processa" = SAX Web: desde a etapa 2 a web importa os pedidos (services/integracao/mercos/pedidos.js) e, desde a
+ * etapa 3, envia à Mercos estoque, preço, situação, nota e títulos (fila.js); os cadastros continuam com o SAX desktop
+ * até a etapa 4 (docs/integracao_mercos/decisoes.md).
+ */
+const WEB_DISPONIVEL = true;
+
+module.exports = { PERMISSOES, NOMES_PERMISSOES, URLS, PAGINACAO, ESPERA, TEMPO_LIMITE_MS, WEB_DISPONIVEL };

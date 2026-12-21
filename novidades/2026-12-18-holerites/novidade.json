@@ -1,0 +1,9 @@
+{
+  "titulo": "Holerites no SAX Web",
+  "descricao": "A consulta de holerites chegou ao SAX Web. Busque por funcionário, observação, fornecedor ou CPF, filtre pela competência e pela situação do pagamento (sem pagamento, gerado ou pago) e use o filtro avançado e as colunas da grid. Os cartões mostram quantos holerites estão sem pagamento, com pagamento e pagos, e as somas de vencimentos, descontos e líquido. No cadastro você lança os valores do funcionário, calcula o IRRF pela tabela vigente e inclui os vencimentos/descontos, com os totais na hora. Gere o pagamento de um holerite ou o pagamento em lote da competência (um título a pagar no fornecedor com o CPF do funcionário), estorne o pagamento, exclua o holerite e estorne a importação da planilha. Exporte em Excel, CSV ou no relatório em PDF, com ou sem os vencimentos/descontos.\nOnde fica: Financeiro > Pagamentos > Holerites.\nPermissão: 138 - Cadastro (Aba Financeiro > Pagamentos > Holerites): Acessar 138.01, Novo 138.02, Alterar 138.03, Excluir 138.04, Gerar o pagamento 138.07 e Estornar pagamento 138.08.",
+  "modulo": 3,
+  "data_inicio": "2026-12-18",
+  "data_fim": "2027-01-17",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-holerites/",
+  "imagens": ["1.jpg", "2.jpg", "3.jpg"]
+}

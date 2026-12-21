@@ -548,7 +548,10 @@ async function estornarNaTransacao(amb, codigo, opcoes) {
 	// Linhas antigas sem SETOR (gravadas antes do campo) continuam saindo pela chave, como antes.
 	await amb.exec(`DELETE FROM ${amb.PRI}.mvto_lotes_series WHERE CHAVE_MVTO = :chave AND ITEM = :item AND TIPO = :tipo AND ${FILTRO_PONTA}`,
 		{ chave: m.CHAVE_MVTO, item: m.ITEM, tipo: m.TIPO, setor: numero(m.SETOR), entSai: m.ENT_SAI });
-	await amb.exec(`DELETE FROM ${amb.PRI}.mvto_produtos WHERE CODIGO = :codigo`, { codigo: m.CODIGO });
+	// Cancelamento do faturamento (services/financeiro/faturamento_cancelamento.js / manterItem ou manterCancelado): o estoque volta, mas o item fica na
+	// nota cancelada, marcado como cancelado, como o CancelarFatur do desktop (FuncoesVendas.pas l. 12301-12306)
+	if (opcoes.manterItem || opcoes.manterCancelado) await amb.exec(`UPDATE ${amb.PRI}.mvto_produtos SET CANCELADA = 'S' WHERE CODIGO = :codigo`, { codigo: m.CODIGO });
+	else await amb.exec(`DELETE FROM ${amb.PRI}.mvto_produtos WHERE CODIGO = :codigo`, { codigo: m.CODIGO });
 	await registrarLog(amb, opcoes, {
 		operacao: 'ESTORNAR', mvto: m.CODIGO, tipo: m.TIPO, entSai: m.ENT_SAI, produto, setor,
 		quantidade: numero(m.QUANTIDADE) / (numero(m.FATOR_QTDE) || 1), fator: numero(m.FATOR_QTDE) || 1,

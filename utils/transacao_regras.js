@@ -20,6 +20,8 @@
  */
 
 const SN = { S: 'Sim', N: 'Não' };
+// Nota de débito (transacoes.TIPO_NOTA_DEBITO, só do SAX Web): '' = nota comum (NULL no banco)
+const TIPO_NOTA_DEBITO = { '': 'Não é nota de débito', PAGAMENTO_ANTECIPADO: 'Nota de débito de pagamento antecipado' };
 const TIPOS = { L: 'Complemento', C: 'Compra/Aquisição', H: 'Conhecimento de transporte/MDF-e', D: 'Devolução', O: 'Outras entradas/saídas', T: 'Transferência', V: 'Venda/Prestação de serviços', P: 'Permuta' };
 // Tipos de produto na ordem das posições de TIPOS_PROD e MOV_ESTOQUE (lista cbxlistTiposProd do desktop)
 const TIPOS_PRODUTO = ['Consumível', 'Matéria-prima', 'Material de consumo', 'Material de montagem', 'Material para construção/reforma', 'Material para escritório', 'Patrimônio', 'Produto acabado', 'Produto para revenda', 'Produto para locação', 'Mão de obra', 'Máquina/ferramenta'];
@@ -54,7 +56,8 @@ const vinculo = (coluna, secao, rotulo, ajuda, busca, extra = {}) => ({ coluna, 
 /*
  * Campos gravados pelo SAX Web (identificação e todas as abas do desktop). `padrao` = valor da transação nova em
  * branco (o que o desktop põe ao clicar em Novo, antes das regras do tipo Venda). `editora`: só aparece e só é
- * gravado com o módulo Editora contratado (ModuloBool('editora') no desktop).
+ * gravado com o módulo Editora contratado (ModuloBool('editora') no desktop). `notaDebito`: só aparece e só é gravado
+ * quando a base tem a coluna transacoes.TIPO_NOTA_DEBITO (scripts_banco/script_nota_debito_antecipado.sql).
  */
 const CAMPOS = [
 	// Identificação (card fixo da tela)
@@ -78,6 +81,7 @@ const CAMPOS = [
 	sn('ALTERAR_VALOR_PRODUTO_DEVOLUCAO', 'configuracao', 'Alterar o valor do produto na devolução', 'Permite mudar o valor dos produtos da nota referenciada. Só com "Referenciar faturamento".'),
 	sn('DIGITAR_CHAVE_NF', 'configuracao', 'Permitir digitar a chave de acesso', 'Permite digitar a chave de acesso da NF-e no faturamento.'),
 	sn('PERMITI_TROCA_CPF', 'configuracao', 'Permitir trocar o CPF', 'Permite informar outro CPF/CNPJ na nota (ex.: CPF na nota do consumidor).'),
+	lista('TIPO_NOTA_DEBITO', 'configuracao', 'Nota de débito', 'Marque "Nota de débito de pagamento antecipado" na transação da NF-e de nota de débito (finalidade 6) exigida pela Reforma Tributária para os pagamentos antecipados de clientes (Venda e Faturamento > Faturamento > Notas de débito de antecipações). Só em transação de saída para cliente; ela não movimenta estoque nem financeiro e não gera comissão, e fica com "Calcular tributos" ligado (sai sem ICMS e PIS/COFINS, com o IBS/CBS da regra fiscal). Só no SAX Web.', TIPO_NOTA_DEBITO, null, { notaDebito: true, nulo: true }),
 	lista('UNIDADE_MEDIDA_IMPORTACAO', 'configuracao', 'Unidade de medida na importação do XML', 'Qual unidade do XML do fornecedor é usada ao importar a nota.', { 0: 'Unidade comercial', 1: 'Unidade tributária' }, '0'),
 	sn('PERMITIR_DESCONTO_DEVOLUCAO', 'configuracao', 'Permitir desconto da devolução no faturamento', 'Permite abater o valor de uma devolução no faturamento.'),
 	sn('LEVAR_OBS_XML', 'configuracao', 'Levar a observação do faturamento para o XML', 'Imprime a observação do faturamento no XML da nota.'),
@@ -248,6 +252,7 @@ function converter(campo, bruto) {
 	}
 	if (campo.tipo === 'lista') {
 		const v = texto(bruto);
+		if (campo.nulo && v === '') return { valor: null };
 		if (!Object.prototype.hasOwnProperty.call(campo.valores, v)) return { problema: `${campo.rotulo}: valor inválido` };
 		return { valor: v };
 	}
@@ -276,6 +281,7 @@ function montar(anterior, corpo = {}, contexto = {}) {
 		const chave = campo.coluna.toLowerCase();
 		if (corpo[chave] === undefined) continue;
 		if (campo.editora && !editora) continue; // sem o módulo Editora: o valor gravado fica como está
+		if (campo.notaDebito && !contexto.notaDebito) continue; // base sem a coluna da nota de débito
 		const { valor, problema } = converter(campo, corpo[chave]);
 		if (problema) problemas.push(problema);
 		else r[campo.coluna] = valor;
@@ -346,6 +352,8 @@ function montar(anterior, corpo = {}, contexto = {}) {
 		if (!comissaoLivre) r.COMISSAO = 'N';
 		if (em('L')) r.TRIBUT = 'S';
 	}
+	// Nota de débito: tributos ligados (a nota sai sem ICMS e PIS/COFINS, mas o IBS/CBS vem da regra fiscal)
+	if (r.TIPO_NOTA_DEBITO) r.TRIBUT = 'S';
 	if (r.TRIBUT !== 'S') {
 		r.EXIG_ISS = 'NI';
 		r.CREDITAR_TRIBUTO = 'N';
@@ -417,7 +425,24 @@ function montar(anterior, corpo = {}, contexto = {}) {
 	// 8) Estoque
 	if (r.MOVIMENTAR_PRODUTO_ORIGEM !== 'S') r.MOVIMENT_ESTOQUE_PRODUTO_ORIGEM = 'N';
 
-	// 9) Identificação
+	// 9) Nota de débito de pagamento antecipado (finalidade 6): saída para cliente, de venda ou outras saídas, sem
+	// estoque, financeiro, crédito nem comissão (services/vendas/nota_debito_antecipacao)
+	if (r.TIPO_NOTA_DEBITO) {
+		if (r.ENT_SAI !== 'S' || r.CLI_FOR !== 'C' || !em('V', 'O')) problemas.push('A nota de débito de pagamento antecipado precisa de uma transação de saída para cliente, do tipo Venda ou Outras saídas');
+		if (r.PRODUTOS !== 'S') problemas.push('A nota de débito de pagamento antecipado precisa aceitar produtos (os itens são os do pedido)');
+		r.GERA_FINANCEIRO = 'N';
+		r.TOTAL_NF = 'A';
+		r.GERA_CREDITO = 'NAO_GERAR';
+		travar('CARAC_CREDITO');
+		r.COMISSAO = 'N';
+		r.EXIGIR_INDIC = 'N';
+		r.MOV_ESTOQUE = 'N'.repeat(12);
+		r.MOV_SALDO = 'N';
+		r.FATURAR_AUTOMATICO = 'N';
+		r.REFERENCIAR = 'N';
+	}
+
+	// 10) Identificação
 	if (!texto(r.NOME).trim()) problemas.push('Informe o nome');
 	if (!texto(r.NATUREZA).trim()) problemas.push('Informe a natureza da operação');
 	if (!TIPOS[tipo]) problemas.push('Tipo inválido');
@@ -451,7 +476,7 @@ function paraLog(linha) {
 }
 
 /** Catálogo para a tela (GET /transacoes/campos): seções, campos editáveis e só de consulta. */
-function catalogo({ editora = false } = {}) {
+function catalogo({ editora = false, notaDebito = false } = {}) {
 	const publico = (c, somenteLeitura) => ({
 		campo: c.coluna.toLowerCase(), secao: c.secao, rotulo: c.rotulo, ajuda: c.ajuda || '', tipo: c.tipo,
 		...(c.valores ? { opcoes: (c.ordem || Object.keys(c.valores)).map((v) => ({ valor: String(v), texto: c.valores[v] })) } : {}),
@@ -461,10 +486,13 @@ function catalogo({ editora = false } = {}) {
 	});
 	return {
 		secoes: SECOES,
-		campos: CAMPOS.filter((c) => c.secao !== 'identificacao' && (!c.editora || editora)).map((c) => publico(c, false)),
+		campos: CAMPOS.filter((c) => c.secao !== 'identificacao' && (!c.editora || editora) && (!c.notaDebito || notaDebito)).map((c) => publico(c, false)),
 		somente_leitura: SO_LEITURA.map((c) => publico(c, true)),
 		tipos_produto: TIPOS_PRODUTO,
 	};
 }
 
-module.exports = { CAMPOS, SO_LEITURA, SECOES, TIPOS, TIPOS_PRODUTO, ROTULOS, POR_COLUNA, novo, montar, alteradas, paraLog, catalogo, mapa };
+/** Campos que a base tem (sem a coluna da nota de débito, ela fica de fora do INSERT). */
+const camposDaBase = (contexto = {}) => CAMPOS.filter((c) => !c.notaDebito || contexto.notaDebito);
+
+module.exports = { camposDaBase, CAMPOS, SO_LEITURA, SECOES, TIPOS, TIPOS_PRODUTO, ROTULOS, POR_COLUNA, novo, montar, alteradas, paraLog, catalogo, mapa };

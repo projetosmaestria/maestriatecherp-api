@@ -51,14 +51,14 @@ router.get('/catalogo/:tipo', verificarjwt, (req, res) => {
 router.get('/disponiveis', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Modelos de documentos'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Modelos ativos e liberados ao usuário para o registro (?registro=) ou para ?tipo=&filial=, o padrão primeiro. Usado na escolha do modelo ao imprimir (sem a 1034).` */
+    /* #swagger.description = `Modelos ativos e liberados ao usuário para o registro (?registro=) ou para ?tipo=&filial=, o padrão primeiro. Usado na escolha do modelo ao imprimir (sem a 1034). Com previsão de viagem gravada no registro, <code>previsao_viagem</code> { modalidade CIF|FOB|OUTRO } (a tela oferece imprimir com o frete junto ou separado).` */
     modelo.disponiveis(req, res);
 });
 
 router.post('/render', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Modelos de documentos'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Documento pronto do registro (HTML completo para o Dompdf), com o modelo escolhido ou o padrão do tipo e da empresa. Permissão de imprimir do registro (017.09 orçamento/contrato em aberto, 019.08 pedido/contrato finalizado) e a visibilidade do GET /pedidos_venda/:id. 404 sem modelo liberado.` */
+    /* #swagger.description = `Documento pronto do registro (HTML completo para o Dompdf), com o modelo escolhido ou o padrão do tipo e da empresa. Permissão de imprimir do registro (017.09 orçamento/contrato em aberto, 019.08 pedido/contrato finalizado) e a visibilidade do GET /pedidos_venda/:id. 404 sem modelo liberado. <code>frete</code>=CIF|FOB (registro com previsão de viagem): CIF sai com o frete rateado no valor unitário dos produtos, FOB com o produto sem o frete e o frete no total; o total geral é o mesmo; sem ele, como gravado.` */
     /* #swagger.parameters['body'] = { in: 'body', schema: { registro: 1234, modelo: 2 } } */
     modelo.render(req, res);
 });
@@ -66,7 +66,7 @@ router.post('/render', verificarjwt, (req, res) => {
 router.post('/previa', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Modelos de documentos'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Prévia do modelo em edição com um registro real (registro) ou com dados fictícios. Exige 1034.01.` */
+    /* #swagger.description = `Prévia do modelo em edição com um registro real (registro) ou com dados fictícios; com <code>frete</code>=CIF|FOB, o registro com previsão de viagem sai com o frete junto ou separado (como no render). Exige 1034.01.` */
     /* #swagger.parameters['body'] = { in: 'body', schema: { tipo: 'pedido_venda', conteudo: '<p>{{cliente.nome}}</p>', cabecalho: '', rodape: '', pagina: {}, filial: 1, registro: null } } */
     modelo.previa(req, res);
 });

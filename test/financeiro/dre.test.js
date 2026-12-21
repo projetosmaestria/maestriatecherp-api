@@ -272,9 +272,11 @@ describe('DRE: variável calculada com lista própria de transações', () => {
 		expect(sql).toMatch(/LEFT JOIN cad_nf NO ON NO\.CODIGO = CN\.NF_DEVOLVIDA AND CN\.NF_DEVOLVIDA > 0/);
 		expect(sql).toMatch(/AND \(NO\.FILIAL, NO\.TRANSACAO\) IN \(\(1, 5\)\)\)/);
 		expect(sql).toMatch(/NO\.CODIGO IS NULL\), CN\.CODIGO, NULL\)\) AS NOTAS_DEVOLUCAO_SEM_ORIGEM/);
-		// Sem lista própria (Gerar BI): todas as devoluções, sem olhar a origem
-		const padrao = cmv.sqlCmv({ transacoes: [{ filial: 1, codigo: 5 }], filiaisLista: null, descontarDevolucoes: true });
-		expect(padrao).not.toMatch(/NF_DEVOLVIDA/);
+		// Sem lista própria (Gerar BI): as devoluções sem nota de origem e as de venda considerada com "Gerar BI";
+		// a de venda que não entra (ex.: venda entre lojas sem a marca) fica de fora (chamado 52519)
+		const padrao = cmv.sqlCmv({ transacoes: [{ filial: 1, codigo: 5 }], filiaisLista: null, descontarDevolucoes: true }).replace(/\s+/g, ' ');
+		expect(padrao).not.toMatch(/LEFT JOIN cad_nf NO/);
+		expect(padrao).toContain("NOT EXISTS (SELECT 1 FROM cad_nf NV JOIN transacoes TV ON TV.CODIGO = NV.TRANSACAO AND TV.FILIAL = NV.FILIAL WHERE IFNULL(CN.NF_DEVOLVIDA, 0) > 0 AND NV.CODIGO = CN.NF_DEVOLVIDA AND NOT ((NV.FILIAL, NV.TRANSACAO) IN ((1, 5)) AND IFNULL(TV.GERAR_BI, 'N') = 'S'))");
 		const semDevolucao = cmv.sqlCmv({ transacoes: [{ filial: 1, codigo: 5 }], filiaisLista: null, descontarDevolucoes: false, exigirMarca: false, devolucaoPelaOrigem: true });
 		expect(semDevolucao).toMatch(/OR \(1 = 0\) OR \(1 = 0\)\)/);
 	});

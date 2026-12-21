@@ -17,8 +17,16 @@ const modelos = require('./modelos');
 const { gerarPdf } = require('./pdf');
 
 const MAX_DOCUMENTOS = 500;
+// Mala direta: uma etiqueta por cliente, então cabe até o limite de etiquetas por geração
+const MAX_POR_ORIGEM = { CLIENTE: expansao.LIMITE_ETIQUETAS };
+const maxDocumentos = (origem) => MAX_POR_ORIGEM[origem] || MAX_DOCUMENTOS;
 // Nome do registro nas mensagens de "não encontrado"
-const NOME_REGISTRO = { FATURAMENTO: ['Nota', 'Notas', 'encontrada', 'encontradas'], ENDERECO: ['Endereço', 'Endereços', 'encontrado', 'encontrados'] };
+const NOME_REGISTRO = {
+	FATURAMENTO: ['Nota', 'Notas', 'encontrada', 'encontradas'], ENDERECO: ['Endereço', 'Endereços', 'encontrado', 'encontrados'],
+	CLIENTE: ['Cliente', 'Clientes', 'encontrado', 'encontrados'], CLIENTE_SOCIOS: ['Sócio', 'Sócios', 'encontrado', 'encontrados'],
+};
+const ENDERECOS_MALA = ['PRINCIPAL', 'COBRANCA', 'ENTREGA'];
+const TIPOS_MALA = ['CLIENTES', 'SOCIOS'];
 const erro = (status, message, extra = {}) => Object.assign(new Error(message), { status, ...extra });
 
 /** Chaves de variável usadas no layout. */
@@ -68,7 +76,7 @@ function bloqueioDanfe(modelo, documentos) {
 }
 
 /** Documentos da origem (só das empresas liberadas). */
-async function carregar(req, origem, ids, { usadas, podeCusto, setor, registros, incluirFaturadas }) {
+async function carregar(req, origem, ids, { usadas, podeCusto, setor, registros, incluirFaturadas, malaDireta = {} }) {
 	if (origem === 'PEDIDO') return dados.pedidos(req, ids, { usadas, podeCusto, setor });
 	if (origem === 'FATURAMENTO') return dados.notas(req, ids, { usadas, podeCusto });
 	if (origem === 'CAIXA') {
@@ -76,6 +84,7 @@ async function carregar(req, origem, ids, { usadas, podeCusto, setor, registros,
 		return dados.caixas(req, ids, { usadas, caixasPorPedido, incluirFaturadas });
 	}
 	if (origem === 'ENDERECO') return dados.enderecos(req, ids);
+	if (origem === 'CLIENTE') return dados.clientes(req, ids, { registros, ...malaDireta });
 	throw erro(422, 'Origem inválida');
 }
 
@@ -100,6 +109,19 @@ async function logosDasFiliais(layout, documentos) {
 }
 
 /**
+ * Opções da mala direta (origem CLIENTE): corpo.mala_direta = { endereco: PRINCIPAL | COBRANCA | ENTREGA, tipo: CLIENTES |
+ * SOCIOS } e corpo.filial (empresa das variáveis empresa.*; sem ela, a do modelo ou a primeira liberada).
+ */
+function opcoesMalaDireta(corpo, modelo) {
+	const m = corpo.mala_direta || {};
+	const endereco = String(m.endereco || 'PRINCIPAL').toUpperCase();
+	const tipo = String(m.tipo || 'CLIENTES').toUpperCase();
+	if (!ENDERECOS_MALA.includes(endereco)) throw erro(422, `Endereço inválido: use ${ENDERECOS_MALA.join(', ')}`);
+	if (!TIPOS_MALA.includes(tipo)) throw erro(422, `Tipo inválido: use ${TIPOS_MALA.join(' ou ')}`);
+	return { endereco, tipo, filial: decodificar(corpo.filial) || modelo.filial || 0 };
+}
+
+/**
  * Gera o PDF. corpo: { modelo_id | origem (padrão), registros: [{ id, copias, volumes, itens: [{ seq, copias, volumes }],
  * caixas: [ids] }] (ou ids: '1,2'), copias, posicao_inicial, extras: { texto1..3 }, setor, incluir_faturadas, simular }.
  * opcoes: { registrarEmissao (padrão true), usuario: apelido, limite, layoutAvulso: { midia, layout, origem, unidade } (prévia) }.
@@ -107,11 +129,15 @@ async function logosDasFiliais(layout, documentos) {
 async function gerar(req, corpo = {}, opcoes = {}) {
 	const registros = registrosDoCorpo(corpo);
 	if (!registros.length) throw erro(422, 'Escolha ao menos um documento');
-	if (registros.length > MAX_DOCUMENTOS) throw erro(422, `No máximo ${MAX_DOCUMENTOS} documentos por geração`);
+	// Antes de ler o modelo: o limite da origem informada ou o teto geral (o do modelo é conferido logo abaixo)
+	const teto = corpo.origem ? maxDocumentos(String(corpo.origem).toUpperCase()) : Math.max(MAX_DOCUMENTOS, ...Object.values(MAX_POR_ORIGEM));
+	if (registros.length > teto) throw erro(422, `No máximo ${teto} documentos por geração`);
 
 	const modelo = opcoes.layoutAvulso || await modeloDaGeracao(req, corpo, corpo.filial);
 	if (!opcoes.layoutAvulso && modelo.ativo !== 'S') throw erro(422, `O modelo "${modelo.nome}" está inativo.`);
 	const origem = modelo.origem;
+	if (registros.length > maxDocumentos(origem)) throw erro(422, `No máximo ${maxDocumentos(origem)} ${origem === 'CLIENTE' ? 'clientes' : 'documentos'} por geração`);
+	const malaDireta = origem === 'CLIENTE' ? opcoesMalaDireta(corpo, modelo) : undefined;
 	const usadas = usadasNoLayout(modelo.layout);
 	if (['ITEM', 'QUANTIDADE'].includes(modelo.unidade)) usadas.add('*itens');
 	const avisos = new Set();
@@ -123,11 +149,11 @@ async function gerar(req, corpo = {}, opcoes = {}) {
 	}
 
 	const ids = registros.map((r) => r.id);
-	let documentos = await carregar(req, origem, ids, { usadas, podeCusto, setor: corpo.setor, registros, incluirFaturadas: corpo.incluir_faturadas === true || corpo.incluir_faturadas === 'S' });
+	let documentos = await carregar(req, origem, ids, { usadas, podeCusto, setor: corpo.setor, registros, incluirFaturadas: corpo.incluir_faturadas === true || corpo.incluir_faturadas === 'S', malaDireta });
 	const achados = new Set(documentos.map((d) => d.id));
 	const faltam = ids.filter((id) => !achados.has(id));
 	if (faltam.length) {
-		const [um, varios, achado, achados2] = NOME_REGISTRO[origem] || ['Pedido', 'Pedidos', 'encontrado', 'encontrados'];
+		const [um, varios, achado, achados2] = NOME_REGISTRO[origem === 'CLIENTE' && malaDireta.tipo === 'SOCIOS' ? 'CLIENTE_SOCIOS' : origem] || ['Pedido', 'Pedidos', 'encontrado', 'encontrados'];
 		throw erro(404, `${faltam.length === 1 ? `${um} não ${achado}` : `${varios} não ${achados2}`} (ou de empresa não liberada para você): ${faltam.join(', ')}.`, { faltam });
 	}
 	if (origem === 'ENDERECO') {
@@ -225,4 +251,4 @@ async function emissoes(req, origem, ids, limite = 200) {
 	return linhas;
 }
 
-module.exports = { gerar, emissoes, usadasNoLayout, registrosDoCorpo, carregar, bloqueioDanfe, erro, MAX_DOCUMENTOS, CHAVE_DANFE };
+module.exports = { gerar, emissoes, usadasNoLayout, registrosDoCorpo, carregar, bloqueioDanfe, opcoesMalaDireta, maxDocumentos, erro, MAX_DOCUMENTOS, CHAVE_DANFE };

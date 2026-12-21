@@ -1,0 +1,9 @@
+{
+  "titulo": "Xkey Marketplace: anúncios, categorias e envio do catálogo pelo SAX Web",
+  "descricao": "Os anúncios da Xkey Marketplace agora são cadastrados pelo SAX Web. No Mais ações de Produtos, Grades e Padronizados, o item \"Xkey Marketplace\" mostra os anúncios de cada empresa: código (SKU), descrição, tabela de preços, prazo adicional, estoque enviado, canais de venda e as fotos que vão para a loja, com \"Enviar agora\" para mandar o cadastro na hora. Nas empresas em que a integração é processada pelo SAX Web, o próprio SAX Web envia o cadastro, o anúncio do Mercado Livre e as fotos (pelo endereço do SAX, sem FTP) e mostra o resultado de cada envio. O botão \"Buscar canais na loja\" traz para o anúncio os canais em que o SKU já está à venda no painel e, em Parâmetros > Integrações > Xkey Marketplace, a seção Canais de venda faz o mesmo para todos os anúncios da empresa de uma vez. Em Grupos e Subgrupos o mesmo item escolhe as categorias da loja; em Características de grade, o código de cada valor (cor, tamanho...) na loja, que pode ser associado de uma vez pela loja ou por planilha.\nNa listagem de Produtos, as colunas e o filtro avançado ganharam \"Anunciado na Xkey Marketplace\" e \"SKU na Xkey Marketplace\".\nO item só aparece com a integração ligada em alguma empresa liberada para você.\nPermissão: consultar 1014.01 ou 315.01; alterar 1014.03, 315.03 ou 433.74; enviar 433.74 (Aba Venda e Faturamento > Configurações > 433 - Integrações SAX).",
+  "modulo": 1,
+  "data_inicio": "2026-12-21",
+  "data_fim": "2027-01-20",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-integracao-xkey-marketplace/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

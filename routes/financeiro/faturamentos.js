@@ -70,8 +70,8 @@ router.post('/saida', verificarjwt, (req, res) => {
 	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
 	/* #swagger.description = `Grava a nota de saída manual (sem pedido) numa transação só: transações de venda (V), outras saídas (O), devolução (D) e complementar (L); modelos 55, 99 e não fiscal (01); destinatário cliente ou fornecedor. Itens pela rotina única de estoque com o setor do item (lotes inclusive), impostos pelo serviço único, títulos a receber (com responsável financeiro) ou contas a pagar com rateio, crédito/débito pela transação (GERA_CREDITO), notas referenciadas, exportação (local e UF de embarque, drawback nos CFOPs 7.127/7.211, moeda) e comissões. A transmissão fica fora (chame depois, se \`transmitir_automatico\`).<br><br>
 		<b>Corpo</b>: <code>{ filial, transacao, serie, numero_nf?, data_emissao?, destinatario: { tipo: 'C'|'F', codigo }, responsavel_financeiro?, setor?, plano?, depart?, projeto?, atividade?, forma_pagamento?, tabela?, vendedores?: [codigos], produtos: [{ produto, quantidade, valor_unitario, desconto?, cfop?, unidade_id?, setor?, lotes?: [{ lote_serie_id, quantidade }], custo_unitario?, tributos?, drawback?, complemento?, origem?: { nota, item } }], servicos: [{ servico, quantidade, valor_unitario, desconto?, complemento? }], desconto_geral?, nota_devolvida?, referenciadas?: [notas], transporte?: { frete, transportadora, placa, uf_placa, rntc, valor_frete, valor_seguro, outras_despesas, volumes: { quantidade, especie, marca, numero, peso_bruto, peso_liquido } }, composicao_despesas?, exportacao?: { local_embarque, uf_embarque }, moeda?: { id, indice }, adicional_financeiro?, parcelas?: [{ parcela, valor, vencimento, tipo_recebimento|tipo_pagamento, rateio?: [{ plano, centro, projeto, atividade, valor|percentual }] }], observacoes?, dados_adicionais?, consumidor_final?, presenca?, liberar_credito? }</code><br><br>
-		<b>Permissões</b>: 031.01 sempre; quando o corpo usa o recurso: 031.02 (outra forma de pagamento), 031.03 (outro vendedor), 031.06 (preço abaixo do mínimo), 031.07 (data de emissão), 031.08 (liberar o bloqueio de venda com liberar_credito), 031.11 (forma personalizada), 031.13 (outra tabela), 031.14 (responsável financeiro), 031.15 (custo), 031.19 (vencimentos da forma), 031.21 (adicional financeiro), 031.22 (abaixo do custo), 033.19 (tributos digitados), 115.21 (rateio), 115.22 (teto de gastos). Sem a permissão: 403 com o caminho.<br>
-		<b>Respostas</b>: 201 <code>{ message, nota, numero, serie: { codigo, nome, modelo, tipo }, total, titulos, transmitir_automatico, credito_liberado, avisos }</code>; 403 permissão; 404 empresa ou nota de origem/referenciada não liberada; 409 número repetido na série ou bloqueio de venda (<code>codigo: 'credito', motivos, pode_liberar</code>); 422 lista completa dos problemas em <code>erros</code>. Nada é gravado em caso de erro.` */
+		<b>Permissões</b>: 031.01 sempre; quando o corpo usa o recurso: 031.02 (outra forma de pagamento), 031.03 (outro vendedor), 031.06 (preço abaixo do mínimo), 031.07 (data de emissão), 031.11 (forma personalizada), 031.13 (outra tabela), 031.14 (responsável financeiro), 031.15 (custo), 031.19 (vencimentos da forma), 031.21 (adicional financeiro), 031.22 (abaixo do custo), 033.19 (tributos digitados), 115.21 (rateio), 115.22 (teto de gastos). Sem a permissão: 403 com o caminho. A liberação do bloqueio de venda (<code>liberar_credito</code>) exige 031.08, mas sem ela a resposta continua 409 do bloqueio, com <code>pode_liberar: false</code> e a permissão com o caminho em <code>permissao</code>.<br>
+		<b>Respostas</b>: 201 <code>{ message, nota, numero, serie: { codigo, nome, modelo, tipo }, total, titulos, transmitir_automatico, credito_liberado, avisos }</code>; 403 permissão; 404 empresa ou nota de origem/referenciada não liberada; 409 número repetido na série ou bloqueio de venda (<code>codigo: 'credito', motivos, pode_liberar, permissao</code>; com 031.08 ou supervisor, <code>pode_liberar: true</code> e grava de novo com <code>liberar_credito: true</code>; sem ela, 409 mesmo com <code>liberar_credito</code>); 422 lista completa dos problemas em <code>erros</code>. Nada é gravado em caso de erro.` */
 	/* #swagger.parameters['body'] = { in: 'body', required: true, schema: { filial: 1, transacao: 5, serie: 2, destinatario: { tipo: 'C', codigo: 1200 }, forma_pagamento: 3, produtos: [{ produto: 50, quantidade: 2, valor_unitario: 10.5 }], transporte: { frete: 'C', volumes: { quantidade: 1, especie: 'CAIXA' } } } } */
 	notaSaida.gravar(req, res);
 });
@@ -219,9 +219,36 @@ router.delete('/:id', verificarjwt, async (req, res) => {
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
         /* #swagger.description = `Exclui uma ou mais notas de faturamento (códigos separados por vírgula em :id), tudo ou nada: junto com a nota saem os itens (com o estoque devolvido), tributos, vendedores, rejeições da NF-e, fotos, envios do WhatsApp e os títulos em aberto que ela gerou.<br><br>
             Permissões: 033.09 (Excluir - Entrada) ou 033.04 (Excluir - Saída) e, para nota lançada antes de um balanço encerrado, 033.43 (403 com o caminho).<br>
-            Nota com NF-e transmitida/autorizada/cancelada, título pago ou com baixa, serviços, lotes, comissões, custo, SPED, GNRE ou integrações bloqueia a exclusão: 409 com <code>bloqueados</code> (uma linha por nota com os motivos) e nenhuma nota é excluída.<br><br>
+            Nota com NF-e transmitida/autorizada/cancelada, título pago ou com baixa, serviços, lotes, comissões, custo, SPED, GNRE ou integrações bloqueia a exclusão: 409 com <code>bloqueados</code> (uma linha por nota com os motivos) e nenhuma nota é excluída.<br>
+            Com o armazém (WMS) ligado, o endereçamento das notas volta aos endereços na mesma transação; <code>avisos</code> (quando houver) traz o que foi desfeito e o que não pôde ser baixado do endereço.<br><br>
             <b>Exemplo</b>: <code>DELETE /faturamentos/12,13,14</code>` */
     faturamentos.delete(req, res);
+});
+
+/* GET prévia do cancelamento do faturamento */
+router.get('/:id/cancelar', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Prévia do cancelamento de um faturamento de saída, sem gravar: documento eletrônico (<code>eletronico</code>: tipo, situação e se a empresa o emite pelo SysNF), <code>orgao</code> (<code>sysnf</code> cancela no órgão pelo SysNF, <code>nenhuma</code> nota sem documento eletrônico, <code>ja_cancelada</code> já cancelada no órgão), <code>ignorada</code> (a nota já está cancelada) e, com <code>cancela</code> = false, os <code>motivos</code> (nota de entrada, não transmitida, autorizada fora do SysNF, título pago, comissão paga, balanço encerrado...). Exige 033.03 (Cancelar - Saída).` */
+        /* #swagger.responses[200] = { description: 'Prévia.', schema: { codigo: 501, numero: 15, serie: 'NF', filial: 1, documento: 'NF-000000015', total: 150.5, emissao: '2026-12-20', eletronico: { tipo: 'nfe', nome: 'NF-e', situacao: 'A', sysnf: true }, ignorada: false, cancela: true, orgao: 'sysnf', motivos: [], justificativa: { minimo: 15, maximo: 255 } } } */
+        /* #swagger.responses[403] = { description: 'Sem a permissão 033.03 (mensagem com o caminho).' } */
+        /* #swagger.responses[404] = { description: 'Faturamento não encontrado ou não visível ao usuário.' } */
+    faturamentos.previaCancelar(req, res);
+});
+
+/* POST cancelar o faturamento */
+router.post('/:id/cancelar', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Cancela um faturamento de saída, como o desktop: a nota eletrônica autorizada é cancelada no órgão pelo SysNF (sem o SysNF, cancele no SAX desktop) e, no SAX, numa transação, o estoque volta (os itens ficam na nota, cancelados), o pedido recebe de volta o que a nota levou, os títulos em aberto saem (o da parcela do contrato e o título recebido da ordem de recebimentos só são desligados), comissões não pagas, notas referenciadas e o crédito do cliente da nota saem, a nota sai da ordem de faturamento e fica cancelada com a data, a justificativa e quem cancelou. Com o armazém (WMS) ligado, o endereçamento da nota volta aos endereços na mesma transação (aviso em <code>avisos</code>). Nota já cancelada: nada muda. Exige 033.03 (Cancelar - Saída).` */
+        /* #swagger.parameters['body'] = { in: 'body', schema: { justificativa: 'Nota emitida com o valor errado' }, description: '<code>justificativa</code> de 15 a 255 caracteres (obrigatória).' } */
+        /* #swagger.responses[200] = { description: 'Cancelado.', schema: { codigo: 501, documento: 'NF-000000015', situacao: 'cancelada', orgao: { documento: 'NF-e', situacao: 'C' }, avisos: [], message: 'Faturamento NF-000000015 cancelado.' } } */
+        /* #swagger.responses[403] = { description: 'Sem a permissão 033.03.' } */
+        /* #swagger.responses[404] = { description: 'Faturamento não encontrado.' } */
+        /* #swagger.responses[409] = { description: 'A nota não pode ser cancelada pelo SAX Web (motivos).' } */
+        /* #swagger.responses[422] = { description: 'Justificativa ausente ou fora do tamanho, ou o órgão recusou o cancelamento.' } */
+        /* #swagger.responses[502] = { description: 'O SysNF não respondeu.' } */
+    faturamentos.cancelar(req, res);
 });
 
 /* POST Transmitir */
