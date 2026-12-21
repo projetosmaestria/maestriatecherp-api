@@ -18,6 +18,8 @@ const ORIGENS = {
 	ENDERECO: { rotulo: 'Endereço do estoque', unidades: ['DOCUMENTO'] },
 	// Mala direta de clientes (Utilitários > Etiquetas > 086 - Clientes, TForm_EtiqClientes): uma por cliente ou sócio
 	CLIENTE: { rotulo: 'Cliente (mala direta)', unidades: ['DOCUMENTO'] },
+	// Mala direta de produtos (Utilitários > Mala Direta > Produtos, TForm_EtiqProdutos): uma por linha da tela (× cópias)
+	PRODUTO: { rotulo: 'Produto (mala direta)', unidades: ['DOCUMENTO'] },
 };
 
 const UNIDADES = {
@@ -272,6 +274,63 @@ const MALA = [
 	v('mala.dados3', 'Dados adicionais 3 (digitado na tela)', 'texto', 'Válido até 31/12', { desktop: 'B7', sql: 'digitado na geração, por cliente' }),
 ];
 
+// ---------------------------------------------------------------- produto (mala direta de produtos)
+// Linha da tela: produto do cadastro ou item de orçamento, pedido, faturamento ou lote de montagem. Desktop: a
+// etiqueta personalizada (UProdutoUtils.pas); o código da térmica (bloco de 24 da 1.ª coluna) / o dos formatos M, H e C.
+// Preços com o índice dos produtos indexados (parametros.INDICE), da tabela da linha.
+const SQL_PRECO = 'prod_tabprecos da tabela da linha (× índice dos indexados)';
+const PRODUTO = [
+	v('produto.codigo', 'Código', 'numero', '1043', { desktop: 'A00 / A0', sql: 'cad_prod.CODIGO' }),
+	v('produto.codigo_barras', 'Código de barras (nº do fabricante)', 'codigo', '7891234567895', { desktop: 'A01 / A1', sql: 'cad_prod.NUM_FABRICANTE' }),
+	v('produto.codigo_barras_unidade', 'Código de barras da unidade', 'codigo', '17891234567892', { desktop: 'C30', sql: 'unid_prod.CODIGO_BARRAS (unidade da linha)' }),
+	v('produto.referencia', 'Referência (nº original)', 'texto', 'REF-220', { desktop: 'A02 / A2', sql: 'cad_prod.NUM_ORIGINAL' }),
+	v('produto.outro_codigo', 'Outro código', 'texto', 'X-77', { desktop: 'A03', sql: 'cad_prod.OUTRO_COD' }),
+	v('produto.descricao', 'Descrição', 'texto', 'Cimento CP II 50 kg', { desktop: 'A04 / A3', sql: 'cad_prod.DESCRICAO (com a referência da linha, quando escolhida)' }),
+	v('produto.descricao_reduzida', 'Descrição reduzida', 'texto', 'Cimento 50kg', { desktop: 'A05 / D7', sql: 'cad_prod.DESCR_REDUZ' }),
+	v('produto.aplicacao', 'Aplicação', 'texto', 'Alvenaria e reboco', { desktop: 'A09', sql: 'cad_prod.APLICACAO' }),
+	v('produto.grupo', 'Grupo', 'texto', 'Cimentos e argamassas', { desktop: 'A14 / E0', sql: 'cad_pgru.NOME' }),
+	v('produto.subgrupo', 'Subgrupo', 'texto', 'Cimento comum', { desktop: 'E1', sql: 'subgrupos.DESCRICAO (do grupo do produto)' }),
+	v('produto.marca', 'Marca', 'texto', 'Votoran', { desktop: 'A15', sql: 'cad_pmar.DESCRICAO' }),
+	v('produto.grade', 'Grade', 'texto', '12/Cimento', { desktop: 'E2', sql: 'grades.CODIGO/DESCRICAO' }),
+	v('produto.ncm', 'NCM', 'codigo', '2523.29.10', { desktop: 'J00', sql: 'class_fiscal.NCM' }),
+	v('produto.unidade', 'Unidade', 'codigo', 'SC', { desktop: 'U01', sql: 'unid_prod.SIGLA (unidade da linha; sem ela, a de fator 1)' }),
+	v('produto.volumes', 'Volumes (cadastro)', 'quantidade', '1', { sql: 'cad_prod.VOLUMES' }),
+	v('produto.local', 'Local do produto no setor', 'texto', 'Corredor 3 - P2', { desktop: 'A21 / B3', sql: 'prod_setor.LOCAL_PRODUTO (setor escolhido ou o do colaborador)' }),
+	v('produto.preco', 'Preço de venda', 'moeda', '41,50', { desktop: 'A18 / A6', sql: `${SQL_PRECO}.PRECO` }),
+	v('produto.promocao', 'Preço promocional', 'moeda', '37,90', { desktop: 'A19 / A8', sql: `${SQL_PRECO}.PROMOCAO (vazio sem promoção)` }),
+	v('produto.validade_promocao', 'Validade da promoção', 'data', '31/12/2026', { desktop: 'A20 / B0', sql: 'prod_tabprecos.VALID_PROM (vazio sem data)' }),
+	v('produto.preco_vigente', 'Preço vigente (promoção válida ou preço de venda)', 'moeda', '37,90', { sql: `${SQL_PRECO}: promoção com validade de hoje em diante (ou sem data); senão o preço` }),
+	v('produto.preco_minimo', 'Preço mínimo', 'moeda', '35,00', { desktop: 'M01 / E14', sql: `${SQL_PRECO}.PRECO_MINIMO` }),
+	...[2, 3, 4, 5, 6, 10, 12].map((n) => v(`produto.preco_${n}x`, `Preço em ${n}x (preço ÷ ${n})`, 'moeda', (41.5 / n).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), { desktop: 'T00…', sql: `${SQL_PRECO}.PRECO ÷ ${n}` })),
+	v('produto.tabela', 'Tabela de preços', 'texto', 'Varejo', { sql: 'tab_precos.DESCRICAO (tabela da linha)' }),
+	v('produto.custo_medio', 'Custo médio', 'moeda', '27,10', { desktop: 'A16 / A4', permissao: '009.11', sql: 'cad_prod.CUSTO_MEDIO (× índice)' }),
+	v('produto.ultimo_custo', 'Último custo', 'moeda', '28,30', { desktop: 'A17 / A5', permissao: '009.11', sql: 'cad_prod.ULT_CUSTO (× índice)' }),
+];
+const LINHA_PRODUTO = [
+	v('linha.quantidade', 'Quantidade (da linha)', 'quantidade', '10', { desktop: 'Q00 / B2', sql: 'quantidade da linha (do item do documento ou digitada)' }),
+	v('linha.copias', 'Cópias da linha', 'numero', '3', { sql: 'cópias da linha' }),
+	v('linha.dados_adicionais', 'Dados adicionais (digitado na tela)', 'texto', 'Oferta da semana', { desktop: 'A22 / D8', sql: 'digitado na tela, por linha' }),
+	v('linha.serie_lote', 'Série/lote', 'texto', 'L2611 / S000123', { desktop: 'L00 / S00', sql: 'lotes_series.LOTE / SERIE (escolhido na linha)' }),
+	v('linha.validade_lote', 'Validade do lote', 'data', '30/06/2027', { desktop: 'L11 / L10', sql: 'lotes_series.DATA_VALID' }),
+	v('linha.fabricacao_lote', 'Fabricação do lote', 'data', '15/12/2026', { sql: 'lotes_series.DATA_FABRIC' }),
+	v('linha.referencia', 'Referência do produto (cadastro de referências)', 'texto', 'AZUL-40', { desktop: 'R00 / R0', sql: 'cad_prod_referencia.REFERENCIA (escolhida na linha ou do item)' }),
+	v('linha.codigo_barras_referencia', 'Código de barras da referência', 'codigo', '7890000000017', { sql: 'cad_prod_referencia.COD_BARRAS' }),
+];
+const DOCUMENTO_PRODUTO = [
+	v('documento.tipo', 'Origem da linha', 'texto', 'Pedido', { sql: 'Cadastro, Orçamento, Pedido, Faturamento ou Lote de montagem' }),
+	v('documento.numero', 'Número do documento', 'numero', '4471', { desktop: 'P44 / D3', sql: 'cad_orca.CODIGO, cad_nf.NUMERO_NF ou cad_lote.CODIGO' }),
+	v('documento.pedido', 'Pedido', 'numero', '4471', { desktop: 'P44 / D3', sql: 'cad_orca.CODIGO, cad_nf.PEDIDO ou pro_lote.PEDIDO' }),
+	v('documento.item', 'Item do documento', 'numero', '2', { sql: 'pro_orca.SEQUENCIA, mvto_produtos.ITEM ou pro_lote.ITEM' }),
+	v('documento.complemento', 'Complemento do item', 'texto', 'Entrega paletizada', { desktop: 'D1', sql: 'pro_orca.COMPLEMENTO, mvto_produtos.COMPLEMENTO ou pro_lote.OBSERVACAO' }),
+	v('documento.cliente_codigo', 'Código do cliente', 'numero', '1024', { desktop: 'P32', sql: 'cliente do documento (no lote, o do pedido do item)' }),
+	v('documento.cliente', 'Cliente / destinatário', 'texto', 'Construtora Horizonte Ltda', { desktop: 'P36 / D2', sql: 'cad_clie.NOME (nota de fornecedor: cad_forn.RAZAO_SOCIAL)' }),
+	v('documento.cidade', 'Cidade do cliente', 'texto', 'Maringá', { desktop: 'D4', sql: 'cad_clie.CIDADE' }),
+	v('documento.uf', 'UF do cliente', 'codigo', 'PR', { desktop: 'D5', sql: 'cad_clie.ESTADO' }),
+	v('documento.transportadora', 'Transportadora', 'texto', 'Transportes Rápido Sul', { desktop: 'D6', sql: 'cad_forn.RAZAO_SOCIAL (TRANSPORTADORA do documento)' }),
+	v('documento.tipo_pedido', 'Tipo de pedido', 'texto', 'Venda', { desktop: 'P48', sql: 'tipos_pedidos.TIPO' }),
+	v('documento.lote_montagem', 'Lote de montagem', 'numero', '88', { desktop: 'P28', sql: 'pro_lote.LOTE' }),
+];
+
 const comGrupo = (grupo, nivel, lista) => lista.map((x) => ({ ...x, grupo, nivel }));
 
 const DESK_CLIENTE_PEDIDO = { codigo: 'A00', nome: 'A01', apelido: 'A02', endereco: 'A03', cidade_uf: 'A04', documento: 'A05', cep: 'A29', telefone: 'A30', residencial: 'A31', celular: 'A32' };
@@ -317,6 +376,14 @@ const CATALOGO = {
 			.map((x) => (x.chave === 'cliente.complemento' ? { ...x, desktop: 'C0' } : x))),
 		...comGrupo('Sócio', 'documento', SOCIO),
 		...comGrupo('Mala direta', 'documento', MALA),
+		...comGrupo('Empresa', 'documento', EMPRESA),
+		...comGrupo('Textos digitados', 'extra', EXTRAS),
+		...comGrupo('Outros', 'geral', GERAL),
+	],
+	PRODUTO: [
+		...comGrupo('Produto', 'documento', PRODUTO),
+		...comGrupo('Linha da tela', 'documento', LINHA_PRODUTO),
+		...comGrupo('Documento de origem', 'documento', DOCUMENTO_PRODUTO),
 		...comGrupo('Empresa', 'documento', EMPRESA),
 		...comGrupo('Textos digitados', 'extra', EXTRAS),
 		...comGrupo('Outros', 'geral', GERAL),

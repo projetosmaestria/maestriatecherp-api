@@ -62882,7 +62882,7 @@
         "tags": [
           "Etiquetas"
         ],
-        "description": "PDF das etiquetas { modelo_id | origem, registros: [{ id, copias, volumes, itens: [{ seq, copias, volumes }], caixas: [ids] }], copias, posicao_inicial, extras: { texto1, texto2, texto3 }, setor, incluir_faturadas, simular }. Mala direta (origem CLIENTE): registros com quantidade e dados (3 textos) por cliente, mala_direta: { endereco: PRINCIPAL | COBRANCA | ENTREGA, tipo: CLIENTES | SOCIOS } (com SOCIOS, os ids são os dos sócios) e filial (empresa das variáveis empresa.*); até 2.000 clientes. simular=true devolve só a contagem. Cabeçalhos X-Etiquetas-Total, -Paginas, -Geracao, -Avisos.",
+        "description": "PDF das etiquetas { modelo_id | origem, registros: [{ id, copias, volumes, itens: [{ seq, copias, volumes }], caixas: [ids] }], copias, posicao_inicial, extras: { texto1, texto2, texto3 }, setor, incluir_faturadas, simular }. Mala direta (origem CLIENTE): registros com quantidade e dados (3 textos) por cliente, mala_direta: { endereco: PRINCIPAL | COBRANCA | ENTREGA, tipo: CLIENTES | SOCIOS } (com SOCIOS, os ids são os dos sócios) e filial (empresa das variáveis empresa.*); até 2.000 clientes. Mala direta de produtos (origem PRODUTO): uma linha por registro (o mesmo produto pode repetir), com id (produto), copias, quantidade, dados_adicionais, tabela, unidade, lote, referencia e documento: { origem: ORCAMENTO | PEDIDO | FATURAMENTO | LOTE_MONTAGEM, id, item } (tabela, unidade e referência da linha de documento vêm do item), setor (local do produto) e filial; até 2.000 linhas. simular=true devolve só a contagem. Cabeçalhos X-Etiquetas-Total, -Paginas, -Geracao, -Avisos.",
         "responses": {
           "default": {
             "description": ""
@@ -63184,6 +63184,249 @@
             "type": "string",
             "description": "CODIGO, NOME ou CIDADE (estado, cidade e nome).",
             "example": "NOME"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/mala_direta/produtos/opcoes": {
+      "get": {
+        "tags": [
+          "Mala direta - Produtos"
+        ],
+        "description": "Opções da mala direta de produtos: grupos com os subgrupos, marcas, grades, setores liberados (e o padrão do colaborador), tabelas de preço do colaborador (e a padrão; outra exige a 017.36) e os valores aceitos de origem, cópias, situação, indexado e ordem. Exige a permissão 023.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/mala_direta/produtos/produto/{id}/opcoes": {
+      "get": {
+        "tags": [
+          "Mala direta - Produtos"
+        ],
+        "description": "Unidades, séries/lotes ativos (quando o produto controla) e referências de um produto, para acrescentar uma linha avulsa. Exige a permissão 023.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "description": "Código do produto (codificado)."
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/mala_direta/produtos/linha": {
+      "get": {
+        "tags": [
+          "Mala direta - Produtos"
+        ],
+        "description": "Monta uma linha avulsa da mala direta (o painel de item do desktop): produto, unidade, tabela de preços, série/lote, referência, quantidade, cópias e dados adicionais, com o preço e o local no setor. Exige a permissão 023.01.<br><br>  <b>Exemplo</b>: <code>GET /mala_direta/produtos/linha?produto=1043&unidade=CX&copias=5</code>",
+        "parameters": [
+          {
+            "name": "produto,",
+            "in": "query"
+          },
+          {
+            "name": "produto",
+            "in": "query",
+            "type": "string",
+            "description": "Código do produto (codificado)."
+          },
+          {
+            "name": "unidade",
+            "in": "query",
+            "type": "string",
+            "description": "Sigla da unidade (sem ela, a de fator 1).",
+            "example": "UN"
+          },
+          {
+            "name": "tabela",
+            "in": "query",
+            "type": "integer",
+            "description": "Tabela de preços (sem ela, a padrão do colaborador; outra exige a 017.36)."
+          },
+          {
+            "name": "lote",
+            "in": "query",
+            "type": "string",
+            "description": "Série/lote do produto (código codificado de lotes_series)."
+          },
+          {
+            "name": "referencia",
+            "in": "query",
+            "type": "integer",
+            "description": "Referência do produto (cad_prod_referencia)."
+          },
+          {
+            "name": "quantidade",
+            "in": "query",
+            "type": "number",
+            "description": "Quantidade da linha (padrão 1).",
+            "example": 1
+          },
+          {
+            "name": "copias",
+            "in": "query",
+            "type": "integer",
+            "description": "Cópias da linha (padrão 1, até 999).",
+            "example": 1
+          },
+          {
+            "name": "dados_adicionais",
+            "in": "query",
+            "type": "string",
+            "description": "Dados adicionais da linha (até 200 caracteres)."
+          },
+          {
+            "name": "setor",
+            "in": "query",
+            "type": "integer",
+            "description": "Setor do local do produto (liberado; sem ele, o do colaborador)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/mala_direta/produtos/": {
+      "get": {
+        "tags": [
+          "Mala direta - Produtos"
+        ],
+        "description": "Lista as linhas da mala direta: os produtos do cadastro que atendem aos filtros ou os itens de um orçamento, pedido, faturamento (nota de saída) ou lote de montagem, com preço (tabela escolhida ou a do item; índice nos indexados), local no setor e as cópias (número fixo, estoque atual, geral ou real no cadastro; quantidade do item ou número fixo nos documentos). Linhas com zero cópias ficam de fora (avisos). Até 5.000 linhas. O <code>id</code>, a <code>tabela</code>, a <code>unidade</code>, o <code>lote</code>, a <code>referencia_produto</code> e o <code>documento</code> de cada linha vão em <code>registros</code> de POST /etiquetas/gerar (origem PRODUTO). Exige a permissão 023.01.<br><br>  <b>Exemplos</b>: <code>GET /mala_direta/produtos?grupo=3&situacao=S&copias=ESTOQUE_ATUAL</code> · <code>GET /mala_direta/produtos?origem=PEDIDO&documento=4471</code>",
+        "parameters": [
+          {
+            "name": "origem",
+            "in": "query",
+            "type": "string",
+            "description": "CADASTRO, ORCAMENTO, PEDIDO, FATURAMENTO ou LOTE_MONTAGEM.",
+            "example": "CADASTRO"
+          },
+          {
+            "name": "documento",
+            "in": "query",
+            "type": "string",
+            "description": "Número do orçamento/pedido, código do faturamento ou do lote de montagem (obrigatório fora do cadastro)."
+          },
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Palavras da descrição, do código de barras, do nº original ou do outro código; número também no código."
+          },
+          {
+            "name": "grupo",
+            "in": "query",
+            "type": "integer",
+            "description": "Grupo do produto."
+          },
+          {
+            "name": "subgrupo",
+            "in": "query",
+            "type": "integer",
+            "description": "Subgrupo (exige o grupo)."
+          },
+          {
+            "name": "marca",
+            "in": "query",
+            "type": "integer",
+            "description": "Marca."
+          },
+          {
+            "name": "grade",
+            "in": "query",
+            "type": "integer",
+            "description": "Grade."
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "type": "string",
+            "description": "TODOS, S (ativos) ou N (inativos).",
+            "example": "S"
+          },
+          {
+            "name": "indexado",
+            "in": "query",
+            "type": "string",
+            "description": "TODOS, S ou N.",
+            "example": "TODOS"
+          },
+          {
+            "name": "setor",
+            "in": "query",
+            "type": "integer",
+            "description": "Setor do local e do estoque (liberado). Obrigatório para o estoque real."
+          },
+          {
+            "name": "tabela",
+            "in": "query",
+            "type": "integer",
+            "description": "Tabela de preços do cadastro (sem ela, a padrão do colaborador; outra exige a 017.36)."
+          },
+          {
+            "name": "copias",
+            "in": "query",
+            "type": "string",
+            "description": "FIXO, ESTOQUE_ATUAL, ESTOQUE_GERAL ou ESTOQUE_REAL (cadastro); QUANTIDADE_ITEM ou FIXO (documentos).",
+            "example": "FIXO"
+          },
+          {
+            "name": "copias_fixo",
+            "in": "query",
+            "type": "integer",
+            "description": "Cópias por linha com FIXO (1 a 999).",
+            "example": 1
+          },
+          {
+            "name": "ordem",
+            "in": "query",
+            "type": "string",
+            "description": "DESCRICAO, CODIGO ou LOCAL (cadastro; os documentos seguem a ordem dos itens).",
+            "example": "DESCRICAO"
           }
         ],
         "responses": {
@@ -106884,6 +107127,9 @@
     },
     {
       "name": "Mala direta - Clientes"
+    },
+    {
+      "name": "Mala direta - Produtos"
     },
     {
       "name": "Modelos de documentos"

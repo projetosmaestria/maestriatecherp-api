@@ -6,17 +6,13 @@ const { QueryTypes } = require('sequelize');
 const principal = require('../../../databases/sq_principal');
 const bancoEmpresa = require('../../../utils/banco_empresa');
 const regras = require('./regras');
+const { limpo } = require('../comum');
 
 const PUB = () => bancoEmpresa.banco('publico');
 const PRI = () => bancoEmpresa.banco('principal');
 const consultar = (sql, replacements = {}) => principal.query(sql, { replacements, type: QueryTypes.SELECT });
 const bancos = () => ({ pub: PUB(), pri: PRI() });
 
-const limpo = (v) => {
-	if (v === null || v === undefined) return '';
-	const t = String(v).trim();
-	return /[1-9a-zà-ú]/i.test(t) ? t : '';
-};
 const juntar = (partes, sep) => partes.map(limpo).filter(Boolean).join(sep);
 // O desktop grava o código do país (1058 = Brasil); o nome vem de publico.paises
 const pais = (r) => (String(r.P_PAIS_COD || '').trim() === '1058' || !String(r.P_PAIS_COD || '').trim() ? 'Brasil' : limpo(r.P_PAIS_NOME) || limpo(r.P_PAIS_COD));
