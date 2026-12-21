@@ -212,6 +212,7 @@ module.exports.salvar = async function (req, res) {
             `, { type: QueryTypes.INSERT, replacements: valores });
         }
         cacheListas().delete(String(empresaId));
+        require('../financeiro/conciliacao_cartao').limparCacheEmpresa(empresaId);
 
         const depois = await paraTela(empresaId);
         await auditoria.registrar(req, {
