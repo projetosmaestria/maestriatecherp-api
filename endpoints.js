@@ -299,6 +299,7 @@ module.exports = function (app) {
     app.use('/etiquetas', require('./routes/geral/etiquetas'));
     // Mala direta de clientes (Utilitários > Etiquetas > 086 - Clientes): listagem; o PDF sai por /etiquetas/gerar (origem CLIENTE)
     app.use('/mala_direta/clientes', require('./routes/mala_direta/clientes'));
+    app.use('/mala_direta/produtos', require('./routes/mala_direta/produtos'));
     app.use('/modelo_produto', require('./routes/vendas/modelo_produto'));
     app.use('/produto_alteracao', require('./routes/vendas/produto_alteracao'));
     app.use('/servico', require('./routes/compra/servico'));
@@ -485,6 +486,7 @@ module.exports = function (app) {
     app.use('/disciplina', require('./routes/pedagogia/disciplina.js'));
     app.use('/sala', require('./routes/pedagogia/sala.js'));
     app.use('/turma', require('./routes/pedagogia/turma.js'));
+    app.use('/pauta', require('./routes/pedagogia/pauta.js'));
 
     // enderecamento
     app.use('/enderecamento', require('./routes/enderecamento/enderecamento'));

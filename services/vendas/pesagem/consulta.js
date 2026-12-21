@@ -296,4 +296,26 @@ async function nome(tipo, codigo, tr) {
 	return l ? l.titulo || String(codigo) : '';
 }
 
-module.exports = { estrutura, exigirTabela, parametros, opcoes, listar, ler, detalhe, densidade, tituloTicket, veiculo, contatos, buscar, nome, OPCIONAIS };
+/*
+ * Modelo do ticket impresso pelo SAX Web (chamado 52517): parâmetros da empresa do login (Empresas > Parâmetros da
+ * empresa > Regras das telas > Vendas: pesagem), como o desktop usa a empresa do login no ticket. Base sem o script
+ * (script_pesagem_ticket_modelo.sql) ou empresa sem linha em empresa_parametros: o padrão do catálogo.
+ */
+async function modeloTicket() {
+	const { PESAGEM_TICKET_CAMPOS, PESAGEM_TICKET_PADRAO } = require('../../../utils/parametros_catalogo');
+	const parametrosCliente = require('../../../utils/parametros_cliente');
+	const empresa = await parametrosCliente.empresaDoLogin();
+	const chaves = ['pesagem_ticket_campos', 'pesagem_ticket_logo', 'pesagem_ticket_titulo'];
+	const colunas = empresa ? await parametrosCliente.colunasExistentes('empresa_parametros', chaves) : [];
+	const [l] = colunas.length ? await b.consultar(`SELECT ${colunas.join(', ')} FROM ${b.PRI()}.empresa_parametros WHERE empresa_id = :filial`, { filial: empresa.filial }) : [];
+	const v = l || {};
+	const escolhidos = [...new Set(String(v.pesagem_ticket_campos || '').split(',').map((x) => x.trim()).filter((k) => PESAGEM_TICKET_CAMPOS[k]))];
+	return {
+		titulo: String(v.pesagem_ticket_titulo || '').trim() || 'TICKET DE PESAGEM',
+		empresa: empresa ? { codigo: Number(empresa.filial), nome: String(empresa.nome_fantasia || '').trim() || String(empresa.razao_social || '').trim() } : null,
+		logo: String(v.pesagem_ticket_logo || 'S').toUpperCase() !== 'N',
+		campos: escolhidos.length ? escolhidos : PESAGEM_TICKET_PADRAO,
+	};
+}
+
+module.exports = { estrutura, exigirTabela, parametros, opcoes, modeloTicket, listar, ler, detalhe, densidade, tituloTicket, veiculo, contatos, buscar, nome, OPCIONAIS };

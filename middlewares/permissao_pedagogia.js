@@ -1,7 +1,7 @@
 const helper = require('../utils/helper.util');
 
 /*
- * Permissões das rotas da Pedagogia (módulo Pedagógico do catálogo, grupos "Cursos", "Disciplinas", "Salas de Aula" e "Turmas"): responde 403 com o caminho de
+ * Permissões das rotas da Pedagogia (módulo Pedagógico do catálogo, grupos "Cursos", "Disciplinas", "Salas de Aula", "Turmas" e "Pautas de chamada"): responde 403 com o caminho de
  * liberação antes de chegar ao controller. Supervisor e acesso restrito passam (helper.verificarPermissao).
  *
  *   router.post('/', verificarjwt, exigir('1055.02'), ...)
@@ -13,6 +13,14 @@ const ITENS = {
 	1057: ['Disciplinas', '1057 - Disciplinas'],
 	1058: ['Salas de Aula', '1058 - Salas de aula'],
 	434: ['Turmas', '434 - Turmas'],
+	1059: ['Pautas de chamada', '1059 - Pautas de chamada'],
+	180: ['Pautas de chamada', '180 - Excluir chamadas'],
+	181: ['Pautas de chamada', '181 - Alterar chamadas'],
+	183: ['Pautas de chamada', '183 - Alterar data da aula'],
+};
+// Itens fora da aba Pedagógico usados pelas telas da Pedagogia (caminho completo)
+const CAMINHOS_PROPRIOS = {
+	'001': 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Cadastros &gt; Clientes &gt; 001 - Cadastro',
 };
 const FUNCOES = {
 	'1055.02': ['Novo', 'cadastrar cursos'],
@@ -35,13 +43,25 @@ const FUNCOES = {
 	'434.08': ['Criar turma a partir desta', 'criar uma turma a partir de outra'],
 	'434.09': ['Trocar professor/sala', 'trocar o professor ou a sala da turma'],
 	'434.10': ['Adicionar pré-pauta', 'incluir pré-pauta manual na turma'],
+	'1059.01': ['Consultar', 'consultar as pautas de chamada'],
+	'1059.02': ['Lançar chamada', 'lançar a chamada das aulas'],
+	'1059.03': ['Relatórios', 'emitir os relatórios das pautas de chamada'],
+	'1059.04': ['Finalizar/estornar disciplina', 'finalizar ou estornar a finalização da disciplina na turma'],
+	'1059.05': ['Justificar falta', 'justificar faltas dos alunos'],
+	'1059.06': ['Agendar/excluir reposição', 'agendar ou excluir reposições de aula'],
+	'180.01': ['Excluir chamadas', 'excluir a chamada de uma aula'],
+	'181.01': ['Alterar chamadas', 'alterar a chamada de uma aula já lançada'],
+	'183.01': ['Permitir alterar data da aula', 'alterar a data da aula'],
+	'001.19': ['Inserir observações', 'incluir observações no cadastro do aluno (cliente)'],
+	'001.20': ['Excluir observações', 'excluir observações do cadastro do aluno (cliente)'],
 };
 const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Pedagógico';
 
 function mensagem(codigo) {
 	const [item] = codigo.split('.');
 	const [funcao, acao] = FUNCOES[codigo] || ['', 'fazer esta operação'];
-	return `Você não tem permissão para ${acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO} &gt; ${(ITENS[item] || ['Cursos', item]).join(' &gt; ')} &gt; Marcar ${funcao || 'a função'} (${codigo})</small>`;
+	const caminho = CAMINHOS_PROPRIOS[item] || `${CAMINHO} &gt; ${(ITENS[item] || ['Cursos', item]).join(' &gt; ')}`;
+	return `Você não tem permissão para ${acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${caminho} &gt; Marcar ${funcao || 'a função'} (${codigo})</small>`;
 }
 
 function exigir(codigo) {

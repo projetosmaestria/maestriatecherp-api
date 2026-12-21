@@ -224,7 +224,22 @@ const MALA_DIRETA_6180 = {
 	],
 };
 
-const MODELOS = [CORREIOS_PEDIDO, CORREIOS_FATURAMENTO, DANFE, CAIXA, ITEM_PEDIDO, DESPACHO_ITEM, ENDERECO_6183, ENDERECO_ESTOQUE, MALA_DIRETA_6180].map((m) => ({
+// ------------------------------------------------------------------- Mala direta de produtos: Pimaco 6180 (66,7 × 25,4 mm)
+// Etiqueta de gôndola/prateleira: descrição, código de barras do fabricante (some quando o produto não tem), preço
+// vigente (a promoção válida ou o preço da tabela da linha), código e unidade, e os dados adicionais da linha.
+const PRODUTO_6180 = {
+	chave: 'PRODUTO_PIMACO_6180', nome: 'Produto com preço - Pimaco 6180', origem: 'PRODUTO', unidade: 'DOCUMENTO', gabarito: 'PIMACO_6180', padrao: true,
+	descricao: 'Etiqueta de produto em folha Carta Pimaco 6180 (30 por folha), uma por cópia de cada linha: descrição, código de barras, preço vigente, código, unidade e os dados adicionais.',
+	elementos: [
+		t('descricao', 2.5, 1.5, 61.7, 7.4, '{produto.descricao}', { tamanho: 8, ...B, ajuste: 'reduzir', linhas_max: 2 }),
+		barras('barras', 2.5, 9.4, 37, 11.2, '{produto.codigo_barras}', { tamanho_texto: 6 }),
+		t('preco', 40.5, 9.4, 23.7, 7.2, 'R$ {produto.preco_vigente}', { tamanho: 13, ...B, alinhamento: 'direita', vertical: 'meio', ajuste: 'reduzir', linhas_max: 1 }),
+		t('codigo', 40.5, 16.8, 23.7, 3.6, 'Cód. {produto.codigo}  {produto.unidade}', { tamanho: 6, alinhamento: 'direita', ajuste: 'cortar' }),
+		t('dados', 2.5, 21, 61.7, 3.2, '{linha.dados_adicionais}', { tamanho: 6, ajuste: 'cortar', ocultar_vazio: true }),
+	],
+};
+
+const MODELOS = [CORREIOS_PEDIDO, CORREIOS_FATURAMENTO, DANFE, CAIXA, ITEM_PEDIDO, DESPACHO_ITEM, ENDERECO_6183, ENDERECO_ESTOQUE, MALA_DIRETA_6180, PRODUTO_6180].map((m) => ({
 	...m,
 	midia: gabaritos.midia(m.gabarito),
 	layout: { versao: 1, elementos: m.elementos },

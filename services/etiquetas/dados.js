@@ -1,5 +1,5 @@
 /*
- * Leitura dos documentos das etiquetas (pedido, faturamento, caixa da separação, endereço do estoque e cliente da mala direta) com os valores das variáveis já
+ * Leitura dos documentos das etiquetas (pedido, faturamento, caixa da separação, endereço do estoque, cliente e produto da mala direta) com os valores das variáveis já
  * formatados (services/etiquetas/variaveis.js). Só as empresas (filiais) liberadas ao usuário: o documento de outra
  * empresa não é lido (o controller responde 404, como um registro que não existe).
  *
@@ -496,6 +496,77 @@ async function clientes(req, ids, { registros = [], endereco, tipo, filial } = {
 	});
 }
 
+// ------------------------------------------------------------------ produtos (mala direta)
+const PARCELAS = [2, 3, 4, 5, 6, 10, 12];
+const dataBr = (iso) => (iso ? String(iso).split('-').reverse().join('/') : '');
+const NOME_ORIGEM_LINHA = { ORCAMENTO: 'Orçamento', PEDIDO: 'Pedido', FATURAMENTO: 'Faturamento', LOTE_MONTAGEM: 'Lote de montagem' };
+
+/**
+ * Valores de uma linha da mala direta de produtos (services/mala_direta/produtos: carregarLinhas + precos) com as casas da
+ * empresa (preço com 2 casas e até as casas da empresa: 32,93 e 1,865). Custos só com a 009.11. Preço, promoção e
+ * datas vazios saem em branco (o desktop imprimia 0,00 e 30/12/1899).
+ */
+function valoresProduto(l, v, emp = {}, podeCusto = false) {
+	const p = l.produto || {};
+	const r = l.registro || {};
+	const d = l.doc;
+	const casas = casasDe(emp);
+	const moeda = (x) => (Number(x) > 0 ? Number(x).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: Math.max(casas.unit, 2) }) : '');
+	const lote = l.lote;
+	const descricao = l.referencia && limpo(l.referencia.REFERENCIA) ? `${limpo(p.DESCRICAO)} / ${limpo(l.referencia.REFERENCIA)}` : limpo(p.DESCRICAO);
+	return {
+		'produto.codigo': String(p.CODIGO ?? ''), 'produto.codigo_barras': limpo(p.NUM_FABRICANTE),
+		'produto.codigo_barras_unidade': limpo(l.unidade && l.unidade.CODIGO_BARRAS), 'produto.referencia': limpo(p.NUM_ORIGINAL),
+		'produto.outro_codigo': limpo(p.OUTRO_COD), 'produto.descricao': descricao, 'produto.descricao_reduzida': limpo(p.DESCR_REDUZ),
+		'produto.aplicacao': limpo(p.APLICACAO), 'produto.grupo': limpo(p.GRUPO_NOME), 'produto.subgrupo': limpo(p.SUBGRUPO_NOME),
+		'produto.marca': limpo(p.MARCA_NOME), 'produto.grade': limpo(p.GRADE), 'produto.ncm': limpo(p.NCM),
+		'produto.unidade': limpo(l.unidade && l.unidade.SIGLA), 'produto.volumes': Number(p.VOLUMES) > 0 ? quantidade(p.VOLUMES, 2) : '',
+		'produto.local': limpo(l.local), 'produto.preco': moeda(v.preco), 'produto.promocao': moeda(v.promocao),
+		'produto.validade_promocao': v.promocao > 0 ? dataBr(v.validade) : '', 'produto.preco_vigente': moeda(v.vigente),
+		'produto.preco_minimo': moeda(v.minimo),
+		...Object.fromEntries(PARCELAS.map((n) => [`produto.preco_${n}x`, v.preco > 0 ? numero(v.preco / n, 2) : ''])),
+		'produto.tabela': limpo(l.tabela && l.tabela.descricao), 'produto.custo_medio': podeCusto ? moeda(v.custo_medio) : '',
+		'produto.ultimo_custo': podeCusto ? moeda(v.ultimo_custo) : '',
+		'linha.quantidade': quantidade(r.quantidade, casas.qtde), 'linha.copias': String(r.copias ?? 1),
+		'linha.dados_adicionais': String(r.dados_adicionais ?? '').slice(0, 200),
+		'linha.serie_lote': lote ? [limpo(lote.LOTE), limpo(lote.SERIE)].filter(Boolean).join(' / ') : '',
+		'linha.validade_lote': lote ? dataBr(lote.VALIDADE) : '', 'linha.fabricacao_lote': lote ? dataBr(lote.FABRICACAO) : '',
+		'linha.referencia': limpo(l.referencia && l.referencia.REFERENCIA), 'linha.codigo_barras_referencia': limpo(l.referencia && l.referencia.COD_BARRAS),
+		'documento.tipo': d ? NOME_ORIGEM_LINHA[d.ORIGEM] || '' : 'Cadastro', 'documento.numero': d && Number(d.NUMERO) > 0 ? String(d.NUMERO) : '',
+		'documento.pedido': d && Number(d.PEDIDO) > 0 ? String(d.PEDIDO) : '', 'documento.item': d && Number(d.ITEM) > 0 ? String(d.ITEM) : '',
+		'documento.complemento': d ? limpo(d.COMPLEMENTO) : '', 'documento.cliente_codigo': d && Number(d.CLI_CODIGO) > 0 ? String(d.CLI_CODIGO) : '',
+		'documento.cliente': d ? limpo(d.CLI_NOME) : '', 'documento.cidade': d ? limpo(d.CLI_CIDADE) : '', 'documento.uf': d ? limpo(d.CLI_UF) : '',
+		'documento.transportadora': d ? limpo(d.TRANSP) : '', 'documento.tipo_pedido': d ? limpo(d.TIPO_PEDIDO) : '',
+		'documento.lote_montagem': d && Number(d.LOTE_MONTAGEM) > 0 ? String(d.LOTE_MONTAGEM) : '',
+		...empresa(emp),
+	};
+}
+
+/**
+ * Linhas da mala direta de produtos no formato de services/etiquetas/expansao.js. `registros` = os da tela, cada um com a
+ * `linha` (posição na tela, o id do documento aqui) e os dados da linha; `ids` = as linhas pedidas. O mesmo produto pode
+ * vir em várias linhas (outra unidade, tabela, série/lote ou documento).
+ */
+async function produtos(req, ids, { registros = [], podeCusto = false, setor, filial } = {}) {
+	if (!ids.length) return [];
+	const malaDireta = require('../mala_direta/produtos');
+	const decodificarPk = (x) => require('../../utils/helper.util').verificarDecodificarPk(x);
+	const pedidas = new Set(ids);
+	const daTela = registros.filter((r) => pedidas.has(r.linha ?? r.id));
+	const normalizados = daTela.map((r) => malaDireta.registroDaGeracao({ ...r, id: r.produto_id ?? r.id }, decodificarPk));
+	const [emp, { linhas, ctx }] = await Promise.all([empresaDaMalaDireta(req, filial), malaDireta.linhasDaEtiqueta(req, normalizados, { setor })]);
+	return linhas.map((l, n) => {
+		const r = daTela[n];
+		const id = r.linha ?? r.id;
+		if (!l.produto) return null;
+		return {
+			id, registroId: l.registro.produto, filial: emp.FILIAL, volumes: 0, itens: [],
+			rotulo: `Produto ${l.registro.produto}${r.linha ? ` (linha ${r.linha})` : ''}`,
+			valores: { ...valoresProduto(l, malaDireta.precos(l, ctx), emp, podeCusto), _filial: emp.FILIAL },
+		};
+	}).filter(Boolean);
+}
+
 /** Logo da empresa (LOGOMARCA ou, na falta, LOGONFE) como PNG para o PDF; null sem logo. */
 async function logoEmpresa(filial) {
 	const [linha] = await consultar(`SELECT LOGOMARCA, LOGONFE FROM ${PRI()}.empresas WHERE FILIAL = :filial LIMIT 1`, { filial: Number(filial) || 0 });
@@ -510,7 +581,7 @@ async function logoEmpresa(filial) {
 }
 
 module.exports = {
-	pedidos, notas, caixas, enderecos, clientes, logoEmpresa,
+	pedidos, notas, caixas, enderecos, clientes, produtos, logoEmpresa,
 	// puras (testes)
-	valoresEndereco, valoresCliente, empresaDaMalaDireta, limpo, numero, quantidade, valoresVolumeCotacao, chaveFormatada, numeroNota, geral, extras, valoresPedido, valoresItemPedido, valoresNota, valoresItemNota, dataHoraXml, enderecoCompleto,
+	valoresEndereco, valoresCliente, valoresProduto, empresaDaMalaDireta, limpo, numero, quantidade, valoresVolumeCotacao, chaveFormatada, numeroNota, geral, extras, valoresPedido, valoresItemPedido, valoresNota, valoresItemNota, dataHoraXml, enderecoCompleto,
 };

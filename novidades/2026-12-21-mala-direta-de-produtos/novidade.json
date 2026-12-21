@@ -1,0 +1,9 @@
+{
+  "titulo": "Mala direta de produtos no SAX Web",
+  "descricao": "As etiquetas de produtos do desktop agora estão no SAX Web. Liste os produtos do cadastro (grupo e subgrupo, marca, grade, situação, indexado, setor e tabela de preços) com as cópias por um número fixo ou pelo estoque atual, geral ou real, ou os itens de um orçamento, pedido, nota de saída ou lote de montagem com as cópias pela quantidade. Acrescente produtos um a um com a unidade, a série/lote e a referência, e digite cópias, quantidade e dados adicionais em cada linha. As etiquetas saem em PDF com preço, promoção vigente, código de barras e local, pelo modelo pronto Pimaco 6180 ou pelos de Configurações de etiquetas, e a lista pode ser exportada em Excel.\nOnde fica: Parâmetros > Mala direta de produtos.\nPermissão: Aba Venda e Faturamento > Utilitários > Etiquetas > 023 - Produtos > Acessar (023.01).",
+  "modulo": 11,
+  "data_inicio": "2026-12-21",
+  "data_fim": "2027-01-20",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-mala-direta-de-produtos/",
+  "imagens": ["1.jpg", "2.jpg", "3.jpg"]
+}

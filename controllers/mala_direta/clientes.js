@@ -1,5 +1,6 @@
 const helper = require('../../utils/helper.util');
 const malaDireta = require('../../services/mala_direta/clientes');
+const { enumParaTela } = require('../../services/mala_direta/comum');
 
 /*
  * Mala direta de clientes (SAX desktop: TForm_EtiqClientes, Utilitários > Etiquetas > 086 - Clientes): só a parte HTTP.
@@ -31,8 +32,6 @@ function erro(res, e, contexto) {
 	console.error(`Mala direta de clientes - erro ao ${contexto}:`, e);
 	return res.status(500).json({ message: `Não foi possível ${contexto} agora.` });
 }
-
-const enumParaTela = (mapa) => Object.entries(mapa).map(([valor, rotulo]) => ({ valor, rotulo }));
 
 module.exports.listar = async function (req, res) {
 	try {

@@ -17,13 +17,17 @@ const modelos = require('./modelos');
 const { gerarPdf } = require('./pdf');
 
 const MAX_DOCUMENTOS = 500;
-// Mala direta: uma etiqueta por cliente, então cabe até o limite de etiquetas por geração
-const MAX_POR_ORIGEM = { CLIENTE: expansao.LIMITE_ETIQUETAS };
+// Malas diretas: uma etiqueta por cliente ou por linha de produto, então cabe até o limite de etiquetas por geração
+const MAX_POR_ORIGEM = { CLIENTE: expansao.LIMITE_ETIQUETAS, PRODUTO: expansao.LIMITE_ETIQUETAS };
+// Origens em que o mesmo registro pode vir em várias linhas (o produto em outra unidade, tabela, série/lote ou documento)
+const POR_LINHA = ['PRODUTO'];
+const NOME_DOCUMENTOS = { CLIENTE: 'clientes', PRODUTO: 'linhas de produtos' };
 const maxDocumentos = (origem) => MAX_POR_ORIGEM[origem] || MAX_DOCUMENTOS;
 // Nome do registro nas mensagens de "não encontrado"
 const NOME_REGISTRO = {
 	FATURAMENTO: ['Nota', 'Notas', 'encontrada', 'encontradas'], ENDERECO: ['Endereço', 'Endereços', 'encontrado', 'encontrados'],
 	CLIENTE: ['Cliente', 'Clientes', 'encontrado', 'encontrados'], CLIENTE_SOCIOS: ['Sócio', 'Sócios', 'encontrado', 'encontrados'],
+	PRODUTO: ['Produto da linha', 'Produtos das linhas', 'encontrado', 'encontrados'],
 };
 const ENDERECOS_MALA = ['PRINCIPAL', 'COBRANCA', 'ENTREGA'];
 const TIPOS_MALA = ['CLIENTES', 'SOCIOS'];
@@ -40,19 +44,24 @@ const decodificar = (v) => Number(helper.verificarDecodificarPk(v)) || 0;
 /** "A, B, C e mais 12" (até 15 nomes na mensagem). */
 const listaCurta = (nomes, max = 15) => (nomes.length > max ? `${nomes.slice(0, max).join(', ')} e mais ${nomes.length - max}` : nomes.join(', '));
 
-/** Lista de registros da tela normalizada: [{ id, copias, volumes, itens, caixas }], sem repetir. */
-function registrosDoCorpo(corpo) {
+/**
+ * Lista de registros da tela normalizada: [{ id, copias, volumes, itens, caixas }], sem repetir o id. Com `porLinha`
+ * (mala direta de produtos) o id pode repetir e cada registro ganha a `linha` (1, 2, 3…), que identifica o documento.
+ */
+function registrosDoCorpo(corpo, { porLinha = false } = {}) {
 	const lista = Array.isArray(corpo.registros) ? corpo.registros : String(corpo.ids || '').split(',').filter(Boolean).map((id) => ({ id }));
 	const vistos = new Set();
 	const saida = [];
 	for (const r of lista) {
 		const id = decodificar(typeof r === 'object' ? r.id : r);
-		if (!id || vistos.has(id)) continue;
+		if (!id || (!porLinha && vistos.has(id))) continue;
 		vistos.add(id);
-		saida.push({ ...(typeof r === 'object' ? r : {}), id });
+		saida.push({ ...(typeof r === 'object' ? r : {}), id, ...(porLinha ? { linha: saida.length + 1 } : {}) });
 	}
 	return saida;
 }
+/** Chave do registro na geração: a linha (origens por linha) ou o id. */
+const chaveDoRegistro = (r) => r.linha ?? r.id;
 
 const CHAVE_DANFE = 'DANFE_SIMPLIFICADO_ETIQUETA';
 
@@ -76,7 +85,7 @@ function bloqueioDanfe(modelo, documentos) {
 }
 
 /** Documentos da origem (só das empresas liberadas). */
-async function carregar(req, origem, ids, { usadas, podeCusto, setor, registros, incluirFaturadas, malaDireta = {} }) {
+async function carregar(req, origem, ids, { usadas, podeCusto, setor, registros, incluirFaturadas, malaDireta = {}, filial }) {
 	if (origem === 'PEDIDO') return dados.pedidos(req, ids, { usadas, podeCusto, setor });
 	if (origem === 'FATURAMENTO') return dados.notas(req, ids, { usadas, podeCusto });
 	if (origem === 'CAIXA') {
@@ -85,6 +94,7 @@ async function carregar(req, origem, ids, { usadas, podeCusto, setor, registros,
 	}
 	if (origem === 'ENDERECO') return dados.enderecos(req, ids);
 	if (origem === 'CLIENTE') return dados.clientes(req, ids, { registros, ...malaDireta });
+	if (origem === 'PRODUTO') return dados.produtos(req, ids, { registros, podeCusto, setor: Number(setor) || 0, filial });
 	throw erro(422, 'Origem inválida');
 }
 
@@ -127,7 +137,7 @@ function opcoesMalaDireta(corpo, modelo) {
  * opcoes: { registrarEmissao (padrão true), usuario: apelido, limite, layoutAvulso: { midia, layout, origem, unidade } (prévia) }.
  */
 async function gerar(req, corpo = {}, opcoes = {}) {
-	const registros = registrosDoCorpo(corpo);
+	let registros = registrosDoCorpo(corpo, { porLinha: POR_LINHA.includes(String(corpo.origem || '').toUpperCase()) });
 	if (!registros.length) throw erro(422, 'Escolha ao menos um documento');
 	// Antes de ler o modelo: o limite da origem informada ou o teto geral (o do modelo é conferido logo abaixo)
 	const teto = corpo.origem ? maxDocumentos(String(corpo.origem).toUpperCase()) : Math.max(MAX_DOCUMENTOS, ...Object.values(MAX_POR_ORIGEM));
@@ -136,7 +146,8 @@ async function gerar(req, corpo = {}, opcoes = {}) {
 	const modelo = opcoes.layoutAvulso || await modeloDaGeracao(req, corpo, corpo.filial);
 	if (!opcoes.layoutAvulso && modelo.ativo !== 'S') throw erro(422, `O modelo "${modelo.nome}" está inativo.`);
 	const origem = modelo.origem;
-	if (registros.length > maxDocumentos(origem)) throw erro(422, `No máximo ${maxDocumentos(origem)} ${origem === 'CLIENTE' ? 'clientes' : 'documentos'} por geração`);
+	if (POR_LINHA.includes(origem) && !registros.some((r) => r.linha)) registros = registrosDoCorpo(corpo, { porLinha: true });
+	if (registros.length > maxDocumentos(origem)) throw erro(422, `No máximo ${maxDocumentos(origem)} ${NOME_DOCUMENTOS[origem] || 'documentos'} por geração`);
 	const malaDireta = origem === 'CLIENTE' ? opcoesMalaDireta(corpo, modelo) : undefined;
 	const usadas = usadasNoLayout(modelo.layout);
 	if (['ITEM', 'QUANTIDADE'].includes(modelo.unidade)) usadas.add('*itens');
@@ -148,8 +159,9 @@ async function gerar(req, corpo = {}, opcoes = {}) {
 		if (!podeCusto) avisos.add('Custos em branco: falta a permissão "Visualizar custos" (009.11) em Cadastros > Colaboradores > Permissões de Acesso > Aba Venda e Faturamento > Cadastros > Produtos > 009 - Cadastro.');
 	}
 
-	const ids = registros.map((r) => r.id);
-	let documentos = await carregar(req, origem, ids, { usadas, podeCusto, setor: corpo.setor, registros, incluirFaturadas: corpo.incluir_faturadas === true || corpo.incluir_faturadas === 'S', malaDireta });
+	const ids = registros.map(chaveDoRegistro);
+	const filialMala = decodificar(corpo.filial) || modelo.filial || 0;
+	let documentos = await carregar(req, origem, ids, { usadas, podeCusto, setor: corpo.setor, registros, incluirFaturadas: corpo.incluir_faturadas === true || corpo.incluir_faturadas === 'S', malaDireta, filial: filialMala });
 	const achados = new Set(documentos.map((d) => d.id));
 	const faltam = ids.filter((id) => !achados.has(id));
 	if (faltam.length) {
@@ -185,7 +197,8 @@ async function gerar(req, corpo = {}, opcoes = {}) {
 
 	const pedido = {
 		copias: corpo.copias,
-		registros: origem === 'CAIXA' ? registros.map(({ volumes, ...r }) => r) : registros,
+		// expansao casa registro e documento pelo id: nas origens por linha, o id do documento é a linha
+		registros: origem === 'CAIXA' ? registros.map(({ volumes, ...r }) => r) : registros.map((r) => ({ ...r, id: chaveDoRegistro(r) })),
 	};
 	const exp = expansao.expandir({ unidade: modelo.unidade, volumesProduto: modelo.volumes_produto === 'S', documentos, pedido, limite: opcoes.limite || expansao.LIMITE_ETIQUETAS });
 	if (exp.problemas.length) throw erro(422, exp.problemas.join('; '), { sem_volume: exp.semVolume });
@@ -217,6 +230,8 @@ function detalheDoRegistro(r) {
 	if (r.volumes !== undefined) partes.push(`volumes ${r.volumes}`);
 	if (Array.isArray(r.itens)) partes.push(`itens ${r.itens.map((i) => `${i.seq}${i.copias !== undefined ? `×${i.copias}` : ''}`).join(',')}`);
 	if (Array.isArray(r.caixas)) partes.push(`caixas ${r.caixas.join(',')}`);
+	if (r.linha) partes.push(`linha ${r.linha}`);
+	if (r.documento && typeof r.documento === 'object' && r.documento.origem) partes.push(`${String(r.documento.origem).toLowerCase()} item ${Number(r.documento.item) || 0}`);
 	return partes.join('; ').slice(0, 500);
 }
 
@@ -225,9 +240,9 @@ async function registrarEmissao(req, { geracao, modelo, documentos, registros, p
 	try {
 		const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.ip || '';
 		const linhas = documentos.map((d) => {
-			const r = registros.find((x) => x.id === d.id) || {};
+			const r = registros.find((x) => chaveDoRegistro(x) === d.id) || {};
 			return [geracao, modelos.agora(), Number(req.userId) || 0, String(apelido || '').slice(0, 20), ip.replace(/^::ffff:/, '').slice(0, 45), modelo.id || null, String(modelo.nome || '').slice(0, 100),
-				modelo.origem, d.id, d.filial || null, porDocumento[d.id] || 0, 'PDF', posicao, detalheDoRegistro(r)];
+				modelo.origem, d.registroId ?? d.id, d.filial || null, porDocumento[d.id] || 0, 'PDF', posicao, detalheDoRegistro(r)];
 		});
 		if (!linhas.length) return;
 		await xlog.query(`INSERT INTO ${bancoEmpresa.banco('xlog')}.etiqueta_emissao
@@ -251,4 +266,4 @@ async function emissoes(req, origem, ids, limite = 200) {
 	return linhas;
 }
 
-module.exports = { gerar, emissoes, usadasNoLayout, registrosDoCorpo, carregar, bloqueioDanfe, opcoesMalaDireta, maxDocumentos, erro, MAX_DOCUMENTOS, CHAVE_DANFE };
+module.exports = { gerar, emissoes, usadasNoLayout, registrosDoCorpo, chaveDoRegistro, carregar, bloqueioDanfe, opcoesMalaDireta, maxDocumentos, erro, MAX_DOCUMENTOS, CHAVE_DANFE };
