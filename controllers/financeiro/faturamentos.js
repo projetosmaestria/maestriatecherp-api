@@ -811,26 +811,7 @@ module.exports.delete = async function (req, res) {
     }
 
     await FaturamentoExclusao.excluir(notas, { req });
-    for (const nota of notas) {
-      await auditoria.registrar(req, {
-        ...LOG_NF, registroId: nota.codigo, acao: "E",
-        antes: {
-          filial: nota.filial, serie: nota.serie, numero_nf: nota.numero_nf, cli_for: nota.cli_for, codigo_cli_for: nota.codigo_cli_for,
-          dt_saida_entrada: nota.dt_saida_entrada, total_nf: nota.total_nf,
-          parcelas: nota.titulos.length ? `${nota.titulos.length} título(s): ${nota.titulos.map((t) => t.documento || t.codigo).join(", ")}` : "",
-        },
-        descricao: descricaoNota(nota),
-      });
-      for (const titulo of nota.titulos) {
-        await auditoria.registrar(req, {
-          tabela: titulo.tipo === "P" ? "ct_pagar" : "ct_receb", entidade: titulo.tipo === "P" ? "Conta a pagar" : "Conta a receber",
-          registroId: titulo.codigo, acao: "E",
-          rotulos: { documento: "Documento", valor: "Valor" },
-          antes: { documento: titulo.documento, valor: titulo.valor },
-          descricao: `doc. ${titulo.documento} - excluído com o faturamento ${descricaoNota(nota)}`,
-        });
-      }
-    }
+    await FaturamentoExclusao.auditar(req, notas, { logNf: LOG_NF, descricaoNota });
 
     const aviso = naoEncontradas.length ? ` Não encontrado(s): ${naoEncontradas.join(", ")}.` : "";
     res.json({ message: `${notas.length} faturamento(s) excluído(s).${aviso}`, excluidos: notas.map((n) => n.codigo) });

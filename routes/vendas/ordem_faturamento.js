@@ -98,6 +98,53 @@ router.get('/:id/relatorio', verificarjwt, (req, res) => {
     ordens.relatorio(req, res);
 });
 
+/* GET prévia do faturamento da ordem */
+router.get('/:id/faturar', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Vendas'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Prévia obrigatória do faturamento da ordem, sem gravar: <code>fora_do_escopo</code> (motivos que levam a ordem para o SAX desktop: recebimentos, série modelo 21/22, multifaturamento, distribuição, WMS, agrupar, não faturar o frete, devolução) com a <code>mensagem</code>; por pedido (na ordem das notas: região, cliente...) se <code>entra</code> e o <code>valor</code> estimado (sem os impostos que a nota calcula), se já foi <code>faturado</code> pela ordem (<code>nota</code>) ou o <code>motivo</code> de ficar de fora, os <code>avisos</code> (NBS, título da parcela do contrato) e o bloqueio de <code>credito</code> (<code>pode_liberar</code> com 031.08); no contrato, a <code>parcela</code> do mês. <code>resumo</code>: notas, total, fora, ja_faturados e bloqueados_credito. <code>em_execucao</code> quando já há um faturamento ou estorno da ordem rodando. Exige 330.04.` */
+    /* #swagger.responses[200] = { description: 'Prévia.', schema: { ordem: { codigo: 'MTI=', codigo_real: 12, situacao: 'A', venc_contrato: '01/2027' }, fora_do_escopo: [], mensagem: '', pedidos: [{ pedido: 345, tipo: '1', contrato: false, situacao: 'AI', cliente: 10, cliente_nome: 'Cliente', valor: 150.5, entra: true, motivo: '', avisos: [], credito: null }], resumo: { notas: 1, total: 150.5, fora: 0, ja_faturados: 0, bloqueados_credito: 0 }, permissoes: { liberar_credito: true }, em_execucao: null } } */
+    /* #swagger.responses[403] = { description: 'Sem a permissão 330.04 (mensagem com o caminho).' } */
+    /* #swagger.responses[404] = { description: 'Ordem não encontrada ou de empresa não liberada.' } */
+    ordens.previaFaturar(req, res);
+});
+
+/* POST faturar a ordem (ou os pendentes) */
+router.post('/:id/faturar', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Vendas'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Fatura a ordem em segundo plano: uma nota por pedido/contrato (na ordem da prévia), cada uma na sua transação, pelo mesmo motor do faturar pedido. Fatura só os pedidos que ainda não têm nota da ordem (serve também para "Faturar os pendentes"). O andamento fica no sino (notificação tipo ORDEM_FATURAMENTO) e em GET /ordem_faturamento/{id}/andamento. A ordem passa a faturada (F) só quando todos os pedidos têm nota; com pendências continua em aberto. Uma execução por ordem de cada vez. Exige 330.04 (e 031.08 para liberar crédito).` */
+    /* #swagger.parameters['body'] = { in: 'body', schema: { liberar_credito: [345] }, description: '<code>liberar_credito</code>: pedidos de cliente bloqueado a faturar mesmo assim (031.08).' } */
+    /* #swagger.responses[202] = { description: 'Iniciado.', schema: { notificacao: 81, total: 3, pedidos: [345, 346, 347], message: 'Faturamento da ordem 12 iniciado: 3 pedido(s). O sino avisa quando terminar.' } } */
+    /* #swagger.responses[403] = { description: 'Sem a permissão 330.04, ou pediu liberar crédito sem a 031.08.' } */
+    /* #swagger.responses[404] = { description: 'Ordem não encontrada.' } */
+    /* #swagger.responses[409] = { description: 'A ordem já está sendo faturada ou estornada.' } */
+    /* #swagger.responses[422] = { description: 'Ordem não está em aberto, está fora do escopo do SAX Web (fature no desktop) ou não tem pedidos a faturar.' } */
+    ordens.faturar(req, res);
+});
+
+/* POST estornar a ordem */
+router.post('/:id/estornar', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Vendas'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Estorna a ordem em segundo plano: exclui as notas que ela gerou, uma a uma, pela mesma exclusão do Gerenciador de faturamentos (estoque, títulos, situação dos pedidos e a parcela do contrato daquela nota). Nota que não pode ser excluída (NF-e transmitida, título pago, balanço sem a 033.43...) fica e é listada, sem impedir as outras. A ordem volta para em aberto só quando não sobra nota. Exige 330.07.` */
+    /* #swagger.parameters['body'] = { in: 'body', schema: { notas: ['MTIz'] }, description: '<code>notas</code> (opcional): só estas notas da ordem.' } */
+    /* #swagger.responses[202] = { description: 'Iniciado.', schema: { notificacao: 82, total: 2, message: 'Estorno da ordem 12 iniciado: 2 nota(s). O sino avisa quando terminar.' } } */
+    /* #swagger.responses[403] = { description: 'Sem a permissão 330.07.' } */
+    /* #swagger.responses[409] = { description: 'A ordem já está sendo faturada ou estornada.' } */
+    /* #swagger.responses[422] = { description: 'Ordem cancelada ou sem notas.' } */
+    ordens.estornar(req, res);
+});
+
+/* GET andamento do faturamento/estorno da ordem */
+router.get('/:id/andamento', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Vendas'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Andamento da última execução (faturar ou estornar) da ordem: <code>em_execucao</code> e, em <code>ultima</code>, a situação do aviso (P em processamento, C concluído, E erro), total, feitos, notas geradas/excluídas e pendências com o motivo. Exige 330.01.` */
+    /* #swagger.responses[200] = { description: 'Andamento.', schema: { ordem: 12, situacao_ordem: 'A', em_execucao: null, ultima: { notificacao: 81, situacao: 'C', titulo: 'Ordem 12: 2 nota(s), 1 pendência(s)', operacao: 'faturar', total: 3, feitos: 3, notas: [], pendencias: [] } } } */
+    ordens.andamento(req, res);
+});
+
 /* GET ordem de faturamento */
 router.get('/:id', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Vendas'] */

@@ -29,6 +29,11 @@ const creditoFornecedor = require('./baixa/credito_fornecedor');
  * devolução volta a não devolvida quando não sobra outra devolução válida dela; o crédito do cliente gerado pela nota
  * sai pelo serviço do crédito (409 se já foi usado numa baixa) e o do fornecedor recebe o estorno com o histórico do
  * desktop. Nota referenciada ou devolvida por outra nota não é excluída.
+ * Ordem de faturamento (decisão 13 de 20/12/2026, docs/ordem_faturamento/02_faturar_estornar.md): a nota gerada por uma
+ * ordem sai da ordem (fatur_ordem e cad_orca.FATUR_ORDEM) e a ordem que fica sem notas volta para "em aberto"; o título
+ * da parcela do contrato que já existia antes da nota (gerado na aprovação do contrato, HISTORICO "Contrato..: N", ou
+ * da condição de parcelamento do desktop, TIPO_CONDICAO_PARCELA_ID) não é apagado: só perde a ligação com a nota, como o
+ * desktop (DADOS.pas l. 17325-17342). Se ele já foi recebido, a nota não é excluída (estorne a baixa antes).
  */
 
 const P = () => bancoEmpresa.prefixo();
@@ -153,6 +158,24 @@ async function lerNotas(ids) {
     `, { ids });
 }
 
+/*
+ * Título que fica quando a nota sai (só desliga CHAVE_MVTO): o da parcela do contrato gerado antes da nota. Condição SQL
+ * sobre ct_receb (apelido opcional), com a coluna da condição de parcelamento do desktop quando o banco tem.
+ */
+const colunasCtReceb = bancoEmpresa.porEmpresa(() => ({ lista: null }));
+async function condicaoTituloPreservado(apelido = '') {
+    const cache = colunasCtReceb();
+    if (!cache.lista) {
+        const l = await consultar(`SELECT COLUMN_NAME c FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = :banco AND TABLE_NAME = 'ct_receb'`,
+            { banco: `${P()}_financeiro` }).catch(() => []);
+        cache.lista = new Set(l.map((x) => String(x.c).toUpperCase()));
+    }
+    const a = apelido ? `${apelido}.` : '';
+    const condicoes = [`(IFNULL(${a}PARCELA_ID, 0) > 0 AND CONVERT(CONVERT(${a}HISTORICO USING latin1) USING utf8) LIKE 'Contrato..:%')`];
+    if (cache.lista.has('TIPO_CONDICAO_PARCELA_ID')) condicoes.push(`IFNULL(${a}TIPO_CONDICAO_PARCELA_ID, 0) > 0`);
+    return `(${condicoes.join(' OR ')})`;
+}
+
 async function titulosDaNota(codigo) {
     const pagar = await consultar(`
         SELECT CODIGO AS codigo, DOCUMENTO AS documento, VALOR AS valor, VALOR_PAGO AS valor_pago,
@@ -160,7 +183,7 @@ async function titulosDaNota(codigo) {
           FROM ${P()}_financeiro.ct_pagar WHERE CHAVE_MVTO = :codigo`, { codigo });
     const receber = await consultar(`
         SELECT CODIGO AS codigo, DOCUMENTO AS documento, VALOR AS valor, VALOR_PAGO AS valor_pago,
-               IF(DATA_PGTO > '1900-01-01', 1, 0) AS pago, 'R' AS tipo
+               IF(DATA_PGTO > '1900-01-01', 1, 0) AS pago, 'R' AS tipo, IF(${await condicaoTituloPreservado()}, 1, 0) AS preservar
           FROM ${P()}_financeiro.ct_receb WHERE CHAVE_MVTO = :codigo`, { codigo });
     return [...pagar, ...receber];
 }
@@ -194,14 +217,21 @@ async function motivosDaNota(nota, titulos) {
         }
     }
 
-    const pagos = titulos.filter((t) => Number(t.pago) || Number(t.valor_pago) > 0);
+    const pago = (t) => Number(t.pago) || Number(t.valor_pago) > 0;
+    const pagos = titulos.filter((t) => pago(t) && !Number(t.preservar));
     if (pagos.length) motivos.push(`título(s) já pago(s): ${pagos.map((t) => t.documento || t.codigo).join(', ')}`);
+    // Título da parcela do contrato já recebido: ficaria sem a nota que o originou (decisão 13: a exclusão continua barrada)
+    const contratoPagos = titulos.filter((t) => pago(t) && Number(t.preservar));
+    if (contratoPagos.length) {
+        motivos.push(`título da parcela do contrato já recebido: ${contratoPagos.map((t) => t.documento || t.codigo).join(', ')} (estorne a baixa do título antes de excluir a nota)`);
+    }
     const responsavel = await estornoPedido.titulosResponsavelBaixados(nota.codigo).catch(() => []);
     if (responsavel.length) motivos.push(`título(s) do responsável financeiro já pago(s): ${responsavel.map((t) => t.DOCUMENTO || t.CODIGO).join(', ')}`);
 
     for (const [banco, tabela, coluna, descricao, tipo, colunaTipo] of VINCULOS_TITULO) {
         if (!tabelas.has(nomeTabela(banco, tabela).toLowerCase())) continue;
-        const alvo = titulos.filter((t) => !tipo || t.tipo === tipo);
+        // O título do contrato que fica (só perde a ligação com a nota) não é conferido: boleto, anexos e envios continuam com ele
+        const alvo = titulos.filter((t) => (!tipo || t.tipo === tipo) && !Number(t.preservar));
         for (const titulo of alvo) {
             const [linha] = await consultar(
                 `SELECT 1 AS achou FROM ${nomeTabela(banco, tabela)} WHERE ${coluna} = :codigo ${colunaTipo ? `AND ${colunaTipo} = :tipo` : ''} LIMIT 1`,
@@ -246,6 +276,22 @@ async function estornarCreditoFornecedor(nota, transaction) {
             historico: `Estorno do ${credito ? 'crédito' : 'débito'} referente a exclusão do Fatur.: ${doc}`,
         });
     }
+}
+
+/**
+ * Tira a nota da ordem de faturamento que a gerou: apaga fatur_ordem, zera cad_orca.FATUR_ORDEM e devolve para "em
+ * aberto" a ordem faturada que ficou sem notas (decisão 13). Devolve as ordens afetadas.
+ */
+async function desligarDaOrdem(nota, transaction) {
+    const ordens = (await consultar(`SELECT DISTINCT ORDEM FROM ${P()}_principal.fatur_ordem WHERE FATUR = :nota`, { nota }, transaction))
+        .map((l) => Number(l.ORDEM)).filter(Boolean);
+    await db_principal.query(`DELETE FROM ${P()}_principal.fatur_ordem WHERE FATUR = :nota`, { replacements: { nota }, transaction });
+    await db_principal.query(`UPDATE ${P()}_principal.cad_orca SET FATUR_ORDEM = 0 WHERE FATUR_ORDEM = :nota`, { replacements: { nota }, transaction });
+    for (const ordem of ordens) {
+        await db_principal.query(`UPDATE ${P()}_principal.ordens_fatur SET SITUACAO = 'A' WHERE CODIGO = :ordem AND SITUACAO = 'F'
+            AND NOT EXISTS (SELECT 1 FROM ${P()}_principal.fatur_ordem fo WHERE fo.ORDEM = :ordem)`, { replacements: { ordem }, transaction });
+    }
+    return ordens;
 }
 
 /** Nota de origem da devolução volta a não devolvida quando não sobra outra devolução válida dela (decisão 11). */
@@ -331,6 +377,8 @@ async function excluir(notas, { req } = {}) {
             }
             // Pedido faturado nesta nota: volta as quantidades, os lotes, as parcelas e a situação (antes de apagar os vínculos)
             await estornoPedido.devolverPedidos(nota.codigo, transaction);
+            // Nota gerada por ordem de faturamento: sai da ordem, e a ordem sem notas volta para "em aberto"
+            if (tabelas.has(nomeTabela('principal', 'fatur_ordem').toLowerCase())) await desligarDaOrdem(nota.codigo, transaction);
             if (tabelas.has(nomeTabela('principal', 'mvto_servico_ibscbs').toLowerCase())) {
                 await db_principal.query(`DELETE FROM ${P()}_principal.mvto_servico_ibscbs WHERE MOVIMENTO_SERVICO_ID IN (SELECT CODIGO FROM ${P()}_principal.mvto_servicos WHERE CHAVE_MVTO = :codigo)`,
                     { replacements: { codigo: nota.codigo }, transaction });
@@ -347,6 +395,9 @@ async function excluir(notas, { req } = {}) {
                 await credito.excluirDaNota(transaction, { nota: nota.codigo, codigos: await creditosDaNota(nota.codigo, transaction) });
             }
             if (tabelas.has(nomeTabela('financeiro', 'cred_forn').toLowerCase())) await estornarCreditoFornecedor(nota, transaction);
+            // Título da parcela do contrato gerado antes da nota: fica, só sem a ligação com ela (antes do rateio e dos títulos)
+            await db_principal.query(`UPDATE ${P()}_financeiro.ct_receb SET CHAVE_MVTO = 0 WHERE CHAVE_MVTO = :codigo AND ${await condicaoTituloPreservado()}`,
+                { replacements: { codigo: nota.codigo }, transaction });
             // Rateio dos títulos da nota (ct_rateio), antes dos títulos
             if (tabelas.has(nomeTabela('financeiro', 'ct_rateio').toLowerCase())) {
                 await db_principal.query(`DELETE FROM ${P()}_financeiro.ct_rateio WHERE PAGAR_ID IN (SELECT CODIGO FROM ${P()}_financeiro.ct_pagar WHERE CHAVE_MVTO = :codigo)
@@ -363,4 +414,44 @@ async function excluir(notas, { req } = {}) {
     fotos.forEach((caminho) => fs.unlink(caminho, () => {}));
 }
 
-module.exports = { analisar, excluir, desmarcarDevolvida, estornarCreditoFornecedor };
+/**
+ * Auditoria da exclusão (log de alteração e log do desktop): a nota excluída e cada título dela — excluído, ou só
+ * desligado quando é o título da parcela do contrato gerado antes da nota. Usada pelo DELETE /faturamentos e pelo
+ * estorno da ordem de faturamento. `logNf` = rótulos do cad_nf do controller; `descricaoNota(nota)` = texto da nota.
+ */
+const LOG_NF_EXCLUSAO = {
+    tabela: 'cad_nf', entidade: 'Faturamento',
+    rotulos: {
+        filial: 'Empresa', serie: 'Série', numero_nf: 'Número', cli_for: 'Cliente/fornecedor', codigo_cli_for: 'Código do cliente/fornecedor',
+        dt_saida_entrada: 'Data de entrada/saída', total_nf: 'Total da nota', parcelas: 'Parcelas',
+    },
+};
+const descricaoNotaExcluida = (n) => `nº ${n.numero_nf} (empresa ${n.filial}, série ${n.serie})`;
+
+async function auditar(req, notas, { logNf = LOG_NF_EXCLUSAO, descricaoNota = descricaoNotaExcluida } = {}) {
+    const auditoria = require('../../utils/auditoria');
+    for (const nota of notas) {
+        await auditoria.registrar(req, {
+            ...logNf, registroId: nota.codigo, acao: 'E',
+            antes: {
+                filial: nota.filial, serie: nota.serie, numero_nf: nota.numero_nf, cli_for: nota.cli_for, codigo_cli_for: nota.codigo_cli_for,
+                dt_saida_entrada: nota.dt_saida_entrada, total_nf: nota.total_nf,
+                parcelas: nota.titulos.length ? `${nota.titulos.length} título(s): ${nota.titulos.map((t) => t.documento || t.codigo).join(', ')}` : '',
+            },
+            descricao: descricaoNota(nota),
+        });
+        for (const titulo of nota.titulos) {
+            const preservado = Number(titulo.preservar);
+            await auditoria.registrar(req, {
+                tabela: titulo.tipo === 'P' ? 'ct_pagar' : 'ct_receb', entidade: titulo.tipo === 'P' ? 'Conta a pagar' : 'Conta a receber',
+                registroId: titulo.codigo, acao: preservado ? 'A' : 'E',
+                rotulos: { documento: 'Documento', valor: 'Valor', nota: 'Faturamento' },
+                antes: preservado ? { nota: descricaoNota(nota) } : { documento: titulo.documento, valor: titulo.valor },
+                depois: preservado ? { nota: '' } : undefined,
+                descricao: preservado ? `doc. ${titulo.documento} - desligado do faturamento ${descricaoNota(nota)} excluído` : `doc. ${titulo.documento} - excluído com o faturamento ${descricaoNota(nota)}`,
+            });
+        }
+    }
+}
+
+module.exports = { analisar, excluir, auditar, descricaoNotaExcluida, desmarcarDevolvida, estornarCreditoFornecedor, desligarDaOrdem, condicaoTituloPreservado };
