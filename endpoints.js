@@ -136,6 +136,7 @@ module.exports = function (app) {
     app.use('/solicitacao_viagem', require('./routes/financeiro/solicitacao_viagem'));
     app.use('/sistema_folha', require('./routes/financeiro/sistema_folha'));
     app.use('/vencimento_desconto', require('./routes/financeiro/vencimento_desconto'));
+    app.use('/holerite', require('./routes/financeiro/holerite'));
     app.use('/indice_financeiro', require('./routes/financeiro/indice_financeiro'));
     app.use('/feriado', require('./routes/financeiro/feriado'));
     app.use('/cartao_bandeira', require('./routes/financeiro/cartao_bandeira'));
