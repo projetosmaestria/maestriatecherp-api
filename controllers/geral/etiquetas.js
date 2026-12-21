@@ -10,7 +10,8 @@
  *   Geração: pedido e caixa da separação com 322.01 (Etiquetas – Pedidos) ou 017.27 (Orçamentos › Etiquetas);
  *            faturamento com 112.01 (Etiquetas – Faturamentos) ou 033.11 (Gerenciador de faturamentos › Etiquetas);
  *            endereço do estoque com 1039.05 (Endereços › Relatórios e etiquetas; a tela de Endereços gera por
- *            POST /enderecamento/etiquetas, controllers/enderecamento/enderecamento.js).
+ *            POST /enderecamento/etiquetas, controllers/enderecamento/enderecamento.js);
+ *            cliente da mala direta com 086.01 (Etiquetas – Clientes; a tela lista por GET /mala_direta/clientes).
  *   Variáveis de custo com 009.11 (sem ela saem em branco, com aviso).
  */
 const helper = require('../../utils/helper.util');
@@ -44,8 +45,9 @@ const PERMISSOES = {
 	'033.11': ['Faturamento &gt; 033 - Gerenciador de faturamentos', 'Etiquetas (033.11)'],
 	'009.11': ['Cadastros &gt; Produtos &gt; 009 - Cadastro', 'Visualizar custos (009.11)'],
 	'1039.05': ['Estoque &gt; 1039 - Endereços', 'Relatórios e etiquetas (1039.05)'],
+	'086.01': ['Utilitários &gt; Etiquetas &gt; 086 - Clientes', 'Acessar (086.01)'],
 };
-const GERAR = { PEDIDO: ['322.01', '017.27'], CAIXA: ['322.01', '017.27'], FATURAMENTO: ['112.01', '033.11'], ENDERECO: ['1039.05'] };
+const GERAR = { PEDIDO: ['322.01', '017.27'], CAIXA: ['322.01', '017.27'], FATURAMENTO: ['112.01', '033.11'], ENDERECO: ['1039.05'], CLIENTE: ['086.01'] };
 const CONFIGURAR = ['085.01', '085.02', '085.03'];
 
 const caminho = (codigo) => `${RAIZ}${PERMISSOES[codigo][0]} &gt; Marcar ${PERMISSOES[codigo][1]}`;
@@ -363,7 +365,7 @@ module.exports.gerar = async function (req, res) {
 		// A origem vem do modelo (ou do corpo, para usar o padrão): a permissão é conferida antes de ler qualquer documento
 		let origem = origemDe(corpo.origem);
 		if (!origem && corpo.modelo_id) { const m = await modelos.ler(decodificar(corpo.modelo_id)); origem = m ? m.origem : ''; }
-		if (!GERAR[origem]) return res.status(corpo.modelo_id ? 404 : 422).json({ message: corpo.modelo_id ? 'Modelo de etiqueta não encontrado.' : 'Informe o modelo ou a origem (PEDIDO, FATURAMENTO, CAIXA ou ENDERECO).' });
+		if (!GERAR[origem]) return res.status(corpo.modelo_id ? 404 : 422).json({ message: corpo.modelo_id ? 'Modelo de etiqueta não encontrado.' : 'Informe o modelo ou a origem (PEDIDO, FATURAMENTO, CAIXA, ENDERECO ou CLIENTE).' });
 		if (!await algumaPermissao(req, GERAR[origem])) return semPermissao(res, `gerar etiquetas de ${variaveis.ORIGENS[origem].rotulo.toLowerCase()}`, GERAR[origem]);
 		const r = await geracao.gerar(req, corpo, { usuario: await apelido(req) });
 		if (r.simulado) return res.json({ total: r.total, paginas: r.paginas, por_documento: r.por_documento, avisos: r.avisos, modelo: { id: r.modelo.id, nome: r.modelo.nome } });
@@ -410,7 +412,7 @@ module.exports.calibracao = async function (req, res) {
 		const corpo = req.body || {};
 		const modelo = corpo.modelo_id ? await lerLiberado(req, decodificar(corpo.modelo_id)) : null;
 		if (corpo.modelo_id && !modelo) return res.status(404).json({ message: 'Modelo de etiqueta não encontrado.' });
-		const permitidos = [...CONFIGURAR, ...GERAR.PEDIDO, ...GERAR.FATURAMENTO, ...GERAR.ENDERECO];
+		const permitidos = [...CONFIGURAR, ...GERAR.PEDIDO, ...GERAR.FATURAMENTO, ...GERAR.ENDERECO, ...GERAR.CLIENTE];
 		if (!await algumaPermissao(req, permitidos)) return semPermissao(res, 'imprimir a folha de calibração', ['085.01']);
 		const m = layoutSvc.validarMidia(corpo.midia || (modelo && !corpo.gabarito ? modelo.midia : null), corpo.gabarito);
 		if (m.problemas.length) return res.status(422).json({ message: m.problemas.join('; ') });
@@ -453,7 +455,7 @@ module.exports.documentos = async function (req, res) {
 module.exports.emissoes = async function (req, res) {
 	try {
 		const origem = origemDe(req.query.origem);
-		if (!GERAR[origem]) return res.status(422).json({ message: 'Informe a origem (PEDIDO, FATURAMENTO, CAIXA ou ENDERECO).' });
+		if (!GERAR[origem]) return res.status(422).json({ message: 'Informe a origem (PEDIDO, FATURAMENTO, CAIXA, ENDERECO ou CLIENTE).' });
 		if (!await algumaPermissao(req, GERAR[origem])) return semPermissao(res, `ver as emissões de etiquetas de ${variaveis.ORIGENS[origem].rotulo.toLowerCase()}`, GERAR[origem]);
 		const ids = String(req.query.registros || '').split(',').filter(Boolean);
 		res.json({ data: await geracao.emissoes(req, origem, ids, req.query.limit) });

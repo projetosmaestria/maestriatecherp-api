@@ -28,6 +28,10 @@
       "in": "header",
       "name": "token-api-sax",
       "description": "Token de integração (só no POST /auth/integracao)"
+    },
+    "basicAuth": {
+      "type": "basic",
+      "description": "Usuário e senha (Basic Auth) de Parâmetros > Parâmetros da API (só na pronta entrega da Demander)"
     }
   },
   "security": [
@@ -126,8 +130,14 @@
       "post": {
         "description": "Permissão do usuário de integração: <b>011.02</b>.",
         "responses": {
-          "default": {
-            "description": ""
+          "200": {
+            "description": "OK"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         },
         "tags": [
@@ -191,8 +201,14 @@
           }
         ],
         "responses": {
-          "default": {
-            "description": ""
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         },
         "tags": [
@@ -216,8 +232,17 @@
           }
         ],
         "responses": {
-          "default": {
-            "description": ""
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         },
         "tags": [
@@ -241,8 +266,17 @@
           }
         ],
         "responses": {
-          "default": {
-            "description": ""
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         },
         "tags": [
@@ -392,8 +426,17 @@
           }
         ],
         "responses": {
-          "default": {
-            "description": ""
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         },
         "tags": [
@@ -1549,11 +1592,39 @@
             "in": "path",
             "required": true,
             "type": "string"
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "data_inicial",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "data_final",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "agrupar",
+            "in": "query",
+            "type": "string"
           }
         ],
         "responses": {
-          "default": {
-            "description": ""
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         },
         "tags": [
@@ -1579,8 +1650,11 @@
           }
         ],
         "responses": {
-          "default": {
-            "description": ""
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         },
         "tags": [
@@ -1606,8 +1680,11 @@
           }
         ],
         "responses": {
-          "default": {
-            "description": ""
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         },
         "tags": [
@@ -1633,8 +1710,68 @@
           }
         ],
         "responses": {
-          "default": {
-            "description": ""
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "Clientes"
+        ],
+        "summary": "Consultar - Clientes",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/cliente/{id}/conta_corrente": {
+      "get": {
+        "description": "Conta corrente do cliente (Imprimir do desktop): notas de saída do cliente no período (sem as canceladas), com total, recebido, a receber, vencido e agrupado dos títulos de cada nota e, com itens=1, os itens. Filtros: data_inicial, data_final (AAAA-MM-DD), filial (só as liberadas ao usuário), so_financeiro=1 (só notas com títulos). Permissão 001.05; cliente de outro vendedor exige 001.22. Devolve também as empresas liberadas para o filtro.<br><br>Permissão do usuário de integração: <b>001.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "data_inicial",
+            "in": "query"
+          },
+          {
+            "name": "data_final",
+            "in": "query"
+          },
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "so_financeiro",
+            "in": "query"
+          },
+          {
+            "name": "itens",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         },
         "tags": [
@@ -1660,8 +1797,14 @@
           }
         ],
         "responses": {
-          "default": {
-            "description": ""
+          "200": {
+            "description": "OK"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         },
         "tags": [
@@ -7496,6 +7639,145 @@
         ]
       }
     },
+    "/empresa/{id}/integracao_d4sign": {
+      "get": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Configuração da assinatura eletrônica pela D4Sign da empresa (tabela integracao_assinaturaeletronicad4sign do SAX desktop): ativo, ambiente (producao, sandbox ou outro) e url, salva_contrato, altera_status, status_solicitacao e status_concluida (com os nomes), cofre_padrao e pasta_padrao. Token e chave nunca são devolvidos: só possui_token e possui_chave. colunas_web diz se a base já tem as colunas do SAX Web. Permissão 1014.01 (ou 315.01).<br><br>Permissão do usuário de integração: <b>315.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Consultar - Empresas",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Grava a integração com a D4Sign (1014.03 ou 315.03). Corpo: ativo (S/N), ambiente (producao, sandbox, outro + url), token e chave (vazios mantêm os atuais), salva_contrato (S/N), altera_status (S/N), status_solicitacao e status_concluida (códigos de status; sem altera_status ficam zerados, como o desktop), cofre_padrao e pasta_padrao (uuid). Para ligar, o token precisa estar informado; status inexistente responde 422. Com auditoria.<br><br>Permissão do usuário de integração: <b>315.03</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "summary": "Alterar - Empresas",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/empresa/{id}/integracao_d4sign/testar": {
+      "post": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Testa o acesso à D4Sign (1014.06 ou 315.03): lista os cofres da conta { ok, cofres: [{ uuid, nome }] } ou { ok: false, motivo }. ambiente/url, token e chave do corpo substituem os gravados no teste, sem gravar.<br><br>Permissão do usuário de integração: <b>315.02</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Incluir - Empresas",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/empresa/{id}/integracao_d4sign/pastas": {
+      "post": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Pastas de um cofre da D4Sign { cofre } → { pastas: [{ uuid, nome }] }, para escolher a pasta padrão (1014.06 ou 315.03). Acesso como no teste.<br><br>Permissão do usuário de integração: <b>315.02</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "cofre": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Incluir - Empresas",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
     "/empresa/{id}/integracao_conciliadora": {
       "get": {
         "tags": [
@@ -7664,6 +7946,152 @@
           }
         },
         "summary": "Consultar - Empresas",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/empresa/{id}/integracao_datafrete": {
+      "get": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Configuração da cotação de fretes Datafrete da empresa (tabela integracao_datafrete do SAX desktop; 1014.01 ou 315.01). O token nunca é devolvido: vem só acesso_configurado.<br><br>Permissão do usuário de integração: <b>315.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Consultar - Empresas",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Grava a integração com a Datafrete (1014.03 ou, na transição, 315.03). Corpo: ativo (S/N), url, token, sku (CODIGO, IDENTIFICACAO_1, IDENTIFICACAO_2), ordem (MENOR_VALOR, MENOR_PRAZO), unidade (CENTIMETRO, METRO), largura, altura e comprimento (códigos das características).<br> \t Token vazio mantém o atual. Para ligar: URL, token e as três características. Responde 422 com a lista dos campos a revisar.<br><br>Permissão do usuário de integração: <b>315.03</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "summary": "Alterar - Empresas",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/empresa/{id}/integracao_datafrete/testar": {
+      "post": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Testa a Datafrete (1014.06 ou, na transição, 315.03) simulando o frete de uma caixa de 1 kg da empresa para o próprio CEP. Não grava nada. Campos do corpo (url, token, ordem) substituem os gravados no teste. Responde { ok, opcoes, transportadoras } ou { ok: false, motivo }.<br><br>Permissão do usuário de integração: <b>315.02</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "summary": "Incluir - Empresas",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/empresa/{id}/integracao_nextop": {
+      "get": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Configuração da Nextop (monitoramento do caixa) da empresa: tabela integracao_nextop do SAX desktop, mais as estações do SAX PDV com o caixa da Nextop de cada uma e os tipos de recebimento com a espécie da Nextop. Permissão 1014.01 (ou 315.01).<br><br>Permissão do usuário de integração: <b>315.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Consultar - Empresas",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Grava a configuração da Nextop da empresa (permissão 1014.03 ou, na transição, 315.03). Corpo: ativo (S/N), servidor (IP ou nome, sem porta), porta (1 a 65535), integrar_pedido (S/N) e caixa_pedido (1 a 999, obrigatório para integrar a separação de pedidos). Responde 422 com a lista dos campos a revisar.<br><br>Permissão do usuário de integração: <b>315.03</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "summary": "Alterar - Empresas",
         "security": [
           {
             "apiKeyAuth": []
@@ -9018,18 +9446,15 @@
     },
     "/fornecedor/parametros": {
       "get": {
-        "description": "Permissão do usuário de integração: <b>002.01</b>.",
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          }
-        },
         "tags": [
           "Fornecedores"
         ],
+        "description": "Opções do formulário e da listagem que dependem da base: opção do Simples para IBS/CBS (tem_opcao_simples_ibscbs, opcoes_simples_ibscbs) e chamada_capital (true com o módulo Shopping liberado).<br><br>Permissão do usuário de integração: <b>002.01</b>.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
         "summary": "Consultar - Fornecedores",
         "security": [
           {
@@ -9199,6 +9624,33 @@
           "Fornecedores"
         ],
         "summary": "Consultar - Fornecedores",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/fornecedor/{id}/chamada-capital": {
+      "put": {
+        "tags": [
+          "Fornecedores"
+        ],
+        "description": "Agrupar (S) ou desagrupar (N) os imóveis do proprietário no faturamento da chamada de capital do Shopping (cad_forn.AGRUP_CHAMADACAP). Corpo: { agrupar: \"S\" | \"N\" }. Só com o módulo Shopping liberado (422 sem ele). Permissão 002.03; grava a auditoria.<br><br>Permissão do usuário de integração: <b>002.03</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "summary": "Alterar - Fornecedores",
         "security": [
           {
             "apiKeyAuth": []
@@ -11376,6 +11828,89 @@
         "tags": [
           "Produtos"
         ],
+        "summary": "Alterar - Produtos",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/produto/cargas/disponivel": {
+      "get": {
+        "tags": [
+          "Produtos"
+        ],
+        "description": "Se a seção \"Capacidade por tipo de veículo\" do cadastro de produtos está disponível: { disponivel (tabela do desktop e\r \t parâmetro do sistema \"Previsão de viagens\" = S), tabela, parametro, tipos: [{ codigo, descricao, valor_km }] (tipos de veículo ativos) }.<br><br>Permissão do usuário de integração: <b>009.01</b>.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Consultar - Produtos",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/produto/{id}/cargas": {
+      "get": {
+        "tags": [
+          "Produtos"
+        ],
+        "description": "Capacidade do produto por tipo de veículo (principal.carga_produto_tipoveiculo): quantas unidades cabem numa viagem de cada\r \t tipo. Devolve { disponivel, tabela, parametro, itens: [{ tipo_veiculo_id, descricao, ativo, valor_km, quantidade }], tipos (ativos),\r \t pode_alterar, aviso }. Exige 009.01.<br><br>Permissão do usuário de integração: <b>009.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Consultar - Produtos",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Produtos"
+        ],
+        "description": "Substitui a capacidade do produto por tipo de veículo: { cargas: [{ tipo_veiculo_id, quantidade }] }. Exige 009.03 (Alterar).\r \t 422 para tipo inexistente, inativo (que ainda não estava no produto) ou repetido e quantidade zero ou negativa. Registra no histórico do produto.<br><br>Permissão do usuário de integração: <b>009.03</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
         "summary": "Alterar - Produtos",
         "security": [
           {
@@ -14698,12 +15233,69 @@
         "summary": "Consultar - Pedidos de venda"
       }
     },
+    "/pedidos_venda/previsao_viagem/situacao": {
+      "get": {
+        "tags": [
+          "Pedidos de venda"
+        ],
+        "description": "Previsão de viagem do orçamento: <code>ativa</code> (parâmetro do sistema PREVISAO_VIAGENS e as tabelas do desktop), <code>permitido</code> (017.80 Previsão de Viagem), <code>com_cte</code> (o banco tem a coluna COM_CTE), os tipos de veículo ativos com o valor por km e, com <code>?filial=</code>, <code>rota</code> (a empresa tem a chave da API do Google Maps: a tela mostra o botão \"Calcular pela rota\").<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Consultar - Pedidos de venda"
+      }
+    },
+    "/pedidos_venda/previsao_viagem/km": {
+      "get": {
+        "tags": [
+          "Pedidos de venda"
+        ],
+        "description": "Distância da cidade (municipios.DISTANCIA_KM), como o desktop: <code>?cliente=</code> (cidade de entrega do cliente, senão a do endereço principal) ou <code>?ibge=</code>. Devolve { km, cidade, uf, ibge, origem: entrega|principal|cidade }.<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Consultar - Pedidos de venda"
+      }
+    },
+    "/pedidos_venda/previsao_viagem/rota": {
+      "get": {
+        "tags": [
+          "Pedidos de venda"
+        ],
+        "description": "Distância pela rota do Google Maps (botão \"Calcular pela rota\" da previsão de viagem): <code>?filial=</code> (origem: endereço da empresa, que precisa ter o parâmetro \"Chave da API do Google Maps\"), <code>?orcamento=</code> (destino: endereço de entrega gravado no orçamento, se for do mesmo cliente) e <code>?cliente=</code> (senão o de entrega do cliente, senão o principal). A API consulta o Google Routes com a chave da empresa (que nunca vai para o navegador; a mesma rota fica guardada por 12 horas). Devolve { km (só ida, de carro), duracao_min, origem { nome, texto }, destino { texto, fonte: orcamento|entrega|principal }, link (a rota no Google Maps) }. Exige 017.80 (403); empresa não liberada = 404; sem chave, sem endereço ou sem rota = 422; erro do Google = 502.<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Consultar - Pedidos de venda"
+      }
+    },
     "/pedidos_venda/{id}/faturar": {
       "get": {
         "tags": [
           "Pedidos de venda"
         ],
-        "description": "Prévia da janela \"Faturar pedido\" (etapa 1 do faturamento de saída): <code>transacoes</code> de venda liberadas ao usuário, <code>transacao</code> escolhida (<code>?transacao=</code>; padrão a do pedido) com plano financeiro, setor e se confere a separação, <code>series</code> da empresa com o <code>numero</code> que a nota vai receber (<code>numero_editavel</code>/<code>numero_obrigatorio</code> pela numeração da série), <code>itens</code> com o que falta faturar (<code>saldo</code>) e o máximo de agora (<code>maximo</code>: a separada quando a transação confere a separação), <code>parcelas</code> do pedido e <code>permissoes.liberar_credito</code> (017.21). Com <code>?pedidos=702,703</code> (vários pedidos do mesmo cliente numa nota, etapa 3, até 50): <code>pedidos</code> (cliente, forma de pagamento, vendedores), <code>pendencias</code> (cliente, empresa, transação ou responsável diferentes), itens com o campo <code>pedido</code>, <code>parcelas</code> de cada pedido, <code>parcelas_nota</code> (forma igual), <code>formas_diferentes</code>, <code>formas</code>, <code>tipos_recebimento</code>, <code>tipo_recebimento_padrao</code> e <code>vendedores</code>. Exige 019.16; pedido de empresa não liberada ou não visível = 404.<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "description": "Prévia da janela \"Faturar pedido\" (etapa 1 do faturamento de saída): <code>transacoes</code> de venda liberadas ao usuário, <code>transacao</code> escolhida (<code>?transacao=</code>; padrão a do pedido) com plano financeiro, setor e se confere a separação, <code>series</code> da empresa com o <code>numero</code> que a nota vai receber (<code>numero_editavel</code>/<code>numero_obrigatorio</code> pela numeração da série), <code>itens</code> com o que falta faturar (<code>saldo</code>) e o máximo de agora (<code>maximo</code>: a separada quando a transação confere a separação), <code>parcelas</code> do pedido e <code>permissoes.liberar_credito</code> (017.21). Com <code>?pedidos=702,703</code> (vários pedidos do mesmo cliente numa nota, etapa 3, até 50): <code>pedidos</code> (cliente, forma de pagamento, vendedores), <code>pendencias</code> (cliente, empresa, transação ou responsável diferentes), itens com o campo <code>pedido</code>, <code>parcelas</code> de cada pedido, <code>parcelas_nota</code> (forma igual), <code>formas_diferentes</code>, <code>formas</code>, <code>tipos_recebimento</code>, <code>tipo_recebimento_padrao</code> e <code>vendedores</code>. Com o parâmetro \"Previsão de viagens\" e previsão gravada no pedido: <code>previsao_viagem</code> [{ pedido, modalidade CIF|FOB|OUTRO, com_cte, km, valor_frete, viagens [{ tipo, descricao, previstas, faturadas }], veiculo (placa do pedido), previstas, faturadas, acima, sem_tipo }] e <code>permissoes.faturar_acima_previsao</code> (031.11); com o parâmetro da empresa \"Plano financeiro da conta a pagar do frete\", também <code>frete_pagar</code> { gerar, motivo, proprio, pedidos, placa, tipo, fornecedor { codigo, nome }, origem proprietario|transportadora_veiculo|transportadora_pedido, valor (viagem do tipo), vencimento, dias, plano, centro, historico } e <code>permissoes.alterar_frete_pagar</code> (1054.01). Exige 019.16; pedido de empresa não liberada ou não visível = 404.<br><br>Permissão do usuário de integração: <b>019.03</b>.",
         "parameters": [
           {
             "name": "id",
@@ -14884,6 +15476,33 @@
         ]
       }
     },
+    "/pedidos_venda/{id}/cotacao_frete": {
+      "get": {
+        "tags": [
+          "Pedidos de venda"
+        ],
+        "description": "Cotação de frete por volumes do registro: volumes (peso em kg e medidas na unidade da integração), cotação gravada (Datafrete ou manual), dados de frete do pedido, <code>somente_leitura</code> (faturado, baixado, cancelado ou reprovado), <code>permissoes</code> { volumes (433.113), cotar (433.114) } e <code>versao</code> do registro. Exige 433.111.<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "summary": "Consultar - Pedidos de venda",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
     "/pedidos_venda/{id}/link": {
       "get": {
         "tags": [
@@ -14928,6 +15547,62 @@
         "responses": {
           "default": {
             "description": ""
+          }
+        },
+        "summary": "Consultar - Pedidos de venda",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/pedidos_venda/{id}/relatorio_ambiente": {
+      "get": {
+        "tags": [
+          "Pedidos de venda"
+        ],
+        "description": "Dados do relatório \"por ambiente / contato\" do registro (o \"Visualizar (Ambiente/Contato)\" do desktop): cabeçalho (cliente, contato, vendedor, forma de pagamento e totais), empresa do registro, ambientes usados nos itens e os itens agrupados com o subtotal de cada grupo. Parâmetros: <code>agrupar</code> = ambiente (padrão), produto ou contato; <code>ordem</code> = nome (padrão), codigo ou personalizado (só por ambiente, com <code>ambientes</code> = códigos na ordem desejada; os que faltarem vão para o fim, por nome). Exige a permissão de imprimir do desktop: 017.09 (orçamento, OS e contrato em aberto) ou 019.08 (pedido); sem ela, 403 com o caminho. 404 para registro não liberado.<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "agrupar",
+            "in": "query",
+            "type": "string",
+            "enum": [
+              "ambiente",
+              "produto",
+              "contato"
+            ]
+          },
+          {
+            "name": "ordem",
+            "in": "query",
+            "type": "string",
+            "enum": [
+              "nome",
+              "codigo",
+              "personalizado"
+            ]
+          },
+          {
+            "name": "ambientes",
+            "in": "query",
+            "type": "string",
+            "description": "Códigos dos ambientes na ordem personalizada, separados por vírgula"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         },
         "summary": "Consultar - Pedidos de venda",
@@ -15005,7 +15680,7 @@
         "tags": [
           "Pedidos de venda"
         ],
-        "description": "null2<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "description": "Motivos do cadastro de motivos de cancelamento de contrato (motivo_cancelamento_contrato).<br><br>Permissão do usuário de integração: <b>019.03</b>.",
         "responses": {
           "200": {
             "description": "OK"
@@ -15118,6 +15793,129 @@
           "Pedidos de venda"
         ],
         "description": "PDF do contrato assinado { nome, pdf (base64) }, baixado na hora da D4Sign (POST /documents/{uuid}/download → link temporário). Só para contrato com a assinatura concluída (409). Exige a consulta do contrato.<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Consultar - Pedidos de venda",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/pedidos_venda/assinatura/ativa": {
+      "get": {
+        "tags": [
+          "Pedidos de venda"
+        ],
+        "description": "Se alguma empresa liberada ao usuário tem a assinatura eletrônica ligada . Orçamentos e pedidos só mostram o item \"Assinatura eletrônica\" com ela ativa, como o desktop.<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Consultar - Pedidos de venda",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/pedidos_venda/{id}/assinatura": {
+      "get": {
+        "tags": [
+          "Pedidos de venda"
+        ],
+        "description": "Situação e histórico da assinatura eletrônica do contrato, orçamento ou pedido de venda: registro { codigo, tipo, nome }, plataforma ativa na empresa do registro (sem segredos; D4Sign com escolhe_cofre e os padrões cofre_padrao/pasta_padrao), atual, historico, desktop (último envio feito pelo SAX desktop que não passou pelo SAX Web, ou null), sugeridos (cliente — no orçamento/pedido o e-mail do destinatário primeiro — e responsável financeiro) e pode_enviar (017.86). Mesmas regras de leitura do GET /pedidos_venda/:id; devolução responde 409.<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Consultar - Pedidos de venda",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/pedidos_venda/{id}/assinatura/cofres": {
+      "get": {
+        "tags": [
+          "Pedidos de venda"
+        ],
+        "description": "null0<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "cofre",
+            "in": "query",
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Consultar - Pedidos de venda",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/pedidos_venda/{id}/assinatura/documento": {
+      "get": {
+        "tags": [
+          "Pedidos de venda"
+        ],
+        "description": "PDF assinado { nome, pdf (base64) }, baixado na hora da D4Sign. Só com a assinatura concluída (409).<br><br>Permissão do usuário de integração: <b>019.03</b>.",
         "parameters": [
           {
             "name": "id",
@@ -15884,6 +16682,89 @@
         ]
       }
     },
+    "/integracao/demander/pronta-entrega": {
+      "post": {
+        "tags": [
+          "Demander (pronta entrega)"
+        ],
+        "description": "Pedido enviado pela Demander (\"pronta entrega\"), como na ServiceAPI do desktop. Endereço: <code>&lt;API&gt;/cnpj/&lt;CNPJ&gt;/integracao/demander/pronta-entrega</code> (também aceito no caminho antigo <code>/sax/demander/ws-pronta-entrega</code>). Autenticação <b>Basic</b> com o usuário e a senha de um parâmetro <b>ativo</b> de Parâmetros &gt; Parâmetros da API; a empresa do pedido é a única com a integração Demander ativa entre as liberadas no parâmetro. Corpo: <code>{ \"arquivo\": [\"16|...\", \"17|...\", \"18|...\"] }</code> (linhas do arquivo da Demander, sem o cabeçalho). O pedido é importado pelas regras da tela Integrações &gt; Demander (vale com \"Quem processa\" = SAX desktop ou SAX Web), faturado pela linha de \"Faturamento por empresa\" e, com \"Faturar e transmitir\", transmitido antes da resposta. Pedido já importado não entra de novo (o reenvio fatura de novo o que ficou com erro no faturamento). Limite de 30 envios por minuto por parâmetro.",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "arquivo": {
+                  "type": "array",
+                  "example": [
+                    "16|...",
+                    "17|...",
+                    "18|..."
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pedido no SAX. <code>retorno</code>: \"NFOK\" (com nota) ou \"PEDIDO n IMPORTADO E NÃO FATURADO\"; <code>xmlnfe</code>: XML da nota autorizada; <code>codclientezada</code>: código do cliente no SAX; <code>mensagem</code>: motivo quando não há nota ou XML.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "retorno": {
+                  "type": "string",
+                  "example": "NFOK"
+                },
+                "xmlnfe": {
+                  "type": "string",
+                  "example": "<nfeProc>...</nfeProc>"
+                },
+                "codclientezada": {
+                  "type": "number",
+                  "example": 123
+                },
+                "mensagem": {
+                  "type": "string",
+                  "example": ""
+                }
+              },
+              "xml": {
+                "name": "main"
+              }
+            }
+          },
+          "401": {
+            "description": "Usuário ou senha ausentes, inválidos, de parâmetro inativo ou vencido ({ retorno, mensagem })."
+          },
+          "403": {
+            "description": "IP não liberado no parâmetro da API."
+          },
+          "422": {
+            "description": "Arquivo inválido, empresa não definida (nenhuma ou mais de uma com a integração ativa) ou pedido que não entrou no SAX ({ retorno: \"pedido n não encontrado/integrado\", mensagem: pendência })."
+          },
+          "429": {
+            "description": "Limite de envios por minuto ou de tentativas de login (header Retry-After)."
+          }
+        },
+        "summary": "Receber um pedido da Demander (pronta entrega)",
+        "security": [
+          {
+            "basicAuth": []
+          }
+        ]
+      }
+    },
     "/uploadsFotos/": {
       "post": {
         "description": "Permissão do usuário de integração: <b>009.09</b>.",
@@ -15998,6 +16879,9 @@
     },
     {
       "name": "Contatos de clientes"
+    },
+    {
+      "name": "Demander (pronta entrega)"
     },
     {
       "name": "Empresas"
