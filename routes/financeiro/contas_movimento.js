@@ -117,6 +117,14 @@ router.post('/open_finance/:id', verificarjwt, (req, res) => {
     contas_movimento.openFinance(req, res);
 });
 
+/* POST Refazer a conexão do Open Finance (só o acesso restrito) */
+router.post('/:id/open_finance/refazer', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Refaz a conexão do Open Finance de uma conta movimento cujo consentimento no banco falhou, expirou ou foi revogado (situação FALHA, REVOGADO, INATIVO ou parada em PENDENTE_ATIVACAO na TecnoSpeed). Revoga a conexão no mesmo cadastro da TecnoSpeed (<code>PUT /account/{hash}/openfinance/revoke</code> com <code>revokeAndDisable: false</code>, sem criar outro cadastro da conta), desliga o Open Finance da conta (a rotina automática para de tentar o extrato) e devolve o link novo do conector (válido por 72 horas, uso único). Depois da autorização no banco, o vínculo é concluído por <code>POST /contas_movimento/:id/confirmar_open_finance</code>, como na primeira habilitação. Registra na auditoria da conta. Responde <code>{ success, openfinanceLink, accountHash, situacaoAnterior, motivoAnterior, message }</code>. 403: só o acesso restrito. 409: conexão ativa no banco, conta sem cadastro no Open Finance ou a TecnoSpeed não liberou o link (motivo na mensagem). 502: a TecnoSpeed recusou.` */
+    contas_movimento.refazerOpenFinance(req, res);
+});
+
 /* POST Confirmar Open Finance Contas Movimento */
 router.post('/:id/confirmar_open_finance', verificarjwt, (req, res) => {
         /* #swagger.description = `Conclui o vínculo da conta movimento com o Open Finance depois do conector (grava o hash e o id, marca o Open Finance e gera o protocolo do extrato). Confere de novo a vaga na licença contratada na Xkey: sem vaga, 409 com licenca: true; sem resposta da Xkey, 503. 400: vínculo não concluído no conector. 403: sem a permissão Alterar (122.03).` */

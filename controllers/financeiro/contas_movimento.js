@@ -1327,6 +1327,9 @@ module.exports.openFinance = async function (req, res) {
     }
 };
 
+// Situações da TecnoSpeed em que a conta não tem conexão com o banco (o vínculo não é concluído)
+const SITUACOES_SEM_CONEXAO = new Set(['FALHA', 'REVOGADO', 'INATIVO', 'PENDENTE_ATIVACAO']);
+
 module.exports.confirmarOpenFinance = async function (req, res) {
     if (!await helper.verificarPermissao(PERMISSAO_ALTERAR, req.userId)) return semPermissao(res, "habilitar o Open Finance em contas movimento", "Alterar (122.03)");
 
@@ -1371,7 +1374,10 @@ module.exports.confirmarOpenFinance = async function (req, res) {
                     const getData = await getAccountResponse.json();
                     const accObj = getData.accounts || getData;
                     if (accObj) {
-                        openfinanceIdFinal = accObj.openfinanceId || accObj.openFinanceId || null;
+                        // Conexão que falhou, foi revogada ou ainda não foi autorizada pode manter o id da anterior: não conclui
+                        // (a Chavenco ficou 2 meses "habilitada" com a conexão em FALHA)
+                        const situacao = String(accObj.statusOpenfinance || accObj.statusOpenFinance || '').trim().toUpperCase();
+                        openfinanceIdFinal = SITUACOES_SEM_CONEXAO.has(situacao) ? null : (accObj.openfinanceId || accObj.openFinanceId || null);
                         if (!accountHashFinal && accObj.accountHash) {
                             accountHashFinal = accObj.accountHash;
                         }
@@ -1453,6 +1459,51 @@ module.exports.limparOpenFinanceRepetidos = async function (req, res) {
         return res.json(openFinanceRepetidos.semHashes(r));
     } catch (e) {
         return respostaErroOpenFinance(res, e, "limpar");
+    }
+};
+
+// Refazer a conexão do Open Finance (services/financeiro/open_finance_reconexao.js): só o acesso restrito
+const openFinanceReconexao = require("../../services/financeiro/open_finance_reconexao");
+const SO_RESTRITO_RECONEXAO = "Só o acesso restrito (equipe da Xkey) pode refazer a conexão do Open Finance.";
+
+// POST /contas_movimento/:id/open_finance/refazer
+module.exports.refazerOpenFinance = async function (req, res) {
+    if (req.restrito !== true) return res.status(403).json({ message: SO_RESTRITO_RECONEXAO });
+    try {
+        const id = helper.verificarDecodificarPk(req.params.id);
+        const conta = await contasMovimento.findOne({ where: { codigo: id } });
+        if (!conta) return res.status(404).json({ message: `Conta movimento ${id} não encontrada!` });
+        if (conta.tipo_conta !== "B") return res.status(400).json({ message: "Apenas contas de movimento do tipo Bancária (B) usam o Open Finance." });
+
+        const r = await openFinanceReconexao.refazer(id);
+
+        // A conta volta a "aguardando a conexão": a rotina automática deixa de tentar o extrato e o vínculo é concluído
+        // pelo conector (confirmar_open_finance), como na primeira habilitação. O hash continua o mesmo.
+        const antes = paraLog(conta);
+        await contasMovimento.update({ open_finance: false, openfinance_id: null }, { where: { codigo: id } });
+        await conta.reload();
+        const situacao = r.situacaoAnterior ? r.situacaoAnterior.toLowerCase().replace(/_/g, " ") : "não informada";
+        await auditoria.registrar(req, {
+            ...LOG, registroId: id, acao: "A",
+            antes: { ...antes, open_finance_reconexao: `Situação na TecnoSpeed: ${situacao}${r.motivoAnterior ? ` (${r.motivoAnterior})` : ""}` },
+            depois: { ...paraLog(conta), open_finance_reconexao: "Conexão revogada e novo link de autorização gerado" },
+            rotulos: { ...LOG.rotulos, open_finance_reconexao: "Conexão do Open Finance" },
+            descricao: conta.nome,
+        });
+
+        return res.json({
+            success: true,
+            openfinanceLink: r.openfinanceLink,
+            accountHash: r.accountHash,
+            openfinanceId: "",
+            situacaoAnterior: r.situacaoAnterior || null,
+            motivoAnterior: r.motivoAnterior || null,
+            message: "Conexão revogada e novo link gerado (válido por 72 horas, uso único). O titular da conta deve abrir o link e concluir a autorização no banco; depois confirme a conexão.",
+        });
+    } catch (e) {
+        if (e instanceof openFinanceReconexao.ErroReconexao) return res.status(e.status).json({ message: e.message });
+        console.error("[Open Finance] Erro ao refazer a conexão:", e);
+        return res.status(500).json({ message: "Não foi possível refazer a conexão do Open Finance.", error: e.message });
     }
 };
 
