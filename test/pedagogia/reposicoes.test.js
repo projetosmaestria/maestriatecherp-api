@@ -139,7 +139,7 @@ describe('regras da turma de destino', () => {
 describe('ações da tela', () => {
 	const REPOSICAO = (extra = {}) => ({ id: 3, controle: 80, pauta: 50, tipo: 2, turma: null, professor: 4, sala: 1, data: '2026-12-15', inicio: '15:00', fim: '17:00', presenca: null, justificativa: '', ...extra });
 	const comReposicao = (r) => {
-		respostas.push([/FROM teste_pedagogico\.pauta_aula_reposicao r JOIN teste_pedagogico\.pauta_aula pa ON pa\.ID_CONTROLE = r\.LIG_ID_PAUTA_AULA WHERE r\.ID_REPOSICAO = :id/, (sql, o) => (o.replacements.id === r.id ? [r] : [])]);
+		respostas.push([/FROM teste_pedagogico\.pauta_aula_reposicao r JOIN teste_pedagogico\.pauta_aula pa ON pa\.ID_CONTROLE = r\.LIG_ID_PAUTA_AULA\s+LEFT JOIN teste_publico\.cad_vend v ON v\.CODIGO = r\.LIG_ID_PROFESSOR WHERE r\.ID_REPOSICAO = :id/, (sql, o) => (o.replacements.id === r.id ? [r] : [])]);
 		respostas.push([/FROM teste_pedagogico\.pauta p[\s\S]*WHERE p\.ID_PAUTA = :codigo/, [{ ...AULA }]]);
 		respostas.push([/FROM teste_pedagogico\.pauta_aula pa LEFT JOIN[\s\S]*WHERE pa\.ID_CONTROLE = :controle/, [{ id: 80, contrato: 100, aluno: 1, nome: 'Ana', presenca: 'False', justificada: 'False', reposicao: r.id }]]);
 	};

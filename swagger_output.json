@@ -106550,7 +106550,7 @@
         "tags": [
           "Pedagogia - Pautas de chamada"
         ],
-        "description": "Onde repor a aula: { turmas: do mesmo curso (empresas liberadas, não encerradas), com a próxima aula prevista da mesma disciplina e os dias de aula; salas: das empresas liberadas, as da empresa da aula primeiro }.",
+        "description": "Onde repor a aula: { turmas: do mesmo curso (empresas liberadas, não encerradas), com a próxima aula prevista da mesma disciplina, os dias de aula e o <code>bloqueio</code> quando não podem receber (status fora dos parâmetros 01/02 do Pedagógico ou a aula perdida já dada); salas: das empresas liberadas, as da empresa da aula primeiro }.",
         "parameters": [
           {
             "name": "id",
@@ -106644,7 +106644,7 @@
         "tags": [
           "Pedagogia - Pautas de chamada"
         ],
-        "description": "Agenda a reposição da falta: { tipo: OUTRA_TURMA|DIA_ESPECIAL, turma (em outra turma: mesmo curso), data, hora_inicio, hora_fim, professor, sala, justificativa }. Em outra turma, professor, sala e horário vêm do horário da turma no dia quando não informados. Registra no histórico do aluno. 409 se já tem reposição; 422 com a lista dos problemas.",
+        "description": "Agenda a reposição da falta: { tipo: OUTRA_TURMA|DIA_ESPECIAL, turma (em outra turma: mesmo curso), data, hora_inicio, hora_fim, professor, sala, justificativa }. Em outra turma: mesmo curso, status que recebe reposição (parâmetros 01/02 do Pedagógico) e sem ter dado a aula perdida; professor, sala e horário vêm do horário da turma no dia quando não informados. A data não pode ser antes da aula perdida. Registra no histórico do aluno. Resposta com <code>avisos</code> de agenda (professor ou sala ocupados, não bloqueia). 409 se já tem reposição; 422 com a lista dos problemas (inclusive falta justificada).",
         "parameters": [
           {
             "name": "id",
@@ -106657,39 +106657,6 @@
             "in": "path",
             "required": true,
             "type": "string"
-          },
-          {
-            "name": "body",
-            "in": "body",
-            "schema": {
-              "type": "object",
-              "properties": {
-                "tipo": {
-                  "example": "any"
-                },
-                "data": {
-                  "example": "any"
-                },
-                "professor": {
-                  "example": "any"
-                },
-                "sala": {
-                  "example": "any"
-                },
-                "hora_inicio": {
-                  "example": "any"
-                },
-                "hora_fim": {
-                  "example": "any"
-                },
-                "turma": {
-                  "example": "any"
-                },
-                "justificativa": {
-                  "example": "any"
-                }
-              }
-            }
           }
         ],
         "responses": {
@@ -106714,7 +106681,7 @@
         "tags": [
           "Pedagogia - Pautas de chamada"
         ],
-        "description": "Presença do aluno na reposição: { presente: S|N|vazio }. Reposição com presença vale como presença; faltas e status do contrato são refeitos.",
+        "description": "Presença do aluno na reposição: { presente: S|N|vazio }, só a partir do dia da reposição. Reposição com presença vale como presença; faltas e status do contrato são refeitos.",
         "parameters": [
           {
             "name": "id",
@@ -106773,6 +106740,513 @@
           },
           {
             "name": "controle",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/reposicao/filtros": {
+      "get": {
+        "tags": [
+          "Pedagogia - Reposições"
+        ],
+        "description": "Campos, operadores, opções (empresas liberadas, cursos, turmas, professores, salas, disciplinas, onde repor, presença) e filtros prontos do filtro avançado da listagem de reposições.",
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/reposicao/opcoes": {
+      "get": {
+        "tags": [
+          "Pedagogia - Reposições"
+        ],
+        "description": "Listas da tela de reposições: <code>empresas</code> liberadas, <code>cursos</code>, <code>turmas</code>, <code>professores</code> e <code>salas</code> com reposição, <code>disciplinas</code>, <code>tipos</code> (OUTRA_TURMA, DIA_ESPECIAL), <code>presencas</code> (AGUARDANDO, COMPARECEU, FALTOU) e <code>momentos</code> (PROXIMAS, REALIZADAS).",
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/reposicao/faltas": {
+      "get": {
+        "tags": [
+          "Pedagogia - Reposições"
+        ],
+        "description": "Faltas que podem ganhar reposição: alunos que faltaram em aulas lançadas, sem justificativa e sem reposição, das empresas liberadas, mais recentes primeiro. Resposta { total, data: [{ controle, pauta, contrato, aluno, nome, data, hora, turma, curso, disciplina, faltas_consecutivas }] }.",
+        "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Aluno, turma, disciplina ou número do contrato."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer",
+            "description": "Início da página."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "description": "Padrão 30, até 100."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/reposicao/conflitos": {
+      "get": {
+        "tags": [
+          "Pedagogia - Reposições"
+        ],
+        "description": "Aviso de agenda (não bloqueia): professor ou sala com outra reposição ou com aula da pauta no mesmo dia e horário. A turma de destino da reposição não conta. Resposta { avisos: [texto] }.",
+        "parameters": [
+          {
+            "name": "data",
+            "in": "query",
+            "type": "string",
+            "description": "Data da reposição (AAAA-MM-DD)."
+          },
+          {
+            "name": "hora_inicio",
+            "in": "query",
+            "type": "string",
+            "description": "Início (HH:MM)."
+          },
+          {
+            "name": "hora_fim",
+            "in": "query",
+            "type": "string",
+            "description": "Fim (HH:MM)."
+          },
+          {
+            "name": "professor",
+            "in": "query",
+            "type": "integer",
+            "description": "Professor da reposição."
+          },
+          {
+            "name": "sala",
+            "in": "query",
+            "type": "integer",
+            "description": "Sala da reposição."
+          },
+          {
+            "name": "turma",
+            "in": "query",
+            "type": "integer",
+            "description": "Turma de destino (as aulas dela não contam)."
+          },
+          {
+            "name": "ignorar",
+            "in": "query",
+            "type": "string",
+            "description": "Reposição que está sendo alterada."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/reposicao/": {
+      "get": {
+        "tags": [
+          "Pedagogia - Reposições"
+        ],
+        "description": "Lista as reposições de aula das empresas liberadas ao usuário: aluno, contrato, aula perdida (data, turma, curso, disciplina), onde repor (outra turma ou dia especial), data, horário, professor, sala e presença (AGUARDANDO, COMPARECEU, FALTOU; sem_presenca = S quando já passou sem registro). Resposta { total, data }. Filtro avançado inválido: 422. Base sem o banco da Pedagogia: 503.",
+        "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Aluno, turma, disciplina, professor, sala, curso, número da reposição ou do contrato."
+          },
+          {
+            "name": "momento",
+            "in": "query",
+            "type": "string",
+            "description": "PROXIMAS (de hoje em diante) ou REALIZADAS (até ontem)."
+          },
+          {
+            "name": "presenca",
+            "in": "query",
+            "type": "string",
+            "description": "AGUARDANDO, COMPARECEU ou FALTOU."
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "type": "string",
+            "description": "OUTRA_TURMA ou DIA_ESPECIAL."
+          },
+          {
+            "name": "empresa",
+            "in": "query",
+            "type": "integer",
+            "description": "Empresa da turma da aula perdida."
+          },
+          {
+            "name": "curso",
+            "in": "query",
+            "type": "integer",
+            "description": "Curso da turma da aula perdida."
+          },
+          {
+            "name": "turma",
+            "in": "query",
+            "type": "integer",
+            "description": "Turma da aula perdida."
+          },
+          {
+            "name": "turma_reposicao",
+            "in": "query",
+            "type": "integer",
+            "description": "Turma onde a aula é reposta."
+          },
+          {
+            "name": "professor",
+            "in": "query",
+            "type": "integer",
+            "description": "Professor da reposição."
+          },
+          {
+            "name": "data_de",
+            "in": "query",
+            "type": "string",
+            "description": "Reposições a partir desta data (AAAA-MM-DD)."
+          },
+          {
+            "name": "data_ate",
+            "in": "query",
+            "type": "string",
+            "description": "Reposições até esta data (AAAA-MM-DD)."
+          },
+          {
+            "name": "contrato",
+            "in": "query",
+            "type": "integer",
+            "description": "Só deste contrato."
+          },
+          {
+            "name": "aluno",
+            "in": "query",
+            "type": "integer",
+            "description": "Só deste aluno (cliente)."
+          },
+          {
+            "name": "pauta",
+            "in": "query",
+            "type": "integer",
+            "description": "Só as faltas desta aula (pauta)."
+          },
+          {
+            "name": "avancado",
+            "in": "query",
+            "type": "string",
+            "description": "Filtro avançado (JSON), com os campos de GET /reposicao/filtros."
+          },
+          {
+            "name": "somente_total",
+            "in": "query",
+            "type": "string",
+            "description": "1 para devolver só a contagem."
+          },
+          {
+            "name": "colunas",
+            "in": "query",
+            "type": "string",
+            "description": "Colunas extras da grid (devolvidas como col_&lt;chave&gt;)."
+          },
+          {
+            "name": "ordem",
+            "in": "query",
+            "type": "string",
+            "description": "Ordenação em JSON: [{&quot;campo&quot;:&quot;data&quot;,&quot;ordem&quot;:&quot;asc&quot;}]. Padrão: data e hora da reposição."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer",
+            "description": "Início da página."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "description": "Padrão 100; -1 para todos."
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/reposicao/{id}/resumo": {
+      "get": {
+        "tags": [
+          "Pedagogia - Reposições"
+        ],
+        "description": "Prévia da reposição na listagem: os dados, os contatos do aluno, o status do contrato, as faltas seguidas, os conteúdos da aula perdida e a observação. 404 se não existe ou é de empresa não liberada.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/reposicao/{id}/opcoes": {
+      "get": {
+        "tags": [
+          "Pedagogia - Reposições"
+        ],
+        "description": "Para alterar a reposição: a reposição atual, a aula perdida, o aluno, as <code>turmas</code> do mesmo curso (com <code>bloqueio</code> quando não podem receber: status fora dos parâmetros ou a aula já dada) e as <code>salas</code>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/reposicao/{id}/presenca": {
+      "put": {
+        "tags": [
+          "Pedagogia - Reposições"
+        ],
+        "description": "Presença do aluno na reposição: { presente: S|N|vazio }. Só a partir do dia da reposição. Reposição com presença vale como presença na aula perdida; faltas e status do contrato são refeitos.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "presente": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/reposicao/{id}": {
+      "put": {
+        "tags": [
+          "Pedagogia - Reposições"
+        ],
+        "description": "Altera a reposição: { tipo: OUTRA_TURMA|DIA_ESPECIAL, turma, data, hora_inicio, hora_fim, professor, sala, justificativa }, com as regras do agendamento (turma do mesmo curso, com status que recebe reposição e que ainda não deu a aula; professor, sala e horário do horário da turma quando não informados; data não antes da aula perdida). Com a presença já registrada só a observação muda. Resposta com <code>avisos</code> de agenda (professor ou sala ocupados). 422 com a lista dos problemas.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "tipo": {
+                  "example": "any"
+                },
+                "data": {
+                  "example": "any"
+                },
+                "hora_inicio": {
+                  "example": "any"
+                },
+                "hora_fim": {
+                  "example": "any"
+                },
+                "turma": {
+                  "example": "any"
+                },
+                "professor": {
+                  "example": "any"
+                },
+                "sala": {
+                  "example": "any"
+                },
+                "justificativa": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Pedagogia - Reposições"
+        ],
+        "description": "Exclui as reposições (códigos separados por vírgula) numa transação só: todas ou nenhuma. Cada uma desmarca a falta, fica registrada no histórico do aluno e refaz as faltas e o status do contrato.",
+        "parameters": [
+          {
+            "name": "id",
             "in": "path",
             "required": true,
             "type": "string"
@@ -107752,6 +108226,9 @@
     },
     {
       "name": "Pedagogia - Pautas de chamada"
+    },
+    {
+      "name": "Pedagogia - Reposições"
     },
     {
       "name": "Pedagogia - Salas de aula"

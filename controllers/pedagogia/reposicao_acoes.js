@@ -34,8 +34,9 @@ const dataBr = (t) => (t ? String(t).slice(0, 10).split('-').reverse().join('/')
 async function reposicaoDa(req, id) {
 	const [r] = await consultar(`SELECT r.ID_REPOSICAO id, pa.ID_CONTROLE controle, pa.LIG_ID_PAUTA pauta, r.TIPO_REPOSICAO tipo, r.LIG_ID_TURMA turma,
 		r.LIG_ID_PROFESSOR professor, r.LIG_ID_SALA sala, DATE_FORMAT(r.DATA_REPOSICAO, '%Y-%m-%d') data, TIME_FORMAT(r.HORA_INICIO, '%H:%i') inicio,
-		TIME_FORMAT(r.HORA_FIM, '%H:%i') fim, r.PRESENCA presenca, IFNULL(r.JUSTIFICATIVA, '') justificativa
-		FROM ${PED()}.pauta_aula_reposicao r JOIN ${PED()}.pauta_aula pa ON pa.ID_CONTROLE = r.LIG_ID_PAUTA_AULA WHERE r.ID_REPOSICAO = :id`, { id });
+		TIME_FORMAT(r.HORA_FIM, '%H:%i') fim, r.PRESENCA presenca, IFNULL(r.JUSTIFICATIVA, '') justificativa, IFNULL(v.NOME, '') nome_professor
+		FROM ${PED()}.pauta_aula_reposicao r JOIN ${PED()}.pauta_aula pa ON pa.ID_CONTROLE = r.LIG_ID_PAUTA_AULA
+		LEFT JOIN ${PUB()}.cad_vend v ON v.CODIGO = r.LIG_ID_PROFESSOR WHERE r.ID_REPOSICAO = :id`, { id });
 	if (!r) return null;
 	const aula = await pauta.aulaDa(req, Number(r.pauta));
 	if (!aula) return null;
