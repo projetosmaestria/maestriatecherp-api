@@ -52,6 +52,7 @@ const ETAPAS = [
   ['Solicitações de serviço: fornecedores que já prestaram (for_serv), aguardando com anexo, repetida e não cadastrada, atendida, rejeitada, cotação mista respondida e pedido com serviço', require('./dados/solicitacoes_servico')],
   ['Serviços (Mais ações): fornecedores vinculados pela API, notas de compra de quatro prestadores (e uma cancelada) e o Rafael só com 013.01', require('./dados/servicos_acoes')],
   ['Vendas: observações, históricos e status', require('./dados/vendas_acoes')],
+  ['Vendas: solicitação de aprovação (um orçamento aguardando e outro com a solicitação cancelada) e os alertas da Juliana', require('./dados/solicitacao_aprovacao')],
   ['Faturamentos: NF-e autorizadas, XML e pedidos de origem', require('./dados/faturamento_acoes')],
   ['Conciliadora (integração da empresa, contas de taxa e cartões)', require('./dados/conciliadora')],
   ['Conciliadora: vendas no cartão e pagamentos do simulador (prévia da conciliação)', require('./dados/conciliadora_previa')],

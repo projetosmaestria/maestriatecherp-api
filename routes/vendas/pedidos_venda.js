@@ -197,6 +197,16 @@ router.delete('/:id/aprovacao_cliente', verificarjwt, (req, res) => {
 	/* #swagger.description = `"Retirar aprovação": limpa a aprovação do cliente do orçamento ou OS em aberto. Exige 017.26; 409 se não estiver aprovado.` */
 	acoes.retirarAprovacaoCliente(req, res);
 });
+router.post('/:id/solicitar_aprovacao', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = '"Solicitar aprovação" do orçamento ou OS em aberto (menu da consulta de orçamentos do desktop): o registro recebe o status do parâmetro da empresa "Status de solicitação de aprovação" (STATUS_SOLICITACAO_APROVACAO_ID) e a data da solicitação (DATA_SOLICITACAO_APROVACAO); grava o histórico do registro (hist_orc) com o texto do desktop e a descrição, a linha no Log de status e a auditoria, e avisa no sino os colaboradores com "Receber alertas de pedidos aguardando aprovação" (todos os vendedores ou os da lista "Vendedores com pedido aguardando aprovação"). Corpo: { descricao } (opcional, até 500). Exige 017.81; 422 sem o status no parâmetro da empresa; 409 se já aguarda aprovação, fora de "Em aberto" ou contrato.' */
+	require('../../controllers/vendas/pedido_venda_aprovacao').solicitar(req, res);
+});
+router.delete('/:id/solicitar_aprovacao', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = '"Cancelar solicitação de aprovação": o orçamento ou OS que aguarda aprovação volta para sem status, a data da solicitação é limpa, o histórico do cancelamento fica no registro e o vendedor é avisado no sino. Corpo: { motivo } (opcional, até 500). Exige 017.82; 409 se o registro não está no status de solicitação de aprovação.' */
+	require('../../controllers/vendas/pedido_venda_aprovacao').cancelar(req, res);
+});
 router.get('/:id/historico_status', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas'] */
 	/* #swagger.description = `Trocas de status do registro (cad_orca_status e log_status), mais recentes primeiro.` */
@@ -250,7 +260,7 @@ router.get('/:id/link/acessos', verificarjwt, (req, res) => {
 });
 router.post('/:id/email', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas'] */
-	/* #swagger.description = `Envia o registro por e-mail <code>{ email, anexo, link }</code> (até 5 endereços; sem e-mail, o do cliente) pela conta do vendedor ou da empresa (regra do colaborador e <code>EMAIL_VENDEDOR_ORCAMENTO</code> da empresa), com o assunto da empresa; <code>link</code> é o link online do orçamento. 422 com <code>sem_conta</code> quando não há conta de e-mail configurada. Exige a permissão de imprimir do desktop: 017.09 (orçamento, OS e contrato em aberto) ou 019.08 (pedido); sem ela, 403 com o caminho. 502 se o envio falhar.` */
+	/* #swagger.description = 'Envia o registro por e-mail <code>{ email, anexo, link }</code> (até 5 endereços; sem e-mail, o do cliente) pela conta do vendedor ou da empresa (regra do colaborador e <code>EMAIL_VENDEDOR_ORCAMENTO</code> da empresa), com o assunto da empresa; <code>link</code> é o link online do orçamento. 422 com <code>sem_conta</code> quando não há conta de e-mail configurada. Exige a permissão de imprimir do desktop: 017.09 (orçamento, OS e contrato em aberto) ou 019.08 (pedido); sem ela, 403 com o caminho. 502 se o envio falhar.' */
 	acoes.email(req, res);
 });
 router.get('/:id/relatorio_ambiente', verificarjwt, (req, res) => {
@@ -433,7 +443,7 @@ router.post('/:id/laudo/fotos', verificarjwt, (req, res) => {
 router.put('/:id/laudo/fotos/ordem', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Vendas'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Nova ordem das fotos do laudo { ordem: [códigos] } (renumera SEQ 1, 2, 3...). Exige 017.45.` */
+    /* #swagger.description = 'Nova ordem das fotos do laudo { ordem: [códigos] } (renumera SEQ 1, 2, 3...). Exige 017.45.' */
     laudo.fotoOrdenar(req, res);
 });
 router.put('/:id/laudo/fotos/:foto', verificarjwt, (req, res) => {
@@ -445,7 +455,7 @@ router.put('/:id/laudo/fotos/:foto', verificarjwt, (req, res) => {
 router.delete('/:id/laudo/fotos/:foto', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Vendas'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Remove uma foto do laudo (o arquivo gravado pelo SAX Web também sai) e renumera as demais. Exige 017.45.` */
+    /* #swagger.description = 'Remove uma foto do laudo (o arquivo gravado pelo SAX Web também sai) e renumera as demais. Exige 017.45.' */
     laudo.fotoRemover(req, res);
 });
 router.get('/:id/laudo/fotos/:foto/imagem', verificarjwt, (req, res) => {

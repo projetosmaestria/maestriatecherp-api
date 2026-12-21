@@ -65,6 +65,7 @@ function legivel(def, v) {
 	if (def.tipo === 'transacoes_ranque') return parametrosRanque.listaTransacoes(v).map((x) => x.replace('-', '/')).join(', ') || 'Todas as de venda';
 	if (def.tipo === 'data') return dataIso(v) ? dataIso(v).split('-').reverse().join('/') : '';
 	if (def.tipo === 'transacao') return Number(v) > 0 ? String(Number(v)) : 'Em branco';
+	if (def.tipo === 'status') return Number(v) > 0 ? String(Number(v)) : 'Nenhum';
 	if (def.tipo === 'etiqueta_modelo') return Number(v) > 0 ? String(Number(v)) : (def.etiqueta && def.etiqueta.padraoTexto) || 'Modelo padrão de faturamento';
 	if (def.tipo === 'status_lista') return listaCodigos(v).length ? listaCodigos(v).join(', ') : 'Todos os status';
 	if (def.tipo === 'crm_vinculo') return crmParametros.legivel(v);
@@ -143,6 +144,10 @@ function validar(cat, body) {
 			v = v === null || String(v).trim() === '' ? 0 : Number(v);
 			if (!Number.isInteger(v) || v < 0 || v > def.max) { problemas.push(`${def.rotulo}: escolha uma transação da lista`); continue; }
 			if (v === 0) v = null;
+		} else if (def.tipo === 'status') {
+			// Um status (publico.cad_status, conferido em gravarEmpresa); vazio ou 0 = nenhum (0, como o desktop grava)
+			v = v === null || String(v).trim() === '' ? 0 : Number(v);
+			if (!Number.isInteger(v) || v < 0 || v > def.max) { problemas.push(`${def.rotulo}: escolha um status da lista`); continue; }
 		} else if (def.tipo === 'crm_vinculo') {
 			// Código de um cadastro do CRM (conferido em gravarEmpresa); vazio ou 0 = em branco (NULL)
 			v = v === null || String(v).trim() === '' ? 0 : Number(v);
@@ -243,21 +248,22 @@ async function valoresWeb(cat, listaFiliais) {
 
 /** `opcoes` dos parâmetros 'status_lista': os status ativos (publico.cad_status) e os gravados, mesmo inativos. */
 async function comOpcoesDeStatus(assuntos, valores) {
-	const tem = assuntos.some((a) => (a.empresa || []).some((c) => c.tipo === 'status_lista'));
+	const tem = assuntos.some((a) => (a.empresa || []).some((c) => c.tipo === 'status_lista' || c.tipo === 'status'));
 	if (!tem) return assuntos;
 	const lista = await consultar(`SELECT CODIGO codigo, DESCRICAO descricao, SITUACAO situacao FROM ${bancoPublico()}.cad_status ORDER BY DESCRICAO`).catch(() => []);
 	return assuntos.map((a) => ({
 		...a,
 		empresa: (a.empresa || []).map((c) => {
-			if (c.tipo !== 'status_lista') return c;
+			if (c.tipo !== 'status_lista' && c.tipo !== 'status') return c;
 			const atuais = listaCodigos(valores && valores[c.chave]);
-			const opcoes = {};
+			// 'status' (um só): "Nenhum" (0) primeiro
+			const opcoes = c.tipo === 'status' ? { 0: 'Nenhum' } : {};
 			for (const st of lista) {
 				const d = st;
 				const ativo = String(d.situacao ?? 'True') !== 'False';
 				if (ativo || atuais.includes(Number(d.codigo))) opcoes[d.codigo] = `${d.codigo} - ${d.descricao}${ativo ? '' : ' (inativo)'}`;
 			}
-			atuais.filter((x) => !opcoes[x]).forEach((x) => { opcoes[x] = `${x} - status que não existe mais (retire da lista)`; });
+			atuais.filter((x) => !opcoes[x]).forEach((x) => { opcoes[x] = `${x} - status que não existe mais (${c.tipo === 'status' ? 'escolha outro' : 'retire da lista'})`; });
 			return { ...c, opcoes };
 		}),
 	}));
@@ -371,7 +377,7 @@ module.exports.empresa = async function (req, res) {
 		const login = await parametrosCliente.empresaDoLogin();
 		const web = await valoresWeb(cat, [filial]);
 		res.json({
-			assuntos: await crmParametros.comOpcoes(await comOpcoesDeStatus(await comOpcoesDeEtiqueta(await comOpcoesDeTransacao(assuntosDo('empresa'), filial, web(filial)), filial, web(filial)), web(filial)), filial, web(filial)),
+			assuntos: await crmParametros.comOpcoes(await comOpcoesDeStatus(await comOpcoesDeEtiqueta(await comOpcoesDeTransacao(assuntosDo('empresa'), filial, web(filial)), filial, web(filial)), { ...linha, ...web(filial) }), filial, web(filial)),
 			filial: linha.filial, nome: linha.nome || linha.razao_social,
 			valores: semSegredos(cat, normalizar(cat, { ...linha, ...web(filial) })), filial_login: login ? login.filial : null,
 		});
@@ -462,6 +468,12 @@ module.exports.gravarEmpresa = async function (req, res) {
 			if (cat[chave].tipo !== 'transacao' || !v) continue;
 			const erros = await transacaoVenda.validar({ codigo: v, filial, conferirVendedor: false });
 			erros.forEach((e) => problemas.push(`${cat[chave].rotulo}: ${e}`));
+		}
+		// Status (tipo 'status'): precisa existir no cadastro de Status
+		for (const [chave, v] of Object.entries(valores)) {
+			if (cat[chave].tipo !== 'status' || !v || Number(v) === Number(antes[chave])) continue;
+			const [st] = await consultar(`SELECT CODIGO FROM ${bancoPublico()}.cad_status WHERE CODIGO = :v`, { v }).catch(() => []);
+			if (!st) problemas.push(`${cat[chave].rotulo}: status ${v} não encontrado`);
 		}
 		// Modelo de etiqueta (tipo 'etiqueta_modelo'): da origem (e unidade) do parâmetro, ativo, de todas as empresas ou desta
 		for (const [chave, v] of Object.entries(valores)) {

@@ -317,6 +317,7 @@ module.exports.index = async function (req, res) {
 			       NULLIF(TRIM(c.ID_INTERNA), '') AS id_interna, tp.TIPO AS tipo_pedido_nome, tos.DESCRICAO AS tipo_os_nome,
 			       IF(c.DESTACAR = 'S', 'S', 'N') AS destacar, IF(c.PRONTA_ENTREGA = 'S', 'S', 'N') AS pronta_entrega,
 			       ${dataSql('c.DATA_APROV', 'data_aprovacao')},
+			       IF(${filtrosVenda.aguardandoAprovacaoSql()}, 'S', 'N') AS aguardando_aprovacao,
 			       (SELECT COUNT(*) FROM ${P()}_principal.pro_orca p WHERE p.ORCAMENTO = c.CODIGO) AS itens,
 			       (SELECT COUNT(*) FROM ${P()}_principal.ser_orca s WHERE s.ORCAMENTO = c.CODIGO) AS servicos
 			       ${extrasContrato}
@@ -789,6 +790,8 @@ module.exports.read = async function (req, res) {
 			// "Aprovado pelo cliente" (017.26), para os selos da visualização como na prévia: só no orçamento/OS em aberto
 			// (no pedido a DATA_APROV é a da finalização)
 			aprovado_cliente_em: c.situacao === 'EA' && !ehContrato(c) ? (c.data_aprovacao || null) : null,
+			// Aguardando aprovação (Mais ações > Solicitar aprovação, pedido_venda_aprovacao.js): S/N, para a barra da visualização
+			aguardando_aprovacao: (await require('./pedido_venda_aprovacao').aguardando({ ...c, status: c.status_codigo ?? c.status }).catch(() => false)) ? 'S' : 'N',
 			observacoes: String(c.observacoes || '').replace(/\0/g, '').trim(),
 			...Object.fromEntries(['total_produtos', 'total_servicos', 'desconto_produtos', 'desconto_servicos', 'frete', 'seguro', 'outras_despesas', 'ipi', 'icms_st', 'iss', 'total_geral', 'icms_recolhido', 'fcp_st']
 				.map((k) => [k, numero(c[k])])),

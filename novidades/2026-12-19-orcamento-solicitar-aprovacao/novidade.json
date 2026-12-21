@@ -1,0 +1,13 @@
+{
+  "titulo": "Orçamentos: solicitar aprovação",
+  "descricao": "Agora o orçamento ou a ordem de serviço em aberto pode ser enviado para aprovação pelo SAX Web, como no SAX desktop. Em Mais ações, use \"Solicitar aprovação\" e, se quiser, descreva o que precisa ser aprovado (desconto, prazo, condição de pagamento). O registro passa para o status de solicitação de aprovação da empresa, a prévia mostra quando, quem pediu e a descrição, e quem recebe os alertas de pedidos aguardando aprovação é avisado no sino. \"Cancelar solicitação de aprovação\" volta o registro para sem status e avisa o vendedor.\nNa listagem há o filtro pronto \"Aguardando aprovação\" e a coluna \"Solicitação de aprovação em\".\nOnde fica: Venda e Faturamento > Vendas > Orçamentos (ou Ordens de serviço) > Mais ações.\nConfiguração: Parâmetros > Empresas > Parâmetros da empresa > Regras das telas > Vendas: \"Status de solicitação de aprovação\"; quem recebe os alertas: Cadastros > Colaboradores > \"Receber alertas de pedidos aguardando aprovação\".\nPermissões: 017.81 - Solicitar Aprovação e 017.82 - Cancelar Solicitação de Aprovação (Aba Venda e Faturamento > Venda > 017).",
+  "modulo": 1,
+  "data_inicio": "2026-12-19",
+  "data_fim": "2027-01-18",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-orcamentos-de-venda/",
+  "imagens": [
+    "1.png",
+    "2.png",
+    "3.png"
+  ]
+}
