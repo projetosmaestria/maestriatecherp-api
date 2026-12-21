@@ -267,21 +267,22 @@ function usuarioWindowsConfere(cadastro, atual) {
 }
 
 /**
- * Login do SAX Separação (origem 'sax_separacao'): o usuário do Windows da estação precisa ser o do cadastro, como no
+ * Login do SAX Separação e do SAX PDV (origem 'sax_separacao' ou 'sax_pdv'; `programa` vai no log): o usuário do Windows da estação precisa ser o do cadastro, como no
  * desktop e na versão do SAX Separação com acesso direto ao banco. Supervisor entra (com log); os demais são
  * bloqueados (DATA_BLOQUEIO_SENHA_ERRADA) e recusados, com a linha na tabela `log` do desktop. Devolve { ok, mensagem }.
  */
-async function conferirUsuarioWindows(codigo, usuarioWindows, estacao = '') {
+async function conferirUsuarioWindows(codigo, usuarioWindows, estacao = '', programa = 'MaestriaTech SEPARACAO') {
 	const [u] = await consultar('SELECT APELIDO apelido, SUPERVISOR supervisor, USUARIO_WINDOWS usuario_windows FROM cad_vend WHERE CODIGO = :codigo', { codigo: Number(codigo) || 0 });
 	if (!u || usuarioWindowsConfere(u.usuario_windows, usuarioWindows)) return { ok: true };
 	const atual = String(usuarioWindows ?? '').trim();
-	const log = (historico) => auditoria.logDesktop({ userId: Number(codigo) || 0, headers: {}, computadorAuditoria: `MaestriaTech SEPARACAO ${String(estacao || '').trim()}`.slice(0, 30) }, '5', historico);
+	const log = (historico) => auditoria.logDesktop({ userId: Number(codigo) || 0, headers: {}, computadorAuditoria: `${programa} ${String(estacao || '').trim()}`.slice(0, 30) }, '5', historico);
 	if (sim(u.supervisor)) {
-		await log(`MaestriaTech Separação: ACESSO DE USUARIO SUPERVISOR COM ACESSO NÃO PERMITIDO AO LOGIN DO USUARIO: ${u.apelido} USUARIO DO WINDOWS: ${atual}`);
+		const rotulo = programa === 'MaestriaTech PDV' ? 'MaestriaTech PDV' : 'MaestriaTech Separação';
+		await log(`${rotulo}: ACESSO DE USUARIO SUPERVISOR COM ACESSO NÃO PERMITIDO AO LOGIN DO USUARIO: ${u.apelido} USUARIO DO WINDOWS: ${atual}`);
 		return { ok: true };
 	}
 	await executar('UPDATE cad_vend SET DATA_BLOQUEIO_SENHA_ERRADA = NOW() WHERE CODIGO = :codigo', { codigo: Number(codigo) || 0 });
-	await log(`MaestriaTech Separação: NÃO PERMITIDO O LOGIN DO USUARIO: ${u.apelido} USUARIO DO WINDOWS: ${atual}`);
+	await log(`${programa === 'MaestriaTech PDV' ? 'MaestriaTech PDV' : 'MaestriaTech Separação'}: NÃO PERMITIDO O LOGIN DO USUARIO: ${u.apelido} USUARIO DO WINDOWS: ${atual}`);
 	return { ok: false, mensagem: `Acesso deste usuário do MaestriaTech não é permitido para o usuário do Windows "${atual}". O acesso do usuário foi bloqueado.` };
 }
 

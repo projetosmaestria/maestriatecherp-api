@@ -27,6 +27,7 @@ const {
  *   POST/DELETE /pedidos_venda/:id/aprovacao_cliente  017.26  "Aprovado pelo cliente" / "Retirar aprovação" do orçamento
  *                                              ou OS em aberto (DATA_APROV/HORA_APROV; continua EA)
  *   GET  /pedidos_venda/:id/historico_status   trocas de status (cad_orca_status e log_status)
+ *   POST/DELETE /pedidos_venda/:id/solicitar_aprovacao  017.81 / 017.82  solicitação de aprovação (pedido_venda_aprovacao.js)
  *   POST /pedidos_venda/:id/duplicar           017.12  novo orçamento/OS em aberto com os mesmos dados (DESABILITAR_DUPLICAR_ORCA)
  *   PUT  /pedidos_venda/:id/vendedor           019.37  troca o vendedor { vendedor } (cad_orca, vend_orca e comis_orca), também
  *                                              no orçamento/OS em aberto (o desktop confere a 019.37 nas duas fases); cria
@@ -34,6 +35,8 @@ const {
  *                                              comissão do pedido (o desktop deixava a antiga no vendedor anterior)
  *   POST /pedidos_venda/:id/baixar             019.12  baixa manual do pedido (AI/AP/FP -> BM)
  *   POST /pedidos_venda/:id/email     017.09 / 019.08  envia o resumo por e-mail { email } (serviço de e-mail já usado pela visualização)
+ *   GET  /pedidos_venda/:id/relatorio_ambiente  017.09 / 019.08  itens agrupados por ambiente, produto ou contato para o
+ *                                              relatório "Visualizar (Ambiente/Contato)" do desktop (RelOrcAmbiente.pas)
  *
  * Impressão e e-mail do registro (também os antigos GET /pedido/imprimir/:id/:config e POST /pedido/enviar_email, que
  * usam conferirImpressao): como no desktop, a impressão (uFuncoesImpressaoOrcamento.pas, FuncaoImprimirOrca, usada
@@ -246,6 +249,8 @@ module.exports.resumo = async function (req, res) {
 			// Anexos (anexo_pedido) e o PDF do modelo de documento no e-mail (RELATORIO_ORCAMENTO_ANEXO_EMAIL da empresa)
 			anexos: (await require('../../services/vendas/anexos_venda').contar([codigo])).get(codigo) || 0,
 			anexar_pdf_email: await anexarPdfEmail(r),
+			// Aguardando aprovação (Mais ações > Solicitar aprovação): quando, quem e a descrição; null fora dela
+			solicitacao_aprovacao: await require('./pedido_venda_aprovacao').blocoResumo(r),
 			// Contrato: vigência, partes, adendos, títulos com a situação, renovação e assinatura
 			...(ehContrato(r) ? { contrato: await require('./contrato_venda').blocoResumo(codigo, r.situacao, r.filial) } : {}),
 			observacoes_bloqueadas: ultimaObservacao === null && !(await pode(permObs, req))
@@ -777,6 +782,120 @@ module.exports.comissaoMarketplace = async function (req, res) {
 	} catch (erro) {
 		console.error('Erro ao montar a comissão marketplace do pedido:', erro);
 		if (!res.headersSent) res.status(500).json({ message: 'Erro ao montar a comissão marketplace do pedido.' });
+	}
+};
+
+/*
+ * GET /pedidos_venda/:id/relatorio_ambiente?agrupar=ambiente|produto|contato&ordem=nome|codigo|personalizado&ambientes=3,1,2
+ * "Visualizar (Ambiente/Contato)" do menu do orçamento no desktop (VENDAS/RelOrcAmbiente.pas): os itens do registro
+ * agrupados por ambiente (pro_orca.AMBIENTE), em sequência (produto) ou por contato do item (pro_orca.CONTATO_ID), com o
+ * subtotal de cada grupo. Ordem como no desktop: por nome ou código do ambiente/contato, ou a ordem dos ambientes
+ * escolhida pelo usuário (os que não vierem na lista ficam no fim, por nome); agrupar por produto ou contato não tem
+ * ordem personalizada. Mesma permissão de imprimir o registro (017.09 / 019.08).
+ */
+const AGRUPAR_AMBIENTE = ['ambiente', 'produto', 'contato'];
+const ORDEM_AMBIENTE = ['nome', 'codigo', 'personalizado'];
+module.exports.relatorioAmbiente = async function (req, res) {
+	try {
+		const agrupar = AGRUPAR_AMBIENTE.includes(req.query.agrupar) ? req.query.agrupar : 'ambiente';
+		let ordem = ORDEM_AMBIENTE.includes(req.query.ordem) ? req.query.ordem : 'nome';
+		if (agrupar !== 'ambiente' && ordem === 'personalizado') ordem = 'codigo';
+		const listaAmbientes = String(req.query.ambientes || '').split(',').map((v) => parseInt(v, 10)).filter((v) => Number.isInteger(v) && v >= 0).slice(0, 500);
+
+		const r = await conferirImpressao(req, res);
+		if (!r) return;
+		const codigo = r.codigo;
+		const [c] = await consultar(`
+			SELECT c.CODIGO codigo, c.TIPO tipo, c.FILIAL filial, DATE_FORMAT(c.DATA_CADASTRO, '%Y-%m-%d') data_cadastro,
+			       c.TOTAL_PRODUTOS total_produtos, c.TOTAL_SERVICOS total_servicos, c.DESC_PROD + c.DESC_SERV descontos,
+			       c.VALOR_FRETE frete, c.TOTAL_GERAL total_geral, TRIM(c.CONTATO) contato,
+			       (SELECT TRIM(ct.TELEFONE) FROM ${PUB()}.cli_cont ct WHERE ct.CLIENTE = c.CLIENTE AND ct.NOME = c.CONTATO AND TRIM(c.CONTATO) <> '' LIMIT 1) contato_telefone,
+			       c.CLIENTE cliente_codigo, TRIM(cl.NOME) cliente_nome, TRIM(cl.CPF) cliente_documento, TRIM(cl.ENDERECO) cliente_endereco,
+			       TRIM(cl.NUMERO) cliente_numero, TRIM(cl.BAIRRO) cliente_bairro, TRIM(cl.CIDADE) cliente_cidade, TRIM(cl.ESTADO) cliente_uf, TRIM(cl.CEP) cliente_cep,
+			       COALESCE(NULLIF(TRIM(v.NOME), ''), v.APELIDO) vendedor, TRIM(fp.DESCRICAO) forma_pagamento,
+			       TRIM(e.RAZAO_SOCIAL) empresa_razao_social, TRIM(e.NOME_FANTASIA) empresa_fantasia, TRIM(e.CNPJ) empresa_cnpj,
+			       TRIM(e.ENDERECO) empresa_endereco, TRIM(e.NUMERO) empresa_numero, TRIM(e.BAIRRO) empresa_bairro,
+			       TRIM(e.CIDADE) empresa_cidade, TRIM(e.ESTADO) empresa_uf, TRIM(e.CEP) empresa_cep, TRIM(e.TELEFONE) empresa_telefone, TRIM(e.EMAIL) empresa_email
+			  FROM ${PRI()}.cad_orca c
+			  LEFT JOIN ${PRI()}.empresas e ON e.FILIAL = c.FILIAL
+			  LEFT JOIN ${PUB()}.cad_clie cl ON cl.CODIGO = c.CLIENTE
+			  LEFT JOIN ${PUB()}.cad_vend v ON v.CODIGO = c.VENDEDOR
+			  LEFT JOIN ${PUB()}.cad_fpgt fp ON fp.CODIGO = c.FORMA_PAGAMENTO AND c.FORMA_PAGAMENTO > 0
+			 WHERE c.CODIGO = :codigo`, { codigo });
+		const itens = await consultar(`
+			SELECT p.SEQUENCIA sequencia, p.PRODUTO produto, TRIM(d.DESCRICAO) descricao, TRIM(m.DESCRICAO) marca, TRIM(d.NUM_ORIGINAL) referencia,
+			       TRIM(p.UNIDADE) unidade, p.QUANTIDADE quantidade, p.UNITARIO unitario, p.DESCONTO desconto,
+			       p.QUANTIDADE * p.UNITARIO - p.DESCONTO total, TRIM(p.COMPLEMENTO) complemento,
+			       IF(a.CODIGO IS NULL, 0, p.AMBIENTE) ambiente_codigo, TRIM(a.DESCRICAO) ambiente,
+			       IF(ct.CODIGO IS NULL, 0, p.CONTATO_ID) contato_codigo, TRIM(ct.NOME) contato
+			  FROM ${PRI()}.pro_orca p
+			  JOIN ${PRI()}.cad_orca o ON o.CODIGO = p.ORCAMENTO
+			  LEFT JOIN ${PUB()}.cad_prod d ON d.CODIGO = p.PRODUTO
+			  LEFT JOIN ${PUB()}.cad_pmar m ON m.CODIGO = d.MARCA AND d.MARCA > 0
+			  LEFT JOIN ${PUB()}.ambientes a ON a.CODIGO = p.AMBIENTE AND p.AMBIENTE > 0
+			  LEFT JOIN ${PUB()}.cli_cont ct ON ct.CODIGO = p.CONTATO_ID AND ct.CLIENTE = o.CLIENTE AND p.CONTATO_ID > 0
+			 WHERE p.ORCAMENTO = :codigo
+			 ORDER BY p.SEQUENCIA`, { codigo });
+
+		const n = (v) => arred(Number(v) || 0, 2);
+		const linhas = itens.map((i) => ({
+			sequencia: Number(i.sequencia), produto: Number(i.produto), descricao: limpo(i.descricao), marca: limpo(i.marca),
+			referencia: limpo(i.referencia), unidade: limpo(i.unidade), quantidade: Number(i.quantidade) || 0,
+			unitario: Number(i.unitario) || 0, desconto: n(i.desconto), total: n(i.total),
+			unitario_liquido: Number(i.quantidade) ? arred(n(i.total) / Number(i.quantidade), 4) : 0,
+			complemento: limpo(i.complemento), ambiente_codigo: Number(i.ambiente_codigo) || 0, ambiente: limpo(i.ambiente),
+			contato_codigo: Number(i.contato_codigo) || 0, contato: limpo(i.contato),
+		}));
+
+		// Ambientes usados nos itens (para a ordem personalizada)
+		const ambientes = [];
+		linhas.forEach((l) => { if (!ambientes.some((a) => a.codigo === l.ambiente_codigo)) ambientes.push({ codigo: l.ambiente_codigo, descricao: l.ambiente_codigo ? l.ambiente : 'Indefinido' }); });
+		ambientes.sort((a, b) => a.descricao.localeCompare(b.descricao, 'pt-BR'));
+
+		let grupos;
+		if (agrupar === 'produto') {
+			grupos = linhas.length ? [{ codigo: 0, titulo: 'Produtos', itens: linhas }] : [];
+		} else {
+			const campoCodigo = agrupar === 'ambiente' ? 'ambiente_codigo' : 'contato_codigo';
+			const campoNome = agrupar === 'ambiente' ? 'ambiente' : 'contato';
+			const vazio = agrupar === 'ambiente' ? 'Indefinido' : 'Sem contato';
+			const mapa = new Map();
+			linhas.forEach((l) => {
+				const k = l[campoCodigo];
+				if (!mapa.has(k)) mapa.set(k, { codigo: k, titulo: k ? l[campoNome] || vazio : vazio, itens: [] });
+				mapa.get(k).itens.push(l);
+			});
+			grupos = [...mapa.values()];
+			const porNome = (a, b) => a.titulo.localeCompare(b.titulo, 'pt-BR') || a.codigo - b.codigo;
+			if (ordem === 'codigo') grupos.sort((a, b) => a.codigo - b.codigo);
+			else if (ordem === 'personalizado') {
+				const pos = (g) => { const i = listaAmbientes.indexOf(g.codigo); return i < 0 ? Infinity : i; };
+				grupos.sort((a, b) => pos(a) - pos(b) || porNome(a, b));
+			} else grupos.sort(porNome);
+		}
+		grupos.forEach((g) => { g.subtotal = n(g.itens.reduce((t, i) => t + i.total, 0)); });
+
+		res.json({
+			agrupar, ordem,
+			registro: {
+				codigo: c.codigo, tipo: c.tipo, entidade: entidade(r), filial: c.filial, data_cadastro: c.data_cadastro,
+				cliente: { codigo: c.cliente_codigo, nome: limpo(c.cliente_nome), documento: limpo(c.cliente_documento), endereco: limpo(c.cliente_endereco),
+					numero: limpo(c.cliente_numero), bairro: limpo(c.cliente_bairro), cidade: limpo(c.cliente_cidade), uf: limpo(c.cliente_uf), cep: limpo(c.cliente_cep) },
+				contato: { nome: limpo(c.contato), telefone: limpo(c.contato_telefone) },
+				vendedor: limpo(c.vendedor), forma_pagamento: limpo(c.forma_pagamento),
+				totais: { produtos: n(c.total_produtos), servicos: n(c.total_servicos), descontos: n(c.descontos), frete: n(c.frete), geral: n(c.total_geral) },
+			},
+			empresa: {
+				filial: c.filial, razao_social: limpo(c.empresa_razao_social), fantasia: limpo(c.empresa_fantasia), cnpj: limpo(c.empresa_cnpj),
+				endereco: limpo(c.empresa_endereco), numero: limpo(c.empresa_numero), bairro: limpo(c.empresa_bairro), cidade: limpo(c.empresa_cidade),
+				uf: limpo(c.empresa_uf), cep: limpo(c.empresa_cep), telefone: limpo(c.empresa_telefone), email: limpo(c.empresa_email),
+			},
+			ambientes,
+			grupos,
+		});
+	} catch (erro) {
+		console.error('Erro no relatório por ambiente/contato:', erro);
+		res.status(500).json({ message: 'Erro ao montar o relatório por ambiente/contato.' });
 	}
 };
 

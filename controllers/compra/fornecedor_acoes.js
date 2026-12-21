@@ -6,6 +6,7 @@ const filiais = require('../../utils/filiais_usuario');
 const estoqueUnidades = require('../../services/estoque/unidades');
 const saldosTerceiros = require('../../services/estoque/saldos_terceiros');
 const contatosFornecedor = require('./fornecedor_contatos');
+const modulos = require('../../utils/modulos_cliente');
 
 /*
  * Prévia e "Mais ações" da listagem de Cadastros > Fornecedores (as do menu de contexto da consulta de fornecedores
@@ -17,6 +18,7 @@ const contatosFornecedor = require('./fornecedor_contatos');
  *   GET /fornecedor/:id/vinculados    002.09  produtos vinculados ao fornecedor (código do produto no fornecedor)
  *   GET /fornecedor/:id/contatos      002.06  contatos do fornecedor (for_cont; janela "Contatos" do desktop)
  *   GET /fornecedor/:id/saldos        002.11  movimentos de saldo/R.M.A. de produtos do fornecedor (mvto_saldos)
+ *   (o agrupamento na chamada de capital, do módulo Shopping, é gravado em PUT /fornecedor/:id/chamada-capital, fornecedor.js)
  *
  * Os números de movimento (notas, contas a pagar) seguem as empresas liberadas para o usuário (utils/filiais_usuario.js).
  */
@@ -81,7 +83,7 @@ module.exports.resumo = async function (req, res) {
 			       TRIM(f.ENDERECO) endereco, TRIM(f.NUMERO) numero, TRIM(f.COMPLEMENTO) complemento, TRIM(f.BAIRRO) bairro,
 			       TRIM(f.CIDADE) cidade, TRIM(f.ESTADO) estado, TRIM(f.CEP) cep,
 			       TRIM(f.BANCO) banco, TRIM(f.AGENCIA) agencia, TRIM(f.CONTA) conta, TRIM(f.CHAVE_PIX) chave_pix, TRIM(f.NOME_TITULAR_CONTA) titular,
-			       TRIM(t.RAZAO_SOCIAL) transportadora,
+			       TRIM(t.RAZAO_SOCIAL) transportadora, f.AGRUP_CHAMADACAP agrup_chamadacap,
 			       IF(f.DATA_CADASTRO > '1900-01-01', DATE_FORMAT(f.DATA_CADASTRO, '%Y-%m-%d'), NULL) data_cadastro
 			  FROM cad_forn f
 			  LEFT JOIN cad_forn t ON t.CODIGO = f.TRANSPORTADORA AND f.TRANSPORTADORA > 0
@@ -140,7 +142,13 @@ module.exports.resumo = async function (req, res) {
 
 		const selos = await require('../../services/compras/avaliacao_fornecedor/selo').selosSeAtiva([codigo]).catch(() => null);
 		const avaliacao = selos ? require('./fornecedor').resumoSelo(selos.get(codigo)) : undefined;
-		res.json({ ...f, codigo: helper.verificarCodificarPk(f.codigo), contato: contato || null, compras, financeiro, credito, avaliacao });
+		// Chamada de capital (Shopping): só vem com o módulo liberado
+		const chamadaCapital = await modulos.ativo('shopping').catch(() => false);
+		const { agrup_chamadacap: agrupChamadaCap, ...dados } = f;
+		res.json({
+			...dados, codigo: helper.verificarCodificarPk(f.codigo), contato: contato || null, compras, financeiro, credito, avaliacao,
+			...(chamadaCapital ? { agrup_chamadacap: agrupChamadaCap === 'N' ? 'N' : 'S' } : {}),
+		});
 	} catch (erro) {
 		console.error('Resumo do fornecedor:', erro);
 		res.status(500).json({ message: 'Erro ao montar o resumo do fornecedor.' });

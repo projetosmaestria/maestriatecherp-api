@@ -67,7 +67,7 @@ x-access-token: &lt;acesso&gt;</pre>
 /** Tag de cada módulo (pasta de routes/), para as rotas que não declaram #swagger.tags. */
 const TAG_MODULO = {
 	auth: 'Autenticação', index: 'Geral', pedido: 'Vendas', auxiliares: 'Auxiliares', compra: 'Compra',
-	contabil: 'Contábil', crm: 'CRM e BI', enderecamento: 'Endereçamento', financeiro: 'Financeiro', fiscal: 'Fiscal',
+	contabil: 'Contábil', crm: 'CRM e BI', editora: 'Editora', enderecamento: 'Endereçamento', financeiro: 'Financeiro', fiscal: 'Fiscal',
 	geral: 'Geral', imobiliaria: 'Imobiliária', integracao: 'Integração', parametro: 'Parâmetro', ppcp: 'PPCP',
 	upload: 'Upload', vendas: 'Vendas', zxing: 'Zxing',
 };
@@ -85,6 +85,7 @@ const baseDoc = (titulo, descricao) => ({
 	securityDefinitions: {
 		apiKeyAuth: { type: 'apiKey', in: 'header', name: 'x-access-token', description: 'Acesso (JWT) devolvido pelo login' },
 		tokenApiSax: { type: 'apiKey', in: 'header', name: 'token-api-sax', description: 'Token de integração (só no POST /auth/integracao)' },
+		basicAuth: { type: 'basic', description: 'Usuário e senha (Basic Auth) de Parâmetros > Parâmetros da API (só na pronta entrega da Demander)' },
 	},
 	security: [{ apiKeyAuth: [] }],
 });
@@ -141,6 +142,16 @@ function documentoIntegracao(completo) {
 			op.security = [{ tokenApiSax: [] }];
 			doc.paths[caminho] = { post: op };
 			usadas.add('Autenticação');
+			continue;
+		}
+		if (caminho === '/integracao/demander/pronta-entrega' && ops.post) {
+			// Pedido enviado pela Demander: Basic auth do parâmetro da API (não usa o token de integração)
+			const op = JSON.parse(JSON.stringify(ops.post));
+			op.tags = ['Demander (pronta entrega)'];
+			op.summary = 'Receber um pedido da Demander (pronta entrega)';
+			op.security = [{ basicAuth: [] }];
+			doc.paths[caminho] = { post: op };
+			usadas.add('Demander (pronta entrega)');
 			continue;
 		}
 		const rota = ordenadas.find((r) => casa(caminho, r.prefixo));

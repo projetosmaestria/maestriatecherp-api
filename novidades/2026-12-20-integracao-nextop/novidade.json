@@ -1,0 +1,9 @@
+{
+  "titulo": "Integração com a Nextop no SAX Web",
+  "descricao": "A integração com a Nextop (monitoramento do caixa junto com as câmeras) agora é configurada no SAX Web, por empresa: ligar ou desligar, servidor e porta do Cash da Nextop e o envio da separação de pedidos com leitor, com o caixa da Nextop dos pedidos. A tela mostra o número de cada caixa do SAX PDV na Nextop e a espécie de cada tipo de recebimento, com o histórico de alterações.\nNo cadastro do tipo de pagamento/recebimento, o campo \"Espécie na Nextop\" define como o pagamento aparece no monitoramento quando o SAX PDV fecha o cupom.\nOnde fica: Parâmetros e Configurações > Integrações > Nextop (a Nextop precisa estar ativada na Loja de integrações).\nPermissões: 1014 - Parâmetros das integrações ou 315 - Cadastro/parâmetros de empresas (Aba Venda e Faturamento > Supervisor), funções .01 para consultar e .03 para alterar.",
+  "modulo": 11,
+  "data_inicio": "2026-12-20",
+  "data_fim": "2027-01-19",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-integracao-nextop/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

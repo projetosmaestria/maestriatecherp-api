@@ -413,11 +413,27 @@ async function canaisDaIntegracao(integracaoId, transaction) {
 }
 
 /** Faturamento dos pedidos por canal (faturamento_pedido_plug4market). */
+/** A base tem faturamento_pedido_plug4market.BUSCAR_CNPJ_EMPRESA (criada pelo desktop ou por script_integracao_plug4market.sql)? */
+const buscarCnpjNaBase = new Map();
+async function temBuscarCnpj(transaction) {
+    const { principal, bancoEmpresa } = db();
+    const banco = String(bancoEmpresa.banco('principal')).replace(/`/g, '');
+    if (!buscarCnpjNaBase.has(banco)) {
+        const [l] = await principal.query(`SELECT COUNT(*) AS qtd FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = :banco
+            AND TABLE_NAME = 'faturamento_pedido_plug4market' AND COLUMN_NAME = 'BUSCAR_CNPJ_EMPRESA'`, { type: QueryTypes.SELECT, replacements: { banco }, transaction });
+        buscarCnpjNaBase.set(banco, Number(l && l.qtd) > 0);
+    }
+    return buscarCnpjNaBase.get(banco);
+}
+
+/** Linhas do "Faturamento por canal" (buscar_cnpj S: a linha vale só quando a empresa é a do CNPJ emitente da nota do marketplace). */
 async function faturamento(integracaoId, transaction) {
     if (!Number(integracaoId)) return [];
     const { principal, bancoEmpresa } = db();
+    const buscar = await temBuscarCnpj(transaction);
     return principal.query(`SELECT f.ID AS id, f.CANAL_VENDA_ID AS canal_id, f.EMPRESA_ID AS empresa_id, f.TRANSACAO_ID AS transacao_id,
-            f.SERIE_ID AS serie_id, f.PLANO_FINANCEIRO_ID AS plano_financeiro_id, f.FATURAR_PEDIDOS AS faturar, f.FULFILLMENT AS fulfillment
+            f.SERIE_ID AS serie_id, f.PLANO_FINANCEIRO_ID AS plano_financeiro_id, f.FATURAR_PEDIDOS AS faturar, f.FULFILLMENT AS fulfillment,
+            ${buscar ? "IF(f.BUSCAR_CNPJ_EMPRESA = 'S', 'S', 'N')" : "'N'"} AS buscar_cnpj
           FROM ${bancoEmpresa.banco('principal')}.faturamento_pedido_plug4market f
          WHERE f.INTEGRACAO_PLUG4MARKET_ID = :id ORDER BY f.ID`, { type: QueryTypes.SELECT, replacements: { id: Number(integracaoId) }, transaction });
 }
@@ -428,5 +444,5 @@ module.exports = {
     ambienteCifra, cifraDisponivel, cifrarCredenciais, decifrarCredenciais, cifrarToken, decifrarToken, urlBase,
     parcelasDaFormula, formulaDasParcelas, formulaValida, montar, acessoCompleto, situacaoToken, paraTela, vazioParaTela, paraTexto,
     colunas, esquecerColunas, linha, configuracao, cnpjDaEmpresa, empresasDaWeb, salvarTokenWeb,
-    setoresEstoque, vendedores, canaisDaIntegracao, faturamento,
+    setoresEstoque, vendedores, canaisDaIntegracao, faturamento, temBuscarCnpj,
 };

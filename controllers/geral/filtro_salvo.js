@@ -37,6 +37,10 @@ const TELAS = {
 		const f = require('../integracao/plug4market_filtros');
 		return { nome: 'Pedidos do MaestriaTech Marketplace', campos: f.campos(), permitido: f.permitido };
 	},
+	demander_pedidos: () => {
+		const f = require('../integracao/demander_filtros');
+		return { nome: 'Pedidos da Demander', campos: f.campos(), permitido: f.permitido };
+	},
 	magento2_pedidos: () => {
 		const f = require('../integracao/magento2_filtros');
 		return { nome: 'Pedidos do Magento 2', campos: f.campos(), permitido: f.permitido };
@@ -44,6 +48,18 @@ const TELAS = {
 	lojaintegrada_pedidos: () => {
 		const f = require('../integracao/lojaintegrada_filtros');
 		return { nome: 'Pedidos da Loja Integrada', campos: f.campos(), permitido: f.permitido };
+	},
+	sisecommerce_pedidos: () => {
+		const f = require('../integracao/sisecommerce_filtros');
+		return { nome: 'Pedidos da SIS eCommerce', campos: f.campos(), permitido: f.permitido };
+	},
+	mercos_pedidos: () => {
+		const f = require('../integracao/mercos_pedidos_filtros');
+		return { nome: 'Pedidos da Mercos', campos: f.campos(), permitido: f.permitido };
+	},
+	anymarket_pedidos: () => {
+		const f = require('../integracao/anymarket_filtros');
+		return { nome: 'Pedidos da AnyMarket', campos: f.campos(), permitido: f.permitido };
 	},
 	xkeychat_envios: () => {
 		const f = require('../integracao/xkeychat_filtros');
@@ -344,6 +360,10 @@ const TELAS = {
 	ramos_atividade: () => {
 		const f = require('../imobiliaria/ramo_filtros');
 		return { nome: 'Ramos de atividade', campos: f.campos(), permitido: f.permitido };
+	},
+	especialidades: () => {
+		const f = require('../editora/especialidade_filtros');
+		return { nome: 'Especialidades', campos: f.campos(), permitido: f.permitido };
 	},
 	tabelas_irpf: () => {
 		const f = require('../imobiliaria/tabela_irpf_filtros');
@@ -669,6 +689,8 @@ const TELAS = {
 		const f = require('../financeiro/cartao_bandeira_filtros');
 		return { nome: 'Redes e bandeiras de cartão', campos: f.campos(), permitido: f.permitido };
 	},
+	// Financeiro > Gestão de pessoal > Holerites
+	holerites: () => ({ nome: 'Holerites', campos: require('../../services/financeiro/holerite/catalogo').campos(), permitido: async () => () => true }),
 	descontos_duplicatas: () => {
 		const f = require('../financeiro/desconto_duplicata_filtros');
 		return { nome: 'Descontos de duplicatas', campos: f.campos(), permitido: f.permitido };
@@ -709,6 +731,23 @@ const TELAS = {
 		const c = require('../../services/vendas/regra_comissao/catalogo');
 		return { nome: 'Regras de comissão', campos: c.campos(), permitido: async () => () => true };
 	},
+	// Editora > Cadastro
+	editora_tipos_periodico: () => {
+		const s = require('../../services/editora/tipo_periodico');
+		return { nome: 'Tipos de periódico', campos: s.campos(), permitido: async () => () => true };
+	},
+	editora_periodicidades: () => {
+		const s = require('../../services/editora/periodicidade');
+		return { nome: 'Periodicidades', campos: s.campos(), permitido: async () => () => true };
+	},
+	editora_periodicos: () => {
+		const s = require('../../services/editora/periodico');
+		return { nome: 'Periódicos', campos: s.campos(), permitido: async () => () => true };
+	},
+	editora_midias: () => {
+		const s = require('../../services/editora/midia');
+		return { nome: 'Mídias', campos: s.campos(), permitido: async () => () => true };
+	},
 	caracteristicas: () => {
 		const c = require('../../services/vendas/caracteristica/catalogo');
 		return { nome: 'Características de produtos', campos: c.campos(), permitido: async () => () => true };
@@ -731,6 +770,11 @@ const TELAS = {
 	controle_sucata: () => {
 		const c = require('../../services/vendas/controle_sucata/catalogo');
 		return { nome: 'Controle de Sucata', campos: c.campos({ PRI: 'PRI', PUB: 'PUB', FIN: 'FIN' }), permitido: async () => () => true };
+	},
+	// Vendas > Notas de débito de antecipações (os nomes dos bancos só entram no SQL)
+	nota_debito_antecipacao: () => {
+		const c = require('../../services/vendas/nota_debito_antecipacao/catalogo');
+		return { nome: 'Notas de débito de antecipações', campos: c.campos({ PRI: 'PRI', PUB: 'PUB', FIN: 'FIN' }), permitido: c.permitido };
 	},
 	localidades: () => {
 		const c = require('../../services/vendas/localidade/catalogo');
@@ -936,6 +980,8 @@ const TELAS = {
 		}])),
 	// PPCP > Cadastros auxiliares: ppcp_celulas, ppcp_maquinas, ppcp_recursos, ppcp_ferramentas, ppcp_conjuntos, ppcp_motivos_perda, ppcp_operadores
 	...require('../ppcp/cadastros').telasFiltroSalvo(),
+	// Pedagogia > Cursos: pedagogia_cursos, pedagogia_pacotes, pedagogia_sub_pacotes
+	...require('../pedagogia/cadastros').telasFiltroSalvo(),
 };
 
 const LOG = { tabela: 'filtro_salvo', entidade: 'Filtro salvo', rotulos: { nome: 'Nome', compartilhado: 'Para todos', definicao: 'Condições', tela: 'Tela' } };

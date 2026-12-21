@@ -9,6 +9,8 @@ const parametrosRanque = require('../../utils/parametros_ranque');
 const transacaoVenda = require('../../services/fiscal/tributacao/transacao_venda');
 const statusEmpresa = require('../../services/parametro/status_empresa');
 const crmParametros = require('../../services/parametro/crm_parametros');
+const notaDebitoParametros = require('../../services/vendas/nota_debito_antecipacao/parametros');
+const pedagogicoParametros = require('../../services/parametro/pedagogico_parametros');
 
 /*
  * Tela Parâmetros > Parâmetros do sistema (SAX Web): parâmetros do desktop usados pelas telas do SAX Web, por
@@ -25,7 +27,8 @@ const crmParametros = require('../../services/parametro/crm_parametros');
  * Os valores ficam nas mesmas tabelas do desktop (principal.parametros e principal.empresas): mudar aqui vale
  * também no SAX desktop. Os só do SAX Web ficam em principal.empresa_parametros (por empresa) e
  * principal.parametros_web (para todas as empresas, utils/parametros_web.js). Os do CRM ficam em principal.crm_parametros
- * (por empresa, services/parametro/crm_parametros.js). Os Parâmetros de Ranque de Vendas ficam nas
+ * (por empresa, services/parametro/crm_parametros.js); os do Pedagógico, em pedagogico.parametro (por empresa,
+ * services/parametro/pedagogico_parametros.js). Os Parâmetros de Ranque de Vendas ficam nas
  * tabelas do desktop principal.parametros_ranquevendas e _transacao (utils/parametros_ranque.js). Toda alteração entra no log de alterações (Parâmetros > Log de usuário).
  */
 
@@ -42,7 +45,7 @@ async function permitido(req, res, p) {
 	return false;
 }
 
-const catalogo = (cat) => Object.entries(cat).map(([chave, { valores, tabela, ...d }]) => ({ chave, ...d, opcoes: d.opcoes || (d.tipo === 'sn' ? { S: 'Sim', N: 'Não' } : undefined) }));
+const catalogo = (cat) => Object.entries(cat).map(([chave, { valores, tabela, coluna, numero, ...d }]) => ({ chave, ...d, opcoes: d.opcoes || (d.tipo === 'sn' ? { S: 'Sim', N: 'Não' } : undefined) }));
 
 /** Data do banco ou da tela como AAAA-MM-DD ('' quando vazia ou inválida). */
 function dataIso(v) {
@@ -64,10 +67,12 @@ function legivel(def, v) {
 	if (def.tipo === 'texto') return v === null || v === undefined ? '' : String(v);
 	if (def.tipo === 'transacoes_ranque') return parametrosRanque.listaTransacoes(v).map((x) => x.replace('-', '/')).join(', ') || 'Todas as de venda';
 	if (def.tipo === 'data') return dataIso(v) ? dataIso(v).split('-').reverse().join('/') : '';
-	if (def.tipo === 'transacao') return Number(v) > 0 ? String(Number(v)) : 'Em branco';
+	if (def.tipo === 'transacao' || def.tipo === 'serie' || def.tipo === 'tipo_recebimento') return Number(v) > 0 ? String(Number(v)) : 'Em branco';
+	if (def.tipo === 'status') return Number(v) > 0 ? String(Number(v)) : 'Nenhum';
 	if (def.tipo === 'etiqueta_modelo') return Number(v) > 0 ? String(Number(v)) : (def.etiqueta && def.etiqueta.padraoTexto) || 'Modelo padrão de faturamento';
 	if (def.tipo === 'status_lista') return listaCodigos(v).length ? listaCodigos(v).join(', ') : 'Todos os status';
 	if (def.tipo === 'crm_vinculo') return crmParametros.legivel(v);
+	if (def.tipo === 'ped_vinculo') return pedagogicoParametros.legivel(v);
 	return v === null || v === undefined ? '' : String(v);
 }
 
@@ -80,12 +85,28 @@ function listaCodigos(v) {
 /** Origem e unidade do modelo de etiqueta de um parâmetro (padrão: faturamento, qualquer unidade). */
 const etiquetaDe = (def) => ({ origem: 'FATURAMENTO', unidade: null, padraoTexto: 'Modelo padrão de faturamento', ...(def.etiqueta || {}) });
 
+/*
+ * Parâmetro secreto (`segredo: true` no catálogo, ex.: chave da API do Google Maps): nunca volta inteiro para a tela nem
+ * para o log; vai mascarado (só os 4 últimos caracteres). A tela devolve a máscara quando o usuário não mexeu no campo, e
+ * a máscara não é gravada (fica o valor que já estava).
+ */
+const MASCARA = '••••••••';
+const mascarar = (v) => {
+	const t = v === null || v === undefined ? '' : String(v).trim();
+	return t ? `${MASCARA}${t.slice(-4)}` : '';
+};
+const ehMascara = (v) => String(v ?? '').startsWith(MASCARA);
+/** Valores com os segredos mascarados (para a tela e para o log). */
+const semSegredos = (cat, linha) => Object.fromEntries(Object.entries(linha).map(([k, v]) => [k, cat[k] && cat[k].segredo ? mascarar(v) : v]));
+
 /** Valida o corpo pelo catálogo; devolve { valores, problemas } só com as chaves conhecidas que vieram. */
 function validar(cat, body) {
 	const valores = {};
 	const problemas = [];
 	for (const [chave, def] of Object.entries(cat)) {
 		if (body[chave] === undefined) continue;
+		// Segredo não alterado (a tela devolveu a máscara): mantém o gravado
+		if (def.segredo && ehMascara(body[chave])) continue;
 		let v = body[chave];
 		if (def.tipo === 'sn') {
 			v = String(v).toUpperCase();
@@ -122,13 +143,22 @@ function validar(cat, body) {
 			if (v === null || String(v).trim() === '') v = null;
 			else if (!dataIso(v)) { problemas.push(`${def.rotulo}: informe uma data válida`); continue; }
 			else v = dataIso(v);
-		} else if (def.tipo === 'transacao') {
-			// Código de transações da empresa (conferido em gravarEmpresa); vazio ou 0 = sem transação (NULL)
+		} else if (def.tipo === 'transacao' || def.tipo === 'serie') {
+			// Código de transações ou de séries da empresa (conferido em gravarEmpresa); vazio ou 0 = em branco (NULL)
 			v = v === null || String(v).trim() === '' ? 0 : Number(v);
-			if (!Number.isInteger(v) || v < 0 || v > def.max) { problemas.push(`${def.rotulo}: escolha uma transação da lista`); continue; }
+			if (!Number.isInteger(v) || v < 0 || v > def.max) { problemas.push(`${def.rotulo}: escolha ${def.tipo === 'serie' ? 'uma série' : 'uma transação'} da lista`); continue; }
 			if (v === 0) v = null;
-		} else if (def.tipo === 'crm_vinculo') {
-			// Código de um cadastro do CRM (conferido em gravarEmpresa); vazio ou 0 = em branco (NULL)
+		} else if (def.tipo === 'status') {
+			// Um status (publico.cad_status, conferido em gravarEmpresa); vazio ou 0 = nenhum (0, como o desktop grava)
+			v = v === null || String(v).trim() === '' ? 0 : Number(v);
+			if (!Number.isInteger(v) || v < 0 || v > def.max) { problemas.push(`${def.rotulo}: escolha um status da lista`); continue; }
+		} else if (def.tipo === 'tipo_recebimento') {
+			// Código de um tipo de recebimento com a integração do PIX (conferido em gravarEmpresa); vazio ou 0 = em branco (NULL)
+			v = v === null || String(v).trim() === '' ? 0 : Number(v);
+			if (!Number.isInteger(v) || v < 0 || v > def.max) { problemas.push(`${def.rotulo}: escolha um tipo de recebimento da lista`); continue; }
+			if (v === 0) v = null;
+		} else if (def.tipo === 'crm_vinculo' || def.tipo === 'ped_vinculo') {
+			// Código de um cadastro do CRM ou do Pedagógico (conferido em gravarEmpresa); vazio ou 0 = em branco (NULL)
 			v = v === null || String(v).trim() === '' ? 0 : Number(v);
 			if (!Number.isInteger(v) || v < 0 || v > 999999999) { problemas.push(`${def.rotulo}: escolha um item da lista`); continue; }
 		} else if (def.tipo === 'etiqueta_modelo') {
@@ -180,7 +210,7 @@ const assuntosDo = (nivel) => Object.entries(ASSUNTOS).filter(([, a]) => Object.
 	.map(([chave, a]) => ({ chave, rotulo: a.rotulo, icone: a.icone, [nivel]: catalogo(a[nivel]) }));
 
 const rotulos = (cat) => Object.fromEntries(Object.entries(cat).map(([k, d]) => [k, d.rotulo]));
-const paraLog = (cat, linha) => Object.fromEntries(Object.entries(cat).map(([k, d]) => [k, legivel(d, linha[k])]));
+const paraLog = (cat, linha) => Object.fromEntries(Object.entries(cat).map(([k, d]) => [k, d.segredo ? mascarar(linha[k]) : legivel(d, linha[k])]));
 
 /*
  * Parâmetros só do SAX Web, por empresa (catálogo com tabela: 'empresa_parametros' — ex.: os das Cotações): ficam na
@@ -215,8 +245,10 @@ async function valoresWeb(cat, listaFiliais) {
 		if (!status.has(cat[k].tabela)) status.set(cat[k].tabela, await statusEmpresa.ler(cat[k].tabela, listaFiliais));
 	}
 	const crm = await crmParametros.ler(cat, listaFiliais);
+	const pedagogico = await pedagogicoParametros.ler(cat, listaFiliais);
 	return (filial) => ({
 		...crm(filial),
+		...pedagogico(filial),
 		...Object.fromEntries(chaves.map((k) => {
 			const l = mapa.get(Number(filial));
 			return [k, l && l[k] !== undefined && l[k] !== null ? l[k] : (cat[k].padrao ?? null)];
@@ -227,21 +259,59 @@ async function valoresWeb(cat, listaFiliais) {
 
 /** `opcoes` dos parâmetros 'status_lista': os status ativos (publico.cad_status) e os gravados, mesmo inativos. */
 async function comOpcoesDeStatus(assuntos, valores) {
-	const tem = assuntos.some((a) => (a.empresa || []).some((c) => c.tipo === 'status_lista'));
+	const tem = assuntos.some((a) => (a.empresa || []).some((c) => c.tipo === 'status_lista' || c.tipo === 'status'));
 	if (!tem) return assuntos;
 	const lista = await consultar(`SELECT CODIGO codigo, DESCRICAO descricao, SITUACAO situacao FROM ${bancoPublico()}.cad_status ORDER BY DESCRICAO`).catch(() => []);
 	return assuntos.map((a) => ({
 		...a,
 		empresa: (a.empresa || []).map((c) => {
-			if (c.tipo !== 'status_lista') return c;
+			if (c.tipo !== 'status_lista' && c.tipo !== 'status') return c;
 			const atuais = listaCodigos(valores && valores[c.chave]);
-			const opcoes = {};
+			// 'status' (um só): "Nenhum" (0) primeiro
+			const opcoes = c.tipo === 'status' ? { 0: 'Nenhum' } : {};
 			for (const st of lista) {
 				const d = st;
 				const ativo = String(d.situacao ?? 'True') !== 'False';
 				if (ativo || atuais.includes(Number(d.codigo))) opcoes[d.codigo] = `${d.codigo} - ${d.descricao}${ativo ? '' : ' (inativo)'}`;
 			}
-			atuais.filter((x) => !opcoes[x]).forEach((x) => { opcoes[x] = `${x} - status que não existe mais (retire da lista)`; });
+			atuais.filter((x) => !opcoes[x]).forEach((x) => { opcoes[x] = `${x} - status que não existe mais (${c.tipo === 'status' ? 'escolha outro' : 'retire da lista'})`; });
+			return { ...c, opcoes };
+		}),
+	}));
+}
+
+/**
+ * Parâmetros do tipo 'tipo_recebimento' (PIX dinâmico do SAX PDV): `opcoes` com os tipos de recebimento ativos desta
+ * empresa (ou sem empresa) que têm o PIX do Sicredi ou um convênio de cobrança ativo do Sicoob, Inter ou Itaú, mais
+ * "Em branco" (0) e o gravado, mesmo que não sirva mais.
+ */
+async function tiposRecebimentoPix(filial) {
+	const { QueryTypes } = require('sequelize');
+	const db = require('../../databases/sq_principal');
+	const fin = `${require('../../utils/banco_empresa').prefixo()}_financeiro`;
+	const consultar = (sql) => db.query(sql, { type: QueryTypes.SELECT, replacements: { filial } }).catch(() => []);
+	const sicredi = await consultar(`SELECT CODIGO, TRIM(NOME) NOME FROM ${fin}.tip_rece WHERE ATIVO = 'S' AND (FILIAL = :filial OR IFNULL(FILIAL, 0) = 0)
+		AND TRIM(IFNULL(PIX_SICREDI_CLIENT_ID, '')) <> '' ORDER BY NOME`);
+	const convenios = await consultar(`SELECT T.CODIGO, TRIM(T.NOME) NOME, C.BANCO FROM ${fin}.tip_rece T JOIN ${fin}.cobranca_convenio C ON C.TIPO_RECEBIMENTO_ID = T.CODIGO
+		WHERE T.ATIVO = 'S' AND C.ATIVO = 'S' AND C.BANCO IN ('756', '077', '341') AND (T.FILIAL = :filial OR IFNULL(T.FILIAL, 0) = 0) ORDER BY T.NOME`);
+	const bancos = { 756: 'Sicoob', '077': 'Inter', 341: 'Itaú' };
+	const lista = [...sicredi.map((r) => ({ codigo: Number(r.CODIGO), nome: `${r.NOME} (PIX Sicredi)` })),
+		...convenios.map((r) => ({ codigo: Number(r.CODIGO), nome: `${r.NOME} (${bancos[String(r.BANCO).trim()] || r.BANCO})` }))];
+	return [...new Map(lista.map((x) => [x.codigo, x])).values()];
+}
+
+async function comOpcoesDeTipoRecebimento(assuntos, filial, valores) {
+	const tem = assuntos.some((a) => (a.empresa || []).some((c) => c.tipo === 'tipo_recebimento'));
+	if (!tem) return assuntos;
+	const lista = await tiposRecebimentoPix(filial);
+	const base = { 0: 'Em branco (QR Code estático com a chave da conta)', ...Object.fromEntries(lista.map((t) => [t.codigo, `${t.codigo} - ${t.nome}`])) };
+	return assuntos.map((a) => ({
+		...a,
+		empresa: (a.empresa || []).map((c) => {
+			if (c.tipo !== 'tipo_recebimento') return c;
+			const atual = Number(valores && valores[c.chave]) || 0;
+			const opcoes = { ...base };
+			if (atual && !opcoes[atual]) opcoes[atual] = `${atual} - tipo sem integração do PIX (escolha outro)`;
 			return { ...c, opcoes };
 		}),
 	}));
@@ -253,16 +323,28 @@ async function comOpcoesDeStatus(assuntos, valores) {
  * não sirva mais, para a tela mostrar o valor atual. Sem `opcoes` a tela desenha um campo numérico.
  */
 async function comOpcoesDeTransacao(assuntos, filial, valores) {
-	const temTransacao = assuntos.some((a) => (a.empresa || []).some((c) => c.tipo === 'transacao'));
+	const temTransacao = assuntos.some((a) => (a.empresa || []).some((c) => c.tipo === 'transacao' || c.tipo === 'serie'));
 	if (!temTransacao) return assuntos;
 	const lista = await transacaoVenda.listar(null, filial);
 	const opcoesBase = { 0: 'Em branco (o vendedor escolhe a transação)', ...Object.fromEntries(lista.map((t) => [t.codigo, `${t.codigo} - ${t.nome}`])) };
+	// Nota de débito de antecipação: só as transações marcadas como nota de débito e as séries de NF-e da empresa
+	const usa = (f) => assuntos.some((a) => (a.empresa || []).some(f));
+	const deNotaDebito = usa((c) => c.transacao === 'nota_debito') ? await notaDebitoParametros.transacoes(filial) : [];
+	const series = usa((c) => c.tipo === 'serie') ? await notaDebitoParametros.series(filial) : [];
+	const opcoesNotaDebito = { 0: 'Em branco (falta configurar)', ...Object.fromEntries(deNotaDebito.map((t) => [t.codigo, `${t.codigo} - ${t.nome}`])) };
+	const opcoesSerie = { 0: 'Em branco (falta configurar)', ...Object.fromEntries(series.map((x) => [x.codigo, `${x.codigo} - ${x.nome}`])) };
 	return assuntos.map((a) => ({
 		...a,
 		empresa: (a.empresa || []).map((c) => {
+			if (c.tipo === 'serie') {
+				const atual = Number(valores && valores[c.chave]) || 0;
+				const opcoes = { ...opcoesSerie };
+				if (atual && !opcoes[atual]) opcoes[atual] = `${atual} - série que não serve mais (escolha outra)`;
+				return { ...c, opcoes };
+			}
 			if (c.tipo !== 'transacao') return c;
 			const atual = Number(valores && valores[c.chave]) || 0;
-			const opcoes = { ...opcoesBase };
+			const opcoes = { ...(c.transacao === 'nota_debito' ? opcoesNotaDebito : opcoesBase) };
 			if (atual && !opcoes[atual]) opcoes[atual] = `${atual} - transação que não serve mais (escolha outra)`;
 			return { ...c, opcoes };
 		}),
@@ -327,9 +409,9 @@ module.exports.index = async function (req, res) {
 		// Lista de transações do ranque: as opções vêm do banco (venda e devolução de todas as empresas)
 		const comOpcoes = (lista) => lista.map((c) => (c.tipo === 'transacoes_ranque' ? { ...c, opcoes: opcoesRanque } : c));
 		res.json({
-			assuntos: Object.entries(ASSUNTOS).map(([chave, a]) => ({
+			assuntos: await pedagogicoParametros.semAssuntoSeAusente(Object.entries(ASSUNTOS).map(([chave, a]) => ({
 				chave, rotulo: a.rotulo, icone: a.icone, sistema: comOpcoes(catalogo(a.sistema || {})), empresa: catalogo(a.empresa || {}),
-			})),
+			}))),
 			sistema: normalizar(SISTEMA, { ...sistema, ...webSistema, ...ranque }),
 			empresas: empresas.map((e) => ({
 				filial: e.filial, nome: e.nome_fantasia || e.razao_social, razao_social: e.razao_social, cnpj: e.cnpj, ativo: e.ativo,
@@ -355,9 +437,9 @@ module.exports.empresa = async function (req, res) {
 		const login = await parametrosCliente.empresaDoLogin();
 		const web = await valoresWeb(cat, [filial]);
 		res.json({
-			assuntos: await crmParametros.comOpcoes(await comOpcoesDeStatus(await comOpcoesDeEtiqueta(await comOpcoesDeTransacao(assuntosDo('empresa'), filial, web(filial)), filial, web(filial)), web(filial)), filial, web(filial)),
+			assuntos: await pedagogicoParametros.comOpcoes(await pedagogicoParametros.semAssuntoSeAusente(await crmParametros.comOpcoes(await comOpcoesDeStatus(await comOpcoesDeEtiqueta(await comOpcoesDeTipoRecebimento(await comOpcoesDeTransacao(assuntosDo('empresa'), filial, web(filial)), filial, web(filial)), filial, web(filial)), { ...linha, ...web(filial) }), filial, web(filial))), web(filial)),
 			filial: linha.filial, nome: linha.nome || linha.razao_social,
-			valores: normalizar(cat, { ...linha, ...web(filial) }), filial_login: login ? login.filial : null,
+			valores: semSegredos(cat, normalizar(cat, { ...linha, ...web(filial) })), filial_login: login ? login.filial : null,
 		});
 	} catch (erro) {
 		console.error('Parâmetros da empresa:', erro);
@@ -437,15 +519,37 @@ module.exports.gravarEmpresa = async function (req, res) {
 		const listasStatus = Object.fromEntries(Object.entries(valores).filter(([k]) => ehStatusLista(cat[k])));
 		// Os do CRM vão para crm_parametros (uma linha por empresa)
 		const crm = Object.fromEntries(Object.entries(valores).filter(([k]) => crmParametros.ehCrm(cat[k])));
-		const desktop = Object.fromEntries(Object.entries(valores).filter(([k]) => !ehWeb(cat[k]) && !ehStatusLista(cat[k]) && !crmParametros.ehCrm(cat[k])));
+		// Os do Pedagógico vão para pedagogico.parametro (uma linha por empresa)
+		const pedagogico = Object.fromEntries(Object.entries(valores).filter(([k]) => pedagogicoParametros.ehPedagogico(cat[k])));
+		const desktop = Object.fromEntries(Object.entries(valores).filter(([k]) => !ehWeb(cat[k]) && !ehStatusLista(cat[k]) && !crmParametros.ehCrm(cat[k]) && !pedagogicoParametros.ehPedagogico(cat[k])));
 		const colunasWeb = await parametrosCliente.colunasExistentes('empresa_parametros', Object.keys(web));
 		Object.keys(desktop).filter((c) => !colunas.includes(c)).forEach((c) => problemas.push(`${cat[c].rotulo}: este parâmetro não existe nesta base`));
 		Object.keys(web).filter((c) => !colunasWeb.includes(c)).forEach((c) => problemas.push(`${cat[c].rotulo}: este parâmetro ainda não existe nesta base (peça ao suporte para aplicar o script do banco)`));
 		// Transação (tipo 'transacao'): de saída para cliente, ativa e de venda/outras saídas/transferência desta empresa
 		for (const [chave, v] of Object.entries(valores)) {
 			if (cat[chave].tipo !== 'transacao' || !v) continue;
-			const erros = await transacaoVenda.validar({ codigo: v, filial, conferirVendedor: false });
+			const erros = cat[chave].transacao === 'nota_debito'
+				? await notaDebitoParametros.conferirTransacao(v, filial)
+				: await transacaoVenda.validar({ codigo: v, filial, conferirVendedor: false });
 			erros.forEach((e) => problemas.push(`${cat[chave].rotulo}: ${e}`));
+		}
+		// Status (tipo 'status'): precisa existir no cadastro de Status
+		for (const [chave, v] of Object.entries(valores)) {
+			if (cat[chave].tipo !== 'status' || !v || Number(v) === Number(antes[chave])) continue;
+			const [st] = await consultar(`SELECT CODIGO FROM ${bancoPublico()}.cad_status WHERE CODIGO = :v`, { v }).catch(() => []);
+			if (!st) problemas.push(`${cat[chave].rotulo}: status ${v} não encontrado`);
+		}
+		// Série (tipo 'serie'): de NF-e (modelo 55) desta empresa
+		for (const [chave, v] of Object.entries(valores)) {
+			if (cat[chave].tipo !== 'serie' || !v) continue;
+			(await notaDebitoParametros.conferirSerie(v, filial)).forEach((e) => problemas.push(`${cat[chave].rotulo}: ${e}`));
+		}
+		// Tipo de recebimento do PIX do PDV (tipo 'tipo_recebimento'): com a integração do PIX nesta empresa
+		for (const [chave, v] of Object.entries(valores)) {
+			if (cat[chave].tipo !== 'tipo_recebimento' || !v) continue;
+			if (!(await tiposRecebimentoPix(filial)).some((x) => x.codigo === Number(v))) {
+				problemas.push(`${cat[chave].rotulo}: o tipo de recebimento ${v} não tem o PIX do Sicredi nem um convênio ativo do Sicoob, Inter ou Itaú nesta empresa`);
+			}
 		}
 		// Modelo de etiqueta (tipo 'etiqueta_modelo'): da origem (e unidade) do parâmetro, ativo, de todas as empresas ou desta
 		for (const [chave, v] of Object.entries(valores)) {
@@ -480,9 +584,14 @@ module.exports.gravarEmpresa = async function (req, res) {
 			if (!(await crmParametros.existe())) Object.keys(crm).forEach((k) => problemas.push(`${cat[k].rotulo}: este parâmetro não existe nesta base (CRM não instalado)`));
 			else problemas.push(...(await crmParametros.problemas(cat, crm, filial, antes)));
 		}
+		if (Object.keys(pedagogico).length) {
+			if (!(await pedagogicoParametros.existe())) Object.keys(pedagogico).forEach((k) => problemas.push(`${cat[k].rotulo}: este parâmetro não existe nesta base (Pedagógico não instalado)`));
+			else problemas.push(...(await pedagogicoParametros.problemas(cat, pedagogico, antes)));
+		}
 		if (problemas.length) return res.status(422).json({ message: problemas.join('; '), erros: problemas });
 		if (!Object.keys(valores).length) return res.status(422).json({ message: 'Nada a gravar.' });
 		await crmParametros.gravar(cat, crm, filial);
+		await pedagogicoParametros.gravar(cat, pedagogico, filial);
 		// Troca a lista da empresa (o mesmo que o POST /empresa_parametros faz com status_separacao/status_conferencia)
 		for (const [k, v] of Object.entries(listasStatus)) await statusEmpresa.gravar(cat[k].tabela, filial, listaCodigos(v));
 		if (Object.keys(desktop).length) {
@@ -505,4 +614,4 @@ module.exports.gravarEmpresa = async function (req, res) {
 };
 
 // Para os testes (sem banco)
-module.exports._teste = { validar, legivel, normalizar, listaCodigos, comOpcoesDeEtiqueta, comOpcoesDeStatus, valoresWeb };
+module.exports._teste = { validar, legivel, normalizar, mascarar, semSegredos, paraLog, listaCodigos, comOpcoesDeEtiqueta, comOpcoesDeStatus, comOpcoesDeTipoRecebimento, valoresWeb };

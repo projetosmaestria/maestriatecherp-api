@@ -11,6 +11,10 @@ const lotesEstoque = require('../../estoque/lotes');
  * pedido, os vínculos são apagados e a situação do pedido é recalculada (FI, FP, AP ou AI) com a da separação.
  * Também libera as parcelas do pedido (par_orca.FATURADO = 'N') e apaga os títulos do responsável financeiro gerados
  * pela nota (em aberto; a exclusão já recusou título baixado). Chamado pela exclusão do faturamento, na mesma transação.
+ * Contrato (TIPO 4, ordem de faturamento — decisão 13 de 20/12/2026): libera só a parcela que a nota faturou (a do título
+ * da nota ou a ligada à ordem da nota), e não todas as parcelas do contrato como o desktop (DADOS.pas l. 17047-17049).
+ * Nota de uma ordem de recebimentos (docs/ordem_faturamento/03_recebimentos_cancelar.md, 20/12/2026): a nota não mexeu nas
+ * quantidades nem na situação do pedido, então só apaga os vínculos e libera a parcela do título da nota.
  */
 
 const num = (v) => Number(v) || 0;
@@ -24,10 +28,18 @@ async function devolverPedidos(nota, transaction) {
 		  JOIN ${b.PRI()}.cad_orca co ON co.CODIGO = pn.PEDIDO
 		 WHERE pn.NF = :nota AND pn.COMP_VEND = 'V'`, { nota }, transaction);
 	const resultado = [];
+	const recebimento = await notaDeRecebimento(nota, transaction);
 	for (const pd of pedidos) {
 		const pedido = num(pd.PEDIDO);
 		if (!pedido) continue;
 		const contrato = String(pd.TIPO) === '4';
+		if (recebimento) {
+			await executar(`DELETE FROM ${b.PRI()}.itens_ped_fatur WHERE PEDIDO = :pedido AND COMP_VEND = 'V' AND FATUR = :nota`, { pedido, nota }, transaction);
+			const parcelas = await parcelasDoTituloDaNota(pedido, nota, transaction);
+			if (parcelas.length) await executar(`UPDATE ${b.PRI()}.par_orca SET FATURADO = 'N' WHERE CODIGO IN (:parcelas)`, { parcelas }, transaction);
+			resultado.push({ pedido, situacao: null });
+			continue;
+		}
 		const itens = await consultar(`SELECT SEQUENCIA, PROD_SERV, QTDE_MOV, QTDE_FATURADA FROM ${b.PRI()}.itens_ped_fatur
 			WHERE PEDIDO = :pedido AND COMP_VEND = 'V' AND FATUR = :nota`, { pedido, nota }, transaction);
 		for (const i of itens) {
@@ -46,7 +58,12 @@ async function devolverPedidos(nota, transaction) {
 		const sitSepar = regras.situacaoSeparacao(prods);
 		await executar(`UPDATE ${b.PRI()}.cad_orca SET SITUACAO = IF(TIPO = 4, SITUACAO, :situacao), SIT_SEPAR = :sitSepar WHERE CODIGO = :pedido`,
 			{ situacao, sitSepar, pedido }, transaction);
-		await executar(`UPDATE ${b.PRI()}.par_orca SET FATURADO = 'N' WHERE ORCAMENTO = :pedido`, { pedido }, transaction);
+		if (contrato) {
+			const parcelas = await parcelasDoContratoNaNota(pedido, nota, transaction);
+			if (parcelas.length) await executar(`UPDATE ${b.PRI()}.par_orca SET FATURADO = 'N' WHERE CODIGO IN (:parcelas)`, { parcelas }, transaction);
+		} else {
+			await executar(`UPDATE ${b.PRI()}.par_orca SET FATURADO = 'N' WHERE ORCAMENTO = :pedido`, { pedido }, transaction);
+		}
 		resultado.push({ pedido, situacao });
 	}
 	await executar(`DELETE FROM ${b.PRI()}.pedidos_nf WHERE NF = :nota AND COMP_VEND = 'V'`, { nota }, transaction);
@@ -60,6 +77,36 @@ async function devolverPedidos(nota, transaction) {
 	return resultado;
 }
 
+/**
+ * Parcelas do contrato faturadas pela nota: as dos títulos da nota (ct_receb.PARCELA_ID) e as ligadas à ordem de
+ * faturamento que gerou a nota (par_orca.ORDEM_FATUR × fatur_ordem). Só leitura; lida antes de apagar títulos e vínculos.
+ */
+async function parcelasDoContratoNaNota(pedido, nota, transaction) {
+	const doTitulo = await consultar(`SELECT DISTINCT po.CODIGO FROM ${b.FIN()}.ct_receb r
+		  JOIN ${b.PRI()}.par_orca po ON po.CODIGO = r.PARCELA_ID AND po.ORCAMENTO = :pedido
+		 WHERE r.CHAVE_MVTO = :nota`, { pedido, nota }, transaction).catch(() => []);
+	const daOrdem = await consultar(`SELECT po.CODIGO FROM ${b.PRI()}.par_orca po
+		 WHERE po.ORCAMENTO = :pedido AND po.FATURADO = 'S' AND po.ORDEM_FATUR > 0
+		   AND po.ORDEM_FATUR IN (SELECT fo.ORDEM FROM ${b.PRI()}.fatur_ordem fo WHERE fo.FATUR = :nota)`, { pedido, nota }, transaction).catch(() => []);
+	return [...new Set([...doTitulo, ...daOrdem].map((l) => num(l.CODIGO)).filter(Boolean))];
+}
+
+/** A nota saiu de uma ordem de faturamento de recebimentos (ordens_fatur.ORDEM_FATURAMENTO_RECEBIMENTO = 'S')? */
+async function notaDeRecebimento(nota, transaction) {
+	const r = await consultar(`SELECT 1 x FROM ${b.PRI()}.fatur_ordem fo
+		  JOIN ${b.PRI()}.ordens_fatur o ON o.CODIGO = fo.ORDEM
+		 WHERE fo.FATUR = :nota AND o.ORDEM_FATURAMENTO_RECEBIMENTO = 'S' LIMIT 1`, { nota }, transaction).catch(() => []);
+	return r.length > 0;
+}
+
+/** Parcela do título recebido que a nota faturou (ct_receb.CHAVE_MVTO = nota → PARCELA_ID). */
+async function parcelasDoTituloDaNota(pedido, nota, transaction) {
+	const r = await consultar(`SELECT DISTINCT po.CODIGO FROM ${b.FIN()}.ct_receb r
+		  JOIN ${b.PRI()}.par_orca po ON po.CODIGO = r.PARCELA_ID AND po.ORCAMENTO = :pedido
+		 WHERE r.CHAVE_MVTO = :nota`, { pedido, nota }, transaction).catch(() => []);
+	return r.map((x) => num(x.CODIGO)).filter(Boolean);
+}
+
 /** Títulos do responsável financeiro da nota que já tiveram baixa (impedem a exclusão). */
 async function titulosResponsavelBaixados(nota) {
 	return consultar(`
@@ -68,4 +115,4 @@ async function titulosResponsavelBaixados(nota) {
 		   AND r.AGRUP_ORIGEM IN (SELECT AGRUP_DESTINO FROM ${b.FIN()}.ct_receb WHERE CHAVE_MVTO = :nota AND AGRUP_DESTINO > 0)`, { nota });
 }
 
-module.exports = { devolverPedidos, titulosResponsavelBaixados };
+module.exports = { devolverPedidos, titulosResponsavelBaixados, parcelasDoContratoNaNota, notaDeRecebimento };

@@ -386,3 +386,59 @@ describe('parcelas a receber sem tipo de recebimento', () => {
 		expect(regrasSaida.parcelasSemTipo(parcelas, false)).toEqual([]);
 	});
 });
+
+describe('perfil do MaestriaTech PDV (Venda rápida)', () => {
+	const pdvRegras = require('../../services/vendas/pdv/regras');
+	const perfil = (extra = {}) => ({
+		modelos: { 65: 'NFC-e', '01': 'não fiscal' }, rotuloModelos: 'de NFC-e (65) ou não fiscal', permissoes: pdvRegras.PERMISSOES_NOTA,
+		liberadas: new Set(), entidade: 'Venda rápida (MaestriaTech PDV)', colunasCabecalho: { COD_CAIXA: 44, SIT_SEPAR: 'I' },
+		colunasItem: (p) => ({ QTDE_SEPARADA: p.quantidade }),
+		parcelas: async ({ total }) => [{ parcela: 1, valor: total, vencimento: '2026-12-05', tipo: 9, especie: 'dinheiro' }],
+		...extra,
+	});
+	const corpoPdv = () => ({ filial: 1, transacao: 5, serie: 2, destinatario: { tipo: 'C', codigo: 1200 }, produtos: [{ produto: 50, quantidade: 10, valor_unitario: 10 }] });
+
+	test('aceita a série de NFC-e, grava caixa e separação, parcelas do pagamento e chama aoGravar na transação', async () => {
+		mock.serie.MODELO = '65';
+		const aoGravar = jest.fn(async (t, d) => ({ visto: d.nota }));
+		const r = await notaSaida.gravar(corpoPdv(), { req, perfil: perfil(), aoGravar });
+		expect(r).toMatchObject({ nota: 555, serie: { modelo: '65', tipo: 'NFC-e' }, extra: { visto: 555 } });
+		expect(nucleoSaida.colunas.atualizar.mock.calls[0][3]).toMatchObject({ COD_CAIXA: 44, SIT_SEPAR: 'I' });
+		expect(nucleo.gravarItem.mock.calls[0][0].item.colunasSeExistirem).toMatchObject({ QTDE_SEPARADA: 10 });
+		expect(nucleoSaida.gravarTitulosReceber.mock.calls[0][1].parcelas).toEqual([{ parcela: 1, valor: 100, vencimento: '2026-12-05', tipo_recebimento: 9 }]);
+		expect(aoGravar).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ nota: 555, numero: 101, total: 100 }));
+		expect(auditoria.registrar).toHaveBeenCalledWith(req, expect.objectContaining({ entidade: 'Venda rápida (MaestriaTech PDV)' }));
+	});
+
+	test('sem forma de pagamento não pede a 020.05: as parcelas vêm do pagamento', async () => {
+		mock.serie.MODELO = '65';
+		mock.negadas = new Set(['020.05', '031.11']);
+		await expect(notaSaida.gravar(corpoPdv(), { req, perfil: perfil() })).resolves.toMatchObject({ nota: 555 });
+	});
+
+	test('a série de NF-e não serve para o PDV', async () => {
+		const e = await (async () => { try { await notaSaida.gravar(corpoPdv(), { req, perfil: perfil() }); } catch (x) { return x; } return null; })();
+		expect(e.status).toBe(422);
+		expect(e.erros.join(' ')).toMatch(/NFC-e \(65\) ou não fiscal/);
+	});
+
+	test('vendedor trocado pede a 020.13 (não a 031.03) e a liberada pela senha do supervisor passa', async () => {
+		mock.serie.MODELO = '65';
+		mock.negadas = new Set(['020.13']);
+		let e = null;
+		try { await notaSaida.gravar({ ...corpoPdv(), vendedores: [8] }, { req, perfil: perfil() }); } catch (x) { e = x; }
+		expect(e.status).toBe(403);
+		expect(e.extra.permissao.codigo).toBe('020.13');
+		// Liberada: a permissão passa e sobra só a conferência do cadastro (o vendedor 8 não existe no teste)
+		e = null;
+		try { await notaSaida.gravar({ ...corpoPdv(), vendedores: [8] }, { req, perfil: perfil({ liberadas: new Set(['020.13']) }) }); } catch (x) { e = x; }
+		expect(e.status).toBe(422);
+		expect(e.erros.join(' ')).toMatch(/vendedor 8 não existe/);
+	});
+
+	test('erro no aoGravar desfaz a nota (sobe o erro)', async () => {
+		mock.serie.MODELO = '65';
+		const aoGravar = jest.fn(async () => { throw new Error('falhou a baixa'); });
+		await expect(notaSaida.gravar(corpoPdv(), { req, perfil: perfil(), aoGravar })).rejects.toThrow('falhou a baixa');
+	});
+});

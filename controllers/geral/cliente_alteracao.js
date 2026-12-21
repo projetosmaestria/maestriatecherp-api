@@ -607,6 +607,14 @@ async function efetivar(req, res) {
 			if (resultado.mudou.tabela.length) resumo.push(`TABELAS DE PREÇO - Tabela Cód.: ${resultado.alteracoes.tabela} (${resultado.mudou.tabela.length} cliente(s))`);
 			if (resultado.mudou.ativo.length) resumo.push(`SITUAÇÃO - ${resultado.alteracoes.ativo === 'S' ? 'ATIVO' : 'INATIVO'} (${resultado.mudou.ativo.length} cliente(s))`);
 			for (const linha of resumo) await auditoria.logDesktop(req, 'A', `[cad_clie] ALTERAÇÃO MÚLTIPLA DE ${linha} - ALTERAÇÃO DINÂMICA DE CLIENTES (MaestriaTech)`.slice(0, 5000));
+			// Mercos: como AlteraVendCli.pas, o vendedor (com o vínculo anterior) e as tabelas vão para a fila; a situação, no cliente
+			const mercos = require('../../services/integracao/mercos/enfileirar');
+			const anteriores = new Map(resultado.clientes.map((c) => [Number(c.codigo), Number(c.vendedor) || 0]));
+			for (const codigo of resultado.mudou.vendedor) {
+				await mercos.aoGravarCliente(codigo, { vendedorAnterior: anteriores.get(Number(codigo)) || 0, vendedorNovo: Number(resultado.alteracoes.vendedor) || 0 });
+			}
+			if (resultado.mudou.tabela.length) await mercos.aoGravar('TABELA_PRECO_CLIENTE', resultado.mudou.tabela);
+			if (resultado.mudou.ativo.length) await mercos.aoGravar('CLIENTE', resultado.mudou.ativo);
 		}
 
 		const alterados = resultado.alterados.length;

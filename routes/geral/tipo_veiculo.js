@@ -8,23 +8,24 @@ const tipo = require('../../controllers/geral/tipo_veiculo');
 router.get('/', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Cadastros - Tipos de veículo']
 	   #swagger.description = `Tipos de veículo (publico.cad_tipoveiculo, sem o ID 0) com o valor por km e o uso (veículos, previsões de viagem,
-	   cargas de produto). Filtros: texto (descrição; número também no código), avancado, colunas, ordem, offset, limit, somente_total=1.
-	   Devolve { total, valor_km (o banco tem o campo), data: [{ codigo, descricao, valor_km, uso }] }.` */
+	   cargas de produto). Filtros: texto (descrição; número também no código), ativo (S = só os ativos, N = só os inativos), avancado, colunas,
+	   ordem, offset, limit, somente_total=1. Devolve { total, valor_km (o banco tem o campo), tem_ativo (o banco tem o campo Ativo),
+	   data: [{ codigo, descricao, valor_km, ativo, uso }] }.` */
 	tipo.index(req, res);
 });
 router.get('/filtros', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Cadastros - Tipos de veículo']
-	   #swagger.description = 'Catálogo do filtro avançado, filtros prontos e se o banco tem o valor por km.' */
+	   #swagger.description = 'Catálogo do filtro avançado, filtros prontos e se o banco tem o valor por km e o campo Ativo.' */
 	tipo.filtros(req, res);
 });
 router.get('/:id', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Cadastros - Tipos de veículo']
-	   #swagger.description = 'Tipo completo: descrição, valor por km, uso e os primeiros veículos que o usam.' */
+	   #swagger.description = 'Tipo completo: descrição, valor por km, ativo, uso e os primeiros veículos que o usam.' */
 	tipo.read(req, res);
 });
 router.post('/', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Cadastros - Tipos de veículo']
-	   #swagger.description = 'Novo tipo: { descricao, valor_km }. A descrição vai em maiúsculas; repetida é recusada (409).' */
+	   #swagger.description = 'Novo tipo: { descricao, valor_km, ativo (S/N, padrão S; inativo fica fora da sugestão de veículos do orçamento) }. A descrição vai em maiúsculas; repetida é recusada (409).' */
 	tipo.create(req, res);
 });
 router.put('/:id', verificarjwt, (req, res) => {

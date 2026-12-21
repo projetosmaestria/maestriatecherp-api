@@ -68,6 +68,27 @@ router.get('/:id/comissao_montagem', verificarjwt, (req, res) => extrasProduto.c
 router.put('/:id/comissao_montagem', verificarjwt, (req, res) => extrasProduto.gravarComissoes(req, res));
 router.get('/:id/classificacao', verificarjwt, (req, res) => extrasProduto.classificacao(req, res));
 router.put('/:id/classificacao', verificarjwt, (req, res) => extrasProduto.gravarClassificacao(req, res));
+/* Capacidade por tipo de veículo (base da previsão de viagem do orçamento; controllers/compra/produto_cargas.js) */
+const cargasProduto = require('../../controllers/compra/produto_cargas');
+router.get('/cargas/disponivel', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Compras']
+	   #swagger.description = `Se a seção "Capacidade por tipo de veículo" do cadastro de produtos está disponível: { disponivel (tabela do desktop e
+	   parâmetro do sistema "Previsão de viagens" = S), tabela, parametro, tipos: [{ codigo, descricao, valor_km }] (tipos de veículo ativos) }.` */
+	cargasProduto.disponivel(req, res);
+});
+router.get('/:id/cargas', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Compras']
+	   #swagger.description = `Capacidade do produto por tipo de veículo (principal.carga_produto_tipoveiculo): quantas unidades cabem numa viagem de cada
+	   tipo. Devolve { disponivel, tabela, parametro, itens: [{ tipo_veiculo_id, descricao, ativo, valor_km, quantidade }], tipos (ativos),
+	   pode_alterar, aviso }. Exige 009.01.` */
+	cargasProduto.listar(req, res);
+});
+router.put('/:id/cargas', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Compras']
+	   #swagger.description = `Substitui a capacidade do produto por tipo de veículo: { cargas: [{ tipo_veiculo_id, quantidade }] }. Exige 009.03 (Alterar).
+	   422 para tipo inexistente, inativo (que ainda não estava no produto) ou repetido e quantidade zero ou negativa. Registra no histórico do produto.` */
+	cargasProduto.gravar(req, res);
+});
 
 /* Estrutura (composição) do produto: consulta, onde é usado e custo pela composição (controllers/compra/produto_estrutura.js) */
 const estrutura = require('../../controllers/compra/produto_estrutura');

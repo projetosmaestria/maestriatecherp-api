@@ -40,6 +40,7 @@ router.get('/:id/compras', verificarjwt, (req, res) => acoes.compras(req, res));
 router.get('/:id/saldos', verificarjwt, (req, res) => acoes.saldos(req, res));
 router.get('/:id/historicos', verificarjwt, (req, res) => acoes.historicos(req, res));
 router.get('/:id/historico_vendedor', verificarjwt, (req, res) => acoes.historicoVendedor(req, res));
+router.get('/:id/conta_corrente', verificarjwt, (req, res) => acoes.contaCorrente(req, res)); // data_inicial, data_final, filial, itens=1, so_financeiro=1
 router.put('/:id/credito', verificarjwt, (req, res) => acoes.liberarCredito(req, res));
 router.get('/:id/contatos_efetuados', verificarjwt, (req, res) => acoes.contatosEfetuados(req, res));
 router.post('/:id/contatos_efetuados', verificarjwt, (req, res) => acoes.incluirContatoEfetuado(req, res)); // { canal, mensagem, efetivado }

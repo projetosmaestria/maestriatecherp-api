@@ -1,0 +1,9 @@
+{
+  "titulo": "Mercos: fotos, promoções e alterações de pedidos pelo SAX Web",
+  "descricao": "Nas empresas em que a integração com a Mercos é feita pelo SAX Web, agora também saem daqui as fotos dos produtos, os preços promocionais e as alterações dos pedidos. Das fotos, só vão as novas ou trocadas (a foto apagada no SAX continua na Mercos: apague-a lá). A promoção das tabelas de preço com \"Site\" vai junto com o preço do produto e, desmarcada no SAX, é encerrada na Mercos. A alteração de um pedido vindo da Mercos, feita no SAX Web ou no aplicativo, vai com \"Enviar à Mercos as alterações do pedido feitas no SAX\" ligado.\nOnde fica: Parâmetros e Configurações > Integrações > Mercos, na fila de envio (o que foi e o que deu erro) e no quadro dos pedidos.\nO SAX desktop deixa de enviar essas informações para essas empresas.\nPermissão: 433.11, em Aba Venda e Faturamento > Configurações > 433 - Integrações SAX.",
+  "modulo": 11,
+  "data_inicio": "2026-12-19",
+  "data_fim": "2027-01-18",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-integracao-mercos/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

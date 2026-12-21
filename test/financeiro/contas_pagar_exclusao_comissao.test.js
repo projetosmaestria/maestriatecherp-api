@@ -25,6 +25,7 @@ jest.mock('../../utils/filiais_usuario', () => ({
 jest.mock('../../services/financeiro/contas_pagar', () => ({
 	...jest.requireActual('../../services/financeiro/contas_pagar'),
 	bloqueiosExclusao: jest.fn(async () => new Map()),
+	excluir: jest.fn(async (codigos) => codigos.length),
 }));
 jest.mock('../../services/vendas/comissao_pagamento', () => ({
 	pagamento: jest.fn(async () => ({ titulos: [], chaves: [], comissoes: [] })),
@@ -66,20 +67,20 @@ beforeEach(() => {
 	ContasPagar.findAll.mockImplementation(async ({ where }) => [500, 501, 600, 700].filter((c) => where.codigo[Object.getOwnPropertySymbols(where.codigo)[0]].includes(c))
 		.map((c) => titulo(c, c === 700 ? { filial: 2 } : {})));
 	ContasPagar.findOne.mockImplementation(async ({ where }) => titulo(where.codigo));
-	ContasPagar.destroy.mockImplementation(async ({ where }) => where.codigo[Object.getOwnPropertySymbols(where.codigo)[0]].length);
+	servico.excluir.mockImplementation(async (codigos) => codigos.length);
 });
 
 test('sem 115.04: 403 e nada excluído', async () => {
 	helper.verificarPermissao.mockImplementation(async (c) => c !== '115.04');
 	const r = await pedir(controller.delete, { params: { id: '500,501' } });
 	expect(r.status).toBe(403);
-	expect(ContasPagar.destroy).not.toHaveBeenCalled();
+	expect(servico.excluir).not.toHaveBeenCalled();
 });
 
 test('título de empresa não liberada: 404 e nada excluído', async () => {
 	const r = await pedir(controller.delete, { params: { id: '600,700' } });
 	expect(r.status).toBe(404);
-	expect(ContasPagar.destroy).not.toHaveBeenCalled();
+	expect(servico.excluir).not.toHaveBeenCalled();
 });
 
 test('título baixado ou em remessa: 409 com os motivos, nada excluído', async () => {
@@ -87,7 +88,7 @@ test('título baixado ou em remessa: 409 com os motivos, nada excluído', async 
 	const r = await pedir(controller.delete, { params: { id: '600' } });
 	expect(r.status).toBe(409);
 	expect(r.corpo.message).toMatch(/remessa/);
-	expect(ContasPagar.destroy).not.toHaveBeenCalled();
+	expect(servico.excluir).not.toHaveBeenCalled();
 });
 
 test('pagamento de comissões com outro título fora da exclusão: 409 dizendo quais, nada excluído nem estornado', async () => {
@@ -96,7 +97,7 @@ test('pagamento de comissões com outro título fora da exclusão: 409 dizendo q
 	expect(r.status).toBe(409);
 	expect(r.corpo.message).toMatch(/501/);
 	expect(comissoes.estornarComissoes).not.toHaveBeenCalled();
-	expect(ContasPagar.destroy).not.toHaveBeenCalled();
+	expect(servico.excluir).not.toHaveBeenCalled();
 });
 
 test('excluir o pagamento inteiro estorna as comissões na mesma transação e registra a auditoria do título e da comissão', async () => {
@@ -104,7 +105,7 @@ test('excluir o pagamento inteiro estorna as comissões na mesma transação e r
 	const r = await pedir(controller.delete, { params: { id: '500,501' } });
 	expect(r.status).toBe(200);
 	expect(comissoes.estornarComissoes).toHaveBeenCalledWith('T', PAGAMENTO);
-	expect(ContasPagar.destroy).toHaveBeenCalledWith(expect.objectContaining({ transaction: 'T' }));
+	expect(servico.excluir).toHaveBeenCalledWith([500, 501], 'T');
 	expect(r.corpo.comissoes_estornadas).toEqual([4]);
 	const chamadas = auditoria.registrar.mock.calls.map(([, d]) => `${d.tabela}:${d.acao}:${d.registroId}`);
 	expect(chamadas).toEqual(['ct_pagar:E:500', 'ct_pagar:E:501', 'comis_pgto:A:4']);
@@ -122,7 +123,7 @@ test('título comum (sem comissão) continua sendo excluído como antes', async 
 });
 
 test('erro do gatilho de ct_pagar (SQLSTATE 45000): 409 com a mensagem do banco', async () => {
-	ContasPagar.destroy.mockImplementation(async () => { const e = new Error('x'); e.original = { sqlState: '45000', sqlMessage: 'Título em remessa de pagamento' }; throw e; });
+	servico.excluir.mockImplementation(async () => { const e = new Error('x'); e.original = { sqlState: '45000', sqlMessage: 'Título em remessa de pagamento' }; throw e; });
 	const r = await pedir(controller.delete, { params: { id: '600' } });
 	expect(r.status).toBe(409);
 	expect(r.corpo.message).toBe('Título em remessa de pagamento');
@@ -145,5 +146,31 @@ describe('bloqueiosExclusao (serviço)', () => {
 		expect(m.get(3).join()).toMatch(/lançamento em conta/);
 		expect(m.get(4).join()).toMatch(/remessa/);
 		expect(m.get(5)).toEqual(['não encontrado']);
+	});
+
+	test('excluir apaga rateio, históricos, alçada e remessa não enviada antes do título; tabela ausente é ignorada', async () => {
+		const consultas = [];
+		const t = { sequelize: { query: jest.fn(async (sql) => {
+			consultas.push(sql);
+			if (/aprovacao_pendencia/.test(sql)) throw new Error("Table 'teste_financeiro.aprovacao_pendencia' doesn't exist");
+			if (/DELETE FROM teste_financeiro\.ct_pagar /.test(sql)) return [null, { affectedRows: 2 }];
+			return [null, { affectedRows: 0 }];
+		}) } };
+		await expect(real.excluir([7, 8], t)).resolves.toBe(2);
+		const tabelas = consultas.map((sql) => sql.match(/DELETE FROM teste_financeiro\.(\w+)/)[1]);
+		expect(tabelas).toEqual(['ct_rateio', 'historico_pagar', 'aprovacao_pendencia', 'aprovacao_titulo', 'pagamento_titulo', 'ct_pagar']);
+		expect(consultas[4]).toMatch(/SITUACAO NOT IN \('RE', 'AG'\)/);
+	});
+});
+
+describe('validação dos códigos de vínculo (revisão do banco)', () => {
+	const db = require('../../databases/sq_financeiro');
+	test('plano, centro, tipo de pagamento, comprador, projeto e atividade inexistentes: 422 com a lista; 0 é "sem vínculo"', async () => {
+		const consultas = [];
+		db.query.mockImplementation(async (sql) => { consultas.push(sql); return /plano_financeiro|projeto_atividades/.test(sql) ? [{ existe: 1 }] : []; });
+		const erros = await controller._cadastro.validar({ centro_custo: 10, depart: 7, tipo_pagamento: 3, comprador: 0, id_projeto: 5, id_atividade: 9 }, false);
+		expect(erros).toEqual(['Centro de custo 7 não encontrado.', 'Tipo de pagamento 3 não encontrado.', 'Projeto 5 não encontrado.']);
+		expect(consultas.some((sql) => /cad_vend/.test(sql))).toBe(false);
+		db.query.mockImplementation(async () => []);
 	});
 });

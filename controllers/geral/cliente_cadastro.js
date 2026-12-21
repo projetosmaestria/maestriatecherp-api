@@ -306,6 +306,8 @@ async function trocarVendedorDaRede(req, codigo, rede, vendedor) {
 			tabela: 'cad_clie', entidade: 'Cliente', registroId: o.codigo, acao: 'A', descricao: /[\p{L}\p{N}]/u.test(o.apelido || '') ? o.apelido : o.nome,
 			rotulos: { vendedor_id: 'Vendedor' }, antes: { vendedor_id: await vendedorLog(o.vendedor) }, depois: { vendedor_id: novo },
 		});
+		// Mercos: vínculo do vendedor do cliente (com o código do vendedor anterior), como o desktop
+		await require('../../services/integracao/mercos/enfileirar').aoGravarCliente(o.codigo, { vendedorAnterior: Number(o.vendedor) || 0, vendedorNovo: Number(vendedor) || 0 });
 	}
 	return outros.length;
 }

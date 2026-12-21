@@ -277,11 +277,11 @@ module.exports.delete = async function (req, res) {
 		const logs = [];
 		for (const subgrupo of subgrupos) logs.push({ id: subgrupo.get('id'), antes: await paraLog(subgrupo), nome: subgrupo.descricao });
 		// Código de cada subgrupo na Mercos (lido antes de excluir): a exclusão também vai para a integração
-		const mercos = await Subgrupo.sequelize.query('SELECT ID ID_OBJETO, MERCOS_ID FROM subgrupos WHERE ID IN (:ids) AND MERCOS_ID > 0',
-			{ replacements: { ids }, type: Sequelize.QueryTypes.SELECT }).catch(() => []);
+		// (código de cada empresa ativa: services/integracao/mercos/codigos.js)
+		const mercos = await require('../../services/integracao/mercos/enfileirar').codigosNaMercos('SUBGRUPO_PRODUTO', ids);
 		await Subgrupo.destroy({ where: { id: { [Op.in]: ids } } });
 		for (const l of logs) await auditoria.registrar(req, { ...LOG, registroId: l.id, acao: 'E', antes: l.antes, descricao: l.nome });
-		for (const registro of mercos) await integracoes.pendenciasExclusao('SUBGRUPO_PRODUTO', registro);
+		await require('../../services/integracao/mercos/enfileirar').aoExcluir('SUBGRUPO_PRODUTO', mercos);
 		res.json({ message: `${subgrupos.length} subgrupo(s) removido(s).` });
 	} catch (erro) {
 		// Chave estrangeira do banco (ex.: balanços do desktop) ainda aponta para o registro

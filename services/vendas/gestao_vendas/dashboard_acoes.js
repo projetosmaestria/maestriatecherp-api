@@ -36,23 +36,33 @@ async function clienteVisivel(id, ctx, lerVendedor) {
 
 // ---------------------------------------------------------------- contatos efetuados
 
-/** Contatos (compradores) e os contatos efetuados do cliente (até 50), com o que o usuário pode fazer. */
-async function contatos(c, ctx) {
-	const [compradores, efetuados] = await Promise.all([
+/**
+ * Contatos (compradores) e os contatos efetuados do cliente (50 por vez, a partir de `offset`), com os totais do
+ * desktop (total e não efetivados), o vendedor do cliente (sem vendedor o desktop avisa) e o que o usuário pode fazer.
+ */
+async function contatos(c, ctx, { offset = 0 } = {}) {
+	const inicio = Math.max(parseInt(offset, 10) || 0, 0);
+	const [compradores, efetuados, [totais], [vendedor]] = await Promise.all([
 		b.consultar(`SELECT TRIM(NOME) AS nome, TRIM(SETOR) AS setor, TRIM(TELEFONE) AS telefone, TRIM(CELULAR) AS celular, TRIM(EMAIL) AS email
 			FROM ${b.PUB()}.cli_cont WHERE CLIENTE = :c AND COMPRADOR = 'S' ORDER BY SEQUENCIA LIMIT 20`, { c: c.codigo }),
 		b.consultar(`SELECT a.ID_AUDITORIA AS id, DATE_FORMAT(a.DATA_REGISTRO, '%Y-%m-%d') AS data, TIME_FORMAT(a.HORA_REGISTRO, '%H:%i') AS hora,
 			a.\`STATUS\` AS canal, a.EFETIVADO AS efetivado, a.MENSAGEM AS mensagem, a.LIG_ID_USUARIO AS usuario,
 			TRIM(COALESCE(NULLIF(TRIM(v.APELIDO), ''), v.NOME)) AS usuario_nome
 			FROM ${b.PUB()}.cad_clie_auditoria a LEFT JOIN ${b.PUB()}.cad_vend v ON v.CODIGO = a.LIG_ID_USUARIO
-			WHERE a.LIG_ID_CLIENTE = :c AND a.\`STATUS\` IN (:canais) ORDER BY a.DATA_REGISTRO DESC, a.HORA_REGISTRO DESC, a.ID_AUDITORIA DESC LIMIT 50`,
-		{ c: c.codigo, canais: Object.keys(t.CANAIS) }),
+			WHERE a.LIG_ID_CLIENTE = :c AND a.\`STATUS\` IN (:canais) ORDER BY a.DATA_REGISTRO DESC, a.HORA_REGISTRO DESC, a.ID_AUDITORIA DESC LIMIT 50 OFFSET :inicio`,
+		{ c: c.codigo, canais: Object.keys(t.CANAIS), inicio }),
+		b.consultar(`SELECT COUNT(*) AS total, SUM(IFNULL(EFETIVADO, 'N') <> 'S') AS nao_efetivados FROM ${b.PUB()}.cad_clie_auditoria
+			WHERE LIG_ID_CLIENTE = :c AND \`STATUS\` IN (:canais)`, { c: c.codigo, canais: Object.keys(t.CANAIS) }),
+		c.vendedor ? b.consultar(`SELECT TRIM(COALESCE(NULLIF(TRIM(APELIDO), ''), NOME)) AS nome FROM ${b.PUB()}.cad_vend WHERE CODIGO = :v`, { v: c.vendedor }) : [null],
 	]);
 	const podeOutro = !c.outro || ctx.pode.contatos_outros;
 	return {
-		cliente: { codigo: c.codigo, nome: c.nome, apelido: c.apelido, rede: c.rede, ultimo_contato: c.ultimo_contato, celular: c.celular, telefone: c.telefone, telefone_res: c.telefone_res },
+		cliente: { codigo: c.codigo, nome: c.nome, apelido: c.apelido, rede: c.rede, ultimo_contato: c.ultimo_contato, celular: c.celular, telefone: c.telefone, telefone_res: c.telefone_res,
+			vendedor: c.vendedor || 0, vendedor_nome: (vendedor && vendedor.nome) || '' },
 		compradores,
 		efetuados: efetuados.map((x) => ({ ...x, id: numero(x.id), usuario: numero(x.usuario), canal_nome: t.CANAIS[x.canal] || x.canal, efetivado: x.efetivado === 'S' })),
+		totais: { contatos: numero(totais && totais.total), nao_efetivados: numero(totais && totais.nao_efetivados) },
+		proximo: inicio + efetuados.length < numero(totais && totais.total) ? inicio + efetuados.length : null,
 		canais: ra.CANAIS_NOVOS,
 		pode: { novo: Boolean(ctx.pode.contatos_novo && podeOutro), excluir: Boolean(ctx.pode.contatos_excluir && podeOutro) },
 	};

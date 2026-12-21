@@ -412,7 +412,8 @@ async function nomes(o, t) {
 /** Faturamentos (notas) gerados pela ordem (fatur_ordem). */
 async function faturamentosDa(codigo, t = null) {
 	const linhas = await b.consultar(`SELECT FO.FATUR codigo, CN.NUMERO_NF numero, IFNULL(S.NOME, '') serie, ${DATA('CN.DATA_EMISSAO')} emissao,
-			CN.TOTAL_NF total, CN.CODIGO_CLI_FOR cliente, IFNULL(C.NOME, '') cliente_nome, CN.PEDIDO pedido
+			CN.TOTAL_NF total, CN.CODIGO_CLI_FOR cliente, IFNULL(C.NOME, '') cliente_nome, CN.PEDIDO pedido,
+			TRIM(IFNULL(CN.SITUACAO_NFE, '')) situacao_nfe, TRIM(IFNULL(S.MODELO, '')) modelo
 		FROM ${b.PRI()}.fatur_ordem FO
 		LEFT JOIN ${b.PRI()}.cad_nf CN ON CN.CODIGO = FO.FATUR
 		LEFT JOIN ${b.PRI()}.series S ON S.CODIGO = CN.SERIE
@@ -422,6 +423,7 @@ async function faturamentosDa(codigo, t = null) {
 		codigo: pk(l.codigo),
 		nota: n(l.numero) > 0 ? `${txt(l.serie)}-${String(n(l.numero)).padStart(9, '0')}` : `(nota ${n(l.codigo)} não encontrada)`,
 		emissao: l.emissao, total: r2(l.total), cliente: n(l.cliente), cliente_nome: txt(l.cliente_nome), pedido: n(l.pedido),
+		numero: n(l.numero), serie: txt(l.serie), modelo: txt(l.modelo), situacao_nfe: txt(l.situacao_nfe),
 	}));
 }
 
@@ -474,6 +476,12 @@ async function ler(codigo, req = null, t = null) {
 		permite: {
 			alterar: situacao === 'A',
 			excluir: faturamentos.length === 0,
+			// Faturar/estornar pelo SAX Web (services/vendas/ordem_faturamento/faturar.js e estornar.js); a prévia diz o que fica de fora
+			// (a de recebimentos também, desde 20/12/2026: uma nota por título — docs/ordem_faturamento/03_recebimentos_cancelar.md)
+			faturar: situacao === 'A',
+			estornar: situacao !== 'C' && faturamentos.length > 0,
+			// Cancelar (330.08, services/vendas/ordem_faturamento/cancelar.js): ordem faturada ou com notas, como o desktop
+			cancelar: situacao !== 'C' && faturamentos.length > 0,
 		},
 		estrutura: { nbs: est.nbs },
 	};

@@ -12,8 +12,9 @@
 //            Retorno: só pelo header x-retorno (a API do SAX Web manda só para endereço local), em JSON { document_key, status }.
 //   /d4sign  (documentação https://docapi.d4sign.com.br; tokenAPI e cryptKey na query string: tokenAPI=token-ficticio-d4sign,
 //            cryptKey=chave-ficticia-d4sign)
-//            GET  /api/v1/safes → [{ uuid_safe, name-safe }]
-//            POST /api/v1/documents/:cofre/upload (multipart file) → { uuid }
+//            GET  /api/v1/safes → [{ uuid_safe, name-safe }] (dois cofres)
+//            GET  /api/v1/folders/:cofre/find → [{ uuid_safe, uuid_folder, name, dt_cadastro }]
+//            POST /api/v1/documents/:cofre/upload (multipart file [+ uuid_folder]) → { uuid }
 //            POST /api/v1/documents/:uuid/webhooks { url } → { message: "Webhook successfully registered" }
 //            POST /api/v1/documents/:uuid/createlist { signers } → { message: [{ key_signer, email, status: "created" }] }
 //            POST /api/v1/documents/:uuid/sendtosigner { skip_email, workflow, message } → { message: "File sent to successfully signing" }
@@ -33,6 +34,11 @@ const crypto = require('crypto');
 const TOKEN_XKEY = 'token-ficticio-assinatura';
 const TOKEN_D4 = 'token-ficticio-d4sign';
 const CHAVE_D4 = 'chave-ficticia-d4sign';
+// Cofres e pastas fictícios da conta D4Sign
+const COFRES_D4 = [
+  { uuid: 'cofre-ficticio-0001', nome: 'Contratos (fictício)', pastas: [{ uuid: 'pasta-ficticia-0001', nome: 'Clientes' }, { uuid: 'pasta-ficticia-0002', nome: 'Fornecedores' }] },
+  { uuid: 'cofre-ficticio-0002', nome: 'Orçamentos e pedidos (fictício)', pastas: [{ uuid: 'pasta-ficticia-0003', nome: '2026' }] },
+];
 const FASES_D4 = { 1: 'Processando', 2: 'Aguardando Signatários', 3: 'Aguardando Assinaturas', 4: 'Finalizado', 5: 'Arquivado', 6: 'Cancelado', 7: 'Editando' };
 
 /** O PDF dentro do multipart (de %PDF- até o fim da parte). */
@@ -139,7 +145,13 @@ function criar() {
       // Autenticação da documentação: tokenAPI e cryptKey na query string
       if (url.searchParams.get('tokenAPI') !== TOKEN_D4 || url.searchParams.get('cryptKey') !== CHAVE_D4) return responder(res, 401, { message: 'Acesso negado' });
       const rota = caminho.slice(7);
-      if (rota === '/api/v1/safes' && req.method === 'GET') return responder(res, 200, [{ uuid_safe: 'cofre-ficticio-0001', 'name-safe': 'Contratos (fictício)' }]);
+      if (rota === '/api/v1/safes' && req.method === 'GET') return responder(res, 200, COFRES_D4.map((c) => ({ uuid_safe: c.uuid, 'name-safe': c.nome })));
+      m = rota.match(/^\/api\/v1\/folders\/([^/]+)\/find$/);
+      if (m && req.method === 'GET') {
+        const cofre = COFRES_D4.find((c) => c.uuid === m[1]);
+        if (!cofre) return responder(res, 404, { message: 'cofre não encontrado' });
+        return responder(res, 200, cofre.pastas.map((p) => ({ uuid_safe: cofre.uuid, uuid_folder: p.uuid, name: p.nome, dt_cadastro: '2026-10-01 09:00:00' })));
+      }
       m = rota.match(/^\/api\/v1\/documents\/([^/]+)\/upload$/);
       if (m && req.method === 'POST') {
         if (!String(req.headers['content-type'] || '').startsWith('multipart/form-data')) return responder(res, 400, { message: 'Envie o arquivo em form-data (file)' });
@@ -147,7 +159,11 @@ function criar() {
         if (!pdf.length) return responder(res, 400, { message: 'Arquivo inválido' });
         const id = crypto.randomUUID();
         const nome = (String(corpoBruto.subarray(0, 2000)).match(/filename="([^"]+)"/) || [])[1] || 'contrato.pdf';
-        docs.set(id, { id, plataforma: 'D4SIGN', cofre: m[1], nome, situacao: 'CARREGADO', statusId: 1, bytes: pdf.length, pdf, webhook: null, lembretes: 0 });
+        const cofre = COFRES_D4.find((c) => c.uuid === m[1]);
+        if (!cofre) return responder(res, 404, { message: 'cofre não encontrado' });
+        const pasta = (corpoBruto.toString('latin1').match(/name="uuid_folder"\r\n\r\n([^\r]+)/) || [])[1] || null;
+        if (pasta && !cofre.pastas.some((p) => p.uuid === pasta)) return responder(res, 400, { message: 'pasta não encontrada no cofre' });
+        docs.set(id, { id, plataforma: 'D4SIGN', cofre: m[1], pasta, nome, situacao: 'CARREGADO', statusId: 1, bytes: pdf.length, pdf, webhook: null, lembretes: 0 });
         return responder(res, 200, { uuid: id });
       }
       m = rota.match(/^\/api\/v1\/documents\/([^/]+)(\/[a-z]+)?$/);

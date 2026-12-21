@@ -230,11 +230,11 @@ module.exports.delete = async function (req, res) {
 		if (bloqueadas.length) return res.status(409).json({ message: `Grupo em uso não pode ser excluído; inative o cadastro. ${bloqueadas.join('; ')}`, bloqueados: bloqueadas });
 
 		// Código de cada grupo na Mercos (lido antes de excluir): a exclusão também vai para a integração
-		const mercos = await Grupo.sequelize.query('SELECT CODIGO ID_OBJETO, MERCOS_ID FROM cad_pgru WHERE CODIGO IN (:codigos) AND MERCOS_ID > 0',
-			{ replacements: { codigos }, type: Sequelize.QueryTypes.SELECT }).catch(() => []);
+		// (código de cada empresa ativa: services/integracao/mercos/codigos.js)
+		const mercos = await require('../../services/integracao/mercos/enfileirar').codigosNaMercos('GRUPO_PRODUTO', codigos);
 		await Grupo.destroy({ where: { codigo: { [Op.in]: codigos } } });
 		for (const grupo of grupos) await auditoria.registrar(req, { ...LOG, registroId: grupo.get('codigo'), acao: 'E', antes: paraLog(grupo), descricao: grupo.nome });
-		for (const registro of mercos) await integracoes.pendenciasExclusao('GRUPO_PRODUTO', registro);
+		await require('../../services/integracao/mercos/enfileirar').aoExcluir('GRUPO_PRODUTO', mercos);
 		res.json({ message: `${grupos.length} grupo(s) removido(s).` });
 	} catch (erro) {
 		// Chave estrangeira do banco (ex.: balanços do desktop) ainda aponta para o registro

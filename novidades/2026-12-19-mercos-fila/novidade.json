@@ -1,0 +1,9 @@
+{
+  "titulo": "Mercos: o SAX Web envia estoque, preços, situação, notas e títulos",
+  "descricao": "Nas empresas em que a integração com a Mercos é feita pelo SAX Web, o envio à Mercos agora também sai daqui: saldo de estoque e preços das tabelas (somente dos itens com \"Site\" quando a opção está ligada), situação e cancelamento dos pedidos vindos da Mercos, notas fiscais emitidas (e a exclusão das canceladas) e títulos vencidos dos clientes vinculados (todo dia às 6h30 ou pelo botão \"Enviar títulos vencidos\").\nOnde fica: Parâmetros e Configurações > Integrações > Mercos, no quadro \"Fila de envio à Mercos\", que mostra cada envio com a situação, o erro e as tentativas, e permite reenviar ou excluir.\nO SAX desktop continua enviando os cadastros (produtos, clientes, tabelas de preço).\nPermissões: 433.11 (reenviar), 433.14 (excluir) e 433.15 (títulos vencidos), em Aba Venda e Faturamento > Configurações > 433 - Integrações SAX.",
+  "modulo": 11,
+  "data_inicio": "2026-12-19",
+  "data_fim": "2027-01-18",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-integracao-mercos/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

@@ -17,8 +17,10 @@ const filtros = require('../../controllers/financeiro/feriado_filtros');
  *     REPLICAR_PERFIL, SITUACAO = 'True' ativo); DATA_CADASTRO na inclusão e DATA_ALTERACAO na alteração;
  *   - empresa obrigatória e liberada ao usuário; descrição obrigatória (até 100, como digitada); período obrigatório
  *     com o fim igual ou depois do início; o mesmo período na mesma empresa (sem turma) não repete;
- *   - feriado do Pedagógico (com turma ou marcado como pedagógico) só é alterado ou excluído pelo desktop, que
- *     recalcula a pré-pauta das aulas (a web não recalcula);
+ *   - feriado pedagógico (dia sem aula) e o da turma (aula justificada em Pedagogia > Turmas) também são alterados e
+ *     excluídos aqui (decisão 12 de Turmas, 20/12/2026): ao gravar ou excluir, as turmas afetadas (as da empresa, no
+ *     período, ou a própria turma) têm a pré-pauta recalculada (services/pedagogia/pre_pauta.js recalcularAfetadas); a
+ *     turma do feriado não muda pela web;
  *   - listagem, leitura e exclusão seguem as empresas liberadas ao usuário (principal.usuario_filial);
  *   - banco sem o _pedagogico ou sem a tabela responde com aviso claro, sem criar nada.
  * As regras quebradas viram ErroFeriado com o tipo do problema.
@@ -33,7 +35,6 @@ class ErroFeriado extends Error {
 }
 
 const SEM_TABELA = 'O banco desta empresa não tem o cadastro de feriados (banco do Pedagógico). Atualize o banco pelo MaestriaTech desktop e tente de novo.';
-const SO_DESKTOP = 'feriado do Pedagógico (turmas e pré-pauta): altere ou exclua pelo MaestriaTech desktop, que recalcula a pré-pauta das aulas';
 const TAMANHO_DESCRICAO = 100;
 
 const PED = () => bancoEmpresa.banco('pedagogico');
@@ -81,7 +82,7 @@ const campoTurma = ({ turma }) => (turma ? "IFNULL(t.DESCRICAO, '')" : "''");
 const camposRegistro = (estr) => `f.ID_FERIADO codigo, f.LIG_ID_EMPRESA filial, ${filtros.SQL.EMPRESA} empresa, IFNULL(e.CIDADE, '') cidade,
 	f.DESCRICAO descricao, DATE_FORMAT(f.PERIODO_INICIAL, '%Y-%m-%d') data_inicial, DATE_FORMAT(f.PERIODO_FINAL, '%Y-%m-%d') data_final,
 	${filtros.SQL.DIAS} dias, ${filtros.SQL.ADMINISTRATIVO} administrativo, ${filtros.SQL.PEDAGOGICO} pedagogico, ${filtros.SQL.ATIVO} ativo,
-	IFNULL(f.TURMA_ID, 0) turma_id, ${campoTurma(estr)} turma, ${filtros.SQL.SO_DESKTOP} somente_desktop,
+	IFNULL(f.TURMA_ID, 0) turma_id, ${campoTurma(estr)} turma, ${filtros.SQL.SO_DESKTOP} do_pedagogico, 'N' somente_desktop,
 	IF(f.DATA_CADASTRO > '1900-01-01', DATE_FORMAT(f.DATA_CADASTRO, '%Y-%m-%d'), '') data_cadastro,
 	IF(f.DATA_ALTERACAO > '1900-01-01', DATE_FORMAT(f.DATA_ALTERACAO, '%Y-%m-%d'), '') data_alteracao`;
 const formatar = (l) => ({ ...l, codigo: helper.verificarCodificarPk(l.codigo), filial: Number(l.filial), dias: Number(l.dias), turma_id: Number(l.turma_id) });
@@ -116,6 +117,8 @@ function lerDados(corpo = {}) {
 		data_inicial: String(corpo.data_inicial || '').slice(0, 10),
 		data_final: String(corpo.data_final || '').slice(0, 10),
 		administrativo: sn(corpo.administrativo),
+		// Dia sem aula (Pedagógico); sem o campo, mantém o gravado
+		pedagogico: corpo.pedagogico === undefined ? null : sn(corpo.pedagogico),
 		ativo: corpo.ativo === undefined ? 'S' : sn(corpo.ativo),
 	};
 	const problemas = [];
@@ -229,39 +232,41 @@ function ordenacao(ordemPedida, extras) {
 	return 'f.PERIODO_INICIAL DESC, f.ID_FERIADO DESC';
 }
 
-/** Recusa a alteração/exclusão de feriado do Pedagógico (com turma ou marcado como pedagógico). */
-function conferirEditavel(feriado) {
-	if (feriado.somente_desktop === 'S') {
-		throw new ErroFeriado('so_desktop', `"${feriado.descricao}" é um ${SO_DESKTOP}.`, { bloqueados: [resumoBloqueio(feriado)] });
-	}
+/** Recalcula a pré-pauta das turmas afetadas pelos feriados (antes e depois); devolve { turmas, avisos }. */
+function recalcularTurmas(lista, req) {
+	return require('../pedagogia/pre_pauta').recalcularAfetadas(lista.filter(Boolean).map((f) => ({
+		filial: Number(f.filial) || 0, turma: Number(f.turma_id) || 0, inicio: f.data_inicial, fim: f.data_final,
+		pedagogico: f.pedagogico === 'S' || Number(f.turma_id) > 0,
+	})), req);
 }
-const resumoBloqueio = (f) => ({ codigo: f.codigo, nome: f.descricao, usos: [f.turma ? `Pedagógico (turma ${f.turma})` : 'Pedagógico'] });
 
 async function incluir(corpo, req) {
 	const dados = await validar(corpo, req);
 	const [codigo] = await principal.query(`INSERT INTO ${PED()}.feriado
 		(LIG_ID_EMPRESA, DESCRICAO, TIPO_PEDAGOGICO, TIPO_ADMINISTRATIVO, PERIODO_INICIAL, PERIODO_FINAL, REPLICAR_PERFIL, SITUACAO,
 		 DATA_CADASTRO, DATA_ALTERACAO, SINCRONIZADO, TURMA_ID)
-		VALUES (:filial, :descricao, 'False', :administrativo, :data_inicial, :data_final, 'False', :ativo, :hoje, NULL, 0, 0)`,
-	{ replacements: { ...dados, administrativo: textoBool(dados.administrativo), ativo: textoBool(dados.ativo), hoje: hoje() }, type: QueryTypes.INSERT });
-	return lerOuFalhar(codigo, req);
+		VALUES (:filial, :descricao, :pedagogico, :administrativo, :data_inicial, :data_final, 'False', :ativo, :hoje, NULL, 0, 0)`,
+	{ replacements: { ...dados, pedagogico: textoBool(dados.pedagogico || 'N'), administrativo: textoBool(dados.administrativo), ativo: textoBool(dados.ativo), hoje: hoje() }, type: QueryTypes.INSERT });
+	const feriado = await lerOuFalhar(codigo, req);
+	return { ...feriado, recalculo: await recalcularTurmas([feriado], req) };
 }
 
-/** Devolve { antes, depois } para o log. Turma, "pedagógico" e "replicar" não mudam pela web. */
+/** Devolve { antes, depois, recalculo } para o log e a resposta. Turma e "replicar" não mudam pela web. */
 async function alterar(id, corpo, req) {
 	const codigo = codigoReal(id);
 	const antes = await lerOuFalhar(codigo, req);
-	conferirEditavel(antes);
 	const dados = await validar(corpo, req, codigo);
 	await principal.query(`UPDATE ${PED()}.feriado SET LIG_ID_EMPRESA = :filial, DESCRICAO = :descricao, TIPO_ADMINISTRATIVO = :administrativo,
+		TIPO_PEDAGOGICO = IF(:pedagogico IS NULL, TIPO_PEDAGOGICO, :pedagogico),
 		PERIODO_INICIAL = :data_inicial, PERIODO_FINAL = :data_final, SITUACAO = :ativo, DATA_ALTERACAO = :hoje WHERE ID_FERIADO = :codigo`,
-	{ replacements: { ...dados, administrativo: textoBool(dados.administrativo), ativo: textoBool(dados.ativo), hoje: hoje(), codigo }, type: QueryTypes.UPDATE });
-	return { antes, depois: await lerOuFalhar(codigo, req) };
+	{ replacements: { ...dados, pedagogico: dados.pedagogico === null ? null : textoBool(dados.pedagogico), administrativo: textoBool(dados.administrativo), ativo: textoBool(dados.ativo), hoje: hoje(), codigo }, type: QueryTypes.UPDATE });
+	const depois = await lerOuFalhar(codigo, req);
+	return { antes, depois, recalculo: await recalcularTurmas([antes, depois], req) };
 }
 
 /**
- * Exclui os feriados informados, tudo ou nada: se algum não existir (ou for de empresa não liberada) ou for do
- * Pedagógico, nenhum é excluído. Devolve os registros excluídos (para o log).
+ * Exclui os feriados informados, tudo ou nada: se algum não existir (ou for de empresa não liberada), nenhum é
+ * excluído. Devolve os registros excluídos (para o log) e o recálculo das turmas afetadas.
  */
 async function excluir(ids, req) {
 	await estrutura();
@@ -272,13 +277,8 @@ async function excluir(ids, req) {
 	const faltando = codigos.filter((c) => !encontrados.has(c));
 	if (faltando.length) throw new ErroFeriado('nao_encontrado', `Feriado(s) não encontrado(s): ${faltando.join(', ')}. Nada foi excluído.`);
 
-	const pedagogicos = registros.filter((r) => r.somente_desktop === 'S');
-	if (pedagogicos.length) {
-		const lista = pedagogicos.map((r) => `${r.descricao} (cód. ${r.codigo})`).join('; ');
-		throw new ErroFeriado('so_desktop', `Nenhum feriado foi excluído. ${pedagogicos.length === 1 ? 'Este é um' : 'Estes são'} ${SO_DESKTOP}: ${lista}.`,
-			{ bloqueados: pedagogicos.map(resumoBloqueio) });
-	}
 	await principal.query(`DELETE FROM ${PED()}.feriado WHERE ID_FERIADO IN (:codigos)`, { replacements: { codigos }, type: QueryTypes.DELETE });
+	registros.recalculo = await recalcularTurmas(registros, req);
 	return registros;
 }
 

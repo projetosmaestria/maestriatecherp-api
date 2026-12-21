@@ -54,6 +54,8 @@ const CAMPOS = {
 	avisar_vencimento_ferias: { col: 'AVISAR_VENCIMENTO_FERIAS', tipo: 'sn', rotulo: 'Receber alerta de vencimento de férias' },
 	avisar_vencimento_recebimento: { col: 'AVISAR_VENCIMENTO_RECEBIMENTO', tipo: 'sn', rotulo: 'Receber alerta de títulos a receber vencidos' },
 	avisar_cotacao_faturamento: { col: 'AVISAR_COTACAO_FATURAMENTO', tipo: 'sn', rotulo: 'Receber alerta de cotação de faturamento' },
+	// Aviso no sino quando um orçamento/OS tem a aprovação solicitada (pedido_venda_aprovacao.js; desktop: ckbAlertaPedidoAguardandoAprovacao)
+	avisar_solicitacao_aprovacao: { col: 'AVISAR_SOLICITACAO_APROVACAO', tipo: 'sn', rotulo: 'Receber alertas de pedidos aguardando aprovação' },
 
 	centro_custo: { col: 'DEPART', tipo: 'vinculo', rotulo: 'Centro de custo' },
 	setor: { col: 'SETOR', tipo: 'vinculo', rotulo: 'Setor no orçamento' },

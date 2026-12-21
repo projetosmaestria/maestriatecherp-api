@@ -933,4 +933,6 @@ module.exports = {
 	link: require('./link_pagamento'),
 	// Fatura do cartão corporativo: services/financeiro/cartao_corporativo
 	cartaoCorporativo,
+	// Transação de pagamentos com recebimentos (encontro de contas): services/financeiro/transacao_recebimento.js
+	transacaoTitulos: require('./transacao_titulos'),
 };

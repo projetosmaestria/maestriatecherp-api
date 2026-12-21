@@ -97,6 +97,7 @@ Gravado **pelos endpoints da API demo** (assim cada registro tem histórico real
 | Marcas de veículos | 15 | |
 | Modelos de veículos | 26 | |
 | Veículos | 15 | placas Mercosul fictícias; 2 de transportadora parceira |
+| Tipos de veículo e previsão de viagem | 3 tipos + 1 orçamento | CARRETA LS (R$ 17/km), TRUCK (R$ 12,50/km) e VANDERLEIA inativa; capacidade do cimento e da argamassa; orçamento do cliente 2 CIF a 110 km com 3 carretas + 1 truck; veículos 1 (carreta) e 2 (truck) com tipo; pedido aprovado do cliente 3 FOB com 1 truck e a placa do truck, itens separados (faturar em duas notas: a 2ª passa do previsto). Sozinho: `node demo/dados/previsao_viagem.js` |
 | Motoristas | 15 | CPF/CNH fictícios, ligados aos veículos; 1 com CNH vencida |
 | Tipos de pedido | 15 | compras/vendas; 1 inativo |
 | Transações | 18 | 2 modelos (por SQL, ver abaixo) + 16 copiadas deles pela API; 2 inativas |
@@ -127,6 +128,13 @@ Gravado **por SQL** (não há endpoint de inclusão; `demo/dados/base.js` e `fin
 títulos em aberto. `demo/extrato_exemplo.ofx` (Banco do Brasil, agência 3456-7, conta 45678-9 — a conta
 movimento 4) é gerado junto e é coerente com esses dados: importado na tela, 8 transações casam com
 lançamentos/títulos e 3 ficam sem par (tarifas e rendimento), para mostrar os dois casos.
+
+**Editora** (`demo/dados/editora.js`, pela API, com histórico): 4 mídias (Áudio (podcast) sem uso; Impresso também nas
+edições do jornal, por SQL), 7 periodicidades, 4 tipos de
+periódico e 5 periódicos — Revista Casa & Obra com 4 planos de assinatura, Jornal do Construtor, Revista Jardim Vivo
+inativa, Anuário de Fornecedores como serviço e Revista Arquitetura Hoje. As duas primeiras ganham edições (por SQL),
+o que bloqueia a exclusão (409, "inative"). Sozinho: `node demo/dados/editora.js --limpar`. Sessão no módulo:
+`demo/sessao.sh <SID> 1 10`.
 
 **Conciliadora (cartões)** (`demo/dados/conciliadora.js`, pela API, com histórico): integração da empresa 1
 ativa (URL real, token e senha fictícios, ID 4321, estabelecimento "Loja Centro", margem alterada de 0,05 para
@@ -235,6 +243,12 @@ uso e consumo sem crédito e com o CFOP fora da transação, com aviso) e quatro
 original do mês gerada pela API e marcada como transmitida (recibo fictício) e um substituto concluído. Reexecutável (não
 duplica). Sozinho, com a API demo no ar: `node demo/dados/sped_fiscal.js` (`DEMO_API` para outra porta).
 
+**SAX PDV** (`demo/dados/pdv.js`; frente de caixa do SAX Separação): transação 52 "Venda a consumidor no PDV (NFC-e)" com
+CFOP 5.102, ICMS 19,5 % e PIS/COFINS só para ela; a empresa 1 emitindo NFC-e pelo SysNF simulado (`demo/sysnf_simulado.js`,
+porta 3049, subido por `subir.sh`) e com a venda sem conexão ligada; estações `CAIXA-TESTE-01` (NFC-e, série 2, venda
+offline) e `CAIXA-TESTE-04` (não fiscal, série 3), as duas no caixa 1. No SAX Separação, rode com `COMPUTERNAME=CAIXA-TESTE-01`
+para usar a estação de NFC-e. Reexecutável; `node demo/dados/pdv.js --limpar` desfaz.
+
 ## O que foi copiado de engepad (só catálogos)
 
 `demo/copiar_catalogos.sh` copia apenas tabelas públicas ou técnicas, sem dados de empresa ou pessoa:
@@ -303,7 +317,9 @@ nas 30 telas (só coincidências genéricas: nomes de bancos do catálogo, de es
 | `copiar_catalogos.sh` | cópia dos catálogos públicos/técnicos |
 | `subir.sh` | sobe a API 3030 e o container `saxweb-demo` (8095); lê antes o `<módulo>/api/demo/ambiente.sh` de cada módulo contratado à parte instalado (simuladores do módulo e as variáveis que a API demo usa) |
 | `conciliadora_simulada.js` | simulador da API da Conciliadora (porta 3099), usado pela API demo |
+| `sysnf_simulado.js` | simulador do SysNF (porta 3049): autoriza e cancela a NFC-e do SAX PDV no demo |
 | `receita_cbs_simulada.js` | simulador da API de créditos da CBS da Receita (porta 3086), usado pela tela Créditos de CBS/IBS |
+| `demander_simulado.js` | simulador da exportação de dados da Demander (porta 3083, subido por `subir.sh`): devolve o arquivo dos pedidos (registros 16, 17 e 18) e respeita o token; rotas `/_simulador/*` para incluir, alterar e cancelar pedidos. Usado pela tela Integrações > Demander e por `dados/demander.js` |
 | `sessao.sh`, `sessao.php`, `token.js` | sessão logada no front e JWT dos colaboradores fictícios |
 | `sem-cron.js` | desliga as rotinas agendadas na API demo |
 | `gerar_dados.js`, `dados/*.js` | gerador dos dados fictícios |

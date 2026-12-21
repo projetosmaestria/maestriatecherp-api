@@ -230,6 +230,7 @@ module.exports.create = async function (req, res) {
 		dados.data_alteracao = hoje()
 		const status = await Status.create(dados);
 		await auditoria.registrar(req, { ...LOG, registroId: status.get('codigo'), acao: 'I', depois: paraLog(status), descricao: status.descricao })
+		await require('../../services/integracao/mercos/enfileirar').aoGravar('STATUS', Number(helper.verificarDecodificarPk(status.get('codigo'))))
 		res.json(status);
 	} catch (erro) {
 		respostaErroGravacao(res, erro)
@@ -250,6 +251,7 @@ module.exports.update = async function (req, res) {
 		dados.data_alteracao = hoje()
 		await foundItem.update(dados)
 		await auditoria.registrar(req, { ...LOG, registroId: foundItem.get('codigo'), acao: 'A', antes, depois: paraLog(foundItem), descricao: foundItem.descricao })
+		await require('../../services/integracao/mercos/enfileirar').aoGravar('STATUS', Number(helper.verificarDecodificarPk(foundItem.get('codigo'))))
 		res.json(foundItem)
 	} catch (erro) {
 		respostaErroGravacao(res, erro)
@@ -282,10 +284,12 @@ module.exports.delete = async function (req, res) {
 		}
 
 		const excluidos = await Status.findAll({ where: { codigo: { [Op.in]: list_ids } } })
+		const codigosMercos = await require('../../services/integracao/mercos/enfileirar').codigosNaMercos('STATUS', list_ids)
 		const num = await Status.destroy({ where: { codigo: { [Op.in]: list_ids } } })
 		for (const antes of excluidos) {
 			await auditoria.registrar(req, { ...LOG, registroId: antes.get('codigo'), acao: 'E', antes: paraLog(antes), descricao: antes.descricao })
 		}
+		await require('../../services/integracao/mercos/enfileirar').aoExcluir('STATUS', codigosMercos)
 		if (num > 0) return res.json({ message: `Status ${id} removido(s).` })
 		res.status(404).json({ message: `Status ${id} não encontrado(s).` })
 	} catch (erro) {

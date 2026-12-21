@@ -103,7 +103,7 @@ describe('GET /pendencias_integracao/filtros', () => {
 		const r = await pedir(pendencias.filtros, {});
 		expect(r.status).toBe(200);
 		const campo = (c) => r.corpo.campos.find((x) => x.campo === c);
-		expect(campo('integracao').opcoes.map((o) => o.valor)).toEqual(['PROJURIS', 'MERCOS']);
+		expect(campo('integracao').opcoes.map((o) => o.valor)).toEqual(['PROJURIS', 'DATAFRETE', 'MERCOS']);
 		expect(campo('objeto').opcoes.map((o) => o.texto)).toEqual(['Título a receber', 'Produto']);
 		expect(campo('empresa').opcoes).toEqual([{ valor: 1, texto: '1 - Matriz' }]);
 		expect(mockExecutadas.every((e) => e.sql.includes('IN (1)'))).toBe(true);

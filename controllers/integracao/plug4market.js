@@ -145,7 +145,7 @@ async function paraTela(empresaId) {
         canais: await configuracao.canaisDaIntegracao(conf.id),
         faturamento: (await configuracao.faturamento(conf.id)).map((f) => ({
             canal_id: Number(f.canal_id), empresa_id: Number(f.empresa_id), transacao_id: Number(f.transacao_id), serie_id: Number(f.serie_id) || null,
-            plano_financeiro_id: Number(f.plano_financeiro_id) || null, faturar: f.faturar, fulfillment: f.fulfillment,
+            plano_financeiro_id: Number(f.plano_financeiro_id) || null, faturar: f.faturar, fulfillment: f.fulfillment, buscar_cnpj: f.buscar_cnpj === 'S' ? 'S' : 'N',
         })),
     };
 }
@@ -159,7 +159,7 @@ function paraLog(t, senhaTrocada = null) {
     r.setores_estoque = (t.setores_estoque || []).map((x) => x.setor).join(', ');
     r.vendedores = (t.vendedores || []).map((v) => `canal ${v.canal} → vendedor ${v.vendedor_id || '-'} (tipo ${v.tipo_recebimento_id || '-'}${v.forma_pagamento_id ? `, forma ${v.forma_pagamento_id}` : ''})`).join('; ');
     r.canais = (t.canais || []).join(', ');
-    r.faturamento = (t.faturamento || []).map((f) => `canal ${f.canal_id}: empresa ${f.empresa_id}, transação ${f.transacao_id}, série ${f.serie_id || '-'}, ${f.faturar}${f.fulfillment === 'S' ? ', fulfillment' : ''}`).join('; ');
+    r.faturamento = (t.faturamento || []).map((f) => `canal ${f.canal_id}: empresa ${f.empresa_id}, transação ${f.transacao_id}, série ${f.serie_id || '-'}, ${f.faturar}${f.fulfillment === 'S' ? ', fulfillment' : ''}${f.buscar_cnpj === 'S' ? ', só a empresa do CNPJ emitente' : ''}`).join('; ');
     return r;
 }
 
@@ -281,6 +281,7 @@ async function validar(b, antes, conf, req) {
             linha: i + 1, canal: inteiroOuNulo(x && x.canal_id), empresa: inteiroOuNulo(x && x.empresa_id), transacao: inteiroOuNulo(x && x.transacao_id),
             serie: inteiroOuNulo(x && x.serie_id), plano: inteiroOuNulo(x && x.plano_financeiro_id),
             faturar: texto(x && x.faturar).toUpperCase() || 'FATURAR', fulfillment: texto(x && x.fulfillment).toUpperCase() === 'S' ? 'S' : 'N',
+            buscar_cnpj: texto(x && x.buscar_cnpj).toUpperCase() === 'S' ? 'S' : 'N',
         }));
         const vistos = new Set();
         for (const f of listas.faturamento) {
@@ -412,12 +413,14 @@ module.exports.salvar = async function (req, res) {
                 }
             }
             if (listas.faturamento) {
+                // BUSCAR_CNPJ_EMPRESA só nas bases que já têm a coluna (desktop ou script_integracao_plug4market.sql, seção 10)
+                const buscar = await configuracao.temBuscarCnpj(t);
                 await db_principal.query(`DELETE FROM ${P()}_principal.faturamento_pedido_plug4market WHERE INTEGRACAO_PLUG4MARKET_ID = :id`, { replacements: { id: integracaoId }, transaction: t });
                 for (const f of listas.faturamento) {
                     await db_principal.query(`INSERT INTO ${P()}_principal.faturamento_pedido_plug4market
-                        (INTEGRACAO_PLUG4MARKET_ID, CANAL_VENDA_ID, EMPRESA_ID, TRANSACAO_ID, SERIE_ID, PLANO_FINANCEIRO_ID, FATURAR_PEDIDOS, FULFILLMENT)
-                        VALUES (:id, :canal, :empresa, :transacao, :serie, :plano, :faturar, :fulfillment)`, {
-                        replacements: { id: integracaoId, canal: f.canal, empresa: f.empresa, transacao: f.transacao, serie: f.serie, plano: f.plano || null, faturar: f.faturar, fulfillment: f.fulfillment },
+                        (INTEGRACAO_PLUG4MARKET_ID, CANAL_VENDA_ID, EMPRESA_ID, TRANSACAO_ID, SERIE_ID, PLANO_FINANCEIRO_ID, FATURAR_PEDIDOS, FULFILLMENT${buscar ? ', BUSCAR_CNPJ_EMPRESA' : ''})
+                        VALUES (:id, :canal, :empresa, :transacao, :serie, :plano, :faturar, :fulfillment${buscar ? ', :buscar' : ''})`, {
+                        replacements: { id: integracaoId, canal: f.canal, empresa: f.empresa, transacao: f.transacao, serie: f.serie, plano: f.plano || null, faturar: f.faturar, fulfillment: f.fulfillment, buscar: f.buscar_cnpj },
                         transaction: t,
                     });
                 }

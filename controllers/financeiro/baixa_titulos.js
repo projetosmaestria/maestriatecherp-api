@@ -616,7 +616,7 @@ async function baixarRecebimento(req, res, d) {
 	}
 	// Boleto registrado no banco: a baixa do boleto é pedida junto; se o banco não baixar, a tela pergunta (boleto_em_aberto)
 	const permissoes = await permissoesReceber(req);
-	const r = await boletoRegistrado.baixarComBoleto(titulos.map((t) => t.codigo), (opcoes) => receber.baixar(pedido, { usuario: req.userId, permissoes, ...opcoes }),
+	const r = await boletoRegistrado.baixarComBoleto(titulos.map((t) => t.codigo), (opcoes) => receber.baixar(pedido, { usuario: req.userId, permissoes, req, ...opcoes }),
 		{ semBanco: d.boleto_em_aberto === true || d.boleto_em_aberto === 'S' });
 	const boletoPedido = new Set(r.boletos_banco.pedidos);
 	const boletoAberto = new Map(r.boletos_banco.em_aberto.map((x) => [x.codigo, x]));
@@ -660,6 +660,8 @@ async function baixarRecebimento(req, res, d) {
 			originadores: f.agrupamento ? f.agrupamento.originadores.map((o) => ({ codigo: cod(o.codigo), documento: o.documento, valor_pago: o.depois.valor_pago, restante: o.restante ? { codigo: cod(o.restante.codigo), valor: o.restante.valor } : null })) : [],
 		})),
 		cheques: r.cheques, recebiveis: r.recebiveis,
+		// Antecipação com a nota de débito exigida: pendência criada { id, prazo } (Vendas > Notas de débito de antecipações)
+		nota_debito: ((r.creditos || []).find((c) => c.nota_debito) || {}).nota_debito || null,
 		boletos_banco: { pedidos: [...boletoPedido].map(cod), em_aberto: [...boletoAberto.values()].map((x) => ({ ...x, codigo: cod(x.codigo) })) },
 	});
 }
@@ -677,7 +679,7 @@ async function estornarRecebimento(req, res, d) {
 	}
 	const formatar = (x) => ({ ...x, titulos: x.titulos.map((t) => ({ ...t, codigo: cod(t.codigo) })), originadores: (x.originadores || []).map((o) => ({ ...o, codigo: cod(o.codigo) })) });
 	if (d.simular === true || d.simular === 'S') return res.json(formatar(previa));
-	const r = await receber.estornar({ codigo });
+	const r = await receber.estornar({ codigo }, { req });
 	for (const f of r.titulos) {
 		await auditoria.registrar(req, {
 			tabela: 'ct_receb', entidade: 'Conta a receber', registroId: f.codigo, acao: 'A', antes: f.antes, depois: f.depois, rotulos: ROTULOS_RECEBER,

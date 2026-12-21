@@ -136,6 +136,7 @@ module.exports.create = async function(req, res) {
 		dados.data_cadastro = agora();
 		const tipo = await TipoPedidoService.create(dados);
 		await auditoria.registrar(req, { ...LOG, registroId: tipo.get('codigo'), acao: 'I', depois: paraLog(tipo), descricao: tipo.tipo });
+		await require('../../services/integracao/mercos/enfileirar').aoGravar('TIPO_PEDIDO', Number(helper.verificarDecodificarPk(tipo.get('codigo'))));
 		res.json(comCodigo(tipo));
 	} catch (erro) {
 		console.log(erro);
@@ -166,6 +167,7 @@ module.exports.update = async function(req, res) {
 		const antes = paraLog(tipo);
 		await tipo.update(dados);
 		await auditoria.registrar(req, { ...LOG, registroId: tipo.get('codigo'), acao: 'A', antes, depois: paraLog(tipo), descricao: tipo.tipo });
+		await require('../../services/integracao/mercos/enfileirar').aoGravar('TIPO_PEDIDO', Number(helper.verificarDecodificarPk(tipo.get('codigo'))));
 		res.json(comCodigo(tipo));
 	} catch (erro) {
 		console.log(erro);
@@ -198,10 +200,12 @@ module.exports.delete = async function(req, res) {
 			const tipo = await TipoPedidoService.details(codigo);
 			if (tipo) excluidos.push(tipo);
 		}
+		const codigosMercos = await require('../../services/integracao/mercos/enfileirar').codigosNaMercos('TIPO_PEDIDO', codigos);
 		const num = await TipoPedidoService.delete(codigos);
 		for (const antes of excluidos) {
 			await auditoria.registrar(req, { ...LOG, registroId: antes.get('codigo'), acao: 'E', antes: paraLog(antes), descricao: antes.tipo });
 		}
+		await require('../../services/integracao/mercos/enfileirar').aoExcluir('TIPO_PEDIDO', codigosMercos);
 		if (num > 0) return res.json({ message: `Tipo(s) de pedido ${id} removido(s).` });
 		res.status(404).json({ message: `Tipo(s) de pedido ${id} não encontrado(s).` });
 	} catch (erro) {

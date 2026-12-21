@@ -14,6 +14,7 @@ const PlanoFinanc = require('../../models/financeiro/plano_financeiro');
 const CentroCusto = require('../../models/financeiro/centro_custo');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const projuris = require('../../utils/projuris_campo');
+const nextop = require('../../utils/nextop_campo');
 
 // Cadastros > Colaboradores > Configurar Permissões > Aba Financeiro > Cadastros > 101 - Tipos de pagamento/recebimento
 const PERMISSAO_NOVO = '101.02';
@@ -134,7 +135,7 @@ const ROTULOS = {
 	considerar_apenas_dias_uteis: 'Vencimento só em dias úteis', dias_para_compensacao: 'Dias para compensação',
 	tipo_dias_compensacao: 'Contagem dos dias de compensação', no_site: 'Disponível no site',
 	integracao_forca_vendas: 'Integração com força de vendas', codigo_externo: 'Código externo',
-	tipo_recebimento_xml: 'Forma de pagamento na NF-e', projuris_id: projuris.ROTULO,
+	tipo_recebimento_xml: 'Forma de pagamento na NF-e', projuris_id: projuris.ROTULO, especie_nextop: nextop.ROTULO,
 	...Object.fromEntries(MOMENTOS.flatMap((m) => [
 		[`plano_financeiro_${m}_id`, `Plano financeiro (${m})`],
 		[`centro_custo_${m}_id`, `Centro de custo (${m})`],
@@ -183,6 +184,9 @@ const detalhar = (codigo) => TipoReceb.findOne({ where: { codigo }, attributes: 
 // Tipo de pagamento do ProJuris (BOLETO, PIX...; aba ProJuris do desktop): fora do model, ver utils/projuris_campo.js
 const lerProjuris = (codigo) => projuris.ler(TipoReceb.sequelize, `${FINANCEIRO}.tip_rece`, 'CODIGO', codigo);
 const gravarProjuris = (codigo, valor) => projuris.gravar(TipoReceb.sequelize, `${FINANCEIRO}.tip_rece`, 'CODIGO', codigo, valor);
+// Espécie na Nextop (monitoramento do caixa): fora do model, ver utils/nextop_campo.js
+const lerNextop = (codigo) => nextop.ler(TipoReceb.sequelize, `${FINANCEIRO}.tip_rece`, 'CODIGO', codigo);
+const gravarNextop = (codigo, valor) => nextop.gravar(TipoReceb.sequelize, `${FINANCEIRO}.tip_rece`, 'CODIGO', codigo, valor);
 
 function numero(valor) {
 	if (valor === null || valor === undefined || valor === '') return 0;
@@ -262,8 +266,10 @@ async function montarDados(body, codigoAtual = null) {
 
 	const pj = projuris.doCorpo(body, 'tipo_pagamento');
 	if (pj.problema) problemas.push(pj.problema);
+	const nx = nextop.doCorpo(body);
+	if (nx.problema) problemas.push(nx.problema);
 
-	return { dados, problemas, projuris: pj };
+	return { dados, problemas, projuris: pj, nextop: nx };
 }
 
 /** GET /tipo_recebimento/filtros — catálogo do filtro avançado da listagem. */
@@ -329,7 +335,7 @@ module.exports.read = async function (req, res) {
 	try {
 		const tipo = await detalhar(helper.verificarDecodificarPk(req.params.id));
 		if (!tipo) return res.status(404).json({ message: 'Tipo de pagamento/recebimento não encontrado.' });
-		res.json({ ...tipo.toJSON(), projuris_id: await lerProjuris(tipo.get('codigo')) });
+		res.json({ ...tipo.toJSON(), projuris_id: await lerProjuris(tipo.get('codigo')), especie_nextop: await lerNextop(tipo.get('codigo')) });
 	} catch (erro) {
 		console.log(erro);
 		res.status(500).send({ erro: erro.message || erro });
@@ -339,7 +345,7 @@ module.exports.read = async function (req, res) {
 module.exports.create = async function (req, res) {
 	if (!await helper.verificarPermissao(PERMISSAO_NOVO, req.userId)) return semPermissao(res, 'cadastrar', 'Novo (101.02)');
 	try {
-		const { dados, problemas, projuris: pj } = await montarDados(req.body || {});
+		const { dados, problemas, projuris: pj, nextop: nx } = await montarDados(req.body || {});
 		if (problemas.length) return res.status(422).json({ message: problemas.join('; ') });
 
 		dados.data_cadastro = hoje();
@@ -347,8 +353,10 @@ module.exports.create = async function (req, res) {
 		dados.configuracao = '';
 		const criado = await TipoReceb.create(dados);
 		if (pj.veio && pj.valor !== null) await gravarProjuris(criado.get('codigo'), pj.valor);
+		if (nx.veio) await gravarNextop(criado.get('codigo'), nx.valor);
 		const tipo = await detalhar(criado.get('codigo'));
-		await auditoria.registrar(req, { ...LOG, registroId: tipo.get('codigo'), acao: 'I', depois: { ...paraLog(tipo), projuris_id: pj.valor }, descricao: tipo.nome });
+		await auditoria.registrar(req, { ...LOG, registroId: tipo.get('codigo'), acao: 'I', depois: { ...paraLog(tipo), projuris_id: pj.valor, especie_nextop: nx.veio ? nextop.texto(nx.valor) : '' }, descricao: tipo.nome });
+		await require('../../services/integracao/mercos/enfileirar').aoGravar('TIPO_RECEBIMENTO', Number(helper.verificarDecodificarPk(tipo.get('codigo'))));
 		res.json(tipo);
 	} catch (erro) {
 		console.log(erro);
@@ -364,7 +372,7 @@ module.exports.update = async function (req, res) {
 		const tipo = await detalhar(codigo);
 		if (!tipo) return res.status(404).json({ message: `Tipo de pagamento/recebimento ${id} não encontrado.` });
 
-		const { dados, problemas, projuris: pj } = await montarDados(req.body || {}, codigo);
+		const { dados, problemas, projuris: pj, nextop: nx } = await montarDados(req.body || {}, codigo);
 		if (dados.tipo_pagamento_juros_id == codigo || dados.tipo_pagamento_multa_id == codigo || dados.tipo_pagamento_desconto_id == codigo) {
 			problemas.push('O tipo de pagamento dos lançamentos de juros, multa e desconto deve ser outro tipo');
 		}
@@ -377,12 +385,15 @@ module.exports.update = async function (req, res) {
 		if (problemas.length) return res.status(422).json({ message: problemas.join('; ') });
 
 		const projurisAntes = await lerProjuris(codigo);
-		const antes = { ...paraLog(tipo), projuris_id: projurisAntes };
+		const nextopAntes = nextop.texto(await lerNextop(codigo));
+		const antes = { ...paraLog(tipo), projuris_id: projurisAntes, especie_nextop: nextopAntes };
 		// Só os campos da tela; a configuração de cobrança bancária do desktop fica como está
 		await TipoReceb.update(dados, { where: { codigo } });
 		if (pj.veio) await gravarProjuris(codigo, pj.valor);
+		if (nx.veio) await gravarNextop(codigo, nx.valor);
 		const depois = await detalhar(codigo);
-		await auditoria.registrar(req, { ...LOG, registroId: depois.get('codigo'), acao: 'A', antes, depois: { ...paraLog(depois), projuris_id: pj.veio ? pj.valor : projurisAntes }, descricao: depois.nome });
+		await auditoria.registrar(req, { ...LOG, registroId: depois.get('codigo'), acao: 'A', antes, depois: { ...paraLog(depois), projuris_id: pj.veio ? pj.valor : projurisAntes, especie_nextop: nx.veio ? nextop.texto(nx.valor) : nextopAntes }, descricao: depois.nome });
+		await require('../../services/integracao/mercos/enfileirar').aoGravar('TIPO_RECEBIMENTO', Number(helper.verificarDecodificarPk(depois.get('codigo'))));
 		res.json(depois);
 	} catch (erro) {
 		console.log(erro);
@@ -407,8 +418,10 @@ module.exports.delete = async function (req, res) {
 		// Tudo ou nada: com um selecionado em uso, nenhum é excluído
 		if (bloqueados.length) return res.status(409).json({ message: `Nenhum tipo de pagamento/recebimento foi excluído: tipo com lançamentos financeiros ou vínculos não pode ser excluído; desmarque-o ou inative o cadastro. ${bloqueados.join('; ')}` });
 
+		const codigosMercos = await require('../../services/integracao/mercos/enfileirar').codigosNaMercos('TIPO_RECEBIMENTO', codigos);
 		await TipoReceb.destroy({ where: { codigo: { [Op.in]: codigos } } });
 		for (const tipo of tipos) await auditoria.registrar(req, { ...LOG, registroId: tipo.get('codigo'), acao: 'E', antes: paraLog(tipo), descricao: tipo.nome });
+		await require('../../services/integracao/mercos/enfileirar').aoExcluir('TIPO_RECEBIMENTO', codigosMercos);
 		res.json({ message: `${tipos.length} tipo(s) de pagamento/recebimento removido(s).` });
 	} catch (erro) {
 		// Chave estrangeira do banco ainda aponta para o registro

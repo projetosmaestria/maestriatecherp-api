@@ -1,0 +1,13 @@
+{
+  "titulo": "Faturar pedidos pelo aplicativo",
+  "descricao": "Agora o pedido de venda pode ser faturado pelo aplicativo, com as mesmas regras do SAX Web. No resumo de um pedido aprovado (ou faturado em parte), toque em Faturar: escolha a transação, a série, o setor de estoque e o plano financeiro, confira as quantidades (para faturar em parte, diminua a quantidade) e toque em Faturar. Para juntar vários pedidos do mesmo cliente numa nota, na lista de pedidos pressione e segure um pedido, marque os outros e toque em Faturar (N); se as formas de pagamento forem diferentes, escolha a forma da nota. No orçamento em aberto, Aprovar e faturar vira pedido e abre o faturamento em seguida. Depois de gravar, o aplicativo mostra o número da nota, o total, os títulos e os avisos, com Transmitir agora ou Depois. Permissões: Pedidos > Faturar (019.16); para Aprovar e faturar também Orçamentos > Finalizar (017.11); para liberar venda bloqueada, Liberar venda (017.21); para transmitir, Gerenciador de faturamentos > Nota Fiscal Eletrônica (NF-e) (033.20).\nOnde fica: no aplicativo, Vendas > Meus orçamentos e pedidos > aba Pedidos.",
+  "modulo": 1,
+  "data_inicio": "2026-12-20",
+  "data_fim": "2027-01-19",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxapp-faturar-pedido/",
+  "imagens": [
+    "1.jpg",
+    "2.jpg",
+    "3.jpg"
+  ]
+}

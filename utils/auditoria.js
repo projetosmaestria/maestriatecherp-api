@@ -19,6 +19,10 @@ const contexto = require('./contexto_requisicao');
  */
 
 const NOMES_ACAO = { I: 'incluído', A: 'alterado', E: 'excluído' };
+// A tabela `log` do desktop (MONITORAR.pas) usa 1 = Novo, 2 = Alterar, 3 = Excluir, 4 = Relatórios, 5 = Outros
+// e lê a ação com AsInteger: as letras de log_alteracao viram o número correspondente.
+const ACAO_DESKTOP = { I: '1', A: '2', E: '3' };
+const acaoDesktop = (acao) => ACAO_DESKTOP[acao] || String(acao || '5');
 const IGNORAR_SEMPRE = ['codigo', 'data_cadastro', 'data_alteracao', 'sincronizado'];
 
 function agora() {
@@ -162,7 +166,7 @@ function montarLinhas(req, { tabela, entidade, registroId, acao, antes = null, d
             computador: (req.computadorAuditoria || `${req.origemAuditoria || 'SAXWEB'} ${ip}`).slice(0, 30),
             data,
             hora,
-            acao,
+            acao: acaoDesktop(acao),
             historico: `[${tabela}] ${resumo}${detalhe}`,
         },
     };
@@ -208,7 +212,7 @@ async function logDesktop(req, acao, historico) {
         await LogSistema.create({
             apelido: usuario.apelido,
             computador: (req.computadorAuditoria || `${req.origemAuditoria || 'SAXWEB'} ${ipDaRequisicao(req)}`).slice(0, 30),
-            data, hora, acao, historico: texto,
+            data, hora, acao: acaoDesktop(acao), historico: texto,
         });
     } catch (erro) {
         console.error('Auditoria: não foi possível gravar o log do desktop', erro.message || erro);

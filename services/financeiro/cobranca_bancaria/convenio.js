@@ -433,27 +433,26 @@ async function empresa(c, t = null) {
 	return { nome: texto(e.nome), cnpj: digitos(e.cnpj) };
 }
 
-/** Abre as credenciais e devolve o cliente da API do banco. */
+/**
+ * Credenciais abertas do convênio, conforme o tipo de credencial do banco: { forma, usuario, senha } (usuário e senha),
+ * { forma, clientId, clientSecret, certPem, chavePem } (client_secret + .crt/.key) ou { forma, clientId, certPem,
+ * chavePem } (certificado A1). Usadas pelo cliente da cobrança e pelo PIX do SAX PDV (services/vendas/pdv/pix/).
+ */
 const abertos = new Map();
-async function cliente(c) {
+async function credenciaisAbertas(c) {
 	const perfil = bancos.perfil(c.banco);
-	if (!perfil.criarCliente) throw new ErroCobranca(422, `O ${perfil.nome} não tem registro por API no MaestriaTech.`);
-	const base = { chave: `${require('../../../utils/banco_empresa').prefixo()}:${c.id}`, tipo: c.tipo, ambiente: c.ambiente, numeroCliente: c.numero_cliente, modalidade: c.modalidade, contaCorrente: c.conta_corrente, diasBaixa: c.dias_baixa, pix: c.pix === 'S' };
-	if (credenciaisDo(perfil) === 'usuario_senha') {
+	const forma = credenciaisDo(perfil);
+	if (forma === 'usuario_senha') {
 		if (!c.cifrado.usuario || !c.cifrado.senhaApi) throw new ErroCobranca(422, `Informe o usuário e a senha da API do ${perfil.nome} no convênio.`);
-		return { perfil, api: perfil.criarCliente({ ...base, usuario: cofre.decifrar('USUARIO_API', c.tipo, c.cifrado.usuario), senha: cofre.decifrar('SENHA_API', c.tipo, c.cifrado.senhaApi) }) };
+		return { forma, usuario: cofre.decifrar('USUARIO_API', c.tipo, c.cifrado.usuario), senha: cofre.decifrar('SENHA_API', c.tipo, c.cifrado.senhaApi) };
 	}
 	const clientId = cofre.decifrar('CLIENT_ID', c.tipo, c.cifrado.clientId);
-	if (credenciaisDo(perfil) === 'cliente_secreto') {
+	if (forma === 'cliente_secreto') {
 		if (!c.cifrado.clientSecret) throw new ErroCobranca(422, `Informe o client_secret da aplicação do ${perfil.nome} no convênio.`);
 		if (!c.cifrado.pfx || !c.cifrado.chaveCert) throw new ErroCobranca(422, `Envie o certificado (.crt) e a chave (.key) do ${perfil.nome} no convênio.`);
 		return {
-			perfil,
-			api: perfil.criarCliente({
-				...base, clientId, clientSecret: cofre.decifrar('CLIENT_SECRET', c.tipo, c.cifrado.clientSecret),
-				certPem: cofre.decifrar('CERTIFICADO', c.tipo, c.cifrado.pfx), chavePem: cofre.decifrar('CHAVE_CERTIFICADO', c.tipo, c.cifrado.chaveCert),
-				agencia: c.conta.agencia, conta: c.conta.numero, carteira: c.carteira, chavePix: c.chave_pix,
-			}),
+			forma, clientId, clientSecret: cofre.decifrar('CLIENT_SECRET', c.tipo, c.cifrado.clientSecret),
+			certPem: cofre.decifrar('CERTIFICADO', c.tipo, c.cifrado.pfx), chavePem: cofre.decifrar('CHAVE_CERTIFICADO', c.tipo, c.cifrado.chaveCert),
 		};
 	}
 	let pem;
@@ -469,10 +468,26 @@ async function cliente(c) {
 			abertos.set(chave, pem);
 		}
 	}
-	return {
-		perfil,
-		api: perfil.criarCliente({ ...base, clientId, certPem: pem.certPem, chavePem: pem.chavePem }),
-	};
+	return { forma, clientId, certPem: pem.certPem, chavePem: pem.chavePem };
+}
+
+/** Abre as credenciais e devolve o cliente da API do banco. */
+async function cliente(c) {
+	const perfil = bancos.perfil(c.banco);
+	if (!perfil.criarCliente) throw new ErroCobranca(422, `O ${perfil.nome} não tem registro por API no MaestriaTech.`);
+	const base = { chave: `${require('../../../utils/banco_empresa').prefixo()}:${c.id}`, tipo: c.tipo, ambiente: c.ambiente, numeroCliente: c.numero_cliente, modalidade: c.modalidade, contaCorrente: c.conta_corrente, diasBaixa: c.dias_baixa, pix: c.pix === 'S' };
+	const cred = await credenciaisAbertas(c);
+	if (cred.forma === 'usuario_senha') return { perfil, api: perfil.criarCliente({ ...base, usuario: cred.usuario, senha: cred.senha }) };
+	if (cred.forma === 'cliente_secreto') {
+		return {
+			perfil,
+			api: perfil.criarCliente({
+				...base, clientId: cred.clientId, clientSecret: cred.clientSecret, certPem: cred.certPem, chavePem: cred.chavePem,
+				agencia: c.conta.agencia, conta: c.conta.numero, carteira: c.carteira, chavePix: c.chave_pix,
+			}),
+		};
+	}
+	return { perfil, api: perfil.criarCliente({ ...base, clientId: cred.clientId, certPem: cred.certPem, chavePem: cred.chavePem }) };
 }
 
 /** Resultado do último teste/conferência no convênio. */
@@ -492,4 +507,4 @@ async function porChaveWebhook(chave) {
 	}
 }
 
-module.exports = { loginDesktop, credenciaisDesktop, empresa, ler, ativos, ativoDoTipo, salvar, paraTela, cliente, anotar, porChaveWebhook, urlWebhook, certificadoDoDfe, maiorNossoNumeroGravado, ROTULOS, montar };
+module.exports = { loginDesktop, credenciaisDesktop, empresa, ler, ativos, ativoDoTipo, salvar, paraTela, cliente, credenciaisAbertas, anotar, porChaveWebhook, urlWebhook, certificadoDoDfe, maiorNossoNumeroGravado, ROTULOS, montar };

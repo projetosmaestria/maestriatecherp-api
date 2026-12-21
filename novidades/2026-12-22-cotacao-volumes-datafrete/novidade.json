@@ -1,0 +1,9 @@
+{
+  "titulo": "Cotação de frete por volumes e envio das notas à Datafrete",
+  "descricao": "Para quem usa a Datafrete: o pedido ganhou a cotação de frete por volumes, que antes só existia no SAX desktop. Informe peso e medidas de cada volume, cote na Datafrete (ou informe uma cotação manual) e escolha a transportadora. Ao gravar, a transportadora, a previsão de entrega e o frete cotado vão para o pedido, o status passa para o configurado como \"frete cotado\" na empresa e quem pediu o aviso recebe no sino que o pedido está liberado para faturamento. Quem grava os volumes sem cotar avisa o vendedor do pedido.\nOnde fica: Vendas > Pedidos, botão ▾ ao lado de \"Ver\" > Cotação de frete (volumes), ou no pedido, card Frete e transporte, botão \"Cotação por volumes\".\nAo emitir a nota de um pedido cotado, o SAX Web envia a cotação à Datafrete; o que não for enviado aparece em Parâmetros e Configurações > Integrações > Pendências, para enviar de novo ou excluir.\nPermissões: 433.111 (abrir), 433.113 (informar volumes), 433.114 (cotar), 433.47 (enviar pendências) e 433.48 (excluir pendências), em Aba Venda e Faturamento > Configurações > 433 - Integrações SAX.",
+  "modulo": 1,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-integracao-datafrete/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

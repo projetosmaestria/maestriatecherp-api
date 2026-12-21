@@ -1,0 +1,9 @@
+{
+  "titulo": "Conta corrente do cliente",
+  "descricao": "O relatório Conta corrente do cliente do SAX desktop chegou ao SAX Web: mostra as notas do cliente no período, com o total de cada uma, o que já foi recebido e o que falta receber (com o vencido em destaque), e pode trazer os itens de cada nota. Sai em PDF, XLSX ou CSV.\nOnde fica: Cadastros > Clientes, no botão ▾ ao lado de \"Ver\" (ou na prévia do cliente) > Relatórios > Conta corrente do cliente.\nO Efetuar contato também ficou igual ao desktop: mostra todos os telefones do cliente, avisa quando ele não tem vendedor e traz o total de contatos e de não efetivados.\nPermissão: 001.05 (Aba Venda e Faturamento > Cadastros > Clientes > 001 - Cadastro > Relatórios); clientes de outros vendedores pedem também a 001.22.",
+  "modulo": 1,
+  "data_inicio": "2026-12-20",
+  "data_fim": "2027-01-19",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-cadastro-de-clientes/",
+  "imagens": ["1.jpg", "2.png", "3.jpg"]
+}

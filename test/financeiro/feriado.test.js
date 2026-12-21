@@ -1,7 +1,7 @@
 /*
  * Testes do cadastro de feriados (services/financeiro/feriado.js), sem banco: validação (empresa liberada, descrição,
- * período), período repetido, gravação com os booleanos do desktop ('True'/'False'), feriado do Pedagógico só pelo
- * desktop, exclusão tudo ou nada, empresas liberadas e banco sem o _pedagogico.
+ * período), período repetido, gravação com os booleanos do desktop ('True'/'False'), feriado do Pedagógico alterado e
+ * excluído com o recálculo das turmas afetadas, exclusão tudo ou nada, empresas liberadas e banco sem o _pedagogico.
  * Rodar: npx jest test/financeiro/feriado
  */
 jest.mock('../../databases/sq_principal', () => ({ query: jest.fn(), escape: (v) => `'${v}'` }));
@@ -9,7 +9,10 @@ jest.mock('../../utils/banco_empresa', () => ({
 	banco: (sufixo) => `\`dp_${sufixo}\``, prefixo: () => 'dp', config: () => '0', porEmpresa: (criar) => () => criar(),
 }));
 
+jest.mock('../../services/pedagogia/pre_pauta', () => ({ recalcularAfetadas: jest.fn(async () => ({ turmas: [], avisos: [] })) }));
+
 const principal = require('../../databases/sq_principal');
+const prePauta = require('../../services/pedagogia/pre_pauta');
 const feriados = require('../../services/financeiro/feriado');
 
 let regras = [];
@@ -48,7 +51,8 @@ describe('leitura dos dados', () => {
 	test('limpa a descrição sem mudar maiúsculas e lê os S/N', () => {
 		const { dados, problemas } = feriados.lerDados({ ...VALIDO, administrativo: true, ativo: 'N' });
 		expect(problemas).toEqual([]);
-		expect(dados).toEqual({ filial: 1, descricao: 'Natal', data_inicial: '2026-12-25', data_final: '2026-12-25', administrativo: 'S', ativo: 'N' });
+		expect(dados).toEqual({ filial: 1, descricao: 'Natal', data_inicial: '2026-12-25', data_final: '2026-12-25', administrativo: 'S', pedagogico: null, ativo: 'N' });
+		expect(feriados.lerDados({ ...VALIDO, pedagogico: 'S' }).dados.pedagogico).toBe('S');
 	});
 
 	test('ativo vale S quando não vem', () => {
@@ -94,8 +98,8 @@ describe('gravação', () => {
 		expect(novo.codigo).toBe(55);
 		const [insert] = gravacoes;
 		expect(insert.sql).toMatch(/INSERT INTO `dp_pedagogico`\.feriado/);
-		expect(insert.sql).toMatch(/VALUES \(:filial, :descricao, 'False', :administrativo, :data_inicial, :data_final, 'False', :ativo, :hoje, NULL, 0, 0\)/);
-		expect(insert.valores).toMatchObject({ filial: 1, descricao: 'Natal', administrativo: 'False', ativo: 'True' });
+		expect(insert.sql).toMatch(/VALUES \(:filial, :descricao, :pedagogico, :administrativo, :data_inicial, :data_final, 'False', :ativo, :hoje, NULL, 0, 0\)/);
+		expect(insert.valores).toMatchObject({ filial: 1, descricao: 'Natal', pedagogico: 'False', administrativo: 'False', ativo: 'True' });
 	});
 
 	test('altera e grava a data de alteração; devolve antes e depois', async () => {
@@ -106,13 +110,19 @@ describe('gravação', () => {
 		expect(depois).toMatchObject({ descricao: 'Natal (meio período)', ativo: 'N' });
 		const update = gravacoes.find((g) => /^\s*UPDATE/.test(g.sql));
 		expect(update.sql).toMatch(/DATA_ALTERACAO = :hoje WHERE ID_FERIADO = :codigo/);
-		expect(update.valores).toMatchObject({ codigo: 4, descricao: 'Natal (meio período)', ativo: 'False', administrativo: 'True' });
+		expect(update.valores).toMatchObject({ codigo: 4, descricao: 'Natal (meio período)', ativo: 'False', administrativo: 'True', pedagogico: null });
 	});
 
-	test('feriado do Pedagógico (turma ou pedagógico) não é alterado pela web', async () => {
-		prepararFeriados([FERIADO(5, { turma_id: 12, turma: 'TEENS 1', pedagogico: 'S', somente_desktop: 'S' })]);
-		await expect(feriados.alterar('5', VALIDO, SUPERVISOR)).rejects.toMatchObject({ tipo: 'so_desktop' });
-		expect(gravacoes).toEqual([]);
+	test('feriado do Pedagógico (turma ou pedagógico) é alterado e recalcula as turmas do antes e do depois', async () => {
+		const leituras = [FERIADO(5, { turma_id: 12, turma: 'TEENS 1', pedagogico: 'S' }), FERIADO(5, { turma_id: 12, turma: 'TEENS 1', pedagogico: 'S', data_inicial: '2026-12-24', data_final: '2026-12-24' })];
+		quando(/WHERE f\.ID_FERIADO = :codigo/, () => [leituras.length > 1 ? leituras.shift() : leituras[0]]);
+		prePauta.recalcularAfetadas.mockResolvedValueOnce({ turmas: [{ codigo: 12, descricao: 'TEENS 1' }], avisos: [] });
+		const r = await feriados.alterar('5', { ...VALIDO, data_inicial: '2026-12-24', data_final: '2026-12-24', pedagogico: 'S' }, SUPERVISOR);
+		expect(r.recalculo.turmas).toHaveLength(1);
+		const update = gravacoes.find((g) => /^\s*UPDATE/.test(g.sql));
+		expect(update.valores.pedagogico).toBe('True');
+		const [lista] = prePauta.recalcularAfetadas.mock.calls[0];
+		expect(lista.map((f) => [f.turma, f.inicio, f.pedagogico])).toEqual([[12, '2026-12-25', true], [12, '2026-12-24', true]]);
 	});
 
 	test('feriado de empresa não liberada não é encontrado', async () => {
@@ -122,12 +132,12 @@ describe('gravação', () => {
 });
 
 describe('exclusão', () => {
-	test('tudo ou nada: um do Pedagógico bloqueia todos', async () => {
-		prepararFeriados([FERIADO(1), FERIADO(2, { descricao: 'Férias', turma_id: 9, turma: 'KIDS', somente_desktop: 'S' })]);
-		const erro = await feriados.excluir('1,2', SUPERVISOR).catch((e) => e);
-		expect(erro).toMatchObject({ tipo: 'so_desktop' });
-		expect(erro.detalhes.bloqueados).toEqual([{ codigo: 2, nome: 'Férias', usos: ['Pedagógico (turma KIDS)'] }]);
-		expect(gravacoes).toEqual([]);
+	test('feriado do Pedagógico é excluído e recalcula a turma', async () => {
+		prepararFeriados([FERIADO(1), FERIADO(2, { descricao: 'Férias', turma_id: 9, turma: 'KIDS', pedagogico: 'S' })]);
+		const excluidos = await feriados.excluir('1,2', SUPERVISOR);
+		expect(excluidos.map((f) => f.codigo)).toEqual([1, 2]);
+		expect(excluidos.recalculo).toEqual({ turmas: [], avisos: [] });
+		expect(prePauta.recalcularAfetadas.mock.calls[0][0].map((f) => f.turma)).toEqual([0, 9]);
 	});
 
 	test('código inexistente: nada é excluído', async () => {

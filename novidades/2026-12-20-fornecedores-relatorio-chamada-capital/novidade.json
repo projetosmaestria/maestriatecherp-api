@@ -1,0 +1,9 @@
+{
+  "titulo": "Fornecedores: relatório por cidade e chamada de capital",
+  "descricao": "Compra e Estoque > Fornecedores > Fornecedores.\n\nRelatório em PDF: em Exportar > Relatório em PDF, escolha a ordem (como na grid, alfabética ou por código) e marque \"Agrupar por cidade\" para sair um bloco por cidade, com a quantidade de fornecedores de cada uma, como no relatório do SAX desktop. O relatório usa os filtros aplicados na tela.\n\nPara quem tem o módulo Shopping: no menu \"Mais ações\" de cada fornecedor (na linha da grid e na prévia) há \"Agrupar/desagrupar na chamada de capital\", que define se os imóveis do proprietário saem num só faturamento da chamada de capital. A prévia mostra a situação atual, e a grid e o filtro avançado ganham o campo. A troca exige a permissão de alterar fornecedores (002.03) e fica no histórico de alterações do cadastro.",
+  "modulo": 2,
+  "data_inicio": "2026-12-20",
+  "data_fim": "2027-01-19",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-cadastro-de-fornecedores/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

@@ -171,20 +171,22 @@ async function excluirReceberGerado(t, codigo) {
  * ct_pagar), o que não acontece quando ele é inserido em aberto e baixado em seguida.
  */
 async function inserirPagar(t, { filial, documento, fornecedor, valor, data, historico, plano, centro, tipoPagamento, projeto = 0, atividade = 0, pago = false, idApontamento = 0,
-	lancamento = null, competencia = null, serie = 0, parcela = 0 }) {
+	lancamento = null, competencia = null, serie = 0, parcela = 0, comprador = 0 }) {
 	// lancamento/competencia/serie/parcela: pagamento de comissões (services/vendas/comissao_pagamento.js); sem eles, como sempre
 	// (lançamento = vencimento = data, competência do mês da data, sem série e parcela 0)
 	// idApontamento: título do fornecedor gerado pelo apontamento de produção (célula externa, services/ppcp/apontamento.js)
+	// comprador: usuário que gerou o título (pagamento de holerites em lote, services/financeiro/holerite/pagamento.js)
 	const comApontamento = Number(idApontamento) > 0;
+	const comComprador = Number(comprador) > 0;
 	// baixas-somente-leitura: só a baixa (gerarPagamentoBaixado) insere o título já pago
 	return b.inserir(`
 		INSERT INTO ${b.FIN()}.ct_pagar (FILIAL, DOCUMENTO, FORNECEDOR, VALOR, VENCIMENTO, HISTORICO, CENTRO_CUSTO, SERIE, DEPART, VALOR_PAGO,
 		       DATA_PGTO, PARCIAL, PERC_MULTA, PERC_JUROS, DATA_LANCAMENTO, DESCONTO, JUROS, CHAVE_MVTO, PARCELA, ACEITE, TIPO_PAGAMENTO,
-		       COMPETENCIA, IMPRESSO, AGRUP_ORIGEM, AGRUP_DESTINO, PROVISAO, ID_PROJETO, ID_ATIVIDADE${comApontamento ? ', ID_APONTAMENTO' : ''})
+		       COMPETENCIA, IMPRESSO, AGRUP_ORIGEM, AGRUP_DESTINO, PROVISAO, ID_PROJETO, ID_ATIVIDADE${comApontamento ? ', ID_APONTAMENTO' : ''}${comComprador ? ', COMPRADOR' : ''})
 		VALUES (:filial, :documento, :fornecedor, :valor, :data, :historico, :plano, :serie, :centro, :valorPago, :dataPgto, 'N', 0, 0, :lancamento, 0, 0, 0, :parcela, ' ',
-		       :tipoPagamento, :competencia, 'N', 0, 0, 'N', :projeto, :atividade${comApontamento ? ', :idApontamento' : ''})
+		       :tipoPagamento, :competencia, 'N', 0, 0, 'N', :projeto, :atividade${comApontamento ? ', :idApontamento' : ''}${comComprador ? ', :comprador' : ''})
 	`, {
-		idApontamento: Number(idApontamento) || 0,
+		idApontamento: Number(idApontamento) || 0, comprador: Number(comprador) || 0,
 		filial, documento: String(documento || '').slice(0, 30), fornecedor, valor: b.r2(valor), data, historico: b.ascii(historico), plano: plano || 0,
 		centro: centro || 0, tipoPagamento: tipoPagamento || 0, competencia: competencia || b.competencia(data),
 		lancamento: lancamento || data, serie: Number(serie) || 0, parcela: Number(parcela) || 0,
@@ -307,29 +309,36 @@ async function dividirRateio(t, original, novo, { valorOriginal, restante }) {
 }
 
 /**
- * Desfaz a baixa parcial da fatura do cartão (estorno do pagamento): o título original volta a ter o valor inteiro
- * (o dele + o do restante, PARCIAL = 'N'), com o rateio recalculado, e o título do restante sai com o rateio e a
- * aprovação dele. O restante precisa estar em aberto e fora de agrupamento (quem chama confere a fatura seguinte).
+ * Desfaz uma baixa parcial (estorno): o título original volta a ter o valor inteiro (o dele + o do restante,
+ * PARCIAL = 'N'), com o rateio recalculado, e o título do restante sai com o rateio (e, no pagar, a aprovação dele).
+ * O restante precisa estar em aberto e fora de agrupamento. `tipo`: 'P' (padrão: fatura do cartão corporativo, quem
+ * chama confere a fatura seguinte) ou 'R' (transação de pagamentos com recebimentos).
  */
-async function juntarParcial(t, original, restanteId) {
+async function juntarParcial(t, original, restanteId, { tipo = 'P' } = {}) {
+	const tab = tabela(tipo);
+	const colRateio = tipo === 'R' ? 'RECEBER_ID' : 'PAGAR_ID';
 	const [r] = await b.consultar(`SELECT CODIGO AS codigo, VALOR AS valor, IFNULL(VALOR_PAGO, 0) AS valor_pago, IFNULL(AGRUP_DESTINO, 0) AS agrup_destino
-		FROM ${b.FIN()}.ct_pagar WHERE CODIGO = :c FOR UPDATE`, { c: Number(restanteId) || 0 }, t);
+		FROM ${tab} WHERE CODIGO = :c FOR UPDATE`, { c: Number(restanteId) || 0 }, t);
 	if (!r) return null;
 	if (Number(r.valor_pago) > 0 || Number(r.agrup_destino) > 0) {
-		throw new b.ErroBaixa(409, `O saldo levado (título ${r.codigo}) já foi pago ou entrou numa fatura fechada: reabra a fatura seguinte antes de estornar este pagamento.`);
+		throw new b.ErroBaixa(409, tipo === 'R'
+			? `O restante da baixa parcial (título a receber ${r.codigo}) já foi recebido ou agrupado: estorne-o antes.`
+			: `O saldo levado (título ${r.codigo}) já foi pago ou entrou numa fatura fechada: reabra a fatura seguinte antes de estornar este pagamento.`);
 	}
-	const [o] = await b.consultar(`SELECT VALOR AS valor FROM ${b.FIN()}.ct_pagar WHERE CODIGO = :c FOR UPDATE`, { c: Number(original) || 0 }, t);
+	const [o] = await b.consultar(`SELECT VALOR AS valor FROM ${tab} WHERE CODIGO = :c FOR UPDATE`, { c: Number(original) || 0 }, t);
 	const total = b.r2(Number(o && o.valor) + Number(r.valor));
+	const voltarValor = () => b.executar(`UPDATE ${tab} SET VALOR = :total, PARCIAL = 'N' WHERE CODIGO = :c`, { total, c: Number(original) }, t);
 	// Pela conexão do motor da alçada: voltar ao valor de antes não reabre a aprovação do título (já autorizado)
-	await require('../alcada/motor').comMotor(t, () => b.executar(`UPDATE ${b.FIN()}.ct_pagar SET VALOR = :total, PARCIAL = 'N' WHERE CODIGO = :c`, { total, c: Number(original) }, t));
-	const linhas = await b.consultar(`SELECT ID AS id, PERCENTUAL AS percentual FROM ${b.FIN()}.ct_rateio WHERE PAGAR_ID = :c ORDER BY ID`, { c: Number(original) }, t);
+	if (tipo === 'P') await require('../alcada/motor').comMotor(t, voltarValor);
+	else await voltarValor();
+	const linhas = await b.consultar(`SELECT ID AS id, PERCENTUAL AS percentual FROM ${b.FIN()}.ct_rateio WHERE ${colRateio} = :c ORDER BY ID`, { c: Number(original) }, t);
 	const valores = valoresPorPercentual(linhas, total);
 	for (let i = 0; i < linhas.length; i++) {
 		await b.executar(`UPDATE ${b.FIN()}.ct_rateio SET VALOR = :valor, BASE_CALCULO = :base WHERE ID = :id`, { valor: valores[i], base: total, id: linhas[i].id }, t);
 	}
-	await b.executar(`DELETE FROM ${b.FIN()}.ct_rateio WHERE PAGAR_ID = :c`, { c: r.codigo }, t);
-	await b.executar(`DELETE FROM ${b.FIN()}.aprovacao_titulo WHERE PAGAR_ID = :c`, { c: r.codigo }, t).catch((erro) => { if (!/doesn't exist/i.test(erro.message)) throw erro; });
-	await b.executar(`DELETE FROM ${b.FIN()}.ct_pagar WHERE CODIGO = :c`, { c: r.codigo }, t);
+	await b.executar(`DELETE FROM ${b.FIN()}.ct_rateio WHERE ${colRateio} = :c`, { c: r.codigo }, t);
+	if (tipo === 'P') await b.executar(`DELETE FROM ${b.FIN()}.aprovacao_titulo WHERE PAGAR_ID = :c`, { c: r.codigo }, t).catch((erro) => { if (!/doesn't exist/i.test(erro.message)) throw erro; });
+	await b.executar(`DELETE FROM ${tab} WHERE CODIGO = :c`, { c: r.codigo }, t);
 	return { original: Number(original), valor: total, restante: r.codigo, valor_restante: b.r2(r.valor) };
 }
 

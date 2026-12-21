@@ -1,0 +1,176 @@
+// Simulador do SysNF (NFC-e) para o SAX PDV no ambiente demo e nos testes (dados fictícios; nada sai da máquina).
+// Inclui a rota nova da NFC-e em contingência offline (especificação em docs/sysnf/nfce_contingencia.md), que confere a
+// assinatura do XML feita na estação (digest do infNFe e RSA-SHA1 do SignedInfo com o certificado do próprio XML).
+// Sozinho: node demo/sysnf_simulado.js [porta]   (padrão 3049; a empresa do demo usa SYSNF_URL=http://127.0.0.1:3049)
+// Nos testes: const sim = require('./demo/sysnf_simulado').criar(); const porta = await sim.ouvir(0); ... sim.fechar()
+//
+// Rotas imitadas (X-API-Key obrigatório):
+//   GET  /api/v1/emitentes/:cnpj/nfce                 { ambiente }
+//   GET  /api/v1/emitentes/:cnpj/nfce/contingencia    { qrcode_url, url_chave, resp_tec } (rota nova)
+//   POST /api/v1/emitir                               emissão normal (autoriza, rejeita ou fica sem resposta)
+//   POST /api/v1/nfce/contingencia                    XML assinado na estação (rota nova; idempotente pela chave)
+//   GET  /api/v1/nfce/:chave/xml                      nfeProc
+//   GET  /api/v1/consultar?numero=&serie=&cnpj=       { chave_acesso }
+//   GET  /api/v1/consultar-sefaz?chave=               situação na "SEFAZ" (217 quando não consta)
+//   POST /api/v1/cancelar/:numero                     cancelamento
+// Controle dos testes:
+//   POST /_simular/configurar { modo: autorizar|rejeitar|pendente, contingencia: true|false (false = rota nova não existe) }
+//   GET  /_simular/estado      notas e chamadas
+//   POST /_simular/limpar
+const http = require('http');
+const crypto = require('crypto');
+
+const QR_URL = 'http://www.fazenda.pr.gov.br/nfce/qrcode';
+const URL_CHAVE = 'http://www.fazenda.pr.gov.br/nfce/consulta';
+const NS_NFE = 'http://www.portalfiscal.inf.br/nfe';
+const NS_DSIG = 'http://www.w3.org/2000/09/xmldsig#';
+
+const tag = (xml, nome) => {
+	const m = String(xml || '').match(new RegExp(`<${nome}(?:\\s[^>]*)?>([\\s\\S]*?)</${nome}>`));
+	return m ? m[1].trim() : '';
+};
+
+/** Elemento inteiro (da abertura ao fechamento), como está no texto. */
+const elemento = (xml, nome) => {
+	const m = String(xml || '').match(new RegExp(`<${nome}[\\s>][\\s\\S]*?</${nome}>`));
+	return m ? m[0] : '';
+};
+
+/** Forma canônica (C14N) de um elemento já escrito sem espaços entre tags: declara o namespace herdado, se faltar. */
+function canonico(el, ns) {
+	if (!el) return '';
+	return el.replace(/^<([A-Za-z]+)((?:\s[^>]*)?)>/, (m, nome, attrs) => {
+		if (/\sxmlns=/.test(attrs)) return m;
+		const lista = [...attrs.matchAll(/\s([A-Za-z:]+)="([^"]*)"/g)].map((a) => [a[1], a[2]]).sort((a, b) => (a[0] < b[0] ? -1 : 1));
+		return `<${nome} xmlns="${ns}"${lista.map(([k, v]) => ` ${k}="${v}"`).join('')}>`;
+	});
+}
+
+/**
+ * Confere a assinatura da NFC-e como a SEFAZ: o DigestValue é o SHA-1 do infNFe canônico e o SignatureValue é o RSA-SHA1
+ * do SignedInfo canônico com a chave do certificado que vai no próprio XML. Devolve a lista de problemas (vazia = válida).
+ */
+function conferirAssinatura(xml) {
+	const erros = [];
+	const inf = elemento(xml, 'infNFe');
+	const sig = elemento(xml, 'Signature');
+	if (!inf || !sig) return ['XML sem infNFe ou sem assinatura'];
+	const digest = crypto.createHash('sha1').update(canonico(inf, NS_NFE), 'utf8').digest('base64');
+	if (digest !== tag(sig, 'DigestValue')) erros.push(`DigestValue não confere (calculado ${digest})`);
+	const signedInfo = canonico(elemento(sig, 'SignedInfo'), NS_DSIG);
+	const cert = tag(sig, 'X509Certificate').replace(/\s+/g, '');
+	try {
+		const pem = `-----BEGIN CERTIFICATE-----\n${cert.match(/.{1,64}/g).join('\n')}\n-----END CERTIFICATE-----\n`;
+		const ok = crypto.createVerify('RSA-SHA1').update(signedInfo, 'utf8').verify(pem, tag(sig, 'SignatureValue').replace(/\s+/g, ''), 'base64');
+		if (!ok) erros.push('SignatureValue não confere com o certificado');
+	} catch (e) { erros.push(`certificado ilegível: ${e.message}`); }
+	return erros;
+}
+
+function criar() {
+	const notas = new Map(); // chave → { chave, numero, serie, cnpj, situacao, xml, contingencia }
+	const chamadas = [];
+	const conf = { modo: 'autorizar', contingencia: true };
+	let protocolo = 141260000012345;
+
+	const nfeProc = (n) => {
+		if (n.xml) {
+			const nfe = elemento(n.xml, 'NFe');
+			return `<?xml version="1.0" encoding="UTF-8"?><nfeProc xmlns="${NS_NFE}" versao="4.00">${nfe}<protNFe versao="4.00"><infProt><tpAmb>2</tpAmb><chNFe>${n.chave}</chNFe><dhRecbto>${new Date().toISOString()}</dhRecbto><nProt>${n.protocolo}</nProt><cStat>100</cStat><xMotivo>Autorizado o uso da NF-e</xMotivo></infProt></protNFe></nfeProc>`;
+		}
+		return `<?xml version="1.0"?><nfeProc><NFe><infNFe><ide><tpEmis>1</tpEmis><dhEmi>${new Date().toISOString()}</dhEmi></ide><total><ICMSTot><vTotTrib>0.00</vTotTrib></ICMSTot></total></infNFe><infNFeSupl><qrCode><![CDATA[${QR_URL}?p=${n.chave}|2|2|1|ABCDEF]]></qrCode><urlChave>${URL_CHAVE}</urlChave></infNFeSupl></NFe><protNFe><infProt><dhRecbto>${new Date().toISOString()}</dhRecbto><nProt>${n.protocolo}</nProt></infProt></protNFe></nfeProc>`;
+	};
+	const chaveNormal = (cnpj, serie, numero) => {
+		const k = `412612${String(cnpj).padStart(14, '0')}65${String(serie).padStart(3, '0')}${String(numero).padStart(9, '0')}1${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
+		let soma = 0; let peso = 2;
+		for (let i = k.length - 1; i >= 0; i -= 1) { soma += Number(k[i]) * peso; peso = peso === 9 ? 2 : peso + 1; }
+		const resto = soma % 11;
+		return k + (resto < 2 ? 0 : 11 - resto);
+	};
+
+	const servidor = http.createServer((req, res) => {
+		let corpo = '';
+		req.on('data', (d) => { corpo += d; });
+		req.on('end', () => {
+			const u = new URL(req.url, 'http://x');
+			const p = u.pathname;
+			let j = {};
+			try { j = corpo ? JSON.parse(corpo) : {}; } catch (e) { j = {}; }
+			chamadas.push({ metodo: req.method, caminho: req.url, quando: new Date().toISOString() });
+			const json = (st, o) => { res.writeHead(st, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
+			let m;
+			if (p === '/_simular/configurar') { Object.assign(conf, j); return json(200, conf); }
+			if (p === '/_simular/estado') return json(200, { conf, notas: [...notas.values()].map(({ xml, ...n }) => n), chamadas });
+			if (p === '/_simular/limpar') { notas.clear(); chamadas.length = 0; return json(200, {}); }
+			if (!req.headers['x-api-key']) return json(401, { sucesso: false, erro: 'X-API-Key ausente' });
+
+			if ((m = p.match(/^\/api\/v1\/emitentes\/(\d+)\/nfce$/))) return json(200, { sucesso: true, ambiente: 'homologacao' });
+			if ((m = p.match(/^\/api\/v1\/emitentes\/(\d+)\/nfce\/contingencia$/))) {
+				if (!conf.contingencia) return json(404, { erro: 'Rota não encontrada', sucesso: false });
+				return json(200, { sucesso: true, ambiente: 'homologacao', tp_amb: '2', uf: 'PR', qrcode_url: QR_URL, url_chave: URL_CHAVE, versao_qrcode: '2', resp_tec: { cnpj: '11222333000181', contato: 'Suporte Demo', email: 'suporte@demo.com.br', fone: '4433334444' } });
+			}
+			if (p === '/api/v1/emitir' && req.method === 'POST') {
+				const chave = chaveNormal(j.empresa_cnpj || '0', j.serie || 1, j.numero || 1);
+				const n = { chave, numero: Number(j.numero), serie: Number(j.serie), cnpj: j.empresa_cnpj, protocolo: String(protocolo += 1) };
+				if (conf.modo === 'rejeitar') { n.situacao = 'nao_consta'; notas.set(chave, n); return json(200, { situacao: 'rejeitada', chave_acesso: chave, cStat: '702', mensagem: 'Rejeição: teste do simulador' }); }
+				if (conf.modo === 'pendente') { n.situacao = 'autorizada'; notas.set(chave, n); res.destroy(); return undefined; }
+				n.situacao = 'autorizada'; notas.set(chave, n);
+				return json(200, { sucesso: true, situacao: 'autorizada', chave_acesso: chave, protocolo: n.protocolo });
+			}
+			if (p === '/api/v1/nfce/contingencia' && req.method === 'POST') {
+				if (!conf.contingencia) return json(404, { erro: 'Rota não encontrada', sucesso: false });
+				const chave = String(j.chave_acesso || '');
+				const ja = notas.get(chave);
+				if (ja) return json(200, { sucesso: true, situacao: ja.situacao === 'nao_consta' ? 'rejeitada' : ja.situacao, chave_acesso: chave, protocolo: ja.protocolo, reenvio_idempotente: true });
+				const outra = [...notas.values()].find((n) => n.numero === Number(j.numero) && n.serie === Number(j.serie) && n.cnpj === j.empresa_cnpj);
+				if (outra) return json(409, { sucesso: false, codigo: 'numero_ja_utilizado', erro: 'Número já utilizado', chave_acesso: outra.chave });
+				const xml = String(j.xml || '');
+				const erros = [];
+				if (!xml.includes(`Id="NFe${chave}"`)) erros.push({ codigo: 'chave_divergente', descricao: 'A chave do XML não é a informada' });
+				if (tag(xml, 'tpEmis') !== '9') erros.push({ codigo: 'tpemis', descricao: 'O XML não é de contingência offline (tpEmis 9)' });
+				for (const e of conferirAssinatura(xml)) erros.push({ codigo: 'assinatura_invalida', descricao: e });
+				if (erros.length) return json(422, { sucesso: false, codigo: 'xml_invalido', erro: 'XML recusado', erros });
+				const n = { chave, numero: Number(j.numero), serie: Number(j.serie), cnpj: j.empresa_cnpj, contingencia: true, xml, protocolo: String(protocolo += 1) };
+				if (conf.modo === 'rejeitar') { n.situacao = 'nao_consta'; notas.set(chave, n); return json(200, { sucesso: true, situacao: 'rejeitada', chave_acesso: chave, cStat: '702', mensagem: 'Rejeição: teste do simulador' }); }
+				if (conf.modo === 'pendente') { n.situacao = 'pendente'; notas.set(chave, n); return json(202, { sucesso: true, situacao: 'pendente', chave_acesso: chave }); }
+				n.situacao = 'autorizada'; notas.set(chave, n);
+				return json(200, { sucesso: true, situacao: 'autorizada', chave_acesso: chave, protocolo: n.protocolo, cStat: '100', mensagem: 'Autorizado o uso da NF-e', xml: nfeProc(n) });
+			}
+			if ((m = p.match(/^\/api\/v1\/nfce\/(\d{44})\/xml$/))) {
+				const n = notas.get(m[1]);
+				if (!n || n.situacao === 'nao_consta') return json(404, { sucesso: false, erro: 'não encontrada' });
+				res.writeHead(200, { 'content-type': 'application/xml' });
+				return res.end(nfeProc(n));
+			}
+			if (p === '/api/v1/consultar') {
+				const n = [...notas.values()].find((x) => String(x.numero) === u.searchParams.get('numero'));
+				return n ? json(200, { sucesso: true, chave_acesso: n.chave }) : json(404, { sucesso: false, erro: 'não encontrada' });
+			}
+			if (p === '/api/v1/consultar-sefaz') {
+				const n = notas.get(u.searchParams.get('chave'));
+				if (!n || n.situacao === 'nao_consta') return json(404, { sucesso: false, situacao: 'nao_consta', sefaz: { cStat: '217', xMotivo: 'NF-e não consta na base' } });
+				return json(200, { sucesso: true, situacao: n.situacao, protocolo: n.protocolo, sefaz: { cStat: n.situacao === 'cancelada' ? '101' : '100' } });
+			}
+			if ((m = p.match(/^\/api\/v1\/cancelar\/(\d+)$/))) {
+				const n = [...notas.values()].find((x) => String(x.numero) === m[1]);
+				if (!n) return json(404, { sucesso: false, erro: 'não encontrada' });
+				n.situacao = 'cancelada';
+				return json(200, { sucesso: true, situacao: 'cancelada', protocolo: String(protocolo += 1) });
+			}
+			return json(404, { erro: 'Rota não encontrada', sucesso: false });
+		});
+	});
+
+	return {
+		notas, chamadas, conf,
+		ouvir: (porta = 3049) => new Promise((ok) => { servidor.listen(porta, '127.0.0.1', () => ok(servidor.address().port)); }),
+		fechar: () => new Promise((ok) => servidor.close(() => ok())),
+	};
+}
+
+module.exports = { criar, conferirAssinatura, canonico };
+
+if (require.main === module) {
+	const porta = Number(process.argv[2]) || 3049;
+	criar().ouvir(porta).then((p) => console.log(`SysNF simulado em http://127.0.0.1:${p}`));
+}

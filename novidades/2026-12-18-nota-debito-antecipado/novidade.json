@@ -1,0 +1,12 @@
+{
+  "titulo": "Notas de débito de pagamentos antecipados",
+  "descricao": "A partir de 2027, todo recebimento antecipado de cliente precisa de uma nota de débito (NF-e) em até 5 dias, no máximo até o dia 3 do mês seguinte, salvo quando a nota da venda sai em até 5 dias do recebimento.\nAgora a antecipação fica ligada ao pedido de venda e o SAX controla as pendências: a tela lista os recebimentos que precisam da nota, com o prazo de cada um, e emite a nota de débito com os itens do pedido proporcionais ao valor recebido. Ao faturar o pedido, a nota da venda referencia as notas de débito, e as antecipações faturadas no prazo ficam dispensadas. Um aviso diário lembra das notas vencidas ou que vencem no dia.\nOnde fica: Venda e Faturamento > Faturamento > Notas de débito de antecipações. Configure a transação e a série em Empresas > Parâmetros da empresa.",
+  "modulo": 1,
+  "data_inicio": "2026-12-18",
+  "data_fim": "2027-01-31",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-notas-de-debito-de-antecipacoes/",
+  "imagens": [
+    "1.png",
+    "2.png"
+  ]
+}

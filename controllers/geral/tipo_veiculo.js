@@ -18,7 +18,7 @@ const servico = require('../../services/geral/tipo_veiculo');
  *   DELETE /tipo_veiculos/:ids       excluir, tudo ou nada
  */
 
-const LOG = { tabela: 'cad_tipoveiculo', entidade: 'Tipo de veículo', rotulos: { descricao: 'Descrição', valor_km: 'Valor por km' } };
+const LOG = { tabela: 'cad_tipoveiculo', entidade: 'Tipo de veículo', rotulos: { descricao: 'Descrição', valor_km: 'Valor por km', ativo: 'Ativo' } };
 const SEM_TABELA = 'Este banco ainda não tem o cadastro de tipos de veículo. Atualize o MaestriaTech desktop e abra a tela de novo.';
 
 function responderErro(res, erro, contexto) {
@@ -34,7 +34,9 @@ function responderErro(res, erro, contexto) {
 
 const codigoDe = (v) => Number(helper.verificarDecodificarPk(v)) || 0;
 const moeda = (v) => `R$ ${(Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const paraLog = (r) => (r ? { descricao: r.descricao, ...(r.tem_valor_km ? { valor_km: moeda(r.valor_km) } : {}) } : null);
+const paraLog = (r) => (r ? {
+	descricao: r.descricao, ...(r.tem_valor_km ? { valor_km: moeda(r.valor_km) } : {}), ...(r.tem_ativo ? { ativo: r.ativo === 'N' ? 'Não' : 'Sim' } : {}),
+} : null);
 
 module.exports.index = async function (req, res) {
 	try {
@@ -49,7 +51,7 @@ module.exports.index = async function (req, res) {
 module.exports.filtros = async function (req, res) {
 	try {
 		const est = await servico.estrutura();
-		res.json({ campos: catalogoPublico(servico.catalogo.campos(est)), atalhos: servico.catalogo.ATALHOS.filter((a) => est.valorKm || !/km/i.test(a.nome)), valor_km: est.valorKm });
+		res.json({ campos: catalogoPublico(servico.catalogo.campos(est)), atalhos: servico.catalogo.ATALHOS.filter((a) => (est.valorKm || !/km/i.test(a.nome)) && (est.ativo || a.nome !== 'Inativos')), valor_km: est.valorKm, ativo: est.ativo });
 	} catch (erro) {
 		responderErro(res, erro, 'carregar os filtros avançados');
 	}

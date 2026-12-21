@@ -48,7 +48,7 @@ const LOG = {
         centro_custo_conciliadora_id: "Centro de custo da taxa (Conciliadora)", tipo_pagamento_conciliadora_id: "Tipo de pagamento da taxa (Conciliadora)",
         plano_antecipacao_conciliadora_id: "Plano financeiro da antecipação (Conciliadora)", centro_antecipacao_conciliadora_id: "Centro de custo da antecipação (Conciliadora)",
         // Campos do desktop (DESKTOP, abaixo): mesmos rótulos da tela
-        limite: "Limite", valor_automatico: "Preencher o valor pago na baixa de recebimento", pix: "Movimenta Pix",
+        limite: "Limite", valor_automatico: "Preencher o valor pago na baixa de recebimento", pix: "Movimenta Pix", chave_pix: "Chave Pix",
         plano_financeiro_pix_id: "Plano financeiro do Pix", centro_custo_pix_id: "Centro de custo do Pix",
         tipo_carteira: "Tipo da carteira", codigo_carteira: "Código da carteira", codigo_convenio: "Código do convênio",
         conta_contabil_id: "Conta contábil", historico_recebimento_id: "Histórico padrão no recebimento", historico_pagamento_id: "Histórico padrão no pagamento",
@@ -260,6 +260,8 @@ const DESKTOP = {
     limite: { coluna: "LIMITE", tipo: "moeda", rotulo: "Limite" },
     valor_automatico: { coluna: "VLR_AUT", tipo: "sn", rotulo: "Preencher o valor pago na baixa de recebimento" },
     pix: { coluna: "PIX", tipo: "sn", rotulo: "Movimenta Pix" },
+    // Só do SAX Web (script_pdv.sql, seção 8): chave do QR Code estático do SAX PDV
+    chave_pix: { coluna: "CHAVE_PIX", tipo: "chave_pix", rotulo: "Chave Pix" },
     plano_financeiro_pix_id: {
         coluna: "ID_PLANOFINANCEIRO_PIX", tipo: "vinculo", rotulo: "Plano financeiro do Pix",
         tabela: () => `${P()}_principal.plano_financeiro`, chave: "CODIGO", nome: "TRIM(NOME)", ativo: "ATIVO = 'S'",
@@ -388,6 +390,11 @@ async function montarDesktop(corpo, atual, atualDesktop, tipoConta, problemas) {
             const r = projuris.validar(texto, "texto");
             if (r.problema) problemas.push(r.problema);
             else dados[campo] = r.valor;
+        } else if (d.tipo === "chave_pix") {
+            // CPF, CNPJ, e-mail, celular ou chave aleatória, gravada como o banco usa (só números, +55..., minúsculas)
+            const chave = texto ? require("../../services/vendas/pdv/pix/brcode").normalizarChave(texto) : null;
+            if (texto && !chave) problemas.push(`${d.rotulo} inválida: informe o CPF, o CNPJ, o e-mail, o celular com DDD ou a chave aleatória`);
+            else dados[campo] = chave ? chave.chave : "";
         } else if (d.tipo === "texto") {
             if (texto.length > d.max) problemas.push(`${d.rotulo} aceita no máximo ${d.max} caracteres`);
             else dados[campo] = texto;

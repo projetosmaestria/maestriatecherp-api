@@ -103,6 +103,10 @@ function mockRotear(sql, r = {}, tipo) {
 	if (/^DELETE FROM demo_principal\.item_cotacao_frete_pedido/.test(s)) return ok();
 	if (/^INSERT INTO demo_principal\.item_cotacao_frete_pedido/.test(s)) { banco.volumes.push({ ...r }); return ok(); }
 	if (/etiqueta_modelo/.test(s)) return [];
+	// Nextop (separação de pedidos com leitor)
+	if (/FROM demo_principal\.integracao_nextop/.test(s)) return banco.nextop ? [banco.nextop] : [];
+	if (/SELECT TRIM\(NOME\) NOME, TRIM\(CPF\) CPF FROM demo_publico\.cad_clie/.test(s)) return [{ NOME: 'Cliente Exemplo', CPF: '123.456.789-09' }];
+	if (/SELECT SEQUENCIA, UNITARIO FROM demo_principal\.pro_orca/.test(s)) return (banco.proOrca[r.p] || []).map((i, n) => ({ SEQUENCIA: i.SEQUENCIA, UNITARIO: 10.5 + n }));
 	throw new Error(`SQL não simulado: ${s.slice(0, 160)}`);
 }
 
@@ -110,7 +114,7 @@ jest.mock('../../databases/sq_principal', () => ({
 	query: jest.fn(async (sql, o = {}) => mockRotear(sql, o.replacements || {}, o.type)),
 	transaction: jest.fn(async () => ({ commit: jest.fn(async () => {}), rollback: jest.fn(async () => {}) })),
 }));
-jest.mock('../../utils/banco_empresa', () => ({ prefixo: () => 'demo' }));
+jest.mock('../../utils/banco_empresa', () => ({ prefixo: () => 'demo', multiEmpresa: () => false }));
 const mockPermissoes = {};
 jest.mock('../../utils/helper.util', () => ({
 	verificarDecodificarPk: (v) => v,
@@ -205,6 +209,24 @@ describe('permissões e filial', () => {
 		expect((await erro(conferencia.autorizar(req(), { usuario: 'bruno', senha: 'b', permissao: '580.02', pedido: 100 }))).status).toBe(403);
 		acesso.verificarLogin.mockResolvedValue({ ok: false, mensagem: 'Usuário ou senha inválidos.' });
 		expect((await erro(conferencia.autorizar(req(), { usuario: 'x', senha: 'y', permissao: '580.02', pedido: 100 }))).status).toBe(401);
+	});
+});
+
+describe('Nextop na separação de pedidos', () => {
+	test('sem a integração ou sem o envio da separação: nextop null', async () => {
+		expect((await abrir(req())).nextop).toBeNull();
+	});
+	test('integração ligada sem o envio da separação de pedidos: nextop null', async () => {
+		banco.nextop = { ID: 1, ATIVO: 'S', SERVIDOR: '192.168.0.10', PORTA: 8090, INTEGRAR_PEDIDO: 'N', CAIXA_PEDIDO_ID: 0 };
+		expect((await abrir(req())).nextop).toBeNull();
+	});
+	test('com o envio da separação: caixa dos pedidos, cliente e preços por sequência', async () => {
+		banco.nextop = { ID: 1, ATIVO: 'S', SERVIDOR: '192.168.0.10', PORTA: 8091, INTEGRAR_PEDIDO: 'S', CAIXA_PEDIDO_ID: 9 };
+		const r = await abrir(req());
+		expect(r.nextop).toEqual({
+			ativo: true, servidor: '192.168.0.10', porta: 8091, caixa: 9,
+			cliente_documento: '12345678909', cliente_nome: 'Cliente Exemplo', precos: { 1: 10.5, 2: 11.5 },
+		});
 	});
 });
 

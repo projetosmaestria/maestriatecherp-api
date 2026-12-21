@@ -62,7 +62,7 @@ function ordem(q, tributo, e, extras) {
 
 const CAMPOS = (x) => `D.ID, D.FILIAL, D.NOTA, D.TIPO, D.CHAVE, D.MODELO, D.NUMERO, D.SERIE, D.EMITENTE_DOC, D.EMITENTE_NOME, D.EMITENTE_REGIME, D.FINALIDADE,
 	DATE_FORMAT(D.EMISSAO, '%Y-%m-%d') EMISSAO, DATE_FORMAT(D.ENTRADA, '%Y-%m-%d') ENTRADA, D.VALOR, D.ORIGEM_XML, D.TEM_IBSCBS, D.MONOFASICO, D.SEM_DIREITO_MANUAL, D.SEM_DIREITO_MOTIVO,
-	TRIM(EM.NOME_REDUZ) EMPRESA_NOME, DATE_FORMAT(O.PERIODO, '%Y-%m') PERIODO, O.DOCUMENTO_ID INFORMADO, ${x.destacado} DESTACADO, ${x.semDireito} SEM_DIREITO, ${x.estorno} ESTORNO, ${x.esperado} ESPERADO,
+	TRIM(EM.NOME_REDUZ) EMPRESA_NOME, DATE_FORMAT(O.PERIODO, '%Y-%m') PERIODO, O.DOCUMENTO_ID INFORMADO, ${x.destacado} DESTACADO, ${x.presumido} PRESUMIDO, ${x.semDireito} SEM_DIREITO, ${x.estorno} ESTORNO, ${x.esperado} ESPERADO,
 	${x.apurado} APURADO, ${x.apropriado} APROPRIADO, ${x.aApropriar} A_APROPRIAR, ${x.saldo} SALDO, ${x.utilizado} UTILIZADO, ${x.situacao} SITUACAO`;
 
 function montar(l) {
@@ -74,7 +74,7 @@ function montar(l) {
 		emitente: l.EMITENTE_NOME || '', emitente_doc: formatarDoc(l.EMITENTE_DOC || ''), regime: l.EMITENTE_REGIME, regime_rotulo: cat.REGIMES[l.EMITENTE_REGIME] || '',
 		finalidade: l.FINALIDADE, finalidade_rotulo: cat.FINALIDADES[l.FINALIDADE] || '', emissao: l.EMISSAO, entrada: l.ENTRADA, valor: r2(l.VALOR), origem_xml: l.ORIGEM_XML, origem_xml_rotulo: ORIGENS_XML[l.ORIGEM_XML],
 		tem_ibscbs: l.TEM_IBSCBS === 'S', monofasico: l.MONOFASICO === 'S', sem_direito_manual: l.SEM_DIREITO_MANUAL === 'S', sem_direito_motivo: l.SEM_DIREITO_MOTIVO || '',
-		destacado: r2(l.DESTACADO), sem_direito: r2(l.SEM_DIREITO), estorno: r2(l.ESTORNO), esperado: r2(l.ESPERADO), informado, periodo: l.PERIODO,
+		destacado: r2(l.DESTACADO), presumido: r2(l.PRESUMIDO), sem_direito: r2(l.SEM_DIREITO), estorno: r2(l.ESTORNO), esperado: r2(l.ESPERADO), informado, periodo: l.PERIODO,
 		apurado: fisco(l.APURADO), apropriado: fisco(l.APROPRIADO), a_apropriar: fisco(l.A_APROPRIAR), saldo: fisco(l.SALDO), utilizado: fisco(l.UTILIZADO), situacao: l.SITUACAO, situacao_rotulo: SITUACOES[l.SITUACAO] || '',
 	};
 }
@@ -156,6 +156,7 @@ function avisos(d, { exigirExtincao, sax, tributo }) {
 	if (d.situacao === 'SEM_CREDITO' && !d.sem_direito_manual && !d.destacado) a.push(`O fornecedor não destacou ${tributo} no XML.`);
 	if (d.sem_direito_manual && d.apropriado) a.push(`${fisco} mostra ${r(d.apropriado)} apropriados nesta nota marcada como sem direito. Avalie com o contador o estorno.`);
 	if (d.situacao === 'CANCELADO' && d.apropriado) a.push(`A nota está cancelada no MaestriaTech, mas ${fisco.toLowerCase()} mostra ${r(d.apropriado)} apropriados.`);
+	if (d.presumido) a.push(`${r(d.presumido)} de crédito presumido de ${tributo} informado nesta nota, emitida pela própria empresa, entram no esperado.`);
 	if (d.monofasico) a.push('A nota tem itens com tributação monofásica. Esse valor não entra no total destacado.');
 	if (!exigirExtincao) a.push('O parâmetro que exige o pagamento do tributo pelo fornecedor está desligado nesta empresa.');
 	if (sax !== null && Math.abs(sax - d.destacado) > 0.05) a.push(`A nota no MaestriaTech está com ${r(sax)} de ${tributo} e o XML tem ${r(d.destacado)}. O cálculo usa o XML.`);

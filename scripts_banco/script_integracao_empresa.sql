@@ -386,9 +386,9 @@ SET @sql := IF((SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHE
   'DO 0');
 PREPARE comando FROM @sql; EXECUTE comando; DEALLOCATE PREPARE comando;
 
--- Balança: integracao_balanca.INTEGRACAO_ATIVA
-SET @sql := IF((SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = '${DB_PREFIX}_principal' AND TABLE_NAME = 'integracao_balanca' AND COLUMN_NAME IN ('INTEGRACAO_ATIVA', 'FILIAL')) = 2,
-  'INSERT IGNORE INTO `${DB_PREFIX}_principal`.`integracao_empresa` (EMPRESA_ID, INTEGRACAO, ATIVO, DATA_ATIVACAO) SELECT DISTINCT t.`FILIAL`, ''balanca'', ''S'', NOW() FROM `${DB_PREFIX}_principal`.`integracao_balanca` t JOIN `${DB_PREFIX}_principal`.`empresas` e ON e.`FILIAL` = t.`FILIAL` WHERE t.`INTEGRACAO_ATIVA` IN (''S'')',
+-- Balança: balancas.INTEGRACAO_ATIVA (a "Integração ativa" da empresa; integracao_balanca é o vínculo de cada produto)
+SET @sql := IF((SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = '${DB_PREFIX}_principal' AND TABLE_NAME = 'balancas' AND COLUMN_NAME IN ('INTEGRACAO_ATIVA', 'FILIAL')) = 2,
+  'INSERT IGNORE INTO `${DB_PREFIX}_principal`.`integracao_empresa` (EMPRESA_ID, INTEGRACAO, ATIVO, DATA_ATIVACAO) SELECT DISTINCT t.`FILIAL`, ''balanca'', ''S'', NOW() FROM `${DB_PREFIX}_principal`.`balancas` t JOIN `${DB_PREFIX}_principal`.`empresas` e ON e.`FILIAL` = t.`FILIAL` WHERE t.`INTEGRACAO_ATIVA` IN (''S'')',
   'DO 0');
 PREPARE comando FROM @sql; EXECUTE comando; DEALLOCATE PREPARE comando;
 

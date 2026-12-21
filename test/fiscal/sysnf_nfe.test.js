@@ -27,7 +27,7 @@ jest.mock('../../services/fiscal/sysnf/nfe_payload', () => ({
 	}),
 }));
 
-const mockDb = { nf: {}, param: {}, empresa: {}, xml: [], xmlNfe: '', destinatario: {} };
+const mockDb = { nf: {}, param: {}, empresa: {}, xml: [], xmlNfe: '', destinatario: {}, referencias: [], notaDebito: {} };
 jest.mock('../../services/fiscal/sysnf/banco', () => {
 	const norm = (s) => s.replace(/\s+/g, ' ');
 	return {
@@ -46,7 +46,10 @@ jest.mock('../../services/fiscal/sysnf/banco', () => {
 			if (/dados_cliente_nfce/.test(s)) return [];
 			if (/FROM teste_principal\.mvto_produtos MP/.test(s)) return [];
 			if (/FROM teste_financeiro\.ct_receb CR/.test(s)) return [];
-			if (/fatur_refer/.test(s)) return [];
+			if (/information_schema/.test(s)) return [{ ...mockDb.notaDebito.estrutura }];
+			if (/SELECT T\.TIPO_NOTA_DEBITO FROM teste_principal\.cad_nf/.test(s)) return [{ TIPO_NOTA_DEBITO: mockDb.notaDebito.tipo }];
+			if (/fatur_refer FR JOIN teste_principal\.cad_nf D/.test(s)) return mockDb.notaDebito.referenciadas.map((r) => ({ ...r }));
+			if (/fatur_refer/.test(s)) return mockDb.referencias.map((c) => ({ CHAVE_NFE: c }));
 			if (/SELECT XML_NFE FROM teste_principal\.xml_fatur/.test(s)) return mockDb.xmlNfe ? [{ XML_NFE: mockDb.xmlNfe }] : [];
 			if (/SELECT CODIGO FROM teste_principal\.xml_fatur/.test(s)) return mockDb.xml.length ? [{ CODIGO: 1 }] : [];
 			throw new Error(`consulta não prevista: ${s.slice(0, 120)}`);
@@ -132,6 +135,7 @@ beforeEach(() => {
 			SYSNF_TOKEN_EMITENTE: 'et_EMITENTE_SEGREDO', SYSNF_TIPOS: 'nfse,nfce,nfe',
 		},
 		xml: [], xmlNfe: '', destinatario: { documento: '12345678000195', nome: 'Cliente' },
+		referencias: [], notaDebito: { estrutura: { coluna: 0, tabela: 0 }, tipo: null, referenciadas: [] },
 	});
 });
 afterEach(() => { expect(naoPrevistas).toEqual([]); });
@@ -660,5 +664,35 @@ describe('parte HTTP', () => {
 		await ctrlNota.nfe.previa(req(), res);
 		expect(res.statusCode).toBe(200);
 		expect(res.corpo.pronto).toBe(true);
+	});
+});
+
+// Nota de débito de pagamento antecipado (chamado 52508): só leitura para o envio ao SysNF
+describe('nota de débito de pagamento antecipado', () => {
+	const { notaDebitoDoFaturamento } = require('../../services/fiscal/sysnf/nfe');
+	const DEBITO = '41261207266363000112550010000000081000000087';
+	const OUTRA = '41261207266363000112550010000000051000000051';
+
+	test('sem a estrutura do banco: nenhuma nota é de débito', async () => {
+		expect(await notaDebitoDoFaturamento(700)).toEqual({ notaDebito: null, pagamentosAntecipados: [] });
+	});
+
+	test('transação marcada: finNFe 6 e tpNFDebito 06', async () => {
+		Object.assign(mockDb.notaDebito, { estrutura: { coluna: 1, tabela: 1 }, tipo: 'PAGAMENTO_ANTECIPADO' });
+		const r = await notaDebitoDoFaturamento(700);
+		expect(r.notaDebito).toEqual({ tipo: 'PAGAMENTO_ANTECIPADO', finNFe: '6', tpNFDebito: '06' });
+		expect(r.pagamentosAntecipados).toEqual([]);
+	});
+
+	test('venda: as notas de débito referenciadas saem do NFref e ficam em pagamentosAntecipados', async () => {
+		Object.assign(mockDb.notaDebito, {
+			estrutura: { coluna: 1, tabela: 1 }, tipo: null,
+			referenciadas: [{ nota: 99102, chave: DEBITO, pedido: 165, valor: '200.00' }],
+		});
+		mockDb.referencias = [DEBITO, OUTRA];
+		const dados = await sysnf.nfe.carregarDados(700);
+		expect(dados.referencias).toEqual([OUTRA]);
+		expect(dados.notaDebito).toBeNull();
+		expect(dados.pagamentosAntecipados).toEqual([{ nota: 99102, chave: DEBITO, pedido: 165, valor: 200 }]);
 	});
 });

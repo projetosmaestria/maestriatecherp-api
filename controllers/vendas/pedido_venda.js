@@ -10,6 +10,7 @@ const regrasVenda = require('./pedido_venda_parametros');
 const formularioVenda = require('./pedido_venda_formulario');
 const pedidoVersao = require('../../services/vendas/pedido_versao');
 const statusPedido = require('../../services/vendas/status_pedido');
+const estoque = require('../../services/estoque/movimento');
 
 /*
  * Vendas > Orçamentos, Ordens de serviço e Pedidos (SAX Web). Uma tabela só no SAX desktop: cad_orca (cabeçalho),
@@ -316,6 +317,7 @@ module.exports.index = async function (req, res) {
 			       NULLIF(TRIM(c.ID_INTERNA), '') AS id_interna, tp.TIPO AS tipo_pedido_nome, tos.DESCRICAO AS tipo_os_nome,
 			       IF(c.DESTACAR = 'S', 'S', 'N') AS destacar, IF(c.PRONTA_ENTREGA = 'S', 'S', 'N') AS pronta_entrega,
 			       ${dataSql('c.DATA_APROV', 'data_aprovacao')},
+			       IF(${filtrosVenda.aguardandoAprovacaoSql()}, 'S', 'N') AS aguardando_aprovacao,
 			       (SELECT COUNT(*) FROM ${P()}_principal.pro_orca p WHERE p.ORCAMENTO = c.CODIGO) AS itens,
 			       (SELECT COUNT(*) FROM ${P()}_principal.ser_orca s WHERE s.ORCAMENTO = c.CODIGO) AS servicos
 			       ${extrasContrato}
@@ -488,6 +490,10 @@ async function mudarSituacao(req, res, nome) {
 		if (nome === 'cancelar') await require('../../services/integracao/magento2/retorno').aoCancelarPedido(codigo, transaction);
 		// Pedido da Loja Integrada (empresa processada pela web): idem, situação pedido_cancelado na loja pela fila
 		if (nome === 'cancelar') await require('../../services/integracao/lojaintegrada/retorno').aoCancelarPedido(codigo, transaction);
+		// Pedido da Mercos: pendência para cancelar na Mercos (fila da empresa: web ou desktop)
+		if (nome === 'cancelar') await require('../../services/integracao/mercos/retorno').aoCancelarPedido(codigo, transaction);
+		// Pedido da AnyMarket (empresa processada pela web): idem, CANCELED na AnyMarket pela fila
+		if (nome === 'cancelar') await require('../../services/integracao/anymarket/retorno').aoCancelarPedido(codigo, transaction);
 		return { status: 200 };
 	});
 	if (resultado.negado) return semPermissao(res, 'estornar pedidos que já tiveram produtos separados', PERMISSAO.estornar_separado);
@@ -555,6 +561,8 @@ async function trocarStatus(req, codigo, status, { verificarAcesso = true, apeli
 			codigo, de: Number(r.status) || 0, para: status, descricaoPara: novo.descricao, apelido: quem.apelido,
 			computador: req.computadorAuditoria || 'MaestriaTech', origem: origem || 'alterado pelo usuário',
 		});
+		// Pedido da Mercos: pendência para enviar o status novo (só vai o status marcado "Site")
+		await require('../../services/integracao/mercos/retorno').aoTrocarStatus(codigo, transaction);
 		return { status: 200 };
 	});
 	if (resultado.status !== 200 || resultado.igual) return { ...resultado, descricao: novo.descricao };
@@ -591,7 +599,10 @@ module.exports.status = async function (req, res) {
 };
 
 // Partes do orçamento apagadas junto com ele (as demais tabelas ligadas por chave estrangeira bloqueiam a exclusão)
+// Tabelas filhas apagadas junto (pela coluna ORCAMENTO; comis_orca liga pelo COD_PED). comis_orca e a separação de lotes
+// (lotes_series_orca, pela rotina única de estoque) entraram na revisão do banco de 18/12/2026: ficavam órfãs.
 const PARTES = ['pro_orca', 'ser_orca', 'par_orca', 'obs_orc', 'grad_orca', 'hist_orc', 'vend_orca', 'comp_orca'];
+const PARTES_POR_PEDIDO = ['comis_orca'];
 
 /**
  * DELETE /pedidos_venda/:ids (lista separada por vírgula) — só orçamentos e OS em aberto ou reprovados, sem nada
@@ -637,6 +648,10 @@ module.exports.excluir = async function (req, res) {
 				for (const tabela of PARTES) {
 					await executar(`DELETE FROM ${P()}_principal.${tabela} WHERE ORCAMENTO IN (:codigos)`, { codigos }, transaction);
 				}
+				for (const tabela of PARTES_POR_PEDIDO) {
+					await executar(`DELETE FROM ${P()}_principal.${tabela} WHERE COD_PED IN (:codigos)`, { codigos }, transaction);
+				}
+				for (const orcamento of codigos) await estoque.apagarReservaLotesOrca({ orcamento }, { transaction, req });
 				// Anexos (anexo_pedido sai pela chave estrangeira; o arquivo em anexo ficaria sem vínculo): só os exclusivos do registro
 				await executar(`DELETE a FROM ${P()}_principal.anexo a JOIN ${P()}_principal.anexo_pedido v ON v.ANEXO_ID = a.ID
 					WHERE v.PEDIDO_ID IN (:codigos) AND NOT EXISTS (SELECT 1 FROM ${P()}_principal.anexo_pedido o WHERE o.ANEXO_ID = a.ID AND o.PEDIDO_ID NOT IN (:codigos))`, { codigos }, transaction);
@@ -720,10 +735,15 @@ module.exports.read = async function (req, res) {
 		const consulta = permissaoConsulta(c);
 		if (!(await pode(consulta, req))) return semPermissao(res, `consultar ${entidade(c).toLowerCase()}`, consulta);
 
+		// Previsão de viagem (chamado 51693): o frete do CIF está embutido no unitário (como o desktop); vai à parte em
+		// frete_unitario para o formulário mostrar o unitário sem frete
+		const previsaoViagem = require('../../services/vendas/previsao_viagem');
+		const estPrevisao = await previsaoViagem.estrutura();
 		const [itens, servicos, parcelas, observacoes, historico] = await Promise.all([
 			consultar(`
 				SELECT p.SEQUENCIA AS sequencia, p.PRODUTO AS produto_codigo, TRIM(d.DESCRICAO) AS descricao, TRIM(p.COMPLEMENTO) AS complemento,
 				       TRIM(p.UNIDADE) AS unidade, p.QUANTIDADE AS quantidade, p.UNITARIO AS unitario, p.DESCONTO AS desconto,
+				       ${estPrevisao.tabelas ? 'COALESCE(p.VALOR_PREVISAO_FRETE_UNITARIO, 0)' : '0'} AS frete_unitario,
 				       p.QTDE_SEPARADA AS separado, p.QTDE_MOV AS movimentado, p.QTDE_FATURADA AS faturado
 				  FROM ${P()}_principal.pro_orca p
 				  LEFT JOIN ${P()}_publico.cad_prod d ON d.CODIGO = p.PRODUTO
@@ -776,14 +796,21 @@ module.exports.read = async function (req, res) {
 			// "Aprovado pelo cliente" (017.26), para os selos da visualização como na prévia: só no orçamento/OS em aberto
 			// (no pedido a DATA_APROV é a da finalização)
 			aprovado_cliente_em: c.situacao === 'EA' && !ehContrato(c) ? (c.data_aprovacao || null) : null,
+			// Aguardando aprovação (Mais ações > Solicitar aprovação, pedido_venda_aprovacao.js): S/N, para a barra da visualização
+			aguardando_aprovacao: (await require('./pedido_venda_aprovacao').aguardando({ ...c, status: c.status_codigo ?? c.status }).catch(() => false)) ? 'S' : 'N',
 			observacoes: String(c.observacoes || '').replace(/\0/g, '').trim(),
 			...Object.fromEntries(['total_produtos', 'total_servicos', 'desconto_produtos', 'desconto_servicos', 'frete', 'seguro', 'outras_despesas', 'ipi', 'icms_st', 'iss', 'total_geral', 'icms_recolhido', 'fcp_st']
 				.map((k) => [k, numero(c[k])])),
-			itens: itens.map((i) => ({ ...i, quantidade: numero(i.quantidade), unitario: arred(i.unitario, 4), desconto: numero(i.desconto),
+			itens: itens.map((i) => ({ ...i, quantidade: numero(i.quantidade), unitario: arred(i.unitario, 4), frete_unitario: arred(i.frete_unitario, 7),
+				// sem o frete da previsão de viagem, a partir do gravado exato (o unitário acima vem arredondado em 4 casas)
+				unitario_sem_frete: arred(numero(i.unitario) - numero(i.frete_unitario), 7), desconto: numero(i.desconto),
 				separado: numero(i.separado), movimentado: numero(i.movimentado), faturado: numero(i.faturado), total: total(i.quantidade, i.unitario, i.desconto) })),
 			servicos: servicos.map((s) => ({ ...s, quantidade: numero(s.quantidade), unitario: arred(s.unitario, 4), desconto: numero(s.desconto),
 				faturado: numero(s.faturado), total: total(s.quantidade, s.unitario, s.desconto) })),
 			parcelas: parcelas.map((p) => ({ ...p, valor: numero(p.valor) })),
+			// Previsão de viagem gravada (null sem previsão) e se ela está ligada (parâmetro "Previsão de viagens" e as tabelas)
+			previsao_viagem: estPrevisao.tabelas && String(c.tipo) === '1' ? await previsaoViagem.ler(codigo) : null,
+			previsao_viagem_ativa: String(c.tipo) === '1' ? await previsaoViagem.ativa() : false,
 			// ?formulario=1: dados do formulário de edição/visualização do SAX Web (cadastros mesmo inativos; ver pedido_venda_formulario.js)
 			...(String(req.query.formulario || '') === '1' ? { formulario: await formularioVenda.carregar(codigo) } : {}),
 			// Contrato: vigência, cobrança, partes, adendos, títulos e o que a tela pode fazer (empresa Educação = só consulta)

@@ -6,7 +6,8 @@ const { classificar, casarItens, CST_SEM_CREDITO } = require('./regras');
 
 /*
  * Leva para credito_ibscbs_documento as notas lançadas no SAX, com o IBS e a CBS do XML do fornecedor. Só trata o que
- * mudou: nota nova, nota sem XML que passou a ter, cancelada ou excluída. Roda em lotes, com cursor (apos = último
+ * mudou: nota nova, nota sem XML que passou a ter, cancelada ou excluída (e, uma vez, as lidas antes do crédito presumido:
+ * PRESUMIDO_CBS nulo). Roda em lotes, com cursor (apos = último
  * cad_nf.CODIGO tratado), ao abrir a tela e na rotina diária. Não altera nada na nota.
  *
  * Entram: entradas com chave de acesso ou de série que gera livro fiscal, e as NF-e de saída ao fornecedor (devolução
@@ -31,7 +32,8 @@ const temXml = (e) => `(EXISTS (SELECT 1 FROM ${PRI}.xml_fatur X WHERE X.FATUR =
 
 const pendente = (e) => `LENGTH(${BASE}) = 8
 	AND NOT (D2.ID IS NOT NULL AND (D2.CANCELADO = 'N' OR N.CANCELADA = 'S'))
-	AND (D.ID IS NULL OR D.FILIAL <> N.FILIAL OR (N.CHAVE_NFE <> '' AND IFNULL(D.CHAVE, '') <> N.CHAVE_NFE) OR (D.ORIGEM_XML = 'SEM_XML' AND D.LIDO_EM IS NULL AND ${temXml(e)}))
+	AND (D.ID IS NULL OR D.FILIAL <> N.FILIAL OR (N.CHAVE_NFE <> '' AND IFNULL(D.CHAVE, '') <> N.CHAVE_NFE) OR (D.ORIGEM_XML = 'SEM_XML' AND D.LIDO_EM IS NULL AND ${temXml(e)})
+		${e.presumido ? "OR (D.ORIGEM_XML <> 'SEM_XML' AND D.PRESUMIDO_CBS IS NULL)" : ''})
 	AND ((T.ENT_SAI = 'E' AND (S.GERAR = 'S' OR LENGTH(N.CHAVE_NFE) = 44)) OR (T.ENT_SAI = 'S' AND N.CLI_FOR = 'F' AND LENGTH(N.CHAVE_NFE) = 44 AND ${temXml(e)}))`;
 
 const SELECAO = () => `SELECT N.CODIGO nota, N.FILIAL filial, ${BASE} base, T.ENT_SAI ent_sai, N.CLI_FOR cli_for, N.CANCELADA cancelada, TRIM(N.CHAVE_NFE) chave, TRIM(S.MODELO) modelo,
@@ -91,7 +93,7 @@ function montar(n, arquivo, itensNota = []) {
 		CNPJ_BASE: n.base, FILIAL: Number(n.filial), NOTA: Number(n.nota), TIPO: tipoSemXml(n), CHAVE: n.chave || null, CHAVE_REFERENCIADA: null, MODELO: n.modelo || null,
 		NUMERO: String(n.numero ?? ''), SERIE: String(n.serie || '').slice(0, 20), EMITENTE_DOC: soDigitos(n.pessoa_doc).slice(0, 14), EMITENTE_NOME: String(n.pessoa || '').slice(0, 150), EMITENTE_REGIME: null,
 		FINALIDADE: null, EMISSAO: n.emissao, ENTRADA: n.entrada, VALOR: r2(n.valor), CANCELADO: n.cancelada === 'S' ? 'S' : 'N', ORIGEM_XML: 'SEM_XML', TEM_IBSCBS: 'N', MONOFASICO: 'N',
-		DESTACADO_CBS: 0, DESTACADO_IBS_ESTADUAL: 0, DESTACADO_IBS_MUNICIPAL: 0, SEM_DIREITO_CBS: 0, SEM_DIREITO_IBS: 0, TENTADO: arquivo ? 1 : 0,
+		DESTACADO_CBS: 0, DESTACADO_IBS_ESTADUAL: 0, DESTACADO_IBS_MUNICIPAL: 0, PRESUMIDO_CBS: 0, PRESUMIDO_IBS: 0, SEM_DIREITO_CBS: 0, SEM_DIREITO_IBS: 0, TENTADO: arquivo ? 1 : 0,
 	};
 	if (!lido) return { documento, itens: [] };
 	const c = classificar(lido, { base: n.base, entSai: n.ent_sai });
@@ -111,19 +113,23 @@ function montar(n, arquivo, itensNota = []) {
 	});
 	const sem = itens.filter((i) => i.SEM_DIREITO);
 	const estorno = c.tipo === 'ESTORNO';
+	// O crédito presumido é de quem emitiu a nota: só conta na compra que a própria empresa emitiu (ex.: entrada de produtor rural)
+	const presumido = c.tipo === 'AQUISICAO' && c.propria;
 	Object.assign(documento, {
 		TIPO: c.tipo, CHAVE: n.chave || lido.chave || null, CHAVE_REFERENCIADA: c.referencia, MODELO: lido.modelo.slice(0, 2), NUMERO: lido.numero || documento.NUMERO, SERIE: lido.serie || documento.SERIE,
 		EMITENTE_DOC: lido.emitenteDoc.slice(0, 14), EMITENTE_NOME: lido.emitenteNome || documento.EMITENTE_NOME, EMITENTE_REGIME: lido.regime, FINALIDADE: lido.finalidade, EMISSAO: lido.emissao || n.emissao,
 		VALOR: lido.valor || documento.VALOR, ORIGEM_XML: arquivo.origem, TEM_IBSCBS: lido.temIbsCbs ? 'S' : 'N', MONOFASICO: lido.monofasico ? 'S' : 'N',
 		DESTACADO_CBS: estorno && lido.estornoCbs ? lido.estornoCbs : lido.cbs,
 		DESTACADO_IBS_ESTADUAL: estorno && lido.estornoIbs ? lido.estornoIbs : lido.ibsUf, DESTACADO_IBS_MUNICIPAL: estorno && lido.estornoIbs ? 0 : lido.ibsMun,
+		PRESUMIDO_CBS: presumido ? lido.presumidoCbs : 0, PRESUMIDO_IBS: presumido ? lido.presumidoIbs : 0,
 		SEM_DIREITO_CBS: r2(sem.reduce((s, i) => s + i.VALOR_CBS, 0)), SEM_DIREITO_IBS: r2(sem.reduce((s, i) => s + i.VALOR_IBS_ESTADUAL + i.VALOR_IBS_MUNICIPAL, 0)),
 	});
 	return { documento, itens };
 }
 
-async function gravar({ documento, itens }) {
-	const { TENTADO, ...d } = documento;
+async function gravar({ documento, itens }, e = {}) {
+	const { TENTADO, PRESUMIDO_CBS, PRESUMIDO_IBS, ...d } = documento;
+	if (e.presumido) Object.assign(d, { PRESUMIDO_CBS, PRESUMIDO_IBS });
 	await b.emTransacao(null, async (t) => {
 		// A linha pode existir pela nota ou pela chave (documento que veio da Receita, ou nota cancelada e lançada de novo)
 		const linhas = await b.consultar(`SELECT ID, NOTA FROM ${PRI}.credito_ibscbs_documento WHERE NOTA = :nota OR (CNPJ_BASE = :base AND CHAVE = :chave) ORDER BY (CHAVE = :chave) DESC, ID FOR UPDATE`,
@@ -154,7 +160,7 @@ async function tratar(notas, e) {
 	const limpas = notas.map((n) => ({ ...n, chave: soDigitos(n.chave) }));
 	const arquivos = await xmls(limpas, e);
 	const itens = await itensDasNotas(limpas.map((n) => n.nota), e);
-	for (const n of limpas) await gravar(montar(n, arquivos.get(Number(n.nota)), itens.get(Number(n.nota))));
+	for (const n of limpas) await gravar(montar(n, arquivos.get(Number(n.nota)), itens.get(Number(n.nota))), e);
 	return limpas.length;
 }
 
