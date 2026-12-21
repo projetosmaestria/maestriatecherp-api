@@ -302,6 +302,8 @@ module.exports = function (app) {
     app.use('/grupo_servico', require('./routes/compra/grupo_servico'));
     app.use('/tipo_administracao', require('./routes/imobiliaria/tipo_administracao'));
     app.use('/ramo', require('./routes/imobiliaria/ramo'));
+    // Editora > Cadastro > Especialidades
+    app.use('/especialidade', require('./routes/editora/especialidade'));
     app.use('/tabela_irpf', require('./routes/imobiliaria/tabela_irpf'));
     app.use('/tabela_reducao', require('./routes/imobiliaria/tabela_reducao'));
     app.use('/imovel', require('./routes/imobiliaria/imovel'));

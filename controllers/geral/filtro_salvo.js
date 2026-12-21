@@ -357,6 +357,10 @@ const TELAS = {
 		const f = require('../imobiliaria/ramo_filtros');
 		return { nome: 'Ramos de atividade', campos: f.campos(), permitido: f.permitido };
 	},
+	especialidades: () => {
+		const f = require('../editora/especialidade_filtros');
+		return { nome: 'Especialidades', campos: f.campos(), permitido: f.permitido };
+	},
 	tabelas_irpf: () => {
 		const f = require('../imobiliaria/tabela_irpf_filtros');
 		return { nome: 'Tabela do imposto de renda', campos: f.campos(), permitido: f.permitido };

@@ -415,6 +415,11 @@ const TELAS = {
 		const f = require('../imobiliaria/ramo_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Editora > Cadastro > Especialidades
+	especialidades: () => {
+		const f = require('../editora/especialidade_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Imobiliária > Cadastros > Tabela do imposto de renda - pessoa física
 	tabelas_irpf: () => {
 		const f = require('../imobiliaria/tabela_irpf_filtros');

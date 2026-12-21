@@ -67,7 +67,7 @@ x-access-token: &lt;acesso&gt;</pre>
 /** Tag de cada módulo (pasta de routes/), para as rotas que não declaram #swagger.tags. */
 const TAG_MODULO = {
 	auth: 'Autenticação', index: 'Geral', pedido: 'Vendas', auxiliares: 'Auxiliares', compra: 'Compra',
-	contabil: 'Contábil', crm: 'CRM e BI', enderecamento: 'Endereçamento', financeiro: 'Financeiro', fiscal: 'Fiscal',
+	contabil: 'Contábil', crm: 'CRM e BI', editora: 'Editora', enderecamento: 'Endereçamento', financeiro: 'Financeiro', fiscal: 'Fiscal',
 	geral: 'Geral', imobiliaria: 'Imobiliária', integracao: 'Integração', parametro: 'Parâmetro', ppcp: 'PPCP',
 	upload: 'Upload', vendas: 'Vendas', zxing: 'Zxing',
 };
