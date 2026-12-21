@@ -31,8 +31,8 @@ const PROJETO = { id: 12, descricao: 'ImplantaÃ§Ã£o das lojas', ativo: 'S', clie
 const LINK = (o = {}) => ({ id: 1, projeto_id: 12, filial: 1, nome: 'Fernanda', email: 'f@exemplo.com.br', telefone: '(44) 99999-1234', expira_em: '2027-03-08 10:00:00', revogado_em: null, ...o });
 let banco;
 
-// Relógio do teste no mesmo instante de regras.agora() simulado: situacaoLink usa a hora real como padrão e, sem isto,
-// o link renovado por 10 dias (até 18/12/2026) passou a sair vencido depois dessa data.
+// RelÃ³gio do teste no mesmo instante de regras.agora() simulado: situacaoLink usa a hora real como padrÃ£o e, sem isto,
+// o link renovado por 10 dias (atÃ© 18/12/2026) passou a sair vencido depois dessa data.
 beforeAll(() => jest.useFakeTimers({ now: new Date('2026-12-08T13:00:00Z'), doNotFake: ['nextTick', 'setImmediate', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'clearImmediate', 'queueMicrotask', 'hrtime', 'performance'] }));
 afterAll(() => jest.useRealTimers());
 

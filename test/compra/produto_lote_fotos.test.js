@@ -122,7 +122,7 @@ describe('Fotos pelo par√¢metro GRAVAR_FOTO (CadProdutos.pas)', () => {
 		process.env.CAMINHO_FOTOS = pasta;
 		expect(fotos.resolverPasta('C:/XKEY-SAX/IMAGENSPRODUTOS/')).toBe(pasta);
 		delete process.env.CAMINHO_FOTOS;
-		// Pasta do par‚metro que n„o existe no servidor (uma que existisse nesta m·quina, como C:/XKEY-SAX, mudaria o resultado).
+		// Pasta do par√¢metro que n√£o existe no servidor (uma que existisse nesta m√°quina, como C:/XKEY-SAX, mudaria o resultado).
 		expect(fotos.resolverPasta(path.join(pasta, 'sem-pasta-no-servidor', 'IMAGENSPRODUTOS'))).toBe('');
 		expect(fotos.resolverPasta(Buffer.from(`${pasta}\0`, 'latin1'))).toBe(pasta);
 	});
