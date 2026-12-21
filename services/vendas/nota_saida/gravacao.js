@@ -29,7 +29,7 @@ const regras = require('./regras');
  */
 
 const { num, texto, sn, arred } = regras;
-const MODELO_NOME = { 55: 'NF-e', 99: 'NFS-e', '01': 'não fiscal' };
+const MODELO_NOME = { 55: 'NF-e', 65: 'NFC-e', 99: 'NFS-e', '01': 'não fiscal' };
 
 /** Lança 403 (primeira permissão que falta) ou 422 (todos os problemas) da conferência. */
 function exigirConferencia(r) {
@@ -57,7 +57,9 @@ async function conferirCredito(c, { req, transaction }) {
 		servicos: c.servicos.map((x) => x.servico),
 	};
 	try {
-		return await nucleoSaida.conferirCredito({ entrada, req, transaction, permissao: regras.PERMISSOES.liberarVenda, liberar: c.n.liberarCredito });
+		const permissao = (c.permissoes && c.permissoes.liberarVenda) || regras.PERMISSOES.liberarVenda;
+		const autorizado = !!(c.perfil && c.perfil.liberadas && c.perfil.liberadas.has(permissao.codigo));
+		return await nucleoSaida.conferirCredito({ entrada, req, transaction, permissao, liberar: c.n.liberarCredito || autorizado, autorizado });
 	} catch (e) {
 		if (e instanceof nucleoSaida.ErroCredito) throw new ErroNotaSaida(409, e.message, e.erros, e.extra);
 		throw e;
@@ -83,6 +85,8 @@ function extrasCabecalho(c, { numero }) {
 		PARA_CONSUMO: n.consumidorFinal || undefined, INDICADOR_PRESENCA: n.presenca === null ? undefined : n.presenca,
 		DADOS5: n.dadosAdicionais || undefined, CODIGO_IBGE_CLI_FOR: num(c.dest.ibge) || undefined,
 		COMPETENCIA: undefined, ERRO_GRAV: 'N', NUMERO_NF: numero,
+		// Colunas do perfil (SAX PDV: caixa, situação da separação)
+		...((c.perfil && c.perfil.colunasCabecalho) || {}),
 	};
 }
 
@@ -107,6 +111,7 @@ async function gravarProdutos(t, { c, nf, req, hoje }) {
 				ID_MOEDA: c.n.moeda ? c.n.moeda.id : undefined, indice_moeda: c.n.moeda ? c.n.moeda.indice : undefined,
 				COMPLEMENTO: p.complemento || undefined, PRECO_TABELA: p.precoTabela || undefined, ORDEM_COMPRA: p.ordemCompra || undefined,
 				COD_PROD_CLIE: p.codigoCliente || undefined,
+				...(c.perfil && c.perfil.colunasItem ? c.perfil.colunasItem(p) : {}),
 			},
 		};
 		const g = await nucleo.gravarItem({
@@ -130,6 +135,13 @@ async function gravarServicos(t, { c, nf, hoje }) {
 
 /** Parcelas do financeiro: as digitadas ou as da forma de pagamento (com a conferência da 031.19 e da soma). */
 async function parcelasDoFinanceiro(c, { total, cab, req }) {
+	// SAX PDV: as parcelas saem do pagamento informado na estação (à vista e a prazo), já com o total da nota calculado
+	if (c.perfil && c.perfil.parcelas) {
+		const parcelas = await c.perfil.parcelas({ total, c });
+		const semTipo = regras.parcelasSemTipo(parcelas, c.receber);
+		if (semTipo.length) throw new ErroNotaSaida(422, semTipo.join(' '), semTipo);
+		return parcelas;
+	}
 	const extras = {
 		frete: num(cab.VALOR_FRETE), seguro: num(cab.VALOR_SEGURO), outras: num(cab.VALOR_OUTRAS_DESPESAS), st: num(cab.VALOR_ICMS_SUB),
 		ipi: num(cab.VALOR_IPI), icmsRecolhido: num(cab.VALOR_ICMS_REC),
@@ -139,8 +151,9 @@ async function parcelasDoFinanceiro(c, { total, cab, req }) {
 		total, forma: c.formaReg, base: c.dataEmissao, cobrancaFrete: c.empresa && c.empresa.COBRANCA_FRETE, extras, tipo: tipoPadrao,
 	}) : [];
 	const informadas = c.n.parcelas && c.n.parcelas.length ? c.n.parcelas.map((p) => ({ ...p, tipo: p.tipo || tipoPadrao })) : null;
-	if (informadas && c.receber && c.formaReg && regras.parcelasAlteradas(informadas, geradas) && !(await pode(regras.PERMISSOES.vencimentos, req))) {
-		const p = regras.PERMISSOES.vencimentos;
+	const permVencimentos = c.permissoes ? c.permissoes.vencimentos : regras.PERMISSOES.vencimentos;
+	if (permVencimentos && informadas && c.receber && c.formaReg && regras.parcelasAlteradas(informadas, geradas) && !(await pode(permVencimentos, req))) {
+		const p = permVencimentos;
 		throw new ErroNotaSaida(403, 'Sem permissão para alterar os vencimentos ou valores das parcelas da forma de pagamento.',
 			['Sem permissão para alterar os vencimentos ou valores das parcelas da forma de pagamento.'], { permissao: { codigo: p.codigo, nome: p.nome } });
 	}
@@ -211,17 +224,20 @@ async function gravarCredito(t, { c, nf, numero, total, hoje, parcelas }) {
 /**
  * Grava a nota. corpo: ver regras.normalizar (e o Swagger de POST /faturamentos/saida).
  * Devolve { nota, numero, serie, total, titulos, transmitir_automatico, credito_liberado, avisos }.
+ * opcoes.perfil: quem grava (padrão a tela Nota de saída; o SAX PDV passa o dele, ver conferencia.permissoesDoPerfil).
+ * opcoes.aoGravar(t, { nota, numero, serie, total, titulos, c, hoje }): o que o perfil grava junto, na mesma transação
+ * (o retorno vai em `extra` na resposta; um erro desfaz a nota inteira).
  */
 /**
- * opcoes: { req, notaDebito }. notaDebito ({ aoGravar(t, { nota, numero, serie, total }) }) é só da emissão da nota de débito
+ * opcoes: { req, notaDebito, perfil, aoGravar }. notaDebito ({ aoGravar(t, { nota, numero, serie, total }) }) é só da emissão da nota de débito
  * de pagamento antecipado (services/vendas/nota_debito_antecipacao/emissao.js): conferência própria (ver conferir) e,
  * sem bloqueio de venda, comissões e datas de compra; aoGravar roda na mesma transação (a pendência vira EMITIDA).
  */
-async function gravar(corpo, { req, notaDebito = null } = {}) {
+async function gravar(corpo, { req, notaDebito = null, perfil = null, aoGravar = null } = {}) {
 	const n = regras.normalizar(corpo);
 	const executar = () => db_principal.transaction(async (t) => {
 		const hoje = nucleo.hojeLocal();
-		const r = await conferir(n, { req, transaction: t, hoje, notaDebito: !!notaDebito });
+		const r = await conferir(n, { req, transaction: t, hoje, notaDebito: !!notaDebito, perfil });
 		exigirConferencia(r);
 		const { c } = r;
 		const avisos = [...r.avisos];
@@ -230,7 +246,10 @@ async function gravar(corpo, { req, notaDebito = null } = {}) {
 
 		let numeracao;
 		try {
-			numeracao = await nucleo.numeroDaSerie({ serie: num(c.serie.CODIGO), informado: n.numeroNf, cliFor: n.cliFor, codigoCliFor: n.codigoCliFor }, { transaction: t });
+			// SAX PDV em contingência (etapa 7b): o número já foi dado pela estação, sem conexão, e está no documento entregue
+			numeracao = perfil && perfil.numeroFixo
+				? await nucleo.numeroFixoDaSerie({ serie: num(c.serie.CODIGO), numero: perfil.numeroFixo }, { transaction: t })
+				: await nucleo.numeroDaSerie({ serie: num(c.serie.CODIGO), informado: n.numeroNf, cliFor: n.cliFor, codigoCliFor: n.codigoCliFor }, { transaction: t });
 		} catch (e) {
 			if (e instanceof nucleo.ErroNumeracao) throw new ErroNotaSaida(e.status, e.message, [e.message]);
 			throw e;
@@ -314,12 +333,16 @@ async function gravar(corpo, { req, notaDebito = null } = {}) {
 			await nucleoSaida.datasDeCompra(t, { cliente: d.codigo, total, hoje, atualizaRede: sn(c.par.ATUALIZA_DATA_COMPRA_REDE_GRUPO) });
 		}
 
+		const extra = aoGravar ? await aoGravar(t, { nota: chave, numero, serie: c.serie, total, titulos, c, hoje }) : null;
+
 		const nomeSerie = texto(c.serie.NOME);
 		if (notaDebito && typeof notaDebito.aoGravar === 'function') {
 			await notaDebito.aoGravar(t, { nota: chave, numero, serie: { codigo: num(c.serie.CODIGO), nome: nomeSerie }, total });
 		}
+		const entidade = (perfil && perfil.entidade) || 'Nota de saída';
+		const permLiberar = (c.permissoes && c.permissoes.liberarVenda) || regras.PERMISSOES.liberarVenda;
 		await auditoria.registrar(req, {
-			tabela: 'cad_nf', entidade: 'Nota de saída', registroId: chave, acao: 'I', antes: null,
+			tabela: 'cad_nf', entidade, registroId: chave, acao: 'I', antes: null,
 			depois: {
 				numero: `${nomeSerie}-${numero}`, transacao: `${c.tr.CODIGO} - ${texto(c.tr.NOME)}`, destinatario: `${d.codigo} - ${d.nome}`,
 				total, itens: c.produtos.length + c.servicos.length, origem: c.origem ? `${texto(c.origem.SERIE_NOME)}-${c.origem.NUMERO_NF}` : '',
@@ -327,14 +350,15 @@ async function gravar(corpo, { req, notaDebito = null } = {}) {
 			},
 			rotulos: {
 				numero: 'Número', transacao: 'Transação', destinatario: n.cliFor === 'F' ? 'Fornecedor' : 'Cliente', total: 'Total', itens: 'Itens',
-				origem: 'Nota de origem', referenciadas: 'Notas referenciadas', credito_liberado: 'Bloqueio de venda liberado (031.08)',
+				origem: 'Nota de origem', referenciadas: 'Notas referenciadas', credito_liberado: `Bloqueio de venda liberado (${permLiberar.codigo})`,
 			},
-			descricao: `${c.notaDebito ? 'nota de débito de pagamento antecipado' : 'nota de saída'} ${nomeSerie}-${numero} gravada${cred && cred.liberado ? ' com o bloqueio de venda liberado (031.08)' : ''}`,
+			descricao: `${c.notaDebito ? 'nota de débito de pagamento antecipado' : entidade.toLowerCase()} ${nomeSerie}-${numero} gravada${cred && cred.liberado ? ` com o bloqueio de venda liberado (${permLiberar.codigo})` : ''}`,
 		});
 		return {
 			resposta: {
 				nota: chave, numero, serie: { codigo: num(c.serie.CODIGO), nome: nomeSerie, modelo: texto(c.serie.MODELO), tipo: MODELO_NOME[texto(c.serie.MODELO)] || '' },
 				total, titulos, transmitir_automatico: sn(c.tr.TRANSMITE_SEFAZ_AUTOMATICAMENTE), credito_liberado: !!(cred && cred.liberado), avisos,
+				...(extra ? { extra } : {}),
 			},
 			comissoes, logsRateio,
 		};

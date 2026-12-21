@@ -1,0 +1,9 @@
+{
+  "titulo": "SAX PDV: frente de caixa",
+  "descricao": "O SAX Separação agora também é frente de caixa. Ao instalar, escolha o uso \"Frente de caixa (SAX PDV)\": numa tela só, o operador lê os produtos, recebe em dinheiro, PIX (com QR Code), cartão ou a prazo, emite a NFC-e e imprime o cupom, tudo pelo teclado. O caixa do operador é aberto, recebe sangrias e suprimentos e é fechado às cegas na própria tela (F12).\nSem internet, o caixa continua vendendo: a venda fica guardada e segue para o servidor quando a conexão volta; no caixa de NFC-e, a nota sai em contingência (Windows, com o certificado da empresa importado no caixa).\nOnde fica: atalho SAX PDV no computador do caixa. A venda sem conexão e o PIX ficam em Empresas > Parâmetros da empresa, assunto Vendas: Venda rápida e SAX PDV.\nPermissões: 020 - Venda rápida / E.C.F. (Aba Venda e Faturamento > Faturamento) e 156 - Movimento de caixa (Aba Financeiro > Movimentação).",
+  "modulo": 1,
+  "data_inicio": "2026-12-21",
+  "data_fim": "2027-01-20",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxpdv-frente-de-caixa/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

@@ -216,6 +216,7 @@ module.exports = function (app) {
     app.use('/projuris', require('./routes/parametro/projuris'));
     app.use('/balanca_carga', require('./routes/parametro/balanca_carga'));
     app.use('/datafrete', require('./routes/parametro/datafrete'));
+    app.use('/nextop', require('./routes/parametro/nextop'));
     app.use('/pendencias_integracao', require('./routes/geral/pendencias_integracao'));
     app.use('/espaco_usado', require('./routes/parametro/espaco_usado'));
     app.use('/campos', require('./routes/parametro/parametro_web_campos'));
@@ -445,6 +446,7 @@ module.exports = function (app) {
     app.use('/pedidos_produto', require('./routes/vendas/pedidos_produto'));
     app.use('/produtos_locados', require('./routes/vendas/produtos_locados'));
     app.use('/conferencia', require('./routes/vendas/conferencia'));
+    app.use('/pdv', require('./routes/vendas/pdv'));
 
     // PPCP
     app.use('/operacoes', require('./routes/ppcp/operacoes.js'));

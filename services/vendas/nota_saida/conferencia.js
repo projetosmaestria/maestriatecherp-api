@@ -62,22 +62,40 @@ function movimenta(tr, produto) {
 	return String(tr.MOV_ESTOQUE || '').split('')[num(produto.TIPO)] !== 'N';
 }
 
-async function pode(permissao, req) {
+async function pode(permissao, req, liberadas = null) {
+	if (liberadas && liberadas.has(permissao.codigo)) return true;
 	if (await helper.verificarPermissao(permissao.codigo, req && req.userId)) return true;
 	return !!(permissao.alternativa && await helper.verificarPermissao(permissao.alternativa, req && req.userId));
 }
 
 /**
+ * Perfil de quem grava pela nota de saída (padrão: a tela "Nota de saída"). O SAX PDV (services/vendas/pdv) usa o
+ * mesmo serviço com outro perfil (decisão 1 da migração da Venda rápida, 19/12/2026): aceita a série de NFC-e (65),
+ * troca as permissões 031.xx pelas da Venda rápida (020.xx; null = a Venda rápida não pede), aceita as liberações
+ * feitas na hora por um supervisor (`liberadas`: Set de códigos) e a data da venda feita sem conexão (`dataEmissaoLivre`).
+ *   { modelos, permissoes: { chave: {codigo,nome} | null }, liberadas: Set, dataEmissaoLivre, entidade, rotuloModelos }
+ */
+function permissoesDoPerfil(perfil) {
+	if (!perfil || !perfil.permissoes) return PERMISSOES;
+	return { ...PERMISSOES, ...perfil.permissoes };
+}
+
+/**
  * @param {object} n corpo normalizado (regras.normalizar)
- * @param {object} opcoes { req, transaction, hoje, notaDebito }. notaDebito: a nota de débito de pagamento antecipado
+ * @param {object} opcoes { req, transaction, hoje, notaDebito, perfil }. notaDebito: a nota de débito de pagamento antecipado
  *   (services/vendas/nota_debito_antecipacao/emissao.js), que só sai pela tela das antecipações: sem estoque,
  *   financeiro, crédito, comissão, bloqueio de venda e conferências de preço e custo (a nota vale o que foi recebido).
  */
-async function conferir(n, { req, transaction = null, hoje, notaDebito: pelaAntecipacao = false }) {
+async function conferir(n, { req, transaction = null, hoje, notaDebito: pelaAntecipacao = false, perfil = null }) {
 	const erros = [];
 	const avisos = [];
 	const pedir = new Map(); // codigo → { ...permissao, acao }
-	const exigir = (perm, acao) => { if (!pedir.has(perm.codigo)) pedir.set(perm.codigo, { ...perm, acao }); };
+	const exigir = (perm, acao) => { if (perm && !pedir.has(perm.codigo)) pedir.set(perm.codigo, { ...perm, acao }); };
+	// Permissões e modelos do perfil (a nota de saída manual ou o SAX PDV)
+	const PERMISSOES = permissoesDoPerfil(perfil);
+	const liberadas = (perfil && perfil.liberadas) || null;
+	const podeAqui = async (perm) => !perm || pode(perm, req, liberadas);
+	const modelos = (perfil && perfil.modelos) || MODELOS;
 
 	// Empresa (visibilidade por filial: não liberada = não encontrada)
 	if (!n.filial) erros.push('Escolha a empresa.');
@@ -107,7 +125,9 @@ async function conferir(n, { req, transaction = null, hoje, notaDebito: pelaAnte
 	}
 	if (tr) {
 		erros.push(...regras.conferirTransacao(tr, { notaDebito }));
-		const liberadas = notaDebito ? null : await transacaoVenda.liberadasAoVendedor(req, n.filial, { transaction });
+		// SAX PDV: a transação é a da estação (configurada com a 020.11), como a do terminal de caixa na Venda rápida do
+		// desktop, que não confere as transações liberadas ao operador
+		const liberadas = (notaDebito || (perfil && perfil.transacaoDaEstacao)) ? null : await transacaoVenda.liberadasAoVendedor(req, n.filial, { transaction });
 		if (liberadas && !liberadas.includes(num(tr.CODIGO))) {
 			erros.push(`A transação ${tr.CODIGO} - ${texto(tr.NOME)} não está liberada para você nesta empresa (Cadastros > Colaboradores > Transações liberadas).`);
 		}
@@ -119,7 +139,9 @@ async function conferir(n, { req, transaction = null, hoje, notaDebito: pelaAnte
 	else if (!serie) erros.push(`Série ${n.serie} não encontrada.`);
 	else {
 		if (num(serie.FILIAL) && num(serie.FILIAL) !== n.filial) erros.push(`A série ${texto(serie.NOME)} é de outra empresa.`);
-		if (!MODELOS[texto(serie.MODELO)]) erros.push(`A série ${texto(serie.NOME)} é do modelo ${texto(serie.MODELO)}: a nota de saída manual faz NF-e (55), NFS-e (99) e não fiscal (01).`);
+		if (!modelos[texto(serie.MODELO)]) {
+			erros.push(`A série ${texto(serie.NOME)} é do modelo ${texto(serie.MODELO)}: ${(perfil && perfil.rotuloModelos) || 'a nota de saída manual faz NF-e (55), NFS-e (99) e não fiscal (01)'}.`);
+		}
 	}
 
 	// Destinatário (cliente ou fornecedor, conforme a transação)
@@ -142,7 +164,7 @@ async function conferir(n, { req, transaction = null, hoje, notaDebito: pelaAnte
 
 	// Data de emissão diferente de hoje: 031.07
 	const dataEmissao = n.dataEmissao || hoje.data;
-	if (n.dataEmissao && n.dataEmissao !== hoje.data) exigir(PERMISSOES.dataEmissao, 'alterar a data de emissão da nota');
+	if (n.dataEmissao && n.dataEmissao !== hoje.data && !(perfil && perfil.dataEmissaoLivre)) exigir(PERMISSOES.dataEmissao, 'alterar a data de emissão da nota');
 
 	// Itens
 	if (tr && !n.produtos.length && !n.servicos.length) erros.push('Inclua pelo menos um produto ou serviço.');
@@ -263,8 +285,9 @@ async function conferir(n, { req, transaction = null, hoje, notaDebito: pelaAnte
 			const custo = p.custo !== null ? p.custo / ((p.unid && p.unid.fatorQtde) || 1) : num(p.cad.CUSTO_MEDIO);
 			return custo > 0 && (p.bruto - p.desconto) < arred(custo * p.quantidade * ((p.unid && p.unid.fatorQtde) || 1)) - 0.004;
 		});
-		if (abaixo.length && !(await pode(PERMISSOES.abaixoCusto, req))) {
-			for (const p of abaixo) erros.push(`${p.rotulo}: o valor está abaixo do custo médio do produto (libera a permissão 031.22 - Permitir venda abaixo do custo).`);
+		if (abaixo.length && !(await podeAqui(PERMISSOES.abaixoCusto))) {
+			const perm = PERMISSOES.abaixoCusto;
+			for (const p of abaixo) erros.push(`${p.rotulo}: o valor está abaixo do custo médio do produto (libera a permissão ${perm.codigo} - ${perm.nome}).`);
 		}
 	}
 
@@ -283,8 +306,9 @@ async function conferir(n, { req, transaction = null, hoje, notaDebito: pelaAnte
 			const liquido = p.quantidade > 0 ? (p.bruto - p.desconto) / p.quantidade : 0;
 			if (r && !r.sem_preco && num(r.minimo_unitario) > 0 && liquido < num(r.minimo_unitario) - 0.005) abaixo.push({ p, minimo: num(r.minimo_unitario) });
 		}
-		if (abaixo.length && !(await pode(PERMISSOES.precoMinimo, req))) {
-			for (const { p, minimo } of abaixo) erros.push(`${p.rotulo}: o preço está abaixo do mínimo (R$ ${minimo.toFixed(2).replace('.', ',')}; libera a permissão 031.06 - Preço abaixo do mínimo).`);
+		if (abaixo.length && !(await podeAqui(PERMISSOES.precoMinimo))) {
+			const perm = PERMISSOES.precoMinimo;
+			for (const { p, minimo } of abaixo) erros.push(`${p.rotulo}: o preço está abaixo do mínimo (R$ ${minimo.toFixed(2).replace('.', ',')}; libera a permissão ${perm.codigo} - ${perm.nome}).`);
 		}
 	}
 
@@ -399,13 +423,15 @@ async function conferir(n, { req, transaction = null, hoje, notaDebito: pelaAnte
 	let formaReg = null;
 	if (receber) {
 		if (n.formaInformada && formaPadrao && n.forma !== formaPadrao) exigir(PERMISSOES.forma, 'trocar a forma de pagamento do cliente');
-		if (!forma) exigir(PERMISSOES.formaPersonalizada, 'usar forma de pagamento personalizada (parcelas digitadas)');
-		else {
+		// No PDV as parcelas vêm do pagamento (perfil.parcelas): a forma do cliente só serve para o "A prazo"
+		if (!forma) {
+			if (!(perfil && perfil.parcelas)) exigir(PERMISSOES.formaPersonalizada, 'usar forma de pagamento personalizada (parcelas digitadas)');
+		} else {
 			formaReg = await dados.forma(forma, transaction);
 			if (!formaReg) erros.push(`A forma de pagamento ${forma} não existe.`);
 			else if (texto(formaReg.ATIVO).toUpperCase() === 'N') erros.push(`A forma de pagamento ${forma} - ${texto(formaReg.DESCRICAO)} está inativa.`);
 		}
-		if (!forma && !(n.parcelas && n.parcelas.length)) erros.push('Sem forma de pagamento, informe as parcelas.');
+		if (!forma && !(n.parcelas && n.parcelas.length) && !(perfil && perfil.parcelas)) erros.push('Sem forma de pagamento, informe as parcelas.');
 	}
 	if (n.responsavel) {
 		if (!receber) erros.push('O responsável financeiro só vale em nota para cliente que gera títulos a receber.');
@@ -463,15 +489,16 @@ async function conferir(n, { req, transaction = null, hoje, notaDebito: pelaAnte
 
 	// Permissões que faltam (a 031.01 é conferida antes, pelo controller)
 	const faltando = [];
-	for (const perm of pedir.values()) if (!(await pode(perm, req))) faltando.push(perm);
+	for (const perm of pedir.values()) if (!(await podeAqui(perm))) faltando.push(perm);
 
 	return {
 		erros, faltando, avisos,
 		c: {
 			n, tr, tipo, devolucaoNota, complementar, serie, empresa, par, dest, exportacao, dataEmissao, produtos, servicos, casasQtde,
 			origem, referenciadas, outrasDespesas, geraFinanceiro, geraCredito, receber, plano, forma, formaReg, vendedores, setorNota, tabela, notaDebito,
+			perfil, permissoes: PERMISSOES,
 		},
 	};
 }
 
-module.exports = { conferir, ErroNotaSaida, movimenta, pode, MODELOS, conferirTributosDigitados };
+module.exports = { conferir, ErroNotaSaida, movimenta, pode, MODELOS, conferirTributosDigitados, permissoesDoPerfil };

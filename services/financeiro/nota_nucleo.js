@@ -106,6 +106,25 @@ async function numeroDaSerie({ serie, pedido = 0, informado = 0, cliFor = '', co
     return { numero: r.numero, serie: s };
 }
 
+/**
+ * Número dado fora do SAX: a NFC-e emitida em contingência offline pela estação do SAX PDV (etapa 7b), que numera a
+ * série exclusiva dela sem conexão. Trava a série, recusa número já usado (409; a nota já foi entregue ao consumidor com
+ * esse número, então nunca troca) e leva o ULT_NF até ele, para a numeração normal continuar depois.
+ */
+async function numeroFixoDaSerie({ serie, numero }, { transaction }) {
+    const [s] = await db_principal.query(`SELECT CODIGO, NOME, ULT_NF, MODELO FROM ${P()}_principal.series WHERE CODIGO = :serie FOR UPDATE`, {
+        type: QueryTypes.SELECT, replacements: { serie }, transaction,
+    });
+    if (!s) throw new ErroNumeracao(`Série ${serie} não encontrada.`);
+    if (!(Number(numero) > 0)) throw new ErroNumeracao('Informe o número da nota.');
+    const [usada] = await db_principal.query(`SELECT CODIGO FROM ${P()}_principal.cad_nf WHERE SERIE = :serie AND NUMERO_NF = :numero LIMIT 1`, {
+        type: QueryTypes.SELECT, replacements: { serie, numero: Number(numero) }, transaction,
+    });
+    if (usada) throw new ErroNumeracao(`Já existe um faturamento na série ${String(s.NOME || serie).trim()} com o número ${numero}.`, 409);
+    await db_principal.query(`UPDATE ${P()}_principal.series SET ULT_NF = GREATEST(IFNULL(ULT_NF, 0), :numero) WHERE CODIGO = :serie`, { replacements: { numero: Number(numero), serie }, transaction });
+    return { numero: Number(numero), serie: s };
+}
+
 async function gravarItem({ nf, item, indice, transacao, setor, hoje, transaction, req, filial, casasQtde = 7, indiceCusto = 1, fornecedor = 0, despesas = null }) {
     // ENT_SAI da transação; 'X' quando a transação não movimenta o tipo do produto (só grava o movimento).
     // O estoque segue só a transação, como o desktop: cad_prod.MOV_SALDO vale só para o saldo do cliente (MOV_SALDO do movimento).
@@ -163,4 +182,4 @@ async function gravarItem({ nf, item, indice, transacao, setor, hoje, transactio
     return { avisos: [...(mov.avisos || []), ...(rastro.aviso ? [rastro.aviso] : []), ...locacao.avisos] };
 }
 
-module.exports = { hojeLocal, numero, inteiro, dataIso, arred, gravarItem, regraNumero, numeroDaSerie, ErroNumeracao };
+module.exports = { numeroFixoDaSerie, hojeLocal, numero, inteiro, dataIso, arred, gravarItem, regraNumero, numeroDaSerie, ErroNumeracao };

@@ -85,6 +85,7 @@ function campos() {
 		open_finance: { rotulo: 'Habilitada no Open Finance', grupo: 'Integrações', tipo: 'sn', sql: "IF(ct_mvto.OPEN_FINANCE = 1, 'S', 'N')" },
 		conciliadora: { rotulo: 'Configurada para a Conciliadora (cartões)', grupo: 'Integrações', tipo: 'sn', sql: CONCILIADORA },
 		pix: { rotulo: 'Movimenta Pix', grupo: 'Integrações', tipo: 'sn', sql: sn('ct_mvto.PIX') },
+		chave_pix: { rotulo: 'Chave Pix', grupo: 'Integrações', tipo: 'texto', sql: "IFNULL(TRIM(ct_mvto.CHAVE_PIX), '')" },
 		tef: { rotulo: 'Usa TEF', grupo: 'Integrações', tipo: 'sn', sql: "IF(ct_mvto.TEF = 1, 'S', 'N')" },
 		gerar_bi: { rotulo: 'Gera dados para o BI', grupo: 'Integrações', tipo: 'sn', sql: sn('ct_mvto.GERAR_BI') },
 		valor_automatico: { rotulo: 'Preenche o valor pago na baixa de recebimento', grupo: 'Integrações', tipo: 'sn', sql: sn('ct_mvto.VLR_AUT') },
@@ -142,6 +143,7 @@ function colunas() {
 		open_finance: { rotulo: 'Open Finance', grupo: 'Integrações', tipo: 'sn', sql: "IF(ct_mvto.OPEN_FINANCE = 1, 'S', 'N')" },
 		conciliadora: { rotulo: 'Conciliadora (cartões)', grupo: 'Integrações', tipo: 'sn', sql: CONCILIADORA },
 		pix: { rotulo: 'Movimenta Pix', grupo: 'Integrações', tipo: 'sn', sql: sn('ct_mvto.PIX') },
+		chave_pix: { rotulo: 'Chave Pix', grupo: 'Integrações', tipo: 'texto', sql: "IFNULL(TRIM(ct_mvto.CHAVE_PIX), '')" },
 		get tipos_recebimento() {
 			return {
 				rotulo: 'Tipos de pagamento/recebimento', grupo: 'Vínculos', tipo: 'texto',

@@ -185,7 +185,12 @@ const INTEGRACOES = [
         flag: [tab('balancas', 'INTEGRACAO_ATIVA', ['S'], 'FILIAL')], tela: 'param/integracoes/balanca', icone: 'fa-weight',
         caminhoDesktop: MENU + 'Balança', permissoes: ['1014.01', '315.01', '433.91'],
     },
-    desktop('nextop', 'Nextop', 'erp', 'Integração com o sistema Nextop.', '#3949ab', [tab('integracao_nextop')], MENU + 'Nextop'),
+    {
+        chave: 'nextop', nome: 'Nextop', bloco: 'erp', logo: 'nextop', cor: '#3949ab', nivel: 'empresa', web: 'refeita',
+        descricao: 'Monitoramento do caixa junto com as câmeras: o SAX PDV e a separação de pedidos mandam à Nextop os itens, os pagamentos e o caixa.',
+        flag: [tab('integracao_nextop')], tela: 'param/integracoes/nextop', icone: 'fa-video-camera',
+        caminhoDesktop: MENU + 'Nextop', permissoes: ['1014.01', '315.01'],
+    },
     {
         chave: 'projuris', nome: 'ProJuris', bloco: 'erp', logo: 'projuris', cor: '#283593', nivel: 'empresa', web: 'refeita',
         descricao: 'Traz do sistema jurídico ProJuris os clientes, as unidades e os títulos a receber e devolve a ele as baixas e os estornos.',

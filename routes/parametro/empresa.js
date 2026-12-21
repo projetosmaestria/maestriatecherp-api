@@ -4,9 +4,13 @@ var verificarjwt = require("../../middlewares/verificarjwt");
 var empresa = require("../../controllers/parametro/empresa");
 var integracaoConciliadora = require("../../controllers/parametro/integracao_conciliadora");
 var integracaoProjuris = require("../../controllers/parametro/integracao_projuris");
+<<<<<<< HEAD
 var integracaoBalanca = require("../../controllers/parametro/integracao_balanca");
 var integracaoD4sign = require("../../controllers/parametro/integracao_d4sign");
 var integracaoDatafrete = require("../../controllers/parametro/integracao_datafrete");
+=======
+var integracaoNextop = require("../../controllers/parametro/integracao_nextop");
+>>>>>>> origin/tarefa/pdv-sax-separacao
 
 /* GET empresas (formato antigo: selects de empresa das telas, PDFs e aplicativo — não muda) */
 router.get('/', verificarjwt, (req, res) => {
@@ -174,6 +178,18 @@ router.post('/:id/integracao_datafrete/testar', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Empresas']
 	   #swagger.description = 'Testa a Datafrete (1014.06 ou, na transição, 315.03) simulando o frete de uma caixa de 1 kg da empresa para o próprio CEP. Não grava nada. Campos do corpo (url, token, ordem) substituem os gravados no teste. Responde { ok, opcoes, transportadoras } ou { ok: false, motivo }.' */
 	integracaoDatafrete.testar(req, res);
+});
+
+/* Integração com a Nextop (Parâmetros e Configurações > Integrações > Nextop) */
+router.get('/:id/integracao_nextop', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = 'Configuração da Nextop (monitoramento do caixa) da empresa: tabela integracao_nextop do SAX desktop, mais as estações do SAX PDV com o caixa da Nextop de cada uma e os tipos de recebimento com a espécie da Nextop. Permissão 1014.01 (ou 315.01).' */
+	integracaoNextop.obter(req, res);
+});
+router.put('/:id/integracao_nextop', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = 'Grava a configuração da Nextop da empresa (permissão 1014.03 ou, na transição, 315.03). Corpo: ativo (S/N), servidor (IP ou nome, sem porta), porta (1 a 65535), integrar_pedido (S/N) e caixa_pedido (1 a 999, obrigatório para integrar a separação de pedidos). Responde 422 com a lista dos campos a revisar.' */
+	integracaoNextop.salvar(req, res);
 });
 
 /* GET empresa (com setor_padrao_pedido e setores_empresa: setor de estoque dos pedidos, como o desktop) */
