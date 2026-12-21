@@ -4,6 +4,7 @@ var verificarjwt = require("../../middlewares/verificarjwt");
 var empresa = require("../../controllers/parametro/empresa");
 var integracaoConciliadora = require("../../controllers/parametro/integracao_conciliadora");
 var integracaoProjuris = require("../../controllers/parametro/integracao_projuris");
+var integracaoBalanca = require("../../controllers/parametro/integracao_balanca");
 
 /* GET empresas (formato antigo: selects de empresa das telas, PDFs e aplicativo — não muda) */
 router.get('/', verificarjwt, (req, res) => {
@@ -86,6 +87,18 @@ router.post('/:id/integracao_projuris/sincronizar', verificarjwt, (req, res) => 
 	/* #swagger.tags = ['Empresas']
 	   #swagger.description = 'Sincroniza agora, em segundo plano (202; aviso no sino ao terminar). Corpo: tipos (UNIDADES, CLIENTES, TITULOS, CONFERENCIA), de/ate (AAAA-MM-DD, emissão no ProJuris; sem eles, desde a última passada). Clientes: 433.106; os demais: 433.107.' */
 	integracaoProjuris.sincronizar(req, res);
+});
+
+/* Integração com as balanças (Parâmetros e Configurações > Integrações > Balanças): carga de produtos */
+router.get('/:id/integracao_balanca', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = 'Balanças etiquetadoras da empresa (tabela balancas do SAX desktop): modelo (código do desktop, 0 Filizola a 9 Toledo MGV5 Ver1), pasta onde a carga é gravada, se está ativa e quantos produtos tem; e se a integração está ligada (ativo). Traz a lista de modelos. Permissão 1014.01 (ou 315.01).' */
+	integracaoBalanca.obter(req, res);
+});
+router.put('/:id/integracao_balanca', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = 'Grava a integração com as balanças (1014.03 ou 315.03). Corpo: ativo (S/N) e balancas [{ id (vazio = nova), modelo, caminho, ativa (S/N) }], um modelo por empresa. Balança fora da lista é excluída; com produtos vinculados responde 409 (inative). Para ligar, ao menos uma balança ativa (422).' */
+	integracaoBalanca.salvar(req, res);
 });
 
 /* Integração com a Conciliadora (Parâmetros e Configurações > Integrações > Conciliadora) */
