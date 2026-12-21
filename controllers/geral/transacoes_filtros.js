@@ -23,6 +23,8 @@ const CLI_FOR = { C: 'Cliente', F: 'Fornecedor' };
 const ESTOQUE = { S: 'Conforme a série', I: 'Estoque inventariado', R: 'Estoque real' };
 const GERA_CREDITO = { NAO_GERAR: 'Não gera', CREDITO: 'Crédito', DEBITO: 'Débito', CONTA_RECEBER: 'Conta a receber', CONTA_PAGAR: 'Conta a pagar' };
 const TIPO_PESSOA = { INDIFERENTE: 'Indiferente', FISICA: 'Pessoa física', JURIDICA: 'Pessoa jurídica' };
+// Nota de débito de pagamento antecipado (coluna TIPO_NOTA_DEBITO, script_nota_debito_antecipado.sql); NAO = coluna vazia (não é)
+const TIPO_NOTA_DEBITO = { NAO: 'Não é nota de débito', PAGAMENTO_ANTECIPADO: 'Nota de débito de pagamento antecipado' };
 
 const sn = (coluna) => `IF(${T}.${coluna} = 'S', 'S', 'N')`;
 const nome = (tabela, coluna) => `(SELECT x.NOME FROM ${PRI()}.${tabela} x WHERE x.CODIGO = ${T}.${coluna} LIMIT 1)`;
@@ -99,6 +101,10 @@ function campos() {
 		calculo_guia_gnre: { rotulo: 'Calcular a guia GNRE', grupo: 'Fiscal', tipo: 'lista', valorTexto: true, sql: `COALESCE(${T}.CALCULO_GUIA_GNRE, 'ICMS')` },
 		class_fiscal: { rotulo: 'Classificação fiscal (NCM)', grupo: 'Fiscal', tipo: 'texto', sql: `COALESCE(${NCM()}, '')` },
 		nota_de_ajuste: { rotulo: 'Nota de ajuste', grupo: 'Fiscal', tipo: 'sn', sql: sn('NOTA_DE_AJUSTE') },
+		tipo_nota_debito: {
+			rotulo: 'Nota de débito', grupo: 'Fiscal', tipo: 'lista', valorTexto: true, notaDebito: true, sql: `IFNULL(${T}.TIPO_NOTA_DEBITO, 'NAO')`,
+			ajuda: 'Transação usada para emitir a nota de débito de pagamento antecipado (Reforma Tributária).',
+		},
 		transmite_sefaz: { rotulo: 'Transmitir ao SEFAZ automaticamente', grupo: 'Fiscal', tipo: 'sn', sql: sn('TRANSMITE_SEFAZ_AUTOMATICAMENTE') },
 		importar_xml_nfe: { rotulo: 'Importar XML da NF-e', grupo: 'Fiscal', tipo: 'sn', sql: sn('IMPORTAR_XML_NFE') },
 		total_nf: { rotulo: 'No valor das parcelas, considerar', grupo: 'Financeiro', tipo: 'lista', valorTexto: true, sql: `${T}.TOTAL_NF` },
@@ -152,6 +158,7 @@ function colunas() {
 		exig_iss: { rotulo: 'Exigibilidade do ISS', grupo: 'Fiscal', tipo: 'texto', sql: casos('EXIG_ISS', VALORES('EXIG_ISS')) },
 		calculo_guia_gnre: { rotulo: 'Guia GNRE', grupo: 'Fiscal', tipo: 'texto', sql: casos('CALCULO_GUIA_GNRE', VALORES('CALCULO_GUIA_GNRE')) },
 		class_fiscal: { rotulo: 'NCM', grupo: 'Fiscal', tipo: 'texto', sql: NCM() },
+		tipo_nota_debito: { rotulo: 'Nota de débito', grupo: 'Fiscal', tipo: 'texto', notaDebito: true, sql: `NULLIF(${casos('TIPO_NOTA_DEBITO', { PAGAMENTO_ANTECIPADO: TIPO_NOTA_DEBITO.PAGAMENTO_ANTECIPADO })}, '')` },
 		gera_credito: { rotulo: 'Crédito/débito', grupo: 'Financeiro', tipo: 'texto', sql: casos('GERA_CREDITO', GERA_CREDITO) },
 		total_nf: { rotulo: 'Parcelas consideram', grupo: 'Financeiro', tipo: 'texto', sql: casos('TOTAL_NF', VALORES('TOTAL_NF')) },
 		projeto: { rotulo: 'Projeto', grupo: 'Financeiro', tipo: 'texto', sql: PROJETO() },
@@ -175,9 +182,22 @@ const ATALHOS = [
 	{ nome: 'Geram financeiro', definicao: { op: 'E', itens: [{ campo: 'gera_financeiro', operador: 'sim' }] } },
 ];
 
-/** Todos os campos valem para quem consulta a tela. */
+/*
+ * Todos os campos valem para quem consulta a tela; os da nota de débito (notaDebito: true) só aparecem
+ * quando a base já tem a coluna transacoes.TIPO_NOTA_DEBITO.
+ */
 async function permitido() {
-	return () => true;
+	let notaDebito = false;
+	try {
+		notaDebito = await require('../../services/vendas/nota_debito_antecipacao/parametros').temColunaTransacao();
+	} catch (erro) { notaDebito = false; }
+	return (chave, c) => !(c && c.notaDebito) || notaDebito;
+}
+
+/** Colunas da grid que a base atende (sem a da nota de débito antes do script). */
+async function colunasDaBase(req) {
+	const ok = await permitido(req);
+	return Object.fromEntries(Object.entries(colunas()).filter(([chave, c]) => ok(chave, c)));
 }
 
 /** Empresas liberadas ao usuário, com o nome pelo parâmetro EXIBIR_NOME_FILIAL (como a consulta do desktop). */
@@ -223,7 +243,7 @@ async function catalogo(req, res) {
 		const lista = (await empresas(req)).map((e) => ({ valor: Number(e.codigo), texto: `${e.codigo} - ${e.nome}${e.ativo === 'N' ? ' (inativa)' : ''}` }));
 		const opcoes = {
 			filial: lista, cfop_relacionado: await finaisCfop(), grupo_servico: await gruposServico(), tipo: doMapa(TIPOS), ent_sai: doMapa(ENT_SAI), cli_for: doMapa(CLI_FOR), estoque: doMapa(ESTOQUE),
-			gera_credito: doMapa(GERA_CREDITO), tipo_pessoa: doMapa(TIPO_PESSOA),
+			gera_credito: doMapa(GERA_CREDITO), tipo_pessoa: doMapa(TIPO_PESSOA), tipo_nota_debito: doMapa(TIPO_NOTA_DEBITO),
 			...Object.fromEntries(LISTAS.map((c) => [c.toLowerCase(), doMapa(VALORES(c))])),
 		};
 		const campos_ = catalogoPublico(campos(), await permitido(req))
@@ -236,4 +256,4 @@ async function catalogo(req, res) {
 	}
 }
 
-module.exports = { campos, colunas, permitido, catalogo, empresas, nomesEmpresas, ATALHOS, TIPOS, ENT_SAI, CLI_FOR, ESTOQUE };
+module.exports = { campos, colunas, colunasDaBase, permitido, catalogo, empresas, nomesEmpresas, ATALHOS, TIPOS, ENT_SAI, CLI_FOR, ESTOQUE };

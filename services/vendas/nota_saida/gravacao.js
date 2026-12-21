@@ -212,15 +212,20 @@ async function gravarCredito(t, { c, nf, numero, total, hoje, parcelas }) {
  * Grava a nota. corpo: ver regras.normalizar (e o Swagger de POST /faturamentos/saida).
  * Devolve { nota, numero, serie, total, titulos, transmitir_automatico, credito_liberado, avisos }.
  */
-async function gravar(corpo, { req } = {}) {
+/**
+ * opcoes: { req, notaDebito }. notaDebito ({ aoGravar(t, { nota, numero, serie, total }) }) é só da emissão da nota de débito
+ * de pagamento antecipado (services/vendas/nota_debito_antecipacao/emissao.js): conferência própria (ver conferir) e,
+ * sem bloqueio de venda, comissões e datas de compra; aoGravar roda na mesma transação (a pendência vira EMITIDA).
+ */
+async function gravar(corpo, { req, notaDebito = null } = {}) {
 	const n = regras.normalizar(corpo);
 	const executar = () => db_principal.transaction(async (t) => {
 		const hoje = nucleo.hojeLocal();
-		const r = await conferir(n, { req, transaction: t, hoje });
+		const r = await conferir(n, { req, transaction: t, hoje, notaDebito: !!notaDebito });
 		exigirConferencia(r);
 		const { c } = r;
 		const avisos = [...r.avisos];
-		const cred = await conferirCredito(c, { req, transaction: t });
+		const cred = c.notaDebito ? null : await conferirCredito(c, { req, transaction: t });
 		avisos.push(...nucleoSaida.avisosCredito(cred));
 
 		let numeracao;
@@ -304,12 +309,15 @@ async function gravar(corpo, { req } = {}) {
 
 		// Venda para cliente: comissões na mesma transação (decisão 3) e datas de compra
 		let comissoes = null;
-		if (c.tipo === 'V' && d.tipo === 'C') {
+		if (c.tipo === 'V' && d.tipo === 'C' && !c.notaDebito) {
 			comissoes = (await nucleoSaida.gerarComissoes({ notas: [chave], req, transaction: t })).resultado;
 			await nucleoSaida.datasDeCompra(t, { cliente: d.codigo, total, hoje, atualizaRede: sn(c.par.ATUALIZA_DATA_COMPRA_REDE_GRUPO) });
 		}
 
 		const nomeSerie = texto(c.serie.NOME);
+		if (notaDebito && typeof notaDebito.aoGravar === 'function') {
+			await notaDebito.aoGravar(t, { nota: chave, numero, serie: { codigo: num(c.serie.CODIGO), nome: nomeSerie }, total });
+		}
 		await auditoria.registrar(req, {
 			tabela: 'cad_nf', entidade: 'Nota de saída', registroId: chave, acao: 'I', antes: null,
 			depois: {
@@ -321,7 +329,7 @@ async function gravar(corpo, { req } = {}) {
 				numero: 'Número', transacao: 'Transação', destinatario: n.cliFor === 'F' ? 'Fornecedor' : 'Cliente', total: 'Total', itens: 'Itens',
 				origem: 'Nota de origem', referenciadas: 'Notas referenciadas', credito_liberado: 'Bloqueio de venda liberado (031.08)',
 			},
-			descricao: `nota de saída ${nomeSerie}-${numero} gravada${cred && cred.liberado ? ' com o bloqueio de venda liberado (031.08)' : ''}`,
+			descricao: `${c.notaDebito ? 'nota de débito de pagamento antecipado' : 'nota de saída'} ${nomeSerie}-${numero} gravada${cred && cred.liberado ? ' com o bloqueio de venda liberado (031.08)' : ''}`,
 		});
 		return {
 			resposta: {

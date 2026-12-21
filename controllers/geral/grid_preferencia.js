@@ -1060,6 +1060,11 @@ const TELAS = {
 		const c = require('../../services/vendas/controle_sucata/catalogo');
 		return { colunas: c.colunas(), permitido: async () => () => true };
 	},
+	// Vendas > Notas de débito de antecipações
+	nota_debito_antecipacao: () => {
+		const c = require('../../services/vendas/nota_debito_antecipacao/catalogo');
+		return { colunas: c.colunas(), permitido: c.permitido };
+	},
 	// Vendas > Integração Xkey Marketplace > Categorias
 	xkm_categorias: () => ({ colunas: () => require('./xkey_marketplace').colunasDe('categorias'), permitido: async () => () => true }),
 	// Vendas > Integração Xkey Marketplace > SubCategorias

@@ -14,6 +14,7 @@ const calcDevolucao = require('../../fiscal/tributacao/calculo/devolucao');
 const composicaoDespesa = require('../composicao_despesa');
 const dados = require('./dados');
 const regras = require('./regras');
+const regrasNotaDebito = require('../nota_debito_antecipacao/regras');
 
 /*
  * Conferência da nota de saída manual antes de gravar (e na prévia): decisão 7 da etapa 2 do faturamento de saída.
@@ -68,9 +69,11 @@ async function pode(permissao, req) {
 
 /**
  * @param {object} n corpo normalizado (regras.normalizar)
- * @param {object} opcoes { req, transaction, hoje }
+ * @param {object} opcoes { req, transaction, hoje, notaDebito }. notaDebito: a nota de débito de pagamento antecipado
+ *   (services/vendas/nota_debito_antecipacao/emissao.js), que só sai pela tela das antecipações: sem estoque,
+ *   financeiro, crédito, comissão, bloqueio de venda e conferências de preço e custo (a nota vale o que foi recebido).
  */
-async function conferir(n, { req, transaction = null, hoje }) {
+async function conferir(n, { req, transaction = null, hoje, notaDebito: pelaAntecipacao = false }) {
 	const erros = [];
 	const avisos = [];
 	const pedir = new Map(); // codigo → { ...permissao, acao }
@@ -90,9 +93,21 @@ async function conferir(n, { req, transaction = null, hoje }) {
 	const tipo = texto(tr && tr.TIPO).toUpperCase();
 	const devolucaoNota = tipo === 'D';
 	const complementar = tipo === 'L';
+	// Nota de débito de pagamento antecipado (Reforma Tributária, chamado 52508)
+	const transacaoNotaDebito = !!tr && regrasNotaDebito.ehTransacaoNotaDebito(tr);
+	const notaDebito = pelaAntecipacao && transacaoNotaDebito;
+	if (transacaoNotaDebito && !pelaAntecipacao) {
+		erros.push(`A transação ${tr.CODIGO} - ${texto(tr.NOME)} é de nota de débito de pagamento antecipado: emita a nota pela tela Vendas > Notas de débito de antecipações.`);
+	}
+	if (notaDebito && texto(tr.TRIBUT).toUpperCase() === 'N') {
+		erros.push(`A transação ${tr.CODIGO} - ${texto(tr.NOME)} está sem "Calcular tributos" (Cadastros > Transações > Tributos): ligue-o para a nota de débito levar o IBS/CBS.`);
+	}
+	if (pelaAntecipacao && tr && !transacaoNotaDebito) {
+		erros.push(`A transação ${tr.CODIGO} - ${texto(tr.NOME)} não está marcada como "Nota de débito de pagamento antecipado" (Cadastros > Transações > Configuração).`);
+	}
 	if (tr) {
-		erros.push(...regras.conferirTransacao(tr));
-		const liberadas = await transacaoVenda.liberadasAoVendedor(req, n.filial, { transaction });
+		erros.push(...regras.conferirTransacao(tr, { notaDebito }));
+		const liberadas = notaDebito ? null : await transacaoVenda.liberadasAoVendedor(req, n.filial, { transaction });
 		if (liberadas && !liberadas.includes(num(tr.CODIGO))) {
 			erros.push(`A transação ${tr.CODIGO} - ${texto(tr.NOME)} não está liberada para você nesta empresa (Cadastros > Colaboradores > Transações liberadas).`);
 		}
@@ -152,13 +167,15 @@ async function conferir(n, { req, transaction = null, hoje }) {
 			if (p.custo < 0) erros.push(`${rotulo}: custo inválido.`);
 			exigir(PERMISSOES.custo, 'alterar o custo dos produtos da nota');
 		}
-		if (p.tributos && !complementar && !sn(tr && tr.TRANSF_IMPOSTOS)) exigir(PERMISSOES.tributos, 'alterar os tributos dos itens da nota');
-		const digitado = p.tributos ? tributacaoNota.colunasDigitadas(p.tributos, rot) : { colunas: null, erros: [] };
+		if (p.tributos && !complementar && !notaDebito && !sn(tr && tr.TRANSF_IMPOSTOS)) exigir(PERMISSOES.tributos, 'alterar os tributos dos itens da nota');
+		// Nota de débito: sem ICMS e PIS/COFINS, sempre (o que vier da tela é ignorado); IBS/CBS pela regra fiscal
+		const tributos = notaDebito ? regrasNotaDebito.tributosNotaDebito({ origem: cad.ORIGEM, regime: empresa && empresa.REGIME_TRIBUT }) : p.tributos;
+		const digitado = tributos ? tributacaoNota.colunasDigitadas(tributos, rot) : { colunas: null, erros: [] };
 		erros.push(...digitado.erros);
 		if (digitado.colunas) erros.push(...conferirTributosDigitados({ rotulo, cst: digitado.colunas.CST, cfop: p.cfop, regime: empresa && empresa.REGIME_TRIBUT }));
 		if (complementar && !digitado.colunas && !(bruto > 0)) erros.push(`${rotulo}: na complementar, informe o valor ou os impostos a complementar.`);
 		produtos.push({
-			...p, cad, rotulo, bruto, movimenta: !complementar && movimenta(tr, cad), tributosDigitados: digitado.colunas,
+			...p, cad, rotulo, bruto, movimenta: !complementar && !notaDebito && movimenta(tr, cad), tributosDigitados: digitado.colunas,
 			cfop: tributacaoNota.cfopComPonto(p.cfop),
 		});
 	}
@@ -199,7 +216,8 @@ async function conferir(n, { req, transaction = null, hoje }) {
 				: p.unidade ? lista.find((x) => String(x.sigla).toUpperCase() === p.unidade.toUpperCase()) : lista[0];
 			if (u) {
 				p.unid = { id: u.id, item: u.item, fatorQtde: num(u.fator_qtde) || 1, fatorVal: num(u.fator_val) || 1, sigla: u.sigla };
-				const problema = p.quantidade > 0 && unidadesEstoque.conferirQuantidade({ quantidade: p.quantidade, unidade: u, casas: casasQtde, rotulo: `${p.rotulo}: a quantidade` });
+				// Nota de débito: quantidade proporcional ao valor recebido (fração da quantidade do pedido)
+				const problema = p.quantidade > 0 && !notaDebito && unidadesEstoque.conferirQuantidade({ quantidade: p.quantidade, unidade: u, casas: casasQtde, rotulo: `${p.rotulo}: a quantidade` });
 				if (problema) erros.push(problema);
 			} else if (lista.length) erros.push(`${p.rotulo}: a unidade escolhida não é uma unidade do produto.`);
 			else p.unid = { item: 0, fatorQtde: 1, fatorVal: 1, sigla: p.unidade || 'UN' };
@@ -222,16 +240,16 @@ async function conferir(n, { req, transaction = null, hoje }) {
 		if (sn(p.cad.CONTR_LOTE_SERIE)) p.lotes = undefined;
 		else erros.push(`${p.rotulo}: o produto não controla lote/série; retire os lotes do item.`);
 	}
-	if (produtos.length && precos.bloqueio.transacaoConfere(tr ? { tipo: tr.TIPO } : null)) {
+	if (produtos.length && !notaDebito && precos.bloqueio.transacaoConfere(tr ? { tipo: tr.TIPO } : null)) {
 		erros.push(...await precos.bloqueio.conferir(produtos.map((p) => p.produto), { transaction }));
 	}
 
 	// Valor zero (Empresas > Parâmetros da empresa "Faturar itens com valor zero")
-	if (!complementar && empresa && texto(empresa.FATURAR_ITENS_VALOR_ZERO).toUpperCase() === 'N') {
+	if (!complementar && !notaDebito && empresa && texto(empresa.FATURAR_ITENS_VALOR_ZERO).toUpperCase() === 'N') {
 		for (const p of produtos) if (!(p.bruto - p.desconto > 0)) erros.push(`${p.rotulo}: a empresa não fatura itens com valor zero.`);
 	}
 	// Custo médio zero (Empresas > Parâmetros da empresa "Permitir custo zerado"; NF.pas l. 29925)
-	if (!complementar && !devolucaoNota) {
+	if (!complementar && !devolucaoNota && !notaDebito) {
 		const zerados = produtos.filter((p) => (p.custo !== null ? p.custo : num(p.cad.CUSTO_MEDIO)) <= 0);
 		if (zerados.length) {
 			const lista = zerados.map((p) => `${p.produto} - ${texto(p.cad.DESCRICAO)}`).join('; ');
@@ -240,7 +258,7 @@ async function conferir(n, { req, transaction = null, hoje }) {
 		}
 	}
 	// Venda abaixo do custo médio (Parâmetros do sistema PERMITIR_VENDA_ABAIXO_CUSTO; libera 031.22; NF.pas l. 45594)
-	if (!complementar && !devolucaoNota && texto(par.PERMITIR_VENDA_ABAIXO_CUSTO).toUpperCase() !== 'S') {
+	if (!complementar && !devolucaoNota && !notaDebito && texto(par.PERMITIR_VENDA_ABAIXO_CUSTO).toUpperCase() !== 'S') {
 		const abaixo = produtos.filter((p) => {
 			const custo = p.custo !== null ? p.custo / ((p.unid && p.unid.fatorQtde) || 1) : num(p.cad.CUSTO_MEDIO);
 			return custo > 0 && (p.bruto - p.desconto) < arred(custo * p.quantidade * ((p.unid && p.unid.fatorQtde) || 1)) - 0.004;
@@ -253,7 +271,7 @@ async function conferir(n, { req, transaction = null, hoje }) {
 	// Preço mínimo pela tabela (mesmo cálculo de preço do orçamento e do pedido; libera 031.06)
 	const tabela = n.tabela || num(dest && dest.tabela);
 	if (n.tabela && dest && n.tabela !== num(dest.tabela)) exigir(PERMISSOES.tabela, 'trocar a tabela de preços');
-	if (tipo === 'V' && tabela && produtos.length && dest && dest.tipo === 'C') {
+	if (tipo === 'V' && !notaDebito && tabela && produtos.length && dest && dest.tipo === 'C') {
 		const ctx = await precoVenda.carregar({
 			filial: n.filial, cliente: dest.codigo, forma: n.forma, tabela,
 			produtos: produtos.map((p) => ({ produto: p.produto, tabela: p.tabela || tabela, itemUnid: p.unid && p.unid.item, fatorVal: p.unid && p.unid.fatorVal })),
@@ -352,7 +370,7 @@ async function conferir(n, { req, transaction = null, hoje }) {
 	}
 
 	// Cadastros obrigatórios da empresa (centro de custo, projeto, atividade)
-	const geraFinanceiro = sn(tr && tr.GERA_FINANCEIRO);
+	const geraFinanceiro = !notaDebito && sn(tr && tr.GERA_FINANCEIRO);
 	if (empresa && sn(empresa.CENTRO_CUSTO_OBRIGATORIO) && !n.depart) erros.push('Informe o centro de custo (obrigatório nesta empresa).');
 	if (geraFinanceiro && empresa && sn(empresa.PROJETO_OBRIGATORIO) && !n.projeto) erros.push('Informe o projeto (obrigatório nesta empresa).');
 	if (geraFinanceiro && empresa && sn(empresa.ATIVIDADE_OBRIGATORIA) && !n.atividade) erros.push('Informe a atividade do projeto (obrigatória nesta empresa).');
@@ -422,7 +440,7 @@ async function conferir(n, { req, transaction = null, hoje }) {
 	}
 	// Crédito/financeiro pela transação (transacoes.GERA_CREDITO, NF.pas l. 35197): conta a receber só para cliente e
 	// conta a pagar só para fornecedor
-	const geraCredito = texto(tr && tr.GERA_CREDITO).toUpperCase() || 'NAO_GERAR';
+	const geraCredito = notaDebito ? 'NAO_GERAR' : texto(tr && tr.GERA_CREDITO).toUpperCase() || 'NAO_GERAR';
 	if (tr && !regras.GERA_CREDITO.includes(geraCredito)) erros.push(`A transação ${tr.CODIGO} - ${texto(tr.NOME)} tem um tipo de crédito desconhecido (${geraCredito}).`);
 	if (geraCredito === 'CONTA_RECEBER' && n.cliFor !== 'C') erros.push(`A transação ${tr.CODIGO} - ${texto(tr.NOME)} gera conta a receber: o destinatário tem de ser um cliente.`);
 	if (geraCredito === 'CONTA_PAGAR' && n.cliFor !== 'F') erros.push(`A transação ${tr.CODIGO} - ${texto(tr.NOME)} gera conta a pagar: o destinatário tem de ser um fornecedor.`);
@@ -451,7 +469,7 @@ async function conferir(n, { req, transaction = null, hoje }) {
 		erros, faltando, avisos,
 		c: {
 			n, tr, tipo, devolucaoNota, complementar, serie, empresa, par, dest, exportacao, dataEmissao, produtos, servicos, casasQtde,
-			origem, referenciadas, outrasDespesas, geraFinanceiro, geraCredito, receber, plano, forma, formaReg, vendedores, setorNota, tabela,
+			origem, referenciadas, outrasDespesas, geraFinanceiro, geraCredito, receber, plano, forma, formaReg, vendedores, setorNota, tabela, notaDebito,
 		},
 	};
 }

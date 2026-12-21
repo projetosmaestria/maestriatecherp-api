@@ -633,6 +633,9 @@ async function faturar(codigos, corpo = {}, { req, integracao = false } = {}) {
 		await nucleoSaida.datasDeCompra(t, { cliente: num(p.CLIENTE), total, hoje, atualizaRede: sn(ds[0].parametros.ATUALIZA_DATA_COMPRA_REDE_GRUPO) });
 
 		const codigosPedidos = ds.map((d) => num(d.pedido.CODIGO));
+		// Antecipações dos pedidos (nota de débito, chamado 52508): referencia a nota de débito emitida ou dispensa a pendente
+		const notaDebito = await require('../nota_debito_antecipacao/faturamento').aoFaturar(t, { pedidos: codigosPedidos, nota: chave, dataEmissao: hoje.data, req });
+		avisos.push(...notaDebito.avisos);
 		for (const [i, d] of ds.entries()) {
 			const outros = codigosPedidos.filter((x) => x !== num(d.pedido.CODIGO));
 			await auditoria.registrar(req, {

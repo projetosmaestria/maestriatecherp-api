@@ -767,6 +767,11 @@ const TELAS = {
 		const c = require('../../services/vendas/controle_sucata/catalogo');
 		return { nome: 'Controle de Sucata', campos: c.campos({ PRI: 'PRI', PUB: 'PUB', FIN: 'FIN' }), permitido: async () => () => true };
 	},
+	// Vendas > Notas de débito de antecipações (os nomes dos bancos só entram no SQL)
+	nota_debito_antecipacao: () => {
+		const c = require('../../services/vendas/nota_debito_antecipacao/catalogo');
+		return { nome: 'Notas de débito de antecipações', campos: c.campos({ PRI: 'PRI', PUB: 'PUB', FIN: 'FIN' }), permitido: c.permitido };
+	},
 	localidades: () => {
 		const c = require('../../services/vendas/localidade/catalogo');
 		return { nome: 'Localidades', campos: c.campos(), permitido: async () => () => true };

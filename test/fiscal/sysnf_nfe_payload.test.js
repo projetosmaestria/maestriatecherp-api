@@ -169,7 +169,7 @@ describe('NFC-e', () => {
 		expect(corpo.itens[0]).toMatchObject({ codigo: '55', ean: '7891000100103', descricao: 'REFRIGERANTE COLA', ncm: '22021000', cfop: '5102', unidade: 'UN', quantidade: 2, valor_unitario: 5, valor_total: 10 });
 		expect(corpo.itens[0].tributos.icms).toEqual({ csosn: '102', orig: '0' });
 		expect(corpo.itens[0].tributos.ipi).toBeUndefined();
-		expect(totais).toEqual({ produtos: 10, desconto: 0, total: 10 });
+		expect(totais).toEqual({ produtos: 10, desconto: 0, total: 10, ibsCbs: 0, totalNota: 10 });
 		expect(corpo.modelo).toBeUndefined();
 		expect(corpo.natureza_operacao).toBeUndefined();
 	});
@@ -361,6 +361,69 @@ describe('NF-e', () => {
 		const d = normal({ itens: [produto({ CST: '040', QUANTIDADE: 2, VALOR_UNITARIO: 5, VALOR_DESCONTO: 1, TOTAL: 10, CST_PIS: '07', CST_COFINS: '07' })], pagamentos: [{ TIPO_RECEBIMENTO: '01', VALOR: 9 }], duplicatas: [] });
 		const { corpo, totais } = p.montarCorpo(d);
 		expect(corpo.itens[0]).toMatchObject({ valor_total: 10, desconto: 1 });
-		expect(totais).toEqual({ produtos: 10, desconto: 1, total: 9 });
+		expect(totais).toEqual({ produtos: 10, desconto: 1, total: 9, ibsCbs: 0, totalNota: 9 });
+	});
+});
+
+describe('reforma tributária: IBS/CBS, nota de débito e pagamentos antecipados (chamado 52508)', () => {
+	const dest = { documento: '11.222.333/0001-81', nome: 'CLIENTE LTDA', inscricao: '9012345678', contribuinte: 'S', endereco: 'Rua B', numero: '5', bairro: 'Centro', municipio_ibge: 4113700, municipio: 'Londrina', uf: 'PR', cep: '86010-000', pais: 1058 };
+	const ib = (extra = {}) => ({
+		IB_CST: '000', IB_CLASSIFICACAO: '000001', IB_BASE: 10, IB_ALIQ_UF: 0.1, IB_VALOR_UF: 0.01, IB_ALIQ_MUN: 0, IB_VALOR_MUN: 0, IB_ALIQ_CBS: 0.9, IB_VALOR_CBS: 0.09,
+		IB_RED_UF: 0, IB_RED_MUN: 0, IB_RED_CBS: 0, IB_DIF_UF: 0, IB_DIF_MUN: 0, IB_DIF_CBS: 0, IB_DEV_UF: 'N', IB_DEV_MUN: 'N', IB_DEV_CBS: 'N', IB_EXIGE_REGULAR: 0, ...extra,
+	});
+	const item = (extra = {}) => produto({ CST: '000', ALIQ_ICMS: 18, T_BASE_ICMS: 10, T_VALOR_ICMS: 1.8, CST_PIS: '01', ALIQ_PIS: 1.65, T_BASE_PIS: 10, T_VALOR_PIS: 0.17, CST_COFINS: '01', ALIQ_COFINS: 7.6, T_BASE_COFINS: 10, T_VALOR_COFINS: 0.76, ...ib(), ...extra });
+	const venda = (extra = {}) => dados({
+		modelo: '55', crt: '3', empresa: empresa({ REGIME_TRIBUT: 'N' }), destinatario: dest, itens: [item()],
+		pagamentos: [{ TIPO_RECEBIMENTO: '01', VALOR: 10, PARCELA: 1, AGRUP_ORIGEM: 0 }], duplicatas: [], ...extra,
+	});
+	const CHAVE = '41261211222333000181550010000000131234567890';
+
+	test('IBS/CBS do item vai como o desktop grava (UF, município e CBS)', () => {
+		expect(p.montarCorpo(venda()).corpo.itens[0].tributos.ibs_cbs).toEqual({
+			cst: '000', classificacao_tributaria: '000001', base: 10,
+			ibs_uf: { aliquota: 0.1, valor: 0.01 }, ibs_municipio: { aliquota: 0, valor: 0 }, cbs: { aliquota: 0.9, valor: 0.09 },
+		});
+	});
+	test('sem CST ou classificação não vai (desktop); CST 410 vai só com CST e classificação; NFC-e não leva', () => {
+		expect(p.montarIbsCbs(ib({ IB_CLASSIFICACAO: '' }))).toBeNull();
+		expect(p.montarIbsCbs({})).toBeNull();
+		expect(p.montarIbsCbs(ib({ IB_CST: '410', IB_CLASSIFICACAO: '410999' }))).toEqual({ cst: '410', classificacao_tributaria: '410999' });
+		expect(p.montarCorpo(dados({ itens: [produto(ib())] })).corpo.itens[0].tributos.ibs_cbs).toBeUndefined();
+	});
+	test('redução, diferimento, devolução e tributação regular exigida pela classificação', () => {
+		const r = p.montarIbsCbs(ib({
+			IB_CST: '550', IB_RED_CBS: 60, IB_EFET_CBS: 0.36, IB_DIF_UF: 100, IB_VDIF_UF: 0.01, IB_DEV_MUN: 'S', IB_VDEV_MUN: 0.02,
+			IB_EXIGE_REGULAR: 1, IB_REG_CST: '000', IB_REG_CLASSIFICACAO: '000001', IB_REG_ALIQ_UF: 0.1, IB_REG_VALOR_UF: 0.01, IB_REG_ALIQ_CBS: 0.9, IB_REG_VALOR_CBS: 0.09,
+		}));
+		expect(r.cbs).toEqual({ aliquota: 0.9, valor: 0.09, reducao: 60, aliquota_efetiva: 0.36 });
+		expect(r.ibs_uf).toEqual({ aliquota: 0.1, valor: 0.01, diferimento: 100, valor_diferido: 0.01 });
+		expect(r.ibs_municipio).toEqual({ aliquota: 0, valor: 0, valor_devolvido: 0.02 });
+		expect(r.regular).toEqual({ cst: '000', classificacao_tributaria: '000001', ibs_uf: { aliquota: 0.1, valor: 0.01 }, ibs_municipio: { aliquota: 0, valor: 0 }, cbs: { aliquota: 0.9, valor: 0.09 } });
+	});
+	test('nota de débito de pagamento antecipado: finalidade 6, tipo 06, sem pagamento e sem cobrança', () => {
+		const d = venda({ nf: { ...venda().nf, TIPO_NOTA_DEBITO: 'PAGAMENTO_ANTECIPADO', NATUREZA: 'Pagamento antecipado' } });
+		const { corpo } = p.montarCorpo(d);
+		expect(corpo.finalidade).toBe(6);
+		expect(corpo.tipo_nota_debito).toBe('06');
+		expect(corpo.pagamentos).toEqual([{ tipo: '90', valor: 0 }]);
+		expect(corpo.cobranca).toBeUndefined();
+		expect(p.conferirDados(d)).toEqual([]);
+		const semIbs = { ...d, itens: [item(), item({ IB_CST: '' })] };
+		expect(p.conferirDados(semIbs).join(' ')).toMatch(/exige o IBS\/CBS calculado em todos os itens \(falta no item 2\)/);
+	});
+	test('venda que abate notas de débito leva as chaves em pagamentos_antecipados; débito sem chave bloqueia', () => {
+		const d = venda({ pagamentosAntecipados: [{ nota: 13, chave: CHAVE, pedido: 166, valor: 120 }] });
+		expect(p.montarCorpo(d).corpo.pagamentos_antecipados).toEqual([CHAVE]);
+		expect(p.conferirDados(d)).toEqual([]);
+		const pendente = venda({ pagamentosAntecipados: [{ nota: 14, chave: '', pedido: 166, valor: 120 }] });
+		expect(p.conferirDados(pendente).join(' ')).toMatch(/nota de débito de pagamento antecipado 14 .* ainda não foi autorizada/);
+		expect(p.montarCorpo(pendente).corpo.pagamentos_antecipados).toBeUndefined();
+	});
+	test('total da nota (vNFTot): IBS e CBS entram nos pagamentos só a partir de 2027', () => {
+		const itens = p.montarCorpo(venda()).corpo.itens;
+		expect(p.totais(itens, '55', 2026)).toMatchObject({ total: 10, ibsCbs: 0.1, totalNota: 10 });
+		expect(p.totais(itens, '55', 2027)).toMatchObject({ total: 10, ibsCbs: 0.1, totalNota: 10.1 });
+		expect(p.ibsCbsNoTotal(2026)).toBe(false);
+		expect(p.ibsCbsNoTotal(2027)).toBe(true);
 	});
 });
