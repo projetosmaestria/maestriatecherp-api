@@ -3,6 +3,8 @@ const regras = require('./regras');
 const nucleo = require('../../financeiro/nota_nucleo');
 const transacaoVenda = require('../../fiscal/tributacao/transacao_venda');
 const b = require('../../financeiro/baixa/banco');
+const previsaoFaturamento = require('../previsao_viagem/faturamento');
+const fretePagar = require('../previsao_viagem/frete_pagar');
 
 /*
  * GET /pedidos_venda/:id/faturar: o que a janela "Faturar pedido" mostra antes de gravar (como o FaturDireto do
@@ -75,6 +77,22 @@ async function montar(codigo, { req, transacao: escolhida = 0, pedidos = [] } = 
 		itens,
 		parcelas: parcelasDe(d),
 	};
+	// Previsão de viagem (chamado 51693, etapa 2): viagens previstas e já faturadas por tipo, o veículo da placa do pedido
+	// e se esta nota passa do previsto; modalidade (FOB sem frete pede confirmação, Outro lembra do CT-e)
+	const previsoes = [];
+	for (const x of ds) {
+		const s = await previsaoFaturamento.situacao(num(x.pedido.CODIGO), texto(p.PLACA_VEICULO));
+		if (s) previsoes.push({ ...s, valor_frete: num(x.pedido.VALOR_FRETE) });
+	}
+	if (previsoes.length) {
+		r.previsao_viagem = previsoes;
+		// Conta a pagar do frete que a nota vai gerar (etapa 3): fornecedor, valor e vencimento propostos, ou o motivo de não gerar
+		const fp = await fretePagar.proposta({
+			situacoes: previsoes, filial, centro: num(p.DEPART) || num(tr && tr.DEPART), transportadoraPedido: num(p.TRANSPORTADORA),
+			emissao: nucleo.hojeLocal().data,
+		});
+		if (fp) r.frete_pagar = { ...fp, historico: fretePagar.historico(fp, '(número ao gravar)') };
+	}
 	if (!varios) return r;
 
 	// Vários pedidos: lista, o que impede juntá-los, vendedores, formas de pagamento e as parcelas

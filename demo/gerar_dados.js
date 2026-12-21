@@ -59,6 +59,7 @@ const ETAPAS = [
   ['Loja de integrações: Conciliadora ativada, Correios ligado no desktop e Mercado Livre a refatorar', require('./dados/integracoes')],
   ['Cartões: 14 meses de vendas no cartão (CRM e BI > Financeiro > Cartões)', require('./dados/cartoes_analise')],
   ['Serviços: 14 meses de notas de serviço com contratos mensais (CRM e BI > Vendas > Serviços)', require('./dados/servicos_analise')],
+  ['Previsão de viagem do orçamento: parâmetro ligado, tipos de veículo com valor por km (um inativo), capacidade do cimento e da argamassa e um orçamento CIF com 3 carretas e 1 truck', require('./dados/previsao_viagem')],
   ['PPCP: produtos fabricados, cadastros da produção, roteiros e ordens de produção', require('./dados/ppcp')],
   ['PPCP: horários de trabalho (comercial em uso pelas células e recursos, dois turnos sem uso e noturno 22h às 6h inativo, pela API)', require('./dados/ppcp_horarios')],
   ['PPCP: roteiro por grupo de produtos (Esquadrias metálicas: roteiros do grupo e do produto, produtos sem roteiro e OPs)', require('./dados/ppcp_roteiro_grupo')],

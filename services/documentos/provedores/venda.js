@@ -7,6 +7,7 @@ const { colunasExistentes } = require('../../../utils/parametros_cliente');
 const helper = require('../../../utils/helper.util');
 const { tributosItem, aprovado, APROVADO_PRODUTO, APROVADO_SERVICO } = require('../tributos_item');
 const extrasVenda = require('./venda_extras');
+const freteVenda = require('./venda_frete');
 
 /*
  * Modelos de documentos: dados de orçamento, pedido e contrato de venda (cad_orca e partes) para o motor.
@@ -270,7 +271,7 @@ function transportadora(tr) {
  */
 function montarDados(v, {
 	empresa: emp = {}, cliente: cli = {}, extrasProdutos = new Map(), extrasItens = new Map(), extrasServicos = new Map(), complemento = {}, usuario: usu = {}, agora = hoje(),
-	extras = {},
+	extras = {}, previsao = null, viagens = [],
 } = {}) {
 	const itens = linhas(v.itens, extrasProdutos, extrasItens);
 	const servicos = linhas(v.servicos, new Map(), extrasServicos);
@@ -317,6 +318,9 @@ function montarDados(v, {
 		totais: totais(itens, servicos, parcelas, v),
 		assinaturas: { local_data: juntar([emp.cidade, extensoHoje(agora.data)]) },
 	};
+	// Previsão de viagem (chamado 51693): grupo e lista das viagens; sem previsão, vazios
+	dados.previsao = previsao || { km: '', modalidade: '', modalidade_codigo: '', com_cte: '', total_viagens: '', valor_total: '', impressao: '', impressao_codigo: '', frete_no_produto: '', frete_separado: '', observacoes: '' };
+	dados.viagens = viagens || [];
 	if (String(v.tipo) === '3') {
 		const os = complemento.os || {};
 		const eq = complemento.equipamento || {};
@@ -360,12 +364,14 @@ function montarDados(v, {
 }
 
 /** Dados do registro de venda para o documento (com as permissões e a visibilidade da tela de vendas). */
-async function carregar(req, codigo, { extras: comExtras = true } = {}) {
+async function carregar(req, codigo, { extras: comExtras = true, frete: modoFrete = '' } = {}) {
 	const real = Number(helper.verificarDecodificarPk(codigo)) || 0;
 	if (!real) throw new ErroProvedor(404, 'Registro de venda não encontrado.');
 	const { status, corpo } = await lerVenda(req, real);
 	if (status !== 200 || !corpo || !corpo.codigo) throw new ErroProvedor(status === 200 ? 404 : status, (corpo && corpo.message) || 'Registro de venda não encontrado.');
-	const v = corpo;
+	// Previsão de viagem: frete junto com o produto (CIF) ou separado (FOB), conforme a escolha na impressão
+	const ajuste = freteVenda.ajustar(corpo, modoFrete);
+	const v = ajuste.v;
 	const codigosProdutos = [...new Set((v.itens || []).map((i) => Number(i.produto_codigo)).filter(Boolean))];
 	const [emp, [cli = {}], produtos, [comp = {}], usu] = await Promise.all([
 		empresa(v.filial),
@@ -401,9 +407,13 @@ async function carregar(req, codigo, { extras: comExtras = true } = {}) {
 	const extrasProdutos = new Map(produtos.map((p) => [Number(p.codigo), p]));
 	const dados = montarDados(v, {
 		empresa: emp, cliente: cli, extrasProdutos, extrasItens, extrasServicos, complemento: { ...comp, periodicidade_nome: periodicidadeNome }, usuario: usu, extras,
+		previsao: ajuste.previsao, viagens: ajuste.viagens,
 	});
 	return {
-		registro: { codigo: v.codigo, tipo: v.tipo, filial: Number(v.filial), situacao: v.situacao, entidade: v.entidade, data_pedido: v.data_pedido },
+		registro: {
+			codigo: v.codigo, tipo: v.tipo, filial: Number(v.filial), situacao: v.situacao, entidade: v.entidade, data_pedido: v.data_pedido,
+			previsao_viagem: v.previsao_viagem ? { modalidade: v.previsao_viagem.modalidade } : null,
+		},
 		dados,
 		completar: (texto) => extrasVenda.tardios(dados, extras.contexto || {}, texto),
 	};

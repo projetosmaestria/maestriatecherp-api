@@ -21,13 +21,13 @@ async function conferirRepetido(t, descricao, id) {
 /** Grava o tipo (novo sem `id`). Devolve { antes, depois } no formato da tela (para o log). */
 async function gravar(id, dados) {
 	const novo = regras.normalizar(dados);
-	const comKm = await consulta.temValorKm();
+	const est = await consulta.estrutura();
 	return b.emTransacao(null, async (t) => {
 		const gravado = id ? await consulta.bruto(id, t, { travar: true }) : null;
 		if (id && !gravado) throw regras.erro(404, `Tipo de veículo ${id} não encontrado.`);
 		await conferirRepetido(t, novo.DESCRICAO, id);
 		const antes = gravado ? await consulta.ler(id, t) : null;
-		const campos = comKm ? novo : { DESCRICAO: novo.DESCRICAO };
+		const campos = { DESCRICAO: novo.DESCRICAO, ...(est.valorKm ? { VALOR_KM: novo.VALOR_KM } : {}), ...(est.ativo ? { ATIVO: novo.ATIVO } : {}) };
 		const colunas = Object.keys(campos);
 		let codigo = gravado ? Number(gravado.ID) : 0;
 		if (gravado) {
