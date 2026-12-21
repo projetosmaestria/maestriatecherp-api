@@ -28,6 +28,8 @@ const parametrosEmpresa = require('../../utils/parametros_cliente');
  * dos painéis de vendas) ou todas as de venda (TIPO 'V') mais as devoluções, como o desktop. Itens que não movimentam
  * estoque (ENT_SAI 'X', ex.: simples faturamento de entrega futura) entram: quem decide é a transação.
  * Devolução de venda (devolucoes_bi.js: transação D/E) na data dela, com quantidade, valores, custo e impostos negativos.
+ * A devolução de uma venda que não entra (ex.: "VENDA ENTRE LOJAS" sem "Gerar BI" no modo padrão) fica de fora: ver
+ * devolucoes_bi.js (chamado 52519); a devolução sem a nota de origem continua sendo descontada.
  *
  * Por linha: faturamento líquido = total do item − desconto (o frete só soma com somar_frete=S); custo = quantidade ×
  * custo médio (ou último custo) gravado no item; lucro = líquido − custo; % de lucro = lucro ÷ líquido; lucro esperado =
@@ -223,7 +225,7 @@ function condicoesDetalhe(ctx) {
 
 /** Transações do relatório. */
 function condicaoTransacao(ctx) {
-    if (ctx.transacoes === 'todas') return `((t.ENT_SAI = 'S' AND t.TIPO = 'V') OR ${dev.DEVOLUCAO()})`;
+    if (ctx.transacoes === 'todas') return dev.TRANSACAO('t', 'nf', (ot) => `(${ot}.ENT_SAI = 'S' AND ${ot}.TIPO = 'V')`);
     return dev.TRANSACAO();
 }
 
