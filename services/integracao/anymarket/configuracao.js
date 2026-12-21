@@ -18,8 +18,9 @@ const cripto = require('../../marketplace/mercado_livre/cripto');
  * ESTOQUE_POR_LOCAL (S = estoque enviado por local de estoque da AnyMarket, um local por setor; N = a soma dos setores,
  * como o desktop). Faturamento do Full (etapa 3): MAGALU_FULFILLMENT
  * (faturar automaticamente), TRANSACAO_/SERIE_/PLANO_MAGALU_FULFILLMENT_ID e AVISO_FATURAMENTO_MAGALU, os mesmos para a Magalu e
- * o Mercado Livre, como o desktop. Fora da web: FTP (decisão 13: fotos pela URL da API), a nota pelo WhatsApp
- * (ENVIAR_FATURAMENTO_WHATSAPP, só no desktop) e TABELA_PRECO_ID (sem uso no desktop).
+ * o Mercado Livre, como o desktop. Fora da web: FTP (decisão 13: fotos pela URL da API), TABELA_PRECO_ID (sem uso no
+ * desktop) e ENVIAR_FATURAMENTO_WHATSAPP: a nota do Full não é enviada ao cliente pelo WhatsApp, porque o marketplace nem
+ * sempre manda o telefone dele (a web não lê nem grava a coluna).
  */
 
 const CAMPOS_SEGREDO = ['token', 'client_id', 'client_secret'];
@@ -195,7 +196,6 @@ function montar(l, { setores = [], vendedores = [] } = {}, env = process.env) {
         serieFull: Number(l.SERIE_MAGALU_FULFILLMENT_ID) || null,
         planoFull: Number(l.PLANO_MAGALU_FULFILLMENT_ID) || null,
         avisarFaturamentoFull: sn(l.AVISO_FATURAMENTO_MAGALU, false),
-        whatsappFaturamento: sn(l.ENVIAR_FATURAMENTO_WHATSAPP, false),
         // Vendedores por marketplace
         vendedores: vendedores.map((v) => ({
             vendedor: Number(v.vendedor) || null,
@@ -273,7 +273,6 @@ function paraTela(conf, l) {
         serie_full_id: conf.serieFull,
         plano_full_id: conf.planoFull,
         avisar_faturamento_full: s(conf.avisarFaturamentoFull),
-        whatsapp_faturamento: s(conf.whatsappFaturamento),
         vendedores: conf.vendedores.map((v) => ({
             vendedor: v.vendedor, nome: v.nome, marketplace: v.marketplace, gerar_parcela: v.gerarParcela,
             tipo_anuncio: v.tipoAnuncio, preencher_frete: s(v.preencherFrete),
@@ -297,7 +296,7 @@ const COLUNAS = `ID, EMPRESA_ID, ATIVO, INTEGRACAO_AUTOMATICA, CONVERT(URL USING
     ATUALIZAR_PEDIDO_CONEMB, ATUALIZAR_PEDIDO_OCORREN, REMOVER_PEDIDO_FILA, SINCRONIZAR_PRODUTO_PEDIDO, NOME_CLIENTE_BILLING_ADDRESS,
     ENDERECO_CLIENTE_BILLING_ADDRES, CALCULAR_IPI_PEDIDO, VENDEDOR_PADRAO_ID, TRANSPORTADORA_PADRAO_ID, REMOVE_FULFILLMENT_SEM_ENDERECO,
     CARACTERISTICA_LARGURA_ID, CARACTERISTICA_ALTURA_ID, CARACTERISTICA_COMPRIMENTO_ID, MAGALU_FULFILLMENT, TRANSACAO_MAGALU_FULFILLMENT_ID,
-    SERIE_MAGALU_FULFILLMENT_ID, PLANO_MAGALU_FULFILLMENT_ID, AVISO_FATURAMENTO_MAGALU, ENVIAR_FATURAMENTO_WHATSAPP, DATE_FORMAT(DATA_ALTERACAO_WEB, '%Y-%m-%d %H:%i:%s') AS DATA_ALTERACAO_WEB`;
+    SERIE_MAGALU_FULFILLMENT_ID, PLANO_MAGALU_FULFILLMENT_ID, AVISO_FATURAMENTO_MAGALU, DATE_FORMAT(DATA_ALTERACAO_WEB, '%Y-%m-%d %H:%i:%s') AS DATA_ALTERACAO_WEB`;
 
 /** Linha da empresa (com segredos — uso interno) ou null. */
 async function linha(empresaId, transaction) {

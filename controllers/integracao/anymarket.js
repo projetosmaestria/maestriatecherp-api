@@ -66,7 +66,6 @@ const CAMPOS = [
     { campo: 'serie_full_id', coluna: 'SERIE_MAGALU_FULFILLMENT_ID', tipo: 'int', rotulo: 'Série do faturamento do Full' },
     { campo: 'plano_full_id', coluna: 'PLANO_MAGALU_FULFILLMENT_ID', tipo: 'int', tabela: 'principal.plano_financeiro', ativo: true, rotulo: 'Plano financeiro do faturamento do Full' },
     { campo: 'avisar_faturamento_full', coluna: 'AVISO_FATURAMENTO_MAGALU', tipo: 'sn', rotulo: 'Avisar no sino a falha no faturamento do Full' },
-    { campo: 'whatsapp_faturamento', coluna: 'ENVIAR_FATURAMENTO_WHATSAPP', tipo: 'sn', rotulo: 'Enviar a nota do Full pelo WhatsApp (só no SAX desktop)' },
     { campo: 'cancelar_no_sax', coluna: 'SINCRONIZAR_CANCELADOS', tipo: 'sn', rotulo: 'Cancelar no SAX o pedido cancelado na AnyMarket' },
     { campo: 'cancelar_aprovados', coluna: 'CANCELAR_PEDIDOS', tipo: 'sn', rotulo: 'Cancelar também pedidos já aprovados' },
     { campo: 'data_pedido', coluna: 'DATA_PEDIDO', tipo: 'lista', lista: configuracao.DATAS_PEDIDO, rotulo: 'Data do pedido no SAX' },

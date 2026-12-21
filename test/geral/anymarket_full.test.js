@@ -86,8 +86,10 @@ describe('Quando fatura', () => {
             EMPRESA_ID: 1, ATIVO: 'S', MAGALU_FULFILLMENT: 'S', TRANSACAO_MAGALU_FULFILLMENT_ID: 50, SERIE_MAGALU_FULFILLMENT_ID: 7,
             PLANO_MAGALU_FULFILLMENT_ID: 0, AVISO_FATURAMENTO_MAGALU: 'S', ENVIAR_FATURAMENTO_WHATSAPP: 'N',
         }, { setores: [], vendedores: [] });
-        expect(c).toMatchObject({ faturarFull: true, transacaoFull: 50, serieFull: 7, planoFull: null, avisarFaturamentoFull: true, whatsappFaturamento: false });
-        expect(configuracao.paraTela(c, null)).toMatchObject({ faturar_full: 'S', transacao_full_id: 50, serie_full_id: 7, plano_full_id: null, avisar_faturamento_full: 'S', whatsapp_faturamento: 'N' });
+        expect(c).toMatchObject({ faturarFull: true, transacaoFull: 50, serieFull: 7, planoFull: null, avisarFaturamentoFull: true });
+        expect(c).not.toHaveProperty('whatsappFaturamento');
+        expect(configuracao.paraTela(c, null)).toMatchObject({ faturar_full: 'S', transacao_full_id: 50, serie_full_id: 7, plano_full_id: null, avisar_faturamento_full: 'S' });
+        expect(configuracao.paraTela(c, null)).not.toHaveProperty('whatsapp_faturamento');
     });
 
     test('o Full que a integração fatura não leva o aviso "faturar manualmente"; o da Shopee leva', () => {

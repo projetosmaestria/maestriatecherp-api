@@ -110,6 +110,8 @@ l. 4713-4905), com os defeitos dele corrigidos.
    `AVISO_FATURAMENTO_MAGALU`, o sino de quem tem a 433.51. Pedido cancelado não é faturado.
 9. **Estoque e financeiro** pela transação; plano da configuração; separação marcada completa antes de faturar.
 10. **Full antigo** (importado com "faturar manualmente"): não é faturado sozinho; a linha oferece "Faturar agora".
-11. **WhatsApp** (`ENVIAR_FATURAMENTO_WHATSAPP`): fica gravado, com a observação "só no SAX desktop".
+11. **WhatsApp** (`ENVIAR_FATURAMENTO_WHATSAPP`): a nota do Full **não** é enviada ao cliente pelo WhatsApp, porque o
+    marketplace nem sempre manda o telefone dele (decisão revista em 21/12/2026). A opção sai da tela e a web não lê nem
+    grava a coluna.
 12. **Entrega** no mesmo ramo `tarefa/integracao-anymarket`; simulador com a nota do Full (com chave, XML indisponível e sem
     nota) e `demo/testar_anymarket.js` com os quatro caminhos.
