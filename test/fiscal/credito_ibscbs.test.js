@@ -22,8 +22,8 @@ const BASE = '11222333';
 const CHAVE = `4226${'12'}${'99888777000166'}55001${'000000123'}1${'12345678'}0`;
 const item = (n, valor, cst, cbs, ibs) => `<det nItem="${n}"><prod><xProd>Item ${n}</xProd><vProd>${valor}</vProd></prod><imposto><IBSCBS><CST>${cst}</CST><cClassTrib>${cst}001</cClassTrib>${
 	cbs === null ? '' : `<gIBSCBS><vBC>${valor}</vBC><gIBSUF><pIBSUF>0.1</pIBSUF><vIBSUF>${ibs}</vIBSUF></gIBSUF><gIBSMun><pIBSMun>0</pIBSMun><vIBSMun>0.00</vIBSMun></gIBSMun><vIBS>${ibs}</vIBS><gCBS><pCBS>0.9</pCBS><vCBS>${cbs}</vCBS></gCBS></gIBSCBS>`}</IBSCBS></imposto></det>`;
-const nfe = ({ itens, total = null, fin = 1, debito = '', ref = [], emit = '99888777000166', dest = '11222333000144', chave = CHAVE }) => `<?xml version="1.0"?><nfeProc><NFe><infNFe Id="NFe${chave}"><ide><mod>55</mod><serie>1</serie><nNF>123</nNF>
-	<dhEmi>2026-12-05T10:00:00-03:00</dhEmi><finNFe>${fin}</finNFe>${debito ? `<tpNFDebito>${debito}</tpNFDebito>` : ''}${ref.map((r) => `<NFref><refNFe>${r}</refNFe></NFref>`).join('')}</ide><emit><CNPJ>${emit}</CNPJ><xNome>Fornecedor</xNome><CRT>3</CRT></emit>
+const nfe = ({ itens, total = null, fin = 1, debito = '', credito = '', ref = [], emit = '99888777000166', dest = '11222333000144', chave = CHAVE }) => `<?xml version="1.0"?><nfeProc><NFe><infNFe Id="NFe${chave}"><ide><mod>55</mod><serie>1</serie><nNF>123</nNF>
+	<dhEmi>2026-12-05T10:00:00-03:00</dhEmi><finNFe>${fin}</finNFe>${debito ? `<tpNFDebito>${debito}</tpNFDebito>` : ''}${credito ? `<tpNFCredito>${credito}</tpNFCredito>` : ''}${ref.map((r) => `<NFref><refNFe>${r}</refNFe></NFref>`).join('')}</ide><emit><CNPJ>${emit}</CNPJ><xNome>Fornecedor</xNome><CRT>3</CRT></emit>
 	<dest><CNPJ>${dest}</CNPJ></dest>${itens.join('')}<total><ICMSTot><vNF>1500.00</vNF></ICMSTot>${total ? `<IBSCBSTot><vBCIBSCBS>1500</vBCIBSCBS><gIBS><gIBSUF><vIBSUF>${total.ibs}</vIBSUF></gIBSUF><gIBSMun><vIBSMun>0.00</vIBSMun></gIBSMun></gIBS><gCBS><vCBS>${total.cbs}</vCBS></gCBS></IBSCBSTot>` : ''}</total></infNFe></NFe></nfeProc>`;
 const doc = (o) => lerDocumento(nfe(o));
 const UM = [item(1, '1000.00', '000', '9.00', '1.00')];
@@ -39,20 +39,43 @@ describe('leitura do XML', () => {
 			<vPrest><vTPrest>200.00</vTPrest></vPrest><imp><IBSCBS><CST>000</CST><cClassTrib>000001</cClassTrib><gIBSCBS><vBC>200</vBC><gIBSUF><vIBSUF>0.20</vIBSUF></gIBSUF><gCBS><pCBS>0.9</pCBS><vCBS>1.80</vCBS></gCBS></gIBSCBS></IBSCBS></imp></infCte></CTe></cteProc>`);
 		expect(d).toMatchObject({ modelo: '57', numero: '77', cbs: 1.8, ibsUf: 0.2, valor: 200 });
 	});
+	test('CST 800 (transferência de crédito) entra no destacado, também por fora do total', () => {
+		const transf = '<det nItem="2"><prod><xProd>Crédito transferido</xProd><vProd>0</vProd></prod><imposto><IBSCBS><CST>800</CST><cClassTrib>800001</cClassTrib><gTransfCred><vIBS>2.00</vIBS><vCBS>18.00</vCBS></gTransfCred></IBSCBS></imposto></det>';
+		expect(doc({ itens: [...UM, transf], total: { cbs: '9.00', ibs: '1.00' } })).toMatchObject({ cbs: 27, ibsUf: 3 });
+		expect(doc({ itens: [...UM, transf] })).toMatchObject({ cbs: 27, ibsUf: 3 });
+	});
+	test('crédito presumido do item (o de condição suspensiva não conta)', () => {
+		const presumido = (cbs, ibs) => `<det nItem="1"><prod><xProd>Soja</xProd><vProd>1000.00</vProd></prod><imposto><IBSCBS><CST>000</CST><cClassTrib>000001</cClassTrib><gIBSCBS><vBC>0</vBC><gIBSUF><pIBSUF>0</pIBSUF><vIBSUF>0</vIBSUF></gIBSUF><gIBSMun><pIBSMun>0</pIBSMun><vIBSMun>0</vIBSMun></gIBSMun><vIBS>0</vIBS><gCBS><pCBS>0</pCBS><vCBS>0</vCBS></gCBS></gIBSCBS>
+			<gCredPresOper><vBCCredPres>1000</vBCCredPres><cCredPres>1</cCredPres><gIBSCredPres><pCredPres>0.1</pCredPres>${ibs}</gIBSCredPres><gCBSCredPres><pCredPres>0.9</pCredPres>${cbs}</gCBSCredPres></gCredPresOper></IBSCBS></imposto></det>`;
+		expect(doc({ itens: [presumido('<vCredPres>9.00</vCredPres>', '<vCredPres>1.00</vCredPres>')] })).toMatchObject({ presumidoCbs: 9, presumidoIbs: 1, cbs: 0 });
+		expect(doc({ itens: [presumido('<vCredPresCondSus>9.00</vCredPresCondSus>', '<vCredPresCondSus>1.00</vCredPresCondSus>')] })).toMatchObject({ presumidoCbs: 0, presumidoIbs: 0 });
+	});
 	test('outro XML é recusado', () => expect(() => lerDocumento('<nfse/>')).toThrow(/não é de NF-e nem de CT-e/));
 });
 
 describe('o que o documento é para os créditos', () => {
 	const c = (o, entSai = 'E') => classificar(doc({ itens: UM, ...o }), { base: BASE, entSai });
-	test('compra', () => expect(c({})).toEqual({ tipo: 'AQUISICAO', referencia: null }));
+	test('compra', () => expect(c({})).toEqual({ tipo: 'AQUISICAO', referencia: null, propria: false }));
 	test('devolução de compra abate a nota citada; citando várias, não escolhe uma', () => {
 		const propria = { emit: '11222333000144', dest: '99888777000166', fin: 4 };
-		expect(c({ ...propria, ref: [CHAVE] }, 'S')).toEqual({ tipo: 'ESTORNO', referencia: CHAVE });
-		expect(c({ ...propria, ref: [CHAVE, CHAVE.replace('123', '124')] }, 'S')).toEqual({ tipo: 'ESTORNO', referencia: null });
+		expect(c({ ...propria, ref: [CHAVE] }, 'S')).toMatchObject({ tipo: 'ESTORNO', referencia: CHAVE });
+		expect(c({ ...propria, ref: [CHAVE, CHAVE.replace('123', '124')] }, 'S')).toMatchObject({ tipo: 'ESTORNO', referencia: null });
 	});
 	test('nota de crédito do fornecedor abate; perda em estoque (débito 07) também', () => {
 		expect(c({ fin: 5, ref: [CHAVE] }).tipo).toBe('ESTORNO');
 		expect(c({ emit: '11222333000144', fin: 6, debito: '07' }, 'S').tipo).toBe('ESTORNO');
+	});
+	test('notas de débito próprias: 01, 02, 05 e 07 tiram crédito; as demais mexem só no débito', () => {
+		const propria = (debito, entSai = 'S') => c({ emit: '11222333000144', dest: '11222333000144', fin: 6, debito }, entSai).tipo;
+		expect(['01', '02', '05', '07'].map((t) => propria(t))).toEqual(['ESTORNO', 'ESTORNO', 'ESTORNO', 'ESTORNO']);
+		expect(propria('02', 'E')).toBe('ESTORNO');
+		expect(['03', '04', '06', '08'].map((t) => propria(t, 'E'))).toEqual(['NAO_APLICA', 'NAO_APLICA', 'NAO_APLICA', 'NAO_APLICA']);
+	});
+	test('nota de crédito: 02 e 05 são crédito de quem emite; as demais do fornecedor abatem', () => {
+		expect(c({ fin: 5, credito: '05' }).tipo).toBe('NAO_APLICA');
+		expect(c({ fin: 5, credito: '04', ref: [CHAVE] }).tipo).toBe('ESTORNO');
+		expect(c({ emit: '11222333000144', dest: '11222333000144', fin: 5, credito: '05' })).toMatchObject({ tipo: 'AQUISICAO', propria: true });
+		expect(c({ emit: '11222333000144', dest: '55666777000188', fin: 5, credito: '04' }).tipo).toBe('NAO_APLICA');
 	});
 	test('devolução de venda, transferência e outras saídas ficam fora', () => {
 		expect(c({ fin: 4 }).tipo).toBe('NAO_APLICA');
@@ -75,6 +98,18 @@ describe('itens', () => {
 		const r = montar(nota, { origem: 'NOTA_LANCADA', xml }, [{ produto: 1, total: 1000, pessoal: false }, { produto: 2, total: 500, pessoal: true }, { produto: 3, total: 50, pessoal: false }]);
 		expect(r.documento).toMatchObject({ TIPO: 'AQUISICAO', DESTACADO_CBS: 13.5, SEM_DIREITO_CBS: 4.5, SEM_DIREITO_IBS: 0.5, ORIGEM_XML: 'NOTA_LANCADA' });
 		expect(r.itens.map((i) => i.SEM_DIREITO)).toEqual([null, 'USO_CONSUMO_PESSOAL', 'OPERACAO_SEM_CREDITO']);
+	});
+	test('diferimento (CST 510/515): o valor do XML já vem sem a parte diferida e dá crédito', () => {
+		const xml = nfe({ itens: [item(1, '1000.00', '510', '4.50', '0.50')] });
+		const r = montar(nota, { origem: 'NOTA_LANCADA', xml }, [{ produto: 1, total: 1000, pessoal: false }]);
+		expect(r.documento).toMatchObject({ DESTACADO_CBS: 4.5, SEM_DIREITO_CBS: 0 });
+		expect(r.itens[0].SEM_DIREITO).toBe(null);
+	});
+	test('crédito presumido só conta na nota emitida pela própria empresa', () => {
+		const itemPresumido = '<det nItem="1"><prod><xProd>Soja</xProd><vProd>1000.00</vProd></prod><imposto><IBSCBS><CST>000</CST><cClassTrib>000001</cClassTrib><gIBSCBS><vBC>0</vBC><gIBSUF><pIBSUF>0</pIBSUF><vIBSUF>0</vIBSUF></gIBSUF><gIBSMun><pIBSMun>0</pIBSMun><vIBSMun>0</vIBSMun></gIBSMun><vIBS>0</vIBS><gCBS><pCBS>0</pCBS><vCBS>0</vCBS></gCBS></gIBSCBS><gCredPresOper><vBCCredPres>1000</vBCCredPres><cCredPres>1</cCredPres><gCBSCredPres><pCredPres>0.9</pCredPres><vCredPres>9.00</vCredPres></gCBSCredPres></gCredPresOper></IBSCBS></imposto></det>';
+		const propria = montar({ ...nota, pessoa_doc: '123.456.789-09' }, { origem: 'NOTA_LANCADA', xml: nfe({ itens: [itemPresumido], emit: '11222333000144', dest: '12345678909' }) });
+		expect(propria.documento).toMatchObject({ TIPO: 'AQUISICAO', PRESUMIDO_CBS: 9, PRESUMIDO_IBS: 0 });
+		expect(montar(nota, { origem: 'NOTA_LANCADA', xml: nfe({ itens: [itemPresumido] }) }).documento).toMatchObject({ TIPO: 'AQUISICAO', PRESUMIDO_CBS: 0 });
 	});
 	test('sem XML, ou com o XML de outra nota, nada é estimado', () => {
 		expect(montar(nota, null).documento).toMatchObject({ ORIGEM_XML: 'SEM_XML', DESTACADO_CBS: 0, TIPO: 'AQUISICAO', TENTADO: 0 });
@@ -162,6 +197,12 @@ describe('cliente da Receita (simulador)', () => {
 		await expect(cliente.token(credencial(), { env: {}, buscar })).rejects.toThrow(/desligada/);
 		expect(buscar).not.toHaveBeenCalled();
 	});
+});
+
+test('o crédito presumido entra no esperado só com a coluna no banco', () => {
+	expect(catalogo.expressoes('CBS', { presumido: true }).esperado).toMatch(/D\.DESTACADO_CBS \+ IFNULL\(D\.PRESUMIDO_CBS, 0\)/);
+	expect(catalogo.expressoes('IBS', { presumido: true }).presumido).toBe('IFNULL(D.PRESUMIDO_IBS, 0)');
+	expect(catalogo.expressoes('CBS', {}).presumido).toBe('0');
 });
 
 test('colunas, ordenações e filtros prontos usam chaves do catálogo', () => {
