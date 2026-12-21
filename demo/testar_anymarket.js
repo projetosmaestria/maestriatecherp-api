@@ -13,6 +13,10 @@
 // (a URL abre a foto na API); enviar de novo não cria nada (atualiza o cadastro); foto nova vai e a removida sai;
 // consulta dos produtos da AnyMarket com o produto do SAX ligado; ligar um produto que já está na AnyMarket (sugestão
 // pelo código, 422 do código de outro produto) e o preço dele passa a ir.
+// Full (etapa 3): o pedido Full do Mercado Livre é faturado sozinho pelo serviço de faturar pedido (modo integração): com a
+// nota do marketplace (número, chave e XML do invoiceLink, nota autorizada, sem voltar à AnyMarket); com o XML indisponível
+// fica "XML pendente"; sem a chave, a nota da série é emitida e a transmissão falha no demo (pendência); o da Shopee fica com
+// "faturar manualmente"; "Faturar agora" (reprocessar) não faz nota em dobro e fatura o Full antigo.
 // Rodar: DEMO_API=http://localhost:3043 node demo/testar_anymarket.js
 const u = require('./dados/util');
 const { SKU } = require('./dados/anymarket');
@@ -83,6 +87,75 @@ async function pedidos(T, ligados) {
   am = await estado();
   conferir('o pedido cancelado pela própria AnyMarket não recebeu o cancelamento de volta', !am.historico.some((h) => h.pedido === pago.id), JSON.stringify(am.historico));
   return { canceladoNaAnyMarket: pago.id };
+}
+
+async function full(T, ligados) {
+  const notasDo = async (pedido) => u.sql(`SELECT n.CODIGO c, n.NUMERO_NF numero, n.SITUACAO_NFE s, TRIM(n.CHAVE_NFE) chave, n.PROTOCOLO_NFE prot,
+      (SELECT COUNT(*) FROM ${T('principal', 'xml_fatur')} x WHERE x.FATUR = n.CODIGO AND LENGTH(x.XML_NFE) > 0) xml,
+      (SELECT COUNT(*) FROM ${T('principal', 'pedidos_nf')} x WHERE x.NF = n.CODIGO AND x.PEDIDO = n.PEDIDO) ligada
+    FROM ${T('principal', 'cad_nf')} n WHERE n.PEDIDO = ? AND n.CLI_FOR = 'C' AND IFNULL(n.CANCELADA, 'N') <> 'S'`, [pedido]);
+  const linha = async (id) => (await u.sql(`SELECT ID id, PEDIDO_ID pedido, IFNULL(PENDENCIA, '') pend, IFNULL(AVISOS, '') avisos, IFNULL(RETORNO_NOTA_ID, 0) rn
+    FROM ${T('principal', 'pedido_anymarket')} WHERE EMPRESA_ID = 1 AND ANYMARKET_ID = ?`, [id]))[0];
+  const comChave = await simular('/_simulador/pedido', { marketPlace: 'MERCADO_LIVRE', fulfillment: true, status: 'INVOICED', notaFull: 'COM_CHAVE', itens: [item(ligados[0], 1, 89.9)] });
+  const semXml = await simular('/_simulador/pedido', { marketPlace: 'MERCADO_LIVRE', fulfillment: true, status: 'CONCLUDED', notaFull: 'SEM_XML', itens: [item(ligados[0], 1, 89.9)] });
+  const semChave = await simular('/_simulador/pedido', { marketPlace: 'MERCADO_LIVRE', fulfillment: true, status: 'INVOICED', itens: [item(ligados[1], 1, 149)] });
+  const shopee = await simular('/_simulador/pedido', { marketPlace: 'SHOPEE', fulfillment: true, status: 'INVOICED', itens: [item(ligados[0], 1, 89.9)] });
+  const r = await u.api('POST', '/integracao/anymarket/empresa/1/sincronizar', {});
+  conferir('Full: a leitura conta os faturados', Number(r.faturados_full) >= 3, JSON.stringify(r));
+
+  const a = await linha(comChave.id);
+  let na = await notasDo(a.pedido);
+  const [oa] = await u.sql(`SELECT SITUACAO s FROM ${T('principal', 'cad_orca')} WHERE CODIGO = ?`, [a.pedido]);
+  conferir('Full com a nota do marketplace: uma nota com o número, a chave e o protocolo dela, autorizada e com o XML',
+    na.length === 1 && Number(na[0].numero) === 880000 + comChave.id && na[0].chave === comChave.invoice.accessKey && na[0].s === 'A' && Number(na[0].prot) > 0 && Number(na[0].xml) === 1, JSON.stringify(na));
+  conferir('Full com a nota do marketplace: pedido faturado (FI), nota ligada ao pedido e sem pendência', oa.s === 'FI' && Number(na[0].ligada) === 1 && !a.pend, JSON.stringify([oa, a]));
+  conferir('Full com a nota do marketplace: a nota fica marcada como avisada (não volta à AnyMarket)', Number(a.rn) === Number(na[0].c), JSON.stringify(a));
+
+  const b = await linha(semXml.id);
+  const nb = await notasDo(b.pedido);
+  conferir('Full com o XML indisponível: nota com a chave, sem autorizar, e a pendência "XML pendente"', nb.length === 1 && nb[0].chave === semXml.invoice.accessKey && nb[0].s !== 'A' && /XML pendente/.test(b.pend), JSON.stringify([nb, b]));
+  const [avisoNota] = await u.sql(`SELECT COUNT(*) n FROM ${T('principal', 'aviso_nota_fiscal_fulfillment')} WHERE NOTA_FISCAL_ID = ? AND API = 'ANYMARKET'`, [nb[0] ? nb[0].c : 0]);
+  conferir('Full com o XML indisponível: aviso na tabela do desktop com a API ANYMARKET', Number(avisoNota.n) === 1, JSON.stringify(avisoNota));
+
+  const c = await linha(semChave.id);
+  const nc = await notasDo(c.pedido);
+  conferir('Full sem a chave: nota com o número da série (não o do marketplace) e a pendência da transmissão',
+    nc.length === 1 && Number(nc[0].numero) !== 880000 + semChave.id && /transmitir/.test(c.pend) && Number(c.rn) === 0, JSON.stringify([nc, c]));
+
+  const d = await linha(shopee.id);
+  const nd = await notasDo(d.pedido);
+  conferir('Full da Shopee: não é faturado e fica com o aviso "faturar manualmente"', !nd.length && /faturar manualmente/.test(d.avisos), JSON.stringify([nd, d]));
+
+  // "Faturar agora": não faz nota em dobro; o Full da Shopee continua manual (só Magalu e Mercado Livre)
+  const f1 = (await u.api('POST', '/integracao/anymarket/pedidos/reprocessar', { ids: [b.id, c.id] }, { tolerar: true })) || {};
+  const f0 = await u.api('POST', '/integracao/anymarket/pedidos/reprocessar', { ids: [a.id] }, { tolerar: true });
+  conferir('o Full já faturado com a nota autorizada não oferece "Faturar agora" (409)', f0 === null, JSON.stringify(f0));
+  const depois = [await notasDo(a.pedido), await notasDo(b.pedido), await notasDo(c.pedido)];
+  conferir('"Faturar agora" não faz nota em dobro', depois.every((x) => x.length === 1), JSON.stringify([f1, depois]));
+  conferir('"Faturar agora" mostra o que aconteceu com a nota', (f1.resultados || []).some((x) => x.faturamento && /já faturado|transmit|XML/.test(x.faturamento.descricao || '') || /XML pendente|transmitir/.test(x.pendencia || '')), JSON.stringify(f1));
+  na = await notasDo(a.pedido);
+  conferir('"Faturar agora" na nota já autorizada não mexe nela', na[0].s === 'A' && Number(na[0].xml) === 1, JSON.stringify(na));
+
+  // Full importado antes de ligar o faturamento: entra com o aviso e o "Faturar agora" fatura
+  await u.api('PUT', '/integracao/anymarket/empresa/1', { faturar_full: 'N' });
+  const antigo = await simular('/_simulador/pedido', { marketPlace: 'MERCADO_LIVRE', fulfillment: true, status: 'INVOICED', notaFull: 'COM_CHAVE', itens: [item(ligados[1], 1, 149)] });
+  await u.api('POST', '/integracao/anymarket/empresa/1/sincronizar', {});
+  let e = await linha(antigo.id);
+  conferir('com o faturamento desligado, o Full entra com o aviso "faturar manualmente" e sem nota', /faturar manualmente/.test(e.avisos) && !(await notasDo(e.pedido)).length, JSON.stringify(e));
+  await u.api('PUT', '/integracao/anymarket/empresa/1', { faturar_full: 'S' });
+  const lista = await u.api('GET', `/integracao/anymarket/pedidos?busca=${encodeURIComponent(antigo.marketPlaceNumber)}&limit=5&offset=0`);
+  const naLista = (lista.data || []).find((x) => Number(x.anymarket_id) === antigo.id);
+  conferir('a listagem oferece "Faturar agora" no Full ainda não faturado', naLista && naLista.pode_faturar === true, JSON.stringify(naLista));
+  await u.api('POST', '/integracao/anymarket/pedidos/reprocessar', { ids: [e.id] });
+  e = await linha(antigo.id);
+  const ne = await notasDo(e.pedido);
+  conferir('"Faturar agora" fatura o Full antigo com a nota do marketplace e tira o aviso', ne.length === 1 && ne[0].s === 'A' && !/faturar manualmente/.test(e.avisos), JSON.stringify([ne, e]));
+
+  // A fila de retorno não manda à AnyMarket a nota que o marketplace emitiu
+  await u.api('POST', '/integracao/anymarket/empresa/1/fila/enviar', {}, { tolerar: true });
+  const [{ n: naFila }] = await u.sql(`SELECT COUNT(*) n FROM ${T('principal', 'pendencias_integracao')} WHERE API = 'ANYMARKET' AND OBJETO = 'NOTA_FISCAL' AND ID_OBJETO IN (?, ?)`, [na[0].c, ne[0].c]);
+  const am = await estado();
+  conferir('a nota do marketplace não volta à AnyMarket', Number(naFila) === 0 && !am.historico.some((h) => [comChave.id, antigo.id].includes(h.pedido)), JSON.stringify(am.historico.filter((h) => [comChave.id, antigo.id].includes(h.pedido))));
 }
 
 async function estoqueEPreco(T, ligados) {
@@ -286,6 +359,7 @@ async function catalogo(T, ligados) {
   const ligados = await produtosLigados(T);
   if (ligados.length < 3) { console.error('Rode antes: node demo/dados/anymarket.js --limpar'); await u.fechar(); process.exit(1); }
   await pedidos(T, ligados);
+  await full(T, ligados);
   await estoqueEPreco(T, ligados);
   await retorno(T, ligados);
   await vinculos(T, ligados);

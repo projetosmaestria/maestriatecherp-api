@@ -71,6 +71,7 @@ function legivel(def, v) {
 	if (def.tipo === 'status') return Number(v) > 0 ? String(Number(v)) : 'Nenhum';
 	if (def.tipo === 'etiqueta_modelo') return Number(v) > 0 ? String(Number(v)) : (def.etiqueta && def.etiqueta.padraoTexto) || 'Modelo padrão de faturamento';
 	if (def.tipo === 'status_lista') return listaCodigos(v).length ? listaCodigos(v).join(', ') : 'Todos os status';
+	if (def.tipo === 'campos_ordem') return listaCampos(def, v).map((k) => def.opcoes[k]).join(', ') || 'Padrão';
 	if (def.tipo === 'crm_vinculo') return crmParametros.legivel(v);
 	if (def.tipo === 'ped_vinculo') return pedagogicoParametros.legivel(v);
 	return v === null || v === undefined ? '' : String(v);
@@ -80,6 +81,12 @@ function legivel(def, v) {
 function listaCodigos(v) {
 	const itens = Array.isArray(v) ? v : String(v ?? '').split(',');
 	return [...new Set(itens.map((x) => Number(String(x).trim())).filter((n) => Number.isInteger(n) && n > 0))].sort((a, b) => a - b);
+}
+
+/** Chaves de uma lista ordenada de campos (tipo 'campos_ordem', "placa,motorista" ou array): só as do catálogo, sem repetir, na ordem. */
+function listaCampos(def, v) {
+	const itens = Array.isArray(v) ? v : String(v ?? '').split(',');
+	return [...new Set(itens.map((x) => String(x).trim()).filter((k) => Object.prototype.hasOwnProperty.call(def.opcoes || {}, k)))];
 }
 
 /** Origem e unidade do modelo de etiqueta de um parâmetro (padrão: faturamento, qualquer unidade). */
@@ -172,6 +179,13 @@ function validar(cat, body) {
 			if (itens.some((x) => !/^\d{1,9}-\d{1,9}$/.test(x))) { problemas.push(`${def.rotulo}: escolha as transações da lista`); continue; }
 			if (itens.length > (def.max || 500)) { problemas.push(`${def.rotulo}: no máximo ${def.max || 500} transações`); continue; }
 			v = itens.join(',');
+		} else if (def.tipo === 'campos_ordem') {
+			// Campos escolhidos, na ordem (ex.: os do ticket da pesagem); vazio = o padrão do catálogo
+			const itens = (Array.isArray(v) ? v : String(v ?? '').split(',')).map((x) => String(x).trim()).filter(Boolean);
+			const campos = listaCampos(def, itens);
+			if (campos.length !== itens.length) { problemas.push(`${def.rotulo}: escolha os campos da lista, sem repetir`); continue; }
+			v = campos.join(',');
+			if (v.length > (def.max || 500)) { problemas.push(`${def.rotulo}: campos demais`); continue; }
 		} else if (def.tipo === 'status_lista') {
 			// Códigos de status (conferidos em gravarEmpresa); vazio = todos os status
 			const itens = Array.isArray(v) ? v : String(v ?? '').split(',').filter((x) => String(x).trim() !== '');
@@ -201,6 +215,7 @@ const normalizar = (cat, linha) => Object.fromEntries(Object.entries(cat).map(([
 	if (d.tipo === 'texto') return [k, v === null || v === undefined ? '' : String(v).trim()];
 	if (d.tipo === 'data') return [k, dataIso(v)];
 	if (d.tipo === 'status_lista') return [k, listaCodigos(v).join(',')];
+	if (d.tipo === 'campos_ordem') return [k, listaCampos(d, v).join(',')];
 	if (d.tipo === 'transacoes_ranque') return [k, parametrosRanque.listaTransacoes(v).join(',')];
 	return [k, Number(v) || 0];
 }));
@@ -614,4 +629,4 @@ module.exports.gravarEmpresa = async function (req, res) {
 };
 
 // Para os testes (sem banco)
-module.exports._teste = { validar, legivel, normalizar, mascarar, semSegredos, paraLog, listaCodigos, comOpcoesDeEtiqueta, comOpcoesDeStatus, comOpcoesDeTipoRecebimento, valoresWeb };
+module.exports._teste = { validar, legivel, normalizar, mascarar, semSegredos, paraLog, listaCodigos, listaCampos, comOpcoesDeEtiqueta, comOpcoesDeStatus, comOpcoesDeTipoRecebimento, valoresWeb };

@@ -257,8 +257,8 @@ module.exports = {
 		data_alteracao: { rotulo: 'Alteração', grupo: 'Datas', tipo: 'data', dado: 'data_alteracao', ordem: 'data_alteracao' },
 	}),
 	atalhos: [
-		{ nome: 'Em andamento', definicao: { op: 'E', itens: [{ campo: 'andamento', operador: 'igual', valor: 'EM_ANDAMENTO' }] } },
-		{ nome: 'A iniciar', definicao: { op: 'E', itens: [{ campo: 'andamento', operador: 'igual', valor: 'A_INICIAR' }] } },
+		{ nome: 'Em andamento', definicao: { op: 'E', itens: [{ campo: 'andamento', operador: 'em', valor: ['EM_ANDAMENTO'] }] } },
+		{ nome: 'A iniciar', definicao: { op: 'E', itens: [{ campo: 'andamento', operador: 'em', valor: ['A_INICIAR'] }] } },
 		{ nome: 'Com vagas', definicao: { op: 'E', itens: [{ campo: 'vagas', operador: 'maior', valor: 0 }] } },
 		{ nome: 'Sem alunos', definicao: { op: 'E', itens: [{ campo: 'qtd_alunos', operador: 'igual', valor: 0 }] } },
 	],

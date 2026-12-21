@@ -30,6 +30,9 @@
 // Controle (só do simulador): GET /_simulador/estado, POST /_simulador/config { falhar429, falhar500 },
 //   POST /_simulador/reiniciar, POST /_simulador/pedido { ...opções } (cria e põe no feed; devolve o pedido),
 //   POST /_simulador/pedido/:id { status, ...campos } (altera e põe no feed de novo), POST /_simulador/anuncio
+//   Full (etapa 3): POST /_simulador/pedido { fulfillment: true, status: 'INVOICED', notaFull: 'COM_CHAVE' | 'SEM_XML' }
+//   traz invoice { series, number, accessKey, date, invoiceLink }; o link aponta para GET /_simulador/nfe/:id.xml (XML
+//   fictício de NF-e autorizada, sem autenticação) ou, com SEM_XML, para um link que responde 404. Sem notaFull, sem invoice.
 //   { partnerId, marketPlace, price } (cria um anúncio do SKU).
 const http = require('http');
 
@@ -57,6 +60,21 @@ const MARKETPLACES = {
   SHOPEE: { conta: 'loja_ficticia_shopee', prefixo: '24', transportadora: 'SHOPEE_XPRESS' },
   MAGAZINE_LUIZA: { conta: 'Loja Fictícia Magalu', prefixo: 'LU-', transportadora: 'MAGALU_ENTREGAS' },
 };
+
+/** Chave de acesso fictícia (44 números) da nota do Full do pedido. */
+const chaveFicticia = (id) => `3526121122233300018155001${String(880000 + id).padStart(9, '0')}1${String(id).padStart(8, '0')}`.slice(0, 43) + '7';
+
+/** XML fictício de NF-e autorizada (nfeProc) da nota do Full do pedido. */
+function xmlFicticio(p) {
+  const chave = p.invoice ? p.invoice.accessKey : chaveFicticia(p.id);
+  const numero = p.invoice ? p.invoice.number : String(880000 + p.id);
+  const data = p.invoice ? p.invoice.date : agoraIso();
+  return `<?xml version="1.0" encoding="UTF-8"?><nfeProc xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00"><NFe><infNFe Id="NFe${chave}" versao="4.00">`
+    + `<ide><cUF>35</cUF><natOp>Venda (simulada)</natOp><mod>55</mod><serie>1</serie><nNF>${numero}</nNF><dhEmi>${data}</dhEmi><tpAmb>2</tpAmb></ide>`
+    + `<emit><CNPJ>11222333000181</CNPJ><xNome>Empresa Fictícia do Marketplace</xNome></emit>`
+    + `<total><ICMSTot><vNF>${p.total}</vNF></ICMSTot></total></infNFe></NFe>`
+    + `<protNFe versao="4.00"><infProt><tpAmb>2</tpAmb><chNFe>${chave}</chNFe><dhRecbto>${data}</dhRecbto><nProt>135260000${String(p.id).padStart(6, '0')}</nProt><cStat>100</cStat><xMotivo>Autorizado o uso da NF-e</xMotivo></infProt></protNFe></nfeProc>`;
+}
 
 /**
  * Pedido completo no formato da AnyMarket. opcoes: { marketPlace, status, fulfillment, itens: [{ partnerId, skuId, titulo,
@@ -100,6 +118,12 @@ function montarPedido(id, opcoes = {}) {
     payments: [{ method: opcoes.metodo || 'Cartão de crédito', status: 'Aprovado', value: total, installments: opcoes.parcelas || 1, paymentMethodNormalized: 'CREDIT_CARD' }],
     items: itens,
     metadata: opcoes.needInvoiceXML ? { needInvoiceXML: 'true' } : {},
+    ...(opcoes.notaFull ? {
+      invoice: {
+        series: '1', number: String(880000 + id), accessKey: chaveFicticia(id), date: criado,
+        invoiceLink: `${opcoes.base || 'http://127.0.0.1'}/_simulador/nfe/${id}${opcoes.notaFull === 'SEM_XML' ? '-indisponivel' : ''}.xml`,
+      },
+    } : {}),
   };
 }
 
@@ -150,8 +174,16 @@ function criar() {
       if (c === 'estado') return ok(res, { ...dados, config, chamadas });
       if (c === 'config' && M === 'POST') { config = { ...config, ...corpo }; return ok(res, config); }
       if (c === 'reiniciar' && M === 'POST') { dados = dadosIniciais(); chamadas = []; config = { falhar429: 0, falhar500: 0 }; return ok(res, { ok: true }); }
+      const nfe = c.match(/^nfe\/(\d+)\.xml$/);
+      if (nfe && M === 'GET') {
+        const p = pedido(nfe[1]);
+        if (!p) return erro(res, 404, 'Nota não encontrada');
+        res.writeHead(200, { 'Content-Type': 'application/xml; charset=utf-8' });
+        return res.end(xmlFicticio(p));
+      }
+      if (/^nfe\/\d+-indisponivel\.xml$/.test(c)) return erro(res, 404, 'XML indisponível');
       if (c === 'pedido' && M === 'POST') {
-        const p = montarPedido(dados.proximo++, corpo);
+        const p = montarPedido(dados.proximo++, { ...corpo, base: `http://${req.headers.host}` });
         dados.pedidos.push(p);
         noFeed(p);
         return ok(res, p);
