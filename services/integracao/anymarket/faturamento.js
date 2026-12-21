@@ -108,7 +108,7 @@ function dadosDoXml(xml) {
  * que parou no meio) ou pela mesma chave. Nota cancelada não conta. null quando não há.
  */
 async function notaExistente(codigo, chave = '') {
-    const [l] = await consultar(`SELECT n.CODIGO AS codigo, n.NUMERO AS numero, TRIM(IFNULL(n.CHAVE_NFE, '')) AS chave, IFNULL(n.SITUACAO_NFE, '') AS situacao_nfe
+    const [l] = await consultar(`SELECT n.CODIGO AS codigo, n.NUMERO_NF AS numero, TRIM(IFNULL(n.CHAVE_NFE, '')) AS chave, IFNULL(n.SITUACAO_NFE, '') AS situacao_nfe
           FROM ${B('principal')}.cad_nf n
          WHERE IFNULL(n.CANCELADA, 'N') <> 'S' AND IFNULL(n.SITUACAO_NFE, '') <> 'C'
            AND ((n.CLI_FOR = 'C' AND (n.PEDIDO = :codigo
