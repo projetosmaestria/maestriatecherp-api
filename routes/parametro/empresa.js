@@ -4,13 +4,10 @@ var verificarjwt = require("../../middlewares/verificarjwt");
 var empresa = require("../../controllers/parametro/empresa");
 var integracaoConciliadora = require("../../controllers/parametro/integracao_conciliadora");
 var integracaoProjuris = require("../../controllers/parametro/integracao_projuris");
-<<<<<<< HEAD
 var integracaoBalanca = require("../../controllers/parametro/integracao_balanca");
 var integracaoD4sign = require("../../controllers/parametro/integracao_d4sign");
 var integracaoDatafrete = require("../../controllers/parametro/integracao_datafrete");
-=======
 var integracaoNextop = require("../../controllers/parametro/integracao_nextop");
->>>>>>> origin/tarefa/pdv-sax-separacao
 
 /* GET empresas (formato antigo: selects de empresa das telas, PDFs e aplicativo — não muda) */
 router.get('/', verificarjwt, (req, res) => {

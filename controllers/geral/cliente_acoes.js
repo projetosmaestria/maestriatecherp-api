@@ -471,7 +471,7 @@ module.exports.contatosEfetuados = async function (req, res) {
 		if (!x) return;
 		const { ctx, c } = x;
 		if (c.outro && c.vendedor && !ctx.pode.contatos_outros_ver) return semPermissao(res, PERMISSOES_CONTATO.contatos_outros_ver);
-		res.json(await gestaoVendas().dashboardAcoes.contatos(c, ctx, { offset: req.query.offset }));
+		res.json(await gestaoVendas().dashboardAcoes.contatos(c, ctx, { offset: (req.query || {}).offset }));
 	} catch (erro) {
 		erroContato(res, erro, 'carregar os contatos do cliente');
 	}
