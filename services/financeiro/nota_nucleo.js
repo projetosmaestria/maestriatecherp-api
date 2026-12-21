@@ -78,12 +78,16 @@ function regraNumero({ numAuto, ultNf, pedido = 0, informado = 0 }) {
  * Usado pela nota de entrada, pelo faturar pedido e pela nota de saída manual (decisão 4 da etapa 2 do faturamento).
  * Lança ErroNumeracao (422 sem número digitado; 409 número repetido).
  */
-async function numeroDaSerie({ serie, pedido = 0, informado = 0, cliFor = '', codigoCliFor = 0 }, { transaction }) {
+async function numeroDaSerie({ serie, pedido = 0, informado = 0, cliFor = '', codigoCliFor = 0, forcarInformado = false }, { transaction }) {
     const [s] = await db_principal.query(`SELECT CODIGO, NOME, NUM_AUTO, ULT_NF, REPETIR, MODELO, ORIGEM FROM ${P()}_principal.series WHERE CODIGO = :serie FOR UPDATE`, {
         type: QueryTypes.SELECT, replacements: { serie }, transaction,
     });
     if (!s) throw new ErroNumeracao(`Série ${serie} não encontrada.`);
-    const r = regraNumero({ numAuto: s.NUM_AUTO, ultNf: s.ULT_NF, pedido, informado });
+    // Nota emitida fora do SAX (ex.: a que o marketplace emitiu, no faturamento automático do Xkey Marketplace): o número
+    // dela, qualquer que seja a numeração da série, sem mexer no último número da série
+    const r = forcarInformado && (parseInt(informado, 10) || 0) > 0
+        ? { numero: parseInt(informado, 10), atualizarSerie: false }
+        : regraNumero({ numAuto: s.NUM_AUTO, ultNf: s.ULT_NF, pedido, informado });
     if (r.erro) throw new ErroNumeracao(r.erro);
     if (String(s.REPETIR || '').trim().toUpperCase() !== 'SIM') {
         const porDestinatario = String(s.ORIGEM || '').trim().toUpperCase() === 'T' && cliFor && Number(codigoCliFor) > 0;

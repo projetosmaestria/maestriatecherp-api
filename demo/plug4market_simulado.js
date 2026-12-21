@@ -42,7 +42,10 @@
 //        { status: 429 }, como a Plug4Market às vezes devolve), falhar500: n, demorarMs, expirarTokens: true (os tokens da
 //        loja passam a ser recusados: força a renovação), limitePorMinuto, etiquetaIndisponivel: n (as próximas n etiquetas
 //        vêm "com erro"), recusarSkus: [skus] (PUT do produto → 400) },
-//   POST /_simulador/pedido { ...campos } (acrescenta pedido fictício; devolve o pedido).
+//   POST /_simulador/pedido { ...campos } (acrescenta pedido fictício; devolve o pedido). Com status INVOICED/SHIPPED/COMPLETED o
+//        pedido já vem com a nota do marketplace (invoices[0] com XML fictício); OrderType: 1 = fulfillment; cnpjEmitente
+//        troca o CNPJ do emitente do XML; invoices: [] tira a nota.
+//        Com o id de um pedido que já existe, só muda os campos informados (ex.: { id, status: 'CANCELED' }).
 //   POST /_simulador/produto { sku, ...campos } (cria ou altera o produto da loja, ex.: salesChannels: [3, 26] e
 //        mercadoLivreAds: [{ id, listingTypeId }], para testar o "Buscar canais" da etapa 6c).
 // O GET /products/:sku devolve salesChannels como lista de códigos (números), como a Plug4Market.
@@ -122,8 +125,35 @@ function endereco(i, nome) {
   };
 }
 
-/** Pedido completo fictício. */
-function montarPedido(n, { status = 'APPROVED', canal = CANAIS[n % CANAIS.length], itens = null, criadoMs = Date.now() - (n + 1) * DIA / 3, fulfillment = false } = {}) {
+/** Chave de acesso fictícia de 44 dígitos com o dígito verificador (módulo 11) certo. */
+function chaveFicticia({ cnpj, numero, serie = 1, dataMs, uf = '41' }) {
+  const d = new Date(dataMs);
+  const base = `${uf}${String(d.getUTCFullYear()).slice(2)}${p2(d.getUTCMonth() + 1)}${cnpj}55${String(serie).padStart(3, '0')}${String(numero).padStart(9, '0')}1${String(10000000 + numero * 37).slice(-8)}`;
+  let peso = 2;
+  let soma = 0;
+  for (let i = base.length - 1; i >= 0; i -= 1) { soma += Number(base[i]) * peso; peso = peso === 9 ? 2 : peso + 1; }
+  const resto = soma % 11;
+  return `${base}${resto < 2 ? 0 : 11 - resto}`;
+}
+
+/**
+ * Nota que o marketplace emitiu (pedido faturado, fulfillment): invoices[0] com a chave, o número, a data e um XML fictício
+ * de NF-e autorizada (nfeProc com emit/CNPJ, protNFe/infProt com o protocolo, ambiente de homologação).
+ */
+function notaFicticia(n, { total, cnpj = LOJAS[0], dataMs }) {
+  const numero = 880000 + n; // faixa livre na série 1 do demo (os outros geradores usam 5001+)
+  const chave = chaveFicticia({ cnpj, numero, dataMs });
+  const dh = `${iso(dataMs - 3 * 3600000).slice(0, 19)}-03:00`; // horário de Brasília, como a SEFAZ
+  const xml = `<?xml version="1.0" encoding="UTF-8"?><nfeProc versao="4.00" xmlns="http://www.portalfiscal.inf.br/nfe"><NFe><infNFe Id="NFe${chave}" versao="4.00">`
+    + `<ide><cUF>41</cUF><natOp>Venda (simulado)</natOp><mod>55</mod><serie>1</serie><nNF>${numero}</nNF><dhEmi>${dh}</dhEmi><tpAmb>2</tpAmb></ide>`
+    + `<emit><CNPJ>${cnpj}</CNPJ><xNome>Empresa Ficticia de Demonstracao Ltda</xNome></emit>`
+    + `<total><ICMSTot><vNF>${total.toFixed(2)}</vNF></ICMSTot></total></infNFe></NFe>`
+    + `<protNFe versao="4.00"><infProt><tpAmb>2</tpAmb><chNFe>${chave}</chNFe><dhRecbto>${dh}</dhRecbto><nProt>${141260000000000 + numero}</nProt><cStat>100</cStat><xMotivo>Autorizado o uso da NF-e (simulado)</xMotivo></infProt></protNFe></nfeProc>`;
+  return { nfeSerialNumber: '1', nfeNumber: String(numero), nfeAccessKey: chave, nfeDate: iso(dataMs), xml };
+}
+
+/** Pedido completo fictício. Faturado, enviado ou entregue: com a nota do marketplace (fulfillment → OrderType 1). */
+function montarPedido(n, { status = 'APPROVED', canal = CANAIS[n % CANAIS.length], itens = null, criadoMs = Date.now() - (n + 1) * DIA / 3, fulfillment = false, cnpjEmitente = LOJAS[0] } = {}) {
   const [nome, sobrenome] = NOMES[n % NOMES.length];
   const cliente = `${nome} ${sobrenome}`;
   const lista = itens || [PRODUTOS[n % PRODUTOS.length], ...(n % 2 ? [PRODUTOS[(n + 2) % PRODUTOS.length]] : [])].map((p, k) => ({ ...p, quantidade: 1 + ((n + k) % 3) }));
@@ -139,7 +169,7 @@ function montarPedido(n, { status = 'APPROVED', canal = CANAIS[n % CANAIS.length
   const id = `P4M-${String(1000 + n)}`;
   const doc = cpfFicticio(n);
   return {
-    id, orderId: String(900000 + n), orderIdCustom: '', fulfillmentRefId: fulfillment ? `FUL-${1000 + n}` : '',
+    id, orderId: String(900000 + n), orderIdCustom: '', fulfillmentRefId: fulfillment ? `FUL-${1000 + n}` : '', OrderType: fulfillment ? 1 : 0,
     status, integratedStore: false, createdAt: iso(criadoMs), updatedAt: iso(criadoMs + 3600000), estimatedDeliveredAt: iso(criadoMs + 7 * DIA),
     saleChannel: canal.id, saleChannelName: canal.nome, saleChannelOrderId: `${canal.id}-${700000 + n}`, saleChannelDocumentId: '',
     billing: {
@@ -150,7 +180,8 @@ function montarPedido(n, { status = 'APPROVED', canal = CANAIS[n % CANAIS.length
     shipping: { ...endereco(n, cliente), shippingName: n % 2 ? 'Transportadora Fictícia Expressa' : 'Envio padrão do canal', shippingCost: frete },
     orderItems, totalAmount: r2(produtos + frete), shippingCost: frete, interest: 0, discount: r2(orderItems.reduce((s, i) => s + i.discount, 0)),
     payments: [{ method: n % 3 === 0 ? 'PIX' : 'CREDIT_CARD', installments: n % 3 === 0 ? 1 : 1 + (n % 4), value: r2(produtos + frete) }],
-    invoices: [], shipment: null, deliveredAt: null,
+    invoices: ['INVOICED', 'SHIPPED', 'COMPLETED'].includes(status) ? [notaFicticia(n, { total: r2(produtos + frete), cnpj: cnpjEmitente, dataMs: criadoMs + 7200000 })] : [],
+    shipment: null, deliveredAt: null,
   };
 }
 
@@ -235,7 +266,13 @@ function criar() {
     }
     if (rota === '_simulador/pedido' && M === 'POST') {
       const n = dados.pedidos.length;
-      const p = { ...montarPedido(n, { status: (corpo && corpo.status) || 'APPROVED' }), ...(corpo || {}) };
+      const c = corpo || {};
+      // Pedido que já existe (mesmo id): muda os campos informados (ex.: status CANCELED) e a data de alteração
+      const existente = c.id ? dados.pedidos.find((x) => x.id === c.id) : null;
+      if (existente) { Object.assign(existente, c, { updatedAt: iso(Date.now()) }); return responder(res, 200, existente); }
+      const canal = c.saleChannel ? { id: String(c.saleChannel), nome: c.saleChannelName || `Canal ${c.saleChannel} (simulado)` } : undefined;
+      const p = { ...montarPedido(n, { status: c.status || 'APPROVED', fulfillment: Number(c.OrderType) === 1, cnpjEmitente: c.cnpjEmitente || LOJAS[0], ...(canal ? { canal } : {}) }), ...c };
+      delete p.cnpjEmitente;
       p.updatedAt = iso(Date.now());
       dados.pedidos.push(p);
       return responder(res, 201, p);
@@ -440,7 +477,7 @@ function criar() {
   };
 }
 
-module.exports = { criar, dadosIniciais, montarPedido, USUARIO, SENHA, LOJAS, CANAIS, CANAIS_COM_ETIQUETA, PRODUTOS, PRODUTO_DUP, SKU_INEXISTENTE, STATUS, CATEGORIAS, ATRIBUTOS };
+module.exports = { criar, dadosIniciais, montarPedido, notaFicticia, chaveFicticia, USUARIO, SENHA, LOJAS, CANAIS, CANAIS_COM_ETIQUETA, PRODUTOS, PRODUTO_DUP, SKU_INEXISTENTE, STATUS, CATEGORIAS, ATRIBUTOS };
 
 if (require.main === module) {
   const p = Number(process.argv[2]) || 3093;

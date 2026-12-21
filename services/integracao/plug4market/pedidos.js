@@ -12,7 +12,17 @@ const documentos = require('../../../utils/documentos');
  *              → pedido aprovado (AI) ou orçamento (EA) conforme "Gravar os pedidos aprovados como"
  *   CANCELED   só com "Cancelar os pedidos cancelados no marketplace"; integratedStore=True e updatedStartDate =
  *              "Cancelados a partir de" (avança até o maior updatedAt lido) → cancela no SAX o orçamento/pedido (EA/AI)
- *   Fulfillment (INVOICED/SHIPPED/COMPLETED com o faturamento) fica para a etapa 5 (até lá, pelo SAX desktop).
+ *   INVOICED / SHIPPED / COMPLETED  só com "Importar pedidos fulfillment faturados"; integratedStore=False (etapa 5, como o
+ *              desktop: todos os pedidos já faturados no marketplace) → pedido aprovado (AI) faturado em seguida pelo
+ *              "Faturamento por canal" (faturamento.js); sem linha para o canal, fica aprovado com aviso (o desktop o marcava
+ *              faturado sem nota). Empresa do pedido e da nota: a do CNPJ emitente do XML do marketplace, quando achada.
+ *   Faturamento automático (etapa 5): todo pedido gravado como aprovado (AI), inclusive o APPROVED comum, é faturado quando o
+ *   canal tem linha no "Faturamento por canal" (FULFILLMENT 'N'; 'S' para o OrderType 1 com a opção do fulfillment).
+ *   Falha no faturamento não desfaz o pedido: fica a pendência e "Reprocessar" tenta de novo.
+ *   Comissão marketplace (decisão 11 da etapa 5, como o desktop TComissaoMarketplaceUtils): calculada quando o pedido entra
+ *   aprovado (AI), antes do faturamento, e quando o orçamento vira pedido; recalculada no cancelamento de um pedido aprovado.
+ *   Usa o recálculo do Gerenciador (recalculo.recalcularPedido: só os lançamentos da regra, conciliada não muda). Falha não
+ *   desfaz nada: vira uma linha na MENSAGEM do pedido (comissaoDepois).
  *
  * Controle: cada pedido lido vira uma linha de principal.pedido_plug4market (única por empresa + id da Plug4Market),
  * ligada ao cad_orca por PEDIDO_ID. Pedido que o SAX já tem (cad_orca.PLUG4MARKET_ID, inclusive importado pelo desktop)
@@ -54,8 +64,10 @@ const ESPERA_ENDERECO_OCULTO_MIN = 30;
 const LIMITE_ENDERECO_OCULTO_HORAS = 24;
 const MENSAGEM_ENDERECO_OCULTO = 'Endereço oculto pelo marketplace (XXXXXXX): o pedido será importado quando o endereço for liberado';
 const SITUACOES = { P: 'Aguardando', I: 'Importado', E: 'Com erro', G: 'Descartado', C: 'Cancelado' };
+const STATUS_FATURADOS = ['INVOICED', 'SHIPPED', 'COMPLETED'];
 const SITUACOES_MARKETPLACE = { CREATED: 'Criado', APPROVED: 'Aprovado', INVOICED: 'Faturado', SHIPPED: 'Enviado', COMPLETED: 'Entregue', CANCELED: 'Cancelado' };
 const MARKETPLACE = 'PLUG4MARKET';
+const MSG_FULFILLMENT_ML = 'Fulfillment do Mercado Livre: importado só depois de faturado no marketplace';
 const UF_CODIGO = {
     RO: 11, AC: 12, AM: 13, RR: 14, PA: 15, AP: 16, TO: 17, MA: 21, PI: 22, CE: 23, RN: 24, PB: 25, PE: 26, AL: 27, SE: 28, BA: 29,
     MG: 31, ES: 32, RJ: 33, SP: 35, PR: 41, SC: 42, RS: 43, MS: 50, MT: 51, GO: 52, DF: 53,
@@ -95,6 +107,7 @@ const vendas = () => require('../../../controllers/vendas/pedido_venda').interno
 const consultar = (sql, replacements = {}, transaction = null) => db().query(sql, { type: QueryTypes.SELECT, replacements, transaction });
 const executar = (sql, replacements = {}, transaction = null) => db().query(sql, { replacements, transaction });
 const reqSistema = (req) => req || { userId: 0, headers: {}, origemAuditoria: 'SAXWEB PLUG4MARKET' };
+const faturamento = () => require('./faturamento');
 
 /** Data da Plug4Market (ISO, UTC) → 'AAAA-MM-DD HH:MM:SS' (UTC); null quando vazia. */
 function dataMarketplace(v) {
@@ -218,7 +231,7 @@ function resumo(conf, pedido) {
 // ------------------------------------------------------------------------------------------------- pedido_plug4market
 
 async function registroDo(empresaId, idMarketplace, transaction = null, travar = false) {
-    const [l] = await consultar(`SELECT ID, EMPRESA_ID, PLUG4MARKET_ID, NUMERO_PEDIDO, PEDIDO_ID, SITUACAO, PENDENCIA, TENTATIVAS, STATUS_PLUG4MARKET,
+    const [l] = await consultar(`SELECT ID, EMPRESA_ID, PLUG4MARKET_ID, NUMERO_PEDIDO, PEDIDO_ID, SITUACAO, PENDENCIA, MENSAGEM, TENTATIVAS, STATUS_PLUG4MARKET,
             DATE_FORMAT(UPDATED_AT_PLUG4MARKET, '%Y-%m-%d %H:%i:%s') AS UPDATED_AT_PLUG4MARKET,
             IF(PROXIMA_TENTATIVA IS NOT NULL AND PROXIMA_TENTATIVA <= NOW(), 'S', 'N') AS PODE_TENTAR
           FROM ${B('principal')}.pedido_plug4market WHERE EMPRESA_ID = :empresa AND PLUG4MARKET_ID = :id ${travar ? 'FOR UPDATE' : ''}`,
@@ -417,8 +430,12 @@ async function resolverCliente(dados, req) {
 
 // ------------------------------------------------------------------------------------------------- montagem e gravação
 
-/** Situação no SAX do pedido novo: CREATED → EA; APPROVED → AI ou EA ("Gravar os pedidos aprovados como"). */
+/**
+ * Situação no SAX do pedido novo: CREATED → EA; APPROVED → AI ou EA ("Gravar os pedidos aprovados como"); já faturado no
+ * marketplace (INVOICED/SHIPPED/COMPLETED, etapa 5) → AI, faturado em seguida pelo "Faturamento por canal".
+ */
 function situacaoNova(conf, statusMarketplace) {
+    if (STATUS_FATURADOS.includes(statusMarketplace)) return 'AI';
     if (statusMarketplace === 'APPROVED' && conf.gravarComo !== 'ORCAMENTO') return 'AI';
     return 'EA';
 }
@@ -446,8 +463,14 @@ async function montar(conf, pedido) {
     if (!tipo) problemas.push('Sem tipo de recebimento: configure o do canal ou o padrão da integração');
     const forma = (v && v.forma) || conf.codigos.forma_pagamento_pedido_id || 0;
     const situacao = situacaoNova(conf, texto(pedido.status));
-    const transacao = await require('../../fiscal/tributacao/transacao_venda').codigoDoParametro(conf.empresaId);
-    if (situacao === 'AI' && !transacao) problemas.push('Pedido aprovado sem transação de venda: preencha a transação padrão em Empresas > Parâmetros da empresa > Vendas');
+    // Nota do marketplace (pedido já faturado lá): o pedido fica na empresa do CNPJ emitente, como o desktop
+    const fat = faturamento();
+    const nota = fat.notaDoMarketplace(pedido);
+    const emitente = nota && nota.cnpjEmitente ? await fat.empresaDoCnpj(nota.cnpjEmitente) : 0;
+    if (nota && nota.cnpjEmitente && !emitente) avisos.push(`CNPJ emitente da nota do marketplace (${nota.cnpjEmitente}) não é de nenhuma empresa do SAX: pedido gravado na empresa da integração`);
+    const filial = emitente || conf.empresaId;
+    const transacao = await require('../../fiscal/tributacao/transacao_venda').codigoDoParametro(filial);
+    if (situacao === 'AI' && !transacao) problemas.push(`Pedido aprovado sem transação de venda: preencha a transação padrão em Empresas > Parâmetros da empresa > Vendas${filial !== conf.empresaId ? ` (empresa ${filial}, a do CNPJ emitente da nota)` : ''}`);
     if (!(conf.codigos.setor_estoque_pedido_id)) avisos.push('Sem setor de estoque dos pedidos na integração: usado o setor 1, como o desktop');
     if (conf.flags.calcular_ipi_pedido) avisos.push('"Calcular o IPI no pedido" ligado: os impostos foram calculados pelo SAX sobre o preço do marketplace; confira o total');
     if (problemas.length) throw new Pendencia(problemas);
@@ -482,8 +505,11 @@ async function montar(conf, pedido) {
     const parceiro = lojaVirtual(n(pedido.saleChannel), pedido.saleChannelName)
         ? valido(pedido.orderIdCustom) || valido(pedido.saleChannelOrderId)
         : valido(pedido.saleChannelOrderId) || valido(pedido.orderIdCustom);
+    // Fulfillment (OrderType 1) da Magalu, B2W e Mercado Livre: marcado no pedido como o desktop (o faturamento manual recusa)
+    const colFulfillment = fat.tipoPedido(pedido) === 1 ? fat.FULFILLMENT_DO_CANAL[n(canal)] : null;
+    const statusFulfillment = fat.ehFulfillment(conf, pedido) && conf.codigos.status_pedido_fulfillment_id ? conf.codigos.status_pedido_fulfillment_id : 0;
     const cab = {
-        FILIAL: conf.empresaId, VENDEDOR: vendedor, SETOR: conf.codigos.setor_estoque_pedido_id || 1,
+        FILIAL: filial, VENDEDOR: vendedor, SETOR: conf.codigos.setor_estoque_pedido_id || 1,
         TABELA_PRECO_ID: conf.codigos.tabela_preco_pedido_id || conf.codigos.tabela_preco_produto_id || 0, FORMA_PAGAMENTO: forma, TRANSPORTADORA: t.codigo,
         FRETE: conf.modalidadeFrete || 'C', VALOR_FRETE: valorFrete, OUTRAS_DESPESAS: r2(pedido.interest),
         ID_INTERNA: texto(pedido.orderId).slice(0, 30), COD_EXTERNO: Number(String(pedido.orderId || '').replace(/\D/g, '').slice(-9)) || 0,
@@ -491,13 +517,14 @@ async function montar(conf, pedido) {
         MARKETPLACE_INTERMEDIADOR_ID: intermediador, PEDIDO_PARCEIRO_PRECODE: parceiro.slice(0, 60) || null,
         DATA_ATUALIZACAO_INTEGRACAO: dataMarketplace(pedido.updatedAt) || dataMarketplace(pedido.createdAt),
         ...(dataMarketplace(pedido.estimatedDeliveredAt) ? { PREVISAO_ENTREGA: dataMarketplace(pedido.estimatedDeliveredAt).slice(0, 10) } : {}),
-        ...(conf.codigos.status_pedido_id ? { STATUS: conf.codigos.status_pedido_id } : {}),
+        ...(statusFulfillment ? { STATUS: statusFulfillment } : (conf.codigos.status_pedido_id ? { STATUS: conf.codigos.status_pedido_id } : {})),
+        ...(colFulfillment ? { [colFulfillment]: 'S' } : {}),
         OBSERVACOES: v2.paraLatin1(`note: ${texto(pedido.note)} fulfillmentRefId: ${texto(pedido.fulfillmentRefId)} saleChannelDocumentId: ${texto(pedido.saleChannelDocumentId)} saleChannelOrderId: ${texto(pedido.saleChannelOrderId)} saleChannelName: ${texto(pedido.saleChannelName)}`).slice(0, 60000),
         ENDERECO_CLI: v2.paraLatin1(end.endereco), NUMERO_CLI: v2.paraLatin1(end.numero), COMPLEMENTO_CLI: v2.paraLatin1(end.complemento), BAIRRO_CLI: v2.paraLatin1(end.bairro),
         CIDADE_CLI: v2.paraLatin1(end.cidade), ESTADO_CLI: end.estado, CEP_CLI: end.cep, CODIGO_IBGE_CLI: await codigoIbge(end.cidade, end.estado, end.ibge),
     };
     const parcelas = [{ parcela: 1, valor: r2(n(pedido.totalAmount) - (valorFrete ? 0 : n(pedido.shippingCost))), vencimento, tipo_receb: tipo }];
-    return { situacao, cab, produtos, parcelas, avisos, transacao, dadosCli: dadosCliente(conf, pedido) };
+    return { situacao, cab, produtos, parcelas, avisos, transacao, nota, emitente, dadosCli: dadosCliente(conf, pedido) };
 }
 
 /** Pedido do SAX que já tem este id da Plug4Market (inclusive gravado pelo desktop). */
@@ -587,14 +614,125 @@ async function gravarNovo(conf, pedido, registro, m, ctx) {
     });
     if (codigo < 0) return { resultado: 'sem_mudanca', pedido_id: -codigo };
     await enfileirarDepois(conf, codigo, m.produtos);
+    let fat = { faturado: false, pendencias: [] };
     const resumoLog = await gravacao().resumoParaLog(codigo).catch(() => null);
     await require('../../../utils/auditoria').registrar(reqSistema(ctx.req), {
         ...v.LOG, entidade: m.situacao === 'AI' ? 'Pedido de venda' : 'Orçamento de venda', registroId: codigo, acao: 'I', depois: resumoLog,
         descricao: `nº ${codigo} incluído pela integração Xkey Marketplace (pedido ${pedido.orderId} do canal ${texto(pedido.saleChannelName) || texto(pedido.saleChannel)})${cliente.criado ? '; cliente cadastrado' : ''}`,
     });
     await require('../../../utils/auditoria').logDesktop(reqSistema(ctx.req), '5', `PEDIDO CADASTRADO PELA IMPORTACAO DE PEDIDOS XKEY MARKETPLACE (SAX WEB) CODIGO SAX: ${codigo} CODIGO XKEY MARKETPLACE: ${pedido.orderId}`).catch(() => {});
-    return { resultado: 'importado', pedido_id: codigo, situacao: m.situacao, cliente_criado: cliente.criado, pendencia: textoPendencia(avisos) };
+    // Faturamento automático pelo "Faturamento por canal" (etapa 5): falha vira pendência, o pedido fica
+    let msgComissao = null;
+    if (m.situacao === 'AI') {
+        msgComissao = await comissaoDepois(codigo, ctx, 'CALCULADA NA IMPORTACAO');
+        fat = await faturarDepois(conf, pedido, codigo, ctx, { nota: m.nota, emitente: m.emitente });
+        if (fat.pendencias.length || fat.descricao) {
+            const lista = [...fat.pendencias, ...avisos];
+            await marcar(registro.ID, { PENDENCIA: textoPendencia(lista), MENSAGEM: [fat.descricao ? `Pedido ${fat.descricao}` : '', ...lista].filter(Boolean).join('\n') || null });
+            avisos.splice(0, avisos.length, ...lista);
+        }
+        await acrescentarMensagem(registro.ID, msgComissao);
+    }
+    return { resultado: 'importado', pedido_id: codigo, situacao: fat.faturado ? 'FI' : m.situacao, faturado: fat.faturado, nota_id: fat.nota || null, cliente_criado: cliente.criado, pendencia: textoPendencia(avisos) };
 }
+
+/**
+ * Comissão marketplace do pedido pelas regras (como o desktop, ao gravar o pedido; aqui também ao aprovar o orçamento e
+ * ao cancelar): troca só os lançamentos da regra e não mexe no pedido já conciliado. Falha não impede a importação nem o
+ * faturamento: devolve a mensagem para o pedido (o recálculo do Gerenciador de comissões corrige). Base sem as tabelas
+ * de comissão marketplace: nada a fazer. Devolve a mensagem ou null.
+ */
+async function comissaoDepois(codigo, ctx, motivo) {
+    try {
+        const r = await (ctx.recalcularComissao || require('../../vendas/gestao_comissao_marketplace/recalculo').recalcularPedido)(codigo);
+        if (r.resultado === 'calculada') {
+            const valor = Number(r.total || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            await require('../../../utils/auditoria').logDesktop(reqSistema(ctx.req), '5',
+                `PEDIDO ${codigo}: COMISSAO MARKETPLACE ${motivo} PELA INTEGRACAO XKEY MARKETPLACE (SAX WEB): R$ ${valor} EM ${r.lancamentos} LANCAMENTO(S)`).catch(() => {});
+        }
+        return null;
+    } catch (e) {
+        // Base sem as tabelas de comissão marketplace (422 da estrutura ou tabela inexistente): nada a calcular
+        if (e.status === 422 || e.statusCode === 422 || /doesn't exist|ER_NO_SUCH_TABLE/i.test(`${e.code || ''} ${e.message || ''}`)) return null;
+        console.error('[plug4market] comissão marketplace do pedido', codigo, e.message);
+        return `Comissão marketplace não calculada: ${e.message} (use o recálculo do Gerenciador de comissões marketplace)`;
+    }
+}
+
+/** Acrescenta uma linha à mensagem do pedido lido (sem mexer na pendência). */
+async function acrescentarMensagem(registroId, linha) {
+    if (!linha) return;
+    await executar(`UPDATE ${B('principal')}.pedido_plug4market SET MENSAGEM = CONCAT_WS('\n', NULLIF(MENSAGEM, ''), :linha) WHERE ID = :id`, { linha, id: Number(registroId) }).catch(() => {});
+}
+
+/**
+ * Fatura o pedido pelo "Faturamento por canal" (faturamento.js). Pedido já faturado no marketplace sem linha para o canal:
+ * fica aprovado, com aviso (o desktop o marcava faturado sem nota). Devolve { faturado, nota, descricao, pendencias }.
+ */
+async function faturarDepois(conf, pedido, codigo, ctx, { nota = undefined, emitente = undefined } = {}) {
+    const fat = faturamento();
+    const nf = nota === undefined ? fat.notaDoMarketplace(pedido) : nota;
+    const emit = emitente === undefined ? (nf && nf.cnpjEmitente ? await fat.empresaDoCnpj(nf.cnpjEmitente) : 0) : emitente;
+    const r = await fat.faturarPedido(conf, codigo, {
+        req: ctx.req, nota: nf, fulfillment: fat.ehFulfillment(conf, pedido), empresaEmitente: emit, numero: texto(pedido.orderId),
+        faturar: ctx.faturar, criarNotificacao: ctx.criarNotificacao,
+    });
+    if (r.resultado === 'faturado') return { faturado: true, nota: r.nota, descricao: r.descricao, pendencias: r.pendencias };
+    if (r.resultado === 'sem_regra' && STATUS_FATURADOS.includes(texto(pedido.status))) {
+        const canal = `${texto(pedido.saleChannelName) || texto(pedido.saleChannel)}${fat.ehFulfillment(conf, pedido) ? ' (fulfillment)' : ''}`;
+        let msg = `Pedido faturado no marketplace sem linha no "Faturamento por canal" para o canal ${canal}: ficou aprovado no SAX, sem nota`;
+        if (r.motivo === 'cnpj') {
+            const porque = !nf || !nf.cnpjEmitente ? 'o marketplace não mandou o XML da nota'
+                : !emit ? `o CNPJ ${nf.cnpjEmitente} não é de empresa do SAX` : `a nota é da empresa ${emit}`;
+            msg = `Linha do "Faturamento por canal" do canal ${canal} só para a empresa do CNPJ emitente e ${porque}: ficou aprovado no SAX, sem nota`;
+        }
+        await fat.avisar(conf, { pedido: codigo, numero: texto(pedido.orderId), mensagem: msg, req: ctx.req, criar: ctx.criarNotificacao });
+        return { faturado: false, pendencias: [msg] };
+    }
+    return { faturado: false, pendencias: r.pendencias || [] };
+}
+
+/**
+ * Pedido que o SAX já tem e que precisa do faturamento: chegou faturado no marketplace (EA/AI) ou "Reprocessar" de um pedido
+ * com o faturamento pendente. Orçamento (EA) vira pedido aprovado antes (o desktop o marcava faturado direto).
+ */
+async function faturarExistente(conf, pedido, registro, existente, ctx) {
+    const v = vendas();
+    const codigo = Number(existente.codigo);
+    const alteradoEm = dataMarketplace(pedido.updatedAt);
+    let msgComissao = null;
+    if (existente.situacao === 'EA') {
+        const quando = v.agora();
+        const ok = await db().transaction(async (t) => {
+            const atual = await v.registroParaAcao(codigo, t);
+            if (!atual || atual.situacao !== 'EA') return false;
+            await v.executar(`UPDATE ${B('principal')}.cad_orca SET SITUACAO = 'AI', DATA_PEDIDO = :data, HORA_PEDIDO = :hora, DATA_APROV = :data, HORA_APROV = :hora
+                WHERE CODIGO = :codigo AND SITUACAO = 'EA'`, { data: quando.data, hora: quando.hora, codigo }, t);
+            return true;
+        });
+        if (ok) {
+            await require('../../../utils/auditoria').registrar(reqSistema(ctx.req), {
+                ...v.LOG, entidade: 'Pedido de venda', registroId: codigo, acao: 'A',
+                antes: { situacao: v.SITUACOES.EA, data_pedido: '' }, depois: { situacao: v.SITUACOES.AI, data_pedido: v.dataBr(quando.data) },
+                descricao: `nº ${codigo} aprovado pela integração Xkey Marketplace: orçamento atualizado para pedido (pedido ${pedido.orderId} faturado no marketplace)`,
+            });
+            msgComissao = await comissaoDepois(codigo, ctx, 'CALCULADA NA APROVACAO');
+        }
+    }
+    await executar(`UPDATE ${B('principal')}.cad_orca SET DATA_ATUALIZACAO_INTEGRACAO = :a WHERE CODIGO = :codigo`, { a: alteradoEm, codigo }).catch(() => {});
+    const fat = await faturarDepois(conf, pedido, codigo, ctx);
+    const lista = fat.pendencias;
+    await marcar(registro.ID, {
+        PEDIDO_ID: codigo, SITUACAO: 'I', TENTATIVAS: 0, PROXIMA_TENTATIVA: null, PENDENCIA: textoPendencia(lista),
+        MENSAGEM: [fat.descricao ? `Pedido ${fat.descricao}` : '', ...lista, msgComissao].filter(Boolean).join('\n') || null, UPDATED_AT_PLUG4MARKET: alteradoEm,
+    });
+    if (fat.faturado) return { resultado: 'faturado', pedido_id: codigo, nota_id: fat.nota, pendencia: textoPendencia(lista) };
+    if (lista.length) return { resultado: 'pendencia', pedido_id: codigo, pendencia: textoPendencia(lista) };
+    return marcarJaImportado(registro, pedido, codigo);
+}
+
+/** O registro tem o faturamento pendente (falhou ou faltava a linha do canal)? Usado pelo "Reprocessar". */
+const faturamentoPendente = (registro) => /Faturamento não feito|sem linha no "Faturamento por canal"|só para a empresa do CNPJ emitente/.test(`${registro.PENDENCIA || ''} ${registro.MENSAGEM || ''}`);
 
 /** Orçamento (EA) que foi aprovado no marketplace: vira pedido aprovado (AI), como o desktop, se ainda não foi faturado. */
 async function aprovarNoSax(conf, pedido, registro, existente, ctx) {
@@ -645,6 +783,8 @@ async function cancelarNoSax(conf, pedido, registro, existente, ctx) {
         depois: { situacao: v.SITUACOES.CA, data_cancelamento: v.dataBr(quando.data), motivo: `Pedido ${pedido.orderId} cancelado no Xkey Marketplace` },
         descricao: `nº ${codigo} cancelado pela integração Xkey Marketplace (cancelado no marketplace)`,
     });
+    // Pedido (não orçamento) cancelado: recalcula a comissão (regras sem "considerar cancelamento" deixam de valer)
+    if (r.antes.situacao === 'AI') await acrescentarMensagem(registro.ID, await comissaoDepois(codigo, ctx, 'RECALCULADA NO CANCELAMENTO'));
     return { resultado: 'cancelado', pedido_id: codigo };
 }
 
@@ -676,20 +816,40 @@ async function processarPedido(conf, pedido, ctx = {}) {
     if (status === 'CANCELED' && !existente && !registro) return { resultado: 'ignorado', pendencia: 'pedido cancelado não importado anteriormente' };
     registro = await registrarLeitura(conf, pedido);
     const alteradoEm = dataMarketplace(pedido.updatedAt);
-    if (registro.SITUACAO === 'G' && !ctx.forcar) return { resultado: 'ignorado' };
+    const faturadoMkt = STATUS_FATURADOS.includes(status);
+    // Fulfillment do ML descartado antes de faturado volta quando chega faturado (etapa 5)
+    const voltaFaturado = faturadoMkt && conf.flags.sincronizar_fulfillment && String(registro.PENDENCIA || '').startsWith('Fulfillment do Mercado Livre');
+    if (registro.SITUACAO === 'G' && !ctx.forcar && !voltaFaturado) return { resultado: 'ignorado' };
     if (!ctx.forcar && registro.SITUACAO === 'E' && registro.UPDATED_AT_PLUG4MARKET === alteradoEm && registro.PODE_TENTAR !== 'S') return { resultado: 'sem_mudanca', pedido_id: null };
     try {
         if (existente) {
             if (status === 'CANCELED') return await cancelarNoSax(conf, pedido, registro, existente, ctx);
+            // Faturado no marketplace (etapa 5): o orçamento/pedido do SAX é faturado pelo "Faturamento por canal"
+            if (faturadoMkt && conf.flags.sincronizar_fulfillment && ['EA', 'AI'].includes(existente.situacao) && (existente.atualizacao !== alteradoEm || ctx.forcar)) {
+                return await faturarExistente(conf, pedido, registro, existente, ctx);
+            }
             if (status === 'APPROVED' && existente.situacao === 'EA' && conf.gravarComo !== 'ORCAMENTO' && existente.atualizacao !== alteradoEm) {
-                return await aprovarNoSax(conf, pedido, registro, existente, ctx);
+                const r = await aprovarNoSax(conf, pedido, registro, existente, ctx);
+                if (r.resultado !== 'aprovado') return r;
+                // O pedido aprovado ganha a comissão marketplace e é faturado pelo "Faturamento por canal" (como o desktop)
+                const msgComissao = await comissaoDepois(Number(existente.codigo), ctx, 'CALCULADA NA APROVACAO');
+                const fat = await faturarDepois(conf, pedido, Number(existente.codigo), ctx);
+                if (fat.faturado || fat.pendencias.length) {
+                    await marcar(registro.ID, { PENDENCIA: textoPendencia(fat.pendencias), MENSAGEM: [fat.descricao ? `Pedido ${fat.descricao}` : '', ...fat.pendencias].filter(Boolean).join('\n') || null });
+                }
+                await acrescentarMensagem(registro.ID, msgComissao);
+                return { ...r, faturado: fat.faturado, nota_id: fat.nota || null, pendencia: textoPendencia(fat.pendencias) };
+            }
+            // "Reprocessar" do pedido com o faturamento pendente: tenta de novo (decisão 8)
+            if (ctx.forcar && ['AI', 'AP', 'FP'].includes(existente.situacao) && faturamentoPendente(registro)) {
+                return await faturarExistente(conf, pedido, registro, existente, ctx);
             }
             if (['FP', 'FI'].includes(existente.situacao)) return await marcarJaImportado(registro, pedido, existente.codigo, 'pedido já faturado anteriormente');
             return await marcarJaImportado(registro, pedido, existente.codigo);
         }
-        // Fulfillment do Mercado Livre antes de faturado: o desktop não importa (o faturamento fulfillment é a etapa 5)
-        if (Number(pedido.OrderType || pedido.orderType) === 1 && n(pedido.saleChannel) === 7) {
-            await marcar(registro.ID, { SITUACAO: 'G', PENDENCIA: 'Fulfillment do Mercado Livre: importado só depois de faturado (pelo SAX desktop até a etapa 5)', UPDATED_AT_PLUG4MARKET: alteradoEm });
+        // Fulfillment do Mercado Livre antes de faturado: não importa (como o desktop); volta quando chegar faturado
+        if (Number(pedido.OrderType || pedido.orderType) === 1 && n(pedido.saleChannel) === 7 && !faturadoMkt) {
+            await marcar(registro.ID, { SITUACAO: 'G', PENDENCIA: MSG_FULFILLMENT_ML, UPDATED_AT_PLUG4MARKET: alteradoEm });
             return { resultado: 'ignorado', pendencia: 'pedido fulfillment com status anterior a faturado não importado' };
         }
         if (aguardarEnderecoOculto(conf, pedido)) throw new Pendencia(MENSAGEM_ENDERECO_OCULTO, { aguardarMin: ESPERA_ENDERECO_OCULTO_MIN });
@@ -706,23 +866,26 @@ async function processarPedido(conf, pedido, ctx = {}) {
 // ------------------------------------------------------------------------------------------------- importação
 
 function novoResumo() {
-    return { lidos: 0, importados: 0, aprovados: 0, cancelados: 0, ja_importados: 0, repetidos: 0, com_pendencia: 0, com_erro: 0, sem_mudanca: 0, ignorados: 0, mensagens: [], relatorio: [] };
+    return { lidos: 0, importados: 0, aprovados: 0, faturados: 0, cancelados: 0, ja_importados: 0, repetidos: 0, com_pendencia: 0, com_erro: 0, sem_mudanca: 0, ignorados: 0, mensagens: [], relatorio: [] };
 }
 function contar(resumoR, r, pedido) {
     resumoR.lidos += 1;
-    const chave = { importado: 'importados', aprovado: 'aprovados', cancelado: 'cancelados', ja_importado: 'ja_importados', pendencia: 'com_pendencia', erro: 'com_erro', sem_mudanca: 'sem_mudanca', ignorado: 'ignorados' }[r.resultado];
+    const chave = { importado: 'importados', aprovado: 'aprovados', faturado: 'faturados', cancelado: 'cancelados', ja_importado: 'ja_importados', pendencia: 'com_pendencia', erro: 'com_erro', sem_mudanca: 'sem_mudanca', ignorado: 'ignorados' }[r.resultado];
     if (chave) resumoR[chave] += 1;
     if (r.resultado === 'importado' && r.pendencia) resumoR.com_pendencia += 1;
+    if (r.resultado !== 'faturado' && r.faturado) resumoR.faturados += 1;
     const numero = texto(pedido && (pedido.orderId || pedido.id));
     if (resumoR.relatorio.length < 500) resumoR.relatorio.push({ pedido: numero, resultado: r.resultado, pedido_sax: r.pedido_id || null, mensagem: r.pendencia || '' });
     if (['erro', 'pendencia', 'ja_importado'].includes(r.resultado) && resumoR.mensagens.length < 20) resumoR.mensagens.push(`Pedido ${numero}: ${r.pendencia}`);
 }
 
-/** Consultas de leitura, na ordem do desktop (orçamentos, pedidos, cancelados), só as ligadas na integração. */
+/** Consultas de leitura, na ordem do desktop (orçamentos, pedidos, fulfillment faturados/enviados/entregues, cancelados), só as ligadas na integração. */
 function leituras(conf, agora = new Date()) {
     const lista = [];
     if (conf.flags.sincronizar_orcamentos) lista.push({ status: 'CREATED', query: {} });
     if (conf.flags.sincronizar_pedidos) lista.push({ status: 'APPROVED', query: conf.flags.sincronizar_pedidos_integrados ? {} : { integratedStore: 'False' } });
+    // Já faturados no marketplace (etapa 5, como o desktop: faturados, enviados e entregues ainda não integrados)
+    if (conf.flags.sincronizar_fulfillment) for (const status of STATUS_FATURADOS) lista.push({ status, query: { integratedStore: 'False' } });
     if (conf.flags.sincronizar_cancelados) {
         const desde = conf.dataIntegracaoCancelados ? conf.dataIntegracaoCancelados : new Date(agora.getTime() - 30 * 86400000);
         lista.push({ status: 'CANCELED', query: { integratedStore: 'True', updatedStartDate: `${desde.toISOString().slice(0, 19)}Z`, updatedEndDate: `${agora.toISOString().slice(0, 19)}Z` } });
@@ -827,5 +990,5 @@ async function reprocessar(conf, registros, { req = null, http = null } = {}) {
 module.exports = {
     lojaVirtual,
     importar, reprocessar, processarPedido, montar, itens, resumo, dadosCliente, endereco, enderecoDoPedido, enderecoOculto, aguardarEnderecoOculto, telefone, uf, itensDosSkus, transportadoraDoPedido,
-    situacaoNova, leituras, dataMarketplace, Pendencia, ErroImportacao, SITUACOES, SITUACOES_MARKETPLACE, MAX_TENTATIVAS, textoPendencia, resolverCliente,
+    situacaoNova, leituras, dataMarketplace, faturarDepois, comissaoDepois, faturamentoPendente, STATUS_FATURADOS, Pendencia, ErroImportacao, SITUACOES, SITUACOES_MARKETPLACE, MAX_TENTATIVAS, textoPendencia, resolverCliente,
 };
