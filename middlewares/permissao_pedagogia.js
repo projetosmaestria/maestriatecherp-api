@@ -1,7 +1,7 @@
 const helper = require('../utils/helper.util');
 
 /*
- * Permissões das rotas da Pedagogia (módulo Pedagógico do catálogo, grupos "Cursos", "Disciplinas" e "Salas de Aula"): responde 403 com o caminho de
+ * Permissões das rotas da Pedagogia (módulo Pedagógico do catálogo, grupos "Cursos", "Disciplinas", "Salas de Aula" e "Turmas"): responde 403 com o caminho de
  * liberação antes de chegar ao controller. Supervisor e acesso restrito passam (helper.verificarPermissao).
  *
  *   router.post('/', verificarjwt, exigir('1055.02'), ...)
@@ -12,6 +12,7 @@ const ITENS = {
 	1056: ['Cursos', '1056 - Pacotes e sub-pacotes'],
 	1057: ['Disciplinas', '1057 - Disciplinas'],
 	1058: ['Salas de Aula', '1058 - Salas de aula'],
+	434: ['Turmas', '434 - Turmas'],
 };
 const FUNCOES = {
 	'1055.02': ['Novo', 'cadastrar cursos'],
@@ -26,6 +27,14 @@ const FUNCOES = {
 	'1058.02': ['Novo', 'cadastrar salas de aula'],
 	'1058.03': ['Alterar', 'alterar salas de aula'],
 	'1058.04': ['Excluir', 'excluir salas de aula'],
+	'434.02': ['Inserir', 'cadastrar turmas'],
+	'434.03': ['Alterar', 'alterar turmas'],
+	'434.04': ['Excluir', 'excluir turmas'],
+	'434.06': ['Recalcular pré-pauta', 'recalcular a pré-pauta da turma ou justificar aulas'],
+	'434.07': ['Adicionar aluno nesta turma', 'incluir ou remover alunos da turma'],
+	'434.08': ['Criar turma a partir desta', 'criar uma turma a partir de outra'],
+	'434.09': ['Trocar professor/sala', 'trocar o professor ou a sala da turma'],
+	'434.10': ['Adicionar pré-pauta', 'incluir pré-pauta manual na turma'],
 };
 const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Pedagógico';
 
