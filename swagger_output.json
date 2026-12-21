@@ -93085,7 +93085,7 @@
         "tags": [
           "Integrações"
         ],
-        "description": "Mensagem para vários clientes (até 500) pelo XKEYchat: { empresa, clientes: [códigos], texto (variáveis {nome}, {apelido}, {primeiro_nome}), modelo: { id, parametros }, anexos: [{ nome, tipo, base64 }] (até 5, 15 MB cada), origem: mensagem | aniversario }. Vai para a fila; cliente com &quot;Não receber mensagens por WhatsApp&quot; fica de fora. 1032.03.",
+        "description": "Mensagem para vários clientes (até 500) pelo XKEYchat: { empresa, clientes: [códigos], texto (variáveis {nome}, {apelido}, {primeiro_nome}), modelo: { id, parametros }, anexos: [{ nome, tipo, base64 }] (até 5, 15 MB cada), origem: mensagem | aniversario | reativacao | pedagogico_faltas }. Vai para a fila; cliente com &quot;Não receber mensagens por WhatsApp&quot; fica de fora. 1032.03.",
         "responses": {
           "default": {
             "description": ""
@@ -107566,6 +107566,314 @@
         ]
       }
     },
+    "/presenca/filtros": {
+      "get": {
+        "tags": [
+          "Pedagogia - Aluno x presença"
+        ],
+        "description": "Campos, operadores, opções (empresas liberadas, cursos, turmas, disciplinas, professores, status de contrato, situação da presença) e filtros prontos do filtro avançado da tela Aluno x presença.",
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/presenca/opcoes": {
+      "get": {
+        "tags": [
+          "Pedagogia - Aluno x presença"
+        ],
+        "description": "Listas da tela: <code>empresas</code> liberadas, <code>cursos</code>, <code>turmas</code>, <code>disciplinas</code>, <code>professores</code> das aulas lançadas, <code>status</code> de contrato (com a cor), <code>situacoes</code> (FALTA, JUSTIFICADA, REPOSICAO_AGENDADA, REPOSTA, FALTOU_REPOSICAO, PRESENTE) e <code>presencas</code> (FALTAS, PRESENCAS).",
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/presenca/contato": {
+      "put": {
+        "tags": [
+          "Pedagogia - Aluno x presença"
+        ],
+        "description": "Marca ou desmarca o contato efetuado das faltas: { controles: [código da linha da chamada], efetuado: S|N, observacao }. Até 500 por vez, todas ou nenhuma: linha inexistente ou de empresa não liberada responde 404; aluno presente na aula, 422 com a lista. Com observação (ao marcar), grava uma observação no histórico de cada aluno. Cada mudança fica no histórico da linha.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "controles": {
+                  "example": "any"
+                },
+                "efetuado": {
+                  "example": "any"
+                },
+                "oreq": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/presenca/contrato/{contrato}/frequencia": {
+      "get": {
+        "tags": [
+          "Pedagogia - Aluno x presença"
+        ],
+        "description": "Frequência do contrato por turma e disciplina (aulas lançadas): aulas, presenças, faltas repostas (reposição com presença vale presença), faltas justificadas, faltas, percentual de frequência, primeira e última aula, aulas previstas e se a disciplina foi finalizada, mais o total. 404 se o contrato não tem aula lançada nas empresas liberadas.",
+        "parameters": [
+          {
+            "name": "contrato",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/presenca/": {
+      "get": {
+        "tags": [
+          "Pedagogia - Aluno x presença"
+        ],
+        "description": "Lista cada aluno em cada aula com chamada lançada, das empresas liberadas: aula (data, hora, turma, curso, disciplina, professor), aluno e contrato, <code>situacao</code> (FALTA, JUSTIFICADA, REPOSICAO_AGENDADA, REPOSTA, FALTOU_REPOSICAO, PRESENTE), faltas seguidas, evasão, contato efetuado (S/N), status do contrato na data da aula e o atual (com a cor). Resposta { total, data }. Filtro avançado inválido: 422. Base sem o banco da Pedagogia: 503.",
+        "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Aluno, turma, disciplina, professor, curso ou o número do contrato."
+          },
+          {
+            "name": "presenca",
+            "in": "query",
+            "type": "string",
+            "description": "FALTAS ou PRESENCAS."
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "type": "string",
+            "description": "FALTA, JUSTIFICADA, REPOSICAO_AGENDADA, REPOSTA, FALTOU_REPOSICAO ou PRESENTE."
+          },
+          {
+            "name": "contato",
+            "in": "query",
+            "type": "string",
+            "description": "S (contato efetuado) ou N (pendente)."
+          },
+          {
+            "name": "faltas_min",
+            "in": "query",
+            "type": "integer",
+            "description": "Só com pelo menos estas faltas seguidas."
+          },
+          {
+            "name": "empresa",
+            "in": "query",
+            "type": "integer",
+            "description": "Empresa da turma."
+          },
+          {
+            "name": "curso",
+            "in": "query",
+            "type": "integer",
+            "description": "Curso da turma."
+          },
+          {
+            "name": "turma",
+            "in": "query",
+            "type": "integer",
+            "description": "Turma da aula."
+          },
+          {
+            "name": "disciplina",
+            "in": "query",
+            "type": "integer",
+            "description": "Disciplina da aula."
+          },
+          {
+            "name": "professor",
+            "in": "query",
+            "type": "integer",
+            "description": "Professor da aula."
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "type": "integer",
+            "description": "Status atual do contrato."
+          },
+          {
+            "name": "data_de",
+            "in": "query",
+            "type": "string",
+            "description": "Aulas a partir desta data (AAAA-MM-DD)."
+          },
+          {
+            "name": "data_ate",
+            "in": "query",
+            "type": "string",
+            "description": "Aulas até esta data (AAAA-MM-DD)."
+          },
+          {
+            "name": "contrato",
+            "in": "query",
+            "type": "integer",
+            "description": "Só deste contrato."
+          },
+          {
+            "name": "aluno",
+            "in": "query",
+            "type": "integer",
+            "description": "Só deste aluno (cliente)."
+          },
+          {
+            "name": "pauta",
+            "in": "query",
+            "type": "integer",
+            "description": "Só desta aula (pauta)."
+          },
+          {
+            "name": "avancado",
+            "in": "query",
+            "type": "string",
+            "description": "Filtro avançado (JSON), com os campos de GET /presenca/filtros."
+          },
+          {
+            "name": "somente_total",
+            "in": "query",
+            "type": "string",
+            "description": "1 para devolver só a contagem."
+          },
+          {
+            "name": "colunas",
+            "in": "query",
+            "type": "string",
+            "description": "Colunas extras da grid (devolvidas como col_&lt;chave&gt;)."
+          },
+          {
+            "name": "ordem",
+            "in": "query",
+            "type": "string",
+            "description": "Ordenação em JSON: [{&quot;campo&quot;:&quot;data&quot;,&quot;ordem&quot;:&quot;desc&quot;}]. Padrão: aulas mais recentes primeiro e os alunos em ordem alfabética."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer",
+            "description": "Início da página."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "description": "Padrão 100; -1 para todos."
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/presenca/{id}/resumo": {
+      "get": {
+        "tags": [
+          "Pedagogia - Aluno x presença"
+        ],
+        "description": "Prévia da linha: os dados, os <code>contatos</code> (aluno, pai/mãe, cônjuge e responsável financeiro do contrato, com telefones e e-mail), a reposição desta falta, os conteúdos da aula e as últimas faltas do contrato. 404 se não existe, a aula não tem chamada ou é de empresa não liberada.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/enderecamento/": {
       "get": {
         "description": "",
@@ -108512,6 +108820,9 @@
     },
     {
       "name": "Parâmetros - Parâmetros da API"
+    },
+    {
+      "name": "Pedagogia - Aluno x presença"
     },
     {
       "name": "Pedagogia - Cursos"
