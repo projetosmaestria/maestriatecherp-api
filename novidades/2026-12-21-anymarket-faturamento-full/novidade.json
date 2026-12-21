@@ -1,0 +1,9 @@
+{
+  "titulo": "AnyMarket: faturamento automático do Full",
+  "descricao": "Com a integração AnyMarket feita pelo SAX Web, o pedido do Full da Magalu e do Mercado Livre pode ser faturado automaticamente logo depois de importado, como no SAX desktop. Quando o marketplace manda a nota (chave, número e XML), o SAX grava a nota do marketplace já autorizada, sem transmitir de novo; sem a chave, emite a nota pela série escolhida e a transmite.\nOnde fica: Parâmetros e Configurações > Integrações > AnyMarket, cartão \"Faturamento do Full\". Ligue \"Faturar o Full automaticamente\" (precisa de \"Importar os pedidos do Full\" ligado) e escolha a transação de venda, a série e, se quiser, o plano financeiro. Com \"Avisar no sino quando o faturamento falhar\", quem tem a permissão de sincronizar os pedidos é avisado.\nEm \"Pedidos importados\", o menu do pedido do Full ainda não faturado (ou com o XML pendente) tem \"Faturar agora\": fatura de novo sem duplicar a nota. Pedido do Full de outros marketplaces (ex.: Shopee) continua com o aviso para faturar manualmente.\nPermissões: 1014 - Parâmetros das integrações (consultar e alterar) e 433 - Integrações (Sincronizar Pedidos AnyMarket).",
+  "modulo": 11,
+  "data_inicio": "2026-12-21",
+  "data_fim": "2027-01-20",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-integracao-anymarket/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
