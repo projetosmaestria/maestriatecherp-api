@@ -67,6 +67,25 @@ const consultar = (sql, replacements = {}, transaction = null) => db().query(sql
 const executar = (sql, replacements = {}, transaction = null) => db().query(sql, { replacements, transaction });
 const reqSistema = (req) => req || { userId: 0, headers: {}, origemAuditoria: 'SAXWEB ANYMARKET' };
 
+/**
+ * Usuário gravado no pedido (cad_orca.LIG_ID_USUARIO, chave estrangeira para cad_vend): o logado ("Sincronizar agora",
+ * "Reprocessar") ou, na rotina e nas notificações (sem login), o vendedor do pedido e, sem ele, o primeiro supervisor ativo
+ * (o desktop grava o usuário logado no serviço e usa o supervisor nos cálculos). Sem nenhum: 0, como antes.
+ */
+const supervisores = new Map();
+async function usuarioDaGravacao(ctx, vendedor = 0) {
+    const logado = Number(ctx && ctx.req && ctx.req.userId);
+    if (logado) return logado;
+    if (Number(vendedor)) return Number(vendedor);
+    const k = prefixo();
+    if (!supervisores.has(k)) {
+        const [s] = await consultar(`SELECT CODIGO AS codigo FROM ${B('publico')}.cad_vend WHERE SUPERVISOR = 'S' AND IFNULL(ATIVO, 'S') = 'S'
+            AND IFNULL(INTEGRACAO, 'N') <> 'S' ORDER BY CODIGO LIMIT 1`);
+        supervisores.set(k, Number(s && s.codigo) || 0);
+    }
+    return supervisores.get(k);
+}
+
 function horaLocal(somaMin = 0) {
     const d = new Date(Date.now() + somaMin * 60000);
     const p = (x) => String(x).padStart(2, '0');
@@ -426,7 +445,7 @@ async function gravarNovo(conf, pedido, registro, m, ctx) {
     await g.validarCodigos(m.cab, m.produtos, [], m.parcelas, erros, true);
     if (erros.length) throw new Pendencia(erros);
     const avisos = [...m.avisos];
-    const usuario = Number(ctx.req && ctx.req.userId) || 0;
+    const usuario = await usuarioDaGravacao(ctx, m.cab.VENDEDOR);
 
     const codigo = await db().transaction(async (t) => {
         const atual = await registroDo(conf.empresaId, pedido.id, t, true);
@@ -550,7 +569,7 @@ async function cancelarNoSax(conf, pedido, registro, ctx) {
         }
         await v.executar(`UPDATE ${B('principal')}.cad_orca SET SITUACAO = 'CA', DATA_CANCELAMENTO = :data WHERE CODIGO = :codigo AND SITUACAO IN ('EA', 'AI', 'AP')`,
             { data: quando.data, codigo }, t);
-        await v.gravarObservacao(codigo, Number(ctx.req && ctx.req.userId) || 0, `Motivo do cancelamento : pedido ${pedido.id} cancelado na AnyMarket`, quando, t);
+        await v.gravarObservacao(codigo, await usuarioDaGravacao(ctx), `Motivo do cancelamento : pedido ${pedido.id} cancelado na AnyMarket`, quando, t);
         // O SAX não devolve o cancelamento para a AnyMarket (ele veio de lá)
         await marcar(registro.ID, { SITUACAO: 'CANCELADO', PENDENCIA: null, RETORNO_STATUS: 'CANCELED', STATUS_ANYMARKET: 'CANCELED' }, t);
         return { cancelado: true, antes: atual };
@@ -814,5 +833,5 @@ async function rotina(empresas) {
 module.exports = {
     importar, reprocessar, processarPedido, montar, resolverCliente, produtosDosItens, codigosDoItem, intermediadorDoPedido, transportadoraDoPedido,
     setorDoPedido, ajustarParcelas, confirmarFeed, podeConfirmar, rotina, Pendencia, ErroImportacao, SITUACOES, MAX_TENTATIVAS, ESPERAS_MINUTOS,
-    PENDENCIA_INTERMEDIADOR, AVISO_FULL, textoPendencia, registroDo, marcar, descartarNaoEncontrado,
+    PENDENCIA_INTERMEDIADOR, AVISO_FULL, textoPendencia, registroDo, marcar, descartarNaoEncontrado, usuarioDaGravacao,
 };

@@ -264,6 +264,16 @@ describe('Recebimento', () => {
     });
 });
 
+describe('Usuário da gravação sem login', () => {
+    test('o logado; sem login, o vendedor do pedido; sem vendedor, o primeiro supervisor ativo (o pedido tem chave estrangeira para cad_vend)', async () => {
+        regras.unshift([/FROM teste_publico\.cad_vend WHERE SUPERVISOR = 'S'/, [{ codigo: 3 }]]);
+        expect(await pedidos.usuarioDaGravacao({ req: { userId: 7 } }, 5)).toBe(7);
+        expect(await pedidos.usuarioDaGravacao({}, 5)).toBe(5);
+        expect(await pedidos.usuarioDaGravacao({}, 0)).toBe(3);
+        expect(sqls(/SUPERVISOR = 'S' AND IFNULL\(ATIVO, 'S'\) = 'S'/)).toHaveLength(1);
+    });
+});
+
 describe('Trava por pedido', () => {
     test('a notificação e o feed do mesmo pedido não processam juntos', async () => {
         const c = { ...(await conf()), empresaId: 1 };

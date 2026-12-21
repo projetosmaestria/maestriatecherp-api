@@ -262,7 +262,7 @@ async function faturarFull(conf, registro, pedido, ctx = {}) {
     if (!conf.transacaoFull || !conf.serieFull) {
         return { resultado: 'erro', pendencias: [await falha('escolha a transação e a série em Integrações > AnyMarket > Faturamento do Full')] };
     }
-    const [p] = await consultar(`SELECT CODIGO AS codigo, SITUACAO AS situacao FROM ${B('principal')}.cad_orca WHERE CODIGO = :codigo`, { codigo });
+    const [p] = await consultar(`SELECT CODIGO AS codigo, SITUACAO AS situacao, VENDEDOR AS vendedor FROM ${B('principal')}.cad_orca WHERE CODIGO = :codigo`, { codigo });
     if (!p) return { resultado: 'erro', pendencias: [`${PREFIXO_PENDENCIA}: pedido ${codigo} não encontrado no SAX`] };
 
     // Nota em dobro (decisão 7): achou nota do pedido ou com a mesma chave, só liga
@@ -293,7 +293,8 @@ async function faturarFull(conf, registro, pedido, ctx = {}) {
         return { resultado: 'erro', pendencias: [await falha(`o pedido ${codigo} está na situação ${texto(p.situacao) || 'em aberto'} e não pode ser faturado`)] };
     }
 
-    const req = reqSistema(ctx.req);
+    // Sem login (rotina e notificações): o mesmo usuário com que o pedido foi gravado (vendedor ou supervisor)
+    const req = ctx.req || { ...reqSistema(null), userId: await require('./pedidos').usuarioDaGravacao(ctx, p.vendedor) };
     const comChave = !!(nf && nf.chave);
     let r;
     try {

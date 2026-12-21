@@ -64,7 +64,7 @@ beforeEach(() => {
     jest.clearAllMocks();
     regras.length = 0;
     executadas.length = 0;
-    regras.push([/SELECT CODIGO AS codigo, SITUACAO AS situacao FROM teste_principal\.cad_orca/, [{ codigo: 100, situacao: 'AI' }]]);
+    regras.push([/SELECT CODIGO AS codigo, SITUACAO AS situacao, VENDEDOR AS vendedor FROM teste_principal\.cad_orca/, [{ codigo: 100, situacao: 'AI' }]]);
     regras.push([/SELECT DISTINCT v\.CODIGO AS usuario/, [{ usuario: 2 }, { usuario: 9 }]]);
 });
 
@@ -223,7 +223,7 @@ describe('Faturamento', () => {
     });
 
     test('pedido cancelado no SAX não é faturado', async () => {
-        regras.unshift([/SELECT CODIGO AS codigo, SITUACAO AS situacao FROM teste_principal\.cad_orca/, [{ codigo: 100, situacao: 'CA' }]]);
+        regras.unshift([/SELECT CODIGO AS codigo, SITUACAO AS situacao, VENDEDOR AS vendedor FROM teste_principal\.cad_orca/, [{ codigo: 100, situacao: 'CA' }]]);
         const faturar = jest.fn();
         const r = await fat.faturarFull(conf(), REG, await pedidoFull(), { http: cliente(), faturar });
         expect(r.resultado).toBe('nao_aplicavel');
