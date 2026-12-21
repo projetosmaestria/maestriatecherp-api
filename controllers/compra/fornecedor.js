@@ -298,6 +298,7 @@ module.exports.create = async function(req, res) {
 		if (fornecedor) await opcaoSimples.gravar('cad_forn', fornecedor.codigo, simples.valor)
 		if (fornecedor && df.veio) await datafreteCampo.gravar(fornecedor.codigo, df.valor)
 		await auditoria.registrar(req, { ...LOG, registroId: fornecedor && fornecedor.codigo, acao: 'I', depois: await comContatos(fornecedor), descricao: descricaoLog(fornecedor) })
+		await require('../../services/integracao/mercos/enfileirar').aoGravar('FORNECEDOR', Number(helper.verificarDecodificarPk(fornecedor && fornecedor.codigo)))
 		res.json(fornecedor);
 	}catch(erro){
 		if(erro instanceof FornecedorService.VinculoInvalido) return res.status(422).json({ message: erro.message })
@@ -335,6 +336,7 @@ module.exports.update = async function(req, res) {
 
 		const depois = await comContatos(await FornecedorService.details({ codigo: pReq.codigo }))
 		await auditoria.registrar(req, { ...LOG, registroId: pReq.codigo, acao: 'A', antes, depois, descricao: descricaoLog(depois) })
+		await require('../../services/integracao/mercos/enfileirar').aoGravar('FORNECEDOR', Number(helper.verificarDecodificarPk(pReq.codigo)))
 		
 		fornecedor.codigo = helper.verificarCodificarPk(fornecedor.codigo)
 		
@@ -370,10 +372,12 @@ module.exports.delete = async function(req, res) {
 			return res.status(409).json({ message: `Fornecedor em uso não pode ser excluído; inative o cadastro.${nenhum} ${bloqueados.join('; ')}`, bloqueados })
 		}
 
+		const codigosMercos = await require('../../services/integracao/mercos/enfileirar').codigosNaMercos('FORNECEDOR', fornecedores.map((f) => Number(f.codigo)))
 		await FornecedorService.delete(fornecedores.map((f) => Number(f.codigo)))
 		for (const antes of fornecedores) {
 			await auditoria.registrar(req, { ...LOG, registroId: antes.codigo, acao: 'E', antes, descricao: descricaoLog(antes) })
 		}
+		await require('../../services/integracao/mercos/enfileirar').aoExcluir('FORNECEDOR', codigosMercos)
 		res.json({ message: `${fornecedores.length} fornecedor(es) removido(s).` })
 	}catch(erro){
 		// Chave estrangeira do banco (tabela do SAX desktop) ainda aponta para o fornecedor

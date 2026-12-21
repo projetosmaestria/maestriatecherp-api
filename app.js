@@ -86,6 +86,8 @@
         require('./services/integracao/sisecommerce/cron').iniciarCron();
         // Datafrete (envio das notas da cotação): só com DATAFRETE_AGENDADO=S (services/logistica/datafrete/cron.js)
         require('./services/logistica/datafrete/cron').iniciarCron();
+        // Mercos: só com MERCOS_AGENDADO=S (services/integracao/mercos/cron.js: pedidos a cada 5 min)
+        require('./services/integracao/mercos/cron').iniciarCron();
         // Conciliação Shopee (repasses das lojas): só com SHOPEE_AGENDADO=S (services/marketplace/shopee/cron.js: diária às 06:30)
         require('./services/marketplace/shopee/cron').iniciarCron();
         // Xkey Marketplace (Plug4Market): só com PLUG4MARKET_AGENDADO=S (services/integracao/plug4market/cron.js)

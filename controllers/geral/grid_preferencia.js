@@ -55,6 +55,11 @@ const TELAS = {
 		const f = require('../integracao/sisecommerce_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Parâmetros e Configurações > Integrações > Mercos > Pedidos da Mercos
+	mercos_pedidos: () => {
+		const f = require('../integracao/mercos_pedidos_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Parâmetros e Configurações > Integrações > Envios do XKEYchat
 	xkeychat_envios: () => {
 		const f = require('../integracao/xkeychat_filtros');

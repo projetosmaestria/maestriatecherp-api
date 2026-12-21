@@ -279,6 +279,7 @@ async function conferirPermissoesEspeciais(req, res, dados, atual) {
 
 /** GET /cliente/filtros — catálogo do filtro avançado da listagem. */
 module.exports.filtros = (req, res) => filtrosCliente.catalogo(req, res);
+const mercosFila = () => require('../../services/integracao/mercos/enfileirar')
 
 module.exports.index = async function (req, res) {
 	try{
@@ -548,6 +549,8 @@ module.exports.create = async function (req, res) {
 		const optOut = xkeychatVinculos.optOutDoCorpo(body)
 		if (optOut.veio) await xkeychatVinculos.gravarCliente(helper.verificarDecodificarPk(cliente.codigo), optOut.valor)
 		await auditoria.registrar(req, { ...LOG, registroId: cliente.codigo, acao: 'I', depois: await paraLog(cliente), descricao: cliente.apelido || cliente.nome })
+		// Mercos: fila do envio, como o desktop ao gravar (services/integracao/mercos/enfileirar.js)
+		await mercosFila().aoGravarCliente(Number(helper.verificarDecodificarPk(cliente.codigo)) || 0, { tabelas: !!listas.tabelas, formas: !!listas.formas })
 		if (leadId) {
 			// Liga o cliente ao lead e marca o lead convertido numa transação (o cadastro do cliente já foi gravado pelo serviço)
 			const aviso = await converterLead(req, leadId, { codigo: Number(helper.verificarDecodificarPk(cliente.codigo)) || 0, nome: cliente.apelido || cliente.nome })
@@ -599,6 +602,8 @@ module.exports.update = async function (req, res) {
 			cliente.clientes_rede_alterados = await cadastro.trocarVendedorDaRede(req, codigo, depois.rede_grupo_id, Number(depois.vendedor_id) || 0)
 		}
 		await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: 'A', antes, depois: await paraLog(await Cliente.findOne({ where: { codigo }, raw: true })), descricao: atual.apelido || atual.nome })
+		// Mercos: fila do envio, como o desktop ao gravar (tabelas, formas e vendedor só quando mudaram)
+		await mercosFila().aoGravarCliente(codigo, { tabelas: !!listas.tabelas, formas: !!listas.formas, vendedorAnterior: Number(atual.vendedor_id) || 0, vendedorNovo: Number(depois && depois.vendedor_id) || 0 })
 		cliente.codigo = helper.verificarCodificarPk(cliente.codigo)
 		cliente.vendedor_id = helper.verificarCodificarPk(cliente.vendedor_id)
 		res.json(cliente);
@@ -637,6 +642,7 @@ module.exports.delete = async function (req, res) {
 
 		const logs = []
 		for (const c of clientes) logs.push({ codigo: c.codigo, antes: await paraLog(c), nome: c.apelido || c.nome })
+		const codigosMercos = await mercosFila().codigosNaMercos('CLIENTE', codigos)
 		await publico.transaction(async (transaction) => {
 			await ClienteContato.destroy({ where: { cliente_id: { [Op.in]: codigos } }, transaction })
 			await ClienteSubregiao.destroy({ where: { cliente_id: { [Op.in]: codigos } }, transaction })
@@ -654,6 +660,7 @@ module.exports.delete = async function (req, res) {
 			await Cliente.destroy({ where: { codigo: { [Op.in]: codigos } }, transaction })
 		})
 		for (const l of logs) await auditoria.registrar(req, { ...LOG, registroId: l.codigo, acao: 'E', antes: l.antes, descricao: l.nome })
+		await mercosFila().aoExcluir('CLIENTE', codigosMercos)
 		res.json({ message: `${clientes.length} cliente(s) removido(s).` })
 	}catch(erro){
 		console.log(erro)

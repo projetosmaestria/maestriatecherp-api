@@ -1126,6 +1126,8 @@ async function alterarOuFinalizar(req, res, { somenteFinalizar = false, atualiza
 			registroId: codigo, acao: 'A', antes, depois,
 			descricao: `nº ${codigo}${atualizacao ? `: ${atualizacao.descricao || 'custos e valores atualizados'}` : somenteFinalizar ? ' finalizado (convertido em pedido)' : finalizar ? ' alterado e finalizado' : ''} pelo ${origem.nome}${textoLiberacoes(liberacoes)}${textosDesc.log}`,
 		});
+		// Pedido vindo da Mercos: a alteração vai para a fila (com "Enviar à Mercos as alterações do pedido"; etapa 5)
+		await require('../../services/integracao/mercos/enfileirar').aoAlterarPedido(codigo);
 		// "Ordem de serviço 12 finalizada: virou pedido." / "Orçamento 10 salvo e finalizado."
 		const feminino = nomeReg.startsWith('Ordem');
 		const mensagem = atualizacao ? `${nomeReg}: custos e valores atualizados.` : somenteFinalizar

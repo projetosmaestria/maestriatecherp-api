@@ -807,6 +807,8 @@ module.exports.create = async function (req, res) {
 		});
 		const produto = await lerProduto(codigo);
 		await auditoria.registrar(req, { ...logCom(produto), registroId: codigo, acao: 'I', depois: paraLog(produto), descricao: produto.descricao });
+		// Mercos: o produto (com o preço) entra na fila, como o desktop ao gravar
+		await require('../../services/integracao/mercos/enfileirar').aoGravar('PRODUTO', codigo);
 		res.json({ ...produto, estrutura_alterada: !!(composicao.estrutura && composicao.estrutura.length) });
 	} catch (erro) {
 		if (erro && erro.status) return res.status(erro.status).json({ message: erro.message });
@@ -869,6 +871,8 @@ module.exports.update = async function (req, res) {
 		});
 		const depois = await lerProduto(codigo);
 		await auditoria.registrar(req, { ...logCom(antes, depois), registroId: codigo, acao: 'A', antes: paraLog(antes), depois: paraLog(depois), descricao: depois.descricao });
+		// Mercos: o produto (com o preço) entra na fila, como o desktop ao gravar
+		await require('../../services/integracao/mercos/enfileirar').aoGravar('PRODUTO', codigo);
 		// A tela pergunta se atualiza o custo pela composição quando a estrutura mudou (como o desktop)
 		res.json({ ...depois, estrutura_alterada: composicao.mudou, lotes_aplicado: lotesAplicado });
 	} catch (erro) {
@@ -898,6 +902,8 @@ module.exports.delete = async function (req, res) {
 			if (usos.length) bloqueados.push(`${produto.codigo} - ${produto.descricao}: ${usos.join(', ')}`);
 		}
 		if (bloqueados.length) return res.status(409).json({ message: `Produto com movimento não pode ser excluído; inative o cadastro. ${bloqueados.join('; ')}` });
+		const mercos = require('../../services/integracao/mercos/enfileirar');
+		const codigosMercos = await mercos.codigosNaMercos('PRODUTO', produtos.map((p) => p.codigo));
 
 		await publico.transaction(async (transaction) => {
 			for (const produto of produtos) {
@@ -924,6 +930,8 @@ module.exports.delete = async function (req, res) {
 			}
 		});
 		for (const produto of produtos) await auditoria.registrar(req, { ...logCom(produto), registroId: produto.codigo, acao: 'E', antes: paraLog(produto), descricao: produto.descricao });
+		// Mercos: o produto excluído sai da Mercos (um envio por código, na empresa dona do código)
+		await mercos.aoExcluir('PRODUTO', codigosMercos);
 		res.json({ message: `${produtos.length} produto(s) removido(s).` });
 	} catch (erro) {
 		const tabela = referenciaBloqueada(erro);
@@ -1022,6 +1030,7 @@ module.exports.fotoEnviar = async function (req, res) {
 				await inserir('INSERT INTO fotos_prod (PRODUTO, SEQ, DESCRICAO, FOTO) VALUES (:codigo, :seq, :descricao, :foto)', { codigo, seq, descricao, foto: gravado.valor }, transaction);
 			});
 			await fotos.gravarCopias(codigo);
+			await require('../../services/integracao/mercos/enfileirar').aoGravar('FOTO_PRODUTO', codigo); // Mercos: fotos novas na fila (etapa 5)
 			await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: 'A', antes: { foto: '' }, depois: { foto: descricao }, rotulos: { foto: 'Foto incluída' }, descricao: produto.descricao });
 			res.json(await listarFotos(codigo));
 		} catch (erro) {
@@ -1045,6 +1054,7 @@ module.exports.fotoOrdenar = async function (req, res) {
 		atuais.forEach((f) => { if (!ordem.includes(f.codigo)) ordem.push(f.codigo); });
 		await publico.transaction((transaction) => renumerarFotos(codigo, ordem, transaction));
 		await fotos.gravarCopias(codigo);
+		await require('../../services/integracao/mercos/enfileirar').aoGravar('FOTO_PRODUTO', codigo); // Mercos: fotos novas na fila (etapa 5)
 		res.json(await listarFotos(codigo));
 	} catch (erro) {
 		console.log(erro);
@@ -1067,6 +1077,7 @@ module.exports.fotoRemover = async function (req, res) {
 			await renumerarFotos(codigo, atuais.filter((f) => f.codigo !== id).map((f) => f.codigo), transaction);
 		});
 		await fotos.gravarCopias(codigo);
+		await require('../../services/integracao/mercos/enfileirar').aoGravar('FOTO_PRODUTO', codigo); // Mercos: fotos novas na fila (etapa 5)
 		const [produto] = await consultar('SELECT DESCRICAO descricao FROM cad_prod WHERE CODIGO = :codigo', { codigo });
 		await auditoria.registrar(req, { ...LOG, registroId: codigo, acao: 'A', antes: { foto: foto.descricao }, depois: { foto: '' }, rotulos: { foto: 'Foto removida' }, descricao: produto ? produto.descricao : '' });
 		res.json(await listarFotos(codigo));

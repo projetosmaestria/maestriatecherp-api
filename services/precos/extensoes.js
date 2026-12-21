@@ -21,6 +21,10 @@
  *             empresa com a integração ligada, "enviar os preços" diferente de N, a tabela gravada igual à "Tabela de
  *             preço do produto" (TABELA_PRECO_PRODUTO_ID) e o produto marcado na empresa (produto_sisecommerce_filial).
  *             O desktop punha na fila qualquer tabela; a SIS não recebe custo (aoGravarCusto não a chama).
+ *   MERCOS    PRECO_PRODUTO (prioridade 16, ID_OBJETO = produto) para cada empresa com a integração ativa e "Somente
+ *             sincronizar itens com o campo Site" marcado, produto ativo e com "Site" e a tabela gravada marcada "Site" —
+ *             regra de InserePendenciaIntegracaoMercos. A fila da web (services/integracao/mercos/fila.js) envia o preço
+ *             em todas as tabelas do site; o desktop processa as empresas dele. Não recebe o custo.
  *
  * Pendência (fora da etapa A de Custos e preços): o desktop, ao gravar preço, inclui também pendências de Precode, MKX,
  * IntegraCommerce, Skyhub, Commerceplus, TrayCorp, Tray, Plug4Market, Webcontinental,
@@ -87,6 +91,21 @@ const INTEGRACOES = [
 				  JOIN ${PUB}.cad_prod p ON ${grade ? 'p.GRADE = :grade' : 'p.CODIGO = :produto'}
 				  JOIN ${PUB}.produto_sisecommerce_filial f ON f.PRODUTO_ID = p.CODIGO AND f.EMPRESA_ID = i.EMPRESA_ID AND f.INTEGRAR_SISECOMMERCE = 'S'
 				 WHERE i.ATIVO = 'S' AND COALESCE(i.INTEGRAR_PRECO, 'S') <> 'N' AND i.TABELA_PRECO_PRODUTO_ID IN (:tabelas)
+				ON DUPLICATE KEY UPDATE DATA_CADASTRO = VALUES(DATA_CADASTRO)`, { replacements: { produto: produto || 0, grade: grade || 0, tabelas }, transaction });
+			return Number(r && r.affectedRows) || 0;
+		},
+	},
+	{
+		api: 'MERCOS',
+		async gravar({ produto, grade, tabelas, transaction, PRI, PUB, seq }) {
+			if (!tabelas) return 0; // a Mercos não recebe o custo
+			if (!(await existem(transaction, PRI, ['integracao_mercos']))) return 0;
+			const [r] = await seq.query(`INSERT INTO ${PRI}.pendencias_integracao (ID_OBJETO, OBJETO, API, DATA_CADASTRO, EMPRESA_ID, PRIORIDADE, VALOR, tabela_preco_id, CONTEUDO_JSON)
+				SELECT DISTINCT p.CODIGO, 'PRECO_PRODUTO', 'MERCOS', NOW(), i.EMPRESA_ID, 16, '', 0, ''
+				  FROM ${PRI}.integracao_mercos i
+				  JOIN ${PUB}.cad_prod p ON ${grade ? 'p.GRADE = :grade' : 'p.CODIGO = :produto'} AND IFNULL(p.DESTACAR, 'N') <> 'N' AND IFNULL(p.ATIVO, 'S') <> 'N'
+				 WHERE i.INTEGRACAO_MERCOS = 'ATIVO' AND i.SINCRONIZAR_SITE_MERCOS = 'S'
+				   AND EXISTS (SELECT 1 FROM ${PUB}.tab_precos t WHERE t.CODIGO IN (:tabelas) AND IFNULL(t.SITE, 'N') = 'S')
 				ON DUPLICATE KEY UPDATE DATA_CADASTRO = VALUES(DATA_CADASTRO)`, { replacements: { produto: produto || 0, grade: grade || 0, tabelas }, transaction });
 			return Number(r && r.affectedRows) || 0;
 		},

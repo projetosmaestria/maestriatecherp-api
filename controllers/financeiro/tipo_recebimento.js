@@ -349,6 +349,7 @@ module.exports.create = async function (req, res) {
 		if (pj.veio && pj.valor !== null) await gravarProjuris(criado.get('codigo'), pj.valor);
 		const tipo = await detalhar(criado.get('codigo'));
 		await auditoria.registrar(req, { ...LOG, registroId: tipo.get('codigo'), acao: 'I', depois: { ...paraLog(tipo), projuris_id: pj.valor }, descricao: tipo.nome });
+		await require('../../services/integracao/mercos/enfileirar').aoGravar('TIPO_RECEBIMENTO', Number(helper.verificarDecodificarPk(tipo.get('codigo'))));
 		res.json(tipo);
 	} catch (erro) {
 		console.log(erro);
@@ -383,6 +384,7 @@ module.exports.update = async function (req, res) {
 		if (pj.veio) await gravarProjuris(codigo, pj.valor);
 		const depois = await detalhar(codigo);
 		await auditoria.registrar(req, { ...LOG, registroId: depois.get('codigo'), acao: 'A', antes, depois: { ...paraLog(depois), projuris_id: pj.veio ? pj.valor : projurisAntes }, descricao: depois.nome });
+		await require('../../services/integracao/mercos/enfileirar').aoGravar('TIPO_RECEBIMENTO', Number(helper.verificarDecodificarPk(depois.get('codigo'))));
 		res.json(depois);
 	} catch (erro) {
 		console.log(erro);
@@ -407,8 +409,10 @@ module.exports.delete = async function (req, res) {
 		// Tudo ou nada: com um selecionado em uso, nenhum é excluído
 		if (bloqueados.length) return res.status(409).json({ message: `Nenhum tipo de pagamento/recebimento foi excluído: tipo com lançamentos financeiros ou vínculos não pode ser excluído; desmarque-o ou inative o cadastro. ${bloqueados.join('; ')}` });
 
+		const codigosMercos = await require('../../services/integracao/mercos/enfileirar').codigosNaMercos('TIPO_RECEBIMENTO', codigos);
 		await TipoReceb.destroy({ where: { codigo: { [Op.in]: codigos } } });
 		for (const tipo of tipos) await auditoria.registrar(req, { ...LOG, registroId: tipo.get('codigo'), acao: 'E', antes: paraLog(tipo), descricao: tipo.nome });
+		await require('../../services/integracao/mercos/enfileirar').aoExcluir('TIPO_RECEBIMENTO', codigosMercos);
 		res.json({ message: `${tipos.length} tipo(s) de pagamento/recebimento removido(s).` });
 	} catch (erro) {
 		// Chave estrangeira do banco ainda aponta para o registro
