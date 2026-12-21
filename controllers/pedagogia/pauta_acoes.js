@@ -446,6 +446,12 @@ function justificativa(justificar) {
 				...LOG, registroId: aula.codigo, acao: 'A', antes: { justificativa: linha.justificada === 'True' ? linha.justificativa : '' }, depois: { justificativa: justificar ? texto : '' },
 				descricao: `${justificar ? 'Justificou' : 'Retirou a justificativa d'}a falta de ${linha.nome} (contrato ${linha.contrato}) em ${aula.nome_turma} - ${aula.nome_disciplina} (${dataBr(aula.data)})`,
 			});
+			// Também no histórico da linha do aluno (tela Aluno x presença)
+			await auditoria.registrar(req, {
+				tabela: 'pauta_aula', entidade: 'Presença do aluno', rotulos: { justificativa: 'Falta justificada' }, registroId: linha.id, acao: 'A',
+				antes: { justificativa: linha.justificada === 'True' ? linha.justificativa : '' }, depois: { justificativa: justificar ? texto : '' },
+				descricao: `${justificar ? 'Justificou' : 'Retirou a justificativa d'}a falta de ${linha.nome} (contrato ${linha.contrato}) em ${aula.nome_turma} - ${aula.nome_disciplina} (${dataBr(aula.data)})`,
+			});
 			res.json({ message: justificar ? 'Falta justificada.' : 'Justificativa retirada.', mudanca_status: mudanca });
 		} catch (erro) {
 			falha(res, erro, 'Erro ao gravar a justificativa da falta');
