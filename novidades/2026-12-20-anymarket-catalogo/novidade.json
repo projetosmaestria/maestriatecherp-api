@@ -1,0 +1,9 @@
+{
+  "titulo": "AnyMarket: catálogo enviado pelo SAX Web",
+  "descricao": "Com a integração AnyMarket feita pelo SAX Web, o catálogo agora também vai do SAX para a AnyMarket: produtos, grades (com as variações), marcas, categorias, grupos, subgrupos, locais de estoque e fotos, pela fila de envio.\nOnde fica: Parâmetros e Configurações > Integrações > AnyMarket. Ligue \"Enviar o catálogo\" e escolha as características com a largura, a altura e o comprimento do produto. Em \"Enviar o estoque por local\", o saldo de cada setor vai para o seu local de estoque na AnyMarket (desligado, vai a soma dos setores). A fila de envio pode ser filtrada pelo que está sendo enviado (produto, fotos, grade, marca...).\nProduto que já está cadastrado na AnyMarket: em Produtos ou Grades > Mais ações > AnyMarket, \"Procurar na AnyMarket\" mostra os produtos de lá (pelo SKU ou pelo título) e o botão \"Ligar\" grava os códigos sem digitar. \"Atualizar o cadastro na AnyMarket\" define se o título, a descrição e as medidas do SAX substituem os de lá, e \"Enviar agora\" põe na fila o cadastro, as fotos, o estoque e o preço.\nPermissões: 1014 - Parâmetros das integrações (consultar e alterar) e 433 - Integrações (Integrar Objetos AnyMarket).",
+  "modulo": 11,
+  "data_inicio": "2026-12-20",
+  "data_fim": "2027-01-19",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-integracao-anymarket/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
