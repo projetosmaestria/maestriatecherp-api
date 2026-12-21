@@ -19053,6 +19053,19 @@
         }
       }
     },
+    "/pesagem/ticket": {
+      "get": {
+        "tags": [
+          "Vendas - Pesagem"
+        ],
+        "description": "Modelo do ticket impresso pelo SAX Web, da empresa do login (Empresas > Parâmetros da empresa > Vendas: pesagem): titulo, \t empresa { codigo, nome }, logo (true = imprimir a logo da empresa, lida em /empresa/:id/logo) e campos (chaves na ordem; sem escolha, o padrão). Exige 203.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/pesagem/{id}": {
       "get": {
         "tags": [

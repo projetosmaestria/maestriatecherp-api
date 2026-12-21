@@ -45,6 +45,12 @@ router.get('/buscas/:tipo', verificarjwt, (req, res) => {
 	   #swagger.description = 'Buscas do cadastro: veiculo, motorista, cliente, fornecedor, produto (ativos) ou operador (ativos), por texto ou código (texto, offset, limit). Exige 203.01.' */
 	pesagem.buscar(req, res);
 });
+router.get('/ticket', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Pesagem']
+	   #swagger.description = 'Modelo do ticket impresso pelo SAX Web, da empresa do login (Empresas > Parâmetros da empresa > Vendas: pesagem): titulo,
+	   empresa { codigo, nome }, logo (true = imprimir a logo da empresa, lida em /empresa/:id/logo) e campos (chaves na ordem; sem escolha, o padrão). Exige 203.01.' */
+	pesagem.ticket(req, res);
+});
 router.get('/:id', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Pesagem']
 	   #swagger.description = 'A pesagem com os nomes, a próxima etapa, os m³ (densidade do produto), o título a receber do ticket e o que impede excluir. Exige 203.01.' */

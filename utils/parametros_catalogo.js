@@ -1027,6 +1027,29 @@ const PESAGEM_SISTEMA = {
 	TIPO_RECEBIMENTO_TIKET_PESAGEM: { tipo: 'numero', min: 0, max: 999999999, rotulo: 'Tipo de recebimento do ticket (código)', ajuda: 'Código do tipo de recebimento (Financeiro > Cadastros > Tipos de recebimento) usado no título gerado pelo valor do ticket da pesagem. Com 0, o título não é gerado. Vale no SAX Web e no SAX desktop.' },
 };
 /*
+ * Modelo do ticket da pesagem impresso pelo SAX Web (chamado 52517), por empresa, em principal.empresa_parametros
+ * (scripts_banco/script_pesagem_ticket_modelo.sql). Vale a empresa do CNPJ do login (ou a primeira ativa), como o desktop
+ * usa a empresa do login no ticketpesagem.fr3. Tipo 'campos_ordem': as chaves de `opcoes` escolhidas, na ordem, separadas
+ * por vírgula; vazio = os campos de PESAGEM_TICKET_PADRAO. Os pesos saem sempre depois dos demais campos, na ordem escolhida.
+ */
+const PESAGEM_TICKET_CAMPOS = {
+	entrada: 'Data e hora da entrada', saida: 'Data e hora da saída', operador: 'Operador', placa: 'Placa', cavalo: 'Placa do cavalo',
+	motorista: 'Motorista', produto: 'Produto', contato: 'Origem/destino', nota: 'Nota (digitada na pesagem)', numero_nf: 'Nota fiscal do sistema',
+	cliente: 'Cliente', transportadora: 'Transportadora', fornecedor: 'Fornecedor', revisao: 'Revisão', traco: 'Traço', temperatura: 'Temperatura',
+	peso_nota: 'Peso da nota', diferenca: 'Diferença (peso x nota)', valor_ticket: 'Valor do ticket', observacao: 'Observações',
+	peso_1: 'Peso de entrada', peso_2: 'Peso de saída', tara_desconto: 'Tara / desconto', peso_liquido: 'Peso líquido', volume: 'Volume (m³)',
+};
+const PESAGEM_TICKET_PADRAO = Object.keys(PESAGEM_TICKET_CAMPOS).filter((k) => !['numero_nf', 'valor_ticket'].includes(k));
+const PESAGEM_EMPRESA = {
+	pesagem_ticket_campos: {
+		tipo: 'campos_ordem', max: 500, padrao: '', tabela: 'empresa_parametros', opcoes: PESAGEM_TICKET_CAMPOS, padraoCampos: PESAGEM_TICKET_PADRAO,
+		rotulo: 'Campos do ticket da pesagem',
+		ajuda: 'Campos impressos no ticket da Pesagem (Balança) e a ordem deles: marque os que devem sair e use as setas para mudar a ordem. Os pesos (entrada, saída, tara, líquido e volume) saem sempre depois dos outros campos, separados por uma linha. Campo sem valor na pesagem não é impresso. Sem nenhum marcado, vale o padrão (todos, menos a nota fiscal do sistema e o valor do ticket). Vale para todos os operadores da empresa do login. (Só no SAX Web: o SAX desktop usa o modelo de relatório dele.)',
+	},
+	pesagem_ticket_logo: { ...SN, padrao: 'S', tabela: 'empresa_parametros', rotulo: 'Logo no ticket da pesagem', ajuda: 'Com "Sim", o ticket da Pesagem (Balança) sai com a logo da empresa do login no topo (a logo do cadastro da empresa; sem ela, a da NF-e). (Só no SAX Web.)' },
+	pesagem_ticket_titulo: { tipo: 'texto', max: 60, padrao: '', tabela: 'empresa_parametros', rotulo: 'Título do ticket da pesagem', ajuda: 'Título impresso no topo do ticket da Pesagem (Balança), acima do nome da empresa do login. Em branco, vale "TICKET DE PESAGEM". (Só no SAX Web.)' },
+};
+/*
  * Pedagógico: tela "Parâmetros gerais" do SAX desktop (Pedagógico > Parâmetros gerais, TFRM_CadastroParametroPedagogico,
  * e a aba Pedagógico de Parâmetros do sistema), por empresa, na tabela pedagogico.parametro
  * (services/parametro/pedagogico_parametros.js). Os status vêm de Vendas > Status; "Em branco" grava NULL (o desktop
@@ -1077,7 +1100,7 @@ const ASSUNTOS = {
 		sistema: { ...VENDAS_SISTEMA, INDICE: { ...PRECOS_SISTEMA.INDICE, ajuda: `${PRECOS_SISTEMA.INDICE.ajuda} Nos orçamentos, pedidos e ordens de serviço (SAX desktop, SAX Web e aplicativo), o preço de venda do produto indexado é o preço da tabela multiplicado pelo índice, e o preço mínimo também (no SAX Web o índice 0 não zera o preço: vale o da tabela).` } },
 	},
 	venda_rapida: { rotulo: 'Vendas: Venda rápida e SAX PDV', icone: 'fa-cash-register', sistema: VENDA_RAPIDA_SISTEMA, empresa: VENDA_RAPIDA_EMPRESA },
-	pesagem: { rotulo: 'Vendas: pesagem (balança)', icone: 'fa-weight', sistema: PESAGEM_SISTEMA },
+	pesagem: { rotulo: 'Vendas: pesagem (balança)', icone: 'fa-weight', sistema: PESAGEM_SISTEMA, empresa: PESAGEM_EMPRESA },
 	contratos: { rotulo: 'Contratos de venda', icone: 'fa-file-contract', sistema: CONTRATOS_SISTEMA, empresa: CONTRATOS_EMPRESA },
 	pedagogico: { rotulo: 'Pedagógico: contratos de alunos e turmas', icone: 'fa-graduation-cap', empresa: PEDAGOGICO_EMPRESA },
 	fiscal: { rotulo: 'Fiscal: cálculo de impostos', icone: 'fa-calculator', sistema: FISCAL_SISTEMA },
@@ -1190,4 +1213,4 @@ function todos(nivel) {
 	return Object.assign({}, ...Object.values(ASSUNTOS).map((a) => a[nivel] || {}));
 }
 
-module.exports = { ASSUNTOS, todos, TAMANHOS_FONTE, UFS_BRASIL, problemasDeComissao };
+module.exports = { ASSUNTOS, todos, TAMANHOS_FONTE, UFS_BRASIL, problemasDeComissao, PESAGEM_TICKET_CAMPOS, PESAGEM_TICKET_PADRAO };
