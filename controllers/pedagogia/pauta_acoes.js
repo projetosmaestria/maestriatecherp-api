@@ -459,6 +459,161 @@ async function observacaoAutomatica(executar, { aluno, usuario, mensagem }) {
 		VALUES (:aluno, :usuario, 'True', 'REPOSIÇÃO AULA', :mensagem, CURDATE(), CURTIME())`, { aluno, usuario: Number(usuario) || 0, mensagem });
 }
 
+/* ===================== reposição (também usada pela tela Reposições, reposicao_acoes.js) ===================== */
+
+const LOG_REPOSICAO = {
+	tabela: 'pauta_aula_reposicao', entidade: 'Reposição de aula',
+	rotulos: {
+		aluno: 'Aluno', aula_perdida: 'Aula perdida', tipo: 'Onde repor', turma: 'Turma da reposição', data: 'Data da reposição',
+		horario: 'Horário', professor: 'Professor', sala: 'Sala', justificativa: 'Observação', presenca: 'Presença na reposição',
+	},
+};
+const ROTULO_PRESENCA = { True: 'Compareceu', False: 'Faltou', null: 'Aguardando' };
+
+/** Reposição como aparece no histórico (rótulos de LOG_REPOSICAO). */
+async function reposicaoParaLog(id, transaction) {
+	const [r] = await consultar(`SELECT IFNULL(c.NOME, '') aluno, CONCAT(DATE_FORMAT(p.AULA_DATA, '%d/%m/%Y'), ' - ', IFNULL(t.DESCRICAO, ''), ' - ', IFNULL(d.DESCRICAO, '')) aula_perdida,
+		r.TIPO_REPOSICAO tipo, IFNULL(tr.DESCRICAO, '') turma, DATE_FORMAT(r.DATA_REPOSICAO, '%d/%m/%Y') data,
+		CONCAT(TIME_FORMAT(r.HORA_INICIO, '%H:%i'), ' às ', TIME_FORMAT(r.HORA_FIM, '%H:%i')) horario, IFNULL(v.NOME, '') professor, IFNULL(s.DESCRICAO, '') sala,
+		IFNULL(r.JUSTIFICATIVA, '') justificativa, r.PRESENCA presenca
+		FROM ${PED()}.pauta_aula_reposicao r
+		JOIN ${PED()}.pauta_aula pa ON pa.ID_CONTROLE = r.LIG_ID_PAUTA_AULA
+		JOIN ${PED()}.pauta p ON p.ID_PAUTA = pa.LIG_ID_PAUTA
+		LEFT JOIN ${PED()}.turma t ON t.ID_TURMA = p.LIG_ID_TURMA
+		LEFT JOIN ${PED()}.disciplina d ON d.ID_DISCIPLINA = p.LIG_ID_DISCIPLINA
+		LEFT JOIN ${PED()}.turma tr ON tr.ID_TURMA = r.LIG_ID_TURMA
+		LEFT JOIN ${PED()}.sala s ON s.ID_SALA = r.LIG_ID_SALA
+		LEFT JOIN ${PUB()}.cad_vend v ON v.CODIGO = r.LIG_ID_PROFESSOR
+		LEFT JOIN ${PUB()}.cad_clie c ON c.CODIGO = pa.LIG_ID_ALUNO
+		WHERE r.ID_REPOSICAO = :id`, { id }, transaction);
+	if (!r) return {};
+	return {
+		...r, tipo: Number(r.tipo) === 1 ? ROTULO_TIPO.OUTRA_TURMA : ROTULO_TIPO.DIA_ESPECIAL,
+		justificativa: chamada.rtfParaTexto(r.justificativa), presenca: ROTULO_PRESENCA[String(r.presenca)] || ROTULO_PRESENCA.null,
+	};
+}
+
+/** Histórico da reposição (Parâmetros > Log de usuário e a tela Reposições). Falha no log não desfaz a operação. */
+async function logReposicao(req, { id, acao, antes, depois, descricao }) {
+	await auditoria.registrar(req, { ...LOG_REPOSICAO, registroId: id, acao, antes, depois, descricao });
+}
+
+/** Aulas (do programa da disciplina) dadas na aula perdida: a turma de destino não pode já ter dado nenhuma delas. */
+const AULAS_DA_PAUTA = () => `SELECT ac2.LIG_ID_AULA FROM ${PED()}.pauta_conteudo pc2 JOIN ${PED()}.aula_conteudo ac2 ON ac2.ID_CONTEUDO = pc2.LIG_ID_CONTEUDO WHERE pc2.LIG_ID_PAUTA = :pauta`;
+const JA_DADA = (turmaSql) => `(SELECT DATE_FORMAT(MAX(px.AULA_DATA), '%Y-%m-%d') FROM ${PED()}.pauta px
+	JOIN ${PED()}.pauta_conteudo pcx ON pcx.LIG_ID_PAUTA = px.ID_PAUTA JOIN ${PED()}.aula_conteudo acx ON acx.ID_CONTEUDO = pcx.LIG_ID_CONTEUDO
+	WHERE px.LIG_ID_TURMA = ${turmaSql} AND px.SITUACAO_PAUTA = 'True' AND acx.LIG_ID_AULA IN (${AULAS_DA_PAUTA()}))`;
+
+/** Status de turma que recebem reposição (Parâmetros do Pedagógico: status 01 "em formação" e 02 "em andamento"). */
+async function statusQueRecebem(empresa) {
+	const params = await chamada.parametros(consultar, PED(), empresa);
+	const codigos = params ? [params.t01, params.t02].map(Number).filter(Boolean) : [];
+	if (!codigos.length) return { codigos, nomes: '' };
+	const lista = await consultar(`SELECT CODIGO, TRIM(DESCRICAO) nome FROM ${PUB()}.cad_status WHERE CODIGO IN (:codigos)`, { codigos }).catch(() => []);
+	return { codigos, nomes: lista.map((s) => s.nome).join(' ou ') };
+}
+
+/**
+ * Conflitos de agenda (aviso, não bloqueia): professor ou sala com outra reposição ou com aula da pauta (prevista ou
+ * lançada) no mesmo dia e horário. A turma de destino da própria reposição não conta (o aluno assiste a aula dela).
+ */
+async function conflitosReposicao({ data, inicio, fim, professor, sala, turma = 0, ignorar = 0 }) {
+	if (!dataValida(data) || !horaValida(inicio) || !horaValida(fim) || (!professor && !sala)) return [];
+	const rep = { data, inicio: `${inicio}:00`, fim: `${fim}:00`, professor: Number(professor) || 0, sala: Number(sala) || 0, turma: Number(turma) || 0, ignorar: Number(ignorar) || 0 };
+	const [reposicoes, aulas] = await Promise.all([
+		consultar(`SELECT r.ID_REPOSICAO codigo, IFNULL(c.NOME, '') aluno, TIME_FORMAT(r.HORA_INICIO, '%H:%i') inicio, TIME_FORMAT(r.HORA_FIM, '%H:%i') fim,
+			r.LIG_ID_PROFESSOR = :professor mesmo_professor, r.LIG_ID_SALA = :sala mesma_sala
+			FROM ${PED()}.pauta_aula_reposicao r
+			JOIN ${PED()}.pauta_aula pa ON pa.ID_CONTROLE = r.LIG_ID_PAUTA_AULA
+			LEFT JOIN ${PUB()}.cad_clie c ON c.CODIGO = pa.LIG_ID_ALUNO
+			WHERE r.DATA_REPOSICAO = :data AND r.ID_REPOSICAO <> :ignorar AND (r.LIG_ID_PROFESSOR = :professor OR r.LIG_ID_SALA = :sala)
+			  AND (:turma = 0 OR IFNULL(r.LIG_ID_TURMA, 0) <> :turma)
+			  AND r.HORA_INICIO < :fim AND r.HORA_FIM > :inicio ORDER BY r.HORA_INICIO`, rep),
+		consultar(`SELECT p.ID_PAUTA codigo, IFNULL(t.DESCRICAO, '') turma, TIME_FORMAT(p.AULA_HORA, '%H:%i') inicio,
+			TIME_FORMAT(ADDTIME(p.AULA_HORA, IFNULL(p.AULA_TEMPO, '00:00:00')), '%H:%i') fim,
+			p.LIG_ID_PROFESSOR = :professor mesmo_professor, IFNULL(h.LIG_ID_SALA, 0) = :sala mesma_sala
+			FROM ${PED()}.pauta p
+			JOIN ${PED()}.turma t ON t.ID_TURMA = p.LIG_ID_TURMA
+			LEFT JOIN ${PED()}.turma_horario h ON h.ID_CONTROLE = (SELECT MIN(h2.ID_CONTROLE) FROM ${PED()}.turma_horario h2
+				WHERE h2.LIG_ID_TURMA = p.LIG_ID_TURMA AND h2.HORA_INICIAL = p.AULA_HORA AND UPPER(h2.DIA_SEMANA) = UPPER(ELT(DAYOFWEEK(p.AULA_DATA), ${prePauta.DIAS.map((d) => `'${d}'`).join(', ')})))
+			WHERE p.AULA_DATA = :data AND p.LIG_ID_TURMA <> :turma AND p.AULA_HORA IS NOT NULL
+			  AND (p.LIG_ID_PROFESSOR = :professor OR IFNULL(h.LIG_ID_SALA, 0) = :sala)
+			  AND p.AULA_HORA < :fim AND ADDTIME(p.AULA_HORA, IFNULL(p.AULA_TEMPO, '00:00:00')) > :inicio ORDER BY p.AULA_HORA`, rep),
+	]);
+	const quem = (x) => [Number(x.mesmo_professor) === 1 && rep.professor ? 'o professor' : '', Number(x.mesma_sala) === 1 && rep.sala ? 'a sala' : ''].filter(Boolean).join(' e ');
+	return [
+		...aulas.filter((x) => quem(x)).map((x) => `${primeira(quem(x))} já ${quem(x).includes(' e ') ? 'têm' : 'tem'} aula da turma ${x.turma} das ${x.inicio} às ${x.fim}`),
+		...reposicoes.filter((x) => quem(x)).map((x) => `${primeira(quem(x))} já ${quem(x).includes(' e ') ? 'têm' : 'tem'} a reposição de ${x.aluno} das ${x.inicio} às ${x.fim}`),
+	];
+}
+const primeira = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+
+/**
+ * Confere os dados da reposição (agendar e alterar): { tipo: OUTRA_TURMA|DIA_ESPECIAL, turma, data, hora_inicio, hora_fim,
+ * professor, sala, justificativa }. Em outra turma: mesmo curso, outra turma, com o status dos parâmetros (01/02), que
+ * ainda não deu a aula perdida e tem aula no dia da semana (professor, sala e horário vêm do horário dela quando não
+ * informados). Devolve { dados, avisos } ou lança 422 com a lista dos problemas.
+ */
+async function validarReposicao(req, aula, b = {}, { ignorar = 0 } = {}) {
+	const problemas = [];
+	const tipo = String(b.tipo || '').toUpperCase();
+	if (!TIPOS_REPOSICAO[tipo]) problemas.push('Escolha onde repor a aula: em outra turma ou em um dia especial');
+	const dataRep = String(b.data || '').slice(0, 10);
+	if (!dataValida(dataRep)) problemas.push('Informe a data da reposição');
+	else if (dataRep < String(aula.data || '').slice(0, 10)) problemas.push(`A reposição não pode ser antes da aula perdida (${dataBr(aula.data)})`);
+	let turma = null;
+	let professor = parseInt(b.professor, 10) || 0;
+	let sala = parseInt(b.sala, 10) || 0;
+	let inicio = String(b.hora_inicio || '').slice(0, 5);
+	let fim = String(b.hora_fim || '').slice(0, 5);
+	if (tipo === 'OUTRA_TURMA') {
+		turma = parseInt(b.turma, 10) || 0;
+		const empresaTurma = cadastros.DEFINICOES.turmas.EMPRESA(PED(), 't');
+		const [td] = turma ? await consultar(`SELECT t.ID_TURMA id, t.LIG_ID_CURSO curso, t.DESCRICAO nome, t.LIG_ID_STATUS status, IFNULL(TRIM(st.DESCRICAO), '') nome_status,
+			${empresaTurma} empresa, ${JA_DADA('t.ID_TURMA')} ja_dada
+			FROM ${PED()}.turma t LEFT JOIN ${PUB()}.cad_status st ON st.CODIGO = t.LIG_ID_STATUS
+			WHERE t.ID_TURMA = :turma ${await filiais.condicao(req, empresaTurma)}`, { turma, pauta: aula.codigo }) : [];
+		if (!turma) problemas.push('Escolha a turma da reposição');
+		else if (!td) problemas.push(`A turma ${turma} não existe ou é de uma empresa não liberada para você`);
+		else if (Number(td.id) === aula.turma) problemas.push('A reposição em outra turma não pode ser na própria turma da aula');
+		else if (Number(td.curso) !== aula.curso) problemas.push(`A turma ${td.nome} é de outro curso`);
+		else {
+			const recebem = await statusQueRecebem(Number(td.empresa) || aula.empresa);
+			if (recebem.codigos.length && !recebem.codigos.includes(Number(td.status))) {
+				problemas.push(`A turma ${td.nome} está com o status ${td.nome_status || td.status}: só recebem reposição as turmas com status ${recebem.nomes}`);
+			}
+			if (td.ja_dada) problemas.push(`A turma ${td.nome} já teve esta aula em ${dataBr(td.ja_dada)}: escolha uma turma que ainda não a teve`);
+		}
+		// Professor, sala e horário vêm do horário da turma no dia da semana (quando não informados)
+		if (td && dataValida(dataRep)) {
+			const [h] = await consultar(`SELECT h.LIG_ID_PROFESSOR professor, h.LIG_ID_SALA sala, TIME_FORMAT(h.HORA_INICIAL, '%H:%i') inicio, TIME_FORMAT(h.HORA_FINAL, '%H:%i') fim
+				FROM ${PED()}.turma_horario h WHERE h.LIG_ID_TURMA = :turma AND UPPER(h.DIA_SEMANA) = :dia ORDER BY h.HORA_INICIAL LIMIT 1`,
+			{ turma, dia: prePauta.DIAS[new Date(`${dataRep}T12:00:00Z`).getUTCDay()] });
+			if (!h) problemas.push(`A turma ${td.nome} não tem aula nesse dia da semana`);
+			else {
+				professor = professor || Number(h.professor);
+				sala = sala || Number(h.sala);
+				inicio = horaValida(inicio) ? inicio : h.inicio;
+				fim = horaValida(fim) ? fim : h.fim;
+			}
+		}
+	}
+	if (!horaValida(inicio) || !horaValida(fim)) problemas.push('Informe o início e o fim da reposição (horas:minutos)');
+	else if (prePauta.minutos(fim) <= prePauta.minutos(inicio)) problemas.push('O fim da reposição deve ser depois do início');
+	if (!professor) problemas.push('Escolha o professor da reposição');
+	else if (!(await consultar(`SELECT CODIGO FROM ${PUB()}.cad_vend WHERE CODIGO = :p`, { p: professor })).length) problemas.push(`O professor ${professor} não existe`);
+	if (!sala) problemas.push('Escolha a sala da reposição');
+	else {
+		const [s] = await consultar(`SELECT ID_SALA, LIG_ID_EMPRESA empresa FROM ${PED()}.sala WHERE ID_SALA = :s`, { s: sala });
+		if (!s) problemas.push(`A sala ${sala} não existe`);
+		else if (!(await filiais.liberada(req, Number(s.empresa)))) problemas.push('A sala é de uma empresa não liberada para você');
+	}
+	const justificativa = String(b.justificativa || '').trim().slice(0, 5000);
+	if (problemas.length) throw new ErroPauta(422, problemas.join('; '), { erros: problemas });
+	const avisos = await conflitosReposicao({ data: dataRep, inicio, fim, professor, sala, turma: turma || 0, ignorar }).catch(() => []);
+	return { dados: { tipo, turma: turma || null, professor, sala, inicio, fim, data: dataRep, justificativa }, avisos };
+}
+
 /**
  * POST /pauta/:id/chamada/:controle/reposicao — { tipo: OUTRA_TURMA|DIA_ESPECIAL, turma, data, hora_inicio, hora_fim,
  * professor, sala, justificativa } (1059.06 na rota).
@@ -469,73 +624,51 @@ async function agendarReposicao(req, res) {
 		if (!aula) throw naoEncontrada();
 		const linha = await linhaDa(aula, parseInt(req.params.controle, 10) || 0);
 		if (!linha) throw new ErroPauta(404, 'Aluno não encontrado na chamada desta aula.');
+		if (aula.situacao !== 'LANCADA') throw new ErroPauta(422, 'A chamada desta aula ainda não foi lançada.');
 		if (linha.presenca === 'True') throw new ErroPauta(422, 'O aluno está presente nesta aula: só falta tem reposição.');
+		if (linha.justificada === 'True') throw new ErroPauta(422, 'Esta falta está justificada: retire a justificativa para agendar a reposição.');
 		if (linha.reposicao) throw new ErroPauta(409, 'Esta falta já tem reposição agendada. Exclua a reposição para agendar outra.');
-		const b = req.body || {};
-		const problemas = [];
-		const tipo = String(b.tipo || '').toUpperCase();
-		if (!TIPOS_REPOSICAO[tipo]) problemas.push('Escolha onde repor a aula: em outra turma ou em um dia especial');
-		const dataRep = String(b.data || '').slice(0, 10);
-		if (!dataValida(dataRep)) problemas.push('Informe a data da reposição');
-		let turma = null;
-		let professor = parseInt(b.professor, 10) || 0;
-		let sala = parseInt(b.sala, 10) || 0;
-		let inicio = String(b.hora_inicio || '').slice(0, 5);
-		let fim = String(b.hora_fim || '').slice(0, 5);
-		if (tipo === 'OUTRA_TURMA') {
-			turma = parseInt(b.turma, 10) || 0;
-			const empresaTurma = cadastros.DEFINICOES.turmas.EMPRESA(PED(), 't');
-			const [td] = turma ? await consultar(`SELECT t.ID_TURMA id, t.LIG_ID_CURSO curso, t.DESCRICAO nome FROM ${PED()}.turma t
-				WHERE t.ID_TURMA = :turma ${await filiais.condicao(req, empresaTurma)}`, { turma }) : [];
-			if (!turma) problemas.push('Escolha a turma da reposição');
-			else if (!td) problemas.push(`A turma ${turma} não existe ou é de uma empresa não liberada para você`);
-			else if (Number(td.id) === aula.turma) problemas.push('A reposição em outra turma não pode ser na própria turma da aula');
-			else if (Number(td.curso) !== aula.curso) problemas.push(`A turma ${td.nome} é de outro curso`);
-			// Professor, sala e horário vêm do horário da turma no dia da semana (quando não informados)
-			if (td && dataValida(dataRep)) {
-				const [h] = await consultar(`SELECT h.LIG_ID_PROFESSOR professor, h.LIG_ID_SALA sala, TIME_FORMAT(h.HORA_INICIAL, '%H:%i') inicio, TIME_FORMAT(h.HORA_FINAL, '%H:%i') fim
-					FROM ${PED()}.turma_horario h WHERE h.LIG_ID_TURMA = :turma AND UPPER(h.DIA_SEMANA) = :dia ORDER BY h.HORA_INICIAL LIMIT 1`,
-				{ turma, dia: prePauta.DIAS[new Date(`${dataRep}T12:00:00Z`).getUTCDay()] });
-				if (!h) problemas.push(`A turma ${td.nome} não tem aula nesse dia da semana`);
-				else {
-					professor = professor || Number(h.professor);
-					sala = sala || Number(h.sala);
-					inicio = horaValida(inicio) ? inicio : h.inicio;
-					fim = horaValida(fim) ? fim : h.fim;
-				}
-			}
-		}
-		if (!horaValida(inicio) || !horaValida(fim)) problemas.push('Informe o início e o fim da reposição (horas:minutos)');
-		else if (prePauta.minutos(fim) <= prePauta.minutos(inicio)) problemas.push('O fim da reposição deve ser depois do início');
-		if (!professor) problemas.push('Escolha o professor da reposição');
-		else if (!(await consultar(`SELECT CODIGO FROM ${PUB()}.cad_vend WHERE CODIGO = :p`, { p: professor })).length) problemas.push(`O professor ${professor} não existe`);
-		if (!sala) problemas.push('Escolha a sala da reposição');
-		else {
-			const [s] = await consultar(`SELECT ID_SALA, LIG_ID_EMPRESA empresa FROM ${PED()}.sala WHERE ID_SALA = :s`, { s: sala });
-			if (!s) problemas.push(`A sala ${sala} não existe`);
-			else if (!(await filiais.liberada(req, Number(s.empresa)))) problemas.push('A sala é de uma empresa não liberada para você');
-		}
-		const justificativaRep = String(b.justificativa || '').slice(0, 5000);
-		if (problemas.length) throw new ErroPauta(422, problemas.join('; '), { erros: problemas });
-
+		const { dados, avisos } = await validarReposicao(req, aula, req.body || {});
 		const id = await principal.transaction(async (t) => {
 			const executar = chamada.executarCom(principal, t);
 			const [novo] = await principal.query(`INSERT INTO ${PED()}.pauta_aula_reposicao (LIG_ID_PAUTA_AULA, LIG_ID_TURMA, LIG_ID_PROFESSOR, LIG_ID_SALA, TIPO_REPOSICAO,
 				HORA_INICIO, HORA_FIM, JUSTIFICATIVA, DATA_REPOSICAO, DATA_CADASTRO)
 				VALUES (:linha, :turma, :professor, :sala, :tipo, :inicio, :fim, :justificativa, :data, CURDATE())`,
-			{ replacements: { linha: linha.id, turma: turma || null, professor, sala, tipo: TIPOS_REPOSICAO[tipo], inicio: `${inicio}:00`, fim: `${fim}:00`, justificativa: justificativaRep, data: dataRep }, type: QueryTypes.INSERT, transaction: t });
+			{ replacements: { linha: linha.id, turma: dados.turma, professor: dados.professor, sala: dados.sala, tipo: TIPOS_REPOSICAO[dados.tipo], inicio: `${dados.inicio}:00`, fim: `${dados.fim}:00`, justificativa: dados.justificativa, data: dados.data }, type: QueryTypes.INSERT, transaction: t });
 			await executar(`UPDATE ${PED()}.pauta_aula SET REPOSICAO = 'True' WHERE ID_CONTROLE = :id`, { id: linha.id });
-			await observacaoAutomatica(executar, { aluno: linha.aluno, usuario: req.userId, mensagem: `Agendou a reposição da aula do dia ${dataBr(aula.data)} (${aula.nome_disciplina}, turma ${aula.nome_turma}) para ${dataBr(dataRep)} às ${inicio}.` });
+			await observacaoAutomatica(executar, { aluno: linha.aluno, usuario: req.userId, mensagem: `Agendou a reposição da aula do dia ${dataBr(aula.data)} (${aula.nome_disciplina}, turma ${aula.nome_turma}) para ${dataBr(dados.data)} às ${dados.inicio}.` });
 			return novo;
 		});
 		await auditoria.registrar(req, {
-			...LOG, registroId: aula.codigo, acao: 'A', antes: { reposicao: '' }, depois: { reposicao: `${linha.nome}: ${ROTULO_TIPO[tipo]}, ${dataBr(dataRep)} ${inicio}–${fim}` },
+			...LOG, registroId: aula.codigo, acao: 'A', antes: { reposicao: '' }, depois: { reposicao: `${linha.nome}: ${ROTULO_TIPO[dados.tipo]}, ${dataBr(dados.data)} ${dados.inicio}–${dados.fim}` },
 			descricao: `Agendou reposição para ${linha.nome} (contrato ${linha.contrato}) da aula de ${dataBr(aula.data)}`,
 		});
-		res.json({ message: 'Reposição agendada.', reposicao: id });
+		await logReposicao(req, { id, acao: 'I', depois: await reposicaoParaLog(id), descricao: `Reposição de ${linha.nome} (contrato ${linha.contrato}) da aula de ${dataBr(aula.data)}` });
+		res.json({ message: 'Reposição agendada.', reposicao: id, avisos });
 	} catch (erro) {
 		falha(res, erro, 'Erro ao agendar a reposição. Nada foi gravado');
 	}
+}
+
+/**
+ * Exclui a reposição da falta (linha da chamada) dentro da transação: desmarca a chamada, registra no histórico do
+ * aluno e refaz faltas e status do contrato. Devolve { mudanca, antes } para o log (gravado pelo chamador depois do commit).
+ */
+async function excluirReposicaoNa(t, req, aula, linha) {
+	const executar = chamada.executarCom(principal, t);
+	const [rep] = await consultar(`SELECT DATE_FORMAT(DATA_REPOSICAO, '%Y-%m-%d') data, DATE_FORMAT(DATA_CADASTRO, '%Y-%m-%d') cadastro FROM ${PED()}.pauta_aula_reposicao WHERE ID_REPOSICAO = :id`, { id: linha.reposicao }, t);
+	const antes = await reposicaoParaLog(linha.reposicao, t);
+	await executar(`DELETE FROM ${PED()}.pauta_aula_reposicao WHERE LIG_ID_PAUTA_AULA = :id`, { id: linha.id });
+	await executar(`UPDATE ${PED()}.pauta_aula SET REPOSICAO = 'False' WHERE ID_CONTROLE = :id`, { id: linha.id });
+	await observacaoAutomatica(executar, { aluno: linha.aluno, usuario: req.userId, mensagem: `Removeu a reposição da aula do dia ${dataBr(aula.data)}, marcada para ${dataBr(rep && rep.data)} e cadastrada em ${dataBr(rep && rep.cadastro)}.` });
+	const mudanca = await recalcularUm(aula, Number(linha.contrato), req, t);
+	return { mudanca, antes, data: rep && rep.data };
+}
+
+/** Logs da exclusão (pauta e reposição), depois do commit. */
+async function logExclusao(req, aula, linha, { antes, data }) {
+	await auditoria.registrar(req, { ...LOG, registroId: aula.codigo, acao: 'A', antes: { reposicao: `${linha.nome}: ${dataBr(data)}` }, depois: { reposicao: '' }, descricao: `Excluiu a reposição de ${linha.nome} (contrato ${linha.contrato})` });
+	await logReposicao(req, { id: linha.reposicao, acao: 'E', antes, descricao: `Reposição de ${linha.nome} (contrato ${linha.contrato}) da aula de ${dataBr(aula.data)}` });
 }
 
 /** DELETE /pauta/:id/chamada/:controle/reposicao (1059.06 na rota). */
@@ -546,19 +679,31 @@ async function excluirReposicao(req, res) {
 		const linha = await linhaDa(aula, parseInt(req.params.controle, 10) || 0);
 		if (!linha) throw new ErroPauta(404, 'Aluno não encontrado na chamada desta aula.');
 		if (!linha.reposicao) throw new ErroPauta(404, 'Esta falta não tem reposição agendada.');
-		const [rep] = await consultar(`SELECT DATE_FORMAT(DATA_REPOSICAO, '%Y-%m-%d') data, DATE_FORMAT(DATA_CADASTRO, '%Y-%m-%d') cadastro FROM ${PED()}.pauta_aula_reposicao WHERE ID_REPOSICAO = :id`, { id: linha.reposicao });
-		const mudanca = await principal.transaction(async (t) => {
-			const executar = chamada.executarCom(principal, t);
-			await executar(`DELETE FROM ${PED()}.pauta_aula_reposicao WHERE LIG_ID_PAUTA_AULA = :id`, { id: linha.id });
-			await executar(`UPDATE ${PED()}.pauta_aula SET REPOSICAO = 'False' WHERE ID_CONTROLE = :id`, { id: linha.id });
-			await observacaoAutomatica(executar, { aluno: linha.aluno, usuario: req.userId, mensagem: `Removeu a reposição da aula do dia ${dataBr(aula.data)}, marcada para ${dataBr(rep && rep.data)} e cadastrada em ${dataBr(rep && rep.cadastro)}.` });
-			return recalcularUm(aula, Number(linha.contrato), req, t);
-		});
-		await auditoria.registrar(req, { ...LOG, registroId: aula.codigo, acao: 'A', antes: { reposicao: `${linha.nome}: ${dataBr(rep && rep.data)}` }, depois: { reposicao: '' }, descricao: `Excluiu a reposição de ${linha.nome} (contrato ${linha.contrato})` });
-		res.json({ message: 'Reposição excluída.', mudanca_status: mudanca });
+		const r = await principal.transaction((t) => excluirReposicaoNa(t, req, aula, linha));
+		await logExclusao(req, aula, linha, r);
+		res.json({ message: 'Reposição excluída.', mudanca_status: r.mudanca });
 	} catch (erro) {
 		falha(res, erro, 'Erro ao excluir a reposição. Nada foi excluído');
 	}
+}
+
+/** Grava a presença do aluno na reposição { presente: S|N|'' } e refaz o status do contrato; devolve a mudança de status. */
+async function gravarPresencaReposicao(req, aula, linha, presente) {
+	const v = String(presente || '').toUpperCase();
+	const presenca = v === 'S' ? 'True' : v === 'N' ? 'False' : null;
+	if (presenca) {
+		const [r] = await consultar(`SELECT DATE_FORMAT(DATA_REPOSICAO, '%Y-%m-%d') data FROM ${PED()}.pauta_aula_reposicao WHERE ID_REPOSICAO = :id`, { id: linha.reposicao });
+		if (r && r.data > hoje()) throw new ErroPauta(422, `A reposição é em ${dataBr(r.data)}: a presença só pode ser registrada a partir do dia da reposição.`);
+	}
+	const antes = await reposicaoParaLog(linha.reposicao);
+	const mudanca = await principal.transaction(async (t) => {
+		await chamada.executarCom(principal, t)(`UPDATE ${PED()}.pauta_aula_reposicao SET PRESENCA = :presenca, DATA_ALTERACAO = CURDATE() WHERE ID_REPOSICAO = :id`, { id: linha.reposicao, presenca });
+		return recalcularUm(aula, Number(linha.contrato), req, t);
+	});
+	const rotulo = ROTULO_PRESENCA[String(presenca)];
+	await auditoria.registrar(req, { ...LOG, registroId: aula.codigo, acao: 'A', depois: { presenca_reposicao: `${linha.nome}: ${rotulo}` }, descricao: `Presença de ${linha.nome} na reposição: ${rotulo}` });
+	await logReposicao(req, { id: linha.reposicao, acao: 'A', antes: { presenca: antes.presenca }, depois: { presenca: rotulo }, descricao: `Presença de ${linha.nome} na reposição: ${rotulo}` });
+	return mudanca;
 }
 
 /** PUT /pauta/:id/chamada/:controle/reposicao { presente: S|N|'' } — presença do aluno na reposição (1059.06). */
@@ -569,36 +714,53 @@ async function presencaReposicao(req, res) {
 		const linha = await linhaDa(aula, parseInt(req.params.controle, 10) || 0);
 		if (!linha) throw new ErroPauta(404, 'Aluno não encontrado na chamada desta aula.');
 		if (!linha.reposicao) throw new ErroPauta(404, 'Esta falta não tem reposição agendada.');
-		const v = String((req.body && req.body.presente) || '').toUpperCase();
-		const presenca = v === 'S' ? 'True' : v === 'N' ? 'False' : null;
-		const mudanca = await principal.transaction(async (t) => {
-			await chamada.executarCom(principal, t)(`UPDATE ${PED()}.pauta_aula_reposicao SET PRESENCA = :presenca, DATA_ALTERACAO = CURDATE() WHERE ID_REPOSICAO = :id`, { id: linha.reposicao, presenca });
-			return recalcularUm(aula, Number(linha.contrato), req, t);
-		});
-		const rot = { True: 'Presente', False: 'Faltou', null: 'Sem registro' };
-		await auditoria.registrar(req, { ...LOG, registroId: aula.codigo, acao: 'A', depois: { presenca_reposicao: `${linha.nome}: ${rot[String(presenca)]}` }, descricao: `Presença de ${linha.nome} na reposição: ${rot[String(presenca)]}` });
+		const mudanca = await gravarPresencaReposicao(req, aula, linha, req.body && req.body.presente);
 		res.json({ message: 'Presença na reposição gravada.', mudanca_status: mudanca });
 	} catch (erro) {
 		falha(res, erro, 'Erro ao gravar a presença na reposição');
 	}
 }
 
-/** GET /pauta/:id/turmas_reposicao — turmas do mesmo curso (empresas liberadas), com a próxima aula prevista da mesma disciplina. */
+/**
+ * Onde repor a aula: turmas do mesmo curso (empresas liberadas, não encerradas), com a próxima aula prevista da mesma
+ * disciplina, os dias de aula e, quando não pode receber, o motivo (`bloqueio`: status fora dos parâmetros 01/02 ou a
+ * aula perdida já dada); e as salas das empresas liberadas (as da empresa da aula primeiro).
+ */
+async function opcoesReposicao(req, aula) {
+	const empresaTurma = cadastros.DEFINICOES.turmas.EMPRESA(PED(), 't');
+	const [lista, salas] = await Promise.all([
+		consultar(`SELECT t.ID_TURMA valor, t.DESCRICAO texto, t.LIG_ID_STATUS status, IFNULL(TRIM(st.DESCRICAO), '') nome_status, ${empresaTurma} empresa,
+			(SELECT DATE_FORMAT(MIN(px.AULA_DATA), '%Y-%m-%d') FROM ${PED()}.pauta px WHERE px.LIG_ID_TURMA = t.ID_TURMA AND px.LIG_ID_DISCIPLINA = :disciplina
+				AND px.SITUACAO_PAUTA <> 'True' AND px.AULA_DATA >= GREATEST(CURDATE(), :data)) proxima_aula,
+			(SELECT GROUP_CONCAT(DISTINCT h.DIA_SEMANA ORDER BY FIELD(UPPER(h.DIA_SEMANA), ${prePauta.DIAS.map((d) => `'${d}'`).join(', ')}) SEPARATOR ', ') FROM ${PED()}.turma_horario h WHERE h.LIG_ID_TURMA = t.ID_TURMA) dias,
+			${JA_DADA('t.ID_TURMA')} ja_dada
+			FROM ${PED()}.turma t LEFT JOIN ${PUB()}.cad_status st ON st.CODIGO = t.LIG_ID_STATUS
+			WHERE t.LIG_ID_CURSO = :curso AND t.ID_TURMA <> :turma
+			  AND (t.DATA_TERMINO IS NULL OR t.DATA_TERMINO = '0000-00-00' OR t.DATA_TERMINO >= CURDATE()) ${await filiais.condicao(req, empresaTurma)}
+			ORDER BY proxima_aula IS NULL, proxima_aula, t.DESCRICAO`, { curso: aula.curso, turma: aula.turma, disciplina: aula.disciplina, pauta: aula.codigo, data: String(aula.data || '').slice(0, 10) }),
+		consultar(`SELECT s.ID_SALA valor, s.DESCRICAO texto, s.LIG_ID_EMPRESA empresa FROM ${PED()}.sala s
+			WHERE IFNULL(s.SITUACAO, 'True') <> 'False' ${await filiais.condicao(req, 's.LIG_ID_EMPRESA')} ORDER BY s.LIG_ID_EMPRESA = :empresa DESC, s.DESCRICAO`, { empresa: aula.empresa || 0 }).catch(() => []),
+	]);
+	const recebem = {};
+	const turmasLista = [];
+	for (const t of lista) {
+		const empresa = Number(t.empresa) || aula.empresa;
+		if (!recebem[empresa]) recebem[empresa] = await statusQueRecebem(empresa);
+		const r = recebem[empresa];
+		let bloqueio = '';
+		if (r.codigos.length && !r.codigos.includes(Number(t.status))) bloqueio = `status ${t.nome_status || t.status} (recebem: ${r.nomes})`;
+		else if (t.ja_dada) bloqueio = `já teve esta aula em ${dataBr(t.ja_dada)}`;
+		turmasLista.push({ valor: t.valor, texto: t.texto, proxima_aula: t.proxima_aula, dias: t.dias, nome_status: t.nome_status, bloqueio });
+	}
+	return { turmas: turmasLista, salas };
+}
+
+/** GET /pauta/:id/turmas_reposicao — opções para agendar a reposição (opcoesReposicao). */
 async function turmasReposicao(req, res) {
 	try {
 		const aula = await aulaDa(req, codigoDe(req.params.id));
 		if (!aula) throw naoEncontrada();
-		const empresaTurma = cadastros.DEFINICOES.turmas.EMPRESA(PED(), 't');
-		const lista = await consultar(`SELECT t.ID_TURMA valor, t.DESCRICAO texto,
-			(SELECT DATE_FORMAT(MIN(px.AULA_DATA), '%Y-%m-%d') FROM ${PED()}.pauta px WHERE px.LIG_ID_TURMA = t.ID_TURMA AND px.LIG_ID_DISCIPLINA = :disciplina
-				AND px.SITUACAO_PAUTA <> 'True' AND px.AULA_DATA >= CURDATE()) proxima_aula,
-			(SELECT GROUP_CONCAT(DISTINCT h.DIA_SEMANA ORDER BY FIELD(UPPER(h.DIA_SEMANA), ${prePauta.DIAS.map((d) => `'${d}'`).join(', ')}) SEPARATOR ', ') FROM ${PED()}.turma_horario h WHERE h.LIG_ID_TURMA = t.ID_TURMA) dias
-			FROM ${PED()}.turma t WHERE t.LIG_ID_CURSO = :curso AND t.ID_TURMA <> :turma
-			  AND (t.DATA_TERMINO IS NULL OR t.DATA_TERMINO = '0000-00-00' OR t.DATA_TERMINO >= CURDATE()) ${await filiais.condicao(req, empresaTurma)}
-			ORDER BY proxima_aula IS NULL, proxima_aula, t.DESCRICAO`, { curso: aula.curso, turma: aula.turma, disciplina: aula.disciplina });
-		const salas = await consultar(`SELECT s.ID_SALA valor, s.DESCRICAO texto, s.LIG_ID_EMPRESA empresa FROM ${PED()}.sala s
-			WHERE IFNULL(s.SITUACAO, 'True') <> 'False' ${await filiais.condicao(req, 's.LIG_ID_EMPRESA')} ORDER BY s.LIG_ID_EMPRESA = :empresa DESC, s.DESCRICAO`, { empresa: aula.empresa || 0 }).catch(() => []);
-		res.json({ turmas: lista, salas });
+		res.json(await opcoesReposicao(req, aula));
 	} catch (erro) {
 		falha(res, erro, 'Erro ao listar as turmas para reposição');
 	}
@@ -794,4 +956,7 @@ module.exports = {
 	lancamento, gravarChamada, excluirChamada, finalizarDisciplina: disciplina(true), estornarDisciplina: disciplina(false),
 	justificar: justificativa(true), retirarJustificativa: justificativa(false), agendarReposicao, excluirReposicao, presencaReposicao,
 	turmasReposicao, guiaReposicao, historicoStatus, incluirObservacao, excluirObservacao, relatorioEvasao, relatorioPauta, aulaDa, ErroPauta, falha,
+	// Tela Reposições (reposicao_acoes.js)
+	linhaDa, validarReposicao, conflitosReposicao, opcoesReposicao, excluirReposicaoNa, logExclusao, gravarPresencaReposicao,
+	reposicaoParaLog, logReposicao, observacaoAutomatica, recalcularUm, LOG, ROTULO_TIPO, TIPOS_REPOSICAO,
 };

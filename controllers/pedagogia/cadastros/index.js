@@ -404,6 +404,7 @@ const DEFINICOES = {
 	salas: require('./salas'),
 	turmas: require('./turmas'),
 	pautas: require('./pautas'),
+	reposicoes: require('./reposicoes'),
 };
 
 const controladores = {};
