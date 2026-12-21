@@ -83,6 +83,9 @@ const CABECALHO = {
 	observacoes: ['OBSERVACOES', 'texto', 60000], observacoes2: ['OBSERVACOES2', 'texto', 60000], complemento: ['COMPLEMENTO', 'texto', 255],
 	// Frete e volumes
 	frete: ['FRETE', 'opcao', ['C', 'F', 'T', 'R', 'D', 'S']], valor_frete: ['VALOR_FRETE', 'valor'], valor_seguro: ['VALOR_SEGURO', 'valor'],
+	// Cotação de frete Datafrete (CadOrcamentos.pas sbConsultarDataFreteClick): número da cotação escolhida e o valor
+	// cotado (com o parâmetro VALOR_FRETE_CONSULTA_API = N, o frete do pedido fica zerado e o cotado só aqui)
+	cotacao_datafrete_id: ['COTACAO_DATAFRETE_ID', 'texto', 50], valor_frete_api: ['VALOR_FRETE_API', 'valor'],
 	quantidade: ['QUANTIDADE', 'valor'], quantidade_fiscal: ['QUANTIDADE_FISCAL', 'valor'],
 	especie: ['ESPECIE', 'texto', 20], marca: ['MARCA', 'texto', 20], numero: ['NUMERO', 'texto', 20],
 	placa_veiculo: ['PLACA_VEICULO', 'texto', 8], estado_veiculo: ['ESTADO_VEICULO', 'texto', 2], rntc_veiculo: ['RNTC_VEICULO', 'texto', 20],
@@ -122,7 +125,7 @@ const CAMPOS_OS = ['ext_int_os', 'tipo_os', 'tecnico_orcamento_os_id', 'tecnico_
 const DADOS_GERAIS = [
 	'contato', 'previsao_entrega', 'observacoes', 'observacoes2', 'complemento', 'frete', 'transportadora_id', 'quantidade', 'quantidade_fiscal',
 	'especie', 'marca', 'numero', 'placa_veiculo', 'estado_veiculo', 'rntc_veiculo', 'placa_reboque_1', 'estado_reboque_1', 'rntc_reboque_1',
-	'placa_reboque_2', 'estado_reboque_2', 'rntc_reboque_2',
+	'placa_reboque_2', 'estado_reboque_2', 'rntc_reboque_2', 'cotacao_datafrete_id', 'valor_frete_api',
 ];
 
 // Dados do item que vêm do corpo além de produto/quantidade/valores (os impostos do item são calculados pela API)
@@ -132,7 +135,7 @@ const ROTULOS = {
 	situacao: 'Situação', cliente: 'Cliente', vendedor: 'Vendedor', filial: 'Empresa', setor: 'Setor de estoque', forma_pagamento: 'Forma de pagamento',
 	previsao_entrega: 'Previsão de entrega', contato: 'Contato', observacoes: 'Observações', total_produtos: 'Total dos produtos',
 	total_servicos: 'Total dos serviços', descontos: 'Descontos', total_geral: 'Total geral', itens: 'Produtos', servicos: 'Serviços', parcelas: 'Parcelas',
-	frete: 'Frete', transportadora: 'Transportadora', projeto: 'Projeto', atividade: 'Atividade', tipo_os: 'Tipo de OS', tecnicos: 'Técnicos', ext_int_os: 'Local da OS',
+	frete: 'Frete', transportadora: 'Transportadora', cotacao_datafrete: 'Cotação Datafrete', valor_frete_api: 'Frete cotado (Datafrete)', projeto: 'Projeto', atividade: 'Atividade', tipo_os: 'Tipo de OS', tecnicos: 'Técnicos', ext_int_os: 'Local da OS',
 	transacao: 'Transação', consumidor_final: 'Consumidor final', indicador_presenca: 'Indicador de presença', tributos: 'Calcular tributos',
 	ipi: 'IPI', icms_st: 'ICMS ST', fcp_st: 'FCP ST',
 	inicio_vigencia: 'Início da vigência', fim_vigencia: 'Fim da vigência', periodicidade: 'Periodicidade', dia_vencimento: 'Dia de vencimento',
@@ -472,6 +475,7 @@ async function resumoParaLog(codigo, transaction) {
 		       c.FORMA_PAGAMENTO forma_pagamento, IF(c.PREVISAO_ENTREGA > '1900-01-01', DATE_FORMAT(c.PREVISAO_ENTREGA, '%Y-%m-%d'), NULL) previsao_entrega,
 		       TRIM(c.CONTATO) contato, CAST(c.OBSERVACOES AS CHAR) observacoes, c.TOTAL_PRODUTOS total_produtos, c.TOTAL_SERVICOS total_servicos,
 		       c.DESC_PROD + c.DESC_SERV descontos, c.TOTAL_GERAL total_geral, c.FRETE frete, c.TRANSPORTADORA transportadora,
+		       IFNULL(c.COTACAO_DATAFRETE_ID, '') cotacao_datafrete, IFNULL(c.VALOR_FRETE_API, 0) valor_frete_api,
 		       IF(c.ID_PROJETO > 0, CONCAT(c.ID_PROJETO, ' - ', TRIM(pj.DESCRICAO)), '') projeto,
 		       IF(c.ID_ATIVIDADE > 0, CONCAT(c.ID_ATIVIDADE, ' - ', TRIM(pa.DESCRICAO)), '') atividade,
 		       c.TIPO_OS tipo_os, CONCAT(c.TECNICO_ORCAMENTO_OS_ID, '/', c.TECNICO_EXECUCAO_OS_ID) tecnicos, c.EXT_INT_OS ext_int_os,
@@ -497,7 +501,7 @@ async function resumoParaLog(codigo, transaction) {
 	return {
 		...c, previsao_viagem: previsao || undefined, situacao: SITUACOES[c.situacao] || c.situacao, cliente: `${c.cliente} - ${c.cliente_nome || ''}`.trim(), cliente_nome: undefined,
 		previsao_entrega: dataBr(c.previsao_entrega), total_produtos: numero(c.total_produtos), total_servicos: numero(c.total_servicos),
-		descontos: numero(c.descontos), total_geral: numero(c.total_geral),
+		descontos: numero(c.descontos), total_geral: numero(c.total_geral), valor_frete_api: numero(c.valor_frete_api),
 		transacao: Number(c.transacao) > 0 ? `${c.transacao} - ${c.transacao_nome || ''}`.trim() : 'Sem transação', transacao_nome: undefined,
 		consumidor_final: c.consumidor_final === 'S' ? 'Sim' : 'Não',
 		indicador_presenca: impostosPedido.ROTULOS_PRESENCA[impostosPedido.presencaParaTela(c.indicador_presenca)] || String(c.indicador_presenca ?? ''),

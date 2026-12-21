@@ -15,6 +15,7 @@ const { QueryTypes } = require('sequelize');
 const contatos = require('./fornecedor_contatos');
 const opcaoSimples = require('../../utils/opcao_simples_ibscbs');
 const documentos = require('../../utils/documentos');
+const datafreteCampo = require('../../utils/datafrete_campo');
 
 // Permissões de Cadastros > Colaboradores > Configurar Permissões > Cadastros > 002 - Fornecedores
 const PERMISSAO_NOVO = '002.02';
@@ -47,7 +48,7 @@ const LOG = {
 		atividade_id: 'Atividade do projeto', cliente_copia_id: 'Cliente cópia', banco: 'Banco', agencia: 'Agência', conta: 'Conta',
 		nome_titular_conta: 'Titular da conta', chave_pix: 'Chave PIX', prazo_entrega_estado: 'Prazos de entrega por UF',
 		marketplace: 'IDs nos marketplaces', transportadora_mercos: 'IDs no Mercos', contatos: 'Contatos',
-		opcao_simples_ibscbs: opcaoSimples.ROTULO,
+		opcao_simples_ibscbs: opcaoSimples.ROTULO, datafrete_id: datafreteCampo.ROTULO,
 	},
 };
 // Bancos do cliente que também guardam o código do fornecedor (as tabelas sem prefixo ficam no _publico)
@@ -115,6 +116,7 @@ async function comContatos(f) {
 	if (!f) return f;
 	const registro = { ...f, contatos: contatos.paraLog(await contatos.ler(f.codigo)) };
 	if (await opcaoSimples.disponivel('cad_forn')) registro.opcao_simples_ibscbs = opcaoSimples.OPCOES[await opcaoSimples.ler('cad_forn', f.codigo)];
+	registro.datafrete_id = (await datafreteCampo.ler(f.codigo)) || '';
 	return registro;
 }
 
@@ -233,7 +235,7 @@ module.exports.codigosFiltrados = async function(req, filtros = {}) {
 /** GET /fornecedor/parametros: opções do formulário que dependem do script aplicado na base da empresa. */
 module.exports.parametros = async function(req, res) {
 	try {
-		res.json({ tem_opcao_simples_ibscbs: await opcaoSimples.disponivel('cad_forn'), opcoes_simples_ibscbs: opcaoSimples.OPCOES })
+		res.json({ tem_opcao_simples_ibscbs: await opcaoSimples.disponivel('cad_forn'), opcoes_simples_ibscbs: opcaoSimples.OPCOES, tem_datafrete: await datafreteCampo.integracaoAtiva(req).catch(() => false) })
 	} catch (erro) {
 		console.log(erro)
 		res.status(500).json({ message: 'Não foi possível carregar as opções do cadastro de fornecedores.' })
@@ -252,6 +254,8 @@ module.exports.read = async function(req, res) {
 			fornecedor.contatos = await contatos.ler(fornecedor.codigo)
 			fornecedor.tem_opcao_simples_ibscbs = await opcaoSimples.disponivel('cad_forn')
 			fornecedor.opcao_simples_ibscbs = await opcaoSimples.ler('cad_forn', fornecedor.codigo)
+			fornecedor.tem_datafrete = await datafreteCampo.integracaoAtiva(req).catch(() => false)
+			fornecedor.datafrete_id = await datafreteCampo.ler(fornecedor.codigo)
 			fornecedor.codigo = helper.verificarCodificarPk(fornecedor.codigo)
 		}
 		res.json(fornecedor)
@@ -284,11 +288,15 @@ module.exports.create = async function(req, res) {
 		if (repetido) return res.status(422).json({ message: repetido, erros: [repetido] })
 		const simples = opcaoSimplesDoCorpo(req)
 		if (simples.erro) return res.status(422).json({ message: simples.erro, erros: [simples.erro] })
+		const df = datafreteCampo.doCorpo(req.body)
+		const dfErro = df.problema || (df.veio ? await datafreteCampo.repetido(df.valor, 0) : null)
+		if (dfErro) return res.status(422).json({ message: dfErro, erros: [dfErro] })
 		const ct = await contatosDoCorpo(req, res, 0)
 		if (ct.resposta) return ct.resposta
 		const fornecedor = await FornecedorService.create(req.body);
 		if (fornecedor && ct.lista) await contatos.gravar(fornecedor.codigo, ct.lista)
 		if (fornecedor) await opcaoSimples.gravar('cad_forn', fornecedor.codigo, simples.valor)
+		if (fornecedor && df.veio) await datafreteCampo.gravar(fornecedor.codigo, df.valor)
 		await auditoria.registrar(req, { ...LOG, registroId: fornecedor && fornecedor.codigo, acao: 'I', depois: await comContatos(fornecedor), descricao: descricaoLog(fornecedor) })
 		res.json(fornecedor);
 	}catch(erro){
@@ -308,6 +316,9 @@ module.exports.update = async function(req, res) {
 
 		const simples = opcaoSimplesDoCorpo(req)
 		if (simples.erro) return res.status(422).json({ message: simples.erro, erros: [simples.erro] })
+		const df = datafreteCampo.doCorpo(pReq)
+		const dfErro = df.problema || (df.veio ? await datafreteCampo.repetido(df.valor, pReq.codigo) : null)
+		if (dfErro) return res.status(422).json({ message: dfErro, erros: [dfErro] })
 		const antes = await comContatos(await FornecedorService.details({ codigo: pReq.codigo }))
 		if (!antes) return res.status(404).json({ message: 'Fornecedor não encontrado.' })
 		const ct = await contatosDoCorpo(req, res, pReq.codigo)
@@ -320,6 +331,7 @@ module.exports.update = async function(req, res) {
 		if(!fornecedor) return res.status(404).json({ message: 'Fornecedor não encontrado.' })
 		if (ct.lista) await contatos.gravar(pReq.codigo, ct.lista)
 		await opcaoSimples.gravar('cad_forn', pReq.codigo, simples.valor)
+		if (df.veio) await datafreteCampo.gravar(pReq.codigo, df.valor)
 
 		const depois = await comContatos(await FornecedorService.details({ codigo: pReq.codigo }))
 		await auditoria.registrar(req, { ...LOG, registroId: pReq.codigo, acao: 'A', antes, depois, descricao: descricaoLog(depois) })

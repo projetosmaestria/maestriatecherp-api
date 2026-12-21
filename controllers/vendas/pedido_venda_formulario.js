@@ -20,6 +20,7 @@ const consultar = (sql, replacements) => db_principal.query(sql, { type: QueryTy
 const CAMPOS = {
 	id_interna: 'ID_INTERNA', contato: 'CONTATO', previsao_entrega: 'PREVISAO_ENTREGA', data_cadastro: 'DATA_CADASTRO', hora_cadastro: 'HORA_CADASTRO',
 	complemento: 'COMPLEMENTO', frete: 'FRETE', valor_frete: 'VALOR_FRETE', valor_seguro: 'VALOR_SEGURO',
+	cotacao_datafrete_id: 'COTACAO_DATAFRETE_ID', valor_frete_api: 'VALOR_FRETE_API',
 	quantidade: 'QUANTIDADE', quantidade_fiscal: 'QUANTIDADE_FISCAL', especie: 'ESPECIE', marca: 'MARCA', numero: 'NUMERO',
 	placa_veiculo: 'PLACA_VEICULO', estado_veiculo: 'ESTADO_VEICULO', rntc_veiculo: 'RNTC_VEICULO',
 	placa_reboque_1: 'PLACA_REBOQUE_1', estado_reboque_1: 'ESTADO_REBOQUE_1', rntc_reboque_1: 'RNTC_REBOQUE_1',
@@ -41,7 +42,7 @@ const CAMPOS = {
 };
 // Textos longos (latin1 no banco do desktop)
 const TEXTOS_LATIN1 = ['OBSERVACOES2', 'CAMINHO_FOTOS'];
-const NUMEROS = new Set(['valor_frete', 'valor_seguro', 'quantidade', 'quantidade_fiscal', 'outras_despesas', 'adic_financeiro', 'per_desconto_produto',
+const NUMEROS = new Set(['valor_frete', 'valor_frete_api', 'valor_seguro', 'quantidade', 'quantidade_fiscal', 'outras_despesas', 'adic_financeiro', 'per_desconto_produto',
 	'per_desconto_servico', 'desconto_produto', 'desconto_servico', 'total_produtos', 'total_servico', 'total_geral', 'base_ipi', 'total_ipi', 'irrf',
 	'inss', 'pis_dest', 'confins_dest', 'csll_dest', 'base_icms_sub', 'valor_icms_sub', 'valor_icms_rec', 'base_fcp', 'valor_fcp', 'base_fcpst',
 	'valor_fcpst', 'base_issqn', 'issqn', 'issqn_retido']);

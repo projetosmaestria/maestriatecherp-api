@@ -6,6 +6,7 @@ var integracaoConciliadora = require("../../controllers/parametro/integracao_con
 var integracaoProjuris = require("../../controllers/parametro/integracao_projuris");
 var integracaoBalanca = require("../../controllers/parametro/integracao_balanca");
 var integracaoD4sign = require("../../controllers/parametro/integracao_d4sign");
+var integracaoDatafrete = require("../../controllers/parametro/integracao_datafrete");
 
 /* GET empresas (formato antigo: selects de empresa das telas, PDFs e aplicativo — não muda) */
 router.get('/', verificarjwt, (req, res) => {
@@ -155,6 +156,24 @@ router.get('/:id/integracao_conciliadora/meios_captura', verificarjwt, (req, res
 	/* #swagger.tags = ['Empresas']
 	   #swagger.description = 'Meios de captura da Conciliadora (GET /MeiosCaptura), para o cadastro do cartão. Guardados por 10 minutos.' */
 	integracaoConciliadora.meiosCaptura(req, res);
+});
+
+/* Integração com a Datafrete (Parâmetros e Configurações > Integrações > Datafrete) */
+router.get('/:id/integracao_datafrete', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = 'Configuração da cotação de fretes Datafrete da empresa (tabela integracao_datafrete do SAX desktop; 1014.01 ou 315.01). O token nunca é devolvido: vem só acesso_configurado.' */
+	integracaoDatafrete.obter(req, res);
+});
+router.put('/:id/integracao_datafrete', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = `Grava a integração com a Datafrete (1014.03 ou, na transição, 315.03). Corpo: ativo (S/N), url, token, sku (CODIGO, IDENTIFICACAO_1, IDENTIFICACAO_2), ordem (MENOR_VALOR, MENOR_PRAZO), unidade (CENTIMETRO, METRO), largura, altura e comprimento (códigos das características).<br>
+	   Token vazio mantém o atual. Para ligar: URL, token e as três características. Responde 422 com a lista dos campos a revisar.` */
+	integracaoDatafrete.salvar(req, res);
+});
+router.post('/:id/integracao_datafrete/testar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Empresas']
+	   #swagger.description = 'Testa a Datafrete (1014.06 ou, na transição, 315.03) simulando o frete de uma caixa de 1 kg da empresa para o próprio CEP. Não grava nada. Campos do corpo (url, token, ordem) substituem os gravados no teste. Responde { ok, opcoes, transportadoras } ou { ok: false, motivo }.' */
+	integracaoDatafrete.testar(req, res);
 });
 
 /* GET empresa (com setor_padrao_pedido e setores_empresa: setor de estoque dos pedidos, como o desktop) */

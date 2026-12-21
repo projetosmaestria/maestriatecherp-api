@@ -80,6 +80,9 @@ function campos() {
 		centro_custo: { rotulo: 'Centro de custo', grupo: 'Vínculos', tipo: 'lista', sql: 'DEPART', semValor: '(DEPART = 0)' },
 		plano_financeiro: { rotulo: 'Plano financeiro', grupo: 'Vínculos', tipo: 'lista', sql: 'CENTRO_CUSTO', semValor: '(CENTRO_CUSTO = 0)' },
 
+		// Integração (só com a integração ligada em alguma empresa liberada)
+		datafrete_id: { datafrete: true, rotulo: 'Código no Datafrete', grupo: 'Integração', tipo: 'numero', sql: 'NULLIF(cad_forn.DATAFRETE_ID, 0)', ajuda: 'Código da transportadora na Datafrete (cotação de frete). Vazio: fornecedor não ligado à Datafrete.' },
+
 		// Pagamento
 		chave_pix: { rotulo: 'Chave PIX', grupo: 'Pagamento', tipo: 'texto', sql: 'CHAVE_PIX' },
 		banco: { rotulo: 'Banco', grupo: 'Pagamento', tipo: 'texto', sql: 'BANCO' },
@@ -140,6 +143,7 @@ function colunas() {
 		banco: { rotulo: 'Banco', grupo: 'Pagamento', tipo: 'texto', sql: textoSql('BANCO') },
 		agencia: { rotulo: 'Agência', grupo: 'Pagamento', tipo: 'texto', sql: textoSql('AGENCIA') },
 		conta: { rotulo: 'Conta', grupo: 'Pagamento', tipo: 'texto', sql: textoSql('CONTA') },
+		datafrete_id: { datafrete: true, rotulo: 'Código no Datafrete', grupo: 'Integração', tipo: 'numero', sql: 'NULLIF(cad_forn.DATAFRETE_ID, 0)' },
 		dados_pagamento: { rotulo: 'Tem dados para pagamento', grupo: 'Pagamento', tipo: 'sn', sql: `IF(${FORMA_PAGAMENTO} = 'SEM', 'N', 'S')` },
 		forma_pagamento: { rotulo: 'Forma de pagamento', grupo: 'Pagamento', tipo: 'texto', sql: casos(FORMA_PAGAMENTO, FORMAS_PAGAMENTO) },
 		get pedidos_compra() { return { rotulo: 'Pedidos de compra', grupo: 'Movimento', tipo: 'quantidade', sql: PEDIDOS() }; },
@@ -167,10 +171,11 @@ const ATALHOS = [
  * Todos os campos valem para quem consulta a tela (a restrição por tipo de fornecedor é da listagem), menos os da
  * avaliação de fornecedores com o parâmetro desligado.
  */
-async function permitido() {
+async function permitido(req) {
 	const par = await require('../../services/compras/avaliacao_fornecedor/config').parametros().catch(() => null);
 	const avaliacao = !!(par && par.ativa);
-	return (chave, c) => avaliacao || !(c && c.avaliacao);
+	const datafrete = await require('../../utils/datafrete_campo').permitido(req);
+	return (chave, c) => (avaliacao || !(c && c.avaliacao)) && datafrete(chave, c);
 }
 
 const doMapa = (mapa) => Object.entries(mapa).map(([valor, texto]) => ({ valor, texto }));

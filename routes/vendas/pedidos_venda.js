@@ -212,6 +212,22 @@ router.get('/:id/historico_status', verificarjwt, (req, res) => {
 	/* #swagger.description = `Trocas de status do registro (cad_orca_status e log_status), mais recentes primeiro.` */
 	acoes.historicoStatus(req, res);
 });
+// Cotação de frete por volumes (Datafrete ou manual), como o "Cotação DataFrete" do desktop (433.111/.113/.114)
+router.get('/:id/cotacao_frete', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Cotação de frete por volumes do registro: volumes (peso em kg e medidas na unidade da integração), cotação gravada (Datafrete ou manual), dados de frete do pedido, <code>somente_leitura</code> (faturado, baixado, cancelado ou reprovado), <code>permissoes</code> { volumes (433.113), cotar (433.114) } e <code>versao</code> do registro. Exige 433.111.` */
+	require('../../controllers/vendas/pedido_venda_cotacao_frete').obter(req, res);
+});
+router.post('/:id/cotacao_frete/cotar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Cota o frete na Datafrete com os volumes (corpo <code>volumes</code> ou os gravados) e o total dos produtos dividido entre eles; não grava nada. <code>empresa_escolhida</code> quando a API pediu (409 escolher_empresa). Mesma resposta de POST /datafrete/cotar. Exige 433.111 e 433.114.` */
+	require('../../controllers/vendas/pedido_venda_cotacao_frete').cotar(req, res);
+});
+router.put('/:id/cotacao_frete', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Grava os volumes (433.113) e/ou a cotação (433.114): <code>cotacao</code> = { tipo: INTEGRACAO, id_cotacao, opcao, requisicao_json, resposta_json } ou { tipo: MANUAL, transportadora, valor, numero, observacao, previsao }. A cotação também vai para o pedido (transportadora, previsão, valor do frete da API e código da cotação) e, com valor, troca o status para o "frete cotado" da empresa (STATUS_PEDIDO_FRETE_COTADO_ID), grava os históricos e avisa no sino quem tem "Avisar cotação para faturamento". Volumes sem cotação avisam o vendedor. <code>versao</code> opcional (409 se o registro mudou). Devolve a nova <code>versao</code>.` */
+	require('../../controllers/vendas/pedido_venda_cotacao_frete').gravar(req, res);
+});
 router.post('/:id/duplicar', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas'] */
 	/* #swagger.description = `Duplica o registro como orçamento/OS em aberto (itens, parcelas, vendedores). Exige 017.12; 409 com DESABILITAR_DUPLICAR_ORCA = S.` */

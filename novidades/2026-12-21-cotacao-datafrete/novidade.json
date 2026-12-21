@@ -1,0 +1,9 @@
+{
+  "titulo": "Cotação de frete Datafrete no orçamento e no pedido",
+  "descricao": "Para quem usa a Datafrete: o orçamento e o pedido ganharam o botão \"Cotar frete\", ao lado da transportadora. Ele consulta as transportadoras com o CEP do cliente e o peso e as medidas dos produtos e mostra as opções com prazo, previsão de entrega e valor. Ao escolher uma, a transportadora, a previsão de entrega e o valor do frete são preenchidos, e o número da cotação fica gravado no pedido.\nOnde fica: no orçamento ou pedido, card Frete e transporte. A ligação com a Datafrete é feita em Parâmetros e Configurações > Integrações > Datafrete, por empresa, e cada transportadora recebe o seu \"Código no Datafrete\" em Cadastros > Fornecedores, seção Integrações.\nUma opção sem fornecedor com o código da Datafrete aparece na lista, mas não pode ser escolhida. Se faltar peso ou medida em algum produto, a tela avisa quais corrigir.\nPermissão da configuração: 1014.01 e 1014.03 (Aba Venda e Faturamento > Supervisor > 1014 - Parâmetros das integrações).",
+  "modulo": 1,
+  "data_inicio": "2026-12-21",
+  "data_fim": "2027-01-20",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-integracao-datafrete/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
