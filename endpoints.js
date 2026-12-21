@@ -297,6 +297,8 @@ module.exports = function (app) {
     app.use('/etiqueta_produto', require('./routes/vendas/etiqueta_produto'));
     // Etiquetas do configurador (modelos em mm, PDF de pedidos, faturamentos e caixas da separação): docs/etiquetas/02_fase1_api.md
     app.use('/etiquetas', require('./routes/geral/etiquetas'));
+    // Mala direta de clientes (Utilitários > Etiquetas > 086 - Clientes): listagem; o PDF sai por /etiquetas/gerar (origem CLIENTE)
+    app.use('/mala_direta/clientes', require('./routes/mala_direta/clientes'));
     app.use('/modelo_produto', require('./routes/vendas/modelo_produto'));
     app.use('/produto_alteracao', require('./routes/vendas/produto_alteracao'));
     app.use('/servico', require('./routes/compra/servico'));
