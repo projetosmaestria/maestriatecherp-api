@@ -182,7 +182,47 @@ function criarCliente(conf, opcoes = {}) {
         }
     }
 
-    return { chamar, conf };
+    /**
+     * Baixa um arquivo por URL completa (XML da nota do Full pelo invoiceLink, etapa 3). O token só vai quando o link é
+     * da própria API da AnyMarket (mesmo endereço da base); link de outro lugar (armazenamento do marketplace) vai sem ele.
+     * Devolve o texto. Erro: ErroAnyMarket. Uma tentativa a mais em falha de rede ou 5xx.
+     */
+    async function baixar(url) {
+        const destino = String(url || '').trim();
+        if (!/^https?:\/\//i.test(destino)) throw new ErroAnyMarket('link do arquivo inválido', 0);
+        if (!chamadaPermitida(destino, env)) {
+            throw new ErroAnyMarket('As chamadas à AnyMarket estão desligadas neste servidor (falta liberar no servidor da API: ANYMARKET_LIBERADO=S).', 0, { desligado: true });
+        }
+        const mesmaApi = (() => { try { return new URL(destino).origin === new URL(conf.urlBase).origin; } catch (e) { return false; } })();
+        const rotaLog = `download ${(() => { try { return new URL(destino).pathname.slice(0, 120); } catch (e) { return ''; } })()}`;
+        for (let tentativa = 1; ; tentativa += 1) {
+            const inicio = Date.now();
+            let resposta = null;
+            let erroRede = null;
+            try {
+                resposta = await fetch(destino, {
+                    method: 'GET', timeout: tempoLimite,
+                    headers: { Accept: 'application/xml, text/xml, */*', ...(mesmaApi ? { platform: PLATAFORMA, ...(await autenticacao()) } : {}) },
+                });
+            } catch (e) {
+                if (e instanceof ErroAnyMarket) throw e;
+                erroRede = e;
+            }
+            const duracaoMs = Date.now() - inicio;
+            if (erroRede || (resposta && resposta.status >= 500)) {
+                const motivo = erroRede ? (erroRede.type === 'request-timeout' ? 'tempo esgotado' : (erroRede.code || 'falha de rede')) : `HTTP ${resposta.status}`;
+                registrarLog({ empresaId: conf.empresaId, metodo: 'GET', caminho: rotaLog, status: resposta ? resposta.status : 0, duracaoMs, tentativa, origem, erro: motivo });
+                if (tentativa < 2) { await esperar(esperaAntes(tentativa)); continue; }
+                throw new ErroAnyMarket(`não foi possível baixar o arquivo (${motivo})`, resposta ? resposta.status : 0, { rede: !resposta });
+            }
+            const conteudo = await resposta.text();
+            registrarLog({ empresaId: conf.empresaId, metodo: 'GET', caminho: rotaLog, status: resposta.status, duracaoMs, tentativa, origem, ...(resposta.ok ? {} : { erro: `HTTP ${resposta.status}` }) });
+            if (!resposta.ok) throw new ErroAnyMarket(`o link do arquivo respondeu ${resposta.status}`, resposta.status);
+            return conteudo;
+        }
+    }
+
+    return { chamar, baixar, conf };
 }
 
 module.exports = { criarCliente, chamadaPermitida, montarUrl, esperaAntes, mensagemDaAnyMarket, ErroAnyMarket, TENTATIVAS };
