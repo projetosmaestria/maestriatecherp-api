@@ -278,7 +278,7 @@ module.exports.dashboardAcoes = {
 	contatos: rotaCliente('carregar os contatos do cliente', async (req, res, ctx, c) => {
 		if (!ctx.pode.contatos) return negar(res, P_DASH.contatos, 'consultar os contatos efetuados', CAMINHO_482);
 		if (c.outro && !ctx.pode.contatos_outros_ver) return negar(res, P_DASH.contatos_outros_ver, 'ver os contatos efetuados dos clientes de outros vendedores', CAMINHO_482);
-		res.json(await acoes.contatos(c, ctx));
+		res.json(await acoes.contatos(c, ctx, { offset: req.query.offset }));
 	}),
 	incluirContato: rotaCliente('gravar o contato efetuado', async (req, res, ctx, c) => {
 		if (!ctx.pode.contatos_novo) return negar(res, P_DASH.contatos_novo, 'registrar contatos efetuados', CAMINHO_482);
