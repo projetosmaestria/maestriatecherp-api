@@ -4,6 +4,7 @@ const verificarjwt = require('../../middlewares/verificarjwt');
 const plug4market = require('../../controllers/integracao/plug4market');
 const pedidosP4m = require('../../controllers/integracao/plug4market_pedidos');
 const filaP4m = require('../../controllers/integracao/plug4market_fila');
+const catalogoP4m = require('../../controllers/integracao/plug4market_catalogo');
 
 /* Xkey Marketplace (hub Plug4Market): configuração por empresa, teste de conexão, log e canais de venda (489).
    Permissões: 1014 - Parâmetros das integrações (.01 consultar, .03 alterar, .06 testar) e 489 - Canais de venda.
@@ -53,6 +54,64 @@ router.delete('/canais/:id', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Integrações']
        #swagger.description = 'Exclui o canal. 409 com os usos (integrações, faturamento, anúncios, pedidos): inative em vez de excluir. 489.04.' */
     plug4market.excluirCanal(req, res);
+});
+
+// Etapa 6a: Mais ações > Xkey Marketplace dos cadastros (consultar 1014.01/315.01; gravar 1014.03/315.03/433.74; enviar 433.74)
+router.get('/catalogo/:tipo/:id', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Integrações']
+       #swagger.description = 'Anúncios da Xkey Marketplace do registro (tipo = produto, grade ou padronizado; id = código do SAX) em cada empresa com a integração e liberada ao usuário: { tipo, id, descricao, descricao_ecommerce, ativo, grade (só produto), tipos_saldo, canais (canais de venda cadastrados), fotos (produto e padronizado: [{ codigo, seq, descricao, enviar S/N }]; grade: null), pode_alterar, pode_enviar, empresas: [{ empresa_id, empresa_nome, integracao_ativa, processado_por, tabela_padrao_id, tabela_padrao_nome, canais_padrao [ids], sku_sugerido, configurado, anuncios: [{ id, sku, descricao, tabela_preco_id, tabela_preco_nome, prazo_adicional, saldo_fixo, tipo_saldo (SALDO_REAL|DISPONIVEL|RESERVA|RESERVA_PERCENTUAL), ativo, ativo_painel, canais: [{ id, canal_id, canal_nome, canal_codigo, tipo_listagem, canal_ativo, tabela_preco_id, tabela_preco_nome, anuncio_ml }] }] }] }. 404 tipo ou registro inexistente. 1014.01 ou 315.01.' */
+    catalogoP4m.anuncios(req, res);
+});
+router.put('/catalogo/:tipo/:id', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Integrações']
+       #swagger.description = 'Grava os anúncios nas empresas enviadas (as demais ficam como estão): { empresas: [{ empresa_id, anuncios: [{ id? (anúncio existente), sku (vazio = a integração gera), descricao, tabela_preco_id, prazo_adicional (0 a 999), saldo_fixo, tipo_saldo, ativo S/N, ativo_painel S/N, canais: [{ id?, canal_id, tabela_preco_id (obrigatória), anuncio_ml (só produto e padronizado) }] }] }], fotos?: [{ codigo, enviar S/N }] }. Anúncio que não vem é excluído (com os canais); os demais são atualizados pelo ID. Numa transação, com o log de alteração no registro. 422 com a lista: empresa sem a integração ou não liberada, SKU repetido/longo/inválido, canal ou tabela inexistente, canal repetido, anúncio de outro registro, e SKU já usado por outro registro na mesma empresa (usados). 409 sem empresa com a integração. Responde como o GET, com message. 1014.03, 315.03 ou 433.74.' */
+    catalogoP4m.salvarAnuncios(req, res);
+});
+router.post('/catalogo/:tipo/:id/enviar', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Integrações']
+       #swagger.description = 'Enviar agora: põe na fila produto, anúncio e fotos (grade: cada produto ativo dela; padronizado: padronizado, anúncio e fotos) nas empresas liberadas com a integração ligada e anúncio ativo. Empresas processadas pelo SAX desktop: ele envia nos próximos minutos. Empresas processadas pelo SAX Web (etapa 6b): até 30 pendências são enviadas na hora (o resultado vem em envio: { enviadas, erros, aguardando, itens: [{ objeto, id_objeto, empresa, ok, aguardar, mensagem }] }; envio null quando ficam para a próxima rodada da fila). { message, pendencias, empresas, empresas_web, envio }. 409 sem anúncio ativo, sem empresa ligada ou grade sem produto ativo. 433.74.' */
+    catalogoP4m.enviar(req, res);
+});
+// Etapa 6c: buscar canais na Xkey Marketplace pelo SKU (por anúncio, sem gravar) e em massa por empresa (gravando)
+router.post('/catalogo/:tipo/:id/canais/buscar', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Integrações']
+       #swagger.description = 'Buscar canais de um anúncio (botão "Anúncios/Canais" do desktop): lê o SKU na Xkey Marketplace (GET /products/{sku}) e devolve os canais enviados no corpo acrescidos dos que a loja já tem, sem gravar (a tela mostra e o usuário grava). Corpo: { empresa_id, sku, canais: [{ id?, canal_id, tabela_preco_id, anuncio_ml }] }. Canal da loja (salesChannels, menos o 7) vira o canal de venda ativo de mesmo código, com a tabela padrão da integração; cada anúncio do Mercado Livre (mercadoLivreAds) preenche o canal do Mercado Livre do mesmo tipo de listagem sem código ou inclui o canal ativo desse tipo. Resposta: { message, alterado, empresa_id, sku, canais (formato do GET /catalogo), incluidos, atualizados, avisos }. 404 quando o SKU não está na loja; 502 com a mensagem da loja; 422 sem empresa ou SKU. 1014.03, 315.03 ou 433.74.' */
+    catalogoP4m.buscarCanais(req, res);
+});
+router.post('/empresa/:id/canais/buscar', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Integrações']
+       #swagger.description = 'Atualizar canais dos produtos (em massa, por empresa): para cada anúncio de produto e de padronizado com SKU, lê o SKU na Xkey Marketplace e grava os canais que faltam (só acrescenta; mesmas regras do buscar por anúncio), com o log de alteração de cada registro alterado. Corpo: { tabela_preco_id (obrigatória: tabela dos canais incluídos), canal_id? (canal de venda do SAX: busca só esse canal) }. Até 20 anúncios responde com o resultado { message, total, consultados, anuncios_alterados, canais_incluidos, anuncios_ml, nao_encontrados, erros, avisos }; acima disso responde 202 { message, total, notificacao_id, segundo_plano } e avisa no sino ao terminar. 409 se já estiver rodando para a empresa. 1014.03, 315.03 ou 433.74.' */
+    catalogoP4m.buscarCanaisEmMassa(req, res);
+});
+router.get('/categorias/:tipo/:id', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Integrações']
+       #swagger.description = 'Categorias da Xkey Marketplace do grupo ou subgrupo (tipo = grupo ou subgrupo; o subgrupo pelo ID): { tipo, id, descricao, ativo, principal (categoria principal, para todas as empresas), pode_alterar, empresas: [{ empresa_id, empresa_nome, integracao_ativa, processado_por, categorias: [{ id, alternative_id, descricao }] }] }. 1014.01 ou 315.01.' */
+    catalogoP4m.categorias(req, res);
+});
+router.put('/categorias/:tipo/:id', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Integrações']
+       #swagger.description = 'Grava { principal? (código da categoria principal; vazio limpa), empresas: [{ empresa_id, categorias: [alternative_id] }] }: troca as categorias personalizadas de cada empresa enviada. Só categorias do último nível que estão na árvore da loja em cache (GET /empresa/:id/categorias-loja). 422 com a lista. Log de alteração no grupo/subgrupo. 1014.03, 315.03 ou 433.74.' */
+    catalogoP4m.salvarCategorias(req, res);
+});
+router.get('/empresa/:id/categorias-loja', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Integrações']
+       #swagger.description = 'Árvore de categorias personalizadas da loja na Xkey Marketplace (cache da empresa): { empresa_id, atualizada, categorias: [{ id, parent (vazio = raiz), alternative_id, texto, filhos S/N }] }. atualizar=1 lê de novo na Xkey Marketplace (GET /custom-categories e os filhos) e troca o cache (1014.03, 315.03 ou 433.74; 502 com a mensagem da loja). Sem atualizar: 1014.01 ou 315.01.' */
+    catalogoP4m.categoriasLoja(req, res);
+});
+router.get('/caracteristica/:id', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Integrações']
+       #swagger.description = 'Característica de grade na Xkey Marketplace: { id, descricao, campo (COR|TAMANHO|VOLTAGEM|SABOR|GENERO|CAMPO_EXTRA ou vazio: em que campo da variação o valor vai), campos, tipos_atributo, itens: [{ item, valor, valor_reduzido }], pode_alterar, empresas: [{ empresa_id, empresa_nome, integracao_ativa, processado_por, codigos: [{ item, codigo }] }] }. 1014.01 ou 315.01.' */
+    catalogoP4m.caracteristica(req, res);
+});
+router.put('/caracteristica/:id', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Integrações']
+       #swagger.description = 'Grava { campo? (vazio = não vai à variação), empresas: [{ empresa_id, codigos: [{ item, codigo }] }] }: troca os códigos de cada empresa enviada (código vazio sai). 422 com a lista (valor de outra característica, repetido, código longo). Log de alteração na característica. 1014.03, 315.03 ou 433.74.' */
+    catalogoP4m.salvarCaracteristica(req, res);
+});
+router.get('/empresa/:id/atributos', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Integrações']
+       #swagger.description = 'Atributos da loja na Xkey Marketplace de um tipo (tipo = COR, TAMANHO, SABOR, VOLTAGEM, POTENCIA ou MODELO; GET /attributes?type=N), para associar aos valores da característica: { empresa_id, tipo, atributos: [{ id, valor }] }. 502 com a mensagem da loja. 1014.03, 315.03 ou 433.74.' */
+    catalogoP4m.atributos(req, res);
 });
 
 // Etapa 4: pedidos lidos do marketplace (433.75 sincronizar/reprocessar, 433.76 descartar)

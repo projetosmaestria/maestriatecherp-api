@@ -3,18 +3,20 @@
 No código e no banco: `plug4market`. Para o usuário: sempre **Xkey Marketplace**. Molde: Magento 2
 (`docs/integracao_magento2/`).
 
-## Situação (28/11/2026)
+## Situação (19/12/2026)
 
 | Etapa | O que é | Situação |
 |---|---|---|
 | 0 | Revisão e script do banco | Pronto (`scripts_banco/script_integracao_plug4market.sql` + `versao_sax/`); aplicado só no demo |
 | 1 | Cliente HTTP, autenticação, simulador, testar conexão | Pronto |
 | 2 | Tela de configuração (`param/integracoes/xkey-marketplace`), Loja de integrações, dados do demo | Pronto |
-| 3 | Fila web: estoque, preço, confirmação, nota (com a etiqueta), rastreio e entrega | Enviado (29/11/2026, `tarefa/xkey-marketplace`) |
-| 4 | Importação de pedidos + tela de pedidos | Enviado (29/11/2026, `tarefa/xkey-marketplace`) |
+| 3 | Fila web: estoque, preço, confirmação, nota (com a etiqueta), rastreio e entrega | Na master (enviado em 29/11/2026, `tarefa/xkey-marketplace`) |
+| 4 | Importação de pedidos + tela de pedidos | Na master (enviado em 29/11/2026, `tarefa/xkey-marketplace`) |
 | 5 | Fulfillment | Depois |
-| 6 | Catálogo/anúncios, fotos por URL, "Buscar canais" | Depois (até lá no desktop) |
-| 8 | Desktop pula as empresas `PROCESSADO_POR = 'WEB'` | Enviado (newsax `tarefa/xkey-marketplace`, falta compilar e testar) |
+| 6a | Mais ações > Xkey Marketplace nos cadastros: anúncios e canais por empresa (produto, grade, padronizado), fotos marcadas, categorias do grupo e do subgrupo, códigos das características; "Enviar agora" | Enviado (19/12/2026, `tarefa/xkey-marketplace-catalogo`) |
+| 6b | Envio do catálogo pela web (produto, anúncio do Mercado Livre, fotos por URL, padronizado) | Enviado (19/12/2026, mesmo ramo) |
+| 6c | "Buscar canais" por SKU (no anúncio) e em massa (tela da integração) | Enviado (19/12/2026, mesmo ramo) |
+| 8 | Desktop pula as empresas `PROCESSADO_POR = 'WEB'` | No develop do newsax; falta compilar e testar |
 
 **Piloto: base `rem`** — nada foi alterado nela; aplicar o script e configurar só quando o piloto for marcado.
 
@@ -163,10 +165,103 @@ permissões 403, 404, 422, gravação só das colunas existentes, volta ao deskt
   espera, sem gastar tentativa, em vez de mandar uma data inválida.
 - Testes: `test/geral/plug4market_fila.test.js` e `plug4market_pedidos.test.js`.
 
+## Etapa 6a (19/12/2026)
+
+Decisões aprovadas em 19/12/2026 (todas as recomendações): entregas 6a (vínculos), 6b (envio pela web) e 6c (buscar canais);
+permissões sem código novo (consultar 1014.01/315.01, gravar 1014.03/315.03/433.74, enviar 433.74 — descrição da 433.74
+ampliada); anúncios atualizados pelo ID e canais pela diferença (o desktop apagava e recriava); SKU repetido na empresa = 422
+(mesmo tipo; produto × padronizado entre si); fotos marcadas na própria janela (a grade não envia fotos, como no desktop);
+padronizado continua como produto simples (6b: com `productId` no anúncio do Mercado Livre); anúncio inativo é pulado sem
+parar os demais (6b); grupo/subgrupo sem a flag "Ativo" (o envio nunca a leu; o valor gravado fica), árvore só com o último
+nível e a categoria principal na mesma janela; "Atualizar categorias" troca o cache da empresa; característica com o campo da
+variação e os códigos por empresa (código apagado sai; só a empresa enviada é trocada); colunas e filtro "Anúncio"/"SKU" em
+Produtos só com a integração ativa; desktop sem mudança.
+
+- Levantamento do desktop: `TFrmProdutoFilialPlug4Market` (+ `...Canais`), `TFrmGrupoFilialPlug4Market`,
+  `TFrmCaracteristicaFilialPlug4Market` e `TFrmPesquisaAtributosPlug4Market` (pasta `_Shared/integracoes/Plug4Market/`);
+  nenhuma delas conferia permissão.
+- Banco: `scripts_banco/script_plug4market_catalogo.sql` (SKU de 100 na grade e no padronizado; sai a chave estrangeira que
+  ligava o anúncio da grade e do padronizado a `cad_prod`; órfãos → NULL; chaves únicas em canais, grupo/subgrupo por empresa
+  e códigos das características, com os repetidos apagados; índice e limpeza do cache de categorias).
+- API: `services/integracao/plug4market/{anuncios,categorias,caracteristicas}.js` e `controllers/integracao/plug4market_catalogo.js`
+  (rotas `/integracao/plug4market/catalogo/:tipo/:id`, `/categorias/:tipo/:id`, `/caracteristica/:id`,
+  `/empresa/:id/categorias-loja` e `/empresa/:id/atributos`). Chamadas à loja (categorias e atributos) com o cliente da
+  empresa: na empresa do desktop só login, sem gravar token. "Enviar agora" põe PRODUTO/ANUNCIO/FOTO (ou PADRONIZADO/...) na
+  fila (desde a 6b, também nas empresas da web, que enviam na hora).
+- Produtos: coluna e filtro avançado "Anunciado na Xkey Marketplace" (anúncio com integrar marcado) e "SKU na Xkey
+  Marketplace" (os SKUs do produto em qualquer empresa), marcados `xkeymarketplace: true` em `controllers/compra/produto_filtros.js`
+  e escondidos por `permissaoDosCampos` quando nenhuma empresa liberada ao usuário tem a integração ligada.
+- Front: `public/dist/js/helpers/xkeymarketplace_catalogo.js` (Mais ações > Xkey Marketplace em Produtos, Grades,
+  Padronizados, Serviços padronizados, Grupos, Subgrupos e Características de grade).
+- Simulador: `GET /custom-categories`, `/custom-categories/:id` e `/attributes?type=N`.
+- Testes: `test/geral/plug4market_catalogo.test.js` e `test/geral/produto_filtros_xkey.test.js`.
+
+## Etapa 6b (19/12/2026)
+
+O catálogo das empresas com `PROCESSADO_POR = 'WEB'` passa a ser enviado pela web, pela mesma fila (`fila.js`, objetos
+PRODUTO, ANUNCIO_PRODUTO, FOTO_PRODUTO, PADRONIZADO, ANUNCIO_PADRONIZADO, FOTO_PADRONIZADO em `OBJETOS_WEB`), em
+`services/integracao/plug4market/catalogo_envio.js` — levantamento de `integrarProduto`, `integrarAnuncioProduto`,
+`integrarFotoProduto`, `integrarPadronizado`, `integrarAnuncioPadronizado` e `integrarFotoPadronizado`
+(`uIntegracaoPlug4Market.pas`).
+
+- Cadastro: `POST /products` (anúncio sem SKU: SKU gerado pela regra "SKU do produto", padronizado com "p", sufixo A, B...
+  quando outro anúncio de produto ou padronizado da empresa já o usa; gravado no anúncio) ou `PUT /products/{sku}` com o
+  cadastro completo (nome, categoria principal do subgrupo/grupo + personalizadas da empresa, marca, descrição pelo campo da
+  integração, peso × fator, medidas pelas características, garantia, EAN de 13 dígitos, origem, NCM, estoque pela regra do
+  envio de estoque, canais menos o Mercado Livre, preço e promoção com "Integrar preço"; padronizado pelo valor total).
+  Produto de grade: `productId` = SKU da grade (anúncio ativo da grade na empresa ou a regra) e variação pelos códigos da
+  característica de grade na empresa (cor, tamanho, voltagem, sabor, gênero; metafields Altura/Largura/Comprimento + Campo extra).
+  Registro ligado à empresa (linha `*_plug4market_filial`) sem anúncio: o anúncio é criado com o SKU gerado (como o desktop).
+- Anúncio do Mercado Livre (canal 7): `POST /products/announcements` e o id devolvido em `mercadoLivreAds` (CLASSICO =
+  gold_special, PREMIUM = gold_pro) gravado no canal; com o id, `PUT /products/{sku}/announcements`. Anúncio sem SKU espera o
+  cadastro (aguardar, sem gastar tentativa).
+- Fotos: só por URL — `API_URL_PUBLICA` + `/cnpj/<cnpj>` + `/produto/foto/arquivo/<código>` ou
+  `/padronizado_cadastro/foto/<código>` (rotas públicas, sem login), as marcadas, na ordem; com "Fotos dos produtos" em FTP
+  a pendência para com o aviso (erro definitivo), assim como sem `API_URL_PUBLICA`.
+- Diferenças conscientes: anúncio inativo pulado sem parar os demais; SKU informado na web que a loja não tem (PUT 404) é
+  criado por POST; sem preço na tabela (com "Integrar preço") é erro em vez de enviar 0; canal sem tabela usa a do anúncio.
+- "Enviar agora" (`POST /integracao/plug4market/catalogo/:tipo/:id/enviar`): põe na fila de todas as empresas com anúncio
+  ativo; nas da web envia na hora até 30 pendências (`envio` na resposta, com o resultado de cada uma) e o resto fica para a
+  rodada da fila / "Sincronizar agora". A situação "catalogo" da fila passa a valer só para objeto que a web não conhece.
+- Simulador: `POST /products`, `PUT /products/:sku` com cadastro e `images`, `POST /products/announcements` e
+  `PUT /products/:sku/announcements` (mercadoLivreAds).
+- Testes: `test/geral/plug4market_catalogo_envio.test.js` (+ ajustes em `plug4market_fila` e `plug4market_catalogo`).
+
+## Etapa 6c (19/12/2026)
+
+"Buscar canais" pelo SKU (`services/integracao/plug4market/canais_busca.js`), levantado de
+`TFrmProdutoFilialCanaisPlug4Market.btnAnunciosCanaisClick` e `TFrmParametroPlug4Market.sbAtualizarCanaisVendasProdutosClick`:
+`GET /products/{sku}` → `salesChannels` (códigos) e `mercadoLivreAds`.
+
+- Canal da loja (menos o 7) vira o canal de venda ativo de mesmo código (`canais_vendas_plug4market.CANAL_VENDA_ID`, o de
+  menor ID), se o anúncio ainda não tem canal com esse código. Cada anúncio do Mercado Livre que não está em nenhum canal
+  preenche o primeiro canal do Mercado Livre sem código com o mesmo tipo de listagem (gold_special = CLASSICO, gold_pro =
+  PREMIUM) ou inclui o canal ativo do Mercado Livre desse tipo com o código. Só acrescenta; nada é tirado.
+- Por anúncio: botão "Buscar canais na loja" no cartão do anúncio (Mais ações > Xkey Marketplace) →
+  `POST /integracao/plug4market/catalogo/:tipo/:id/canais/buscar` `{ empresa_id, sku, canais }` devolve os canais sem gravar,
+  com a tabela padrão da integração nos incluídos; a tela mostra e o usuário salva (como o desktop). 404 se a loja não tem o SKU.
+- Em massa: bloco "Buscar os canais dos anúncios na loja" na seção Canais de venda da tela da integração →
+  `POST /integracao/plug4market/empresa/:id/canais/buscar` `{ tabela_preco_id (obrigatória), canal_id? }`: anúncios de produto
+  e de padronizado da empresa com SKU, gravando direto, com o log de alteração de cada registro alterado. Até 20 anúncios
+  responde com o resultado; acima disso, 202 e segue em segundo plano com a notificação no sino (link para a tela da
+  integração); 409 se já estiver rodando para a empresa.
+- Permissão: 1014.03, 315.03 ou 433.74 (gravar). Vale também para empresa processada pelo SAX desktop (só leitura na loja,
+  login sem gravar token).
+- Diferenças conscientes: código de canal sem canal de venda ativo no SAX vira aviso (o desktop gravava canal 0); não repete
+  canal de mesmo código; anúncio do Mercado Livre cujo canal já está no anúncio com outro código vira aviso; em massa inclui
+  os padronizados (o desktop só os produtos); sem tabela escolhida no por anúncio, vale a do canal.
+- Simulador: `POST /_simulador/produto { sku, salesChannels, mercadoLivreAds... }`; o GET devolve `salesChannels` em números.
+- Testes: `test/geral/plug4market_canais_busca.test.js`.
+
 ## Pendências
 
 - Etapas 3/4, fora desta entrega: faturamento fulfillment e Estoca (etapa 5), comissão marketplace ao importar
   (`TComissaoMarketplaceUtils`), IPI "por dentro" com "Calcular o IPI no pedido" (hoje só aviso), "Separar os produtos
   automaticamente", impressão da etiqueta na web (só busca e grava).
-- Etapa 8: enviada no desktop (newsax, ramo `tarefa/xkey-marketplace`; pula empresas `PROCESSADO_POR = 'WEB'`, coluna ausente vale DESKTOP); falta compilar e testar. Script do banco gravado na versao_script_sax como 4.3.6.0 (29/11/2026).
-- Post da wiki `saxweb-integracao-xkey-marketplace` (o botão Ajuda já aponta para ele) e o artefato de refatoração.
+- Etapa 8: no develop do desktop (newsax; pula empresas `PROCESSADO_POR = 'WEB'`, coluna ausente vale DESKTOP); falta compilar e testar. Script do banco gravado na versao_script_sax como 4.3.6.0 (29/11/2026).
+- Etapa 6 (6a–6c): merge dos PRs api #157, saxweb3.0 #146 e saxweb-ia #45.
+- Piloto na base `rem`: aplicar o script e configurar a empresa quando o piloto for marcado.
+- Medição no 241 dos vínculos das tabelas de anúncios (falta um acesso ao banco que funcione).
+
+Feitos: post da wiki `saxweb-integracao-xkey-marketplace` (id 7981, revisado a cada etapa até a 6c) e o artefato de
+refatoração (Parâmetros > Xkey Marketplace e as ações dos cadastros).

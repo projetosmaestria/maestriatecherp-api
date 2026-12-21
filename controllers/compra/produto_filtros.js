@@ -118,6 +118,11 @@ const CUSTO_COMPOSICAO = () => `(SELECT SUM((COALESCE(ce.QUANTIDADE, 0) + COALES
 // "Informação" (APLICACAO) é blob gravado em latin1 pelo desktop
 const INFORMACAO = 'CONVERT(p.APLICACAO USING latin1)';
 
+// Xkey Marketplace: anúncio ativo (integrar marcado) e os SKUs do produto em qualquer empresa (cadastro compartilhado)
+const XM_ANUNCIOS = "FROM produto_plug4market_anuncio xa WHERE xa.PRODUTO_ID = p.CODIGO AND TRIM(IFNULL(xa.PLUG4MARKET_ID, '')) <> ''";
+const XM_ANUNCIO = `IF(EXISTS (SELECT 1 ${XM_ANUNCIOS} AND IFNULL(xa.INTEGRAR_PLUG4MARKET, 'S') <> 'N'), 'S', 'N')`;
+const XM_SKU = `(SELECT GROUP_CONCAT(DISTINCT TRIM(xa.PLUG4MARKET_ID) ORDER BY TRIM(xa.PLUG4MARKET_ID) SEPARATOR ', ') ${XM_ANUNCIOS})`;
+
 const CAMPOS = {
 	// Identificação
 	codigo: { rotulo: 'Código', grupo: 'Identificação', tipo: 'numero', sql: 'p.CODIGO' },
@@ -252,6 +257,10 @@ const CAMPOS = {
 	cm_cubico: { rotulo: 'Volume', grupo: 'Logística', tipo: 'numero', unidade: 'cm³', sql: 'p.cm_cubico' },
 	volumes: { rotulo: 'Volumes', grupo: 'Logística', tipo: 'numero', sql: 'p.VOLUMES' },
 	garantia: { rotulo: 'Garantia', grupo: 'Logística', tipo: 'numero', unidade: 'meses', sql: 'p.GARANTIA' },
+
+	// Xkey Marketplace (Mais ações > Xkey Marketplace): só com a integração ligada em alguma empresa liberada ao usuário
+	xm_anuncio: { rotulo: 'Anunciado na Xkey Marketplace', grupo: 'Integrações', tipo: 'sn', xkeymarketplace: true, sql: XM_ANUNCIO },
+	xm_sku: { rotulo: 'SKU na Xkey Marketplace', grupo: 'Integrações', tipo: 'texto', xkeymarketplace: true, sql: XM_SKU },
 };
 
 /*
@@ -326,6 +335,8 @@ const COLUNAS = {
 	cm_cubico: { rotulo: 'Volume (cm³)', grupo: 'Logística', tipo: 'quantidade', sql: 'p.cm_cubico' },
 	volumes: { rotulo: 'Volumes', grupo: 'Logística', tipo: 'quantidade', sql: 'p.VOLUMES' },
 	garantia: { rotulo: 'Garantia (meses)', grupo: 'Logística', tipo: 'numero', sql: 'p.GARANTIA' },
+	xm_anuncio: { rotulo: 'Anunciado na Xkey Marketplace', grupo: 'Integrações', tipo: 'sn', xkeymarketplace: true, sql: XM_ANUNCIO },
+	xm_sku: { rotulo: 'SKU na Xkey Marketplace', grupo: 'Integrações', tipo: 'texto', xkeymarketplace: true, sql: XM_SKU },
 };
 
 // Filtros prontos: exemplos e ponto de partida (podem ser abertos, ajustados e salvos com outro nome)
@@ -434,15 +445,32 @@ async function colunasCompletas() {
 	return { ...COLUNAS, ...(await editora() ? COLUNAS_EDITORA : {}), ...extras, ...await extensoes.colunasGrid() };
 }
 
-/** (chave, campo) => o usuário pode usar o campo. */
+/** A Xkey Marketplace está ligada em alguma empresa liberada ao usuário (falha ao consultar = desligada). */
+async function xkeyMarketplaceAtiva(req) {
+	try {
+		const ativas = (await require('../../services/integracao/plug4market/anuncios').empresasDaIntegracao()).filter((e) => e.ativo);
+		if (!ativas.length) return false;
+		const permitidas = await filiais.permitidas(req);
+		return ativas.some((e) => permitidas === null || permitidas.includes(e.empresa));
+	} catch (erro) {
+		return false;
+	}
+}
+
+/**
+ * (chave, campo) => o usuário pode usar o campo. Campos de integração (`xkeymarketplace: true`) só existem com a
+ * integração ligada em alguma empresa liberada (regra dos campos de integração: ocultar, e não avisar).
+ */
 async function permissaoDosCampos(req) {
 	const custos = await helper.verificarPermissao(PERMISSAO_CUSTOS, req.userId);
+	const xkey = await xkeyMarketplaceAtiva(req);
 	// Permissões próprias dos campos dos módulos instalados (conferidas uma vez)
 	const outras = {};
 	for (const c of Object.values({ ...await extensoes.camposFiltro(), ...await extensoes.colunasGrid() })) {
 		if (c.permissao && c.permissao !== PERMISSAO_CUSTOS && outras[c.permissao] === undefined) outras[c.permissao] = await helper.verificarPermissao(c.permissao, req.userId);
 	}
-	return (chave, campo) => !campo.permissao || (campo.permissao === PERMISSAO_CUSTOS ? custos : !!outras[campo.permissao]);
+	return (chave, campo) => (!campo.xkeymarketplace || xkey)
+		&& (!campo.permissao || (campo.permissao === PERMISSAO_CUSTOS ? custos : !!outras[campo.permissao]));
 }
 
 /** Opções das listas pequenas (a de fornecedor é buscada na tela). */

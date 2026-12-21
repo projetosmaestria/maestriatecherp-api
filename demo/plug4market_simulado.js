@@ -24,6 +24,14 @@
 //        "Erro ao gerar etiqueta... Tente novamente em alguns minutos", como a Plug4Market devolve quando ainda não gerou)
 //   GET  /products/:sku | PUT /products/:sku { productId, sku?, stock, crossDockingDays } ou { price, salePrice,
 //        saleDateStart, saleDateEnd, salesChannels } — preço e estoque (SKU desconhecido → 404; SKU em recusarSkus → 400)
+//   POST /products { sku, productId, productName, name, price, stock, ... } cadastro (etapa 6b; SKU que já existe → 400
+//        "Produto já cadastrado na plataforma", como a Plug4Market); PUT /products/:sku também grava o cadastro e as
+//        fotos ({ images: [endereços http(s)] })
+//   POST /products/announcements { saleChannel: 7, announcements: [{ sku, productId, price, listingType, ... }] } cria o
+//        anúncio do Mercado Livre (id MLB..., listingTypeId gold_special = CLASSICO, gold_pro = PREMIUM), devolvido em
+//        mercadoLivreAds do GET /products/:sku; PUT /products/:sku/announcements { announcementId, price, ... } altera
+//   GET  /custom-categories | /custom-categories/:id       árvore de categorias personalizadas (raiz e filhos de um nó)
+//   GET  /attributes?type=N                                atributos (0 cor, 1 tamanho, 2 sabor, 3 voltagem, 4 potência, 6 modelo)
 // Pedidos de exemplo para a importação (etapa 4): um que aparece duas vezes na mesma listagem (P4M-1016, repetido), um com
 // SKU que não existe no SAX (P4M-1017, P4M-NAO-EXISTE), um com SKU ligado a dois produtos no demo (P4M-1018, P4M-DUP-006),
 // um de canal com etiqueta (P4M-1019, canal 26) e um kit (P4M-1020).
@@ -35,6 +43,9 @@
 //        loja passam a ser recusados: força a renovação), limitePorMinuto, etiquetaIndisponivel: n (as próximas n etiquetas
 //        vêm "com erro"), recusarSkus: [skus] (PUT do produto → 400) },
 //   POST /_simulador/pedido { ...campos } (acrescenta pedido fictício; devolve o pedido).
+//   POST /_simulador/produto { sku, ...campos } (cria ou altera o produto da loja, ex.: salesChannels: [3, 26] e
+//        mercadoLivreAds: [{ id, listingTypeId }], para testar o "Buscar canais" da etapa 6c).
+// O GET /products/:sku devolve salesChannels como lista de códigos (números), como a Plug4Market.
 const http = require('http');
 
 const USUARIO = 'demo@xkeymarketplace.ficticio';
@@ -42,6 +53,27 @@ const SENHA = 'senha-ficticia-p4m';
 const LOJAS = ['11222333000181', '11222333000262']; // CNPJs das empresas 1 e 2 do demo (fictícios)
 const POR_PAGINA = 10;
 const STATUS = ['CREATED', 'APPROVED', 'INVOICED', 'SHIPPED', 'COMPLETED', 'CANCELED'];
+
+// Árvore de categorias personalizadas da loja (fictícia): { id, parent ('#' = raiz), alternativeId, text, children }
+const CATEGORIAS = [
+  { id: 'c1', parent: '#', alternativeId: 'MODA', text: 'Moda', children: true },
+  { id: 'c11', parent: 'c1', alternativeId: 'MODA-CAMISETAS', text: 'Camisetas', children: false },
+  { id: 'c12', parent: 'c1', alternativeId: 'MODA-CALCADOS', text: 'Calçados', children: true },
+  { id: 'c121', parent: 'c12', alternativeId: 'MODA-CALCADOS-TENIS', text: 'Tênis', children: false },
+  { id: 'c122', parent: 'c12', alternativeId: 'MODA-CALCADOS-SANDALIAS', text: 'Sandálias', children: false },
+  { id: 'c2', parent: '#', alternativeId: 'CASA', text: 'Casa e decoração', children: true },
+  { id: 'c21', parent: 'c2', alternativeId: 'CASA-COZINHA', text: 'Cozinha', children: false },
+  { id: 'c3', parent: '#', alternativeId: 'FERRAMENTAS', text: 'Ferramentas', children: false },
+];
+// Atributos por tipo (GET /attributes?type=N: 0 cor, 1 tamanho, 2 sabor, 3 voltagem, 4 potência, 6 modelo)
+const ATRIBUTOS = {
+  0: [{ id: '1001', value: 'Azul' }, { id: '1002', value: 'Preto' }, { id: '1003', value: 'Branco' }, { id: '1004', value: 'Vermelho' }],
+  1: [{ id: '2001', value: 'P' }, { id: '2002', value: 'M' }, { id: '2003', value: 'G' }, { id: '2004', value: 'GG' }],
+  2: [{ id: '3001', value: 'Morango' }, { id: '3002', value: 'Chocolate' }],
+  3: [{ id: '4001', value: '110V' }, { id: '4002', value: '220V' }, { id: '4003', value: 'Bivolt' }],
+  4: [{ id: '5001', value: '500W' }],
+  6: [{ id: '6001', value: 'Padrão' }],
+};
 
 const p2 = (n) => String(n).padStart(2, '0');
 const iso = (ms) => { const d = new Date(ms); return `${d.getUTCFullYear()}-${p2(d.getUTCMonth() + 1)}-${p2(d.getUTCDate())}T${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}:${p2(d.getUTCSeconds())}Z`; };
@@ -63,6 +95,9 @@ const CANAIS = [
 ];
 // Canais em que o marketplace gera a etiqueta (os mesmos do desktop, TPedido.getImprimeEtiquetaPlug4Market)
 const CANAIS_COM_ETIQUETA = ['1', '2', '4', '5', '6', '7', '26', '36'];
+// Campos do cadastro do produto aceitos no POST/PUT (etapa 6b)
+const CAMPOS_CADASTRO = ['productName', 'name', 'categoryId', 'customCategory', 'active', 'brand', 'description', 'weight', 'height', 'width', 'length',
+  'warranty', 'ean', 'origin', 'ncm', 'metafields', 'color', 'size', 'flavor', 'voltage', 'gender', 'productId'];
 const PRODUTOS = [
   { sku: 'P4M-ARG-001', nome: 'Argamassa colante AC-II 20 kg', price: 34.9, stock: 120 },
   { sku: 'P4M-REJ-002', nome: 'Rejunte flexível cinza 1 kg', price: 18.5, stock: 300 },
@@ -139,7 +174,7 @@ function dadosIniciais() {
   kit.totalAmount = r2(310.9 + kit.shippingCost);
   kit.discount = 0;
   pedidos.push(kit);
-  return { pedidos, produtos: [...PRODUTOS, PRODUTO_DUP].map((p) => ({ sku: p.sku, productId: p.sku, name: p.nome, price: p.price, salePrice: null, stock: p.stock, crossDockingDays: 0, salesChannels: [] })) };
+  return { pedidos, produtos: [...PRODUTOS, PRODUTO_DUP].map((p) => ({ sku: p.sku, productId: p.sku, name: p.nome, price: p.price, salePrice: null, stock: p.stock, crossDockingDays: 0, salesChannels: [], mercadoLivreAds: [] })) };
 }
 
 function criar() {
@@ -188,6 +223,15 @@ function criar() {
       if (c.expirarTokens) { tokensLoja = new Map(); delete c.expirarTokens; }
       config = { ...config, ...c };
       return responder(res, 200, config);
+    }
+    if (rota === '_simulador/produto' && M === 'POST') {
+      const c = corpo || {};
+      const sku = String(c.sku || '').trim();
+      if (!sku) return erro(res, 400, 'sku obrigatório');
+      let p = dados.produtos.find((y) => y.sku === sku);
+      if (!p) { p = { sku, productId: sku, price: 0, salePrice: null, stock: 0, crossDockingDays: 0, salesChannels: [], mercadoLivreAds: [] }; dados.produtos.push(p); }
+      Object.assign(p, c);
+      return responder(res, 200, p);
     }
     if (rota === '_simulador/pedido' && M === 'POST') {
       const n = dados.pedidos.length;
@@ -298,11 +342,26 @@ function criar() {
       if (p.status !== 'SHIPPED') return erro(res, 400, 'O pedido precisa estar enviado (SHIPPED) para ser entregue');
       p.deliveredAt = c.deliveredAt || iso(Date.now()); p.status = 'COMPLETED'; tocar(); return responder(res, 200, {});
     }
+    // Catálogo (etapa 6a): categorias personalizadas da loja e atributos (como a Plug4Market: lista na raiz e, para cada nó
+    // com children=true, GET /custom-categories/{id} devolve os filhos)
+    if (rota === 'custom-categories' && M === 'GET') {
+      return responder(res, 200, CATEGORIAS.filter((c) => c.parent === '#'));
+    }
+    if ((x = rota.match(/^custom-categories\/([^/]+)$/)) && M === 'GET') {
+      const id = decodeURIComponent(x[1]);
+      if (!CATEGORIAS.some((c) => c.id === id)) return erro(res, 404, 'Categoria não encontrada');
+      return responder(res, 200, CATEGORIAS.filter((c) => c.parent === id));
+    }
+    if (rota === 'attributes' && M === 'GET') {
+      const tipo = url.searchParams.get('type');
+      if (!(tipo in ATRIBUTOS)) return erro(res, 400, 'type inválido');
+      return responder(res, 200, ATRIBUTOS[tipo]);
+    }
     if ((x = rota.match(/^products\/([^/]+)$/)) && (M === 'GET' || M === 'PUT')) {
       const sku = decodeURIComponent(x[1]);
       const p = dados.produtos.find((y) => y.sku === sku);
       if (!p) return erro(res, 404, 'Produto não encontrado');
-      if (M === 'GET') return responder(res, 200, p);
+      if (M === 'GET') return responder(res, 200, { ...p, salesChannels: (p.salesChannels || []).map((y) => (y && typeof y === 'object' ? Number(y.id) : Number(y))).filter((n) => n > 0) });
       if ((config.recusarSkus || []).includes(sku)) return erro(res, 400, `Produto ${sku} bloqueado no canal (simulado)`);
       const c = corpo || {};
       if (c.stock !== undefined) {
@@ -315,7 +374,48 @@ function criar() {
         p.price = Number(c.price);
       }
       for (const k of ['salePrice', 'saleDateStart', 'saleDateEnd', 'salesChannels']) if (c[k] !== undefined) p[k] = c[k];
+      if (c.images !== undefined) {
+        if (!Array.isArray(c.images) || c.images.some((u) => !/^https?:\/\//i.test(String(u)))) return erro(res, 400, 'images deve ser uma lista de endereços http(s)');
+        p.images = c.images.map(String);
+      }
+      for (const k of CAMPOS_CADASTRO) if (c[k] !== undefined) p[k] = c[k];
       return responder(res, 200, p);
+    }
+    if (rota === 'products' && M === 'POST') {
+      const c = corpo || {};
+      const sku = String(c.sku || '').trim();
+      if (!sku) return erro(res, 400, 'sku é obrigatório');
+      if (dados.produtos.some((y) => y.sku === sku)) return erro(res, 400, `Produto ${sku} já cadastrado na plataforma`);
+      if (!String(c.name || '').trim()) return erro(res, 400, 'name é obrigatório');
+      if (c.price !== undefined && !(Number(c.price) > 0)) return erro(res, 400, 'price deve ser maior que zero');
+      const p = { sku, productId: String(c.productId || sku), price: Number(c.price) || 0, salePrice: null, stock: Number(c.stock) || 0, crossDockingDays: Number(c.crossDockingDays) || 0, salesChannels: [], mercadoLivreAds: [] };
+      for (const k of ['salePrice', 'saleDateStart', 'saleDateEnd', 'salesChannels', ...CAMPOS_CADASTRO]) if (c[k] !== undefined) p[k] = c[k];
+      dados.produtos.push(p);
+      return responder(res, 201, p);
+    }
+    if (rota === 'products/announcements' && M === 'POST') {
+      const c = corpo || {};
+      const lista = Array.isArray(c.announcements) ? c.announcements : [];
+      if (Number(c.saleChannel) !== 7 || !lista.length) return erro(res, 400, 'saleChannel 7 e announcements são obrigatórios');
+      for (const a of lista) {
+        const p = dados.produtos.find((y) => y.sku === String(a.sku || ''));
+        if (!p) return erro(res, 404, `Produto ${a.sku} não encontrado`);
+        if (!(Number(a.price) > 0)) return erro(res, 400, 'price deve ser maior que zero');
+        p.mercadoLivreAds = p.mercadoLivreAds || [];
+        dados.sequenciaML = (dados.sequenciaML || 4000) + 1;
+        p.mercadoLivreAds.push({ id: `MLB${dados.sequenciaML}`, listingTypeId: String(a.listingType || '').toUpperCase() === 'PREMIUM' ? 'gold_pro' : 'gold_special', price: Number(a.price), title: a.productName || p.name || '' });
+      }
+      return responder(res, 201, {});
+    }
+    if ((x = rota.match(/^products\/([^/]+)\/announcements$/)) && M === 'PUT') {
+      const p = dados.produtos.find((y) => y.sku === decodeURIComponent(x[1]));
+      if (!p) return erro(res, 404, 'Produto não encontrado');
+      const c = corpo || {};
+      const ad = (p.mercadoLivreAds || []).find((y) => y.id === String(c.announcementId || ''));
+      if (!ad) return erro(res, 404, `Anúncio ${c.announcementId} não encontrado`);
+      if (c.price !== undefined) { if (!(Number(c.price) > 0)) return erro(res, 400, 'price deve ser maior que zero'); ad.price = Number(c.price); }
+      if (c.productName) ad.title = c.productName;
+      return responder(res, 200, ad);
     }
     return erro(res, 404, 'Cannot ' + M + ' /' + rota);
   }
@@ -340,7 +440,7 @@ function criar() {
   };
 }
 
-module.exports = { criar, dadosIniciais, montarPedido, USUARIO, SENHA, LOJAS, CANAIS, CANAIS_COM_ETIQUETA, PRODUTOS, PRODUTO_DUP, SKU_INEXISTENTE, STATUS };
+module.exports = { criar, dadosIniciais, montarPedido, USUARIO, SENHA, LOJAS, CANAIS, CANAIS_COM_ETIQUETA, PRODUTOS, PRODUTO_DUP, SKU_INEXISTENTE, STATUS, CATEGORIAS, ATRIBUTOS };
 
 if (require.main === module) {
   const p = Number(process.argv[2]) || 3093;
