@@ -140,7 +140,7 @@ router.post('/:id/disciplina/estornar', verificarjwt, exigir('1059.04'), (req, r
 router.get('/:id/turmas_reposicao', verificarjwt, exigir('1059.06'), (req, res) => {
     /* #swagger.tags = ['Pedagogia - Pautas de chamada'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Turmas do mesmo curso (empresas liberadas, não encerradas) onde repor a aula, com a próxima aula prevista da mesma disciplina e os dias de aula.` */
+    /* #swagger.description = `Onde repor a aula: { turmas: do mesmo curso (empresas liberadas, não encerradas), com a próxima aula prevista da mesma disciplina e os dias de aula; salas: das empresas liberadas, as da empresa da aula primeiro }.` */
     acoes.turmasReposicao(req, res);
 });
 

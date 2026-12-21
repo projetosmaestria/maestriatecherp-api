@@ -75,7 +75,7 @@ module.exports = {
 		aluno: (v) => (/^\d+$/.test(v) ? [`EXISTS (SELECT 1 FROM ${banco()}.pauta_aula fa WHERE fa.LIG_ID_PAUTA = ${P}.ID_PAUTA AND fa.LIG_ID_ALUNO = :filtro_aluno)`, { filtro_aluno: Number(v) }] : null),
 	},
 	ordenacoes: {
-		codigo: `${P}.ID_PAUTA`, data: `${P}.AULA_DATA`, hora: `${P}.AULA_HORA`, nome_turma: 't.DESCRICAO', nome_curso: 'nome_curso',
+		codigo: `${P}.ID_PAUTA`, data: `TIMESTAMP(${P}.AULA_DATA, IFNULL(${P}.AULA_HORA, '00:00:00'))`, hora: `${P}.AULA_HORA`, nome_turma: 't.DESCRICAO', nome_curso: 'nome_curso',
 		nome_disciplina: 'nome_disciplina', nome_professor: 'nome_professor', nome_empresa: 'nome_empresa', situacao: 'situacao',
 		qtd_alunos: 'qtd_alunos', presentes: 'presentes', faltas: 'faltas', perc_presenca: 'perc_presenca', frequente: `${P}.FREQUENTE`,
 		evasao: `${P}.EVASAO`, disciplina_finalizada: 'disciplina_finalizada', minutos: `${P}.AULA_TEMPO`, data_alteracao: `${P}.DATA_ALTERACAO`,

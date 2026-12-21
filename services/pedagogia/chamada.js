@@ -17,7 +17,7 @@ const statusPedido = require('../vendas/status_pedido');
  *     usuário acertado pela API — e o Log de status (services/vendas/status_pedido.js, rotina única da troca);
  *   - FREQUENTE da aula = alunos da chamada cujo status conta frequência (cad_status.FREQUENCIA_ALUNO_TURMA); EVASAO =
  *     FREQUENTE menos o da aula lançada anterior da turma pela data (na primeira, o da última aula lançada da turma de
- *     origem) — o desktop usava a linha anterior pelo código, inclusive pré-pautas;
+ *     origem; sem turma de origem, 0) — o desktop usava a linha anterior pelo código, inclusive pré-pautas;
  *   - status da turma pelos parâmetros da empresa da turma: todas as disciplinas finalizadas → LIG_ID_STATUS_TURMA03;
  *     senão _02 ("em andamento"), sem tirar a turma do status de finalizada (o desktop lia o parâmetro sem a empresa e
  *     voltava a turma para "em andamento" a cada gravação).
@@ -147,9 +147,10 @@ async function recalcularFrequencia({ consultar, executar, PED, PRI, PUB }, { pa
 		WHERE t.ID_TURMA = :turma ORDER BY po.AULA_DATA DESC, po.AULA_HORA DESC, po.ID_PAUTA DESC LIMIT 1`, { turma });
 	const aulas = await consultar(`SELECT ID_PAUTA id, FREQUENTE frequente, EVASAO evasao FROM ${PED}.pauta
 		WHERE LIG_ID_TURMA = :turma AND SITUACAO_PAUTA = 'True' ORDER BY AULA_DATA, AULA_HORA, ID_PAUTA`, { turma });
-	let anterior = origem ? Number(origem.frequente) || 0 : 0;
+	// Primeira aula: compara com a última da turma de origem; sem origem, não há evasão (0)
+	let anterior = origem ? Number(origem.frequente) || 0 : null;
 	for (const a of aulas) {
-		const evasao = (Number(a.frequente) || 0) - anterior;
+		const evasao = anterior === null ? 0 : (Number(a.frequente) || 0) - anterior;
 		if (evasao !== Number(a.evasao)) await executar(`UPDATE ${PED}.pauta SET EVASAO = :evasao WHERE ID_PAUTA = :id`, { id: a.id, evasao });
 		anterior = Number(a.frequente) || 0;
 	}

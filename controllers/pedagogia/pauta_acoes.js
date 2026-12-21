@@ -141,10 +141,16 @@ async function lancamento(req, res) {
 		const [gravados, elegiveis, conteudos, reposicoes, horario, podeData, podeLancar, podeAlterar] = await Promise.all([
 			consultar(`SELECT pa.ID_CONTROLE controle, pa.LIG_ID_CONTRATO contrato, pa.LIG_ID_ALUNO aluno, IFNULL(c.NOME, '') nome,
 				IF(pa.PRESENCA = 'True', 'S', 'N') presente, IF(pa.FALTA_JUSTIFICADA = 'True', 'S', 'N') justificada, IFNULL(pa.FALTA_JUSTIFICATIVA, '') justificativa,
-				IF(pa.REPOSICAO = 'True' OR EXISTS (SELECT 1 FROM ${PED()}.pauta_aula_reposicao r WHERE r.LIG_ID_PAUTA_AULA = pa.ID_CONTROLE), 'S', 'N') com_reposicao,
+				IF(pa.REPOSICAO = 'True' OR r.ID_REPOSICAO IS NOT NULL, 'S', 'N') com_reposicao,
+				r.ID_REPOSICAO reposicao, IF(r.TIPO_REPOSICAO = 1, 'OUTRA_TURMA', IF(r.TIPO_REPOSICAO = 2, 'DIA_ESPECIAL', NULL)) tipo_reposicao,
+				DATE_FORMAT(r.DATA_REPOSICAO, '%Y-%m-%d') data_reposicao, TIME_FORMAT(r.HORA_INICIO, '%H:%i') hora_reposicao,
+				IF(r.PRESENCA = 'True', 'S', IF(r.PRESENCA = 'False', 'N', '')) presente_reposicao, IFNULL(tr.DESCRICAO, '') turma_reposicao,
+				IFNULL(pa.FALTAS_CONSECUTIVAS, 0) faltas_consecutivas, IFNULL(pa.EVASAO, 'N') evasao,
 				IFNULL(TRIM(st.DESCRICAO), '') nome_status, IFNULL(st.COR, 0) cor_status
 				FROM ${PED()}.pauta_aula pa LEFT JOIN ${PUB()}.cad_clie c ON c.CODIGO = pa.LIG_ID_ALUNO
 				LEFT JOIN ${PRI()}.cad_orca o ON o.CODIGO = pa.LIG_ID_CONTRATO LEFT JOIN ${PUB()}.cad_status st ON st.CODIGO = o.STATUS
+				LEFT JOIN ${PED()}.pauta_aula_reposicao r ON r.ID_REPOSICAO = (SELECT MAX(r2.ID_REPOSICAO) FROM ${PED()}.pauta_aula_reposicao r2 WHERE r2.LIG_ID_PAUTA_AULA = pa.ID_CONTROLE)
+				LEFT JOIN ${PED()}.turma tr ON tr.ID_TURMA = r.LIG_ID_TURMA
 				WHERE pa.LIG_ID_PAUTA = :pauta ORDER BY c.NOME`, { pauta: aula.codigo }),
 			chamada.elegiveis(consultar, ctx(), { turma: aula.turma, disciplina: aula.disciplina, data: dataAula }),
 			conteudosDa(consultar, { disciplina: aula.disciplina, turma: aula.turma, pauta: aula.codigo }),
@@ -590,7 +596,9 @@ async function turmasReposicao(req, res) {
 			FROM ${PED()}.turma t WHERE t.LIG_ID_CURSO = :curso AND t.ID_TURMA <> :turma
 			  AND (t.DATA_TERMINO IS NULL OR t.DATA_TERMINO = '0000-00-00' OR t.DATA_TERMINO >= CURDATE()) ${await filiais.condicao(req, empresaTurma)}
 			ORDER BY proxima_aula IS NULL, proxima_aula, t.DESCRICAO`, { curso: aula.curso, turma: aula.turma, disciplina: aula.disciplina });
-		res.json(lista);
+		const salas = await consultar(`SELECT s.ID_SALA valor, s.DESCRICAO texto, s.LIG_ID_EMPRESA empresa FROM ${PED()}.sala s
+			WHERE IFNULL(s.SITUACAO, 'True') <> 'False' ${await filiais.condicao(req, 's.LIG_ID_EMPRESA')} ORDER BY s.LIG_ID_EMPRESA = :empresa DESC, s.DESCRICAO`, { empresa: aula.empresa || 0 }).catch(() => []);
+		res.json({ turmas: lista, salas });
 	} catch (erro) {
 		falha(res, erro, 'Erro ao listar as turmas para reposição');
 	}
