@@ -19,7 +19,9 @@ const { QueryTypes } = require('sequelize');
  *     ativos de qualquer empresa e de qualquer tipo);
  *   - término = data da última aula (o desktop gravava o dia seguinte);
  *   - limite de 2 anos a partir do início: horário que nunca acontece ou carga que não cabe responde 422 em vez de
- *     ficar em laço.
+ *     ficar em laço;
+ *   - disciplina finalizada na turma (pauta.SITUACAO_DISCIPLINA, Pedagogia > Pautas de chamada) não gera mais aulas
+ *     previstas (decisão 11 de Pautas, 21/12/2026).
  *
  * Sub-pacotes (turma_horario.LIG_ID_SUBPACOTE, 0 = sem sub-pacote): com horários de dois ou mais sub-pacotes, cada
  * sub-pacote segue a própria fila (as disciplinas dele em curso_disciplina, pela prioridade) só nos horários dele; os
@@ -179,7 +181,9 @@ async function dadosDaTurma(consultar, { PED, turma, empresaSql }) {
 		consultar(`SELECT cd.LIG_ID_DISCIPLINA disciplina, cd.LIG_ID_PACOTESUB subpacote, cd.PRIORIDADE prioridade,
 			COALESCE((SELECT ROUND(SUM(TIME_TO_SEC(a.DURACAO)) / 60) FROM ${PED}.aula a WHERE a.LIG_ID_DISCIPLINA = cd.LIG_ID_DISCIPLINA), 0) carga
 			FROM ${PED}.curso_disciplina cd
-			WHERE cd.LIG_ID_CURSO = :curso AND cd.LIG_ID_PACOTE = :pacote ORDER BY cd.PRIORIDADE, cd.ID_CONTROLE`, { curso: t.curso, pacote: t.pacote }),
+			WHERE cd.LIG_ID_CURSO = :curso AND cd.LIG_ID_PACOTE = :pacote
+			  AND NOT EXISTS (SELECT 1 FROM ${PED}.pauta pf WHERE pf.LIG_ID_TURMA = :turma AND pf.LIG_ID_DISCIPLINA = cd.LIG_ID_DISCIPLINA AND pf.SITUACAO_DISCIPLINA = 'True')
+			ORDER BY cd.PRIORIDADE, cd.ID_CONTROLE`, { curso: t.curso, pacote: t.pacote, turma }),
 		consultar(`SELECT DATE_FORMAT(p.AULA_DATA, '%Y-%m-%d') data, TIME_FORMAT(p.AULA_HORA, '%H:%i') hora,
 			ROUND(TIME_TO_SEC(p.AULA_TEMPO) / 60) tempo, p.LIG_ID_DISCIPLINA disciplina, p.PRE_PAUTA_MANUAL = 'S' manual
 			FROM ${PED}.pauta p WHERE p.LIG_ID_TURMA = :turma AND p.AULA_DATA IS NOT NULL AND ${MANTIDA('p', PED)}`, { turma }),
