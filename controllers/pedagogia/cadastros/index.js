@@ -7,8 +7,8 @@ const { compilar, catalogoPublico, ErroFiltro } = require('../../../utils/filtro
 const colunasGrid = require('../../../utils/colunas_grid');
 
 /*
- * Cadastros da Pedagogia (módulo Pedagogia, menus Cursos e Disciplinas do SAX desktop: u_menupedagogico / uMenuSax >
- * Movimentações > Cursos): cursos, pacotes, sub-pacotes e disciplinas (com as aulas). Um só motor (listagem
+ * Cadastros da Pedagogia (módulo Pedagogia, menus Cursos, Disciplinas e Salas de Aula do SAX desktop: u_menupedagogico /
+ * uMenuSax > Movimentações > Cursos): cursos, pacotes, sub-pacotes, disciplinas (com as aulas) e salas. Um só motor (listagem
  * com busca, filtros rápidos, filtro avançado, colunas escolhidas, detalhe, inclusão, alteração e exclusão com
  * auditoria e bloqueio por uso) e uma definição por cadastro em ./<cadastro>.js, no molde de controllers/ppcp/cadastros.
  *
@@ -24,7 +24,9 @@ const colunasGrid = require('../../../utils/colunas_grid');
  *   zeroOculto, somenteLeitura, select(), joins(), busca: { textos, codigos }, filtros: { param: (v) => [sql, repl] | null },
  *   ordenacoes, ordemPadrao, campos(), colunas(), atalhos, opcoes(ctx), datas: { cadastro, alteracao },
  *   montar(body, ctx) => { dados, listas? }, unico?: [{ colunas, mensagem, escopo?(dados) }],
- *   detalhar?(registro, ctx), gravarListas?(codigo, listas, ctx), usos(), semUso, rotulos, paraLog(r), descricao(r)
+ *   detalhar?(registro, ctx), gravarListas?(codigo, listas, ctx), usos(), semUso, rotulos, paraLog(r), descricao(r),
+ *   restricao?(req) => ' AND ...' (registro que pertence a uma empresa: só as liberadas ao usuário entram na listagem,
+ *   e ler, alterar ou excluir uma de empresa não liberada responde 404)
  * }
  */
 
@@ -107,9 +109,10 @@ function saida(registro) {
 	return registro;
 }
 
-async function detalhar(def, codigo, transaction) {
+async function detalhar(def, codigo, transaction, req) {
 	if (def.zeroOculto && !Number(codigo)) return null;
-	const [registro] = await consultar(`SELECT ${def.select(ctx())} ${de(def)} WHERE ${def.alias}.${def.pk} = :codigo`, { codigo }, transaction);
+	const restricao = def.restricao && req ? await def.restricao(req) : '';
+	const [registro] = await consultar(`SELECT ${def.select(ctx())} ${de(def)} WHERE ${def.alias}.${def.pk} = :codigo ${restricao}`, { codigo }, transaction);
 	if (!registro) return null;
 	if (def.detalhar) await def.detalhar(registro, { ...ctx(), consultar: (s, r) => consultar(s, r, transaction) });
 	return registro;
@@ -169,6 +172,10 @@ function criarControlador(def) {
 			const where = [];
 			const repl = {};
 			if (semZero(def)) where.push(semZero(def));
+			if (def.restricao) {
+				const restricao = await def.restricao(req);
+				if (restricao) where.push(restricao.replace(/^\s*AND\s+/i, ''));
+			}
 
 			const texto = String(q.texto || '').trim();
 			if (texto) {
@@ -221,7 +228,7 @@ function criarControlador(def) {
 
 	async function read(req, res) {
 		try {
-			const registro = await detalhar(def, Number(helper.verificarDecodificarPk(req.params.id)) || 0);
+			const registro = await detalhar(def, Number(helper.verificarDecodificarPk(req.params.id)) || 0, undefined, req);
 			if (!registro) return res.status(404).json({ message: naoEncontrado(def) });
 			res.json(saida(registro));
 		} catch (erro) {
@@ -233,7 +240,7 @@ function criarControlador(def) {
 	async function resumo(req, res) {
 		try {
 			const codigo = Number(helper.verificarDecodificarPk(req.params.id)) || 0;
-			const registro = await detalhar(def, codigo);
+			const registro = await detalhar(def, codigo, undefined, req);
 			if (!registro) return res.status(404).json({ message: naoEncontrado(def) });
 			res.json(saida(def.resumo ? await def.resumo(registro, ctx(), req) : registro));
 		} catch (erro) {
@@ -291,7 +298,7 @@ function criarControlador(def) {
 	async function update(req, res) {
 		try {
 			const codigo = Number(helper.verificarDecodificarPk(req.params.id)) || 0;
-			const atual = await detalhar(def, codigo);
+			const atual = await detalhar(def, codigo, undefined, req);
 			if (!atual) return res.status(404).json({ message: naoEncontrado(def) });
 
 			const { dados, listas, problemas } = await validar(req, codigo, atual);
@@ -333,7 +340,7 @@ function criarControlador(def) {
 			const codigos = [...new Set(String(req.params.id).split(',').map((c) => Number(helper.verificarDecodificarPk(c)) || 0).filter(Boolean))];
 			const registros = [];
 			for (const codigo of codigos) {
-				const r = await detalhar(def, codigo);
+				const r = await detalhar(def, codigo, undefined, req);
 				if (r) registros.push(r);
 			}
 			if (!registros.length) return res.status(404).json({ message: naoEncontrado(def) });
@@ -373,6 +380,7 @@ const DEFINICOES = {
 	pacotes: require('./pacotes'),
 	sub_pacotes: require('./sub_pacotes'),
 	disciplinas: require('./disciplinas'),
+	salas: require('./salas'),
 };
 
 const controladores = {};

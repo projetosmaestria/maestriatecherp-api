@@ -1,7 +1,7 @@
 const helper = require('../utils/helper.util');
 
 /*
- * Permissões das rotas da Pedagogia (módulo Pedagógico do catálogo, grupos "Cursos" e "Disciplinas"): responde 403 com o caminho de
+ * Permissões das rotas da Pedagogia (módulo Pedagógico do catálogo, grupos "Cursos", "Disciplinas" e "Salas de Aula"): responde 403 com o caminho de
  * liberação antes de chegar ao controller. Supervisor e acesso restrito passam (helper.verificarPermissao).
  *
  *   router.post('/', verificarjwt, exigir('1055.02'), ...)
@@ -11,6 +11,7 @@ const ITENS = {
 	1055: ['Cursos', '1055 - Cursos'],
 	1056: ['Cursos', '1056 - Pacotes e sub-pacotes'],
 	1057: ['Disciplinas', '1057 - Disciplinas'],
+	1058: ['Salas de Aula', '1058 - Salas de aula'],
 };
 const FUNCOES = {
 	'1055.02': ['Novo', 'cadastrar cursos'],
@@ -22,6 +23,9 @@ const FUNCOES = {
 	'1057.02': ['Novo', 'cadastrar disciplinas'],
 	'1057.03': ['Alterar', 'alterar disciplinas'],
 	'1057.04': ['Excluir', 'excluir disciplinas'],
+	'1058.02': ['Novo', 'cadastrar salas de aula'],
+	'1058.03': ['Alterar', 'alterar salas de aula'],
+	'1058.04': ['Excluir', 'excluir salas de aula'],
 };
 const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Pedagógico';
 
