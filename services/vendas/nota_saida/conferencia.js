@@ -357,10 +357,19 @@ async function conferir(n, { req, transaction = null, hoje }) {
 	if (geraFinanceiro && empresa && sn(empresa.PROJETO_OBRIGATORIO) && !n.projeto) erros.push('Informe o projeto (obrigatório nesta empresa).');
 	if (geraFinanceiro && empresa && sn(empresa.ATIVIDADE_OBRIGATORIA) && !n.atividade) erros.push('Informe a atividade do projeto (obrigatória nesta empresa).');
 	if (n.atividade && !n.projeto) erros.push('Escolha o projeto da atividade.');
+	// Centro de custo e plano informados precisam existir (revisão do banco de 18/12/2026: havia códigos órfãos em cad_nf)
+	if (n.depart) {
+		const [cc] = await b.consultar(`SELECT CODIGO FROM ${b.PRI()}.centro_custo WHERE CODIGO = :c`, { c: n.depart }, transaction);
+		if (!cc) erros.push(`O centro de custo ${n.depart} não existe.`);
+	}
 
 	// Financeiro: plano, forma de pagamento, responsável financeiro, adicional e parcelas
 	const plano = n.plano || num(tr && tr.CENTRO_CUSTO);
 	if (geraFinanceiro && !plano) erros.push('Informe o plano financeiro dos títulos (a transação não tem um padrão).');
+	if (!geraFinanceiro && n.plano) {
+		const pl = await dados.plano(n.plano, transaction);
+		if (!pl) erros.push(`O plano financeiro ${n.plano} não existe.`);
+	}
 	if (geraFinanceiro && plano) {
 		const pl = await dados.plano(plano, transaction);
 		if (!pl) erros.push(`O plano financeiro ${plano} não existe.`);

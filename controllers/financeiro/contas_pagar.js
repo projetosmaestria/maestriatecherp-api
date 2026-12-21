@@ -139,6 +139,34 @@ async function validar(dados, inclusao, req = null, atual = null) {
   }
   if (veio("valor") && !(parseFloat(dados.valor) > 0)) erros.push("Informe o valor (maior que zero).");
   if (veio("vencimento") && !dataOuVazio(dados.vencimento)) erros.push("Informe o vencimento.");
+  erros.push(...(await codigosInexistentes(dados, veio)));
+  return erros;
+}
+
+/**
+ * Códigos de vínculo que não existem na tabela de origem (plano, centro, tipo de pagamento, comprador, projeto e
+ * atividade). 0 ou vazio é "sem vínculo", como no desktop. Sem esta conferência nasciam os órfãos achados na revisão
+ * do banco de 18/12/2026 (plano e projeto inexistentes em ct_pagar).
+ */
+const VINCULOS = [
+  { campo: "centro_custo", nome: "Plano financeiro", tabela: (p) => `${p}_principal.plano_financeiro`, chave: "CODIGO" },
+  { campo: "depart", nome: "Centro de custo", tabela: (p) => `${p}_principal.centro_custo`, chave: "CODIGO" },
+  { campo: "tipo_pagamento", nome: "Tipo de pagamento", tabela: (p) => `${p}_financeiro.tip_rece`, chave: "CODIGO" },
+  { campo: "comprador", nome: "Comprador", tabela: (p) => `${p}_publico.cad_vend`, chave: "CODIGO" },
+  { campo: "id_projeto", nome: "Projeto", tabela: (p) => `${p}_publico.projeto`, chave: "ID_PROJETO" },
+  { campo: "id_atividade", nome: "Atividade", tabela: (p) => `${p}_publico.projeto_atividades`, chave: "ID_ATIVIDADE" },
+];
+
+async function codigosInexistentes(dados, veio) {
+  const erros = [];
+  const prefixo = bancoEmpresa.prefixo();
+  for (const v of VINCULOS) {
+    if (!veio(v.campo)) continue;
+    const codigo = Number(dados[v.campo]) || 0;
+    if (codigo <= 0) continue;
+    const [linha] = await consultarPrincipal(`SELECT 1 AS existe FROM ${v.tabela(prefixo)} WHERE ${v.chave} = :codigo LIMIT 1`, { codigo });
+    if (!linha) erros.push(`${v.nome} ${codigo} não encontrado.`);
+  }
   return erros;
 }
 
@@ -740,7 +768,8 @@ module.exports.update = async function (req, res) {
 
     CAMPOS_BAIXA.forEach((c) => delete dados[c]);
     if (dados.id_projeto === "") { dados.id_projeto = null; }
-    if (dados.depart === "") { dados.depart = null; }
+    // Sem centro de custo: 0, como o desktop (a coluna não aceita nulo)
+    if (dados.depart === "" || dados.depart === null) { dados.depart = 0; }
 
     const erros = await validar(dados, false, req, foundItem.toJSON());
     if (erros.length) return respostaValidacao(res, erros);
@@ -821,8 +850,8 @@ module.exports.delete = async function (req, res) {
     let estornadas = 0;
     await db_financeiro.transaction(async (transaction) => {
       if (pagamento.titulos.length) estornadas = await comissaoPagamento.estornarComissoes(transaction, pagamento);
-      const excluidos = await ContasPagar.destroy({ where: { codigo: { [Op.in]: list_ids } }, transaction });
-      if (excluidos !== list_ids.length) throw new Error("A quantidade excluída não confere; nada foi excluído.");
+      // Exclui também rateio, históricos, alçada e remessa não enviada do título (services/financeiro/contas_pagar.js)
+      await ContasPagarService.excluir(list_ids, transaction);
     });
     for (const c of list_ids) {
       const registro = antes.get(c);
