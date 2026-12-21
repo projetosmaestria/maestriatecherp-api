@@ -122,7 +122,8 @@ describe('Fotos pelo parÃ¢metro GRAVAR_FOTO (CadProdutos.pas)', () => {
 		process.env.CAMINHO_FOTOS = pasta;
 		expect(fotos.resolverPasta('C:/XKEY-SAX/IMAGENSPRODUTOS/')).toBe(pasta);
 		delete process.env.CAMINHO_FOTOS;
-		expect(fotos.resolverPasta('C:/XKEY-SAX/IMAGENSPRODUTOS/')).toBe('');
+		// Pasta do parâmetro que não existe no servidor (uma que existisse nesta máquina, como C:/XKEY-SAX, mudaria o resultado).
+		expect(fotos.resolverPasta(path.join(pasta, 'sem-pasta-no-servidor', 'IMAGENSPRODUTOS'))).toBe('');
 		expect(fotos.resolverPasta(Buffer.from(`${pasta}\0`, 'latin1'))).toBe(pasta);
 	});
 	test('situaÃ§Ã£o para a tela: aviso no modo C sem pasta', () => {
