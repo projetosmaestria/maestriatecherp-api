@@ -145,3 +145,11 @@ Código: `services/integracao/anymarket/webhook.js`, `controllers/integracao/any
 Correção achada nos testes desta etapa: sem login (rotina de 5 minutos e notificações), o pedido era gravado com o
 usuário 0 e falhava na chave estrangeira `cad_orca.LIG_ID_USUARIO → cad_vend`. Agora vale o logado, senão o vendedor do
 pedido, senão o primeiro supervisor ativo (também na observação do cancelamento e no faturamento do Full).
+
+## Ajuste do histórico da configuração (21/12/2026)
+O histórico de alterações da configuração (Integrações > AnyMarket) mostrava os códigos gravados. Agora mostra
+"código - nome" nas tabelas de preços, características, transação, série e plano do Full, tipo de recebimento, forma de
+pagamento, setor, tipo de pedido, vendedor padrão, transportadora padrão, setores de estoque e vendedores por
+marketplace, e o texto da tela nas listas (quem processa, cálculo do estoque, pedidos pagos como, data do pedido, código
+do produto, tipo de anúncio). Os nomes são lidos uma vez, depois de gravar, para o "antes" e o "depois": nome trocado em
+outra tela não aparece como alteração. Código sem cadastro fica só com o número. Os registros antigos do log ficam como estão.
