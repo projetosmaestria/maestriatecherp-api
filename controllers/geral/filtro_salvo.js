@@ -711,6 +711,23 @@ const TELAS = {
 		const c = require('../../services/vendas/regra_comissao/catalogo');
 		return { nome: 'Regras de comissão', campos: c.campos(), permitido: async () => () => true };
 	},
+	// Editora > Cadastro
+	editora_tipos_periodico: () => {
+		const s = require('../../services/editora/tipo_periodico');
+		return { nome: 'Tipos de periódico', campos: s.campos(), permitido: async () => () => true };
+	},
+	editora_periodicidades: () => {
+		const s = require('../../services/editora/periodicidade');
+		return { nome: 'Periodicidades', campos: s.campos(), permitido: async () => () => true };
+	},
+	editora_periodicos: () => {
+		const s = require('../../services/editora/periodico');
+		return { nome: 'Periódicos', campos: s.campos(), permitido: async () => () => true };
+	},
+	editora_midias: () => {
+		const s = require('../../services/editora/midia');
+		return { nome: 'Mídias', campos: s.campos(), permitido: async () => () => true };
+	},
 	caracteristicas: () => {
 		const c = require('../../services/vendas/caracteristica/catalogo');
 		return { nome: 'Características de produtos', campos: c.campos(), permitido: async () => () => true };

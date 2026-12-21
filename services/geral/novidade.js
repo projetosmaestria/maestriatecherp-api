@@ -48,6 +48,7 @@ const MODULOS = {
 	7: 'Gerenciamento de Projetos',
 	8: 'Imobiliária',
 	9: 'PPCP',
+	10: 'Editora',
 	11: 'Parâmetros e Configurações',
 };
 const nomeModulo = (codigo) => MODULOS[Number(codigo)] || `Módulo ${Number(codigo)}`;
