@@ -440,6 +440,17 @@ function limparPrevias(empresa) {
     if (typeof atualizarAvisoEmpresa === 'function') atualizarAvisoEmpresa(Number(empresa)).catch(() => {});
 }
 
+/** Limpa o cache em memória de prévias e avisos da Conciliadora desta empresa (ex.: após salvar a integração). */
+function limparCacheEmpresa(empresa) {
+    const id = Number(empresa);
+    const prefixo = `${bancoEmpresa.chave()}|${id}|`;
+    for (const chave of [...cache.keys()]) {
+        if (chave.startsWith(prefixo) && !chave.startsWith(`${prefixo}arquivo:`)) cache.delete(chave);
+    }
+    avisos.delete(`${bancoEmpresa.chave()}|${id}`);
+}
+module.exports.limparCacheEmpresa = limparCacheEmpresa;
+
 async function gravarLogsDesktop(req, logs) {
     for (const [acao, historico] of logs) await auditoria.logDesktop(req, acao, historico);
 }

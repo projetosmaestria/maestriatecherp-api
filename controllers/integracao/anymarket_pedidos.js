@@ -7,6 +7,7 @@ const filiais = require('../../utils/filiais_usuario');
 const { compilar, ErroFiltro } = require('../../utils/filtro_avancado');
 const configuracao = require('../../services/integracao/anymarket/configuracao');
 const pedidos = require('../../services/integracao/anymarket/pedidos');
+const faturamentoFull = require('../../services/integracao/anymarket/faturamento');
 const filtrosTela = require('./anymarket_filtros');
 const { ErroAnyMarket } = require('../../services/integracao/anymarket/cliente_http');
 const { NOMES_STATUS } = require('../../services/integracao/anymarket/conversao');
@@ -40,7 +41,7 @@ const PERMISSOES = {
 };
 const LOG = {
     tabela: 'pedido_anymarket', entidade: 'AnyMarket: pedido',
-    rotulos: { situacao: 'Situação da importação', pendencia: 'Pendência', pedido: 'Pedido no MaestriaTech' },
+    rotulos: { situacao: 'Situação da importação', pendencia: 'Pendência', pedido: 'Pedido no MaestriaTech', faturamento: 'Faturamento do Full' },
 };
 const NAO_LIBERADA = 'Empresa não encontrada ou não liberada para você (Cadastros > Colaboradores > Liberação de filial).';
 
@@ -123,6 +124,9 @@ function paraTela(l) {
         tem_pendencia: temPendencia,
         pode_reprocessar: !(l.situacao === 'CANCELADO' || (l.situacao === 'IMPORTADO' && !temPendencia)),
         pode_descartar: ['COM_ERRO', 'AGUARDANDO'].includes(l.situacao) || (l.situacao === 'IMPORTADO' && temPendencia),
+        // "Faturar agora" (etapa 3, decisão 10): Full importado ainda não faturado no SAX ou com a pendência do faturamento
+        pode_faturar: l.fulfillment === 'S' && l.situacao === 'IMPORTADO'
+            && (['AI', 'AP', 'FP'].includes(texto(l.pedido_situacao)) || texto(l.pendencia).startsWith(faturamentoFull.PREFIXO_PENDENCIA)),
     };
 }
 
@@ -181,8 +185,9 @@ const lerIds = (b) => [...new Set((Array.isArray(b && b.ids) ? b.ids : []).map(n
 
 /** Linhas pedidas; null quando alguma não existe ou é de empresa não liberada. */
 async function registrosLiberados(req, ids) {
-    const linhas = await consultar(`SELECT p.ID, p.EMPRESA_ID, p.ANYMARKET_ID, p.MARKETPLACE_NUMERO, p.FEED_TOKEN, p.SITUACAO, p.PENDENCIA, p.PEDIDO_ID
-        FROM ${P()}_principal.pedido_anymarket p WHERE p.ID IN (:ids) ${await filiais.condicao(req, 'p.EMPRESA_ID')}`, { ids });
+    const linhas = await consultar(`SELECT p.ID, p.EMPRESA_ID, p.ANYMARKET_ID, p.MARKETPLACE_NUMERO, p.FEED_TOKEN, p.SITUACAO, p.PENDENCIA, p.PEDIDO_ID,
+            p.FULFILLMENT, o.SITUACAO AS PEDIDO_SITUACAO
+        FROM ${P()}_principal.pedido_anymarket p LEFT JOIN ${P()}_principal.cad_orca o ON o.CODIGO = p.PEDIDO_ID WHERE p.ID IN (:ids) ${await filiais.condicao(req, 'p.EMPRESA_ID')}`, { ids });
     return linhas.length === ids.length ? linhas : null;
 }
 
@@ -193,10 +198,13 @@ module.exports.reprocessar = async function (req, res) {
         if (!ids.length) return res.status(422).json({ message: 'Escolha os pedidos a reprocessar.', erros: ['Escolha os pedidos a reprocessar.'] });
         const linhas = await registrosLiberados(req, ids);
         if (!linhas) return res.status(404).json({ message: 'Algum pedido não existe mais ou é de empresa não liberada para você. Atualize a lista.' });
-        const invalidos = linhas.filter((l) => !paraTela({ situacao: l.SITUACAO, pendencia: l.PENDENCIA }).pode_reprocessar)
+        const invalidos = linhas.filter((l) => {
+            const t = paraTela({ situacao: l.SITUACAO, pendencia: l.PENDENCIA, fulfillment: l.FULFILLMENT, pedido_situacao: l.PEDIDO_SITUACAO });
+            return !t.pode_reprocessar && !t.pode_faturar;
+        })
             .map((l) => ({ id: l.ID, numero: l.MARKETPLACE_NUMERO || l.ANYMARKET_ID, motivo: l.SITUACAO === 'CANCELADO' ? 'cancelado' : 'já importado, sem pendência' }));
         if (invalidos.length) {
-            return res.status(409).json({ message: `Nenhum pedido foi importado de novo: só os com erro, aguardando, descartados ou com pendência. Desmarque: ${invalidos.map((i) => `${i.numero} (${i.motivo})`).join(', ')}.`, invalidos });
+            return res.status(409).json({ message: `Nenhum pedido foi importado de novo: só os com erro, aguardando, descartados, com pendência ou Full ainda não faturado. Desmarque: ${invalidos.map((i) => `${i.numero} (${i.motivo})`).join(', ')}.`, invalidos });
         }
         const resultados = [];
         for (const empresaId of [...new Set(linhas.map((l) => n(l.EMPRESA_ID)))]) {
@@ -211,7 +219,7 @@ module.exports.reprocessar = async function (req, res) {
             await auditoria.registrar(req, {
                 ...LOG, registroId: r.id, acao: 'A', descricao: `pedido ${antes.MARKETPLACE_NUMERO || r.anymarket_id} da AnyMarket importado de novo`,
                 antes: { situacao: pedidos.SITUACOES[antes.SITUACAO], pendencia: antes.PENDENCIA || '', pedido: n(antes.PEDIDO_ID) || '' },
-                depois: { situacao: r.resultado, pendencia: r.pendencia || '', pedido: r.pedido_id || '' },
+                depois: { situacao: r.resultado, pendencia: r.pendencia || '', pedido: r.pedido_id || '', ...(r.faturamento && r.faturamento.descricao ? { faturamento: r.faturamento.descricao } : {}) },
             });
         }
         const ok = resultados.filter((r) => !['erro', 'pendencia'].includes(r.resultado)).length;

@@ -16,8 +16,10 @@ const cripto = require('../../marketplace/mercado_livre/cripto');
  * Colunas do desktop reaproveitadas com o mesmo sentido (ver 02_desktop_telas_banco.md), inclusive as características de
  * medida do catálogo (CARACTERISTICA_LARGURA_ID/_ALTURA_ID/_COMPRIMENTO_ID, etapa 2). Coluna nova da web na etapa 2:
  * ESTOQUE_POR_LOCAL (S = estoque enviado por local de estoque da AnyMarket, um local por setor; N = a soma dos setores,
- * como o desktop). Fora da web: FTP (decisão 13: fotos pela URL da API), faturamento do Full (etapa 3: MAGALU_FULFILLMENT,
- * transação/série/plano, aviso, WhatsApp) e TABELA_PRECO_ID (sem uso no desktop).
+ * como o desktop). Faturamento do Full (etapa 3): MAGALU_FULFILLMENT
+ * (faturar automaticamente), TRANSACAO_/SERIE_/PLANO_MAGALU_FULFILLMENT_ID e AVISO_FATURAMENTO_MAGALU, os mesmos para a Magalu e
+ * o Mercado Livre, como o desktop. Fora da web: FTP (decisão 13: fotos pela URL da API), a nota pelo WhatsApp
+ * (ENVIAR_FATURAMENTO_WHATSAPP, só no desktop) e TABELA_PRECO_ID (sem uso no desktop).
  */
 
 const CAMPOS_SEGREDO = ['token', 'client_id', 'client_secret'];
@@ -187,6 +189,13 @@ function montar(l, { setores = [], vendedores = [] } = {}, env = process.env) {
         transportadoraPadrao: Number(l.TRANSPORTADORA_PADRAO_ID) || null,
         // Full (só o necessário nesta etapa)
         removerFullSemEndereco: sn(l.REMOVE_FULFILLMENT_SEM_ENDERECO, false),
+        // Faturamento do Full (etapa 3): colunas do desktop (*_MAGALU_*), que valem para a Magalu e o Mercado Livre
+        faturarFull: sn(l.MAGALU_FULFILLMENT, false),
+        transacaoFull: Number(l.TRANSACAO_MAGALU_FULFILLMENT_ID) || null,
+        serieFull: Number(l.SERIE_MAGALU_FULFILLMENT_ID) || null,
+        planoFull: Number(l.PLANO_MAGALU_FULFILLMENT_ID) || null,
+        avisarFaturamentoFull: sn(l.AVISO_FATURAMENTO_MAGALU, false),
+        whatsappFaturamento: sn(l.ENVIAR_FATURAMENTO_WHATSAPP, false),
         // Vendedores por marketplace
         vendedores: vendedores.map((v) => ({
             vendedor: Number(v.vendedor) || null,
@@ -259,6 +268,12 @@ function paraTela(conf, l) {
         vendedor_padrao_id: conf.vendedorPadrao,
         transportadora_padrao_id: conf.transportadoraPadrao,
         remover_full_sem_endereco: s(conf.removerFullSemEndereco),
+        faturar_full: s(conf.faturarFull),
+        transacao_full_id: conf.transacaoFull,
+        serie_full_id: conf.serieFull,
+        plano_full_id: conf.planoFull,
+        avisar_faturamento_full: s(conf.avisarFaturamentoFull),
+        whatsapp_faturamento: s(conf.whatsappFaturamento),
         vendedores: conf.vendedores.map((v) => ({
             vendedor: v.vendedor, nome: v.nome, marketplace: v.marketplace, gerar_parcela: v.gerarParcela,
             tipo_anuncio: v.tipoAnuncio, preencher_frete: s(v.preencherFrete),
@@ -281,7 +296,8 @@ const COLUNAS = `ID, EMPRESA_ID, ATIVO, INTEGRACAO_AUTOMATICA, CONVERT(URL USING
     SEPARAR_PRODUTOS_PEDIDO, ATUALIZA_PEDIDO_ENVIADO_FATURAR, INTEGRA_ESTOQUE_SINCRONIZAR_PED, INTEGRA_TRANSPORTADORA_ESTADO,
     ATUALIZAR_PEDIDO_CONEMB, ATUALIZAR_PEDIDO_OCORREN, REMOVER_PEDIDO_FILA, SINCRONIZAR_PRODUTO_PEDIDO, NOME_CLIENTE_BILLING_ADDRESS,
     ENDERECO_CLIENTE_BILLING_ADDRES, CALCULAR_IPI_PEDIDO, VENDEDOR_PADRAO_ID, TRANSPORTADORA_PADRAO_ID, REMOVE_FULFILLMENT_SEM_ENDERECO,
-    CARACTERISTICA_LARGURA_ID, CARACTERISTICA_ALTURA_ID, CARACTERISTICA_COMPRIMENTO_ID, DATE_FORMAT(DATA_ALTERACAO_WEB, '%Y-%m-%d %H:%i:%s') AS DATA_ALTERACAO_WEB`;
+    CARACTERISTICA_LARGURA_ID, CARACTERISTICA_ALTURA_ID, CARACTERISTICA_COMPRIMENTO_ID, MAGALU_FULFILLMENT, TRANSACAO_MAGALU_FULFILLMENT_ID,
+    SERIE_MAGALU_FULFILLMENT_ID, PLANO_MAGALU_FULFILLMENT_ID, AVISO_FATURAMENTO_MAGALU, ENVIAR_FATURAMENTO_WHATSAPP, DATE_FORMAT(DATA_ALTERACAO_WEB, '%Y-%m-%d %H:%i:%s') AS DATA_ALTERACAO_WEB`;
 
 /** Linha da empresa (com segredos — uso interno) ou null. */
 async function linha(empresaId, transaction) {

@@ -82,3 +82,34 @@ preço 11, estoque 12, foto do produto 13, grade 14, foto da grade 15).
 - **Pendente**: a numeração da versão do desktop (`script_integracao_anymarket_catalogo.sql`, "a reservar"), as telas
   do front, a wiki e a novidade; `ANYMARKET_ID` dos cadastros auxiliares é um só para todas as empresas (como no
   desktop): empresas com contas AnyMarket diferentes conferem o id pelo PUT e, no 404, procuram de novo pelo partnerId.
+
+## Etapa 3 — faturamento automático do Full (aprovada em 21/12/2026, todas como recomendado)
+
+Serviço em `services/integracao/anymarket/faturamento.js`, chamado pela importação (`pedidos.js`) logo depois de gravar
+o pedido e pelo "Faturar agora" (o reprocessar da tela de pedidos, 433.51). Como o desktop (`uIntegracaoAnyMarket.pas`,
+l. 4713-4905), com os defeitos dele corrigidos.
+
+1. **Quando**: pedido Full (fulfillment com INVOICED, PAID_WAITING_DELIVERY ou CONCLUDED) da Magalu ou do Mercado Livre,
+   com "Importar os pedidos do Full" e "Faturar o Full automaticamente" (`MAGALU_FULFILLMENT`, que o desktop gravava e
+   não lia). Os demais marketplaces seguem com o aviso "faturar manualmente".
+2. **Configuração**: quadro "Faturamento do Full" com transação, série e plano (`TRANSACAO_/SERIE_/PLANO_MAGALU_FULFILLMENT_ID`,
+   os mesmos para os dois marketplaces, como o desktop), conferidos na empresa da integração (transação de venda/saída
+   ativa). Sem script de banco nem versão do desktop.
+3. **Como fatura**: o serviço único `services/vendas/faturar_pedido` em modo integração (aceita o fulfillment, sem a
+   conferência de crédito, como usuário do sistema), o mesmo do Full do Xkey Marketplace (PR api #165, já na master).
+4. **Com a chave do marketplace** (`invoice.accessKey`): a nota leva o número, a chave e a data dele, não é transmitida,
+   e o XML vem do `invoiceLink` (nota autorizada, protocolo e ambiente do XML, XML em `xml_fatur`). Sem o XML: só a chave
+   e a pendência "XML pendente"; o "Faturar agora" baixa de novo.
+5. **Sem a chave**: o número da própria série e a transmissão pelo caminho do Gerenciador de faturamentos (SysNF quando a
+   empresa usa; senão o serviço do desktop). Falha: pendência e "Faturar agora" transmite de novo.
+6. **Retorno à AnyMarket**: a nota do marketplace fica marcada como avisada (`RETORNO_NOTA_ID`/`RETORNO_XML_NOTA_ID`) e não
+   volta para ela; a nota emitida pelo SAX volta como qualquer outra.
+7. **Nota em dobro**: antes de faturar confere `pedidos_nf`, `cad_nf.PEDIDO` (saída) e a chave; achou, não fatura de novo.
+8. **Falha**: o pedido continua importado; aviso em `aviso_pedido_fulfillment` / `aviso_nota_fiscal_fulfillment` com a
+   API `ANYMARKET` (o desktop gravava `aiPrecode` no da transmissão), pendência "Faturamento do Full: ..." na linha e, com
+   `AVISO_FATURAMENTO_MAGALU`, o sino de quem tem a 433.51. Pedido cancelado não é faturado.
+9. **Estoque e financeiro** pela transação; plano da configuração; separação marcada completa antes de faturar.
+10. **Full antigo** (importado com "faturar manualmente"): não é faturado sozinho; a linha oferece "Faturar agora".
+11. **WhatsApp** (`ENVIAR_FATURAMENTO_WHATSAPP`): fica gravado, com a observação "só no SAX desktop".
+12. **Entrega** no mesmo ramo `tarefa/integracao-anymarket`; simulador com a nota do Full (com chave, XML indisponível e sem
+    nota) e `demo/testar_anymarket.js` com os quatro caminhos.

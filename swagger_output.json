@@ -19053,6 +19053,19 @@
         }
       }
     },
+    "/pesagem/ticket": {
+      "get": {
+        "tags": [
+          "Vendas - Pesagem"
+        ],
+        "description": "Modelo do ticket impresso pelo SAX Web, da empresa do login (Empresas > Parâmetros da empresa > Vendas: pesagem): titulo, \t empresa { codigo, nome }, logo (true = imprimir a logo da empresa, lida em /empresa/:id/logo) e campos (chaves na ordem; sem escolha, o padrão). Exige 203.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/pesagem/{id}": {
       "get": {
         "tags": [
@@ -42276,6 +42289,45 @@
         },
         "tags": [
           "Financeiro"
+        ]
+      }
+    },
+    "/contas_movimento/{id}/open_finance/refazer": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Refaz a conexão do Open Finance de uma conta movimento cujo consentimento no banco falhou, expirou ou foi revogado (situação FALHA, REVOGADO, INATIVO ou parada em PENDENTE_ATIVACAO na TecnoSpeed). Revoga a conexão no mesmo cadastro da TecnoSpeed (<code>PUT /account/{hash}/openfinance/revoke</code> com <code>revokeAndDisable: false</code>, sem criar outro cadastro da conta), desliga o Open Finance da conta (a rotina automática para de tentar o extrato) e devolve o link novo do conector (válido por 72 horas, uso único). Depois da autorização no banco, o vínculo é concluído por <code>POST /contas_movimento/:id/confirmar_open_finance</code>, como na primeira habilitação. Registra na auditoria da conta. Responde <code>{ success, openfinanceLink, accountHash, situacaoAnterior, motivoAnterior, message }</code>. 403: só o acesso restrito. 409: conexão ativa no banco, conta sem cadastro no Open Finance ou a TecnoSpeed não liberou o link (motivo na mensagem). 502: a TecnoSpeed recusou.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
         ]
       }
     },
@@ -95025,7 +95077,7 @@
         "tags": [
           "Integrações"
         ],
-        "description": "Configuração da integração AnyMarket da empresa. O token nunca volta: só possui_token, token_do_desktop e tipo_autenticacao (TOKEN|OAUTH). Campos (S/N salvo indicação): ativo, processado_por (WEB|DESKTOP), url, automatica_desktop; Dados: integrar_produto (envia o catálogo: produtos, grades, marcas, categorias, locais de estoque e fotos), integrar_preco, tabela_preco_produto_id, caracteristica_largura_id, caracteristica_altura_id, caracteristica_comprimento_id (características com as medidas do produto em cm); Estoques: integrar_estoque, calculo_estoque (ESTOQUE_ATUAL|ESTOQUE_REAL|ESTOQUE_CUSTOMIZADO), formula_estoque, formula_marcacoes [chaves], produto_estoque_por (SKU|PARTNER_ID), estoque_por_local (S = estoque de cada setor no seu local de estoque da AnyMarket; N = a soma dos setores), setores [códigos], setores_nomes [{ setor, nome }]; Pedidos: importar_pagos, pagos_como (PEDIDO|ORCAMENTO), importar_pendentes, importar_fulfillment, remover_full_sem_endereco, cancelar_no_sax, cancelar_aprovados, data_pedido (DATA_ANYMARKET|DATA_ATUAL), produto_pedido_por (SKU|PARTNER_ID), tabela_preco_pedido_id, tipo_recebimento_padrao_id, forma_pagamento_padrao_id, setor_pedido_id, tipo_pedido_id, vendedor_padrao_id (+ _nome), transportadora_padrao_id (+ _nome), transportadora_por_estado, separar_produtos, estoque_ao_importar, enviado_ao_faturar, atualizar_conemb, atualizar_ocoren, confirmar_feed, nome_cobranca, endereco_cobranca, calcular_ipi; Vendedores: vendedores [{ vendedor, nome, marketplace, gerar_parcela (UNICA|TODAS), tipo_anuncio (TODOS|MERCADOLIVRE_CLASSICO|MERCADOLIVRE_PREMIUM), preencher_frete }]. Também formula_partes [{ chave, rotulo }], ambiente { chamadas_liberadas, rotina_agendada, cifra_configurada } e contagens { pedidos_pendentes, pedidos_com_pendencia, fila, chamadas_com_erro_24h }. 404 com a empresa não liberada. 1014.01 ou 315.01.",
+        "description": "Configuração da integração AnyMarket da empresa. O token nunca volta: só possui_token, token_do_desktop e tipo_autenticacao (TOKEN|OAUTH). Campos (S/N salvo indicação): ativo, processado_por (WEB|DESKTOP), url, automatica_desktop; Dados: integrar_produto (envia o catálogo: produtos, grades, marcas, categorias, locais de estoque e fotos), integrar_preco, tabela_preco_produto_id, caracteristica_largura_id, caracteristica_altura_id, caracteristica_comprimento_id (características com as medidas do produto em cm); Estoques: integrar_estoque, calculo_estoque (ESTOQUE_ATUAL|ESTOQUE_REAL|ESTOQUE_CUSTOMIZADO), formula_estoque, formula_marcacoes [chaves], produto_estoque_por (SKU|PARTNER_ID), estoque_por_local (S = estoque de cada setor no seu local de estoque da AnyMarket; N = a soma dos setores), setores [códigos], setores_nomes [{ setor, nome }]; Pedidos: importar_pagos, pagos_como (PEDIDO|ORCAMENTO), importar_pendentes, importar_fulfillment, remover_full_sem_endereco, faturar_full (fatura sozinho o Full da Magalu e do Mercado Livre), transacao_full_id, serie_full_id, plano_full_id, avisar_faturamento_full, whatsapp_faturamento (só no desktop), cancelar_no_sax, cancelar_aprovados, data_pedido (DATA_ANYMARKET|DATA_ATUAL), produto_pedido_por (SKU|PARTNER_ID), tabela_preco_pedido_id, tipo_recebimento_padrao_id, forma_pagamento_padrao_id, setor_pedido_id, tipo_pedido_id, vendedor_padrao_id (+ _nome), transportadora_padrao_id (+ _nome), transportadora_por_estado, separar_produtos, estoque_ao_importar, enviado_ao_faturar, atualizar_conemb, atualizar_ocoren, confirmar_feed, nome_cobranca, endereco_cobranca, calcular_ipi; Vendedores: vendedores [{ vendedor, nome, marketplace, gerar_parcela (UNICA|TODAS), tipo_anuncio (TODOS|MERCADOLIVRE_CLASSICO|MERCADOLIVRE_PREMIUM), preencher_frete }]. Também opcoes_full { transacoes, series, planos } (para o quadro Faturamento do Full: transações de venda ativas e séries da empresa), formula_partes [{ chave, rotulo }], ambiente { chamadas_liberadas, rotina_agendada, cifra_configurada } e contagens { pedidos_pendentes, pedidos_com_pendencia, fila, chamadas_com_erro_24h }. 404 com a empresa não liberada. 1014.01 ou 315.01.",
         "parameters": [
           {
             "name": "id",
@@ -95050,7 +95102,7 @@
         "tags": [
           "Integrações"
         ],
-        "description": "Grava a configuração com os mesmos campos do GET (os ausentes ficam como estão). token, client_id e client_secret vazios mantêm os atuais (gravados cifrados; a coluna TOKEN do desktop nunca é alterada). formula_marcacoes [chaves de formula_partes] monta a fórmula do estoque customizado. setores [códigos] e vendedores [{ marketplace, vendedor, gerar_parcela, tipo_anuncio, preencher_frete }] trocam a lista inteira. processado_por WEB desliga a integração automática do desktop. Ativa e processada pela WEB exige: token, tipo_recebimento_padrao_id, vendedor padrão ou vendedores por marketplace, pedidos pagos ou aguardando marcados, tabela_preco_produto_id (com integrar_preco) e setores (com integrar_estoque). 422 com campos: [problemas]; 409 sem a chave de criptografia no servidor. Grava o log de alteração. 1014.03 ou 315.03.",
+        "description": "Grava a configuração com os mesmos campos do GET (os ausentes ficam como estão). token, client_id e client_secret vazios mantêm os atuais (gravados cifrados; a coluna TOKEN do desktop nunca é alterada). formula_marcacoes [chaves de formula_partes] monta a fórmula do estoque customizado. setores [códigos] e vendedores [{ marketplace, vendedor, gerar_parcela, tipo_anuncio, preencher_frete }] trocam a lista inteira. processado_por WEB desliga a integração automática do desktop. Ativa e processada pela WEB exige: token, tipo_recebimento_padrao_id, vendedor padrão ou vendedores por marketplace, pedidos pagos ou aguardando marcados, tabela_preco_produto_id (com integrar_preco) e setores (com integrar_estoque). faturar_full = S exige importar_fulfillment, transacao_full_id (venda/saída ativa da empresa) e serie_full_id (da empresa). 422 com campos: [problemas]; 409 sem a chave de criptografia no servidor. Grava o log de alteração. 1014.03 ou 315.03.",
         "parameters": [
           {
             "name": "id",
@@ -95096,7 +95148,7 @@
         "tags": [
           "Integrações"
         ],
-        "description": "Pedidos lidos da AnyMarket: offset, limit, ordem, busca (número no marketplace, código na AnyMarket ou no SAX, cliente, CPF/CNPJ, pendência), situacao (AGUARDANDO, IMPORTADO, COM_ERRO, DESCARTADO, CANCELADO; várias por vírgula), com_pendencia=1, marketplace, fulfillment (S/N), empresa, data_inicial, data_final (data do pedido), avancado, somente_total=1. { total, data: [{ id, empresa, anymarket_id, marketplace, marketplace_numero, conta, fulfillment, data_pedido, cliente_nome, cliente_documento, valor_total, status_anymarket, status_anymarket_nome, situacao, situacao_nome, pendencia, avisos, tentativas, proxima_tentativa, feed_pendente, pedido_id, pedido_situacao, pedido_situacao_nome, pedido_total, retorno_status, retorno_status_nome, retorno_rastreio, pode_reprocessar, pode_descartar }] }. 1014.01 ou 315.01.",
+        "description": "Pedidos lidos da AnyMarket: offset, limit, ordem, busca (número no marketplace, código na AnyMarket ou no SAX, cliente, CPF/CNPJ, pendência), situacao (AGUARDANDO, IMPORTADO, COM_ERRO, DESCARTADO, CANCELADO; várias por vírgula), com_pendencia=1, marketplace, fulfillment (S/N), empresa, data_inicial, data_final (data do pedido), avancado, somente_total=1. { total, data: [{ id, empresa, anymarket_id, marketplace, marketplace_numero, conta, fulfillment, data_pedido, cliente_nome, cliente_documento, valor_total, status_anymarket, status_anymarket_nome, situacao, situacao_nome, pendencia, avisos, tentativas, proxima_tentativa, feed_pendente, pedido_id, pedido_situacao, pedido_situacao_nome, pedido_total, retorno_status, retorno_status_nome, retorno_rastreio, pode_reprocessar, pode_descartar, pode_faturar (Full importado ainda não faturado: \"Faturar agora\" pelo reprocessar) }] }. 1014.01 ou 315.01.",
         "responses": {
           "200": {
             "description": "OK"
@@ -95125,7 +95177,7 @@
         "tags": [
           "Integrações"
         ],
-        "description": "Importar de novo: lê os pedidos na AnyMarket e importa, zerando as tentativas: { ids }. Tudo ou nada (409 se algum está cancelado ou já importado sem pendência, ou se a empresa é processada pelo desktop). { message, resultados: [{ id, anymarket_id, resultado, pendencia, pedido_id }] }. 433.51.",
+        "description": "Importar de novo: lê os pedidos na AnyMarket e importa, zerando as tentativas: { ids }. É também o \"Faturar agora\" do pedido Full (etapa 3): Full importado ainda não faturado é faturado (ou a nota que ficou pela metade recebe o XML ou é transmitida de novo). Tudo ou nada (409 se algum está cancelado ou já importado sem pendência e não é Full a faturar, ou se a empresa é processada pelo desktop). { message, resultados: [{ id, anymarket_id, resultado, pendencia, pedido_id, faturamento?: { resultado (faturado|ja_faturado|erro), nota, numero, descricao } }] }. 433.51.",
         "responses": {
           "200": {
             "description": "OK"
@@ -105959,6 +106011,844 @@
         ]
       }
     },
+    "/pauta/filtros": {
+      "get": {
+        "tags": [
+          "Pedagogia - Pautas de chamada"
+        ],
+        "description": "Campos, operadores, opções (empresas liberadas, cursos, turmas, disciplinas, professores) e filtros prontos do filtro avançado da listagem de pautas de chamada.",
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/pauta/opcoes": {
+      "get": {
+        "tags": [
+          "Pedagogia - Pautas de chamada"
+        ],
+        "description": "Listas da tela de pautas: <code>empresas</code> liberadas, <code>cursos</code>, <code>turmas</code> das empresas liberadas, <code>disciplinas</code>, <code>professores</code> e <code>situacoes</code> (LANCADA, PREVISTA).",
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/pauta/relatorio/evasao": {
+      "get": {
+        "tags": [
+          "Pedagogia - Pautas de chamada"
+        ],
+        "description": "Relatório de evasão: por turma, as aulas lançadas com os alunos frequentes e a diferença para a aula anterior (negativo = perda de alunos), totais de perda e ganho, e os alunos em evasão (faltas seguidas no limite do parâmetro do Pedagógico) na última chamada. Filtros: empresa, curso, turma, disciplina, professor, data_de, data_ate (AAAA-MM-DD).",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/pauta/relatorio/pauta/{turma}": {
+      "get": {
+        "tags": [
+          "Pedagogia - Pautas de chamada"
+        ],
+        "description": "Pauta da turma para imprimir: aulas (data, disciplina, professor, conteúdos, diário) e alunos com a marca de cada aula (P presente, F falta, J falta justificada, R falta reposta) e o percentual de presença. Filtros: disciplina, data_de, data_ate e previstas=S para incluir as aulas ainda sem chamada (colunas em branco). 404 se a turma não existe ou é de empresa não liberada.",
+        "parameters": [
+          {
+            "name": "turma",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/pauta/reposicao/{reposicao}": {
+      "get": {
+        "tags": [
+          "Pedagogia - Pautas de chamada"
+        ],
+        "description": "Dados da guia de reposição: aluno, contrato, aula perdida (turma, disciplina, data, conteúdos) e a reposição (onde, quando, professor, sala, justificativa).",
+        "parameters": [
+          {
+            "name": "reposicao",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/pauta/contrato/{contrato}/status": {
+      "get": {
+        "tags": [
+          "Pedagogia - Pautas de chamada"
+        ],
+        "description": "Histórico de status do contrato do aluno (data, hora, usuário e status), mais recentes primeiro, até 200.",
+        "parameters": [
+          {
+            "name": "contrato",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/pauta/aluno/{cliente}/observacoes": {
+      "post": {
+        "tags": [
+          "Pedagogia - Pautas de chamada"
+        ],
+        "description": "Registra uma observação no histórico do aluno (cliente), a mesma lista dos históricos do cadastro de clientes: { mensagem }.",
+        "parameters": [
+          {
+            "name": "cliente",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "mensagem": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/pauta/aluno/{cliente}/observacoes/{obs}": {
+      "delete": {
+        "tags": [
+          "Pedagogia - Pautas de chamada"
+        ],
+        "description": "Exclui uma observação do histórico do aluno. Registro automático do sistema (ex.: reposição) não pode ser excluído (422).",
+        "parameters": [
+          {
+            "name": "cliente",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "obs",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/pauta/": {
+      "get": {
+        "tags": [
+          "Pedagogia - Pautas de chamada"
+        ],
+        "description": "Lista as aulas (pautas lançadas e previstas) das turmas das empresas liberadas ao usuário, com data, hora, turma, curso, disciplina, professor, situação, alunos, presentes, faltas, % de presença, frequentes e evasão. Resposta { total, data }. Filtro avançado inválido: 422. Base sem o banco da Pedagogia: 503.",
+        "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Turma, curso, disciplina (nome ou sigla), professor ou o código da aula."
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "type": "string",
+            "description": "LANCADA ou PREVISTA."
+          },
+          {
+            "name": "empresa",
+            "in": "query",
+            "type": "integer",
+            "description": "Só as aulas das turmas desta empresa."
+          },
+          {
+            "name": "curso",
+            "in": "query",
+            "type": "integer",
+            "description": "Só as aulas deste curso."
+          },
+          {
+            "name": "turma",
+            "in": "query",
+            "type": "integer",
+            "description": "Só as aulas desta turma."
+          },
+          {
+            "name": "disciplina",
+            "in": "query",
+            "type": "integer",
+            "description": "Só as aulas desta disciplina."
+          },
+          {
+            "name": "professor",
+            "in": "query",
+            "type": "integer",
+            "description": "Só as aulas deste professor."
+          },
+          {
+            "name": "data_de",
+            "in": "query",
+            "type": "string",
+            "description": "Aulas a partir desta data (AAAA-MM-DD)."
+          },
+          {
+            "name": "data_ate",
+            "in": "query",
+            "type": "string",
+            "description": "Aulas até esta data (AAAA-MM-DD)."
+          },
+          {
+            "name": "contrato",
+            "in": "query",
+            "type": "integer",
+            "description": "Só as aulas com este contrato na chamada."
+          },
+          {
+            "name": "aluno",
+            "in": "query",
+            "type": "integer",
+            "description": "Só as aulas com este aluno (cliente) na chamada."
+          },
+          {
+            "name": "avancado",
+            "in": "query",
+            "type": "string",
+            "description": "Filtro avançado (JSON), com os campos de GET /pauta/filtros."
+          },
+          {
+            "name": "somente_total",
+            "in": "query",
+            "type": "string",
+            "description": "1 para devolver só a contagem."
+          },
+          {
+            "name": "colunas",
+            "in": "query",
+            "type": "string",
+            "description": "Colunas extras da grid (devolvidas como col_&lt;chave&gt;)."
+          },
+          {
+            "name": "ordem",
+            "in": "query",
+            "type": "string",
+            "description": "Ordenação em JSON: [{&quot;campo&quot;:&quot;data&quot;,&quot;ordem&quot;:&quot;desc&quot;}]. Padrão: as mais recentes primeiro."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer",
+            "description": "Início da página."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "description": "Padrão 100; -1 para todos."
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/pauta/{id}/resumo": {
+      "get": {
+        "tags": [
+          "Pedagogia - Pautas de chamada"
+        ],
+        "description": "Prévia da aula na listagem: os dados, os alunos da chamada (presença, justificativa, status e reposição), os conteúdos dados e o diário de classe. 404 se não existe ou é de empresa não liberada.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/pauta/{id}/lancamento": {
+      "get": {
+        "tags": [
+          "Pedagogia - Pautas de chamada"
+        ],
+        "description": "Dados para lançar ou alterar a chamada: a aula, os alunos (na aula prevista, os contratos na turma na data, com status que aparece na pauta e disciplina não finalizada; na lançada, os gravados e os que passaram a entrar, com novo = S), os conteúdos programáticos da disciplina (nesta = S se dado nesta aula, dado_em = última aula da turma em que foi dado), as reposições agendadas para esta turma no dia e as <code>permissoes</code> (alterar_data 183.01, lancar 1059.02, alterar 181.01).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/pauta/{id}/chamada": {
+      "put": {
+        "tags": [
+          "Pedagogia - Pautas de chamada"
+        ],
+        "description": "Lança (1059.02) ou altera (181.01) a chamada da aula numa transação só: { data, professor, justificativa_professor (obrigatória ao trocar o professor, até 100), diario, presencas: [{ contrato, presente: S|N }] (todos os alunos), conteudos: [código], reposicoes: [{ reposicao, presente: S|N }] (reposições do dia nesta turma), finalizar_disciplina, apagar_previstas }. Mudar a data exige 183.01 e não pode ser depois de hoje. Precisa de ao menos um conteúdo ou do diário. Refaz faltas seguidas, evasão e status dos contratos (falta justificada não conta, reposição com presença vale presença), frequentes e evasão da turma e o status da turma. Resposta com <code>mudancas_status</code> dos contratos e <code>status_turma</code>. 422 com a lista dos problemas.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "data": {
+                  "example": "any"
+                },
+                "professor": {
+                  "example": "any"
+                },
+                "justificativa_professor": {
+                  "example": "any"
+                },
+                "diario": {
+                  "example": "any"
+                },
+                "presencas": {
+                  "example": "any"
+                },
+                "conteudos": {
+                  "example": "any"
+                },
+                "reposicoes": {
+                  "example": "any"
+                },
+                "finalizar_disciplina": {
+                  "example": "any"
+                },
+                "apagar_previstas": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Pedagogia - Pautas de chamada"
+        ],
+        "description": "Exclui a chamada: apaga presenças, conteúdos e as reposições das faltas da aula, e a aula volta a prevista; faltas e status dos contratos são refeitos. 422 se a aula não tem chamada ou a disciplina está finalizada.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/pauta/{id}/disciplina/finalizar": {
+      "post": {
+        "tags": [
+          "Pedagogia - Pautas de chamada"
+        ],
+        "description": "Finaliza a disciplina da aula na turma refaz a pré-pauta sem as aulas previstas restantes dessa disciplina. Atualiza o status da turma.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/pauta/{id}/disciplina/estornar": {
+      "post": {
+        "tags": [
+          "Pedagogia - Pautas de chamada"
+        ],
+        "description": "Estorna a finalização da disciplina na turma e refaz a pré-pauta (as aulas previstas da disciplina voltam).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/pauta/{id}/turmas_reposicao": {
+      "get": {
+        "tags": [
+          "Pedagogia - Pautas de chamada"
+        ],
+        "description": "Onde repor a aula: { turmas: do mesmo curso (empresas liberadas, não encerradas), com a próxima aula prevista da mesma disciplina e os dias de aula; salas: das empresas liberadas, as da empresa da aula primeiro }.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/pauta/{id}/chamada/{controle}/justificativa": {
+      "put": {
+        "tags": [
+          "Pedagogia - Pautas de chamada"
+        ],
+        "description": "Justifica a falta do aluno até 100 caracteres. Falta justificada não conta para as faltas seguidas nem para o status. 422 se o aluno está presente ou a falta tem reposição.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "controle",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Pedagogia - Pautas de chamada"
+        ],
+        "description": "Retira a justificativa da falta; faltas e status do contrato são refeitos.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "controle",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/pauta/{id}/chamada/{controle}/reposicao": {
+      "post": {
+        "tags": [
+          "Pedagogia - Pautas de chamada"
+        ],
+        "description": "Agenda a reposição da falta: { tipo: OUTRA_TURMA|DIA_ESPECIAL, turma (em outra turma: mesmo curso), data, hora_inicio, hora_fim, professor, sala, justificativa }. Em outra turma, professor, sala e horário vêm do horário da turma no dia quando não informados. Registra no histórico do aluno. 409 se já tem reposição; 422 com a lista dos problemas.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "controle",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "tipo": {
+                  "example": "any"
+                },
+                "data": {
+                  "example": "any"
+                },
+                "professor": {
+                  "example": "any"
+                },
+                "sala": {
+                  "example": "any"
+                },
+                "hora_inicio": {
+                  "example": "any"
+                },
+                "hora_fim": {
+                  "example": "any"
+                },
+                "turma": {
+                  "example": "any"
+                },
+                "justificativa": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Pedagogia - Pautas de chamada"
+        ],
+        "description": "Presença do aluno na reposição: { presente: S|N|vazio }. Reposição com presença vale como presença; faltas e status do contrato são refeitos.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "controle",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "presente": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Pedagogia - Pautas de chamada"
+        ],
+        "description": "Exclui a reposição da falta e registra no histórico do aluno; faltas e status do contrato são refeitos.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "controle",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/enderecamento/": {
       "get": {
         "description": "",
@@ -106911,6 +107801,9 @@
     },
     {
       "name": "Pedagogia - Pacotes"
+    },
+    {
+      "name": "Pedagogia - Pautas de chamada"
     },
     {
       "name": "Pedagogia - Salas de aula"

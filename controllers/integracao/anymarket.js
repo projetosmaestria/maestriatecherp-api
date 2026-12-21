@@ -60,6 +60,13 @@ const CAMPOS = [
     { campo: 'importar_pendentes', coluna: 'SINCRONIZAR_ORCAMENTOS', tipo: 'sn', rotulo: 'Importar pedidos aguardando pagamento (orçamento)' },
     { campo: 'importar_fulfillment', coluna: 'SINCRONIZAR_PEDIDOS_FULFILLMENT', tipo: 'sn', rotulo: 'Importar pedidos do Full (fulfillment)' },
     { campo: 'remover_full_sem_endereco', coluna: 'REMOVE_FULFILLMENT_SEM_ENDERECO', tipo: 'sn', rotulo: 'Descartar pedidos do Full sem endereço' },
+    // Faturamento do Full (etapa 3): transação e série conferidas na empresa da integração (validarFull)
+    { campo: 'faturar_full', coluna: 'MAGALU_FULFILLMENT', tipo: 'sn', rotulo: 'Faturar o Full automaticamente (Magalu e Mercado Livre)' },
+    { campo: 'transacao_full_id', coluna: 'TRANSACAO_MAGALU_FULFILLMENT_ID', tipo: 'int', rotulo: 'Transação do faturamento do Full' },
+    { campo: 'serie_full_id', coluna: 'SERIE_MAGALU_FULFILLMENT_ID', tipo: 'int', rotulo: 'Série do faturamento do Full' },
+    { campo: 'plano_full_id', coluna: 'PLANO_MAGALU_FULFILLMENT_ID', tipo: 'int', tabela: 'principal.plano_financeiro', ativo: true, rotulo: 'Plano financeiro do faturamento do Full' },
+    { campo: 'avisar_faturamento_full', coluna: 'AVISO_FATURAMENTO_MAGALU', tipo: 'sn', rotulo: 'Avisar no sino a falha no faturamento do Full' },
+    { campo: 'whatsapp_faturamento', coluna: 'ENVIAR_FATURAMENTO_WHATSAPP', tipo: 'sn', rotulo: 'Enviar a nota do Full pelo WhatsApp (só no MaestriaTech desktop)' },
     { campo: 'cancelar_no_sax', coluna: 'SINCRONIZAR_CANCELADOS', tipo: 'sn', rotulo: 'Cancelar no MaestriaTech o pedido cancelado na AnyMarket' },
     { campo: 'cancelar_aprovados', coluna: 'CANCELAR_PEDIDOS', tipo: 'sn', rotulo: 'Cancelar também pedidos já aprovados' },
     { campo: 'data_pedido', coluna: 'DATA_PEDIDO', tipo: 'lista', lista: configuracao.DATAS_PEDIDO, rotulo: 'Data do pedido no MaestriaTech' },
@@ -153,12 +160,12 @@ function padrao(empresaId) {
 /** Configuração para a tela (sem segredos), também quando a empresa ainda não tem linha. */
 async function paraTela(empresaId) {
     const l = await configuracao.linha(empresaId);
-    if (!l) return { ...padrao(empresaId), ambiente: ambiente(null) };
+    if (!l) return { ...padrao(empresaId), ambiente: ambiente(null), opcoes_full: await opcoesFull(empresaId) };
     const setores = await configuracao.setoresEstoque(l.ID);
     const vendedores = await configuracao.vendedoresMarketplace(l.ID);
     const conf = configuracao.montar(l, { setores, vendedores });
     return {
-        configurado: true, ...configuracao.paraTela(conf, l), ambiente: ambiente(conf),
+        configurado: true, ...configuracao.paraTela(conf, l), ambiente: ambiente(conf), opcoes_full: await opcoesFull(empresaId),
         setores_nomes: setores.map((x) => ({ setor: Number(x.setor), nome: x.nome || '' })),
     };
 }
@@ -185,6 +192,44 @@ async function existe(tabela, codigo, ativo = false) {
     return !!x;
 }
 
+/**
+ * Faturamento do Full (etapa 3): transação de venda (saída) ativa e série da empresa da integração; com "Faturar o Full
+ * automaticamente", as duas são obrigatórias e a importação do Full precisa estar ligada.
+ */
+async function validarFull(v, empresaId) {
+    const problemas = [];
+    const t = v.TRANSACAO_MAGALU_FULFILLMENT_ID;
+    const s = v.SERIE_MAGALU_FULFILLMENT_ID;
+    if (t) {
+        const [x] = await db_principal.query(`SELECT TRIM(NOME) nome, UPPER(IFNULL(ENT_SAI, '')) ent_sai, UPPER(IFNULL(TIPO, '')) tipo, UPPER(IFNULL(ATIVA, 'S')) ativa
+            FROM ${P()}_principal.transacoes WHERE FILIAL = :e AND CODIGO = :t`, { type: QueryTypes.SELECT, replacements: { e: empresaId, t } });
+        if (!x) problemas.push(`Transação do faturamento do Full: a transação ${t} não existe na empresa ${empresaId}`);
+        else if (x.ent_sai !== 'S' || x.tipo !== 'V') problemas.push(`Transação do faturamento do Full: a transação ${t} - ${x.nome} não é de venda (saída)`);
+        else if (x.ativa === 'N') problemas.push(`Transação do faturamento do Full: a transação ${t} - ${x.nome} está inativa`);
+    }
+    if (s) {
+        const [x] = await db_principal.query(`SELECT 1 x FROM ${P()}_principal.series WHERE FILIAL = :e AND CODIGO = :s`, { type: QueryTypes.SELECT, replacements: { e: empresaId, s } });
+        if (!x) problemas.push(`Série do faturamento do Full: a série ${s} não existe na empresa ${empresaId}`);
+    }
+    if (v.MAGALU_FULFILLMENT === 'S') {
+        if (v.SINCRONIZAR_PEDIDOS_FULFILLMENT !== 'S') problemas.push('Para faturar o Full automaticamente, marque "Importar pedidos do Full"');
+        if (!t) problemas.push('Para faturar o Full automaticamente, escolha a transação do faturamento do Full');
+        if (!s) problemas.push('Para faturar o Full automaticamente, escolha a série do faturamento do Full');
+    }
+    return problemas;
+}
+
+/** Transações de venda, séries e planos para o quadro "Faturamento do Full" da tela. */
+async function opcoesFull(empresaId) {
+    const tenta = (sql) => db_principal.query(sql, { type: QueryTypes.SELECT, replacements: { e: Number(empresaId) || 0 } }).catch(() => []);
+    return {
+        transacoes: await tenta(`SELECT CODIGO codigo, TRIM(NOME) nome FROM ${P()}_principal.transacoes
+            WHERE FILIAL = :e AND UPPER(IFNULL(ENT_SAI, '')) = 'S' AND UPPER(IFNULL(TIPO, '')) = 'V' AND UPPER(IFNULL(ATIVA, 'S')) <> 'N' ORDER BY CODIGO`),
+        series: await tenta(`SELECT CODIGO codigo, TRIM(NOME) nome, TRIM(SERIE) serie FROM ${P()}_principal.series WHERE FILIAL = :e ORDER BY CODIGO`),
+        planos: await tenta(`SELECT CODIGO codigo, TRIM(NOME) nome FROM ${P()}_principal.plano_financeiro WHERE IFNULL(ATIVO, 'S') = 'S' ORDER BY CODIGO`),
+    };
+}
+
 /** Valida o corpo do PUT. Devolve { valores (coluna → valor), setores, vendedores, novos (segredos), problemas }. */
 async function validar(b, antes) {
     const problemas = [];
@@ -207,7 +252,7 @@ async function validar(b, antes) {
         } else {
             const n = inteiroOuNulo(v);
             if (Number.isNaN(n)) { problemas.push(`${c.rotulo}: código inválido`); r.valores[c.coluna] = null; continue; }
-            if (n && !(await existe(c.tabela, n, c.ativo))) problemas.push(`${c.rotulo}: o código ${n} não existe${c.ativo ? ' ou está inativo' : ''}`);
+            if (n && c.tabela && !(await existe(c.tabela, n, c.ativo))) problemas.push(`${c.rotulo}: o código ${n} não existe${c.ativo ? ' ou está inativo' : ''}`);
             r.valores[c.coluna] = n;
         }
     }
@@ -248,6 +293,7 @@ async function validar(b, antes) {
             vistos.add(chave);
         }
     }
+    problemas.push(...await validarFull(r.valores, Number(antes.empresa_id) || 0));
     r.novos = {};
     for (const [campo, rotulo] of SEGREDOS) {
         const v = texto(b[campo]);

@@ -403,6 +403,7 @@ const DEFINICOES = {
 	disciplinas: require('./disciplinas'),
 	salas: require('./salas'),
 	turmas: require('./turmas'),
+	pautas: require('./pautas'),
 };
 
 const controladores = {};

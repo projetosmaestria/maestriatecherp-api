@@ -1,5 +1,6 @@
 const { QueryTypes } = require('sequelize');
 const conversao = require('./conversao');
+const faturamento = require('./faturamento');
 
 /*
  * AnyMarket — importação dos pedidos (docs/integracao_anymarket/, decisões 2 e 4 a 10 e 14). Mesmo desenho da Loja
@@ -21,7 +22,8 @@ const conversao = require('./conversao');
  * Situação (decisão 5): PENDING → EA; PAID_WAITING_SHIP → AI (ou EA com "pagos entram como orçamento"); orçamento
  * importado e pago depois → AI, se não foi alterado no SAX (versão conferida); CANCELED → cancela no SAX o que não foi
  * faturado nem separado (orçamento com "Sincronizar cancelados"; pedido aprovado só com "Cancelar pedidos aprovados");
- * Full (fulfillment com INVOICED/PAID_WAITING_DELIVERY/CONCLUDED) → AI com o aviso "faturar manualmente" (decisão 14).
+ * Full (fulfillment com INVOICED/PAID_WAITING_DELIVERY/CONCLUDED) → AI; da Magalu e do Mercado Livre, com "Faturar o Full
+ * automaticamente", faturado logo depois de gravar (etapa 3, faturamento.js); os demais com o aviso "faturar manualmente".
  *
  * Gravação: as peças da gravação única do pedido (controllers/vendas/pedido_venda_gravacao.js `interno`) numa transação:
  * cad_orca + pro_orca + par_orca, impostos (o motor rateia frete e outras despesas nos itens pelo líquido), códigos
@@ -78,7 +80,7 @@ const textoPendencia = (lista) => {
 // ------------------------------------------------------------------------------------------------- pedido_anymarket
 
 async function registroDo(empresaId, anymarketId, transaction = null, travar = false) {
-    const [l] = await consultar(`SELECT ID, EMPRESA_ID, ANYMARKET_ID, PEDIDO_ID, SITUACAO, STATUS_ANYMARKET, PENDENCIA, TENTATIVAS, VERSAO_PEDIDO,
+    const [l] = await consultar(`SELECT ID, EMPRESA_ID, ANYMARKET_ID, PEDIDO_ID, SITUACAO, STATUS_ANYMARKET, PENDENCIA, AVISOS, TENTATIVAS, VERSAO_PEDIDO,
             FEED_TOKEN, IF(PROXIMA_TENTATIVA IS NOT NULL AND PROXIMA_TENTATIVA <= NOW(), 'S', 'N') AS PODE_TENTAR
           FROM ${B('principal')}.pedido_anymarket WHERE EMPRESA_ID = :empresa AND ANYMARKET_ID = :id ${travar ? 'FOR UPDATE' : ''}`,
     { empresa: Number(empresaId), id: Number(anymarketId) }, transaction);
@@ -380,7 +382,8 @@ async function montar(conf, pedido, situacao) {
     const t = conversao.totais(pedido, { preencherFrete: ligado ? ligado.preencherFrete : true });
     const transp = await transportadoraDoPedido(conf, pedido);
     if (transp.aviso) avisos.push(transp.aviso);
-    if (full) avisos.push(AVISO_FULL);
+    // Full que a integração fatura sozinha (etapa 3) não leva o aviso "faturar manualmente"
+    if (full && !faturamento.aplicavel(conf, pedido)) avisos.push(AVISO_FULL);
     const v = vendas();
     const criado = conversao.dataBrasilia(pedido.createdAt) || horaLocal();
     const previsao = conversao.previsaoEntrega(pedido);
@@ -575,7 +578,35 @@ async function marcarImportado(registro, pedido) {
 }
 
 /**
- * Um pedido da AnyMarket (JSON completo do GET /v2/orders/{id}). ctx: { req, forcar, feedToken }.
+ * Faturamento do Full depois de gravar o pedido (etapa 3, services/integracao/anymarket/faturamento.js). A falha não desfaz o
+ * pedido: vira a pendência "Faturamento do Full" na linha; o que deu certo fica na mensagem.
+ */
+async function faturarDepois(conf, pedido, registro, r, ctx) {
+    const reg = { ID: registro.ID, PEDIDO_ID: Number(r.pedido_id) || Number(registro.PEDIDO_ID) };
+    let f;
+    try {
+        f = await faturamento.faturarFull(conf, reg, pedido, { req: ctx.req, http: ctx.http, completar: !!ctx.completar, faturar: ctx.faturar, criarNotificacao: ctx.criarNotificacao });
+    } catch (erro) {
+        console.error(`[anymarket] faturamento do Full do pedido ${pedido.id}:`, erro && erro.message);
+        f = { resultado: 'erro', pendencias: [`${faturamento.PREFIXO_PENDENCIA}: ${erro.message}`] };
+    }
+    if (f.resultado === 'nao_aplicavel') return r;
+    const pendencia = textoPendencia(f.pendencias);
+    const atual = await registroDo(conf.empresaId, pedido.id);
+    const avisosAntes = String((atual && atual.AVISOS) || '').split(' · ').filter((a) => a && !a.startsWith(faturamento.PREFIXO_PENDENCIA) && a !== AVISO_FULL);
+    await marcar(reg.ID, {
+        PENDENCIA: pendencia,
+        AVISOS: textoPendencia(avisosAntes) ? textoPendencia(avisosAntes).slice(0, 500) : null,
+        MENSAGEM: [...f.pendencias, f.descricao ? `${faturamento.PREFIXO_PENDENCIA}: ${f.descricao}` : ''].filter(Boolean).join('\n').slice(0, 5000) || null,
+    });
+    const fat = { resultado: f.resultado, nota: f.nota || null, numero: f.numero || null, descricao: f.descricao || null };
+    // Pedido importado agora com falha no faturamento continua contado como importado (com pendência)
+    if (pendencia && r.resultado === 'importado') return { ...r, faturamento: fat, aviso: pendencia };
+    return { ...r, faturamento: fat, ...(pendencia ? { resultado: 'pendencia', pendencia } : {}) };
+}
+
+/**
+ * Um pedido da AnyMarket (JSON completo do GET /v2/orders/{id}). ctx: { req, forcar, feedToken, http, faturarAgora }.
  * Devolve { resultado: importado | aprovado | cancelado | pendencia | erro | sem_mudanca | ignorado | descartado, ... }.
  */
 async function processarPedido(conf, pedido, ctx = {}) {
@@ -595,6 +626,11 @@ async function processarPedido(conf, pedido, ctx = {}) {
         if (Number(registro.PEDIDO_ID)) {
             if (status === conversao.STATUS.CANCELADO) return await cancelarNoSax(conf, pedido, registro, ctx);
             if (status === conversao.STATUS.PAGO) return await aprovarNoSax(conf, pedido, registro, ctx);
+            // "Faturar agora" / "Reprocessar" de um Full já importado (decisão 10 da etapa 3): fatura ou completa a nota
+            if (ctx.faturarAgora && faturamento.aplicavel(conf, pedido)) {
+                await marcarImportado(registro, pedido);
+                return await faturarDepois(conf, pedido, registro, { resultado: 'sem_mudanca', pedido_id: Number(registro.PEDIDO_ID) }, { ...ctx, completar: true });
+            }
             return await marcarImportado(registro, pedido);
         }
         if (status === conversao.STATUS.CANCELADO) {
@@ -614,7 +650,9 @@ async function processarPedido(conf, pedido, ctx = {}) {
             return { resultado: 'ignorado' };
         }
         const m = await montar(conf, pedido, situacao);
-        return await gravarNovo(conf, pedido, registro, m, ctx);
+        const gravado = await gravarNovo(conf, pedido, registro, m, ctx);
+        if (gravado.resultado === 'importado' && faturamento.aplicavel(conf, pedido)) return await faturarDepois(conf, pedido, registro, gravado, ctx);
+        return gravado;
     } catch (erro) {
         if (!(erro instanceof Pendencia)) console.error(`[anymarket] pedido ${pedido.id}:`, erro && erro.message);
         registro = (await registroDo(conf.empresaId, pedido.id)) || registro;
@@ -638,7 +676,7 @@ async function confirmarFeed(conf, cliente, anymarketId, token) {
 const podeConfirmar = (r) => !['erro', 'aguardando_tentativa'].includes(r.resultado) || r.esgotado;
 
 function novoResumo() {
-    return { lidos: 0, importados: 0, aprovados: 0, cancelados: 0, com_pendencia: 0, com_erro: 0, sem_mudanca: 0, ignorados: 0, confirmados: 0, mensagens: [] };
+    return { lidos: 0, importados: 0, aprovados: 0, cancelados: 0, com_pendencia: 0, com_erro: 0, sem_mudanca: 0, ignorados: 0, confirmados: 0, faturados_full: 0, mensagens: [] };
 }
 function contar(resumo, r, id) {
     resumo.lidos += 1;
@@ -648,6 +686,7 @@ function contar(resumo, r, id) {
     }[r.resultado];
     if (chave) resumo[chave] += 1;
     if (r.resultado === 'importado' && r.aviso) resumo.com_pendencia += 1;
+    if (r.faturamento && r.faturamento.resultado === 'faturado') resumo.faturados_full += 1;
     if ((r.resultado === 'erro' || r.resultado === 'pendencia') && resumo.mensagens.length < 20) resumo.mensagens.push(`Pedido ${id}: ${r.pendencia}`);
 }
 
@@ -664,7 +703,7 @@ async function importar(conf, { req = null, http = null } = {}) {
     const resumo = novoResumo();
     try {
         const cliente = http || require('./cliente_http').criarCliente(conf, { origem: 'pedidos' });
-        const ctx = { req };
+        const ctx = { req, http: cliente };
         const vistos = new Set();
         for (let lote = 0; lote < MAX_LOTES_FEED; lote += 1) {
             const feed = await cliente.chamar('GET', 'orders/feeds', { query: { limit: LIMITE_FEED } });
@@ -724,7 +763,7 @@ async function reprocessar(conf, registros, { req = null, http = null } = {}) {
         await marcar(reg.ID, { TENTATIVAS: 0, PROXIMA_TENTATIVA: null, USUARIO_ID: Number(req && req.userId) || null });
         try {
             const pedido = await cliente.chamar('GET', `orders/${Number(reg.ANYMARKET_ID)}`);
-            const r = await processarPedido(conf, pedido, { req, forcar: true });
+            const r = await processarPedido(conf, pedido, { req, forcar: true, http: cliente, faturarAgora: true });
             if (podeConfirmar(r) && reg.FEED_TOKEN) await confirmarFeed(conf, cliente, reg.ANYMARKET_ID, reg.FEED_TOKEN).catch(() => false);
             resultados.push({ id: reg.ID, anymarket_id: Number(reg.ANYMARKET_ID), ...r });
         } catch (erro) {

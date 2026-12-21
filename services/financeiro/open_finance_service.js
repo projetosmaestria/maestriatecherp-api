@@ -135,7 +135,9 @@ function extrairTransacoes(json) {
 // A TecnoSpeed recusa o protocolo enquanto o banco não libera a conta (internalCode 40056: "Openfinance na função BANK
 // não disponível. Status atual: PENDENTE_VALIDACAO"); com o protocolo gerado, a conta está liberada (LIBERADO).
 const SITUACAO_LIBERADO = 'LIBERADO';
-const ROTULOS_SITUACAO = { PENDENTE_VALIDACAO: 'pendente de validação pelo banco', [SITUACAO_LIBERADO]: 'liberado' };
+const ROTULOS_SITUACAO = { PENDENTE_VALIDACAO: 'pendente de validação pelo banco', [SITUACAO_LIBERADO]: 'liberado', FALHA: 'falha na conexão', REVOGADO: 'revogada', INATIVO: 'inativa' };
+// Situações que não se resolvem esperando: a conexão precisa ser refeita (Contas movimento > Refazer conexão, acesso restrito)
+const SITUACOES_REFAZER = new Set(['FALHA', 'REVOGADO', 'INATIVO']);
 
 function situacaoDaMensagem(msg) {
 	const m = /status\s+atual\s*:?\s*([A-Z][A-Z_]+)/i.exec(String(msg || ''));
@@ -328,7 +330,10 @@ async function chamarUmaVez(metodo, rota, cnpj, corpo) {
 		// Conta ainda não liberada pelo banco ("... Status atual: PENDENTE_VALIDACAO"): situação esperada, avisada no sino
 		const situacaoBanco = situacaoDaMensagem(msg);
 		if (situacaoBanco) {
-			const pendente = new ErroOpenFinance(409, `O banco ainda não liberou o Open Finance desta conta (situação: ${rotuloSituacao(situacaoBanco)}).`);
+			// FALHA/REVOGADO/INATIVO não se resolvem esperando: a conexão precisa ser refeita (open_finance_reconexao.js)
+			const pendente = new ErroOpenFinance(409, SITUACOES_REFAZER.has(situacaoBanco)
+				? `A conexão do Open Finance desta conta não está ativa no banco (situação: ${rotuloSituacao(situacaoBanco)}) e não volta sozinha: é preciso refazer a conexão e o titular autorizar de novo no banco. Fale com o suporte da MaestriaTech.`
+				: `O banco ainda não liberou o Open Finance desta conta (situação: ${rotuloSituacao(situacaoBanco)}).`);
 			pendente.situacaoBanco = situacaoBanco;
 			pendente.statusHttp = resposta.status;
 			pendente.motivoProvedor = msg;
