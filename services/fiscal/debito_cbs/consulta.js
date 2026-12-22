@@ -188,7 +188,7 @@ function avisos(d) {
 	const rc = d.recolhido_cliente;
 	if (rc) {
 		const quando = rc.data ? ` em ${rc.data.split('-').reverse().join('/')}` : '';
-		a.push(`O cliente recolheu ${r(rc.valor)} da CBS desta nota direto à Receita${quando}${rc.numero_darf ? ` (DARF ${rc.numero_darf})` : ''}.${rc.receber_aberto ? ' O título a receber da nota está em aberto sem o desconto desse valor: dê o desconto no título.' : ''}`);
+		a.push(`O cliente recolheu ${r(rc.valor)} da CBS desta nota direto à Receita${quando}${rc.numero_darf ? ` (DARF ${String(rc.numero_darf).replace(/^(\d{2})(\d{2})(\d{5})(\d{7})(\d)$/, '$1.$2.$3.$4-$5')})` : ''}.${rc.receber_aberto ? ' O título a receber da nota está em aberto sem o desconto desse valor: dê o desconto no título.' : ''}`);
 	}
 	return a;
 }
