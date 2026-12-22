@@ -460,6 +460,11 @@ const TELAS = {
 		const f = require('../imobiliaria/shp_extra_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Shopping > Ordens de faturamento
+	ordens_shopping: () => {
+		const f = require('../imobiliaria/shp_ordem_fatur_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Shopping > Histórico de boxes
 	historico_boxes: () => {
 		const f = require('../imobiliaria/box_historico_filtros');

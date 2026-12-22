@@ -8,6 +8,8 @@
 //   - extras de débito e de crédito, à vista e em parcelas do mesmo lote; em aberto, um em ordem, um numa nota, um individual,
 //     um de box vago e um antigo sem vencimento (os dois casos que a tela destaca);
 //   - histórico dos boxes, com uma linha "Adicionado Box" gravada sem o box, como o desktop faz;
+//   - transação "Cobrança do Shopping" nas empresas 1 e 2, com série própria, e, pela API, três ordens de faturamento: uma
+//     faturada no mês passado (com extra na nota), uma com prévia para faturar e uma só cadastrada; e um extra individual faturado;
 //   - a locação do Box A-04 numa ordem de faturamento (não pode ser excluída nem trocar de empresa) e com dois títulos em
 //     aberto do locatário (inativar pede confirmação).
 // Reexecutável: os boxes "Box A-"/"Box B-" e tudo o que é deles são recriados. Roda depois de clientes, fornecedores e imobiliaria.
@@ -46,6 +48,73 @@ const LOCACOES = [
   [2, 6, ['Box B-03'], -900, -170, false],
 ];
 
+const SERIE = 'SH';
+const TRANSACAO = 95;
+
+/** Apaga as notas e os títulos da série do Shopping e todas as ordens, para gerar de novo. */
+async function limparFaturamento() {
+  const series = (await u.sql(`SELECT CODIGO c FROM ${T('principal', 'series')} WHERE TRIM(NOME) = ? AND FILIAL IN (1, 2)`, [SERIE])).map((x) => x.c);
+  if (series.length) {
+    const notas = (await u.sql(`SELECT CODIGO c FROM ${T('principal', 'cad_nf')} WHERE SERIE IN (?)`, [series])).map((x) => x.c);
+    if (notas.length) {
+      await u.sql(`DELETE FROM ${T('principal', 'mvto_servicos')} WHERE CHAVE_MVTO IN (?)`, [notas]);
+      await u.sql(`DELETE FROM ${T('principal', 'vend_nf')} WHERE COD_NF IN (?)`, [notas]);
+      await u.sql(`DELETE FROM ${T('principal', 'shp_fatur_box')} WHERE ID_FATUR IN (?)`, [notas]);
+      await u.sql(`DELETE FROM ${T('financeiro', 'ct_receb')} WHERE CHAVE_MVTO IN (?)`, [notas]);
+      await u.sql(`DELETE FROM ${T('principal', 'cad_nf')} WHERE CODIGO IN (?)`, [notas]);
+    }
+    await u.sql(`UPDATE ${T('principal', 'series')} SET ULT_NF = 1200 WHERE CODIGO IN (?)`, [series]);
+  }
+  for (const t of ['shp_previa_fatur', 'shp_previa_mvto_servicos', 'shp_previa_finalizado', 'shp_fatur_ordem', 'shp_ordens_fatur']) await u.sql(`DELETE FROM ${T('principal', t)}`);
+}
+
+/** Transação de venda de serviço e série do Shopping, copiadas da "Prestação de serviços" do demo. */
+async function transacaoDoShopping(plano) {
+  const [modelo] = await u.sql(`SELECT * FROM ${T('principal', 'transacoes')} WHERE FILIAL = 1 AND CODIGO = 19`);
+  if (!modelo) return null;
+  const [serieModelo] = await u.sql(`SELECT * FROM ${T('principal', 'series')} WHERE CODIGO = ?`, [modelo.SERIE1]);
+  const series = {};
+  for (const filial of [1, 2]) {
+    const [existe] = await u.sql(`SELECT CODIGO c FROM ${T('principal', 'series')} WHERE FILIAL = ? AND TRIM(NOME) = ?`, [filial, SERIE]);
+    const { CODIGO, ...serie } = serieModelo;
+    series[filial] = existe ? existe.c : await u.inserir('principal', 'series', [{ ...serie, FILIAL: filial, NOME: SERIE, ULT_NF: 1200 }]);
+    const { ID, ...transacao } = modelo;
+    await u.sql(`DELETE FROM ${T('principal', 'transacoes')} WHERE FILIAL = ? AND CODIGO = ?`, [filial, TRANSACAO]);
+    await u.inserir('principal', 'transacoes', [{ ...transacao, FILIAL: filial, CODIGO: TRANSACAO, NOME: 'Cobrança do Shopping', CENTRO_CUSTO: plano, SERIE1: series[filial], SERIE2: 0, SERIE3: 0, SERIE4: 0, SERIE5: 0, GERA_FINANCEIRO: 'S', TRIBUT: 'N' }]);
+  }
+  return series;
+}
+
+/** Mês de uma data, a "meses" de distância: { dia: 'AAAA-MM-DD', texto: 'MM/AAAA' }. */
+function mes(meses, diaDoMes) {
+  const [ano, m] = u.dia(0).split('-').map(Number);
+  const d = new Date(Date.UTC(ano, m - 1 + meses, diaDoMes));
+  return { dia: d.toISOString().slice(0, 10), texto: `${String(d.getUTCMonth() + 1).padStart(2, '0')}/${d.getUTCFullYear()}` };
+}
+
+/** Ordens de faturamento e o extra individual, pela API (o histórico de alterações fica real). */
+async function gerarOrdens(ctx, idBox) {
+  const [plano] = await u.sql(`SELECT CODIGO c FROM ${T('principal', 'plano_financeiro')} WHERE TIPO = 'O' ORDER BY CODIGO LIMIT 1`);
+  const series = plano && await transacaoDoShopping(plano.c);
+  if (!series) { ctx.avisos.push('Shopping: sem plano financeiro ou transação de serviço no demo; as ordens não foram geradas.'); return; }
+  // Tipo de recebimento padrão das duas empresas (obrigatório nos títulos)
+  const [recebimento] = await u.sql(`SELECT CODIGO c FROM ${T('financeiro', 'tip_rece')} WHERE COALESCE(ATIVO, 'S') <> 'N' ORDER BY CODIGO LIMIT 1`);
+  await u.sql(`UPDATE ${T('principal', 'empresas')} SET REC_PADRAO = ? WHERE FILIAL IN (1, 2) AND COALESCE(REC_PADRAO, 0) = 0`, [recebimento.c]);
+  const nova = async (filial, servico, vencimento, faturamento, valor) => (await u.api('POST', '/shp_ordem_fatur', {
+    descricao: `${servico === 'C' ? 'Condomínio' : 'Publicidade'} ${vencimento.texto}`, filial, servico, data_fatur: faturamento, vencimento: vencimento.dia, valor, transacao: TRANSACAO, serie: series[filial], plano_financeiro: plano.c,
+  })).codigo;
+  const passado = await nova(1, 'C', mes(0, 10), mes(-1, 25).dia, 48500);
+  await u.api('POST', `/shp_ordem_fatur/${passado}/previa`, {});
+  await u.api('POST', `/shp_ordem_fatur/${passado}/faturar`, {});
+  const aFaturar = await nova(1, 'C', mes(1, 28), mes(0, 25).dia, 49000);
+  await u.api('PUT', `/shp_ordem_fatur/${aFaturar}`, { ...await u.api('GET', `/shp_ordem_fatur/${aFaturar}`), valor: 49800 });
+  await u.api('POST', `/shp_ordem_fatur/${aFaturar}/previa`, {});
+  await nova(2, 'P', mes(1, 28), mes(0, 25).dia, 12600);
+  const individual = await u.api('GET', `/shp_extra/faturar?box=${idBox['Box B-01']}`);
+  await u.api('POST', '/shp_extra/faturar', { extras: individual.empresas[0].extras.map((e) => e.id), transacao: TRANSACAO, serie: series[1], plano_financeiro: plano.c, vencimento: u.dia(10) });
+  ctx.contagem['Ordens de faturamento do Shopping'] = 3;
+}
+
 async function gerar(ctx) {
   if (!await u.existeTabela('principal', 'empresas_liberacao')) {
     ctx.avisos.push('Shopping: tabela empresas_liberacao não encontrada; o módulo fica sem liberação.');
@@ -74,6 +143,8 @@ async function gerar(ctx) {
     await u.sql(`DELETE FROM ${T('principal', 'boxes')} WHERE ID_BOX IN (?)`, [antigos]);
   }
 
+  // Ordens de faturamento do demo, com as notas e os títulos delas
+  await limparFaturamento();
   // Serviços e parâmetros do sistema
   const servico = {};
   for (const [chave, nome] of Object.entries(SERVICOS)) {
@@ -86,6 +157,12 @@ async function gerar(ctx) {
   if (clientes.length < 7 || !fornecedores.length) { ctx.avisos.push('Shopping: faltam clientes ou fornecedores no demo.'); return; }
   await u.sql(`UPDATE ${T('principal', 'parametros')} SET SERV_CONDOMINIO = ?, SERV_PUBLICIDADE = ?, SERV_CHAMADACAPITAL = ?, CLIENTE_DIFER_CHAMADACAPITAL = ?`,
     [servico.condominio, servico.publicidade, servico.chamada, clientes[7 % clientes.length].c]);
+
+  // Cada proprietário dos boxes tem o cliente dele (o box vago é cobrado do proprietário)
+  for (const [i, f] of fornecedores.entries()) {
+    const [ja] = await u.sql(`SELECT c.CODIGO c FROM ${T('publico', 'cad_forn')} f JOIN ${T('publico', 'cad_clie')} c ON c.CODIGO = f.CLIENTE_COPIA_ID WHERE f.CODIGO = ?`, [f]);
+    if (!ja) await u.sql(`UPDATE ${T('publico', 'cad_forn')} SET CLIENTE_COPIA_ID = ? WHERE CODIGO = ?`, [clientes[i % clientes.length].c, f]);
+  }
 
   // Boxes e proprietários
   const [tipo] = await u.sql(`SELECT ID_TIPO FROM ${T('principal', 'box_tipoadmin')} WHERE LIG_ID_FILIAL = 1 ORDER BY ID_TIPO LIMIT 1`);
@@ -154,8 +231,12 @@ async function gerar(ctx) {
     { ...extra('Box A-01', servico.agua, 74.9, 'C', 'D', -45, 1, 6, 'Demo - consumo de água já cobrado'), ID_FATUR: nota ? nota.CODIGO : 0, ID_ORDEMFATUR: nota ? 9000 : 0 },
     extra('Box B-02', servico.agua, 180, 'M', 'D', 20, 1, 7, 'Demo - reparo no hidrômetro da loja'),
     extra('Box B-03', servico.condominio, 60, 'C', 'D', 25, 1, 8, 'Demo - limpeza do box vago'),
+    extra('Box B-01', servico.agua, 210, 'M', 'D', 10, 1, 9, 'Demo - conserto da porta da loja'),
+    extra('Box B-01', servico.agua, 30, 'M', 'C', 10, 1, 10, 'Demo - abatimento combinado do conserto'),
+    extra('Box A-01', servico.agua, 91.2, 'C', 'D', -20, 1, 11, 'Demo - consumo de água do mês passado'),
     extra('Box A-05', servico.publicidade, 45, 'P', 'D', null, 1, 0, 'Demo - lançamento antigo sem vencimento'),
   ]);
+  await gerarOrdens(ctx, idBox);
   Object.assign(ctx.contagem, { 'Boxes do Shopping': BOXES.length, 'Locações do Shopping': LOCACOES.length });
 }
 
@@ -163,6 +244,6 @@ module.exports = { gerar };
 
 if (require.main === module) {
   const ctx = { avisos: [], contagem: {} };
-  gerar(ctx).then(() => { console.log('Módulo Shopping no demo:', JSON.stringify(ctx.contagem), ctx.avisos.join(' ')); return u.fechar(); })
+  u.prepararApi().then(() => gerar(ctx)).then(() => { console.log('Módulo Shopping no demo:', JSON.stringify(ctx.contagem), ctx.avisos.join(' ')); return u.fechar(); })
     .catch(async (e) => { console.error(e); await u.fechar(); process.exit(1); });
 }

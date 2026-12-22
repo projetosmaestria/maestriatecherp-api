@@ -2,6 +2,7 @@ const { QueryTypes } = require('sequelize');
 const db_principal = require('../../databases/sq_principal');
 const { catalogoPublico } = require('../../utils/filtro_avancado');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const modulos = require('../../utils/modulos_cliente');
 const filiais = require('../../utils/filiais_usuario');
 
 /*
@@ -41,6 +42,7 @@ function campos() {
 		get ent_sai() { return { rotulo: 'Entrada ou saída', grupo: 'Nota', tipo: 'lista', valorTexto: true, sql: DA_TRANSACAO('ENT_SAI') }; },
 		situacao_nfe: { rotulo: 'Situação da NF-e', grupo: 'Nota', tipo: 'lista', valorTexto: true, sql: 'cad_nf.SITUACAO_NFE' },
 		pedido: { rotulo: 'Pedido de origem', grupo: 'Nota', tipo: 'numero', sql: 'cad_nf.PEDIDO' },
+		ordem_shopping: { rotulo: 'Ordem de faturamento do Shopping', grupo: 'Nota', tipo: 'numero', sql: `(SELECT MAX(so.ID_ORDEM) FROM ${P()}_principal.shp_fatur_ordem so WHERE so.ID_FATUR = cad_nf.CODIGO)` },
 		observacoes: { rotulo: 'Observações', grupo: 'Nota', tipo: 'texto', sql: 'CAST(cad_nf.OBSERVACOES AS CHAR)' },
 
 		// Cliente ou fornecedor
@@ -160,7 +162,9 @@ async function catalogo(req, res) {
 			cli_for: [{ valor: 'C', texto: 'Cliente' }, { valor: 'F', texto: 'Fornecedor' }], frete: doMapa(FRETES),
 			estado: UFS.map((uf) => ({ valor: uf, texto: uf })),
 		};
+		const shopping = await modulos.ativo('shopping').catch(() => false);
 		const lista = catalogoPublico(campos(), await permitido(req))
+			.filter((c) => c.campo !== 'ordem_shopping' || shopping)
 			.map((c) => (opcoes[c.campo] ? { ...c, opcoes: opcoes[c.campo] } : c))
 			.filter((c) => c.tipo !== 'lista' || c.busca || (c.opcoes && c.opcoes.length));
 		res.json({ campos: lista, atalhos: ATALHOS });
