@@ -120,7 +120,7 @@ const AUX_SISTEMA = {
 };
 const FINANCEIRO_SISTEMA = {
 	VALIDAR_CODIGO_RELACIONAL_FINANCEIRO: { ...SN, rotulo: 'Exigir código relacional no plano financeiro', ajuda: 'Os planos financeiros operacionais só são gravados com o código relacional preenchido.' },
-	ATUALIZAR_TITULOS_INDICE_FINAN: { ...SN, rotulo: 'Atualizar títulos por índice financeiro', ajuda: 'Libera nos tipos de recebimento o índice financeiro (capitalizado ou simples) usado para corrigir o valor dos títulos a receber na baixa. Com "Sim", o agrupamento/desmembramento de recebimentos (valor atualizado e honorários) é feito só no SAX desktop.' },
+	ATUALIZAR_TITULOS_INDICE_FINAN: { ...SN, rotulo: 'Atualizar títulos por índice financeiro', ajuda: 'Libera nos tipos de recebimento o índice financeiro (capitalizado ou simples) usado para corrigir o valor dos títulos a receber na baixa. No SAX Web, com "Sim", a janela de baixa e a baixa pelo retorno do banco usam o valor corrigido até o mês do pagamento, e o Mais ações de Recebimentos mostra a simulação e a consulta da correção. Com "Sim", o agrupamento/desmembramento de recebimentos (valor atualizado e honorários) é feito só no SAX desktop.' },
 	SEGUNDO_AGRUPAMENTO: { ...SN, rotulo: 'Permitir agrupar de novo títulos gerados por agrupamento', ajuda: 'Com "Sim", o Agrupar/desmembrar (recebimentos e pagamentos, no SAX desktop e no SAX Web) também oferece os títulos que já foram gerados por um agrupamento, avisando que a operação não poderá ser desfeita pelo cancelamento do agrupamento anterior. Com "Não", só títulos que nunca participaram de um agrupamento.' },
 };
 const CAIXA_SISTEMA = {
@@ -396,7 +396,7 @@ const RECEBER_SISTEMA = {
 	EMPRESA_CHEQUE_DESCONTADO: { ...SN, rotulo: 'Informar a empresa de depósito do cheque', ajuda: `Na entrada dos cheques recebidos na baixa, mostra a empresa em que o cheque será depositado.${NA_BAIXA_WEB}` },
 	ARMAZENAR_CHEQUES_TEMPORARIO: { ...SN, rotulo: 'Guardar os cheques digitados antes de baixar', ajuda: `Guarda os cheques digitados na baixa para recuperá-los se a baixa for interrompida.${SO_BAIXA_RECEBER_DESKTOP}` },
 	FOCAR_RECEB: { tipo: 'lista', opcoes: { C: 'Cheques', D: 'Dinheiro', V: 'Valor' }, rotulo: 'Campo que recebe o foco na baixa', ajuda: `Em qual campo a tela de baixa do desktop começa.${SO_BAIXA_RECEBER_DESKTOP}` },
-	UTILIZA_MULTIPLAS_MOEDAS: { ...SN, rotulo: 'Usar várias moedas nos títulos', ajuda: 'Mostra no cadastro do título a moeda, o índice e o valor convertido (só no SAX desktop: o SAX Web lança os títulos em reais). Na nota de saída (SAX desktop e SAX Web), com "Sim" a nota pode levar a moeda e o índice (cotação), gravados na nota e nos itens; com "Não", a moeda não é aceita.' },
+	UTILIZA_MULTIPLAS_MOEDAS: { ...SN, rotulo: 'Usar várias moedas nos títulos', ajuda: 'Mostra no cadastro do título a moeda, o índice e o valor convertido (só no SAX desktop: o SAX Web lança os títulos em reais e atualiza, pela cotação, o valor dos que já têm moeda, em Mais ações > Atualização monetária). Na nota de saída (SAX desktop e SAX Web), com "Sim" a nota pode levar a moeda e o índice (cotação), gravados na nota e nos itens; com "Não", a moeda não é aceita.' },
 };
 const RECEBER_EMPRESA = {
 	BLOQ_CRED_CLI: { ...SN, rotulo: 'Usar só o crédito liberado do cliente', ajuda: `Na baixa de títulos desta empresa, o crédito do cliente só pode ser usado até o valor liberado no cadastro dele (Crédito liberado), e não todo o saldo. Usar crédito exige a permissão 102.37.${NA_BAIXA_WEB}` },

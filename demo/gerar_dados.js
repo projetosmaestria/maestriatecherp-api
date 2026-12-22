@@ -105,6 +105,7 @@ const ETAPAS = [
   ['Contas a receber, alteração dinâmica: títulos da Juliana (manuais pela API, de nota com comissão e uma paga, descontado, em remessa, com rateio, agrupado, sem vencimento, empresa 2), módulo Projeto liberado; Juliana com 153.01 sem 153.02 e Marcos sem a 153', require('./dados/receber_alteracao')],
   ['Recebimentos descontados no banco: quatro duplicatas da empresa 1 (a vencer, vencida, vence hoje e uma já recebida), com data e conta do desconto', require('./dados/receber_descontados')],
   ['Recebimentos e pagamentos: títulos em cartório, protesto, caução, perdidos e com aceite, e um anexo em cada lado', require('./dados/titulos_situacoes')],
+  ['Juros, índice financeiro e atualização monetária dos títulos: atualização por índice ligada, vencidos com IGP-M (simples e capitalizado), um recebido com a correção (baixa pela API), títulos em dólar nos dois lados e cotações', require('./dados/titulos_correcao')],
   ['Relatório de rateios: títulos a receber e a pagar da empresa 1 com rateio por plano, centro de custo e projeto; um pago, um agrupado em outro e um com a soma diferente do valor', require('./dados/relatorio_rateios')],
   ['Transferir plano financeiro: plano antigo com recebimentos, pagamentos e lançamentos de conta (baixa de dois títulos, rateio, descontado, nota fiscal e tarifas) e o plano novo', require('./dados/transferir_plano')],
   ['Tabela Camex: versão da tabela, itens manuais (um alterado) e produtos importados com NCM da lista', require('./dados/camex')],
