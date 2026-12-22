@@ -104868,12 +104868,36 @@
         }
       }
     },
+    "/retrabalho/{id}/engenharia": {
+      "get": {
+        "tags": [
+          "PPCP"
+        ],
+        "description": "Engenharia do produto do retrabalho, para escolher de qual item é a OP de retrabalho: { codigo, produto, truncado, itens }. <code>itens</code> vem na ordem da árvore (o produto do retrabalho no nível 0, até 10 níveis): indice, pai (índice do item acima), nivel, produto, descricao, unidade, fracionavel, quantidade (por unidade do item acima), quantidade_total (por unidade do produto do retrabalho), tem_estrutura, tem_roteiro, pode_op e motivo (Sem estrutura, Sem roteiro, Inativo). 422 se o retrabalho não tem produto.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
     "/retrabalho/{id}/gerar_op": {
       "post": {
         "tags": [
           "PPCP"
         ],
-        "description": "Gera a OP de retrabalho pelo serviço oficial de OP (produto do retrabalho, quantidade 1, empresa do retrabalho) e a liga ao registro. Com verificar: true só confere se a OP pode ser criada, sem gravar (200 com pode: true). Recusa: 422 com o motivo em message e a lista em erros (ex.: produto sem roteiro de produção ou sem estrutura, com o caminho do cadastro).",
+        "description": "Gera a OP de retrabalho pelo serviço oficial de OP (quantidade 1, empresa do retrabalho) e a liga ao registro. <code>produto</code> (opcional): o do retrabalho (padrão) ou um subproduto da engenharia dele, em qualquer nível (GET /retrabalho/:id/engenharia); a OP sai só desse item, com o roteiro e a estrutura dele, e produto fora da engenharia responde 422. Com verificar: true só confere se a OP pode ser criada, sem gravar (200 com pode: true). Recusa: 422 com o motivo em message e a lista em erros (ex.: produto sem roteiro de produção ou sem estrutura, com o caminho do cadastro).",
         "parameters": [
           {
             "name": "id",
@@ -104887,6 +104911,10 @@
             "schema": {
               "type": "object",
               "properties": {
+                "produto": {
+                  "type": "number",
+                  "example": 143
+                },
                 "quantidade": {
                   "type": "number",
                   "example": 1
