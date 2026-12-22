@@ -1,0 +1,9 @@
+{
+  "titulo": "Mala direta de faturamentos, pedidos, grades, séries/lotes e veículos",
+  "descricao": "Todas as etiquetas de mala direta do desktop agora estão no SAX Web. Em faturamentos, imprima as etiquetas de envio por volume e o DANFE simplificado das notas do período ou da expedição, e veja o que já foi impresso. Em pedidos, imprima as etiquetas dos itens com cópias e volumes. Em grades e séries/lotes, monte a lista pelo cadastro ou pelos itens de um orçamento, pedido ou nota de saída. Em veículos, imprima a placa e o endereço do cliente. Em todas, digite as cópias em cada linha, gere o PDF pelos modelos de Configurações de etiquetas e exporte a lista em Excel.\nOnde fica: Parâmetros > Mala direta de faturamentos, de grades, de veículos, de pedidos e de séries/lotes.\nPermissão: Aba Venda e Faturamento > Utilitários > Etiquetas > Acessar de cada uma: 112 - Faturamentos (112.01), 018 - Grades (018.01), 318 - Veículos (318.01), 322 - Pedidos (322.01) e 349 - Série/Lotes (349.01).",
+  "modulo": 11,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-mala-direta-de-faturamentos/",
+  "imagens": ["1.jpg", "2.jpg", "3.jpg"]
+}

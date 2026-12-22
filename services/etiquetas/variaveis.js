@@ -20,6 +20,10 @@ const ORIGENS = {
 	CLIENTE: { rotulo: 'Cliente (mala direta)', unidades: ['DOCUMENTO'] },
 	// Mala direta de produtos (Utilitários > Mala Direta > Produtos, TForm_EtiqProdutos): uma por linha da tela (× cópias)
 	PRODUTO: { rotulo: 'Produto (mala direta)', unidades: ['DOCUMENTO'] },
+	// Malas diretas de grades (018, TForm_EtiqGrades), séries/lotes (349, TForm_EtiqSeriesLotes) e veículos (318, TForm_EtiqVeiculos)
+	GRADE: { rotulo: 'Grade (mala direta)', unidades: ['DOCUMENTO'] },
+	SERIE_LOTE: { rotulo: 'Série/lote (mala direta)', unidades: ['DOCUMENTO'] },
+	VEICULO: { rotulo: 'Veículo (mala direta)', unidades: ['DOCUMENTO'] },
 };
 
 const UNIDADES = {
@@ -163,6 +167,10 @@ const ITEM_PEDIDO = [
 	v('item.contato', 'Contato do item', 'texto', 'Eng. Marta', { desktop: 'A75', sql: 'cli_cont.NOME (pro_orca.CONTATO_ID)' }),
 	v('item.volumes_produto', 'Volumes do produto (cadastro)', 'quantidade', '1', { desktop: 'V01', sql: 'cad_prod.VOLUMES' }),
 	v('item.caracteristica', 'Característica do produto (descrição/unidade/valor)', 'texto', 'Potência/W/50000', { sql: 'carac_prod + caracteristicas (a primeira do produto, como a etiqueta de despacho do desktop)' }),
+	v('item.caracteristica_pedido1', 'Característica 1 informada no pedido (valor e unidade)', 'texto', '2,50 M', { desktop: 'A18', sql: 'carac_orca.VALOR caracteristicas.UNIDADE (1ª do item)' }),
+	v('item.caracteristica_pedido2', 'Característica 2 informada no pedido', 'texto', '1,20 M', { desktop: 'A19', sql: 'carac_orca (2ª do item)' }),
+	v('item.caracteristica_pedido3', 'Característica 3 informada no pedido', 'texto', '', { desktop: 'A20', sql: 'carac_orca (3ª do item)' }),
+	v('item.quantidade_caracteristica', 'Quantidade ÷ características do pedido (peças)', 'quantidade', '4', { desktop: 'A22', sql: 'pro_orca.QUANTIDADE ÷ (produto dos valores de carac_orca)' }),
 ];
 
 // ---------------------------------------------------------------- faturamento (cad_nf + mvto_produtos)
@@ -331,11 +339,67 @@ const DOCUMENTO_PRODUTO = [
 	v('documento.lote_montagem', 'Lote de montagem', 'numero', '88', { desktop: 'P28', sql: 'pro_lote.LOTE' }),
 ];
 
+// ---------------------------------------------------------------- grade (mala direta de grades)
+// No desktop a etiqueta de grades é posicional (cada linha do modelo diz o campo): só os campos fixos têm código.
+const SQL_PRECO_GRADE = (tabela) => `grade_tabprecos da tabela ${tabela} (× índice das indexadas)`;
+const precosDaGrade = (sufixo, nome, tabela, exemplo) => [
+	v(`grade.preco${sufixo}`, `Preço de venda${nome}`, 'moeda', exemplo[0], { sql: `${SQL_PRECO_GRADE(tabela)}.PRECO` }),
+	v(`grade.promocao${sufixo}`, `Preço promocional${nome}`, 'moeda', exemplo[1], { sql: `${SQL_PRECO_GRADE(tabela)}.PROMOCAO (vazio sem promoção)` }),
+	v(`grade.validade_promocao${sufixo}`, `Validade da promoção${nome}`, 'data', '31/12/2026', { sql: 'grade_tabprecos.VALID_PROM (vazio sem promoção)' }),
+	v(`grade.preco_vigente${sufixo}`, `Preço vigente (promoção válida ou preço de venda)${nome}`, 'moeda', exemplo[1], { sql: `${SQL_PRECO_GRADE(tabela)}: promoção com validade de hoje em diante (ou sem data); senão o preço` }),
+	v(`grade.tabela${sufixo}`, `Nome da tabela de preços${nome}`, 'texto', exemplo[2], { sql: `tab_precos.DESCRICAO (${tabela})` }),
+];
+const GRADE = [
+	v('grade.codigo', 'Código', 'numero', '12', { sql: 'grades.CODIGO' }),
+	v('grade.codigo_barras', 'Código de barras (nº do fabricante)', 'codigo', '7891234567895', { sql: 'grades.NUM_FABRICANTE' }),
+	v('grade.referencia', 'Referência (nº original)', 'texto', 'CAM-220', { sql: 'grades.NUM_ORIGINAL' }),
+	v('grade.outro_codigo', 'Outro código', 'texto', 'X-77', { sql: 'grades.OUTRO_COD' }),
+	v('grade.descricao', 'Descrição', 'texto', 'Camiseta básica algodão', { sql: 'grades.DESCRICAO' }),
+	v('grade.descricao_reduzida', 'Descrição reduzida', 'texto', 'Camiseta básica', { sql: 'grades.DESCR_REDUZ' }),
+	v('grade.grupo', 'Grupo', 'texto', 'Vestuário', { sql: 'cad_pgru.NOME' }),
+	v('grade.subgrupo', 'Subgrupo', 'texto', 'Camisetas', { sql: 'subgrupos.DESCRICAO (do grupo da grade)' }),
+	v('grade.marca', 'Marca', 'texto', 'Exemplo Wear', { sql: 'cad_pmar.DESCRICAO' }),
+	v('grade.local', 'Local', 'texto', 'Corredor 3 - P2', { sql: 'grades.LOCAL_PRODUTO' }),
+	...precosDaGrade('', '', 'padrão do colaborador', ['59,90', '49,90', 'Varejo']),
+	...precosDaGrade('_consulta1', ' (tabela de consulta 1)', 'marcada como consulta 1', ['55,00', '52,00', 'Atacado']),
+	...precosDaGrade('_consulta2', ' (tabela de consulta 2)', 'marcada como consulta 2', ['64,90', '62,00', 'Cartão']),
+	v('grade.custo_medio', 'Custo médio', 'moeda', '27,10', { permissao: '009.11', sql: 'grades.CUSTO_MEDIO (× índice)' }),
+	v('grade.ultimo_custo', 'Último custo', 'moeda', '28,30', { permissao: '009.11', sql: 'grades.ULT_CUSTO (× índice)' }),
+];
+const somente = (lista, chaves) => lista.filter((x) => chaves.includes(x.chave));
+const exceto = (lista, chaves) => lista.filter((x) => !chaves.includes(x.chave));
+const comDesktop = (lista, codigos) => lista.map(({ desktop, ...x }) => (codigos[x.chave] ? { ...x, desktop: codigos[x.chave] } : x));
+const LINHA_MALA = somente(LINHA_PRODUTO, ['linha.quantidade', 'linha.copias', 'linha.dados_adicionais']);
+const LINHA_GRADE = comDesktop(LINHA_MALA, { 'linha.copias': 'Z99' });
+const DOCUMENTO_GRADE = comDesktop(exceto(DOCUMENTO_PRODUTO, ['documento.complemento', 'documento.lote_montagem']), { 'documento.tipo_pedido': 'TP1–TP5' });
+
+// ---------------------------------------------------------------- série/lote (mala direta de séries/lotes)
+const SERIE_LOTE = [
+	v('lote.codigo', 'Código da série/lote', 'numero', '88', { desktop: 'B4', sql: 'lotes_series.CODIGO' }),
+	v('lote.serie', 'Série', 'codigo', 'S000123', { desktop: 'B5', sql: 'lotes_series.SERIE' }),
+	v('lote.lote', 'Lote', 'codigo', 'L2611', { desktop: 'B6', sql: 'lotes_series.LOTE' }),
+	v('lote.fornecedor', 'Fornecedor (código / razão social)', 'texto', '45 / Indústria Exemplo S.A.', { desktop: 'B7', sql: 'lotes_series.FORNECEDOR / cad_forn.RAZAO_SOCIAL' }),
+	v('lote.fabricacao', 'Data de fabricação', 'data', '15/12/2026', { desktop: 'B8', sql: 'lotes_series.DATA_FABRIC' }),
+	v('lote.validade', 'Data de validade', 'data', '30/06/2027', { desktop: 'B9', sql: 'lotes_series.DATA_VALID' }),
+];
+
+// ---------------------------------------------------------------- veículo (mala direta de veículos)
+const VEICULO = [
+	v('veiculo.codigo', 'Código', 'numero', '37', { desktop: 'A0', sql: 'cad_veic.CODIGO' }),
+	v('veiculo.placa', 'Placa', 'codigo', 'ABC1D23', { desktop: 'A1', sql: 'cad_veic.PLACA' }),
+	v('veiculo.modelo', 'Modelo', 'texto', 'Strada 1.4', { desktop: 'A2', sql: 'cad_mode.DESCRICAO' }),
+	v('veiculo.marca', 'Marca', 'texto', 'Fiat', { desktop: 'A3', sql: 'cad_marc.DESCRICAO' }),
+	v('veiculo.ano', 'Ano', 'texto', '2024', { desktop: 'A4', sql: 'cad_veic.ANO' }),
+	v('veiculo.combustivel', 'Combustível', 'texto', 'BI-COMBUSTÍVEL', { desktop: 'A5', sql: 'cad_veic.COMBUSTIVEL' }),
+	v('veiculo.frota', 'Frota', 'texto', 'F-12', { sql: 'cad_veic.FROTA' }),
+];
+
 const comGrupo = (grupo, nivel, lista) => lista.map((x) => ({ ...x, grupo, nivel }));
 
 const DESK_CLIENTE_PEDIDO = { codigo: 'A00', nome: 'A01', apelido: 'A02', endereco: 'A03', cidade_uf: 'A04', documento: 'A05', cep: 'A29', telefone: 'A30', residencial: 'A31', celular: 'A32' };
 const DESK_DEST = { codigo: 'C0', nome: 'C1', apelido: 'C2', documento: 'C3', ie: 'C4', endereco: 'C5', bairro: 'C6', cep: 'C7', cidade: 'C8', uf: 'D0', pais: 'P0', telefone: 'C9' };
 const DESK_CLIENTE_MALA = { codigo: 'A0', nome: 'A1', apelido: 'A2', documento: 'A4', ie: 'A5', bairro: 'A7', cep: 'A8', cidade_uf: 'A9', pais: 'P0', telefone: 'B0' };
+const DESK_CLIENTE_VEICULO = { codigo: 'A6', nome: 'A7', apelido: 'A8', documento: 'A9', ie: 'B0', endereco: 'B1', bairro: 'B2', cep: 'B3', cidade_uf: 'B4', telefone: 'B5' };
 const ENTREGA_PEDIDO_SQL = { nome: 'cad_orca.NOME_CLIENTE_ENTREGA (ou cad_clie.NOME)', endereco: 'cad_clie.*_E quando o CEP de entrega está preenchido; senão o endereço principal' };
 const ENTREGA_NOTA_SQL = { nome: 'cad_nf.NOME_CLIENTE_ENTREGA (ou o destinatário)', endereco: 'cad_nf.*_CLI_FOR quando preenchido; senão cad_clie.*_E (cliente) ou cad_forn (fornecedor)' };
 
@@ -384,6 +448,30 @@ const CATALOGO = {
 		...comGrupo('Produto', 'documento', PRODUTO),
 		...comGrupo('Linha da tela', 'documento', LINHA_PRODUTO),
 		...comGrupo('Documento de origem', 'documento', DOCUMENTO_PRODUTO),
+		...comGrupo('Empresa', 'documento', EMPRESA),
+		...comGrupo('Textos digitados', 'extra', EXTRAS),
+		...comGrupo('Outros', 'geral', GERAL),
+	],
+	GRADE: [
+		...comGrupo('Grade', 'documento', GRADE),
+		...comGrupo('Linha da tela', 'documento', LINHA_GRADE),
+		...comGrupo('Documento de origem', 'documento', DOCUMENTO_GRADE),
+		...comGrupo('Empresa', 'documento', EMPRESA),
+		...comGrupo('Textos digitados', 'extra', EXTRAS),
+		...comGrupo('Outros', 'geral', GERAL),
+	],
+	SERIE_LOTE: [
+		...comGrupo('Série/lote', 'documento', SERIE_LOTE),
+		...comGrupo('Produto', 'documento', PRODUTO),
+		...comGrupo('Linha da tela', 'documento', LINHA_MALA),
+		...comGrupo('Documento de origem', 'documento', comDesktop(DOCUMENTO_PRODUTO, { 'documento.pedido': 'P1', 'documento.cliente_codigo': 'P2', 'documento.cliente': 'P3' })),
+		...comGrupo('Empresa', 'documento', EMPRESA),
+		...comGrupo('Textos digitados', 'extra', EXTRAS),
+		...comGrupo('Outros', 'geral', GERAL),
+	],
+	VEICULO: [
+		...comGrupo('Veículo', 'documento', VEICULO),
+		...comGrupo('Cliente', 'documento', pessoa('cliente', DESK_CLIENTE_VEICULO)),
 		...comGrupo('Empresa', 'documento', EMPRESA),
 		...comGrupo('Textos digitados', 'extra', EXTRAS),
 		...comGrupo('Outros', 'geral', GERAL),

@@ -1,0 +1,13 @@
+{
+  "titulo": "CT-e: envio por e-mail e recuperação do XML",
+  "descricao": "O CT-e autorizado agora pode ser enviado por e-mail direto do SAX Web, inclusive o que foi transmitido pelo SAX desktop.\nEnviar por e-mail: o sistema sugere o e-mail fiscal do tomador, você confere, escreve uma mensagem se quiser e envia o XML com o DACTE. A data do envio fica na prévia do CT-e.\nEnvio automático: em Empresas > Parâmetros da empresa > Regras das telas, no bloco \"Faturamentos: e-mail da NF-e e do CT-e\", escolha se o CT-e vai para o tomador assim que for autorizado em produção.\nRecuperar XML: quando o XML autorizado não está guardado no SAX, o sistema busca no SysNF ou pede o arquivo, e confere a assinatura antes de guardar.\nOnde fica: Venda e Faturamento > CT-e. Clique num CT-e autorizado e use os botões no rodapé da prévia.\nPermissão: 033.20.",
+  "modulo": 1,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-consulta-de-ct-e/",
+  "imagens": [
+    "1.png",
+    "2.png",
+    "3.png"
+  ]
+}

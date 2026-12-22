@@ -1,0 +1,9 @@
+{
+  "titulo": "Pagamentos de CBS: o que a Receita diz que foi pago, ligado ao DARF e ao título",
+  "descricao": "Tela nova que mostra os DARFs da CBS pagos pela empresa e os recolhimentos feitos pelos clientes ou pela empresa no lugar do fornecedor, segundo a Apuração Assistida da Receita. Cada pagamento é ligado sozinho ao DARF gerado pelo SAX (pelo número ou pela comparação de valor e período) e ao título a pagar, e a situação mostra o que falta conferir: título em aberto, pago fora do SAX, valor diferente, recolhido e não abatido do fornecedor ou título a receber do cliente sem o desconto.\nOnde fica: Contábil e Escrita > Relatórios gerenciais > Pagamentos de CBS. A busca na Receita roda todo dia às 6h e também pelo botão \"Buscar na Receita\".\nO SAX não baixa títulos sozinho: a baixa continua no Contas a pagar. Quando a ligação não é automática, use \"Ligar título ou DARF…\" no menu da linha. Em Débitos de CBS aparece o selo \"Recolhido pelo cliente\" e em Créditos de CBS/IBS a prévia mostra os recolhimentos da nota.\nPermissões: 1063 - Pagamentos de CBS (.01 Consultar, .02 Buscar na Receita, .03 Ligar e desligar título, .04 Relatórios).",
+  "modulo": 4,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-pagamentos-de-cbs/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

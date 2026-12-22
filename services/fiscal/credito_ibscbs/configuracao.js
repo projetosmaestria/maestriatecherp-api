@@ -89,6 +89,8 @@ async function gravar(req, base, dados) {
 			await limparCbs(base, t);
 			// A credencial é a mesma dos débitos de CBS (services/fiscal/debito_cbs): o que veio do outro ambiente sai também
 			if ((await require('../debito_cbs/estrutura').estrutura()).tabelas) await require('../debito_cbs/receita').limparAmbiente(base, t);
+			// e os pagamentos de CBS (services/fiscal/pagamento_cbs): os DARFs que eles deixaram pagos voltam
+			if (await require('../pagamento_cbs/estrutura').existe()) await require('../pagamento_cbs/receita').limparAmbiente(base, t);
 		}
 	});
 	return { antes: tela, depois: paraTela(await ler(req, base)), credencialTrocada: !!id };

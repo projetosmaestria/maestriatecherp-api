@@ -98,7 +98,7 @@ function corpoPedido(tipo, { periodoReceita, opcao, valor, docs = [] }) {
 
 /**
  * Lê o arquivo de retorno do DARF. Devolve { gerado: true, vencimento, principal, multa, juros, total, codigoBarras,
- * pix, link } ou { gerado: false, codigo, mensagem }.
+ * pix, link, numero } ou { gerado: false, codigo, mensagem }.
  */
 function lerRetorno(texto) {
 	let j;
@@ -119,9 +119,11 @@ function lerRetorno(texto) {
 		return { gerado: false, codigo: 'ARQUIVO_INVALIDO', mensagem: 'O DARF da Receita veio sem vencimento, valor ou código de barras válido.' };
 	}
 	const link = String(j.darf.linkDarfPDF || '').trim();
+	const informado = digitos(j.darf.numeroDocumento || j.darf.numeroDARF);
 	return {
 		gerado: true, vencimento, principal, multa: r2(i.valorDarfMulta), juros: r2(i.valorDarfJuros), total, codigoBarras,
 		pix: String(j.darf.chavePIX || '').trim().slice(0, 1000) || null, link: link || null,
+		numero: informado ? informado.slice(-17).padStart(17, '0') : numeroDoCodigo(codigoBarras),
 	};
 }
 
@@ -170,6 +172,15 @@ function codigoBarras44(codigo) {
 	if (c.length === 44) return c;
 	if (c.length === 48) return [0, 12, 24, 36].map((i) => c.slice(i, i + 11)).join('');
 	return '';
+}
+
+/**
+ * Número do DARF (17 dígitos) lido do código de barras de 44 posições: posições 20 a 36 (a conferir em produção
+ * restrita; usado só quando o retorno da Receita não traz numeroDocumento/numeroDARF). Vazio = null.
+ */
+function numeroDoCodigo(codigo) {
+	const n = codigoBarras44(codigo).slice(19, 36);
+	return n.length === 17 && /[1-9]/.test(n) ? n : null;
 }
 
 /** Divide o principal entre as notas na proporção de cada uma (o arredondamento fica na última). */
@@ -226,6 +237,6 @@ function diasUteisEntre(de, ate) {
 
 module.exports = {
 	TOLERANCIA, MAX_CHAVES, MINIMO_ADQUIRENTE, DIAS_AVISO_VENCIMENTO, DIAS_UTEIS_CONFIRMACAO, TIPOS, CAMINHOS_API, SITUACOES, ABERTAS, OPCOES,
-	r2, digitos, periodo, problemasContribuinte, problemasAdquirente, corpoPedido, lerRetorno, linhaDigitavel, linhaFormatada, codigoBarras44,
+	r2, digitos, periodo, problemasContribuinte, problemasAdquirente, corpoPedido, lerRetorno, linhaDigitavel, linhaFormatada, codigoBarras44, numeroDoCodigo,
 	ratear, abatimentos, pagoSegundoReceita, diasUteisEntre,
 };

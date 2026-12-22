@@ -1,0 +1,9 @@
+{
+  "titulo": "Pedagogia no SAX Web: dashboard do módulo",
+  "descricao": "O módulo Pedagogia agora abre num painel com a situação da escola. Em Posição de hoje: turmas em andamento e a iniciar, alunos ativos, ocupação, aulas do dia, chamadas atrasadas e alunos em evasão. No período escolhido: aulas dadas, frequência, faltas, reposições e média das avaliações, comparadas com o período anterior. Em Para agir ficam as próximas aulas, as chamadas atrasadas, as faltas sem contato, as turmas com vagas e as que estão perto do término. Clique em um quadro ou em uma linha para abrir a tela já filtrada. Os filtros são período, empresa, curso e professor.\nOnde fica: Pedagogia > Tela inicial > Dashboard.\nPermissões: não há permissão nova. Cada parte segue a permissão da tela de origem (434 - Turmas, 1059 - Pautas, 1061 - Avaliações e 463 - Extra Classe); sem ela, aparece com um cadeado e o clique mostra o caminho para liberar.",
+  "modulo": 5,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-dashboard-da-pedagogia/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

@@ -16721,7 +16721,7 @@
         "tags": [
           "Vendas - Consulta CTE"
         ],
-        "description": "Transmite o CT-e pelo SysNF (POST /api/v1/cte/emitir) e grava o resultado em cad_cte e o XML em xml_cte. 200 { situacao: 'A', chave_acesso,  protocolo, ambiente, xml_gravado }. Erros { message, erros, situacao, codigo }: 409 já transmitido, em transmissão, pendente, empresa sem CT-e no SysNF  (codigo cte_nao_habilitado) ou ambiente divergente; 422 cadastro incompleto ou rejeitado (situacao R) ou denegado (D); 504 sem resposta conclusiva  (situacao P: use consultar_sefaz, nunca transmita de novo); 502/503 falha do SysNF. Exige 033.01 e 033.20.",
+        "description": "Transmite o CT-e pelo SysNF (POST /api/v1/cte/emitir) e grava o resultado em cad_cte e o XML em xml_cte. 200 { situacao: 'A', chave_acesso,  protocolo, ambiente, xml_gravado, email }; em produção, se a empresa envia o CT-e por e-mail ao autorizar, email traz { enviado_para } ou { erro } (senão, null). Erros { message, erros, situacao, codigo }: 409 já transmitido, em transmissão, pendente, empresa sem CT-e no SysNF  (codigo cte_nao_habilitado) ou ambiente divergente; 422 cadastro incompleto ou rejeitado (situacao R) ou denegado (D); 504 sem resposta conclusiva  (situacao P: use consultar_sefaz, nunca transmita de novo); 502/503 falha do SysNF. Exige 033.01 e 033.20.",
         "parameters": [
           {
             "name": "id",
@@ -16917,6 +16917,99 @@
             "in": "path",
             "required": true,
             "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/consulta_cte/{id}/email": {
+      "get": {
+        "tags": [
+          "Vendas - Consulta CTE"
+        ],
+        "description": "Prévia do envio por e-mail: { pode, impedimentos, para (e-mail fiscal do tomador ou, sem ele, o do cadastro), do_cadastro_fiscal, tomador, \t email_empresa, envio_anterior, remetente, dacte (se o PDF vai junto), ambiente, numero, serie, limites }. Impede: CT-e não autorizado ou cancelado, XML não guardado \t ou sem o protocolo e conta de e-mail da empresa incompleta. Exige 033.01 e 033.20.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Vendas - Consulta CTE"
+        ],
+        "description": "Envia o XML autorizado e o DACTE (se a empresa gera o PDF) pela conta de notas e documentos da empresa e grava a data do envio. Corpo \t { para (até 10 e-mails separados por ponto e vírgula), mensagem }. 200 { enviado_para, data_envio, dacte, aviso, assunto }. 409 impedido (erros); 422 e-mail \t inválido ou empresa sem conta; 502 o servidor de e-mail recusou (codigo email_recusado). Exige 033.01 e 033.20.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "para": {
+                  "type": "string",
+                  "example": "fiscal@exemplo.com.br"
+                },
+                "mensagem": {
+                  "type": "string",
+                  "example": "Segue o CT-e da coleta."
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/consulta_cte/{id}/recuperar_xml": {
+      "post": {
+        "tags": [
+          "Vendas - Consulta CTE"
+        ],
+        "description": "Recupera o XML autorizado do CT-e e guarda no SAX: do arquivo enviado (assinatura conferida), do SysNF ou juntando o protocolo da SEFAZ ao \t CT-e assinado. Corpo { arquivo: texto do XML (opcional) }. 200 { gravado, origem (guardado|arquivo|sysnf|sefaz), protocolo, mensagem }. 404 com codigo \t xml_nao_encontrado: só o arquivo resolve; 409 CT-e sem resposta da SEFAZ; 422 arquivo de outro CT-e, alterado ou que não é CT-e; 503 a SEFAZ não devolveu o \t protocolo. Exige 033.01 e 033.20.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": false,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "arquivo": {
+                  "type": "string",
+                  "example": "<cteProc>...</cteProc>"
+                }
+              }
+            }
           }
         ],
         "responses": {
@@ -63165,7 +63258,7 @@
         "tags": [
           "Etiquetas"
         ],
-        "description": "PDF das etiquetas { modelo_id | origem, registros: [{ id, copias, volumes, itens: [{ seq, copias, volumes }], caixas: [ids] }], copias, posicao_inicial, extras: { texto1, texto2, texto3 }, setor, incluir_faturadas, simular }. Mala direta (origem CLIENTE): registros com quantidade e dados (3 textos) por cliente, mala_direta: { endereco: PRINCIPAL | COBRANCA | ENTREGA, tipo: CLIENTES | SOCIOS } (com SOCIOS, os ids são os dos sócios) e filial (empresa das variáveis empresa.*); até 2.000 clientes. Mala direta de produtos (origem PRODUTO): uma linha por registro (o mesmo produto pode repetir), com id (produto), copias, quantidade, dados_adicionais, tabela, unidade, lote, referencia e documento: { origem: ORCAMENTO | PEDIDO | FATURAMENTO | LOTE_MONTAGEM, id, item } (tabela, unidade e referência da linha de documento vêm do item), setor (local do produto) e filial; até 2.000 linhas. simular=true devolve só a contagem. Cabeçalhos X-Etiquetas-Total, -Paginas, -Geracao, -Avisos.",
+        "description": "PDF das etiquetas { modelo_id | origem, registros: [{ id, copias, volumes, itens: [{ seq, copias, volumes }], caixas: [ids] }], copias, posicao_inicial, extras: { texto1, texto2, texto3 }, setor, incluir_faturadas, simular }. Mala direta (origem CLIENTE): registros com quantidade e dados (3 textos) por cliente, mala_direta: { endereco: PRINCIPAL | COBRANCA | ENTREGA, tipo: CLIENTES | SOCIOS } (com SOCIOS, os ids são os dos sócios) e filial (empresa das variáveis empresa.*); até 2.000 clientes. Mala direta de produtos (origem PRODUTO): uma linha por registro (o mesmo produto pode repetir), com id (produto), copias, quantidade, dados_adicionais, tabela, unidade, lote, referencia e documento: { origem: ORCAMENTO | PEDIDO | FATURAMENTO | LOTE_MONTAGEM, id, item } (tabela, unidade e referência da linha de documento vêm do item), setor (local do produto) e filial; até 2.000 linhas. Mala direta de grades (GRADE) e de séries/lotes (SERIE_LOTE): uma linha por registro, com id (grade ou série/lote), copias, quantidade, dados_adicionais e documento: { origem, id, item }; mala direta de veículos (VEICULO): id do veículo e copias. O modelo do DANFE simplificado marca a nota como impressa. simular=true devolve só a contagem. Cabeçalhos X-Etiquetas-Total, -Paginas, -Geracao, -Avisos.",
         "responses": {
           "default": {
             "description": ""
@@ -63709,6 +63802,696 @@
             "in": "query",
             "type": "string",
             "description": "DESCRICAO, CODIGO ou LOCAL (cadastro; os documentos seguem a ordem dos itens).",
+            "example": "DESCRICAO"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/mala_direta/faturamentos/opcoes": {
+      "get": {
+        "tags": [
+          "Mala direta - Faturamentos"
+        ],
+        "description": "Opções dos filtros da mala direta de faturamentos: empresas liberadas, transações e séries delas, cidades e estados dos clientes e os valores aceitos de localidade, sim/não e ordem. Exige a permissão 112.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/mala_direta/faturamentos/": {
+      "get": {
+        "tags": [
+          "Mala direta - Faturamentos"
+        ],
+        "description": "Notas não canceladas das empresas liberadas que atendem aos filtros (até 5.000; <code>truncado</code> avisa quando há mais). É obrigatório um período (emissão ou vencimento), a expedição ou o texto. O <code>id</code> e os <code>volumes</code> (etiquetas por nota) de cada linha vão em <code>registros</code> de POST /etiquetas/gerar (origem FATURAMENTO).<br><br><b>Exemplo</b>: <code>GET /mala_direta/faturamentos?emissao_de=22/12/2026&emissao_ate=22/12/2026&danfe_impressa=N</code>. Exige a permissão 112.01.",
+        "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Palavras do destinatário; número também na nota, no código do faturamento e no pedido."
+          },
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "description": "Empresa (liberada)."
+          },
+          {
+            "name": "emissao_de",
+            "in": "query",
+            "type": "string",
+            "description": "Emissão: de (dd/mm/aaaa ou aaaa-mm-dd)."
+          },
+          {
+            "name": "emissao_ate",
+            "in": "query",
+            "type": "string",
+            "description": "Emissão: até."
+          },
+          {
+            "name": "vencimento_de",
+            "in": "query",
+            "type": "string",
+            "description": "Vencimento da 1ª parcela: de (sem parcela, vale a emissão)."
+          },
+          {
+            "name": "vencimento_ate",
+            "in": "query",
+            "type": "string",
+            "description": "Vencimento da 1ª parcela: até."
+          },
+          {
+            "name": "transacao",
+            "in": "query",
+            "type": "string",
+            "description": "Transação no formato empresa:código.",
+            "example": "1:5"
+          },
+          {
+            "name": "serie",
+            "in": "query",
+            "type": "integer",
+            "description": "Série (código)."
+          },
+          {
+            "name": "cidade",
+            "in": "query",
+            "type": "string",
+            "description": "Cidade do destinatário."
+          },
+          {
+            "name": "estado",
+            "in": "query",
+            "type": "string",
+            "description": "Estado (UF) do destinatário."
+          },
+          {
+            "name": "localidade",
+            "in": "query",
+            "type": "string",
+            "description": "IGUAL (só a cidade/UF) ou DIFERENTE (todas menos ela).",
+            "example": "IGUAL"
+          },
+          {
+            "name": "vendedor",
+            "in": "query",
+            "type": "string",
+            "description": "Vendedor da nota."
+          },
+          {
+            "name": "transportadora",
+            "in": "query",
+            "type": "string",
+            "description": "Transportadora da nota."
+          },
+          {
+            "name": "expedicao",
+            "in": "query",
+            "type": "string",
+            "description": "Expedição que tem a nota."
+          },
+          {
+            "name": "danfe_impressa",
+            "in": "query",
+            "type": "string",
+            "description": "DANFE simplificado impresso: TODOS, S ou N."
+          },
+          {
+            "name": "etiqueta_impressa",
+            "in": "query",
+            "type": "string",
+            "description": "Etiqueta impressa: TODOS, S ou N."
+          },
+          {
+            "name": "etiqueta_marketplace",
+            "in": "query",
+            "type": "string",
+            "description": "Tem etiqueta de marketplace: TODOS, S ou N."
+          },
+          {
+            "name": "etiqueta_correios",
+            "in": "query",
+            "type": "string",
+            "description": "Etiqueta dos Correios impressa (notas com código de rastreamento): TODOS, S ou N."
+          },
+          {
+            "name": "ordem",
+            "in": "query",
+            "type": "string",
+            "description": "EMISSAO, CLIENTE, NUMERO ou VENCIMENTO.",
+            "example": "EMISSAO"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/mala_direta/grades/opcoes": {
+      "get": {
+        "tags": [
+          "Mala direta - Grades"
+        ],
+        "description": "Opções da mala direta de grades: grupos com os subgrupos, marcas, as tabelas de preço da etiqueta (padrão do colaborador, consulta 1 e consulta 2) e os valores aceitos de origem, cópias, situação, indexado e ordem. Exige a permissão 018.01.",
+        "parameters": [
+          {
+            "name": "grade",
+            "in": "query",
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/mala_direta/grades/linha": {
+      "get": {
+        "tags": [
+          "Mala direta - Grades"
+        ],
+        "description": "Monta uma linha avulsa da mala direta de grades, com os preços.<br><br><b>Exemplo</b>: <code>GET /mala_direta/grades/linha?grade=12&copias=5</code>. Exige a permissão 018.01.",
+        "parameters": [
+          {
+            "name": "grade",
+            "in": "query",
+            "type": "string",
+            "description": "Código da grade."
+          },
+          {
+            "name": "quantidade",
+            "in": "query",
+            "type": "number",
+            "description": "Quantidade da linha (padrão 1).",
+            "example": "1"
+          },
+          {
+            "name": "copias",
+            "in": "query",
+            "type": "integer",
+            "description": "Cópias da linha (padrão 1, até 999).",
+            "example": "1"
+          },
+          {
+            "name": "dados_adicionais",
+            "in": "query",
+            "type": "string",
+            "description": "Dados adicionais da linha (até 200 caracteres)."
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/mala_direta/grades/": {
+      "get": {
+        "tags": [
+          "Mala direta - Grades"
+        ],
+        "description": "Grades do cadastro que atendem aos filtros ou as grades de um orçamento, pedido ou faturamento (nota de saída), com o preço da tabela padrão e das tabelas de consulta (índice nas indexadas). Até 5.000 linhas (<code>truncado</code> avisa quando há mais). O <code>id</code>, as <code>copias</code>, a <code>quantidade</code> e o <code>documento</code> de cada linha vão em <code>registros</code> de POST /etiquetas/gerar (origem GRADE).<br><br><b>Exemplo</b>: <code>GET /mala_direta/grades?marca=3&situacao=S</code>. Exige a permissão 018.01.",
+        "parameters": [
+          {
+            "name": "origem",
+            "in": "query",
+            "type": "string",
+            "description": "CADASTRO, ORCAMENTO, PEDIDO ou FATURAMENTO.",
+            "example": "CADASTRO"
+          },
+          {
+            "name": "documento",
+            "in": "query",
+            "type": "string",
+            "description": "Número do orçamento/pedido ou código do faturamento/lote de montagem (obrigatório fora do cadastro)."
+          },
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Palavras da descrição, da referência, do nº do fabricante ou do outro código; número também no código."
+          },
+          {
+            "name": "grupo",
+            "in": "query",
+            "type": "integer",
+            "description": "Grupo."
+          },
+          {
+            "name": "subgrupo",
+            "in": "query",
+            "type": "integer",
+            "description": "Subgrupo (exige o grupo)."
+          },
+          {
+            "name": "marca",
+            "in": "query",
+            "type": "integer",
+            "description": "Marca."
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "type": "string",
+            "description": "TODOS, S (ativos) ou N (inativos).",
+            "example": "TODOS"
+          },
+          {
+            "name": "indexado",
+            "in": "query",
+            "type": "string",
+            "description": "TODOS, S ou N.",
+            "example": "TODOS"
+          },
+          {
+            "name": "copias",
+            "in": "query",
+            "type": "string",
+            "description": "FIXO ou, nos documentos, QUANTIDADE_ITEM (padrão no faturamento).",
+            "example": "FIXO"
+          },
+          {
+            "name": "copias_fixo",
+            "in": "query",
+            "type": "integer",
+            "description": "Cópias por linha com FIXO (1 a 999).",
+            "example": "1"
+          },
+          {
+            "name": "ordem",
+            "in": "query",
+            "type": "string",
+            "description": "DESCRICAO ou CODIGO (cadastro).",
+            "example": "DESCRICAO"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/mala_direta/veiculos/opcoes": {
+      "get": {
+        "tags": [
+          "Mala direta - Veículos"
+        ],
+        "description": "Opções dos filtros da mala direta de veículos: atividades, cidades e estados dos clientes com veículo e os valores aceitos de pessoa, ativo, combustível e ordem. Exige a permissão 318.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/mala_direta/veiculos/": {
+      "get": {
+        "tags": [
+          "Mala direta - Veículos"
+        ],
+        "description": "Veículos que atendem aos filtros, com o cliente e o endereço dele (até 5.000; <code>truncado</code> avisa quando há mais). O <code>id</code> de cada linha vai em <code>registros</code> de POST /etiquetas/gerar (origem VEICULO). Exige a permissão 318.01.<br><br>  <b>Exemplo</b>: <code>GET /mala_direta/veiculos?combustivel=DIESEL&estado=PR</code>",
+        "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Palavras da placa, do modelo, da marca, da frota ou do cliente; número também no código do veículo."
+          },
+          {
+            "name": "vendedor",
+            "in": "query",
+            "type": "string",
+            "description": "Vendedor do cliente."
+          },
+          {
+            "name": "cliente",
+            "in": "query",
+            "type": "string",
+            "description": "Cliente dono do veículo."
+          },
+          {
+            "name": "atividade",
+            "in": "query",
+            "type": "integer",
+            "description": "Atividade do cliente."
+          },
+          {
+            "name": "cliente_de",
+            "in": "query",
+            "type": "integer",
+            "description": "Código do cliente: de."
+          },
+          {
+            "name": "cliente_ate",
+            "in": "query",
+            "type": "integer",
+            "description": "Código do cliente: até."
+          },
+          {
+            "name": "pessoa",
+            "in": "query",
+            "type": "string",
+            "description": "TODAS, FISICA ou JURIDICA.",
+            "example": "TODAS"
+          },
+          {
+            "name": "ativo",
+            "in": "query",
+            "type": "string",
+            "description": "Cliente ativo: TODOS, S ou N.",
+            "example": "TODOS"
+          },
+          {
+            "name": "cidade",
+            "in": "query",
+            "type": "string",
+            "description": "Cidade do cliente."
+          },
+          {
+            "name": "estado",
+            "in": "query",
+            "type": "string",
+            "description": "Estado (UF) do cliente."
+          },
+          {
+            "name": "combustivel",
+            "in": "query",
+            "type": "string",
+            "description": "TODOS, ALCOOL, BI_COMBUSTIVEL, DIESEL, GASOLINA, GNV, ELETRICO ou OUTRO.",
+            "example": "TODOS"
+          },
+          {
+            "name": "ordem",
+            "in": "query",
+            "type": "string",
+            "description": "CIDADE (estado, cidade e nome), NOME, PLACA ou CODIGO.",
+            "example": "CIDADE"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/mala_direta/pedidos/opcoes": {
+      "get": {
+        "tags": [
+          "Mala direta - Pedidos"
+        ],
+        "description": "Setores liberados (local do produto) e o do colaborador. Exige a permissão 322.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/mala_direta/pedidos/": {
+      "get": {
+        "tags": [
+          "Mala direta - Pedidos"
+        ],
+        "description": "Cabeçalho e itens de um pedido de empresa liberada, com o local no setor, as características e os volumes sugeridos. Em POST /etiquetas/gerar (origem PEDIDO) vai um registro com o <code>id</code> do pedido e, nos modelos por item, <code>itens: [{ seq, copias, volumes }]</code>.<br><br><b>Exemplo</b>: <code>GET /mala_direta/pedidos?pedido=4471</code>. Exige a permissão 322.01.",
+        "parameters": [
+          {
+            "name": "pedido",
+            "in": "query",
+            "type": "string",
+            "description": "Número do pedido."
+          },
+          {
+            "name": "setor",
+            "in": "query",
+            "type": "integer",
+            "description": "Setor do local do produto (liberado; sem ele, o do colaborador)."
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/mala_direta/series_lotes/opcoes": {
+      "get": {
+        "tags": [
+          "Mala direta - Séries/lotes"
+        ],
+        "description": "Opções da mala direta de séries/lotes: grupos com os subgrupos, marcas, setores liberados (e o do colaborador) e os valores aceitos de origem, cópias, situação, indexado e ordem. Exige a permissão 349.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/mala_direta/series_lotes/produto/{id}/opcoes": {
+      "get": {
+        "tags": [
+          "Mala direta - Séries/lotes"
+        ],
+        "description": "Séries/lotes ativos de um produto que controla série/lote, para acrescentar uma linha avulsa. Exige a permissão 349.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "description": "Código do produto (codificado)."
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/mala_direta/series_lotes/linha": {
+      "get": {
+        "tags": [
+          "Mala direta - Séries/lotes"
+        ],
+        "description": "Monta uma linha avulsa da mala direta de séries/lotes, com o produto, o preço e o local no setor.<br><br><b>Exemplo</b>: <code>GET /mala_direta/series_lotes/linha?lote=88&copias=5</code>. Exige a permissão 349.01.",
+        "parameters": [
+          {
+            "name": "lote",
+            "in": "query",
+            "type": "string",
+            "description": "Série/lote (código codificado de lotes_series)."
+          },
+          {
+            "name": "quantidade",
+            "in": "query",
+            "type": "number",
+            "description": "Quantidade da linha (padrão 1).",
+            "example": "1"
+          },
+          {
+            "name": "copias",
+            "in": "query",
+            "type": "integer",
+            "description": "Cópias da linha (padrão 1, até 999).",
+            "example": "1"
+          },
+          {
+            "name": "dados_adicionais",
+            "in": "query",
+            "type": "string",
+            "description": "Dados adicionais da linha (até 200 caracteres)."
+          },
+          {
+            "name": "setor",
+            "in": "query",
+            "type": "integer",
+            "description": "Setor do local do produto (liberado; sem ele, o do colaborador)."
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/mala_direta/series_lotes/": {
+      "get": {
+        "tags": [
+          "Mala direta - Séries/lotes"
+        ],
+        "description": "Séries/lotes do cadastro que atendem aos filtros (do produto) ou os dos itens de um orçamento, pedido, faturamento (nota de saída) ou lote de montagem, com o preço, o fornecedor, a fabricação, a validade e o local no setor. Até 5.000 linhas (<code>truncado</code> avisa quando há mais). O <code>id</code>, as <code>copias</code>, a <code>quantidade</code> e o <code>documento</code> de cada linha vão em <code>registros</code> de POST /etiquetas/gerar (origem SERIE_LOTE).<br><br><b>Exemplo</b>: <code>GET /mala_direta/series_lotes?origem=PEDIDO&documento=4471</code>. Exige a permissão 349.01.",
+        "parameters": [
+          {
+            "name": "origem",
+            "in": "query",
+            "type": "string",
+            "description": "CADASTRO, ORCAMENTO, PEDIDO, FATURAMENTO ou LOTE_MONTAGEM.",
+            "example": "CADASTRO"
+          },
+          {
+            "name": "documento",
+            "in": "query",
+            "type": "string",
+            "description": "Número do orçamento/pedido ou código do faturamento/lote de montagem (obrigatório fora do cadastro)."
+          },
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Palavras do produto, do lote ou da série; número também no código do produto."
+          },
+          {
+            "name": "grupo",
+            "in": "query",
+            "type": "integer",
+            "description": "Grupo."
+          },
+          {
+            "name": "subgrupo",
+            "in": "query",
+            "type": "integer",
+            "description": "Subgrupo (exige o grupo)."
+          },
+          {
+            "name": "marca",
+            "in": "query",
+            "type": "integer",
+            "description": "Marca."
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "type": "string",
+            "description": "TODOS, S (ativos) ou N (inativos).",
+            "example": "TODOS"
+          },
+          {
+            "name": "indexado",
+            "in": "query",
+            "type": "string",
+            "description": "TODOS, S ou N.",
+            "example": "TODOS"
+          },
+          {
+            "name": "setor",
+            "in": "query",
+            "type": "integer",
+            "description": "Setor do local do produto (liberado; sem ele, o do colaborador)."
+          },
+          {
+            "name": "copias",
+            "in": "query",
+            "type": "string",
+            "description": "FIXO ou, nos documentos, QUANTIDADE_ITEM (padrão no faturamento).",
+            "example": "FIXO"
+          },
+          {
+            "name": "copias_fixo",
+            "in": "query",
+            "type": "integer",
+            "description": "Cópias por linha com FIXO (1 a 999).",
+            "example": "1"
+          },
+          {
+            "name": "ordem",
+            "in": "query",
+            "type": "string",
+            "description": "DESCRICAO, CODIGO ou VALIDADE (cadastro).",
             "example": "DESCRICAO"
           }
         ],
@@ -83605,6 +84388,204 @@
         "responses": {
           "200": {
             "description": "OK"
+          }
+        }
+      }
+    },
+    "/pagamento_cbs/nota/{chave}": {
+      "get": {
+        "tags": [
+          "Fiscal - Pagamentos de CBS"
+        ],
+        "description": "Pagamentos e recolhimentos informados pela Receita com a chave de acesso da nota (prévias de Débitos e de Créditos de CBS): id, origem, número do DARF, arrecadação, principal, total e situação. Exige 1060.01, 1052.01 ou 1063.01. Lista vazia quando o script dos pagamentos ainda não foi aplicado.",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/pagamento_cbs/filtros": {
+      "get": {
+        "tags": [
+          "Fiscal - Pagamentos de CBS"
+        ],
+        "description": "Catálogo do filtro avançado e filtros prontos da tela de pagamentos. Exige 1063.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/pagamento_cbs/estado": {
+      "get": {
+        "tags": [
+          "Fiscal - Pagamentos de CBS"
+        ],
+        "description": "Empresas liberadas e, por raiz de CNPJ e por API (PAGAMENTOS e RECOLHIMENTOS), a última busca concluída, a busca em andamento, a última falha, as buscas usadas hoje (4 por dia em cada API) e se a espera passou de 8 dias. Exige 1063.01.",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/pagamento_cbs/buscas": {
+      "get": {
+        "tags": [
+          "Fiscal - Pagamentos de CBS"
+        ],
+        "description": "Histórico das buscas de pagamentos e recolhimentos na Receita (limit até 200). Exige 1063.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/pagamento_cbs/buscar": {
+      "post": {
+        "tags": [
+          "Fiscal - Pagamentos de CBS"
+        ],
+        "description": "Pede à Receita os pagamentos e os recolhimentos da raiz do CNPJ { base, api? (PAGAMENTOS ou RECOLHIMENTOS; sem api, as duas) }. Cada API tem a sua cota de 4 por dia. Devolve { buscas: [{ api, id, segundos }], erros: [{ api, mensagem }] }. Exige 1063.02.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/pagamento_cbs/buscar/{id}/verificar": {
+      "post": {
+        "tags": [
+          "Fiscal - Pagamentos de CBS"
+        ],
+        "description": "Confere a busca e, concluída, baixa e grava os pagamentos (com o histórico das mudanças), liga ao DARF do SAX e recalcula a situação. Exige 1063.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/pagamento_cbs/": {
+      "get": {
+        "tags": [
+          "Fiscal - Pagamentos de CBS"
+        ],
+        "description": "Pagamentos e recolhimentos: de/ate (arrecadação), origem, api, base, empresa, situacao (PENDENTES ou uma situação), texto (nome, CNPJ, número do DARF ou chave da nota), avancado, colunas, ordem, offset, limit, somente_total. Devolve total, totais (arrecadado, pendentes, por situação e por origem) e data. Exige 1063.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/pagamento_cbs/{id}/titulos": {
+      "get": {
+        "tags": [
+          "Fiscal - Pagamentos de CBS"
+        ],
+        "description": "Títulos a pagar sugeridos para a ligação manual: fornecedor do parâmetro do DARF, empresas da raiz, valor com diferença de até R$ 1,00, vencimento até 45 dias da arrecadação, abertos ou baixados e não ligados a outro pagamento. Exige 1063.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/pagamento_cbs/{id}/ligar": {
+      "post": {
+        "tags": [
+          "Fiscal - Pagamentos de CBS"
+        ],
+        "description": "Liga o pagamento (título a pagar de uma empresa da raiz). Nunca baixa o título. 409 quando já está ligado; 422 com o motivo. Exige 1063.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/pagamento_cbs/{id}/desligar": {
+      "post": {
+        "tags": [
+          "Fiscal - Pagamentos de CBS"
+        ],
+        "description": "Desfaz a ligação do pagamento; o DARF volta a Gerado ou Vencido e não é ligado de novo sozinho. Exige 1063.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/pagamento_cbs/{id}": {
+      "get": {
+        "tags": [
+          "Fiscal - Pagamentos de CBS"
+        ],
+        "description": "Prévia do pagamento: itens (notas, com o título a receber ou o abatimento), DARF e título ligados, DARFs candidatos, avisos e histórico das mudanças. Exige 1063.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
           }
         }
       }
@@ -105131,6 +106112,57 @@
         ]
       }
     },
+    "/pedagogia/painel": {
+      "get": {
+        "tags": [
+          "Pedagogia - Dashboard"
+        ],
+        "description": "Números da tela inicial da Pedagogia, só das empresas liberadas ao usuário. Blocos: turmas (434.01: em andamento, a iniciar, alunos, ocupação, contratos por status, turmas com vagas e perto do término), chamadas (1059.01: aulas de hoje e próximas, chamadas atrasadas, evasão, frequência, faltas, faltas sem contato e reposições), avaliacoes (1061.01: média das notas do período) e extra (463.01: atividades extra classe). Bloco sem a permissão volta { bloqueado: true, mensagem }. Os números do período vêm com o valor do período de comparação ({ valor, anterior }). bi: link de BI do próprio usuário, ou null. 404: empresa não liberada; 422: filtro inválido; 503: base sem o banco da Pedagogia.",
+        "parameters": [
+          {
+            "name": "periodo",
+            "in": "query",
+            "type": "string",
+            "description": "mes (padrão), mes_anterior, 30d, ano ou personalizado (com data_inicial e data_final)"
+          },
+          {
+            "name": "empresa",
+            "in": "query",
+            "type": "integer",
+            "description": "Código da empresa (filial) liberada ao usuário"
+          },
+          {
+            "name": "curso",
+            "in": "query",
+            "type": "integer",
+            "description": "Código do curso (não vale nas atividades extra classe)"
+          },
+          {
+            "name": "professor",
+            "in": "query",
+            "type": "integer",
+            "description": "Código do professor (responsável, nas atividades extra classe)"
+          },
+          {
+            "name": "opcoes",
+            "in": "query",
+            "type": "string",
+            "description": "1 = inclui as listas de cursos e professores dos filtros"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/curso/filtros": {
       "get": {
         "tags": [
@@ -111129,6 +112161,9 @@
       "name": "Fiscal - Integração SysNF"
     },
     {
+      "name": "Fiscal - Pagamentos de CBS"
+    },
+    {
       "name": "Fornecedores"
     },
     {
@@ -111159,7 +112194,22 @@
       "name": "Mala direta - Clientes"
     },
     {
+      "name": "Mala direta - Faturamentos"
+    },
+    {
+      "name": "Mala direta - Grades"
+    },
+    {
+      "name": "Mala direta - Pedidos"
+    },
+    {
       "name": "Mala direta - Produtos"
+    },
+    {
+      "name": "Mala direta - Séries/lotes"
+    },
+    {
+      "name": "Mala direta - Veículos"
     },
     {
       "name": "Modelos de documentos"
@@ -111190,6 +112240,9 @@
     },
     {
       "name": "Pedagogia - Cursos"
+    },
+    {
+      "name": "Pedagogia - Dashboard"
     },
     {
       "name": "Pedagogia - Disciplinas"

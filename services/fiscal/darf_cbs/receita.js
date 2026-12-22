@@ -161,6 +161,8 @@ async function verificar(id, { opcoes = {} } = {}) {
 			VALOR_JUROS = :juros, VALOR_TOTAL = :total, CODIGO_BARRAS = :cb, CHAVE_PIX = :pix, PDF = :pdf, PROXIMA_VERIFICACAO = NULL, CODIGO_ERRO = NULL, MENSAGEM = :m WHERE ID = :id`, {
 		id, vencimento: lido.vencimento, principal: lido.principal, multa: lido.multa, juros: lido.juros, total: lido.total, cb: lido.codigoBarras, pix: lido.pix, pdf, m: avisoPdf || null,
 	});
+	// Número do DARF para ligar o pagamento que a Receita informar depois (script_pagamentos_cbs)
+	if (lido.numero && (await exigir()).numeroDarf) await b.executar(`UPDATE ${PRI}.cbs_darf SET NUMERO_DARF = :n WHERE ID = :id`, { n: lido.numero, id });
 	const posGeracao = await aoGerar(id);
 	return { situacao: 'GERADO', mensagem: [avisoPdf, ...posGeracao.avisos].filter(Boolean).join(' ') };
 }
