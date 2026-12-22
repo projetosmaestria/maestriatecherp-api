@@ -5,6 +5,7 @@ const { statusDoErro, MENSAGEM_OCUPADO, bancoOcupado } = require('../../utils/er
 const b = require('../../services/financeiro/baixa/banco');
 const cadastro = require('../../services/vendas/cte_cadastro');
 const { empresas } = require('../../services/vendas/mdfe_cadastro/consulta');
+const notasSaida = require('../financeiro/faturamento_acoes');
 
 /*
  * Cadastro de CT-e (SAX desktop: u_cadastroCTE.pas): só a parte HTTP (permissão, empresas do usuário, resposta e
@@ -13,7 +14,7 @@ const { empresas } = require('../../services/vendas/mdfe_cadastro/consulta');
  * aceitam quem pode incluir ou alterar.
  */
 
-const { consulta, gravacao, tabelas: t } = cadastro;
+const { consulta, gravacao, lote, loteNotas, tabelas: t } = cadastro;
 const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Faturamento';
 
 /** Responde 403 quando o usuário não tem nenhuma das permissões (nomes de t.PERMISSOES). */
@@ -84,7 +85,11 @@ module.exports.parte = rota(APOIO, 'cadastrar CT-e', 'carregar o cadastro', asyn
 });
 
 module.exports.nota = rota(APOIO, 'cadastrar CT-e', 'carregar a nota', async (req, res) => {
-	res.json(await consulta.nota(real(req.params.codigo), { filialLiberada: filialLiberadaDe(req) }));
+	const codigo = real(req.params.codigo);
+	const nota = await consulta.nota(codigo, { filialLiberada: filialLiberadaDe(req) });
+	const usada = (await loteNotas.ctesDasNotas([codigo])).get(codigo);
+	if (usada && usada.codigo !== numero(req.query.cte)) nota.avisos.push(`A nota ${nota.documento.numero} já está no CT-e nº ${usada.numero}.`);
+	res.json(nota);
 });
 
 module.exports.xml = rota(APOIO, 'cadastrar CT-e', 'ler o XML', async (req, res) => {
@@ -136,9 +141,9 @@ async function lerParaLog(codigo) {
 	}
 }
 
-async function gravar(req, res, id) {
+async function gravar(req, res, id, salvar = (ctx) => gravacao.salvar(decodificarCorpo(req.body), { ...ctx, id })) {
 	const antes = id === null ? null : await lerParaLog(id);
-	const r = await gravacao.salvar(decodificarCorpo(req.body), { req, filialLiberada: filialLiberadaDe(req), id });
+	const r = await salvar({ req, filialLiberada: filialLiberadaDe(req) });
 	const depois = await lerParaLog(r.codigo);
 	if (depois) {
 		await auditoria.registrar(req, {
@@ -155,3 +160,34 @@ async function gravar(req, res, id) {
 
 module.exports.create = rota(['incluir'], 'incluir CT-e', 'gravar o CT-e', (req, res) => gravar(req, res, null));
 module.exports.update = rota(['alterar'], 'alterar CT-e', 'alterar o CT-e', (req, res) => gravar(req, res, numero(req.params.id)));
+
+/* ---------- CT-e em lote a partir das notas de saída ---------- */
+
+const visiveisDe = (req) => (codigos) => notasSaida.visiveis(req, codigos);
+
+function decodificarLote(body) {
+	const c = body && typeof body === 'object' ? { ...body } : {};
+	const config = c.config && typeof c.config === 'object' ? { ...c.config } : {};
+	for (const campo of ['vendedor', 'motorista', 'veiculo']) config[campo] = real(config[campo]);
+	if (config.tomador && typeof config.tomador === 'object') config.tomador = { ...config.tomador, cliente: real(config.tomador.cliente) };
+	return { ...c, config, notas: Array.isArray(c.notas) ? c.notas.map(real) : [] };
+}
+
+module.exports.loteOpcoes = rota(['incluir'], 'incluir CT-e', 'carregar as opções do lote', async (req, res) => {
+	const lista = (mapa) => t.opcoes(mapa);
+	res.json({ fretes: lista(lote.FRETES_LOTE), pagadores: lista(lote.PAPEIS), limite: lote.LIMITE_NOTAS });
+});
+
+module.exports.loteNotas = rota(['incluir'], 'incluir CT-e', 'listar as notas', async (req, res) => {
+	const q = req.query;
+	res.json(await loteNotas.notas({
+		condicao: await notasSaida.condicao(req, 'nf'), filial: numero(q.filial), de: q.de, ate: q.ate, texto: q.texto, com_cte: q.com_cte === 'S', offset: numero(q.offset), limit: numero(q.limit),
+	}));
+});
+
+module.exports.loteConferir = rota(['incluir'], 'incluir CT-e', 'conferir o lote', async (req, res) => {
+	res.json(await loteNotas.conferir(decodificarLote(req.body), { req, filialLiberada: filialLiberadaDe(req), visiveis: visiveisDe(req) }));
+});
+
+module.exports.loteGerar = rota(['incluir'], 'incluir CT-e', 'gerar o CT-e', (req, res) => gravar(req, res, null,
+	(ctx) => loteNotas.gerar(decodificarLote(req.body), { ...ctx, visiveis: visiveisDe(req) })));

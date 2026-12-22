@@ -1,0 +1,13 @@
+{
+  "titulo": "CT-e em lote a partir das notas",
+  "descricao": "Agora dá para gerar vários CT-e de uma vez, a partir das notas de saída do SAX.\nMarque as notas (até 100 por vez), diga como o frete é calculado e use Conferir. O frete pode ser um percentual, um valor por quilo ou tonelada, um valor fixo ou um total dividido entre os CT-e.\nConferência antes de gravar: a tela mostra cada CT-e com quem paga, a carga, o CFOP e o frete, que você pode mudar, e o motivo dos que ficam de fora.\nSem repetir nota: a nota que já está num CT-e não aparece na lista e não entra em outro lote.\nDepois de gerar, use Transmitir para enviar todos à SEFAZ.\nOnde fica: Venda e Faturamento > CT-e > Gerar das notas.\nPermissão: 1065.01 (incluir). Para transmitir em lote: 471.01, 471.02 e 033.20.",
+  "modulo": 1,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-cadastro-de-ct-e/",
+  "imagens": [
+    "1.png",
+    "2.png",
+    "3.png"
+  ]
+}

@@ -255,6 +255,10 @@ de ICMS (PR → PR 12%, PR → outras com redução, Simples na filial 2), PIS/C
 anterior" os arquivos fictícios `demo/cte_anterior_subcontratacao.xml` e `demo/cte_anterior_redespacho.xml`; para complementar e substituir,
 use os CT-e autorizados da filial 2.
 
+**CT-e em lote a partir das notas** (`demo/dados/cte_lote_notas.js`; tela Vendas > CT-e > Gerar das notas): NF-e 71501 a 71510 da empresa 1,
+de hoje e de ontem; use a empresa 2 como transportadora. A 71501 e a 71502 são do mesmo cliente (juntar), a 71505 tem unidade que o CT-e não
+aceita e a 71506 tem frete por conta de terceiros. Rodar de novo traz as notas para as datas atuais; para liberar as já usadas, cancele o CT-e.
+
 **CT-e pelo SysNF** (`demo/dados/cte_emissao.js`; tela Vendas > CT-e): a filial 2 (Exemplo Londrina) emite CT-e rodoviário pelo
 SysNF em homologação, com a série 57 e o RNTRC fictício, e doze CT-e: 501 e 504 a 506 prontos para transmitir (o 504 com o
 tomador "outros"; o 505 com dois títulos em aberto, que o cancelamento exclui; o 506 com o título recebido, que impede o
