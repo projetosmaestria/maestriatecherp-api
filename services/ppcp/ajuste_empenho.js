@@ -19,7 +19,9 @@ const lotesConsultas = require('../estoque/lotes_consultas');
  *   - OP encerrada é só leitura (dec. 5): gravações respondem 409;
  *   - incluir, trocar e excluir componente por ITEM, ITEM novo = máximo + 1, custo médio atual (× índice se indexado),
  *     setor obrigatório; componente com baixa (movimento PU, perda registrada, lote separado) responde 409 (dec. 6);
- *   - lotes do componente que controla lote: os com saldo no setor do componente (sem limitar aos separados, pergunta B),
+ *   - lotes do componente que controla lote: os com saldo no setor do componente (sem limitar aos separados, pergunta B;
+ *     desde 22/12/2026 os separados para a ordem são a primeira sugestão e os separados para outras ordens não contam,
+ *     docs/ppcp_op/separacao_estoque.md),
  *     gravados em lotes_series_empenho (TIPO 1 utilizado, 2 perdido; ITEM = ajuste_empenho.ITEM com 3 dígitos), que o
  *     encerramento já usa (dec. 8); "Lote obrigatório" exige esses lotes (dec. 9);
  *   - "Quantidade utilizada obrigatória" é só aviso no ajuste e bloqueio no encerramento (dec. 10);
@@ -136,6 +138,53 @@ async function lotesDoEmpenho(id, t) {
 	return mapa;
 }
 
+/** Lotes separados para a ordem (Separar estoque, 424.05: lotes_series_orca com LIG_ID_PRODUCAO), por item do empenho. */
+async function lotesSeparados(id, t) {
+	const linhas = await q(`SELECT o.SEQUENCIA item, o.LOTE_SERIE lote_serie, TRIM(ls.LOTE) lote, TRIM(ls.SERIE) serie,
+			IF(ls.DATA_VALID > '1900-01-01', DATE_FORMAT(ls.DATA_VALID, '%Y-%m-%d'), NULL) validade, SUM(o.QTDE_SEPARADA) quantidade
+		FROM ${PRI()}.lotes_series_orca o LEFT JOIN ${PUB()}.lotes_series ls ON ls.CODIGO = o.LOTE_SERIE
+		WHERE o.LIG_ID_PRODUCAO = :id AND o.QTDE_SEPARADA > 0 GROUP BY o.SEQUENCIA, o.LOTE_SERIE ORDER BY o.SEQUENCIA, o.LOTE_SERIE`, { id }, t);
+	const mapa = new Map();
+	for (const l of linhas) {
+		const chave = String(numero(l.item));
+		if (!mapa.has(chave)) mapa.set(chave, []);
+		mapa.get(chave).push({ lote_serie: numero(l.lote_serie), lote: l.lote || '', serie: l.serie || '', validade: l.validade || null, quantidade: arred(l.quantidade) });
+	}
+	return mapa;
+}
+
+/** Sugestão dos lotes: primeiro os separados para a ordem (até o disponível de cada um), depois FIFO. */
+function sugerirLotes({ total, separados, saldos }) {
+	const lista = saldos || [];
+	const usados = new Map();
+	let falta = arred(total);
+	for (const s of separados || []) {
+		const l = lista.find((x) => numero(x.id) === numero(s.lote_serie));
+		const usar = arred(Math.min(falta, numero(s.quantidade), numero(l && l.saldo)));
+		if (usar > 0) { usados.set(numero(s.lote_serie), usar); falta = arred(falta - usar); }
+	}
+	const deSeparados = usados.size > 0;
+	const fifo = falta > ATIVO_LOTE
+		? lotesConsultas.sugerirFifo(lista.map((l) => ({ id: l.id, saldo: arred(numero(l.saldo) - (usados.get(numero(l.id)) || 0)) })), falta)
+		: { sugestao: [], falta: 0 };
+	fifo.sugestao.forEach((x) => usados.set(numero(x.id), arred((usados.get(numero(x.id)) || 0) + x.quantidade)));
+	return {
+		sugestao: [...usados].map(([lote_serie, quantidade]) => ({ lote_serie, quantidade })), falta: fifo.falta,
+		origem: !deSeparados ? 'automatico' : fifo.sugestao.length ? 'separado_automatico' : 'separado',
+	};
+}
+
+/** Lotes escolhidos que estão separados para outras ordens de produção (saldos lidos com a ordem): lista de textos. */
+function lotesDeOutrasOrdens(lotes, saldos) {
+	const porLote = new Map();
+	(lotes || []).forEach((l) => { const c = numero(l.lote_serie ?? l.lote_serie_id ?? l.loteSerie); porLote.set(c, arred((porLote.get(c) || 0) + numero(l.quantidade))); });
+	return [...porLote].map(([c, quantidade]) => {
+		const s = (saldos || []).find((x) => numero(x.id) === c);
+		if (!s || !(numero(s.outras) > 0) || quantidade <= numero(s.saldo_setor) - numero(s.outras) + ATIVO_LOTE) return null;
+		return `o lote/série ${[s.lote, s.serie].filter(Boolean).join('/') || c} tem ${arred(s.outras)} separado para a(s) ordem(ns) de produção ${s.ordens} e só ${Math.max(0, arred(s.saldo_setor - s.outras))} disponível (informado ${quantidade})`;
+	}).filter(Boolean);
+}
+
 /** Lotes do empenho com o número do lote/série e o tipo (para a tela), por item. */
 async function lotesDoEmpenhoDetalhados(id, t) {
 	const linhas = await q(`SELECT TRIM(e.ITEM) item, e.LOTE_SERIE lote_serie_id, TRIM(ls.LOTE) lote, TRIM(ls.SERIE) serie, e.QTDE_UTILIZADO quantidade,
@@ -153,17 +202,17 @@ async function lotesDoEmpenhoDetalhados(id, t) {
 
 /**
  * Lotes de um componente que controla lote (regra pura, usada no encerramento): os informados; senão os do ajuste de
- * empenho quando somam a quantidade (utilizado + perdido); senão a escolha automática FIFO do desktop entre os lotes com
- * saldo no setor. Devolve { lotes, origem: 'informado' | 'empenho' | 'automatico' } ou { pendente: true, sugestao, falta }.
+ * empenho quando somam a quantidade (utilizado + perdido); senão os separados para a ordem (Separar estoque), completados
+ * pela escolha automática FIFO do desktop entre os lotes com saldo no setor. Devolve { lotes, origem: 'informado' |
+ * 'empenho' | 'separado' | 'separado_automatico' | 'automatico' } ou { pendente: true, sugestao, falta }.
  */
-function lotesDoComponente({ total, informados, empenho, saldos }) {
+function lotesDoComponente({ total, informados, empenho, separados, saldos }) {
 	if (Array.isArray(informados) && informados.length) return { lotes: informados, origem: 'informado' };
 	const soma = arred((empenho || []).reduce((s, l) => s + numero(l.quantidade), 0));
 	if (empenho && empenho.length && Math.abs(soma - arred(total)) < 0.000001) return { lotes: empenho, origem: 'empenho' };
-	const fifo = lotesConsultas.sugerirFifo(saldos || [], total);
-	const sugestao = fifo.sugestao.map((x) => ({ lote_serie: x.id, quantidade: x.quantidade }));
-	if (fifo.falta <= 0.000001 && sugestao.length) return { lotes: sugestao, origem: 'automatico' };
-	return { pendente: true, sugestao, falta: fifo.falta };
+	const { sugestao, falta, origem } = sugerirLotes({ total, separados, saldos });
+	if (falta <= 0.000001 && sugestao.length) return { lotes: sugestao, origem };
+	return { pendente: true, sugestao, falta };
 }
 
 /**
@@ -317,6 +366,7 @@ function lotesValidados(c, enviados, saldos, decimais = null) {
 	if (!erros.length && lista.length && Math.abs(soma - total) > 0.000001) {
 		erros.push(`${nome}: a soma dos lotes/séries (${soma}) precisa ser igual ao utilizado + perdido (${total}).`);
 	}
+	if (!erros.length) erros.push(...lotesDeOutrasOrdens(lotes, saldos).map((x) => `${nome}: ${x}.`));
 	if (erros.length) throw new ErroAjuste(422, erros.join(' '), { erros });
 	return { lotes, avisos };
 }
@@ -450,6 +500,10 @@ async function gravar(req, id, corpo = {}) {
 		const meus = new Set((await setoresDoUsuario(req, t)).map((s) => numero(s.codigo)));
 		const trocados = ajuste.filter((a, i) => a.setor && a.setor !== numero(componentes[i].setor) && !meus.has(a.setor));
 		if (trocados.length) throw new ErroAjuste(422, `Você não tem acesso ao setor escolhido para ${trocados.map((f) => f.descricao || f.produto).join(', ')}.`, { erros: trocados.map((f) => `setor:${f.item}`) });
+		// Os lotes separados são os do setor do componente: com separação, o setor não muda
+		const separados = await lotesSeparados(id, t);
+		const presos = ajuste.filter((a, i) => a.setor !== numero(componentes[i].setor) && separados.has(String(numero(a.item))));
+		if (presos.length) throw new ErroAjuste(409, `${presos.map((a) => a.descricao || a.produto).join(', ')}: há lotes separados no setor atual. Para mudar o setor, retire antes a separação em PPCP > Ordens de produção > Mais ações > Separar estoque.`, { erros: presos.map((a) => `setor:${a.item}`) });
 
 		// Lotes: os enviados (validados contra o saldo no setor) ou os já gravados; "Lote obrigatório" exige-os (dec. 9)
 		const gravados = await lotesDoEmpenhoDetalhados(id, t);
@@ -459,7 +513,7 @@ async function gravar(req, id, corpo = {}) {
 			const a = ajuste.find((x) => numero(x.item) === numero(e.item) && numero(x.produto) === numero(e.produto));
 			if (!a || e.lotes === undefined) continue;
 			try {
-				const saldos = Array.isArray(e.lotes) && e.lotes.length ? await lotesConsultas.saldosNoSetor(a.produto, a.setor, t) : [];
+				const saldos = Array.isArray(e.lotes) && e.lotes.length ? await lotesConsultas.saldosNoSetor(a.produto, a.setor, t, { producao: id, item: a.item }) : [];
 				const r = lotesValidados(a, e.lotes, saldos, decimais);
 				lotesNovos.set(numero(a.item), r.lotes);
 				avisos.push(...r.avisos);
@@ -478,7 +532,7 @@ async function gravar(req, id, corpo = {}) {
 			if (total > 0 && Math.abs(soma - total) > 0.000001) {
 				const texto = `${a.descricao || a.produto} (utilizado + perdido ${total}; lotes ${soma})`;
 				if (p.loteObrigatorio) pendentes.push(texto);
-				else avisos.push(`${texto}: os lotes/séries serão escolhidos no encerramento (os mais antigos com saldo no setor), se não forem informados aqui.`);
+				else avisos.push(`${texto}: os lotes/séries serão escolhidos no encerramento (${separados.has(String(numero(a.item))) ? 'os separados para a ordem e depois os' : 'os'} mais antigos com saldo no setor), se não forem informados aqui.`);
 			}
 		}
 		if (pendentes.length) {
@@ -589,6 +643,12 @@ async function trocarComponente(req, id, item, dados = {}, opcoes = {}) {
 			const vinculos = await vinculosDoComponente(id, c, t);
 			if (vinculos.length) {
 				throw new ErroAjuste(409, `O componente ${c.produto} - ${c.descricao || ''} (item ${c.item}) não pode ser trocado: tem ${vinculos.join(', ')}. Ajuste o utilizado e o perdido dele e inclua o produto novo como outro componente.`, { vinculos });
+			}
+		}
+		if (!trocaProduto && String(c.lote_serie || '').toUpperCase() === 'S') {
+			const separado = arred(((await lotesSeparados(id, t)).get(String(numero(c.item))) || []).reduce((s, l) => s + l.quantidade, 0));
+			if (separado > 0 && (v.setor !== numero(c.setor) || (v.quantidade < numero(c.previsto) && v.quantidade + ATIVO_LOTE < separado))) {
+				throw new ErroAjuste(409, `O componente ${c.produto} - ${c.descricao || ''} (item ${c.item}) tem ${separado} separado para a ordem no setor ${numero(c.setor)}: para mudar o setor ou prever menos que o separado, ajuste antes a separação em PPCP > Ordens de produção > Mais ações > Separar estoque.`, { vinculos: ['separacao'] });
 			}
 		}
 		if (v.setor !== numero(c.setor) && String(c.lote_serie || '').toUpperCase() === 'S') {
@@ -716,7 +776,8 @@ async function removerPerda(req, id, item) {
 
 /**
  * Lotes com saldo no setor de um componente (GET /ordens_producao/:id/empenho/componentes/:item/lotes?setor=), os já
- * escolhidos e a sugestão FIFO do desktop para utilizado + perdido (sem limitar aos separados, pergunta B).
+ * escolhidos e a sugestão para utilizado + perdido: os separados para a ordem e, no que faltar, FIFO do desktop (sem
+ * limitar aos separados, pergunta B). O separado para outras ordens não entra no saldo.
  */
 async function lotesDisponiveis(id, item, setorInformado) {
 	const c = (await lerComponentes(id)).find((x) => numero(x.item) === numero(item));
@@ -724,14 +785,16 @@ async function lotesDisponiveis(id, item, setorInformado) {
 	if (String(c.lote_serie || '').toUpperCase() !== 'S') throw new ErroAjuste(422, `${c.descricao || c.produto} não controla lote/série.`);
 	const setor = numero(setorInformado) || numero(c.setor);
 	if (!setor) throw new ErroAjuste(422, 'Informe o setor do componente para ver os lotes com saldo.');
-	const saldos = await lotesConsultas.saldosNoSetor(c.produto, setor);
+	const saldos = (await lotesConsultas.saldosNoSetor(c.produto, setor, null, { producao: id, item: c.item })).filter((s) => numero(s.saldo) > 0);
 	const total = arred(numero(c.utilizado) + numero(c.perdido));
-	const fifo = lotesConsultas.sugerirFifo(saldos, total);
+	const separados = (await lotesSeparados(id)).get(String(numero(c.item))) || [];
+	const sugerido = sugerirLotes({ total, separados: setor === numero(c.setor) ? separados : [], saldos });
 	return {
 		item: numero(c.item), produto: numero(c.produto), descricao: c.descricao || '', setor, total,
 		lotes: saldos.map((s) => ({ lote_serie_id: numero(s.id), lote: s.lote || '', serie: s.serie || '', validade: s.validade || null, saldo: arred(s.saldo) })),
 		escolhidos: (await lotesDoEmpenhoDetalhados(id)).get(String(numero(c.item))) || [],
-		sugestao: fifo.sugestao.map((x) => ({ lote_serie_id: numero(x.id), quantidade: arred(x.quantidade) })), falta: arred(fifo.falta),
+		separados: separados.map(({ lote_serie, ...l }) => ({ lote_serie_id: lote_serie, ...l })),
+		sugestao: sugerido.sugestao.map((x) => ({ lote_serie_id: numero(x.lote_serie), quantidade: arred(x.quantidade) })), falta: arred(sugerido.falta),
 	};
 }
 
@@ -751,7 +814,7 @@ function sqlAjusteGravado() {
 
 module.exports = {
 	ErroAjuste, ROTULOS, ROTULOS_PERDA, casasDecimais, parametros, decimaisDaEmpresa, setoresDoUsuario, lerOp, lerComponentes, lotesDoEmpenho,
-	lotesDoEmpenhoDetalhados, lotesDoComponente, perdasBaixadas, estoqueNosSetores, lerPerdas, vinculosDoComponente, ajusteValidado,
+	lotesDoEmpenhoDetalhados, lotesDoComponente, lotesSeparados, sugerirLotes, lotesDeOutrasOrdens, perdasBaixadas, estoqueNosSetores, lerPerdas, vinculosDoComponente, ajusteValidado,
 	lotesValidados, gravarLinha, gravarLotes, ler, gravar, incluirComponente, trocarComponente, excluirComponente, registrarPerda, removerPerda,
 	lotesDisponiveis, sqlAjusteGravado,
 };

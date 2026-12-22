@@ -15,7 +15,7 @@ jest.mock('../../utils/helper.util', () => ({ verificarPermissao: jest.fn(async 
 
 const estoque = require('../../services/estoque/movimento');
 
-function banco({ controla = { 50: 'S', 60: 'N' }, tipo = 'L', reservas = [] } = {}) {
+function banco({ controla = { 50: 'S', 60: 'N' }, tipo = 'L', reservas = [], ordens = [] } = {}) {
 	const st = {
 		lotes: [
 			{ CODIGO: 1, PRODUTO: 50, LOTE: 'A1', SERIE: '', DATA_VALID: '2020-01-31', ATIVO: 'S' },
@@ -23,6 +23,7 @@ function banco({ controla = { 50: 'S', 60: 'N' }, tipo = 'L', reservas = [] } = 
 			{ CODIGO: 3, PRODUTO: 77, LOTE: 'X', SERIE: '', DATA_VALID: null, ATIVO: 'S' },
 		],
 		saldo: new Map([['4:1', 5], ['4:2', 3]]),
+		ordens, // [{ lote_serie, reservado, outras, ordens }] das ordens de produção abertas
 		reservas, // [{ lote_serie, reservado }] dos outros pedidos
 		orca: [], sqls: [], seq: 100,
 	};
@@ -42,6 +43,19 @@ function banco({ controla = { 50: 'S', 60: 'N' }, tipo = 'L', reservas = [] } = 
 		if (/FROM teste_principal\.lotes_series_orca LSO JOIN teste_principal\.cad_orca CO/.test(s)) {
 			expect(s).toMatch(/CO\.SITUACAO IN \('AI', 'AP', 'FP'\) AND CO\.SETOR = :setor AND LSO\.ORCAMENTO <> :orcamento/);
 			return st.reservas.filter((x) => r.ids.includes(x.lote_serie));
+		}
+		if (/JOIN teste_producao\.producoes OP/.test(s)) {
+			expect(s).toMatch(/OP\.SITUACAO = 'A'/);
+			expect(s).toMatch(/teste_producao\.ajuste_empenho AE .* AE\.SETOR = :setor/);
+			return st.ordens.filter((x) => r.ids.includes(x.lote_serie));
+		}
+		if (/^DELETE FROM teste_principal\.lotes_series_orca WHERE LIG_ID_PRODUCAO = :producao/.test(s)) {
+			st.orca = st.orca.filter((o) => o.producao !== r.producao);
+			return [{ affectedRows: 1 }];
+		}
+		if (/^INSERT INTO teste_principal\.lotes_series_orca .*LIG_ID_PRODUCAO\)/.test(s)) {
+			st.orca.push({ producao: r.producao, sequencia: r.item, lote: r.lote, separada: r.quantidade });
+			return [];
 		}
 		if (/^UPDATE teste_principal\.lotes_series_orca SET QTDE_SEPARADA = 0 WHERE ORCAMENTO = :orcamento/.test(s)) {
 			st.orca.filter((o) => o.orcamento === r.orcamento && o.mov > 0).forEach((o) => { o.separada = 0; });
@@ -121,4 +135,44 @@ test('soma dos lotes diferente da quantidade separada é recusada; item sem quan
 		.rejects.toMatchObject({ status: 422, message: expect.stringMatching(/soma dos lotes \(2\) é diferente da quantidade do item \(3\)/) });
 	await reservar(b, [{ sequencia: 1, produto: 50, quantidade: 0 }]);
 	expect(b.st.orca).toEqual([]);
+});
+
+describe('ordens de produção abertas (Separar estoque, 424.05)', () => {
+	const separar = (b, itens, producao = 70) => estoque.reservarLotesProducao({ producao, itens }, b.opcoes);
+	const outra = { lote_serie: 1, reservado: 4, outras: 4, ordens: '71' };
+
+	test('o separado para uma ordem não fica disponível para o pedido de venda', async () => {
+		const b = banco({ ordens: [outra] });
+		await expect(reservar(b, [{ sequencia: 1, produto: 50, quantidade: 2, lotes: [{ lote_serie_id: 1, quantidade: 2 }] }]))
+			.rejects.toMatchObject({ status: 422, message: expect.stringMatching(/tem 1 disponível no setor 4 \(saldo 5, 4 separado para a\(s\) ordem\(ns\) de produção 71\)/) });
+		expect(b.st.orca).toEqual([]);
+	});
+
+	test('separação parcial: grava por item do empenho, troca a anterior e não mexe em saldo', async () => {
+		const b = banco();
+		await separar(b, [{ item: 2, produto: 50, setor: 4, lotes: [{ lote_serie: 1, quantidade: 5 }] }]);
+		const r = await separar(b, [{ item: 2, produto: 50, setor: 4, lotes: [{ lote_serie: 1, quantidade: 1 }, { lote_serie: 2, quantidade: 3 }] }]);
+		expect(b.st.orca).toEqual([{ producao: 70, sequencia: 2, lote: 1, separada: 1 }, { producao: 70, sequencia: 2, lote: 2, separada: 3 }]);
+		expect(r.avisos[0]).toMatch(/lote A1 venceu/);
+		expect(b.st.sqls.some((s) => /(UPDATE|INSERT INTO|DELETE FROM) teste_principal\.lote_serie_setor/.test(s))).toBe(false);
+	});
+
+	test('sem disponível (outra ordem, pedido ou dois itens no mesmo lote): 422 e a separação anterior fica', async () => {
+		const b = banco({ ordens: [outra] });
+		b.st.orca.push({ producao: 70, sequencia: 2, lote: 1, separada: 1 });
+		await expect(separar(b, [{ item: 2, produto: 50, setor: 4, lotes: [{ lote_serie: 1, quantidade: 2 }] }]))
+			.rejects.toMatchObject({ status: 422, message: expect.stringMatching(/tem 1 disponível no setor 4 \(saldo 5; 4 separado para a\(s\) ordem\(ns\) 71\)/) });
+		await expect(separar(banco({ reservas: [{ lote_serie: 2, reservado: 2 }] }), [{ item: 2, produto: 50, setor: 4, lotes: [{ lote_serie: 2, quantidade: 2 }] }]))
+			.rejects.toMatchObject({ status: 422, message: expect.stringMatching(/2 separado em pedidos de venda/) });
+		const dois = [1, 2].map((item) => ({ item, produto: 50, setor: 4, lotes: [{ lote_serie: 2, quantidade: 2 }] }));
+		await expect(separar(banco(), dois)).rejects.toMatchObject({ status: 422, message: expect.stringMatching(/tem 3 disponível .* pede 4/) });
+		expect(b.st.orca).toHaveLength(1);
+	});
+
+	test('lote de outro produto, repetido ou produto sem controle: 422', async () => {
+		const um = (produto, lotes) => separar(banco(), [{ item: 1, produto, setor: 4, lotes }]);
+		await expect(um(50, [{ lote_serie: 3, quantidade: 1 }])).rejects.toMatchObject({ status: 422, message: expect.stringMatching(/é do produto 77/) });
+		await expect(um(50, [{ lote_serie: 2, quantidade: 1 }, { lote_serie: 2, quantidade: 1 }])).rejects.toMatchObject({ status: 422 });
+		await expect(um(60, [{ lote_serie: 2, quantidade: 1 }])).rejects.toMatchObject({ status: 422, message: expect.stringMatching(/não controla/) });
+	});
 });

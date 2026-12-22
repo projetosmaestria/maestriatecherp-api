@@ -1,0 +1,9 @@
+{
+  "titulo": "Separar estoque para a ordem de produção",
+  "descricao": "Agora dá para reservar os lotes e as séries dos componentes para uma ordem de produção aberta. O que foi separado não fica disponível para outras ordens nem para a separação de pedidos.\nA separação pode ser parcial, e o estoque só muda no encerramento, que usa primeiro os lotes separados.\nMudou de ideia? \"Limpar separação\" devolve todos os lotes da ordem.\nSó aparecem os componentes que controlam lote ou série.\nOnde fica: PPCP > Ordens de produção > Mais ações > Separar estoque (na lista ou dentro da ordem). Quem pode: usuários com a permissão 424.05.",
+  "modulo": 9,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-ordens-de-producao/",
+  "imagens": ["1.png", "2.png"]
+}

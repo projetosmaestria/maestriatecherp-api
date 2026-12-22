@@ -26,6 +26,8 @@ const { ErroEstoque } = require('./erro');
  *   await apagarLotesMovint(codigo, opcoes)
  *   await apagarReservaLotesOrca({ orcamento | producao }, opcoes)   separação de lotes do pedido/OP (lotes_series_orca)
  *   await reservarLotesOrca({ orcamento, setor, itens }, opcoes)   lotes da separação do pedido de venda (lotes_series_orca)
+ *   await reservarLotesProducao({ producao, itens }, opcoes)   separação de estoque da OP aberta (lotes_series_orca com
+ *                                           LIG_ID_PRODUCAO; reserva os lotes, não mexe em saldo)
  *   await lotesPedidoCompra({ ordem, acao }, opcoes)   lotes do pedido de compra ao baixar/alterar/reabrir
  *   await concluirLotesMontagem({ lote, componentes, acabados }, opcoes)   lotes do lote de montagem finalizado
  *   await apagarLotesMontagem({ lote, item? }, opcoes)   lotes/séries do lote de montagem excluído (sem produção)
@@ -157,7 +159,7 @@ function ambiente(opcoes = {}) {
 	const prefixo = bancoEmpresa.prefixo();
 	const amb = {
 		transaction, seq, prefixo,
-		PRI: `${prefixo}_principal`, PUB: `${prefixo}_publico`, XLOG: `${prefixo}_xlog`,
+		PRI: `${prefixo}_principal`, PUB: `${prefixo}_publico`, XLOG: `${prefixo}_xlog`, PROD: `${prefixo}_producao`,
 		q: (sql, replacements = {}) => seq.query(sql, { replacements, type: QueryTypes.SELECT, transaction }),
 		exec: (sql, replacements = {}) => seq.query(sql, { replacements, transaction }),
 		inserir: async (sql, replacements = {}) => {
@@ -668,6 +670,14 @@ async function reservarLotesOrca(dados, opcoes = {}) {
 	return lotesServico.reservarOrca(ambiente(opcoes), { ...dados, opcoes });
 }
 
+/**
+ * Separação de estoque da ordem de produção (424.05; lotes_series_orca com LIG_ID_PRODUCAO; não mexe em saldo):
+ * { producao, itens: [{ item, produto, setor, lotes }] }, a separação completa da ordem. Ver lotes.reservarProducao.
+ */
+async function reservarLotesProducao(dados, opcoes = {}) {
+	return lotesServico.reservarProducao(ambiente(opcoes), dados);
+}
+
 /** Lotes do pedido de compra ao baixar, alterar ou reabrir ({ ordem, acao: 'baixar' | 'alterar' | 'reabrir' }). */
 async function lotesPedidoCompra(dados, opcoes = {}) {
 	return lotesServico.lotesPedidoCompra(ambiente(opcoes), dados);
@@ -1117,7 +1127,7 @@ module.exports = {
 	movimentar, movimentarVarios, estornar, estornarVarios, definirSaldo, converterUnidade, criarLinhasSetores,
 	gravarSeparacaoFaturamento, zerarExpedicaoFaturamento, expedirSeparadoFaturamentos, devolverExpedidoItemFaturamento, expedirItemFaturamento, estornarExpedicaoItem, alterarCustoItemFaturamento, alterarDataFaturamento, atualizarFiscalItemFaturamento,
 	gravarDiferencasInventario, apagarDiferencasInventario, gravarCorrecaoInventario, apagarCorrecoesInventario, gravarMovimentoCorretor, corrigirSaldoCorretor,
-	reservarLotesMovint, apagarLotesMovint, apagarReservaLotesOrca, reservarLotesOrca, lotesPedidoCompra, separarLotesCompra, concluirLotesMontagem, estornarLotesMontagem, apagarLotesMontagem, travarLinhas, saldoParaSaida, gravarLotesEmpenho, quantidadeNoSetor, quantidadeLoteNoSetor, quantidadeDoEstorno, diferencaSetorPpcpLegado, ErroEstoque, responderErro, ESTORNO_FATURAMENTO,
+	reservarLotesMovint, apagarLotesMovint, apagarReservaLotesOrca, reservarLotesOrca, reservarLotesProducao, lotesPedidoCompra, separarLotesCompra, concluirLotesMontagem, estornarLotesMontagem, apagarLotesMontagem, travarLinhas, saldoParaSaida, gravarLotesEmpenho, quantidadeNoSetor, quantidadeLoteNoSetor, quantidadeDoEstorno, diferencaSetorPpcpLegado, ErroEstoque, responderErro, ESTORNO_FATURAMENTO,
 };
 
 /* ------------------------------------------------------------------ corretor de lotes/séries */

@@ -51,6 +51,24 @@ router.put('/:id/empenho/componentes/:item', verificarjwt, exigir('1038.03'), em
 router.delete('/:id/empenho/componentes/:item', verificarjwt, exigir('1038.03'), empenho.excluirComponente);
 router.post('/:id/empenho/perdas', verificarjwt, exigir('1038.04'), empenho.registrarPerda);
 router.delete('/:id/empenho/perdas/:item', verificarjwt, exigir('1038.04'), empenho.removerPerda);
+// Separar estoque (424.05): reserva dos lotes/séries dos componentes da ordem aberta (services/ppcp/separacao_estoque.js)
+const separacao = require("../../controllers/ppcp/separacao_estoque");
+router.get('/:id/separacao', verificarjwt, exigir('424.05'), (req, res) => {
+    // #swagger.tags = ['PPCP']
+    // #swagger.description = 'Componentes da ordem aberta que controlam lote/série, com o previsto, o setor do empenho (setor_liberado = o usuário tem acesso) e os lotes já separados. 409 se a ordem está encerrada. Permissão 424.05.'
+    separacao.ler(req, res);
+});
+router.put('/:id/separacao', verificarjwt, exigir('424.05'), (req, res) => {
+    // #swagger.tags = ['PPCP']
+    // #swagger.description = 'Grava a separação dos componentes enviados (lista de lotes vazia retira a do componente; os não enviados ficam como estão). Reserva os lotes: eles deixam de estar disponíveis para outras ordens e para a separação de pedidos; o estoque não muda. Tudo ou nada: 422 com os problemas (sem saldo disponível, acima do previsto, setor sem acesso) e 409 com a ordem encerrada. Permissão 424.05.'
+    /* #swagger.parameters['body'] = { in: 'body', schema: { componentes: [{ item: 1, produto: 222, lotes: [{ lote_serie_id: 2, quantidade: 1 }] }] } } */
+    separacao.gravar(req, res);
+});
+router.delete('/:id/separacao', verificarjwt, exigir('424.05'), (req, res) => {
+    // #swagger.tags = ['PPCP']
+    // #swagger.description = 'Retira toda a separação de estoque da ordem aberta (os lotes voltam a ficar disponíveis). 409 se a ordem está encerrada ou não tem separação. Permissão 424.05.'
+    separacao.limpar(req, res);
+});
 router.get('/:id/relatorio',verificarjwt, exigir('424.04'), acoes.relatorio);
 router.get('/:id/etiquetas', verificarjwt, exigir('400.08'), acoes.etiquetasInfo);
 router.post('/:id/etiquetas', verificarjwt, exigir('400.08'), acoes.etiquetasRegistrar);
