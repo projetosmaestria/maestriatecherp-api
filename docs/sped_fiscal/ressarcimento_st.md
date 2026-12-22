@@ -2,7 +2,7 @@
 
 Recupera o ICMS próprio e o ST pagos na compra quando a mercadoria sai para outra UF e nos demais casos previstos.
 22/12/2026, sem chamado: Refatoração. Entregas 1 (banco e cálculo), 2 (rotas, permissão e tela) e 3 (C176 e E111 no
-SPED) prontas; falta a 4 (wiki e novidade).
+SPED) prontas. Entrega 4: novidade pronta; falta publicar o post da wiki (`saxweb-ressarcimento-de-st`).
 
 ## Decisões (22/12/2026)
 

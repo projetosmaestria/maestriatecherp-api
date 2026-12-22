@@ -110,7 +110,7 @@ async function gerar(ctx) {
   for (const [atras, fechar] of [[2, true], [1, false]]) {
     const [ano, mes] = mesAtras(atras).split('-').map(Number);
     const r = await u.api('POST', '/contabil_ressarcimento_st', { filial: 1, ano, mes }, { tolerar: true });
-    if (r && fechar && !r.pendentes) await u.api('POST', `/contabil_ressarcimento_st/${r.codigo}/fechar`, { protocolo: '' }, { tolerar: true });
+    if (r && fechar && !r.pendentes) await u.api('POST', `/contabil_ressarcimento_st/${r.codigo}/fechar`, { protocolo: '2026.0001234-5' }, { tolerar: true });
   }
   const total = await u.api('GET', '/contabil_ressarcimento_st?somente_total=1', undefined, { tolerar: true });
   ctx.contagem['Meses do ressarcimento de ST'] = (total && total.total) || 0;
