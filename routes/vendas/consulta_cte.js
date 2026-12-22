@@ -3,11 +3,11 @@ const router = express.Router();
 const verificarjwt = require('../../middlewares/verificarjwt');
 const cte = require('../../controllers/vendas/consulta_cte');
 
-/* Venda e Faturamento > Vendas > Consulta CTE (permissões 033 - Faturamento - Consultas). Transmitir, consultar na SEFAZ e DACTE pelo SysNF. */
+/* Venda e Faturamento > Vendas > Consulta CTE (permissões 033 - Faturamento - Consultas). Transmitir, consultar na SEFAZ, DACTE, cancelamento e carta de correção pelo SysNF. */
 
 router.get('/opcoes', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Consulta CTE']
-	   #swagger.description = 'Empresas liberadas, séries e transações usadas nos CT-e, situações, o período inicial e o que o usuário pode (excluir: 033.04+033.09; totalizar: 033.22; transmitir e consultar_sefaz: 033.20; dacte: 033.02). Exige 033.01.' */
+	   #swagger.description = 'Empresas liberadas, séries e transações usadas nos CT-e, situações, o período inicial e o que o usuário pode (excluir: 033.04+033.09; totalizar: 033.22; transmitir, consultar_sefaz e carta: 033.20; cancelar: 033.03; dacte: 033.02). Exige 033.01.' */
 	cte.opcoes(req, res);
 });
 router.get('/', verificarjwt, (req, res) => {
@@ -24,7 +24,7 @@ router.get('/:id', verificarjwt, (req, res) => {
 });
 router.get('/:id/xml', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Consulta CTE']
-	   #swagger.description = 'XML guardado do CT-e (xml_cte); tipo=carta baixa o XML da carta de correção. Exige 033.01.' */
+	   #swagger.description = 'XML guardado do CT-e (xml_cte); tipo=carta baixa o da carta de correção e tipo=cancelamento o do cancelamento (guardado no SysNF; 404 se o CT-e foi cancelado pelo desktop). Exige 033.01.' */
 	cte.xml(req, res);
 });
 router.get('/:id/previa_emissao', verificarjwt, (req, res) => {
@@ -43,7 +43,7 @@ router.post('/:id/transmitir', verificarjwt, (req, res) => {
 router.post('/:id/consultar_sefaz', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Consulta CTE']
 	   #swagger.description = `Consulta a situação do CT-e na SEFAZ pelo SysNF (vale também para o transmitido pelo desktop) e atualiza o cad_cte: autorizado completa
-	   os dados e guarda o XML, cancelado marca C, denegado D e "não consta" libera a transmissão que ficou pendente. 200 { situacao, situacao_sefaz, mensagem,
+	   os dados e guarda o XML, cancelado marca C e exclui os títulos em aberto (titulos_excluidos, titulos_mantidos), denegado D e "não consta" libera a transmissão que ficou pendente. 200 { situacao, situacao_sefaz, mensagem,
 	   atualizado, chave_acesso, protocolo, cstat, motivo, ambiente }. Exige 033.01 e 033.20.` */
 	cte.consultarSefaz(req, res);
 });
@@ -51,6 +51,41 @@ router.get('/:id/dacte', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Consulta CTE']
 	   #swagger.description = 'DACTE em PDF (inline) pelo SysNF: o do SysNF ou, para o CT-e transmitido pelo desktop ou cancelado, gerado do XML guardado. Não sai para CT-e não transmitido, rejeitado ou em transmissão, nem de série de terceiros ou sem impressão. Exige 033.01 e 033.02.' */
 	cte.dacte(req, res);
+});
+router.get('/:id/cancelamento', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Consulta CTE']
+	   #swagger.description = `Confere o cancelamento, sem enviar: { pode, impedimentos, numero, serie, ambiente, limites (da justificativa), titulos (a receber em aberto,
+	   que serão excluídos), tem_carta }. Impede: CT-e não autorizado ou já cancelado, de substituição, com título recebido ou com boleto registrado no banco.
+	   Exige 033.01 e 033.03.` */
+	cte.previaCancelamento(req, res);
+});
+router.post('/:id/cancelar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Consulta CTE']
+	   #swagger.description = `Cancela o CT-e na SEFAZ pelo SysNF (vale também para o transmitido pelo desktop), marca o cad_cte como cancelado e exclui os títulos em aberto
+	   das parcelas. Corpo { justificativa } de 15 a 255 caracteres. 200 { situacao: 'C', protocolo, titulos_excluidos, titulos_mantidos, recuperado, fora_do_prazo }.
+	   409 impedido (erros); 422 justificativa inválida ou recusado pela SEFAZ (codigo evento_recusado); 504 sem resposta conclusiva (codigo evento_pendente:
+	   repetir é seguro). Exige 033.01 e 033.03.` */
+	/* #swagger.parameters['body'] = { in: 'body', required: true, schema: { justificativa: 'Frete contratado em duplicidade' } } */
+	cte.cancelar(req, res);
+});
+router.get('/:id/carta_correcao', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Consulta CTE']
+	   #swagger.description = `Dados para a carta de correção: { pode, impedimentos, sequencia (a próxima), ultima, correcoes (as da última carta), grupos (campos que podem ser
+	   corrigidos, com o valor atual do XML), limites, numero, serie, ambiente }. Exige 033.01 e 033.20.` */
+	cte.previaCarta(req, res);
+});
+router.post('/:id/carta_correcao', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Consulta CTE']
+	   #swagger.description = `Envia a carta de correção pelo SysNF. Corpo { correcoes: [{ grupo, campo, valor }] }: a carta nova substitui a anterior, então envie todas as
+	   correções que devem valer. 200 { sequencia, protocolo, correcoes, recuperado }. 409 CT-e não autorizado, cancelado ou com 20 cartas; 422 correção inválida
+	   (erros) ou recusada pela SEFAZ; 504 sem resposta conclusiva (repetir é seguro). Exige 033.01 e 033.20.` */
+	/* #swagger.parameters['body'] = { in: 'body', required: true, schema: { correcoes: [{ grupo: 'rem', campo: 'xLgr', valor: 'Rua Nova' }] } } */
+	cte.enviarCarta(req, res);
+});
+router.get('/:id/carta_correcao/pdf', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Consulta CTE']
+	   #swagger.description = 'Carta de correção mais recente em PDF (inline), gerada pelo SysNF a partir do XML guardado (do SAX Web ou do desktop). 404 sem carta. Exige 033.01 e 033.02.' */
+	cte.pdfCarta(req, res);
 });
 router.delete('/:id', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Consulta CTE']

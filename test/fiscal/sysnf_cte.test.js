@@ -59,6 +59,8 @@ jest.mock('../../services/fiscal/sysnf/banco', () => {
 jest.mock('../../services/vendas/nota_saida_nucleo/colunas', () => ({
 	atualizar: jest.fn(async (t, banco, tabela, valores) => { Object.assign(mockDb.cte, valores); return 1; }),
 }));
+const mockConcluir = jest.fn(async (id, dados) => { Object.assign(mockDb.cte, { SITUACAO_CTE: 'C', CANCELADA: 'S' }); return { titulos_excluidos: [77], titulos_mantidos: [], dados }; });
+jest.mock('../../services/fiscal/sysnf/cte_cancelado', () => ({ concluir: (...a) => mockConcluir(...a), titulosDoCte: jest.fn(async () => []) }));
 
 const payload = require('../../services/fiscal/sysnf/cte_payload');
 const { cte } = require('../../services/fiscal/sysnf');
@@ -226,8 +228,11 @@ describe('consultar na SEFAZ', () => {
 
 	test('usa o ambiente gravado no CT-e (transmitido pelo desktop em produção) e marca o cancelado', async () => {
 		Object.assign(mockDb.cte, { SITUACAO_CTE: 'A', CHAVE_CTE: CHAVE, AMBIENTE_CTE: 1 });
-		const http = rotas([['GET', /\?sefaz=1&ambiente=producao$/, respostaHttp(200, { local: false, sefaz: { cStat: '101', situacao: 'cancelada', xMotivo: 'Cancelamento homologado' } })]]);
-		await expect(cte.consultar(321, { http, env: ENV })).resolves.toMatchObject({ situacao: 'C', atualizado: true, ambiente: 'producao' });
+		const http = rotas([['GET', /\?sefaz=1&ambiente=producao$/, respostaHttp(200, { local: false, sefaz: { cStat: '101', situacao: 'cancelada', xMotivo: 'Cancelamento homologado', protocolo: '141260000000009',
+			eventos: [{ tipo_evento: '110110', protocolo: '1' }, { tipo_evento: '110111', protocolo: '141260000000077' }] } })]]);
+		await expect(cte.consultar(321, { http, env: ENV })).resolves.toMatchObject({ situacao: 'C', atualizado: true, ambiente: 'producao', titulos_excluidos: [77] });
+		// protocolo do evento de cancelamento, não o da autorização
+		expect(mockConcluir).toHaveBeenCalledWith(321, { protocolo: '141260000000077', motivo: '(101) Cancelamento homologado' });
 	});
 
 	test('contingência do desktop (P com EMISSAO_CTE 5) que a SEFAZ ainda não conhece continua P', async () => {

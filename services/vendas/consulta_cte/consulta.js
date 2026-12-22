@@ -3,6 +3,7 @@ const { ErroBaixa } = b;
 const bancoEmpresa = require('../../../utils/banco_empresa');
 const leitura = require('../relatorio_cte/consulta');
 const regras = require('./regras');
+const campos = require('../../fiscal/sysnf/cte_campos');
 const t = require('./tabelas');
 
 /*
@@ -143,7 +144,7 @@ async function lerAbas(id) {
 		servicos: servicos.map((s) => ({ ...s, valor: b.r2(s.valor), nome: s.nome || '' })),
 		documentos: documentos.map((d) => ({ ...d, nota: Number(d.nota) || 0, chave: d.chave || '', numero: d.numero ? String(d.numero) : '' })),
 		itens: itens.map((i) => ({ ...i, quantidade: Number(i.quantidade) || 0 })),
-		eventos,
+		eventos: eventos.map((e) => ({ ...e, campo_nome: (campos.encontrar(e.grupo, e.campo) || {}).nome || [e.grupo, e.campo].filter(Boolean).join(' · ') })),
 	};
 }
 
