@@ -71,7 +71,7 @@ const paraLog = (linha) => regras.paraLog(linha);
  * médio), o parâmetro do sistema "Faturamento automático de pedidos" e se o cliente tem o módulo Editora.
  */
 async function contextoDaFilial(filial) {
-    const contexto = { regime: 'N', faturarAutomatico: 'N', editora: false, notaDebito: false };
+    const contexto = { regime: 'N', faturarAutomatico: 'N', editora: false, notaDebito: false, notaCredito: false };
     try {
         const [e] = await consultar('SELECT REGIME_TRIBUT regime FROM empresas WHERE FILIAL = :filial', { filial });
         if (e && e.regime) contexto.regime = String(e.regime);
@@ -83,10 +83,12 @@ async function contextoDaFilial(filial) {
     try {
         contexto.editora = await modulos.ativo('editora');
     } catch (erro) { contexto.editora = false; }
-    // Nota de débito de pagamento antecipado: só com a coluna transacoes.TIPO_NOTA_DEBITO (script_nota_debito_antecipado.sql)
+    // Notas de débito e de crédito: os tipos que as colunas transacoes.TIPO_NOTA_DEBITO / TIPO_NOTA_CREDITO da base aceitam (sem a coluna, false)
     try {
-        contexto.notaDebito = await require('../../services/vendas/nota_debito_antecipacao/parametros').temColunaTransacao();
-    } catch (erro) { contexto.notaDebito = false; }
+        const { debito, credito } = await require('../../services/geral/transacao_nota_debito_credito').tiposDaBase();
+        contexto.notaDebito = debito || false;
+        contexto.notaCredito = credito || false;
+    } catch (erro) { /* ficam false */ }
     return contexto;
 }
 
@@ -400,7 +402,7 @@ module.exports.read = async function (req, res) {
         if (linha.ID) {
             t.vinculos = await textosVinculos(linha);
             const contexto = await contextoDaFilial(linha.FILIAL);
-            t.contexto = { regime: contexto.regime, faturar_automatico: contexto.faturarAutomatico, editora: contexto.editora, nota_debito: contexto.notaDebito };
+            t.contexto = { regime: contexto.regime, faturar_automatico: contexto.faturarAutomatico, editora: contexto.editora, nota_debito: !!contexto.notaDebito, nota_credito: !!contexto.notaCredito };
             const [uso] = await consultar('SELECT COUNT(*) qtd FROM cad_nf WHERE FILIAL = :filial AND TRANSACAO = :codigo', { filial: linha.FILIAL, codigo: linha.CODIGO });
             t.uso_faturamento = Number(uso && uso.qtd) || 0;
             // CFOP relacional (com os conflitos e as relações sem regra) e grupos de serviço aceitos
@@ -422,8 +424,8 @@ module.exports.campos = async function (req, res) {
         const filial = Number(req.query.filial) || 0;
         const contexto = await contextoDaFilial(filial);
         res.json({
-            ...regras.catalogo({ editora: contexto.editora, notaDebito: contexto.notaDebito }),
-            contexto: { regime: contexto.regime, faturar_automatico: contexto.faturarAutomatico, editora: contexto.editora, nota_debito: contexto.notaDebito },
+            ...regras.catalogo({ editora: contexto.editora, notaDebito: contexto.notaDebito, notaCredito: contexto.notaCredito }),
+            contexto: { regime: contexto.regime, faturar_automatico: contexto.faturarAutomatico, editora: contexto.editora, nota_debito: !!contexto.notaDebito, nota_credito: !!contexto.notaCredito },
             padroes: Object.fromEntries(Object.entries(regras.novo()).map(([k, v]) => [k.toLowerCase(), v])),
         });
     } catch (erro) {
