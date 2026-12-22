@@ -9,6 +9,7 @@
  *   ref.natureza(7)                            COD_NAT (transação da nota) do C170
  *   ref.informacaoComplementar('1', 'texto')   0450 (C110, D100...)
  *   ref.observacao('2', 'texto')               0460 (C195, D195...)
+ *   ref.bem({ codigo: 'P10', ... })           0300, 0305 e 0600 (bem do CIAP citado no G125; etapa 4a)
  *   ref.conta(38)                              0500 (COD_CTA do H010: código reduzido do plano contábil; parte 2c)
  * e o bloco 0 é montado depois dos demais, só com o que foi citado.
  *
@@ -24,6 +25,7 @@ class Referencias {
 		this.infComplementares = new Map(); // COD_INF -> texto
 		this.observacoes = new Map(); // COD_OBS -> texto
 		this.contas = new Set(); // código reduzido do plano contábil (0500)
+		this.bens = new Map(); // COD_IND_BEM -> bem do CIAP (0300, 0305 e 0600)
 		this.avisos = [];
 	}
 
@@ -61,6 +63,10 @@ class Referencias {
 
 	observacao(codigo, texto) {
 		if (codigo) this.observacoes.set(String(codigo), texto);
+	}
+
+	bem(b) {
+		if (b && b.codigo && !this.bens.has(b.codigo)) this.bens.set(b.codigo, b);
 	}
 
 	conta(codigo) {

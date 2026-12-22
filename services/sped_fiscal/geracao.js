@@ -12,7 +12,8 @@ const bancoEmpresa = require('../../utils/banco_empresa');
  *     2 horas (API reiniciada no meio) é encerrada como erro antes de conferir;
  *   - substituto (finalidade 1) só com uma original concluída ou transmitida do período (a mais recente vira a
  *     ID_GERACAO_ORIGINAL); nova original recusada quando o período já tem uma transmitida;
- *   - "transmitida" só a partir de concluída (data e recibo opcional); nada é apagado.
+ *   - "transmitida" só a partir de concluída (data e recibo opcional); nada é apagado; é ela que marca as parcelas do
+ *     CIAP do arquivo como usadas (blocoG.marcarUsadas).
  */
 
 const PRI = bancoEmpresa.banco('principal');
@@ -93,9 +94,16 @@ async function marcarTransmitida(id, dados = {}) {
 	if (data && !/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2}(:\d{2})?)?$/.test(data)) throw new ErroGeracao('Data da transmissão inválida.', 422);
 	const recibo = String(dados.recibo || '').trim();
 	if (recibo.length > 60) throw new ErroGeracao('O número do recibo tem no máximo 60 caracteres.', 422);
-	await principal.query(`UPDATE ${PRI}.sped_geracao SET SITUACAO = 'T', DATA_TRANSMISSAO = :data, RECIBO = :recibo WHERE ID = :id AND SITUACAO = 'C'`, {
-		replacements: { id: Number(id), data: data ? (data.length === 10 ? `${data} 00:00:00` : data) : agora(), recibo: recibo || null }, type: QueryTypes.UPDATE,
+	const gravar = (transaction) => principal.query(`UPDATE ${PRI}.sped_geracao SET SITUACAO = 'T', DATA_TRANSMISSAO = :data, RECIBO = :recibo WHERE ID = :id AND SITUACAO = 'C'`, {
+		replacements: { id: Number(id), data: data ? (data.length === 10 ? `${data} 00:00:00` : data) : agora(), recibo: recibo || null }, type: QueryTypes.UPDATE, transaction,
 	});
+	const ciap = atual.TOTAIS && atual.TOTAIS.resumo && atual.TOTAIS.resumo.ciap;
+	if (ciap && (ciap.parcelas || []).length) {
+		await principal.transaction(async (transaction) => {
+			await gravar(transaction);
+			await require('./blocoG').marcarUsadas(id, ciap, transaction);
+		});
+	} else await gravar();
 	return ler(id);
 }
 

@@ -14,7 +14,8 @@ ORIGEM="${1:-engepad}"
 DESTINO="${2:-demo}"
 CONTAINER="${MYSQL_CONTAINER:-mysql56}"
 # pedagogico: tabela feriado (Financeiro > Cadastros > Feriados) e turma
-BANCOS="publico principal financeiro xlog producao pedagogico"
+# sped_efd: CIAP (prod_ciap e mvto_ciap)
+BANCOS="publico principal financeiro xlog producao pedagogico sped_efd"
 
 if [ "$DESTINO" = "$ORIGEM" ] || [ "$DESTINO" = "engepad" ]; then
   echo "Destino inválido: $DESTINO" >&2; exit 1

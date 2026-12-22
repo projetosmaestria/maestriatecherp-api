@@ -15,6 +15,8 @@ const lotesEstoque = require('../../estoque/lotes');
  * da nota ou a ligada à ordem da nota), e não todas as parcelas do contrato como o desktop (DADOS.pas l. 17047-17049).
  * Nota de uma ordem de recebimentos (docs/ordem_faturamento/03_recebimentos_cancelar.md, 20/12/2026): a nota não mexeu nas
  * quantidades nem na situação do pedido, então só apaga os vínculos e libera a parcela do título da nota.
+ * Contrato da Editora faturado como pedido (22/12/2026, services/editora/contratos/faturamento.js): volta como pedido, e
+ * as parcelas só são liberadas quando a nota gerou títulos (a nota de envio ou de reenvio de edição não gera).
  */
 
 const num = (v) => Number(v) || 0;
@@ -32,7 +34,8 @@ async function devolverPedidos(nota, transaction) {
 	for (const pd of pedidos) {
 		const pedido = num(pd.PEDIDO);
 		if (!pedido) continue;
-		const contrato = String(pd.TIPO) === '4';
+		const editora = String(pd.TIPO) === '4' && await contratoDaEditora(pedido, nota, transaction);
+		const contrato = String(pd.TIPO) === '4' && !editora;
 		if (recebimento) {
 			await executar(`DELETE FROM ${b.PRI()}.itens_ped_fatur WHERE PEDIDO = :pedido AND COMP_VEND = 'V' AND FATUR = :nota`, { pedido, nota }, transaction);
 			const parcelas = await parcelasDoTituloDaNota(pedido, nota, transaction);
@@ -54,14 +57,14 @@ async function devolverPedidos(nota, transaction) {
 
 		const prods = await consultar(`SELECT APROVADO, QUANTIDADE, QTDE_MOV, QTDE_FATURADA, QTDE_SEPARADA FROM ${b.PRI()}.pro_orca WHERE ORCAMENTO = :pedido`, { pedido }, transaction);
 		const servs = await consultar(`SELECT APROVADO, QUANTIDADE, QTDE_MOV, QTDE_FATURADA FROM ${b.PRI()}.ser_orca WHERE ORCAMENTO = :pedido`, { pedido }, transaction);
-		const situacao = regras.situacaoAposExclusao(prods, servs);
+		const situacao = editora ? situacaoDaAssinatura(prods, servs) : regras.situacaoAposExclusao(prods, servs);
 		const sitSepar = regras.situacaoSeparacao(prods);
-		await executar(`UPDATE ${b.PRI()}.cad_orca SET SITUACAO = IF(TIPO = 4, SITUACAO, :situacao), SIT_SEPAR = :sitSepar WHERE CODIGO = :pedido`,
+		await executar(`UPDATE ${b.PRI()}.cad_orca SET SITUACAO = ${contrato ? 'SITUACAO' : ':situacao'}, SIT_SEPAR = :sitSepar WHERE CODIGO = :pedido`,
 			{ situacao, sitSepar, pedido }, transaction);
 		if (contrato) {
 			const parcelas = await parcelasDoContratoNaNota(pedido, nota, transaction);
 			if (parcelas.length) await executar(`UPDATE ${b.PRI()}.par_orca SET FATURADO = 'N' WHERE CODIGO IN (:parcelas)`, { parcelas }, transaction);
-		} else {
+		} else if (!editora || await gerouTitulos(nota, transaction)) {
 			await executar(`UPDATE ${b.PRI()}.par_orca SET FATURADO = 'N' WHERE ORCAMENTO = :pedido`, { pedido }, transaction);
 		}
 		resultado.push({ pedido, situacao });
@@ -75,6 +78,25 @@ async function devolverPedidos(nota, transaction) {
 		await executar(`DELETE FROM ${b.FIN()}.ct_receb WHERE AGRUP_ORIGEM IN (:lista) AND CHAVE_MVTO = 0 AND IFNULL(VALOR_PAGO, 0) = 0`, { lista }, transaction);
 	}
 	return resultado;
+}
+
+/** Contrato com item de periódico faturado direto (nota que não veio de uma ordem de faturamento). */
+async function contratoDaEditora(pedido, nota, transaction) {
+	const [r] = await consultar(`SELECT ((EXISTS (SELECT 1 FROM ${b.PRI()}.pro_orca p WHERE p.ORCAMENTO = :pedido AND p.PERIODICO_ID > 0)
+		     OR EXISTS (SELECT 1 FROM ${b.PRI()}.ser_orca s WHERE s.ORCAMENTO = :pedido AND s.PERIODICO_ID > 0))
+		   AND NOT EXISTS (SELECT 1 FROM ${b.PRI()}.fatur_ordem fo WHERE fo.FATUR = :nota)) editora`, { pedido, nota }, transaction).catch(() => []);
+	return num(r && r.editora) === 1;
+}
+
+/** Assinatura: cada edição sai numa nota, então basta uma edição enviada para o contrato seguir faturado em parte. */
+function situacaoDaAssinatura(produtos, servicos) {
+	const situacao = regras.situacaoAposExclusao(produtos, servicos);
+	return situacao !== 'FI' && [...produtos, ...servicos].some((i) => num(i.QTDE_FATURADA) > 0) ? 'FP' : situacao;
+}
+
+async function gerouTitulos(nota, transaction) {
+	const r = await consultar(`SELECT 1 x FROM ${b.FIN()}.ct_receb WHERE CHAVE_MVTO = :nota LIMIT 1`, { nota }, transaction);
+	return r.length > 0;
 }
 
 /**

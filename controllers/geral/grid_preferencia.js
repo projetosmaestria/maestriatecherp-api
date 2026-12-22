@@ -395,6 +395,11 @@ const TELAS = {
 		const f = require('../contabil/correcao_inventario_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Contábil e Escrita > Escrita fiscal > SPED > CIAP
+	contabil_ciap: () => {
+		const f = require('../contabil/ciap_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Contábil e Escrita > Escrita fiscal > Espelho fiscal
 	contabil_espelho_fiscal: () => {
 		const f = require('../contabil/espelho_fiscal_filtros');
@@ -933,6 +938,18 @@ const TELAS = {
 	},
 	editora_midias: () => {
 		const s = require('../../services/editora/midia');
+		return { colunas: s.colunas(), permitido: async () => () => true };
+	},
+	editora_contratos: () => {
+		const s = require('../../services/editora/contratos/lista');
+		return { colunas: s.colunas(), permitido: async () => () => true };
+	},
+	editora_apuracoes: () => {
+		const s = require('../../services/editora/direitos_autorais/apuracao');
+		return { colunas: s.colunas(), permitido: async () => () => true };
+	},
+	editora_comissoes: () => {
+		const s = require('../../services/editora/direitos_autorais/comissao');
 		return { colunas: s.colunas(), permitido: async () => () => true };
 	},
 	caracteristicas: () => {

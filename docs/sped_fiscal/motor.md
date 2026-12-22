@@ -426,5 +426,6 @@ com a original); sino e auditoria gravados. `demo/gerar_dados.js` ainda não ger
   gravada pelo desktop; sem a base, o C176 não sai), dados fiscais do demo no `gerar_dados.js`.
 - Teste dourado com os TXT reais da engepad (jul–set/2026) e validação do arquivo no PVA.
 - Etapa 4: ajustes por UF (PR 1.603/PR020211 — sem ele o ressarcimento de ST do PR não entra no E110 —, SC TTD 478,
-  RS), 1601, 1400, 1100, 1250, C191 (FCP), C180–C186, D101, C101 de entrada, 0600/CIAP (bloco G), bloco K,
-  COD_CONS/TP_LIGACAO da conta de energia, notas de crédito/débito de 2027 (COD_SIT 09/10).
+  RS), 1400, 1100, 1250, C191 (FCP), C180–C186, D101, C101 de entrada, bloco K,
+  COD_CONS/TP_LIGACAO da conta de energia, notas de crédito/débito de 2027 (COD_SIT 09/10). O bloco G (CIAP) está em
+  `ciap.md`; o 1601 saiu do escopo em 22/12/2026.

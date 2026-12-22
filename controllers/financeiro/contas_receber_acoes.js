@@ -6,6 +6,7 @@ const bancoEmpresa = require('../../utils/banco_empresa');
 const receber = require('./contas_receber');
 const rateioServico = require('../../services/financeiro/rateio');
 const situacoes = require('../../services/financeiro/titulo_situacoes');
+const indiceTitulo = require('../../services/financeiro/indice_titulo');
 
 /*
  * Prévia e "Mais ações" da listagem de Financeiro > Contas a receber (as do menu da consulta de recebimentos do SAX
@@ -102,8 +103,10 @@ module.exports.resumo = async function (req, res) {
 		const cobrancaFiltros = require('./cobranca_filtros');
 		const cobrancaRegistrada = await cobrancaFiltros.cobrancaRegistradaEmUso();
 		const boletoBanco = cobrancaRegistrada ? cobrancaFiltros.boletoBanco((await cobrancaFiltros.boletosNoBanco([t.CODIGO])).get(n(t.CODIGO))) : null;
+		const usaIndice = await indiceTitulo.ligado();
 		res.json({
 			cobranca_registrada: cobrancaRegistrada, boleto_banco: boletoBanco,
+			usa_indice: usaIndice, tem_indice: usaIndice && n(t.INDICE_FINANCEIRO_ID) > 0, tem_moeda: n(t.MOEDA_ID) > 0,
 			codigo: helper.verificarCodificarPk(t.CODIGO), documento: texto(t.DOCUMENTO), parcela: n(t.PARCELA), filial: t.FILIAL, empresa: (nomes && nomes.empresa) || '',
 			nome_exibido: param && String(param.v || '').toUpperCase() === 'F' ? 'F' : 'R',
 			cliente: { codigo: helper.verificarCodificarPk(t.CLIENTE), ...(c || {}) },

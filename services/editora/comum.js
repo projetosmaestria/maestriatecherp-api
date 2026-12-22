@@ -34,6 +34,9 @@ const inteiro = (v) => {
 };
 const escaparLike = (t) => `%${t.replace(/[\\%_]/g, (c) => '\\' + c)}%`;
 
+// Código do registro: `id` ou a coluna de `def.chave` (ex.: CODIGO nos contratos)
+const chaveDe = (def) => `${def.alias}.${def.chave || 'id'}`;
+
 /**
  * Condições da listagem: texto (cada palavra em alguma das colunas de busca; número também no código) e o filtro
  * avançado compilado pelo catálogo do cadastro.
@@ -44,7 +47,7 @@ function condicoes(q, def) {
 	String(q.texto || '').trim().split(/\s+/).filter(Boolean).slice(0, 10).forEach((p, i) => {
 		repl[`t${i}`] = escaparLike(p);
 		const ou = def.busca.map((c) => `${c} LIKE :t${i}`);
-		if (/^\d+$/.test(p)) { repl[`n${i}`] = Number(p); ou.push(`${def.alias}.id = :n${i}`); }
+		if (/^\d+$/.test(p)) { repl[`n${i}`] = Number(p); ou.push(`${chaveDe(def)} = :n${i}`); }
 		where.push(`(${ou.join(' OR ')})`);
 	});
 	// Filtros rápidos próprios do cadastro (ex.: situação do periódico)
@@ -61,8 +64,8 @@ function ordem(q, def, extras) {
 	try {
 		const pedida = JSON.parse(q.ordem || '[]')[0];
 		const direcao = pedida && String(pedida.ordem).toLowerCase() === 'desc' ? 'DESC' : 'ASC';
-		if (pedida && def.ORDENACOES[pedida.campo]) return `${def.ORDENACOES[pedida.campo]} ${direcao}, ${def.alias}.id ${direcao}`;
-		if (pedida && extras.includes(pedida.campo)) return `col_${pedida.campo} ${direcao}, ${def.alias}.id ${direcao}`;
+		if (pedida && def.ORDENACOES[pedida.campo]) return `${def.ORDENACOES[pedida.campo]} ${direcao}, ${chaveDe(def)} ${direcao}`;
+		if (pedida && extras.includes(pedida.campo)) return `col_${pedida.campo} ${direcao}, ${chaveDe(def)} ${direcao}`;
 	} catch (e) { /* ordem inválida: a padrão */ }
 	return padrao;
 }
@@ -81,6 +84,24 @@ async function listar(q, def, { extras = [] } = {}) {
 		LIMIT ${limite} OFFSET ${Math.max(parseInt(q.offset, 10) || 0, 0)}`, cond.repl);
 	return { total, data: linhas.map((l) => ({ ...def.basico(l), ...Object.fromEntries(extras.map((c) => [`col_${c}`, l[`col_${c}`]])) })) };
 }
+
+/** Definição com uma condição a mais em todas as consultas (ex.: empresas liberadas, " AND x.FILIAL IN (1)"). */
+const comRestricao = (def, sql) => ({
+	...def,
+	filtros: (q, where, repl) => {
+		if (def.filtros) def.filtros(q, where, repl);
+		if (sql) where.push(sql.replace(/^\s*AND\s+/, ''));
+	},
+});
+
+/** Datas informadas viram condição de período sobre a coluna (de e até, cada uma opcional). */
+function periodo(where, repl, coluna, nome, { de, ate }) {
+	if (data(de)) { where.push(`${coluna} >= :${nome}_de`); repl[`${nome}_de`] = data(de); }
+	if (data(ate)) { where.push(`${coluna} <= :${nome}_ate`); repl[`${nome}_ate`] = data(ate); }
+}
+
+/** SQL da data como AAAA-MM-DD, nula quando zerada (o desktop grava 0000-00-00 ou 1899-12-30). */
+const DATA = (coluna) => `IF(${coluna} > '1900-01-01', DATE_FORMAT(${coluna}, '%Y-%m-%d'), NULL)`;
 
 /** Nome repetido (sem diferenciar maiúsculas de minúsculas): devolve "código - nome" do outro registro ou ''. */
 async function repetido(t, tabela, coluna, valor, id) {
@@ -126,5 +147,5 @@ const dataLog = (v) => (/^\d{4}-\d{2}-\d{2}/.test(String(v || '')) ? String(v).s
 const moedaLog = (v) => (v === null || v === undefined || v === '' || !Number(v) ? '' : (Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 
 module.exports = {
-	b, PRI, PUB, LIMITE_LISTA, erro, texto, data, numero, inteiro, condicoes, ordem, listar, repetido, codigos, temColuna, usos, dataLog, moedaLog,
+	b, PRI, PUB, LIMITE_LISTA, erro, texto, data, numero, inteiro, condicoes, ordem, listar, comRestricao, periodo, DATA, repetido, codigos, temColuna, usos, dataLog, moedaLog,
 };

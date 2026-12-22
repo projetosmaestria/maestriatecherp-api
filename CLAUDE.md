@@ -24,7 +24,7 @@ Copie `.env.example` para `.env` e preencha com valores reais antes de rodar loc
 
 ### Fluxo das requisições
 
-`app.js` inicializa o Express, aplica `cors`/`body-parser`, e delega toda a montagem de rotas para `endpoints.js`, que mapeia ~80 prefixos de URL para módulos de rotas em `routes/**` (agrupados por domínio de negócio: `auxiliares`, `geral`, `financeiro`, `parametro`, `compra`, `vendas`, `ppcp`, `enderecamento`, `integracao`, `upload`, `zxing`). O Swagger UI é servido em `/doc` (todos os endpoints) e `/doc/integracao` (integrações) a partir dos JSON gerados por `npm run doc` (ver "Documentação da API").
+`app.js` inicializa o Express, aplica `cors`/`body-parser`, e delega toda a montagem de rotas para `endpoints.js`, que mapeia ~80 prefixos de URL para módulos de rotas em `routes/**` (agrupados por domínio de negócio: `auxiliares`, `geral`, `financeiro`, `parametro`, `compra`, `vendas`, `ppcp`, `enderecamento`, `integracao`, `upload`, `zxing`). O Swagger UI é servido em `/doc` (todos os endpoints) e `/doc/integracao` (integrações) a partir dos JSON gerados por `npm run doc` (ver "Documentação da API"). A página (cabeçalho, índice, busca e textos em português) e a collection do Postman para download (`/doc/integracao/collection.json`, montada na hora a partir do `swagger_integracao.json`, sem arquivo próprio para regenerar) ficam em `utils/documentacao/`.
 
 Cada arquivo de rota liga os verbos HTTP a um controller correspondente em `controllers/<domínio>/<nome>.js`, normalmente protegido pelo middleware `verificarjwt` (`middlewares/verificarjwt.js`), exceto endpoints públicos (auth, algumas consultas de GET por id/foto).
 
