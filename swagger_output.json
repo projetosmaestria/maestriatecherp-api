@@ -1238,7 +1238,7 @@
         "tags": [
           "Auxiliares"
         ],
-        "description": "Dashboard de competência anual: o mesmo cálculo de <code>GET /dashboard_competence</code> para vários meses de um ano em uma só requisição (uma consulta somada por mês e plano em contas a pagar e outra em contas a receber). Use no lugar de uma requisição por mês.<br><br>  Resposta: <code>{ success, data: { ano, meses: [{ mes, competencia, planos, totalReceitas, totalDespesas }] } }</code>, um item por mês pedido, na ordem.<br><br>  Exige a permissão 723.01 (Competências anuais) ou 149.01 (DRE).<br><br><b>Exemplo</b>: <code>GET /dashboard_competence/anual?ano=2026&meses=01,02,03&filial=1</code>",
+        "description": "Dashboard de competência anual: o mesmo cálculo de <code>GET /dashboard_competence</code> para vários meses de um ano em uma só requisição (uma consulta somada por mês e plano em contas a pagar e outra em contas a receber). Use no lugar de uma requisição por mês.<br><br>\r  Resposta: <code>{ success, data: { ano, meses: [{ mes, competencia, planos, totalReceitas, totalDespesas }] } }</code>, um item por mês pedido, na ordem.<br><br>\r  Exige a permissão 723.01 (Competências anuais) ou 149.01 (DRE).<br><br><b>Exemplo</b>: <code>GET /dashboard_competence/anual?ano=2026&meses=01,02,03&filial=1</code>",
         "parameters": [
           {
             "name": "ano",
@@ -1309,7 +1309,7 @@
         "tags": [
           "Auxiliares"
         ],
-        "description": "Dashboard de competência: agrupa, por plano financeiro, os lançamentos de contas a pagar (ct_pagar) e a receber (ct_receb) de um mês/ano de competência (ou, opcionalmente, pela data de pagamento), calculando o saldo (receitas − despesas) de cada plano de forma hierárquica (o saldo de um plano pai soma o dos seus filhos) e os totais gerais de receitas e despesas para os cards do dashboard.<br><br>  Planos cujo nome contenha \"cancelamento\" ou \"devoluç\" são sempre tratados como despesa (saldo negativo), independentemente do valor apurado. Por padrão, apenas planos marcados como TOTAL_RESULT = 'S' entram no cálculo; use todos_planos=S para considerar todos os planos do tipo T/O.<br><br>  Exige a permissão 722.01 (Dashboard Competência) ou 149.01 (DRE).<br><br><b>Exemplo</b>: <code>GET /dashboard_competence?mes=07&ano=2026&filial=1</code>",
+        "description": "Dashboard de competência: agrupa, por plano financeiro, os lançamentos de contas a pagar (ct_pagar) e a receber (ct_receb) de um mês/ano de competência (ou, opcionalmente, pela data de pagamento), calculando o saldo (receitas − despesas) de cada plano de forma hierárquica (o saldo de um plano pai soma o dos seus filhos) e os totais gerais de receitas e despesas para os cards do dashboard.<br><br>   Planos cujo nome contenha \"cancelamento\" ou \"devoluç\" são sempre tratados como despesa (saldo negativo), independentemente do valor apurado. Por padrão, apenas planos marcados como TOTAL_RESULT = 'S' entram no cálculo; use todos_planos=S para considerar todos os planos do tipo T/O.<br><br>   Exige a permissão 722.01 (Dashboard Competência) ou 149.01 (DRE).<br><br><b>Exemplo</b>: <code>GET /dashboard_competence?mes=07&ano=2026&filial=1</code>",
         "parameters": [
           {
             "name": "mes",
@@ -10712,6 +10712,1010 @@
             "in": "path",
             "required": true,
             "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/editora/contratos/": {
+      "get": {
+        "tags": [
+          "Editora - Contratos"
+        ],
+        "description": "Contratos com as edições enviadas e a enviar, a vigência e o valor vencido. Filtros: texto, avancado, data_tipo (cadastro, inicio_vigencia ou fim_vigencia), data_inicio, data_fim, situacao, status, cliente, empresa, periodico, colunas, ordem, offset, limit, somente_total=1.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/editora/contratos/filtros": {
+      "get": {
+        "tags": [
+          "Editora - Contratos"
+        ],
+        "description": "Catálogo do filtro avançado e filtros prontos.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/editora/contratos/{id}": {
+      "get": {
+        "tags": [
+          "Editora - Contratos"
+        ],
+        "description": "Contrato com as edições (envio e reenvio), assinaturas, outros itens, parcelas e notas.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/editora/contratos/{id}/autorizar": {
+      "post": {
+        "tags": [
+          "Editora - Contratos"
+        ],
+        "description": "Autoriza o pedido de faturamento: o contrato em aberto com parcelas passa a aprovado. Exige 017.11.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/editora/contratos/{id}/edicoes/{periodico}": {
+      "get": {
+        "tags": [
+          "Editora - Contratos"
+        ],
+        "description": "Edições da assinatura e as que podem entrar. Exige 017.63.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "periodico",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Editora - Contratos"
+        ],
+        "description": "Troca as edições da assinatura. A quantidade contratada é mantida e a edição enviada não sai. Exige 017.63.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "periodico",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "edicoes": {
+                  "type": "array",
+                  "example": [
+                    101,
+                    102
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/editora/contratos/{id}/faturar": {
+      "get": {
+        "tags": [
+          "Editora - Contratos"
+        ],
+        "description": "Dados da janela de faturar o contrato (transacao opcional). Exige 019.16.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Editora - Contratos"
+        ],
+        "description": "Fatura o contrato inteiro ou parte dele, com o mesmo corpo de POST /pedidos_venda/:id/faturar. Exige 019.16.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "transacao": {
+                  "type": "number",
+                  "example": 1
+                },
+                "serie": {
+                  "type": "number",
+                  "example": 1
+                },
+                "itens": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "tipo": {
+                        "type": "string",
+                        "example": "P"
+                      },
+                      "sequencia": {
+                        "type": "number",
+                        "example": 1
+                      },
+                      "quantidade": {
+                        "type": "number",
+                        "example": 1
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/editora/contratos/{id}/edicao/{sequencia}/enviar": {
+      "get": {
+        "tags": [
+          "Editora - Contratos"
+        ],
+        "description": "Dados da janela de envio de uma edição. Recusa (409) a edição já enviada. Exige 019.16.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "sequencia",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Editora - Contratos"
+        ],
+        "description": "Emite a nota de envio só com a edição. Exige 019.16.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "sequencia",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "transacao": {
+                  "type": "number",
+                  "example": 1
+                },
+                "serie": {
+                  "type": "number",
+                  "example": 1
+                },
+                "itens": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "tipo": {
+                        "type": "string",
+                        "example": "P"
+                      },
+                      "sequencia": {
+                        "type": "number",
+                        "example": 1
+                      },
+                      "quantidade": {
+                        "type": "number",
+                        "example": 1
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/editora/contratos/{id}/edicao/{sequencia}/reenviar": {
+      "get": {
+        "tags": [
+          "Editora - Contratos"
+        ],
+        "description": "Dados da janela de reenvio: só transações marcadas para reenvio de edições. Exige 019.16.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "sequencia",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Editora - Contratos"
+        ],
+        "description": "Emite nova nota da edição já enviada, com o motivo; o contrato não muda. Exige 019.16.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "sequencia",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "transacao": {
+                  "type": "number",
+                  "example": 1
+                },
+                "serie": {
+                  "type": "number",
+                  "example": 1
+                },
+                "itens": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "tipo": {
+                        "type": "string",
+                        "example": "P"
+                      },
+                      "sequencia": {
+                        "type": "number",
+                        "example": 1
+                      },
+                      "quantidade": {
+                        "type": "number",
+                        "example": 1
+                      }
+                    }
+                  }
+                },
+                "motivo": {
+                  "type": "string",
+                  "example": "Extraviada no transporte"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/editora/apuracao_direitos/": {
+      "get": {
+        "tags": [
+          "Editora - Apuração de direitos autorais"
+        ],
+        "description": "Apurações das empresas liberadas. Filtros: texto, avancado, data_inicio, data_fim, empresa, situacao (PENDENTE ou COMISSIONADA), colunas, ordem, offset, limit, somente_total=1. Exige 475.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Editora - Apuração de direitos autorais"
+        ],
+        "description": "Apura as notas do período e grava. Recusa (422) quando não há nada a apurar. Exige 475.02.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "empresa": {
+                  "type": "number",
+                  "example": 1
+                },
+                "inicio": {
+                  "type": "string",
+                  "example": "2026-11-01"
+                },
+                "fim": {
+                  "type": "string",
+                  "example": "2026-11-30"
+                },
+                "produto": {
+                  "type": "number",
+                  "example": 0
+                },
+                "descricao": {
+                  "type": "string",
+                  "example": ""
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/editora/apuracao_direitos/filtros": {
+      "get": {
+        "tags": [
+          "Editora - Apuração de direitos autorais"
+        ],
+        "description": "Catálogo do filtro avançado e filtros prontos. Exige 475.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/editora/apuracao_direitos/previa": {
+      "get": {
+        "tags": [
+          "Editora - Apuração de direitos autorais"
+        ],
+        "description": "Calcula o período sem gravar: empresa, inicio, fim e produto (opcional). Devolve o resumo por autor e as primeiras 300 linhas. Exige 475.02.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/editora/apuracao_direitos/duplicadas": {
+      "get": {
+        "tags": [
+          "Editora - Apuração de direitos autorais"
+        ],
+        "description": "Itens apurados mais de uma vez (mesma nota, título, produto, autor e parcela) que podem sair. Exige 475.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Editora - Apuração de direitos autorais"
+        ],
+        "description": "Exclui os itens repetidos sem comissão; fica um de cada. Exige 475.04.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/editora/apuracao_direitos/relatorio": {
+      "get": {
+        "tags": [
+          "Editora - Apuração de direitos autorais"
+        ],
+        "description": "Itens apurados com o grupo e os totais. Filtros: apuracao, cliente, autor, produto, apuracao_inicio, apuracao_fim, emissao_inicio, emissao_fim, agrupar (nenhum, cliente, autor, emissao). Exige 475.05.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/editora/apuracao_direitos/{id}": {
+      "get": {
+        "tags": [
+          "Editora - Apuração de direitos autorais"
+        ],
+        "description": "Apuração com os itens e os totais; recebidas=S traz só as parcelas recebidas. Exige 475.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/editora/apuracao_direitos/{id}/refazer": {
+      "post": {
+        "tags": [
+          "Editora - Apuração de direitos autorais"
+        ],
+        "description": "Recalcula os itens que ainda não têm comissão. Exige 475.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/editora/apuracao_direitos/{ids}": {
+      "delete": {
+        "tags": [
+          "Editora - Apuração de direitos autorais"
+        ],
+        "description": "Exclui apurações (códigos separados por vírgula, tudo ou nada). Recusa (409) as que já geraram comissão. Exige 475.04.",
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/editora/comissao_direitos/": {
+      "get": {
+        "tags": [
+          "Editora - Comissão de direitos autorais"
+        ],
+        "description": "Comissões das empresas liberadas, com os totais do filtro. Filtros: texto, avancado, data_inicio e data_fim (vencimento), lote, empresa, autor, situacao (ABERTA, A_PAGAR ou PAGA), colunas, ordem, offset, limit, somente_total=1. Exige 476.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Editora - Comissão de direitos autorais"
+        ],
+        "description": "Grava um lote com as comissões calculadas. total: valor conferido na prévia (409 se mudou). Exige 476.02.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "empresa": {
+                  "type": "number",
+                  "example": 1
+                },
+                "inicio": {
+                  "type": "string",
+                  "example": "2026-11-01"
+                },
+                "fim": {
+                  "type": "string",
+                  "example": "2026-11-30"
+                },
+                "recebidos": {
+                  "type": "string",
+                  "example": "S"
+                },
+                "vencimento": {
+                  "type": "string",
+                  "example": "2027-01-10"
+                },
+                "competencia": {
+                  "type": "string",
+                  "example": "01/2027"
+                },
+                "plano": {
+                  "type": "number",
+                  "example": 1
+                },
+                "tipo_pagamento": {
+                  "type": "number",
+                  "example": 1
+                },
+                "centro_custo": {
+                  "type": "number",
+                  "example": 1
+                },
+                "total": {
+                  "type": "number",
+                  "example": 150.5
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/editora/comissao_direitos/filtros": {
+      "get": {
+        "tags": [
+          "Editora - Comissão de direitos autorais"
+        ],
+        "description": "Catálogo do filtro avançado e filtros prontos. Exige 476.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/editora/comissao_direitos/previa": {
+      "get": {
+        "tags": [
+          "Editora - Comissão de direitos autorais"
+        ],
+        "description": "Calcula as comissões sem gravar: empresa, inicio e fim (vencimento das parcelas), recebidos (S = só recebidas), autor, produto, projeto, atividade. Exige 476.02.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/editora/comissao_direitos/relatorio": {
+      "get": {
+        "tags": [
+          "Editora - Comissão de direitos autorais"
+        ],
+        "description": "Comissões do filtro da listagem; detalhes=S traz os itens apurados de cada uma. Exige 476.05.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/editora/comissao_direitos/lote/{lote}": {
+      "get": {
+        "tags": [
+          "Editora - Comissão de direitos autorais"
+        ],
+        "description": "Lote com os dados do pagamento. Exige 476.01.",
+        "parameters": [
+          {
+            "name": "lote",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Editora - Comissão de direitos autorais"
+        ],
+        "description": "Exclui o lote não finalizado; os itens voltam a ficar sem comissão. Exige 476.04.",
+        "parameters": [
+          {
+            "name": "lote",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/editora/comissao_direitos/lote/{lote}/finalizar": {
+      "post": {
+        "tags": [
+          "Editora - Comissão de direitos autorais"
+        ],
+        "description": "Finaliza o lote e gera um título a pagar por comissão. Recusa (409) o lote já finalizado. Exige 476.06.",
+        "parameters": [
+          {
+            "name": "lote",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "vencimento": {
+                  "type": "string",
+                  "example": "2027-01-10"
+                },
+                "competencia": {
+                  "type": "string",
+                  "example": "01/2027"
+                },
+                "plano": {
+                  "type": "number",
+                  "example": 1
+                },
+                "tipo_pagamento": {
+                  "type": "number",
+                  "example": 1
+                },
+                "centro_custo": {
+                  "type": "number",
+                  "example": 1
+                },
+                "lancamento": {
+                  "type": "string",
+                  "example": "2026-12-22"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/editora/comissao_direitos/lote/{lote}/estornar": {
+      "post": {
+        "tags": [
+          "Editora - Comissão de direitos autorais"
+        ],
+        "description": "Exclui os títulos a pagar em aberto e reabre o lote. Recusa (409) com título pago ou agrupado. Exige 476.04.",
+        "parameters": [
+          {
+            "name": "lote",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/editora/comissao_direitos/{id}": {
+      "get": {
+        "tags": [
+          "Editora - Comissão de direitos autorais"
+        ],
+        "description": "Comissão com os itens apurados e as despesas do projeto. Exige 476.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Editora - Comissão de direitos autorais"
+        ],
+        "description": "Exclui a comissão de um lote não finalizado. Exige 476.04.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/editora/relatorio_contratos/": {
+      "get": {
+        "tags": [
+          "Editora - Relatórios"
+        ],
+        "description": "Relatório de contratos. modelo: ANALITICO, PRIMEIRO_ENVIO, SINTETICO_DATA ou SINTETICO_CLIENTE. Filtros: cadastro, aprovacao, cancelamento, vigencia e assinatura (_inicio e _fim), empresa, cliente, responsavel, vendedor, captador, operador, situacoes, status, periodico, inadimplentes=S, exibir, agrupar, ordenar. Sem 019.26 traz só os contratos do usuário. Exige 017.08.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/editora/relatorio_contratos/opcoes": {
+      "get": {
+        "tags": [
+          "Editora - Relatórios"
+        ],
+        "description": "Modelos, listas, agrupamentos, situações, status, periódicos e empresas do relatório. Exige 017.08.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/editora/exportar_contratos/": {
+      "get": {
+        "tags": [
+          "Editora - Relatórios"
+        ],
+        "description": "Contratos (e notas de serviço sem pedido) para planilha. Filtros: cadastro_inicio, cadastro_fim, periodico, status, curso, vendedor_contrato, vendedor_cliente, produtos, servicos, limit (0 = todos) e offset. Exige 017.64.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/editora/exportar_contratos/opcoes": {
+      "get": {
+        "tags": [
+          "Editora - Relatórios"
+        ],
+        "description": "Periódicos, status, cursos e colunas da exportação. Exige 017.64.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/editora/panorama_contratos/": {
+      "get": {
+        "tags": [
+          "Editora - Relatórios"
+        ],
+        "description": "Contratos, notas e recebimentos por grupo. Obrigatórios: cadastro_inicio, cadastro_fim, situacoes e grupos (EDITORA, PEDAGOGICO, OUTROS). Opcionais: empresa, transacoes (empresa/código), itens=S, sintetico=S. Exige 017.08.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/editora/panorama_contratos/opcoes": {
+      "get": {
+        "tags": [
+          "Editora - Relatórios"
+        ],
+        "description": "Situações, grupos, empresas e transações do panorama. Exige 017.08.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/editora/parametros/": {
+      "get": {
+        "tags": [
+          "Editora"
+        ],
+        "description": "Empresas liberadas, status de contrato e os campos dos parâmetros gerais da Editora. Exige 460.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/editora/parametros/{empresa}": {
+      "get": {
+        "tags": [
+          "Editora"
+        ],
+        "description": "Parâmetros da empresa (0 = nenhum status; <code>existe</code> = false quando ainda não foram gravados). Exige 460.01.",
+        "parameters": [
+          {
+            "name": "empresa",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Editora"
+        ],
+        "description": "Grava os status que as rotinas da Editora aplicam ao contrato. Exige 460.01.",
+        "parameters": [
+          {
+            "name": "empresa",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "inicial": {
+                  "type": "number",
+                  "example": 5
+                },
+                "inadimplente": {
+                  "type": "number",
+                  "example": 7
+                },
+                "recebimento": {
+                  "type": "number",
+                  "example": 5
+                },
+                "ultima_edicao": {
+                  "type": "number",
+                  "example": 9
+                }
+              }
+            }
           }
         ],
         "responses": {
@@ -31319,7 +32323,7 @@
         "tags": [
           "Financeiro - Créditos de fornecedores"
         ],
-        "description": "Extrato dos lançamentos de crédito e débito dos fornecedores (Financeiro > Fornecedores > Créditos de fornecedores), com o \t resumo de saldos (anterior ao período, créditos e débitos do período e saldo final) calculado com os mesmos filtros.<br><br> \t <b>Filtros:</b> texto (histórico, razão social, nome fantasia ou CNPJ/CPF do fornecedor; número também no código, no fornecedor e no valor), \t fornecedor, tipo (C/D), origem (manual, baixa, nota), valor_inicial, valor_final, data_inicial, data_final, avancado (JSON do filtro avançado), \t colunas, ordem, offset, limit, somente_total=1 (só a contagem) e sem_resumo=1.<br><br>Exige a permissão 111.01 (403).",
+        "description": "Extrato dos lançamentos de crédito e débito dos fornecedores (Financeiro > Fornecedores > Créditos de fornecedores), com o\r \t resumo de saldos (anterior ao período, créditos e débitos do período e saldo final) calculado com os mesmos filtros.<br><br>\r \t <b>Filtros:</b> texto (histórico, razão social, nome fantasia ou CNPJ/CPF do fornecedor; número também no código, no fornecedor e no valor),\r \t fornecedor, tipo (C/D), origem (manual, baixa, nota), valor_inicial, valor_final, data_inicial, data_final, avancado (JSON do filtro avançado),\r \t colunas, ordem, offset, limit, somente_total=1 (só a contagem) e sem_resumo=1.<br><br>Exige a permissão 111.01 (403).",
         "responses": {
           "default": {
             "description": ""
@@ -31330,7 +32334,7 @@
         "tags": [
           "Financeiro - Créditos de fornecedores"
         ],
-        "description": "Novo lançamento manual em reais com a data de hoje. <b>Corpo:</b> fornecedor, tipo (C crédito / D débito), valor (> 0), \t historico (até 255 caracteres). O saldo do fornecedor é ajustado junto. Exige a permissão 111.02 (403); dados inválidos respondem 422. \t Registrado no log de auditoria.",
+        "description": "Novo lançamento manual em reais com a data de hoje. <b>Corpo:</b> fornecedor, tipo (C crédito / D débito), valor (> 0),\r \t historico (até 255 caracteres). O saldo do fornecedor é ajustado junto. Exige a permissão 111.02 (403); dados inválidos respondem 422.\r \t Registrado no log de auditoria.",
         "responses": {
           "default": {
             "description": ""
@@ -31439,7 +32443,7 @@
         "tags": [
           "Financeiro - Créditos de fornecedores"
         ],
-        "description": "Exclui lançamentos (vários códigos separados por vírgula), tudo ou nada: lançamento gerado ou usado por uma baixa de \t pagamento responde 409 com a lista e nenhum é excluído. O saldo do fornecedor volta pelo valor de cada lançamento. \t Exige a permissão 111.04 (403). Registrado no log de auditoria.",
+        "description": "Exclui lançamentos (vários códigos separados por vírgula), tudo ou nada: lançamento gerado ou usado por uma baixa de\r \t pagamento responde 409 com a lista e nenhum é excluído. O saldo do fornecedor volta pelo valor de cada lançamento.\r \t Exige a permissão 111.04 (403). Registrado no log de auditoria.",
         "parameters": [
           {
             "name": "id",
@@ -36009,6 +37013,139 @@
             "description": "Internal Server Error"
           }
         }
+      }
+    },
+    "/contas_receber/{id}/juros": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Juros e multa do título em aberto numa data (<code>?data=AAAA-MM-DD</code>, padrão hoje), com o mesmo cálculo da baixa: regra do tipo de recebimento, carência e dias úteis.  Devolve <code>dias_atraso</code>, <code>juros</code>, <code>multa</code>, <code>total</code> e a <code>regra</code>. Não grava nada (102.01).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/contas_receber/{id}/indice/simulacao": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Simula a correção do título em aberto pelo índice financeiro, mês a mês, dos meses posteriores ao vencimento até o mês atual (102.29). Não grava nada. \t\tParâmetro ATUALIZAR_TITULOS_INDICE_FINAN desligado, título sem índice ou já recebido: 409.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/contas_receber/{id}/indice": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Correção pelo índice financeiro gravada na baixa do título recebido, mês a mês (102.30). <code>calculo: null</code> quando a baixa não teve correção. Título em aberto: 409.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/contas_receber/{id}/atualizacao_monetaria": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Prévia da atualização monetária de um título em moeda estrangeira (102.32): <code>moeda</code> (valor na moeda, cotação do título e a última cadastrada),  <code>calculo</code> (cotação, valor novo e diferença) e <code>impedimento</code> (motivo que bloqueia a gravação). <code>?cotacao=</code> calcula com outra cotação. Não grava nada. Título sem moeda: 409.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Atualiza o valor do título pela cotação da moeda (102.32). Corpo: <code>{ cotacao, valor_atual, lancar, conta, plano }</code>. Com <code>lancar: true</code>, a diferença \t\tvira um lançamento na conta (conta liberada ao usuário e plano operacional obrigatórios), na mesma transação. <code>valor_atual</code>: o valor visto na tela; se mudou, 409. \t\tSó título em aberto; recebido, agrupado, descontado ou com boleto registrado no banco: 409.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
       }
     },
     "/contas_receber/{id}/resumo": {
@@ -40623,6 +41760,58 @@
         }
       }
     },
+    "/contas_pagar/{id}/atualizacao_monetaria": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Prévia da atualização monetária de um título em moeda estrangeira (143.08): <code>moeda</code> (valor na moeda, cotação do título e a última cadastrada),  <code>calculo</code> (cotação, valor novo e diferença) e <code>impedimento</code> (motivo que bloqueia a gravação). <code>?cotacao=</code> calcula com outra cotação. Não grava nada. Título sem moeda: 409.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Atualiza o valor do título pela cotação da moeda (143.08). Corpo: <code>{ cotacao, valor_atual, lancar, conta, plano }</code>. Com <code>lancar: true</code>, a diferença \t\tvira um lançamento na conta (conta liberada ao usuário e plano operacional obrigatórios), na mesma transação. <code>valor_atual</code>: o valor visto na tela; se mudou, 409. \t\tSó título em aberto; pago, agrupado ou em remessa de pagamento: 409.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/contas_pagar/{id}/historico": {
       "get": {
         "description": "",
@@ -40901,7 +42090,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Lista os cheques a pagar (tabela cheque_pagar), já com o fornecedor e a conta de movimento associados embutidos em cada registro.<br><br>  <b>Como funciona a busca:</b> todos os filtros abaixo são opcionais e combináveis (AND). Este endpoint não pagina — retorna sempre a lista completa que atende aos filtros, ordenada por vencimento (crescente).<br><br>  <b>Exemplo simples</b> — cheques da filial 1: <code>GET /cheque_pagar?filial=1</code><br>  <b>Exemplo combinando filtros</b> — cheques com vencimento em julho/2026: <code>GET /cheque_pagar?data_inicial=2026-07-01&data_final=2026-07-31</code><br>  <b>Exemplo de busca textual</b> — por nome: <code>GET /cheque_pagar?texto=Fornecedor</code>",
+        "description": "Lista os cheques a pagar (tabela cheque_pagar), já com o fornecedor e a conta de movimento associados embutidos em cada registro.<br><br>   <b>Como funciona a busca:</b> todos os filtros abaixo são opcionais e combináveis (AND). Este endpoint não pagina — retorna sempre a lista completa que atende aos filtros, ordenada por vencimento (crescente).<br><br>   <b>Exemplo simples</b> — cheques da filial 1: <code>GET /cheque_pagar?filial=1</code><br>   <b>Exemplo combinando filtros</b> — cheques com vencimento em julho/2026: <code>GET /cheque_pagar?data_inicial=2026-07-01&data_final=2026-07-31</code><br>   <b>Exemplo de busca textual</b> — por nome: <code>GET /cheque_pagar?texto=Fornecedor</code>",
         "parameters": [
           {
             "name": "data_pgto",
@@ -41086,7 +42275,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Remove um ou mais cheques a pagar. Aceita uma lista de códigos separados por vírgula em :id para remoção em lote.<br><br>  <b>Exemplo</b>: <code>DELETE /cheque_pagar/12,13,14</code>",
+        "description": "Remove um ou mais cheques a pagar. Aceita uma lista de códigos separados por vírgula em :id para remoção em lote.<br><br>\r  <b>Exemplo</b>: <code>DELETE /cheque_pagar/12,13,14</code>",
         "parameters": [
           {
             "name": "id",
@@ -46185,7 +47374,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Lista os lançamentos de movimento de contas (tabela mv_conta — extrato/lançamentos bancários).<br><br>  <b>Como funciona a busca:</b> todos os filtros abaixo são opcionais e combináveis (AND).<br><br>  <b>Exemplo simples</b> — lançamentos de 2026: <code>GET /mv_conta?data_inicial=2026-01-01&data_final=2026-12-31</code><br>  <b>Exemplo de busca textual</b> — por nome do histórico ou código exato: <code>GET /mv_conta?texto=tarifa</code>",
+        "description": "Lista os lançamentos de movimento de contas (tabela mv_conta — extrato/lançamentos bancários).<br><br>   <b>Como funciona a busca:</b> todos os filtros abaixo são opcionais e combináveis (AND).<br><br>   <b>Exemplo simples</b> — lançamentos de 2026: <code>GET /mv_conta?data_inicial=2026-01-01&data_final=2026-12-31</code><br>   <b>Exemplo de busca textual</b> — por nome do histórico ou código exato: <code>GET /mv_conta?texto=tarifa</code>",
         "parameters": [
           {
             "name": "offset",
@@ -46251,7 +47440,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Cria um novo lançamento de movimento de contas.<br><br>  Principais campos do body: <b>conta</b> (código da conta movimento), <b>data_mvto</b>, <b>credito_debito</b> (C ou D), <b>valor</b>, <b>historico</b>, <b>centro_custo</b>, <b>conciliado</b>, <b>data_conciliacao</b>, <b>id_projeto</b> e <b>id_atividade</b>. A data de cadastro é preenchida automaticamente com a data atual.",
+        "description": "Cria um novo lançamento de movimento de contas.<br><br>\r  Principais campos do body: <b>conta</b> (código da conta movimento), <b>data_mvto</b>, <b>credito_debito</b> (C ou D), <b>valor</b>, <b>historico</b>, <b>centro_custo</b>, <b>conciliado</b>, <b>data_conciliacao</b>, <b>id_projeto</b> e <b>id_atividade</b>. A data de cadastro é preenchida automaticamente com a data atual.",
         "parameters": [
           {
             "name": "body",
@@ -46315,7 +47504,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Atualiza um lançamento de movimento de contas existente.<br><br>  Principais campos do body: <b>conta</b>, <b>data_mvto</b>, <b>credito_debito</b> (C ou D), <b>valor</b>, <b>historico</b>, <b>centro_custo</b>, <b>conciliado</b>, <b>data_conciliacao</b>, <b>id_projeto</b>, <b>id_atividade</b> e <b>competencia</b>.",
+        "description": "Atualiza um lançamento de movimento de contas existente.<br><br>   Principais campos do body: <b>conta</b>, <b>data_mvto</b>, <b>credito_debito</b> (C ou D), <b>valor</b>, <b>historico</b>, <b>centro_custo</b>, <b>conciliado</b>, <b>data_conciliacao</b>, <b>id_projeto</b>, <b>id_atividade</b> e <b>competencia</b>.",
         "parameters": [
           {
             "name": "id",
@@ -47870,7 +49059,7 @@
         "tags": [
           "Financeiro - Agrupamento/desmembramento"
         ],
-        "description": "Abre a tela: parâmetros que mudam a regra (SEGUNDO_AGRUPAMENTO, ATUALIZAR_TITULOS_INDICE_FINAN, TIPO_PGTO_COMIS), \t permissões de cancelar e de rateio e, com <code>titulo</code>, os filtros a partir dele (cliente/fornecedor, tipo, plano e empresa). \t Exige 135.01 (R) ou 136.01 (P) (403).",
+        "description": "Abre a tela: parâmetros que mudam a regra (SEGUNDO_AGRUPAMENTO, ATUALIZAR_TITULOS_INDICE_FINAN, TIPO_PGTO_COMIS),\r \t permissões de cancelar e de rateio e, com <code>titulo</code>, os filtros a partir dele (cliente/fornecedor, tipo, plano e empresa).\r \t Exige 135.01 (R) ou 136.01 (P) (403).",
         "parameters": [
           {
             "name": "tipo",
@@ -47891,7 +49080,7 @@
         "tags": [
           "Financeiro - Agrupamento/desmembramento"
         ],
-        "description": "Títulos em aberto que podem ser agrupados (como o desktop: não baixados, não agrupados e, no receber, não  descontados nem em cartório, caução ou perdido; títulos gerados por agrupamento só com SEGUNDO_AGRUPAMENTO = S), com juros e multa de hoje  pelo tipo de recebimento. Filtros: pessoa (cliente/fornecedor), plano, tipo_recebimento, vencimento_inicial, vencimento_final, filial.  Seguem as empresas liberadas e as regras de visibilidade das listagens de contas a receber/pagar. Até 500 títulos (mais = true acima disso: use os filtros).",
+        "description": "Títulos em aberto que podem ser agrupados (como o desktop: não baixados, não agrupados e, no receber, não   descontados nem em cartório, caução ou perdido; títulos gerados por agrupamento só com SEGUNDO_AGRUPAMENTO = S), com juros e multa de hoje   pelo tipo de recebimento. Filtros: pessoa (cliente/fornecedor), plano, tipo_recebimento, vencimento_inicial, vencimento_final, filial.   Seguem as empresas liberadas e as regras de visibilidade das listagens de contas a receber/pagar. Até 500 títulos (mais = true acima disso: use os filtros).",
         "parameters": [
           {
             "name": "tipo",
@@ -47912,7 +49101,7 @@
         "tags": [
           "Financeiro - Agrupamento/desmembramento"
         ],
-        "description": "Parcelas novas sugeridas (GeraParcelas do desktop): total, quantidade, modo (intervalo = a cada N dias; \t dia = todo dia N do mês), primeira (dias ou meses até a primeira) e intervalo (dias ou dia do mês). A última parcela fecha a diferença.",
+        "description": "Parcelas novas sugeridas (GeraParcelas do desktop): total, quantidade, modo (intervalo = a cada N dias;\r \t dia = todo dia N do mês), primeira (dias ou meses até a primeira) e intervalo (dias ou dia do mês). A última parcela fecha a diferença.",
         "parameters": [
           {
             "name": "tipo",
@@ -47933,7 +49122,7 @@
         "tags": [
           "Financeiro - Agrupamento/desmembramento"
         ],
-        "description": "Só contas a pagar: rateio dos títulos originais (codigos separados por vírgula; título sem rateio vira uma \t linha de 100% com o plano e o centro de custo dele) e a sugestão para as parcelas novas, somada por plano, centro de custo, projeto e \t atividade, com o percentual sobre o total.",
+        "description": "Só contas a pagar: rateio dos títulos originais (codigos separados por vírgula; título sem rateio vira uma\r \t linha de 100% com o plano e o centro de custo dele) e a sugestão para as parcelas novas, somada por plano, centro de custo, projeto e\r \t atividade, com o percentual sobre o total.",
         "parameters": [
           {
             "name": "tipo",
@@ -47954,7 +49143,7 @@
         "tags": [
           "Financeiro - Agrupamento/desmembramento"
         ],
-        "description": "Efetua o agrupamento/desmembramento. <b>Corpo:</b> codigos (títulos originais), juros, multa, desconto, \t parcelas [{ parcela, documento, valor, vencimento, competencia (MM/AAAA) }] (a soma precisa ser o total: originais + juros + multa − \t desconto), dados { filial, serie, pessoa, tipo_recebimento, plano, centro, vendedor (só R, obrigatório) } e, só no pagar, rateio \t [{ plano, centro, projeto, atividade, percentual }] somando 100% (exige 115.21). Os títulos novos nascem em aberto com o grupo em \t AGRUP_ORIGEM; os originais ficam com AGRUP_DESTINO = grupo e desconto zerado. 422 com a lista dos problemas; 409 se um título mudou. \t Registrado no log de auditoria de cada título.",
+        "description": "Efetua o agrupamento/desmembramento. <b>Corpo:</b> codigos (títulos originais), juros, multa, desconto,\r \t parcelas [{ parcela, documento, valor, vencimento, competencia (MM/AAAA) }] (a soma precisa ser o total: originais + juros + multa −\r \t desconto), dados { filial, serie, pessoa, tipo_recebimento, plano, centro, vendedor (só R, obrigatório) } e, só no pagar, rateio\r \t [{ plano, centro, projeto, atividade, percentual }] somando 100% (exige 115.21). Os títulos novos nascem em aberto com o grupo em\r \t AGRUP_ORIGEM; os originais ficam com AGRUP_DESTINO = grupo e desconto zerado. 422 com a lista dos problemas; 409 se um título mudou.\r \t Registrado no log de auditoria de cada título.",
         "parameters": [
           {
             "name": "tipo",
@@ -47975,7 +49164,7 @@
         "tags": [
           "Financeiro - Agrupamento/desmembramento"
         ],
-        "description": "Cancela o agrupamento/desmembramento que gerou o título :id: os títulos de origem voltam a ficar em aberto \t e os gerados (com o rateio deles) são excluídos. 409 com a lista quando algum gerado foi baixado, descontado, agrupado de novo ou tem \t boleto; 422 se o título não foi gerado por agrupamento. Exige 102.12 (R) ou 115.10 (P). Registrado no log de auditoria.",
+        "description": "Cancela o agrupamento/desmembramento que gerou o título :id: os títulos de origem voltam a ficar em aberto\r \t e os gerados (com o rateio deles) são excluídos. 409 com a lista quando algum gerado foi baixado, descontado, agrupado de novo ou tem\r \t boleto; 422 se o título não foi gerado por agrupamento. Exige 102.12 (R) ou 115.10 (P). Registrado no log de auditoria.",
         "parameters": [
           {
             "name": "tipo",
@@ -48002,7 +49191,7 @@
         "tags": [
           "Financeiro - Utilitários de recálculo"
         ],
-        "description": "Conferência antes do recálculo (Financeiro > Utilitários do desktop). <b>tipo</b>: clientes (crédito do cliente \t × soma de cred_clie; crédito liberado acima do saldo), fornecedores (crédito × soma de cred_forn) ou contas (SALDO_SISTEMA e \t SALDO_CONCILIADO × soma dos lançamentos de mv_conta, só das empresas liberadas). Lista só os registros com diferença; <code>codigo</code> \t confere um só. Exige 132.01, 133.01 ou 131.01 (403).",
+        "description": "Conferência antes do recálculo (Financeiro > Utilitários do desktop). <b>tipo</b>: clientes (crédito do cliente\r \t × soma de cred_clie; crédito liberado acima do saldo), fornecedores (crédito × soma de cred_forn) ou contas (SALDO_SISTEMA e\r \t SALDO_CONCILIADO × soma dos lançamentos de mv_conta, só das empresas liberadas). Lista só os registros com diferença; <code>codigo</code>\r \t confere um só. Exige 132.01, 133.01 ou 131.01 (403).",
         "parameters": [
           {
             "name": "tipo",
@@ -48021,7 +49210,7 @@
         "tags": [
           "Financeiro - Utilitários de recálculo"
         ],
-        "description": "Recalcula pelos lançamentos os registros com diferença: <code> </code> </code>. Grava pelo serviço único de baixa, numa transação, e registra cada alteração no log de auditoria. \t Devolve os registros alterados com o antes e o depois. Exige 132.01, 133.01 ou 131.01 (403).",
+        "description": "Recalcula pelos lançamentos os registros com diferença: <code> </code> </code>. Grava pelo serviço único de baixa, numa transação, e registra cada alteração no log de auditoria.\r \t Devolve os registros alterados com o antes e o depois. Exige 132.01, 133.01 ou 131.01 (403).",
         "parameters": [
           {
             "name": "tipo",
@@ -63611,7 +64800,7 @@
         "tags": [
           "Vendas - Padronizados"
         ],
-        "description": "Padronizados de produtos (publico.cad_padr). Filtros: texto (descrição, identificação, códigos; número também no código), \t mostrar_inativos=1, avancado (JSON do filtro avançado), colunas, ordem, offset, limit, somente_total=1. Exige 015.01.",
+        "description": "Padronizados de produtos (publico.cad_padr). Filtros: texto (descrição, identificação, códigos; número também no código),\r \t mostrar_inativos=1, avancado (JSON do filtro avançado), colunas, ordem, offset, limit, somente_total=1. Exige 015.01.",
         "parameters": [
           {
             "name": "tipo",
@@ -82505,6 +83694,656 @@
         }
       }
     },
+    "/contabil_ciap/": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Lista os bens do CIAP (sped_efd.prod_ciap) das empresas liberadas, com as parcelas geradas e já usadas em SPED, o saldo a apropriar e a situação (N sem crédito, P sem parcelas, A apropriando, E encerrado, B baixado); <code>totais</code> soma o filtro. Exige 398.01 (403).<br><br><b>Exemplo</b>: <code>GET /contabil_ciap?filial=1&situacao=A</code>",
+        "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Produto, código do bem, número da nota, chave de acesso ou fornecedor."
+          },
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "description": "Empresa (só as liberadas ao usuário)."
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "type": "string",
+            "description": "N, P, A, E ou B (várias separadas por vírgula)."
+          },
+          {
+            "name": "data_inicial",
+            "in": "query",
+            "type": "string",
+            "description": "Entrada a partir de (AAAA-MM-DD)."
+          },
+          {
+            "name": "data_final",
+            "in": "query",
+            "type": "string",
+            "description": "Entrada até (AAAA-MM-DD)."
+          },
+          {
+            "name": "avancado",
+            "in": "query",
+            "type": "string",
+            "description": "Filtro avançado (JSON), com os campos de GET /contabil_ciap/filtros."
+          },
+          {
+            "name": "colunas",
+            "in": "query",
+            "type": "string",
+            "description": "Colunas escolhidas na grid (catálogo de GET /grid_preferencia/contabil_ciap)."
+          },
+          {
+            "name": "somente_total",
+            "in": "query",
+            "type": "string",
+            "description": "1 = devolve só o total."
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Inclui um bem. Exige 398.02. 422 com todos os problemas; 409 se o item da nota já está no CIAP. Com <code>creditar: S</code>, as parcelas são geradas na hora.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "produto": {
+                  "type": "number",
+                  "example": 10
+                },
+                "nota": {
+                  "type": "number",
+                  "example": 100
+                },
+                "numero_nf": {
+                  "type": "number",
+                  "example": 1234
+                },
+                "chave": {
+                  "type": "string",
+                  "example": ""
+                },
+                "serie": {
+                  "type": "number",
+                  "example": 1
+                },
+                "fornecedor": {
+                  "type": "number",
+                  "example": 5
+                },
+                "data_emissao": {
+                  "type": "string",
+                  "example": "2026-11-03"
+                },
+                "data_entrada": {
+                  "type": "string",
+                  "example": "2026-11-05"
+                },
+                "item": {
+                  "type": "number",
+                  "example": 1
+                },
+                "quantidade": {
+                  "type": "number",
+                  "example": 1
+                },
+                "unidade": {
+                  "type": "string",
+                  "example": "UN"
+                },
+                "valor_icms": {
+                  "type": "number",
+                  "example": 4800
+                },
+                "valor_difal": {
+                  "type": "number",
+                  "example": 0
+                },
+                "total_parcelas": {
+                  "type": "number",
+                  "example": 48
+                },
+                "creditar": {
+                  "type": "string",
+                  "example": "S"
+                },
+                "plano": {
+                  "type": "number",
+                  "example": 20
+                },
+                "centro": {
+                  "type": "number",
+                  "example": 3
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_ciap/filtros": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Campos, operadores, opções das listas e filtros prontos do filtro avançado do CIAP. Exige 398.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_ciap/opcoes": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Empresas liberadas ao usuário, para os filtros e o cadastro do CIAP. Exige 398.01, 398.02 ou 398.03.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_ciap/periodo": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "CIAP do mês: parcelas de cada bem com crédito, índice de participação (saídas tributadas mais exportação, divididas pelo total das saídas do espelho fiscal, sem as devoluções) e o crédito que vai para a apuração do ICMS no bloco G e no E111. Exige 399.01 ou 383.01.<br><br><b>Exemplo</b>: <code>GET /contabil_ciap/periodo?filial=1&ano=2026&mes=11</code>",
+        "parameters": [
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "description": "Empresa."
+          },
+          {
+            "name": "ano",
+            "in": "query",
+            "type": "integer",
+            "description": "Ano."
+          },
+          {
+            "name": "mes",
+            "in": "query",
+            "type": "integer",
+            "description": "Mês (1 a 12)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/contabil_ciap/pendentes": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Itens de Patrimônio com ICMS ou diferencial de alíquota, das notas de entrada do espelho fiscal no período, que ainda não estão no CIAP (o que POST /contabil_ciap/sincronizar vai incluir). Exige 398.02.",
+        "parameters": [
+          {
+            "name": "filiais",
+            "in": "query",
+            "type": "string",
+            "description": "Empresas separadas por vírgula."
+          },
+          {
+            "name": "data_inicial",
+            "in": "query",
+            "type": "string",
+            "description": "Entrada a partir de (AAAA-MM-DD)."
+          },
+          {
+            "name": "data_final",
+            "in": "query",
+            "type": "string",
+            "description": "Entrada até (AAAA-MM-DD)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/contabil_ciap/nota/{id}": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Dados e itens de uma nota de compra, para preencher o cadastro do bem. Exige 398.02 ou 398.03; 404 se a nota é de empresa não liberada.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_ciap/{id}": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Bem do CIAP com as parcelas, a baixa e os avisos do que falta para o SPED Fiscal. Exige 398.01; 404 se não existe ou é de empresa não liberada.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Altera o bem. Exige 398.03. Com parcela já usada em SPED, não muda empresa, produto, nota, item, entrada, valores nem número de parcelas (409).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "centro": {
+                  "type": "number",
+                  "example": 3
+                },
+                "plano": {
+                  "type": "number",
+                  "example": 20
+                },
+                "creditar": {
+                  "type": "string",
+                  "example": "S"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Exclui um ou vários bens (códigos separados por vírgula), tudo ou nada: 409 com os que têm parcela em SPED entregue. Exige 398.04.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_ciap/sincronizar": {
+      "post": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Inclui os bens pendentes do espelho fiscal no período, sem crédito. Exige 398.02.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filiais": {
+                  "type": "array",
+                  "example": [
+                    1
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "data_inicial": {
+                  "type": "string",
+                  "example": "2026-11-01"
+                },
+                "data_final": {
+                  "type": "string",
+                  "example": "2026-11-30"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_ciap/creditar": {
+      "post": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Ativa ou desativa o crédito de um ou vários bens, tudo ou nada (422 com o que falta em cada um). Ao ativar, gera as parcelas de quem não tem. Exige 398.03.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "codigos": {
+                  "type": "array",
+                  "example": [
+                    "abc"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "creditar": {
+                  "type": "string",
+                  "example": "S"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_ciap/parcelas/gerar": {
+      "post": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Gera de novo as parcelas ainda não usadas em SPED: a diferença de centavos fica na última. Um bem exige 399.05; vários, ou <code>todos: true</code> com a empresa (bens com crédito e sem parcelas), 399.06.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "codigos": {
+                  "type": "array",
+                  "example": [
+                    "abc"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_ciap/parcelas/{id}": {
+      "put": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Altera os valores e o tipo de uma parcela ainda não usada em SPED (409 se usada). Exige 399.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "valor_icms": {
+                  "type": "number",
+                  "example": 100
+                },
+                "valor_difal": {
+                  "type": "number",
+                  "example": 0
+                },
+                "tipo": {
+                  "type": "string",
+                  "example": "SI"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Exclui uma parcela ainda não usada em SPED (409 se usada). Exige 399.04.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_ciap/parcelas/{id}/duplicar": {
+      "post": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Copia os valores da parcela para a do mês seguinte, criando-a se não existir. Exige 399.02.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_ciap/indice": {
+      "post": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Grava o índice e os totais do mês nas parcelas ainda não usadas. Exige 399.03.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "ano": {
+                  "type": "number",
+                  "example": 2026
+                },
+                "mes": {
+                  "type": "number",
+                  "example": 11
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_ciap/{id}/baixa": {
+      "post": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Baixa o bem: AT venda ou transferência (exige a nota de saída), PE perda ou OT outra saída. As parcelas seguintes ainda não usadas são retiradas; <code>apropriar: S</code> mantém a do mês da baixa. Exige 399.02.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "tipo": {
+                  "type": "string",
+                  "example": "AT"
+                },
+                "data": {
+                  "type": "string",
+                  "example": "2026-11-20"
+                },
+                "nota": {
+                  "type": "number",
+                  "example": 200
+                },
+                "apropriar": {
+                  "type": "string",
+                  "example": "N"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Desfaz a baixa ainda não entregue em SPED e gera de novo as parcelas. Exige 399.04.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/contabil_espelho_fiscal/": {
       "get": {
         "tags": [
@@ -86278,7 +88117,7 @@
         "tags": [
           "Compra"
         ],
-        "description": "Listagem do cadastro de tabelas de preços (tab_precos), com as contagens de produtos com preço, clientes, colaboradores e dependentes.<br><br> \t\tQuem não é supervisor nem acesso restrito só vê as tabelas liberadas a ele (tabprecos_vendedor).<br> \t\t<b>Filtros:</b> texto (descrição, código externo ou código), ativo (S/N), sem_base=1 (só tabelas sem tabela base), excluir (código a deixar de fora), \t\tavancado (JSON do filtro avançado), colunas (colunas extras da grid), somente_total=1, ordem, offset, limit.",
+        "description": "Listagem do cadastro de tabelas de preços (tab_precos), com as contagens de produtos com preço, clientes, colaboradores e dependentes.<br><br>\r \t\tQuem não é supervisor nem acesso restrito só vê as tabelas liberadas a ele (tabprecos_vendedor).<br>\r \t\t<b>Filtros:</b> texto (descrição, código externo ou código), ativo (S/N), sem_base=1 (só tabelas sem tabela base), excluir (código a deixar de fora),\r \t\tavancado (JSON do filtro avançado), colunas (colunas extras da grid), somente_total=1, ordem, offset, limit.",
         "parameters": [
           {
             "name": "texto",
@@ -86350,7 +88189,7 @@
         "tags": [
           "Compra"
         ],
-        "description": "Inclui a tabela (024.02). Corpo: descricao, ativo, site, codigo_externo, ajuste_custo (L/P), ajuste_desc (P/V), tabela_base_id,  tipo_reajuste (PERCENTUAL/VALOR), reajuste, periodicidade_id, niveis [{ nivel, lbv }]. Cria as linhas zeradas de todos os produtos (prod_tabprecos e descmax_prod).",
+        "description": "Inclui a tabela (024.02). Corpo: descricao, ativo, site, codigo_externo, ajuste_custo (L/P), ajuste_desc (P/V), tabela_base_id,   tipo_reajuste (PERCENTUAL/VALOR), reajuste, periodicidade_id, niveis [{ nivel, lbv }]. Cria as linhas zeradas de todos os produtos (prod_tabprecos e descmax_prod).",
         "responses": {
           "200": {
             "description": "OK"
@@ -88003,7 +89842,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Lista o catálogo de todas as permissões (funções) possíveis de serem concedidas a um usuário (tabela permissoes_funcoes).<br><br>  Cada registro representa um código de permissão (campo <code>item_idx</code>, ex.: <code>102.01</code>) que pode ser atribuído a um colaborador via <code>POST /permissoes</code> (campo <code>operacoes</code>) ou a um grupo de usuário via <code>grupo_usuario</code>.<br><br>  Cada item também traz <code>tipo</code> (menu, submenu ou função, de acordo com o cadastro em <code>permissoes_item</code>) e <code>modulo</code> (id e nome do módulo em <code>permissoes_modulo</code> ao qual a permissão pertence), resolvidos casando <code>item_codigo</code> com <code>permissoes_item.opcao</code>. Quando não há correspondência em <code>permissoes_item</code>, ambos vêm como <code>null</code>. Atenção: esse código de 3 dígitos não é único entre módulos — em cerca de 10% dos casos o mesmo código existe em módulos diferentes; nessas ambiguidades é retornado o módulo de menor id de forma determinística, mas pode não ser o módulo correto.<br><br>  <b>Exemplo</b> — todas as permissões, sem paginar: <code>GET /permissoes_funcoes?limit=-1</code><br>  <b>Exemplo de busca textual</b> — por nome/descrição/código: <code>GET /permissoes_funcoes?texto=recebimentos</code>",
+        "description": "Lista o catálogo de todas as permissões (funções) possíveis de serem concedidas a um usuário (tabela permissoes_funcoes).<br><br>   Cada registro representa um código de permissão (campo <code>item_idx</code>, ex.: <code>102.01</code>) que pode ser atribuído a um colaborador via <code>POST /permissoes</code> (campo <code>operacoes</code>) ou a um grupo de usuário via <code>grupo_usuario</code>.<br><br>   Cada item também traz <code>tipo</code> (menu, submenu ou função, de acordo com o cadastro em <code>permissoes_item</code>) e <code>modulo</code> (id e nome do módulo em <code>permissoes_modulo</code> ao qual a permissão pertence), resolvidos casando <code>item_codigo</code> com <code>permissoes_item.opcao</code>. Quando não há correspondência em <code>permissoes_item</code>, ambos vêm como <code>null</code>. Atenção: esse código de 3 dígitos não é único entre módulos — em cerca de 10% dos casos o mesmo código existe em módulos diferentes; nessas ambiguidades é retornado o módulo de menor id de forma determinística, mas pode não ser o módulo correto.<br><br>   <b>Exemplo</b> — todas as permissões, sem paginar: <code>GET /permissoes_funcoes?limit=-1</code><br>   <b>Exemplo de busca textual</b> — por nome/descrição/código: <code>GET /permissoes_funcoes?texto=recebimentos</code>",
         "parameters": [
           {
             "name": "offset",
@@ -117551,6 +119390,15 @@
       "name": "Editora"
     },
     {
+      "name": "Editora - Apuração de direitos autorais"
+    },
+    {
+      "name": "Editora - Comissão de direitos autorais"
+    },
+    {
+      "name": "Editora - Contratos"
+    },
+    {
       "name": "Editora - Mídias"
     },
     {
@@ -117558,6 +119406,9 @@
     },
     {
       "name": "Editora - Periódicos"
+    },
+    {
+      "name": "Editora - Relatórios"
     },
     {
       "name": "Editora - Tipos de periódico"

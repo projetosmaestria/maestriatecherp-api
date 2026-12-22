@@ -21,7 +21,8 @@ const num = (v) => Number(v) || 0;
 const texto = (v) => String(v ?? '').trim();
 const dataIso = (v) => String(v instanceof Date ? v.toISOString() : v).slice(0, 10);
 
-async function montar(codigo, { req, transacao: escolhida = 0, pedidos = [] } = {}) {
+/** `contratoEditora`: aceita o contrato da Editora aprovado (services/editora/contratos/faturamento.js). */
+async function montar(codigo, { req, transacao: escolhida = 0, pedidos = [], contratoEditora = false } = {}) {
 	const lista = [...new Set([num(codigo), ...(pedidos || []).map(num)].filter((v) => v > 0))];
 	const varios = lista.length > 1;
 	const ds = [];
@@ -52,7 +53,8 @@ async function montar(codigo, { req, transacao: escolhida = 0, pedidos = [] } = 
 		unidade: tipo === 'P' ? texto(i.linha.UNIDADE) : '', quantidade: num(i.linha.QUANTIDADE), faturada: num(i.linha.QTDE_MOV),
 		saldo: i.saldo, maximo: i.maximo, unitario: num(i.linha.UNITARIO), desconto: num(i.linha.DESCONTO), movimenta_estoque: tipo === 'P' ? !!i.movimenta : false,
 	});
-	const podeFaturar = (x) => regras.TIPOS_FATURAVEIS.includes(String(x.TIPO)) && regras.SITUACOES_FATURAVEIS.includes(texto(x.SITUACAO).toUpperCase());
+	const tiposAceitos = contratoEditora ? ['4'] : regras.TIPOS_FATURAVEIS;
+	const podeFaturar = (x) => tiposAceitos.includes(String(x.TIPO)) && regras.SITUACOES_FATURAVEIS.includes(texto(x.SITUACAO).toUpperCase());
 	const parcelasDe = (x) => x.parcelas.map((y) => ({ pedido: num(x.pedido.CODIGO), parcela: num(y.PARCELA), valor: num(y.VALOR), vencimento: dataIso(y.VENCIMENTO), tipo_recebimento: num(y.TIPO_RECEB) }));
 	let verificaSeparacao = false;
 	const itens = [];

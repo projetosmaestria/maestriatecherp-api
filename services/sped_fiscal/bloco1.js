@@ -20,7 +20,7 @@ const { vencimento } = require('./blocoE');
  *         C197, defeito 13): 1900 por indicador, 1910 com o período, 1920 com transferências de débitos (C197 3º caractere
  *         2) e de créditos (3º caractere 5) nos campos certos (o desktop trocava, defeito 12), 1921 dos ajustes informados
  *         (opção `subApuracoes`) e 1926 com a obrigação (código de receita do parâmetro SPED_REG1926).
- * Fica para a etapa 4: 1601 (pagamentos por instituição), 1400 (valor adicionado), 1100 (exportação), 1250.
+ * Fora do escopo: 1601 (pagamentos por instituição; decisão de 22/12/2026). Fica para a etapa 4: 1400 (valor adicionado), 1100 (exportação), 1250.
  */
 
 const PRI = bancoEmpresa.banco('principal');

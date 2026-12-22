@@ -113,13 +113,11 @@
     }
 
     // Documentação (npm run doc): /doc/integracao só com o que um token de integração pode chamar, /doc com todos os endpoints
-    const swaggerUi = require('swagger-ui-express')
-    const docIntegracao = require('./swagger_integracao.json')
-    const docCompleta = require('./swagger_output.json')
-    const opcoesDoc = (titulo) => ({ customSiteTitle: titulo, swaggerOptions: { docExpansion: 'none', filter: true } })
-
-    app.use('/doc/integracao', swaggerUi.serveFiles(docIntegracao, opcoesDoc('SAX Web - API para integrações')), swaggerUi.setup(docIntegracao, opcoesDoc('SAX Web - API para integrações')))
-    app.use('/doc', swaggerUi.serveFiles(docCompleta, opcoesDoc('SAX Web - API')), swaggerUi.setup(docCompleta, opcoesDoc('SAX Web - API')))
+    // A página e a collection do Postman (/doc/integracao/collection.json) ficam em utils/documentacao
+    require('./utils/documentacao').montar(app, {
+        integracao: require('./swagger_integracao.json'),
+        completa: require('./swagger_output.json'),
+    })
     require('./endpoints')(app)
 
     module.exports = app;

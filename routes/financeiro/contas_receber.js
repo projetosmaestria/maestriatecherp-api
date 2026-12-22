@@ -70,6 +70,7 @@ router.post('/alteracao_dinamica', verificarjwt, (req, res) => {
 /* Situações de cobrança e anexos (controllers/financeiro/titulos_situacoes.js e titulos_anexos.js) */
 const situacoes = require('../../controllers/financeiro/titulos_situacoes').receber;
 const anexos = require('../../controllers/financeiro/titulos_anexos').receber;
+const correcao = require('../../controllers/financeiro/titulos_correcao');
 router.post('/situacoes/previa', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
 	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
@@ -106,6 +107,43 @@ router.delete('/:id/projuris', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro']
 	   #swagger.description = 'Desliga o título do ProJuris (102.38): apaga o vínculo e a pendência dele na fila.' */
 	vinculoProjuris.excluir(req, res);
+});
+
+/* Juros, índice financeiro e atualização monetária (controllers/financeiro/titulos_correcao.js) */
+router.get('/:id/juros', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Juros e multa do título em aberto numa data (<code>?data=AAAA-MM-DD</code>, padrão hoje), com o mesmo cálculo da baixa: regra do tipo de recebimento, carência e dias úteis.
+		Devolve <code>dias_atraso</code>, <code>juros</code>, <code>multa</code>, <code>total</code> e a <code>regra</code>. Não grava nada (102.01).` */
+	correcao.juros(req, res);
+});
+router.get('/:id/indice/simulacao', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Simula a correção do título em aberto pelo índice financeiro, mês a mês, dos meses posteriores ao vencimento até o mês atual (102.29). Não grava nada.
+		Parâmetro ATUALIZAR_TITULOS_INDICE_FINAN desligado, título sem índice ou já recebido: 409.` */
+	correcao.simularIndice(req, res);
+});
+router.get('/:id/indice', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Correção pelo índice financeiro gravada na baixa do título recebido, mês a mês (102.30). <code>calculo: null</code> quando a baixa não teve correção. Título em aberto: 409.` */
+	correcao.verIndice(req, res);
+});
+router.get('/:id/atualizacao_monetaria', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Prévia da atualização monetária de um título em moeda estrangeira (102.32): <code>moeda</code> (valor na moeda, cotação do título e a última cadastrada),
+		<code>calculo</code> (cotação, valor novo e diferença) e <code>impedimento</code> (motivo que bloqueia a gravação). <code>?cotacao=</code> calcula com outra cotação. Não grava nada. Título sem moeda: 409.` */
+	correcao.receber.previa(req, res);
+});
+router.post('/:id/atualizacao_monetaria', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Atualiza o valor do título pela cotação da moeda (102.32). Corpo: <code>{ cotacao, valor_atual, lancar, conta, plano }</code>. Com <code>lancar: true</code>, a diferença
+		vira um lançamento na conta (conta liberada ao usuário e plano operacional obrigatórios), na mesma transação. <code>valor_atual</code>: o valor visto na tela; se mudou, 409.
+		Só título em aberto; recebido, agrupado, descontado ou com boleto registrado no banco: 409.` */
+	correcao.receber.gravar(req, res);
 });
 
 /* Prévia e "Mais ações" da listagem (controllers/financeiro/contas_receber_acoes.js) */

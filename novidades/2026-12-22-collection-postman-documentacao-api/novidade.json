@@ -1,0 +1,9 @@
+{
+  "titulo": "Documentação da API: collection do Postman e página nova",
+  "descricao": "Para quem integra outros sistemas ao SAX Web: a documentação da API para integrações ganhou o botão \"Baixar collection\", que gera um arquivo para importar no Postman com todos os endpoints liberados para um token de integração, separados por assunto. No Postman, preencha o token de integração e o CNPJ, envie a autenticação e o acesso de 1 hora já vale para as outras requisições. O arquivo não leva nenhum token.\nA página também mudou: índice de assuntos ao lado, busca por endereço, assunto ou descrição, textos em português e uso no celular.\nOnde fica: no endereço da API da sua empresa, seguido de /doc/integracao. O token de integração é criado em Parâmetros e Configurações > Parâmetros da API.",
+  "modulo": 11,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-api-para-integracoes/",
+  "imagens": ["1.png", "2.png"]
+}
