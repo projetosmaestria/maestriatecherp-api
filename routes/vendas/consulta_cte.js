@@ -38,7 +38,7 @@ router.get('/lote/divergencias', verificarjwt, (req, res) => {
 /* Cadastro do CT-e (services/vendas/cte_cadastro): apoio do formulário, antes de /:id. */
 router.get('/cadastro/opcoes', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Consulta CTE']
-	   #swagger.description = 'Listas do cadastro de CT-e: empresas liberadas, UFs, tomadores, contribuintes, fretes, CST, unidades e medidas da carga, tipos de documento, formas de pagamento, tipos de recebimento, vendedor padrão e limites. Exige 1065.01, 1065.02 ou 033.01.' */
+	   #swagger.description = 'Listas do cadastro de CT-e: tipos, serviços (e os que levam CT-e anterior), empresas liberadas, UFs, tomadores, contribuintes, fretes, CST, unidades e medidas da carga, tipos de documento, formas de pagamento, tipos de recebimento, vendedor padrão e limites. Exige 1065.01, 1065.02 ou 033.01.' */
 	cadastro.opcoes(req, res);
 });
 router.get('/cadastro/empresa/:filial', verificarjwt, (req, res) => {
@@ -74,9 +74,19 @@ router.get('/cadastro/nota/:codigo', verificarjwt, (req, res) => {
 });
 router.post('/cadastro/xml', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Consulta CTE']
-	   #swagger.description = 'Lê o XML de uma NF-e e devolve o mesmo formato da nota do SAX, com as partes achadas no cadastro de clientes pelo CNPJ/CPF (avisos quando não há). Não grava nada. Exige 1065.01 ou 1065.02.' */
-	/* #swagger.parameters['body'] = { in: 'body', required: true, schema: { xml: '<nfeProc>...</nfeProc>' } } */
+	   #swagger.description = `Lê o XML de uma NF-e e devolve o mesmo formato da nota do SAX, com as partes achadas no cadastro de clientes pelo CNPJ/CPF (avisos quando não há). Com o XML de um CT-e (normal ou substituto),
+	   devolve o CT-e anterior da subcontratação ou do redespacho: { documento (tipo CTE), notas, servico, remetente, destinatario, expedidor, recebedor, tomador: '4', tomador_cliente (quem emitiu o CT-e),
+	   inicio, fim, carga, avisos }. servico: 1 subcontratação (padrão), 2 redespacho, 3 redespacho intermediário. Não grava nada. Exige 1065.01 ou 1065.02.` */
+	/* #swagger.parameters['body'] = { in: 'body', required: true, schema: { xml: '<nfeProc>...</nfeProc>', servico: '1' } } */
 	cadastro.xml(req, res);
+});
+router.get('/cadastro/origem/:codigo', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Consulta CTE']
+	   #swagger.description = `CT-e a complementar ou a substituir, no formato do cadastro, para preencher o novo: mais avisos e a observacao_substituicao sugerida. 422 { message, erros } quando não serve:
+	   não autorizado, já substituído, já complementado (na substituição) ou emitido há mais de 12 meses (no complemento). Exige 1065.01 ou 1065.02.` */
+	/* #swagger.parameters['tipo'] = { in: 'query', required: true, type: 'string', description: '1 complemento de valores, 3 substituição' } */
+	/* #swagger.parameters['cte'] = { in: 'query', required: false, type: 'integer', description: 'CT-e que está sendo alterado, para não contar como uso' } */
+	cadastro.origem(req, res);
 });
 router.post('/cadastro/parcelas', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Consulta CTE']
@@ -93,10 +103,11 @@ router.post('/cadastro/impostos', verificarjwt, (req, res) => {
 });
 router.post('/', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Consulta CTE']
-	   #swagger.description = `Inclui um CT-e normal rodoviário (não transmite: use /:id/transmitir). Os impostos são calculados na API e o número sai da série. Se a transação gera financeiro, as parcelas viram
+	   #swagger.description = `Inclui um CT-e rodoviário (não transmite: use /:id/transmitir). tipo: 0 normal, 1 complemento de valores, 3 substituição (os dois últimos com referencia, o código do CT-e de origem).
+	   servico: 0 normal, 1 subcontratação, 2 redespacho, 3 redespacho intermediário (de 1 a 3, com o CT-e anterior em documentos, tipo CTE, e o emissor dele como tomador). Os impostos são calculados na API e o número sai da série. Se a transação gera financeiro, as parcelas viram
 	   recebimentos do tomador na mesma transação. 201 { codigo, numero, titulos, avisos, message }; 422 { message, erros } com todos os problemas; 409 número repetido. Exige 1065.01.` */
 	/* #swagger.parameters['body'] = { in: 'body', required: true, schema: {
-		filial: 2, transacao: 57, serie: 35, numero: 0, data_emissao: '2026-12-22', data_saida: '2026-12-22', data_previsao: '2026-12-24', vendedor: 1, cfop: '5.353',
+		tipo: '0', servico: '0', referencia: 0, observacao_substituicao: '', filial: 2, transacao: 57, serie: 35, numero: 0, data_emissao: '2026-12-22', data_saida: '2026-12-22', data_previsao: '2026-12-24', vendedor: 1, cfop: '5.353',
 		envio: { uf: 'PR', municipio: 4113700 }, inicio: { uf: 'PR', municipio: 4115200 }, fim: { uf: 'PR', municipio: 4113700 },
 		remetente: 7, destinatario: 9, expedidor: 0, recebedor: 0, tomador: { papel: '0', cliente: 0, contribuinte: '1' }, retira: true, modalidade_frete: 'C',
 		servicos: [{ servico: 0, descricao: 'Frete peso', valor: 890 }],
@@ -115,7 +126,7 @@ router.get('/:id', verificarjwt, (req, res) => {
 });
 router.get('/:id/edicao', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Consulta CTE']
-	   #swagger.description = 'CT-e no formato do cadastro, com editavel e motivo_bloqueio (só não transmitido ou rejeitado, normal e rodoviário, sem parcela recebida nem boleto registrado). Exige 033.01.' */
+	   #swagger.description = 'CT-e no formato do cadastro, com editavel e motivo_bloqueio (só não transmitido ou rejeitado, rodoviário, sem parcela recebida nem boleto registrado). Exige 033.01.' */
 	cadastro.edicao(req, res);
 });
 router.put('/:id', verificarjwt, (req, res) => {
