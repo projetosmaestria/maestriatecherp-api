@@ -385,6 +385,14 @@ const TELAS = {
 		const f = require('../imobiliaria/contrato_adm_extra_filtros');
 		return { nome: 'Lançamentos extras do proprietário', campos: f.campos(), permitido: f.permitido };
 	},
+	locacoes_shopping: () => {
+		const f = require('../imobiliaria/shp_locacao_filtros');
+		return { nome: 'Locações do Shopping', campos: f.campos(), permitido: f.permitido };
+	},
+	historico_boxes: () => {
+		const f = require('../imobiliaria/box_historico_filtros');
+		return { nome: 'Histórico de boxes', campos: f.campos(), permitido: f.permitido };
+	},
 	extras_locacao: () => {
 		const f = require('../imobiliaria/locacao_extra_filtros');
 		return { nome: 'Lançamentos extras da locação', campos: f.campos(), permitido: f.permitido };
