@@ -2,6 +2,7 @@ const { QueryTypes } = require('sequelize');
 const db_financeiro = require('../../databases/sq_financeiro');
 const { catalogoPublico } = require('../../utils/filtro_avancado');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const modulos = require('../../utils/modulos_cliente');
 const { sqlEmProtesto } = require('../../services/financeiro/titulo_situacoes');
 
 /*
@@ -43,6 +44,8 @@ function campos() {
 		serie: { rotulo: 'Série', grupo: 'Título', tipo: 'lista', sql: 'ct_receb.SERIE', semValor: '(ct_receb.SERIE = 0)' },
 		historico: { rotulo: 'Histórico', grupo: 'Título', tipo: 'texto', sql: 'CAST(ct_receb.HISTORICO AS CHAR)' },
 		do_faturamento: { rotulo: 'Gerado por faturamento (nota)', grupo: 'Título', tipo: 'sn', sql: sn('ct_receb.CHAVE_MVTO > 0') },
+		// Pela nota que gerou o título: o restante de uma baixa parcial também entra
+		ordem_shopping: { rotulo: 'Ordem de faturamento do Shopping', grupo: 'Título', tipo: 'numero', sql: `(SELECT MAX(so.ID_ORDEM) FROM ${P()}_principal.shp_fatur_ordem so WHERE so.ID_FATUR = ct_receb.CHAVE_MVTO AND ct_receb.CHAVE_MVTO > 0)` },
 		provisao: { rotulo: 'Provisão', grupo: 'Título', tipo: 'sn', sql: sn("ct_receb.PROVISAO = 'S'") },
 		parcial: { rotulo: 'Recebimento parcial', grupo: 'Título', tipo: 'sn', sql: sn("ct_receb.PARCIAL = 'S'") },
 		antecipado: { rotulo: 'Recebimento antecipado', grupo: 'Título', tipo: 'sn', sql: sn("ct_receb.RECEBIMENTO_ANTECIPADO = 'S'") },
@@ -190,7 +193,9 @@ async function catalogo(req, res) {
 			filial: empresas, plano_financeiro: planos, centro_custo: centros, tipo_recebimento: tipos, projeto: projetos,
 			vendedor: colaboradores, serie: series, rede: redes, forma_pagamento: formas, cliente_uf: UFS.map((uf) => ({ valor: uf, texto: uf })),
 		};
+		const shopping = await modulos.ativo('shopping').catch(() => false);
 		const lista = catalogoPublico(campos(), await permitido(req))
+			.filter((c) => c.campo !== 'ordem_shopping' || shopping)
 			.map((c) => (opcoes[c.campo] ? { ...c, opcoes: opcoes[c.campo] } : c))
 			.filter((c) => c.tipo !== 'lista' || c.busca || (c.opcoes && c.opcoes.length));
 		res.json({ campos: lista, atalhos: ATALHOS });
