@@ -108,6 +108,7 @@ Gravado **pelos endpoints da API demo** (assim cada registro tem histórico real
 | Plano financeiro | 42 | hierarquia receitas/custos/despesas/impostos; 1 inativo |
 | Variáveis de DRE | 15 | se as tabelas do DRE existirem na origem; 1 inativa |
 | Modelos de DRE | 3 | blocos de contas, variável e fórmula; 1 inativo |
+| Textos dos documentos e notificação de tarefas | 3 textos + 2 modelos | declaração, recibo e holerite da empresa 1 (termo e empresa 2 sem texto); índice dos produtos em 1 com os produtos 3, 5 e 8 indexados (`dados/textos_documentos.js`) |
 | Log de usuário | ≈ 580 | todas as inclusões e alterações acima |
 
 Gravado **por SQL** (não há endpoint de inclusão; `demo/dados/base.js` e `financeiro.js`):

@@ -226,6 +226,9 @@ module.exports = function (app) {
     app.use('/eventos_impressao', require('./routes/parametro/eventos_impressao'));
     app.use('/eventos_custos', require('./routes/parametro/eventos_custos'));
     app.use('/empresas_grupos', require('./routes/parametro/empresas_grupos'));
+    app.use('/textos_empresa', require('./routes/parametro/textos_empresa'));
+    app.use('/indice_produtos', require('./routes/parametro/indice_produtos'));
+    app.use('/notificacao_tarefa', require('./routes/parametro/notificacao_tarefa'));
     app.use('/usuarios_logados', require('./routes/parametro/usuarios_logados'));
     app.use('/tabelas_espelho', require('./routes/parametro/tabelas_espelho'));
     app.use('/empresa_xkey', require('./routes/parametro/empresa_xkey'));
