@@ -15,6 +15,26 @@ const raiz = (o = {}) => ({ base: '11222333', credencial: 'ACEITA', validade: nu
 const empresa = (o = {}) => ({ script: { faltando: [] }, liberado: true, raizes: [raiz()], formatos_novos: [], ...o });
 const classificar = (o) => regras.classificar(empresa(o), HOJE);
 
+describe('contrato da Apuração CBS (fase 3)', () => {
+	test('credencial gravada sem contrato: motivo informativo, sem mudar a situação', () => {
+		expect(classificar({ raizes: [raiz({ contratada: 'N' })] })).toEqual({ situacao: 'OK', situacao_rotulo: 'OK', motivos: ['Credencial gravada sem contrato da Apuração CBS'] });
+		// Sem contrato as buscas ficam paradas de propósito: não vira ação do cliente
+		expect(classificar({ raizes: [raiz({ contratada: 'N', agendado: false, apis: apis({ DEBITOS: { dias_sem_busca: 20 } }) })] }).situacao).toBe('OK');
+		// A ação da Xkey continua valendo, com o informativo no fim
+		expect(classificar({ script: { faltando: ['script_painel_cbs'] }, raizes: [raiz({ contratada: 'N' })] }))
+			.toMatchObject({ situacao: 'ACAO_XKEY', motivos: ['Script da CBS faltando: script_painel_cbs', 'Credencial gravada sem contrato da Apuração CBS'] });
+	});
+
+	test('com contrato, não conferido (null) ou leitura antiga: como antes', () => {
+		for (const contratada of ['S', null, undefined]) expect(classificar({ raizes: [raiz({ contratada, agendado: false })] }).motivos).toEqual(['busca diária desligada']);
+	});
+
+	test('várias raízes: o informativo leva a raiz; sem credencial não há informativo', () => {
+		const r = classificar({ raizes: [raiz({ contratada: 'N' }), raiz({ base: '99888777', contratada: 'N', credencial: 'SEM', apis: apis().map((a) => ({ ...a, ultima_concluida: null, usadas_hoje: 0 })) })] });
+		expect(r.motivos).toEqual(['Raiz 11222333: credencial gravada sem contrato da Apuração CBS']);
+	});
+});
+
 describe('situação da empresa (decisão 6)', () => {
 	test('tudo em dia: OK sem motivos', () => {
 		expect(classificar({})).toEqual({ situacao: 'OK', situacao_rotulo: 'OK', motivos: [] });
@@ -155,6 +175,16 @@ describe('exportação (decisão 11)', () => {
 		expect(texto.startsWith('\uFEFFCNPJ;Empresa;Prefixo;Situação;Motivos')).toBe(true);
 		expect(texto).toContain('11222333000181;"Exemplo; ""Matriz""";demo;Ação do cliente;busca diária desligada;;Sim;11222333: Aceita, validade 01/03/2027, Produção, busca diária desligada;');
 		expect(texto).toContain('1 crítico(s), 0 em atenção, 2 em dia');
+	});
+
+	test('fase 3: contratação e documentos por mês, por raiz (número com uma raiz, "raiz: n" com várias)', () => {
+		const docs = (ant, atu) => ({ mes_anterior: { periodo: '2026-11', creditos: ant, debitos: 0, quantidade: ant }, mes_atual: { periodo: '2026-12', creditos: atu, debitos: 1, quantidade: atu + 1 } });
+		const uma = regras.linhasExportacao([{ ...lista[0], raizes: [raiz({ contratada: 'S', documentos: docs(40, 12) })] }])[0];
+		expect(regras.COLUNAS.slice(-3)).toEqual(['Apuração CBS contratada', 'Documentos mês anterior', 'Documentos mês atual']);
+		expect(uma.slice(-3)).toEqual(['Sim', 40, 13]);
+		const varias = regras.linhasExportacao([{ ...lista[0], raizes: [raiz({ contratada: 'S', documentos: docs(40, 12) }), raiz({ base: '99888777', contratada: null, documentos: null })] }])[0];
+		expect(varias.slice(-3)).toEqual(['11222333: Sim | 99888777: Não conferido', '11222333: 40 | 99888777: ', '11222333: 13 | 99888777: ']);
+		expect(regras.linhasExportacao([{ ...lista[0], raizes: [] }])[0].slice(-3)).toEqual(['', '', '']);
 	});
 
 	test('XLSX com as mesmas colunas', () => {

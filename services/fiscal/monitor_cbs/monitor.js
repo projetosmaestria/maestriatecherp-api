@@ -88,7 +88,7 @@ async function lerEmpresa(item) {
 	try {
 		const agora = require('../painel_cbs/consulta').agoraLocal();
 		const lido = await comLimite(new Promise((ok, falha) => {
-			contexto.executar({ empresa }, () => leitura.ler({ agora }).then(ok, falha));
+			contexto.executar({ empresa }, () => leitura.ler({ agora, localizar }).then(ok, falha));
 		}), LIMITE_MS);
 		const completo = { ...dados, ...lido, liberado: require('../credito_ibscbs/cliente').liberado() };
 		const r = regras.classificar(completo, agora.data);

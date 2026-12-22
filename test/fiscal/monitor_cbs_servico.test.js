@@ -139,12 +139,23 @@ describe('leitura técnica sem valores (decisão 5)', () => {
 			resumo: { criticos: 1, atencao: 0, em_dia: 2 },
 			empresas: [{ debitos: { saldo_devedor: 1234.56 }, creditos: { a_apropriar: 99.9, travado: { fornecedores: [{ nome: 'Fornecedor Fictício', cnpj: '99.888.777/0001-66', valor: 10 }] } }, darf: { vencidos: [{ total: 50 }] } }],
 		});
-		jest.spyOn(b, 'consultar').mockResolvedValue([{ api: 'DEBITOS', caminho: 'apuracao[].debitos[].cbs.novo', primeira_vez: '2026-12-20 06:00:00', ultima_vez: '2026-12-21 06:00:00', exemplo: '123.45' }]);
+		jest.spyOn(b, 'consultar').mockImplementation(async (sql) => {
+			// Fase 3: documentos por mês de apuração (só contagens) e as filiais da raiz para a contratação
+			if (/credito_ibscbs_oficial/.test(sql)) return [{ base: '11222333', periodo: '2026-12-01', n: 3 }, { base: '11222333', periodo: '2026-11-01', n: 5 }];
+			if (/debito_cbs_oficial/.test(sql)) return [{ base: '11222333', periodo: '2026-12-01', n: 2 }];
+			if (/\.empresas/.test(sql)) return [{ cnpj: '11222333000181' }];
+			return [{ api: 'DEBITOS', caminho: 'apuracao[].debitos[].cbs.novo', primeira_vez: '2026-12-20 06:00:00', ultima_vez: '2026-12-21 06:00:00', exemplo: '123.45' }];
+		});
+		empresas.localizar.mockResolvedValue({ cnpj: '11222333000181', modulos: ['apuracao_cbs'] });
 
 		const r = await new Promise((ok, falha) => contexto.executar({ empresa: { cnpj: '11222333000181', prefixo: 'exemplo', ip: '10.0.0.1' } }, () => real.ler({ agora: { data: '2026-12-22', hora: '09:00', completo: '2026-12-22 09:00:00' } }).then(ok, falha)));
 		expect(r.semaforo).toEqual({ criticos: 1, atencao: 0, em_dia: 2 });
 		expect(r.raizes[0]).toMatchObject({ base: '11222333', credencial: 'ACEITA', validade: '2027-06-30', credencial_dias: 21, ambiente: 'PRODUCAO', agendado: true, validacao: { situacao: 'CONCLUIDA', concluida_em: '2026-12-20 11:00:00' } });
 		expect(r.raizes[0].apis.find((a) => a.api === 'DEBITOS')).toEqual({ api: 'DEBITOS', ultima_concluida: '2026-12-22 05:50:00', dias_sem_busca: 0, ultima_falha: { em: '2026-12-22 05:00:00', mensagem: 'A Receita respondeu com erro 503.' }, falhas_hoje: 1, usadas_hoje: 1 });
+		expect(r.raizes[0]).toMatchObject({
+			contratada: 'S',
+			documentos: { mes_anterior: { periodo: '2026-11', creditos: 5, debitos: 0, quantidade: 5 }, mes_atual: { periodo: '2026-12', creditos: 3, debitos: 2, quantidade: 5 } },
+		});
 		expect(r.formatos_novos).toEqual([{ api: 'DEBITOS', caminho: 'apuracao[].debitos[].cbs.novo', primeira_vez: '2026-12-20 06:00:00', ultima_vez: '2026-12-21 06:00:00' }]);
 		// A consulta dos formatos não lê o exemplo (pode trazer valor)
 		expect(b.consultar.mock.calls[0][0]).not.toMatch(/EXEMPLO/);
