@@ -223,11 +223,14 @@ async function colunas(t, tipo) {
  * valor recebido/pago (PARCIAL = 'S') e o restante vira um título novo em aberto, cópia do original, com o vencimento
  * informado. Só para título sem rateio e (a receber) sem comissão lançada: nesses casos o desktop também refaz o
  * rateio e divide a comissão, o que a conciliação do SAX Web ainda não faz (409). Devolve o código do título novo.
+ * fatorRestante: título corrigido pelo índice financeiro cujo restante mantém o vencimento original: o restante é gravado
+ * sem a correção (a baixa dele corrige de novo desde o vencimento). Título em moeda: o valor na moeda é dividido junto.
  */
-async function dividirParcial(t, tipo, tit, { pago, vencimentoRestante, agrupado = false, cartao = false, refazerRateio = false }) {
+async function dividirParcial(t, tipo, tit, { pago, vencimentoRestante, agrupado = false, cartao = false, refazerRateio = false, fatorRestante = 1 }) {
 	const ident = `O título ${tipo === 'R' ? 'a receber' : 'a pagar'} ${tit.codigo}${tit.documento ? ` (doc. ${tit.documento})` : ''}`;
 	const devido = b.r2((Number(tit.valor) || 0) - (Number(tit.desconto) || 0) + (Number(tit.juros) || 0) + (Number(tit.multa) || 0) + (Number(tit.acrescimo) || 0));
-	const restante = b.r2(devido - b.r2(pago));
+	const falta = b.r2(devido - b.r2(pago));
+	const restante = b.r2(falta * fatorRestante);
 	if (!(restante > 0) || !(b.r2(pago) > 0)) throw new b.ErroBaixa(422, `${ident}: a baixa parcial precisa de um valor menor que o total (R$ ${b.moeda(devido)}).`);
 	// Título gerado por agrupamento: só pela baixa de recebimentos (agrupado = true), que também baixa os originadores;
 	// o restante continua no grupo antigo (AGRUP_ORIGEM copiado), como o desktop
@@ -247,7 +250,9 @@ async function dividirParcial(t, tipo, tit, { pago, vencimentoRestante, agrupado
 	}
 	const venc = b.dataValida(vencimentoRestante) || b.dataValida(tit.vencimento) || b.agora().data;
 	const cols = (await colunas(t, tipo)).filter((c) => c !== 'CODIGO');
+	const emMoeda = cols.includes('VALOR_MOEDA_CONVERTIDO') && Number(tit.valor) > 0;
 	const sobrescrever = {
+		...(emMoeda ? { VALOR_MOEDA_CONVERTIDO: 'VALOR_MOEDA_CONVERTIDO * :parteRestante' } : {}), VALOR_SEM_ATUALIZACAO: 'NULL',
 		VALOR: ':restante', VENCIMENTO: ':venc', VALOR_PAGO: '0', DATA_PGTO: "'0000-00-00'", DESCONTO: '0', JUROS: '0', VALOR_MULTA: '0', ACRESCIMO: '0',
 		COD_CAIXA: '0', PARCIAL: "'N'", NUM_BLOQUETO: "''", LINHA_DIGITAVEL: "''", DATA_LANCAMENTO: ':hoje', SAXWEB_ID: 'NULL', MERCOS_ID: 'NULL', IMPRESSO: "'N'", EM_REMESSA: "'N'",
 		// O boleto do banco fica com o título original: o restante não nasce com boleto registrado
@@ -258,10 +263,11 @@ async function dividirParcial(t, tipo, tit, { pago, vencimentoRestante, agrupado
 	const dividir = async () => {
 		const id = await b.inserir(`INSERT INTO ${tabela(tipo)} (${cols.map((c) => `\`${c}\``).join(', ')})
 			SELECT ${cols.map((c) => sobrescrever[c] || `\`${c}\``).join(', ')} FROM ${tabela(tipo)} WHERE CODIGO = :codigo`,
-		{ restante, venc, hoje: b.agora().data, codigo: tit.codigo }, t);
+		{ restante, venc, hoje: b.agora().data, codigo: tit.codigo, ...(emMoeda ? { parteRestante: falta / Number(tit.valor) } : {}) }, t);
 		// O título original fica com o valor pago (mais desconto, menos juros/multa/acréscimo já gravados nele)
 		const valor = b.r2(b.r2(pago) + (Number(tit.desconto) || 0) - (Number(tit.juros) || 0) - (Number(tit.multa) || 0) - (Number(tit.acrescimo) || 0));
-		await b.executar(`UPDATE ${tabela(tipo)} SET VALOR = :valor, PARCIAL = 'S' WHERE CODIGO = :codigo`, { valor, codigo: tit.codigo }, t);
+		await b.executar(`UPDATE ${tabela(tipo)} SET VALOR = :valor, PARCIAL = 'S'${emMoeda ? ', VALOR_MOEDA_CONVERTIDO = VALOR_MOEDA_CONVERTIDO * :parte' : ''} WHERE CODIGO = :codigo`,
+			{ valor, codigo: tit.codigo, ...(emMoeda ? { parte: valor / Number(tit.valor) } : {}) }, t);
 		return { id, valor };
 	};
 	let feito;
@@ -327,6 +333,11 @@ async function juntarParcial(t, original, restanteId, { tipo = 'P' } = {}) {
 	}
 	const [o] = await b.consultar(`SELECT VALOR AS valor FROM ${tab} WHERE CODIGO = :c FOR UPDATE`, { c: Number(original) || 0 }, t);
 	const total = b.r2(Number(o && o.valor) + Number(r.valor));
+	// Título em moeda: o valor na moeda, dividido na baixa parcial, também volta a ser um só
+	if ((await colunas(t, tipo)).includes('VALOR_MOEDA_CONVERTIDO')) {
+		await b.executar(`UPDATE ${tab} O JOIN ${tab} R ON R.CODIGO = :r SET O.VALOR_MOEDA_CONVERTIDO = O.VALOR_MOEDA_CONVERTIDO + R.VALOR_MOEDA_CONVERTIDO
+			WHERE O.CODIGO = :c AND R.VALOR_MOEDA_CONVERTIDO IS NOT NULL`, { r: r.codigo, c: Number(original) }, t);
+	}
 	const voltarValor = () => b.executar(`UPDATE ${tab} SET VALOR = :total, PARCIAL = 'N' WHERE CODIGO = :c`, { total, c: Number(original) }, t);
 	// Pela conexão do motor da alçada: voltar ao valor de antes não reabre a aprovação do título (já autorizado)
 	if (tipo === 'P') await require('../alcada/motor').comMotor(t, voltarValor);
@@ -475,13 +486,14 @@ async function desvincularOriginadores(t, { tipo, grupo, codBaixas = [] }) {
 
 /**
  * Estorno da baixa de títulos a receber como o desktop: zera valor pago, data, desconto, juros e caixa e volta o VALOR
- * de antes da atualização por índice (VALOR_SEM_ATUALIZACAO). Com `grupo`, faz o mesmo nos originadores do grupo
+ * de antes da atualização por índice (VALOR_SEM_ATUALIZACAO), apagando o cálculo gravado. Com `grupo`, faz o mesmo nos originadores do grupo
  * (eles continuam no grupo do título gerado, como no desktop).
  */
 async function limparBaixaReceber(t, { codigos = [], grupo = 0 }) {
 	const sets = `VALOR_PAGO = 0, DATA_PGTO = '0000-00-00', DESCONTO = 0, JUROS = 0, COD_CAIXA = 0, VALOR = COALESCE(VALOR_SEM_ATUALIZACAO, VALOR), VALOR_SEM_ATUALIZACAO = NULL`;
 	const lista = [...new Set(codigos.map(Number).filter((n) => n > 0))];
 	if (lista.length) await b.executar(`UPDATE ${b.FIN()}.ct_receb SET ${sets} WHERE CODIGO IN (:lista)`, { lista }, t);
+	await require('../indice_titulo').apagar(t, lista);
 	if (Number(grupo) > 0) await b.executar(`UPDATE ${b.FIN()}.ct_receb SET ${sets} WHERE AGRUP_DESTINO = :grupo`, { grupo: Number(grupo) }, t);
 	await projuris().marcar(t, { codigos: lista, grupo: Number(grupo) || 0, evento: 'estorno' });
 }

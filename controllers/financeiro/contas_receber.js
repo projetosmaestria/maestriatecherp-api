@@ -466,17 +466,21 @@ module.exports.index = async function (req, res) {
     // Cobrança registrada pelo SAX Web: situação do boleto no banco de cada título (só quando a empresa a usa)
     const cobrancaFiltros = require("./cobranca_filtros");
     const cobrancaRegistrada = await cobrancaFiltros.cobrancaRegistradaEmUso();
-    const [comp, bancos] = await Promise.all([complementos(linhas), cobrancaRegistrada ? cobrancaFiltros.boletosNoBanco(linhas.map((t) => t.codigo)) : new Map()]);
+    // Moeda e índice financeiro: o "Mais ações" mostra a atualização monetária e as ações de índice só quando valem
+    const [comp, bancos, marcas] = await Promise.all([complementos(linhas), cobrancaRegistrada ? cobrancaFiltros.boletosNoBanco(linhas.map((t) => t.codigo)) : new Map(),
+      require("../../services/financeiro/indice_titulo").marcas("R", linhas.map((t) => t.codigo))]);
     res.json({
       total,
       soma_valor: r2(soma),
       data: linhas.map((t, i) => ({
         ...formatarTitulo(t, comp),
         acrescimos: acrescimos[i],
+        ...(marcas.titulos.get(Number(t.codigo)) || {}),
         ...(cobrancaRegistrada ? { boleto_banco: cobrancaFiltros.boletoBanco(bancos.get(Number(t.codigo))) } : {}),
       })),
       aviso,
       cobranca_registrada: cobrancaRegistrada,
+      usa_indice: marcas.usa_indice,
       // Parâmetro do sistema EXIBIR_NOME_CLI_FOR: R = razão social (nome) em destaque, F = nome fantasia (apelido)
       nome_exibido: (await parametroSistema("EXIBIR_NOME_CLI_FOR")) === "F" ? "F" : "R",
     });

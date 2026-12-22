@@ -1,0 +1,9 @@
+{
+  "titulo": "Juros, índice financeiro e atualização monetária nos títulos",
+  "descricao": "Em Recebimentos, calcule os juros e a multa de um título em qualquer data, simule a atualização pelo índice financeiro mês a mês e veja a correção de um título já recebido. A baixa passa a usar o valor corrigido pelo índice e guarda o valor original. Em Recebimentos e em Pagamentos, títulos em moeda estrangeira podem ser atualizados pela cotação, com a opção de lançar a diferença na conta.\nOnde fica: Financeiro > Recebimentos e Financeiro > Pagamentos, em Mais ações do título.\nAs ações de índice e a correção na baixa só valem com \"Atualizar títulos por índice financeiro\" ligado em Parâmetros do sistema.\nPermissão: Aba Financeiro > Recebimentos > Lançamentos/baixas > 102 - Geral: Simular atualização com índice financeiro (102.29), Atualização do índice financeiro (102.30) e Alterar Índice de Moeda/Valor Convertido (102.32); em Pagamentos, 143 - Provenientes de faturamento: Alterar Índice de Moeda/Valor Convertido (143.08).",
+  "modulo": 3,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-contas-a-receber/",
+  "imagens": ["1.jpg", "2.jpg", "3.jpg"]
+}

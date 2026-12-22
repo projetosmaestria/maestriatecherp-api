@@ -341,6 +341,10 @@ const TELAS = {
 		const f = require('../contabil/correcao_inventario_filtros');
 		return { nome: 'Correção inventário SPED', campos: f.campos(), permitido: f.permitido };
 	},
+	contabil_ciap: () => {
+		const f = require('../contabil/ciap_filtros');
+		return { nome: 'CIAP', campos: f.campos(), permitido: f.permitido };
+	},
 	contabil_espelho_fiscal: () => {
 		const f = require('../contabil/espelho_fiscal_filtros');
 		return { nome: 'Espelho fiscal', campos: f.campos(), permitido: f.permitido };
@@ -772,6 +776,18 @@ const TELAS = {
 	editora_midias: () => {
 		const s = require('../../services/editora/midia');
 		return { nome: 'Mídias', campos: s.campos(), permitido: async () => () => true };
+	},
+	editora_contratos: () => {
+		const s = require('../../services/editora/contratos/lista');
+		return { nome: 'Contratos da Editora', campos: s.campos(), permitido: async () => () => true };
+	},
+	editora_apuracoes: () => {
+		const s = require('../../services/editora/direitos_autorais/apuracao');
+		return { nome: 'Apurações de direitos autorais', campos: s.campos(), permitido: async () => () => true };
+	},
+	editora_comissoes: () => {
+		const s = require('../../services/editora/direitos_autorais/comissao');
+		return { nome: 'Comissões de direitos autorais', campos: s.campos(), permitido: async () => () => true };
 	},
 	caracteristicas: () => {
 		const c = require('../../services/vendas/caracteristica/catalogo');

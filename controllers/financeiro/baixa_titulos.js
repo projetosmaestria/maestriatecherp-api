@@ -326,7 +326,7 @@ const cartoesBaixa = require('../../services/financeiro/baixa/cartao');
 const jurosBaixa = require('../../services/financeiro/baixa/juros');
 const boletoRegistrado = require('../../services/financeiro/baixa/boleto_registrado');
 const PERMISSOES_RECEBER = ['102.17', '102.22', '102.24', '102.25', '102.37'];
-const ROTULOS_RECEBER = { ...ROTULOS, desconto: 'Desconto', juros: 'Juros', multa: 'Multa', valor: 'Valor', parcial: 'Parcial', agrup_destino: 'Grupo do agrupamento' };
+const ROTULOS_RECEBER = { ...ROTULOS, desconto: 'Desconto', juros: 'Juros', multa: 'Multa', valor: 'Valor', valor_sem_atualizacao: 'Valor antes do índice financeiro', parcial: 'Parcial', agrup_destino: 'Grupo do agrupamento' };
 const cod = (v) => helper.verificarCodificarPk(v);
 const decod = (v) => Number(helper.verificarDecodificarPk(v)) || 0;
 
@@ -625,9 +625,10 @@ async function baixarRecebimento(req, res, d) {
 	for (const f of r.titulos) {
 		await auditoria.registrar(req, {
 			tabela: 'ct_receb', entidade: 'Conta a receber', registroId: f.codigo, acao: 'A', antes: f.antes, depois: f.depois, rotulos: ROTULOS_RECEBER,
-			descricao: `baixa ${onde} (doc. ${f.documento || f.codigo})${formas.length ? `: ${formas.join(', ')}` : ''}${r.troco ? `; troco R$ ${baixa.banco.moeda(r.troco)}` : ''}${r.credito_gerado ? `; crédito gerado R$ ${baixa.banco.moeda(r.credito_gerado)}` : ''}${f.parcial ? `; baixa parcial, restante no título ${f.parcial.novo}` : ''}${boletoPedido.has(f.codigo) ? '; baixa do boleto pedida ao banco' : ''}${boletoAberto.has(f.codigo) ? '; sem a baixa do boleto no banco (confirmado pelo usuário)' : ''}`,
+			descricao: `baixa ${onde} (doc. ${f.documento || f.codigo})${formas.length ? `: ${formas.join(', ')}` : ''}${r.troco ? `; troco R$ ${baixa.banco.moeda(r.troco)}` : ''}${r.credito_gerado ? `; crédito gerado R$ ${baixa.banco.moeda(r.credito_gerado)}` : ''}${f.parcial ? `; baixa parcial, restante no título ${f.parcial.novo}` : ''}${f.correcao ? `; corrigido pelo índice ${f.correcao.indice}: de R$ ${baixa.banco.moeda(f.correcao.original)} para R$ ${baixa.banco.moeda(f.correcao.corrigido)}` : ''}${boletoPedido.has(f.codigo) ? '; baixa do boleto pedida ao banco' : ''}${boletoAberto.has(f.codigo) ? '; sem a baixa do boleto no banco (confirmado pelo usuário)' : ''}`,
 		});
 		await auditoria.logDesktop(req, '5', `BAIXA DE RECEBIMENTO - Documento: ${f.documento || f.codigo}; Valor Pago: ${baixa.banco.moeda(f.valor_pago)}; Data do Pgto.: ${baixa.banco.dataBr(r.data)}`);
+		if (f.correcao) await auditoria.logDesktop(req, '5', `ATUALIZACAO DO VALOR DO RECEBIMENTO PELO INDICE FINANCEIRO - Cód.: ${f.codigo}; Documento: ${f.documento || f.codigo}; De: ${baixa.banco.moeda(f.correcao.original)}; Para: ${baixa.banco.moeda(f.correcao.corrigido)}`);
 		if (boletoPedido.has(f.codigo)) await auditoria.logDesktop(req, '5', `BAIXA NO REGISTRO DO BOLETO VIA API - Cód.: ${f.codigo}; Documento: ${f.documento || f.codigo}`);
 		if (boletoAberto.has(f.codigo)) await auditoria.logDesktop(req, '5', `BAIXA DE RECEBIMENTO SEM A BAIXA DO BOLETO NO BANCO - Cód.: ${f.codigo}; Documento: ${f.documento || f.codigo}; Motivo: ${boletoAberto.get(f.codigo).motivo}`);
 		// Originadores do agrupamento/desmembramento baixados junto (BAIXA AUTO. DE RECEBIM. AGRUP./DESMEM. do desktop)
@@ -641,6 +642,8 @@ async function baixarRecebimento(req, res, d) {
 	}
 	const partes = [`${r.titulos.length > 1 ? `${r.titulos.length} títulos baixados` : r.parcial ? 'Baixa parcial feita' : 'Título baixado'} ${r.destino.tipo === 'caixa' ? `no caixa ${r.destino.caixa_nome}` : `na conta ${r.destino.conta_nome}`}.`];
 	if (r.troco > 0) partes.push(`Troco: R$ ${baixa.banco.moeda(r.troco)}.`);
+	const corrigidos = r.titulos.filter((f) => f.correcao);
+	if (corrigidos.length) partes.push(corrigidos.length === 1 ? `Valor corrigido pelo índice ${corrigidos[0].correcao.indice}: de R$ ${baixa.banco.moeda(corrigidos[0].correcao.original)} para R$ ${baixa.banco.moeda(corrigidos[0].correcao.corrigido)}.` : `${corrigidos.length} títulos corrigidos pelo índice financeiro.`);
 	if (r.credito_gerado > 0) partes.push(`Gerado crédito de R$ ${baixa.banco.moeda(r.credito_gerado)} para o cliente.`);
 	if (r.parcial && r.titulos[0].parcial) partes.push(`O restante (R$ ${baixa.banco.moeda(r.titulos[0].parcial.restante)}) ficou no título ${cod(r.titulos[0].parcial.novo)}, com vencimento em ${baixa.banco.dataBr(r.titulos[0].parcial.vencimento)}.`);
 	const agrupados = r.titulos.filter((f) => f.agrupamento);

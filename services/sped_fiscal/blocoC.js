@@ -45,6 +45,7 @@ const OPCOES_PADRAO = {
 	denegadas: false, // só para período anterior a 2023 (código 04 descontinuado)
 	informarPisCofins: true, // PIS/COFINS no C100/C170 (dispensado para quem entrega a EFD-Contribuições)
 	apuracaoIpi: false,
+	gerarCiap: true, // bloco G e o crédito no E111 (sem bens com crédito no CIAP, nada sai)
 };
 
 const REGRA_PADRAO = { CREDITAR_ICMS: 'S', CREDITAR_ICMSST: 'S', CREDITAR_IPI: 'S', CREDITAR_ICMSST_OUTRAS_DESPESAS: 'N', CREDITAR_IPI_OUTRAS_DESPESAS: 'N' };

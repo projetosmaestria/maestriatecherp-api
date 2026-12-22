@@ -528,7 +528,9 @@ module.exports.index = async function (req, res) {
         ContasPagar.sum("valor", { where }),
         acrescimosListagem.calcular(contasCompleta, "tipo_pagamento"),
       ]);
-      contasCompleta.forEach((t, i) => { t.acrescimos = acrescimos[i]; });
+      // Título em moeda: o "Mais ações" mostra a atualização monetária
+      const marcas = (await require("../../services/financeiro/indice_titulo").marcas("P", contasCompleta.map((t) => t.codigo))).titulos;
+      contasCompleta.forEach((t, i) => { t.acrescimos = acrescimos[i]; Object.assign(t, marcas.get(Number(t.codigo))); });
 
       res.json({
         total: contas_pagar_count,

@@ -7,6 +7,8 @@ const credito = require('./credito');
 const cheque = require('./cheque');
 const cartao = require('./cartao');
 const juros = require('./juros');
+const indice = require('../indice_titulo');
+const rateioTitulo = require('../rateio');
 const notaDebito = require('../../vendas/nota_debito_antecipacao/registro');
 
 /*
@@ -29,6 +31,8 @@ const notaDebito = require('../../vendas/nota_debito_antecipacao/registro');
  *   Antecipar: o valor pago vira crédito do cliente (pagamento antecipado), além da baixa normal.
  *   Título gerado por agrupamento/desmembramento (AGRUP_ORIGEM > 0): baixa também os originadores, proporcionalmente
  *     (baixarAgrupamento); os títulos que foram agrupados (AGRUP_DESTINO > 0) não são baixados nem estornados diretamente.
+ *   Título com índice financeiro (parâmetro ATUALIZAR_TITULOS_INDICE_FINAN): baixado pelo valor corrigido até o mês da data
+ *     do pagamento, com o valor original e o cálculo guardados (services/financeiro/indice_titulo.js); o estorno desfaz.
  * Estorno: desfaz a baixa inteira (todos os títulos baixados juntos, pelo COD_BAIXA e pelos cartões em comum), como o
  *   desktop, com as mesmas recusas: caixa encerrado, lançamento conciliado, cheque que saiu da carteira/caixa, cartão
  *   baixado ou antecipado; e também quando o crédito gerado já foi usado (o desktop deixaria o saldo negativo).
@@ -252,6 +256,7 @@ async function preparar({ codigos, data, usuario }) {
 	const ext = await extras(null, [...lidos.keys()]);
 	for (const [c, tit] of lidos) Object.assign(tit, ext.get(c) || {});
 	const titulos = [...lidos.values()];
+	await indice.corrigir(null, titulos, dia);
 	const regras = await juros.regras(null, titulos.map((x) => x.tipo_recebimento));
 	const params = await parametros(null, titulos.map((x) => x.filial));
 	// Título gerado por agrupamento/desmembramento: os originadores também são baixados (proporcionalmente)
@@ -283,6 +288,8 @@ async function preparar({ codigos, data, usuario }) {
 			return {
 				codigo: tit.codigo, documento: tit.documento, filial: tit.filial, cliente: tit.pessoa, cliente_nome: tit.cliente_nome || '', vencimento: tit.vencimento,
 				valor: b.r2(tit.valor), desconto: b.r2(tit.desconto), acrescimo: b.r2(tit.acrescimo), juros: sug.juros, multa: sug.multa,
+				// Corrigido pelo índice financeiro: `valor` é o corrigido (null = sem correção)
+				correcao: tit.correcao ? { indice: tit.correcao.nome, forma: tit.correcao.forma, valor_original: tit.correcao.original, meses: tit.correcao.meses.length } : null,
 				dias_atraso: sug.dias_atraso, tipo_recebimento: tit.tipo_recebimento, tipo_recebimento_nome: regra.nome || '',
 				antecipado: String(tit.antecipado || '').toUpperCase() === 'S' || String(regra.antecipado || '').toUpperCase() === 'S',
 				// Boleto registrado no banco: { pelo_saxweb, motivo } (a baixa do título pede a do boleto; null = sem boleto em aberto)
@@ -327,13 +334,15 @@ async function baixarAgrupamento(t, { l, pago, parcial, data, vencimentoRestante
 	await titulo.mudarAgrupOrigem(t, tit.codigo, novo);
 	const origs = (await titulo.originadores(t, antigo, { travar: true })).filter((o) => o.codigo !== tit.codigo);
 	const continuar = !(await titulo.segundoAgrupamentoPago(t, antigo, tit.codigo));
-	const valorDoc = b.r2(tit.valor);
-	const VALOR = parcial ? b.r2(pago) : valorDoc;
-	const VALOR_PAGO = parcial ? b.r2(pago) : b.r2(valorDoc - l.desconto + l.juros);
+	// Corrigido pelo índice: o VALOR dos originadores continua na base original (não infla no estorno); o pago é o corrigido
+	const fator = indice.fatorOriginal(tit.correcao);
+	const valorDoc = tit.correcao ? tit.correcao.original : b.r2(tit.valor);
+	const VALOR = parcial ? b.r2(pago * fator) : valorDoc;
+	const VALOR_PAGO = parcial ? b.r2(pago) : b.r2(b.r2(tit.valor) - l.desconto + l.juros);
 	const pesos = origs.map((o) => Number(o.valor) || 0);
 	// Parte de cada originador = valor dele × VALOR / total do grupo; pago, juros e desconto na mesma proporção
 	const partes = ratear(VALOR, pesos);
-	const pagos = parcial ? partes : ratear(VALOR_PAGO, pesos);
+	const pagos = parcial && fator === 1 ? partes : ratear(VALOR_PAGO, pesos);
 	const juros = ratear(l.juros, pesos);
 	const descontos = ratear(l.desconto, pesos);
 	const originadores = [];
@@ -369,6 +378,7 @@ async function baixar(pedidoBruto, { usuario, permissoes = null, transaction = n
 		const lidos = await lerTitulos(t, pedido.titulos.map((x) => x.codigo));
 		await require('./index').conferirBaixaMultipla({ tipo: 'R', titulos: pedido.titulos }, lidos, t);
 		const titulosLidos = [...lidos.values()];
+		await indice.corrigir(t, titulosLidos, pedido.data);
 		const params = await parametros(t, titulosLidos.map((x) => x.filial));
 		const regras = await juros.regras(t, titulosLidos.map((x) => x.tipo_recebimento));
 		if (pedido.data !== b.agora().data && !pode('102.24')) throw semPermissao('102.24');
@@ -503,23 +513,30 @@ async function baixar(pedidoBruto, { usuario, permissoes = null, transaction = n
 		// Títulos: parcial (divide o título) e a baixa
 		for (const [i, l] of linhas.entries()) {
 			const valorPago = parcial ? pago : l.devido;
-			const antes = { data_pagamento: l.tit.data_pagamento, valor_pago: b.r2(l.tit.valor_pago), desconto: b.r2(l.tit.desconto), juros: b.r2(l.tit.juros), multa: b.r2(l.tit.multa), caixa: Number(l.tit.cod_caixa) || '', valor: b.r2(l.tit.valor) };
+			const antes = { data_pagamento: l.tit.data_pagamento, valor_pago: b.r2(l.tit.valor_pago), desconto: b.r2(l.tit.desconto), juros: b.r2(l.tit.juros), multa: b.r2(l.tit.multa), caixa: Number(l.tit.cod_caixa) || '', valor: l.tit.correcao ? l.tit.correcao.original : b.r2(l.tit.valor) };
 			let divisao = null;
 			if (parcial) {
 				divisao = await titulo.dividirParcial(t, 'R', { ...l.tit, desconto: l.desconto, juros: l.juros, multa: l.multa }, {
 					pago, vencimentoRestante: params.atual_data_receb ? pedido.data : l.tit.vencimento, agrupado: Number(l.tit.agrup_origem) > 0,
+					fatorRestante: params.atual_data_receb ? 1 : indice.fatorOriginal(l.tit.correcao),
 				});
 			}
 			await titulo.gravarBaixa(t, 'R', l.tit.codigo, {
 				data: pedido.data, valorPago, desconto: l.desconto, juros: l.juros, multa: l.multa, codCaixa: sessao ? sessao.id : 0,
 				extras: { RECEBIMENTO_ANTECIPADO: pedido.antecipar ? 'S' : 'N', CLIENTE_CREDITO_ID: (clienteCredito && clienteCredito.codigo) || Number(l.tit.pessoa) || 0, CARTORIO: 0, CAUCAO: 0, INADIMPLENCIA: 0, VALOR_ORIGINAL: b.r2(l.tit.valor) },
 			});
+			let corrigido = null;
+			if (l.tit.correcao) {
+				corrigido = await indice.gravar(t, l.tit.codigo, l.tit.correcao, divisao ? divisao.valor_original : l.tit.correcao.corrigido);
+				await rateioTitulo.recalcular(t, 'R', l.tit.codigo);
+			}
 			const agrupamento = Number(l.tit.agrup_origem) > 0
 				? await baixarAgrupamento(t, { l, pago, parcial, data: pedido.data, vencimentoRestante: params.atual_data_receb ? pedido.data : l.tit.vencimento })
 				: null;
 			feitos.push({
 				codigo: l.tit.codigo, documento: l.tit.documento, valor_pago: valorPago, parcial: divisao, agrupamento, lancamentos_caixa: [], lancamentos_conta: [], antes,
-				depois: { data_pagamento: pedido.data, valor_pago: valorPago, desconto: l.desconto, juros: l.juros, multa: l.multa, caixa: sessao ? sessao.id : '', ...(divisao ? { valor: divisao.valor_original } : {}) },
+				depois: { data_pagamento: pedido.data, valor_pago: valorPago, desconto: l.desconto, juros: l.juros, multa: l.multa, caixa: sessao ? sessao.id : '', ...(divisao ? { valor: divisao.valor_original } : {}), ...(corrigido || {}) },
+				correcao: l.tit.correcao ? { indice: l.tit.correcao.nome, forma: l.tit.correcao.forma, original: l.tit.correcao.original, corrigido: l.tit.correcao.corrigido, meses: l.tit.correcao.meses.length } : null,
 				formas: { dinheiro: partes.D[i], pix: partes.X[i], cheques: partes.R[i], cartoes: partes.C[i] },
 			});
 		}
@@ -679,7 +696,8 @@ async function baixar(pedidoBruto, { usuario, permissoes = null, transaction = n
  * separados pelos planos do tipo de recebimento, parcial/agrupamento/comissão pelas regras de sempre.
  * Os valores são os do banco: mora como juros; o que o banco recebeu a mais sem explicar vira multa e o que recebeu a
  * menos vira desconto (o boleto não aceita pagamento parcial; quem decide abatimento é o banco). Sem conferência de
- * permissões (rotina do sistema). Devolve null quando o título já está baixado (idempotente).
+ * permissões (rotina do sistema). Devolve null quando o título já está baixado (idempotente). Título com índice financeiro:
+ * baixado pelo valor corrigido até a data; `diferenca_indice` traz o que o banco recebeu a mais ou a menos que o corrigido.
  */
 /** Pedido de baixa a partir dos valores do banco (puro: testado em test/financeiro/cobranca_bancaria.test.js). */
 function pedidoDoBanco(tit, { titulo: codigo, data, valorPago, juros: jurosBanco = 0, desconto: descontoBanco = 0, conta: contaId, historico = '' }) {
@@ -702,7 +720,11 @@ async function baixarPeloBanco(t, dados) {
 	const tit = await titulo.ler(t, 'R', Number(dados.titulo), { travar: true });
 	if (!tit) throw new b.ErroBaixa(404, `O título a receber ${dados.titulo} não foi encontrado.`);
 	if (tit.baixado) return null;
-	return baixar(pedidoDoBanco(tit, dados), { usuario: 0, permissoes: null, transaction: t });
+	await indice.corrigir(t, [tit], b.dataValida(dados.data) || b.agora().data);
+	const r = await baixar(pedidoDoBanco(tit, dados), { usuario: 0, permissoes: null, transaction: t });
+	if (!tit.correcao || !r) return r;
+	const esperado = b.r2(tit.valor + (Number(tit.acrescimo) || 0) - Math.max(0, Number(dados.desconto) || 0) + Math.max(0, Number(dados.juros) || 0));
+	return { ...r, diferenca_indice: { original: tit.correcao.original, corrigido: tit.correcao.corrigido, diferenca: b.r2(b.r2(dados.valorPago) - esperado) } };
 }
 
 // ------------------------------------------------------------------------------------------------ estorno
@@ -862,8 +884,11 @@ async function estornarNaTransacao({ codigo }, { simular = false, transaction = 
 		// Títulos e originadores voltam a ficar em aberto como no desktop (valor pago, data, desconto, juros e caixa zerados);
 		// os originadores continuam no grupo do título gerado
 		const feitos = [];
+		const semCorrecao = await indice.valoresOriginais(t, titulos.map((x) => x.codigo));
 		for (const x of titulos) {
+			const original = semCorrecao.get(Number(x.codigo));
 			await titulo.limparBaixaReceber(t, { codigos: [x.codigo], grupo: Number(x.agrup_origem) > 0 ? x.agrup_origem : 0 });
+			if (original !== undefined) await rateioTitulo.recalcular(t, 'R', x.codigo);
 			const orig = originaisPorTitulo.get(x.codigo) || [];
 			let comissaoEstorno;
 			if (orig.length) {
@@ -872,8 +897,8 @@ async function estornarNaTransacao({ codigo }, { simular = false, transaction = 
 			} else comissaoEstorno = await comissao.bloquearNoEstorno(t, x);
 			feitos.push({
 				codigo: x.codigo, documento: x.documento, comissao: comissaoEstorno,
-				antes: { data_pagamento: x.data_pagamento, valor_pago: b.r2(x.valor_pago), desconto: b.r2(x.desconto), juros: b.r2(x.juros), caixa: Number(x.cod_caixa) || '' },
-				depois: { data_pagamento: '', valor_pago: '', desconto: 0, juros: 0, caixa: '' },
+				antes: { data_pagamento: x.data_pagamento, valor_pago: b.r2(x.valor_pago), desconto: b.r2(x.desconto), juros: b.r2(x.juros), caixa: Number(x.cod_caixa) || '', ...(original !== undefined ? { valor: b.r2(x.valor), valor_sem_atualizacao: original } : {}) },
+				depois: { data_pagamento: '', valor_pago: '', desconto: 0, juros: 0, caixa: '', ...(original !== undefined ? { valor: original, valor_sem_atualizacao: '' } : {}) },
 				originadores: orig.map((o) => ({
 					codigo: o.codigo, documento: o.documento,
 					antes: { data_pagamento: o.data_pagamento, valor_pago: b.r2(o.valor_pago), desconto: b.r2(o.desconto), juros: b.r2(o.juros) },

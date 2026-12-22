@@ -78,6 +78,7 @@ router.post('/alteracao_dinamica', verificarjwt, (req, res) => {
 /* Situações de cobrança e anexos (controllers/financeiro/titulos_situacoes.js e titulos_anexos.js) */
 const situacoes = require('../../controllers/financeiro/titulos_situacoes').pagar;
 const anexos = require('../../controllers/financeiro/titulos_anexos').pagar;
+const correcao = require('../../controllers/financeiro/titulos_correcao');
 router.post('/situacoes/previa', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */
 	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
@@ -119,6 +120,22 @@ router.delete('/:id/anexos/:anexo', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro']
 	   #swagger.description = 'Remove o anexo do título (115.17). O arquivo só é apagado quando nenhum outro registro o usa.' */
 	anexos.remover(req, res);
+});
+/* Atualização monetária (controllers/financeiro/titulos_correcao.js) */
+router.get('/:id/atualizacao_monetaria', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Prévia da atualização monetária de um título em moeda estrangeira (143.08): <code>moeda</code> (valor na moeda, cotação do título e a última cadastrada),
+		<code>calculo</code> (cotação, valor novo e diferença) e <code>impedimento</code> (motivo que bloqueia a gravação). <code>?cotacao=</code> calcula com outra cotação. Não grava nada. Título sem moeda: 409.` */
+	correcao.pagar.previa(req, res);
+});
+router.post('/:id/atualizacao_monetaria', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Atualiza o valor do título pela cotação da moeda (143.08). Corpo: <code>{ cotacao, valor_atual, lancar, conta, plano }</code>. Com <code>lancar: true</code>, a diferença
+		vira um lançamento na conta (conta liberada ao usuário e plano operacional obrigatórios), na mesma transação. <code>valor_atual</code>: o valor visto na tela; se mudou, 409.
+		Só título em aberto; pago, agrupado ou em remessa de pagamento: 409.` */
+	correcao.pagar.gravar(req, res);
 });
 router.get('/:id/historico', verificarjwt, (req, res) => acoes.historico(req, res));
 router.post('/:id/historico', verificarjwt, (req, res) => acoes.incluirHistorico(req, res));

@@ -146,7 +146,7 @@ async function processar(conv, perfil, { retornoId = null } = {}) {
 						} else if (regras.acao09 === 'BAIXA') {
 							const [v] = await b.consultar(`SELECT VALOR + IFNULL(ACRESCIMO, 0) AS v FROM ${T.receber()} WHERE CODIGO = :c`, { c: titulo }, t);
 							const res = await receber.baixarPeloBanco(t, { titulo, data, valorPago: n(v && v.v), conta: conv.conta.codigo, historico: `Baixa pelo retorno do banco (${descricao(ev)})` });
-							if (res) { msg += ' Título baixado (regra do tipo de recebimento).'; r.baixados += 1; }
+							if (res) { msg += ` Título baixado (regra do tipo de recebimento).${avisarIndice(r, titulo, ident, res)}`; r.baixados += 1; }
 						} else {
 							r.avisos.push({ titulo, mensagem: `O banco baixou o boleto do ${ident} (${descricao(ev)}); o título continua em aberto.` });
 						}
@@ -184,7 +184,7 @@ async function processar(conv, perfil, { retornoId = null } = {}) {
 				if (n(ev.VALOR_TARIFA) > 0) msgTarifa = await lancarTarifa(t, conv, ev, titulo, baixa);
 				// Rateio de crédito no banco: a parte de cada fornecedor sai da conta (o banco já transferiu)
 				const msgRateio = await rateio.lancarPagamentos(t, { conv, boleto, titulo, valorPago: n(ev.VALOR_PAGO), data, baixa });
-				await concluir(t, ev.ID, 'PROCESSADO', { mensagem: `Título baixado (R$ ${b.moeda(ev.VALOR_PAGO)}).${msgTarifa}${msgRateio}`, titulo, boleto: boleto && boleto.ID, codBaixa: resultado.cod_baixa });
+				await concluir(t, ev.ID, 'PROCESSADO', { mensagem: `Título baixado (R$ ${b.moeda(ev.VALOR_PAGO)}).${avisarIndice(r, titulo, ident, resultado)}${msgTarifa}${msgRateio}`, titulo, boleto: boleto && boleto.ID, codBaixa: resultado.cod_baixa });
 				r.baixados += 1;
 			});
 		} catch (e) {
@@ -195,6 +195,17 @@ async function processar(conv, perfil, { retornoId = null } = {}) {
 	}
 	for (const a of r.avisos) await avisar(conv, { titulo: 'Cobrança registrada', mensagem: a.mensagem, registroId: a.titulo || null });
 	return r;
+}
+
+/** Título com índice financeiro: avisa quando o banco recebeu outro valor que não o corrigido. Devolve o texto do evento. */
+function avisarIndice(r, titulo, ident, baixa) {
+	const d = baixa.diferenca_indice;
+	if (!d) return '';
+	const texto = ` Valor corrigido pelo índice financeiro: de R$ ${b.moeda(d.original)} para R$ ${b.moeda(d.corrigido)}.`;
+	if (Math.abs(d.diferenca) < 0.01) return texto;
+	const aviso = d.diferenca < 0 ? `R$ ${b.moeda(-d.diferenca)} a menos que o valor corrigido, lançados como desconto` : `R$ ${b.moeda(d.diferenca)} a mais que o valor corrigido, lançados como multa`;
+	r.avisos.push({ titulo, mensagem: `O ${ident} foi baixado pelo retorno do banco com ${aviso}.${texto}` });
+	return `${texto} O banco recebeu ${aviso}.`;
 }
 
 /** Tarifa do banco: título a pagar já baixado na conta (fornecedor, plano e centro da tarifa do tipo de recebimento). */

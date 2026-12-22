@@ -16,6 +16,7 @@ const { normalizarCst } = require('./blocoC');
  *   - chave de acesso inválida (tamanho ou dígito verificador) em NF-e, NFC-e e CT-e;
  *   - unidade usada no documento sem conversão no cadastro do produto;
  *   - CT-e sem participante;
+ *   - problemas do CIAP (bem sem conta contábil, centro de custo ou nota; crédito sem o código do ajuste);
  *   - problemas do bloco E, H e 1 (ajuste com código inválido, obrigação sem código de receita, inventário não
  *     encerrado ou fora do prazo, conta do inventário faltando) e qualquer erro do escritor (campo obrigatório vazio,
  *     tamanho, formato);
@@ -33,7 +34,7 @@ const TRIBUTACOES = new Set(['00', '02', '10', '15', '20', '30', '40', '41', '50
 
 const REGISTROS = {
 	'0000': 'Empresa', '0002': 'Empresa', '0005': 'Empresa', '0100': 'Contador', '0150': 'Participantes (clientes e fornecedores)',
-	'0190': 'Unidades', '0200': 'Produtos e serviços', '0205': 'Produtos e serviços', '0220': 'Unidades dos produtos', '0400': 'Transações',
+	'0190': 'Unidades', '0200': 'Produtos e serviços', '0205': 'Produtos e serviços', '0220': 'Unidades dos produtos', '0300': 'CIAP', '0305': 'CIAP', '0600': 'CIAP', '0400': 'Transações',
 	'0450': 'Informações complementares', '0460': 'Observações', '0500': 'Plano de contas',
 	C100: 'Notas fiscais', C101: 'Notas fiscais (DIFAL)', C110: 'Notas fiscais', C113: 'Notas fiscais', C120: 'Importação', C170: 'Itens das notas',
 	C176: 'Ressarcimento de ST', C190: 'Resumo das notas', C195: 'Ajustes das notas', C197: 'Ajustes das notas', C500: 'Contas de energia, água e gás',
@@ -42,7 +43,7 @@ const REGISTROS = {
 	E112: 'Ajustes da apuração do ICMS', E113: 'Ajustes da apuração do ICMS', E115: 'Apuração do ICMS', E116: 'Obrigações do ICMS',
 	E200: 'Apuração da ST', E210: 'Apuração da ST', E220: 'Ajustes da ST', E250: 'Obrigações da ST', E300: 'Apuração do DIFAL/FCP',
 	E310: 'Apuração do DIFAL/FCP', E311: 'Ajustes do DIFAL/FCP', E316: 'Obrigações do DIFAL/FCP', E500: 'Apuração do IPI', E510: 'Apuração do IPI',
-	E520: 'Apuração do IPI', E530: 'Ajustes do IPI', H005: 'Inventário', H010: 'Inventário', H020: 'Inventário', 1010: 'Outras informações',
+	E520: 'Apuração do IPI', E530: 'Ajustes do IPI', G110: 'CIAP', G125: 'CIAP', G130: 'CIAP', G140: 'CIAP', H005: 'Inventário', H010: 'Inventário', H020: 'Inventário', 1010: 'Outras informações',
 	1700: 'Documentos em formulário', 1710: 'Documentos em formulário', 1900: 'Apuração em separado', 1920: 'Apuração em separado',
 	1921: 'Apuração em separado', 1926: 'Apuração em separado', ESPELHO: 'Espelho fiscal', NOTA: 'Notas fiscais',
 };
@@ -181,7 +182,7 @@ function traduzir(a) {
 		[/item sem CST/, 'Item sem o CST do ICMS: foi usado 090 (outras).'],
 		[/inutilização .* fora da faixa/, 'Inutilização fora da faixa de números usada no período (não entra nos documentos em formulário).'],
 		[/dia de vencimento/, m.charAt(0).toUpperCase() + m.slice(1) + '.'],
-		[/conta .* não existe no plano contábil/, 'Conta contábil do inventário não existe no plano contábil.'],
+		[/conta .* não existe no plano contábil/, 'Conta contábil do inventário ou do CIAP não existe no plano contábil.'],
 	];
 	for (const [re, t] of tabela) if (re.test(m)) return t;
 	return m.charAt(0).toUpperCase() + m.slice(1) + (/[.!?]$/.test(m) ? '' : '.');

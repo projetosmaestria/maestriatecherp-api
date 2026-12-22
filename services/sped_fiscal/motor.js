@@ -9,6 +9,7 @@ const bloco0 = require('./bloco0');
 const blocoC = require('./blocoC');
 const blocoD = require('./blocoD');
 const blocoE = require('./blocoE');
+const blocoG = require('./blocoG');
 const blocoH = require('./blocoH');
 const bloco1 = require('./bloco1');
 
@@ -18,14 +19,15 @@ const bloco1 = require('./bloco1');
  * Lê o espelho fiscal do período (espelho.ler), monta os blocos C e D (que citam participantes, itens, unidades,
  * naturezas e textos no coletor de referências), o bloco E a partir dos registros C e D já montados (o E110 fecha com o
  * arquivo), o H a partir do inventário escolhido e o 1; só então o bloco 0, com o que foi citado (inclusive os itens e
- * a conta do inventário), e completa o H010 com a unidade do 0200 e a conta do 0500. Blocos G e K saem vazios (etapa 4).
+ * a conta do inventário), e completa o H010 com a unidade do 0200 e a conta do 0500. O bloco G (CIAP,
+ * etapa 4a) é montado antes do E, porque o crédito entra na apuração como ajuste (E111). O bloco K sai vazio.
  *
  * ctx = { filial, ano, mes, opcoes }; opções (padrões em blocoC.OPCOES_PADRAO e nas descrições de blocoE/H/1):
  *   finalidade, perfil, apuracaoIpi, clasEstabInd, contador, notasServico, regimeST, gerarC176, gerarC101, gerarC120,
  *   documentosReferenciados, creditoPresumido, denegadas, informarPisCofins, saldoCredorAnterior, saldosAnteriores,
  *   ajustesApuracao, informacoesAdicionais, ajustesSt, ajustesDifal, ufsSubstituto, codigosReceita, ajustesIpi,
  *   inventario, motivoInventario, contaInventario, cstInventario, aliquotaInterna, documentosPapel, subApuracoes.
- * Opcional (testes): ctx.leiaute, ctx.dados (espelho já lido), ctx.parametros, ctx.inventario, ctx.inutilizacoes.
+ * Opcional (testes): ctx.leiaute, ctx.dados (espelho já lido), ctx.parametros, ctx.inventario, ctx.inutilizacoes, ctx.ciap.
  */
 
 const PRI = bancoEmpresa.banco('principal');
@@ -42,7 +44,7 @@ function periodo(ano, mes) {
 
 // Parâmetros da empresa usados pelo bloco E, H e 1 (utils/parametros_catalogo.js, assunto sped_fiscal)
 const COLUNAS_EMPRESA = ['SPED_E116', 'SPED_E250', 'SPED_E316_DIFAL', 'SPED_E316_FCP', 'SPED_REG1926', 'SPED_PERFIL_EMPRESA'];
-const COLUNAS_PARAMETROS = ['sped_dia_venc_icms', 'sped_dia_venc_st', 'sped_dia_venc_difal', 'sped_cod_or_e116', 'sped_conta_inventario'];
+const COLUNAS_PARAMETROS = ['sped_dia_venc_icms', 'sped_dia_venc_st', 'sped_dia_venc_difal', 'sped_cod_or_e116', 'sped_conta_inventario', 'sped_ajuste_ciap'];
 
 async function lerParametros(filial) {
 	const parametrosCliente = require('../../utils/parametros_cliente');
@@ -58,12 +60,13 @@ async function lerParametros(filial) {
 		codRec1926: texto(x.SPED_REG1926), perfil: texto(x.SPED_PERFIL_EMPRESA).toUpperCase(),
 		diaVencIcms: dia(x.sped_dia_venc_icms), diaVencSt: dia(x.sped_dia_venc_st), diaVencDifal: dia(x.sped_dia_venc_difal),
 		codOrIcms: texto(x.sped_cod_or_e116) || '000', contaInventario: Number(x.sped_conta_inventario) || null,
+		ajusteCiap: texto(x.sped_ajuste_ciap).toUpperCase(),
 	};
 }
 
 /**
  * Monta o arquivo inteiro. Devolve { dtIni, dtFin, codVer, texto, qtdLinhas, totais, erros (do escritor), avisos,
- * bloqueios (dos blocos E, H e 1), resumo, apuracao (E110, ST, DIFAL/FCP, IPI), registros }.
+ * bloqueios (dos blocos G, E, H e 1), resumo, apuracao (E110, ST, DIFAL/FCP, IPI), registros }.
  */
 async function gerar(ctx) {
 	const { filial, ano, mes } = ctx;
@@ -79,7 +82,10 @@ async function gerar(ctx) {
 	const d = blocoD.montar(base, c.grupos, dados, ref);
 	const cd = [...c.registros, ...d.registros];
 	const ufPropria = texto((dados.empresa || {}).ESTADO).toUpperCase();
-	const e = blocoE.montar({ dtIni, dtFin, ufPropria, opcoes, parametros, codVer: lay.codVer, beneficios: dados.beneficios || new Map() }, cd);
+	const g = await blocoG.montar({ filial, dtIni, dtFin, ufPropria, empresa: dados.empresa || {}, opcoes, parametros, ciap: ctx.ciap }, ref, cd);
+	if (g.registros.length && !lay.registros.has('G110')) throw new leiaute.ErroLeiaute('O leiaute do SPED Fiscal no banco não tem o bloco G (CIAP): aplique de novo o scripts_banco/script_sped_leiaute.sql.');
+	const opcoesE = g.ajuste ? { ...opcoes, ajustesApuracao: [...(opcoes.ajustesApuracao || []), g.ajuste] } : opcoes;
+	const e = blocoE.montar({ dtIni, dtFin, ufPropria, opcoes: opcoesE, parametros, codVer: lay.codVer, beneficios: dados.beneficios || new Map() }, cd);
 	const h = await blocoH.montar({ filial, dtIni, dtFin, opcoes: { ...opcoes, perfil }, parametros, inventario: ctx.inventario }, ref, dados, blocoC.normalizarCst);
 	const um = await bloco1.montar({ filial, dtIni, dtFin, codVer: lay.codVer, opcoes, parametros, beneficios: dados.beneficios || new Map(), inutilizacoes: ctx.inutilizacoes }, cd);
 	const b0 = await bloco0.montar({ ...base, opcoes: { ...opcoes, perfil } }, ref);
@@ -90,21 +96,40 @@ async function gerar(ctx) {
 	escritor.bloco('C', c.registros);
 	escritor.bloco('D', d.registros);
 	escritor.bloco('E', e.registros);
+	escritor.bloco('G', g.registros);
 	escritor.bloco('H', h.registros);
 	escritor.bloco('1', um.registros);
 	const arquivo = escritor.finalizar();
 	return {
 		dtIni, dtFin, codVer: lay.codVer, perfil, ...arquivo,
-		avisos: [...b0.avisos, ...c.avisos, ...d.avisos, ...e.avisos, ...h.avisos, ...um.avisos],
-		bloqueios: [...e.bloqueios, ...h.bloqueios, ...um.bloqueios],
-		resumo: { ...c.resumo, ...d.resumo, inventario: h.resumo },
+		avisos: [...b0.avisos, ...c.avisos, ...d.avisos, ...g.avisos, ...e.avisos, ...h.avisos, ...um.avisos],
+		bloqueios: [...g.bloqueios, ...e.bloqueios, ...h.bloqueios, ...um.bloqueios],
+		resumo: { ...c.resumo, ...d.resumo, inventario: h.resumo, ciap: g.resumo },
 		apuracao: e.apuracao,
-		registros: [...b0.registros, ...cd, ...e.registros, ...h.registros, ...um.registros],
+		registros: [...b0.registros, ...cd, ...e.registros, ...g.registros, ...h.registros, ...um.registros],
 		dados,
 	};
+}
+
+/**
+ * CIAP do período sem montar o arquivo inteiro (tela do CIAP e "CIAP parcelas do período" do SPED Fiscal): índice de
+ * participação calculado do espelho e o bloco G. Devolve { dtIni, dtFin, indice, g (o de blocoG.montar) }.
+ */
+async function apurarCiap(ctx) {
+	const { dtIni, dtFin } = periodo(ctx.ano, ctx.mes);
+	const base = { filial: ctx.filial, dtIni, dtFin, codVer: '020', opcoes: { ...blocoC.OPCOES_PADRAO, ...(ctx.opcoes || {}) } };
+	const dados = ctx.dados || await espelho.ler(base);
+	const ref = new Referencias();
+	const c = blocoC.montar(base, dados, ref);
+	const d = blocoD.montar(base, c.grupos, dados, ref);
+	const cd = [...c.registros, ...d.registros];
+	const parametros = ctx.parametros || await lerParametros(ctx.filial);
+	const ufPropria = texto((dados.empresa || {}).ESTADO).toUpperCase();
+	const g = await blocoG.montar({ ...base, ufPropria, empresa: dados.empresa || {}, parametros, ciap: ctx.ciap }, new Referencias(), cd);
+	return { dtIni, dtFin, indice: blocoG.indiceParticipacao(cd), g };
 }
 
 /** Compatibilidade com a parte 2b (testes): o arquivo inteiro. */
 const gerarParcial = gerar;
 
-module.exports = { gerar, gerarParcial, periodo, lerParametros, COLUNAS_PARAMETROS };
+module.exports = { gerar, apurarCiap, gerarParcial, periodo, lerParametros, COLUNAS_PARAMETROS };
