@@ -28,6 +28,8 @@ async function preparar() {
 const comShopping = () => !!shoppingDoBanco.get(bancoEmpresa.chave());
 const LOC_IMOB = "FROM locacao_imoveis li JOIN locacoes l ON l.ID_LOCACAO = li.LIG_ID_LOCACAO WHERE li.TIPO_IMOVEL = 'B' AND li.LIG_ID_IMOVEL = b.ID_BOX AND l.ATIVO = 'True'";
 const LOC_SHP = "FROM shp_locacoes_box sb JOIN shp_locacoes sl ON sl.ID_LOCACAO = sb.ID_LOCACAO WHERE sb.ID_BOX = b.ID_BOX AND sl.ATIVO = 'S'";
+// Só as locações das empresas liberadas ao usuário (null = todas); no Shopping o box pode ter uma locação ativa em cada empresa
+const daEmpresa = (liberadas) => (!liberadas ? '' : (liberadas.length ? ` AND sl.ID_FILIAL IN (${liberadas.map(Number).join(',')})` : ' AND 1 = 0'));
 const ouShopping = (imob, shp) => (comShopping() ? `COALESCE(${imob}, ${shp})` : imob);
 
 // Expressões (o apelido da tabela principal é "b")
@@ -39,19 +41,20 @@ const SQL = {
 	proprietarioNome: () => `(SELECT TRIM(f.RAZAO_SOCIAL) FROM box_socios s JOIN ${publico()}.cad_forn f ON f.CODIGO = s.LIG_CODIGO_SOCIO WHERE s.LIG_ID_BOX = b.ID_BOX ORDER BY s.PRINCIPAL = 'True' DESC, s.QUOTA_SOCIO DESC, s.ID_CONTROLE LIMIT 1)`,
 	proprietarios: () => `(SELECT GROUP_CONCAT(TRIM(f.RAZAO_SOCIAL) SEPARATOR ', ') FROM box_socios s JOIN ${publico()}.cad_forn f ON f.CODIGO = s.LIG_CODIGO_SOCIO WHERE s.LIG_ID_BOX = b.ID_BOX)`,
 	qtdProprietarios: () => '(SELECT COUNT(*) FROM box_socios s WHERE s.LIG_ID_BOX = b.ID_BOX)',
-	// Locação ativa mais recente do imóvel (Imobiliária > Contratos de locação)
-	locacaoCodigo: () => ouShopping(`(SELECT l.ID_LOCACAO ${LOC_IMOB} ORDER BY l.ID_LOCACAO DESC LIMIT 1)`, `(SELECT sl.ID_LOCACAO ${LOC_SHP} ORDER BY sl.ID_LOCACAO DESC LIMIT 1)`),
-	locatarioNome: () => ouShopping(
+	// Locação ativa mais recente do imóvel (Imobiliária > Contratos de locação; Shopping > Locações)
+	locacaoCodigo: (liberadas = null) => ouShopping(`(SELECT l.ID_LOCACAO ${LOC_IMOB} ORDER BY l.ID_LOCACAO DESC LIMIT 1)`, `(SELECT sl.ID_LOCACAO ${LOC_SHP}${daEmpresa(liberadas)} ORDER BY sl.ID_LOCACAO DESC LIMIT 1)`),
+	// No Shopping, os locatários de todas as locações ativas do box (sem repetir)
+	locatarioNome: (liberadas = null) => ouShopping(
 		`(SELECT TRIM(c.NOME) FROM locacao_imoveis li JOIN locacoes l ON l.ID_LOCACAO = li.LIG_ID_LOCACAO JOIN ${publico()}.cad_clie c ON c.CODIGO = l.LIG_ID_LOCATARIO WHERE li.TIPO_IMOVEL = 'B' AND li.LIG_ID_IMOVEL = b.ID_BOX AND l.ATIVO = 'True' ORDER BY l.ID_LOCACAO DESC LIMIT 1)`,
-		`(SELECT TRIM(c.NOME) FROM shp_locacoes_box sb JOIN shp_locacoes sl ON sl.ID_LOCACAO = sb.ID_LOCACAO JOIN ${publico()}.cad_clie c ON c.CODIGO = sl.ID_LOCATARIO WHERE sb.ID_BOX = b.ID_BOX AND sl.ATIVO = 'S' ORDER BY sl.ID_LOCACAO DESC LIMIT 1)`),
+		`(SELECT GROUP_CONCAT(DISTINCT TRIM(c.NOME) ORDER BY sl.ID_LOCACAO DESC SEPARATOR ', ') FROM shp_locacoes_box sb JOIN shp_locacoes sl ON sl.ID_LOCACAO = sb.ID_LOCACAO JOIN ${publico()}.cad_clie c ON c.CODIGO = sl.ID_LOCATARIO WHERE sb.ID_BOX = b.ID_BOX AND sl.ATIVO = 'S'${daEmpresa(liberadas)})`),
 	locacaoAtiva: () => `IF(EXISTS(SELECT 1 ${LOC_IMOB})${comShopping() ? ` OR EXISTS(SELECT 1 ${LOC_SHP})` : ''}, 'S', 'N')`,
 	contratoAdmAtivo: () => "IF(EXISTS(SELECT 1 FROM contrato_adm ca WHERE ca.TIPO_IMOVEL = 'B' AND ca.LIG_ID_IMOVEL = b.ID_BOX AND ca.ATIVO = 'True'), 'S', 'N')",
 	anexos: () => '(SELECT COUNT(*) FROM anexos_box a WHERE a.LIG_ID_BOX = b.ID_BOX)',
 	ativo: () => "IF(b.ATIVO = 'True', 'S', 'N')",
 };
 
-/** Campos do filtro avançado. */
-function campos() {
+/** Campos do filtro avançado (liberadas: empresas do usuário, para o locatário das locações do Shopping). */
+function campos(liberadas = null) {
 	return {
 		identificacao: { rotulo: 'Identificação do imóvel', grupo: 'Identificação', tipo: 'texto', sql: 'b.NUMERO' },
 		codigo: { rotulo: 'Código', grupo: 'Identificação', tipo: 'numero', sql: 'b.ID_BOX' },
@@ -65,7 +68,7 @@ function campos() {
 		proprietario_principal: { rotulo: 'Proprietário principal', grupo: 'Proprietários', tipo: 'texto', sql: `COALESCE(${SQL.proprietarioNome()}, '')` },
 		qtd_proprietarios: { rotulo: 'Quantidade de proprietários', grupo: 'Proprietários', tipo: 'numero', sql: SQL.qtdProprietarios() },
 		locacao_ativa: { rotulo: 'Com contrato de locação ativo', grupo: 'Locação', tipo: 'sn', sql: SQL.locacaoAtiva() },
-		locatario: { rotulo: 'Locatário atual', grupo: 'Locação', tipo: 'texto', sql: `COALESCE(${SQL.locatarioNome()}, '')` },
+		locatario: { rotulo: 'Locatário atual', grupo: 'Locação', tipo: 'texto', sql: `COALESCE(${SQL.locatarioNome(liberadas)}, '')` },
 		contrato_adm_ativo: { rotulo: 'Com contrato de administração ativo', grupo: 'Locação', tipo: 'sn', sql: SQL.contratoAdmAtivo() },
 		valor_locacao: { rotulo: 'Valor sugerido para locação', grupo: 'Valores', tipo: 'numero', sql: 'COALESCE(b.VALOR_LOCACAO_SUGERIDO, 0)' },
 		data_alteracao_valor: { rotulo: 'Data da última alteração do valor', grupo: 'Valores', tipo: 'data', sql: 'b.DATA_ALTERACAO_VALOR' },

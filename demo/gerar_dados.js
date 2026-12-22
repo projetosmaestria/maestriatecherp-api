@@ -153,6 +153,7 @@ const ETAPAS = [
   ['Pedagogia > Transferências: duas transferências entre turmas pela API (manhã → noite, que pode ser desfeita; sábado → manhã, bloqueada porque o aluno já entrou numa chamada lançada por SQL) e a observação de uma alterada', require('./dados/pedagogia_transferencias')],
   ['Pedagogia > Atividade extra classe: tipos Oficina, Palestra e Curso livre (status) por SQL; cinco atividades com aulas, matrículas (uma inativa, uma atividade lotada), chamadas (uma corrigida) e uma atividade concluída pela API', require('./dados/pedagogia_extra_classe')],
   ['Pedagogia > Dashboard: três pré-pautas manuais sem chamada na turma da manhã (duas em dias passados e uma hoje) pela API e o link de BI do usuário de demonstração por SQL', require('./dados/pedagogia_painel')],
+  ['Contratos com o módulo Pedagógico (liga o módulo): cinco contratos de matrícula com curso, apostila e condições por item (por SQL, como o desktop) — dois em aberto para autorizar, um autorizado com os títulos, um com a matrícula paga (estorno bloqueado) e um sem parcelas (pela API)', require('./dados/pedagogia_contratos')],
   ['Modelos de documentos: contrato (padrão, alterado: versão 2), orçamento da empresa 1 (padrão, liberado para todos), pedido liberado a um vendedor, pedido inativo um modelo HTML do desktop (config_impressao PV) importado com marcadores a revisar, ordem de serviço (com produto do cliente e check-lists na OS do demo), devolução e um modelo HTML de OS do desktop (pela API)', require('./dados/modelos_documentos')],
   ['Colaboradores: modelos de impressão do desktop fictícios e a liberação por colaborador (Carla, Rafael e Otávio, este com uma liberação órfã)', require('./dados/colaboradores_impressao')],
   ['Setores de estoque e classificações fiscais: setores com as marcações do desktop (site, dropship, BI, lote de produção), de outra empresa, inativo e sem uso (dados/base.js); NCMs vencida, sem descrição e usada por regra de IPI', require('./dados/setores_ncm')],
@@ -232,6 +233,8 @@ const ETAPAS = [
   ['Contábil: credencial da CBS (teste da credencial da raiz aceito pela Receita simulada, validação da integração concluída na produção restrita com os sete passos, tempos e respostas fictícias, e a troca para a Produção confirmada)', require('./dados/credencial_cbs')],
   ['Contábil: previsão e realização (condomínio fictício na empresa 12: resultado com o mesmo código reduzido nos planos contábil e financeiro, orçamentos do ano e do seguinte pela API, lotes do ano com encerramento nos meses encerrados, uma despesa sem previsão e o fundo de reserva fora do resultado)', require('./dados/previsto_realizado_contabil')],
   ['Contábil: planejamento e realização em publicidade (fundo de promoção fictício na empresa 12: grupo 5 no plano contábil, lotes do ano com patrocínio, recuperação de despesa e um estorno, contas marcadas e saldo anterior pela API)', require('./dados/publicidade')],
+  ['Parâmetros e Configurações, telas do Supervisor: relatórios impressos, custos e preços alterados com a composição do custo médio, acessos do SAX desktop, grupos de produtos das empresas 1 e 2 e o espelho dos CT-e desatualizado', require('./dados/parametros_supervisor')],
+  ['Shopping: módulo liberado à empresa do demo', require('./dados/shopping')],
 ];
 
 (async () => {

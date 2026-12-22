@@ -89,7 +89,7 @@
     },
     "/auth/acesso": {
       "get": {
-        "description": "Permissão do usuário de integração: livre (basta o token válido).",
+        "description": "Acesso vigente do usuário logado, consultado pelo SAX Web a cada página: <code>{ supervisor (S/N), restrito, acessado_por, permissoes: [códigos], tamanho_fonte, livraria, shopping, modulos: [contratados à parte] }</code>. <b>shopping</b>: módulo Shopping liberado à empresa (true/false; null quando não foi possível conferir).<br><br>Permissão do usuário de integração: livre (basta o token válido).",
         "responses": {
           "200": {
             "description": "OK"
@@ -13454,7 +13454,10 @@
     },
     "/colaborador/{id}/xkey_usuario": {
       "get": {
-        "description": "Permissão do usuário de integração: <b>003.01</b>.",
+        "tags": [
+          "Colaboradores"
+        ],
+        "description": "Usuário da Xkey vinculado ao colaborador e os usuários da Xkey ligados ao CNPJ da empresa: { disponivel, vinculo, usuarios }. Permissão 003.02 (Funcionários / Indicações, Novo); 403 sem ela, 404 colaborador inexistente.<br><br>Permissão do usuário de integração: <b>003.01</b>.",
         "parameters": [
           {
             "name": "id",
@@ -13468,9 +13471,6 @@
             "description": ""
           }
         },
-        "tags": [
-          "Colaboradores"
-        ],
         "summary": "Consultar - Colaboradores",
         "security": [
           {
@@ -13479,7 +13479,10 @@
         ]
       },
       "put": {
-        "description": "Permissão do usuário de integração: <b>003.03</b>.",
+        "tags": [
+          "Colaboradores"
+        ],
+        "description": "Altera o usuário da Xkey do colaborador, usado no login pela conta Xkey: { xkey_usuario_id } (null ou 0 tira o vínculo). Só supervisor ou acesso restrito (403). 404 colaborador inexistente, 409 usuário já vinculado a outro colaborador, 422 usuário inválido ou fora do CNPJ da empresa.<br><br>Permissão do usuário de integração: <b>003.03</b>.",
         "parameters": [
           {
             "name": "id",
@@ -13493,9 +13496,6 @@
             "description": ""
           }
         },
-        "tags": [
-          "Colaboradores"
-        ],
         "summary": "Alterar - Colaboradores",
         "security": [
           {
@@ -15697,6 +15697,44 @@
         ]
       }
     },
+    "/pedidos_venda/contratos/carne": {
+      "get": {
+        "tags": [
+          "Pedidos de venda"
+        ],
+        "description": "Carnê de pagamento de até 10 contratos (<code>ids</code> separados por vírgula), do módulo Pedagógico: parcelas com título sem nada pago (vencimento, valor, bônus de pontualidade), aluno, responsável e empresa. <code>sem_parcelas</code> lista os contratos sem parcela em aberto (422 se nenhum tiver). Exige 017.08 (em aberto) ou 019.07 (finalizado).<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Consultar - Pedidos de venda",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
     "/pedidos_venda/{id}/contrato/titulos": {
       "get": {
         "tags": [
@@ -15825,7 +15863,7 @@
         "tags": [
           "Pedidos de venda"
         ],
-        "description": "Se alguma empresa liberada ao usuário tem a assinatura eletrônica ligada . Orçamentos e pedidos só mostram o item \"Assinatura eletrônica\" com ela ativa, como o desktop.<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "description": "null0<br><br>Permissão do usuário de integração: <b>019.03</b>.",
         "responses": {
           "200": {
             "description": "OK"
@@ -15877,7 +15915,7 @@
         "tags": [
           "Pedidos de venda"
         ],
-        "description": "null0<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "description": "D4Sign: cofres da conta (GET /safes) e as pastas (GET /folders/{cofre}/find) do cofre pedido em ?cofre= ou, sem ele, do cofre padrão da empresa (Integrações > D4Sign) ou do primeiro. Resposta { cofres: [{ uuid, nome }], pastas: [{ uuid, nome }], cofre, pasta, cofre_padrao, pasta_padrao }. 409 sem a D4Sign ativa na empresa do registro. Exige 017.86.<br><br>Permissão do usuário de integração: <b>019.03</b>.",
         "parameters": [
           {
             "name": "id",

@@ -66,6 +66,21 @@ Atualiza o faturamento pelo que a SEFAZ responde: autorizada completa uma nota `
 "não consta" (217) libera uma emissão que estava `T`/`P` (`R`). Faturamento que ficou sem chave (resposta perdida): na NFC-e a chave é recuperada pelo
 número e série (`/api/v1/consultar`); na NF-e informe `chave_acesso` (44 dígitos), que precisa ser do CNPJ da empresa e do número da nota.
 
+## Notas de débito e de crédito (Reforma Tributária)
+
+O tipo vem da transação (`transacoes.TIPO_NOTA_DEBITO` / `TIPO_NOTA_CREDITO`, valores do desktop, lista em `utils/notas_debito_credito.js`):
+
+| Coluna preenchida | `finalidade` | Campo do tipo |
+|---|---|---|
+| `TIPO_NOTA_DEBITO` | 6 | `tipo_nota_debito` 01 a 09 (tpNFDebito) |
+| `TIPO_NOTA_CREDITO` | 5 | `tipo_nota_credito` 01 a 06 (tpNFCredito) |
+
+- Só o débito MULTA_JUROS leva pagamentos e cobrança; os demais saem com pagamento 90, sem valor e sem cobrança.
+- Todos os itens precisam do IBS/CBS calculado. Tipo gravado fora da lista e nota de débito/crédito em NFC-e são recusados (422).
+- **A confirmar com o SysNF:** o guia público (`SysNF-API.md`, conferido em 22/12/2026) não documenta a finalidade 5 nem a 6,
+  `tipo_nota_debito`, `tipo_nota_credito` ou `pagamentos_antecipados`. `tipo_nota_credito` segue o nome do campo do débito.
+  Emita em homologação e confira `finNFe` e `tpNFCredito` no XML antes de usar em produção.
+
 ## Diferenças em relação ao desktop e limitações
 
 - Sem IBS/CBS (reforma tributária), sem desoneração de ICMS (`vICMSDeson`/`motDesICMS`) e sem exportação/exterior: a conferência recusa antes de enviar.
