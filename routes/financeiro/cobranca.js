@@ -68,7 +68,7 @@ router.get('/tipos_recebimento', verificarjwt, (req, res) => {
 router.get('/cartas', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Financeiro'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Modelos de carta de cobrança da empresa (configuracao_carta_cobranca), com o formato e se podem ser enviados pelo SAX Web (e-mail HTML, WhatsApp texto e modelos aprovados do XKEYchat); <code>limite</code> de envios por vez e <code>whatsapp</code> (XKEYchat ativo para a empresa). Exige 113.01.` */
+    /* #swagger.description = `Modelos de carta de cobrança da empresa (configuracao_carta_cobranca), com o formato e se podem ser enviados pelo SAX Web (e-mail HTML, WhatsApp texto e modelos aprovados do XKEYchat); <code>limite</code> de envios por vez e <code>whatsapp</code> (XKEYchat ativo para a empresa). Exige 113.01, 102.20 ou 033.20.` */
     /* #swagger.parameters['filial'] = { in: 'query', type: 'integer', required: true } */
     envio.cartas(req, res);
 });
@@ -89,10 +89,18 @@ router.post('/carta/enviar', verificarjwt, (req, res) => {
     envio.enviarCarta(req, res);
 });
 
+router.post('/boleto/situacao', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Financeiro'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Como está o boleto de cada título: <code>motivo</code> quando não há 2ª via (não gerado, recebido), se está vencido, os dias de atraso, o valor registrado no boleto e o valor atualizado com os juros e a multa do tipo de recebimento. Com <code>nota: true</code> e um só título, traz as parcelas em aberto da mesma nota. Nada é gravado. Exige 113.01, 102.20 ou 033.20; sem a 113.01, só os títulos que o usuário vê em Recebimentos.` */
+    /* #swagger.parameters['body'] = { in: 'body', schema: { codigos: [101, 102], nota: false } } */
+    acoes.situacaoBoletos(req, res);
+});
+
 router.post('/boleto/pdf', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Financeiro'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `2ª via dos boletos em PDF (um por página), redesenhados a partir da linha digitável gravada pelo SAX desktop. Título sem boleto gerado ou já recebido responde 422 com a lista. Marca o boleto como impresso. Até 200 por vez. Exige 113.01.` */
+    /* #swagger.description = `2ª via dos boletos em PDF (um por página), redesenhados a partir da linha digitável gravada pelo SAX desktop. Título sem boleto gerado ou já recebido responde 422 com a lista. Marca o boleto como impresso. Até 200 por vez. Exige 113.01 ou 102.20 (sem a 113.01, só os títulos que o usuário vê em Recebimentos).` */
     /* #swagger.parameters['body'] = { in: 'body', schema: { codigos: [101, 102] } } */
     acoes.boletoPdf(req, res);
 });
@@ -100,7 +108,7 @@ router.post('/boleto/pdf', verificarjwt, (req, res) => {
 router.post('/boleto/enviar', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Financeiro'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Envia a 2ª via do boleto em PDF por e-mail ou WhatsApp, com o texto do modelo de carta (opcional). E-mail grava a data do envio, STATUS_ENVIO_EMAIL e impresso; WhatsApp grava ct_receb_envios; os dois, o histórico de cobrança quando a empresa usa o histórico automático. E-mail exige também 033.20. Exige 113.01.` */
+    /* #swagger.description = `Envia a 2ª via do boleto em PDF por e-mail ou WhatsApp, com o texto do modelo de carta (opcional). E-mail grava a data do envio, STATUS_ENVIO_EMAIL e impresso; WhatsApp grava ct_receb_envios; os dois, o histórico de cobrança quando a empresa usa o histórico automático. E-mail exige 033.20; WhatsApp, 113.01 ou 102.20 (sem a 113.01, só os títulos que o usuário vê em Recebimentos).` */
     /* #swagger.parameters['body'] = { in: 'body', schema: { codigos: [101, 102], canal: 'whatsapp', carta: 7 } } */
     envio.enviarBoleto(req, res);
 });
@@ -108,7 +116,7 @@ router.post('/boleto/enviar', verificarjwt, (req, res) => {
 router.get('/cabecalho', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Financeiro'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Dados da empresa (razão social, CNPJ, inscrição, endereço, bairro, cidade, UF, CEP e telefone) para preencher o cabeçalho da duplicata (desktop: F4 "Cabeçalho..."). Só empresa liberada. Nada é gravado. Exige 113.01.` */
+    /* #swagger.description = `Dados da empresa (razão social, CNPJ, inscrição, endereço, bairro, cidade, UF, CEP e telefone) para preencher o cabeçalho da duplicata (desktop: F4 "Cabeçalho..."). Só empresa liberada. Nada é gravado. Exige 113.01 ou 102.20 (sem a 113.01, só os títulos que o usuário vê em Recebimentos).` */
     /* #swagger.parameters['filial'] = { in: 'query', type: 'integer', required: true } */
     impressos.cabecalho(req, res);
 });
@@ -116,7 +124,7 @@ router.get('/cabecalho', verificarjwt, (req, res) => {
 router.post('/duplicata', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Financeiro'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Dados das duplicatas dos títulos (ou de uma duplicata agrupada, com <code>agrupar: true</code>, só para o mesmo cliente e vencimento) e marca os títulos com duplicata impressa. Com <code>cabecalho</code> (razão social preenchida), os dados do emitente de todas as duplicatas saem do cabeçalho informado, só nesta impressão (desktop: F4 "Cabeçalho..."; 422 com <code>erros</code> se algum campo for inválido). O PDF é montado pelo front. Exige 113.01.` */
+    /* #swagger.description = `Dados das duplicatas dos títulos (ou de uma duplicata agrupada, com <code>agrupar: true</code>, só para o mesmo cliente e vencimento) e marca os títulos com duplicata impressa. Com <code>cabecalho</code> (razão social preenchida), os dados do emitente de todas as duplicatas saem do cabeçalho informado, só nesta impressão (desktop: F4 "Cabeçalho..."; 422 com <code>erros</code> se algum campo for inválido). O PDF é montado pelo front. Exige 113.01 ou 102.20 (sem a 113.01, só os títulos que o usuário vê em Recebimentos).` */
     /* #swagger.parameters['body'] = { in: 'body', schema: { codigos: [101, 102], agrupar: false, cabecalho: { razao_social: 'Empresa', cnpj: '00.000.000/0001-00', inscricao: '', endereco: 'Rua A, 10', bairro: 'Centro', cidade: 'Curitiba', estado: 'PR', cep: '80000-000', telefone: '' } } } */
     impressos.duplicata(req, res);
 });

@@ -1,6 +1,6 @@
 {
   "titulo": "Contratos e direitos autorais da Editora no SAX Web",
-  "descricao": "O módulo Editora ganhou sete telas. Em Contrato você autoriza, fatura, envia e reenvia cada edição, troca as edições da assinatura e emite boleto, duplicata e recibo. Em Direitos autorais, a Apuração calcula a base dos autores nas notas e a Comissão monta o lote, com as retenções, e gera os títulos a pagar. Também chegaram Relatórios de contrato, Exportar contratos, Panorama financeiro e Parâmetros gerais.\nOnde fica: Editora > Vendas > Contrato; Editora > Direitos autorais; Editora > Relatórios; Editora > Parâmetros > Parâmetros gerais.\nPermissão: Aba Venda e Faturamento: 017 (contratos e relatórios) e 017.64 (exportar). Editora: 475 (apuração), 476 (comissão) e 460 (parâmetros).",
+  "descricao": "O módulo Editora ganhou seis telas. Em Contrato você autoriza, fatura e emite boleto, duplicata e recibo. Em Direitos autorais, a Apuração calcula a base dos autores nas notas e a Comissão monta o lote, com as retenções, e gera os títulos a pagar. Também chegaram Relatórios de contrato, Exportar contratos e Parâmetros gerais.\nOnde fica: Editora > Vendas > Contrato; Editora > Direitos autorais; Editora > Relatórios; Editora > Parâmetros > Parâmetros gerais.\nPermissão: Aba Venda e Faturamento: 017 (contratos e relatórios) e 017.64 (exportar). Editora: 475 (apuração), 476 (comissão) e 460 (parâmetros).",
   "modulo": 10,
   "data_inicio": "2026-12-22",
   "data_fim": "2027-01-21",

@@ -5739,6 +5739,28 @@
         ]
       }
     },
+    "/contas_receber/recibo_modelos": {
+      "get": {
+        "tags": [
+          "Contas a receber"
+        ],
+        "description": "Empresas com modelo de recibo de recebimento que o usuário pode usar (0 = modelo de todas as empresas).<br><br>Permissão do usuário de integração: <b>102.01</b>.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Consultar - Contas a receber",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
     "/contas_receber/{id}/projuris": {
       "get": {
         "tags": [
@@ -6318,16 +6340,73 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "500": {
-            "description": "Internal Server Error"
+          "default": {
+            "description": ""
           }
         },
         "tags": [
           "Contas a receber"
         ],
+        "summary": "Consultar - Contas a receber",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/contas_receber/{id}/comprovante": {
+      "get": {
+        "tags": [
+          "Contas a receber"
+        ],
+        "description": "Dados do comprovante de pagamento de um título recebido: os títulos do cliente recebidos na mesma baixa, juros, desconto, formas de pagamento, troco e parcelas ainda em aberto. Títulos de empresa não liberada ficam de fora e parcial volta true. 409 se ainda não foi recebido. Exige 142.02.<br><br>Permissão do usuário de integração: <b>102.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "summary": "Consultar - Contas a receber",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/contas_receber/{id}/recibo/documento": {
+      "get": {
+        "tags": [
+          "Contas a receber"
+        ],
+        "description": "Recibo personalizado (Parâmetros > Modelos de documentos, tipo Recibo de recebimento): HTML pronto para o PDF. Sem modelo, usa o padrão da empresa; 422 quando não há nenhum. 409 se o título ainda não foi recebido. Exige 142.02.<br><br>Permissão do usuário de integração: <b>102.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "modelo",
+            "in": "query",
+            "type": "string",
+            "description": "Código do modelo."
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
         "summary": "Consultar - Contas a receber",
         "security": [
           {

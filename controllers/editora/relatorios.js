@@ -1,18 +1,16 @@
 const filiais = require('../../utils/filiais_usuario');
 const contratos = require('../../services/editora/relatorios/contratos');
 const exportacao = require('../../services/editora/relatorios/exportacao');
-const panorama = require('../../services/editora/relatorios/panorama');
 const { criarRota, permissao, pode } = require('./rota');
 
 /*
- * Editora > Relatórios gerenciais: relatórios de contrato e panorama financeiro (017.08) e exportar contratos (017.64).
+ * Editora > Relatórios gerenciais: relatórios de contrato (017.08) e exportar contratos (017.64).
  * Sem 019.26 (relatório de outros vendedores) o usuário vê só os contratos dele. Sempre nas empresas liberadas.
  */
 
 const CAMINHO = 'Aba Vendas &gt; 017 - Contratos/Orçamentos/O.S.';
 const PERMISSOES = {
 	contratos: permissao('017.08', 'Relatórios', 'emitir os relatórios de contratos', CAMINHO),
-	panorama: permissao('017.08', 'Relatórios', 'emitir o panorama financeiro', CAMINHO),
 	exportar: permissao('017.64', 'Exportação Excel', 'exportar os contratos', CAMINHO),
 };
 const DE_OUTROS = { codigo: '019.26' };
@@ -42,9 +40,3 @@ module.exports.exportarOpcoes = rota(PERMISSOES.exportar, 'carregar as opções 
 	res.json({ periodicos, status, cursos: await exportacao.cursos(), colunas: exportacao.COLUNAS, so_proprios: await proprioDe(req) ? 'S' : 'N' });
 });
 
-module.exports.panorama = rota(PERMISSOES.panorama, 'emitir o panorama financeiro', async (req, res) => {
-	res.json(await panorama.relatorio(req.query, { condicao: await condicaoPorEmpresa(req), proprio: await proprioDe(req) }));
-});
-module.exports.panoramaOpcoes = rota(PERMISSOES.panorama, 'carregar as opções do panorama', async (req, res) => {
-	res.json({ ...await panorama.opcoes(await condicaoPorEmpresa(req)), so_proprios: await proprioDe(req) ? 'S' : 'N' });
-});

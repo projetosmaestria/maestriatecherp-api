@@ -1,6 +1,6 @@
 # Editora: contratos, direitos autorais, relatórios e parâmetros gerais
 
-Migração de sete itens do menu Editora do SAX desktop para o SAX Web, em 22/12/2026.
+Migração de seis itens do menu Editora do SAX desktop para o SAX Web, em 22/12/2026.
 
 | Tela web | Desktop | Permissão | API |
 |---|---|---|---|
@@ -9,7 +9,6 @@ Migração de sete itens do menu Editora do SAX desktop para o SAX Web, em 22/12
 | `editora/copyright_commissions` | `ufrmComissaoDireitosAutorais` | 476 | `/editora/comissao_direitos` |
 | `editora/contract_reports` | `u_relatorioContratos` | 017.08 | `/editora/relatorio_contratos` |
 | `editora/contract_export` | `uFrmExportarContratosAssinaturas` | 017.64 | `/editora/exportar_contratos` |
-| `editora/financial_overview` | `u_relatorioPanoramaContratos` | 017.08 | `/editora/panorama_contratos` |
 | `editora/parameters` | `u_cadastroparametroEditora` | 460 | `/editora/parametros` |
 
 Sem mudança de estrutura no banco e sem script.
@@ -23,16 +22,12 @@ produto). Quem não tem a 019.26 vê só os contratos em que é o vendedor.
 |---|---|---|
 | Autorizar pedido de faturamento | 017.11 | `POST /editora/contratos/:id/autorizar` |
 | Faturar pedido autorizado | 019.16 | `GET/POST /editora/contratos/:id/faturar` |
-| Enviar e reenviar edição | 019.16 | `GET/POST /editora/contratos/:id/edicao/:sequencia/{enviar,reenviar}` |
-| Inserir ou trocar edições | 017.63 | `GET/PUT /editora/contratos/:id/edicoes/:periodico` |
 | Status, estorno, cancelamento, exclusão, impressão, observações | 017.56, 019.06, 019.25, 017.07, 017.08/019.07, 017.49, 017.20 | rotas de `/pedidos_venda` |
 | Boleto, e-mail, duplicata, recibo | 113.01, 033.20 | ações de Financeiro > Cobrança |
 
 O faturamento usa `services/vendas/faturar_pedido` com ganchos (`aceitaContrato`, `situacoes`, `aoCarregar`): mesma
-nota, mesmos títulos e mesma conferência do pedido. No envio de uma edição, o frete e o seguro entram na proporção do
-valor dela. O reenvio não consome o saldo do contrato, exige transação marcada para reenvio e guarda o motivo na
-observação da nota. Excluir ou cancelar a nota volta a situação do contrato; se ainda há edição enviada, ele fica
-faturado em parte.
+nota, mesmos títulos e mesma conferência do pedido. Excluir ou cancelar a nota volta a
+situação do contrato; se ainda há edição enviada, ele fica faturado em parte.
 
 O fim da vigência na lista é o lançamento da última edição (como a grade do desktop); no relatório é a data digitada no
 contrato, a mesma do filtro.
@@ -53,12 +48,12 @@ contrato, a mesma do filtro.
 3. Título da comissão na empresa do lote (o desktop gravava sempre na 1).
 4. Relatório de itens com o percentual real e modelo analítico de contratos com conteúdo (no desktop saía vazio).
 5. Exportação só com contratos TIPO 4 das empresas liberadas ao usuário e sem notas canceladas.
-6. Panorama com as consultas de faturado e recebido corrigidas (estavam trocadas em um dos grupos).
-7. Troca de edições só dentro do mesmo periódico, sem tirar edição enviada.
-8. Contrato faturado em parte pode ser faturado de novo.
+6. Contrato faturado em parte pode ser faturado de novo.
 
 ## Fora do escopo
 
+- Panorama financeiro (`u_relatorioPanoramaContratos`), enviar, reenviar e inserir ou trocar edições (017.63): marcados
+  como "não se aplica" no SAX Web em 22/12/2026. Continuam no desktop.
 - Impressão matricial do contrato (017.50): texto para impressora matricial; o PDF substitui.
 - Divisão do contrato em vários faturamentos (`MULTI_FATURAMENTO`) e gravação de `dados_exportacao`.
 - Lotes de envio (064), Edições (009), Planos (405), Condição de parcelamento (406): continuam no desktop. São eles, o
