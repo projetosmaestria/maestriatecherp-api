@@ -8,7 +8,8 @@
  *   { ativo: { accountHash, openfinanceId } }    cadastro com a conexão ativa: o vínculo é concluído com ele;
  *   { pendente: { accountHash, openfinanceLink } } o cadastro da própria conta ainda espera o consentimento: reenvia o link;
  *   null                                          nada aproveitável: segue o cadastro novo.
- * Só consultas (GET); falha de rede ou recusa do provedor viram null (o fluxo segue como antes).
+ * Só consultas (GET); falha de rede ou recusa do provedor viram null (o fluxo segue como antes). desligado: true = o
+ * cadastro está com o extrato desligado (ex.: pendente que a Xkey desligou para liberar a vaga): religar() antes de usar.
  */
 
 const MAX_CONSULTAS = 5;
@@ -28,6 +29,7 @@ function ativo(acc) {
 }
 
 const idDe = (acc) => acc.openfinanceId || acc.openFinanceId || '';
+const desligado = (acc) => (acc.statementActived === false ? { desligado: true } : {});
 const linkDe = (acc) => acc.openfinanceLink || acc.openFinanceLink || '';
 
 /**
@@ -85,22 +87,34 @@ async function procurar({ urlBase, headers, hashAtual, dados }) {
 		vistos.add(hashAtual);
 		consultas++;
 		const acc = await consultarConta(urlBase, headers, hashAtual);
-		if (acc && ativo(acc)) return { ativo: { accountHash: acc.accountHash || hashAtual, openfinanceId: idDe(acc) } };
-		if (acc && linkDe(acc)) return { pendente: { accountHash: acc.accountHash || hashAtual, openfinanceLink: linkDe(acc) } };
+		if (acc && ativo(acc)) return { ativo: { accountHash: acc.accountHash || hashAtual, openfinanceId: idDe(acc) }, ...desligado(acc) };
+		if (acc && linkDe(acc)) return { pendente: { accountHash: acc.accountHash || hashAtual, openfinanceLink: linkDe(acc) }, ...desligado(acc) };
 	}
 
 	// 2. Outro cadastro da mesma conta bancária no pagador (feito antes, por outro vínculo ou outro sistema)
 	const candidatos = listaContas(await obter(`${urlBase}/account`, headers))
 		.filter((acc) => acc && acc.accountHash && !vistos.has(acc.accountHash) && mesmaConta(acc, dados));
 	for (const cand of candidatos) {
-		if (ativo(cand)) return { ativo: { accountHash: cand.accountHash, openfinanceId: idDe(cand) } };
+		if (ativo(cand)) return { ativo: { accountHash: cand.accountHash, openfinanceId: idDe(cand) }, ...desligado(cand) };
 		// A lista nem sempre traz a situação da conexão: confere o cadastro
 		if (consultas >= MAX_CONSULTAS) break;
 		consultas++;
 		const acc = await consultarConta(urlBase, headers, cand.accountHash);
-		if (acc && ativo(acc)) return { ativo: { accountHash: acc.accountHash || cand.accountHash, openfinanceId: idDe(acc) } };
+		if (acc && ativo(acc)) return { ativo: { accountHash: acc.accountHash || cand.accountHash, openfinanceId: idDe(acc) }, ...desligado(acc) };
 	}
 	return null;
 }
 
-module.exports = { procurar, ativo, mesmaConta };
+/** Liga de novo o extrato do cadastro (PUT /account/{hash}). Devolve false se a TecnoSpeed recusar ou não responder. */
+async function religar({ urlBase, headers, accountHash }) {
+	try {
+		const r = await fetch(`${urlBase}/account/${encodeURIComponent(accountHash)}`, { method: 'PUT', headers, body: JSON.stringify({ statementActived: true }) });
+		if (!r.ok) console.error(`[Open Finance] HTTP ${r.status} ao religar o extrato (hash ${String(accountHash).slice(0, 6)}...):`, (await r.text().catch(() => '')).slice(0, 500));
+		return r.ok;
+	} catch (erro) {
+		console.error('[Open Finance] Falha ao religar o extrato:', erro.message || erro);
+		return false;
+	}
+}
+
+module.exports = { procurar, religar, ativo, mesmaConta };
