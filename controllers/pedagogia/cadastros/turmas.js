@@ -36,7 +36,7 @@ const NOME_EMPRESA = (e) => `COALESCE(NULLIF(TRIM(${e}.DESCRICAO_MULTIEMPRESA), 
 const comColuna = new Map();
 const EMPRESA_SALA = (PED, t = T) => `(SELECT MIN(se.LIG_ID_EMPRESA) FROM ${PED}.turma_horario sh JOIN ${PED}.sala se ON se.ID_SALA = sh.LIG_ID_SALA
 	WHERE sh.LIG_ID_TURMA = ${t}.ID_TURMA AND se.LIG_ID_EMPRESA > 0)`;
-const EMPRESA = (PED, t = T) => (comColuna.get(PED) ? `COALESCE(NULLIF(${t}.LIG_ID_EMPRESA, 0), ${EMPRESA_SALA(PED, t)})` : EMPRESA_SALA(PED, t));
+const EMPRESA = (PED, t = T) => (comColuna.get(String(PED)) ? `COALESCE(NULLIF(${t}.LIG_ID_EMPRESA, 0), ${EMPRESA_SALA(PED, t)})` : EMPRESA_SALA(PED, t));
 
 // Contagens
 const ALUNOS = (PED) => `(SELECT COUNT(*) FROM ${PED}.contrato_turma ct WHERE ct.LIG_ID_TURMA_ORIGEM = ${T}.ID_TURMA AND ct.SITUACAO = 'True')`;
@@ -143,9 +143,10 @@ module.exports = {
 
 	/** A base tem a coluna da empresa da turma (script_pedagogia_turmas.sql)? Conferido uma vez por banco. */
 	async preparar({ consultar, PED }) {
-		if (comColuna.has(PED)) return;
+		// Chave: o nome do banco (PED é um objeto novo a cada chamada)
+		if (comColuna.has(String(PED))) return;
 		const linhas = await consultar(`SHOW COLUMNS FROM ${PED}.turma LIKE 'LIG_ID_EMPRESA'`);
-		comColuna.set(PED, linhas.length > 0);
+		comColuna.set(String(PED), linhas.length > 0);
 	},
 	temColunaEmpresa: (PED) => !!comColuna.get(PED),
 
@@ -193,7 +194,7 @@ module.exports = {
 		curso: { rotulo: 'Curso', grupo: 'Curso', tipo: 'lista', sql: `${T}.LIG_ID_CURSO` },
 		pacote: { rotulo: 'Pacote', grupo: 'Curso', tipo: 'lista', sql: `${T}.LIG_ID_PACOTE` },
 		status: { rotulo: 'Status', grupo: 'Identificação', tipo: 'lista', sql: `${T}.LIG_ID_STATUS` },
-		andamento: { rotulo: 'Andamento', grupo: 'Datas', tipo: 'lista', sql: ANDAMENTO },
+		andamento: { rotulo: 'Andamento', grupo: 'Datas', tipo: 'lista', valorTexto: true, sql: ANDAMENTO },
 		capacidade: { rotulo: 'Capacidade de alunos', grupo: 'Alunos', tipo: 'numero', sql: `${T}.CAPACIDADE_ALUNO` },
 		permitir_matricula: { rotulo: 'Permite matrículas', grupo: 'Alunos', tipo: 'sn', sql: `IF(${T}.PERMITIR_MATRICULA = 'False', 'N', 'S')` },
 		get qtd_alunos() { return { rotulo: 'Alunos ativos', grupo: 'Alunos', tipo: 'numero', sql: ALUNOS(banco()) }; },
@@ -222,7 +223,7 @@ module.exports = {
 		},
 		get dia_semana() {
 			return {
-				rotulo: 'Dia da semana com aula', grupo: 'Horários', tipo: 'lista',
+				rotulo: 'Dia da semana com aula', grupo: 'Horários', tipo: 'lista', valorTexto: true,
 				sql: `(SELECT GROUP_CONCAT(DISTINCT UPPER(x.DIA_SEMANA)) FROM ${banco()}.turma_horario x WHERE x.LIG_ID_TURMA = ${T}.ID_TURMA)`,
 				semValor: `NOT EXISTS (SELECT 1 FROM ${banco()}.turma_horario x WHERE x.LIG_ID_TURMA = ${T}.ID_TURMA)`,
 				emLista: (valores) => `EXISTS (SELECT 1 FROM ${banco()}.turma_horario x WHERE x.LIG_ID_TURMA = ${T}.ID_TURMA AND UPPER(x.DIA_SEMANA) IN (${valores}))`,

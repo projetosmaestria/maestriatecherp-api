@@ -1,0 +1,9 @@
+{
+  "titulo": "DARF da CBS gerado no SAX Web, com o título a pagar",
+  "descricao": "Agora o DARF da CBS sai direto da Apuração Assistida da Receita, sem entrar no portal. Em Débitos de CBS, o botão \"Gerar DARF\" na faixa do período gera o DARF do saldo devedor (total ou parcial). Em Créditos de CBS/IBS, as notas \"Aguardando o fornecedor\" podem ser selecionadas para pagar a CBS no lugar do fornecedor e liberar o crédito (até 99 notas), com a opção de abater o valor nos títulos em aberto desse fornecedor.\nOnde fica: Contábil e Escrita > Relatórios gerenciais > Débitos de CBS e Créditos de CBS/IBS, botões \"Gerar DARF\" e \"DARFs\".\nO SAX guarda o PDF, a linha digitável e o PIX, e cria o título a pagar para a Receita Federal (fornecedor, plano financeiro, centro de custo e tipo de pagamento em Empresas > Parâmetros da empresa > Contábil: DARF da CBS). O pagamento é feito por uma pessoa, fora da remessa. Gerar de novo pede um motivo e substitui o DARF anterior; o sino avisa quando o DARF está para vencer ou venceu.\nPermissões: 1060.05 (Gerar DARF do período) e 1052.07 (Gerar DARF das notas do fornecedor).",
+  "modulo": 4,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-debitos-de-cbs/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

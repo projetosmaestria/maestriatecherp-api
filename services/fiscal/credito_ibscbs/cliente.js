@@ -74,11 +74,24 @@ async function requisitar(credencial, metodo, caminho, dados, opcoes = {}) {
 	return { r, j: await corpo(r) };
 }
 
-/** Pede o arquivo de créditos. Devolve { tiquete, segundos }. */
-async function solicitarCreditos(credencial, base, opcoes) {
-	const { r, j } = await requisitar(credencial, 'POST', `creditos/${base}`, { urlRetorno: '' }, opcoes);
+/** Pede o arquivo de uma API assíncrona (creditos, debitos, pcont, rad). Devolve { tiquete, segundos }. */
+async function solicitar(credencial, api, base, opcoes, dados = { urlRetorno: '' }) {
+	const { r, j } = await requisitar(credencial, 'POST', `${api}/${base}`, dados, opcoes);
 	if (!r.ok || !j.tiqueteSolicitacao) throw erroDaResposta(r, j);
 	return { tiquete: String(j.tiqueteSolicitacao).slice(0, 100), segundos: Number(j.tEASegundos) > 0 ? Number(j.tEASegundos) : null };
+}
+
+/** Pede o arquivo de créditos. Devolve { tiquete, segundos }. */
+const solicitarCreditos = (credencial, base, opcoes) => solicitar(credencial, 'creditos', base, opcoes);
+/** Pede o arquivo de débitos (services/fiscal/debito_cbs). Devolve { tiquete, segundos }. */
+const solicitarDebitos = (credencial, base, opcoes) => solicitar(credencial, 'debitos', base, opcoes);
+/**
+ * Pede um DARF (services/fiscal/darf_cbs): api 'pcont' (saldo do período, como contribuinte) ou 'rad' (notas do
+ * fornecedor, como adquirente), com o corpo já montado. Não gasta a cota do dia. Devolve { tiquete, segundos }.
+ */
+function solicitarDarf(credencial, api, base, corpo, opcoes) {
+	if (!['pcont', 'rad'].includes(api)) throw new ErroReceita('Tipo de DARF inválido.', { status: 422 });
+	return solicitar(credencial, api, base, opcoes, corpo);
 }
 
 /** Situação do tíquete: { situacao, codigo, mensagem }. */
@@ -102,4 +115,18 @@ async function baixar(credencial, tiquete, opcoes = {}) {
 	return arquivo.text();
 }
 
-module.exports = { token, solicitarCreditos, situacao, baixar, liberado, esquecer: (chave) => tokens.delete(chave), ErroReceita };
+const MAX_PDF = 5 * 1024 * 1024;
+
+/** Baixa o PDF do DARF pelo link da Receita (sem o token). Devolve o Buffer ou lança ErroReceita. */
+async function baixarPdf(link, opcoes = {}) {
+	const env = opcoes.env || process.env;
+	const url = String(link || '');
+	if (!/^https:\/\//i.test(url) && !(enderecoLocal(servidor(env)) && enderecoLocal(url))) throw new ErroReceita('A Receita devolveu um endereço de PDF inválido.');
+	const r = await chamar(url, { method: 'GET' }, { buscar: opcoes.buscar, tempo: TEMPO_DOWNLOAD_MS });
+	if (!r.ok) throw new ErroReceita(`Não foi possível baixar o PDF do DARF (erro ${r.status}).`, { http: r.status });
+	const pdf = Buffer.from(await r.arrayBuffer());
+	if (pdf.length > MAX_PDF || pdf.slice(0, 4).toString() !== '%PDF') throw new ErroReceita('O arquivo do DARF não é um PDF.');
+	return pdf;
+}
+
+module.exports = { baixarPdf, token, solicitarCreditos, solicitarDebitos, solicitarDarf, situacao, baixar, liberado, esquecer: (chave) => tokens.delete(chave), ErroReceita };

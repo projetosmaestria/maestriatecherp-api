@@ -249,6 +249,13 @@ porta 3049, subido por `subir.sh`) e com a venda sem conexão ligada; estações
 offline) e `CAIXA-TESTE-04` (não fiscal, série 3), as duas no caixa 1. No SAX Separação, rode com `COMPUTERNAME=CAIXA-TESTE-01`
 para usar a estação de NFC-e. Reexecutável; `node demo/dados/pdv.js --limpar` desfaz.
 
+**CT-e pelo SysNF** (`demo/dados/cte_emissao.js`; tela Vendas > CT-e): a filial 2 (Exemplo Londrina) emite CT-e rodoviário pelo
+SysNF em homologação, com a série 57 e o RNTRC fictício, e seis CT-e: 501 e 504 a 506 prontos para transmitir (o 504 com o
+tomador "outros"; o 505 com dois títulos em aberto, que o cancelamento exclui; o 506 com o título recebido, que impede o
+cancelamento), 502 com pendências e 503 rejeitado. Reexecutável. O `sysnf_simulado.js` (porta 3049) **não tem as rotas de CT-e**: para
+transmitir, cancelar ou enviar carta de correção, suba o SysNF de verdade com `SEFAZ_MODO=simulado` e um certificado de teste para o CNPJ da filial 2, e gere os dados
+com `PORTA_SYSNF_CTE=<porta>`. Sem isso a listagem, a prévia e a lista de pendências funcionam; a transmissão, não.
+
 ## O que foi copiado de engepad (só catálogos)
 
 `demo/copiar_catalogos.sh` copia apenas tabelas públicas ou técnicas, sem dados de empresa ou pessoa:

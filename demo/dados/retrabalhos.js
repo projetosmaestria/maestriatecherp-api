@@ -15,6 +15,7 @@
 //       grade: Produção, com OP de retrabalho gerada pela API (lote RET-<código>), apontada (2h30) e com material
 //              utilizado -> custos completos e exclusão bloqueada (409)
 //       porta de abrir: Fornecedor externo, com OP de retrabalho sem movimento (pode ser excluído)
+//   - compras e contas a pagar vinculadas à fachada (script_retrabalho_vinculos.sql): duas solicitações, um orçamento e um título
 //   - importação da planilha antiga pela API (simulação e gravação): PLAN-0001 (PVC-207, enviado) e PLAN-0002
 //     (PVC-203, aberto, sem data de abertura).
 // Rodar depois de dados/previsao_carregamento.js e dados/ppcp_ordem_producao.js.
@@ -66,6 +67,51 @@ async function cupomFicticio({ nome, cnpj, valor, data, numero }) {
 	return `data:image/jpeg;base64,${jpg.toString('base64')}`;
 }
 
+const temVinculos = async () => !!(await u.sql(`SHOW COLUMNS FROM ${u.T('financeiro', 'ct_pagar')} LIKE 'RETRABALHO_ID'`)).length;
+
+/** Compras e contas a pagar vinculadas aos retrabalhos (só o demo): apagadas antes de refazer. */
+async function limparVinculos(ids) {
+	const T = u.T;
+	const apagar = async (banco, tabela, lista, filhas = []) => {
+		if (!lista.length) return;
+		for (const [t, campo] of filhas) await u.sql(`DELETE FROM ${T('principal', t)} WHERE ${campo} IN (?)`, [lista]);
+		await u.sql(`DELETE FROM ${T(banco, tabela)} WHERE CODIGO IN (?)`, [lista]);
+		await u.sql(`DELETE FROM ${T('xlog', 'log_alteracao')} WHERE TABELA = ? AND REGISTRO_ID IN (?)`, [tabela, lista.map(String)]).catch(() => {});
+	};
+	const codigos = async (banco, tabela, extra = '') => (await u.sql(`SELECT CODIGO c FROM ${T(banco, tabela)} WHERE RETRABALHO_ID IN (?)${extra}`, [ids])).map((l) => l.c);
+	const solic = await codigos('principal', 'solic_compra');
+	if (solic.length) await u.sql(`DELETE FROM ${T('principal', 'solic_compra_vinculo')} WHERE TIPO = 'P' AND SOLICITACAO IN (?)`, [solic]);
+	await apagar('principal', 'solic_compra', solic);
+	await apagar('principal', 'solic_servico', await codigos('principal', 'solic_servico'));
+	await apagar('principal', 'cad_comp', await codigos('principal', 'cad_comp'), [['pro_comp', 'ORDEM'], ['ser_comp', 'ORDEM'], ['par_comp', 'ORDEM']]);
+	await apagar('financeiro', 'ct_pagar', await codigos('financeiro', 'ct_pagar', ' AND IFNULL(VALOR_PAGO, 0) = 0'));
+}
+
+/**
+ * Compras e pagamentos vinculados ao retrabalho (scripts_banco/script_retrabalho_vinculos.sql): solicitação de produto e
+ * de serviço, orçamento que recebe o retrabalho da solicitação e um título a pagar ("Outros gastos vinculados").
+ */
+async function vinculos(retrabalho) {
+	const T = u.T;
+	const [prod] = await u.sql(`SELECT CODIGO c FROM ${T('publico', 'cad_prod')} WHERE ATIVO <> 'N' AND IFNULL(GRADE, 0) = 0 AND DESCRICAO LIKE 'Bucha de nylon%' ORDER BY CODIGO LIMIT 1`);
+	const [forn] = await u.sql(`SELECT CODIGO c FROM ${T('publico', 'cad_forn')} WHERE NOME_FANTASIA LIKE 'Ferragens%' ORDER BY CODIGO LIMIT 1`);
+	const [plano] = await u.sql(`SELECT CENTRO_CUSTO c, TIPO_PAGAMENTO t FROM ${T('financeiro', 'ct_pagar')} WHERE TIPO_PAGAMENTO > 0 AND CENTRO_CUSTO > 0 ORDER BY CODIGO LIMIT 1`);
+	const solic = await u.api('POST', '/solicitacoes_compra/', { filial: 1, solicitante: 1, retrabalho_id: retrabalho, itens: [
+		{ tipo: 'P', produto: prod.c, quantidade: 4, data_expec_receb: u.dia(6), observacao: 'Fixação dos novos suportes da fachada' },
+		{ tipo: 'S', servico: 0, descricao_livre: 'Locação de plataforma elevatória', quantidade: 2, unidade: 'DIA', escopo: 'Plataforma de 12 metros com operador, para reposicionar os suportes', local_execucao: 'Campinas/SP' },
+	] });
+	const orcamento = (await u.api('POST', '/orcamentos_compra/', {
+		filial: 1, fornecedor: forn.c, comprador: 1, setor: 1, forma_pagamento: 1, primeiro_pgto: 28, intervalo_pgto: 30, tipo_recebimento: plano.t, tipo_frete: 'S', data_recebimento: u.dia(6),
+		itens: [{ produto: prod.c, item_unidade: 1, quantidade: 4, unitario: 39, desconto: 0 }], servicos: [], parcelas: [{ vencimento: u.dia(28), valor: 156 }],
+	})).codigo;
+	await u.api('POST', '/solicitacoes_compra/vinculo', { chave: solic.chaves[0], orcamento });
+	const titulo = (await u.api('POST', '/contas_pagar/', {
+		filial: 1, fornecedor: forn.c, documento: '7741', parcela: 1, valor: 268.4, vencimento: u.dia(20), data_lancamento: u.dia(0), tipo_pagamento: plano.t,
+		competencia: u.dia(20).split('-').slice(0, 2).reverse().join('/'), centro_custo: plano.c, depart: 0, historico: 'Suportes novos da fachada', retrabalho_id: retrabalho,
+	})).codigo;
+	return { solicitacoes: solic.chaves, orcamento, titulo };
+}
+
 async function limpar() {
 	const T = u.T;
 	if (!(await u.existeTabela('principal', 'retrabalho'))) return;
@@ -86,6 +132,7 @@ async function limpar() {
 	])];
 	if (registros.length) {
 		const ids = registros.map((l) => l.c);
+		if (await temVinculos()) await limparVinculos(ids);
 		if (await u.existeTabela('principal', 'retrabalho_termo')) await u.sql(`DELETE FROM ${T('principal', 'retrabalho_termo')} WHERE RETRABALHO IN (?)`, [ids]);
 		if (await u.existeTabela('principal', 'retrabalho_despesa')) {
 			const despesas = (await u.sql(`SELECT ID i FROM ${T('principal', 'retrabalho_despesa')} WHERE RETRABALHO IN (?)`, [ids])).map((l) => String(l.i));
@@ -243,11 +290,14 @@ async function gerar(ctx) {
 		forma: 'X', data_entrega: u.dia(-1), hora_entrega: '10:00', responsavel: 'Carla Nunes', celular: '(43) 99911-2233',
 	}).then((x) => x.termo.id).catch((e) => { console.warn('Termo pelo XKEYchat não enviado (simulador fora do ar?):', e.message); return null; });
 
+	if (await temVinculos()) await vinculos(r.fachada);
+	else if (ctx) ctx.avisos.push('Retrabalhos: aplique scripts_banco/script_retrabalho_vinculos.sql no demo (vínculos ignorados).');
+
 	if (ctx && ctx.contagem) ctx.contagem.retrabalhos = `${Object.keys(r).length + importados.resumo.incluidos} retrabalhos, OPs de retrabalho ${opGrade} e ${opPorta}`;
 	return { retrabalhos: r, ops: [opGrade, opPorta], importacao: importados.resumo, termos, despesas };
 }
 
-module.exports = { gerar, limpar };
+module.exports = { gerar, limpar, vinculos, limparVinculos };
 
 if (require.main === module) {
 	gerar().then((r) => console.log('Retrabalhos:', JSON.stringify(r))).then(() => u.fechar()).catch(async (e) => { console.error(e); await u.fechar(); process.exit(1); });

@@ -31,11 +31,15 @@ const SQL = {
 	// Despesas do retrabalho (services/ppcp/retrabalho_despesa.js): pendentes e aprovadas entram no custo; recusadas não
 	despesas: (a = 'r') => `(SELECT COALESCE(SUM(d.VALOR), 0) FROM ${PRI()}.retrabalho_despesa d WHERE d.RETRABALHO = ${a}.CODIGO AND d.SITUACAO <> 'R')`,
 	despesasPendentes: (a = 'r') => `(SELECT COUNT(*) FROM ${PRI()}.retrabalho_despesa d WHERE d.RETRABALHO = ${a}.CODIGO AND d.SITUACAO = 'P')`,
-	total: (a = 'r') => `ROUND(${SQL.material(a)} + ${SQL.horas(a)} * ${SQL.custoHora(a)} + ${SQL.despesas(a)}, 2)`,
+	// Títulos a pagar vinculados ao retrabalho (fora os gerados pelas despesas dele): services/ppcp/retrabalho_vinculos.js
+	gastosVinculados: (a = 'r') => require('../../services/ppcp/retrabalho_vinculos').SQL.gastosVinculados(a),
+	total: (a = 'r') => `ROUND(${SQL.material(a)} + ${SQL.horas(a)} * ${SQL.custoHora(a)} + ${SQL.despesas(a)} + ${SQL.gastosVinculados(a)}, 2)`,
 	// Fotos e arquivos do retrabalho (os comprovantes das despesas ficam fora: DESPESA preenchido)
 	anexos: (a = 'r') => `(SELECT COUNT(*) FROM ${PRI()}.retrabalho_anexo an WHERE an.RETRABALHO = ${a}.CODIGO AND an.DESPESA IS NULL)`,
 	// Data usada no período: a da ocorrência; sem ela, a de abertura
 	dataPeriodo: (a = 'r') => `COALESCE(${a}.DATA_OCORRENCIA, ${a}.DATA_ABERTURA)`,
+	// Dias da ocorrência (sem ela, da abertura) até a resolução; ainda não resolvido (ou sem a data), até hoje
+	diasResolucao: (a = 'r') => `DATEDIFF(IF(${a}.SITUACAO = 'R', IFNULL(${a}.DATA_RESOLUCAO, CURDATE()), CURDATE()), ${SQL.dataPeriodo(a)})`,
 	// Projeto do retrabalho (um só, para agrupar): o do pedido; sem pedido, o do pedido de origem da OP original
 	projeto: (a = 'r') => `COALESCE(NULLIF(o.ID_PROJETO, 0), NULLIF(o.PROJETO_SERVICO_ID, 0), IF(${a}.PEDIDO = 0 AND ${a}.OP > 0,
 		(SELECT MIN(COALESCE(NULLIF(o2.ID_PROJETO, 0), NULLIF(o2.PROJETO_SERVICO_ID, 0))) FROM ${PROD()}.ped_prod pp
@@ -91,6 +95,7 @@ function campos() {
 		data_ocorrencia: { rotulo: 'Data da ocorrência', grupo: 'Datas', tipo: 'data', sql: 'r.DATA_OCORRENCIA' },
 		data_resolucao: { rotulo: 'Data da resolução', grupo: 'Datas', tipo: 'data', sql: 'r.DATA_RESOLUCAO' },
 		dias_aberto: { rotulo: 'Dias em aberto', grupo: 'Datas', tipo: 'numero', sql: "DATEDIFF(IF(r.SITUACAO = 'R', IFNULL(r.DATA_RESOLUCAO, CURDATE()), CURDATE()), r.DATA_ABERTURA)", ajuda: 'Da abertura até a resolução (ou até hoje, se ainda não resolvido).' },
+		dias_resolucao: { rotulo: 'Dias até a resolução', grupo: 'Datas', tipo: 'numero', sql: SQL.diasResolucao(), ajuda: 'Da ocorrência (sem ela, da abertura) até a resolução; se ainda não resolvido, até hoje.' },
 		pedido: { rotulo: 'Pedido (código)', grupo: 'Pedido e cliente', tipo: 'numero', sql: 'r.PEDIDO' },
 		pedido_numero: { rotulo: 'Número do pedido (ID interno)', grupo: 'Pedido e cliente', tipo: 'texto', sql: "IFNULL(o.ID_INTERNA, '')" },
 		cliente: { rotulo: 'Cliente (nome ou apelido)', grupo: 'Pedido e cliente', tipo: 'texto', sql: "CONCAT(IFNULL(c.NOME, ''), ' ', IFNULL(c.APELIDO, ''))" },
@@ -112,6 +117,8 @@ function campos() {
 		despesas: { rotulo: 'Despesas (valor)', grupo: 'Custos', tipo: 'numero', sql: SQL.despesas(), ajuda: 'Soma das despesas pendentes e aprovadas (as recusadas ficam fora).' },
 		despesas_pendentes: { rotulo: 'Despesas aguardando aprovação (quantidade)', grupo: 'Custos', tipo: 'numero', sql: SQL.despesasPendentes() },
 		tem_despesa_pendente: { rotulo: 'Tem despesa aguardando aprovação', grupo: 'Custos', tipo: 'sn', sql: `IF(${SQL.despesasPendentes()} > 0, 'S', 'N')` },
+		gastos_vinculados: { rotulo: 'Outros gastos vinculados (valor)', grupo: 'Custos', tipo: 'numero', sql: SQL.gastosVinculados(), ajuda: 'Contas a pagar vinculadas ao retrabalho, fora as geradas pelas despesas dele.' },
+		vinculos_compra: { rotulo: 'Tem compra ou conta a pagar vinculada', grupo: 'Custos', tipo: 'sn', sql: `IF(EXISTS (SELECT 1 FROM ${PRI()}.cad_comp vc WHERE vc.RETRABALHO_ID = r.CODIGO) OR EXISTS (SELECT 1 FROM ${PRI()}.solic_compra vs WHERE vs.RETRABALHO_ID = r.CODIGO) OR EXISTS (SELECT 1 FROM ${PRI()}.solic_servico vv WHERE vv.RETRABALHO_ID = r.CODIGO) OR EXISTS (SELECT 1 FROM ${PRI()}.solic_compra_sem_cadastro vn WHERE vn.RETRABALHO_ID = r.CODIGO) OR EXISTS (SELECT 1 FROM ${P()}_financeiro.ct_pagar vp WHERE vp.RETRABALHO_ID = r.CODIGO), 'S', 'N')` },
 		custo_total: { rotulo: 'Custo total', grupo: 'Custos', tipo: 'numero', sql: SQL.total() },
 		anexos: { rotulo: 'Quantidade de fotos/arquivos', grupo: 'Retrabalho', tipo: 'numero', sql: SQL.anexos() },
 		termo: { rotulo: 'Termo de entrega (situação)', grupo: 'Termo de entrega', tipo: 'lista', valorTexto: true, sql: SQL.termo(), ajuda: 'Situação do último termo de entrega do retrabalho.' },
@@ -136,6 +143,7 @@ function colunas() {
 
 		data_abertura: { rotulo: 'Abertura', grupo: 'Datas', tipo: 'data', dado: 'data_abertura', ordem: 'data_abertura' },
 		data_resolucao: { rotulo: 'Resolução', grupo: 'Datas', tipo: 'data', dado: 'data_resolucao', ordem: 'data_resolucao' },
+		dias_resolucao: { rotulo: 'Dias até a resolução', grupo: 'Datas', tipo: 'numero', sql: SQL.diasResolucao() },
 		descricao: { rotulo: 'Descrição', grupo: 'Retrabalho', tipo: 'texto', dado: 'descricao' },
 		produto: { rotulo: 'Produto', grupo: 'Produção', tipo: 'texto', dado: 'produto_descricao', ordem: 'produto' },
 		subgrupo: { rotulo: 'Subgrupo', grupo: 'Produção', tipo: 'texto', dado: 'subgrupo' },
@@ -152,6 +160,7 @@ function colunas() {
 		mao_obra: { rotulo: 'Mão de obra', grupo: 'Custos', tipo: 'moeda', sql: SQL.maoObra() },
 		despesas: { rotulo: 'Despesas', grupo: 'Custos', tipo: 'moeda', dado: 'despesas', ordem: 'despesas' },
 		despesas_pendentes: { rotulo: 'Despesas a aprovar', grupo: 'Custos', tipo: 'numero', dado: 'despesas_pendentes', ordem: 'despesas_pendentes' },
+		gastos_vinculados: { rotulo: 'Outros gastos vinculados', grupo: 'Custos', tipo: 'moeda', sql: `ROUND(${SQL.gastosVinculados()}, 2)` },
 		custo_total: { rotulo: 'Custo total', grupo: 'Custos', tipo: 'moeda', sql: SQL.total() },
 		anexos: { rotulo: 'Fotos/arquivos', grupo: 'Retrabalho', tipo: 'numero', dado: 'qtd_anexos' },
 		criado_por: { rotulo: 'Registrado por', grupo: 'Retrabalho', tipo: 'texto', dado: 'criado_por_nome' },

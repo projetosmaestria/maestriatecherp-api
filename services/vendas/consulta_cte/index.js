@@ -4,8 +4,9 @@
  *   regras.js    filtros, WHERE, ordem e os bloqueios da exclusão (puras)
  *   consulta.js  opções, lista, detalhe com as abas do desktop e os XML guardados (fonte do Relatório CTE)
  *   gravacao.js  exclusão do CT-e não transmitido/rejeitado, em transação
- * Transmitir, cancelar, consultar a situação na SEFAZ, carta de correção, DACTE, e-mail, novo e alterar continuam no
- * SAX desktop (usam o ACBr e a tela de cadastro do CT-e).
+ * Transmitir, consultar a situação na SEFAZ e o DACTE (services/fiscal/sysnf/cte.js), cancelar e carta de correção
+ * (cte_eventos.js) são feitos pelo SysNF, quando a empresa está habilitada para CT-e. E-mail, novo e alterar continuam no
+ * SAX desktop.
  */
 const tabelas = require('./tabelas');
 const regras = require('./regras');

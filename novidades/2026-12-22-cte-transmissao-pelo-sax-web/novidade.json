@@ -1,0 +1,13 @@
+{
+  "titulo": "CT-e: transmissão, consulta na SEFAZ e DACTE no SAX Web",
+  "descricao": "O CT-e já cadastrado no SAX desktop agora pode ser transmitido pelo SAX Web. Antes de enviar, o sistema confere o cadastro e lista tudo o que falta acertar. Depois de autorizado, você consulta a situação na SEFAZ, abre o DACTE em PDF e baixa o XML na mesma tela.\nOnde fica: Venda e Faturamento > CT-e. Clique num CT-e e use os botões no rodapé da prévia.\nNesta primeira etapa: só o modal rodoviário e a emissão normal, nas empresas que emitem CT-e pelo SysNF (Empresas > Parâmetros da empresa). O cadastro, a contingência e o envio por e-mail continuam no SAX desktop.\nPermissões: 033.20 (transmitir e consultar na SEFAZ) e 033.02 (DACTE).",
+  "modulo": 1,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-consulta-de-ct-e/",
+  "imagens": [
+    "1.png",
+    "2.png",
+    "3.png"
+  ]
+}

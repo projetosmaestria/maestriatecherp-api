@@ -17,7 +17,10 @@
 // nota do marketplace (número, chave e XML do invoiceLink, nota autorizada, sem voltar à AnyMarket); com o XML indisponível
 // fica "XML pendente"; sem a chave, a nota da série é emitida e a transmissão falha no demo (pendência); o da Shopee fica com
 // "faturar manualmente"; "Faturar agora" (reprocessar) não faz nota em dobro e fatura o Full antigo.
-// Rodar: DEMO_API=http://localhost:3043 node demo/testar_anymarket.js
+// Tempo real (etapa 4): com as notificações ativadas pela API (regra PUSH no simulador, API com API_URL_PUBLICA na própria
+// máquina), o pedido criado e depois cancelado na AnyMarket entra e é cancelado no SAX sem "Sincronizar"; código errado
+// no cabeçalho 401; desativar apaga a regra.
+// Rodar: DEMO_API=http://localhost:3043 node demo/testar_anymarket.js (a API com API_URL_PUBLICA=http://127.0.0.1:3043)
 const u = require('./dados/util');
 const { SKU } = require('./dados/anymarket');
 
@@ -156,6 +159,54 @@ async function full(T, ligados) {
   const [{ n: naFila }] = await u.sql(`SELECT COUNT(*) n FROM ${T('principal', 'pendencias_integracao')} WHERE API = 'ANYMARKET' AND OBJETO = 'NOTA_FISCAL' AND ID_OBJETO IN (?, ?)`, [na[0].c, ne[0].c]);
   const am = await estado();
   conferir('a nota do marketplace não volta à AnyMarket', Number(naFila) === 0 && !am.historico.some((h) => [comChave.id, antigo.id].includes(h.pedido)), JSON.stringify(am.historico.filter((h) => [comChave.id, antigo.id].includes(h.pedido))));
+}
+
+const esperarAte = async (fn, ms = 8000) => {
+  const fim = Date.now() + ms;
+  for (;;) {
+    const v = await fn();
+    if (v || Date.now() > fim) return v;
+    await new Promise((ok) => setTimeout(ok, 300));
+  }
+};
+
+async function tempoReal(T, ligados) {
+  const ativou = await u.api('POST', '/integracao/anymarket/empresa/1/webhook', {}).catch((e) => ({ erro: e.message }));
+  if (!ativou || ativou.erro || !ativou.data || !ativou.data.ativo) {
+    conferir('Tempo real: ativar as notificações (a API precisa de API_URL_PUBLICA na própria máquina)', false, JSON.stringify(ativou));
+    return;
+  }
+  let am = await estado();
+  const regra = am.regras[0] || {};
+  conferir('Tempo real: regra PUSH de pedidos cadastrada na AnyMarket com o código no cabeçalho',
+    am.regras.length === 1 && regra.notificationEngine === 'PUSH' && regra.authentication && regra.authentication.type === 'HEADER' && regra.urlNotification === ativou.data.url, JSON.stringify(am.regras));
+  const situacao = await u.api('GET', '/integracao/anymarket/empresa/1/webhook');
+  conferir('Tempo real: a tela vê as notificações ativas e a regra existindo na AnyMarket', situacao.ativo && situacao.na_anymarket === true && !JSON.stringify(situacao).includes(regra.authentication.token), JSON.stringify(situacao));
+
+  const novo = await simular('/_simulador/pedido', { marketPlace: 'MERCADO_LIVRE', itens: [item(ligados[0], 1, 89.9)] });
+  const entrou = await esperarAte(async () => { const x = await pedidoDe(T, novo.id); return x && x.so === 'AI' ? x : null; });
+  conferir('Tempo real: o pedido pago entra no SAX sem "Sincronizar" (pela notificação)', !!entrou, JSON.stringify(await pedidoDe(T, novo.id)));
+  am = await estado();
+  conferir('Tempo real: a AnyMarket recebeu 200 do SAX', am.notificacoes.some((n) => n.pedido === novo.id && n.status === 200), JSON.stringify(am.notificacoes));
+  await simular(`/_simulador/pedido/${novo.id}`, { status: 'CANCELED' });
+  const cancelou = await esperarAte(async () => { const x = await pedidoDe(T, novo.id); return x && x.so === 'CA' ? x : null; });
+  conferir('Tempo real: cancelado na AnyMarket é cancelado no SAX na hora', !!cancelou, JSON.stringify(await pedidoDe(T, novo.id)));
+
+  const full = await simular('/_simulador/pedido', { marketPlace: 'MERCADO_LIVRE', fulfillment: true, status: 'INVOICED', notaFull: 'COM_CHAVE', itens: [item(ligados[0], 1, 89.9)] });
+  const faturou = await esperarAte(async () => { const x = await pedidoDe(T, full.id); return x && x.so === 'FI' ? x : null; }, 15000);
+  conferir('Tempo real: o Full com a nota do marketplace entra e é faturado sem login (vendedor do pedido como usuário)', !!faturou, JSON.stringify(await pedidoDe(T, full.id)));
+
+  const errado = await fetch(regra.urlNotification, { method: 'POST', headers: { 'Content-Type': 'application/json', [regra.authentication.name]: 'errado' }, body: JSON.stringify({ type: 'ORDER', content: { id: novo.id } }) });
+  conferir('Tempo real: código errado no cabeçalho é recusado (401)', errado.status === 401, String(errado.status));
+  const chaveErrada = await fetch(regra.urlNotification.replace(/[a-f0-9]{32}$/, 'f'.repeat(32)), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  conferir('Tempo real: chave desconhecida 404', chaveErrada.status === 404, String(chaveErrada.status));
+
+  const desativou = await u.api('DELETE', '/integracao/anymarket/empresa/1/webhook');
+  am = await estado();
+  conferir('Tempo real: desativar apaga a regra na AnyMarket', desativou.data && desativou.data.ativo === false && am.regras.length === 0, JSON.stringify([desativou, am.regras]));
+  // o feed ainda tem o pedido: a leitura de 5 minutos confirma sem gravar de novo
+  const r = await u.api('POST', '/integracao/anymarket/empresa/1/sincronizar', {});
+  conferir('Tempo real: a leitura do feed depois não grava o pedido de novo', r.importados === 0, JSON.stringify(r));
 }
 
 async function estoqueEPreco(T, ligados) {
@@ -360,6 +411,7 @@ async function catalogo(T, ligados) {
   if (ligados.length < 3) { console.error('Rode antes: node demo/dados/anymarket.js --limpar'); await u.fechar(); process.exit(1); }
   await pedidos(T, ligados);
   await full(T, ligados);
+  await tempoReal(T, ligados);
   await estoqueEPreco(T, ligados);
   await retorno(T, ligados);
   await vinculos(T, ligados);

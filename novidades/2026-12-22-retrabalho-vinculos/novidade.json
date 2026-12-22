@@ -1,0 +1,9 @@
+{
+  "titulo": "Compras e pagamentos ligados ao retrabalho",
+  "descricao": "Agora dá para informar o retrabalho na solicitação de compra, no orçamento de compra e no pagamento. Na tela do retrabalho, a seção \"Compras e pagamentos vinculados\" mostra tudo o que foi pedido, comprado e pago por causa dele, com o link de cada registro.\nAs contas a pagar vinculadas somam no custo do retrabalho, na linha \"Outros gastos vinculados\". Solicitações e orçamentos aparecem só para consulta. O orçamento ligado a uma solicitação recebe o retrabalho dela.\nOnde fica: campo \"Retrabalho\" em Compras > Solicitações de compra, em Compras > Orçamentos de compra (Mais informações) e em Financeiro > Pagamentos (Projeto e retrabalho). As três listagens ganharam a coluna e o filtro avançado \"Retrabalho\".\nNão precisa de permissão nova: valem as de cada tela.",
+  "modulo": 9,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-retrabalhos/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

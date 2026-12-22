@@ -1,0 +1,13 @@
+{
+  "titulo": "CT-e: cancelamento e carta de correção no SAX Web",
+  "descricao": "O CT-e autorizado agora pode ser cancelado e corrigido pelo SAX Web, inclusive o que foi transmitido pelo SAX desktop.\nCarta de correção: escolha o campo, veja o valor que está no CT-e e informe o correto. Uma carta leva várias correções, e as da carta anterior já aparecem preenchidas. A carta sai em PDF e em XML.\nCancelamento: informe a justificativa. O sistema mostra antes os títulos a receber em aberto que serão excluídos e avisa quando um título recebido ou com boleto no banco impede o cancelamento.\nOnde fica: Venda e Faturamento > CT-e. Clique num CT-e autorizado e use os botões no rodapé da prévia. Vale para as empresas que emitem CT-e pelo SysNF.\nPermissões: 033.03 (cancelar), 033.20 (carta de correção) e 033.02 (PDF da carta).",
+  "modulo": 1,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-consulta-de-ct-e/",
+  "imagens": [
+    "1.png",
+    "2.png",
+    "3.png"
+  ]
+}

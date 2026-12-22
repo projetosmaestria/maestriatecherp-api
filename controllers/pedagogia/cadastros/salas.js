@@ -108,7 +108,7 @@ module.exports = {
 	}),
 	atalhos: [
 		{ nome: 'Sem uso', definicao: { op: 'E', itens: [{ campo: 'qtd_usos', operador: 'igual', valor: 0 }] } },
-		{ nome: 'Inativas', definicao: { op: 'E', itens: [{ campo: 'ativo', operador: 'igual', valor: 'N' }] } },
+		{ nome: 'Inativas', definicao: { op: 'E', itens: [{ campo: 'ativo', operador: 'nao' }] } },
 		{ nome: 'Com observação', definicao: { op: 'E', itens: [{ campo: 'obs', operador: 'preenchido' }] } },
 	],
 
