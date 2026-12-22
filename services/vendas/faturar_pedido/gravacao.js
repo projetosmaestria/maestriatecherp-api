@@ -47,8 +47,7 @@ const previsaoFaturamento = require('../previsao_viagem/faturamento');
  * movimento fica com ENT_SAI 'X', sem setor, separação nem lotes): a nota de cada título leva a quantidade inteira do
  * item, e o desktop, que baixava o estoque dela a cada parcela, tirava do estoque várias vezes o mesmo produto.
  * Contrato da Editora (22/12/2026, services/editora/contratos/faturamento.js): o gancho `aoCarregar` marca o pedido lido
- * com `comoPedido` (o contrato consome quantidade, muda de situação e marca as parcelas, como um pedido) ou `naoConsome`
- * (reenvio de edição já enviada: a nota sai e movimenta o estoque, mas fica só o vínculo com o contrato).
+ * com `comoPedido` (o contrato consome quantidade, muda de situação e marca as parcelas, como um pedido).
  */
 
 class ErroFaturar extends Error {
@@ -429,8 +428,8 @@ async function gravarTitulos(t, { ds, c, nf, numero, total, extras, hoje }) {
 /** Atualiza os itens do pedido e grava os vínculos dele com a nota (um registro de pedidos_nf por pedido — decisão 6). */
 async function vincularPedido(t, { d, x, nf, lotesUsados, recebimento = false }) {
 	const pedido = num(d.pedido.CODIGO);
-	if (recebimento || d.naoConsome) {
-		// Ordem de recebimentos e reenvio de edição: só o vínculo (a nota não consome a quantidade do pedido)
+	if (recebimento) {
+		// Ordem de recebimentos: só o vínculo (a nota é do título recebido e não consome a quantidade do pedido)
 		await b.executar(`INSERT IGNORE INTO ${b.PRI()}.pedidos_nf (NF, PEDIDO, COMP_VEND) VALUES (:nf, :pedido, 'V')`, { nf, pedido }, t);
 		for (const [tipo, lista] of [['P', x.produtos], ['S', x.servicos]]) {
 			for (const i of lista) {
@@ -460,7 +459,7 @@ async function vincularPedido(t, { d, x, nf, lotesUsados, recebimento = false })
 
 async function atualizarSituacao(t, { d, c, corpo, hoje, recebimento = false }) {
 	const pedido = num(d.pedido.CODIGO);
-	if (recebimento || d.naoConsome) return { pedido, situacao: texto(d.pedido.SITUACAO), sitSepar: texto(d.pedido.SIT_SEPAR), atualizada: false };
+	if (recebimento) return { pedido, situacao: texto(d.pedido.SITUACAO), sitSepar: texto(d.pedido.SIT_SEPAR), atualizada: false };
 	const prods = await b.consultar(`SELECT APROVADO, QUANTIDADE, QTDE_MOV, QTDE_FATURADA, QTDE_SEPARADA FROM ${b.PRI()}.pro_orca WHERE ORCAMENTO = :pedido`, { pedido }, t);
 	const servs = await b.consultar(`SELECT APROVADO, QUANTIDADE, QTDE_MOV, QTDE_FATURADA FROM ${b.PRI()}.ser_orca WHERE ORCAMENTO = :pedido`, { pedido }, t);
 	const situacao = regras.situacaoDepois(prods, servs);

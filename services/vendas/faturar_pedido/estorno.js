@@ -16,7 +16,7 @@ const lotesEstoque = require('../../estoque/lotes');
  * Nota de uma ordem de recebimentos (docs/ordem_faturamento/03_recebimentos_cancelar.md, 20/12/2026): a nota não mexeu nas
  * quantidades nem na situação do pedido, então só apaga os vínculos e libera a parcela do título da nota.
  * Contrato da Editora faturado como pedido (22/12/2026, services/editora/contratos/faturamento.js): volta como pedido, e
- * as parcelas só são liberadas quando a nota gerou títulos (a nota de envio ou de reenvio de edição não gera).
+ * as parcelas só são liberadas quando a nota gerou títulos (a nota de envio ou de reenvio de edição do desktop não gera).
  */
 
 const num = (v) => Number(v) || 0;

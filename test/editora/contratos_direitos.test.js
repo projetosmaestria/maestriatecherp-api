@@ -43,10 +43,8 @@ const relatorios = require('../../controllers/editora/relatorios');
 const parametros = require('../../controllers/editora/parametros');
 const regras = require('../../services/editora/direitos_autorais/regras');
 const calculo = require('../../services/editora/direitos_autorais/comissao_calculo');
-const edicoes = require('../../services/editora/contratos/edicoes');
 const faturamento = require('../../services/editora/contratos/faturamento');
 const relContratos = require('../../services/editora/relatorios/contratos');
-const panorama = require('../../services/editora/relatorios/panorama');
 const exportacao = require('../../services/editora/relatorios/exportacao');
 
 const quando = (padrao, resposta) => mockBanco.respostas.unshift([padrao, resposta]);
@@ -72,8 +70,7 @@ afterEach(() => console.error.mockRestore());
 describe('permissões', () => {
 	test.each([
 		['GET /contratos', contratos.index, '017.01'], ['GET /contratos/filtros', contratos.filtros, '017.01'], ['GET /contratos/:id', contratos.read, '017.01'], ['POST autorizar', contratos.autorizar, '017.11'],
-		['GET edicoes', contratos.edicoes, '017.63'], ['PUT edicoes', contratos.trocarEdicoes, '017.63'], ['GET faturar', contratos.previaFaturar, '019.16'], ['POST faturar', contratos.faturar, '019.16'],
-		['GET enviar', contratos.previaEnviar, '019.16'], ['POST enviar', contratos.enviar, '019.16'], ['GET reenviar', contratos.previaReenviar, '019.16'], ['POST reenviar', contratos.reenviar, '019.16'],
+		['GET faturar', contratos.previaFaturar, '019.16'], ['POST faturar', contratos.faturar, '019.16'],
 		['GET /apuracao_direitos', apuracao.index, '475.01'], ['GET apuracao filtros', apuracao.filtros, '475.01'], ['GET apuracao previa', apuracao.previa, '475.02'], ['GET apuracao :id', apuracao.read, '475.01'],
 		['POST apuracao', apuracao.create, '475.02'], ['POST refazer', apuracao.refazer, '475.03'], ['DELETE apuracao', apuracao.delete, '475.04'], ['GET duplicadas', apuracao.duplicadas, '475.01'],
 		['DELETE duplicadas', apuracao.removerDuplicadas, '475.04'], ['GET apuracao relatorio', apuracao.relatorio, '475.05'],
@@ -81,7 +78,6 @@ describe('permissões', () => {
 		['POST comissao', comissao.create, '476.02'], ['DELETE comissao', comissao.delete, '476.04'], ['GET lote', comissao.lote, '476.01'], ['POST finalizar', comissao.finalizar, '476.06'], ['POST estornar', comissao.estornar, '476.04'],
 		['DELETE lote', comissao.excluirLote, '476.04'], ['GET comissao relatorio', comissao.relatorio, '476.05'],
 		['GET /relatorio_contratos', relatorios.contratos, '017.08'], ['GET relatorio opcoes', relatorios.contratosOpcoes, '017.08'], ['GET /exportar_contratos', relatorios.exportar, '017.64'], ['GET exportar opcoes', relatorios.exportarOpcoes, '017.64'],
-		['GET /panorama_contratos', relatorios.panorama, '017.08'], ['GET panorama opcoes', relatorios.panoramaOpcoes, '017.08'],
 		['GET /parametros', parametros.opcoes, '460.01'], ['GET parametros :empresa', parametros.read, '460.01'], ['PUT parametros', parametros.update, '460.01'],
 	])('%s responde 403 com o código e o caminho, sem tocar no banco', async (rota, acao, codigo) => {
 		permitir();
@@ -93,8 +89,8 @@ describe('permissões', () => {
 	});
 
 	test('ação de contrato sem poder consultar contratos também é recusada', async () => {
-		permitir('019.16', '017.11', '017.63');
-		for (const acao of [contratos.faturar, contratos.autorizar, contratos.trocarEdicoes]) expect((await chamar(acao)).statusCode).toBe(403);
+		permitir('019.16', '017.11');
+		for (const acao of [contratos.faturar, contratos.autorizar]) expect((await chamar(acao)).statusCode).toBe(403);
 	});
 
 	test('a lista separa as fases: em aberto de todos, finalizados só os do usuário', async () => {
@@ -175,35 +171,7 @@ describe('apuração', () => {
 	});
 });
 
-describe('troca de edições', () => {
-	const atuais = [item(1, 101, 1), item(2, 102), item(3, 103)];
-	test('mantém a quantidade contratada e não tira a edição enviada', () => {
-		expect(edicoes.planejar(atuais, [101, 102], 3).erros[0]).toMatch(/deve conter 3 edições \(foram escolhidas 2\)/);
-		expect(edicoes.planejar(atuais, [102, 103, 104], 3).erros[0]).toMatch(/já enviada não pode ser trocada: Edição 101/);
-		expect(edicoes.planejar(atuais, [101, 102, 102], 3).erros[0]).toMatch(/mais de uma vez/);
-		const plano = edicoes.planejar(atuais, [101, 103, 104], 3);
-		expect([plano.sair.map((x) => x.produto), plano.entrar, plano.erros]).toEqual([[102], [104], []]);
-	});
-	test('grava a edição nova com os dados da que saiu e registra no histórico', async () => {
-		comContrato();
-		quando(/FROM principal\.pro_orca i\s+LEFT JOIN principal\.editora_edicao/, atuais);
-		quando(/SELECT e\.id FROM principal\.editora_edicao/, [{ id: 104 }]);
-		const res = await chamar(contratos.trocarEdicoes, { body: { edicoes: [101, 103, 104] } });
-		expect(res.statusCode).toBe(200);
-		const insert = mockBanco.chamadas.find((c) => /INSERT INTO principal\.pro_orca/.test(c.sql));
-		expect(insert.r).toMatchObject({ produto: 104, sequencia: 2, contrato: 92 });
-		expect(insert.sql).toMatch(/ORCAMENTO, UNITARIO, SEQUENCIA, PRODUTO/);
-		expect(mockBanco.chamadas.find((c) => /DELETE FROM principal\.pro_orca/.test(c.sql)).r.sair).toEqual([2]);
-		expect(auditoria.registrar).toHaveBeenCalledTimes(1);
-	});
-	test('edição de outro periódico é recusada', async () => {
-		comContrato();
-		quando(/FROM principal\.pro_orca i\s+LEFT JOIN principal\.editora_edicao/, atuais);
-		expect((await chamar(contratos.trocarEdicoes, { body: { edicoes: [101, 103, 999] } })).body.message).toMatch(/não é deste periódico: 999/);
-	});
-});
-
-describe('autorizar, faturar e enviar', () => {
+describe('autorizar e faturar', () => {
 	test('autorizar exige contrato em aberto e com parcelas', async () => {
 		comContrato({ situacao: 'AI' });
 		expect((await chamar(contratos.autorizar)).statusCode).toBe(409);
@@ -218,30 +186,8 @@ describe('autorizar, faturar e enviar', () => {
 		comContrato({ da_editora: 0 });
 		expect((await chamar(contratos.faturar)).body.message).toMatch(/Ordem de faturamento/);
 	});
-	test('o envio leva só a edição, com o frete proporcional', async () => {
-		const d = { pedido: { VALOR_FRETE: 30, VALOR_SEGURO: 0 }, servicos: [{}], produtos: [1, 2, 3].map((SEQUENCIA) => ({ SEQUENCIA, QUANTIDADE: 1, UNITARIO: 20, QTDE_MOV: 0, QTDE_FATURADA: 0 })) };
-		await faturamento.soAEdicao(2, false)({}, [d]);
-		expect(d).toMatchObject({ comoPedido: true, naoConsome: false, servicos: [], pedido: { VALOR_FRETE: 10 }, produtos: [{ SEQUENCIA: 2, QTDE_SEPARADA: 1 }] });
-	});
-	test('o reenvio não consome o contrato nem cobra frete', async () => {
-		const d = { pedido: { VALOR_FRETE: 30, VALOR_SEGURO: 5 }, servicos: [], produtos: [{ SEQUENCIA: 1, QUANTIDADE: 2, UNITARIO: 20, QTDE_MOV: 2, QTDE_FATURADA: 2 }] };
-		await faturamento.soAEdicao(1, true)({}, [d]);
-		expect(d).toMatchObject({ naoConsome: true, pedido: { VALOR_FRETE: 0, VALOR_SEGURO: 0 }, produtos: [{ QTDE_MOV: 0, QTDE_FATURADA: 0, QTDE_SEPARADA: 2 }] });
-	});
-	test('reenvio pede motivo e transação de reenvio, e grava o motivo na nota', async () => {
-		comContrato();
-		quando(/FROM principal\.pro_orca i\s+LEFT JOIN principal\.editora_edicao/, [item(1, 101, 1)]);
-		quando(/REENVIO_PRODUTO_EDICOES, 'N'\) = 'S'/, (r) => (r && r.empresa ? [{ codigo: 33 }] : [item(1, 101, 1)]));
-		expect((await chamar(contratos.reenviar, { body: { transacao: 33 } })).body.message).toMatch(/motivo/);
-		expect((await chamar(contratos.reenviar, { body: { transacao: 1, motivo: 'Extravio' } })).statusCode).toBe(422);
-		const res = await chamar(contratos.reenviar, { body: { transacao: 33, motivo: 'Extravio' } });
-		expect(res.statusCode).toBe(201);
-		expect(faturarPedido.faturar.mock.calls[0][1].observacoes).toBe('Motivo do reenvio: Extravio');
-	});
-	test('edição já enviada não sai de novo pelo envio, e a pendente não é reenviada', () => {
-		expect(() => faturamento.conferirEnvio({ situacao: 'FP' }, { nome: 'E1', envio: 'ENVIADA' }, false)).toThrow(/já foi enviada/);
-		expect(() => faturamento.conferirEnvio({ situacao: 'FP' }, { nome: 'E1', envio: 'PENDENTE' }, true)).toThrow(/ainda não foi enviada/);
-		expect(() => faturamento.conferirEnvio({ situacao: 'EA', situacao_nome: 'Em aberto' }, { nome: 'E1', envio: 'PENDENTE' }, false)).toThrow(/autorize o pedido/);
+	test('envio, reenvio e troca de edições não existem na API', () => {
+		expect(Object.keys(contratos).sort()).toEqual(['autorizar', 'faturar', 'filtros', 'index', 'previaFaturar', 'read']);
 	});
 });
 
@@ -250,9 +196,6 @@ describe('relatórios', () => {
 		const f = relContratos.montarFiltro({ cliente: '7', situacoes: "AI,X' OR 1=1", status: '3,a', cadastro_inicio: '2026-01-01' }, { restricao: ' AND a.FILIAL IN (1)' });
 		expect(f.repl).toMatchObject({ cliente: 7, situacoes: ['AI'], status: [3], cadastro_de: '2026-01-01' });
 		expect(f.where).not.toMatch(/OR 1=1/);
-	});
-	test('panorama exige período, situação e grupo', () => {
-		expect(() => panorama.montarFiltro({}, { condicao: () => '' })).toThrow(/período.*situação.*grupo/);
 	});
 	test('exportação com periódico não traz as notas de serviço', () => {
 		expect(exportacao.montar({ periodico: 1 }, {}).sql).not.toMatch(/NOTA DE SERVICO/);

@@ -138,8 +138,8 @@ o que bloqueia a exclusão (409, "inative"). Sozinho: `node demo/dados/editora.j
 `demo/sessao.sh <SID> 1 10`.
 
 **Contratos e direitos autorais da Editora** (`demo/dados/editora_contratos.js`, depende de `editora.js` e
-`faturamento.js`): 3 autores fictícios com percentual nas edições, transações de envio e de reenvio, 6 contratos da
-empresa 1 (em aberto; autorizado; faturado em parte com um reenvio e parcela vencida; todo faturado; cancelado; com
+`faturamento.js`): 3 autores fictícios com percentual nas edições, transação de venda, 6 contratos da
+empresa 1 (em aberto; autorizado; faturado em parte com parcela vencida; todo faturado; cancelado; com
 produto avulso e serviço), uma apuração, um lote com 9 comissões não finalizado e os parâmetros gerais. Notas, apuração
 e comissão são gravadas pela API. Sozinho: `node demo/dados/editora_contratos.js --limpar`.
 
