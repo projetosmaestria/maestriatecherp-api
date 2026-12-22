@@ -1,0 +1,9 @@
+{
+  "titulo": "Troque de empresa sem sair do SAX Web",
+  "descricao": "Quem acessa mais de uma empresa agora troca de uma para outra pelo nome que aparece no topo, sem voltar à tela de login. Clique no nome da empresa, digite parte do nome ou do CNPJ e escolha: o sistema abre de novo já com os dados da empresa escolhida.\nQuem pode: usuários que entram com o e-mail e a senha da Xkey e estão vinculados a um colaborador em mais de uma empresa. Com uma empresa só, ou entrando com usuário e senha, aparece apenas o nome.\nSe a tela tiver alterações não salvas, o sistema pergunta antes de trocar. As outras abas que ficaram na empresa anterior são bloqueadas, para os dados não se misturarem.\nOnde fica: no topo da tela inicial e de todas as telas.",
+  "modulo": 0,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "",
+  "imagens": ["1.png", "2.png"]
+}
