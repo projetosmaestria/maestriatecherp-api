@@ -84248,7 +84248,7 @@
         "tags": [
           "Contábil - SPED Fiscal"
         ],
-        "description": "Apura o mês da empresa, ou apura de novo se já existe: RS pelas últimas entradas, PR e SC pela média ponderada, a partir do espelho fiscal. Os meses seguintes abertos ficam como DESATUALIZADA. Exige 1066.02; 409 se o mês, ou um mês seguinte, está fechado; 422 se a UF não é atendida.",
+        "description": "Apura o mês da empresa, ou apura de novo se já existe: RS pelas últimas entradas, SC pela média ponderada e PR pelas contas do ADRC-ST (vendas pela data de emissão, menos as devoluções do mês), a partir do espelho fiscal. Os meses seguintes abertos ficam como DESATUALIZADA. Exige 1066.02; 409 se o mês, ou um mês seguinte, está fechado; 422 se a UF não é atendida.",
         "parameters": [
           {
             "name": "body",
@@ -84370,7 +84370,7 @@
             "name": "situacao",
             "in": "query",
             "type": "string",
-            "description": "PENDENTE (todas as pendências), CALCULADO, ENTRADA_SEM_VALOR ou SALDO_INSUFICIENTE."
+            "description": "PENDENTE (todas as pendências), CALCULADO, ENTRADA_SEM_VALOR, SALDO_INSUFICIENTE ou SEM_ICMS_DESTACADO (PR: venda sem direito, não segura o fechamento)."
           },
           {
             "name": "motivo",
@@ -84403,7 +84403,7 @@
             "name": "situacao",
             "in": "query",
             "type": "string",
-            "description": "PENDENTE, INFORMADA, XML, NOTA ou GUIA (vazio = todas)."
+            "description": "PENDENTE, INFORMADA, XML, NOTA, GUIA ou VALOR_COMPRA (vazio = todas)."
           }
         ],
         "responses": {
@@ -84418,7 +84418,7 @@
         "tags": [
           "Contábil - SPED Fiscal"
         ],
-        "description": "Informa o ST de uma compra sem valor: base e alíquota da retenção (e o FCP, se houver), do item inteiro. Se o ST está destacado na nota ou veio de guia, só a alíquota interna. Exige 1066.02; 409 se a compra foi usada em mês fechado.",
+        "description": "Informa o ST de uma compra sem valor: base e alíquota da retenção (e o FCP, se houver), do item inteiro. Se o ST está destacado na nota ou veio de guia, só a alíquota interna. No PR, usar_valor_compra = true aplica a alíquota interna sobre o valor da compra (ou sobre base_st, se a base for reduzida). Exige 1066.02; 409 se a compra foi usada em mês fechado.",
         "parameters": [
           {
             "name": "id",
@@ -84443,6 +84443,10 @@
                 "valor_fcp_st": {
                   "type": "number",
                   "example": 0
+                },
+                "usar_valor_compra": {
+                  "type": "boolean",
+                  "example": false
                 }
               }
             }
