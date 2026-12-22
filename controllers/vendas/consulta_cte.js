@@ -11,22 +11,28 @@ const sysnf = require('../../services/fiscal/sysnf');
  *   GET    /consulta_cte/opcoes        empresas, séries, transações, situações e o período inicial
  *   GET    /consulta_cte               lista (texto, empresa, de, ate, transacao, serie, cancelamento, situacoes, ordem, offset, limit)
  *   GET    /consulta_cte/:id           detalhe com as abas do desktop e o que impede excluir
- *   GET    /consulta_cte/:id/xml       XML guardado do CT-e (tipo=carta: o da carta de correção)
+ *   GET    /consulta_cte/:id/xml       XML do CT-e (tipo=carta: o da carta de correção; tipo=cancelamento: o do cancelamento)
  *   DELETE /consulta_cte/:id           exclui o CT-e não transmitido ou rejeitado
  *   GET    /consulta_cte/:id/previa_emissao   pendências do cadastro antes de transmitir (SysNF)
  *   POST   /consulta_cte/:id/transmitir       transmite o CT-e pelo SysNF
  *   POST   /consulta_cte/:id/consultar_sefaz  consulta a situação na SEFAZ e atualiza o CT-e
  *   GET    /consulta_cte/:id/dacte            DACTE em PDF
+ *   GET    /consulta_cte/:id/cancelamento     o que impede cancelar e os títulos que serão excluídos
+ *   POST   /consulta_cte/:id/cancelar         cancela na SEFAZ { justificativa }
+ *   GET    /consulta_cte/:id/carta_correcao   campos que podem ser corrigidos, valor atual e última carta
+ *   POST   /consulta_cte/:id/carta_correcao   envia a carta { correcoes: [{ grupo, campo, valor }] }
+ *   GET    /consulta_cte/:id/carta_correcao/pdf  carta de correção em PDF
  * Permissões do desktop (033 - Faturamento - Consultas): 033.01 para a tela; a exclusão exige 033.04 e 033.09, como o
  * btnExcluir; 033.22 mostra o total de registros; transmitir e consultar na SEFAZ exigem 033.20 (como o desktop) e o DACTE
- * 033.02 (btnImprimir). Só os CT-e das empresas liberadas ao usuário.
+ * 033.02 (btnImprimir), assim como o PDF da carta. O desktop não confere permissão no cancelamento nem na carta; aqui o
+ * cancelamento exige 033.03 (Cancelar (Saída)) e a carta 033.20. Só os CT-e das empresas liberadas ao usuário.
  */
 
 const { PERMISSOES, NOMES_PERMISSOES } = servico.tabelas;
 const tela = criarTela({
 	nome: 'Consulta CTE',
 	caminho: 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; 033 - Faturamento - Consultas',
-	permissoes: { acessar: PERMISSOES.consultar, dacte: PERMISSOES.dacte, transmitir: PERMISSOES.transmitir, excluir_saida: PERMISSOES.excluir_saida, excluir_entrada: PERMISSOES.excluir_entrada, totalizar: PERMISSOES.totalizar },
+	permissoes: { acessar: PERMISSOES.consultar, dacte: PERMISSOES.dacte, transmitir: PERMISSOES.transmitir, cancelar: PERMISSOES.cancelar, excluir_saida: PERMISSOES.excluir_saida, excluir_entrada: PERMISSOES.excluir_entrada, totalizar: PERMISSOES.totalizar },
 	nomes: NOMES_PERMISSOES,
 	usuarioDaTela: async (codigo, pode) => ({ codigo: Number(codigo) || 0, pode }),
 	acessar: 'consultar os CT-e',
@@ -36,6 +42,7 @@ const contexto = async (req) => ({ filiais: await filiais.condicao(req, 'c.LIG_I
 const podeDe = (u) => ({
 	excluir: Boolean(u.pode.excluir_saida && u.pode.excluir_entrada), totalizar: Boolean(u.pode.totalizar),
 	transmitir: Boolean(u.pode.transmitir), consultar_sefaz: Boolean(u.pode.transmitir), dacte: Boolean(u.pode.dacte),
+	cancelar: Boolean(u.pode.cancelar), carta: Boolean(u.pode.transmitir),
 });
 
 module.exports.opcoes = tela.rota('carregar as opções', {}, async (req, res, usuario) => {
@@ -52,8 +59,13 @@ module.exports.detalhe = tela.rota('carregar o CT-e', {}, async (req, res, usuar
 });
 
 module.exports.xml = tela.rota('baixar o XML do CT-e', {}, async (req, res) => {
-	const r = await servico.consulta.xml(req.params.id, req.query.tipo === 'carta' ? 'carta' : 'cte', await contexto(req));
-	res.set('Content-Type', 'application/xml; charset=utf-8').set('Content-Disposition', `attachment; filename="${r.nome.replace(/[^\w.-]/g, '')}"`).send(r.conteudo);
+	const ctx = await contexto(req);
+	let r;
+	if (req.query.tipo === 'cancelamento') {
+		const c = await servico.consulta.lerCte(req.params.id, ctx);
+		try { r = await sysnf.cteEventos.xmlCancelamento(c.id); } catch (e) { return responderSysnf(res, e); }
+	} else r = await servico.consulta.xml(req.params.id, req.query.tipo === 'carta' ? 'carta' : 'cte', ctx);
+	return res.set('Content-Type', 'application/xml; charset=utf-8').set('Content-Disposition', `attachment; filename="${r.nome.replace(/[^\w.-]/g, '')}"`).send(r.conteudo);
 });
 
 // As duas permissões de exclusão do desktop (saída e entrada) são exigidas juntas, como no btnExcluir
@@ -84,6 +96,7 @@ function responderSysnf(res, e) {
 	});
 }
 
+const titulosDoLog = (r) => (r.titulos_excluidos && r.titulos_excluidos.length ? { titulos: r.titulos_excluidos.join(', ') } : {});
 const rotulo = (c) => `${c.serie ? `${c.serie}-` : ''}${String(c.numero || c.id).padStart(9, '0')}`;
 
 module.exports.previaEmissao = tela.rota('conferir o CT-e antes de transmitir', { exige: 'transmitir', acao: 'transmitir CT-e' }, async (req, res) => {
@@ -119,8 +132,8 @@ module.exports.consultarSefaz = tela.rota('consultar o CT-e na SEFAZ', { exige: 
 		if (r.atualizado) {
 			await auditoria.registrar(req, {
 				tabela: 'cad_cte', entidade: 'CT-e', registroId: c.id, acao: 'A',
-				antes: { situacao: c.situacao_nome }, depois: { situacao: sysnf.cte.SITUACOES[r.situacao] || r.situacao },
-				rotulos: { situacao: 'Situação' }, descricao: `CT-e ${rotulo(c)} atualizado pela consulta na SEFAZ`,
+				antes: { situacao: c.situacao_nome }, depois: { situacao: sysnf.cte.SITUACOES[r.situacao] || r.situacao, ...titulosDoLog(r) },
+				rotulos: { situacao: 'Situação', titulos: 'Títulos excluídos' }, descricao: `CT-e ${rotulo(c)} atualizado pela consulta na SEFAZ`,
 			});
 		}
 		return res.json(r);
@@ -131,6 +144,62 @@ module.exports.dacte = tela.rota('gerar o DACTE', { exige: 'dacte', acao: 'impri
 	const c = await servico.consulta.lerCte(req.params.id, await contexto(req));
 	try {
 		const r = await sysnf.cte.dacte(c.id);
+		return res.set('Content-Type', r.tipo).set('Content-Disposition', `inline; filename="${r.nome.replace(/[^\w.-]/g, '')}"`).send(r.buffer);
+	} catch (e) { return responderSysnf(res, e); }
+});
+
+// ------------------------------------------------------------------ SysNF (cancelamento e carta de correção)
+
+module.exports.previaCancelamento = tela.rota('conferir o cancelamento do CT-e', { exige: 'cancelar', acao: 'cancelar CT-e' }, async (req, res) => {
+	const c = await servico.consulta.lerCte(req.params.id, await contexto(req));
+	try { return res.json(await sysnf.cteEventos.previaCancelamento(c.id)); } catch (e) { return responderSysnf(res, e); }
+});
+
+module.exports.cancelar = tela.rota('cancelar o CT-e', { exige: 'cancelar', acao: 'cancelar CT-e' }, async (req, res) => {
+	const c = await servico.consulta.lerCte(req.params.id, await contexto(req));
+	try {
+		const r = await sysnf.cteEventos.cancelar(c.id, req.body || {});
+		// O texto do desktop, com os dados que ele não gravava
+		await auditoria.logDesktop(req, '5', `Cancelamento CTE código: ${c.id}; ${rotulo(c)}; Protocolo: ${r.protocolo || ''}; Justificativa: ${r.justificativa}${r.titulos_excluidos.length ? `; Títulos excluídos: ${r.titulos_excluidos.join(', ')}` : ''}`);
+		await auditoria.registrar(req, {
+			tabela: 'cad_cte', entidade: 'CT-e', registroId: c.id, acao: 'A',
+			antes: { situacao: c.situacao_nome }, depois: { situacao: 'Cancelado', protocolo: r.protocolo || '', justificativa: r.justificativa, ...titulosDoLog(r) },
+			rotulos: { situacao: 'Situação', protocolo: 'Protocolo do cancelamento', justificativa: 'Justificativa', titulos: 'Títulos excluídos' }, descricao: `CT-e ${rotulo(c)} cancelado`,
+		});
+		return res.json(r);
+	} catch (e) {
+		if (e && e.codigo) await auditoria.logDesktop(req, '5', `CANCELAMENTO DE CT-e PELO SYSNF: ${rotulo(c)}; NÃO CONCLUÍDO; ${String(e.message || '').slice(0, 600)}`);
+		return responderSysnf(res, e);
+	}
+});
+
+module.exports.previaCarta = tela.rota('carregar a carta de correção', { exige: 'transmitir', acao: 'enviar carta de correção de CT-e' }, async (req, res) => {
+	const c = await servico.consulta.lerCte(req.params.id, await contexto(req));
+	try { return res.json(await sysnf.cteEventos.previaCarta(c.id)); } catch (e) { return responderSysnf(res, e); }
+});
+
+module.exports.enviarCarta = tela.rota('enviar a carta de correção', { exige: 'transmitir', acao: 'enviar carta de correção de CT-e' }, async (req, res) => {
+	const c = await servico.consulta.lerCte(req.params.id, await contexto(req));
+	try {
+		const r = await sysnf.cteEventos.enviarCarta(c.id, req.body || {});
+		const correcoes = r.correcoes.map((x) => `${x.nome} = ${x.valor}`).join('; ');
+		await auditoria.logDesktop(req, '5', `ENVIO DA CARTA DE CORREÇÃO CT-e: ${rotulo(c)}; Sequência: ${r.sequencia}; Protocolo: ${r.protocolo || ''}; ${correcoes}`.slice(0, 1000));
+		await auditoria.registrar(req, {
+			tabela: 'cad_cte', entidade: 'CT-e', registroId: c.id, acao: 'A',
+			antes: {}, depois: { carta: r.sequencia, protocolo: r.protocolo || '', correcoes },
+			rotulos: { carta: 'Carta de correção', protocolo: 'Protocolo da carta', correcoes: 'Correções' }, descricao: `Carta de correção ${r.sequencia} do CT-e ${rotulo(c)}`,
+		});
+		return res.json(r);
+	} catch (e) {
+		if (e && e.codigo) await auditoria.logDesktop(req, '5', `ENVIO DA CARTA DE CORREÇÃO CT-e: ${rotulo(c)}; NÃO CONCLUÍDO; ${String(e.message || '').slice(0, 600)}`);
+		return responderSysnf(res, e);
+	}
+});
+
+module.exports.pdfCarta = tela.rota('gerar a carta de correção', { exige: 'dacte', acao: 'imprimir a carta de correção' }, async (req, res) => {
+	const c = await servico.consulta.lerCte(req.params.id, await contexto(req));
+	try {
+		const r = await sysnf.cteEventos.pdfCarta(c.id);
 		return res.set('Content-Type', r.tipo).set('Content-Disposition', `inline; filename="${r.nome.replace(/[^\w.-]/g, '')}"`).send(r.buffer);
 	} catch (e) { return responderSysnf(res, e); }
 });

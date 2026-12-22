@@ -27,6 +27,7 @@ jest.mock('../../services/fiscal/sysnf', () => {
 			SITUACOES: { A: 'autorizado', R: 'rejeitado', P: 'pendente' },
 			emitir: jest.fn(), consultar: jest.fn(), dacte: jest.fn(), previa: jest.fn(), usaSysnf: jest.fn(async () => true),
 		},
+		cteEventos: { previaCancelamento: jest.fn(), cancelar: jest.fn(), xmlCancelamento: jest.fn(), previaCarta: jest.fn(), enviarCarta: jest.fn(), pdfCarta: jest.fn() },
 	};
 });
 
@@ -111,4 +112,66 @@ test('erro inesperado: 500 com mensagem genérica', async () => {
 	jest.spyOn(console, 'error').mockImplementation(() => {});
 	await ctrl.previaEmissao(req(), res);
 	expect(res.statusCode).toBe(500);
+});
+
+describe('cancelamento e carta de correção', () => {
+	const sem = (codigo) => helper.verificarPermissao.mockImplementation(async (p) => p !== codigo);
+
+	test.each([
+		['033.03', 'previaCancelamento', 'previaCancelamento'], ['033.03', 'cancelar', 'cancelar'],
+		['033.20', 'previaCarta', 'previaCarta'], ['033.20', 'enviarCarta', 'enviarCarta'], ['033.02', 'pdfCarta', 'pdfCarta'],
+	])('sem %s, %s responde 403 e nada é chamado', async (permissao, acao, servico) => {
+		sem(permissao);
+		const res = resposta();
+		await ctrl[acao](req(), res);
+		expect(res.statusCode).toBe(403);
+		expect(res.corpo).toMatchObject({ permissao });
+		expect(sysnf.cteEventos[servico]).not.toHaveBeenCalled();
+	});
+
+	test('CT-e de empresa não liberada: 404', async () => {
+		for (const acao of ['cancelar', 'enviarCarta', 'pdfCarta']) {
+			const res = resposta();
+			await ctrl[acao](req(999), res);
+			expect(res.statusCode).toBe(404);
+		}
+		expect(sysnf.cteEventos.cancelar).not.toHaveBeenCalled();
+	});
+
+	test('cancelado: devolve o resultado e registra a justificativa e os títulos', async () => {
+		sysnf.cteEventos.cancelar.mockResolvedValue({ situacao: 'C', protocolo: '141', justificativa: 'Frete em duplicidade', titulos_excluidos: [77], titulos_mantidos: [] });
+		const res = resposta();
+		await ctrl.cancelar({ ...req(), body: { justificativa: 'Frete em duplicidade' } }, res);
+		expect(res.corpo).toMatchObject({ situacao: 'C' });
+		expect(auditoria.logDesktop.mock.calls[0][2]).toMatch(/Cancelamento CTE código: 321;.*Frete em duplicidade.*77/);
+		expect(auditoria.registrar.mock.calls[0][1]).toMatchObject({ registroId: 321, depois: { situacao: 'Cancelado', titulos: '77' } });
+	});
+
+	test('recusa da SEFAZ: 422 com o motivo e log do desktop; impedimento não gera log', async () => {
+		sysnf.cteEventos.cancelar.mockRejectedValueOnce(new sysnf.ErroDocumento(422, 'A SEFAZ recusou o cancelamento: 220', { codigo: 'evento_recusado' }));
+		const res = resposta();
+		await ctrl.cancelar(req(), res);
+		expect(res.statusCode).toBe(422);
+		expect(auditoria.logDesktop).toHaveBeenCalledTimes(1);
+		sysnf.cteEventos.cancelar.mockRejectedValueOnce(new sysnf.ErroDocumento(409, 'O CT-e já está cancelado.', { erros: ['O CT-e já está cancelado.'] }));
+		await ctrl.cancelar(req(), resposta());
+		expect(auditoria.logDesktop).toHaveBeenCalledTimes(1);
+		expect(auditoria.registrar).not.toHaveBeenCalled();
+	});
+
+	test('carta enviada: auditoria com cada correção', async () => {
+		sysnf.cteEventos.enviarCarta.mockResolvedValue({ sequencia: 2, protocolo: '9', correcoes: [{ nome: 'Remetente: Endereço', valor: 'Rua Nova' }] });
+		const res = resposta();
+		await ctrl.enviarCarta({ ...req(), body: { correcoes: [] } }, res);
+		expect(res.corpo.sequencia).toBe(2);
+		expect(auditoria.registrar.mock.calls[0][1].depois).toEqual({ carta: 2, protocolo: '9', correcoes: 'Remetente: Endereço = Rua Nova' });
+	});
+
+	test('XML do cancelamento vem do SysNF', async () => {
+		sysnf.cteEventos.xmlCancelamento.mockResolvedValue({ nome: 'x-cancelamento.xml', conteudo: '<procEventoCTe/>' });
+		const res = resposta();
+		await ctrl.xml({ ...req(), query: { tipo: 'cancelamento' } }, res);
+		expect(res.corpo).toBe('<procEventoCTe/>');
+		expect(res.cabecalhos['Content-Disposition']).toContain('x-cancelamento.xml');
+	});
 });
