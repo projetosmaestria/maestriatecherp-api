@@ -72,7 +72,7 @@ describe('parcelas e bloqueio', () => {
 	test('situação e tipo', () => {
 		expect(r.motivoBloqueio({ ...cte, SITUACAO_CTE: 'R' })).toBe('');
 		for (const s of ['A', 'P', 'T', 'D', 'C']) expect(r.motivoBloqueio({ ...cte, SITUACAO_CTE: s })).not.toBe('');
-		expect(r.motivoBloqueio({ ...cte, TIPO_CTE: '1' })).toMatch(/SAX desktop/);
+		expect(r.motivoBloqueio({ ...cte, TIPO_CTE: '1' })).toMatch(/MaestriaTech desktop/);
 	});
 });
 
