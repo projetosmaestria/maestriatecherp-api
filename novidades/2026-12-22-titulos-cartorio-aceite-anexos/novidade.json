@@ -1,0 +1,13 @@
+{
+  "titulo": "Cartório, perdido, aceite e anexos nos títulos",
+  "descricao": "Em Recebimentos, envie títulos para cartório, protesto ou caução e marque os perdidos com data e motivo. Em Pagamentos, dê o aceite com tipo, multa e juros e marque os perdidos. Nas duas telas dá para anexar comprovantes e documentos ao título. As situações valem para um título (Mais ações) ou para vários marcados (botão Situação).\nOnde fica: Financeiro > Recebimentos e Financeiro > Pagamentos.\nPermissão: Aba Financeiro > Recebimentos > Lançamentos/baixas > 102 - Geral: Perdido (102.11, também em Pagamentos), Em Cartório (102.16), Em Caução (102.18) e Anexos (102.26); Pagamentos: Aceite (115.09) e Anexos (115.17).",
+  "modulo": 3,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-contas-a-receber/",
+  "imagens": [
+    "1.jpg",
+    "2.jpg",
+    "3.jpg"
+  ]
+}

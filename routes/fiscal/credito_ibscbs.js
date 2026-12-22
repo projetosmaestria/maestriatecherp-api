@@ -75,22 +75,26 @@ router.post('/configuracoes/:base/testar', verificarjwt, (req, res) => {
 });
 router.post('/configuracoes/:base/validacao', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Fiscal - Créditos de CBS/IBS']
-	   #swagger.description = `Valida a integração com a Receita na produção restrita: token, créditos, débitos, pagamentos e recolhimentos (pelas rotinas normais) e
-	   um DARF de cada tipo (PCONT do período anterior e RAD de uma nota aguardando o fornecedor, se houver), em segundo plano. Devolve { id }.
-	   Só supervisor ou acesso restrito (403 para os demais, sem permissão própria). 422 fora da produção restrita ou sem credencial gravada; 409 com uma
-	   validação em andamento na raiz (validacao), com a busca desligada no servidor (desligado) ou sem o script_credencial_cbs (sem_script).` */
+	   #swagger.description = `Valida a integração com a Receita, em segundo plano. Corpo opcional { modo }. modo PRODUCAO_RESTRITA (padrão): só na produção restrita;
+	   token, créditos, débitos, pagamentos e recolhimentos (pelas rotinas normais) e um DARF de cada tipo (PCONT do período anterior e RAD de uma nota aguardando o
+	   fornecedor, se houver). modo PRODUCAO_LEITURA: só na Produção e só pelo Acesso restrito (403 com restrito para os demais); token e as quatro buscas, nunca DARF;
+	   exige uma validação CONCLUIDA na produção restrita da raiz (422 com sem_restrita); sem o script_credencial_cbs_2, 409 (sem_script). Devolve { id }.
+	   Só supervisor ou acesso restrito (403 para os demais, sem permissão própria). 422 com modo inválido, fora do ambiente do modo ou sem credencial gravada; 409 com uma
+	   validação em andamento na raiz (validacao), com a busca desligada no servidor (desligado) ou sem o script_credencial_cbs (sem_script).`
+	   #swagger.parameters['body'] = { in: 'body', required: false, schema: { modo: 'PRODUCAO_RESTRITA' } } */
 	creditos.iniciarValidacao(req, res);
 });
 router.get('/configuracoes/:base/validacao', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Fiscal - Créditos de CBS/IBS']
-	   #swagger.description = `Última validação da integração da raiz: { id, situacao EM_ANDAMENTO|CONCLUIDA|COM_FALHAS, iniciada_em, concluida_em, iniciada_por,
-	   passos: [{ passo, rotulo, situacao PENDENTE|EM_ANDAMENTO|OK|FALHOU|PULADO, inicio, fim, segundos, estimado_segundos, http, mensagem, tamanho }] } (sem as
-	   respostas). Nunca validou: { id: null, passos: [] }. Exige 1052.06.` */
+	   #swagger.description = `Última validação da integração da raiz: { id, situacao EM_ANDAMENTO|CONCLUIDA|COM_FALHAS, ambiente, modo PRODUCAO_RESTRITA|PRODUCAO_LEITURA,
+	   modo_rotulo, iniciada_em, concluida_em, iniciada_por, passos: [{ passo, rotulo, situacao PENDENTE|EM_ANDAMENTO|OK|FALHOU|PULADO, inicio, fim, segundos,
+	   estimado_segundos (média das validações anteriores ou o tEASegundos), estimado_origem HISTORICO|RECEITA, estimado_receita, http, mensagem, tamanho }] }
+	   (sem as respostas; o modo somente leitura não tem os passos de DARF). Nunca validou: { id: null, passos: [] }. Exige 1052.06.` */
 	creditos.validacao(req, res);
 });
 router.get('/configuracoes/:base/validacao/:id/relatorio', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Fiscal - Créditos de CBS/IBS']
-	   #swagger.description = 'Relatório da validação para baixar (JSON com os passos, os tempos e as respostas brutas da Receita, sem token, sem ClientSecret e sem URL assinada; Content-Disposition validacao-cbs-RAIZ-ID.json). 404 de outra raiz. Exige 1052.06.' */
+	   #swagger.description = 'Relatório da validação para baixar (JSON com o modo, os passos, os tempos e as respostas brutas da Receita, sem token, sem ClientSecret e sem URL assinada; Content-Disposition validacao-cbs-RAIZ-ID.json). 404 de outra raiz. Exige 1052.06.' */
 	creditos.relatorioValidacao(req, res);
 });
 router.delete('/configuracoes/:base/credencial', verificarjwt, (req, res) => {

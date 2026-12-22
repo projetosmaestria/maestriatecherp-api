@@ -3,6 +3,7 @@ const notificacao = require('../../../utils/notificacao');
 const { exigir, ErroDebito, PRI, PUB } = require('./estrutura');
 const configuracao = require('../credito_ibscbs/configuracao');
 const cliente = require('../credito_ibscbs/cliente');
+const { esperaInicial } = require('../credito_ibscbs/espera');
 const arquivos = require('./arquivos');
 const oficial = require('./oficial');
 const avisos = require('./avisos');
@@ -53,7 +54,7 @@ async function solicitar(base, { req = null, origem = 'USUARIO', opcoes = {} } =
 			VALUES (:base, :origem, 'PENDENTE', :ambiente, NOW(), :usuario)`, { base, origem, ambiente: credencial.ambiente, usuario: req ? Number(req.userId) || null : null });
 		try {
 			const r = await cliente.solicitarDebitos(credencial, base, opcoes);
-			await b.executar(`UPDATE ${PRI}.debito_cbs_consulta SET TIQUETE = :tiquete, PROXIMA_VERIFICACAO = DATE_ADD(NOW(), INTERVAL :s SECOND) WHERE ID = :id`, { tiquete: r.tiquete, s: Math.min(Math.max(r.segundos || 60, 5), 3600), id });
+			await b.executar(`UPDATE ${PRI}.debito_cbs_consulta SET TIQUETE = :tiquete, PROXIMA_VERIFICACAO = DATE_ADD(NOW(), INTERVAL :s SECOND) WHERE ID = :id`, { tiquete: r.tiquete, s: esperaInicial(r.segundos), id });
 			return { id, segundos: r.segundos };
 		} catch (e) {
 			await falhar(id, 'ERRO', e.codigo, e.message);

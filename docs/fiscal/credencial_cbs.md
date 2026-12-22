@@ -35,7 +35,7 @@ Tudo sob `/credito_ibscbs/configuracoes/:base` (raiz do CNPJ), permissão 1052.0
 | `GET /credito_ibscbs/configuracoes` | Cada raiz ganha `teste: { resultado (ACEITA, RECUSADA ou SEM_RESPOSTA), rotulo, mensagem, em }`, `validade` (AAAA-MM-DD ou nulo), `producao_confirmada_em`, `producao_confirmada_por` e `validacao` (resumo da última: id, situacao, iniciada_em, concluida_em). |
 | `POST .../testar` | Corpo opcional `{ client_id, client_secret }` (testa sem gravar); sem corpo, testa a gravada. Só pede o token. Devolve `{ resultado, rotulo, mensagem, em }` e grava o resultado quando testa a gravada. |
 | `PUT .../` (gravar) | Credencial nova é testada antes: RECUSADA → 422 sem gravar; SEM_RESPOSTA → grava e devolve `aviso`. Mudar o ambiente para PRODUCAO exige `confirmar_producao: true`; sem ele, 422 com `confirmar_producao: true` e o texto do aviso em `message`. |
-| `POST .../validacao` | Só supervisor (403 para os demais), só PRODUCAO_RESTRITA (422), credencial gravada (422), uma por vez por raiz (409). Cria a validação e devolve `{ id }`; o roteiro segue em segundo plano. |
+| `POST .../validacao` | Só supervisor (403 para os demais), só PRODUCAO_RESTRITA (422), credencial gravada (422), uma por vez por raiz (409). Cria a validação e devolve `{ id }`; o roteiro segue em segundo plano. Desde a segunda entrega, corpo `{ modo }` com `PRODUCAO_LEITURA` (ver "Como ficou na segunda entrega, parte A"). |
 | `GET .../validacao` | Última validação com os passos: `{ id, situacao, iniciada_em, concluida_em, iniciada_por, passos: [{ passo, rotulo, situacao (PENDENTE, EM_ANDAMENTO, OK, FALHOU, PULADO), inicio, fim, segundos, http, mensagem, tamanho }] }`. |
 | `GET .../validacao/:id/relatorio` | Relatório para baixar (JSON com os passos e as respostas brutas, sem token e sem URL assinada). |
 
@@ -74,6 +74,67 @@ Situações da validação: `EM_ANDAMENTO`, `CONCLUIDA`, `COM_FALHAS`.
 - Validade: lida do `client_secret_expires_at` da resposta do token, se vier (a documentação da Receita não traz; ponto
   isolado em `cliente.validadeDaCredencial`). Aviso no sino às 08:00 (rotinas da CBS, `credencial_validade`).
 - Simulador: modo `token_fora` (o `/token` responde 503) para o "Sem resposta".
+
+### Como ficou na segunda entrega, parte A
+
+Sem chamado, melhoria interna (22/12/2026). Script `scripts_banco/script_credencial_cbs_2.sql` (versão do desktop em
+`versao_sax/script_credencial_cbs_2.sql`, número **4.4.x.x a gravar** na `versao_script_sax`).
+
+- **Recusa x instabilidade (decisão 6)**: `services/fiscal/credito_ibscbs/recusa_token.js` (função pura `classificar({ status,
+  corpo, tipoConteudo, rede, tempo })` → `{ resultado ACEITA|RECUSADA|SEM_RESPOSTA, mensagem, conhecido, codigo, formato }`).
+  RECUSADA só quando o status e o `error` do corpo JSON estão em `RECUSAS_CONFIRMADAS` (hoje `invalid_client`,
+  `unauthorized_client` e `invalid_grant` com 400 ou 401, todos `provisorio: true` até o relatório real, parte B). 5xx,
+  429, tempo esgotado, rede e página HTML (pelo `Content-Type` ou pelo corpo) são SEM_RESPOSTA. 4xx com corpo desconhecido
+  (inclusive 403 e códigos OAuth2 fora da lista, como `access_denied`) é SEM_RESPOSTA com a mensagem da Receita (sem HTML,
+  sem endereço, cortada em 200 caracteres) e entra em "formatos novos" com API `TOKEN` e caminho
+  `recusa:<status>:<error ou sem_codigo>` (exemplo só com os nomes dos campos, o código e a descrição cortada; sem o
+  script, só o console). `cliente.obterToken` usa a função: só a RECUSADA lança o erro com `credencial: true` (status 422) e
+  aciona a recusa do painel (`CREDENCIAL_RECUSADA_EM`, lida pelo monitor); o Testar e o teste ao gravar seguem por
+  `credencial_cbs/regras.classificar`. Mudança visível: 403 do `/token` deixou de contar como recusa.
+- **Esperas (decisão 11)**: `services/fiscal/credito_ibscbs/espera.js`. O pedido de créditos, débitos, pagamentos,
+  recolhimentos e DARF grava `PROXIMA_VERIFICACAO = agora + max(tEASegundos, 30) s` (antes: mínimo de 5 s, 3 s no DARF, e
+  teto de 1 hora; agora o teto é o limite de 6 horas). Toda consulta da situação passa pelo `verificar` da tela, que só
+  reserva o pedido com `PROXIMA_VERIFICACAO` vencida (rotina de 5 em 5 minutos, botão da tela e validação). O laço da
+  validação também não confere o passo antes de `max(ESTIMADO_SEGUNDOS, 30)` s desde o início do passo.
+- **Estimativa mostrada**: `GET .../validacao` e o relatório trazem em cada passo `estimado_segundos` (a média dos
+  `SEGUNDOS` dos passos OK do mesmo passo nas validações anteriores da mesma raiz e do mesmo ambiente; sem histórico, o
+  `tEASegundos`), `estimado_origem` (`HISTORICO`, `RECEITA` ou nulo) e `estimado_receita` (o `tEASegundos`). A mensagem do
+  passo concluído continua citando a estimativa da Receita. O limite de 6 horas não mudou.
+- **Validação em Produção, somente leitura (decisão 14)**: `POST .../validacao` aceita `{ modo }`, `PRODUCAO_RESTRITA`
+  (padrão, regras de antes) ou `PRODUCAO_LEITURA`. O modo novo: 403 com `restrito: true` fora do Acesso restrito (o
+  supervisor comum também recebe 403), 409 `sem_script` sem a coluna `MODO`, 422 com a raiz fora da Produção, 422 com
+  `sem_restrita: true` sem uma validação CONCLUIDA na produção restrita da raiz, e as demais regras de antes (credencial
+  gravada, uma por vez, `CBS_LIBERADO`). Passos: `token` e as quatro buscas; os passos de DARF não são criados (nem como
+  PULADO). O DARF só é pedido com o modo, a validação e a configuração na produção restrita: se o ambiente mudar para a
+  Produção no meio de uma validação da produção restrita, o passo do DARF falha sem pedir ("seria um DARF de verdade").
+  Resposta do POST ganha `modo`; `GET .../validacao`, o relatório (`modo` no topo e em `validacao`) e o resumo do
+  `GET /credito_ibscbs/configuracoes` (`validacao.modo`) trazem o modo; `GET .../validacao` também `ambiente` e
+  `modo_rotulo`. Aviso ao terminar diz "na Produção da Receita (somente leitura)". Auditoria da validação com o modo.
+- **Script `script_credencial_cbs_2.sql`**: coluna `MODO enum('PRODUCAO_RESTRITA','PRODUCAO_LEITURA') NOT NULL DEFAULT
+  'PRODUCAO_RESTRITA'` em `cbs_validacao` e o valor `TOKEN` no enum `cbs_formato_novo.API`. Sem ele, o modo novo responde
+  409 e o resto segue como antes (o INSERT da validação não cita a coluna).
+- **Simulador**: credencial errada responde 401 `{ "error": "invalid_client", "error_description": ... }` (ClientId
+  inexistente ou ClientSecret errado); modos novos `recusa_desconhecida` (400 com corpo fora do padrão) e `token_html`
+  (502 com página HTML), além de `token_fora` e `credencial_recusada`.
+- **Amostras (decisão 2, ferramenta)**: `node scripts/cbs/amostras_do_relatorio.js <relatorio.json> <pasta_saida>` grava
+  `<pasta_saida>/<api>/<passo>-v<id>.json` (api: `creditos`, `debitos`, `pagamentos`, `recolhimentos`, `pcont`, `rad`)
+  e mostra no terminal os documentos e os campos de cada API. Anonimização consistente: CNPJ da empresa → raiz `11222333`
+  (matriz `11222333000181`, filial com o mesmo número), outros CNPJ → raízes `3000000N`, CPF fictício, chaves com o mesmo
+  UF/mês/modelo/série e o emitente trocado, número do DARF e código de barras com o mesmo tamanho (o número fictício no
+  mesmo lugar do código), nomes → "Empresa fictícia N", PIX com o mesmo tamanho; todos com dígito verificador válido.
+- **Tela Configurar (front)**: com a raiz em Produção e a sessão do Acesso restrito, o botão vira "Validar integração
+  (somente leitura)" e envia o modo; a janela mostra só os passos que vierem e o selo "Produção (somente leitura)". Em
+  Produção, quem não é do Acesso restrito vê o botão e o clique mostra o "Acesso Negado" com o motivo (como o "só
+  supervisor"). Monitor da CBS: formato novo da API `TOKEN` aparece como "Chave de acesso (token)".
+
+#### Onde a regra do tEASegundos não alcança (sem script)
+
+- A espera conta a partir de quando o tíquete é gravado (logo depois da resposta do pedido), não de um `SOLICITADO_EM`
+  próprio de cada consulta; não há coluna com o `tEASegundos` nas tabelas das buscas e do DARF, então a espera inicial é
+  calculada uma vez no pedido e a tela não mostra o `tEASegundos` (só a validação, por `ESTIMADO_SEGUNDOS`).
+- Depois da primeira consulta, as seguintes seguem os intervalos de antes (1 minuto nas buscas, 20 segundos no DARF, 5
+  minutos enquanto a consulta está reservada): o `tEASegundos` não é pedido de novo.
+- A validação mede o tempo a partir do início do passo (`INICIO`, um pouco antes do pedido), não do pedido.
 
 ## Conferir em produção restrita (para a segunda entrega)
 

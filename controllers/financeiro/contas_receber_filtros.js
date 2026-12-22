@@ -3,6 +3,7 @@ const db_financeiro = require('../../databases/sq_financeiro');
 const { catalogoPublico } = require('../../utils/filtro_avancado');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const modulos = require('../../utils/modulos_cliente');
+const { sqlEmProtesto } = require('../../services/financeiro/titulo_situacoes');
 
 /*
  * Filtro avançado e colunas da grid da listagem de Financeiro > Contas a receber (controllers/financeiro/contas_receber.js).
@@ -55,7 +56,12 @@ function campos() {
 		em_cartorio: { rotulo: 'Em cartório', grupo: 'Situação de cobrança', tipo: 'sn', sql: sn(dataValida('ct_receb.CARTORIO')) },
 		em_caucao: { rotulo: 'Em caução', grupo: 'Situação de cobrança', tipo: 'sn', sql: sn(dataValida('ct_receb.CAUCAO')) },
 		perdido: { rotulo: 'Perdido (inadimplência)', grupo: 'Situação de cobrança', tipo: 'sn', sql: sn(dataValida('ct_receb.INADIMPLENCIA')) },
-		protesto: { rotulo: 'Enviado para protesto', grupo: 'Situação de cobrança', tipo: 'sn', sql: sn(dataValida('ct_receb.DATA_PROTESTO_ENT')) },
+		protesto: { rotulo: 'Em protesto', grupo: 'Situação de cobrança', tipo: 'sn', sql: sn(sqlEmProtesto()) },
+		data_cartorio: { rotulo: 'Data do cartório', grupo: 'Situação de cobrança', tipo: 'data', sql: 'ct_receb.CARTORIO' },
+		data_protesto: { rotulo: 'Data de envio para protesto', grupo: 'Situação de cobrança', tipo: 'data', sql: 'ct_receb.DATA_PROTESTO_ENT' },
+		data_caucao: { rotulo: 'Data da caução', grupo: 'Situação de cobrança', tipo: 'data', sql: 'ct_receb.CAUCAO' },
+		data_perdido: { rotulo: 'Data do perdido', grupo: 'Situação de cobrança', tipo: 'data', sql: 'ct_receb.INADIMPLENCIA' },
+		motivo_perdido: { rotulo: 'Motivo do perdido', grupo: 'Situação de cobrança', tipo: 'texto', sql: 'ct_receb.OBS_PERDIDO' },
 		descontado: { rotulo: 'Descontado no banco (carteira)', grupo: 'Situação de cobrança', tipo: 'sn', sql: sn(dataValida('ct_receb.DATA_DESCONTO')) },
 
 		// Cliente
@@ -139,6 +145,11 @@ function colunas() {
 					WHERE x.CT_PAGAR_RECEB = ct_receb.CODIGO AND x.PAGAR_RECEB = 'R' ORDER BY x.CODIGO DESC LIMIT 1)`,
 			};
 		},
+		cartorio: { rotulo: 'Em cartório desde', grupo: 'Situação de cobrança', tipo: 'data', sql: dataSql('ct_receb.CARTORIO') },
+		protesto: { rotulo: 'Em protesto desde', grupo: 'Situação de cobrança', tipo: 'data', sql: `IF(${sqlEmProtesto()}, DATE_FORMAT(ct_receb.DATA_PROTESTO_ENT, '%Y-%m-%d'), NULL)` },
+		caucao: { rotulo: 'Em caução desde', grupo: 'Situação de cobrança', tipo: 'data', sql: dataSql('ct_receb.CAUCAO') },
+		perdido: { rotulo: 'Perdido desde', grupo: 'Situação de cobrança', tipo: 'data', sql: dataSql('ct_receb.INADIMPLENCIA') },
+		motivo_perdido: { rotulo: 'Motivo do perdido', grupo: 'Situação de cobrança', tipo: 'texto', sql: "NULLIF(TRIM(LEFT(ct_receb.OBS_PERDIDO, 200)), '')", ordem: false },
 		provisao: { rotulo: 'Provisão', grupo: 'Título', tipo: 'sn', sql: sn("ct_receb.PROVISAO = 'S'") },
 		parcial: { rotulo: 'Parcial', grupo: 'Título', tipo: 'sn', sql: sn("ct_receb.PARCIAL = 'S'") },
 		antecipado: { rotulo: 'Antecipado', grupo: 'Título', tipo: 'sn', sql: sn("ct_receb.RECEBIMENTO_ANTECIPADO = 'S'") },

@@ -6,8 +6,8 @@ const regras = require('./regras');
 
 /*
  * Testar credencial (decisão 3): pede só o token à Receita (não gasta a cota do dia), sempre de novo (sem o token
- * guardado). Resultado ACEITA, RECUSADA (400/401/403 do /token) ou SEM_RESPOSTA (rede, tempo esgotado, 5xx ou busca
- * desligada no servidor).
+ * guardado). Resultado ACEITA, RECUSADA (status e corpo confirmados, credito_ibscbs/recusa_token.js) ou SEM_RESPOSTA
+ * (rede, tempo esgotado, 5xx, 429, página HTML, 4xx desconhecido ou busca desligada no servidor).
  *
  * O teste da credencial gravada grava o resultado e passa pela recusa do painel da CBS (aceita limpa a recusa; recusada
  * registra e avisa, como nas buscas). O teste da credencial digitada (ainda não gravada) não grava nada e não mexe na

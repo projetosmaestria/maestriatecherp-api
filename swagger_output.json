@@ -16637,7 +16637,7 @@
         "tags": [
           "Vendas - Consulta CTE"
         ],
-        "description": "Inclui um CT-e normal rodoviário (não transmite: use /:id/transmitir). Os impostos são calculados na API e o número sai da série. Se a transação gera financeiro, as parcelas viram \t recebimentos do tomador na mesma transação. 201 { codigo, numero, titulos, avisos, message }; 422 { message, erros } com todos os problemas; 409 número repetido. Exige 1065.01.",
+        "description": "Inclui um CT-e rodoviário (não transmite: use /:id/transmitir). tipo: 0 normal, 1 complemento de valores, 3 substituição (os dois últimos com referencia, o código do CT-e de origem). \t servico: 0 normal, 1 subcontratação, 2 redespacho, 3 redespacho intermediário (de 1 a 3, com o CT-e anterior em documentos, tipo CTE, e o emissor dele como tomador). Os impostos são calculados na API e o número sai da série. Se a transação gera financeiro, as parcelas viram \t recebimentos do tomador na mesma transação. 201 { codigo, numero, titulos, avisos, message }; 422 { message, erros } com todos os problemas; 409 número repetido. Exige 1065.01.",
         "parameters": [
           {
             "name": "body",
@@ -16646,6 +16646,22 @@
             "schema": {
               "type": "object",
               "properties": {
+                "tipo": {
+                  "type": "string",
+                  "example": "0"
+                },
+                "servico": {
+                  "type": "string",
+                  "example": "0"
+                },
+                "referencia": {
+                  "type": "number",
+                  "example": 0
+                },
+                "observacao_substituicao": {
+                  "type": "string",
+                  "example": ""
+                },
                 "filial": {
                   "type": "number",
                   "example": 2
@@ -17047,7 +17063,7 @@
         "tags": [
           "Vendas - Consulta CTE"
         ],
-        "description": "Listas do cadastro de CT-e: empresas liberadas, UFs, tomadores, contribuintes, fretes, CST, unidades e medidas da carga, tipos de documento, formas de pagamento, tipos de recebimento, vendedor padrão e limites. Exige 1065.01, 1065.02 ou 033.01.",
+        "description": "Listas do cadastro de CT-e: tipos, serviços (e os que levam CT-e anterior), empresas liberadas, UFs, tomadores, contribuintes, fretes, CST, unidades e medidas da carga, tipos de documento, formas de pagamento, tipos de recebimento, vendedor padrão e limites. Exige 1065.01, 1065.02 ou 033.01.",
         "responses": {
           "default": {
             "description": ""
@@ -17218,7 +17234,7 @@
         "tags": [
           "Vendas - Consulta CTE"
         ],
-        "description": "Lê o XML de uma NF-e e devolve o mesmo formato da nota do SAX, com as partes achadas no cadastro de clientes pelo CNPJ/CPF (avisos quando não há). Não grava nada. Exige 1065.01 ou 1065.02.",
+        "description": "Lê o XML de uma NF-e e devolve o mesmo formato da nota do SAX, com as partes achadas no cadastro de clientes pelo CNPJ/CPF (avisos quando não há). Com o XML de um CT-e (normal ou substituto), \t devolve o CT-e anterior da subcontratação ou do redespacho: { documento (tipo CTE), notas, servico, remetente, destinatario, expedidor, recebedor, tomador: '4', tomador_cliente (quem emitiu o CT-e), \t inicio, fim, carga, avisos }. servico: 1 subcontratação (padrão), 2 redespacho, 3 redespacho intermediário. Não grava nada. Exige 1065.01 ou 1065.02.",
         "parameters": [
           {
             "name": "body",
@@ -17230,14 +17246,53 @@
                 "xml": {
                   "type": "string",
                   "example": "<nfeProc>...</nfeProc>"
+                },
+                "servico": {
+                  "type": "string",
+                  "example": "1"
                 }
               }
             }
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK"
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/consulta_cte/cadastro/origem/{codigo}": {
+      "get": {
+        "tags": [
+          "Vendas - Consulta CTE"
+        ],
+        "description": "CT-e a complementar ou a substituir, no formato do cadastro, para preencher o novo: mais avisos e a observacao_substituicao sugerida. 422 { message, erros } quando não serve: \t não autorizado, já substituído, já complementado (na substituição) ou emitido há mais de 12 meses (no complemento). Exige 1065.01 ou 1065.02.",
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "required": true,
+            "type": "string",
+            "description": "1 complemento de valores, 3 substituição"
+          },
+          {
+            "name": "cte",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "description": "CT-e que está sendo alterado, para não contar como uso"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
           }
         }
       }
@@ -17469,7 +17524,7 @@
         "tags": [
           "Vendas - Consulta CTE"
         ],
-        "description": "CT-e no formato do cadastro, com editavel e motivo_bloqueio (só não transmitido ou rejeitado, normal e rodoviário, sem parcela recebida nem boleto registrado). Exige 033.01.",
+        "description": "CT-e no formato do cadastro, com editavel e motivo_bloqueio (só não transmitido ou rejeitado, rodoviário, sem parcela recebida nem boleto registrado). Exige 033.01.",
         "parameters": [
           {
             "name": "id",
@@ -35150,6 +35205,58 @@
         ]
       }
     },
+    "/contas_receber/situacoes/previa": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Confere a mudança de situação antes de gravar (mesmo corpo de POST /contas_receber/situacoes): <code>total</code>, <code>valor_total</code>, \t\t<code>impedem</code> (títulos que não podem mudar, com o motivo) e <code>avisos</code> (situação que será encerrada, boleto no banco). Não grava nada.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/contas_receber/situacoes": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Muda a situação de cobrança dos títulos a receber. Corpo: <code>{ codigos: [..], acao, data (padrão: hoje), motivo, confirmar }</code>.<br>  Ações: <code>cartorio_enviar</code>, <code>cartorio_retirar</code>, <code>protesto_enviar</code>, <code>protesto_retirar</code> (102.16), <code>caucao_enviar</code>, <code>caucao_retirar</code> (102.18),  <code>perdido_marcar</code> (motivo obrigatório) e <code>perdido_estornar</code> (102.11).<br>Tudo ou nada, até 500 títulos: já baixado ou agrupado em outro título impede (409 com <code>impedem</code>). Com avisos (outra situação que será encerrada, boleto no banco), exige <code>confirmar: true</code> (409 com <code>confirmar</code>). Não envia comando ao banco. Título fora da visibilidade: 404.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "confirmar": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/contas_receber/permissao/{acao}": {
       "get": {
         "description": "",
@@ -35558,6 +35665,107 @@
         "tags": [
           "Financeiro"
         ]
+      }
+    },
+    "/contas_receber/{id}/anexos": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Anexos do título, sem o conteúdo, e os limites de envio (102.26).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Inclui anexos no título . PDF, JPG, PNG, Word, Excel ou texto; até 5 por envio, 20 por título e 10 MB cada (422 com a lista dos problemas).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/contas_receber/{id}/anexos/{anexo}": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Conteúdo do anexo (102.26); baixar=1 devolve como download.",
+        "produces": [
+          null
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "anexo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Remove o anexo do título (102.26). O arquivo só é apagado quando nenhum outro registro o usa.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "anexo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
       }
     },
     "/contas_receber/{id}": {
@@ -39494,6 +39702,58 @@
         ]
       }
     },
+    "/contas_pagar/situacoes/previa": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Confere a mudança de situação antes de gravar (mesmo corpo de POST /contas_pagar/situacoes): <code>total</code>, <code>valor_total</code>, \t\t<code>impedem</code> (títulos que não podem mudar, com o motivo) e <code>avisos</code> (situação que será encerrada, boleto no banco). Não grava nada.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/contas_pagar/situacoes": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Muda a situação dos títulos a pagar. Corpo: <code>{ codigos: [..], acao, data (padrão: hoje), motivo, tipo_pagamento, perc_multa, perc_juros }</code>.<br>  Ações: <code>perdido_marcar</code> (motivo obrigatório) e <code>perdido_estornar</code> (102.11), <code>aceite_dar</code> e <code>aceite_retirar</code> (115.09). No aceite, tipo, multa e juros em branco mantêm os de cada título.<br>Tudo ou nada, até 500 títulos: já baixado ou agrupado em outro título impede (409 com <code>impedem</code>). Em remessa de pagamento: não vira perdido nem troca o tipo. Título fora da visibilidade: 404.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "confirmar": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/contas_pagar/{id}/resumo": {
       "get": {
         "description": "",
@@ -39595,6 +39855,107 @@
         "tags": [
           "Financeiro"
         ]
+      }
+    },
+    "/contas_pagar/{id}/anexos": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Anexos do título, sem o conteúdo, e os limites de envio (115.17).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Inclui anexos no título . PDF, JPG, PNG, Word, Excel ou texto; até 5 por envio, 20 por título e 10 MB cada (422 com a lista dos problemas).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/contas_pagar/{id}/anexos/{anexo}": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Conteúdo do anexo (115.17); baixar=1 devolve como download.",
+        "produces": [
+          null
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "anexo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Remove o anexo do título (115.17). O arquivo só é apagado quando nenhum outro registro o usa.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "anexo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
       }
     },
     "/contas_pagar/{id}/historico": {
@@ -86989,13 +87350,27 @@
         "tags": [
           "Fiscal - Créditos de CBS/IBS"
         ],
-        "description": "Valida a integração com a Receita na produção restrita: token, créditos, débitos, pagamentos e recolhimentos (pelas rotinas normais) e \t um DARF de cada tipo (PCONT do período anterior e RAD de uma nota aguardando o fornecedor, se houver), em segundo plano. Devolve { id }. \t Só supervisor ou acesso restrito (403 para os demais, sem permissão própria). 422 fora da produção restrita ou sem credencial gravada; 409 com uma \t validação em andamento na raiz (validacao), com a busca desligada no servidor (desligado) ou sem o script_credencial_cbs (sem_script).",
+        "description": "Valida a integração com a Receita, em segundo plano. Corpo opcional { modo }. modo PRODUCAO_RESTRITA (padrão): só na produção restrita; \t token, créditos, débitos, pagamentos e recolhimentos (pelas rotinas normais) e um DARF de cada tipo (PCONT do período anterior e RAD de uma nota aguardando o \t fornecedor, se houver). modo PRODUCAO_LEITURA: só na Produção e só pelo Acesso restrito (403 com restrito para os demais); token e as quatro buscas, nunca DARF; \t exige uma validação CONCLUIDA na produção restrita da raiz (422 com sem_restrita); sem o script_credencial_cbs_2, 409 (sem_script). Devolve { id }. \t Só supervisor ou acesso restrito (403 para os demais, sem permissão própria). 422 com modo inválido, fora do ambiente do modo ou sem credencial gravada; 409 com uma \t validação em andamento na raiz (validacao), com a busca desligada no servidor (desligado) ou sem o script_credencial_cbs (sem_script).",
         "parameters": [
           {
             "name": "base",
             "in": "path",
             "required": true,
             "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": false,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "modo": {
+                  "type": "string",
+                  "example": "PRODUCAO_RESTRITA"
+                }
+              }
+            }
           }
         ],
         "responses": {
@@ -87011,7 +87386,7 @@
         "tags": [
           "Fiscal - Créditos de CBS/IBS"
         ],
-        "description": "Última validação da integração da raiz: { id, situacao EM_ANDAMENTO|CONCLUIDA|COM_FALHAS, iniciada_em, concluida_em, iniciada_por, \t passos: [{ passo, rotulo, situacao PENDENTE|EM_ANDAMENTO|OK|FALHOU|PULADO, inicio, fim, segundos, estimado_segundos, http, mensagem, tamanho }] } (sem as \t respostas). Nunca validou: { id: null, passos: [] }. Exige 1052.06.",
+        "description": "Última validação da integração da raiz: { id, situacao EM_ANDAMENTO|CONCLUIDA|COM_FALHAS, ambiente, modo PRODUCAO_RESTRITA|PRODUCAO_LEITURA, \t modo_rotulo, iniciada_em, concluida_em, iniciada_por, passos: [{ passo, rotulo, situacao PENDENTE|EM_ANDAMENTO|OK|FALHOU|PULADO, inicio, fim, segundos, \t estimado_segundos (média das validações anteriores ou o tEASegundos), estimado_origem HISTORICO|RECEITA, estimado_receita, http, mensagem, tamanho }] } \t (sem as respostas; o modo somente leitura não tem os passos de DARF). Nunca validou: { id: null, passos: [] }. Exige 1052.06.",
         "parameters": [
           {
             "name": "base",
@@ -87032,7 +87407,7 @@
         "tags": [
           "Fiscal - Créditos de CBS/IBS"
         ],
-        "description": "Relatório da validação para baixar (JSON com os passos, os tempos e as respostas brutas da Receita, sem token, sem ClientSecret e sem URL assinada; Content-Disposition validacao-cbs-RAIZ-ID.json). 404 de outra raiz. Exige 1052.06.",
+        "description": "Relatório da validação para baixar (JSON com o modo, os passos, os tempos e as respostas brutas da Receita, sem token, sem ClientSecret e sem URL assinada; Content-Disposition validacao-cbs-RAIZ-ID.json). 404 de outra raiz. Exige 1052.06.",
         "parameters": [
           {
             "name": "base",
