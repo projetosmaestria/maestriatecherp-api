@@ -66,7 +66,6 @@ const CAMPOS = [
     { campo: 'serie_full_id', coluna: 'SERIE_MAGALU_FULFILLMENT_ID', tipo: 'int', rotulo: 'Série do faturamento do Full' },
     { campo: 'plano_full_id', coluna: 'PLANO_MAGALU_FULFILLMENT_ID', tipo: 'int', tabela: 'principal.plano_financeiro', ativo: true, rotulo: 'Plano financeiro do faturamento do Full' },
     { campo: 'avisar_faturamento_full', coluna: 'AVISO_FATURAMENTO_MAGALU', tipo: 'sn', rotulo: 'Avisar no sino a falha no faturamento do Full' },
-    { campo: 'whatsapp_faturamento', coluna: 'ENVIAR_FATURAMENTO_WHATSAPP', tipo: 'sn', rotulo: 'Enviar a nota do Full pelo WhatsApp (só no SAX desktop)' },
     { campo: 'cancelar_no_sax', coluna: 'SINCRONIZAR_CANCELADOS', tipo: 'sn', rotulo: 'Cancelar no SAX o pedido cancelado na AnyMarket' },
     { campo: 'cancelar_aprovados', coluna: 'CANCELAR_PEDIDOS', tipo: 'sn', rotulo: 'Cancelar também pedidos já aprovados' },
     { campo: 'data_pedido', coluna: 'DATA_PEDIDO', tipo: 'lista', lista: configuracao.DATAS_PEDIDO, rotulo: 'Data do pedido no SAX' },
@@ -170,16 +169,78 @@ async function paraTela(empresaId) {
     };
 }
 
-/** Versão para o log de auditoria: segredos só como "configurado"/"alterado". */
-function paraLog(t, trocados = {}) {
+/*
+ * Histórico: o log mostra "código - nome" nos campos de código e o texto da tela nas listas, em vez do código gravado.
+ */
+const TEXTO_LISTA = {
+    processado_por: { DESKTOP: 'SAX desktop', WEB: 'SAX Web' },
+    calculo_estoque: { ESTOQUE_ATUAL: 'Saldo atual dos setores', ESTOQUE_REAL: 'Estoque real (fórmula do sistema)', ESTOQUE_CUSTOMIZADO: 'Customizado' },
+    produto_estoque_por: { SKU: 'Código do SKU na AnyMarket', PARTNER_ID: 'Código do produto (partnerId)' },
+    produto_pedido_por: { SKU: 'Código do SKU na AnyMarket', PARTNER_ID: 'Código do produto (partnerId)' },
+    pagos_como: { PEDIDO: 'Pedido aprovado', ORCAMENTO: 'Orçamento' },
+    data_pedido: { DATA_ANYMARKET: 'Data do pedido no marketplace', DATA_ATUAL: 'Data da importação' },
+};
+const TEXTO_ANUNCIO = { MERCADOLIVRE_CLASSICO: 'Mercado Livre clássico', MERCADOLIVRE_PREMIUM: 'Mercado Livre premium' };
+const NOME_VENDEDOR = (p) => `SELECT COALESCE(NULLIF(TRIM(NOME), ''), TRIM(APELIDO)) nome FROM ${p}_publico.cad_vend WHERE CODIGO = :c`;
+const NOME_SETOR = (p) => `SELECT TRIM(NOME) nome FROM ${p}_principal.setores WHERE CODIGO = :c`;
+const NOME_DO_CODIGO = {
+    tabela_preco_produto_id: (p) => `SELECT TRIM(DESCRICAO) nome FROM ${p}_publico.tab_precos WHERE CODIGO = :c`,
+    tabela_preco_pedido_id: (p) => `SELECT TRIM(DESCRICAO) nome FROM ${p}_publico.tab_precos WHERE CODIGO = :c`,
+    caracteristica_largura_id: (p) => `SELECT TRIM(DESCRICAO) nome FROM ${p}_publico.caracteristicas WHERE CODIGO = :c`,
+    caracteristica_altura_id: (p) => `SELECT TRIM(DESCRICAO) nome FROM ${p}_publico.caracteristicas WHERE CODIGO = :c`,
+    caracteristica_comprimento_id: (p) => `SELECT TRIM(DESCRICAO) nome FROM ${p}_publico.caracteristicas WHERE CODIGO = :c`,
+    transacao_full_id: (p) => `SELECT TRIM(NOME) nome FROM ${p}_principal.transacoes WHERE FILIAL = :e AND CODIGO = :c`,
+    serie_full_id: (p) => `SELECT TRIM(NOME) nome FROM ${p}_principal.series WHERE FILIAL = :e AND CODIGO = :c`,
+    plano_full_id: (p) => `SELECT TRIM(NOME) nome FROM ${p}_principal.plano_financeiro WHERE CODIGO = :c`,
+    tipo_recebimento_padrao_id: (p) => `SELECT TRIM(NOME) nome FROM ${p}_financeiro.tip_rece WHERE CODIGO = :c LIMIT 1`,
+    forma_pagamento_padrao_id: (p) => `SELECT TRIM(DESCRICAO) nome FROM ${p}_publico.cad_fpgt WHERE CODIGO = :c`,
+    setor_pedido_id: NOME_SETOR,
+    tipo_pedido_id: (p) => `SELECT TRIM(TIPO) nome FROM ${p}_publico.tipos_pedidos WHERE CODIGO = :c`,
+    vendedor_padrao_id: NOME_VENDEDOR,
+    transportadora_padrao_id: (p) => `SELECT COALESCE(NULLIF(TRIM(NOME_FANTASIA), ''), TRIM(RAZAO_SOCIAL)) nome FROM ${p}_publico.cad_forn WHERE CODIGO = :c`,
+};
+
+/**
+ * Lê os nomes dos códigos uma vez para o "antes" e o "depois" (com cache): um nome trocado em outra tela não aparece
+ * como alteração aqui. Sem o nome (código apagado, falha na consulta), fica só o código.
+ */
+function leitorDeNomes(empresaId) {
+    const cache = new Map();
+    return async (sqlDe, codigo) => {
+        const c = Number(codigo);
+        if (!(c > 0)) return '';
+        const sql = sqlDe(P());
+        const chave = `${sql}|${c}`;
+        if (!cache.has(chave)) {
+            cache.set(chave, db_principal.query(sql, { type: QueryTypes.SELECT, replacements: { c, e: Number(empresaId) || 0 } })
+                .then(([l]) => (l && texto(l.nome) ? `${c} - ${texto(l.nome)}` : String(c)))
+                .catch(() => String(c)));
+        }
+        return cache.get(chave);
+    };
+}
+
+/** Versão para o log de auditoria: segredos só como "configurado"/"alterado"; códigos com o nome. */
+async function paraLog(t, trocados = {}, nome = leitorDeNomes(t && t.empresa_id)) {
     if (!t || !t.configurado) return null;
-    const r = { ativo: t.ativo, processado_por: t.processado_por, url: t.url, formula_estoque: t.formula_estoque };
-    for (const c of CAMPOS) r[c.campo] = t[c.campo];
+    const lista = (campo, v) => ((TEXTO_LISTA[campo] || {})[v] ?? v);
+    const r = { ativo: t.ativo, processado_por: lista('processado_por', t.processado_por), url: t.url, formula_estoque: t.formula_estoque };
+    for (const c of CAMPOS) {
+        if (NOME_DO_CODIGO[c.campo]) r[c.campo] = await nome(NOME_DO_CODIGO[c.campo], t[c.campo]);
+        else r[c.campo] = c.tipo === 'lista' ? lista(c.campo, t[c.campo]) : t[c.campo];
+    }
     r.token = trocados.token || (t.possui_token ? 'configurado' : '');
     r.client_id = trocados.client_id || (t.tipo_autenticacao === 'OAUTH' ? 'configurado' : '');
     r.client_secret = trocados.client_secret || (t.tipo_autenticacao === 'OAUTH' ? 'configurado' : '');
-    r.setores = (t.setores || []).join(', ');
-    r.vendedores = (t.vendedores || []).map((v) => `${v.marketplace}${v.tipo_anuncio !== 'TODOS' ? ` (${v.tipo_anuncio})` : ''} → ${v.vendedor}`).join(', ');
+    const setores = [];
+    for (const s of t.setores || []) setores.push(await nome(NOME_SETOR, s));
+    r.setores = setores.join(', ');
+    const vendedores = [];
+    for (const v of t.vendedores || []) {
+        const anuncio = v.tipo_anuncio && v.tipo_anuncio !== 'TODOS' ? ` (${TEXTO_ANUNCIO[v.tipo_anuncio] || v.tipo_anuncio})` : '';
+        vendedores.push(`${v.marketplace}${anuncio} → ${await nome(NOME_VENDEDOR, v.vendedor)}`);
+    }
+    r.vendedores = vendedores.join(', ');
     return r;
 }
 
@@ -341,7 +402,8 @@ module.exports.salvar = async function (req, res) {
         const confAtual = configuracao.montar(linhaAtual);
         let credenciais = {};
         if (confAtual && !confAtual.erroCredenciais && linhaAtual.CREDENCIAIS_WEB) credenciais = configuracao.decifrarCredenciais(empresaId, linhaAtual.CREDENCIAIS_WEB);
-        else if (confAtual && confAtual.tokenDoDesktop) credenciais = { token: confAtual.token };
+        // Só os dados das notificações gravados (etapa 4) e o token ainda do desktop: o token continua valendo
+        if (confAtual && confAtual.tokenDoDesktop && !credenciais.token) credenciais = { ...credenciais, token: confAtual.token };
         credenciais = { ...credenciais, ...v.novos };
         if (v.ativo === 'S' && !credenciais.token && !(credenciais.client_id && credenciais.client_secret)) problemas.push('Para ligar, informe o token da AnyMarket');
         if (problemas.length) return res.status(422).json({ message: `Revise os campos: ${problemas.join('; ')}.`, campos: problemas });
@@ -383,16 +445,26 @@ module.exports.salvar = async function (req, res) {
             }
         });
         const depois = await paraTela(empresaId);
+        const nomes = leitorDeNomes(empresaId);
         const trocados = Object.fromEntries(Object.keys(v.novos).map((k) => [k, (k === 'token' ? antes.possui_token : antes.tipo_autenticacao === 'OAUTH') ? 'alterado' : 'configurado']));
         await auditoria.registrar(req, {
             ...LOG, registroId: Number(empresaId), acao: linhaAtual ? 'A' : 'I', descricao: `empresa ${empresaId}`,
-            antes: linhaAtual ? paraLog(antes) : null, depois: paraLog(depois, trocados),
+            antes: linhaAtual ? await paraLog(antes, {}, nomes) : null, depois: await paraLog(depois, trocados, nomes),
         });
         if (v.ativo === 'S') {
             await require('../parametro/integracoes').registrarAtivacao(req, Number(empresaId), 'anymarket')
                 .catch((e) => console.error('AnyMarket: falha ao registrar a ativação na loja de integrações:', e.message));
         }
-        res.json({ message: 'Integração AnyMarket salva.', data: depois });
+        // Notificações ativas (etapa 4): a regra na AnyMarket acompanha "Importar os pedidos do Full"
+        let avisoWebhook = '';
+        if (depois.webhook_ativo && antes.importar_fulfillment !== depois.importar_fulfillment && depois.processado_por === 'WEB' && depois.ativo === 'S') {
+            try {
+                await require('../../services/integracao/anymarket/webhook').ativar(await configuracao.configuracao(empresaId));
+            } catch (erro) {
+                avisoWebhook = ` Não foi possível atualizar as notificações em tempo real na AnyMarket (${erro.message}): use "Ativar" de novo.`;
+            }
+        }
+        res.json({ message: `Integração AnyMarket salva.${avisoWebhook}`, data: depois });
     } catch (erro) {
         if (erro instanceof configuracao.ErroConfiguracao) return res.status(409).json({ message: erro.message });
         console.error('Erro em anymarket.salvar:', erro.message);
@@ -441,4 +513,7 @@ module.exports.ativa = async function (req, res) {
 module.exports.PERMISSOES = PERMISSOES;
 module.exports.temPermissao = temPermissao;
 module.exports.empresaExiste = empresaExiste;
-module.exports._interno = { validar, paraLog, CAMPOS };
+module.exports.semPermissao = semPermissao;
+module.exports.NAO_LIBERADA = NAO_LIBERADA;
+module.exports.LOG = LOG;
+module.exports._interno = { validar, paraLog, leitorDeNomes, CAMPOS };
