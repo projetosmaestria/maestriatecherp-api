@@ -26,6 +26,16 @@ describe('Retrabalhos: catálogos do filtro avançado e das colunas', () => {
 		expect(f.SQL.doProjeto('projetos')).toMatch(/o\.ID_PROJETO IN \(:projetos\) OR o\.PROJETO_SERVICO_ID IN \(:projetos\)/);
 	});
 
+	test('dias até a resolução: da ocorrência (ou abertura) até a resolução, ou até hoje se não resolvido', () => {
+		const expr = f.SQL.diasResolucao();
+		expect(expr).toContain('COALESCE(r.DATA_OCORRENCIA, r.DATA_ABERTURA)');
+		expect(expr).toContain("IF(r.SITUACAO = 'R', IFNULL(r.DATA_RESOLUCAO, CURDATE()), CURDATE())");
+		expect(colunasGrid.colunasValidas(colunas, 'dias_resolucao')).toEqual(['codigo', 'dias_resolucao']);
+		expect(colunasGrid.selectExtra(colunas, ['dias_resolucao'])).toContain('`col_dias_resolucao`');
+		const c = compilar({ op: 'E', itens: [{ campo: 'dias_resolucao', operador: 'maior', valor: 15 }] }, campos);
+		expect(c.sql).toContain('DATEDIFF(');
+	});
+
 	test('campo fora do catálogo é recusado', () => {
 		expect(() => compilar({ op: 'E', itens: [{ campo: 'senha', operador: 'igual', valor: 1 }] }, campos)).toThrow();
 	});

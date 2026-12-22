@@ -36,6 +36,8 @@ const SQL = {
 	anexos: (a = 'r') => `(SELECT COUNT(*) FROM ${PRI()}.retrabalho_anexo an WHERE an.RETRABALHO = ${a}.CODIGO AND an.DESPESA IS NULL)`,
 	// Data usada no período: a da ocorrência; sem ela, a de abertura
 	dataPeriodo: (a = 'r') => `COALESCE(${a}.DATA_OCORRENCIA, ${a}.DATA_ABERTURA)`,
+	// Dias da ocorrência (sem ela, da abertura) até a resolução; ainda não resolvido (ou sem a data), até hoje
+	diasResolucao: (a = 'r') => `DATEDIFF(IF(${a}.SITUACAO = 'R', IFNULL(${a}.DATA_RESOLUCAO, CURDATE()), CURDATE()), ${SQL.dataPeriodo(a)})`,
 	// Projeto do retrabalho (um só, para agrupar): o do pedido; sem pedido, o do pedido de origem da OP original
 	projeto: (a = 'r') => `COALESCE(NULLIF(o.ID_PROJETO, 0), NULLIF(o.PROJETO_SERVICO_ID, 0), IF(${a}.PEDIDO = 0 AND ${a}.OP > 0,
 		(SELECT MIN(COALESCE(NULLIF(o2.ID_PROJETO, 0), NULLIF(o2.PROJETO_SERVICO_ID, 0))) FROM ${PROD()}.ped_prod pp
@@ -91,6 +93,7 @@ function campos() {
 		data_ocorrencia: { rotulo: 'Data da ocorrência', grupo: 'Datas', tipo: 'data', sql: 'r.DATA_OCORRENCIA' },
 		data_resolucao: { rotulo: 'Data da resolução', grupo: 'Datas', tipo: 'data', sql: 'r.DATA_RESOLUCAO' },
 		dias_aberto: { rotulo: 'Dias em aberto', grupo: 'Datas', tipo: 'numero', sql: "DATEDIFF(IF(r.SITUACAO = 'R', IFNULL(r.DATA_RESOLUCAO, CURDATE()), CURDATE()), r.DATA_ABERTURA)", ajuda: 'Da abertura até a resolução (ou até hoje, se ainda não resolvido).' },
+		dias_resolucao: { rotulo: 'Dias até a resolução', grupo: 'Datas', tipo: 'numero', sql: SQL.diasResolucao(), ajuda: 'Da ocorrência (sem ela, da abertura) até a resolução; se ainda não resolvido, até hoje.' },
 		pedido: { rotulo: 'Pedido (código)', grupo: 'Pedido e cliente', tipo: 'numero', sql: 'r.PEDIDO' },
 		pedido_numero: { rotulo: 'Número do pedido (ID interno)', grupo: 'Pedido e cliente', tipo: 'texto', sql: "IFNULL(o.ID_INTERNA, '')" },
 		cliente: { rotulo: 'Cliente (nome ou apelido)', grupo: 'Pedido e cliente', tipo: 'texto', sql: "CONCAT(IFNULL(c.NOME, ''), ' ', IFNULL(c.APELIDO, ''))" },
@@ -136,6 +139,7 @@ function colunas() {
 
 		data_abertura: { rotulo: 'Abertura', grupo: 'Datas', tipo: 'data', dado: 'data_abertura', ordem: 'data_abertura' },
 		data_resolucao: { rotulo: 'Resolução', grupo: 'Datas', tipo: 'data', dado: 'data_resolucao', ordem: 'data_resolucao' },
+		dias_resolucao: { rotulo: 'Dias até a resolução', grupo: 'Datas', tipo: 'numero', sql: SQL.diasResolucao() },
 		descricao: { rotulo: 'Descrição', grupo: 'Retrabalho', tipo: 'texto', dado: 'descricao' },
 		produto: { rotulo: 'Produto', grupo: 'Produção', tipo: 'texto', dado: 'produto_descricao', ordem: 'produto' },
 		subgrupo: { rotulo: 'Subgrupo', grupo: 'Produção', tipo: 'texto', dado: 'subgrupo' },
