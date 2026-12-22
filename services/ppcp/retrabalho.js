@@ -275,13 +275,14 @@ async function custos(r) {
 	const horas = Math.round((segundos / 3600) * 100) / 100;
 	const material = dinheiro(comp.reduce((s, c) => s + c.total, 0));
 	const maoObra = dinheiro((segundos / 3600) * custoHora);
-	const desp = await require('./retrabalho_despesa').totais(r.codigo);
+	const [desp, vinculados] = await Promise.all([require('./retrabalho_despesa').totais(r.codigo), require('./retrabalho_vinculos').gastosVinculados(r.codigo)]);
 	return {
 		material, horas, custo_hora: custoHora, mao_obra: maoObra,
 		despesas: desp.total, despesas_pendentes: desp.pendentes, despesas_aprovadas: desp.aprovadas, despesas_quantidade: desp.quantidade,
 		despesas_pendentes_quantidade: desp.pendentes_quantidade,
 		outros: desp.total, // compatibilidade com o aplicativo anterior (era "Outros custos")
-		total: dinheiro(material + maoObra + desp.total),
+		gastos_vinculados: vinculados, // contas a pagar vinculadas, fora as das despesas (services/ppcp/retrabalho_vinculos.js)
+		total: dinheiro(material + maoObra + desp.total + vinculados),
 		op_retrabalho: ordem ? { ...ordem, codigo: Number(ordem.codigo), produto: Number(ordem.produto), quantidade: Number(ordem.quantidade) || 0, situacao_nome: ordem.situacao === 'E' ? 'Encerrada' : 'Aberta' } : null,
 		componentes: comp,
 		apontamentos: apontamentos.map((a) => ({ id: Number(a.id), etapa: Number(a.etapa) || 0, descricao: a.descricao, situacao: a.situacao, horas: Math.round(((Number(a.segundos) || 0) / 3600) * 100) / 100 })),
@@ -303,13 +304,14 @@ async function analise(req, q = {}) {
 			NULLIF(c.REDE_GRUPO, 0) dealer_id, NULLIF(TRIM(rg.NOME), '') dealer, o.CLIENTE cliente_id, ${S.cliente()} cliente,
 			r.PRODUTO produto, TRIM(pr.DESCRICAO) produto_descricao, NULLIF(TRIM(sg.DESCRICAO), '') subgrupo,
 			DATE_FORMAT(${S.dataPeriodo()}, '%Y-%m') mes, ${S.projeto()} projeto_id,
-			${S.material()} material, ${S.horas()} horas, ${S.custoHora()} custo_hora, ${S.despesas()} outros
+			${S.material()} material, ${S.horas()} horas, ${S.custoHora()} custo_hora, ${S.despesas()} outros, ${S.gastosVinculados()} vinculados
 		${FROM()} WHERE ${where}`, repl);
 	const custosDe = (l) => {
 		const material = Number(l.material) || 0;
 		const maoObra = (Number(l.horas) || 0) * (Number(l.custo_hora) || 0);
 		const outros = Number(l.outros) || 0;
-		return { material, horas: Number(l.horas) || 0, mao_obra: maoObra, outros, total: material + maoObra + outros };
+		const vinculados = Number(l.vinculados) || 0;
+		return { material, horas: Number(l.horas) || 0, mao_obra: maoObra, outros, vinculados, total: material + maoObra + outros + vinculados };
 	};
 	const agrupar = (chave, nome, { limite = 0, ordenarPor = 'quantidade' } = {}) => {
 		const mapa = new Map();
@@ -330,7 +332,7 @@ async function analise(req, q = {}) {
 		const c = custosDe(l);
 		Object.keys(s).forEach((k) => { s[k] += c[k]; });
 		return s;
-	}, { material: 0, horas: 0, mao_obra: 0, outros: 0, total: 0 });
+	}, { material: 0, horas: 0, mao_obra: 0, outros: 0, vinculados: 0, total: 0 });
 	const idsProjeto = [...new Set(linhas.map((l) => Number(l.projeto_id) || 0).filter(Boolean))];
 	const nomesProjeto = new Map(idsProjeto.length ? (await consultar(`SELECT ID_PROJETO id, TRIM(DESCRICAO) descricao, ATIVO ativo
 		FROM ${PUB()}.projeto WHERE ID_PROJETO IN (:ids)`, { ids: idsProjeto })).map((p) => [Number(p.id), p]) : []);
@@ -343,7 +345,7 @@ async function analise(req, q = {}) {
 	const semProjeto = porProjeto.find((g) => !g.codigo);
 	return {
 		total: linhas.length,
-		custos: { material: dinheiro(somas.material), horas: Math.round(somas.horas * 100) / 100, mao_obra: dinheiro(somas.mao_obra), outros: dinheiro(somas.outros), despesas: dinheiro(somas.outros), total: dinheiro(somas.total) },
+		custos: { material: dinheiro(somas.material), horas: Math.round(somas.horas * 100) / 100, mao_obra: dinheiro(somas.mao_obra), outros: dinheiro(somas.outros), despesas: dinheiro(somas.outros), gastos_vinculados: dinheiro(somas.vinculados), total: dinheiro(somas.total) },
 		por_classificacao: agrupar((l) => Number(l.classificacao) || 0, (l) => l.classificacao_nome || 'Sem classificação'),
 		por_situacao: Object.keys(SITUACOES).map((s) => {
 			const doGrupo = linhas.filter((l) => l.situacao === s);
@@ -660,6 +662,10 @@ async function gravarAnexos(codigo, lista, { usuario, origem = 'W' }, transactio
  * utilizado/perdido, ou OP encerrada). Devolve o motivo ou ''.
  */
 async function bloqueioExclusao(r, transaction) {
+	// Compras, solicitações e contas a pagar vinculadas: desvincular antes (services/ppcp/retrabalho_vinculos.js)
+	const vinc = require('./retrabalho_vinculos');
+	const usado = vinc.textoUsos((await vinc.usos(r.codigo, transaction)).get(Number(r.codigo)));
+	if (usado) return usado;
 	const op = Number(r.op_retrabalho) || 0;
 	if (!op) return '';
 	const [m] = await consultar(`SELECT p.SITUACAO situacao,
