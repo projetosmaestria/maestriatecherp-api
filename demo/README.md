@@ -250,9 +250,9 @@ offline) e `CAIXA-TESTE-04` (não fiscal, série 3), as duas no caixa 1. No SAX 
 para usar a estação de NFC-e. Reexecutável; `node demo/dados/pdv.js --limpar` desfaz.
 
 **CT-e pelo SysNF** (`demo/dados/cte_emissao.js`; tela Vendas > CT-e): a filial 2 (Exemplo Londrina) emite CT-e rodoviário pelo
-SysNF em homologação, com a série 57 e o RNTRC fictício, e sete CT-e: 501 e 504 a 506 prontos para transmitir (o 504 com o
+SysNF em homologação, com a série 57 e o RNTRC fictício, e doze CT-e: 501 e 504 a 506 prontos para transmitir (o 504 com o
 tomador "outros"; o 505 com dois títulos em aberto, que o cancelamento exclui; o 506 com o título recebido, que impede o
-cancelamento), 502 com pendências, 503 rejeitado e 507 autorizado sem o XML guardado (o e-mail pede "Recuperar XML"). Os e-mails da
+cancelamento), 502 com pendências, 503 rejeitado e 507 autorizado sem o XML guardado (o e-mail pede "Recuperar XML"); 508 a 511 prontos e 512 com pendências, para a transmissão em lote. Os e-mails da
 filial 2 vão para o SMTP de teste em 127.0.0.1:2525 (suba um servidor falso nessa porta; nada sai da máquina). Reexecutável. O `sysnf_simulado.js` (porta 3049) **não tem as rotas de CT-e**: para
 transmitir, cancelar ou enviar carta de correção, suba o SysNF de verdade com `SEFAZ_MODO=simulado` e um certificado de teste para o CNPJ da filial 2, e gere os dados
 com `PORTA_SYSNF_CTE=<porta>`. Sem isso a listagem, a prévia e a lista de pendências funcionam; a transmissão, não.

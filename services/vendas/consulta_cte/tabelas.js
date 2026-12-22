@@ -14,6 +14,9 @@ const PERMISSOES = {
 	excluir_entrada: '033.09',
 	totalizar: '033.22',
 };
+/** Transmissão em lote (471 - Transmissão de NF em Lote): abrir as operações, transmitir e a relação de divergências. */
+const PERMISSOES_LOTE = { acessar: '471.01', transmitir: '471.02', relatorio: '471.03' };
+const NOMES_PERMISSOES_LOTE = { '471.01': 'Consultar', '471.02': 'Transmitir', '471.03': 'Relatórios' };
 const NOMES_PERMISSOES = { '033.01': 'Consultar', '033.02': '(Re)Imprimir faturamento', '033.20': 'Nota Fiscal Eletrônica (NF-e)', '033.03': 'Cancelar (Saída)', '033.04': 'Excluir (Saída)', '033.09': 'Excluir (Entrada)', '033.22': 'Totalizar Registros' };
 
 /** Situações filtráveis (os checkboxes do desktop); P (pendente) e T (transmitida) entram sempre, como no desktop. */
@@ -40,7 +43,7 @@ const LIMITE_PAGINA = 500;
 const LIMITE_EXPORTACAO = 20000;
 
 module.exports = {
-	PERMISSOES, NOMES_PERMISSOES, SITUACOES: relatorio.SITUACOES, TIPOS_CTE: relatorio.TIPOS_CTE, TIPOS_SERVICO: relatorio.TIPOS_SERVICO,
+	PERMISSOES, NOMES_PERMISSOES, PERMISSOES_LOTE, NOMES_PERMISSOES_LOTE, SITUACOES: relatorio.SITUACOES, TIPOS_CTE: relatorio.TIPOS_CTE, TIPOS_SERVICO: relatorio.TIPOS_SERVICO,
 	MODAIS: relatorio.MODAIS, TOMADORES: relatorio.TOMADORES, SITUACOES_FILTRO, SITUACOES_SEMPRE, CANCELAMENTO, AMBIENTES, EMISSOES, IND_IE_TOMADOR,
 	EXCLUIVEIS, DIAS_PADRAO, LIMITE_PAGINA, LIMITE_EXPORTACAO,
 };
