@@ -25,6 +25,28 @@ Migração do módulo Shopping do desktop (`Forms And Units/SHOPPING`; as regras
 - Erros do desktop que o SAX Web não repete: extra de crédito (`DEB_CRE = 'C'`) precisa abater; o definitivo é tudo ou nada; locação que não agrupa boleto com vários boxes; estorno com nota transmitida ou boleto registrado é barrado; a locação é excluída por `ID_LOCACAO`.
 - O definitivo das etapas 5 e 6 só é liberado depois de comparado com o do desktop. A comparação do faturamento precisa antes dos índices na base usada.
 
+## Locações (etapa 3)
+
+Desktop: `u_consultaLocacoesCondominio.pas` e `u_cadastroLocacaoCondominio.pas`. API: `services/imobiliaria/shp_locacao.js` (`/shp_locacao`).
+
+- Início obrigatório e término opcional. O desktop não mostra as datas e grava as duas com o dia do cadastro: término zerado ou que não passa do início é "não informado".
+- Término vencido só avisa. A cobrança segue enquanto a locação estiver ativa.
+- Excluir, só sem ordem, prévia, extra ou título (tudo ou nada). Nos outros casos, inativar.
+- Inativar com título em aberto do locatário naquela empresa pede confirmação.
+- A empresa não muda depois que a locação entra numa ordem. O locatário pode mudar, e a troca vai para o histórico do box.
+- Locatário inativo não entra em locação nova. A existente segue, com aviso.
+- `boxes.STATUS_LOCACAO` só volta a 0 quando o box não tem locação ativa no Shopping nem na Imobiliária (`services/imobiliaria/box_locado.js`, usado pelos dois).
+- O proprietário mostrado é o atual do box, não o gravado em `shp_locacoes_box.ID_SOCIO_PRINC`.
+- "Copiar para outra empresa" abre o cadastro novo preenchido, sem a empresa.
+- Relatório: permissão 706.05, criada pelo SAX Web.
+
+## Histórico de boxes (etapa 3)
+
+Só consulta (`services/imobiliaria/box_historico.js`, `/box_historico`).
+
+- Nas linhas "Adicionado Box: <código>/<número>", o desktop grava em `ID_BOX` o código de outro box ou 0. A API lê o código do texto; o banco não é alterado.
+- O locatário mostrado é o atual, por empresa. `boxes.ID_LOJA` não serve: o desktop grava nela o número da locação.
+
 ## Parâmetros do sistema (`principal.parametros`, assunto "Shopping")
 
 | Coluna | Uso |

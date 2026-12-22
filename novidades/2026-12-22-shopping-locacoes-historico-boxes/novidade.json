@@ -1,0 +1,9 @@
+{
+  "titulo": "Shopping: locações e histórico de boxes",
+  "descricao": "A lista de locações do Shopping agora está no SAX Web: quem ocupa cada box em cada empresa, com início, término, um ou mais boxes e a opção de agrupar o boleto. O clique na linha abre a prévia com o contato do locatário e os títulos em aberto. Em Mais ações você ativa ou inativa a locação, abre o histórico dos boxes e copia a locação para outra empresa.\n\nO histórico de boxes mostra as mudanças de cadastro, locações, extras, faturamentos e boletos de cada box, com o locatário atual.\n\nOnde fica: Shopping > Locações > Lista de locações e Shopping > Boxes > Histórico de boxes. O relatório de locações (por box, locatário ou proprietário) está no menu Exportar da lista.\n\nPermissões: Aba Shopping > Locações > 706 - Consulta Locação (o relatório usa a 706.05, nova) e Aba Shopping > Cadastros > 705 - Histórico Box.",
+  "modulo": 13,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
