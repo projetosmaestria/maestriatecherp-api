@@ -123,7 +123,7 @@ async function gerar(ctx) {
       documentos: [{ CHAVE_NFE: chave('41', aamm, '59187242000189', '55', 1, 18471, 31845209), NUMERO_DOC: '18471', TOTAL_NOTA: 7350 }],
       parcelas: [{ valor: 540, dias: 0, recebido: true }] },
     { numero: 507, dados: { TOTAL_PRESTACAO_SERVICO: 610, TOTAL_RECEBER: 610, TOTAL_CARGA: 8120, PRODUTO_PREDOMINANTE: 'Materiais elétricos', SITUACAO_CTE: 'A',
-      CHAVE_CTE: chave('41', aamm, '07266363000112', '57', 1, 507, 40715523), PROTOCOLO_CTE: 141260000000507, ULT_MOTIVO_CTE: '100 - Autorizado o uso do CT-e' },
+      CHAVE_CTE: chave('41', aamm, '11222333000262', '57', 1, 507, 40715523), PROTOCOLO_CTE: 141260000000507, ULT_MOTIVO_CTE: '100 - Autorizado o uso do CT-e' },
       composicao: [['Frete peso', 610]], carga: [[720, 'KG', 'PESO BRUTO']],
       documentos: [{ CHAVE_NFE: chave('41', aamm, '59187242000189', '55', 1, 18480, 31845210), NUMERO_DOC: '18480', TOTAL_NOTA: 8120 }] },
   ];
