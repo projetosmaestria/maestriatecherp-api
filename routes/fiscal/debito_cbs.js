@@ -46,6 +46,11 @@ router.get('/', verificarjwt, (req, res) => {
 	   limit (-1 = todos), somente_total=1. Devolve os totais do filtro e o resumo por período de apuração. Só as empresas liberadas ao usuário. Exige 1060.01.` */
 	debitos.index(req, res);
 });
+router.get('/:id/xml', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Fiscal - Débitos de CBS']
+	   #swagger.description = 'Arquivo XML autorizado do documento emitido (NF-e, NFC-e, NFS-e nacional ou CT-e), o mesmo que a conferência usa. 404 quando o documento só existe na Receita ou o XML não está no SAX. Exige 1060.01.' */
+	debitos.xml(req, res);
+});
 router.get('/:id', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Fiscal - Débitos de CBS']
 	   #swagger.description = 'Prévia do documento: valores, avisos, posição da Receita por período e origem e o histórico das mudanças. Exige 1060.01.' */

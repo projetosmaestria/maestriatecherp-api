@@ -91,6 +91,17 @@ module.exports.justificar = rota('1060.03', 'justificar os documentos', async (r
 	return { alterados: n, message: n ? `${feito}${sobra}` : 'Nada mudou: os documentos já estavam assim.' };
 });
 
+/** GET /:id/xml — arquivo XML autorizado do documento. */
+module.exports.xml = async function (req, res) {
+	if (!await permitido(req, res, '1060.01')) return;
+	try {
+		const { nome, xml } = await debitos.consulta.xml(req, Number(req.params.id) || 0);
+		res.set('Content-Type', 'application/xml; charset=utf-8');
+		res.set('Content-Disposition', `attachment; filename="${nome}"`);
+		res.send(xml);
+	} catch (erro) { responderErro(res, erro, 'baixar o XML'); }
+};
+
 module.exports.buscar = rota('1060.02', 'buscar os débitos na Receita', async (req) => {
 	const r = await debitos.receita.solicitar(String((req.body || {}).base || ''), { req });
 	return { ...r, message: 'Solicitação enviada. A Receita prepara o arquivo e a tela atualiza quando ele chegar.' };

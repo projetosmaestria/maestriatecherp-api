@@ -239,4 +239,16 @@ async function contarSituacoes(ids, situacoes) {
 	return Object.fromEntries(linhas.map((l) => [l.S, Number(l.n)]));
 }
 
-module.exports = { listar, detalhe, lerDocumentos, justificar, empresas, periodo, avisos, contarSituacoes, condicaoFiliais };
+/** XML autorizado do documento emitido (o mesmo que a conferência usa). Devolve { nome, xml }. */
+async function xml(req, id) {
+	const d = await lerDocumento(req, id);
+	let linhas = [];
+	if (d.cte) linhas = await b.consultar(`SELECT XML_CTE x FROM ${PRI}.xml_cte WHERE LIG_ID_CTE = :id AND LENGTH(XML_CTE) > 100 ORDER BY ID DESC`, { id: d.cte });
+	else if (d.nota) linhas = await b.consultar(`SELECT ${d.modelo === '91' ? 'XML_NFSE' : 'XML_NFE'} x FROM ${PRI}.xml_fatur WHERE FATUR = :id AND LENGTH(${d.modelo === '91' ? 'XML_NFSE' : 'XML_NFE'}) > 100 ORDER BY CODIGO DESC`, { id: d.nota });
+	// xml_cte.LIG_ID_CTE também liga CT-e de compra: só vale o XML com a chave do documento
+	const achado = linhas.map((l) => String(l.x || '')).find((x) => d.chave && x.includes(d.chave));
+	if (!achado) throw new ErroDebito(404, d.nota || d.cte ? 'O XML autorizado deste documento não está no SAX.' : 'Este documento só existe na Receita: não há XML no SAX.');
+	return { nome: `${(d.modelo_rotulo || 'documento').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${d.chave}.xml`, xml: achado };
+}
+
+module.exports = { listar, detalhe, lerDocumentos, justificar, empresas, periodo, avisos, contarSituacoes, condicaoFiliais, xml };

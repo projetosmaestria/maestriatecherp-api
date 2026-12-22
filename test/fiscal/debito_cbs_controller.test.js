@@ -10,7 +10,7 @@ jest.mock('../../services/fiscal/debito_cbs', () => {
 	return {
 		estrutura: { ErroDebito, exigir: jest.fn(async () => ({})) },
 		catalogo: { colunas: () => ({}), campos: () => ({}), opcoes: () => ({}), ATALHOS: [] },
-		consulta: { justificar: jest.fn(), listar: jest.fn(async () => ({})), detalhe: jest.fn(), empresas: jest.fn(async () => []), periodo: () => ({ de: '2026-12-01', ate: '2026-12-31' }) },
+		consulta: { justificar: jest.fn(), listar: jest.fn(async () => ({})), detalhe: jest.fn(), xml: jest.fn(), empresas: jest.fn(async () => []), periodo: () => ({ de: '2026-12-01', ate: '2026-12-31' }) },
 		sincronizacao: { sincronizar: jest.fn(async () => ({})) },
 		receita: { pertence: jest.fn(), verificar: jest.fn(), solicitar: jest.fn(async () => ({ id: 1 })), estado: jest.fn(async () => []), historico: jest.fn(async () => []) },
 		avisos: { alertasDaBusca: jest.fn(async () => 0) },
@@ -29,7 +29,7 @@ const chamar = async (rotina, req = {}) => {
 beforeEach(() => { jest.clearAllMocks(); helper.verificarPermissao.mockResolvedValue(true); });
 
 test.each([['index', '1060.01'], ['read', '1060.01'], ['estado', '1060.01'], ['buscas', '1060.01'], ['sincronizar', '1060.01'], ['verificar', '1060.01'], ['buscar', '1060.02'],
-	['justificar', '1060.03']])('%s exige %s', async (rotina, codigo) => {
+	['justificar', '1060.03'], ['xml', '1060.01']])('%s exige %s', async (rotina, codigo) => {
 	helper.verificarPermissao.mockResolvedValue(false);
 	const r = await chamar(rotina);
 	expect(r.statusCode).toBe(403);
@@ -62,4 +62,15 @@ test('busca concluída pela tela manda os alertas e não devolve os ids', async 
 test('período invertido: 422', async () => {
 	debitos.consulta.periodo = () => ({ de: '2026-12-31', ate: '2026-12-01' });
 	expect((await chamar('sincronizar', { body: {} })).statusCode).toBe(422);
+});
+
+test('XML: arquivo com o nome e 404 quando não há', async () => {
+	debitos.consulta.xml.mockResolvedValueOnce({ nome: 'nf-e-123.xml', xml: '<nfeProc/>' });
+	const cabecalhos = {};
+	const res = { statusCode: 200, set(k, v) { cabecalhos[k] = v; return this; }, send(c) { this.corpo = c; return this; }, status(s) { this.statusCode = s; return this; }, json(c) { this.corpo = c; return this; } };
+	await ctrl.xml({ userId: 9, params: { id: 3 } }, res);
+	expect(res.corpo).toBe('<nfeProc/>');
+	expect(cabecalhos['Content-Disposition']).toBe('attachment; filename="nf-e-123.xml"');
+	debitos.consulta.xml.mockRejectedValueOnce(new debitos.estrutura.ErroDebito(404, 'Este documento só existe na Receita: não há XML no SAX.'));
+	expect((await chamar('xml', { params: { id: 4 } })).statusCode).toBe(404);
 });
