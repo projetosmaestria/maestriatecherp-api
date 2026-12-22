@@ -36,7 +36,7 @@ module.exports.entrar = async function (req, res) {
 	try {
 		const b = req.body || {};
 		const r = await acesso.entrar(b.email, b.senha, { ip: req.ip });
-		console.log(`[Monitor CBS] Entrada de ${String(b.email || '').trim()}${r.demo ? ' (demonstração)' : ''}: ${r.empresas} empresa(s) na lista do Acesso restrito`);
+		console.log(`[Monitor CBS] Entrada de ${String(b.email || '').trim()}: ${r.demo ? 'demonstração (empresa do banco demo)' : `${r.empresas} empresa(s) na lista do Acesso restrito`}`);
 		res.json({ chave: r.chave });
 	} catch (e) {
 		erro(res, e, 'Entrar');

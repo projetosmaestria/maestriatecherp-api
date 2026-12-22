@@ -158,7 +158,11 @@ async function montar(lista, { atualizar = false, esperarMs = 25000, texto = '',
 	}
 	if (pendentes.length) {
 		const todas = Promise.all(pendentes);
-		if (Number.isFinite(esperarMs)) await Promise.race([todas, esperar(esperarMs)]); else await todas;
+		if (Number.isFinite(esperarMs)) {
+			let timer;
+			await Promise.race([todas, new Promise((ok) => { timer = setTimeout(ok, esperarMs); })]);
+			clearTimeout(timer);
+		} else await todas;
 	}
 	const lidas = [];
 	const datas = [];
