@@ -1,0 +1,9 @@
+{
+  "titulo": "Eventos de custos e preços, usuários logados e outras telas do Supervisor",
+  "descricao": "As telas de Configurações > Supervisor do desktop agora estão no SAX Web. Veja cada alteração de custo e preço com o valor anterior e a composição do custo médio, e quem imprimiu cada relatório. Consulte os usuários logados no SAX desktop, o limite de cada módulo e as conexões do banco. Defina os grupos de produtos de cada empresa, usados em Estoque e entrega futura, e os parâmetros do ranque de vendas numa tela própria. Atualize o cadastro da empresa com os dados da Xkey, campo a campo, e deixe as tabelas espelho do SPED em dia.\nOnde fica: Parâmetros > Eventos de impressão, Eventos de custos e preços, Usuários logados, Parâmetros de ranque de vendas, Grupos de produtos por empresa, Ativar ou atualizar empresa e Atualizar tabelas espelho.\nPermissão: Aba Venda e Faturamento > Supervisor: 065 - Monitoramento de usuários (065.01), 338 - Alterações de custos, preços e lucros (338.01), 076 - Parâmetros do sistema (076.01) e 315 - Cadastro/parâmetros de empresas (315.01 e 315.03). Atualizar tabelas espelho é só do supervisor.",
+  "modulo": 11,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-eventos-de-custos-e-precos/",
+  "imagens": ["1.jpg", "2.jpg", "3.jpg"]
+}

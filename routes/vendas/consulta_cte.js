@@ -49,14 +49,21 @@ router.get('/:id/previa_emissao', verificarjwt, (req, res) => {
 	   #swagger.description = 'Confere o CT-e antes de transmitir pelo SysNF, sem enviar: { pronto, pendencias (configuração da empresa, situação e cadastro), erros, configuracao, situacao, usa_sysnf, ambiente, numero, serie, corpo (o que seria enviado ao SysNF) }. Só modal rodoviário; tipos normal, complemento e substituto. Exige 033.01 e 033.20.' */
 	cte.previaEmissao(req, res);
 });
+router.get('/:id/contingencia', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Consulta CTE']
+	   #swagger.description = `Confere o CT-e e a situação da SEFAZ antes de transmitir em contingência, sem enviar: { pronto, pendencias, ambiente, numero, serie,
+	   sefaz: { uf, normal, contingencia: { em_operacao, autorizador (SVC-RS ou SVC-SP, conforme a UF), mensagem, previsao_retorno } }, liberada (a SVC está ativa),
+	   limites da justificativa }. Com pendências, sefaz vem null. Exige 033.01 e 033.20.` */
+	cte.previaContingencia(req, res);
+});
 router.post('/:id/transmitir', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Consulta CTE']
 	   #swagger.description = `Transmite o CT-e pelo SysNF (POST /api/v1/cte/emitir) e grava o resultado em cad_cte e o XML em xml_cte. 200 { situacao: 'A', chave_acesso,
 	   protocolo, ambiente, xml_gravado, email }; em produção, se a empresa envia o CT-e por e-mail ao autorizar, email traz { enviado_para } ou { erro } (senão, null). Erros { message, erros, situacao, codigo }: 409 já transmitido, em transmissão, pendente, empresa sem CT-e no SysNF
 	   (codigo cte_nao_habilitado) ou ambiente divergente; 422 cadastro incompleto ou rejeitado (situacao R) ou denegado (D); 504 sem resposta conclusiva
 	   (situacao P: use consultar_sefaz, nunca transmita de novo); 502/503 falha do SysNF. Corpo opcional { lote: true (transmissão em lote: exige também 471.01 e 471.02 e sai assim no log), email: false
-	   (não envia o e-mail automático) }. Exige 033.01 e 033.20.` */
-	/* #swagger.parameters['body'] = { in: 'body', required: false, schema: { lote: true, email: true } } */
+	   (não envia o e-mail automático), contingencia: { justificativa (15 a 250 caracteres) } (transmite na SEFAZ virtual de contingência da UF; 409 svc_indisponivel se ela não está ativa) }. Exige 033.01 e 033.20.` */
+	/* #swagger.parameters['body'] = { in: 'body', required: false, schema: { lote: true, email: true, contingencia: { justificativa: 'SEFAZ do estado sem resposta desde as 10h' } } } */
 	cte.transmitir(req, res);
 });
 router.post('/:id/consultar_sefaz', verificarjwt, (req, res) => {

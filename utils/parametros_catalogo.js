@@ -1199,6 +1199,14 @@ const ASSUNTOS = {
 			darf_cbs_forma_pagamento: { tipo: 'cadastro', cadastro: 'forma_pagamento', min: 0, max: 999999999, padrao: null, tabela: 'empresa_parametros', rotulo: 'Tipo de pagamento do título do DARF', ajuda: 'Tipo de recebimento/pagamento (Financeiro > Cadastros > Tipos de recebimento) gravado no título a pagar do DARF da CBS, por exemplo "DARF" ou "Tributos". O DARF é pago por uma pessoa (PIX ou código de barras no banco), nunca pela remessa de pagamentos: o título leva o aviso "Pagar fora da remessa". Em branco, o título fica sem tipo. (Só no SAX Web.)' },
 		},
 	},
+	// Contábil e Escrita > Painel da CBS e alertas da CBS (docs/fiscal/painel_cbs.md; só do SAX Web, em empresa_parametros)
+	alertas_cbs: {
+		rotulo: 'Contábil: alertas da CBS', icone: 'fa-traffic-light',
+		empresa: {
+			cbs_alerta_dias_credito_travado: { tipo: 'numero', min: 1, max: 365, padrao: 30, tabela: 'empresa_parametros', rotulo: 'Dias para considerar o crédito travado', ajuda: 'Quantos dias uma nota de compra pode ficar em "Aguardando o fornecedor" (o crédito da CBS depende de o fornecedor pagar o tributo) antes de o crédito contar como travado. O crédito travado aparece no Painel da CBS (empresa em Atenção, com os fornecedores e o valor parado), entra no resumo diário dos alertas e gera o aviso semanal das segundas-feiras para quem consulta os créditos. Em Créditos de CBS/IBS é possível pagar a CBS no lugar do fornecedor (Gerar DARF das notas do fornecedor). Vale a empresa da nota. (Só no SAX Web.)' },
+			cbs_alerta_dia_fechamento: { tipo: 'numero', min: 1, max: 28, padrao: 10, tabela: 'empresa_parametros', rotulo: 'Dia do aviso de fechamento do período', ajuda: 'Dia do mês em que o SAX Web confere o período de apuração da CBS do mês anterior: se ainda houver divergências pendentes em Débitos ou Créditos de CBS, ou saldo devedor segundo a Receita sem DARF gerado, quem consulta os débitos recebe um aviso no sino (uma vez por período e empresa). Escolha um dia antes do prazo para contestar a apuração assistida na Receita; o prazo oficial de contestação ainda precisa ser confirmado com o contador. Vale a empresa das notas. (Só no SAX Web.)' },
+		},
+	},
 	estoque: { rotulo: 'Estoque', icone: 'fa-boxes', empresa: ESTOQUE_EMPRESA },
 	setores_estoque: { rotulo: 'Estoque: setores', icone: 'fa-warehouse', sistema: SETORES_SISTEMA },
 	lotes_series: { rotulo: 'Estoque: lotes e séries', icone: 'fa-layer-group', sistema: LOTES_SISTEMA, empresa: LOTES_EMPRESA },

@@ -47,7 +47,9 @@ jest.mock('../../services/fiscal/sysnf/banco', () => {
 			if (/FROM teste_principal\.mvto_produtos MP/.test(s)) return [];
 			if (/FROM teste_financeiro\.ct_receb CR/.test(s)) return [];
 			if (/information_schema/.test(s)) return [{ ...mockDb.notaDebito.estrutura }];
-			if (/SELECT T\.TIPO_NOTA_DEBITO FROM teste_principal\.cad_nf/.test(s)) return [{ TIPO_NOTA_DEBITO: mockDb.notaDebito.tipo }];
+			if (/SELECT (T\.|NULL AS )TIPO_NOTA_DEBITO, (T\.|NULL AS )TIPO_NOTA_CREDITO FROM teste_principal\.cad_nf/.test(s)) {
+				return [{ TIPO_NOTA_DEBITO: /T\.TIPO_NOTA_DEBITO/.test(s) ? mockDb.notaDebito.tipo : null, TIPO_NOTA_CREDITO: /T\.TIPO_NOTA_CREDITO/.test(s) ? mockDb.notaDebito.credito : null }];
+			}
 			if (/fatur_refer FR JOIN teste_principal\.cad_nf D/.test(s)) return mockDb.notaDebito.referenciadas.map((r) => ({ ...r }));
 			if (/fatur_refer/.test(s)) return mockDb.referencias.map((c) => ({ CHAVE_NFE: c }));
 			if (/SELECT XML_NFE FROM teste_principal\.xml_fatur/.test(s)) return mockDb.xmlNfe ? [{ XML_NFE: mockDb.xmlNfe }] : [];
@@ -674,7 +676,7 @@ describe('nota de débito de pagamento antecipado', () => {
 	const OUTRA = '41261207266363000112550010000000051000000051';
 
 	test('sem a estrutura do banco: nenhuma nota é de débito', async () => {
-		expect(await notaDebitoDoFaturamento(700)).toEqual({ notaDebito: null, pagamentosAntecipados: [] });
+		expect(await notaDebitoDoFaturamento(700)).toEqual({ notaDebito: null, notaCredito: null, pagamentosAntecipados: [] });
 	});
 
 	test('transação marcada: finNFe 6 e tpNFDebito 06', async () => {
@@ -694,5 +696,38 @@ describe('nota de débito de pagamento antecipado', () => {
 		expect(dados.referencias).toEqual([OUTRA]);
 		expect(dados.notaDebito).toBeNull();
 		expect(dados.pagamentosAntecipados).toEqual([{ nota: 99102, chave: DEBITO, pedido: 165, valor: 200 }]);
+	});
+
+	test('outros tipos de débito e os de crédito (chamado 52439) chegam ao corpo com a finalidade certa', async () => {
+		Object.assign(mockDb.notaDebito, { estrutura: { coluna: 1, coluna_credito: 1, tabela: 1 }, tipo: 'PERDA_ESTOQUE' });
+		let dados = await sysnf.nfe.carregarDados(700);
+		expect(dados.notaDebito).toEqual({ tipo: 'PERDA_ESTOQUE', finNFe: '6', tpNFDebito: '07' });
+		expect(dados.nf.TIPO_NOTA_DEBITO).toBe('PERDA_ESTOQUE');
+		Object.assign(mockDb.notaDebito, { tipo: null, credito: 'REDUCAO_VALORES' });
+		dados = await sysnf.nfe.carregarDados(700);
+		expect(dados.notaDebito).toBeNull();
+		expect(dados.notaCredito).toEqual({ tipo: 'REDUCAO_VALORES', finNFe: '5', tpNFCredito: '04' });
+		expect(dados.nf.TIPO_NOTA_CREDITO).toBe('REDUCAO_VALORES');
+	});
+
+	test('base sem a coluna TIPO_NOTA_CREDITO: ela não é lida', async () => {
+		Object.assign(mockDb.notaDebito, { estrutura: { coluna: 1, coluna_credito: 0, tabela: 1 }, tipo: null, credito: 'RETORNO' });
+		expect((await notaDebitoDoFaturamento(700)).notaCredito).toBeNull();
+	});
+
+	test('tipo que não está na lista segue para a conferência recusar', async () => {
+		Object.assign(mockDb.notaDebito, { estrutura: { coluna: 1, coluna_credito: 1, tabela: 1 }, tipo: 'TIPO_NOVO' });
+		const dados = await sysnf.nfe.carregarDados(700);
+		expect(dados.notaDebito).toEqual({ tipo: 'TIPO_NOVO' });
+		expect(dados.nf.TIPO_NOTA_DEBITO).toBe('TIPO_NOVO');
+	});
+
+	test('nota de crédito que cita a nota de débito de antecipação: a chave fica no NFref', async () => {
+		Object.assign(mockDb.notaDebito, {
+			estrutura: { coluna: 1, coluna_credito: 1, tabela: 1 }, tipo: null, credito: 'RETORNO',
+			referenciadas: [{ nota: 99102, chave: DEBITO, pedido: 165, valor: '200.00' }],
+		});
+		mockDb.referencias = [DEBITO];
+		expect((await sysnf.nfe.carregarDados(700)).referencias).toEqual([DEBITO]);
 	});
 });

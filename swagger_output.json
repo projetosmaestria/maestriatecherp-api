@@ -16771,12 +16771,33 @@
         }
       }
     },
+    "/consulta_cte/{id}/contingencia": {
+      "get": {
+        "tags": [
+          "Vendas - Consulta CTE"
+        ],
+        "description": "Confere o CT-e e a situação da SEFAZ antes de transmitir em contingência, sem enviar: { pronto, pendencias, ambiente, numero, serie, \t sefaz: { uf, normal, contingencia: { em_operacao, autorizador (SVC-RS ou SVC-SP, conforme a UF), mensagem, previsao_retorno } }, liberada (a SVC está ativa), \t limites da justificativa }. Com pendências, sefaz vem null. Exige 033.01 e 033.20.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/consulta_cte/{id}/transmitir": {
       "post": {
         "tags": [
           "Vendas - Consulta CTE"
         ],
-        "description": "Transmite o CT-e pelo SysNF (POST /api/v1/cte/emitir) e grava o resultado em cad_cte e o XML em xml_cte. 200 { situacao: 'A', chave_acesso, \t protocolo, ambiente, xml_gravado, email }; em produção, se a empresa envia o CT-e por e-mail ao autorizar, email traz { enviado_para } ou { erro } (senão, null). Erros { message, erros, situacao, codigo }: 409 já transmitido, em transmissão, pendente, empresa sem CT-e no SysNF \t (codigo cte_nao_habilitado) ou ambiente divergente; 422 cadastro incompleto ou rejeitado (situacao R) ou denegado (D); 504 sem resposta conclusiva \t (situacao P: use consultar_sefaz, nunca transmita de novo); 502/503 falha do SysNF. Corpo opcional { lote: true (transmissão em lote: exige também 471.01 e 471.02 e sai assim no log), email: false \t (não envia o e-mail automático) }. Exige 033.01 e 033.20.",
+        "description": "Transmite o CT-e pelo SysNF (POST /api/v1/cte/emitir) e grava o resultado em cad_cte e o XML em xml_cte. 200 { situacao: 'A', chave_acesso, \t protocolo, ambiente, xml_gravado, email }; em produção, se a empresa envia o CT-e por e-mail ao autorizar, email traz { enviado_para } ou { erro } (senão, null). Erros { message, erros, situacao, codigo }: 409 já transmitido, em transmissão, pendente, empresa sem CT-e no SysNF \t (codigo cte_nao_habilitado) ou ambiente divergente; 422 cadastro incompleto ou rejeitado (situacao R) ou denegado (D); 504 sem resposta conclusiva \t (situacao P: use consultar_sefaz, nunca transmita de novo); 502/503 falha do SysNF. Corpo opcional { lote: true (transmissão em lote: exige também 471.01 e 471.02 e sai assim no log), email: false \t (não envia o e-mail automático), contingencia: { justificativa (15 a 250 caracteres) } (transmite na SEFAZ virtual de contingência da UF; 409 svc_indisponivel se ela não está ativa) }. Exige 033.01 e 033.20.",
         "parameters": [
           {
             "name": "id",
@@ -16798,6 +16819,15 @@
                 "email": {
                   "type": "boolean",
                   "example": true
+                },
+                "contingencia": {
+                  "type": "object",
+                  "properties": {
+                    "justificativa": {
+                      "type": "string",
+                      "example": "SEFAZ do estado sem resposta desde as 10h"
+                    }
+                  }
                 }
               }
             }
@@ -48586,6 +48616,252 @@
         "parameters": [
           {
             "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/eventos_impressao/": {
+      "get": {
+        "tags": [
+          "Parâmetros"
+        ],
+        "description": "Relatórios impressos por usuário (065.01): texto (código do registro, relatório ou computador), data_inicio, data_fim, modulo, usuario, avancado (JSON), colunas=a,b, ordem, offset, limit, somente_total=1.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/eventos_impressao/filtros": {
+      "get": {
+        "tags": [
+          "Parâmetros"
+        ],
+        "description": "Catálogo do filtro avançado e opções de módulo e usuário (só os que têm impressões).",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/eventos_custos/": {
+      "get": {
+        "tags": [
+          "Parâmetros"
+        ],
+        "description": "Alterações de custo, margem e preço por produto e tabela (338.01): texto, data_inicio, data_fim, origem (CP, CS, PR, CM, G, P, FE, RA, RC, RE), tabela, usuario, produto, avancado (JSON), colunas=a,b, ordem, offset, limit, somente_total=1.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/eventos_custos/filtros": {
+      "get": {
+        "tags": [
+          "Parâmetros"
+        ],
+        "description": "Catálogo do filtro avançado, opções dos filtros rápidos e casas decimais do valor unitário.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/eventos_custos/{id}": {
+      "get": {
+        "tags": [
+          "Parâmetros"
+        ],
+        "description": "O evento, o anterior do mesmo produto e tabela de preços e, nas compras e produções, a composição do custo médio.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/empresas_grupos/{filial}": {
+      "get": {
+        "tags": [
+          "Parâmetros"
+        ],
+        "description": "Grupos de produtos da empresa (só empresas liberadas ao usuário).",
+        "parameters": [
+          {
+            "name": "filial",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Parâmetros"
+        ],
+        "description": "Troca a lista de grupos da empresa . Repetidos são ignorados; grupo inexistente responde 422.",
+        "parameters": [
+          {
+            "name": "filial",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/usuarios_logados/": {
+      "get": {
+        "tags": [
+          "Parâmetros"
+        ],
+        "description": "Acessos do SAX desktop (065.01): usuário, módulo, IP, última vez visto e situação (ONLINE, HOJE, ONTEM, ANTES), com o total e o limite da licença por módulo.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Parâmetros"
+        ],
+        "description": "Limpa todos os acessos e a última liberação de licença de cada empresa. Só supervisor ou acesso restrito.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/usuarios_logados/conexoes": {
+      "get": {
+        "tags": [
+          "Parâmetros"
+        ],
+        "description": "Conexões abertas nos bancos da empresa (065.01). O comando SQL só é devolvido ao supervisor; da_api marca as do SAX Web.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Parâmetros"
+        ],
+        "description": "Encerra conexões dos bancos da empresa: { ids: [12, 15] }. Só supervisor ou acesso restrito; as da API e as de outros clientes são ignoradas.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/tabelas_espelho/": {
+      "get": {
+        "tags": [
+          "Parâmetros"
+        ],
+        "description": "Diferenças de estrutura entre as tabelas espelho do SPED e as de origem (715.01). Só leitura.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Parâmetros"
+        ],
+        "description": "Deixa a estrutura das tabelas espelho igual à da origem, sem apagar as notas (715.01). Devolve o resultado por tabela; 409 se já estiver em execução.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/empresa_xkey/{filial}": {
+      "get": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Dados da empresa e do cadastro da Xkey (pelo CNPJ) lado a lado (315.01). 404 sem cadastro na Xkey; 502 se ela não responder.",
+        "parameters": [
+          {
+            "name": "filial",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Empresas"
+        ],
+        "description": "Atualiza a empresa com os campos escolhidos do cadastro da Xkey . Os valores são lidos de novo na Xkey.",
+        "parameters": [
+          {
+            "name": "filial",
             "in": "path",
             "required": true,
             "type": "string"
@@ -82626,7 +82902,10 @@
     },
     "/colaborador/{id}/xkey_usuario": {
       "get": {
-        "description": "",
+        "tags": [
+          "Vendas - Colaboradores"
+        ],
+        "description": "Usuário da Xkey vinculado ao colaborador e os usuários da Xkey ligados ao CNPJ da empresa: { disponivel, vinculo, usuarios }. Permissão 003.02 (Funcionários / Indicações, Novo); 403 sem ela, 404 colaborador inexistente.",
         "parameters": [
           {
             "name": "id",
@@ -82639,13 +82918,13 @@
           "default": {
             "description": ""
           }
-        },
-        "tags": [
-          "Vendas"
-        ]
+        }
       },
       "put": {
-        "description": "",
+        "tags": [
+          "Vendas - Colaboradores"
+        ],
+        "description": "Altera o usuário da Xkey do colaborador, usado no login pela conta Xkey: { xkey_usuario_id } (null ou 0 tira o vínculo). Só supervisor ou acesso restrito (403). 404 colaborador inexistente, 409 usuário já vinculado a outro colaborador, 422 usuário inválido ou fora do CNPJ da empresa.",
         "parameters": [
           {
             "name": "id",
@@ -82658,10 +82937,7 @@
           "default": {
             "description": ""
           }
-        },
-        "tags": [
-          "Vendas"
-        ]
+        }
       }
     },
     "/colaborador/{id}/${lista}": {
@@ -85230,6 +85506,25 @@
         "responses": {
           "default": {
             "description": ""
+          }
+        }
+      }
+    },
+    "/painel_cbs/": {
+      "get": {
+        "tags": [
+          "Fiscal - Painel da CBS"
+        ],
+        "description": "Painel da CBS das empresas (filiais) liberadas ao usuário: { data: { gerado_em, parametros: { dias_credito_travado, dia_fechamento, por_empresa }, resumo: { criticos, atencao, em_dia }, empresas: [{ filial, nome, cnpj, base, semaforo (CRITICO, ATENCAO ou EM_DIA), semaforo_rotulo, motivos: [{ nivel, bloco, codigo, texto, link, filtro, quantidade, valor }], buscas: { credencial: { situacao (OK, RECUSADA ou SEM_CREDENCIAL), rotulo, recusada_em, mensagem }, ambiente, ambiente_rotulo, agendado, apis: [{ api, rotulo, ultima_concluida, dias_sem_busca, usadas_hoje, restantes_hoje, proxima_automatica, ultima_falha, situacao (OK, ATRASADA, NUNCA ou FALHOU) }] }, debitos, creditos, darf, pagamentos }] } }. O filtro de cada motivo vai tal qual para o filtro da tela do link. Sem a permissão da tela de origem (créditos 1052.01, débitos 1060.01, pagamentos 1063.01; DARF do período 1060.01 e das notas 1052.01), o bloco volta { bloqueado: true, mensagem, caminho, codigo }. Exige 1064.01; 409 quando o banco ainda não tem o script_painel_cbs.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
           }
         }
       }
@@ -107598,7 +107893,7 @@
         "tags": [
           "Pedagogia - Disciplinas"
         ],
-        "description": "Inclui uma disciplina: { descricao (até 100), sigla (até 5, sem repetir, sem diferenciar maiúsculas), valor_hora (0 a 999,99), ativo (S/N), id_saxweb (opcional: código na integração SAXWeb antiga), aulas [{ descricao (até 100), duracao (HH:MM, maior que zero, até 99:59) }] (ao menos uma; a prioridade é a ordem da lista) }. 422 com a lista de todos os problemas; 403 sem a permissão 1057.02; auditoria na inclusão.",
+        "description": "Inclui uma disciplina: { descricao (até 100), sigla (até 5, sem repetir, sem diferenciar maiúsculas), valor_hora (0 a 999,99), ativo (S/N), id_saxweb (opcional: código na integração SAXWeb antiga), aulas [{ descricao (até 100), duracao (HH:MM, maior que zero, até 99:59), diferencial (texto opcional, até 5.000), conteudos [{ descricao (até 100, sem repetir na aula) }] (opcional, até 200) }] (ao menos uma; a prioridade é a ordem da lista) }. 422 com a lista de todos os problemas; 403 sem a permissão 1057.02; auditoria na inclusão.",
         "responses": {
           "403": {
             "description": "Forbidden"
@@ -107647,7 +107942,7 @@
         "tags": [
           "Pedagogia - Disciplinas"
         ],
-        "description": "Disciplina pelo código, com a lista <code>aulas</code> [{ codigo, descricao, duracao (HH:MM), minutos, prioridade, qtd_conteudos }] na ordem. 404 se não existe.",
+        "description": "Disciplina pelo código, com a lista <code>aulas</code> [{ codigo, descricao, duracao (HH:MM), minutos, prioridade, diferencial, qtd_conteudos, conteudos [{ codigo, descricao, prioridade, pautas (em quantas pautas de chamada foi dado) }] }] na ordem. 404 se não existe.",
         "parameters": [
           {
             "name": "id",
@@ -107672,7 +107967,7 @@
         "tags": [
           "Pedagogia - Disciplinas"
         ],
-        "description": "Altera a disciplina (mesmo corpo da inclusão). Cada aula que já existe vem com o <code>codigo</code> e é alterada no lugar (os conteúdos programáticos dela continuam); aula sem código é incluída e a que saiu da lista é removida com os conteúdos. <code>id_saxweb</code> ausente mantém o valor gravado. 404 se não existe; 422 com os problemas; 403 sem a permissão 1057.03; auditoria com o antes e o depois.",
+        "description": "Altera a disciplina (mesmo corpo da inclusão). Cada aula que já existe vem com o <code>codigo</code> e é alterada no lugar; aula sem código é incluída e a que saiu da lista é removida com os conteúdos. Os <code>conteudos</code> da aula seguem a mesma regra (com <code>codigo</code> altera, sem código inclui, fora da lista remove); aula sem o campo <code>conteudos</code> ou <code>diferencial</code> mantém o que está gravado. Conteúdo já dado em pauta de chamada não pode ser removido, nem a aula dele (422). <code>id_saxweb</code> ausente mantém o valor gravado. 404 se não existe; 422 com os problemas; 403 sem a permissão 1057.03; auditoria com o antes e o depois.",
         "parameters": [
           {
             "name": "id",
@@ -112808,6 +113103,9 @@
       "name": "Fiscal - Pagamentos de CBS"
     },
     {
+      "name": "Fiscal - Painel da CBS"
+    },
+    {
       "name": "Fornecedores"
     },
     {
@@ -112983,6 +113281,9 @@
     },
     {
       "name": "Vendas - Classificação de produtos"
+    },
+    {
+      "name": "Vendas - Colaboradores"
     },
     {
       "name": "Vendas - Conhecimentos de Transporte Qive"

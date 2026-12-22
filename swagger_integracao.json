@@ -13454,7 +13454,10 @@
     },
     "/colaborador/{id}/xkey_usuario": {
       "get": {
-        "description": "Permissão do usuário de integração: <b>003.01</b>.",
+        "tags": [
+          "Colaboradores"
+        ],
+        "description": "Usuário da Xkey vinculado ao colaborador e os usuários da Xkey ligados ao CNPJ da empresa: { disponivel, vinculo, usuarios }. Permissão 003.02 (Funcionários / Indicações, Novo); 403 sem ela, 404 colaborador inexistente.<br><br>Permissão do usuário de integração: <b>003.01</b>.",
         "parameters": [
           {
             "name": "id",
@@ -13468,9 +13471,6 @@
             "description": ""
           }
         },
-        "tags": [
-          "Colaboradores"
-        ],
         "summary": "Consultar - Colaboradores",
         "security": [
           {
@@ -13479,7 +13479,10 @@
         ]
       },
       "put": {
-        "description": "Permissão do usuário de integração: <b>003.03</b>.",
+        "tags": [
+          "Colaboradores"
+        ],
+        "description": "Altera o usuário da Xkey do colaborador, usado no login pela conta Xkey: { xkey_usuario_id } (null ou 0 tira o vínculo). Só supervisor ou acesso restrito (403). 404 colaborador inexistente, 409 usuário já vinculado a outro colaborador, 422 usuário inválido ou fora do CNPJ da empresa.<br><br>Permissão do usuário de integração: <b>003.03</b>.",
         "parameters": [
           {
             "name": "id",
@@ -13493,9 +13496,6 @@
             "description": ""
           }
         },
-        "tags": [
-          "Colaboradores"
-        ],
         "summary": "Alterar - Colaboradores",
         "security": [
           {

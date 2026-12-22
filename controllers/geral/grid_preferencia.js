@@ -1193,6 +1193,16 @@ const TELAS = {
 		const f = require('../parametro/atividade_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Parâmetros e Configurações > Eventos de impressão de usuário
+	eventos_impressao: () => {
+		const f = require('../parametro/eventos_impressao_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Parâmetros e Configurações > Eventos de custos e preços
+	eventos_custos: () => {
+		const f = require('../parametro/eventos_custos_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Parâmetros e Configurações > Novidades
 	novidades: () => {
 		const f = require('../parametro/novidade_filtros');
