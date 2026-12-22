@@ -40,6 +40,22 @@ Desktop: `u_consultaLocacoesCondominio.pas` e `u_cadastroLocacaoCondominio.pas`.
 - "Copiar para outra empresa" abre o cadastro novo preenchido, sem a empresa.
 - Relatório: permissão 706.05, criada pelo SAX Web.
 
+## Extras (etapa 4)
+
+Desktop: `u_consultaExtrasCondominio.pas`, `u_cadastroExtrasCondominio.pas` e `u_cadastroLotesExtrasCondominio.pas`. API: `services/imobiliaria/shp_extra.js` (`/shp_extra`).
+
+- Uma tela só, para um ou vários boxes, cada um com o seu valor. Um registro por box e parcela, no mesmo lote, tudo ou nada. O número do lote é gerado na API, com o último registro travado (no desktop dois usuários podem repetir o número).
+- O valor se repete em cada parcela, como no desktop. Vencimento nos dias 29 a 31 vai para o último dia dos meses mais curtos.
+- O usuário escolhe o tipo: `C` condomínio, `P` publicidade ou `M` individual (fora das ordens; o `I` antigo é lido como `M`). A empresa só sugere, pela 1ª letra do `NOME_REDUZ`.
+- Situação: `ID_FATUR > 0` é faturado, `ID_ORDEMFATUR > 0` é em ordem, senão em aberto. Só o que está em aberto é alterado ou excluído (tudo ou nada, um a um ou o lote).
+- Alterar mantém a empresa, o lote, a parcela e a data de cadastro.
+- Crédito (`DEB_CRE = 'C'`) abate: débitos, créditos e saldo em totais separados na tela, no relatório e no lote. Na planilha o crédito sai negativo.
+- Locatário: o da locação ativa do box na empresa do extra. Sem locação ativa, o extra é gravado com aviso.
+- Lançamento igual em aberto (box, serviço, empresa, vencimento, valor e débito/crédito) pede confirmação (409 com `confirmar`).
+- Extras antigos em aberto sem vencimento não foram alterados: o filtro pronto "Em aberto sem vencimento, com valor" mostra os que ainda podem ser cobrados.
+- Permissão 179.05 (Excluir) criada pelo SAX Web (`script_shopping_extras_permissao.sql`).
+- Faturar e estornar o extra individual (707.07 e 707.08) ficam para a etapa das ordens de faturamento. Até lá, no desktop.
+
 ## Histórico de boxes (etapa 3)
 
 Só consulta (`services/imobiliaria/box_historico.js`, `/box_historico`).

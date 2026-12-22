@@ -81,3 +81,58 @@ Situações da validação: `EM_ANDAMENTO`, `CONCLUIDA`, `COM_FALHAS`.
 - Status e corpo da recusa do token (credencial inválida, revogada, de outro CNPJ, de outro ambiente).
 - Os itens das seções "Conferir em produção restrita" de `darf_cbs.md`, `pagamentos_cbs.md` e `painel_cbs.md`.
 - Tempos reais (tEASegundos x tempo até CONCLUIDA) de cada API.
+
+## Segunda entrega: decisões (aprovadas em 22/12/2026)
+
+Sem chamado, melhoria interna. A entrega tem duas partes: a **parte A** não depende das respostas reais e sai já; a
+**parte B** sai com o relatório real da "Validar integração" rodada no 241 com a credencial da Xkey.
+
+| # | Decisão | Parte |
+|---|---|---|
+| 1 | Começa com o relatório real (CONCLUIDA ou COM_FALHAS) rodado no 241. Token recusado: primeiro conferir a credencial no portal, sem mexer em código. | B |
+| 2 | O relatório bruto fica no 241 e não entra no git (traz CNPJ e chaves da Xkey). Dele saem **amostras anonimizadas** em `test/fixtures/receita_cbs/<api>/` (CNPJ trocado pelo fictício do demo, chaves, nomes e números de DARF trocados; estrutura, tipos e formatos mantidos), pela ferramenta `scripts/cbs/amostras_do_relatorio.js`. | A (ferramenta), B (amostras) |
+| 3 | Leitores: campo a mais é ignorado e vai para "formatos novos"; campo com nome ou formato diferente da documentação é aceito nos dois jeitos enquanto a API da Receita estiver em beta; campo esperado ausente só é erro se a regra depender dele (senão segue vazio, com aviso no log). | B |
+| 4 | Simulador no formato real (a partir das amostras), mantendo os modos de falha (`token_fora`, recusa, erro de busca). | B |
+| 5 | Teste de contrato de cada leitor (créditos, débitos, pagamentos, recolhimentos, DARF, token) contra a amostra real. | B |
+| 6 | Recusa x instabilidade num lugar só (`credito_ibscbs/recusa_token.js`): RECUSADA só para status e corpo confirmados de credencial inválida; 5xx, 429, tempo esgotado e página HTML de gateway são SEM_RESPOSTA; 4xx com corpo desconhecido é SEM_RESPOSTA com a mensagem da Receita e entra em "formatos novos" (API `token`). Vale para Testar, teste ao gravar, buscas, painel e monitor. Até o relatório real, a lista de recusas confirmadas traz só os códigos padrão do OAuth2 (`invalid_client`, `unauthorized_client`, `invalid_grant`), marcados como provisórios. | A (estrutura), B (códigos reais) |
+| 7 | Casos de recusa testados só na produção restrita: ClientSecret errado, ClientId inexistente e credencial revogada no portal. "Outro CNPJ" e "outro ambiente" ficam como não confirmados. | B |
+| 8 | Validade: com `client_secret_expires_at`, confirma e mantém o aviso. Sem ele, mas com a validade no portal: campo opcional "Validade da credencial" em Configurar (mesma coluna, mais a origem `RECEITA`/`INFORMADA`, com script e versão do desktop). Sem validade nem no portal: a menção sai da tela e da wiki. | B |
+| 9 | Roteiro complementar à mão no 241 (abaixo), com as respostas registradas nas docs. | B |
+| 10 | O que a produção restrita não responde passa para "Conferir no piloto em produção" (abaixo); o SAX mantém o comportamento defensivo de hoje. | A |
+| 11 | Esperas: a próxima consulta da situação de um pedido à Receita respeita o `tEASegundos` informado, com mínimo de 30 s; a estimativa mostrada passa a vir da média real dos passos concluídos (sem histórico, o `tEASegundos`); o limite de 6 h só muda se o real chegar perto dele. | A (regra), B (calibragem) |
+| 12 | Rótulos das origens dos débitos conferidos com os nomes reais (troca o texto, nunca o código gravado). | B |
+| 13 | Lista de campos conhecidos atualizada com o que a Receita já manda, para o painel e o monitor não acusarem formato novo falso. | B |
+| 14 | Validação na **Produção (somente leitura)**: token e as quatro buscas, sem DARF (lá seria um DARF de verdade); só pelo Acesso restrito (equipe da Xkey) e só depois de uma validação CONCLUIDA na produção restrita da mesma raiz. | A |
+| 15 | Liberação para clientes: validação sem falhas no 241, segunda entrega na master e a leitura em produção da Xkey sem erro; depois, um cliente piloto (escolhido pela Xkey) liberado por `CBS_LIBERADO` e acompanhado pelo Monitor da CBS por 2 semanas; os demais só a pedido. | A (critério) |
+| 16 | Entrega no padrão: testes, Swagger se o contrato mudar, docs com cada "Conferir" fechado, revisão dos posts da wiki cujo comportamento mudar, novidade só para o que o cliente vê (campo da validade informada), observação no artefato, sem permissão nova. | A e B |
+
+### Roteiro complementar no 241 (decisão 9)
+
+- Pedir um segundo DARF PCONT do mesmo período e um RAD da mesma nota direto na Receita (sem o "Gerar de novo" do SAX) e
+  registrar a resposta.
+- Abrir o `linkDarfPDF` do DARF gerado na validação depois de 24 h e de 48 h.
+- Procurar o número do DARF no retorno da geração e nas posições 20 a 36 do código de barras.
+- Recusas (decisão 7): ClientSecret com um caractere trocado, ClientId inexistente e credencial revogada no portal (depois
+  gravar a nova).
+
+### Conferir no piloto em produção (decisão 10)
+
+A produção restrita não tem pagamento de verdade; ficam para o primeiro cliente em produção:
+
+- quanto tempo depois da arrecadação o pagamento aparece na API;
+- quando o crédito da nota do adquirente é liberado depois do pagamento;
+- vencimento, multa e juros do DARF de período vencido;
+- `niAdquirente` no RAD pago pelo cliente sobre a nossa nota;
+- PCONT com mais de um `pa`.
+
+Até lá o SAX barra DARF repetido (exige "Gerar de novo"), guarda o PDF, mostra o que a Receita mandar e liga o pagamento
+por comparação quando o número não bate.
+
+### Liberação para clientes (decisão 15)
+
+1. Validação sem falhas na produção restrita do 241 (credencial da Xkey).
+2. Segunda entrega (partes A e B) na master e no 241.
+3. "Validar integração" em Produção (somente leitura) com a credencial de produção da Xkey, sem erro.
+4. Um cliente piloto escolhido pela Xkey: `CBS_LIBERADO=S` só no servidor dele, acompanhado pelo Monitor da CBS por 2
+   semanas.
+5. Demais clientes a pedido, servidor a servidor.
