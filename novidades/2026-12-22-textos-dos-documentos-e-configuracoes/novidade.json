@@ -1,0 +1,9 @@
+{
+  "titulo": "Configure o recibo, o holerite, a declaração de CSLL e o termo dos livros no SAX Web",
+  "descricao": "Os textos dos documentos de cada empresa agora são configurados no SAX Web: declaração de CSLL e PIS/Pasep, recibo, termo dos livros fiscais e holerite. Insira os dados com um clique, comece de um texto sugerido e veja a prévia antes de salvar. A Emissão de recibo usa o texto configurado, e a tela Holerites ganhou a opção Imprimir o holerite, em PDF. Também chegaram o Índice dos produtos indexados, que corrige custos e preços, e os modelos de Notificação de tarefas.\nOnde fica: Parâmetros > Declaração de CSLL e PIS/Pasep, Configuração do recibo, Termo dos livros fiscais, Configuração do holerite, Índice dos produtos indexados e Notificação de tarefas.\nPermissão: Aba Venda e Faturamento > Configurações: 099.01, 326.01, 334.01 e 066.01. Aba Financeiro > Configurações: 140.01 e 412.01. Para imprimir o holerite, 138.01.",
+  "modulo": 11,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-configuracao-do-holerite/",
+  "imagens": ["1.jpg", "2.jpg", "3.jpg"]
+}

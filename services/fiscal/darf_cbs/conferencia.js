@@ -1,5 +1,4 @@
 const b = require('../dfe/banco');
-const notificacao = require('../../../utils/notificacao');
 const { usuariosComPermissao } = require('../debito_cbs/avisos');
 const { PRI, FIN, estrutura } = require('./estrutura');
 const regras = require('./regras');
@@ -63,9 +62,9 @@ async function destinatarios(d) {
 }
 
 async function avisar(d, aviso) {
-	for (const u of await destinatarios(d)) {
-		await notificacao.criar(u, { tipo: 'AVISO', link: LINKS[d.TIPO], registroTabela: 'cbs_darf', registroId: Number(d.ID), ...aviso }).catch(() => {});
-	}
+	// Sino e, com o envio ligado, o e-mail (o DARF vencido é crítico; docs/fiscal/email_alertas_cbs.md)
+	await require('../painel_cbs/email').avisar(await destinatarios(d), { tipo: 'AVISO', link: LINKS[d.TIPO], registroTabela: 'cbs_darf', registroId: Number(d.ID), ...aviso },
+		{ alerta: 'DARF_VENCIDO', base: d.CNPJ_BASE });
 	await b.executar(`UPDATE ${PRI}.cbs_darf SET ALERTA_EM = NOW() WHERE ID = :id`, { id: d.ID });
 }
 

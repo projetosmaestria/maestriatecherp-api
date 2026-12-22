@@ -149,7 +149,7 @@ describe('regras dos impressos', () => {
 	});
 
 	test('texto da declaração com os campos do cliente e da empresa', () => {
-		const t = montarDeclaracao('Eu, »A1 (»A8), declaro a ¤»B4¤ em »C5 ¥ »Z9', {
+		const t = montarDeclaracao({ forma: 'M', texto: 'Eu, »A1[000] (»A8), declaro a "»B4[000]" em »C5[000] \\ »Z9' }, {
 			cliente: { nome: 'Cliente Teste', cpf: '123' }, empresa: { razao_social: 'Empresa X' }, dataEmissao: '2026-03-05',
 		});
 		expect(t).toBe('Eu, Cliente Teste (123), declaro a "Empresa X" em 5 de março de 2026. \\ »Z9');
@@ -217,7 +217,7 @@ describe('rotas', () => {
 	});
 
 	test('declaração sem o texto configurado na empresa: 422', async () => {
-		db.query.mockImplementation(async (sql) => (sql.includes('CONFIG_DECLAR') ? [{ modelo: '', forma: 'H' }] : [{ ...notaPropria, total_servicos: 50 }]));
+		db.query.mockImplementation(async (sql) => (sql.includes('CONFIG_DECLAR') ? [{ texto: '', forma: 'H' }] : [{ ...notaPropria, total_servicos: 50 }]));
 		const res = resposta();
 		await docs.documento({ params: { id: '7', tipo: 'declaracao' }, query: {}, userId: 1 }, res);
 		expect(res.statusCode).toBe(422);

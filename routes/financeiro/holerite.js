@@ -168,6 +168,15 @@ router.delete('/:id/pagamento', verificarjwt, (req, res) => {
     holerite.estornarPagamento(req, res);
 });
 
+/* GET impressão do holerite */
+router.get('/:id/impressao', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Financeiro - Holerites'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Recibo de pagamento do holerite pronto para o PDF, com o texto configurado na empresa (Parâmetros > Configuração do holerite) ou, sem ele, com o texto sugerido: <code>forma</code> H (HTML) ou M (texto) e <code>texto</code>. Exige a permissão 138.01.` */
+    /* #swagger.parameters['empresa'] = { in: 'query', type: 'integer', required: true, description: 'Empresa do recibo (liberada ao usuário).', example: 1 } */
+    holerite.impressao(req, res);
+});
+
 /* GET importação da planilha */
 router.get('/:id/importacao', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Financeiro - Holerites'] */
