@@ -7,8 +7,11 @@
  *     alteração;
  *   - ao menos uma aula; cada aula com nome (até 100) e duração maior que zero; a prioridade é a ordem da lista.
  * As aulas são gravadas no lugar (alteradas pelo código, incluídas ou removidas), e não apagadas e recriadas: os
- * conteúdos programáticos (aula_conteudo, tela Aulas / conteúdos do desktop) ficam ligados ao código da aula e saem
- * junto com ela (ON DELETE CASCADE).
+ * conteúdos programáticos (aula_conteudo, tela Aulas / conteúdos do desktop, u_cadastroaula.pas) ficam ligados ao código
+ * da aula e saem junto com ela (ON DELETE CASCADE). Conteúdos de cada aula: opcionais, até 100 letras, sem repetir na
+ * aula (sem diferenciar maiúsculas), na ordem da lista, também gravados no lugar pelo código. Conteúdo já marcado em
+ * pauta de chamada (pauta_conteudo, sem cascata) não sai, nem a aula dele: 422 com a quantidade de pautas. Aula que vem
+ * sem `conteudos` ou sem `diferencial` mantém o que está gravado (telas e integrações antigas).
  * Em uso (não exclui): cursos, contratos, pautas de chamada e avaliações; sem uso, as aulas e os conteúdos saem junto
  * (chaves com ON DELETE CASCADE). O código da disciplina no "SAXWeb" (integração antiga do desktop, botão "Obter
  * disciplinas", que fica só no desktop) aparece no formulário só com a integração ativa e é mantido quando não vem.
@@ -22,6 +25,9 @@ const banco = () => require('../../../utils/banco_empresa').banco('pedagogico');
 
 // Contagens (o banco vem da requisição: funções)
 const AULAS = (PED) => `(SELECT COUNT(*) FROM ${PED}.aula a WHERE a.LIG_ID_DISCIPLINA = ${T}.ID_DISCIPLINA)`;
+const CONTEUDOS = (PED) => `(SELECT COUNT(*) FROM ${PED}.aula a JOIN ${PED}.aula_conteudo ac ON ac.LIG_ID_AULA = a.ID_AULA WHERE a.LIG_ID_DISCIPLINA = ${T}.ID_DISCIPLINA)`;
+const AULAS_SEM_CONTEUDO = (PED) => `(SELECT COUNT(*) FROM ${PED}.aula a WHERE a.LIG_ID_DISCIPLINA = ${T}.ID_DISCIPLINA
+	AND NOT EXISTS (SELECT 1 FROM ${PED}.aula_conteudo ac WHERE ac.LIG_ID_AULA = a.ID_AULA))`;
 const CARGA = (PED) => `(SELECT COALESCE(ROUND(SUM(TIME_TO_SEC(a.DURACAO)) / 60), 0) FROM ${PED}.aula a WHERE a.LIG_ID_DISCIPLINA = ${T}.ID_DISCIPLINA)`;
 const CURSOS = (PED) => `(SELECT COUNT(DISTINCT cd.LIG_ID_CURSO) FROM ${PED}.curso_disciplina cd WHERE cd.LIG_ID_DISCIPLINA = ${T}.ID_DISCIPLINA)`;
 const PACOTES = (PED) => `(SELECT COUNT(DISTINCT cd.LIG_ID_PACOTE) FROM ${PED}.curso_disciplina cd WHERE cd.LIG_ID_DISCIPLINA = ${T}.ID_DISCIPLINA AND cd.LIG_ID_PACOTE <> 0)`;
@@ -69,8 +75,66 @@ function minutosDe(valor) {
 }
 const hhmm = (minutos) => `${String(Math.floor(minutos / 60)).padStart(2, '0')}:${String(minutos % 60).padStart(2, '0')}`;
 const MAX_MINUTOS = 99 * 60 + 59;
+const MAX_CONTEUDOS = 200;
+const MAX_DIFERENCIAL = 5000;
+const plural = (n, um, varios) => `${n} ${Number(n) === 1 ? um : varios}`;
+const emPautas = (n) => `já foi dado em ${plural(n, 'pauta de chamada', 'pautas de chamada')}`;
+const chaveTexto = (t) => String(t).trim().toLocaleLowerCase('pt-BR');
 
 const moeda = (v) => `R$ ${Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/** Conteúdos enviados de uma aula: [{ codigo?, descricao, prioridade }]; os problemas vão para o validador. */
+function montarConteudos(enviados, nomeLinha, gravada, v) {
+	const pedidos = Array.isArray(enviados) ? enviados : [];
+	if (!Array.isArray(enviados)) v.problema(`${nomeLinha}: a lista de conteúdos é inválida`);
+	if (pedidos.length > MAX_CONTEUDOS) v.problema(`${nomeLinha}: até ${MAX_CONTEUDOS} conteúdos por aula`);
+	const daAula = new Map(((gravada && gravada.conteudos) || []).map((c) => [c.codigo, c]));
+	const mantidos = new Set();
+	const nomes = new Set();
+	const lista = pedidos.map((c, i) => {
+		const descricao = String((c && typeof c === 'object' ? c.descricao : c) ?? '').trim();
+		const nome = `${nomeLinha}, conteúdo ${i + 1}`;
+		if (!descricao) v.problema(`${nome}: informe o conteúdo`);
+		else if (descricao.length > 100) v.problema(`${nome}: o texto deve ter até 100 caracteres`);
+		else if (nomes.has(chaveTexto(descricao))) v.problema(`${nomeLinha}: o conteúdo ${descricao} está repetido`);
+		nomes.add(chaveTexto(descricao));
+		// Aula nova (ou cópia): todo conteúdo é novo
+		let codigo = gravada ? inteiroDe(c && c.codigo) : 0;
+		if (codigo && (!daAula.has(codigo) || mantidos.has(codigo))) {
+			v.problema(`${nome}: o código ${codigo} ${mantidos.has(codigo) ? 'aparece duas vezes' : 'não é desta aula'}`);
+			codigo = 0;
+		}
+		if (codigo) mantidos.add(codigo);
+		return { codigo, descricao, prioridade: i + 1 };
+	});
+	for (const c of daAula.values()) {
+		if (c.pautas && !mantidos.has(c.codigo)) v.problema(`${nomeLinha}: o conteúdo ${c.descricao} não pode ser retirado, porque ${emPautas(c.pautas)}`);
+	}
+	return lista;
+}
+
+/** Exclusão recusada pela chave de pauta_conteudo: o conteúdo foi dado em uma pauta enquanto a tela estava aberta. */
+async function excluindo(acao) {
+	try {
+		return await acao();
+	} catch (erro) {
+		const codigo = (erro.original && erro.original.code) || (erro.parent && erro.parent.code) || erro.code;
+		if (codigo !== 'ER_ROW_IS_REFERENCED_2' && codigo !== 'ER_ROW_IS_REFERENCED') throw erro;
+		throw Object.assign(new Error('Um dos conteúdos retirados acabou de ser usado em uma pauta de chamada. Nada foi gravado: abra a disciplina de novo e confira'), { status: 422 });
+	}
+}
+
+/** Grava os conteúdos da aula no lugar: altera os que mudaram, inclui os novos e remove os que saíram. */
+async function gravarConteudos(aula, conteudos, gravados, { executar, PED }) {
+	const manter = new Set(conteudos.filter((c) => c.codigo).map((c) => c.codigo));
+	const sair = gravados.map((c) => c.codigo).filter((id) => !manter.has(id));
+	if (sair.length) await excluindo(() => executar(`DELETE FROM ${PED}.aula_conteudo WHERE LIG_ID_AULA = :aula AND ID_CONTEUDO IN (:sair)`, { aula, sair }));
+	for (const c of conteudos) {
+		const valores = { aula, id: c.codigo, descricao: c.descricao, prioridade: c.prioridade };
+		if (c.codigo) await executar(`UPDATE ${PED}.aula_conteudo SET DESCRICAO = :descricao, PRIORIDADE = :prioridade WHERE ID_CONTEUDO = :id AND LIG_ID_AULA = :aula`, valores);
+		else await executar(`INSERT INTO ${PED}.aula_conteudo (LIG_ID_AULA, DESCRICAO, PRIORIDADE, DATA_CADASTRO) VALUES (:aula, :descricao, :prioridade, CURDATE())`, valores);
+	}
+}
 
 module.exports = {
 	chave: 'disciplinas',
@@ -111,9 +175,21 @@ module.exports = {
 			return {
 				rotulo: 'Nome de uma aula', grupo: 'Aulas', tipo: 'texto',
 				sql: `(SELECT GROUP_CONCAT(a.DESCRICAO SEPARATOR ' | ') FROM ${banco()}.aula a WHERE a.LIG_ID_DISCIPLINA = ${T}.ID_DISCIPLINA)`,
+				algumTexto: (condicao) => `EXISTS (SELECT 1 FROM ${banco()}.aula x WHERE x.LIG_ID_DISCIPLINA = ${T}.ID_DISCIPLINA AND ${condicao('x.DESCRICAO')})`,
 				ajuda: 'Procura no nome das aulas da disciplina (use "contém").',
 			};
 		},
+		get conteudo() {
+			const dela = `FROM ${banco()}.aula x JOIN ${banco()}.aula_conteudo xc ON xc.LIG_ID_AULA = x.ID_AULA WHERE x.LIG_ID_DISCIPLINA = ${T}.ID_DISCIPLINA`;
+			return {
+				rotulo: 'Nome de um conteúdo', grupo: 'Aulas', tipo: 'texto', sql: `(SELECT MIN(xc.DESCRICAO) ${dela})`,
+				semValor: `NOT EXISTS (SELECT 1 ${dela})`,
+				algumTexto: (condicao) => `EXISTS (SELECT 1 ${dela} AND ${condicao('xc.DESCRICAO')})`,
+				ajuda: 'Procura no nome dos conteúdos programáticos das aulas (use "contém").',
+			};
+		},
+		get qtd_conteudos() { return { rotulo: 'Número de conteúdos', grupo: 'Aulas', tipo: 'numero', sql: CONTEUDOS(banco()) }; },
+		get aulas_sem_conteudo() { return { rotulo: 'Aulas sem conteúdo', grupo: 'Aulas', tipo: 'numero', sql: AULAS_SEM_CONTEUDO(banco()), ajuda: 'Quantidade de aulas da disciplina sem nenhum conteúdo programático.' }; },
 		get qtd_cursos() { return { rotulo: 'Cursos com a disciplina', grupo: 'Uso', tipo: 'numero', sql: CURSOS(banco()) }; },
 		get curso() { return vinculo('Curso com a disciplina', 'LIG_ID_CURSO'); },
 		get pacote() { return vinculo('Pacote com a disciplina', 'LIG_ID_PACOTE'); },
@@ -130,6 +206,8 @@ module.exports = {
 		valor_hora: { rotulo: 'Hora-aula (R$)', grupo: 'Identificação', tipo: 'moeda', padrao: true, dado: 'valor_hora', ordem: 'valor_hora' },
 		qtd_aulas: { rotulo: 'Aulas', grupo: 'Aulas', tipo: 'numero', padrao: true, dado: 'qtd_aulas', ordem: 'qtd_aulas' },
 		carga_minutos: { rotulo: 'Carga horária', grupo: 'Aulas', tipo: 'horas', padrao: true, dado: 'carga_minutos', ordem: 'carga_minutos' },
+		get qtd_conteudos() { return { rotulo: 'Conteúdos', grupo: 'Aulas', tipo: 'numero', sql: CONTEUDOS(banco()) }; },
+		get aulas_sem_conteudo() { return { rotulo: 'Aulas sem conteúdo', grupo: 'Aulas', tipo: 'numero', sql: AULAS_SEM_CONTEUDO(banco()) }; },
 		qtd_cursos: { rotulo: 'Cursos', grupo: 'Uso', tipo: 'numero', padrao: true, dado: 'qtd_cursos', ordem: 'qtd_cursos' },
 		get qtd_pacotes() { return { rotulo: 'Pacotes', grupo: 'Uso', tipo: 'numero', sql: PACOTES(banco()) }; },
 		get qtd_subpacotes() { return { rotulo: 'Sub-pacotes', grupo: 'Uso', tipo: 'numero', sql: SUBPACOTES(banco()) }; },
@@ -141,6 +219,7 @@ module.exports = {
 	}),
 	atalhos: [
 		{ nome: 'Fora de cursos', definicao: { op: 'E', itens: [{ campo: 'qtd_cursos', operador: 'igual', valor: 0 }] } },
+		{ nome: 'Com aula sem conteúdo', definicao: { op: 'E', itens: [{ campo: 'aulas_sem_conteudo', operador: 'maior', valor: 0 }] } },
 		{ nome: 'Sem valor da hora-aula', definicao: { op: 'E', itens: [{ campo: 'valor_hora', operador: 'igual', valor: 0 }] } },
 		{ nome: 'Inativas', definicao: { op: 'E', itens: [{ campo: 'ativo', operador: 'nao' }] } },
 	],
@@ -165,13 +244,26 @@ module.exports = {
 		return { curso: lista(cursos), pacote: lista(pacotes), sub_pacote: lista(subpacotes) };
 	},
 
-	/** Aulas da disciplina (com a quantidade de conteúdos programáticos de cada uma) para o formulário e a prévia. */
+	/** Aulas da disciplina, com os conteúdos programáticos (e em quantas pautas cada um foi dado) e o diferencial. */
 	async detalhar(r, { consultar, PED }) {
+		const conteudos = await consultar(`SELECT c.ID_CONTEUDO codigo, c.LIG_ID_AULA aula, c.DESCRICAO descricao,
+			(SELECT COUNT(DISTINCT pc.LIG_ID_PAUTA) FROM ${PED}.pauta_conteudo pc WHERE pc.LIG_ID_CONTEUDO = c.ID_CONTEUDO) pautas
+			FROM ${PED}.aula_conteudo c JOIN ${PED}.aula a ON a.ID_AULA = c.LIG_ID_AULA
+			WHERE a.LIG_ID_DISCIPLINA = :codigo ORDER BY c.LIG_ID_AULA, c.PRIORIDADE, c.ID_CONTEUDO`, { codigo: r.codigo });
+		const porAula = new Map();
+		for (const c of conteudos) {
+			if (!porAula.has(Number(c.aula))) porAula.set(Number(c.aula), []);
+			const lista = porAula.get(Number(c.aula));
+			lista.push({ codigo: Number(c.codigo), descricao: c.descricao, prioridade: lista.length + 1, pautas: Number(c.pautas) || 0 });
+		}
 		const aulas = await consultar(`SELECT a.ID_AULA codigo, a.DESCRICAO descricao, TIME_FORMAT(a.DURACAO, '%H:%i') duracao,
 			ROUND(TIME_TO_SEC(a.DURACAO) / 60) minutos, a.PRIORIDADE prioridade,
-			(SELECT COUNT(*) FROM ${PED}.aula_conteudo c WHERE c.LIG_ID_AULA = a.ID_AULA) qtd_conteudos
+			IFNULL(a.DIFERENCIAL_AULA, '') diferencial
 			FROM ${PED}.aula a WHERE a.LIG_ID_DISCIPLINA = :codigo ORDER BY a.PRIORIDADE, a.ID_AULA`, { codigo: r.codigo });
-		r.aulas = aulas.map((a) => ({ ...a, minutos: Number(a.minutos) || 0, qtd_conteudos: Number(a.qtd_conteudos) || 0 }));
+		r.aulas = aulas.map((a) => {
+			const dela = porAula.get(Number(a.codigo)) || [];
+			return { ...a, minutos: Number(a.minutos) || 0, diferencial: a.diferencial || '', qtd_conteudos: dela.length, conteudos: dela };
+		});
 	},
 
 	/** Prévia da listagem: aulas, cursos que usam a disciplina e as contagens de turmas, contratos e pautas. */
@@ -211,7 +303,7 @@ module.exports = {
 		}
 
 		// ---- aulas (a prioridade é a ordem da lista; na alteração, o código liga a linha à aula gravada) ----
-		const existentes = new Set(((atual && atual.aulas) || []).map((a) => Number(a.codigo)));
+		const existentes = new Map(((atual && atual.aulas) || []).map((a) => [Number(a.codigo), a]));
 		const pedidas = v.lista('aulas');
 		const aulas = [];
 		if (!pedidas.length) v.problema('Inclua ao menos uma aula');
@@ -235,18 +327,33 @@ module.exports = {
 				codigo = 0;
 			}
 			if (codigo) usados.add(codigo);
-			aulas.push({ codigo, descricao: descricao.slice(0, 100), minutos: minutos || 0, prioridade: i + 1 });
+			const nomeLinha = `${linha}${descricao ? ` (${descricao})` : ''}`;
+			let diferencial;
+			if (a && a.diferencial !== undefined) {
+				diferencial = String(a.diferencial ?? '').trim();
+				if (diferencial.length > MAX_DIFERENCIAL) v.problema(`${nomeLinha}: o diferencial deve ter até ${MAX_DIFERENCIAL.toLocaleString('pt-BR')} caracteres`);
+			}
+			const conteudos = a && a.conteudos !== undefined ? montarConteudos(a.conteudos, nomeLinha, codigo ? existentes.get(codigo) : null, v) : undefined;
+			aulas.push({ codigo, descricao: descricao.slice(0, 100), minutos: minutos || 0, prioridade: i + 1, diferencial, conteudos });
 		});
+		// Aula que saiu da lista: não sai se algum conteúdo dela já foi dado
+		for (const [codigo, a] of existentes) {
+			if (usados.has(codigo)) continue;
+			for (const c of (a.conteudos || []).filter((x) => x.pautas)) {
+				v.problema(`A aula ${a.descricao} não pode ser retirada: o conteúdo ${c.descricao} ${emPautas(c.pautas)}`);
+			}
+		}
 		return { dados, listas: { aulas } };
 	},
 	unico: [{ colunas: ['SIGLA'], mensagem: 'A sigla informada já é usada em outra disciplina' }],
 
 	/** Grava as aulas no lugar: altera as que vieram com código, inclui as novas e remove as que saíram da lista. */
-	async gravarListas(codigo, { aulas }, { executar, PED }, { novo, atual } = {}) {
+	async gravarListas(codigo, { aulas }, { consultar, executar, PED }, { novo, atual } = {}) {
 		const manter = new Set(aulas.filter((a) => a.codigo).map((a) => a.codigo));
 		const sair = novo ? [] : ((atual && atual.aulas) || []).map((a) => Number(a.codigo)).filter((id) => !manter.has(id));
-		if (sair.length) await executar(`DELETE FROM ${PED}.aula WHERE LIG_ID_DISCIPLINA = :codigo AND ID_AULA IN (:sair)`, { codigo, sair });
+		if (sair.length) await excluindo(() => executar(`DELETE FROM ${PED}.aula WHERE LIG_ID_DISCIPLINA = :codigo AND ID_AULA IN (:sair)`, { codigo, sair }));
 		for (const a of aulas) {
+			let aula = a.codigo;
 			const valores = { codigo, id: a.codigo, descricao: a.descricao, duracao: `${hhmm(a.minutos)}:00`, prioridade: a.prioridade };
 			if (a.codigo) {
 				await executar(`UPDATE ${PED}.aula SET DESCRICAO = :descricao, DURACAO = :duracao, PRIORIDADE = :prioridade,
@@ -255,16 +362,25 @@ module.exports = {
 			} else {
 				await executar(`INSERT INTO ${PED}.aula (LIG_ID_DISCIPLINA, DESCRICAO, DURACAO, PRIORIDADE, DATA_CADASTRO)
 					VALUES (:codigo, :descricao, :duracao, :prioridade, CURDATE())`, valores);
+				const [nova] = await consultar('SELECT LAST_INSERT_ID() id');
+				aula = Number(nova && nova.id) || 0;
 			}
+			const antes = a.codigo ? ((atual && atual.aulas) || []).find((x) => Number(x.codigo) === a.codigo) : null;
+			if (a.diferencial !== undefined && a.diferencial !== String((antes && antes.diferencial) || '').trim()) {
+				await executar(`UPDATE ${PED}.aula SET DIFERENCIAL_AULA = :diferencial, DATA_ALTERACAO = ${a.codigo ? 'CURDATE()' : 'DATA_ALTERACAO'} WHERE ID_AULA = :aula`, { aula, diferencial: a.diferencial || null });
+			}
+			if (a.conteudos !== undefined) await gravarConteudos(aula, a.conteudos, (antes && antes.conteudos) || [], { executar, PED });
 		}
 	},
 
 	usos,
-	rotulos: { descricao: 'Descrição', sigla: 'Sigla', valor_hora: 'Valor da hora-aula', ativo: 'Situação', id_saxweb: 'Código no SAXWeb', aulas: 'Aulas' },
+	rotulos: { descricao: 'Descrição', sigla: 'Sigla', valor_hora: 'Valor da hora-aula', ativo: 'Situação', id_saxweb: 'Código no SAXWeb', aulas: 'Aulas', conteudos: 'Conteúdos das aulas', diferencial: 'Diferencial das aulas' },
 	paraLog: (r) => ({
 		descricao: r.descricao, sigla: r.sigla, valor_hora: moeda(r.valor_hora), ativo: r.ativo === 'N' ? 'Inativa' : 'Ativa',
 		id_saxweb: r.id_saxweb ? String(r.id_saxweb) : '',
 		aulas: (r.aulas || []).map((a) => `${a.prioridade}. ${a.descricao} (${a.duracao})`).join('; '),
+		conteudos: (r.aulas || []).filter((a) => (a.conteudos || []).length).map((a) => `${a.descricao}: ${a.conteudos.map((c) => c.descricao).join('; ')}`).join(' | '),
+		diferencial: (r.aulas || []).filter((a) => a.diferencial).map((a) => `${a.descricao}: ${a.diferencial}`).join(' | '),
 	}),
 	descricao: (r) => `${r.descricao}${r.sigla ? ` (${r.sigla})` : ''}`,
 };

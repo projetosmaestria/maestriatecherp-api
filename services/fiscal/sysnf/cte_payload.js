@@ -14,7 +14,9 @@ const { cpfValido, cnpjValido, crtDaEmpresa, CST_IBSCBS_COM_VALORES } = require(
  *   - tomador "outros" (toma4) vai com os dados do cliente LIG_ID_TOMADOR (o desktop mandava o grupo vazio);
  *   - IE só para CNPJ (o desktop mandava o RG da pessoa física como IE do remetente);
  *   - documentos CT-e/substituição/anulação não entram em infOutros (vão em docAnt/infCteSub);
- *   - sem infTribFed (vPIS/vCOFINS), que saiu do leiaute 4.00.
+ *   - sem infTribFed (vPIS/vCOFINS), que saiu do leiaute 4.00;
+ *   - unidade da carga fora das seis do leiaute é convertida quando é conhecida (PC, BR, RL → UNIDADE; TO → TON) e recusada
+ *     nas demais (o desktop transmitia qualquer outra como M3, sem aviso).
  */
 
 const num = (v) => Number(v) || 0;
@@ -41,6 +43,26 @@ const TIPOS_SERVICO = ['0', '1', '2', '3', '4'];
 const TOMADORES = { 0: 'remetente', 1: 'expedidor', 2: 'recebedor', 3: 'destinatário', 4: 'outros' };
 /** cUnid do infQ (cte_itens_carga.UNIDADE, como o desktop). */
 const UNIDADES = { M3: '00', KG: '01', TON: '02', UNIDADE: '03', LITROS: '04', MMBTU: '05' };
+/**
+ * Siglas do cadastro de unidades que equivalem a uma das seis do leiaute. As do desktop (TextoPadraoUnidadeCarga, usada só
+ * ao importar a nota) mais as peças, barras e rolos, que são contados. Metro, M2, caixa e siglas de sentido incerto ficam de
+ * fora: a quantidade não é convertida, então trocar só a unidade informaria uma carga errada.
+ */
+const EQUIVALENTES = {
+	KG: ['K', 'KILO', 'KILOS', 'QUILO', 'QUILOS', 'KGS'],
+	TON: ['T', 'TO', 'TONE', 'TONELADA', 'TONELADAS'],
+	UNIDADE: ['UN', 'UND', 'UNI', 'UNID', 'UNIDAD', 'UNIDADES', 'PC', 'PCS', 'PCA', 'PEC', 'PECA', 'PECAS', 'BR', 'BARRA', 'BARRAS', 'RL', 'ROLO', 'ROLOS'],
+	LITROS: ['L', 'LT', 'LTS', 'LITRO'],
+};
+const UNIDADE_DA_SIGLA = new Map([
+	...Object.keys(UNIDADES).map((u) => [u, u]),
+	...Object.entries(EQUIVALENTES).flatMap(([u, siglas]) => siglas.map((s) => [s, u])),
+]);
+/** Unidade do leiaute (chave de UNIDADES) da sigla gravada na carga; null quando não há equivalência segura. Aceita "PC." e "2-TON". */
+function unidadeDaCarga(sigla) {
+	const s = texto(sigla).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/^0?[0-5]\s*-\s*/, '').replace(/\.$/, '').trim();
+	return UNIDADE_DA_SIGLA.get(s) || null;
+}
 /** COD_CST do cad_cte → grupo do ICMS (99 é o Simples Nacional no SAX). */
 const CST_ICMS = { 0: 'ICMS00', 20: 'ICMS20', 40: 'ICMS45', 41: 'ICMS45', 51: 'ICMS45', 90: 'ICMS90', 99: 'ICMSSN' };
 
@@ -199,7 +221,10 @@ function conferirDados(d) {
 	if (tipo === '0' || tipo === '3') {
 		if (!cortar(c.PRODUTO_PREDOMINANTE, 60)) erros.push('Informe o produto predominante da carga.');
 		if (!d.carga.length) erros.push('Informe ao menos um item de quantidade da carga.');
-		for (const q of d.carga) if (!UNIDADES[texto(q.UNIDADE).toUpperCase()]) erros.push(`Unidade da carga "${texto(q.UNIDADE)}" não aceita (M3, KG, TON, UNIDADE, LITROS ou MMBTU).`);
+		for (const sigla of new Set(d.carga.filter((q) => !unidadeDaCarga(q.UNIDADE)).map((q) => texto(q.UNIDADE)))) {
+			erros.push(sigla ? `Unidade da carga "${sigla}" não aceita no CT-e: altere o CT-e e informe a quantidade em M3, KG, TON, UNIDADE, LITROS ou MMBTU.`
+				: 'Informe a unidade da carga (M3, KG, TON, UNIDADE, LITROS ou MMBTU).');
+		}
 		if (so(d.rntrc).length !== 8) erros.push('Informe o RNTRC (8 dígitos) da empresa ou do CT-e.');
 		const docs = montarDocumentos(d);
 		if (['1', '2', '3'].includes(texto(c.TIPO_SERV)) && !docs.emiDocAnt.length) erros.push('Na subcontratação e no redespacho, informe os CT-e anteriores (documentos do tipo CT-e).');
@@ -272,7 +297,7 @@ function montarCorpo(d) {
 		const norm = {
 			infCarga: {
 				vCarga: r2(c.TOTAL_CARGA), proPred: cortar(c.PRODUTO_PREDOMINANTE, 60), xOutCat: cortar(c.OUTRAS_CARAC_CARGA, 30) || undefined,
-				infQ: d.carga.map((q) => ({ cUnid: UNIDADES[texto(q.UNIDADE).toUpperCase()], tpMed: cortar(q.TIPO_MEDIDA, 20) || 'QUANTIDADE', qCarga: r4(q.QUANTIDADE) })),
+				infQ: d.carga.map((q) => ({ cUnid: UNIDADES[unidadeDaCarga(q.UNIDADE)], tpMed: cortar(q.TIPO_MEDIDA, 20) || 'QUANTIDADE', qCarga: r4(q.QUANTIDADE) })),
 			},
 			infModal: { rodo: { RNTRC: so(d.rntrc) } },
 		};
@@ -300,4 +325,4 @@ function limpar(v) {
 	return v;
 }
 
-module.exports = { TIPOS_CTE, UNIDADES, CST_ICMS, TOMADORES, documento, inscricao, montarParte, montarIcms, montarIbsCbs, montarDocumentos, conferirDados, montarCorpo, limpar, dataHoraBrasilia };
+module.exports = { TIPOS_CTE, UNIDADES, unidadeDaCarga, CST_ICMS, TOMADORES, documento, inscricao, montarParte, montarIcms, montarIbsCbs, montarDocumentos, conferirDados, montarCorpo, limpar, dataHoraBrasilia };

@@ -1,0 +1,9 @@
+{
+  "titulo": "Painel da CBS: a situação de cada empresa na Receita em uma tela, com alertas",
+  "descricao": "Tela nova que junta, por empresa, o que está nas telas da CBS: as buscas na Receita, os débitos, os créditos, os DARFs e os pagamentos. Cada empresa recebe um semáforo (Crítico, Atenção ou Em dia) com os motivos, e o clique em um motivo abre a tela de origem já filtrada. O bloco de créditos mostra o crédito travado por fornecedor (notas que esperam o fornecedor pagar a CBS).\nOnde fica: Contábil e Escrita > Relatórios gerenciais > Painel da CBS.\nAlertas: o que é crítico (credencial recusada pela Receita, busca que falhou, DARF vencido) chega no sino na hora; os pontos de atenção chegam em um resumo diário às 8h. Toda segunda-feira sai o aviso do crédito travado, e no dia escolhido de cada mês o aviso de fechamento do período. Quando uma busca automática falha, o SAX tenta de novo às 12h e às 18h.\nEmpresas > Parâmetros da empresa > Regras das telas, bloco \"Contábil: alertas da CBS\": dias para considerar o crédito travado (30) e dia do aviso de fechamento (10).\nPermissão: 1064 - Painel da CBS (.01 Consultar). Cada bloco segue a permissão da tela de origem.",
+  "modulo": 4,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-painel-da-cbs/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

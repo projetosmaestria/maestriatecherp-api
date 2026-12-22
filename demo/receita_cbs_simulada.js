@@ -19,12 +19,55 @@
  * arrecadação (48 posições com os dígitos), número do DARF (numeroDocumento, 17 dígitos, o mesmo das posições 20 a 36 do
  * código de barras), PIX copia e cola e o link de um PDF servido aqui mesmo (/darf_pdf/<tíquete>).
  * Pedido inválido (parcial acima do saldo, RAD abaixo de R$ 10,00, nota sem crédito) volta com cdRetorno de erro.
+ *
+ * Situações para testar o painel e os alertas da CBS (services/fiscal/painel_cbs), pela variável RECEITA_CBS_MODO
+ * (separadas por vírgula) ou pela chave "simular" de RECEITA_CBS_DADOS (lida a cada pedido, sem reiniciar):
+ *   - credencial_recusada[:<início do ClientId>]: o /token responde 401 (todas as credenciais ou as do início dado);
+ *   - falha:<api>[:<raiz>]: o pedido da API (creditos, debitos, pagamentos ou recolhimentos) responde 503;
+ *   - campo_desconhecido[:<api>]: o arquivo vem com campos que a documentação não tem (e, nos pagamentos, tipo 3).
+ *   Na chave "simular": { "credencial_recusada": true | "<início>", "falha": ["debitos"] | { "debitos": ["<raiz>"] },
+ *   "campo_desconhecido": true | ["creditos"] }.
  */
 const http = require('http');
 const fs = require('fs');
 const crypto = require('crypto');
 
 const LIMITE_DIA = 4;
+const APIS = ['creditos', 'debitos', 'pagamentos', 'recolhimentos'];
+
+/** Situações simuladas: { recusada: null | '' (todas) | início do ClientId, falha: Map(api → null | [raízes]), campoNovo: Set(api) }. */
+function modos(texto, simular) {
+	const m = { recusada: null, falha: new Map(), campoNovo: new Set() };
+	for (const item of String(texto || '').split(',').map((x) => x.trim()).filter(Boolean)) {
+		const [modo, a, c] = item.split(':');
+		if (modo === 'credencial_recusada') m.recusada = a || '';
+		if (modo === 'falha' && APIS.includes(a)) m.falha.set(a, c ? [...(m.falha.get(a) || []), c] : null);
+		if (modo === 'campo_desconhecido') (a ? [a] : APIS).forEach((x) => m.campoNovo.add(x));
+	}
+	const s = simular || {};
+	if (s.credencial_recusada) m.recusada = typeof s.credencial_recusada === 'string' ? s.credencial_recusada : '';
+	if (Array.isArray(s.falha)) s.falha.forEach((a) => m.falha.set(a, null));
+	else if (s.falha && typeof s.falha === 'object') Object.entries(s.falha).forEach(([a, bases]) => m.falha.set(a, Array.isArray(bases) && bases.length ? bases : null));
+	if (s.campo_desconhecido === true) APIS.forEach((x) => m.campoNovo.add(x));
+	else if (Array.isArray(s.campo_desconhecido)) s.campo_desconhecido.forEach((x) => m.campoNovo.add(x));
+	return m;
+}
+
+/** O arquivo com o que a documentação não tem: um campo na raiz, um em cada apuração e, nos pagamentos, tipo 3. */
+function comCampoNovo(api, arquivo) {
+	const copia = JSON.parse(JSON.stringify(arquivo));
+	copia.versaoLeiaute = '1.6-simulada';
+	for (const a of copia.apuracao) {
+		a.observacaoReceita = 'campo novo simulado';
+		const lista = a[api === 'creditos' ? 'creditos' : api === 'debitos' ? 'debitos' : 'pagamentos'] || [];
+		if (lista[0] && lista[0].cbs) lista[0].cbs.ajusteNovo = 0;
+	}
+	if (['pagamentos', 'recolhimentos'].includes(api) && copia.apuracao[0]) {
+		const a = copia.apuracao[0];
+		a.pagamentos = [...(a.pagamentos || []), { numeroDARF: '07999999999999999', tipo: 3, niAdquirente: copia.ni, niContribuinte: copia.ni, composicao: [] }];
+	}
+	return copia;
+}
 
 const r2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
 const iso = (d) => d.toISOString().slice(0, 10);
@@ -120,7 +163,7 @@ function retornoDarf(t, dados, porta, tiquete) {
 	};
 }
 
-function criar({ dados = null, segundos = 5, limite = LIMITE_DIA } = {}) {
+function criar({ dados = null, segundos = 5, limite = LIMITE_DIA, modo = process.env.RECEITA_CBS_MODO } = {}) {
 	const tiquetes = new Map();
 	const usos = new Map();
 	const lerDados = () => (typeof dados === 'function' ? dados() : dados) || {};
@@ -131,9 +174,11 @@ function criar({ dados = null, segundos = 5, limite = LIMITE_DIA } = {}) {
 			const responder = (status, corpo) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(corpo)); };
 			const url = new URL(req.url, 'http://127.0.0.1');
 			const corpo = Buffer.concat(partes).toString('utf8');
+			const simulado = modos(modo, lerDados().simular);
 			if (url.pathname === '/token') {
 				const [id, segredo] = Buffer.from(String(req.headers.authorization || '').replace(/^Basic /, ''), 'base64').toString('utf8').split(':');
 				if (!/grant_type=client_credentials/.test(corpo) || !/^demo/.test(id || '') || segredo !== 'segredo-demo') return responder(401, { error: 'invalid_client' });
+				if (simulado.recusada !== null && String(id).startsWith(simulado.recusada)) return responder(401, { error: 'invalid_client', error_description: 'credencial revogada (simulado)' });
 				return responder(200, { access_token: 'token-demo', token_type: 'Bearer', expires_in: 3600 });
 			}
 			const pdf = url.pathname.match(/^\/darf_pdf\/([^/]+)$/);
@@ -150,7 +195,8 @@ function criar({ dados = null, segundos = 5, limite = LIMITE_DIA } = {}) {
 				const dados = lerDados();
 				if (t.api === 'pcont' || t.api === 'rad') { if (!t.retorno) t.retorno = retornoDarf(t, dados, servidor.address().port, arquivo[1]); return responder(200, t.retorno); }
 				const lista = ['debitos', 'pagamentos', 'recolhimentos'].includes(t.api) ? (dados[t.api] || {})[t.base] : (dados.creditos || dados)[t.base];
-				return responder(200, { tiqueteSolicitacao: arquivo[1], ni: t.base, niConsumidor: `${t.base}000191`, geradoEm: new Date().toISOString(), apuracao: lista || [] });
+				const json = { tiqueteSolicitacao: arquivo[1], ni: t.base, niConsumidor: `${t.base}000191`, geradoEm: new Date().toISOString(), apuracao: lista || [] };
+				return responder(200, simulado.campoNovo.has(t.api) ? comCampoNovo(t.api, json) : json);
 			}
 			const m = url.pathname.match(/^\/(?:prr-)?apuracao-cbs\/v2\/(creditos|debitos|pagamentos|recolhimentos|pcont|rad|situacao|download)\/([^/]+)$/);
 			if (!m) return responder(404, { codigoErro: 'NAO_ENCONTRADO', mensagemErro: 'recurso inexistente' });
@@ -163,7 +209,10 @@ function criar({ dados = null, segundos = 5, limite = LIMITE_DIA } = {}) {
 				tiquetes.set(tiquete, { api: m[1], base: m[2], pedido, pronto: Date.now() + segundos * 1000, assinatura: crypto.randomBytes(8).toString('hex') });
 				return responder(201, { tiqueteSolicitacao: tiquete, tEASegundos: segundos || -1 });
 			}
-			if (['creditos', 'debitos', 'pagamentos', 'recolhimentos'].includes(m[1]) && req.method === 'POST') {
+			if (APIS.includes(m[1]) && req.method === 'POST') {
+				if (simulado.falha.has(m[1]) && (simulado.falha.get(m[1]) === null || simulado.falha.get(m[1]).includes(m[2]))) {
+					return responder(503, { codigoErro: 'INDISPONIVEL', mensagemErro: 'Serviço temporariamente indisponível (simulado)' });
+				}
 				const dia = `${m[1]}|${m[2]}|${new Date().toDateString()}`;
 				if ((usos.get(dia) || 0) >= limite) return responder(429, { codigoErro: 'LIMITE', mensagemErro: 'Too many requests' });
 				if (!/^\d{8}$/.test(m[2])) return responder(400, { codigoErro: 'REQUISICAO_INVALIDA', mensagemErro: 'NI inválido' });
@@ -183,7 +232,7 @@ function criar({ dados = null, segundos = 5, limite = LIMITE_DIA } = {}) {
 	return servidor;
 }
 
-module.exports = { criar };
+module.exports = { criar, modos, comCampoNovo };
 
 if (require.main === module) {
 	const porta = Number(process.argv[2]) || 3086;
