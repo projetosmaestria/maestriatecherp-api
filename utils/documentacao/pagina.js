@@ -63,7 +63,8 @@
 	// Textos do Swagger UI em português (ele não tem tradução própria)
 	var TEXTOS = {
 		'Authorize': 'Informar acesso', 'Available authorizations': 'Informar acesso', 'Logout': 'Remover', 'Close': 'Fechar',
-		'Try it out': 'Testar', 'Try it out ': 'Testar', 'Cancel': 'Cancelar', 'Execute': 'Enviar', 'Clear': 'Limpar', 'Reset': 'Restaurar',
+		'Name:': 'Nome:', 'In:': 'Em:', 'Value:': 'Valor:', 'Username:': 'Usuário:', 'Password:': 'Senha:',
+		'Try it out': 'Testar', 'Cancel': 'Cancelar', 'Execute': 'Enviar', 'Clear': 'Limpar', 'Reset': 'Restaurar',
 		'Parameters': 'Parâmetros', 'No parameters': 'Sem parâmetros', 'Responses': 'Respostas', 'Response body': 'Corpo da resposta',
 		'Response headers': 'Cabeçalhos da resposta', 'Server response': 'Resposta do servidor', 'Request URL': 'Endereço chamado',
 		'Name': 'Nome', 'Description': 'Descrição', 'Code': 'Código', 'Details': 'Detalhes', 'Example Value': 'Exemplo', 'Model': 'Modelo',
@@ -77,8 +78,9 @@
 	var NAO_TRADUZIR = 'pre, code, textarea, input, select, .parameter__name, .opblock-summary-path, .doc-indice, .info';
 	function traduzir(no) {
 		if (no.nodeType === 3) {
-			var novo = TEXTOS[no.nodeValue.trim()];
-			if (novo && no.parentElement && !no.parentElement.closest(NAO_TRADUZIR)) no.nodeValue = novo;
+			var atual = no.nodeValue.trim();
+			var novo = TEXTOS[atual];
+			if (novo && no.parentElement && !no.parentElement.closest(NAO_TRADUZIR)) no.nodeValue = no.nodeValue.replace(atual, novo);
 			return;
 		}
 		if (no.nodeType !== 1) return;
