@@ -166,6 +166,7 @@ module.exports = function (app) {
     app.use('/contas_receber', require('./routes/financeiro/contas_receber.js'));
     app.use('/relatorio_recebimentos', require('./routes/financeiro/relatorio_recebimentos'));
     app.use('/relatorio_pagamentos', require('./routes/financeiro/relatorio_pagamentos'));
+    app.use('/relatorio_rateios', require('./routes/financeiro/relatorio_rateios'));
     app.use('/analise_centro_custo', require('./routes/financeiro/analise_centro_custo'));
     // Transação de pagamentos com recebimentos (encontro de contas; baixa pelo serviço único services/financeiro/baixa)
     app.use('/transacao_recebimento', require('./routes/financeiro/transacao_recebimento'));
