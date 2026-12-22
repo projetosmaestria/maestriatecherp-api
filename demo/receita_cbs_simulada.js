@@ -8,12 +8,106 @@
  * RECEITA_CBS_DADOS (JSON { "<raiz>": [apuracao...] } com os créditos, gravado por demo/dados/creditos_ibscbs.js, e
  * { "debitos": { "<raiz>": [apuracao...] } } com os débitos, gravado por demo/dados/debitos_cbs.js); sem ele, lista vazia.
  * A cota de 4 solicitações por dia é por API (créditos e débitos), como na Receita.
+ *
+ * DARF (pcont, saldo do período; rad, notas do fornecedor): não gasta a cota. O arquivo de retorno traz o DARF com o
+ * valor pedido (total = saldo devedor do período nos débitos ou o "a apropriar" da nota nos créditos), vencimento no
+ * dia 20 do mês seguinte ao período (PCONT; vencido gera multa e juros) ou em 5 dias (RAD), código de barras de
+ * arrecadação (48 posições com os dígitos), PIX copia e cola e o link de um PDF servido aqui mesmo (/darf_pdf/<tíquete>).
+ * Pedido inválido (parcial acima do saldo, RAD abaixo de R$ 10,00, nota sem crédito) volta com cdRetorno de erro.
  */
 const http = require('http');
 const fs = require('fs');
 const crypto = require('crypto');
 
 const LIMITE_DIA = 4;
+
+const r2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
+const iso = (d) => d.toISOString().slice(0, 10);
+
+function modulo10(bloco) {
+	let soma = 0;
+	let peso = 2;
+	for (let i = bloco.length - 1; i >= 0; i--) {
+		const p = Number(bloco[i]) * peso;
+		soma += p > 9 ? Math.floor(p / 10) + (p % 10) : p;
+		peso = peso === 2 ? 1 : 2;
+	}
+	return (10 - (soma % 10)) % 10;
+}
+
+/** Código de barras de arrecadação (44 posições) de um DARF fictício: 8 (arrecadação), 5 (órgão público), 6 (valor, módulo 10). */
+function codigoBarras(total, vencimento, semente) {
+	const corpo = `856${String(Math.round(total * 100)).padStart(11, '0')}0064${vencimento.replace(/-/g, '')}${String(semente).replace(/\D/g, '').padStart(17, '0').slice(-17)}`;
+	const dv = modulo10(corpo);
+	return corpo.slice(0, 3) + dv + corpo.slice(3);
+}
+
+/** Quatro blocos de 11 + dígito (módulo 10): a linha digitável que a Receita devolve em codigoBarras. */
+const comDigitos = (c) => [0, 11, 22, 33].map((i) => c.slice(i, i + 11) + modulo10(c.slice(i, i + 11))).join('');
+
+const PDF = (t) => Buffer.from(`%PDF-1.4
+1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
+2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
+3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 300]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj
+4 0 obj<</Length 160>>stream
+BT /F1 14 Tf 40 250 Td (DARF ficticio - ambiente de demonstracao) Tj 0 -30 Td /F1 11 Tf (Valor: R$ ${t.total.toFixed(2)}  Vencimento: ${t.vencimento}) Tj 0 -20 Td (${t.codigo}) Tj ET
+endstream endobj
+5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj
+trailer<</Root 1 0 R>>
+%%EOF
+`, 'latin1');
+
+/** Retorno do pedido de DARF, como o arquivo da Receita (cdRetorno DARF_GERADO ou o erro). */
+function retornoDarf(t, dados, porta, tiquete) {
+	const erro = (mensagem, dadosInvalidos = []) => ({ cdRetorno: 'DADOS_INVALIDOS', mensagem, dadosInvalidos });
+	const p = t.pedido || {};
+	const parcial = p.opcaoPagamento === 'PAGAMENTO_PARCIAL';
+	let principal;
+	let multa = 0;
+	let juros = 0;
+	let vencimento;
+	if (t.api === 'pcont') {
+		if (!/^\d{2}\/\d{4}$/.test(String(p.pa || ''))) return erro('Período de apuração inválido.', ['pa']);
+		const periodo = ((dados.debitos || {})[t.base] || []).find((x) => x.pa === p.pa);
+		const saldo = Math.max(r2((periodo ? periodo.debitos : []).reduce((s, d) => s + (Number((d.cbs || {}).saldoDevedor) || 0), 0)), 0);
+		if (!(saldo > 0)) return erro('Não há saldo devedor de CBS no período informado.', ['pa']);
+		principal = parcial ? r2(p.valorDarfParcial) : saldo;
+		if (!(principal > 0) || principal > saldo + 0.001) return erro(`O valor parcial deve ser maior que zero e até o saldo devedor (R$ ${saldo.toFixed(2)}).`, ['valorDarfParcial']);
+		const [mes, ano] = p.pa.split('/').map(Number);
+		vencimento = iso(new Date(Date.UTC(ano, mes, 20)));
+		const atraso = Math.floor((Date.now() - Date.parse(`${vencimento}T23:59:59Z`)) / 86400000);
+		if (atraso > 0) { multa = r2(principal * Math.min(0.0033 * atraso, 0.2)); juros = r2(principal * 0.01); }
+		if (atraso > 0) vencimento = iso(new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() + 1, 0)));
+	} else {
+		const chaves = Array.isArray(p.chaveDFE) ? p.chaveDFE : [];
+		if (!chaves.length || chaves.length > 99) return erro('Informe de 1 a 99 chaves de documentos.', ['chaveDFE']);
+		const creditos = ((dados.creditos || dados)[t.base] || []).flatMap((x) => x.creditos || []);
+		const valores = [];
+		for (let i = 0; i < chaves.length; i++) {
+			const c = creditos.find((x) => x.chave === chaves[i]);
+			const aApropriar = c ? r2((((c.cbs || {}).apropriacao) || {}).aApropriar) : 0;
+			if (!(aApropriar > 0)) return erro(`O documento ${chaves[i]} não tem crédito a apropriar para este adquirente.`, [`chaveDFE[${i}]`]);
+			const v = parcial ? r2((p.valorDarfParcial || [])[i]) : aApropriar;
+			if (!(v > 0) || v > aApropriar + 0.001) return erro(`O valor do documento ${chaves[i]} deve ser maior que zero e até R$ ${aApropriar.toFixed(2)}.`, [`valorDarfParcial[${i}]`]);
+			valores.push(v);
+		}
+		principal = r2(valores.reduce((s, v) => s + v, 0));
+		if (principal < 10) return erro('A soma do valor principal deve ser de pelo menos R$ 10,00.', ['valorDarfParcial']);
+		vencimento = iso(new Date(Date.now() + 5 * 86400000));
+	}
+	const total = r2(principal + multa + juros);
+	const codigo = codigoBarras(total, vencimento, tiquete.replace(/\D/g, ''));
+	t.pdf = { total, vencimento, codigo: comDigitos(codigo) };
+	return {
+		cdRetorno: 'DARF_GERADO',
+		darf: {
+			chavePIX: `00020101021226860014br.gov.bcb.pix2564pix.demo.invalido/darf/${tiquete.slice(0, 20)}5204000053039865406${total.toFixed(2)}5802BR5915RECEITA FEDERAL6008BRASILIA62070503***6304ABCD`,
+			codigoBarras: comDigitos(codigo),
+			linkDarfPDF: `http://127.0.0.1:${porta}/darf_pdf/${encodeURIComponent(tiquete)}`,
+		},
+		informacoesPagamento: { dataMaximaPagamento: vencimento, valorDarfPrincipal: principal, ...(t.api === 'pcont' ? { valorDarfMulta: multa, valorDarfJuros: juros } : {}), valorDarfTotal: total },
+	};
+}
 
 function criar({ dados = null, segundos = 5, limite = LIMITE_DIA } = {}) {
 	const tiquetes = new Map();
@@ -31,17 +125,33 @@ function criar({ dados = null, segundos = 5, limite = LIMITE_DIA } = {}) {
 				if (!/grant_type=client_credentials/.test(corpo) || !/^demo/.test(id || '') || segredo !== 'segredo-demo') return responder(401, { error: 'invalid_client' });
 				return responder(200, { access_token: 'token-demo', token_type: 'Bearer', expires_in: 3600 });
 			}
+			const pdf = url.pathname.match(/^\/darf_pdf\/([^/]+)$/);
+			if (pdf) {
+				const t = tiquetes.get(decodeURIComponent(pdf[1]));
+				if (!t || !t.pdf) return responder(404, {});
+				res.writeHead(200, { 'Content-Type': 'application/pdf' });
+				return res.end(PDF(t.pdf));
+			}
 			const arquivo = url.pathname.match(/^\/arquivo\/([^/]+)$/);
 			if (arquivo) {
 				const t = tiquetes.get(arquivo[1]);
 				if (!t || url.searchParams.get('assinatura') !== t.assinatura || req.headers.authorization) return responder(403, {});
 				const dados = lerDados();
+				if (t.api === 'pcont' || t.api === 'rad') { if (!t.retorno) t.retorno = retornoDarf(t, dados, servidor.address().port, arquivo[1]); return responder(200, t.retorno); }
 				const lista = t.api === 'debitos' ? (dados.debitos || {})[t.base] : (dados.creditos || dados)[t.base];
 				return responder(200, { tiqueteSolicitacao: arquivo[1], ni: t.base, niConsumidor: `${t.base}000191`, geradoEm: new Date().toISOString(), apuracao: lista || [] });
 			}
-			const m = url.pathname.match(/^\/(?:prr-)?apuracao-cbs\/v2\/(creditos|debitos|situacao|download)\/([^/]+)$/);
+			const m = url.pathname.match(/^\/(?:prr-)?apuracao-cbs\/v2\/(creditos|debitos|pcont|rad|situacao|download)\/([^/]+)$/);
 			if (!m) return responder(404, { codigoErro: 'NAO_ENCONTRADO', mensagemErro: 'recurso inexistente' });
 			if (req.headers.authorization !== 'Bearer token-demo') return responder(401, { codigoErro: 'NAO_AUTORIZADO', mensagemErro: 'token inválido' });
+			if ((m[1] === 'pcont' || m[1] === 'rad') && req.method === 'POST') {
+				if (!/^\d{8}$/.test(m[2])) return responder(400, { codigoErro: 'REQUISICAO_INVALIDA', mensagemErro: 'NI inválido' });
+				let pedido;
+				try { pedido = JSON.parse(corpo || '{}'); } catch (e) { return responder(400, { codigoErro: 'REQUISICAO_INVALIDA', mensagemErro: 'corpo inválido' }); }
+				const tiquete = `${crypto.randomUUID()}.${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+				tiquetes.set(tiquete, { api: m[1], base: m[2], pedido, pronto: Date.now() + segundos * 1000, assinatura: crypto.randomBytes(8).toString('hex') });
+				return responder(201, { tiqueteSolicitacao: tiquete, tEASegundos: segundos || -1 });
+			}
 			if ((m[1] === 'creditos' || m[1] === 'debitos') && req.method === 'POST') {
 				const dia = `${m[1]}|${m[2]}|${new Date().toDateString()}`;
 				if ((usos.get(dia) || 0) >= limite) return responder(429, { codigoErro: 'LIMITE', mensagemErro: 'Too many requests' });

@@ -18,7 +18,7 @@ const LOG = {
 	tabela: 'ct_pagar', entidade: 'Conta a pagar',
 	rotulos: { documento: 'Documento', fornecedor: 'Fornecedor', valor: 'Valor', vencimento: 'Vencimento', competencia: 'Competência', desconto: 'Desconto', historico: 'Histórico', plano: 'Plano financeiro', centro: 'Centro de custo' },
 };
-const ascii = (texto) => String(texto ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7E]/g, '');
+const ascii = (texto) => String(texto ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7E\n]/g, '');
 const reqSistema = (usuario) => ({ userId: Number(usuario) || 0, headers: {}, origemAuditoria: 'SAXWEB DARF CBS' });
 const mesAno = (iso) => (iso ? `${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '');
 
