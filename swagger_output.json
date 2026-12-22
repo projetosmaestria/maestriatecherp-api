@@ -16637,7 +16637,7 @@
         "tags": [
           "Vendas - Consulta CTE"
         ],
-        "description": "Inclui um CT-e normal rodoviário (não transmite: use /:id/transmitir). Os impostos são calculados na API e o número sai da série. Se a transação gera financeiro, as parcelas viram \t recebimentos do tomador na mesma transação. 201 { codigo, numero, titulos, avisos, message }; 422 { message, erros } com todos os problemas; 409 número repetido. Exige 1065.01.",
+        "description": "Inclui um CT-e rodoviário (não transmite: use /:id/transmitir). tipo: 0 normal, 1 complemento de valores, 3 substituição (os dois últimos com referencia, o código do CT-e de origem). \t servico: 0 normal, 1 subcontratação, 2 redespacho, 3 redespacho intermediário (de 1 a 3, com o CT-e anterior em documentos, tipo CTE, e o emissor dele como tomador). Os impostos são calculados na API e o número sai da série. Se a transação gera financeiro, as parcelas viram \t recebimentos do tomador na mesma transação. 201 { codigo, numero, titulos, avisos, message }; 422 { message, erros } com todos os problemas; 409 número repetido. Exige 1065.01.",
         "parameters": [
           {
             "name": "body",
@@ -16646,6 +16646,22 @@
             "schema": {
               "type": "object",
               "properties": {
+                "tipo": {
+                  "type": "string",
+                  "example": "0"
+                },
+                "servico": {
+                  "type": "string",
+                  "example": "0"
+                },
+                "referencia": {
+                  "type": "number",
+                  "example": 0
+                },
+                "observacao_substituicao": {
+                  "type": "string",
+                  "example": ""
+                },
                 "filial": {
                   "type": "number",
                   "example": 2
@@ -17047,7 +17063,7 @@
         "tags": [
           "Vendas - Consulta CTE"
         ],
-        "description": "Listas do cadastro de CT-e: empresas liberadas, UFs, tomadores, contribuintes, fretes, CST, unidades e medidas da carga, tipos de documento, formas de pagamento, tipos de recebimento, vendedor padrão e limites. Exige 1065.01, 1065.02 ou 033.01.",
+        "description": "Listas do cadastro de CT-e: tipos, serviços (e os que levam CT-e anterior), empresas liberadas, UFs, tomadores, contribuintes, fretes, CST, unidades e medidas da carga, tipos de documento, formas de pagamento, tipos de recebimento, vendedor padrão e limites. Exige 1065.01, 1065.02 ou 033.01.",
         "responses": {
           "default": {
             "description": ""
@@ -17218,7 +17234,7 @@
         "tags": [
           "Vendas - Consulta CTE"
         ],
-        "description": "Lê o XML de uma NF-e e devolve o mesmo formato da nota do SAX, com as partes achadas no cadastro de clientes pelo CNPJ/CPF (avisos quando não há). Não grava nada. Exige 1065.01 ou 1065.02.",
+        "description": "Lê o XML de uma NF-e e devolve o mesmo formato da nota do SAX, com as partes achadas no cadastro de clientes pelo CNPJ/CPF (avisos quando não há). Com o XML de um CT-e (normal ou substituto), \t devolve o CT-e anterior da subcontratação ou do redespacho: { documento (tipo CTE), notas, servico, remetente, destinatario, expedidor, recebedor, tomador: '4', tomador_cliente (quem emitiu o CT-e), \t inicio, fim, carga, avisos }. servico: 1 subcontratação (padrão), 2 redespacho, 3 redespacho intermediário. Não grava nada. Exige 1065.01 ou 1065.02.",
         "parameters": [
           {
             "name": "body",
@@ -17230,14 +17246,53 @@
                 "xml": {
                   "type": "string",
                   "example": "<nfeProc>...</nfeProc>"
+                },
+                "servico": {
+                  "type": "string",
+                  "example": "1"
                 }
               }
             }
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK"
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/consulta_cte/cadastro/origem/{codigo}": {
+      "get": {
+        "tags": [
+          "Vendas - Consulta CTE"
+        ],
+        "description": "CT-e a complementar ou a substituir, no formato do cadastro, para preencher o novo: mais avisos e a observacao_substituicao sugerida. 422 { message, erros } quando não serve: \t não autorizado, já substituído, já complementado (na substituição) ou emitido há mais de 12 meses (no complemento). Exige 1065.01 ou 1065.02.",
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "required": true,
+            "type": "string",
+            "description": "1 complemento de valores, 3 substituição"
+          },
+          {
+            "name": "cte",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "description": "CT-e que está sendo alterado, para não contar como uso"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
           }
         }
       }
@@ -17469,7 +17524,7 @@
         "tags": [
           "Vendas - Consulta CTE"
         ],
-        "description": "CT-e no formato do cadastro, com editavel e motivo_bloqueio (só não transmitido ou rejeitado, normal e rodoviário, sem parcela recebida nem boleto registrado). Exige 033.01.",
+        "description": "CT-e no formato do cadastro, com editavel e motivo_bloqueio (só não transmitido ou rejeitado, rodoviário, sem parcela recebida nem boleto registrado). Exige 033.01.",
         "parameters": [
           {
             "name": "id",
