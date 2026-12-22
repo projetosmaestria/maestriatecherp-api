@@ -104,6 +104,7 @@ const ETAPAS = [
   ['Lote contábil da baixa de pagamentos: módulo Contábil, estrutura integrando a baixa do contas a pagar, plano de contas fictício e competências do ano', require('./dados/baixa_pagar_contabil')],
   ['Contas a receber, alteração dinâmica: títulos da Juliana (manuais pela API, de nota com comissão e uma paga, descontado, em remessa, com rateio, agrupado, sem vencimento, empresa 2), módulo Projeto liberado; Juliana com 153.01 sem 153.02 e Marcos sem a 153', require('./dados/receber_alteracao')],
   ['Recebimentos descontados no banco: quatro duplicatas da empresa 1 (a vencer, vencida, vence hoje e uma já recebida), com data e conta do desconto', require('./dados/receber_descontados')],
+  ['Recebimentos e pagamentos: títulos em cartório, protesto, caução, perdidos e com aceite, e um anexo em cada lado', require('./dados/titulos_situacoes')],
   ['Relatório de rateios: títulos a receber e a pagar da empresa 1 com rateio por plano, centro de custo e projeto; um pago, um agrupado em outro e um com a soma diferente do valor', require('./dados/relatorio_rateios')],
   ['Tabela Camex: versão da tabela, itens manuais (um alterado) e produtos importados com NCM da lista', require('./dados/camex')],
   ['Conciliação bancária: extrato OFX do BB (sugestões, diferenças, Pix iguais, regra) e Open Finance simulado do Itaú', require('./dados/conciliacao_bancaria')],

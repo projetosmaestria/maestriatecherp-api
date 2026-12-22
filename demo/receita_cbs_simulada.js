@@ -22,11 +22,15 @@
  *
  * Situações para testar o painel e os alertas da CBS (services/fiscal/painel_cbs), pela variável RECEITA_CBS_MODO
  * (separadas por vírgula) ou pela chave "simular" de RECEITA_CBS_DADOS (lida a cada pedido, sem reiniciar):
- *   - credencial_recusada[:<início do ClientId>]: o /token responde 401 (todas as credenciais ou as do início dado);
+ *   - credencial_recusada[:<início do ClientId>]: o /token responde 401 no formato do OAuth2 ({ "error": "invalid_client",
+ *     "error_description": ... }), todas as credenciais ou as do início dado (credencial errada também: RECUSADA);
  *   - token_fora: o /token responde 503 (Receita fora do ar: o "Testar credencial" dá SEM_RESPOSTA, services/fiscal/credencial_cbs);
+ *   - recusa_desconhecida: o /token responde 400 com um corpo fora do padrão (SEM_RESPOSTA e "formato novo" da API TOKEN,
+ *     services/fiscal/credito_ibscbs/recusa_token.js);
+ *   - token_html: o /token responde 502 com uma página HTML de gateway (SEM_RESPOSTA);
  *   - falha:<api>[:<raiz>]: o pedido da API (creditos, debitos, pagamentos ou recolhimentos) responde 503;
  *   - campo_desconhecido[:<api>]: o arquivo vem com campos que a documentação não tem (e, nos pagamentos, tipo 3).
- *   Na chave "simular": { "credencial_recusada": true | "<início>", "token_fora": true, "falha": ["debitos"] | { "debitos": ["<raiz>"] },
+ *   Na chave "simular": { "credencial_recusada": true | "<início>", "token_fora": true, "recusa_desconhecida": true, "token_html": true, "falha": ["debitos"] | { "debitos": ["<raiz>"] },
  *   "campo_desconhecido": true | ["creditos"] }.
  */
 const http = require('http');
@@ -36,19 +40,26 @@ const crypto = require('crypto');
 const LIMITE_DIA = 4;
 const APIS = ['creditos', 'debitos', 'pagamentos', 'recolhimentos'];
 
-/** Situações simuladas: { recusada: null | '' (todas) | início do ClientId, tokenFora, falha: Map(api → null | [raízes]), campoNovo: Set(api) }. */
+/**
+ * Situações simuladas: { recusada: null | '' (todas) | início do ClientId, tokenFora, recusaDesconhecida, tokenHtml,
+ * falha: Map(api → null | [raízes]), campoNovo: Set(api) }.
+ */
 function modos(texto, simular) {
-	const m = { recusada: null, tokenFora: false, falha: new Map(), campoNovo: new Set() };
+	const m = { recusada: null, tokenFora: false, recusaDesconhecida: false, tokenHtml: false, falha: new Map(), campoNovo: new Set() };
 	for (const item of String(texto || '').split(',').map((x) => x.trim()).filter(Boolean)) {
 		const [modo, a, c] = item.split(':');
 		if (modo === 'credencial_recusada') m.recusada = a || '';
 		if (modo === 'token_fora') m.tokenFora = true;
+		if (modo === 'recusa_desconhecida') m.recusaDesconhecida = true;
+		if (modo === 'token_html') m.tokenHtml = true;
 		if (modo === 'falha' && APIS.includes(a)) m.falha.set(a, c ? [...(m.falha.get(a) || []), c] : null);
 		if (modo === 'campo_desconhecido') (a ? [a] : APIS).forEach((x) => m.campoNovo.add(x));
 	}
 	const s = simular || {};
 	if (s.credencial_recusada) m.recusada = typeof s.credencial_recusada === 'string' ? s.credencial_recusada : '';
 	if (s.token_fora) m.tokenFora = true;
+	if (s.recusa_desconhecida) m.recusaDesconhecida = true;
+	if (s.token_html) m.tokenHtml = true;
 	if (Array.isArray(s.falha)) s.falha.forEach((a) => m.falha.set(a, null));
 	else if (s.falha && typeof s.falha === 'object') Object.entries(s.falha).forEach(([a, bases]) => m.falha.set(a, Array.isArray(bases) && bases.length ? bases : null));
 	if (s.campo_desconhecido === true) APIS.forEach((x) => m.campoNovo.add(x));
@@ -180,8 +191,12 @@ function criar({ dados = null, segundos = 5, limite = LIMITE_DIA, modo = process
 			const simulado = modos(modo, lerDados().simular);
 			if (url.pathname === '/token') {
 				if (simulado.tokenFora) return responder(503, { error: 'temporarily_unavailable', error_description: 'Serviço temporariamente indisponível (simulado)' });
+				if (simulado.tokenHtml) { res.writeHead(502, { 'Content-Type': 'text/html' }); return res.end('<html><head><title>502 Bad Gateway</title></head><body><h1>502 Bad Gateway</h1></body></html>'); }
+				if (simulado.recusaDesconhecida) return responder(400, { status: 400, codigo: 'RF-TOKEN-999', detalhe: 'Requisição rejeitada (simulado, fora do padrão do OAuth2)' });
 				const [id, segredo] = Buffer.from(String(req.headers.authorization || '').replace(/^Basic /, ''), 'base64').toString('utf8').split(':');
-				if (!/grant_type=client_credentials/.test(corpo) || !/^demo/.test(id || '') || segredo !== 'segredo-demo') return responder(401, { error: 'invalid_client' });
+				if (!/grant_type=client_credentials/.test(corpo)) return responder(400, { error: 'invalid_request', error_description: 'grant_type ausente (simulado)' });
+				if (!/^demo/.test(id || '')) return responder(401, { error: 'invalid_client', error_description: 'ClientId inexistente (simulado)' });
+				if (segredo !== 'segredo-demo') return responder(401, { error: 'invalid_client', error_description: 'ClientSecret inválido (simulado)' });
 				if (simulado.recusada !== null && String(id).startsWith(simulado.recusada)) return responder(401, { error: 'invalid_client', error_description: 'credencial revogada (simulado)' });
 				return responder(200, { access_token: 'token-demo', token_type: 'Bearer', expires_in: 3600 });
 			}

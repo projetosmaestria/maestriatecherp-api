@@ -78,6 +78,7 @@ async function tituloDaRota(req, res) {
 	}
 	return t;
 }
+module.exports.tituloDaRota = tituloDaRota;
 const pago = (t) => n(t.VALOR_PAGO) > 0 && !!dataIso(t.DATA_PGTO);
 
 /** GET /contas_pagar/:id/resumo */
@@ -111,7 +112,7 @@ module.exports.resumo = async function (req, res) {
 			fornecedor: { codigo: helper.verificarCodificarPk(t.FORNECEDOR), ...(f || {}) },
 			valor: r2(t.VALOR), valor_pago: r2(t.VALOR_PAGO), juros: r2(t.JUROS), desconto: r2(t.DESCONTO), multa: r2(t.VALOR_MULTA),
 			vencimento, lancamento: dataIso(t.DATA_LANCAMENTO), competencia: texto(t.COMPETENCIA), data_pagamento: dataIso(t.DATA_PGTO),
-			situacao, provisao: t.PROVISAO === 'S', historico: texto(t.HISTORICO), id_interna: texto(t.ID_INTERNA),
+			situacao, perdido: dataIso(t.INADIMPLENCIA), aceite: t.ACEITE === 'S', provisao: t.PROVISAO === 'S', historico: texto(t.HISTORICO), id_interna: texto(t.ID_INTERNA),
 			plano: (nomes && nomes.plano) || '', centro_custo: (nomes && nomes.centro_custo) || '', tipo_pagamento: (nomes && nomes.tipo_pagamento) || '',
 			aprovado: t.LIBERADO_PAGAMENTO === 'S', aprovador: (nomes && nomes.aprovador) || '', data_aprovacao: t.DATA_APROVACAO ? String(t.DATA_APROVACAO instanceof Date ? t.DATA_APROVACAO.toISOString() : t.DATA_APROVACAO).slice(0, 16) : null,
 			retrabalho: n(t.RETRABALHO_ID) ? await require('../../services/ppcp/retrabalho_vinculos').resumo(t.RETRABALHO_ID) : null,

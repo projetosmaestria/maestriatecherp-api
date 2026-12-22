@@ -67,6 +67,25 @@ router.post('/alteracao_dinamica', verificarjwt, (req, res) => {
     alteracao.efetivar(req, res);
 });
 
+/* Situações de cobrança e anexos (controllers/financeiro/titulos_situacoes.js e titulos_anexos.js) */
+const situacoes = require('../../controllers/financeiro/titulos_situacoes').receber;
+const anexos = require('../../controllers/financeiro/titulos_anexos').receber;
+router.post('/situacoes/previa', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Confere a mudança de situação antes de gravar (mesmo corpo de POST /contas_receber/situacoes): <code>total</code>, <code>valor_total</code>,
+		<code>impedem</code> (títulos que não podem mudar, com o motivo) e <code>avisos</code> (situação que será encerrada, boleto no banco). Não grava nada.` */
+	situacoes.previa(req, res);
+});
+router.post('/situacoes', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Muda a situação de cobrança dos títulos a receber. Corpo: <code>{ codigos: [..], acao, data (padrão: hoje), motivo, confirmar }</code>.<br>
+		Ações: <code>cartorio_enviar</code>, <code>cartorio_retirar</code>, <code>protesto_enviar</code>, <code>protesto_retirar</code> (102.16), <code>caucao_enviar</code>, <code>caucao_retirar</code> (102.18),
+		<code>perdido_marcar</code> (motivo obrigatório) e <code>perdido_estornar</code> (102.11).<br>Tudo ou nada, até 500 títulos: já baixado ou agrupado em outro título impede (409 com <code>impedem</code>). Com avisos (outra situação que será encerrada, boleto no banco), exige <code>confirmar: true</code> (409 com <code>confirmar</code>). Não envia comando ao banco. Título fora da visibilidade: 404.` */
+	situacoes.gravar(req, res);
+});
+
 /* GET Verificar permissão antes de redirecionar (telas antigas) */
 router.get('/permissao/:acao', verificarjwt, (req, res) => {
     contas_receber.verificarPermissaoAcao(req, res);
@@ -100,6 +119,26 @@ router.post('/:id/historico_cobranca', verificarjwt, (req, res) => acoes.incluir
 router.delete('/:id/historico_cobranca/:hist', verificarjwt, (req, res) => acoes.excluirHistoricoCobranca(req, res));
 router.post('/:id/duplicar', verificarjwt, (req, res) => acoes.duplicar(req, res));
 router.get('/:id/recibo', verificarjwt, (req, res) => acoes.recibo(req, res));
+router.get('/:id/anexos', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro']
+	   #swagger.description = 'Anexos do título, sem o conteúdo, e os limites de envio (102.26).' */
+	anexos.listar(req, res);
+});
+router.post('/:id/anexos', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro']
+	   #swagger.description = 'Inclui anexos no título (102.26): { arquivos: [{ nome, descricao, conteudo (base64) }] }. PDF, JPG, PNG, Word, Excel ou texto; até 5 por envio, 20 por título e 10 MB cada (422 com a lista dos problemas).' */
+	anexos.incluir(req, res);
+});
+router.get('/:id/anexos/:anexo', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro']
+	   #swagger.description = 'Conteúdo do anexo (102.26); baixar=1 devolve como download.' */
+	anexos.abrir(req, res);
+});
+router.delete('/:id/anexos/:anexo', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro']
+	   #swagger.description = 'Remove o anexo do título (102.26). O arquivo só é apagado quando nenhum outro registro o usa.' */
+	anexos.remover(req, res);
+});
 
 /* GET Contas Receber (por ID) */
 router.get('/:id', verificarjwt, (req, res) => {

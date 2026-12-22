@@ -87,10 +87,14 @@ module.exports.nota = rota(APOIO, 'cadastrar CT-e', 'carregar a nota', async (re
 	res.json(await consulta.nota(real(req.params.codigo), { filialLiberada: filialLiberadaDe(req) }));
 });
 
-module.exports.xml = rota(APOIO, 'cadastrar CT-e', 'ler o XML da NF-e', async (req, res) => {
+module.exports.xml = rota(APOIO, 'cadastrar CT-e', 'ler o XML', async (req, res) => {
 	const conteudo = String((req.body && req.body.xml) || '');
-	if (!conteudo.trim()) return res.status(422).json({ message: 'Escolha o arquivo XML da NF-e.' });
-	return res.json(await consulta.xml(conteudo));
+	if (!conteudo.trim()) return res.status(422).json({ message: 'Escolha o arquivo XML da NF-e ou do CT-e anterior.' });
+	return res.json(await consulta.xml(conteudo, { servico: req.body.servico }));
+});
+
+module.exports.origem = rota(APOIO, 'cadastrar CT-e', 'carregar o CT-e de origem', async (req, res) => {
+	res.json(await consulta.origem(String(req.query.tipo || ''), real(req.params.codigo), { filialLiberada: filialLiberadaDe(req), menos: numero(req.query.cte) }));
 });
 
 module.exports.parcelas = rota(APOIO, 'cadastrar CT-e', 'gerar as parcelas', async (req, res) => {
@@ -101,7 +105,7 @@ module.exports.parcelas = rota(APOIO, 'cadastrar CT-e', 'gerar as parcelas', asy
 // Códigos que a tela recebe das buscas podem vir codificados
 function decodificarCorpo(body) {
 	const c = body && typeof body === 'object' ? { ...body } : {};
-	for (const campo of ['remetente', 'destinatario', 'expedidor', 'recebedor', 'vendedor', 'motorista', 'veiculo']) c[campo] = real(c[campo]);
+	for (const campo of ['remetente', 'destinatario', 'expedidor', 'recebedor', 'vendedor', 'motorista', 'veiculo', 'referencia']) c[campo] = real(c[campo]);
 	if (c.tomador && typeof c.tomador === 'object') c.tomador = { ...c.tomador, cliente: real(c.tomador.cliente) };
 	const lista = (v, campo) => (Array.isArray(v) ? v.map((x) => (x && typeof x === 'object' ? { ...x, [campo]: real(x[campo]) } : x)) : v);
 	c.servicos = lista(c.servicos, 'servico');

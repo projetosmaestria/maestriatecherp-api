@@ -246,7 +246,10 @@ const tituloResumo = (atuais) => {
 	return `CBS: ${n} ${n === 1 ? 'ponto' : 'pontos'} de atenção`;
 };
 
-/** A recusa conta como "credencial recusada"? Só o token negado (400, 401 ou 403), nunca instabilidade (5xx ou rede). */
+/**
+ * A recusa conta como "credencial recusada"? Só o token negado com status e corpo confirmados (credito_ibscbs/recusa_token.js
+ * marca credencial: true), nunca instabilidade (5xx, 429, rede, HTML de gateway ou 4xx desconhecido).
+ */
 const ehRecusa = (erro) => !!(erro && erro.credencial === true && [400, 401, 403].includes(Number(erro.http)));
 
 module.exports = {

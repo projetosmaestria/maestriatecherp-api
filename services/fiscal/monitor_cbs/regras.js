@@ -13,6 +13,8 @@ const SITUACOES = {
 const ORDEM = ['ACAO_XKEY', 'ERRO', 'ACAO_CLIENTE', 'OK', 'NAO_MONITORADA', 'NAO_USA'];
 const CREDENCIAIS = { SEM: 'Sem credencial', ACEITA: 'Aceita', RECUSADA: 'Recusada', SEM_RESPOSTA: 'Sem resposta', NAO_TESTADA: 'Não testada' };
 const APIS = { CREDITOS: 'Créditos', DEBITOS: 'Débitos', PAGAMENTOS: 'Pagamentos', RECOLHIMENTOS: 'Recolhimentos' };
+// Onde o formato novo apareceu (cbs_formato_novo.API): as buscas, a situação e a recusa do token
+const APIS_FORMATO = { ...APIS, SITUACAO: 'Situação das buscas', TOKEN: 'Chave de acesso (token)' };
 // Scripts da CBS que o monitor confere (o rótulo é o nome do arquivo em scripts_banco)
 const SCRIPTS = {
 	creditos: 'script_creditos_ibscbs', debitos: 'script_debitos_cbs', pagamentos: 'script_pagamentos_cbs',
@@ -70,7 +72,7 @@ function classificar(e, hoje) {
 	const raizes = e.raizes || [];
 	if (!e.liberado && raizes.some(temCredencial)) xkey.push('Busca na Receita desligada no servidor (CBS_LIBERADO) com credencial gravada');
 	const recentes = (e.formatos_novos || []).filter((f) => f.ultima_vez && String(f.ultima_vez).slice(0, 10) >= somarDias(hoje, -DIAS_FORMATO_RECENTE));
-	if (recentes.length) xkey.push(`Formato novo da Receita: ${recentes.slice(0, 3).map((f) => `${APIS[f.api] || f.api} ${f.caminho}`).join('; ')}${recentes.length > 3 ? ` e mais ${recentes.length - 3}` : ''}`);
+	if (recentes.length) xkey.push(`Formato novo da Receita: ${recentes.slice(0, 3).map((f) => `${APIS_FORMATO[f.api] || f.api} ${f.caminho}`).join('; ')}${recentes.length > 3 ? ` e mais ${recentes.length - 3}` : ''}`);
 	if (xkey.length) return resultado('ACAO_XKEY', xkey);
 	// Não usa: nenhuma credencial em nenhuma raiz e nenhuma busca registrada
 	if (!raizes.some(temCredencial) && !raizes.some(temBusca)) return resultado('NAO_USA', []);
