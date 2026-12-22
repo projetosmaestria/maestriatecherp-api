@@ -300,6 +300,11 @@ module.exports = function (app) {
     // Mala direta de clientes (Utilitários > Etiquetas > 086 - Clientes): listagem; o PDF sai por /etiquetas/gerar (origem CLIENTE)
     app.use('/mala_direta/clientes', require('./routes/mala_direta/clientes'));
     app.use('/mala_direta/produtos', require('./routes/mala_direta/produtos'));
+    app.use('/mala_direta/faturamentos', require('./routes/mala_direta/faturamentos'));
+    app.use('/mala_direta/grades', require('./routes/mala_direta/grades'));
+    app.use('/mala_direta/veiculos', require('./routes/mala_direta/veiculos'));
+    app.use('/mala_direta/pedidos', require('./routes/mala_direta/pedidos'));
+    app.use('/mala_direta/series_lotes', require('./routes/mala_direta/series_lotes'));
     app.use('/modelo_produto', require('./routes/vendas/modelo_produto'));
     app.use('/produto_alteracao', require('./routes/vendas/produto_alteracao'));
     app.use('/servico', require('./routes/compra/servico'));
@@ -378,6 +383,8 @@ module.exports = function (app) {
     app.use('/debito_cbs', require('./routes/fiscal/debito_cbs'));
     // DARF da CBS: saldo do período e notas do fornecedor (services/fiscal/darf_cbs)
     app.use('/darf_cbs', require('./routes/fiscal/darf_cbs'));
+    // Contábil e Escrita > Pagamentos de CBS (services/fiscal/pagamento_cbs)
+    app.use('/pagamento_cbs', require('./routes/fiscal/pagamento_cbs'));
     // Fiscal > Integração SysNF: NFS-e, NFC-e e NF-e (services/fiscal/sysnf)
     app.use('/sysnf', require('./routes/fiscal/sysnf'));
     app.use('/pedidos_venda', require('./routes/vendas/pedidos_venda'));
@@ -484,6 +491,7 @@ module.exports = function (app) {
     app.use('/analise_ordens_producao', require('./routes/ppcp/analise_ordens_producao.js'));
 
     // Pedagogia > Cursos, Disciplinas, Salas de Aula e Turmas (controllers/pedagogia/cadastros)
+    app.use('/pedagogia', require('./routes/pedagogia/painel.js'));
     app.use('/curso', require('./routes/pedagogia/curso.js'));
     app.use('/pacote', require('./routes/pedagogia/pacote.js'));
     app.use('/pacote_sub', require('./routes/pedagogia/pacote_sub.js'));
