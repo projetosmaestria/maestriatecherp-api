@@ -50,7 +50,7 @@ function catalogo() {
 		{ grupo: 'Documentos', chave: 'creditoPresumido', rotulo: 'Crédito presumido gravado nos itens', tipo: 'sn',
 			explicacao: 'Gera o C195/C197 com o crédito presumido gravado no item da nota (código de ajuste de 10 caracteres).' },
 		{ grupo: 'Documentos', chave: 'gerarC176', rotulo: 'Ressarcimento de ICMS ST nas saídas', tipo: 'sn',
-			explicacao: 'Gera o C176 com o ressarcimento calculado pelo SAX desktop (Gerar SPED Fiscal > recuperação de ST). Sem esse cálculo no desktop, nada é gerado.' },
+			explicacao: 'Leva o ressarcimento de ST do mês para o arquivo. Na empresa que calcula no SAX Web (SPED > Ressarcimento de ST, com o mês fechado), gera o C176 no RS e lança o crédito na apuração (E111) no PR e em SC. Nas demais, gera o C176 com o cálculo do SAX desktop, se houver.' },
 		{ grupo: 'Documentos', chave: 'regimeST', rotulo: 'Regime de substituição tributária do PR', tipo: 'sn',
 			explicacao: 'Nas entradas com CFOP 1.403/2.403, o ICMS sai sem base e sem imposto (sem crédito).' },
 		{ grupo: 'Documentos', chave: 'denegadas', rotulo: 'Notas denegadas', tipo: 'sn',
