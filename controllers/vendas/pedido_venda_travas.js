@@ -1,7 +1,9 @@
 const { QueryTypes } = require('sequelize');
 const db_principal = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
+const filiais = require('../../utils/filiais_usuario');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const custoItem = require('../../services/vendas/custo_item_venda');
 const { conferirEtapa } = require('../../services/vendas/bloqueio_venda/conferencia');
 
 /*
@@ -16,6 +18,12 @@ const { conferirEtapa } = require('../../services/vendas/bloqueio_venda/conferen
  *               finalizar (ESTOQUE_ZERADO e CONVERTER_PEDIDO_ESTOQUE_ZERADO = 'N', sem liberação)
  *   bloqueio    cliente bloqueado, crédito, atraso...: aviso ao escolher e ao gravar; ao finalizar barra, se a etapa
  *               "Finalizar orçamento" estiver marcada nos parâmetros de bloqueio, com a liberação da 017.21
+ *   orçamento vencido do cliente   com VERIFICAR_PRAZOS_ORCAMENTOS_OS = 'S', sem a 017.71 não entra orçamento novo para o
+ *               cliente com outro orçamento em aberto já vencido
+ *   custo zerado   ao finalizar: CUSTO_ZERADO = 'N' barra; 'S' ou vazio pede a confirmação
+ *   margem      ao finalizar abaixo de empresas.MARGEM_MIN: 017.38 e a confirmação
+ *   unidade     usar outra unidade do produto (diferente da gravada ou da padrão de venda) exige a 017.65
+ * O endereço de entrega (017.32 e 019.29) fica em pedido_venda_entrega.js.
  *
  * O que não tem saída vai para `erros` (422). O que o usuário pode confirmar vai para `conf.confirmar`, e a gravação
  * responde 422 { codigo: 'confirmar_travas', confirmacoes: [{ chave, titulo, motivos, texto }] }; a tela manda de novo
@@ -28,6 +36,9 @@ const PERM = {
 	liberar_venda: { codigo: '017.21', nome: 'Liberar venda', item: '017 - Orçamentos' },
 	alterar_validade: { codigo: '017.66', nome: 'Alterar Data de Vencimento', item: '017 - Orçamentos' },
 	finalizar_vencido: { codigo: '017.67', nome: 'Converter Orçamento Vencido Para Pedido', item: '017 - Orçamentos' },
+	cliente_vencido: { codigo: '017.71', nome: 'Lançar novos orçamentos p/clientes com prazo expirado', item: '017 - Orçamentos' },
+	margem_minima: { codigo: '017.38', nome: 'Finalizar com Margem Bruta abaixo do mínimo', item: '017 - Orçamentos' },
+	alterar_unidade: { codigo: '017.65', nome: 'Alterar Unidade de Medida do Produto', item: '017 - Orçamentos' },
 };
 const caminho = (p) => `${p.nome} (${p.codigo}), ${CAMINHO} > ${p.item}`;
 const pode = (p, req) => helper.verificarPermissao(p.codigo, req.userId);
@@ -42,6 +53,7 @@ const nao = (v) => String(v ?? '').trim().toUpperCase() === 'N';
 const sim = (v) => String(v ?? '').trim().toUpperCase() === 'S';
 const arred = (v, casas = 7) => Number(num(v).toFixed(casas));
 const qtd = (v) => num(v).toLocaleString('pt-BR', { maximumFractionDigits: 4 });
+const pct = (v) => `${num(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
 const dataBr = (d) => String(d).slice(0, 10).split('-').reverse().join('/');
 const temData = (d) => !!d && String(d) > '1900-01-01';
 
@@ -123,6 +135,16 @@ async function linhaDe(tabela, colunas, onde = '', repl = {}) {
 	return linha || {};
 }
 
+/** Unidade de venda padrão de cada produto (PADR_SAI, senão a primeira): Map(produto → { item, sigla, fq }). */
+async function unidadesDeVenda(codigos) {
+	const mapa = new Map();
+	if (!codigos.length) return mapa;
+	const linhas = await consultar(`SELECT PRODUTO p, ITEM item, TRIM(SIGLA) sigla, FATOR_QTDE fq, PADR_SAI ps FROM ${pub()}.unid_prod WHERE PRODUTO IN (:codigos) ORDER BY PADR_SAI = 'S' DESC, ITEM`, { codigos });
+	for (const u of linhas) if (!mapa.has(num(u.p))) mapa.set(num(u.p), { item: num(u.item), sigla: u.sigla || '', fq: num(u.fq) || 1 });
+	return mapa;
+}
+const nomesDosProdutos = async (codigos) => new Map((await consultar(`SELECT CODIGO c, TRIM(DESCRICAO) d FROM ${pub()}.cad_prod WHERE CODIGO IN (:codigos)`, { codigos })).map((l) => [num(l.c), l.d]));
+
 /**
  * Produtos sem estoque real suficiente (FORMULA_ESTOQUE_REAL) no setor do item ou do orçamento, somando as linhas do
  * mesmo produto e na unidade base (quantidade × fator). O próprio orçamento, já gravado, não conta contra ele quando a
@@ -142,11 +164,8 @@ async function semEstoque({ codigo = 0, setor, produtos }) {
 	const codigos = [...new Set(itens.map((p) => p.produto).filter(Boolean))];
 	if (!codigos.length) return [];
 
-	const padroes = new Map();
-	for (const u of await consultar(`SELECT PRODUTO p, FATOR_QTDE fq FROM ${pub()}.unid_prod WHERE PRODUTO IN (:codigos) AND PADR_SAI = 'S' ORDER BY ITEM`, { codigos })) {
-		if (!padroes.has(num(u.p))) padroes.set(num(u.p), num(u.fq) || 1);
-	}
-	const nomes = new Map((await consultar(`SELECT CODIGO c, TRIM(DESCRICAO) d FROM ${pub()}.cad_prod WHERE CODIGO IN (:codigos)`, { codigos })).map((l) => [num(l.c), l.d]));
+	const padroes = await unidadesDeVenda(codigos);
+	const nomes = await nomesDosProdutos(codigos);
 
 	// Necessidade por setor e produto, na unidade base
 	const setores = new Map();
@@ -155,7 +174,7 @@ async function semEstoque({ codigo = 0, setor, produtos }) {
 		const g = doGravado(p);
 		const s = num(g && g.st) || num(setor);
 		if (!s) continue;
-		const fator = num(p.unidade && p.unidade.fq) || num(g && g.fq) || padroes.get(p.produto) || 1;
+		const fator = num(p.unidade && p.unidade.fq) || num(g && g.fq) || num((padroes.get(p.produto) || {}).fq) || 1;
 		if (!setores.has(s)) setores.set(s, new Map());
 		const m = setores.get(s);
 		m.set(p.produto, num(m.get(p.produto)) + p.quantidade * fator);
@@ -202,6 +221,106 @@ async function estoque(req, conf, { codigo = 0, filial, setor, produtos, finaliz
 	pedir(conf, { chave: 'estoque', titulo, motivos: faltas, texto: 'Gravar mesmo assim', log: 'gravado por supervisor com itens sem estoque' });
 }
 
+/* ---------- unidade do produto ---------- */
+
+/**
+ * Unidade diferente da gravada no item (ou, no item novo, da padrão de venda) exige a 017.65. `produtos` com a unidade já
+ * resolvida (item.unidade); `gravados` = [{ sequencia, produto, itemUnid }].
+ */
+async function unidade(req, { produtos, gravados = [] }, erros) {
+	const comUnidade = (produtos || []).filter((p) => p.unidade && p.produto);
+	if (!comUnidade.length) return;
+	const padroes = await unidadesDeVenda([...new Set(comUnidade.map((p) => p.produto))]);
+	const trocados = comUnidade.filter((p) => {
+		const g = gravados.find((x) => x.sequencia === p.sequencia && x.produto === p.produto);
+		const base = num(g && g.itemUnid) || num((padroes.get(p.produto) || {}).item);
+		return base && base !== p.unidade.item;
+	});
+	if (!trocados.length || await pode(PERM.alterar_unidade, req)) return;
+	erros.push(`Trocar a unidade ${trocados.length > 1 ? 'dos produtos' : 'do produto'} ${trocados.map((p) => `${p.produto} (${p.unidade.sigla})`).join(', ')} exige a permissão ${caminho(PERM.alterar_unidade)}.`);
+}
+
+/* ---------- cliente com orçamento vencido ---------- */
+
+/**
+ * Mensagem quando o cliente tem outro orçamento em aberto com a validade vencida, o parâmetro manda verificar e o usuário
+ * não tem a 017.71; '' quando pode lançar. O desktop conta qualquer orçamento não aprovado; aqui, só o vencido.
+ */
+async function clienteVencido(req, { cliente, codigo = 0, hoje }) {
+	if (!num(cliente)) return '';
+	const s = await linhaDe('parametros', ['VERIFICAR_PRAZOS_ORCAMENTOS_OS']);
+	if (!sim(s.VERIFICAR_PRAZOS_ORCAMENTOS_OS)) return '';
+	const vencidos = await consultar(`
+		SELECT CODIGO c, FILIAL f, DATE_FORMAT(DATA_VALIDADE, '%Y-%m-%d') v FROM ${prin()}.cad_orca
+		 WHERE CLIENTE = :cliente AND TIPO = '1' AND SITUACAO = 'EA' AND DATA_VALIDADE > '1900-01-01' AND DATA_VALIDADE < :hoje AND CODIGO <> :codigo
+		 ORDER BY DATA_VALIDADE LIMIT 50`, { cliente: num(cliente), hoje, codigo: num(codigo) });
+	if (!vencidos.length || await pode(PERM.cliente_vencido, req)) return '';
+	// Números só dos orçamentos das empresas liberadas ao usuário
+	const liberadas = await filiais.permitidas(req);
+	const visiveis = vencidos.filter((v) => liberadas === null || !num(v.f) || liberadas.map(Number).includes(num(v.f)));
+	const quais = visiveis.slice(0, 3).map((v) => `nº ${v.c}, vencido em ${dataBr(v.v)}`).join('; ');
+	const total = vencidos.length === 1 ? 'um orçamento em aberto vencido' : `${vencidos.length}${vencidos.length === 50 ? ' ou mais' : ''} orçamentos em aberto vencidos`;
+	return `O cliente ${num(cliente)} tem ${total}${quais ? ` (${quais}${visiveis.length > 3 ? '...' : ''})` : ''}. Finalize, reprove ou mude a validade antes de lançar outro, ou peça a permissão ${caminho(PERM.cliente_vencido)}.`;
+}
+
+/* ---------- custo zerado e margem mínima ---------- */
+
+/** Margem bruta em % (pura), como o desktop: o acréscimo do cliente e da forma sai do líquido; líquido zero = 100. */
+function margemBruta({ liquido, custo, acrescimo = 0 }) {
+	const base = num(liquido) - (num(liquido) * num(acrescimo)) / 100;
+	return base ? arred(((base - num(custo)) / base) * 100, 4) : 100;
+}
+
+/**
+ * Ao finalizar, só com os produtos (na OS também): custo zerado e margem mínima da empresa. O custo é o gravado no item; o
+ * item novo, com a unidade trocada ou gravado com custo zero usa o custo atual do cadastro.
+ */
+async function custoMargem(req, conf, { codigo = 0, cab, produtos }, erros, transaction) {
+	const lista = (produtos || []).filter((p) => p.produto);
+	if (!lista.length) return;
+	const e = await linhaDe('empresas', ['CUSTO_ZERADO', 'MARGEM_MIN'], 'WHERE FILIAL = :filial', { filial: num(cab.FILIAL) });
+	const minima = num(e.MARGEM_MIN);
+	const gravados = codigo ? await consultar(`SELECT SEQUENCIA s, PRODUTO p, ITEM_UNID iu, FATOR_QTDE fq, CUSTO_MEDIO cm, APROVADO ap FROM ${prin()}.pro_orca WHERE ORCAMENTO = :codigo`, { codigo }, transaction) : [];
+	const codigos = [...new Set(lista.map((p) => p.produto))];
+	const cadastro = await custoItem.carregar({ produtos: codigos }, transaction);
+	const padroes = await unidadesDeVenda(codigos);
+	const itens = lista.map((p) => {
+		const g = gravados.find((x) => num(x.s) === p.sequencia && num(x.p) === p.produto);
+		const mesma = g && (!p.unidade || p.unidade.item === num(g.iu));
+		const fatorQtde = num(p.unidade && p.unidade.fq) || num(g && g.fq) || num((padroes.get(p.produto) || {}).fq) || 1;
+		const custo = mesma && num(g.cm) > 0 ? num(g.cm) : custoItem.custoDoItem(cadastro.produtos.get(p.produto), { indice: cadastro.indice, fatorQtde }).custo_medio;
+		return { produto: p.produto, quantidade: num(p.quantidade), liquido: num(p.bruto) - num(p.desconto), custo, aprovado: String((g && g.ap) || 'A').toUpperCase() };
+	});
+
+	const zerados = [...new Set(itens.filter((i) => !['R', 'T'].includes(i.aprovado) && i.custo <= 0).map((i) => i.produto))];
+	if (zerados.length) {
+		const nomes = await nomesDosProdutos(zerados);
+		const motivos = zerados.map((p) => `${p} - ${nomes.get(p) || 'produto'}: custo médio zero no cadastro.`);
+		if (nao(e.CUSTO_ZERADO)) erros.push(...motivos, 'A empresa não finaliza venda com produto de custo médio zero (Empresas > Parâmetros da empresa > Regras das telas).');
+		else pedir(conf, { chave: 'custo', titulo: 'Produtos com custo zerado', motivos, texto: 'Finalizar mesmo assim', log: `finalizado com produtos de custo médio zero (${zerados.join(', ')})` });
+	}
+
+	if (!(minima > 0)) return;
+	const naMargem = itens.filter((i) => ['A', 'P', 'D'].includes(i.aprovado));
+	if (!naMargem.length) return;
+	const [c] = await consultar(`SELECT PERC_ACRESC a FROM ${pub()}.cad_clie WHERE CODIGO = :cliente`, { cliente: num(cab.CLIENTE) }, transaction);
+	const [f] = num(cab.FORMA_PAGAMENTO) ? await consultar(`SELECT ACRESCIMO a FROM ${pub()}.cad_fpgt WHERE CODIGO = :forma`, { forma: num(cab.FORMA_PAGAMENTO) }, transaction) : [];
+	const margem = margemBruta({
+		liquido: naMargem.reduce((t, i) => t + i.liquido, 0), custo: naMargem.reduce((t, i) => t + i.custo * i.quantidade, 0),
+		acrescimo: num(c && c.a) + num(f && f.a),
+	});
+	if (margem >= minima - 0.005) return;
+	if (!(await pode(PERM.margem_minima, req))) {
+		// Sem o valor da margem: quem não pode finalizar abaixo do mínimo pode também não poder ver custos
+		erros.push(`A margem bruta dos produtos está abaixo do mínimo da empresa (${pct(minima)}). Reveja os preços e descontos, ou peça a permissão ${caminho(PERM.margem_minima)}.`);
+		return;
+	}
+	pedir(conf, {
+		chave: 'margem', titulo: 'Margem abaixo do mínimo', motivos: [`A margem bruta dos produtos é ${pct(margem)} e o mínimo da empresa é ${pct(minima)}.`],
+		texto: 'Finalizar mesmo assim', log: `finalizado com a margem bruta de ${pct(margem)}, abaixo do mínimo de ${pct(minima)}`,
+	});
+}
+
 /* ---------- bloqueio do cliente ---------- */
 
 const pctDesconto = (itens) => {
@@ -246,7 +365,10 @@ async function avisosBloqueio(dados, etapa) {
 	return r.bloqueado || r.aviso ? motivosClaros(r.motivos) : [];
 }
 
-/** GET /pedidos_venda/situacao_cliente?cliente=&filial= — carteira e avisos do cliente escolhido no formulário. */
+/**
+ * GET /pedidos_venda/situacao_cliente?cliente=&filial=&tipo=&orcamento= — carteira, orçamento vencido (tipo 1, o padrão) e
+ * avisos do cliente escolhido no formulário.
+ */
 async function situacaoCliente(req, res) {
 	try {
 		if (!(await pode({ codigo: '017.05' }, req)) && !(await pode({ codigo: '017.06' }, req))) {
@@ -256,7 +378,11 @@ async function situacaoCliente(req, res) {
 		if (!cliente) return res.status(422).json({ message: 'Informe o cliente.', erros: ['Informe o cliente.'] });
 		const recusa = await carteira(req, cliente);
 		// Cliente de outra carteira: só a recusa, sem a situação financeira dele
-		if (recusa) return res.json({ permitido: false, message: recusa, avisos: [] });
+		if (recusa) return res.json({ permitido: false, titulo: 'Cliente de outro vendedor', message: recusa, avisos: [] });
+		if (String(req.query.tipo || '1') === '1') {
+			const outro = await clienteVencido(req, { cliente, codigo: num(req.query.orcamento), hoje: require('./pedido_venda').interno.agora().data });
+			if (outro) return res.json({ permitido: false, titulo: 'Cliente com orçamento vencido', message: outro, avisos: [] });
+		}
 		const avisos = await avisosBloqueio({ cab: { CLIENTE: cliente, FILIAL: num(req.query.filial), VENDEDOR: num(req.userId) } }, 'orcamento_inicio');
 		res.json({ permitido: true, message: '', avisos });
 	} catch (erro) {
@@ -266,5 +392,6 @@ async function situacaoCliente(req, res) {
 }
 
 module.exports = {
-	PERM, nova, responder, textoLog, carteira, validade, vencido, estoque, semEstoque, bloqueioFinalizar, avisosBloqueio, situacaoCliente,
+	PERM, caminho, nova, responder, textoLog, carteira, validade, vencido, estoque, semEstoque, bloqueioFinalizar, avisosBloqueio, situacaoCliente,
+	unidade, clienteVencido, custoMargem, margemBruta,
 };

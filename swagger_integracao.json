@@ -15743,7 +15743,7 @@
         "tags": [
           "Pedidos de venda"
         ],
-        "description": "Registro com cliente, entrega, produtos, serviços, parcelas, observações, histórico de status (log_status), se já tem algo faturado ou separado, a oportunidade do CRM que o gerou (<code>crm</code>, <code>crm_descricao</code>) e as permissões do usuário. Exige a permissão de consulta da tela em que o registro aparece.<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "description": "null0<br><br>Permissão do usuário de integração: <b>019.03</b>.",
         "parameters": [
           {
             "name": "id",
@@ -15827,7 +15827,26 @@
         "tags": [
           "Pedidos de venda"
         ],
-        "description": "Situação do cliente escolhido no orçamento ou na OS: ?cliente=&filial=. Resposta: <code>permitido</code> (false quando o cliente é da carteira de outro vendedor e o usuário não tem a 001.18, com o caminho em <code>message</code>) e <code>avisos</code> (motivos do bloqueio de venda, quando a etapa \"Início do orçamento\" está marcada nos parâmetros de bloqueio; só informa). Exige 017.05 ou 017.06.<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "description": "Situação do cliente escolhido no orçamento ou na OS: ?cliente=&filial=&tipo=&orcamento=. Resposta: <code>permitido</code> (false quando o cliente é da carteira de outro vendedor e o usuário não tem a 001.18 ou, no tipo 1, quando tem orçamento em aberto vencido, o parâmetro manda verificar e falta a 017.71; <code>titulo</code> e <code>message</code> explicam) e <code>avisos</code> (motivos do bloqueio de venda, quando a etapa \"Início do orçamento\" está marcada nos parâmetros de bloqueio; só informa). Exige 017.05 ou 017.06.<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Consultar - Pedidos de venda"
+      }
+    },
+    "/pedidos_venda/enderecos_cliente": {
+      "get": {
+        "tags": [
+          "Pedidos de venda"
+        ],
+        "description": "Endereços do cliente para a entrega do orçamento: ?cliente=. Resposta: <code>padrao</code> (\"entrega\" quando o cadastro tem endereço de entrega, senão \"principal\"), <code>principal</code> e <code>entrega</code> (null sem ele), cada um com cep, endereco, numero, complemento, bairro, cidade, estado e codigo_ibge. Exige 017.05, 017.06 ou 019.05; cliente de outro vendedor exige 001.18.<br><br>Permissão do usuário de integração: <b>019.03</b>.",
         "responses": {
           "default": {
             "description": ""
@@ -16255,7 +16274,7 @@
         "tags": [
           "Pedidos de venda"
         ],
-        "description": "Demonstrativo da comissão marketplace do pedido (só leitura, como o \"Comissão Marketplace...\" do desktop): quadro do pedido (valor de venda e frete), comissões e tarifas com a origem de cada linha (regra, planilha do desktop, lançamento manual ou planilha importada na web; a planilha vale sobre a regra, que aparece como previsto), quadro do frete, custo (quantidade × custo médio), resultado e margem. Exige 696.01 e a consulta do registro; 404 para registro não liberado.<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "description": "null1<br><br>Permissão do usuário de integração: <b>019.03</b>.",
         "parameters": [
           {
             "name": "id",
@@ -16500,7 +16519,7 @@
         "tags": [
           "Pedidos de venda"
         ],
-        "description": "null1<br><br>Permissão do usuário de integração: <b>019.03</b>.",
+        "description": "Se alguma empresa liberada ao usuário tem a assinatura eletrônica ligada . Orçamentos e pedidos só mostram o item \"Assinatura eletrônica\" com ela ativa, como o desktop.<br><br>Permissão do usuário de integração: <b>019.03</b>.",
         "responses": {
           "200": {
             "description": "OK"

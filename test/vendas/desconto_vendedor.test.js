@@ -105,6 +105,7 @@ const COLUNAS = {
 };
 
 let negadas;
+let custoCadastro;
 let parametro;
 let itens;
 beforeEach(() => {
@@ -112,6 +113,7 @@ beforeEach(() => {
 	banco.regras = [];
 	banco.gravacoes = [];
 	negadas = ['017.14'];
+	custoCadastro = 60;
 	// Limite de 3% ligado na empresa 1
 	parametro = [{ a: 'S', m: '3.00' }];
 	// Item gravado: 2 × 95 (preço do cliente) com 9,50 de desconto = 5% do vendedor
@@ -126,6 +128,8 @@ beforeEach(() => {
 	quando(/FROM teste_principal\.empresas e WHERE/, [{ v: 2, u: 2 }]);
 	quando(/FROM teste_publico\.cad_prod p WHERE p\.CODIGO IN/, [{ c: 4, i: 'N', u: 'N' }]);
 	quando(/FROM teste_publico\.unid_prod WHERE PRODUTO IN/, [{ p: 4, item: 1, sigla: 'UN', fv: 1, ps: 'S' }]);
+	// Custo do cadastro: sem ele, finalizar pediria a confirmação de custo zerado (travas do orçamento)
+	quando(/CUSTO_MEDIO cm, ULT_CUSTO/, () => [{ c: 4, cm: custoCadastro, uc: custoCadastro, ix: 'N' }]);
 	quando(/FROM teste_publico\.prod_tabprecos t WHERE/, [{ p: 4, tab: 1, preco: 100, promo: 0, pm: 'N', vp: null, pmin: 0, pminp: 0 }]);
 	quando(/FROM teste_publico\.tab_precos WHERE CODIGO IN/, [{ c: 1, d: 'Varejo' }]);
 	// Registro 10 em aberto, da empresa 1, com a transação 5 gravada (impostos simulados: total 0, sem parcelas)
