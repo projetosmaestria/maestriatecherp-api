@@ -1,0 +1,13 @@
+{
+  "titulo": "CT-e: transmissão em lote",
+  "descricao": "Agora dá para transmitir vários CT-e de uma vez pelo SAX Web. Marque os CT-e na lista (até 100 por vez) e use o botão \"Em lote\".\nConferência antes de enviar: o sistema separa os que estão prontos e mostra o motivo dos que ficam de fora, como falta da carga ou CT-e já autorizado.\nResultado de cada um: os CT-e são enviados um por vez, com o resultado na hora e o link do DACTE. Use \"Parar\" para encerrar depois do CT-e que está sendo enviado.\nTambém em lote: consultar na SEFAZ, recuperar o XML e imprimir a relação de divergências em PDF.\nOnde fica: Venda e Faturamento > CT-e.\nPermissões: 471.01 para abrir, 471.02 para transmitir e 471.03 para a relação de divergências, além da 033.20.",
+  "modulo": 1,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-consulta-de-ct-e/",
+  "imagens": [
+    "1.png",
+    "2.png",
+    "3.png"
+  ]
+}

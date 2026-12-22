@@ -1098,5 +1098,5 @@ async function buscarPedidos(q, req) {
 module.exports = {
 	ErroOrdem, SITUACOES_PEDIDO, SITUACOES_OS, situacaoAceita,
 	normalizarEntrada, validar, calcularDatas, normalizarTempo, normalizarCodigoProducao, escalarEstrutura, lerDataHora, formatarDataHora,
-	carregar, montar, criar, alterar, auditar, registroParaLog, criarOrdem, alterarOrdem, preparar, edicao, buscarPedidos, buscarEtapas, componentesInfo, lerAtual,
+	carregar, montar, criar, alterar, auditar, registroParaLog, criarOrdem, alterarOrdem, preparar, edicao, buscarPedidos, buscarEtapas, componentesInfo, lerAtual, produtoNaEstrutura,
 };
