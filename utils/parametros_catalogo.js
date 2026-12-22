@@ -485,6 +485,16 @@ const IMOBILIARIA_SISTEMA = {
 	PORTA_EXTERNO_SHOPPING: { tipo: 'texto', max: 10, rotulo: 'Shopping: porta da base externa', ajuda: 'Porta do servidor de banco de dados da base externa do shopping (em branco, 3306).' },
 };
 
+// Shopping (Parametros.pas, aba do Shopping; FuncoesShopping.pas, u_cadastroOrdensFaturCondominio.pas e u_consultaOrdensChamadaCapital.pas)
+// SERV_CONDOMINIO e SERV_PUBLICIDADE não aceitam nulo no banco (zero: true)
+const SERVICO = { tipo: 'cadastro', cadastro: 'servico', min: 0, max: 999999999 };
+const SHOPPING_SISTEMA = {
+	SERV_CONDOMINIO: { ...SERVICO, zero: true, rotulo: 'Serviço do condomínio', ajuda: 'Serviço usado nas notas da ordem de faturamento do tipo Condomínio do Shopping: define os impostos e o nome do item da nota. Também separa o que é condomínio nos relatórios de recebimento do Shopping. Em branco, a ordem de faturamento de condomínio não pode ser gravada.' },
+	SERV_PUBLICIDADE: { ...SERVICO, zero: true, rotulo: 'Serviço da publicidade (fundo de promoção)', ajuda: 'Serviço usado nas notas da ordem de faturamento do tipo Publicidade do Shopping: define os impostos e o nome do item da nota. Também separa o que é publicidade nos relatórios de recebimento do Shopping. Em branco, a ordem de faturamento de publicidade não pode ser gravada.' },
+	SERV_CHAMADACAPITAL: { ...SERVICO, rotulo: 'Serviço da chamada de capital', ajuda: 'Serviço usado na chamada de capital, a cobrança dos proprietários dos boxes conforme o coeficiente e a quota de cada um. Em branco, a ordem de chamada de capital não pode ser gravada.' },
+	CLIENTE_DIFER_CHAMADACAPITAL: { tipo: 'cadastro', cadastro: 'cliente', min: 0, max: 999999999, rotulo: 'Cliente da diferença da chamada de capital', ajuda: 'Quando a soma calculada para os proprietários não fecha com o valor da ordem de chamada de capital (arredondamento ou coeficientes que não somam o total), a diferença é somada à cobrança deste cliente. Ele precisa estar entre os cobrados na ordem (o cliente do cadastro de um dos proprietários dos boxes). Em branco, ou se o cliente não estiver na ordem, a diferença não é cobrada de ninguém.' },
+};
+
 // Cotações de compra (Compras > Cotações; VENDAS/CadCotacao.pas e Cotacao.pas do desktop). Os marcados com
 // tabela: 'empresa_parametros' são só do SAX Web e ficam em principal.empresa_parametros (padrao = valor sem linha gravada)
 const COTACOES_SISTEMA = {
@@ -1205,6 +1215,8 @@ const ASSUNTOS = {
 	planilha_estoque: { rotulo: 'Estoque: planilha do estoque geral', icone: 'fa-table', sistema: PLANILHA_SISTEMA, empresa: PLANILHA_EMPRESA },
 	necessidade_compra: { rotulo: 'Compras: necessidade de compra', icone: 'fa-cart-arrow-down', sistema: NECESSIDADE_SISTEMA, empresa: NECESSIDADE_EMPRESA },
 	imobiliaria: { rotulo: 'Imobiliária', icone: 'fa-building', sistema: IMOBILIARIA_SISTEMA },
+	// modulo: o assunto só aparece com o módulo liberado (utils/modulos_cliente.js)
+	shopping: { rotulo: 'Shopping', icone: 'fa-store', modulo: 'shopping', sistema: SHOPPING_SISTEMA },
 	projetos: { rotulo: 'Projetos (obras)', icone: 'fa-hard-hat', sistema: PROJETOS_SISTEMA },
 	veiculos: { rotulo: 'Veículos e ordens de serviço de veículos', icone: 'fa-car', sistema: VEICULOS_SISTEMA, empresa: VEICULOS_EMPRESA },
 	// Integração Magento 2 (desktop _Shared/integracoes/magento2/uIntegracaoMagento2.pas): não tem ZCAD_EMPR* próprio (a

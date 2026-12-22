@@ -141,10 +141,13 @@ module.exports.read = async function (req, res) {
 /** GET /imovel/:id/resumo — prévia da listagem (blocos de locação, contrato e reajuste conforme as permissões). */
 module.exports.resumo = async function (req, res) {
 	try {
-		const [locacao, contrato, reajuste] = await Promise.all(['449.01', '448.01', '454.01'].map((c) => helper.verificarPermissao(c, req.userId)));
-		const dados = await imoveis.resumo(id(req), await filiais.permitidas(req), { locacao, contrato, reajuste });
+		const [locacao, contrato, reajuste, locacaoShopping] = await Promise.all(['449.01', '448.01', '454.01', '706.01'].map((c) => helper.verificarPermissao(c, req.userId)));
+		const dados = await imoveis.resumo(id(req), await filiais.permitidas(req), { locacao, contrato, reajuste, locacao_shopping: locacaoShopping });
 		const aviso = (codigo, item) => `Sem permissão. Solicite a liberação em: Parâmetros e Configurações > Colaboradores > Permissões de Acesso > Aba Imobiliária > ${item} > Marcar Consultar (${codigo})`;
-		if (dados.locacao.bloqueado) dados.locacao.mensagem = aviso('449.01', 'Contratos > 449 - Contrato de Locação');
+		if (dados.locacao.bloqueado) {
+			dados.locacao.mensagem = aviso('449.01', 'Contratos > 449 - Contrato de Locação');
+			if (dados.locacao.shopping) dados.locacao.mensagem += ' ou Aba Shopping > Locações > 706 - Consulta Locação > Marcar Consulta (706.01)';
+		}
 		if (dados.contrato_adm && dados.contrato_adm.bloqueado) dados.contrato_adm.mensagem = aviso('448.01', 'Contratos > 448 - Contrato de Administração');
 		if (dados.reajuste.bloqueado) dados.reajuste.mensagem = aviso('454.01', 'Contratos > 449 - Contrato de Locação > 454 - Reajuste de Aluguel');
 		res.json(dados);
