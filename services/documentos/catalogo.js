@@ -32,6 +32,13 @@ const TIPOS = {
 		nome: 'Termo de abertura/encerramento do livro fiscal', modulo: 'Contábil e Escrita', provedor: 'livro_fiscal', semRegistro: true,
 		grupos: ['Empresa', 'Termo do livro fiscal', 'Página'], blocos: ['cabecalho_empresa', 'termo_livro_fiscal', 'rodape_pagina'],
 	},
+	// Financeiro > Recebimentos > Cobrança > Recibo personalizado (provedores/recebimento.js): no lugar do relatório FR3 da
+	// empresa no SAX desktop. A prévia do editor usa dados de exemplo
+	recibo_recebimento: {
+		nome: 'Recibo de recebimento', modulo: 'Financeiro', provedor: 'recebimento', semRegistro: true,
+		grupos: ['Empresa', 'Cliente', 'Recebimento', 'Títulos recebidos', 'Formas de pagamento', 'Parcelas em aberto', 'Assinaturas', 'Página'],
+		blocos: ['cabecalho_empresa', 'dados_cliente', 'recibo_recebimento', 'assinaturas', 'rodape_pagina'], listas: ['titulos', 'formas', 'em_aberto'],
+	},
 };
 
 /** Listas que se repetem: nome do data-repetir → nome da variável de cada linha. */
@@ -57,13 +64,17 @@ const LISTAS = {
 	parcelas_servico: { escopo: 'parcela_servico', rotulo: 'Parcela de serviço', plural: 'Parcelas de serviço' },
 	// Previsão de viagem do orçamento/pedido (previsao_viagem_orcamento), uma linha por tipo de veículo (chamado 51693)
 	viagens: { escopo: 'viagem', rotulo: 'Viagem prevista', plural: 'Viagens previstas', tipos: ['orcamento_venda', 'pedido_venda'] },
+	// Recibo de recebimento: títulos da baixa, formas de pagamento e parcelas do cliente ainda em aberto
+	titulos: { escopo: 'titulo', rotulo: 'Título recebido', plural: 'Títulos recebidos', tipos: ['recibo_recebimento'] },
+	formas: { escopo: 'forma', rotulo: 'Forma de pagamento', plural: 'Formas de pagamento', tipos: ['recibo_recebimento'] },
+	em_aberto: { escopo: 'aberta', rotulo: 'Parcela em aberto', plural: 'Parcelas em aberto', tipos: ['recibo_recebimento'] },
 };
 // Nome da lista de produtos conforme o tipo (na OS são as peças; na devolução, os itens devolvidos)
 const ROTULO_ITENS = { ordem_servico: ['Peça (produto)', 'Peças (produtos)'], devolucao_venda: ['Item devolvido', 'Itens devolvidos'] };
 
 /** Listas do tipo, com o nome certo dos itens. */
 function listas(tipo) {
-	return Object.entries(LISTAS).filter(([, l]) => !l.tipos || l.tipos.includes(tipo)).map(([chave, l]) => {
+	return Object.entries(LISTAS).filter(([chave, l]) => (!l.tipos || l.tipos.includes(tipo)) && (!TIPOS[tipo] || !TIPOS[tipo].listas || TIPOS[tipo].listas.includes(chave))).map(([chave, l]) => {
 		const r = chave === 'itens' && ROTULO_ITENS[tipo];
 		return { chave, escopo: l.escopo, rotulo: r ? r[0] : l.rotulo, plural: r ? r[1] : l.plural, pai: l.pai || null };
 	});
@@ -666,6 +677,53 @@ const GRUPOS = [
 		['termo.data_extenso', 'Data do termo por extenso', 'data_extenso', '', { fonte: 'termo.data' }],
 		['termo.local_data', 'Local e data', 'texto', 'Cidade da empresa e a data do termo por extenso ("Maringá, 12 de dezembro de 2026").'],
 	] },
+	{ grupo: 'Recebimento', tipos: ['recibo_recebimento'], ajuda: 'Totais da baixa: os títulos do mesmo cliente recebidos juntos.', itens: [
+		['recebimento.valor_pago', 'Valor recebido', 'moeda'],
+		['recebimento.valor_pago_extenso', 'Valor recebido por extenso', 'extenso', '', { fonte: 'recebimento.valor_pago' }],
+		['recebimento.data', 'Data do recebimento', 'data'],
+		['recebimento.data_extenso', 'Data do recebimento por extenso', 'data_extenso', '', { fonte: 'recebimento.data' }],
+		['recebimento.local_data', 'Local e data do recebimento', 'texto', 'Cidade da empresa e a data do recebimento por extenso.'],
+		['recebimento.documentos', 'Documentos recebidos', 'texto', 'Documento e parcela de cada título, separados por vírgula.'],
+		['recebimento.quantidade', 'Quantidade de títulos', 'inteiro'],
+		['recebimento.valor', 'Valor dos títulos', 'moeda', 'Soma dos títulos, antes dos juros e descontos.'],
+		['recebimento.acrescimos', 'Juros, multa e acréscimos', 'moeda'],
+		['recebimento.desconto', 'Descontos', 'moeda'],
+		['recebimento.formas', 'Formas de pagamento', 'texto', 'Todas numa linha, com o troco quando houver ("Dinheiro R$ 100,00, Pix R$ 50,00").'],
+		['recebimento.troco', 'Troco', 'moeda'],
+		['recebimento.credito_gerado', 'Crédito gerado para o cliente', 'moeda'],
+		['recebimento.em_aberto_quantidade', 'Quantidade de parcelas em aberto', 'inteiro'],
+		['recebimento.em_aberto_valor', 'Valor das parcelas em aberto', 'moeda'],
+		['recebimento.historico', 'Histórico do título', 'texto', 'Histórico do primeiro título da baixa.'],
+		['recebimento.caixa', 'Caixa', 'texto', 'Só quando o recebimento foi no caixa.'],
+		['recebimento.codigo', 'Código do título', 'texto'],
+		['recebimento.baixa', 'Código da baixa', 'texto'],
+	] },
+	{ grupo: 'Títulos recebidos', tipos: ['recibo_recebimento'], lista: 'titulos', ajuda: 'Use dentro de uma linha marcada com "Repetir para cada título recebido".', itens: [
+		['titulo.documento', 'Documento', 'texto'],
+		['titulo.parcela', 'Parcela', 'inteiro'],
+		['titulo.emissao', 'Lançamento', 'data'],
+		['titulo.vencimento', 'Vencimento', 'data'],
+		['titulo.valor', 'Valor', 'moeda'],
+		['titulo.juros', 'Juros', 'moeda'],
+		['titulo.multa', 'Multa', 'moeda'],
+		['titulo.acrescimos', 'Juros, multa e acréscimos', 'moeda'],
+		['titulo.desconto', 'Desconto', 'moeda'],
+		['titulo.valor_pago', 'Valor pago', 'moeda'],
+		['titulo.historico', 'Histórico', 'texto'],
+		['titulo.codigo', 'Código', 'texto'],
+	] },
+	{ grupo: 'Formas de pagamento', tipos: ['recibo_recebimento'], lista: 'formas', ajuda: 'Use dentro de uma linha marcada com "Repetir para cada forma de pagamento".', itens: [
+		['forma.nome', 'Forma de pagamento', 'texto'],
+		['forma.valor', 'Valor', 'moeda'],
+		['forma.detalhe', 'Detalhe', 'texto', 'Nome do cartão, número do cheque ou conta.'],
+	] },
+	{ grupo: 'Parcelas em aberto', tipos: ['recibo_recebimento'], lista: 'em_aberto', ajuda: 'Use dentro de uma linha marcada com "Repetir para cada parcela em aberto" (até 30, pelo vencimento).', itens: [
+		['aberta.documento', 'Documento', 'texto'],
+		['aberta.parcela', 'Parcela', 'inteiro'],
+		['aberta.vencimento', 'Vencimento', 'data'],
+		['aberta.valor', 'Valor', 'moeda'],
+		['aberta.codigo', 'Código', 'texto'],
+	] },
 	{ grupo: 'Página', pagina: true, ajuda: 'Use no cabeçalho ou no rodapé: o número muda em cada página do PDF.', itens: [
 		['pagina.numero', 'Número da página', 'pagina'],
 		['pagina.total', 'Total de páginas', 'pagina'],
@@ -802,6 +860,9 @@ const TERMO_DEVOLUCAO = `<h3 style="text-align:center">TERMO DE DEVOLUÇÃO Nº 
 // Texto padrão do termo do livro fiscal (o mesmo usado quando a empresa não tem modelo)
 const TERMO_LIVRO_FISCAL = require('./provedores/livro_fiscal_texto');
 
+// Recibo de recebimento: ponto de partida do modelo
+const RECIBO_RECEBIMENTO = require('./provedores/recibo_recebimento_texto');
+
 const BLOCOS = [
 	{ chave: 'cabecalho_empresa', nome: 'Cabeçalho da empresa com logomarca', icone: 'fa-building', html: CABECALHO_EMPRESA },
 	{ chave: 'dados_cliente', nome: 'Dados do cliente', icone: 'fa-user', html: DADOS_CLIENTE },
@@ -818,6 +879,7 @@ const BLOCOS = [
 	{ chave: 'assinaturas', nome: 'Assinaturas (empresa e cliente)', icone: 'fa-signature', html: ASSINATURAS },
 	{ chave: 'testemunhas', nome: 'Testemunhas', icone: 'fa-user-friends', html: TESTEMUNHAS, tipos: ['contrato_venda'] },
 	{ chave: 'termo_livro_fiscal', nome: 'Termo de abertura/encerramento (texto padrão)', icone: 'fa-book', html: TERMO_LIVRO_FISCAL, tipos: ['termo_livro_fiscal'] },
+	{ chave: 'recibo_recebimento', nome: 'Recibo com os títulos e as formas de pagamento', icone: 'fa-receipt', html: RECIBO_RECEBIMENTO, tipos: ['recibo_recebimento'] },
 	{ chave: 'rodape_pagina', nome: 'Rodapé com "Página X de Y"', icone: 'fa-shoe-prints', html: RODAPE_PAGINA, area: 'rodape' },
 ];
 

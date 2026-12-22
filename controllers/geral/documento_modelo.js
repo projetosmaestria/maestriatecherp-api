@@ -7,6 +7,7 @@ const { formatar } = require('../../services/documentos/formatar');
 const modelos = require('../../services/documentos/modelos');
 const venda = require('../../services/documentos/provedores/venda');
 const livroFiscal = require('../../services/documentos/provedores/livro_fiscal');
+const reciboRecebimento = require('../../services/documentos/provedores/recebimento');
 const filtrosModelo = require('./documento_modelo_filtros');
 
 /*
@@ -91,7 +92,8 @@ module.exports.tipos = async function (req, res) {
 
 /** Dados fictícios do tipo (prévia sem registro e exemplos do painel), pelo provedor do tipo. */
 function ficticioDoTipo(tipo, req, filial) {
-	return catalogo.TIPOS[tipo].provedor === 'livro_fiscal' ? livroFiscal.ficticio(req, filial) : venda.ficticio(tipo, req, filial);
+	const provedor = { livro_fiscal: livroFiscal, recebimento: reciboRecebimento }[catalogo.TIPOS[tipo].provedor];
+	return provedor ? provedor.ficticio(req, filial) : venda.ficticio(tipo, req, filial);
 }
 
 /** Exemplos (dados fictícios formatados) de cada variável do tipo, para o painel do editor. */

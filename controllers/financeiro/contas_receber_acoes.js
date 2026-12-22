@@ -6,6 +6,11 @@ const bancoEmpresa = require('../../utils/banco_empresa');
 const receber = require('./contas_receber');
 const rateioServico = require('../../services/financeiro/rateio');
 const situacoes = require('../../services/financeiro/titulo_situacoes');
+const comprovanteServico = require('../../services/financeiro/baixa/comprovante');
+const filiais = require('../../utils/filiais_usuario');
+const modelos = require('../../services/documentos/modelos');
+const motor = require('../../services/documentos/motor');
+const recebimentoDoc = require('../../services/documentos/provedores/recebimento');
 const indiceTitulo = require('../../services/financeiro/indice_titulo');
 
 /*
@@ -22,6 +27,9 @@ const indiceTitulo = require('../../services/financeiro/indice_titulo');
  *   DELETE /contas_receber/:id/historico_cobranca/:hist    102.23  exclui um histórico de cobrança
  *   POST   /contas_receber/:id/duplicar                    102.02  novo título com os dados deste (documento com '*', vencimento e lançamento hoje)
  *   GET    /contas_receber/:id/recibo                      142.02 (baixado) / 102.15 (não baixado)  dados do recibo
+ *   GET    /contas_receber/:id/comprovante                 142.02  dados do comprovante de pagamento (todos os títulos da baixa)
+ *   GET    /contas_receber/:id/recibo/documento            142.02  recibo personalizado (Modelos de documentos) pronto para o PDF
+ *   GET    /contas_receber/recibo_modelos                  102.01  empresas com modelo de recibo personalizado para o usuário
  *
  * Todas seguem as empresas liberadas e a visibilidade do contas a receber (vendedor/departamento, origem e 142.04).
  */
@@ -144,12 +152,12 @@ module.exports.baixa = async function (req, res) {
 			consultar(`SELECT mv.DATA_MVTO data, mv.VALOR valor, mv.CREDITO_DEBITO tipo, TRIM(CONVERT(CAST(mv.HISTORICO AS CHAR CHARACTER SET latin1) USING utf8)) historico, TRIM(cm.NOME) conta,
 				mv.CONCILIADO conciliado FROM ${FIN()}.contas_mvtos x JOIN ${FIN()}.mv_conta mv ON mv.CODIGO = x.MVTO_CONTA LEFT JOIN ${FIN()}.ct_mvto cm ON cm.CODIGO = mv.CONTA
 				WHERE x.CT_PAGAR_RECEB = :codigo AND x.PAGAR_RECEB = 'R' ORDER BY mv.DATA_MVTO, mv.CODIGO`, r),
-			consultar(`SELECT m.DATA data, m.VALOR valor, m.ESPECIE especie, m.COD_MOVCAIXA sessao, TRIM(cx.NOME) caixa
+			consultar(`SELECT m.VALOR valor, m.CREDITO_DEBITO tipo, m.TIPO_RECEBIMENTO especie, m.COD_MOVCAIXA sessao, TRIM(cx.NOME) caixa
 				FROM ${FIN()}.caixas_mvtos x JOIN ${FIN()}.mv_caixa m ON m.CODIGO = x.MVTO_CAIXA LEFT JOIN ${FIN()}.mov_caixa mc ON mc.CODIGO = m.COD_MOVCAIXA
 				LEFT JOIN ${FIN()}.ct_mvto cx ON cx.CODIGO = mc.COD_CX WHERE x.CT_PAGAR_RECEB = :codigo AND x.PAGAR_RECEB = 'R' ORDER BY m.CODIGO`, r).catch(() => []),
 			consultar(`SELECT cc.DATA data, cc.VALOR valor, TRIM(CONVERT(CAST(cc.HISTORICO AS CHAR CHARACTER SET latin1) USING utf8)) historico FROM ${FIN()}.contas_cred x
 				JOIN ${FIN()}.cred_clie cc ON cc.CODIGO = x.CREDITO WHERE x.CT_PAGAR_RECEB = :codigo AND x.PAGAR_RECEB = 'R'`, r).catch(() => []),
-			consultar(`SELECT ch.NUMERO numero, ch.VALOR valor, ch.VENCIMENTO vencimento, TRIM(ch.EMITENTE) emitente FROM ${FIN()}.contas_cheques x
+			consultar(`SELECT TRIM(ch.NUM_CHEQUE) numero, ch.VALOR valor, ch.VENCIMENTO vencimento, TRIM(ch.EMITENTE) emitente FROM ${FIN()}.contas_cheques x
 				JOIN ${FIN()}.cheques ch ON ch.CODIGO = x.CHEQ_EMIT_RECEB WHERE x.CT_PAGAR_RECEB = :codigo AND x.PAGAR_RECEB = 'R' AND x.EMIT_RECEB = 'R'`, r).catch(() => []),
 			consultar(`SELECT cm.VALOR_BRUTO valor, cm.DATA_LANCAMENTO data FROM ${FIN()}.contas_cartoes x JOIN ${FIN()}.cartao_mvtos cm ON cm.CODIGO = x.CARTAO WHERE x.CT_RECEB = :codigo`, r).catch(() => []),
 		]);
@@ -157,7 +165,8 @@ module.exports.baixa = async function (req, res) {
 			data_pagamento: dataIso(t.DATA_PGTO), valor: r2(t.VALOR), valor_pago: r2(t.VALOR_PAGO), juros: r2(t.JUROS), desconto: r2(t.DESCONTO),
 			multa: r2(t.VALOR_MULTA), acrescimo: r2(t.ACRESCIMO), caixa: n(t.COD_CAIXA) > 0,
 			contas: contas.map((c) => ({ data: dataIso(c.data), valor: r2(c.valor), tipo: c.tipo, historico: c.historico || '', conta: c.conta || '', conciliado: c.conciliado === 'S' })),
-			lancamentos_caixa: caixa.map((c) => ({ data: dataIso(c.data), valor: r2(c.valor), especie: c.especie, sessao: c.sessao, caixa: c.caixa || '' })),
+			// mv_caixa não tem data: vale a do recebimento
+			lancamentos_caixa: caixa.map((c) => ({ data: dataIso(t.DATA_PGTO), valor: r2(c.valor), tipo: c.tipo, especie: c.especie, sessao: c.sessao, caixa: c.caixa || '' })),
 			creditos: creditos.map((c) => ({ data: dataIso(c.data), valor: r2(c.valor), historico: c.historico || '' })),
 			cheques: cheques.map((c) => ({ numero: c.numero, valor: r2(c.valor), vencimento: dataIso(c.vencimento), emitente: c.emitente || '' })),
 			cartoes: cartoes.map((c) => ({ data: dataIso(c.data), valor: r2(c.valor) })),
@@ -382,6 +391,63 @@ module.exports.recibo = async function (req, res) {
 	} catch (erro) {
 		console.error('Recibo do contas a receber:', erro);
 		res.status(500).json({ message: 'Erro ao montar o recibo.' });
+	}
+};
+
+/** Comprovante do título da rota (142.02), só com o que o usuário pode ver; responde o erro e devolve null. */
+async function comprovanteDaRota(req, res) {
+	if (!(await exigir(req, res, PERMISSOES.reciboBaixado))) return null;
+	const t = await tituloDaRota(req, res);
+	if (!t) return null;
+	if (!recebido(t)) { res.status(409).json({ message: 'Este título ainda não foi recebido: o comprovante sai depois da baixa.' }); return null; }
+	const [permitidas, acesso, condicaoFilial] = await Promise.all([filiais.permitidas(req), receber.acessoRecebimentos(req), filiais.condicao(req, 'r.FILIAL')]);
+	return comprovanteServico.montar(t, {
+		visivel: (x) => (permitidas === null || permitidas.includes(n(x.FILIAL))) && receber.tituloLiberado(acesso, x),
+		condicaoAbertas: `${condicaoFilial}${receber.condicaoAcesso(acesso, 'r')}`,
+	});
+}
+
+/** GET /contas_receber/:id/comprovante — comprovante de pagamento (relatorioComprovanteReceb80col.fr3). Só leitura. */
+module.exports.comprovante = async function (req, res) {
+	try {
+		const c = await comprovanteDaRota(req, res);
+		if (!c) return;
+		const dados = await recebimentoDoc.dados(c);
+		res.json({ ...c, empresa: dados.empresa, cliente: dados.cliente, extenso: extenso(c.totais.pago), local_data: dados.recebimento.local_data });
+	} catch (erro) {
+		console.error('Comprovante de pagamento:', erro);
+		res.status(500).json({ message: 'Erro ao montar o comprovante de pagamento.' });
+	}
+};
+
+/** GET /contas_receber/:id/recibo/documento?modelo= — recibo no modelo da empresa (HTML pronto para o PDF). */
+module.exports.reciboDocumento = async function (req, res) {
+	try {
+		const c = await comprovanteDaRota(req, res);
+		if (!c) return;
+		const [modelo, disponiveis] = await Promise.all([modelos.escolher(req, recebimentoDoc.TIPO, c.filial, req.query.modelo), modelos.disponiveis(req, recebimentoDoc.TIPO, c.filial)]);
+		const titulo = `Recibo ${c.titulos.length === 1 ? c.titulos[0].documento || c.codigo : c.codigo}`;
+		const montado = motor.montar(modelo, recebimentoDoc.TIPO, await recebimentoDoc.dados(c), titulo);
+		res.json({
+			html: montado.html, orientacao: montado.orientacao, titulo, nome_arquivo: `recibo-${c.codigo}`,
+			modelo: { codigo: modelo.codigo, descricao: modelo.descricao },
+			modelos: disponiveis.map((m) => ({ codigo: m.codigo, descricao: m.descricao, padrao: m.padrao })),
+		});
+	} catch (erro) {
+		if (erro instanceof modelos.ErroModelo) return res.status(erro.tipo === 'nao_encontrado' ? 404 : 422).json({ message: erro.message });
+		console.error('Recibo personalizado:', erro);
+		res.status(500).json({ message: 'Erro ao montar o recibo personalizado.' });
+	}
+};
+
+/** GET /contas_receber/recibo_modelos — empresas com modelo de recibo que o usuário pode usar (0 = todas as empresas). */
+module.exports.reciboModelos = async function (req, res) {
+	try {
+		const acesso = await receber.acessoRecebimentos(req);
+		res.json({ filiais: acesso.permitido ? await modelos.empresasComModelo(req, recebimentoDoc.TIPO) : [] });
+	} catch (erro) {
+		console.error('Modelos de recibo:', erro);
+		res.status(500).json({ message: 'Erro ao consultar os modelos de recibo.' });
 	}
 };
 

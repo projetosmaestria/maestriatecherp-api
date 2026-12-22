@@ -93,6 +93,11 @@ router.get('/permissao/:acao', verificarjwt, (req, res) => {
 });
 
 /* Vínculo ProJuris do título (Mais ações; controllers/financeiro/contas_receber_projuris.js) */
+router.get('/recibo_modelos', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro']
+	   #swagger.description = 'Empresas com modelo de recibo de recebimento que o usuário pode usar (0 = modelo de todas as empresas).' */
+	acoes.reciboModelos(req, res);
+});
 router.get('/:id/projuris', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro']
 	   #swagger.description = 'Vínculo do título com o ProJuris (título e parcela, data da baixa enviada, pendência na fila e a parcela como está no ProJuris). Visibilidade do contas a receber (102.01).' */
@@ -157,6 +162,17 @@ router.post('/:id/historico_cobranca', verificarjwt, (req, res) => acoes.incluir
 router.delete('/:id/historico_cobranca/:hist', verificarjwt, (req, res) => acoes.excluirHistoricoCobranca(req, res));
 router.post('/:id/duplicar', verificarjwt, (req, res) => acoes.duplicar(req, res));
 router.get('/:id/recibo', verificarjwt, (req, res) => acoes.recibo(req, res));
+router.get('/:id/comprovante', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro']
+	   #swagger.description = 'Dados do comprovante de pagamento de um título recebido: os títulos do cliente recebidos na mesma baixa, juros, desconto, formas de pagamento, troco e parcelas ainda em aberto. Títulos de empresa não liberada ficam de fora e parcial volta true. 409 se ainda não foi recebido. Exige 142.02.' */
+	acoes.comprovante(req, res);
+});
+router.get('/:id/recibo/documento', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro']
+	   #swagger.description = 'Recibo personalizado (Parâmetros > Modelos de documentos, tipo Recibo de recebimento): HTML pronto para o PDF. Sem modelo, usa o padrão da empresa; 422 quando não há nenhum. 409 se o título ainda não foi recebido. Exige 142.02.' */
+	/* #swagger.parameters['modelo'] = { in: 'query', type: 'string', description: 'Código do modelo.' } */
+	acoes.reciboDocumento(req, res);
+});
 router.get('/:id/anexos', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro']
 	   #swagger.description = 'Anexos do título, sem o conteúdo, e os limites de envio (102.26).' */

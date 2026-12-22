@@ -340,6 +340,16 @@ async function disponiveis(req, tipo, filial) {
 	return linhas.map(formatar);
 }
 
+/** Empresas com algum modelo do tipo que o usuário pode usar: [filial] (0 = modelo de todas as empresas). */
+async function empresasComModelo(req, tipo) {
+	const liberacao = ehSupervisor(req) ? '' : `AND (m.LIBERADO_TODOS = 'S' OR EXISTS (SELECT 1 FROM ${TU()} mu WHERE mu.MODELO_ID = m.ID AND mu.USUARIO_ID = :usuario))`;
+	const linhas = await consultar(`SELECT DISTINCT m.FILIAL f FROM ${T()} m WHERE m.TIPO = :tipo AND m.ATIVO = 'S' ${liberacao}`, { tipo, usuario: n(req.userId) }).catch((erro) => {
+		if (erro && erro.parent && erro.parent.errno === 1146) return []; // base sem o script
+		throw erro;
+	});
+	return linhas.map((l) => n(l.f));
+}
+
 /** Modelo escolhido (ou o padrão) para imprimir; lança ErroModelo se não houver ou não for liberado. */
 async function escolher(req, tipo, filial, id) {
 	const lista = await disponiveis(req, tipo, filial);
@@ -388,6 +398,6 @@ async function desktopConverter(req, codigo) {
 }
 
 module.exports = {
-	ErroModelo, ler, detalhar, listar, validar, incluir, alterar, excluir, definirPadrao, versoes, lerVersao, restaurar, disponiveis, escolher,
+	ErroModelo, ler, detalhar, listar, validar, incluir, alterar, excluir, definirPadrao, versoes, lerVersao, restaurar, disponiveis, empresasComModelo, escolher,
 	desktopLista, desktopConverter, usuariosLiberados, ehSupervisor, TAMANHO,
 };

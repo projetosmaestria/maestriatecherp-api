@@ -41,6 +41,7 @@ const t = (v) => String(v === undefined || v === null ? '' : v).trim();
 const agora = () => new Date().toLocaleString('sv-SE', { timeZone: 'America/Sao_Paulo' }).replace('T', ' ').slice(0, 19);
 const LIMITE_LOTE = 100;
 const { nomeTitulo } = acoes._interno;
+const historicoCobranca = require('../../services/financeiro/cobranca/historico');
 
 const PERMISSAO_EMAIL_BOLETO = {
 	codigo: '033.20',
@@ -52,17 +53,6 @@ async function limiteEnvio() {
 	const [p] = await consultar(`SELECT ENVIO_MAX_SIMULTANEIO_EMAIL v FROM ${PRI()}.parametros LIMIT 1`).catch(() => [null]);
 	const v = n(p && p.v);
 	return v > 0 ? Math.min(v, LIMITE_LOTE) : LIMITE_LOTE;
-}
-
-async function historicoAutomatico(filial) {
-	const [e] = await consultar(`SELECT HISTORICO_COBRANCA_AUTOMATICO v FROM ${PRI()}.empresas WHERE FILIAL = :f`, { f: filial }).catch(() => [null]);
-	return t(e && e.v).toUpperCase() === 'S';
-}
-
-async function gravarHistorico(req, codigo, texto) {
-	const momento = agora();
-	await db_financeiro.query(`INSERT INTO ${FIN()}.hist_cob (CODIGO_CR, DATA_LANCAMENTO, HORA_LANCAMENTO, historico_cobranca, COD_USUARIO)
-		VALUES (:codigo, :data, :hora, :texto, :usuario)`, { replacements: { codigo, data: momento.slice(0, 10), hora: momento.slice(11), texto, usuario: n(req.userId) } });
 }
 
 /** Lê e confere o modelo de carta para o canal; devolve o modelo ou { erro }. */
@@ -83,8 +73,8 @@ async function modeloParaEnvio(id, canal, filiais) {
 const htmlDoTexto = (texto) => `<div style="white-space:pre-line;font-family:Arial,sans-serif;font-size:14px">${String(texto).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))}</div>`;
 
 /** Conferências comuns e a lista de títulos do lote; responde o erro e devolve null. */
-async function prepararLote(req, res, canal) {
-	if (!(await cobranca.exigir(req, res, cobranca.PERMISSAO.acessar))) return null;
+async function prepararLote(req, res, canal, permissao = cobranca.PERMISSAO.acessar) {
+	if (!(await cobranca.exigir(req, res, permissao))) return null;
 	if (!['email', 'whatsapp'].includes(canal)) { res.status(422).json({ message: 'Escolha o envio por e-mail ou por WhatsApp.' }); return null; }
 	const limite = await limiteEnvio();
 	const codigos = (req.body && req.body.codigos) || [];
@@ -152,8 +142,8 @@ async function enviarPeloXkeychat(req, res, { titulos, apoio, modelo, anexarBole
 			const [idEnv] = await db_financeiro.query(`INSERT INTO ${FIN()}.ct_receb_envios (CT_RECEB_ID, CARTA_COBRANCA_ID, DATA_ENVIO, HORA_ENVIO, TIPO, CONTATO, STATUS, data_cadastro, hora_cadastro)
 				VALUES (:c, :carta, :data, :hora, 'WHATSAPP', :contato, 'AGUARDANDO', :data, :hora)`, { replacements: { c: n(x.codigo), carta: modelo ? modelo.id : 0, data: momento.slice(0, 10), hora: momento.slice(11), contato: destino } });
 			registros.ct_receb_envios = n(idEnv);
-			if (!historico.has(n(x.filial))) historico.set(n(x.filial), await historicoAutomatico(n(x.filial)));
-			if (historico.get(n(x.filial))) await gravarHistorico(req, n(x.codigo), 'O BOLETO FOI ENVIADO POR WHATSAPP');
+			if (!historico.has(n(x.filial))) historico.set(n(x.filial), await historicoCobranca.automatico(n(x.filial)));
+			if (historico.get(n(x.filial))) await historicoCobranca.gravar(req, n(x.codigo), 'O BOLETO FOI ENVIADO POR WHATSAPP');
 		}
 		// A fila marca os registros quando o XKEYchat aceitar a mensagem (último envio do título: o anexo, se houver)
 		const ultimo = (r.ids || [r.id]).slice(-1)[0];
@@ -180,7 +170,7 @@ async function enviarPeloXkeychat(req, res, { titulos, apoio, modelo, anexarBole
 /** GET /cobranca/cartas?filial= — modelos de carta de cobrança da empresa. */
 module.exports.cartas = async function (req, res) {
 	try {
-		if (!(await cobranca.exigir(req, res, cobranca.PERMISSAO.acessar))) return;
+		if (!(await cobranca.exigir(req, res, cobranca.PERMISSAO.enviar))) return;
 		res.json({ data: await carta.modelos(n(req.query.filial)), limite: await limiteEnvio(), whatsapp: await xkeychat.ativo(n(req.query.filial)) });
 	} catch (erro) {
 		console.error('Modelos de carta de cobrança:', erro);
@@ -273,10 +263,11 @@ module.exports.enviarBoleto = async function (req, res) {
 	try {
 		const canal = t(req.body && req.body.canal);
 		if (canal === 'email' && !(await helper.verificarPermissao(PERMISSAO_EMAIL_BOLETO.codigo, req.userId))) {
-			if (!(await cobranca.exigir(req, res, cobranca.PERMISSAO.acessar))) return;
+			if (!(await cobranca.exigir(req, res, cobranca.PERMISSAO.enviar))) return;
 			return res.status(403).json({ message: `Você não tem permissão para enviar o boleto por e-mail.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${PERMISSAO_EMAIL_BOLETO.caminho}</small>`, permissao: PERMISSAO_EMAIL_BOLETO.codigo });
 		}
-		const lote = await prepararLote(req, res, canal);
+		// E-mail: basta a 033.20 (conferida acima); WhatsApp: 113.01 ou 102.20
+		const lote = await prepararLote(req, res, canal, canal === 'email' ? cobranca.PERMISSAO.enviar : cobranca.PERMISSAO.imprimir);
 		if (!lote) return;
 		const r0 = await acoes._interno.boletosDaSelecao(req, res, lote.titulos.map((x) => n(x.codigo)));
 		if (!r0) return;
@@ -321,8 +312,8 @@ module.exports.enviarBoleto = async function (req, res) {
 				await db_financeiro.query(`INSERT INTO ${FIN()}.ct_receb_envios (CT_RECEB_ID, CARTA_COBRANCA_ID, DATA_ENVIO, HORA_ENVIO, TIPO, CONTATO, STATUS, data_cadastro, hora_cadastro)
 					VALUES (:c, :carta, :data, :hora, 'WHATSAPP', :contato, 'ENVIADO', :data, :hora)`, { replacements: { c: n(x.codigo), carta: m ? m.id : 0, data: momento.slice(0, 10), hora: momento.slice(11), contato: destino } });
 			}
-			if (!historico.has(n(x.filial))) historico.set(n(x.filial), await historicoAutomatico(n(x.filial)));
-			if (historico.get(n(x.filial))) await gravarHistorico(req, n(x.codigo), canal === 'email' ? 'O BOLETO FOI ENVIADO POR EMAIL' : 'O BOLETO FOI ENVIADO POR WHATSAPP');
+			if (!historico.has(n(x.filial))) historico.set(n(x.filial), await historicoCobranca.automatico(n(x.filial)));
+			if (historico.get(n(x.filial))) await historicoCobranca.gravar(req, n(x.codigo), canal === 'email' ? 'O BOLETO FOI ENVIADO POR EMAIL' : 'O BOLETO FOI ENVIADO POR WHATSAPP');
 			await auditoria.registrar(req, {
 				tabela: 'ct_receb', entidade: 'Conta a receber', registroId: x.codigo, acao: 'A',
 				rotulos: { boleto_enviado: 'Boleto enviado' }, antes: { boleto_enviado: '' },
