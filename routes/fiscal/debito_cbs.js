@@ -43,7 +43,7 @@ router.post('/buscar/:id/verificar', verificarjwt, (req, res) => {
 router.get('/', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Fiscal - Débitos de CBS']
 	   #swagger.description = `Débitos por documento: de/ate (emissão), empresa, situacao (PENDENTES, DIVERGENTES, JUSTIFICADOS ou uma situação), texto, avancado, colunas, ordem, offset,
-	   limit (-1 = todos), somente_total=1. Devolve os totais do filtro e o resumo por período de apuração. Só as empresas liberadas ao usuário. Exige 1060.01.` */
+	   limit (-1 = todos), somente_total=1, somente_resumo=1 (só os totais e os períodos, sem as linhas). Devolve os totais do filtro e o resumo por período de apuração. Só as empresas liberadas ao usuário. Exige 1060.01.` */
 	debitos.index(req, res);
 });
 router.get('/:id/xml', verificarjwt, (req, res) => {

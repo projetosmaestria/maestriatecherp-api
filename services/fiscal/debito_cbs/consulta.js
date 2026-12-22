@@ -103,6 +103,8 @@ async function listar(req, q = {}, { extras = [] } = {}) {
 		const [n] = await b.consultar(`SELECT COUNT(*) total ${from} WHERE ${c.where}`, c.repl);
 		return { total: Number(n.total) };
 	}
+	// Faixa do topo da tela: totais e períodos sem as linhas
+	if (String(q.somente_resumo) === '1') return { ...(await totais(from, c)), periodos: await porPeriodo(from, c) };
 	const catalogo = cat.colunas();
 	const pedido = q.limit === undefined ? 100 : parseInt(q.limit, 10);
 	const limite = pedido > 0 ? Math.min(pedido, LIMITE_LISTA) : LIMITE_EXPORTACAO;
