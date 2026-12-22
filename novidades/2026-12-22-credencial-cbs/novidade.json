@@ -1,0 +1,9 @@
+{
+  "titulo": "Credencial da Receita para a CBS: testar, passo a passo e validação da integração",
+  "descricao": "A configuração da credencial da Receita (Créditos de CBS/IBS > Configurar) ganhou o botão \"Testar credencial\", que confere com a Receita se o ClientId e o ClientSecret são aceitos, sem gastar a cota de buscas do dia. Credencial nova é testada antes de gravar: se a Receita recusar, nada é gravado.\nUm passo a passo explica quem pode gerar a credencial (o contribuinte com o e-CNPJ ou o contador como procurador) e como copiá-la do portal da Receita.\nAo trocar para o ambiente Produção, o SAX pede confirmação: a Apuração Assistida ainda está em versão beta na Receita e o SAX é uma ferramenta de conferência.\nSupervisores podem rodar a \"Validação da integração\" na produção restrita: o SAX busca créditos, débitos, pagamentos e recolhimentos, gera um DARF de teste de cada tipo e mostra o tempo e o resultado de cada passo, com um relatório para baixar.\nPermissão: 1052.06 - Configurar credencial da Receita.",
+  "modulo": 4,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-credencial-da-receita-cbs/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

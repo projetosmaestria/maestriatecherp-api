@@ -15,6 +15,10 @@ module.exports.list = async function (req, res) {
 
 module.exports.salvarSeparacao = async function (req, res) {
     try {
+        // Separação feita pelo SAX Web (Pedidos, Controle de pedidos e Contratos); o aplicativo usa as rotas *-app
+        if (!(await helper.verificarPermissao('019.18', req.userId))) {
+            return res.status(403).json({ error: true, message: 'Você não tem permissão para separar produtos de pedidos e contratos.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Venda &gt; 019 - Contratos (finalizados)/Pedidos &gt; Marcar Separar produtos (019.18)</small>' });
+        }
         const dados = req.body;
         const usuarioId = req.userId || dados.separacao_usuario_id || 0;
         const resultado = await service.salvarSeparacao(dados, usuarioId);

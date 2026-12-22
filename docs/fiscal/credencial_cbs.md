@@ -24,7 +24,7 @@ aqui testada só contra o simulador, à API real da Receita, primeiro na produç
 | 14 | Trocar para **Produção** pede confirmação com o aviso: produção beta da Receita, ferramenta de conferência, não substitui a apuração nem a contestação formal. Grava quem e quando confirmou e entra no log. |
 | 15 | Continua sem webhook (conferência a cada 5 minutos). Se a Receita exigir cadastro do IP de saída, o procedimento entra na doc de implantação. |
 | 16 | Monitor interno da Xkey continua para depois. |
-| 17 | Permissão existente (1052.06, Configurar credencial da Receita); script com versão do desktop (4.4.5.6); simulador, testes, Swagger, wiki (post novo e revisão de 9806, 10385, 10458 e 10536), novidade e artefato. |
+| 17 | Permissão existente (1052.06, Configurar credencial da Receita); script com versão do desktop (4.4.5.7); simulador, testes, Swagger, wiki (post novo e revisão de 9806, 10385, 10458 e 10536), novidade e artefato. |
 
 ## Contrato da API (primeira entrega)
 
@@ -40,6 +40,40 @@ Tudo sob `/credito_ibscbs/configuracoes/:base` (raiz do CNPJ), permissão 1052.0
 | `GET .../validacao/:id/relatorio` | Relatório para baixar (JSON com os passos e as respostas brutas, sem token e sem URL assinada). |
 
 Situações da validação: `EM_ANDAMENTO`, `CONCLUIDA`, `COM_FALHAS`.
+
+### Como ficou na primeira entrega (detalhes do contrato)
+
+- Código em `services/fiscal/credencial_cbs/` (teste, gravação, validação, validade, tela); rotas e permissão no controller
+  dos créditos. Script `scripts_banco/script_credencial_cbs.sql` (versão do desktop 4.4.5.7). Sem o script, as rotas novas
+  respondem 409 com `sem_script: true` e a gravação da configuração segue como antes (sem o teste ao gravar e sem a
+  confirmação da produção).
+- `POST .../testar` responde 200 nos três resultados e acrescenta `gravada` (true quando testou a gravada) e `message`.
+  Erro HTTP só para permissão (403), empresa não liberada (404), `sem_script` (409) e entrada inválida (422: só um dos dois
+  campos, ou sem credencial gravada).
+- `PUT` e `DELETE .../credencial` devolvem a raiz no formato do GET, com `aviso` no topo (nulo sem aviso). Recusada ao
+  gravar: 422 com `teste` no corpo. Voltar para a produção restrita limpa a confirmação da produção; remover a credencial
+  limpa o último teste e a validade.
+- `POST .../validacao` também responde 409 com `desligado: true` quando a busca está desligada no servidor
+  (`CBS_LIBERADO`) e 409 com `validacao` (o número) quando já há uma em andamento. Não usa permissão: supervisor ou acesso
+  restrito.
+- Ordem dos passos: `token`; as quatro buscas juntas; os dois DARFs só depois das quatro buscas (o saldo do período e as
+  notas vêm delas). PCONT sem saldo devedor no período anterior e RAD sem nota "Aguardando o fornecedor" (mínimo
+  R$ 10,00) ficam `PULADO` com o motivo; DARF já valendo para o mesmo período ou nota é substituído (só na produção
+  restrita, DARF de teste). Token recusado: os demais passos ficam `PULADO`.
+- Andamento: laço do próprio processo a cada 15 s; se o processo parar, a conferência de 5 em 5 minutos das rotinas da
+  CBS ou a abertura da validação na tela retomam. Passo sem conclusão em 6 horas falha por tempo.
+- `GET .../validacao` sem nenhuma: `{ id: null, situacao: null, passos: [] }`. Cada passo também traz `situacao_rotulo` e
+  `estimado_segundos` (o `tEASegundos` da Receita, também na mensagem).
+- `GET .../validacao/:id/relatorio` manda `Content-Disposition: attachment; filename="validacao-cbs-<raiz>-<id>.json"`
+  (exposto no CORS). As respostas guardadas já saem sem `access_token`, `client_secret`, `client_id`, `urlAssinada` e
+  sem nenhum endereço (`[endereço omitido]`, inclusive o link do PDF do DARF, que leva assinatura).
+- Tabela `cbs_validacao_passo` com duas colunas além das previstas: `ESTIMADO_SEGUNDOS` e `REGISTRO_ID` (busca ou DARF
+  criado pelo passo).
+- Painel da CBS: `buscas.credencial` ganha `testada_em`, `teste_resultado` e `teste` (`{ resultado, rotulo, mensagem, em }`),
+  sem mudar o semáforo.
+- Validade: lida do `client_secret_expires_at` da resposta do token, se vier (a documentação da Receita não traz; ponto
+  isolado em `cliente.validadeDaCredencial`). Aviso no sino às 08:00 (rotinas da CBS, `credencial_validade`).
+- Simulador: modo `token_fora` (o `/token` responde 503) para o "Sem resposta".
 
 ## Conferir em produção restrita (para a segunda entrega)
 

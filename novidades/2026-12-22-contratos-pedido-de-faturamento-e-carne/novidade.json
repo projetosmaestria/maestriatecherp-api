@@ -1,0 +1,9 @@
+{
+  "titulo": "Contratos: separar produtos, pedido de faturamento e carnê",
+  "descricao": "O menu Mais ações de Contratos ganhou quatro ações. Separar produtos abre a mesma janela dos Pedidos para o contrato já convertido em pedido. Com o módulo Pedagógico ativo, Autorizar pedido de faturamento transforma o contrato em aberto em pedido e gera um título a receber por parcela, com o plano financeiro e o centro de custo de cada condição de parcelamento (matrícula, mensalidades...), sem repetir os que já existem; Estornar pedido de faturamento volta o contrato para em aberto e exclui os títulos em aberto, desde que nenhum esteja pago, em remessa, com boleto registrado ou agrupado e que nada tenha sido faturado; e o Carnê de pagamento sai em PDF, com seis canhotos por folha, de um contrato ou de até 10 marcados na lista. Com o módulo Pedagógico, Aprovar não gera mais os títulos: eles saem ao autorizar.\nOnde fica: Vendas > Contratos > Mais ações (e o botão Carnê no alto da lista).\nPermissões: Finalizar (017.11) para autorizar, Estornar (019.06), Separar produtos (019.18) e Relatórios (017.08 ou 019.07) para o carnê.",
+  "modulo": 1,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-contratos-de-venda/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

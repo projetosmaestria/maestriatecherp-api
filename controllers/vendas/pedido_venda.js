@@ -335,7 +335,7 @@ module.exports.index = async function (req, res) {
 		res.json({
 			total: Number(total),
 			valor_total: numero(valor_total),
-			data: linhas.map((l) => ({
+			data: (tela === 'contratos' ? await require('./contrato_venda').marcarSomenteConsulta(linhas) : linhas).map((l) => ({
 				...l,
 				tipo_nome: TIPOS[l.tipo] || l.tipo,
 				situacao_nome: SITUACOES[l.situacao] || l.situacao,
@@ -444,6 +444,9 @@ async function mudarSituacao(req, res, nome) {
 	const supervisor = !!req.restrito || helper.ehSupervisor(req.supervisor);
 	const parametros = nome === 'estornar' ? await regrasVenda.sistema(req) : {};
 	let avisoSupervisor = '';
+	// Contrato com o módulo Pedagógico: os títulos nasceram ao autorizar o pedido de faturamento e saem no estorno
+	const pedagogico = nome === 'estornar' && await require('../../utils/modulos_cliente').ativo('pedagogico');
+	let titulosExcluidos = [];
 
 	const quando = agora();
 	const usuario = Number(req.userId) || 0;
@@ -479,6 +482,16 @@ async function mudarSituacao(req, res, nome) {
 				avisoSupervisor += ` Supervisor estornou pedido ${rotulo}.`;
 			}
 		}
+		// Estorno do pedido de faturamento (u_consultacontrato.pas MovPedidoFaturamento): apaga os títulos do contrato. Título
+		// pago, em remessa, com boleto registrado ou agrupado impede (o desktop só conferia o pago).
+		if (pedagogico && ehContrato(r)) {
+			const servico = require('../../services/vendas/contrato_titulos');
+			const t = await servico.abertos(codigo, transaction);
+			const presos = [...t.baixados.map((x) => ({ ...x, motivo: 'já tem pagamento (estorne a baixa antes)' })), ...t.impedem];
+			if (presos.length) return { status: 409, erros: presos.map((x) => `Título ${x.documento} ${x.motivo}.`), message: `O contrato ${codigo} não foi estornado e nenhum título foi excluído:<br>• ${servico.textoImpedem(presos)}` };
+			await servico.excluirAbertos(t.emAberto.map((x) => Number(x.codigo)), transaction);
+			titulosExcluidos = t.emAberto.map((x) => x.documento);
+		}
 		antes = r;
 
 		const sets = ['SITUACAO = :para'];
@@ -497,14 +510,14 @@ async function mudarSituacao(req, res, nome) {
 		return { status: 200 };
 	});
 	if (resultado.negado) return semPermissao(res, 'estornar pedidos que já tiveram produtos separados', PERMISSAO.estornar_separado);
-	if (resultado.status !== 200) return res.status(resultado.status).json({ message: resultado.message });
+	if (resultado.status !== 200) return res.status(resultado.status).json({ message: resultado.message, ...(resultado.erros ? { erros: resultado.erros } : {}) });
 
-	const depois = { situacao: SITUACOES[acao.para], motivo };
+	const depois = { situacao: SITUACOES[acao.para], motivo, ...(titulosExcluidos.length ? { titulos_excluidos: titulosExcluidos.join(', ') } : {}) };
 	if (nome === 'cancelar') depois.data_cancelamento = dataBr(quando.data);
 	await auditoria.registrar(req, {
 		...LOG, entidade: entidade(antes), registroId: codigo, acao: 'A',
 		antes: {
-			situacao: SITUACOES[antes.situacao], motivo: '',
+			situacao: SITUACOES[antes.situacao], motivo: '', ...(titulosExcluidos.length ? { titulos_excluidos: '' } : {}),
 			data_pedido: dataBr(antes.data_pedido), data_aprovacao: dataBr(antes.data_aprovacao), data_cancelamento: dataBr(antes.data_cancelamento),
 		},
 		depois: { data_pedido: dataBr(antes.data_pedido), data_aprovacao: dataBr(antes.data_aprovacao), data_cancelamento: dataBr(antes.data_cancelamento), ...depois },
@@ -513,7 +526,8 @@ async function mudarSituacao(req, res, nome) {
 	// Nome depois da ação (aprovado vira pedido; estornado volta a orçamento/OS), com a concordância de "ordem de serviço"
 	const nomeDepois = entidade({ ...antes, situacao: acao.para }).replace(' de venda', '');
 	const feito = nomeDepois.startsWith('Ordem') ? acao.feito.replace(/o$/, 'a') : acao.feito;
-	res.json({ message: `${nomeDepois} ${codigo} ${feito}.`, codigo, situacao: acao.para });
+	const avisoTitulos = titulosExcluidos.length ? ` ${titulosExcluidos.length} título(s) em aberto excluído(s).` : '';
+	res.json({ message: `${nomeDepois} ${codigo} ${feito}.${avisoTitulos}`, codigo, situacao: acao.para });
 }
 
 for (const nome of Object.keys(ACOES)) {
