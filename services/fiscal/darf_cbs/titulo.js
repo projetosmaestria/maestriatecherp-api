@@ -66,6 +66,7 @@ async function criar(d, t) {
 	const p = await parametros(d.FILIAL, t);
 	const documento = (d.TIPO === 'CONTRIBUINTE' ? `DARF CBS ${mesAno(d.PERIODO_ISO)}` : `DARF CBS RAD ${d.ID}`).slice(0, 30);
 	const competencia = d.TIPO === 'CONTRIBUINTE' ? mesAno(d.PERIODO_ISO) : mesAno(d.VENCIMENTO_ISO);
+	// baixas-somente-leitura: o título do DARF nasce em aberto (VALOR_PAGO 0); a baixa é feita depois, pelo serviço único
 	const pagarId = await b.inserir(`INSERT INTO ${FIN}.ct_pagar (FILIAL, DOCUMENTO, FORNECEDOR, VALOR, VENCIMENTO, HISTORICO, CENTRO_CUSTO, DEPART, TIPO_PAGAMENTO, PARCELA,
 			DATA_LANCAMENTO, COMPETENCIA, PARCIAL, DESCONTO, JUROS, VALOR_PAGO)
 		VALUES (:filial, :documento, :fornecedor, :valor, :vencimento, :historico, :plano, :centro, :forma, 1, CURDATE(), :competencia, 'N', 0, 0, 0)`, {
@@ -117,6 +118,7 @@ async function abater(docs, t) {
 		const { itens, resto } = regras.abatimentos(titulos, doc.parte);
 		for (const i of itens) {
 			const tit = titulos.find((x) => x.codigo === i.codigo);
+			// baixas-somente-leitura: só soma o abatimento no DESCONTO do título em aberto; VALOR_PAGO = 0 é a trava do WHERE
 			await b.executar(`UPDATE ${FIN}.ct_pagar SET DESCONTO = DESCONTO + :v WHERE CODIGO = :c AND VALOR_PAGO = 0`, { v: i.valor, c: i.codigo }, t);
 			feitos.push({ documentoId: Number(doc.ID), codigo: i.codigo, valor: i.valor, antes: tit.desconto, depois: regras.r2(tit.desconto + i.valor) });
 		}
@@ -149,6 +151,7 @@ async function desfazerAbatimento(darfId, t) {
 	for (const l of linhas) {
 		if (Number(l.VALOR_PAGO) > 0) { pagos.push(Number(l.ABATIDO_PAGAR_ID)); continue; }
 		const v = regras.r2(Math.min(l.VALOR_ABATIDO, l.DESCONTO));
+		// baixas-somente-leitura: só devolve o abatimento do DESCONTO do título em aberto; VALOR_PAGO = 0 é a trava do WHERE
 		await b.executar(`UPDATE ${FIN}.ct_pagar SET DESCONTO = GREATEST(0, DESCONTO - :v) WHERE CODIGO = :c AND VALOR_PAGO = 0`, { v, c: l.ABATIDO_PAGAR_ID }, t);
 		await b.executar(`UPDATE ${PRI}.cbs_darf_documento SET VALOR_ABATIDO = 0, ABATIDO_PAGAR_ID = NULL WHERE ID = :id`, { id: l.ID }, t);
 		feitos.push({ codigo: Number(l.ABATIDO_PAGAR_ID), valor: v, antes: regras.r2(l.DESCONTO), depois: regras.r2(Math.max(0, l.DESCONTO - v)) });
