@@ -161,7 +161,7 @@ module.exports = {
 		permite_aluno: { rotulo: 'Permite registro de alunos', grupo: 'Matrículas', tipo: 'sn', sql: `IF(${X}.PERMITE_ALUNO = 'True', 'S', 'N')` },
 		concluido: { rotulo: 'Concluída', grupo: 'Situação', tipo: 'sn', sql: `IF(${X}.CONCLUIDO = 'S', 'S', 'N')` },
 		ativo: { rotulo: 'Ativa', grupo: 'Situação', tipo: 'sn', sql: `IF(${X}.SITUACAO = 'False', 'N', 'S')` },
-		get andamento() { return { rotulo: 'Andamento', grupo: 'Situação', tipo: 'lista', sql: ANDAMENTO(banco()) }; },
+		get andamento() { return { rotulo: 'Andamento', grupo: 'Situação', tipo: 'lista', valorTexto: true, sql: ANDAMENTO(banco()) }; },
 		get qtd_aulas() { return { rotulo: 'Aulas', grupo: 'Aulas', tipo: 'numero', sql: AULAS(banco()) }; },
 		get qtd_chamadas() { return { rotulo: 'Aulas com chamada', grupo: 'Aulas', tipo: 'numero', sql: CHAMADAS(banco()) }; },
 		get carga_minutos() { return { rotulo: 'Carga horária (minutos)', grupo: 'Aulas', tipo: 'numero', sql: CARGA(banco()), ajuda: 'Soma das aulas, em minutos (60 = 1 hora).' }; },
