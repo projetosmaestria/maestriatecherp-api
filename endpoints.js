@@ -380,6 +380,8 @@ module.exports = function (app) {
     app.use('/darf_cbs', require('./routes/fiscal/darf_cbs'));
     // Contábil e Escrita > Pagamentos de CBS (services/fiscal/pagamento_cbs)
     app.use('/pagamento_cbs', require('./routes/fiscal/pagamento_cbs'));
+    // Contábil e Escrita > Painel da CBS (services/fiscal/painel_cbs)
+    app.use('/painel_cbs', require('./routes/fiscal/painel_cbs'));
     // Fiscal > Integração SysNF: NFS-e, NFC-e e NF-e (services/fiscal/sysnf)
     app.use('/sysnf', require('./routes/fiscal/sysnf'));
     app.use('/pedidos_venda', require('./routes/vendas/pedidos_venda'));

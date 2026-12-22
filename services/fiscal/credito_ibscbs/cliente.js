@@ -48,7 +48,10 @@ function erroDaResposta(r, j) {
 
 const tokens = new Map();
 
-/** credencial: { id, segredo, ambiente, chave } — chave separa o token por empresa e credencial. */
+// Carregado só na hora (o painel usa o banco; os testes do cliente chamam sem a raiz e não chegam a ele)
+const painelCredencial = () => require('../painel_cbs/credencial');
+
+/** credencial: { id, segredo, ambiente, chave, base } — chave separa o token por empresa e credencial; base liga a recusa ao painel. */
 async function token(credencial, { env = process.env, buscar, agora = Date.now() } = {}) {
 	exigirLiberado(env);
 	const guardado = tokens.get(credencial.chave);
@@ -59,9 +62,15 @@ async function token(credencial, { env = process.env, buscar, agora = Date.now()
 		body: 'grant_type=client_credentials',
 	}, { buscar });
 	const j = await corpo(r);
-	if (r.status === 400 || r.status === 401 || r.status === 403) throw new ErroReceita('A Receita não aceitou o ClientId e o ClientSecret. Gere uma nova credencial no portal e grave aqui.', { status: 422, http: r.status, credencial: true });
+	if (r.status === 400 || r.status === 401 || r.status === 403) {
+		const erro = new ErroReceita('A Receita não aceitou o ClientId e o ClientSecret. Gere uma nova credencial no portal e grave aqui.', { status: 422, http: r.status, credencial: true });
+		// Painel da CBS: grava a recusa e avisa quem configura (uma vez, até a credencial voltar a funcionar)
+		await painelCredencial().aoObterToken(credencial, erro);
+		throw erro;
+	}
 	if (!r.ok || !j.access_token) throw new ErroReceita(`A Receita não devolveu a chave de acesso (erro ${r.status}).`, { http: r.status });
 	tokens.set(credencial.chave, { valor: j.access_token, ate: agora + Math.max((Number(j.expires_in) || 3600) - 120, 60) * 1000 });
+	await painelCredencial().aoObterToken(credencial);
 	return j.access_token;
 }
 
@@ -103,6 +112,8 @@ function solicitarDarf(credencial, api, base, corpo, opcoes) {
 async function situacao(credencial, tiquete, opcoes) {
 	const { r, j } = await requisitar(credencial, 'GET', `situacao/${encodeURIComponent(tiquete)}`, null, opcoes);
 	const conhecida = ['PENDENTE', 'EM_PROCESSAMENTO', 'CONCLUIDA', 'ERRO', 'EXPIRADA'].includes(j.situacao);
+	// Situação que o SAX não conhece: a busca segue como falha e o painel da CBS registra o caso
+	if (!conhecida && r.ok) await require('../painel_cbs/formato_novo').conferirSituacao(j.situacao);
 	if (!conhecida || r.status === 401) throw erroDaResposta(r, j);
 	return { situacao: j.situacao, codigo: String(j.codigoErro || '').slice(0, 60) || null, mensagem: String(j.mensagemErro || '').slice(0, 400) || null };
 }
