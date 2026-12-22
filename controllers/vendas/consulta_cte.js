@@ -22,10 +22,14 @@ const sysnf = require('../../services/fiscal/sysnf');
  *   GET    /consulta_cte/:id/carta_correcao   campos que podem ser corrigidos, valor atual e última carta
  *   POST   /consulta_cte/:id/carta_correcao   envia a carta { correcoes: [{ grupo, campo, valor }] }
  *   GET    /consulta_cte/:id/carta_correcao/pdf  carta de correção em PDF
+ *   GET    /consulta_cte/:id/email            destinatário sugerido, envio anterior e o que impede enviar
+ *   POST   /consulta_cte/:id/email            envia o XML e o DACTE por e-mail { para, mensagem }
+ *   POST   /consulta_cte/:id/recuperar_xml    recupera o XML autorizado { arquivo } (arquivo opcional: texto do XML)
  * Permissões do desktop (033 - Faturamento - Consultas): 033.01 para a tela; a exclusão exige 033.04 e 033.09, como o
  * btnExcluir; 033.22 mostra o total de registros; transmitir e consultar na SEFAZ exigem 033.20 (como o desktop) e o DACTE
  * 033.02 (btnImprimir), assim como o PDF da carta. O desktop não confere permissão no cancelamento nem na carta; aqui o
- * cancelamento exige 033.03 (Cancelar (Saída)) e a carta 033.20. Só os CT-e das empresas liberadas ao usuário.
+ * cancelamento exige 033.03 (Cancelar (Saída)) e a carta, o e-mail e a
+ * recuperação do XML 033.20 (a mesma do e-mail da NF-e). Só os CT-e das empresas liberadas ao usuário.
  */
 
 const { PERMISSOES, NOMES_PERMISSOES } = servico.tabelas;
@@ -42,7 +46,7 @@ const contexto = async (req) => ({ filiais: await filiais.condicao(req, 'c.LIG_I
 const podeDe = (u) => ({
 	excluir: Boolean(u.pode.excluir_saida && u.pode.excluir_entrada), totalizar: Boolean(u.pode.totalizar),
 	transmitir: Boolean(u.pode.transmitir), consultar_sefaz: Boolean(u.pode.transmitir), dacte: Boolean(u.pode.dacte),
-	cancelar: Boolean(u.pode.cancelar), carta: Boolean(u.pode.transmitir),
+	cancelar: Boolean(u.pode.cancelar), carta: Boolean(u.pode.transmitir), email: Boolean(u.pode.transmitir), recuperar_xml: Boolean(u.pode.transmitir),
 });
 
 module.exports.opcoes = tela.rota('carregar as opções', {}, async (req, res, usuario) => {
@@ -117,7 +121,11 @@ module.exports.transmitir = tela.rota('transmitir o CT-e', { exige: 'transmitir'
 			antes: { situacao: c.situacao_nome }, depois: { situacao: 'Autorizado', chave: r.chave_acesso, protocolo: r.protocolo || '' },
 			rotulos: { situacao: 'Situação', chave: 'Chave de acesso', protocolo: 'Protocolo' }, descricao: `CT-e ${rotulo(c)} transmitido e autorizado`,
 		});
-		return res.json(r);
+		// Como o desktop: e-mail ao tomador depois de autorizar, se a empresa usa (a falha não desfaz a autorização)
+		const email = await sysnf.cteEmail.enviarAutomatico(c.id);
+		if (email && !email.erro) await registrarEmail(req, c, email, 'ENVIO AUTOMÁTICO');
+		else if (email) await auditoria.logDesktop(req, '5', `ENVIO AUTOMÁTICO DO E-MAIL DO XML/PDF DO CTE - ${rotulo(c)}; NÃO ENVIADO; ${email.erro.slice(0, 500)}`);
+		return res.json({ ...r, email });
 	} catch (e) {
 		if (e && e.situacao) await auditoria.logDesktop(req, '5', `TRANSMISSÃO DE CT-e PELO SYSNF: ${rotulo(c)}; Situação: ${sysnf.cte.SITUACOES[e.situacao] || e.situacao}; ${String(e.message || '').slice(0, 600)}`);
 		return responderSysnf(res, e);
@@ -201,5 +209,48 @@ module.exports.pdfCarta = tela.rota('gerar a carta de correção', { exige: 'dac
 	try {
 		const r = await sysnf.cteEventos.pdfCarta(c.id);
 		return res.set('Content-Type', r.tipo).set('Content-Disposition', `inline; filename="${r.nome.replace(/[^\w.-]/g, '')}"`).send(r.buffer);
+	} catch (e) { return responderSysnf(res, e); }
+});
+
+// ------------------------------------------------------------------ e-mail e recuperação do XML
+
+/** Log do envio com o texto do desktop e o histórico do CT-e. */
+async function registrarEmail(req, c, r, modo) {
+	await auditoria.logDesktop(req, '5', `${modo} DO E-MAIL DO XML/PDF DO CTE - ${rotulo(c)}; Para: ${r.enviado_para.join(', ')}`);
+	await auditoria.registrar(req, {
+		tabela: 'cad_cte', entidade: 'CT-e', registroId: c.id, acao: 'A',
+		antes: { envio: c.envio_email || '', destinatarios: '' }, depois: { envio: r.data_envio, destinatarios: r.enviado_para.join(', ') },
+		rotulos: { envio: 'E-mail enviado em', destinatarios: 'Destinatários do e-mail' }, descricao: `CT-e ${rotulo(c)} enviado por e-mail`,
+	});
+}
+
+module.exports.previaEmail = tela.rota('conferir o envio do CT-e por e-mail', { exige: 'transmitir', acao: 'enviar CT-e por e-mail' }, async (req, res) => {
+	const c = await servico.consulta.lerCte(req.params.id, await contexto(req));
+	try { return res.json(await sysnf.cteEmail.previa(c.id)); } catch (e) { return responderSysnf(res, e); }
+});
+
+module.exports.enviarEmail = tela.rota('enviar o CT-e por e-mail', { exige: 'transmitir', acao: 'enviar CT-e por e-mail' }, async (req, res) => {
+	const c = await servico.consulta.lerCte(req.params.id, await contexto(req));
+	try {
+		const r = await sysnf.cteEmail.enviar(c.id, req.body || {});
+		await registrarEmail(req, c, r, 'ENVIO');
+		return res.json(r);
+	} catch (e) { return responderSysnf(res, e); }
+});
+
+const ORIGENS_XML = { arquivo: 'arquivo anexado', sysnf: 'SysNF', sefaz: 'protocolo da SEFAZ' };
+
+module.exports.recuperarXml = tela.rota('recuperar o XML do CT-e', { exige: 'transmitir', acao: 'recuperar o XML de CT-e' }, async (req, res) => {
+	const c = await servico.consulta.lerCte(req.params.id, await contexto(req));
+	try {
+		const r = await sysnf.cteXml.recuperar(c.id, req.body || {});
+		if (r.gravado) {
+			await auditoria.logDesktop(req, '5', `RECUPERAÇÃO DO XML DO CT-e: ${rotulo(c)}; Origem: ${ORIGENS_XML[r.origem]}`);
+			await auditoria.registrar(req, {
+				tabela: 'cad_cte', entidade: 'CT-e', registroId: c.id, acao: 'A',
+				antes: { xml: 'Sem o XML autorizado' }, depois: { xml: `Recuperado (${ORIGENS_XML[r.origem]})` }, rotulos: { xml: 'XML' }, descricao: `XML do CT-e ${rotulo(c)} recuperado`,
+			});
+		}
+		return res.json(r);
 	} catch (e) { return responderSysnf(res, e); }
 });

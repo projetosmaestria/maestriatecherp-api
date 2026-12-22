@@ -66,7 +66,7 @@ function banco(extra = () => undefined) {
 		if (sql.includes('LEFT JOIN x_publico.cad_pgru G')) return (r.produtos || []).map((p) => PRODUTOS[p]).filter(Boolean);
 		if (sql.includes('FROM x_publico.unid_prod U')) return UNIDADES.filter((u) => (r.produtos || []).includes(u.PRODUTO));
 		if (sql.includes('prod_tabprecos PT')) return PRECOS.filter((p) => r.produtos.includes(p.PRODUTO) && r.tabelas.includes(p.TABELA));
-		if (sql.includes('FROM x_publico.lotes_series WHERE CODIGO IN')) return [{ CODIGO: 70, PRODUTO: 1043, LOTE: 'L2611', SERIE: '', VALIDADE: '2027-06-30', FABRICACAO: '' }];
+		if (sql.includes('FROM x_publico.lotes_series LS LEFT JOIN')) return [{ CODIGO: 70, PRODUTO: 1043, LOTE: 'L2611', SERIE: '', VALIDADE: '2027-06-30', FABRICACAO: '' }];
 		if (sql.includes('FROM x_publico.tab_precos')) return [{ CODIGO: 1, DESCRICAO: 'Varejo' }, { CODIGO: 2, DESCRICAO: 'Atacado' }];
 		if (sql.includes('LOCAL_PRODUTO FROM x_principal.prod_setor PS')) return [{ PRODUTO: 1043, LOCAL_PRODUTO: 'Corredor 3' }];
 		return [];

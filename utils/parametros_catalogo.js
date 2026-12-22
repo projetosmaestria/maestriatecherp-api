@@ -260,6 +260,21 @@ const FATURAMENTOS_SISTEMA = {
 	FATURAR_FATURADOS_ORDEM_FATUR: { ...SN, rotulo: 'Faturar de novo pedidos já faturados pela ordem de faturamento', ajuda: 'Com "Sim", o faturamento da ordem de faturamento no SAX desktop inclui também os pedidos já faturados (situação Faturado), faturando de novo a quantidade já faturada. No SAX Web esses pedidos ficam de fora da ordem, com o aviso de que só o SAX desktop fatura de novo. (Só no SAX desktop.)' },
 	MULTI_FATURAMENTO: { ...SN, rotulo: 'Multifaturamento (garantia, cortesia e assinatura)', ajuda: 'Com "Sim", a ordem de faturamento ganha transações, séries e planos próprios para garantia, cortesia e assinatura, e cada pedido pode gerar até quatro notas. O SAX Web mostra essas abas no cadastro da ordem, mas o faturamento de ordem com multifaturamento é feito só no SAX desktop (o SAX Web recusa e avisa).' },
 };
+/*
+ * E-mail da NF-e e do CT-e (desktop: Parâmetros da NF-e e do CT-e da empresa, param_nfe e param_cte, e empresas.GERAR_PDF;
+ * lidos em ConsNF.pas, u_consultaCTE.pas e CTe.pas). No SAX Web valem no CT-e (services/fiscal/sysnf/cte_email.js); os da
+ * NF-e agem no SAX desktop e, no CT-e, nos dois, porque o desktop os consulta também para o CT-e.
+ */
+const EMAIL_DOCUMENTOS_EMPRESA = {
+	cte_enviar_email: { ...SN, padrao: 'N', tabela: 'param_cte', coluna: 'ENVIAR_EMAIL', rotulo: 'Enviar o CT-e por e-mail ao autorizar', ajuda: 'Assim que a SEFAZ autoriza o CT-e em produção, o XML e o DACTE vão para o e-mail fiscal do tomador, pela conta "Notas fiscais e documentos" do cadastro da empresa. Basta este parâmetro ou o da NF-e (abaixo) estar com "Sim". Em homologação, o SAX Web não envia sozinho: use o botão "Enviar por e-mail" da Consulta CT-e.' },
+	nfe_enviar_email: { ...SN, padrao: 'N', tabela: 'param_nfe', coluna: 'ENVIAR_EMAIL', rotulo: 'Enviar a NF-e por e-mail ao autorizar', ajuda: 'No SAX desktop, envia a NF-e ao e-mail fiscal do cliente assim que ela é autorizada. Com "Sim", o CT-e também é enviado ao tomador ao ser autorizado (SAX desktop e SAX Web), mesmo que o parâmetro do CT-e esteja com "Não".' },
+	nfe_email_copia_emitente: { ...SN, padrao: 'N', tabela: 'param_nfe', coluna: 'ENVIAR_EMAIL_EMITENTE', rotulo: 'Enviar cópia do e-mail para a empresa', ajuda: 'No envio automático da NF-e (SAX desktop) e do CT-e (SAX desktop e SAX Web), o e-mail da própria empresa também recebe os arquivos.' },
+	nfe_email_transportadora: { ...SN, padrao: 'N', tabela: 'param_nfe', coluna: 'ENVIAR_EMAIL_TRANSPORTADORA', rotulo: 'Enviar a NF-e também à transportadora', ajuda: 'No envio automático da NF-e pelo SAX desktop, a transportadora da nota também recebe o e-mail. No CT-e, em que a transportadora é a própria empresa, "Sim" manda a cópia para o e-mail da empresa.' },
+	nfe_email_titulo: { tipo: 'lista', opcoes: { CHAVE: 'Chave de acesso', NF: 'Série e número', FANTASIA: 'Nome fantasia da empresa', PERSONALIZADO: 'Texto próprio' }, padrao: 'CHAVE', tabela: 'param_nfe', coluna: 'OPCAO_TITULO_EMAIL', rotulo: 'Assunto do e-mail da NF-e e do CT-e', ajuda: 'O que aparece no assunto do e-mail da NF-e (SAX desktop e Exportação em lote) e do CT-e (SAX desktop e SAX Web).' },
+	nfe_email_titulo_texto: { tipo: 'texto', max: 50, padrao: '', tabela: 'param_nfe', coluna: 'TITULO_EMAIL', rotulo: 'Assunto do e-mail: texto próprio', ajuda: 'Usado quando o assunto acima é "Texto próprio". Em branco, vale a chave de acesso.' },
+	GERAR_PDF: { ...SN, vazioSim: true, rotulo: 'Anexar o PDF ao e-mail', ajuda: 'Com "Sim", o e-mail da NF-e (SAX desktop) e o do CT-e (SAX desktop e SAX Web) levam também o DANFE ou o DACTE em PDF. Com "Não", vai só o XML.' },
+};
+
 const FATURAMENTOS_EMPRESA = {
 	SERVICO_PADRAO_IMPORTACAO_XML: { tipo: 'numero', min: 0, max: 99999, rotulo: 'Serviço padrão na importação de XML (código)', ajuda: 'Serviço usado nos itens de serviço da nota importada por XML. (Só no SAX desktop.)' },
 	IMPORTAR_MODALIDADE_FRETE_XML: { ...SN, rotulo: 'Importar a modalidade de frete do XML', ajuda: 'Usa a modalidade de frete da nota importada; com "Não", vale o frete padrão da empresa. (Só no SAX desktop.)' },	// Faturar pedido de venda (SAX desktop VENDAS/FuncoesVendas.pas Faturar; SAX Web POST /pedidos_venda/:id/faturar, docs/faturamento_saida/01_faturar_pedido.md)
@@ -1105,6 +1120,7 @@ const ASSUNTOS = {
 	pedagogico: { rotulo: 'Pedagógico: contratos de alunos e turmas', icone: 'fa-graduation-cap', empresa: PEDAGOGICO_EMPRESA },
 	fiscal: { rotulo: 'Fiscal: cálculo de impostos', icone: 'fa-calculator', sistema: FISCAL_SISTEMA },
 	faturamentos: { rotulo: 'Faturamentos', icone: 'fa-file-invoice', sistema: FATURAMENTOS_SISTEMA, empresa: FATURAMENTOS_EMPRESA },
+	email_documentos: { rotulo: 'Faturamentos: e-mail da NF-e e do CT-e', icone: 'fa-envelope', empresa: EMAIL_DOCUMENTOS_EMPRESA },
 	etiquetas: { rotulo: 'Etiquetas (pedidos, faturamentos e caixas)', icone: 'fa-tags', sistema: ETIQUETAS_SISTEMA, empresa: ETIQUETAS_EMPRESA },
 	separacao: { rotulo: 'Separação e conferência de pedidos', icone: 'fa-dolly-flatbed', sistema: SEPARACAO_SISTEMA, empresa: SEPARACAO_EMPRESA },
 	vendas_compras: { rotulo: 'Orçamentos de venda e de compra', icone: 'fa-file-alt', sistema: VENDAS_COMPRAS_SISTEMA, empresa: VENDAS_COMPRAS_EMPRESA },

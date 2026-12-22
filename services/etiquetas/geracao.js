@@ -5,6 +5,7 @@
  */
 const crypto = require('crypto');
 const { QueryTypes } = require('sequelize');
+const principal = require('../../databases/sq_principal');
 const xlog = require('../../databases/sq_xlog');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const helper = require('../../utils/helper.util');
@@ -17,17 +18,18 @@ const modelos = require('./modelos');
 const { gerarPdf } = require('./pdf');
 
 const MAX_DOCUMENTOS = 500;
-// Malas diretas: uma etiqueta por cliente ou por linha de produto, então cabe até o limite de etiquetas por geração
-const MAX_POR_ORIGEM = { CLIENTE: expansao.LIMITE_ETIQUETAS, PRODUTO: expansao.LIMITE_ETIQUETAS };
+// Malas diretas: uma etiqueta por cliente, veículo ou linha de produto, grade ou série/lote, então cabe até o limite de etiquetas por geração
+const MAX_POR_ORIGEM = Object.fromEntries(['CLIENTE', 'PRODUTO', 'GRADE', 'SERIE_LOTE', 'VEICULO'].map((origem) => [origem, expansao.LIMITE_ETIQUETAS]));
 // Origens em que o mesmo registro pode vir em várias linhas (o produto em outra unidade, tabela, série/lote ou documento)
-const POR_LINHA = ['PRODUTO'];
-const NOME_DOCUMENTOS = { CLIENTE: 'clientes', PRODUTO: 'linhas de produtos' };
+const POR_LINHA = ['PRODUTO', 'GRADE', 'SERIE_LOTE'];
+const NOME_DOCUMENTOS = { CLIENTE: 'clientes', PRODUTO: 'linhas de produtos', GRADE: 'linhas de grades', SERIE_LOTE: 'linhas de séries/lotes', VEICULO: 'veículos' };
 const maxDocumentos = (origem) => MAX_POR_ORIGEM[origem] || MAX_DOCUMENTOS;
 // Nome do registro nas mensagens de "não encontrado"
 const NOME_REGISTRO = {
 	FATURAMENTO: ['Nota', 'Notas', 'encontrada', 'encontradas'], ENDERECO: ['Endereço', 'Endereços', 'encontrado', 'encontrados'],
 	CLIENTE: ['Cliente', 'Clientes', 'encontrado', 'encontrados'], CLIENTE_SOCIOS: ['Sócio', 'Sócios', 'encontrado', 'encontrados'],
-	PRODUTO: ['Produto da linha', 'Produtos das linhas', 'encontrado', 'encontrados'],
+	PRODUTO: ['Produto da linha', 'Produtos das linhas', 'encontrado', 'encontrados'], GRADE: ['Grade da linha', 'Grades das linhas', 'encontrada', 'encontradas'],
+	SERIE_LOTE: ['Série/lote da linha', 'Séries/lotes das linhas', 'encontrada', 'encontradas'], VEICULO: ['Veículo', 'Veículos', 'encontrado', 'encontrados'],
 };
 const ENDERECOS_MALA = ['PRINCIPAL', 'COBRANCA', 'ENTREGA'];
 const TIPOS_MALA = ['CLIENTES', 'SOCIOS'];
@@ -46,7 +48,7 @@ const listaCurta = (nomes, max = 15) => (nomes.length > max ? `${nomes.slice(0, 
 
 /**
  * Lista de registros da tela normalizada: [{ id, copias, volumes, itens, caixas }], sem repetir o id. Com `porLinha`
- * (mala direta de produtos) o id pode repetir e cada registro ganha a `linha` (1, 2, 3…), que identifica o documento.
+ * (malas diretas de produtos, grades e séries/lotes) o id pode repetir e cada registro ganha a `linha` (1, 2, 3…), que identifica o documento.
  */
 function registrosDoCorpo(corpo, { porLinha = false } = {}) {
 	const lista = Array.isArray(corpo.registros) ? corpo.registros : String(corpo.ids || '').split(',').filter(Boolean).map((id) => ({ id }));
@@ -95,6 +97,9 @@ async function carregar(req, origem, ids, { usadas, podeCusto, setor, registros,
 	if (origem === 'ENDERECO') return dados.enderecos(req, ids);
 	if (origem === 'CLIENTE') return dados.clientes(req, ids, { registros, ...malaDireta });
 	if (origem === 'PRODUTO') return dados.produtos(req, ids, { registros, podeCusto, setor: Number(setor) || 0, filial });
+	if (origem === 'GRADE') return dados.grades(req, ids, { registros, podeCusto, filial });
+	if (origem === 'SERIE_LOTE') return dados.seriesLotes(req, ids, { registros, podeCusto, setor: Number(setor) || 0, filial });
+	if (origem === 'VEICULO') return dados.veiculos(req, ids, { filial });
 	throw erro(422, 'Origem inválida');
 }
 
@@ -220,8 +225,22 @@ async function gerar(req, corpo = {}, opcoes = {}) {
 	pdf.avisos.forEach((a) => avisos.add(a));
 
 	const geracao = crypto.randomBytes(8).toString('hex');
-	if (opcoes.registrarEmissao !== false) await registrarEmissao(req, { geracao, modelo, documentos, registros, porDocumento: exp.porDocumento, posicao, apelido: opcoes.usuario });
+	if (opcoes.registrarEmissao !== false) {
+		await registrarEmissao(req, { geracao, modelo, documentos, registros, porDocumento: exp.porDocumento, posicao, apelido: opcoes.usuario });
+		if (modelo.chave_sistema === CHAVE_DANFE) await marcarDanfeImpresso(documentos.filter((d) => exp.porDocumento[d.id] > 0).map((d) => d.id));
+	}
 	return { modelo, buffer: pdf.buffer, paginas: pdf.paginas, total: exp.total, por_documento: exp.porDocumento, avisos: [...avisos], geracao };
+}
+
+/** Notas com o DANFE simplificado impresso (filtro da mala direta de faturamentos); falha aqui não impede a entrega do PDF. */
+async function marcarDanfeImpresso(notas) {
+	if (!notas.length) return;
+	try {
+		await principal.query(`UPDATE ${bancoEmpresa.banco('principal')}.cad_nf SET DANFE_SIMPLIFICADA_IMPRESSA = 'S' WHERE CODIGO IN (:notas) AND IFNULL(DANFE_SIMPLIFICADA_IMPRESSA, 'N') <> 'S'`,
+			{ replacements: { notas }, type: QueryTypes.UPDATE });
+	} catch (e) {
+		console.error('etiquetas: DANFE simplificado impresso não marcado:', e.message);
+	}
 }
 
 function detalheDoRegistro(r) {
