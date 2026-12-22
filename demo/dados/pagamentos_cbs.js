@@ -12,6 +12,7 @@
 const fs = require('fs');
 const path = require('path');
 const u = require('./util');
+const { numeroDoCodigo } = require('../../services/fiscal/darf_cbs/regras');
 
 const BASE = '11222333';
 const CNPJ_EMPRESA = '11222333000181';
@@ -30,6 +31,10 @@ async function limpar() {
 	await u.sql(`UPDATE ${T('principal', 'cbs_darf')} D JOIN ${T('principal', 'cbs_pagamento')} P ON P.DARF_ID = D.ID
 		SET D.SITUACAO = IF(D.VENCIMENTO < CURDATE(), 'VENCIDO', 'GERADO'), D.PAGO_RECEITA_EM = NULL WHERE P.CNPJ_BASE = ? AND D.SITUACAO = 'PAGO'`, [BASE]);
 	await u.sql(`DELETE FROM ${T('principal', 'cbs_pagamento')} WHERE CNPJ_BASE = ?`, [BASE]);
+	// O número do DARF volta a ser o da geração (o código de barras do simulador traz o número nas posições 20 a 36)
+	for (const d of await u.sql(`SELECT ID, CODIGO_BARRAS FROM ${T('principal', 'cbs_darf')} WHERE CNPJ_BASE = ? AND CODIGO_BARRAS <> ''`, [BASE])) {
+		await u.sql(`UPDATE ${T('principal', 'cbs_darf')} SET NUMERO_DARF = ? WHERE ID = ?`, [numeroDoCodigo(d.CODIGO_BARRAS), d.ID]);
+	}
 	await u.sql(`DELETE FROM ${T('principal', 'cbs_pagamento_consulta')} WHERE CNPJ_BASE = ?`, [BASE]);
 	await u.sql(`DELETE FROM ${T('principal', 'cbs_darf')} WHERE CNPJ_BASE = ? AND MOTIVO_SUBSTITUICAO = ?`, [BASE, MOTIVO_DARF]);
 	// O DARF de uma nota com abatimento: abateu o título fictício deste script (ou um que já foi apagado); e os que deram erro
