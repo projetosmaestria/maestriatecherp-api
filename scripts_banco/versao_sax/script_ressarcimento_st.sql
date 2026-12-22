@@ -101,3 +101,23 @@ ALTER TABLE `banco_principal`.`empresa_parametros` ADD COLUMN `ressarcimento_st_
 /***ADICIONANDO CAMPO RESSARCIMENTO_ST_AJUSTE_RS EM EMPRESA_PARAMETROS***/
 /***IGNORAR_FALHA***/
 ALTER TABLE `banco_principal`.`empresa_parametros` ADD COLUMN `ressarcimento_st_ajuste_rs` ENUM('N','S') NOT NULL DEFAULT 'N' COMMENT 'RS: empresa optante do ajuste do ICMS ST (RICMS, Livro III, art. 25-B), que nao usa o C176';
+
+/***INCLUINDO A PERMISSAO 1066 - RESSARCIMENTO DE ST***/
+/***IGNORAR_FALHA***/
+INSERT INTO `banco_principal`.`permissoes_item` (modulo_id, nome, opcao, tipo, metodo_requisicao, ITEM_PAI_ID, ITEM_IDX) SELECT i.modulo_id, CONCAT(SUBSTRING(i.nome, 1, LOCATE(i.opcao, i.nome) - 1), '1066 - Ressarcimento de ST'), '1066', 'funcao', 'GET', i.ITEM_PAI_ID, i.ITEM_IDX FROM `banco_principal`.`permissoes_item` i WHERE i.opcao = '398' AND NOT EXISTS (SELECT 1 FROM `banco_principal`.`permissoes_item` x WHERE x.opcao = '1066') LIMIT 1;
+
+/***INCLUINDO A FUNCAO 1066.01***/
+/***IGNORAR_FALHA***/
+INSERT INTO `banco_principal`.`permissoes_funcoes` (PERMISSOES_ITEM_ID, ITEM_CODIGO, ITEM_NOME, ITEM, ITEM_NUMERO, ITEM_IDX, NUMERO_LINHA_ARQUIVO) SELECT 0, '1066', 'Ressarcimento de ST', 'Consultar', '01', '1066.01', NULL FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `banco_principal`.`permissoes_funcoes` x WHERE x.ITEM_IDX = '1066.01');
+
+/***INCLUINDO A FUNCAO 1066.02***/
+/***IGNORAR_FALHA***/
+INSERT INTO `banco_principal`.`permissoes_funcoes` (PERMISSOES_ITEM_ID, ITEM_CODIGO, ITEM_NOME, ITEM, ITEM_NUMERO, ITEM_IDX, NUMERO_LINHA_ARQUIVO) SELECT 0, '1066', 'Ressarcimento de ST', 'Apurar', '02', '1066.02', NULL FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `banco_principal`.`permissoes_funcoes` x WHERE x.ITEM_IDX = '1066.02');
+
+/***INCLUINDO A FUNCAO 1066.03***/
+/***IGNORAR_FALHA***/
+INSERT INTO `banco_principal`.`permissoes_funcoes` (PERMISSOES_ITEM_ID, ITEM_CODIGO, ITEM_NOME, ITEM, ITEM_NUMERO, ITEM_IDX, NUMERO_LINHA_ARQUIVO) SELECT 0, '1066', 'Ressarcimento de ST', 'Fechar e reabrir o mes', '03', '1066.03', NULL FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `banco_principal`.`permissoes_funcoes` x WHERE x.ITEM_IDX = '1066.03');
+
+/***INCLUINDO A FUNCAO 1066.04***/
+/***IGNORAR_FALHA***/
+INSERT INTO `banco_principal`.`permissoes_funcoes` (PERMISSOES_ITEM_ID, ITEM_CODIGO, ITEM_NOME, ITEM, ITEM_NUMERO, ITEM_IDX, NUMERO_LINHA_ARQUIVO) SELECT 0, '1066', 'Ressarcimento de ST', 'Relatorios', '04', '1066.04', NULL FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `banco_principal`.`permissoes_funcoes` x WHERE x.ITEM_IDX = '1066.04');

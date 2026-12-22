@@ -58,6 +58,14 @@ async function lerEntradas(idsMvto, transaction, travar = false) {
 	return lista;
 }
 
+/** Marca para refazer os meses abertos ligados às compras. */
+async function desatualizarPorCompra(ids, transaction) {
+	for (const lote of lotes(ids)) {
+		await b.executar(`UPDATE ${PRI}.ressarcimento_st_apuracao A JOIN ${PRI}.ressarcimento_st_item I ON I.ID_APURACAO = A.ID JOIN ${PRI}.ressarcimento_st_consumo C ON C.ID_ITEM = I.ID
+			SET A.DESATUALIZADA = 'S' WHERE A.SITUACAO = 'ABERTA' AND C.ID_ENTRADA IN (:lote)`, { lote }, transaction);
+	}
+}
+
 /** Entradas que um mês fechado usou: os valores delas não mudam mais. */
 async function usadasEmFechada(ids, transaction) {
 	const usadas = new Set();
@@ -100,10 +108,7 @@ async function sincronizarEntradas(filial, compras, transaction) {
 		alteradas.push(Number(atual.ID));
 	}
 	// Outros meses abertos que usaram uma compra corrigida precisam ser refeitos
-	for (const lote of lotes(alteradas)) {
-		await b.executar(`UPDATE ${PRI}.ressarcimento_st_apuracao A JOIN ${PRI}.ressarcimento_st_item I ON I.ID_APURACAO = A.ID JOIN ${PRI}.ressarcimento_st_consumo C ON C.ID_ITEM = I.ID
-			SET A.DESATUALIZADA = 'S' WHERE A.SITUACAO = 'ABERTA' AND C.ID_ENTRADA IN (:lote)`, { lote }, transaction);
-	}
+	await desatualizarPorCompra(alteradas, transaction);
 	const datas = new Map(comSt.map((c) => [c.id_mvto, c.data]));
 	return (await lerEntradas(ids, transaction)).map((e) => ({
 		id: Number(e.ID), produto: Number(e.PRODUTO), data: datas.get(Number(e.ID_MVTO)), quantidade: n(e.QUANTIDADE), usada_desktop: n(e.USADA_DESKTOP), origem: e.ORIGEM,
@@ -142,19 +147,39 @@ const ROTULOS = { SITUACAO: 'Situação', VALOR_ICMS: 'ICMS próprio', VALOR_ST:
 const resumo = (a) => (a ? Object.fromEntries(Object.keys(ROTULOS).map((c) => [c, ['VALOR_ICMS', 'VALOR_ST', 'VALOR_TOTAL'].includes(c) ? r2(a[c]) : a[c] ?? null])) : null);
 const registrar = (req, id, antes, depois) => auditoria.registrar(req, { tabela: 'ressarcimento_st_apuracao', entidade: 'Ressarcimento de ST', registroId: id, acao: antes ? 'A' : 'I', antes, depois, rotulos: ROTULOS });
 
-/** Avisos que não impedem a apuração, mas pedem conferência. */
-function montarAvisos({ conferencias, foraDaRegra, compras, usadas, uf }) {
+/**
+ * Avisos que não impedem a apuração, mas pedem conferência. produtos = os do regime com saída no mês; saidas = as do
+ * espelho; compras = as deles, com com_st.
+ */
+async function montarAvisos({ filial, m, uf, saidas, produtos, compras }, transaction) {
 	const avisos = [];
-	if (conferencias.foraDoEspelho) avisos.push(`${conferencias.foraDoEspelho} nota(s) do mês ainda não estão no espelho fiscal e ficaram fora da apuração.`);
+	const conferencias = await leitura.lerConferencias(filial, m.inicio, m.fim, produtos, transaction);
+	if (conferencias.foraDoEspelho) avisos.push(`${conferencias.foraDoEspelho} nota(s) do mês ainda não estão no espelho fiscal e ficaram fora da apuração. Sincronize o espelho e apure de novo.`);
 	if (conferencias.devolucoes.length) avisos.push(`Há devolução de cliente com produtos desta apuração (notas ${conferencias.devolucoes.join(', ')}). Ela não reduz o valor calculado: confira se é de uma venda ressarcida.`);
+	const foraDaRegra = saidas.filter((s) => !regras.motivoDaSaida(s.cfop, s.valor_subst, uf) && regras.motivoDaSaida(s.cfop, s.valor_subst, 'RS')).length;
 	if (foraDaRegra) avisos.push(`${foraDaRegra} item(ns) de exportação ou de saída interna com nova ST não foram calculados: a regra de ${uf} para eles precisa ser confirmada.`);
-	const idsSt = new Set(usadas.map((e) => e.produto));
-	const semSt = [...idsSt].filter((p) => {
-		const lista = compras.filter((c) => c.produto === p).sort((a, x) => (a.data < x.data ? 1 : -1));
-		return lista.length && !lista[0].com_st;
-	});
+	const ultima = new Map();
+	for (const c of compras) if (!ultima.has(c.produto) || c.data > ultima.get(c.produto).data) ultima.set(c.produto, c);
+	const semSt = produtos.filter((p) => ultima.has(p) && !ultima.get(p).com_st);
 	if (semSt.length) avisos.push(`A última compra destes produtos veio sem ST: ${semSt.slice(0, 20).join(', ')}. Confira se eles ainda estão no regime.`);
 	return avisos;
+}
+
+const daNota = (s) => ['01', '1', '1A', '55'].includes(String(s.modelo || '').trim()); // NF-e e modelo 1
+const comDireitoDe = (saidas, uf) => saidas.filter(daNota).map((s) => ({ ...s, motivo: regras.motivoDaSaida(s.cfop, s.valor_subst, uf) })).filter((s) => s.motivo);
+async function marcarComSt(compras, transaction) {
+	const comSt = new Set((await lerEntradas(compras.map((c) => c.id_mvto), transaction)).map((e) => Number(e.ID_MVTO)));
+	return compras.map((c) => ({ ...c, com_st: comSt.has(c.id_mvto) }));
+}
+
+/** Avisos de uma apuração gravada, com a situação atual das notas. */
+async function avisosDaApuracao(a) {
+	const m = lerMes({ ano: a.ano, mes: a.mes });
+	const saidas = await leitura.lerSaidas(a.filial, m.inicio, m.fim);
+	const vendidos = [...new Set(comDireitoDe(saidas, a.uf).map((s) => s.produto))];
+	const compras = vendidos.length ? await marcarComSt(await leitura.lerCompras(a.filial, vendidos, m.fim)) : [];
+	const produtos = [...new Set(compras.filter((c) => c.com_st).map((c) => c.produto))];
+	return montarAvisos({ filial: a.filial, m, uf: a.uf, saidas: saidas.filter(daNota), produtos, compras });
 }
 
 async function apurar(req, corpo = {}) {
@@ -173,8 +198,7 @@ async function apurar(req, corpo = {}) {
 		impedirComFechadaDepois(lista, m.ano, m.mes);
 
 		const todas = await leitura.lerSaidas(filial, m.inicio, m.fim, transaction);
-		const candidatas = todas.filter((s) => ['01', '1', '1A', '55'].includes(String(s.modelo || '').trim()));
-		const comDireito = candidatas.map((s) => ({ ...s, motivo: regras.motivoDaSaida(s.cfop, s.valor_subst, empresa.uf) })).filter((s) => s.motivo);
+		const comDireito = comDireitoDe(todas, empresa.uf);
 		const compras = comDireito.length ? await leitura.lerCompras(filial, [...new Set(comDireito.map((s) => s.produto))], m.fim, transaction) : [];
 		const entradas = await comSaldo(await sincronizarEntradas(filial, compras, transaction), m, transaction);
 		// Produto sem nenhuma compra com ST não está no regime: a saída dele não gera ressarcimento nem pendência
@@ -203,15 +227,13 @@ async function apurar(req, corpo = {}) {
 			SITUACAO: i.situacao, VALOR_ICMS: i.valor_icms, VALOR_ST: i.valor_st, VALOR_FCP_ST: i.valor_fcp_st,
 		})), transaction);
 		const ids = new Map((await b.consultar(`SELECT ID, ID_MVTO FROM ${PRI}.ressarcimento_st_item WHERE ID_APURACAO = :id`, { id }, transaction)).map((l) => [Number(l.ID_MVTO), Number(l.ID)]));
-		await inserirVarios('ressarcimento_st_consumo', itens.flatMap((i) => i.consumo.map((c) => ({
+		// Compra sem valor que segura o item: fica ligada a ele com quantidade 0, para a tela pedir só as que faltam
+		await inserirVarios('ressarcimento_st_consumo', itens.flatMap((i) => [...i.consumo, ...(i.entradas_pendentes || []).map((e) => ({ id_entrada: e, quantidade: 0, valor_icms: 0, valor_st: 0, valor_fcp_st: 0 }))].map((c) => ({
 			ID_ITEM: ids.get(i.id_mvto), ID_ENTRADA: c.id_entrada, QUANTIDADE: c.quantidade, VALOR_ICMS: c.valor_icms, VALOR_ST: c.valor_st, VALOR_FCP_ST: c.valor_fcp_st,
 		}))), transaction);
 		await desatualizar(filial, m.ano, m.mes, transaction);
 
-		const comStPorProduto = new Set((await lerEntradas(compras.map((c) => c.id_mvto), transaction)).map((e) => Number(e.ID_MVTO)));
-		const conferencias = await leitura.lerConferencias(filial, m.inicio, m.fim, [...produtosSt], transaction);
-		const foraDaRegra = candidatas.filter((s) => !regras.motivoDaSaida(s.cfop, s.valor_subst, empresa.uf) && regras.motivoDaSaida(s.cfop, s.valor_subst, 'RS')).length;
-		const avisos = montarAvisos({ conferencias, foraDaRegra, compras: compras.map((c) => ({ ...c, com_st: comStPorProduto.has(c.id_mvto) })), usadas: entradas, uf: empresa.uf });
+		const avisos = await montarAvisos({ filial, m, uf: empresa.uf, saidas: todas.filter(daNota), produtos: [...produtosSt], compras: await marcarComSt(compras, transaction) }, transaction);
 		return { id, antes: resumo(atual), depois: resumo({ ...atual, ...valores }), resultado: { id, filial, ano: m.ano, mes: m.mes, ...valores, itens, avisos } };
 	});
 	await registrar(req, saida.id, saida.antes, saida.depois);
@@ -234,16 +256,18 @@ async function informar(req, idEntrada, corpo = {}) {
 		if (!compra) throw new ErroRessarcimento('invalido', 'A nota desta compra não existe mais ou foi cancelada.');
 		let valores;
 		if (n(compra.valor_subst) > 0) valores = regras.valoresDaEntrada(compra, { xml: { aliquota_interna: aliquota } });
-		else {
+		else if (e.RESPONSAVEL === 'PROPRIO_DECLARANTE') {
+			const doDesktop = (await leitura.lerDesktop([compra.id_nota], transaction)).get(`${compra.id_nota}|${compra.item}|${compra.produto}`);
+			valores = regras.valoresDaEntrada(compra, { guia: { valor: doDesktop && doDesktop.guia.valor, aliquota } });
+			if (!valores) throw new ErroRessarcimento('invalido', 'A guia de recolhimento desta compra não foi encontrada no SAX desktop.');
+		} else {
 			if (!(n(corpo.base_st) > 0)) throw new ErroRessarcimento('invalido', 'Informe a base de cálculo do ST retido.');
 			valores = regras.valoresRetidos({ base_st: corpo.base_st, aliquota_st: aliquota, valor_fcp_st: corpo.valor_fcp_st }, compra.total, 'INFORMADA');
 		}
 		if (valores.origem === 'PENDENTE') throw new ErroRessarcimento('invalido', 'Com esta alíquota, o ICMS total fica menor que o ST destacado na nota. Confira a alíquota.');
 		const novo = { ...colunasDe(valores), ORIGEM: 'INFORMADA' };
 		await b.executar(`UPDATE ${PRI}.ressarcimento_st_entrada SET ${COLUNAS_VALORES.map((c) => `${c} = :${c}`).join(', ')}, ID_USUARIO = :usuario, DATA_ALTERACAO = NOW() WHERE ID = :id`, { ...novo, usuario: usuario(req), id: e.ID }, transaction);
-		// O mês da compra também precisa ser refeito
-		const [ano, mes] = data.split('-').map(Number);
-		await desatualizar(Number(e.FILIAL), ano, mes - 1, transaction);
+		await desatualizarPorCompra([Number(e.ID)], transaction);
 		return { id: Number(e.ID), antes: Object.fromEntries(COLUNAS_VALORES.map((c) => [c, e[c]])), depois: novo };
 	});
 	await auditoria.registrar(req, {
@@ -284,4 +308,4 @@ const reabrir = (req, id) => mudarSituacao(req, id, async (atual, lista, transac
 	return { SITUACAO: 'ABERTA', ID_USUARIO_FECHAMENTO: null, DATA_FECHAMENTO: null };
 });
 
-module.exports = { ErroRessarcimento, apurar, informar, fechar, reabrir, lerMes };
+module.exports = { ErroRessarcimento, avisosDaApuracao, apurar, informar, fechar, reabrir, lerMes };

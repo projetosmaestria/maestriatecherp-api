@@ -1,5 +1,5 @@
 -- ==============================================================================
--- Ressarcimento de ICMS ST no SAX Web (etapa 4b do SPED Fiscal, entrega 1; 22/12/2026)
+-- Ressarcimento de ICMS ST no SAX Web (etapa 4b do SPED Fiscal, entregas 1 e 2; 22/12/2026)
 -- Sem chamado: Refatoracao: Ressarcimento de ICMS ST no SAX Web
 -- Banco Alvo: MySQL 5.6+ - substitua ${DB_PREFIX} pelo prefixo do cliente (ex.: engepad)
 -- Regras e decisoes: docs/sped_fiscal/ressarcimento_st.md
@@ -9,8 +9,12 @@
 --   ressarcimento_st_item       itens de saida do mes que dao direito ao ressarcimento
 --   ressarcimento_st_consumo    entradas usadas em cada item, com a quantidade e os valores
 --   empresa_parametros          ressarcimento_st_saxweb e ressarcimento_st_ajuste_rs
+--   permissao 1066              Ressarcimento de ST (01 Consultar, 02 Apurar, 03 Fechar e reabrir o mes, 04 Relatorios),
+--                               ao lado da 398 - CIAP. Ninguem recebe as funcoes.
 --
--- Impacto no SAX desktop: nenhum (tabelas novas; sped_efd.recuperacao_st e recuperacao_mvto so sao lidas). Reexecutavel.
+-- Rodar depois de script_motoristas_caixas_permissoes.sql (codigos de 4 digitos).
+--
+-- Impacto no SAX desktop: nenhum (tabelas novas; a permissao entra no PERMISSOES.xml e na CONTABIL-TREEVIEW.TRV; sped_efd.recuperacao_st e recuperacao_mvto so sao lidas). Reexecutavel.
 -- ==============================================================================
 
 SET NAMES utf8;
@@ -118,3 +122,10 @@ SET @sql := IF(@existe = 0,
   'ALTER TABLE `${DB_PREFIX}_principal`.`empresa_parametros` ADD COLUMN `ressarcimento_st_ajuste_rs` ENUM(''N'',''S'') NOT NULL DEFAULT ''N'' COMMENT ''RS: empresa optante do ajuste do ICMS ST (RICMS, Livro III, art. 25-B), que nao usa o C176''',
   'SELECT ''ressarcimento_st_ajuste_rs: nada a fazer'' AS aviso');
 PREPARE comando FROM @sql; EXECUTE comando; DEALLOCATE PREPARE comando;
+
+-- PERMISSAO 1066 - RESSARCIMENTO DE ST
+INSERT INTO `${DB_PREFIX}_principal`.`permissoes_item` (modulo_id, nome, opcao, tipo, metodo_requisicao, ITEM_PAI_ID, ITEM_IDX) SELECT i.modulo_id, CONCAT(SUBSTRING(i.nome, 1, LOCATE(i.opcao, i.nome) - 1), '1066 - Ressarcimento de ST'), '1066', 'funcao', 'GET', i.ITEM_PAI_ID, i.ITEM_IDX FROM `${DB_PREFIX}_principal`.`permissoes_item` i WHERE i.opcao = '398' AND NOT EXISTS (SELECT 1 FROM `${DB_PREFIX}_principal`.`permissoes_item` x WHERE x.opcao = '1066') LIMIT 1;
+INSERT INTO `${DB_PREFIX}_principal`.`permissoes_funcoes` (PERMISSOES_ITEM_ID, ITEM_CODIGO, ITEM_NOME, ITEM, ITEM_NUMERO, ITEM_IDX, NUMERO_LINHA_ARQUIVO) SELECT 0, '1066', 'Ressarcimento de ST', 'Consultar', '01', '1066.01', NULL FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `${DB_PREFIX}_principal`.`permissoes_funcoes` x WHERE x.ITEM_IDX = '1066.01');
+INSERT INTO `${DB_PREFIX}_principal`.`permissoes_funcoes` (PERMISSOES_ITEM_ID, ITEM_CODIGO, ITEM_NOME, ITEM, ITEM_NUMERO, ITEM_IDX, NUMERO_LINHA_ARQUIVO) SELECT 0, '1066', 'Ressarcimento de ST', 'Apurar', '02', '1066.02', NULL FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `${DB_PREFIX}_principal`.`permissoes_funcoes` x WHERE x.ITEM_IDX = '1066.02');
+INSERT INTO `${DB_PREFIX}_principal`.`permissoes_funcoes` (PERMISSOES_ITEM_ID, ITEM_CODIGO, ITEM_NOME, ITEM, ITEM_NUMERO, ITEM_IDX, NUMERO_LINHA_ARQUIVO) SELECT 0, '1066', 'Ressarcimento de ST', 'Fechar e reabrir o mês', '03', '1066.03', NULL FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `${DB_PREFIX}_principal`.`permissoes_funcoes` x WHERE x.ITEM_IDX = '1066.03');
+INSERT INTO `${DB_PREFIX}_principal`.`permissoes_funcoes` (PERMISSOES_ITEM_ID, ITEM_CODIGO, ITEM_NOME, ITEM, ITEM_NUMERO, ITEM_IDX, NUMERO_LINHA_ARQUIVO) SELECT 0, '1066', 'Ressarcimento de ST', 'Relatórios', '04', '1066.04', NULL FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `${DB_PREFIX}_principal`.`permissoes_funcoes` x WHERE x.ITEM_IDX = '1066.04');
