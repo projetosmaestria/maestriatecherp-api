@@ -28,6 +28,7 @@ const colunasGrid = require('../../../utils/colunas_grid');
  *   preparar?(ctx) (antes de cada operação: confere algo da base, ex.: coluna criada por script),
  *   depoisDeGravar?(codigo, ctx, { novo, atual, dados, listas, req, transaction }) => extra (na mesma transação da
  *   gravação; o que devolve vai junto na resposta; erro com status 422 desfaz tudo e responde 422),
+ *   linha?(registro) => registro (acerta cada linha da listagem antes de responder, ex.: telefones úteis),
  *   restricao?(req) => ' AND ...' (registro que pertence a uma empresa: só as liberadas ao usuário entram na listagem,
  *   e ler, alterar ou excluir uma de empresa não liberada responde 404)
  * }
@@ -230,7 +231,7 @@ function criarControlador(def) {
 				SELECT ${def.select(ctx())} ${colunasGrid.selectExtra(catalogo, chaves)}
 				${de(def)} ${whereSql}
 				ORDER BY ${lerOrdem(def, q, catalogo, chaves)} ${limite}`, repl);
-			res.json({ total: Number(total), data: linhas.map(saida) });
+			res.json({ total: Number(total), data: linhas.map((l) => saida(def.linha ? def.linha(l) : l)) });
 		} catch (erro) {
 			falha(res, erro, `Erro ao listar ${def.nome.plural}`);
 		}
@@ -404,6 +405,8 @@ const DEFINICOES = {
 	salas: require('./salas'),
 	turmas: require('./turmas'),
 	pautas: require('./pautas'),
+	reposicoes: require('./reposicoes'),
+	presencas: require('./presencas'),
 };
 
 const controladores = {};

@@ -47,7 +47,7 @@ const FUNCOES = {
 	'1059.02': ['Lançar chamada', 'lançar a chamada das aulas'],
 	'1059.03': ['Relatórios', 'emitir os relatórios das pautas de chamada'],
 	'1059.04': ['Finalizar/estornar disciplina', 'finalizar ou estornar a finalização da disciplina na turma'],
-	'1059.05': ['Justificar falta', 'justificar faltas dos alunos'],
+	'1059.05': ['Justificar falta', 'justificar faltas dos alunos e marcar o contato efetuado sobre a falta'],
 	'1059.06': ['Agendar/excluir reposição', 'agendar ou excluir reposições de aula'],
 	'180.01': ['Excluir chamadas', 'excluir a chamada de uma aula'],
 	'181.01': ['Alterar chamadas', 'alterar a chamada de uma aula já lançada'],
