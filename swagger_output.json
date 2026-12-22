@@ -70720,6 +70720,121 @@
         ]
       }
     },
+    "/shp_extra/faturar": {
+      "get": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Extras individuais (tipo M) em aberto de um box, por empresa, com de quem cobrar (<code>cobrado</code>, ou o motivo em <code>problema</code>) e as transações, séries e planos para a nota. Informe <code>box</code> ou <code>extra</code>.",
+        "parameters": [
+          {
+            "name": "box",
+            "in": "query",
+            "type": "integer",
+            "description": "Código do box.",
+            "example": 25
+          },
+          {
+            "name": "extra",
+            "in": "query",
+            "type": "integer",
+            "description": "Número do extra: usa o box dele."
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Fatura os extras individuais escolhidos, do mesmo box e da mesma empresa, numa nota de serviço só, com a data de hoje. A cobrança é do locatário da locação ativa ou, sem locação, do proprietário principal. Exige a permissão 707.07.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "extras": {
+                  "type": "array",
+                  "example": [
+                    120,
+                    121
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "transacao": {
+                  "type": "number",
+                  "example": 19
+                },
+                "serie": {
+                  "type": "number",
+                  "example": 32
+                },
+                "plano_financeiro": {
+                  "type": "number",
+                  "example": 3
+                },
+                "vencimento": {
+                  "type": "string",
+                  "example": "2027-01-10"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/shp_extra/{id}/estornar": {
+      "post": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Estorna a nota do extra individual: apaga a nota e o título e reabre todos os extras dela. Responde 409, com a lista em <code>erros</code>, se o título foi recebido, agrupado, descontado, tem boleto registrado ou está em remessa, ou se a nota foi transmitida. Exige a permissão 707.08.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/shp_extra/lote/{lote}": {
       "get": {
         "tags": [
@@ -70777,7 +70892,7 @@
         "tags": [
           "Shopping"
         ],
-        "description": "Resumo do extra para a prévia: contato do locatário atual, números do lote e os dados da nota (nulos sem a permissão 033.01).",
+        "description": "null0",
         "parameters": [
           {
             "name": "id",
@@ -70829,7 +70944,7 @@
         "tags": [
           "Shopping"
         ],
-        "description": "null0",
+        "description": "Altera um extra em aberto. Em ordem de faturamento ou faturado responde 409. O número, a parcela, o lote e a data de cadastro não mudam. Exige a permissão 179.03.",
         "parameters": [
           {
             "name": "id",
@@ -70896,6 +71011,517 @@
           "Shopping"
         ],
         "description": "Exclui um ou vários extras (números separados por vírgula), tudo ou nada: se algum estiver em ordem ou faturado, responde 409 com a lista em <code>bloqueados</code>. Exige a permissão 179.05.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/shp_ordem_fatur/": {
+      "get": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Lista as ordens de faturamento do Shopping (condomínio e publicidade) das empresas liberadas ao usuário. <code>situacao</code>: A (sem prévia), P (com prévia) ou F (faturada). <code>totais</code> soma todos os registros dos filtros.<br><br>  <b>Exemplo</b>: <code>GET /shp_ordem_fatur?situacao=P&servico=C</code>",
+        "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Descrição, transação, plano financeiro ou número da ordem."
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "type": "string",
+            "description": "A (sem prévia), P (com prévia) ou F (faturada). Vazio = todas.",
+            "example": "P"
+          },
+          {
+            "name": "servico",
+            "in": "query",
+            "type": "string",
+            "description": "C (condomínio) ou P (publicidade)."
+          },
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "description": "Empresa da ordem.",
+            "example": 1
+          },
+          {
+            "name": "vencimento_inicio",
+            "in": "query",
+            "type": "string",
+            "description": "Vencimento a partir de (AAAA-MM-DD)."
+          },
+          {
+            "name": "vencimento_fim",
+            "in": "query",
+            "type": "string",
+            "description": "Vencimento até (AAAA-MM-DD)."
+          },
+          {
+            "name": "ids",
+            "in": "query",
+            "type": "string",
+            "description": "Só estas ordens (números separados por vírgula)."
+          },
+          {
+            "name": "avancado",
+            "in": "query",
+            "type": "string",
+            "description": "Filtro avançado (JSON), com os campos de GET /shp_ordem_fatur/filtros."
+          },
+          {
+            "name": "somente_total",
+            "in": "query",
+            "type": "string",
+            "description": "1 para devolver só a contagem e os totais."
+          },
+          {
+            "name": "colunas",
+            "in": "query",
+            "type": "string",
+            "description": "Colunas extras da grid (devolvidas como col_<chave>).",
+            "example": "transacao,notas"
+          },
+          {
+            "name": "ordem",
+            "in": "query",
+            "type": "string",
+            "description": "Ordenação em JSON: [{&quot;campo&quot;:&quot;vencimento&quot;,&quot;ordem&quot;:&quot;desc&quot;}]."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer",
+            "example": 0
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "description": "Padrão 100; -1 para todos.",
+            "example": 100
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Inclui uma ordem de faturamento (422 com a lista dos problemas). <code>servico</code>: C (condomínio) ou P (publicidade). Se já houver ordem da mesma empresa, tipo e vencimento, responde 409 com <code>confirmar: true</code>; para seguir, envie <code>confirmar: 'S'</code>. Exige a permissão 707.02.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "descricao": {
+                  "type": "string",
+                  "example": "CONDOMÍNIO 01/2027"
+                },
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "servico": {
+                  "type": "string",
+                  "example": "C"
+                },
+                "data_fatur": {
+                  "type": "string",
+                  "example": "2026-12-22"
+                },
+                "vencimento": {
+                  "type": "string",
+                  "example": "2027-01-10"
+                },
+                "valor": {
+                  "type": "number",
+                  "example": 50000
+                },
+                "transacao": {
+                  "type": "number",
+                  "example": 19
+                },
+                "serie": {
+                  "type": "number",
+                  "example": 32
+                },
+                "plano_financeiro": {
+                  "type": "number",
+                  "example": 3
+                },
+                "confirmar": {
+                  "type": "string",
+                  "example": ""
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/shp_ordem_fatur/filtros": {
+      "get": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Campos, operadores e filtros prontos do filtro avançado das ordens de faturamento do Shopping.",
+        "parameters": [
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/shp_ordem_fatur/opcoes": {
+      "get": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Empresas liberadas ao usuário e, da empresa pedida, as transações de venda de serviço com as séries e o plano financeiro sugerido, e os serviços do condomínio e da publicidade (Parâmetros do sistema).",
+        "parameters": [
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "description": "Empresa. Sem ela, vale a do login.",
+            "example": 1
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/shp_ordem_fatur/{id}/resumo": {
+      "get": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Resumo da ordem para a prévia lateral: totais de locatários e proprietários, extras, pendências, e os números das notas (nulos sem a permissão 033.01) e dos títulos (nulos sem a 102.01).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/shp_ordem_fatur/{id}/previa": {
+      "get": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Prévia da ordem, uma linha por box e cobrado, em <code>locatarios</code> e <code>proprietarios</code>. As linhas com o mesmo <code>grupo</code> vão na mesma nota. <code>desatualizada</code> é S quando locação, extra ou box mudou depois da prévia; <code>pendencias</code> impedem o faturamento e <code>avisos</code> não. Na ordem faturada, cada linha traz a nota e o título.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Gera (ou refaz) a prévia: divide o valor da ordem pelos coeficientes dos boxes ativos e junta os extras do tipo e da empresa da ordem com vencimento até o dela. O crédito abate a cobrança do box. Responde 409 na ordem faturada. Exige a permissão 707.06.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/shp_ordem_fatur/{id}/relatorio": {
+      "get": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Dados do relatório da ordem (os mesmos da prévia). Exige a permissão 707.05.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/shp_ordem_fatur/{id}/faturar": {
+      "post": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Fatura a ordem (definitivo): grava as notas de serviço e os títulos no contas a receber, tudo ou nada. Prévia desatualizada responde 409 com <code>desatualizada: true</code>; pendências respondem 422 com a lista em <code>erros</code>. Exige a permissão 707.07.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/shp_ordem_fatur/{id}/estornar": {
+      "post": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Estorna a ordem: apaga as notas, os títulos e a prévia e devolve os extras para em aberto. Responde 409, com a lista em <code>erros</code>, se houver título recebido, agrupado, descontado, com boleto registrado ou em remessa, ou nota transmitida. Exige a permissão 707.08.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/shp_ordem_fatur/{id}": {
+      "get": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "null0",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Altera a ordem ainda não faturada. A prévia é apagada (<code>previa_apagada: 'S'</code>) e precisa ser gerada de novo. Ordem faturada responde 409. Exige a permissão 707.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "descricao": {
+                  "type": "string",
+                  "example": "CONDOMÍNIO 01/2027"
+                },
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "servico": {
+                  "type": "string",
+                  "example": "C"
+                },
+                "data_fatur": {
+                  "type": "string",
+                  "example": "2026-12-22"
+                },
+                "vencimento": {
+                  "type": "string",
+                  "example": "2027-01-10"
+                },
+                "valor": {
+                  "type": "number",
+                  "example": 52000
+                },
+                "transacao": {
+                  "type": "number",
+                  "example": 19
+                },
+                "serie": {
+                  "type": "number",
+                  "example": 32
+                },
+                "plano_financeiro": {
+                  "type": "number",
+                  "example": 3
+                },
+                "confirmar": {
+                  "type": "string",
+                  "example": ""
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Exclui uma ou várias ordens não faturadas (números separados por vírgula), tudo ou nada: com alguma faturada, responde 409 com a lista em <code>bloqueados</code>. Os extras voltam a ficar em aberto. Exige a permissão 707.04.",
         "parameters": [
           {
             "name": "id",
