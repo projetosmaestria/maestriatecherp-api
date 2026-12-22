@@ -17199,6 +17199,11 @@
             "in": "path",
             "required": true,
             "type": "string"
+          },
+          {
+            "name": "cte",
+            "in": "query",
+            "type": "string"
           }
         ],
         "responses": {
@@ -17213,7 +17218,7 @@
         "tags": [
           "Vendas - Consulta CTE"
         ],
-        "description": "Nota de saída do SAX para começar o CT-e: { documento, remetente, destinatario, inicio, fim, tomador, frete, veiculo, veiculo_placa, carga: { valor, produto, itens }, avisos }. 404 de empresa não liberada; 422 cancelada ou sem chave. Exige 1065.01 ou 1065.02.",
+        "description": "Nota de saída do SAX para começar o CT-e: { documento, remetente, destinatario, inicio, fim, tomador, frete, veiculo, veiculo_placa, carga: { valor, produto, itens }, avisos (inclusive se ela já está em outro CT-e) }. 404 de empresa não liberada; 422 cancelada ou sem chave. Exige 1065.01 ou 1065.02.",
         "parameters": [
           {
             "name": "codigo",
@@ -17288,6 +17293,404 @@
             "required": false,
             "type": "integer",
             "description": "CT-e que está sendo alterado, para não contar como uso"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/consulta_cte/cadastro/lote/opcoes": {
+      "get": {
+        "tags": [
+          "Vendas - Consulta CTE"
+        ],
+        "description": "Listas da geração de CT-e em lote: formas de calcular o frete, quem paga o frete e o limite de notas por vez. Exige 1065.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/consulta_cte/cadastro/lote/notas": {
+      "get": {
+        "tags": [
+          "Vendas - Consulta CTE"
+        ],
+        "description": "NF-e de saída autorizadas para gerar CT-e, com a mesma visibilidade do gerenciador de faturamentos . Sem com_cte=S, só as que não estão em CT-e. Exige 1065.01.",
+        "parameters": [
+          {
+            "name": "de",
+            "in": "query",
+            "required": true,
+            "type": "string",
+            "description": "Emissão da nota a partir de (AAAA-MM-DD)"
+          },
+          {
+            "name": "ate",
+            "in": "query",
+            "required": true,
+            "type": "string",
+            "description": "Emissão da nota até (AAAA-MM-DD)"
+          },
+          {
+            "name": "filial",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "description": "Empresa que emitiu a nota"
+          },
+          {
+            "name": "texto",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "description": "Número, destinatário ou cidade"
+          },
+          {
+            "name": "com_cte",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "enum": [
+              "S",
+              "N"
+            ]
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "type": "integer"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "description": "Até 100 (padrão 50)"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/consulta_cte/cadastro/lote/conferir": {
+      "post": {
+        "tags": [
+          "Vendas - Consulta CTE"
+        ],
+        "description": "Simula os CT-e do lote, sem numerar nem gravar: { itens: [{ id, notas, remetente, destinatario, tomador, carga, cfop, cfops, frete, parcelas (quantidade), pendencias, avisos }], \t recusadas: [{ nota, numero, motivo }], total_frete, notas }. Frete 0 e CFOP vazio não são pendências: informe os dois em /cadastro/lote/gerar. config.juntar: true faz um CT-e por remetente, destinatário e \t pagador; config.frete.tipo: PERCENTUAL_NOTA, PERCENTUAL_CARGA, POR_UNIDADE, FIXO ou TOTAL; config.tomador.papel: vazio (pelo frete da nota), 0 remetente, 3 destinatário ou 4 outro cliente; config.cfop: os \t três últimos dígitos; config.unidade: a que substitui a que o CT-e não aceita; config.recebimento zerado usa o cadastro de quem paga. Até 100 notas. 422 { message, erros }. Exige 1065.01.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "notas": {
+                  "type": "array",
+                  "example": [
+                    101,
+                    102
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "config": {
+                  "type": "object",
+                  "properties": {
+                    "filial": {
+                      "type": "number",
+                      "example": 2
+                    },
+                    "transacao": {
+                      "type": "number",
+                      "example": 57
+                    },
+                    "serie": {
+                      "type": "number",
+                      "example": 35
+                    },
+                    "data_emissao": {
+                      "type": "string",
+                      "example": "2026-12-22"
+                    },
+                    "data_saida": {
+                      "type": "string",
+                      "example": "2026-12-22"
+                    },
+                    "data_previsao": {
+                      "type": "string",
+                      "example": ""
+                    },
+                    "vendedor": {
+                      "type": "number",
+                      "example": 1
+                    },
+                    "rntrc": {
+                      "type": "string",
+                      "example": "45879012"
+                    },
+                    "juntar": {
+                      "type": "boolean",
+                      "example": false
+                    },
+                    "frete": {
+                      "type": "object",
+                      "properties": {
+                        "tipo": {
+                          "type": "string",
+                          "example": "PERCENTUAL_CARGA"
+                        },
+                        "valor": {
+                          "type": "number",
+                          "example": 4
+                        },
+                        "unidade": {
+                          "type": "string",
+                          "example": ""
+                        },
+                        "minimo": {
+                          "type": "number",
+                          "example": 0
+                        }
+                      }
+                    },
+                    "servico": {
+                      "type": "object",
+                      "properties": {
+                        "servico": {
+                          "type": "number",
+                          "example": 0
+                        },
+                        "descricao": {
+                          "type": "string",
+                          "example": "Frete"
+                        }
+                      }
+                    },
+                    "tomador": {
+                      "type": "object",
+                      "properties": {
+                        "papel": {
+                          "type": "string",
+                          "example": ""
+                        },
+                        "cliente": {
+                          "type": "number",
+                          "example": 0
+                        }
+                      }
+                    },
+                    "cfop": {
+                      "type": "string",
+                      "example": "353"
+                    },
+                    "unidade": {
+                      "type": "string",
+                      "example": ""
+                    },
+                    "recebimento": {
+                      "type": "object",
+                      "properties": {
+                        "forma": {
+                          "type": "number",
+                          "example": 0
+                        },
+                        "tipo": {
+                          "type": "number",
+                          "example": 0
+                        }
+                      }
+                    },
+                    "motorista": {
+                      "type": "number",
+                      "example": 0
+                    },
+                    "veiculo": {
+                      "type": "number",
+                      "example": 0
+                    },
+                    "observacoes": {
+                      "type": "string",
+                      "example": ""
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/consulta_cte/cadastro/lote/gerar": {
+      "post": {
+        "tags": [
+          "Vendas - Consulta CTE"
+        ],
+        "description": "Grava um CT-e do lote (um item da conferência), com o frete e o CFOP informados; não transmite. As partes, a carga e as parcelas saem das notas e da configuração. 201 como no POST /consulta_cte; \t 409 quando a nota já está num CT-e que vale; 422 { message, erros }. Exige 1065.01.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "notas": {
+                  "type": "array",
+                  "example": [
+                    101
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "frete": {
+                  "type": "number",
+                  "example": 180.5
+                },
+                "cfop": {
+                  "type": "string",
+                  "example": "5.353"
+                },
+                "config": {
+                  "type": "object",
+                  "properties": {
+                    "filial": {
+                      "type": "number",
+                      "example": 2
+                    },
+                    "transacao": {
+                      "type": "number",
+                      "example": 57
+                    },
+                    "serie": {
+                      "type": "number",
+                      "example": 35
+                    },
+                    "data_emissao": {
+                      "type": "string",
+                      "example": "2026-12-22"
+                    },
+                    "data_saida": {
+                      "type": "string",
+                      "example": "2026-12-22"
+                    },
+                    "data_previsao": {
+                      "type": "string",
+                      "example": ""
+                    },
+                    "vendedor": {
+                      "type": "number",
+                      "example": 1
+                    },
+                    "rntrc": {
+                      "type": "string",
+                      "example": "45879012"
+                    },
+                    "juntar": {
+                      "type": "boolean",
+                      "example": false
+                    },
+                    "frete": {
+                      "type": "object",
+                      "properties": {
+                        "tipo": {
+                          "type": "string",
+                          "example": "PERCENTUAL_CARGA"
+                        },
+                        "valor": {
+                          "type": "number",
+                          "example": 4
+                        },
+                        "unidade": {
+                          "type": "string",
+                          "example": ""
+                        },
+                        "minimo": {
+                          "type": "number",
+                          "example": 0
+                        }
+                      }
+                    },
+                    "servico": {
+                      "type": "object",
+                      "properties": {
+                        "servico": {
+                          "type": "number",
+                          "example": 0
+                        },
+                        "descricao": {
+                          "type": "string",
+                          "example": "Frete"
+                        }
+                      }
+                    },
+                    "tomador": {
+                      "type": "object",
+                      "properties": {
+                        "papel": {
+                          "type": "string",
+                          "example": ""
+                        },
+                        "cliente": {
+                          "type": "number",
+                          "example": 0
+                        }
+                      }
+                    },
+                    "cfop": {
+                      "type": "string",
+                      "example": "353"
+                    },
+                    "unidade": {
+                      "type": "string",
+                      "example": ""
+                    },
+                    "recebimento": {
+                      "type": "object",
+                      "properties": {
+                        "forma": {
+                          "type": "number",
+                          "example": 0
+                        },
+                        "tipo": {
+                          "type": "number",
+                          "example": 0
+                        }
+                      }
+                    },
+                    "motorista": {
+                      "type": "number",
+                      "example": 0
+                    },
+                    "veiculo": {
+                      "type": "number",
+                      "example": 0
+                    },
+                    "observacoes": {
+                      "type": "string",
+                      "example": ""
+                    }
+                  }
+                }
+              }
+            }
           }
         ],
         "responses": {
@@ -47528,6 +47931,248 @@
         }
       }
     },
+    "/transferir_plano/opcoes": {
+      "get": {
+        "tags": [
+          "Financeiro - Transferir plano financeiro"
+        ],
+        "description": "Dados para abrir a tela: <b>empresas</b> liberadas ao usuário, <b>limite</b> de registros por vez e <b>padroes</b> (período do primeiro dia do mês até hoje). Exige 125.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/transferir_plano/previa": {
+      "post": {
+        "tags": [
+          "Financeiro - Transferir plano financeiro"
+        ],
+        "description": "Mostra, sem gravar, os recebimentos, pagamentos e lançamentos de conta que passariam do plano financeiro de origem para o de destino. O período vale para a data de lançamento dos títulos e a data do movimento dos lançamentos.<br><br> \t Cada item traz o <b>estado</b> (muda, ignorado ou desmarcado) e o <b>motivo</b> quando fica de fora: rateio, título descontado, título de nota fiscal sem 141.04/143.04, conta não liberada ou lançamento que pagou títulos que não mudam. Com <b>junto</b> (padrão), o lançamento da baixa acompanha o título quando também está no plano de origem.<br><br> \t Responde <code>{ origem, destino, resumo, esperado, avisos, bloqueios, permissoes_faltando, itens }</code>; <b>esperado</b> é o que a gravação confere. 422 com destino inativo ou titular, planos iguais ou mais de 5.000 registros. Exige 125.01.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "origem": {
+                  "type": "number",
+                  "example": 26
+                },
+                "destino": {
+                  "type": "number",
+                  "example": 33
+                },
+                "data_inicial": {
+                  "type": "string",
+                  "example": "2026-12-01"
+                },
+                "data_final": {
+                  "type": "string",
+                  "example": "2026-12-22"
+                },
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "cliente": {
+                  "type": "number",
+                  "example": 0
+                },
+                "fornecedor": {
+                  "type": "number",
+                  "example": 0
+                },
+                "tipos": {
+                  "type": "array",
+                  "example": [
+                    "R",
+                    "P",
+                    "L"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "situacao_receber": {
+                  "type": "string",
+                  "example": "todos"
+                },
+                "situacao_pagar": {
+                  "type": "string",
+                  "example": "todos"
+                },
+                "conciliacao": {
+                  "type": "string",
+                  "example": "todos"
+                },
+                "natureza": {
+                  "type": "string",
+                  "example": "todos"
+                },
+                "junto": {
+                  "type": "boolean",
+                  "example": true
+                },
+                "desmarcados": {
+                  "type": "object",
+                  "properties": {
+                    "R": {
+                      "type": "array",
+                      "example": [],
+                      "items": {}
+                    },
+                    "P": {
+                      "type": "array",
+                      "example": [],
+                      "items": {}
+                    },
+                    "L": {
+                      "type": "array",
+                      "example": [],
+                      "items": {}
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/transferir_plano/": {
+      "post": {
+        "tags": [
+          "Financeiro - Transferir plano financeiro"
+        ],
+        "description": "Transfere o plano financeiro numa transação única (tudo ou nada). O corpo é o mesmo da prévia, com o <b>esperado</b> devolvido por ela. Só o plano financeiro muda: valores, baixas, saldos e conciliação ficam como estão. Cada registro ganha uma linha no histórico de alterações.<br><br>  409 quando algum registro mudou desde a prévia e 403 quando um pagamento em aberto passa do teto de gastos do plano de destino (nada é gravado). Responde <code>{ message, total, recebimentos, pagamentos, lancamentos }</code>. Exige 125.01.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "origem": {
+                  "type": "number",
+                  "example": 26
+                },
+                "destino": {
+                  "type": "number",
+                  "example": 33
+                },
+                "data_inicial": {
+                  "type": "string",
+                  "example": "2026-12-01"
+                },
+                "data_final": {
+                  "type": "string",
+                  "example": "2026-12-22"
+                },
+                "tipos": {
+                  "type": "array",
+                  "example": [
+                    "R",
+                    "P",
+                    "L"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "junto": {
+                  "type": "boolean",
+                  "example": true
+                },
+                "desmarcados": {
+                  "type": "object",
+                  "properties": {
+                    "R": {
+                      "type": "array",
+                      "example": [],
+                      "items": {}
+                    },
+                    "P": {
+                      "type": "array",
+                      "example": [],
+                      "items": {}
+                    },
+                    "L": {
+                      "type": "array",
+                      "example": [],
+                      "items": {}
+                    }
+                  }
+                },
+                "esperado": {
+                  "type": "object",
+                  "properties": {
+                    "R": {
+                      "type": "array",
+                      "example": [
+                        101
+                      ],
+                      "items": {
+                        "type": "number"
+                      }
+                    },
+                    "P": {
+                      "type": "array",
+                      "example": [
+                        202
+                      ],
+                      "items": {
+                        "type": "number"
+                      }
+                    },
+                    "L": {
+                      "type": "array",
+                      "example": [
+                        303
+                      ],
+                      "items": {
+                        "type": "number"
+                      }
+                    },
+                    "valores": {
+                      "type": "object",
+                      "properties": {
+                        "R": {
+                          "type": "number",
+                          "example": 100
+                        },
+                        "P": {
+                          "type": "number",
+                          "example": 50
+                        },
+                        "L": {
+                          "type": "number",
+                          "example": 50
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/lancamento_conta/opcoes": {
       "get": {
         "tags": [
@@ -71081,6 +71726,121 @@
         ]
       }
     },
+    "/shp_extra/faturar": {
+      "get": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Extras individuais (tipo M) em aberto de um box, por empresa, com de quem cobrar (<code>cobrado</code>, ou o motivo em <code>problema</code>) e as transações, séries e planos para a nota. Informe <code>box</code> ou <code>extra</code>.",
+        "parameters": [
+          {
+            "name": "box",
+            "in": "query",
+            "type": "integer",
+            "description": "Código do box.",
+            "example": 25
+          },
+          {
+            "name": "extra",
+            "in": "query",
+            "type": "integer",
+            "description": "Número do extra: usa o box dele."
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Fatura os extras individuais escolhidos, do mesmo box e da mesma empresa, numa nota de serviço só, com a data de hoje. A cobrança é do locatário da locação ativa ou, sem locação, do proprietário principal. Exige a permissão 707.07.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "extras": {
+                  "type": "array",
+                  "example": [
+                    120,
+                    121
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "transacao": {
+                  "type": "number",
+                  "example": 19
+                },
+                "serie": {
+                  "type": "number",
+                  "example": 32
+                },
+                "plano_financeiro": {
+                  "type": "number",
+                  "example": 3
+                },
+                "vencimento": {
+                  "type": "string",
+                  "example": "2027-01-10"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/shp_extra/{id}/estornar": {
+      "post": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Estorna a nota do extra individual: apaga a nota e o título e reabre todos os extras dela. Responde 409, com a lista em <code>erros</code>, se o título foi recebido, agrupado, descontado, tem boleto registrado ou está em remessa, ou se a nota foi transmitida. Exige a permissão 707.08.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/shp_extra/lote/{lote}": {
       "get": {
         "tags": [
@@ -71138,7 +71898,7 @@
         "tags": [
           "Shopping"
         ],
-        "description": "Resumo do extra para a prévia: contato do locatário atual, números do lote e os dados da nota (nulos sem a permissão 033.01).",
+        "description": "null0",
         "parameters": [
           {
             "name": "id",
@@ -71190,7 +71950,7 @@
         "tags": [
           "Shopping"
         ],
-        "description": "null0",
+        "description": "Altera um extra em aberto. Em ordem de faturamento ou faturado responde 409. O número, a parcela, o lote e a data de cadastro não mudam. Exige a permissão 179.03.",
         "parameters": [
           {
             "name": "id",
@@ -71257,6 +72017,517 @@
           "Shopping"
         ],
         "description": "Exclui um ou vários extras (números separados por vírgula), tudo ou nada: se algum estiver em ordem ou faturado, responde 409 com a lista em <code>bloqueados</code>. Exige a permissão 179.05.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/shp_ordem_fatur/": {
+      "get": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Lista as ordens de faturamento do Shopping (condomínio e publicidade) das empresas liberadas ao usuário. <code>situacao</code>: A (sem prévia), P (com prévia) ou F (faturada). <code>totais</code> soma todos os registros dos filtros.<br><br>  <b>Exemplo</b>: <code>GET /shp_ordem_fatur?situacao=P&servico=C</code>",
+        "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Descrição, transação, plano financeiro ou número da ordem."
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "type": "string",
+            "description": "A (sem prévia), P (com prévia) ou F (faturada). Vazio = todas.",
+            "example": "P"
+          },
+          {
+            "name": "servico",
+            "in": "query",
+            "type": "string",
+            "description": "C (condomínio) ou P (publicidade)."
+          },
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "description": "Empresa da ordem.",
+            "example": 1
+          },
+          {
+            "name": "vencimento_inicio",
+            "in": "query",
+            "type": "string",
+            "description": "Vencimento a partir de (AAAA-MM-DD)."
+          },
+          {
+            "name": "vencimento_fim",
+            "in": "query",
+            "type": "string",
+            "description": "Vencimento até (AAAA-MM-DD)."
+          },
+          {
+            "name": "ids",
+            "in": "query",
+            "type": "string",
+            "description": "Só estas ordens (números separados por vírgula)."
+          },
+          {
+            "name": "avancado",
+            "in": "query",
+            "type": "string",
+            "description": "Filtro avançado (JSON), com os campos de GET /shp_ordem_fatur/filtros."
+          },
+          {
+            "name": "somente_total",
+            "in": "query",
+            "type": "string",
+            "description": "1 para devolver só a contagem e os totais."
+          },
+          {
+            "name": "colunas",
+            "in": "query",
+            "type": "string",
+            "description": "Colunas extras da grid (devolvidas como col_<chave>).",
+            "example": "transacao,notas"
+          },
+          {
+            "name": "ordem",
+            "in": "query",
+            "type": "string",
+            "description": "Ordenação em JSON: [{&quot;campo&quot;:&quot;vencimento&quot;,&quot;ordem&quot;:&quot;desc&quot;}]."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer",
+            "example": 0
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "description": "Padrão 100; -1 para todos.",
+            "example": 100
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Inclui uma ordem de faturamento (422 com a lista dos problemas). <code>servico</code>: C (condomínio) ou P (publicidade). Se já houver ordem da mesma empresa, tipo e vencimento, responde 409 com <code>confirmar: true</code>; para seguir, envie <code>confirmar: 'S'</code>. Exige a permissão 707.02.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "descricao": {
+                  "type": "string",
+                  "example": "CONDOMÍNIO 01/2027"
+                },
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "servico": {
+                  "type": "string",
+                  "example": "C"
+                },
+                "data_fatur": {
+                  "type": "string",
+                  "example": "2026-12-22"
+                },
+                "vencimento": {
+                  "type": "string",
+                  "example": "2027-01-10"
+                },
+                "valor": {
+                  "type": "number",
+                  "example": 50000
+                },
+                "transacao": {
+                  "type": "number",
+                  "example": 19
+                },
+                "serie": {
+                  "type": "number",
+                  "example": 32
+                },
+                "plano_financeiro": {
+                  "type": "number",
+                  "example": 3
+                },
+                "confirmar": {
+                  "type": "string",
+                  "example": ""
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/shp_ordem_fatur/filtros": {
+      "get": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Campos, operadores e filtros prontos do filtro avançado das ordens de faturamento do Shopping.",
+        "parameters": [
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/shp_ordem_fatur/opcoes": {
+      "get": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Empresas liberadas ao usuário e, da empresa pedida, as transações de venda de serviço com as séries e o plano financeiro sugerido, e os serviços do condomínio e da publicidade (Parâmetros do sistema).",
+        "parameters": [
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "description": "Empresa. Sem ela, vale a do login.",
+            "example": 1
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/shp_ordem_fatur/{id}/resumo": {
+      "get": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Resumo da ordem para a prévia lateral: totais de locatários e proprietários, extras, pendências, e os números das notas (nulos sem a permissão 033.01) e dos títulos (nulos sem a 102.01).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/shp_ordem_fatur/{id}/previa": {
+      "get": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Prévia da ordem, uma linha por box e cobrado, em <code>locatarios</code> e <code>proprietarios</code>. As linhas com o mesmo <code>grupo</code> vão na mesma nota. <code>desatualizada</code> é S quando locação, extra ou box mudou depois da prévia; <code>pendencias</code> impedem o faturamento e <code>avisos</code> não. Na ordem faturada, cada linha traz a nota e o título.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Gera (ou refaz) a prévia: divide o valor da ordem pelos coeficientes dos boxes ativos e junta os extras do tipo e da empresa da ordem com vencimento até o dela. O crédito abate a cobrança do box. Responde 409 na ordem faturada. Exige a permissão 707.06.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/shp_ordem_fatur/{id}/relatorio": {
+      "get": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Dados do relatório da ordem (os mesmos da prévia). Exige a permissão 707.05.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/shp_ordem_fatur/{id}/faturar": {
+      "post": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Fatura a ordem (definitivo): grava as notas de serviço e os títulos no contas a receber, tudo ou nada. Prévia desatualizada responde 409 com <code>desatualizada: true</code>; pendências respondem 422 com a lista em <code>erros</code>. Exige a permissão 707.07.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/shp_ordem_fatur/{id}/estornar": {
+      "post": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Estorna a ordem: apaga as notas, os títulos e a prévia e devolve os extras para em aberto. Responde 409, com a lista em <code>erros</code>, se houver título recebido, agrupado, descontado, com boleto registrado ou em remessa, ou nota transmitida. Exige a permissão 707.08.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/shp_ordem_fatur/{id}": {
+      "get": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "null0",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Altera a ordem ainda não faturada. A prévia é apagada (<code>previa_apagada: 'S'</code>) e precisa ser gerada de novo. Ordem faturada responde 409. Exige a permissão 707.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "descricao": {
+                  "type": "string",
+                  "example": "CONDOMÍNIO 01/2027"
+                },
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "servico": {
+                  "type": "string",
+                  "example": "C"
+                },
+                "data_fatur": {
+                  "type": "string",
+                  "example": "2026-12-22"
+                },
+                "vencimento": {
+                  "type": "string",
+                  "example": "2027-01-10"
+                },
+                "valor": {
+                  "type": "number",
+                  "example": 52000
+                },
+                "transacao": {
+                  "type": "number",
+                  "example": 19
+                },
+                "serie": {
+                  "type": "number",
+                  "example": 32
+                },
+                "plano_financeiro": {
+                  "type": "number",
+                  "example": 3
+                },
+                "confirmar": {
+                  "type": "string",
+                  "example": ""
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Exclui uma ou várias ordens não faturadas (números separados por vírgula), tudo ou nada: com alguma faturada, responde 409 com a lista em <code>bloqueados</code>. Os extras voltam a ficar em aberto. Exige a permissão 707.04.",
         "parameters": [
           {
             "name": "id",
@@ -115087,6 +116358,9 @@
     },
     {
       "name": "Financeiro - Transferência entre contas"
+    },
+    {
+      "name": "Financeiro - Transferir plano financeiro"
     },
     {
       "name": "Financeiro - Utilitários de recálculo"

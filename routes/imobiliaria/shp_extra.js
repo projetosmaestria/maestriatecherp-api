@@ -2,6 +2,7 @@ var express = require('express');
 var router = express.Router();
 var verificarjwt = require("../../middlewares/verificarjwt");
 var extra = require("../../controllers/imobiliaria/shp_extra");
+var ordem = require("../../controllers/imobiliaria/shp_ordem_fatur");
 
 /* GET extras do Shopping */
 router.get('/', verificarjwt, (req, res) => {
@@ -50,6 +51,31 @@ router.get('/relatorio', verificarjwt, (req, res) => {
     /* #swagger.description = `Linhas do relatório de extras, com o locatário e o proprietário atuais e os totais de débitos, créditos e saldo. Aceita os mesmos filtros da listagem. Exige a permissão 179.04.` */
     /* #swagger.parameters['modelo'] = { in: 'query', type: 'string', description: 'Ordem das linhas: box, servico, locatario ou proprietario.', example: 'box' } */
     extra.relatorio(req, res);
+});
+
+/* Extra individual: faturar os escolhidos de um box e estornar a nota */
+router.get('/faturar', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Shopping'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Extras individuais (tipo M) em aberto de um box, por empresa, com de quem cobrar (<code>cobrado</code>, ou o motivo em <code>problema</code>) e as transações, séries e planos para a nota. Informe <code>box</code> ou <code>extra</code>.` */
+    /* #swagger.parameters['box'] = { in: 'query', type: 'integer', description: 'Código do box.', example: 25 } */
+    /* #swagger.parameters['extra'] = { in: 'query', type: 'integer', description: 'Número do extra: usa o box dele.' } */
+    ordem.opcoesExtra(req, res);
+});
+
+router.post('/faturar', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Shopping'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Fatura os extras individuais escolhidos, do mesmo box e da mesma empresa, numa nota de serviço só, com a data de hoje. A cobrança é do locatário da locação ativa ou, sem locação, do proprietário principal. Exige a permissão 707.07.` */
+    /* #swagger.parameters['body'] = { in: 'body', schema: { extras: [120, 121], transacao: 19, serie: 32, plano_financeiro: 3, vencimento: '2027-01-10' } } */
+    ordem.faturarExtras(req, res);
+});
+
+router.post('/:id/estornar', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Shopping'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Estorna a nota do extra individual: apaga a nota e o título e reabre todos os extras dela. Responde 409, com a lista em <code>erros</code>, se o título foi recebido, agrupado, descontado, tem boleto registrado ou está em remessa, ou se a nota foi transmitida. Exige a permissão 707.08.` */
+    ordem.estornarExtra(req, res);
 });
 
 router.get('/lote/:lote', verificarjwt, (req, res) => {

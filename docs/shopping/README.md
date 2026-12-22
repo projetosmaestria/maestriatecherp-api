@@ -54,7 +54,30 @@ Desktop: `u_consultaExtrasCondominio.pas`, `u_cadastroExtrasCondominio.pas` e `u
 - Lançamento igual em aberto (box, serviço, empresa, vencimento, valor e débito/crédito) pede confirmação (409 com `confirmar`).
 - Extras antigos em aberto sem vencimento não foram alterados: o filtro pronto "Em aberto sem vencimento, com valor" mostra os que ainda podem ser cobrados.
 - Permissão 179.05 (Excluir) criada pelo SAX Web (`script_shopping_extras_permissao.sql`).
-- Faturar e estornar o extra individual (707.07 e 707.08) ficam para a etapa das ordens de faturamento. Até lá, no desktop.
+- Faturar e estornar o extra individual (707.07 e 707.08): ver "Ordens de faturamento".
+
+## Ordens de faturamento (etapa 5)
+
+Desktop: `u_consultaOrdensFaturCondominio.pas`, `u_cadastroOrdensFaturCondominio.pas` e `FuncoesShopping.pas`. API: `services/imobiliaria/shp_ordem_fatur.js` (cadastro e prévia), `shp_ordem_faturamento.js` (definitivo, estorno e extra individual) e `shp_ordem_calculo.js` (contas, sem banco). Rotas `/shp_ordem_fatur`, `/shp_extra/faturar` e `/shp_extra/:id/estornar`. Nenhuma mudança no banco.
+
+Cálculo
+
+- Box = valor da ordem x coeficiente (condomínio ou publicidade). Com locação ativa na empresa, paga o locatário. Sem locação, cada proprietário paga a sua quota.
+- Centavos: regra do desktop (de 1 em 1, nas linhas de proprietário único com 11 a 89 centavos). O que não couber aparece como diferença e **impede o definitivo**.
+- Entram os extras do tipo e da empresa da ordem com vencimento até o dela. O crédito abate a cobrança do mesmo box. Se cobrir tudo, o box fica fora da ordem, o extra continua em aberto e a prévia avisa.
+- Impostos como no desktop: ISS, INSS e IRRF, só com a transação tributada. Sem IBS/CBS por enquanto.
+
+Situações
+
+- Alterar a ordem apaga a prévia. Mudança em locação, extra ou box deixa a prévia desatualizada: a API refaz a conta ao ler e ao faturar e compara com a gravada.
+- **Impedem** o definitivo: proprietário sem cliente vinculado, locatário que não existe, box sem locação e sem proprietário, diferença de rateio. **Só avisam**: quota ou coeficientes diferentes de 100% (a diferença que eles causam no total impede).
+- Definitivo tudo ou nada, com a ordem e a série travadas. Uma nota por locação que agrupa, por box das demais e por proprietário. Cada nota leva **só os itens dos seus boxes** (o desktop repetia os de todos os boxes da locação; as notas antigas não foram corrigidas).
+- A empresa precisa do tipo de recebimento padrão (`REC_PADRAO`) quando a transação gera financeiro: `ct_receb.TIPO_RECEBIMENTO` tem chave estrangeira.
+- Estorno barrado com título recebido, agrupado, descontado, com boleto registrado ou em remessa, ou nota transmitida. O número da série não volta.
+- Excluir só ordem não faturada (tudo ou nada). Ordem repetida (empresa, tipo e vencimento) pede confirmação.
+- Extra individual (tipo `M`): os escolhidos de um box viram uma nota do locatário ou, sem locação, do proprietário principal. O estorno reabre todos os extras da nota.
+
+Comparação com o desktop (22/12/2026, só leitura, 33 ordens com prévia, 8.162 notas): 7.600 iguais. As outras 562 têm causa conhecida: itens repetidos pelo desktop, título alterado pela baixa parcial, uma ordem refeita à mão depois de faturada e uma com vínculos de notas que não existem mais.
 
 ## Histórico de boxes (etapa 3)
 

@@ -1,0 +1,9 @@
+{
+  "titulo": "Shopping: ordens de faturamento",
+  "descricao": "O condomínio e a publicidade do Shopping agora podem ser faturados no SAX Web. Informe o valor da ordem e gere a prévia: ela mostra quanto cada locatário e cada proprietário vai pagar, box a box, já com os extras. Nada é cobrado até você faturar.\n\nO definitivo gera todas as notas e todos os títulos de uma vez. Se houver problema em algum box, nada é gravado e a tela diz o que corrigir. O estorno desfaz tudo, desde que nenhum título tenha sido recebido ou enviado ao banco e nenhuma nota tenha sido transmitida.\n\nEm Mais ações você também tira o relatório da ordem, vê as notas, os títulos e os extras dela e copia a ordem para o próximo mês. O extra individual é faturado em Extras ou em Boxes, em Mais ações > Faturar extras do box.\n\nOnde fica: Shopping > Faturamento > Ordens de faturamento.\n\nPermissões: Aba Shopping > Faturamento > 707 - Ordem de Faturamento.",
+  "modulo": 13,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-ordens-de-faturamento-do-shopping/",
+  "imagens": ["1.png", "2.png"]
+}
