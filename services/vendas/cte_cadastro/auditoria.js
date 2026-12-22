@@ -12,13 +12,14 @@ const ROTULOS = {
 
 const rs = (v) => (Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const parte = (p) => (p ? `${p.codigo} - ${p.nome}` : '');
+const dataBr = (v) => String(v || '').slice(0, 10).split('-').reverse().join('/');
 const local = (l) => (l.municipio ? `${l.municipio_nome || l.municipio} - ${l.uf}` : '');
 
 function resumo(c, { empresa = '' } = {}) {
 	const i = c.impostos;
 	return {
 		empresa: empresa || String(c.filial), transacao: `${c.transacao}${c.transacao_nome ? ` - ${c.transacao_nome}` : ''}`, serie: c.serie_texto, numero: String(c.numero),
-		emissao: c.data_emissao, saida: c.data_saida, previsao: c.data_previsao, vendedor: c.vendedor ? `${c.vendedor} - ${c.vendedor_nome}` : '', cfop: c.cfop,
+		emissao: dataBr(c.data_emissao), saida: dataBr(c.data_saida), previsao: dataBr(c.data_previsao), vendedor: c.vendedor ? `${c.vendedor} - ${c.vendedor_nome}` : '', cfop: c.cfop,
 		envio: local(c.envio), inicio: local(c.inicio), fim: local(c.fim), remetente: parte(c.remetente), destinatario: parte(c.destinatario), expedidor: parte(c.expedidor), recebedor: parte(c.recebedor),
 		tomador: `${t.TOMADORES[c.tomador.papel] || ''}${c.tomador.nome ? ` (${c.tomador.nome})` : ''}`, contribuinte: t.CONTRIBUINTES[c.tomador.contribuinte] || '', frete: t.FRETES[c.modalidade_frete] || '',
 		retira: c.retira ? 'Sim' : 'Não', servicos: c.servicos.map((s) => `${s.descricao}: ${rs(s.valor)}`).join('; '), total: rs(c.total),
@@ -28,7 +29,7 @@ function resumo(c, { empresa = '' } = {}) {
 		icms: `CST ${t.CSTS[i.icms.cst] || i.icms.cst}, base ${rs(i.icms.base)}, alíquota ${rs(i.icms.aliquota)}%, redução ${rs(i.icms.reducao)}%, valor ${rs(i.icms.valor)}`,
 		pis_cofins: `base ${rs(i.pis_cofins.base)}, PIS ${rs(i.pis_cofins.valor_pis)}, COFINS ${rs(i.pis_cofins.valor_cofins)}`,
 		ibscbs: i.ibscbs ? `CST ${i.ibscbs.cst}/${i.ibscbs.classificacao}, IBS ${rs(i.ibscbs.ibs_estadual + i.ibscbs.ibs_municipal)}, CBS ${rs(i.ibscbs.cbs)}` : '',
-		parcelas: c.parcelas.map((p) => `${p.parcela}: ${rs(p.valor)} em ${p.vencimento.split('-').reverse().join('/')} (${p.tipo_nome || p.tipo})`).join('; '),
+		parcelas: c.parcelas.map((p) => `${p.parcela}: ${rs(p.valor)} em ${dataBr(p.vencimento)} (${p.tipo_nome || p.tipo})`).join('; '),
 	};
 }
 

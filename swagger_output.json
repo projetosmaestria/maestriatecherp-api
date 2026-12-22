@@ -48503,7 +48503,7 @@
         "tags": [
           "Integrações"
         ],
-        "description": "Integrações refeitas no SAX Web e ativadas em alguma empresa liberada ao usuário (menu &quot;Integrações&quot;). Só nomes, telas e empresas.",
+        "description": "Integrações refeitas no SAX Web e ativadas em alguma empresa liberada ao usuário (menu &quot;Integrações&quot;). Só nomes, telas e empresas. Em &quot;chaves&quot; vão todas as integrações ativas, inclusive as ainda configuradas no SAX desktop (ex.: qive, precode, correios).",
         "responses": {
           "default": {
             "description": ""
@@ -86561,6 +86561,80 @@
         }
       }
     },
+    "/monitor_cbs/entrar": {
+      "post": {
+        "tags": [
+          "Interno - Monitor da CBS"
+        ],
+        "description": "Uso interno da Xkey. Confere { email, senha } do Acesso restrito na Xkey (equipe da Xkey nos grupos liberados) e devolve <code>{ chave }</code>, assinada por 12 horas, para consultar e exportar o monitor sem pedir a senha de novo (a lista de empresas devolvida pela Xkey fica na memória da API com a mesma validade). Cada entrada fica no log da API. 401 sem acesso; 422 sem os campos; 429 muitas tentativas; 503 Xkey fora do ar.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "email": {
+                  "example": "any"
+                },
+                "senha": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/monitor_cbs/": {
+      "get": {
+        "tags": [
+          "Interno - Monitor da CBS"
+        ],
+        "description": "Uso interno da Xkey (header <code>x-chave-monitor</code>). Saúde técnica da integração com a Apuração Assistida da CBS em cada empresa da lista do Acesso restrito, só com dados técnicos </code>. Até 4 empresas lidas por vez, 10 s por empresa, resultado guardado 10 minutos (<code>?atualizar=1</code> lê de novo). A resposta espera até 25 s: o que não terminou segue em segundo plano e vem com <code>em_andamento: true</code> (consulte de novo). Filtros opcionais <code>texto</code> (nome, CNPJ ou prefixo) e <code>situacao</code> (uma ou várias, por vírgula), sem mudar resumo, instabilidade e formatos. 401 sem chave válida (ou depois de a API reiniciar).",
+        "parameters": [
+          {
+            "name": "atualizar",
+            "in": "query",
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/monitor_cbs/exportar/{formato}": {
+      "get": {
+        "tags": [
+          "Interno - Monitor da CBS"
+        ],
+        "description": "Uso interno da Xkey. Lista do monitor em <code>xlsx</code> ou <code>csv</code> (\";\" e BOM), com os filtros <code>texto</code> e <code>situacao</code>; espera a leitura de todas as empresas. Chave no header <code>x-chave-monitor</code> ou em <code>?chave=</code> (download direto pelo navegador). 401 sem chave válida; 422 formato inválido.",
+        "parameters": [
+          {
+            "name": "formato",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
     "/sysnf/configuracao/{filial}": {
       "get": {
         "tags": [
@@ -114216,6 +114290,9 @@
     },
     {
       "name": "Integrações"
+    },
+    {
+      "name": "Interno - Monitor da CBS"
     },
     {
       "name": "Lotes de montagem"
