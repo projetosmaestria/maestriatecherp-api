@@ -13,7 +13,7 @@ jest.mock('../../utils/helper.util', () => ({ verificarPermissao: jest.fn() }));
 
 const METODOS_RETRABALHO = ['listar', 'filtros', 'analise', 'busca', 'vinculados', 'pedidos', 'vinculo', 'importar', 'termoPdf', 'reenviarTermo', 'termoAssinado',
 	'confirmarTermo', 'anexo', 'excluirAnexo', 'criar', 'excluir', 'ler', 'resumo', 'custos', 'anexos', 'incluirAnexos', 'termos', 'criarTermo',
-	'gerarOp', 'situacao', 'alterar'];
+	'engenharia', 'gerarOp', 'situacao', 'alterar'];
 const METODOS_DESPESA = ['listarTodas', 'lerComprovante', 'aprovar', 'recusar', 'excluir', 'ler', 'alterar', 'listar', 'criar'];
 const controllerFalso = (metodos) => Object.fromEntries(metodos.map((m) => [m, jest.fn((req, res) => res.status(200).json({ ok: true }))]));
 jest.mock('../../controllers/ppcp/retrabalho', () => controllerFalso(METODOS_RETRABALHO));
@@ -59,6 +59,7 @@ const PERMISSOES = {
 	'POST /:id/despesas': [['1048.10'], d.criar],
 	'GET /:id/termos': [['1048.01'], c.termos],
 	'POST /:id/termo': [['1048.09'], c.criarTermo],
+	'GET /:id/engenharia': [['1048.06'], c.engenharia],
 	'POST /:id/gerar_op': [['1048.06'], c.gerarOp],
 	'PUT /:id/situacao': [['1048.08'], c.situacao],
 	'PUT /:id': [['1048.03'], c.alterar],

@@ -1,0 +1,9 @@
+{
+  "titulo": "OP de retrabalho só de um subproduto",
+  "descricao": "Ao gerar a OP de retrabalho, a janela agora mostra a engenharia do produto, com todos os níveis. Escolha o produto inteiro ou só o subproduto que precisa ser refeito: a OP sai apenas dele, com o roteiro e a estrutura dele.\nO material e as horas dessa OP entram no custo do retrabalho, e o produto do retrabalho continua o mesmo na análise.\nItens sem estrutura ou sem roteiro de produção aparecem na lista com o motivo e não podem ser escolhidos.\nOnde fica: PPCP > Retrabalhos > Registros, em Mais ações > Gerar OP de retrabalho, ou na seção Custos do retrabalho.\nNão precisa de permissão nova: vale a 1048.06 Gerar OP de retrabalho.",
+  "modulo": 9,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-retrabalhos/",
+  "imagens": ["1.png", "2.png"]
+}
