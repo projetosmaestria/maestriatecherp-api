@@ -7,6 +7,7 @@ const bancoEmpresa = require('../../utils/banco_empresa');
 const db_financeiro = require('../../databases/sq_financeiro');
 const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avancado');
 const colunasGrid = require('../../utils/colunas_grid');
+const indiceTitulo = require('../../services/financeiro/indice_titulo');
 const receber = require('./contas_receber');
 const filtros = require('./cobranca_filtros');
 
@@ -295,15 +296,17 @@ module.exports.index = async function (req, res) {
 			ContasReceber.count({ where }),
 			ContasReceber.findOne({ where, raw: true, attributes: [[Sequelize.literal('IFNULL(SUM(ct_receb.VALOR), 0)'), 'valor']] }),
 		]);
-		const [comp, contatos, bancos, cobrancaRegistrada] = await Promise.all([receber.complementos(linhas), contatosClientes(linhas), filtros.boletosNoBanco(linhas.map((t) => t.codigo)), filtros.cobrancaRegistradaEmUso()]);
+		const [comp, contatos, bancos, cobrancaRegistrada, correcao] = await Promise.all([receber.complementos(linhas), contatosClientes(linhas), filtros.boletosNoBanco(linhas.map((t) => t.codigo)), filtros.cobrancaRegistradaEmUso(), indiceTitulo.marcas('R', linhas.map((t) => t.codigo))]);
 		res.json({
 			total,
 			valor_total: Math.round(n(soma && soma.valor) * 100) / 100,
-			data: linhas.map((t) => formatar(t, comp, contatos, bancos)),
+			data: linhas.map((t) => ({ ...formatar(t, comp, contatos, bancos), ...correcao.titulos.get(n(t.codigo)) })),
 			aviso: montado.aviso,
 			nome_exibido: (await receber.parametroSistema('EXIBIR_NOME_CLI_FOR')) === 'F' ? 'F' : 'R',
 			// Cobrança registrada pelo SAX Web em uso na empresa (convênio ativo ou boletos já registrados): a tela mostra as ações no banco
 			cobranca_registrada: cobrancaRegistrada,
+			// Atualização pelo índice financeiro ligada (parâmetro do sistema): a tela mostra as ações de índice
+			usa_indice: correcao.usa_indice,
 		});
 	} catch (erro) {
 		console.error('Erro ao listar as cobranças:', erro);

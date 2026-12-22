@@ -68,7 +68,8 @@ async function regras(t, tipos) {
  * senão os calculados pelo tipo de recebimento para a data do pagamento.
  */
 function sugestao(tit, regra, dataPagamento) {
-	const c = calcular(tit, regra, dataPagamento);
+	// Título corrigido pelo índice financeiro: juros e multa sobre o valor original, como o desktop
+	const c = calcular(tit.correcao ? { ...tit, valor: tit.correcao.original } : tit, regra, dataPagamento);
 	return {
 		...c,
 		juros: Number(tit.juros) > 0 ? b.r2(tit.juros) : c.juros,

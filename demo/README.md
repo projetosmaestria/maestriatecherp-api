@@ -6,7 +6,7 @@ Bancos, API e front **só com dados fictícios**, usados para os prints dos post
 
 | Peça | Onde | Observação |
 |---|---|---|
-| Bancos | `demo_principal`, `demo_publico`, `demo_financeiro`, `demo_xlog`, `demo_producao` (MySQL do container `mysql56`) | mesma estrutura dos `engepad_*` (tabelas, views, triggers e rotinas) |
+| Bancos | `demo_principal`, `demo_publico`, `demo_financeiro`, `demo_xlog`, `demo_producao`, `demo_sped_efd` (MySQL do container `mysql56`) | mesma estrutura dos `engepad_*` (tabelas, views, triggers e rotinas) |
 | API | `http://localhost:3030` (`DB_PREFIX=demo`, rotinas agendadas desligadas por `demo/sem-cron.js`) | log e PID em `$TMPDIR/saxweb-demo/` |
 | Front | `http://localhost:8095` (container `saxweb-demo`) | aponta para a API 3030 |
 | Empresa | **Comercial Exemplo Ltda** — "Exemplo Materiais de Construção", CNPJ 11.222.333/0001-81, Maringá/PR | comércio de materiais de construção e ferragens |
@@ -136,6 +136,12 @@ periódico e 5 periódicos — Revista Casa & Obra com 4 planos de assinatura, J
 inativa, Anuário de Fornecedores como serviço e Revista Arquitetura Hoje. As duas primeiras ganham edições (por SQL),
 o que bloqueia a exclusão (409, "inative"). Sozinho: `node demo/dados/editora.js --limpar`. Sessão no módulo:
 `demo/sessao.sh <SID> 1 10`.
+
+**Contratos e direitos autorais da Editora** (`demo/dados/editora_contratos.js`, depende de `editora.js` e
+`faturamento.js`): 3 autores fictícios com percentual nas edições, transações de envio e de reenvio, 6 contratos da
+empresa 1 (em aberto; autorizado; faturado em parte com um reenvio e parcela vencida; todo faturado; cancelado; com
+produto avulso e serviço), uma apuração, um lote com 9 comissões não finalizado e os parâmetros gerais. Notas, apuração
+e comissão são gravadas pela API. Sozinho: `node demo/dados/editora_contratos.js --limpar`.
 
 **Conciliadora (cartões)** (`demo/dados/conciliadora.js`, pela API, com histórico): integração da empresa 1
 ativa (URL real, token e senha fictícios, ID 4321, estabelecimento "Loja Centro", margem alterada de 0,05 para

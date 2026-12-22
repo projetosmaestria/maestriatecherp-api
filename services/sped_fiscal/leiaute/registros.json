@@ -716,21 +716,78 @@
       {"n": 1, "campo": "REG", "tipo": "C", "tam": 4, "fixo": true, "dec": null, "obrig": "O", "descricao": "Texto fixo contendo \"G001\""},
       {"n": 2, "campo": "IND_MOV", "tipo": "C", "tam": 1, "fixo": true, "dec": null, "obrig": "O", "descricao": "1- Bloco sem dados informados"}
     ] },
-    {"reg": "G990", "bloco": "G", "nivel": 1, "pai": "0000", "ordem": 68, "descricao": "ENCERRAMENTO DO BLOCO G", "campos": [
+    {"reg": "G110", "bloco": "G", "nivel": 2, "pai": "G001", "ordem": 68, "descricao": "ICMS – ATIVO PERMANENTE – CIAP", "campos": [
+      {"n": 1, "campo": "REG", "tipo": "C", "tam": 4, "fixo": true, "dec": null, "obrig": "O", "descricao": "Texto fixo contendo \"G110\""},
+      {"n": 2, "campo": "DT_INI", "tipo": "N", "tam": 8, "fixo": true, "dec": null, "obrig": "O", "descricao": "Data inicial a que a apuração se refere"},
+      {"n": 3, "campo": "DT_FIN", "tipo": "N", "tam": 8, "fixo": true, "dec": null, "obrig": "O", "descricao": "Data final a que a apuração se refere"},
+      {"n": 4, "campo": "SALDO_IN_ICMS", "tipo": "N", "tam": null, "fixo": false, "dec": 2, "obrig": "O", "descricao": "Saldo inicial de ICMS do CIAP"},
+      {"n": 5, "campo": "SOM_PARC", "tipo": "N", "tam": null, "fixo": false, "dec": 2, "obrig": "O", "descricao": "Somatório das parcelas de ICMS passível de apropriação de cada bem"},
+      {"n": 6, "campo": "VL_TRIB_EXP", "tipo": "N", "tam": null, "fixo": false, "dec": 2, "obrig": "O", "descricao": "Valor do somatório das saídas tributadas e saídas para exportação"},
+      {"n": 7, "campo": "VL_TOTAL", "tipo": "N", "tam": null, "fixo": false, "dec": 2, "obrig": "O", "descricao": "Valor total de saídas"},
+      {"n": 8, "campo": "IND_PER_SAI", "tipo": "N", "tam": null, "fixo": false, "dec": 8, "obrig": "O", "descricao": "Índice de participação das saídas tributadas e para exportação no valor total de saídas"},
+      {"n": 9, "campo": "ICMS_APROP", "tipo": "N", "tam": null, "fixo": false, "dec": 2, "obrig": "O", "descricao": "Valor de ICMS a ser apropriado na apuração do ICMS"},
+      {"n": 10, "campo": "SOM_ICMS_OC", "tipo": "N", "tam": null, "fixo": false, "dec": 2, "obrig": "O", "descricao": "Valor de outros créditos a ser apropriado na apuração do ICMS"}
+    ]},
+    {"reg": "G125", "bloco": "G", "nivel": 3, "pai": "G110", "ordem": 69, "descricao": "MOVIMENTAÇÃO DE BEM OU COMPONENTE DO ATIVO IMOBILIZADO", "campos": [
+      {"n": 1, "campo": "REG", "tipo": "C", "tam": 4, "fixo": true, "dec": null, "obrig": "O", "descricao": "Texto fixo contendo \"G125\""},
+      {"n": 2, "campo": "COD_IND_BEM", "tipo": "C", "tam": 60, "fixo": false, "dec": null, "obrig": "O", "descricao": "Código individualizado do bem ou componente"},
+      {"n": 3, "campo": "DT_MOV", "tipo": "N", "tam": 8, "fixo": true, "dec": null, "obrig": "O", "descricao": "Data da movimentação ou do saldo inicial"},
+      {"n": 4, "campo": "TIPO_MOV", "tipo": "C", "tam": 2, "fixo": true, "dec": null, "obrig": "O", "descricao": "Tipo de movimentação do bem ou componente"},
+      {"n": 5, "campo": "VL_IMOB_ICMS_OP", "tipo": "N", "tam": null, "fixo": false, "dec": 2, "obrig": "OC", "descricao": "Valor do ICMS da operação própria na entrada"},
+      {"n": 6, "campo": "VL_IMOB_ICMS_ST", "tipo": "N", "tam": null, "fixo": false, "dec": 2, "obrig": "OC", "descricao": "Valor do ICMS da operação por substituição tributária na entrada"},
+      {"n": 7, "campo": "VL_IMOB_ICMS_FRT", "tipo": "N", "tam": null, "fixo": false, "dec": 2, "obrig": "OC", "descricao": "Valor do ICMS sobre frete na entrada"},
+      {"n": 8, "campo": "VL_IMOB_ICMS_DIF", "tipo": "N", "tam": null, "fixo": false, "dec": 2, "obrig": "OC", "descricao": "Valor do ICMS - diferencial de alíquota na entrada"},
+      {"n": 9, "campo": "NUM_PARC", "tipo": "N", "tam": 3, "fixo": false, "dec": null, "obrig": "OC", "descricao": "Número da parcela do ICMS"},
+      {"n": 10, "campo": "VL_PARC_PASS", "tipo": "N", "tam": null, "fixo": false, "dec": 2, "obrig": "OC", "descricao": "Valor da parcela de ICMS passível de apropriação"}
+    ]},
+    {"reg": "G126", "bloco": "G", "nivel": 4, "pai": "G125", "ordem": 70, "descricao": "OUTROS CRÉDITOS CIAP", "campos": [
+      {"n": 1, "campo": "REG", "tipo": "C", "tam": 4, "fixo": true, "dec": null, "obrig": "O", "descricao": "Texto fixo contendo \"G126\""},
+      {"n": 2, "campo": "DT_INI", "tipo": "N", "tam": 8, "fixo": true, "dec": null, "obrig": "O", "descricao": "Data inicial do período de apuração"},
+      {"n": 3, "campo": "DT_FIM", "tipo": "N", "tam": 8, "fixo": true, "dec": null, "obrig": "O", "descricao": "Data final do período de apuração"},
+      {"n": 4, "campo": "NUM_PARC", "tipo": "N", "tam": 3, "fixo": false, "dec": null, "obrig": "O", "descricao": "Número da parcela do ICMS"},
+      {"n": 5, "campo": "VL_PARC_PASS", "tipo": "N", "tam": null, "fixo": false, "dec": 2, "obrig": "O", "descricao": "Valor da parcela de ICMS passível de apropriação"},
+      {"n": 6, "campo": "VL_TRIB_OC", "tipo": "N", "tam": null, "fixo": false, "dec": 2, "obrig": "O", "descricao": "Valor das saídas tributadas e para exportação no período"},
+      {"n": 7, "campo": "VL_TOTAL", "tipo": "N", "tam": null, "fixo": false, "dec": 2, "obrig": "O", "descricao": "Valor total de saídas no período"},
+      {"n": 8, "campo": "IND_PER_SAI", "tipo": "N", "tam": null, "fixo": false, "dec": 8, "obrig": "O", "descricao": "Índice de participação das saídas tributadas e para exportação"},
+      {"n": 9, "campo": "VL_PARC_APROP", "tipo": "N", "tam": null, "fixo": false, "dec": 2, "obrig": "O", "descricao": "Valor de outros créditos de ICMS a ser apropriado"}
+    ]},
+    {"reg": "G130", "bloco": "G", "nivel": 4, "pai": "G125", "ordem": 71, "descricao": "IDENTIFICAÇÃO DO DOCUMENTO FISCAL", "campos": [
+      {"n": 1, "campo": "REG", "tipo": "C", "tam": 4, "fixo": true, "dec": null, "obrig": "O", "descricao": "Texto fixo contendo \"G130\""},
+      {"n": 2, "campo": "IND_EMIT", "tipo": "C", "tam": 1, "fixo": true, "dec": null, "obrig": "O", "descricao": "Indicador do emitente do documento fiscal"},
+      {"n": 3, "campo": "COD_PART", "tipo": "C", "tam": 60, "fixo": false, "dec": null, "obrig": "O", "descricao": "Código do participante"},
+      {"n": 4, "campo": "COD_MOD", "tipo": "C", "tam": 2, "fixo": true, "dec": null, "obrig": "O", "descricao": "Código do modelo de documento fiscal"},
+      {"n": 5, "campo": "SERIE", "tipo": "C", "tam": 3, "fixo": false, "dec": null, "obrig": "OC", "descricao": "Série do documento fiscal"},
+      {"n": 6, "campo": "NUM_DOC", "tipo": "N", "tam": 9, "fixo": false, "dec": null, "obrig": "O", "descricao": "Número de documento fiscal"},
+      {"n": 7, "campo": "CHV_NFE_CTE", "tipo": "N", "tam": 44, "fixo": true, "dec": null, "obrig": "OC", "descricao": "Chave do documento fiscal eletrônico"},
+      {"n": 8, "campo": "DT_DOC", "tipo": "N", "tam": 8, "fixo": true, "dec": null, "obrig": "O", "descricao": "Data da emissão do documento fiscal"},
+      {"n": 9, "campo": "NUM_DA", "tipo": "C", "tam": null, "fixo": false, "dec": null, "obrig": "OC", "descricao": "Número do documento de arrecadação estadual, se houver"}
+    ]},
+    {"reg": "G140", "bloco": "G", "nivel": 5, "pai": "G130", "ordem": 72, "descricao": "IDENTIFICAÇÃO DO ITEM DO DOCUMENTO FISCAL", "campos": [
+      {"n": 1, "campo": "REG", "tipo": "C", "tam": 4, "fixo": true, "dec": null, "obrig": "O", "descricao": "Texto fixo contendo \"G140\""},
+      {"n": 2, "campo": "NUM_ITEM", "tipo": "N", "tam": 3, "fixo": false, "dec": null, "obrig": "O", "descricao": "Número sequencial do item no documento fiscal"},
+      {"n": 3, "campo": "COD_ITEM", "tipo": "C", "tam": 60, "fixo": false, "dec": null, "obrig": "O", "descricao": "Código correspondente do bem no documento fiscal"},
+      {"n": 4, "campo": "QTDE", "tipo": "N", "tam": null, "fixo": false, "dec": 5, "obrig": "O", "descricao": "Quantidade do item aplicada no bem"},
+      {"n": 5, "campo": "UNID", "tipo": "C", "tam": 6, "fixo": false, "dec": null, "obrig": "O", "descricao": "Unidade do item constante no documento fiscal de entrada"},
+      {"n": 6, "campo": "VL_ICMS_OP_APLICADO", "tipo": "N", "tam": null, "fixo": false, "dec": 2, "obrig": "O", "descricao": "ICMS da operação própria na entrada do item"},
+      {"n": 7, "campo": "VL_ICMS_ST_APLICADO", "tipo": "N", "tam": null, "fixo": false, "dec": 2, "obrig": "O", "descricao": "ICMS ST na entrada do item"},
+      {"n": 8, "campo": "VL_ICMS_FRT_APLICADO", "tipo": "N", "tam": null, "fixo": false, "dec": 2, "obrig": "O", "descricao": "ICMS sobre frete na entrada do item"},
+      {"n": 9, "campo": "VL_ICMS_DIF_APLICADO", "tipo": "N", "tam": null, "fixo": false, "dec": 2, "obrig": "O", "descricao": "ICMS diferencial de alíquota na entrada do item"}
+    ]},
+    {"reg": "G990", "bloco": "G", "nivel": 1, "pai": "0000", "ordem": 73, "descricao": "ENCERRAMENTO DO BLOCO G", "campos": [
       {"n": 1, "campo": "REG", "tipo": "C", "tam": 4, "fixo": true, "dec": null, "obrig": "O", "descricao": "Texto fixo contendo \"G990\""},
       {"n": 2, "campo": "QTD_LIN_G", "tipo": "N", "tam": null, "fixo": false, "dec": null, "obrig": "O", "descricao": "Quantidade total de linhas do Bloco G"}
     ] },
-    {"reg": "H001", "bloco": "H", "nivel": 1, "pai": "0000", "ordem": 69, "descricao": "ABERTURA DO BLOCO H", "campos": [
+    {"reg": "H001", "bloco": "H", "nivel": 1, "pai": "0000", "ordem": 74, "descricao": "ABERTURA DO BLOCO H", "campos": [
       {"n": 1, "campo": "REG", "tipo": "C", "tam": 4, "fixo": false, "dec": null, "obrig": "O", "descricao": "Texto fixo contendo \"H001\""},
       {"n": 2, "campo": "IND_MOV", "tipo": "C", "tam": 1, "fixo": true, "dec": null, "obrig": "O", "descricao": "Indicador de movimento"}
     ] },
-    {"reg": "H005", "bloco": "H", "nivel": 2, "pai": "H001", "ordem": 70, "descricao": "TOTAIS DO INVENTÁRIO", "campos": [
+    {"reg": "H005", "bloco": "H", "nivel": 2, "pai": "H001", "ordem": 75, "descricao": "TOTAIS DO INVENTÁRIO", "campos": [
       {"n": 1, "campo": "REG", "tipo": "C", "tam": 4, "fixo": false, "dec": null, "obrig": "O", "descricao": "Texto fixo contendo \"H005\""},
       {"n": 2, "campo": "DT_INV", "tipo": "N", "tam": 8, "fixo": true, "dec": null, "obrig": "O", "descricao": "Data do inventário"},
       {"n": 3, "campo": "VL_INV", "tipo": "N", "tam": null, "fixo": false, "dec": 2, "obrig": "O", "descricao": "Valor total do estoque"},
       {"n": 4, "campo": "MOT_INV", "tipo": "C", "tam": 2, "fixo": true, "dec": null, "obrig": "O", "descricao": "Informe o motivo do Inventário"}
     ] },
-    {"reg": "H010", "bloco": "H", "nivel": 3, "pai": "H005", "ordem": 71, "descricao": "INVENTÁRIO", "campos": [
+    {"reg": "H010", "bloco": "H", "nivel": 3, "pai": "H005", "ordem": 76, "descricao": "INVENTÁRIO", "campos": [
       {"n": 1, "campo": "REG", "tipo": "C", "tam": 4, "fixo": false, "dec": null, "obrig": "O", "descricao": "Texto fixo contendo \"H010\""},
       {"n": 2, "campo": "COD_ITEM", "tipo": "C", "tam": 60, "fixo": false, "dec": null, "obrig": "O", "descricao": "Código do item (campo 02 do Registro 0200)"},
       {"n": 3, "campo": "UNID", "tipo": "C", "tam": 6, "fixo": false, "dec": null, "obrig": "O", "descricao": "Unidade do item"},
@@ -743,36 +800,36 @@
       {"n": 10, "campo": "COD_CTA", "tipo": "C", "tam": null, "fixo": false, "dec": null, "obrig": "OC", "descricao": "Código da conta analítica contábil debitada/creditada"},
       {"n": 11, "campo": "VL_ITEM_IR", "tipo": "N", "tam": null, "fixo": false, "dec": 2, "obrig": "OC", "descricao": "Valor do item para efeitos do Imposto de Renda."}
     ] },
-    {"reg": "H020", "bloco": "H", "nivel": 4, "pai": "H010", "ordem": 72, "descricao": "INFORMAÇÃO COMPLEMENTAR DO INVENTÁRIO", "campos": [
+    {"reg": "H020", "bloco": "H", "nivel": 4, "pai": "H010", "ordem": 77, "descricao": "INFORMAÇÃO COMPLEMENTAR DO INVENTÁRIO", "campos": [
       {"n": 1, "campo": "REG", "tipo": "C", "tam": 4, "fixo": false, "dec": null, "obrig": "O", "descricao": "Texto fixo contendo \"H020\""},
       {"n": 2, "campo": "CST_ICMS", "tipo": "N", "tam": 3, "fixo": true, "dec": null, "obrig": "O", "descricao": "Código da Situação Tributária referente ao ICMS, conforme a Tabela"},
       {"n": 3, "campo": "BC_ICMS", "tipo": "N", "tam": null, "fixo": false, "dec": 2, "obrig": "O", "descricao": ""},
       {"n": 4, "campo": "VL_ICMS", "tipo": "N", "tam": null, "fixo": false, "dec": 2, "obrig": "O", "descricao": ""}
     ] },
-    {"reg": "H030", "bloco": "H", "nivel": 4, "pai": "H010", "ordem": 73, "descricao": "INFORMAÇÕES COMPLEMENTARES DO INVENTÁRIO DAS MERCADORIAS SUJEITAS AO REGIME DE SUBSTITUIÇÃO TRIBUTÁRIA", "campos": [
+    {"reg": "H030", "bloco": "H", "nivel": 4, "pai": "H010", "ordem": 78, "descricao": "INFORMAÇÕES COMPLEMENTARES DO INVENTÁRIO DAS MERCADORIAS SUJEITAS AO REGIME DE SUBSTITUIÇÃO TRIBUTÁRIA", "campos": [
       {"n": 1, "campo": "REG", "tipo": "C", "tam": 4, "fixo": false, "dec": null, "obrig": "O", "descricao": "Texto fixo contendo \"H030\""},
       {"n": 2, "campo": "VL_ICMS_OP", "tipo": "N", "tam": null, "fixo": false, "dec": 6, "obrig": "O", "descricao": "Valor médio unitário do ICMS OP"},
       {"n": 3, "campo": "VL_BC_ICMS_ST", "tipo": "N", "tam": null, "fixo": false, "dec": 6, "obrig": "O", "descricao": "Valor médio unitário da base de cálculo do ICMS ST"},
       {"n": 4, "campo": "VL_ICMS_ST", "tipo": "N", "tam": null, "fixo": false, "dec": 6, "obrig": "O", "descricao": "Valor médio unitário do ICMS ST"},
       {"n": 5, "campo": "VL_FCP", "tipo": "N", "tam": null, "fixo": false, "dec": 6, "obrig": "O", "descricao": "Valor médio unitário do FCP"}
     ] },
-    {"reg": "H990", "bloco": "H", "nivel": 1, "pai": "0000", "ordem": 74, "descricao": "ENCERRAMENTO DO BLOCO H", "campos": [
+    {"reg": "H990", "bloco": "H", "nivel": 1, "pai": "0000", "ordem": 79, "descricao": "ENCERRAMENTO DO BLOCO H", "campos": [
       {"n": 1, "campo": "REG", "tipo": "C", "tam": 4, "fixo": false, "dec": null, "obrig": "O", "descricao": "Texto fixo contendo \"H990\""},
       {"n": 2, "campo": "QTD_LIN_H", "tipo": "N", "tam": null, "fixo": false, "dec": null, "obrig": "O", "descricao": "Quantidade total de linhas do Bloco H"}
     ] },
-    {"reg": "K001", "bloco": "K", "nivel": 1, "pai": "0000", "ordem": 75, "descricao": "ABERTURA DO BLOCO K", "campos": [
+    {"reg": "K001", "bloco": "K", "nivel": 1, "pai": "0000", "ordem": 80, "descricao": "ABERTURA DO BLOCO K", "campos": [
       {"n": 1, "campo": "REG", "tipo": "C", "tam": 4, "fixo": false, "dec": null, "obrig": "O", "descricao": "Texto fixo contendo \"K001\""},
       {"n": 2, "campo": "IND_MOV", "tipo": "C", "tam": 1, "fixo": true, "dec": null, "obrig": "O", "descricao": "Indicador de movimento"}
     ] },
-    {"reg": "K990", "bloco": "K", "nivel": 1, "pai": "0000", "ordem": 76, "descricao": "ENCERRAMENTO DO BLOCO K", "campos": [
+    {"reg": "K990", "bloco": "K", "nivel": 1, "pai": "0000", "ordem": 81, "descricao": "ENCERRAMENTO DO BLOCO K", "campos": [
       {"n": 1, "campo": "REG", "tipo": "C", "tam": 4, "fixo": false, "dec": null, "obrig": "O", "descricao": "Texto fixo contendo \"K990\""},
       {"n": 2, "campo": "QTD_LIN_K", "tipo": "N", "tam": null, "fixo": false, "dec": null, "obrig": "O", "descricao": "Quantidade total de linhas do Bloco K"}
     ] },
-    {"reg": "1001", "bloco": "1", "nivel": 1, "pai": "0000", "ordem": 77, "descricao": "ABERTURA DO BLOCO 1", "campos": [
+    {"reg": "1001", "bloco": "1", "nivel": 1, "pai": "0000", "ordem": 82, "descricao": "ABERTURA DO BLOCO 1", "campos": [
       {"n": 1, "campo": "REG", "tipo": "C", "tam": 4, "fixo": false, "dec": null, "obrig": "O", "descricao": "Texto fixo contendo \"1001\""},
       {"n": 2, "campo": "IND_MOV", "tipo": "N", "tam": 1, "fixo": true, "dec": null, "obrig": "O", "descricao": "Indicador de movimento"}
     ] },
-    {"reg": "1010", "bloco": "1", "nivel": 2, "pai": "1001", "ordem": 78, "descricao": "OBRIGATORIEDADE DE REGISTROS DO BLOCO 1", "campos": [
+    {"reg": "1010", "bloco": "1", "nivel": 2, "pai": "1001", "ordem": 83, "descricao": "OBRIGATORIEDADE DE REGISTROS DO BLOCO 1", "campos": [
       {"n": 1, "campo": "REG", "tipo": "C", "tam": 4, "fixo": true, "dec": null, "obrig": "O", "descricao": "Texto fixo contendo \"1010\""},
       {"n": 2, "campo": "IND_EXP", "tipo": "C", "tam": 1, "fixo": true, "dec": null, "obrig": "O", "descricao": "Reg. 1100 - Ocorreu averbação (conclusão) de exportação"},
       {"n": 3, "campo": "IND_CCRF", "tipo": "C", "tam": 1, "fixo": true, "dec": null, "obrig": "O", "descricao": "Reg 1200 – Existem informações acerca de créditos de"},
@@ -788,7 +845,7 @@
       {"n": 13, "campo": "IND_GIAF4", "tipo": "C", "tam": 1, "fixo": true, "dec": null, "obrig": "O", "descricao": "Reg. 1980 - Possui informações GIAF4?"},
       {"n": 14, "campo": "IND_REST_RESSARC", "tipo": "C", "tam": 1, "fixo": true, "dec": null, "obrig": "O", "descricao": "Reg. 1250 – Possui informações consolidadas de saldos"}
     ] },
-    {"reg": "1700", "bloco": "1", "nivel": 2, "pai": "1001", "ordem": 79, "descricao": "DOCUMENTOS FISCAIS UTILIZADOS", "campos": [
+    {"reg": "1700", "bloco": "1", "nivel": 2, "pai": "1001", "ordem": 84, "descricao": "DOCUMENTOS FISCAIS UTILIZADOS", "campos": [
       {"n": 1, "campo": "REG", "tipo": "C", "tam": 4, "fixo": false, "dec": null, "obrig": "O", "descricao": "Texto fixo contendo “1700”."},
       {"n": 2, "campo": "COD_DISP", "tipo": "C", "tam": 2, "fixo": true, "dec": null, "obrig": "O", "descricao": "Código dispositivo autorizado"},
       {"n": 3, "campo": "COD_MOD", "tipo": "C", "tam": 2, "fixo": true, "dec": null, "obrig": "O", "descricao": "Código do modelo do dispositivo autorizado, conforme a"},
@@ -798,22 +855,22 @@
       {"n": 7, "campo": "NUM_DOC_FIN", "tipo": "N", "tam": 12, "fixo": false, "dec": null, "obrig": "O", "descricao": "Número do dispositivo autorizado (utilizado) final"},
       {"n": 8, "campo": "NUM_AUT", "tipo": "N", "tam": 60, "fixo": false, "dec": null, "obrig": "O", "descricao": "Número da autorização, conforme dispositivo autorizado"}
     ] },
-    {"reg": "1710", "bloco": "1", "nivel": 3, "pai": "1700", "ordem": 80, "descricao": "DOCUMENTOS FISCAIS CANCELADOS/INUTILIZADOS", "campos": [
+    {"reg": "1710", "bloco": "1", "nivel": 3, "pai": "1700", "ordem": 85, "descricao": "DOCUMENTOS FISCAIS CANCELADOS/INUTILIZADOS", "campos": [
       {"n": 1, "campo": "REG", "tipo": "C", "tam": 4, "fixo": false, "dec": null, "obrig": "O", "descricao": "Texto fixo contendo “1710”."},
       {"n": 2, "campo": "NUM_DOC_INI", "tipo": "N", "tam": 12, "fixo": false, "dec": null, "obrig": "O", "descricao": "Número do dispositivo autorizado (inutilizado) inicial"},
       {"n": 3, "campo": "NUM_DOC_FIN", "tipo": "N", "tam": 12, "fixo": false, "dec": null, "obrig": "O", "descricao": "Número do dispositivo autorizado (inutilizado) final"}
     ] },
-    {"reg": "1900", "bloco": "1", "nivel": 2, "pai": "1001", "ordem": 81, "descricao": "INDICADOR DE SUB-APURAÇÃO DO ICMS", "campos": [
+    {"reg": "1900", "bloco": "1", "nivel": 2, "pai": "1001", "ordem": 86, "descricao": "INDICADOR DE SUB-APURAÇÃO DO ICMS", "campos": [
       {"n": 1, "campo": "REG", "tipo": "C", "tam": 4, "fixo": false, "dec": null, "obrig": "O", "descricao": "Texto fixo contendo \"1900\""},
       {"n": 2, "campo": "IND_APUR_ICMS", "tipo": "C", "tam": 1, "fixo": true, "dec": null, "obrig": "O", "descricao": "Indicador de outra apuração do ICMS"},
       {"n": 3, "campo": "DESCR_COMPL_OUT_APUR", "tipo": "C", "tam": null, "fixo": false, "dec": null, "obrig": "O", "descricao": "Descrição complementar de Outra Apuração do"}
     ] },
-    {"reg": "1910", "bloco": "1", "nivel": 3, "pai": "1900", "ordem": 82, "descricao": "PERÍODO DA SUB-APURAÇÃO DO ICMS", "campos": [
+    {"reg": "1910", "bloco": "1", "nivel": 3, "pai": "1900", "ordem": 87, "descricao": "PERÍODO DA SUB-APURAÇÃO DO ICMS", "campos": [
       {"n": 1, "campo": "REG", "tipo": "C", "tam": 4, "fixo": false, "dec": null, "obrig": "O", "descricao": "Texto fixo contendo \"1910\""},
       {"n": 2, "campo": "DT_INI", "tipo": "N", "tam": 8, "fixo": true, "dec": null, "obrig": "O", "descricao": "Data inicial da sub-apuração"},
       {"n": 3, "campo": "DT_FIN", "tipo": "N", "tam": 8, "fixo": true, "dec": null, "obrig": "O", "descricao": "Data final da sub-apuração"}
     ] },
-    {"reg": "1920", "bloco": "1", "nivel": 4, "pai": "1910", "ordem": 83, "descricao": "SUB-APURAÇÃO DO ICMS", "campos": [
+    {"reg": "1920", "bloco": "1", "nivel": 4, "pai": "1910", "ordem": 88, "descricao": "SUB-APURAÇÃO DO ICMS", "campos": [
       {"n": 1, "campo": "REG", "tipo": "C", "tam": 4, "fixo": false, "dec": null, "obrig": "O", "descricao": "Texto fixo contendo \"1920\""},
       {"n": 2, "campo": "VL_TOT_TRANSF_DEBITOS_OA", "tipo": "N", "tam": null, "fixo": false, "dec": 2, "obrig": "O", "descricao": "Valor total dos débitos por “Saídas e"},
       {"n": 3, "campo": "VL_TOT_AJ_DEBITOS_OA", "tipo": "N", "tam": null, "fixo": false, "dec": 2, "obrig": "O", "descricao": "Valor total de “Ajustes a débito”"},
@@ -828,14 +885,14 @@
       {"n": 12, "campo": "VL_SLD_CREDOR_TRANSP_OA", "tipo": "N", "tam": null, "fixo": false, "dec": 2, "obrig": "O", "descricao": "Valor total de “Saldo credor a transportar"},
       {"n": 13, "campo": "DEB_ESP_OA", "tipo": "N", "tam": null, "fixo": false, "dec": 2, "obrig": "O", "descricao": "Valores recolhidos ou a recolher, extra-"}
     ] },
-    {"reg": "1921", "bloco": "1", "nivel": 5, "pai": "1920", "ordem": 84, "descricao": "AJUSTE/BENEFÍCIO/INCENTIVO DA SUB-APURAÇÃO DO ICMS", "campos": [
+    {"reg": "1921", "bloco": "1", "nivel": 5, "pai": "1920", "ordem": 89, "descricao": "AJUSTE/BENEFÍCIO/INCENTIVO DA SUB-APURAÇÃO DO ICMS", "campos": [
       {"n": 1, "campo": "REG", "tipo": "C", "tam": 4, "fixo": false, "dec": null, "obrig": "O", "descricao": "Texto fixo contendo \"1921\""},
       {"n": 2, "campo": "COD_AJ_APUR", "tipo": "C", "tam": 8, "fixo": true, "dec": null, "obrig": "O", "descricao": "Código do ajuste da SUB-APURAÇÃO e dedução,"},
       {"n": 3, "campo": "DESCR_COMPL_AJ", "tipo": "C", "tam": null, "fixo": false, "dec": null, "obrig": "OC", "descricao": "Descrição complementar do ajuste da apuração."},
       {"n": 4, "campo": "VL_AJ_APUR", "tipo": "N", "tam": null, "fixo": false, "dec": 2, "obrig": "O", "descricao": "Valor do ajuste da apuração"},
       {"n": 5, "campo": "IND_BENEFICIO", "tipo": "N", "tam": 1, "fixo": false, "dec": null, "obrig": "O", "desde": "021", "descricao": "Indicador de benefício fiscal (repercussão econômica, art. 385, V, da LC 214/2025)"}
     ] },
-    {"reg": "1922", "bloco": "1", "nivel": 6, "pai": "1921", "ordem": 85, "descricao": "INFORMAÇÕES ADICIONAIS DOS AJUSTES DA SUB-APURAÇÃO DO ICMS", "campos": [
+    {"reg": "1922", "bloco": "1", "nivel": 6, "pai": "1921", "ordem": 90, "descricao": "INFORMAÇÕES ADICIONAIS DOS AJUSTES DA SUB-APURAÇÃO DO ICMS", "campos": [
       {"n": 1, "campo": "REG", "tipo": "C", "tam": 4, "fixo": false, "dec": null, "obrig": "O", "descricao": "Texto fixo contendo \"1922\""},
       {"n": 2, "campo": "NUM_DA", "tipo": "C", "tam": null, "fixo": false, "dec": null, "obrig": "OC", "descricao": "Número do documento de arrecadação estadual, se houver"},
       {"n": 3, "campo": "NUM_PROC", "tipo": "C", "tam": 60, "fixo": false, "dec": null, "obrig": "OC", "descricao": "Número do processo ao qual o ajuste está vinculado, se houver"},
@@ -843,7 +900,7 @@
       {"n": 5, "campo": "PROC", "tipo": "C", "tam": null, "fixo": false, "dec": null, "obrig": "OC", "descricao": "Descrição resumida do processo que embasou o lançamento"},
       {"n": 6, "campo": "TXT_COMPL", "tipo": "C", "tam": null, "fixo": false, "dec": null, "obrig": "OC", "descricao": "Descrição complementar"}
     ] },
-    {"reg": "1923", "bloco": "1", "nivel": 6, "pai": "1921", "ordem": 86, "descricao": "INFORMAÇÕES ADICIONAIS DOS AJUSTES DA SUB-APURAÇÃO DO ICMS – IDENTIFICAÇÃO DOS DOCUMENTOS FISCAIS", "campos": [
+    {"reg": "1923", "bloco": "1", "nivel": 6, "pai": "1921", "ordem": 91, "descricao": "INFORMAÇÕES ADICIONAIS DOS AJUSTES DA SUB-APURAÇÃO DO ICMS – IDENTIFICAÇÃO DOS DOCUMENTOS FISCAIS", "campos": [
       {"n": 1, "campo": "REG", "tipo": "C", "tam": 4, "fixo": false, "dec": null, "obrig": "O", "descricao": "Texto fixo contendo \"1923\""},
       {"n": 2, "campo": "COD_PART", "tipo": "C", "tam": 60, "fixo": false, "dec": null, "obrig": "O", "descricao": "Código do participante (campo 02 do Registro 0150)"},
       {"n": 3, "campo": "COD_MOD", "tipo": "C", "tam": 2, "fixo": true, "dec": null, "obrig": "O", "descricao": "Código do modelo do documento fiscal, conforme a Tabela 4.1.1"},
@@ -855,13 +912,13 @@
       {"n": 9, "campo": "VL_AJ_ITEM", "tipo": "N", "tam": null, "fixo": false, "dec": 2, "obrig": "O", "descricao": "Valor do ajuste para a operação/item"},
       {"n": 10, "campo": "CHV_DOCE", "tipo": "C", "tam": 44, "fixo": true, "dec": null, "obrig": "OC", "descricao": "e Chave do Documento Eletrônico"}
     ] },
-    {"reg": "1925", "bloco": "1", "nivel": 5, "pai": "1920", "ordem": 87, "descricao": "INFORMAÇÕES ADICIONAIS DA SUB-APURAÇÃO – VALORES DECLARATÓRIOS", "campos": [
+    {"reg": "1925", "bloco": "1", "nivel": 5, "pai": "1920", "ordem": 92, "descricao": "INFORMAÇÕES ADICIONAIS DA SUB-APURAÇÃO – VALORES DECLARATÓRIOS", "campos": [
       {"n": 1, "campo": "REG", "tipo": "C", "tam": 4, "fixo": false, "dec": null, "obrig": "O", "descricao": "Texto fixo contendo \"1925\""},
       {"n": 2, "campo": "COD_INF_ADIC", "tipo": "C", "tam": 8, "fixo": true, "dec": null, "obrig": "O", "descricao": "Código da informação adicional conforme tabela a ser"},
       {"n": 3, "campo": "VL_INF_ADIC", "tipo": "N", "tam": null, "fixo": false, "dec": 2, "obrig": "O", "descricao": "Valor referente à informação adicional"},
       {"n": 4, "campo": "DESCR_COMPL_AJ", "tipo": "C", "tam": null, "fixo": false, "dec": null, "obrig": "OC", "descricao": "Descrição complementar do ajuste"}
     ] },
-    {"reg": "1926", "bloco": "1", "nivel": 5, "pai": "1920", "ordem": 88, "descricao": "OBRIGAÇÕES DO ICMS A RECOLHER – OPERAÇÕES REFERENTES À SUB-APURAÇÃO", "campos": [
+    {"reg": "1926", "bloco": "1", "nivel": 5, "pai": "1920", "ordem": 93, "descricao": "OBRIGAÇÕES DO ICMS A RECOLHER – OPERAÇÕES REFERENTES À SUB-APURAÇÃO", "campos": [
       {"n": 1, "campo": "REG", "tipo": "C", "tam": 4, "fixo": false, "dec": null, "obrig": "O", "descricao": "Texto fixo contendo \"1926\""},
       {"n": 2, "campo": "COD_OR", "tipo": "C", "tam": 3, "fixo": true, "dec": null, "obrig": "O", "descricao": "Código da obrigação a recolher, conforme a Tabela 5.4"},
       {"n": 3, "campo": "VL_OR", "tipo": "N", "tam": null, "fixo": false, "dec": 2, "obrig": "O", "descricao": "Valor da obrigação a recolher"},
@@ -873,24 +930,24 @@
       {"n": 9, "campo": "TXT_COMPL", "tipo": "C", "tam": null, "fixo": false, "dec": null, "obrig": "OC", "descricao": "Descrição complementar das obrigações a recolher."},
       {"n": 10, "campo": "MES_REF", "tipo": "N", "tam": 6, "fixo": true, "dec": null, "obrig": "O", "descricao": "* Informe o mês de referência no formato “mmaaaa”"}
     ] },
-    {"reg": "1990", "bloco": "1", "nivel": 1, "pai": "0000", "ordem": 89, "descricao": "ENCERRAMENTO DO BLOCO 1", "campos": [
+    {"reg": "1990", "bloco": "1", "nivel": 1, "pai": "0000", "ordem": 94, "descricao": "ENCERRAMENTO DO BLOCO 1", "campos": [
       {"n": 1, "campo": "REG", "tipo": "C", "tam": 4, "fixo": false, "dec": null, "obrig": "O", "descricao": "Texto fixo contendo \"1990\""},
       {"n": 2, "campo": "QTD_LIN_1", "tipo": "N", "tam": null, "fixo": false, "dec": null, "obrig": "O", "descricao": "Quantidade total de linhas do Bloco 1"}
     ] },
-    {"reg": "9001", "bloco": "9", "nivel": 1, "pai": "0000", "ordem": 90, "descricao": "ABERTURA DO BLOCO 9", "campos": [
+    {"reg": "9001", "bloco": "9", "nivel": 1, "pai": "0000", "ordem": 95, "descricao": "ABERTURA DO BLOCO 9", "campos": [
       {"n": 1, "campo": "REG", "tipo": "C", "tam": 4, "fixo": false, "dec": null, "obrig": "O", "descricao": "Texto fixo contendo “9001”."},
       {"n": 2, "campo": "IND_MOV", "tipo": "N", "tam": 1, "fixo": true, "dec": null, "obrig": "O", "descricao": "Indicador de movimento"}
     ] },
-    {"reg": "9900", "bloco": "9", "nivel": 2, "pai": "9001", "ordem": 91, "descricao": "REGISTROS DO ARQUIVO", "campos": [
+    {"reg": "9900", "bloco": "9", "nivel": 2, "pai": "9001", "ordem": 96, "descricao": "REGISTROS DO ARQUIVO", "campos": [
       {"n": 1, "campo": "REG", "tipo": "C", "tam": 4, "fixo": false, "dec": null, "obrig": "O", "descricao": "Texto fixo contendo “9900”."},
       {"n": 2, "campo": "REG_BLC", "tipo": "C", "tam": 4, "fixo": false, "dec": null, "obrig": "O", "descricao": "Registro que será totalizado no próximo campo."},
       {"n": 3, "campo": "QTD_REG_BLC", "tipo": "N", "tam": null, "fixo": false, "dec": null, "obrig": "O", "descricao": "Total de registros do tipo informado no campo anterior."}
     ] },
-    {"reg": "9990", "bloco": "9", "nivel": 1, "pai": "0000", "ordem": 92, "descricao": "ENCERRAMENTO DO BLOCO 9", "campos": [
+    {"reg": "9990", "bloco": "9", "nivel": 1, "pai": "0000", "ordem": 97, "descricao": "ENCERRAMENTO DO BLOCO 9", "campos": [
       {"n": 1, "campo": "REG", "tipo": "C", "tam": 4, "fixo": false, "dec": null, "obrig": "O", "descricao": "Texto fixo contendo “9990”."},
       {"n": 2, "campo": "QTD_LIN_9", "tipo": "N", "tam": null, "fixo": false, "dec": null, "obrig": "O", "descricao": "Quantidade total de linhas do Bloco 9."}
     ] },
-    {"reg": "9999", "bloco": "9", "nivel": 0, "pai": null, "ordem": 93, "descricao": "ENCERRAMENTO DO ARQUIVO DIGITAL", "campos": [
+    {"reg": "9999", "bloco": "9", "nivel": 0, "pai": null, "ordem": 98, "descricao": "ENCERRAMENTO DO ARQUIVO DIGITAL", "campos": [
       {"n": 1, "campo": "REG", "tipo": "C", "tam": 4, "fixo": false, "dec": null, "obrig": "O", "descricao": "Texto fixo contendo “9999”."},
       {"n": 2, "campo": "QTD_LIN", "tipo": "N", "tam": null, "fixo": false, "dec": null, "obrig": "O", "descricao": "Quantidade total de linhas do arquivo digital."}
     ] }

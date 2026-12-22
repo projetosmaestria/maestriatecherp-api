@@ -5844,6 +5844,139 @@
         ]
       }
     },
+    "/contas_receber/{id}/juros": {
+      "get": {
+        "tags": [
+          "Contas a receber"
+        ],
+        "description": "Juros e multa do título em aberto numa data (<code>?data=AAAA-MM-DD</code>, padrão hoje), com o mesmo cálculo da baixa: regra do tipo de recebimento, carência e dias úteis.  Devolve <code>dias_atraso</code>, <code>juros</code>, <code>multa</code>, <code>total</code> e a <code>regra</code>. Não grava nada (102.01).<br><br>Permissão do usuário de integração: <b>102.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Consultar - Contas a receber"
+      }
+    },
+    "/contas_receber/{id}/indice/simulacao": {
+      "get": {
+        "tags": [
+          "Contas a receber"
+        ],
+        "description": "Simula a correção do título em aberto pelo índice financeiro, mês a mês, dos meses posteriores ao vencimento até o mês atual (102.29). Não grava nada. \t\tParâmetro ATUALIZAR_TITULOS_INDICE_FINAN desligado, título sem índice ou já recebido: 409.<br><br>Permissão do usuário de integração: <b>102.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Consultar - Contas a receber"
+      }
+    },
+    "/contas_receber/{id}/indice": {
+      "get": {
+        "tags": [
+          "Contas a receber"
+        ],
+        "description": "Correção pelo índice financeiro gravada na baixa do título recebido, mês a mês (102.30). <code>calculo: null</code> quando a baixa não teve correção. Título em aberto: 409.<br><br>Permissão do usuário de integração: <b>102.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Consultar - Contas a receber"
+      }
+    },
+    "/contas_receber/{id}/atualizacao_monetaria": {
+      "get": {
+        "tags": [
+          "Contas a receber"
+        ],
+        "description": "Prévia da atualização monetária de um título em moeda estrangeira (102.32): <code>moeda</code> (valor na moeda, cotação do título e a última cadastrada),  <code>calculo</code> (cotação, valor novo e diferença) e <code>impedimento</code> (motivo que bloqueia a gravação). <code>?cotacao=</code> calcula com outra cotação. Não grava nada. Título sem moeda: 409.<br><br>Permissão do usuário de integração: <b>102.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Consultar - Contas a receber"
+      },
+      "post": {
+        "tags": [
+          "Contas a receber"
+        ],
+        "description": "Atualiza o valor do título pela cotação da moeda (102.32). Corpo: <code>{ cotacao, valor_atual, lancar, conta, plano }</code>. Com <code>lancar: true</code>, a diferença \t\tvira um lançamento na conta (conta liberada ao usuário e plano operacional obrigatórios), na mesma transação. <code>valor_atual</code>: o valor visto na tela; se mudou, 409. \t\tSó título em aberto; recebido, agrupado, descontado ou com boleto registrado no banco: 409.<br><br>Permissão do usuário de integração: <b>102.02</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Incluir - Contas a receber"
+      }
+    },
     "/contas_receber/{id}/resumo": {
       "get": {
         "description": "Permissão do usuário de integração: <b>102.01</b>.",
@@ -7169,6 +7302,58 @@
             "apiKeyAuth": []
           }
         ]
+      }
+    },
+    "/contas_pagar/{id}/atualizacao_monetaria": {
+      "get": {
+        "tags": [
+          "Contas a pagar"
+        ],
+        "description": "Prévia da atualização monetária de um título em moeda estrangeira (143.08): <code>moeda</code> (valor na moeda, cotação do título e a última cadastrada),  <code>calculo</code> (cotação, valor novo e diferença) e <code>impedimento</code> (motivo que bloqueia a gravação). <code>?cotacao=</code> calcula com outra cotação. Não grava nada. Título sem moeda: 409.<br><br>Permissão do usuário de integração: <b>115.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Consultar - Contas a pagar"
+      },
+      "post": {
+        "tags": [
+          "Contas a pagar"
+        ],
+        "description": "Atualiza o valor do título pela cotação da moeda (143.08). Corpo: <code>{ cotacao, valor_atual, lancar, conta, plano }</code>. Com <code>lancar: true</code>, a diferença \t\tvira um lançamento na conta (conta liberada ao usuário e plano operacional obrigatórios), na mesma transação. <code>valor_atual</code>: o valor visto na tela; se mudou, 409. \t\tSó título em aberto; pago, agrupado ou em remessa de pagamento: 409.<br><br>Permissão do usuário de integração: <b>115.02</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Incluir - Contas a pagar"
       }
     },
     "/contas_pagar/{id}/historico": {
