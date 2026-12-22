@@ -491,6 +491,7 @@ module.exports = function (app) {
     app.use('/analise_ordens_producao', require('./routes/ppcp/analise_ordens_producao.js'));
 
     // Pedagogia > Cursos, Disciplinas, Salas de Aula e Turmas (controllers/pedagogia/cadastros)
+    app.use('/pedagogia', require('./routes/pedagogia/painel.js'));
     app.use('/curso', require('./routes/pedagogia/curso.js'));
     app.use('/pacote', require('./routes/pedagogia/pacote.js'));
     app.use('/pacote_sub', require('./routes/pedagogia/pacote_sub.js'));

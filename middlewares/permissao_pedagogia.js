@@ -38,6 +38,7 @@ const FUNCOES = {
 	'1058.02': ['Novo', 'cadastrar salas de aula'],
 	'1058.03': ['Alterar', 'alterar salas de aula'],
 	'1058.04': ['Excluir', 'excluir salas de aula'],
+	'434.01': ['Consultar', 'consultar as turmas'],
 	'434.02': ['Inserir', 'cadastrar turmas'],
 	'434.03': ['Alterar', 'alterar turmas'],
 	'434.04': ['Excluir', 'excluir turmas'],
