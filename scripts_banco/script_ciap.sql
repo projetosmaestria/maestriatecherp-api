@@ -19,6 +19,9 @@
 --     totais do mes com mais casas inteiras (iam so ate 99.999.999,99) e indice com 8 casas (a do G110)
 --   empresa_parametros (principal)
 --     sped_ajuste_ciap codigo do ajuste (E111) com que o credito do CIAP entra na apuracao do ICMS
+--   permissoes_item (principal)
+--     399 - CIAP movimentacao ao lado do 398: as funcoes 399.01 a 399.06 ja existiam, mas o item nao estava na
+--                      arvore e ninguem conseguia libera-las (nenhum usuario recebe a permissao aqui)
 --
 -- Impacto no SAX desktop: nenhum na estrutura (colunas novas com valor padrao, a tela do CIAP continua gravando).
 -- Os bens e as parcelas devem passar a ser controlados so pelo SAX Web. Reexecutavel.
@@ -195,3 +198,6 @@ SET @sql := IF(@existe = 0,
   'ALTER TABLE `${DB_PREFIX}_principal`.`empresa_parametros` ADD COLUMN `sped_ajuste_ciap` CHAR(8) NOT NULL DEFAULT '''' COMMENT ''SPED Fiscal: codigo do ajuste (E111) do credito do CIAP, vazio = sem parametro''',
   'SELECT ''sped_ajuste_ciap: nada a fazer'' AS aviso');
 PREPARE comando FROM @sql; EXECUTE comando; DEALLOCATE PREPARE comando;
+
+-- INCLUINDO O ITEM 399 - CIAP MOVIMENTACAO NO MENU DE PERMISSOES
+INSERT INTO `${DB_PREFIX}_principal`.`permissoes_item` (modulo_id, nome, opcao, tipo, metodo_requisicao, ITEM_PAI_ID, ITEM_IDX) SELECT i.modulo_id, CONCAT(SUBSTRING(i.nome, 1, LOCATE(i.opcao, i.nome) - 1), '399 - CIAP movimentacao'), '399', 'funcao', 'GET', i.ITEM_PAI_ID, i.ITEM_IDX FROM `${DB_PREFIX}_principal`.`permissoes_item` i WHERE i.opcao = '398' AND NOT EXISTS (SELECT 1 FROM `${DB_PREFIX}_principal`.`permissoes_item` x WHERE x.opcao = '399') LIMIT 1;

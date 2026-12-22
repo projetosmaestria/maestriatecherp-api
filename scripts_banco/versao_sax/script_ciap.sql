@@ -127,3 +127,7 @@ ALTER TABLE `banco_sped_efd`.`mvto_ciap` ADD KEY `IDX_MVTO_CIAP_DATA` (`DT_MOV`)
 /***ADICIONANDO CAMPO SPED_AJUSTE_CIAP EM EMPRESA_PARAMETROS***/
 /***IGNORAR_FALHA***/
 ALTER TABLE `banco_principal`.`empresa_parametros` ADD COLUMN `sped_ajuste_ciap` CHAR(8) NOT NULL DEFAULT '' COMMENT 'SPED Fiscal: codigo do ajuste (E111) do credito do CIAP, vazio = sem parametro';
+
+/***INCLUINDO O ITEM 399 - CIAP MOVIMENTACAO NO MENU DE PERMISSOES***/
+/***IGNORAR_FALHA***/
+INSERT INTO `banco_principal`.`permissoes_item` (modulo_id, nome, opcao, tipo, metodo_requisicao, ITEM_PAI_ID, ITEM_IDX) SELECT i.modulo_id, CONCAT(SUBSTRING(i.nome, 1, LOCATE(i.opcao, i.nome) - 1), '399 - CIAP movimentacao'), '399', 'funcao', 'GET', i.ITEM_PAI_ID, i.ITEM_IDX FROM `banco_principal`.`permissoes_item` i WHERE i.opcao = '398' AND NOT EXISTS (SELECT 1 FROM `banco_principal`.`permissoes_item` x WHERE x.opcao = '399') LIMIT 1;
