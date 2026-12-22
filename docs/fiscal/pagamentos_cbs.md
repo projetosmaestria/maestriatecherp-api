@@ -127,7 +127,8 @@ A ligação nunca baixa o título (decisão 9).
 - `cbs_pagamento`: `ID`, `CNPJ_BASE`, `API`, `NUMERO_DARF` varchar(17), `TIPO enum('ADQUIRENTE','CONTRIBUINTE')`,
   `ORIGEM`, `AMBIENTE`, `DATA_ARRECADACAO`, `NI_ADQUIRENTE`, `NI_CONTRIBUINTE`, `PRINCIPAL`, `MULTA`, `JUROS`, `TOTAL`,
   `FILIAL` (nulo = da raiz), `DARF_ID`, `PAGAR_ID`, `LIGACAO enum('NUMERO','COMPARACAO','MANUAL')`,
-  `LIGACAO_BLOQUEADA enum('N','S')`, `CANDIDATOS` varchar(255), `LIGADO_POR`, `LIGADO_EM`, `SITUACAO` (enum das
+  `LIGACAO_BLOQUEADA enum('N','S')`, `DARF_DESLIGADO_ID` (o DARF que o usuário desligou, que a ligação automática não
+  volta a usar), `CANDIDATOS` varchar(255), `LIGADO_POR`, `LIGADO_EM`, `SITUACAO` (enum das
   situações), `ALERTAS` varchar(255) (motivos já avisados), `CONSULTA_ID`, `CRIADO_EM`, `ATUALIZADO_EM`. A chave única é
   `(CNPJ_BASE, API, NUMERO_DARF)`.
 - `cbs_pagamento_item`: `ID`, `PAGAMENTO_ID`, `SEQUENCIAL`, `PERIODO` (dia 1º do `pa`), `VENCIMENTO`, `NI_CONTRIBUINTE`,
@@ -155,7 +156,34 @@ Sem chave estrangeira para tabelas do desktop. Os vínculos órfãos viram NULL.
 | `GET /:id/titulos` | 1063.03 | títulos sugeridos para a ligação manual (fornecedor do parâmetro da Receita, valor ± R$ 1,00, vencimento ± 45 dias, abertos ou baixados, não ligados) |
 | `POST /:id/ligar` | 1063.03 | `{ darf }` ou `{ titulo }` |
 | `POST /:id/desligar` | 1063.03 | desfaz a ligação |
-| `GET /nota/:chave` | 1060.01 ou 1052.01 | pagamentos e recolhimentos de uma chave (para Débitos e Créditos) |
+| `GET /nota/:chave` | 1060.01, 1052.01 ou 1063.01 | pagamentos e recolhimentos de uma chave (para Débitos e Créditos) |
+
+`POST /buscar` devolve `{ buscas: [{ api, id, segundos }], erros: [{ api, mensagem }] }`: uma API recusada (cota do dia,
+busca em andamento) não impede a outra; só quando as duas são recusadas a resposta é o erro. `GET /estado` devolve
+`{ empresas: [{ filial, nome }], bases: [{ base, nome, possui_credencial, ambiente, ambiente_rotulo, agendado, apis:
+{ PAGAMENTOS, RECOLHIMENTOS } }] }`. A busca por texto da listagem acha pelo nome, pelo CNPJ/CPF, pelo número do DARF e
+pela chave das notas.
+
+## Fluxo
+
+1. `POST /pagamento_cbs/buscar { base, api? }` (ou a rotina das 06:00): uma solicitação em cada API (`pagamentos` e
+   `recolhimentos`), cada uma na sua cota de 4 por dia, gravada em `cbs_pagamento_consulta`.
+2. `POST /pagamento_cbs/buscar/:id/verificar` (a tela chama enquanto espera; a conferência de 5 minutos também):
+   situação do tíquete → download do JSON → `arquivos.lerPagamentos` → `gravacao.gravar` (um registro por raiz, API e
+   número do DARF; itens por sequencial; o anterior vai para `cbs_pagamento_historico` quando o total ou os itens mudam;
+   a nota de cada chave por `debito_cbs_documento`, `credito_ibscbs_documento` ou `cad_nf.CHAVE_NFE`) → cobertura da
+   busca (janela de 8 dias, como nos débitos).
+3. `ligacao.processar`: liga sozinho os pagamentos sem DARF nem título (número do DARF; senão a comparação; mais de um
+   candidato fica "A conferir" com os ids em `CANDIDATOS`), recalcula a situação (`regras.situacao`) e avisa no sino
+   (`avisos.avisarPagamentos`, só em produção, uma vez por pagamento e motivo).
+4. Ligar ao DARF: `cbs_pagamento.DARF_ID` e `PAGAR_ID` (o título do DARF) e o DARF vai a `PAGO` com `PAGO_RECEITA_EM` = a
+   arrecadação; o número do pagamento só é gravado no DARF sem número. O DARF `SUBSTITUIDO` ligado continua substituído
+   (a prévia avisa). Desligar (1063.03) devolve o DARF a `GERADO`/`VENCIDO`, tira dele o número que veio do pagamento
+   (ligação pela comparação ou manual) e grava `LIGACAO_BLOQUEADA = 'S'` e `DARF_DESLIGADO_ID`.
+5. A conferência de 5 minutos recalcula as situações não finais e as dos últimos 120 dias (título baixado depois, título a
+   receber recebido ou com desconto). A baixa do título é sempre do usuário.
+6. Ao gerar um DARF, o número (`numeroDocumento`/`numeroDARF` do retorno ou as posições 20 a 36 do código de barras) é
+   gravado em `cbs_darf.NUMERO_DARF`, para a ligação pelo número.
 
 ## Outras telas
 
@@ -182,3 +210,28 @@ Sem chave estrangeira para tabelas do desktop. Os vínculos órfãos viram NULL.
 - **PCONT com vários períodos:** se um DARF PCONT pode vir com mais de um `pa`.
 - **Recolhimento por cliente:** se o RAD de um cliente sobre a nossa nota vem com `niAdquirente` = CNPJ do cliente (a
   documentação mostra isso só no exemplo).
+
+## Servidor e demo
+
+As mesmas variáveis dos créditos, débitos e DARF (`CBS_LIBERADO`, `CBS_URL_API`, `CBS_AGENDADO` para as rotinas), com a
+credencial de Créditos de CBS/IBS > Configuração (1052.06). A troca do ambiente da credencial apaga os pagamentos da raiz
+e devolve os DARFs que eles deixaram pagos (`receita.limparAmbiente`).
+
+Demo: `demo/receita_cbs_simulada.js` atende `POST .../v2/pagamentos/{raiz}` e `.../v2/recolhimentos/{raiz}` (cota de 4 por
+dia por API) com a lista de `RECEITA_CBS_DADOS` (`pagamentos` e `recolhimentos` por raiz) e, ao gerar um DARF, devolve
+`darf.numeroDocumento` (17 dígitos), o mesmo das posições 20 a 36 do código de barras. `demo/dados/pagamentos_cbs.js`
+(depois do DARF; com `--limpar`) grava os pagamentos no arquivo do simulador e busca pela própria API, um de cada
+situação: PCONT do SAX pago e ligado pelo número com o título baixado pela API (Conciliado), PCONT pago fora do SAX (Sem
+DARF no SAX), o DARF parcial substituído pago com juros (Valor diferente), dois DARFs do mês anterior com o mesmo valor
+(A conferir), DARF de uma nota com abatimento e título baixado (Conciliado), o DARF de duas notas com uma sem abatimento
+(Recolhido e não abatido) e a CBS de duas vendas recolhida pelo cliente (título a receber em aberto e já recebido).
+
+## Diferenças em relação ao planejado
+
+- Coluna a mais `cbs_pagamento.DARF_DESLIGADO_ID`: guarda o DARF desligado pelo usuário, para a ligação automática não
+  voltar a ele (decisão 8) sem impedir a ligação com outro DARF.
+- O pagamento ligado a um DARF `SUBSTITUIDO` não muda a situação desse DARF (ele continua substituído; a prévia avisa).
+- `FILIAL` do pagamento fica nula também no RAD com notas de empresas diferentes (vale a regra da raiz).
+- Filiais: o PCONT (e o RAD sem empresa) aparece para quem tem todas as empresas **daquela raiz** liberadas, não todas
+  as empresas do banco.
+- `GET /nota/:chave` aceita também a 1063.01.
