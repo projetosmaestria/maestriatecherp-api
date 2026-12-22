@@ -8,7 +8,8 @@ jest.mock('../../utils/banco_empresa', () => ({ banco: (s) => `dp_${s}`, prefixo
 const mockPermissoes = new Set();
 jest.mock('../../utils/helper.util', () => ({
 	verificarPermissao: jest.fn(async (codigo) => mockPermissoes.has(codigo)),
-	verificarDecodificarPk: (v) => v,
+	// 'h25' = código 25 codificado (COD_HASHED), como as buscas devolvem
+	verificarDecodificarPk: (v) => (/^h\d+$/.test(String(v)) ? Number(String(v).slice(1)) : v),
 	verificarCodificarPk: (v) => v,
 }));
 jest.mock('../../utils/filiais_usuario', () => ({ permitidas: jest.fn(async () => null), condicao: jest.fn(async () => '') }));
@@ -79,6 +80,13 @@ describe('cadastro', () => {
 		expect(grav(/^UPDATE boxes SET STATUS_LOCACAO/).map((g) => [g.repl.box, g.repl.status])).toEqual([[25, 1], [26, 1]]);
 		expect(grav(/^INSERT INTO box_historico/).map((g) => [g.repl.box, g.repl.historico, g.repl.usuario])).toEqual([[25, 'Nova Locação: 10', 5], [26, 'Nova Locação: 10', 5]]);
 		expect(auditoria.registrar).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ tabela: 'shp_locacoes', registroId: 10, acao: 'I' }));
+	});
+
+	test('locatário e boxes codificados pelas buscas (COD_HASHED) são decodificados', async () => {
+		const r = await chamar('create', { body: corpo({ locatario: 'h7', boxes: ['h25', 26] }) });
+		expect(r.statusCode).toBe(201);
+		expect(grav(/^INSERT INTO shp_locacoes \(/)[0].repl).toMatchObject({ locatario: 7 });
+		expect(grav(/^INSERT INTO shp_locacoes_box/).map((g) => g.repl.box)).toEqual([25, 26]);
 	});
 
 	test('box em outra locação ativa da mesma empresa é barrado; a consulta é por empresa', async () => {
