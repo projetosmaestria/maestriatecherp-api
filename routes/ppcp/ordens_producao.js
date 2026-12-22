@@ -40,6 +40,30 @@ router.get('/:id/ordem_servico', verificarjwt, exigir('424.01'), consulta.ordemS
 router.get('/:id/albuns', verificarjwt, exigir('424.01'), consulta.albuns);
 router.get('/:id/encerramento', verificarjwt, exigir('424.06'), require('../../controllers/ppcp/ordens_producao_encerramento').previaHttp);
 
+// Encerramento parcial (424.08) e estorno do último encerramento parcial (424.09): services/ppcp/encerramento_parcial.js
+router.get('/:id/encerramento_parcial', verificarjwt, exigir('424.08'), (req, res) => {
+	/* #swagger.summary = 'Encerramento parcial da ordem de produção: apontamentos da última operação que vão entrar no estoque, setor e custo' */
+	acoes.parcialPrevia(req, res);
+});
+router.post('/:id/encerramento_parcial', verificarjwt, exigir('424.08'), (req, res) => {
+	/* #swagger.summary = 'Encerra parcialmente a ordem de produção: entrada do produto acabado já apontado, sem baixar os componentes'
+	   #swagger.parameters['body'] = { in: 'body', schema: { setor_acabado: 1, apontamentos: [10], lotes: [{ apontamento: 10, lotes: [{ lote: 'L1', validade: '2027-12-31', quantidade: 5 }] }] } }
+	   #swagger.responses[409] = { description: 'Ordem encerrada, sem produção a encerrar, já completa (encerrar_ordem) ou em balanço' }
+	   #swagger.responses[422] = { description: 'Falta o setor ou os lotes (lotes_necessarios)' } */
+	acoes.parcialEncerrar(req, res);
+});
+router.get('/:id/encerramento_parcial/estorno', verificarjwt, exigir('424.09'), (req, res) => {
+	/* #swagger.summary = 'Último encerramento parcial da ordem de produção (o que o estorno desfaz)' */
+	acoes.parcialEstornoPrevia(req, res);
+});
+router.post('/:id/encerramento_parcial/estorno', verificarjwt, exigir('424.09'), (req, res) => {
+	/* #swagger.summary = 'Estorna o último encerramento parcial da ordem de produção'
+	   #swagger.parameters['body'] = { in: 'body', schema: { apontamento: 10 } }
+	   #swagger.responses[409] = { description: 'Ordem encerrada, sem encerramento parcial, com lotes gravados pelo SAX desktop ou em balanço' }
+	   #swagger.responses[422] = { description: 'Estoque insuficiente no setor ou no lote' } */
+	acoes.parcialEstornar(req, res);
+});
+
 // PPCP > Ajuste de empenho (1038): empenho da OP sem encerrar, pelo serviço único services/ppcp/ajuste_empenho.js
 const empenho = require("../../controllers/ppcp/ajuste_empenho");
 router.get('/:id/empenho', verificarjwt, exigir('1038.01'), empenho.ler);

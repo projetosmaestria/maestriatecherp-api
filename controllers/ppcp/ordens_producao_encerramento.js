@@ -26,8 +26,9 @@ const ajusteEmpenho = require('../../services/ppcp/ajuste_empenho');
  *      AjustesEmpenho.sbValidarSalvarClick (setor zerado, INFORMA_UTILIZADO obrigatório no encerramento) e com o
  *      perdido não menor que o já baixado no apontamento (decisões de 19/11/2026, docs/ppcp_ajuste_empenho);
  *   3. entrada (P) do produto acabado no setor do produto acabado: o único setor ativo do usuário ou o da OP (sem
- *      setor na OP, o escolhido na tela); quantidade = a da OP, menos o já encerrado parcialmente (ou o produzido
- *      na última operação); custo unitário = soma(custo × (utilizado + perdido)) / quantidade que ENTRA no estoque
+ *      setor na OP, o escolhido na tela); quantidade = o produzido na última operação menos o já encerrado parcialmente
+ *      (services/ppcp/encerramento_parcial.js; o desktop usa a quantidade da OP menos o parcial, e dava entrada do que não
+ *      foi produzido: decisão 7 de 22/12/2026) ou, sem produção apontada, a quantidade da OP; custo unitário = soma(custo × (utilizado + perdido)) / quantidade que ENTRA no estoque
  *      pela OP (esta entrada + o já entrado nos encerramentos parciais), e não a quantidade da OP: com o produzido
  *      diferente do previsto, dividir pela quantidade da OP fazia o valor do consumo não fechar com o valor da entrada
  *      (correção de 22/11/2026, docs/ppcp_op/custo_encerramento.md; consumido por utilizado + perdido: decisão 11 de
@@ -108,8 +109,8 @@ async function quantidadeEntrada(op, t) {
 		return numero(r && r.total);
 	};
 	const parcial = await somaUltima(true);
-	if (parcial > 0) return { quantidade: numero(op.QUANTIDADE) - parcial, origem: 'parcial', parcial };
 	const produzido = await somaUltima(false);
+	if (parcial > 0) return { quantidade: Math.max(0, arred(produzido - parcial)), origem: 'parcial', parcial };
 	if (produzido > 0) return { quantidade: produzido, origem: 'produzido', parcial: 0 };
 	return { quantidade: numero(op.QUANTIDADE), origem: 'ordem', parcial: 0 };
 }
