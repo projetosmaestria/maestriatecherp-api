@@ -1199,6 +1199,12 @@ module.exports.openFinance = async function (req, res) {
             hashAtual: conta.openfinance_hash || null,
             dados: { bankCode, agency, accountNumber }
         });
+        if (existente && existente.desligado) {
+            const { accountHash } = existente.ativo || existente.pendente;
+            if (!(await openFinanceVinculo.religar({ urlBase, headers: accountHeaders, accountHash }))) {
+                return res.status(502).json({ message: "A TecnoSpeed não religou o extrato desta conta. Tente novamente em instantes." });
+            }
+        }
         if (existente && existente.ativo) {
             const r = await concluirVinculo(req, conta, id, existente.ativo.accountHash, existente.ativo.openfinanceId, cnpjLimpo);
             return res.json({ ...r, reaproveitado: true, message: `Esta conta bancária já estava conectada ao Open Finance: o vínculo foi concluído com a conexão existente. ${r.message}` });
