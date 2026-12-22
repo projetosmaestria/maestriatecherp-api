@@ -463,7 +463,7 @@ router.post('/:id/reprovar', verificarjwt, (req, res) => {
 router.post('/:id/estornar', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Vendas'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Estorna um pedido aprovado (AI/AP -> EA) que não tenha nada faturado. <code>motivo</code> obrigatório ("Motivo do estorno : ..." em obs_orc, como o desktop). Exige 019.06 e, se já houve separação, 019.31.` */
+    /* #swagger.description = `Estorna um pedido aprovado (AI/AP -> EA) que não tenha nada faturado. <code>motivo</code> obrigatório ("Motivo do estorno : ..." em obs_orc, como o desktop). Contrato com o módulo Pedagógico ativo: exclui os títulos em aberto dele, e responde 409 se algum estiver pago, em remessa, com boleto registrado ou agrupado. Exige 019.06 e, se já houve separação, 019.31.` */
     pedidos.estornar(req, res);
 });
 
