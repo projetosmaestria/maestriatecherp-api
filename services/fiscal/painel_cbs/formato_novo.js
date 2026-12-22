@@ -109,10 +109,10 @@ async function registrar(api, novidades) {
 		if (await b.executar(`UPDATE ${PRI}.cbs_formato_novo SET AVISADO_EM = NOW() WHERE API = :api AND CAMINHO = :caminho AND AVISADO_EM IS NULL`, { api, caminho })) novas.push(caminho);
 	}
 	if (!novas.length) return 0;
-	const nome = { CREDITOS: 'créditos', DEBITOS: 'débitos', PAGAMENTOS: 'pagamentos', RECOLHIMENTOS: 'recolhimentos', SITUACAO: 'situação das buscas' }[api];
+	const nome = { CREDITOS: 'O arquivo de créditos', DEBITOS: 'O arquivo de débitos', PAGAMENTOS: 'O arquivo de pagamentos', RECOLHIMENTOS: 'O arquivo de recolhimentos', SITUACAO: 'O arquivo de situação das buscas', TOKEN: 'A resposta da chave de acesso (token)' }[api];
 	const aviso = {
 		tipo: 'AVISO', titulo: 'CBS: a Receita mandou um formato novo', situacao: 'P', link: 'accounting/cbs_panel', registroTabela: 'cbs_formato_novo',
-		mensagem: `O arquivo de ${nome} da Receita trouxe o que o SAX ainda não conhece: ${novas.slice(0, 5).join('; ')}${novas.length > 5 ? ` e mais ${novas.length - 5}` : ''}. `
+		mensagem: `${nome} da Receita trouxe o que o SAX ainda não conhece: ${novas.slice(0, 5).join('; ')}${novas.length > 5 ? ` e mais ${novas.length - 5}` : ''}. `
 			+ `O processamento continuou com o que o SAX conhece. Avise o suporte da Xkey (empresa ${bancoEmpresa.prefixo()}) para conferir se a documentação da Receita mudou.`,
 	};
 	for (const u of await supervisores()) await notificacao.criar(u, aviso).catch(() => {});
@@ -136,4 +136,30 @@ function conferirSituacao(situacao) {
 	return registrar('SITUACAO', [{ caminho: `situacao=${String(situacao).slice(0, 40)}`, exemplo: exemplo(situacao) }]).catch(() => 0);
 }
 
-module.exports = { detectar, registrar, conferir, conferirSituacao, supervisores, CONHECIDOS, SITUACOES_TIQUETE };
+// A coluna API aceita TOKEN? (script_credencial_cbs_2; sem ele, a recusa desconhecida só vai para o console)
+const comToken = bancoEmpresa.porEmpresa(() => ({ valor: null }));
+async function aceitaToken() {
+	const g = comToken();
+	if (g.valor) return true;
+	const [l] = await b.consultar(`SELECT COUNT(*) n FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = :pri AND TABLE_NAME = 'cbs_formato_novo' AND COLUMN_NAME = 'API'
+		AND COLUMN_TYPE LIKE '%''TOKEN''%'`, { pri: `${bancoEmpresa.prefixo()}_principal` });
+	g.valor = Number(l && l.n) > 0;
+	return g.valor;
+}
+
+/**
+ * Recusa do token num formato que o SAX não conhece (credito_ibscbs/recusa_token.js): { caminho recusa:<status>:<error>,
+ * exemplo sem segredo }. Nunca lança.
+ */
+async function conferirToken(formato) {
+	try {
+		if (!formato || !formato.caminho) return 0;
+		if (!(await aceitaToken())) { console.error(`[painel CBS] recusa do token em formato novo (${formato.caminho}): aplique o script_credencial_cbs_2 para registrar.`); return 0; }
+		return await registrar('TOKEN', [{ caminho: formato.caminho, exemplo: formato.exemplo || null }]);
+	} catch (e) {
+		console.error('[painel CBS] formato novo do token:', e.message);
+		return 0;
+	}
+}
+
+module.exports = { detectar, registrar, conferir, conferirSituacao, conferirToken, supervisores, CONHECIDOS, SITUACOES_TIQUETE };

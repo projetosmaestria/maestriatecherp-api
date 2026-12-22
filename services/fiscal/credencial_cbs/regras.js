@@ -29,9 +29,9 @@ const AVISO_PRODUCAO = 'Você está trocando para a Produção da Receita. A Apu
 const corte = (texto, n = 400) => String(texto || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
 
 /**
- * Resultado do teste do token a partir do erro (null = token obtido). Recusa: 400/401/403 do /token (o que o cliente da
- * Receita marca com credencial: true). O resto (rede, tempo esgotado, 5xx, sem token na resposta, busca desligada no
- * servidor) é SEM_RESPOSTA.
+ * Resultado do teste do token a partir do erro (null = token obtido). Recusa: o que o cliente da Receita marca com
+ * credencial: true (status e corpo confirmados em credito_ibscbs/recusa_token.js). O resto (rede, tempo esgotado, 5xx, 429,
+ * página HTML, 4xx com corpo desconhecido, sem token na resposta, busca desligada no servidor) é SEM_RESPOSTA.
  */
 function classificar(erro) {
 	if (!erro) return { resultado: 'ACEITA', mensagem: 'A Receita aceitou o ClientId e o ClientSecret.' };
