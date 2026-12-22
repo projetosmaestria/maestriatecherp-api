@@ -137,6 +137,12 @@ inativa, Anuário de Fornecedores como serviço e Revista Arquitetura Hoje. As d
 o que bloqueia a exclusão (409, "inative"). Sozinho: `node demo/dados/editora.js --limpar`. Sessão no módulo:
 `demo/sessao.sh <SID> 1 10`.
 
+**Contratos e direitos autorais da Editora** (`demo/dados/editora_contratos.js`, depende de `editora.js` e
+`faturamento.js`): 3 autores fictícios com percentual nas edições, transações de envio e de reenvio, 6 contratos da
+empresa 1 (em aberto; autorizado; faturado em parte com um reenvio e parcela vencida; todo faturado; cancelado; com
+produto avulso e serviço), uma apuração, um lote com 9 comissões não finalizado e os parâmetros gerais. Notas, apuração
+e comissão são gravadas pela API. Sozinho: `node demo/dados/editora_contratos.js --limpar`.
+
 **Conciliadora (cartões)** (`demo/dados/conciliadora.js`, pela API, com histórico): integração da empresa 1
 ativa (URL real, token e senha fictícios, ID 4321, estabelecimento "Loja Centro", margem alterada de 0,05 para
 0,10), fornecedor "Paga Fácil Adquirente", contas de taxa e antecipação no Banco do Brasil (conta 4, completa)
