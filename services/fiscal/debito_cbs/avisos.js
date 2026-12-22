@@ -1,5 +1,4 @@
 const b = require('../dfe/banco');
-const notificacao = require('../../../utils/notificacao');
 const { PRI, PUB } = require('./estrutura');
 const { ALERTA, SITUACOES, DIAS_AVISO_LACUNA, DIAS_JANELA_RECEITA } = require('./regras');
 
@@ -19,9 +18,13 @@ async function usuariosComPermissao(codigo = PERMISSAO) {
 	return linhas.map((l) => Number(l.usuario)).filter((n) => n > 0);
 }
 
-async function avisarQuemConsulta(aviso) {
+/**
+ * Sino de quem consulta e, com o envio ligado, o e-mail (todos estes avisos são críticos: busca falhando, documentos
+ * em situação de alerta; docs/fiscal/email_alertas_cbs.md). contexto: { base, alerta }.
+ */
+async function avisarQuemConsulta(aviso, contexto = {}) {
 	const usuarios = await usuariosComPermissao();
-	for (const u of usuarios) await notificacao.criar(u, aviso).catch(() => {});
+	await require('../painel_cbs/email').avisar(usuarios, aviso, { alerta: 'BUSCA', ...contexto });
 	return usuarios.length;
 }
 
@@ -33,7 +36,7 @@ async function alertasDaBusca(base, ids, consultaId) {
 	return avisarQuemConsulta({
 		tipo: 'AVISO', titulo: 'Débitos de CBS: documentos para conferir', link: LINK, registroTabela: 'debito_cbs_consulta', registroId: consultaId, situacao: 'E',
 		mensagem: `A busca na Receita (CNPJ ${base}) trouxe ${partes.join(' e ')}.`,
-	});
+	}, { alerta: 'DEBITOS', base });
 }
 
 /** Rotina diária: raízes com credencial cuja última busca concluída passou de 6 dias (ou que nunca concluíram uma). */
@@ -51,7 +54,7 @@ async function avisarLacunas() {
 			mensagem: dias === null
 				? `Nenhuma busca de débitos da CBS foi concluída para o CNPJ ${l.base}. Busque na Receita pela tela Débitos de CBS.`
 				: `A última busca de débitos da CBS do CNPJ ${l.base} foi há ${dias} dias. A Receita entrega só os últimos ${DIAS_JANELA_RECEITA} dias de mudanças: busque logo para não ficar com lacuna.`,
-		});
+		}, { base: l.base });
 	}
 	return avisados;
 }

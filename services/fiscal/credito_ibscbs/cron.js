@@ -29,7 +29,7 @@ async function rodadaBusca() {
 			resultados.push({ base: c.base, erro: e.message });
 			console.error('[créditos CBS] busca diária:', e.message);
 			// Como nos débitos: quem consulta os créditos (1052.01) fica sabendo da falha na hora (painel da CBS, decisão 6)
-			await require('./avisos').avisarQuemConsulta({ tipo: 'AVISO', titulo: 'A busca diária de créditos de CBS falhou', link: require('./avisos').LINK, situacao: 'E', mensagem: `CNPJ ${c.base}: ${e.message}` }).catch(() => {});
+			await require('./avisos').avisarQuemConsulta({ tipo: 'AVISO', titulo: 'A busca diária de créditos de CBS falhou', link: require('./avisos').LINK, situacao: 'E', mensagem: `CNPJ ${c.base}: ${e.message}` }, { base: c.base }).catch(() => {});
 		}
 	}
 	return resultados;

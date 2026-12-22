@@ -5,6 +5,7 @@ const { PRI, PUB, existe, estrutura } = require('./estrutura');
 const regras = require('./regras');
 const consulta = require('./consulta');
 const parametros = require('./parametros');
+const email = require('./email');
 
 /*
  * Rotinas dos alertas da CBS (agendadas em debito_cbs/cron.js, decisões 8, 9, 11 e 12 de docs/fiscal/painel_cbs.md):
@@ -52,11 +53,17 @@ async function resumo(agora = consulta.agoraLocal()) {
 			const anteriores = new Map((await b.consultar(`SELECT MOTIVO motivo, QUANTIDADE quantidade, VALOR valor FROM ${PRI}.cbs_alerta_resumo WHERE USUARIO_ID = :u`, { u: u.codigo }))
 				.map((l) => [l.motivo, l]));
 			if (atuais.length && regras.novidade(atuais, anteriores)) {
-				await notificacao.criar(u.codigo, {
+				const aviso = {
 					tipo: 'AVISO', titulo: regras.tituloResumo(atuais), situacao: 'P', link: regras.LINKS.PAINEL,
 					mensagem: atuais.map((m) => m.texto).join('\n'),
-				});
+				};
+				const id = await notificacao.criar(u.codigo, aviso);
 				enviados += 1;
+				// E-mail (docs/fiscal/email_alertas_cbs.md): só as empresas liberadas a ele com o envio ligado
+				const daPessoa = (d) => regras.resumo(painel.empresas.filter((e) => d.empresas.some((x) => x.filial === e.filial)));
+				await email.aoCriarAviso(u.codigo, id, aviso, {
+					alerta: 'RESUMO', email: { linhas: (d) => daPessoa(d).map((m) => m.texto), titulo: (d) => regras.tituloResumo(daPessoa(d)) },
+				});
 			}
 			// Guarda o que o usuário tem hoje: só o que aumentar (ou aparecer) depois volta a avisar
 			const motivos = atuais.map((m) => m.motivo);
@@ -86,11 +93,16 @@ async function creditoTravado(agora = consulta.agoraLocal()) {
 			mensagem: `${String(e.filial).padStart(2, '0')} - ${e.nome}: ${regras.brl(t.total)} de crédito da CBS parados há mais de ${t.dias} dias em "Aguardando o fornecedor", com ${t.fornecedores.length} ${t.fornecedores.length === 1 ? 'fornecedor' : 'fornecedores'}`
 				+ `${maior ? ` (o maior: ${maior.nome || maior.cnpj}, ${regras.brl(maior.valor)})` : ''}. Cobre o fornecedor ou pague a CBS no lugar dele em Créditos de CBS/IBS > Gerar DARF.`,
 		};
-		for (const u of destino) {
-			if (!(await filiais.liberada(reqDe(u), e.filial))) continue;
-			await notificacao.criar(u.codigo, aviso).catch(() => {});
-			n += 1;
-		}
+		const usuarios = [];
+		for (const u of destino) if (await filiais.liberada(reqDe(u), e.filial)) usuarios.push(u.codigo);
+		// E-mail sem o nome do maior fornecedor (decisão 7 de docs/fiscal/email_alertas_cbs.md)
+		const conteudo = {
+			titulo: aviso.titulo, link: aviso.link,
+			linhas: [`${String(e.filial).padStart(2, '0')} - ${e.nome}: ${regras.brl(t.total)} de crédito da CBS parados há mais de ${t.dias} dias em "Aguardando o fornecedor", com ${t.fornecedores.length} ${t.fornecedores.length === 1 ? 'fornecedor' : 'fornecedores'}.`,
+				'Cobre o fornecedor ou pague a CBS no lugar dele em Créditos de CBS/IBS > Gerar DARF.'],
+		};
+		n += await email.avisar(usuarios, aviso, { alerta: 'TRAVADO', filial: e.filial, email: conteudo });
+		await email.adicionais(e.filial, 'TRAVADO', conteudo);
 	}
 	return n;
 }
@@ -146,11 +158,10 @@ async function fechamento(agora = consulta.agoraLocal()) {
 			tipo: 'AVISO', titulo: `CBS: fechamento de ${mesAno} com pendências`, situacao: 'P', link: regras.LINKS.DEBITOS,
 			mensagem: `${String(x.filial).padStart(2, '0')} - ${x.nome}: o período ${mesAno} ainda tem ${partes.join('; ')}. Confira antes do prazo de contestação da apuração assistida na Receita.`,
 		};
-		for (const u of destino) {
-			if (!(await filiais.liberada(reqDe(u), x.filial))) continue;
-			await notificacao.criar(u.codigo, aviso).catch(() => {});
-			n += 1;
-		}
+		const usuarios = [];
+		for (const u of destino) if (await filiais.liberada(reqDe(u), x.filial)) usuarios.push(u.codigo);
+		n += await email.avisar(usuarios, aviso, { alerta: 'FECHAMENTO', filial: x.filial });
+		await email.adicionais(x.filial, 'FECHAMENTO', { titulo: aviso.titulo, linhas: [aviso.mensagem], link: aviso.link });
 	}
 	return n;
 }
@@ -186,10 +197,12 @@ async function novaTentativa() {
 	return resultados;
 }
 
-/** Rotina das 08:00: resumo diário e, no dia do parâmetro, o fechamento do período. */
+/** Rotina das 08:00: resumo diário (e o dos e-mails adicionais) e, no dia do parâmetro, o fechamento do período. */
 async function rodadaManha(agora = consulta.agoraLocal()) {
 	const n = await fechamento(agora).catch((e) => { console.error('[painel CBS] fechamento:', e.message); return 0; });
-	return n + await resumo(agora);
+	const r = await resumo(agora);
+	await email.resumoAdicionais(agora);
+	return n + r;
 }
 
 module.exports = { usuarios, resumo, creditoTravado, fechamento, novaTentativa, rodadaManha, painelDe };

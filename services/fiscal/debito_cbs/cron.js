@@ -49,7 +49,7 @@ async function rodadaBusca() {
 		try { resultados.push({ base: c.base, ...(await receita.solicitar(c.base, { origem: 'AUTOMATICA' })) }); } catch (e) {
 			resultados.push({ base: c.base, erro: e.message });
 			console.error('[débitos CBS] busca diária:', e.message);
-			await require('./avisos').avisarQuemConsulta({ tipo: 'AVISO', titulo: 'A busca diária de débitos de CBS falhou', link: receita.LINK, situacao: 'E', mensagem: `CNPJ ${c.base}: ${e.message}` }).catch(() => {});
+			await require('./avisos').avisarQuemConsulta({ tipo: 'AVISO', titulo: 'A busca diária de débitos de CBS falhou', link: receita.LINK, situacao: 'E', mensagem: `CNPJ ${c.base}: ${e.message}` }, { base: c.base }).catch(() => {});
 		}
 	}
 	return resultados;
@@ -71,7 +71,7 @@ async function rodadaPagamentos() {
 		} catch (e) {
 			resultados.push({ base: c.base, erro: e.message });
 			console.error('[pagamentos CBS] busca diária:', e.message);
-			await pagamentos.avisos.avisarQuemConsulta({ tipo: 'AVISO', titulo: 'A busca diária de pagamentos de CBS falhou', link: pagamentos.receita.LINK, situacao: 'E', mensagem: `CNPJ ${c.base}: ${e.message}` }).catch(() => {});
+			await pagamentos.avisos.avisarQuemConsulta({ tipo: 'AVISO', titulo: 'A busca diária de pagamentos de CBS falhou', link: pagamentos.receita.LINK, situacao: 'E', mensagem: `CNPJ ${c.base}: ${e.message}` }, { base: c.base }).catch(() => {});
 		}
 	}
 	return resultados;
