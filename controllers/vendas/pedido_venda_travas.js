@@ -216,27 +216,34 @@ const entradaBloqueio = ({ codigo = 0, cab, produtos = [], servicos = [], total 
 	servicos: servicos.map((s) => s.servico), total, descontoProdutosPct: pctDesconto(produtos), descontoServicosPct: pctDesconto(servicos),
 });
 
+/** Motivos para o vendedor: sem a linha das exceções que não se aplicam, quando há o motivo do bloqueio. */
+const motivosClaros = (motivos) => {
+	const claros = (motivos || []).filter((m) => !/^Nenhuma exceção de bloqueio/.test(m));
+	return claros.length ? claros : motivos || [];
+};
+
 /** Finalizar (etapa "Finalizar orçamento"): barra com a liberação da 017.21, ou só avisa. */
 async function bloqueioFinalizar(req, conf, dados, erros, transaction) {
 	const r = await conferirEtapa(entradaBloqueio(dados), { transaction, etapa: 'fin_orcamento' });
+	const motivos = motivosClaros(r.motivos);
 	if (!r.bloqueado) {
-		if (r.aviso) conf.avisos.push(`Atenção ao cliente: ${r.motivos.join(' ')}`);
+		if (r.aviso) conf.avisos.push(`Atenção ao cliente: ${motivos.join(' ')}`);
 		return;
 	}
 	if (!(await pode(PERM.liberar_venda, req))) {
-		erros.push(...r.motivos, `Venda bloqueada para este cliente. Para liberar é preciso a permissão ${caminho(PERM.liberar_venda)}.`);
+		erros.push(...motivos, `Venda bloqueada para este cliente. Para liberar é preciso a permissão ${caminho(PERM.liberar_venda)}.`);
 		return;
 	}
 	pedir(conf, {
-		chave: 'credito', titulo: 'Venda bloqueada para este cliente', motivos: r.motivos, texto: 'Liberar a venda',
-		log: `venda liberada apesar do bloqueio do cliente (${r.motivos.join(' ')})`,
+		chave: 'credito', titulo: 'Venda bloqueada para este cliente', motivos, texto: 'Liberar a venda',
+		log: `venda liberada apesar do bloqueio do cliente (${motivos.join(' ')})`,
 	});
 }
 
 /** Aviso (nunca barra) ao escolher o cliente ('orcamento_inicio') ou ao gravar ('orcamento_fim'): os motivos. */
 async function avisosBloqueio(dados, etapa) {
 	const r = await conferirEtapa(entradaBloqueio(dados), { etapa });
-	return r.bloqueado || r.aviso ? r.motivos : [];
+	return r.bloqueado || r.aviso ? motivosClaros(r.motivos) : [];
 }
 
 /** GET /pedidos_venda/situacao_cliente?cliente=&filial= — carteira e avisos do cliente escolhido no formulário. */
