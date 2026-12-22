@@ -89,7 +89,7 @@
     },
     "/auth/acesso": {
       "get": {
-        "description": "Permissão do usuário de integração: livre (basta o token válido).",
+        "description": "Acesso vigente do usuário logado, consultado pelo SAX Web a cada página: <code>{ supervisor (S/N), restrito, acessado_por, permissoes: [códigos], tamanho_fonte, livraria, shopping, modulos: [contratados à parte] }</code>. <b>shopping</b>: módulo Shopping liberado à empresa (true/false; null quando não foi possível conferir).<br><br>Permissão do usuário de integração: livre (basta o token válido).",
         "responses": {
           "200": {
             "description": "OK"
