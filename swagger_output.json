@@ -108746,6 +108746,736 @@
         ]
       }
     },
+    "/extra_classe/filtros": {
+      "get": {
+        "tags": [
+          "Pedagogia - Atividades extra classe"
+        ],
+        "description": "Campos, operadores, opções e filtros prontos do filtro avançado da listagem de atividades extra classe.",
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/extra_classe/opcoes": {
+      "get": {
+        "tags": [
+          "Pedagogia - Atividades extra classe"
+        ],
+        "description": "Listas da tela: <code>tipos</code> (status com a opção \"Atividade extra classe\"), <code>salas</code> e <code>empresas</code> liberadas e <code>responsaveis</code> já usados.",
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/extra_classe/": {
+      "get": {
+        "tags": [
+          "Pedagogia - Atividades extra classe"
+        ],
+        "description": "Lista as atividades extra classe: tipo, responsável, capacidade, matrículas ativas, aulas, carga horária e andamento (SEM_AULAS, A_INICIAR, EM_ANDAMENTO, AULAS_ENCERRADAS ou CONCLUIDA). Resposta { total, data }. Filtro avançado inválido: 422.",
+        "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Descrição, tipo, responsável ou código."
+          },
+          {
+            "name": "concluido",
+            "in": "query",
+            "type": "string",
+            "description": "S ou N."
+          },
+          {
+            "name": "ativo",
+            "in": "query",
+            "type": "string",
+            "description": "S ou N."
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "type": "integer",
+            "description": "Tipo de atividade (status)."
+          },
+          {
+            "name": "responsavel",
+            "in": "query",
+            "type": "integer",
+            "description": "Responsável (colaborador)."
+          },
+          {
+            "name": "empresa",
+            "in": "query",
+            "type": "integer",
+            "description": "Empresa das salas."
+          },
+          {
+            "name": "sala",
+            "in": "query",
+            "type": "integer",
+            "description": "Sala."
+          },
+          {
+            "name": "avancado",
+            "in": "query",
+            "type": "string",
+            "description": "Filtro avançado (JSON), com os campos de GET /filtros."
+          },
+          {
+            "name": "somente_total",
+            "in": "query",
+            "type": "string",
+            "description": "1 para devolver só a contagem."
+          },
+          {
+            "name": "colunas",
+            "in": "query",
+            "type": "string",
+            "description": "Colunas extras da grid (devolvidas como col_&lt;chave&gt;)."
+          },
+          {
+            "name": "ordem",
+            "in": "query",
+            "type": "string",
+            "description": "Ordenação em JSON: [{&quot;campo&quot;:&quot;codigo&quot;,&quot;ordem&quot;:&quot;desc&quot;}]."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer",
+            "description": "Início da página."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "description": "Padrão 100; -1 para todos."
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Pedagogia - Atividades extra classe"
+        ],
+        "description": "Cadastra a atividade: { descricao, tipo, responsavel, capacidade (0 = sem limite), valor, permite_aluno, ativo, concluido, obs, aulas: [{ data, inicio, fim, sala }], confirmar }. Sala ocupada: 409 com <code>precisa_confirmar</code> (reenvie com confirmar). 422 com todos os problemas.",
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/extra_classe/{id}/resumo": {
+      "get": {
+        "tags": [
+          "Pedagogia - Atividades extra classe"
+        ],
+        "description": "Prévia da atividade: os dados, as próximas aulas, as matrículas ativas com presenças e faltas e a presença geral. 404 se não existe ou é de empresa não liberada.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/extra_classe/{id}/chamada": {
+      "get": {
+        "tags": [
+          "Pedagogia - Atividades extra classe"
+        ],
+        "description": "Chamada da atividade: as datas de aula (com ou sem chamada) e os alunos da data escolhida, com a presença já gravada. 422 se não há aula na data.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "data",
+            "in": "query",
+            "type": "string",
+            "description": "Data da aula (AAAA-MM-DD); padrão: a primeira sem chamada."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Pedagogia - Atividades extra classe"
+        ],
+        "description": "Grava ou corrige a chamada de uma data: { data, presencas: [{ matricula, presente (S ou N) }] }, com todas as matrículas ativas. Tudo ou nada. 422 com quem ficou sem marcação; o histórico da atividade guarda o antes e o depois.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "data": {
+                  "example": "any"
+                },
+                "presencas": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/extra_classe/{id}/pauta": {
+      "get": {
+        "tags": [
+          "Pedagogia - Atividades extra classe"
+        ],
+        "description": "Dados da pauta de chamada em branco: a atividade, a empresa, as aulas e as matrículas ativas.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/extra_classe/{id}": {
+      "get": {
+        "tags": [
+          "Pedagogia - Atividades extra classe"
+        ],
+        "description": "Atividade pelo código, com as aulas (<code>aulas</code>: data, início, fim, sala e se a data já tem chamada). 404 se não existe ou é de empresa não liberada.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Pedagogia - Atividades extra classe"
+        ],
+        "description": "Altera a atividade (mesmos campos do cadastro; a aula com <code>codigo</code> é alterada no lugar). Aula de data com chamada não sai nem muda de data (422). Sala ocupada: 409 com <code>precisa_confirmar</code>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Pedagogia - Atividades extra classe"
+        ],
+        "description": "Exclui uma ou várias atividades (ex.: <code>DELETE /extra_classe/3,7</code>), com as aulas. Tudo ou nada: com matrícula ou chamada, 409 com os vínculos (o caminho é inativar ou concluir).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/extra_classe_matricula/filtros": {
+      "get": {
+        "tags": [
+          "Pedagogia - Matrículas extra classe"
+        ],
+        "description": "Campos, operadores, opções e filtros prontos do filtro avançado da listagem de matrículas.",
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/extra_classe_matricula/opcoes": {
+      "get": {
+        "tags": [
+          "Pedagogia - Matrículas extra classe"
+        ],
+        "description": "Listas da tela: <code>atividades</code> visíveis ao usuário e <code>tipos</code> de atividade.",
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/extra_classe_matricula/certificados/{ids}": {
+      "get": {
+        "tags": [
+          "Pedagogia - Matrículas extra classe"
+        ],
+        "description": "Dados dos certificados de conclusão (matrículas separadas por hífen ou vírgula, até 10): aluno, atividade, carga horária em minutos e empresa. 404 se alguma não existe ou não é visível ao usuário.",
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/extra_classe_matricula/": {
+      "get": {
+        "tags": [
+          "Pedagogia - Matrículas extra classe"
+        ],
+        "description": "Lista as matrículas das atividades extra classe: aluno, contato, atividade, presenças, faltas e % de presença. Resposta { total, data }. Filtro avançado inválido: 422.",
+        "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Aluno, CPF, atividade ou número da matrícula."
+          },
+          {
+            "name": "ativo",
+            "in": "query",
+            "type": "string",
+            "description": "S ou N (matrícula)."
+          },
+          {
+            "name": "concluido",
+            "in": "query",
+            "type": "string",
+            "description": "S ou N (atividade)."
+          },
+          {
+            "name": "atividade",
+            "in": "query",
+            "type": "integer",
+            "description": "Atividade."
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "type": "integer",
+            "description": "Tipo de atividade (status)."
+          },
+          {
+            "name": "pessoa",
+            "in": "query",
+            "type": "integer",
+            "description": "Aluno (cliente)."
+          },
+          {
+            "name": "avancado",
+            "in": "query",
+            "type": "string",
+            "description": "Filtro avançado (JSON), com os campos de GET /filtros."
+          },
+          {
+            "name": "somente_total",
+            "in": "query",
+            "type": "string",
+            "description": "1 para devolver só a contagem."
+          },
+          {
+            "name": "colunas",
+            "in": "query",
+            "type": "string",
+            "description": "Colunas extras da grid (devolvidas como col_&lt;chave&gt;)."
+          },
+          {
+            "name": "ordem",
+            "in": "query",
+            "type": "string",
+            "description": "Ordenação em JSON: [{&quot;campo&quot;:&quot;codigo&quot;,&quot;ordem&quot;:&quot;desc&quot;}]."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer",
+            "description": "Início da página."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "description": "Padrão 100; -1 para todos."
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Pedagogia - Matrículas extra classe"
+        ],
+        "description": "Matricula: { atividade, pessoa (cliente), ativo, obs, confirmar }. Atividade ativa e não concluída, sem outra matrícula ativa da pessoa (422). Atividade lotada: 403 sem a 463.08; com ela, 409 com <code>precisa_confirmar</code> (reenvie com confirmar).",
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/extra_classe_matricula/{id}/resumo": {
+      "get": {
+        "tags": [
+          "Pedagogia - Matrículas extra classe"
+        ],
+        "description": "Prévia da matrícula: aluno, atividade e a presença em cada aula. 404 se não existe ou não é visível ao usuário.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/extra_classe_matricula/{id}": {
+      "get": {
+        "tags": [
+          "Pedagogia - Matrículas extra classe"
+        ],
+        "description": "Matrícula pelo número. 404 se não existe ou não é visível ao usuário.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Pedagogia - Matrículas extra classe"
+        ],
+        "description": "Altera a matrícula (mesmos campos). Com chamada, não troca o aluno nem a atividade (422). Reativar em atividade lotada segue a regra da inclusão.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Pedagogia - Matrículas extra classe"
+        ],
+        "description": "Exclui uma ou várias matrículas (ex.: <code>DELETE /extra_classe_matricula/3,7</code>). Tudo ou nada: com chamada, 409 (o caminho é inativar).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/enderecamento/": {
       "get": {
         "description": "",
@@ -109697,6 +110427,9 @@
       "name": "Pedagogia - Aluno x presença"
     },
     {
+      "name": "Pedagogia - Atividades extra classe"
+    },
+    {
       "name": "Pedagogia - Avaliações"
     },
     {
@@ -109704,6 +110437,9 @@
     },
     {
       "name": "Pedagogia - Disciplinas"
+    },
+    {
+      "name": "Pedagogia - Matrículas extra classe"
     },
     {
       "name": "Pedagogia - Pacotes"
