@@ -5,7 +5,6 @@ const { interno } = require('../vendas/pedido_venda');
 const { ErroFaturar } = require('../../services/vendas/faturar_pedido');
 const lista = require('../../services/editora/contratos/lista');
 const detalhe = require('../../services/editora/contratos/detalhe');
-const edicoes = require('../../services/editora/contratos/edicoes');
 const faturamento = require('../../services/editora/contratos/faturamento');
 const { erro } = require('../../services/editora/comum');
 const { criarRota, permissao, negar, pode, codigoDe, extrasDe, filtrosDe } = require('./rota');
@@ -13,7 +12,7 @@ const { criarRota, permissao, negar, pode, codigoDe, extrasDe, filtrosDe } = req
 /*
  * Editora > Vendas > Contrato. As ações que valem para qualquer contrato (status, estorno, cancelamento, separação,
  * edição e impressão) usam as rotas de /pedidos_venda e /contratos_venda; aqui ficam a consulta por assinatura, a
- * autorização, o faturamento, o envio e reenvio de edições e a troca de edições.
+ * autorização e o faturamento.
  *
  * Consulta como nos contratos de Vendas: em aberto 017.01 (de outros vendedores 017.13), finalizados 019.01 (019.09).
  */
@@ -27,7 +26,6 @@ const PERMISSOES = {
 	outros_abertos: PERMISSAO.outros_orcamentos, outros_finalizados: PERMISSAO.outros_pedidos,
 	autorizar: daArvore(PERMISSAO.aprovar, 'autorizar o pedido de faturamento'),
 	faturar: permissao('019.16', 'Faturar', 'faturar contratos', `${VENDA} 019 - Contratos (finalizados)/Pedidos`),
-	edicoes: permissao('017.63', 'Trocar Edições', 'inserir ou trocar as edições da assinatura', `${VENDA} 017 - Contratos (em aberto)/Orçamentos/Ordens de serviço`),
 };
 const LOG = { tabela: 'cad_orca', entidade: 'Contrato' };
 const FINALIZADO = "(a.SITUACAO IN ('AI','AP','FP','FI','BM') OR (a.SITUACAO = 'CA' AND IFNULL(a.DATA_PEDIDO, '0000-00-00') > '1900-01-01'))";
@@ -65,7 +63,7 @@ module.exports.filtros = comContratos([], 'carregar os filtros', async (req, res
 
 module.exports.read = comContratos([], 'carregar o contrato', async (req, res, restricao) => {
 	const dados = await detalhe.completo(codigoDe(req.params.id), { restricao });
-	res.json({ ...dados, permissoes: { autorizar: await pode(req, PERMISSOES.autorizar), faturar: await pode(req, PERMISSOES.faturar), edicoes: await pode(req, PERMISSOES.edicoes) } });
+	res.json({ ...dados, permissoes: { autorizar: await pode(req, PERMISSOES.autorizar), faturar: await pode(req, PERMISSOES.faturar) } });
 });
 
 module.exports.autorizar = comContratos(PERMISSOES.autorizar, 'autorizar o contrato', async (req, res, restricao) => {
@@ -74,22 +72,7 @@ module.exports.autorizar = comContratos(PERMISSOES.autorizar, 'autorizar o contr
 	res.json({ message: `Contrato ${contrato.codigo} autorizado para faturamento.` });
 });
 
-/* ---------- Edições da assinatura ---------- */
-
-module.exports.edicoes = comContratos(PERMISSOES.edicoes, 'carregar as edições da assinatura', async (req, res, restricao) => {
-	res.json(await edicoes.opcoes(codigoDe(req.params.id), codigoDe(req.params.periodico), { restricao }));
-});
-
-module.exports.trocarEdicoes = comContratos(PERMISSOES.edicoes, 'trocar as edições', async (req, res, restricao) => {
-	const r = await edicoes.trocar(codigoDe(req.params.id), codigoDe(req.params.periodico), (req.body || {}).edicoes, { restricao });
-	if (!r.sairam.length && !r.entraram.length) return res.json({ message: 'As edições já eram essas; nada mudou.' });
-	await auditoria.registrar(req, {
-		...LOG, registroId: r.contrato.codigo, acao: 'A', antes: { edicoes: r.antes.join('; ') }, depois: { edicoes: r.depois.join('; ') }, rotulos: { edicoes: 'Edições da assinatura' }, descricao: `nº ${r.contrato.codigo} (troca de edições)`,
-	});
-	return res.json({ message: `Edições gravadas: ${r.entraram.length} incluída(s), ${r.sairam.length} retirada(s).`, sairam: r.sairam, entraram: r.entraram });
-});
-
-/* ---------- Faturamento e envio ---------- */
+/* ---------- Faturamento ---------- */
 
 async function comPermissoes(req, dados) {
 	if (dados.naoEncontrado) throw erro(404, 'Contrato não encontrado.');
@@ -98,27 +81,11 @@ async function comPermissoes(req, dados) {
 	return { ...dados, permissoes };
 }
 
-const previa = (edicaoDe) => comContratos(PERMISSOES.faturar, 'carregar os dados do faturamento', async (req, res, restricao) => {
-	res.json(await comPermissoes(req, await faturamento.previa(codigoDe(req.params.id), { req, transacao: Number(req.query.transacao) || 0, edicao: edicaoDe(req), restricao })));
+module.exports.previaFaturar = comContratos(PERMISSOES.faturar, 'carregar os dados do faturamento', async (req, res, restricao) => {
+	res.json(await comPermissoes(req, await faturamento.previa(codigoDe(req.params.id), { req, transacao: Number(req.query.transacao) || 0, restricao })));
 });
-const edicaoDa = (reenvio) => (req) => ({ sequencia: Number(req.params.sequencia) || 0, reenvio });
-
-module.exports.previaFaturar = previa(() => null);
-module.exports.previaEnviar = previa(edicaoDa(false));
-module.exports.previaReenviar = previa(edicaoDa(true));
 
 module.exports.faturar = comContratos(PERMISSOES.faturar, 'faturar o contrato', async (req, res, restricao) => {
 	const { contrato, nota } = await faturamento.faturar(codigoDe(req.params.id), req.body || {}, { req, restricao });
 	res.status(201).json({ message: `Contrato ${contrato.codigo} faturado na nota ${nota.serie.nome}-${nota.numero}.`, ...nota });
 });
-
-const envio = (reenvio) => comContratos(PERMISSOES.faturar, reenvio ? 'reenviar a edição' : 'enviar a edição', async (req, res, restricao) => {
-	const { contrato, edicao, nota } = await faturamento.enviar(codigoDe(req.params.id), Number(req.params.sequencia) || 0, req.body || {}, { req, restricao, reenvio });
-	await auditoria.registrar(req, {
-		...LOG, registroId: contrato.codigo, acao: 'A', depois: { edicao: edicao.nome, nota: `${nota.serie.nome}-${nota.numero}`, ...(reenvio ? { motivo: String(req.body.motivo).trim() } : {}) },
-		rotulos: { edicao: 'Edição', nota: 'Nota', motivo: 'Motivo do reenvio' }, descricao: `nº ${contrato.codigo} (${reenvio ? 'reenvio' : 'envio'} de edição)`,
-	});
-	res.status(201).json({ message: `Edição ${edicao.nome} ${reenvio ? 'reenviada' : 'enviada'} na nota ${nota.serie.nome}-${nota.numero}.`, ...nota });
-});
-module.exports.enviar = envio(false);
-module.exports.reenviar = envio(true);

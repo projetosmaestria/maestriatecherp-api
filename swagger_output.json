@@ -10752,7 +10752,7 @@
         "tags": [
           "Editora - Contratos"
         ],
-        "description": "Contrato com as edições (envio e reenvio), assinaturas, outros itens, parcelas e notas.",
+        "description": "Contrato com as edições, assinaturas, outros itens, parcelas e notas.",
         "parameters": [
           {
             "name": "id",
@@ -10780,77 +10780,6 @@
             "in": "path",
             "required": true,
             "type": "string"
-          }
-        ],
-        "responses": {
-          "default": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/editora/contratos/{id}/edicoes/{periodico}": {
-      "get": {
-        "tags": [
-          "Editora - Contratos"
-        ],
-        "description": "Edições da assinatura e as que podem entrar. Exige 017.63.",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "name": "periodico",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          }
-        ],
-        "responses": {
-          "default": {
-            "description": ""
-          }
-        }
-      },
-      "put": {
-        "tags": [
-          "Editora - Contratos"
-        ],
-        "description": "Troca as edições da assinatura. A quantidade contratada é mantida e a edição enviada não sai. Exige 017.63.",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "name": "periodico",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "name": "body",
-            "in": "body",
-            "schema": {
-              "type": "object",
-              "properties": {
-                "edicoes": {
-                  "type": "array",
-                  "example": [
-                    101,
-                    102
-                  ],
-                  "items": {
-                    "type": "number"
-                  }
-                }
-              }
-            }
           }
         ],
         "responses": {
@@ -10925,188 +10854,6 @@
                       }
                     }
                   }
-                }
-              }
-            }
-          }
-        ],
-        "responses": {
-          "default": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/editora/contratos/{id}/edicao/{sequencia}/enviar": {
-      "get": {
-        "tags": [
-          "Editora - Contratos"
-        ],
-        "description": "Dados da janela de envio de uma edição. Recusa (409) a edição já enviada. Exige 019.16.",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "name": "sequencia",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          }
-        ],
-        "responses": {
-          "default": {
-            "description": ""
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "Editora - Contratos"
-        ],
-        "description": "Emite a nota de envio só com a edição. Exige 019.16.",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "name": "sequencia",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "name": "body",
-            "in": "body",
-            "schema": {
-              "type": "object",
-              "properties": {
-                "transacao": {
-                  "type": "number",
-                  "example": 1
-                },
-                "serie": {
-                  "type": "number",
-                  "example": 1
-                },
-                "itens": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "tipo": {
-                        "type": "string",
-                        "example": "P"
-                      },
-                      "sequencia": {
-                        "type": "number",
-                        "example": 1
-                      },
-                      "quantidade": {
-                        "type": "number",
-                        "example": 1
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        ],
-        "responses": {
-          "default": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/editora/contratos/{id}/edicao/{sequencia}/reenviar": {
-      "get": {
-        "tags": [
-          "Editora - Contratos"
-        ],
-        "description": "Dados da janela de reenvio: só transações marcadas para reenvio de edições. Exige 019.16.",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "name": "sequencia",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          }
-        ],
-        "responses": {
-          "default": {
-            "description": ""
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "Editora - Contratos"
-        ],
-        "description": "Emite nova nota da edição já enviada, com o motivo; o contrato não muda. Exige 019.16.",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "name": "sequencia",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "name": "body",
-            "in": "body",
-            "schema": {
-              "type": "object",
-              "properties": {
-                "transacao": {
-                  "type": "number",
-                  "example": 1
-                },
-                "serie": {
-                  "type": "number",
-                  "example": 1
-                },
-                "itens": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "tipo": {
-                        "type": "string",
-                        "example": "P"
-                      },
-                      "sequencia": {
-                        "type": "number",
-                        "example": 1
-                      },
-                      "quantidade": {
-                        "type": "number",
-                        "example": 1
-                      }
-                    }
-                  }
-                },
-                "motivo": {
-                  "type": "string",
-                  "example": "Extraviada no transporte"
                 }
               }
             }
@@ -11614,32 +11361,6 @@
           "Editora - Relatórios"
         ],
         "description": "Periódicos, status, cursos e colunas da exportação. Exige 017.64.",
-        "responses": {
-          "default": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/editora/panorama_contratos/": {
-      "get": {
-        "tags": [
-          "Editora - Relatórios"
-        ],
-        "description": "Contratos, notas e recebimentos por grupo. Obrigatórios: cadastro_inicio, cadastro_fim, situacoes e grupos (EDITORA, PEDAGOGICO, OUTROS). Opcionais: empresa, transacoes (empresa/código), itens=S, sintetico=S. Exige 017.08.",
-        "responses": {
-          "default": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/editora/panorama_contratos/opcoes": {
-      "get": {
-        "tags": [
-          "Editora - Relatórios"
-        ],
-        "description": "Situações, grupos, empresas e transações do panorama. Exige 017.08.",
         "responses": {
           "default": {
             "description": ""
@@ -36950,6 +36671,22 @@
         ]
       }
     },
+    "/contas_receber/recibo_modelos": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Empresas com modelo de recibo de recebimento que o usuário pode usar (0 = modelo de todas as empresas).",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
     "/contas_receber/{id}/projuris": {
       "get": {
         "tags": [
@@ -37457,16 +37194,61 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "500": {
-            "description": "Internal Server Error"
+          "default": {
+            "description": ""
           }
         },
         "tags": [
           "Financeiro"
         ]
+      }
+    },
+    "/contas_receber/{id}/comprovante": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Dados do comprovante de pagamento de um título recebido: os títulos do cliente recebidos na mesma baixa, juros, desconto, formas de pagamento, troco e parcelas ainda em aberto. Títulos de empresa não liberada ficam de fora e parcial volta true. 409 se ainda não foi recebido. Exige 142.02.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contas_receber/{id}/recibo/documento": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Recibo personalizado (Parâmetros > Modelos de documentos, tipo Recibo de recebimento): HTML pronto para o PDF. Sem modelo, usa o padrão da empresa; 422 quando não há nenhum. 409 se o título ainda não foi recebido. Exige 142.02.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "modelo",
+            "in": "query",
+            "type": "string",
+            "description": "Código do modelo."
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
       }
     },
     "/contas_receber/{id}/anexos": {
@@ -39007,7 +38789,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Modelos de carta de cobrança da empresa (configuracao_carta_cobranca), com o formato e se podem ser enviados pelo SAX Web (e-mail HTML, WhatsApp texto e modelos aprovados do XKEYchat); <code>limite</code> de envios por vez e <code>whatsapp</code> (XKEYchat ativo para a empresa). Exige 113.01.",
+        "description": "Modelos de carta de cobrança da empresa (configuracao_carta_cobranca), com o formato e se podem ser enviados pelo SAX Web (e-mail HTML, WhatsApp texto e modelos aprovados do XKEYchat); <code>limite</code> de envios por vez e <code>whatsapp</code> (XKEYchat ativo para a empresa). Exige 113.01, 102.20 ou 033.20.",
         "parameters": [
           {
             "name": "filial",
@@ -39124,12 +38906,62 @@
         ]
       }
     },
+    "/cobranca/boleto/situacao": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Como está o boleto de cada título: <code>motivo</code> quando não há 2ª via (não gerado, recebido), se está vencido, os dias de atraso, o valor registrado no boleto e o valor atualizado com os juros e a multa do tipo de recebimento. Com <code>nota: true</code> e um só título, traz as parcelas em aberto da mesma nota. Nada é gravado. Exige 113.01, 102.20 ou 033.20; sem a 113.01, só os títulos que o usuário vê em Recebimentos.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "codigos": {
+                  "type": "array",
+                  "example": [
+                    101,
+                    102
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "nota": {
+                  "type": "boolean",
+                  "example": false
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/cobranca/boleto/pdf": {
       "post": {
         "tags": [
           "Financeiro"
         ],
-        "description": "2ª via dos boletos em PDF (um por página), redesenhados a partir da linha digitável gravada pelo SAX desktop. Título sem boleto gerado ou já recebido responde 422 com a lista. Marca o boleto como impresso. Até 200 por vez. Exige 113.01.",
+        "description": "2ª via dos boletos em PDF (um por página), redesenhados a partir da linha digitável gravada pelo SAX desktop. Título sem boleto gerado ou já recebido responde 422 com a lista. Marca o boleto como impresso. Até 200 por vez. Exige 113.01 ou 102.20 (sem a 113.01, só os títulos que o usuário vê em Recebimentos).",
         "produces": [
           "application/pdf"
         ],
@@ -39175,7 +39007,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Envia a 2ª via do boleto em PDF por e-mail ou WhatsApp, com o texto do modelo de carta (opcional). E-mail grava a data do envio, STATUS_ENVIO_EMAIL e impresso; WhatsApp grava ct_receb_envios; os dois, o histórico de cobrança quando a empresa usa o histórico automático. E-mail exige também 033.20. Exige 113.01.",
+        "description": "Envia a 2ª via do boleto em PDF por e-mail ou WhatsApp, com o texto do modelo de carta (opcional). E-mail grava a data do envio, STATUS_ENVIO_EMAIL e impresso; WhatsApp grava ct_receb_envios; os dois, o histórico de cobrança quando a empresa usa o histórico automático. E-mail exige 033.20; WhatsApp, 113.01 ou 102.20 (sem a 113.01, só os títulos que o usuário vê em Recebimentos).",
         "parameters": [
           {
             "name": "body",
@@ -39223,7 +39055,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Dados da empresa (razão social, CNPJ, inscrição, endereço, bairro, cidade, UF, CEP e telefone) para preencher o cabeçalho da duplicata (desktop: F4 \"Cabeçalho...\"). Só empresa liberada. Nada é gravado. Exige 113.01.",
+        "description": "null0",
         "parameters": [
           {
             "name": "filial",
@@ -39262,7 +39094,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Dados das duplicatas dos títulos (ou de uma duplicata agrupada, com <code>agrupar: true</code>, só para o mesmo cliente e vencimento) e marca os títulos com duplicata impressa. Com <code>cabecalho</code> (razão social preenchida), os dados do emitente de todas as duplicatas saem do cabeçalho informado, só nesta impressão (desktop: F4 \"Cabeçalho...\"; 422 com <code>erros</code> se algum campo for inválido). O PDF é montado pelo front. Exige 113.01.",
+        "description": "Dados das duplicatas dos títulos (ou de uma duplicata agrupada, com <code>agrupar: true</code>, só para o mesmo cliente e vencimento) e marca os títulos com duplicata impressa. Com <code>cabecalho</code> (razão social preenchida), os dados do emitente de todas as duplicatas saem do cabeçalho informado, só nesta impressão (desktop: F4 \"Cabeçalho...\"; 422 com <code>erros</code> se algum campo for inválido). O PDF é montado pelo front. Exige 113.01 ou 102.20 (sem a 113.01, só os títulos que o usuário vê em Recebimentos).",
         "parameters": [
           {
             "name": "body",
@@ -39353,7 +39185,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "null1",
+        "description": "Dados dos recibos dos títulos (valor recebido ou, em aberto, o valor a receber, por extenso). O PDF é montado pelo front. Exige 113.01.",
         "parameters": [
           {
             "name": "body",

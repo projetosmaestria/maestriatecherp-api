@@ -1,0 +1,9 @@
+{
+  "titulo": "Cobrança direto em Recebimentos",
+  "descricao": "Em Mais ações do título, o grupo Cobrança imprime a 2ª via do boleto, envia o boleto por e-mail ou WhatsApp, imprime a duplicata e junta os boletos de todas as parcelas da nota. O boleto vencido mostra o valor atualizado com juros e multa. Para os recebidos, há o comprovante de pagamento em 80 colunas ou A4 e o recibo no modelo da sua empresa. O botão Cobrança, no alto da tela, faz o mesmo com vários títulos marcados.\nOnde fica: Financeiro > Recebimentos. O modelo do recibo é criado em Parâmetros > Modelos de documentos, no tipo Recibo de recebimento.\nPermissão: Aba Financeiro > Recebimentos > Lançamentos/baixas: 102 - Geral > (Re)Imprimir documento de cobrança (102.20) para boleto e duplicata; 142 - Baixados > Emitir Recibo (142.02) para comprovante e recibo. O envio por e-mail pede Enviar e-mail (033.20).",
+  "modulo": 3,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-contas-a-receber/",
+  "imagens": ["1.jpg", "2.jpg", "3.jpg"]
+}

@@ -1,15 +1,14 @@
 // Editora > Vendas > Contrato, Direitos autorais, Relatórios gerenciais e Parâmetros gerais (prints da wiki e testes de tela).
 // Cria por SQL: autores (fornecedores), edições como produtos (o código da edição é o do produto, como no desktop), as
-// transações de envio e de reenvio e os contratos TIPO 4 com assinatura. O faturamento, o envio e o reenvio de edições, a
-// apuração e a comissão vão pela API demo, com histórico real. Tudo fictício. Depende de editora.js e faturamento.js.
-// Contratos: em aberto; autorizado; com envio, reenvio e parcela vencida; todo faturado; cancelado; com item avulso e serviço.
+// transação de venda e os contratos TIPO 4 com assinatura. O faturamento, a apuração e a comissão vão pela API demo, com histórico real. Tudo fictício. Depende de editora.js e faturamento.js.
+// Contratos: em aberto; autorizado; faturado em parte e com parcela vencida; todo faturado; cancelado; com item avulso e serviço.
 // Sozinho: node demo/dados/editora_contratos.js [--limpar]   (com a API demo no ar)
 const u = require('./util');
 
 const T = u.T;
 const MARCA = 'Demo: contrato da Editora';
 const AUTORES = ['Helena Vasconcelos Prado', 'Otávio Lins Barreto', 'Marina Couto Albuquerque'];
-const TRANSACOES = { ENVIO: 'Assinatura de periódicos', REENVIO: 'Reenvio de edição' };
+const TRANSACOES = { ENVIO: 'Assinatura de periódicos' };
 const STATUS = ['Assinatura ativa', 'Assinatura inadimplente', 'Assinatura encerrada'];
 // Autores de cada edição, pela posição: [autor, % de comissão]
 const COMISSOES = [[[0, 8], [1, 4]], [[2, 10]], [[1, 6.5], [2, 3.5]]];
@@ -98,10 +97,10 @@ async function contrato({ marca, cliente, vendedor, situacao = 'EA', statusId, i
 }
 
 /** Fatura pela prévia da própria API (série e itens que ela sugere). */
-async function emitir(rota, trans, extra = {}) {
+async function emitir(rota, trans, sequencias = null) {
   const p = await u.api('GET', `${rota}?transacao=${trans}`);
   const serie = (p.series || [])[0] || p.serie;
-  return u.api('POST', rota, { transacao: trans, serie: serie && serie.codigo, itens: p.itens.filter((i) => i.maximo > 0).map((i) => ({ tipo: i.tipo, sequencia: i.sequencia, quantidade: i.maximo })), ...extra });
+  return u.api('POST', rota, { transacao: trans, serie: serie && serie.codigo, itens: p.itens.filter((i) => i.maximo > 0 && (!sequencias || sequencias.includes(i.sequencia))).map((i) => ({ tipo: i.tipo, sequencia: i.sequencia, quantidade: i.maximo })) });
 }
 
 async function gerar(ctx = { contagem: {}, avisos: [] }) {
@@ -119,7 +118,6 @@ async function gerar(ctx = { contagem: {}, avisos: [] }) {
   const st = [];
   for (const s of STATUS) st.push(await status(s));
   const envio = await transacao(TRANSACOES.ENVIO, { COMISSAO_DIREITOSAUTORAIS: 'S' });
-  const reenvio = await transacao(TRANSACOES.REENVIO, { TIPO: 'O', GERA_FINANCEIRO: 'N', REENVIO_PRODUTO_EDICOES: 'S' });
 
   // As edições de editora.js não têm produto (o código coincide com o de outro produto do demo): saem, no lugar entram as com produto
   await u.sql(`DELETE FROM ${T('principal', 'editora_edicao')} WHERE id_periodico = ? AND id < 100`, [casa.id]);
@@ -133,20 +131,18 @@ async function gerar(ctx = { contagem: {}, avisos: [] }) {
   const ids = {
     aberto: await novo({ marca: 'em aberto', cliente: 14, vendedor: 2, inicio: -5, fim: 170, itens: assinatura(casa, revista.slice(3, 9)), parcelas: 3 }),
     autorizar: await novo({ marca: 'autorizado', cliente: 5, vendedor: 4, inicio: -12, fim: 120, itens: assinatura(arq, arquitetura), parcelas: 2 }),
-    enviando: await novo({ marca: 'envio por edição', cliente: 16, vendedor: 2, statusId: st[1], inicio: -120, fim: 90, itens: assinatura(casa, revista.slice(0, 6), 'A', 25), parcelas: 3, frete: 90 }),
+    enviando: await novo({ marca: 'faturado em parte', cliente: 16, vendedor: 2, statusId: st[1], inicio: -120, fim: 90, itens: assinatura(casa, revista.slice(0, 6), 'A', 25), parcelas: 3, frete: 90 }),
     faturado: await novo({ marca: 'faturado', cliente: 18, vendedor: 5, inicio: -95, fim: 60, itens: [...assinatura(casa, revista.slice(1, 5), 'A', 40), ...assinatura(arq, arquitetura.slice(0, 1), 'C', 5)], parcelas: 3 }),
     misto: await novo({ marca: 'com item e serviço', cliente: 21, vendedor: 4, inicio: -40, fim: 100, itens: [...assinatura(arq, arquitetura.slice(0, 3)), { codigo: 4, preco: 21.9, quantidade: 2 }], servicos: [[1, 120]], parcelas: 2 }),
     cancelado: await novo({ marca: 'cancelado', cliente: 22, vendedor: 5, situacao: 'CA', statusId: st[2], inicio: -155, fim: 40, itens: assinatura(casa, revista.slice(0, 3)), parcelas: 1 }),
   };
   for (const k of ['autorizar', 'enviando', 'faturado', 'misto']) await u.api('POST', `/editora/contratos/${ids[k]}/autorizar`, {});
 
-  // Faturado inteiro; envio de duas edições e reenvio da primeira; títulos antigos recebidos
+  // Faturado inteiro; faturado em parte (duas edições); títulos antigos recebidos
   await emitir(`/editora/contratos/${ids.faturado}/faturar`, envio);
-  await emitir(`/editora/contratos/${ids.enviando}/edicao/1/enviar`, envio);
-  await emitir(`/editora/contratos/${ids.enviando}/edicao/2/enviar`, envio);
-  await emitir(`/editora/contratos/${ids.enviando}/edicao/1/reenviar`, reenvio, { motivo: 'Extraviada no transporte' });
+  await emitir(`/editora/contratos/${ids.enviando}/faturar`, envio, [1, 2]);
   const titulos = await u.sql(`SELECT r.CODIGO c, nf.PEDIDO pedido FROM ${T('financeiro', 'ct_receb')} r JOIN ${T('principal', 'cad_nf')} nf ON nf.CODIGO = r.CHAVE_MVTO WHERE nf.PEDIDO IN (?) ORDER BY r.VENCIMENTO, r.CODIGO`, [[ids.faturado, ids.enviando]]);
-  // Um título recebido por contrato e um vencido em aberto no contrato com envios
+  // Um título recebido por contrato e um vencido em aberto no faturado em parte
   for (const pedido of [ids.faturado, ids.enviando]) {
     const [primeiro, segundo] = titulos.filter((t) => t.pedido === pedido);
     if (primeiro) await u.sql(`UPDATE ${T('financeiro', 'ct_receb')} SET VALOR_PAGO = VALOR, DATA_PGTO = ?, VENCIMENTO = ? WHERE CODIGO = ?`, [u.dia(-8), u.dia(-10), primeiro.c]);

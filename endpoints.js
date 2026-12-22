@@ -67,7 +67,6 @@ module.exports = function (app) {
     app.use('/editora/comissao_direitos', require('./routes/editora/comissao_direitos'));
     app.use('/editora/relatorio_contratos', require('./routes/editora/relatorio_contratos'));
     app.use('/editora/exportar_contratos', require('./routes/editora/exportar_contratos'));
-    app.use('/editora/panorama_contratos', require('./routes/editora/panorama_contratos'));
     app.use('/editora/parametros', require('./routes/editora/parametros'));
     app.use('/subregiao', require('./routes/geral/subregiao'));
     app.use('/tagliari_planilha', require('./routes/geral/tagliari_planilha'));
