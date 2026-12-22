@@ -51,6 +51,8 @@ geração é `gerarCiap`; sem bens com crédito, nada sai. O G126 (parcelas fora
 `/contabil_ciap` (`routes/contabil/ciap.js`): listagem, filtros e colunas, cadastro, `pendentes`/`sincronizar`,
 `creditar`, `parcelas/gerar`, `parcelas/:id` (alterar, duplicar, excluir), `:id/baixa`, `periodo` e `indice`.
 
+Post da wiki: `saxweb-ciap` (11282). Scripts na `versao_script_sax`: 4.4.7.4 (CIAP) e 4.4.7.5 (leiaute com o bloco G).
+
 ## Pendências
 
 - Validar no PVA um arquivo com bloco G.
