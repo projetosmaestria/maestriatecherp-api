@@ -85,6 +85,7 @@ describe('leiaute (semente e versões)', () => {
 	test('script SQL em dia com o JSON e parametrizado', () => {
 		const sql = fs.readFileSync(gerador.ARQ_SQL, 'utf8');
 		expect(gerador.gerar()).toBe(sql);
+		expect(gerador.gerarSax()).toBe(fs.readFileSync(gerador.ARQ_SQL_SAX, 'utf8')); // versão do "Atualizar banco"
 		expect(sql).toMatch(/USE `\$\{DB_PREFIX\}_principal`;/);
 		expect(sql.replace(/^--.*$/gm, '')).not.toMatch(/engepad|demo_/);
 	});

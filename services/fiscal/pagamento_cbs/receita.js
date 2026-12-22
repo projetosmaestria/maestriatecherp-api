@@ -164,7 +164,7 @@ async function aoTerminar(id, usuario, r) {
 		situacao: ok ? 'C' : 'E', mensagem: ok ? `A Receita informou ${r.pagamentos} ${nome === 'recolhimentos' ? 'recolhimento(s)' : 'pagamento(s)'}.` : (r.mensagem || 'A Receita não conseguiu preparar o arquivo.'),
 	};
 	if (usuario) await notificacao.criar(Number(usuario), aviso).catch(() => {});
-	else if (!ok) await require('./avisos').avisarQuemConsulta(aviso);
+	else if (!ok) await require('./avisos').avisarQuemConsulta(aviso, { base: r.base });
 }
 
 /** Situação das buscas para o topo da tela, por raiz e por API: última concluída, aberta, falha, usadas hoje e lacuna. */
