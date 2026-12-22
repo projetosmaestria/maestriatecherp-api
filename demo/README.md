@@ -327,6 +327,7 @@ nas 30 telas (só coincidências genéricas: nomes de bancos do catálogo, de es
 | `conciliadora_simulada.js` | simulador da API da Conciliadora (porta 3099), usado pela API demo |
 | `sysnf_simulado.js` | simulador do SysNF (porta 3049): autoriza e cancela a NFC-e do SAX PDV no demo |
 | `receita_cbs_simulada.js` | simulador da API de créditos da CBS da Receita (porta 3086), usado pela tela Créditos de CBS/IBS |
+| `MONITOR_CBS_DEMO=S` (em `subir.sh`) | Monitor da CBS do Acesso restrito sem a Xkey: entra com o apelido e a senha do supervisor do banco demo (`Demonstração` / `Demo@2026`) e mostra a empresa do banco (docs/fiscal/monitor_cbs.md) |
 | `demander_simulado.js` | simulador da exportação de dados da Demander (porta 3083, subido por `subir.sh`): devolve o arquivo dos pedidos (registros 16, 17 e 18) e respeita o token; rotas `/_simulador/*` para incluir, alterar e cancelar pedidos. Usado pela tela Integrações > Demander e por `dados/demander.js` |
 | `sessao.sh`, `sessao.php`, `token.js` | sessão logada no front e JWT dos colaboradores fictícios |
 | `sem-cron.js` | desliga as rotinas agendadas na API demo |
