@@ -3,7 +3,9 @@
  * e com a mesma "busca diária" dos créditos (credito_ibscbs_configuracao.AGENDADO):
  *   - busca: 05:50 (dez minutos depois da dos créditos), lê os documentos emitidos nos últimos 60 dias e pede os débitos;
  *   - conferência: a cada 5 minutos, baixa as buscas que a Receita concluiu;
- *   - lacunas: 07:30, avisa no sino quando a última busca concluída passou de 6 dias.
+ *   - lacunas: 07:30, avisa no sino quando a última busca concluída passou de 6 dias;
+ *   - DARF (services/fiscal/darf_cbs): os pedidos abertos e o "pago segundo a Receita" na conferência de 5 minutos, e os
+ *     alertas de vencimento às 08:00.
  * A chamada à Receita ainda exige CBS_LIBERADO=S (credito_ibscbs/cliente.js). A busca manual funciona sem esta rotina.
  */
 
@@ -11,6 +13,7 @@ const TAREFAS = [
 	{ nome: 'busca', quando: '50 5 * * *', rotina: () => rodadaBusca() },
 	{ nome: 'conferencia', quando: '*/5 * * * *', rotina: () => rodadaConferencia() },
 	{ nome: 'lacunas', quando: '30 7 * * *', rotina: () => rodadaLacunas() },
+	{ nome: 'darf_alertas', quando: '0 8 * * *', rotina: () => require('../darf_cbs/conferencia').rodadaAlertas() },
 ];
 let agendadas = [];
 const ocupado = {};
@@ -39,7 +42,9 @@ async function rodadaBusca() {
 async function rodadaConferencia() {
 	const { estrutura } = require('./estrutura');
 	if (!(await estrutura()).tabelas) return 0;
-	return require('./receita').verificarPendentes();
+	const n = await require('./receita').verificarPendentes();
+	await require('../darf_cbs/conferencia').rodada();
+	return n;
 }
 
 async function rodadaLacunas() {
