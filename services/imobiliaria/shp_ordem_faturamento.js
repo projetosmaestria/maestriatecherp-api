@@ -83,6 +83,7 @@ async function gravarNota(p, { cliente, data, vencimento, plano, itens, lancamen
 		const porServico = new Map();
 		lancamentos.forEach((l) => porServico.set(l.servico, (porServico.get(l.servico) || 0) + calc.cent(l.valor)));
 		const linhas = [...porServico].map(([servico, v]) => ` ${txt((p.servicos.get(servico) || {}).APLICACAO) || `Serviço ${servico}`} - R$${fmt(calc.reais(v))}`);
+		// baixas-somente-leitura: título novo em aberto (VALOR_PAGO 0, sem data de pagamento); COD_CAIXA é o caixa aberto do usuário, como o desktop
 		titulo = await inserir(`INSERT INTO ${FIN()}.ct_receb (FILIAL, DOCUMENTO, CLIENTE, BOX, VALOR, ACRESCIMO, VENCIMENTO, TIPO_EQUIFAX, HISTORICO, CENTRO_CUSTO, SERIE, DEPART, VALOR_PAGO, DATA_PGTO,
 				TIPO_RECEBIMENTO, IMPRESSO, EM_REMESSA, PARCIAL, VENDEDOR, DATA_LANCAMENTO, DESCONTO, JUROS, CHAVE_MVTO, PARCELA, NUM_BLOQUETO, DATA_DESCONTO, CONTA_DESCONTO, SITUACAO, INADIMPLENCIA,
 				CARTORIO, CAUCAO, AGRUP_ORIGEM, COD_CAIXA, OBS_PERDIDO, COMPETENCIA, AGRUP_DESTINO)
