@@ -5576,6 +5576,44 @@
         "summary": "Consultar - Contas a receber"
       }
     },
+    "/contas_receber/planilha/rateios": {
+      "get": {
+        "tags": [
+          "Contas a receber"
+        ],
+        "description": "Planilha com rateios: uma linha por parte do rateio (plano, centro de custo, projeto, atividade, valor, percentual e conta da baixa); título sem rateio sai em uma linha.<br>  Aceita os filtros e a <code>ordem</code> de <code>GET /contas_receber</code>, até 50.000 títulos (mais: 422). Exige 102.01 e 102.05.<br><br>Permissão do usuário de integração: <b>102.01</b>.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Consultar - Contas a receber"
+      }
+    },
+    "/contas_receber/exportar_rgbsys": {
+      "post": {
+        "tags": [
+          "Contas a receber"
+        ],
+        "description": "Exporta títulos no layout RGBsys (arquivo DP&lt;ddmmaa&gt;.txt, Windows-1252, duas linhas por título). Corpo: <code>{ codigos: [..], conferir }</code>, até 500 títulos.<br>  Com <code>conferir: true</code> não gera: devolve <code>{ nome, quantidade, valor, ja_exportados }</code>. Sem ele, devolve o arquivo e registra a exportação no histórico de cada título.  Título fora da visibilidade do usuário: 404. Exige 102.01 e 102.27.<br><br>Permissão do usuário de integração: <b>102.02</b>.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Incluir - Contas a receber"
+      }
+    },
     "/contas_receber/alteracao_dinamica/previa": {
       "post": {
         "tags": [
@@ -5850,6 +5888,33 @@
           "Contas a receber"
         ],
         "description": "Juros e multa do título em aberto numa data (<code>?data=AAAA-MM-DD</code>, padrão hoje), com o mesmo cálculo da baixa: regra do tipo de recebimento, carência e dias úteis.  Devolve <code>dias_atraso</code>, <code>juros</code>, <code>multa</code>, <code>total</code> e a <code>regra</code>. Não grava nada (102.01).<br><br>Permissão do usuário de integração: <b>102.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ],
+        "summary": "Consultar - Contas a receber"
+      }
+    },
+    "/contas_receber/{id}/demonstrativo": {
+      "get": {
+        "tags": [
+          "Contas a receber"
+        ],
+        "description": "Demonstrativo da atualização do título: valor original, índice mês a mês, juros, multa, acréscimo, honorários, desconto e total. Título em aberto: calculado até hoje, sem gravar (102.29);  recebido: o que foi gravado na baixa (102.30). Atualização por índice desligada ou título sem índice: 409.<br><br>Permissão do usuário de integração: <b>102.01</b>.",
         "parameters": [
           {
             "name": "id",
@@ -6263,14 +6328,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "404": {
-            "description": "Not Found"
-          },
-          "500": {
-            "description": "Internal Server Error"
+          "default": {
+            "description": ""
           }
         },
         "tags": [
@@ -6303,11 +6362,8 @@
           }
         ],
         "responses": {
-          "201": {
-            "description": "Created"
-          },
-          "500": {
-            "description": "Internal Server Error"
+          "default": {
+            "description": ""
           }
         },
         "tags": [
@@ -6420,7 +6476,7 @@
         "tags": [
           "Contas a receber"
         ],
-        "description": "Anexos do título, sem o conteúdo, e os limites de envio (102.26).<br><br>Permissão do usuário de integração: <b>102.01</b>.",
+        "description": "null0<br><br>Permissão do usuário de integração: <b>102.01</b>.",
         "parameters": [
           {
             "name": "id",
@@ -6897,6 +6953,71 @@
           "Contas a pagar"
         ],
         "description": "Catálogo do filtro avançado da listagem de contas a pagar (campos, operadores, opções e filtros prontos).<br><br>Permissão do usuário de integração: <b>115.01</b>.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "summary": "Consultar - Contas a pagar",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/contas_pagar/planilha/rateios": {
+      "get": {
+        "tags": [
+          "Contas a pagar"
+        ],
+        "description": "Planilha com rateios: uma linha por parte do rateio; título sem rateio sai em uma linha. Aceita os filtros e a ordem de GET /contas_pagar, até 50.000 títulos (mais: 422).  Exige 115.01 e 115.05.<br><br>Permissão do usuário de integração: <b>115.01</b>.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "summary": "Consultar - Contas a pagar",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/contas_pagar/planilha/cheques": {
+      "get": {
+        "tags": [
+          "Contas a pagar"
+        ],
+        "description": "Planilha de cheques: uma linha por cheque próprio ou de terceiros usado no pagamento, só dos títulos pagos com cheque. Aceita os filtros e a ordem de GET /contas_pagar.  Exige 115.01 e 115.05.<br><br>Permissão do usuário de integração: <b>115.01</b>.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "summary": "Consultar - Contas a pagar",
+        "security": [
+          {
+            "apiKeyAuth": []
+          }
+        ]
+      }
+    },
+    "/contas_pagar/{id}/cheques_csv": {
+      "get": {
+        "tags": [
+          "Contas a pagar"
+        ],
+        "description": "Cheques de terceiros usados no pagamento, no CSV do SAX desktop (CHEQUES_SAX_ddmmaa.csv, Windows-1252). Pagamento sem cheques de terceiros: 409. Exige 115.01 e 115.20.<br><br>Permissão do usuário de integração: <b>115.01</b>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
         "responses": {
           "default": {
             "description": ""

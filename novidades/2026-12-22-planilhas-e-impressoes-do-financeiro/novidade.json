@@ -1,0 +1,13 @@
+{
+  "titulo": "Planilhas e impressões do Financeiro",
+  "descricao": "Em Recebimentos e Pagamentos, o menu Exportar ganhou a planilha com rateios, com uma linha para cada parte do rateio. Em Pagamentos há também a planilha de cheques, e os Detalhes da baixa mostram os títulos pagos juntos, as contas e os cheques, com impressão. Em Recebimentos, Ver marcados confere os títulos marcados antes de baixar ou gerar o PDF. Em Cheques emitidos, Mais ações > Imprimir preenche a folha do cheque.\nOnde fica: Financeiro > Recebimentos, Pagamentos e Cheques emitidos. A posição de cada campo do cheque é definida em Cadastros > Contas Movimento, no quadro Impressão de cheques.\nPermissão: Aba Financeiro: relatórios de Recebimentos (102.05) e de Pagamentos (115.05) para as planilhas; 120.08 para os detalhes da baixa; 117.08 para imprimir o cheque; 122.03 para configurar o cheque na conta.",
+  "modulo": 3,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-contas-a-receber/",
+  "imagens": [
+    "1.jpg",
+    "2.jpg",
+    "3.jpg"
+  ]
+}

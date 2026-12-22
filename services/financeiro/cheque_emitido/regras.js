@@ -94,7 +94,7 @@ function acoes(c) {
 		if (ALINEAS_SEM_REAPRESENTACAO.includes(Number(c.alinea))) return nao('Este cheque tem uma alínea que não permite reapresentação.');
 		return sim;
 	})();
-	return { alterar, excluir, cancelar, descontar, devolver, reapresentar, destino: sim, imprimir: nao('A impressão de cheques usa a impressora matricial configurada na conta: faça pelo SAX desktop.') };
+	return { alterar, excluir, cancelar, descontar, devolver, reapresentar, destino: sim, imprimir: Number(c.valor) > 0 ? sim : nao('Esta folha está em branco: preencha o cheque antes de imprimir.') };
 }
 
 /**

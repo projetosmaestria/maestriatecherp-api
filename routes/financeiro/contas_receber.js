@@ -47,6 +47,24 @@ router.get('/filtros', verificarjwt, (req, res) => {
     contas_receber.filtros(req, res);
 });
 
+/* Planilha com rateios e layout RGBsys (controllers/financeiro/titulos_planilhas.js; desktop: RECEBER.pas, menu Exportação) */
+var planilhas = require("../../controllers/financeiro/titulos_planilhas");
+router.get('/planilha/rateios', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Planilha com rateios: uma linha por parte do rateio (plano, centro de custo, projeto, atividade, valor, percentual e conta da baixa); título sem rateio sai em uma linha.<br>
+            Aceita os filtros e a <code>ordem</code> de <code>GET /contas_receber</code>, até 50.000 títulos (mais: 422). Exige 102.01 e 102.05.` */
+    planilhas.receberRateios(req, res);
+});
+router.post('/exportar_rgbsys', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Exporta títulos no layout RGBsys (arquivo DP&lt;ddmmaa&gt;.txt, Windows-1252, duas linhas por título). Corpo: <code>{ codigos: [..], conferir }</code>, até 500 títulos.<br>
+            Com <code>conferir: true</code> não gera: devolve <code>{ nome, quantidade, valor, ja_exportados }</code>. Sem ele, devolve o arquivo e registra a exportação no histórico de cada título.
+            Título fora da visibilidade do usuário: 404. Exige 102.01 e 102.27.` */
+    planilhas.exportarRgbsys(req, res);
+});
+
 /* Alteração dinâmica dos recebimentos (controllers/financeiro/contas_receber_alteracao.js; desktop: AlteraTipoRecPag.pas, 153) */
 router.post('/alteracao_dinamica/previa', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
@@ -121,6 +139,13 @@ router.get('/:id/juros', verificarjwt, (req, res) => {
 	/* #swagger.description = `Juros e multa do título em aberto numa data (<code>?data=AAAA-MM-DD</code>, padrão hoje), com o mesmo cálculo da baixa: regra do tipo de recebimento, carência e dias úteis.
 		Devolve <code>dias_atraso</code>, <code>juros</code>, <code>multa</code>, <code>total</code> e a <code>regra</code>. Não grava nada (102.01).` */
 	correcao.juros(req, res);
+});
+router.get('/:id/demonstrativo', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Demonstrativo da atualização do título: valor original, índice mês a mês, juros, multa, acréscimo, honorários, desconto e total. Título em aberto: calculado até hoje, sem gravar (102.29);
+            recebido: o que foi gravado na baixa (102.30). Atualização por índice desligada ou título sem índice: 409.` */
+    correcao.demonstrativo(req, res);
 });
 router.get('/:id/indice/simulacao', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro'] */

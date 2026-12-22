@@ -36514,6 +36514,44 @@
         ]
       }
     },
+    "/contas_receber/planilha/rateios": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Planilha com rateios: uma linha por parte do rateio (plano, centro de custo, projeto, atividade, valor, percentual e conta da baixa); título sem rateio sai em uma linha.<br>  Aceita os filtros e a <code>ordem</code> de <code>GET /contas_receber</code>, até 50.000 títulos (mais: 422). Exige 102.01 e 102.05.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/contas_receber/exportar_rgbsys": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Exporta títulos no layout RGBsys (arquivo DP&lt;ddmmaa&gt;.txt, Windows-1252, duas linhas por título). Corpo: <code>{ codigos: [..], conferir }</code>, até 500 títulos.<br>  Com <code>conferir: true</code> não gera: devolve <code>{ nome, quantidade, valor, ja_exportados }</code>. Sem ele, devolve o arquivo e registra a exportação no histórico de cada título.  Título fora da visibilidade do usuário: 404. Exige 102.01 e 102.27.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/contas_receber/alteracao_dinamica/previa": {
       "post": {
         "tags": [
@@ -36758,6 +36796,33 @@
           "Financeiro"
         ],
         "description": "Juros e multa do título em aberto numa data (<code>?data=AAAA-MM-DD</code>, padrão hoje), com o mesmo cálculo da baixa: regra do tipo de recebimento, carência e dias úteis.  Devolve <code>dias_atraso</code>, <code>juros</code>, <code>multa</code>, <code>total</code> e a <code>regra</code>. Não grava nada (102.01).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/contas_receber/{id}/demonstrativo": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Demonstrativo da atualização do título: valor original, índice mês a mês, juros, multa, acréscimo, honorários, desconto e total. Título em aberto: calculado até hoje, sem gravar (102.29);  recebido: o que foi gravado na baixa (102.30). Atualização por índice desligada ou título sem índice: 409.",
         "parameters": [
           {
             "name": "id",
@@ -37129,14 +37194,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "404": {
-            "description": "Not Found"
-          },
-          "500": {
-            "description": "Internal Server Error"
+          "default": {
+            "description": ""
           }
         },
         "tags": [
@@ -37163,11 +37222,8 @@
           }
         ],
         "responses": {
-          "201": {
-            "description": "Created"
-          },
-          "500": {
-            "description": "Internal Server Error"
+          "default": {
+            "description": ""
           }
         },
         "tags": [
@@ -37256,7 +37312,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Anexos do título, sem o conteúdo, e os limites de envio (102.26).",
+        "description": "null0",
         "parameters": [
           {
             "name": "id",
@@ -41252,6 +41308,53 @@
         }
       }
     },
+    "/contas_pagar/planilha/rateios": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Planilha com rateios: uma linha por parte do rateio; título sem rateio sai em uma linha. Aceita os filtros e a ordem de GET /contas_pagar, até 50.000 títulos (mais: 422).  Exige 115.01 e 115.05.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contas_pagar/planilha/cheques": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Planilha de cheques: uma linha por cheque próprio ou de terceiros usado no pagamento, só dos títulos pagos com cheque. Aceita os filtros e a ordem de GET /contas_pagar.  Exige 115.01 e 115.05.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contas_pagar/{id}/cheques_csv": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Cheques de terceiros usados no pagamento, no CSV do SAX desktop (CHEQUES_SAX_ddmmaa.csv, Windows-1252). Pagamento sem cheques de terceiros: 409. Exige 115.01 e 115.20.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/contas_pagar/alteracao_dinamica/previa": {
       "post": {
         "tags": [
@@ -42429,6 +42532,27 @@
           "Financeiro - Cheques emitidos"
         ],
         "description": "Exclui os cheques (códigos separados por vírgula, tudo ou nada) e o lançamento de conta deles. Exige 117.04.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/cheque_emitido/{id}/impressao": {
+      "get": {
+        "tags": [
+          "Financeiro - Cheques emitidos"
+        ],
+        "description": "Cheque pronto para imprimir: linhas na posição do texto configurado na conta movimento, espaçamento (6 ou 8 linhas por polegada), condensado e negrito, com avisos  do que não coube. Conta sem configuração: 409 com <code>sem_configuracao</code>. Exige 117.08.",
         "parameters": [
           {
             "name": "id",
@@ -45522,7 +45646,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "null1",
+        "description": "Remove uma ou mais contas de movimento. Aceita múltiplos códigos separados por vírgula no parâmetro id (ex.: 12,15,20).",
         "parameters": [
           {
             "name": "id",
@@ -45553,12 +45677,136 @@
         ]
       }
     },
+    "/contas_movimento/cheque/previa": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Prévia do texto do cheque com dados de exemplo, sem gravar. Corpo: <code>{ configuracao }</code>. Devolve <code>{ linhas, avisos, erros }</code>.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "configuracao": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/contas_movimento/{id}/cheque": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Configuração da impressão de cheques da conta: texto com as marcas, linhas por polegada (6 ou 8), condensado, negrito, campos disponíveis e prévia. Conta não liberada: 404.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Grava a configuração da impressão de cheques: <code>{ configuracao, espacamento: \"6\"|\"8\", condensado, negrito }</code>. Texto inválido: 422 com a lista. O SAX desktop usa a mesma configuração. Exige 122.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "configuracao": {
+                  "example": "any"
+                },
+                "espacamento": {
+                  "example": "any"
+                },
+                "condensado": {
+                  "example": "any"
+                },
+                "negrito": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/contas_movimento/{id}/cartoes": {
       "get": {
         "tags": [
           "Financeiro"
         ],
-        "description": "Lista os cartões da conta (ct_cartao) com integrar_conciliadora, produto_conciliadora_id e meio_captura_conciliadora_id.",
+        "description": "null0",
         "parameters": [
           {
             "name": "id",

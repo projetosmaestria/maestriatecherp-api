@@ -67,6 +67,25 @@ router.get('/:id', verificarjwt, (req, res) => {
 });
 
 /* Cartões da conta com os dados da Conciliadora */
+/* Impressão de cheques da conta (desktop: ConfigCheque.pas) */
+router.post('/cheque/previa', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Prévia do texto do cheque com dados de exemplo, sem gravar. Corpo: <code>{ configuracao }</code>. Devolve <code>{ linhas, avisos, erros }</code>.` */
+    contas_movimento.chequePrevia(req, res);
+});
+router.get('/:id/cheque', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Configuração da impressão de cheques da conta: texto com as marcas, linhas por polegada (6 ou 8), condensado, negrito, campos disponíveis e prévia. Conta não liberada: 404.` */
+    contas_movimento.cheque(req, res);
+});
+router.put('/:id/cheque', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Grava a configuração da impressão de cheques: <code>{ configuracao, espacamento: "6"|"8", condensado, negrito }</code>. Texto inválido: 422 com a lista. O SAX desktop usa a mesma configuração. Exige 122.03.` */
+    contas_movimento.salvarCheque(req, res);
+});
 router.get('/:id/cartoes', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
