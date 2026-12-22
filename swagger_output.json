@@ -84459,12 +84459,66 @@
         }
       }
     },
+    "/contabil_ressarcimento_st/compras/{id}/guia": {
+      "put": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Informa a guia de recolhimento do ST pago pela própria empresa (PR; registro 1115 do ADRC-ST, pedido desde 06/2025). Tipo GNRE ou GR_PR. Não muda o cálculo. Exige 1066.02; 422 se o ST foi recolhido pelo fornecedor ou se falta algum dado; 409 se a compra foi usada em mês fechado.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "tipo": {
+                  "type": "string",
+                  "example": "GNRE"
+                },
+                "numero": {
+                  "type": "string",
+                  "example": "0000000000000000"
+                },
+                "emissao": {
+                  "type": "string",
+                  "example": "2026-11-03"
+                },
+                "pagamento": {
+                  "type": "string",
+                  "example": "2026-11-03"
+                },
+                "codigo": {
+                  "type": "string",
+                  "example": "100099"
+                },
+                "valor": {
+                  "type": "number",
+                  "example": 150.5
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/contabil_ressarcimento_st/{id}/arquivos": {
       "get": {
         "tags": [
           "Contábil - SPED Fiscal"
         ],
-        "description": "Arquivos ADRC-ST gerados para o mês (PR), do mais novo ao mais antigo. <code>desatualizado</code> = o mês foi apurado de novo depois do arquivo; <code>finalidade_sugerida</code> = SUBSTITUTO se a Receita já recebeu um arquivo do mês. Exige 1066.01; 422 se a empresa não é do PR.",
+        "description": "Arquivos ADRC-ST gerados para o mês (PR), do mais novo ao mais antigo. <code>desatualizado</code> = o mês foi apurado de novo, ou a guia de uma compra mudou, depois do arquivo; <code>aceita_retorno</code> = dá para informar a resposta da Receita; <code>finalidade_sugerida</code> = SUBSTITUTO se a Receita já recebeu um arquivo do mês. Exige 1066.01; 422 se a empresa não é do PR.",
         "parameters": [
           {
             "name": "id",
@@ -84564,6 +84618,52 @@
             "description": ""
           }
         }
+      },
+      "put": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Informa a resposta do portal da Receita para o arquivo mais novo do mês: ENVIADO (com o recibo), VALIDADO (com o protocolo do ADRC-ST), REJEITADO ou GERADO (desfaz a informação). O protocolo libera o fechamento do mês; o do arquivo substituto toma o lugar do anterior. Exige 1066.03; 409 se o mês está fechado ou se há arquivo mais novo.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "arquivo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "situacao": {
+                  "type": "string",
+                  "example": "VALIDADO"
+                },
+                "recibo": {
+                  "type": "string",
+                  "example": ""
+                },
+                "protocolo": {
+                  "type": "string",
+                  "example": ""
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
       }
     },
     "/contabil_ressarcimento_st/{id}/fechar": {
@@ -84571,7 +84671,7 @@
         "tags": [
           "Contábil - SPED Fiscal"
         ],
-        "description": "Fecha o mês. Exige 1066.03; 409 se há pendência, se precisa apurar de novo ou se um mês anterior está aberto.",
+        "description": "Fecha o mês. No PR o protocolo vem do arquivo ADRC-ST aceito pela Receita, com o mesmo valor da apuração; sem ele, só com sem_protocolo = true, e o SPED Fiscal não lança o crédito. Exige 1066.03; 409 se há pendência, se precisa apurar de novo, se um mês anterior está aberto ou se falta o protocolo.",
         "parameters": [
           {
             "name": "id",
@@ -84588,6 +84688,10 @@
                 "protocolo": {
                   "type": "string",
                   "example": ""
+                },
+                "sem_protocolo": {
+                  "type": "boolean",
+                  "example": false
                 }
               }
             }
