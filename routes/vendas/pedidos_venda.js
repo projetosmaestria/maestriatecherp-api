@@ -311,6 +311,11 @@ router.get('/contratos/motivos_cancelamento', verificarjwt, (req, res) => {
 	/* #swagger.description = `Motivos do cadastro de motivos de cancelamento de contrato (motivo_cancelamento_contrato).` */
 	contratos.motivosCancelamento(req, res);
 });
+router.get('/contratos/carne', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Carnê de pagamento de até 10 contratos (<code>ids</code> separados por vírgula), do módulo Pedagógico: parcelas com título sem nada pago (vencimento, valor, bônus de pontualidade), aluno, responsável e empresa. <code>sem_parcelas</code> lista os contratos sem parcela em aberto (422 se nenhum tiver). Exige 017.08 (em aberto) ou 019.07 (finalizado).` */
+	contratos.carne(req, res);
+});
 router.post('/contratos/reajuste/previa', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas'] */
 	/* #swagger.description = `Prévia do reajuste { ids, percentual, indice, a_partir_de }: por contrato, o valor antes/depois, as parcelas e os títulos em aberto que mudam e os que ficam (pagos, em remessa, faturados). Exige 017.84.` */
@@ -338,8 +343,13 @@ router.get('/:id/contrato/impressao', verificarjwt, (req, res) => {
 });
 router.post('/:id/contrato/aprovar', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas'] */
-	/* #swagger.description = `Aprova o contrato em aberto, como o desktop (continua EA); com CRIAR_PARCELA_APROVAR_CONTRATO = S na empresa gera um título a receber por parcela, sem repetir (409 se já gerados). { plano } = plano financeiro dos títulos. Exige 017.26.` */
+	/* #swagger.description = `Aprova o contrato em aberto, como o desktop (continua EA); com CRIAR_PARCELA_APROVAR_CONTRATO = S na empresa gera um título a receber por parcela, sem repetir (409 se já gerados). Com o módulo Pedagógico os títulos saem em <code>/contrato/autorizar</code>. { plano } = plano financeiro dos títulos. Exige 017.26.` */
 	contratos.aprovar(req, res);
+});
+router.post('/:id/contrato/autorizar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas'] */
+	/* #swagger.description = `Autoriza o pedido de faturamento do contrato em aberto (módulo Pedagógico): vira pedido (AI) e, com CRIAR_PARCELA_APROVAR_CONTRATO = S, gera um título por parcela sem título, com o plano e o centro de custo da condição da parcela; { plano } vale para as parcelas sem condição. Para desfazer, use <code>POST /pedidos_venda/{id}/estornar</code>. Exige 017.11.` */
+	contratos.autorizar(req, res);
 });
 router.post('/:id/contrato/cancelar', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas'] */

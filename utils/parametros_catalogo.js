@@ -242,7 +242,7 @@ const CONTRATOS_SISTEMA = {
 	PERMITIR_FATURAR_CONTRATOS_VENC: { ...SN, rotulo: 'Permitir faturar contrato vencido', ajuda: `Deixa faturar um contrato com a vigência vencida.${SO_DESKTOP_CONTRATOS}` },
 };
 const CONTRATOS_EMPRESA = {
-	CRIAR_PARCELA_APROVAR_CONTRATO: { ...SN, rotulo: 'Criar os títulos a receber ao aprovar o contrato', ajuda: 'Com "Sim", aprovar o contrato (Vendas > Contratos > Mais ações > Aprovar) gera um título a receber para cada parcela, sem repetir os que já existem. Também vale para a renovação com "gerar os títulos". Com "Não", aprovar não gera títulos.' },
+	CRIAR_PARCELA_APROVAR_CONTRATO: { ...SN, rotulo: 'Criar os títulos a receber ao aprovar o contrato', ajuda: 'Com "Sim", aprovar o contrato (Vendas > Contratos > Mais ações > Aprovar) gera um título a receber para cada parcela, sem repetir os que já existem. Também vale para a renovação com "gerar os títulos". Com o módulo Pedagógico, os títulos são gerados ao autorizar o pedido de faturamento (Mais ações > Autorizar pedido de faturamento), e não ao aprovar. Com "Não", nenhum dos dois gera títulos.' },
 	CANCELAMENTO_CONTRATO_SAXWEB: { ...SN, rotulo: 'Enviar o cancelamento de contrato ao SAXWEB antigo', ajuda: `Integração legada do cancelamento de contrato.${SO_DESKTOP_CONTRATOS}` },
 	INTEGRAR_CONTRAT_OPORTUN_SAXWEB: { ...SN, rotulo: 'Integrar contratos e oportunidades com o SAXWEB antigo', ajuda: `Envio de contratos e oportunidades ao SAXWEB antigo (integração legada).${SO_DESKTOP_CONTRATOS}` },
 };
