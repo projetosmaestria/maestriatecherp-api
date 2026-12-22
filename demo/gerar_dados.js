@@ -230,6 +230,7 @@ const ETAPAS = [
   ['Contábil: pagamentos de CBS (pela Receita simulada: DARF do período pago e ligado pelo número com o título baixado, pago fora do SAX, parcial substituído pago com juros, dois DARFs iguais a conferir, DARF das notas do fornecedor com abatimento e outro sem, e a CBS de duas vendas recolhida pelo cliente, uma com o título a receber em aberto)', require('./dados/pagamentos_cbs')],
   ['Contábil: previsão e realização (condomínio fictício na empresa 12: resultado com o mesmo código reduzido nos planos contábil e financeiro, orçamentos do ano e do seguinte pela API, lotes do ano com encerramento nos meses encerrados, uma despesa sem previsão e o fundo de reserva fora do resultado)', require('./dados/previsto_realizado_contabil')],
   ['Contábil: planejamento e realização em publicidade (fundo de promoção fictício na empresa 12: grupo 5 no plano contábil, lotes do ano com patrocínio, recuperação de despesa e um estorno, contas marcadas e saldo anterior pela API)', require('./dados/publicidade')],
+  ['Parâmetros e Configurações, telas do Supervisor: relatórios impressos, custos e preços alterados com a composição do custo médio, acessos do SAX desktop, grupos de produtos das empresas 1 e 2 e o espelho dos CT-e desatualizado', require('./dados/parametros_supervisor')],
 ];
 
 (async () => {

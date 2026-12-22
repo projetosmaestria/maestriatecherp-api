@@ -222,6 +222,12 @@ module.exports = function (app) {
     app.use('/campos', require('./routes/parametro/parametro_web_campos'));
     app.use('/atividade', require('./routes/parametro/atividade'));
     app.use('/novidade', require('./routes/parametro/novidade'));
+    app.use('/eventos_impressao', require('./routes/parametro/eventos_impressao'));
+    app.use('/eventos_custos', require('./routes/parametro/eventos_custos'));
+    app.use('/empresas_grupos', require('./routes/parametro/empresas_grupos'));
+    app.use('/usuarios_logados', require('./routes/parametro/usuarios_logados'));
+    app.use('/tabelas_espelho', require('./routes/parametro/tabelas_espelho'));
+    app.use('/empresa_xkey', require('./routes/parametro/empresa_xkey'));
 
     //compra
     app.use('/departamento', require('./routes/compra/departamento'));
