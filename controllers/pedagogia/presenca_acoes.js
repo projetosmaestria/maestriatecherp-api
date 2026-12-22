@@ -110,6 +110,42 @@ async function contato(req, res) {
 }
 
 /**
+ * Transferências do contrato (Pedagogia > Transferências, decisão de 22/12/2026): a disciplina na turma de onde o aluno
+ * saiu fica marcada (transferido_em, nome_turma_destino) e, na mesma disciplina da turma de destino, a frequência passa a
+ * somar as aulas das duas turmas (frequencia_turma guarda a da turma sozinha; frequencia_somada diz de onde vieram as
+ * aulas). As transferências são lidas em ordem de data, para que A → B → C some as três.
+ */
+async function somarTransferencias(contrato, lista) {
+	const transferencias = await consultar(`SELECT ct.LIG_ID_TURMA_ORIGEM origem, ct.LIG_ID_TURMA_DESTINO destino, IFNULL(td.DESCRICAO, '') nome_destino,
+		DATE_FORMAT(NULLIF(ct.DATA_TRANSFERENCIA, '0000-00-00'), '%Y-%m-%d') data
+		FROM ${PED()}.contrato_turma ct LEFT JOIN ${PED()}.turma td ON td.ID_TURMA = ct.LIG_ID_TURMA_DESTINO
+		WHERE ct.LIG_ID_CONTRATO = :contrato AND ct.SITUACAO = 'False' AND ct.LIG_ID_TURMA_DESTINO IS NOT NULL AND ct.LIG_ID_TURMA_DESTINO <> 0
+		ORDER BY ct.DATA_TRANSFERENCIA, ct.ID_CONTROLE`, { contrato });
+	if (!transferencias.length) return;
+	for (const d of lista) {
+		d.aulas_somadas = d.aulas;
+		d.presentes_somados = d.presencas + d.repostas;
+	}
+	for (const t of transferencias) {
+		for (const o of lista.filter((d) => d.turma === Number(t.origem))) {
+			o.transferido_em = t.data || '';
+			o.nome_turma_destino = t.nome_destino;
+			const destino = lista.find((d) => d.turma === Number(t.destino) && d.disciplina === o.disciplina);
+			if (!destino) continue;
+			destino.aulas_somadas += o.aulas_somadas;
+			destino.presentes_somados += o.presentes_somados;
+			if (destino.frequencia_turma === undefined) destino.frequencia_turma = destino.frequencia;
+			destino.frequencia = destino.aulas_somadas ? Math.round((destino.presentes_somados * 1000) / destino.aulas_somadas) / 10 : null;
+			destino.frequencia_somada = [...(destino.frequencia_somada || []), { turma: o.turma, nome_turma: o.nome_turma, aulas: o.aulas }];
+		}
+	}
+	for (const d of lista) {
+		delete d.aulas_somadas;
+		delete d.presentes_somados;
+	}
+}
+
+/**
  * GET /presenca/contrato/:contrato/frequencia — por disciplina das turmas do contrato (aulas lançadas): aulas, presenças
  * (a reposição com presença vale presença), faltas justificadas, faltas e o percentual de frequência (como a tela
  * Presenças e Avaliações do desktop, sem as avaliações, que ficam para a etapa das Avaliações). Só as turmas das
@@ -152,12 +188,14 @@ async function frequencia(req, res) {
 				primeira: d.primeira, ultima: d.ultima, previstas: num(d.previstas), finalizada: num(d.finalizada) ? 'S' : 'N',
 			};
 		});
+		await somarTransferencias(contrato, lista);
 		// Notas de cada disciplina (Pedagogia > Avaliações): só para quem consulta avaliações
 		let notasBloqueado = '';
 		if (await helper.verificarPermissao('1061.01', req.userId)) {
 			await cadastros.DEFINICOES.avaliacoes.preparar({ consultar, PED: PED() });
 			for (const d of lista) {
 				Object.assign(d, await notas.doContrato({ consultar, PED: PED(), PUB: PUB() }, contrato, d.turma, d.disciplina, d.frequencia));
+				if (d.transferido_em !== undefined) d.situacao = 'TRANSFERIDO';
 			}
 		} else {
 			notasBloqueado = require('../../middlewares/permissao_pedagogia').mensagem('1061.01');

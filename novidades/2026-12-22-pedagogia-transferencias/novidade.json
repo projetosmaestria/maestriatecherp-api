@@ -1,0 +1,9 @@
+{
+  "titulo": "Pedagogia no SAX Web: transferências entre turmas",
+  "descricao": "A tela Transferências chegou ao SAX Web para passar um aluno de uma turma para outra do mesmo curso e pacote. Busque o aluno pelo nome, pela turma ou pelo número do contrato, escolha a turma de origem (quando ele está em mais de uma), a data e a turma de destino: cada turma aparece num cartão com os horários, a última aula dada e quantos alunos tem, e a turma lotada pede confirmação. A diferença de aulas mostra só as turmas que estão no mesmo ponto do conteúdo. O motivo é obrigatório e, ao salvar, a tela avisa se o destino já tem aulas lançadas e oferece o termo aditivo de transferência (PDF) para o contratante assinar. Na lista, filtre por empresa, curso, turma e período; ao clicar, a prévia mostra as turmas, os horários do destino, o motivo e quem transferiu. Enquanto o aluno não tem chamada, nota nem reposição na turma nova, a transferência pode ser desfeita. Na Frequência e notas do contrato, a turma anterior aparece como transferida e a frequência da disciplina soma as duas turmas.\nOnde fica: Pedagogia > Turmas > Transferências. Também pelo botão Transferir na janela de alunos da turma e em Vendas > Contratos > Mais ações.\nPermissões: 1062 - Transferências, em Aba Pedagógico > Turmas: Consultar, Transferir aluno, Alterar observação, Desfazer transferência e Relatórios.",
+  "modulo": 5,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-transferencias-entre-turmas/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
