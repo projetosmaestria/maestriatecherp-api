@@ -54110,7 +54110,7 @@
         "tags": [
           "Lotes e séries"
         ],
-        "description": "produto (obrigatório), setor (saldo do setor; sem ele, de todos), com_saldo=1 (só lotes com saldo). Ordem FEFO: validade mais próxima primeiro, sem validade no fim. Devolve vencido e dias_para_vencer.",
+        "description": "produto (obrigatório), setor (saldo do setor; sem ele, de todos), com_saldo=1 (só lotes com saldo). Ordem FEFO: validade mais próxima primeiro, sem validade no fim. Devolve vencido e dias_para_vencer. Com o setor e orcamento (pedido) ou producao (ordem de produção, com o item do empenho em item), saldo é o disponível para ele: desconta o separado em outros pedidos e em outras ordens abertas (saldo_setor e reservado_outros trazem as partes; na ordem, os pedidos só entram com separacao=1, e separado é o que ela já separou para o item).",
         "parameters": [
           {
             "name": "produto",
@@ -54129,6 +54129,21 @@
           },
           {
             "name": "orcamento",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "producao",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "item",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "separacao",
             "in": "query",
             "type": "string"
           }
@@ -109772,6 +109787,118 @@
         "tags": [
           "PPCP"
         ]
+      }
+    },
+    "/ordens_producao/{id}/separacao": {
+      "get": {
+        "tags": [
+          "PPCP"
+        ],
+        "description": "Componentes da ordem aberta que controlam lote/série, com o previsto, o setor do empenho (setor_liberado = o usuário tem acesso) e os lotes já separados. 409 se a ordem está encerrada. Permissão 424.05.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "PPCP"
+        ],
+        "description": "Grava a separação dos componentes enviados (lista de lotes vazia retira a do componente; os não enviados ficam como estão). Reserva os lotes: eles deixam de estar disponíveis para outras ordens e para a separação de pedidos; o estoque não muda. Tudo ou nada: 422 com os problemas (sem saldo disponível, acima do previsto, setor sem acesso) e 409 com a ordem encerrada. Permissão 424.05.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "componentes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "item": {
+                        "type": "number",
+                        "example": 1
+                      },
+                      "produto": {
+                        "type": "number",
+                        "example": 222
+                      },
+                      "lotes": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "lote_serie_id": {
+                              "type": "number",
+                              "example": 2
+                            },
+                            "quantidade": {
+                              "type": "number",
+                              "example": 1
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "PPCP"
+        ],
+        "description": "Retira toda a separação de estoque da ordem aberta (os lotes voltam a ficar disponíveis). 409 se a ordem está encerrada ou não tem separação. Permissão 424.05.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
       }
     },
     "/ordens_producao/{id}/relatorio": {
