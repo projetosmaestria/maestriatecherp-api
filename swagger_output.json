@@ -13660,7 +13660,7 @@
         "tags": [
           "Tributações - Regras de IPI e II"
         ],
-        "description": "Regras de tributação do IPI e do II (publico.regras_ipi_ii) na ordem do cálculo, com o resumo de operação, CST,\r \t IPI, produtos, transações e destino. Filtros: texto (descrição; número também no código; dois dígitos também no CST), avancado, colunas,\r \t ordem, offset, limit, somente_total=1. Exige 357.01.",
+        "description": "Regras de tributação do IPI e do II (publico.regras_ipi_ii) na ordem do cálculo, com o resumo de operação, CST, \t IPI, produtos, transações e destino. Filtros: texto (descrição; número também no código; dois dígitos também no CST), avancado, colunas, \t ordem, offset, limit, somente_total=1. Exige 357.01.",
         "responses": {
           "default": {
             "description": ""
@@ -14011,7 +14011,7 @@
         "tags": [
           "Tributações - Regras de IBS e CBS"
         ],
-        "description": "Regras de IBS e CBS (principal.regra_ibscbs) na ordem do cálculo, com o resumo de operação, tributação,   produtos, serviços, transações, atividades e destino. Filtros: texto (descrição; número também no código; 3 dígitos no CST; 6 no código   da classificação; 2 letras nas UFs), documento (NFE/CTE), avancado, colunas, ordem, offset, limit, somente_total=1. Exige 716.01.",
+        "description": "Regras de IBS e CBS (principal.regra_ibscbs) na ordem do cálculo, com o resumo de operação, tributação,  produtos, serviços, transações, atividades e destino. Filtros: texto (descrição; número também no código; 3 dígitos no CST; 6 no código  da classificação; 2 letras nas UFs), documento (NFE/CTE), avancado, colunas, ordem, offset, limit, somente_total=1. Exige 716.01.",
         "responses": {
           "default": {
             "description": ""
@@ -29416,7 +29416,7 @@
         "tags": [
           "Financeiro - Créditos de fornecedores"
         ],
-        "description": "Extrato dos lançamentos de crédito e débito dos fornecedores (Financeiro > Fornecedores > Créditos de fornecedores), com o \t resumo de saldos (anterior ao período, créditos e débitos do período e saldo final) calculado com os mesmos filtros.<br><br> \t <b>Filtros:</b> texto (histórico, razão social, nome fantasia ou CNPJ/CPF do fornecedor; número também no código, no fornecedor e no valor), \t fornecedor, tipo (C/D), origem (manual, baixa, nota), valor_inicial, valor_final, data_inicial, data_final, avancado (JSON do filtro avançado), \t colunas, ordem, offset, limit, somente_total=1 (só a contagem) e sem_resumo=1.<br><br>Exige a permissão 111.01 (403).",
+        "description": "Extrato dos lançamentos de crédito e débito dos fornecedores (Financeiro > Fornecedores > Créditos de fornecedores), com o\r \t resumo de saldos (anterior ao período, créditos e débitos do período e saldo final) calculado com os mesmos filtros.<br><br>\r \t <b>Filtros:</b> texto (histórico, razão social, nome fantasia ou CNPJ/CPF do fornecedor; número também no código, no fornecedor e no valor),\r \t fornecedor, tipo (C/D), origem (manual, baixa, nota), valor_inicial, valor_final, data_inicial, data_final, avancado (JSON do filtro avançado),\r \t colunas, ordem, offset, limit, somente_total=1 (só a contagem) e sem_resumo=1.<br><br>Exige a permissão 111.01 (403).",
         "responses": {
           "default": {
             "description": ""
@@ -29427,7 +29427,7 @@
         "tags": [
           "Financeiro - Créditos de fornecedores"
         ],
-        "description": "Novo lançamento manual em reais com a data de hoje. <b>Corpo:</b> fornecedor, tipo (C crédito / D débito), valor (> 0), \t historico (até 255 caracteres). O saldo do fornecedor é ajustado junto. Exige a permissão 111.02 (403); dados inválidos respondem 422. \t Registrado no log de auditoria.",
+        "description": "Novo lançamento manual em reais com a data de hoje. <b>Corpo:</b> fornecedor, tipo (C crédito / D débito), valor (> 0),\r \t historico (até 255 caracteres). O saldo do fornecedor é ajustado junto. Exige a permissão 111.02 (403); dados inválidos respondem 422.\r \t Registrado no log de auditoria.",
         "responses": {
           "default": {
             "description": ""
@@ -29536,7 +29536,7 @@
         "tags": [
           "Financeiro - Créditos de fornecedores"
         ],
-        "description": "Exclui lançamentos (vários códigos separados por vírgula), tudo ou nada: lançamento gerado ou usado por uma baixa de \t pagamento responde 409 com a lista e nenhum é excluído. O saldo do fornecedor volta pelo valor de cada lançamento. \t Exige a permissão 111.04 (403). Registrado no log de auditoria.",
+        "description": "Exclui lançamentos (vários códigos separados por vírgula), tudo ou nada: lançamento gerado ou usado por uma baixa de\r \t pagamento responde 409 com a lista e nenhum é excluído. O saldo do fornecedor volta pelo valor de cada lançamento.\r \t Exige a permissão 111.04 (403). Registrado no log de auditoria.",
         "parameters": [
           {
             "name": "id",
@@ -38722,7 +38722,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Contas movimento que podem receber um talão de cheques: ativas, que não são do tipo caixa, de empresas liberadas ao usuário e, para quem não é supervisor, liberadas a ele em Colaboradores > Contas do colaborador. Exige a permissão 109.01.<br><br>\r  <b>Exemplo</b>: <code>GET /talao_cheque/contas?texto=itau&limit=20</code>",
+        "description": "Contas movimento que podem receber um talão de cheques: ativas, que não são do tipo caixa, de empresas liberadas ao usuário e, para quem não é supervisor, liberadas a ele em Colaboradores > Contas do colaborador. Exige a permissão 109.01.<br><br>  <b>Exemplo</b>: <code>GET /talao_cheque/contas?texto=itau&limit=20</code>",
         "parameters": [
           {
             "name": "texto",
@@ -38764,7 +38764,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Lista as folhas do talão (número com 6 dígitos, banco, agência e conta corrente), marcando em <code>codigo_existente</code> as que já estão cadastradas na conta. Não grava nada. No máximo 500 cheques por vez. Exige a permissão 109.01.<br><br>\r  <b>Exemplo</b>: <code>GET /talao_cheque/previa?conta=3&primeiro=101&ultimo=120&data=2026-11-04</code>",
+        "description": "Lista as folhas do talão (número com 6 dígitos, banco, agência e conta corrente), marcando em <code>codigo_existente</code> as que já estão cadastradas na conta. Não grava nada. No máximo 500 cheques por vez. Exige a permissão 109.01.<br><br>  <b>Exemplo</b>: <code>GET /talao_cheque/previa?conta=3&primeiro=101&ultimo=120&data=2026-11-04</code>",
         "parameters": [
           {
             "name": "conta",
@@ -45476,7 +45476,7 @@
         "tags": [
           "Financeiro - Agrupamento/desmembramento"
         ],
-        "description": "Abre a tela: parâmetros que mudam a regra (SEGUNDO_AGRUPAMENTO, ATUALIZAR_TITULOS_INDICE_FINAN, TIPO_PGTO_COMIS), \t permissões de cancelar e de rateio e, com <code>titulo</code>, os filtros a partir dele (cliente/fornecedor, tipo, plano e empresa). \t Exige 135.01 (R) ou 136.01 (P) (403).",
+        "description": "Abre a tela: parâmetros que mudam a regra (SEGUNDO_AGRUPAMENTO, ATUALIZAR_TITULOS_INDICE_FINAN, TIPO_PGTO_COMIS),\r \t permissões de cancelar e de rateio e, com <code>titulo</code>, os filtros a partir dele (cliente/fornecedor, tipo, plano e empresa).\r \t Exige 135.01 (R) ou 136.01 (P) (403).",
         "parameters": [
           {
             "name": "tipo",
@@ -45497,7 +45497,7 @@
         "tags": [
           "Financeiro - Agrupamento/desmembramento"
         ],
-        "description": "Títulos em aberto que podem ser agrupados (como o desktop: não baixados, não agrupados e, no receber, não  descontados nem em cartório, caução ou perdido; títulos gerados por agrupamento só com SEGUNDO_AGRUPAMENTO = S), com juros e multa de hoje  pelo tipo de recebimento. Filtros: pessoa (cliente/fornecedor), plano, tipo_recebimento, vencimento_inicial, vencimento_final, filial.  Seguem as empresas liberadas e as regras de visibilidade das listagens de contas a receber/pagar. Até 500 títulos (mais = true acima disso: use os filtros).",
+        "description": "Títulos em aberto que podem ser agrupados (como o desktop: não baixados, não agrupados e, no receber, não   descontados nem em cartório, caução ou perdido; títulos gerados por agrupamento só com SEGUNDO_AGRUPAMENTO = S), com juros e multa de hoje   pelo tipo de recebimento. Filtros: pessoa (cliente/fornecedor), plano, tipo_recebimento, vencimento_inicial, vencimento_final, filial.   Seguem as empresas liberadas e as regras de visibilidade das listagens de contas a receber/pagar. Até 500 títulos (mais = true acima disso: use os filtros).",
         "parameters": [
           {
             "name": "tipo",
@@ -45518,7 +45518,7 @@
         "tags": [
           "Financeiro - Agrupamento/desmembramento"
         ],
-        "description": "Parcelas novas sugeridas (GeraParcelas do desktop): total, quantidade, modo (intervalo = a cada N dias; \t dia = todo dia N do mês), primeira (dias ou meses até a primeira) e intervalo (dias ou dia do mês). A última parcela fecha a diferença.",
+        "description": "Parcelas novas sugeridas (GeraParcelas do desktop): total, quantidade, modo (intervalo = a cada N dias;\r \t dia = todo dia N do mês), primeira (dias ou meses até a primeira) e intervalo (dias ou dia do mês). A última parcela fecha a diferença.",
         "parameters": [
           {
             "name": "tipo",
@@ -45539,7 +45539,7 @@
         "tags": [
           "Financeiro - Agrupamento/desmembramento"
         ],
-        "description": "Só contas a pagar: rateio dos títulos originais (codigos separados por vírgula; título sem rateio vira uma \t linha de 100% com o plano e o centro de custo dele) e a sugestão para as parcelas novas, somada por plano, centro de custo, projeto e \t atividade, com o percentual sobre o total.",
+        "description": "Só contas a pagar: rateio dos títulos originais (codigos separados por vírgula; título sem rateio vira uma\r \t linha de 100% com o plano e o centro de custo dele) e a sugestão para as parcelas novas, somada por plano, centro de custo, projeto e\r \t atividade, com o percentual sobre o total.",
         "parameters": [
           {
             "name": "tipo",
@@ -45560,7 +45560,7 @@
         "tags": [
           "Financeiro - Agrupamento/desmembramento"
         ],
-        "description": "Efetua o agrupamento/desmembramento. <b>Corpo:</b> codigos (títulos originais), juros, multa, desconto, \t parcelas [{ parcela, documento, valor, vencimento, competencia (MM/AAAA) }] (a soma precisa ser o total: originais + juros + multa − \t desconto), dados { filial, serie, pessoa, tipo_recebimento, plano, centro, vendedor (só R, obrigatório) } e, só no pagar, rateio \t [{ plano, centro, projeto, atividade, percentual }] somando 100% (exige 115.21). Os títulos novos nascem em aberto com o grupo em \t AGRUP_ORIGEM; os originais ficam com AGRUP_DESTINO = grupo e desconto zerado. 422 com a lista dos problemas; 409 se um título mudou. \t Registrado no log de auditoria de cada título.",
+        "description": "Efetua o agrupamento/desmembramento. <b>Corpo:</b> codigos (títulos originais), juros, multa, desconto,\r \t parcelas [{ parcela, documento, valor, vencimento, competencia (MM/AAAA) }] (a soma precisa ser o total: originais + juros + multa −\r \t desconto), dados { filial, serie, pessoa, tipo_recebimento, plano, centro, vendedor (só R, obrigatório) } e, só no pagar, rateio\r \t [{ plano, centro, projeto, atividade, percentual }] somando 100% (exige 115.21). Os títulos novos nascem em aberto com o grupo em\r \t AGRUP_ORIGEM; os originais ficam com AGRUP_DESTINO = grupo e desconto zerado. 422 com a lista dos problemas; 409 se um título mudou.\r \t Registrado no log de auditoria de cada título.",
         "parameters": [
           {
             "name": "tipo",
@@ -45581,7 +45581,7 @@
         "tags": [
           "Financeiro - Agrupamento/desmembramento"
         ],
-        "description": "Cancela o agrupamento/desmembramento que gerou o título :id: os títulos de origem voltam a ficar em aberto \t e os gerados (com o rateio deles) são excluídos. 409 com a lista quando algum gerado foi baixado, descontado, agrupado de novo ou tem \t boleto; 422 se o título não foi gerado por agrupamento. Exige 102.12 (R) ou 115.10 (P). Registrado no log de auditoria.",
+        "description": "Cancela o agrupamento/desmembramento que gerou o título :id: os títulos de origem voltam a ficar em aberto\r \t e os gerados (com o rateio deles) são excluídos. 409 com a lista quando algum gerado foi baixado, descontado, agrupado de novo ou tem\r \t boleto; 422 se o título não foi gerado por agrupamento. Exige 102.12 (R) ou 115.10 (P). Registrado no log de auditoria.",
         "parameters": [
           {
             "name": "tipo",
@@ -45608,7 +45608,7 @@
         "tags": [
           "Financeiro - Utilitários de recálculo"
         ],
-        "description": "Conferência antes do recálculo (Financeiro > Utilitários do desktop). <b>tipo</b>: clientes (crédito do cliente \t × soma de cred_clie; crédito liberado acima do saldo), fornecedores (crédito × soma de cred_forn) ou contas (SALDO_SISTEMA e \t SALDO_CONCILIADO × soma dos lançamentos de mv_conta, só das empresas liberadas). Lista só os registros com diferença; <code>codigo</code> \t confere um só. Exige 132.01, 133.01 ou 131.01 (403).",
+        "description": "Conferência antes do recálculo (Financeiro > Utilitários do desktop). <b>tipo</b>: clientes (crédito do cliente\r \t × soma de cred_clie; crédito liberado acima do saldo), fornecedores (crédito × soma de cred_forn) ou contas (SALDO_SISTEMA e\r \t SALDO_CONCILIADO × soma dos lançamentos de mv_conta, só das empresas liberadas). Lista só os registros com diferença; <code>codigo</code>\r \t confere um só. Exige 132.01, 133.01 ou 131.01 (403).",
         "parameters": [
           {
             "name": "tipo",
@@ -45627,7 +45627,7 @@
         "tags": [
           "Financeiro - Utilitários de recálculo"
         ],
-        "description": "Recalcula pelos lançamentos os registros com diferença: <code> </code> </code>. Grava pelo serviço único de baixa, numa transação, e registra cada alteração no log de auditoria. \t Devolve os registros alterados com o antes e o depois. Exige 132.01, 133.01 ou 131.01 (403).",
+        "description": "Recalcula pelos lançamentos os registros com diferença: <code> </code> </code>. Grava pelo serviço único de baixa, numa transação, e registra cada alteração no log de auditoria.\r \t Devolve os registros alterados com o antes e o depois. Exige 132.01, 133.01 ou 131.01 (403).",
         "parameters": [
           {
             "name": "tipo",
@@ -45648,7 +45648,7 @@
         "tags": [
           "Financeiro - Emissão de recibo"
         ],
-        "description": "Dados de quem paga ou recebe no recibo avulso (Recibo.pas): <b>origem</b> empresa (só as liberadas), cliente  (endereço de cobrança quando houver; exige 001.01), fornecedor (exige 002.01) ou colaborador, e <b>codigo</b>. Devolve nome, documento,  RG/IE, endereço, bairro, CEP, cidade e UF. Exige 071.01.",
+        "description": "Dados de quem paga ou recebe no recibo avulso (Recibo.pas): <b>origem</b> empresa (só as liberadas), cliente   (endereço de cobrança quando houver; exige 001.01), fornecedor (exige 002.01) ou colaborador, e <b>codigo</b>. Devolve nome, documento,   RG/IE, endereço, bairro, CEP, cidade e UF. Exige 071.01.",
         "responses": {
           "default": {
             "description": ""
@@ -60619,7 +60619,7 @@
         "tags": [
           "Vendas - Regras de comissão"
         ],
-        "description": "Regras de aplicação de comissão (principal.regras_comis) na ordem de prioridade do desktop, com o resumo de cada\r \t dimensão. Filtros: texto (descrição; número também no código), avancado, colunas, ordem, offset, limit, somente_total=1. Exige 360.01.",
+        "description": "Regras de aplicação de comissão (principal.regras_comis) na ordem de prioridade do desktop, com o resumo de cada \t dimensão. Filtros: texto (descrição; número também no código), avancado, colunas, ordem, offset, limit, somente_total=1. Exige 360.01.",
         "responses": {
           "default": {
             "description": ""
@@ -61549,7 +61549,7 @@
         "tags": [
           "Vendas - Regras de desconto"
         ],
-        "description": "Regras de aplicação de desconto (publico.regras_desconto) na ordem de prioridade do desktop, com o resumo de\r \t produtos, empresas e validade. Filtros: texto (descrição; número também no código), avancado, colunas, ordem, offset, limit, somente_total=1. Exige 487.01.",
+        "description": "Regras de aplicação de desconto (publico.regras_desconto) na ordem de prioridade do desktop, com o resumo de \t produtos, empresas e validade. Filtros: texto (descrição; número também no código), avancado, colunas, ordem, offset, limit, somente_total=1. Exige 487.01.",
         "responses": {
           "default": {
             "description": ""
@@ -62934,7 +62934,7 @@
         "tags": [
           "Etiquetas"
         ],
-        "description": "PDF das etiquetas { modelo_id | origem, registros: [{ id, copias, volumes, itens: [{ seq, copias, volumes }], caixas: [ids] }], copias, posicao_inicial, extras: { texto1, texto2, texto3 }, setor, incluir_faturadas, simular }. Mala direta (origem CLIENTE): registros com quantidade e dados (3 textos) por cliente, mala_direta: { endereco: PRINCIPAL | COBRANCA | ENTREGA, tipo: CLIENTES | SOCIOS } (com SOCIOS, os ids são os dos sócios) e filial (empresa das variáveis empresa.*); até 2.000 clientes. Mala direta de produtos (origem PRODUTO): uma linha por registro (o mesmo produto pode repetir), com id (produto), copias, quantidade, dados_adicionais, tabela, unidade, lote, referencia e documento: { origem: ORCAMENTO | PEDIDO | FATURAMENTO | LOTE_MONTAGEM, id, item } (tabela, unidade e referência da linha de documento vêm do item), setor (local do produto) e filial; até 2.000 linhas. simular=true devolve só a contagem. Cabeçalhos X-Etiquetas-Total, -Paginas, -Geracao, -Avisos.",
+        "description": "PDF das etiquetas { modelo_id | origem, registros: [{ id, copias, volumes, itens: [{ seq, copias, volumes }], caixas: [ids] }], copias, posicao_inicial, extras: { texto1, texto2, texto3 }, setor, incluir_faturadas, simular }. Mala direta (origem CLIENTE): registros com quantidade e dados (3 textos) por cliente, mala_direta: { endereco: PRINCIPAL | COBRANCA | ENTREGA, tipo: CLIENTES | SOCIOS } (com SOCIOS, os ids são os dos sócios) e filial (empresa das variáveis empresa.*); até 2.000 clientes. Mala direta de produtos (origem PRODUTO): uma linha por registro (o mesmo produto pode repetir), com id (produto), copias, quantidade, dados_adicionais, tabela, unidade, lote, referencia e documento: { origem: ORCAMENTO | PEDIDO | FATURAMENTO | LOTE_MONTAGEM, id, item } (tabela, unidade e referência da linha de documento vêm do item), setor (local do produto) e filial; até 2.000 linhas. Mala direta de grades (GRADE) e de séries/lotes (SERIE_LOTE): uma linha por registro, com id (grade ou série/lote), copias, quantidade, dados_adicionais e documento: { origem, id, item }; mala direta de veículos (VEICULO): id do veículo e copias. O modelo do DANFE simplificado marca a nota como impressa. simular=true devolve só a contagem. Cabeçalhos X-Etiquetas-Total, -Paginas, -Geracao, -Avisos.",
         "responses": {
           "default": {
             "description": ""
@@ -63478,6 +63478,696 @@
             "in": "query",
             "type": "string",
             "description": "DESCRICAO, CODIGO ou LOCAL (cadastro; os documentos seguem a ordem dos itens).",
+            "example": "DESCRICAO"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/mala_direta/faturamentos/opcoes": {
+      "get": {
+        "tags": [
+          "Mala direta - Faturamentos"
+        ],
+        "description": "Opções dos filtros da mala direta de faturamentos: empresas liberadas, transações e séries delas, cidades e estados dos clientes e os valores aceitos de localidade, sim/não e ordem. Exige a permissão 112.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/mala_direta/faturamentos/": {
+      "get": {
+        "tags": [
+          "Mala direta - Faturamentos"
+        ],
+        "description": "Notas não canceladas das empresas liberadas que atendem aos filtros (até 5.000; <code>truncado</code> avisa quando há mais). É obrigatório um período (emissão ou vencimento), a expedição ou o texto. O <code>id</code> e os <code>volumes</code> (etiquetas por nota) de cada linha vão em <code>registros</code> de POST /etiquetas/gerar (origem FATURAMENTO).<br><br><b>Exemplo</b>: <code>GET /mala_direta/faturamentos?emissao_de=22/12/2026&emissao_ate=22/12/2026&danfe_impressa=N</code>. Exige a permissão 112.01.",
+        "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Palavras do destinatário; número também na nota, no código do faturamento e no pedido."
+          },
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "description": "Empresa (liberada)."
+          },
+          {
+            "name": "emissao_de",
+            "in": "query",
+            "type": "string",
+            "description": "Emissão: de (dd/mm/aaaa ou aaaa-mm-dd)."
+          },
+          {
+            "name": "emissao_ate",
+            "in": "query",
+            "type": "string",
+            "description": "Emissão: até."
+          },
+          {
+            "name": "vencimento_de",
+            "in": "query",
+            "type": "string",
+            "description": "Vencimento da 1ª parcela: de (sem parcela, vale a emissão)."
+          },
+          {
+            "name": "vencimento_ate",
+            "in": "query",
+            "type": "string",
+            "description": "Vencimento da 1ª parcela: até."
+          },
+          {
+            "name": "transacao",
+            "in": "query",
+            "type": "string",
+            "description": "Transação no formato empresa:código.",
+            "example": "1:5"
+          },
+          {
+            "name": "serie",
+            "in": "query",
+            "type": "integer",
+            "description": "Série (código)."
+          },
+          {
+            "name": "cidade",
+            "in": "query",
+            "type": "string",
+            "description": "Cidade do destinatário."
+          },
+          {
+            "name": "estado",
+            "in": "query",
+            "type": "string",
+            "description": "Estado (UF) do destinatário."
+          },
+          {
+            "name": "localidade",
+            "in": "query",
+            "type": "string",
+            "description": "IGUAL (só a cidade/UF) ou DIFERENTE (todas menos ela).",
+            "example": "IGUAL"
+          },
+          {
+            "name": "vendedor",
+            "in": "query",
+            "type": "string",
+            "description": "Vendedor da nota."
+          },
+          {
+            "name": "transportadora",
+            "in": "query",
+            "type": "string",
+            "description": "Transportadora da nota."
+          },
+          {
+            "name": "expedicao",
+            "in": "query",
+            "type": "string",
+            "description": "Expedição que tem a nota."
+          },
+          {
+            "name": "danfe_impressa",
+            "in": "query",
+            "type": "string",
+            "description": "DANFE simplificado impresso: TODOS, S ou N."
+          },
+          {
+            "name": "etiqueta_impressa",
+            "in": "query",
+            "type": "string",
+            "description": "Etiqueta impressa: TODOS, S ou N."
+          },
+          {
+            "name": "etiqueta_marketplace",
+            "in": "query",
+            "type": "string",
+            "description": "Tem etiqueta de marketplace: TODOS, S ou N."
+          },
+          {
+            "name": "etiqueta_correios",
+            "in": "query",
+            "type": "string",
+            "description": "Etiqueta dos Correios impressa (notas com código de rastreamento): TODOS, S ou N."
+          },
+          {
+            "name": "ordem",
+            "in": "query",
+            "type": "string",
+            "description": "EMISSAO, CLIENTE, NUMERO ou VENCIMENTO.",
+            "example": "EMISSAO"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/mala_direta/grades/opcoes": {
+      "get": {
+        "tags": [
+          "Mala direta - Grades"
+        ],
+        "description": "Opções da mala direta de grades: grupos com os subgrupos, marcas, as tabelas de preço da etiqueta (padrão do colaborador, consulta 1 e consulta 2) e os valores aceitos de origem, cópias, situação, indexado e ordem. Exige a permissão 018.01.",
+        "parameters": [
+          {
+            "name": "grade",
+            "in": "query",
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/mala_direta/grades/linha": {
+      "get": {
+        "tags": [
+          "Mala direta - Grades"
+        ],
+        "description": "Monta uma linha avulsa da mala direta de grades, com os preços.<br><br><b>Exemplo</b>: <code>GET /mala_direta/grades/linha?grade=12&copias=5</code>. Exige a permissão 018.01.",
+        "parameters": [
+          {
+            "name": "grade",
+            "in": "query",
+            "type": "string",
+            "description": "Código da grade."
+          },
+          {
+            "name": "quantidade",
+            "in": "query",
+            "type": "number",
+            "description": "Quantidade da linha (padrão 1).",
+            "example": "1"
+          },
+          {
+            "name": "copias",
+            "in": "query",
+            "type": "integer",
+            "description": "Cópias da linha (padrão 1, até 999).",
+            "example": "1"
+          },
+          {
+            "name": "dados_adicionais",
+            "in": "query",
+            "type": "string",
+            "description": "Dados adicionais da linha (até 200 caracteres)."
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/mala_direta/grades/": {
+      "get": {
+        "tags": [
+          "Mala direta - Grades"
+        ],
+        "description": "Grades do cadastro que atendem aos filtros ou as grades de um orçamento, pedido ou faturamento (nota de saída), com o preço da tabela padrão e das tabelas de consulta (índice nas indexadas). Até 5.000 linhas (<code>truncado</code> avisa quando há mais). O <code>id</code>, as <code>copias</code>, a <code>quantidade</code> e o <code>documento</code> de cada linha vão em <code>registros</code> de POST /etiquetas/gerar (origem GRADE).<br><br><b>Exemplo</b>: <code>GET /mala_direta/grades?marca=3&situacao=S</code>. Exige a permissão 018.01.",
+        "parameters": [
+          {
+            "name": "origem",
+            "in": "query",
+            "type": "string",
+            "description": "CADASTRO, ORCAMENTO, PEDIDO ou FATURAMENTO.",
+            "example": "CADASTRO"
+          },
+          {
+            "name": "documento",
+            "in": "query",
+            "type": "string",
+            "description": "Número do orçamento/pedido ou código do faturamento/lote de montagem (obrigatório fora do cadastro)."
+          },
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Palavras da descrição, da referência, do nº do fabricante ou do outro código; número também no código."
+          },
+          {
+            "name": "grupo",
+            "in": "query",
+            "type": "integer",
+            "description": "Grupo."
+          },
+          {
+            "name": "subgrupo",
+            "in": "query",
+            "type": "integer",
+            "description": "Subgrupo (exige o grupo)."
+          },
+          {
+            "name": "marca",
+            "in": "query",
+            "type": "integer",
+            "description": "Marca."
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "type": "string",
+            "description": "TODOS, S (ativos) ou N (inativos).",
+            "example": "TODOS"
+          },
+          {
+            "name": "indexado",
+            "in": "query",
+            "type": "string",
+            "description": "TODOS, S ou N.",
+            "example": "TODOS"
+          },
+          {
+            "name": "copias",
+            "in": "query",
+            "type": "string",
+            "description": "FIXO ou, nos documentos, QUANTIDADE_ITEM (padrão no faturamento).",
+            "example": "FIXO"
+          },
+          {
+            "name": "copias_fixo",
+            "in": "query",
+            "type": "integer",
+            "description": "Cópias por linha com FIXO (1 a 999).",
+            "example": "1"
+          },
+          {
+            "name": "ordem",
+            "in": "query",
+            "type": "string",
+            "description": "DESCRICAO ou CODIGO (cadastro).",
+            "example": "DESCRICAO"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/mala_direta/veiculos/opcoes": {
+      "get": {
+        "tags": [
+          "Mala direta - Veículos"
+        ],
+        "description": "Opções dos filtros da mala direta de veículos: atividades, cidades e estados dos clientes com veículo e os valores aceitos de pessoa, ativo, combustível e ordem. Exige a permissão 318.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/mala_direta/veiculos/": {
+      "get": {
+        "tags": [
+          "Mala direta - Veículos"
+        ],
+        "description": "Veículos que atendem aos filtros, com o cliente e o endereço dele (até 5.000; <code>truncado</code> avisa quando há mais). O <code>id</code> de cada linha vai em <code>registros</code> de POST /etiquetas/gerar (origem VEICULO). Exige a permissão 318.01.<br><br>  <b>Exemplo</b>: <code>GET /mala_direta/veiculos?combustivel=DIESEL&estado=PR</code>",
+        "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Palavras da placa, do modelo, da marca, da frota ou do cliente; número também no código do veículo."
+          },
+          {
+            "name": "vendedor",
+            "in": "query",
+            "type": "string",
+            "description": "Vendedor do cliente."
+          },
+          {
+            "name": "cliente",
+            "in": "query",
+            "type": "string",
+            "description": "Cliente dono do veículo."
+          },
+          {
+            "name": "atividade",
+            "in": "query",
+            "type": "integer",
+            "description": "Atividade do cliente."
+          },
+          {
+            "name": "cliente_de",
+            "in": "query",
+            "type": "integer",
+            "description": "Código do cliente: de."
+          },
+          {
+            "name": "cliente_ate",
+            "in": "query",
+            "type": "integer",
+            "description": "Código do cliente: até."
+          },
+          {
+            "name": "pessoa",
+            "in": "query",
+            "type": "string",
+            "description": "TODAS, FISICA ou JURIDICA.",
+            "example": "TODAS"
+          },
+          {
+            "name": "ativo",
+            "in": "query",
+            "type": "string",
+            "description": "Cliente ativo: TODOS, S ou N.",
+            "example": "TODOS"
+          },
+          {
+            "name": "cidade",
+            "in": "query",
+            "type": "string",
+            "description": "Cidade do cliente."
+          },
+          {
+            "name": "estado",
+            "in": "query",
+            "type": "string",
+            "description": "Estado (UF) do cliente."
+          },
+          {
+            "name": "combustivel",
+            "in": "query",
+            "type": "string",
+            "description": "TODOS, ALCOOL, BI_COMBUSTIVEL, DIESEL, GASOLINA, GNV, ELETRICO ou OUTRO.",
+            "example": "TODOS"
+          },
+          {
+            "name": "ordem",
+            "in": "query",
+            "type": "string",
+            "description": "CIDADE (estado, cidade e nome), NOME, PLACA ou CODIGO.",
+            "example": "CIDADE"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/mala_direta/pedidos/opcoes": {
+      "get": {
+        "tags": [
+          "Mala direta - Pedidos"
+        ],
+        "description": "Setores liberados (local do produto) e o do colaborador. Exige a permissão 322.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/mala_direta/pedidos/": {
+      "get": {
+        "tags": [
+          "Mala direta - Pedidos"
+        ],
+        "description": "Cabeçalho e itens de um pedido de empresa liberada, com o local no setor, as características e os volumes sugeridos. Em POST /etiquetas/gerar (origem PEDIDO) vai um registro com o <code>id</code> do pedido e, nos modelos por item, <code>itens: [{ seq, copias, volumes }]</code>.<br><br><b>Exemplo</b>: <code>GET /mala_direta/pedidos?pedido=4471</code>. Exige a permissão 322.01.",
+        "parameters": [
+          {
+            "name": "pedido",
+            "in": "query",
+            "type": "string",
+            "description": "Número do pedido."
+          },
+          {
+            "name": "setor",
+            "in": "query",
+            "type": "integer",
+            "description": "Setor do local do produto (liberado; sem ele, o do colaborador)."
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/mala_direta/series_lotes/opcoes": {
+      "get": {
+        "tags": [
+          "Mala direta - Séries/lotes"
+        ],
+        "description": "Opções da mala direta de séries/lotes: grupos com os subgrupos, marcas, setores liberados (e o do colaborador) e os valores aceitos de origem, cópias, situação, indexado e ordem. Exige a permissão 349.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/mala_direta/series_lotes/produto/{id}/opcoes": {
+      "get": {
+        "tags": [
+          "Mala direta - Séries/lotes"
+        ],
+        "description": "Séries/lotes ativos de um produto que controla série/lote, para acrescentar uma linha avulsa. Exige a permissão 349.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "description": "Código do produto (codificado)."
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/mala_direta/series_lotes/linha": {
+      "get": {
+        "tags": [
+          "Mala direta - Séries/lotes"
+        ],
+        "description": "Monta uma linha avulsa da mala direta de séries/lotes, com o produto, o preço e o local no setor.<br><br><b>Exemplo</b>: <code>GET /mala_direta/series_lotes/linha?lote=88&copias=5</code>. Exige a permissão 349.01.",
+        "parameters": [
+          {
+            "name": "lote",
+            "in": "query",
+            "type": "string",
+            "description": "Série/lote (código codificado de lotes_series)."
+          },
+          {
+            "name": "quantidade",
+            "in": "query",
+            "type": "number",
+            "description": "Quantidade da linha (padrão 1).",
+            "example": "1"
+          },
+          {
+            "name": "copias",
+            "in": "query",
+            "type": "integer",
+            "description": "Cópias da linha (padrão 1, até 999).",
+            "example": "1"
+          },
+          {
+            "name": "dados_adicionais",
+            "in": "query",
+            "type": "string",
+            "description": "Dados adicionais da linha (até 200 caracteres)."
+          },
+          {
+            "name": "setor",
+            "in": "query",
+            "type": "integer",
+            "description": "Setor do local do produto (liberado; sem ele, o do colaborador)."
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/mala_direta/series_lotes/": {
+      "get": {
+        "tags": [
+          "Mala direta - Séries/lotes"
+        ],
+        "description": "Séries/lotes do cadastro que atendem aos filtros (do produto) ou os dos itens de um orçamento, pedido, faturamento (nota de saída) ou lote de montagem, com o preço, o fornecedor, a fabricação, a validade e o local no setor. Até 5.000 linhas (<code>truncado</code> avisa quando há mais). O <code>id</code>, as <code>copias</code>, a <code>quantidade</code> e o <code>documento</code> de cada linha vão em <code>registros</code> de POST /etiquetas/gerar (origem SERIE_LOTE).<br><br><b>Exemplo</b>: <code>GET /mala_direta/series_lotes?origem=PEDIDO&documento=4471</code>. Exige a permissão 349.01.",
+        "parameters": [
+          {
+            "name": "origem",
+            "in": "query",
+            "type": "string",
+            "description": "CADASTRO, ORCAMENTO, PEDIDO, FATURAMENTO ou LOTE_MONTAGEM.",
+            "example": "CADASTRO"
+          },
+          {
+            "name": "documento",
+            "in": "query",
+            "type": "string",
+            "description": "Número do orçamento/pedido ou código do faturamento/lote de montagem (obrigatório fora do cadastro)."
+          },
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Palavras do produto, do lote ou da série; número também no código do produto."
+          },
+          {
+            "name": "grupo",
+            "in": "query",
+            "type": "integer",
+            "description": "Grupo."
+          },
+          {
+            "name": "subgrupo",
+            "in": "query",
+            "type": "integer",
+            "description": "Subgrupo (exige o grupo)."
+          },
+          {
+            "name": "marca",
+            "in": "query",
+            "type": "integer",
+            "description": "Marca."
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "type": "string",
+            "description": "TODOS, S (ativos) ou N (inativos).",
+            "example": "TODOS"
+          },
+          {
+            "name": "indexado",
+            "in": "query",
+            "type": "string",
+            "description": "TODOS, S ou N.",
+            "example": "TODOS"
+          },
+          {
+            "name": "setor",
+            "in": "query",
+            "type": "integer",
+            "description": "Setor do local do produto (liberado; sem ele, o do colaborador)."
+          },
+          {
+            "name": "copias",
+            "in": "query",
+            "type": "string",
+            "description": "FIXO ou, nos documentos, QUANTIDADE_ITEM (padrão no faturamento).",
+            "example": "FIXO"
+          },
+          {
+            "name": "copias_fixo",
+            "in": "query",
+            "type": "integer",
+            "description": "Cópias por linha com FIXO (1 a 999).",
+            "example": "1"
+          },
+          {
+            "name": "ordem",
+            "in": "query",
+            "type": "string",
+            "description": "DESCRICAO, CODIGO ou VALIDADE (cadastro).",
             "example": "DESCRICAO"
           }
         ],
@@ -108019,7 +108709,22 @@
       "name": "Mala direta - Clientes"
     },
     {
+      "name": "Mala direta - Faturamentos"
+    },
+    {
+      "name": "Mala direta - Grades"
+    },
+    {
+      "name": "Mala direta - Pedidos"
+    },
+    {
       "name": "Mala direta - Produtos"
+    },
+    {
+      "name": "Mala direta - Séries/lotes"
+    },
+    {
+      "name": "Mala direta - Veículos"
     },
     {
       "name": "Modelos de documentos"
