@@ -35,6 +35,15 @@ router.get('/analise', verificarjwt, exigir('1048.05'), (req, res) => {
 	/* #swagger.parameters['projeto'] = { in: 'query', type: 'string', description: 'Códigos dos projetos, separados por vírgula, ou &quot;sem&quot;.' } */
 	c.analise(req, res);
 });
+router.get('/busca', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['PPCP'] */
+	/* #swagger.description = `Busca leve para vincular um retrabalho no orçamento e na solicitação de compra e no contas a pagar (sem a permissão 1048; só empresas liberadas). Sem texto, os mais recentes. { total, data: [{ codigo, texto, situacao, situacao_nome, pedido, pedido_numero, op, cliente, cidade, uf, produto, classificacao_nome, data_abertura, data_ocorrencia, empresa, descricao }] }.` */
+	/* #swagger.parameters['busca'] = { in: 'query', type: 'string', description: 'Número do retrabalho, pedido, OP, cliente, produto, classificação ou descrição.' } */
+	/* #swagger.parameters['situacao'] = { in: 'query', type: 'string', description: 'A, P, E, R (uma ou várias, separadas por vírgula).' } */
+	/* #swagger.parameters['limit'] = { in: 'query', type: 'integer', description: 'Até 50 (padrão 20).' } */
+	/* #swagger.parameters['offset'] = { in: 'query', type: 'integer' } */
+	c.busca(req, res);
+});
 router.get('/pedidos', verificarjwt, exigir(['1048.02', '1048.03']), (req, res) => {
 	/* #swagger.tags = ['PPCP'] */
 	/* #swagger.description = `Busca de pedidos para o retrabalho (número interno, código ou cliente; empresas liberadas; até 30), com a permissão do retrabalho: { data: [{ codigo, id_interna, data_pedido, cliente_nome, cliente_apelido, cliente_cidade, cliente_uf, dealer }] }.` */
@@ -155,8 +164,13 @@ router.get('/:id/resumo', verificarjwt, exigir('1048.01'), (req, res) => {
 });
 router.get('/:id/custos', verificarjwt, exigir('1048.01'), (req, res) => {
 	/* #swagger.tags = ['PPCP'] */
-	/* #swagger.description = `{ material, horas, custo_hora, mao_obra, despesas, despesas_pendentes, despesas_aprovadas, despesas_quantidade, despesas_pendentes_quantidade, outros (= despesas, compatibilidade), total, op_retrabalho, componentes, apontamentos }.` */
+	/* #swagger.description = `{ material, horas, custo_hora, mao_obra, despesas, despesas_pendentes, despesas_aprovadas, despesas_quantidade, despesas_pendentes_quantidade, outros (= despesas, compatibilidade), gastos_vinculados (contas a pagar vinculadas, fora as das despesas), total, op_retrabalho, componentes, apontamentos }.` */
 	c.custos(req, res);
+});
+router.get('/:id/vinculados', verificarjwt, exigir('1048.01'), (req, res) => {
+	/* #swagger.tags = ['PPCP'] */
+	/* #swagger.description = `Orçamentos/pedidos de compra, solicitações de compra e contas a pagar vinculados ao retrabalho (empresas liberadas, até 200 de cada): { orcamentos: [{ codigo, filial, tipo (orcamento|pedido), data, fornecedor, total, situacao }], solicitacoes: [{ codigo, filial, data, produto, descricao, quantidade, situacao }], titulos: [{ codigo, filial, documento, parcela, vencimento, valor, valor_pago, data_pagamento, fornecedor, de_despesa }], gastos_vinculados }. <code>de_despesa</code>: título gerado por uma despesa do retrabalho (não soma de novo em gastos_vinculados).` */
+	c.vinculados(req, res);
 });
 router.get('/:id/anexos', verificarjwt, exigir('1048.01'), (req, res) => {
 	/* #swagger.tags = ['PPCP'] */

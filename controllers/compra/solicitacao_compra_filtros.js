@@ -24,6 +24,8 @@ const { SITUACOES, SITUACOES_COMPRA } = situacaoCalc;
  * para ela e para o serviço com descrição livre.
  */
 
+const retrabalho = require('../../services/ppcp/retrabalho_vinculos');
+
 const P = () => bancoEmpresa.prefixo();
 const consultar = (sql, replacements) => db_principal.query(sql, { type: QueryTypes.SELECT, replacements });
 
@@ -56,7 +58,7 @@ const SQL = {
 				p.MARCA AS marca, p.ESTOQUE_MIN AS estoque_min, p.ULT_CUSTO AS ult_custo, ${U('p.ATIVO')} AS item_ativo,
 				${U("''")} AS unidade_servico, ${U("''")} AS escopo, ${U("''")} AS local_execucao, 0 AS setor_execucao,
 				0 AS centro_custo, ${U("'N'")} AS nao_cadastrado, 0 AS grupo_servico, ${U("''")} AS descricao_livre, 0 AS orcamento,
-				${situacaoCalc.SQL.orcamentoProduto('s')} AS orc, ${U(situacaoCalc.SQL.origemVinculo('P', 's'))} AS origem_vinculo
+				s.RETRABALHO_ID AS retrabalho_id, ${situacaoCalc.SQL.orcamentoProduto('s')} AS orc, ${U(situacaoCalc.SQL.origemVinculo('P', 's'))} AS origem_vinculo
 			  FROM ${P()}_principal.solic_compra s LEFT JOIN ${P()}_publico.cad_prod p ON p.CODIGO = s.PRODUTO
 			 WHERE 1 = 1${ondeP}`);
 		}
@@ -70,7 +72,7 @@ const SQL = {
 				ss.UNIDADE AS unidade_servico, ss.ESCOPO AS escopo, ss.LOCAL_EXECUCAO AS local_execucao, ss.SETOR AS setor_execucao,
 				ss.CENTRO_CUSTO AS centro_custo, ${U("IF(ss.SERVICO = 0, 'S', 'N')")} AS nao_cadastrado, sv.GRUPO AS grupo_servico,
 				ss.DESCRICAO_LIVRE AS descricao_livre, ss.LIG_ID_ORCAMENTO AS orcamento,
-				${situacaoCalc.SQL.orcamentoServico('ss')} AS orc, ${U(situacaoCalc.SQL.origemVinculo('S', 'ss'))} AS origem_vinculo
+				ss.RETRABALHO_ID AS retrabalho_id, ${situacaoCalc.SQL.orcamentoServico('ss')} AS orc, ${U(situacaoCalc.SQL.origemVinculo('S', 'ss'))} AS origem_vinculo
 			  FROM ${P()}_principal.solic_servico ss LEFT JOIN ${P()}_publico.cad_serv sv ON sv.CODIGO = ss.SERVICO AND ss.SERVICO > 0
 			 WHERE 1 = 1${ondeS}`);
 		}
@@ -83,7 +85,7 @@ const SQL = {
 				NULL AS marca, NULL AS estoque_min, NULL AS ult_custo, ${U("'S'")} AS item_ativo,
 				${U('n.UNIDADE')} AS unidade_servico, ${U('n.ESPECIFICACAO')} AS escopo, ${U("''")} AS local_execucao, 0 AS setor_execucao,
 				0 AS centro_custo, ${U("'S'")} AS nao_cadastrado, 0 AS grupo_servico, ${U('n.DESCRICAO')} AS descricao_livre, 0 AS orcamento,
-				0 AS orc, ${U("''")} AS origem_vinculo
+				n.RETRABALHO_ID AS retrabalho_id, 0 AS orc, ${U("''")} AS origem_vinculo
 			  FROM ${P()}_principal.solic_compra_sem_cadastro n
 			 WHERE n.SOLIC_COMPRA = 0${ondeN}`);
 		}
@@ -146,6 +148,9 @@ function campos() {
 		motivo_rejeicao: { rotulo: 'Motivo da rejeição', grupo: 'Identificação', tipo: 'texto', sql: 'u.motivo_rejeicao' },
 		descricao_item: { rotulo: 'Descrição do item (produto ou serviço)', grupo: 'Identificação', tipo: 'texto', sql: 'u.descricao' },
 		quantidade: { rotulo: 'Quantidade', grupo: 'Identificação', tipo: 'numero', sql: 'u.quantidade' },
+
+		retrabalho: retrabalho.campoFiltro('u'),
+		tem_retrabalho: retrabalho.campoTemRetrabalho('u'),
 
 		// Produto
 		produto: { rotulo: 'Produto', grupo: 'Produto', tipo: 'lista', sql: soProduto('u.item'), busca: { endpoint: '/produto/cadastro', titulo: 'Selecionar produto' } },
@@ -246,6 +251,7 @@ function colunas() {
 		data: { rotulo: 'Data da solicitação', grupo: 'Datas', tipo: 'data', dado: 'data', ordem: 'data' },
 		observacao: { rotulo: 'Observação', grupo: 'Identificação', tipo: 'texto', dado: 'observacao', ordem: false },
 		motivo_rejeicao: { rotulo: 'Motivo da rejeição', grupo: 'Identificação', tipo: 'texto', dado: 'motivo_rejeicao', ordem: false },
+		get retrabalho() { return retrabalho.coluna('u'); },
 		codigo_produto: { rotulo: 'Código do produto', grupo: 'Produto', tipo: 'numero', dado: 'produto', ordem: 'produto_codigo' },
 		referencia: { rotulo: 'Referência', grupo: 'Produto', tipo: 'texto', dado: 'referencia', ordem: false },
 		num_fabricante: { rotulo: 'Nº do fabricante', grupo: 'Produto', tipo: 'texto', dado: 'num_fabricante', ordem: false },

@@ -4,6 +4,7 @@ const verificarjwt = require('../../middlewares/verificarjwt');
 const anymarket = require('../../controllers/integracao/anymarket');
 const pedidosAM = require('../../controllers/integracao/anymarket_pedidos');
 const filaAM = require('../../controllers/integracao/anymarket_fila');
+const webhookAM = require('../../controllers/integracao/anymarket_webhook');
 
 /* Integração AnyMarket (api.anymarket.com.br, API v2): configuração por empresa, pedidos lidos do feed, fila de envio
    (estoque, preço, nota, XML, rastreio e cancelamento) e vínculos dos cadastros. Permissão 1014 - Parâmetros das
@@ -17,7 +18,7 @@ router.get('/ativa', verificarjwt, (req, res) => {
 });
 router.get('/empresa/:id', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Integrações']
-       #swagger.description = 'Configuração da integração AnyMarket da empresa. O token nunca volta: só possui_token, token_do_desktop e tipo_autenticacao (TOKEN|OAUTH). Campos (S/N salvo indicação): ativo, processado_por (WEB|DESKTOP), url, automatica_desktop; Dados: integrar_produto (envia o catálogo: produtos, grades, marcas, categorias, locais de estoque e fotos), integrar_preco, tabela_preco_produto_id, caracteristica_largura_id, caracteristica_altura_id, caracteristica_comprimento_id (características com as medidas do produto em cm); Estoques: integrar_estoque, calculo_estoque (ESTOQUE_ATUAL|ESTOQUE_REAL|ESTOQUE_CUSTOMIZADO), formula_estoque, formula_marcacoes [chaves], produto_estoque_por (SKU|PARTNER_ID), estoque_por_local (S = estoque de cada setor no seu local de estoque da AnyMarket; N = a soma dos setores), setores [códigos], setores_nomes [{ setor, nome }]; Pedidos: importar_pagos, pagos_como (PEDIDO|ORCAMENTO), importar_pendentes, importar_fulfillment, remover_full_sem_endereco, faturar_full (fatura sozinho o Full da Magalu e do Mercado Livre), transacao_full_id, serie_full_id, plano_full_id, avisar_faturamento_full, whatsapp_faturamento (só no desktop), cancelar_no_sax, cancelar_aprovados, data_pedido (DATA_ANYMARKET|DATA_ATUAL), produto_pedido_por (SKU|PARTNER_ID), tabela_preco_pedido_id, tipo_recebimento_padrao_id, forma_pagamento_padrao_id, setor_pedido_id, tipo_pedido_id, vendedor_padrao_id (+ _nome), transportadora_padrao_id (+ _nome), transportadora_por_estado, separar_produtos, estoque_ao_importar, enviado_ao_faturar, atualizar_conemb, atualizar_ocoren, confirmar_feed, nome_cobranca, endereco_cobranca, calcular_ipi; Vendedores: vendedores [{ vendedor, nome, marketplace, gerar_parcela (UNICA|TODAS), tipo_anuncio (TODOS|MERCADOLIVRE_CLASSICO|MERCADOLIVRE_PREMIUM), preencher_frete }]. Também opcoes_full { transacoes, series, planos } (para o quadro Faturamento do Full: transações de venda ativas e séries da empresa), formula_partes [{ chave, rotulo }], ambiente { chamadas_liberadas, rotina_agendada, cifra_configurada } e contagens { pedidos_pendentes, pedidos_com_pendencia, fila, chamadas_com_erro_24h }. 404 com a empresa não liberada. 1014.01 ou 315.01.' */
+       #swagger.description = 'Configuração da integração AnyMarket da empresa. O token nunca volta: só possui_token, token_do_desktop e tipo_autenticacao (TOKEN|OAUTH). Campos (S/N salvo indicação): ativo, processado_por (WEB|DESKTOP), url, automatica_desktop; Dados: integrar_produto (envia o catálogo: produtos, grades, marcas, categorias, locais de estoque e fotos), integrar_preco, tabela_preco_produto_id, caracteristica_largura_id, caracteristica_altura_id, caracteristica_comprimento_id (características com as medidas do produto em cm); Estoques: integrar_estoque, calculo_estoque (ESTOQUE_ATUAL|ESTOQUE_REAL|ESTOQUE_CUSTOMIZADO), formula_estoque, formula_marcacoes [chaves], produto_estoque_por (SKU|PARTNER_ID), estoque_por_local (S = estoque de cada setor no seu local de estoque da AnyMarket; N = a soma dos setores), setores [códigos], setores_nomes [{ setor, nome }]; Pedidos: importar_pagos, pagos_como (PEDIDO|ORCAMENTO), importar_pendentes, importar_fulfillment, remover_full_sem_endereco, faturar_full (fatura sozinho o Full da Magalu e do Mercado Livre), transacao_full_id, serie_full_id, plano_full_id, avisar_faturamento_full (a nota do Full não vai ao cliente pelo WhatsApp), cancelar_no_sax, cancelar_aprovados, data_pedido (DATA_ANYMARKET|DATA_ATUAL), produto_pedido_por (SKU|PARTNER_ID), tabela_preco_pedido_id, tipo_recebimento_padrao_id, forma_pagamento_padrao_id, setor_pedido_id, tipo_pedido_id, vendedor_padrao_id (+ _nome), transportadora_padrao_id (+ _nome), transportadora_por_estado, separar_produtos, estoque_ao_importar, enviado_ao_faturar, atualizar_conemb, atualizar_ocoren, confirmar_feed, nome_cobranca, endereco_cobranca, calcular_ipi; Vendedores: vendedores [{ vendedor, nome, marketplace, gerar_parcela (UNICA|TODAS), tipo_anuncio (TODOS|MERCADOLIVRE_CLASSICO|MERCADOLIVRE_PREMIUM), preencher_frete }]. Também opcoes_full { transacoes, series, planos } (para o quadro Faturamento do Full: transações de venda ativas e séries da empresa), formula_partes [{ chave, rotulo }], ambiente { chamadas_liberadas, rotina_agendada, cifra_configurada } e contagens { pedidos_pendentes, pedidos_com_pendencia, fila, chamadas_com_erro_24h }. 404 com a empresa não liberada. 1014.01 ou 315.01.' */
     anymarket.obter(req, res);
 });
 router.put('/empresa/:id', verificarjwt, (req, res) => {
@@ -29,6 +30,28 @@ router.post('/testar', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Integrações']
        #swagger.description = 'Testa o acesso (GET orders e orders/feeds) com o gravado da empresa e o digitado na tela: { empresa_id, url?, token? }. Só consultas. Resposta { ok, etapa, motivo, pedidos_total, feed_pendente, avisos }. 1014.06 ou 315.03.' */
     anymarket.testar(req, res);
+});
+
+// Notificações em tempo real (etapa 4): a AnyMarket avisa que um pedido mudou e o SAX o lê na hora
+router.post('/webhook/:chave', (req, res) => {
+    /* #swagger.tags = ['Integrações']
+       #swagger.description = 'Webhook público da AnyMarket (sem login): a chave da URL identifica a empresa e o cabeçalho x-sax-webhook-token a autentica (os dois gerados pelo SAX ao ativar as notificações). Corpo da AnyMarket: { type: ORDER, event: <status>, content: { id } }. Responde 200 { recebido: true } na hora e depois lê o pedido (GET orders/{id}) e o processa como a leitura do feed; 404 com a chave desconhecida e 401 com o código errado. Notificação de empresa desligada ou processada pelo SAX desktop, de outro tipo ou sem id é recebida e ignorada.' */
+    webhookAM.receber(req, res);
+});
+router.get('/empresa/:id/webhook', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Integrações']
+       #swagger.description = 'Situação das notificações em tempo real da empresa: { disponivel (o servidor tem endereço público em HTTPS), motivo, ativo, url (endereço cadastrado na AnyMarket), na_anymarket (a regra ainda existe lá: true, false ou null sem consultar), erro }. 404 com a empresa não liberada. 1014.01 ou 315.01.' */
+    webhookAM.situacao(req, res);
+});
+router.post('/empresa/:id/webhook', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Integrações']
+       #swagger.description = 'Ativa as notificações em tempo real: cadastra (ou atualiza) na AnyMarket a regra PUSH de pedidos (/v2/callbacks/rules) com o endereço público da API e um código no cabeçalho, guardados cifrados. Exige a integração ligada e processada pelo SAX Web, com o token. 409 sem o endereço público em HTTPS no servidor; 502 quando a AnyMarket recusa. Grava o log de alteração. 1014.03 ou 315.03.' */
+    webhookAM.ativar(req, res);
+});
+router.delete('/empresa/:id/webhook', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Integrações']
+       #swagger.description = 'Desativa as notificações em tempo real: apaga a regra na AnyMarket (a que já não existe lá não impede) e os códigos gravados. Os pedidos continuam entrando pela leitura a cada 5 minutos. Grava o log de alteração. 1014.03 ou 315.03.' */
+    webhookAM.desativar(req, res);
 });
 
 // Pedidos lidos da AnyMarket: acompanhamento e ações. Consultar 1014.01/315.01; sincronizar e importar de novo 433.51;

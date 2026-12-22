@@ -114,6 +114,7 @@ module.exports.resumo = async function (req, res) {
 			situacao, provisao: t.PROVISAO === 'S', historico: texto(t.HISTORICO), id_interna: texto(t.ID_INTERNA),
 			plano: (nomes && nomes.plano) || '', centro_custo: (nomes && nomes.centro_custo) || '', tipo_pagamento: (nomes && nomes.tipo_pagamento) || '',
 			aprovado: t.LIBERADO_PAGAMENTO === 'S', aprovador: (nomes && nomes.aprovador) || '', data_aprovacao: t.DATA_APROVACAO ? String(t.DATA_APROVACAO instanceof Date ? t.DATA_APROVACAO.toISOString() : t.DATA_APROVACAO).slice(0, 16) : null,
+			retrabalho: n(t.RETRABALHO_ID) ? await require('../../services/ppcp/retrabalho_vinculos').resumo(t.RETRABALHO_ID) : null,
 			nota: nf && nf.codigo ? { codigo: nf.codigo, numero: nf.numero, data: dataIso(nf.data), total: r2(nf.total) } : null,
 			agrupamento: { origem: n(t.AGRUP_ORIGEM), destino: n(t.AGRUP_DESTINO) },
 			rateio: { linhas: n(rateio.linhas), valor: r2(rateio.valor) },
@@ -253,7 +254,7 @@ module.exports.incluirHistorico = async function (req, res) {
 };
 
 /** POST /contas_pagar/:id/duplicar — como a duplicação do desktop (PAGAR.pas): vencimento e lançamento hoje, sem baixa nem aprovação. */
-const COPIADOS = ['FILIAL', 'TIPO_PAGAMENTO', 'PARCIAL', 'FORNECEDOR', 'COMPRADOR', 'VALOR', 'SERIE', 'CENTRO_CUSTO', 'DEPART', 'HISTORICO', 'ID_PROJETO', 'ID_ATIVIDADE', 'APROVADOR_ID', 'PROVISAO', 'MOEDA_ID', 'indice_moeda', 'VALOR_MOEDA_CONVERTIDO'];
+const COPIADOS = ['FILIAL', 'TIPO_PAGAMENTO', 'PARCIAL', 'FORNECEDOR', 'COMPRADOR', 'VALOR', 'SERIE', 'CENTRO_CUSTO', 'DEPART', 'HISTORICO', 'ID_PROJETO', 'ID_ATIVIDADE', 'RETRABALHO_ID', 'APROVADOR_ID', 'PROVISAO', 'MOEDA_ID', 'indice_moeda', 'VALOR_MOEDA_CONVERTIDO'];
 module.exports.duplicar = async function (req, res) {
 	try {
 		if (!(await exigir(req, res, PERMISSOES.novo))) return;

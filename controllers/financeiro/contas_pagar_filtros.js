@@ -2,6 +2,7 @@ const { QueryTypes } = require('sequelize');
 const db_financeiro = require('../../databases/sq_financeiro');
 const { catalogoPublico } = require('../../utils/filtro_avancado');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const retrabalho = require('../../services/ppcp/retrabalho_vinculos');
 
 /*
  * Filtro avançado e colunas da grid da listagem de Financeiro > Pagamentos (controllers/financeiro/contas_pagar.js).
@@ -56,6 +57,8 @@ function campos() {
 		tipo_pagamento: { rotulo: 'Tipo de pagamento', grupo: 'Classificação', tipo: 'lista', sql: 'ct_pagar.TIPO_PAGAMENTO', semValor: '(ct_pagar.TIPO_PAGAMENTO = 0)' },
 		projeto: { rotulo: 'Projeto', grupo: 'Classificação', tipo: 'lista', sql: 'ct_pagar.ID_PROJETO', semValor: '(COALESCE(ct_pagar.ID_PROJETO, 0) = 0)', emLista: noRateio('ct_pagar.ID_PROJETO', 'PROJETO_ID') },
 		comprador: { rotulo: 'Comprador', grupo: 'Classificação', tipo: 'lista', sql: 'ct_pagar.COMPRADOR', semValor: '(ct_pagar.COMPRADOR = 0)' },
+		retrabalho: retrabalho.campoFiltro('ct_pagar'),
+		tem_retrabalho: retrabalho.campoTemRetrabalho('ct_pagar'),
 
 		// Valores
 		valor: { rotulo: 'Valor', grupo: 'Valores', tipo: 'numero', unidade: 'R$', sql: 'ct_pagar.VALOR' },
@@ -103,6 +106,7 @@ function colunas() {
 		get tipo_pagamento() { return { rotulo: 'Tipo de pagamento', grupo: 'Classificação', tipo: 'texto', sql: nomeEm('tip_rece', FIN(), 'CODIGO', 'ct_pagar.TIPO_PAGAMENTO') }; },
 		get projeto() { return { rotulo: 'Projeto', grupo: 'Classificação', tipo: 'texto', sql: nomeEm('projeto', `${P()}_publico`, 'ID_PROJETO', 'ct_pagar.ID_PROJETO', 'DESCRICAO') }; },
 		get comprador() { return { rotulo: 'Comprador', grupo: 'Classificação', tipo: 'texto', sql: nomeColaborador('ct_pagar.COMPRADOR') }; },
+		get retrabalho() { return retrabalho.coluna('ct_pagar'); },
 		valor_pago: { rotulo: 'Valor pago', grupo: 'Valores', tipo: 'moeda', sql: 'NULLIF(ct_pagar.VALOR_PAGO, 0)' },
 		desconto: { rotulo: 'Desconto', grupo: 'Valores', tipo: 'moeda', sql: 'NULLIF(ct_pagar.DESCONTO, 0)' },
 		juros: { rotulo: 'Juros', grupo: 'Valores', tipo: 'moeda', sql: 'NULLIF(ct_pagar.JUROS, 0)' },
@@ -121,6 +125,7 @@ const ATALHOS = [
 	{ nome: 'Reprovados na alçada', definicao: { op: 'E', itens: [{ campo: 'alcada', operador: 'em', valor: ['R'] }] } },
 	{ nome: 'Fornecedor sem chave PIX', definicao: { op: 'E', itens: [{ campo: 'fornecedor_pix', operador: 'nao' }] } },
 	{ nome: 'Sem plano financeiro', definicao: { op: 'E', itens: [{ campo: 'plano_financeiro', operador: 'vazio' }] } },
+	{ nome: 'Com retrabalho', definicao: { op: 'E', itens: [{ campo: 'tem_retrabalho', operador: 'sim' }] } },
 	{ nome: 'Acima de R$ 10.000', definicao: { op: 'E', itens: [{ campo: 'valor', operador: 'maior_igual', valor: 10000 }] } },
 	{ nome: 'Lançados nos últimos 7 dias', definicao: { op: 'E', itens: [{ campo: 'data_lancamento', operador: 'ultimos_dias', valor: 7 }] } },
 ];

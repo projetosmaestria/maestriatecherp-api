@@ -86,10 +86,10 @@ module.exports = {
 
 	campos: () => ({
 		codigo: { rotulo: 'Número da pauta', grupo: 'Aula', tipo: 'numero', sql: `${P}.ID_PAUTA` },
-		situacao: { rotulo: 'Situação', grupo: 'Aula', tipo: 'lista', sql: SITUACAO },
+		situacao: { rotulo: 'Situação', grupo: 'Aula', tipo: 'lista', valorTexto: true, sql: SITUACAO },
 		data: { rotulo: 'Data da aula', grupo: 'Aula', tipo: 'data', sql: data('AULA_DATA') },
 		ja_passou: { rotulo: 'Aula até hoje', grupo: 'Aula', tipo: 'sn', sql: `IF(${P}.AULA_DATA <= CURDATE(), 'S', 'N')` },
-		dia_semana: { rotulo: 'Dia da semana', grupo: 'Aula', tipo: 'lista', sql: `UPPER(ELT(DAYOFWEEK(${P}.AULA_DATA), ${DIAS_SEMANA.map((d) => `'${d}'`).join(', ')}))` },
+		dia_semana: { rotulo: 'Dia da semana', grupo: 'Aula', tipo: 'lista', valorTexto: true, sql: `UPPER(ELT(DAYOFWEEK(${P}.AULA_DATA), ${DIAS_SEMANA.map((d) => `'${d}'`).join(', ')}))` },
 		minutos: { rotulo: 'Duração (minutos)', grupo: 'Aula', tipo: 'numero', sql: `ROUND(TIME_TO_SEC(${P}.AULA_TEMPO) / 60)` },
 		manual: { rotulo: 'Aula a mais (pré-pauta manual)', grupo: 'Aula', tipo: 'sn', sql: `${P}.PRE_PAUTA_MANUAL` },
 		get empresa() { return { rotulo: 'Empresa', grupo: 'Turma', tipo: 'lista', sql: EMPRESA() }; },

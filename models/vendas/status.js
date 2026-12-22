@@ -58,6 +58,17 @@ const Status = database.define('cad_status', {
     mostrar_lead: textoBooleano('mostrar_lead'),
     encerra_estrategia: textoBooleano('ENCERRA_ESTRATEGIA'),
     mostrar_historico_obs: textoBooleano('MOSTRAR_HISTORICO_OBS'),
+
+    // Pedagógico (aba Pedagógico do cadastro de status do desktop, mais "Utilizar em movimentações de contratos")
+    mostrar_contrato: textoBooleano('MOSTRAR_CONTRATO'),
+    mostrar_turma: textoBooleano('MOSTRAR_TURMA'),
+    nao_exibir_turma_consulta: textoBooleano('NAO_EXIBIR_TURMA_CONSULTA'),
+    contar_aluno_turma: textoBooleano('CONTAR_ALUNO_TURMA'),
+    mostrar_pauta: textoBooleano('MOSTRAR_PAUTA'),
+    frequencia_aluno_turma: textoBooleano('FREQUENCIA_ALUNO_TURMA'),
+    mostrar_avaliacao: textoBooleano('MOSTRAR_AVALIACAO'),
+    mostrar_curso: textoBooleano('MOSTRAR_CURSO'),
+    mostrar_extra_classe: textoBooleano('MOSTRAR_EXTRA_CLASSE'),
 })
 
 module.exports = Status;

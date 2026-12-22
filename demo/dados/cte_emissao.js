@@ -1,0 +1,117 @@
+// Emissão de CT-e pelo SysNF (Consulta CTE): a filial 2 (Exemplo Londrina, Simples Nacional) emite CT-e rodoviário pelo
+// SysNF (SYSNF_TIPOS com "cte"), com série 57, parâmetros de CT-e (RNTRC) e de NF-e (ambiente de homologação) e quatro
+// CT-e fictícios:
+//   - 501 pronto para transmitir (Edificações Vale Norte, Maringá -> Elétrica Faísca, Londrina; NF-e do remetente);
+//   - 502 com pendências (sem produto predominante, sem carga e com a soma dos componentes diferente do total), para a
+//     mensagem que lista o que falta;
+//   - 503 rejeitado antes (motivo gravado), que pode ser transmitido de novo;
+//   - 504 pronto, com o tomador "outros" (Pinturas Arco-Íris, Arapongas).
+// O SysNF da filial 2 é o do endereço PORTA_SYSNF_CTE (padrão: o simulador da porta 3049). Reexecutável: os CT-e são
+// achados pela série e pelo número, a série pelo modelo e os parâmetros pela filial.
+const u = require('./util');
+
+const FILIAL = 2;
+const SYSNF_URL = `http://127.0.0.1:${process.env.PORTA_SYSNF_CTE || process.env.PORTA_SYSNF || 3049}`;
+const RNTRC = '45879012';
+
+/** Chave de acesso de 44 dígitos com o dígito verificador (módulo 11), para os documentos fictícios. */
+function chave(uf, aamm, cnpj, modelo, serie, numero, codigo) {
+  const base = `${uf}${aamm}${String(cnpj).replace(/\D/g, '')}${modelo}${String(serie).padStart(3, '0')}${String(numero).padStart(9, '0')}1${String(codigo).padStart(8, '0')}`;
+  let soma = 0;
+  let peso = 2;
+  for (let i = base.length - 1; i >= 0; i--) { soma += Number(base[i]) * peso; peso = peso === 9 ? 2 : peso + 1; }
+  const resto = soma % 11;
+  return base + (resto < 2 ? 0 : 11 - resto);
+}
+
+/** Copia a linha de uma tabela de parâmetros da filial 1 para a filial 2 (sem a chave automática), se ainda não houver. */
+async function copiarParametro(tabela, ajustes) {
+  const T = u.T('principal', tabela);
+  const [ja] = await u.sql(`SELECT COUNT(*) qtd FROM ${T} WHERE FILIAL = ?`, [FILIAL]);
+  if (ja.qtd === 0) {
+    const colunas = (await u.sql(`SHOW COLUMNS FROM ${T}`)).filter((c) => !/auto_increment/.test(c.Extra) && c.Field !== 'FILIAL').map((c) => '`' + c.Field + '`');
+    const [modelo] = await u.sql(`SELECT COUNT(*) qtd FROM ${T} WHERE FILIAL = 1`);
+    if (modelo.qtd > 0) await u.sql(`INSERT INTO ${T} (FILIAL, ${colunas.join(',')}) SELECT ${FILIAL}, ${colunas.join(',')} FROM ${T} WHERE FILIAL = 1 LIMIT 1`);
+    else await u.sql(`INSERT INTO ${T} (FILIAL) VALUES (?)`, [FILIAL]);
+  }
+  const campos = Object.keys(ajustes);
+  if (campos.length) await u.sql(`UPDATE ${T} SET ${campos.map((c) => `\`${c}\` = ?`).join(', ')} WHERE FILIAL = ?`, [...campos.map((c) => ajustes[c]), FILIAL]);
+}
+
+async function serieCte() {
+  const T = u.T('principal', 'series');
+  const [ja] = await u.sql(`SELECT CODIGO FROM ${T} WHERE FILIAL = ? AND MOD_SINTEGRA = '57' LIMIT 1`, [FILIAL]);
+  if (ja) {
+    // série própria, emissão normal e com impressão (o DACTE do desktop recusa série com TIPO_IMPR = 'N')
+    await u.sql(`UPDATE ${T} SET TIPO_IMPR = 'DN', ORIGEM = 'P', EMISSAO_NFE = 1 WHERE CODIGO = ?`, [ja.CODIGO]);
+    return ja.CODIGO;
+  }
+  const colunas = (await u.sql(`SHOW COLUMNS FROM ${T}`)).filter((c) => !/auto_increment/.test(c.Extra) && !['FILIAL', 'MOD_SINTEGRA', 'MODELO', 'SERIE', 'ULT_NF', 'NOME', 'TIPO_IMPR', 'ORIGEM', 'EMISSAO_NFE'].includes(c.Field)).map((c) => '`' + c.Field + '`');
+  const r = await u.sql(`INSERT INTO ${T} (FILIAL, MOD_SINTEGRA, MODELO, SERIE, ULT_NF, NOME, TIPO_IMPR, ORIGEM, EMISSAO_NFE, ${colunas.join(',')})
+    SELECT ${FILIAL}, '57', '57', '1', 504, 'CT', 'DN', 'P', 1, ${colunas.join(',')} FROM ${T} WHERE FILIAL = 1 AND MOD_SINTEGRA = '55' LIMIT 1`);
+  return r.insertId;
+}
+
+async function gerar(ctx) {
+  const T = u.T;
+  if (!(await u.existeTabela('principal', 'cad_cte'))) {
+    ctx.avisos.push('CT-e: tabela cad_cte ausente.');
+    return;
+  }
+  await u.sql(`UPDATE ${T('principal', 'empresas')} SET SYSNF_URL = ?, SYSNF_TIPOS = 'cte', SYSNF_TOKEN_EMITENTE = 'emitente-demo-londrina' WHERE FILIAL = ?`,
+    [SYSNF_URL, FILIAL]);
+  await copiarParametro('param_nfe', { AMBIENTE: 2 });
+  await copiarParametro('param_cte', { RNTRC, TIPO_DACTE: 1, VERSAO_CTE: '4.0' });
+  const serie = await serieCte();
+
+  const hoje = u.dia(0);
+  const aamm = hoje.slice(2, 4) + hoje.slice(5, 7);
+  const nfeRemetente = chave('41', aamm, '59187242000189', '55', 1, 18452, 31845207);
+  const nfeOutros = chave('41', aamm, '01674171000169', '55', 2, 9311, 70093112);
+  const base = {
+    LIG_ID_FILIAL: FILIAL, LIG_ID_TRANSACAO: 0, LIG_ID_SERIE: serie, DATA_EMISSAO: hoje, HORA_EMISSAO: '09:30:00', DATA_SAIDA_ENTRADA: hoje, CFOP: '5.353',
+    TIPO_CTE: '0', TIPO_MODAL: '1', TIPO_SERV: '0', RETIRA: 'N', IND_IE_TOMADOR: '1', TOMADOR_RESPONSAVEL: '0', LIG_ID_TOMADOR: 0,
+    COD_MUN_ENVIO: 4113700, UF_ENVIO: 'PR', COD_MUN_INI: 4115200, UF_INI: 'PR', COD_MUN_FIM: 4113700, UF_FIM: 'PR',
+    ID_REMETENTE: 7, ID_DESTINATARIO_CLIENTE: 9, ID_EXPEDIDOR: 0, ID_RECEBEDOR: 0, COD_CST: 99, VALOR_BC_ICMS: 0, ALIQ_ICMS: 0,
+    VALOR_ICMS: 0, PERC_REDUCAO_BC: 0, SITUACAO_CTE: 'N', AMBIENTE_CTE: 2, EMISSAO_CTE: 1, CANCELADA: 'N', MODALIDADE_FRETE: 'S',
+    DATA_PREVISAO_ENTREGA: u.dia(2), RNTRC: '', CHAVE_CTE: '', PROTOCOLO_CTE: 0, DIGEST_VALUE_CTE: '', ULT_MOTIVO_CTE: '',
+  };
+  const ctes = [
+    { numero: 501, dados: { TOTAL_PRESTACAO_SERVICO: 890, TOTAL_RECEBER: 890, TOTAL_CARGA: 18452.3, PRODUTO_PREDOMINANTE: 'Materiais elétricos',
+      OBSERVACOES: 'Entregar no depósito dos fundos, das 8h às 17h.' },
+      composicao: [['Frete peso', 850], ['Pedágio', 40]], carga: [[1250, 'KG', 'PESO BRUTO'], [38, 'UNIDADE', 'VOLUMES']],
+      documentos: [{ CHAVE_NFE: nfeRemetente, NUMERO_DOC: '18452', TOTAL_NOTA: 18452.3 }] },
+    { numero: 502, dados: { TOTAL_PRESTACAO_SERVICO: 640, TOTAL_RECEBER: 640, TOTAL_CARGA: 0, PRODUTO_PREDOMINANTE: '', ID_REMETENTE: 2,
+      COD_MUN_INI: 4105508, OBSERVACOES: 'Rascunho: faltam a carga e o produto.' },
+      composicao: [['Frete peso', 600]], carga: [], documentos: [] },
+    { numero: 503, dados: { TOTAL_PRESTACAO_SERVICO: 1120, TOTAL_RECEBER: 1120, TOTAL_CARGA: 9870, PRODUTO_PREDOMINANTE: 'Tubos e conexões',
+      ID_REMETENTE: 12, SITUACAO_CTE: 'R', ULT_MOTIVO_CTE: '539 - Rejeição: CT-e com diferença de chave de acesso (corrigido o código numérico)' },
+      composicao: [['Frete peso', 1000], ['Taxa de descarga', 120]], carga: [[2140, 'KG', 'PESO BRUTO']],
+      documentos: [{ CHAVE_NFE: chave('41', aamm, '98757401000195', '55', 1, 5520, 10055201), NUMERO_DOC: '5520', TOTAL_NOTA: 9870 }] },
+    { numero: 504, dados: { TOTAL_PRESTACAO_SERVICO: 1480, TOTAL_RECEBER: 1480, TOTAL_CARGA: 26300, PRODUTO_PREDOMINANTE: 'Tintas e solventes',
+      ID_REMETENTE: 14, COD_MUN_INI: 4101507, TOMADOR_RESPONSAVEL: '4', LIG_ID_TOMADOR: 14, ID_DESTINATARIO_CLIENTE: 4, COD_MUN_FIM: 4114104,
+      OBSERVACOES: 'Carga frágil: não empilhar mais de 3 caixas.' },
+      composicao: [['Frete peso', 1300], ['Frete valor', 180]], carga: [[3100, 'KG', 'PESO BRUTO'], [120, 'UNIDADE', 'VOLUMES']],
+      documentos: [{ CHAVE_NFE: nfeOutros, NUMERO_DOC: '9311', TOTAL_NOTA: 26300 }] },
+  ];
+
+  for (const cte of ctes) {
+    const [ja] = await u.sql(`SELECT ID_CTE FROM ${T('principal', 'cad_cte')} WHERE LIG_ID_FILIAL = ? AND LIG_ID_SERIE = ? AND NUMERO_CTE = ?`,
+      [FILIAL, serie, cte.numero]);
+    if (ja) continue;
+    const id = await u.inserir('principal', 'cad_cte', [{ ...base, ...cte.dados, NUMERO_CTE: cte.numero }]);
+    if (cte.composicao.length) {
+      await u.inserir('principal', 'cte_composicao_servico', cte.composicao.map(([DESCRICAO, VALOR]) => ({ LIG_ID_CTE: id, LIG_ID_SERVICO: 0, VALOR, DESCRICAO })));
+    }
+    if (cte.carga.length) {
+      await u.inserir('principal', 'cte_itens_carga', cte.carga.map(([QUANTIDADE, UNIDADE, TIPO_MEDIDA]) => ({ LIG_ID_CTE: id, QUANTIDADE, UNIDADE, TIPO_MEDIDA })));
+    }
+    if (cte.documentos.length) {
+      await u.inserir('principal', 'cte_documentos_anexos', cte.documentos.map((d) => ({ LIG_ID_CTE: id, LIG_ID_NOTA: 0, TIPO_DOC: 'NFE',
+        DATA_EMISSAO: u.dia(-1), ...d })));
+    }
+    ctx.contagem['CT-e (emissão pelo SysNF)'] = (ctx.contagem['CT-e (emissão pelo SysNF)'] || 0) + 1;
+  }
+}
+
+module.exports = { gerar };

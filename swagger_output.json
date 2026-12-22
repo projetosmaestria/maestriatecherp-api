@@ -16613,7 +16613,7 @@
         "tags": [
           "Vendas - Consulta CTE"
         ],
-        "description": "Empresas liberadas, séries e transações usadas nos CT-e, situações, o período inicial e o que o usuário pode (excluir: 033.04+033.09; totalizar: 033.22). Exige 033.01.",
+        "description": "Empresas liberadas, séries e transações usadas nos CT-e, situações, o período inicial e o que o usuário pode (excluir: 033.04+033.09; totalizar: 033.22; transmitir e consultar_sefaz: 033.20; dacte: 033.02). Exige 033.01.",
         "responses": {
           "default": {
             "description": ""
@@ -16639,7 +16639,7 @@
         "tags": [
           "Vendas - Consulta CTE"
         ],
-        "description": "Detalhe do CT-e: transmissão, tomador e partes, serviços, documentos, itens da carga, eventos, parcelas, XML guardados e o que impede excluir. Exige 033.01.",
+        "description": "Detalhe do CT-e: transmissão, tomador e partes, serviços, documentos, itens da carga, eventos, parcelas, XML guardados, o que impede excluir, usa_sysnf (a empresa emite CT-e pelo SysNF) e pode. Exige 033.01.",
         "parameters": [
           {
             "name": "id",
@@ -16680,6 +16680,90 @@
           "Vendas - Consulta CTE"
         ],
         "description": "XML guardado do CT-e (xml_cte); tipo=carta baixa o XML da carta de correção. Exige 033.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/consulta_cte/{id}/previa_emissao": {
+      "get": {
+        "tags": [
+          "Vendas - Consulta CTE"
+        ],
+        "description": "Confere o CT-e antes de transmitir pelo SysNF, sem enviar: { pronto, pendencias (configuração da empresa, situação e cadastro), erros, configuracao, situacao, usa_sysnf, ambiente, numero, serie, corpo (o que seria enviado ao SysNF) }. Só modal rodoviário; tipos normal, complemento e substituto. Exige 033.01 e 033.20.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/consulta_cte/{id}/transmitir": {
+      "post": {
+        "tags": [
+          "Vendas - Consulta CTE"
+        ],
+        "description": "Transmite o CT-e pelo SysNF (POST /api/v1/cte/emitir) e grava o resultado em cad_cte e o XML em xml_cte. 200 { situacao: 'A', chave_acesso,  protocolo, ambiente, xml_gravado }. Erros { message, erros, situacao, codigo }: 409 já transmitido, em transmissão, pendente, empresa sem CT-e no SysNF  (codigo cte_nao_habilitado) ou ambiente divergente; 422 cadastro incompleto ou rejeitado (situacao R) ou denegado (D); 504 sem resposta conclusiva  (situacao P: use consultar_sefaz, nunca transmita de novo); 502/503 falha do SysNF. Exige 033.01 e 033.20.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/consulta_cte/{id}/consultar_sefaz": {
+      "post": {
+        "tags": [
+          "Vendas - Consulta CTE"
+        ],
+        "description": "Consulta a situação do CT-e na SEFAZ pelo SysNF (vale também para o transmitido pelo desktop) e atualiza o cad_cte: autorizado completa \t os dados e guarda o XML, cancelado marca C, denegado D e \"não consta\" libera a transmissão que ficou pendente. 200 { situacao, situacao_sefaz, mensagem, \t atualizado, chave_acesso, protocolo, cstat, motivo, ambiente }. Exige 033.01 e 033.20.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/consulta_cte/{id}/dacte": {
+      "get": {
+        "tags": [
+          "Vendas - Consulta CTE"
+        ],
+        "description": "DACTE em PDF (inline) pelo SysNF: o do SysNF ou, para o CT-e transmitido pelo desktop ou cancelado, gerado do XML guardado. Não sai para CT-e não transmitido, rejeitado ou em transmissão, nem de série de terceiros ou sem impressão. Exige 033.01 e 033.02.",
         "parameters": [
           {
             "name": "id",
@@ -38012,7 +38096,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Cria um novo título de contas a pagar (tabela contas_pagar). A data de cadastro é preenchida automaticamente com a data atual. Se data_pagamento vier nula, vazia ou igual a 0000-00-00, o campo é removido do corpo antes de gravar; id_projeto e depart enviados como string vazia são convertidos para null.",
+        "description": "Cria um novo título de contas a pagar (tabela contas_pagar). A data de cadastro é preenchida automaticamente com a data atual. Se data_pagamento vier nula, vazia ou igual a 0000-00-00, o campo é removido do corpo antes de gravar; id_projeto e depart enviados como string vazia são convertidos para null. <code>retrabalho_id</code> (opcional) liga o título a um retrabalho (<code>GET /retrabalho/busca</code>): vazio ou nulo = sem retrabalho; 422 se não existir ou for de empresa não liberada. O valor do título entra no custo do retrabalho.",
         "responses": {
           "200": {
             "description": "OK"
@@ -38353,7 +38437,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Atualiza os campos informados no corpo da requisição para o título de contas a pagar identificado por :id. Regras aplicadas automaticamente: valor_pago nulo é normalizado para 0; id_projeto e depart enviados como string vazia são convertidos para null.",
+        "description": "Atualiza os campos informados no corpo da requisição para o título de contas a pagar identificado por :id. Regras aplicadas automaticamente: valor_pago nulo é normalizado para 0; id_projeto e depart enviados como string vazia são convertidos para null. <code>retrabalho_id</code> (opcional) liga o título a um retrabalho (<code>GET /retrabalho/busca</code>): vazio ou nulo = sem retrabalho; 422 se não existir ou for de empresa não liberada. Sem ele no corpo, o vínculo gravado é mantido.",
         "parameters": [
           {
             "name": "id",
@@ -38468,7 +38552,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Cria um pagamento parcelado: os dados comuns (empresa, fornecedor, forma de pagamento, plano financeiro, comprador, projeto, histórico, data de lançamento) em <b>titulo</b> e cada parcela em <b>parcelas</b> (de 2 a 120), com documento, valor, vencimento, competência (MM/AAAA; sem ela, o mês do vencimento) e centro de custo (depart; sem ele, o de titulo). As parcelas são numeradas de 1 a N na ordem enviada. Tudo numa transação: com qualquer erro nada é gravado e a resposta é 422 com a lista, citando a parcela. Exige 115.02.<br><br><b>Exemplo</b>: <code>POST /contas_pagar/parcelado</code> com <code>{ \"titulo\": { \"filial\": 1, \"fornecedor\": 10, \"tipo_pagamento\": 2, \"centro_custo\": 5 }, \"parcelas\": [{ \"documento\": \"NF 1/01-02\", \"valor\": 50, \"vencimento\": \"2026-12-10\" }, { \"documento\": \"NF 1/02-02\", \"valor\": 50, \"vencimento\": \"2027-01-10\" }] }</code>",
+        "description": "Cria um pagamento parcelado: os dados comuns (empresa, fornecedor, forma de pagamento, plano financeiro, comprador, projeto, retrabalho, histórico, data de lançamento) em <b>titulo</b> e cada parcela em <b>parcelas</b> (de 2 a 120), com documento, valor, vencimento, competência (MM/AAAA; sem ela, o mês do vencimento) e centro de custo (depart; sem ele, o de titulo). As parcelas são numeradas de 1 a N na ordem enviada. Tudo numa transação: com qualquer erro nada é gravado e a resposta é 422 com a lista, citando a parcela. Exige 115.02.<br><br><b>Exemplo</b>: <code>POST /contas_pagar/parcelado</code> com <code>{ \"titulo\": { \"filial\": 1, \"fornecedor\": 10, \"tipo_pagamento\": 2, \"centro_custo\": 5 }, \"parcelas\": [{ \"documento\": \"NF 1/01-02\", \"valor\": 50, \"vencimento\": \"2026-12-10\" }, { \"documento\": \"NF 1/02-02\", \"valor\": 50, \"vencimento\": \"2027-01-10\" }] }</code>",
         "parameters": [
           {
             "name": "body",
@@ -53779,7 +53863,7 @@
         "tags": [
           "Compras"
         ],
-        "description": "Inclui um orçamento em aberto (EA) com itens e parcelas. Corpo: <code>filial, fornecedor, comprador, solicitante, setor, centro_custo, status, data_recebimento, contato, numero_pedido_fornecedor, tipo_frete (S/F/C/T), valor_frete, outras_despesas, forma_pagamento, primeiro_pgto, intervalo_pgto, tipo_recebimento, observacoes, itens: [{ produto, item_unidade, quantidade, unitario, desconto, complemento }], parcelas: [{ vencimento, valor }]</code>. Totais calculados pela API; as parcelas precisam somar o total. Exige 027.02 (Novo). 422 com a lista de problemas.",
+        "description": "Inclui um orçamento em aberto (EA) com itens e parcelas. Corpo: <code>filial, fornecedor, comprador, solicitante, setor, centro_custo, status, data_recebimento, contato, numero_pedido_fornecedor, tipo_frete (S/F/C/T), valor_frete, outras_despesas, forma_pagamento, primeiro_pgto, intervalo_pgto, tipo_recebimento, observacoes, itens: [{ produto, item_unidade, quantidade, unitario, desconto, complemento }], parcelas: [{ vencimento, valor }]</code>. Totais calculados pela API; as parcelas precisam somar o total. <code>retrabalho_id</code> (opcional) liga o orçamento a um retrabalho (<code>GET /retrabalho/busca</code>): vazio ou nulo = sem retrabalho; 422 se não existir ou for de empresa não liberada. Exige 027.02 (Novo). 422 com a lista de problemas.",
         "responses": {
           "201": {
             "description": "Created"
@@ -54013,7 +54097,7 @@
         "tags": [
           "Compras"
         ],
-        "description": "Altera um orçamento em aberto (mesmo corpo da inclusão; itens e parcelas são regravados). Exige 027.03 (Alterar). 409 se não estiver mais em aberto; 422 com a lista de problemas.",
+        "description": "Altera um orçamento em aberto (mesmo corpo da inclusão; itens e parcelas são regravados; sem <code>retrabalho_id</code> no corpo, o vínculo gravado é mantido). Exige 027.03 (Alterar). 409 se não estiver mais em aberto; 422 com a lista de problemas.",
         "parameters": [
           {
             "name": "id",
@@ -56705,7 +56789,7 @@
         "tags": [
           "Compras"
         ],
-        "description": "Inclui solicitações aguardando: <code>{ filial, solicitante, itens: [{ tipo: 'P', produto, quantidade, data_expec_receb, observacao } | { tipo: 'S', servico (ou descricao_livre), quantidade, unidade, escopo, local_execucao, setor, centro_custo, data_desejada, observacao, anexos_novos: [{ nome, conteudo (base64), enviar_fornecedor }] }] }</code> — cada item vira uma solicitação (serviço com escopo de no mínimo 20 caracteres; anexos até 5 de 5 MB). Observação obrigatória; solicitante diferente do usuário exige 343.07. Exige 343.02. 422 com a lista de problemas.",
+        "description": "Inclui solicitações aguardando: <code>{ filial, solicitante, itens: [{ tipo: 'P', produto, quantidade, data_expec_receb, observacao } | { tipo: 'S', servico (ou descricao_livre), quantidade, unidade, escopo, local_execucao, setor, centro_custo, data_desejada, observacao, anexos_novos: [{ nome, conteudo (base64), enviar_fornecedor }] }] }</code> — cada item vira uma solicitação (serviço com escopo de no mínimo 20 caracteres; anexos até 5 de 5 MB). Observação obrigatória; solicitante diferente do usuário exige 343.07. <code>retrabalho_id</code> (opcional) liga todas as solicitações da inclusão a um retrabalho (<code>GET /retrabalho/busca</code>): vazio ou nulo = sem retrabalho; 422 se não existir ou for de empresa não liberada. Exige 343.02. 422 com a lista de problemas.",
         "parameters": [
           {
             "name": "body",
@@ -83047,6 +83131,337 @@
         }
       }
     },
+    "/debito_cbs/filtros": {
+      "get": {
+        "tags": [
+          "Fiscal - Débitos de CBS"
+        ],
+        "description": "Catálogo do filtro avançado e filtros prontos da tela de débitos.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/debito_cbs/estado": {
+      "get": {
+        "tags": [
+          "Fiscal - Débitos de CBS"
+        ],
+        "description": "Empresas liberadas e, por raiz de CNPJ, a última busca de débitos na Receita, a busca em andamento, a última falha, as buscas usadas hoje (4 por dia) e se a espera passou de 8 dias. Exige 1060.01.",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/debito_cbs/buscas": {
+      "get": {
+        "tags": [
+          "Fiscal - Débitos de CBS"
+        ],
+        "description": "Histórico das buscas de débitos na Receita (limit até 200). Exige 1060.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/debito_cbs/sincronizar": {
+      "post": {
+        "tags": [
+          "Fiscal - Débitos de CBS"
+        ],
+        "description": "Lê a CBS do XML autorizado dos documentos que a empresa emitiu no período (NF-e, NFC-e, NFS-e nacional e CT-e), um lote por chamada { de, ate, apos }. Devolve { processadas, restantes, apos }: repita com apos até restantes = 0. Exige 1060.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/debito_cbs/justificar": {
+      "post": {
+        "tags": [
+          "Fiscal - Débitos de CBS"
+        ],
+        "description": "Justifica ou desfaz a justificativa da divergência dos documentos { ids, justificar, justificativa (5 a 255 letras, ao justificar) }. A justificativa vale enquanto a situação for a mesma. Exige 1060.03.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/debito_cbs/buscar": {
+      "post": {
+        "tags": [
+          "Fiscal - Débitos de CBS"
+        ],
+        "description": "Pede à Receita os débitos da CBS da raiz do CNPJ { base } (até 4 por dia, separadas das buscas de créditos). Exige 1060.02.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/debito_cbs/buscar/{id}/verificar": {
+      "post": {
+        "tags": [
+          "Fiscal - Débitos de CBS"
+        ],
+        "description": "Confere a busca e, concluída, baixa e grava os débitos (com o histórico das mudanças). Exige 1060.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/debito_cbs/": {
+      "get": {
+        "tags": [
+          "Fiscal - Débitos de CBS"
+        ],
+        "description": "Débitos por documento: de/ate (emissão), empresa, situacao (PENDENTES, DIVERGENTES, JUSTIFICADOS ou uma situação), texto, avancado, colunas, ordem, offset, \t limit (-1 = todos), somente_total=1, somente_resumo=1 (só os totais e os períodos, sem as linhas). Devolve os totais do filtro e o resumo por período de apuração. Só as empresas liberadas ao usuário. Exige 1060.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/debito_cbs/{id}/xml": {
+      "get": {
+        "tags": [
+          "Fiscal - Débitos de CBS"
+        ],
+        "description": "Arquivo XML autorizado do documento emitido (NF-e, NFC-e, NFS-e nacional ou CT-e), o mesmo que a conferência usa. 404 quando o documento só existe na Receita ou o XML não está no SAX. Exige 1060.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/debito_cbs/{id}": {
+      "get": {
+        "tags": [
+          "Fiscal - Débitos de CBS"
+        ],
+        "description": "Prévia do documento: valores, avisos, posição da Receita por período e origem e o histórico das mudanças. Exige 1060.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/darf_cbs/previa": {
+      "get": {
+        "tags": [
+          "Fiscal - DARF da CBS"
+        ],
+        "description": "Antes de pedir o DARF do saldo do período { base (raiz do CNPJ), periodo (MM/AAAA ou AAAA-MM), filial? }: saldo devedor, apurado e extinto segundo a última busca dos débitos, documentos pendentes de conferência no mês, DARF do período ainda valendo, ambiente da credencial, se o usuário tem todas as empresas da raiz liberadas e se o título pode ser criado (parâmetros da empresa). Exige 1060.05.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/darf_cbs/previa_notas": {
+      "post": {
+        "tags": [
+          "Fiscal - DARF da CBS"
+        ],
+        "description": "Antes de pedir o DARF das notas do fornecedor { ids (documentos da tela Créditos de CBS/IBS), filial? }: CBS a apropriar de cada nota, DARF ainda valendo com a nota, títulos abertos da nota (para o abatimento), mínimo de R$ 10,00 e máximo de 99 notas. Exige 1052.07.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/darf_cbs/": {
+      "get": {
+        "tags": [
+          "Fiscal - DARF da CBS"
+        ],
+        "description": "DARFs pedidos { tipo (CONTRIBUINTE ou ADQUIRENTE), periodo, chave, situacao (SOLICITADO, GERADO, ERRO, SUBSTITUIDO, VENCIDO, PAGO ou ABERTOS), limit, offset }, com a linha digitável, o PIX e o título a pagar. Mostra só os tipos que o usuário consulta (1060.01 e 1052.01).",
+        "parameters": [
+          {
+            "name": "tipo",
+            "in": "query",
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Fiscal - DARF da CBS"
+        ],
+        "description": "Pede o DARF à Receita . 409 com abertos quando já há DARF valendo; 422 com a lista dos problemas. Exige 1060.05 ou 1052.07.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "tipo": {
+                  "example": "any"
+                },
+                "base": {
+                  "example": "any"
+                },
+                "periodo": {
+                  "example": "any"
+                },
+                "opcao": {
+                  "example": "any"
+                },
+                "valor": {
+                  "example": "any"
+                },
+                "ids": {
+                  "example": "any"
+                },
+                "abater": {
+                  "example": "any"
+                },
+                "criar_titulo": {
+                  "example": "any"
+                },
+                "filial": {
+                  "example": "any"
+                },
+                "conferido": {
+                  "example": "any"
+                },
+                "substituir_id": {
+                  "example": "any"
+                },
+                "motivo": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/darf_cbs/{id}/pdf": {
+      "get": {
+        "tags": [
+          "Fiscal - DARF da CBS"
+        ],
+        "description": "PDF do DARF guardado no SAX ao gerar. Exige 1060.01 ou 1052.01, conforme o tipo.",
+        "produces": [
+          "application/pdf"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/darf_cbs/{id}/verificar": {
+      "post": {
+        "tags": [
+          "Fiscal - DARF da CBS"
+        ],
+        "description": "Confere o pedido na Receita e, pronto, guarda o DARF, o PDF, cria o título a pagar e faz o abatimento. Devolve { situacao, mensagem, darf }. Exige 1060.01 ou 1052.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/darf_cbs/{id}": {
+      "get": {
+        "tags": [
+          "Fiscal - DARF da CBS"
+        ],
+        "description": "Um DARF com as notas e o abatimento. Exige 1060.01 ou 1052.01, conforme o tipo.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/sysnf/configuracao/{filial}": {
       "get": {
         "tags": [
@@ -93085,7 +93500,7 @@
         "tags": [
           "Integrações"
         ],
-        "description": "Mensagem para vários clientes (até 500) pelo XKEYchat: { empresa, clientes: [códigos], texto (variáveis {nome}, {apelido}, {primeiro_nome}), modelo: { id, parametros }, anexos: [{ nome, tipo, base64 }] (até 5, 15 MB cada), origem: mensagem | aniversario }. Vai para a fila; cliente com &quot;Não receber mensagens por WhatsApp&quot; fica de fora. 1032.03.",
+        "description": "Mensagem para vários clientes (até 500) pelo XKEYchat: { empresa, clientes: [códigos], texto (variáveis {nome}, {apelido}, {primeiro_nome}), modelo: { id, parametros }, anexos: [{ nome, tipo, base64 }] (até 5, 15 MB cada), origem: mensagem | aniversario | reativacao | pedagogico_faltas }. Vai para a fila; cliente com &quot;Não receber mensagens por WhatsApp&quot; fica de fora. 1032.03.",
         "responses": {
           "default": {
             "description": ""
@@ -95320,7 +95735,7 @@
         "tags": [
           "Integrações"
         ],
-        "description": "Configuração da integração AnyMarket da empresa. O token nunca volta: só possui_token, token_do_desktop e tipo_autenticacao (TOKEN|OAUTH). Campos (S/N salvo indicação): ativo, processado_por (WEB|DESKTOP), url, automatica_desktop; Dados: integrar_produto (envia o catálogo: produtos, grades, marcas, categorias, locais de estoque e fotos), integrar_preco, tabela_preco_produto_id, caracteristica_largura_id, caracteristica_altura_id, caracteristica_comprimento_id (características com as medidas do produto em cm); Estoques: integrar_estoque, calculo_estoque (ESTOQUE_ATUAL|ESTOQUE_REAL|ESTOQUE_CUSTOMIZADO), formula_estoque, formula_marcacoes [chaves], produto_estoque_por (SKU|PARTNER_ID), estoque_por_local (S = estoque de cada setor no seu local de estoque da AnyMarket; N = a soma dos setores), setores [códigos], setores_nomes [{ setor, nome }]; Pedidos: importar_pagos, pagos_como (PEDIDO|ORCAMENTO), importar_pendentes, importar_fulfillment, remover_full_sem_endereco, faturar_full (fatura sozinho o Full da Magalu e do Mercado Livre), transacao_full_id, serie_full_id, plano_full_id, avisar_faturamento_full, whatsapp_faturamento (só no desktop), cancelar_no_sax, cancelar_aprovados, data_pedido (DATA_ANYMARKET|DATA_ATUAL), produto_pedido_por (SKU|PARTNER_ID), tabela_preco_pedido_id, tipo_recebimento_padrao_id, forma_pagamento_padrao_id, setor_pedido_id, tipo_pedido_id, vendedor_padrao_id (+ _nome), transportadora_padrao_id (+ _nome), transportadora_por_estado, separar_produtos, estoque_ao_importar, enviado_ao_faturar, atualizar_conemb, atualizar_ocoren, confirmar_feed, nome_cobranca, endereco_cobranca, calcular_ipi; Vendedores: vendedores [{ vendedor, nome, marketplace, gerar_parcela (UNICA|TODAS), tipo_anuncio (TODOS|MERCADOLIVRE_CLASSICO|MERCADOLIVRE_PREMIUM), preencher_frete }]. Também opcoes_full { transacoes, series, planos } (para o quadro Faturamento do Full: transações de venda ativas e séries da empresa), formula_partes [{ chave, rotulo }], ambiente { chamadas_liberadas, rotina_agendada, cifra_configurada } e contagens { pedidos_pendentes, pedidos_com_pendencia, fila, chamadas_com_erro_24h }. 404 com a empresa não liberada. 1014.01 ou 315.01.",
+        "description": "Configuração da integração AnyMarket da empresa. O token nunca volta: só possui_token, token_do_desktop e tipo_autenticacao (TOKEN|OAUTH). Campos (S/N salvo indicação): ativo, processado_por (WEB|DESKTOP), url, automatica_desktop; Dados: integrar_produto (envia o catálogo: produtos, grades, marcas, categorias, locais de estoque e fotos), integrar_preco, tabela_preco_produto_id, caracteristica_largura_id, caracteristica_altura_id, caracteristica_comprimento_id (características com as medidas do produto em cm); Estoques: integrar_estoque, calculo_estoque (ESTOQUE_ATUAL|ESTOQUE_REAL|ESTOQUE_CUSTOMIZADO), formula_estoque, formula_marcacoes [chaves], produto_estoque_por (SKU|PARTNER_ID), estoque_por_local (S = estoque de cada setor no seu local de estoque da AnyMarket; N = a soma dos setores), setores [códigos], setores_nomes [{ setor, nome }]; Pedidos: importar_pagos, pagos_como (PEDIDO|ORCAMENTO), importar_pendentes, importar_fulfillment, remover_full_sem_endereco, faturar_full (fatura sozinho o Full da Magalu e do Mercado Livre), transacao_full_id, serie_full_id, plano_full_id, avisar_faturamento_full (a nota do Full não vai ao cliente pelo WhatsApp), cancelar_no_sax, cancelar_aprovados, data_pedido (DATA_ANYMARKET|DATA_ATUAL), produto_pedido_por (SKU|PARTNER_ID), tabela_preco_pedido_id, tipo_recebimento_padrao_id, forma_pagamento_padrao_id, setor_pedido_id, tipo_pedido_id, vendedor_padrao_id (+ _nome), transportadora_padrao_id (+ _nome), transportadora_por_estado, separar_produtos, estoque_ao_importar, enviado_ao_faturar, atualizar_conemb, atualizar_ocoren, confirmar_feed, nome_cobranca, endereco_cobranca, calcular_ipi; Vendedores: vendedores [{ vendedor, nome, marketplace, gerar_parcela (UNICA|TODAS), tipo_anuncio (TODOS|MERCADOLIVRE_CLASSICO|MERCADOLIVRE_PREMIUM), preencher_frete }]. Também opcoes_full { transacoes, series, planos } (para o quadro Faturamento do Full: transações de venda ativas e séries da empresa), formula_partes [{ chave, rotulo }], ambiente { chamadas_liberadas, rotina_agendada, cifra_configurada } e contagens { pedidos_pendentes, pedidos_com_pendencia, fila, chamadas_com_erro_24h }. 404 com a empresa não liberada. 1014.01 ou 315.01.",
         "parameters": [
           {
             "name": "id",
@@ -95379,6 +95794,86 @@
           "Integrações"
         ],
         "description": "Testa o acesso (GET orders e orders/feeds) com o gravado da empresa e o digitado na tela: { empresa_id, url?, token? }. Só consultas. Resposta { ok, etapa, motivo, pedidos_total, feed_pendente, avisos }. 1014.06 ou 315.03.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/integracao/anymarket/webhook/{chave}": {
+      "post": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Webhook público da AnyMarket (sem login): a chave da URL identifica a empresa e o cabeçalho x-sax-webhook-token a autentica (os dois gerados pelo SAX ao ativar as notificações). Corpo da AnyMarket: { type: ORDER, event: <status>, content: { id } }. Responde 200 { recebido: true } na hora e depois lê o pedido (GET orders/{id}) e o processa como a leitura do feed; 404 com a chave desconhecida e 401 com o código errado. Notificação de empresa desligada ou processada pelo SAX desktop, de outro tipo ou sem id é recebida e ignorada.",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/integracao/anymarket/empresa/{id}/webhook": {
+      "get": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Situação das notificações em tempo real da empresa: { disponivel (o servidor tem endereço público em HTTPS), motivo, ativo, url (endereço cadastrado na AnyMarket), na_anymarket (a regra ainda existe lá: true, false ou null sem consultar), erro }. 404 com a empresa não liberada. 1014.01 ou 315.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Ativa as notificações em tempo real: cadastra (ou atualiza) na AnyMarket a regra PUSH de pedidos (/v2/callbacks/rules) com o endereço público da API e um código no cabeçalho, guardados cifrados. Exige a integração ligada e processada pelo SAX Web, com o token. 409 sem o endereço público em HTTPS no servidor; 502 quando a AnyMarket recusa. Grava o log de alteração. 1014.03 ou 315.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Integrações"
+        ],
+        "description": "Desativa as notificações em tempo real: apaga a regra na AnyMarket (a que já não existe lá não impede) e os códigos gravados. Os pedidos continuam entrando pela leitura a cada 5 minutos. Grava o log de alteração. 1014.03 ou 315.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
         "responses": {
           "default": {
             "description": ""
@@ -101898,6 +102393,59 @@
         }
       }
     },
+    "/retrabalho/busca": {
+      "get": {
+        "tags": [
+          "PPCP"
+        ],
+        "description": "Busca leve para vincular um retrabalho no orçamento e na solicitação de compra e no contas a pagar (sem a permissão 1048; só empresas liberadas). Sem texto, os mais recentes. { total, data: [{ codigo, texto, situacao, situacao_nome, pedido, pedido_numero, op, cliente, cidade, uf, produto, classificacao_nome, data_abertura, data_ocorrencia, empresa, descricao }] }.",
+        "parameters": [
+          {
+            "name": "length",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "busca",
+            "in": "query",
+            "type": "string",
+            "description": "Número do retrabalho, pedido, OP, cliente, produto, classificação ou descrição."
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "type": "string",
+            "description": "A, P, E, R (uma ou várias, separadas por vírgula)."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "description": "Até 50 (padrão 20)."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/retrabalho/pedidos": {
       "get": {
         "tags": [
@@ -102120,7 +102668,7 @@
         "tags": [
           "PPCP"
         ],
-        "description": "Anexa o termo assinado (PDF ou foto, até 5 MB) às fotos e arquivos do retrabalho, confirma o termo e passa o retrabalho para Resolvido.",
+        "description": "null0",
         "parameters": [
           {
             "name": "termoId",
@@ -102172,7 +102720,7 @@
         "tags": [
           "PPCP"
         ],
-        "description": "null0",
+        "description": "Confirma o termo manualmente (ex.: o responsável respondeu pelo WhatsApp Web), com a observação de como foi confirmado, e passa o retrabalho para Resolvido.",
         "parameters": [
           {
             "name": "termoId",
@@ -102773,7 +103321,34 @@
         "tags": [
           "PPCP"
         ],
-        "description": "{ material, horas, custo_hora, mao_obra, despesas, despesas_pendentes, despesas_aprovadas, despesas_quantidade, despesas_pendentes_quantidade, outros (= despesas, compatibilidade), total, op_retrabalho, componentes, apontamentos }.",
+        "description": "{ material, horas, custo_hora, mao_obra, despesas, despesas_pendentes, despesas_aprovadas, despesas_quantidade, despesas_pendentes_quantidade, outros (= despesas, compatibilidade), gastos_vinculados (contas a pagar vinculadas, fora as das despesas), total, op_retrabalho, componentes, apontamentos }.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/retrabalho/{id}/vinculados": {
+      "get": {
+        "tags": [
+          "PPCP"
+        ],
+        "description": "Orçamentos/pedidos de compra, solicitações de compra e contas a pagar vinculados ao retrabalho . <code>de_despesa</code>: título gerado por uma despesa do retrabalho (não soma de novo em gastos_vinculados).",
         "parameters": [
           {
             "name": "id",
@@ -106845,7 +107420,7 @@
         "tags": [
           "Pedagogia - Pautas de chamada"
         ],
-        "description": "Onde repor a aula: { turmas: do mesmo curso (empresas liberadas, não encerradas), com a próxima aula prevista da mesma disciplina e os dias de aula; salas: das empresas liberadas, as da empresa da aula primeiro }.",
+        "description": "Onde repor a aula: { turmas: do mesmo curso (empresas liberadas, não encerradas), com a próxima aula prevista da mesma disciplina, os dias de aula e o <code>bloqueio</code> quando não podem receber (status fora dos parâmetros 01/02 do Pedagógico ou a aula perdida já dada); salas: das empresas liberadas, as da empresa da aula primeiro }.",
         "parameters": [
           {
             "name": "id",
@@ -106939,7 +107514,7 @@
         "tags": [
           "Pedagogia - Pautas de chamada"
         ],
-        "description": "Agenda a reposição da falta: { tipo: OUTRA_TURMA|DIA_ESPECIAL, turma (em outra turma: mesmo curso), data, hora_inicio, hora_fim, professor, sala, justificativa }. Em outra turma, professor, sala e horário vêm do horário da turma no dia quando não informados. Registra no histórico do aluno. 409 se já tem reposição; 422 com a lista dos problemas.",
+        "description": "Agenda a reposição da falta: { tipo: OUTRA_TURMA|DIA_ESPECIAL, turma (em outra turma: mesmo curso), data, hora_inicio, hora_fim, professor, sala, justificativa }. Em outra turma: mesmo curso, status que recebe reposição (parâmetros 01/02 do Pedagógico) e sem ter dado a aula perdida; professor, sala e horário vêm do horário da turma no dia quando não informados. A data não pode ser antes da aula perdida. Registra no histórico do aluno. Resposta com <code>avisos</code> de agenda (professor ou sala ocupados, não bloqueia). 409 se já tem reposição; 422 com a lista dos problemas (inclusive falta justificada).",
         "parameters": [
           {
             "name": "id",
@@ -106952,39 +107527,6 @@
             "in": "path",
             "required": true,
             "type": "string"
-          },
-          {
-            "name": "body",
-            "in": "body",
-            "schema": {
-              "type": "object",
-              "properties": {
-                "tipo": {
-                  "example": "any"
-                },
-                "data": {
-                  "example": "any"
-                },
-                "professor": {
-                  "example": "any"
-                },
-                "sala": {
-                  "example": "any"
-                },
-                "hora_inicio": {
-                  "example": "any"
-                },
-                "hora_fim": {
-                  "example": "any"
-                },
-                "turma": {
-                  "example": "any"
-                },
-                "justificativa": {
-                  "example": "any"
-                }
-              }
-            }
           }
         ],
         "responses": {
@@ -107009,7 +107551,7 @@
         "tags": [
           "Pedagogia - Pautas de chamada"
         ],
-        "description": "Presença do aluno na reposição: { presente: S|N|vazio }. Reposição com presença vale como presença; faltas e status do contrato são refeitos.",
+        "description": "Presença do aluno na reposição: { presente: S|N|vazio }, só a partir do dia da reposição. Reposição com presença vale como presença; faltas e status do contrato são refeitos.",
         "parameters": [
           {
             "name": "id",
@@ -107077,6 +107619,2423 @@
           "200": {
             "description": "OK"
           },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/reposicao/filtros": {
+      "get": {
+        "tags": [
+          "Pedagogia - Reposições"
+        ],
+        "description": "Campos, operadores, opções (empresas liberadas, cursos, turmas, professores, salas, disciplinas, onde repor, presença) e filtros prontos do filtro avançado da listagem de reposições.",
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/reposicao/opcoes": {
+      "get": {
+        "tags": [
+          "Pedagogia - Reposições"
+        ],
+        "description": "Listas da tela de reposições: <code>empresas</code> liberadas, <code>cursos</code>, <code>turmas</code>, <code>professores</code> e <code>salas</code> com reposição, <code>disciplinas</code>, <code>tipos</code> (OUTRA_TURMA, DIA_ESPECIAL), <code>presencas</code> (AGUARDANDO, COMPARECEU, FALTOU) e <code>momentos</code> (PROXIMAS, REALIZADAS).",
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/reposicao/faltas": {
+      "get": {
+        "tags": [
+          "Pedagogia - Reposições"
+        ],
+        "description": "Faltas que podem ganhar reposição: alunos que faltaram em aulas lançadas, sem justificativa e sem reposição, das empresas liberadas, mais recentes primeiro. Resposta { total, data: [{ controle, pauta, contrato, aluno, nome, data, hora, turma, curso, disciplina, faltas_consecutivas }] }.",
+        "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Aluno, turma, disciplina ou número do contrato."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer",
+            "description": "Início da página."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "description": "Padrão 30, até 100."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/reposicao/conflitos": {
+      "get": {
+        "tags": [
+          "Pedagogia - Reposições"
+        ],
+        "description": "Aviso de agenda (não bloqueia): professor ou sala com outra reposição ou com aula da pauta no mesmo dia e horário. A turma de destino da reposição não conta. Resposta { avisos: [texto] }.",
+        "parameters": [
+          {
+            "name": "data",
+            "in": "query",
+            "type": "string",
+            "description": "Data da reposição (AAAA-MM-DD)."
+          },
+          {
+            "name": "hora_inicio",
+            "in": "query",
+            "type": "string",
+            "description": "Início (HH:MM)."
+          },
+          {
+            "name": "hora_fim",
+            "in": "query",
+            "type": "string",
+            "description": "Fim (HH:MM)."
+          },
+          {
+            "name": "professor",
+            "in": "query",
+            "type": "integer",
+            "description": "Professor da reposição."
+          },
+          {
+            "name": "sala",
+            "in": "query",
+            "type": "integer",
+            "description": "Sala da reposição."
+          },
+          {
+            "name": "turma",
+            "in": "query",
+            "type": "integer",
+            "description": "Turma de destino (as aulas dela não contam)."
+          },
+          {
+            "name": "ignorar",
+            "in": "query",
+            "type": "string",
+            "description": "Reposição que está sendo alterada."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/reposicao/": {
+      "get": {
+        "tags": [
+          "Pedagogia - Reposições"
+        ],
+        "description": "Lista as reposições de aula das empresas liberadas ao usuário: aluno, contrato, aula perdida (data, turma, curso, disciplina), onde repor (outra turma ou dia especial), data, horário, professor, sala e presença (AGUARDANDO, COMPARECEU, FALTOU; sem_presenca = S quando já passou sem registro). Resposta { total, data }. Filtro avançado inválido: 422. Base sem o banco da Pedagogia: 503.",
+        "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Aluno, turma, disciplina, professor, sala, curso, número da reposição ou do contrato."
+          },
+          {
+            "name": "momento",
+            "in": "query",
+            "type": "string",
+            "description": "PROXIMAS (de hoje em diante) ou REALIZADAS (até ontem)."
+          },
+          {
+            "name": "presenca",
+            "in": "query",
+            "type": "string",
+            "description": "AGUARDANDO, COMPARECEU ou FALTOU."
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "type": "string",
+            "description": "OUTRA_TURMA ou DIA_ESPECIAL."
+          },
+          {
+            "name": "empresa",
+            "in": "query",
+            "type": "integer",
+            "description": "Empresa da turma da aula perdida."
+          },
+          {
+            "name": "curso",
+            "in": "query",
+            "type": "integer",
+            "description": "Curso da turma da aula perdida."
+          },
+          {
+            "name": "turma",
+            "in": "query",
+            "type": "integer",
+            "description": "Turma da aula perdida."
+          },
+          {
+            "name": "turma_reposicao",
+            "in": "query",
+            "type": "integer",
+            "description": "Turma onde a aula é reposta."
+          },
+          {
+            "name": "professor",
+            "in": "query",
+            "type": "integer",
+            "description": "Professor da reposição."
+          },
+          {
+            "name": "data_de",
+            "in": "query",
+            "type": "string",
+            "description": "Reposições a partir desta data (AAAA-MM-DD)."
+          },
+          {
+            "name": "data_ate",
+            "in": "query",
+            "type": "string",
+            "description": "Reposições até esta data (AAAA-MM-DD)."
+          },
+          {
+            "name": "contrato",
+            "in": "query",
+            "type": "integer",
+            "description": "Só deste contrato."
+          },
+          {
+            "name": "aluno",
+            "in": "query",
+            "type": "integer",
+            "description": "Só deste aluno (cliente)."
+          },
+          {
+            "name": "pauta",
+            "in": "query",
+            "type": "integer",
+            "description": "Só as faltas desta aula (pauta)."
+          },
+          {
+            "name": "avancado",
+            "in": "query",
+            "type": "string",
+            "description": "Filtro avançado (JSON), com os campos de GET /reposicao/filtros."
+          },
+          {
+            "name": "somente_total",
+            "in": "query",
+            "type": "string",
+            "description": "1 para devolver só a contagem."
+          },
+          {
+            "name": "colunas",
+            "in": "query",
+            "type": "string",
+            "description": "Colunas extras da grid (devolvidas como col_&lt;chave&gt;)."
+          },
+          {
+            "name": "ordem",
+            "in": "query",
+            "type": "string",
+            "description": "Ordenação em JSON: [{&quot;campo&quot;:&quot;data&quot;,&quot;ordem&quot;:&quot;asc&quot;}]. Padrão: data e hora da reposição."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer",
+            "description": "Início da página."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "description": "Padrão 100; -1 para todos."
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/reposicao/{id}/resumo": {
+      "get": {
+        "tags": [
+          "Pedagogia - Reposições"
+        ],
+        "description": "Prévia da reposição na listagem: os dados, os contatos do aluno, o status do contrato, as faltas seguidas, os conteúdos da aula perdida e a observação. 404 se não existe ou é de empresa não liberada.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/reposicao/{id}/opcoes": {
+      "get": {
+        "tags": [
+          "Pedagogia - Reposições"
+        ],
+        "description": "Para alterar a reposição: a reposição atual, a aula perdida, o aluno, as <code>turmas</code> do mesmo curso (com <code>bloqueio</code> quando não podem receber: status fora dos parâmetros ou a aula já dada) e as <code>salas</code>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/reposicao/{id}/presenca": {
+      "put": {
+        "tags": [
+          "Pedagogia - Reposições"
+        ],
+        "description": "Presença do aluno na reposição: { presente: S|N|vazio }. Só a partir do dia da reposição. Reposição com presença vale como presença na aula perdida; faltas e status do contrato são refeitos.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "presente": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/reposicao/{id}": {
+      "put": {
+        "tags": [
+          "Pedagogia - Reposições"
+        ],
+        "description": "Altera a reposição: { tipo: OUTRA_TURMA|DIA_ESPECIAL, turma, data, hora_inicio, hora_fim, professor, sala, justificativa }, com as regras do agendamento (turma do mesmo curso, com status que recebe reposição e que ainda não deu a aula; professor, sala e horário do horário da turma quando não informados; data não antes da aula perdida). Com a presença já registrada só a observação muda. Resposta com <code>avisos</code> de agenda (professor ou sala ocupados). 422 com a lista dos problemas.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "tipo": {
+                  "example": "any"
+                },
+                "data": {
+                  "example": "any"
+                },
+                "hora_inicio": {
+                  "example": "any"
+                },
+                "hora_fim": {
+                  "example": "any"
+                },
+                "turma": {
+                  "example": "any"
+                },
+                "professor": {
+                  "example": "any"
+                },
+                "sala": {
+                  "example": "any"
+                },
+                "justificativa": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Pedagogia - Reposições"
+        ],
+        "description": "Exclui as reposições (códigos separados por vírgula) numa transação só: todas ou nenhuma. Cada uma desmarca a falta, fica registrada no histórico do aluno e refaz as faltas e o status do contrato.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/presenca/filtros": {
+      "get": {
+        "tags": [
+          "Pedagogia - Aluno x presença"
+        ],
+        "description": "Campos, operadores, opções (empresas liberadas, cursos, turmas, disciplinas, professores, status de contrato, situação da presença) e filtros prontos do filtro avançado da tela Aluno x presença.",
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/presenca/opcoes": {
+      "get": {
+        "tags": [
+          "Pedagogia - Aluno x presença"
+        ],
+        "description": "Listas da tela: <code>empresas</code> liberadas, <code>cursos</code>, <code>turmas</code>, <code>disciplinas</code>, <code>professores</code> das aulas lançadas, <code>status</code> de contrato (com a cor), <code>situacoes</code> (FALTA, JUSTIFICADA, REPOSICAO_AGENDADA, REPOSTA, FALTOU_REPOSICAO, PRESENTE) e <code>presencas</code> (FALTAS, PRESENCAS).",
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/presenca/contato": {
+      "put": {
+        "tags": [
+          "Pedagogia - Aluno x presença"
+        ],
+        "description": "Marca ou desmarca o contato efetuado das faltas: { controles: [código da linha da chamada], efetuado: S|N, observacao }. Até 500 por vez, todas ou nenhuma: linha inexistente ou de empresa não liberada responde 404; aluno presente na aula, 422 com a lista. Com observação (ao marcar), grava uma observação no histórico de cada aluno. Cada mudança fica no histórico da linha.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "controles": {
+                  "example": "any"
+                },
+                "efetuado": {
+                  "example": "any"
+                },
+                "oreq": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/presenca/contrato/{contrato}/frequencia": {
+      "get": {
+        "tags": [
+          "Pedagogia - Aluno x presença"
+        ],
+        "description": "Frequência do contrato por turma e disciplina (aulas lançadas): aulas, presenças, faltas repostas (reposição com presença vale presença), faltas justificadas, faltas, percentual de frequência, primeira e última aula, aulas previstas e se a disciplina foi finalizada, mais o total. Com a permissão 1061.01 (Avaliações), cada disciplina traz também as avaliações com a nota do aluno, a média ponderada, as notas pendentes, os mínimos do curso e a situação (EM_ANDAMENTO, NOTAS_PENDENTES, APROVADO, REPROVADO_NOTA, REPROVADO_FREQUENCIA); sem ela, <code>notas_bloqueado</code> traz o aviso com o caminho de liberação. 404 se o contrato não tem aula lançada nas empresas liberadas.",
+        "parameters": [
+          {
+            "name": "contrato",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/presenca/": {
+      "get": {
+        "tags": [
+          "Pedagogia - Aluno x presença"
+        ],
+        "description": "Lista cada aluno em cada aula com chamada lançada, das empresas liberadas: aula (data, hora, turma, curso, disciplina, professor), aluno e contrato, <code>situacao</code> (FALTA, JUSTIFICADA, REPOSICAO_AGENDADA, REPOSTA, FALTOU_REPOSICAO, PRESENTE), faltas seguidas, evasão, contato efetuado (S/N), status do contrato na data da aula e o atual (com a cor). Resposta { total, data }. Filtro avançado inválido: 422. Base sem o banco da Pedagogia: 503.",
+        "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Aluno, turma, disciplina, professor, curso ou o número do contrato."
+          },
+          {
+            "name": "presenca",
+            "in": "query",
+            "type": "string",
+            "description": "FALTAS ou PRESENCAS."
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "type": "string",
+            "description": "FALTA, JUSTIFICADA, REPOSICAO_AGENDADA, REPOSTA, FALTOU_REPOSICAO ou PRESENTE."
+          },
+          {
+            "name": "contato",
+            "in": "query",
+            "type": "string",
+            "description": "S (contato efetuado) ou N (pendente)."
+          },
+          {
+            "name": "faltas_min",
+            "in": "query",
+            "type": "integer",
+            "description": "Só com pelo menos estas faltas seguidas."
+          },
+          {
+            "name": "empresa",
+            "in": "query",
+            "type": "integer",
+            "description": "Empresa da turma."
+          },
+          {
+            "name": "curso",
+            "in": "query",
+            "type": "integer",
+            "description": "Curso da turma."
+          },
+          {
+            "name": "turma",
+            "in": "query",
+            "type": "integer",
+            "description": "Turma da aula."
+          },
+          {
+            "name": "disciplina",
+            "in": "query",
+            "type": "integer",
+            "description": "Disciplina da aula."
+          },
+          {
+            "name": "professor",
+            "in": "query",
+            "type": "integer",
+            "description": "Professor da aula."
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "type": "integer",
+            "description": "Status atual do contrato."
+          },
+          {
+            "name": "data_de",
+            "in": "query",
+            "type": "string",
+            "description": "Aulas a partir desta data (AAAA-MM-DD)."
+          },
+          {
+            "name": "data_ate",
+            "in": "query",
+            "type": "string",
+            "description": "Aulas até esta data (AAAA-MM-DD)."
+          },
+          {
+            "name": "contrato",
+            "in": "query",
+            "type": "integer",
+            "description": "Só deste contrato."
+          },
+          {
+            "name": "aluno",
+            "in": "query",
+            "type": "integer",
+            "description": "Só deste aluno (cliente)."
+          },
+          {
+            "name": "pauta",
+            "in": "query",
+            "type": "integer",
+            "description": "Só desta aula (pauta)."
+          },
+          {
+            "name": "avancado",
+            "in": "query",
+            "type": "string",
+            "description": "Filtro avançado (JSON), com os campos de GET /presenca/filtros."
+          },
+          {
+            "name": "somente_total",
+            "in": "query",
+            "type": "string",
+            "description": "1 para devolver só a contagem."
+          },
+          {
+            "name": "colunas",
+            "in": "query",
+            "type": "string",
+            "description": "Colunas extras da grid (devolvidas como col_&lt;chave&gt;)."
+          },
+          {
+            "name": "ordem",
+            "in": "query",
+            "type": "string",
+            "description": "Ordenação em JSON: [{&quot;campo&quot;:&quot;data&quot;,&quot;ordem&quot;:&quot;desc&quot;}]. Padrão: aulas mais recentes primeiro e os alunos em ordem alfabética."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer",
+            "description": "Início da página."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "description": "Padrão 100; -1 para todos."
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/presenca/{id}/resumo": {
+      "get": {
+        "tags": [
+          "Pedagogia - Aluno x presença"
+        ],
+        "description": "Prévia da linha: os dados, os <code>contatos</code> (aluno, pai/mãe, cônjuge e responsável financeiro do contrato, com telefones e e-mail), a reposição desta falta, os conteúdos da aula e as últimas faltas do contrato. 404 se não existe, a aula não tem chamada ou é de empresa não liberada.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/avaliacao/filtros": {
+      "get": {
+        "tags": [
+          "Pedagogia - Avaliações"
+        ],
+        "description": "Campos, operadores, opções (empresas liberadas, cursos, turmas, disciplinas, tipos de avaliação) e filtros prontos do filtro avançado da listagem de avaliações.",
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/avaliacao/opcoes": {
+      "get": {
+        "tags": [
+          "Pedagogia - Avaliações"
+        ],
+        "description": "Listas da tela de avaliações: <code>empresas</code> liberadas, <code>cursos</code>, <code>turmas</code> (das empresas liberadas, com o curso e se está encerrada), <code>disciplinas</code>, <code>tipos</code> (status marcados como \"Pedagógico: tipo de avaliação\", com <code>ativo</code>) e <code>disciplinas_curso</code> (códigos das disciplinas de cada curso).",
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/avaliacao/alunos": {
+      "get": {
+        "tags": [
+          "Pedagogia - Avaliações"
+        ],
+        "description": "Para lançar as notas: os alunos da turma (contratos ativos e os que já têm nota na avaliação, com <code>situacao_na_turma</code> ATIVO, REMOVIDO, TRANSFERIDO ou FORA e a nota), as avaliações da disciplina na turma, a soma dos pesos das outras (<code>soma_outros</code>), quanto ainda cabe até 10 (<code>disponivel</code>) e os mínimos do curso (<code>minimos</code>: média e frequência). 404 para turma de empresa não liberada.",
+        "parameters": [
+          {
+            "name": "turma",
+            "in": "query",
+            "type": "integer",
+            "required": true,
+            "description": "Turma."
+          },
+          {
+            "name": "disciplina",
+            "in": "query",
+            "type": "integer",
+            "description": "Disciplina (para as avaliações e a soma dos pesos)."
+          },
+          {
+            "name": "avaliacao",
+            "in": "query",
+            "type": "integer",
+            "description": "Avaliação que está sendo alterada (as notas dela e o peso dela fora da soma)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/avaliacao/turma/{turma}/notas": {
+      "get": {
+        "tags": [
+          "Pedagogia - Avaliações"
+        ],
+        "description": "Notas da turma (relatório): para cada disciplina com avaliação (ou só a informada), as avaliações (tipo e peso), a soma dos pesos, os mínimos do curso, se a disciplina foi finalizada e cada aluno com as notas (por código da avaliação; nula = sem nota), a média ponderada, as notas pendentes, a frequência nas aulas lançadas e a situação (EM_ANDAMENTO, NOTAS_PENDENTES, APROVADO, REPROVADO_NOTA, REPROVADO_FREQUENCIA). 404 para turma de empresa não liberada ou sem avaliação.",
+        "parameters": [
+          {
+            "name": "turma",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "disciplina",
+            "in": "query",
+            "type": "integer",
+            "description": "Só esta disciplina."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/avaliacao/": {
+      "get": {
+        "tags": [
+          "Pedagogia - Avaliações"
+        ],
+        "description": "Lista as avaliações das turmas das empresas liberadas ao usuário: tipo, turma, curso, disciplina, peso, data, alunos ativos (<code>qtd_alunos</code>), notas lançadas, alunos sem nota (<code>pendentes</code>), média, menor e maior nota da turma e a soma dos pesos da disciplina na turma. Resposta { total, data }. Filtro avançado inválido: 422. Base sem o banco da Pedagogia: 503.",
+        "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Turma, curso, disciplina, tipo de avaliação, observação ou número da avaliação ou da turma."
+          },
+          {
+            "name": "empresa",
+            "in": "query",
+            "type": "integer",
+            "description": "Empresa da turma."
+          },
+          {
+            "name": "curso",
+            "in": "query",
+            "type": "integer",
+            "description": "Curso."
+          },
+          {
+            "name": "turma",
+            "in": "query",
+            "type": "integer",
+            "description": "Turma."
+          },
+          {
+            "name": "disciplina",
+            "in": "query",
+            "type": "integer",
+            "description": "Disciplina."
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "type": "integer",
+            "description": "Tipo de avaliação (código do status)."
+          },
+          {
+            "name": "pendentes",
+            "in": "query",
+            "type": "string",
+            "description": "S com aluno sem nota, N com todas as notas."
+          },
+          {
+            "name": "data_de",
+            "in": "query",
+            "type": "string",
+            "description": "Data da avaliação a partir de (AAAA-MM-DD)."
+          },
+          {
+            "name": "data_ate",
+            "in": "query",
+            "type": "string",
+            "description": "Data da avaliação até (AAAA-MM-DD)."
+          },
+          {
+            "name": "avancado",
+            "in": "query",
+            "type": "string",
+            "description": "Filtro avançado (JSON), com os campos de GET /avaliacao/filtros."
+          },
+          {
+            "name": "somente_total",
+            "in": "query",
+            "type": "string",
+            "description": "1 para devolver só a contagem."
+          },
+          {
+            "name": "colunas",
+            "in": "query",
+            "type": "string",
+            "description": "Colunas extras da grid (devolvidas como col_&lt;chave&gt;)."
+          },
+          {
+            "name": "ordem",
+            "in": "query",
+            "type": "string",
+            "description": "Ordenação em JSON: [{&quot;campo&quot;:&quot;data&quot;,&quot;ordem&quot;:&quot;desc&quot;}]. Padrão: mais recentes primeiro."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer",
+            "description": "Início da página."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "description": "Padrão 100; -1 para todos."
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Pedagogia - Avaliações"
+        ],
+        "description": "Lança uma avaliação: { turma (liberada ao usuário), disciplina (do curso da turma), tipo (status \"Pedagógico: tipo de avaliação\", ativo), peso (maior que 0; a soma dos pesos da disciplina na turma até 10), data (AAAA-MM-DD), obs (até 100), notas: [{ contrato, nota }] }. Nota de 0 a 10 com uma casa (\"8,5\" ou 8.5); em branco = sem nota (não é gravada). Só contratos ativos da turma. Um tipo por turma e disciplina. 422 com a lista de todos os problemas; 403 sem a permissão 1061.02; auditoria com as notas.",
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/avaliacao/{id}/resumo": {
+      "get": {
+        "tags": [
+          "Pedagogia - Avaliações"
+        ],
+        "description": "Prévia da avaliação: os dados, os alunos com a nota (nula = sem nota) e a situação na turma, e as avaliações da disciplina na turma com os pesos (<code>avaliacoes_disciplina</code>). 404 se não existe ou é de turma de empresa não liberada.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/avaliacao/{id}": {
+      "get": {
+        "tags": [
+          "Pedagogia - Avaliações"
+        ],
+        "description": "Avaliação pelo código, com os alunos e as notas. 404 se não existe ou é de turma de empresa não liberada.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Pedagogia - Avaliações"
+        ],
+        "description": "Altera peso, data, observação e notas da avaliação (turma, disciplina e tipo ficam os da avaliação). Nota em branco apaga a nota do aluno; contrato que não vem no corpo fica como está. A data vai para todas as notas. 404 se não existe ou é de turma de empresa não liberada; 422 com os problemas; 403 sem a permissão 1061.03; auditoria com o antes e o depois de cada nota.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Pedagogia - Avaliações"
+        ],
+        "description": "Exclui uma ou várias avaliações (ex.: <code>DELETE /avaliacao/3,7</code>) com as notas delas; o log guarda as notas apagadas. Códigos inexistentes ou de turma de empresa não liberada são ignorados (404 se nenhum for encontrado). 403 sem a permissão 1061.04.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/turma_transferencia/filtros": {
+      "get": {
+        "tags": [
+          "Pedagogia - Transferências"
+        ],
+        "description": "Campos, operadores, opções (empresas liberadas, cursos, turmas, status do contrato, situação na turma de destino) e filtros prontos do filtro avançado da listagem de transferências.",
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/turma_transferencia/opcoes": {
+      "get": {
+        "tags": [
+          "Pedagogia - Transferências"
+        ],
+        "description": "Listas da tela de transferências: <code>empresas</code> liberadas, <code>cursos</code>, <code>turmas</code> (das empresas liberadas, com o curso e se está encerrada) e <code>status</code> de contrato.",
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/turma_transferencia/contratos": {
+      "get": {
+        "tags": [
+          "Pedagogia - Transferências"
+        ],
+        "description": "Busca do aluno a transferir: contratos ativos em alguma turma das empresas liberadas (nome, CPF, turmas em que está). Sem texto, os mais recentes; com texto, em ordem alfabética. Resposta { total, data }.",
+        "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Nome do aluno, turma ou número do contrato."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer",
+            "description": "Início da página."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "description": "Até 50 (padrão 20)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/turma_transferencia/origens": {
+      "get": {
+        "tags": [
+          "Pedagogia - Transferências"
+        ],
+        "description": "O aluno do contrato e as turmas em que ele está ativo (<code>origens</code>: linha do aluno na turma em <code>controle</code>, turma, curso, pacote, entrada, última aula lançada e horários). 404 se o contrato não existe ou não está em turma das empresas liberadas.",
+        "parameters": [
+          {
+            "name": "contrato",
+            "in": "query",
+            "type": "integer",
+            "required": true,
+            "description": "Contrato."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/turma_transferencia/destinos": {
+      "get": {
+        "tags": [
+          "Pedagogia - Transferências"
+        ],
+        "description": "Turmas que podem receber o aluno: mesmo curso e pacote da origem, não encerradas na data, aceitando matrícula, das empresas liberadas e sem o aluno ativo nelas. Cada uma com horários, última aula lançada (e a diferença de aulas para a origem), alunos e capacidade (<code>lotada</code>), se está no status inicial do parâmetro e quantas aulas já lançadas a partir da data (<code>lancadas_apos</code>). Com <code>dif_aulas</code>, só as turmas a até N aulas da origem (as do status \"Status da turma no início\" sempre entram).",
+        "parameters": [
+          {
+            "name": "controle",
+            "in": "query",
+            "type": "integer",
+            "required": true,
+            "description": "Linha do aluno na turma de origem (GET /origens)."
+          },
+          {
+            "name": "data",
+            "in": "query",
+            "type": "string",
+            "description": "Data da transferência (AAAA-MM-DD); padrão hoje."
+          },
+          {
+            "name": "dif_aulas",
+            "in": "query",
+            "type": "integer",
+            "description": "Diferença máxima de aulas para a origem (0 = todas)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/turma_transferencia/": {
+      "get": {
+        "tags": [
+          "Pedagogia - Transferências"
+        ],
+        "description": "Lista as transferências de alunos entre turmas (das turmas de origem das empresas liberadas): aluno e contrato, curso, turma de origem e de destino, data, observação e a situação do aluno na turma de destino (<code>situacao_destino</code>: ATIVO, TRANSFERIDO, REMOVIDO ou FORA). Alunos removidos de turma não entram. Resposta { total, data }. Filtro avançado inválido: 422.",
+        "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Aluno, turmas, curso, observação ou número do contrato."
+          },
+          {
+            "name": "empresa",
+            "in": "query",
+            "type": "integer",
+            "description": "Empresa da turma de origem."
+          },
+          {
+            "name": "curso",
+            "in": "query",
+            "type": "integer",
+            "description": "Curso."
+          },
+          {
+            "name": "turma_origem",
+            "in": "query",
+            "type": "integer",
+            "description": "Turma de origem."
+          },
+          {
+            "name": "turma_destino",
+            "in": "query",
+            "type": "integer",
+            "description": "Turma de destino."
+          },
+          {
+            "name": "turma",
+            "in": "query",
+            "type": "integer",
+            "description": "Turma de origem ou de destino."
+          },
+          {
+            "name": "contrato",
+            "in": "query",
+            "type": "integer",
+            "description": "Contrato."
+          },
+          {
+            "name": "data_de",
+            "in": "query",
+            "type": "string",
+            "description": "Transferências a partir de (AAAA-MM-DD)."
+          },
+          {
+            "name": "data_ate",
+            "in": "query",
+            "type": "string",
+            "description": "Transferências até (AAAA-MM-DD)."
+          },
+          {
+            "name": "avancado",
+            "in": "query",
+            "type": "string",
+            "description": "Filtro avançado (JSON), com os campos de GET /turma_transferencia/filtros."
+          },
+          {
+            "name": "somente_total",
+            "in": "query",
+            "type": "string",
+            "description": "1 para devolver só a contagem."
+          },
+          {
+            "name": "colunas",
+            "in": "query",
+            "type": "string",
+            "description": "Colunas extras da grid (devolvidas como col_&lt;chave&gt;)."
+          },
+          {
+            "name": "ordem",
+            "in": "query",
+            "type": "string",
+            "description": "Ordenação em JSON: [{&quot;campo&quot;:&quot;data&quot;,&quot;ordem&quot;:&quot;desc&quot;}]. Padrão: mais recentes primeiro."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer",
+            "description": "Início da página."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "description": "Padrão 100; -1 para todos."
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Pedagogia - Transferências"
+        ],
+        "description": "Transfere o aluno: { controle (linha do aluno na turma de origem, de GET /origens), destino (turma), data (AAAA-MM-DD, padrão hoje; não futura, não antes da entrada na origem nem do início da turma de destino já iniciada), obs (motivo, obrigatório, até 5.000), confirmar }. A turma de destino é do mesmo curso e pacote, não encerrada e aceita matrícula. Turma lotada: 409 com <code>precisa_confirmar</code> (reenvie com confirmar). Numa transação: fecha a origem e põe o aluno no destino; <code>avisos</code> quando o destino já tem aulas lançadas a partir da data. 422 com todos os problemas; 403 sem a permissão 1062.02; log na transferência e nas duas turmas.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "controle": {
+                  "example": "any"
+                },
+                "destino": {
+                  "example": "any"
+                },
+                "data": {
+                  "example": "any"
+                },
+                "oreq": {
+                  "example": "any"
+                },
+                "confirmar": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/turma_transferencia/{id}/resumo": {
+      "get": {
+        "tags": [
+          "Pedagogia - Transferências"
+        ],
+        "description": "Prévia da transferência: os dados, os horários da turma de destino, quem transferiu pelo SAX Web e se dá para desfazer (<code>pode_desfazer</code> e <code>impedimentos_desfazer</code>). 404 se não existe ou é de turma de empresa não liberada.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/turma_transferencia/{id}/termo": {
+      "get": {
+        "tags": [
+          "Pedagogia - Transferências"
+        ],
+        "description": "Dados do \"Termo aditivo de transferência ao contrato\": a empresa da turma de origem, o aluno, o contratante (responsável financeiro do contrato ou o próprio aluno), as turmas, o curso e a data. 404 se não existe ou é de turma de empresa não liberada; 403 sem a permissão 1062.05.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/turma_transferencia/{id}": {
+      "get": {
+        "tags": [
+          "Pedagogia - Transferências"
+        ],
+        "description": "Transferência pelo número (a linha do aluno na turma de origem). 404 se não existe ou é de turma de empresa não liberada.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Pedagogia - Transferências"
+        ],
+        "description": "Altera a observação (motivo) da transferência: { obs } (obrigatória, até 5.000). 404 se não existe ou é de turma de empresa não liberada; 422 sem a observação; 403 sem a permissão 1062.03; log com o antes e o depois.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Pedagogia - Transferências"
+        ],
+        "description": "Desfaz uma ou várias transferências (ex.: <code>DELETE /turma_transferencia/3,7</code>): o aluno volta a ficar ativo na turma de origem e sai da de destino. Tudo ou nada: só enquanto o aluno está ativo no destino, sem chamada, nota nem reposição lá; senão 409 com o que impede (<code>bloqueados</code>). 403 sem a permissão 1062.04; log na transferência e nas duas turmas.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/extra_classe/filtros": {
+      "get": {
+        "tags": [
+          "Pedagogia - Atividades extra classe"
+        ],
+        "description": "Campos, operadores, opções e filtros prontos do filtro avançado da listagem de atividades extra classe.",
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/extra_classe/opcoes": {
+      "get": {
+        "tags": [
+          "Pedagogia - Atividades extra classe"
+        ],
+        "description": "Listas da tela: <code>tipos</code> (status com a opção \"Atividade extra classe\"), <code>salas</code> e <code>empresas</code> liberadas e <code>responsaveis</code> já usados.",
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/extra_classe/": {
+      "get": {
+        "tags": [
+          "Pedagogia - Atividades extra classe"
+        ],
+        "description": "Lista as atividades extra classe: tipo, responsável, capacidade, matrículas ativas, aulas, carga horária e andamento (SEM_AULAS, A_INICIAR, EM_ANDAMENTO, AULAS_ENCERRADAS ou CONCLUIDA). Resposta { total, data }. Filtro avançado inválido: 422.",
+        "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Descrição, tipo, responsável ou código."
+          },
+          {
+            "name": "concluido",
+            "in": "query",
+            "type": "string",
+            "description": "S ou N."
+          },
+          {
+            "name": "ativo",
+            "in": "query",
+            "type": "string",
+            "description": "S ou N."
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "type": "integer",
+            "description": "Tipo de atividade (status)."
+          },
+          {
+            "name": "responsavel",
+            "in": "query",
+            "type": "integer",
+            "description": "Responsável (colaborador)."
+          },
+          {
+            "name": "empresa",
+            "in": "query",
+            "type": "integer",
+            "description": "Empresa das salas."
+          },
+          {
+            "name": "sala",
+            "in": "query",
+            "type": "integer",
+            "description": "Sala."
+          },
+          {
+            "name": "avancado",
+            "in": "query",
+            "type": "string",
+            "description": "Filtro avançado (JSON), com os campos de GET /filtros."
+          },
+          {
+            "name": "somente_total",
+            "in": "query",
+            "type": "string",
+            "description": "1 para devolver só a contagem."
+          },
+          {
+            "name": "colunas",
+            "in": "query",
+            "type": "string",
+            "description": "Colunas extras da grid (devolvidas como col_&lt;chave&gt;)."
+          },
+          {
+            "name": "ordem",
+            "in": "query",
+            "type": "string",
+            "description": "Ordenação em JSON: [{&quot;campo&quot;:&quot;codigo&quot;,&quot;ordem&quot;:&quot;desc&quot;}]."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer",
+            "description": "Início da página."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "description": "Padrão 100; -1 para todos."
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Pedagogia - Atividades extra classe"
+        ],
+        "description": "Cadastra a atividade: { descricao, tipo, responsavel, capacidade (0 = sem limite), valor, permite_aluno, ativo, concluido, obs, aulas: [{ data, inicio, fim, sala }], confirmar }. Sala ocupada: 409 com <code>precisa_confirmar</code> (reenvie com confirmar). 422 com todos os problemas.",
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/extra_classe/{id}/resumo": {
+      "get": {
+        "tags": [
+          "Pedagogia - Atividades extra classe"
+        ],
+        "description": "Prévia da atividade: os dados, as próximas aulas, as matrículas ativas com presenças e faltas e a presença geral. 404 se não existe ou é de empresa não liberada.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/extra_classe/{id}/chamada": {
+      "get": {
+        "tags": [
+          "Pedagogia - Atividades extra classe"
+        ],
+        "description": "Chamada da atividade: as datas de aula (com ou sem chamada) e os alunos da data escolhida, com a presença já gravada. 422 se não há aula na data.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "data",
+            "in": "query",
+            "type": "string",
+            "description": "Data da aula (AAAA-MM-DD); padrão: a primeira sem chamada."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Pedagogia - Atividades extra classe"
+        ],
+        "description": "Grava ou corrige a chamada de uma data: { data, presencas: [{ matricula, presente (S ou N) }] }, com todas as matrículas ativas. Tudo ou nada. 422 com quem ficou sem marcação; o histórico da atividade guarda o antes e o depois.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "data": {
+                  "example": "any"
+                },
+                "presencas": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/extra_classe/{id}/pauta": {
+      "get": {
+        "tags": [
+          "Pedagogia - Atividades extra classe"
+        ],
+        "description": "Dados da pauta de chamada em branco: a atividade, a empresa, as aulas e as matrículas ativas.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/extra_classe/{id}": {
+      "get": {
+        "tags": [
+          "Pedagogia - Atividades extra classe"
+        ],
+        "description": "Atividade pelo código, com as aulas (<code>aulas</code>: data, início, fim, sala e se a data já tem chamada). 404 se não existe ou é de empresa não liberada.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Pedagogia - Atividades extra classe"
+        ],
+        "description": "Altera a atividade (mesmos campos do cadastro; a aula com <code>codigo</code> é alterada no lugar). Aula de data com chamada não sai nem muda de data (422). Sala ocupada: 409 com <code>precisa_confirmar</code>.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Pedagogia - Atividades extra classe"
+        ],
+        "description": "Exclui uma ou várias atividades (ex.: <code>DELETE /extra_classe/3,7</code>), com as aulas. Tudo ou nada: com matrícula ou chamada, 409 com os vínculos (o caminho é inativar ou concluir).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/extra_classe_matricula/filtros": {
+      "get": {
+        "tags": [
+          "Pedagogia - Matrículas extra classe"
+        ],
+        "description": "Campos, operadores, opções e filtros prontos do filtro avançado da listagem de matrículas.",
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/extra_classe_matricula/opcoes": {
+      "get": {
+        "tags": [
+          "Pedagogia - Matrículas extra classe"
+        ],
+        "description": "Listas da tela: <code>atividades</code> visíveis ao usuário e <code>tipos</code> de atividade.",
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/extra_classe_matricula/certificados/{ids}": {
+      "get": {
+        "tags": [
+          "Pedagogia - Matrículas extra classe"
+        ],
+        "description": "Dados dos certificados de conclusão (matrículas separadas por hífen ou vírgula, até 10): aluno, atividade, carga horária em minutos e empresa. 404 se alguma não existe ou não é visível ao usuário.",
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/extra_classe_matricula/": {
+      "get": {
+        "tags": [
+          "Pedagogia - Matrículas extra classe"
+        ],
+        "description": "Lista as matrículas das atividades extra classe: aluno, contato, atividade, presenças, faltas e % de presença. Resposta { total, data }. Filtro avançado inválido: 422.",
+        "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Aluno, CPF, atividade ou número da matrícula."
+          },
+          {
+            "name": "ativo",
+            "in": "query",
+            "type": "string",
+            "description": "S ou N (matrícula)."
+          },
+          {
+            "name": "concluido",
+            "in": "query",
+            "type": "string",
+            "description": "S ou N (atividade)."
+          },
+          {
+            "name": "atividade",
+            "in": "query",
+            "type": "integer",
+            "description": "Atividade."
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "type": "integer",
+            "description": "Tipo de atividade (status)."
+          },
+          {
+            "name": "pessoa",
+            "in": "query",
+            "type": "integer",
+            "description": "Aluno (cliente)."
+          },
+          {
+            "name": "avancado",
+            "in": "query",
+            "type": "string",
+            "description": "Filtro avançado (JSON), com os campos de GET /filtros."
+          },
+          {
+            "name": "somente_total",
+            "in": "query",
+            "type": "string",
+            "description": "1 para devolver só a contagem."
+          },
+          {
+            "name": "colunas",
+            "in": "query",
+            "type": "string",
+            "description": "Colunas extras da grid (devolvidas como col_&lt;chave&gt;)."
+          },
+          {
+            "name": "ordem",
+            "in": "query",
+            "type": "string",
+            "description": "Ordenação em JSON: [{&quot;campo&quot;:&quot;codigo&quot;,&quot;ordem&quot;:&quot;desc&quot;}]."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer",
+            "description": "Início da página."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "description": "Padrão 100; -1 para todos."
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Pedagogia - Matrículas extra classe"
+        ],
+        "description": "Matricula: { atividade, pessoa (cliente), ativo, obs, confirmar }. Atividade ativa e não concluída, sem outra matrícula ativa da pessoa (422). Atividade lotada: 403 sem a 463.08; com ela, 409 com <code>precisa_confirmar</code> (reenvie com confirmar).",
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/extra_classe_matricula/{id}/resumo": {
+      "get": {
+        "tags": [
+          "Pedagogia - Matrículas extra classe"
+        ],
+        "description": "Prévia da matrícula: aluno, atividade e a presença em cada aula. 404 se não existe ou não é visível ao usuário.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/extra_classe_matricula/{id}": {
+      "get": {
+        "tags": [
+          "Pedagogia - Matrículas extra classe"
+        ],
+        "description": "Matrícula pelo número. 404 se não existe ou não é visível ao usuário.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Pedagogia - Matrículas extra classe"
+        ],
+        "description": "Altera a matrícula (mesmos campos). Com chamada, não troca o aluno nem a atividade (422). Reativar em atividade lotada segue a regra da inclusão.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Pedagogia - Matrículas extra classe"
+        ],
+        "description": "Exclui uma ou várias matrículas (ex.: <code>DELETE /extra_classe_matricula/3,7</code>). Tudo ou nada: com chamada, 409 (o caminho é inativar).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
           "403": {
             "description": "Forbidden"
           },
@@ -107983,6 +110942,12 @@
       "name": "Fiscal - Créditos de CBS/IBS"
     },
     {
+      "name": "Fiscal - DARF da CBS"
+    },
+    {
+      "name": "Fiscal - Débitos de CBS"
+    },
+    {
       "name": "Fiscal - Documentos fiscais recebidos"
     },
     {
@@ -108040,10 +111005,22 @@
       "name": "Parâmetros - Parâmetros da API"
     },
     {
+      "name": "Pedagogia - Aluno x presença"
+    },
+    {
+      "name": "Pedagogia - Atividades extra classe"
+    },
+    {
+      "name": "Pedagogia - Avaliações"
+    },
+    {
       "name": "Pedagogia - Cursos"
     },
     {
       "name": "Pedagogia - Disciplinas"
+    },
+    {
+      "name": "Pedagogia - Matrículas extra classe"
     },
     {
       "name": "Pedagogia - Pacotes"
@@ -108052,10 +111029,16 @@
       "name": "Pedagogia - Pautas de chamada"
     },
     {
+      "name": "Pedagogia - Reposições"
+    },
+    {
       "name": "Pedagogia - Salas de aula"
     },
     {
       "name": "Pedagogia - Sub-pacotes"
+    },
+    {
+      "name": "Pedagogia - Transferências"
     },
     {
       "name": "Pedagogia - Turmas"

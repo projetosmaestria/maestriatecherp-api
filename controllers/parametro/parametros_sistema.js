@@ -11,6 +11,7 @@ const statusEmpresa = require('../../services/parametro/status_empresa');
 const crmParametros = require('../../services/parametro/crm_parametros');
 const notaDebitoParametros = require('../../services/vendas/nota_debito_antecipacao/parametros');
 const pedagogicoParametros = require('../../services/parametro/pedagogico_parametros');
+const parametrosCadastro = require('../../services/fiscal/darf_cbs/parametros');
 
 /*
  * Tela Parâmetros > Parâmetros do sistema (SAX Web): parâmetros do desktop usados pelas telas do SAX Web, por
@@ -67,7 +68,7 @@ function legivel(def, v) {
 	if (def.tipo === 'texto') return v === null || v === undefined ? '' : String(v);
 	if (def.tipo === 'transacoes_ranque') return parametrosRanque.listaTransacoes(v).map((x) => x.replace('-', '/')).join(', ') || 'Todas as de venda';
 	if (def.tipo === 'data') return dataIso(v) ? dataIso(v).split('-').reverse().join('/') : '';
-	if (def.tipo === 'transacao' || def.tipo === 'serie' || def.tipo === 'tipo_recebimento') return Number(v) > 0 ? String(Number(v)) : 'Em branco';
+	if (def.tipo === 'transacao' || def.tipo === 'serie' || def.tipo === 'tipo_recebimento' || def.tipo === 'cadastro') return Number(v) > 0 ? String(Number(v)) : 'Em branco';
 	if (def.tipo === 'status') return Number(v) > 0 ? String(Number(v)) : 'Nenhum';
 	if (def.tipo === 'etiqueta_modelo') return Number(v) > 0 ? String(Number(v)) : (def.etiqueta && def.etiqueta.padraoTexto) || 'Modelo padrão de faturamento';
 	if (def.tipo === 'status_lista') return listaCodigos(v).length ? listaCodigos(v).join(', ') : 'Todos os status';
@@ -163,6 +164,11 @@ function validar(cat, body) {
 			// Código de um tipo de recebimento com a integração do PIX (conferido em gravarEmpresa); vazio ou 0 = em branco (NULL)
 			v = v === null || String(v).trim() === '' ? 0 : Number(v);
 			if (!Number.isInteger(v) || v < 0 || v > def.max) { problemas.push(`${def.rotulo}: escolha um tipo de recebimento da lista`); continue; }
+			if (v === 0) v = null;
+		} else if (def.tipo === 'cadastro') {
+			// Código de um cadastro (lista em services/fiscal/darf_cbs/parametros.js, conferido em gravarEmpresa); vazio ou 0 = em branco (NULL)
+			v = v === null || String(v).trim() === '' ? 0 : Number(v);
+			if (!Number.isInteger(v) || v < 0 || v > def.max) { problemas.push(`${def.rotulo}: escolha um item da lista`); continue; }
 			if (v === 0) v = null;
 		} else if (def.tipo === 'crm_vinculo' || def.tipo === 'ped_vinculo') {
 			// Código de um cadastro do CRM ou do Pedagógico (conferido em gravarEmpresa); vazio ou 0 = em branco (NULL)
@@ -452,7 +458,7 @@ module.exports.empresa = async function (req, res) {
 		const login = await parametrosCliente.empresaDoLogin();
 		const web = await valoresWeb(cat, [filial]);
 		res.json({
-			assuntos: await pedagogicoParametros.comOpcoes(await pedagogicoParametros.semAssuntoSeAusente(await crmParametros.comOpcoes(await comOpcoesDeStatus(await comOpcoesDeEtiqueta(await comOpcoesDeTipoRecebimento(await comOpcoesDeTransacao(assuntosDo('empresa'), filial, web(filial)), filial, web(filial)), filial, web(filial)), { ...linha, ...web(filial) }), filial, web(filial))), web(filial)),
+			assuntos: await pedagogicoParametros.comOpcoes(await pedagogicoParametros.semAssuntoSeAusente(await crmParametros.comOpcoes(await comOpcoesDeStatus(await comOpcoesDeEtiqueta(await comOpcoesDeTipoRecebimento(await parametrosCadastro.comOpcoes(await comOpcoesDeTransacao(assuntosDo('empresa'), filial, web(filial)), filial, web(filial)), filial, web(filial)), filial, web(filial)), { ...linha, ...web(filial) }), filial, web(filial))), web(filial)),
 			filial: linha.filial, nome: linha.nome || linha.razao_social,
 			valores: semSegredos(cat, normalizar(cat, { ...linha, ...web(filial) })), filial_login: login ? login.filial : null,
 		});
@@ -566,6 +572,8 @@ module.exports.gravarEmpresa = async function (req, res) {
 				problemas.push(`${cat[chave].rotulo}: o tipo de recebimento ${v} não tem o PIX do Sicredi nem um convênio ativo do Sicoob, Inter ou Itaú nesta empresa`);
 			}
 		}
+		// Cadastro escolhido numa lista (tipo 'cadastro', ex.: fornecedor da Receita do DARF da CBS)
+		(await parametrosCadastro.conferir(cat, valores, filial, antes)).forEach((e) => problemas.push(e));
 		// Modelo de etiqueta (tipo 'etiqueta_modelo'): da origem (e unidade) do parâmetro, ativo, de todas as empresas ou desta
 		for (const [chave, v] of Object.entries(valores)) {
 			if (cat[chave].tipo !== 'etiqueta_modelo' || !v) continue;

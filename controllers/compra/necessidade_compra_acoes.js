@@ -215,6 +215,8 @@ async function orcamentos(req, res) {
 					const lista = await vinculo.vincularPelaNecessidade(req, { orcamento: codigo, filial: inteiro(corpo.filial), produtos: x.g.itens.map((i) => i.produto) }, transaction);
 					gerados[gerados.length - 1].solicitacoes = lista.map((s) => s.codigo);
 					ligadas.push({ codigo, lista });
+					const retrabalho = await require('../../services/ppcp/retrabalho_vinculos').propagarParaOrcamento(codigo, lista, transaction);
+					if (retrabalho) x.preparado.log.retrabalho = retrabalho.texto;
 				}
 			}
 		});

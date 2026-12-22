@@ -8,6 +8,7 @@ const estoque = require('../../services/estoque/movimento');
 const { compilar, ErroFiltro } = require('../../utils/filtro_avancado');
 const colunasGrid = require('../../utils/colunas_grid');
 const filtrosOrcamento = require('./orcamento_compra_filtros');
+const retrabalhoVinculos = require('../../services/ppcp/retrabalho_vinculos');
 const regras = require('./orcamento_compra_regras');
 const notificacao = require('../../utils/notificacao');
 const seloAvaliacao = require('../../services/compras/avaliacao_fornecedor/selo');
@@ -348,7 +349,8 @@ module.exports.read = async function (req, res) {
 			       c.FORMA_PAGAMENTO AS forma_pagamento_codigo, c.QTDE_PGTO AS qtde_parcelas, c.PRIMEIRO_PGTO AS primeiro_pgto,
 			       c.INTERVALO_PGTO AS intervalo_pgto, c.DEPART AS centro_custo_codigo, cc.NOME AS centro_custo_nome,
 			       c.SETOR AS setor_codigo, se.NOME AS setor_nome, NULLIF(TRIM(c.NUMERO_PEDIDO_FORNECEDOR), '') AS numero_pedido_fornecedor,
-			       c.status AS status_codigo, st.DESCRICAO AS status_nome, st.COR AS status_cor, c.DESTACAR AS destacar
+			       c.status AS status_codigo, st.DESCRICAO AS status_nome, st.COR AS status_cor, c.DESTACAR AS destacar,
+			       c.RETRABALHO_ID AS retrabalho_id, ${retrabalhoVinculos.SQL.texto('c')} AS retrabalho_texto
 			  FROM ${P()}_principal.cad_comp c
 			  LEFT JOIN ${P()}_principal.empresas e ON e.FILIAL = c.FILIAL
 			  LEFT JOIN ${P()}_publico.cad_forn f ON f.CODIGO = c.FORNECEDOR
@@ -711,7 +713,7 @@ const LOG_CADASTRO = {
 	entidade: 'Orçamento de compra',
 	rotulos: {
 		empresa: 'Empresa', fornecedor: 'Fornecedor', comprador: 'Comprador', solicitante: 'Solicitante', setor: 'Setor de estoque',
-		centro_custo: 'Centro de custo', status: 'Status', data_recebimento: 'Previsão de entrega', contato: 'Contato',
+		retrabalho: 'Retrabalho', centro_custo: 'Centro de custo', status: 'Status', data_recebimento: 'Previsão de entrega', contato: 'Contato',
 		numero_pedido_fornecedor: 'Nº do pedido no fornecedor', tipo_frete: 'Frete', valor_frete: 'Valor do frete',
 		outras_despesas: 'Outras despesas', forma_pagamento: 'Forma de pagamento', tipo_recebimento: 'Tipo de pagamento',
 		observacoes: 'Observações', itens: 'Produtos', servicos: 'Serviços', parcelas: 'Parcelas', total_geral: 'Total geral',
@@ -898,7 +900,7 @@ async function nomesPorCodigo(sql, codigos) {
  * produtos = Σ quantidade × unitário; desconto = Σ desconto dos itens; total = produtos − desconto + frete +
  * outras despesas. O frete é rateado nos itens pelo valor. As parcelas precisam somar o total.
  */
-async function montarOrcamento(corpo, { unitarioZero = false } = {}) {
+async function montarOrcamento(corpo, { unitarioZero = false, req = null, retrabalhoAtual = 0 } = {}) {
 	const erros = [];
 	const b = corpo || {};
 	const inteiro = (v) => parseInt(v, 10) || 0;
@@ -928,6 +930,10 @@ async function montarOrcamento(corpo, { unitarioZero = false } = {}) {
 	// Parâmetros da empresa do orçamento (VER_INATIVO, VER_REPETIDO, UNIT_ZERADO) e do sistema (AGRUPA_PRODUTOS_VENDA, APROVAR_ORCAMENTO_COMPRA_AUTOMA)
 	const param = await regras.parametros(d.filial);
 	if (!d.tipo_frete) { erros.push('Frete: opção inválida.'); d.tipo_frete = 'S'; }
+	// Retrabalho vinculado (opcional): fora do corpo (aplicativo, cotação), a alteração mantém o gravado
+	const retrabalho = await retrabalhoVinculos.validar(req, b.retrabalho_id, { atual: retrabalhoAtual });
+	if (retrabalho.erro) erros.push(retrabalho.erro);
+	d.retrabalho_id = retrabalho.valor;
 	if (d.tipo_frete === 'S' && d.valor_frete > 0) erros.push('Valor do frete: escolha quem paga o frete ou deixe o valor zerado.');
 
 	const [empresas, fornecedores, colaboradores, setores, centros, status, formas, tipos] = await Promise.all([
@@ -1065,6 +1071,7 @@ async function montarOrcamento(corpo, { unitarioZero = false } = {}) {
 		numero_pedido_fornecedor: d.numero_pedido_fornecedor, tipo_frete: FRETES[d.tipo_frete], valor_frete: moedaBr(d.valor_frete),
 		outras_despesas: moedaBr(d.outras_despesas), forma_pagamento: nome(formas, d.forma_pagamento),
 		tipo_recebimento: parcelas.length ? nome(tipos, d.tipo_recebimento) : '', observacoes: d.observacoes,
+		...(d.retrabalho_id !== undefined ? { retrabalho: ((await retrabalhoVinculos.resumo(d.retrabalho_id)) || {}).texto || '' } : {}),
 		itens: descreverItens(itens.map((i) => ({ produto: i.produto, nome: i.nome, quantidade: i.quantidade, sigla: i.unidade.sigla, unitario: i.unitario, desconto: i.desconto }))),
 		servicos: descreverServicos(servicos),
 		parcelas: descreverParcelas(parcelas), total_geral: moedaBr(totalGeral),
@@ -1100,7 +1107,8 @@ async function orcamentoParaLog(codigo, transaction, visivel = '') {
 		       c.status, st.DESCRICAO AS status_nome, DATE_FORMAT(c.DATA_RECEB, '%Y-%m-%d') AS data_recebimento, TRIM(c.CONTATO) AS contato,
 		       TRIM(c.NUMERO_PEDIDO_FORNECEDOR) AS numero_pedido_fornecedor, c.FRETE AS tipo_frete, c.VALOR_FRETE AS valor_frete,
 		       c.OUTRAS_DESPESAS AS outras_despesas, c.FORMA_PAGAMENTO, fp.DESCRICAO AS forma_pagamento,
-		       CONVERT(c.OBSERVACOES USING latin1) AS observacoes, c.TOTAL_GERAL AS total_geral, c.SITUACAO AS situacao
+		       CONVERT(c.OBSERVACOES USING latin1) AS observacoes, c.TOTAL_GERAL AS total_geral, c.SITUACAO AS situacao,
+		       c.RETRABALHO_ID AS retrabalho_id, ${retrabalhoVinculos.SQL.texto('c')} AS retrabalho_texto
 		  FROM ${P()}_principal.cad_comp c
 		  LEFT JOIN ${P()}_principal.empresas e ON e.FILIAL = c.FILIAL
 		  LEFT JOIN ${P()}_publico.cad_forn f ON f.CODIGO = c.FORNECEDOR
@@ -1133,6 +1141,7 @@ async function orcamentoParaLog(codigo, transaction, visivel = '') {
 			valor_frete: moedaBr(c.valor_frete), outras_despesas: moedaBr(c.outras_despesas), forma_pagamento: nome(c.FORMA_PAGAMENTO, c.forma_pagamento),
 			tipo_recebimento: parcelas.length ? nome(parcelas[0].tipo, parcelas[0].tipo_nome) : '',
 			observacoes: String(c.observacoes || '').replace(/\0/g, '').trim(),
+			retrabalho: c.retrabalho_texto || '',
 			itens: descreverItens(itens), servicos: descreverServicos(servicos.map((x) => ({ ...x, nome: x.descricao }))),
 			parcelas: descreverParcelas(parcelas), total_geral: moedaBr(c.total_geral),
 		},
@@ -1197,6 +1206,7 @@ function colunasCabecalho(d) {
 		OUTRAS_DESPESAS: d.outras_despesas, TOTAL_PRODUTOS: d.totalProdutos, DESC_PROD: d.descontoProdutos,
 		TOTAL_SERVICOS: d.totalServicos || 0, DESC_SERV: d.descontoServicos || 0, TOTAL_GERAL: d.totalGeral,
 		OBSERVACOES: Buffer.from(d.observacoes, 'latin1'),
+		...(d.retrabalho_id !== undefined ? { RETRABALHO_ID: d.retrabalho_id } : {}),
 	};
 }
 
@@ -1217,7 +1227,7 @@ function responderErros(res, erros) {
 async function prepararInclusao(req, corpo, opcoes = {}) {
 	// opcoes.unitarioZero: aceita unitário zerado mesmo com UNIT_ZERADO = N (orçamentos gerados pela Necessidade de compra,
 	// que nascem sem preço para o comprador negociar; decisão de 12/11/2026). Nunca vem do corpo da requisição.
-	const preparado = await montarOrcamento(corpo, opcoes);
+	const preparado = await montarOrcamento(corpo, { ...opcoes, req });
 	preparado.erros.push(...(await conferirAcesso(req, preparado.dados)));
 	return preparado;
 }
@@ -1265,7 +1275,8 @@ module.exports.alterar = async function (req, res) {
 		const servicosAtuais = codigo ? await servicosDoOrcamento(codigo) : [];
 		const corpo = { ...(req.body || {}), _servicos_atuais: servicosAtuais.map((x) => x.servico) };
 		if (!Array.isArray(corpo.servicos)) corpo.servicos = servicosAtuais.map(({ servico, quantidade, unitario, desconto, aprovado }) => ({ servico, quantidade, unitario, desconto, aprovado }));
-		const { erros, dados, log } = await montarOrcamento(corpo);
+		const [gravado] = codigo ? await consultar(`SELECT RETRABALHO_ID AS retrabalho FROM ${P()}_principal.cad_comp WHERE CODIGO = :codigo`, { codigo }) : [];
+		const { erros, dados, log } = await montarOrcamento(corpo, { req, retrabalhoAtual: gravado && gravado.retrabalho });
 		erros.push(...(await conferirAcesso(req, dados)));
 		if (erros.length) return responderErros(res, erros);
 
@@ -1279,6 +1290,7 @@ module.exports.alterar = async function (req, res) {
 				return { status: 409, message: `O orçamento ${codigo} não está mais em aberto (situação: ${SITUACOES[atual.situacao] || atual.situacao}) e não pode ser alterado.` };
 			}
 			antes = atual.log;
+			if (log.retrabalho === undefined) log.retrabalho = antes.retrabalho;
 			await db_principal.query(
 				`UPDATE ${P()}_principal.cad_comp SET ${Object.keys(colunas).map((n) => `${n} = :${n}`).join(', ')} WHERE CODIGO = :codigo AND SITUACAO = 'EA'`,
 				{ replacements: { ...colunas, codigo }, transaction });

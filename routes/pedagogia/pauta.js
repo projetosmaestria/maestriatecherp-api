@@ -140,7 +140,7 @@ router.post('/:id/disciplina/estornar', verificarjwt, exigir('1059.04'), (req, r
 router.get('/:id/turmas_reposicao', verificarjwt, exigir('1059.06'), (req, res) => {
     /* #swagger.tags = ['Pedagogia - Pautas de chamada'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Onde repor a aula: { turmas: do mesmo curso (empresas liberadas, não encerradas), com a próxima aula prevista da mesma disciplina e os dias de aula; salas: das empresas liberadas, as da empresa da aula primeiro }.` */
+    /* #swagger.description = `Onde repor a aula: { turmas: do mesmo curso (empresas liberadas, não encerradas), com a próxima aula prevista da mesma disciplina, os dias de aula e o <code>bloqueio</code> quando não podem receber (status fora dos parâmetros 01/02 do Pedagógico ou a aula perdida já dada); salas: das empresas liberadas, as da empresa da aula primeiro }.` */
     acoes.turmasReposicao(req, res);
 });
 
@@ -161,14 +161,14 @@ router.delete('/:id/chamada/:controle/justificativa', verificarjwt, exigir('1059
 router.post('/:id/chamada/:controle/reposicao', verificarjwt, exigir('1059.06'), (req, res) => {
     /* #swagger.tags = ['Pedagogia - Pautas de chamada'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Agenda a reposição da falta: { tipo: OUTRA_TURMA|DIA_ESPECIAL, turma (em outra turma: mesmo curso), data, hora_inicio, hora_fim, professor, sala, justificativa }. Em outra turma, professor, sala e horário vêm do horário da turma no dia quando não informados. Registra no histórico do aluno. 409 se já tem reposição; 422 com a lista dos problemas.` */
+    /* #swagger.description = `Agenda a reposição da falta: { tipo: OUTRA_TURMA|DIA_ESPECIAL, turma (em outra turma: mesmo curso), data, hora_inicio, hora_fim, professor, sala, justificativa }. Em outra turma: mesmo curso, status que recebe reposição (parâmetros 01/02 do Pedagógico) e sem ter dado a aula perdida; professor, sala e horário vêm do horário da turma no dia quando não informados. A data não pode ser antes da aula perdida. Registra no histórico do aluno. Resposta com <code>avisos</code> de agenda (professor ou sala ocupados, não bloqueia). 409 se já tem reposição; 422 com a lista dos problemas (inclusive falta justificada).` */
     acoes.agendarReposicao(req, res);
 });
 
 router.put('/:id/chamada/:controle/reposicao', verificarjwt, exigir('1059.06'), (req, res) => {
     /* #swagger.tags = ['Pedagogia - Pautas de chamada'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Presença do aluno na reposição: { presente: S|N|vazio }. Reposição com presença vale como presença; faltas e status do contrato são refeitos.` */
+    /* #swagger.description = `Presença do aluno na reposição: { presente: S|N|vazio }, só a partir do dia da reposição. Reposição com presença vale como presença; faltas e status do contrato são refeitos.` */
     acoes.presencaReposicao(req, res);
 });
 

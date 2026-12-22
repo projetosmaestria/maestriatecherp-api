@@ -394,6 +394,30 @@ describe('Rotas', () => {
         expect(r.corpo.message).toMatch(/não são enviadas pela integração/);
     });
 
+    test('histórico da configuração: códigos com o nome, listas com o texto da tela, nome lido uma vez para antes e depois', async () => {
+        regras.push([/FROM teste_publico\.cad_vend WHERE CODIGO/, (r) => (r.c === 3 ? [{ nome: 'Ana Vendas' }] : [])]);
+        regras.push([/FROM teste_principal\.setores WHERE CODIGO/, (r) => [{ nome: `Setor ${r.c}` }]]);
+        regras.push([/FROM teste_principal\.transacoes WHERE FILIAL = :e/, (r) => (r.e === 1 ? [{ nome: 'Venda Full' }] : [])]);
+        regras.push([/FROM teste_financeiro\.tip_rece/, () => { throw new Error('falhou'); }]);
+        const { paraLog, leitorDeNomes } = ctlConf._interno;
+        const base = {
+            configurado: true, empresa_id: 1, ativo: 'S', processado_por: 'WEB', calculo_estoque: 'ESTOQUE_REAL', pagos_como: 'ORCAMENTO',
+            vendedor_padrao_id: 3, transacao_full_id: 8, tipo_recebimento_padrao_id: 4, transportadora_padrao_id: null, importar_pagos: 'S',
+            setores: [1, 2], vendedores: [{ marketplace: 'MERCADO_LIVRE', tipo_anuncio: 'MERCADOLIVRE_PREMIUM', vendedor: 3 }, { marketplace: 'SHOPEE', tipo_anuncio: 'TODOS', vendedor: 9 }],
+        };
+        const nomes = leitorDeNomes(1);
+        const r = await paraLog(base, {}, nomes);
+        expect(r).toMatchObject({
+            processado_por: 'MaestriaTech', calculo_estoque: 'Estoque real (fórmula do sistema)', pagos_como: 'Orçamento', importar_pagos: 'S',
+            vendedor_padrao_id: '3 - Ana Vendas', transacao_full_id: '8 - Venda Full', tipo_recebimento_padrao_id: '4', transportadora_padrao_id: '',
+            setores: '1 - Setor 1, 2 - Setor 2', vendedores: 'MERCADO_LIVRE (Mercado Livre premium) → 3 - Ana Vendas, SHOPEE → 9',
+        });
+        const consultas = executadas.length;
+        expect(await paraLog(base, {}, nomes)).toEqual(r);
+        expect(executadas.length).toBe(consultas);
+        expect(await paraLog({ configurado: false })).toBeNull();
+    });
+
     test('configuração: ligar pela web sem token, tipo de recebimento e setores dá 422 com a lista', async () => {
         const r = await pedir(ctlConf.salvar, { params: { id: '1' }, body: { ativo: 'S', processado_por: 'WEB', importar_pagos: 'S', integrar_preco: 'N' } });
         expect(r.status).toBe(422);

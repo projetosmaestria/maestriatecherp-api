@@ -203,7 +203,7 @@ module.exports.resumo = async function (req, res) {
 			       c.COMPRADOR comprador_codigo, COALESCE(NULLIF(TRIM(v.NOME), ''), v.APELIDO) comprador_nome,
 			       c.SOLICITANTE solicitante_codigo, COALESCE(NULLIF(TRIM(s.NOME), ''), s.APELIDO) solicitante_nome,
 			       COALESCE(NULLIF(TRIM(a.NOME), ''), a.APELIDO) aprovador_nome, fp.DESCRICAO forma_pagamento,
-			       st.DESCRICAO status_nome, st.COR status_cor
+			       st.DESCRICAO status_nome, st.COR status_cor, c.RETRABALHO_ID retrabalho
 			  FROM ${PRI()}.cad_comp c
 			  LEFT JOIN ${PRI()}.empresas e ON e.FILIAL = c.FILIAL
 			  LEFT JOIN ${PUB()}.cad_forn f ON f.CODIGO = c.FORNECEDOR
@@ -263,6 +263,7 @@ module.exports.resumo = async function (req, res) {
 			},
 			comprador: c.comprador_codigo ? { codigo: c.comprador_codigo, nome: c.comprador_nome || '' } : null,
 			solicitante: c.solicitante_codigo ? { codigo: c.solicitante_codigo, nome: c.solicitante_nome || '' } : null,
+			retrabalho: n(c.retrabalho) ? await require('../../services/ppcp/retrabalho_vinculos').resumo(c.retrabalho) : null,
 			contato: c.contato || '', numero_pedido_fornecedor: c.numero_pedido_fornecedor || '',
 			data_cadastro: base.data_cadastro, data_pedido: base.data_pedido, data_cancelamento: base.data_cancelamento,
 			entrega: { data: base.data_recebimento, hora: base.hora_recebimento && base.hora_recebimento !== '00:00' ? base.hora_recebimento : '', info: base.info_entrega || '' },
@@ -671,7 +672,7 @@ module.exports.cancelar = async function (req, res) {
 // que o cadastro do SAX Web exige para editar o orçamento novo
 const COLUNAS_CABECALHO = ['FILIAL', 'FORNECEDOR', 'QTDE_PGTO', 'PRIMEIRO_PGTO', 'INTERVALO_PGTO', 'DIA_INTERVALO', 'DATA_RECEB', 'TOTAL_PRODUTOS', 'TOTAL_SERVICOS',
 	'DESC_PROD', 'DESC_SERV', 'BASE_IPI', 'TOTAL_IPI', 'TOTAL_GERAL', 'OBSERVACOES', 'OBSERVACOES2', 'CONTATO', 'COMPRADOR', 'DESTACAR', 'FRETE',
-	'TRANSPORTADORA', 'PLACA', 'ESTADO', 'MARCA', 'NUMERO', 'OUTRAS_DESPESAS', 'VALOR_FRETE', 'SETOR', 'DEPART', 'FORMA_PAGAMENTO', 'SOLICITANTE'];
+	'TRANSPORTADORA', 'PLACA', 'ESTADO', 'MARCA', 'NUMERO', 'OUTRAS_DESPESAS', 'VALOR_FRETE', 'SETOR', 'DEPART', 'FORMA_PAGAMENTO', 'SOLICITANTE', 'RETRABALHO_ID'];
 const COLUNAS_PRODUTO = ['SEQUENCIA', 'PRODUTO', 'GRADE', 'UNIDADE', 'ITEM_UNID', 'FATOR_VAL', 'FATOR_QTDE', 'QUANTIDADE', 'UNITARIO', 'CUSTO_MEDIO', 'ULT_CUSTO',
 	'REGRA_IPI', 'CST_IPI', 'TIPO_TRIBUT_IPI', 'ALIQ_VAL_IPI', 'FRETE_IPI', 'JUST_IPI', 'JUST_ICMS', 'JUST_SUBST', 'DESCONTO', 'APROVADO', 'COMPLEMENTO', 'CST', 'FRETE'];
 
