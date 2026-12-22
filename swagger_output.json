@@ -36087,6 +36087,191 @@
         ]
       }
     },
+    "/relatorio_rateios/opcoes": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Relatório de rateios: agrupamentos (projeto e atividade só com o módulo de projetos), naturezas liberadas (recebimentos com a 102.33, pagamentos com a 115.21), tipos de data, situações, títulos agrupados, empresas liberadas ao usuário e o período padrão. Exige 102.33 ou 115.21.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/relatorio_rateios/filtros": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Relatório de rateios: campos do filtro avançado (título, cliente e fornecedor, linha do rateio, valores e datas) com as opções das listas e os filtros prontos. Exige 102.33 ou 115.21.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/relatorio_rateios/": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Relatório de rateios: linhas do rateio dos títulos a receber e a pagar, com o valor e o percentual gravados, analítico (uma linha por linha do rateio, com o subtotal do grupo) ou sintético (uma linha por grupo). Recebimentos e pagamentos são totalizados separados. O campo diferente marca o título em que a soma do rateio não fecha com o valor. Exige 102.33 (mostra os recebimentos) ou 115.21 (mostra os pagamentos); valem as empresas liberadas e a visibilidade das listagens de Recebimentos e de Pagamentos.",
+        "parameters": [
+          {
+            "name": "tipo",
+            "in": "query",
+            "type": "string",
+            "description": "analitico (padrão) | sintetico"
+          },
+          {
+            "name": "agrupar",
+            "in": "query",
+            "type": "string",
+            "description": "nenhum (padrão) | plano_financeiro | centro_custo | projeto | atividade | pessoa | empresa"
+          },
+          {
+            "name": "naturezas",
+            "in": "query",
+            "type": "string",
+            "description": "recebimentos, pagamentos separados por vírgula (padrão: as liberadas)"
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "type": "string",
+            "description": "todas (padrão) | abertos | baixados"
+          },
+          {
+            "name": "titulos",
+            "in": "query",
+            "type": "string",
+            "description": "gerados (padrão: sem os agrupados em outro título) | originais (só os agrupados em outro) | todos"
+          },
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer"
+          },
+          {
+            "name": "cliente",
+            "in": "query",
+            "type": "integer",
+            "description": "Sozinho, deixa só os recebimentos do cliente"
+          },
+          {
+            "name": "fornecedor",
+            "in": "query",
+            "type": "integer",
+            "description": "Sozinho, deixa só os pagamentos ao fornecedor"
+          },
+          {
+            "name": "tipo_data",
+            "in": "query",
+            "type": "string",
+            "description": "lancamento (padrão) | vencimento | pagamento"
+          },
+          {
+            "name": "data_inicial",
+            "in": "query",
+            "type": "string",
+            "format": "date"
+          },
+          {
+            "name": "data_final",
+            "in": "query",
+            "type": "string",
+            "format": "date"
+          },
+          {
+            "name": "nome",
+            "in": "query",
+            "type": "string",
+            "description": "R = razão social | F = nome fantasia em destaque"
+          },
+          {
+            "name": "avancado",
+            "in": "query",
+            "type": "string",
+            "description": "Filtro avançado (JSON); 422 se inválido"
+          },
+          {
+            "name": "colunas",
+            "in": "query",
+            "type": "string",
+            "description": "Colunas do analítico (GET /grid_preferencia/relatorio_rateios)"
+          },
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Busca no cliente/fornecedor, documento, plano, centro de custo e projeto"
+          },
+          {
+            "name": "ordem",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "direcao",
+            "in": "query",
+            "type": "string",
+            "description": "asc | desc"
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "description": "Até 500; -1 = exportação"
+          },
+          {
+            "name": "somente_total",
+            "in": "query",
+            "type": "integer",
+            "description": "1 = só a quantidade de linhas"
+          }
+        ],
+        "responses": {
+          "0": {
+            "description": ""
+          },
+          "5": {
+            "description": ""
+          },
+          "200": {
+            "description": "OK"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/analise_centro_custo/opcoes": {
       "get": {
         "tags": [
