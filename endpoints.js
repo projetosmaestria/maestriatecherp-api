@@ -300,6 +300,11 @@ module.exports = function (app) {
     // Mala direta de clientes (Utilitários > Etiquetas > 086 - Clientes): listagem; o PDF sai por /etiquetas/gerar (origem CLIENTE)
     app.use('/mala_direta/clientes', require('./routes/mala_direta/clientes'));
     app.use('/mala_direta/produtos', require('./routes/mala_direta/produtos'));
+    app.use('/mala_direta/faturamentos', require('./routes/mala_direta/faturamentos'));
+    app.use('/mala_direta/grades', require('./routes/mala_direta/grades'));
+    app.use('/mala_direta/veiculos', require('./routes/mala_direta/veiculos'));
+    app.use('/mala_direta/pedidos', require('./routes/mala_direta/pedidos'));
+    app.use('/mala_direta/series_lotes', require('./routes/mala_direta/series_lotes'));
     app.use('/modelo_produto', require('./routes/vendas/modelo_produto'));
     app.use('/produto_alteracao', require('./routes/vendas/produto_alteracao'));
     app.use('/servico', require('./routes/compra/servico'));

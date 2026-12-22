@@ -48,8 +48,12 @@ const PERMISSOES = {
 	'1039.05': ['Estoque &gt; 1039 - Endereços', 'Relatórios e etiquetas (1039.05)'],
 	'086.01': ['Utilitários &gt; Etiquetas &gt; 086 - Clientes', 'Acessar (086.01)'],
 	'023.01': ['Utilitários &gt; Etiquetas &gt; 023 - Produtos', 'Acessar (023.01)'],
+	'018.01': ['Utilitários &gt; Etiquetas &gt; 018 - Grades', 'Acessar (018.01)'],
+	'349.01': ['Utilitários &gt; Etiquetas &gt; 349 - Série/Lotes', 'Acessar (349.01)'],
+	'318.01': ['Utilitários &gt; Etiquetas &gt; 318 - Veículos', 'Acessar (318.01)'],
 };
-const GERAR = { PEDIDO: ['322.01', '017.27'], CAIXA: ['322.01', '017.27'], FATURAMENTO: ['112.01', '033.11'], ENDERECO: ['1039.05'], CLIENTE: ['086.01'], PRODUTO: ['023.01'] };
+const GERAR = { PEDIDO: ['322.01', '017.27'], CAIXA: ['322.01', '017.27'], FATURAMENTO: ['112.01', '033.11'], ENDERECO: ['1039.05'], CLIENTE: ['086.01'], PRODUTO: ['023.01'], GRADE: ['018.01'], SERIE_LOTE: ['349.01'], VEICULO: ['318.01'] };
+const LISTA_ORIGENS = Object.keys(GERAR).join(', ').replace(/, (\w+)$/, ' ou $1');
 const CONFIGURAR = ['085.01', '085.02', '085.03'];
 
 const caminho = (codigo) => `${RAIZ}${PERMISSOES[codigo][0]} &gt; Marcar ${PERMISSOES[codigo][1]}`;
@@ -367,7 +371,7 @@ module.exports.gerar = async function (req, res) {
 		// A origem vem do modelo (ou do corpo, para usar o padrão): a permissão é conferida antes de ler qualquer documento
 		let origem = origemDe(corpo.origem);
 		if (!origem && corpo.modelo_id) { const m = await modelos.ler(decodificar(corpo.modelo_id)); origem = m ? m.origem : ''; }
-		if (!GERAR[origem]) return res.status(corpo.modelo_id ? 404 : 422).json({ message: corpo.modelo_id ? 'Modelo de etiqueta não encontrado.' : 'Informe o modelo ou a origem (PEDIDO, FATURAMENTO, CAIXA, ENDERECO, CLIENTE ou PRODUTO).' });
+		if (!GERAR[origem]) return res.status(corpo.modelo_id ? 404 : 422).json({ message: corpo.modelo_id ? 'Modelo de etiqueta não encontrado.' : `Informe o modelo ou a origem (${LISTA_ORIGENS}).` });
 		if (!await algumaPermissao(req, GERAR[origem])) return semPermissao(res, `gerar etiquetas de ${variaveis.ORIGENS[origem].rotulo.toLowerCase()}`, GERAR[origem]);
 		const r = await geracao.gerar(req, corpo, { usuario: await apelido(req) });
 		if (r.simulado) return res.json({ total: r.total, paginas: r.paginas, por_documento: r.por_documento, avisos: r.avisos, modelo: { id: r.modelo.id, nome: r.modelo.nome } });
@@ -414,7 +418,7 @@ module.exports.calibracao = async function (req, res) {
 		const corpo = req.body || {};
 		const modelo = corpo.modelo_id ? await lerLiberado(req, decodificar(corpo.modelo_id)) : null;
 		if (corpo.modelo_id && !modelo) return res.status(404).json({ message: 'Modelo de etiqueta não encontrado.' });
-		const permitidos = [...CONFIGURAR, ...GERAR.PEDIDO, ...GERAR.FATURAMENTO, ...GERAR.ENDERECO, ...GERAR.CLIENTE, ...GERAR.PRODUTO];
+		const permitidos = [...CONFIGURAR, ...new Set(Object.values(GERAR).flat())];
 		if (!await algumaPermissao(req, permitidos)) return semPermissao(res, 'imprimir a folha de calibração', ['085.01']);
 		const m = layoutSvc.validarMidia(corpo.midia || (modelo && !corpo.gabarito ? modelo.midia : null), corpo.gabarito);
 		if (m.problemas.length) return res.status(422).json({ message: m.problemas.join('; ') });
@@ -457,7 +461,7 @@ module.exports.documentos = async function (req, res) {
 module.exports.emissoes = async function (req, res) {
 	try {
 		const origem = origemDe(req.query.origem);
-		if (!GERAR[origem]) return res.status(422).json({ message: 'Informe a origem (PEDIDO, FATURAMENTO, CAIXA, ENDERECO, CLIENTE ou PRODUTO).' });
+		if (!GERAR[origem]) return res.status(422).json({ message: `Informe a origem (${LISTA_ORIGENS}).` });
 		if (!await algumaPermissao(req, GERAR[origem])) return semPermissao(res, `ver as emissões de etiquetas de ${variaveis.ORIGENS[origem].rotulo.toLowerCase()}`, GERAR[origem]);
 		const ids = String(req.query.registros || '').split(',').filter(Boolean);
 		res.json({ data: await geracao.emissoes(req, origem, ids, req.query.limit) });
