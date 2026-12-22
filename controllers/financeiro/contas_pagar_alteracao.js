@@ -571,4 +571,4 @@ async function efetivar(req, res) {
   }
 }
 
-module.exports = { previa, efetivar, LIMITE, _interno: { novoVencimento, lerAlteracoes, selosDo } };
+module.exports = { previa, efetivar, LIMITE, _interno: { novoVencimento, lerAlteracoes, selosDo, visiveisPara } };

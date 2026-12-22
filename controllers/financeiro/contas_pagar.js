@@ -453,7 +453,8 @@ module.exports.index = async function (req, res) {
       where: where,
       order: extras.includes(campo) ? [[Sequelize.literal(`\`col_${campo}\``), direcao]] : [[campo, ordem]],
     };
-    if (extras.length) queryOptions.attributes = { include: extras.map((c) => [Sequelize.literal(catalogoColunas[c].sql), `col_${c}`]) };
+    // Aceite (Mais ações > Dar/Retirar aceite): fora do model, lido junto com as colunas escolhidas
+    queryOptions.attributes = { include: [[Sequelize.literal("IF(ACEITE = 'S', 1, 0)"), "aceite"], ...extras.map((c) => [Sequelize.literal(catalogoColunas[c].sql), `col_${c}`])] };
 
     if (limit !== -1) {
       queryOptions.offset = offset;
@@ -937,4 +938,5 @@ module.exports.montarFiltros = montarFiltros;
 module.exports.veSemAprovacao = veSemAprovacao;
 module.exports.condicaoOrigem = condicaoOrigem;
 module.exports.barrarOrigem = barrarOrigem;
+module.exports.origemVisivel = origemVisivel;
 module.exports.CAMINHO_PERMISSAO = CAMINHO_PERMISSAO;
