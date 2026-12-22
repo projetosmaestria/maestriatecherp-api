@@ -31,6 +31,8 @@ async function avisarLacunas() {
 	for (const l of linhas) {
 		const dias = l.dias === null ? null : Number(l.dias);
 		if (dias !== null && dias <= regras.DIAS_AVISO_LACUNA) continue;
+		// Raiz sem contrato da Apuração CBS não busca: sem aviso de lacuna
+		if (!(await require('../credito_ibscbs/licenca').contratada(l.base))) continue;
 		const nome = l.api === 'RECOLHIMENTOS' ? 'recolhimentos' : 'pagamentos';
 		avisados += await avisarQuemConsulta({
 			tipo: 'AVISO', titulo: `Pagamentos de CBS: ${nome} sem busca recente`, link: LINK, situacao: 'E',

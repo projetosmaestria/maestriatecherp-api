@@ -34,7 +34,8 @@ async function permitido(req, res, codigo) {
 
 function responderErro(res, erro, contexto) {
 	if (erro instanceof ErroFiltro) return res.status(422).json({ message: erro.message, erros: [erro.message] });
-	if (erro && erro.status >= 400 && erro.status < 600) return res.status(erro.status).json({ message: erro.message, erros: erro.erros || [erro.message] });
+	// licenca: false = Apuração CBS não contratada para a raiz (403); licenca_indisponivel = a Xkey não respondeu (503)
+	if (erro && erro.status >= 400 && erro.status < 600) return res.status(erro.status).json({ message: erro.message, erros: erro.erros || [erro.message], ...(erro.licenca !== undefined ? { licenca: erro.licenca } : {}), ...(erro.licenca_indisponivel ? { licenca_indisponivel: true } : {}) });
 	console.error(`Pagamentos de CBS: erro ao ${contexto}:`, erro);
 	return res.status(500).json({ message: `Não foi possível ${contexto}.` });
 }

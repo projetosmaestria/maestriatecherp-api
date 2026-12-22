@@ -79,6 +79,26 @@ Situações
 
 Comparação com o desktop (22/12/2026, só leitura, 33 ordens com prévia, 8.162 notas): 7.600 iguais. As outras 562 têm causa conhecida: itens repetidos pelo desktop, título alterado pela baixa parcial, uma ordem refeita à mão depois de faturada e uma com vínculos de notas que não existem mais.
 
+## Ordens de chamada de capital (etapa 6)
+
+Desktop: `u_consultaOrdensChamadaCapital.pas`, `u_cadastroOrdensChamadaCapital.pas` e `FuncoesShopping.pas` (`ChamadaCapitalPrevia`, `ChamadaCapitalDefinitivo`). API: `services/imobiliaria/shp_chamada_capital.js` (cadastro, prévia, definitivo e estorno) e `shp_chamada_calculo.js` (contas, sem banco). Rotas `/shp_chamada_capital`. Permissão 719 (`.01` a `.08`, já existiam no desktop). Índices em `scripts_banco/script_shopping_chamada_capital.sql`.
+
+Divide um valor entre os **proprietários** dos boxes ativos (de todas as empresas) e gera só títulos no contas a receber, sem nota.
+
+- Box = valor da ordem x `COEF_CHAMADACAPITAL`. Vários proprietários dividem pela quota (`box_socios.QUOTA_SOCIO`) e o último fica com o resto; quotas que não somam 100% só avisam.
+- Os coeficientes dos boxes ativos precisam **somar 1** (7 casas) para gerar a prévia. O desktop arredonda a soma para inteiro antes de conferir e aceita, por exemplo, 0,6. A tela mostra a soma atual.
+- A diferença de centavos vai inteira para uma linha do cliente `CLIENTE_DIFER_CHAMADACAPITAL`. Se ele não estiver na ordem, a diferença aparece e **impede o definitivo** (no desktop ela se perde).
+- **Impedem** também: box com coeficiente e sem proprietário, proprietário sem cliente e cliente sem endereço, número ou cidade.
+- Alterar a ordem apaga a prévia. Mudança em box, proprietário ou cliente deixa a prévia desatualizada: a API refaz a conta ao ler e no definitivo e compara com a gravada.
+- Definitivo tudo ou nada, com a ordem travada. Um título por proprietário (`cad_forn.AGRUP_CHAMADACAP = 'S'`) ou um por box. O desktop, ao agrupar, junta os boxes de todas as prévias do proprietário; o SAX Web, só os da própria ordem.
+- Documento `CAP<ordem>/<cliente>[/<box>]`, com `-2`, `-3`... só quando repete (dois proprietários com o mesmo cliente).
+- O título não mexe na primeira nem na última compra do cliente.
+- Estorno barrado com título recebido, agrupado, descontado, com boleto registrado ou em remessa. Ordem repetida (empresa e vencimento) pede confirmação.
+- `RECEB_CHAMADACAP_ID` e `PLANO_CHAMADACAP_ID` (parâmetros da empresa) só sugerem o tipo de recebimento e o plano da ordem nova.
+- "Ver títulos da ordem" abre Recebimentos com o campo `chamada_capital` do filtro avançado, que também acha o restante de uma baixa parcial (cópia do título, sem vínculo com a ordem).
+
+Conferência com uma base de cliente (22/12/2026, só leitura): a única ordem existente, de 300 boxes e 367 cobranças, fecha com o valor da ordem; a diferença de arredondamento é de R$ 0,04. Não havia ordem definitiva do desktop para comparar título a título.
+
 ## Histórico de boxes (etapa 3)
 
 Só consulta (`services/imobiliaria/box_historico.js`, `/box_historico`).

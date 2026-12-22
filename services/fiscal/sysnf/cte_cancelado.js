@@ -27,6 +27,29 @@ async function titulosDoCte(id, t = null) {
 	}));
 }
 
+/**
+ * Exclui os títulos em aberto do CT-e, na transação t (codigos: só esses). O recebido, o com boleto registrado e o com baixa
+ * ligada ficam. Devolve { titulos_excluidos: [codigo], titulos_mantidos: [{ codigo, motivo }] }.
+ */
+async function excluirTitulos(id, t, codigos = null) {
+	const excluidos = [];
+	const mantidos = [];
+	for (const x of await titulosDoCte(id, t)) {
+		if (codigos && !codigos.includes(x.codigo)) continue;
+		let motivoMantido = x.impede;
+		if (!motivoMantido) {
+			try { await titulo.excluirReceberGerado(t, x.codigo); } catch (e) {
+				if (e.status !== 409) throw e;
+				motivoMantido = 'tem baixa ligada a ele';
+			}
+		}
+		if (motivoMantido) { mantidos.push({ codigo: x.codigo, motivo: motivoMantido }); continue; }
+		await b.executar(`UPDATE ${PRI()}.cte_parcelas SET LIG_CODIGO_CT_RECEB = 0 WHERE ID = :p`, { p: int(x.parcela_id) }, t);
+		excluidos.push(x.codigo);
+	}
+	return { titulos_excluidos: excluidos, titulos_mantidos: mantidos };
+}
+
 /** Grava o cancelamento. Devolve { titulos_excluidos: [codigo], titulos_mantidos: [{ codigo, motivo }] }. */
 async function concluir(id, { protocolo, motivo }) {
 	const valores = { SITUACAO_CTE: 'C', CANCELADA: 'S', ULT_MOTIVO_CTE: String(motivo || 'CT-e cancelado').slice(0, 255) };
@@ -34,22 +57,8 @@ async function concluir(id, { protocolo, motivo }) {
 	if (int(protocolo)) valores.PROTOCOLO_CTE = Number(protocolo);
 	return b.emTransacao(null, async (t) => {
 		await colunas.atualizar(t, PRI, 'cad_cte', valores, { ID_CTE: int(id) });
-		const excluidos = [];
-		const mantidos = [];
-		for (const x of await titulosDoCte(id, t)) {
-			let motivoMantido = x.impede;
-			if (!motivoMantido) {
-				try { await titulo.excluirReceberGerado(t, x.codigo); } catch (e) {
-					if (e.status !== 409) throw e;
-					motivoMantido = 'tem baixa ligada a ele';
-				}
-			}
-			if (motivoMantido) { mantidos.push({ codigo: x.codigo, motivo: motivoMantido }); continue; }
-			await b.executar(`UPDATE ${PRI()}.cte_parcelas SET LIG_CODIGO_CT_RECEB = 0 WHERE ID = :p`, { p: int(x.parcela_id) }, t);
-			excluidos.push(x.codigo);
-		}
-		return { titulos_excluidos: excluidos, titulos_mantidos: mantidos };
+		return excluirTitulos(id, t);
 	});
 }
 
-module.exports = { titulosDoCte, concluir };
+module.exports = { titulosDoCte, excluirTitulos, concluir };

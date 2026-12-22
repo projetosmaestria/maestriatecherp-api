@@ -470,6 +470,11 @@ const TELAS = {
 		const f = require('../imobiliaria/shp_ordem_fatur_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Shopping > Ordens de chamada de capital
+	chamadas_capital: () => {
+		const f = require('../imobiliaria/shp_chamada_capital_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Shopping > Histórico de boxes
 	historico_boxes: () => {
 		const f = require('../imobiliaria/box_historico_filtros');
