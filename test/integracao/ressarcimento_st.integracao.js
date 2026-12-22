@@ -8,6 +8,9 @@ const path = require('path');
 const { conectar, config, T } = require('./banco/conexao');
 const servico = require('../../services/contabil/ressarcimento_st');
 const consulta = require('../../services/contabil/ressarcimento_st/consulta');
+const adrc = require('../../services/contabil/ressarcimento_st/adrc');
+const { validar } = require('../../services/contabil/ressarcimento_st/adrc_validar');
+const { digitoChave } = require('../../services/contabil/espelho_fiscal_auditoria');
 const sped = require('../../services/sped_fiscal/ressarcimentoSt');
 const { Referencias } = require('../../services/sped_fiscal/referencias');
 const { lerParametros } = require('../../services/sped_fiscal/motor');
@@ -23,9 +26,10 @@ const inserir = async (tabela, linha) => (await con.query(`INSERT INTO ${tabela}
 const ler = async (sql, v) => (await con.query(sql, v))[0];
 
 /** Nota com itens [{ item, produto, cfop, cst, quantidade, total, base_icms, icms, base_st, st, fcp }]. espelho = false: só no faturamento. */
-async function nota({ filial = 1, data, saida_em = data, referencia, ent = 'S', tipo = 'V', itens, espelho = true, cancelada = 'N', situacao = 'A', modelo = '55', xml }) {
+async function nota({ filial = 1, data, saida_em = data, referencia, ent = 'S', tipo = 'V', itens, espelho = true, cancelada = 'N', situacao = 'A', modelo = '55', xml, cabecalho = () => ({}) }) {
 	const transacao = { S: { V: 1, D: 4 }, E: { C: 2, D: 3 } }[ent][tipo];
 	const cab = { FILIAL: filial, NUMERO_NF: ++numero, SERIE: filial * 10 + (modelo === '55' ? 1 : 2), TRANSACAO: transacao + filial * 100, DATA_EMISSAO: data, DATA_SAIDA_ENTRADA: saida_em, NF_DEVOLVIDA: referencia || 0, CANCELADA: cancelada, SITUACAO_NFE: situacao, CLI_FOR: ent === 'S' ? 'C' : 'F' };
+	Object.assign(cab, cabecalho(numero, data));
 	const id = await inserir(P('cad_nf'), cab);
 	if (espelho) await inserir(P('cad_nf_espelho'), { ...cab, CODIGO: id });
 	const ids = [];
@@ -308,4 +312,81 @@ test('SPED Fiscal: só com o parâmetro ligado, só o mês fechado, e o C176 fec
 	expect(await sped.ler(1, 2026, 7)).toMatchObject({ apuracao: { SITUACAO: 'ABERTA' }, linhas: [] });
 	expect(await sped.ler(1, 2020, 1)).toMatchObject({ apuracao: null, linhas: [] });
 	await con.query(`DELETE FROM ${P('empresa_parametros')} WHERE empresa_id = 1`);
+});
+
+test('ADRC-ST: confere, gera, detecta nota mudada, troca o gerado e só aceita substituto depois do envio', async () => {
+	const PUBLICO = (t) => T('publico', t);
+	const CNPJ = '11222333000262';
+	const chaveDe = (uf, cnpj) => (num, data) => { const c = `${uf}${data.slice(2, 4)}${data.slice(5, 7)}${cnpj}55001${String(num).padStart(9, '0')}1${String(num).padStart(8, '0')}`; return { CHAVE_NFE: c + digitoChave(c) }; };
+	await con.query(`UPDATE ${P('empresas')} SET CNPJ = '11.222.333/0002-62', INSCRICAO = '123.45678-50', RAZAO_SOCIAL = 'Empresa PR Teste Ltda' WHERE FILIAL = 2`);
+	await con.query(`REPLACE INTO ${PUBLICO('class_fiscal')} (CODIGO, NCM) VALUES (7001, '85362000')`);
+	await con.query(`REPLACE INTO ${PUBLICO('cad_prod')} (CODIGO, DESCRICAO, CLASS_FISCAL, CEST) VALUES (700, 'Disjuntor "63 A"', 7001, '')`);
+	await con.query(`DELETE FROM ${PUBLICO('unid_prod')} WHERE PRODUTO = 700; INSERT INTO ${PUBLICO('unid_prod')} (PRODUTO, ITEM, SIGLA, FATOR_QTDE, FATOR_VAL) VALUES (700, 1, 'UN', 1, 1); DELETE FROM ${PUBLICO('cad_cest')} WHERE NCM = '85362000'`);
+	await con.query(`REPLACE INTO ${PUBLICO('cad_forn')} (CODIGO, RAZAO_SOCIAL, FIS_JUR, CNPJ, ESTADO) VALUES (7001, 'Fornecedor Teste', 'J', '11.444.777/0001-61', 'SC'); REPLACE INTO ${PUBLICO('cad_clie')} (CODIGO, NOME, FIS_JUR, CPF, ESTADO) VALUES (7001, 'Cliente Teste', 'J', '11.444.777/0001-61', 'SP')`);
+	const fornecedor = (uf, cnpj) => (...x) => ({ ...chaveDe(uf, cnpj)(...x), CODIGO_CLI_FOR: 7001 });
+	const cliente = (...x) => ({ ...chaveDe(41, CNPJ)(...x), CODIGO_CLI_FOR: 7001, ESTADO_CLI_FOR: 'SP' });
+	const c = { filial: 2, ent: 'E', tipo: 'C', cabecalho: fornecedor(42, '11444777000161') };
+	const st = { produto: 700, quantidade: 10, cst: '010', cfop: '2.403', total: 1000, base_icms: 1000, icms: 120, base_st: 1400, st: 153 };
+	const compra = await nota({ ...c, data: '2026-10-02', itens: [st] });
+	await nota({ ...c, data: '2026-10-03', itens: [{ ...st, cst: '060', icms: 0, base_icms: 0, base_st: 0, st: 0 }], xml: xmlRetido([{ total: 1000, base: 1500 }]) });
+	await nota({ filial: 2, data: '2026-10-20', tipo: 'D', referencia: compra.id, itens: [{ ...st, cfop: '6.411', quantidade: 2, total: 200 }], cabecalho: (...x) => ({ ...chaveDe(41, CNPJ)(...x), CLI_FOR: 'F', CODIGO_CLI_FOR: 7001, ESTADO_CLI_FOR: 'SC' }) });
+	const vendida = await venda(700, '2026-10-10', 5, { filial: 2, item: { icms: 60, total: 750 }, cabecalho: cliente });
+	await nota({ filial: 2, data: '2026-10-12', ent: 'E', tipo: 'D', referencia: vendida.id, itens: [{ produto: 700, quantidade: 1, cfop: '2.411', cst: '000', total: 150, icms: 12 }], cabecalho: (...x) => ({ ...chaveDe(41, CNPJ)(...x), CLI_FOR: 'C', CODIGO_CLI_FOR: 7001 }) });
+	await venda(701, '2026-10-15', 1, { filial: 2, item: { cfop: '5.405', cst: '060' }, cabecalho: () => ({ PARA_CONSUMO: 'S' }) });
+
+	const mes = { filial: 2, ano: 2026, mes: 10 };
+	const ap = await servico.apurar(SUP, mes);
+	expect(ap).toMatchObject({ PENDENTES: 0, ITENS: 1, VALOR_TOTAL: 108.52 }); // (273 - 54,60 + 270) / 18 = 27,13; 27,13 × 4
+	await expect(adrc.conferir(RAFAEL(), ap.id)).rejects.toMatchObject({ tipo: 'nao_encontrado' });
+	// Sem CEST no cadastro nem na tabela do NCM: aponta o produto e não grava
+	expect((await adrc.conferir(SUP, ap.id)).erros.map((e) => e.mensagem)).toEqual(['Produto P700: campo CEST não preenchido (informe no cadastro do produto)']);
+	await expect(adrc.gerar(SUP, ap.id)).rejects.toMatchObject({ tipo: 'invalido', erros: [expect.objectContaining({ registro: '1000' })] });
+	expect((await adrc.listar(SUP, ap.id)).data).toEqual([]);
+
+	await inserir(PUBLICO('cad_cest'), { NCM: '85362000', CEST: '1200100' });
+	const conferido = await adrc.conferir(SUP, ap.id);
+	expect(conferido).toMatchObject({ finalidade: 'ORIGINAL', valor: 108.52, erros: [] });
+	expect(conferido.avisos.join(' ')).toMatch(/1 nota\(s\) para consumidor final/);
+	expect(conferido.avisos.join(' ')).toMatch(new RegExp(`sem o XML guardado.*notas ${compra.numero}\\)`));
+
+	const gerado = await adrc.gerar(SUP, ap.id);
+	const { nome, texto } = await adrc.ler(SUP, ap.id, gerado.codigo);
+	expect(nome).toBe(`ADRCST_${CNPJ}_102026_${gerado.codigo}`);
+	expect(validar(texto.toString('utf8'))).toEqual([]);
+	const partes = texto.toString('utf8').split('\r\n');
+	expect(partes.map((l) => l.slice(0, 4))).toEqual(['0000', '1000', '1100', '1110', '1110', '1120', '1300', '1310', '1320', '1999', '9000', '9999', '']);
+	expect(partes[1]).toBe('1000|0|P700|||85362000|1200100|Disjuntor 63 A|UN|18,00||18,000|4,000');
+	expect(partes[3]).toContain('|11444777000161|SC|11222333000262|PR|6403|1|UN|10,000|100,00|1400,00|273,00');
+	expect(partes[4]).toContain('|60|');
+	expect(partes[5]).toContain('|11444777000161|SC|6411|1|UN|2,000|100,00|280,00|54,60|');
+	expect(partes[7]).toContain('|11444777000161|SP|6102|1|UN|5,000|150,00|60,00');
+	expect((await adrc.listar(SUP, ap.id))).toMatchObject({ finalidade_sugerida: 'ORIGINAL', data: [{ codigo: gerado.codigo, situacao: 'GERADO', valor: 108.52, linhas: 12, desatualizado: false }] });
+
+	// Nota nova depois da apuração: pede para apurar de novo
+	const nova = await venda(700, '2026-10-16', 1, { filial: 2, item: { icms: 18, total: 150 }, cabecalho: cliente });
+	await expect(adrc.gerar(SUP, ap.id)).rejects.toMatchObject({ tipo: 'em_uso', message: expect.stringContaining(String(nova.numero)) });
+	await servico.apurar(SUP, mes);
+	const segundo = await adrc.gerar(SUP, ap.id);
+	expect(segundo.valor).toBe(135.65);
+	expect((await adrc.listar(SUP, ap.id)).data.map((x) => x.situacao)).toEqual(['GERADO', 'SUBSTITUIDO']);
+
+	await con.query(`UPDATE ${P('ressarcimento_st_arquivo')} SET SITUACAO = 'VALIDADO', PROTOCOLO = 'P1' WHERE ID = ?`, [segundo.codigo]);
+	await expect(adrc.gerar(SUP, ap.id, { finalidade: 'ORIGINAL' })).rejects.toMatchObject({ tipo: 'invalido' });
+	const substituto = await adrc.gerar(SUP, ap.id);
+	expect(substituto).toMatchObject({ finalidade: 'SUBSTITUTO' });
+	expect(substituto.avisos.join(' ')).toMatch(/já tem protocolo/);
+	expect((await adrc.listar(SUP, ap.id)).data.map((x) => x.situacao)).toEqual(['GERADO', 'VALIDADO', 'SUBSTITUIDO']);
+
+	await expect(adrc.ler(SUP, ap.id, 999999)).rejects.toMatchObject({ tipo: 'nao_encontrado' });
+	const [doRs] = await ler(`SELECT ID FROM ${P('ressarcimento_st_apuracao')} WHERE FILIAL = 1 LIMIT 1`);
+	await expect(adrc.conferir(SUP, doRs.ID)).rejects.toMatchObject({ tipo: 'invalido' });
+	const [marco] = await ler(`SELECT ID FROM ${P('ressarcimento_st_apuracao')} WHERE FILIAL = 2 AND MES = 3`);
+	await con.query(`UPDATE ${P('ressarcimento_st_apuracao')} SET SITUACAO = 'FECHADA' WHERE ID = ?`, [marco.ID]);
+	await expect(adrc.gerar(SUP, marco.ID)).rejects.toMatchObject({ tipo: 'em_uso' });
+	// Compra de mês fechado: a apuração seguinte completa o item e o CST do XML, sem mexer nos valores
+	const [antes] = await ler(`SELECT * FROM ${P('ressarcimento_st_entrada')} WHERE PRODUTO = 600 AND ORIGEM = 'XML' ORDER BY ID LIMIT 1`);
+	await con.query(`UPDATE ${P('ressarcimento_st_entrada')} SET NUMERO_ITEM_XML = NULL, CST_NOTA = NULL, QUANTIDADE_DEVOLVIDA = 9 WHERE ID = ?`, [antes.ID]);
+	await servico.apurar(SUP, { filial: 2, ano: 2026, mes: 4 });
+	expect((await ler(`SELECT NUMERO_ITEM_XML, CST_NOTA, QUANTIDADE_DEVOLVIDA, VALOR_ICMS FROM ${P('ressarcimento_st_entrada')} WHERE ID = ?`, [antes.ID]))[0]).toMatchObject({ NUMERO_ITEM_XML: 1, CST_NOTA: '60', QUANTIDADE_DEVOLVIDA: '9.0000000', VALOR_ICMS: antes.VALOR_ICMS });
+	await con.query(`UPDATE ${P('ressarcimento_st_apuracao')} SET SITUACAO = 'ABERTA' WHERE ID = ?`, [marco.ID]);
 });

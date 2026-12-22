@@ -72,6 +72,32 @@ router.put('/compras/:id', verificarjwt, (req, res) => {
     ressarcimento.informar(req, res);
 });
 
+router.get('/:id/arquivos', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Contábil - SPED Fiscal'] */
+    /* #swagger.description = `Arquivos ADRC-ST gerados para o mês (PR), do mais novo ao mais antigo. <code>desatualizado</code> = o mês foi apurado de novo depois do arquivo; <code>finalidade_sugerida</code> = SUBSTITUTO se a Receita já recebeu um arquivo do mês. Exige 1066.01; 422 se a empresa não é do PR.` */
+    ressarcimento.arquivos(req, res);
+});
+
+router.get('/:id/arquivos/conferir', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Contábil - SPED Fiscal'] */
+    /* #swagger.description = `Monta o ADRC-ST do mês e confere com as regras do manual da Receita, sem gravar. <code>erros</code> impedem a geração (linha, registro, regra e mensagem); <code>avisos</code> são pontos a conferir. Exige 1066.02; 409 se o mês está fechado, com pendência ou desatualizado, ou se as notas mudaram.` */
+    /* #swagger.parameters['finalidade'] = { in: 'query', type: 'string', description: 'ORIGINAL ou SUBSTITUTO (vazio = a sugerida).' } */
+    ressarcimento.conferirArquivo(req, res);
+});
+
+router.get('/:id/arquivos/:arquivo', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Contábil - SPED Fiscal'] */
+    /* #swagger.description = `Baixa o arquivo ADRC-ST compactado (.zip), pronto para o serviço Arquivo Digital ST do Receita/PR. Exige 1066.01.` */
+    ressarcimento.baixarArquivo(req, res);
+});
+
+router.post('/:id/arquivos', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Contábil - SPED Fiscal'] */
+    /* #swagger.description = `Gera e guarda o arquivo ADRC-ST do mês (PR, vendas para outros estados, recuperação em conta gráfica). O gerado antes e não enviado passa a SUBSTITUIDO. Exige 1066.02; 422 com <code>erros</code> se o arquivo não passa nas regras do manual; 409 como na conferência.` */
+    /* #swagger.parameters['body'] = { in: 'body', schema: { finalidade: 'ORIGINAL' } } */
+    ressarcimento.gerarArquivo(req, res);
+});
+
 router.post('/:id/fechar', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Contábil - SPED Fiscal'] */
     /* #swagger.description = `Fecha o mês. Exige 1066.03; 409 se há pendência, se precisa apurar de novo ou se um mês anterior está aberto.` */

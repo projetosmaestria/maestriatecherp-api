@@ -1,8 +1,8 @@
 # ADRC-ST: ressarcimento de ICMS ST no Paraná
 
 Arquivo mensal com que o contribuinte do PR comprova o ICMS ST a recuperar. Complementa `ressarcimento_st.md`.
-Sem chamado: Refatoração. Entrega 1 (banco e cálculo) pronta em 22/12/2026; faltam 2 (arquivo e validações), 3 (tela,
-protocolo, SPED e Bloco H) e 4 (novidade e wiki).
+Sem chamado: Refatoração. Entregas 1 (banco e cálculo) e 2 (arquivo e validações) prontas em 22/12/2026; faltam 3
+(tela, protocolo, SPED e Bloco H) e 4 (novidade e wiki).
 
 ## Decisões (22/12/2026)
 
@@ -41,7 +41,29 @@ protocolo, SPED e Bloco H) e 4 (novidade e wiki).
 - `ressarcimento_st_entrada`: `QUANTIDADE_DEVOLVIDA`, `NUMERO_ITEM_XML`, `CST_NOTA`, dados da guia (registro 1115,
   preenchidos na entrega 3) e a origem `VALOR_COMPRA`.
 - `ressarcimento_st_item`: `QUANTIDADE_DEVOLVIDA`, `ICMS_DESTACADO` e a situação `SEM_ICMS_DESTACADO`.
-- `ressarcimento_st_arquivo`: arquivos gerados, recibo e protocolo (usada a partir da entrega 2).
+- `ressarcimento_st_arquivo`: arquivos gerados (texto compactado); recibo e protocolo entram na entrega 3.
+
+## Arquivo (`adrc_leiaute.js`, `adrc_arquivo.js`, `adrc_validar.js` e `adrc.js`)
+
+Rotas em `/contabil_ressarcimento_st/:id/arquivos`: listar, conferir (não grava), gerar e baixar (.zip).
+
+- Leiaute **110** (manual 1.6): registros 0000, 1000, 1100, 1110, 1115, 1120, 1300, 1310, 1320, 1999, 9000 e 9999. UTF-8, CR e
+  LF, sem barra no início nem no fim da linha.
+- Só gera com o mês aberto, sem pendência e atualizado. As notas são relidas: se alguma mudou desde a apuração, pede para
+  apurar de novo. O total (X04 e X07) tem de ser igual ao apurado.
+- CST, CFOP, número do item e destinatário vêm do **XML**; sem ele, do lançamento, com aviso (CFOP 1.403 → 5.403). O
+  emitente e a UF dele saem da chave de acesso.
+- Alíquota interna (B10): a da última compra usada, mais 2 se houver Fecop. 19,49 vira 19,5 (erro de centavos da nota).
+- Devolução que abate dois itens sai numa linha só, porque chave e item não podem se repetir (A99-10).
+- 1999 conta também o 0000 e ele mesmo: é o que dizem a regra R02-10 e os exemplos do Apêndice I.
+- `adrc_validar.js` relê o texto pronto e aplica as regras da seção 6. Ficam de fora as que dependem dos sistemas da
+  Receita (cadastro, situação da NF-e, arquivo já enviado, entrega do Bloco H). Com erro, nada é gravado.
+- Gerar de novo troca o arquivo `GERADO` por `SUBSTITUIDO`. Depois de um enviado, só `SUBSTITUTO`.
+- Avisos: vendas a consumidor final e ao Simples, transferências, combustíveis (CEST 06), compra sem XML, guia sem dados,
+  alíquota fora da lista e arquivo substituto.
+
+**Não testado no portal da Receita.** A regra B14-10 só lista 7, 12, 18, 25 e 29%, e a alíquota geral do PR é 19,5%: testar
+primeiro no ambiente de testes do portal.
 
 ## No SPED Fiscal
 

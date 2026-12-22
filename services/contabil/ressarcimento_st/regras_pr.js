@@ -107,11 +107,13 @@ function calcular(uf, saidas, entradas, { mes }) {
 /**
  * Liga as devoluções aos itens de origem. devolucoes = [{ numero, produto, quantidade, data, nota_item, nota_cabecalho,
  * notas_referidas: [] }]; itens = [{ id_mvto, id_nota, produto, data, quantidade }]. Só conta a do mesmo mês do item (NPF
- * 3/2020, art. 9º, § 2º). Devolve porItem (Map id_mvto → quantidade), outroMes e semOrigem (números das notas) e outraNota
+ * 3/2020, art. 9º, § 2º). Devolve porItem (Map id_mvto → quantidade), ligacoes (cada devolução com o item que ela abate:
+ * { devolucao, id_mvto, quantidade }), outroMes e semOrigem (números das notas) e outraNota
  * (devoluções de notas que não estão em itens: { numero, produto, origens }).
  */
 function casarDevolucoes(devolucoes, itens) {
 	const porItem = new Map();
+	const ligacoes = [];
 	const outroMes = new Set();
 	const semOrigem = new Set();
 	const outraNota = [];
@@ -127,10 +129,11 @@ function casarDevolucoes(devolucoes, itens) {
 			const parte = Math.min(falta, r7(i.quantidade - ja));
 			if (parte <= 0) continue;
 			porItem.set(i.id_mvto, r7(ja + parte));
+			ligacoes.push({ devolucao: d, id_mvto: i.id_mvto, quantidade: parte });
 			falta = r7(falta - parte);
 		}
 	}
-	return { porItem, outroMes: [...outroMes], semOrigem: [...semOrigem], outraNota };
+	return { porItem, ligacoes, outroMes: [...outroMes], semOrigem: [...semOrigem], outraNota };
 }
 
 /** Compra sem a base da retenção: alíquota interna sobre o valor da compra, ou sobre a base reduzida (NPF 3/2020, art. 9º, § 7º). */
@@ -139,4 +142,4 @@ function valoresPelaCompra({ total, base_reduzida: reduzida, aliquota, valor_fcp
 	return { origem: 'VALOR_COMPRA', responsavel: 'REMETENTE_INDIRETO', base_icms: r2(total), base_st: r2(base), aliquota_st: r2(aliquota), valor_icms: r2((base * n(aliquota)) / 100), valor_st: 0, valor_fcp_st: r2(fcp) };
 }
 
-module.exports = { calcular, totaisDoProduto, linhaDaCompra, casarDevolucoes, valoresPelaCompra, semDebito, r3 };
+module.exports = { ALIQUOTA_FECOP, calcular, totaisDoProduto, linhaDaCompra, ratear, casarDevolucoes, valoresPelaCompra, semDebito, r3 };

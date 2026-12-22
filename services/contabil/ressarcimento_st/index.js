@@ -223,16 +223,22 @@ async function marcarComSt(compras, transaction) {
 	return compras.map((c) => ({ ...c, com_st: comSt.has(c.id_mvto) }));
 }
 
-/** Avisos de uma apuração gravada, com a situação atual das notas. */
-async function avisosDaApuracao(a) {
+/** As notas de uma apuração gravada, como estão agora. a = { filial, ano, mes, uf }; produtos = os vendidos que têm ST. */
+async function relerMes(a, transaction) {
 	const m = lerMes({ ano: a.ano, mes: a.mes });
 	const pr = doAdrc(a.uf);
-	const saidas = await leitura.lerSaidas(a.filial, m.inicio, m.fim, undefined, pr);
+	const saidas = await leitura.lerSaidas(a.filial, m.inicio, m.fim, transaction, pr);
 	const comDireito = comDireitoDe(saidas, a.uf);
 	const vendidos = [...new Set(comDireito.map((s) => s.produto))];
-	const compras = vendidos.length ? await marcarComSt(await leitura.lerCompras(a.filial, vendidos, m.fim)) : [];
+	const compras = vendidos.length ? await marcarComSt(await leitura.lerCompras(a.filial, vendidos, m.fim, transaction), transaction) : [];
 	const produtos = [...new Set(compras.filter((c) => c.com_st).map((c) => c.produto))];
-	const doPr = pr ? { devolucoes: await lerDevolucoesPr(a.filial, m, comDireito, compras), regime: (await leitura.lerEmpresa(a.filial)).regime } : {};
+	return { m, saidas, comDireito, compras, produtos, devolucoes: pr ? await lerDevolucoesPr(a.filial, m, comDireito, compras, transaction) : null };
+}
+
+/** Avisos de uma apuração gravada, com a situação atual das notas. */
+async function avisosDaApuracao(a) {
+	const { m, saidas, compras, produtos, devolucoes } = await relerMes(a);
+	const doPr = devolucoes ? { devolucoes, regime: (await leitura.lerEmpresa(a.filial)).regime } : {};
 	return montarAvisos({ filial: a.filial, m, uf: a.uf, saidas: saidas.filter(daNota), produtos, compras, ...doPr });
 }
 
@@ -375,4 +381,4 @@ const reabrir = (req, id) => mudarSituacao(req, id, async (atual, lista, transac
 	return { SITUACAO: 'ABERTA', ID_USUARIO_FECHAMENTO: null, DATA_FECHAMENTO: null };
 });
 
-module.exports = { ErroRessarcimento, avisosDaApuracao, apurar, informar, fechar, reabrir, lerMes };
+module.exports = { ErroRessarcimento, avisosDaApuracao, relerMes, doAdrc, apurar, informar, fechar, reabrir, lerMes };
