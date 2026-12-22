@@ -6,6 +6,8 @@ const modulos = require('../../utils/modulos_cliente');
 const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avancado');
 const colunasGrid = require('../../utils/colunas_grid');
 const filtros = require('../../controllers/imobiliaria/imovel_filtros');
+const { boxCerto, ADICIONADO } = require('../../controllers/imobiliaria/box_historico_filtros');
+const { terminoValido } = require('../../controllers/imobiliaria/shp_locacao_filtros');
 
 /*
  * Imobiliária > Cadastros > Imóveis (SAX desktop: IMOBILIARIA/forms_cadastro/u_cadastroboxes.pas,
@@ -161,7 +163,7 @@ async function locacoesAtivas(codigo, transaction) {
 	if (!(await modulos.ativo('shopping'))) return [];
 	// Shopping: locação em shp_locacoes (ATIVO 'S'), como DadosLocacao do desktop
 	const shp = await consultar(`SELECT DISTINCT sl.ID_LOCACAO codigo, sl.ID_LOCATARIO locatario, TRIM(c.NOME) locatario_nome, TRIM(c.APELIDO) locatario_fantasia,
-		sl.ID_FILIAL filial, ${nomeEmpresa} empresa_nome, ${dataSql('sl.DATA_INICIO')} inicio, ${dataSql('sl.DATA_TERMINO')} fim
+		sl.ID_FILIAL filial, ${nomeEmpresa} empresa_nome, ${dataSql('sl.DATA_INICIO')} inicio, IF(${terminoValido('sl')}, ${dataSql('sl.DATA_TERMINO')}, NULL) fim
 		FROM shp_locacoes_box sb JOIN shp_locacoes sl ON sl.ID_LOCACAO = sb.ID_LOCACAO LEFT JOIN ${filtros.publico()}.cad_clie c ON c.CODIGO = sl.ID_LOCATARIO
 		LEFT JOIN empresas e ON e.FILIAL = sl.ID_FILIAL
 		WHERE sb.ID_BOX = :codigo AND sl.ATIVO = 'S' ORDER BY sl.ID_LOCACAO DESC`, { codigo }, transaction)
@@ -697,7 +699,7 @@ async function historico(id, liberadas = null) {
 	const codigo = codigoReal(id);
 	await lerOuFalhar(codigo, liberadas);
 	const linhas = await consultar(`SELECT h.TIPO_MVTO tipo, h.HISTORICO historico, ${dataSql('h.DATA_MVTO')} data, TIME_FORMAT(h.HORA_MVTO, '%H:%i') hora,
-		h.ID_USUARIO usuario FROM box_historico h WHERE h.ID_BOX = :codigo ORDER BY h.DATA_MVTO DESC, h.HORA_MVTO DESC`, { codigo })
+		h.ID_USUARIO usuario FROM box_historico h WHERE (h.ID_BOX = :codigo OR h.HISTORICO LIKE :adicionado) AND ${boxCerto('h')} = :codigo ORDER BY h.DATA_MVTO DESC, h.HORA_MVTO DESC`, { codigo, adicionado: `${ADICIONADO}${codigo}/%` })
 		.catch((e) => (ausente(e) ? [] : Promise.reject(e)));
 	return linhas;
 }
@@ -789,5 +791,5 @@ async function opcoes(empresas, filialDoLogin) {
 
 module.exports = {
 	ErroImovel, TIPOS, TIPOS_ANEXO, ler: lerOuFalhar, listar, lerDados, validar, repetidos, incluir, alterar, mudarSituacao, excluir, usos,
-	anexo, reajustes, historico, resumo, relatorio, opcoes, totaisCoeficientes, descrever,
+	anexo, reajustes, historico, resumo, relatorio, opcoes, totaisCoeficientes, descrever, locacoesDosBoxes,
 };

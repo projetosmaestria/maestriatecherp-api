@@ -6,11 +6,14 @@
 //     duas locações (mesmo locatário e locatários diferentes), locação de dois boxes, com o término vencido, inativa, e
 //     box vago e box inativo;
 //   - extras de débito e de crédito, à vista e em parcelas do mesmo lote, ainda não faturados;
-//   - histórico dos boxes.
+//   - histórico dos boxes, com uma linha "Adicionado Box" gravada sem o box, como o desktop faz;
+//   - a locação do Box A-04 numa ordem de faturamento (não pode ser excluída nem trocar de empresa) e com dois títulos em
+//     aberto do locatário (inativar pede confirmação).
 // Reexecutável: os boxes "Box A-"/"Box B-" e tudo o que é deles são recriados. Roda depois de clientes, fornecedores e imobiliaria.
 const u = require('./util');
 const { T } = u;
 
+const DOCUMENTO = 'SHP-DEMO-';
 const SERVICOS = { condominio: 'Condomínio do shopping', publicidade: 'Publicidade (fundo de promoção)', chamada: 'Chamada de capital', agua: 'Consumo de água da loja' };
 // [identificação, área interna, área frontal, coef. condomínio, coef. publicidade, coef. chamada de capital, ativo]
 const BOXES = [
@@ -58,11 +61,14 @@ async function gerar(ctx) {
   if (antigos.length) {
     const locs = (await u.sql(`SELECT DISTINCT ID_LOCACAO l FROM ${T('principal', 'shp_locacoes_box')} WHERE ID_BOX IN (?)`, [antigos])).map((r) => r.l);
     if (locs.length) {
+      await u.sql(`DELETE FROM ${T('principal', 'shp_fatur_ordem')} WHERE ID_LOCACAO IN (?)`, [locs]);
       await u.sql(`DELETE FROM ${T('principal', 'shp_locacoes_box')} WHERE ID_LOCACAO IN (?)`, [locs]);
       await u.sql(`DELETE FROM ${T('principal', 'shp_locacoes')} WHERE ID_LOCACAO IN (?)`, [locs]);
     }
     await u.sql(`DELETE FROM ${T('principal', 'shp_extras')} WHERE LIG_ID_IMOVEL IN (?)`, [antigos]);
-    await u.sql(`DELETE FROM ${T('principal', 'box_historico')} WHERE ID_BOX IN (?)`, [antigos]);
+    await u.sql(`DELETE FROM ${T('principal', 'shp_box_ct_receb')} WHERE ID_CODIGO_IMOVEL IN (?)`, [antigos]);
+    await u.sql(`DELETE FROM ${T('financeiro', 'ct_receb')} WHERE DOCUMENTO LIKE '${DOCUMENTO}%'`);
+    await u.sql(`DELETE FROM ${T('principal', 'box_historico')} WHERE ID_BOX IN (?) OR (ID_BOX = 0 AND HISTORICO LIKE 'Adicionado Box: %')`, [antigos]);
     await u.sql(`DELETE FROM ${T('principal', 'box_socios')} WHERE LIG_ID_BOX IN (?)`, [antigos]);
     await u.sql(`DELETE FROM ${T('principal', 'boxes')} WHERE ID_BOX IN (?)`, [antigos]);
   }
@@ -95,6 +101,7 @@ async function gerar(ctx) {
 
   // Locações e histórico (os textos seguem os do desktop)
   const historico = Object.entries(idBox).map(([numero, id]) => ({ ID_BOX: id, TIPO_IMOVEL: 'B', TIPO_MVTO: 'C', HISTORICO: `Cadastro do Box: ${numero}`, DATA_MVTO: u.dia(-1200), HORA_MVTO: '09:15:00', ID_USUARIO: 1 }));
+  const locacaoDe = {};
   for (const [filial, cliente, boxes, inicio, termino, ativa] of LOCACOES) {
     const c = clientes[cliente];
     const id = await u.inserir('principal', 'shp_locacoes', [{
@@ -102,6 +109,7 @@ async function gerar(ctx) {
       DATA_INICIO: u.dia(inicio), DATA_TERMINO: termino === null ? '0000-00-00' : u.dia(termino), AGRUPAR_BOLETO: boxes.length > 1 ? 'S' : 'N',
       OBSERVACAO: filial === 1 ? 'Demo - condomínio' : 'Demo - publicidade',
     }]);
+    locacaoDe[`${filial}|${boxes[0]}`] = { id, cliente: c.c };
     for (const n of boxes) {
       const socio = fornecedores[BOXES.findIndex((b) => b[0] === n) % fornecedores.length];
       await u.inserir('principal', 'shp_locacoes_box', [{ ID_LOCACAO: id, ID_BOX: idBox[n], ID_SOCIO_PRINC: socio }]);
@@ -109,7 +117,24 @@ async function gerar(ctx) {
       if (!ativa) historico.push({ ID_BOX: idBox[n], TIPO_IMOVEL: 'B', TIPO_MVTO: 'L', HISTORICO: `INATIVAÇÃO da Locação: ${id} - Locatário: ${c.n}`, DATA_MVTO: u.dia(termino), HORA_MVTO: '16:40:00', ID_USUARIO: 1 });
     }
   }
+  const dupla = locacaoDe['1|Box A-02'].id;
+  historico.push({ ID_BOX: 0, TIPO_IMOVEL: 'B', TIPO_MVTO: 'L', HISTORICO: `Adicionado Box: ${idBox['Box A-03']}/Box A-03 da locação: ${dupla}`, DATA_MVTO: u.dia(-60), HORA_MVTO: '14:20:00', ID_USUARIO: 1 });
+  historico.push({ ID_BOX: idBox['Box A-01'], TIPO_IMOVEL: 'B', TIPO_MVTO: 'C', HISTORICO: 'Alteração do Coeficiente do Condomínio. De: 0.115000 para: 0.120000', DATA_MVTO: u.dia(-45), HORA_MVTO: '11:05:00', ID_USUARIO: 1 });
   await u.inserir('principal', 'box_historico', historico);
+
+  // Locação já faturada (ordem fictícia) e com títulos em aberto
+  const faturada = locacaoDe['1|Box A-04'];
+  await u.inserir('principal', 'shp_fatur_ordem', [{ ID_ORDEM: 9001, ID_FATUR: 0, ID_LOCACAO: faturada.id }]);
+  const [modelo] = await u.sql(`SELECT TIPO_RECEBIMENTO t, CENTRO_CUSTO c, DEPART d, VENDEDOR v FROM ${T('financeiro', 'ct_receb')} WHERE FILIAL = 1 AND TIPO_RECEBIMENTO > 0 AND CENTRO_CUSTO > 0 ORDER BY CODIGO LIMIT 1`);
+  for (const [i, vencimento] of [-20, 10].entries()) {
+    const titulo = await u.inserir('financeiro', 'ct_receb', [{
+      FILIAL: 1, DOCUMENTO: `${DOCUMENTO}${i + 1}`, CLIENTE: faturada.cliente, VALOR: 1875.4, VENCIMENTO: u.dia(vencimento), HISTORICO: 'Condomínio do shopping (demonstração)',
+      DATA_LANCAMENTO: u.dia(-35), CHAVE_MVTO: 0, PARCELA: 1, VALOR_PAGO: 0, DATA_PGTO: '0000-00-00', PROVISAO: 'N', DESCONTO: 0, JUROS: 0, ACRESCIMO: 0, AGRUP_ORIGEM: 0, AGRUP_DESTINO: 0,
+      TIPO_RECEBIMENTO: modelo.t, CENTRO_CUSTO: modelo.c, DEPART: modelo.d, VENDEDOR: modelo.v,
+      COMPETENCIA: `${u.dia(vencimento).slice(5, 7)}/${u.dia(vencimento).slice(0, 4)}`,
+    }]);
+    await u.inserir('principal', 'shp_box_ct_receb', [{ ID_CODIGO_IMOVEL: idBox['Box A-04'], TIPO_IMOVEL: 'B', ID_CT_RECEB: titulo, LIG_ID_ORDEM: 9001, LIG_ID_LOCATARIO: faturada.cliente }]);
+  }
 
   // Extras (débito e crédito) ainda não faturados; as três parcelas da água são do mesmo lote
   const extra = (box, serv, valor, tipoFat, dc, vencimento, parcela, lote, obs) => ({
