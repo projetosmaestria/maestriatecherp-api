@@ -151,7 +151,7 @@ async function lerSimples(id, transaction) {
 /** Bem de uma empresa liberada; 404 se não existir ou a empresa não for liberada. */
 async function lerOuFalhar(req, id, transaction) {
 	const bem = id > 0 ? await lerSimples(id, transaction) : null;
-	if (!bem || !await filiais.liberada(req, bem.filial)) throw new ErroCiap('nao_encontrado', `Bem do CIAP ${id || ''} não encontrado.`);
+	if (!bem || !await filiais.liberada(req, bem.filial)) throw new ErroCiap('nao_encontrado', id ? `Bem do CIAP ${id} não encontrado.` : 'Bem do CIAP não encontrado.');
 	return bem;
 }
 
@@ -605,6 +605,15 @@ async function duplicarParcela(req, id) {
 	});
 }
 
+async function excluirParcela(req, id) {
+	return principal.transaction(async (transaction) => {
+		const { bem, parcela } = await parcelaOuFalhar(req, id, transaction);
+		naoUsada(parcela);
+		await principal.query(`DELETE FROM ${SPED}.mvto_ciap WHERE ID = :id`, { replacements: { id: parcela.id }, transaction });
+		return { bem, parcela };
+	});
+}
+
 /** Baixa por venda/transferência (AT), perda (PE) ou outra saída (OT): tira as parcelas seguintes ainda não usadas. */
 async function baixar(req, id, corpo) {
 	const c = corpo || {};
@@ -700,5 +709,5 @@ async function atualizarIndice(req, corpo) {
 
 module.exports = {
 	ErroCiap, dividir, calcularParcelas, somarMeses, fimDoMes, lerData, chaveValida, pendencias, listar, ler, lerOuFalhar, movimentos, incluir, alterar, excluir, pendentes, sincronizar, itensDaNota,
-	creditar, gerarParcelas, alterarParcela, duplicarParcela, baixar, desfazerBaixa, periodo, atualizarIndice, nomeBem, TIPOS_BAIXA, TIPOS_PARCELA,
+	creditar, gerarParcelas, alterarParcela, duplicarParcela, excluirParcela, baixar, desfazerBaixa, periodo, atualizarIndice, nomeBem, TIPOS_BAIXA, TIPOS_PARCELA,
 };
