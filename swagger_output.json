@@ -72307,6 +72307,511 @@
         ]
       }
     },
+    "/shp_chamada_capital/": {
+      "get": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Lista as ordens de chamada de capital do Shopping das empresas liberadas ao usuário. <code>situacao</code>: A (sem prévia), P (com prévia) ou F (definitiva). <code>totais</code> soma todos os registros dos filtros.<br><br>  <b>Exemplo</b>: <code>GET /shp_chamada_capital?situacao=P</code>",
+        "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Descrição, observação, tipo de recebimento, plano financeiro ou número da ordem."
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "type": "string",
+            "description": "A (sem prévia), P (com prévia) ou F (definitiva). Vazio = todas.",
+            "example": "P"
+          },
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "description": "Empresa da ordem.",
+            "example": 1
+          },
+          {
+            "name": "vencimento_inicio",
+            "in": "query",
+            "type": "string",
+            "description": "Vencimento a partir de (AAAA-MM-DD)."
+          },
+          {
+            "name": "vencimento_fim",
+            "in": "query",
+            "type": "string",
+            "description": "Vencimento até (AAAA-MM-DD)."
+          },
+          {
+            "name": "ids",
+            "in": "query",
+            "type": "string",
+            "description": "Só estas ordens (números separados por vírgula)."
+          },
+          {
+            "name": "avancado",
+            "in": "query",
+            "type": "string",
+            "description": "Filtro avançado (JSON), com os campos de GET /shp_chamada_capital/filtros."
+          },
+          {
+            "name": "somente_total",
+            "in": "query",
+            "type": "string",
+            "description": "1 para devolver só a contagem e os totais."
+          },
+          {
+            "name": "colunas",
+            "in": "query",
+            "type": "string",
+            "description": "Colunas extras da grid (devolvidas como col_<chave>).",
+            "example": "boxes,titulos"
+          },
+          {
+            "name": "ordem",
+            "in": "query",
+            "type": "string",
+            "description": "Ordenação em JSON: [{&quot;campo&quot;:&quot;vencimento&quot;,&quot;ordem&quot;:&quot;desc&quot;}]."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer",
+            "example": 0
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "description": "Padrão 100; -1 para todos.",
+            "example": 100
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Inclui uma ordem de chamada de capital (422 com a lista dos problemas). Se já houver ordem da mesma empresa e vencimento, responde 409 com <code>confirmar: true</code>; para seguir, envie <code>confirmar: 'S'</code>. Exige a permissão 719.02.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "descricao": {
+                  "type": "string",
+                  "example": "Reforma da fachada"
+                },
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "data_fatur": {
+                  "type": "string",
+                  "example": "2026-12-22"
+                },
+                "vencimento": {
+                  "type": "string",
+                  "example": "2027-01-20"
+                },
+                "valor": {
+                  "type": "number",
+                  "example": 80000
+                },
+                "tipo_recebimento": {
+                  "type": "number",
+                  "example": 1
+                },
+                "plano_financeiro": {
+                  "type": "number",
+                  "example": 3
+                },
+                "centro_custo": {
+                  "type": "number",
+                  "example": 0
+                },
+                "observacao": {
+                  "type": "string",
+                  "example": ""
+                },
+                "confirmar": {
+                  "type": "string",
+                  "example": ""
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/shp_chamada_capital/filtros": {
+      "get": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Campos, operadores e filtros prontos do filtro avançado das ordens de chamada de capital do Shopping.",
+        "parameters": [
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/shp_chamada_capital/opcoes": {
+      "get": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Empresas liberadas ao usuário, a soma dos coeficientes de chamada de capital dos boxes ativos (precisa ser 1), se o serviço está definido nos Parâmetros do sistema e, da empresa pedida, os tipos de recebimento e as sugestões de tipo e de plano financeiro.",
+        "parameters": [
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "description": "Empresa. Sem ela, vale a do login.",
+            "example": 1
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/shp_chamada_capital/{id}/resumo": {
+      "get": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Resumo da ordem para a prévia lateral: totais, pendências e os números dos títulos (nulos sem a permissão 102.01).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/shp_chamada_capital/{id}/previa": {
+      "get": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Prévia da ordem, um bloco por proprietário com os boxes dele. <code>desatualizada</code> é S quando box, proprietário ou cliente mudou depois da prévia; <code>pendencias</code> impedem o definitivo e <code>avisos</code> não. Na ordem definitiva, cada box traz o título.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Gera (ou refaz) a prévia: divide o valor da ordem pelos coeficientes de chamada de capital dos boxes ativos e pela quota de cada proprietário. Responde 422 quando os coeficientes não somam 1 e 409 na ordem definitiva. Exige a permissão 719.06.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/shp_chamada_capital/{id}/relatorio": {
+      "get": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Dados do relatório da ordem (os mesmos da prévia). Exige a permissão 719.05.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/shp_chamada_capital/{id}/definitivo": {
+      "post": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Gera os títulos no contas a receber (definitivo), tudo ou nada: um por proprietário que agrupa os imóveis ou um por box. Prévia desatualizada responde 409 com <code>desatualizada: true</code>; pendências respondem 422 com a lista em <code>erros</code>. Exige a permissão 719.07.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/shp_chamada_capital/{id}/estornar": {
+      "post": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Estorna a ordem: apaga os títulos e a prévia. Responde 409, com a lista em <code>erros</code>, se houver título recebido, agrupado, descontado, com boleto registrado ou em remessa. Exige a permissão 719.08.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/shp_chamada_capital/{id}": {
+      "get": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "null0",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Altera a ordem ainda não definitiva. A prévia é apagada (<code>previa_apagada: 'S'</code>) e precisa ser gerada de novo. Ordem definitiva responde 409. Exige a permissão 719.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "descricao": {
+                  "type": "string",
+                  "example": "Reforma da fachada"
+                },
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "data_fatur": {
+                  "type": "string",
+                  "example": "2026-12-22"
+                },
+                "vencimento": {
+                  "type": "string",
+                  "example": "2027-01-20"
+                },
+                "valor": {
+                  "type": "number",
+                  "example": 80000
+                },
+                "tipo_recebimento": {
+                  "type": "number",
+                  "example": 1
+                },
+                "plano_financeiro": {
+                  "type": "number",
+                  "example": 3
+                },
+                "centro_custo": {
+                  "type": "number",
+                  "example": 0
+                },
+                "observacao": {
+                  "type": "string",
+                  "example": ""
+                },
+                "confirmar": {
+                  "type": "string",
+                  "example": ""
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Exclui uma ou várias ordens não definitivas (números separados por vírgula), tudo ou nada: com alguma definitiva, responde 409 com a lista em <code>bloqueados</code>. Exige a permissão 719.04.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/box_historico/": {
       "get": {
         "tags": [

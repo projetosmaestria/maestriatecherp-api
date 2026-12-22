@@ -326,10 +326,11 @@ module.exports = function (app) {
     app.use('/imovel', require('./routes/imobiliaria/imovel'));
     app.use('/contrato_adm', require('./routes/imobiliaria/contrato_adm'));
     app.use('/locacao', require('./routes/imobiliaria/locacao'));
-    // Shopping > Locações, Extras, Ordens de faturamento e Histórico de boxes
+    // Shopping > Locações, Extras, Ordens de faturamento, Chamada de capital e Histórico de boxes
     app.use('/shp_locacao', require('./routes/imobiliaria/shp_locacao'));
     app.use('/shp_extra', require('./routes/imobiliaria/shp_extra'));
     app.use('/shp_ordem_fatur', require('./routes/imobiliaria/shp_ordem_fatur'));
+    app.use('/shp_chamada_capital', require('./routes/imobiliaria/shp_chamada_capital'));
     app.use('/box_historico', require('./routes/imobiliaria/box_historico'));
     app.use('/contrato_adm_extra', require('./routes/imobiliaria/contrato_adm_extra'));
     app.use('/locacao_extra', require('./routes/imobiliaria/locacao_extra'));

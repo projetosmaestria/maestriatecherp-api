@@ -10,6 +10,8 @@
 //   - histórico dos boxes, com uma linha "Adicionado Box" gravada sem o box, como o desktop faz;
 //   - transação "Cobrança do Shopping" nas empresas 1 e 2, com série própria, e, pela API, três ordens de faturamento: uma
 //     faturada no mês passado (com extra na nota), uma com prévia para faturar e uma só cadastrada; e um extra individual faturado;
+//   - pela API, três ordens de chamada de capital: uma definitiva no mês passado, uma com prévia e uma só cadastrada; o
+//     primeiro proprietário recebe um título só (opção do cadastro do fornecedor) e o Box B-02 tem dois proprietários;
 //   - a locação do Box A-04 numa ordem de faturamento (não pode ser excluída nem trocar de empresa) e com dois títulos em
 //     aberto do locatário (inativar pede confirmação).
 // Reexecutável: os boxes "Box A-"/"Box B-" e tudo o que é deles são recriados. Roda depois de clientes, fornecedores e imobiliaria.
@@ -115,6 +117,32 @@ async function gerarOrdens(ctx, idBox) {
   ctx.contagem['Ordens de faturamento do Shopping'] = 3;
 }
 
+/** Apaga as ordens de chamada de capital e os títulos delas, para gerar de novo. */
+async function limparChamadas() {
+  const titulos = (await u.sql(`SELECT DISTINCT ID_CT_RECEB c FROM ${T('principal', 'shp_chamadacap_box')} WHERE ID_CT_RECEB > 0`)).map((x) => x.c);
+  if (titulos.length) await u.sql(`DELETE FROM ${T('financeiro', 'ct_receb')} WHERE CODIGO IN (?) AND DOCUMENTO LIKE 'CAP%'`, [titulos]);
+  for (const t of ['shp_chamadacap_previa', 'shp_chamadacap_definitivo', 'shp_chamadacap_box', 'shp_ordens_chamadacap']) await u.sql(`DELETE FROM ${T('principal', t)}`);
+}
+
+/** Ordens de chamada de capital, pela API (o histórico de alterações fica real). */
+async function gerarChamadas(ctx) {
+  const [plano] = await u.sql(`SELECT CODIGO c FROM ${T('principal', 'plano_financeiro')} WHERE TIPO = 'O' ORDER BY CODIGO LIMIT 1`);
+  const [recebimento] = await u.sql(`SELECT CODIGO c FROM ${T('financeiro', 'tip_rece')} WHERE COALESCE(ATIVO, 'S') <> 'N' AND COALESCE(FILIAL, 0) IN (0, 1) ORDER BY CODIGO LIMIT 1`);
+  if (!plano || !recebimento) { ctx.avisos.push('Shopping: sem plano financeiro ou tipo de recebimento no demo; as chamadas de capital não foram geradas.'); return; }
+  await u.sql(`UPDATE ${T('principal', 'empresas')} SET RECEB_CHAMADACAP_ID = ?, PLANO_CHAMADACAP_ID = ? WHERE FILIAL = 1`, [recebimento.c, plano.c]);
+  const nova = async (descricao, vencimento, faturamento, valor, observacao = '') => (await u.api('POST', '/shp_chamada_capital', {
+    descricao, filial: 1, data_fatur: faturamento, vencimento: vencimento.dia, valor, tipo_recebimento: recebimento.c, plano_financeiro: plano.c, centro_custo: 0, observacao,
+  })).codigo;
+  const passada = await nova('Reforma da fachada - 1ª parcela', mes(0, 20), mes(-1, 20).dia, 60000, 'Aprovada na assembleia dos proprietários');
+  await u.api('POST', `/shp_chamada_capital/${passada}/previa`, {});
+  await u.api('POST', `/shp_chamada_capital/${passada}/definitivo`, {});
+  const aGerar = await nova('Reforma da fachada - 2ª parcela', mes(1, 28), mes(0, 20).dia, 60000);
+  await u.api('PUT', `/shp_chamada_capital/${aGerar}`, { ...await u.api('GET', `/shp_chamada_capital/${aGerar}`), valor: 62500.05 });
+  await u.api('POST', `/shp_chamada_capital/${aGerar}/previa`, {});
+  await nova('Troca do gerador', mes(2, 20), mes(1, 20).dia, 38000);
+  ctx.contagem['Ordens de chamada de capital'] = 3;
+}
+
 async function gerar(ctx) {
   if (!await u.existeTabela('principal', 'empresas_liberacao')) {
     ctx.avisos.push('Shopping: tabela empresas_liberacao não encontrada; o módulo fica sem liberação.');
@@ -145,6 +173,7 @@ async function gerar(ctx) {
 
   // Ordens de faturamento do demo, com as notas e os títulos delas
   await limparFaturamento();
+  await limparChamadas();
   // Serviços e parâmetros do sistema
   const servico = {};
   for (const [chave, nome] of Object.entries(SERVICOS)) {
@@ -156,13 +185,21 @@ async function gerar(ctx) {
   const fornecedores = (await u.sql(`SELECT CODIGO c FROM ${T('publico', 'cad_forn')} ORDER BY CODIGO LIMIT 4 OFFSET 5`)).map((f) => f.c);
   if (clientes.length < 7 || !fornecedores.length) { ctx.avisos.push('Shopping: faltam clientes ou fornecedores no demo.'); return; }
   await u.sql(`UPDATE ${T('principal', 'parametros')} SET SERV_CONDOMINIO = ?, SERV_PUBLICIDADE = ?, SERV_CHAMADACAPITAL = ?, CLIENTE_DIFER_CHAMADACAPITAL = ?`,
-    [servico.condominio, servico.publicidade, servico.chamada, clientes[7 % clientes.length].c]);
+    [servico.condominio, servico.publicidade, servico.chamada, clientes[0].c]);
 
   // Cada proprietário dos boxes tem o cliente dele (o box vago é cobrado do proprietário)
   for (const [i, f] of fornecedores.entries()) {
     const [ja] = await u.sql(`SELECT c.CODIGO c FROM ${T('publico', 'cad_forn')} f JOIN ${T('publico', 'cad_clie')} c ON c.CODIGO = f.CLIENTE_COPIA_ID WHERE f.CODIGO = ?`, [f]);
     if (!ja) await u.sql(`UPDATE ${T('publico', 'cad_forn')} SET CLIENTE_COPIA_ID = ? WHERE CODIGO = ?`, [clientes[i % clientes.length].c, f]);
   }
+
+  // A diferença de centavos da chamada de capital vai para o cliente do primeiro proprietário, que recebe um título só.
+  // O endereço completo é exigido para gerar os títulos
+  const [primeiro] = await u.sql(`SELECT CLIENTE_COPIA_ID c FROM ${T('publico', 'cad_forn')} WHERE CODIGO = ?`, [fornecedores[0]]);
+  await u.sql(`UPDATE ${T('principal', 'parametros')} SET CLIENTE_DIFER_CHAMADACAPITAL = ?`, [primeiro.c]);
+  await u.sql(`UPDATE ${T('publico', 'cad_forn')} SET AGRUP_CHAMADACAP = IF(CODIGO = ?, 'S', 'N') WHERE CODIGO IN (?)`, [fornecedores[0], fornecedores]);
+  await u.sql(`UPDATE ${T('publico', 'cad_clie')} c JOIN ${T('publico', 'cad_forn')} f ON f.CLIENTE_COPIA_ID = c.CODIGO SET c.ENDERECO = IF(TRIM(COALESCE(c.ENDERECO, '')) = '', 'Rua das Palmeiras', c.ENDERECO),
+    c.NUMERO = IF(TRIM(COALESCE(c.NUMERO, '')) = '', '100', c.NUMERO), c.CIDADE = IF(TRIM(COALESCE(c.CIDADE, '')) = '', 'Curitiba', c.CIDADE) WHERE f.CODIGO IN (?)`, [fornecedores]);
 
   // Boxes e proprietários
   const [tipo] = await u.sql(`SELECT ID_TIPO FROM ${T('principal', 'box_tipoadmin')} WHERE LIG_ID_FILIAL = 1 ORDER BY ID_TIPO LIMIT 1`);
@@ -172,9 +209,10 @@ async function gerar(ctx) {
       NUMERO: numero, LIG_ID_FILIAL: 1, LIG_ID_TIPOADMIN: tipo ? tipo.ID_TIPO : 0, AREA_INTERNA: interna, AREA_FRONTAL: frontal,
       COEF_CONDOMINIO: cond, COEF_PUBLICIDADE: publ, COEF_CHAMADACAPITAL: chamada, ATIVO: ativo ? 'True' : 'False', DATA_CADASTRO: u.dia(-1200),
     }]);
-    await u.inserir('principal', 'box_socios', [{
-      LIG_ID_BOX: idBox[numero], LIG_CODIGO_SOCIO: fornecedores[i % fornecedores.length], QUOTA_SOCIO: 100, PRINCIPAL: 'True', DATA_CADASTRO: u.dia(-1200),
-    }]);
+    // O Box B-02 é de dois proprietários
+    const dois = numero === 'Box B-02' && fornecedores.length > 1;
+    const socio = (posicao, quota, principal) => ({ LIG_ID_BOX: idBox[numero], LIG_CODIGO_SOCIO: fornecedores[posicao % fornecedores.length], QUOTA_SOCIO: quota, PRINCIPAL: principal, DATA_CADASTRO: u.dia(-1200) });
+    await u.inserir('principal', 'box_socios', dois ? [socio(i, 60, 'True'), socio(i + 1, 40, 'False')] : [socio(i, 100, 'True')]);
   }
 
   // Locações e histórico (os textos seguem os do desktop)
@@ -237,6 +275,7 @@ async function gerar(ctx) {
     extra('Box A-05', servico.publicidade, 45, 'P', 'D', null, 1, 0, 'Demo - lançamento antigo sem vencimento'),
   ]);
   await gerarOrdens(ctx, idBox);
+  await gerarChamadas(ctx);
   Object.assign(ctx.contagem, { 'Boxes do Shopping': BOXES.length, 'Locações do Shopping': LOCACOES.length });
 }
 
