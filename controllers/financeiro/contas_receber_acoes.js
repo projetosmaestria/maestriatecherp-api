@@ -5,6 +5,7 @@ const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const receber = require('./contas_receber');
 const rateioServico = require('../../services/financeiro/rateio');
+const situacoes = require('../../services/financeiro/titulo_situacoes');
 
 /*
  * Prévia e "Mais ações" da listagem de Financeiro > Contas a receber (as do menu da consulta de recebimentos do SAX
@@ -114,7 +115,7 @@ module.exports.resumo = async function (req, res) {
 			vendedor: (nomes && nomes.vendedor) || '', serie: (nomes && nomes.serie) || '', projeto: (nomes && nomes.projeto) || '',
 			num_bloqueto: texto(t.NUM_BLOQUETO), linha_digitavel: texto(t.LINHA_DIGITAVEL), pix: pix && pix.emv ? String(pix.emv) : '',
 			promessa: dataIso(t.PROMESSADEPAGAMENTO) || null, promessa_cliente: promessa ? dataIso(promessa.data) : null,
-			cobranca: { em_remessa: t.EM_REMESSA === 'S', impresso: t.IMPRESSO === 'S', cartorio: dataIso(t.CARTORIO), caucao: dataIso(t.CAUCAO), perdido: dataIso(t.INADIMPLENCIA), protesto: dataIso(t.DATA_PROTESTO_ENT),
+			cobranca: { em_remessa: t.EM_REMESSA === 'S', impresso: t.IMPRESSO === 'S', cartorio: dataIso(t.CARTORIO), caucao: dataIso(t.CAUCAO), perdido: dataIso(t.INADIMPLENCIA), protesto: situacoes.emProtesto(t.DATA_PROTESTO_ENT, t.DATA_PROTESTO_SAI) ? dataIso(t.DATA_PROTESTO_ENT) : null, motivo_perdido: dataIso(t.INADIMPLENCIA) ? texto(t.OBS_PERDIDO) : '',
 				descontado: dataIso(t.DATA_DESCONTO) ? { data: dataIso(t.DATA_DESCONTO), conta: (nomes && nomes.conta_desconto) || '' } : null },
 			nota: nf && nf.codigo ? { codigo: nf.codigo, numero: nf.numero, serie: nf.serie || '', data: dataIso(nf.data), total: r2(nf.total) } : null,
 			agrupamento: { origem: n(t.AGRUP_ORIGEM), destino: n(t.AGRUP_DESTINO) },

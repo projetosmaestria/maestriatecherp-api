@@ -183,7 +183,7 @@ async function conferirAceite(pedido, lidos, t) {
 			empresas.set(x.filial, !!e && String(e.v || '').toUpperCase() === 'S');
 		}
 		if (empresas.get(x.filial) && String(x.aceite || '').toUpperCase() !== 'S') {
-			erros.push(`O título a pagar ${x.codigo}${x.documento ? ` (doc. ${x.documento})` : ''} ainda não tem aceite, e a empresa ${x.filial} só baixa pagamentos com aceite (parâmetro da empresa "Só baixar pagamentos com aceite").`);
+			erros.push(`O título a pagar ${x.codigo}${x.documento ? ` (doc. ${x.documento})` : ''} ainda não tem aceite, e a empresa ${x.filial} só baixa pagamentos com aceite (parâmetro da empresa "Só baixar pagamentos com aceite"). Dê o aceite em Mais ações > Dar aceite.`);
 		}
 	}
 	if (erros.length) throw new b.ErroBaixa(409, erros.join(' '), { erros });

@@ -252,7 +252,13 @@ para usar a estação de NFC-e. Reexecutável; `node demo/dados/pdv.js --limpar`
 
 **Cadastro de CT-e** (`demo/dados/cte_cadastro.js`; tela Vendas > CT-e > Novo CT-e): transações 57 (gera financeiro, filiais 1 e 2) e 58
 (sem financeiro, filial 2), série 36 da filial 1, RNTRC em `param_cte`, regras de CFOP (352, 353 e 932), serviços de frete e regras
-de ICMS (PR → PR 12%, PR → outras com redução, Simples na filial 2), PIS/COFINS e IBS/CBS do CT-e. Pode rodar de novo.
+de ICMS (PR → PR 12%, PR → outras com redução, Simples na filial 2), PIS/COFINS e IBS/CBS do CT-e. Pode rodar de novo. Para a subcontratação e o redespacho, use em "XML do CT-e
+anterior" os arquivos fictícios `demo/cte_anterior_subcontratacao.xml` e `demo/cte_anterior_redespacho.xml`; para complementar e substituir,
+use os CT-e autorizados da filial 2.
+
+**CT-e em lote a partir das notas** (`demo/dados/cte_lote_notas.js`; tela Vendas > CT-e > Gerar das notas): NF-e 71501 a 71510 da empresa 1,
+de hoje e de ontem; use a empresa 2 como transportadora. A 71501 e a 71502 são do mesmo cliente (juntar), a 71505 tem unidade que o CT-e não
+aceita e a 71506 tem frete por conta de terceiros. Rodar de novo traz as notas para as datas atuais; para liberar as já usadas, cancele o CT-e.
 
 **CT-e pelo SysNF** (`demo/dados/cte_emissao.js`; tela Vendas > CT-e): a filial 2 (Exemplo Londrina) emite CT-e rodoviário pelo
 SysNF em homologação, com a série 57 e o RNTRC fictício, e doze CT-e: 501 e 504 a 506 prontos para transmitir (o 504 com o

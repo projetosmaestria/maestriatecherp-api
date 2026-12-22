@@ -3,6 +3,7 @@ const t = require('./tabelas');
 /* Resumo do CT-e para o log de alteração, com os textos da tela, a partir de consulta.paraEdicao. */
 
 const ROTULOS = {
+	tipo: 'Tipo do CT-e', servico: 'Tipo de serviço', referencia: 'CT-e de origem', observacao_substituicao: 'Observação da substituição',
 	empresa: 'Empresa', transacao: 'Transação', serie: 'Série', numero: 'Número', emissao: 'Data de emissão', saida: 'Data de saída', previsao: 'Previsão de entrega', vendedor: 'Vendedor',
 	cfop: 'CFOP', envio: 'Cidade de envio', inicio: 'Início da prestação', fim: 'Término da prestação', remetente: 'Remetente', destinatario: 'Destinatário', expedidor: 'Expedidor',
 	recebedor: 'Recebedor', tomador: 'Tomador', contribuinte: 'Tomador contribuinte', frete: 'Modalidade do frete', retira: 'Recebedor retira na filial', servicos: 'Serviços', total: 'Total do frete',
@@ -18,6 +19,8 @@ const local = (l) => (l.municipio ? `${l.municipio_nome || l.municipio} - ${l.uf
 function resumo(c, { empresa = '' } = {}) {
 	const i = c.impostos;
 	return {
+		tipo: t.TIPOS_CTE[c.tipo] || c.tipo, servico: t.TIPOS_SERVICO[c.servico] || c.servico, referencia: c.referencia ? `${c.referencia.numero} (${c.referencia.chave})` : '',
+		observacao_substituicao: c.observacao_substituicao,
 		empresa: empresa || String(c.filial), transacao: `${c.transacao}${c.transacao_nome ? ` - ${c.transacao_nome}` : ''}`, serie: c.serie_texto, numero: String(c.numero),
 		emissao: dataBr(c.data_emissao), saida: dataBr(c.data_saida), previsao: dataBr(c.data_previsao), vendedor: c.vendedor ? `${c.vendedor} - ${c.vendedor_nome}` : '', cfop: c.cfop,
 		envio: local(c.envio), inicio: local(c.inicio), fim: local(c.fim), remetente: parte(c.remetente), destinatario: parte(c.destinatario), expedidor: parte(c.expedidor), recebedor: parte(c.recebedor),

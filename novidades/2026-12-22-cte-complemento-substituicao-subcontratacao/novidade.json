@@ -1,0 +1,13 @@
+{
+  "titulo": "CT-e: complemento, substituição, subcontratação e redespacho",
+  "descricao": "O SAX Web agora cadastra também o CT-e de complemento, o de substituição e os serviços de subcontratação e redespacho.\nComplemento e substituição: na Consulta CT-e, clique num CT-e autorizado e use Complementar ou Substituir no rodapé da prévia. A tela abre com os dados dele. O complemento pede só o valor que faltou, de frete ou de imposto.\nSubstituição: complete a observação com o motivo. A SEFAZ só autoriza depois que o tomador registra o evento \"prestação de serviço em desacordo\" no CT-e original.\nSubcontratação e redespacho: em Novo CT-e, escolha o tipo de serviço e use \"XML do CT-e anterior\". As partes, o percurso, a carga e as notas são preenchidos, e o tomador é a transportadora que emitiu o CT-e.\nOnde fica: Venda e Faturamento > CT-e.\nPermissões: 1065.01 (incluir) e 1065.02 (alterar).",
+  "modulo": 1,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-cadastro-de-ct-e/",
+  "imagens": [
+    "1.png",
+    "2.png",
+    "3.png"
+  ]
+}

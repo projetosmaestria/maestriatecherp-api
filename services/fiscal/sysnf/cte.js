@@ -121,7 +121,8 @@ async function carregarDados(id, { t = null, agora = new Date() } = {}) {
 	};
 	const composicao = await b.consultar(`SELECT VALOR, DESCRICAO FROM ${PRI()}.cte_composicao_servico WHERE LIG_ID_CTE = :id ORDER BY ID`, { id: int(id) }, t);
 	const carga = await b.consultar(`SELECT QUANTIDADE, UNIDADE, TIPO_MEDIDA FROM ${PRI()}.cte_itens_carga WHERE LIG_ID_CTE = :id ORDER BY ID`, { id: int(id) }, t);
-	// Documento ligado a um faturamento do SAX usa os dados da nota (como o desktop); avulso, os digitados
+	// Documento ligado a um faturamento do SAX usa os dados da nota (como o desktop); avulso, os digitados. No SUB e no ANU
+	// LIG_ID_NOTA é o código do CT-e, não de uma nota
 	const documentos = await b.consultar(`SELECT A.TIPO_DOC, COALESCE(NULLIF(N.CHAVE_NFE, ''), A.CHAVE_NFE) AS CHAVE, COALESCE(NULLIF(N.NUMERO_NF, 0), A.NUMERO_DOC) AS NUMERO,
 			COALESCE(N.DATA_EMISSAO, A.DATA_EMISSAO) AS DATA_EMISSAO, COALESCE(NULLIF(N.TOTAL_NF, 0), A.TOTAL_NOTA) AS TOTAL, S.SERIE,
 			COALESCE(NULLIF(IF(N.CLI_FOR = 'C', CL.CPF, FO.CNPJ), ''), A.CNPJ_EMISSOR) AS DOCUMENTO_EMISSOR,
@@ -129,7 +130,7 @@ async function carregarDados(id, { t = null, agora = new Date() } = {}) {
 			COALESCE(NULLIF(IF(N.CLI_FOR = 'C', CL.RG, FO.INSCRICAO), ''), A.IE_EMISSOR) AS IE_EMISSOR,
 			COALESCE(NULLIF(IF(N.CLI_FOR = 'C', CL.ESTADO, FO.ESTADO), ''), A.UF_EMISSOR) AS UF_EMISSOR
 		FROM ${PRI()}.cte_documentos_anexos A
-		LEFT JOIN ${PRI()}.cad_nf N ON N.CODIGO = A.LIG_ID_NOTA AND A.LIG_ID_NOTA <> 0
+		LEFT JOIN ${PRI()}.cad_nf N ON N.CODIGO = A.LIG_ID_NOTA AND A.LIG_ID_NOTA <> 0 AND A.TIPO_DOC NOT IN ('SUB', 'ANU')
 		LEFT JOIN ${PRI()}.series S ON S.CODIGO = N.SERIE AND S.FILIAL = N.FILIAL
 		LEFT JOIN ${PUB()}.cad_clie CL ON CL.CODIGO = N.CODIGO_CLI_FOR AND N.CLI_FOR = 'C'
 		LEFT JOIN ${PUB()}.cad_forn FO ON FO.CODIGO = N.CODIGO_CLI_FOR AND N.CLI_FOR = 'F'
@@ -137,13 +138,16 @@ async function carregarDados(id, { t = null, agora = new Date() } = {}) {
 	const [comp] = texto(c.TIPO_CTE) === '1'
 		? await b.consultar(`SELECT R.CHAVE_CTE FROM ${PRI()}.cte_complementar A JOIN ${PRI()}.cad_cte R ON R.ID_CTE = A.ID_CTE_REFERENCIADO WHERE A.LIG_ID_CTE = :id ORDER BY A.ID LIMIT 1`, { id: int(id) }, t)
 		: [];
+	const [substituido] = texto(c.TIPO_CTE) === '3'
+		? await b.consultar(`SELECT R.TOMADOR_RESPONSAVEL, R.LIG_ID_TOMADOR FROM ${PRI()}.cte_documentos_anexos A JOIN ${PRI()}.cad_cte R ON R.ID_CTE = A.LIG_ID_NOTA WHERE A.LIG_ID_CTE = :id AND A.TIPO_DOC = 'SUB' ORDER BY A.ID LIMIT 1`, { id: int(id) }, t)
+		: [];
 	const [ibscbs] = await b.consultar(`SELECT I.*, (SELECT COUNT(*) FROM ${PRI()}.classificacao_tributaria_ibscbs K WHERE K.SITUACAO_TRIBUTARIA_IBSCBS_ID = I.SITUACAO_TRIBUTARIA_IBSCBS
 				AND TRIM(K.CODIGO) = TRIM(I.CLASSIFICACAO_TRIBUTARIA_IBSCBS) AND K.TRIBUTACAO_REGULAR = 'OBRIGATORIO') AS EXIGE_REGULAR
 		FROM ${PRI()}.cte_ibscbs I WHERE I.CTE_ID = :id ORDER BY I.ID DESC LIMIT 1`, { id: int(id) }, t);
 
 	return {
 		cte: c, empresa, ambiente, municipioEmpresa: mun && mun.NOME, partes, composicao, carga, documentos,
-		complementado: comp ? so(comp.CHAVE_CTE) : '', ibscbs: ibscbs || null, rntrc: so(c.RNTRC) || so(c.RNTRC_EMPRESA), agora,
+		complementado: comp ? so(comp.CHAVE_CTE) : '', substituido: substituido || null, ibscbs: ibscbs || null, rntrc: so(c.RNTRC) || so(c.RNTRC_EMPRESA), agora,
 	};
 }
 
@@ -276,12 +280,15 @@ function lerJustificativa(valor) {
 	return j;
 }
 
+const SO_NORMAL_NA_SVC = 'A SEFAZ de contingência só aceita CT-e normal: transmita o complemento ou o substituto quando a SEFAZ da UF voltar.';
+
 /** O que impede transmitir e se a SEFAZ da UF e a de contingência (SVC) estão em operação agora. Não envia nada. */
 async function previaContingencia(id, { http, env, agora } = {}) {
 	const { corpo, ...p } = await previa(id, { env, agora });
 	const r = { ...p, sefaz: null, liberada: false, limites: JUSTIFICATIVA };
 	if (!p.pronto) return r;
 	const cab = await lerCabecalho(id);
+	if (texto(cab.TIPO_CTE) !== '0') return { ...r, pronto: false, erros: [...(p.erros || []), SO_NORMAL_NA_SVC] };
 	const config = await parametros.ler(cab.FILIAL);
 	const caminho = `/api/v1/cte/status?empresa_cnpj=${corpo.empresa_cnpj}&uf=${encodeURIComponent(corpo.emit.enderEmit.UF)}`;
 	let d;
@@ -304,6 +311,7 @@ async function emitir(id, opcoes = {}) {
 	exigirConfiguracao(config, env);
 	conferirSituacaoParaEmitir(cab);
 	const justificativa = opcoes.contingencia ? lerJustificativa(opcoes.contingencia.justificativa) : null;
+	if (justificativa && texto(cab.TIPO_CTE) !== '0') throw new ErroDocumento(422, SO_NORMAL_NA_SVC, { codigo: 'svc_so_normal' });
 
 	const dados = await carregarDados(id, { agora });
 	const erros = payload.conferirDados(dados);

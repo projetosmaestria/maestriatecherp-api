@@ -25,10 +25,10 @@ const LOG_CONFIG = {
 	rotulos: { ambiente_rotulo: 'Ambiente', agendado: 'Busca diária', credencial: 'Credencial', teste: 'Teste da credencial', producao: 'Confirmação da produção' },
 };
 const LOG_VALIDACAO = {
-	tabela: 'cbs_validacao', entidade: 'Validação da integração da CBS', rotulos: { base: 'CNPJ (raiz)', ambiente: 'Ambiente', situacao: 'Situação' },
+	tabela: 'cbs_validacao', entidade: 'Validação da integração da CBS', rotulos: { base: 'CNPJ (raiz)', ambiente: 'Ambiente', modo: 'Modo', situacao: 'Situação' },
 };
 // Campos do erro que vão na resposta (a tela age por eles)
-const EXTRAS_ERRO = ['confirmar_producao', 'teste', 'validacao', 'desligado'];
+const EXTRAS_ERRO = ['confirmar_producao', 'teste', 'validacao', 'desligado', 'restrito', 'sem_restrita'];
 
 async function permitido(req, res, codigo) {
 	if (await helper.verificarPermissao(codigo, req.userId)) return true;
@@ -178,16 +178,21 @@ module.exports.testarCredencial = rota('1052.06', 'testar a credencial', async (
 const SO_SUPERVISOR = 'Só um supervisor (ou o acesso restrito) pode validar a integração com a Receita.<br><br><b>Peça a um supervisor para rodar a validação</b> em Contábil e Escrita &gt; Créditos de CBS/IBS &gt; Configurar.';
 const ehSupervisor = (req) => helper.ehSupervisor(req.supervisor) || req.restrito === true;
 
-/** POST: só supervisor ou acesso restrito (não há permissão para isso), só produção restrita, credencial gravada, uma por vez. */
+/**
+ * POST: só supervisor ou acesso restrito (não há permissão para isso), credencial gravada, uma por vez. Corpo { modo }:
+ * PRODUCAO_RESTRITA (padrão, só na produção restrita) ou PRODUCAO_LEITURA (só Acesso restrito, só na Produção, depois de
+ * uma validação concluída na produção restrita; sem DARF).
+ */
 module.exports.iniciarValidacao = async (req, res) => {
 	if (!ehSupervisor(req)) return res.status(403).json({ message: SO_SUPERVISOR, supervisor: true });
 	try {
 		const base = String(req.params.base);
-		const r = await credencialCbs.validacao.iniciar(req, base);
+		const r = await credencialCbs.validacao.iniciar(req, base, { modo: (req.body || {}).modo });
 		await auditoria.registrar(req, {
-			...LOG_VALIDACAO, registroId: r.id, acao: 'I', descricao: `CNPJ ${r.base} - ${r.nome}`, depois: { base: r.base, ambiente: 'Produção restrita', situacao: 'Em andamento' },
+			...LOG_VALIDACAO, registroId: r.id, acao: 'I', descricao: `CNPJ ${r.base} - ${r.nome}`,
+			depois: { base: r.base, ambiente: r.ambiente === 'PRODUCAO' ? 'Produção' : 'Produção restrita', modo: r.modo === 'PRODUCAO_LEITURA' ? 'Produção (somente leitura)' : 'Produção restrita', situacao: 'Em andamento' },
 		});
-		return res.json({ id: r.id, message: 'Validação iniciada. Ela roda em segundo plano: acompanhe os passos aqui e o aviso chega no sino ao terminar.' });
+		return res.json({ id: r.id, modo: r.modo || 'PRODUCAO_RESTRITA', message: 'Validação iniciada. Ela roda em segundo plano: acompanhe os passos aqui e o aviso chega no sino ao terminar.' });
 	} catch (erro) { return responderErro(res, erro, 'iniciar a validação'); }
 };
 

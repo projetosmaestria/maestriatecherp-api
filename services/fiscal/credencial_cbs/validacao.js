@@ -3,7 +3,8 @@ const bancoEmpresa = require('../../../utils/banco_empresa');
 const notificacao = require('../../../utils/notificacao');
 const configuracao = require('../credito_ibscbs/configuracao');
 const cliente = require('../credito_ibscbs/cliente');
-const { PRI, PUB, exigir, existe, ErroCredencial } = require('./estrutura');
+const espera = require('../credito_ibscbs/espera');
+const { PRI, PUB, exigir, existe, temModo, ErroCredencial, SEM_SCRIPT_MODO } = require('./estrutura');
 const regras = require('./regras');
 const teste = require('./teste');
 
@@ -18,14 +19,19 @@ const teste = require('./teste');
  *      pela rotina do DARF da CBS, depois das quatro buscas (o saldo e as notas vêm delas). Na produção restrita o DARF é
  *      de teste e não cria título.
  *
+ * Modo PRODUCAO_LEITURA (decisão 14 da segunda entrega): na Produção, só o token e as quatro buscas, sem os passos de
+ * DARF (nem como PULADO); só pelo Acesso restrito e depois de uma validação CONCLUIDA na produção restrita da mesma raiz.
+ * DARF só é pedido com o modo, a validação e a configuração na produção restrita (regras.darfPermitido).
+ *
  * O andamento segue num laço deste processo (a cada 15 s) e, se o processo parar, pela conferência de 5 em 5 minutos
- * das rotinas da CBS (debito_cbs/cron.js) ou ao abrir a validação na tela. Passo que a Receita não conclui em 6 horas
+ * das rotinas da CBS (debito_cbs/cron.js) ou ao abrir a validação na tela. A situação de um pedido só é consultada depois
+ * de max(tEASegundos, 30) s (credito_ibscbs/espera.js, decisão 11). Passo que a Receita não conclui em 6 horas
  * falha por tempo. O JSON bruto de cada download fica no passo (cliente.baixar → aoBaixar), sem token, sem segredo e
  * sem URL assinada; o segredo nunca sai do servidor.
  */
 
 const BUSCAS = ['creditos', 'debitos', 'pagamentos', 'recolhimentos'];
-const DARFS = ['darf_pcont', 'darf_rad'];
+const DARFS = regras.PASSOS_DARF;
 const INTERVALO_MS = 15000;
 // Passo em andamento sem busca/DARF criado há mais que isso: o processo parou no meio
 const MINUTOS_INTERROMPIDO = 10;
@@ -41,7 +47,7 @@ const lerValidacao = (id) => b.consultar(`SELECT V.*, DATE_FORMAT(V.INICIADA_EM,
 	FROM ${PRI}.cbs_validacao V LEFT JOIN ${PUB}.cad_vend U ON U.CODIGO = V.INICIADA_POR WHERE V.ID = :id`, { id }).then((l) => l[0] || null);
 
 const lerPassos = (id, { resposta = false } = {}) => b.consultar(`SELECT ID, PASSO, SITUACAO, DATE_FORMAT(INICIO, ${FMT}) INICIO, DATE_FORMAT(FIM, ${FMT}) FIM, SEGUNDOS, ESTIMADO_SEGUNDOS,
-		REGISTRO_ID, TIQUETE, HTTP, MENSAGEM, IFNULL(LENGTH(RESPOSTA), 0) TAMANHO, TIMESTAMPDIFF(MINUTE, INICIO, NOW()) MINUTOS${resposta ? ', RESPOSTA' : ''}
+		REGISTRO_ID, TIQUETE, HTTP, MENSAGEM, IFNULL(LENGTH(RESPOSTA), 0) TAMANHO, TIMESTAMPDIFF(MINUTE, INICIO, NOW()) MINUTOS, TIMESTAMPDIFF(SECOND, INICIO, NOW()) DECORRIDOS${resposta ? ', RESPOSTA' : ''}
 	FROM ${PRI}.cbs_validacao_passo WHERE VALIDACAO_ID = :id`, { id }).then((l) => {
 	const ordem = regras.PASSOS.map((p) => p.passo);
 	return l.sort((a, x) => ordem.indexOf(a.PASSO) - ordem.indexOf(x.PASSO));
@@ -134,10 +140,19 @@ async function notaAguardando(base) {
 	return l ? Number(l.id) : null;
 }
 
+const modoDe = (v) => v.MODO || 'PRODUCAO_RESTRITA';
+
 async function iniciarDarf(v, passo, opcoes) {
+	// Nunca DARF fora da produção restrita (o modo somente leitura nem cria os passos de DARF)
+	if (!regras.MODOS[modoDe(v)].darf || v.AMBIENTE !== 'PRODUCAO_RESTRITA') return;
 	if (!await tomar(v.ID, passo)) return;
 	const base = v.CNPJ_BASE;
 	try {
+		const atual = configuracao.paraTela(await configuracao.ler(null, base)).ambiente;
+		if (!regras.darfPermitido({ modo: modoDe(v), ambienteValidacao: v.AMBIENTE, ambienteAtual: atual })) {
+			await fechar(v.ID, passo, 'FALHOU', { mensagem: 'O ambiente da credencial mudou para a Produção durante a validação: o DARF não foi pedido (seria um DARF de verdade).' });
+			return;
+		}
 		if (!await DARF.existe()) { await fechar(v.ID, passo, 'PULADO', { mensagem: 'O banco desta empresa ainda não tem o DARF da CBS (script_darf_cbs).' }); return; }
 		let corpo;
 		if (passo === 'darf_pcont') {
@@ -183,6 +198,8 @@ async function conferir(v, p, opcoes) {
 		await fechar(v.ID, p.PASSO, 'FALHOU', { mensagem: `A Receita não concluiu em ${regras.LIMITE_HORAS} horas.` });
 		return;
 	}
+	// Decisão 11: nada de perguntar a situação antes de max(tEASegundos, 30) s (a tela também confere PROXIMA_VERIFICACAO)
+	if (!espera.podeConsultar(p.DECORRIDOS, p.ESTIMADO_SEGUNDOS)) return;
 	try { await definicao(p.PASSO).verificar(Number(p.REGISTRO_ID), opcoes); } catch (e) {
 		// Receita instável: tenta de novo na próxima volta (até o limite de horas)
 		if (!(e instanceof cliente.ErroReceita)) console.error(`[validação CBS] ${p.PASSO}:`, e.message);
@@ -215,7 +232,10 @@ async function avancar(id, opcoes = {}) {
 		for (const passo of BUSCAS) if (de(passo).SITUACAO === 'PENDENTE') await iniciarBusca(v, passo, opcoes);
 		for (const p of await lerPassos(id)) if (p.SITUACAO === 'EM_ANDAMENTO' && p.PASSO !== 'token') await conferir(v, p, opcoes);
 		passos = await lerPassos(id);
-		if (BUSCAS.every((passo) => !['PENDENTE', 'EM_ANDAMENTO'].includes(de(passo).SITUACAO))) {
+		if (!regras.MODOS[modoDe(v)].darf) {
+			// O modo não tem DARF: passo de DARF que apareça no banco não roda (fecha para a validação terminar)
+			for (const passo of DARFS) if (de(passo).SITUACAO === 'PENDENTE') await fechar(id, passo, 'FALHOU', { mensagem: 'A validação somente leitura não pede DARF.' });
+		} else if (BUSCAS.every((passo) => !['PENDENTE', 'EM_ANDAMENTO'].includes(de(passo).SITUACAO))) {
 			for (const passo of DARFS) if (de(passo).SITUACAO === 'PENDENTE') await iniciarDarf(v, passo, opcoes);
 		}
 	}
@@ -234,10 +254,11 @@ async function finalizar(id) {
 		const certos = passos.filter((p) => p.SITUACAO === 'OK').length;
 		const falhas = passos.filter((p) => p.SITUACAO === 'FALHOU').map((p) => regras.ROTULOS_PASSO[p.PASSO]);
 		const ok = situacao === 'CONCLUIDA';
+		const onde = modoDe(v) === 'PRODUCAO_LEITURA' ? 'na Produção da Receita (somente leitura)' : 'na produção restrita da Receita';
 		await notificacao.criar(Number(v.INICIADA_POR), {
 			tipo: 'AVISO', titulo: ok ? 'CBS: validação da integração concluída' : 'CBS: validação da integração com falhas', situacao: ok ? 'C' : 'E',
 			link: require('../painel_cbs/regras').linkConfiguracao(v.CNPJ_BASE), registroTabela: 'cbs_validacao', registroId: Number(id),
-			mensagem: ok ? `CNPJ ${v.CNPJ_BASE}: ${certos} passo(s) certos na produção restrita da Receita. Baixe o relatório em Configurar.`
+			mensagem: ok ? `CNPJ ${v.CNPJ_BASE}: ${certos} passo(s) certos ${onde}. Baixe o relatório em Configurar.`
 				: `CNPJ ${v.CNPJ_BASE}: falharam ${falhas.join(', ')}. Veja os passos e baixe o relatório em Configurar.`,
 		}).catch(() => {});
 	}
@@ -276,41 +297,83 @@ async function executar(id, opcoes = {}) {
 
 // ---------- rotas ----------
 
-/** POST .../validacao: confere e cria a validação; o roteiro segue em segundo plano. Devolve { id }. */
+/**
+ * POST .../validacao: confere e cria a validação; o roteiro segue em segundo plano. opcoes.modo: PRODUCAO_RESTRITA
+ * (padrão) ou PRODUCAO_LEITURA. Devolve { id, base, nome, ambiente, modo }.
+ */
 async function iniciar(req, base, opcoes = {}) {
+	const modo = opcoes.modo === undefined || opcoes.modo === null || opcoes.modo === '' ? 'PRODUCAO_RESTRITA' : String(opcoes.modo);
+	if (!regras.MODOS[modo]) throw new ErroCredencial(422, 'Modo da validação inválido: use PRODUCAO_RESTRITA ou PRODUCAO_LEITURA.');
+	const leitura = modo === 'PRODUCAO_LEITURA';
+	if (leitura && req.restrito !== true) {
+		throw new ErroCredencial(403, 'A validação em Produção (somente leitura) é só para o Acesso restrito (equipe da Xkey). Peça ao suporte da Xkey para rodar.', { restrito: true });
+	}
 	await exigir();
+	const comModo = await temModo();
+	if (leitura && !comModo) throw new ErroCredencial(409, SEM_SCRIPT_MODO, { semScript: true });
 	const c = await configuracao.ler(req, base);
 	const t = configuracao.paraTela(c);
-	if (t.ambiente !== 'PRODUCAO_RESTRITA') throw new ErroCredencial(422, 'A validação da integração roda só na produção restrita da Receita (dados fictícios). Troque o ambiente em Configurar para validar.');
-	if (!t.possui_credencial) throw new ErroCredencial(422, 'Grave antes o ClientId e o ClientSecret da produção restrita, em Configurar.');
+	if (leitura) {
+		if (t.ambiente !== 'PRODUCAO') throw new ErroCredencial(422, 'A validação somente leitura roda só com o ambiente Produção. Na produção restrita, use a validação normal.');
+	} else if (t.ambiente !== 'PRODUCAO_RESTRITA') {
+		throw new ErroCredencial(422, 'A validação da integração roda só na produção restrita da Receita (dados fictícios). Troque o ambiente em Configurar para validar.');
+	}
+	if (!t.possui_credencial) throw new ErroCredencial(422, `Grave antes o ClientId e o ClientSecret da ${leitura ? 'Produção' : 'produção restrita'}, em Configurar.`);
+	if (leitura) {
+		const [restrita] = await b.consultar(`SELECT ID FROM ${PRI}.cbs_validacao WHERE CNPJ_BASE = :base AND AMBIENTE = 'PRODUCAO_RESTRITA' AND SITUACAO = 'CONCLUIDA' LIMIT 1`, { base: c.base });
+		if (!restrita) {
+			throw new ErroCredencial(422, `O CNPJ ${c.base} ainda não tem uma validação concluída na produção restrita. Rode antes a validação na produção restrita (sem falhas) e depois a de Produção.`, { sem_restrita: true });
+		}
+	}
 	if (!cliente.liberado(opcoes.env)) throw new ErroCredencial(409, 'A busca na Receita está desligada neste servidor. Fale com o suporte da Xkey para liberar (CBS_LIBERADO).', { desligado: true });
 	const id = await b.emTransacao(null, async (tr) => {
 		// Uma por vez por raiz: a linha da configuração segura quem chega junto
 		await b.consultar(`SELECT ID FROM ${PRI}.credito_ibscbs_configuracao WHERE CNPJ_BASE = :base FOR UPDATE`, { base: c.base }, tr);
 		const [aberta] = await b.consultar(`SELECT ID FROM ${PRI}.cbs_validacao WHERE CNPJ_BASE = :base AND SITUACAO = 'EM_ANDAMENTO' LIMIT 1`, { base: c.base }, tr);
 		if (aberta) throw new ErroCredencial(409, `Já há uma validação em andamento para o CNPJ ${c.base} (nº ${aberta.ID}). Aguarde terminar.`, { validacao: Number(aberta.ID) });
-		const novo = await b.inserir(`INSERT INTO ${PRI}.cbs_validacao (CNPJ_BASE, AMBIENTE, SITUACAO, INICIADA_EM, INICIADA_POR) VALUES (:base, :ambiente, 'EM_ANDAMENTO', NOW(), :u)`,
-			{ base: c.base, ambiente: t.ambiente, u: Number(req.userId) || null }, tr);
-		for (const p of regras.PASSOS) {
+		const novo = await b.inserir(`INSERT INTO ${PRI}.cbs_validacao (CNPJ_BASE, AMBIENTE, ${comModo ? 'MODO, ' : ''}SITUACAO, INICIADA_EM, INICIADA_POR)
+			VALUES (:base, :ambiente, ${comModo ? ':modo, ' : ''}'EM_ANDAMENTO', NOW(), :u)`, { base: c.base, ambiente: t.ambiente, modo, u: Number(req.userId) || null }, tr);
+		// O modo somente leitura não tem os passos de DARF (nem como PULADO)
+		for (const p of regras.passosDoModo(modo)) {
 			await b.inserir(`INSERT INTO ${PRI}.cbs_validacao_passo (VALIDACAO_ID, PASSO, SITUACAO) VALUES (:id, :passo, 'PENDENTE')`, { id: novo, passo: p.passo }, tr);
 		}
 		return Number(novo);
 	});
 	// Segundo plano: o contexto da requisição (empresa) segue com a promessa
 	if (opcoes.segundoPlano !== false) setImmediate(() => { executar(id, opcoes).catch((e) => console.error(`[validação CBS] ${id}:`, e.message)); });
-	return { id, base: c.base, nome: c.nome, ambiente: t.ambiente };
+	return { id, base: c.base, nome: c.nome, ambiente: t.ambiente, modo };
 }
 
-const passoTela = (p) => ({
-	passo: p.PASSO, rotulo: regras.ROTULOS_PASSO[p.PASSO] || p.PASSO, situacao: p.SITUACAO, situacao_rotulo: regras.SITUACOES_PASSO[p.SITUACAO], inicio: p.INICIO || null, fim: p.FIM || null,
-	segundos: p.SEGUNDOS === null || p.SEGUNDOS === undefined ? null : Number(p.SEGUNDOS), estimado_segundos: p.ESTIMADO_SEGUNDOS === null || p.ESTIMADO_SEGUNDOS === undefined ? null : Number(p.ESTIMADO_SEGUNDOS),
-	http: p.HTTP === null || p.HTTP === undefined ? null : Number(p.HTTP), mensagem: p.MENSAGEM || '', tamanho: Number(p.TAMANHO) || 0,
-});
+const numero = (x) => (x === null || x === undefined ? null : Number(x));
 
-const validacaoTela = (v) => ({
-	id: Number(v.ID), situacao: v.SITUACAO, situacao_rotulo: regras.SITUACOES_VALIDACAO[v.SITUACAO], ambiente: v.AMBIENTE, iniciada_em: v.INICIADA || null, concluida_em: v.CONCLUIDA || null,
-	iniciada_por: v.POR || '',
-});
+/** Passo para a tela. medias: Map(passo → média dos segundos dos passos OK nas validações anteriores) — decisão 11. */
+const passoTela = (p, medias = new Map()) => {
+	const est = regras.estimativa(medias.get(p.PASSO), p.ESTIMADO_SEGUNDOS);
+	return {
+		passo: p.PASSO, rotulo: regras.ROTULOS_PASSO[p.PASSO] || p.PASSO, situacao: p.SITUACAO, situacao_rotulo: regras.SITUACOES_PASSO[p.SITUACAO], inicio: p.INICIO || null, fim: p.FIM || null,
+		segundos: numero(p.SEGUNDOS), estimado_segundos: est.segundos, estimado_origem: est.origem, estimado_receita: numero(p.ESTIMADO_SEGUNDOS),
+		http: numero(p.HTTP), mensagem: p.MENSAGEM || '', tamanho: Number(p.TAMANHO) || 0,
+	};
+};
+
+/**
+ * Média dos segundos dos passos OK de cada passo nas validações anteriores da mesma raiz e do mesmo ambiente (as
+ * concluídas antes desta): Map(passo → segundos).
+ */
+async function mediasAnteriores(v) {
+	const linhas = await b.consultar(`SELECT P.PASSO, AVG(P.SEGUNDOS) MEDIA FROM ${PRI}.cbs_validacao_passo P JOIN ${PRI}.cbs_validacao V ON V.ID = P.VALIDACAO_ID
+		WHERE V.CNPJ_BASE = :base AND V.AMBIENTE = :ambiente AND V.ID < :id AND P.SITUACAO = 'OK' AND P.SEGUNDOS IS NOT NULL GROUP BY P.PASSO`,
+	{ base: v.CNPJ_BASE, ambiente: v.AMBIENTE, id: Number(v.ID) }).catch(() => []);
+	return new Map(linhas.filter((l) => Number(l.MEDIA) > 0).map((l) => [l.PASSO, Number(l.MEDIA)]));
+}
+
+const validacaoTela = (v) => {
+	const modo = v.MODO || 'PRODUCAO_RESTRITA';
+	return {
+		id: Number(v.ID), situacao: v.SITUACAO, situacao_rotulo: regras.SITUACOES_VALIDACAO[v.SITUACAO], ambiente: v.AMBIENTE, modo, modo_rotulo: (regras.MODOS[modo] || {}).rotulo || modo,
+		iniciada_em: v.INICIADA || null, concluida_em: v.CONCLUIDA || null, iniciada_por: v.POR || '',
+	};
+};
 
 /** GET .../validacao: a última validação da raiz com os passos (sem as respostas). null se nunca validou. */
 async function ultima(req, base) {
@@ -321,7 +384,8 @@ async function ultima(req, base) {
 	const v = await lerValidacao(Number(l.id));
 	// Ninguém conduzindo (o servidor reiniciou): retoma daqui
 	if (v.SITUACAO === 'EM_ANDAMENTO' && !conduzindo.has(chaveConducao(v.ID))) setImmediate(() => { conduzir(Number(v.ID)).catch(() => {}); });
-	return { ...validacaoTela(v), base: c.base, passos: (await lerPassos(Number(v.ID))).map(passoTela) };
+	const medias = await mediasAnteriores(v);
+	return { ...validacaoTela(v), base: c.base, passos: (await lerPassos(Number(v.ID))).map((p) => passoTela(p, medias)) };
 }
 
 /** GET .../validacao/:id/relatorio: passos com as respostas brutas (já sem token, segredo e URL assinada). */
@@ -331,9 +395,11 @@ async function relatorio(req, base, id) {
 	const v = await lerValidacao(Number(id) || 0);
 	if (!v || v.CNPJ_BASE !== c.base) throw new ErroCredencial(404, 'Validação não encontrada.');
 	const passos = await lerPassos(Number(v.ID), { resposta: true });
+	const medias = await mediasAnteriores(v);
+	const t = validacaoTela(v);
 	return {
-		relatorio: 'Validação da integração da CBS com a Receita', gerado_em: configuracao.iso(new Date()), base: c.base, nome: c.nome, validacao: validacaoTela(v),
-		passos: passos.map((p) => ({ ...passoTela(p), tiquete: p.TIQUETE || null, resposta: regras.respostaRelatorio(p.RESPOSTA) })),
+		relatorio: 'Validação da integração da CBS com a Receita', gerado_em: configuracao.iso(new Date()), base: c.base, nome: c.nome, modo: t.modo, validacao: t,
+		passos: passos.map((p) => ({ ...passoTela(p, medias), tiquete: p.TIQUETE || null, resposta: regras.respostaRelatorio(p.RESPOSTA) })),
 		observacao: 'Sem o token, o ClientId, o ClientSecret e as URLs assinadas: os endereços das respostas da Receita aparecem como [endereço omitido].',
 	};
 }
@@ -341,9 +407,12 @@ async function relatorio(req, base, id) {
 /** Resumo da última validação de cada raiz (tela Configurar): Map(base → { id, situacao, situacao_rotulo, iniciada_em, concluida_em }). */
 async function resumos(bases) {
 	if (!bases.length || !(await existe())) return new Map();
-	const linhas = await b.consultar(`SELECT ID, CNPJ_BASE, SITUACAO, DATE_FORMAT(INICIADA_EM, ${FMT}) INICIADA, DATE_FORMAT(CONCLUIDA_EM, ${FMT}) CONCLUIDA FROM ${PRI}.cbs_validacao
+	const comModo = await temModo();
+	const linhas = await b.consultar(`SELECT ID, CNPJ_BASE, SITUACAO, ${comModo ? 'MODO' : "'PRODUCAO_RESTRITA' MODO"}, DATE_FORMAT(INICIADA_EM, ${FMT}) INICIADA, DATE_FORMAT(CONCLUIDA_EM, ${FMT}) CONCLUIDA FROM ${PRI}.cbs_validacao
 		WHERE ID IN (SELECT MAX(ID) FROM ${PRI}.cbs_validacao WHERE CNPJ_BASE IN (:bases) GROUP BY CNPJ_BASE)`, { bases });
-	return new Map(linhas.map((l) => [l.CNPJ_BASE, { id: Number(l.ID), situacao: l.SITUACAO, situacao_rotulo: regras.SITUACOES_VALIDACAO[l.SITUACAO], iniciada_em: l.INICIADA, concluida_em: l.CONCLUIDA || null }]));
+	return new Map(linhas.map((l) => [l.CNPJ_BASE, {
+		id: Number(l.ID), situacao: l.SITUACAO, situacao_rotulo: regras.SITUACOES_VALIDACAO[l.SITUACAO], modo: l.MODO || 'PRODUCAO_RESTRITA', iniciada_em: l.INICIADA, concluida_em: l.CONCLUIDA || null,
+	}]));
 }
 
 /** Conferência de 5 em 5 minutos (debito_cbs/cron.js): avança as validações em andamento que ninguém está conduzindo. */

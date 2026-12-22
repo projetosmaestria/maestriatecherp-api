@@ -40,6 +40,8 @@ function campos() {
 		filial: { rotulo: 'Empresa', grupo: 'Título', tipo: 'lista', sql: 'ct_pagar.FILIAL' },
 		historico: { rotulo: 'Histórico', grupo: 'Título', tipo: 'texto', sql: 'CAST(ct_pagar.HISTORICO AS CHAR)' },
 		aprovado: { rotulo: 'Aprovado para pagamento', grupo: 'Título', tipo: 'sn', sql: "IF(ct_pagar.LIBERADO_PAGAMENTO = 'S', 'S', 'N')" },
+		aceite: { rotulo: 'Com aceite', grupo: 'Título', tipo: 'sn', sql: "IF(ct_pagar.ACEITE = 'S', 'S', 'N')" },
+		perdido: { rotulo: 'Perdido', grupo: 'Título', tipo: 'sn', sql: "IF(ct_pagar.INADIMPLENCIA > '1900-01-01', 'S', 'N')" },
 		aprovador: { rotulo: 'Aprovado por', grupo: 'Título', tipo: 'lista', sql: 'ct_pagar.APROVADOR_ID', semValor: '(COALESCE(ct_pagar.APROVADOR_ID, 0) = 0)' },
 		// Aprovação por alçada (services/financeiro/alcada): situação em aprovacao_titulo; vazio = fora da alçada
 		get alcada() { return { rotulo: 'Aprovação por alçada', grupo: 'Título', tipo: 'lista', valorTexto: true, sql: `IFNULL((SELECT a.SITUACAO FROM ${FIN()}.aprovacao_titulo a WHERE a.PAGAR_ID = ct_pagar.CODIGO), '')`, semValor: `NOT EXISTS (SELECT 1 FROM ${FIN()}.aprovacao_titulo a WHERE a.PAGAR_ID = ct_pagar.CODIGO)`, opcoes: { A: 'A aprovar', P: 'Pendente (dúvida)', R: 'Reprovado', AP: 'Autorizado a pagar', X: 'Fora (agrupado)' } }; },
@@ -107,6 +109,7 @@ function colunas() {
 		get projeto() { return { rotulo: 'Projeto', grupo: 'Classificação', tipo: 'texto', sql: nomeEm('projeto', `${P()}_publico`, 'ID_PROJETO', 'ct_pagar.ID_PROJETO', 'DESCRICAO') }; },
 		get comprador() { return { rotulo: 'Comprador', grupo: 'Classificação', tipo: 'texto', sql: nomeColaborador('ct_pagar.COMPRADOR') }; },
 		get retrabalho() { return retrabalho.coluna('ct_pagar'); },
+		aceite: { rotulo: 'Aceite', grupo: 'Título', tipo: 'sn', sql: "IF(ct_pagar.ACEITE = 'S', 'S', 'N')" },
 		valor_pago: { rotulo: 'Valor pago', grupo: 'Valores', tipo: 'moeda', sql: 'NULLIF(ct_pagar.VALOR_PAGO, 0)' },
 		desconto: { rotulo: 'Desconto', grupo: 'Valores', tipo: 'moeda', sql: 'NULLIF(ct_pagar.DESCONTO, 0)' },
 		juros: { rotulo: 'Juros', grupo: 'Valores', tipo: 'moeda', sql: 'NULLIF(ct_pagar.JUROS, 0)' },
@@ -121,6 +124,7 @@ function colunas() {
 const ATALHOS = [
 	{ nome: 'Vencidos e não pagos', definicao: { op: 'E', itens: [{ campo: 'vencimento', operador: 'vencido' }] } },
 	{ nome: 'Aguardando aprovação', definicao: { op: 'E', itens: [{ campo: 'aprovado', operador: 'nao' }] } },
+	{ nome: 'Sem aceite', definicao: { op: 'E', itens: [{ campo: 'aceite', operador: 'nao' }] } },
 	{ nome: 'Aguardando a cadeia de alçada', definicao: { op: 'E', itens: [{ campo: 'alcada', operador: 'em', valor: ['A', 'P'] }] } },
 	{ nome: 'Reprovados na alçada', definicao: { op: 'E', itens: [{ campo: 'alcada', operador: 'em', valor: ['R'] }] } },
 	{ nome: 'Fornecedor sem chave PIX', definicao: { op: 'E', itens: [{ campo: 'fornecedor_pix', operador: 'nao' }] } },

@@ -96,7 +96,12 @@ function normalizar(body = {}) {
 	const carga = body.carga || {};
 	const forma = body.forma || {};
 
+	const tipo = texto(body.tipo) || '0';
+	// O complemento só leva valores e impostos: carga, documentos e RNTRC são do CT-e complementado
+	const complemento = tipo === '1';
 	const d = {
+		tipo, servico: texto(body.servico) || '0', referencia: ['1', '3'].includes(tipo) ? inteiro(body.referencia) : 0,
+		observacao_substituicao: tipo === '3' ? texto(body.observacao_substituicao) : '',
 		filial: inteiro(body.filial), transacao: inteiro(body.transacao), serie: inteiro(body.serie), numero: inteiro(body.numero),
 		data_emissao: dataIso(body.data_emissao), data_saida: dataIso(body.data_saida), data_previsao: dataIso(body.data_previsao),
 		vendedor: inteiro(body.vendedor), cfop: digitos(body.cfop),
@@ -109,6 +114,14 @@ function normalizar(body = {}) {
 		forma: { parcelas: inteiro(forma.parcelas), dias_primeira: inteiro(forma.dias_primeira), intervalo: inteiro(forma.intervalo) },
 	};
 
+	exigir(t.TIPOS_CTE[tipo], 'Escolha o tipo do CT-e: normal, complemento de valores ou substituição.');
+	exigir(t.TIPOS_SERVICO[d.servico], 'Escolha o tipo de serviço: normal, subcontratação, redespacho ou redespacho intermediário.');
+	if (complemento) exigir(d.referencia, 'Escolha o CT-e que está sendo complementado.');
+	if (tipo === '3') {
+		exigir(d.referencia, 'Escolha o CT-e que está sendo substituído.');
+		exigir(d.observacao_substituicao && !/(em virtude de|\.\.\.)$/i.test(d.observacao_substituicao), 'Escreva o motivo da substituição no fim da observação da substituição.');
+		exigir(d.observacao_substituicao.length <= t.LIMITES.observacao_substituicao, `A observação da substituição passa de ${t.LIMITES.observacao_substituicao} caracteres.`);
+	}
 	exigir(d.filial, 'Escolha a empresa.');
 	exigir(d.transacao, 'Escolha a transação.');
 	exigir(d.serie, 'Escolha a série.');
@@ -133,7 +146,7 @@ function normalizar(body = {}) {
 	if (d.tomador.papel === '4') exigir(d.tomador.cliente, 'O tomador é "Outros": escolha o cliente que paga o frete.');
 	exigir(t.CONTRIBUINTES[d.tomador.contribuinte], 'Informe se o tomador é contribuinte do ICMS.');
 	exigir(t.FRETES[d.frete], 'Modalidade do frete inválida.');
-	exigir(d.rntrc.length === 8 && !/^0+$/.test(d.rntrc), 'Informe o RNTRC com 8 dígitos.');
+	exigir(complemento || (d.rntrc.length === 8 && !/^0+$/.test(d.rntrc)), 'Informe o RNTRC com 8 dígitos.');
 	exigir(d.observacoes.length <= t.LIMITES.observacoes, `As observações passam de ${t.LIMITES.observacoes} caracteres.`);
 
 	// Componentes do valor da prestação
@@ -144,13 +157,14 @@ function normalizar(body = {}) {
 		exigir(s.descricao || s.servico, `Informe a descrição do serviço ${i + 1}.`);
 		exigir(s.valor > 0, `Informe o valor do serviço ${i + 1}${s.descricao ? ` (${s.descricao})` : ''}.`);
 	});
-	exigir(d.servicos.length, 'Inclua ao menos um serviço (componente do valor do frete).');
+	exigir(complemento || d.servicos.length, 'Inclua ao menos um serviço (componente do valor do frete).');
 	exigir(d.servicos.length <= t.LIMITES.servicos, `São aceitos até ${t.LIMITES.servicos} serviços.`);
 	d.total = arred(d.servicos.reduce((s, x) => s + x.valor, 0));
 
 	// Documentos transportados
 	const vistos = new Set();
-	d.documentos = lista(body.documentos).map((x) => {
+	const anterior = t.COM_ANTERIOR.includes(d.servico);
+	d.documentos = (complemento ? [] : lista(body.documentos)).map((x) => {
 		const e = x.emissor || {};
 		const chave = digitos(x.chave);
 		return {
@@ -166,26 +180,35 @@ function normalizar(body = {}) {
 			if (!chaveValida(x.chave)) p.push(`A chave de acesso do ${rotulo} é inválida.`);
 			else if (modeloDaChave(x.chave) !== '55') p.push(`A chave do ${rotulo} não é de NF-e (modelo 55).`);
 		}
+		if (x.tipo === 'CTE') {
+			if (!chaveValida(x.chave)) p.push(`Informe a chave de acesso do CT-e anterior ${x.numero || i + 1}.`);
+			else if (modeloDaChave(x.chave) !== '57') p.push(`A chave do CT-e anterior ${x.numero || i + 1} não é de CT-e (modelo 57).`);
+			else x.emissor.cnpj = x.chave.slice(6, 20); // a SEFAZ exige que o emissor seja o da chave (733)
+			exigir(anterior, `O ${rotulo} é um CT-e anterior, que não entra no serviço normal: escolha subcontratação ou redespacho.`);
+		} else exigir(d.servico !== '3', `O ${rotulo} não entra no redespacho intermediário, que leva só os CT-e anteriores.`);
 		if (x.tipo === 'OUT') exigir(x.numero, `Informe o número do ${rotulo}.`);
-		const id = x.nota ? `n${x.nota}` : x.chave ? `c${x.chave}` : '';
+		const id = x.nota && x.tipo === 'NFE' ? `n${x.nota}` : x.chave ? `c${x.chave}` : '';
 		if (id && vistos.has(id)) p.push(`O ${rotulo} está repetido.`);
 		vistos.add(id);
 		if (x.emissor.cnpj && !cpfCnpj(x.emissor.cnpj)) p.push(`O CNPJ/CPF do emissor do ${rotulo} é inválido.`);
 	});
-	exigir(d.documentos.length, 'Inclua ao menos um documento transportado (NF-e ou outro).');
+	if (anterior && !complemento) exigir(d.documentos.some((x) => x.tipo === 'CTE'), 'Inclua o CT-e anterior, da transportadora que contratou o serviço.');
+	else exigir(complemento || d.documentos.length, 'Inclua ao menos um documento transportado (NF-e ou outro).');
 	exigir(d.documentos.length <= t.LIMITES.documentos, `São aceitos até ${t.LIMITES.documentos} documentos.`);
 
 	// Carga
-	d.carga = {
+	d.carga = complemento ? { valor: 0, produto: '', outras: '', itens: [] } : {
 		valor: arred(valorDe(carga.valor, 'Valor da carga')), produto: texto(carga.produto, t.LIMITES.produto), outras: texto(carga.outras, t.LIMITES.outras),
 		itens: lista(carga.itens).map((x, i) => ({
 			quantidade: arred(valorDe(x.quantidade, `Quantidade da carga ${i + 1}`, 999999.9999), 4), unidade: unidadeDaCarga(x.unidade), original: texto(x.unidade || x.unidade_original),
 			tipo_medida: texto(x.tipo_medida, 20) || 'QUANTIDADE',
 		})),
 	};
-	exigir(d.carga.valor > 0, 'Informe o valor total da carga.');
-	exigir(d.carga.produto, 'Informe o produto predominante.');
-	exigir(d.carga.itens.length, 'Inclua ao menos uma quantidade da carga (peso, volumes...).');
+	if (!complemento) {
+		exigir(d.carga.valor > 0, 'Informe o valor total da carga.');
+		exigir(d.carga.produto, 'Informe o produto predominante.');
+		exigir(d.carga.itens.length, 'Inclua ao menos uma quantidade da carga (peso, volumes...).');
+	}
 	exigir(d.carga.itens.length <= t.LIMITES.carga, `São aceitas até ${t.LIMITES.carga} quantidades da carga.`);
 	d.carga.itens.forEach((x, i) => {
 		exigir(x.quantidade > 0, `Informe a quantidade ${i + 1} da carga.`);
@@ -206,7 +229,12 @@ function normalizar(body = {}) {
 		},
 	};
 
-	d.parcelas = lista(body.parcelas).map((x, i) => ({
+	if (complemento && !(d.total > 0)) {
+		exigir(!d.impostos.calcular && (d.impostos.icms.base > 0 || d.impostos.pis_cofins.base > 0),
+			'Informe o valor do frete a complementar ou, no complemento só de imposto, desligue as regras de imposto e digite a base.');
+	}
+
+	d.parcelas = (complemento && !(d.total > 0) ? [] : lista(body.parcelas)).map((x, i) => ({
 		parcela: i + 1, valor: arred(valorDe(x.valor, `Valor da parcela ${i + 1}`, 99999999.99)), vencimento: dataIso(x.vencimento), tipo: inteiro(x.tipo),
 	}));
 	exigir(d.parcelas.length <= t.LIMITES.parcelas, `São aceitas até ${t.LIMITES.parcelas} parcelas.`);
@@ -216,6 +244,7 @@ function normalizar(body = {}) {
 /** Parcelas quando a transação gera financeiro. Pura. */
 function conferirParcelas(d) {
 	const p = [];
+	if (d.tipo === '1' && !(d.total > 0)) return []; // complemento só de imposto não cobra frete
 	if (!d.parcelas.length) return ['A transação gera financeiro: informe as parcelas do frete.'];
 	d.parcelas.forEach((x) => {
 		if (!(x.valor > 0)) p.push(`Informe o valor da parcela ${x.parcela}.`);
@@ -242,8 +271,8 @@ function motivoBloqueio(cte, titulos = []) {
 		return ({ A: 'O CT-e já foi autorizado pela SEFAZ: use a carta de correção ou o cancelamento.', D: 'O CT-e foi denegado pela SEFAZ.' })[cte.SITUACAO_CTE]
 			|| 'O CT-e foi transmitido e aguarda o retorno da SEFAZ: consulte a situação antes de alterar.';
 	}
-	if (String(cte.TIPO_CTE) !== '0' || String(cte.TIPO_SERV) !== '0' || String(cte.TIPO_MODAL) !== '1') {
-		return 'Só o CT-e normal, de serviço normal e rodoviário, é alterado no SAX Web. Altere este pelo SAX desktop.';
+	if (!t.TIPOS_CTE[cte.TIPO_CTE] || !t.TIPOS_SERVICO[cte.TIPO_SERV] || String(cte.TIPO_MODAL) !== '1') {
+		return 'O CT-e de anulação, de outro modal ou vinculado a multimodal não é alterado no SAX Web. Altere este pelo SAX desktop.';
 	}
 	const impedem = titulos.filter((x) => x.impede);
 	if (impedem.length) {

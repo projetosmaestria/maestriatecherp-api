@@ -13,7 +13,10 @@ const { cpfValido, cnpjValido, crtDaEmpresa, CST_IBSCBS_COM_VALORES } = require(
  *   - ICMS20 leva pRedBC (PERC_REDUCAO_BC), obrigatório no leiaute;
  *   - tomador "outros" (toma4) vai com os dados do cliente LIG_ID_TOMADOR (o desktop mandava o grupo vazio);
  *   - IE só para CNPJ (o desktop mandava o RG da pessoa física como IE do remetente);
- *   - documentos CT-e/substituição/anulação não entram em infOutros (vão em docAnt/infCteSub);
+ *   - CT-e anterior vai em docAnt e só repete em infOutros quando não há outro documento (a SEFAZ exige infDoc na subcontratação
+ *     e no redespacho, rejeição 693, e o proíbe no redespacho intermediário, 694); substituído vai em infCteSub;
+ *   - vTotDFe em todo CT-e (NT 2026.004) e, a partir de 2027, com o IBS e a CBS somados (rejeição 365);
+ *   - indAlteraToma quando o substituto muda o tomador, e a observação da substituição em xObs (o desktop só a gravava);
  *   - sem infTribFed (vPIS/vCOFINS), que saiu do leiaute 4.00;
  *   - unidade da carga fora das seis do leiaute é convertida quando é conhecida (PC, BR, RL → UNIDADE; TO → TON) e recusada
  *     nas demais (o desktop transmitia qualquer outra como M3, sem aviso).
@@ -40,6 +43,8 @@ const dataHoraBrasilia = (agora) => `${new Date(agora.getTime() - 3 * 3600000).t
 /** Tipos aceitos nesta etapa. */
 const TIPOS_CTE = { 0: 'normal', 1: 'complemento de valores', 3: 'substituto' };
 const TIPOS_SERVICO = ['0', '1', '2', '3', '4'];
+/** tpServ que exige o CT-e anterior (docAnt): subcontratação, redespacho e redespacho intermediário. */
+const COM_ANTERIOR = ['1', '2', '3'];
 const TOMADORES = { 0: 'remetente', 1: 'expedidor', 2: 'recebedor', 3: 'destinatário', 4: 'outros' };
 /** cUnid do infQ (cte_itens_carga.UNIDADE, como o desktop). */
 const UNIDADES = { M3: '00', KG: '01', TON: '02', UNIDADE: '03', LITROS: '04', MMBTU: '05' };
@@ -159,22 +164,27 @@ function montarDocumentos(d) {
 	const c = d.cte;
 	const tpServ = texto(c.TIPO_SERV);
 	const dPrev = data(c.DATA_PREVISAO_ENTREGA) || undefined;
-	const infNFe = []; const infOutros = []; const emiDocAnt = [];
+	const infNFe = []; const infOutros = []; const emiDocAnt = []; const anteriores = [];
+	const outro = (doc, tipo) => ({ tpDoc: '99', descOutros: cortar(tipo || 'OUTROS', 100), nDoc: cortar(doc.NUMERO, 20) || undefined, dEmi: data(doc.DATA_EMISSAO) || undefined, vDocFisc: num(doc.TOTAL) > 0 ? r2(doc.TOTAL) : undefined, dPrev });
 	for (const doc of d.documentos) {
 		const tipo = texto(doc.TIPO_DOC).toUpperCase();
 		if (tipo === 'NFE') {
 			if (chaveValida(doc.CHAVE)) infNFe.push({ chave: so(doc.CHAVE), dPrev });
 		} else if (tipo === 'CTE') {
-			if (!['1', '2', '3'].includes(tpServ)) continue;
+			// Serviço normal não aceita docAnt (rejeição 747): o CT-e vai como outro documento, como no desktop
+			if (!COM_ANTERIOR.includes(tpServ)) { infOutros.push(outro(doc, 'CTE')); continue; }
+			anteriores.push(outro(doc, 'CTE'));
 			const ant = { ...documento(doc.DOCUMENTO_EMISSOR), IE: inscricao(doc.DOCUMENTO_EMISSOR, doc.IE_EMISSOR), xNome: cortar(doc.NOME_EMISSOR, 60), UF: texto(doc.UF_EMISSOR).toUpperCase() || undefined };
 			ant.idDocAnt = [chaveValida(doc.CHAVE)
 				? { idDocAntEle: [{ chCTe: so(doc.CHAVE) }] }
 				: { idDocAntPap: [{ tpDoc: '07', serie: cortar(doc.SERIE, 3) || undefined, nDoc: cortar(doc.NUMERO, 30), dEmi: data(doc.DATA_EMISSAO) }] }];
 			emiDocAnt.push(ant);
 		} else if (!['SUB', 'ANU'].includes(tipo)) {
-			infOutros.push({ tpDoc: '99', descOutros: cortar(tipo || 'OUTROS', 100), nDoc: cortar(doc.NUMERO, 20) || undefined, dEmi: data(doc.DATA_EMISSAO) || undefined, vDocFisc: num(doc.TOTAL) > 0 ? r2(doc.TOTAL) : undefined, dPrev });
+			infOutros.push(outro(doc, tipo));
 		}
 	}
+	if (['3', '4'].includes(tpServ)) return { infNFe: [], infOutros: [], emiDocAnt };
+	if (!infNFe.length && !infOutros.length) infOutros.push(...anteriores);
 	return { infNFe, infOutros, emiDocAnt };
 }
 
@@ -230,12 +240,26 @@ function conferirDados(d) {
 		}
 		if (so(d.rntrc).length !== 8) erros.push('Informe o RNTRC (8 dígitos) da empresa ou do CT-e.');
 		const docs = montarDocumentos(d);
-		if (['1', '2', '3'].includes(texto(c.TIPO_SERV)) && !docs.emiDocAnt.length) erros.push('Na subcontratação e no redespacho, informe os CT-e anteriores (documentos do tipo CT-e).');
+		if (COM_ANTERIOR.includes(texto(c.TIPO_SERV)) && !docs.emiDocAnt.length) erros.push('Na subcontratação e no redespacho, informe os CT-e anteriores (documentos do tipo CT-e).');
 		if (!docs.infNFe.length && !docs.infOutros.length && !docs.emiDocAnt.length) erros.push('Informe ao menos um documento transportado (NF-e ou outro documento).');
 		if (tipo === '3' && !d.documentos.some((x) => texto(x.TIPO_DOC).toUpperCase() === 'SUB' && chaveValida(x.CHAVE))) erros.push('No CT-e substituto, informe a chave do CT-e substituído (documento do tipo SUB).');
 	}
 	if (tipo === '1' && !chaveValida(d.complementado)) erros.push('No CT-e de complemento, informe o CT-e complementado (com chave de acesso).');
 	return erros;
+}
+
+/** Total do documento: o da prestação em 2026 e, a partir de 2027, mais o IBS e a CBS (NT 2026.004, rejeição 365). */
+function totalDoDocumento(vTPrest, ibsCbs, emissao) {
+	const g = ibsCbs && ibsCbs.gIBSCBS;
+	if (!g || int(String(emissao).slice(0, 4)) < 2027) return vTPrest;
+	return r2(vTPrest + num(g.vIBS) + num(g.gCBS && g.gCBS.vCBS));
+}
+
+/** O substituto indica outro tomador? original = { TOMADOR_RESPONSAVEL, LIG_ID_TOMADOR } do CT-e substituído. */
+function tomadorMudou(c, original) {
+	if (!original) return false;
+	if (texto(c.TOMADOR_RESPONSAVEL) !== texto(original.TOMADOR_RESPONSAVEL)) return true;
+	return texto(c.TOMADOR_RESPONSAVEL) === '4' && int(c.LIG_ID_TOMADOR) !== int(original.LIG_ID_TOMADOR);
 }
 
 /** Monta o corpo do POST /api/v1/cte/emitir. Devolve { corpo }. */
@@ -265,7 +289,7 @@ function montarCorpo(d) {
 		serie: String(int(so(c.SERIE_NUM))),
 		data_emissao: dataHoraBrasilia(d.agora || new Date()),
 		ide,
-		compl: { xObs: cortar(c.OBSERVACOES, 2000) || undefined },
+		compl: { xObs: cortar([tipo === '3' ? texto(c.OBS_SUBSTITUICAO) : '', texto(c.OBSERVACOES)].filter(Boolean).join(' '), 2000) || undefined },
 		emit: {
 			IE: so(e.INSCRICAO), xNome: cortar(e.RAZAO_SOCIAL, 60), xFant: cortar(e.NOME_FANTASIA, 60) || undefined,
 			enderEmit: {
@@ -290,10 +314,8 @@ function montarCorpo(d) {
 
 	corpo.imp = { ICMS: montarIcms(c) };
 	const ibsCbs = montarIbsCbs(d.ibscbs);
-	if (ibsCbs) {
-		corpo.imp.IBSCBS = ibsCbs;
-		corpo.imp.vTotDFe = vTPrest; // em 2026 o IBS/CBS não soma no total (desktop)
-	}
+	if (ibsCbs) corpo.imp.IBSCBS = ibsCbs;
+	corpo.imp.vTotDFe = totalDoDocumento(vTPrest, ibsCbs, corpo.data_emissao);
 
 	if (tipo === '0' || tipo === '3') {
 		const docs = montarDocumentos(d);
@@ -308,7 +330,7 @@ function montarCorpo(d) {
 		if (docs.emiDocAnt.length) norm.docAnt = { emiDocAnt: docs.emiDocAnt };
 		if (tipo === '3') {
 			const sub = d.documentos.find((x) => texto(x.TIPO_DOC).toUpperCase() === 'SUB' && chaveValida(x.CHAVE));
-			if (sub) norm.infCteSub = { chCte: so(sub.CHAVE) };
+			if (sub) norm.infCteSub = { chCte: so(sub.CHAVE), indAlteraToma: tomadorMudou(c, d.substituido) ? '1' : undefined };
 		}
 		corpo.infCTeNorm = norm;
 	}
@@ -328,4 +350,4 @@ function limpar(v) {
 	return v;
 }
 
-module.exports = { TIPOS_CTE, UNIDADES, unidadeDaCarga, CST_ICMS, TOMADORES, documento, inscricao, montarParte, montarIcms, montarIbsCbs, montarDocumentos, conferirDados, montarCorpo, limpar, dataHoraBrasilia };
+module.exports = { TIPOS_CTE, UNIDADES, unidadeDaCarga, COM_ANTERIOR, CST_ICMS, TOMADORES, documento, inscricao, montarParte, montarIcms, montarIbsCbs, montarDocumentos, conferirDados, montarCorpo, limpar, dataHoraBrasilia };
