@@ -86,7 +86,7 @@ const sacadoDoc = (c) => {
 /** GET /cobranca/cabecalho?filial= — dados da empresa para preencher o cabeçalho da duplicata (nada é gravado). */
 module.exports.cabecalho = async function (req, res) {
 	try {
-		if (!(await cobranca.exigir(req, res, cobranca.PERMISSAO.acessar))) return;
+		if (!(await cobranca.exigir(req, res, cobranca.PERMISSAO.imprimir))) return;
 		const filial = n(req.query.filial);
 		if (!filial) return res.status(422).json({ message: 'Informe a empresa.' });
 		if (!(await filiais.liberada(req, filial))) return res.status(403).json({ message: 'Esta empresa não está liberada para você (Cadastros > Colaboradores > Liberação de filial).' });
@@ -104,7 +104,7 @@ module.exports.cabecalho = async function (req, res) {
 /** POST /cobranca/duplicata { codigos, agrupar, cabecalho } — dados das duplicatas e marca como impressas. */
 module.exports.duplicata = async function (req, res) {
 	try {
-		if (!(await cobranca.exigir(req, res, cobranca.PERMISSAO.acessar))) return;
+		if (!(await cobranca.exigir(req, res, cobranca.PERMISSAO.imprimir))) return;
 		const corpo = req.body || {};
 		const cabecalho = cabecalhoDoCorpo(corpo.cabecalho);
 		if (cabecalho && cabecalho.erros) return res.status(422).json({ message: 'O cabeçalho da duplicata tem campos inválidos.', erros: cabecalho.erros });

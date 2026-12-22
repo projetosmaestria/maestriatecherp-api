@@ -29,13 +29,24 @@ const n = (v) => Number(v) || 0;
 const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Recebimentos &gt; Cobrança &gt; 113 - Bloquetos e arquivos de remessa para cobrança';
 const PERMISSAO = {
 	acessar: { codigo: '113.01', funcao: 'Acessar (113.01)', acao: 'acessar as cobranças' },
+	// Impressão e envio do boleto e duplicata também saem de Recebimentos (desktop: menu "Cobrança"), com as permissões do
+	// menu de lá: quem não tem a 113.01 só age nos títulos que vê em Recebimentos (titulosDaSelecao)
+	imprimir: { codigo: '113.01', funcao: 'Acessar (113.01)', acao: 'imprimir boletos e duplicatas', alternativas: ['102.20'] },
+	enviar: { codigo: '113.01', funcao: 'Acessar (113.01)', acao: 'enviar boletos', alternativas: ['102.20', '033.20'] },
 	alterarTipo: { codigo: '113.02', funcao: 'Alterar tipo de recebimentos (113.02)', acao: 'alterar o tipo de recebimento dos títulos' },
 };
-const aviso = (p) => `Você não tem permissão para ${p.acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO} &gt; Marcar ${p.funcao}</small>`;
+const CAMINHO_RECEBIMENTOS = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Recebimentos &gt; Lançamentos/baixas &gt; 102 - Geral &gt; Marcar (Re)Imprimir documento de cobrança (102.20)';
+const aviso = (p) => `Você não tem permissão para ${p.acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO} &gt; Marcar ${p.funcao}</small>${(p.alternativas || []).includes('102.20') ? `<br><b>ou</b><br><small>${CAMINHO_RECEBIMENTOS}</small>` : ''}`;
 
 /** Responde 403 (e devolve false) quando o usuário não tem a permissão. Supervisor e acesso restrito passam. */
 async function exigir(req, res, p) {
 	if (await helper.verificarPermissao(p.codigo, req.userId)) return true;
+	for (const alternativa of p.alternativas || []) {
+		if (await helper.verificarPermissao(alternativa, req.userId)) {
+			req._cobrancaPorRecebimentos = true; // sem a 113.01 vale a visibilidade do contas a receber
+			return true;
+		}
+	}
 	res.status(403).json({ message: aviso(p), permissao: p.codigo });
 	return false;
 }
@@ -300,6 +311,15 @@ module.exports.index = async function (req, res) {
 	}
 };
 
+/** Dos códigos, os títulos que o usuário pode usar: empresas liberadas e, sem a 113.01, a visibilidade do contas a receber. */
+async function titulosVisiveis(req, lista) {
+	if (!lista.length) return [];
+	const linhas = await ContasReceber.findAll({ where: { codigo: { [Op.in]: lista } }, raw: true, attributes: { include: ATRIBUTOS_COBRANCA() } });
+	const permitidas = await filiais.permitidas(req);
+	const acesso = req._cobrancaPorRecebimentos ? await receber.acessoRecebimentos(req) : null;
+	return linhas.filter((t) => (permitidas === null || permitidas.includes(n(t.filial))) && (!acesso || receber.tituloLiberado(acesso, t)));
+}
+
 /**
  * Títulos das ações em lote: os códigos informados (até `limite`), conferidos com a empresa liberada e com os filtros
  * da tela. Devolve { titulos } ou responde o erro e devolve null.
@@ -308,9 +328,7 @@ async function titulosDaSelecao(req, res, codigos, limite = 500) {
 	const lista = [...new Set((Array.isArray(codigos) ? codigos : String(codigos || '').split(',')).map(inteiro).filter((c) => c !== null && c > 0))];
 	if (!lista.length) { res.status(422).json({ message: 'Selecione ao menos um título.' }); return null; }
 	if (lista.length > limite) { res.status(422).json({ message: `Selecione no máximo ${limite} títulos por vez.` }); return null; }
-	const linhas = await ContasReceber.findAll({ where: { codigo: { [Op.in]: lista } }, raw: true, attributes: { include: ATRIBUTOS_COBRANCA() } });
-	const permitidas = await filiais.permitidas(req);
-	const liberados = linhas.filter((t) => permitidas === null || permitidas.includes(n(t.filial)));
+	const liberados = await titulosVisiveis(req, lista);
 	if (liberados.length !== lista.length) { res.status(404).json({ message: 'Algum título selecionado não foi encontrado ou é de uma empresa não liberada para você.' }); return null; }
 	// Na ordem da seleção
 	const porCodigo = new Map(liberados.map((t) => [n(t.codigo), t]));
@@ -331,6 +349,7 @@ module.exports.PERMISSAO = PERMISSAO;
 module.exports.exigir = exigir;
 module.exports.aviso = aviso;
 module.exports.titulosDaSelecao = titulosDaSelecao;
+module.exports.titulosVisiveis = titulosVisiveis;
 module.exports.contatosClientes = contatosClientes;
 module.exports.ROTULOS_SITUACAO = ROTULOS_SITUACAO;
 module.exports._interno = { montarCondicoes, situacoesPedidas };
