@@ -1,0 +1,9 @@
+{
+  "titulo": "Pedagogia no SAX Web: conteúdos das aulas em Disciplinas",
+  "descricao": "Agora os conteúdos programáticos de cada aula são cadastrados no SAX Web, sem precisar do SAX desktop. Abra a disciplina, clique em Conteúdos na aula e digite cada um com Enter, ou cole uma lista com um conteúdo por linha. Dá para corrigir o nome, mudar a ordem e escrever o diferencial da aula. São esses conteúdos que o professor marca ao lançar a chamada. Conteúdo que já foi dado em uma pauta não pode ser retirado, nem a aula dele: a tela mostra em quantas pautas ele foi usado. Ao duplicar uma disciplina, os conteúdos vão junto. Na lista, há a coluna Conteúdos, a busca por conteúdo no filtro avançado e o filtro pronto Com aula sem conteúdo.\nOnde fica: Pedagogia > Disciplinas (o item Aulas / conteúdos abre a mesma tela).\nPermissões: as mesmas de 1057 - Disciplinas, em Aba Pedagógico > Disciplinas.",
+  "modulo": 5,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-disciplinas/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

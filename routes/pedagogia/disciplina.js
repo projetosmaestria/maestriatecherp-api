@@ -56,7 +56,7 @@ router.get('/:id/resumo', verificarjwt, (req, res) => {
 router.get('/:id', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Pedagogia - Disciplinas'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Disciplina pelo código, com a lista <code>aulas</code> [{ codigo, descricao, duracao (HH:MM), minutos, prioridade, qtd_conteudos }] na ordem. 404 se não existe.` */
+    /* #swagger.description = `Disciplina pelo código, com a lista <code>aulas</code> [{ codigo, descricao, duracao (HH:MM), minutos, prioridade, diferencial, qtd_conteudos, conteudos [{ codigo, descricao, prioridade, pautas (em quantas pautas de chamada foi dado) }] }] na ordem. 404 se não existe.` */
     c().read(req, res);
 });
 
@@ -64,7 +64,7 @@ router.get('/:id', verificarjwt, (req, res) => {
 router.post('/', verificarjwt, exigir('1057.02'), (req, res) => {
     /* #swagger.tags = ['Pedagogia - Disciplinas'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Inclui uma disciplina: { descricao (até 100), sigla (até 5, sem repetir, sem diferenciar maiúsculas), valor_hora (0 a 999,99), ativo (S/N), id_saxweb (opcional: código na integração SAXWeb antiga), aulas [{ descricao (até 100), duracao (HH:MM, maior que zero, até 99:59) }] (ao menos uma; a prioridade é a ordem da lista) }. 422 com a lista de todos os problemas; 403 sem a permissão 1057.02; auditoria na inclusão.` */
+    /* #swagger.description = `Inclui uma disciplina: { descricao (até 100), sigla (até 5, sem repetir, sem diferenciar maiúsculas), valor_hora (0 a 999,99), ativo (S/N), id_saxweb (opcional: código na integração SAXWeb antiga), aulas [{ descricao (até 100), duracao (HH:MM, maior que zero, até 99:59), diferencial (texto opcional, até 5.000), conteudos [{ descricao (até 100, sem repetir na aula) }] (opcional, até 200) }] (ao menos uma; a prioridade é a ordem da lista) }. 422 com a lista de todos os problemas; 403 sem a permissão 1057.02; auditoria na inclusão.` */
     c().create(req, res);
 });
 
@@ -72,7 +72,7 @@ router.post('/', verificarjwt, exigir('1057.02'), (req, res) => {
 router.put('/:id', verificarjwt, exigir('1057.03'), (req, res) => {
     /* #swagger.tags = ['Pedagogia - Disciplinas'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Altera a disciplina (mesmo corpo da inclusão). Cada aula que já existe vem com o <code>codigo</code> e é alterada no lugar (os conteúdos programáticos dela continuam); aula sem código é incluída e a que saiu da lista é removida com os conteúdos. <code>id_saxweb</code> ausente mantém o valor gravado. 404 se não existe; 422 com os problemas; 403 sem a permissão 1057.03; auditoria com o antes e o depois.` */
+    /* #swagger.description = `Altera a disciplina (mesmo corpo da inclusão). Cada aula que já existe vem com o <code>codigo</code> e é alterada no lugar; aula sem código é incluída e a que saiu da lista é removida com os conteúdos. Os <code>conteudos</code> da aula seguem a mesma regra (com <code>codigo</code> altera, sem código inclui, fora da lista remove); aula sem o campo <code>conteudos</code> ou <code>diferencial</code> mantém o que está gravado. Conteúdo já dado em pauta de chamada não pode ser removido, nem a aula dele (422). <code>id_saxweb</code> ausente mantém o valor gravado. 404 se não existe; 422 com os problemas; 403 sem a permissão 1057.03; auditoria com o antes e o depois.` */
     c().update(req, res);
 });
 
