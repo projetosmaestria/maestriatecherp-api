@@ -41,6 +41,9 @@ const PEDIDOS = () => `(SELECT GROUP_CONCAT(DISTINCT COALESCE(NULLIF(o.ID_INTERN
 	FROM ped_prod pp LEFT JOIN ${PRI()}.cad_orca o ON o.CODIGO = pp.PEDIDO WHERE pp.PRODUCAO = p.CODIGO AND pp.PEDIDO > 0)`;
 const CLIENTES = () => `(SELECT GROUP_CONCAT(DISTINCT COALESCE(NULLIF(TRIM(c.APELIDO), ''), c.NOME) SEPARATOR ', ')
 	FROM ped_prod pp JOIN ${PRI()}.cad_orca o ON o.CODIGO = pp.PEDIDO JOIN ${PUB()}.cad_clie c ON c.CODIGO = o.CLIENTE WHERE pp.PRODUCAO = p.CODIGO)`;
+// Vendedor do pedido (cad_orca.VENDEDOR), pelo apelido como no relatório "Produções por período" do desktop
+const VENDEDORES = () => `(SELECT GROUP_CONCAT(DISTINCT COALESCE(NULLIF(TRIM(v.APELIDO), ''), TRIM(v.NOME)) SEPARATOR ', ')
+	FROM ped_prod pp JOIN ${PRI()}.cad_orca o ON o.CODIGO = pp.PEDIDO JOIN ${PUB()}.cad_vend v ON v.CODIGO = o.VENDEDOR WHERE pp.PRODUCAO = p.CODIGO)`;
 const SETOR_ACABADO = () => `(SELECT TRIM(s.NOME) FROM ${PRI()}.setores s WHERE s.CODIGO = p.SETOR_PRODUTO_ACABADO_ID)`;
 
 /** Campos do filtro avançado. */
@@ -81,6 +84,7 @@ function campos() {
 		// Pedidos de origem
 		com_pedido: { rotulo: 'Com pedido de origem', grupo: 'Pedidos de origem', tipo: 'sn', sql: "IF(EXISTS (SELECT 1 FROM ped_prod pp WHERE pp.PRODUCAO = p.CODIGO AND pp.PEDIDO > 0), 'S', 'N')" },
 		get cliente() { return { rotulo: 'Cliente do pedido', grupo: 'Pedidos de origem', tipo: 'texto', sql: `IFNULL(${CLIENTES()}, '')` }; },
+		get vendedor() { return { rotulo: 'Vendedor do pedido', grupo: 'Pedidos de origem', tipo: 'texto', sql: `IFNULL(${VENDEDORES()}, '')` }; },
 		// Projeto (obra) do pedido de origem: cad_orca.ID_PROJETO ou PROJETO_SERVICO_ID, o mesmo vínculo da carteira de
 		// projetos (controllers/geral/projeto_resumo.js sqlOps); usado pelo "Ver as OPs" da tela inicial de Projetos
 		projeto: {
@@ -124,6 +128,7 @@ function colunas() {
 		perdido: { rotulo: 'Perdido', grupo: 'Andamento', tipo: 'quantidade', sql: `NULLIF(${PERDIDO}, 0)` },
 		get pedidos() { return { rotulo: 'Pedidos de origem', grupo: 'Pedidos de origem', tipo: 'texto', sql: PEDIDOS(), ordem: false }; },
 		get clientes() { return { rotulo: 'Clientes', grupo: 'Pedidos de origem', tipo: 'texto', sql: CLIENTES(), ordem: false }; },
+		get vendedores() { return { rotulo: 'Vendedores', grupo: 'Pedidos de origem', tipo: 'texto', sql: VENDEDORES(), ordem: false }; },
 		get projetos() { return { rotulo: 'Projetos (obras)', grupo: 'Pedidos de origem', tipo: 'texto', sql: PROJETOS(), ordem: false }; },
 		observacoes: { rotulo: 'Observações', grupo: 'Ordem', tipo: 'texto', sql: "NULLIF(TRIM(CAST(LEFT(p.OBSERVACOES, 200) AS CHAR)), '')", ordem: false },
 	};
@@ -171,5 +176,5 @@ async function catalogo(req, res) {
 
 module.exports = {
 	campos, colunas, permitido, catalogo, SITUACOES,
-	sql: { SITUACAO, ATRASADA, OPS_TOTAL, OPS_CONCLUIDAS, PRODUZIDO, PERDIDO, OPERACAO_ATUAL, RESPONSAVEL, EMPRESA, PEDIDOS, CLIENTES, dataSql },
+	sql: { SITUACAO, ATRASADA, OPS_TOTAL, OPS_CONCLUIDAS, PRODUZIDO, PERDIDO, OPERACAO_ATUAL, RESPONSAVEL, EMPRESA, PEDIDOS, CLIENTES, VENDEDORES, dataSql },
 };
