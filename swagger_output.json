@@ -109473,6 +109473,181 @@
         ]
       }
     },
+    "/ordens_producao/{id}/encerramento_parcial": {
+      "get": {
+        "summary": "Encerramento parcial da ordem de produção: apontamentos da última operação que vão entrar no estoque, setor e custo",
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "PPCP"
+        ]
+      },
+      "post": {
+        "summary": "Encerra parcialmente a ordem de produção: entrada do produto acabado já apontado, sem baixar os componentes",
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "setor_acabado": {
+                  "type": "number",
+                  "example": 1
+                },
+                "apontamentos": {
+                  "type": "array",
+                  "example": [
+                    10
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "lotes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "apontamento": {
+                        "type": "number",
+                        "example": 10
+                      },
+                      "lotes": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "lote": {
+                              "type": "string",
+                              "example": "L1"
+                            },
+                            "validade": {
+                              "type": "string",
+                              "example": "2027-12-31"
+                            },
+                            "quantidade": {
+                              "type": "number",
+                              "example": 5
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "Ordem encerrada, sem produção a encerrar, já completa (encerrar_ordem) ou em balanço"
+          },
+          "422": {
+            "description": "Falta o setor ou os lotes (lotes_necessarios)"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "PPCP"
+        ]
+      }
+    },
+    "/ordens_producao/{id}/encerramento_parcial/estorno": {
+      "get": {
+        "summary": "Último encerramento parcial da ordem de produção (o que o estorno desfaz)",
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "PPCP"
+        ]
+      },
+      "post": {
+        "summary": "Estorna o último encerramento parcial da ordem de produção",
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "apontamento": {
+                  "type": "number",
+                  "example": 10
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "Ordem encerrada, sem encerramento parcial, com lotes gravados pelo SAX desktop ou em balanço"
+          },
+          "422": {
+            "description": "Estoque insuficiente no setor ou no lote"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "PPCP"
+        ]
+      }
+    },
     "/ordens_producao/{id}/empenho": {
       "get": {
         "description": "",
@@ -109954,6 +110129,9 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "OK"
+          },
           "403": {
             "description": "Forbidden"
           },
