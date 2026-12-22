@@ -1,0 +1,9 @@
+{
+  "titulo": "Pedagogia no SAX Web: avaliações e notas",
+  "descricao": "A tela Avaliações chegou ao SAX Web para lançar as provas, trabalhos e outras avaliações das disciplinas de cada turma, com as notas dos alunos. Escolha a turma (a disciplina vem só entre as do curso dela), o tipo, o peso e a data, e digite as notas de 0 a 10 com uma casa; o Enter passa para o próximo aluno e quem ainda não fez a avaliação fica em branco, como nota pendente. A tela mostra quanto peso ainda cabe na disciplina (a soma vai até 10) e a média de cada aluno é ponderada pelos pesos. Na lista, filtre por turma, disciplina, tipo, período e avaliações com aluno sem nota; ao clicar, a prévia mostra a nota de cada aluno e os pesos da disciplina. O relatório \"Notas da turma\" (PDF) traz alunos × avaliações com a média, a frequência e a situação (aprovado, reprovado por nota ou por frequência). A janela de frequência do contrato agora é \"Frequência e notas\". Os tipos de avaliação são os status marcados como \"Tipo de avaliação\" no novo bloco Pedagógico de Vendas > Status.\nOnde fica: Pedagogia > Turmas > Avaliações. \"Notas da turma\" também em Turmas > Mais ações.\nPermissões: 1061 - Avaliações, em Aba Pedagógico > Turmas: Consultar, Lançar avaliação, Alterar notas, Excluir e Relatórios.",
+  "modulo": 5,
+  "data_inicio": "2026-12-21",
+  "data_fim": "2027-01-20",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-avaliacoes/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

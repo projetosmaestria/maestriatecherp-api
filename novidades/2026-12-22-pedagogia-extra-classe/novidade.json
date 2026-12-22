@@ -1,0 +1,13 @@
+{
+  "titulo": "Pedagogia no SAX Web: atividades extra classe",
+  "descricao": "Palestras, oficinas, cursos livres e outras atividades fora das turmas agora ficam no SAX Web. Em Atividades, cadastre o tipo, o responsável, a capacidade e as aulas (data, horário e sala); se a sala já estiver ocupada, a tela avisa antes de gravar. Em Matrículas, escolha a atividade e o aluno, que pode ser qualquer pessoa do cadastro de clientes, mesmo sem contrato. No menu Mais ações da atividade você faz a chamada (a tela já abre na primeira aula sem chamada e a chamada feita pode ser corrigida), imprime a pauta em branco e emite os certificados, até 10 por vez. Ao clicar na lista, a prévia mostra as matrículas, a presença e as próximas aulas.\nOnde fica: Pedagogia > Atividade extra classe > Atividades e Matrículas.\nPermissões: 463 - Lista de Extra-Classe, em Aba Pedagógico > Extra Classe: Consultar, Novo, Alterar, Excluir, Matricular, Pauta/Chamada, Imprimir e Matricular Acima da Capacidade. Consultar e Matricular, que o desktop não conferia, valem no SAX Web.",
+  "modulo": 5,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-atividades-extra-classe/",
+  "imagens": [
+    "1.png",
+    "2.png",
+    "3.png"
+  ]
+}

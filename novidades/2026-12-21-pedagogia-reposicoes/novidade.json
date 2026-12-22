@@ -1,0 +1,9 @@
+{
+  "titulo": "Pedagogia no SAX Web: reposições de aulas",
+  "descricao": "As reposições de aulas chegaram ao SAX Web. A lista mostra as reposições agendadas (próximas, realizadas ou todas) com a aula perdida, onde o aluno vai repor (em outra turma ou em um dia especial), o professor, a sala e a presença; a que já passou sem presença registrada aparece em destaque. Em \"Nova reposição\", escolha a falta do aluno e agende: a turma que já teve a aula perdida ou que não pode receber alunos aparece bloqueada com o motivo, a data sugerida é a próxima aula da disciplina na turma e, se o professor ou a sala já estiverem ocupados no horário, a tela avisa antes de gravar. Pela própria lista dá para alterar, registrar a presença (compareceu ou faltou), excluir várias de uma vez, imprimir a guia de reposição e abrir o histórico de observação do aluno. Em Exportar, a agenda de reposições em PDF sai separada por dia.\nOnde fica: Pedagogia > Agendamentos > Reposições (também pela chamada de cada aula).\nPermissões: as das Pautas de chamada (1059), em Aba Pedagógico > Pautas de chamada: Consultar para ver, Agendar/excluir reposição para agendar, alterar, excluir e registrar a presença, e Relatórios para a guia e a exportação.",
+  "modulo": 5,
+  "data_inicio": "2026-12-21",
+  "data_fim": "2027-01-20",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-reposicoes-de-aulas/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

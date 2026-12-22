@@ -79,7 +79,7 @@ router.post('/para_cotacao', verificarjwt, (req, res) => {
 });
 router.post('/', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Compras'] */
-    /* #swagger.description = `Inclui solicitações aguardando: <code>{ filial, solicitante, itens: [{ tipo: 'P', produto, quantidade, data_expec_receb, observacao } | { tipo: 'S', servico (ou descricao_livre), quantidade, unidade, escopo, local_execucao, setor, centro_custo, data_desejada, observacao, anexos_novos: [{ nome, conteudo (base64), enviar_fornecedor }] }] }</code> — cada item vira uma solicitação (serviço com escopo de no mínimo 20 caracteres; anexos até 5 de 5 MB). Observação obrigatória; solicitante diferente do usuário exige 343.07. Exige 343.02. 422 com a lista de problemas.` */
+    /* #swagger.description = `Inclui solicitações aguardando: <code>{ filial, solicitante, itens: [{ tipo: 'P', produto, quantidade, data_expec_receb, observacao } | { tipo: 'S', servico (ou descricao_livre), quantidade, unidade, escopo, local_execucao, setor, centro_custo, data_desejada, observacao, anexos_novos: [{ nome, conteudo (base64), enviar_fornecedor }] }] }</code> — cada item vira uma solicitação (serviço com escopo de no mínimo 20 caracteres; anexos até 5 de 5 MB). Observação obrigatória; solicitante diferente do usuário exige 343.07. <code>retrabalho_id</code> (opcional) liga todas as solicitações da inclusão a um retrabalho (<code>GET /retrabalho/busca</code>): vazio ou nulo = sem retrabalho; 422 se não existir ou for de empresa não liberada. Exige 343.02. 422 com a lista de problemas.` */
     solicitacoes.criar(req, res);
 });
 // Serviços (solic_servico): antes de /:id

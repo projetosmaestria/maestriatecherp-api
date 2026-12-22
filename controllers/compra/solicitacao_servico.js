@@ -51,6 +51,7 @@ const CAMPOS = () => `
 	ss.DESCRICAO_LIVRE AS descricao_livre, ss.QUANTIDADE AS quantidade, ss.UNIDADE AS unidade, ss.ESCOPO AS escopo,
 	ss.LOCAL_EXECUCAO AS local_execucao, ss.SETOR AS setor, TRIM(se.NOME) AS setor_nome, ss.CENTRO_CUSTO AS centro_custo, TRIM(cc.NOME) AS centro_custo_nome,
 	IF(ss.DATA_DESEJADA > '1900-01-01', DATE_FORMAT(ss.DATA_DESEJADA, '%Y-%m-%d'), NULL) AS data_desejada, ss.OBSERVACAO AS observacao,
+	ss.RETRABALHO_ID AS retrabalho_id, ${require('../../services/ppcp/retrabalho_vinculos').SQL.texto('ss')} AS retrabalho_texto,
 	ss.SITUACAO AS situacao, NULLIF(TRIM(ss.MOTIVO_REJEICAO), '') AS motivo_rejeicao, ss.LIG_ID_COTACAO AS cotacao_ligada,
 	IF(${SQL_EM_COTACAO('ss')}, ss.LIG_ID_COTACAO, 0) AS cotacao_ativa, ss.LIG_ID_ORCAMENTO AS orcamento,
 	(SELECT k.SITUACAO FROM ${P()}_principal.cad_cota k WHERE k.CODIGO = ss.LIG_ID_COTACAO AND ss.LIG_ID_COTACAO > 0) AS cotacao_situacao,
@@ -191,8 +192,9 @@ async function inserirServicos(cab, itens, usuario, transaction) {
 	const criadas = [];
 	for (const i of itens) {
 		const [id] = await inserir(`INSERT INTO ${P()}_principal.solic_servico (DATA, FILIAL, SOLICITANTE, SERVICO, DESCRICAO_LIVRE, QUANTIDADE, UNIDADE, ESCOPO,
-				LOCAL_EXECUCAO, SETOR, CENTRO_CUSTO, DATA_DESEJADA, OBSERVACAO, SITUACAO, CRIADO_POR, CRIADO_EM)
-			VALUES (:data, :filial, :solicitante, :servico, :livre, :quantidade, :unidade, :escopo, :local, :setor, :centro, :dataDesejada, :observacao, 'W', :usuario, :agora)`, {
+				LOCAL_EXECUCAO, SETOR, CENTRO_CUSTO, DATA_DESEJADA, OBSERVACAO, SITUACAO, RETRABALHO_ID, CRIADO_POR, CRIADO_EM)
+			VALUES (:data, :filial, :solicitante, :servico, :livre, :quantidade, :unidade, :escopo, :local, :setor, :centro, :dataDesejada, :observacao, 'W', :retrabalho, :usuario, :agora)`, {
+			retrabalho: cab.retrabalho_id,
 			data: c.hoje(), filial: cab.filial, solicitante: cab.solicitante, servico: i.servico, livre: i.descricao_livre, quantidade: i.quantidade,
 			unidade: i.unidade, escopo: i.escopo, local: i.local_execucao, setor: i.setor, centro: i.centro_custo, dataDesejada: i.data_desejada,
 			observacao: i.observacao, usuario, agora: agora(),
@@ -209,7 +211,7 @@ async function registrarInclusao(req, cab, criadas) {
 		await auditoria.registrar(req, {
 			...LOG, registroId: s.codigo, acao: 'I',
 			depois: regras.paraLog({
-				...s, filial: cab.filial, empresa: cab.empresa.nome, solicitante: cab.solicitante, solicitante_nome: cab.colaborador.nome, situacao: 'W',
+				...s, filial: cab.filial, empresa: cab.empresa.nome, solicitante: cab.solicitante, solicitante_nome: cab.colaborador.nome, situacao: 'W', retrabalho_texto: cab.retrabalho_texto,
 				anexos: (s.anexos || []).map((a) => ({ nome: a.nome, enviar_fornecedor: a.enviar })),
 			}),
 		});
@@ -275,7 +277,7 @@ async function alterar(req, res) {
 		const bloqueio = base.bloqueioAlteracao({ ...antes, codigo: antes.numero });
 		if (bloqueio) return res.status(409).json({ message: bloqueio });
 		const corpo = req.body || {};
-		const cab = await c.validarCabecalho(req, corpo, { solicitanteAtual: Number(antes.solicitante) || 0 });
+		const cab = await c.validarCabecalho(req, corpo, { solicitanteAtual: Number(antes.solicitante) || 0, retrabalhoAtual: antes.retrabalho_id });
 		if (cab.semPermissaoOutro) return res.status(403).json({ message: c.mensagemPermissao('fazer solicitações de compra em nome de outro colaborador', c.PERMISSAO.outro) });
 		const { erros: errosItem, itens: [item] } = await validarServicos([corpo], { filial: cab.filial, atual: antes, rotuloUnico: true });
 		const anexosAntes = (await anexosDe([codigo])).get(codigo) || [];
@@ -292,10 +294,10 @@ async function alterar(req, res) {
 			// Mudou o serviço de uma solicitação livre: a ligação perdida com a cotação some
 			await executar(`UPDATE ${P()}_principal.solic_servico SET FILIAL = :filial, SOLICITANTE = :solicitante, SERVICO = :servico, DESCRICAO_LIVRE = :livre,
 				QUANTIDADE = :quantidade, UNIDADE = :unidade, ESCOPO = :escopo, LOCAL_EXECUCAO = :local, SETOR = :setor, CENTRO_CUSTO = :centro,
-				DATA_DESEJADA = :dataDesejada, OBSERVACAO = :observacao, LIG_ID_COTACAO = IF(:emCotacao, LIG_ID_COTACAO, 0),
+				DATA_DESEJADA = :dataDesejada, OBSERVACAO = :observacao, RETRABALHO_ID = :retrabalho, LIG_ID_COTACAO = IF(:emCotacao, LIG_ID_COTACAO, 0),
 				ASSOCIADO_POR = IF(SERVICO = 0 AND :servico > 0, :usuario, ASSOCIADO_POR), ASSOCIADO_EM = IF(SERVICO = 0 AND :servico > 0, :agora, ASSOCIADO_EM),
 				ALTERADO_POR = :usuario, ALTERADO_EM = :agora WHERE CODIGO = :codigo`, {
-				codigo, filial: cab.filial, solicitante: cab.solicitante, servico: item.servico, livre: item.descricao_livre, quantidade: item.quantidade,
+				retrabalho: cab.retrabalho_id, codigo, filial: cab.filial, solicitante: cab.solicitante, servico: item.servico, livre: item.descricao_livre, quantidade: item.quantidade,
 				unidade: item.unidade, escopo: item.escopo, local: item.local_execucao, setor: item.setor, centro: item.centro_custo,
 				dataDesejada: item.data_desejada, observacao: item.observacao, emCotacao: antes.em_cotacao ? 1 : 0, usuario, agora: agora(),
 			}, transaction);

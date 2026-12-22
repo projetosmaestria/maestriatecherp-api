@@ -5,8 +5,8 @@ const { DOCUMENTOS, TIPOS } = require('./constantes');
 
 /*
  * Configuração do SysNF por empresa: colunas SYSNF_* da principal.empresas (script_sysnf.sql):
- *   SYSNF_URL (vazio = não emite pelo SysNF), SYSNF_TOKEN_EMITENTE (X-Emitente-Token, um só para NFS-e, NFC-e e NF-e) e
- *   SYSNF_TIPOS ("nfse,nfce,nfe": documentos que a empresa pode emitir; vazio = nenhum).
+ *   SYSNF_URL (vazio = não emite pelo SysNF), SYSNF_TOKEN_EMITENTE (X-Emitente-Token, um só para NFS-e, NFC-e, NF-e e CT-e) e
+ *   SYSNF_TIPOS ("nfse,nfce,nfe,cte": documentos que a empresa pode emitir; vazio = nenhum).
  * O token da APLICAÇÃO (X-API-Key) não fica no banco: é configuração do servidor, lida do .env por bancoEmpresa.config
  *   (SYSNF_TOKEN; EMPRESA_<PREFIXO>_SYSNF_TOKEN para uma empresa que use outra aplicação do SysNF).
  * param_nfse/param_nfce/param_nfe guardam só os dados do próprio documento. Os tokens só saem daqui para o cliente HTTP
@@ -22,7 +22,7 @@ const texto = (v) => String(v ?? '').trim();
 
 function documento(tipo) {
 	const d = DOCUMENTOS[String(tipo || '').toLowerCase()];
-	if (!d) throw new ErroParametros(422, 'Documento inválido: use nfse, nfce ou nfe.');
+	if (!d) throw new ErroParametros(422, 'Documento inválido: use nfse, nfce, nfe ou cte.');
 	return d;
 }
 
@@ -41,7 +41,7 @@ function normalizarUrl(valor) {
 function normalizarTipos(valor) {
 	const lista = (Array.isArray(valor) ? valor : String(valor ?? '').split(/[,;\s]+/)).map((t) => texto(t).toLowerCase()).filter(Boolean);
 	const invalidos = lista.filter((t) => !TIPOS.includes(t));
-	if (invalidos.length) throw new ErroParametros(422, `Documento inválido em tipos: ${invalidos.join(', ')}. Use nfse, nfce ou nfe.`);
+	if (invalidos.length) throw new ErroParametros(422, `Documento inválido em tipos: ${invalidos.join(', ')}. Use nfse, nfce, nfe ou cte.`);
 	return TIPOS.filter((t) => lista.includes(t));
 }
 

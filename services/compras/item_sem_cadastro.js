@@ -320,6 +320,7 @@ function paraLogSolicitacao(s) {
 		data_expec_receb: dataBr(s.data_expec_receb), observacao: texto(s.observacao),
 		situacao: { W: 'Aguardando', A: 'Atendida', R: 'Rejeitada' }[s.situacao] || s.situacao || '',
 		motivo_rejeicao: texto(s.motivo_rejeicao),
+		retrabalho: s.retrabalho_texto || '',
 		produto: Number(s.produto) ? nome(s.produto, s.produto_descricao) : '',
 		anexos: (s.anexos || []).map((a) => `${a.nome}${a.enviar_fornecedor === 'S' ? ' (vai ao fornecedor)' : ''}`).join('; '),
 	};
@@ -328,7 +329,7 @@ function paraLogSolicitacao(s) {
 const ROTULOS_SOLICITACAO = {
 	empresa: 'Empresa', solicitante: 'Solicitante', descricao: 'Descrição (produto sem cadastro)', unidade: 'Unidade', grupo: 'Grupo',
 	especificacao: 'Especificação', link_referencia: 'Link de referência', quantidade: 'Quantidade', data_expec_receb: 'Data esperada',
-	observacao: 'Observação', situacao: 'Situação', motivo_rejeicao: 'Motivo da rejeição', produto: 'Produto do cadastro', anexos: 'Anexos',
+	observacao: 'Observação', situacao: 'Situação', motivo_rejeicao: 'Motivo da rejeição', retrabalho: 'Retrabalho', produto: 'Produto do cadastro', anexos: 'Anexos',
 };
 
 /** Itens sem cadastro da cotação no texto do log (uma linha por item). */

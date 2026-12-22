@@ -78,6 +78,39 @@ module.exports.pedidos = async function (req, res) {
 	} catch (erro) { falha(res, erro, 'buscar os pedidos'); }
 };
 
+/**
+ * GET /retrabalho/busca — busca leve para vincular o retrabalho em outras telas (orçamento e solicitação de compra,
+ * contas a pagar): sem a permissão da tela de Retrabalhos, só empresas liberadas. Sem texto, os mais recentes; com texto,
+ * a mesma busca da listagem. { total, data: [{ codigo, texto, situacao, situacao_nome, pedido_numero, cliente, produto,
+ * classificacao_nome, data_abertura, empresa }] }.
+ */
+module.exports.busca = async function (req, res) {
+	try {
+		const limite = Math.min(Math.max(parseInt(req.query.limit || req.query.length, 10) || 20, 1), 50);
+		const inicio = Math.max(parseInt(req.query.offset || req.query.start, 10) || 0, 0);
+		const r = await servico.listar(req, { busca: req.query.busca || req.query.texto || '', situacao: req.query.situacao || '', offset: inicio, limit: limite });
+		res.json({
+			total: r.total,
+			data: r.data.map((l) => ({
+				codigo: l.codigo, situacao: l.situacao, situacao_nome: l.situacao_nome, pedido: l.pedido, pedido_numero: l.pedido_numero, op: l.op,
+				cliente: l.cliente_apelido || l.cliente_nome || '', cidade: l.cidade, uf: l.uf, produto: l.produto_descricao || '',
+				classificacao_nome: l.classificacao_nome, data_abertura: l.data_abertura, data_ocorrencia: l.data_ocorrencia, empresa: l.empresa,
+				descricao: String(l.descricao || '').slice(0, 160),
+				texto: [l.codigo, l.pedido ? `Pedido ${l.id_interna || l.pedido}` : (l.op ? `OP ${l.op}` : ''), l.cliente_apelido || l.cliente_nome].filter(Boolean).join(' - '),
+			})),
+		});
+	} catch (erro) { falha(res, erro, 'buscar os retrabalhos'); }
+};
+
+/** GET /retrabalho/:id/vinculados — compras, solicitações e contas a pagar com o retrabalho (1048.01). */
+module.exports.vinculados = async function (req, res) {
+	try {
+		const r = await lerVisivel(req, res, req.params.id);
+		if (!r) return;
+		res.json(await require('../../services/ppcp/retrabalho_vinculos').vinculados(req, r.codigo));
+	} catch (erro) { falha(res, erro, 'consultar as compras e contas a pagar do retrabalho'); }
+};
+
 module.exports.ler = async function (req, res) {
 	try {
 		const r = await lerVisivel(req, res, req.params.id);

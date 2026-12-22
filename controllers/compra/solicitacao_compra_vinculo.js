@@ -181,6 +181,7 @@ async function vincular(req, res) {
 		if (!orcamento) return res.status(422).json({ message: 'Escolha o orçamento ou pedido.', erros: ['Escolha o orçamento ou pedido.'] });
 		let s = null;
 		let k = null;
+		let retrabalho = null;
 		await db_principal.transaction(async (transaction) => {
 			s = await solicitacaoDaChave(req, req.body && req.body.chave, transaction);
 			if (!s) throw new ErroVinculo(404, 'Solicitação de compra não encontrada.');
@@ -199,7 +200,13 @@ async function vincular(req, res) {
 			} else {
 				await executar(`UPDATE ${PRI()}.solic_compra SET SITUACAO = 'A' WHERE CODIGO = :codigo`, { codigo: s.codigo }, transaction);
 			}
+			// O orçamento/pedido sem retrabalho recebe o da solicitação
+			retrabalho = await require('../../services/ppcp/retrabalho_vinculos').propagarParaOrcamento(orcamento, [s], transaction);
 		});
+		if (retrabalho) {
+			await auditoria.registrar(req, { ...require('./orcamento_compra').inclusao.LOG, registroId: orcamento, acao: 'A', descricao: `retrabalho da solicitação ${s.numero}`,
+				antes: { retrabalho: '' }, depois: { retrabalho: retrabalho.texto } });
+		}
 		await avisarEntrada(req, [s], { numero: orcamento, pedido: k.pedido, descricao: `vinculada ao ${rotuloCompra(k.pedido)} ${orcamento}` });
 		res.json({ message: `Solicitação ${s.numero} vinculada ao ${rotuloCompra(k.pedido)} ${orcamento}: agora está em compra.`, chave: s.chave, orcamento });
 	} catch (erro) {

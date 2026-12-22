@@ -64,7 +64,7 @@ beforeEach(() => {
     jest.clearAllMocks();
     regras.length = 0;
     executadas.length = 0;
-    regras.push([/SELECT CODIGO AS codigo, SITUACAO AS situacao FROM teste_principal\.cad_orca/, [{ codigo: 100, situacao: 'AI' }]]);
+    regras.push([/SELECT CODIGO AS codigo, SITUACAO AS situacao, VENDEDOR AS vendedor FROM teste_principal\.cad_orca/, [{ codigo: 100, situacao: 'AI' }]]);
     regras.push([/SELECT DISTINCT v\.CODIGO AS usuario/, [{ usuario: 2 }, { usuario: 9 }]]);
 });
 
@@ -86,8 +86,10 @@ describe('Quando fatura', () => {
             EMPRESA_ID: 1, ATIVO: 'S', MAGALU_FULFILLMENT: 'S', TRANSACAO_MAGALU_FULFILLMENT_ID: 50, SERIE_MAGALU_FULFILLMENT_ID: 7,
             PLANO_MAGALU_FULFILLMENT_ID: 0, AVISO_FATURAMENTO_MAGALU: 'S', ENVIAR_FATURAMENTO_WHATSAPP: 'N',
         }, { setores: [], vendedores: [] });
-        expect(c).toMatchObject({ faturarFull: true, transacaoFull: 50, serieFull: 7, planoFull: null, avisarFaturamentoFull: true, whatsappFaturamento: false });
-        expect(configuracao.paraTela(c, null)).toMatchObject({ faturar_full: 'S', transacao_full_id: 50, serie_full_id: 7, plano_full_id: null, avisar_faturamento_full: 'S', whatsapp_faturamento: 'N' });
+        expect(c).toMatchObject({ faturarFull: true, transacaoFull: 50, serieFull: 7, planoFull: null, avisarFaturamentoFull: true });
+        expect(c).not.toHaveProperty('whatsappFaturamento');
+        expect(configuracao.paraTela(c, null)).toMatchObject({ faturar_full: 'S', transacao_full_id: 50, serie_full_id: 7, plano_full_id: null, avisar_faturamento_full: 'S' });
+        expect(configuracao.paraTela(c, null)).not.toHaveProperty('whatsapp_faturamento');
     });
 
     test('o Full que a integração fatura não leva o aviso "faturar manualmente"; o da Shopee leva', () => {
@@ -221,7 +223,7 @@ describe('Faturamento', () => {
     });
 
     test('pedido cancelado no SAX não é faturado', async () => {
-        regras.unshift([/SELECT CODIGO AS codigo, SITUACAO AS situacao FROM teste_principal\.cad_orca/, [{ codigo: 100, situacao: 'CA' }]]);
+        regras.unshift([/SELECT CODIGO AS codigo, SITUACAO AS situacao, VENDEDOR AS vendedor FROM teste_principal\.cad_orca/, [{ codigo: 100, situacao: 'CA' }]]);
         const faturar = jest.fn();
         const r = await fat.faturarFull(conf(), REG, await pedidoFull(), { http: cliente(), faturar });
         expect(r.resultado).toBe('nao_aplicavel');
