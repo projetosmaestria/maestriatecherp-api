@@ -1,5 +1,5 @@
 /*
- * Leitura dos documentos das etiquetas (pedido, faturamento, caixa da separação, endereço do estoque, cliente e produto da mala direta) com os valores das variáveis já
+ * Leitura dos documentos das etiquetas (pedido, faturamento, caixa da separação, endereço do estoque, clientes, produtos, grades, séries/lotes e veículos das malas diretas) com os valores das variáveis já
  * formatados (services/etiquetas/variaveis.js). Só as empresas (filiais) liberadas ao usuário: o documento de outra
  * empresa não é lido (o controller responde 404, como um registro que não existe).
  *
@@ -162,6 +162,25 @@ async function lerItensPedido(ids, setor) {
 		ORDER BY PO.ORCAMENTO, PO.SEQUENCIA`, { ids, setor: Number(setor) || 0 });
 }
 
+/** Características informadas nos itens dos pedidos (carac_orca): valor e unidade, na ordem em que foram gravadas. */
+async function lerCaracteristicasPedido(ids) {
+	if (!ids.length) return [];
+	return consultar(`SELECT CO.ORCAMENTO, CO.SEQUENCIA, CO.VALOR, CA.UNIDADE FROM ${PRI()}.carac_orca CO
+		LEFT JOIN ${PUB()}.caracteristicas CA ON CA.CODIGO = CO.CARAC
+		WHERE CO.ORCAMENTO IN (:ids) ORDER BY CO.ORCAMENTO, CO.SEQUENCIA, CO.CODIGO`, { ids });
+}
+
+/**
+ * Características de um item do pedido: os textos ("2,50 M") e a quantidade de peças (quantidade ÷ produto dos valores,
+ * como EtiqPedidos.pas; sem característica ou com valor zero, a própria quantidade).
+ */
+function caracteristicasDoItem(item, caracteristicas, casas = 2) {
+	const doItem = caracteristicas.filter((c) => Number(c.ORCAMENTO) === Number(item.ORCAMENTO) && Number(c.SEQUENCIA) === Number(item.SEQUENCIA));
+	const produto = doItem.reduce((total, c) => total * (Number(c.VALOR) || 0), 1);
+	const qtd = Number(item.QUANTIDADE) || 0;
+	return { textos: doItem.map((c) => juntar([quantidade(c.VALOR, casas), c.UNIDADE], ' ')), quantidade: produto > 0 ? qtd / produto : qtd };
+}
+
 function valoresPedido(r) {
 	const casas = casasDe(r);
 	return {
@@ -178,7 +197,8 @@ function valoresPedido(r) {
 	};
 }
 
-function valoresItemPedido(i, casas, podeCusto) {
+function valoresItemPedido(i, casas, podeCusto, caracteristicas = []) {
+	const doPedido = caracteristicasDoItem(i, caracteristicas, casas.qtde);
 	return {
 		'item.sequencia': String(i.SEQUENCIA), 'item.codigo': String(i.PRODUTO || ''), 'item.codigo_barras': limpo(i.NUM_FABRICANTE),
 		'item.referencia': limpo(i.NUM_ORIGINAL), 'item.outro_codigo': limpo(i.OUTRO_COD), 'item.descricao': limpo(i.DESCRICAO),
@@ -190,6 +210,8 @@ function valoresItemPedido(i, casas, podeCusto) {
 		'item.local': limpo(i.LOCAL_SETOR), 'item.ordem_compra': limpo(i.ORDEM_COMPRA), 'item.item_ordem_compra': Number(i.ITEM_ORDEM_COMPRA) > 0 ? String(i.ITEM_ORDEM_COMPRA) : '',
 		'item.contato': limpo(i.CONTATO), 'item.volumes_produto': Number(i.VOLUMES) > 0 ? quantidade(i.VOLUMES, 2) : '',
 		'item.caracteristica': caracteristica(i.CARACTERISTICA),
+		'item.caracteristica_pedido1': doPedido.textos[0] || '', 'item.caracteristica_pedido2': doPedido.textos[1] || '', 'item.caracteristica_pedido3': doPedido.textos[2] || '',
+		'item.quantidade_caracteristica': quantidade(doPedido.quantidade, casas.qtde),
 	};
 }
 
@@ -208,6 +230,7 @@ function caracteristica(bruto) {
 	return [limpo(descricao), limpo(unidade), valor].join('/');
 }
 
+const VARIAVEIS_CARACTERISTICA_PEDIDO = ['item.caracteristica_pedido1', 'item.caracteristica_pedido2', 'item.caracteristica_pedido3', 'item.quantidade_caracteristica'];
 const VARIAVEIS_VOLUME_COTACAO = ['volume.peso', 'volume.largura', 'volume.altura', 'volume.comprimento', 'volume.medidas', 'volume.cubagem'];
 
 /**
@@ -245,6 +268,7 @@ async function pedidos(req, ids, { setor, usadas = new Set(), podeCusto = false 
 	const linhas = await lerPedidos(req, ids, usadas);
 	const precisaItens = [...usadas].some((c) => c.startsWith('item.')) || usadas.has('*itens');
 	const itens = precisaItens ? await lerItensPedido(linhas.map((l) => l.CODIGO), setor) : [];
+	const caracteristicas = VARIAVEIS_CARACTERISTICA_PEDIDO.some((c) => usadas.has(c)) ? await lerCaracteristicasPedido(linhas.map((l) => l.CODIGO)) : [];
 	const precisaVolumes = VARIAVEIS_VOLUME_COTACAO.some((c) => usadas.has(c));
 	const volumesCotacao = precisaVolumes ? await lerVolumesCotacao(linhas.map((l) => l.CODIGO)) : [];
 	return linhas.map((r) => {
@@ -257,7 +281,7 @@ async function pedidos(req, ids, { setor, usadas = new Set(), podeCusto = false 
 			valores: { ...valoresPedido(r), _filial: r.FILIAL },
 			itens: itens.filter((i) => i.ORCAMENTO === r.CODIGO).map((i) => ({
 				seq: i.SEQUENCIA, quantidade: Number(i.QUANTIDADE) || 0, volumesProduto: Number(i.VOLUMES) || 0,
-				valores: valoresItemPedido(i, casas, podeCusto),
+				valores: valoresItemPedido(i, casas, podeCusto, caracteristicas),
 			})),
 		};
 	});
@@ -501,6 +525,25 @@ const PARCELAS = [2, 3, 4, 5, 6, 10, 12];
 const dataBr = (iso) => (iso ? String(iso).split('-').reverse().join('/') : '');
 const NOME_ORIGEM_LINHA = { ORCAMENTO: 'Orçamento', PEDIDO: 'Pedido', FATURAMENTO: 'Faturamento', LOTE_MONTAGEM: 'Lote de montagem' };
 
+/** Preço com 2 casas e até as casas da empresa (32,93 e 1,865); zero em branco. */
+const moedaDaEmpresa = (casas) => (x) => (Number(x) > 0 ? Number(x).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: Math.max(casas.unit, 2) }) : '');
+
+/** O que a tela informa em cada linha das malas diretas por linha: quantidade, cópias e dados adicionais. */
+const valoresDaLinha = (r, casas) => ({
+	'linha.quantidade': quantidade(r.quantidade, casas.qtde), 'linha.copias': String(r.copias ?? 1), 'linha.dados_adicionais': String(r.dados_adicionais ?? '').slice(0, 200),
+});
+
+/** Documento de onde a linha veio (null = linha do cadastro). */
+function valoresDoDocumento(d) {
+	const codigo = (v) => (d && Number(v) > 0 ? String(v) : '');
+	return {
+		'documento.tipo': d ? NOME_ORIGEM_LINHA[d.ORIGEM] || '' : 'Cadastro', 'documento.numero': codigo(d && d.NUMERO), 'documento.pedido': codigo(d && d.PEDIDO),
+		'documento.item': codigo(d && d.ITEM), 'documento.complemento': d ? limpo(d.COMPLEMENTO) : '', 'documento.cliente_codigo': codigo(d && d.CLI_CODIGO),
+		'documento.cliente': d ? limpo(d.CLI_NOME) : '', 'documento.cidade': d ? limpo(d.CLI_CIDADE) : '', 'documento.uf': d ? limpo(d.CLI_UF) : '',
+		'documento.transportadora': d ? limpo(d.TRANSP) : '', 'documento.tipo_pedido': d ? limpo(d.TIPO_PEDIDO) : '', 'documento.lote_montagem': codigo(d && d.LOTE_MONTAGEM),
+	};
+}
+
 /**
  * Valores de uma linha da mala direta de produtos (services/mala_direta/produtos: carregarLinhas + precos) com as casas da
  * empresa (preço com 2 casas e até as casas da empresa: 32,93 e 1,865). Custos só com a 009.11. Preço, promoção e
@@ -508,10 +551,8 @@ const NOME_ORIGEM_LINHA = { ORCAMENTO: 'Orçamento', PEDIDO: 'Pedido', FATURAMEN
  */
 function valoresProduto(l, v, emp = {}, podeCusto = false) {
 	const p = l.produto || {};
-	const r = l.registro || {};
-	const d = l.doc;
 	const casas = casasDe(emp);
-	const moeda = (x) => (Number(x) > 0 ? Number(x).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: Math.max(casas.unit, 2) }) : '');
+	const moeda = moedaDaEmpresa(casas);
 	const lote = l.lote;
 	const descricao = l.referencia && limpo(l.referencia.REFERENCIA) ? `${limpo(p.DESCRICAO)} / ${limpo(l.referencia.REFERENCIA)}` : limpo(p.DESCRICAO);
 	return {
@@ -527,20 +568,28 @@ function valoresProduto(l, v, emp = {}, podeCusto = false) {
 		...Object.fromEntries(PARCELAS.map((n) => [`produto.preco_${n}x`, v.preco > 0 ? numero(v.preco / n, 2) : ''])),
 		'produto.tabela': limpo(l.tabela && l.tabela.descricao), 'produto.custo_medio': podeCusto ? moeda(v.custo_medio) : '',
 		'produto.ultimo_custo': podeCusto ? moeda(v.ultimo_custo) : '',
-		'linha.quantidade': quantidade(r.quantidade, casas.qtde), 'linha.copias': String(r.copias ?? 1),
-		'linha.dados_adicionais': String(r.dados_adicionais ?? '').slice(0, 200),
+		...valoresDaLinha(l.registro || {}, casas),
 		'linha.serie_lote': lote ? [limpo(lote.LOTE), limpo(lote.SERIE)].filter(Boolean).join(' / ') : '',
 		'linha.validade_lote': lote ? dataBr(lote.VALIDADE) : '', 'linha.fabricacao_lote': lote ? dataBr(lote.FABRICACAO) : '',
 		'linha.referencia': limpo(l.referencia && l.referencia.REFERENCIA), 'linha.codigo_barras_referencia': limpo(l.referencia && l.referencia.COD_BARRAS),
-		'documento.tipo': d ? NOME_ORIGEM_LINHA[d.ORIGEM] || '' : 'Cadastro', 'documento.numero': d && Number(d.NUMERO) > 0 ? String(d.NUMERO) : '',
-		'documento.pedido': d && Number(d.PEDIDO) > 0 ? String(d.PEDIDO) : '', 'documento.item': d && Number(d.ITEM) > 0 ? String(d.ITEM) : '',
-		'documento.complemento': d ? limpo(d.COMPLEMENTO) : '', 'documento.cliente_codigo': d && Number(d.CLI_CODIGO) > 0 ? String(d.CLI_CODIGO) : '',
-		'documento.cliente': d ? limpo(d.CLI_NOME) : '', 'documento.cidade': d ? limpo(d.CLI_CIDADE) : '', 'documento.uf': d ? limpo(d.CLI_UF) : '',
-		'documento.transportadora': d ? limpo(d.TRANSP) : '', 'documento.tipo_pedido': d ? limpo(d.TIPO_PEDIDO) : '',
-		'documento.lote_montagem': d && Number(d.LOTE_MONTAGEM) > 0 ? String(d.LOTE_MONTAGEM) : '',
+		...valoresDoDocumento(l.doc),
 		...empresa(emp),
 	};
 }
+
+const decodificarPk = (x) => require('../../utils/helper.util').verificarDecodificarPk(x);
+
+/** Registros da tela das linhas pedidas (a `linha` é o id do documento nas origens por linha). */
+function registrosPedidos(registros, ids) {
+	const pedidas = new Set(ids);
+	return registros.filter((r) => pedidas.has(r.linha ?? r.id));
+}
+
+/** Documento de services/etiquetas/expansao.js de uma linha (sem volumes nem itens). */
+const documentoDaLinha = (r, { nome, codigo, emp, valores }) => ({
+	id: r.linha ?? r.id, registroId: codigo, filial: emp.FILIAL, volumes: 0, itens: [], rotulo: `${nome} ${codigo}${r.linha ? ` (linha ${r.linha})` : ''}`,
+	valores: { ...valores, _filial: emp.FILIAL },
+});
 
 /**
  * Linhas da mala direta de produtos no formato de services/etiquetas/expansao.js. `registros` = os da tela, cada um com a
@@ -550,21 +599,98 @@ function valoresProduto(l, v, emp = {}, podeCusto = false) {
 async function produtos(req, ids, { registros = [], podeCusto = false, setor, filial } = {}) {
 	if (!ids.length) return [];
 	const malaDireta = require('../mala_direta/produtos');
-	const decodificarPk = (x) => require('../../utils/helper.util').verificarDecodificarPk(x);
-	const pedidas = new Set(ids);
-	const daTela = registros.filter((r) => pedidas.has(r.linha ?? r.id));
+	const daTela = registrosPedidos(registros, ids);
 	const normalizados = daTela.map((r) => malaDireta.registroDaGeracao({ ...r, id: r.produto_id ?? r.id }, decodificarPk));
 	const [emp, { linhas, ctx }] = await Promise.all([empresaDaMalaDireta(req, filial), malaDireta.linhasDaEtiqueta(req, normalizados, { setor })]);
 	return linhas.map((l, n) => {
-		const r = daTela[n];
-		const id = r.linha ?? r.id;
 		if (!l.produto) return null;
-		return {
-			id, registroId: l.registro.produto, filial: emp.FILIAL, volumes: 0, itens: [],
-			rotulo: `Produto ${l.registro.produto}${r.linha ? ` (linha ${r.linha})` : ''}`,
-			valores: { ...valoresProduto(l, malaDireta.precos(l, ctx), emp, podeCusto), _filial: emp.FILIAL },
-		};
+		return documentoDaLinha(daTela[n], { nome: 'Produto', codigo: l.registro.produto, emp, valores: valoresProduto(l, malaDireta.precos(l, ctx), emp, podeCusto) });
 	}).filter(Boolean);
+}
+
+// ------------------------------------------------------------------ séries/lotes (mala direta)
+/** Valores de uma linha de série/lote: os do produto (com a série/lote da linha) e os da série/lote. */
+function valoresSerieLote(l, v, emp = {}, podeCusto = false) {
+	const lote = l.lote || {};
+	const fornecedor = Number(lote.FORNECEDOR) || 0;
+	return {
+		...valoresProduto(l, v, emp, podeCusto),
+		'lote.codigo': String(lote.CODIGO ?? ''), 'lote.serie': limpo(lote.SERIE), 'lote.lote': limpo(lote.LOTE),
+		'lote.fornecedor': fornecedor ? juntar([fornecedor, lote.FORNECEDOR_NOME], ' / ') : '', 'lote.fabricacao': dataBr(lote.FABRICACAO), 'lote.validade': dataBr(lote.VALIDADE),
+	};
+}
+
+/** Linhas da mala direta de séries/lotes; o id de cada registro é o código da série/lote. */
+async function seriesLotes(req, ids, { registros = [], podeCusto = false, setor, filial } = {}) {
+	if (!ids.length) return [];
+	const malaDireta = require('../mala_direta/series_lotes');
+	const daTela = registrosPedidos(registros, ids);
+	const normalizados = daTela.map((r) => malaDireta.registroDaGeracao(r, decodificarPk));
+	const [emp, { linhas, ctx }] = await Promise.all([empresaDaMalaDireta(req, filial), malaDireta.linhasDaEtiqueta(req, normalizados, { setor })]);
+	return linhas.map((l, n) => (l.produto && l.lote
+		? documentoDaLinha(daTela[n], { nome: 'Série/lote', codigo: l.registro.lote, emp, valores: valoresSerieLote(l, malaDireta.precos(l, ctx), emp, podeCusto) })
+		: null)).filter(Boolean);
+}
+
+// ------------------------------------------------------------------ grades (mala direta)
+const SUFIXO_TABELA_GRADE = { padrao: '', consulta1: '_consulta1', consulta2: '_consulta2' };
+
+/** Valores de uma linha da mala direta de grades (services/mala_direta/grades: carregarLinhas). `tabelas` = as três da etiqueta. */
+function valoresGrade(l, tabelas, emp = {}, podeCusto = false) {
+	const g = l.grade;
+	const casas = casasDe(emp);
+	const moeda = moedaDaEmpresa(casas);
+	const precos = {};
+	for (const [nome, sufixo] of Object.entries(SUFIXO_TABELA_GRADE)) {
+		const p = l.precos[nome];
+		precos[`grade.preco${sufixo}`] = moeda(p.preco);
+		precos[`grade.promocao${sufixo}`] = moeda(p.promocao);
+		precos[`grade.validade_promocao${sufixo}`] = p.promocao > 0 ? dataBr(p.validade) : '';
+		precos[`grade.preco_vigente${sufixo}`] = moeda(p.vigente);
+		precos[`grade.tabela${sufixo}`] = tabelas[nome].nome;
+	}
+	return {
+		'grade.codigo': String(g.CODIGO), 'grade.codigo_barras': limpo(g.NUM_FABRICANTE), 'grade.referencia': limpo(g.NUM_ORIGINAL), 'grade.outro_codigo': limpo(g.OUTRO_COD),
+		'grade.descricao': limpo(g.DESCRICAO), 'grade.descricao_reduzida': limpo(g.DESCR_REDUZ) || limpo(g.DESCRICAO), 'grade.grupo': limpo(g.GRUPO_NOME),
+		'grade.subgrupo': limpo(g.SUBGRUPO_NOME), 'grade.marca': limpo(g.MARCA_NOME), 'grade.local': limpo(g.LOCAL_PRODUTO), ...precos,
+		'grade.custo_medio': podeCusto ? moeda(l.custos.medio) : '', 'grade.ultimo_custo': podeCusto ? moeda(l.custos.ultimo) : '',
+		...valoresDaLinha(l.registro, casas),
+		...valoresDoDocumento(l.doc),
+		...empresa(emp),
+	};
+}
+
+/** Linhas da mala direta de grades; o id de cada registro é o código da grade. */
+async function grades(req, ids, { registros = [], podeCusto = false, filial } = {}) {
+	if (!ids.length) return [];
+	const malaDireta = require('../mala_direta/grades');
+	const daTela = registrosPedidos(registros, ids);
+	const normalizados = daTela.map((r) => malaDireta.registroDaGeracao(r, decodificarPk));
+	const [emp, { linhas, ctx }] = await Promise.all([empresaDaMalaDireta(req, filial), malaDireta.linhasDaEtiqueta(req, normalizados)]);
+	return linhas.map((l, n) => (l.grade
+		? documentoDaLinha(daTela[n], { nome: 'Grade', codigo: l.registro.codigo, emp, valores: valoresGrade(l, ctx.tabelas, emp, podeCusto) })
+		: null)).filter(Boolean);
+}
+
+// ------------------------------------------------------------------ veículos (mala direta)
+/** Valores de um veículo com o cliente dele (veículo sem cliente: os campos do cliente em branco). */
+function valoresVeiculo(r, emp = {}) {
+	return {
+		'veiculo.codigo': String(r.CODIGO), 'veiculo.placa': limpo(r.PLACA), 'veiculo.modelo': limpo(r.MODELO), 'veiculo.marca': limpo(r.MARCA), 'veiculo.ano': limpo(r.ANO),
+		'veiculo.combustivel': limpo(r.COMBUSTIVEL), 'veiculo.frota': limpo(r.FROTA),
+		...pessoa('cliente', r),
+		...empresa(emp),
+	};
+}
+
+/** Veículos da mala direta. */
+async function veiculos(req, ids, { filial } = {}) {
+	if (!ids.length) return [];
+	const malaDireta = require('../mala_direta/veiculos');
+	const [emp, linhas] = await Promise.all([empresaDaMalaDireta(req, filial), malaDireta.linhasDaEtiqueta(ids)]);
+	return linhas.map((r) => ({
+		id: Number(r.CODIGO), filial: emp.FILIAL, volumes: 0, itens: [], rotulo: `Veículo ${limpo(r.PLACA) || r.CODIGO}`, valores: { ...valoresVeiculo(r, emp), _filial: emp.FILIAL },
+	}));
 }
 
 /** Logo da empresa (LOGOMARCA ou, na falta, LOGONFE) como PNG para o PDF; null sem logo. */
@@ -581,7 +707,9 @@ async function logoEmpresa(filial) {
 }
 
 module.exports = {
-	pedidos, notas, caixas, enderecos, clientes, produtos, logoEmpresa,
+	pedidos, notas, caixas, enderecos, clientes, produtos, grades, seriesLotes, veiculos, logoEmpresa,
+	// usadas pela mala direta de pedidos
+	lerPedidos, lerItensPedido, lerCaracteristicasPedido, caracteristicasDoItem,
 	// puras (testes)
-	valoresEndereco, valoresCliente, valoresProduto, empresaDaMalaDireta, limpo, numero, quantidade, valoresVolumeCotacao, chaveFormatada, numeroNota, geral, extras, valoresPedido, valoresItemPedido, valoresNota, valoresItemNota, dataHoraXml, enderecoCompleto,
+	valoresEndereco, valoresCliente, valoresProduto, valoresGrade, valoresSerieLote, valoresVeiculo, empresaDaMalaDireta, limpo, numero, quantidade, valoresVolumeCotacao, chaveFormatada, numeroNota, geral, extras, valoresPedido, valoresItemPedido, valoresNota, valoresItemNota, dataHoraXml, enderecoCompleto,
 };

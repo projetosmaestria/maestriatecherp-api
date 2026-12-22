@@ -7,12 +7,17 @@
  * Credencial aceita: qualquer ClientId que comece com "demo" e ClientSecret "segredo-demo". O arquivo devolvido vem de
  * RECEITA_CBS_DADOS (JSON { "<raiz>": [apuracao...] } com os créditos, gravado por demo/dados/creditos_ibscbs.js, e
  * { "debitos": { "<raiz>": [apuracao...] } } com os débitos, gravado por demo/dados/debitos_cbs.js); sem ele, lista vazia.
- * A cota de 4 solicitações por dia é por API (créditos e débitos), como na Receita.
+ * A cota de 4 solicitações por dia é por API (créditos, débitos, pagamentos e recolhimentos), como na Receita.
+ *
+ * Pagamentos e recolhimentos (services/fiscal/pagamento_cbs): o arquivo traz a lista de RECEITA_CBS_DADOS em
+ * { "pagamentos": { "<raiz>": [apuracao...] } } e { "recolhimentos": { "<raiz>": [apuracao...] } }, gravados por
+ * demo/dados/pagamentos_cbs.js.
  *
  * DARF (pcont, saldo do período; rad, notas do fornecedor): não gasta a cota. O arquivo de retorno traz o DARF com o
  * valor pedido (total = saldo devedor do período nos débitos ou o "a apropriar" da nota nos créditos), vencimento no
  * dia 20 do mês seguinte ao período (PCONT; vencido gera multa e juros) ou em 5 dias (RAD), código de barras de
- * arrecadação (48 posições com os dígitos), PIX copia e cola e o link de um PDF servido aqui mesmo (/darf_pdf/<tíquete>).
+ * arrecadação (48 posições com os dígitos), número do DARF (numeroDocumento, 17 dígitos, o mesmo das posições 20 a 36 do
+ * código de barras), PIX copia e cola e o link de um PDF servido aqui mesmo (/darf_pdf/<tíquete>).
  * Pedido inválido (parcial acima do saldo, RAD abaixo de R$ 10,00, nota sem crédito) volta com cdRetorno de erro.
  */
 const http = require('http');
@@ -35,9 +40,12 @@ function modulo10(bloco) {
 	return (10 - (soma % 10)) % 10;
 }
 
-/** Código de barras de arrecadação (44 posições) de um DARF fictício: 8 (arrecadação), 5 (órgão público), 6 (valor, módulo 10). */
-function codigoBarras(total, vencimento, semente) {
-	const corpo = `856${String(Math.round(total * 100)).padStart(11, '0')}0064${vencimento.replace(/-/g, '')}${String(semente).replace(/\D/g, '').padStart(17, '0').slice(-17)}`;
+/**
+ * Código de barras de arrecadação (44 posições) de um DARF fictício: 8 (arrecadação), 5 (órgão público), 6 (valor,
+ * módulo 10), dígito, valor (11), órgão (0064), número do DARF (17, posições 20 a 36) e vencimento (AAAAMMDD).
+ */
+function codigoBarras(total, vencimento, numero) {
+	const corpo = `856${String(Math.round(total * 100)).padStart(11, '0')}0064${String(numero).replace(/\D/g, '').padStart(17, '0').slice(-17)}${vencimento.replace(/-/g, '')}`;
 	const dv = modulo10(corpo);
 	return corpo.slice(0, 3) + dv + corpo.slice(3);
 }
@@ -96,11 +104,14 @@ function retornoDarf(t, dados, porta, tiquete) {
 		vencimento = iso(new Date(Date.now() + 5 * 86400000));
 	}
 	const total = r2(principal + multa + juros);
-	const codigo = codigoBarras(total, vencimento, tiquete.replace(/\D/g, ''));
+	// Número do DARF fictício: 17 dígitos começando por 07 (o da Receita não é calculável fora dela)
+	const numero = `07${String(BigInt(`0x${crypto.createHash('sha1').update(tiquete).digest('hex').slice(0, 13)}`)).padStart(15, '0').slice(-15)}`;
+	const codigo = codigoBarras(total, vencimento, numero);
 	t.pdf = { total, vencimento, codigo: comDigitos(codigo) };
 	return {
 		cdRetorno: 'DARF_GERADO',
 		darf: {
+			numeroDocumento: numero,
 			chavePIX: `00020101021226860014br.gov.bcb.pix2564pix.demo.invalido/darf/${tiquete.slice(0, 20)}5204000053039865406${total.toFixed(2)}5802BR5915RECEITA FEDERAL6008BRASILIA62070503***6304ABCD`,
 			codigoBarras: comDigitos(codigo),
 			linkDarfPDF: `http://127.0.0.1:${porta}/darf_pdf/${encodeURIComponent(tiquete)}`,
@@ -138,10 +149,10 @@ function criar({ dados = null, segundos = 5, limite = LIMITE_DIA } = {}) {
 				if (!t || url.searchParams.get('assinatura') !== t.assinatura || req.headers.authorization) return responder(403, {});
 				const dados = lerDados();
 				if (t.api === 'pcont' || t.api === 'rad') { if (!t.retorno) t.retorno = retornoDarf(t, dados, servidor.address().port, arquivo[1]); return responder(200, t.retorno); }
-				const lista = t.api === 'debitos' ? (dados.debitos || {})[t.base] : (dados.creditos || dados)[t.base];
+				const lista = ['debitos', 'pagamentos', 'recolhimentos'].includes(t.api) ? (dados[t.api] || {})[t.base] : (dados.creditos || dados)[t.base];
 				return responder(200, { tiqueteSolicitacao: arquivo[1], ni: t.base, niConsumidor: `${t.base}000191`, geradoEm: new Date().toISOString(), apuracao: lista || [] });
 			}
-			const m = url.pathname.match(/^\/(?:prr-)?apuracao-cbs\/v2\/(creditos|debitos|pcont|rad|situacao|download)\/([^/]+)$/);
+			const m = url.pathname.match(/^\/(?:prr-)?apuracao-cbs\/v2\/(creditos|debitos|pagamentos|recolhimentos|pcont|rad|situacao|download)\/([^/]+)$/);
 			if (!m) return responder(404, { codigoErro: 'NAO_ENCONTRADO', mensagemErro: 'recurso inexistente' });
 			if (req.headers.authorization !== 'Bearer token-demo') return responder(401, { codigoErro: 'NAO_AUTORIZADO', mensagemErro: 'token inválido' });
 			if ((m[1] === 'pcont' || m[1] === 'rad') && req.method === 'POST') {
@@ -152,7 +163,7 @@ function criar({ dados = null, segundos = 5, limite = LIMITE_DIA } = {}) {
 				tiquetes.set(tiquete, { api: m[1], base: m[2], pedido, pronto: Date.now() + segundos * 1000, assinatura: crypto.randomBytes(8).toString('hex') });
 				return responder(201, { tiqueteSolicitacao: tiquete, tEASegundos: segundos || -1 });
 			}
-			if ((m[1] === 'creditos' || m[1] === 'debitos') && req.method === 'POST') {
+			if (['creditos', 'debitos', 'pagamentos', 'recolhimentos'].includes(m[1]) && req.method === 'POST') {
 				const dia = `${m[1]}|${m[2]}|${new Date().toDateString()}`;
 				if ((usos.get(dia) || 0) >= limite) return responder(429, { codigoErro: 'LIMITE', mensagemErro: 'Too many requests' });
 				if (!/^\d{8}$/.test(m[2])) return responder(400, { codigoErro: 'REQUISICAO_INVALIDA', mensagemErro: 'NI inválido' });

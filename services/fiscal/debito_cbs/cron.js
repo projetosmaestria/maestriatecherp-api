@@ -5,7 +5,9 @@
  *   - conferência: a cada 5 minutos, baixa as buscas que a Receita concluiu;
  *   - lacunas: 07:30, avisa no sino quando a última busca concluída passou de 6 dias;
  *   - DARF (services/fiscal/darf_cbs): os pedidos abertos e o "pago segundo a Receita" na conferência de 5 minutos, e os
- *     alertas de vencimento às 08:00.
+ *     alertas de vencimento às 08:00;
+ *   - pagamentos de CBS (services/fiscal/pagamento_cbs): busca às 06:00 (pagamentos e recolhimentos, cada um na sua
+ *     cota), conferência e recálculo das situações a cada 5 minutos e lacunas às 07:30, só com as tabelas do script.
  * A chamada à Receita ainda exige CBS_LIBERADO=S (credito_ibscbs/cliente.js). A busca manual funciona sem esta rotina.
  */
 
@@ -14,6 +16,7 @@ const TAREFAS = [
 	{ nome: 'conferencia', quando: '*/5 * * * *', rotina: () => rodadaConferencia() },
 	{ nome: 'lacunas', quando: '30 7 * * *', rotina: () => rodadaLacunas() },
 	{ nome: 'darf_alertas', quando: '0 8 * * *', rotina: () => require('../darf_cbs/conferencia').rodadaAlertas() },
+	{ nome: 'pagamentos', quando: '0 6 * * *', rotina: () => rodadaPagamentos() },
 ];
 let agendadas = [];
 const ocupado = {};
@@ -39,10 +42,38 @@ async function rodadaBusca() {
 	return resultados;
 }
 
+/** Busca diária dos pagamentos e recolhimentos de CBS (as duas APIs, cada uma na sua cota). */
+async function rodadaPagamentos() {
+	const pagamentos = require('../pagamento_cbs');
+	if (!(await pagamentos.estrutura.existe())) return [];
+	const configuracao = require('../credito_ibscbs/configuracao');
+	const resultados = [];
+	for (const c of await configuracao.listar(null)) {
+		const t = configuracao.paraTela(c);
+		if (!t.agendado || !t.possui_credencial) continue;
+		try {
+			const r = await pagamentos.receita.solicitar(c.base, { origem: 'AUTOMATICA' });
+			resultados.push({ base: c.base, ...r });
+			for (const e of r.erros) console.error(`[pagamentos CBS] busca diária (${e.api}):`, e.mensagem);
+		} catch (e) {
+			resultados.push({ base: c.base, erro: e.message });
+			console.error('[pagamentos CBS] busca diária:', e.message);
+			await pagamentos.avisos.avisarQuemConsulta({ tipo: 'AVISO', titulo: 'A busca diária de pagamentos de CBS falhou', link: pagamentos.receita.LINK, situacao: 'E', mensagem: `CNPJ ${c.base}: ${e.message}` }).catch(() => {});
+		}
+	}
+	return resultados;
+}
+
 async function rodadaConferencia() {
 	const { estrutura } = require('./estrutura');
 	if (!(await estrutura()).tabelas) return 0;
 	const n = await require('./receita').verificarPendentes();
+	// Os pagamentos antes do DARF: o DARF ligado já fica PAGO e sai do "pago pelo saldo"
+	const pagamentos = require('../pagamento_cbs');
+	if (await pagamentos.estrutura.existe()) {
+		await pagamentos.receita.verificarPendentes().catch((e) => console.error('[pagamentos CBS] conferência:', e.message));
+		await pagamentos.ligacao.recalcularAbertos().catch((e) => console.error('[pagamentos CBS] situações:', e.message));
+	}
 	await require('../darf_cbs/conferencia').rodada();
 	return n;
 }
@@ -50,7 +81,10 @@ async function rodadaConferencia() {
 async function rodadaLacunas() {
 	const { estrutura } = require('./estrutura');
 	if (!(await estrutura()).tabelas) return 0;
-	return require('./avisos').avisarLacunas();
+	const n = await require('./avisos').avisarLacunas();
+	const pagamentos = require('../pagamento_cbs');
+	if (!(await pagamentos.estrutura.existe())) return n;
+	return n + await pagamentos.avisos.avisarLacunas();
 }
 
 async function executar(nome, rotina) {
@@ -71,4 +105,4 @@ function iniciarCron({ tarefas = TAREFAS, env = process.env } = {}) {
 	return agendadas;
 }
 
-module.exports = { iniciarCron, ligado, executar, rodadaBusca, rodadaConferencia, rodadaLacunas, TAREFAS };
+module.exports = { iniciarCron, ligado, executar, rodadaBusca, rodadaConferencia, rodadaLacunas, rodadaPagamentos, TAREFAS };

@@ -228,7 +228,10 @@ async function carregarLinhas(ctx, registros, setorLocal) {
 		lerProdutos(produtos),
 		lerUnidades(produtos),
 		lerPrecos(produtos, tabelas),
-		lerPorCodigo(`SELECT CODIGO, PRODUTO, TRIM(LOTE) LOTE, TRIM(SERIE) SERIE, ${dt('DATA_VALID')} VALIDADE, ${dt('DATA_FABRIC')} FABRICACAO FROM ${PUB()}.lotes_series WHERE CODIGO IN (:codigos)`, unicos(registros.map((r) => r.lote))),
+		lerPorCodigo(`SELECT LS.CODIGO, LS.PRODUTO, TRIM(LS.LOTE) LOTE, TRIM(LS.SERIE) SERIE, ${dt('LS.DATA_VALID')} VALIDADE, ${dt('LS.DATA_FABRIC')} FABRICACAO,
+				LS.FORNECEDOR, TRIM(F.RAZAO_SOCIAL) FORNECEDOR_NOME
+			FROM ${PUB()}.lotes_series LS LEFT JOIN ${PUB()}.cad_forn F ON F.CODIGO = LS.FORNECEDOR AND LS.FORNECEDOR > 0
+			WHERE LS.CODIGO IN (:codigos)`, unicos(registros.map((r) => r.lote))),
 		lerPorCodigo(`SELECT COD_PROD_REFERENCIA CODIGO, LIG_COD_PRODUTO PRODUTO, TRIM(REFERENCIA) REFERENCIA, TRIM(COD_BARRAS) COD_BARRAS FROM ${PUB()}.cad_prod_referencia WHERE COD_PROD_REFERENCIA IN (:codigos)`, unicos(registros.map((r) => r.referencia))),
 		lerLocais(produtos, setorLocal),
 		lerPorCodigo(`SELECT CODIGO, TRIM(DESCRICAO) DESCRICAO FROM ${PUB()}.tab_precos WHERE CODIGO IN (:codigos)`, tabelas),
@@ -439,18 +442,31 @@ async function linhasDaEtiqueta(req, registros, { setor } = {}) {
 }
 
 // ------------------------------------------------------------------ opções da tela
-async function opcoes(req) {
-	const ctx = await contexto(req);
-	const [grupos, subgrupos, marcas, grades] = await Promise.all([
+/** Grupos com os subgrupos e marcas: os filtros do cadastro comuns a produtos, grades e séries/lotes. */
+async function opcoesDoCadastro() {
+	const [grupos, subgrupos, marcas] = await Promise.all([
 		consultar(`SELECT CODIGO codigo, TRIM(NOME) nome FROM ${PUB()}.cad_pgru WHERE CODIGO > 0 ORDER BY NOME`),
 		consultar(`SELECT CODIGO codigo, COD_GRUPO grupo, TRIM(DESCRICAO) nome FROM ${PUB()}.subgrupos WHERE CODIGO > 0 AND IFNULL(ATIVO, 'S') <> 'N' ORDER BY DESCRICAO`),
 		consultar(`SELECT CODIGO codigo, TRIM(DESCRICAO) nome FROM ${PUB()}.cad_pmar WHERE CODIGO > 0 ORDER BY DESCRICAO`),
-		consultar(`SELECT CODIGO codigo, TRIM(DESCRICAO) nome FROM ${PUB()}.grades WHERE CODIGO > 0 AND IFNULL(ATIVO, 'S') <> 'N' ORDER BY DESCRICAO LIMIT 3000`),
 	]);
 	return {
 		grupos: grupos.map((g) => ({ ...g, subgrupos: subgrupos.filter((s) => numero(s.grupo) === numero(g.codigo)).map(({ grupo, ...s }) => s) })),
-		marcas, grades,
-		setores: ctx.setores.filter((s) => s.ativo).map(({ codigo, nome, empresa, compoe_atual }) => ({ codigo, nome, empresa, compoe_atual })),
+		marcas,
+	};
+}
+
+/** Setores liberados e ativos no formato da tela. */
+const setoresDaTela = (ctx) => ctx.setores.filter((s) => s.ativo).map(({ codigo, nome, empresa, compoe_atual }) => ({ codigo, nome, empresa, compoe_atual }));
+
+async function opcoes(req) {
+	const [ctx, cadastro, grades] = await Promise.all([
+		contexto(req),
+		opcoesDoCadastro(),
+		consultar(`SELECT CODIGO codigo, TRIM(DESCRICAO) nome FROM ${PUB()}.grades WHERE CODIGO > 0 AND IFNULL(ATIVO, 'S') <> 'N' ORDER BY DESCRICAO LIMIT 3000`),
+	]);
+	return {
+		...cadastro, grades,
+		setores: setoresDaTela(ctx),
 		setor_padrao: ctx.setorPadrao,
 		tabelas: ctx.tabelas.tabelas, tabela_padrao: ctx.tabelas.padrao, pode_trocar_tabela: ctx.podeTrocarTabela,
 	};
@@ -458,6 +474,8 @@ async function opcoes(req) {
 
 module.exports = {
 	contexto, listar, linhaAvulsa, opcoesDoProduto, linhasDaEtiqueta, opcoes, precos, textoLote,
+	// usadas também pelas malas diretas de grades e de séries/lotes
+	conferirDocumento, lerItensDocumentos, carregarLinhas, opcoesDoCadastro, setoresDaTela,
 	// internos (testes)
 	precoDaLinha, setorDoLocal, tabelaLivre, PERMISSAO_TABELA, NOME_DOC,
 };

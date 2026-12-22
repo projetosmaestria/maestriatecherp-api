@@ -3,7 +3,8 @@ const b = require('../dfe/banco');
 
 /*
  * O que o banco da empresa atual tem: tabelas dos débitos (script_debitos_cbs), a credencial dos créditos
- * (script_creditos_ibscbs, a mesma para as duas APIs), os itens de IBS/CBS das notas e o CT-e emitido (cad_cte).
+ * (script_creditos_ibscbs, a mesma para as duas APIs), os itens de IBS/CBS das notas, o CT-e emitido (cad_cte) e os
+ * pagamentos de CBS (script_pagamentos_cbs).
  */
 
 class ErroDebito extends Error {
@@ -27,11 +28,14 @@ async function estrutura() {
 		(SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = :pri AND TABLE_NAME = 'cad_cte' AND COLUMN_NAME = 'CHAVE_CTE') cte,
 		(SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = :pri AND TABLE_NAME = 'xml_cte') xmlCte,
 		(SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = :pri AND TABLE_NAME = 'cad_nf' AND COLUMN_NAME = 'COD_VERIFICACAO_NFSE') nfse,
-		(SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = :pri AND TABLE_NAME = 'xml_fatur' AND COLUMN_NAME = 'XML_NFSE') xmlNfse`,
+		(SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = :pri AND TABLE_NAME = 'xml_fatur' AND COLUMN_NAME = 'XML_NFSE') xmlNfse,
+		(SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = :pri AND TABLE_NAME IN ('cbs_pagamento', 'cbs_pagamento_item')) pagamentos`,
 	{ pri: `${p}_principal`, tabelas: TABELAS });
 	g.valor = {
 		tabelas: Number(l.tabelas) === TABELAS.length, nota: Number(l.nota) === 1, cte: Number(l.cte) === 1 && Number(l.xmlCte) === 1,
 		nfse: Number(l.nfse) === 1 && Number(l.xmlNfse) === 1,
+		// Pagamentos de CBS (script_pagamentos_cbs): recolhido pelo cliente na listagem e na prévia
+		pagamentos: Number(l.pagamentos) === 2,
 	};
 	return g.valor;
 }

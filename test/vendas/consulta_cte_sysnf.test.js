@@ -28,6 +28,8 @@ jest.mock('../../services/fiscal/sysnf', () => {
 			emitir: jest.fn(), consultar: jest.fn(), dacte: jest.fn(), previa: jest.fn(), usaSysnf: jest.fn(async () => true),
 		},
 		cteEventos: { previaCancelamento: jest.fn(), cancelar: jest.fn(), xmlCancelamento: jest.fn(), previaCarta: jest.fn(), enviarCarta: jest.fn(), pdfCarta: jest.fn() },
+		cteEmail: { previa: jest.fn(), enviar: jest.fn(), enviarAutomatico: jest.fn(async () => null) },
+		cteXml: { recuperar: jest.fn() },
 	};
 });
 
@@ -174,4 +176,55 @@ describe('cancelamento e carta de correção', () => {
 		expect(res.corpo).toBe('<procEventoCTe/>');
 		expect(res.cabecalhos['Content-Disposition']).toContain('x-cancelamento.xml');
 	});
+});
+
+test('transmitir: o resultado do e-mail automático vai na resposta e no log; a falha não desfaz a autorização', async () => {
+	sysnf.cte.emitir.mockResolvedValue({ situacao: 'A', chave_acesso: '4'.repeat(44), protocolo: '141' });
+	sysnf.cteEmail.enviarAutomatico.mockResolvedValueOnce({ enviado_para: ['a@exemplo.com'], data_envio: '2026-12-22' });
+	const r1 = resposta();
+	await ctrl.transmitir(req(), r1);
+	expect(r1.corpo).toMatchObject({ situacao: 'A', email: { enviado_para: ['a@exemplo.com'] } });
+	expect(auditoria.registrar).toHaveBeenCalledTimes(2);
+	sysnf.cteEmail.enviarAutomatico.mockResolvedValueOnce({ erro: 'O e-mail não foi enviado: sem e-mail fiscal.' });
+	const r2 = resposta();
+	await ctrl.transmitir(req(), r2);
+	expect(r2.statusCode).toBe(200);
+	expect(r2.corpo.email.erro).toMatch(/sem e-mail fiscal/);
+	expect(auditoria.logDesktop).toHaveBeenLastCalledWith(expect.anything(), '5', expect.stringMatching(/NÃO ENVIADO/));
+});
+
+test('e-mail e recuperar XML exigem 033.20 e respeitam a empresa liberada', async () => {
+	helper.verificarPermissao.mockImplementation(async (p) => p !== '033.20');
+	for (const acao of ['previaEmail', 'enviarEmail', 'recuperarXml']) {
+		const res = resposta();
+		await ctrl[acao](req(), res);
+		expect(res).toMatchObject({ statusCode: 403, corpo: { permissao: '033.20' } });
+	}
+	helper.verificarPermissao.mockResolvedValue(true);
+	const res = resposta();
+	await ctrl.enviarEmail(req(999), res);
+	expect(res.statusCode).toBe(404);
+	expect(sysnf.cteEmail.enviar).not.toHaveBeenCalled();
+});
+
+test('enviar e-mail: devolve o resultado e grava os logs com os destinatários', async () => {
+	sysnf.cteEmail.enviar.mockResolvedValue({ enviado_para: ['a@exemplo.com'], data_envio: '2026-12-22', dacte: true, aviso: '' });
+	const res = resposta();
+	await ctrl.enviarEmail({ ...req(), body: { para: 'a@exemplo.com' } }, res);
+	expect(sysnf.cteEmail.enviar).toHaveBeenCalledWith(321, { para: 'a@exemplo.com' });
+	expect(res.corpo.enviado_para).toEqual(['a@exemplo.com']);
+	expect(auditoria.registrar).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ registroId: 321, depois: { envio: '2026-12-22', destinatarios: 'a@exemplo.com' } }));
+});
+
+test('recuperar XML: log só quando gravou; o código do erro chega à tela', async () => {
+	sysnf.cteXml.recuperar.mockResolvedValueOnce({ gravado: false, origem: 'guardado' });
+	await ctrl.recuperarXml(req(), resposta());
+	expect(auditoria.registrar).not.toHaveBeenCalled();
+	sysnf.cteXml.recuperar.mockResolvedValueOnce({ gravado: true, origem: 'arquivo' });
+	await ctrl.recuperarXml(req(), resposta());
+	expect(auditoria.registrar).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ depois: { xml: 'Recuperado (arquivo anexado)' } }));
+	sysnf.cteXml.recuperar.mockRejectedValueOnce(new sysnf.ErroDocumento(404, 'Anexe o arquivo.', { codigo: 'xml_nao_encontrado' }));
+	const res = resposta();
+	await ctrl.recuperarXml(req(), res);
+	expect(res).toMatchObject({ statusCode: 404, corpo: { codigo: 'xml_nao_encontrado' } });
 });
