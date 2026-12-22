@@ -4,7 +4,7 @@
  *  - a Xkey confere o e-mail e a senha e devolve os CNPJs; em cada banco, o colaborador com cad_vend.XKEY_USUARIO_ID;
  *  - uma empresa: entra direto (token com a empresa); várias: escolha com chave de 10 minutos; nenhuma: sem_vinculo;
  *  - colaborador bloqueado, inativo ou sem acesso ao sistema não entra; servidor próprio fica de fora; sem a coluna vale como sem vínculo;
- *  - vínculo: quem cadastra colaborador (003.02, supervisor ou acesso restrito; 403), usuário fora do CNPJ (422), já ligado a outro colaborador (409), auditoria.
+ *  - vínculo: consulta com a 003.02 e alteração só do supervisor ou acesso restrito (403), usuário fora do CNPJ (422), já ligado a outro colaborador (409), auditoria.
  * Sem banco: node-fetch, a localização da empresa, o banco publico e a auditoria simulados.
  */
 jest.mock('node-fetch', () => jest.fn());
@@ -356,6 +356,19 @@ describe('vínculo no Cadastro de colaboradores', () => {
 			await fn({ params: {}, body: {}, supervisor: 'S', empresa: EMPRESA_REQ, ...req }, res);
 			ok(res);
 		});
+	});
+
+	test('com a 003.02 mas sem ser supervisor: consulta, mas não vincula, não troca nem tira o vínculo (403, sem gravar nem auditar)', async () => {
+		fetch.mockResolvedValue(USUARIOS_XKEY);
+		expect((await pedir(acoes.lerXkeyUsuario, { params: { id: '5' }, supervisor: 'N' })).statusCode).toBe(200);
+		for (const [id, novo] of [['6', 8], ['5', 8], ['5', null]]) {
+			const res = await pedir(acoes.gravarXkeyUsuario, { params: { id }, supervisor: 'N', body: { xkey_usuario_id: novo } });
+			expect(res.statusCode).toBe(403);
+			expect(res.corpo.message).toMatch(/Somente um supervisor/);
+		}
+		expect(mockExecutados).toHaveLength(0);
+		expect(mockBancos.alfa.cad_vend.map((c) => c.xkey)).toEqual([7, null]);
+		expect(auditoria.registrar).not.toHaveBeenCalled();
 	});
 
 	test('sem a permissão 003.02 (nem supervisor nem acesso restrito): 403 para ler e gravar, sem gravar nada', async () => {
