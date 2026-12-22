@@ -4,6 +4,8 @@
  * sem token, ClientSecret e URL assinada.
  * Rodar: npx jest test/fiscal/credencial_cbs_validacao
  */
+// Apuração CBS contratada (services/fiscal/credito_ibscbs/licenca.js); a falta do contrato tem teste próprio (licenca_cbs.test.js)
+process.env.APURACAO_CBS_ATIVO = 'S';
 jest.mock('../../utils/banco_empresa', () => ({
 	...jest.requireActual('../../utils/banco_empresa'), banco: (n) => `teste_${n}`, prefixo: () => 'teste', chave: () => 'teste', porEmpresa: (criar) => { const o = criar(); return () => o; },
 }));

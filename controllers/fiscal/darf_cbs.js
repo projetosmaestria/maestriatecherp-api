@@ -45,7 +45,7 @@ async function tiposVisiveis(req) {
 }
 
 function responderErro(res, erro, contexto) {
-	if (erro && erro.status >= 400 && erro.status < 600) return res.status(erro.status).json({ message: erro.message, erros: erro.erros || [erro.message], abertos: erro.abertos });
+	if (erro && erro.status >= 400 && erro.status < 600) return res.status(erro.status).json({ message: erro.message, erros: erro.erros || [erro.message], abertos: erro.abertos, ...(erro.licenca !== undefined ? { licenca: erro.licenca } : {}), ...(erro.licenca_indisponivel ? { licenca_indisponivel: true } : {}) });
 	console.error(`DARF da CBS: erro ao ${contexto}:`, erro);
 	return res.status(500).json({ message: `Não foi possível ${contexto}.` });
 }

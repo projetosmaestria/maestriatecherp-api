@@ -1238,7 +1238,7 @@
         "tags": [
           "Auxiliares"
         ],
-        "description": "Dashboard de competência anual: o mesmo cálculo de <code>GET /dashboard_competence</code> para vários meses de um ano em uma só requisição (uma consulta somada por mês e plano em contas a pagar e outra em contas a receber). Use no lugar de uma requisição por mês.<br><br>\r  Resposta: <code>{ success, data: { ano, meses: [{ mes, competencia, planos, totalReceitas, totalDespesas }] } }</code>, um item por mês pedido, na ordem.<br><br>\r  Exige a permissão 723.01 (Competências anuais) ou 149.01 (DRE).<br><br><b>Exemplo</b>: <code>GET /dashboard_competence/anual?ano=2026&meses=01,02,03&filial=1</code>",
+        "description": "Dashboard de competência anual: o mesmo cálculo de <code>GET /dashboard_competence</code> para vários meses de um ano em uma só requisição (uma consulta somada por mês e plano em contas a pagar e outra em contas a receber). Use no lugar de uma requisição por mês.<br><br>  Resposta: <code>{ success, data: { ano, meses: [{ mes, competencia, planos, totalReceitas, totalDespesas }] } }</code>, um item por mês pedido, na ordem.<br><br>  Exige a permissão 723.01 (Competências anuais) ou 149.01 (DRE).<br><br><b>Exemplo</b>: <code>GET /dashboard_competence/anual?ano=2026&meses=01,02,03&filial=1</code>",
         "parameters": [
           {
             "name": "ano",
@@ -1309,7 +1309,7 @@
         "tags": [
           "Auxiliares"
         ],
-        "description": "Dashboard de competência: agrupa, por plano financeiro, os lançamentos de contas a pagar (ct_pagar) e a receber (ct_receb) de um mês/ano de competência (ou, opcionalmente, pela data de pagamento), calculando o saldo (receitas − despesas) de cada plano de forma hierárquica (o saldo de um plano pai soma o dos seus filhos) e os totais gerais de receitas e despesas para os cards do dashboard.<br><br>   Planos cujo nome contenha \"cancelamento\" ou \"devoluç\" são sempre tratados como despesa (saldo negativo), independentemente do valor apurado. Por padrão, apenas planos marcados como TOTAL_RESULT = 'S' entram no cálculo; use todos_planos=S para considerar todos os planos do tipo T/O.<br><br>   Exige a permissão 722.01 (Dashboard Competência) ou 149.01 (DRE).<br><br><b>Exemplo</b>: <code>GET /dashboard_competence?mes=07&ano=2026&filial=1</code>",
+        "description": "Dashboard de competência: agrupa, por plano financeiro, os lançamentos de contas a pagar (ct_pagar) e a receber (ct_receb) de um mês/ano de competência (ou, opcionalmente, pela data de pagamento), calculando o saldo (receitas − despesas) de cada plano de forma hierárquica (o saldo de um plano pai soma o dos seus filhos) e os totais gerais de receitas e despesas para os cards do dashboard.<br><br>  Planos cujo nome contenha \"cancelamento\" ou \"devoluç\" são sempre tratados como despesa (saldo negativo), independentemente do valor apurado. Por padrão, apenas planos marcados como TOTAL_RESULT = 'S' entram no cálculo; use todos_planos=S para considerar todos os planos do tipo T/O.<br><br>  Exige a permissão 722.01 (Dashboard Competência) ou 149.01 (DRE).<br><br><b>Exemplo</b>: <code>GET /dashboard_competence?mes=07&ano=2026&filial=1</code>",
         "parameters": [
           {
             "name": "mes",
@@ -18152,6 +18152,65 @@
         }
       }
     },
+    "/consulta_cte/{id}/titulos_substituido": {
+      "get": {
+        "tags": [
+          "Vendas - Consulta CTE"
+        ],
+        "description": "No CT-e de substituição, os títulos a receber em aberto do CT-e original, sem alterar nada: { pode, impedimentos, numero, serie, original \t (id, numero, serie), titulos (podem ser cancelados), titulos_mantidos (recebidos ou com boleto registrado, com o motivo) }. Impede: substituto não autorizado ou de \t homologação e original que não está no SAX. 422 se o CT-e não é de substituição. Exige 033.01 e 033.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Vendas - Consulta CTE"
+        ],
+        "description": "Exclui os títulos em aberto do CT-e original confirmados pelo usuário, depois que a SEFAZ autorizou o substituto. Devolve { original, \t titulos_excluidos, titulos_mantidos }. O recebido ou com boleto registrado no banco não é excluído. 422 com o que impede; 409 se os títulos mudaram. \t Exige 033.01 e 033.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "titulos": {
+                  "type": "array",
+                  "example": [
+                    1234
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/consulta_cte/{id}/carta_correcao": {
       "get": {
         "tags": [
@@ -29007,6 +29066,174 @@
         ]
       }
     },
+    "/holerite/importacao/opcoes": {
+      "get": {
+        "tags": [
+          "Financeiro - Holerites"
+        ],
+        "description": "Sistemas de folha que têm layout de importação (Domínio, Pholha e Questor) e o aviso de permissão para substituir holerites. Exige a permissão 138.02.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/holerite/importacao/previa": {
+      "post": {
+        "tags": [
+          "Financeiro - Holerites"
+        ],
+        "description": "Lê o arquivo da folha e devolve, sem gravar, cada funcionário com os vencimentos/descontos, o colaborador achado (CPF exato no Pholha e no Questor; registro, CTPS e série no Domínio), a situação (<code>importa</code>, <code>substitui</code>, <code>desmarcado</code> ou <code>fora</code>, com o motivo), os códigos da folha sem ligação com o SAX e a <code>conferencia</code> que a gravação exige. No Pholha e no Questor a competência é a do arquivo. <code>funcionarios</code> liga o número do funcionário no arquivo ao código do colaborador. Exige a permissão 138.02 (e a 138.04 com <code>existentes: \"substituir\"</code>).",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "sistema": {
+                  "type": "number",
+                  "example": 1
+                },
+                "competencia": {
+                  "type": "string",
+                  "example": "06/2026"
+                },
+                "decimo": {
+                  "type": "boolean",
+                  "example": false
+                },
+                "existentes": {
+                  "type": "string",
+                  "example": "pular"
+                },
+                "arquivo": {
+                  "type": "object",
+                  "properties": {
+                    "nome": {
+                      "type": "string",
+                      "example": "folha.xls"
+                    },
+                    "conteudo": {
+                      "type": "string",
+                      "example": "<base64>"
+                    }
+                  }
+                },
+                "desmarcados": {
+                  "type": "array",
+                  "example": [
+                    3
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "funcionarios": {
+                  "type": "object",
+                  "properties": {
+                    "4": {
+                      "type": "number",
+                      "example": 27
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/holerite/importacao": {
+      "post": {
+        "tags": [
+          "Financeiro - Holerites"
+        ],
+        "description": "Importa os holerites do arquivo da folha, tudo ou nada: mesmo corpo da prévia mais a <code>conferencia</code> devolvida por ela. Se algo mudou desde a prévia, 409 com <code>refazer_previa</code>. Código da folha sem ligação com o SAX recusa a importação (422). Holerite digitado à mão ou com pagamento gerado nunca é substituído. Exige a permissão 138.02 (e a 138.04 com <code>existentes: \"substituir\"</code>).",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "sistema": {
+                  "type": "number",
+                  "example": 1
+                },
+                "competencia": {
+                  "type": "string",
+                  "example": "06/2026"
+                },
+                "decimo": {
+                  "type": "boolean",
+                  "example": false
+                },
+                "existentes": {
+                  "type": "string",
+                  "example": "pular"
+                },
+                "arquivo": {
+                  "type": "object",
+                  "properties": {
+                    "nome": {
+                      "type": "string",
+                      "example": "folha.xls"
+                    },
+                    "conteudo": {
+                      "type": "string",
+                      "example": "<base64>"
+                    }
+                  }
+                },
+                "desmarcados": {
+                  "type": "array",
+                  "example": [],
+                  "items": {}
+                },
+                "funcionarios": {
+                  "type": "object",
+                  "properties": {}
+                },
+                "conferencia": {
+                  "type": "string",
+                  "example": "<da prévia>"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/holerite/{id}": {
       "get": {
         "tags": [
@@ -31092,7 +31319,7 @@
         "tags": [
           "Financeiro - Créditos de fornecedores"
         ],
-        "description": "Extrato dos lançamentos de crédito e débito dos fornecedores (Financeiro > Fornecedores > Créditos de fornecedores), com o\r \t resumo de saldos (anterior ao período, créditos e débitos do período e saldo final) calculado com os mesmos filtros.<br><br>\r \t <b>Filtros:</b> texto (histórico, razão social, nome fantasia ou CNPJ/CPF do fornecedor; número também no código, no fornecedor e no valor),\r \t fornecedor, tipo (C/D), origem (manual, baixa, nota), valor_inicial, valor_final, data_inicial, data_final, avancado (JSON do filtro avançado),\r \t colunas, ordem, offset, limit, somente_total=1 (só a contagem) e sem_resumo=1.<br><br>Exige a permissão 111.01 (403).",
+        "description": "Extrato dos lançamentos de crédito e débito dos fornecedores (Financeiro > Fornecedores > Créditos de fornecedores), com o \t resumo de saldos (anterior ao período, créditos e débitos do período e saldo final) calculado com os mesmos filtros.<br><br> \t <b>Filtros:</b> texto (histórico, razão social, nome fantasia ou CNPJ/CPF do fornecedor; número também no código, no fornecedor e no valor), \t fornecedor, tipo (C/D), origem (manual, baixa, nota), valor_inicial, valor_final, data_inicial, data_final, avancado (JSON do filtro avançado), \t colunas, ordem, offset, limit, somente_total=1 (só a contagem) e sem_resumo=1.<br><br>Exige a permissão 111.01 (403).",
         "responses": {
           "default": {
             "description": ""
@@ -31103,7 +31330,7 @@
         "tags": [
           "Financeiro - Créditos de fornecedores"
         ],
-        "description": "Novo lançamento manual em reais com a data de hoje. <b>Corpo:</b> fornecedor, tipo (C crédito / D débito), valor (> 0),\r \t historico (até 255 caracteres). O saldo do fornecedor é ajustado junto. Exige a permissão 111.02 (403); dados inválidos respondem 422.\r \t Registrado no log de auditoria.",
+        "description": "Novo lançamento manual em reais com a data de hoje. <b>Corpo:</b> fornecedor, tipo (C crédito / D débito), valor (> 0), \t historico (até 255 caracteres). O saldo do fornecedor é ajustado junto. Exige a permissão 111.02 (403); dados inválidos respondem 422. \t Registrado no log de auditoria.",
         "responses": {
           "default": {
             "description": ""
@@ -31212,7 +31439,7 @@
         "tags": [
           "Financeiro - Créditos de fornecedores"
         ],
-        "description": "Exclui lançamentos (vários códigos separados por vírgula), tudo ou nada: lançamento gerado ou usado por uma baixa de\r \t pagamento responde 409 com a lista e nenhum é excluído. O saldo do fornecedor volta pelo valor de cada lançamento.\r \t Exige a permissão 111.04 (403). Registrado no log de auditoria.",
+        "description": "Exclui lançamentos (vários códigos separados por vírgula), tudo ou nada: lançamento gerado ou usado por uma baixa de \t pagamento responde 409 com a lista e nenhum é excluído. O saldo do fornecedor volta pelo valor de cada lançamento. \t Exige a permissão 111.04 (403). Registrado no log de auditoria.",
         "parameters": [
           {
             "name": "id",
@@ -40674,7 +40901,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Lista os cheques a pagar (tabela cheque_pagar), já com o fornecedor e a conta de movimento associados embutidos em cada registro.<br><br>   <b>Como funciona a busca:</b> todos os filtros abaixo são opcionais e combináveis (AND). Este endpoint não pagina — retorna sempre a lista completa que atende aos filtros, ordenada por vencimento (crescente).<br><br>   <b>Exemplo simples</b> — cheques da filial 1: <code>GET /cheque_pagar?filial=1</code><br>   <b>Exemplo combinando filtros</b> — cheques com vencimento em julho/2026: <code>GET /cheque_pagar?data_inicial=2026-07-01&data_final=2026-07-31</code><br>   <b>Exemplo de busca textual</b> — por nome: <code>GET /cheque_pagar?texto=Fornecedor</code>",
+        "description": "Lista os cheques a pagar (tabela cheque_pagar), já com o fornecedor e a conta de movimento associados embutidos em cada registro.<br><br>  <b>Como funciona a busca:</b> todos os filtros abaixo são opcionais e combináveis (AND). Este endpoint não pagina — retorna sempre a lista completa que atende aos filtros, ordenada por vencimento (crescente).<br><br>  <b>Exemplo simples</b> — cheques da filial 1: <code>GET /cheque_pagar?filial=1</code><br>  <b>Exemplo combinando filtros</b> — cheques com vencimento em julho/2026: <code>GET /cheque_pagar?data_inicial=2026-07-01&data_final=2026-07-31</code><br>  <b>Exemplo de busca textual</b> — por nome: <code>GET /cheque_pagar?texto=Fornecedor</code>",
         "parameters": [
           {
             "name": "data_pgto",
@@ -40859,7 +41086,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Remove um ou mais cheques a pagar. Aceita uma lista de códigos separados por vírgula em :id para remoção em lote.<br><br>\r  <b>Exemplo</b>: <code>DELETE /cheque_pagar/12,13,14</code>",
+        "description": "Remove um ou mais cheques a pagar. Aceita uma lista de códigos separados por vírgula em :id para remoção em lote.<br><br>  <b>Exemplo</b>: <code>DELETE /cheque_pagar/12,13,14</code>",
         "parameters": [
           {
             "name": "id",
@@ -45958,7 +46185,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Lista os lançamentos de movimento de contas (tabela mv_conta — extrato/lançamentos bancários).<br><br>   <b>Como funciona a busca:</b> todos os filtros abaixo são opcionais e combináveis (AND).<br><br>   <b>Exemplo simples</b> — lançamentos de 2026: <code>GET /mv_conta?data_inicial=2026-01-01&data_final=2026-12-31</code><br>   <b>Exemplo de busca textual</b> — por nome do histórico ou código exato: <code>GET /mv_conta?texto=tarifa</code>",
+        "description": "Lista os lançamentos de movimento de contas (tabela mv_conta — extrato/lançamentos bancários).<br><br>  <b>Como funciona a busca:</b> todos os filtros abaixo são opcionais e combináveis (AND).<br><br>  <b>Exemplo simples</b> — lançamentos de 2026: <code>GET /mv_conta?data_inicial=2026-01-01&data_final=2026-12-31</code><br>  <b>Exemplo de busca textual</b> — por nome do histórico ou código exato: <code>GET /mv_conta?texto=tarifa</code>",
         "parameters": [
           {
             "name": "offset",
@@ -46024,7 +46251,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Cria um novo lançamento de movimento de contas.<br><br>\r  Principais campos do body: <b>conta</b> (código da conta movimento), <b>data_mvto</b>, <b>credito_debito</b> (C ou D), <b>valor</b>, <b>historico</b>, <b>centro_custo</b>, <b>conciliado</b>, <b>data_conciliacao</b>, <b>id_projeto</b> e <b>id_atividade</b>. A data de cadastro é preenchida automaticamente com a data atual.",
+        "description": "Cria um novo lançamento de movimento de contas.<br><br>  Principais campos do body: <b>conta</b> (código da conta movimento), <b>data_mvto</b>, <b>credito_debito</b> (C ou D), <b>valor</b>, <b>historico</b>, <b>centro_custo</b>, <b>conciliado</b>, <b>data_conciliacao</b>, <b>id_projeto</b> e <b>id_atividade</b>. A data de cadastro é preenchida automaticamente com a data atual.",
         "parameters": [
           {
             "name": "body",
@@ -46088,7 +46315,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Atualiza um lançamento de movimento de contas existente.<br><br>   Principais campos do body: <b>conta</b>, <b>data_mvto</b>, <b>credito_debito</b> (C ou D), <b>valor</b>, <b>historico</b>, <b>centro_custo</b>, <b>conciliado</b>, <b>data_conciliacao</b>, <b>id_projeto</b>, <b>id_atividade</b> e <b>competencia</b>.",
+        "description": "Atualiza um lançamento de movimento de contas existente.<br><br>  Principais campos do body: <b>conta</b>, <b>data_mvto</b>, <b>credito_debito</b> (C ou D), <b>valor</b>, <b>historico</b>, <b>centro_custo</b>, <b>conciliado</b>, <b>data_conciliacao</b>, <b>id_projeto</b>, <b>id_atividade</b> e <b>competencia</b>.",
         "parameters": [
           {
             "name": "id",
@@ -47643,7 +47870,7 @@
         "tags": [
           "Financeiro - Agrupamento/desmembramento"
         ],
-        "description": "Abre a tela: parâmetros que mudam a regra (SEGUNDO_AGRUPAMENTO, ATUALIZAR_TITULOS_INDICE_FINAN, TIPO_PGTO_COMIS),\r \t permissões de cancelar e de rateio e, com <code>titulo</code>, os filtros a partir dele (cliente/fornecedor, tipo, plano e empresa).\r \t Exige 135.01 (R) ou 136.01 (P) (403).",
+        "description": "Abre a tela: parâmetros que mudam a regra (SEGUNDO_AGRUPAMENTO, ATUALIZAR_TITULOS_INDICE_FINAN, TIPO_PGTO_COMIS), \t permissões de cancelar e de rateio e, com <code>titulo</code>, os filtros a partir dele (cliente/fornecedor, tipo, plano e empresa). \t Exige 135.01 (R) ou 136.01 (P) (403).",
         "parameters": [
           {
             "name": "tipo",
@@ -47664,7 +47891,7 @@
         "tags": [
           "Financeiro - Agrupamento/desmembramento"
         ],
-        "description": "Títulos em aberto que podem ser agrupados (como o desktop: não baixados, não agrupados e, no receber, não   descontados nem em cartório, caução ou perdido; títulos gerados por agrupamento só com SEGUNDO_AGRUPAMENTO = S), com juros e multa de hoje   pelo tipo de recebimento. Filtros: pessoa (cliente/fornecedor), plano, tipo_recebimento, vencimento_inicial, vencimento_final, filial.   Seguem as empresas liberadas e as regras de visibilidade das listagens de contas a receber/pagar. Até 500 títulos (mais = true acima disso: use os filtros).",
+        "description": "Títulos em aberto que podem ser agrupados (como o desktop: não baixados, não agrupados e, no receber, não  descontados nem em cartório, caução ou perdido; títulos gerados por agrupamento só com SEGUNDO_AGRUPAMENTO = S), com juros e multa de hoje  pelo tipo de recebimento. Filtros: pessoa (cliente/fornecedor), plano, tipo_recebimento, vencimento_inicial, vencimento_final, filial.  Seguem as empresas liberadas e as regras de visibilidade das listagens de contas a receber/pagar. Até 500 títulos (mais = true acima disso: use os filtros).",
         "parameters": [
           {
             "name": "tipo",
@@ -47685,7 +47912,7 @@
         "tags": [
           "Financeiro - Agrupamento/desmembramento"
         ],
-        "description": "Parcelas novas sugeridas (GeraParcelas do desktop): total, quantidade, modo (intervalo = a cada N dias;\r \t dia = todo dia N do mês), primeira (dias ou meses até a primeira) e intervalo (dias ou dia do mês). A última parcela fecha a diferença.",
+        "description": "Parcelas novas sugeridas (GeraParcelas do desktop): total, quantidade, modo (intervalo = a cada N dias; \t dia = todo dia N do mês), primeira (dias ou meses até a primeira) e intervalo (dias ou dia do mês). A última parcela fecha a diferença.",
         "parameters": [
           {
             "name": "tipo",
@@ -47706,7 +47933,7 @@
         "tags": [
           "Financeiro - Agrupamento/desmembramento"
         ],
-        "description": "Só contas a pagar: rateio dos títulos originais (codigos separados por vírgula; título sem rateio vira uma\r \t linha de 100% com o plano e o centro de custo dele) e a sugestão para as parcelas novas, somada por plano, centro de custo, projeto e\r \t atividade, com o percentual sobre o total.",
+        "description": "Só contas a pagar: rateio dos títulos originais (codigos separados por vírgula; título sem rateio vira uma \t linha de 100% com o plano e o centro de custo dele) e a sugestão para as parcelas novas, somada por plano, centro de custo, projeto e \t atividade, com o percentual sobre o total.",
         "parameters": [
           {
             "name": "tipo",
@@ -47727,7 +47954,7 @@
         "tags": [
           "Financeiro - Agrupamento/desmembramento"
         ],
-        "description": "Efetua o agrupamento/desmembramento. <b>Corpo:</b> codigos (títulos originais), juros, multa, desconto,\r \t parcelas [{ parcela, documento, valor, vencimento, competencia (MM/AAAA) }] (a soma precisa ser o total: originais + juros + multa −\r \t desconto), dados { filial, serie, pessoa, tipo_recebimento, plano, centro, vendedor (só R, obrigatório) } e, só no pagar, rateio\r \t [{ plano, centro, projeto, atividade, percentual }] somando 100% (exige 115.21). Os títulos novos nascem em aberto com o grupo em\r \t AGRUP_ORIGEM; os originais ficam com AGRUP_DESTINO = grupo e desconto zerado. 422 com a lista dos problemas; 409 se um título mudou.\r \t Registrado no log de auditoria de cada título.",
+        "description": "Efetua o agrupamento/desmembramento. <b>Corpo:</b> codigos (títulos originais), juros, multa, desconto, \t parcelas [{ parcela, documento, valor, vencimento, competencia (MM/AAAA) }] (a soma precisa ser o total: originais + juros + multa − \t desconto), dados { filial, serie, pessoa, tipo_recebimento, plano, centro, vendedor (só R, obrigatório) } e, só no pagar, rateio \t [{ plano, centro, projeto, atividade, percentual }] somando 100% (exige 115.21). Os títulos novos nascem em aberto com o grupo em \t AGRUP_ORIGEM; os originais ficam com AGRUP_DESTINO = grupo e desconto zerado. 422 com a lista dos problemas; 409 se um título mudou. \t Registrado no log de auditoria de cada título.",
         "parameters": [
           {
             "name": "tipo",
@@ -47748,7 +47975,7 @@
         "tags": [
           "Financeiro - Agrupamento/desmembramento"
         ],
-        "description": "Cancela o agrupamento/desmembramento que gerou o título :id: os títulos de origem voltam a ficar em aberto\r \t e os gerados (com o rateio deles) são excluídos. 409 com a lista quando algum gerado foi baixado, descontado, agrupado de novo ou tem\r \t boleto; 422 se o título não foi gerado por agrupamento. Exige 102.12 (R) ou 115.10 (P). Registrado no log de auditoria.",
+        "description": "Cancela o agrupamento/desmembramento que gerou o título :id: os títulos de origem voltam a ficar em aberto \t e os gerados (com o rateio deles) são excluídos. 409 com a lista quando algum gerado foi baixado, descontado, agrupado de novo ou tem \t boleto; 422 se o título não foi gerado por agrupamento. Exige 102.12 (R) ou 115.10 (P). Registrado no log de auditoria.",
         "parameters": [
           {
             "name": "tipo",
@@ -47775,7 +48002,7 @@
         "tags": [
           "Financeiro - Utilitários de recálculo"
         ],
-        "description": "Conferência antes do recálculo (Financeiro > Utilitários do desktop). <b>tipo</b>: clientes (crédito do cliente\r \t × soma de cred_clie; crédito liberado acima do saldo), fornecedores (crédito × soma de cred_forn) ou contas (SALDO_SISTEMA e\r \t SALDO_CONCILIADO × soma dos lançamentos de mv_conta, só das empresas liberadas). Lista só os registros com diferença; <code>codigo</code>\r \t confere um só. Exige 132.01, 133.01 ou 131.01 (403).",
+        "description": "Conferência antes do recálculo (Financeiro > Utilitários do desktop). <b>tipo</b>: clientes (crédito do cliente \t × soma de cred_clie; crédito liberado acima do saldo), fornecedores (crédito × soma de cred_forn) ou contas (SALDO_SISTEMA e \t SALDO_CONCILIADO × soma dos lançamentos de mv_conta, só das empresas liberadas). Lista só os registros com diferença; <code>codigo</code> \t confere um só. Exige 132.01, 133.01 ou 131.01 (403).",
         "parameters": [
           {
             "name": "tipo",
@@ -47794,7 +48021,7 @@
         "tags": [
           "Financeiro - Utilitários de recálculo"
         ],
-        "description": "Recalcula pelos lançamentos os registros com diferença: <code> </code> </code>. Grava pelo serviço único de baixa, numa transação, e registra cada alteração no log de auditoria.\r \t Devolve os registros alterados com o antes e o depois. Exige 132.01, 133.01 ou 131.01 (403).",
+        "description": "Recalcula pelos lançamentos os registros com diferença: <code> </code> </code>. Grava pelo serviço único de baixa, numa transação, e registra cada alteração no log de auditoria. \t Devolve os registros alterados com o antes e o depois. Exige 132.01, 133.01 ou 131.01 (403).",
         "parameters": [
           {
             "name": "tipo",
@@ -63384,7 +63611,7 @@
         "tags": [
           "Vendas - Padronizados"
         ],
-        "description": "Padronizados de produtos (publico.cad_padr). Filtros: texto (descrição, identificação, códigos; número também no código),\r \t mostrar_inativos=1, avancado (JSON do filtro avançado), colunas, ordem, offset, limit, somente_total=1. Exige 015.01.",
+        "description": "Padronizados de produtos (publico.cad_padr). Filtros: texto (descrição, identificação, códigos; número também no código), \t mostrar_inativos=1, avancado (JSON do filtro avançado), colunas, ordem, offset, limit, somente_total=1. Exige 015.01.",
         "parameters": [
           {
             "name": "tipo",
@@ -73013,6 +73240,511 @@
           "Shopping"
         ],
         "description": "Exclui uma ou várias ordens não faturadas (números separados por vírgula), tudo ou nada: com alguma faturada, responde 409 com a lista em <code>bloqueados</code>. Os extras voltam a ficar em aberto. Exige a permissão 707.04.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/shp_chamada_capital/": {
+      "get": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Lista as ordens de chamada de capital do Shopping das empresas liberadas ao usuário. <code>situacao</code>: A (sem prévia), P (com prévia) ou F (definitiva). <code>totais</code> soma todos os registros dos filtros.<br><br>  <b>Exemplo</b>: <code>GET /shp_chamada_capital?situacao=P</code>",
+        "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Descrição, observação, tipo de recebimento, plano financeiro ou número da ordem."
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "type": "string",
+            "description": "A (sem prévia), P (com prévia) ou F (definitiva). Vazio = todas.",
+            "example": "P"
+          },
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "description": "Empresa da ordem.",
+            "example": 1
+          },
+          {
+            "name": "vencimento_inicio",
+            "in": "query",
+            "type": "string",
+            "description": "Vencimento a partir de (AAAA-MM-DD)."
+          },
+          {
+            "name": "vencimento_fim",
+            "in": "query",
+            "type": "string",
+            "description": "Vencimento até (AAAA-MM-DD)."
+          },
+          {
+            "name": "ids",
+            "in": "query",
+            "type": "string",
+            "description": "Só estas ordens (números separados por vírgula)."
+          },
+          {
+            "name": "avancado",
+            "in": "query",
+            "type": "string",
+            "description": "Filtro avançado (JSON), com os campos de GET /shp_chamada_capital/filtros."
+          },
+          {
+            "name": "somente_total",
+            "in": "query",
+            "type": "string",
+            "description": "1 para devolver só a contagem e os totais."
+          },
+          {
+            "name": "colunas",
+            "in": "query",
+            "type": "string",
+            "description": "Colunas extras da grid (devolvidas como col_<chave>).",
+            "example": "boxes,titulos"
+          },
+          {
+            "name": "ordem",
+            "in": "query",
+            "type": "string",
+            "description": "Ordenação em JSON: [{&quot;campo&quot;:&quot;vencimento&quot;,&quot;ordem&quot;:&quot;desc&quot;}]."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer",
+            "example": 0
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "description": "Padrão 100; -1 para todos.",
+            "example": 100
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Inclui uma ordem de chamada de capital (422 com a lista dos problemas). Se já houver ordem da mesma empresa e vencimento, responde 409 com <code>confirmar: true</code>; para seguir, envie <code>confirmar: 'S'</code>. Exige a permissão 719.02.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "descricao": {
+                  "type": "string",
+                  "example": "Reforma da fachada"
+                },
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "data_fatur": {
+                  "type": "string",
+                  "example": "2026-12-22"
+                },
+                "vencimento": {
+                  "type": "string",
+                  "example": "2027-01-20"
+                },
+                "valor": {
+                  "type": "number",
+                  "example": 80000
+                },
+                "tipo_recebimento": {
+                  "type": "number",
+                  "example": 1
+                },
+                "plano_financeiro": {
+                  "type": "number",
+                  "example": 3
+                },
+                "centro_custo": {
+                  "type": "number",
+                  "example": 0
+                },
+                "observacao": {
+                  "type": "string",
+                  "example": ""
+                },
+                "confirmar": {
+                  "type": "string",
+                  "example": ""
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/shp_chamada_capital/filtros": {
+      "get": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Campos, operadores e filtros prontos do filtro avançado das ordens de chamada de capital do Shopping.",
+        "parameters": [
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/shp_chamada_capital/opcoes": {
+      "get": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Empresas liberadas ao usuário, a soma dos coeficientes de chamada de capital dos boxes ativos (precisa ser 1), se o serviço está definido nos Parâmetros do sistema e, da empresa pedida, os tipos de recebimento e as sugestões de tipo e de plano financeiro.",
+        "parameters": [
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "description": "Empresa. Sem ela, vale a do login.",
+            "example": 1
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/shp_chamada_capital/{id}/resumo": {
+      "get": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Resumo da ordem para a prévia lateral: totais, pendências e os números dos títulos (nulos sem a permissão 102.01).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/shp_chamada_capital/{id}/previa": {
+      "get": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Prévia da ordem, um bloco por proprietário com os boxes dele. <code>desatualizada</code> é S quando box, proprietário ou cliente mudou depois da prévia; <code>pendencias</code> impedem o definitivo e <code>avisos</code> não. Na ordem definitiva, cada box traz o título.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Gera (ou refaz) a prévia: divide o valor da ordem pelos coeficientes de chamada de capital dos boxes ativos e pela quota de cada proprietário. Responde 422 quando os coeficientes não somam 1 e 409 na ordem definitiva. Exige a permissão 719.06.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/shp_chamada_capital/{id}/relatorio": {
+      "get": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Dados do relatório da ordem (os mesmos da prévia). Exige a permissão 719.05.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/shp_chamada_capital/{id}/definitivo": {
+      "post": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Gera os títulos no contas a receber (definitivo), tudo ou nada: um por proprietário que agrupa os imóveis ou um por box. Prévia desatualizada responde 409 com <code>desatualizada: true</code>; pendências respondem 422 com a lista em <code>erros</code>. Exige a permissão 719.07.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/shp_chamada_capital/{id}/estornar": {
+      "post": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Estorna a ordem: apaga os títulos e a prévia. Responde 409, com a lista em <code>erros</code>, se houver título recebido, agrupado, descontado, com boleto registrado ou em remessa. Exige a permissão 719.08.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/shp_chamada_capital/{id}": {
+      "get": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "null0",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Altera a ordem ainda não definitiva. A prévia é apagada (<code>previa_apagada: 'S'</code>) e precisa ser gerada de novo. Ordem definitiva responde 409. Exige a permissão 719.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "descricao": {
+                  "type": "string",
+                  "example": "Reforma da fachada"
+                },
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "data_fatur": {
+                  "type": "string",
+                  "example": "2026-12-22"
+                },
+                "vencimento": {
+                  "type": "string",
+                  "example": "2027-01-20"
+                },
+                "valor": {
+                  "type": "number",
+                  "example": 80000
+                },
+                "tipo_recebimento": {
+                  "type": "number",
+                  "example": 1
+                },
+                "plano_financeiro": {
+                  "type": "number",
+                  "example": 3
+                },
+                "centro_custo": {
+                  "type": "number",
+                  "example": 0
+                },
+                "observacao": {
+                  "type": "string",
+                  "example": ""
+                },
+                "confirmar": {
+                  "type": "string",
+                  "example": ""
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Exclui uma ou várias ordens não definitivas (números separados por vírgula), tudo ou nada: com alguma definitiva, responde 409 com a lista em <code>bloqueados</code>. Exige a permissão 719.04.",
         "parameters": [
           {
             "name": "id",
@@ -85546,7 +86278,7 @@
         "tags": [
           "Compra"
         ],
-        "description": "Listagem do cadastro de tabelas de preços (tab_precos), com as contagens de produtos com preço, clientes, colaboradores e dependentes.<br><br>\r \t\tQuem não é supervisor nem acesso restrito só vê as tabelas liberadas a ele (tabprecos_vendedor).<br>\r \t\t<b>Filtros:</b> texto (descrição, código externo ou código), ativo (S/N), sem_base=1 (só tabelas sem tabela base), excluir (código a deixar de fora),\r \t\tavancado (JSON do filtro avançado), colunas (colunas extras da grid), somente_total=1, ordem, offset, limit.",
+        "description": "Listagem do cadastro de tabelas de preços (tab_precos), com as contagens de produtos com preço, clientes, colaboradores e dependentes.<br><br> \t\tQuem não é supervisor nem acesso restrito só vê as tabelas liberadas a ele (tabprecos_vendedor).<br> \t\t<b>Filtros:</b> texto (descrição, código externo ou código), ativo (S/N), sem_base=1 (só tabelas sem tabela base), excluir (código a deixar de fora), \t\tavancado (JSON do filtro avançado), colunas (colunas extras da grid), somente_total=1, ordem, offset, limit.",
         "parameters": [
           {
             "name": "texto",
@@ -85618,7 +86350,7 @@
         "tags": [
           "Compra"
         ],
-        "description": "Inclui a tabela (024.02). Corpo: descricao, ativo, site, codigo_externo, ajuste_custo (L/P), ajuste_desc (P/V), tabela_base_id,   tipo_reajuste (PERCENTUAL/VALOR), reajuste, periodicidade_id, niveis [{ nivel, lbv }]. Cria as linhas zeradas de todos os produtos (prod_tabprecos e descmax_prod).",
+        "description": "Inclui a tabela (024.02). Corpo: descricao, ativo, site, codigo_externo, ajuste_custo (L/P), ajuste_desc (P/V), tabela_base_id,  tipo_reajuste (PERCENTUAL/VALOR), reajuste, periodicidade_id, niveis [{ nivel, lbv }]. Cria as linhas zeradas de todos os produtos (prod_tabprecos e descmax_prod).",
         "responses": {
           "200": {
             "description": "OK"
@@ -87271,7 +88003,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Lista o catálogo de todas as permissões (funções) possíveis de serem concedidas a um usuário (tabela permissoes_funcoes).<br><br>   Cada registro representa um código de permissão (campo <code>item_idx</code>, ex.: <code>102.01</code>) que pode ser atribuído a um colaborador via <code>POST /permissoes</code> (campo <code>operacoes</code>) ou a um grupo de usuário via <code>grupo_usuario</code>.<br><br>   Cada item também traz <code>tipo</code> (menu, submenu ou função, de acordo com o cadastro em <code>permissoes_item</code>) e <code>modulo</code> (id e nome do módulo em <code>permissoes_modulo</code> ao qual a permissão pertence), resolvidos casando <code>item_codigo</code> com <code>permissoes_item.opcao</code>. Quando não há correspondência em <code>permissoes_item</code>, ambos vêm como <code>null</code>. Atenção: esse código de 3 dígitos não é único entre módulos — em cerca de 10% dos casos o mesmo código existe em módulos diferentes; nessas ambiguidades é retornado o módulo de menor id de forma determinística, mas pode não ser o módulo correto.<br><br>   <b>Exemplo</b> — todas as permissões, sem paginar: <code>GET /permissoes_funcoes?limit=-1</code><br>   <b>Exemplo de busca textual</b> — por nome/descrição/código: <code>GET /permissoes_funcoes?texto=recebimentos</code>",
+        "description": "Lista o catálogo de todas as permissões (funções) possíveis de serem concedidas a um usuário (tabela permissoes_funcoes).<br><br>  Cada registro representa um código de permissão (campo <code>item_idx</code>, ex.: <code>102.01</code>) que pode ser atribuído a um colaborador via <code>POST /permissoes</code> (campo <code>operacoes</code>) ou a um grupo de usuário via <code>grupo_usuario</code>.<br><br>  Cada item também traz <code>tipo</code> (menu, submenu ou função, de acordo com o cadastro em <code>permissoes_item</code>) e <code>modulo</code> (id e nome do módulo em <code>permissoes_modulo</code> ao qual a permissão pertence), resolvidos casando <code>item_codigo</code> com <code>permissoes_item.opcao</code>. Quando não há correspondência em <code>permissoes_item</code>, ambos vêm como <code>null</code>. Atenção: esse código de 3 dígitos não é único entre módulos — em cerca de 10% dos casos o mesmo código existe em módulos diferentes; nessas ambiguidades é retornado o módulo de menor id de forma determinística, mas pode não ser o módulo correto.<br><br>  <b>Exemplo</b> — todas as permissões, sem paginar: <code>GET /permissoes_funcoes?limit=-1</code><br>  <b>Exemplo de busca textual</b> — por nome/descrição/código: <code>GET /permissoes_funcoes?texto=recebimentos</code>",
         "parameters": [
           {
             "name": "offset",
@@ -88360,7 +89092,7 @@
         "tags": [
           "Fiscal - Créditos de CBS/IBS"
         ],
-        "description": "Pede à Receita os créditos da CBS da raiz do CNPJ { base } (até 4 por dia). Exige 1052.02.",
+        "description": "Pede à Receita os créditos da CBS da raiz do CNPJ { base } (até 4 por dia). Sem a Apuração assistida da CBS contratada para a raiz, 403 com licenca: false (503 com licenca_indisponivel quando a Xkey não respondeu). Exige 1052.02.",
         "responses": {
           "default": {
             "description": ""
@@ -88438,7 +89170,7 @@
         "tags": [
           "Fiscal - Créditos de CBS/IBS"
         ],
-        "description": "Grava { client_id, client_secret, ambiente: PRODUCAO|PRODUCAO_RESTRITA, agendado, confirmar_producao }. Sem client_secret, mantém o gravado. \t Devolve a raiz no formato do GET, com aviso no topo. Com o script_credencial_cbs: credencial nova é testada antes (só o token): recusada pela Receita, \t 422 sem gravar nada (teste no corpo); sem resposta (Receita fora do ar, tempo esgotado ou busca desligada), grava e devolve aviso. Trocar para PRODUCAO \t exige confirmar_producao: true; sem ele, 422 com confirmar_producao: true e o aviso da produção beta em message. Exige 1052.06.",
+        "description": "Grava { client_id, client_secret, ambiente: PRODUCAO|PRODUCAO_RESTRITA, agendado, confirmar_producao }. Sem client_secret, mantém o gravado. \t Devolve a raiz no formato do GET, com aviso no topo. Com o script_credencial_cbs: credencial nova é testada antes (só o token): recusada pela Receita, \t 422 sem gravar nada (teste no corpo); sem resposta (Receita fora do ar, tempo esgotado ou busca desligada), grava e devolve aviso. Trocar para PRODUCAO \t exige confirmar_producao: true; sem ele, 422 com confirmar_producao: true e o aviso da produção beta em message. Sem a Apuração assistida da CBS \t contratada para a raiz, a credencial é gravada sem o teste, com aviso. Exige 1052.06.",
         "parameters": [
           {
             "name": "base",
@@ -88459,7 +89191,7 @@
         "tags": [
           "Fiscal - Créditos de CBS/IBS"
         ],
-        "description": "Testa a credencial da Receita pedindo só o token (não gasta a cota do dia); responde 200 nos três resultados. Corpo opcional \t { client_id, client_secret }: testa sem gravar nada. Sem corpo: testa a credencial gravada e grava o resultado (aparece em Configurar e no Painel da CBS). \t Devolve { resultado ACEITA|RECUSADA|SEM_RESPOSTA, rotulo, mensagem, em, gravada }. 404 empresa não liberada, 409 sem o script_credencial_cbs (sem_script), \t 422 só um dos dois campos ou sem credencial gravada. Exige 1052.06.",
+        "description": "Testa a credencial da Receita pedindo só o token (não gasta a cota do dia); responde 200 nos três resultados. Corpo opcional \t { client_id, client_secret }: testa sem gravar nada. Sem corpo: testa a credencial gravada e grava o resultado (aparece em Configurar e no Painel da CBS). \t Devolve { resultado ACEITA|RECUSADA|SEM_RESPOSTA, rotulo, mensagem, em, gravada }. 404 empresa não liberada, 409 sem o script_credencial_cbs (sem_script), \t 422 só um dos dois campos ou sem credencial gravada; 403 com licenca: false sem a Apuração assistida da CBS contratada para a raiz (503 com \t licenca_indisponivel quando a Xkey não respondeu). Exige 1052.06.",
         "parameters": [
           {
             "name": "base",
@@ -88480,7 +89212,7 @@
         "tags": [
           "Fiscal - Créditos de CBS/IBS"
         ],
-        "description": "Valida a integração com a Receita, em segundo plano. Corpo opcional { modo }. modo PRODUCAO_RESTRITA (padrão): só na produção restrita; \t token, créditos, débitos, pagamentos e recolhimentos (pelas rotinas normais) e um DARF de cada tipo (PCONT do período anterior e RAD de uma nota aguardando o \t fornecedor, se houver). modo PRODUCAO_LEITURA: só na Produção e só pelo Acesso restrito (403 com restrito para os demais); token e as quatro buscas, nunca DARF; \t exige uma validação CONCLUIDA na produção restrita da raiz (422 com sem_restrita); sem o script_credencial_cbs_2, 409 (sem_script). Devolve { id }. \t Só supervisor ou acesso restrito (403 para os demais, sem permissão própria). 422 com modo inválido, fora do ambiente do modo ou sem credencial gravada; 409 com uma \t validação em andamento na raiz (validacao), com a busca desligada no servidor (desligado) ou sem o script_credencial_cbs (sem_script).",
+        "description": "Valida a integração com a Receita, em segundo plano. Corpo opcional { modo }. modo PRODUCAO_RESTRITA (padrão): só na produção restrita; \t token, créditos, débitos, pagamentos e recolhimentos (pelas rotinas normais) e um DARF de cada tipo (PCONT do período anterior e RAD de uma nota aguardando o \t fornecedor, se houver). modo PRODUCAO_LEITURA: só na Produção e só pelo Acesso restrito (403 com restrito para os demais); token e as quatro buscas, nunca DARF; \t exige uma validação CONCLUIDA na produção restrita da raiz (422 com sem_restrita); sem o script_credencial_cbs_2, 409 (sem_script). Devolve { id }. \t Só supervisor ou acesso restrito (403 para os demais, sem permissão própria). 422 com modo inválido, fora do ambiente do modo ou sem credencial gravada; 409 com uma \t validação em andamento na raiz (validacao), com a busca desligada no servidor (desligado) ou sem o script_credencial_cbs (sem_script); 403 com licenca: false \t sem a Apuração assistida da CBS contratada para a raiz (503 com licenca_indisponivel quando a Xkey não respondeu).",
         "parameters": [
           {
             "name": "base",
@@ -88691,7 +89423,7 @@
         "tags": [
           "Fiscal - Débitos de CBS"
         ],
-        "description": "Pede à Receita os débitos da CBS da raiz do CNPJ { base } (até 4 por dia, separadas das buscas de créditos). Exige 1060.02.",
+        "description": "Pede à Receita os débitos da CBS da raiz do CNPJ { base } (até 4 por dia, separadas das buscas de créditos). Sem a Apuração assistida da CBS contratada para a raiz, 403 com licenca: false (503 com licenca_indisponivel quando a Xkey não respondeu). Exige 1060.02.",
         "responses": {
           "default": {
             "description": ""
@@ -88824,7 +89556,7 @@
         "tags": [
           "Fiscal - DARF da CBS"
         ],
-        "description": "Pede o DARF à Receita . 409 com abertos quando já há DARF valendo; 422 com a lista dos problemas. Exige 1060.05 ou 1052.07.",
+        "description": "Pede o DARF à Receita . 409 com abertos quando já há DARF valendo; 422 com a lista dos problemas. Sem a Apuração assistida da CBS contratada para a raiz, 403 com licenca: false (503 com licenca_indisponivel quando a Xkey não respondeu). Exige 1060.05 ou 1052.07.",
         "parameters": [
           {
             "name": "body",
@@ -89017,7 +89749,7 @@
         "tags": [
           "Fiscal - Pagamentos de CBS"
         ],
-        "description": "Pede à Receita os pagamentos e os recolhimentos da raiz do CNPJ { base, api? (PAGAMENTOS ou RECOLHIMENTOS; sem api, as duas) }. Cada API tem a sua cota de 4 por dia. Devolve { buscas: [{ api, id, segundos }], erros: [{ api, mensagem }] }. Exige 1063.02.",
+        "description": "Pede à Receita os pagamentos e os recolhimentos da raiz do CNPJ { base, api? (PAGAMENTOS ou RECOLHIMENTOS; sem api, as duas) }. Cada API tem a sua cota de 4 por dia. Devolve { buscas: [{ api, id, segundos }], erros: [{ api, mensagem }] }. Sem a Apuração assistida da CBS contratada para a raiz, 403 com licenca: false (503 com licenca_indisponivel quando a Xkey não respondeu). Exige 1063.02.",
         "responses": {
           "default": {
             "description": ""
@@ -89148,7 +89880,7 @@
         "tags": [
           "Fiscal - Painel da CBS"
         ],
-        "description": "Painel da CBS das empresas (filiais) liberadas ao usuário: { data: { gerado_em, parametros: { dias_credito_travado, dia_fechamento, por_empresa }, resumo: { criticos, atencao, em_dia }, empresas: [{ filial, nome, cnpj, base, semaforo (CRITICO, ATENCAO ou EM_DIA), semaforo_rotulo, motivos: [{ nivel, bloco, codigo, texto, link, filtro, quantidade, valor }], buscas: { credencial: { situacao (OK, RECUSADA ou SEM_CREDENCIAL), rotulo, recusada_em, mensagem }, ambiente, ambiente_rotulo, agendado, apis: [{ api, rotulo, ultima_concluida, dias_sem_busca, usadas_hoje, restantes_hoje, proxima_automatica, ultima_falha, situacao (OK, ATRASADA, NUNCA ou FALHOU) }] }, debitos, creditos, darf, pagamentos }] } }. O filtro de cada motivo vai tal qual para o filtro da tela do link. Sem a permissão da tela de origem (créditos 1052.01, débitos 1060.01, pagamentos 1063.01; DARF do período 1060.01 e das notas 1052.01), o bloco volta { bloqueado: true, mensagem, caminho, codigo }. Também devolve email: { empresa_ligado (alguma filial liberada ao usuário com o envio por e-mail ligado), receber (escolha do usuário; sem escolha, true), meu_email (e-mail do cadastro de colaboradores ou null), sem_script }. Exige 1064.01; 409 quando o banco ainda não tem o script_painel_cbs.",
+        "description": "Painel da CBS das empresas (filiais) liberadas ao usuário: { data: { gerado_em, parametros: { dias_credito_travado, dia_fechamento, por_empresa }, resumo: { criticos, atencao, em_dia }, empresas: [{ filial, nome, cnpj, base, semaforo (CRITICO, ATENCAO ou EM_DIA), semaforo_rotulo, motivos: [{ nivel, bloco, codigo, texto, link, filtro, quantidade, valor }], buscas: { credencial: { situacao (OK, RECUSADA ou SEM_CREDENCIAL), rotulo, recusada_em, mensagem }, ambiente, ambiente_rotulo, agendado, apis: [{ api, rotulo, ultima_concluida, dias_sem_busca, usadas_hoje, restantes_hoje, proxima_automatica, ultima_falha, situacao (OK, ATRASADA, NUNCA ou FALHOU) }] }, debitos, creditos, darf, pagamentos }] } }. O filtro de cada motivo vai tal qual para o filtro da tela do link. Sem a permissão da tela de origem (créditos 1052.01, débitos 1060.01, pagamentos 1063.01; DARF do período 1060.01 e das notas 1052.01), o bloco volta { bloqueado: true, mensagem, caminho, codigo }. Também devolve email: { empresa_ligado (alguma filial liberada ao usuário com o envio por e-mail ligado), receber (escolha do usuário; sem escolha, true), meu_email (e-mail do cadastro de colaboradores ou null), sem_script }. Também devolve licenca: { contratada, raizes, mensagem }, igual a GET /painel_cbs/licenca. Exige 1064.01; 409 quando o banco ainda não tem o script_painel_cbs.",
         "responses": {
           "200": {
             "description": "OK"
@@ -89158,6 +89890,19 @@
           },
           "500": {
             "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/painel_cbs/licenca": {
+      "get": {
+        "tags": [
+          "Fiscal - Painel da CBS"
+        ],
+        "description": "Contratação da Apuração assistida da CBS . A raiz é contratada pela variável APURACAO_CBS_ATIVO do servidor ou pelo módulo apuracao_cbs do cadastro da empresa na Xkey (CNPJ do login ou de uma filial da raiz). Sem contrato, as telas continuam abertas com o que já foi importado e as buscas na Receita respondem 403 com licenca: false. Só exige o login (sem permissão própria: não devolve dados sensíveis); nunca responde erro por falha da Xkey (contratada: false com a mensagem de não conferido).",
+        "responses": {
+          "200": {
+            "description": "OK"
           }
         }
       }
@@ -89242,7 +89987,7 @@
         "tags": [
           "Interno - Monitor da CBS"
         ],
-        "description": "Uso interno da Xkey (header <code>x-chave-monitor</code>). Saúde técnica da integração com a Apuração Assistida da CBS em cada empresa da lista do Acesso restrito, só com dados técnicos </code>. Até 4 empresas lidas por vez, 10 s por empresa, resultado guardado 10 minutos (<code>?atualizar=1</code> lê de novo). A resposta espera até 25 s: o que não terminou segue em segundo plano e vem com <code>em_andamento: true</code> (consulte de novo). Filtros opcionais <code>texto</code> (nome, CNPJ ou prefixo) e <code>situacao</code> (uma ou várias, por vírgula), sem mudar resumo, instabilidade e formatos. 401 sem chave válida (ou depois de a API reiniciar).",
+        "description": "Uso interno da Xkey (header <code>x-chave-monitor</code>). Saúde técnica da integração com a Apuração Assistida da CBS em cada empresa da lista do Acesso restrito, só com dados técnicos </code>. Até 4 empresas lidas por vez, 10 s por empresa, resultado guardado 10 minutos (<code>?atualizar=1</code> lê de novo). A resposta espera até 25 s: o que não terminou segue em segundo plano e vem com <code>em_andamento: true</code> (consulte de novo). Filtros opcionais <code>texto</code> (nome, CNPJ ou prefixo), <code>situacao</code> (uma ou várias, por vírgula) e <code>contratada=N</code> (empresas com alguma raiz sem contrato), sem mudar resumo, instabilidade e formatos. 401 sem chave válida (ou depois de a API reiniciar).",
         "parameters": [
           {
             "name": "atualizar",
@@ -89262,7 +90007,7 @@
         "tags": [
           "Interno - Monitor da CBS"
         ],
-        "description": "Uso interno da Xkey. Lista do monitor em <code>xlsx</code> ou <code>csv</code> (\";\" e BOM), com os filtros <code>texto</code> e <code>situacao</code>; espera a leitura de todas as empresas. Chave no header <code>x-chave-monitor</code> ou em <code>?chave=</code> (download direto pelo navegador). 401 sem chave válida; 422 formato inválido.",
+        "description": "Uso interno da Xkey. Lista do monitor em <code>xlsx</code> ou <code>csv</code> (\";\" e BOM), com os filtros <code>texto</code>, <code>situacao</code> e <code>contratada=N</code>; espera a leitura de todas as empresas. Chave no header <code>x-chave-monitor</code> ou em <code>?chave=</code> (download direto pelo navegador). Colunas da fase 3: Apuração CBS contratada, Documentos mês anterior e Documentos mês atual (créditos + débitos da CBS por mês de apuração; número com uma raiz, <code>raiz: n</code> separados por | com várias). 401 sem chave válida; 422 formato inválido.",
         "parameters": [
           {
             "name": "formato",

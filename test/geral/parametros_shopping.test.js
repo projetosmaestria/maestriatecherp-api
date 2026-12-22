@@ -24,7 +24,7 @@ beforeEach(() => {
 test('o assunto depende do módulo Shopping e tem os parâmetros do desktop', () => {
 	expect(ASSUNTOS.shopping.modulo).toBe('shopping');
 	expect(Object.keys(CAT)).toEqual(['EXIGIR_EMPRESA', 'SERV_CONDOMINIO', 'SERV_PUBLICIDADE', 'SERV_CHAMADACAPITAL', 'CLIENTE_DIFER_CHAMADACAPITAL', 'INSS', 'IRRF']);
-	expect(Object.keys(ASSUNTOS.shopping.empresa)).toEqual(['REC_PADRAO', 'SEPAR_AUTO_EXPED']);
+	expect(Object.keys(ASSUNTOS.shopping.empresa)).toEqual(['REC_PADRAO', 'SEPAR_AUTO_EXPED', 'RECEB_CHAMADACAP_ID', 'PLANO_CHAMADACAP_ID']);
 });
 
 test('no nível do sistema, os serviços vêm em lista e o cliente só com o gravado', async () => {
