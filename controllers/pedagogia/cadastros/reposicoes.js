@@ -95,14 +95,14 @@ module.exports = {
 
 	campos: () => ({
 		codigo: { rotulo: 'Número da reposição', grupo: 'Reposição', tipo: 'numero', sql: `${R}.ID_REPOSICAO` },
-		tipo: { rotulo: 'Onde repor', grupo: 'Reposição', tipo: 'lista', sql: TIPO },
+		tipo: { rotulo: 'Onde repor', grupo: 'Reposição', tipo: 'lista', valorTexto: true, sql: TIPO },
 		data: { rotulo: 'Data da reposição', grupo: 'Reposição', tipo: 'data', sql: `DATE_FORMAT(${R}.DATA_REPOSICAO, '%Y-%m-%d')` },
 		ja_passou: { rotulo: 'Reposição até ontem', grupo: 'Reposição', tipo: 'sn', sql: `IF(${R}.DATA_REPOSICAO < CURDATE(), 'S', 'N')` },
-		dia_semana: { rotulo: 'Dia da semana da reposição', grupo: 'Reposição', tipo: 'lista', sql: `UPPER(ELT(DAYOFWEEK(${R}.DATA_REPOSICAO), ${DIAS_SEMANA.map((d) => `'${d}'`).join(', ')}))` },
+		dia_semana: { rotulo: 'Dia da semana da reposição', grupo: 'Reposição', tipo: 'lista', valorTexto: true, sql: `UPPER(ELT(DAYOFWEEK(${R}.DATA_REPOSICAO), ${DIAS_SEMANA.map((d) => `'${d}'`).join(', ')}))` },
 		turma_reposicao: { rotulo: 'Turma da reposição', grupo: 'Reposição', tipo: 'lista', sql: `${R}.LIG_ID_TURMA` },
 		professor: { rotulo: 'Professor da reposição', grupo: 'Reposição', tipo: 'lista', sql: `${R}.LIG_ID_PROFESSOR` },
 		sala: { rotulo: 'Sala da reposição', grupo: 'Reposição', tipo: 'lista', sql: `${R}.LIG_ID_SALA` },
-		presenca: { rotulo: 'Presença na reposição', grupo: 'Reposição', tipo: 'lista', sql: PRESENCA },
+		presenca: { rotulo: 'Presença na reposição', grupo: 'Reposição', tipo: 'lista', valorTexto: true, sql: PRESENCA },
 		sem_presenca: { rotulo: 'Já passou e sem presença registrada', grupo: 'Reposição', tipo: 'sn', sql: SEM_PRESENCA },
 		justificativa: { rotulo: 'Observação da reposição', grupo: 'Reposição', tipo: 'texto', sql: `IFNULL(${R}.JUSTIFICATIVA, '')` },
 		data_cadastro: { rotulo: 'Agendada em', grupo: 'Reposição', tipo: 'data', sql: `DATE_FORMAT(NULLIF(${R}.DATA_CADASTRO, '0000-00-00'), '%Y-%m-%d')` },

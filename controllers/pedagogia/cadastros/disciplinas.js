@@ -142,7 +142,7 @@ module.exports = {
 	atalhos: [
 		{ nome: 'Fora de cursos', definicao: { op: 'E', itens: [{ campo: 'qtd_cursos', operador: 'igual', valor: 0 }] } },
 		{ nome: 'Sem valor da hora-aula', definicao: { op: 'E', itens: [{ campo: 'valor_hora', operador: 'igual', valor: 0 }] } },
-		{ nome: 'Inativas', definicao: { op: 'E', itens: [{ campo: 'ativo', operador: 'igual', valor: 'N' }] } },
+		{ nome: 'Inativas', definicao: { op: 'E', itens: [{ campo: 'ativo', operador: 'nao' }] } },
 	],
 
 	/** Listas da tela: cursos (filtro rápido) e se a integração "SAXWeb" antiga está ativa (campo do código). */

@@ -194,7 +194,7 @@ module.exports = {
 		curso: { rotulo: 'Curso', grupo: 'Curso', tipo: 'lista', sql: `${T}.LIG_ID_CURSO` },
 		pacote: { rotulo: 'Pacote', grupo: 'Curso', tipo: 'lista', sql: `${T}.LIG_ID_PACOTE` },
 		status: { rotulo: 'Status', grupo: 'Identificação', tipo: 'lista', sql: `${T}.LIG_ID_STATUS` },
-		andamento: { rotulo: 'Andamento', grupo: 'Datas', tipo: 'lista', sql: ANDAMENTO },
+		andamento: { rotulo: 'Andamento', grupo: 'Datas', tipo: 'lista', valorTexto: true, sql: ANDAMENTO },
 		capacidade: { rotulo: 'Capacidade de alunos', grupo: 'Alunos', tipo: 'numero', sql: `${T}.CAPACIDADE_ALUNO` },
 		permitir_matricula: { rotulo: 'Permite matrículas', grupo: 'Alunos', tipo: 'sn', sql: `IF(${T}.PERMITIR_MATRICULA = 'False', 'N', 'S')` },
 		get qtd_alunos() { return { rotulo: 'Alunos ativos', grupo: 'Alunos', tipo: 'numero', sql: ALUNOS(banco()) }; },
@@ -223,7 +223,7 @@ module.exports = {
 		},
 		get dia_semana() {
 			return {
-				rotulo: 'Dia da semana com aula', grupo: 'Horários', tipo: 'lista',
+				rotulo: 'Dia da semana com aula', grupo: 'Horários', tipo: 'lista', valorTexto: true,
 				sql: `(SELECT GROUP_CONCAT(DISTINCT UPPER(x.DIA_SEMANA)) FROM ${banco()}.turma_horario x WHERE x.LIG_ID_TURMA = ${T}.ID_TURMA)`,
 				semValor: `NOT EXISTS (SELECT 1 FROM ${banco()}.turma_horario x WHERE x.LIG_ID_TURMA = ${T}.ID_TURMA)`,
 				emLista: (valores) => `EXISTS (SELECT 1 FROM ${banco()}.turma_horario x WHERE x.LIG_ID_TURMA = ${T}.ID_TURMA AND UPPER(x.DIA_SEMANA) IN (${valores}))`,

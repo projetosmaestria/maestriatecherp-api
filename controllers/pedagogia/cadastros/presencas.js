@@ -118,13 +118,13 @@ module.exports = {
 
 	campos: () => ({
 		data: { rotulo: 'Data da aula', grupo: 'Aula', tipo: 'data', sql: data('p.AULA_DATA') },
-		dia_semana: { rotulo: 'Dia da semana da aula', grupo: 'Aula', tipo: 'lista', sql: `UPPER(ELT(DAYOFWEEK(p.AULA_DATA), ${DIAS_SEMANA.map((d) => `'${d}'`).join(', ')}))` },
+		dia_semana: { rotulo: 'Dia da semana da aula', grupo: 'Aula', tipo: 'lista', valorTexto: true, sql: `UPPER(ELT(DAYOFWEEK(p.AULA_DATA), ${DIAS_SEMANA.map((d) => `'${d}'`).join(', ')}))` },
 		get empresa() { return { rotulo: 'Empresa', grupo: 'Aula', tipo: 'lista', sql: EMPRESA() }; },
 		curso: { rotulo: 'Curso', grupo: 'Aula', tipo: 'lista', sql: 't.LIG_ID_CURSO' },
 		turma: { rotulo: 'Turma', grupo: 'Aula', tipo: 'lista', sql: 'p.LIG_ID_TURMA' },
 		disciplina: { rotulo: 'Disciplina', grupo: 'Aula', tipo: 'lista', sql: 'p.LIG_ID_DISCIPLINA' },
 		professor: { rotulo: 'Professor', grupo: 'Aula', tipo: 'lista', sql: 'p.LIG_ID_PROFESSOR' },
-		situacao: { rotulo: 'Situação', grupo: 'Presença', tipo: 'lista', sql: SITUACAO },
+		situacao: { rotulo: 'Situação', grupo: 'Presença', tipo: 'lista', valorTexto: true, sql: SITUACAO },
 		presente: { rotulo: 'Presente na aula', grupo: 'Presença', tipo: 'sn', sql: `IF(${A}.PRESENCA = 'True', 'S', 'N')` },
 		justificada: { rotulo: 'Falta justificada', grupo: 'Presença', tipo: 'sn', sql: `IF(${A}.FALTA_JUSTIFICADA = 'True', 'S', 'N')` },
 		justificativa: { rotulo: 'Justificativa da falta', grupo: 'Presença', tipo: 'texto', sql: `IFNULL(${A}.FALTA_JUSTIFICATIVA, '')` },
