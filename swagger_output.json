@@ -18152,6 +18152,65 @@
         }
       }
     },
+    "/consulta_cte/{id}/titulos_substituido": {
+      "get": {
+        "tags": [
+          "Vendas - Consulta CTE"
+        ],
+        "description": "No CT-e de substituição, os títulos a receber em aberto do CT-e original, sem alterar nada: { pode, impedimentos, numero, serie, original \t (id, numero, serie), titulos (podem ser cancelados), titulos_mantidos (recebidos ou com boleto registrado, com o motivo) }. Impede: substituto não autorizado ou de \t homologação e original que não está no SAX. 422 se o CT-e não é de substituição. Exige 033.01 e 033.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Vendas - Consulta CTE"
+        ],
+        "description": "Exclui os títulos em aberto do CT-e original confirmados pelo usuário, depois que a SEFAZ autorizou o substituto. Devolve { original, \t titulos_excluidos, titulos_mantidos }. O recebido ou com boleto registrado no banco não é excluído. 422 com o que impede; 409 se os títulos mudaram. \t Exige 033.01 e 033.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "titulos": {
+                  "type": "array",
+                  "example": [
+                    1234
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/consulta_cte/{id}/carta_correcao": {
       "get": {
         "tags": [
