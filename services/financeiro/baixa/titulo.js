@@ -448,10 +448,10 @@ async function baixarOriginadorPagar(t, codigo, { valor, valorPago, desconto, ju
 async function inserirRestanteOriginadorPagar(t, codigo, { valor, vencimento, grupo, idInterna = 0 }) {
 	return b.inserir(`INSERT INTO ${b.FIN()}.ct_pagar (FILIAL, DOCUMENTO, FORNECEDOR, VALOR, VENCIMENTO, HISTORICO, CENTRO_CUSTO, SERIE, DEPART,
 			VALOR_PAGO, DATA_PGTO, PARCIAL, PERC_MULTA, PERC_JUROS, DATA_LANCAMENTO, DESCONTO, JUROS, CHAVE_MVTO, PARCELA, ACEITE, TIPO_PAGAMENTO,
-			COMPETENCIA, IMPRESSO, AGRUP_ORIGEM, INADIMPLENCIA, COMPRADOR, AGRUP_DESTINO, ID_INTERNA, ID_PROJETO, ID_ATIVIDADE)
+			COMPETENCIA, IMPRESSO, AGRUP_ORIGEM, INADIMPLENCIA, COMPRADOR, AGRUP_DESTINO, ID_INTERNA, ID_PROJETO, ID_ATIVIDADE, RETRABALHO_ID)
 		SELECT FILIAL, DOCUMENTO, FORNECEDOR, :valor, :vencimento, HISTORICO, CENTRO_CUSTO, SERIE, DEPART,
 			0, '0000-00-00', 'N', 0, 0, DATA_LANCAMENTO, 0, 0, CHAVE_MVTO, PARCELA, ' ', TIPO_PAGAMENTO,
-			COMPETENCIA, 'N', 0, 0, COMPRADOR, :grupo, :interna, ID_PROJETO, ID_ATIVIDADE
+			COMPETENCIA, 'N', 0, 0, COMPRADOR, :grupo, :interna, ID_PROJETO, ID_ATIVIDADE, RETRABALHO_ID
 		FROM ${b.FIN()}.ct_pagar WHERE CODIGO = :codigo`, { valor: b.r2(valor), vencimento, grupo: Number(grupo), interna: Number(idInterna) || 0, codigo: Number(codigo) }, t); // baixas-somente-leitura: título novo em aberto (VALOR_PAGO 0)
 }
 

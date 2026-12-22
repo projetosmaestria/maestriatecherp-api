@@ -11,7 +11,7 @@
 jest.mock('../../middlewares/verificarjwt', () => (req, res, next) => next());
 jest.mock('../../utils/helper.util', () => ({ verificarPermissao: jest.fn() }));
 
-const METODOS_RETRABALHO = ['listar', 'filtros', 'analise', 'pedidos', 'vinculo', 'importar', 'termoPdf', 'reenviarTermo', 'termoAssinado',
+const METODOS_RETRABALHO = ['listar', 'filtros', 'analise', 'busca', 'vinculados', 'pedidos', 'vinculo', 'importar', 'termoPdf', 'reenviarTermo', 'termoAssinado',
 	'confirmarTermo', 'anexo', 'excluirAnexo', 'criar', 'excluir', 'ler', 'resumo', 'custos', 'anexos', 'incluirAnexos', 'termos', 'criarTermo',
 	'gerarOp', 'situacao', 'alterar'];
 const METODOS_DESPESA = ['listarTodas', 'lerComprovante', 'aprovar', 'recusar', 'excluir', 'ler', 'alterar', 'listar', 'criar'];
@@ -29,6 +29,7 @@ const PERMISSOES = {
 	'GET /': [['1048.01'], c.listar],
 	'GET /filtros': [['1048.01'], c.filtros],
 	'GET /analise': [['1048.05'], c.analise],
+	'GET /busca': [[], c.busca], // usada pelas telas que vinculam: só o login
 	'GET /pedidos': [['1048.02', '1048.03'], c.pedidos],
 	'GET /vinculo': [['1048.02', '1048.03'], c.vinculo],
 	'POST /importar': [['1048.07'], c.importar],
@@ -51,6 +52,7 @@ const PERMISSOES = {
 	'GET /:id': [['1048.01'], c.ler],
 	'GET /:id/resumo': [['1048.01'], c.resumo],
 	'GET /:id/custos': [['1048.01'], c.custos],
+	'GET /:id/vinculados': [['1048.01'], c.vinculados],
 	'GET /:id/anexos': [['1048.01'], c.anexos],
 	'POST /:id/anexos': [['1048.03', '1048.02'], c.incluirAnexos],
 	'GET /:id/despesas': [['1048.01'], d.listar],
@@ -89,13 +91,22 @@ async function chamar(rota, liberadas) {
 
 beforeEach(() => jest.clearAllMocks());
 
+// Rota só com login (lista vazia de permissões): a busca usada pelas telas de compras e do contas a pagar
+const COM_PERMISSAO = Object.keys(PERMISSOES).filter((k) => PERMISSOES[k][0].length);
+
 describe('Retrabalhos: permissão de cada rota', () => {
+	test('GET /busca não exige permissão da tela de Retrabalhos', async () => {
+		const res = await chamar(rotas.find((r) => r.chave === 'GET /busca'), []);
+		expect(res.statusCode).toBe(200);
+		expect(c.busca).toHaveBeenCalledTimes(1);
+	});
+
 	test('toda rota está na tabela de permissões (e a tabela não tem rota que não existe)', () => {
 		expect(rotas.map((r) => r.chave).sort()).toEqual(Object.keys(PERMISSOES).sort());
 		expect(GRAVACOES.length).toBeGreaterThanOrEqual(18);
 	});
 
-	test.each(Object.keys(PERMISSOES))('%s: sem permissão responde 403 com o código a liberar e não chega ao controller', async (chave) => {
+	test.each(COM_PERMISSAO)('%s: sem permissão responde 403 com o código a liberar e não chega ao controller', async (chave) => {
 		const rota = rotas.find((r) => r.chave === chave);
 		const [codigos, controller] = PERMISSOES[chave];
 		const res = await chamar(rota, []);
@@ -106,7 +117,7 @@ describe('Retrabalhos: permissão de cada rota', () => {
 		expect(controller).not.toHaveBeenCalled();
 	});
 
-	test.each(Object.keys(PERMISSOES))('%s: com a permissão da rota chega ao controller', async (chave) => {
+	test.each(COM_PERMISSAO)('%s: com a permissão da rota chega ao controller', async (chave) => {
 		const rota = rotas.find((r) => r.chave === chave);
 		const [codigos, controller] = PERMISSOES[chave];
 		for (const codigo of codigos) {

@@ -31,7 +31,9 @@ const SQL = {
 	// Despesas do retrabalho (services/ppcp/retrabalho_despesa.js): pendentes e aprovadas entram no custo; recusadas não
 	despesas: (a = 'r') => `(SELECT COALESCE(SUM(d.VALOR), 0) FROM ${PRI()}.retrabalho_despesa d WHERE d.RETRABALHO = ${a}.CODIGO AND d.SITUACAO <> 'R')`,
 	despesasPendentes: (a = 'r') => `(SELECT COUNT(*) FROM ${PRI()}.retrabalho_despesa d WHERE d.RETRABALHO = ${a}.CODIGO AND d.SITUACAO = 'P')`,
-	total: (a = 'r') => `ROUND(${SQL.material(a)} + ${SQL.horas(a)} * ${SQL.custoHora(a)} + ${SQL.despesas(a)}, 2)`,
+	// Títulos a pagar vinculados ao retrabalho (fora os gerados pelas despesas dele): services/ppcp/retrabalho_vinculos.js
+	gastosVinculados: (a = 'r') => require('../../services/ppcp/retrabalho_vinculos').SQL.gastosVinculados(a),
+	total: (a = 'r') => `ROUND(${SQL.material(a)} + ${SQL.horas(a)} * ${SQL.custoHora(a)} + ${SQL.despesas(a)} + ${SQL.gastosVinculados(a)}, 2)`,
 	// Fotos e arquivos do retrabalho (os comprovantes das despesas ficam fora: DESPESA preenchido)
 	anexos: (a = 'r') => `(SELECT COUNT(*) FROM ${PRI()}.retrabalho_anexo an WHERE an.RETRABALHO = ${a}.CODIGO AND an.DESPESA IS NULL)`,
 	// Data usada no período: a da ocorrência; sem ela, a de abertura
@@ -115,6 +117,8 @@ function campos() {
 		despesas: { rotulo: 'Despesas (valor)', grupo: 'Custos', tipo: 'numero', sql: SQL.despesas(), ajuda: 'Soma das despesas pendentes e aprovadas (as recusadas ficam fora).' },
 		despesas_pendentes: { rotulo: 'Despesas aguardando aprovação (quantidade)', grupo: 'Custos', tipo: 'numero', sql: SQL.despesasPendentes() },
 		tem_despesa_pendente: { rotulo: 'Tem despesa aguardando aprovação', grupo: 'Custos', tipo: 'sn', sql: `IF(${SQL.despesasPendentes()} > 0, 'S', 'N')` },
+		gastos_vinculados: { rotulo: 'Outros gastos vinculados (valor)', grupo: 'Custos', tipo: 'numero', sql: SQL.gastosVinculados(), ajuda: 'Contas a pagar vinculadas ao retrabalho, fora as geradas pelas despesas dele.' },
+		vinculos_compra: { rotulo: 'Tem compra ou conta a pagar vinculada', grupo: 'Custos', tipo: 'sn', sql: `IF(EXISTS (SELECT 1 FROM ${PRI()}.cad_comp vc WHERE vc.RETRABALHO_ID = r.CODIGO) OR EXISTS (SELECT 1 FROM ${PRI()}.solic_compra vs WHERE vs.RETRABALHO_ID = r.CODIGO) OR EXISTS (SELECT 1 FROM ${PRI()}.solic_servico vv WHERE vv.RETRABALHO_ID = r.CODIGO) OR EXISTS (SELECT 1 FROM ${PRI()}.solic_compra_sem_cadastro vn WHERE vn.RETRABALHO_ID = r.CODIGO) OR EXISTS (SELECT 1 FROM ${P()}_financeiro.ct_pagar vp WHERE vp.RETRABALHO_ID = r.CODIGO), 'S', 'N')` },
 		custo_total: { rotulo: 'Custo total', grupo: 'Custos', tipo: 'numero', sql: SQL.total() },
 		anexos: { rotulo: 'Quantidade de fotos/arquivos', grupo: 'Retrabalho', tipo: 'numero', sql: SQL.anexos() },
 		termo: { rotulo: 'Termo de entrega (situação)', grupo: 'Termo de entrega', tipo: 'lista', valorTexto: true, sql: SQL.termo(), ajuda: 'Situação do último termo de entrega do retrabalho.' },
@@ -156,6 +160,7 @@ function colunas() {
 		mao_obra: { rotulo: 'Mão de obra', grupo: 'Custos', tipo: 'moeda', sql: SQL.maoObra() },
 		despesas: { rotulo: 'Despesas', grupo: 'Custos', tipo: 'moeda', dado: 'despesas', ordem: 'despesas' },
 		despesas_pendentes: { rotulo: 'Despesas a aprovar', grupo: 'Custos', tipo: 'numero', dado: 'despesas_pendentes', ordem: 'despesas_pendentes' },
+		gastos_vinculados: { rotulo: 'Outros gastos vinculados', grupo: 'Custos', tipo: 'moeda', sql: `ROUND(${SQL.gastosVinculados()}, 2)` },
 		custo_total: { rotulo: 'Custo total', grupo: 'Custos', tipo: 'moeda', sql: SQL.total() },
 		anexos: { rotulo: 'Fotos/arquivos', grupo: 'Retrabalho', tipo: 'numero', dado: 'qtd_anexos' },
 		criado_por: { rotulo: 'Registrado por', grupo: 'Retrabalho', tipo: 'texto', dado: 'criado_por_nome' },

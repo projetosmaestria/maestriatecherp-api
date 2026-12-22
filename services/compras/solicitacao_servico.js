@@ -237,6 +237,7 @@ function paraLog(s) {
 		observacao: texto(s.observacao),
 		situacao: SITUACOES[s.situacao] || s.situacao || '',
 		motivo_rejeicao: texto(s.motivo_rejeicao),
+		retrabalho: s.retrabalho_texto || '',
 		anexos: (s.anexos || []).map((a) => `${a.nome}${a.enviar_fornecedor === 'S' ? ' (vai ao fornecedor)' : ''}`).join('; '),
 	};
 }
@@ -245,7 +246,7 @@ const ROTULOS_LOG = {
 	empresa: 'Empresa', solicitante: 'Solicitante', servico: 'Serviço', descricao_livre: 'Descrição (serviço não cadastrado)',
 	quantidade: 'Quantidade', unidade: 'Unidade', escopo: 'Escopo', local_execucao: 'Local de execução', setor: 'Setor de execução',
 	centro_custo: 'Centro de custo', data_desejada: 'Data desejada', observacao: 'Observação', situacao: 'Situação',
-	motivo_rejeicao: 'Motivo da rejeição', anexos: 'Anexos',
+	motivo_rejeicao: 'Motivo da rejeição', retrabalho: 'Retrabalho', anexos: 'Anexos',
 };
 
 module.exports = {
