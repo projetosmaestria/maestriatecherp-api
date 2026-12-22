@@ -146,7 +146,7 @@ async function listaPadrao() {
  * Monta o monitor da lista. { atualizar, esperarMs, texto, situacao }. Devolve o formato de GET /monitor_cbs.
  * Instabilidade, formatos e resumo valem para a lista inteira (os filtros só escolhem as empresas devolvidas).
  */
-async function montar(lista, { atualizar = false, esperarMs = 25000, texto = '', situacao: filtro = '' } = {}) {
+async function montar(lista, { atualizar = false, esperarMs = 25000, texto = '', situacao: filtro = '', contratada = '' } = {}) {
 	const itens = bancoEmpresa.multiEmpresa() ? lista : await listaPadrao();
 	const pendentes = [];
 	let doCache = 0;
@@ -183,7 +183,7 @@ async function montar(lista, { atualizar = false, esperarMs = 25000, texto = '',
 		resumo: regras.resumo(todas),
 		instabilidade: regras.instabilidade(todas),
 		formatos_novos: regras.formatosAgregados(todas),
-		empresas: regras.filtrar(todas, { texto, situacao: filtro }),
+		empresas: regras.filtrar(todas, { texto, situacao: filtro, contratada }),
 	};
 }
 

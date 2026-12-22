@@ -144,12 +144,15 @@ const ordenar = (lista) => [...lista].sort((a, b) => ORDEM.indexOf(a.situacao) -
 const semAcento = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 /** Filtros da lista (decisão 11): texto no nome, no CNPJ (com ou sem máscara) ou no prefixo; situação (uma ou várias, por vírgula). */
-function filtrar(lista, { texto = '', situacao = '' } = {}) {
+function filtrar(lista, { texto = '', situacao = '', contratada = '' } = {}) {
 	const t = semAcento(String(texto || '').trim());
 	const digitos = t.replace(/[^0-9a-z]/g, '');
+	const contrato = String(contratada || '').trim().toUpperCase();
 	const situacoes = String(situacao || '').split(',').map((s) => s.trim().toUpperCase()).filter((s) => SITUACOES[s]);
 	return lista.filter((e) => {
 		if (situacoes.length && !situacoes.includes(e.situacao)) return false;
+		// contratada=N: empresas com alguma raiz sem contrato da Apuração CBS (fase 3)
+		if (contrato === 'N' && !(e.raizes || []).some((r) => r && r.contratada === 'N')) return false;
 		if (!t) return true;
 		return semAcento(e.nome).includes(t) || semAcento(e.prefixo).includes(t) || (digitos && semAcento(e.cnpj).replace(/[^0-9a-z]/g, '').includes(digitos));
 	});

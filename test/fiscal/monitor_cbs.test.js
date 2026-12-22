@@ -161,6 +161,17 @@ test('resumo, ordem e filtros por texto (nome, CNPJ com máscara, prefixo) e sit
 	expect(regras.filtrar(lista, { situacao: 'INVALIDA' })).toHaveLength(3);
 });
 
+test('filtro contratada=N: empresas com alguma raiz sem contrato (fase 3)', () => {
+	const lista = [
+		{ cnpj: '1', nome: 'Com', situacao: 'OK', raizes: [{ base: '1', contratada: 'S' }] },
+		{ cnpj: '2', nome: 'Mista', situacao: 'OK', raizes: [{ base: '2', contratada: 'S' }, { base: '3', contratada: 'N' }] },
+		{ cnpj: '4', nome: 'Sem resposta', situacao: 'OK', raizes: [{ base: '4', contratada: null }] },
+		{ cnpj: '5', nome: 'Sem raiz', situacao: 'NAO_USA' },
+	];
+	expect(regras.filtrar(lista, { contratada: 'N' }).map((e) => e.nome)).toEqual(['Mista']);
+	expect(regras.filtrar(lista, { contratada: '' })).toHaveLength(4);
+});
+
 describe('exportação (decisão 11)', () => {
 	const lista = [{
 		cnpj: '11222333000181', nome: 'Exemplo; "Matriz"', prefixo: 'demo', situacao: 'ACAO_CLIENTE', situacao_rotulo: 'Ação do cliente', motivos: ['busca diária desligada'],
