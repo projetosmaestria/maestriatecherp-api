@@ -41,16 +41,16 @@ const invalido = (mensagem) => new debitos.estrutura.ErroDebito(422, mensagem);
 
 module.exports.filtros = async function (req, res) {
 	try {
-		await debitos.estrutura.exigir();
+		const e = await debitos.estrutura.exigir();
 		const opcoes = debitos.catalogo.opcoes();
-		const campos = catalogoPublico(debitos.catalogo.campos()).map((c) => (opcoes[c.campo] ? { ...c, opcoes: opcoes[c.campo] } : c));
+		const campos = catalogoPublico(debitos.catalogo.campos(e)).map((c) => (opcoes[c.campo] ? { ...c, opcoes: opcoes[c.campo] } : c));
 		res.json({ campos, atalhos: debitos.catalogo.ATALHOS });
 	} catch (erro) { responderErro(res, erro, 'carregar os filtros avançados'); }
 };
 
 module.exports.index = rota('1060.01', 'carregar os débitos', async (req) => {
-	await debitos.estrutura.exigir();
-	const catalogo = debitos.catalogo.colunas();
+	const e = await debitos.estrutura.exigir();
+	const catalogo = debitos.catalogo.colunas(e);
 	const pedidas = req.query.colunas ? colunasGrid.colunasValidas(catalogo, req.query.colunas) : colunasGrid.colunasPadrao(catalogo);
 	return debitos.consulta.listar(req, req.query, { extras: pedidas.filter((c) => catalogo[c].sql) });
 });

@@ -35,7 +35,7 @@ async function condicaoFiliais(req, coluna = 'D.FILIAL') {
 	return Number(t.n) === 0 ? ` AND (${coluna} IS NULL OR ${coluna} IN (${lista.join(',')}))` : ` AND ${coluna} IN (${lista.join(',')})`;
 }
 
-async function condicoes(req, q) {
+async function condicoes(req, q, e = null) {
 	const x = cat.expressoes();
 	const { de, ate } = periodo(q);
 	const where = ['D.EMISSAO BETWEEN :de AND :ate', `1 = 1${await condicaoFiliais(req)}`];
@@ -54,7 +54,7 @@ async function condicoes(req, q) {
 		where.push(`(${ou.join(' OR ')})`);
 	});
 	if (q.avancado) {
-		const compilado = compilar(q.avancado, cat.campos(), { permitido: () => true });
+		const compilado = compilar(q.avancado, cat.campos(e), { permitido: () => true });
 		if (compilado.sql) where.push(sqlComValores(compilado, (v) => b.escape(v)));
 	}
 	return { where: where.join(' AND '), repl, x };
@@ -71,10 +71,19 @@ function ordem(q, extras) {
 	return 'D.EMISSAO DESC, D.ID DESC';
 }
 
-const CAMPOS = (x) => `D.ID, D.FILIAL, D.NOTA, D.CTE, D.ORIGEM_LINHA, D.CHAVE, D.MODELO, D.NUMERO, D.SERIE, D.DESTINATARIO_DOC, ${x.destinatario} DESTINATARIO, D.FINALIDADE,
+const CAMPOS = (x, e = null) => `D.ID, D.FILIAL, D.NOTA, D.CTE, D.ORIGEM_LINHA, D.CHAVE, D.MODELO, D.NUMERO, D.SERIE, D.DESTINATARIO_DOC, ${x.destinatario} DESTINATARIO, D.FINALIDADE,
 	DATE_FORMAT(D.EMISSAO, '%Y-%m-%d') EMISSAO, D.VALOR, D.CANCELADO, D.ORIGEM_XML, D.TEM_IBSCBS, D.DESTACADO_CBS, D.SAX_CBS, D.JUSTIFICATIVA,
 	TRIM(EM.NOME_REDUZ) EMPRESA_NOME, DATE_FORMAT(O.PERIODO, '%Y-%m') PERIODO, O.DOCUMENTO_ID INFORMADO, O.AJUSTES, ${x.apurado} APURADO, ${x.extinto} EXTINTO, ${x.suspenso} SUSPENSO,
-	${x.inexigivel} INEXIGIVEL, ${x.pgtoAntecipado} PGTO_ANTECIPADO, ${x.saldo} SALDO, ${x.excedente} EXCEDENTE, ${x.diferenca} DIFERENCA, ${x.situacao} SITUACAO, ${x.justificado} JUSTIFICADO, ${x.pendente} PENDENTE`;
+	${x.inexigivel} INEXIGIVEL, ${x.pgtoAntecipado} PGTO_ANTECIPADO, ${x.saldo} SALDO, ${x.excedente} EXCEDENTE, ${x.diferenca} DIFERENCA, ${x.situacao} SITUACAO, ${x.justificado} JUSTIFICADO, ${x.pendente} PENDENTE
+	${e && e.pagamentos ? `, IF(D.CHAVE IS NULL, NULL, (SELECT CONCAT(SUM(RI.TOTAL), '|', DATE_FORMAT(MAX(RP.DATA_ARRECADACAO), '%Y-%m-%d'), '|', MIN(RP.NUMERO_DARF), '|',
+		MAX(RP.SITUACAO = 'CLIENTE_RECEBER_ABERTO')) ${x.recolhidos})) RECOLHIDO` : ''}`;
+
+/** "valor|data|número|aberto" do recolhimento pelo cliente: { valor, data, numero_darf, receber_aberto } ou null. */
+function recolhido(texto) {
+	if (!texto) return null;
+	const [valor, data, numero, aberto] = String(texto).split('|');
+	return { valor: r2(valor), data: data || null, numero_darf: numero || '', receber_aberto: aberto === '1' };
+}
 
 const rotuloModelo = (m) => MODELOS[Number(m)] || (m ? `Modelo ${m}` : '');
 
@@ -91,13 +100,14 @@ function montar(l) {
 		apurado: receita(l.APURADO), extinto: receita(l.EXTINTO), suspenso: receita(l.SUSPENSO), inexigivel: receita(l.INEXIGIVEL), pgto_antecipado: receita(l.PGTO_ANTECIPADO), saldo: receita(l.SALDO),
 		excedente: receita(l.EXCEDENTE), diferenca: informado && l.ORIGEM_LINHA === 'SAX' ? r2(l.DIFERENCA) : null, ajustes, ajustes_rotulo: ajustes.map(rotuloOrigem).join('; '),
 		situacao: l.SITUACAO, situacao_rotulo: SITUACOES[l.SITUACAO] || '', justificado: l.JUSTIFICADO === 'S', justificativa: l.JUSTIFICADO === 'S' ? l.JUSTIFICATIVA || '' : '', pendente: l.PENDENTE === 'S',
+		recolhido_cliente: recolhido(l.RECOLHIDO),
 	};
 }
 
 /** Listagem: { total, totais, periodos, data }. extras: colunas escolhidas com SQL. */
 async function listar(req, q = {}, { extras = [] } = {}) {
-	await exigir();
-	const c = await condicoes(req, q);
+	const e = await exigir();
+	const c = await condicoes(req, q, e);
 	const from = cat.origem();
 	if (String(q.somente_total) === '1') {
 		const [n] = await b.consultar(`SELECT COUNT(*) total ${from} WHERE ${c.where}`, c.repl);
@@ -105,13 +115,13 @@ async function listar(req, q = {}, { extras = [] } = {}) {
 	}
 	// Faixa do topo da tela: totais e períodos sem as linhas
 	if (String(q.somente_resumo) === '1') return { ...(await totais(from, c)), periodos: await porPeriodo(from, c) };
-	const catalogo = cat.colunas();
+	const catalogo = cat.colunas(e);
 	const pedido = q.limit === undefined ? 100 : parseInt(q.limit, 10);
 	const limite = pedido > 0 ? Math.min(pedido, LIMITE_LISTA) : LIMITE_EXPORTACAO;
 	const [resumo, periodos, linhas] = await Promise.all([
 		totais(from, c),
 		porPeriodo(from, c),
-		b.consultar(`SELECT ${CAMPOS(c.x)} ${extras.map((k) => `, ${catalogo[k].sql} AS col_${k}`).join('')} ${from} WHERE ${c.where}
+		b.consultar(`SELECT ${CAMPOS(c.x, e)} ${extras.map((k) => `, ${catalogo[k].sql} AS col_${k}`).join('')} ${from} WHERE ${c.where}
 			ORDER BY ${ordem(q, extras)} LIMIT ${limite} OFFSET ${Math.max(parseInt(q.offset, 10) || 0, 0)}`, c.repl),
 	]);
 	return { ...resumo, periodos, data: linhas.map((l) => ({ ...montar(l), ...Object.fromEntries(extras.map((k) => [`col_${k}`, l[`col_${k}`]])) })) };
@@ -146,10 +156,10 @@ async function porPeriodo(from, { where, repl }) {
 
 /** Documentos por id, só os que o usuário pode ver, na ordem pedida. */
 async function lerDocumentos(req, ids) {
-	await exigir();
+	const e = await exigir();
 	const lista = [...new Set((ids || []).map(Number).filter((n) => n > 0))].slice(0, 500);
 	if (!lista.length) return [];
-	const linhas = await b.consultar(`SELECT ${CAMPOS(cat.expressoes())} ${cat.origem()} WHERE D.ID IN (:lista)${await condicaoFiliais(req)}`, { lista });
+	const linhas = await b.consultar(`SELECT ${CAMPOS(cat.expressoes(), e)} ${cat.origem()} WHERE D.ID IN (:lista)${await condicaoFiliais(req)}`, { lista });
 	const porId = new Map(linhas.map((l) => [Number(l.ID), montar(l)]));
 	return lista.map((id) => porId.get(id)).filter(Boolean);
 }
@@ -175,6 +185,11 @@ function avisos(d) {
 	if (d.suspenso) a.push(`${r(d.suspenso)} estão com a exigibilidade suspensa.`);
 	if (d.inexigivel) a.push(`${r(d.inexigivel)} são inexigíveis.`);
 	if (d.sax !== null && d.origem_xml !== 'SEM_XML' && Math.abs(d.sax - d.destacado) > TOLERANCIA) a.push(`Os itens da nota no SAX somam ${r(d.sax)} de CBS e o XML tem ${r(d.destacado)}. A conferência usa o XML.`);
+	const rc = d.recolhido_cliente;
+	if (rc) {
+		const quando = rc.data ? ` em ${rc.data.split('-').reverse().join('/')}` : '';
+		a.push(`O cliente recolheu ${r(rc.valor)} da CBS desta nota direto à Receita${quando}${rc.numero_darf ? ` (DARF ${String(rc.numero_darf).replace(/^(\d{2})(\d{2})(\d{5})(\d{7})(\d)$/, '$1.$2.$3.$4-$5')})` : ''}.${rc.receber_aberto ? ' O título a receber da nota está em aberto sem o desconto desse valor: dê o desconto no título.' : ''}`);
+	}
 	return a;
 }
 

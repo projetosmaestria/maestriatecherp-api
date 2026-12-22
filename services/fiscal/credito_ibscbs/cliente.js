@@ -2,7 +2,8 @@ const { enderecoLocal } = require('../dfe/cliente');
 
 /*
  * Cliente da API da Plataforma da CBS (docs.receitafederal.gov.br/apuracao-cbs): token OAuth2 por credencial
- * (ClientId/ClientSecret gerados pelo contribuinte no portal) e as chamadas assíncronas de créditos.
+ * (ClientId/ClientSecret gerados pelo contribuinte no portal) e as chamadas assíncronas de créditos, débitos, pagamentos,
+ * recolhimentos e DARF.
  *
  *   CBS_LIBERADO=S   libera chamadas para fora da máquina. Sem ela só o simulador local responde (demo e testes).
  *   CBS_URL_API      troca o servidor (só o simulador, ex.: http://127.0.0.1:3086). Vazio = api.receitafederal.gov.br.
@@ -74,7 +75,7 @@ async function requisitar(credencial, metodo, caminho, dados, opcoes = {}) {
 	return { r, j: await corpo(r) };
 }
 
-/** Pede o arquivo de uma API assíncrona (creditos, debitos, pcont, rad). Devolve { tiquete, segundos }. */
+/** Pede o arquivo de uma API assíncrona (creditos, debitos, pagamentos, recolhimentos, pcont, rad). Devolve { tiquete, segundos }. */
 async function solicitar(credencial, api, base, opcoes, dados = { urlRetorno: '' }) {
 	const { r, j } = await requisitar(credencial, 'POST', `${api}/${base}`, dados, opcoes);
 	if (!r.ok || !j.tiqueteSolicitacao) throw erroDaResposta(r, j);
@@ -85,6 +86,10 @@ async function solicitar(credencial, api, base, opcoes, dados = { urlRetorno: ''
 const solicitarCreditos = (credencial, base, opcoes) => solicitar(credencial, 'creditos', base, opcoes);
 /** Pede o arquivo de débitos (services/fiscal/debito_cbs). Devolve { tiquete, segundos }. */
 const solicitarDebitos = (credencial, base, opcoes) => solicitar(credencial, 'debitos', base, opcoes);
+/** Pede o arquivo dos pagamentos que quitam a CBS da empresa (services/fiscal/pagamento_cbs). Devolve { tiquete, segundos }. */
+const solicitarPagamentos = (credencial, base, opcoes) => solicitar(credencial, 'pagamentos', base, opcoes);
+/** Pede o arquivo do que a empresa recolheu como compradora (services/fiscal/pagamento_cbs). Devolve { tiquete, segundos }. */
+const solicitarRecolhimentos = (credencial, base, opcoes) => solicitar(credencial, 'recolhimentos', base, opcoes);
 /**
  * Pede um DARF (services/fiscal/darf_cbs): api 'pcont' (saldo do período, como contribuinte) ou 'rad' (notas do
  * fornecedor, como adquirente), com o corpo já montado. Não gasta a cota do dia. Devolve { tiquete, segundos }.
@@ -129,4 +134,4 @@ async function baixarPdf(link, opcoes = {}) {
 	return pdf;
 }
 
-module.exports = { baixarPdf, token, solicitarCreditos, solicitarDebitos, solicitarDarf, situacao, baixar, liberado, esquecer: (chave) => tokens.delete(chave), ErroReceita };
+module.exports = { baixarPdf, token, solicitarCreditos, solicitarDebitos, solicitarPagamentos, solicitarRecolhimentos, solicitarDarf, situacao, baixar, liberado, esquecer: (chave) => tokens.delete(chave), ErroReceita };

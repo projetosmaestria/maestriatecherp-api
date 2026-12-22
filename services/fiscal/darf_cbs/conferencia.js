@@ -27,9 +27,18 @@ async function saldoAtual(d) {
 	return regras.r2(l.v);
 }
 
-const abertosGerados = () => b.consultar(`SELECT D.*, DATE_FORMAT(D.PERIODO, '%Y-%m-%d') PERIODO_ISO, DATE_FORMAT(D.VENCIMENTO, '%Y-%m-%d') VENCIMENTO_ISO,
+/*
+ * DARFs gerados ainda sem pagamento. Com os pagamentos de CBS (script_pagamentos_cbs.sql), o DARF ligado a um pagamento
+ * informado pela Receita fica de fora: a ligação já o deixou PAGO, e o "pago pelo saldo" e o alerta "baixado sem
+ * pagamento na Receita" valem só para o que não foi ligado (decisões 7 e 10 de docs/fiscal/pagamentos_cbs.md).
+ */
+const abertosGerados = async () => {
+	const ligado = (await estrutura()).pagamentos ? ` AND NOT EXISTS (SELECT 1 FROM ${PRI}.cbs_pagamento PG WHERE PG.DARF_ID = D.ID)` : '';
+	// baixas-somente-leitura: só lê a baixa do título do DARF
+	return b.consultar(`SELECT D.*, DATE_FORMAT(D.PERIODO, '%Y-%m-%d') PERIODO_ISO, DATE_FORMAT(D.VENCIMENTO, '%Y-%m-%d') VENCIMENTO_ISO,
 		DATE_FORMAT(D.ALERTA_EM, '%Y-%m-%d') ALERTA_ISO, P.VALOR_PAGO TITULO_PAGO, IF(P.DATA_PGTO IS NULL OR P.DATA_PGTO = '0000-00-00', NULL, DATE_FORMAT(P.DATA_PGTO, '%Y-%m-%d')) TITULO_PAGO_EM
-	FROM ${PRI}.cbs_darf D LEFT JOIN ${FIN}.ct_pagar P ON P.CODIGO = D.PAGAR_ID WHERE D.SITUACAO IN ('GERADO', 'VENCIDO')`);
+	FROM ${PRI}.cbs_darf D LEFT JOIN ${FIN}.ct_pagar P ON P.CODIGO = D.PAGAR_ID WHERE D.SITUACAO IN ('GERADO', 'VENCIDO')${ligado}`);
+};
 
 /** Marca os pagos segundo a Receita e os vencidos. Devolve { pagos, vencidos: [linhas] }. */
 async function atualizarSituacoes() {
