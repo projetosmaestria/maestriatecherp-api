@@ -3,11 +3,15 @@
  *
  * A quantidade contratada fica na Xkey (Xkey Chamados > Habilitações > Produtos: "Usuários" do módulo OpenFinance do
  * SAX - OpenFinance), somada entre a matriz e as filiais (mesma raiz de CNPJ; CPF inteiro para pessoa física). Em uso:
- * as contas com o Open Finance ligado neste banco cujo titular (CNPJ da filial da conta) é do mesmo grupo, mais as
- * contas do grupo cadastradas pela API do Open Finance do Xkey Chamados. Sem vaga, o vínculo é recusado (409); sem
- * resposta da Xkey, também (503): a licença não é conferida, então a conta não é ligada.
+ * as contas do grupo conectadas ao banco ou ainda aguardando a autorização (com 3 contratadas, 1 ativa e 2 pendentes não
+ * cabe outra); revogada e desligada não contam. Quem conta é a Xkey, na TecnoSpeed: o ERP não sabe se a pendente segue
+ * pendente. Sem vaga, o vínculo é recusado (409); sem resposta da Xkey, também (503).
  *
- * Consulta: POST saxweb_app/open_finance_licenca { cnpj, titular } na Xkey (saxwebv2) → { grupo, limite, em_uso_xkey }.
+ * Consulta: POST saxweb_app/open_finance_licenca { cnpj, titular, conta, documentos } na Xkey (saxwebv2) →
+ * { grupo, limite, em_uso_xkey, em_uso, pendentes, sem_acesso }. conta = a que está sendo ligada (não conta contra ela
+ * mesma); documentos = CNPJs das filiais do grupo. em_uso_xkey = só as cadastradas pela API do Xkey Chamados. Com
+ * sem_acesso (a TecnoSpeed não reconhece um dos CNPJs) ou sem em_uso (Xkey sem esta versão), vale o maior entre o total
+ * da Xkey e as contas com o Open Finance ligado neste banco.
  * Sem token: a rota é só da API do SaxWeb e confere que o CNPJ tem o SaxWeb habilitado. O token do Open Finance
  * (Habilitações > SAX - OpenFinance) é só dos aplicativos de terceiros no api/open_finance/* do Xkey Chamados: o ERP
  * nunca o pede nem o envia.
@@ -15,6 +19,7 @@
 const contasMovimento = require('../../models/financeiro/contas_movimento');
 const Filial = require('../../models/parametro/empresa');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const agenciaBancaria = require('../../utils/agencia_bancaria');
 const { limpar: limparDocumento } = require('../../utils/documentos');
 const loginXkey = require('../geral/login_xkey');
 
@@ -24,6 +29,9 @@ class ErroLicenca extends Error {
 		this.status = status;
 	}
 }
+
+// A Xkey confere conta a conta na TecnoSpeed
+const TEMPO_LIMITE_MS = 60000;
 
 const MSG_SEM_RESPOSTA = 'Não foi possível conferir na Xkey a quantidade de contas do Open Finance contratada. Tente novamente em instantes; se continuar, fale com o suporte.';
 
@@ -47,11 +55,25 @@ async function emUsoNoErp(grupoLicenca, contaAtual) {
 	return outras.filter((c) => grupoDaFilial.get(Number(c.filial)) === grupoLicenca).length;
 }
 
-async function consultarXkey(empresa, titular) {
+/** A conta que está sendo ligada, como a TecnoSpeed a conhece, e os CNPJs das filiais do grupo. */
+async function dadosDaConsulta(grupoLicenca, contaAtual) {
+	const [linha] = contaAtual ? await contasMovimento.findAll({ where: { codigo: contaAtual }, attributes: ['codigo', 'banco', 'agencia', 'conta', 'openfinance_hash'], raw: true }) : [];
+	const filiais = await Filial.findAll({ attributes: ['codigo', 'cnpj'], raw: true });
+	const conta = { hash: '', banco: '', agencia: '', conta: '' };
+	if (linha) {
+		conta.hash = String(linha.openfinance_hash || '').trim();
+		conta.banco = agenciaBancaria.codigoBanco(linha.banco) || '';
+		conta.agencia = agenciaBancaria.agencia(linha.agencia, linha.banco).numero || '';
+		conta.conta = agenciaBancaria.conta(linha.conta).numero || '';
+	}
+	return { conta, documentos: [...new Set(filiais.map((f) => limparDocumento(f.cnpj || '')).filter((d) => d && grupo(d) === grupoLicenca))] };
+}
+
+async function consultarXkey(empresa, titular, dados) {
 	const url = loginXkey.urlXkey('open_finance_licenca', 'XKEY_OPEN_FINANCE_LICENCA_URL');
 	let r;
 	try {
-		r = await loginXkey.postarXkey(url, { cnpj: empresa.cnpj, titular });
+		r = await loginXkey.postarXkey(url, { cnpj: empresa.cnpj, titular, ...dados }, TEMPO_LIMITE_MS);
 	} catch (erro) {
 		throw new ErroLicenca(MSG_SEM_RESPOSTA, 503);
 	}
@@ -59,7 +81,13 @@ async function consultarXkey(empresa, titular) {
 		throw new ErroLicenca('A Xkey não reconheceu esta empresa para conferir a licença do Open Finance. Fale com o suporte.', 503);
 	}
 	if (!r.ok || !r.json || typeof r.json.limite === 'undefined') throw new ErroLicenca(MSG_SEM_RESPOSTA, 503);
-	return { limite: Number(r.json.limite) || 0, emUsoXkey: Number(r.json.em_uso_xkey) || 0 };
+	return {
+		limite: Number(r.json.limite) || 0,
+		emUsoXkey: Number(r.json.em_uso_xkey) || 0,
+		emUso: typeof r.json.em_uso === 'undefined' ? null : Number(r.json.em_uso) || 0,
+		pendentes: Number(r.json.pendentes) || 0,
+		semAcesso: r.json.sem_acesso === true,
+	};
 }
 
 /**
@@ -70,13 +98,16 @@ async function conferirVaga({ titular, contaAtual = null }) {
 	const empresa = bancoEmpresa.atual();
 	if (simulado() || !empresa || !empresa.cnpj) return { conferida: false };
 	const grupoLicenca = grupo(titular) || grupo(empresa.cnpj);
-	const { limite, emUsoXkey } = await consultarXkey(empresa, limparDocumento(titular || '') || empresa.cnpj);
-	const emUso = emUsoXkey + await emUsoNoErp(grupoLicenca, contaAtual);
+	const dados = await dadosDaConsulta(grupoLicenca, contaAtual);
+	const { limite, emUsoXkey, emUso: total, pendentes, semAcesso } = await consultarXkey(empresa, limparDocumento(titular || '') || empresa.cnpj, dados);
+	const emUso = total !== null && !semAcesso ? total : Math.max(total || 0, emUsoXkey + await emUsoNoErp(grupoLicenca, contaAtual));
 	if (limite <= 0) {
 		throw new ErroLicenca('Esta empresa não tem o SAX - OpenFinance habilitado na Xkey (ou está sem a quantidade de contas). Fale com a Xkey para contratar.', 409);
 	}
 	if (emUso >= limite) {
-		throw new ErroLicenca(`Limite de contas do Open Finance atingido: ${emUso} em uso de ${limite} contratada(s) (matriz e filiais somadas). Para ligar outra conta, desligue o Open Finance de uma conta que não usa mais ou fale com a Xkey para aumentar a quantidade.`, 409);
+		throw new ErroLicenca(`Limite de contas do Open Finance atingido: ${emUso} em uso de ${limite} contratada(s) (matriz e filiais somadas)${pendentes ? `, sendo ${pendentes} ainda sem a autorização concluída no banco` : ''}. ${pendentes
+			? 'Conclua a autorização das pendentes ou peça à Xkey para desligar as que não vai usar.'
+			: 'Para ligar outra conta, fale com a Xkey para desligar uma que não usa mais ou aumentar a quantidade.'}`, 409);
 	}
 	return { conferida: true, limite, emUso };
 }
