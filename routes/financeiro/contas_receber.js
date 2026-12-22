@@ -152,6 +152,22 @@ router.post('/:id/atualizacao_monetaria', verificarjwt, (req, res) => {
 });
 
 /* Prévia e "Mais ações" da listagem (controllers/financeiro/contas_receber_acoes.js) */
+const faturarTitulo = require('../../controllers/financeiro/contas_receber_faturar');
+router.get('/:id/origem', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro']
+	   #swagger.description = 'Pedido ou contrato que originou o título: { pedido, contrato, parcela, escola, mensagem, faturar: { pode, motivo } }. Sem origem, pedido vem nulo com a mensagem.' */
+	faturarTitulo.origem(req, res);
+});
+router.get('/:id/faturar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro']
+	   #swagger.description = 'Prévia da nota de um título recebido (empresa com FATURAR_AO_RECEBER_PARCELA): ?transacao=&destinatario=CLIENTE|RESPONSAVEL. Devolve título, destinatários, transações, séries com o número, itens da parcela no valor recebido e pendencia (o que impede). 409 quando o título não pode ser faturado. Permissão 019.16.' */
+	faturarTitulo.previa(req, res);
+});
+router.post('/:id/faturar', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro']
+	   #swagger.description = 'Gera a nota do título recebido: { transacao, serie, numero_nf, plano, destinatario: CLIENTE|RESPONSAVEL, observacoes, liberar_credito }. Nota no valor recebido, sem movimentar o estoque, sem gerar outro título e sem mudar a situação do pedido; o título fica ligado à nota. 422 com erros, 409 com codigo credito (liberação 017.21). Permissão 019.16.' */
+	faturarTitulo.faturar(req, res);
+});
 router.get('/:id/resumo', verificarjwt, (req, res) => acoes.resumo(req, res));
 router.get('/:id/baixa', verificarjwt, (req, res) => acoes.baixa(req, res));
 router.get('/:id/agrupamento', verificarjwt, (req, res) => acoes.agrupamento(req, res));
