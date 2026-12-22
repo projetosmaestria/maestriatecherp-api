@@ -84459,6 +84459,113 @@
         }
       }
     },
+    "/contabil_ressarcimento_st/{id}/arquivos": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Arquivos ADRC-ST gerados para o mês (PR), do mais novo ao mais antigo. <code>desatualizado</code> = o mês foi apurado de novo depois do arquivo; <code>finalidade_sugerida</code> = SUBSTITUTO se a Receita já recebeu um arquivo do mês. Exige 1066.01; 422 se a empresa não é do PR.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Gera e guarda o arquivo ADRC-ST do mês (PR, vendas para outros estados, recuperação em conta gráfica). O gerado antes e não enviado passa a SUBSTITUIDO. Exige 1066.02; 422 com <code>erros</code> se o arquivo não passa nas regras do manual; 409 como na conferência.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "finalidade": {
+                  "type": "string",
+                  "example": "ORIGINAL"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_ressarcimento_st/{id}/arquivos/conferir": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Monta o ADRC-ST do mês e confere com as regras do manual da Receita, sem gravar. <code>erros</code> impedem a geração (linha, registro, regra e mensagem); <code>avisos</code> são pontos a conferir. Exige 1066.02; 409 se o mês está fechado, com pendência ou desatualizado, ou se as notas mudaram.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "finalidade",
+            "in": "query",
+            "type": "string",
+            "description": "ORIGINAL ou SUBSTITUTO (vazio = a sugerida)."
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_ressarcimento_st/{id}/arquivos/{arquivo}": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Baixa o arquivo ADRC-ST compactado (.zip), pronto para o serviço Arquivo Digital ST do Receita/PR. Exige 1066.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "arquivo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/contabil_ressarcimento_st/{id}/fechar": {
       "post": {
         "tags": [
