@@ -62,6 +62,14 @@ describe('open_finance_vinculo.procurar', () => {
 		expect(r).toEqual({ ativo: { accountHash: 'boa', openfinanceId: 'of-2' } });
 	});
 
+	test('cadastro com o extrato desligado: avisa, e religar() manda o PUT', async () => {
+		rotas['/account/abc'] = [200, { accountHash: 'abc', statusOpenfinance: 'PENDENTE_ATIVACAO', openfinanceLink: 'https://link', statementActived: false }];
+		expect(await vinculo.procurar({ ...base, hashAtual: 'abc' })).toEqual({ pendente: { accountHash: 'abc', openfinanceLink: 'https://link' }, desligado: true });
+		expect(await vinculo.religar({ ...base, accountHash: 'abc' })).toBe(true);
+		expect(fetch).toHaveBeenLastCalledWith('https://tec/account/abc', { method: 'PUT', headers: base.headers, body: '{"statementActived":true}' });
+		expect(await vinculo.religar({ ...base, accountHash: 'naoexiste' })).toBe(false);
+	});
+
 	test('nada aproveitável ou TecnoSpeed recusando a consulta: null (segue o cadastro novo)', async () => {
 		expect(await vinculo.procurar(base)).toBeNull();
 		rotas['/account'] = [401, { message: 'CNPJ ou TOKEN incorretos' }];
@@ -96,7 +104,7 @@ describe('POST /contas_movimento/:id/open_finance', () => {
 		gerarProtocoloExtrato: jest.fn(async () => ({ ok: true })),
 		sincronizarConta: jest.fn(async () => {}),
 	}));
-	jest.doMock('../../services/financeiro/open_finance_vinculo', () => ({ procurar: jest.fn() }));
+	jest.doMock('../../services/financeiro/open_finance_vinculo', () => ({ procurar: jest.fn(), religar: jest.fn(async () => true) }));
 	jest.doMock('../../services/financeiro/open_finance_licenca', () => {
 		class ErroLicenca extends Error { constructor(m, s) { super(m); this.status = s; } }
 		return { conferirVaga: jest.fn(async () => ({ conferida: true })), ErroLicenca };
@@ -177,6 +185,17 @@ describe('POST /contas_movimento/:id/open_finance', () => {
 		const res = await chamar();
 		expect(res.corpo).toMatchObject({ success: true, openfinanceLink: 'https://link', accountHash: 'un3l9g13En' });
 		expect(postAccount).toBeNull();
+		expect(contasMovimento.update).not.toHaveBeenCalled();
+	});
+
+	test('cadastro com o extrato desligado (pendente que a Xkey desligou): religa antes de devolver o link', async () => {
+		vinculo.procurar.mockResolvedValue({ pendente: { accountHash: 'un3l9g13En', openfinanceLink: 'https://link' }, desligado: true });
+		const res = await chamar();
+		expect(vinculo.religar).toHaveBeenCalledWith(expect.objectContaining({ accountHash: 'un3l9g13En' }));
+		expect(res.corpo).toMatchObject({ success: true, openfinanceLink: 'https://link' });
+		vinculo.religar.mockResolvedValueOnce(false);
+		const recusa = await chamar();
+		expect(recusa.statusCode).toBe(502);
 		expect(contasMovimento.update).not.toHaveBeenCalled();
 	});
 

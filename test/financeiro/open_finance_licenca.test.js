@@ -30,17 +30,46 @@ beforeEach(() => {
 });
 
 describe('open_finance_licenca.conferirVaga', () => {
-	test('com vaga: passa e consulta a Xkey só com o CNPJ e o titular, sem token', async () => {
+	test('Xkey sem o total em uso (versão anterior): conta as ligadas neste banco; consulta sem token', async () => {
 		xkey(200, { grupo: '09419550', limite: 2, em_uso_xkey: 0 });
 		contasMovimento.findAll.mockResolvedValue([{ codigo: 10, filial: 1 }]);
 		await expect(licenca.conferirVaga({ titular: FILIAL, contaAtual: 20 })).resolves.toMatchObject({ conferida: true, limite: 2, emUso: 1 });
-		expect(loginXkey.postarXkey).toHaveBeenCalledWith(expect.any(String), { cnpj: MATRIZ, titular: FILIAL });
+		expect(loginXkey.postarXkey).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ cnpj: MATRIZ, titular: FILIAL }), 60000);
 	});
 
 	test('sem vaga: 409 (conta da matriz e da filial somadas, a de outra raiz não conta)', async () => {
 		xkey(200, { grupo: '09419550', limite: 2, em_uso_xkey: 0 });
 		contasMovimento.findAll.mockResolvedValue([{ codigo: 10, filial: 1 }, { codigo: 11, filial: 2 }, { codigo: 12, filial: 3 }]);
 		await expect(licenca.conferirVaga({ titular: MATRIZ, contaAtual: 20 })).rejects.toMatchObject({ status: 409, message: expect.stringContaining('2 em uso de 2') });
+	});
+
+	test('3 contratadas, 1 ativa e 2 aguardando autorização: 409, mesmo com uma só ligada neste banco', async () => {
+		xkey(200, { limite: 3, em_uso_xkey: 0, em_uso: 3, pendentes: 2, sem_acesso: false });
+		contasMovimento.findAll.mockImplementation(async ({ where }) => (where.open_finance ? [{ codigo: 10, filial: 1 }] : []));
+		await expect(licenca.conferirVaga({ titular: MATRIZ, contaAtual: 20 })).rejects.toMatchObject({
+			status: 409, message: expect.stringMatching(/3 em uso de 3.*2 ainda sem a autorização concluída.*peça à Xkey para desligar/),
+		});
+	});
+
+	test('revogada no banco libera a vaga, mesmo ainda marcada como ligada no ERP', async () => {
+		xkey(200, { limite: 1, em_uso_xkey: 0, em_uso: 0, pendentes: 0, sem_acesso: false });
+		contasMovimento.findAll.mockImplementation(async ({ where }) => (where.open_finance ? [{ codigo: 10, filial: 1 }] : []));
+		await expect(licenca.conferirVaga({ titular: MATRIZ, contaAtual: 20 })).resolves.toMatchObject({ conferida: true, emUso: 0 });
+	});
+
+	test('TecnoSpeed sem reconhecer um dos CNPJs: vale o maior entre o total da Xkey e as ligadas neste banco', async () => {
+		xkey(200, { limite: 1, em_uso_xkey: 0, em_uso: 0, pendentes: 0, sem_acesso: true });
+		contasMovimento.findAll.mockImplementation(async ({ where }) => (where.open_finance ? [{ codigo: 10, filial: 1 }] : []));
+		await expect(licenca.conferirVaga({ titular: MATRIZ, contaAtual: 20 })).rejects.toMatchObject({ status: 409 });
+	});
+
+	test('envia a conta que está sendo ligada e só os CNPJs do grupo', async () => {
+		xkey(200, { limite: 1, em_uso_xkey: 0, em_uso: 0 });
+		contasMovimento.findAll.mockResolvedValue([{ codigo: 20, banco: '033-7', agencia: '4541-0', conta: '013011534-4', openfinance_hash: 'abc' }]);
+		await licenca.conferirVaga({ titular: MATRIZ, contaAtual: 20 });
+		expect(loginXkey.postarXkey.mock.calls[0][1]).toEqual({
+			cnpj: MATRIZ, titular: MATRIZ, documentos: [MATRIZ, FILIAL], conta: { hash: 'abc', banco: '033', agencia: '4541', conta: '013011534' },
+		});
 	});
 
 	test('contas cadastradas pela API do Xkey Chamados ocupam vaga', async () => {
