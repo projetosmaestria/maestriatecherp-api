@@ -25,12 +25,31 @@ module.exports.index = async (req, res) => {
 			console.error('Painel da CBS: situação do e-mail:', e.message);
 			data.email = { empresa_ligado: false, receber: false, meu_email: null, sem_script: true };
 		}
+		// Contratação da Apuração CBS por raiz (docs/fiscal/fase3_cbs.md): a tela explica o recurso quando não há contrato
+		data.licenca = await situacaoLicenca();
 		res.json({ data });
 	} catch (erro) {
 		if (erro && erro.status >= 400 && erro.status < 600) return res.status(erro.status).json({ message: erro.message, erros: erro.erros || [erro.message], sem_script: !!erro.semScript });
 		console.error('Painel da CBS: erro ao carregar:', erro);
 		return res.status(500).json({ message: 'Não foi possível carregar o painel da CBS.' });
 	}
+};
+
+/** Situação do contrato da Apuração CBS; falha ao ler vira "não foi possível conferir" (nunca derruba a tela). */
+async function situacaoLicenca() {
+	const licenca = require('../../services/fiscal/credito_ibscbs/licenca');
+	try { return await licenca.situacao(); } catch (e) {
+		console.error('Painel da CBS: contratação da Apuração CBS:', e.message);
+		return { contratada: false, raizes: [], mensagem: licenca.MENSAGEM_FALHA };
+	}
+}
+
+/**
+ * GET /painel_cbs/licenca: a Apuração assistida da CBS está contratada? Sem permissão própria (só o login): não devolve
+ * dados sensíveis, só as raízes de CNPJ da empresa e se cada uma está contratada.
+ */
+module.exports.licenca = async (req, res) => {
+	res.json({ data: await situacaoLicenca() });
 };
 
 /** Resposta de erro das rotas do e-mail (409 sem o script, 422 com o caminho, 502 do servidor de e-mail). */

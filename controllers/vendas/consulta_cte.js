@@ -23,6 +23,8 @@ const sysnf = require('../../services/fiscal/sysnf');
  *   GET    /consulta_cte/:id/dacte            DACTE em PDF
  *   GET    /consulta_cte/:id/cancelamento     o que impede cancelar e os títulos que serão excluídos
  *   POST   /consulta_cte/:id/cancelar         cancela na SEFAZ { justificativa }
+ *   GET    /consulta_cte/:id/titulos_substituido   no CT-e de substituição, os títulos em aberto do original
+ *   POST   /consulta_cte/:id/titulos_substituido   cancela os títulos do original { titulos: [codigo] } (033.03)
  *   GET    /consulta_cte/:id/carta_correcao   campos que podem ser corrigidos, valor atual e última carta
  *   POST   /consulta_cte/:id/carta_correcao   envia a carta { correcoes: [{ grupo, campo, valor }] }
  *   GET    /consulta_cte/:id/carta_correcao/pdf  carta de correção em PDF
@@ -76,8 +78,9 @@ module.exports.index = tela.rota('consultar os CT-e', {}, async (req, res) => {
 });
 
 module.exports.detalhe = tela.rota('carregar o CT-e', {}, async (req, res, usuario) => {
-	const d = await servico.consulta.detalhe(req.params.id, await contexto(req));
-	res.json({ ...d, usa_sysnf: await sysnf.cte.usaSysnf(d.empresa), pode: podeDe(usuario) });
+	const ctx = await contexto(req);
+	const d = await servico.consulta.detalhe(req.params.id, ctx);
+	res.json({ ...d, titulos_substituido: await servico.substituido.pendentes(d, ctx), usa_sysnf: await sysnf.cte.usaSysnf(d.empresa), pode: podeDe(usuario) });
 });
 
 module.exports.xml = tela.rota('baixar o XML do CT-e', {}, async (req, res) => {
@@ -156,7 +159,7 @@ module.exports.transmitir = tela.rota('transmitir o CT-e', { exige: 'transmitir'
 		const email = corpo.email === false ? null : await sysnf.cteEmail.enviarAutomatico(c.id);
 		if (email && !email.erro) await registrarEmail(req, c, email, 'ENVIO AUTOMÁTICO');
 		else if (email) await auditoria.logDesktop(req, '5', `ENVIO AUTOMÁTICO DO E-MAIL DO XML/PDF DO CTE - ${rotulo(c)}; NÃO ENVIADO; ${email.erro.slice(0, 500)}`);
-		return res.json({ ...r, email });
+		return res.json({ ...r, email, substituicao: String(c.tipo) === '3' });
 	} catch (e) {
 		if (e && e.situacao) await auditoria.logDesktop(req, '5', `${titulo}: ${rotulo(c)}; Situação: ${sysnf.cte.SITUACOES[e.situacao] || e.situacao}; ${String(e.message || '').slice(0, 600)}`);
 		return responderSysnf(res, e);
@@ -175,7 +178,7 @@ module.exports.consultarSefaz = tela.rota('consultar o CT-e na SEFAZ', { exige: 
 				rotulos: { situacao: 'Situação', titulos: 'Títulos excluídos' }, descricao: `CT-e ${rotulo(c)} atualizado pela consulta na SEFAZ`,
 			});
 		}
-		return res.json(r);
+		return res.json({ ...r, substituicao: String(c.tipo) === '3' });
 	} catch (e) { return responderSysnf(res, e); }
 });
 
@@ -224,6 +227,28 @@ module.exports.cancelar = tela.rota('cancelar o CT-e', { exige: 'cancelar', acao
 		if (e && e.codigo) await auditoria.logDesktop(req, '5', `CANCELAMENTO DE CT-e PELO SYSNF: ${rotulo(c)}; NÃO CONCLUÍDO; ${String(e.message || '').slice(0, 600)}`);
 		return responderSysnf(res, e);
 	}
+});
+
+// ------------------------------------------------------------------ títulos do CT-e substituído
+
+module.exports.previaTitulosSubstituido = tela.rota('conferir os títulos do CT-e substituído', { exige: 'cancelar', acao: 'cancelar os títulos do CT-e substituído' }, async (req, res) => {
+	const ctx = await contexto(req);
+	return res.json(await servico.substituido.previa(await servico.consulta.lerCte(req.params.id, ctx), ctx));
+});
+
+module.exports.cancelarTitulosSubstituido = tela.rota('cancelar os títulos do CT-e substituído', { exige: 'cancelar', acao: 'cancelar os títulos do CT-e substituído' }, async (req, res) => {
+	const ctx = await contexto(req);
+	const c = await servico.consulta.lerCte(req.params.id, ctx);
+	const { original, ...r } = await servico.substituido.cancelarTitulos(c, (req.body || {}).titulos, ctx);
+	if (r.titulos_excluidos.length) {
+		const codigos = r.titulos_excluidos.join(', ');
+		await auditoria.logDesktop(req, '5', `TÍTULOS DO CT-e SUBSTITUÍDO: ${rotulo(original)}; Substituto: ${rotulo(c)}; Títulos excluídos: ${codigos}`);
+		await auditoria.registrar(req, {
+			tabela: 'cad_cte', entidade: 'CT-e', registroId: original.id, acao: 'A',
+			antes: { titulos: '' }, depois: { titulos: codigos }, rotulos: { titulos: 'Títulos excluídos' }, descricao: `Títulos do CT-e ${rotulo(original)} cancelados: substituído pelo CT-e ${rotulo(c)}`,
+		});
+	}
+	return res.json({ ...r, original: { id: original.id, numero: original.numero, serie: original.serie } });
 });
 
 module.exports.previaCarta = tela.rota('carregar a carta de correção', { exige: 'transmitir', acao: 'enviar carta de correção de CT-e' }, async (req, res) => {

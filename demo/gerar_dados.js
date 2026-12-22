@@ -108,6 +108,7 @@ const ETAPAS = [
   ['Juros, índice financeiro e atualização monetária dos títulos: atualização por índice ligada, vencidos com IGP-M (simples e capitalizado), um recebido com a correção (baixa pela API), títulos em dólar nos dois lados e cotações', require('./dados/titulos_correcao')],
   ['Relatório de rateios: títulos a receber e a pagar da empresa 1 com rateio por plano, centro de custo e projeto; um pago, um agrupado em outro e um com a soma diferente do valor', require('./dados/relatorio_rateios')],
   ['Transferir plano financeiro: plano antigo com recebimentos, pagamentos e lançamentos de conta (baixa de dois títulos, rateio, descontado, nota fiscal e tarifas) e o plano novo', require('./dados/transferir_plano')],
+  ['Importar holerites: sistemas de folha, vencimentos/descontos com as referências e holerites que já existem (importado, digitado e com pagamento)', require('./dados/importar_holerites')],
   ['Tabela Camex: versão da tabela, itens manuais (um alterado) e produtos importados com NCM da lista', require('./dados/camex')],
   ['Conciliação bancária: extrato OFX do BB (sugestões, diferenças, Pix iguais, regra) e Open Finance simulado do Itaú', require('./dados/conciliacao_bancaria')],
   ['Conciliação bancária, aba Saldos: Bradesco com dois OFX e buraco, saldo à mão, data trocada, valor diferente, ignorada e cheque sem compensar; Itaú com saldo do Open Finance e transação pendente', require('./dados/conciliacao_saldos')],

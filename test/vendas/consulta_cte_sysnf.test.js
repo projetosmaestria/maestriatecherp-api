@@ -307,3 +307,13 @@ describe('contingência', () => {
 		expect(sysnf.cte.emitir).toHaveBeenCalledWith(321, { contingencia: { justificativa: '' } });
 	});
 });
+
+test('títulos do CT-e substituído exigem 033.03, para ver e para cancelar', async () => {
+	helper.verificarPermissao.mockImplementation(async (p) => p !== '033.03');
+	for (const acao of [ctrl.previaTitulosSubstituido, ctrl.cancelarTitulosSubstituido]) {
+		const res = resposta();
+		await acao(req(), res);
+		expect(res.statusCode).toBe(403);
+		expect(res.corpo.permissao).toBe('033.03');
+	}
+});

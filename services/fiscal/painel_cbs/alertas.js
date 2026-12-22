@@ -186,6 +186,8 @@ async function novaTentativa() {
 	};
 	const resultados = [];
 	for (const base of bases) {
+		// Raiz sem contrato da Apuração CBS: sem nova tentativa, em silêncio (docs/fiscal/fase3_cbs.md)
+		if (!(await require('../credito_ibscbs/licenca').contratada(base))) continue;
 		for (const [api, s] of Object.entries(estado.get(base) || {})) {
 			if (!s.falhasAutomaticasHoje || s.concluidasHoje || s.abertasHoje || s.usadas >= regras.BUSCAS_POR_DIA) continue;
 			try { resultados.push({ base, api, ...(await solicitar[api](base)) }); } catch (erro) {
