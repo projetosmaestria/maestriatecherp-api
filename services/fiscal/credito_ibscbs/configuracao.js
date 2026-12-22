@@ -85,7 +85,11 @@ async function gravar(req, base, dados) {
 				{ id: cripto.cifrar(id, contexto(base, 'ID'), chaves()), segredo: cripto.cifrar(segredo, contexto(base, 'SEGREDO'), chaves()), u: Number(req.userId) || null, base }, t);
 		}
 		// Os dados da produção restrita são fictícios: na troca de ambiente, os créditos da CBS já recebidos saem
-		if (tela.ambiente !== ambiente) await limparCbs(base, t);
+		if (tela.ambiente !== ambiente) {
+			await limparCbs(base, t);
+			// A credencial é a mesma dos débitos de CBS (services/fiscal/debito_cbs): o que veio do outro ambiente sai também
+			if ((await require('../debito_cbs/estrutura').estrutura()).tabelas) await require('../debito_cbs/receita').limparAmbiente(base, t);
+		}
 	});
 	return { antes: tela, depois: paraTela(await ler(req, base)), credencialTrocada: !!id };
 }

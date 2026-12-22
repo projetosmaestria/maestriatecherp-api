@@ -762,6 +762,11 @@ const TELAS = {
 		const c = require('../../services/fiscal/credito_ibscbs/catalogo');
 		return { nome: 'Créditos de CBS/IBS', campos: c.campos('CBS'), permitido: async () => () => true };
 	},
+	// Contábil e Escrita > Relatórios gerenciais > Débitos de CBS
+	debitos_cbs: () => {
+		const c = require('../../services/fiscal/debito_cbs/catalogo');
+		return { nome: 'Débitos de CBS', campos: c.campos(), permitido: async () => () => true };
+	},
 	classificacao_produto: () => {
 		const c = require('../../services/vendas/classificacao_produto/catalogo');
 		return { nome: 'Classificação de produtos', campos: c.campos(), permitido: async () => () => true };

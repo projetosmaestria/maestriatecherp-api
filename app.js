@@ -100,6 +100,8 @@
         require('./services/fiscal/dfe/cron').iniciarCron();
         // Créditos de CBS/IBS (busca diária na Receita): só com CBS_AGENDADO=S (services/fiscal/credito_ibscbs/cron.js)
         require('./services/fiscal/credito_ibscbs/cron').iniciarCron();
+        // Débitos de CBS (busca diária na Receita, mesma credencial): só com CBS_AGENDADO=S (services/fiscal/debito_cbs/cron.js)
+        require('./services/fiscal/debito_cbs/cron').iniciarCron();
         // SAX PDV: NFC-e em contingência transmitidas a cada 5 min, só com PDV_CONTINGENCIA_AGENDADO=S (services/vendas/pdv/contingencia_cron.js)
         require('./services/vendas/pdv/contingencia_cron').iniciarCron();
         // Módulos contratados à parte: rotinas que cada módulo declara, só com a trava do servidor ligada (utils/modulos_rotinas.js)
