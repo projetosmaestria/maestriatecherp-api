@@ -2,6 +2,7 @@ const b = require('../dfe/banco');
 const notificacao = require('../../../utils/notificacao');
 const configuracao = require('../credito_ibscbs/configuracao');
 const cliente = require('../credito_ibscbs/cliente');
+const { esperaInicial } = require('../credito_ibscbs/espera');
 const { PRI, ErroDarf, exigir } = require('./estrutura');
 const regras = require('./regras');
 const consulta = require('./consulta');
@@ -86,7 +87,7 @@ async function pedir(req, corpo = {}, opcoes = {}) {
 			const corpoReceita = regras.corpoPedido(tipo, { periodoReceita: previa.periodo, opcao, valor: corpo.valor, docs });
 			const r = await cliente.solicitarDarf(credencial, regras.CAMINHOS_API[tipo], previa.base, corpoReceita, opcoes);
 			await b.executar(`UPDATE ${PRI}.cbs_darf SET TIQUETE = :tiquete, PROXIMA_VERIFICACAO = DATE_ADD(NOW(), INTERVAL :s SECOND) WHERE ID = :id`,
-				{ tiquete: r.tiquete, s: Math.min(Math.max(r.segundos || 10, 3), 3600), id });
+				{ tiquete: r.tiquete, s: esperaInicial(r.segundos), id });
 			return { id, segundos: r.segundos };
 		} catch (e) {
 			await falhar(id, e.codigo, e.message);

@@ -58,10 +58,10 @@ describe('montarCorpo', () => {
 				infModal: { rodo: { RNTRC: '12345678' } },
 			},
 		});
-		// vazios não vão; sem IBS/CBS não vai vTotDFe; o SysNF preenche cUF, nCT, tpAmb...
+		// vazios não vão; vTotDFe vai sempre (NT 2026.004); o SysNF preenche cUF, nCT, tpAmb...
 		expect(corpo.exped).toBeUndefined();
 		expect(corpo.rem.xCpl).toBeUndefined();
-		expect(corpo.imp.vTotDFe).toBeUndefined();
+		expect(corpo.imp.vTotDFe).toBe(1500);
 		expect(corpo.ide.cUF).toBeUndefined();
 	});
 
@@ -124,6 +124,32 @@ describe('montarCorpo', () => {
 		const { corpo } = p.montarCorpo(d);
 		expect(corpo.infCTeNorm.docAnt).toEqual({ emiDocAnt: [{ CNPJ: '11222333000181', IE: '123', xNome: 'Transportadora Anterior', UF: 'PR', idDocAnt: [{ idDocAntEle: [{ chCTe: CHAVE_CTE_ANT }] }] }] });
 		expect(corpo.infCTeNorm.infDoc).toEqual({ infOutros: [{ tpDoc: '99', descOutros: 'OUT', nDoc: '77', dEmi: '2026-12-20', vDocFisc: 300, dPrev: '2026-12-23' }] });
+	});
+
+	test('só com o CT-e anterior, ele também vai em infOutros (693); no redespacho intermediário não há infDoc (694); no serviço normal não há docAnt (747)', () => {
+		const documentos = [{ TIPO_DOC: 'CTE', CHAVE: CHAVE_CTE_ANT, NUMERO: '5', DATA_EMISSAO: '2026-12-20', TOTAL: 900, DOCUMENTO_EMISSOR: '11222333000181', NOME_EMISSOR: 'Transportadora Anterior' }];
+		const norm = (TIPO_SERV, docs = documentos) => p.montarCorpo(dados({ cte: { TIPO_SERV }, documentos: docs })).corpo.infCTeNorm;
+		expect(norm('1').infDoc.infOutros).toEqual([{ tpDoc: '99', descOutros: 'CTE', nDoc: '5', dEmi: '2026-12-20', vDocFisc: 900, dPrev: '2026-12-23' }]);
+		expect(norm('2').docAnt.emiDocAnt).toHaveLength(1);
+		expect(norm('2', [...documentos, ...dados().documentos]).infDoc).toEqual({ infNFe: [{ chave: CHAVE_NFE, dPrev: '2026-12-23' }] });
+		expect(norm('3', [...documentos, ...dados().documentos]).infDoc).toBeUndefined();
+		expect(norm('0')).toMatchObject({ infDoc: { infOutros: [{ nDoc: '5' }] } });
+		expect(norm('0').docAnt).toBeUndefined();
+	});
+
+	test('vTotDFe soma IBS e CBS a partir de 2027, no horário de Brasília', () => {
+		const ibscbs = { SITUACAO_TRIBUTARIA_IBSCBS: '000', CLASSIFICACAO_TRIBUTARIA_IBSCBS: '000001', VALOR_BASE_CALCULO: 1500, VALOR_IBS_ESTADUAL: 1.5, VALOR_IBS_MUNICIPAL: 0, VALOR_CBS: 13.5 };
+		const total = (agora) => p.montarCorpo({ ...dados({ ibscbs }), agora: new Date(agora) }).corpo.imp.vTotDFe;
+		expect(total('2027-01-01T02:59:00Z')).toBe(1500);
+		expect(total('2027-01-01T03:00:00Z')).toBe(1515);
+	});
+
+	test('substituto: observação da substituição e indAlteraToma só quando o tomador muda', () => {
+		const documentos = [...dados().documentos, { TIPO_DOC: 'SUB', CHAVE: CHAVE_CTE_ANT }];
+		const corpo = (original) => p.montarCorpo({ ...dados({ cte: { TIPO_CTE: '3', OBS_SUBSTITUICAO: 'Este documento substitui o CT-e 5' }, documentos }), substituido: original }).corpo;
+		expect(corpo({ TOMADOR_RESPONSAVEL: '0' }).infCTeNorm.infCteSub).toEqual({ chCte: CHAVE_CTE_ANT });
+		expect(corpo({ TOMADOR_RESPONSAVEL: '3' }).infCTeNorm.infCteSub.indAlteraToma).toBe('1');
+		expect(corpo(null).compl.xObs).toBe('Este documento substitui o CT-e 5 Observacao do CT-e');
 	});
 
 	test('complemento: infCteComp com a chave do complementado e sem infCTeNorm', () => {

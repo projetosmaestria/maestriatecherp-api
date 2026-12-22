@@ -1,4 +1,5 @@
 const { enderecoLocal } = require('../dfe/cliente');
+const recusaToken = require('./recusa_token');
 
 /*
  * Cliente da API da Plataforma da CBS (docs.receitafederal.gov.br/apuracao-cbs): token OAuth2 por credencial
@@ -36,6 +37,8 @@ async function chamar(url, opcoes, { buscar = fetch, tempo = TEMPO_MS } = {}) {
 }
 
 const corpo = async (r) => { try { return await r.json(); } catch (e) { return {}; } };
+// Corpo como texto (o /token pode responder HTML de gateway)
+const textoDe = async (r) => { try { return typeof r.text === 'function' ? await r.text() : JSON.stringify(await r.json()); } catch (e) { return ''; } };
 
 function erroDaResposta(r, j) {
 	const codigo = String(j.codigoErro || '').slice(0, 60) || null;
@@ -77,14 +80,21 @@ async function obterToken(credencial, { env = process.env, buscar, agora = Date.
 		headers: { Authorization: `Basic ${Buffer.from(`${credencial.id}:${credencial.segredo}`).toString('base64')}`, 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
 		body: 'grant_type=client_credentials',
 	}, { buscar });
-	const j = await corpo(r);
-	if (r.status === 400 || r.status === 401 || r.status === 403) {
-		const erro = new ErroReceita('A Receita não aceitou o ClientId e o ClientSecret. Gere uma nova credencial no portal e grave aqui.', { status: 422, http: r.status, credencial: true });
+	const texto = await textoDe(r);
+	// Recusa x instabilidade num lugar só (recusa_token.js): só a recusa confirmada marca a credencial como recusada
+	const c = recusaToken.classificar({ status: r.status, corpo: texto, tipoConteudo: r.headers && r.headers.get ? r.headers.get('content-type') : '' });
+	if (c.resultado === 'RECUSADA') {
+		const erro = new ErroReceita(c.mensagem, { status: 422, http: r.status, codigo: c.codigo, credencial: true });
 		// Painel da CBS: grava a recusa e avisa quem configura (uma vez, até a credencial voltar a funcionar)
 		await painelCredencial().aoObterToken(credencial, erro);
 		throw erro;
 	}
-	if (!r.ok || !j.access_token) throw new ErroReceita(`A Receita não devolveu a chave de acesso (erro ${r.status}).`, { http: r.status });
+	if (c.resultado !== 'ACEITA') {
+		// 4xx que o SAX não conhece: vai para "formatos novos" (API TOKEN) e conta como sem resposta. Nunca lança.
+		if (c.conhecido === false) await require('../painel_cbs/formato_novo').conferirToken(c.formato);
+		throw new ErroReceita(c.mensagem, { http: r.status, codigo: c.codigo || null });
+	}
+	const j = JSON.parse(texto);
 	const validade = validadeDaCredencial(j);
 	if (credencial.chave) tokens.set(credencial.chave, { valor: j.access_token, validade, ate: agora + Math.max((Number(j.expires_in) || 3600) - 120, 60) * 1000 });
 	await painelCredencial().aoObterToken(credencial);

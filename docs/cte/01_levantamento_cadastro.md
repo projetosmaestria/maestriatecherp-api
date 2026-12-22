@@ -2,7 +2,7 @@
 
 Decisões aprovadas em 22/12/2026. Base: SAX desktop, `Forms And Units/VENDAS/form_cadastro/u_cadastroCTE.pas` (cadastro), `Forms And Units/VENDAS/CTe.pas` (transmissão) e `u_consultaCTE.pas` (consulta).
 
-A emissão, o cancelamento, a carta de correção, o e-mail, o XML e a transmissão em lote já são feitos no SAX Web pelo SysNF (`services/fiscal/sysnf/cte*.js`). Incluir e alterar o CT-e continuam no desktop até a etapa 6.1.
+A emissão, o cancelamento, a carta de correção, o e-mail, o XML e a transmissão em lote já são feitos no SAX Web pelo SysNF (`services/fiscal/sysnf/cte*.js`). Incluir e alterar o CT-e passaram para o SAX Web nas etapas 6.1 e 6.2.
 
 ## Decisões
 
@@ -39,6 +39,37 @@ A emissão, o cancelamento, a carta de correção, o e-mail, o XML e a transmiss
   - CT-e rejeitado mantém o número. Na alteração, os títulos em aberto são excluídos e refeitos.
 - A confirmar com o fiscal: a UF de origem das regras é a do início da prestação (decisão 9).
 
+## Etapa 6.2 entregue (22/12/2026)
+
+- Tipos: complemento (`TIPO_CTE` 1) e substituição (3). Serviços: subcontratação (`TIPO_SERV` 1), redespacho (2) e redespacho intermediário (3). Anulação e multimodal ficam só para visualizar.
+- API: `services/vendas/cte_cadastro/referencia.js` (regras do CT-e de origem), `GET /consulta_cte/cadastro/origem/:codigo?tipo=1|3` e leitura do XML de CT-e em `POST /consulta_cte/cadastro/xml`. Sem mudança no banco.
+- Tela: tipo do CT-e e tipo de serviço no mesmo formulário (`form/origem.js`), e "Complementar"/"Substituir" na prévia do CT-e autorizado.
+- Gravação como no desktop: o complementado em `cte_complementar`; o substituído como documento `SUB` em `cte_documentos_anexos` (`LIG_ID_NOTA` é o código do CT-e original); o CT-e anterior como documento `CTE`.
+
+### Regras da SEFAZ conferidas antes de gravar (MOC CT-e 4.00)
+
+| Caso | Regra (rejeição) |
+|---|---|
+| Complemento | original autorizado (655), não substituído (657), da mesma empresa (269), mesmo tipo de serviço (835) e com até 12 meses (933) |
+| Substituição | original autorizado (569), não substituído (570) nem complementado (659); mesmas partes (511, 512, 550, 551), UF (559, 560), tipo de serviço (834) e NF-e (734); tomador alterado só entre as partes do original (740) e da mesma UF (741) |
+| Subcontratação e redespacho | CT-e anterior obrigatório (521), emissor igual ao da chave (733), tomador com o CNPJ base do emissor (745) e NF-e na carga (693), menos no redespacho intermediário, que não aceita (694) |
+| Contingência (SVC) | só CT-e normal (517) |
+
+Só avisam, porque o SAX não tem como conferir: o evento de prestação em desacordo do tomador (739) e o prazo da substituição (563), que muda por estado.
+
+### Escolhas
+
+- O frete do CT-e anterior não é copiado na subcontratação: o valor contratado costuma ser outro.
+- O complemento só de imposto não tem serviço nem parcela. O tomador e o percurso vêm preenchidos com os do original.
+- O texto da substituição vai na observação do CT-e transmitido. O desktop só o gravava.
+- Os títulos em aberto do CT-e substituído não são mexidos: a tela avisa. **Regra a definir com o usuário.**
+
+### Correções na transmissão
+
+- `vTotDFe` vai sempre (rejeição 365) e, a partir de 2027, soma o IBS e a CBS.
+- Substituto: a chave do original era lida como nota do SAX pelo `LIG_ID_NOTA` e podia sair a chave de outra nota.
+- Subcontratação só com o CT-e anterior sai com o documento em `infOutros`, para não ser rejeitada pela 693.
+
 ## Correções antecipadas (22/12/2026)
 
 - **Unidade da carga na transmissão** (parte da decisão 7): `unidadeDaCarga` em `services/fiscal/sysnf/cte_payload.js` converte as siglas conhecidas na hora de montar o CT-e, sem mudar o que está gravado. As demais viram pendência com o que fazer. O desktop transmite qualquer unidade fora das seis do leiaute como M3, sem aviso. A quantidade não é convertida, por isso metro, M2, caixa e siglas de sentido incerto não têm equivalência automática. A escolha na tela fica para a etapa 6.1.
@@ -51,4 +82,5 @@ A emissão, o cancelamento, a carta de correção, o e-mail, o XML e a transmiss
 - Os títulos são gravados fora da transação do CT-e.
 - O número é gerado sem trava, e dois usuários podem pegar o mesmo.
 - A redução de base do ICMS nunca é gravada.
+- O `vTotDFe` não soma o IBS e a CBS: a partir de 01/01/2027 a SEFAZ rejeita (365).
 - O substituto exige um CT-e de anulação, que não existe mais no leiaute 4.00.

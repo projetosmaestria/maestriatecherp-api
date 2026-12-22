@@ -7,7 +7,8 @@ const { cpfCnpj } = require('../mdfe_cadastro/regras');
 const { unidadeDaCarga } = require('../../fiscal/sysnf/cte_payload');
 const { titulosDoCte } = require('../../fiscal/sysnf/cte_cancelado');
 const parcelasSaida = require('../nota_saida/regras');
-const { lerNfe } = require('./origem');
+const { lerNfe, lerCte, ehCte } = require('./origem');
+const referencia = require('./referencia');
 const t = require('./tabelas');
 const r = require('./regras');
 
@@ -57,6 +58,7 @@ async function opcoes({ condicaoEmpresas, usuario }) {
 		b.consultar(`SELECT CODIGO codigo, TRIM(NOME) nome FROM ${FIN()}.tip_rece WHERE ATIVO = 'S' ORDER BY NOME`),
 	]);
 	return {
+		tipos: t.opcoes(t.TIPOS_CTE), servicos: t.opcoes(t.TIPOS_SERVICO), servicos_com_anterior: t.COM_ANTERIOR,
 		empresas, ufs: t.UFS, tomadores: t.opcoes(t.TOMADORES), contribuintes: t.opcoes(t.CONTRIBUINTES), fretes: t.opcoes(t.FRETES), csts: t.opcoes(t.CSTS),
 		csts_com_valor: t.CST_COM_VALOR, unidades: t.opcoes(t.UNIDADES), tipos_medida: t.TIPOS_MEDIDA, documentos: t.opcoes(t.DOCUMENTOS),
 		formas_pagamento: formas.map((f) => ({ codigo: n(f.codigo), nome: f.nome })), tipos_recebimento: tipos.map((x) => ({ codigo: n(x.codigo), nome: x.nome })),
@@ -127,6 +129,23 @@ async function clientePorDocumento(documento, tr = null) {
 	const [c] = await b.consultar(`SELECT CODIGO codigo FROM ${PUB()}.cad_clie WHERE CPF IN (:formas) ORDER BY (COALESCE(ATIVO, 'S') = 'N'), CODIGO LIMIT 1`,
 		{ formas: [d, documentoFormatado(d)] }, tr);
 	return c ? n(c.codigo) : 0;
+}
+
+/** Código do fornecedor com o CNPJ/CPF, ou 0. */
+async function fornecedorPorDocumento(documento, tr = null) {
+	const d = r.digitos(documento);
+	if (d.length !== 11 && d.length !== 14) return 0;
+	const [f] = await b.consultar(`SELECT CODIGO codigo FROM ${PUB()}.cad_forn WHERE CNPJ IN (:formas) ORDER BY (COALESCE(ATIVO, 'S') = 'N'), CODIGO LIMIT 1`, { formas: [d, documentoFormatado(d)] }, tr);
+	return f ? n(f.codigo) : 0;
+}
+
+/** Nome, IE e UF de quem emitiu o CT-e anterior, pelo cadastro de fornecedores ou de clientes (vazios quando não há). */
+async function emissorDoCadastro(cnpj, tr = null) {
+	const fornecedor = await fornecedorPorDocumento(cnpj, tr);
+	const cliente = fornecedor ? 0 : await clientePorDocumento(cnpj, tr);
+	if (!fornecedor && !cliente) return null;
+	const p = await parte(fornecedor ? 'fornecedor' : 'cliente', fornecedor || cliente, tr);
+	return { nome: p.nome, ie: p.ie, uf: p.uf };
 }
 
 /** Cliente (remetente, destinatário, tomador "outros") ou fornecedor (expedidor, recebedor) com o que o CT-e usa. */
@@ -206,8 +225,43 @@ async function nota(codigo, { filialLiberada }, tr = null) {
 	};
 }
 
-/** XML da NF-e: o mesmo formato de `nota`, com as partes achadas no cadastro pelo CNPJ/CPF. */
-async function xml(conteudo) {
+/**
+ * XML do CT-e anterior: remetente, destinatário, NF-e e carga são os dele, e o tomador é a transportadora que o emitiu.
+ *   subcontratação (1)                 percurso, expedidor e recebedor do próprio CT-e (rejeição 832: mesmas cidades)
+ *   redespacho (2)                     a carga sai de onde a outra transportadora entregou (recebedor) até o destinatário
+ *   redespacho intermediário (3)       o mesmo, com o término escolhido pelo usuário e sem as NF-e
+ * O desktop lê o expedidor e o recebedor no lugar errado do XML e, na subcontratação, põe o remetente como destinatário.
+ */
+async function xmlDoCte(conteudo, servico) {
+	let x;
+	try { x = lerCte(conteudo); } catch (e) { throw new ErroCadastroCte(422, e.message); }
+	if (!chaveValida(x.documento.chave)) throw new ErroCadastroCte(422, 'A chave de acesso do XML é inválida.');
+	const serv = t.COM_ANTERIOR.includes(String(servico)) ? String(servico) : '1';
+	const avisos = [];
+	const achar = async (tipo, papel, p) => {
+		if (!p) return null;
+		const codigo = await (tipo === 'cliente' ? clientePorDocumento : fornecedorPorDocumento)(p.documento);
+		if (!codigo) avisos.push(`O ${papel} ${p.nome} (${documentoFormatado(p.documento) || 'sem documento'}) não está cadastrado como ${tipo}: cadastre-o ou escolha outro.`);
+		return codigo ? parte(tipo, codigo) : null;
+	};
+	const redespacho = serv !== '1';
+	const remetente = await achar('cliente', 'remetente', x.remetente);
+	const destinatario = await achar('cliente', 'destinatário', x.destinatario);
+	const tomador = await achar('cliente', 'tomador (emissor do CT-e)', x.emitente);
+	const expedidor = await achar('fornecedor', 'expedidor', redespacho ? x.emitente : x.expedidor);
+	const recebedor = redespacho ? null : await achar('fornecedor', 'recebedor', x.recebedor);
+	const local = (p) => (p && p.municipio ? { uf: p.uf, municipio: p.municipio } : null);
+	if (redespacho && !x.recebedor) avisos.push('O CT-e anterior não tem recebedor: informe a cidade em que você pega a carga (início da prestação).');
+	return {
+		documento: x.documento, notas: serv === '3' ? [] : x.notas, servico: serv, remetente, destinatario, expedidor, recebedor, tomador: '4', tomador_cliente: tomador, frete: 'T',
+		inicio: redespacho ? local(x.recebedor) : x.inicio, fim: serv === '1' ? x.fim : serv === '2' ? local(x.destinatario) : null,
+		veiculo: 0, veiculo_placa: '', carga: x.carga, importou_xml: true, avisos,
+	};
+}
+
+/** XML da NF-e: o mesmo formato de `nota`, com as partes achadas no cadastro pelo CNPJ/CPF. O do CT-e vai por xmlDoCte. */
+async function xml(conteudo, { servico = '' } = {}) {
+	if (ehCte(conteudo)) return xmlDoCte(conteudo, servico);
 	let x;
 	try { x = lerNfe(conteudo); } catch (e) { throw new ErroCadastroCte(422, e.message); }
 	if (!chaveValida(x.documento.chave)) throw new ErroCadastroCte(422, 'A chave de acesso do XML é inválida.');
@@ -278,22 +332,25 @@ async function paraEdicao(id, ctx) {
 		parteOuNula('cliente', c.ID_REMETENTE), parteOuNula('cliente', c.ID_DESTINATARIO_CLIENTE), parteOuNula('fornecedor', c.ID_EXPEDIDOR), parteOuNula('fornecedor', c.ID_RECEBEDOR),
 		parteOuNula('cliente', c.LIG_ID_TOMADOR),
 	]);
+	const tipo = String(c.TIPO_CTE);
+	const origem = await referencia.resumo(await referencia.codigoDaReferencia(id, tipo));
 	const municipios = await mdfe.nomesMunicipios([c.COD_MUN_ENVIO, c.COD_MUN_INI, c.COD_MUN_FIM]);
 	const local = (uf, m) => ({ uf: tx(uf), municipio: n(m), municipio_nome: (municipios.get(n(m)) || {}).nome || '' });
 	const motivo = r.motivoBloqueio(c, titulos);
 	const ib = ibscbs[0];
 	return {
+		tipo, servico: String(c.TIPO_SERV), modal: String(c.TIPO_MODAL), referencia: origem, observacao_substituicao: tx(c.OBS_SUBSTITUICAO), cancelada: tx(c.CANCELADA) === 'S',
 		codigo: n(c.ID_CTE), editavel: !motivo, motivo_bloqueio: motivo, situacao: c.SITUACAO_CTE, ultimo_motivo: c.SITUACAO_CTE === 'R' ? tx(c.ULT_MOTIVO_CTE) : '',
 		chave: r.digitos(c.CHAVE_CTE), filial: n(c.LIG_ID_FILIAL), transacao: n(c.LIG_ID_TRANSACAO), transacao_nome: c.transacao_nome || '', serie: n(c.LIG_ID_SERIE),
-		serie_texto: `${c.serie_nome || ''}${c.serie_numero ? ` - série ${c.serie_numero}` : ''}`, numeracao: tx(c.num_auto) || '0', numero: n(c.NUMERO_CTE),
+		serie_numero: c.serie_numero || '', serie_texto: `${c.serie_nome || ''}${c.serie_numero ? ` - série ${c.serie_numero}` : ''}`, numeracao: tx(c.num_auto) || '0', numero: n(c.NUMERO_CTE),
 		data_emissao: data(c.DATA_EMISSAO), data_saida: data(c.DATA_SAIDA_ENTRADA), data_previsao: data(c.DATA_PREVISAO_ENTREGA),
 		vendedor: n(c.LIG_ID_VENDEDOR), vendedor_nome: c.vendedor_nome || '', cfop: tx(c.CFOP),
 		envio: local(c.UF_ENVIO, c.COD_MUN_ENVIO), inicio: local(c.UF_INI, c.COD_MUN_INI), fim: local(c.UF_FIM, c.COD_MUN_FIM),
 		remetente, destinatario, expedidor, recebedor,
-		tomador: { papel: tx(c.TOMADOR_RESPONSAVEL), cliente: tx(c.TOMADOR_RESPONSAVEL) === '4' ? tomador : null, nome: tomador ? tomador.nome : '', contribuinte: tx(c.IND_IE_TOMADOR) },
+		tomador: { papel: tx(c.TOMADOR_RESPONSAVEL), cliente: tx(c.TOMADOR_RESPONSAVEL) === '4' ? tomador : null, nome: tomador ? tomador.nome : '', uf: tomador ? tomador.uf : '', contribuinte: tx(c.IND_IE_TOMADOR) },
 		retira: tx(c.RETIRA) === 'S', modalidade_frete: tx(c.MODALIDADE_FRETE),
 		servicos: servicos.map((x) => ({ servico: n(x.servico), descricao: x.descricao || '', valor: n(x.valor) })), total: n(c.TOTAL_PRESTACAO_SERVICO),
-		documentos: documentos.map((x) => ({
+		documentos: documentos.filter((x) => !['SUB', 'ANU'].includes(x.tipo)).map((x) => ({
 			nota: n(x.nota), tipo: x.tipo, chave: r.digitos(x.chave), numero: x.numero || '', data_emissao: data(x.emissao), total: n(x.total),
 			emissor: { nome: x.nome || '', cnpj: r.digitos(x.cnpj), ie: x.ie || '', uf: x.uf || '' },
 		})),
@@ -322,7 +379,28 @@ async function paraEdicao(id, ctx) {
 	};
 }
 
+/* ---------- CT-e de origem do complemento e do substituto ---------- */
+
+const hojeIso = () => data(b.agora().data);
+
+/** Confere o CT-e escolhido para complementar (1) ou substituir (3). Devolve { cte, problemas, avisos }. */
+async function lerOrigem(tipo, codigo, { filialLiberada, menos = 0, transaction: tr = null }) {
+	const cte = await paraEdicao(n(codigo), { filialLiberada });
+	const usos = await referencia.usosDoCte(cte.codigo, { chave: cte.chave, menos, transaction: tr });
+	const abertos = tipo === '3' ? (await titulosDoCte(cte.codigo, tr)).filter((x) => x.impede !== 'já foi recebido') : [];
+	return { cte, problemas: referencia.impedimentos(tipo, cte, usos, hojeIso()), avisos: referencia.avisos(tipo, cte, abertos, hojeIso()) };
+}
+
+/** Dados do CT-e de origem para preencher a tela; 422 quando ele não pode ser usado. */
+async function origem(tipo, codigo, { filialLiberada, menos = 0 } = {}) {
+	if (!['1', '3'].includes(tipo)) throw new ErroCadastroCte(422, 'Escolha antes o tipo do CT-e: complemento de valores ou substituição.');
+	const o = await lerOrigem(tipo, codigo, { filialLiberada, menos });
+	if (o.problemas.length) throw new ErroCadastroCte(422, o.problemas.join('<br>'), { erros: o.problemas });
+	return { ...o.cte, avisos: o.avisos, observacao_substituicao: tipo === '3' ? referencia.observacaoPadrao(o.cte) : '' };
+}
+
 module.exports = {
+	lerOrigem, origem, fornecedorPorDocumento, emissorDoCadastro,
 	ErroCadastroCte, exigirEstrutura, opcoes, empresa, municipios: mdfe.municipios, cfops, clientePorDocumento, parte, resolverTomador, nota, xml, parcelas, lerCabecalho, paraEdicao,
 	TRANSACAO_CTE,
 };

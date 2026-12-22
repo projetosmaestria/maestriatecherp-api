@@ -7,6 +7,7 @@ const auditoria = require("../../utils/auditoria");
 const bancoEmpresa = require("../../utils/banco_empresa");
 const modulos = require("../../utils/modulos_cliente");
 const comissao = require("../../services/financeiro/baixa/comissao");
+const situacoesTitulo = require("../../services/financeiro/titulo_situacoes");
 const receber = require("./contas_receber");
 
 /*
@@ -225,7 +226,7 @@ async function lerTitulos(codigos, transaction) {
            cr.ID_PROJETO id_projeto, cr.ID_ATIVIDADE id_atividade, cr.CHAVE_MVTO chave_mvto, cr.AGRUP_DESTINO agrup_destino,
            cr.CONTA_DESCONTO conta_desconto, cr.REPASSE_FINANCEIRO_PROJETOS_ID repasse, TRIM(cr.NUM_BLOQUETO) num_bloqueto, cr.EM_REMESSA em_remessa,
            IF(IFNULL(TRIM(cr.BOLETO_API_ID), '') <> '' OR cr.DATA_REGISTRO_BOLETO_API IS NOT NULL, 'S', 'N') boleto_api,
-           ${data("CARTORIO")} cartorio, ${data("CAUCAO")} caucao, ${data("DATA_PROTESTO_ENT")} protesto, ${data("INADIMPLENCIA")} inadimplencia,
+           ${data("CARTORIO")} cartorio, ${data("CAUCAO")} caucao, IF(${situacoesTitulo.sqlEmProtesto("cr")}, DATE_FORMAT(cr.DATA_PROTESTO_ENT, '%Y-%m-%d'), '') protesto, ${data("INADIMPLENCIA")} inadimplencia,
            IFNULL(cr.PARCELA_ID, 0) parcela_contrato, cr.ACRESCIMO acrescimo,
            (SELECT COUNT(*) FROM ${FIN()}.ct_rateio ra WHERE ra.RECEBER_ID = cr.CODIGO AND ra.PAGAR_ID = 0 AND IFNULL(ra.ORDEM_COMPRA_ID, 0) = 0) rateios
       FROM ${FIN()}.ct_receb cr

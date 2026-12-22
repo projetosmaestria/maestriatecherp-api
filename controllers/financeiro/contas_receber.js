@@ -12,6 +12,7 @@ const colunasGrid = require("../../utils/colunas_grid");
 const filtrosReceber = require("./contas_receber_filtros");
 const acrescimosListagem = require("../../services/financeiro/acrescimos_listagem");
 const exclusaoBoleto = require("../../services/financeiro/cobranca_bancaria/exclusao");
+const { sqlEmProtesto } = require("../../services/financeiro/titulo_situacoes");
 
 /*
  * Financeiro > Contas a receber (ct_receb), refeita no SAX Web com as regras do SAX desktop
@@ -296,6 +297,8 @@ function formatarTitulo(t, c) {
     competencia: competenciaDesktop(t.competencia) || t.competencia || "",
     caucao: dataOuVazio(t.caucao) || null,
     cartorio: dataOuVazio(t.cartorio) || null,
+    protesto: dataOuVazio(t.protesto) || null,
+    perdido: dataOuVazio(t.inadimplencia) || null,
     centro_custo: t.centro_custo,
     plano_financeiro: t.plano_financeiro,
     tipo_recebimento: t.tipo_recebimento,
@@ -452,6 +455,7 @@ module.exports.index = async function (req, res) {
       where, order: ordenacao, raw: true,
       attributes: { include: [[Sequelize.literal("ct_receb.INADIMPLENCIA"), "inadimplencia"], [Sequelize.literal("ct_receb.LINHA_DIGITAVEL"), "linha_digitavel"],
         [Sequelize.literal("ct_receb.DATA_DESCONTO"), "data_desconto"],
+        [Sequelize.literal(`IF(${sqlEmProtesto()}, ct_receb.DATA_PROTESTO_ENT, NULL)`), "protesto"],
         ...extras.map((c) => [Sequelize.literal(catalogoColunas[c].sql), `col_${c}`])] },
     };
     if (limit !== -1) { opcoes.offset = offset; opcoes.limit = limit > 0 ? limit : 100; }
