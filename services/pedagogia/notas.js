@@ -10,7 +10,8 @@
  * - Mínimos: média e frequência do curso para a disciplina (cadastro do curso, curso_disciplina.MEDIA e
  *   PERC_FREQUENCIA), primeiro a linha do pacote da turma; 0 = sem mínimo.
  * - Situação: EM_ANDAMENTO enquanto a disciplina não foi finalizada na turma (Pautas, 1059.04); finalizada:
- *   NOTAS_PENDENTES (falta nota), REPROVADO_FREQUENCIA, REPROVADO_NOTA ou APROVADO.
+ *   NOTAS_PENDENTES (falta nota), REPROVADO_FREQUENCIA, REPROVADO_NOTA ou APROVADO. TRANSFERIDO só na frequência do
+ *   contrato, para a turma de onde o aluno saiu (a situação vale na turma de destino, com a frequência somada).
  */
 
 const SITUACOES = {
@@ -19,6 +20,8 @@ const SITUACOES = {
 	APROVADO: 'Aprovado',
 	REPROVADO_NOTA: 'Reprovado por nota',
 	REPROVADO_FREQUENCIA: 'Reprovado por frequência',
+	// Janela "Frequência e notas" do contrato: a disciplina na turma de onde o aluno saiu por transferência
+	TRANSFERIDO: 'Transferido',
 };
 
 const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v));

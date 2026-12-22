@@ -108253,6 +108253,499 @@
         ]
       }
     },
+    "/turma_transferencia/filtros": {
+      "get": {
+        "tags": [
+          "Pedagogia - Transferências"
+        ],
+        "description": "Campos, operadores, opções (empresas liberadas, cursos, turmas, status do contrato, situação na turma de destino) e filtros prontos do filtro avançado da listagem de transferências.",
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/turma_transferencia/opcoes": {
+      "get": {
+        "tags": [
+          "Pedagogia - Transferências"
+        ],
+        "description": "Listas da tela de transferências: <code>empresas</code> liberadas, <code>cursos</code>, <code>turmas</code> (das empresas liberadas, com o curso e se está encerrada) e <code>status</code> de contrato.",
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/turma_transferencia/contratos": {
+      "get": {
+        "tags": [
+          "Pedagogia - Transferências"
+        ],
+        "description": "Busca do aluno a transferir: contratos ativos em alguma turma das empresas liberadas (nome, CPF, turmas em que está). Sem texto, os mais recentes; com texto, em ordem alfabética. Resposta { total, data }.",
+        "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Nome do aluno, turma ou número do contrato."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer",
+            "description": "Início da página."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "description": "Até 50 (padrão 20)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/turma_transferencia/origens": {
+      "get": {
+        "tags": [
+          "Pedagogia - Transferências"
+        ],
+        "description": "O aluno do contrato e as turmas em que ele está ativo (<code>origens</code>: linha do aluno na turma em <code>controle</code>, turma, curso, pacote, entrada, última aula lançada e horários). 404 se o contrato não existe ou não está em turma das empresas liberadas.",
+        "parameters": [
+          {
+            "name": "contrato",
+            "in": "query",
+            "type": "integer",
+            "required": true,
+            "description": "Contrato."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/turma_transferencia/destinos": {
+      "get": {
+        "tags": [
+          "Pedagogia - Transferências"
+        ],
+        "description": "Turmas que podem receber o aluno: mesmo curso e pacote da origem, não encerradas na data, aceitando matrícula, das empresas liberadas e sem o aluno ativo nelas. Cada uma com horários, última aula lançada (e a diferença de aulas para a origem), alunos e capacidade (<code>lotada</code>), se está no status inicial do parâmetro e quantas aulas já lançadas a partir da data (<code>lancadas_apos</code>). Com <code>dif_aulas</code>, só as turmas a até N aulas da origem (as do status \"Status da turma no início\" sempre entram).",
+        "parameters": [
+          {
+            "name": "controle",
+            "in": "query",
+            "type": "integer",
+            "required": true,
+            "description": "Linha do aluno na turma de origem (GET /origens)."
+          },
+          {
+            "name": "data",
+            "in": "query",
+            "type": "string",
+            "description": "Data da transferência (AAAA-MM-DD); padrão hoje."
+          },
+          {
+            "name": "dif_aulas",
+            "in": "query",
+            "type": "integer",
+            "description": "Diferença máxima de aulas para a origem (0 = todas)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/turma_transferencia/": {
+      "get": {
+        "tags": [
+          "Pedagogia - Transferências"
+        ],
+        "description": "Lista as transferências de alunos entre turmas (das turmas de origem das empresas liberadas): aluno e contrato, curso, turma de origem e de destino, data, observação e a situação do aluno na turma de destino (<code>situacao_destino</code>: ATIVO, TRANSFERIDO, REMOVIDO ou FORA). Alunos removidos de turma não entram. Resposta { total, data }. Filtro avançado inválido: 422.",
+        "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Aluno, turmas, curso, observação ou número do contrato."
+          },
+          {
+            "name": "empresa",
+            "in": "query",
+            "type": "integer",
+            "description": "Empresa da turma de origem."
+          },
+          {
+            "name": "curso",
+            "in": "query",
+            "type": "integer",
+            "description": "Curso."
+          },
+          {
+            "name": "turma_origem",
+            "in": "query",
+            "type": "integer",
+            "description": "Turma de origem."
+          },
+          {
+            "name": "turma_destino",
+            "in": "query",
+            "type": "integer",
+            "description": "Turma de destino."
+          },
+          {
+            "name": "turma",
+            "in": "query",
+            "type": "integer",
+            "description": "Turma de origem ou de destino."
+          },
+          {
+            "name": "contrato",
+            "in": "query",
+            "type": "integer",
+            "description": "Contrato."
+          },
+          {
+            "name": "data_de",
+            "in": "query",
+            "type": "string",
+            "description": "Transferências a partir de (AAAA-MM-DD)."
+          },
+          {
+            "name": "data_ate",
+            "in": "query",
+            "type": "string",
+            "description": "Transferências até (AAAA-MM-DD)."
+          },
+          {
+            "name": "avancado",
+            "in": "query",
+            "type": "string",
+            "description": "Filtro avançado (JSON), com os campos de GET /turma_transferencia/filtros."
+          },
+          {
+            "name": "somente_total",
+            "in": "query",
+            "type": "string",
+            "description": "1 para devolver só a contagem."
+          },
+          {
+            "name": "colunas",
+            "in": "query",
+            "type": "string",
+            "description": "Colunas extras da grid (devolvidas como col_&lt;chave&gt;)."
+          },
+          {
+            "name": "ordem",
+            "in": "query",
+            "type": "string",
+            "description": "Ordenação em JSON: [{&quot;campo&quot;:&quot;data&quot;,&quot;ordem&quot;:&quot;desc&quot;}]. Padrão: mais recentes primeiro."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer",
+            "description": "Início da página."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "description": "Padrão 100; -1 para todos."
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Pedagogia - Transferências"
+        ],
+        "description": "Transfere o aluno: { controle (linha do aluno na turma de origem, de GET /origens), destino (turma), data (AAAA-MM-DD, padrão hoje; não futura, não antes da entrada na origem nem do início da turma de destino já iniciada), obs (motivo, obrigatório, até 5.000), confirmar }. A turma de destino é do mesmo curso e pacote, não encerrada e aceita matrícula. Turma lotada: 409 com <code>precisa_confirmar</code> (reenvie com confirmar). Numa transação: fecha a origem e põe o aluno no destino; <code>avisos</code> quando o destino já tem aulas lançadas a partir da data. 422 com todos os problemas; 403 sem a permissão 1062.02; log na transferência e nas duas turmas.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "controle": {
+                  "example": "any"
+                },
+                "destino": {
+                  "example": "any"
+                },
+                "data": {
+                  "example": "any"
+                },
+                "oreq": {
+                  "example": "any"
+                },
+                "confirmar": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/turma_transferencia/{id}/resumo": {
+      "get": {
+        "tags": [
+          "Pedagogia - Transferências"
+        ],
+        "description": "Prévia da transferência: os dados, os horários da turma de destino, quem transferiu pelo SAX Web e se dá para desfazer (<code>pode_desfazer</code> e <code>impedimentos_desfazer</code>). 404 se não existe ou é de turma de empresa não liberada.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/turma_transferencia/{id}/termo": {
+      "get": {
+        "tags": [
+          "Pedagogia - Transferências"
+        ],
+        "description": "Dados do \"Termo aditivo de transferência ao contrato\": a empresa da turma de origem, o aluno, o contratante (responsável financeiro do contrato ou o próprio aluno), as turmas, o curso e a data. 404 se não existe ou é de turma de empresa não liberada; 403 sem a permissão 1062.05.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/turma_transferencia/{id}": {
+      "get": {
+        "tags": [
+          "Pedagogia - Transferências"
+        ],
+        "description": "Transferência pelo número (a linha do aluno na turma de origem). 404 se não existe ou é de turma de empresa não liberada.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Pedagogia - Transferências"
+        ],
+        "description": "Altera a observação (motivo) da transferência: { obs } (obrigatória, até 5.000). 404 se não existe ou é de turma de empresa não liberada; 422 sem a observação; 403 sem a permissão 1062.03; log com o antes e o depois.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Pedagogia - Transferências"
+        ],
+        "description": "Desfaz uma ou várias transferências (ex.: <code>DELETE /turma_transferencia/3,7</code>): o aluno volta a ficar ativo na turma de origem e sai da de destino. Tudo ou nada: só enquanto o aluno está ativo no destino, sem chamada, nota nem reposição lá; senão 409 com o que impede (<code>bloqueados</code>). 403 sem a permissão 1062.04; log na transferência e nas duas turmas.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/enderecamento/": {
       "get": {
         "description": "",
@@ -109226,6 +109719,9 @@
     },
     {
       "name": "Pedagogia - Sub-pacotes"
+    },
+    {
+      "name": "Pedagogia - Transferências"
     },
     {
       "name": "Pedagogia - Turmas"

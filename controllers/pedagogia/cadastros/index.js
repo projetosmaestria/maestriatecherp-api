@@ -408,6 +408,7 @@ const DEFINICOES = {
 	reposicoes: require('./reposicoes'),
 	presencas: require('./presencas'),
 	avaliacoes: require('./avaliacoes'),
+	transferencias: require('./transferencias'),
 };
 
 const controladores = {};
