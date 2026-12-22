@@ -34,14 +34,14 @@ function urlXkey(nome, variavel) {
 	return /\/banco\/?$/.test(banco) ? banco.replace(/\/banco\/?$/, `/${nome}`) : `${BASE_PADRAO}/${nome}`;
 }
 
-async function postarXkey(url, corpo) {
+async function postarXkey(url, corpo, tempoLimite = 15000) {
 	let resposta;
 	try {
 		resposta = await fetch(url, {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
 			body: JSON.stringify(corpo),
-			timeout: 15000,
+			timeout: tempoLimite,
 		});
 	} catch (erro) {
 		console.error(`[Login Xkey] Falha ao conectar em ${url}:`, erro.code || '', erro.message);
