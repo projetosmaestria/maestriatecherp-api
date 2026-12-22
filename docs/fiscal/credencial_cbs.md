@@ -24,7 +24,7 @@ aqui testada só contra o simulador, à API real da Receita, primeiro na produç
 | 14 | Trocar para **Produção** pede confirmação com o aviso: produção beta da Receita, ferramenta de conferência, não substitui a apuração nem a contestação formal. Grava quem e quando confirmou e entra no log. |
 | 15 | Continua sem webhook (conferência a cada 5 minutos). Se a Receita exigir cadastro do IP de saída, o procedimento entra na doc de implantação. |
 | 16 | Monitor interno da Xkey continua para depois. |
-| 17 | Permissão existente (1052.06, Configurar credencial da Receita); script com versão do desktop (4.4.5.6); simulador, testes, Swagger, wiki (post novo e revisão de 9806, 10385, 10458 e 10536), novidade e artefato. |
+| 17 | Permissão existente (1052.06, Configurar credencial da Receita); script com versão do desktop (4.4.5.7); simulador, testes, Swagger, wiki (post novo e revisão de 9806, 10385, 10458 e 10536), novidade e artefato. |
 
 ## Contrato da API (primeira entrega)
 
@@ -44,7 +44,7 @@ Situações da validação: `EM_ANDAMENTO`, `CONCLUIDA`, `COM_FALHAS`.
 ### Como ficou na primeira entrega (detalhes do contrato)
 
 - Código em `services/fiscal/credencial_cbs/` (teste, gravação, validação, validade, tela); rotas e permissão no controller
-  dos créditos. Script `scripts_banco/script_credencial_cbs.sql` (versão do desktop 4.4.5.6). Sem o script, as rotas novas
+  dos créditos. Script `scripts_banco/script_credencial_cbs.sql` (versão do desktop 4.4.5.7). Sem o script, as rotas novas
   respondem 409 com `sem_script: true` e a gravação da configuração segue como antes (sem o teste ao gravar e sem a
   confirmação da produção).
 - `POST .../testar` responde 200 nos três resultados e acrescenta `gravada` (true quando testou a gravada) e `message`.
