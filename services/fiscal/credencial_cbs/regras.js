@@ -17,6 +17,31 @@ const PASSOS = [
 	{ passo: 'darf_rad', rotulo: 'DARF das notas do fornecedor (RAD)', tabela: 'cbs_darf' },
 ];
 const ROTULOS_PASSO = Object.fromEntries(PASSOS.map((p) => [p.passo, p.rotulo]));
+const PASSOS_DARF = ['darf_pcont', 'darf_rad'];
+/*
+ * Modos da validação (cbs_validacao.MODO, script_credencial_cbs_2). PRODUCAO_LEITURA (decisão 14 da segunda entrega): só
+ * o token e as quatro buscas, nunca DARF (na Produção seria um DARF de verdade); só pelo Acesso restrito e só depois de
+ * uma validação CONCLUIDA na produção restrita da mesma raiz.
+ */
+const MODOS = {
+	PRODUCAO_RESTRITA: { rotulo: 'Produção restrita', ambiente: 'PRODUCAO_RESTRITA', darf: true },
+	PRODUCAO_LEITURA: { rotulo: 'Produção (somente leitura)', ambiente: 'PRODUCAO', darf: false },
+};
+/** Passos do modo, na ordem em que rodam (o modo somente leitura não tem os DARFs, nem como PULADO). */
+const passosDoModo = (modo) => PASSOS.filter((p) => (MODOS[modo] || MODOS.PRODUCAO_RESTRITA).darf || !PASSOS_DARF.includes(p.passo));
+/** O DARF pode ser pedido nesta validação? Só no modo da produção restrita, com a validação e a configuração na produção restrita. */
+const darfPermitido = ({ modo, ambienteValidacao, ambienteAtual }) => (modo || 'PRODUCAO_RESTRITA') === 'PRODUCAO_RESTRITA'
+	&& ambienteValidacao === 'PRODUCAO_RESTRITA' && ambienteAtual === 'PRODUCAO_RESTRITA';
+
+/**
+ * Estimativa mostrada de um passo (decisão 11): a média dos segundos dos passos OK do mesmo passo nas validações
+ * anteriores (media); sem histórico, o tEASegundos da Receita (receita). Devolve { segundos, origem HISTORICO|RECEITA|null }.
+ */
+function estimativa(media, receita) {
+	if (Number(media) > 0) return { segundos: Math.round(Number(media)), origem: 'HISTORICO' };
+	if (Number(receita) > 0) return { segundos: Number(receita), origem: 'RECEITA' };
+	return { segundos: null, origem: null };
+}
 // Um passo que a Receita não conclui nesse tempo falha por tempo
 const LIMITE_HORAS = 6;
 const MAX_RESPOSTA = 4 * 1024 * 1024;
@@ -94,6 +119,6 @@ function avisarValidade({ validade, avisada, hoje }) {
 }
 
 module.exports = {
-	RESULTADOS, SITUACOES_VALIDACAO, SITUACOES_PASSO, PASSOS, ROTULOS_PASSO, LIMITE_HORAS, MAX_RESPOSTA, DIAS_AVISO_VALIDADE, AVISO_PRODUCAO,
-	classificar, situacaoFinal, limparResposta, respostaRelatorio, mensagemConcluido, avisarValidade, corte,
+	RESULTADOS, SITUACOES_VALIDACAO, SITUACOES_PASSO, PASSOS, ROTULOS_PASSO, PASSOS_DARF, MODOS, LIMITE_HORAS, MAX_RESPOSTA, DIAS_AVISO_VALIDADE, AVISO_PRODUCAO,
+	passosDoModo, darfPermitido, estimativa, classificar, situacaoFinal, limparResposta, respostaRelatorio, mensagemConcluido, avisarValidade, corte,
 };
