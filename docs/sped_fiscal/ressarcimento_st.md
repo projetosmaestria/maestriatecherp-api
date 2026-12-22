@@ -1,7 +1,8 @@
 # Ressarcimento de ICMS ST (etapa 4b)
 
 Recupera o ICMS próprio e o ST pagos na compra quando a mercadoria sai para outra UF e nos demais casos previstos.
-22/12/2026, sem chamado: Refatoração. Entrega 1 (banco e cálculo) pronta; sem rota nem tela.
+22/12/2026, sem chamado: Refatoração. Entregas 1 (banco e cálculo) e 2 (rotas, permissão e tela) prontas;
+faltam a 3 (C176 e E111 no SPED) e a 4 (wiki e novidade).
 
 ## Decisões (22/12/2026)
 
@@ -35,6 +36,17 @@ Recupera o ICMS próprio e o ST pagos na compra quando a mercadoria sai para out
 - **Mês**: refeito por inteiro. Mudar um mês ou uma compra marca como desatualizados os abertos que dependem dele. Só fecha
   em ordem, atualizado e sem pendência; mês seguinte fechado impede mudar o anterior.
 
+## Rotas e tela
+
+- API `/contabil_ressarcimento_st` (`routes/contabil/ressarcimento_st.js`); leitura em `consulta.js`, cálculo e gravação em
+  `index.js`. Tela do front: `accounting/ressarcimento_st` (listagem por empresa e mês, e a página de cada apuração).
+- Permissão **1066**: .01 Consultar, .02 Apurar e informar o valor da compra, .03 Fechar e reabrir, .04 Relatórios. Não há
+  exclusão: a apuração é refeita.
+- Situação mostrada é calculada: `DESATUALIZADA`, `PENDENTE`, `PRONTA` ou `FECHADA`.
+- Compra ligada a um item com **quantidade 0** em `ressarcimento_st_consumo` = falta o valor dela; é a lista "Compras sem o
+  valor do ST". Informar o valor só marca para refazer os meses abertos ligados àquela compra.
+- `ressarcimento_st_saxweb` ainda não aparece nos parâmetros da empresa: só terá efeito na entrega 3.
+
 ## Limites
 
 - Devolução de cliente não reduz o valor calculado: só gera aviso.
@@ -49,5 +61,6 @@ Recupera o ICMS próprio e o ST pagos na compra quando a mercadoria sai para out
 
 ## Testes
 
-- `npx jest test/contabil/ressarcimento_st.test.js` (regras e XML).
+- `npx jest test/contabil/ressarcimento_st.test.js` (regras e XML) e `ressarcimento_st_controller.test.js` (permissões e erros).
 - `INTEGRACAO_PREFIXO=itressarc npm run test:integracao -- test/integracao/ressarcimento_st` (MySQL, bancos descartáveis).
+- Dados fictícios do demo: `node demo/dados/ressarcimento_st.js` (um mês fechado e outro com pendências).

@@ -27,7 +27,8 @@ const pagina = (q, padrao) => {
 };
 const lista = (v, validos) => String(v || '').split(',').map((x) => x.trim().toUpperCase()).filter((x) => validos[x]);
 
-const FROM = `${PRI}.ressarcimento_st_apuracao a
+// Função: o banco é o da empresa da requisição, não o de quando o arquivo carrega
+const FROM = () => `${PRI}.ressarcimento_st_apuracao a
 	LEFT JOIN ${PRI}.empresas e ON e.FILIAL = a.FILIAL
 	LEFT JOIN ${PUB}.cad_vend ua ON ua.CODIGO = a.ID_USUARIO
 	LEFT JOIN ${PUB}.cad_vend uf ON uf.CODIGO = a.ID_USUARIO_FECHAMENTO`;
@@ -94,18 +95,18 @@ async function listar(req, q = {}) {
 		}
 	}
 	const condicao = where.join(' AND ');
-	const [s] = await b.consultar(`SELECT COUNT(*) total, COALESCE(SUM(a.VALOR_TOTAL), 0) valor, COALESCE(SUM(a.PENDENTES), 0) pendentes FROM ${FROM} WHERE ${condicao}`, repl);
+	const [s] = await b.consultar(`SELECT COUNT(*) total, COALESCE(SUM(a.VALOR_TOTAL), 0) valor, COALESCE(SUM(a.PENDENTES), 0) pendentes FROM ${FROM()} WHERE ${condicao}`, repl);
 	const total = n(s.total);
 	if (String(q.somente_total) === '1') return { total };
 	const catalogo = filtros.colunas();
 	const extras = q.colunas ? colunasGrid.colunasValidas(catalogo, q.colunas).filter((c) => catalogo[c].sql) : [];
-	const linhas = await b.consultar(`SELECT ${SELECT}${colunasGrid.selectExtra(catalogo, extras)} FROM ${FROM} WHERE ${condicao}
+	const linhas = await b.consultar(`SELECT ${SELECT}${colunasGrid.selectExtra(catalogo, extras)} FROM ${FROM()} WHERE ${condicao}
 		ORDER BY ${ordenacao(q.ordem, ORDENACOES, extras, `${SQL.PERIODO} DESC, a.FILIAL`)}${pagina(q, 100)}`, repl);
 	return { total, totais: { valor: r2(s.valor), pendentes: n(s.pendentes) }, data: linhas.map(formatar) };
 }
 
 async function lerOuFalhar(req, id) {
-	const [l] = await b.consultar(`SELECT ${SELECT} FROM ${FROM} WHERE a.ID = :id`, { id: n(id) });
+	const [l] = await b.consultar(`SELECT ${SELECT} FROM ${FROM()} WHERE a.ID = :id`, { id: n(id) });
 	if (!l || !(await filiais.liberada(req, n(l.filial)))) throw new ErroRessarcimento('nao_encontrado', 'Apuração não encontrada ou de empresa não liberada para você.');
 	return formatar(l);
 }
