@@ -232,6 +232,16 @@ function recalcular(ctx, novoCusto, { tabelas = null, precosManuais = {}, linhas
 	return [...resultado.values()];
 }
 
+/**
+ * Separa as linhas em que o recálculo zeraria um preço que existe (margem de 100 % ou mais numa tabela que ajusta o
+ * preço): elas ficam como estão. O desktop grava zero; aqui a compra não apaga preço de venda. Puro.
+ * @returns {{gravar:Array<object>, mantidas:Array<object>}}
+ */
+function semZerarPreco(novas) {
+	const zera = (n) => n.antes.preco > 0 && !(n.depois.preco > 0);
+	return { gravar: novas.filter((n) => !zera(n)), mantidas: novas.filter(zera) };
+}
+
 /** Atualiza os descontos máximos (descmax_prod) do produto nas tabelas informadas, pelo preço já gravado. */
 async function atualizarDescontos(ctx, precosPorTabela, transaction) {
 	const destino = ctx.alvo === 'grade' ? 'descmax_grade' : 'descmax_prod';
@@ -532,7 +542,7 @@ async function trocarMargensProduto({ produto, tabela, margens }, { transaction 
 
 module.exports = {
 	gravarDescontoMaximo, trocarMargensProduto, dataTexto,
-	contexto, recalcular, gravar, registrarLog, atualizarDescontos, configuracao,
+	contexto, recalcular, semZerarPreco, gravar, registrarLog, atualizarDescontos, configuracao,
 	gravarPrecoManual, criarLinhasTabela, duplicarTabela, excluirVinculosTabela, excluirPrecosProduto,
 	duplicarPrecosProduto, desvincularUnidade, gravarPrecoGrade, excluirPrecosGrade, gravarLinhasTabela, VINCULOS_TABELA,
 };

@@ -39,7 +39,7 @@ jest.mock('../../services/fiscal/tributacao/nota', () => ({
 	gravarTributos: jest.fn(async () => ({ total: 0, totais: {}, avisos: [] })),
 }));
 jest.mock('../../models/financeiro/vend_nf', () => ({ create: jest.fn() }));
-jest.mock('../../services/precos', () => ({ bloqueio: { transacaoConfere: () => false, conferir: jest.fn(async () => []), marcarPelaNota: jest.fn(async () => []) } }));
+jest.mock('../../services/precos', () => ({ notaEntrada: { querAtualizarMedio: () => true, recalculaMedio: () => false, aplicar: jest.fn(async () => ({ produtos: [], avisos: [] })) }, bloqueio: { transacaoConfere: () => false, conferir: jest.fn(async () => []), marcarPelaNota: jest.fn(async () => []) } }));
 jest.mock('../../services/estoque/movimento', () => ({
 	movimentar: jest.fn(async () => ({ codigo: 1, lotes: [{ lote_serie: 41, quantidade: 1 }, { lote_serie: 42, quantidade: 1 }] })),
 	estornarVarios: jest.fn(async () => {}),

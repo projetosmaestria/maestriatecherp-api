@@ -19,6 +19,7 @@ const bancoEmpresa = require('../../utils/banco_empresa');
 const tetoGastos = require('./teto_gastos');
 const composicaoDespesa = require('../vendas/composicao_despesa');
 const balanco = require('../estoque/balanco');
+const { chaveValida, dadosDaChave } = require('../../utils/leitura_comprovante');
 
 /*
  * Gravação do faturamento (POST /faturamentos) numa única transação: cabeçalho (cad_nf), número na
@@ -32,6 +33,9 @@ const balanco = require('../estoque/balanco');
  * Desde a etapa 2 do faturamento de saída (decisões 4 e 7 de 05/12/2026, docs/faturamento_saida/02_nota_saida_manual.md):
  * o número segue a configuração da série pela rotina única (nota_nucleo.numeroDaSerie: NUM_AUTO, REPETIR, série de
  * terceiros por fornecedor; número repetido = 409) e o balanço/corretor de estoque é conferido nos itens que movimentam.
+ * Desde 22/12/2026 (docs/nota_entrada/01_levantamento.md, entrega 1): a compra atualiza último custo, última compra,
+ * fornecedor do produto e custo médio (services/precos/nota_entrada.js), e a nota aceita a data de emissão e a chave da
+ * NF-e do fornecedor.
  */
 
 class ErroValidacao extends Error {
@@ -51,9 +55,51 @@ class ErroPermissao extends Error {
 }
 const PERMISSAO_TRIBUTOS_DIGITADOS = { codigo: '033.19', nome: 'Alterar tributos do Faturamento' };
 
+const PERMISSAO_DATA_EMISSAO = { codigo: '032.02', nome: 'Alterar Data de Emissão', entrada: true };
+
+/** Chave de acesso já lançada em outra nota da empresa (409). */
+class ErroChaveRepetida extends Error {
+    constructor(nota) {
+        super(`A chave da NF-e já foi lançada nesta empresa na nota nº ${nota.NUMERO_NF} (código ${nota.CODIGO}).`);
+        this.status = 409;
+    }
+}
+
 const P = () => bancoEmpresa.prefixo();
 const pad2 = (n) => String(n).padStart(2, '0');
 const { hojeLocal, numero, inteiro, dataIso, arred, gravarItem, numeroDaSerie, ErroNumeracao } = require('./nota_nucleo');
+
+/**
+ * Data de emissão e chave da NF-e do fornecedor. Pura: { dataEmissao, chave, erros, avisos }.
+ * A chave só vale na série de terceiros (na própria quem gera é a transmissão) e tem de ser do modelo da série e do
+ * número da nota; CNPJ diferente do fornecedor só avisa (nota avulsa, filial do fornecedor).
+ */
+function conferirDocumento(corpo, { serie, fornecedor, hoje }) {
+    const erros = [];
+    const avisos = [];
+    const informada = String(corpo.data_emissao || '').trim();
+    const dataEmissao = informada ? dataIso(informada) : hoje;
+    const entrada = dataIso(corpo.dt_saida_entrada) || hoje;
+    if (!dataEmissao) erros.push('Data de emissão inválida.');
+    else if (dataEmissao > hoje) erros.push('A data de emissão não pode ser maior que a data de hoje.');
+    else if (dataEmissao > entrada && informada) erros.push('A data de emissão não pode ser maior que a data de entrada.');
+
+    const chave = String(corpo.chave_nfe || '').replace(/\D/g, '');
+    if (chave) {
+        const d = dadosDaChave(chave);
+        const modelo = String((serie && serie.modelo) || '').trim();
+        const numeroNota = parseInt(corpo.numero_nf, 10) || 0;
+        const cnpj = String((fornecedor && fornecedor.cnpj) || '').replace(/\D/g, '');
+        if (!chaveValida(chave)) erros.push('Chave da NF-e inválida: confira os 44 dígitos.');
+        else if (serie && String(serie.origem || '').trim().toUpperCase() !== 'T') erros.push('A chave da NF-e só é informada em série de terceiros: na série própria ela é gerada na transmissão.');
+        else {
+            if (modelo && modelo !== d.modelo) erros.push(`A chave é de um documento modelo ${d.modelo} e a série escolhida é do modelo ${modelo}.`);
+            if (numeroNota && String(numeroNota) !== d.numero) erros.push(`A chave é da nota nº ${d.numero} e o número informado é ${numeroNota}.`);
+            if (cnpj.length === 14 && cnpj !== d.cnpj) avisos.push('O CNPJ da chave da NF-e é diferente do CNPJ do fornecedor da nota.');
+        }
+    }
+    return { dataEmissao, chave, erros, avisos };
+}
 
 async function existe(Model, codigo, extra = {}) {
     return Model.findOne({ where: { codigo, ...extra }, attributes: ['codigo'] });
@@ -102,6 +148,9 @@ async function preparar(corpo) {
         const [plano] = await db_principal.query(`SELECT CODIGO FROM ${P()}_principal.plano_financeiro WHERE CODIGO = :c`, { type: QueryTypes.SELECT, replacements: { c: centroCusto } });
         if (!plano) erros.push(`Plano financeiro ${centroCusto} não encontrado.`);
     }
+
+    const documento = conferirDocumento(corpo, { serie: serieReg, fornecedor, hoje: hojeLocal().data });
+    erros.push(...documento.erros);
 
     // Itens
     const itensCorpo = Array.isArray(corpo.itens) ? corpo.itens : null;
@@ -234,7 +283,7 @@ async function preparar(corpo) {
     }
 
     if (erros.length) throw new ErroValidacao(erros);
-    return { filial, serie, serieReg, transacao, cliFor, codigoCliFor, fornecedor, vendedor, centroCusto, itens, itensCorpo, parcelas, geraFinanceiro, empresa, casasQtde, indice, outrasDespesas };
+    return { filial, serie, serieReg, transacao, cliFor, codigoCliFor, fornecedor, vendedor, centroCusto, itens, itensCorpo, parcelas, geraFinanceiro, empresa, casasQtde, indice, outrasDespesas, documento };
 }
 
 async function gravarParcelas({ nf, dados, corpo, origemApp, hoje, transaction }) {
@@ -294,6 +343,11 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
         && !(await helper.verificarPermissao(PERMISSAO_TRIBUTOS_DIGITADOS.codigo, usuarioId))) {
         throw new ErroPermissao('digitar os tributos dos itens do faturamento', PERMISSAO_TRIBUTOS_DIGITADOS);
     }
+    // Data de emissão diferente de hoje na nota de entrada: 032.02, como o desktop
+    if (dados.documento.dataEmissao !== hoje.data && String(dados.transacao.ent_sai || '').toUpperCase() === 'E'
+        && !(await helper.verificarPermissao(PERMISSAO_DATA_EMISSAO.codigo, usuarioId))) {
+        throw new ErroPermissao('alterar a data de emissão da nota de entrada', PERMISSAO_DATA_EMISSAO);
+    }
     // Teto de gastos das parcelas de fornecedor (NF.pas: só com financeiro e CLI_FOR = 'F'); passar do teto exige 115.22
     if (dados.geraFinanceiro && dados.cliFor === 'F' && dados.parcelas.length) {
         await tetoGastos.exigir(req, dados.parcelas.map((p) => ({
@@ -328,10 +382,10 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
     // Campos do cabeçalho (o model ignora o que não for coluna de cad_nf)
     const cabecalho = { ...corpo };
     const numeroInformado = corpo.numero_nf;
-    ['codigo', 'itens', 'tributos', 'contas_pagar', 'origem', 'numero_nf', 'composicao_despesas'].forEach((c) => delete cabecalho[c]);
+    ['codigo', 'itens', 'tributos', 'contas_pagar', 'origem', 'numero_nf', 'composicao_despesas', 'chave_nfe', 'atualizar_custo_medio'].forEach((c) => delete cabecalho[c]);
     Object.assign(cabecalho, {
         filial: dados.filial, serie: dados.serie, transacao: dados.transacao.codigo, cli_for: dados.cliFor,
-        codigo_cli_for: dados.codigoCliFor, data_cadastro: hoje.data, data_emissao: hoje.data,
+        codigo_cli_for: dados.codigoCliFor, data_cadastro: hoje.data, data_emissao: dados.documento.dataEmissao,
         dt_saida_entrada: dataIso(corpo.dt_saida_entrada) || hoje.data, hora_saida_entrada: hoje.hora, situacao_nfe: 'N',
         base_icms: numero(corpo.base_icms) || 0, valor_icms: numero(corpo.valor_icms) || 0,
         depart: inteiro(corpo.depart) || 0, centro_custo: dados.centroCusto || 0,
@@ -379,7 +433,23 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
         }
         cabecalho.numero_nf = numeracao.numero;
 
+        // Chave já lançada na mesma empresa (nota não cancelada): a mesma nota do fornecedor não entra duas vezes
+        const { chave } = dados.documento;
+        if (chave) {
+            const [repetida] = await db_principal.query(`SELECT CODIGO, NUMERO_NF FROM ${P()}_principal.cad_nf
+                WHERE CHAVE_NFE = :chave AND FILIAL = :filial AND CANCELADA <> 'S' LIMIT 1`, {
+                type: QueryTypes.SELECT, replacements: { chave, filial: dados.filial }, transaction,
+            });
+            if (repetida) throw new ErroChaveRepetida(repetida);
+        }
+
         const nf = await Faturamento.create(cabecalho, { transaction });
+
+        if (chave) {
+            await db_principal.query(`UPDATE ${P()}_principal.cad_nf SET CHAVE_NFE = :chave WHERE CODIGO = :codigo`, {
+                type: QueryTypes.UPDATE, replacements: { chave, codigo: nf.codigo }, transaction,
+            });
+        }
 
         // Outras despesas da nota (colunas fora do model) e a composição (desp_fatur)
         if (dados.outrasDespesas) {
@@ -395,7 +465,7 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
             await VendNf.create({ cod_nf: nf.codigo, vendedor: cabecalho.vendedor_id, seq: 1 }, { transaction });
         }
 
-        const avisos = [];
+        const avisos = [...dados.documento.avisos];
         for (let i = 0; i < dados.itens.length; i++) {
             const g = await gravarItem({ nf, item: dados.itens[i], indice: i, transacao: dados.transacao, setor, hoje, transaction, req, filial: dados.filial, casasQtde: dados.casasQtde, indiceCusto: dados.indice, fornecedor: dados.cliFor === 'F' ? dados.codigoCliFor : 0, despesas: dados.outrasDespesas ? dados.outrasDespesas.itens[i] : null });
             avisos.push(...g.avisos);
@@ -422,12 +492,22 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
         }
 
         // Nota de entrada de compra: a transação configurada para bloquear marca o produto para recálculo (services/precos/bloqueio.js)
-        const bloqueados = await precos.bloqueio.marcarPelaNota(dados.itens, dados.transacao, { transaction });
+        // Quem respondeu que não atualiza o custo médio também não bloqueia o produto (NF.pas l. 32305); o custo manual bloqueia sempre
+        const atualizarMedio = precos.notaEntrada.querAtualizarMedio(dados.transacao, corpo.atualizar_custo_medio);
+        const bloqueados = !atualizarMedio && precos.notaEntrada.recalculaMedio(dados.transacao)
+            ? [] : await precos.bloqueio.marcarPelaNota(dados.itens, dados.transacao, { transaction });
+
+        // Último custo, última compra, fornecedor do produto e custo médio pela regra da transação (depois dos tributos)
+        const custos = await precos.notaEntrada.aplicar({
+            nota: nf.codigo, itens: dados.itens, transacao: dados.transacao, fornecedor: dados.cliFor === 'F' ? dados.codigoCliFor : 0,
+            dataEntrada: cabecalho.dt_saida_entrada, bloqueados, atualizarMedio,
+        }, { transaction, usuario: Number(usuarioId) || 0 });
+        avisos.push(...custos.avisos);
 
         const parcelas = dados.geraFinanceiro ? await gravarParcelas({ nf, dados, corpo, origemApp, hoje, transaction }) : [];
         if (tributos) nf.total_nf = tributos.total;
-        return { nf, parcelas, itensGravados: dados.itens.length, geraFinanceiro: dados.geraFinanceiro, transacao: dados.transacao, bloqueados, avisos, tributos: tributos ? tributos.totais : null };
+        return { nf, parcelas, itensGravados: dados.itens.length, geraFinanceiro: dados.geraFinanceiro, transacao: dados.transacao, bloqueados, avisos, tributos: tributos ? tributos.totais : null, custos: custos.produtos, chave };
     });
 }
 
-module.exports = { gravar, gravarParcelas, ErroValidacao, ErroPermissao, ErroNumeracao, ErroTetoGastos: tetoGastos.ErroTetoGastos };
+module.exports = { gravar, gravarParcelas, conferirDocumento, ErroValidacao, ErroPermissao, ErroChaveRepetida, ErroNumeracao, ErroTetoGastos: tetoGastos.ErroTetoGastos };

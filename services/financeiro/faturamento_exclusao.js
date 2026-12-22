@@ -8,6 +8,7 @@ const estornoPedido = require('../vendas/faturar_pedido/estorno');
 const credito = require('./baixa/credito');
 const creditoFornecedor = require('./baixa/credito_fornecedor');
 const wms = require('../estoque/wms_nota');
+const precos = require('../precos');
 
 /*
  * Exclusão de faturamentos (DELETE /faturamentos/:ids), tudo ou nada.
@@ -38,6 +39,8 @@ const wms = require('../estoque/wms_nota');
  * WMS (20/12/2026, docs/ordem_faturamento/03_recebimentos_cancelar.md): com ATIVAR_RECURSOS_WMS = 'S', o endereçamento
  * da nota no armazém (amz_historico) é desfeito na mesma transação, como o desktop ao excluir a nota (ConsNF.pas
  * l. 5081-5160) e ao estornar a ordem (OrdensFatur.pas l. 331-360) — services/estoque/wms_nota.js.
+ * Custos (22/12/2026, docs/nota_entrada/01_levantamento.md): a nota de entrada que atualizou o custo dos produtos volta o
+ * custo de antes, se ele não mudou depois dela (services/precos/nota_entrada.js); se mudou, a nota não é excluída.
  */
 
 const P = () => bancoEmpresa.prefixo();
@@ -50,7 +53,6 @@ const SITUACOES = { T: 'transmitida (aguardando a Receita)', P: 'pendente na Rec
 /* Vínculos da nota que impedem a exclusão: [banco, tabela, coluna, descrição, condição extra] */
 const VINCULOS_NOTA = [
     ['principal', 'mvto_saldos', 'CHAVE_MVTO', 'movimento de saldo dos produtos'],
-    ['principal', 'historico_custo_produto', 'FATURAMENTO_ID', 'atualização do custo dos produtos'], // precos-somente-leitura: só confere uso (a nota com custo atualizado não é excluída)
     ['principal', 'margem_mvto_prod', 'CHAVE_MVTO', 'margem dos produtos'],
     ['principal', 'mvto_custo_inventario', 'CHAVE_MVTO', 'custo do inventário'],
     ['principal', 'mvto_produtos_espelho', 'CHAVE_MVTO', 'espelho da nota'],
@@ -149,6 +151,7 @@ async function existentes() {
 }
 
 const nomeTabela = (banco, tabela) => `${P()}_${banco}.${tabela}`;
+const TABELA_HISTORICO_CUSTO = () => nomeTabela('principal', 'historico_custo_produto').toLowerCase(); // precos-somente-leitura: só confere se a tabela existe
 
 async function lerNotas(ids) {
     return consultar(`
@@ -226,6 +229,12 @@ async function motivosDaNota(nota, titulos) {
             { codigo: nota.codigo }
         );
         if (linha) { motivos.push(descricao); vistos.add(descricao); }
+    }
+
+    // Custo dos produtos atualizado pela nota: só sai se der para voltar ao custo de antes
+    if (tabelas.has(TABELA_HISTORICO_CUSTO())) {
+        const custo = await precos.notaEntrada.motivoParaNaoDesfazer(nota.codigo);
+        if (custo) motivos.push(custo);
     }
 
     // Crédito do cliente gerado pela nota: sai com ela, salvo se já foi usado numa baixa
@@ -391,6 +400,12 @@ async function excluir(notas, { req } = {}) {
     const armazem = { linhas: 0, logs: [], avisos: [] };
 
     await db_principal.transaction(async (transaction) => {
+        // Custos: da nota mais nova para a mais antiga, para cada uma voltar ao custo que encontrou
+        if (tabelas.has(TABELA_HISTORICO_CUSTO())) {
+            for (const nota of [...notas].sort((a, b) => Number(b.codigo) - Number(a.codigo))) {
+                nota.custos = await precos.notaEntrada.desfazer(nota.codigo, { transaction, usuario: Number(req && req.userId) || 0 });
+            }
+        }
         for (const nota of notas) {
             await devolverEstoque(nota.codigo, transaction, req);
             // WMS: endereçamento da nota no armazém desfeito (só com o recurso ligado e histórico da nota)
@@ -470,6 +485,13 @@ async function auditar(req, notas, { logNf = LOG_NF_EXCLUSAO, descricaoNota = de
             },
             descricao: descricaoNota(nota),
         });
+        // Custos dos produtos que voltaram ao valor de antes da nota
+        for (const p of nota.custos || []) {
+            await auditoria.registrar(req, {
+                tabela: 'cad_prod', entidade: 'Produto', registroId: p.produto, acao: 'A', rotulos: precos.notaEntrada.ROTULOS,
+                antes: p.antes, depois: p.depois, descricao: `${p.descricao || ''} - custos de antes do faturamento ${descricaoNota(nota)} excluído`,
+            });
+        }
         for (const titulo of nota.titulos) {
             const preservado = Number(titulo.preservar);
             await auditoria.registrar(req, {

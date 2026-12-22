@@ -39,6 +39,9 @@ Corpo (campos existentes continuam valendo; novos em **negrito**):
   "cli_for": "F",
   "codigo_cli_for": 845,
   "dt_saida_entrada": "2026-10-28",
+  "data_emissao": "2026-10-25",      // **novo, opcional**: emissão da nota do fornecedor (padrão: hoje)
+  "chave_nfe": "3526...",            // **novo, opcional**: chave da NF-e do fornecedor (44 dígitos)
+  "atualizar_custo_medio": "S",      // **novo, opcional**: resposta da pergunta da transação (S/N)
   "depart": 4,                       // centro de custo (opcional)
   "centro_custo": 210,               // plano financeiro
   "setor_id": 1,                     // setor de estoque dos itens
@@ -94,6 +97,13 @@ Regras:
   `mvto_produtos.OUTRAS_DESP/DESP_ADUAN/IOF`; o total da nota (calculado quando `total_nf` não vem) soma as outras
   despesas; a composição fica em `desp_fatur` (só as de valor maior que zero). Exige itens com valor. Sem os campos,
   nada muda.
+- **Emissão e chave** (desde 22/12/2026): `data_emissao` até hoje e até a data de entrada (422); diferente de hoje exige
+  `032.02` (403). `chave_nfe` só em série de terceiros (`ORIGEM = 'T'`), com dígito verificador, modelo e número da nota
+  conferidos (422); já lançada na mesma empresa: 409 com `campo: "chave_nfe"`. CNPJ diferente do fornecedor só avisa.
+- **Custos** (desde 22/12/2026): transação de compra de entrada atualiza, na mesma transação, custo médio, último custo,
+  última compra, fornecedor do produto e preços por tabela, pelas regras da transação (`docs/nota_entrada/01_levantamento.md`).
+  `atualizar_custo_medio: "N"` só vale quando a transação pergunta (`PERGUNTAR_ATUALIZAR_CUSTO_MEDIO = 'S'`). Os produtos
+  recalculados voltam em `custos_atualizados`.
 - **Financeiro**: as parcelas de `contas_pagar` só são gravadas se a transação tiver `GERA_FINANCEIRO = 'S'`.
   Caso contrário são ignoradas e a resposta traz `financeiro_gerado: false`.
   Cada parcela: `valor > 0`, `vencimento` (AAAA-MM-DD) e `parcela` obrigatórios. Os demais campos (filial, fornecedor,
@@ -116,6 +126,7 @@ Resposta 200: o cabeçalho gravado (como hoje, `numero_nf` em texto) mais:
   "whatsapp": { "agendado": true },
   "total_nf": 112.5,
   "tributos": { "BASE_ICMS": 100, "VALOR_ICMS": 12, "VALOR_IPI": 5, "TOTAL_NF": 112.5, "...": "..." },
+  "custos_atualizados": [ { "produto": 1001, "descricao": "...", "custo_medio_anterior": 48.1, "custo_medio": 49.02 } ],
   "avisos": [] }
 ```
 
@@ -201,7 +212,7 @@ estoque em `prod_setor` pela regra do lançamento), `mvto_tributos`, `obs_mvto_p
 `nota_fiscal_comunicacoes`, `cad_nf_fotos` (e os arquivos), `whatsapp_aprovacao_pagamento` e os títulos em aberto
 (`ct_pagar`/`ct_receb` com `CHAVE_MVTO` da nota). Bloqueiam a nota (409, `bloqueados: ["nº 1532 (empresa 1, série 3):
 motivos"]`, **nada** é excluído): NF-e diferente de não transmitida/rejeitada, título pago ou com baixa/caixa/crédito/
-cheque/cobrança/anexo, serviços, lotes/séries, saldos, custo, comissões, contabilização, CT-e/MDF-e, GNRE, SPED,
+cheque/cobrança/anexo, serviços, lotes/séries, saldos, custo que mudou depois da nota, comissões, contabilização, CT-e/MDF-e, GNRE, SPED,
 etiquetas e integrações (lista em `services/financeiro/faturamento_exclusao.js`). Esses casos são excluídos pelo
 SAX desktop. Auditoria `E` da nota (`cad_nf`) e de cada título excluído. O número da série não volta.
 

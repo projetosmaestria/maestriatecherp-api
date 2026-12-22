@@ -12,6 +12,7 @@ const Transacoes = require("../../models/geral/transacoes");
 const helper = require("../../utils/helper.util");
 const FaturamentoService = require("../../services/financeiro/faturamento");
 const FaturamentoEntrada = require("../../services/financeiro/faturamento_entrada");
+const precos = require("../../services/precos");
 const ContasPagarService = require("../../services/financeiro/contas_pagar");
 const WhatsappAprovacao = require("../../services/financeiro/whatsapp_aprovacao");
 const FaturamentoFotos = require("./faturamento_fotos");
@@ -39,7 +40,7 @@ const LOG_NF = {
     codigo_cli_for: "Código do cliente/fornecedor", dt_saida_entrada: "Data de entrada/saída", depart: "Centro de custo",
     centro_custo: "Plano financeiro", vendedor_id: "Vendedor/comprador", total_produtos: "Total dos produtos",
     desc_prod: "Desconto", total_nf: "Total da nota", observacoes: "Observações", itens: "Itens", parcelas: "Parcelas",
-    origem: "Origem",
+    origem: "Origem", chave_nfe: "Chave da NF-e", emissao: "Data de emissão",
   },
   ignorar: ["hora_saida_entrada", "data_emissao", "situacao_nfe", "val_prod_manip", "base_icms", "valor_icms", "endereco_cli_for",
     "numero_cli_for", "complemento_cli_for", "bairro_cli_for", "cidade_cli_for", "estado_cli_for", "cep_cli_for",
@@ -669,7 +670,7 @@ module.exports.create = async function (req, res) {
         const origemApp = String(req.body.origem || '').toUpperCase() === 'APP';
         if (origemApp) req.origemAuditoria = 'APP';
 
-        const { nf, parcelas, itensGravados, geraFinanceiro, bloqueados, avisos, tributos } = await FaturamentoEntrada.gravar(req.body, { usuarioId: req.userId, origemApp, req });
+        const { nf, parcelas, itensGravados, geraFinanceiro, bloqueados, avisos, tributos, custos, chave } = await FaturamentoEntrada.gravar(req.body, { usuarioId: req.userId, origemApp, req });
 
         // Auditoria: inclusão da nota e de cada título gerado
         const plano = nf.get({ plain: true });
@@ -678,10 +679,12 @@ module.exports.create = async function (req, res) {
             depois: {
                 ...plano, observacoes: decodificarBlob(plano.observacoes),
                 itens: itensGravados ? `${itensGravados} item(ns)` : '', parcelas: parcelas.length ? `${parcelas.length} parcela(s)` : '',
-                origem: origemApp ? 'Aplicativo' : '',
+                origem: origemApp ? 'Aplicativo' : '', chave_nfe: chave, emissao: plano.data_emissao,
             },
             descricao: `nº ${nf.numero_nf}`,
         });
+        // Custos dos produtos alterados pela compra (é também de onde a exclusão da nota tira o custo de antes)
+        for (const registro of precos.notaEntrada.auditorias(nf.codigo, nf.numero_nf, custos)) await auditoria.registrar(req, registro);
         for (const p of parcelas) {
             await auditoria.registrar(req, {
                 tabela: 'ct_pagar', entidade: 'Conta a pagar', registroId: p.codigo, acao: 'I',
@@ -721,6 +724,10 @@ module.exports.create = async function (req, res) {
             whatsapp,
             // Produtos que a transação bloqueou para recálculo de preço (Compras > Custos e preços > Desbloqueio de produtos)
             produtos_bloqueados: bloqueados || [],
+            // Produtos com custo médio recalculado pela nota: [{ produto, descricao, custo_medio_anterior, custo_medio }]
+            custos_atualizados: custos.filter((c) => c.medio).map((c) => ({
+                produto: c.produto, descricao: c.descricao, custo_medio_anterior: c.antes.custo_medio, custo_medio: c.depois.custo_medio,
+            })),
             // Avisos que não impedem a gravação: lote vencido na saída, validade diferente do lote já cadastrado e o
             // rastro da NF-e que precisa ser informado pelo SAX desktop (services/financeiro/rastreabilidade_nfe.js)
             avisos: avisos || [],
@@ -730,7 +737,16 @@ module.exports.create = async function (req, res) {
         });
     } catch (error) {
         if (error instanceof FaturamentoEntrada.ErroPermissao) {
+            if (error.permissao.entrada) {
+                return res.status(403).json({
+                    message: `Você não tem permissão para ${error.acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO_PERMISSAO_NOTA_ENTRADA} &gt; Marcar ${error.permissao.nome} (${error.permissao.codigo})</small>`,
+                });
+            }
             return semPermissaoFaturamento(res, error.acao, error.permissao);
+        }
+        // Chave da NF-e já lançada na empresa: 409, nada gravado
+        if (error instanceof FaturamentoEntrada.ErroChaveRepetida) {
+            return res.status(409).json({ message: `${error.message} Nada foi gravado.`, erros: [error.message], campo: 'chave_nfe' });
         }
         if (error instanceof FaturamentoEntrada.ErroTetoGastos) {
             return res.status(403).json({ message: `${error.mensagem}<br><br>Nada foi gravado.`, erros: error.bloqueios, teto_gastos: true });
@@ -820,6 +836,8 @@ module.exports.delete = async function (req, res) {
     res.json({ message: `${notas.length} faturamento(s) excluído(s).${aviso}`, excluidos: notas.map((n) => n.codigo), ...(avisos.length ? { avisos } : {}) });
   } catch (erro) {
     if (EstoqueMovimento.responderErro(res, erro)) return;
+    // Custo dos produtos mudou entre a conferência e a exclusão (services/precos/nota_entrada.desfazer)
+    if (erro instanceof precos.notaEntrada.ErroCustoNaoDesfeito) return res.status(409).json({ message: `${erro.message} Nada foi excluído.`, bloqueados: [erro.message] });
     // Crédito do cliente gerado pela nota já usado numa baixa (services/financeiro/baixa/credito.excluirDaNota)
     if (erro && erro.status && erro.constructor && erro.constructor.name === "ErroBaixa") {
       return res.status(erro.status).json({ message: `${erro.message} Nada foi excluído.`, bloqueados: Array.isArray(erro.detalhes) ? erro.detalhes : [] });
