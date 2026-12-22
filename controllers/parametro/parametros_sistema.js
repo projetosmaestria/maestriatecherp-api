@@ -85,6 +85,7 @@ function legivel(def, v) {
 	if (def.tipo === 'campos_ordem') return listaCampos(def, v).map((k) => def.opcoes[k]).join(', ') || 'Padrão';
 	if (def.tipo === 'crm_vinculo') return crmParametros.legivel(v);
 	if (def.tipo === 'ped_vinculo') return pedagogicoParametros.legivel(v);
+	if (def.vazio && (v === null || v === undefined || v === '')) return 'Em branco';
 	return v === null || v === undefined ? '' : String(v);
 }
 
@@ -216,6 +217,9 @@ function validar(cat, body) {
 			if (codigos.length !== new Set(itens.map((x) => String(x).trim())).size) { problemas.push(`${def.rotulo}: escolha os status da lista`); continue; }
 			if (codigos.length > (def.max || 100)) { problemas.push(`${def.rotulo}: no máximo ${def.max || 100} status`); continue; }
 			v = codigos.join(',');
+		} else if (def.vazio && (v === null || String(v).trim() === '')) {
+			// Número que aceita ficar em branco (`vazio: true` no catálogo): NULL é diferente de 0
+			v = null;
 		} else {
 			v = Number(v === '' || v === null ? 0 : v);
 			if (!Number.isFinite(v) || v < def.min || v > def.max || (def.tipo === 'numero' && !Number.isInteger(v))) { problemas.push(`${def.rotulo}: informe um valor entre ${def.min} e ${def.max}`); continue; }
@@ -240,6 +244,7 @@ const normalizar = (cat, linha) => Object.fromEntries(Object.entries(cat).map(([
 	if (d.tipo === 'status_lista') return [k, listaCodigos(v).join(',')];
 	if (d.tipo === 'campos_ordem') return [k, listaCampos(d, v).join(',')];
 	if (d.tipo === 'transacoes_ranque') return [k, parametrosRanque.listaTransacoes(v).join(',')];
+	if (d.vazio && (v === null || v === undefined || String(v).trim() === '')) return [k, null];
 	return [k, Number(v) || 0];
 }));
 

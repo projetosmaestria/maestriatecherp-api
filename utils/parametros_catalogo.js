@@ -526,6 +526,7 @@ const SOLICITACOES_SISTEMA = {
 	DESTACAR_PRODUTO_ESTOQUE: { ...SN, rotulo: 'Destacar produtos com solicitação de compra aguardando', ajuda: 'Na consulta de produtos do SAX desktop, pinta de cinza os produtos que têm solicitação de compra aguardando e de vermelho os sem estoque. (Só no SAX desktop: no SAX Web a prévia da solicitação mostra as outras solicitações aguardando do mesmo produto.)' },
 };
 const SOLICITACOES_EMPRESA = {
+	solicitacao_tempo_compra_dias: { tipo: 'numero', min: 0, max: 999, vazio: true, padrao: null, tabela: 'empresa_parametros', rotulo: 'Tempo de compra padrão (dias)', ajuda: 'Dias corridos necessários para uma compra. Na solicitação de compra do SAX Web e do aplicativo, a data esperada já vem com hoje mais este número de dias, quando nem o produto nem o grupo do produto têm o tempo de compra informado no cadastro. Data anterior à prevista é tratada como urgência e pede justificativa. Em branco, a data esperada não é preenchida; 0 é no mesmo dia. (Só no SAX Web.)' },
 	SOLIC_COMPRA_AUTOMATICA: { ...SN, rotulo: 'Gerar solicitação de compra automática', ajuda: 'Com "Sim", ao faturar uma saída nesta empresa pelo SAX desktop, o produto com estoque mínimo que ficar abaixo dele ganha uma solicitação de compra automática (origem "Automática") com a quantidade que falta para o mínimo. A geração acontece só no faturamento do desktop; o SAX Web mostra essas solicitações e a origem, mas não gera.' },
 };
 

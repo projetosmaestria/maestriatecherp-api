@@ -18,6 +18,7 @@ const precosProduto = require('./produto_precos');
 const { TIPOS, nomeTipo } = require('../../utils/produto_tipos');
 const fotos = require('./produto_fotos');
 const loteCadastro = require('./produto_lote');
+const { lerDias } = require('../../services/compras/tempo_compra');
 // Campos que os módulos instalados acrescentam ao cadastro (só com a licença da empresa e as colunas na base)
 const extensoes = require('../../utils/extensoes_produto');
 // Módulos contratados (empresas_liberacao, como o ModuloBool do desktop): autores do produto só com a Editora
@@ -67,6 +68,8 @@ const CAMPOS = {
 	estoque_max: { coluna: 'ESTOQUE_MAX', tipo: 'decimal' },
 	lote_economico: { coluna: 'LOTE_ECONOMICO', tipo: 'decimal' },
 	// Movimenta M.P.T. (mercadoria em poder de terceiros); o produto novo começa pelo parâmetro MPT_PADRAO
+	// Dias necessários para a compra (data esperada das solicitações); vazio grava nulo (usa o do grupo), 0 = no mesmo dia
+	tempo_compra_dias: { coluna: 'TEMPO_COMPRA_DIAS', tipo: 'dias' },
 	mov_saldo: { coluna: 'MOV_SALDO', tipo: 'sn', padrao: 'N' },
 	contr_lote_serie: { coluna: 'CONTR_LOTE_SERIE', tipo: 'sn', padrao: 'N' },
 	// Prazo de validade do lote em dias (o lote de montagem calcula a validade com ele); regras em produto_lote.js
@@ -96,7 +99,7 @@ const ROTULOS = {
 	descricao: 'Descrição', descr_reduz: 'Descrição reduzida', tipo: 'Tipo', ativo: 'Situação', grupo: 'Grupo', subgrupo: 'Subgrupo',
 	marca: 'Marca', categoria: 'Categoria', class_fiscal: 'Classificação fiscal (NCM)', num_fabricante: 'Código de barras',
 	num_original: 'Referência', outro_cod: 'Outro código', produto_sem_gtin: 'Sem GTIN na NF-e', origem: 'Origem', cest: 'CEST',
-	cbenef: 'Código de benefício fiscal', estoque_min: 'Estoque mínimo', estoque_max: 'Estoque máximo', lote_economico: 'Lote econômico',
+	cbenef: 'Código de benefício fiscal', estoque_min: 'Estoque mínimo', estoque_max: 'Estoque máximo', lote_economico: 'Lote econômico', tempo_compra_dias: 'Tempo de compra (dias)',
 	mov_saldo: 'Movimenta M.P.T. (mercadoria em poder de terceiros)', contr_lote_serie: 'Controla lote/série', prazo_dias_lote_mont: 'Prazo de validade do lote (dias)', peso: 'Peso', cm_cubico: 'Volume (cm³)', volumes: 'Volumes',
 	garantia: 'Garantia (meses)', msg_produto: 'Mensagem ao vender', observacoes: 'Observação 1', observacoes2: 'Observação 2', observacoes3: 'Observação 3',
 	aplicacao: 'Informação', nivel: 'Nível', usar_desc: 'Ativar desconto máximo', descricao_ecommerce: 'Descrição para e-commerce',
@@ -426,6 +429,10 @@ async function montarProduto(body, atual = null, transaction, regras = null) {
 			dados[nome] = v;
 		} else if (c.tipo === 'sn') {
 			dados[nome] = ['S', 'N'].includes(valor) ? valor : c.padrao;
+		} else if (c.tipo === 'dias') {
+			const r = lerDias(valor, rotuloDe(nome));
+			if (r.erro) problemas.push(r.erro);
+			dados[nome] = r.valor;
 		} else {
 			const n = numero(valor);
 			if (Number.isNaN(n) || n < 0) problemas.push(`${rotuloDe(nome)}: valor inválido`);

@@ -11,6 +11,8 @@ const filtrosSolicitacao = require('./solicitacao_compra_filtros');
 const regras = require('../../services/compras/solicitacao_compra');
 const situacaoCalc = require('../../services/compras/solicitacao_situacao');
 const estrutura = require('../../services/compras/solicitacao_estrutura');
+const tempo = require('../../services/compras/tempo_compra');
+const { previsoes } = require('./solicitacao_previsao');
 
 /*
  * Compras > Solicitações de compra (SAX Web): listagem, leitura e cadastro, na tabela do SAX desktop
@@ -28,6 +30,10 @@ const estrutura = require('../../services/compras/solicitacao_estrutura');
  * Produto sem cadastro (decisões de 18/11/2026, docs/compras/item_sem_cadastro.md): a linha do POST com `sem_cadastro`
  * (ou tipo 'N') vai para a tabela só da web solic_compra_sem_cadastro (chave "N-12", solicitacao_sem_cadastro.js) e
  * aparece na listagem, nas "minhas" e nas ações em lote junto com as outras.
+ *
+ * Data esperada e urgência (decisões de 22/12/2026, services/compras/tempo_compra.js e solicitacao_previsao.js): a data
+ * prevista (produto → grupo → parâmetro da empresa) é gravada em DATA_PREVISTA na inclusão; data esperada anterior a ela é
+ * urgência e exige a justificativa.
  */
 
 const P = () => bancoEmpresa.prefixo();
@@ -170,7 +176,7 @@ async function faturamentoDe(req, s) {
 // Nº: produtos e serviços têm numerações próprias; a ordem pelo número segue a data e depois o número
 const ORDENACOES = {
 	codigo: 'u.data', data: 'u.data', produto: 'u.descricao', produto_codigo: 'u.item', quantidade: 'u.quantidade',
-	solicitante: 'solicitante_nome', data_expec_receb: 'u.data_esperada', empresa: 'u.filial', cotacao: 'cotacao_num',
+	solicitante: 'solicitante_nome', data_expec_receb: 'u.data_esperada', data_prevista: 'u.data_prevista', empresa: 'u.filial', cotacao: 'cotacao_num',
 	situacao: 'u.sc', geracao: 'u.geracao', tipo: 'u.tipo',
 	compra_numero: 'u.orc', compra_tipo: 'u.compra_data_pedido', compra_situacao: 'u.compra_sit', compra_fornecedor: 'u.compra_fornecedor_nome',
 	compra_comprador: 'u.compra_comprador_nome',
@@ -198,6 +204,7 @@ const CAMPOS = () => `
 	s.PRODUTO AS produto, TRIM(p.DESCRICAO) AS descricao, NULLIF(TRIM(p.NUM_ORIGINAL), '') AS referencia,
 	NULLIF(TRIM(p.NUM_FABRICANTE), '') AS num_fabricante, p.ATIVO AS produto_ativo, ${SQL_UNIDADE('s.PRODUTO')} AS unidade,
 	s.QUANTIDADE AS quantidade, IF(s.DATA_EXPEC_RECEB > '1900-01-01', DATE_FORMAT(s.DATA_EXPEC_RECEB, '%Y-%m-%d'), NULL) AS data_expec_receb,
+	DATE_FORMAT(s.DATA_PREVISTA, '%Y-%m-%d') AS data_prevista, s.JUSTIFICATIVA_URGENCIA AS justificativa_urgencia,
 	TRIM(CONVERT(s.OBSERVACAO USING latin1)) AS observacao, s.SITUACAO AS situacao, s.GERACAO AS geracao,
 	s.RETRABALHO_ID AS retrabalho_id, ${retrabalhoVinculos.SQL.texto('s')} AS retrabalho_texto,
 	NULLIF(TRIM(s.MOTIVO_REJEICAO), '') AS motivo_rejeicao, COALESCE(s.LIG_ID_COTACAO, 0) AS cotacao_ligada,
@@ -218,6 +225,7 @@ function formatar(l) {
 		situacao_nome: regras.SITUACOES[l.situacao] || l.situacao,
 		geracao_nome: regras.GERACOES[l.geracao] || l.geracao,
 		unidade: l.unidade || 'UND',
+		urgente: tempo.urgente(l.data_expec_receb, l.data_prevista), justificativa_urgencia: l.justificativa_urgencia || '',
 		data_vencida: !!(l.situacao === 'W' && l.data_expec_receb && l.data_expec_receb < hoje()),
 	};
 }
@@ -232,6 +240,7 @@ const CAMPOS_LISTAGEM = () => {
 	NULLIF(TRIM(u.referencia), '') AS referencia, NULLIF(TRIM(u.num_fabricante), '') AS num_fabricante, u.item_ativo AS produto_ativo,
 	${S.unidade()} AS unidade, u.quantidade AS quantidade,
 	IF(u.data_esperada > '1900-01-01', DATE_FORMAT(u.data_esperada, '%Y-%m-%d'), NULL) AS data_expec_receb,
+	DATE_FORMAT(u.data_prevista, '%Y-%m-%d') AS data_prevista, u.justificativa_urgencia AS justificativa_urgencia,
 	u.retrabalho_id AS retrabalho_id, TRIM(u.observacao) AS observacao, u.situacao AS situacao, u.geracao AS geracao, NULLIF(TRIM(u.motivo_rejeicao), '') AS motivo_rejeicao,
 	${S.cotacaoU()} AS cotacao_num, IF(${S.emCotacaoU()}, 1, 0) AS em_cotacao_sql, u.lig_cotacao AS cotacao_ligada,
 	(SELECT c.SITUACAO FROM ${P()}_principal.cad_cota c WHERE c.CODIGO = ${S.cotacaoU()}) AS cotacao_situacao,
@@ -263,13 +272,14 @@ function formatarListagem(l) {
 		especificacao: tipo === 'N' ? l.especificacao || '' : undefined,
 		grupo_sem_cadastro: tipo === 'N' ? Number(l.grupo_sem_cadastro) || null : undefined,
 		orcamento: Number(l.orcamento) || null,
+		urgente: tempo.urgente(l.data_expec_receb, l.data_prevista), justificativa_urgencia: l.justificativa_urgencia || '',
 		data_vencida: !!(l.sc === 'W' && l.data_expec_receb && l.data_expec_receb < hoje()),
 	};
 }
 
 /**
  * GET /solicitacoes_compra?tipo=P|S|todos&situacao=W,C&filial=&solicitante=&produto=&servico=&em_cotacao=S|N&data_inicio=&data_fim=
- * &texto=&avancado=&colunas=&somente_total=1&ordem=&offset=&limit= — produtos e serviços juntos (chave tipada "P-1"/"S-1");
+ * &texto=&urgente=S&avancado=&colunas=&somente_total=1&ordem=&offset=&limit= — produtos e serviços juntos (chave tipada "P-1"/"S-1");
  * `situacao` é a situação CALCULADA (W aguardando, C em compra, A atendida, R rejeitada), em lista, "pendentes" (W,C) ou
  * "todas" (padrão: pendentes); limit=-1 = todas (até 50.000, para a exportação).
  */
@@ -336,6 +346,7 @@ async function listar(req, res, { solicitante = 0, permissoesNaResposta = true }
 		if (servico > 0) { tipos = tipos.filter((t) => t === 'S'); filtros.push('u.item = :servico'); valores.servico = servico; }
 		if (!tipos.length) tipos = ['P'];
 		if (req.query.sem_cadastro === 'S') filtros.push("(u.tipo = 'N' OR (u.tipo = 'S' AND u.nao_cadastrado = 'S'))");
+		if (req.query.urgente === 'S') filtros.push(S.urgenteU());
 		// Visão por grupo: só as solicitações de um grupo ("P:12" grupo de produto, "P:0" sem grupo, "S:3" grupo de serviço)
 		const grupoPedido = String(req.query.grupo || '').toUpperCase().match(/^([PS]):(\d+)$/);
 		if (grupoPedido) {
@@ -400,7 +411,7 @@ async function agruparPorGrupo(de, onde, valores) {
 	const tipoG = "IF(u.tipo = 'S', 'S', 'P')";
 	const codigoG = "IF(u.tipo = 'S', COALESCE(u.grupo_servico, 0), COALESCE(u.grupo_produto, 0))";
 	const linhas = await consultar(`
-		SELECT g.tipo, g.grupo, g.solicitacoes, g.itens, g.aguardando, g.em_compra, g.atendidas, g.rejeitadas, g.vencidas,
+		SELECT g.tipo, g.grupo, g.solicitacoes, g.itens, g.aguardando, g.em_compra, g.atendidas, g.rejeitadas, g.vencidas, g.urgentes,
 		       DATE_FORMAT(g.mais_antiga, '%Y-%m-%d') AS mais_antiga,
 		       IF(g.tipo = 'S', (SELECT TRIM(gs.NOME) FROM ${P()}_publico.cad_sgru gs WHERE gs.CODIGO = g.grupo AND g.grupo > 0),
 		          (SELECT TRIM(gp.NOME) FROM ${P()}_publico.cad_pgru gp WHERE gp.CODIGO = g.grupo AND g.grupo > 0)) AS nome
@@ -408,6 +419,7 @@ async function agruparPorGrupo(de, onde, valores) {
 		               COUNT(DISTINCT CONCAT(u.tipo, '-', IF(u.item > 0, u.item, CONCAT('n', u.codigo)))) AS itens,
 		               SUM(u.sc = 'W') AS aguardando, SUM(u.sc = 'C') AS em_compra, SUM(u.sc = 'A') AS atendidas, SUM(u.sc = 'R') AS rejeitadas,
 		               SUM(u.sc IN ('W', 'C') AND u.data_esperada > '1900-01-01' AND u.data_esperada < CURDATE()) AS vencidas,
+		               SUM(u.sc IN ('W', 'C') AND ${filtrosSolicitacao.SQL.urgenteU()}) AS urgentes,
 		               MIN(u.data) AS mais_antiga
 		          FROM ${de}
 		         WHERE ${onde}
@@ -423,6 +435,7 @@ async function agruparPorGrupo(de, onde, valores) {
 		itens: n(l.itens),
 		situacoes: { W: n(l.aguardando), C: n(l.em_compra), A: n(l.atendidas), R: n(l.rejeitadas) },
 		vencidas: n(l.vencidas),
+		urgentes: n(l.urgentes),
 		mais_antiga: l.mais_antiga || null,
 	}));
 	return { total: data.length, solicitacoes: data.reduce((s, g) => s + g.solicitacoes, 0), data };
@@ -591,8 +604,10 @@ async function validarCabecalho(req, corpo, { solicitanteAtual = 0, retrabalhoAt
 }
 
 /**
- * POST /solicitacoes_compra — { filial, solicitante, itens: [{ produto, quantidade, data_expec_receb, observacao }] }:
+ * POST /solicitacoes_compra — { filial, solicitante, itens: [{ produto, quantidade, data_expec_receb, justificativa_urgencia, observacao }] }:
  * cada item vira uma solicitação aguardando (GERACAO M), com a data de hoje. Tudo ou nada (422 com a lista).
+ * `data_automatica: true` no item: sem data esperada, grava a prevista (Necessidade de compra). Sem isso, a data em branco
+ * continua em branco (o usuário apagou a sugerida).
  */
 async function criar(req, res) {
 	try {
@@ -621,13 +636,19 @@ async function criar(req, res) {
 			erros.push(...lidos.erros);
 			i.anexos = lidos.anexos;
 		});
-		const vn = await semCadastroCtrl.validarSemCadastro(brutosSemCadastro, { varios: brutosSemCadastro.length > 1 });
+		const vn = await semCadastroCtrl.validarSemCadastro(brutosSemCadastro, { varios: brutosSemCadastro.length > 1, filial: cab.filial });
 		erros.push(...vn.erros);
 		const produtos = await produtosPorCodigo(brutos.map((b) => regras.inteiro(b && b.produto)));
+		const prever = await previsoes({ filial: cab.filial, produtos: [...produtos.keys()], hoje: hoje() });
 		const itens = brutos.slice(0, regras.LIMITE_ITENS).map((b, n) => {
-			const r = regras.validarItem(b, produtos.get(regras.inteiro(b && b.produto)) || null, { rotulo: brutos.length > 1 ? `Produto ${n + 1}` : 'Produto', hoje: hoje() });
+			const rotulo = brutos.length > 1 ? `Produto ${n + 1}` : 'Produto';
+			const r = regras.validarItem(b, produtos.get(regras.inteiro(b && b.produto)) || null, { rotulo, hoje: hoje() });
 			erros.push(...r.erros);
-			return r.item;
+			const prevista = prever.produto(r.item.produto).data;
+			if (!r.item.data_expec_receb && !String((b && b.data_expec_receb) || '').trim() && b && b.data_automatica === true) r.item.data_expec_receb = prevista;
+			const u = tempo.validarUrgencia({ dataEsperada: r.item.data_expec_receb, dataPrevista: prevista, informada: b ? b.justificativa_urgencia : undefined, rotulo });
+			if (u.erro) erros.push(u.erro);
+			return { ...r.item, data_prevista: prevista, justificativa_urgencia: u.justificativa };
 		});
 		if (erros.length) return res.status(422).json({ message: 'Revise os dados da solicitação.', erros });
 
@@ -640,9 +661,9 @@ async function criar(req, res) {
 			semCadastroCriados = await semCadastroCtrl.inserirSemCadastro(cab, vn.itens, Number(req.userId) || 0, transaction);
 			for (const i of itens) {
 				const [id] = await inserir(`INSERT INTO ${P()}_principal.solic_compra
-					(DATA, FILIAL, SOLICITANTE, PRODUTO, QUANTIDADE, OBSERVACAO, SITUACAO, GERACAO, DATA_EXPEC_RECEB, LIG_ID_COTACAO, RETRABALHO_ID)
-					VALUES (:data, :filial, :solicitante, :produto, :quantidade, CONVERT(:observacao USING latin1), 'W', 'M', :dataEsperada, 0, :retrabalho)`,
-				{ retrabalho: cab.retrabalho_id, data, filial: cab.filial, solicitante: cab.solicitante, produto: i.produto, quantidade: i.quantidade, observacao: paraLatin1(i.observacao), dataEsperada: i.data_expec_receb }, transaction);
+					(DATA, FILIAL, SOLICITANTE, PRODUTO, QUANTIDADE, OBSERVACAO, SITUACAO, GERACAO, DATA_EXPEC_RECEB, DATA_PREVISTA, JUSTIFICATIVA_URGENCIA, LIG_ID_COTACAO, RETRABALHO_ID)
+					VALUES (:data, :filial, :solicitante, :produto, :quantidade, CONVERT(:observacao USING latin1), 'W', 'M', :dataEsperada, :dataPrevista, :justificativa, 0, :retrabalho)`,
+				{ dataPrevista: i.data_prevista, justificativa: i.justificativa_urgencia, retrabalho: cab.retrabalho_id, data, filial: cab.filial, solicitante: cab.solicitante, produto: i.produto, quantidade: i.quantidade, observacao: paraLatin1(i.observacao), dataEsperada: i.data_expec_receb }, transaction);
 				criadas.push({ ...i, codigo: Number(id) });
 			}
 		});
@@ -674,7 +695,8 @@ async function criar(req, res) {
 }
 
 /**
- * PUT /solicitacoes_compra/:id — { filial, solicitante, produto, quantidade, data_expec_receb, observacao }.
+ * PUT /solicitacoes_compra/:id — { filial, solicitante, produto, quantidade, data_expec_receb, justificativa_urgencia, observacao }.
+ * A data prevista é a gravada na inclusão; só trocar o produto a recalcula.
  * Só aguardando e sem cotação (409); trocar o solicitante por outro colaborador exige 343.07.
  */
 async function alterar(req, res) {
@@ -697,6 +719,11 @@ async function alterar(req, res) {
 		// Data esperada que já estava gravada (mesmo passada) pode continuar
 		const idxData = erros.indexOf('Produto: a data esperada não pode ser anterior a hoje.');
 		if (idxData >= 0 && r.item.data_expec_receb === antes.data_expec_receb) erros.splice(idxData, 1);
+		const mesmoProduto = r.item.produto === Number(antes.produto);
+		const prevista = mesmoProduto ? antes.data_prevista || null
+			: (await previsoes({ filial: cab.filial, produtos: [r.item.produto], hoje: hoje() })).produto(r.item.produto).data;
+		const u = tempo.validarUrgencia({ dataEsperada: r.item.data_expec_receb, dataPrevista: prevista, informada: corpo.justificativa_urgencia, atual: antes.justificativa_urgencia });
+		if (u.erro) erros.push(u.erro);
 		if (erros.length) return res.status(422).json({ message: 'Revise os dados da solicitação.', erros });
 
 		const i = r.item;
@@ -705,8 +732,9 @@ async function alterar(req, res) {
 			const [atual] = await consultar(`SELECT SITUACAO s, COALESCE(LIG_ID_COTACAO, 0) c FROM ${P()}_principal.solic_compra WHERE CODIGO = :codigo FOR UPDATE`, { codigo }, transaction);
 			if (!atual || atual.s !== 'W' || Number(atual.c) > 0) throw Object.assign(new Error('mudou'), { status: 409 });
 			await executar(`UPDATE ${P()}_principal.solic_compra SET FILIAL = :filial, SOLICITANTE = :solicitante, PRODUTO = :produto, QUANTIDADE = :quantidade,
-				OBSERVACAO = CONVERT(:observacao USING latin1), DATA_EXPEC_RECEB = :dataEsperada, RETRABALHO_ID = :retrabalho, GERACAO = 'M' WHERE CODIGO = :codigo`,
-			{ codigo, retrabalho: cab.retrabalho_id, filial: cab.filial, solicitante: cab.solicitante, produto: i.produto, quantidade: i.quantidade, observacao: paraLatin1(i.observacao), dataEsperada: i.data_expec_receb }, transaction);
+				OBSERVACAO = CONVERT(:observacao USING latin1), DATA_EXPEC_RECEB = :dataEsperada, DATA_PREVISTA = :dataPrevista,
+				JUSTIFICATIVA_URGENCIA = :justificativa, RETRABALHO_ID = :retrabalho, GERACAO = 'M' WHERE CODIGO = :codigo`,
+			{ dataPrevista: prevista, justificativa: u.justificativa, codigo, retrabalho: cab.retrabalho_id, filial: cab.filial, solicitante: cab.solicitante, produto: i.produto, quantidade: i.quantidade, observacao: paraLatin1(i.observacao), dataEsperada: i.data_expec_receb }, transaction);
 		}).catch((erro) => {
 			if (erro.status === 409) { mudou = false; return; }
 			throw erro;

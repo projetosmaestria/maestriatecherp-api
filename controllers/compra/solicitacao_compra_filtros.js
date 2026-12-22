@@ -54,7 +54,7 @@ const SQL = {
 			partes.push(`SELECT ${U("'P'")} AS tipo, s.CODIGO AS codigo, s.DATA AS data, s.FILIAL AS filial, s.SOLICITANTE AS solicitante, s.PRODUTO AS item,
 				${U('TRIM(p.DESCRICAO)')} AS descricao, s.QUANTIDADE AS quantidade, ${U('s.SITUACAO')} AS situacao, ${U('s.GERACAO')} AS geracao,
 				${U('CONVERT(s.OBSERVACAO USING latin1)')} AS observacao, ${U('s.MOTIVO_REJEICAO')} AS motivo_rejeicao, COALESCE(s.LIG_ID_COTACAO, 0) AS lig_cotacao,
-				s.DATA_EXPEC_RECEB AS data_esperada, ${U('p.NUM_ORIGINAL')} AS referencia, ${U('p.NUM_FABRICANTE')} AS num_fabricante, p.GRUPO AS grupo_produto,
+				s.DATA_EXPEC_RECEB AS data_esperada, s.DATA_PREVISTA AS data_prevista, ${U('s.JUSTIFICATIVA_URGENCIA')} AS justificativa_urgencia, ${U('p.NUM_ORIGINAL')} AS referencia, ${U('p.NUM_FABRICANTE')} AS num_fabricante, p.GRUPO AS grupo_produto,
 				p.MARCA AS marca, p.ESTOQUE_MIN AS estoque_min, p.ULT_CUSTO AS ult_custo, ${U('p.ATIVO')} AS item_ativo,
 				${U("''")} AS unidade_servico, ${U("''")} AS escopo, ${U("''")} AS local_execucao, 0 AS setor_execucao,
 				0 AS centro_custo, ${U("'N'")} AS nao_cadastrado, 0 AS grupo_servico, ${U("''")} AS descricao_livre, 0 AS orcamento,
@@ -67,7 +67,7 @@ const SQL = {
 			partes.push(`SELECT ${U("'S'")} AS tipo, ss.CODIGO AS codigo, ss.DATA AS data, ss.FILIAL AS filial, ss.SOLICITANTE AS solicitante, ss.SERVICO AS item,
 				COALESCE(NULLIF(${U('TRIM(sv.APLICACAO)')}, ''), ss.DESCRICAO_LIVRE) AS descricao, ss.QUANTIDADE AS quantidade, ${U('ss.SITUACAO')} AS situacao,
 				${U("'M'")} AS geracao, ss.OBSERVACAO AS observacao, ss.MOTIVO_REJEICAO AS motivo_rejeicao, ss.LIG_ID_COTACAO AS lig_cotacao,
-				ss.DATA_DESEJADA AS data_esperada, NULL AS referencia, NULL AS num_fabricante, NULL AS grupo_produto,
+				ss.DATA_DESEJADA AS data_esperada, CAST(NULL AS DATE) AS data_prevista, ${U('NULL')} AS justificativa_urgencia, NULL AS referencia, NULL AS num_fabricante, NULL AS grupo_produto,
 				NULL AS marca, NULL AS estoque_min, NULL AS ult_custo, ${U('sv.ATIVO')} AS item_ativo,
 				ss.UNIDADE AS unidade_servico, ss.ESCOPO AS escopo, ss.LOCAL_EXECUCAO AS local_execucao, ss.SETOR AS setor_execucao,
 				ss.CENTRO_CUSTO AS centro_custo, ${U("IF(ss.SERVICO = 0, 'S', 'N')")} AS nao_cadastrado, sv.GRUPO AS grupo_servico,
@@ -81,7 +81,7 @@ const SQL = {
 			partes.push(`SELECT ${U("'N'")} AS tipo, n.CODIGO AS codigo, n.DATA AS data, n.FILIAL AS filial, n.SOLICITANTE AS solicitante, 0 AS item,
 				${U('n.DESCRICAO')} AS descricao, n.QUANTIDADE AS quantidade, ${U('n.SITUACAO')} AS situacao, ${U("'M'")} AS geracao,
 				${U('n.OBSERVACAO')} AS observacao, ${U('n.MOTIVO_REJEICAO')} AS motivo_rejeicao, n.LIG_ID_COTACAO AS lig_cotacao,
-				n.DATA_EXPEC_RECEB AS data_esperada, NULL AS referencia, NULL AS num_fabricante, n.GRUPO AS grupo_produto,
+				n.DATA_EXPEC_RECEB AS data_esperada, n.DATA_PREVISTA AS data_prevista, ${U('n.JUSTIFICATIVA_URGENCIA')} AS justificativa_urgencia, NULL AS referencia, NULL AS num_fabricante, n.GRUPO AS grupo_produto,
 				NULL AS marca, NULL AS estoque_min, NULL AS ult_custo, ${U("'S'")} AS item_ativo,
 				${U('n.UNIDADE')} AS unidade_servico, ${U('n.ESPECIFICACAO')} AS escopo, ${U("''")} AS local_execucao, 0 AS setor_execucao,
 				0 AS centro_custo, ${U("'S'")} AS nao_cadastrado, 0 AS grupo_servico, ${U('n.DESCRICAO')} AS descricao_livre, 0 AS orcamento,
@@ -116,6 +116,8 @@ const SQL = {
 		WHERE pe.LIG_ID_SOLICITACAO = u.codigo))) OR (u.tipo = 'S' AND ${SQL.emCotacaoServicoU()}) OR (u.tipo = 'N' AND ${SQL.emCotacaoSemCadastroU()}))`,
 	cotacaoU: () => `IF(u.tipo = 'S', IF(${SQL.emCotacaoServicoU()}, u.lig_cotacao, NULL), IF(u.tipo = 'N', IF(${SQL.emCotacaoSemCadastroU()}, u.lig_cotacao, NULL),
 		COALESCE(NULLIF(u.lig_cotacao, 0), ${SQL.cotacaoItemU()})))`,
+	// Urgente: data esperada anterior à prevista na inclusão (services/compras/tempo_compra.js); serviço não tem previsão
+	urgenteU: () => "(u.data_prevista IS NOT NULL AND u.data_esperada > '1900-01-01' AND u.data_esperada < u.data_prevista)",
 	estoqueEmpresa: () => `IF(u.tipo = 'P', (SELECT SUM(ps.ESTOQUE * IF(ps.FATOR_QTDE = 0, 1, ps.FATOR_QTDE)) FROM ${P()}_principal.prod_setor ps
 		JOIN ${P()}_principal.setores st ON st.CODIGO = ps.SETOR WHERE ps.PRODUTO = u.item AND ps.LIG_COD_REFERENCIA = 0 AND st.FILIAL = u.filial), NULL)`,
 	outrasAguardando: () => `IF(u.tipo = 'P',
@@ -218,6 +220,9 @@ function campos() {
 			rotulo: 'Data esperada / desejada', grupo: 'Datas', tipo: 'data', sql: 'u.data_esperada',
 			especiais: { vencida: { rotulo: 'aguardando com a data esperada vencida', sql: "u.situacao = 'W' AND u.data_esperada IS NOT NULL AND u.data_esperada > '1900-01-01' AND u.data_esperada < CURDATE()" } },
 		},
+		data_prevista: { rotulo: 'Data prevista (prazo normal de compra)', grupo: 'Datas', tipo: 'data', sql: 'u.data_prevista' },
+		urgente: { rotulo: 'Urgente (data esperada antes da prevista)', grupo: 'Datas', tipo: 'sn', get sql() { return `IF(${SQL.urgenteU()}, 'S', 'N')`; } },
+		justificativa_urgencia: { rotulo: 'Justificativa da urgência', grupo: 'Datas', tipo: 'texto', sql: 'u.justificativa_urgencia' },
 		dias_aguardando: { rotulo: 'Dias aguardando', grupo: 'Datas', tipo: 'numero', get sql() { return SQL.diasAguardando(); } },
 	};
 }
@@ -249,6 +254,9 @@ function colunas() {
 		nota_entrada: { rotulo: 'Nota de entrada', grupo: 'Faturamento', tipo: 'texto', dado: 'nota_entrada', ordem: 'nota_entrada' },
 		data_atendimento: { rotulo: 'Atendida em', grupo: 'Faturamento', tipo: 'data', dado: 'data_atendimento', ordem: 'data_atendimento' },
 		data: { rotulo: 'Data da solicitação', grupo: 'Datas', tipo: 'data', dado: 'data', ordem: 'data' },
+		data_prevista: { rotulo: 'Data prevista', grupo: 'Datas', tipo: 'data', dado: 'data_prevista', ordem: 'data_prevista' },
+		get urgente() { return { rotulo: 'Urgente', grupo: 'Datas', tipo: 'sn', sql: `IF(${SQL.urgenteU()}, 'S', 'N')` }; },
+		justificativa_urgencia: { rotulo: 'Justificativa da urgência', grupo: 'Datas', tipo: 'texto', dado: 'justificativa_urgencia', ordem: false },
 		observacao: { rotulo: 'Observação', grupo: 'Identificação', tipo: 'texto', dado: 'observacao', ordem: false },
 		motivo_rejeicao: { rotulo: 'Motivo da rejeição', grupo: 'Identificação', tipo: 'texto', dado: 'motivo_rejeicao', ordem: false },
 		get retrabalho() { return retrabalho.coluna('u'); },
@@ -285,6 +293,7 @@ function colunas() {
 
 // Filtros prontos
 const ATALHOS = [
+	{ nome: 'Urgentes aguardando ou em compra', definicao: { op: 'E', itens: [{ campo: 'situacao', operador: 'em', valor: ['W', 'C'] }, { campo: 'urgente', operador: 'sim' }] } },
 	{ nome: 'Em compra com a previsão de entrega vencida', definicao: { op: 'E', itens: [{ campo: 'previsao_entrega', operador: 'vencida' }] } },
 	{ nome: 'Em compra recebidas em parte', definicao: { op: 'E', itens: [{ campo: 'recebido_parcial', operador: 'sim' }] } },
 	{ nome: 'Voltaram a aguardar (pedido cancelado, reprovado ou baixado sem entrada)', definicao: { op: 'E', itens: [{ campo: 'compra_desfeita', operador: 'sim' }] } },
