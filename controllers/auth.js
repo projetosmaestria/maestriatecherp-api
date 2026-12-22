@@ -429,12 +429,15 @@ module.exports.permisoes = async (req, res)=>{
 // então uma permissão liberada ou retirada vale na próxima página, sem novo login
 module.exports.acesso = async (req, res) => {
     try {
-        const [permissoes, fonte, livraria] = await Promise.all([
+        const [permissoes, fonte, livraria, shopping] = await Promise.all([
             Permissoes.findAll({ where: { colaborador: req.userId } }),
             // Tamanho das letras (preferência do usuário ou padrão do sistema): o template já sai com ele (nunca falha)
             preferenciasUsuario.tamanhoFonte(Number(req.userId) || 0),
             // Empresa do login é livraria: o menu e a tela de marcas mostram "Editoras / Marcas" (nunca falha)
             require('../utils/parametros_cliente').livraria().catch(() => false),
+            // Módulo Shopping liberado à empresa (principal.empresas_liberacao, como no desktop): sem ele, o front não mostra o módulo.
+            // null = não foi possível conferir agora (o front mantém a última resposta)
+            require('../utils/modulos_cliente').ativo('shopping').catch(() => null),
         ]);
         // Supervisor e acesso restrito (login "Acesso restrito") têm acesso total: o front libera tudo com supervisor = 'S'
         res.json({
@@ -444,6 +447,7 @@ module.exports.acesso = async (req, res) => {
             permissoes: permissoes.map((p) => p.operacoes),
             tamanho_fonte: fonte.tamanho,
             livraria,
+            shopping,
             // Módulos contratados à parte (instalados e liberados à empresa): o front mostra o módulo só com a licença (nunca falha)
             modulos: await require('../utils/modulos_instalados').licenciados().catch(() => []),
         });

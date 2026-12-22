@@ -51,6 +51,7 @@ const MODULOS = {
 	9: 'PPCP',
 	10: 'Editora',
 	11: 'Parâmetros e Configurações',
+	13: 'Shopping', // o 12 é de um módulo contratado à parte (Food)
 };
 const nomeModulo = (codigo) => MODULOS[Number(codigo)] || `Módulo ${Number(codigo)}`;
 

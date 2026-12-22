@@ -450,6 +450,16 @@ const TELAS = {
 		const f = require('../imobiliaria/contrato_adm_extra_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	// Shopping > Locações
+	locacoes_shopping: () => {
+		const f = require('../imobiliaria/shp_locacao_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Shopping > Histórico de boxes
+	historico_boxes: () => {
+		const f = require('../imobiliaria/box_historico_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Imobiliária > Lançamentos extras da locação
 	extras_locacao: () => {
 		const f = require('../imobiliaria/locacao_extra_filtros');
@@ -592,6 +602,11 @@ const TELAS = {
 	// Financeiro > Relatórios gerenciais > Relatório de pagamentos (relatório 386): colunas do analítico
 	relatorio_pagamentos: () => {
 		const f = require('../financeiro/relatorio_pagamentos_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Financeiro > Relatórios gerenciais > Relatório de rateios: colunas do analítico
+	relatorio_rateios: () => {
+		const f = require('../financeiro/relatorio_rateios_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	contas_receber: () => {

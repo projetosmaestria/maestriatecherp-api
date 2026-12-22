@@ -31,7 +31,8 @@
     var cors = require('cors');
     // CORS_ORIGENS: domínios do front liberados, separados por vírgula (vazio = qualquer origem)
     const origens = String(process.env.CORS_ORIGENS || '').split(',').map((o) => o.trim()).filter(Boolean);
-    app.use(cors({ origin: origens.length ? origens : '*' }));
+    // Content-Disposition exposto: o front lê o nome do arquivo dos downloads (ex.: relatório da validação da CBS)
+    app.use(cors({ origin: origens.length ? origens : '*', exposedHeaders: ['Content-Disposition'] }));
 
     // Empresa (banco) de cada requisição: JWT, /cnpj/<cnpj>/... ou header x-empresa (ver middlewares/identificar_empresa.js)
     app.use(require('./middlewares/identificar_empresa'));
@@ -102,6 +103,8 @@
         require('./services/fiscal/credito_ibscbs/cron').iniciarCron();
         // Débitos de CBS (busca diária na Receita, mesma credencial): só com CBS_AGENDADO=S (services/fiscal/debito_cbs/cron.js)
         require('./services/fiscal/debito_cbs/cron').iniciarCron();
+        // Monitor da CBS: e-mail diário às 9h só com MONITOR_CBS_EMAIL (services/fiscal/monitor_cbs/cron.js)
+        require('./services/fiscal/monitor_cbs/cron').iniciarCron();
         // SAX PDV: NFC-e em contingência transmitidas a cada 5 min, só com PDV_CONTINGENCIA_AGENDADO=S (services/vendas/pdv/contingencia_cron.js)
         require('./services/vendas/pdv/contingencia_cron').iniciarCron();
         // Módulos contratados à parte: rotinas que cada módulo declara, só com a trava do servidor ligada (utils/modulos_rotinas.js)

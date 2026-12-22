@@ -61,8 +61,12 @@ function credencial(c) {
 	return { id: abrir(c.base, l.CLIENT_ID, 'ID'), segredo: abrir(c.base, l.CLIENT_SECRET, 'SEGREDO'), ambiente: l.AMBIENTE, chave: `${bancoEmpresa.chave()}|${c.base}|${l.AMBIENTE}|${l.CLIENT_SECRET.slice(-24)}`, base: c.base };
 }
 
-/** Grava { client_id, client_secret, ambiente, agendado }. Segredo vazio mantém o gravado. Devolve { antes, depois, credencialTrocada }. */
-async function gravar(req, base, dados) {
+/**
+ * Grava { client_id, client_secret, ambiente, agendado }. Segredo vazio mantém o gravado. Devolve { antes, depois, credencialTrocada }.
+ * aoGravar(t, { ambienteAntes, ambiente, credencialTrocada }): o que mais gravar na mesma transação (teste da credencial e
+ * confirmação da produção, services/fiscal/credencial_cbs).
+ */
+async function gravar(req, base, dados, aoGravar = null) {
 	const antes = await ler(req, base);
 	const tela = paraTela(antes);
 	const id = String(dados.client_id || '').trim();
@@ -94,6 +98,7 @@ async function gravar(req, base, dados) {
 			// e os pagamentos de CBS (services/fiscal/pagamento_cbs): os DARFs que eles deixaram pagos voltam
 			if (await require('../pagamento_cbs/estrutura').existe()) await require('../pagamento_cbs/receita').limparAmbiente(base, t);
 		}
+		if (aoGravar) await aoGravar(t, { ambienteAntes: tela.ambiente, ambiente, credencialTrocada: !!id });
 	});
 	return { antes: tela, depois: paraTela(await ler(req, base)), credencialTrocada: !!id };
 }

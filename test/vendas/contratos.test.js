@@ -44,11 +44,14 @@ jest.mock('../../services/vendas/comissao_motor/pedido_vendedores', () => ({
 jest.mock('../../utils/filiais_usuario', () => ({
 	permitidas: jest.fn(async () => [1]), liberada: jest.fn(async (req, f) => Number(f) === 1), condicao: jest.fn(async () => ''), where: jest.fn(async () => ({})),
 }));
+jest.mock('../../utils/modulos_cliente', () => ({ ativo: jest.fn(async () => false) }));
 
 const helper = require('../../utils/helper.util');
+const modulos = require('../../utils/modulos_cliente');
 const auditoria = require('../../utils/auditoria');
 const vendedoresPedido = require('../../services/vendas/comissao_motor/pedido_vendedores');
 const parcelas = require('../../services/vendas/contrato_parcelas');
+const titulos = require('../../services/vendas/contrato_titulos');
 const contrato = require('../../controllers/vendas/contrato_venda');
 const assinatura = require('../../controllers/vendas/contrato_assinatura');
 const pedidos = require('../../controllers/vendas/pedido_venda');
@@ -86,6 +89,7 @@ function base() {
 	quando(/FROM teste_principal\.parametros LIMIT 1/, [{ PARCELA_PROPORCIONAL_CONTRATO: 'N', PRAZO_AVISO_VENCIMENTO_CONTRATO: 30 }]);
 	quando(/FROM teste_principal\.empresas WHERE FILIAL/, [{ CRIAR_PARCELA_APROVAR_CONTRATO: 'S', SISTEMA: 'P' }]);
 	quando(/condicoes_orcamento/, [{ n: 0 }]);
+	quando(/parcela_servico_condicoes_orca/, []);
 	quando(/COUNT\(\*\) n FROM teste_principal\.par_orca/, [{ n: 2 }]);
 	quando(/plano_financeiro WHERE CODIGO/, [{ ok: 1 }]);
 	quando(/e\.TIPO_EQUIFAX equifax/, [{ codigo: 10, filial: 1, cliente: 7, cliente_financ: 0, vendedor: 3, depart: 0, responsavel: 0, projeto: 0, atividade: 0, equifax: '0' }]);
@@ -95,6 +99,7 @@ const parcela = (n, extra = {}) => ({ parcela_id: 100 + n, parcela: n, valor: 50
 beforeEach(() => {
 	jest.clearAllMocks();
 	helper.verificarPermissao.mockImplementation(async () => true);
+	modulos.ativo.mockImplementation(async () => false);
 	delete process.env.ASSINATURA_LIBERADA;
 	base();
 });
@@ -262,6 +267,117 @@ describe('aprovar contrato (u_consultacontrato.pas popAprovarClick)', () => {
 });
 
 /* ---------- cancelar ---------- */
+
+describe('pedido de faturamento do contrato pedagógico (u_consultacontrato.pas MovPedidoFaturamento)', () => {
+	const cond = (n, tipo, plano, centro) => ({ parcela_id: 100 + n, tipo, plano, centro, condicao: tipo });
+	beforeEach(() => modulos.ativo.mockImplementation(async (m) => m === 'pedagogico'));
+
+	test('aprovar com o módulo ativo não gera títulos e diz onde eles saem', async () => {
+		quando(/LEFT JOIN teste_financeiro\.ct_receb/, [parcela(1), parcela(2)]);
+		const res = await pedir(contrato.aprovar);
+		expect(res.statusCode).toBe(200);
+		expect(res.corpo.message).toMatch(/Autorizar pedido de faturamento/);
+		expect(gravados(/INSERT INTO teste_financeiro\.ct_receb/)).toHaveLength(0);
+	});
+	test('autoriza o contrato que é só consulta: AI com data e hora, títulos com plano, centro e tipo da condição', async () => {
+		quando(/condicoes_orcamento/, [{ n: 3 }]);
+		quando(/parcela_servico_condicoes_orca/, [cond(1, 1, 77, 5), cond(2, 2, 88, 6)]);
+		quando(/LEFT JOIN teste_financeiro\.ct_receb/, [parcela(1), parcela(2), parcela(3)]);
+		const res = await pedir(contrato.autorizar, { body: { plano: 9 } });
+		expect(res.statusCode).toBe(200);
+		expect(res.corpo.situacao).toBe('AI');
+		const t = gravados(/INSERT INTO teste_financeiro\.ct_receb/).map((g) => g.repl);
+		expect(t.map((x) => [x.CENTRO_CUSTO, x.DEPART, x.TIPO_CONDICAO_PARCELA_ID])).toEqual([[77, 5, 1], [88, 6, 2], [9, 0, undefined]]);
+		const [u] = gravados(/UPDATE teste_principal\.cad_orca SET SITUACAO = 'AI'/);
+		expect(u.repl.data).toMatch(/^\d{4}-\d\d-\d\d$/);
+		expect(auditoria.registrar).toHaveBeenCalledTimes(1);
+	});
+	test('numeração: matrícula única 01-01 e mensalidades na sua contagem; duas únicas entram na sequência', () => {
+		const ps = [parcela(1), { ...parcela(2), parcela: 1 }, { ...parcela(3), parcela: 2 }];
+		const mapa = (...l) => new Map(l.map(([n, tipo]) => [100 + n, { tipo }]));
+		expect([...titulos.numeracao(ps, mapa([1, 1], [2, 2], [3, 2])).values()]).toEqual([{ numero: 1, total: 1 }, { numero: 1, total: 2 }, { numero: 2, total: 2 }]);
+		expect([...titulos.numeracao(ps, mapa([1, 1], [2, 2], [3, 3])).values()].map((x) => `${x.numero}-${x.total}`)).toEqual(['1-3', '2-3', '3-3']);
+		expect([...titulos.numeracao([parcela(1), parcela(2)], new Map()).values()]).toEqual([{ numero: 1, total: 2 }, { numero: 2, total: 2 }]);
+	});
+	test('títulos já gerados não se repetem e o contrato é autorizado', async () => {
+		quando(/LEFT JOIN teste_financeiro\.ct_receb/, [parcela(1, { titulo: 8 })]);
+		const res = await pedir(contrato.autorizar);
+		expect(res.statusCode).toBe(200);
+		expect(res.corpo.message).toMatch(/não foram repetidos/);
+		expect(gravados(/ct_receb/)).toHaveLength(0);
+	});
+	test('autorizar: módulo desligado e fora de aberto 409, sem parcelas 422, sem 017.11 403; nada gravado', async () => {
+		modulos.ativo.mockImplementation(async () => false);
+		expect((await pedir(contrato.autorizar)).statusCode).toBe(409);
+		modulos.ativo.mockImplementation(async () => true);
+		registro.situacao = 'RE';
+		expect((await pedir(contrato.autorizar)).statusCode).toBe(409);
+		registro.situacao = 'EA';
+		quando(/COUNT\(\*\) n FROM teste_principal\.par_orca/, [{ n: 0 }]);
+		expect((await pedir(contrato.autorizar)).statusCode).toBe(422);
+		negar('017.11');
+		expect((await pedir(contrato.autorizar)).statusCode).toBe(403);
+		expect(banco.gravacoes).toHaveLength(0);
+	});
+
+	const titulo = (extra = {}) => ({ codigo: 1, documento: '000000010/01-02', valor: 500, pago: 0, remessa: 'N', agrupado: 0, agrupou: 0, boleto_registrado: 0, pagamento: null, ...extra });
+	const estornar = () => pedir(pedidos.estornar, { body: { motivo: 'turma errada' } });
+	test('estornar exclui os títulos em aberto e volta para EA', async () => {
+		registro.situacao = 'AI';
+		quando(/t\.EM_REMESSA remessa/, [titulo(), titulo({ codigo: 2, documento: '000000010/02-02' })]);
+		const res = await estornar();
+		expect(res.statusCode).toBe(200);
+		expect(res.corpo.message).toMatch(/2 título\(s\)/);
+		expect(gravados(/DELETE FROM teste_financeiro\.ct_receb/)[0].repl.ids).toEqual([1, 2]);
+		expect(auditoria.registrar.mock.calls[0][1].depois.titulos_excluidos).toMatch(/01-02, 000000010\/02-02/);
+	});
+	test.each([['pago', { pago: 10 }], ['em remessa', { remessa: 'S' }], ['com boleto registrado', { boleto_registrado: 1 }], ['agrupado', { agrupado: 5 }]])('estornar com título %s: 409 e nada gravado', async (_, extra) => {
+		registro.situacao = 'AI';
+		quando(/t\.EM_REMESSA remessa/, [titulo({ codigo: 2 }), titulo(extra)]);
+		const res = await estornar();
+		expect(res.statusCode).toBe(409);
+		expect(res.corpo.erros).toHaveLength(1);
+		expect(banco.gravacoes).toHaveLength(0);
+	});
+	test('estornar já faturado: 409; módulo desligado: não mexe nos títulos', async () => {
+		registro.situacao = 'AI';
+		registro.faturado = 1;
+		expect((await estornar()).statusCode).toBe(409);
+		registro.faturado = 0;
+		modulos.ativo.mockImplementation(async () => false);
+		quando(/t\.EM_REMESSA remessa/, [titulo({ pago: 10 })]);
+		expect((await estornar()).statusCode).toBe(200);
+		expect(gravados(/ct_receb/)).toHaveLength(0);
+	});
+
+	test('listagem: contrato com condições por item ou de empresa Educação vem marcado como só consulta', async () => {
+		quando(/SELECT DISTINCT ORCAMENTO codigo/, [{ codigo: 11 }]);
+		quando(/FROM teste_principal\.empresas WHERE FILIAL/, (r) => [{ SISTEMA: Object.values(r).map(Number).includes(2) ? 'E' : 'P' }]);
+		const l = await contrato.marcarSomenteConsulta([{ codigo: 10, filial: 1 }, { codigo: 11, filial: 1 }, { codigo: 12, filial: 2 }]);
+		expect(l[0].somente_consulta).toBe('');
+		expect(l[1].somente_consulta).toMatch(/condições de parcelamento/);
+		expect(l[2].somente_consulta).toMatch(/Educação/);
+	});
+	test('carnê: parcela e total do documento, contratos sem parcelas listados à parte', async () => {
+		quando(/empresa_cnpj/, [{ codigo: 10, aluno: 'Aluno' }, { codigo: 11 }]);
+		quando(/t\.VALORDESCONTOPONTUALIDADE bonus/, [{ contrato: 10, documento: '000000010/02-11', parcela: 2, valor: '350.00', vencimento: '2027-02-10', bonus: '20.00' }]);
+		const res = await pedir(contrato.carne, { query: { ids: '10,11,10' } });
+		expect(res.statusCode).toBe(200);
+		expect(res.corpo.contratos).toHaveLength(1);
+		expect(res.corpo.contratos[0].parcelas[0]).toMatchObject({ parcela: 2, total: 11, valor: 350, bonus: 20 });
+		expect(res.corpo.sem_parcelas).toEqual([11]);
+	});
+	test('carnê: nenhum ou mais de 10 contratos 422, sem parcelas em aberto 422, permissão pela situação 403', async () => {
+		expect((await pedir(contrato.carne)).statusCode).toBe(422);
+		expect((await pedir(contrato.carne, { query: { ids: '1,2,3,4,5,6,7,8,9,10,11' } })).statusCode).toBe(422);
+		expect((await pedir(contrato.carne, { query: { ids: '10' } })).statusCode).toBe(422);
+		negar('017.08');
+		expect((await pedir(contrato.carne, { query: { ids: '10' } })).statusCode).toBe(403);
+		registro.situacao = 'AI';
+		negar('019.07');
+		expect((await pedir(contrato.carne, { query: { ids: '10' } })).statusCode).toBe(403);
+	});
+});
 
 describe('cancelar contrato (u_cancelamentocontrato.pas)', () => {
 	const corpoOk = { motivo_id: 2, motivo: 'teste', plano: 3 };

@@ -166,6 +166,7 @@ module.exports = function (app) {
     app.use('/contas_receber', require('./routes/financeiro/contas_receber.js'));
     app.use('/relatorio_recebimentos', require('./routes/financeiro/relatorio_recebimentos'));
     app.use('/relatorio_pagamentos', require('./routes/financeiro/relatorio_pagamentos'));
+    app.use('/relatorio_rateios', require('./routes/financeiro/relatorio_rateios'));
     app.use('/analise_centro_custo', require('./routes/financeiro/analise_centro_custo'));
     // Transação de pagamentos com recebimentos (encontro de contas; baixa pelo serviço único services/financeiro/baixa)
     app.use('/transacao_recebimento', require('./routes/financeiro/transacao_recebimento'));
@@ -325,6 +326,9 @@ module.exports = function (app) {
     app.use('/imovel', require('./routes/imobiliaria/imovel'));
     app.use('/contrato_adm', require('./routes/imobiliaria/contrato_adm'));
     app.use('/locacao', require('./routes/imobiliaria/locacao'));
+    // Shopping > Locações e Histórico de boxes
+    app.use('/shp_locacao', require('./routes/imobiliaria/shp_locacao'));
+    app.use('/box_historico', require('./routes/imobiliaria/box_historico'));
     app.use('/contrato_adm_extra', require('./routes/imobiliaria/contrato_adm_extra'));
     app.use('/locacao_extra', require('./routes/imobiliaria/locacao_extra'));
     app.use('/locacao_historico', require('./routes/imobiliaria/locacao_historico'));
@@ -393,6 +397,8 @@ module.exports = function (app) {
     app.use('/pagamento_cbs', require('./routes/fiscal/pagamento_cbs'));
     // Contábil e Escrita > Painel da CBS (services/fiscal/painel_cbs)
     app.use('/painel_cbs', require('./routes/fiscal/painel_cbs'));
+    // Monitor interno da CBS para a equipe da Xkey (tela do Acesso restrito; services/fiscal/monitor_cbs)
+    app.use('/monitor_cbs', require('./routes/fiscal/monitor_cbs'));
     // Fiscal > Integração SysNF: NFS-e, NFC-e e NF-e (services/fiscal/sysnf)
     app.use('/sysnf', require('./routes/fiscal/sysnf'));
     app.use('/pedidos_venda', require('./routes/vendas/pedidos_venda'));

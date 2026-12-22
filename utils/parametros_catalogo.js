@@ -242,7 +242,7 @@ const CONTRATOS_SISTEMA = {
 	PERMITIR_FATURAR_CONTRATOS_VENC: { ...SN, rotulo: 'Permitir faturar contrato vencido', ajuda: `Deixa faturar um contrato com a vigência vencida.${SO_DESKTOP_CONTRATOS}` },
 };
 const CONTRATOS_EMPRESA = {
-	CRIAR_PARCELA_APROVAR_CONTRATO: { ...SN, rotulo: 'Criar os títulos a receber ao aprovar o contrato', ajuda: 'Com "Sim", aprovar o contrato (Vendas > Contratos > Mais ações > Aprovar) gera um título a receber para cada parcela, sem repetir os que já existem. Também vale para a renovação com "gerar os títulos". Com "Não", aprovar não gera títulos.' },
+	CRIAR_PARCELA_APROVAR_CONTRATO: { ...SN, rotulo: 'Criar os títulos a receber ao aprovar o contrato', ajuda: 'Com "Sim", aprovar o contrato (Vendas > Contratos > Mais ações > Aprovar) gera um título a receber para cada parcela, sem repetir os que já existem. Também vale para a renovação com "gerar os títulos". Com o módulo Pedagógico, os títulos são gerados ao autorizar o pedido de faturamento (Mais ações > Autorizar pedido de faturamento), e não ao aprovar. Com "Não", nenhum dos dois gera títulos.' },
 	CANCELAMENTO_CONTRATO_SAXWEB: { ...SN, rotulo: 'Enviar o cancelamento de contrato ao MaestriaTech antigo', ajuda: `Integração legada do cancelamento de contrato.${SO_DESKTOP_CONTRATOS}` },
 	INTEGRAR_CONTRAT_OPORTUN_SAXWEB: { ...SN, rotulo: 'Integrar contratos e oportunidades com o MaestriaTech antigo', ajuda: `Envio de contratos e oportunidades ao MaestriaTech antigo (integração legada).${SO_DESKTOP_CONTRATOS}` },
 };
@@ -483,6 +483,17 @@ const IMOBILIARIA_SISTEMA = {
 	HOSTNAME_EXTERNO_SHOPPING: { tipo: 'texto', max: 100, rotulo: 'Shopping: servidor da base externa', ajuda: 'Só para clientes com o módulo Shopping. Endereço do servidor de banco de dados da base externa do shopping. Ao gravar um imóvel com código externo (MaestriaTech desktop e MaestriaTech), a área interna, a área frontal e os coeficientes de condomínio e de publicidade são copiados para o imóvel com esse código na base externa. Em branco, a cópia não é feita.' },
 	DATABASE_EXTERNO_SHOPPING: { tipo: 'texto', max: 100, rotulo: 'Shopping: nome da base externa', ajuda: 'Prefixo dos bancos da base externa do shopping (sem "_shopping"): o imóvel é atualizado em <prefixo>_shopping e o registro da alteração vai para o log de <prefixo>_vendas.' },
 	PORTA_EXTERNO_SHOPPING: { tipo: 'texto', max: 10, rotulo: 'Shopping: porta da base externa', ajuda: 'Porta do servidor de banco de dados da base externa do shopping (em branco, 3306).' },
+};
+
+// Shopping (Parametros.pas, aba do Shopping; FuncoesShopping.pas, u_cadastroOrdensFaturCondominio.pas e u_consultaOrdensChamadaCapital.pas)
+// SERV_CONDOMINIO e SERV_PUBLICIDADE não aceitam nulo no banco (zero: true)
+const SERVICO = { tipo: 'cadastro', cadastro: 'servico', min: 0, max: 999999999 };
+const SHOPPING_SISTEMA = {
+	EXIGIR_EMPRESA: { ...SN, rotulo: 'Exigir a empresa nos cadastros', ajuda: 'No MaestriaTech desktop, com "Sim" os cadastros que têm o campo Empresa só são gravados com ela, e o cadastro novo já vem com a empresa do login. No MaestriaTech, em Shopping > Locações a empresa é sempre obrigatória, com este parâmetro em "Sim" ou em "Não", e a locação nova já vem com a empresa do login (uma empresa cobra o condomínio e a outra a publicidade). É o mesmo parâmetro dos outros assuntos: mudar aqui muda para todos.' },
+	SERV_CONDOMINIO: { ...SERVICO, zero: true, rotulo: 'Serviço do condomínio', ajuda: 'Serviço usado nas notas da ordem de faturamento do tipo Condomínio do Shopping: define os impostos e o nome do item da nota. Também separa o que é condomínio nos relatórios de recebimento do Shopping. Em branco, a ordem de faturamento de condomínio não pode ser gravada.' },
+	SERV_PUBLICIDADE: { ...SERVICO, zero: true, rotulo: 'Serviço da publicidade (fundo de promoção)', ajuda: 'Serviço usado nas notas da ordem de faturamento do tipo Publicidade do Shopping: define os impostos e o nome do item da nota. Também separa o que é publicidade nos relatórios de recebimento do Shopping. Em branco, a ordem de faturamento de publicidade não pode ser gravada.' },
+	SERV_CHAMADACAPITAL: { ...SERVICO, rotulo: 'Serviço da chamada de capital', ajuda: 'Serviço usado na chamada de capital, a cobrança dos proprietários dos boxes conforme o coeficiente e a quota de cada um. Em branco, a ordem de chamada de capital não pode ser gravada.' },
+	CLIENTE_DIFER_CHAMADACAPITAL: { tipo: 'cadastro', cadastro: 'cliente', min: 0, max: 999999999, rotulo: 'Cliente da diferença da chamada de capital', ajuda: 'Quando a soma calculada para os proprietários não fecha com o valor da ordem de chamada de capital (arredondamento ou coeficientes que não somam o total), a diferença é somada à cobrança deste cliente. Ele precisa estar entre os cobrados na ordem (o cliente do cadastro de um dos proprietários dos boxes). Em branco, ou se o cliente não estiver na ordem, a diferença não é cobrada de ninguém.' },
 };
 
 // Cotações de compra (Compras > Cotações; VENDAS/CadCotacao.pas e Cotacao.pas do desktop). Os marcados com
@@ -877,6 +888,13 @@ const REL_PAGAMENTOS_SISTEMA = {
 	EXIBIR_NOME_CLI_FOR: { tipo: 'lista', opcoes: { R: 'Razão social', F: 'Nome fantasia' }, rotulo: 'Nome do fornecedor no relatório de pagamentos', ajuda: 'Qual nome do fornecedor aparece em destaque no relatório de pagamentos do MaestriaTech (o outro aparece abaixo); na tela, o usuário pode trocar para o outro nome. É o mesmo parâmetro que escolhe o nome do fornecedor no contas a pagar e o do cliente no relatório de recebimentos.' },
 };
 
+// Financeiro > Relatórios gerenciais > Relatório de rateios (_Shared/forms_relatorio/u_relatorioRateios.pas do desktop, que
+// não lê parâmetros: os nomes da empresa e do cliente/fornecedor seguem os outros relatórios gerenciais do SAX Web)
+const REL_RATEIOS_SISTEMA = {
+	EXIBIR_NOME_FILIAL: { ...AUX_SISTEMA.EXIBIR_NOME_FILIAL, ajuda: `${AUX_SISTEMA.EXIBIR_NOME_FILIAL.ajuda} No relatório de rateios do MaestriaTech (filtro "Empresa", agrupar por empresa e coluna Empresa), as empresas aparecem com este nome.` },
+	EXIBIR_NOME_CLI_FOR: { tipo: 'lista', opcoes: { R: 'Razão social', F: 'Nome fantasia' }, rotulo: 'Nome do cliente e do fornecedor no relatório de rateios', ajuda: 'Qual nome do cliente e do fornecedor aparece em destaque no relatório de rateios do MaestriaTech (o outro aparece abaixo). É o mesmo parâmetro dos relatórios de recebimentos e de pagamentos.' },
+};
+
 // Contábil: plano contábil (FINANCEIRO/forms_consulta/u_consultaPlanoContabil.pas e o cadastro do plano financeiro do desktop)
 const CONTABIL_SISTEMA = {
 	PLANO_IDENTICO: { ...SN, rotulo: 'Plano contábil idêntico ao plano financeiro', ajuda: 'Com "Sim", o plano contábil é uma cópia do plano financeiro: cada conta incluída ou alterada no plano financeiro (Financeiro > Cadastros > Plano Financeiro no MaestriaTech, ou no MaestriaTech desktop, com o módulo Contábil liberado) é copiada para o plano contábil com o mesmo código reduzido, e as contas dos lotes contábeis são as do plano financeiro. Por isso, no plano contábil (Contábil e Escrita > Cadastros > Plano contábil no MaestriaTech, e no MaestriaTech desktop) os botões Novo, Editar e Excluir ficam bloqueados: a conta é incluída, alterada ou excluída no plano financeiro. Com "Não", o plano contábil é cadastrado à parte, na própria tela, no padrão 00.00.000.000.0000.0000 (uma conta superior para cada nível), sem ligação automática com o plano financeiro.' },
@@ -1138,6 +1156,7 @@ const ASSUNTOS = {
 	ferias: { rotulo: 'Financeiro: controle de férias', icone: 'fa-umbrella-beach', sistema: FERIAS_SISTEMA },
 	relatorio_recebimentos: { rotulo: 'Financeiro: relatório de recebimentos', icone: 'fa-file-invoice-dollar', sistema: REL_RECEBIMENTOS_SISTEMA },
 	relatorio_pagamentos: { rotulo: 'Financeiro: relatório de pagamentos', icone: 'fa-file-invoice', sistema: REL_PAGAMENTOS_SISTEMA },
+	relatorio_rateios: { rotulo: 'Financeiro: relatório de rateios', icone: 'fa-percentage', sistema: REL_RATEIOS_SISTEMA },
 	conciliacao: { rotulo: 'Financeiro: conciliação bancária', icone: 'fa-university', sistema: CONCILIACAO_SISTEMA, empresa: CONCILIACAO_EMPRESA },
 	contabil: { rotulo: 'Contábil: plano contábil', icone: 'fa-sitemap', sistema: CONTABIL_SISTEMA },
 	contabil_lancamentos: { rotulo: 'Contábil: lotes, razão e diário', icone: 'fa-book', sistema: CONTABIL_LANCAMENTOS_SISTEMA },
@@ -1213,6 +1232,8 @@ const ASSUNTOS = {
 	planilha_estoque: { rotulo: 'Estoque: planilha do estoque geral', icone: 'fa-table', sistema: PLANILHA_SISTEMA, empresa: PLANILHA_EMPRESA },
 	necessidade_compra: { rotulo: 'Compras: necessidade de compra', icone: 'fa-cart-arrow-down', sistema: NECESSIDADE_SISTEMA, empresa: NECESSIDADE_EMPRESA },
 	imobiliaria: { rotulo: 'Imobiliária', icone: 'fa-building', sistema: IMOBILIARIA_SISTEMA },
+	// modulo: o assunto só aparece com o módulo liberado (utils/modulos_cliente.js)
+	shopping: { rotulo: 'Shopping', icone: 'fa-store', modulo: 'shopping', sistema: SHOPPING_SISTEMA },
 	projetos: { rotulo: 'Projetos (obras)', icone: 'fa-hard-hat', sistema: PROJETOS_SISTEMA },
 	veiculos: { rotulo: 'Veículos e ordens de serviço de veículos', icone: 'fa-car', sistema: VEICULOS_SISTEMA, empresa: VEICULOS_EMPRESA },
 	// Integração Magento 2 (desktop _Shared/integracoes/magento2/uIntegracaoMagento2.pas): não tem ZCAD_EMPR* próprio (a

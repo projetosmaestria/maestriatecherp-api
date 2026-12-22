@@ -98,6 +98,7 @@ sem data de produção.
 | `CBS_AGENDADO=S` | Liga a busca diária (05:40) e a conferência a cada 5 minutos, em um servidor só |
 | `DFE_CHAVE_CRIPTOGRAFIA` | Chave das credenciais (a mesma dos certificados dos documentos recebidos) |
 | `CBS_URL_API` | Só para o simulador |
+| `RECEITA_CBS_MODO` | Só no simulador (`demo/receita_cbs_simulada.js`): situações separadas por vírgula, como `credencial_recusada[:<início do ClientId>]` (token 401), `token_fora` (token 503: o "Testar credencial" dá Sem resposta), `falha:<api>[:<raiz>]` e `campo_desconhecido[:<api>]` |
 
 ## Limites conhecidos
 

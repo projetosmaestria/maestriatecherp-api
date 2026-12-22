@@ -103,7 +103,10 @@ function montarParte(p, tagEndereco) {
 
 function montarIcms(c) {
 	const cst = int(c.COD_CST);
-	const valores = { vBC: r2(c.VALOR_BC_ICMS), pICMS: r2(c.ALIQ_ICMS), vICMS: r2(c.VALOR_ICMS) };
+	// O valor gravado é base × incidência × alíquota; o XML não tem a incidência, e a SEFAZ confere vBC × pICMS = vICMS
+	const incidencia = num(c.ALIQUOTA_INCIDENCIA_ICMS);
+	const vBC = incidencia > 0 && incidencia < 100 ? r2((num(c.VALOR_BC_ICMS) * incidencia) / 100) : r2(c.VALOR_BC_ICMS);
+	const valores = { vBC, pICMS: r2(c.ALIQ_ICMS), vICMS: r2(c.VALOR_ICMS) };
 	// cBenef só vai junto com vICMSDeson (sequência do leiaute 4.00); o SAX não guarda o valor desonerado: 0, como o ACBr do desktop
 	const benef = texto(c.CODIGO_BENEFICIO_FISCAL) ? { vICMSDeson: 0, cBenef: texto(c.CODIGO_BENEFICIO_FISCAL) } : {};
 	switch (cst) {

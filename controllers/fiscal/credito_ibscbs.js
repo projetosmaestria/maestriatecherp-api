@@ -3,6 +3,7 @@ const auditoria = require('../../utils/auditoria');
 const colunasGrid = require('../../utils/colunas_grid');
 const { ErroFiltro, catalogoPublico } = require('../../utils/filtro_avancado');
 const creditos = require('../../services/fiscal/credito_ibscbs');
+const credencialCbs = require('../../services/fiscal/credencial_cbs');
 
 /*
  * Contábil e Escrita > Créditos de CBS/IBS: só a parte HTTP (permissão, leitura da requisição, auditoria e resposta).
@@ -21,8 +22,13 @@ const LIMITE_ARQUIVO = 30 * 1024 * 1024;
 const LOG_DOC = { tabela: 'credito_ibscbs_documento', entidade: 'Crédito de CBS/IBS', rotulos: { sem_direito: 'Sem direito a crédito', motivo: 'Motivo' } };
 const LOG_CONFIG = {
 	tabela: 'credito_ibscbs_configuracao', entidade: 'Credencial da Receita (CBS)',
-	rotulos: { ambiente_rotulo: 'Ambiente', agendado: 'Busca diária', credencial: 'Credencial' },
+	rotulos: { ambiente_rotulo: 'Ambiente', agendado: 'Busca diária', credencial: 'Credencial', teste: 'Teste da credencial', producao: 'Confirmação da produção' },
 };
+const LOG_VALIDACAO = {
+	tabela: 'cbs_validacao', entidade: 'Validação da integração da CBS', rotulos: { base: 'CNPJ (raiz)', ambiente: 'Ambiente', situacao: 'Situação' },
+};
+// Campos do erro que vão na resposta (a tela age por eles)
+const EXTRAS_ERRO = ['confirmar_producao', 'teste', 'validacao', 'desligado'];
 
 async function permitido(req, res, codigo) {
 	if (await helper.verificarPermissao(codigo, req.userId)) return true;
@@ -33,7 +39,10 @@ async function permitido(req, res, codigo) {
 
 function responderErro(res, erro, contexto) {
 	if (erro instanceof ErroFiltro) return res.status(422).json({ message: erro.message, erros: [erro.message] });
-	if (erro && erro.status >= 400 && erro.status < 600) return res.status(erro.status).json({ message: erro.message, erros: erro.erros || [erro.message] });
+	if (erro && erro.status >= 400 && erro.status < 600) {
+		const extras = Object.fromEntries(EXTRAS_ERRO.filter((k) => erro[k] !== undefined).map((k) => [k, erro[k]]));
+		return res.status(erro.status).json({ message: erro.message, erros: erro.erros || [erro.message], ...extras, ...(erro.semScript ? { sem_script: true } : {}) });
+	}
 	console.error(`Créditos de CBS/IBS: erro ao ${contexto}:`, erro);
 	return res.status(500).json({ message: `Não foi possível ${contexto}.` });
 }
@@ -126,26 +135,81 @@ module.exports.importar = rota('1052.03', 'importar o arquivo', async (req) => {
 });
 
 module.exports.configuracoes = rota('1052.06', 'carregar a configuração', async (req) => ({
-	bases: (await creditos.configuracao.listar(req)).map(creditos.configuracao.paraTela), cifra: creditos.configuracao.cifraDisponivel(),
+	bases: await credencialCbs.tela.completar(await creditos.configuracao.listar(req)), cifra: creditos.configuracao.cifraDisponivel(),
 	liberado: require('../../services/fiscal/credito_ibscbs/cliente').liberado(), agendado: creditos.cron.ligado(),
 }));
 
-const paraLog = (t, trocada) => ({ ambiente_rotulo: t.ambiente_rotulo, agendado: t.agendado ? 'Sim' : 'Não', credencial: t.possui_credencial ? (trocada ? 'Gravada (nova)' : 'Gravada') : 'Sem credencial' });
+const dataHora = (v) => (v ? `${String(v).slice(8, 10)}/${String(v).slice(5, 7)}/${String(v).slice(0, 4)} ${String(v).slice(11, 16)}` : '');
+/** Teste da credencial no log: "Aceita pela Receita em 22/12/2026 10:00" (vazio sem teste). */
+const textoTeste = (t) => (t ? `${t.rotulo} em ${dataHora(t.em)}${t.resultado === 'ACEITA' ? '' : ` (${t.mensagem})`}`.slice(0, 250) : '');
+const paraLog = (t, trocada) => ({
+	ambiente_rotulo: t.ambiente_rotulo, agendado: t.agendado ? 'Sim' : 'Não', credencial: t.possui_credencial ? (trocada ? 'Gravada (nova)' : 'Gravada') : 'Sem credencial',
+	...(t.teste !== undefined ? { teste: textoTeste(t.teste) } : {}),
+	...(t.producao_confirmada_em !== undefined ? { producao: t.producao_confirmada_em ? `Confirmada por ${t.producao_confirmada_por || 'usuário'} em ${dataHora(t.producao_confirmada_em)}` : '' } : {}),
+});
 
 async function auditarConfiguracao(req, base, r) {
 	await auditoria.registrar(req, { ...LOG_CONFIG, registroId: base, acao: 'A', descricao: `CNPJ ${base} - ${r.depois.nome}`, antes: paraLog(r.antes), depois: paraLog(r.depois, r.credencialTrocada) });
 }
 
+/**
+ * PUT { client_id, client_secret, ambiente, agendado, confirmar_producao }. Credencial nova é testada antes (recusada: 422
+ * sem gravar; sem resposta: grava com o aviso); trocar para PRODUCAO pede confirmar_producao (422 com o aviso).
+ */
 module.exports.gravarConfiguracao = rota('1052.06', 'gravar a configuração', async (req) => {
 	const base = String(req.params.base);
-	const r = await creditos.configuracao.gravar(req, base, req.body || {});
+	const r = await credencialCbs.gravacao.gravar(req, base, req.body || {});
 	await auditarConfiguracao(req, base, r);
-	return { ...r.depois, message: 'Configuração gravada.' };
+	return { ...r.depois, ...(r.teste ? { teste: r.teste } : {}), aviso: r.aviso || null, message: r.aviso ? 'Configuração gravada, sem confirmar a credencial com a Receita.' : 'Configuração gravada.' };
 });
+
+/** POST { client_id, client_secret } (opcional): testa só o token. Sem corpo, testa a gravada e grava o resultado. */
+module.exports.testarCredencial = rota('1052.06', 'testar a credencial', async (req) => {
+	const base = String(req.params.base);
+	const r = await credencialCbs.teste.testarRaiz(req, base, req.body || {});
+	if (r.gravada) {
+		await auditoria.registrar(req, {
+			...LOG_CONFIG, registroId: base, acao: 'A', descricao: `CNPJ ${base} - ${r.nome}`, antes: { teste: textoTeste(r.antes) }, depois: { teste: textoTeste(r.resultado) },
+		});
+	}
+	return { ...r.resultado, gravada: r.gravada, message: r.resultado.mensagem };
+});
+
+const SO_SUPERVISOR = 'Só um supervisor (ou o acesso restrito) pode validar a integração com a Receita.<br><br><b>Peça a um supervisor para rodar a validação</b> em Contábil e Escrita &gt; Créditos de CBS/IBS &gt; Configurar.';
+const ehSupervisor = (req) => helper.ehSupervisor(req.supervisor) || req.restrito === true;
+
+/** POST: só supervisor ou acesso restrito (não há permissão para isso), só produção restrita, credencial gravada, uma por vez. */
+module.exports.iniciarValidacao = async (req, res) => {
+	if (!ehSupervisor(req)) return res.status(403).json({ message: SO_SUPERVISOR, supervisor: true });
+	try {
+		const base = String(req.params.base);
+		const r = await credencialCbs.validacao.iniciar(req, base);
+		await auditoria.registrar(req, {
+			...LOG_VALIDACAO, registroId: r.id, acao: 'I', descricao: `CNPJ ${r.base} - ${r.nome}`, depois: { base: r.base, ambiente: 'Produção restrita', situacao: 'Em andamento' },
+		});
+		return res.json({ id: r.id, message: 'Validação iniciada. Ela roda em segundo plano: acompanhe os passos aqui e o aviso chega no sino ao terminar.' });
+	} catch (erro) { return responderErro(res, erro, 'iniciar a validação'); }
+};
+
+/** Última validação com os passos (sem as respostas); nunca validou: { id: null, passos: [] }. */
+module.exports.validacao = rota('1052.06', 'carregar a validação', async (req) => (await credencialCbs.validacao.ultima(req, String(req.params.base))) || { id: null, situacao: null, passos: [] });
+
+/** Relatório para baixar (arquivo validacao-cbs-<raiz>-<id>.json). */
+module.exports.relatorioValidacao = async (req, res) => {
+	if (!await permitido(req, res, '1052.06')) return;
+	try {
+		const r = await credencialCbs.validacao.relatorio(req, String(req.params.base), Number(req.params.id));
+		res.set('Content-Disposition', `attachment; filename="validacao-cbs-${r.base}-${r.validacao.id}.json"`);
+		res.json(r);
+	} catch (erro) { responderErro(res, erro, 'gerar o relatório da validação'); }
+};
 
 module.exports.removerCredencial = rota('1052.06', 'remover a credencial', async (req) => {
 	const base = String(req.params.base);
 	const r = await creditos.configuracao.removerCredencial(req, base);
+	// O teste e a validade eram da credencial removida (script_credencial_cbs)
+	await credencialCbs.teste.limpar(base);
 	await auditarConfiguracao(req, base, r);
-	return { ...r.depois, message: 'Credencial removida.' };
+	const [depois] = await credencialCbs.tela.completar([await creditos.configuracao.ler(req, base)]);
+	return { ...depois, message: 'Credencial removida.' };
 });

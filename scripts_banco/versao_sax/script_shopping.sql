@@ -1,0 +1,108 @@
+/*** SAX WEB: script_shopping.sql ***/
+
+/***CRIANDO TABELA BOX_HISTORICO***/
+/***IGNORAR_FALHA***/
+CREATE TABLE IF NOT EXISTS `banco_principal`.`box_historico` (
+  `ID` int(10) NOT NULL AUTO_INCREMENT,
+  `ID_BOX` int(10) NOT NULL DEFAULT '0',
+  `ID_SUBBOX` int(10) DEFAULT NULL,
+  `TIPO_IMOVEL` enum('B','S') DEFAULT 'B',
+  `TIPO_MVTO` enum('B','C','E','F','L','O') NOT NULL DEFAULT 'O' COMMENT 'B=Boleto, C=Cadastro, E=Extras, F=Faturamento, L=Locacao, O=Outros',
+  `HISTORICO` varchar(2000) DEFAULT '',
+  `DATA_MVTO` date NOT NULL DEFAULT '0000-00-00',
+  `HORA_MVTO` time DEFAULT NULL,
+  `ID_USUARIO` int(10) DEFAULT NULL,
+  PRIMARY KEY (`ID`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=latin1 ROW_FORMAT=COMPACT COMMENT='Historicos de movimentacao do Box/Sub-box';
+
+/***INDICE IDX_SHP_BOX_CTREC_IMOVEL***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`shp_box_ct_receb` ADD KEY `IDX_SHP_BOX_CTREC_IMOVEL` (`ID_CODIGO_IMOVEL`);
+
+/***INDICE IDX_SHP_BOX_CTREC_TITULO***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`shp_box_ct_receb` ADD KEY `IDX_SHP_BOX_CTREC_TITULO` (`ID_CT_RECEB`);
+
+/***INDICE IDX_SHP_BOX_CTREC_ORDEM***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`shp_box_ct_receb` ADD KEY `IDX_SHP_BOX_CTREC_ORDEM` (`LIG_ID_ORDEM`);
+
+/***INDICE IDX_SHP_EXTRAS_IMOVEL***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`shp_extras` ADD KEY `IDX_SHP_EXTRAS_IMOVEL` (`LIG_ID_IMOVEL`, `VENCIMENTO`);
+
+/***INDICE IDX_SHP_EXTRAS_VENCIMENTO***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`shp_extras` ADD KEY `IDX_SHP_EXTRAS_VENCIMENTO` (`VENCIMENTO`);
+
+/***INDICE IDX_SHP_EXTRAS_FATUR***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`shp_extras` ADD KEY `IDX_SHP_EXTRAS_FATUR` (`ID_FATUR`);
+
+/***INDICE IDX_SHP_EXTRAS_ORDEM***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`shp_extras` ADD KEY `IDX_SHP_EXTRAS_ORDEM` (`ID_ORDEMFATUR`);
+
+/***INDICE IDX_SHP_EXTRAS_LOTE***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`shp_extras` ADD KEY `IDX_SHP_EXTRAS_LOTE` (`ID_LOTE`);
+
+/***INDICE IDX_SHP_FATUR_BOX_FATUR***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`shp_fatur_box` ADD KEY `IDX_SHP_FATUR_BOX_FATUR` (`ID_FATUR`);
+
+/***INDICE IDX_SHP_FATUR_BOX_IMOVEL***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`shp_fatur_box` ADD KEY `IDX_SHP_FATUR_BOX_IMOVEL` (`ID_CODIGO_IMOVEL`);
+
+/***INDICE IDX_SHP_FATUR_BOX_TITULO***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`shp_fatur_box` ADD KEY `IDX_SHP_FATUR_BOX_TITULO` (`ID_CT_RECEB`);
+
+/***INDICE IDX_SHP_FATUR_ORDEM_ORDEM***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`shp_fatur_ordem` ADD KEY `IDX_SHP_FATUR_ORDEM_ORDEM` (`ID_ORDEM`);
+
+/***INDICE IDX_SHP_FATUR_ORDEM_FATUR***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`shp_fatur_ordem` ADD KEY `IDX_SHP_FATUR_ORDEM_FATUR` (`ID_FATUR`);
+
+/***INDICE IDX_SHP_FATUR_ORDEM_LOCACAO***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`shp_fatur_ordem` ADD KEY `IDX_SHP_FATUR_ORDEM_LOCACAO` (`ID_LOCACAO`);
+
+/***INDICE IDX_SHP_LOCACOES_LOCATARIO***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`shp_locacoes` ADD KEY `IDX_SHP_LOCACOES_LOCATARIO` (`ID_LOCATARIO`);
+
+/***INDICE IDX_SHP_LOCACOES_FILIAL_ATIVO***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`shp_locacoes` ADD KEY `IDX_SHP_LOCACOES_FILIAL_ATIVO` (`ID_FILIAL`, `ATIVO`);
+
+/***INDICE IDX_SHP_LOC_BOX_LOCACAO***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`shp_locacoes_box` ADD KEY `IDX_SHP_LOC_BOX_LOCACAO` (`ID_LOCACAO`);
+
+/***INDICE IDX_SHP_LOC_BOX_BOX***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`shp_locacoes_box` ADD KEY `IDX_SHP_LOC_BOX_BOX` (`ID_BOX`);
+
+/***INDICE IDX_SHP_PREVIA_FATUR_ORDEM***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`shp_previa_fatur` ADD KEY `IDX_SHP_PREVIA_FATUR_ORDEM` (`ID_ORDEM`);
+
+/***INDICE IDX_SHP_PREVIA_FINAL_ORDEM***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`shp_previa_finalizado` ADD KEY `IDX_SHP_PREVIA_FINAL_ORDEM` (`ID_ORDEM`);
+
+/***INDICE IDX_SHP_PREVIA_SERV_ORDEM***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`shp_previa_mvto_servicos` ADD KEY `IDX_SHP_PREVIA_SERV_ORDEM` (`ID_ORDEM`);
+
+/***INDICE IDX_SHP_PREVIA_SERV_FATUR***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`shp_previa_mvto_servicos` ADD KEY `IDX_SHP_PREVIA_SERV_FATUR` (`ID_FATUR`);
+
+/***INDICE IDX_BOX_HISTORICO_BOX***/
+/***IGNORAR_FALHA***/
+ALTER TABLE `banco_principal`.`box_historico` ADD KEY `IDX_BOX_HISTORICO_BOX` (`ID_BOX`, `DATA_MVTO`);

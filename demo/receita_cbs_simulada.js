@@ -23,9 +23,10 @@
  * Situações para testar o painel e os alertas da CBS (services/fiscal/painel_cbs), pela variável RECEITA_CBS_MODO
  * (separadas por vírgula) ou pela chave "simular" de RECEITA_CBS_DADOS (lida a cada pedido, sem reiniciar):
  *   - credencial_recusada[:<início do ClientId>]: o /token responde 401 (todas as credenciais ou as do início dado);
+ *   - token_fora: o /token responde 503 (Receita fora do ar: o "Testar credencial" dá SEM_RESPOSTA, services/fiscal/credencial_cbs);
  *   - falha:<api>[:<raiz>]: o pedido da API (creditos, debitos, pagamentos ou recolhimentos) responde 503;
  *   - campo_desconhecido[:<api>]: o arquivo vem com campos que a documentação não tem (e, nos pagamentos, tipo 3).
- *   Na chave "simular": { "credencial_recusada": true | "<início>", "falha": ["debitos"] | { "debitos": ["<raiz>"] },
+ *   Na chave "simular": { "credencial_recusada": true | "<início>", "token_fora": true, "falha": ["debitos"] | { "debitos": ["<raiz>"] },
  *   "campo_desconhecido": true | ["creditos"] }.
  */
 const http = require('http');
@@ -35,17 +36,19 @@ const crypto = require('crypto');
 const LIMITE_DIA = 4;
 const APIS = ['creditos', 'debitos', 'pagamentos', 'recolhimentos'];
 
-/** Situações simuladas: { recusada: null | '' (todas) | início do ClientId, falha: Map(api → null | [raízes]), campoNovo: Set(api) }. */
+/** Situações simuladas: { recusada: null | '' (todas) | início do ClientId, tokenFora, falha: Map(api → null | [raízes]), campoNovo: Set(api) }. */
 function modos(texto, simular) {
-	const m = { recusada: null, falha: new Map(), campoNovo: new Set() };
+	const m = { recusada: null, tokenFora: false, falha: new Map(), campoNovo: new Set() };
 	for (const item of String(texto || '').split(',').map((x) => x.trim()).filter(Boolean)) {
 		const [modo, a, c] = item.split(':');
 		if (modo === 'credencial_recusada') m.recusada = a || '';
+		if (modo === 'token_fora') m.tokenFora = true;
 		if (modo === 'falha' && APIS.includes(a)) m.falha.set(a, c ? [...(m.falha.get(a) || []), c] : null);
 		if (modo === 'campo_desconhecido') (a ? [a] : APIS).forEach((x) => m.campoNovo.add(x));
 	}
 	const s = simular || {};
 	if (s.credencial_recusada) m.recusada = typeof s.credencial_recusada === 'string' ? s.credencial_recusada : '';
+	if (s.token_fora) m.tokenFora = true;
 	if (Array.isArray(s.falha)) s.falha.forEach((a) => m.falha.set(a, null));
 	else if (s.falha && typeof s.falha === 'object') Object.entries(s.falha).forEach(([a, bases]) => m.falha.set(a, Array.isArray(bases) && bases.length ? bases : null));
 	if (s.campo_desconhecido === true) APIS.forEach((x) => m.campoNovo.add(x));
@@ -176,6 +179,7 @@ function criar({ dados = null, segundos = 5, limite = LIMITE_DIA, modo = process
 			const corpo = Buffer.concat(partes).toString('utf8');
 			const simulado = modos(modo, lerDados().simular);
 			if (url.pathname === '/token') {
+				if (simulado.tokenFora) return responder(503, { error: 'temporarily_unavailable', error_description: 'Serviço temporariamente indisponível (simulado)' });
 				const [id, segredo] = Buffer.from(String(req.headers.authorization || '').replace(/^Basic /, ''), 'base64').toString('utf8').split(':');
 				if (!/grant_type=client_credentials/.test(corpo) || !/^demo/.test(id || '') || segredo !== 'segredo-demo') return responder(401, { error: 'invalid_client' });
 				if (simulado.recusada !== null && String(id).startsWith(simulado.recusada)) return responder(401, { error: 'invalid_client', error_description: 'credencial revogada (simulado)' });

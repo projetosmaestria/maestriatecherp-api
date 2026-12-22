@@ -104,8 +104,12 @@ async function estadoBuscas(bases, e) {
 /** Credencial e busca diária por raiz: Map(base → linha de credito_ibscbs_configuracao). */
 async function configuracoes(bases) {
 	if (!bases.length) return new Map();
+	// Último "Testar credencial" (script_credencial_cbs; sem ele, nulo)
+	const teste = await require('../credencial_cbs/estrutura').existe()
+		? `DATE_FORMAT(CREDENCIAL_TESTADA_EM, ${FMT}) testada_em, CREDENCIAL_TESTE teste, CREDENCIAL_TESTE_MENSAGEM teste_mensagem`
+		: 'NULL testada_em, NULL teste, NULL teste_mensagem';
 	const linhas = await b.consultar(`SELECT CNPJ_BASE base, CLIENT_ID IS NOT NULL AND CLIENT_SECRET IS NOT NULL possui, AMBIENTE ambiente, AGENDADO agendado,
-			DATEDIFF(NOW(), CREDENCIAL_EM) credencial_dias, DATE_FORMAT(CREDENCIAL_RECUSADA_EM, ${FMT}) recusada_em, CREDENCIAL_RECUSA_MENSAGEM recusa_mensagem
+			DATEDIFF(NOW(), CREDENCIAL_EM) credencial_dias, DATE_FORMAT(CREDENCIAL_RECUSADA_EM, ${FMT}) recusada_em, CREDENCIAL_RECUSA_MENSAGEM recusa_mensagem, ${teste}
 		FROM ${PRI}.credito_ibscbs_configuracao WHERE CNPJ_BASE IN (:bases)`, { bases });
 	return new Map(linhas.map((l) => [l.base, l]));
 }
@@ -128,7 +132,12 @@ function blocoBuscas(config, estado, agora) {
 		};
 	});
 	return {
-		credencial: { situacao, rotulo: regras.CREDENCIAL[situacao], recusada_em: c.recusada_em || null, mensagem: situacao === 'RECUSADA' ? c.recusa_mensagem || '' : '' },
+		credencial: {
+			situacao, rotulo: regras.CREDENCIAL[situacao], recusada_em: c.recusada_em || null, mensagem: situacao === 'RECUSADA' ? c.recusa_mensagem || '' : '',
+			// Último "Testar credencial" (informativo: não muda o semáforo)
+			testada_em: c.testada_em || null, teste_resultado: c.teste || null,
+			teste: c.teste ? { resultado: c.teste, rotulo: require('../credencial_cbs/regras').RESULTADOS[c.teste], mensagem: c.teste_mensagem || '', em: c.testada_em || null } : null,
+		},
 		ambiente, ambiente_rotulo: ambiente === 'PRODUCAO' ? 'Produção' : 'Produção restrita (testes da Receita)', agendado,
 		credencial_dias: c.credencial_dias === null || c.credencial_dias === undefined ? null : Number(c.credencial_dias), apis,
 	};

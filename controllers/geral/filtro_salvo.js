@@ -385,6 +385,14 @@ const TELAS = {
 		const f = require('../imobiliaria/contrato_adm_extra_filtros');
 		return { nome: 'Lançamentos extras do proprietário', campos: f.campos(), permitido: f.permitido };
 	},
+	locacoes_shopping: () => {
+		const f = require('../imobiliaria/shp_locacao_filtros');
+		return { nome: 'Locações do Shopping', campos: f.campos(), permitido: f.permitido };
+	},
+	historico_boxes: () => {
+		const f = require('../imobiliaria/box_historico_filtros');
+		return { nome: 'Histórico de boxes', campos: f.campos(), permitido: f.permitido };
+	},
 	extras_locacao: () => {
 		const f = require('../imobiliaria/locacao_extra_filtros');
 		return { nome: 'Lançamentos extras da locação', campos: f.campos(), permitido: f.permitido };
@@ -507,6 +515,11 @@ const TELAS = {
 	relatorio_pagamentos: () => {
 		const f = require('../financeiro/relatorio_pagamentos_filtros');
 		return { nome: 'Relatório de pagamentos', campos: f.campos(), permitido: f.permitido };
+	},
+	// Financeiro > Relatórios gerenciais > Relatório de rateios
+	relatorio_rateios: () => {
+		const f = require('../financeiro/relatorio_rateios_filtros');
+		return { nome: 'Relatório de rateios', campos: f.campos(), permitido: f.permitido };
 	},
 	contas_receber: () => {
 		const f = require('../financeiro/contas_receber_filtros');

@@ -18,10 +18,11 @@ const bancoEmpresa = require('../../utils/banco_empresa');
  * Colunas como o desktop: DOCUMENTO 000000123/01-12, HISTORICO "Contrato..: 123", PARCELA_ID, RESPONSAVEL_FINANCEIRO_ID,
  * TIPO_EQUIFAX da empresa, COMPETENCIA MM/AAAA do vencimento, vendedor, projeto e atividade do contrato.
  * Diferenças aprovadas:
- *   - o desktop só gerava parcelas ligadas a condições de parcelamento por item (condicoes_orcamento); no SAX Web o
- *     contrato não tem essas condições (decisão 5), então cada parcela de par_orca gera o seu título;
- *   - plano financeiro (CENTRO_CUSTO do título) e centro de custo (DEPART) vinham da condição: aqui o plano é o escolhido
- *     na aprovação e o centro de custo é o do contrato (cad_orca.DEPART);
+ *   - o desktop só gerava parcelas ligadas a condições de parcelamento por item (condicoes_orcamento); no SAX Web cada
+ *     parcela de par_orca gera o seu título, com ou sem condição;
+ *   - plano financeiro (CENTRO_CUSTO do título) e centro de custo (DEPART): os da condição da parcela, como o desktop
+ *     (contrato pedagógico); sem condição, o plano escolhido ao aprovar/autorizar e o centro do contrato (cad_orca.DEPART);
+ *   - parcela ligada a mais de um item gera um título só (o desktop repetia quando os itens tinham condições diferentes);
  *   - cliente do título: o cliente financeiro do contrato (CLIENTE_FINANC) quando informado; senão o cliente
  *     (o desktop gravava sempre o cliente — confirmar com a análise das bases);
  *   - COD_CAIXA fica 0 (título nasce em aberto; a baixa é do serviço único de baixa).
@@ -70,6 +71,55 @@ async function parcelasComTitulo(codigo, transaction) {
 		 ORDER BY p.PARCELA, p.VENCIMENTO`, { codigo }, transaction);
 }
 
+/**
+ * Condição de parcelamento de cada parcela do contrato pedagógico (Map parcela_id -> { plano, centro, tipo }), pelas
+ * tabelas em que o desktop liga a parcela gerada ao item. Vazio no contrato sem condições (o do SAX Web).
+ */
+async function condicoesDasParcelas(codigo, transaction) {
+	const ligacao = (tabela, item, chave) => `
+		SELECT l.CODIGO_PARCELA_GERADA parcela_id, c.PLANO_FINANCEIRO_ID plano, c.CENTRO_DE_CUSTO_ID centro, c.TIPO_CONDICAO_ID tipo, c.CODIGO condicao
+		  FROM ${PRI()}.condicoes_orcamento c
+		  JOIN ${PRI()}.${item} i ON i.CONDICOES_ORCAMENTO = c.CODIGO
+		  JOIN ${PRI()}.${tabela} l ON l.${chave} = i.CODIGO
+		 WHERE c.ORCAMENTO = :codigo AND l.CODIGO_PARCELA_GERADA > 0`;
+	const linhas = await consultar(`
+		SELECT DISTINCT x.parcela_id, x.plano, x.centro, x.tipo, x.condicao FROM (
+			${ligacao('parcela_servico_condicoes_orca', 'servico_condicoes_orcamento', 'SERVICO_CONDICOES_ORCA')}
+			UNION ALL
+			${ligacao('parcela_produto_condicoes_orca', 'produto_condicoes_orcamento', 'PRODUTO_CONDICOES_ORCA')}
+		) x ORDER BY x.condicao`, { codigo }, transaction);
+	const mapa = new Map();
+	for (const l of linhas) if (!mapa.has(Number(l.parcela_id))) mapa.set(Number(l.parcela_id), { plano: numero(l.plano), centro: numero(l.centro), tipo: numero(l.tipo) });
+	return mapa;
+}
+
+/**
+ * Número e total de cada parcela (Map parcela_id -> { numero, total }). Sem condições: o número da própria parcela. Com
+ * condições (cada uma recomeça em 1): pela ordem de vencimento; a parcela única de um tipo (ex.: matrícula) é 01-01 e fica
+ * fora da contagem das outras, como o desktop. Com mais de uma parcela única o desktop repetia o documento 01-01: aqui
+ * todas entram na sequência, para cada título ter o seu número.
+ */
+function numeracao(parcelas, condicoes) {
+	const mapa = new Map();
+	if (!condicoes.size) {
+		parcelas.forEach((p) => mapa.set(numero(p.parcela_id), { numero: numero(p.parcela), total: parcelas.length }));
+		return mapa;
+	}
+	const tipo = (p) => (condicoes.get(numero(p.parcela_id)) || { tipo: 0 }).tipo;
+	const porTipo = new Map();
+	parcelas.forEach((p) => porTipo.set(tipo(p), (porTipo.get(tipo(p)) || 0) + 1));
+	const unicas = [...porTipo.values()].filter((q) => q === 1).length;
+	const separa = unicas === 1 && parcelas.length > 1;
+	const ordem = [...parcelas].sort((a, b) => String(a.vencimento).localeCompare(String(b.vencimento)) || tipo(a) - tipo(b) || numero(a.parcela) - numero(b.parcela));
+	const total = parcelas.length - (separa ? 1 : 0);
+	let n = 0;
+	for (const p of ordem) {
+		if (separa && porTipo.get(tipo(p)) === 1) mapa.set(numero(p.parcela_id), { numero: 1, total: 1 });
+		else mapa.set(numero(p.parcela_id), { numero: ++n, total });
+	}
+	return mapa;
+}
+
 /** Situação do título para a tela. */
 function situacaoTitulo(l, dia = hoje()) {
 	if (!l.titulo) return 'sem_titulo';
@@ -90,7 +140,7 @@ async function listar(codigo, transaction) {
 }
 
 /**
- * Gera os títulos das parcelas sem título. opcoes: { plano (plano financeiro, CENTRO_CUSTO), usuario }.
+ * Gera os títulos das parcelas sem título. opcoes: { plano (plano financeiro das parcelas sem condição), usuario }.
  * Devolve { gerados: [{ codigo, documento, parcela, valor, vencimento }], jaTinham }.
  */
 async function gerar(codigo, opcoes, transaction) {
@@ -101,20 +151,25 @@ async function gerar(codigo, opcoes, transaction) {
 		 WHERE c.CODIGO = :codigo FOR UPDATE`, { codigo }, transaction);
 	if (!c) throw new Error(`Contrato ${codigo} não encontrado.`);
 	const parcelas = await parcelasComTitulo(codigo, transaction);
+	const condicoes = await condicoesDasParcelas(codigo, transaction);
+	const numeros = numeracao(parcelas, condicoes);
 	const total = parcelas.length;
 	const gerados = [];
 	const dia = hoje();
 	for (const p of parcelas) {
 		if (p.titulo) continue;
-		const doc = documento(codigo, p.parcela, total);
+		const cond = condicoes.get(numero(p.parcela_id)) || { plano: 0, centro: 0, tipo: 0 };
+		const num = numeros.get(numero(p.parcela_id));
+		const doc = documento(codigo, num.numero, num.total);
 		const valores = {
 			FILIAL: numero(c.filial), DOCUMENTO: doc, CLIENTE: numero(c.cliente_financ) > 0 ? numero(c.cliente_financ) : numero(c.cliente),
 			VALOR: numero(p.valor), VENCIMENTO: p.vencimento, TIPO_EQUIFAX: ['0', '1', '2'].includes(String(c.equifax)) ? String(c.equifax) : '0',
-			HISTORICO: `Contrato..: ${codigo}`, CENTRO_CUSTO: numero(opcoes && opcoes.plano), DEPART: numero(c.depart), SERIE: 0,
+			HISTORICO: `Contrato..: ${codigo}`, CENTRO_CUSTO: cond.plano || numero(opcoes && opcoes.plano), DEPART: cond.centro || numero(c.depart), SERIE: 0,
 			TIPO_RECEBIMENTO: numero(p.tipo_receb), IMPRESSO: 'N', EM_REMESSA: 'N', PARCIAL: 'N', VENDEDOR: numero(c.vendedor) || null,
-			DATA_LANCAMENTO: dia, DESCONTO: 0, CHAVE_MVTO: 0, PARCELA: numero(p.parcela), NUM_BLOQUETO: '', SITUACAO: '',
+			DATA_LANCAMENTO: dia, DESCONTO: 0, CHAVE_MVTO: 0, PARCELA: num.numero, NUM_BLOQUETO: '', SITUACAO: '',
 			COMPETENCIA: competencia(p.vencimento), AGRUP_ORIGEM: 0, AGRUP_DESTINO: 0, OBS_PERDIDO: '',
 			VALORDESCONTOPONTUALIDADE: p.desconto_pontualidade, CARENCIADESCONTOPONTUALIDADE: p.carencia_pontualidade,
+			...(cond.tipo ? { TIPO_CONDICAO_PARCELA_ID: cond.tipo } : {}),
 			PARCELA_ID: numero(p.parcela_id), RESPONSAVEL_FINANCEIRO_ID: numero(c.responsavel) > 0 ? numero(c.responsavel) : null,
 			ID_PROJETO: numero(c.projeto) > 0 ? numero(c.projeto) : null, ID_ATIVIDADE: numero(c.atividade) > 0 ? numero(c.atividade) : null,
 		};
@@ -123,7 +178,7 @@ async function gerar(codigo, opcoes, transaction) {
 		const [id] = await db_principal.query(
 			`INSERT INTO ${FIN()}.ct_receb (${cols.map((x) => `\`${x}\``).join(', ')}) VALUES (${cols.map((x) => `:${x}`).join(', ')})`,
 			{ replacements: valores, transaction, type: QueryTypes.INSERT });
-		gerados.push({ codigo: id, documento: doc, parcela: numero(p.parcela), valor: numero(p.valor), vencimento: p.vencimento });
+		gerados.push({ codigo: id, documento: doc, parcela: num.numero, valor: numero(p.valor), vencimento: p.vencimento });
 	}
 	return { gerados, jaTinham: total - gerados.length, parcelas: total };
 }
@@ -187,4 +242,4 @@ async function incluirAvulso(t, transaction) {
 	return id;
 }
 
-module.exports = { gerar, listar, abertos, textoImpedem, excluirAbertos, incluirAvulso, documento, competencia, situacaoTitulo, parcelasComTitulo };
+module.exports = { gerar, condicoesDasParcelas, numeracao, listar, abertos, textoImpedem, excluirAbertos, incluirAvulso, documento, competencia, situacaoTitulo, parcelasComTitulo };
