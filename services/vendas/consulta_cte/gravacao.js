@@ -7,7 +7,7 @@ const regras = require('./regras');
 /*
  * Exclusão do CT-e (btnExcluirClick do desktop), numa transação só (o desktop apagava tabela por tabela sem transação):
  * serviços, documentos anexos e itens da carga (FKs para cad_cte), o XML, os eventos e o IBS/CBS guardados (o desktop
- * deixava órfãos; a chave estrangeira de cte_ibscbs aponta para mvto_produtos, então o banco não apaga sozinho), os títulos a receber das parcelas (titulo.excluirReceberGerado, que recusa título baixado), as parcelas,
+ * deixava órfãos; o banco sem o script_cte_cadastro.sql não apaga o cte_ibscbs sozinho), os títulos a receber das parcelas (titulo.excluirReceberGerado, que recusa título baixado), as parcelas,
  * a ligação de complemento e o cad_cte. As tabelas de espelho (cad_cte_espelho) são outra coisa e não são tocadas,
  * como no desktop.
  */

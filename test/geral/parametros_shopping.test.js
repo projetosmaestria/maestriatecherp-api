@@ -21,16 +21,16 @@ beforeEach(() => {
 	});
 });
 
-test('o assunto depende do módulo Shopping e tem os quatro parâmetros do desktop', () => {
+test('o assunto depende do módulo Shopping e tem os parâmetros do desktop', () => {
 	expect(ASSUNTOS.shopping.modulo).toBe('shopping');
-	expect(Object.keys(CAT)).toEqual(['SERV_CONDOMINIO', 'SERV_PUBLICIDADE', 'SERV_CHAMADACAPITAL', 'CLIENTE_DIFER_CHAMADACAPITAL']);
+	expect(Object.keys(CAT)).toEqual(['EXIGIR_EMPRESA', 'SERV_CONDOMINIO', 'SERV_PUBLICIDADE', 'SERV_CHAMADACAPITAL', 'CLIENTE_DIFER_CHAMADACAPITAL']);
 });
 
 test('no nível do sistema, os serviços vêm em lista e o cliente só com o gravado', async () => {
 	const [a] = await parametros.comOpcoes([{ sistema: itens, empresa: [] }], null, { SERV_CONDOMINIO: 4, SERV_CHAMADACAPITAL: 99, CLIENTE_DIFER_CHAMADACAPITAL: 1 }, 'sistema');
-	expect(a.sistema[0].opcoes).toEqual({ 0: 'Em branco', 4: '4 - Condomínio', 5: '5 - Publicidade' });
-	expect(a.sistema[2].opcoes[99]).toContain('não está mais na lista');
-	expect(a.sistema[3].opcoes).toEqual({ 0: 'Em branco', 1: '1 - Cliente Exemplo' });
+	expect(a.sistema[1].opcoes).toEqual({ 0: 'Em branco', 4: '4 - Condomínio', 5: '5 - Publicidade' });
+	expect(a.sistema[3].opcoes[99]).toContain('não está mais na lista');
+	expect(a.sistema[4].opcoes).toEqual({ 0: 'Em branco', 1: '1 - Cliente Exemplo' });
 	expect(a.empresa).toEqual([]);
 });
 

@@ -16632,6 +16632,359 @@
             "description": ""
           }
         }
+      },
+      "post": {
+        "tags": [
+          "Vendas - Consulta CTE"
+        ],
+        "description": "Inclui um CT-e normal rodoviário (não transmite: use /:id/transmitir). Os impostos são calculados na API e o número sai da série. Se a transação gera financeiro, as parcelas viram \t recebimentos do tomador na mesma transação. 201 { codigo, numero, titulos, avisos, message }; 422 { message, erros } com todos os problemas; 409 número repetido. Exige 1065.01.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filial": {
+                  "type": "number",
+                  "example": 2
+                },
+                "transacao": {
+                  "type": "number",
+                  "example": 57
+                },
+                "serie": {
+                  "type": "number",
+                  "example": 35
+                },
+                "numero": {
+                  "type": "number",
+                  "example": 0
+                },
+                "data_emissao": {
+                  "type": "string",
+                  "example": "2026-12-22"
+                },
+                "data_saida": {
+                  "type": "string",
+                  "example": "2026-12-22"
+                },
+                "data_previsao": {
+                  "type": "string",
+                  "example": "2026-12-24"
+                },
+                "vendedor": {
+                  "type": "number",
+                  "example": 1
+                },
+                "cfop": {
+                  "type": "string",
+                  "example": "5.353"
+                },
+                "envio": {
+                  "type": "object",
+                  "properties": {
+                    "uf": {
+                      "type": "string",
+                      "example": "PR"
+                    },
+                    "municipio": {
+                      "type": "number",
+                      "example": 4113700
+                    }
+                  }
+                },
+                "inicio": {
+                  "type": "object",
+                  "properties": {
+                    "uf": {
+                      "type": "string",
+                      "example": "PR"
+                    },
+                    "municipio": {
+                      "type": "number",
+                      "example": 4115200
+                    }
+                  }
+                },
+                "fim": {
+                  "type": "object",
+                  "properties": {
+                    "uf": {
+                      "type": "string",
+                      "example": "PR"
+                    },
+                    "municipio": {
+                      "type": "number",
+                      "example": 4113700
+                    }
+                  }
+                },
+                "remetente": {
+                  "type": "number",
+                  "example": 7
+                },
+                "destinatario": {
+                  "type": "number",
+                  "example": 9
+                },
+                "expedidor": {
+                  "type": "number",
+                  "example": 0
+                },
+                "recebedor": {
+                  "type": "number",
+                  "example": 0
+                },
+                "tomador": {
+                  "type": "object",
+                  "properties": {
+                    "papel": {
+                      "type": "string",
+                      "example": "0"
+                    },
+                    "cliente": {
+                      "type": "number",
+                      "example": 0
+                    },
+                    "contribuinte": {
+                      "type": "string",
+                      "example": "1"
+                    }
+                  }
+                },
+                "retira": {
+                  "type": "boolean",
+                  "example": true
+                },
+                "modalidade_frete": {
+                  "type": "string",
+                  "example": "C"
+                },
+                "servicos": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "servico": {
+                        "type": "number",
+                        "example": 0
+                      },
+                      "descricao": {
+                        "type": "string",
+                        "example": "Frete peso"
+                      },
+                      "valor": {
+                        "type": "number",
+                        "example": 890
+                      }
+                    }
+                  }
+                },
+                "documentos": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "nota": {
+                        "type": "number",
+                        "example": 0
+                      },
+                      "tipo": {
+                        "type": "string",
+                        "example": "NFE"
+                      },
+                      "chave": {
+                        "type": "string",
+                        "example": ""
+                      },
+                      "numero": {
+                        "type": "string",
+                        "example": "18452"
+                      },
+                      "data_emissao": {
+                        "type": "string",
+                        "example": "2026-12-22"
+                      },
+                      "total": {
+                        "type": "number",
+                        "example": 18452.3
+                      },
+                      "emissor": {
+                        "type": "object",
+                        "properties": {
+                          "nome": {
+                            "type": "string",
+                            "example": ""
+                          },
+                          "cnpj": {
+                            "type": "string",
+                            "example": ""
+                          },
+                          "ie": {
+                            "type": "string",
+                            "example": ""
+                          },
+                          "uf": {
+                            "type": "string",
+                            "example": "PR"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "carga": {
+                  "type": "object",
+                  "properties": {
+                    "valor": {
+                      "type": "number",
+                      "example": 18452.3
+                    },
+                    "produto": {
+                      "type": "string",
+                      "example": "Materiais elétricos"
+                    },
+                    "outras": {
+                      "type": "string",
+                      "example": ""
+                    },
+                    "itens": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "quantidade": {
+                            "type": "number",
+                            "example": 1250
+                          },
+                          "unidade": {
+                            "type": "string",
+                            "example": "KG"
+                          },
+                          "tipo_medida": {
+                            "type": "string",
+                            "example": "PESO BRUTO"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "rntrc": {
+                  "type": "string",
+                  "example": "45879012"
+                },
+                "observacoes": {
+                  "type": "string",
+                  "example": ""
+                },
+                "motorista": {
+                  "type": "number",
+                  "example": 0
+                },
+                "veiculo": {
+                  "type": "number",
+                  "example": 0
+                },
+                "impostos": {
+                  "type": "object",
+                  "properties": {
+                    "calcular": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "icms": {
+                      "type": "object",
+                      "properties": {
+                        "cst": {
+                          "type": "number",
+                          "example": 99
+                        },
+                        "base": {
+                          "type": "number",
+                          "example": 0
+                        },
+                        "aliquota": {
+                          "type": "number",
+                          "example": 0
+                        },
+                        "reducao": {
+                          "type": "number",
+                          "example": 0
+                        },
+                        "beneficio": {
+                          "type": "string",
+                          "example": ""
+                        }
+                      }
+                    },
+                    "pis_cofins": {
+                      "type": "object",
+                      "properties": {
+                        "base": {
+                          "type": "number",
+                          "example": 0
+                        },
+                        "aliq_pis": {
+                          "type": "number",
+                          "example": 0
+                        },
+                        "aliq_cofins": {
+                          "type": "number",
+                          "example": 0
+                        }
+                      }
+                    }
+                  }
+                },
+                "parcelas": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "valor": {
+                        "type": "number",
+                        "example": 890
+                      },
+                      "vencimento": {
+                        "type": "string",
+                        "example": "2027-01-21"
+                      },
+                      "tipo": {
+                        "type": "number",
+                        "example": 2
+                      }
+                    }
+                  }
+                },
+                "forma": {
+                  "type": "object",
+                  "properties": {
+                    "parcelas": {
+                      "type": "number",
+                      "example": 1
+                    },
+                    "dias_primeira": {
+                      "type": "number",
+                      "example": 30
+                    },
+                    "intervalo": {
+                      "type": "number",
+                      "example": 30
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
       }
     },
     "/consulta_cte/lote/conferir": {
@@ -16689,6 +17042,331 @@
         }
       }
     },
+    "/consulta_cte/cadastro/opcoes": {
+      "get": {
+        "tags": [
+          "Vendas - Consulta CTE"
+        ],
+        "description": "Listas do cadastro de CT-e: empresas liberadas, UFs, tomadores, contribuintes, fretes, CST, unidades e medidas da carga, tipos de documento, formas de pagamento, tipos de recebimento, vendedor padrão e limites. Exige 1065.01, 1065.02 ou 033.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/consulta_cte/cadastro/empresa/{filial}": {
+      "get": {
+        "tags": [
+          "Vendas - Consulta CTE"
+        ],
+        "description": "Dados da empresa para o CT-e: UF, cidade, RNTRC, CST padrão, o cadastro dela como cliente (ou null) e as transações que geram CT-e (saída, venda, \"Gera CT-e\", liberadas ao vendedor) com as séries modelo 57 e a numeração. Exige 1065.01 ou 1065.02.",
+        "parameters": [
+          {
+            "name": "filial",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "transacao",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "description": "Transação já gravada no CT-e, que continua na lista"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/consulta_cte/cadastro/municipios": {
+      "get": {
+        "tags": [
+          "Vendas - Consulta CTE"
+        ],
+        "description": "Cidades da UF: [{ ibge, nome }]. Exige 1065.01 ou 1065.02.",
+        "parameters": [
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "transacao",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "inicio",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "fim",
+            "in": "query",
+            "type": "string"
+          },
+          {
+            "name": "uf",
+            "in": "query",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/consulta_cte/cadastro/cfops": {
+      "get": {
+        "tags": [
+          "Vendas - Consulta CTE"
+        ],
+        "description": "CFOP da transação para a prestação, pelas regras de CFOP: [{ codigo: \"5.353\", descricao }] (5 mesma UF, 6 outra UF, 7 exterior). Exige 1065.01 ou 1065.02.",
+        "parameters": [
+          {
+            "name": "filial",
+            "in": "query",
+            "required": true,
+            "type": "integer"
+          },
+          {
+            "name": "transacao",
+            "in": "query",
+            "required": true,
+            "type": "integer"
+          },
+          {
+            "name": "inicio",
+            "in": "query",
+            "required": true,
+            "type": "string",
+            "description": "UF de início da prestação"
+          },
+          {
+            "name": "fim",
+            "in": "query",
+            "required": true,
+            "type": "string",
+            "description": "UF de término"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/consulta_cte/cadastro/parte/{tipo}/{codigo}": {
+      "get": {
+        "tags": [
+          "Vendas - Consulta CTE"
+        ],
+        "description": "Cliente (remetente, destinatário, tomador) ou fornecedor (expedidor, recebedor) com CPF/CNPJ, IE, cidade, contribuinte sugerido, forma e tipo de recebimento padrão e as pendências do cadastro. tipo: cliente ou fornecedor. Exige 1065.01 ou 1065.02.",
+        "parameters": [
+          {
+            "name": "tipo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "codigo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/consulta_cte/cadastro/nota/{codigo}": {
+      "get": {
+        "tags": [
+          "Vendas - Consulta CTE"
+        ],
+        "description": "Nota de saída do SAX para começar o CT-e: { documento, remetente, destinatario, inicio, fim, tomador, frete, veiculo, veiculo_placa, carga: { valor, produto, itens }, avisos }. 404 de empresa não liberada; 422 cancelada ou sem chave. Exige 1065.01 ou 1065.02.",
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/consulta_cte/cadastro/xml": {
+      "post": {
+        "tags": [
+          "Vendas - Consulta CTE"
+        ],
+        "description": "Lê o XML de uma NF-e e devolve o mesmo formato da nota do SAX, com as partes achadas no cadastro de clientes pelo CNPJ/CPF (avisos quando não há). Não grava nada. Exige 1065.01 ou 1065.02.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "xml": {
+                  "type": "string",
+                  "example": "<nfeProc>...</nfeProc>"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/consulta_cte/cadastro/parcelas": {
+      "post": {
+        "tags": [
+          "Vendas - Consulta CTE"
+        ],
+        "description": "Parcelas do frete pela forma de pagamento ou pela quantidade, dias da primeira e intervalo. Não grava. Devolve { forma, parcelas: [{ parcela, valor, vencimento, tipo }] }. Exige 1065.01 ou 1065.02.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "total": {
+                  "type": "number",
+                  "example": 890
+                },
+                "base": {
+                  "type": "string",
+                  "example": "2026-12-22"
+                },
+                "forma": {
+                  "type": "number",
+                  "example": 3
+                },
+                "quantidade": {
+                  "type": "number",
+                  "example": 1
+                },
+                "dias": {
+                  "type": "number",
+                  "example": 0
+                },
+                "intervalo": {
+                  "type": "number",
+                  "example": 30
+                },
+                "tipo": {
+                  "type": "number",
+                  "example": 2
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/consulta_cte/cadastro/impostos": {
+      "post": {
+        "tags": [
+          "Vendas - Consulta CTE"
+        ],
+        "description": "Calcula os impostos do que está na tela (o mesmo corpo do POST), sem gravar: { pronto: false, faltam } ou { pronto: true, icms, pis_cofins, ibscbs, nomes (regras usadas), avisos, erros }. \t Com impostos.calcular, valem as regras de ICMS, PIS/COFINS e IBS/CBS do CT-e; imposto sem regra usa o digitado. Exige 1065.01 ou 1065.02.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filial": {
+                  "type": "number",
+                  "example": 2
+                },
+                "destinatario": {
+                  "type": "number",
+                  "example": 9
+                },
+                "inicio": {
+                  "type": "object",
+                  "properties": {
+                    "uf": {
+                      "type": "string",
+                      "example": "PR"
+                    }
+                  }
+                },
+                "fim": {
+                  "type": "object",
+                  "properties": {
+                    "uf": {
+                      "type": "string",
+                      "example": "PR"
+                    }
+                  }
+                },
+                "servicos": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "valor": {
+                        "type": "number",
+                        "example": 890
+                      }
+                    }
+                  }
+                },
+                "impostos": {
+                  "type": "object",
+                  "properties": {
+                    "calcular": {
+                      "type": "boolean",
+                      "example": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/consulta_cte/{id}": {
       "get": {
         "tags": [
@@ -16709,11 +17387,89 @@
           }
         }
       },
+      "put": {
+        "tags": [
+          "Vendas - Consulta CTE"
+        ],
+        "description": "Altera o CT-e não transmitido ou rejeitado (mesmo corpo do POST; empresa e série não mudam). Os recebimentos em aberto são refeitos. 409 quando já foi transmitido, ou alguma parcela \t foi recebida ou tem boleto registrado; 422 com a lista de problemas. Exige 1065.02.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "transacao": {
+                  "type": "number",
+                  "example": 57
+                },
+                "cfop": {
+                  "type": "string",
+                  "example": "5.353"
+                },
+                "servicos": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "servico": {
+                        "type": "number",
+                        "example": 0
+                      },
+                      "descricao": {
+                        "type": "string",
+                        "example": "Frete peso"
+                      },
+                      "valor": {
+                        "type": "number",
+                        "example": 890
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
       "delete": {
         "tags": [
           "Vendas - Consulta CTE"
         ],
         "description": "Exclui o CT-e não transmitido ou rejeitado, sem título recebido, com serviços, documentos, itens, XML, eventos, títulos em aberto e parcelas. Exige 033.04 e 033.09.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/consulta_cte/{id}/edicao": {
+      "get": {
+        "tags": [
+          "Vendas - Consulta CTE"
+        ],
+        "description": "CT-e no formato do cadastro, com editavel e motivo_bloqueio (só não transmitido ou rejeitado, normal e rodoviário, sem parcela recebida nem boleto registrado). Exige 033.01.",
         "parameters": [
           {
             "name": "id",
@@ -69070,6 +69826,577 @@
         ]
       }
     },
+    "/shp_locacao/": {
+      "get": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Lista as locações dos boxes do Shopping das empresas liberadas ao usuário. Um box pode ter uma locação ativa em cada empresa (ex.: condomínio e publicidade).<br><br>  <b>Exemplo</b>: <code>GET /shp_locacao?ativo=S&filial=1&texto=box a-01</code>",
+        "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Número da locação, locatário (nome, fantasia, código ou CPF/CNPJ), box ou observação."
+          },
+          {
+            "name": "ativo",
+            "in": "query",
+            "type": "string",
+            "description": "S (ativas) ou N (inativas). Vazio = todas.",
+            "example": "S"
+          },
+          {
+            "name": "vencida",
+            "in": "query",
+            "type": "string",
+            "description": "S para só as ativas com o término vencido."
+          },
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "description": "Empresa da locação.",
+            "example": 1
+          },
+          {
+            "name": "locatario",
+            "in": "query",
+            "type": "integer",
+            "description": "Código do cliente locatário."
+          },
+          {
+            "name": "box",
+            "in": "query",
+            "type": "integer",
+            "description": "Código do box."
+          },
+          {
+            "name": "cadastro_inicio",
+            "in": "query",
+            "type": "string",
+            "description": "Cadastradas a partir de (AAAA-MM-DD)."
+          },
+          {
+            "name": "cadastro_fim",
+            "in": "query",
+            "type": "string",
+            "description": "Cadastradas até (AAAA-MM-DD)."
+          },
+          {
+            "name": "ids",
+            "in": "query",
+            "type": "string",
+            "description": "Só estas locações (números separados por vírgula)."
+          },
+          {
+            "name": "avancado",
+            "in": "query",
+            "type": "string",
+            "description": "Filtro avançado (JSON), com os campos de GET /shp_locacao/filtros."
+          },
+          {
+            "name": "somente_total",
+            "in": "query",
+            "type": "string",
+            "description": "1 para devolver só a contagem."
+          },
+          {
+            "name": "colunas",
+            "in": "query",
+            "type": "string",
+            "description": "Colunas extras da grid (devolvidas como col_<chave>).",
+            "example": "proprietario,data_cadastro"
+          },
+          {
+            "name": "ordem",
+            "in": "query",
+            "type": "string",
+            "description": "Ordenação em JSON: [{&quot;campo&quot;:&quot;codigo&quot;,&quot;ordem&quot;:&quot;desc&quot;}]."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer",
+            "example": 0
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "description": "Padrão 100; -1 para todas.",
+            "example": 100
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Cadastra uma locação, já ativa (422 com a lista dos problemas). Obrigatórios: empresa, locatário ativo, início e ao menos um box ativo que não esteja em outra locação ativa da mesma empresa. O término é opcional. Exige a permissão 706.02.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "locatario": {
+                  "type": "number",
+                  "example": 120
+                },
+                "inicio": {
+                  "type": "string",
+                  "example": "2027-01-01"
+                },
+                "termino": {
+                  "type": "string",
+                  "example": "2028-12-31"
+                },
+                "agrupar_boleto": {
+                  "type": "string",
+                  "example": "S"
+                },
+                "observacao": {
+                  "type": "string",
+                  "example": ""
+                },
+                "boxes": {
+                  "type": "array",
+                  "example": [
+                    25,
+                    26
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/shp_locacao/filtros": {
+      "get": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Campos, operadores e filtros prontos do filtro avançado das locações do Shopping.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/shp_locacao/opcoes": {
+      "get": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Empresas liberadas ao usuário e, em <code>padrao</code>, a empresa do login (já escolhida na locação nova).",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/shp_locacao/relatorio": {
+      "get": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Linhas do relatório de locações, uma por box, com o proprietário principal atual. Aceita os mesmos filtros da listagem. Exige a permissão 706.05.",
+        "parameters": [
+          {
+            "name": "modelo",
+            "in": "query",
+            "type": "string",
+            "description": "Ordem das linhas: box, locatario ou proprietario.",
+            "example": "box"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/shp_locacao/{id}/resumo": {
+      "get": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Resumo da locação para a prévia: boxes, contato do locatário, avisos e os títulos em aberto (nulo sem a permissão 102.01).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/shp_locacao/{id}/situacao": {
+      "put": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Ativa ou inativa a locação. Ativar exige os boxes ativos e sem outra locação ativa na empresa (422). Inativar com título em aberto do locatário responde 409 com <code>confirmar: true</code>; para seguir, envie <code>confirmar: 'S'</code>. Exige a permissão 706.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "ativo": {
+                  "type": "string",
+                  "example": "N"
+                },
+                "confirmar": {
+                  "type": "string",
+                  "example": "S"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/shp_locacao/{id}": {
+      "get": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Retorna a locação com os boxes. Locação de empresa não liberada ao usuário responde 404.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Altera a locação (mesmo corpo do POST; a situação muda em /situacao). A empresa não pode ser trocada depois que a locação entrou numa ordem de faturamento (422). Exige a permissão 706.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "locatario": {
+                  "type": "number",
+                  "example": 120
+                },
+                "inicio": {
+                  "type": "string",
+                  "example": "2027-01-01"
+                },
+                "termino": {
+                  "type": "string",
+                  "example": ""
+                },
+                "agrupar_boleto": {
+                  "type": "string",
+                  "example": "S"
+                },
+                "observacao": {
+                  "type": "string",
+                  "example": ""
+                },
+                "boxes": {
+                  "type": "array",
+                  "example": [
+                    25
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Exclui uma ou várias locações (números separados por vírgula), tudo ou nada: se alguma tiver ordem, prévia, extra ou título, responde 409 com a lista em <code>bloqueados</code>. Exige a permissão 706.04.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/box_historico/": {
+      "get": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Lista o histórico dos boxes do Shopping (cadastro, locação, extras, faturamento e boletos), com os locatários atuais do box em cada empresa liberada ao usuário.<br><br>  <b>Exemplo</b>: <code>GET /box_historico?tipo=L&inicio=2026-01-01&fim=2026-12-31</code>",
+        "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Box, texto do histórico, locatário atual ou usuário."
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "type": "string",
+            "description": "Tipos separados por vírgula: B (boleto), C (cadastro), E (extra), F (faturamento), L (locação), O (outro). Vazio = todos.",
+            "example": "L"
+          },
+          {
+            "name": "inicio",
+            "in": "query",
+            "type": "string",
+            "description": "Data a partir de (AAAA-MM-DD).",
+            "example": "2026-01-01"
+          },
+          {
+            "name": "fim",
+            "in": "query",
+            "type": "string",
+            "description": "Data até (AAAA-MM-DD).",
+            "example": "2026-12-31"
+          },
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "description": "Empresa do box."
+          },
+          {
+            "name": "box",
+            "in": "query",
+            "type": "integer",
+            "description": "Código do box."
+          },
+          {
+            "name": "avancado",
+            "in": "query",
+            "type": "string",
+            "description": "Filtro avançado (JSON), com os campos de GET /box_historico/filtros."
+          },
+          {
+            "name": "somente_total",
+            "in": "query",
+            "type": "string",
+            "description": "1 para devolver só a contagem."
+          },
+          {
+            "name": "colunas",
+            "in": "query",
+            "type": "string",
+            "description": "Colunas extras da grid (devolvidas como col_<chave>)."
+          },
+          {
+            "name": "ordem",
+            "in": "query",
+            "type": "string",
+            "description": "Ordenação em JSON: [{&quot;campo&quot;:&quot;data&quot;,&quot;ordem&quot;:&quot;desc&quot;}]."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer",
+            "example": 0
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "description": "Padrão 100; -1 para todos.",
+            "example": 100
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/box_historico/filtros": {
+      "get": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Campos, operadores e filtros prontos do filtro avançado do histórico de boxes.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/box_historico/opcoes": {
+      "get": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Empresas liberadas ao usuário (filtro da listagem).",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/contrato_adm_extra/": {
       "get": {
         "tags": [
@@ -112800,6 +114127,9 @@
     },
     {
       "name": "Serviços"
+    },
+    {
+      "name": "Shopping"
     },
     {
       "name": "Transferências entre setores"
