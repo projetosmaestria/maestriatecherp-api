@@ -25,7 +25,7 @@ router.get('/', verificarjwt, (req, res) => {
 });
 router.post('/', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Fiscal - DARF da CBS']
-	   #swagger.description = 'Pede o DARF à Receita (não gasta a cota do dia) { tipo, base e periodo (CONTRIBUINTE) ou ids (ADQUIRENTE), opcao (PAGAMENTO_TOTAL ou PAGAMENTO_PARCIAL), valor (parcial do período) ou valores { id: valor } (parcial das notas), conferido (obrigatório com pendências no período), abater (notas: abater nos títulos do fornecedor), criar_titulo, filial, substituir_id e motivo ("Gerar de novo") }. 409 com abertos quando já há DARF valendo; 422 com a lista dos problemas. Exige 1060.05 ou 1052.07.' */
+	   #swagger.description = 'Pede o DARF à Receita (não gasta a cota do dia) { tipo, base e periodo (CONTRIBUINTE) ou ids (ADQUIRENTE), opcao (PAGAMENTO_TOTAL ou PAGAMENTO_PARCIAL), valor (parcial do período) ou valores { id: valor } (parcial das notas), conferido (obrigatório com pendências no período), abater (notas: abater nos títulos do fornecedor), criar_titulo, filial, substituir_id e motivo ("Gerar de novo") }. 409 com abertos quando já há DARF valendo; 422 com a lista dos problemas. Sem a Apuração assistida da CBS contratada para a raiz, 403 com licenca: false (503 com licenca_indisponivel quando a Xkey não respondeu). Exige 1060.05 ou 1052.07.' */
 	darf.create(req, res);
 });
 router.get('/:id/pdf', verificarjwt, (req, res) => {

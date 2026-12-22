@@ -3,6 +3,7 @@ const notificacao = require('../../../utils/notificacao');
 const { exigir, ErroDebito, PRI, PUB } = require('./estrutura');
 const configuracao = require('../credito_ibscbs/configuracao');
 const cliente = require('../credito_ibscbs/cliente');
+const licenca = require('../credito_ibscbs/licenca');
 const { esperaInicial } = require('../credito_ibscbs/espera');
 const arquivos = require('./arquivos');
 const oficial = require('./oficial');
@@ -45,6 +46,7 @@ async function solicitar(base, { req = null, origem = 'USUARIO', opcoes = {} } =
 	const c = await configuracao.ler(req, base);
 	const credencial = configuracao.credencial(c);
 	if (!cliente.liberado(opcoes.env)) throw new ErroDebito(409, 'A busca na Receita está desligada neste servidor. Fale com o suporte da Xkey para liberar (CBS_LIBERADO).');
+	await licenca.exigir(base, { env: opcoes.env, Erro: ErroDebito });
 	if (!await configuracao.travar(base)) throw new ErroDebito(409, 'Já há uma solicitação sendo enviada à Receita. Aguarde um instante.');
 	try {
 		const [aberta] = await b.consultar(`SELECT ID FROM ${PRI}.debito_cbs_consulta WHERE CNPJ_BASE = :base AND SITUACAO IN ${ABERTAS} LIMIT 1`, { base });

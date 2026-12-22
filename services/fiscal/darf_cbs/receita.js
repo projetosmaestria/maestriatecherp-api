@@ -2,6 +2,7 @@ const b = require('../dfe/banco');
 const notificacao = require('../../../utils/notificacao');
 const configuracao = require('../credito_ibscbs/configuracao');
 const cliente = require('../credito_ibscbs/cliente');
+const licenca = require('../credito_ibscbs/licenca');
 const { esperaInicial } = require('../credito_ibscbs/espera');
 const { PRI, ErroDarf, exigir } = require('./estrutura');
 const regras = require('./regras');
@@ -33,6 +34,7 @@ async function pedir(req, corpo = {}, opcoes = {}) {
 	consulta.exigirTodas({ c: { base: previa.base }, todas: previa.todas_filiais, faltam: previa.filiais_faltando });
 	if (!previa.possui_credencial) throw new ErroDarf(409, 'Grave a credencial da Receita antes de gerar o DARF (botão Credencial).');
 	if (!cliente.liberado(opcoes.env)) throw new ErroDarf(409, 'A busca na Receita está desligada neste servidor. Fale com o suporte da Xkey para liberar (CBS_LIBERADO).');
+	await licenca.exigir(previa.base, { env: opcoes.env, Erro: ErroDarf });
 
 	let docs = [];
 	let problemas;
