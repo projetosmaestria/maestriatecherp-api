@@ -151,7 +151,10 @@ async function gerar(ctx) {
 
 	const [ano, mes] = hoje.split('-');
 	fs.mkdirSync(path.dirname(DADOS), { recursive: true });
-	fs.writeFileSync(DADOS, JSON.stringify({ [BASE]: [{ pa: `${mes}/${ano}`, creditos }] }));
+	// Mantém os débitos que demo/dados/debitos_cbs.js gravou no mesmo arquivo
+	let debitos;
+	try { ({ debitos } = JSON.parse(fs.readFileSync(DADOS, 'utf8'))); } catch (e) { debitos = undefined; }
+	fs.writeFileSync(DADOS, JSON.stringify({ [BASE]: [{ pa: `${mes}/${ano}`, creditos }], ...(debitos ? { debitos } : {}) }));
 
 	// Pela API: credencial, leitura das notas, busca na Receita simulada, extrato do IBS e a marcação
 	await u.api('PUT', `/credito_ibscbs/configuracoes/${BASE}`, { client_id: 'demo-comercial-exemplo', client_secret: 'segredo-demo', ambiente: 'PRODUCAO', agendado: true });

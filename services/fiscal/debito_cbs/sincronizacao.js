@@ -31,7 +31,7 @@ function fonte(nome, e) {
 			temXml: `EXISTS (SELECT 1 FROM ${PRI}.xml_cte X WHERE X.LIG_ID_CTE = C.ID_CTE AND LENGTH(X.XML_CTE) > 100)`,
 			vinculo: 'D.CTE <> C.ID_CTE',
 			campos: `C.ID_CTE codigo, C.LIG_ID_FILIAL filial, ${BASE} base, ${chave} chave, '57' modelo, CAST(C.NUMERO_CTE AS CHAR) numero, TRIM(S.NOME) serie,
-				DATE_FORMAT(NULLIF(C.DATA_EMISSAO, '0000-00-00'), '%Y-%m-%d') emissao, C.TOTAL_PRESTACAO_SERVICO valor, '' pessoa_doc, '' pessoa`,
+				DATE_FORMAT(NULLIF(C.DATA_EMISSAO, '0000-00-00'), '%Y-%m-%d') emissao, C.TOTAL_PRESTACAO_SERVICO valor, '' pessoa_doc, '' pessoa, IF(C.CANCELADA = 'S', 'S', 'N') cancelada`,
 			xml: (codigos) => b.consultar(`SELECT LIG_ID_CTE codigo, XML_CTE xml FROM ${PRI}.xml_cte WHERE LIG_ID_CTE IN (:codigos) AND LENGTH(XML_CTE) > 100 ORDER BY ID DESC`, { codigos }),
 		};
 	}
@@ -53,7 +53,8 @@ function fonte(nome, e) {
 		vinculo: 'D.NOTA <> N.CODIGO',
 		campos: `N.CODIGO codigo, N.FILIAL filial, ${BASE} base, ${chave} chave, ${nfse ? "'91'" : `SUBSTRING(${chave}, 21, 2)`} modelo, CAST(N.NUMERO_NF AS CHAR) numero, TRIM(S.NOME) serie,
 			DATE_FORMAT(NULLIF(N.DATA_EMISSAO, '0000-00-00'), '%Y-%m-%d') emissao, N.TOTAL_NF valor,
-			IF(N.CLI_FOR = 'C', CL.CPF, F.CNPJ) pessoa_doc, TRIM(IF(N.CLI_FOR = 'C', CL.NOME, COALESCE(NULLIF(TRIM(F.RAZAO_SOCIAL), ''), F.NOME_FANTASIA))) pessoa`,
+			IF(N.CLI_FOR = 'C', CL.CPF, F.CNPJ) pessoa_doc, TRIM(IF(N.CLI_FOR = 'C', CL.NOME, COALESCE(NULLIF(TRIM(F.RAZAO_SOCIAL), ''), F.NOME_FANTASIA))) pessoa,
+			${nfse ? "IF(N.CANCELADA = 'S' OR N.SITUACAO_NFSE = 'C', 'S', 'N')" : "IF(N.CANCELADA = 'S', 'S', 'N')"} cancelada`,
 		xml: (codigos) => b.consultar(`SELECT FATUR codigo, ${coluna} xml FROM ${PRI}.xml_fatur WHERE FATUR IN (:codigos) AND LENGTH(${coluna}) > 100 ORDER BY CODIGO DESC`, { codigos }),
 	};
 }
@@ -191,4 +192,4 @@ async function lerPorChaves(base, chaves) {
 	}
 }
 
-module.exports = { sincronizar, sincronizarTudo, lerPorChaves, montar, LOTE, FONTES };
+module.exports = { sincronizar, sincronizarTudo, lerPorChaves, montar, fonte, LOTE, FONTES };

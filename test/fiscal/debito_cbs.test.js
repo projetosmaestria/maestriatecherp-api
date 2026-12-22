@@ -12,7 +12,7 @@ const PASTA = '../../services/fiscal/debito_cbs';
 const { lerProprio, daChave } = require(`${PASTA}/leitura`);
 const { lerDebitos } = require(`${PASTA}/arquivos`);
 const regras = require(`${PASTA}/regras`);
-const { montar } = require(`${PASTA}/sincronizacao`);
+const { montar, fonte } = require(`${PASTA}/sincronizacao`);
 const receita = require(`${PASTA}/receita`);
 const oficial = require(`${PASTA}/oficial`);
 const catalogo = require(`${PASTA}/catalogo`);
@@ -66,6 +66,11 @@ describe('documento do SAX', () => {
 	});
 	test('XML de outro documento não vale (fica sem XML, com os dados do cadastro)', () => {
 		expect(montar(nota, 'NF', nfe({ chave: CHAVE_NFCE }))).toMatchObject({ ORIGEM_XML: 'SEM_XML', DESTACADO_CBS: 0, DESTINATARIO_NOME: 'Cadastro', DESTINATARIO_DOC: '99888777000166', SAX_CBS: null });
+	});
+	test('as três fontes trazem o cancelamento (montar depende dele)', () => {
+		const e = { cte: true, nfse: true, nota: true, tabelas: true };
+		['NF', 'NFSE', 'CTE'].forEach((nome) => expect(fonte(nome, e).campos).toMatch(/ cancelada$/));
+		expect(fonte('NFSE', e).campos).toContain("SITUACAO_NFSE = 'C'");
 	});
 	test('CT-e liga pelo cad_cte e cancelada vira S', () => {
 		expect(montar({ ...nota, chave: CHAVE_CTE, modelo: '57', cancelada: 'S' }, 'CTE', null)).toMatchObject({ NOTA: null, CTE: 10, CANCELADO: 'S', ORIGEM_XML: 'SEM_XML' });
