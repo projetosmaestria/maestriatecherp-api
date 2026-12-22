@@ -118,15 +118,13 @@ const SELECT_BASE = () => `b.ID id, b.FILIAL filial, ${SQL.EMPRESA} empresa, b.I
 	b.VALOR_ICMS_TOTAL valor_icms, b.VALOR_DIFAL valor_difal, b.TOTAL_PARCELAS total_parcelas, b.CREDITAR_ICMS creditar,
 	b.ID_PLANOFINANCEIRO plano, TRIM(pf.NOME) plano_nome, pf.TIPO_CONTA plano_tipo, pf.ID_CODIGO_CONTABIL plano_conta, b.ID_CENTROCUSTO centro, TRIM(cc.NOME) centro_nome,
 	p.CODIGO produto_existe, pf.CODIGO plano_existe, cc.CODIGO centro_existe,
-	${SQL.GERADAS()} geradas, ${SQL.USADAS()} usadas, ${SQL.APROPRIADO()} apropriado, ${SQL.SITUACAO()} situacao`;
+	${SQL.GERADAS()} geradas, ${SQL.USADAS()} usadas, ${SQL.APROPRIADO()} apropriado, ${SQL.SALDO()} saldo, ${SQL.SITUACAO()} situacao`;
 
 const ORDENACOES = {
 	bem: SQL.PRODUTO, empresa: 'b.FILIAL', nota: 'b.NUMERO_NF', data_entrada: SQL.ENTRADA, data_emissao: 'b.DATA_EMISSAO', valor_total: SQL.TOTAL, usadas: '`usadas`',
-	saldo: '(b.VALOR_ICMS_TOTAL + b.VALOR_DIFAL - `apropriado`)', situacao: '`situacao`', creditar: 'b.CREDITAR_ICMS', valor_icms: 'b.VALOR_ICMS_TOTAL', valor_difal: 'b.VALOR_DIFAL',
+	saldo: '`saldo`', situacao: '`situacao`', creditar: 'b.CREDITAR_ICMS', valor_icms: 'b.VALOR_ICMS_TOTAL', valor_difal: 'b.VALOR_DIFAL',
 	codigo_bem: SQL.COD_BEM, fornecedor: SQL.FORNECEDOR, quantidade: 'b.QUANTIDADE', plano: 'pf.NOME', centro: 'cc.NOME', codigo: 'b.ID',
 };
-// O MySQL não aceita apelido dentro de expressão no ORDER BY
-ORDENACOES.saldo = null;
 
 function formatar(l) {
 	const total = r2(n(l.valor_icms) + n(l.valor_difal));
@@ -138,7 +136,7 @@ function formatar(l) {
 		data_emissao: l.data_emissao || null, data_entrada: l.data_entrada || null, data_cadastro: l.data_cadastro || null, item: n(l.item), quantidade: n(l.quantidade), unidade: texto(l.unidade),
 		valor_icms: r2(l.valor_icms), valor_difal: r2(l.valor_difal), valor_total: total, total_parcelas: n(l.total_parcelas), creditar: l.creditar === 'S' ? 'S' : 'N',
 		plano: l.plano_existe ? n(l.plano) : 0, plano_nome: texto(l.plano_nome), plano_com_conta: n(l.plano_conta) > 0, centro: l.centro_existe ? n(l.centro) : 0, centro_nome: texto(l.centro_nome),
-		geradas: n(l.geradas), usadas: n(l.usadas), apropriado: r2(l.apropriado), saldo: r2(total - n(l.apropriado)), situacao: l.situacao, situacao_nome: SITUACOES[l.situacao] || '',
+		geradas: n(l.geradas), usadas: n(l.usadas), apropriado: r2(l.apropriado), saldo: r2(l.saldo), situacao: l.situacao, situacao_nome: SITUACOES[l.situacao] || '',
 		...Object.fromEntries(Object.entries(l).filter(([k]) => k.startsWith('col_'))),
 	};
 }
@@ -215,7 +213,6 @@ function ordenacao(ordemPedida, extras) {
 	try {
 		const pedida = JSON.parse(ordemPedida || '[]')[0];
 		const direcao = pedida && String(pedida.ordem).toLowerCase() === 'desc' ? 'DESC' : 'ASC';
-		if (pedida && pedida.campo === 'saldo') return `${SQL.SALDO()} ${direcao}, ${desempate}`;
 		if (pedida && Object.prototype.hasOwnProperty.call(ORDENACOES, pedida.campo)) return `${ORDENACOES[pedida.campo]} ${direcao}, ${desempate}`;
 		if (pedida && extras.includes(pedida.campo)) return `\`col_${pedida.campo}\` ${direcao}, ${desempate}`;
 	} catch (e) { /* ordem inválida: usa a padrão */ }
@@ -250,7 +247,7 @@ async function listar(req, q, { permitido }) {
 		}
 	}
 	const condicao = where.join(' AND ');
-	const [t] = await consultar(`SELECT COUNT(*) total, COALESCE(SUM(${SQL.TOTAL}), 0) valor, COALESCE(SUM(${SQL.APROPRIADO()}), 0) apropriado FROM ${FROM()} WHERE ${condicao}`, repl);
+	const [t] = await consultar(`SELECT COUNT(*) total, COALESCE(SUM(${SQL.TOTAL}), 0) valor, COALESCE(SUM(${SQL.APROPRIADO()}), 0) apropriado, COALESCE(SUM(${SQL.SALDO()}), 0) saldo FROM ${FROM()} WHERE ${condicao}`, repl);
 	const total = n(t && t.total);
 	if (String(q.somente_total) === '1') return { total };
 	const catalogo = filtros.colunas();
@@ -258,7 +255,7 @@ async function listar(req, q, { permitido }) {
 	const limite = q.limit === undefined ? 100 : parseInt(q.limit, 10);
 	const pagina = limite > 0 ? ` LIMIT ${limite} OFFSET ${Math.max(parseInt(q.offset, 10) || 0, 0)}` : '';
 	const linhas = await consultar(`SELECT ${SELECT_BASE()}${colunasGrid.selectExtra(catalogo, extras)} FROM ${FROM()} WHERE ${condicao} ORDER BY ${ordenacao(q.ordem, extras)}${pagina}`, repl);
-	return { total, totais: { valor: r2(t.valor), apropriado: r2(t.apropriado), saldo: r2(n(t.valor) - n(t.apropriado)) }, data: linhas.map(formatar) };
+	return { total, totais: { valor: r2(t.valor), apropriado: r2(t.apropriado), saldo: r2(t.saldo) }, data: linhas.map(formatar) };
 }
 
 /* ------------------------------------------------------------------ cadastro */

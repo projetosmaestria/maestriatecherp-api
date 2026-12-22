@@ -81943,6 +81943,19 @@
         }
       }
     },
+    "/contabil_ciap/opcoes": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Empresas liberadas ao usuário, para os filtros e o cadastro do CIAP. Exige 398.01, 398.02 ou 398.03.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/contabil_ciap/periodo": {
       "get": {
         "tags": [

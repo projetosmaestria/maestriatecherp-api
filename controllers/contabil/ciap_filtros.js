@@ -30,7 +30,9 @@ const SQL = {
 	DATA_BAIXA: () => `(SELECT ${dataSql('MAX(m.DT_MOV)')} FROM ${BAIXA()})`,
 	ENTRADA: 'COALESCE(b.DATA_ENTRADA, b.DATA_EMISSAO)',
 };
-SQL.SALDO = () => `(${SQL.TOTAL} - ${SQL.APROPRIADO()})`;
+// Bem baixado: o crédito das parcelas retiradas se perde; o saldo é só o das parcelas que ficaram e ainda não foram entregues
+SQL.A_USAR = () => parcela('COALESCE(SUM(m.VALOR_PARC_ICMS + m.VALOR_DIFAL), 0)', ` AND NOT (${USADA})`);
+SQL.SALDO = () => `(CASE WHEN EXISTS (SELECT 1 FROM ${BAIXA()}) THEN ${SQL.A_USAR()} ELSE ${SQL.TOTAL} - ${SQL.APROPRIADO()} END)`;
 
 /** Campos do filtro avançado (inclusive os que não aparecem na grid). */
 function campos() {
