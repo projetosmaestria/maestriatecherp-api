@@ -46,6 +46,9 @@ const previsaoFaturamento = require('../previsao_viagem/faturamento');
  * marcadas em bloco (o gancho marca a do título). Os produtos da parcela entram na nota sem movimentar o estoque (o
  * movimento fica com ENT_SAI 'X', sem setor, separação nem lotes): a nota de cada título leva a quantidade inteira do
  * item, e o desktop, que baixava o estoque dela a cada parcela, tirava do estoque várias vezes o mesmo produto.
+ * Contrato da Editora (22/12/2026, services/editora/contratos/faturamento.js): o gancho `aoCarregar` marca o pedido lido
+ * com `comoPedido` (o contrato consome quantidade, muda de situação e marca as parcelas, como um pedido) ou `naoConsome`
+ * (reenvio de edição já enviada: a nota sai e movimenta o estoque, mas fica só o vínculo com o contrato).
  */
 
 class ErroFaturar extends Error {
@@ -107,17 +110,23 @@ const ehContrato = (p) => String(p && p.TIPO) === '4';
 // Contrato na ordem de faturamento: o aprovado continua "em aberto" (EA, como o desktop) ou aprovado (AI...); fora
 // ficam o cancelado (CA), o reprovado (RE) e o baixado (BM) — o desktop faturava qualquer situação
 const SITUACOES_CONTRATO = ['EA', 'AI', 'AP', 'FP', 'FI'];
+// Contrato faturado por parcela do mês (o da Editora, marcado `comoPedido`, segue as regras do pedido)
+const contratoMensal = (d) => ehContrato(d.pedido) && !d.comoPedido;
 
 /**
  * Tipo, situação e fulfillment do pedido (o que impede faturar qualquer item dele). Com `integracao` (faturamento
  * automático do Xkey Marketplace, etapa 5), o pedido fulfillment é aceito: a nota é a que o marketplace emitiu.
  */
-function conferirSituacao(p, prefixo, { integracao = false, aceitaContrato = false, recebimento = false } = {}) {
+function conferirSituacao(p, prefixo, { integracao = false, aceitaContrato = false, recebimento = false, situacoes = SITUACOES_CONTRATO } = {}) {
 	const erros = [];
 	if (recebimento && !ehContrato(p)) {
 		if (!['AI', 'AP', 'FP', 'FI'].includes(texto(p.SITUACAO).toUpperCase())) erros.push(`${prefixo}O pedido está na situação ${texto(p.SITUACAO) || 'em aberto'}: só pedidos aprovados ou faturados entram na ordem de recebimentos.`);
 	} else if (aceitaContrato && ehContrato(p)) {
-		if (!SITUACOES_CONTRATO.includes(texto(p.SITUACAO).toUpperCase())) erros.push(`${prefixo}O contrato está na situação ${texto(p.SITUACAO) || 'em branco'} (cancelado, reprovado ou baixado): não é faturado.`);
+		if (!situacoes.includes(texto(p.SITUACAO).toUpperCase())) {
+			erros.push(situacoes === SITUACOES_CONTRATO
+				? `${prefixo}O contrato está na situação ${texto(p.SITUACAO) || 'em branco'} (cancelado, reprovado ou baixado): não é faturado.`
+				: `${prefixo}O contrato está na situação ${texto(p.SITUACAO) || 'em branco'}: só entra o contrato na situação ${situacoes.join(', ')}.`);
+		}
 	} else if (!regras.TIPOS_FATURAVEIS.includes(String(p.TIPO))) erros.push(`${prefixo}Só pedidos de venda e ordens de serviço podem ser faturados aqui (contratos e devoluções têm rotina própria).`);
 	else if (!regras.SITUACOES_FATURAVEIS.includes(texto(p.SITUACAO).toUpperCase())) {
 		erros.push(`${prefixo}O pedido está na situação ${texto(p.SITUACAO) || 'em aberto'}: só pedidos aprovados (integral ou parcial) ou faturados em parte podem ser faturados.`);
@@ -187,7 +196,7 @@ async function conferirVarios(ds, corpo, { req, transaction, integracao = false,
 		const clientes = await dados.nomesClientes(ds.map((d) => d.pedido.CLIENTE), transaction);
 		erros.push(...regras.conferirJuncao(ds.map((d) => d.pedido), { clientes }));
 	}
-	for (const d of ds) erros.push(...conferirSituacao(d.pedido, prefixo(d), { integracao, aceitaContrato: !!ganchos.aceitaContrato, recebimento: !!ganchos.recebimento }));
+	for (const d of ds) erros.push(...conferirSituacao(d.pedido, prefixo(d), { integracao, aceitaContrato: !!ganchos.aceitaContrato, recebimento: !!ganchos.recebimento, situacoes: ganchos.situacoes }));
 
 	const codTransacao = num(corpo.transacao) || num(p.TRANSACAO);
 	const tr = codTransacao ? await dados.transacao(filial, codTransacao, transaction) : null;
@@ -420,8 +429,8 @@ async function gravarTitulos(t, { ds, c, nf, numero, total, extras, hoje }) {
 /** Atualiza os itens do pedido e grava os vínculos dele com a nota (um registro de pedidos_nf por pedido — decisão 6). */
 async function vincularPedido(t, { d, x, nf, lotesUsados, recebimento = false }) {
 	const pedido = num(d.pedido.CODIGO);
-	if (recebimento) {
-		// Ordem de recebimentos: só o vínculo (a nota é do título recebido e não consome a quantidade do pedido)
+	if (recebimento || d.naoConsome) {
+		// Ordem de recebimentos e reenvio de edição: só o vínculo (a nota não consome a quantidade do pedido)
 		await b.executar(`INSERT IGNORE INTO ${b.PRI()}.pedidos_nf (NF, PEDIDO, COMP_VEND) VALUES (:nf, :pedido, 'V')`, { nf, pedido }, t);
 		for (const [tipo, lista] of [['P', x.produtos], ['S', x.servicos]]) {
 			for (const i of lista) {
@@ -432,7 +441,7 @@ async function vincularPedido(t, { d, x, nf, lotesUsados, recebimento = false })
 		return;
 	}
 	// Contrato: os serviços somam só o faturado; QTDE_MOV fica, para a parcela do mês seguinte (FuncoesVendas.pas l. 9307-9310)
-	const contrato = ehContrato(d.pedido);
+	const contrato = contratoMensal(d);
 	await b.executar(`INSERT IGNORE INTO ${b.PRI()}.pedidos_nf (NF, PEDIDO, COMP_VEND) VALUES (:nf, :pedido, 'V')`, { nf, pedido }, t);
 	for (const i of x.produtos) {
 		await b.executar(`INSERT INTO ${b.PRI()}.itens_ped_fatur (PEDIDO, COMP_VEND, FATUR, SEQUENCIA, PROD_SERV, QTDE_MOV, QTDE_FATURADA)
@@ -451,7 +460,7 @@ async function vincularPedido(t, { d, x, nf, lotesUsados, recebimento = false })
 
 async function atualizarSituacao(t, { d, c, corpo, hoje, recebimento = false }) {
 	const pedido = num(d.pedido.CODIGO);
-	if (recebimento) return { pedido, situacao: texto(d.pedido.SITUACAO), sitSepar: texto(d.pedido.SIT_SEPAR), atualizada: false };
+	if (recebimento || d.naoConsome) return { pedido, situacao: texto(d.pedido.SITUACAO), sitSepar: texto(d.pedido.SIT_SEPAR), atualizada: false };
 	const prods = await b.consultar(`SELECT APROVADO, QUANTIDADE, QTDE_MOV, QTDE_FATURADA, QTDE_SEPARADA FROM ${b.PRI()}.pro_orca WHERE ORCAMENTO = :pedido`, { pedido }, t);
 	const servs = await b.consultar(`SELECT APROVADO, QUANTIDADE, QTDE_MOV, QTDE_FATURADA FROM ${b.PRI()}.ser_orca WHERE ORCAMENTO = :pedido`, { pedido }, t);
 	const situacao = regras.situacaoDepois(prods, servs);
@@ -460,7 +469,7 @@ async function atualizarSituacao(t, { d, c, corpo, hoje, recebimento = false }) 
 	const status = num(d.empresa && d.empresa.STATUS_PEDIDO_SEPAR_FINALIZADA);
 	const tudoFaturado = prods.every((l) => num(l.QTDE_FATURADA) >= num(l.QUANTIDADE) - 1e-7);
 	// Contrato: a situação não muda e só a parcela do mês é marcada (pelo gancho da ordem), como o desktop (l. 9487-9497)
-	const contrato = ehContrato(d.pedido);
+	const contrato = contratoMensal(d);
 	await b.executar(`UPDATE ${b.PRI()}.cad_orca SET ${atualizar && !contrato ? 'SITUACAO = :situacao, ' : ''}SIT_SEPAR = :sitSepar, DATA_BAIXA = :data, HORA_BAIXA = :hora
 		${status && tudoFaturado ? ', STATUS = :status' : ''} WHERE CODIGO = :pedido`, { situacao, sitSepar, data: hoje.data, hora: hoje.hora, status, pedido }, t);
 	// Parcelas do pedido: faturadas quando o pedido termina; faturado em parte, continuam para o próximo faturamento (que
@@ -491,7 +500,7 @@ function listaDePedidos(codigos) {
  * transações liberadas ao vendedor (quem fatura é o sistema, como o desktop) e, com corpo.numero_nf_externo (a nota que o
  * marketplace emitiu), a nota leva esse número em qualquer série, sem mexer no último número dela.
  * Devolve { nota, numero, serie, total, titulos, situacao, pedidos: [{ pedido, situacao, situacao_separacao }], avisos }.
- * `ganchos` (modo ordem): { aceitaContrato, recebimento, permissaoCredito, aoCarregar(t, ds), titulos(t, contexto), aposGravar(t, contexto) }.
+ * `ganchos` (modo ordem e contrato da Editora): { aceitaContrato, situacoes, recebimento, permissaoCredito, aoCarregar(t, ds), titulos(t, contexto), aposGravar(t, contexto) }.
  */
 async function faturar(codigos, corpo = {}, { req, integracao = false, ganchos = {} } = {}) {
 	const usuarioId = num(req && req.userId);
