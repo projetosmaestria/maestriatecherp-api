@@ -7,6 +7,8 @@ const filiais = require('../../utils/filiais_usuario');
 const auditoria = require('../../utils/auditoria');
 const unidades = require('../../services/estoque/unidades');
 const estoque = require('../../services/estoque/movimento');
+const textosEmpresa = require('../../services/parametro/textos_empresa');
+const valoresTextos = require('../../services/parametro/textos_empresa/valores');
 const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avancado');
 const acoesFaturamento = require('./faturamento_acoes');
 const filtrosFaturamento = require('./faturamento_filtros');
@@ -120,26 +122,10 @@ function motivoSemEmail(nota) {
 }
 
 /**
- * Texto da declaração configurado na empresa (empresas.CONFIG_DECLAR) com os campos trocados, como o ImprimirDeclar
- * do desktop (FuncoesVendas.pas): ¤ e ¥ guardam aspas e barra invertida; »A0..»C5 são os campos.
+ * Texto da declaração configurado na empresa (empresas.CONFIG_DECLAR) com os campos trocados, como o ImprimirDeclar do
+ * desktop (FuncoesVendas.pas). cfg: { forma, texto }; dados: { cliente, empresa, dataEmissao }.
  */
-function montarDeclaracao(modelo, { cliente = {}, empresa = {}, dataEmissao = null } = {}) {
-	const juntar = (endereco, numero, complemento) => [texto(endereco), texto(numero) ? `, ${texto(numero)}` : '', texto(complemento) ? ` - ${texto(complemento)}` : ''].join('');
-	const data = dataIso(dataEmissao);
-	const meses = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
-	const [ano, mes, dia] = data ? data.split('-') : ['', '', ''];
-	const campos = {
-		A0: String(n(cliente.codigo) || ''), A1: cliente.nome, A2: cliente.apelido, A3: juntar(cliente.endereco, cliente.numero, cliente.complemento),
-		A4: cliente.bairro, A5: cliente.cep, A6: cliente.cidade, A7: cliente.estado, A8: cliente.cpf, A9: cliente.rg,
-		B0: cliente.telefone_com, B1: cliente.telefone_res, B2: cliente.celular, B3: cliente.email,
-		B4: empresa.razao_social, B5: empresa.nome_fantasia, B6: juntar(empresa.endereco, empresa.numero, empresa.complemento),
-		B7: empresa.bairro, B8: empresa.cep, B9: empresa.cidade, C0: empresa.estado, C1: empresa.telefone, C2: empresa.fax, C3: empresa.email,
-		C4: data ? `${dia}/${mes}/${ano}` : '', C5: data ? `${Number(dia)} de ${meses[Number(mes) - 1]} de ${ano}.` : '',
-	};
-	let saida = String(modelo || '').replace(/¤/g, '"').replace(/¥/g, '\\');
-	saida = saida.replace(/»([ABC]\d)/g, (inteiro, campo) => (Object.prototype.hasOwnProperty.call(campos, campo) ? String(campos[campo] ?? '').trim() : inteiro));
-	return saida;
-}
+const montarDeclaracao = (cfg, dados) => textosEmpresa.preencher('declaracao', cfg, valoresTextos.declaracao(dados));
 
 const EMAIL_VALIDO = /^[^\s@;,]+@[^\s@;,]+\.[^\s@;,]+$/;
 /** Lista de e-mails (separados por ; , ou espaço) sem repetição. */
@@ -287,9 +273,9 @@ async function dadosFaturamento(req, nota) {
 
 /** Declaração de isenção de CSLL e PIS/Pasep: texto configurado na empresa da nota com os campos do cliente. */
 async function dadosDeclaracao(nota) {
-	const [cfg] = await consultar(`SELECT CONFIG_DECLAR modelo, FORMA_DECLAR forma FROM ${PRI()}.empresas WHERE FILIAL = :filial`, { filial: nota.filial });
-	if (!cfg || !String(cfg.modelo || '').trim()) {
-		return { erro: 'A empresa da nota não tem o texto da declaração configurado. Configure-o no MaestriaTech desktop (configuração da Declaração de CSLL e PIS/Pasep da empresa) e tente de novo.' };
+	const cfg = await textosEmpresa.ler('declaracao', nota.filial);
+	if (!cfg || !cfg.configurado) {
+		return { erro: 'A empresa da nota não tem o texto da declaração configurado. Configure-o em Parâmetros e Configurações > Declaração de CSLL e PIS/Pasep e tente de novo.' };
 	}
 	const [nf] = await consultar(`SELECT DATA_EMISSAO data_emissao FROM ${PRI()}.cad_nf WHERE CODIGO = :c`, { c: nota.codigo });
 	const [cliente] = await consultar(`SELECT CODIGO codigo, NOME nome, APELIDO apelido, ENDERECO endereco, NUMERO numero, COMPLEMENTO complemento, BAIRRO bairro,
@@ -299,8 +285,8 @@ async function dadosDeclaracao(nota) {
 	return {
 		tipo: 'declaracao',
 		nota: { codigo: nota.codigo, numero: nota.numero, serie: nota.serie_nome || String(nota.serie) },
-		forma: String(cfg.forma || '').trim().toUpperCase() === 'M' ? 'M' : 'H',
-		texto: montarDeclaracao(cfg.modelo, { cliente: cliente || {}, empresa, dataEmissao: nf && nf.data_emissao }),
+		forma: cfg.forma,
+		texto: montarDeclaracao(cfg, { cliente: cliente || {}, empresa, dataEmissao: nf && nf.data_emissao }),
 	};
 }
 

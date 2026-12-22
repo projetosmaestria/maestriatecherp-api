@@ -106,6 +106,7 @@ const ETAPAS = [
   ['Recebimentos descontados no banco: quatro duplicatas da empresa 1 (a vencer, vencida, vence hoje e uma já recebida), com data e conta do desconto', require('./dados/receber_descontados')],
   ['Recebimentos e pagamentos: títulos em cartório, protesto, caução, perdidos e com aceite, e um anexo em cada lado', require('./dados/titulos_situacoes')],
   ['Relatório de rateios: títulos a receber e a pagar da empresa 1 com rateio por plano, centro de custo e projeto; um pago, um agrupado em outro e um com a soma diferente do valor', require('./dados/relatorio_rateios')],
+  ['Transferir plano financeiro: plano antigo com recebimentos, pagamentos e lançamentos de conta (baixa de dois títulos, rateio, descontado, nota fiscal e tarifas) e o plano novo', require('./dados/transferir_plano')],
   ['Tabela Camex: versão da tabela, itens manuais (um alterado) e produtos importados com NCM da lista', require('./dados/camex')],
   ['Conciliação bancária: extrato OFX do BB (sugestões, diferenças, Pix iguais, regra) e Open Finance simulado do Itaú', require('./dados/conciliacao_bancaria')],
   ['Conciliação bancária, aba Saldos: Bradesco com dois OFX e buraco, saldo à mão, data trocada, valor diferente, ignorada e cheque sem compensar; Itaú com saldo do Open Finance e transação pendente', require('./dados/conciliacao_saldos')],
@@ -238,6 +239,7 @@ const ETAPAS = [
   ['Contábil: previsão e realização (condomínio fictício na empresa 12: resultado com o mesmo código reduzido nos planos contábil e financeiro, orçamentos do ano e do seguinte pela API, lotes do ano com encerramento nos meses encerrados, uma despesa sem previsão e o fundo de reserva fora do resultado)', require('./dados/previsto_realizado_contabil')],
   ['Contábil: planejamento e realização em publicidade (fundo de promoção fictício na empresa 12: grupo 5 no plano contábil, lotes do ano com patrocínio, recuperação de despesa e um estorno, contas marcadas e saldo anterior pela API)', require('./dados/publicidade')],
   ['Parâmetros e Configurações, telas do Supervisor: relatórios impressos, custos e preços alterados com a composição do custo médio, acessos do SAX desktop, grupos de produtos das empresas 1 e 2 e o espelho dos CT-e desatualizado', require('./dados/parametros_supervisor')],
+  ['Parâmetros e Configurações, textos dos documentos: declaração, recibo e holerite da empresa 1, modelos de notificação de tarefas e o índice dos produtos indexados', require('./dados/textos_documentos')],
   ['Shopping: módulo liberado à empresa do demo', require('./dados/shopping')],
 ];
 

@@ -19,10 +19,44 @@ module.exports.index = async (req, res) => {
 			if (!permissoes.has(codigo)) permissoes.set(codigo, helper.verificarPermissao(codigo, req.userId).then((v) => !!v));
 			return permissoes.get(codigo);
 		};
-		res.json({ data: await painel.consulta.montar({ req, pode }) });
+		const data = await painel.consulta.montar({ req, pode });
+		// E-mail dos alertas (docs/fiscal/email_alertas_cbs.md): o interruptor pessoal e o que falta para receber
+		try { data.email = await painel.email.situacao(req); } catch (e) {
+			console.error('Painel da CBS: situação do e-mail:', e.message);
+			data.email = { empresa_ligado: false, receber: false, meu_email: null, sem_script: true };
+		}
+		res.json({ data });
 	} catch (erro) {
 		if (erro && erro.status >= 400 && erro.status < 600) return res.status(erro.status).json({ message: erro.message, erros: erro.erros || [erro.message], sem_script: !!erro.semScript });
 		console.error('Painel da CBS: erro ao carregar:', erro);
 		return res.status(500).json({ message: 'Não foi possível carregar o painel da CBS.' });
 	}
+};
+
+/** Resposta de erro das rotas do e-mail (409 sem o script, 422 com o caminho, 502 do servidor de e-mail). */
+function erroEmail(res, erro, acao) {
+	if (erro && erro.status >= 400 && erro.status < 600) return res.status(erro.status).json({ message: erro.message, erros: [erro.message], sem_script: !!erro.semScript });
+	console.error(`Painel da CBS: ${acao}:`, erro);
+	return res.status(500).json({ message: `Não foi possível ${acao}.` });
+}
+
+const semPermissao = (res) => res.status(403).json({ message: `Você não tem permissão para consultar o painel da CBS.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO}</small>`, permissao: '1064.01' });
+
+/** PUT /painel_cbs/email { receber }: liga ou desliga os alertas por e-mail para o usuário logado. */
+module.exports.gravarEmail = async (req, res) => {
+	if (!(await helper.verificarPermissao('1064.01', req.userId))) return semPermissao(res);
+	const receber = req.body && req.body.receber;
+	if (typeof receber !== 'boolean') return res.status(422).json({ message: 'Informe receber: true ou false.', erros: ['Informe receber: true ou false.'] });
+	try {
+		res.json({ data: await painel.email.gravarEscolha(req, receber) });
+	} catch (erro) { return erroEmail(res, erro, 'gravar a escolha do e-mail dos alertas'); }
+};
+
+/** POST /painel_cbs/email/teste: e-mail de teste para o próprio usuário. */
+module.exports.testarEmail = async (req, res) => {
+	if (!(await helper.verificarPermissao('1064.01', req.userId))) return semPermissao(res);
+	try {
+		const r = await painel.email.teste(req);
+		res.json({ data: r, message: `E-mail de teste enviado para ${r.enviado_para} pela conta de ${r.conta}.` });
+	} catch (erro) { return erroEmail(res, erro, 'enviar o e-mail de teste'); }
 };

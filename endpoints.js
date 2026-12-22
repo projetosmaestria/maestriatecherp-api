@@ -207,6 +207,7 @@ module.exports = function (app) {
     app.use('/recalculo', require('./routes/financeiro/recalculos.js'));
     app.use('/recibo_avulso', require('./routes/financeiro/recibo_avulso.js'));
     app.use('/transferencia_contas', require('./routes/financeiro/transferencia_contas.js'));
+    app.use('/transferir_plano', require('./routes/financeiro/transferir_plano.js'));
     app.use('/lancamento_conta', require('./routes/financeiro/lancamento_conta.js'));
     app.use('/antecipacao_cartao', require('./routes/financeiro/antecipacao_cartao.js'));
     app.use('/emprestimo', require('./routes/financeiro/emprestimo.js'));
@@ -226,6 +227,9 @@ module.exports = function (app) {
     app.use('/eventos_impressao', require('./routes/parametro/eventos_impressao'));
     app.use('/eventos_custos', require('./routes/parametro/eventos_custos'));
     app.use('/empresas_grupos', require('./routes/parametro/empresas_grupos'));
+    app.use('/textos_empresa', require('./routes/parametro/textos_empresa'));
+    app.use('/indice_produtos', require('./routes/parametro/indice_produtos'));
+    app.use('/notificacao_tarefa', require('./routes/parametro/notificacao_tarefa'));
     app.use('/usuarios_logados', require('./routes/parametro/usuarios_logados'));
     app.use('/tabelas_espelho', require('./routes/parametro/tabelas_espelho'));
     app.use('/empresa_xkey', require('./routes/parametro/empresa_xkey'));
@@ -326,9 +330,10 @@ module.exports = function (app) {
     app.use('/imovel', require('./routes/imobiliaria/imovel'));
     app.use('/contrato_adm', require('./routes/imobiliaria/contrato_adm'));
     app.use('/locacao', require('./routes/imobiliaria/locacao'));
-    // Shopping > Locações, Extras e Histórico de boxes
+    // Shopping > Locações, Extras, Ordens de faturamento e Histórico de boxes
     app.use('/shp_locacao', require('./routes/imobiliaria/shp_locacao'));
     app.use('/shp_extra', require('./routes/imobiliaria/shp_extra'));
+    app.use('/shp_ordem_fatur', require('./routes/imobiliaria/shp_ordem_fatur'));
     app.use('/box_historico', require('./routes/imobiliaria/box_historico'));
     app.use('/contrato_adm_extra', require('./routes/imobiliaria/contrato_adm_extra'));
     app.use('/locacao_extra', require('./routes/imobiliaria/locacao_extra'));

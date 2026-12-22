@@ -6,6 +6,9 @@
  *   node scripts/sped_leiaute_sql.js            grava o script
  *   node scripts/sped_leiaute_sql.js --conferir sai com erro se o script estiver diferente do JSON (teste/pipeline)
  *
+ * Os dois comandos valem também para scripts_banco/versao_sax/script_sped_leiaute.sql, a versão do "Atualizar banco"
+ * (versao_script_sax): sem USE nem SET NAMES, sem ";" dentro de texto e só com caracteres do latin1.
+ *
  * O motor lê o leiaute do banco (sped_leiaute / sped_leiaute_versao); o JSON é a semente e a fonte dos testes.
  * Alterou o JSON (leiaute novo, correção de campo)? Rode este gerador e aplique o script nas bases.
  */
@@ -15,6 +18,7 @@ const path = require('path');
 const RAIZ = path.join(__dirname, '..');
 const ARQ_JSON = path.join(RAIZ, 'services/sped_fiscal/leiaute/registros.json');
 const ARQ_SQL = path.join(RAIZ, 'scripts_banco/script_sped_leiaute.sql');
+const ARQ_SQL_SAX = path.join(RAIZ, 'scripts_banco/versao_sax/script_sped_leiaute.sql');
 const VERSAO_BASE = '020'; // primeira versão carregada: campos sem "desde" valem a partir dela
 
 const s = (v) => (v === null || v === undefined ? 'NULL' : `'${String(v).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`);
@@ -105,19 +109,42 @@ function gerar(dados = JSON.parse(fs.readFileSync(ARQ_JSON, 'utf8'))) {
 	return `${linhas.join('\n')}\n`;
 }
 
+/** O mesmo script no formato da versao_script_sax: um comando por bloco, com título, banco_principal e IGNORAR_FALHA. */
+function gerarSax(sql = gerar()) {
+	const TROCAS = { '“': '"', '”': '"', '—': '-', '–': '-' };
+	const texto = sql
+		.replace(/^(--.*|SET NAMES.*|USE .*)$/gm, '')
+		.replace(/\$\{DB_PREFIX\}_principal/g, 'banco_principal')
+		.replace(/[“”—–]/g, (c) => TROCAS[c])
+		.replace(/'(?:[^'\\]|\\.)*'/g, (t) => t.replace(/;/g, ','));
+	const fora = [...texto].find((c) => c.charCodeAt(0) > 255);
+	if (fora) throw new Error(`Caractere fora do latin1 no leiaute do SPED: ${fora}`);
+	const titulo = (c) => {
+		const reg = (c.match(/VALUES\s+\('(\w{4})'/) || [])[1];
+		if (reg) return `SPED FISCAL: CAMPOS DO REGISTRO ${reg}`;
+		if (c.startsWith('INSERT')) return `SPED FISCAL: VERSAO ${c.match(/VALUES \('(\d+)'/)[1]} DO LEIAUTE`;
+		if (c.startsWith('DELETE')) return 'SPED FISCAL: LIMPANDO OS CAMPOS DO LEIAUTE PARA GRAVAR DE NOVO';
+		return `CRIANDO TABELA ${c.match(/`\.`(\w+)`/)[1].toUpperCase()}`;
+	};
+	const comandos = texto.split(/;\n/).map((c) => c.trim()).filter(Boolean);
+	return `/*** MaestriaTech: script_sped_leiaute.sql ***/\n\n${comandos.map((c) => `/***${titulo(c)}***/\n/***IGNORAR_FALHA***/\n${c};\n`).join('\n')}`;
+}
+
 if (require.main === module) {
 	const sql = gerar();
-	if (process.argv.includes('--conferir')) {
-		const atual = fs.existsSync(ARQ_SQL) ? fs.readFileSync(ARQ_SQL, 'utf8') : '';
-		if (atual !== sql) {
-			console.error('scripts_banco/script_sped_leiaute.sql está diferente do leiaute em JSON: rode node scripts/sped_leiaute_sql.js');
-			process.exit(1);
+	for (const [arquivo, texto] of [[ARQ_SQL, sql], [ARQ_SQL_SAX, gerarSax(sql)]]) {
+		const nome = path.relative(RAIZ, arquivo);
+		if (process.argv.includes('--conferir')) {
+			const atual = fs.existsSync(arquivo) ? fs.readFileSync(arquivo, 'utf8') : '';
+			if (atual !== texto) {
+				console.error(`${nome} está diferente do leiaute em JSON: rode node scripts/sped_leiaute_sql.js`);
+				process.exitCode = 1;
+			} else console.log(`${nome} em dia com o JSON`);
+		} else {
+			fs.writeFileSync(arquivo, texto);
+			console.log(`gravado ${nome}`);
 		}
-		console.log('script_sped_leiaute.sql em dia com o JSON');
-	} else {
-		fs.writeFileSync(ARQ_SQL, sql);
-		console.log(`gravado ${path.relative(RAIZ, ARQ_SQL)}`);
 	}
 }
 
-module.exports = { gerar, ARQ_SQL, ARQ_JSON };
+module.exports = { gerar, gerarSax, ARQ_SQL, ARQ_SQL_SAX, ARQ_JSON };

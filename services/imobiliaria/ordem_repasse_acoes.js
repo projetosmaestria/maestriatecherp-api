@@ -1157,5 +1157,5 @@ async function gerarNfse(req, id, corpo = {}, filtroFilial = '', opc = {}) {
 
 module.exports = {
 	TIPOS_ESTORNO, ESTORNOS, ROTULOS_ESTADO, opcoesFaturar, faturar, estornar, estornaveis, estornarIndividual, recalcularPrenota, recalcularTotal,
-	corrigirLigacao, lerIbsCbs, gravarIbsCbsManual, gerarNfse, estado, apagarNotas, regraIbsCbsDigitada,
+	corrigirLigacao, lerIbsCbs, gravarIbsCbsManual, gerarNfse, estado, apagarNotas, regraIbsCbsDigitada, seriesDaTransacao, caixaAberto,
 };

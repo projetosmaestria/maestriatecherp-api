@@ -4,6 +4,7 @@ const filiais = require('../../utils/filiais_usuario');
 const { catalogoPublico } = require('../../utils/filtro_avancado');
 const holerite = require('../../services/financeiro/holerite');
 const { ErroBaixa, moeda } = require('../../services/financeiro/baixa/banco');
+const { ErroTexto } = require('../../services/parametro/textos_empresa');
 
 /*
  * Financeiro > Gestão de pessoal > Holerites: só a parte HTTP (permissão, leitura da requisição, resposta e auditoria).
@@ -17,6 +18,7 @@ const { ErroBaixa, moeda } = require('../../services/financeiro/baixa/banco');
  *   GET    /holerite/lote                    holerites da competência sem pagamento, para o lote
  *   POST   /holerite/lote                    gera os pagamentos do lote
  *   GET    /holerite/:id                     holerite com os vencimentos/descontos e o pagamento
+ *   GET    /holerite/:id/impressao           recibo de pagamento com o texto configurado na empresa (?empresa=)
  *   POST   /holerite                         inclui
  *   PUT    /holerite/:id                     altera (sem pagamento gerado)
  *   DELETE /holerite/:id                     exclui (com o título em aberto, se confirmar)
@@ -107,6 +109,19 @@ module.exports.listar = async function (req, res) {
 		const r = await holerite.listar({ ...req.query, funcionario: id(req.query.funcionario) });
 		res.json({ ...r, data: r.data.map(saida) });
 	} catch (e) { erro(res, e, 'carregar os holerites'); }
+};
+
+/** GET /holerite/:id/impressao?empresa= */
+module.exports.impressao = async function (req, res) {
+	try {
+		if (!(await exigir(req, res, PERMISSAO.consultar))) return;
+		const empresa = Number(req.query.empresa) || 0;
+		if (!empresa || !(await filiais.liberada(req, empresa))) return res.status(422).json({ message: 'Escolha uma empresa liberada para você.' });
+		res.json(await holerite.imprimir(id(req.params.id), empresa));
+	} catch (e) {
+		if (e instanceof ErroTexto) return res.status(e.status).json({ message: e.message });
+		erro(res, e, 'imprimir o holerite');
+	}
 };
 
 /** GET /holerite/filtros */

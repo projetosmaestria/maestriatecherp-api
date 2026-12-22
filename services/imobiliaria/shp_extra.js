@@ -16,7 +16,7 @@ const { datasDasParcelas } = require('./locacao_extra');
  *   - DEB_CRE = 'C' é crédito e abate: débitos, créditos e saldo sempre em totais separados;
  *   - alterar e excluir só o que está em aberto (nem em ordem, nem em nota); excluir é tudo ou nada, um a um ou o lote;
  *   - alterar mantém a empresa, o número, o lote, a parcela e a data de cadastro;
- *   - faturar e estornar o extra individual ficam no desktop até a etapa das ordens de faturamento.
+ *   - faturar e estornar o extra individual: shp_ordem_faturamento.js, junto com as ordens de faturamento.
  * `filtroFilial` é o trecho de filiais.condicao(req, 'X.ID_FILIAL'): extra de empresa não liberada "não existe".
  */
 

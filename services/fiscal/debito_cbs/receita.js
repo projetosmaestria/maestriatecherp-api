@@ -142,7 +142,7 @@ async function aoTerminar(id, usuario, r) {
 		mensagem: ok ? `A Receita informou débitos de ${r.documentos} documento(s).` : (r.mensagem || 'A Receita não conseguiu preparar o arquivo.'),
 	};
 	if (usuario) await notificacao.criar(usuario, aviso);
-	else if (!ok) await avisos.avisarQuemConsulta(aviso);
+	else if (!ok) await avisos.avisarQuemConsulta(aviso, { base: r.base });
 	if (ok && r.ids && r.ids.length) await avisos.alertasDaBusca(r.base, r.ids, id);
 }
 
