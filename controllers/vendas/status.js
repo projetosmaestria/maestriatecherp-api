@@ -34,6 +34,15 @@ const LOG = {
 		site: 'Site', visivel_cliente_online: 'Visível ao cliente online', status_projeto: 'Projetos', mostrar_financeiro: 'Financeiro',
 		mostrar_fase: 'CRM: fase', mostrar_lead: 'CRM: situação do lead', encerra_estrategia: 'CRM: encerra a estratégia',
 		mostrar_historico_obs: 'CRM: tipo de nota',
+		mostrar_contrato: 'Pedagógico: movimentações de contratos',
+		mostrar_turma: 'Pedagógico: status de turma',
+		nao_exibir_turma_consulta: 'Pedagógico: oculta a turma na consulta',
+		contar_aluno_turma: 'Pedagógico: conta aluno na turma',
+		mostrar_pauta: 'Pedagógico: pautas de chamada',
+		frequencia_aluno_turma: 'Pedagógico: aluno frequente (evasão)',
+		mostrar_avaliacao: 'Pedagógico: tipo de avaliação',
+		mostrar_curso: 'Pedagógico: categoria de curso',
+		mostrar_extra_classe: 'Pedagógico: atividade extra classe',
 	},
 };
 // A cor é gravada como inteiro BGR (TColor do Delphi); no log fica no formato #RRGGBB
@@ -47,7 +56,8 @@ const paraLog = (s) => {
 };
 
 const CAMPOS_SIM_NAO = ['exibir_em_orcamentos', 'exibir_em_pedidos', 'aprovar_ordem_servico', 'site', 'visivel_cliente_online'];
-const CAMPOS_TRUE_FALSE = ['situacao', 'status_projeto', 'mostrar_financeiro', 'mostrar_fase', 'mostrar_lead', 'encerra_estrategia', 'mostrar_historico_obs'];
+const CAMPOS_PEDAGOGICO = ['mostrar_contrato', 'mostrar_turma', 'nao_exibir_turma_consulta', 'contar_aluno_turma', 'mostrar_pauta', 'frequencia_aluno_turma', 'mostrar_avaliacao', 'mostrar_curso', 'mostrar_extra_classe'];
+const CAMPOS_TRUE_FALSE = ['situacao', 'status_projeto', 'mostrar_financeiro', 'mostrar_fase', 'mostrar_lead', 'encerra_estrategia', 'mostrar_historico_obs', ...CAMPOS_PEDAGOGICO];
 // Campos de ordenação da listagem (os da tabela; as colunas calculadas ordenam por col_<chave>)
 const ORDENACOES = Object.fromEntries(['codigo', 'descricao', 'ordem', 'situacao', 'cor', 'data_cadastro', 'data_alteracao', ...CAMPOS_SIM_NAO].map((c) => [c, c]));
 
@@ -55,6 +65,7 @@ const ORDENACOES = Object.fromEntries(['codigo', 'descricao', 'ordem', 'situacao
 // precisam ser conferidas antes de excluir, senão os registros ficam apontando para um status inexistente.
 const PUBLICO = bancoEmpresa.banco('publico');
 const PRODUCAO = bancoEmpresa.banco('producao');
+const PEDAGOGICO = bancoEmpresa.banco('pedagogico');
 const USOS = () => [
 	{ nome: 'orçamentos e pedidos', sql: 'SELECT COUNT(*) qtd FROM cad_orca WHERE STATUS = :codigo' },
 	{ nome: 'compras', sql: 'SELECT COUNT(*) qtd FROM cad_comp WHERE status = :codigo' },
@@ -65,6 +76,12 @@ const USOS = () => [
 	// Motivo de pausa do PPCP (apontamentos); o banco de produção não existe em toda empresa
 	{ nome: 'paradas de produção', opcional: true, sql: `SELECT COUNT(*) qtd FROM ${PRODUCAO}.apontamento_parada WHERE LIG_ID_STATUS = :codigo` },
 	{ nome: 'integração Mercos', sql: `SELECT (SELECT COUNT(*) FROM ${PUBLICO}.status_mercos_ids WHERE STATUS_ID = :codigo) + (SELECT COUNT(*) FROM ${PUBLICO}.status_mercos_filial WHERE STATUS_ID = :codigo) qtd` },
+	// Pedagógico (o banco da Pedagogia não existe em toda empresa)
+	{ nome: 'avaliações de turma', opcional: true, sql: `SELECT COUNT(*) qtd FROM ${PEDAGOGICO}.avaliacoes WHERE LIG_ID_TIPOAVALIACAO = :codigo` },
+	{ nome: 'turmas', opcional: true, sql: `SELECT COUNT(*) qtd FROM ${PEDAGOGICO}.turma WHERE LIG_ID_STATUS = :codigo` },
+	{ nome: 'chamadas de aula', opcional: true, sql: `SELECT COUNT(*) qtd FROM ${PEDAGOGICO}.pauta_aula WHERE LIG_ID_STATUS = :codigo` },
+	{ nome: 'cursos (categoria)', opcional: true, sql: `SELECT COUNT(*) qtd FROM ${PEDAGOGICO}.curso WHERE LIG_ID_CATEGORIA = :codigo` },
+	{ nome: 'atividades extra classe', opcional: true, sql: `SELECT COUNT(*) qtd FROM ${PEDAGOGICO}.extra_classe WHERE LIG_ID_STATUS = :codigo` },
 ];
 
 /**

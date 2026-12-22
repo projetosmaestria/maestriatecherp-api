@@ -36,7 +36,7 @@ const NOME_EMPRESA = (e) => `COALESCE(NULLIF(TRIM(${e}.DESCRICAO_MULTIEMPRESA), 
 const comColuna = new Map();
 const EMPRESA_SALA = (PED, t = T) => `(SELECT MIN(se.LIG_ID_EMPRESA) FROM ${PED}.turma_horario sh JOIN ${PED}.sala se ON se.ID_SALA = sh.LIG_ID_SALA
 	WHERE sh.LIG_ID_TURMA = ${t}.ID_TURMA AND se.LIG_ID_EMPRESA > 0)`;
-const EMPRESA = (PED, t = T) => (comColuna.get(PED) ? `COALESCE(NULLIF(${t}.LIG_ID_EMPRESA, 0), ${EMPRESA_SALA(PED, t)})` : EMPRESA_SALA(PED, t));
+const EMPRESA = (PED, t = T) => (comColuna.get(String(PED)) ? `COALESCE(NULLIF(${t}.LIG_ID_EMPRESA, 0), ${EMPRESA_SALA(PED, t)})` : EMPRESA_SALA(PED, t));
 
 // Contagens
 const ALUNOS = (PED) => `(SELECT COUNT(*) FROM ${PED}.contrato_turma ct WHERE ct.LIG_ID_TURMA_ORIGEM = ${T}.ID_TURMA AND ct.SITUACAO = 'True')`;
@@ -143,9 +143,10 @@ module.exports = {
 
 	/** A base tem a coluna da empresa da turma (script_pedagogia_turmas.sql)? Conferido uma vez por banco. */
 	async preparar({ consultar, PED }) {
-		if (comColuna.has(PED)) return;
+		// Chave: o nome do banco (PED é um objeto novo a cada chamada)
+		if (comColuna.has(String(PED))) return;
 		const linhas = await consultar(`SHOW COLUMNS FROM ${PED}.turma LIKE 'LIG_ID_EMPRESA'`);
-		comColuna.set(PED, linhas.length > 0);
+		comColuna.set(String(PED), linhas.length > 0);
 	},
 	temColunaEmpresa: (PED) => !!comColuna.get(PED),
 

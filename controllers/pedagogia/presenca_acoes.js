@@ -5,13 +5,16 @@ const auditoria = require('../../utils/auditoria');
 const filiais = require('../../utils/filiais_usuario');
 const cadastros = require('./cadastros');
 const pauta = require('./pauta_acoes');
+const helper = require('../../utils/helper.util');
+const notas = require('../../services/pedagogia/notas');
 
 /*
  * Ações da tela Aluno x presença (Pedagogia > Turmas > Aluno x presença; desktop u_consultaAlunoPresenca.pas e, para a
  * frequência, u_consultaPresencaAvaliacao.pas; decisões de 21/12/2026). A listagem, a prévia e o filtro avançado ficam
  * no motor de cadastros (cadastros/presencas.js); justificar a falta e a reposição usam as rotas da pauta.
  *   PUT /presenca/contato                         marca ou desmarca o contato efetuado de uma ou várias faltas (1059.05)
- *   GET /presenca/contrato/:contrato/frequencia   frequência do contrato por disciplina (1059.01)
+ *   GET /presenca/contrato/:contrato/frequencia   frequência e notas do contrato por disciplina (1059.01; as notas, com a
+ *                                                 média e a situação, só com a 1061.01 - Avaliações: sem ela, notas_bloqueado)
  * O desktop só marcava (sem desfazer e sem registrar quem marcou); aqui marca e desmarca, com o histórico da linha
  * (auditoria, tabela pauta_aula) e, se o usuário escrever, uma observação no histórico do aluno.
  * Linha de empresa não liberada ao usuário responde 404.
@@ -149,11 +152,21 @@ async function frequencia(req, res) {
 				primeira: d.primeira, ultima: d.ultima, previstas: num(d.previstas), finalizada: num(d.finalizada) ? 'S' : 'N',
 			};
 		});
+		// Notas de cada disciplina (Pedagogia > Avaliações): só para quem consulta avaliações
+		let notasBloqueado = '';
+		if (await helper.verificarPermissao('1061.01', req.userId)) {
+			await cadastros.DEFINICOES.avaliacoes.preparar({ consultar, PED: PED() });
+			for (const d of lista) {
+				Object.assign(d, await notas.doContrato({ consultar, PED: PED(), PUB: PUB() }, contrato, d.turma, d.disciplina, d.frequencia));
+			}
+		} else {
+			notasBloqueado = require('../../middlewares/permissao_pedagogia').mensagem('1061.01');
+		}
 		const soma = (k) => lista.reduce((s, d) => s + d[k], 0);
 		const aulas = soma('aulas');
 		res.json({
 			contrato, aluno: (cab && cab.aluno) || '', cliente: cab ? num(cab.cliente) : 0, status: (cab && cab.status) || '', cor_status: cab ? num(cab.cor) : 0,
-			disciplinas: lista,
+			disciplinas: lista, notas_bloqueado: notasBloqueado, situacoes: notas.SITUACOES,
 			total: {
 				aulas, presencas: soma('presencas'), repostas: soma('repostas'), justificadas: soma('justificadas'), faltas: soma('faltas'),
 				frequencia: aulas ? Math.round(((soma('presencas') + soma('repostas')) * 1000) / aulas) / 10 : null,

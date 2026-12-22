@@ -407,6 +407,7 @@ const DEFINICOES = {
 	pautas: require('./pautas'),
 	reposicoes: require('./reposicoes'),
 	presencas: require('./presencas'),
+	avaliacoes: require('./avaliacoes'),
 };
 
 const controladores = {};
