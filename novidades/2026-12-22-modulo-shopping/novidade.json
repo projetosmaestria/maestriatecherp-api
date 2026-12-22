@@ -1,0 +1,9 @@
+{
+  "titulo": "Módulo Shopping no SAX Web",
+  "descricao": "O módulo Shopping agora abre no SAX Web, na tela inicial (Módulos > Shopping).\n\nO menu reúne o que você já pode usar: clientes, redes, regiões, atividades e aniversariantes; proprietários e plano financeiro; o cadastro de boxes; os cenários e o previsto x realizado.\n\nQuem tem a permissão de Box/Imóvel do Shopping (704) ou a da Imobiliária (445) acessa os boxes.\n\nHistórico de boxes, locações, extras, ordens de faturamento e chamada de capital continuam no SAX desktop por enquanto: no menu, aparecem com a marca \"desktop\".",
+  "modulo": 13,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "",
+  "imagens": ["1.png", "2.png"]
+}

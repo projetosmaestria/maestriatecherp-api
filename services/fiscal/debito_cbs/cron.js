@@ -12,7 +12,10 @@
  *   - painel da CBS (services/fiscal/painel_cbs/alertas.js, docs/fiscal/painel_cbs.md), só com o script_painel_cbs.sql:
  *     nova tentativa às 12:00 e às 18:00 das buscas automáticas que falharam hoje (só a API que falhou e com cota);
  *     às 08:00 o fechamento do período (no dia do parâmetro de cada empresa) e o resumo diário de atenção por usuário;
- *     na segunda às 08:00 o crédito travado de cada empresa.
+ *     na segunda às 08:00 o crédito travado de cada empresa;
+ *   - credencial da CBS (services/fiscal/credencial_cbs, docs/fiscal/credencial_cbs.md), só com o script_credencial_cbs.sql:
+ *     às 08:00 o aviso da validade da credencial (15 dias antes) e, na conferência de 5 minutos, o andamento das
+ *     validações da integração que nenhum processo está conduzindo.
  * A chamada à Receita ainda exige CBS_LIBERADO=S (credito_ibscbs/cliente.js). A busca manual funciona sem esta rotina.
  */
 
@@ -21,6 +24,7 @@ const TAREFAS = [
 	{ nome: 'conferencia', quando: '*/5 * * * *', rotina: () => rodadaConferencia() },
 	{ nome: 'lacunas', quando: '30 7 * * *', rotina: () => rodadaLacunas() },
 	{ nome: 'darf_alertas', quando: '0 8 * * *', rotina: () => require('../darf_cbs/conferencia').rodadaAlertas() },
+	{ nome: 'credencial_validade', quando: '0 8 * * *', rotina: () => require('../credencial_cbs/validade').avisar() },
 	{ nome: 'pagamentos', quando: '0 6 * * *', rotina: () => rodadaPagamentos() },
 	// Painel da CBS: 12:00 e 18:00 (nova tentativa), 08:00 (fechamento e resumo) e segunda 08:00 (crédito travado)
 	{ nome: 'painel_nova_tentativa', quando: '0 12,18 * * *', rotina: () => require('../painel_cbs/alertas').novaTentativa() },
@@ -74,6 +78,8 @@ async function rodadaPagamentos() {
 }
 
 async function rodadaConferencia() {
+	// Validações da integração da CBS (valem mesmo sem as tabelas dos débitos: o passo dos débitos fica PULADO)
+	await require('../credencial_cbs/validacao').acompanhar().catch((e) => console.error('[validação CBS] conferência:', e.message));
 	const { estrutura } = require('./estrutura');
 	if (!(await estrutura()).tabelas) return 0;
 	const n = await require('./receita').verificarPendentes();

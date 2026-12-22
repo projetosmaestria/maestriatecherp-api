@@ -12,15 +12,18 @@ const filtrosImovel = require('./imovel_filtros');
  * ao usuário (Colaboradores > Liberação de filial).
  */
 
-// Parâmetros > Colaboradores > Configurar Permissões > Aba Imobiliária > Cadastros > 445 - Box/Imóvel (árvore IMOBILIARIA-TREEVIEW.TRV)
+// Parâmetros > Colaboradores > Configurar Permissões > Aba Imobiliária > Cadastros > 445 - Box/Imóvel (árvore IMOBILIARIA-TREEVIEW.TRV).
+// O cadastro é o mesmo no módulo Shopping, que no desktop confere a 704 - Box/Imóvel: vale a função correspondente de qualquer um dos dois
+// itens ("codigo" ou "shopping")
 const PERMISSAO = {
-	novo: { codigo: '445.02', funcao: 'Novo (445.02)', acao: 'cadastrar', item: 'Cadastros &gt; 445 - Box/Imóvel' },
-	alterar: { codigo: '445.03', funcao: 'Alterar (445.03)', acao: 'alterar', item: 'Cadastros &gt; 445 - Box/Imóvel' },
-	excluir: { codigo: '445.04', funcao: 'Excluir (445.04)', acao: 'excluir', item: 'Cadastros &gt; 445 - Box/Imóvel' },
-	relatorios: { codigo: '445.05', funcao: 'Relatórios (445.05)', acao: 'emitir relatórios de', item: 'Cadastros &gt; 445 - Box/Imóvel' },
+	novo: { codigo: '445.02', shopping: '704.02', funcao: 'Novo (445.02)', acao: 'cadastrar', item: 'Cadastros &gt; 445 - Box/Imóvel' },
+	alterar: { codigo: '445.03', shopping: '704.03', funcao: 'Alterar (445.03)', acao: 'alterar', item: 'Cadastros &gt; 445 - Box/Imóvel' },
+	excluir: { codigo: '445.04', shopping: '704.04', funcao: 'Excluir (445.04)', acao: 'excluir', item: 'Cadastros &gt; 445 - Box/Imóvel' },
+	relatorios: { codigo: '445.05', shopping: '704.05', funcao: 'Relatórios (445.05)', acao: 'emitir relatórios de', item: 'Cadastros &gt; 445 - Box/Imóvel' },
 	reajustes: { codigo: '454.01', funcao: 'Consultar (454.01)', acao: 'consultar os reajustes de aluguel', item: 'Contratos &gt; 449 - Contrato de Locação &gt; 454 - Reajuste de Aluguel' },
 	historico: { codigo: '705.01', funcao: 'Consultar (705.01)', acao: 'consultar o histórico do box', item: 'Cadastros &gt; 705 - Histórico Box', aba: 'Shopping' },
 };
+const ITEM_SHOPPING = 'Cadastros &gt; 704 - Box/Imóvel';
 const caminho = (p) => `Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba ${p.aba || 'Imobiliária'} &gt; ${p.item}`;
 const STATUS_DO_ERRO = { invalido: 422, nao_encontrado: 404, em_uso: 409 };
 
@@ -66,8 +69,11 @@ const paraLog = (r) => ({
 /** 403 com o caminho da permissão; null quando o usuário pode fazer a ação. */
 async function barrarSemPermissao(req, res, permissao) {
 	if (await helper.verificarPermissao(permissao.codigo, req.userId)) return null;
+	if (permissao.shopping && await helper.verificarPermissao(permissao.shopping, req.userId)) return null;
+	const alternativa = permissao.shopping
+		? `<br>ou<br><small>${caminho({ item: ITEM_SHOPPING, aba: 'Shopping' })} &gt; Marcar ${permissao.funcao.replace(permissao.codigo, permissao.shopping)}</small>` : '';
 	return res.status(403).json({
-		message: `Você não tem permissão para ${permissao.acao}${permissao.acao.startsWith('consultar') ? '' : ' imóveis'}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${caminho(permissao)} &gt; Marcar ${permissao.funcao}</small>`,
+		message: `Você não tem permissão para ${permissao.acao}${permissao.acao.startsWith('consultar') ? '' : ' imóveis'}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>${caminho(permissao)} &gt; Marcar ${permissao.funcao}</small>${alternativa}`,
 		permissao: permissao.codigo,
 	});
 }
@@ -135,10 +141,13 @@ module.exports.read = async function (req, res) {
 /** GET /imovel/:id/resumo — prévia da listagem (blocos de locação, contrato e reajuste conforme as permissões). */
 module.exports.resumo = async function (req, res) {
 	try {
-		const [locacao, contrato, reajuste] = await Promise.all(['449.01', '448.01', '454.01'].map((c) => helper.verificarPermissao(c, req.userId)));
-		const dados = await imoveis.resumo(id(req), await filiais.permitidas(req), { locacao, contrato, reajuste });
+		const [locacao, contrato, reajuste, locacaoShopping] = await Promise.all(['449.01', '448.01', '454.01', '706.01'].map((c) => helper.verificarPermissao(c, req.userId)));
+		const dados = await imoveis.resumo(id(req), await filiais.permitidas(req), { locacao, contrato, reajuste, locacao_shopping: locacaoShopping });
 		const aviso = (codigo, item) => `Sem permissão. Solicite a liberação em: Parâmetros e Configurações > Colaboradores > Permissões de Acesso > Aba Imobiliária > ${item} > Marcar Consultar (${codigo})`;
-		if (dados.locacao.bloqueado) dados.locacao.mensagem = aviso('449.01', 'Contratos > 449 - Contrato de Locação');
+		if (dados.locacao.bloqueado) {
+			dados.locacao.mensagem = aviso('449.01', 'Contratos > 449 - Contrato de Locação');
+			if (dados.locacao.shopping) dados.locacao.mensagem += ' ou Aba Shopping > Locações > 706 - Consulta Locação > Marcar Consulta (706.01)';
+		}
 		if (dados.contrato_adm && dados.contrato_adm.bloqueado) dados.contrato_adm.mensagem = aviso('448.01', 'Contratos > 448 - Contrato de Administração');
 		if (dados.reajuste.bloqueado) dados.reajuste.mensagem = aviso('454.01', 'Contratos > 449 - Contrato de Locação > 454 - Reajuste de Aluguel');
 		res.json(dados);

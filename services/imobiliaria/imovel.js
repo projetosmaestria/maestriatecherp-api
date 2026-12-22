@@ -93,15 +93,16 @@ async function ler(codigo, liberadas = null) {
 		WHERE b.ID_BOX = :codigo`, { codigo });
 	if (!b || (liberadas && !liberadas.includes(Number(b.filial)))) return null;
 
-	const [proprietarios, anexos, locacao] = await Promise.all([
+	const [proprietarios, anexos, todasLocacoes] = await Promise.all([
 		consultar(`SELECT s.ID_CONTROLE controle, s.LIG_CODIGO_SOCIO fornecedor, TRIM(f.RAZAO_SOCIAL) nome, TRIM(f.NOME_FANTASIA) fantasia, f.CNPJ cnpj,
 			s.QUOTA_SOCIO quota, s.TAXA_DECIMO_PERC taxa_decimo, IF(s.PRINCIPAL = 'True', 'S', 'N') principal, ${dataSql('s.DATA_CADASTRO')} data_cadastro
 			FROM box_socios s LEFT JOIN ${filtros.publico()}.cad_forn f ON f.CODIGO = s.LIG_CODIGO_SOCIO
 			WHERE s.LIG_ID_BOX = :codigo ORDER BY s.PRINCIPAL = 'True' DESC, s.QUOTA_SOCIO DESC, s.ID_CONTROLE`, { codigo }),
 		consultar(`SELECT ID_ANEXO id, DESCRICAO descricao, UPPER(TIPO_ARQUIVO) tipo, LENGTH(BLOB_ANEXO) tamanho, ${dataSql('DATA_CADASTRO')} data_cadastro
 			FROM anexos_box WHERE LIG_ID_BOX = :codigo ORDER BY ID_ANEXO`, { codigo }).catch((e) => (ausente(e) ? [] : Promise.reject(e))),
-		locacaoAtiva(codigo),
+		locacoesAtivas(codigo),
 	]);
+	const locacoes = todasLocacoes.filter((l) => !l.shopping || !liberadas || liberadas.includes(l.filial));
 
 	return {
 		...b,
@@ -131,7 +132,10 @@ async function ler(codigo, liberadas = null) {
 			taxa_decimo: Number(p.taxa_decimo) || 0,
 		})),
 		anexos: anexos.map((a) => ({ ...a, tamanho: Number(a.tamanho) || 0, descricao: a.descricao || '', tipo: a.tipo || '' })),
-		locacao,
+		// locacao: a mais recente; locacoes: todas as ativas (no Shopping, uma por empresa) das empresas liberadas ao usuário
+		locacao: locacoes[0] || null,
+		locacoes,
+		locacoes_outras_empresas: todasLocacoes.length - locacoes.length,
 	};
 }
 
@@ -141,23 +145,53 @@ async function lerOuFalhar(codigo, liberadas = null) {
 	return r;
 }
 
-/** Contrato de locação ativo mais recente do imóvel (null se não houver). */
-async function locacaoAtiva(codigo, transaction) {
+/**
+ * Contratos de locação ativos do imóvel, do mais recente ao mais antigo. Na Imobiliária só interessa o mais recente; no
+ * Shopping o mesmo box é locado em mais de uma empresa (ex.: uma cobra o condomínio e a outra a publicidade).
+ */
+async function locacoesAtivas(codigo, transaction) {
 	const [l] = await consultar(`SELECT l.ID_LOCACAO codigo, l.LIG_ID_LOCATARIO locatario, TRIM(c.NOME) locatario_nome, TRIM(c.APELIDO) locatario_fantasia,
-		li.VALOR_LOCACAO valor, ${dataSql('l.DATA_VIGENCIA_INICIAL')} inicio, ${dataSql('l.DATA_VIGENCIA_FINAL')} fim
+		l.LIG_ID_FILIAL filial, ${nomeEmpresa} empresa_nome, li.VALOR_LOCACAO valor, ${dataSql('l.DATA_VIGENCIA_INICIAL')} inicio, ${dataSql('l.DATA_VIGENCIA_FINAL')} fim
 		FROM locacao_imoveis li JOIN locacoes l ON l.ID_LOCACAO = li.LIG_ID_LOCACAO
-		LEFT JOIN ${filtros.publico()}.cad_clie c ON c.CODIGO = l.LIG_ID_LOCATARIO
+		LEFT JOIN ${filtros.publico()}.cad_clie c ON c.CODIGO = l.LIG_ID_LOCATARIO LEFT JOIN empresas e ON e.FILIAL = l.LIG_ID_FILIAL
 		WHERE li.TIPO_IMOVEL = 'B' AND li.LIG_ID_IMOVEL = :codigo AND l.ATIVO = 'True' ORDER BY l.ID_LOCACAO DESC LIMIT 1`, { codigo }, transaction)
 		.catch((e) => (ausente(e) ? [] : Promise.reject(e)));
-	if (l) return { ...l, valor: Number(l.valor) || 0, locatario: Number(l.locatario) || 0 };
-	if (!(await modulos.ativo('shopping'))) return null;
+	const comum = (x) => ({ ...x, locatario: Number(x.locatario) || 0, filial: Number(x.filial) || 0, empresa_nome: String(x.empresa_nome || '').trim() });
+	if (l) return [{ ...comum(l), valor: Number(l.valor) || 0 }];
+	if (!(await modulos.ativo('shopping'))) return [];
 	// Shopping: locação em shp_locacoes (ATIVO 'S'), como DadosLocacao do desktop
-	const [s] = await consultar(`SELECT sl.ID_LOCACAO codigo, sl.ID_LOCATARIO locatario, TRIM(c.NOME) locatario_nome, TRIM(c.APELIDO) locatario_fantasia,
-		${dataSql('sl.DATA_INICIO')} inicio, ${dataSql('sl.DATA_TERMINO')} fim
+	const shp = await consultar(`SELECT DISTINCT sl.ID_LOCACAO codigo, sl.ID_LOCATARIO locatario, TRIM(c.NOME) locatario_nome, TRIM(c.APELIDO) locatario_fantasia,
+		sl.ID_FILIAL filial, ${nomeEmpresa} empresa_nome, ${dataSql('sl.DATA_INICIO')} inicio, ${dataSql('sl.DATA_TERMINO')} fim
 		FROM shp_locacoes_box sb JOIN shp_locacoes sl ON sl.ID_LOCACAO = sb.ID_LOCACAO LEFT JOIN ${filtros.publico()}.cad_clie c ON c.CODIGO = sl.ID_LOCATARIO
-		WHERE sb.ID_BOX = :codigo AND sl.ATIVO = 'S' ORDER BY sl.ID_LOCACAO DESC LIMIT 1`, { codigo }, transaction)
+		LEFT JOIN empresas e ON e.FILIAL = sl.ID_FILIAL
+		WHERE sb.ID_BOX = :codigo AND sl.ATIVO = 'S' ORDER BY sl.ID_LOCACAO DESC`, { codigo }, transaction)
 		.catch((e) => (ausente(e) ? [] : Promise.reject(e)));
-	return s ? { ...s, valor: null, locatario: Number(s.locatario) || 0, shopping: true } : null;
+	return shp.map((s) => ({ ...comum(s), valor: null, shopping: true }));
+}
+
+/** Por que o imóvel não pode ser inativado (locação ativa, mesmo de empresa não liberada ao usuário), ou ''. */
+function bloqueioPorLocacao(r) {
+	const nomes = r.locacoes.map((l) => `${l.codigo}${l.locatario_nome ? ` (${l.locatario_nome}${l.shopping && l.empresa_nome ? `, ${l.empresa_nome}` : ''})` : ''}`);
+	if (nomes.length > 1) return `O imóvel tem os contratos de locação ${nomes.slice(0, -1).join(', ')} e ${nomes[nomes.length - 1]} ativos e não pode ser inativado.`;
+	if (nomes.length) return `O imóvel tem o contrato de locação ${nomes[0]} ativo e não pode ser inativado.`;
+	return r.locacoes_outras_empresas ? 'O imóvel tem contrato de locação ativo em uma empresa não liberada para você e não pode ser inativado.' : '';
+}
+
+/** Locações ativas do Shopping dos imóveis da página, por código do box (listagem e exportação). */
+async function locacoesDosBoxes(codigos, liberadas) {
+	const mapa = new Map();
+	if (!codigos.length || !(await modulos.ativo('shopping')) || (liberadas && !liberadas.length)) return mapa;
+	const linhas = await consultar(`SELECT DISTINCT sb.ID_BOX box, sl.ID_LOCACAO codigo, TRIM(c.NOME) locatario_nome, sl.ID_FILIAL filial, ${nomeEmpresa} empresa_nome
+		FROM shp_locacoes_box sb JOIN shp_locacoes sl ON sl.ID_LOCACAO = sb.ID_LOCACAO LEFT JOIN ${filtros.publico()}.cad_clie c ON c.CODIGO = sl.ID_LOCATARIO
+		LEFT JOIN empresas e ON e.FILIAL = sl.ID_FILIAL
+		WHERE sb.ID_BOX IN (:codigos) AND sl.ATIVO = 'S'${liberadas ? ` AND sl.ID_FILIAL IN (${liberadas.map(Number).join(',')})` : ''} ORDER BY sl.ID_LOCACAO DESC`, { codigos })
+		.catch((e) => (ausente(e) ? [] : Promise.reject(e)));
+	linhas.forEach(({ box, ...l }) => {
+		const lista = mapa.get(Number(box)) || [];
+		lista.push({ codigo: Number(l.codigo), locatario_nome: l.locatario_nome || '', filial: Number(l.filial) || 0, empresa_nome: String(l.empresa_nome || '').trim() });
+		mapa.set(Number(box), lista);
+	});
+	return mapa;
 }
 
 /** Contratos de administração ativos do imóvel em que o proprietário recebe repasse. */
@@ -224,13 +258,13 @@ async function listar(q, { permitido, liberadas = null }) {
 		repl.texto = `%${texto}%`;
 		const busca = ['b.NUMERO LIKE :texto',
 			`EXISTS (SELECT 1 FROM box_socios so JOIN ${filtros.publico()}.cad_forn f ON f.CODIGO = so.LIG_CODIGO_SOCIO WHERE so.LIG_ID_BOX = b.ID_BOX AND (f.RAZAO_SOCIAL LIKE :texto OR f.NOME_FANTASIA LIKE :texto))`,
-			`COALESCE(${SQL.locatarioNome()}, '') LIKE :texto`];
+			`COALESCE(${SQL.locatarioNome(liberadas)}, '') LIKE :texto`];
 		if (/^\d+$/.test(texto)) { busca.push('b.ID_BOX = :codigoBusca'); repl.codigoBusca = codigoReal(texto); }
 		where.push(`(${busca.join(' OR ')})`);
 	}
 	if (q.avancado) {
 		try {
-			const compilado = compilar(q.avancado, filtros.campos(), { permitido });
+			const compilado = compilar(q.avancado, filtros.campos(liberadas), { permitido });
 			if (compilado.sql) where.push(`(${sqlComValores(compilado, (v) => principal.escape(v))})`);
 		} catch (erro) {
 			if (erro instanceof ErroFiltro) throw new ErroImovel('invalido', erro.message, { erros: [erro.message] });
@@ -248,10 +282,11 @@ async function listar(q, { permitido, liberadas = null }) {
 	const linhas = await consultar(`SELECT b.ID_BOX codigo, b.NUMERO identificacao, b.LIG_ID_FILIAL filial, ${SQL.empresa()} empresa_nome,
 		${SQL.tipo()} tipo_admin, IF(b.ATIVO = 'True', 'S', 'N') ativo, b.AREA_INTERNA area_interna, b.AREA_FRONTAL area_frontal,
 		b.VALOR_LOCACAO_SUGERIDO valor_locacao_sugerido, ${SQL.proprietarioCodigo()} proprietario_codigo, ${SQL.proprietarioNome()} proprietario_nome,
-		${SQL.qtdProprietarios()} qtd_proprietarios, ${SQL.locacaoCodigo()} locacao_codigo, ${SQL.locatarioNome()} locatario_nome
+		${SQL.qtdProprietarios()} qtd_proprietarios, ${SQL.locacaoCodigo(liberadas)} locacao_codigo, ${SQL.locatarioNome(liberadas)} locatario_nome
 		${extras.map((c) => `, ${catalogo[c].sql} \`col_${c}\``).join('')}
 		FROM boxes b WHERE ${condicao} ORDER BY ${ordenacao(q.ordem, extras)} ${pagina}`, repl);
 
+	const doShopping = await locacoesDosBoxes(linhas.map((l) => Number(l.codigo)), liberadas);
 	const data = linhas.map((l) => ({
 		...l,
 		codigo: codificar(l.codigo),
@@ -266,6 +301,8 @@ async function listar(q, { permitido, liberadas = null }) {
 		qtd_proprietarios: Number(l.qtd_proprietarios) || 0,
 		locatario_nome: l.locatario_nome || '',
 		locacao_codigo: l.locacao_codigo ? Number(l.locacao_codigo) : null,
+		// Todas as locações ativas do Shopping; vazio quando a locação é da Imobiliária ou não há locação
+		locacoes: (doShopping.get(Number(l.codigo)) || []).some((x) => x.codigo === Number(l.locacao_codigo)) ? doShopping.get(Number(l.codigo)) : [],
 	}));
 	return { total: Number(total) || 0, data };
 }
@@ -387,9 +424,8 @@ async function validar(corpo, { codigoAtual = 0, antes = null, liberadas = null,
 	if (antes) {
 		const codigo = codigoReal(antes.codigo);
 		// Não inativa imóvel com contrato de locação ativo (como o desktop no clique do "Ativo" e na gravação)
-		if (antes.ativo === 'S' && dados.ativo === 'N' && antes.locacao) {
-			problemas.push(`O imóvel tem o contrato de locação ${antes.locacao.codigo} ativo${antes.locacao.locatario_nome ? ` (${antes.locacao.locatario_nome})` : ''} e não pode ser inativado.`);
-		}
+		const bloqueio = antes.ativo === 'S' && dados.ativo === 'N' ? bloqueioPorLocacao(antes) : '';
+		if (bloqueio) problemas.push(bloqueio);
 		// Proprietário retirado com contrato de administração ativo
 		const ficam = new Set(codigos);
 		for (const p of antes.proprietarios.filter((x) => !ficam.has(x.fornecedor))) {
@@ -501,9 +537,8 @@ async function mudarSituacao(id, ativo, { liberadas = null } = {}) {
 	const codigo = codigoReal(id);
 	const antes = await lerOuFalhar(codigo, liberadas);
 	const novo = sn(ativo);
-	if (novo === 'N' && antes.locacao) {
-		throw new ErroImovel('invalido', `O imóvel tem o contrato de locação ${antes.locacao.codigo} ativo e não pode ser inativado.`);
-	}
+	const bloqueio = novo === 'N' ? bloqueioPorLocacao(antes) : '';
+	if (bloqueio) throw new ErroImovel('invalido', bloqueio);
 	if (novo !== antes.ativo) {
 		await executar('UPDATE boxes SET ATIVO = :ativo, DATA_ALTERACAO = :hoje WHERE ID_BOX = :codigo', { ativo: novo === 'S' ? 'True' : 'False', hoje: hoje(), codigo });
 	}
@@ -698,7 +733,10 @@ async function relatorio(q, { permitido, liberadas = null }) {
 	return { imoveis, shopping: await modulos.ativo('shopping') };
 }
 
-/** Resumo para a prévia da listagem. permissoes: { locacao, contrato, reajuste } (true = pode ver). */
+/**
+ * Resumo para a prévia da listagem. permissoes: { locacao, locacao_shopping, contrato, reajuste } (true = pode ver).
+ * As locações do Shopping aparecem para quem tem a consulta dos contratos da Imobiliária ou das locações do Shopping.
+ */
 async function resumo(id, liberadas, permissoes) {
 	const codigo = codigoReal(id);
 	const r = await lerOuFalhar(codigo, liberadas);
@@ -711,11 +749,21 @@ async function resumo(id, liberadas, permissoes) {
 		? await consultar("SELECT COUNT(DISTINCT LIG_ID_LOCACAO) qtd FROM locacao_imoveis WHERE TIPO_IMOVEL = 'B' AND LIG_ID_IMOVEL = :codigo", { codigo })
 			.catch((e) => (ausente(e) ? [{ qtd: 0 }] : Promise.reject(e)))
 		: [{ qtd: 0 }];
-	const { anexos, ...resto } = r;
+	const shopping = await modulos.ativo('shopping');
+	const veShopping = shopping && (permissoes.locacao || permissoes.locacao_shopping);
+	const [{ qtd: locacoesShopping } = { qtd: 0 }] = veShopping
+		? await consultar(`SELECT COUNT(DISTINCT sb.ID_LOCACAO) qtd FROM shp_locacoes_box sb JOIN shp_locacoes sl ON sl.ID_LOCACAO = sb.ID_LOCACAO
+			WHERE sb.ID_BOX = :codigo${liberadas ? (liberadas.length ? ` AND sl.ID_FILIAL IN (${liberadas.map(Number).join(',')})` : ' AND 1 = 0') : ''}`, { codigo })
+			.catch((e) => (ausente(e) ? [{ qtd: 0 }] : Promise.reject(e)))
+		: [{ qtd: 0 }];
+	const { anexos, locacoes: ativas, locacoes_outras_empresas: outras, ...resto } = r;
+	const visiveis = ativas.filter((l) => (l.shopping ? veShopping : permissoes.locacao));
 	return {
 		...resto,
 		qtd_anexos: anexos.length,
-		locacao: permissoes.locacao ? { atual: r.locacao, total: Number(locacoes) || 0 } : { bloqueado: true },
+		locacao: permissoes.locacao || veShopping
+			? { atual: visiveis[0] || null, atuais: visiveis, outras_empresas: outras, total: (Number(locacoes) || 0) + (Number(locacoesShopping) || 0) }
+			: { bloqueado: true, shopping },
 		contrato_adm: permissoes.contrato ? (contrato ? { ...contrato, taxa: Number(contrato.taxa) || 0 } : null) : { bloqueado: true },
 		reajuste: permissoes.reajuste
 			? { valor: r.valor_ultimo_reajuste, data: r.data_ultimo_reajuste }

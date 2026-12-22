@@ -7,7 +7,7 @@ var imovel = require("../../controllers/imobiliaria/imovel");
 router.get('/', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Imobiliária'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Lista os imóveis (boxes) das empresas liberadas ao usuário, com proprietário principal, locatário atual e valor sugerido.<br><br>
+    /* #swagger.description = `Lista os imóveis (boxes) das empresas liberadas ao usuário, com proprietário principal, locatário atual e valor sugerido. Com o módulo Shopping, <code>locacoes</code> traz todas as locações ativas do box (uma por empresa), só das empresas liberadas ao usuário.<br><br>
         <b>Exemplo</b>: <code>GET /imovel?texto=sala&ativo=S&locacao=N</code>` */
     /* #swagger.parameters['texto'] = { in: 'query', type: 'string', description: 'Identificação, código, proprietário ou locatário.', example: 'sala 10' } */
     /* #swagger.parameters['filial'] = { in: 'query', type: 'integer', description: 'Código da empresa.', example: 1 } */
@@ -69,7 +69,7 @@ router.get('/relatorio', verificarjwt, (req, res) => {
 router.get('/:id/resumo', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Imobiliária'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Resumo do imóvel para a prévia da listagem. Os blocos de locação (449.01), contrato de administração (448.01) e reajuste (454.01) voltam com <code>bloqueado</code> e a mensagem quando o usuário não tem a permissão.` */
+    /* #swagger.description = `Resumo do imóvel para a prévia da listagem. Com o módulo Shopping, <code>locacao.atuais</code> traz as locações ativas do box, uma por empresa, e <code>locacao.outras_empresas</code> a quantidade em empresas não liberadas. Os blocos de locação (449.01 ou, no Shopping, 706.01), contrato de administração (448.01) e reajuste (454.01) voltam com <code>bloqueado</code> e a mensagem quando o usuário não tem a permissão.` */
     imovel.resumo(req, res);
 });
 
@@ -97,7 +97,7 @@ router.get('/:id/historico', verificarjwt, (req, res) => {
 router.put('/:id/situacao', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Imobiliária'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Ativa ou inativa o imóvel. Imóvel com contrato de locação ativo não é inativado (422). Exige a permissão 445.03.` */
+    /* #swagger.description = `Ativa ou inativa o imóvel. Imóvel com contrato de locação ativo não é inativado (422), mesmo que a locação seja de uma empresa não liberada ao usuário. Exige a permissão 445.03 ou 704.03.` */
     /* #swagger.parameters['body'] = { in: 'body', schema: { ativo: 'N' } } */
     imovel.situacao(req, res);
 });
@@ -106,7 +106,7 @@ router.put('/:id/situacao', verificarjwt, (req, res) => {
 router.get('/:id', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Imobiliária'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Retorna o imóvel com proprietários, anexos (sem o conteúdo) e a locação ativa. Imóvel de empresa não liberada ao usuário responde 404.` */
+    /* #swagger.description = `Retorna o imóvel com proprietários, anexos (sem o conteúdo) e a locação ativa mais recente (<code>locacao</code>). <code>locacoes</code> traz todas as ativas (no Shopping, uma por empresa) e <code>locacoes_outras_empresas</code>, quantas são de empresas não liberadas ao usuário. Imóvel de empresa não liberada ao usuário responde 404.` */
     imovel.read(req, res);
 });
 
