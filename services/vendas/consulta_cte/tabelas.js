@@ -28,7 +28,7 @@ const CANCELAMENTO = { todas: 'Todas', canceladas: 'Canceladas', nao_canceladas:
 
 /** Ambiente e forma de emissão (os CASE do ExibirDados do desktop). */
 const AMBIENTES = { 1: 'Produção', 2: 'Homologação' };
-const EMISSOES = { 1: 'Normal', 2: 'Contingência FS', 3: 'Contingência SCAN', 4: 'Contingência DPEC', 5: 'Contingência FS-DA' };
+const EMISSOES = { 1: 'Normal', 2: 'Contingência FS', 3: 'Contingência SCAN', 4: 'Contingência DPEC', 5: 'Contingência FS-DA', 7: 'Contingência SVC-RS', 8: 'Contingência SVC-SP' };
 const IND_IE_TOMADOR = { 1: 'Contribuinte ICMS', 2: 'Contribuinte isento de inscrição', 9: 'Não contribuinte' };
 
 /**

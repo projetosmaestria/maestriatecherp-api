@@ -53,7 +53,10 @@ async function listarEmpresas(email, senha) {
     console.info(`[Acesso restrito] Retorno de ${url}: HTTP ${resposta.status}, login=${json && json.login}, empresas=${Array.isArray(json && json.empresas) ? json.empresas.length : 'n/a'}${json && json.msg ? `, msg="${json.msg}"` : ''}`);
     // Senha errada ou usuário fora dos grupos liberados (Maestriaerp_app::RESTRITO_GRUPOS)
     if (resposta.status === 401) throw new ErroEmpresa((json && json.msg) || MSG_SEM_ACESSO, 401);
-    if (resposta.status === 429) throw new ErroEmpresa('Muitas tentativas em pouco tempo. Aguarde alguns instantes e tente novamente.', 429);
+    // 5 senhas erradas em 1 hora: a Xkey diz quanto falta e quem pode limpar as tentativas
+    if (resposta.status === 429) {
+        throw new ErroEmpresa((json && json.msg) || 'Muitas tentativas em pouco tempo. Aguarde alguns instantes e tente novamente.', 429);
+    }
     if (!resposta.ok || !json || json.login !== 'success' || !Array.isArray(json.empresas)) {
         console.error(`[Acesso restrito] Resposta inesperada de ${url}: HTTP ${resposta.status}`, json ? JSON.stringify(json).slice(0, 300) : '(sem JSON)');
         throw new ErroEmpresa('Não foi possível conferir o acesso agora. Tente novamente em instantes.', 503);

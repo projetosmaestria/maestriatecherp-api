@@ -238,6 +238,7 @@ const TAMANHOS = {
 	nome_email: 100, host_email: 100, usuario_email: 50, host_email_finan: 100, usuario_email_finan: 50, senha_email: 50, senha_email_finan: 50,
 	nome_email_orcamento: 100, host_email_orcamento: 100, usuario_email_orcamento: 50, senha_email_orcamento: 50, assinatura_email_orcamento: 2000,
 };
+module.exports.TAMANHOS = TAMANHOS;
 const SN = new Set(['contrib', 'avisa_vencimento_certificado', 'autent_email', 'autent_email_finan', 'autenticacao_email_orcamento', 'tls_orcamento']);
 const ENUMS = {
 	ativ_empr: ['D', 'I', 'O', 'M', 'E', 'F', 'P', 'R', 'U'], regime_tribut: ['S', 'SE', 'N'], regime_tribut_servico: ['S', 'SE', 'N'],

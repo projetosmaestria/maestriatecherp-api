@@ -20,6 +20,11 @@ const { ErroDocumento, traduzir } = require('./erros');
  *   - rejeição definitiva devolve o CT-e a R (o número fica livre para nova tentativa);
  *   - envio sem resposta conclusiva (rede, 5xx, "pendente") vira P e NUNCA é reenviado: só "consultar na SEFAZ" resolve;
  *   - 409 numero_ja_utilizado: confere a chave na SEFAZ antes de desistir.
+ * Contingência SVC (emitir com { contingencia: { justificativa } }): o SysNF escolhe a SEFAZ virtual que atende a UF (EMISSAO_CTE
+ * 7 = SVC-RS, 8 = SVC-SP) e só envia se ela estiver ativa. O desktop usava sempre a SVC-RS. JUST_CONT, DATA_ENTRADA_CONT e
+ * HORA_ENTRADA_CONT só ficam gravados no CT-e enviado em contingência: o ADDCTe do desktop os manda no XML quando preenchidos.
+ * CT-e pendente nunca vai para a contingência: a chave muda e o mesmo transporte poderia ser autorizado duas vezes.
+ *
  * No desktop, P também é o CT-e emitido em contingência (EMISSAO_CTE 4 ou 5) ainda não transmitido: a consulta não o libera.
  */
 
@@ -41,6 +46,11 @@ const SITUACOES = { N: 'não transmitido', T: 'transmissão em andamento', R: 'r
 const PODE_EMITIR = ['', 'N', 'R'];
 const SITUACAO_SYSNF = { autorizada: 'A', autorizado: 'A', cancelada: 'C', cancelado: 'C', denegada: 'D', denegado: 'D', rejeitada: 'R', rejeitado: 'R', pendente: 'P' };
 /** Contingência do desktop (EPEC/FS-DA): o CT-e fica P até ser transmitido pelo desktop. */
+const JUSTIFICATIVA = { min: 15, max: 250 };      // xJust aceita 255; JUST_CONT é varchar(250)
+const TEMPO_SVC_MS = 90000;                        // na SVC o SysNF consulta duas SEFAZ, e a da UF costuma estar parada
+const SVC = { 7: 'SVC-RS', 8: 'SVC-SP' };
+/** Forma de emissão que está na chave (35ª posição): 1 normal, 7 SVC-RS, 8 SVC-SP. */
+const emissaoDaChave = (chave) => (chaveValida(chave) ? int(so(chave)[34]) || 1 : 1);
 const ehContingencia = (cab) => [4, 5].includes(int(cab.EMISSAO_CTE)) && cab.SITUACAO_CTE === 'P';
 
 // ------------------------------------------------------------------ leitura
@@ -158,23 +168,29 @@ function conferirSituacaoParaEmitir(cab) {
 
 // ------------------------------------------------------------------ gravação
 
-async function travar(cab) {
-	const travou = await b.executar(`UPDATE ${PRI()}.cad_cte SET SITUACAO_CTE = 'T'
-		WHERE ID_CTE = :c AND COALESCE(SITUACAO_CTE, 'N') IN ('N', 'R', '')`, { c: int(cab.ID_CTE) });
+const SEM_CONTINGENCIA = "JUST_CONT = '', DATA_ENTRADA_CONT = DEFAULT, HORA_ENTRADA_CONT = DEFAULT";
+
+/** Trava o CT-e (T) e grava, ou limpa, os dados da contingência desta tentativa. */
+async function travar(cab, contingencia = null) {
+	const travou = await b.executar(`UPDATE ${PRI()}.cad_cte SET SITUACAO_CTE = 'T',
+			${contingencia ? 'JUST_CONT = :j, DATA_ENTRADA_CONT = :d, HORA_ENTRADA_CONT = :h' : SEM_CONTINGENCIA}
+		WHERE ID_CTE = :c AND COALESCE(SITUACAO_CTE, 'N') IN ('N', 'R', '')`, {
+		c: int(cab.ID_CTE), ...(contingencia ? { j: contingencia.justificativa, d: contingencia.data.slice(0, 10), h: contingencia.data.slice(11, 19) } : {}),
+	});
 	if (!travou) throw new ErroDocumento(409, 'Este CT-e está sendo transmitido ou já foi transmitido.');
 }
 
 async function liberar(cab, situacao, motivo) {
 	try {
-		await b.executar(`UPDATE ${PRI()}.cad_cte SET SITUACAO_CTE = :s, ULT_MOTIVO_CTE = :m WHERE ID_CTE = :c AND SITUACAO_CTE IN ('T', 'P')`,
+		await b.executar(`UPDATE ${PRI()}.cad_cte SET SITUACAO_CTE = :s, ULT_MOTIVO_CTE = :m, ${SEM_CONTINGENCIA} WHERE ID_CTE = :c AND SITUACAO_CTE IN ('T', 'P')`,
 			{ s: situacao, m: cortar(motivo), c: int(cab.ID_CTE) });
 	} catch (e) { console.error(`${NOME}: não foi possível liberar o CT-e após o erro:`, e.message); }
 }
 
 async function marcarPendente(cab, motivo, chave = '') {
 	try {
-		await b.executar(`UPDATE ${PRI()}.cad_cte SET SITUACAO_CTE = 'P', ULT_MOTIVO_CTE = :m${chaveValida(chave) ? ', CHAVE_CTE = :chave' : ''} WHERE ID_CTE = :c`,
-			{ m: cortar(motivo), c: int(cab.ID_CTE), ...(chaveValida(chave) ? { chave: so(chave) } : {}) });
+		await b.executar(`UPDATE ${PRI()}.cad_cte SET SITUACAO_CTE = 'P', ULT_MOTIVO_CTE = :m${chaveValida(chave) ? ', CHAVE_CTE = :chave, EMISSAO_CTE = :emissao' : ''} WHERE ID_CTE = :c`,
+			{ m: cortar(motivo), c: int(cab.ID_CTE), ...(chaveValida(chave) ? { chave: so(chave), emissao: emissaoDaChave(chave) } : {}) });
 	} catch (e) { console.error(`${NOME}: não foi possível marcar o CT-e como pendente:`, e.message); }
 }
 
@@ -188,7 +204,7 @@ async function gravarXml(t, id, xml) {
 /** Grava o CT-e autorizado (tudo ou nada). A data/hora de emissão passa a ser a enviada à SEFAZ. */
 async function gravarAutorizada(cab, { chave, protocolo, digest, ambiente, motivo, emitidoEm }) {
 	const valores = {
-		CHAVE_CTE: so(chave), PROTOCOLO_CTE: Number(so(protocolo)) || 0, EMISSAO_CTE: 1, AMBIENTE_CTE: ambiente === 'producao' ? 1 : 2,
+		CHAVE_CTE: so(chave), PROTOCOLO_CTE: Number(so(protocolo)) || 0, EMISSAO_CTE: emissaoDaChave(chave), AMBIENTE_CTE: ambiente === 'producao' ? 1 : 2,
 		SITUACAO_CTE: 'A', ULT_MOTIVO_CTE: cortar(motivo || '(100) Autorizado o uso do CT-e'),
 	};
 	if (texto(digest)) valores.DIGEST_VALUE_CTE = cortar(digest, 100);
@@ -251,10 +267,35 @@ async function previa(id, { env, agora = new Date() } = {}) {
 	};
 }
 
+/** Justificativa da contingência, sem espaços repetidos. 422 fora do tamanho aceito. */
+function lerJustificativa(valor) {
+	const j = String(valor ?? '').replace(/\s+/g, ' ').trim();
+	if (j.length < JUSTIFICATIVA.min || j.length > JUSTIFICATIVA.max) {
+		throw new ErroDocumento(422, `Informe a justificativa da contingência, de ${JUSTIFICATIVA.min} a ${JUSTIFICATIVA.max} caracteres.`, { codigo: 'justificativa_invalida' });
+	}
+	return j;
+}
+
+/** O que impede transmitir e se a SEFAZ da UF e a de contingência (SVC) estão em operação agora. Não envia nada. */
+async function previaContingencia(id, { http, env, agora } = {}) {
+	const { corpo, ...p } = await previa(id, { env, agora });
+	const r = { ...p, sefaz: null, liberada: false, limites: JUSTIFICATIVA };
+	if (!p.pronto) return r;
+	const cab = await lerCabecalho(id);
+	const config = await parametros.ler(cab.FILIAL);
+	const caminho = `/api/v1/cte/status?empresa_cnpj=${corpo.empresa_cnpj}&uf=${encodeURIComponent(corpo.emit.enderEmit.UF)}`;
+	let d;
+	try { d = (await requisitar(config, { caminho, tempoLimiteMs: TEMPO_SVC_MS, http, env: env || process.env })).dados; } catch (e) { throw traduzir(e); }
+	const bloco = (x) => ({ em_operacao: Boolean(x && x.em_operacao), autorizador: texto(x && x.autorizador), mensagem: texto(x && x.mensagem).replace(/^CTe\w+: /, ''), previsao_retorno: texto(x && x.previsao_retorno) || null });
+	r.sefaz = { uf: texto(d.uf), normal: bloco(d.normal), contingencia: bloco(d.contingencia) };
+	r.liberada = r.sefaz.contingencia.em_operacao;
+	return r;
+}
+
 /**
- * Transmite o CT-e. Devolve { situacao: 'A', ... } quando autorizado. Erro: 409 já transmitido / em andamento / pendente /
+ * Transmite o CT-e, em emissão normal ou, com opcoes.contingencia { justificativa }, na SVC da UF. Devolve { situacao: 'A', ... } quando autorizado. Erro: 409 já transmitido / em andamento / pendente /
  * empresa sem CT-e pelo SysNF / ambiente divergente; 422 cadastro incompleto ou rejeitado (situacao R); 504 sem resposta
- * conclusiva (situacao P: use consultar); 502/503 falha do SysNF.
+ * conclusiva (situacao P: use consultar); 502/503 falha do SysNF. Na contingência, 409 svc_indisponivel quando a SVC não está ativa.
  */
 async function emitir(id, opcoes = {}) {
 	const { env, agora = new Date() } = opcoes;
@@ -262,6 +303,7 @@ async function emitir(id, opcoes = {}) {
 	const config = await parametros.ler(cab.FILIAL);
 	exigirConfiguracao(config, env);
 	conferirSituacaoParaEmitir(cab);
+	const justificativa = opcoes.contingencia ? lerJustificativa(opcoes.contingencia.justificativa) : null;
 
 	const dados = await carregarDados(id, { agora });
 	const erros = payload.conferirDados(dados);
@@ -269,7 +311,9 @@ async function emitir(id, opcoes = {}) {
 	let corpo;
 	try { ({ corpo } = payload.montarCorpo(dados)); } catch (e) { throw new ErroDocumento(422, `Não foi possível montar o CT-e: ${e.message}`, { situacao: cab.SITUACAO_CTE }); }
 
-	await travar(cab);
+	const contingencia = justificativa ? { justificativa, data: corpo.data_emissao } : null;
+	if (contingencia) corpo.contingencia = contingencia;
+	await travar(cab, contingencia);
 	const anterior = cab.SITUACAO_CTE === 'R' ? 'R' : 'N';
 	const contexto = { ambiente: dados.ambiente, anterior, emitidoEm: corpo.data_emissao };
 	// Cada tentativa leva a hora de emissão: chave própria (o número do CT-e, reservado no SysNF, é a trava principal)
@@ -284,7 +328,8 @@ async function emitir(id, opcoes = {}) {
 }
 
 function resultadoAutorizado(cab, chave, protocolo, contexto, xml) {
-	return { situacao: 'A', mensagem: 'CT-e autorizado.', numero: int(cab.NUMERO_CTE), serie: texto(cab.SERIE_NUM), chave_acesso: chave, protocolo: protocolo || null, ambiente: contexto.ambiente, xml_gravado: xml };
+	const svc = SVC[emissaoDaChave(chave)] || null;
+	return { situacao: 'A', mensagem: svc ? `CT-e autorizado em contingência (${svc}).` : 'CT-e autorizado.', contingencia: svc, numero: int(cab.NUMERO_CTE), serie: texto(cab.SERIE_NUM), chave_acesso: chave, protocolo: protocolo || null, ambiente: contexto.ambiente, xml_gravado: xml };
 }
 
 async function concluirEmissao(cab, config, d, contexto, opcoes) {
@@ -346,6 +391,7 @@ async function tratarErroDeEmissao(e, cab, config, contexto, opcoes) {
 		if (codigo === 'ambiente_divergente') {
 			t.message = `O ambiente do emitente no SysNF é diferente do parâmetro da empresa (param_nfe em ${contexto.ambiente}). Acerte um dos dois antes de transmitir.`;
 		}
+		if (codigo === 'svc_indisponivel') t.message = `${(texto(corpo.erro) || 'A SEFAZ de contingência não está ativa').replace(/\.$/, '')}. Nada foi transmitido.`;
 		t.situacao = contexto.anterior;
 		if (codigo) t.codigo = codigo;
 		throw t;
@@ -359,7 +405,8 @@ async function tratarErroDeEmissao(e, cab, config, contexto, opcoes) {
 async function consultarNaSefaz(config, chave, ambiente, opcoes) {
 	const caminho = `/api/v1/cte/${chave}?sefaz=1${ambiente ? `&ambiente=${ambiente}` : ''}`;
 	let d;
-	try { d = (await requisitar(config, { caminho, http: opcoes.http, env: opcoes.env || process.env })).dados; } catch (e) {
+	const limite = SVC[emissaoDaChave(chave)] ? { tempoLimiteMs: TEMPO_SVC_MS } : {};
+	try { d = (await requisitar(config, { caminho, ...limite, http: opcoes.http, env: opcoes.env || process.env })).dados; } catch (e) {
 		if (e.status === 404 && e.corpo && (e.corpo.sefaz || e.corpo.situacao)) d = e.corpo; else throw e;
 	}
 	const sefaz = d.sefaz || {};
@@ -472,7 +519,7 @@ async function usaSysnf(filial) {
 }
 
 module.exports = {
-	SITUACOES, previa, emitir, consultar, dacte, usaSysnf,
+	SITUACOES, previa, previaContingencia, emitir, consultar, dacte, usaSysnf,
 	// internos expostos para teste
 	carregarDados, conferirSituacaoParaEmitir, exigirConfiguracao, consultarNaSefaz,
 	// usados por cte_eventos.js

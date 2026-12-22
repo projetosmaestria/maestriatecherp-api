@@ -163,6 +163,14 @@ describe('conferirDados', () => {
 		]));
 	});
 
+	test('unidade da carga sem equivalência: uma pendência por sigla, com o que fazer', () => {
+		const erros = p.conferirDados(dados({ carga: ['MTR', 'MTR', 'M2', '', 'PC'].map((UNIDADE) => ({ QUANTIDADE: 1, UNIDADE, TIPO_MEDIDA: 'X' })) }));
+		expect(erros).toHaveLength(3);
+		expect(erros[0]).toMatch(/Unidade da carga "MTR" não aceita no CT-e: altere o CT-e/);
+		expect(erros[1]).toMatch(/"M2"/);
+		expect(erros[2]).toMatch(/^Informe a unidade da carga/);
+	});
+
 	test('anulação (tpCTe 2) e redespacho sem CT-e anterior são recusados', () => {
 		expect(p.conferirDados(dados({ cte: { TIPO_CTE: '2' } }))).toEqual(expect.arrayContaining([expect.stringMatching(/anulação não existe mais/)]));
 		expect(p.conferirDados(dados({ cte: { TIPO_SERV: '2' } }))).toEqual(expect.arrayContaining([expect.stringMatching(/informe os CT-e anteriores/)]));
@@ -171,5 +179,20 @@ describe('conferirDados', () => {
 	test('parte com CPF/CNPJ inválido e série de terceiros', () => {
 		const erros = p.conferirDados(dados({ cte: { ORIGEM_SERIE: 'T' }, partes: { rem: cliente({ documento: '111', nome: 'Sem documento' }) } }));
 		expect(erros).toEqual(expect.arrayContaining(['Este CT-e não é de emissão própria (série de terceiros).', 'O CPF/CNPJ do remetente (Sem documento) é inválido.']));
+	});
+});
+
+describe('unidadeDaCarga', () => {
+	test.each([
+		['KG', 'KG'], ['kg.', 'KG'], ['Kilo', 'KG'], ['M3', 'M3'], ['MMBTU', 'MMBTU'], ['TON', 'TON'], ['TO', 'TON'], ['t', 'TON'], ['TONE', 'TON'], ['2-TON', 'TON'],
+		['UN', 'UNIDADE'], [' und ', 'UNIDADE'], ['PC', 'UNIDADE'], ['PC.', 'UNIDADE'], ['Peça', 'UNIDADE'], ['BR', 'UNIDADE'], ['RL', 'UNIDADE'], ['LT', 'LITROS'], ['Litros', 'LITROS'],
+	])('%s → %s', (sigla, unidade) => expect(p.unidadeDaCarga(sigla)).toBe(unidade));
+
+	test.each(['MTR', 'M', 'M2', 'CX', 'ST', 'UN100', '18LT', '', null, 'constructor'])('%s não é convertida', (sigla) => expect(p.unidadeDaCarga(sigla)).toBeNull());
+
+	test('no corpo vai o código da unidade equivalente, com a quantidade e o tipo de medida gravados', () => {
+		const d = dados({ carga: [{ QUANTIDADE: 40, UNIDADE: 'PC', TIPO_MEDIDA: 'PESO BRUTO' }, { QUANTIDADE: 2.5, UNIDADE: 'TO', TIPO_MEDIDA: '' }] });
+		expect(p.conferirDados(d)).toEqual([]);
+		expect(p.montarCorpo(d).corpo.infCTeNorm.infCarga.infQ).toEqual([{ cUnid: '03', tpMed: 'PESO BRUTO', qCarga: 40 }, { cUnid: '02', tpMed: 'QUANTIDADE', qCarga: 2.5 }]);
 	});
 });

@@ -33,8 +33,8 @@ const PERMISSOES = {
 	historicos: ['202.01', 'consultar os históricos do colaborador', `${CAMINHO}Aba Venda e Faturamento &gt; Cadastros &gt; Funcionários &gt; 202 - Histórico`, 'Consulta Histórico (202.01)'],
 	historico_incluir: ['202.02', 'incluir históricos no colaborador', `${CAMINHO}Aba Venda e Faturamento &gt; Cadastros &gt; Funcionários &gt; 202 - Histórico`, 'Inclui Histórico (202.02)'],
 	historico_excluir: ['202.03', 'excluir históricos do colaborador', `${CAMINHO}Aba Venda e Faturamento &gt; Cadastros &gt; Funcionários &gt; 202 - Histórico`, 'Exclui Histórico (202.03)'],
-	// Usuário Xkey: quem cadastra colaborador (supervisor e acesso restrito passam pela verificarPermissao)
-	xkey: ['003.02', 'vincular o colaborador ao usuário da MaestriaTech', `${CAMINHO}Aba Venda e Faturamento &gt; Cadastros &gt; Funcionários &gt; 003 - Funcionários / Indicações`, 'Novo (003.02)'],
+	// Usuário Xkey: a consulta é de quem cadastra colaborador; alterar o vínculo de um cadastro que já existe é só do supervisor
+	xkey: ['003.02', 'consultar os usuários da MaestriaTech', `${CAMINHO}Aba Venda e Faturamento &gt; Cadastros &gt; Funcionários &gt; 003 - Funcionários / Indicações`, 'Novo (003.02)'],
 };
 async function exigir(req, res, chave) {
 	const [codigo, acao, caminho, funcao] = PERMISSOES[chave];
@@ -492,8 +492,9 @@ module.exports.excluirHistorico = async function (req, res) {
 
 /*
  * Vínculo do colaborador com o usuário da Xkey (saxwebv2) em cad_vend.XKEY_USUARIO_ID: com ele, o colaborador entra
- * no SAX Web e no aplicativo pelo e-mail e senha da Xkey (POST /auth/xkey). Altera quem cadastra colaborador (003.02;
- * supervisor e acesso restrito sempre). Regras e lista da Xkey em services/vendas/colaborador_xkey.js (o mesmo usuário
+ * no SAX Web e no aplicativo pelo e-mail e senha da Xkey (POST /auth/xkey). Consulta quem cadastra colaborador (003.02);
+ * alterar o vínculo de um cadastro que já existe é só do supervisor (ou acesso restrito), como a troca de senha: com a
+ * 003.02 dava para vincular a própria conta Xkey ao cadastro de um supervisor e entrar como ele. Regras e lista da Xkey em services/vendas/colaborador_xkey.js (o mesmo usuário
  * não fica em dois colaboradores: 409). Sem a coluna (script_cad_vend_xkey_usuario.sql) a tela avisa.
  */
 const colaboradorXkey = require('../../services/vendas/colaborador_xkey');
@@ -532,9 +533,9 @@ module.exports.lerXkeyUsuario = async function (req, res) {
 	}
 };
 
-/* PUT /colaborador/:id/xkey_usuario { xkey_usuario_id } (null ou 0 tira o vínculo) */
+/* PUT /colaborador/:id/xkey_usuario { xkey_usuario_id } (null ou 0 tira o vínculo): só supervisor ou acesso restrito */
 module.exports.gravarXkeyUsuario = async function (req, res) {
-	if (!await exigir(req, res, 'xkey')) return;
+	if (!exigirSupervisor(req, res, 'alterar o usuário MaestriaTech de um colaborador')) return;
 	try {
 		const codigo = codigoDe(req);
 		const c = await colaborador(codigo);

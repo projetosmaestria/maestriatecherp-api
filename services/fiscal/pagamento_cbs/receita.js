@@ -122,6 +122,8 @@ async function verificar(id, { opcoes = {} } = {}) {
 	}
 	let r;
 	try {
+		// Campo ou tipo que o SAX não conhece: segue com o que conhece e avisa (painel da CBS)
+		await require('../painel_cbs/formato_novo').conferir(q.API, conteudo);
 		const lido = arquivos.lerPagamentos(conteudo, base, q.API);
 		const anterior = await ultimaConcluida(base, q.API, q.AMBIENTE);
 		r = await gravacao.gravar(base, q.API, q.AMBIENTE, lido.pagamentos, id);
