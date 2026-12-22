@@ -75,6 +75,24 @@ router.post('/alteracao_dinamica', verificarjwt, (req, res) => {
     alteracao.efetivar(req, res);
 });
 
+/* Situações de cobrança e anexos (controllers/financeiro/titulos_situacoes.js e titulos_anexos.js) */
+const situacoes = require('../../controllers/financeiro/titulos_situacoes').pagar;
+const anexos = require('../../controllers/financeiro/titulos_anexos').pagar;
+router.post('/situacoes/previa', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Confere a mudança de situação antes de gravar (mesmo corpo de POST /contas_pagar/situacoes): <code>total</code>, <code>valor_total</code>,
+		<code>impedem</code> (títulos que não podem mudar, com o motivo) e <code>avisos</code> (situação que será encerrada, boleto no banco). Não grava nada.` */
+	situacoes.previa(req, res);
+});
+router.post('/situacoes', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro'] */
+	/* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+	/* #swagger.description = `Muda a situação dos títulos a pagar. Corpo: <code>{ codigos: [..], acao, data (padrão: hoje), motivo, tipo_pagamento, perc_multa, perc_juros }</code>.<br>
+		Ações: <code>perdido_marcar</code> (motivo obrigatório) e <code>perdido_estornar</code> (102.11), <code>aceite_dar</code> e <code>aceite_retirar</code> (115.09). No aceite, tipo, multa e juros em branco mantêm os de cada título.<br>Tudo ou nada, até 500 títulos: já baixado ou agrupado em outro título impede (409 com <code>impedem</code>). Em remessa de pagamento: não vira perdido nem troca o tipo. Título fora da visibilidade: 404.` */
+	situacoes.gravar(req, res);
+});
+
 /* Prévia e "Mais ações" da listagem (controllers/financeiro/contas_pagar_acoes.js) */
 const acoes = require('../../controllers/financeiro/contas_pagar_acoes');
 router.get('/:id/resumo', verificarjwt, (req, res) => acoes.resumo(req, res));
@@ -82,6 +100,26 @@ router.get('/:id/baixa', verificarjwt, (req, res) => acoes.baixa(req, res));
 router.get('/:id/agrupamento', verificarjwt, (req, res) => acoes.agrupamento(req, res));
 router.get('/:id/rateios', verificarjwt, (req, res) => acoes.rateios(req, res));
 router.put('/:id/rateios', verificarjwt, (req, res) => acoes.salvarRateios(req, res));
+router.get('/:id/anexos', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro']
+	   #swagger.description = 'Anexos do título, sem o conteúdo, e os limites de envio (115.17).' */
+	anexos.listar(req, res);
+});
+router.post('/:id/anexos', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro']
+	   #swagger.description = 'Inclui anexos no título (115.17): { arquivos: [{ nome, descricao, conteudo (base64) }] }. PDF, JPG, PNG, Word, Excel ou texto; até 5 por envio, 20 por título e 10 MB cada (422 com a lista dos problemas).' */
+	anexos.incluir(req, res);
+});
+router.get('/:id/anexos/:anexo', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro']
+	   #swagger.description = 'Conteúdo do anexo (115.17); baixar=1 devolve como download.' */
+	anexos.abrir(req, res);
+});
+router.delete('/:id/anexos/:anexo', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro']
+	   #swagger.description = 'Remove o anexo do título (115.17). O arquivo só é apagado quando nenhum outro registro o usa.' */
+	anexos.remover(req, res);
+});
 router.get('/:id/historico', verificarjwt, (req, res) => acoes.historico(req, res));
 router.post('/:id/historico', verificarjwt, (req, res) => acoes.incluirHistorico(req, res));
 router.post('/:id/duplicar', verificarjwt, (req, res) => acoes.duplicar(req, res));

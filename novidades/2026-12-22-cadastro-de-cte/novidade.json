@@ -1,6 +1,6 @@
 {
   "titulo": "CT-e: cadastro pelo SAX Web",
-  "descricao": "Agora dá para cadastrar o CT-e no SAX Web, sem abrir o SAX desktop. Comece por uma nota do SAX, pelo XML da NF-e ou em branco: o remetente, o destinatário, o percurso e a carga são preenchidos com os dados da nota. O ICMS, o PIS/COFINS e o IBS/CBS saem das regras de imposto do CT-e, e as parcelas do frete vão para o contas a receber quando a transação gera financeiro.\nOnde fica: Venda e Faturamento > CT-e > Novo CT-e. Para alterar, clique no CT-e e use Editar no rodapé da prévia.\nNesta etapa: CT-e normal do transporte rodoviário. Só dá para alterar o CT-e que ainda não foi transmitido ou que foi rejeitado. Complemento, substituição, subcontratação e redespacho continuam no SAX desktop.\nPermissões: 1065.01 (incluir) e 1065.02 (alterar).",
+  "descricao": "Agora dá para cadastrar o CT-e no SAX Web, sem abrir o SAX desktop. Comece por uma nota do SAX, pelo XML da NF-e ou em branco: o remetente, o destinatário, o percurso e a carga são preenchidos com os dados da nota. O ICMS, o PIS/COFINS e o IBS/CBS saem das regras de imposto do CT-e, e as parcelas do frete vão para o contas a receber quando a transação gera financeiro.\nOnde fica: Venda e Faturamento > CT-e > Novo CT-e. Para alterar, clique no CT-e e use Editar no rodapé da prévia.\nSó dá para alterar o CT-e que ainda não foi transmitido ou que foi rejeitado.\nPermissões: 1065.01 (incluir) e 1065.02 (alterar).",
   "modulo": 1,
   "data_inicio": "2026-12-22",
   "data_fim": "2027-01-21",

@@ -44,10 +44,12 @@ const BASE = '11222333';
 
 /** Banco em memória: as duas tabelas da validação e os registros das buscas/DARF (tabela → id → { SITUACAO, MENSAGEM, TIQUETE }). */
 function bancoFalso() {
-	const db = { validacoes: [], passos: [], registros: {}, nota: 55, ordem: [] };
+	const db = { validacoes: [], passos: [], registros: {}, nota: 55, ordem: [], comModo: true, medias: [] };
 	const passo = (v, p) => db.passos.find((x) => x.VALIDACAO_ID === Number(v) && x.PASSO === p);
 	b.consultar.mockImplementation(async (sql, p = {}) => {
-		if (/information_schema/.test(sql)) return [{ tabelas: 2, colunas: 3 }];
+		if (/information_schema/.test(sql)) return [{ tabelas: 2, colunas: 3, modo: db.comModo ? 1 : 0 }];
+		if (/AVG\(P\.SEGUNDOS\)/.test(sql)) return db.medias;
+		if (/AMBIENTE = 'PRODUCAO_RESTRITA' AND SITUACAO = 'CONCLUIDA'/.test(sql)) return db.validacoes.filter((v) => v.CNPJ_BASE === p.base && v.AMBIENTE === 'PRODUCAO_RESTRITA' && v.SITUACAO === 'CONCLUIDA').map((v) => ({ ID: v.ID }));
 		if (/FOR UPDATE/.test(sql)) return [];
 		if (/FROM \S+cbs_validacao V LEFT JOIN/.test(sql)) {
 			const v = db.validacoes.find((x) => x.ID === Number(p.id));
@@ -56,7 +58,7 @@ function bancoFalso() {
 		if (/SITUACAO = 'EM_ANDAMENTO' LIMIT 1/.test(sql) && /cbs_validacao WHERE CNPJ_BASE/.test(sql)) return db.validacoes.filter((v) => v.CNPJ_BASE === p.base && v.SITUACAO === 'EM_ANDAMENTO');
 		if (/MAX\(ID\) id FROM \S+cbs_validacao/.test(sql)) return [{ id: db.validacoes.length ? Math.max(...db.validacoes.map((v) => v.ID)) : null }];
 		if (/FROM \S+cbs_validacao_passo WHERE VALIDACAO_ID/.test(sql)) {
-			return db.passos.filter((x) => x.VALIDACAO_ID === Number(p.id)).map((x) => ({ ...x, MINUTOS: x.MINUTOS || 0, TAMANHO: x.RESPOSTA ? x.RESPOSTA.length : 0 }));
+			return db.passos.filter((x) => x.VALIDACAO_ID === Number(p.id)).map((x) => ({ ...x, MINUTOS: x.MINUTOS || 0, DECORRIDOS: x.DECORRIDOS === undefined ? 9999 : x.DECORRIDOS, TAMANHO: x.RESPOSTA ? x.RESPOSTA.length : 0 }));
 		}
 		if (/cbs_validacao_passo WHERE TIQUETE/.test(sql)) return db.passos.filter((x) => x.TIQUETE === p.tiquete && x.SITUACAO === 'EM_ANDAMENTO').map((x) => ({ ID: x.ID }));
 		if (/TIMESTAMPDIFF\(SECOND, INICIO, NOW\(\)\) s/.test(sql)) { const x = db.passos.find((y) => y.ID === p.id); return [{ s: 42, sem: x.RESPOSTA ? 0 : 1 }]; }
@@ -66,7 +68,11 @@ function bancoFalso() {
 		return [];
 	});
 	b.inserir.mockImplementation(async (sql, p) => {
-		if (/INTO \S+cbs_validacao \(/.test(sql)) { const id = db.validacoes.length + 1; db.validacoes.push({ ID: id, CNPJ_BASE: p.base, AMBIENTE: p.ambiente, SITUACAO: 'EM_ANDAMENTO', INICIADA_POR: p.u }); return id; }
+		if (/INTO \S+cbs_validacao \(/.test(sql)) {
+			const id = db.validacoes.length + 1;
+			db.validacoes.push({ ID: id, CNPJ_BASE: p.base, AMBIENTE: p.ambiente, ...(/MODO/.test(sql) ? { MODO: p.modo } : {}), SITUACAO: 'EM_ANDAMENTO', INICIADA_POR: p.u });
+			return id;
+		}
 		db.passos.push({ ID: db.passos.length + 1, VALIDACAO_ID: p.id, PASSO: p.passo, SITUACAO: 'PENDENTE' });
 		return db.passos.length;
 	});
@@ -212,4 +218,125 @@ test('relatório: passos com as respostas, sem token, ClientSecret nem URL assin
 	expect(u).toMatchObject({ id, situacao: 'CONCLUIDA', iniciada_por: 'Supervisor Demo' });
 	expect(u.passos[1]).toMatchObject({ passo: 'creditos', rotulo: 'Créditos', situacao: 'OK', tamanho: expect.any(Number) });
 	expect(u.passos[1].resposta).toBeUndefined();
+});
+
+describe('validação em Produção (somente leitura)', () => {
+	const restrito = { userId: 2, supervisor: 'N', restrito: true };
+	const producao = () => configuracao.paraTela.mockReturnValue({ base: BASE, ambiente: 'PRODUCAO', possui_credencial: true });
+	const concluidaNaRestrita = () => db.validacoes.push({ ID: 0, CNPJ_BASE: BASE, AMBIENTE: 'PRODUCAO_RESTRITA', MODO: 'PRODUCAO_RESTRITA', SITUACAO: 'CONCLUIDA' });
+
+	test('token e as quatro buscas, sem os passos de DARF (nem PULADO) e nenhum DARF pedido', async () => {
+		receitaFalsa(db);
+		producao();
+		concluidaNaRestrita();
+		const r = await validacao.iniciar(restrito, BASE, { modo: 'PRODUCAO_LEITURA', segundoPlano: false });
+		expect(r).toMatchObject({ modo: 'PRODUCAO_LEITURA', ambiente: 'PRODUCAO' });
+		expect(db.validacoes.find((v) => v.ID === r.id)).toMatchObject({ MODO: 'PRODUCAO_LEITURA', AMBIENTE: 'PRODUCAO' });
+		expect(db.passos.filter((p) => p.VALIDACAO_ID === r.id).map((p) => p.PASSO)).toEqual(['token', 'creditos', 'debitos', 'pagamentos', 'recolhimentos']);
+		await validacao.executar(r.id, { intervaloMs: 0 });
+		expect(db.ordem).toEqual(['token', 'creditos', 'debitos', 'pagamentos', 'recolhimentos']);
+		expect(darf.pedir).not.toHaveBeenCalled();
+		expect(darf.verificar).not.toHaveBeenCalled();
+		expect(darfConsulta.saldoPeriodo).not.toHaveBeenCalled();
+		expect(db.validacoes.find((v) => v.ID === r.id).SITUACAO).toBe('CONCLUIDA');
+		expect(notificacao.criar).toHaveBeenCalledWith(2, expect.objectContaining({ mensagem: expect.stringMatching(/Produção da Receita \(somente leitura\)/) }));
+		const u = await validacao.ultima(restrito, BASE);
+		expect(u).toMatchObject({ modo: 'PRODUCAO_LEITURA', modo_rotulo: 'Produção (somente leitura)' });
+		expect(u.passos.map((p) => p.passo)).not.toContain('darf_pcont');
+		const rel = await validacao.relatorio(restrito, BASE, r.id);
+		expect(rel).toMatchObject({ modo: 'PRODUCAO_LEITURA', validacao: { modo: 'PRODUCAO_LEITURA' } });
+	});
+
+	test('nunca DARF fora da produção restrita, mesmo com passos de DARF pendentes numa validação de Produção', async () => {
+		receitaFalsa(db);
+		producao();
+		concluidaNaRestrita();
+		const { id } = await validacao.iniciar(restrito, BASE, { modo: 'PRODUCAO_LEITURA', segundoPlano: false });
+		// Passos de DARF forçados no banco (não deveriam existir): continuam sem pedido
+		db.passos.push({ ID: 500, VALIDACAO_ID: id, PASSO: 'darf_pcont', SITUACAO: 'PENDENTE' }, { ID: 501, VALIDACAO_ID: id, PASSO: 'darf_rad', SITUACAO: 'PENDENTE' });
+		await validacao.executar(id, { intervaloMs: 0 });
+		expect(darf.pedir).not.toHaveBeenCalled();
+		expect(db.passos.find((p) => p.ID === 500)).toMatchObject({ SITUACAO: 'FALHOU', MENSAGEM: expect.stringMatching(/não pede DARF/) });
+		// Mesmo marcada como produção restrita, a validação é da Produção (AMBIENTE): nada de DARF
+		db.passos.filter((p) => p.ID >= 500).forEach((p) => { p.SITUACAO = 'PENDENTE'; });
+		db.validacoes.find((v) => v.ID === id).MODO = 'PRODUCAO_RESTRITA';
+		db.validacoes.find((v) => v.ID === id).SITUACAO = 'EM_ANDAMENTO';
+		await validacao.avancar(id);
+		expect(darf.pedir).not.toHaveBeenCalled();
+		expect(db.passos.find((p) => p.ID === 500).SITUACAO).toBe('PENDENTE');
+	});
+
+	test('validação na produção restrita: o ambiente mudou para Produção no meio → DARF não pedido (FALHOU)', async () => {
+		receitaFalsa(db);
+		const { id } = await validacao.iniciar(supervisor, BASE, { segundoPlano: false });
+		await validacao.avancar(id);
+		db.passos.find((p) => p.PASSO === 'token').SITUACAO = 'OK';
+		configuracao.paraTela.mockReturnValue({ base: BASE, ambiente: 'PRODUCAO', possui_credencial: true });
+		await validacao.conduzir(id, { intervaloMs: 0 });
+		expect(darf.pedir).not.toHaveBeenCalled();
+		expect(db.passos.find((p) => p.PASSO === 'darf_pcont')).toMatchObject({ SITUACAO: 'FALHOU', MENSAGEM: expect.stringMatching(/DARF de verdade/) });
+	});
+
+	test('regras de início: só Acesso restrito (403), só Produção (422), só depois da restrita concluída (422), sem script (409)', async () => {
+		producao();
+		await expect(validacao.iniciar(supervisor, BASE, { modo: 'PRODUCAO_LEITURA' })).rejects.toMatchObject({ status: 403, restrito: true });
+		await expect(validacao.iniciar(restrito, BASE, { modo: 'PRODUCAO_LEITURA' })).rejects.toMatchObject({ status: 422, sem_restrita: true });
+		configuracao.paraTela.mockReturnValueOnce({ base: BASE, ambiente: 'PRODUCAO_RESTRITA', possui_credencial: true });
+		await expect(validacao.iniciar(restrito, BASE, { modo: 'PRODUCAO_LEITURA' })).rejects.toMatchObject({ status: 422, message: expect.stringMatching(/só com o ambiente Produção/) });
+		await expect(validacao.iniciar(restrito, BASE, { modo: 'OUTRO' })).rejects.toMatchObject({ status: 422 });
+		// O modo padrão continua só na produção restrita
+		await expect(validacao.iniciar(restrito, BASE)).rejects.toMatchObject({ status: 422, message: expect.stringMatching(/só na produção restrita/) });
+		concluidaNaRestrita();
+		expect(db.validacoes.length).toBe(1);
+		expect(darf.pedir).not.toHaveBeenCalled();
+	});
+
+	test('sem o script_credencial_cbs_2: o modo novo responde 409 sem_script e o padrão segue sem a coluna', async () => {
+		let isolado;
+		let banco;
+		jest.isolateModules(() => {
+			banco = require('../../services/fiscal/dfe/banco');
+			isolado = require('../../services/fiscal/credencial_cbs/validacao');
+		});
+		db.comModo = false;
+		banco.consultar.mockImplementation(b.consultar.getMockImplementation());
+		producao();
+		await expect(isolado.iniciar(restrito, BASE, { modo: 'PRODUCAO_LEITURA' })).rejects.toMatchObject({ status: 409, semScript: true });
+		configuracao.paraTela.mockReturnValue({ base: BASE, ambiente: 'PRODUCAO_RESTRITA', possui_credencial: true });
+		const { id } = await isolado.iniciar(supervisor, BASE, { segundoPlano: false });
+		expect(db.validacoes.find((v) => v.ID === id).MODO).toBeUndefined();
+		expect(db.passos.filter((p) => p.VALIDACAO_ID === id)).toHaveLength(7);
+		expect((await isolado.ultima(supervisor, BASE)).modo).toBe('PRODUCAO_RESTRITA');
+	});
+});
+
+describe('esperas pelo tEASegundos (decisão 11)', () => {
+	const espera = require('../../services/fiscal/credito_ibscbs/espera');
+
+	test.each([[null, 30], [-1, 30], [5, 30], [30, 30], [45, 45], [90.2, 91], [99999, 6 * 3600]])('tEASegundos %s → espera %s s', (t, s) => expect(espera.esperaInicial(t)).toBe(s));
+
+	test('a validação não pergunta a situação antes de max(tEASegundos, 30) s', async () => {
+		receitaFalsa(db);
+		const { id } = await validacao.iniciar(supervisor, BASE, { segundoPlano: false });
+		await validacao.avancar(id);
+		db.passos.find((p) => p.PASSO === 'token').SITUACAO = 'OK';
+		db.passos.forEach((p) => { p.DECORRIDOS = 10; });
+		await validacao.avancar(id);
+		expect(creditos.solicitar).toHaveBeenCalled();
+		expect(creditos.verificar).not.toHaveBeenCalled();
+		db.passos.forEach((p) => { p.DECORRIDOS = 31; });
+		await validacao.avancar(id);
+		expect(creditos.verificar).toHaveBeenCalled();
+	});
+
+	test('estimativa: média das validações anteriores; sem histórico, o tEASegundos', async () => {
+		receitaFalsa(db);
+		const id = await rodar();
+		db.medias = [{ PASSO: 'creditos', MEDIA: '72.4' }];
+		const u = await validacao.ultima(supervisor, BASE);
+		expect(u.passos.find((p) => p.passo === 'creditos')).toMatchObject({ estimado_segundos: 72, estimado_origem: 'HISTORICO', estimado_receita: 30 });
+		expect(u.passos.find((p) => p.passo === 'debitos')).toMatchObject({ estimado_segundos: 30, estimado_origem: 'RECEITA' });
+		expect(u.passos.find((p) => p.passo === 'token')).toMatchObject({ estimado_segundos: null, estimado_origem: null });
+		expect(id).toBe(1);
+	});
 });

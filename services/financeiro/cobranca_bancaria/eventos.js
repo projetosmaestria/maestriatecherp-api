@@ -1,6 +1,7 @@
 const { b, T, ErroCobranca, texto, n, digitos } = require('./comum');
 const { avisar } = require('./aviso');
 const rateio = require('./rateio');
+const { entradaCartorio } = require('../titulo_situacoes');
 
 /*
  * Eventos do banco (cobranca_evento): todo caminho de informação do banco (movimentações da API, webhook e retorno CNAB)
@@ -13,7 +14,7 @@ const rateio = require('./rateio');
  *   BAIXA       boleto baixado no banco; com o título em aberto vale a "Ação no retorno da ocorrência 09" do tipo de
  *               recebimento, como no desktop: NADA (só avisa), BAIXA (baixa o título pelo valor), PERDIDO (data de
  *               inadimplência), CARTORIO (data de cartório)
- *   PROTESTO    título enviado a cartório (data de cartório, como o desktop faz com a ocorrência 25 do Sicoob)
+ *   PROTESTO    título enviado a cartório (data de cartório e entrada em ct_receb_cartorio, como o desktop faz com a ocorrência 25 do Sicoob)
  *   TARIFA      tarifa avulsa do banco (título a pagar já baixado, quando o tipo tem fornecedor e plano)
  *   RATEIO      rateio de crédito recusado (Y-50 com motivos) ou alterado/cancelado no banco (33/34): só aviso
  * Liquidação de boleto enviado com rateio de crédito: além da baixa, um título a pagar já baixado por fornecedor do
@@ -119,7 +120,10 @@ async function processar(conv, perfil, { retornoId = null } = {}) {
 					return;
 				}
 				if (ev.TIPO === 'PROTESTO') {
-					if (aberto) await b.executar(`UPDATE ${T.receber()} SET CARTORIO = :d WHERE CODIGO = :c`, { d: data, c: titulo }, t);
+					if (aberto) {
+						await b.executar(`UPDATE ${T.receber()} SET CARTORIO = :d WHERE CODIGO = :c`, { d: data, c: titulo }, t);
+						await entradaCartorio(t, titulo, data);
+					}
 					await concluir(t, ev.ID, 'PROCESSADO', { mensagem: aberto ? `Título em cartório (${descricao(ev)}).` : 'Título já baixado.', titulo, boleto: boleto && boleto.ID });
 					return;
 				}
@@ -137,6 +141,7 @@ async function processar(conv, perfil, { retornoId = null } = {}) {
 							msg += ' Título marcado como perdido (regra do tipo de recebimento).';
 						} else if (regras.acao09 === 'CARTORIO') {
 							await b.executar(`UPDATE ${T.receber()} SET CARTORIO = :d WHERE CODIGO = :c`, { d: data, c: titulo }, t);
+							await entradaCartorio(t, titulo, data);
 							msg += ' Título marcado em cartório (regra do tipo de recebimento).';
 						} else if (regras.acao09 === 'BAIXA') {
 							const [v] = await b.consultar(`SELECT VALOR + IFNULL(ACRESCIMO, 0) AS v FROM ${T.receber()} WHERE CODIGO = :c`, { c: titulo }, t);

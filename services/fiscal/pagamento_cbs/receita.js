@@ -3,6 +3,7 @@ const notificacao = require('../../../utils/notificacao');
 const { exigir, ErroPagamento, PRI, PUB } = require('./estrutura');
 const configuracao = require('../credito_ibscbs/configuracao');
 const cliente = require('../credito_ibscbs/cliente');
+const { esperaInicial } = require('../credito_ibscbs/espera');
 const { cobertura } = require('../debito_cbs/receita');
 const oficial = require('../debito_cbs/oficial');
 const arquivos = require('./arquivos');
@@ -50,7 +51,7 @@ async function solicitarApi(base, api, { req = null, origem = 'USUARIO', opcoes 
 		try {
 			const r = await SOLICITAR[api](credencial, base, opcoes);
 			await b.executar(`UPDATE ${PRI}.cbs_pagamento_consulta SET TIQUETE = :tiquete, PROXIMA_VERIFICACAO = DATE_ADD(NOW(), INTERVAL :s SECOND) WHERE ID = :id`,
-				{ tiquete: r.tiquete, s: Math.min(Math.max(r.segundos || 60, 5), 3600), id });
+				{ tiquete: r.tiquete, s: esperaInicial(r.segundos), id });
 			return { id: Number(id), api, segundos: r.segundos };
 		} catch (e) {
 			await falhar(id, 'ERRO', e.codigo, e.message);

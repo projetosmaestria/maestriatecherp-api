@@ -101,7 +101,7 @@ const PAGAR_SISTEMA = {
 	MULT_PAGAR: { tipo: 'numero', min: 0, max: 99999, rotulo: 'Plano financeiro da baixa de vários títulos (código, sem uso)', ajuda: 'Gravado pela tela de parâmetros do SAX desktop para o lançamento único da baixa de vários títulos, mas a rotina que o usava está desativada no desktop: cada título tem o próprio lançamento, no plano financeiro do título. Mantido aqui só para consulta.' },
 };
 const PAGAR_EMPRESA = {
-	PAG_ACEITE: { ...SN, rotulo: 'Só baixar pagamentos com aceite', ajuda: 'O título só pode ser baixado depois de marcado como aceito. Vale na baixa do SAX desktop e na do SAX Web (baixa de pagamentos e conciliação bancária).' },
+	PAG_ACEITE: { ...SN, rotulo: 'Só baixar pagamentos com aceite', ajuda: 'O título só pode ser baixado depois do aceite, dado em Pagamentos > Mais ações > Dar aceite (permissão 115.09). Vale na baixa do SAX desktop e na do SAX Web (baixa de pagamentos e conciliação bancária).' },
 	alcada_ativa: { ...SN, padrao: 'N', tabela: 'empresa_parametros', rotulo: 'Aprovação por alçadas', ajuda: 'Com "Sim", os títulos a pagar lançados nesta empresa a partir da data de corte passam pela cadeia de aprovação por alçadas (Financeiro > Cadastros > Alçadas) e só podem ser baixados depois de autorizados. Vale no SAX Web, no aplicativo e no SAX desktop (o banco recusa a baixa e a liberação do título fora da cadeia). Títulos que já nascem pagos ficam fora. Nem supervisor nem a permissão "Baixar sem aprovação" passam por cima da alçada.' },
 	alcada_data_corte: { tipo: 'data', padrao: null, tabela: 'empresa_parametros', rotulo: 'Alçadas: data de corte', ajuda: 'Só os títulos lançados a partir desta data entram na aprovação por alçadas; os anteriores seguem a regra de antes. Em branco, vale a partir do dia em que a alçada for ativada. (Só no SAX Web.)' },
 	alcada_documento_ausente: { tipo: 'lista', opcoes: { J: 'Exigir justificativa', B: 'Bloquear a aprovação' }, padrao: 'J', tabela: 'empresa_parametros', rotulo: 'Alçadas: título sem documento fiscal', ajuda: 'O que fazer quando o título não tem documento fiscal anexado (nota, XML ou boleto): bloquear a aprovação até anexar, ou deixar aprovar com uma justificativa registrada na trilha. (Só no SAX Web e no aplicativo.)' },
@@ -474,7 +474,7 @@ const CONCILIACAO_SISTEMA = {
 	LIBERAR_COMIS_REPASSE: { ...SN, rotulo: 'Cheque repassado conta como compensado para a comissão', ajuda: 'Com a liberação da comissão "ao compensar", trata o cheque repassado a terceiros como compensado ao conciliar o depósito dos outros cheques do mesmo recebimento. Vale no SAX desktop e na conciliação bancária do SAX Web.' },
 };
 const CONCILIACAO_EMPRESA = {
-	PAG_ACEITE: { ...PAGAR_EMPRESA.PAG_ACEITE, ajuda: 'O título a pagar só pode ser baixado depois de marcado como aceito. Vale na baixa do SAX desktop e na do SAX Web (baixa de pagamentos e conciliação bancária pelo extrato).' },
+	PAG_ACEITE: { ...PAGAR_EMPRESA.PAG_ACEITE, ajuda: 'O título a pagar só pode ser baixado depois do aceite, dado em Pagamentos > Mais ações > Dar aceite (permissão 115.09). Vale na baixa do SAX desktop e na do SAX Web (baixa de pagamentos e conciliação bancária pelo extrato).' },
 };
 
 // Imobiliária (IMOBILIARIA/forms_cadastro/u_cadastroTipoAdmin.pas e demais telas do desktop que pedem a empresa)

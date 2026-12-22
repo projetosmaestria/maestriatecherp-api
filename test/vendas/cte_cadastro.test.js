@@ -1,6 +1,7 @@
 const r = require('../../services/vendas/cte_cadastro/regras');
 const imp = require('../../services/vendas/cte_cadastro/impostos');
-const { lerNfe } = require('../../services/vendas/cte_cadastro/origem');
+const ref = require('../../services/vendas/cte_cadastro/referencia');
+const { lerNfe, lerCte, ehCte } = require('../../services/vendas/cte_cadastro/origem');
 const { valores } = require('../../services/vendas/cte_cadastro/gravacao');
 const payload = require('../../services/fiscal/sysnf/cte_payload');
 
@@ -56,6 +57,85 @@ describe('normalizar', () => {
 	});
 });
 
+describe('tipos e serviços', () => {
+	const anterior = (extra = {}) => ({ tipo: 'CTE', chave: chave('57', 9), numero: '9', total: 900, emissor: { nome: 'Transportadora Exemplo' }, ...extra });
+	const problemas = (extra) => r.normalizar(corpo(extra)).problemas;
+	test('complemento dispensa documentos, carga e RNTRC, e descarta o que vier deles', () => {
+		const { dados, problemas: p } = r.normalizar(corpo({ tipo: '1', referencia: 15, rntrc: '' }));
+		expect(p).toEqual([]);
+		expect(dados).toMatchObject({ tipo: '1', referencia: 15, documentos: [], carga: { valor: 0, itens: [] } });
+		expect(problemas({ tipo: '1' })).toEqual(['Escolha o CT-e que está sendo complementado.']);
+	});
+	test('complemento só de imposto: sem frete, com a base digitada e sem parcelas', () => {
+		const so = (impostos) => r.normalizar(corpo({ tipo: '1', referencia: 15, servicos: [], impostos, parcelas: [{ valor: 1 }] }));
+		expect(so({ calcular: true }).problemas.join()).toMatch(/desligue as regras/);
+		const { dados, problemas: p } = so({ calcular: false, icms: { cst: 0, base: 100, aliquota: 12 } });
+		expect(p).toEqual([]);
+		expect(dados.parcelas).toEqual([]);
+		expect(r.conferirParcelas(dados)).toEqual([]);
+	});
+	test('substituição pede o CT-e e o motivo no fim da observação', () => {
+		expect(problemas({ tipo: '3', observacao_substituicao: 'Este documento substitui o CT-e 5 em virtude de ' })).toHaveLength(2);
+		expect(problemas({ tipo: '3', referencia: 5, observacao_substituicao: 'Este documento substitui o CT-e 5 em virtude de erro no valor do frete' })).toEqual([]);
+	});
+	test('subcontratação e redespacho exigem o CT-e anterior; o emissor sai da chave', () => {
+		expect(problemas({ servico: '1' }).join()).toMatch(/Inclua o CT-e anterior/);
+		const { dados, problemas: p } = r.normalizar(corpo({ servico: '1', documentos: [anterior({ emissor: { cnpj: '99999999000199' } })] }));
+		expect(p).toEqual([]);
+		expect(dados.documentos[0].emissor.cnpj).toBe('11222333000181');
+		expect(problemas({ servico: '2', documentos: [anterior({ chave: chave() })] }).join()).toMatch(/não é de CT-e/);
+		expect(problemas({ documentos: [anterior()] }).join()).toMatch(/não entra no serviço normal/);
+		expect(problemas({ servico: '3', documentos: [anterior(), corpo().documentos[0]] }).join()).toMatch(/só os CT-e anteriores/);
+	});
+	test('anulação e multimodal são recusados', () => {
+		expect(problemas({ tipo: '2', servico: '4' })).toHaveLength(2);
+	});
+});
+
+describe('CT-e de origem do complemento e do substituto', () => {
+	const p = (documento, uf = 'PR') => ({ nome: 'Parte', documento, uf });
+	const original = {
+		numero: 5, tipo: '0', servico: '0', modal: '1', situacao: 'A', cancelada: false, chave: chave('57', 5), data_emissao: '2026-12-01', total: 1000, serie_numero: '1',
+		remetente: p('11222333000181'), destinatario: p('40058301000190', 'SP'), expedidor: null, recebedor: null, tomador: { papel: '0', cliente: null, uf: 'PR' },
+		inicio: { uf: 'PR' }, fim: { uf: 'SP' }, documentos: [{ tipo: 'NFE', chave: chave() }],
+	};
+	const HOJE = '2026-12-22';
+	test('impedimentos: situação, tipo, já usado e prazo do complemento', () => {
+		expect(ref.impedimentos('1', original, [], HOJE)).toEqual([]);
+		expect(ref.impedimentos('1', original, [{ tipo: '1', numero: 8 }], HOJE)).toEqual([]);
+		expect(ref.impedimentos('3', original, [{ tipo: '1', numero: 8 }], HOJE).join()).toMatch(/complemento 8/);
+		for (const tipo of ['1', '3']) expect(ref.impedimentos(tipo, original, [{ tipo: '3', numero: 9 }], HOJE).join()).toMatch(/substituído pelo CT-e 9/);
+		expect(ref.impedimentos('1', { ...original, situacao: 'N' }, [], HOJE).join()).toMatch(/não está autorizado/);
+		expect(ref.impedimentos('1', { ...original, tipo: '1' }, [], HOJE).join()).toMatch(/complemento de valores/);
+		expect(ref.impedimentos('1', original, [], '2027-12-31')).toEqual([]);
+		expect(ref.impedimentos('1', original, [], '2028-01-01').join()).toMatch(/mais de 12 meses/);
+	});
+	test('avisos do substituto: desacordo, 60 dias e recebimento em aberto', () => {
+		expect(ref.avisos('1', original, [{ codigo: 1 }], HOJE)).toEqual([]);
+		expect(ref.avisos('3', original, [], HOJE)).toHaveLength(1);
+		expect(ref.avisos('3', original, [{ codigo: 71 }], '2027-03-01').join()).toMatch(/60 dias.*71/);
+	});
+	const d = (extra = {}) => ({ inicio: { uf: 'PR' }, fim: { uf: 'SP' }, servico: '0', documentos: original.documentos, tomador: { papel: '0' }, ...extra });
+	const novas = { remetente: original.remetente, destinatario: original.destinatario };
+	test('o substituto repete partes, UFs, serviço e NF-e', () => {
+		expect(ref.conferirSubstituto(d(), original, novas)).toEqual([]);
+		expect(ref.conferirSubstituto(d({ fim: { uf: 'SC' }, servico: '1', documentos: [] }), original, { ...novas, remetente: p('1'), expedidor: p('2') })).toHaveLength(5);
+	});
+	test('tomador novo: uma das partes do original e da mesma UF', () => {
+		const outros = (tomador) => ref.conferirSubstituto(d({ tomador: { papel: '4' } }), original, { ...novas, tomador });
+		expect(outros(p('11222333000262'))).toEqual([]);
+		expect(outros(p('40058301000190', 'SP')).join()).toMatch(/mesma UF/);
+		expect(outros(p('55666777000188')).join()).toMatch(/uma das partes/);
+	});
+	test('subcontratação: o tomador é quem emitiu o CT-e anterior, um só', () => {
+		const s = (documentos, tomador) => ref.conferirAnteriores({ tipo: '0', servico: '1', documentos }, tomador);
+		const doc = { tipo: 'CTE', chave: chave('57', 3) };
+		expect(s([doc], p('11.222.333/0002-62'))).toEqual([]);
+		expect(s([doc], p('40058301000190')).join()).toMatch(/tomador tem de ser a transportadora/);
+		expect(s([doc, { tipo: 'CTE', chave: `4126124005830100019057${chave().slice(22)}` }], p('11222333000181')).join()).toMatch(/transportadoras diferentes/);
+	});
+});
+
 describe('parcelas e bloqueio', () => {
 	const d = { data_emissao: '2026-12-22', total: 100 };
 	test('soma e vencimentos', () => {
@@ -72,7 +152,8 @@ describe('parcelas e bloqueio', () => {
 	test('situação e tipo', () => {
 		expect(r.motivoBloqueio({ ...cte, SITUACAO_CTE: 'R' })).toBe('');
 		for (const s of ['A', 'P', 'T', 'D', 'C']) expect(r.motivoBloqueio({ ...cte, SITUACAO_CTE: s })).not.toBe('');
-		expect(r.motivoBloqueio({ ...cte, TIPO_CTE: '1' })).toMatch(/SAX desktop/);
+		for (const x of [{ TIPO_CTE: '1' }, { TIPO_CTE: '3' }, { TIPO_SERV: '1' }, { TIPO_SERV: '3' }]) expect(r.motivoBloqueio({ ...cte, ...x })).toBe('');
+		for (const x of [{ TIPO_CTE: '2' }, { TIPO_SERV: '4' }, { TIPO_MODAL: '2' }]) expect(r.motivoBloqueio({ ...cte, ...x })).toMatch(/SAX desktop/);
 	});
 });
 
@@ -157,6 +238,27 @@ describe('XML da NF-e', () => {
 	test('arquivo que não é NF-e', () => {
 		expect(() => lerNfe('<cteProc><CTe/></cteProc>')).toThrow(/não é de uma NF-e/);
 		expect(() => lerNfe('texto')).toThrow();
+	});
+});
+
+describe('XML do CT-e anterior', () => {
+	const pessoa = (tag, fim, doc, cidade, uf) => `<${tag}><CNPJ>${doc}</CNPJ><IE>12</IE><xNome>${tag} exemplo</xNome><ender${fim}><cMun>${cidade}</cMun><xMun>Cidade</xMun><UF>${uf}</UF></ender${fim}></${tag}>`;
+	const xml = (tp = '0') => `<cteProc><CTe><infCte Id="CTe${chave('57', 9)}"><ide><mod>57</mod><nCT>9</nCT><dhEmi>2026-12-20T10:00:00-03:00</dhEmi><tpCTe>${tp}</tpCTe><cMunIni>4115200</cMunIni><UFIni>PR</UFIni><cMunFim>3550308</cMunFim><UFFim>SP</UFFim></ide>
+		${pessoa('emit', 'Emit', '11222333000181', 4115200, 'PR')}${pessoa('rem', 'Reme', '40058301000190', 4115200, 'PR')}${pessoa('receb', 'Receb', '55666777000188', 4113700, 'PR')}${pessoa('dest', 'Dest', '07266363000112', 3550308, 'SP')}
+		<vPrest><vTPrest>900.00</vTPrest></vPrest><infCTeNorm><infCarga><vCarga>5000.00</vCarga><proPred>Tubos</proPred><infQ><cUnid>01</cUnid><tpMed>PESO BRUTO</tpMed><qCarga>120.5000</qCarga></infQ></infCarga>
+		<infDoc><infNFe><chave>${chave()}</chave></infNFe></infDoc></infCTeNorm></infCte></CTe></cteProc>`;
+	test('lê o documento, as partes, o percurso, a carga e as NF-e', () => {
+		expect(ehCte(xml())).toBe(true);
+		expect(ehCte('<nfeProc><NFe><infNFe/></NFe></nfeProc>')).toBe(false);
+		const x = lerCte(xml());
+		expect(x.documento).toMatchObject({ tipo: 'CTE', chave: chave('57', 9), numero: '9', data_emissao: '2026-12-20', total: 900, emissor: { cnpj: '11222333000181', nome: 'emit exemplo', uf: 'PR' } });
+		expect(x).toMatchObject({
+			remetente: { documento: '40058301000190' }, recebedor: { municipio: 4113700 }, expedidor: null, inicio: { uf: 'PR', municipio: 4115200 }, fim: { uf: 'SP', municipio: 3550308 },
+			notas: [{ tipo: 'NFE', chave: chave(), numero: '1' }], carga: { valor: 5000, produto: 'Tubos', itens: [{ quantidade: 120.5, unidade: 'KG', tipo_medida: 'PESO BRUTO' }] },
+		});
+	});
+	test('complemento não serve de CT-e anterior', () => {
+		expect(() => lerCte(xml('1'))).toThrow(/CT-e normal ou substituto/);
 	});
 });
 

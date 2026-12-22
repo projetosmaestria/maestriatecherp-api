@@ -5,7 +5,8 @@ const regras = require('./regras');
 
 /*
  * Credencial recusada pela Receita (decisão 7). O cliente da Receita (credito_ibscbs/cliente.js) chama registrarRecusa
- * quando o token é negado (400, 401 ou 403 no /token; erro 5xx ou de rede não conta) e aceita quando volta a obter um
+ * quando o token é negado (recusa confirmada em credito_ibscbs/recusa_token.js; 5xx, 429, rede, HTML de gateway e 4xx
+ * desconhecido não contam) e aceita quando volta a obter um
  * token. Quem configura a credencial (1052.06) e os supervisores recebem um aviso por recusa: não repete a cada tentativa até a
  * credencial ser regravada (configuracao.gravar chama limpar) ou voltar a funcionar.
  */
