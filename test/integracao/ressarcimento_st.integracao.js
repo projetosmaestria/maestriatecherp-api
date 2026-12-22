@@ -7,6 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const { conectar, config, T } = require('./banco/conexao');
 const servico = require('../../services/contabil/ressarcimento_st');
+const consulta = require('../../services/contabil/ressarcimento_st/consulta');
 
 const P = (t) => T('principal', t);
 const SPED = `\`${config().prefixo}_sped_efd\``;
@@ -180,4 +181,64 @@ test('RS optante do art. 25-B e UF sem regra são recusados', async () => {
 	await con.query(`UPDATE ${P('empresas')} SET ESTADO = 'SP' WHERE FILIAL = 1`);
 	await expect(servico.apurar(SUP, { filial: 1, ano: 2026, mes: 6 })).rejects.toThrow('não atende empresas de SP');
 	await con.query(`UPDATE ${P('empresas')} SET ESTADO = 'RS' WHERE FILIAL = 1`);
+});
+
+test('consulta: situações, filtros, compra pendente ligada ao item e só os meses dela marcados', async () => {
+	await inserir(T('publico', 'cad_prod'), { CODIGO: 400, DESCRICAO: 'Produto fictício 400' }).catch(() => {});
+	const compra = await nota({ data: '2026-07-02', ent: 'E', tipo: 'C', itens: [{ produto: 400, quantidade: 10, total: 1000 }] });
+	const saida = await venda(400, '2026-07-10', 4);
+	const jul = await servico.apurar(SUP, { filial: 1, ano: 2026, mes: 7 });
+	await retida(401, '2026-08-01', 10);
+	await venda(401, '2026-08-05', 2);
+	const ago = await servico.apurar(SUP, { filial: 1, ano: 2026, mes: 8 });
+	expect([jul.PENDENTES, ago.PENDENTES]).toEqual([1, 0]);
+
+	const pendentes = await consulta.listar(SUP, { filial: 1, situacao: 'PENDENTE' });
+	expect(pendentes.data.map((a) => a.codigo)).toEqual([jul.id]);
+	expect((await consulta.listar(SUP, { filial: 1, situacao: 'PRONTA', mes_inicial: '2026-08', mes_final: '2026-08' })).data.map((a) => a.codigo)).toEqual([ago.id]);
+	expect(await consulta.listar(SUP, { texto: String(saida.numero), somente_total: '1' })).toEqual({ total: 1 });
+	expect((await consulta.listar(RAFAEL(), {})).data.every((a) => a.filial === 1)).toBe(true);
+	const todas = await consulta.listar(SUP, { limit: 0 });
+	expect(new Set(todas.data.map((a) => a.filial))).toEqual(new Set([1, 2]));
+	expect(todas.data).toHaveLength(todas.total);
+	await expect(consulta.ler(RAFAEL(), todas.data.find((a) => a.filial === 2).codigo)).rejects.toMatchObject({ tipo: 'nao_encontrado' });
+
+	// A compra sem valor aparece com quantidade 0 no item e como informável
+	const { data: [item], total } = await consulta.itens(SUP, jul.id, { situacao: 'PENDENTE' });
+	expect(total).toBe(1);
+	expect(item).toMatchObject({ situacao: 'ENTRADA_SEM_VALOR', quantidade: 4, valor_total: 0 });
+	expect(item.compras).toEqual([expect.objectContaining({ numero_nf: compra.numero, quantidade: 0, origem: 'PENDENTE' })]);
+	const { data: [aInformar] } = await consulta.compras(SUP, jul.id, { situacao: 'PENDENTE' });
+	expect(aInformar).toMatchObject({ informavel: true, so_aliquota: false, usada: 0, itens: 1, total: 1000 });
+	expect((await consulta.ler(SUP, jul.id)).compras_pendentes).toBe(1);
+
+	await servico.informar(SUP, aInformar.codigo, { base_st: 1200, aliquota_st: 18 });
+	expect([(await apuracao(jul.id)).DESATUALIZADA, (await apuracao(ago.id)).DESATUALIZADA]).toEqual(['S', 'N']);
+	expect((await consulta.ler(SUP, jul.id)).situacao).toBe('DESATUALIZADA');
+	const refeita = await servico.apurar(SUP, { filial: 1, ano: 2026, mes: 7 });
+	expect(refeita.PENDENTES).toBe(0);
+	const feito = (await consulta.itens(SUP, refeita.id)).data[0];
+	expect(feito.compras[0]).toMatchObject({ quantidade: 4, origem: 'INFORMADA' });
+	expect(feito.valor_total).toBe(refeita.VALOR_TOTAL);
+});
+
+test('RS: a nota de CFOP 1.603 é comparada com o total; PR não tem a conferência', async () => {
+	const [{ ID, VALOR_TOTAL }] = await ler(`SELECT ID, VALOR_TOTAL FROM ${P('ressarcimento_st_apuracao')} WHERE FILIAL = 1 AND ANO = 2026 AND MES = 8`);
+	expect((await consulta.ler(SUP, ID)).nota_credito).toEqual({ notas: [], valor: 0, diferenca: -Number(VALOR_TOTAL) });
+	const credito = await nota({ data: '2026-08-31', ent: 'E', tipo: 'C', itens: [{ produto: 401, quantidade: 1, cfop: '1.603', cst: '090', icms: Number(VALOR_TOTAL) }] });
+	expect((await consulta.ler(SUP, ID)).nota_credito).toEqual({ notas: [credito.numero], valor: Number(VALOR_TOTAL), diferenca: 0 });
+	const [pr] = await ler(`SELECT ID FROM ${P('ressarcimento_st_apuracao')} WHERE FILIAL = 2 LIMIT 1`);
+	expect((await consulta.ler(SUP, pr.ID)).nota_credito).toBeNull();
+	expect((await consulta.avisos(SUP, pr.ID)).avisos.join(' ')).toContain('exportação');
+});
+
+test('compra com guia do desktop: só a alíquota é pedida', async () => {
+	const compra = await nota({ data: '2026-09-02', ent: 'E', tipo: 'C', itens: [{ produto: 500, quantidade: 10, total: 1000, base_icms: 1000, icms: 120, cst: '000' }] });
+	await inserir(`${SPED}.recuperacao_st`, { CHAVE_MVTO_ULT: compra.id, ITEM: 1, PRODUTO: 500, GERADO_POR: 'GUIA', VALOR_ICMS_ST: 80, ALIQ_ST_ULT_E: 0 });
+	await venda(500, '2026-09-10', 5);
+	const set = await servico.apurar(SUP, { filial: 1, ano: 2026, mes: 9 });
+	const [c] = (await consulta.compras(SUP, set.id)).data;
+	expect(c).toMatchObject({ origem: 'PENDENTE', so_aliquota: true });
+	await servico.informar(SUP, c.codigo, { aliquota_st: 18 });
+	expect(await servico.apurar(SUP, { filial: 1, ano: 2026, mes: 9 })).toMatchObject({ PENDENTES: 0, VALOR_ICMS: 60, VALOR_ST: 40 });
 });
