@@ -489,6 +489,7 @@ module.exports = function (app) {
     app.use('/pauta', require('./routes/pedagogia/pauta.js'));
     app.use('/reposicao', require('./routes/pedagogia/reposicao.js'));
     app.use('/presenca', require('./routes/pedagogia/presenca.js'));
+    app.use('/avaliacao', require('./routes/pedagogia/avaliacao.js'));
 
     // enderecamento
     app.use('/enderecamento', require('./routes/enderecamento/enderecamento'));

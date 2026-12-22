@@ -38,7 +38,7 @@ router.put('/contato', verificarjwt, exigir('1059.05'), (req, res) => {
 router.get('/contrato/:contrato/frequencia', verificarjwt, exigir('1059.01'), (req, res) => {
     /* #swagger.tags = ['Pedagogia - Aluno x presença'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Frequência do contrato por turma e disciplina (aulas lançadas): aulas, presenças, faltas repostas (reposição com presença vale presença), faltas justificadas, faltas, percentual de frequência, primeira e última aula, aulas previstas e se a disciplina foi finalizada, mais o total. 404 se o contrato não tem aula lançada nas empresas liberadas.` */
+    /* #swagger.description = `Frequência do contrato por turma e disciplina (aulas lançadas): aulas, presenças, faltas repostas (reposição com presença vale presença), faltas justificadas, faltas, percentual de frequência, primeira e última aula, aulas previstas e se a disciplina foi finalizada, mais o total. Com a permissão 1061.01 (Avaliações), cada disciplina traz também as avaliações com a nota do aluno, a média ponderada, as notas pendentes, os mínimos do curso e a situação (EM_ANDAMENTO, NOTAS_PENDENTES, APROVADO, REPROVADO_NOTA, REPROVADO_FREQUENCIA); sem ela, <code>notas_bloqueado</code> traz o aviso com o caminho de liberação. 404 se o contrato não tem aula lançada nas empresas liberadas.` */
     acoes.frequencia(req, res);
 });
 
