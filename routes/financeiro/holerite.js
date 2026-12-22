@@ -5,7 +5,7 @@ var holerite = require("../../controllers/financeiro/holerite");
 
 /*
  * Financeiro > Gestão de pessoal > Holerites (SAX desktop: TFRM_ConsultaHolerite; permissão 138).
- * As rotas fixas (filtros, opcoes, funcionario, irrf, lote) vêm antes de /:id.
+ * As rotas fixas (filtros, opcoes, funcionario, irrf, lote, importacao) vêm antes de /:id.
  */
 
 /* GET holerites */
@@ -80,6 +80,32 @@ router.post('/lote', verificarjwt, (req, res) => {
     /* #swagger.description = `Gera um título a pagar em aberto para cada holerite escolhido (fornecedor pelo CPF do funcionário, documento mmaaaa/fornecedor, parcela 1, o usuário como comprador) e liga o holerite a ele. Tudo ou nada: holerite sem fornecedor, sem valor, já pago ou de outra competência recusa o lote (422 com <code>erros</code>). Exige a permissão 138.07.` */
     /* #swagger.parameters['body'] = { in: 'body', schema: { competencia: '06/2026', holerites: [101, 102], empresa: 1, serie: 0, plano: 45, centro: 3, tipo_pagamento: 2, vencimento: '2026-07-05' } } */
     holerite.gerarLote(req, res);
+});
+
+/* GET opções da importação */
+router.get('/importacao/opcoes', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Financeiro - Holerites'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Sistemas de folha que têm layout de importação (Domínio, Pholha e Questor) e o aviso de permissão para substituir holerites. Exige a permissão 138.02.` */
+    holerite.opcoesImportacao(req, res);
+});
+
+/* POST prévia da importação */
+router.post('/importacao/previa', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Financeiro - Holerites'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Lê o arquivo da folha e devolve, sem gravar, cada funcionário com os vencimentos/descontos, o colaborador achado (CPF exato no Pholha e no Questor; registro, CTPS e série no Domínio), a situação (<code>importa</code>, <code>substitui</code>, <code>desmarcado</code> ou <code>fora</code>, com o motivo), os códigos da folha sem ligação com o SAX e a <code>conferencia</code> que a gravação exige. No Pholha e no Questor a competência é a do arquivo. <code>funcionarios</code> liga o número do funcionário no arquivo ao código do colaborador. Exige a permissão 138.02 (e a 138.04 com <code>existentes: "substituir"</code>).` */
+    /* #swagger.parameters['body'] = { in: 'body', schema: { sistema: 1, competencia: '06/2026', decimo: false, existentes: 'pular', arquivo: { nome: 'folha.xls', conteudo: '<base64>' }, desmarcados: [3], funcionarios: { '4': 27 } } } */
+    holerite.analisarImportacao(req, res);
+});
+
+/* POST importar */
+router.post('/importacao', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Financeiro - Holerites'] */
+    /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+    /* #swagger.description = `Importa os holerites do arquivo da folha, tudo ou nada: mesmo corpo da prévia mais a <code>conferencia</code> devolvida por ela. Se algo mudou desde a prévia, 409 com <code>refazer_previa</code>. Código da folha sem ligação com o SAX recusa a importação (422). Holerite digitado à mão ou com pagamento gerado nunca é substituído. Exige a permissão 138.02 (e a 138.04 com <code>existentes: "substituir"</code>).` */
+    /* #swagger.parameters['body'] = { in: 'body', schema: { sistema: 1, competencia: '06/2026', decimo: false, existentes: 'pular', arquivo: { nome: 'folha.xls', conteudo: '<base64>' }, desmarcados: [], funcionarios: {}, conferencia: '<da prévia>' } } */
+    holerite.importar(req, res);
 });
 
 /* GET holerite */

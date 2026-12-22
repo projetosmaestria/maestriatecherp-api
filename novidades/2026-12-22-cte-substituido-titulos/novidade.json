@@ -1,0 +1,11 @@
+{
+  "titulo": "Títulos do CT-e substituído",
+  "descricao": "Ao substituir um CT-e, o recebimento do original continuava em aberto e o frete podia ser cobrado duas vezes.\nAgora, quando a SEFAZ autoriza o CT-e de substituição, a tela mostra os títulos em aberto do original e pergunta se quer cancelar.\nPara decidir depois, clique em \"Agora não\": o botão \"Cancelar títulos do CT-e substituído\" fica nos dados do CT-e de substituição.\nTítulo já recebido ou com boleto registrado no banco não é cancelado: a tela mostra quais são para resolver no financeiro.\nOnde fica: Venda e Faturamento > Faturamento > CT-e.\nPermissão: 033.03 (Cancelar).",
+  "modulo": 1,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-cadastro-de-ct-e/",
+  "imagens": [
+    "1.png"
+  ]
+}

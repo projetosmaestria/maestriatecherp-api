@@ -5,7 +5,7 @@ const { monitor, acesso, exportacao } = require('../../services/fiscal/monitor_c
  * (sem o JWT de empresa), como o Atualizar banco.
  *
  *   POST /monitor_cbs/entrar              { email, senha } do Acesso restrito → { chave } (12 h); cada entrada fica no log
- *   GET  /monitor_cbs                     header x-chave-monitor; ?atualizar=1 ignora o cache; ?texto= e ?situacao=
+ *   GET  /monitor_cbs                     header x-chave-monitor; ?atualizar=1 ignora o cache; ?texto=, ?situacao= e ?contratada=N
  *   GET  /monitor_cbs/exportar/:formato   xlsx ou csv (header x-chave-monitor ou ?chave=), com os mesmos filtros
  */
 
@@ -29,7 +29,7 @@ function erro(res, e, contexto) {
 	return res.status(500).json({ message: 'Não foi possível montar o Monitor da CBS agora. Tente novamente.' });
 }
 
-const filtros = (q = {}) => ({ texto: String(q.texto || '').slice(0, 100), situacao: String(q.situacao || '').slice(0, 200) });
+const filtros = (q = {}) => ({ texto: String(q.texto || '').slice(0, 100), situacao: String(q.situacao || '').slice(0, 200), contratada: String(q.contratada || '').slice(0, 1) });
 const sim = (v) => ['1', 'S', 'true'].includes(String(v || ''));
 
 module.exports.entrar = async function (req, res) {

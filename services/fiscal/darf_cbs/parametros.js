@@ -7,7 +7,7 @@ const bancoEmpresa = require('../../../utils/banco_empresa');
  *   fornecedor_receita  fornecedores com a raiz de CNPJ da Receita Federal (00.394.460), ativos
  *   plano_financeiro    contas do plano financeiro que recebem lançamento (TIPO 'O'), ativas
  *   centro_custo        centros de custo ativos
- *   forma_pagamento     tipos de recebimento/pagamento ativos (tip_rece) da empresa ou de todas
+ *   forma_pagamento     tipos de recebimento/pagamento ativos (tip_rece) da empresa ou de todas (também no "Shopping")
  * E pelos Parâmetros do sistema (assunto "Shopping"):
  *   servico             serviços ativos (cad_serv)
  *   cliente             cliente do cadastro: a lista é grande demais, então a API manda só o gravado e a tela escolhe

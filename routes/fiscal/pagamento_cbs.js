@@ -30,7 +30,7 @@ router.get('/buscas', verificarjwt, (req, res) => {
 });
 router.post('/buscar', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Fiscal - Pagamentos de CBS']
-	   #swagger.description = 'Pede à Receita os pagamentos e os recolhimentos da raiz do CNPJ { base, api? (PAGAMENTOS ou RECOLHIMENTOS; sem api, as duas) }. Cada API tem a sua cota de 4 por dia. Devolve { buscas: [{ api, id, segundos }], erros: [{ api, mensagem }] }. Exige 1063.02.' */
+	   #swagger.description = 'Pede à Receita os pagamentos e os recolhimentos da raiz do CNPJ { base, api? (PAGAMENTOS ou RECOLHIMENTOS; sem api, as duas) }. Cada API tem a sua cota de 4 por dia. Devolve { buscas: [{ api, id, segundos }], erros: [{ api, mensagem }] }. Sem a Apuração assistida da CBS contratada para a raiz, 403 com licenca: false (503 com licenca_indisponivel quando a Xkey não respondeu). Exige 1063.02.' */
 	pagamentos.buscar(req, res);
 });
 router.post('/buscar/:id/verificar', verificarjwt, (req, res) => {

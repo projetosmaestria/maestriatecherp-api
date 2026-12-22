@@ -95,6 +95,7 @@ const USOS = () => [
 	{ nome: 'cobrança(s) Pix de conta a receber', sql: contar(`${FINANCEIRO}.conta_receber_pix`, ['PIX_TIPO_RECEBIMENTO_ID']) },
 	{ nome: 'antecipação(ões) de cartão', sql: contar(`${FINANCEIRO}.antec_cartao`, ['TIPO_PAG', 'TIPO_PAGAMENTO_DESMEMBRAMENTO']) },
 	{ nome: 'parcela(s) de locação', sql: contar(`${PRINCIPAL}.ordens_locacao_parcelas`, ['TIPO_RECEBIMENTO_ID']) },
+	{ nome: 'ordem(ns) de chamada de capital do Shopping', sql: contar(`${PRINCIPAL}.shp_ordens_chamadacap`, ['ID_TIPRECE']) },
 	{ nome: 'comissão(ões) de nota', sql: contar(`${PRINCIPAL}.comis_nf`, ['TIPO_RECEBIMENTO_ID']) },
 	{ nome: 'contrato(s)', sql: contar(`${PRINCIPAL}.contratos`, ['TIPO_RECEB']) },
 	{ nome: 'taxa(s) de forma de pagamento', sql: contar('tiporec_fpgto', ['TIPO_REC']) },

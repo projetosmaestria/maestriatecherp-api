@@ -352,4 +352,8 @@ async function estornarExtra(id, { filtroFilial = '' } = {}) {
 	});
 }
 
-module.exports = { faturar, estornar, opcoesExtra, faturarExtras, estornarExtra, descrever, br };
+module.exports = {
+	faturar, estornar, opcoesExtra, faturarExtras, estornarExtra, descrever, br,
+	// usados também pela chamada de capital (shp_chamada_capital.js)
+	impedimentos, barrar, apagarTitulos,
+};

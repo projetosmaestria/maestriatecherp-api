@@ -576,6 +576,6 @@ async function resumo(id, { filtroFilial = '', verNotas = false, verTitulos = fa
 
 module.exports = {
 	ErroOrdem, TIPOS, SITUACOES, codigoReal, listar, ler: lerOuFalhar, opcoesDaEmpresa, incluir, alterar, excluir, gerarPrevia, lerPrevia, resumo, descrever, br, fmt,
-	// usados pelo definitivo (shp_ordem_faturamento.js)
-	base: { consultar, executar, inserir, inserirVarias, PUB, FIN, int, txt, hoje, dataIso, invalido, travarOrdem, notasDaOrdem, apagarPrevia, linhasGravadas, conferirPrevia, preencherCfop, listaCfop, clientes, empresaDaNota, buscadorCfop, problemasDaNota, boxesDaOrdem },
+	// usados pelo definitivo (shp_ordem_faturamento.js) e pela chamada de capital (shp_chamada_capital.js)
+	base: { codificar, escaparLike, centavos, nomesDosPlanos, consultar, executar, inserir, inserirVarias, PUB, FIN, int, txt, hoje, dataIso, invalido, travarOrdem, notasDaOrdem, apagarPrevia, linhasGravadas, conferirPrevia, preencherCfop, listaCfop, clientes, empresaDaNota, buscadorCfop, problemasDaNota, boxesDaOrdem },
 };

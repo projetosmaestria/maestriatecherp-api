@@ -16,7 +16,9 @@
  *   - credencial da CBS (services/fiscal/credencial_cbs, docs/fiscal/credencial_cbs.md), só com o script_credencial_cbs.sql:
  *     às 08:00 o aviso da validade da credencial (15 dias antes) e, na conferência de 5 minutos, o andamento das
  *     validações da integração que nenhum processo está conduzindo.
- * A chamada à Receita ainda exige CBS_LIBERADO=S (credito_ibscbs/cliente.js). A busca manual funciona sem esta rotina.
+ * A chamada à Receita ainda exige CBS_LIBERADO=S (credito_ibscbs/cliente.js) e o contrato da Apuração CBS da raiz
+ * (credito_ibscbs/licenca.js): raiz sem contrato fica fora das buscas automáticas, da nova tentativa e dos avisos de
+ * lacuna, em silêncio. A conferência das solicitações já feitas segue. A busca manual funciona sem esta rotina.
  */
 
 const TAREFAS = [
@@ -46,6 +48,7 @@ async function rodadaBusca() {
 	for (const c of await configuracao.listar(null)) {
 		const t = configuracao.paraTela(c);
 		if (!t.agendado || !t.possui_credencial) continue;
+		if (!(await require('../credito_ibscbs/licenca').contratada(c.base))) { console.log(`[débitos CBS] busca diária pulada: raiz ${c.base} sem contrato da Apuração CBS`); continue; }
 		try { resultados.push({ base: c.base, ...(await receita.solicitar(c.base, { origem: 'AUTOMATICA' })) }); } catch (e) {
 			resultados.push({ base: c.base, erro: e.message });
 			console.error('[débitos CBS] busca diária:', e.message);
@@ -64,6 +67,7 @@ async function rodadaPagamentos() {
 	for (const c of await configuracao.listar(null)) {
 		const t = configuracao.paraTela(c);
 		if (!t.agendado || !t.possui_credencial) continue;
+		if (!(await require('../credito_ibscbs/licenca').contratada(c.base))) { console.log(`[pagamentos CBS] busca diária pulada: raiz ${c.base} sem contrato da Apuração CBS`); continue; }
 		try {
 			const r = await pagamentos.receita.solicitar(c.base, { origem: 'AUTOMATICA' });
 			resultados.push({ base: c.base, ...r });
