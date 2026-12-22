@@ -249,6 +249,10 @@ porta 3049, subido por `subir.sh`) e com a venda sem conexão ligada; estações
 offline) e `CAIXA-TESTE-04` (não fiscal, série 3), as duas no caixa 1. No SAX Separação, rode com `COMPUTERNAME=CAIXA-TESTE-01`
 para usar a estação de NFC-e. Reexecutável; `node demo/dados/pdv.js --limpar` desfaz.
 
+**Cadastro de CT-e** (`demo/dados/cte_cadastro.js`; tela Vendas > CT-e > Novo CT-e): transações 57 (gera financeiro, filiais 1 e 2) e 58
+(sem financeiro, filial 2), série 36 da filial 1, RNTRC em `param_cte`, regras de CFOP (352, 353 e 932), serviços de frete e regras
+de ICMS (PR → PR 12%, PR → outras com redução, Simples na filial 2), PIS/COFINS e IBS/CBS do CT-e. Pode rodar de novo.
+
 **CT-e pelo SysNF** (`demo/dados/cte_emissao.js`; tela Vendas > CT-e): a filial 2 (Exemplo Londrina) emite CT-e rodoviário pelo
 SysNF em homologação, com a série 57 e o RNTRC fictício, e doze CT-e: 501 e 504 a 506 prontos para transmitir (o 504 com o
 tomador "outros"; o 505 com dois títulos em aberto, que o cancelamento exclui; o 506 com o título recebido, que impede o

@@ -27,6 +27,18 @@ A emissão, o cancelamento, a carta de correção, o e-mail, o XML e a transmiss
 - **6.2**: complemento, substituto, subcontratação, redespacho e XML de CT-e.
 - **6.3**: CT-e em lote a partir das notas.
 
+## Etapa 6.1 entregue (22/12/2026)
+
+- API: `services/vendas/cte_cadastro/` (`tabelas`, `regras`, `impostos`, `origem`, `consulta`, `gravacao`, `auditoria`), `controllers/vendas/cte_cadastro.js` e as rotas `/consulta_cte/cadastro/*`, `POST /consulta_cte`, `GET /consulta_cte/:id/edicao` e `PUT /consulta_cte/:id`.
+- Tela: `general/cte_consultation/create`, `edit/:id` e `view/:id` no SAX Web (página única, `form/*.js`).
+- Banco: `scripts_banco/script_cte_cadastro.sql` (versão 4.4.5.9). Permissão 1065 - Cadastro de CT-e (.01 Incluir, .02 Alterar); visualizar segue a 033.01.
+- Escolhas da implementação:
+  - Regra de ICMS com CST 20 e incidência abaixo de 100 (jeito antigo de cadastrar a redução) grava a redução em `PERC_REDUCAO_BC`. Nos demais CST com incidência parcial, o XML sai com `vBC` já multiplicado pela incidência, para `vBC × pICMS = vICMS`.
+  - Sem regra, vale o digitado; sem regra de IBS/CBS, o CT-e vai sem o grupo.
+  - Expedidor e recebedor são fornecedores: para serem o tomador, precisam existir também como cliente, com o mesmo CNPJ/CPF.
+  - CT-e rejeitado mantém o número. Na alteração, os títulos em aberto são excluídos e refeitos.
+- A confirmar com o fiscal: a UF de origem das regras é a do início da prestação (decisão 9).
+
 ## Correções antecipadas (22/12/2026)
 
 - **Unidade da carga na transmissão** (parte da decisão 7): `unidadeDaCarga` em `services/fiscal/sysnf/cte_payload.js` converte as siglas conhecidas na hora de montar o CT-e, sem mudar o que está gravado. As demais viram pendência com o que fazer. O desktop transmite qualquer unidade fora das seis do leiaute como M3, sem aviso. A quantidade não é convertida, por isso metro, M2, caixa e siglas de sentido incerto não têm equivalência automática. A escolha na tela fica para a etapa 6.1.
