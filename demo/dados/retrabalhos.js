@@ -15,6 +15,8 @@
 //       grade: Produção, com OP de retrabalho gerada pela API (lote RET-<código>), apontada (2h30) e com material
 //              utilizado -> custos completos e exclusão bloqueada (409)
 //       porta de abrir: Fornecedor externo, com OP de retrabalho sem movimento (pode ser excluído)
+//   - portão basculante (OP original dos dados/ppcp.js, com quadro soldado semiacabado na estrutura): aberto e sem OP de
+//     retrabalho, para a janela "Gerar OP de retrabalho" mostrar a engenharia e escolher só o subproduto
 //   - compras e contas a pagar vinculadas à fachada (script_retrabalho_vinculos.sql): duas solicitações, um orçamento e um título
 //   - importação da planilha antiga pela API (simulação e gravação): PLAN-0001 (PVC-207, enviado) e PLAN-0002
 //     (PVC-203, aberto, sem data de abertura).
@@ -24,6 +26,7 @@ const zlib = require('zlib');
 const u = require('./util');
 
 const CUSTO_HORA = 78.5;
+const DESCRICAO_PORTAO = 'Solda do quadro do portão trincou no canto inferior: refazer só o quadro, o resto do portão está bom.';
 const CLASSIFICACOES_NOVAS = ['Fornecedor externo', 'Montagem em campo'];
 
 /** PNG liso (cor de fundo com uma faixa), para as fotos fictícias do retrabalho. */
@@ -125,7 +128,7 @@ async function limpar() {
 		}
 	}
 	const pedidos = (await u.sql(`SELECT CODIGO c FROM ${T('principal', 'cad_orca')} WHERE ID_INTERNA LIKE 'PVC-2%' OR ID_INTERNA LIKE 'OPD-10%'`)).map((l) => l.c);
-	const registros = await u.sql(`SELECT CODIGO c, OP_RETRABALHO op FROM ${T('principal', 'retrabalho')} WHERE ID_ORIGEM LIKE 'PLAN-%'${pedidos.length ? ' OR PEDIDO IN (?)' : ''}`, pedidos.length ? [pedidos] : []);
+	const registros = await u.sql(`SELECT CODIGO c, OP_RETRABALHO op FROM ${T('principal', 'retrabalho')} WHERE ID_ORIGEM LIKE 'PLAN-%' OR DESCRICAO = ?${pedidos.length ? ' OR PEDIDO IN (?)' : ''}`, pedidos.length ? [DESCRICAO_PORTAO, pedidos] : [DESCRICAO_PORTAO]);
 	const ops = [...new Set([
 		...registros.map((l) => l.op).filter(Boolean),
 		...(await u.sql(`SELECT CODIGO c FROM ${T('producao', 'producoes')} WHERE LOTE LIKE 'RET-%'`)).map((l) => l.c),
@@ -236,6 +239,11 @@ async function gerar(ctx) {
 		descricao: 'Fechadura do fornecedor veio com o cilindro invertido; trocar e regular a porta.',
 	});
 	const opPorta = (await u.api('POST', `/retrabalho/${r.porta}/gerar_op`, {})).op_retrabalho;
+
+	// Portão com subproduto fabricado (quadro soldado): sem OP de retrabalho, para escolher o item na engenharia
+	const [opPortao] = await u.sql(`SELECT o.CODIGO c FROM ${T('producao', 'producoes')} o JOIN ${T('publico', 'cad_prod')} p ON p.CODIGO = o.PRODUTO
+		WHERE p.DESCRICAO LIKE 'Portão basculante%' AND o.SITUACAO = 'A' ORDER BY o.CODIGO LIMIT 1`);
+	if (opPortao) r.portao = await criar({ op: opPortao.c, data_abertura: u.dia(0), data_ocorrencia: u.dia(-1), classificacao: classes['Produção'], descricao: DESCRICAO_PORTAO });
 
 	// Pedido da serralheria ligado a um projeto com movimento financeiro: custos completos no Painel do projeto
 	await u.sql(`UPDATE ${T('principal', 'cad_orca')} SET ID_PROJETO = (SELECT MAX(ID_PROJETO) FROM ${T('publico', 'projeto')} WHERE DESCRICAO LIKE '%Sarandi%')

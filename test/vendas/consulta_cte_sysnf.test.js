@@ -17,6 +17,7 @@ jest.mock('../../services/vendas/consulta_cte', () => {
 				return { id: 321, numero: 15, serie: '1', empresa: 1, situacao_nome: 'Não transmitido' };
 			}),
 		},
+		lote: { lerIds: jest.fn((v) => String(v).split(',').map(Number)), conferir: jest.fn(async () => ({ prontos: 1 })), divergencias: jest.fn(async () => ({ itens: [] })) },
 	};
 });
 jest.mock('../../services/fiscal/sysnf', () => {
@@ -227,4 +228,55 @@ test('recuperar XML: log só quando gravou; o código do erro chega à tela', as
 	const res = resposta();
 	await ctrl.recuperarXml(req(), res);
 	expect(res).toMatchObject({ statusCode: 404, corpo: { codigo: 'xml_nao_encontrado' } });
+});
+
+describe('operações em lote (471)', () => {
+	const servico = require('../../services/vendas/consulta_cte');
+	const sem = (codigo) => helper.verificarPermissao.mockImplementation(async (p) => p !== codigo);
+	const consulta = (operacao) => ({ ...req(), query: { ids: '321,322', operacao } });
+
+	test.each([
+		['471.01', 'conferirLote', 'consultar'], ['471.02', 'conferirLote', 'transmitir'], ['033.20', 'conferirLote', 'consultar'],
+		['471.01', 'divergenciasLote', ''], ['471.03', 'divergenciasLote', ''],
+	])('sem %s, %s (%s) responde 403 com o caminho', async (permissao, acao, operacao) => {
+		sem(permissao);
+		const res = resposta();
+		await ctrl[acao](consulta(operacao), res);
+		expect(res.statusCode).toBe(403);
+		expect(res.corpo.permissao).toBe(permissao);
+		if (permissao.startsWith('471')) expect(res.corpo.message).toMatch(/471 - Transmissão de NF em Lote/);
+		expect(servico.lote.conferir).not.toHaveBeenCalled();
+		expect(servico.lote.divergencias).not.toHaveBeenCalled();
+	});
+
+	test('consultar na SEFAZ em lote não exige 471.02', async () => {
+		sem('471.02');
+		const res = resposta();
+		await ctrl.conferirLote(consulta('consultar'), res);
+		expect(res.statusCode).toBe(200);
+		expect(servico.lote.conferir).toHaveBeenCalledWith([321, 322], 'consultar', expect.anything());
+	});
+
+	test('transmitir em lote sem 471.02: 403 e nada é enviado; a transmissão individual continua valendo', async () => {
+		sem('471.02');
+		const res = resposta();
+		await ctrl.transmitir({ ...req(), body: { lote: true } }, res);
+		expect(res.statusCode).toBe(403);
+		expect(sysnf.cte.emitir).not.toHaveBeenCalled();
+		sysnf.cte.emitir.mockResolvedValue({ situacao: 'A', chave_acesso: '4'.repeat(44), ambiente: 'homologacao' });
+		const individual = resposta();
+		await ctrl.transmitir(req(), individual);
+		expect(individual.statusCode).toBe(200);
+	});
+
+	test('transmitido em lote: sai assim no log e respeita "não enviar e-mail"', async () => {
+		sysnf.cte.emitir.mockResolvedValue({ situacao: 'A', chave_acesso: '4'.repeat(44), protocolo: '141', ambiente: 'homologacao' });
+		const res = resposta();
+		await ctrl.transmitir({ ...req(), body: { lote: true, email: false } }, res);
+		expect(res.corpo).toMatchObject({ situacao: 'A', email: null });
+		expect(auditoria.logDesktop.mock.calls[0][2]).toMatch(/^TRANSMISSÃO CTE EM LOTE PELO SYSNF: 1-000000015; AUTORIZADO/);
+		expect(sysnf.cteEmail.enviarAutomatico).not.toHaveBeenCalled();
+		await ctrl.transmitir({ ...req(), body: { lote: true } }, resposta());
+		expect(sysnf.cteEmail.enviarAutomatico).toHaveBeenCalledWith(321);
+	});
 });

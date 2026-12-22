@@ -18,6 +18,7 @@ const termo = require('../../services/ppcp/retrabalho_termo');
  *   GET    /retrabalho/:id, /:id/resumo, /:id/custos, /:id/anexos, /anexo/:anexoId   (1048.01)
  *   POST   /retrabalho (1048.02) · PUT /retrabalho/:id (1048.03) · PUT /retrabalho/:id/situacao (1048.08) · DELETE /retrabalho?ids= (1048.04)
  *   Situação só com 1048.08 (Alterar situação): sem ela, a inclusão grava sempre Aberto e a alteração não muda a situação (403).
+ *   GET    /retrabalho/:id/engenharia (1048.06): produto e subprodutos, para escolher de qual é a OP de retrabalho
  *   POST   /retrabalho/:id/gerar_op (1048.06) · POST /retrabalho/importar (1048.07)
  *   POST   /retrabalho/:id/anexos (1048.02 ou 1048.03) · DELETE /retrabalho/anexo/:anexoId (1048.03)
  *   Termo de entrega (services/ppcp/retrabalho_termo.js): GET /retrabalho/:id/termos e GET /retrabalho/termo/:termoId/pdf
@@ -289,8 +290,22 @@ function recusarOp(res, r, erro, nomeProduto) {
 }
 
 /**
+ * GET /retrabalho/:id/engenharia — a engenharia do produto do retrabalho (todos os níveis, em lista na ordem da árvore)
+ * e, em cada item, se pode ter OP (estrutura e roteiro) ou o motivo: a janela "Gerar OP de retrabalho" (1048.06).
+ */
+module.exports.engenharia = async function (req, res) {
+	try {
+		const r = await lerVisivel(req, res, req.params.id);
+		if (!r) return;
+		if (!r.produto) return res.status(422).json({ success: false, message: `O retrabalho ${r.codigo} não tem produto. Altere o retrabalho e escolha o item do pedido (ou a OP original).`, erros: ['O retrabalho não tem produto.'] });
+		res.json({ codigo: r.codigo, produto: r.produto, ...(await servico.engenharia(r.produto)) });
+	} catch (erro) { falha(res, erro, 'carregar a engenharia do produto'); }
+};
+
+/**
  * POST /retrabalho/:id/gerar_op — gera a OP de retrabalho pelo serviço oficial de OP (services/ppcp/ordem_producao.js,
- * com roteiro, componentes e operações do produto) e liga ao retrabalho (1048.06). Corpo opcional: { produto,
+ * com roteiro, componentes e operações do produto) e liga ao retrabalho (1048.06). Corpo opcional: { produto (o do
+ * retrabalho ou um subproduto da engenharia dele, em qualquer nível; outro = 422; padrão: o do retrabalho),
  * quantidade (padrão 1), roteiro_id, inicio (padrão agora), lote (padrão RET-<código>), previsao, responsavel, setor_acabado, componentes, operacoes, observacoes }. A OP não é ligada ao pedido (o
  * pedido já foi produzido; ligar mudaria a previsão de carregamento). Retrabalho aberto passa a "Em produção".
  * Com { verificar: true } só confere se a OP pode ser criada (nada é gravado): 200 { pode: true } ou 422 com os motivos.
@@ -303,10 +318,18 @@ module.exports.gerarOp = async function (req, res) {
 		const corpo = req.body || {};
 		const produto = servico.inteiro(corpo.produto) || r.produto;
 		if (!produto) return res.status(422).json({ success: false, message: `A OP de retrabalho do retrabalho ${r.codigo} não pode ser criada: o retrabalho não tem produto. Altere o retrabalho, escolha o item do pedido (ou a OP original) e gere a OP de novo.`, erros: ['O retrabalho não tem produto: altere o retrabalho, escolha o item do pedido (ou a OP original) e gere a OP de novo.'] });
-		const nomeProduto = Number(produto) === Number(r.produto) && r.produto_descricao ? `${produto} - ${r.produto_descricao}` : String(produto);
 		const ordem = require('../../services/ppcp/ordem_producao');
+		// OP só de um subproduto: precisa estar na engenharia do produto do retrabalho (que continua o mesmo no registro)
+		const subproduto = !!r.produto && Number(produto) !== Number(r.produto);
+		const principal = `${r.produto} - ${r.produto_descricao || ''}`;
+		if (subproduto && !(await ordem.produtoNaEstrutura(r.produto, produto))) {
+			const motivo = `O produto ${produto} não faz parte da engenharia do produto ${principal}. Escolha o produto do retrabalho ou um subproduto dele.`;
+			return res.status(422).json({ success: false, message: `A OP de retrabalho do retrabalho ${r.codigo} não pode ser criada: ${motivo}`, erros: [motivo] });
+		}
+		const descricaoProduto = Number(produto) === Number(r.produto) ? r.produto_descricao : await servico.nomeProduto(produto);
+		const nomeProduto = descricaoProduto ? `${produto} - ${descricaoProduto}` : String(produto);
 		const observacoes = [`Retrabalho ${r.codigo}${r.pedido_numero ? ` - pedido ${r.pedido_numero}` : ''}${r.cliente_nome ? ` - ${r.cliente_apelido || r.cliente_nome}` : ''}`,
-			r.classificacao_nome ? `Classificação: ${r.classificacao_nome}` : '', servico.texto(corpo.observacoes) || r.descricao].filter(Boolean).join('\n').slice(0, 2000);
+			subproduto ? `Subproduto de ${principal}` : '', r.classificacao_nome ? `Classificação: ${r.classificacao_nome}` : '', servico.texto(corpo.observacoes) || r.descricao].filter(Boolean).join('\n').slice(0, 2000);
 		const entrada = {
 			produto, quantidade: corpo.quantidade === undefined || corpo.quantidade === '' ? 1 : corpo.quantidade, filial: r.filial,
 			roteiro_id: corpo.roteiro_id, inicio: corpo.inicio || servico.agora(), previsao: corpo.previsao, responsavel: corpo.responsavel, setor_acabado: corpo.setor_acabado, componentes: corpo.componentes, operacoes: corpo.operacoes,
@@ -332,8 +355,8 @@ module.exports.gerarOp = async function (req, res) {
 		await servico.executar(`UPDATE ${P}_principal.retrabalho SET OP_RETRABALHO = :op, SITUACAO = IF(SITUACAO = 'A', 'P', SITUACAO), ALTERADO_POR = :usuario, ALTERADO_EM = :agora
 			WHERE CODIGO = :codigo AND OP_RETRABALHO = 0`, { op: criada.codigo, usuario: Number(req.userId) || 0, agora: servico.agora(), codigo: r.codigo });
 		const depois = await servico.carregar(r.codigo);
-		await auditoria.registrar(req, { ...LOG, registroId: r.codigo, acao: 'A', antes: servico.paraLog(r), depois: servico.paraLog(depois), descricao: `Retrabalho ${r.codigo}: OP de retrabalho ${criada.codigo} gerada` });
-		res.status(201).json({ success: true, codigo: r.codigo, op_retrabalho: criada.codigo, cod_producao: criada.codProducao, message: `OP de retrabalho ${criada.codigo} gerada para o retrabalho ${r.codigo}.`, retrabalho: depois });
+		await auditoria.registrar(req, { ...LOG, registroId: r.codigo, acao: 'A', antes: servico.paraLog(r), depois: servico.paraLog(depois), descricao: `Retrabalho ${r.codigo}: OP de retrabalho ${criada.codigo} gerada${subproduto ? ` só do subproduto ${nomeProduto}` : ''}` });
+		res.status(201).json({ success: true, codigo: r.codigo, op_retrabalho: criada.codigo, cod_producao: criada.codProducao, produto: Number(produto), message: `OP de retrabalho ${criada.codigo} gerada para o retrabalho ${r.codigo}${subproduto ? `, só do subproduto ${nomeProduto}` : ''}.`, retrabalho: depois });
 	} catch (erro) { falha(res, erro, 'gerar a OP de retrabalho'); }
 };
 

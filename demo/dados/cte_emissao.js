@@ -1,5 +1,5 @@
 // Emissão de CT-e pelo SysNF (Consulta CTE): a filial 2 (Exemplo Londrina, Simples Nacional) emite CT-e rodoviário pelo
-// SysNF (SYSNF_TIPOS com "cte"), com série 57, parâmetros de CT-e (RNTRC) e de NF-e (ambiente de homologação) e sete
+// SysNF (SYSNF_TIPOS com "cte"), com série 57, parâmetros de CT-e (RNTRC) e de NF-e (ambiente de homologação) e doze
 // CT-e fictícios:
 //   - 501 pronto para transmitir (Edificações Vale Norte, Maringá -> Elétrica Faísca, Londrina; NF-e do remetente);
 //   - 502 com pendências (sem produto predominante, sem carga e com a soma dos componentes diferente do total), para a
@@ -8,7 +8,8 @@
 //   - 504 pronto, com o tomador "outros" (Pinturas Arco-Íris, Arapongas);
 //   - 505 pronto, com duas parcelas e os títulos em aberto (o cancelamento os exclui);
 //   - 506 pronto, com o título já recebido (impede o cancelamento);
-//   - 507 autorizado antes pelo desktop, sem o XML guardado (impede o e-mail até "Recuperar XML", que pede o arquivo).
+//   - 507 autorizado antes pelo desktop, sem o XML guardado (impede o e-mail até "Recuperar XML", que pede o arquivo);
+//   - 508 a 511 prontos, para a transmissão em lote, e 512 com pendências, que fica de fora do lote.
 // A filial 2 envia e-mail pelo SMTP de teste (127.0.0.1:2525, sem autenticação: nada sai da máquina).
 // O SysNF da filial 2 é o do endereço PORTA_SYSNF_CTE (padrão: o simulador da porta 3049). Reexecutável: os CT-e são
 // achados pela série e pelo número, a série pelo modelo e os parâmetros pela filial.
@@ -126,6 +127,12 @@ async function gerar(ctx) {
       CHAVE_CTE: chave('41', aamm, '11222333000262', '57', 1, 507, 40715523), PROTOCOLO_CTE: 141260000000507, ULT_MOTIVO_CTE: '100 - Autorizado o uso do CT-e' },
       composicao: [['Frete peso', 610]], carga: [[720, 'KG', 'PESO BRUTO']],
       documentos: [{ CHAVE_NFE: chave('41', aamm, '59187242000189', '55', 1, 18480, 31845210), NUMERO_DOC: '18480', TOTAL_NOTA: 8120 }] },
+    // Lote: [número, total, carga, peso, produto, nota]
+    ...[[508, 430, 5210, 380, 'Disjuntores e quadros', 18491], [509, 975, 14300, 1620, 'Eletrodutos', 18492], [510, 520, 6890, 510, 'Lâmpadas LED', 18493],
+      [511, 1260, 21750, 2380, 'Cabos de alumínio', 18494], [512, 700, 9900, 0, '', 18495]].map(([numero, total, carga, peso, produto, nota]) => ({
+      numero, dados: { TOTAL_PRESTACAO_SERVICO: total, TOTAL_RECEBER: total, TOTAL_CARGA: carga, PRODUTO_PREDOMINANTE: produto },
+      composicao: [['Frete peso', total]], carga: peso ? [[peso, 'KG', 'PESO BRUTO']] : [],
+      documentos: [{ CHAVE_NFE: chave('41', aamm, '59187242000189', '55', 1, nota, 31845000 + numero), NUMERO_DOC: String(nota), TOTAL_NOTA: carga }] })),
   ];
 
   for (const cte of ctes) {

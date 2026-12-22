@@ -1,3 +1,4 @@
+const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const filiais = require('../../utils/filiais_usuario');
 const { criarTela } = require('./rota_tela');
@@ -10,11 +11,13 @@ const sysnf = require('../../services/fiscal/sysnf');
  *
  *   GET    /consulta_cte/opcoes        empresas, séries, transações, situações e o período inicial
  *   GET    /consulta_cte               lista (texto, empresa, de, ate, transacao, serie, cancelamento, situacoes, ordem, offset, limit)
+ *   GET    /consulta_cte/lote/conferir      confere os CT-e marcados { ids, operacao: transmitir|consultar|recuperar_xml }
+ *   GET    /consulta_cte/lote/divergencias  o que impede transmitir cada CT-e marcado { ids }
  *   GET    /consulta_cte/:id           detalhe com as abas do desktop e o que impede excluir
  *   GET    /consulta_cte/:id/xml       XML do CT-e (tipo=carta: o da carta de correção; tipo=cancelamento: o do cancelamento)
  *   DELETE /consulta_cte/:id           exclui o CT-e não transmitido ou rejeitado
  *   GET    /consulta_cte/:id/previa_emissao   pendências do cadastro antes de transmitir (SysNF)
- *   POST   /consulta_cte/:id/transmitir       transmite o CT-e pelo SysNF
+ *   POST   /consulta_cte/:id/transmitir       transmite o CT-e pelo SysNF { lote, email } (opcionais)
  *   POST   /consulta_cte/:id/consultar_sefaz  consulta a situação na SEFAZ e atualiza o CT-e
  *   GET    /consulta_cte/:id/dacte            DACTE em PDF
  *   GET    /consulta_cte/:id/cancelamento     o que impede cancelar e os títulos que serão excluídos
@@ -29,10 +32,11 @@ const sysnf = require('../../services/fiscal/sysnf');
  * btnExcluir; 033.22 mostra o total de registros; transmitir e consultar na SEFAZ exigem 033.20 (como o desktop) e o DACTE
  * 033.02 (btnImprimir), assim como o PDF da carta. O desktop não confere permissão no cancelamento nem na carta; aqui o
  * cancelamento exige 033.03 (Cancelar (Saída)) e a carta, o e-mail e a
- * recuperação do XML 033.20 (a mesma do e-mail da NF-e). Só os CT-e das empresas liberadas ao usuário.
+ * recuperação do XML 033.20 (a mesma do e-mail da NF-e). As operações em lote pedem também a
+ * 471 - Transmissão de NF em Lote: .01 para abrir, .02 para transmitir e .03 para a relação de divergências. Só os CT-e das empresas liberadas ao usuário.
  */
 
-const { PERMISSOES, NOMES_PERMISSOES } = servico.tabelas;
+const { PERMISSOES, NOMES_PERMISSOES, PERMISSOES_LOTE, NOMES_PERMISSOES_LOTE } = servico.tabelas;
 const tela = criarTela({
 	nome: 'Consulta CTE',
 	caminho: 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; 033 - Faturamento - Consultas',
@@ -41,6 +45,19 @@ const tela = criarTela({
 	usuarioDaTela: async (codigo, pode) => ({ codigo: Number(codigo) || 0, pode }),
 	acessar: 'consultar os CT-e',
 });
+
+/** Permissões do lote (471): true quando já respondeu 403 com o caminho da que falta. */
+async function semPermissaoLote(req, res, permissoes, acao) {
+	for (const p of permissoes) {
+		if (await helper.verificarPermissao(p, req.userId)) continue;
+		res.status(403).json({
+			message: `Você não tem permissão para ${acao}.<br><br><b>Solicite a um supervisor a liberação no caminho:</b><br><small>Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Faturamento &gt; 471 - Transmissão de NF em Lote &gt; Marcar ${NOMES_PERMISSOES_LOTE[p]} (${p})</small>`,
+			permissao: p,
+		});
+		return true;
+	}
+	return false;
+}
 
 const contexto = async (req) => ({ filiais: await filiais.condicao(req, 'c.LIG_ID_FILIAL'), filiaisEmpresa: await filiais.condicao(req, 'e.FILIAL') });
 const podeDe = (u) => ({
@@ -112,22 +129,26 @@ module.exports.previaEmissao = tela.rota('conferir o CT-e antes de transmitir', 
 });
 
 module.exports.transmitir = tela.rota('transmitir o CT-e', { exige: 'transmitir', acao: 'transmitir CT-e' }, async (req, res) => {
+	const corpo = req.body || {};
+	const lote = corpo.lote === true;
+	if (lote && await semPermissaoLote(req, res, [PERMISSOES_LOTE.acessar, PERMISSOES_LOTE.transmitir], 'transmitir CT-e em lote')) return undefined;
+	const titulo = lote ? 'TRANSMISSÃO CTE EM LOTE PELO SYSNF' : 'TRANSMISSÃO DE CT-e PELO SYSNF';
 	const c = await servico.consulta.lerCte(req.params.id, await contexto(req));
 	try {
 		const r = await sysnf.cte.emitir(c.id);
-		await auditoria.logDesktop(req, '5', `TRANSMISSÃO DE CT-e PELO SYSNF: ${rotulo(c)}; AUTORIZADO; Chave: ${r.chave_acesso}; Protocolo: ${r.protocolo || ''}; Ambiente: ${r.ambiente === 'producao' ? 'Produção' : 'Homologação'}`);
+		await auditoria.logDesktop(req, '5', `${titulo}: ${rotulo(c)}; AUTORIZADO; Chave: ${r.chave_acesso}; Protocolo: ${r.protocolo || ''}; Ambiente: ${r.ambiente === 'producao' ? 'Produção' : 'Homologação'}`);
 		await auditoria.registrar(req, {
 			tabela: 'cad_cte', entidade: 'CT-e', registroId: c.id, acao: 'A',
 			antes: { situacao: c.situacao_nome }, depois: { situacao: 'Autorizado', chave: r.chave_acesso, protocolo: r.protocolo || '' },
-			rotulos: { situacao: 'Situação', chave: 'Chave de acesso', protocolo: 'Protocolo' }, descricao: `CT-e ${rotulo(c)} transmitido e autorizado`,
+			rotulos: { situacao: 'Situação', chave: 'Chave de acesso', protocolo: 'Protocolo' }, descricao: `CT-e ${rotulo(c)} transmitido${lote ? ' em lote' : ''} e autorizado`,
 		});
-		// Como o desktop: e-mail ao tomador depois de autorizar, se a empresa usa (a falha não desfaz a autorização)
-		const email = await sysnf.cteEmail.enviarAutomatico(c.id);
+		// Como o desktop: e-mail ao tomador depois de autorizar, se a empresa usa (a falha não desfaz a autorização) e o lote não desmarcou
+		const email = corpo.email === false ? null : await sysnf.cteEmail.enviarAutomatico(c.id);
 		if (email && !email.erro) await registrarEmail(req, c, email, 'ENVIO AUTOMÁTICO');
 		else if (email) await auditoria.logDesktop(req, '5', `ENVIO AUTOMÁTICO DO E-MAIL DO XML/PDF DO CTE - ${rotulo(c)}; NÃO ENVIADO; ${email.erro.slice(0, 500)}`);
 		return res.json({ ...r, email });
 	} catch (e) {
-		if (e && e.situacao) await auditoria.logDesktop(req, '5', `TRANSMISSÃO DE CT-e PELO SYSNF: ${rotulo(c)}; Situação: ${sysnf.cte.SITUACOES[e.situacao] || e.situacao}; ${String(e.message || '').slice(0, 600)}`);
+		if (e && e.situacao) await auditoria.logDesktop(req, '5', `${titulo}: ${rotulo(c)}; Situação: ${sysnf.cte.SITUACOES[e.situacao] || e.situacao}; ${String(e.message || '').slice(0, 600)}`);
 		return responderSysnf(res, e);
 	}
 });
@@ -146,6 +167,20 @@ module.exports.consultarSefaz = tela.rota('consultar o CT-e na SEFAZ', { exige: 
 		}
 		return res.json(r);
 	} catch (e) { return responderSysnf(res, e); }
+});
+
+// ------------------------------------------------------------------ operações em lote (471)
+
+module.exports.conferirLote = tela.rota('conferir os CT-e marcados', { exige: 'transmitir', acao: 'usar as operações em lote de CT-e' }, async (req, res) => {
+	const transmitir = req.query.operacao === 'transmitir';
+	const exigidas = transmitir ? [PERMISSOES_LOTE.acessar, PERMISSOES_LOTE.transmitir] : [PERMISSOES_LOTE.acessar];
+	if (await semPermissaoLote(req, res, exigidas, transmitir ? 'transmitir CT-e em lote' : 'usar as operações em lote de CT-e')) return undefined;
+	return res.json(await servico.lote.conferir(servico.lote.lerIds(req.query.ids), String(req.query.operacao || ''), await contexto(req)));
+});
+
+module.exports.divergenciasLote = tela.rota('gerar a relação de divergências', {}, async (req, res) => {
+	if (await semPermissaoLote(req, res, [PERMISSOES_LOTE.acessar, PERMISSOES_LOTE.relatorio], 'emitir a relação de divergências dos CT-e')) return undefined;
+	return res.json(await servico.lote.divergencias(servico.lote.lerIds(req.query.ids), await contexto(req)));
 });
 
 module.exports.dacte = tela.rota('gerar o DACTE', { exige: 'dacte', acao: 'imprimir o DACTE' }, async (req, res) => {

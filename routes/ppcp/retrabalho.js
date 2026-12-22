@@ -203,10 +203,15 @@ router.post('/:id/termo', verificarjwt, exigir('1048.09'), (req, res) => {
 	/* #swagger.parameters['body'] = { in: 'body', schema: { forma: 'X', data_entrega: '2026-12-15', hora_entrega: '14:30', responsavel: 'Carlos Souza', documento: '', observacao: '', celular: '(48) 99999-9999' } } */
 	c.criarTermo(req, res);
 });
+router.get('/:id/engenharia', verificarjwt, exigir('1048.06'), (req, res) => {
+	/* #swagger.tags = ['PPCP'] */
+	/* #swagger.description = `Engenharia do produto do retrabalho, para escolher de qual item é a OP de retrabalho: { codigo, produto, truncado, itens }. <code>itens</code> vem na ordem da árvore (o produto do retrabalho no nível 0, até 10 níveis): indice, pai (índice do item acima), nivel, produto, descricao, unidade, fracionavel, quantidade (por unidade do item acima), quantidade_total (por unidade do produto do retrabalho), tem_estrutura, tem_roteiro, pode_op e motivo (Sem estrutura, Sem roteiro, Inativo). 422 se o retrabalho não tem produto.` */
+	c.engenharia(req, res);
+});
 router.post('/:id/gerar_op', verificarjwt, exigir('1048.06'), (req, res) => {
 	/* #swagger.tags = ['PPCP'] */
-	/* #swagger.description = `Gera a OP de retrabalho pelo serviço oficial de OP (produto do retrabalho, quantidade 1, empresa do retrabalho) e a liga ao registro. Com verificar: true só confere se a OP pode ser criada, sem gravar (200 com pode: true). Recusa: 422 com o motivo em message e a lista em erros (ex.: produto sem roteiro de produção ou sem estrutura, com o caminho do cadastro).` */
-	/* #swagger.parameters['body'] = { in: 'body', schema: { quantidade: 1, verificar: false } } */
+	/* #swagger.description = `Gera a OP de retrabalho pelo serviço oficial de OP (quantidade 1, empresa do retrabalho) e a liga ao registro. <code>produto</code> (opcional): o do retrabalho (padrão) ou um subproduto da engenharia dele, em qualquer nível (GET /retrabalho/:id/engenharia); a OP sai só desse item, com o roteiro e a estrutura dele, e produto fora da engenharia responde 422. Com verificar: true só confere se a OP pode ser criada, sem gravar (200 com pode: true). Recusa: 422 com o motivo em message e a lista em erros (ex.: produto sem roteiro de produção ou sem estrutura, com o caminho do cadastro).` */
+	/* #swagger.parameters['body'] = { in: 'body', schema: { produto: 143, quantidade: 1, verificar: false } } */
 	c.gerarOp(req, res);
 });
 router.put('/:id/situacao', verificarjwt, exigir('1048.08'), (req, res) => {

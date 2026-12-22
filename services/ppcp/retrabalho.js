@@ -693,9 +693,86 @@ function paraLog(r, listaAnexos) {
 	};
 }
 
+/* ---------------------------------------------------------------- engenharia (OP de retrabalho de um subproduto) */
+
+const NIVEIS_ENGENHARIA = 10; // como a estrutura do produto e o Gerador de OPs
+const LIMITE_ENGENHARIA = 2000;
+
+/** Por que o produto não pode ter OP ('' = pode): inativo, sem estrutura ou sem roteiro (o serviço de OP recusaria). */
+function motivoSemOp({ existe = true, ativo, tem_estrutura: estrutura, tem_roteiro: roteiro }) {
+	if (!existe) return 'Produto não encontrado';
+	if (ativo === 'N') return 'Inativo';
+	if (!estrutura) return 'Sem estrutura';
+	return roteiro ? '' : 'Sem roteiro';
+}
+
+/**
+ * Engenharia do produto em lista, na ordem da árvore (o produto na posição 0, nível 0). Cada item: { indice, pai (índice),
+ * nivel, produto, descricao, unidade, fracionavel, quantidade (por unidade do pai), quantidade_total (por unidade do
+ * produto principal), tem_estrutura, tem_roteiro, pode_op, motivo, ciclo }. Função pura: `filhos` (Map produto →
+ * [{ produto, quantidade }]), `info` (Map produto → cadastro) e `comRoteiro` (Set). Produto que se repete no próprio caminho não reabre.
+ */
+function montarEngenharia(raiz, { filhos, info, comRoteiro }) {
+	const itens = [];
+	let truncado = false;
+	const abrir = (produto, pai, nivel, quantidade, total, caminho) => {
+		if (itens.length >= LIMITE_ENGENHARIA) { truncado = true; return; }
+		const p = info.get(produto);
+		const componentes = filhos.get(produto) || [];
+		const dados = { existe: !!p, ativo: p && p.ativo === 'N' ? 'N' : 'S', tem_estrutura: componentes.length > 0, tem_roteiro: comRoteiro.has(produto) };
+		const motivo = motivoSemOp(dados);
+		const ciclo = caminho.includes(produto);
+		const indice = itens.length;
+		itens.push({
+			indice, pai, nivel, produto, descricao: (p && p.descricao) || `Produto ${produto}`, unidade: (p && p.unidade) || '', fracionavel: p && p.fracionavel === 'N' ? 'N' : 'S',
+			quantidade, quantidade_total: total, tem_estrutura: dados.tem_estrutura, tem_roteiro: dados.tem_roteiro, pode_op: !motivo, motivo, ciclo,
+		});
+		if (ciclo || !componentes.length) return;
+		if (nivel >= NIVEIS_ENGENHARIA) { truncado = true; return; }
+		componentes.forEach((c) => abrir(c.produto, indice, nivel + 1, c.quantidade, Math.round(total * c.quantidade * 1e7) / 1e7, [...caminho, produto]));
+	};
+	abrir(Number(raiz), null, 0, 1, 1, []);
+	return { itens, truncado };
+}
+
+/** Engenharia do produto com o que cada item precisa para ter OP (estrutura e roteiro), lida um nível por vez. */
+async function engenharia(produto) {
+	const raiz = Number(produto);
+	const filhos = new Map();
+	const todos = new Set([raiz]);
+	let nivel = [raiz];
+	for (let i = 0; i <= NIVEIS_ENGENHARIA && nivel.length; i += 1) {
+		const linhas = await consultar(`SELECT c.PRODUTO pai, c.SUBPRODUTO filho, c.QUANTIDADE quantidade FROM ${PUB()}.com_prod c WHERE c.PRODUTO IN (:nivel) ORDER BY c.PRODUTO, c.SEQ, c.CODIGO`, { nivel });
+		const novos = [];
+		for (const l of linhas) {
+			const pai = Number(l.pai);
+			const filho = Number(l.filho);
+			if (!filhos.has(pai)) filhos.set(pai, []);
+			filhos.get(pai).push({ produto: filho, quantidade: Number(l.quantidade) || 0 });
+			if (!todos.has(filho)) { todos.add(filho); novos.push(filho); }
+		}
+		nivel = novos;
+	}
+	const lista = [...todos];
+	const unidade = (campo) => `(SELECT ${campo} FROM ${PUB()}.unid_prod u WHERE u.PRODUTO = p.CODIGO AND ROUND(u.FATOR_VAL, 6) = 1 AND ROUND(u.FATOR_QTDE, 6) = 1 ORDER BY u.ITEM LIMIT 1)`;
+	const [cadastros, comRoteiro] = await Promise.all([
+		consultar(`SELECT p.CODIGO codigo, TRIM(p.DESCRICAO) descricao, COALESCE(p.ATIVO, 'S') ativo, ${unidade('TRIM(u.SIGLA)')} unidade, ${unidade('u.FRACIONAVEL')} fracionavel
+			FROM ${PUB()}.cad_prod p WHERE p.CODIGO IN (:lista)`, { lista }),
+		require('./roteiro').produtosComRoteiro(lista),
+	]);
+	return montarEngenharia(raiz, { filhos, info: new Map(cadastros.map((c) => [Number(c.codigo), c])), comRoteiro });
+}
+
+/** Descrição do produto ('' = não existe). */
+async function nomeProduto(codigo) {
+	const [p] = await consultar(`SELECT TRIM(DESCRICAO) d FROM ${PUB()}.cad_prod WHERE CODIGO = :codigo`, { codigo });
+	return p ? p.d || '' : '';
+}
+
 module.exports = {
 	SITUACOES, ORIGENS, ROTULOS, MAX_ANEXO, LIMITE_ANEXOS, TIPOS_ANEXO, ErroFiltro,
 	hoje, agora, texto, inteiro, dataValida, numeroBr, dinheiro,
 	condicoes, listar, carregar, carregarVarios, anexos, custos, analise, acharPedido, cabecalhoPedido, itensPedido, lerOp, vinculo, buscarPedidos,
 	validar, inserir, atualizar, lerAnexos, gravarAnexos, bloqueioExclusao, paraLog, consultar, executar,
+	engenharia, montarEngenharia, nomeProduto,
 };
