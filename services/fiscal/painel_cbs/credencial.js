@@ -1,5 +1,4 @@
 const b = require('../dfe/banco');
-const notificacao = require('../../../utils/notificacao');
 const { usuariosComPermissao } = require('../debito_cbs/avisos');
 const { PRI, existe } = require('./estrutura');
 const regras = require('./regras');
@@ -28,7 +27,7 @@ async function registrarRecusa(base, mensagem) {
 	};
 	// Quem configura a credencial (1052.06) e os supervisores (que têm todas as permissões sem precisar marcá-las)
 	const usuarios = new Set([...(await usuariosComPermissao(PERMISSAO)), ...(await require('./formato_novo').supervisores())]);
-	for (const u of usuarios) await notificacao.criar(u, aviso).catch(() => {});
+	await require('./email').avisar([...usuarios], aviso, { alerta: 'CREDENCIAL', base });
 	return true;
 }
 

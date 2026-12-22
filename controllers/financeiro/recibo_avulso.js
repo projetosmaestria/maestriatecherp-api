@@ -4,6 +4,8 @@ const helper = require('../../utils/helper.util');
 const bancoEmpresa = require('../../utils/banco_empresa');
 const filiais = require('../../utils/filiais_usuario');
 const { extenso } = require('./contas_receber_acoes')._interno;
+const textos = require('../../services/parametro/textos_empresa');
+const valores = require('../../services/parametro/textos_empresa/valores');
 
 /*
  * Financeiro > Utilitários > Emissão de recibo (Recibo.pas do desktop): recibo avulso, sem título e sem gravar nada.
@@ -13,6 +15,8 @@ const { extenso } = require('./contas_receber_acoes')._interno;
  *
  *   GET /recibo_avulso/pessoa?origem=empresa|cliente|fornecedor|colaborador&codigo=   dados para o recibo
  *   GET /recibo_avulso/extenso?valor=                                                    valor por extenso
+ *   GET /recibo_avulso/modelo?empresa=                                                   a empresa tem recibo configurado?
+ *   POST /recibo_avulso/documento                                                        recibo com o texto configurado na empresa
  */
 
 const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso';
@@ -86,4 +90,33 @@ module.exports.extenso = async function (req, res) {
 	if (!(await exigir(req, res, PERMISSOES.recibo))) return;
 	const valor = Math.round((Number(req.query.valor) || 0) * 100) / 100;
 	res.json({ valor, extenso: valor > 0 ? extenso(valor) : '' });
+};
+
+function responderErro(res, erro, acao) {
+	if (erro instanceof textos.ErroTexto) return res.status(erro.status).json({ message: erro.message });
+	console.error(`Recibo avulso (${acao}):`, erro);
+	return res.status(500).json({ message: `Não foi possível ${acao} agora.` });
+}
+
+/** GET /recibo_avulso/modelo — se a empresa tem o recibo configurado (Parâmetros > Configuração do recibo). */
+module.exports.modelo = async function (req, res) {
+	try {
+		if (!(await exigir(req, res, PERMISSOES.recibo))) return;
+		const empresa = Number(req.query.empresa) || 0;
+		const cfg = empresa && (await filiais.liberada(req, empresa)) ? await textos.ler('recibo', empresa) : null;
+		res.json({ empresa, configurado: !!cfg && cfg.configurado });
+	} catch (e) { responderErro(res, e, 'consultar o recibo da empresa'); }
+};
+
+/** POST /recibo_avulso/documento — recibo com o texto configurado na empresa: { forma, texto }. */
+module.exports.documento = async function (req, res) {
+	try {
+		if (!(await exigir(req, res, PERMISSOES.recibo))) return;
+		const dados = req.body || {};
+		const empresa = Number(dados.empresa) || 0;
+		if (!empresa || !(await filiais.liberada(req, empresa))) return res.status(422).json({ message: 'Escolha uma empresa liberada para você.' });
+		const r = await textos.montar('recibo', empresa, valores.recibo(dados, await valores.empresa(empresa)));
+		if (!r.configurado) return res.status(422).json({ message: 'Esta empresa não tem o recibo configurado. Desmarque "Usar o recibo configurado" para usar o modelo padrão.' });
+		res.json({ forma: r.forma, texto: r.texto });
+	} catch (e) { responderErro(res, e, 'montar o recibo'); }
 };

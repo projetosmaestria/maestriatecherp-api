@@ -1,5 +1,4 @@
 const b = require('../dfe/banco');
-const notificacao = require('../../../utils/notificacao');
 const { usuariosComPermissao } = require('../debito_cbs/avisos');
 const { PRI } = require('./estrutura');
 const { DIAS_JANELA_RECEITA } = require('./regras');
@@ -14,9 +13,10 @@ const { DIAS_AVISO_LACUNA } = require('../debito_cbs/regras');
 const PERMISSAO = '1052.01';
 const LINK = 'accounting/ibs_cbs_credits';
 
-async function avisarQuemConsulta(aviso) {
+/** Sino de quem consulta e, com o envio ligado, o e-mail (busca falhando é crítico). contexto: { base }. */
+async function avisarQuemConsulta(aviso, contexto = {}) {
 	const usuarios = await usuariosComPermissao(PERMISSAO);
-	for (const u of usuarios) await notificacao.criar(u, aviso).catch(() => {});
+	await require('../painel_cbs/email').avisar(usuarios, aviso, { alerta: 'BUSCA', ...contexto });
 	return usuarios.length;
 }
 
@@ -36,7 +36,7 @@ async function avisarLacunas() {
 			mensagem: dias === null
 				? `Nenhuma busca de créditos da CBS foi concluída para o CNPJ ${l.base}. Busque na Receita pela tela Créditos de CBS/IBS.`
 				: `A última busca de créditos da CBS do CNPJ ${l.base} foi há ${dias} dias. A Receita entrega só os últimos ${DIAS_JANELA_RECEITA} dias de mudanças: busque logo para não ficar com lacuna.`,
-		});
+		}, { base: l.base });
 	}
 	return avisados;
 }

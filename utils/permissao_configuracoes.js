@@ -1,0 +1,25 @@
+const { exigir } = require('./permissao_supervisor');
+
+/*
+ * Permissões das telas do grupo Configurações de Parâmetros e Configurações (as mesmas do SAX desktop). O desktop só tem
+ * a função Acessar em cada uma: quem acessa também altera. Uso:
+ *
+ *   if (!(await permissao.exigir(req, res, permissao.RECIBO))) return;
+ */
+
+const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso';
+const ABA_VENDA = 'Aba Venda e Faturamento &gt; Configurações';
+const ABA_FINANCEIRO = 'Aba Financeiro &gt; Configurações';
+const item = (codigo, aba, nome, acao) => ({
+	codigo, acao, orientacao: `<b>Solicite a um supervisor a liberação no caminho:</b><br><small>${CAMINHO} &gt; ${aba} &gt; ${nome} &gt; Marcar Acessar (${codigo})</small>`,
+});
+
+module.exports = {
+	exigir,
+	DECLARACAO: item('099.01', ABA_VENDA, '099 - Configurar Declaração (CSLL, PIS/Pasep)', 'configurar a declaração de CSLL e PIS/Pasep'),
+	RECIBO: item('326.01', ABA_VENDA, '326 - Configurar Recibo', 'configurar o recibo'),
+	TERMO: item('334.01', ABA_VENDA, '334 - Configurar Termo de Abertura/Encerramento dos Livros Fiscais', 'configurar o termo dos livros fiscais'),
+	INDICE: item('066.01', ABA_VENDA, '066 - Índice financeiro', 'alterar o índice dos produtos indexados'),
+	HOLERITE: item('140.01', ABA_FINANCEIRO, '140 - Configurar impressão de holerite', 'configurar o holerite'),
+	NOTIFICACAO_TAREFA: item('412.01', ABA_FINANCEIRO, '412 - Configurar Notificação de Tarefas', 'configurar as notificações de tarefas'),
+};

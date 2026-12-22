@@ -17,4 +17,19 @@ router.get('/extenso', verificarjwt, (req, res) => {
 	recibo.extenso(req, res);
 });
 
+router.get('/modelo', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro - Emissão de recibo']
+	   #swagger.description = 'Se a <b>empresa</b> tem o recibo configurado em Parâmetros > Configuração do recibo. Exige 071.01.' */
+	/* #swagger.parameters['empresa'] = { in: 'query', type: 'integer', example: 1 } */
+	recibo.modelo(req, res);
+});
+
+router.post('/documento', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro - Emissão de recibo']
+	   #swagger.description = `Recibo com o texto configurado na empresa e as tags trocadas pelos dados da tela: { forma (H = HTML, M = texto), texto }.
+	   422 quando a empresa não tem o recibo configurado. Não grava nada. Exige 071.01.` */
+	/* #swagger.parameters['body'] = { in: 'body', schema: { empresa: 1, valor: 150, extenso: 'cento e cinquenta reais', referente: 'serviço', data: '05/03/2026', data_extenso: '5 de março de 2026', pagador: { nome: 'Fulano' }, recebedor: { nome: 'Empresa' } } } */
+	recibo.documento(req, res);
+});
+
 module.exports = router;
