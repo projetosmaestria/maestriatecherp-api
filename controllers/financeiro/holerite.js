@@ -17,6 +17,9 @@ const { ErroTexto } = require('../../services/parametro/textos_empresa');
  *   GET    /holerite/irrf                    IRRF da base pela tabela vigente no ano da competência
  *   GET    /holerite/lote                    holerites da competência sem pagamento, para o lote
  *   POST   /holerite/lote                    gera os pagamentos do lote
+ *   GET    /holerite/importacao/opcoes       sistemas de folha com layout e o que o usuário pode fazer
+ *   POST   /holerite/importacao/previa       lê o arquivo da folha e mostra o que entra e o que fica de fora (não grava)
+ *   POST   /holerite/importacao              importa, tudo ou nada; 409 se algo mudou desde a prévia
  *   GET    /holerite/:id                     holerite com os vencimentos/descontos e o pagamento
  *   GET    /holerite/:id/impressao           recibo de pagamento com o texto configurado na empresa (?empresa=)
  *   POST   /holerite                         inclui
@@ -30,7 +33,8 @@ const { ErroTexto } = require('../../services/parametro/textos_empresa');
  *
  * Permissões do item 138 (Pagamentos > Holerites > 138 - Cadastro), como no desktop: consulta 138.01 (o menu confere),
  * Novo 138.02, Alterar 138.03, Excluir 138.04, Gerar o pagamento (um ou em lote) 138.07 e Estornar pagamento 138.08.
- * O estorno da importação da planilha, que o desktop deixava livre, exclui holerites: pede a 138.04.
+ * A importação da folha, que o desktop também deixava livre, cadastra holerites: pede a 138.02 e, para substituir os que
+ * já existem, a 138.04. O estorno da importação da planilha, que o desktop deixava livre, exclui holerites: pede a 138.04.
  */
 
 const CAMINHO = 'Módulo Parâmetros e Configurações &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Financeiro &gt; Pagamentos &gt; Holerites &gt; 138 - Cadastro';
@@ -40,6 +44,8 @@ const PERMISSAO = {
 	alterar: { codigo: '138.03', funcao: 'Alterar (138.03)', acao: 'alterar holerites' },
 	excluir: { codigo: '138.04', funcao: 'Excluir (138.04)', acao: 'excluir holerites' },
 	importacao: { codigo: '138.04', funcao: 'Excluir (138.04)', acao: 'estornar a importação de holerites (ela exclui os holerites da planilha)' },
+	importar: { codigo: '138.02', funcao: 'Novo (138.02)', acao: 'importar holerites' },
+	substituir: { codigo: '138.04', funcao: 'Excluir (138.04)', acao: 'substituir holerites na importação (ela exclui os importados antes)' },
 	gerar: { codigo: '138.07', funcao: 'Gerar o pagamento (138.07)', acao: 'gerar o pagamento de holerites' },
 	estornar: { codigo: '138.08', funcao: 'Estornar pagamento (138.08)', acao: 'estornar o pagamento de holerites' },
 };
@@ -298,4 +304,63 @@ module.exports.estornarImportacao = async function (req, res) {
 		await auditoria.logDesktop(req, '3', `HOLERITE - ESTORNO DA PLANILHA IMPORTAÇÃO: ${r.observacao}`);
 		res.json({ ...r, message: `Importação estornada: ${r.excluidos.length} holerite(s) excluído(s).` });
 	} catch (e) { erro(res, e, 'estornar a importação da planilha'); }
+};
+
+/** Corpo da importação com os colaboradores escolhidos decodificados. */
+function pedidoImportacao(req) {
+	const body = req.body || {};
+	const escolhidos = body.funcionarios && typeof body.funcionarios === 'object' ? body.funcionarios : {};
+	const { pedido, problemas } = holerite.regrasImportacao.lerPedido({ ...body, funcionarios: Object.fromEntries(Object.entries(escolhidos).map(([n, c]) => [n, id(c)])) });
+	if (problemas.length) throw new holerite.ErroHolerite(422, problemas.join('<br>'), { erros: problemas });
+	return pedido;
+}
+
+/** Funcionário do arquivo como a tela mostra. */
+const pessoaPublica = (p) => ({
+	n: p.n, linha: p.linha, nome: p.nome, cpf: p.cpf, registro: p.registro, estado: p.estado, motivo: p.motivo, falta_funcionario: p.falta_funcionario, escolhido: p.escolhido,
+	funcionario: p.colaborador ? { codigo: pk(p.colaborador.codigo), numero: p.colaborador.codigo, nome: p.colaborador.nome, ativo: p.colaborador.ativo } : null,
+	sugestoes: p.sugestoes.map((s) => ({ codigo: pk(s.codigo), numero: s.codigo, nome: s.nome, ativo: s.ativo })),
+	salario_base: p.salario, base_irrf: p.base_irrf, vencimentos: p.vencimentos, descontos: p.descontos, liquido: p.liquido, substitui: p.substitui, itens: p.itens,
+});
+
+/** Permissões da importação: 138.02 sempre e 138.04 para substituir. */
+async function exigirImportacao(req, res) {
+	if (!(await exigir(req, res, PERMISSAO.importar))) return false;
+	return (req.body && req.body.existentes) !== 'substituir' || exigir(req, res, PERMISSAO.substituir);
+}
+
+/** GET /holerite/importacao/opcoes */
+module.exports.opcoesImportacao = async function (req, res) {
+	try {
+		if (!(await exigir(req, res, PERMISSAO.importar))) return;
+		const pode = await helper.verificarPermissao(PERMISSAO.substituir.codigo, req.userId);
+		res.json({ ...(await holerite.opcoesImportacao()), aviso_substituir: pode ? '' : aviso(PERMISSAO.substituir) });
+	} catch (e) { erro(res, e, 'carregar a importação de holerites'); }
+};
+
+/** POST /holerite/importacao/previa */
+module.exports.analisarImportacao = async function (req, res) {
+	try {
+		if (!(await exigirImportacao(req, res))) return;
+		const r = await holerite.analisarImportacao(pedidoImportacao(req));
+		res.json({ ...r, pessoas: r.pessoas.map(pessoaPublica) });
+	} catch (e) { erro(res, e, 'ler o arquivo da folha'); }
+};
+
+/** POST /holerite/importacao */
+module.exports.importar = async function (req, res) {
+	try {
+		if (!(await exigirImportacao(req, res))) return;
+		const r = await holerite.importar(pedidoImportacao(req), String((req.body && req.body.conferencia) || ''));
+		const logs = [
+			...r.excluidos.map((h) => ({ ...LOG, registroId: h.numero, acao: 'E', antes: paraLog(h), descricao: `${descricaoLog(h)}: substituído pela importação` })),
+			...r.incluidos.map((h) => ({ ...LOG, registroId: h.numero, acao: 'I', depois: paraLog(h), descricao: `${descricaoLog(h)}: importação` })),
+		];
+		for (let i = 0; i < logs.length; i += 200) await auditoria.registrarLote(req, logs.slice(i, i + 200));
+		await auditoria.logDesktop(req, '5', `HOLERITE - ${r.observacao} - ${r.incluidos.length} HOLERITE(S)`);
+		res.status(201).json({
+			message: `${r.incluidos.length === 1 ? '1 holerite importado' : `${r.incluidos.length} holerites importados`} em ${r.competencia}.${!r.excluidos.length ? '' : r.excluidos.length === 1 ? ' 1 importado antes foi substituído.' : ` ${r.excluidos.length} importados antes foram substituídos.`}`,
+			importados: r.incluidos.length, substituidos: r.excluidos.length, competencia: r.competencia, observacao: r.observacao,
+		});
+	} catch (e) { erro(res, e, 'importar os holerites'); }
 };

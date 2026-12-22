@@ -37,7 +37,7 @@ router.post('/sem_direito', verificarjwt, (req, res) => {
 });
 router.post('/buscar', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Fiscal - Créditos de CBS/IBS']
-	   #swagger.description = 'Pede à Receita os créditos da CBS da raiz do CNPJ { base } (até 4 por dia). Exige 1052.02.' */
+	   #swagger.description = 'Pede à Receita os créditos da CBS da raiz do CNPJ { base } (até 4 por dia). Sem a Apuração assistida da CBS contratada para a raiz, 403 com licenca: false (503 com licenca_indisponivel quando a Xkey não respondeu). Exige 1052.02.' */
 	creditos.buscar(req, res);
 });
 router.post('/buscar/:id/verificar', verificarjwt, (req, res) => {
@@ -62,7 +62,8 @@ router.put('/configuracoes/:base', verificarjwt, (req, res) => {
 	   #swagger.description = `Grava { client_id, client_secret, ambiente: PRODUCAO|PRODUCAO_RESTRITA, agendado, confirmar_producao }. Sem client_secret, mantém o gravado.
 	   Devolve a raiz no formato do GET, com aviso no topo. Com o script_credencial_cbs: credencial nova é testada antes (só o token): recusada pela Receita,
 	   422 sem gravar nada (teste no corpo); sem resposta (Receita fora do ar, tempo esgotado ou busca desligada), grava e devolve aviso. Trocar para PRODUCAO
-	   exige confirmar_producao: true; sem ele, 422 com confirmar_producao: true e o aviso da produção beta em message. Exige 1052.06.` */
+	   exige confirmar_producao: true; sem ele, 422 com confirmar_producao: true e o aviso da produção beta em message. Sem a Apuração assistida da CBS
+	   contratada para a raiz, a credencial é gravada sem o teste, com aviso. Exige 1052.06.` */
 	creditos.gravarConfiguracao(req, res);
 });
 router.post('/configuracoes/:base/testar', verificarjwt, (req, res) => {
@@ -70,7 +71,8 @@ router.post('/configuracoes/:base/testar', verificarjwt, (req, res) => {
 	   #swagger.description = `Testa a credencial da Receita pedindo só o token (não gasta a cota do dia); responde 200 nos três resultados. Corpo opcional
 	   { client_id, client_secret }: testa sem gravar nada. Sem corpo: testa a credencial gravada e grava o resultado (aparece em Configurar e no Painel da CBS).
 	   Devolve { resultado ACEITA|RECUSADA|SEM_RESPOSTA, rotulo, mensagem, em, gravada }. 404 empresa não liberada, 409 sem o script_credencial_cbs (sem_script),
-	   422 só um dos dois campos ou sem credencial gravada. Exige 1052.06.` */
+	   422 só um dos dois campos ou sem credencial gravada; 403 com licenca: false sem a Apuração assistida da CBS contratada para a raiz (503 com
+	   licenca_indisponivel quando a Xkey não respondeu). Exige 1052.06.` */
 	creditos.testarCredencial(req, res);
 });
 router.post('/configuracoes/:base/validacao', verificarjwt, (req, res) => {
@@ -80,7 +82,8 @@ router.post('/configuracoes/:base/validacao', verificarjwt, (req, res) => {
 	   fornecedor, se houver). modo PRODUCAO_LEITURA: só na Produção e só pelo Acesso restrito (403 com restrito para os demais); token e as quatro buscas, nunca DARF;
 	   exige uma validação CONCLUIDA na produção restrita da raiz (422 com sem_restrita); sem o script_credencial_cbs_2, 409 (sem_script). Devolve { id }.
 	   Só supervisor ou acesso restrito (403 para os demais, sem permissão própria). 422 com modo inválido, fora do ambiente do modo ou sem credencial gravada; 409 com uma
-	   validação em andamento na raiz (validacao), com a busca desligada no servidor (desligado) ou sem o script_credencial_cbs (sem_script).`
+	   validação em andamento na raiz (validacao), com a busca desligada no servidor (desligado) ou sem o script_credencial_cbs (sem_script); 403 com licenca: false
+	   sem a Apuração assistida da CBS contratada para a raiz (503 com licenca_indisponivel quando a Xkey não respondeu).`
 	   #swagger.parameters['body'] = { in: 'body', required: false, schema: { modo: 'PRODUCAO_RESTRITA' } } */
 	creditos.iniciarValidacao(req, res);
 });

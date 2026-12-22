@@ -27,7 +27,7 @@ function gerar(empresas, formato, { hoje = new Date().toISOString().slice(0, 10)
 		return { conteudo: Buffer.from(`\uFEFF${texto}\r\n`, 'utf8'), tipo: FORMATOS.csv, nome };
 	}
 	const planilha = XLSX.utils.aoa_to_sheet(linhas);
-	planilha['!cols'] = [18, 40, 14, 24, 70, 30, 12, 60, 60, 30].map((wch) => ({ wch }));
+	planilha['!cols'] = [18, 40, 14, 24, 70, 30, 12, 60, 60, 30, 14, 14, 14].map((wch) => ({ wch }));
 	const livro = XLSX.utils.book_new();
 	XLSX.utils.book_append_sheet(livro, planilha, 'Monitor da CBS');
 	return { conteudo: XLSX.write(livro, { type: 'buffer', bookType: 'xlsx' }), tipo: FORMATOS.xlsx, nome };

@@ -234,6 +234,21 @@ router.post('/:id/cancelar', verificarjwt, (req, res) => {
 	/* #swagger.parameters['body'] = { in: 'body', required: true, schema: { justificativa: 'Frete contratado em duplicidade' } } */
 	cte.cancelar(req, res);
 });
+router.get('/:id/titulos_substituido', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Consulta CTE']
+	   #swagger.description = `No CT-e de substituição, os títulos a receber em aberto do CT-e original, sem alterar nada: { pode, impedimentos, numero, serie, original
+	   (id, numero, serie), titulos (podem ser cancelados), titulos_mantidos (recebidos ou com boleto registrado, com o motivo) }. Impede: substituto não autorizado ou de
+	   homologação e original que não está no SAX. 422 se o CT-e não é de substituição. Exige 033.01 e 033.03.` */
+	cte.previaTitulosSubstituido(req, res);
+});
+router.post('/:id/titulos_substituido', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Consulta CTE']
+	   #swagger.description = `Exclui os títulos em aberto do CT-e original confirmados pelo usuário, depois que a SEFAZ autorizou o substituto. Devolve { original,
+	   titulos_excluidos, titulos_mantidos }. O recebido ou com boleto registrado no banco não é excluído. 422 com o que impede; 409 se os títulos mudaram.
+	   Exige 033.01 e 033.03.`
+	   #swagger.parameters['body'] = { in: 'body', required: true, schema: { titulos: [1234] } } */
+	cte.cancelarTitulosSubstituido(req, res);
+});
 router.get('/:id/carta_correcao', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Consulta CTE']
 	   #swagger.description = `Dados para a carta de correção: { pode, impedimentos, sequencia (a próxima), ultima, correcoes (as da última carta), grupos (campos que podem ser

@@ -34,7 +34,7 @@ const tela = (extra = {}) => ({ base: BASE, nome: 'Demo', possui_credencial: tru
 let servidor; let env; let modo = '';
 beforeAll((pronto) => {
 	servidor = simulada.criar({ dados: () => ({ simular: modo ? { token_fora: modo === 'token_fora' } : undefined }) });
-	servidor.listen(0, '127.0.0.1', () => { env = { CBS_URL_API: `http://127.0.0.1:${servidor.address().port}` }; pronto(); });
+	servidor.listen(0, '127.0.0.1', () => { env = { CBS_URL_API: `http://127.0.0.1:${servidor.address().port}`, APURACAO_CBS_ATIVO: 'S' }; pronto(); });
 });
 afterAll((pronto) => { servidor.close(() => pronto()); });
 beforeEach(() => {
@@ -165,6 +165,13 @@ describe('gravar com o teste e a confirmação da produção', () => {
 	test('aceita: grava sem aviso', async () => {
 		const r = await gravacao.gravar(req, BASE, { client_id: 'demo-novo', client_secret: 'segredo-demo' }, { env });
 		expect(r).toMatchObject({ aviso: null, teste: { resultado: 'ACEITA' } });
+	});
+
+	test('sem o contrato da Apuração CBS: grava sem testar (nada vai à Receita) e avisa', async () => {
+		const r = await gravacao.gravar(req, BASE, { client_id: 'demo-novo', client_secret: 'segredo-errado' }, { env: { ...env, APURACAO_CBS_ATIVO: 'N' } });
+		expect(configuracao.gravar).toHaveBeenCalled();
+		expect(r).toMatchObject({ teste: null, aviso: expect.stringMatching(/^A credencial foi gravada sem teste: A Apuração assistida da CBS não está contratada para o CNPJ 11\.222\.333/) });
+		expect(b.executar).not.toHaveBeenCalledWith(expect.stringMatching(/CREDENCIAL_TESTE = :resultado/), expect.anything(), 'T');
 	});
 
 	test('produção sem confirmar: 422 com confirmar_producao e o aviso, sem gravar', async () => {

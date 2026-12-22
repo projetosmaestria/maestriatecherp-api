@@ -46,6 +46,10 @@ function campos() {
 		do_faturamento: { rotulo: 'Gerado por faturamento (nota)', grupo: 'Título', tipo: 'sn', sql: sn('ct_receb.CHAVE_MVTO > 0') },
 		// Pela nota que gerou o título: o restante de uma baixa parcial também entra
 		ordem_shopping: { rotulo: 'Ordem de faturamento do Shopping', grupo: 'Título', tipo: 'numero', sql: `(SELECT MAX(so.ID_ORDEM) FROM ${P()}_principal.shp_fatur_ordem so WHERE so.ID_FATUR = ct_receb.CHAVE_MVTO AND ct_receb.CHAVE_MVTO > 0)` },
+		// Pelo vínculo do título; o restante de uma baixa parcial é uma cópia sem vínculo e entra pelo documento CAP<ordem>/...
+		chamada_capital: { rotulo: 'Ordem de chamada de capital do Shopping', grupo: 'Título', tipo: 'numero', sql: `COALESCE((SELECT MAX(cb.ID_ORDEM) FROM ${P()}_principal.shp_chamadacap_box cb WHERE cb.ID_CT_RECEB = ct_receb.CODIGO),
+			IF(ct_receb.DOCUMENTO LIKE 'CAP%/%' AND ct_receb.CHAVE_MVTO = 0, (SELECT MAX(cb.ID_ORDEM) FROM ${P()}_principal.shp_chamadacap_box cb JOIN ${P()}_financeiro.ct_receb ro ON ro.CODIGO = cb.ID_CT_RECEB
+				WHERE cb.ID_ORDEM = CAST(SUBSTRING_INDEX(SUBSTRING(ct_receb.DOCUMENTO, 4), '/', 1) AS UNSIGNED) AND ro.DOCUMENTO = ct_receb.DOCUMENTO AND ro.CLIENTE = ct_receb.CLIENTE), NULL))` },
 		provisao: { rotulo: 'Provisão', grupo: 'Título', tipo: 'sn', sql: sn("ct_receb.PROVISAO = 'S'") },
 		parcial: { rotulo: 'Recebimento parcial', grupo: 'Título', tipo: 'sn', sql: sn("ct_receb.PARCIAL = 'S'") },
 		antecipado: { rotulo: 'Recebimento antecipado', grupo: 'Título', tipo: 'sn', sql: sn("ct_receb.RECEBIMENTO_ANTECIPADO = 'S'") },
@@ -195,7 +199,7 @@ async function catalogo(req, res) {
 		};
 		const shopping = await modulos.ativo('shopping').catch(() => false);
 		const lista = catalogoPublico(campos(), await permitido(req))
-			.filter((c) => c.campo !== 'ordem_shopping' || shopping)
+			.filter((c) => shopping || !['ordem_shopping', 'chamada_capital'].includes(c.campo))
 			.map((c) => (opcoes[c.campo] ? { ...c, opcoes: opcoes[c.campo] } : c))
 			.filter((c) => c.tipo !== 'lista' || c.busca || (c.opcoes && c.opcoes.length));
 		res.json({ campos: lista, atalhos: ATALHOS });
