@@ -6,6 +6,7 @@ const colunasGrid = require('../../utils/colunas_grid');
 const { rtfParaTexto } = require('../../utils/rtf_texto');
 const filtros = require('../../controllers/imobiliaria/locacao_filtros');
 const calculo = require('./locacao_calculo');
+const boxLocado = require('./box_locado');
 
 /*
  * Imobiliária > Contratos de locação (SAX desktop: IMOBILIARIA/forms_consulta/u_consultalocacoes.pas,
@@ -673,6 +674,8 @@ async function statusImoveis(lista, status, numeroLocacao, transaction) {
 		if (status === 1) {
 			await executar(`UPDATE ${tabela} SET STATUS_LOCACAO = 1 WHERE ${coluna} = :imovel`, { imovel: i.imovel }, transaction).catch(semTabela(null));
 		} else {
+			// O mesmo box pode estar numa locação ativa do Shopping: continua locado
+			if (i.tipo_imovel !== 'S' && await boxLocado.locadoNoShopping(i.imovel, { transaction })) continue;
 			await executar(`UPDATE ${tabela} SET STATUS_LOCACAO = 0 WHERE ${coluna} = :imovel AND NOT EXISTS (SELECT 1 FROM locacao_imoveis LI
 				JOIN locacoes L ON L.ID_LOCACAO = LI.LIG_ID_LOCACAO WHERE LI.LIG_ID_IMOVEL = :imovel AND LI.TIPO_IMOVEL = :tipo AND L.ATIVO = 'True'
 				AND L.ID_LOCACAO <> :locacao)`, { imovel: i.imovel, tipo: i.tipo_imovel, locacao: numeroLocacao }, transaction).catch(semTabela(null));

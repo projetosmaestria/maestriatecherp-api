@@ -442,4 +442,4 @@ async function buscar(ctx, item = {}, { transaction = null, cache = null } = {})
 	}
 }
 
-module.exports = { buscar, montarEntrada, candidata, escolher, formatar, SEM_REGRA };
+module.exports = { buscar, montarEntrada, candidata, escolher, formatar, carregarTabelas, SEM_REGRA };

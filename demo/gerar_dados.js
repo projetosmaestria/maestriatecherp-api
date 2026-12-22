@@ -135,6 +135,7 @@ const ETAPAS = [
   ['Compra com impostos: transação 50 da empresa 1 e regras de ICMS 12 %, IPI 5 % e PIS/COFINS com crédito para as tintas da Tintas Aurora (nota de entrada)', require('./dados/compra_tributada')],
   ['SAX PDV: estações CAIXA-TESTE-01 (NFC-e com venda offline) e CAIXA-TESTE-04 (não fiscal), transação 52 com CFOP 5.102, ICMS 19,5 % e PIS/COFINS só para ela, e a empresa 1 emitindo NFC-e pelo SysNF simulado (porta 3049)', require('./dados/pdv')],
   ['CT-e pelo SysNF (Consulta CTE): filial 2 emitindo CT-e rodoviário (série 57, RNTRC, homologação), CT-e pronto para transmitir, com pendências, rejeitado, com o tomador "outros" e com títulos em aberto e recebido (cancelamento)', require('./dados/cte_emissao')],
+  ['Cadastro de CT-e: transações que geram CT-e nas empresas 1 e 2, série 57, CFOP de transporte, serviços de frete e regras de ICMS, PIS/COFINS e IBS/CBS do CT-e', require('./dados/cte_cadastro')],
   ['Apuração do ICMS e do NCM: notas fictícias do mês anterior com ICMS por item (entradas, saídas, isentas, ST, frete e uma nota com o rateio do cabeçalho)', require('./dados/apuracao_fiscal')],
   ['Livro fiscal: CT-e de frete, nota complementar de ICMS e uma venda cancelada no mês anterior (registros de entrada e de saída)', require('./dados/livro_fiscal')],
   ['Atividades do projeto: duas obras com atividades concluídas, em andamento (uma com o fim estimado vencido) e não iniciadas, tipos de atividade, uma alterada e uma usada num título a receber (pela API)', require('./dados/projeto_atividades')],

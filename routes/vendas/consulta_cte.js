@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const verificarjwt = require('../../middlewares/verificarjwt');
 const cte = require('../../controllers/vendas/consulta_cte');
+const cadastro = require('../../controllers/vendas/cte_cadastro');
 
 /* Venda e Faturamento > Vendas > Consulta CTE (permissões 033 - Faturamento - Consultas). Transmitir, consultar na SEFAZ, DACTE, cancelamento, carta de correção, e-mail e recuperação do XML. */
 
@@ -34,10 +35,95 @@ router.get('/lote/divergencias', verificarjwt, (req, res) => {
 	/* #swagger.parameters['ids'] = { in: 'query', required: true, type: 'string', description: 'Códigos separados por vírgula (até 100)' } */
 	cte.divergenciasLote(req, res);
 });
+/* Cadastro do CT-e (services/vendas/cte_cadastro): apoio do formulário, antes de /:id. */
+router.get('/cadastro/opcoes', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Consulta CTE']
+	   #swagger.description = 'Listas do cadastro de CT-e: empresas liberadas, UFs, tomadores, contribuintes, fretes, CST, unidades e medidas da carga, tipos de documento, formas de pagamento, tipos de recebimento, vendedor padrão e limites. Exige 1065.01, 1065.02 ou 033.01.' */
+	cadastro.opcoes(req, res);
+});
+router.get('/cadastro/empresa/:filial', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Consulta CTE']
+	   #swagger.description = 'Dados da empresa para o CT-e: UF, cidade, RNTRC, CST padrão, o cadastro dela como cliente (ou null) e as transações que geram CT-e (saída, venda, "Gera CT-e", liberadas ao vendedor) com as séries modelo 57 e a numeração. Exige 1065.01 ou 1065.02.' */
+	/* #swagger.parameters['transacao'] = { in: 'query', required: false, type: 'integer', description: 'Transação já gravada no CT-e, que continua na lista' } */
+	cadastro.empresa(req, res);
+});
+router.get('/cadastro/municipios', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Consulta CTE']
+	   #swagger.description = 'Cidades da UF: [{ ibge, nome }]. Exige 1065.01 ou 1065.02.' */
+	/* #swagger.parameters['uf'] = { in: 'query', required: true, type: 'string' } */
+	cadastro.municipios(req, res);
+});
+router.get('/cadastro/cfops', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Consulta CTE']
+	   #swagger.description = 'CFOP da transação para a prestação, pelas regras de CFOP: [{ codigo: "5.353", descricao }] (5 mesma UF, 6 outra UF, 7 exterior). Exige 1065.01 ou 1065.02.' */
+	/* #swagger.parameters['filial'] = { in: 'query', required: true, type: 'integer' } */
+	/* #swagger.parameters['transacao'] = { in: 'query', required: true, type: 'integer' } */
+	/* #swagger.parameters['inicio'] = { in: 'query', required: true, type: 'string', description: 'UF de início da prestação' } */
+	/* #swagger.parameters['fim'] = { in: 'query', required: true, type: 'string', description: 'UF de término' } */
+	cadastro.cfops(req, res);
+});
+router.get('/cadastro/parte/:tipo/:codigo', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Consulta CTE']
+	   #swagger.description = 'Cliente (remetente, destinatário, tomador) ou fornecedor (expedidor, recebedor) com CPF/CNPJ, IE, cidade, contribuinte sugerido, forma e tipo de recebimento padrão e as pendências do cadastro. tipo: cliente ou fornecedor. Exige 1065.01 ou 1065.02.' */
+	cadastro.parte(req, res);
+});
+router.get('/cadastro/nota/:codigo', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Consulta CTE']
+	   #swagger.description = 'Nota de saída do SAX para começar o CT-e: { documento, remetente, destinatario, inicio, fim, tomador, frete, veiculo, veiculo_placa, carga: { valor, produto, itens }, avisos }. 404 de empresa não liberada; 422 cancelada ou sem chave. Exige 1065.01 ou 1065.02.' */
+	cadastro.nota(req, res);
+});
+router.post('/cadastro/xml', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Consulta CTE']
+	   #swagger.description = 'Lê o XML de uma NF-e e devolve o mesmo formato da nota do SAX, com as partes achadas no cadastro de clientes pelo CNPJ/CPF (avisos quando não há). Não grava nada. Exige 1065.01 ou 1065.02.' */
+	/* #swagger.parameters['body'] = { in: 'body', required: true, schema: { xml: '<nfeProc>...</nfeProc>' } } */
+	cadastro.xml(req, res);
+});
+router.post('/cadastro/parcelas', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Consulta CTE']
+	   #swagger.description = 'Parcelas do frete pela forma de pagamento ou pela quantidade, dias da primeira e intervalo. Não grava. Devolve { forma, parcelas: [{ parcela, valor, vencimento, tipo }] }. Exige 1065.01 ou 1065.02.' */
+	/* #swagger.parameters['body'] = { in: 'body', required: true, schema: { total: 890, base: '2026-12-22', forma: 3, quantidade: 1, dias: 0, intervalo: 30, tipo: 2 } } */
+	cadastro.parcelas(req, res);
+});
+router.post('/cadastro/impostos', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Consulta CTE']
+	   #swagger.description = `Calcula os impostos do que está na tela (o mesmo corpo do POST), sem gravar: { pronto: false, faltam } ou { pronto: true, icms, pis_cofins, ibscbs, nomes (regras usadas), avisos, erros }.
+	   Com impostos.calcular, valem as regras de ICMS, PIS/COFINS e IBS/CBS do CT-e; imposto sem regra usa o digitado. Exige 1065.01 ou 1065.02.` */
+	/* #swagger.parameters['body'] = { in: 'body', required: true, schema: { filial: 2, destinatario: 9, inicio: { uf: 'PR' }, fim: { uf: 'PR' }, servicos: [{ valor: 890 }], impostos: { calcular: true } } } */
+	cadastro.impostos(req, res);
+});
+router.post('/', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Consulta CTE']
+	   #swagger.description = `Inclui um CT-e normal rodoviário (não transmite: use /:id/transmitir). Os impostos são calculados na API e o número sai da série. Se a transação gera financeiro, as parcelas viram
+	   recebimentos do tomador na mesma transação. 201 { codigo, numero, titulos, avisos, message }; 422 { message, erros } com todos os problemas; 409 número repetido. Exige 1065.01.` */
+	/* #swagger.parameters['body'] = { in: 'body', required: true, schema: {
+		filial: 2, transacao: 57, serie: 35, numero: 0, data_emissao: '2026-12-22', data_saida: '2026-12-22', data_previsao: '2026-12-24', vendedor: 1, cfop: '5.353',
+		envio: { uf: 'PR', municipio: 4113700 }, inicio: { uf: 'PR', municipio: 4115200 }, fim: { uf: 'PR', municipio: 4113700 },
+		remetente: 7, destinatario: 9, expedidor: 0, recebedor: 0, tomador: { papel: '0', cliente: 0, contribuinte: '1' }, retira: true, modalidade_frete: 'C',
+		servicos: [{ servico: 0, descricao: 'Frete peso', valor: 890 }],
+		documentos: [{ nota: 0, tipo: 'NFE', chave: '', numero: '18452', data_emissao: '2026-12-22', total: 18452.3, emissor: { nome: '', cnpj: '', ie: '', uf: 'PR' } }],
+		carga: { valor: 18452.3, produto: 'Materiais elétricos', outras: '', itens: [{ quantidade: 1250, unidade: 'KG', tipo_medida: 'PESO BRUTO' }] },
+		rntrc: '45879012', observacoes: '', motorista: 0, veiculo: 0,
+		impostos: { calcular: true, icms: { cst: 99, base: 0, aliquota: 0, reducao: 0, beneficio: '' }, pis_cofins: { base: 0, aliq_pis: 0, aliq_cofins: 0 } },
+		parcelas: [{ valor: 890, vencimento: '2027-01-21', tipo: 2 }], forma: { parcelas: 1, dias_primeira: 30, intervalo: 30 }
+	} } */
+	cadastro.create(req, res);
+});
 router.get('/:id', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Consulta CTE']
 	   #swagger.description = 'Detalhe do CT-e: transmissão, tomador e partes, serviços, documentos, itens da carga, eventos, parcelas, XML guardados, o que impede excluir, usa_sysnf (a empresa emite CT-e pelo SysNF) e pode. Exige 033.01.' */
 	cte.detalhe(req, res);
+});
+router.get('/:id/edicao', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Consulta CTE']
+	   #swagger.description = 'CT-e no formato do cadastro, com editavel e motivo_bloqueio (só não transmitido ou rejeitado, normal e rodoviário, sem parcela recebida nem boleto registrado). Exige 033.01.' */
+	cadastro.edicao(req, res);
+});
+router.put('/:id', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Consulta CTE']
+	   #swagger.description = `Altera o CT-e não transmitido ou rejeitado (mesmo corpo do POST; empresa e série não mudam). Os recebimentos em aberto são refeitos. 409 quando já foi transmitido, ou alguma parcela
+	   foi recebida ou tem boleto registrado; 422 com a lista de problemas. Exige 1065.02.` */
+	/* #swagger.parameters['body'] = { in: 'body', required: true, schema: { transacao: 57, cfop: '5.353', servicos: [{ servico: 0, descricao: 'Frete peso', valor: 890 }] } } */
+	cadastro.update(req, res);
 });
 router.get('/:id/xml', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Consulta CTE']
