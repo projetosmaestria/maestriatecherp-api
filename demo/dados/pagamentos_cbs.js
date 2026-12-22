@@ -32,6 +32,14 @@ async function limpar() {
 	await u.sql(`DELETE FROM ${T('principal', 'cbs_pagamento')} WHERE CNPJ_BASE = ?`, [BASE]);
 	await u.sql(`DELETE FROM ${T('principal', 'cbs_pagamento_consulta')} WHERE CNPJ_BASE = ?`, [BASE]);
 	await u.sql(`DELETE FROM ${T('principal', 'cbs_darf')} WHERE CNPJ_BASE = ? AND MOTIVO_SUBSTITUICAO = ?`, [BASE, MOTIVO_DARF]);
+	// O DARF de uma nota com abatimento: abateu o título fictício deste script (ou um que já foi apagado); e os que deram erro
+	const rads = await u.sql(`SELECT DISTINCT D.ID, D.PAGAR_ID FROM ${T('principal', 'cbs_darf')} D JOIN ${T('principal', 'cbs_darf_documento')} X ON X.DARF_ID = D.ID
+		LEFT JOIN ${T('financeiro', 'ct_pagar')} F ON F.CODIGO = X.ABATIDO_PAGAR_ID WHERE D.CNPJ_BASE = ? AND D.TIPO = 'ADQUIRENTE'
+			AND ((X.ABATIDO_PAGAR_ID IS NOT NULL AND (F.CODIGO IS NULL OR F.HISTORICO = ?)) OR D.SITUACAO = 'ERRO')`, [BASE, MARCA]);
+	for (const d of rads) {
+		if (d.PAGAR_ID) await u.sql(`DELETE FROM ${T('financeiro', 'ct_pagar')} WHERE CODIGO = ? AND VALOR_PAGO = 0`, [d.PAGAR_ID]).catch(() => {});
+		await u.sql(`DELETE FROM ${T('principal', 'cbs_darf')} WHERE ID = ?`, [d.ID]);
+	}
 	await u.sql(`DELETE FROM ${T('financeiro', 'ct_receb')} WHERE HISTORICO = ?`, [MARCA]).catch(() => {});
 	await u.sql(`DELETE FROM ${T('financeiro', 'ct_pagar')} WHERE HISTORICO = ? AND VALOR_PAGO = 0`, [MARCA]).catch(() => {});
 	let dados = {};
@@ -53,7 +61,7 @@ async function clonar(banco, tabela, chave, modelo, campos) {
 async function baixar(codigo, avisar) {
 	const [t] = await u.sql(`SELECT VALOR - DESCONTO v FROM ${u.T('financeiro', 'ct_pagar')} WHERE CODIGO = ? AND VALOR_PAGO = 0`, [codigo]);
 	if (!t) return false;
-	const r = await u.api('POST', '/baixa_titulos', { tipo: 'P', data: u.dia(-2), titulos: [{ codigo }], historico: 'Pagamento do DARF da CBS (demo)', formas: { pix: { valor: r2(t.v), conta: 4 } } }, { tolerar: true });
+	const r = await u.api('POST', '/baixa_titulos', { tipo: 'P', data: u.dia(-2), titulos: [{ codigo }], historico: 'Pagamento do DARF da CBS (demo)', especie: 'D', conta: 4, valor: r2(t.v) }, { tolerar: true });
 	if (!r) avisar(`Pagamentos de CBS: o título ${codigo} não foi baixado pela API (fica em aberto): ${u.falhas[u.falhas.length - 1] || ''}`);
 	return !!r;
 }
@@ -68,6 +76,19 @@ async function darfsIguais(modelo, periodo) {
 		}));
 	}
 	return ids;
+}
+
+/** A Receita simulada precisa do crédito "a apropriar" da nota para gerar o DARF (como em demo/dados/darf_cbs.js). */
+function completarCreditos(nota) {
+	let atual = {};
+	try { atual = JSON.parse(fs.readFileSync(DADOS, 'utf8')); } catch (e) { atual = {}; }
+	const raiz = atual.creditos || atual;
+	const periodos = raiz[BASE] || [];
+	if (periodos.some((p) => (p.creditos || []).some((c) => c.chave === nota.chave))) return;
+	periodos.push({ pa: 'demo', creditos: [{ chave: nota.chave, cbs: { apurado: nota.aApropriar, apropriacao: { aApropriar: nota.aApropriar } } }] });
+	raiz[BASE] = periodos;
+	fs.mkdirSync(path.dirname(DADOS), { recursive: true });
+	fs.writeFileSync(DADOS, JSON.stringify(atual.creditos ? { ...atual, creditos: raiz } : raiz));
 }
 
 /** Recolhimento de uma nota (RAD) no formato da Receita. */
@@ -135,6 +156,7 @@ async function gerar(ctx) {
 	const previa = ids.length ? await u.api('POST', '/darf_cbs/previa_notas', { ids }, { tolerar: true }) : null;
 	const livre = ((previa && previa.notas) || []).filter((n) => n.aApropriar >= 10 && n.chave && !usadas.has(n.chave) && !n.darf_aberto).sort((a, b) => b.aApropriar - a.aApropriar)[0];
 	if (livre) {
+		completarCreditos(livre);
 		const [nf] = await u.sql(`SELECT CODIGO, CODIGO_CLI_FOR FORNECEDOR, FILIAL FROM ${T('principal', 'cad_nf')} WHERE CODIGO = ?`, [livre.nota]);
 		const [modelo] = await u.sql(`SELECT CODIGO FROM ${T('financeiro', 'ct_pagar')} WHERE VALOR_PAGO = 0 ORDER BY CODIGO LIMIT 1`);
 		if (nf && modelo) {
@@ -161,7 +183,7 @@ async function gerar(ctx) {
 	// 7 e 8. CBS de duas vendas recolhida pelo cliente: título a receber em aberto e já recebido
 	const vendas = await u.sql(`SELECT N.CODIGO nota, N.CHAVE_NFE chave, N.FILIAL filial, N.CODIGO_CLI_FOR cliente, N.TOTAL_NF valor, DATE_FORMAT(N.DATA_EMISSAO, '%Y-%m-%d') emissao, D.DESTINATARIO_DOC doc, D.DESTACADO_CBS cbs
 		FROM ${T('principal', 'cad_nf')} N JOIN ${T('principal', 'debito_cbs_documento')} D ON D.CHAVE = N.CHAVE_NFE
-		WHERE N.OBSERVACOES = ? AND N.CLI_FOR = 'C' AND N.CANCELADA = 'N' AND N.CHAVE_NFE <> '' AND SUBSTRING(N.CHAVE_NFE, 21, 2) = '55' AND LENGTH(D.DESTINATARIO_DOC) = 14 AND D.DESTACADO_CBS > 0
+		WHERE N.OBSERVACOES = ? AND N.CLI_FOR = 'C' AND N.CANCELADA = 'N' AND N.CHAVE_NFE <> '' AND SUBSTRING(N.CHAVE_NFE, 21, 2) = '55' AND LENGTH(D.DESTINATARIO_DOC) >= 11 AND D.DESTACADO_CBS > 0
 		ORDER BY N.CODIGO`, [MARCA_VENDA]);
 	const escolhidas = [];
 	for (const v of vendas) if (!escolhidas.some((e) => e.cliente === v.cliente) && escolhidas.length < 2) escolhidas.push(v);

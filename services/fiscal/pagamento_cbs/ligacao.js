@@ -19,7 +19,7 @@ const LOG_PAGAMENTO = {
 };
 const LOG_DARF = { tabela: 'cbs_darf', entidade: 'DARF da CBS', rotulos: { situacao: 'Situação', pago_receita_em: 'Pago segundo a Receita em', numero_darf: 'Número do DARF' } };
 const SITUACOES_DARF = { SOLICITADO: 'Aguardando a Receita', GERADO: 'Gerado', ERRO: 'Erro', SUBSTITUIDO: 'Substituído', VENCIDO: 'Vencido', PAGO: 'Pago segundo a Receita' };
-const reqSistema = () => ({ userId: 0, headers: {}, origemAuditoria: 'SAXWEB PAGAMENTOS CBS' });
+const reqSistema = () => ({ userId: 0, headers: {}, origemAuditoria: 'SAXWEB PAGTOS CBS' });
 const r2 = regras.r2;
 const baixado = (alias) => `(${alias}.VALOR_PAGO > 0 AND ${alias}.DATA_PGTO IS NOT NULL AND ${alias}.DATA_PGTO <> '0000-00-00')`;
 
@@ -72,20 +72,26 @@ async function ligarDarf(p, darfId, ligacao, usuario, t) {
 	await b.executar(`UPDATE ${PRI}.cbs_pagamento SET DARF_ID = :darf, PAGAR_ID = :pagar, LIGACAO = :ligacao, CANDIDATOS = NULL, LIGADO_POR = :usuario, LIGADO_EM = NOW()
 		${ligacao === 'MANUAL' ? ", LIGACAO_BLOQUEADA = 'N', DARF_DESLIGADO_ID = NULL" : ''} WHERE ID = :id`,
 	{ darf: d.ID, pagar: d.PAGAR_ID || null, ligacao, usuario: Number(usuario) || null, id: p.ID }, t);
-	// O DARF substituído continua substituído (a prévia avisa que ele foi pago); os demais passam a PAGO
-	await b.executar(`UPDATE ${PRI}.cbs_darf SET SITUACAO = IF(SITUACAO = 'SUBSTITUIDO', SITUACAO, 'PAGO'), PAGO_RECEITA_EM = :data, NUMERO_DARF = :numero WHERE ID = :id`,
+	// O DARF substituído continua substituído (a prévia avisa que ele foi pago); os demais passam a PAGO. O número só é
+	// gravado no DARF que ainda não tem (o da geração nunca é trocado)
+	await b.executar(`UPDATE ${PRI}.cbs_darf SET SITUACAO = IF(SITUACAO = 'SUBSTITUIDO', SITUACAO, 'PAGO'), PAGO_RECEITA_EM = :data, NUMERO_DARF = IFNULL(NUMERO_DARF, :numero) WHERE ID = :id`,
 		{ data: p.ARRECADACAO, numero: p.NUMERO_DARF, id: d.ID }, t);
 	const depois = await lerDarf(d.ID, t);
 	return { registroId: Number(d.ID), antes: estadoDarf(d), depois: estadoDarf(depois), descricao: `DARF nº ${d.ID} ligado ao pagamento ${p.NUMERO_DARF} informado pela Receita` };
 }
 
-/** Desfaz o PAGO do DARF quando nenhum outro pagamento está ligado a ele. Devolve o log do DARF (ou null). */
-async function soltarDarf(darfId, pagamentoId, t) {
+/**
+ * Desfaz o PAGO do DARF quando nenhum outro pagamento está ligado a ele. O número que veio do pagamento (ligação pela
+ * comparação ou manual) sai; o da geração fica. p: o pagamento cru. Devolve o log do DARF (ou null).
+ */
+async function soltarDarf(darfId, p, t) {
 	const d = await lerDarf(darfId, t);
 	if (!d) return null;
-	const [outro] = await b.consultar(`SELECT ID FROM ${PRI}.cbs_pagamento WHERE DARF_ID = :darf AND ID <> :id LIMIT 1`, { darf: darfId, id: pagamentoId }, t);
+	const [outro] = await b.consultar(`SELECT ID FROM ${PRI}.cbs_pagamento WHERE DARF_ID = :darf AND ID <> :id LIMIT 1`, { darf: darfId, id: p.ID }, t);
 	if (outro) return null;
-	await b.executar(`UPDATE ${PRI}.cbs_darf SET SITUACAO = IF(SITUACAO = 'PAGO', IF(VENCIMENTO < CURDATE(), 'VENCIDO', 'GERADO'), SITUACAO), PAGO_RECEITA_EM = NULL WHERE ID = :id`, { id: darfId }, t);
+	const numeroDoPagamento = p.LIGACAO !== 'NUMERO' && d.NUMERO_DARF && d.NUMERO_DARF === p.NUMERO_DARF;
+	await b.executar(`UPDATE ${PRI}.cbs_darf SET SITUACAO = IF(SITUACAO = 'PAGO', IF(VENCIMENTO < CURDATE(), 'VENCIDO', 'GERADO'), SITUACAO), PAGO_RECEITA_EM = NULL
+		${numeroDoPagamento ? ', NUMERO_DARF = NULL' : ''} WHERE ID = :id`, { id: darfId }, t);
 	const depois = await lerDarf(darfId, t);
 	return { registroId: Number(darfId), antes: estadoDarf(d), depois: estadoDarf(depois), descricao: `DARF nº ${darfId} desligado do pagamento informado pela Receita` };
 }
@@ -121,7 +127,7 @@ async function ligarAutomatico(ids) {
 				const antes = await resumo(p.ID, t);
 				logs.push({ ...(await ligarDarf(p, escolha.darf, escolha.ligacao, null, t)), darf: true });
 				await recalcular([p.ID], t);
-				logs.push({ registroId: p.ID, antes, depois: await resumo(p.ID, t), descricao: `Pagamento ${p.NUMERO_DARF} ligado ao DARF nº ${escolha.darf} (${regras.LIGACOES[escolha.ligacao].toLowerCase()})` });
+				logs.push({ registroId: p.ID, antes, depois: await resumo(p.ID, t), descricao: `Pagamento ${p.NUMERO_DARF} ligado ao DARF nº ${escolha.darf} (${regras.LIGACOES[escolha.ligacao].replace(/^./, (c) => c.toLowerCase())})` });
 				ligados += 1;
 			} else {
 				await b.executar(`UPDATE ${PRI}.cbs_pagamento SET CANDIDATOS = :c WHERE ID = :id`, { c: regras.textoCandidatos(escolha.candidatos), id: p.ID }, t);
@@ -252,7 +258,7 @@ async function desligar(req, id) {
 		antes = await resumo(p.ID, t);
 		await b.executar(`UPDATE ${PRI}.cbs_pagamento SET DARF_ID = NULL, PAGAR_ID = NULL, LIGACAO = NULL, CANDIDATOS = NULL, LIGADO_POR = NULL, LIGADO_EM = NULL,
 			LIGACAO_BLOQUEADA = 'S', DARF_DESLIGADO_ID = :darf WHERE ID = :id`, { darf: p.DARF_ID || null, id: p.ID }, t);
-		if (p.DARF_ID) { const l = await soltarDarf(Number(p.DARF_ID), p.ID, t); if (l) logs.push({ ...l, darf: true }); }
+		if (p.DARF_ID) { const l = await soltarDarf(Number(p.DARF_ID), p, t); if (l) logs.push({ ...l, darf: true }); }
 		await recalcular([p.ID], t);
 	});
 	await registrarLogs(req, logs);
