@@ -17199,6 +17199,11 @@
             "in": "path",
             "required": true,
             "type": "string"
+          },
+          {
+            "name": "cte",
+            "in": "query",
+            "type": "string"
           }
         ],
         "responses": {
@@ -17213,7 +17218,7 @@
         "tags": [
           "Vendas - Consulta CTE"
         ],
-        "description": "Nota de saída do SAX para começar o CT-e: { documento, remetente, destinatario, inicio, fim, tomador, frete, veiculo, veiculo_placa, carga: { valor, produto, itens }, avisos }. 404 de empresa não liberada; 422 cancelada ou sem chave. Exige 1065.01 ou 1065.02.",
+        "description": "Nota de saída do SAX para começar o CT-e: { documento, remetente, destinatario, inicio, fim, tomador, frete, veiculo, veiculo_placa, carga: { valor, produto, itens }, avisos (inclusive se ela já está em outro CT-e) }. 404 de empresa não liberada; 422 cancelada ou sem chave. Exige 1065.01 ou 1065.02.",
         "parameters": [
           {
             "name": "codigo",
@@ -17288,6 +17293,404 @@
             "required": false,
             "type": "integer",
             "description": "CT-e que está sendo alterado, para não contar como uso"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/consulta_cte/cadastro/lote/opcoes": {
+      "get": {
+        "tags": [
+          "Vendas - Consulta CTE"
+        ],
+        "description": "Listas da geração de CT-e em lote: formas de calcular o frete, quem paga o frete e o limite de notas por vez. Exige 1065.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/consulta_cte/cadastro/lote/notas": {
+      "get": {
+        "tags": [
+          "Vendas - Consulta CTE"
+        ],
+        "description": "NF-e de saída autorizadas para gerar CT-e, com a mesma visibilidade do gerenciador de faturamentos . Sem com_cte=S, só as que não estão em CT-e. Exige 1065.01.",
+        "parameters": [
+          {
+            "name": "de",
+            "in": "query",
+            "required": true,
+            "type": "string",
+            "description": "Emissão da nota a partir de (AAAA-MM-DD)"
+          },
+          {
+            "name": "ate",
+            "in": "query",
+            "required": true,
+            "type": "string",
+            "description": "Emissão da nota até (AAAA-MM-DD)"
+          },
+          {
+            "name": "filial",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "description": "Empresa que emitiu a nota"
+          },
+          {
+            "name": "texto",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "description": "Número, destinatário ou cidade"
+          },
+          {
+            "name": "com_cte",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "enum": [
+              "S",
+              "N"
+            ]
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "type": "integer"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "description": "Até 100 (padrão 50)"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/consulta_cte/cadastro/lote/conferir": {
+      "post": {
+        "tags": [
+          "Vendas - Consulta CTE"
+        ],
+        "description": "Simula os CT-e do lote, sem numerar nem gravar: { itens: [{ id, notas, remetente, destinatario, tomador, carga, cfop, cfops, frete, parcelas (quantidade), pendencias, avisos }], \t recusadas: [{ nota, numero, motivo }], total_frete, notas }. Frete 0 e CFOP vazio não são pendências: informe os dois em /cadastro/lote/gerar. config.juntar: true faz um CT-e por remetente, destinatário e \t pagador; config.frete.tipo: PERCENTUAL_NOTA, PERCENTUAL_CARGA, POR_UNIDADE, FIXO ou TOTAL; config.tomador.papel: vazio (pelo frete da nota), 0 remetente, 3 destinatário ou 4 outro cliente; config.cfop: os \t três últimos dígitos; config.unidade: a que substitui a que o CT-e não aceita; config.recebimento zerado usa o cadastro de quem paga. Até 100 notas. 422 { message, erros }. Exige 1065.01.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "notas": {
+                  "type": "array",
+                  "example": [
+                    101,
+                    102
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "config": {
+                  "type": "object",
+                  "properties": {
+                    "filial": {
+                      "type": "number",
+                      "example": 2
+                    },
+                    "transacao": {
+                      "type": "number",
+                      "example": 57
+                    },
+                    "serie": {
+                      "type": "number",
+                      "example": 35
+                    },
+                    "data_emissao": {
+                      "type": "string",
+                      "example": "2026-12-22"
+                    },
+                    "data_saida": {
+                      "type": "string",
+                      "example": "2026-12-22"
+                    },
+                    "data_previsao": {
+                      "type": "string",
+                      "example": ""
+                    },
+                    "vendedor": {
+                      "type": "number",
+                      "example": 1
+                    },
+                    "rntrc": {
+                      "type": "string",
+                      "example": "45879012"
+                    },
+                    "juntar": {
+                      "type": "boolean",
+                      "example": false
+                    },
+                    "frete": {
+                      "type": "object",
+                      "properties": {
+                        "tipo": {
+                          "type": "string",
+                          "example": "PERCENTUAL_CARGA"
+                        },
+                        "valor": {
+                          "type": "number",
+                          "example": 4
+                        },
+                        "unidade": {
+                          "type": "string",
+                          "example": ""
+                        },
+                        "minimo": {
+                          "type": "number",
+                          "example": 0
+                        }
+                      }
+                    },
+                    "servico": {
+                      "type": "object",
+                      "properties": {
+                        "servico": {
+                          "type": "number",
+                          "example": 0
+                        },
+                        "descricao": {
+                          "type": "string",
+                          "example": "Frete"
+                        }
+                      }
+                    },
+                    "tomador": {
+                      "type": "object",
+                      "properties": {
+                        "papel": {
+                          "type": "string",
+                          "example": ""
+                        },
+                        "cliente": {
+                          "type": "number",
+                          "example": 0
+                        }
+                      }
+                    },
+                    "cfop": {
+                      "type": "string",
+                      "example": "353"
+                    },
+                    "unidade": {
+                      "type": "string",
+                      "example": ""
+                    },
+                    "recebimento": {
+                      "type": "object",
+                      "properties": {
+                        "forma": {
+                          "type": "number",
+                          "example": 0
+                        },
+                        "tipo": {
+                          "type": "number",
+                          "example": 0
+                        }
+                      }
+                    },
+                    "motorista": {
+                      "type": "number",
+                      "example": 0
+                    },
+                    "veiculo": {
+                      "type": "number",
+                      "example": 0
+                    },
+                    "observacoes": {
+                      "type": "string",
+                      "example": ""
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/consulta_cte/cadastro/lote/gerar": {
+      "post": {
+        "tags": [
+          "Vendas - Consulta CTE"
+        ],
+        "description": "Grava um CT-e do lote (um item da conferência), com o frete e o CFOP informados; não transmite. As partes, a carga e as parcelas saem das notas e da configuração. 201 como no POST /consulta_cte; \t 409 quando a nota já está num CT-e que vale; 422 { message, erros }. Exige 1065.01.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "notas": {
+                  "type": "array",
+                  "example": [
+                    101
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "frete": {
+                  "type": "number",
+                  "example": 180.5
+                },
+                "cfop": {
+                  "type": "string",
+                  "example": "5.353"
+                },
+                "config": {
+                  "type": "object",
+                  "properties": {
+                    "filial": {
+                      "type": "number",
+                      "example": 2
+                    },
+                    "transacao": {
+                      "type": "number",
+                      "example": 57
+                    },
+                    "serie": {
+                      "type": "number",
+                      "example": 35
+                    },
+                    "data_emissao": {
+                      "type": "string",
+                      "example": "2026-12-22"
+                    },
+                    "data_saida": {
+                      "type": "string",
+                      "example": "2026-12-22"
+                    },
+                    "data_previsao": {
+                      "type": "string",
+                      "example": ""
+                    },
+                    "vendedor": {
+                      "type": "number",
+                      "example": 1
+                    },
+                    "rntrc": {
+                      "type": "string",
+                      "example": "45879012"
+                    },
+                    "juntar": {
+                      "type": "boolean",
+                      "example": false
+                    },
+                    "frete": {
+                      "type": "object",
+                      "properties": {
+                        "tipo": {
+                          "type": "string",
+                          "example": "PERCENTUAL_CARGA"
+                        },
+                        "valor": {
+                          "type": "number",
+                          "example": 4
+                        },
+                        "unidade": {
+                          "type": "string",
+                          "example": ""
+                        },
+                        "minimo": {
+                          "type": "number",
+                          "example": 0
+                        }
+                      }
+                    },
+                    "servico": {
+                      "type": "object",
+                      "properties": {
+                        "servico": {
+                          "type": "number",
+                          "example": 0
+                        },
+                        "descricao": {
+                          "type": "string",
+                          "example": "Frete"
+                        }
+                      }
+                    },
+                    "tomador": {
+                      "type": "object",
+                      "properties": {
+                        "papel": {
+                          "type": "string",
+                          "example": ""
+                        },
+                        "cliente": {
+                          "type": "number",
+                          "example": 0
+                        }
+                      }
+                    },
+                    "cfop": {
+                      "type": "string",
+                      "example": "353"
+                    },
+                    "unidade": {
+                      "type": "string",
+                      "example": ""
+                    },
+                    "recebimento": {
+                      "type": "object",
+                      "properties": {
+                        "forma": {
+                          "type": "number",
+                          "example": 0
+                        },
+                        "tipo": {
+                          "type": "number",
+                          "example": 0
+                        }
+                      }
+                    },
+                    "motorista": {
+                      "type": "number",
+                      "example": 0
+                    },
+                    "veiculo": {
+                      "type": "number",
+                      "example": 0
+                    },
+                    "observacoes": {
+                      "type": "string",
+                      "example": ""
+                    }
+                  }
+                }
+              }
+            }
           }
         ],
         "responses": {
