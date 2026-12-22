@@ -7,7 +7,7 @@ const regras = require('./regras');
 /*
  * Credencial recusada pela Receita (decisão 7). O cliente da Receita (credito_ibscbs/cliente.js) chama registrarRecusa
  * quando o token é negado (400, 401 ou 403 no /token; erro 5xx ou de rede não conta) e aceita quando volta a obter um
- * token. Quem configura a credencial (1052.06) recebe um aviso por recusa: não repete a cada tentativa até a
+ * token. Quem configura a credencial (1052.06) e os supervisores recebem um aviso por recusa: não repete a cada tentativa até a
  * credencial ser regravada (configuracao.gravar chama limpar) ou voltar a funcionar.
  */
 
@@ -25,7 +25,9 @@ async function registrarRecusa(base, mensagem) {
 		tipo: 'AVISO', titulo: 'CBS: a Receita recusou a credencial', link: regras.linkConfiguracao(base), situacao: 'E', registroTabela: 'credito_ibscbs_configuracao', registroId: base,
 		mensagem: `A Receita não aceitou o ClientId e o ClientSecret do CNPJ ${base}: as buscas de créditos, débitos e pagamentos da CBS estão paradas. Gere uma nova credencial no portal da Receita e grave em Contábil e Escrita > Créditos de CBS/IBS > Configurar.`,
 	};
-	for (const u of await usuariosComPermissao(PERMISSAO)) await notificacao.criar(u, aviso).catch(() => {});
+	// Quem configura a credencial (1052.06) e os supervisores (que têm todas as permissões sem precisar marcá-las)
+	const usuarios = new Set([...(await usuariosComPermissao(PERMISSAO)), ...(await require('./formato_novo').supervisores())]);
+	for (const u of usuarios) await notificacao.criar(u, aviso).catch(() => {});
 	return true;
 }
 

@@ -136,4 +136,4 @@ function conferirSituacao(situacao) {
 	return registrar('SITUACAO', [{ caminho: `situacao=${String(situacao).slice(0, 40)}`, exemplo: exemplo(situacao) }]).catch(() => 0);
 }
 
-module.exports = { detectar, registrar, conferir, conferirSituacao, CONHECIDOS, SITUACOES_TIQUETE };
+module.exports = { detectar, registrar, conferir, conferirSituacao, supervisores, CONHECIDOS, SITUACOES_TIQUETE };
