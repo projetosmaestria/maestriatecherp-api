@@ -1,0 +1,9 @@
+{
+  "titulo": "Transferir plano financeiro",
+  "descricao": "Leve recebimentos, pagamentos e lançamentos de conta de um plano financeiro para outro, por período, empresa, cliente ou fornecedor. Antes de gravar, a prévia mostra cada registro que muda e os que ficam de fora, com o motivo, e deixa desmarcar os que você não quer transferir. O título e o lançamento da baixa mudam juntos. Valores, saldos e conciliação não mudam, e cada registro guarda a troca no histórico.\nOnde fica: Financeiro > Transferir plano financeiro.\nPermissão: Aba Financeiro > Movimentação > Movimento de contas > 125 - Transferências (125.01). Os títulos de nota fiscal pedem também 141.04 (recebimentos) ou 143.04 (pagamentos).",
+  "modulo": 3,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-transferir-plano-financeiro/",
+  "imagens": ["1.jpg", "2.jpg", "3.jpg"]
+}

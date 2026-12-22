@@ -207,6 +207,7 @@ module.exports = function (app) {
     app.use('/recalculo', require('./routes/financeiro/recalculos.js'));
     app.use('/recibo_avulso', require('./routes/financeiro/recibo_avulso.js'));
     app.use('/transferencia_contas', require('./routes/financeiro/transferencia_contas.js'));
+    app.use('/transferir_plano', require('./routes/financeiro/transferir_plano.js'));
     app.use('/lancamento_conta', require('./routes/financeiro/lancamento_conta.js'));
     app.use('/antecipacao_cartao', require('./routes/financeiro/antecipacao_cartao.js'));
     app.use('/emprestimo', require('./routes/financeiro/emprestimo.js'));
