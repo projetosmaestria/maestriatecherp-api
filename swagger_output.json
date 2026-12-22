@@ -44997,6 +44997,27 @@
         }
       }
     },
+    "/cartoes_recebidos/{codigo}/historico": {
+      "get": {
+        "tags": [
+          "Financeiro - Cartões recebidos"
+        ],
+        "description": "Histórico do lançamento: alterações, conciliações e estornos, vínculos manuais e lotes da XKEY Conciliação, paginado por offset e limit. 404 fora das contas liberadas. Exige 158.01 ou 159.01 e 065.01.",
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/cartoes_recebidos/{codigo}": {
       "get": {
         "tags": [
@@ -46286,12 +46307,83 @@
         ]
       }
     },
+    "/conciliacao_cartao/conciliacoes/{id}/historico": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "null0",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/conciliacao_cartao/historico": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Histórico de um pagamento: vínculo manual (gravado, trocado, removido) e os lotes em que foi conciliado ou lançado como despesa, paginado por offset e limit. 409 quando o pagamento não está numa prévia guardada nem num lote da empresa. Permissões 433.87 e 065.01.",
+        "parameters": [
+          {
+            "name": "empresa",
+            "in": "query",
+            "type": "integer",
+            "required": true,
+            "example": 1
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "type": "string",
+            "required": true,
+            "example": "91400342.00"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/conciliacao_cartao/conciliacoes/{id}/estornar": {
       "post": {
         "tags": [
           "Financeiro"
         ],
-        "description": "null0",
+        "description": "Estorna a conciliação como o SAX desktop: apaga os lançamentos do bruto e da taxa (acertando os saldos pelo valor lançado), as contas a pagar da taxa e da antecipação, desfaz a baixa dos cartões e marca o lote como ESTORNADO. Permissões 433.88 e 158.03.",
         "parameters": [
           {
             "name": "id",
@@ -46827,7 +46919,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "Vendas (movimentos agrupados pelo pedido do Mercado Livre) liberadas no período, com a situação (Conciliável, Diferença de valor, Sem pedido no SAX, Devolvida, Devolução parcial, Já baixada, Verificar no SAX, Outros créditos/débitos, Conciliada, Ignorada), o pedido, os títulos, as despesas e as ações possíveis; totais por situação e conferência dos arquivos. Permissão 465.01.",
+        "description": "null0",
         "parameters": [
           {
             "name": "id",
@@ -46866,7 +46958,7 @@
         "tags": [
           "Financeiro"
         ],
-        "description": "null1",
+        "description": "Baixa as vendas conciliáveis num lote (tudo ou nada): título pelo bruto + desconto na data de liberação, na conta do Mercado Pago; tarifa, frete, parcelamento e impostos como títulos a pagar já baixados. Venda em outra situação ou parâmetros faltando: 409 com a lista. Corpo: vendas [chaves]. Permissão 465.02.",
         "parameters": [
           {
             "name": "id",
@@ -47100,6 +47192,72 @@
         "responses": {
           "200": {
             "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/conciliacao_marketplace/contas/{id}/lotes/{lote}/historico": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Histórico do lote (gravação e estornos), paginado por offset e limit. 404 para lote de outra conta. Permissões 465.01 e 065.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "lote",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/conciliacao_marketplace/contas/{id}/vendas/{venda}/historico": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Histórico da venda (chave devolvida em /contas/:id/vendas): decisões (vínculo, diferença aceita, ignorar) e lotes em que entrou, paginado por offset e limit. Permissões 465.01 e 065.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "venda",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "Not Found"
           }
         },
         "security": [
