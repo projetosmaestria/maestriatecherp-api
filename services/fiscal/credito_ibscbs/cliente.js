@@ -8,12 +8,37 @@ const recusaToken = require('./recusa_token');
  *
  *   CBS_LIBERADO=S   libera chamadas para fora da máquina. Sem ela só o simulador local responde (demo e testes).
  *   CBS_URL_API      troca o servidor (só o simulador, ex.: http://127.0.0.1:3086). Vazio = api.receitafederal.gov.br.
+ *   CBS_CAMINHO_PRODUCAO / CBS_CAMINHO_PRODUCAO_RESTRITA  trocam o caminho de cada ambiente no servidor (padrão
+ *                    apuracao-cbs/v2 e prr-apuracao-cbs/v2), para a Receita mudar o endereço da produção definitiva sem
+ *                    nova versão (decisão 13 de docs/fiscal/fase3_cbs.md). Só [a-z0-9-] e "/", sem ".." e sem barra no
+ *                    início; valor inválido é ignorado (vale o padrão) e registrado no console.
  *
  * ClientSecret, token e URL assinada nunca entram em log, mensagem de erro ou banco.
  */
 
 const SERVIDOR = 'https://api.receitafederal.gov.br';
 const CAMINHOS = { PRODUCAO: 'apuracao-cbs/v2', PRODUCAO_RESTRITA: 'prr-apuracao-cbs/v2' };
+const VARIAVEIS_CAMINHO = { PRODUCAO: 'CBS_CAMINHO_PRODUCAO', PRODUCAO_RESTRITA: 'CBS_CAMINHO_PRODUCAO_RESTRITA' };
+const avisados = new Set();
+
+/** O caminho é aceito? Só letras minúsculas, números, "-" e "/", sem "..", sem "//" e sem barra no início. */
+const caminhoValido = (v) => /^[a-z0-9-]+(\/[a-z0-9-]+)*\/?$/.test(v) && !v.includes('..');
+
+/** Caminho da API da CBS no ambiente (PRODUCAO ou PRODUCAO_RESTRITA; outro valor = produção restrita). */
+function caminhoApi(ambiente, env = process.env) {
+	const chave = CAMINHOS[ambiente] ? ambiente : 'PRODUCAO_RESTRITA';
+	const nome = VARIAVEIS_CAMINHO[chave];
+	const valor = String(env[nome] ?? '').trim();
+	if (!valor) return CAMINHOS[chave];
+	if (!caminhoValido(valor)) {
+		if (!avisados.has(`${nome}=${valor}`)) {
+			avisados.add(`${nome}=${valor}`);
+			console.error(`[CBS] ${nome} inválido ("${valor.slice(0, 80)}"): usando o padrão ${CAMINHOS[chave]}.`);
+		}
+		return CAMINHOS[chave];
+	}
+	return valor.replace(/\/+$/, '');
+}
 const TEMPO_MS = 30000;
 const TEMPO_DOWNLOAD_MS = 180000;
 
@@ -107,7 +132,7 @@ const token = async (credencial, opcoes = {}) => (await obterToken(credencial, o
 async function requisitar(credencial, metodo, caminho, dados, opcoes = {}) {
 	const env = opcoes.env || process.env;
 	const t = await token(credencial, opcoes);
-	const r = await chamar(`${servidor(env)}/${CAMINHOS[credencial.ambiente] || CAMINHOS.PRODUCAO_RESTRITA}/${caminho}`, {
+	const r = await chamar(`${servidor(env)}/${caminhoApi(credencial.ambiente, env)}/${caminho}`, {
 		method: metodo, headers: { Authorization: `Bearer ${t}`, Accept: 'application/json', ...(dados ? { 'Content-Type': 'application/json' } : {}) }, body: dados ? JSON.stringify(dados) : undefined,
 	}, opcoes);
 	if (r.status === 401) tokens.delete(credencial.chave);
@@ -178,4 +203,4 @@ async function baixarPdf(link, opcoes = {}) {
 	return pdf;
 }
 
-module.exports = { baixarPdf, token, obterToken, validadeDaCredencial, solicitarCreditos, solicitarDebitos, solicitarPagamentos, solicitarRecolhimentos, solicitarDarf, situacao, baixar, liberado, esquecer: (chave) => tokens.delete(chave), ErroReceita };
+module.exports = { caminho: caminhoApi, caminhoValido, baixarPdf, token, obterToken, validadeDaCredencial, solicitarCreditos, solicitarDebitos, solicitarPagamentos, solicitarRecolhimentos, solicitarDarf, situacao, baixar, liberado, esquecer: (chave) => tokens.delete(chave), ErroReceita };

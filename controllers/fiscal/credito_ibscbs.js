@@ -28,7 +28,7 @@ const LOG_VALIDACAO = {
 	tabela: 'cbs_validacao', entidade: 'Validação da integração da CBS', rotulos: { base: 'CNPJ (raiz)', ambiente: 'Ambiente', modo: 'Modo', situacao: 'Situação' },
 };
 // Campos do erro que vão na resposta (a tela age por eles)
-const EXTRAS_ERRO = ['confirmar_producao', 'teste', 'validacao', 'desligado', 'restrito', 'sem_restrita'];
+const EXTRAS_ERRO = ['confirmar_producao', 'teste', 'validacao', 'desligado', 'restrito', 'sem_restrita', 'licenca', 'licenca_indisponivel'];
 
 async function permitido(req, res, codigo) {
 	if (await helper.verificarPermissao(codigo, req.userId)) return true;

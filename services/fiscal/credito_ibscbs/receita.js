@@ -3,6 +3,7 @@ const notificacao = require('../../../utils/notificacao');
 const { exigir, ErroCredito, PRI, PUB } = require('./estrutura');
 const configuracao = require('./configuracao');
 const cliente = require('./cliente');
+const licenca = require('./licenca');
 const { esperaInicial } = require('./espera');
 const arquivos = require('./arquivos');
 const oficial = require('./oficial');
@@ -43,6 +44,8 @@ async function solicitar(base, { req = null, origem = 'USUARIO', opcoes = {} } =
 	const c = await configuracao.ler(req, base);
 	const credencial = configuracao.credencial(c);
 	if (!cliente.liberado(opcoes.env)) throw new ErroCredito(409, 'A busca na Receita está desligada neste servidor. Fale com o suporte da MaestriaTech para liberar (CBS_LIBERADO).');
+	// Depois da chave geral do servidor, o contrato da Apuração CBS da raiz (docs/fiscal/fase3_cbs.md)
+	await licenca.exigir(base, { env: opcoes.env, Erro: ErroCredito });
 	if (!await configuracao.travar(base)) throw new ErroCredito(409, 'Já há uma solicitação sendo enviada à Receita. Aguarde um instante.');
 	try {
 		const [aberta] = await b.consultar(`SELECT ID FROM ${PRI}.credito_ibscbs_consulta WHERE CNPJ_BASE = :base AND TIPO = 'API' AND SITUACAO IN ${ABERTAS} LIMIT 1`, { base });

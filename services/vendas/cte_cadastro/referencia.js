@@ -50,7 +50,7 @@ function avisos(tipo, cte, abertos, hoje) {
 	if (tipo !== '3') return [];
 	const a = [`A SEFAZ só autoriza o substituto depois que o tomador registra o evento "prestação de serviço em desacordo" no CT-e ${cte.numero} (não se aplica a tomador do exterior).`];
 	if (cte.data_emissao && dias(cte.data_emissao, hoje) > t.LIMITES.dias_substituicao) a.push(`O CT-e ${cte.numero} foi emitido há mais de ${t.LIMITES.dias_substituicao} dias, o prazo da SEFAZ para substituir: confirme com o fiscal se a sua UF aceita.`);
-	if (abertos.length) a.push(`O CT-e ${cte.numero} tem ${abertos.length === 1 ? 'recebimento em aberto' : `${abertos.length} recebimentos em aberto`} (${abertos.map((x) => x.codigo).join(', ')}): exclua ou baixe para não cobrar o frete duas vezes.`);
+	if (abertos.length) a.push(`O CT-e ${cte.numero} tem ${abertos.length === 1 ? 'recebimento em aberto' : `${abertos.length} recebimentos em aberto`} (${abertos.map((x) => x.codigo).join(', ')}). Depois que a SEFAZ autorizar o substituto, o MaestriaTech oferece o cancelamento, para não cobrar o frete duas vezes.`);
 	return a;
 }
 

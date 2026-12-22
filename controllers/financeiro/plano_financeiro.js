@@ -117,6 +117,7 @@ const USOS = () => {
 		conta('pré-nota(s) de serviço', `${P}.prenota_servico`, ['LIG_ID_PLANOFINANCEIRO']),
 		conta('parcela(s) de locação', `${P}.ordens_locacao_parcelas`, ['LIG_ID_PLANO_FINANCEIRO']),
 		conta('extra(s) de locação', `${P}.locacao_extras`, ['LIG_ID_PLANO_FINANCEIRO']),
+		conta('ordem(ns) de chamada de capital do Shopping', `${P}.shp_ordens_chamadacap`, ['ID_PLANO']),
 		conta('contrato(s) administrativo(s)', `${P}.ordens_contrato_adm`, ['LIG_ID_PLANO_FINANCEIRO']),
 		conta('tipo(s) de pagamento/recebimento', `${F}.tip_rece`, ['PLANO_TAR', 'PLANO_FINANCEIRO_JUROS_ID', 'PLANO_FINANCEIRO_MULTA_ID', 'PLANO_FINANCEIRO_DESCONTO_ID']),
 		conta('conta(s) movimento (Pix/conciliadora)', `${F}.ct_mvto`, ['ID_PLANOFINANCEIRO_PIX', 'PLANO_FINANCEIR_CONCILIADORA_ID', 'PLANO_ANTECIPA_CONCILIADORA_ID']),

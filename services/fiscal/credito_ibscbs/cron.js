@@ -4,7 +4,8 @@
  *   - conferência: a cada 5 minutos, baixa as buscas que a Receita concluiu.
  * A falha da busca diária avisa quem consulta os créditos (1052.01); a busca parada há mais de 6 dias é avisada pela
  * rotina de lacunas dos débitos (debito_cbs/cron.js, 07:30), com os demais alertas da CBS.
- * A chamada à Receita ainda exige CBS_LIBERADO=S (cliente.js). A busca manual funciona sem esta rotina.
+ * A chamada à Receita ainda exige CBS_LIBERADO=S (cliente.js) e o contrato da Apuração CBS da raiz (licenca.js): raiz
+ * sem contrato é pulada em silêncio (sem aviso no sino). A busca manual funciona sem esta rotina.
  */
 
 const TAREFAS = [
@@ -25,6 +26,7 @@ async function rodadaBusca() {
 	for (const c of await configuracao.listar(null)) {
 		const t = configuracao.paraTela(c);
 		if (!t.agendado || !t.possui_credencial) continue;
+		if (!(await require('./licenca').contratada(c.base))) { console.log(`[créditos CBS] busca diária pulada: raiz ${c.base} sem contrato da Apuração CBS`); continue; }
 		try { resultados.push({ base: c.base, ...(await require('./receita').solicitar(c.base, { origem: 'AUTOMATICA' })) }); } catch (e) {
 			resultados.push({ base: c.base, erro: e.message });
 			console.error('[créditos CBS] busca diária:', e.message);

@@ -1,6 +1,7 @@
 const b = require('../dfe/banco');
 const configuracao = require('../credito_ibscbs/configuracao');
 const cliente = require('../credito_ibscbs/cliente');
+const licenca = require('../credito_ibscbs/licenca');
 const { PRI, exigir, existe, ErroCredencial } = require('./estrutura');
 const regras = require('./regras');
 
@@ -44,6 +45,8 @@ async function registrar(base, r, t = null) {
 async function testarRaiz(req, base, corpo = {}, opcoes = {}) {
 	await exigir();
 	const c = await configuracao.ler(req, base);
+	// O teste pede o token à Receita: só com a Apuração CBS contratada para a raiz (docs/fiscal/fase3_cbs.md)
+	await licenca.exigir(c.base, { env: opcoes.env, Erro: ErroCredencial });
 	const id = String(corpo.client_id || '').trim();
 	const segredo = String(corpo.client_secret || '').trim();
 	if (id || segredo) {

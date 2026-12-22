@@ -38,6 +38,15 @@ const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 /** A raiz tem alguma busca registrada (concluída, com falha ou pedida hoje)? */
 const temBusca = (raiz) => (raiz.apis || []).some((a) => a.ultima_concluida || a.ultima_falha || a.usadas_hoje > 0 || a.falhas_hoje > 0);
 const temCredencial = (raiz) => raiz.credencial && raiz.credencial !== 'SEM';
+/** Raiz sem o contrato da Apuração CBS (contratada 'N'; null = não conferido e undefined = leitura antiga contam como contratada). */
+const semContrato = (raiz) => raiz.contratada === 'N';
+
+/**
+ * Motivo informativo (docs/fiscal/fase3_cbs.md): credencial gravada numa raiz sem o contrato da Apuração CBS. Não muda a
+ * situação: as buscas dessa raiz ficam bloqueadas de propósito, e o assunto é comercial (contratar ou tirar a credencial).
+ */
+const motivosContrato = (raizes, varias) => raizes.filter((r) => semContrato(r) && temCredencial(r))
+	.map((r) => (varias ? `Raiz ${r.base}: credencial gravada sem contrato da Apuração CBS` : 'Credencial gravada sem contrato da Apuração CBS'));
 
 /** Motivos de uma raiz que pedem ação do cliente (decisão 6). hoje: 'AAAA-MM-DD'. */
 function motivosCliente(raiz, hoje, varias) {
@@ -67,6 +76,12 @@ function motivosCliente(raiz, hoje, varias) {
  * e: { script: { faltando: [] }, liberado, raizes, formatos_novos }. Servidor próprio e erro de leitura não passam aqui.
  */
 function classificar(e, hoje) {
+	const informativos = motivosContrato(e.raizes || [], (e.raizes || []).length > 1);
+	const r = classificarSemContrato(e, hoje);
+	return informativos.length ? { ...r, motivos: [...r.motivos, ...informativos] } : r;
+}
+
+function classificarSemContrato(e, hoje) {
 	const xkey = [];
 	for (const s of (e.script && e.script.faltando) || []) xkey.push(`Script da CBS faltando: ${s}`);
 	const raizes = e.raizes || [];
@@ -77,7 +92,8 @@ function classificar(e, hoje) {
 	// Não usa: nenhuma credencial em nenhuma raiz e nenhuma busca registrada
 	if (!raizes.some(temCredencial) && !raizes.some(temBusca)) return resultado('NAO_USA', []);
 	const varias = raizes.length > 1;
-	const cliente = raizes.flatMap((r) => motivosCliente(r, hoje, varias));
+	// Raiz sem contrato não busca na Receita de propósito: busca parada ou desligada nela não é ação do cliente
+	const cliente = raizes.filter((r) => !semContrato(r)).flatMap((r) => motivosCliente(r, hoje, varias));
 	return cliente.length ? resultado('ACAO_CLIENTE', cliente) : resultado('OK', []);
 }
 
@@ -128,19 +144,35 @@ const ordenar = (lista) => [...lista].sort((a, b) => ORDEM.indexOf(a.situacao) -
 const semAcento = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 /** Filtros da lista (decisão 11): texto no nome, no CNPJ (com ou sem máscara) ou no prefixo; situação (uma ou várias, por vírgula). */
-function filtrar(lista, { texto = '', situacao = '' } = {}) {
+function filtrar(lista, { texto = '', situacao = '', contratada = '' } = {}) {
 	const t = semAcento(String(texto || '').trim());
 	const digitos = t.replace(/[^0-9a-z]/g, '');
+	const contrato = String(contratada || '').trim().toUpperCase();
 	const situacoes = String(situacao || '').split(',').map((s) => s.trim().toUpperCase()).filter((s) => SITUACOES[s]);
 	return lista.filter((e) => {
 		if (situacoes.length && !situacoes.includes(e.situacao)) return false;
+		// contratada=N: empresas com alguma raiz sem contrato da Apuração CBS (fase 3)
+		if (contrato === 'N' && !(e.raizes || []).some((r) => r && r.contratada === 'N')) return false;
 		if (!t) return true;
 		return semAcento(e.nome).includes(t) || semAcento(e.prefixo).includes(t) || (digitos && semAcento(e.cnpj).replace(/[^0-9a-z]/g, '').includes(digitos));
 	});
 }
 
 /** Linhas da exportação (XLSX/CSV): uma por empresa, só dados técnicos. */
-const COLUNAS = ['CNPJ', 'Empresa', 'Prefixo', 'Situação', 'Motivos', 'Scripts faltando', 'Busca liberada no servidor', 'Credenciais', 'Últimas buscas', 'Semáforo do painel'];
+const COLUNAS = ['CNPJ', 'Empresa', 'Prefixo', 'Situação', 'Motivos', 'Scripts faltando', 'Busca liberada no servidor', 'Credenciais', 'Últimas buscas', 'Semáforo do painel',
+	'Apuração CBS contratada', 'Documentos mês anterior', 'Documentos mês atual'];
+const CONTRATO = { S: 'Sim', N: 'Não' };
+/**
+ * Colunas por raiz (fase 3): com uma raiz, o valor direto (número nos documentos, para somar na planilha); com várias,
+ * "raiz: valor" separados por " | ". Documentos = créditos + débitos da CBS que a Receita devolveu no mês de apuração.
+ */
+function porRaiz(raizes, valor) {
+	if (!raizes || !raizes.length) return '';
+	if (raizes.length === 1) return valor(raizes[0]);
+	return raizes.map((r) => `${r.base}: ${valor(r)}`).join(' | ');
+}
+const contratoTexto = (r) => (r.contratada === null || r.contratada === undefined ? 'Não conferido' : CONTRATO[r.contratada] || r.contratada);
+const documentosDo = (mes) => (r) => (r.documentos && r.documentos[mes] ? Number(r.documentos[mes].quantidade) || 0 : '');
 function linhasExportacao(lista) {
 	return lista.map((e) => [
 		e.cnpj || '', e.nome || '', e.prefixo || '', e.situacao_rotulo || SITUACOES[e.situacao] || '', (e.motivos || []).join('; '),
@@ -148,10 +180,11 @@ function linhasExportacao(lista) {
 		(e.raizes || []).map((r) => `${r.base}: ${CREDENCIAIS[r.credencial] || r.credencial}${r.validade ? `, validade ${dataBr(r.validade)}` : ''}, ${r.ambiente === 'PRODUCAO' ? 'Produção' : 'Produção restrita'}, busca diária ${r.agendado ? 'ligada' : 'desligada'}`).join(' | '),
 		(e.raizes || []).map((r) => `${r.base}: ${(r.apis || []).map((a) => `${APIS[a.api] || a.api} ${a.ultima_concluida ? dataBr(a.ultima_concluida) : 'nunca'}`).join(', ')}`).join(' | '),
 		e.semaforo ? `${e.semaforo.criticos} crítico(s), ${e.semaforo.atencao} em atenção, ${e.semaforo.em_dia} em dia` : '',
+		porRaiz(e.raizes, contratoTexto), porRaiz(e.raizes, documentosDo('mes_anterior')), porRaiz(e.raizes, documentosDo('mes_atual')),
 	]);
 }
 
 module.exports = {
 	SITUACOES, CREDENCIAIS, APIS, SCRIPTS, DIAS_VALIDADE, DIAS_SEM_BUSCA, DIAS_FORMATO_RECENTE, INSTABILIDADE_MINIMO, INSTABILIDADE_PERCENTUAL, COLUNAS,
-	classificar, motivosCliente, instabilidade, formatosAgregados, resumo, ordenar, filtrar, linhasExportacao, temBusca, temCredencial, somarDias, plural,
+	classificar, motivosCliente, motivosContrato, semContrato, instabilidade, formatosAgregados, resumo, ordenar, filtrar, linhasExportacao, temBusca, temCredencial, somarDias, plural,
 };

@@ -74,7 +74,7 @@ test('consultar com a chave: usa a lista guardada na entrada (sem pedir a senha 
 	expect(r.statusCode).toBe(200);
 	expect(r.corpo).toBe(MONITOR);
 	expect(acessoRestrito.listarEmpresas).not.toHaveBeenCalled();
-	expect(monitor.montar).toHaveBeenCalledWith(LISTA, { atualizar: true, texto: 'exe', situacao: 'OK' });
+	expect(monitor.montar).toHaveBeenCalledWith(LISTA, { atualizar: true, texto: 'exe', situacao: 'OK', contratada: '' });
 });
 
 test('chave válida mas sem a lista na memória (API reiniciada): 401 para entrar de novo', async () => {
@@ -90,7 +90,7 @@ test('exportar: CSV e XLSX com a chave em ?chave=, filtros repassados; formato i
 	expect(csv.cabecalhos['Content-Type']).toMatch(/text\/csv/);
 	expect(csv.cabecalhos['Content-Disposition']).toBe('attachment; filename="monitor_cbs_2026-12-22.csv"');
 	expect(csv.corpo.toString('utf8')).toContain('11222333000181;Exemplo;ex;OK');
-	expect(monitor.montar).toHaveBeenCalledWith(LISTA, { esperarMs: Infinity, texto: 'exe', situacao: '' });
+	expect(monitor.montar).toHaveBeenCalledWith(LISTA, { esperarMs: Infinity, texto: 'exe', situacao: '', contratada: '' });
 	const xlsx = await chamar('exportar', { params: { formato: 'XLSX' }, headers: { 'x-chave-monitor': chave } });
 	expect(xlsx.cabecalhos['Content-Type']).toMatch(/spreadsheetml/);
 	expect(Buffer.isBuffer(xlsx.corpo)).toBe(true);

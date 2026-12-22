@@ -1,0 +1,9 @@
+{
+  "titulo": "Shopping: ordens de chamada de capital",
+  "descricao": "A chamada de capital do Shopping agora pode ser feita no SAX Web. Informe o valor e gere a prévia: ela mostra quanto cada proprietário vai pagar, box a box, pelo coeficiente e pela quota. Nada é cobrado até você gerar o definitivo.\n\nO definitivo gera todos os títulos no contas a receber de uma vez. Se faltar algo, como o cliente ou o endereço de um proprietário, nada é gravado e a tela diz o que corrigir. O estorno desfaz tudo, desde que nenhum título tenha sido recebido ou enviado ao banco.\n\nEm Mais ações você também tira o relatório em PDF e a planilha da cobrança, vê os títulos da ordem e copia a ordem.\n\nOnde fica: Shopping > Faturamento > Ordens de chamada de capital.\n\nPermissões: Aba Shopping > Faturamento > 719 - Ordem Chamada de Capital.",
+  "modulo": 13,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-ordens-de-chamada-de-capital-do-shopping/",
+  "imagens": ["1.png", "2.png"]
+}

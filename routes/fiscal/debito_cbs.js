@@ -32,7 +32,7 @@ router.post('/justificar', verificarjwt, (req, res) => {
 });
 router.post('/buscar', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Fiscal - Débitos de CBS']
-	   #swagger.description = 'Pede à Receita os débitos da CBS da raiz do CNPJ { base } (até 4 por dia, separadas das buscas de créditos). Exige 1060.02.' */
+	   #swagger.description = 'Pede à Receita os débitos da CBS da raiz do CNPJ { base } (até 4 por dia, separadas das buscas de créditos). Sem a Apuração assistida da CBS contratada para a raiz, 403 com licenca: false (503 com licenca_indisponivel quando a Xkey não respondeu). Exige 1060.02.' */
 	debitos.buscar(req, res);
 });
 router.post('/buscar/:id/verificar', verificarjwt, (req, res) => {

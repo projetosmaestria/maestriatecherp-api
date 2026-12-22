@@ -62,7 +62,7 @@ Só avisam, porque o SAX não tem como conferir: o evento de prestação em desa
 - O frete do CT-e anterior não é copiado na subcontratação: o valor contratado costuma ser outro.
 - O complemento só de imposto não tem serviço nem parcela. O tomador e o percurso vêm preenchidos com os do original.
 - O texto da substituição vai na observação do CT-e transmitido. O desktop só o gravava.
-- Os títulos em aberto do CT-e substituído não são mexidos: a tela avisa. **Regra a definir com o usuário.**
+- Os títulos em aberto do CT-e substituído: decisão de 22/12/2026, cancelar com confirmação do usuário depois que a SEFAZ autoriza o substituto (`services/vendas/consulta_cte/substituido.js`, 033.03). O recebido e o com boleto registrado no banco ficam. O desktop não trata.
 
 ### Correções na transmissão
 

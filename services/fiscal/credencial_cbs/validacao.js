@@ -3,6 +3,7 @@ const bancoEmpresa = require('../../../utils/banco_empresa');
 const notificacao = require('../../../utils/notificacao');
 const configuracao = require('../credito_ibscbs/configuracao');
 const cliente = require('../credito_ibscbs/cliente');
+const licenca = require('../credito_ibscbs/licenca');
 const espera = require('../credito_ibscbs/espera');
 const { PRI, PUB, exigir, existe, temModo, ErroCredencial, SEM_SCRIPT_MODO } = require('./estrutura');
 const regras = require('./regras');
@@ -326,6 +327,7 @@ async function iniciar(req, base, opcoes = {}) {
 		}
 	}
 	if (!cliente.liberado(opcoes.env)) throw new ErroCredencial(409, 'A busca na Receita está desligada neste servidor. Fale com o suporte da MaestriaTech para liberar (CBS_LIBERADO).', { desligado: true });
+	await licenca.exigir(c.base, { env: opcoes.env, Erro: ErroCredencial });
 	const id = await b.emTransacao(null, async (tr) => {
 		// Uma por vez por raiz: a linha da configuração segura quem chega junto
 		await b.consultar(`SELECT ID FROM ${PRI}.credito_ibscbs_configuracao WHERE CNPJ_BASE = :base FOR UPDATE`, { base: c.base }, tr);

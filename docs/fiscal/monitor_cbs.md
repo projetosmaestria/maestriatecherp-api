@@ -132,3 +132,10 @@ qualquer outra configuração a variável é ignorada e a entrada é conferida n
 
 Com `MULTI_EMPRESA=N` fora do demo (servidor de um cliente só), o monitor também mostra só a empresa do banco, depois da
 entrada conferida na Xkey.
+
+### Fase 3: contratação e documentos por mês (22/12/2026)
+
+Cada raiz traz também `contratada` (S, N ou nulo quando a Xkey não respondeu) e `documentos` (créditos e débitos da CBS
+com a posição da Receita no mês de apuração atual e no anterior, só contagens), e a exportação ganhou as colunas
+"Apuração CBS contratada", "Documentos mês anterior" e "Documentos mês atual". Credencial gravada numa raiz sem contrato
+vira motivo informativo, sem mudar a situação. Detalhes em `fase3_cbs.md`.
