@@ -25,9 +25,15 @@ async function estrutura() {
 	const pri = `${bancoEmpresa.prefixo()}_principal`;
 	const [l] = await b.consultar(`SELECT
 		(SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = :pri AND TABLE_NAME IN (:tabelas)) tabelas,
-		(SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = :pri AND TABLE_NAME = 'empresa_parametros' AND COLUMN_NAME IN (:parametros)) parametros`,
+		(SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = :pri AND TABLE_NAME = 'empresa_parametros' AND COLUMN_NAME IN (:parametros)) parametros,
+		(SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = :pri AND TABLE_NAME = 'cbs_darf' AND COLUMN_NAME = 'NUMERO_DARF') numero,
+		(SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = :pri AND TABLE_NAME = 'cbs_pagamento') pagamentos`,
 	{ pri, tabelas: TABELAS, parametros: PARAMETROS });
-	g.valor = { tabelas: Number(l.tabelas) === TABELAS.length, parametros: Number(l.parametros) === PARAMETROS.length };
+	// numeroDarf e pagamentos: script_pagamentos_cbs (número do DARF e a ligação com o pagamento informado pela Receita)
+	g.valor = {
+		tabelas: Number(l.tabelas) === TABELAS.length, parametros: Number(l.parametros) === PARAMETROS.length,
+		numeroDarf: Number(l.numero) === 1, pagamentos: Number(l.pagamentos) === 1,
+	};
 	return g.valor;
 }
 

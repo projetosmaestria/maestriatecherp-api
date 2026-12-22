@@ -151,10 +151,10 @@ async function lerAbas(id) {
 /** Se o CT-e tem o XML e o XML da carta de correção guardados (xml_cte, o registro mais recente). */
 async function arquivosXml(id) {
 	const tabs = await tabelas();
-	if (!tabs.has('xml_cte')) return { xml: false, carta: false };
-	const [l] = await b.consultar(`SELECT IF(IFNULL(XML_CTE, '') <> '', 1, 0) AS xml, IF(IFNULL(XML_CARTA, '') <> '', 1, 0) AS carta
+	if (!tabs.has('xml_cte')) return { xml: false, xml_completo: false, carta: false };
+	const [l] = await b.consultar(`SELECT IF(IFNULL(XML_CTE, '') <> '', 1, 0) AS xml, IF(XML_CTE LIKE '%<nProt>%', 1, 0) AS completo, IF(IFNULL(XML_CARTA, '') <> '', 1, 0) AS carta
 		FROM ${b.PRI()}.xml_cte WHERE LIG_ID_CTE = :id ORDER BY ID DESC LIMIT 1`, { id });
-	return { xml: Boolean(l && Number(l.xml)), carta: Boolean(l && Number(l.carta)) };
+	return { xml: Boolean(l && Number(l.xml)), xml_completo: Boolean(l && Number(l.completo)), carta: Boolean(l && Number(l.carta)) };
 }
 
 /** Detalhe para a prévia: o CT-e, as abas, as parcelas, os XML disponíveis e o que impede excluir. */

@@ -924,6 +924,11 @@ const TELAS = {
 		const c = require('../../services/fiscal/debito_cbs/catalogo');
 		return { colunas: c.colunas(), permitido: async () => () => true };
 	},
+	// Contábil e Escrita > Relatórios gerenciais > Pagamentos de CBS
+	pagamento_cbs: () => {
+		const c = require('../../services/fiscal/pagamento_cbs/catalogo');
+		return { colunas: c.colunas(), permitido: async () => () => true };
+	},
 	// Venda e Faturamento > Produtos > Classificação de produtos
 	classificacao_produto: () => {
 		const c = require('../../services/vendas/classificacao_produto/catalogo');

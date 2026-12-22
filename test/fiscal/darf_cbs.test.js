@@ -54,8 +54,13 @@ describe('retorno da Receita', () => {
 	test('DARF gerado', () => {
 		const cb = '85670000002450590064202470120459620254463760637'.padEnd(48, '4');
 		expect(regras.lerRetorno(JSON.stringify({ ...ok, darf: { ...ok.darf, codigoBarras: cb } }))).toEqual({
-			gerado: true, vencimento: '2027-01-20', principal: 100, multa: 2, juros: 1, total: 103, codigoBarras: cb, pix: 'pix', link: 'https://x/y.pdf',
+			gerado: true, vencimento: '2027-01-20', principal: 100, multa: 2, juros: 1, total: 103, codigoBarras: cb, pix: 'pix', link: 'https://x/y.pdf', numero: '20270120459620544',
 		});
+	});
+	test('número do DARF: o informado (numeroDocumento ou numeroDARF) vale mais que o do código de barras', () => {
+		const cb = '85670000002450590064202470120459620254463760637'.padEnd(48, '4');
+		expect(regras.lerRetorno({ ...ok, darf: { ...ok.darf, codigoBarras: cb, numeroDocumento: '07.123.456.789.012.345' } }).numero).toBe('07123456789012345');
+		expect(regras.lerRetorno({ ...ok, darf: { ...ok.darf, codigoBarras: cb, numeroDARF: '7123' } }).numero).toBe('00000000000007123');
 	});
 	test('erro com os dados recusados', () => {
 		expect(regras.lerRetorno({ cdRetorno: 'DADOS_INVALIDOS', mensagem: 'Valor acima do saldo.', dadosInvalidos: ['valorDarfParcial'] })).toEqual({
@@ -75,6 +80,13 @@ describe('código de barras', () => {
 		expect(regras.linhaFormatada(l)).toMatch(/^\d{11}-\d( \d{11}-\d){3}$/);
 	});
 	test('tamanho errado', () => { expect(regras.linhaDigitavel('123')).toBe(''); expect(regras.codigoBarras44('123')).toBe(''); });
+	test('número do DARF nas posições 20 a 36', () => {
+		expect(regras.numeroDoCodigo('8563000000101976006407380732386227131352027012')).toBe(null);
+		expect(regras.numeroDoCodigo('85630000001019760064073807323862271313520270120')).toBe(null);
+		expect(regras.numeroDoCodigo('85630000001197600640730732386227113520270120')).toBe('07307323862271135');
+		expect(regras.numeroDoCodigo(regras.linhaDigitavel('85630000001197600640730732386227113520270120'))).toBe('07307323862271135');
+		expect(regras.numeroDoCodigo('85630000001197600640000000000000000020270120')).toBe(null);
+	});
 });
 
 describe('rateio, abatimento e pagamento', () => {
@@ -116,8 +128,11 @@ describe('Receita simulada', () => {
 	};
 	test('PCONT total: saldo devedor do período, lido pelas regras, com o PDF', async () => {
 		const lido = regras.lerRetorno(await pedir('pcont', { urlRetorno: '', pa: '01/2099', opcaoPagamento: 'PAGAMENTO_TOTAL' }));
-		expect(lido).toMatchObject({ gerado: true, principal: 130, total: 130, vencimento: '2099-02-20' });
+		expect(lido).toMatchObject({ gerado: true, principal: 130, total: 130, vencimento: '2099-02-20', numero: expect.stringMatching(/^07\d{15}$/) });
 		expect(lido.codigoBarras).toHaveLength(48);
+		// O mesmo número no código de barras (posições 20 a 36) e o vencimento no fim
+		expect(regras.numeroDoCodigo(lido.codigoBarras)).toBe(lido.numero);
+		expect(regras.codigoBarras44(lido.codigoBarras).slice(36)).toBe('20990220');
 		const pdf = await fetch(lido.link);
 		expect((await pdf.text()).slice(0, 4)).toBe('%PDF');
 	});

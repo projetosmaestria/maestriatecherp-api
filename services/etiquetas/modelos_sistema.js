@@ -239,7 +239,45 @@ const PRODUTO_6180 = {
 	],
 };
 
-const MODELOS = [CORREIOS_PEDIDO, CORREIOS_FATURAMENTO, DANFE, CAIXA, ITEM_PEDIDO, DESPACHO_ITEM, ENDERECO_6183, ENDERECO_ESTOQUE, MALA_DIRETA_6180, PRODUTO_6180].map((m) => ({
+// ------------------------------------------------------------------- Malas diretas de grades, séries/lotes e veículos: Pimaco 6180
+const GRADE_6180 = {
+	chave: 'GRADE_PIMACO_6180', nome: 'Grade com preço - Pimaco 6180', origem: 'GRADE', unidade: 'DOCUMENTO', gabarito: 'PIMACO_6180', padrao: true,
+	descricao: 'Etiqueta de grade em folha Carta Pimaco 6180 (30 por folha), uma por cópia de cada linha: descrição, referência, marca, preço vigente da tabela padrão, código e os dados adicionais.',
+	elementos: [
+		t('descricao', 2.5, 1.5, 61.7, 7.4, '{grade.descricao}', { tamanho: 8, ...B, ajuste: 'reduzir', linhas_max: 2 }),
+		t('referencia', 2.5, 9.6, 36, 4, 'Ref. {grade.referencia}', { tamanho: 7, ajuste: 'cortar', ocultar_vazio: true }),
+		t('marca', 2.5, 13.8, 36, 3.6, '{grade.marca}', { tamanho: 6.5, ajuste: 'cortar', ocultar_vazio: true }),
+		t('codigo', 2.5, 17.4, 36, 3.4, 'Cód. {grade.codigo}', { tamanho: 6, ajuste: 'cortar' }),
+		t('preco', 39.5, 9.4, 24.7, 9, 'R$ {grade.preco_vigente}', { tamanho: 14, ...B, alinhamento: 'direita', vertical: 'meio', ajuste: 'reduzir', linhas_max: 1 }),
+		t('dados', 2.5, 21, 61.7, 3.2, '{linha.dados_adicionais}', { tamanho: 6, ajuste: 'cortar', ocultar_vazio: true }),
+	],
+};
+const SERIE_LOTE_6180 = {
+	chave: 'SERIE_LOTE_PIMACO_6180', nome: 'Série/lote - Pimaco 6180', origem: 'SERIE_LOTE', unidade: 'DOCUMENTO', gabarito: 'PIMACO_6180', padrao: true,
+	descricao: 'Etiqueta de série/lote em folha Carta Pimaco 6180 (30 por folha), uma por cópia de cada linha: produto, código de barras da série, série, lote, fabricação e validade.',
+	elementos: [
+		t('descricao', 2.5, 1.5, 61.7, 5.6, '{produto.codigo} - {produto.descricao}', { tamanho: 7.5, ...B, ajuste: 'reduzir', linhas_max: 2 }),
+		barras('barras', 2.5, 7.6, 61.7, 7.4, '{lote.serie}', { mostrar_texto: false }),
+		t('serie', 2.5, 15.4, 30.5, 3.8, 'Série: {lote.serie}', { tamanho: 7, ...B, ajuste: 'reduzir', linhas_max: 1 }),
+		t('lote', 33.7, 15.4, 30.5, 3.8, 'Lote: {lote.lote}', { tamanho: 7, ...B, ajuste: 'reduzir', linhas_max: 1 }),
+		t('fabricacao', 2.5, 19.6, 30.5, 3.6, 'Fab.: {lote.fabricacao}', { tamanho: 6.5, ajuste: 'cortar' }),
+		t('validade', 33.7, 19.6, 30.5, 3.6, 'Val.: {lote.validade}', { tamanho: 6.5, ajuste: 'cortar' }),
+	],
+};
+const VEICULO_6180 = {
+	chave: 'VEICULO_PIMACO_6180', nome: 'Veículo e cliente - Pimaco 6180', origem: 'VEICULO', unidade: 'DOCUMENTO', gabarito: 'PIMACO_6180', padrao: true,
+	descricao: 'Etiqueta de veículo em folha Carta Pimaco 6180 (30 por folha), uma por cópia: placa, marca, modelo e ano, nome e endereço do cliente.',
+	elementos: [
+		t('placa', 2.5, 1.5, 20, 5, '{veiculo.placa}', { tamanho: 10, ...B, ajuste: 'reduzir', linhas_max: 1 }),
+		t('modelo', 23, 1.5, 41.2, 5, '{veiculo.marca} {veiculo.modelo} {veiculo.ano}', { tamanho: 7, alinhamento: 'direita', vertical: 'meio', ajuste: 'reduzir', linhas_max: 1 }),
+		t('nome', 2.5, 7, 61.7, 4.4, '{cliente.nome}', { tamanho: 8, ...B, ajuste: 'reduzir', linhas_max: 1 }),
+		t('endereco', 2.5, 11.6, 61.7, 3.8, '{cliente.endereco_completo}', { tamanho: 7, ajuste: 'cortar' }),
+		t('bairro', 2.5, 15.5, 61.7, 3.8, '{cliente.bairro}', { tamanho: 7, ajuste: 'cortar' }),
+		t('cidade', 2.5, 19.4, 61.7, 4, '{cliente.cep}  {cliente.cidade_uf}', { tamanho: 7.5, ...B, ajuste: 'cortar' }),
+	],
+};
+
+const MODELOS = [CORREIOS_PEDIDO, CORREIOS_FATURAMENTO, DANFE, CAIXA, ITEM_PEDIDO, DESPACHO_ITEM, ENDERECO_6183, ENDERECO_ESTOQUE, MALA_DIRETA_6180, PRODUTO_6180, GRADE_6180, SERIE_LOTE_6180, VEICULO_6180].map((m) => ({
 	...m,
 	midia: gabaritos.midia(m.gabarito),
 	layout: { versao: 1, elementos: m.elementos },

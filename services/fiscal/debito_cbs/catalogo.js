@@ -25,9 +25,14 @@ function expressoes() {
 	const diferenca = `IF(O.DOCUMENTO_ID IS NULL OR D.ORIGEM_LINHA = 'RECEITA', 0, ${o('APURADO')} - D.DESTACADO_CBS)`;
 	const saxDiferente = `IF(D.SAX_CBS IS NOT NULL AND D.ORIGEM_XML <> 'SEM_XML' AND ABS(D.SAX_CBS - D.DESTACADO_CBS) > ${TOLERANCIA}, 'S', 'N')`;
 	const destinatario = "IF(D.DESTINATARIO_NOME = '' AND D.MODELO = '65', 'Consumidor não identificado', D.DESTINATARIO_NOME)";
+	// Recolhido pelo cliente direto à Receita (Pagamentos de CBS): itens com a chave do documento
+	const recolhidos = `FROM ${PRI}.cbs_pagamento_item RI JOIN ${PRI}.cbs_pagamento RP ON RP.ID = RI.PAGAMENTO_ID
+		WHERE RP.ORIGEM = 'RECOLHIDO_POR_CLIENTE' AND RP.CNPJ_BASE = D.CNPJ_BASE AND RI.CHAVE = D.CHAVE`;
+	const recolhidoCliente = `IF(D.CHAVE IS NOT NULL AND EXISTS (SELECT 1 ${recolhidos}), 'S', 'N')`;
+	const recolhidoValor = `IFNULL((SELECT SUM(RI.TOTAL) ${recolhidos}), 0)`;
 
 	return {
-		situacao, justificado, pendente, diferenca, saxDiferente, destinatario, coberto,
+		situacao, justificado, pendente, diferenca, saxDiferente, destinatario, coberto, recolhidos, recolhidoCliente, recolhidoValor,
 		apurado: o('APURADO'), extinto: o('EXTINTO'), suspenso: o('SUSPENSO'), inexigivel: o('INEXIGIVEL'), pgtoAntecipado: o('PGTO_ANTECIPADO'), saldo: o('SALDO_DEVEDOR'), excedente: o('EXCEDENTE'),
 	};
 }
@@ -50,10 +55,13 @@ function opcoes() {
 	};
 }
 
-/** Campos do filtro avançado. */
-function campos() {
+/** Sem a estrutura dos pagamentos de CBS (e.pagamentos === false), o "recolhido pelo cliente" sai dos catálogos. */
+const semPagamentos = (e) => !!e && e.pagamentos === false;
+
+/** Campos do filtro avançado. e: estrutura do banco (opcional). */
+function campos(e = null) {
 	const { situacao, pendente, justificado, diferenca, saxDiferente, ...X } = expressoes();
-	return {
+	const c = {
 		situacao: { rotulo: 'Situação', grupo: 'Débito', tipo: 'lista', valorTexto: true, sql: situacao },
 		pendente: { rotulo: 'Pendente de conferência', grupo: 'Débito', tipo: 'sn', sql: pendente },
 		justificado: { rotulo: 'Divergência justificada', grupo: 'Débito', tipo: 'sn', sql: justificado },
@@ -84,13 +92,16 @@ function campos() {
 		sax_diferente: { rotulo: 'Itens do MaestriaTech diferentes do XML', grupo: 'Documento', tipo: 'sn', sql: saxDiferente },
 		destinatario: { rotulo: 'Cliente ou tomador (nome)', grupo: 'Cliente', tipo: 'texto', sql: 'D.DESTINATARIO_NOME' },
 		destinatario_doc: { rotulo: 'CNPJ/CPF do cliente ou tomador', grupo: 'Cliente', tipo: 'texto', sql: 'D.DESTINATARIO_DOC', normalizar: 'documento' },
+		recolhido_cliente: { rotulo: 'Recolhido pelo cliente', grupo: 'Cliente', tipo: 'sn', sql: X.recolhidoCliente },
 	};
+	if (semPagamentos(e)) delete c.recolhido_cliente;
+	return c;
 }
 
-/** Colunas da grid. "dado": a listagem já devolve; "sql": só quando a coluna é escolhida. */
-function colunas() {
-	const { saxDiferente } = expressoes();
-	return {
+/** Colunas da grid. "dado": a listagem já devolve; "sql": só quando a coluna é escolhida. e: estrutura (opcional). */
+function colunas(e = null) {
+	const { saxDiferente, recolhidoValor } = expressoes();
+	const c = {
 		emissao: { rotulo: 'Emissão', grupo: 'Documento', tipo: 'data', padrao: true, dado: 'emissao', ordem: 'emissao' },
 		documento: { rotulo: 'Documento', grupo: 'Documento', tipo: 'documento', padrao: true, dado: 'numero', ordem: 'documento' },
 		destinatario: { rotulo: 'Cliente ou tomador', grupo: 'Cliente', tipo: 'destinatario', padrao: true, fixa: true, dado: 'destinatario', ordem: 'destinatario' },
@@ -114,7 +125,10 @@ function colunas() {
 		sax: { rotulo: 'CBS nos itens do MaestriaTech', grupo: 'Documento', tipo: 'moeda', sql: 'D.SAX_CBS' },
 		sax_diferente: { rotulo: 'Itens do MaestriaTech diferentes do XML', grupo: 'Documento', tipo: 'sn', sql: saxDiferente },
 		justificativa: { rotulo: 'Justificativa', grupo: 'Débito', tipo: 'texto', dado: 'justificativa' },
+		recolhido_cliente: { rotulo: 'Recolhido pelo cliente', grupo: 'Cliente', tipo: 'moeda', sql: recolhidoValor },
 	};
+	if (semPagamentos(e)) delete c.recolhido_cliente;
+	return c;
 }
 
 function ordenacoes() {

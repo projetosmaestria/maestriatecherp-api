@@ -163,6 +163,17 @@ function avisos(d, { exigirExtincao, sax, tributo }) {
 	return a;
 }
 
+/**
+ * Recolhimentos da CBS desta nota feitos pela empresa como compradora (Pagamentos de CBS, formato de GET
+ * /pagamento_cbs/nota/:chave). Vazio no IBS, sem chave ou sem a estrutura dos pagamentos.
+ */
+async function recolhimentosDaNota(req, d, tributo) {
+	if (tributo !== 'CBS' || !d.chave) return [];
+	const pagamentos = require('../pagamento_cbs');
+	if (!(await pagamentos.estrutura.existe())) return [];
+	return (await pagamentos.consulta.porChave(req, d.chave)).filter((r) => r.origem === 'RECOLHIDO_PELA_EMPRESA');
+}
+
 async function detalhe(req, id, q = {}) {
 	const tributo = tributoDe(q.tributo);
 	const e = await exigir();
@@ -178,9 +189,12 @@ async function detalhe(req, id, q = {}) {
 	]);
 	const sax = d.nota && d.modelo === '55' && d.origem_xml !== 'SEM_XML' ? r2(extra.SAX) : null;
 	const estornos = citam.map((c) => ({ id: Number(c.ID), numero: c.NUMERO, serie: c.SERIE, finalidade: cat.FINALIDADES[c.FINALIDADE] || '', emissao: c.EMISSAO, valor: r2(c.VALOR) }));
+	const recolhimentos = await recolhimentosDaNota(req, d, tributo);
+	const listaAvisos = avisos(d, { exigirExtincao: extra.EXIGIR === 'S', sax, tributo });
+	if (recolhimentos.some((r) => r.situacao === 'NAO_ABATIDO')) listaAvisos.push('Recolhido e não abatido do fornecedor: a empresa recolheu a CBS desta nota direto à Receita, e o valor não foi abatido (inteiro) do título a pagar do fornecedor.');
 	return {
-		...d, tributo, sax, exigir_extincao: extra.EXIGIR === 'S', sem_direito_por: extra.POR || '', sem_direito_em: extra.EM, estornos,
-		avisos: avisos(d, { exigirExtincao: extra.EXIGIR === 'S', sax, tributo }),
+		...d, tributo, sax, exigir_extincao: extra.EXIGIR === 'S', sem_direito_por: extra.POR || '', sem_direito_em: extra.EM, estornos, recolhimentos,
+		avisos: listaAvisos,
 		itens: itens.map((i) => ({
 			item: i.ITEM, descricao: i.DESCRICAO, produto: i.PRODUTO, cst: i.CST || '', classificacao: i.CLASSIFICACAO || '', valor: r2(i.VALOR), base: r2(i.BASE_CALCULO), motivo: MOTIVOS_ITEM[i.SEM_DIREITO] || '',
 			aliquota: tributo === 'IBS' ? Number(i.ALIQUOTA_IBS_ESTADUAL) + Number(i.ALIQUOTA_IBS_MUNICIPAL) : Number(i.ALIQUOTA_CBS),

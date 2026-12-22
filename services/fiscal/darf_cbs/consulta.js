@@ -130,12 +130,14 @@ async function previaAdquirente(req, { ids, filial }) {
 	};
 }
 
-const CAMPOS = () => `D.ID, D.CNPJ_BASE, D.TIPO, D.AMBIENTE, DATE_FORMAT(D.PERIODO, '%Y-%m-%d') PERIODO_ISO, D.OPCAO, D.VALOR_PEDIDO, D.SALDO_NA_GERACAO, D.SITUACAO,
+/** Campos do DARF. e: estrutura (com o script dos pagamentos, o número do DARF e o pagamento ligado). */
+const CAMPOS = (e = {}) => `D.ID, D.CNPJ_BASE, D.TIPO, D.AMBIENTE, DATE_FORMAT(D.PERIODO, '%Y-%m-%d') PERIODO_ISO, D.OPCAO, D.VALOR_PEDIDO, D.SALDO_NA_GERACAO, D.SITUACAO,
 	DATE_FORMAT(D.SOLICITADO_EM, '%Y-%m-%d %H:%i:%s') SOLICITADO, DATE_FORMAT(D.GERADO_EM, '%Y-%m-%d %H:%i:%s') GERADO, DATE_FORMAT(D.VENCIMENTO, '%Y-%m-%d') VENCIMENTO_ISO,
 	D.VALOR_PRINCIPAL, D.VALOR_MULTA, D.VALOR_JUROS, D.VALOR_TOTAL, D.CODIGO_BARRAS, D.CHAVE_PIX, D.PDF IS NOT NULL TEM_PDF, D.CONFERIDO_CONTADOR, D.PENDENCIAS, D.ABATER,
 	D.CRIAR_TITULO, D.FILIAL, D.PAGAR_ID, D.SUBSTITUI_ID, D.MOTIVO_SUBSTITUICAO, DATE_FORMAT(D.PAGO_RECEITA_EM, '%Y-%m-%d %H:%i:%s') PAGO_RECEITA, D.CODIGO_ERRO, D.MENSAGEM,
 	D.USUARIO_ID, TRIM(V.NOME) USUARIO, (SELECT COUNT(*) FROM ${PRI}.cbs_darf_documento X WHERE X.DARF_ID = D.ID) NOTAS,
-	(SELECT N.ID FROM ${PRI}.cbs_darf N WHERE N.SUBSTITUI_ID = D.ID ORDER BY N.ID DESC LIMIT 1) SUBSTITUIDO_POR`;
+	(SELECT N.ID FROM ${PRI}.cbs_darf N WHERE N.SUBSTITUI_ID = D.ID ORDER BY N.ID DESC LIMIT 1) SUBSTITUIDO_POR,
+	${e.numeroDarf ? 'D.NUMERO_DARF' : 'NULL'} NUMERO_DARF, ${e.pagamentos ? `(SELECT MIN(PG.ID) FROM ${PRI}.cbs_pagamento PG WHERE PG.DARF_ID = D.ID)` : 'NULL'} PAGAMENTO_ID`;
 
 function montar(l, pagar = null) {
 	const vencido = l.SITUACAO === 'GERADO' && l.VENCIMENTO_ISO && l.VENCIMENTO_ISO < hoje();
@@ -151,12 +153,14 @@ function montar(l, pagar = null) {
 		filial: l.FILIAL === null ? null : Number(l.FILIAL), titulo: pagar, substitui: Number(l.SUBSTITUI_ID) || null, substituido_por: Number(l.SUBSTITUIDO_POR) || null,
 		motivo_substituicao: l.MOTIVO_SUBSTITUICAO || '', pago_receita_em: l.PAGO_RECEITA, mensagem: l.MENSAGEM || '', codigo_erro: l.CODIGO_ERRO || '',
 		usuario: l.USUARIO || '', notas: Number(l.NOTAS) || 0,
+		// Pagamento informado pela Receita e ligado ao DARF (Pagamentos de CBS): "Pago em dd/mm (Receita)"
+		numero_darf: l.NUMERO_DARF || null, pagamento_id: Number(l.PAGAMENTO_ID) || null, pago_em: l.PAGAMENTO_ID && l.PAGO_RECEITA ? l.PAGO_RECEITA.slice(0, 10) : null,
 	};
 }
 
 /** Lista: { data, total }. tipos: os que o usuário pode ver (1060.01 → CONTRIBUINTE, 1052.01 → ADQUIRENTE). */
 async function listar(req, q = {}, tipos = []) {
-	await exigir();
+	const e = await exigir();
 	const bases = (await configuracao.listar(req)).map((c) => c.base);
 	const pedidos = q.tipo ? [String(q.tipo)].filter((x) => tipos.includes(x)) : tipos;
 	if (!bases.length || !pedidos.length) return { data: [], total: 0 };
@@ -170,7 +174,7 @@ async function listar(req, q = {}, tipos = []) {
 	else if (regras.SITUACOES[q.situacao]) { where.push('D.SITUACAO = :situacao'); repl.situacao = q.situacao; }
 	const limite = Math.min(Math.max(parseInt(q.limit, 10) || 50, 1), 5000);
 	const [linhas, [t]] = await Promise.all([
-		b.consultar(`SELECT ${CAMPOS()} FROM ${PRI}.cbs_darf D LEFT JOIN ${PUB}.cad_vend V ON V.CODIGO = D.USUARIO_ID WHERE ${where.join(' AND ')}
+		b.consultar(`SELECT ${CAMPOS(e)} FROM ${PRI}.cbs_darf D LEFT JOIN ${PUB}.cad_vend V ON V.CODIGO = D.USUARIO_ID WHERE ${where.join(' AND ')}
 			ORDER BY D.ID DESC LIMIT ${limite} OFFSET ${Math.max(parseInt(q.offset, 10) || 0, 0)}`, repl),
 		b.consultar(`SELECT COUNT(*) n FROM ${PRI}.cbs_darf D WHERE ${where.join(' AND ')}`, repl),
 	]);
@@ -181,8 +185,8 @@ async function listar(req, q = {}, tipos = []) {
 
 /** Linha crua do DARF (com o PDF), só de raiz liberada ao usuário e de tipo que ele pode ver. */
 async function linha(req, id, tipos, { comPdf = false, t = null } = {}) {
-	await exigir();
-	const [l] = await b.consultar(`SELECT ${CAMPOS()}${comPdf ? ', D.PDF' : ''} FROM ${PRI}.cbs_darf D LEFT JOIN ${PUB}.cad_vend V ON V.CODIGO = D.USUARIO_ID WHERE D.ID = :id`, { id: Number(id) || 0 }, t);
+	const e = await exigir();
+	const [l] = await b.consultar(`SELECT ${CAMPOS(e)}${comPdf ? ', D.PDF' : ''} FROM ${PRI}.cbs_darf D LEFT JOIN ${PUB}.cad_vend V ON V.CODIGO = D.USUARIO_ID WHERE D.ID = :id`, { id: Number(id) || 0 }, t);
 	const bases = req ? (await configuracao.listar(req)).map((c) => c.base) : null;
 	if (!l || (bases && !bases.includes(l.CNPJ_BASE)) || (tipos && !tipos.includes(l.TIPO))) throw new ErroDarf(404, 'DARF não encontrado.');
 	return l;
