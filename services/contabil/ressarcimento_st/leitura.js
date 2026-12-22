@@ -22,22 +22,22 @@ const semTabela = (e) => /doesn't exist|Unknown database|ER_NO_SUCH_TABLE|ER_BAD
 
 const VALIDA = "N.CANCELADA <> 'S' AND N.SITUACAO_NFE NOT IN ('C', 'D', 'R') AND IFNULL(N.ERRO_GRAV, '') <> 'S' AND N.NUMERO_NF > 0";
 
-/** Itens de saída do mês no espelho (sem devolução de compra). */
-async function lerSaidas(filial, inicio, fim, transaction) {
+/** Itens de saída do mês no espelho (sem devolução de compra). No ADRC-ST (PR) o mês é o da emissão. */
+async function lerSaidas(filial, inicio, fim, transaction, porEmissao = false) {
 	const linhas = await b.consultar(`SELECT N.CODIGO id_nota, N.NUMERO_NF numero, ${data('N.DATA_EMISSAO')} data, M.CODIGO id_mvto, M.ITEM item, M.PRODUTO produto, M.CFOP cfop,
-			M.QUANTIDADE quantidade, T.VALOR_SUBST valor_subst, IFNULL(NULLIF(TRIM(S.MOD_SINTEGRA), ''), S.MODELO) modelo
+			M.QUANTIDADE quantidade, T.VALOR_ICMS valor_icms, T.VALOR_SUBST valor_subst, IFNULL(NULLIF(TRIM(S.MOD_SINTEGRA), ''), S.MODELO) modelo
 		FROM ${PRI}.cad_nf_espelho N
 		JOIN ${PRI}.series S ON S.CODIGO = N.SERIE AND S.FILIAL = N.FILIAL
 		JOIN ${PRI}.transacoes TR ON TR.CODIGO = N.TRANSACAO AND TR.FILIAL = N.FILIAL
 		JOIN ${PRI}.mvto_produtos_espelho M ON M.CHAVE_MVTO = N.CODIGO AND M.TIPO = 'F'
 		LEFT JOIN ${PRI}.mvto_tributos_espelho T ON T.CHAVE_MVTO = M.CHAVE_MVTO AND T.ITEM = M.ITEM AND T.PROD_SERV = 'P'
-		WHERE N.FILIAL = :filial AND N.DATA_SAIDA_ENTRADA BETWEEN :inicio AND :fim AND ${VALIDA} AND S.GERAR = 'S'
+		WHERE N.FILIAL = :filial AND N.${porEmissao ? 'DATA_EMISSAO' : 'DATA_SAIDA_ENTRADA'} BETWEEN :inicio AND :fim AND ${VALIDA} AND S.GERAR = 'S'
 			AND TR.ENT_SAI = 'S' AND TR.TIPO <> 'D' AND M.PRODUTO > 0 AND M.QUANTIDADE > 0
 			AND NOT (S.ORIGEM <> 'T' AND TRIM(S.MODELO) = '55' AND N.SITUACAO_NFE = 'N')
 		ORDER BY N.DATA_EMISSAO, N.CODIGO, M.ITEM`, { filial, inicio, fim }, transaction);
 	const vistos = new Set();
 	return linhas.filter((l) => !vistos.has(Number(l.id_mvto)) && vistos.add(Number(l.id_mvto)))
-		.map((l) => ({ ...l, id_nota: Number(l.id_nota), id_mvto: Number(l.id_mvto), item: Number(l.item), produto: Number(l.produto), quantidade: n(l.quantidade), cfop: String(l.cfop || '').replace(/\D/g, '') }));
+		.map((l) => ({ ...l, id_nota: Number(l.id_nota), id_mvto: Number(l.id_mvto), item: Number(l.item), produto: Number(l.produto), quantidade: n(l.quantidade), icms_destacado: n(l.valor_icms), cfop: String(l.cfop || '').replace(/\D/g, '') }));
 }
 
 const sqlCompras = (sufixo, extra) => `SELECT N.CODIGO id_nota, N.NUMERO_NF numero, N.CHAVE_NFE chave, ${data('N.DATA_SAIDA_ENTRADA')} data, M.CODIGO id_mvto, M.ITEM item, M.PRODUTO produto, TRIM(M.CST) cst,
@@ -77,7 +77,7 @@ function gruposIcms(xml) {
 		let aliquota = v('pST') > 0 ? v('pST') - fcp : 0;
 		if (!aliquota && base > 0 && v('vICMSSubstituto') > 0 && v('vICMSSTRet') > 0) aliquota = ((v('vICMSSubstituto') + v('vICMSSTRet')) * 100) / base;
 		return {
-			item: Number(det.atributos.nItem) || i + 1, valor: n(valor(prod, 'vProd')), desconto: n(valor(prod, 'vDesc')),
+			item: Number(det.atributos.nItem) || i + 1, cst: String(valor(g, 'CST') || valor(g, 'CSOSN') || '').slice(0, 3), valor: n(valor(prod, 'vProd')), desconto: n(valor(prod, 'vDesc')),
 			base_retida: base, aliquota_retida: regras.r2(aliquota), fcp_retido: v('vFCPSTRet'), aliquota_interna: v('pICMSST'),
 		};
 	});
@@ -127,11 +127,11 @@ async function lerDesktop(notas, transaction) {
 }
 
 /** O que pode mudar o resultado e precisa de conferência: notas fora do espelho e devoluções de clientes. */
-async function lerConferencias(filial, inicio, fim, produtos, transaction) {
+async function lerConferencias(filial, inicio, fim, produtos, transaction, porEmissao = false) {
 	const [fora] = await b.consultar(`SELECT COUNT(*) n FROM ${PRI}.cad_nf N JOIN ${PRI}.series S ON S.CODIGO = N.SERIE AND S.FILIAL = N.FILIAL
-		WHERE N.FILIAL = :filial AND N.DATA_SAIDA_ENTRADA BETWEEN :inicio AND :fim AND ${VALIDA} AND S.GERAR = 'S'
+		WHERE N.FILIAL = :filial AND N.${porEmissao ? 'DATA_EMISSAO' : 'DATA_SAIDA_ENTRADA'} BETWEEN :inicio AND :fim AND ${VALIDA} AND S.GERAR = 'S'
 			AND NOT EXISTS (SELECT 1 FROM ${PRI}.cad_nf_espelho E WHERE E.CODIGO = N.CODIGO)`, { filial, inicio, fim }, transaction);
-	const devolucoes = produtos.length ? await b.consultar(`SELECT DISTINCT N.NUMERO_NF numero FROM ${PRI}.cad_nf_espelho N
+	const devolucoes = produtos.length && !porEmissao ? await b.consultar(`SELECT DISTINCT N.NUMERO_NF numero FROM ${PRI}.cad_nf_espelho N
 		JOIN ${PRI}.transacoes TR ON TR.CODIGO = N.TRANSACAO AND TR.FILIAL = N.FILIAL
 		JOIN ${PRI}.mvto_produtos_espelho M ON M.CHAVE_MVTO = N.CODIGO AND M.TIPO = 'F'
 		WHERE N.FILIAL = :filial AND N.DATA_SAIDA_ENTRADA BETWEEN :inicio AND :fim AND ${VALIDA} AND TR.ENT_SAI = 'E' AND TR.TIPO = 'D' AND M.PRODUTO IN (:produtos)
@@ -139,10 +139,31 @@ async function lerConferencias(filial, inicio, fim, produtos, transaction) {
 	return { foraDoEspelho: n(fora && fora.n), devolucoes: devolucoes.map((d) => n(d.numero)) };
 }
 
+/**
+ * Devoluções dos produtos emitidas no período, com as notas que cada uma referencia (item, cabeçalho e notas referidas).
+ * entSai = 'E' devolução do cliente | 'S' devolução ao fornecedor.
+ */
+async function lerDevolucoes(filial, entSai, produtos, inicio, fim, transaction) {
+	const mapa = new Map();
+	for (const lote of lotes(produtos)) {
+		const linhas = await b.consultar(`SELECT N.NUMERO_NF numero, ${data('N.DATA_EMISSAO')} data, M.CODIGO id_mvto, M.PRODUTO produto, M.QUANTIDADE quantidade, M.CODIGO_NF_REFERENCIADA nota_item, N.NF_DEVOLVIDA nota_cabecalho,
+				(SELECT GROUP_CONCAT(DISTINCT R.REFERENCIADO) FROM ${PRI}.fatur_refer R WHERE R.REFERENCIADOR = N.CODIGO) referidas
+			FROM ${PRI}.mvto_produtos M
+			JOIN ${PRI}.cad_nf N ON N.CODIGO = M.CHAVE_MVTO
+			JOIN ${PRI}.series S ON S.CODIGO = N.SERIE AND S.FILIAL = N.FILIAL
+			JOIN ${PRI}.transacoes TR ON TR.CODIGO = N.TRANSACAO AND TR.FILIAL = N.FILIAL
+			WHERE M.PRODUTO IN (:lote) AND M.TIPO = 'F' AND M.QUANTIDADE > 0 AND N.FILIAL = :filial AND N.DATA_EMISSAO BETWEEN :inicio AND :fim AND ${VALIDA} AND S.GERAR = 'S'
+				AND TR.ENT_SAI = :entSai AND TR.TIPO = 'D' AND NOT (S.ORIGEM <> 'T' AND TRIM(S.MODELO) = '55' AND N.SITUACAO_NFE = 'N')
+			ORDER BY N.DATA_EMISSAO, M.CODIGO`, { lote, filial, entSai, inicio, fim }, transaction);
+		for (const l of linhas) mapa.set(Number(l.id_mvto), { ...l, numero: Number(l.numero), produto: Number(l.produto), quantidade: n(l.quantidade), notas_referidas: String(l.referidas || '').split(',').filter(Boolean) });
+	}
+	return [...mapa.values()];
+}
+
 async function lerEmpresa(filial, transaction) {
-	const [e] = await b.consultar(`SELECT E.FILIAL filial, UPPER(TRIM(E.ESTADO)) uf, IFNULL(P.ressarcimento_st_ajuste_rs, 'N') ajuste_rs
+	const [e] = await b.consultar(`SELECT E.FILIAL filial, UPPER(TRIM(E.ESTADO)) uf, E.REGIME_TRIBUT regime, IFNULL(P.ressarcimento_st_ajuste_rs, 'N') ajuste_rs
 		FROM ${PRI}.empresas E LEFT JOIN ${PRI}.empresa_parametros P ON P.empresa_id = E.FILIAL WHERE E.FILIAL = :filial LIMIT 1`, { filial }, transaction);
 	return e || null;
 }
 
-module.exports = { PRI, lotes, lerSaidas, lerCompras, gruposIcms, lerXml, lerDesktop, lerConferencias, lerEmpresa };
+module.exports = { PRI, lotes, lerSaidas, lerCompras, gruposIcms, lerXml, lerDesktop, lerConferencias, lerDevolucoes, lerEmpresa };

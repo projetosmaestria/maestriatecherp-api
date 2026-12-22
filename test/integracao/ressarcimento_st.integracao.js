@@ -23,9 +23,9 @@ const inserir = async (tabela, linha) => (await con.query(`INSERT INTO ${tabela}
 const ler = async (sql, v) => (await con.query(sql, v))[0];
 
 /** Nota com itens [{ item, produto, cfop, cst, quantidade, total, base_icms, icms, base_st, st, fcp }]. espelho = false: só no faturamento. */
-async function nota({ filial = 1, data, ent = 'S', tipo = 'V', itens, espelho = true, cancelada = 'N', situacao = 'A', modelo = '55', xml }) {
+async function nota({ filial = 1, data, saida_em = data, referencia, ent = 'S', tipo = 'V', itens, espelho = true, cancelada = 'N', situacao = 'A', modelo = '55', xml }) {
 	const transacao = { S: { V: 1, D: 4 }, E: { C: 2, D: 3 } }[ent][tipo];
-	const cab = { FILIAL: filial, NUMERO_NF: ++numero, SERIE: filial * 10 + (modelo === '55' ? 1 : 2), TRANSACAO: transacao + filial * 100, DATA_EMISSAO: data, DATA_SAIDA_ENTRADA: data, CANCELADA: cancelada, SITUACAO_NFE: situacao, CLI_FOR: ent === 'S' ? 'C' : 'F' };
+	const cab = { FILIAL: filial, NUMERO_NF: ++numero, SERIE: filial * 10 + (modelo === '55' ? 1 : 2), TRANSACAO: transacao + filial * 100, DATA_EMISSAO: data, DATA_SAIDA_ENTRADA: saida_em, NF_DEVOLVIDA: referencia || 0, CANCELADA: cancelada, SITUACAO_NFE: situacao, CLI_FOR: ent === 'S' ? 'C' : 'F' };
 	const id = await inserir(P('cad_nf'), cab);
 	if (espelho) await inserir(P('cad_nf_espelho'), { ...cab, CODIGO: id });
 	const ids = [];
@@ -54,12 +54,12 @@ const doProduto = (r, produto) => r.itens.filter((i) => i.produto === produto);
 
 beforeAll(async () => {
 	con = await conectar();
-	for (const arquivo of ['script_ressarcimento_st.sql', 'script_ressarcimento_st_sped.sql']) {
+	for (const arquivo of ['script_ressarcimento_st.sql', 'script_ressarcimento_st_sped.sql', 'script_adrc_st.sql', 'script_adrc_st.sql']) {
 		await con.query(fs.readFileSync(path.join(__dirname, '../../scripts_banco', arquivo), 'utf8').split('${DB_PREFIX}').join(config().prefixo));
 	}
 	// Reexecução com os bancos mantidos
 	await con.query('SET FOREIGN_KEY_CHECKS = 0');
-	for (const t of ['ressarcimento_st_consumo', 'ressarcimento_st_item', 'ressarcimento_st_apuracao', 'ressarcimento_st_entrada', 'cad_nf', 'cad_nf_espelho', 'mvto_produtos', 'mvto_produtos_espelho', 'mvto_tributos', 'mvto_tributos_espelho', 'xml_fatur', 'sped_geracao', 'series', 'transacoes']) await con.query(`TRUNCATE ${P(t)}`);
+	for (const t of ['ressarcimento_st_arquivo', 'ressarcimento_st_consumo', 'ressarcimento_st_item', 'ressarcimento_st_apuracao', 'fatur_refer', 'ressarcimento_st_entrada', 'cad_nf', 'cad_nf_espelho', 'mvto_produtos', 'mvto_produtos_espelho', 'mvto_tributos', 'mvto_tributos_espelho', 'xml_fatur', 'sped_geracao', 'series', 'transacoes']) await con.query(`TRUNCATE ${P(t)}`);
 	await con.query(`DELETE FROM ${P('empresas')} WHERE FILIAL = 2`);
 	await con.query(`UPDATE ${P('empresas')} SET ESTADO = 'RS' WHERE FILIAL = 1`);
 	await inserir(P('empresas'), { FILIAL: 2, NOME_REDUZ: 'Empresa PR', NOME_FANTASIA: 'Empresa PR Teste', CNPJ: '00.000.000/0002-72', ATIVO: 'S', ESTADO: 'PR' });
@@ -166,16 +166,60 @@ test('PR: média ponderada com o mês anterior, exportação só avisa e empresa
 	await nota({ ...c, data: '2025-12-10', itens: [st(10, 100, 50)] });
 	await nota({ ...c, data: '2026-01-05', itens: [st(10, 200, 100)] });
 	await nota({ ...c, data: '2026-01-20', itens: [st(30, 900, 300)] });
-	await venda(300, '2026-01-10', 4, { filial: 2 });
+	await venda(300, '2026-01-10', 4, { filial: 2, item: { icms: 12 } });
 	await venda(300, '2026-01-11', 2, { filial: 2, item: { cfop: '7.102' } });
 	const r = await servico.apurar(SUP, { filial: 2, ano: 2026, mes: 1 });
 	expect(r).toMatchObject({ METODO: 'MEDIA_PONDERADA', VALOR_ICMS: 110, VALOR_ST: 40, PENDENTES: 0 });
 	expect(r.avisos.join(' ')).toContain('1 item(ns) de exportação');
-	await venda(300, '2026-01-12', 35, { filial: 2, item: { cfop: '5.405' } }); // 41 saídas > 40 entradas
-	expect(await servico.apurar(SUP, { filial: 2, ano: 2026, mes: 1 })).toMatchObject({ VALOR_ICMS: 96, VALOR_ST: 36 });
+	await venda(300, '2026-01-12', 35, { filial: 2, item: { cfop: '5.405' } }); // venda interna não é declarada: não busca dezembro
+	expect(await servico.apurar(SUP, { filial: 2, ano: 2026, mes: 1 })).toMatchObject({ VALOR_ICMS: 110, VALOR_ST: 40 });
+	await venda(300, '2026-01-13', 37, { filial: 2, item: { icms: 50 } }); // 41 declaradas > 40 compradas no mês
+	expect(await servico.apurar(SUP, { filial: 2, ano: 2026, mes: 1 })).toMatchObject({ VALOR_ICMS: 984, VALOR_ST: 369 });
 	await expect(servico.apurar(RAFAEL(), { filial: 2, ano: 2026, mes: 1 })).rejects.toMatchObject({ tipo: 'nao_encontrado' });
 	await expect(servico.fechar(RAFAEL(), r.id)).rejects.toMatchObject({ tipo: 'nao_encontrado' });
 	await expect(servico.apurar(SUP, { filial: 2, ano: 2026, mes: 13 })).rejects.toMatchObject({ tipo: 'invalido' });
+});
+
+test('PR: emissão, venda sem ICMS, devoluções, dados do XML e alíquota sobre o valor da compra', async () => {
+	const base = { filial: 2 };
+	const c = { ...base, ent: 'E', tipo: 'C' };
+	const comXml = await nota({ ...c, data: '2026-03-02', itens: [{ produto: 600, quantidade: 10, total: 1700 }], xml: xmlRetido([{ total: 1700, base: 2000 }]) });
+	const semXml = await nota({ ...c, data: '2026-03-03', itens: [{ produto: 600, quantidade: 10, total: 1000 }] });
+	await nota({ ...base, data: '2026-03-20', tipo: 'D', referencia: comXml.id, itens: [{ produto: 600, quantidade: 2, cfop: '6.411' }] });
+	const fimDoMes = await venda(600, '2026-03-31', 6, { ...base, saida_em: '2026-04-01', item: { icms: 80 } }); // vale a emissão
+	const semIcms = await venda(600, '2026-03-15', 3, base);
+	const devolvida = await nota({ ...base, data: '2026-03-31', ent: 'E', tipo: 'D', itens: [{ produto: 600, quantidade: 1, cfop: '2.411' }] });
+	await inserir(P('fatur_refer'), { REFERENCIADOR: devolvida.id, REFERENCIADO: fimDoMes.id });
+	const solta = await nota({ ...base, data: '2026-03-31', ent: 'E', tipo: 'D', itens: [{ produto: 600, quantidade: 1, cfop: '2.411' }] });
+
+	const r = await servico.apurar(SUP, { filial: 2, ano: 2026, mes: 3 });
+	expect(r).toMatchObject({ PENDENTES: 1, ITENS: 0 });
+	expect(r.itens.map((i) => i.situacao).sort()).toEqual(['ENTRADA_SEM_VALOR', 'SEM_ICMS_DESTACADO']);
+	expect(r.avisos.join(' ')).toContain(`sem ICMS destacado ficaram sem recuperação (notas ${semIcms.numero})`);
+	expect(r.avisos.join(' ')).toContain(`sem a nota de origem não foram abatidas (notas ${solta.numero})`);
+	expect(await entradaDe(comXml.itens[0])).toMatchObject({ NUMERO_ITEM_XML: 1, CST_NOTA: '60', ORIGEM: 'XML' });
+	expect(Number((await entradaDe(comXml.itens[0])).QUANTIDADE_DEVOLVIDA)).toBe(2);
+	const pendente = await entradaDe(semXml.itens[0]);
+	expect((await consulta.compras(SUP, r.id, { situacao: 'PENDENTE' })).data[0]).toMatchObject({ codigo: pendente.ID, informavel: true, aceita_valor_compra: true });
+	await servico.informar(SUP, pendente.ID, { usar_valor_compra: true, aliquota_st: 19.5 });
+	expect(await entradaDe(semXml.itens[0])).toMatchObject({ ORIGEM: 'VALOR_COMPRA', NUMERO_ITEM_XML: null });
+
+	// Compras: 8 líquidas (360 - 72 = 288) + 10 (195) = 483 / 18 = 26,83; vendas líquidas: 5
+	const pronto = await servico.apurar(SUP, { filial: 2, ano: 2026, mes: 3 });
+	expect(pronto).toMatchObject({ PENDENTES: 0, ITENS: 1, VALOR_TOTAL: 134.15 });
+	expect((await entradaDe(semXml.itens[0])).ORIGEM).toBe('VALOR_COMPRA'); // a apuração não desfaz
+	const [item] = (await consulta.itens(SUP, pronto.id, { situacao: 'CALCULADO' })).data;
+	expect(item).toMatchObject({ quantidade: 6, quantidade_devolvida: 1, icms_destacado: 80, valor_total: 134.15 });
+	expect((await consulta.avisos(SUP, pronto.id)).avisos).toEqual(pronto.avisos);
+	// Abril: a nota emitida em março não se repete, e a devolução dela só avisa
+	await nota({ ...c, data: '2026-04-02', itens: [{ produto: 600, quantidade: 10, total: 1700 }], xml: xmlRetido([{ total: 1700, base: 2000 }]) });
+	await venda(600, '2026-04-10', 1, { ...base, item: { icms: 20 } });
+	const tardia = await nota({ ...base, data: '2026-04-15', ent: 'E', tipo: 'D', referencia: fimDoMes.id, itens: [{ produto: 600, quantidade: 1, cfop: '2.411' }] });
+	const abril = await servico.apurar(SUP, { filial: 2, ano: 2026, mes: 4 });
+	expect(abril).toMatchObject({ VALOR_TOTAL: 36, ITENS: 1 });
+	expect(abril.avisos.join(' ')).toContain(`já recuperadas em mês anterior (notas ${tardia.numero})`);
+	const doRs = (await ler(`SELECT ID FROM ${P('ressarcimento_st_entrada')} WHERE PRODUTO = 200 LIMIT 1`))[0];
+	await expect(servico.informar(SUP, doRs.ID, { usar_valor_compra: true, aliquota_st: 18 })).rejects.toMatchObject({ tipo: expect.stringMatching(/invalido|em_uso/) });
 });
 
 test('RS optante do art. 25-B e UF sem regra são recusados', async () => {

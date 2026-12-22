@@ -42,13 +42,14 @@ async function ler(filial, ano, mes) {
 	const [apuracao] = await consultar(`SELECT ID, UF, SITUACAO, VALOR_TOTAL, PROTOCOLO FROM ${PRI}.ressarcimento_st_apuracao WHERE FILIAL = :filial AND ANO = :ano AND MES = :mes`, { filial, ano, mes });
 	const saida = { ajusteRs: parametros.ajuste_rs === 'S', apuracao: apuracao || null, linhas: [] };
 	if (!apuracao || apuracao.SITUACAO !== 'FECHADA') return saida;
-	saida.linhas = await consultar(`SELECT I.ID_NOTA CHAVE_MVTO_SAI, I.ITEM ITEM_SAI, I.PRODUTO, I.QUANTIDADE QTDE_SAI, I.MOTIVO, C.QUANTIDADE QTDE, E.ITEM ITEM_ENT, E.QUANTIDADE QTDE_ENT,
+	saida.linhas = await consultar(`SELECT I.ID_NOTA CHAVE_MVTO_SAI, I.ITEM ITEM_SAI, I.PRODUTO, I.QUANTIDADE QTDE_SAI, I.MOTIVO, DATE_FORMAT(NS.DATA_SAIDA_ENTRADA, '%Y-%m') MES_SAIDA, NS.CANCELADA CANCELADA_SAI, C.QUANTIDADE QTDE, E.ITEM ITEM_ENT, E.QUANTIDADE QTDE_ENT,
 			DATE_FORMAT(E.DATA_ENTRADA, '%Y-%m-%d') DATA_ENTRADA, DATE_FORMAT(N.DATA_EMISSAO, '%Y-%m-%d') DATA_EMISSAO, E.RESPONSAVEL, E.BASE_ICMS, E.BASE_ST, E.ALIQUOTA_ST, E.VALOR_ICMS, E.VALOR_FCP_ST,
 			N.NUMERO_NF NUM_ULT_E, N.CHAVE_NFE CHAVE_ULT_E, N.CLI_FOR CLI_FOR_ULT_E, N.CODIGO_CLI_FOR COD_CLI_FOR_ULT_E, IFNULL(NULLIF(TRIM(S.MOD_SINTEGRA), ''), S.MODELO) MODELO_ULT_E, S.SERIE SERIE_ULT_E,
 			M.TOTAL, M.VALOR_DESCONTO, M.FRETE, M.SEGURO, M.OUTRAS_DESP
 		FROM ${PRI}.ressarcimento_st_item I
 		JOIN ${PRI}.ressarcimento_st_consumo C ON C.ID_ITEM = I.ID AND C.QUANTIDADE > 0
 		JOIN ${PRI}.ressarcimento_st_entrada E ON E.ID = C.ID_ENTRADA
+		LEFT JOIN ${PRI}.cad_nf NS ON NS.CODIGO = I.ID_NOTA
 		LEFT JOIN ${PRI}.cad_nf N ON N.CODIGO = E.ID_NOTA
 		LEFT JOIN ${PRI}.series S ON S.FILIAL = N.FILIAL AND S.CODIGO = N.SERIE
 		LEFT JOIN ${PRI}.mvto_produtos M ON M.CODIGO = E.ID_MVTO
@@ -151,7 +152,10 @@ function montar(ctx, dados, registrosCD) {
 		bloqueios.push({ reg: 'C176', chave: periodo, mensagem: `O ressarcimento de ST de ${periodo} ainda está aberto: feche o mês em ${TELA} ou desmarque a opção "Ressarcimento de ICMS ST nas saídas".` });
 		return saida;
 	}
-	for (const chave of mudancas(st, dados.notas)) bloqueios.push({ reg: 'C176', chave, mensagem: `Notas mudaram depois de o ressarcimento de ST ser fechado: reabra e apure de novo em ${TELA}.` });
+	// O ADRC-ST segue o mês da emissão; o arquivo do SPED, o da saída: a nota que saiu no mês seguinte vai no SPED de lá
+	const emOutroMes = apuracao.UF === 'PR' ? st.linhas.filter((l) => l.MES_SAIDA && l.CANCELADA_SAI !== 'S' && l.MES_SAIDA !== `${ctx.ano}-${String(ctx.mes).padStart(2, '0')}`) : [];
+	if (emOutroMes.length) avisos.push({ reg: 'E111', chave: '', mensagem: `${new Set(emOutroMes.map((l) => l.CHAVE_MVTO_SAI)).size} venda(s) do ressarcimento de ST foram emitidas em ${periodo} e saíram em outro mês: o débito delas está no SPED do mês da saída, confira com o contador` });
+	for (const chave of mudancas({ ...st, linhas: st.linhas.filter((l) => !emOutroMes.includes(l)) }, dados.notas)) bloqueios.push({ reg: 'C176', chave, mensagem: `Notas mudaram depois de o ressarcimento de ST ser fechado: reabra e apure de novo em ${TELA}.` });
 	const total = r2(apuracao.VALOR_TOTAL);
 	saida.resumo = { uf: apuracao.UF, apuracao: n(apuracao.ID), total, codigoAjuste: null };
 	if (apuracao.UF !== 'RS') {

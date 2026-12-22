@@ -3,6 +3,7 @@ const auditoria = require('../../../utils/auditoria');
 const filiais = require('../../../utils/filiais_usuario');
 const leitura = require('./leitura');
 const regras = require('./regras');
+const regrasPr = require('./regras_pr');
 
 /*
  * Ressarcimento de ICMS ST: apuração do mês por empresa, sem HTTP (docs/sped_fiscal/ressarcimento_st.md).
@@ -24,6 +25,7 @@ class ErroRessarcimento extends Error {
 		this.tipo = tipo;
 	}
 }
+const doAdrc = (uf) => !!(regras.UFS[uf] && regras.UFS[uf].adrc); // PR: contas e datas do ADRC-ST
 const p2 = (v) => String(v).padStart(2, '0');
 const mesAno = (a) => `${p2(a.MES)}/${a.ANO}`;
 const usuario = (req) => Number(req.userId) || null;
@@ -79,10 +81,11 @@ async function usadasEmFechada(ids, transaction) {
 
 /**
  * Leva as compras com ST para ressarcimento_st_entrada. Compra nova importa a quantidade já usada no desktop; a que já
- * existe só atualiza os valores lidos da nota (o informado pelo usuário e o de mês fechado ficam).
+ * existe só atualiza os valores lidos da nota (o informado pelo usuário e o de mês fechado ficam). No PR (devolvidas = Map
+ * id_mvto → quantidade), guarda também a devolução ao fornecedor e o item e o CST do XML, que vão no ADRC-ST.
  */
-async function sincronizarEntradas(filial, compras, transaction) {
-	const precisaXml = compras.filter((c) => regras.stRetidoAntes(c.cst) || (n(c.valor_subst) > 0 && !(n(c.valor_icms) > 0)));
+async function sincronizarEntradas(filial, compras, transaction, devolvidas = null) {
+	const precisaXml = compras.filter((c) => devolvidas || regras.stRetidoAntes(c.cst) || (n(c.valor_subst) > 0 && !(n(c.valor_icms) > 0)));
 	const xml = await leitura.lerXml(precisaXml, transaction);
 	const desktop = await leitura.lerDesktop([...new Set(compras.map((c) => c.id_nota))], transaction);
 	const comSt = [];
@@ -91,18 +94,31 @@ async function sincronizarEntradas(filial, compras, transaction) {
 		const valores = regras.valoresDaEntrada(c, { xml: xml.get(c.id_mvto), guia: doDesktop.guia });
 		if (valores) comSt.push({ ...c, usada: Math.min(doDesktop.usada, c.quantidade), valores });
 	}
+	const extras = (c) => {
+		if (!devolvidas) return {};
+		const g = xml.get(c.id_mvto);
+		return { QUANTIDADE_DEVOLVIDA: n(devolvidas.get(c.id_mvto)), ...(g ? { NUMERO_ITEM_XML: g.item, CST_NOTA: g.cst || null } : {}) };
+	};
 	const ids = comSt.map((c) => c.id_mvto);
 	const atuais = new Map((await lerEntradas(ids, transaction, true)).map((e) => [Number(e.ID_MVTO), e]));
 	const travadas = await usadasEmFechada([...atuais.values()].map((e) => Number(e.ID)), transaction);
 	const agora = new Date();
 	await inserirVarios('ressarcimento_st_entrada', comSt.filter((c) => !atuais.has(c.id_mvto)).map((c) => ({
 		FILIAL: filial, ID_NOTA: c.id_nota, ID_MVTO: c.id_mvto, ITEM: c.item, PRODUTO: c.produto, DATA_ENTRADA: c.data, QUANTIDADE: c.quantidade, ...colunasDe(c.valores), USADA_DESKTOP: c.usada, DATA_ALTERACAO: agora,
+		...(devolvidas ? { NUMERO_ITEM_XML: null, CST_NOTA: null, ...extras(c) } : {}),
 	})), transaction);
 	const alteradas = [];
 	for (const c of comSt) {
 		const atual = atuais.get(c.id_mvto);
-		if (!atual || atual.ORIGEM === 'INFORMADA' || travadas.has(Number(atual.ID))) continue;
-		const novo = { ...colunasDe(c.valores), QUANTIDADE: c.quantidade };
+		if (!atual) continue;
+		const { QUANTIDADE_DEVOLVIDA, ...doXml } = extras(c);
+		if (travadas.has(Number(atual.ID))) {
+			// Usada em mês fechado: só o item e o CST do XML, que vão no arquivo e não mudam o cálculo
+			if (Object.keys(doXml).length && mudou(atual, doXml)) await b.executar(`UPDATE ${PRI}.ressarcimento_st_entrada SET NUMERO_ITEM_XML = :NUMERO_ITEM_XML, CST_NOTA = :CST_NOTA WHERE ID = :id`, { ...doXml, id: atual.ID }, transaction);
+			continue;
+		}
+		const informada = ['INFORMADA', 'VALOR_COMPRA'].includes(atual.ORIGEM);
+		const novo = { ...(informada ? {} : { ...colunasDe(c.valores), QUANTIDADE: c.quantidade }), ...doXml, ...(devolvidas ? { QUANTIDADE_DEVOLVIDA } : {}) };
 		if (!mudou(atual, novo)) continue;
 		await b.executar(`UPDATE ${PRI}.ressarcimento_st_entrada SET ${Object.keys(novo).map((k) => `${k} = :${k}`).join(', ')}, DATA_ENTRADA = :data, DATA_ALTERACAO = :agora WHERE ID = :id`, { ...novo, data: c.data, agora, id: atual.ID }, transaction);
 		alteradas.push(Number(atual.ID));
@@ -111,7 +127,7 @@ async function sincronizarEntradas(filial, compras, transaction) {
 	await desatualizarPorCompra(alteradas, transaction);
 	const datas = new Map(comSt.map((c) => [c.id_mvto, c.data]));
 	return (await lerEntradas(ids, transaction)).map((e) => ({
-		id: Number(e.ID), produto: Number(e.PRODUTO), data: datas.get(Number(e.ID_MVTO)), quantidade: n(e.QUANTIDADE), usada_desktop: n(e.USADA_DESKTOP), origem: e.ORIGEM,
+		id: Number(e.ID), produto: Number(e.PRODUTO), data: datas.get(Number(e.ID_MVTO)), quantidade: n(e.QUANTIDADE), quantidade_devolvida: n(e.QUANTIDADE_DEVOLVIDA), base_st: n(e.BASE_ST), usada_desktop: n(e.USADA_DESKTOP), origem: e.ORIGEM,
 		valor_icms: n(e.VALOR_ICMS), valor_st: n(e.VALOR_ST), valor_fcp_st: n(e.VALOR_FCP_ST),
 	}));
 }
@@ -147,13 +163,48 @@ const ROTULOS = { SITUACAO: 'Situação', VALOR_ICMS: 'ICMS próprio', VALOR_ST:
 const resumo = (a) => (a ? Object.fromEntries(Object.keys(ROTULOS).map((c) => [c, ['VALOR_ICMS', 'VALOR_ST', 'VALOR_TOTAL'].includes(c) ? r2(a[c]) : a[c] ?? null])) : null);
 const registrar = (req, id, antes, depois) => auditoria.registrar(req, { tabela: 'ressarcimento_st_apuracao', entidade: 'Ressarcimento de ST', registroId: id, acao: antes ? 'A' : 'I', antes, depois, rotulos: ROTULOS });
 
+/** PR: devoluções do mês da venda e da compra, ligadas aos itens de origem. */
+async function lerDevolucoesPr(filial, m, saidas, compras, transaction) {
+	const produtos = [...new Set(saidas.map((s) => s.produto))];
+	if (!produtos.length) return { saidas: regrasPr.casarDevolucoes([], []), compras: regrasPr.casarDevolucoes([], []) };
+	const primeira = compras.reduce((d, c) => (c.data < d ? c.data : d), m.inicio);
+	const vendas = regrasPr.casarDevolucoes(await leitura.lerDevolucoes(filial, 'E', produtos, m.inicio, m.fim, transaction), saidas);
+	// Devolução, neste mês, de venda recuperada em mês anterior
+	const recuperadas = new Set();
+	for (const lote of lotes([...new Set(vendas.outraNota.flatMap((d) => d.origens))])) {
+		const linhas = await b.consultar(`SELECT ID_NOTA nota, PRODUTO produto FROM ${PRI}.ressarcimento_st_item WHERE SITUACAO = 'CALCULADO' AND ID_NOTA IN (:lote)`, { lote }, transaction);
+		linhas.forEach((l) => recuperadas.add(`${l.nota}|${l.produto}`));
+	}
+	vendas.jaRecuperadas = [...new Set(vendas.outraNota.filter((d) => d.origens.some((o) => recuperadas.has(`${o}|${d.produto}`))).map((d) => d.numero))];
+	return {
+		saidas: vendas,
+		compras: regrasPr.casarDevolucoes(await leitura.lerDevolucoes(filial, 'S', produtos, `${primeira.slice(0, 7)}-01`, m.fim, transaction), compras),
+	};
+}
+
+/** PR: devolução sem nota de origem, venda sem ICMS destacado e empresa do Simples. */
+function avisosPr({ regime, saidas, produtos, devolucoes }) {
+	const avisos = [];
+	if (regime === 'S') avisos.push('A empresa é do Simples Nacional: a recuperação em conta gráfica depende do SPED Fiscal e do débito do ICMS, e o ressarcimento pelo fornecedor ainda não é atendido.');
+	const semDebito = [...new Set(saidas.filter((s) => produtos.includes(s.produto) && regras.motivoDaSaida(s.cfop, s.valor_subst, 'PR') && regrasPr.semDebito(s)).map((s) => s.numero))];
+	if (semDebito.length) avisos.push(`Vendas para outros estados sem ICMS destacado ficaram sem recuperação (notas ${semDebito.slice(0, 20).join(', ')}${semDebito.length > 20 ? ' e outras' : ''}): no Paraná ela depende do débito na venda.`);
+	const notas = (lista) => lista.slice(0, 20).join(', ');
+	const semOrigem = [...new Set([...devolucoes.saidas.semOrigem, ...devolucoes.compras.semOrigem])];
+	if (semOrigem.length) avisos.push(`Devoluções sem a nota de origem não foram abatidas (notas ${notas(semOrigem)}). Informe a nota devolvida e apure de novo.`);
+	const recuperadas = devolucoes.saidas.jaRecuperadas || [];
+	if (recuperadas.length) avisos.push(`Há devolução de vendas já recuperadas em mês anterior (notas ${notas(recuperadas)}). Ela não muda este mês: confira com o contador o estorno do crédito.`);
+	const outroMes = devolucoes.compras.outroMes;
+	if (outroMes.length) avisos.push(`Devoluções ao fornecedor feitas em mês diferente do da compra não foram abatidas (notas ${notas(outroMes)}): o ADRC-ST só aceita as do mesmo mês.`);
+	return avisos;
+}
+
 /**
  * Avisos que não impedem a apuração, mas pedem conferência. produtos = os do regime com saída no mês; saidas = as do
- * espelho; compras = as deles, com com_st.
+ * espelho; compras = as deles, com com_st; no PR, devolucoes e regime.
  */
-async function montarAvisos({ filial, m, uf, saidas, produtos, compras }, transaction) {
-	const avisos = [];
-	const conferencias = await leitura.lerConferencias(filial, m.inicio, m.fim, produtos, transaction);
+async function montarAvisos({ filial, m, uf, saidas, produtos, compras, devolucoes, regime }, transaction) {
+	const avisos = doAdrc(uf) ? avisosPr({ regime, saidas, produtos, devolucoes }) : [];
+	const conferencias = await leitura.lerConferencias(filial, m.inicio, m.fim, produtos, transaction, doAdrc(uf));
 	if (conferencias.foraDoEspelho) avisos.push(`${conferencias.foraDoEspelho} nota(s) do mês ainda não estão no espelho fiscal e ficaram fora da apuração. Sincronize o espelho e apure de novo.`);
 	if (conferencias.devolucoes.length) avisos.push(`Há devolução de cliente com produtos desta apuração (notas ${conferencias.devolucoes.join(', ')}). Ela não reduz o valor calculado: confira se é de uma venda ressarcida.`);
 	const foraDaRegra = saidas.filter((s) => !regras.motivoDaSaida(s.cfop, s.valor_subst, uf) && regras.motivoDaSaida(s.cfop, s.valor_subst, 'RS')).length;
@@ -175,11 +226,14 @@ async function marcarComSt(compras, transaction) {
 /** Avisos de uma apuração gravada, com a situação atual das notas. */
 async function avisosDaApuracao(a) {
 	const m = lerMes({ ano: a.ano, mes: a.mes });
-	const saidas = await leitura.lerSaidas(a.filial, m.inicio, m.fim);
-	const vendidos = [...new Set(comDireitoDe(saidas, a.uf).map((s) => s.produto))];
+	const pr = doAdrc(a.uf);
+	const saidas = await leitura.lerSaidas(a.filial, m.inicio, m.fim, undefined, pr);
+	const comDireito = comDireitoDe(saidas, a.uf);
+	const vendidos = [...new Set(comDireito.map((s) => s.produto))];
 	const compras = vendidos.length ? await marcarComSt(await leitura.lerCompras(a.filial, vendidos, m.fim)) : [];
 	const produtos = [...new Set(compras.filter((c) => c.com_st).map((c) => c.produto))];
-	return montarAvisos({ filial: a.filial, m, uf: a.uf, saidas: saidas.filter(daNota), produtos, compras });
+	const doPr = pr ? { devolucoes: await lerDevolucoesPr(a.filial, m, comDireito, compras), regime: (await leitura.lerEmpresa(a.filial)).regime } : {};
+	return montarAvisos({ filial: a.filial, m, uf: a.uf, saidas: saidas.filter(daNota), produtos, compras, ...doPr });
 }
 
 async function apurar(req, corpo = {}) {
@@ -197,21 +251,23 @@ async function apurar(req, corpo = {}) {
 		if (atual && atual.SITUACAO === 'FECHADA') throw new ErroRessarcimento('em_uso', `O mês ${mesAno(atual)} está fechado. Reabra para apurar de novo.`);
 		impedirComFechadaDepois(lista, m.ano, m.mes);
 
-		const todas = await leitura.lerSaidas(filial, m.inicio, m.fim, transaction);
+		const pr = doAdrc(empresa.uf);
+		const todas = await leitura.lerSaidas(filial, m.inicio, m.fim, transaction, pr);
 		const comDireito = comDireitoDe(todas, empresa.uf);
 		const compras = comDireito.length ? await leitura.lerCompras(filial, [...new Set(comDireito.map((s) => s.produto))], m.fim, transaction) : [];
-		const entradas = await comSaldo(await sincronizarEntradas(filial, compras, transaction), m, transaction);
+		const devolucoes = pr ? await lerDevolucoesPr(filial, m, comDireito, compras, transaction) : null;
+		const entradas = await comSaldo(await sincronizarEntradas(filial, compras, transaction, devolucoes && devolucoes.compras.porItem), m, transaction);
 		// Produto sem nenhuma compra com ST não está no regime: a saída dele não gera ressarcimento nem pendência
 		const produtosSt = new Set(entradas.map((e) => e.produto));
-		const saidas = comDireito.filter((s) => produtosSt.has(s.produto));
+		const saidas = comDireito.filter((s) => produtosSt.has(s.produto)).map((s) => ({ ...s, quantidade_devolvida: devolucoes ? n(devolucoes.saidas.porItem.get(s.id_mvto)) : 0 }));
 		const totalSaidas = new Map();
 		for (const s of todas) totalSaidas.set(s.produto, n(totalSaidas.get(s.produto)) + s.quantidade);
-		const itens = regras.calcular(empresa.uf, saidas, entradas, { mes: m.chave, totalSaidas });
+		const itens = (pr ? regrasPr : regras).calcular(empresa.uf, saidas, entradas, { mes: m.chave, totalSaidas });
 
 		const soma = (campo) => r2(itens.reduce((t, i) => t + i[campo], 0));
 		const valores = {
 			UF: empresa.uf, METODO: regra.metodo, SITUACAO: 'ABERTA', DESATUALIZADA: 'N', VALOR_ICMS: soma('valor_icms'), VALOR_ST: soma('valor_st'), VALOR_FCP_ST: soma('valor_fcp_st'),
-			VALOR_TOTAL: r2(soma('valor_icms') + soma('valor_st')), ITENS: itens.filter((i) => i.situacao === 'CALCULADO').length, PENDENTES: itens.filter((i) => i.situacao !== 'CALCULADO').length,
+			VALOR_TOTAL: r2(soma('valor_icms') + soma('valor_st')), ITENS: itens.filter((i) => i.situacao === 'CALCULADO').length, PENDENTES: itens.filter((i) => !['CALCULADO', 'SEM_ICMS_DESTACADO'].includes(i.situacao)).length,
 			ID_USUARIO: usuario(req), DATA_APURACAO: new Date(),
 		};
 		let id = atual ? Number(atual.ID) : 0;
@@ -224,6 +280,7 @@ async function apurar(req, corpo = {}) {
 		}
 		await inserirVarios('ressarcimento_st_item', itens.map((i) => ({
 			ID_APURACAO: id, ID_NOTA: i.id_nota, ID_MVTO: i.id_mvto, ITEM: i.item, PRODUTO: i.produto, CFOP: i.cfop, DATA_SAIDA: i.data, MOTIVO: i.motivo, QUANTIDADE: i.quantidade,
+			QUANTIDADE_DEVOLVIDA: i.quantidade_devolvida, ICMS_DESTACADO: i.icms_destacado,
 			SITUACAO: i.situacao, VALOR_ICMS: i.valor_icms, VALOR_ST: i.valor_st, VALOR_FCP_ST: i.valor_fcp_st,
 		})), transaction);
 		const ids = new Map((await b.consultar(`SELECT ID, ID_MVTO FROM ${PRI}.ressarcimento_st_item WHERE ID_APURACAO = :id`, { id }, transaction)).map((l) => [Number(l.ID_MVTO), Number(l.ID)]));
@@ -233,7 +290,7 @@ async function apurar(req, corpo = {}) {
 		}))), transaction);
 		await desatualizar(filial, m.ano, m.mes, transaction);
 
-		const avisos = await montarAvisos({ filial, m, uf: empresa.uf, saidas: todas.filter(daNota), produtos: [...produtosSt], compras: await marcarComSt(compras, transaction) }, transaction);
+		const avisos = await montarAvisos({ filial, m, uf: empresa.uf, saidas: todas.filter(daNota), produtos: [...produtosSt], compras: await marcarComSt(compras, transaction), devolucoes, regime: empresa.regime }, transaction);
 		return { id, antes: resumo(atual), depois: resumo({ ...atual, ...valores }), resultado: { id, filial, ano: m.ano, mes: m.mes, ...valores, itens, avisos } };
 	});
 	await registrar(req, saida.id, saida.antes, saida.depois);
@@ -242,20 +299,30 @@ async function apurar(req, corpo = {}) {
 
 /* ------------------------------------------------------------------ valores informados, fechamento */
 
-/** corpo = { base_st, aliquota_st, valor_fcp_st } do item (total). Com o ST destacado na nota, só a alíquota interna. */
+/**
+ * corpo = { base_st, aliquota_st, valor_fcp_st } do item (total). Com o ST destacado na nota, só a alíquota interna. No PR,
+ * usar_valor_compra = true aplica a alíquota sobre o valor da compra (ou sobre base_st, se a base for reduzida).
+ */
 async function informar(req, idEntrada, corpo = {}) {
 	const saida = await b.emTransacao(null, async (transaction) => {
 		const [e] = await b.consultar(`SELECT * FROM ${PRI}.ressarcimento_st_entrada WHERE ID = :id FOR UPDATE`, { id: Number(idEntrada) || 0 }, transaction);
 		if (!e || !(await filiais.liberada(req, Number(e.FILIAL)))) throw new ErroRessarcimento('nao_encontrado', 'Compra não encontrada ou de empresa não liberada para você.');
-		if (!['PENDENTE', 'INFORMADA'].includes(e.ORIGEM)) throw new ErroRessarcimento('invalido', 'O ST desta compra foi lido da nota e não pode ser informado.');
+		if (!regras.INFORMAVEIS.includes(e.ORIGEM)) throw new ErroRessarcimento('invalido', 'O ST desta compra foi lido da nota e não pode ser informado.');
 		if ((await usadasEmFechada([Number(e.ID)], transaction)).size) throw new ErroRessarcimento('em_uso', 'Esta compra foi usada em um mês fechado. Reabra o mês antes.');
 		const aliquota = n(corpo.aliquota_st);
 		if (!(aliquota > 0) || aliquota >= 100) throw new ErroRessarcimento('invalido', 'Informe a alíquota interna do produto, entre 0 e 100%.');
 		const data = e.DATA_ENTRADA instanceof Date ? e.DATA_ENTRADA.toISOString().slice(0, 10) : String(e.DATA_ENTRADA).slice(0, 10);
 		const compra = (await leitura.lerCompras(Number(e.FILIAL), [Number(e.PRODUTO)], data, transaction)).find((c) => c.id_mvto === Number(e.ID_MVTO));
 		if (!compra) throw new ErroRessarcimento('invalido', 'A nota desta compra não existe mais ou foi cancelada.');
+		const pelaCompra = corpo.usar_valor_compra === true || corpo.usar_valor_compra === 'S';
+		if (pelaCompra) {
+			const empresa = await leitura.lerEmpresa(Number(e.FILIAL), transaction);
+			if (!empresa || !doAdrc(empresa.uf)) throw new ErroRessarcimento('invalido', 'Usar o valor da compra como base só é aceito para empresas do Paraná.');
+			if (n(compra.valor_subst) > 0 || e.RESPONSAVEL !== 'REMETENTE_INDIRETO') throw new ErroRessarcimento('invalido', 'O ST desta compra é conhecido: informe só a alíquota interna.');
+		}
 		let valores;
-		if (n(compra.valor_subst) > 0) valores = regras.valoresDaEntrada(compra, { xml: { aliquota_interna: aliquota } });
+		if (pelaCompra) valores = regrasPr.valoresPelaCompra({ total: compra.total, base_reduzida: corpo.base_st, aliquota, valor_fcp_st: corpo.valor_fcp_st });
+		else if (n(compra.valor_subst) > 0) valores = regras.valoresDaEntrada(compra, { xml: { aliquota_interna: aliquota } });
 		else if (e.RESPONSAVEL === 'PROPRIO_DECLARANTE') {
 			const doDesktop = (await leitura.lerDesktop([compra.id_nota], transaction)).get(`${compra.id_nota}|${compra.item}|${compra.produto}`);
 			valores = regras.valoresDaEntrada(compra, { guia: { valor: doDesktop && doDesktop.guia.valor, aliquota } });
@@ -265,7 +332,7 @@ async function informar(req, idEntrada, corpo = {}) {
 			valores = regras.valoresRetidos({ base_st: corpo.base_st, aliquota_st: aliquota, valor_fcp_st: corpo.valor_fcp_st }, compra.total, 'INFORMADA');
 		}
 		if (valores.origem === 'PENDENTE') throw new ErroRessarcimento('invalido', 'Com esta alíquota, o ICMS total fica menor que o ST destacado na nota. Confira a alíquota.');
-		const novo = { ...colunasDe(valores), ORIGEM: 'INFORMADA' };
+		const novo = { ...colunasDe(valores), ORIGEM: pelaCompra ? 'VALOR_COMPRA' : 'INFORMADA' };
 		await b.executar(`UPDATE ${PRI}.ressarcimento_st_entrada SET ${COLUNAS_VALORES.map((c) => `${c} = :${c}`).join(', ')}, ID_USUARIO = :usuario, DATA_ALTERACAO = NOW() WHERE ID = :id`, { ...novo, usuario: usuario(req), id: e.ID }, transaction);
 		await desatualizarPorCompra([Number(e.ID)], transaction);
 		return { id: Number(e.ID), antes: Object.fromEntries(COLUNAS_VALORES.map((c) => [c, e[c]])), depois: novo };

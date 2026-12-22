@@ -183,6 +183,13 @@ describe('PR e SC: E111', () => {
 		expect(regs(e.registros, 'E112')).toEqual([expect.objectContaining({ NUM_PROC: '123456', IND_PROC: '0' })]);
 	});
 
+	test('PR: venda emitida no mês e com saída em outro avisa, sem impedir; cancelada impede', () => {
+		const pr = (x) => gerar({ apurado: { UF: 'PR', PROTOCOLO: '1' }, parametros: { ajusteRessarcimentoSt: 'PR020211' }, notas: [], credito: 0, linhas: [linha({ MES_SAIDA: '2026-10', ...x })] });
+		expect(pr({}).bloqueios).toEqual([]);
+		expect(textos(pr({}).avisos)).toMatch(/1 venda\(s\).*saíram em outro mês/);
+		expect(textos(pr({ CANCELADA_SAI: 'S' }).bloqueios)).toMatch(/mudaram depois/);
+	});
+
 	test('sem código, código que não é outros créditos ou sem protocolo: impede', () => {
 		expect(textos(ajustar('PR', '').bloqueios)).toMatch(/Falta o código do ajuste/);
 		expect(textos(ajustar('PR', 'PR000211').bloqueios)).toMatch(/não é de "outros créditos"/);

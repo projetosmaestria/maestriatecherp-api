@@ -46,7 +46,7 @@ router.get('/:id/itens', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Contábil - SPED Fiscal'] */
     /* #swagger.description = `Itens de saída da apuração, cada um com as compras usadas (quantidade, ICMS próprio e ICMS ST). Compra com quantidade 0 é a que está sem o valor do ST. Exige 1066.01.` */
     /* #swagger.parameters['texto'] = { in: 'query', type: 'string', description: 'Número da nota, código ou descrição do produto.' } */
-    /* #swagger.parameters['situacao'] = { in: 'query', type: 'string', description: 'PENDENTE (todas as pendências), CALCULADO, ENTRADA_SEM_VALOR ou SALDO_INSUFICIENTE.' } */
+    /* #swagger.parameters['situacao'] = { in: 'query', type: 'string', description: 'PENDENTE (todas as pendências), CALCULADO, ENTRADA_SEM_VALOR, SALDO_INSUFICIENTE ou SEM_ICMS_DESTACADO (PR: venda sem direito, não segura o fechamento).' } */
     /* #swagger.parameters['motivo'] = { in: 'query', type: 'string', description: 'SAIDA_OUTRA_UF, EXPORTACAO ou SAIDA_INTERNA_NOVA_ST.' } */
     ressarcimento.itens(req, res);
 });
@@ -54,21 +54,21 @@ router.get('/:id/itens', verificarjwt, (req, res) => {
 router.get('/:id/compras', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Contábil - SPED Fiscal'] */
     /* #swagger.description = `Compras ligadas à apuração, com a origem e o valor do ST; as que faltam informar vêm primeiro. Exige 1066.01.` */
-    /* #swagger.parameters['situacao'] = { in: 'query', type: 'string', description: 'PENDENTE, INFORMADA, XML, NOTA ou GUIA (vazio = todas).' } */
+    /* #swagger.parameters['situacao'] = { in: 'query', type: 'string', description: 'PENDENTE, INFORMADA, XML, NOTA, GUIA ou VALOR_COMPRA (vazio = todas).' } */
     ressarcimento.compras(req, res);
 });
 
 router.post('/', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Contábil - SPED Fiscal'] */
-    /* #swagger.description = `Apura o mês da empresa, ou apura de novo se já existe: RS pelas últimas entradas, PR e SC pela média ponderada, a partir do espelho fiscal. Os meses seguintes abertos ficam como DESATUALIZADA. Exige 1066.02; 409 se o mês, ou um mês seguinte, está fechado; 422 se a UF não é atendida.` */
+    /* #swagger.description = `Apura o mês da empresa, ou apura de novo se já existe: RS pelas últimas entradas, SC pela média ponderada e PR pelas contas do ADRC-ST (vendas pela data de emissão, menos as devoluções do mês), a partir do espelho fiscal. Os meses seguintes abertos ficam como DESATUALIZADA. Exige 1066.02; 409 se o mês, ou um mês seguinte, está fechado; 422 se a UF não é atendida.` */
     /* #swagger.parameters['body'] = { in: 'body', schema: { filial: 1, ano: 2026, mes: 11 } } */
     ressarcimento.apurar(req, res);
 });
 
 router.put('/compras/:id', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Contábil - SPED Fiscal'] */
-    /* #swagger.description = `Informa o ST de uma compra sem valor: base e alíquota da retenção (e o FCP, se houver), do item inteiro. Se o ST está destacado na nota ou veio de guia, só a alíquota interna. Exige 1066.02; 409 se a compra foi usada em mês fechado.` */
-    /* #swagger.parameters['body'] = { in: 'body', schema: { base_st: 2000, aliquota_st: 19.5, valor_fcp_st: 0 } } */
+    /* #swagger.description = `Informa o ST de uma compra sem valor: base e alíquota da retenção (e o FCP, se houver), do item inteiro. Se o ST está destacado na nota ou veio de guia, só a alíquota interna. No PR, usar_valor_compra = true aplica a alíquota interna sobre o valor da compra (ou sobre base_st, se a base for reduzida). Exige 1066.02; 409 se a compra foi usada em mês fechado.` */
+    /* #swagger.parameters['body'] = { in: 'body', schema: { base_st: 2000, aliquota_st: 19.5, valor_fcp_st: 0, usar_valor_compra: false } } */
     ressarcimento.informar(req, res);
 });
 
