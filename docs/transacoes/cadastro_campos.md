@@ -84,6 +84,8 @@ Diferenças de propósito em relação ao desktop:
 | Configuração | ALTERAR_VALOR_PRODUTO_DEVOLUCAO | Alterar o valor do produto na devolução | S/N | N |  |
 | Configuração | DIGITAR_CHAVE_NF | Permitir digitar a chave de acesso | S/N | N |  |
 | Configuração | PERMITI_TROCA_CPF | Permitir trocar o CPF | S/N | N |  |
+| Configuração | TIPO_NOTA_DEBITO | Nota de débito | vazio = não é; 9 tipos (tpNFDebito 01 a 09), em `utils/notas_debito_credito.js` | vazio | Só saída, nunca nota de ajuste; só aparece se a base tiver a coluna, com os tipos que ela aceita. PAGAMENTO_ANTECIPADO desliga estoque, financeiro, crédito e comissão |
+| Configuração | TIPO_NOTA_CREDITO | Nota de crédito | vazio = não é; 6 tipos (tpNFCredito 01 a 06), em `utils/notas_debito_credito.js` | vazio | Só entrada, nunca nota de ajuste nem de débito; só aparece se a base tiver a coluna |
 | Configuração | UNIDADE_MEDIDA_IMPORTACAO | Unidade de medida na importação do XML | 0 = Unidade comercial; 1 = Unidade tributária | 0 |  |
 | Configuração | PERMITIR_DESCONTO_DEVOLUCAO | Permitir desconto da devolução no faturamento | S/N | N |  |
 | Configuração | LEVAR_OBS_XML | Levar a observação do faturamento para o XML | S/N | N |  |

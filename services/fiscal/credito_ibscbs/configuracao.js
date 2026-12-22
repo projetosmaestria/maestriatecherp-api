@@ -58,7 +58,7 @@ function paraTela(c) {
 function credencial(c) {
 	const l = c.linha;
 	if (!l || !l.CLIENT_ID || !l.CLIENT_SECRET) throw new ErroCredito(422, 'Grave antes o ClientId e o ClientSecret da Receita, em Configurar.');
-	return { id: abrir(c.base, l.CLIENT_ID, 'ID'), segredo: abrir(c.base, l.CLIENT_SECRET, 'SEGREDO'), ambiente: l.AMBIENTE, chave: `${bancoEmpresa.chave()}|${c.base}|${l.AMBIENTE}|${l.CLIENT_SECRET.slice(-24)}` };
+	return { id: abrir(c.base, l.CLIENT_ID, 'ID'), segredo: abrir(c.base, l.CLIENT_SECRET, 'SEGREDO'), ambiente: l.AMBIENTE, chave: `${bancoEmpresa.chave()}|${c.base}|${l.AMBIENTE}|${l.CLIENT_SECRET.slice(-24)}`, base: c.base };
 }
 
 /** Grava { client_id, client_secret, ambiente, agendado }. Segredo vazio mantém o gravado. Devolve { antes, depois, credencialTrocada }. */
@@ -83,6 +83,8 @@ async function gravar(req, base, dados) {
 		if (id) {
 			await b.executar(`UPDATE ${PRI}.credito_ibscbs_configuracao SET CLIENT_ID = :id, CLIENT_SECRET = :segredo, CREDENCIAL_EM = NOW(), CREDENCIAL_POR = :u WHERE CNPJ_BASE = :base`,
 				{ id: cripto.cifrar(id, contexto(base, 'ID'), chaves()), segredo: cripto.cifrar(segredo, contexto(base, 'SEGREDO'), chaves()), u: Number(req.userId) || null, base }, t);
+			// Credencial nova: a recusa anterior deixa de valer (painel da CBS)
+			await require('../painel_cbs/credencial').limpar(base, t);
 		}
 		// Os dados da produção restrita são fictícios: na troca de ambiente, os créditos da CBS já recebidos saem
 		if (tela.ambiente !== ambiente) {
@@ -108,6 +110,7 @@ async function removerCredencial(req, base) {
 	const antes = paraTela(await ler(req, base));
 	await b.executar(`UPDATE ${PRI}.credito_ibscbs_configuracao SET CLIENT_ID = NULL, CLIENT_SECRET = NULL, CREDENCIAL_EM = NULL, CREDENCIAL_POR = NULL, AGENDADO = 'N', ALTERADO_EM = NOW(), ALTERADO_POR = :u
 		WHERE CNPJ_BASE = :base`, { u: Number(req.userId) || null, base });
+	await require('../painel_cbs/credencial').limpar(base);
 	return { antes, depois: paraTela(await ler(req, base)) };
 }
 

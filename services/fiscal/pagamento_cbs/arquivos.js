@@ -36,6 +36,9 @@ function lerPagamentos(conteudo, base, api) {
 			const numeroDarf = regras.digitos(p.numeroDARF).slice(0, 17);
 			if (!numeroDarf) throw new ErroArquivo('Há pagamento sem o número do DARF no arquivo.');
 			const origem = regras.origemDe(api, p.tipo);
+			// Tipo que a documentação não tem (formato novo da Receita): o pagamento fica de fora e o resto do arquivo segue;
+			// o painel da CBS registra o caso e avisa (painel_cbs/formato_novo.js). Tipo conhecido na API errada é erro.
+			if (!origem && ![1, 2].includes(Number(p.tipo))) continue;
 			if (!origem) throw new ErroArquivo(`Tipo de pagamento inválido no arquivo (DARF ${numeroDarf}): ${String(p.tipo).slice(0, 5)}.`);
 			const itens = (p.composicao || []).map((c, i) => {
 				const periodo = regras.periodoDe(c.pa);

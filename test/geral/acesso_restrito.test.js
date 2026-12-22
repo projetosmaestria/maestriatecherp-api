@@ -54,6 +54,13 @@ describe('Acesso restrito: lista das empresas', () => {
         await expect(acessoRestrito.listarEmpresas('a@b.com', 'x')).rejects.toMatchObject({ status: 401, message: 'Mensagem da Xkey.' });
     });
 
+    test('bloqueado por senha errada: 429 com o aviso da Xkey (quanto falta e quem libera)', async () => {
+        fetch.mockResolvedValue(respostaXkey(429, { erro: true, msg: 'Bloqueado por mais 60 minuto(s).' }));
+        await expect(acessoRestrito.listarEmpresas('a@b.com', 'x')).rejects.toMatchObject({ status: 429, message: 'Bloqueado por mais 60 minuto(s).' });
+        fetch.mockResolvedValue(respostaXkey(429, { erro: true }));
+        await expect(acessoRestrito.listarEmpresas('a@b.com', 'x')).rejects.toMatchObject({ status: 429, message: expect.stringContaining('Muitas tentativas') });
+    });
+
     test('campos em branco não consultam a Xkey', async () => {
         await expect(acessoRestrito.listarEmpresas('', '')).rejects.toMatchObject({ status: 401 });
         expect(fetch).not.toHaveBeenCalled();

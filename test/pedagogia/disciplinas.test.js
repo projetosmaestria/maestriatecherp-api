@@ -36,6 +36,7 @@ const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const filiais = require('../../utils/filiais_usuario');
 const cadastros = require('../../controllers/pedagogia/cadastros');
+const { compilar } = require('../../utils/filtro_avancado');
 const { exigir, mensagem } = require('../../middlewares/permissao_pedagogia');
 
 const resposta = () => {
@@ -163,5 +164,104 @@ describe('disciplinas: regras do desktop', () => {
 		expect(minutosDe('45')).toBe(45);
 		expect(minutosDe('1:75')).toBeNull();
 		expect(minutosDe('abc')).toBeNull();
+	});
+});
+
+describe('conteúdos programáticos das aulas', () => {
+	const conteudos = [
+		{ codigo: 101, aula: 11, descricao: 'Operadores', pautas: 2 },
+		{ codigo: 102, aula: 11, descricao: 'SOMA e SE', pautas: 0 },
+		{ codigo: 103, aula: 12, descricao: 'Pizza', pautas: 0 },
+	];
+	const comConteudos = (lista = conteudos) => {
+		respostas.push([/FROM teste_pedagogico\.aula_conteudo c JOIN/, lista]);
+		respostas.push([/SELECT LAST_INSERT_ID\(\)/, [{ id: 50 }]]);
+		registro();
+	};
+	const base = { descricao: 'Planilhas', sigla: 'PLA' };
+	const alterar = async (aulas) => {
+		const res = resposta();
+		await c().update({ params: { id: '5' }, body: { ...base, aulas } }, res);
+		return res;
+	};
+	const comandos = (padrao) => mockBanco.query.mock.calls.filter(([s]) => padrao.test(s)).map(([, o]) => o.replacements);
+	const formulas = (extra) => ({ codigo: 11, descricao: 'Fórmulas', duracao: '01:30', ...extra });
+	const graficos = { codigo: 12, descricao: 'Gráficos', duracao: '01:30' };
+
+	test('leitura: conteúdos por aula, na ordem, com a quantidade de pautas', async () => {
+		comConteudos();
+		const res = resposta();
+		await c().read({ params: { id: '5' } }, res);
+		const [a, b] = corpo(res).aulas;
+		expect(a.qtd_conteudos).toBe(2);
+		expect(a.conteudos[0]).toEqual({ codigo: 101, descricao: 'Operadores', prioridade: 1, pautas: 2 });
+		expect(b.conteudos.map((x) => x.descricao)).toEqual(['Pizza']);
+	});
+
+	test('grava no lugar: altera pelo código, inclui o novo, remove o que saiu e guarda a ordem', async () => {
+		comConteudos();
+		const res = await alterar([formulas({ conteudos: [{ descricao: 'Referências' }, { codigo: 101, descricao: 'Operadores básicos' }] }), graficos]);
+		expect(status(res)).toBe(200);
+		expect(comandos(/DELETE FROM teste_pedagogico\.aula_conteudo/)).toEqual([{ aula: 11, sair: [102] }]);
+		expect(comandos(/UPDATE teste_pedagogico\.aula_conteudo/)).toEqual([{ aula: 11, id: 101, descricao: 'Operadores básicos', prioridade: 2 }]);
+		expect(comandos(/INSERT INTO teste_pedagogico\.aula_conteudo/)).toEqual([expect.objectContaining({ aula: 11, descricao: 'Referências', prioridade: 1 })]);
+		expect(auditoria.registrar).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ antes: expect.objectContaining({ conteudos: 'Fórmulas: Operadores; SOMA e SE | Gráficos: Pizza' }) }));
+	});
+
+	test('aula sem o campo conteudos ou diferencial mantém o que está gravado', async () => {
+		comConteudos();
+		expect(status(await alterar([formulas(), graficos]))).toBe(200);
+		expect(executadas.some((s) => /(INSERT INTO|UPDATE|DELETE FROM) teste_pedagogico\.aula_conteudo/.test(s))).toBe(false);
+		expect(executadas.some((s) => /DIFERENCIAL_AULA = /.test(s))).toBe(false);
+	});
+
+	test('conteúdo já dado em pauta não sai (422 com a quantidade), nem a aula dele', async () => {
+		comConteudos();
+		const res = await alterar([formulas({ conteudos: [{ codigo: 102, descricao: 'SOMA e SE' }] }), graficos]);
+		expect(status(res)).toBe(422);
+		expect(corpo(res).erros).toEqual(['Aula 1 (Fórmulas): o conteúdo Operadores não pode ser retirado, porque já foi dado em 2 pautas de chamada']);
+		const res2 = await alterar([graficos]);
+		expect(status(res2)).toBe(422);
+		expect(corpo(res2).erros).toEqual(['A aula Fórmulas não pode ser retirada: o conteúdo Operadores já foi dado em 2 pautas de chamada']);
+		expect(executadas.some((s) => /^\s*DELETE/.test(s))).toBe(false);
+	});
+
+	test('vazio, longo, repetido sem diferenciar maiúsculas e código de outra aula: 422 com todos', async () => {
+		comConteudos();
+		const res = await alterar([formulas({ conteudos: [{ codigo: 101, descricao: 'Operadores' }, 'operadores', { descricao: ' ' }, { descricao: 'x'.repeat(101) }, { codigo: 103, descricao: 'Pizza' }] }), graficos]);
+		expect(corpo(res).erros).toEqual([
+			'Aula 1 (Fórmulas): o conteúdo operadores está repetido',
+			'Aula 1 (Fórmulas), conteúdo 3: informe o conteúdo',
+			'Aula 1 (Fórmulas), conteúdo 4: o texto deve ter até 100 caracteres',
+			'Aula 1 (Fórmulas), conteúdo 5: o código 103 não é desta aula',
+		]);
+	});
+
+	test('inclusão: conteúdos e diferencial vão para a aula nova, sem aproveitar códigos (duplicar)', async () => {
+		comConteudos();
+		const res = resposta();
+		await c().create({ body: { ...base, aulas: [{ descricao: 'Fórmulas', duracao: '01:30', diferencial: 'Laboratório', conteudos: [{ codigo: 101, descricao: 'Operadores' }] }] } }, res);
+		expect(status(res)).toBe(200);
+		expect(comandos(/INSERT INTO teste_pedagogico\.aula_conteudo/)).toEqual([expect.objectContaining({ aula: 50, id: 0, descricao: 'Operadores' })]);
+		expect(comandos(/SET DIFERENCIAL_AULA/)).toEqual([{ aula: 50, diferencial: 'Laboratório' }]);
+	});
+
+	test('conteúdo usado em pauta com a tela aberta: a chave recusa e a resposta é 422', async () => {
+		comConteudos();
+		respostas.unshift([/DELETE FROM teste_pedagogico\.aula_conteudo/, () => { throw Object.assign(new Error('fk'), { original: { code: 'ER_ROW_IS_REFERENCED_2' } }); }]);
+		const res = await alterar([formulas({ conteudos: [{ codigo: 101, descricao: 'Operadores' }] }), graficos]);
+		expect(status(res)).toBe(422);
+		expect(corpo(res).message).toContain('acabou de ser usado em uma pauta');
+	});
+
+	test('filtro por nome de conteúdo procura em cada um; "não contém" é nenhum deles', () => {
+		const campos = cadastros.DEFINICOES.disciplinas.campos();
+		const sql = (operador) => {
+			const r = compilar({ op: 'E', itens: [{ campo: 'conteudo', operador, valor: 'soma' }] }, campos);
+			return JSON.stringify(r);
+		};
+		expect(sql('contem')).toMatch(/EXISTS \(SELECT 1 .*xc\.DESCRICAO LIKE/);
+		expect(sql('contem')).not.toContain('NOT EXISTS');
+		expect(sql('nao_contem')).toMatch(/NOT EXISTS \(SELECT 1/);
 	});
 });

@@ -10,14 +10,13 @@ const consulta = require('./consulta');
  *   - "Pago segundo a Receita": o saldo da busca mais recente (débitos do período ou CBS a apropriar das notas) caiu do
  *     saldo da geração pelo menos o principal do DARF (a cada conferência, depois das buscas);
  *   - vencido: passou a data máxima sem a Receita confirmar o pagamento;
- *   - alertas (uma vez por dia): vencendo em até 2 dias sem baixa, vencido, e título baixado sem a Receita confirmar
- *     depois de 3 dias úteis.
+ *   - alertas (uma vez por dia): o vencido. Vencendo em até 2 dias sem baixa e título baixado sem a Receita confirmar
+ *     depois de 3 dias úteis vão para o resumo diário do painel da CBS (docs/fiscal/painel_cbs.md).
  */
 
 const LINKS = { CONTRIBUINTE: 'accounting/cbs_debits', ADQUIRENTE: 'accounting/ibs_cbs_credits' };
 const PERMISSOES = { CONTRIBUINTE: '1060.05', ADQUIRENTE: '1052.07' };
 const hoje = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
-const brl = (v) => `R$ ${regras.r2(v).toFixed(2).replace('.', ',')}`;
 
 /** Saldo atual segundo a Receita do que o DARF paga. */
 async function saldoAtual(d) {
@@ -72,27 +71,17 @@ async function avisar(d, aviso) {
 
 const descricao = (d) => (d.TIPO === 'CONTRIBUINTE' ? `DARF da CBS de ${d.PERIODO_ISO.slice(5, 7)}/${d.PERIODO_ISO.slice(0, 4)}` : `DARF da CBS das notas do fornecedor (nº ${d.ID})`);
 
-/** Alertas do dia (rotina das 08:00). */
+/**
+ * Alertas do dia (rotina das 08:00): só o DARF vencido, que é crítico. "Vencendo em até 2 dias" e "baixado sem a
+ * Receita confirmar" são de atenção e saíram do aviso um a um: entram no resumo diário do painel da CBS
+ * (services/fiscal/painel_cbs/alertas.js, decisão 12 de docs/fiscal/painel_cbs.md).
+ */
 async function alertas() {
 	const { vencidos } = await atualizarSituacoes();
 	for (const d of vencidos) {
 		await avisar(d, { titulo: 'DARF da CBS vencido', situacao: 'E', mensagem: `${descricao(d)} venceu em ${d.VENCIMENTO_ISO.split('-').reverse().join('/')} sem baixa. Use "Gerar de novo" para o valor com multa e juros.` });
 	}
-	const limite = new Date(`${hoje()}T12:00:00Z`);
-	limite.setUTCDate(limite.getUTCDate() + regras.DIAS_AVISO_VENCIMENTO);
-	const ate = limite.toISOString().slice(0, 10);
-	let n = vencidos.length;
-	for (const d of await abertosGerados()) {
-		if (d.AMBIENTE !== 'PRODUCAO') continue;
-		if (d.SITUACAO === 'GERADO' && !d.TITULO_PAGO_EM && d.VENCIMENTO_ISO >= hoje() && d.VENCIMENTO_ISO <= ate && !d.ALERTA_ISO) {
-			await avisar(d, { titulo: 'DARF da CBS vencendo', situacao: 'P', mensagem: `${descricao(d)} (${brl(d.VALOR_TOTAL)}) vence em ${d.VENCIMENTO_ISO.split('-').reverse().join('/')} e ainda não foi baixado.` });
-			n++;
-		} else if (d.TITULO_PAGO_EM && regras.diasUteisEntre(d.TITULO_PAGO_EM, hoje()) >= regras.DIAS_UTEIS_CONFIRMACAO && (!d.ALERTA_ISO || d.ALERTA_ISO <= d.TITULO_PAGO_EM)) {
-			await avisar(d, { titulo: 'DARF da CBS: pagamento não confirmado', situacao: 'E', mensagem: `O título de ${descricao(d)} foi baixado em ${d.TITULO_PAGO_EM.split('-').reverse().join('/')}, mas a Receita ainda mostra o saldo. Confira o comprovante do pagamento.` });
-			n++;
-		}
-	}
-	return n;
+	return vencidos.length;
 }
 
 /** Conferência rápida (a cada 5 minutos, com a dos débitos): pedidos abertos e situações. */

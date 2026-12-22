@@ -17,9 +17,12 @@ const mockPayload = { erros: [] };
 jest.mock('../../services/fiscal/sysnf/cte_payload', () => ({
 	...jest.requireActual('../../services/fiscal/sysnf/cte_payload'),
 	conferirDados: jest.fn(() => mockPayload.erros),
-	montarCorpo: jest.fn((dados) => ({ corpo: { teste: true, numero: String(dados.cte.NUMERO_CTE), ambiente: dados.ambiente, data_emissao: '2026-12-22T10:30:00-03:00' } })),
+	montarCorpo: jest.fn((dados) => ({ corpo: { teste: true, numero: String(dados.cte.NUMERO_CTE), ambiente: dados.ambiente, data_emissao: '2026-12-22T10:30:00-03:00', empresa_cnpj: '07266363000112', emit: { enderEmit: { UF: 'PR' } } } })),
 }));
 
+/** Dados da contingência: gravados na trava com justificativa, limpos (padrão da coluna) nos demais casos. */
+const mockContingencia = (c, s, repl) => Object.assign(c, /JUST_CONT = :j/.test(s)
+	? { JUST_CONT: repl.j, DATA_ENTRADA_CONT: repl.d, HORA_ENTRADA_CONT: repl.h } : { JUST_CONT: '', DATA_ENTRADA_CONT: null, HORA_ENTRADA_CONT: null });
 const mockDb = { cte: {}, param: {}, empresa: {}, xml: [], xmlCte: '' };
 jest.mock('../../services/fiscal/sysnf/banco', () => {
 	const norm = (s) => s.replace(/\s+/g, ' ');
@@ -44,13 +47,13 @@ jest.mock('../../services/fiscal/sysnf/banco', () => {
 			const c = mockDb.cte;
 			if (/UPDATE teste_principal\.cad_cte SET SITUACAO_CTE = 'T'/.test(s)) {
 				if (!['N', 'R', ''].includes(c.SITUACAO_CTE || 'N')) return 0;
-				c.SITUACAO_CTE = 'T'; return 1;
+				c.SITUACAO_CTE = 'T'; mockContingencia(c, s, repl); return 1;
 			}
-			if (/UPDATE teste_principal\.cad_cte SET SITUACAO_CTE = :s, ULT_MOTIVO_CTE = :m WHERE ID_CTE = :c AND SITUACAO_CTE IN/.test(s)) {
+			if (/UPDATE teste_principal\.cad_cte SET SITUACAO_CTE = :s, ULT_MOTIVO_CTE = :m, .* WHERE ID_CTE = :c AND SITUACAO_CTE IN/.test(s)) {
 				if (!['T', 'P'].includes(c.SITUACAO_CTE)) return 0;
-				Object.assign(c, { SITUACAO_CTE: repl.s, ULT_MOTIVO_CTE: repl.m }); return 1;
+				Object.assign(c, { SITUACAO_CTE: repl.s, ULT_MOTIVO_CTE: repl.m }); mockContingencia(c, s, repl); return 1;
 			}
-			if (/UPDATE teste_principal\.cad_cte SET SITUACAO_CTE = 'P'/.test(s)) { Object.assign(c, { SITUACAO_CTE: 'P', ULT_MOTIVO_CTE: repl.m }); if (repl.chave) c.CHAVE_CTE = repl.chave; return 1; }
+			if (/UPDATE teste_principal\.cad_cte SET SITUACAO_CTE = 'P'/.test(s)) { Object.assign(c, { SITUACAO_CTE: 'P', ULT_MOTIVO_CTE: repl.m }); if (repl.chave) Object.assign(c, { CHAVE_CTE: repl.chave, EMISSAO_CTE: repl.emissao }); return 1; }
 			if (/xml_cte/.test(s)) { mockDb.xml.push({ sql: s, ...repl }); return 1; }
 			throw new Error(`comando não previsto: ${s.slice(0, 120)}`);
 		}),
@@ -298,5 +301,68 @@ describe('DACTE', () => {
 			if (campo !== 'SITUACAO_CTE') mockDb.cte[campo] = antes;
 		}
 		expect(http).not.toHaveBeenCalled();
+	});
+});
+
+describe('contingência (SVC)', () => {
+	const CHAVE_SVC = `${CHAVE.slice(0, 34)}8${CHAVE.slice(35)}`;
+	const JUST = 'SEFAZ do estado sem resposta desde as 10h';
+	const op = (http, justificativa = JUST) => ({ http, env: ENV, agora: AGORA, contingencia: { justificativa } });
+	const corpoEnviado = (http) => JSON.parse(http.mock.calls[0][1].body);
+
+	test('autorizado: envia a justificativa e a hora, e grava a forma de emissão da chave', async () => {
+		const http = rotas([['POST', EMITIR, respostaHttp(200, autorizado({ chave_acesso: CHAVE_SVC }))], xmlOk]);
+		await expect(cte.emitir(321, op(http, `  ${JUST.replace(' do ', '  do ')} `))).resolves.toMatchObject({ situacao: 'A', contingencia: 'SVC-SP', mensagem: 'CT-e autorizado em contingência (SVC-SP).' });
+		expect(corpoEnviado(http).contingencia).toEqual({ justificativa: JUST, data: '2026-12-22T10:30:00-03:00' });
+		expect(mockDb.cte).toMatchObject({ SITUACAO_CTE: 'A', EMISSAO_CTE: 8, JUST_CONT: JUST, DATA_ENTRADA_CONT: '2026-12-22', HORA_ENTRADA_CONT: '10:30:00' });
+	});
+
+	test.each([[''], ['curta'], [undefined], ['x'.repeat(251)]])('justificativa inválida (%s): 422 sem travar nem enviar', async (j) => {
+		await expect(cte.emitir(321, { env: ENV, agora: AGORA, http: rotas([]), contingencia: { justificativa: j } })).rejects.toMatchObject({ status: 422, codigo: 'justificativa_invalida' });
+		expect(mockDb.cte.SITUACAO_CTE).toBe('N');
+	});
+
+	test('SVC parada: volta ao estado anterior, com a mensagem, e sem sobrar a justificativa no cadastro', async () => {
+		const http = rotas([['POST', EMITIR, respostaHttp(409, { sucesso: false, codigo: 'svc_indisponivel', erro: 'A contingência SVC-SP não está ativa para PR: 114' })]]);
+		await expect(cte.emitir(321, op(http))).rejects.toMatchObject({ status: 409, situacao: 'N', codigo: 'svc_indisponivel', message: expect.stringMatching(/SVC-SP não está ativa.*Nada foi transmitido/) });
+		expect(mockDb.cte).toMatchObject({ SITUACAO_CTE: 'N', JUST_CONT: '' });
+	});
+
+	test('CT-e pendente não vai para a contingência', async () => {
+		mockDb.cte.SITUACAO_CTE = 'P';
+		await expect(cte.emitir(321, op(rotas([])))).rejects.toMatchObject({ status: 409, situacao: 'P' });
+	});
+
+	test('sem resposta: fica pendente com a chave da SVC; a consulta que não o acha libera e limpa a contingência', async () => {
+		const http = rotas([['POST', EMITIR, respostaHttp(202, { sucesso: false, situacao: 'pendente', chave_acesso: CHAVE_SVC })]]);
+		await expect(cte.emitir(321, op(http))).rejects.toMatchObject({ status: 504, situacao: 'P' });
+		expect(mockDb.cte).toMatchObject({ SITUACAO_CTE: 'P', CHAVE_CTE: CHAVE_SVC, EMISSAO_CTE: 8, JUST_CONT: JUST });
+		const consulta = rotas([['GET', /sefaz=1/, sefaz('217', 'nao_consta')]]);
+		await expect(cte.consultar(321, { http: consulta, env: ENV })).resolves.toMatchObject({ situacao: 'R', atualizado: true });
+		expect(mockDb.cte).toMatchObject({ SITUACAO_CTE: 'R', JUST_CONT: '' });
+	});
+
+	test('pendente autorizado na consulta continua com a forma de emissão da SVC', async () => {
+		Object.assign(mockDb.cte, { SITUACAO_CTE: 'P', CHAVE_CTE: CHAVE_SVC, EMISSAO_CTE: 8 });
+		await cte.consultar(321, { http: rotas([['GET', /sefaz=1/, sefaz('100', 'autorizada')], xmlOk]), env: ENV });
+		expect(mockDb.cte).toMatchObject({ SITUACAO_CTE: 'A', EMISSAO_CTE: 8 });
+	});
+
+	test('a emissão normal não leva contingência e limpa a justificativa antiga', async () => {
+		mockDb.cte.JUST_CONT = 'justificativa de outra tentativa';
+		const http = rotas([['POST', EMITIR, respostaHttp(200, autorizado())], xmlOk]);
+		await expect(cte.emitir(321, { http, env: ENV, agora: AGORA })).resolves.toMatchObject({ contingencia: null, mensagem: 'CT-e autorizado.' });
+		expect(corpoEnviado(http)).not.toHaveProperty('contingencia');
+		expect(mockDb.cte).toMatchObject({ EMISSAO_CTE: 1, JUST_CONT: '' });
+	});
+
+	test('prévia: situação das duas SEFAZ; com pendência no cadastro, nem consulta', async () => {
+		const STATUS = /\/api\/v1\/cte\/status\?empresa_cnpj=07266363000112&uf=PR$/;
+		const http = rotas([['GET', STATUS, respostaHttp(200, { uf: 'PR', normal: { em_operacao: false, autorizador: 'PR', mensagem: 'CTeStatusServico: SEFAZ não respondeu em 10s' }, contingencia: { em_operacao: true, autorizador: 'SVC-SP', mensagem: '107' } })]]);
+		const r = await cte.previaContingencia(321, { http, env: ENV });
+		expect(r).toMatchObject({ pronto: true, liberada: true, limites: { min: 15, max: 250 }, sefaz: { uf: 'PR', normal: { em_operacao: false, mensagem: 'SEFAZ não respondeu em 10s' }, contingencia: { em_operacao: true, autorizador: 'SVC-SP' } } });
+		expect(r).not.toHaveProperty('corpo');
+		mockPayload.erros = ['Informe o CFOP do CT-e.'];
+		await expect(cte.previaContingencia(321, { http: rotas([]), env: ENV })).resolves.toMatchObject({ pronto: false, liberada: false, sefaz: null });
 	});
 });
