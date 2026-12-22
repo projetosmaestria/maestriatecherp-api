@@ -1,0 +1,9 @@
+{
+  "titulo": "Importar holerites",
+  "descricao": "Cadastre os holerites do mês direto do arquivo da folha do Domínio, do Pholha ou do Questor. A prévia mostra cada funcionário com vencimentos, descontos e líquido, quem fica de fora e o motivo, e os códigos da folha que ainda não estão ligados ao SAX. Você pode desmarcar funcionários e escolher o colaborador que não foi achado. Holerite digitado à mão ou com pagamento gerado nunca é apagado, e a importação pode ser estornada.\nOnde fica: Financeiro > Importar holerites, ou o botão \"Importar da folha\" na tela Holerites.\nPermissão: Aba Financeiro > Pagamentos > Holerites > 138 - Cadastro, Novo (138.02). Para substituir os importados antes, também Excluir (138.04).",
+  "modulo": 3,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-importar-holerites/",
+  "imagens": ["1.jpg", "2.jpg", "3.jpg"]
+}

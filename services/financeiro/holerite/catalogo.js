@@ -24,7 +24,8 @@ const PAGO = "(p.VALOR_PAGO > 0 OR p.DATA_PGTO > '1900-01-01')";
 /** Situação do pagamento: sem pagamento, título em aberto, pago ou título que não existe mais (excluído fora da tela). */
 const SITUACAO = `CASE WHEN h.LIG_ID_PAGAR <= 0 THEN 'SEM_PAGAMENTO' WHEN p.CODIGO IS NULL THEN 'TITULO_EXCLUIDO'
 	WHEN ${PAGO} THEN 'PAGO' ELSE 'EM_ABERTO' END`;
-const PLANILHA = "IF(h.OBSERVACAO LIKE 'Importação da Planilha%', 'S', 'N')";
+// Importação do SAX Web e do Pholha no desktop, e a do Questor no desktop (o Domínio do desktop não deixa marca)
+const PLANILHA = "IF(h.OBSERVACAO LIKE 'Importação da Planilha%' OR h.OBSERVACAO LIKE 'Planilha Questor%', 'S', 'N')";
 const COMPETENCIA_ORDEM = 'CONCAT(SUBSTRING(h.COMPETENCIA, 4, 4), SUBSTRING(h.COMPETENCIA, 1, 2))';
 const ITENS = () => `(SELECT COUNT(*) FROM ${b.FIN()}.itens_holerite ih WHERE ih.LIG_ID_HOLERITE = h.CODIGO)`;
 const dataOuNula = (c) => `IF(${c} > '1900-01-01', ${c}, NULL)`;
