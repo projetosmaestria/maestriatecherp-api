@@ -31,7 +31,8 @@
     var cors = require('cors');
     // CORS_ORIGENS: domínios do front liberados, separados por vírgula (vazio = qualquer origem)
     const origens = String(process.env.CORS_ORIGENS || '').split(',').map((o) => o.trim()).filter(Boolean);
-    app.use(cors({ origin: origens.length ? origens : '*' }));
+    // Content-Disposition exposto: o front lê o nome do arquivo dos downloads (ex.: relatório da validação da CBS)
+    app.use(cors({ origin: origens.length ? origens : '*', exposedHeaders: ['Content-Disposition'] }));
 
     // Empresa (banco) de cada requisição: JWT, /cnpj/<cnpj>/... ou header x-empresa (ver middlewares/identificar_empresa.js)
     app.use(require('./middlewares/identificar_empresa'));

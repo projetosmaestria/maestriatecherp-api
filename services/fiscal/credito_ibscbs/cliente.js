@@ -51,11 +51,27 @@ const tokens = new Map();
 // Carregado só na hora (o painel usa o banco; os testes do cliente chamam sem a raiz e não chegam a ele)
 const painelCredencial = () => require('../painel_cbs/credencial');
 
-/** credencial: { id, segredo, ambiente, chave, base } — chave separa o token por empresa e credencial; base liga a recusa ao painel. */
-async function token(credencial, { env = process.env, buscar, agora = Date.now() } = {}) {
+/*
+ * Validade da credencial (ClientId/ClientSecret, não a do token), quando a resposta do /token trouxer. A documentação da
+ * Receita ainda não informa nenhum campo para isso (a conferir na produção restrita, docs/fiscal/credencial_cbs.md):
+ * aceita o client_secret_expires_at do OAuth2 (segundos desde 1970; 0 = não vence) e devolve 'AAAA-MM-DD' ou null.
+ */
+function validadeDaCredencial(j) {
+	const segundos = Number((j || {}).client_secret_expires_at);
+	if (!Number.isFinite(segundos) || segundos <= 0) return null;
+	const d = new Date(segundos * 1000);
+	return Number.isNaN(d.getTime()) ? null : d.toISOString().slice(0, 10);
+}
+
+/**
+ * Pede o token. credencial: { id, segredo, ambiente, chave, base } — chave separa o token por empresa e credencial (sem
+ * ela o token não fica guardado); base liga a recusa ao painel (sem ela, o painel não é tocado). forcar: pede à Receita
+ * mesmo com um token guardado (Testar credencial). Devolve { valor, validade }.
+ */
+async function obterToken(credencial, { env = process.env, buscar, agora = Date.now(), forcar = false } = {}) {
 	exigirLiberado(env);
-	const guardado = tokens.get(credencial.chave);
-	if (guardado && guardado.ate > agora) return guardado.valor;
+	const guardado = credencial.chave && tokens.get(credencial.chave);
+	if (!forcar && guardado && guardado.ate > agora) return { valor: guardado.valor, validade: guardado.validade };
 	const r = await chamar(`${servidor(env)}/token`, {
 		method: 'POST',
 		headers: { Authorization: `Basic ${Buffer.from(`${credencial.id}:${credencial.segredo}`).toString('base64')}`, 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
@@ -69,10 +85,14 @@ async function token(credencial, { env = process.env, buscar, agora = Date.now()
 		throw erro;
 	}
 	if (!r.ok || !j.access_token) throw new ErroReceita(`A Receita não devolveu a chave de acesso (erro ${r.status}).`, { http: r.status });
-	tokens.set(credencial.chave, { valor: j.access_token, ate: agora + Math.max((Number(j.expires_in) || 3600) - 120, 60) * 1000 });
+	const validade = validadeDaCredencial(j);
+	if (credencial.chave) tokens.set(credencial.chave, { valor: j.access_token, validade, ate: agora + Math.max((Number(j.expires_in) || 3600) - 120, 60) * 1000 });
 	await painelCredencial().aoObterToken(credencial);
-	return j.access_token;
+	return { valor: j.access_token, validade };
 }
+
+/** O token (guardado até perto de vencer). */
+const token = async (credencial, opcoes = {}) => (await obterToken(credencial, opcoes)).valor;
 
 async function requisitar(credencial, metodo, caminho, dados, opcoes = {}) {
 	const env = opcoes.env || process.env;
@@ -128,7 +148,10 @@ async function baixar(credencial, tiquete, opcoes = {}) {
 	// A URL já é assinada: vai sem o token
 	const arquivo = await chamar(url, { method: 'GET' }, { buscar: opcoes.buscar, tempo: TEMPO_DOWNLOAD_MS });
 	if (!arquivo.ok) throw new ErroReceita(`Não foi possível baixar o arquivo da Receita (erro ${arquivo.status}).`, { http: arquivo.status });
-	return arquivo.text();
+	const texto = await arquivo.text();
+	// Validação da integração (services/fiscal/credencial_cbs): guarda a resposta bruta do passo deste tíquete. Nunca lança.
+	await require('../credencial_cbs/validacao').aoBaixar(tiquete, texto);
+	return texto;
 }
 
 const MAX_PDF = 5 * 1024 * 1024;
@@ -145,4 +168,4 @@ async function baixarPdf(link, opcoes = {}) {
 	return pdf;
 }
 
-module.exports = { baixarPdf, token, solicitarCreditos, solicitarDebitos, solicitarPagamentos, solicitarRecolhimentos, solicitarDarf, situacao, baixar, liberado, esquecer: (chave) => tokens.delete(chave), ErroReceita };
+module.exports = { baixarPdf, token, obterToken, validadeDaCredencial, solicitarCreditos, solicitarDebitos, solicitarPagamentos, solicitarRecolhimentos, solicitarDarf, situacao, baixar, liberado, esquecer: (chave) => tokens.delete(chave), ErroReceita };

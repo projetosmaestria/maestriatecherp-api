@@ -1,0 +1,9 @@
+{
+  "titulo": "Shopping: locações de cada empresa no box e parâmetros do módulo",
+  "descricao": "O cadastro de boxes mostra todas as locações ativas do box, com a empresa de cada uma (por exemplo, a que cobra o condomínio e a que cobra a publicidade). Vale na listagem, na prévia, no cadastro, na planilha e no relatório.\n\nEm Parâmetros > Parâmetros do sistema, o assunto Shopping reúne os serviços do condomínio, da publicidade e da chamada de capital, e o cliente que recebe a diferença da chamada de capital.",
+  "modulo": 13,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "",
+  "imagens": ["1.png", "2.png"]
+}
