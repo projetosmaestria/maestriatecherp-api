@@ -35150,6 +35150,58 @@
         ]
       }
     },
+    "/contas_receber/situacoes/previa": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Confere a mudança de situação antes de gravar (mesmo corpo de POST /contas_receber/situacoes): <code>total</code>, <code>valor_total</code>, \t\t<code>impedem</code> (títulos que não podem mudar, com o motivo) e <code>avisos</code> (situação que será encerrada, boleto no banco). Não grava nada.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/contas_receber/situacoes": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Muda a situação de cobrança dos títulos a receber. Corpo: <code>{ codigos: [..], acao, data (padrão: hoje), motivo, confirmar }</code>.<br>  Ações: <code>cartorio_enviar</code>, <code>cartorio_retirar</code>, <code>protesto_enviar</code>, <code>protesto_retirar</code> (102.16), <code>caucao_enviar</code>, <code>caucao_retirar</code> (102.18),  <code>perdido_marcar</code> (motivo obrigatório) e <code>perdido_estornar</code> (102.11).<br>Tudo ou nada, até 500 títulos: já baixado ou agrupado em outro título impede (409 com <code>impedem</code>). Com avisos (outra situação que será encerrada, boleto no banco), exige <code>confirmar: true</code> (409 com <code>confirmar</code>). Não envia comando ao banco. Título fora da visibilidade: 404.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "confirmar": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/contas_receber/permissao/{acao}": {
       "get": {
         "description": "",
@@ -35558,6 +35610,107 @@
         "tags": [
           "Financeiro"
         ]
+      }
+    },
+    "/contas_receber/{id}/anexos": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Anexos do título, sem o conteúdo, e os limites de envio (102.26).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Inclui anexos no título . PDF, JPG, PNG, Word, Excel ou texto; até 5 por envio, 20 por título e 10 MB cada (422 com a lista dos problemas).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/contas_receber/{id}/anexos/{anexo}": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Conteúdo do anexo (102.26); baixar=1 devolve como download.",
+        "produces": [
+          null
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "anexo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Remove o anexo do título (102.26). O arquivo só é apagado quando nenhum outro registro o usa.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "anexo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
       }
     },
     "/contas_receber/{id}": {
@@ -39494,6 +39647,58 @@
         ]
       }
     },
+    "/contas_pagar/situacoes/previa": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Confere a mudança de situação antes de gravar (mesmo corpo de POST /contas_pagar/situacoes): <code>total</code>, <code>valor_total</code>, \t\t<code>impedem</code> (títulos que não podem mudar, com o motivo) e <code>avisos</code> (situação que será encerrada, boleto no banco). Não grava nada.",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/contas_pagar/situacoes": {
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Muda a situação dos títulos a pagar. Corpo: <code>{ codigos: [..], acao, data (padrão: hoje), motivo, tipo_pagamento, perc_multa, perc_juros }</code>.<br>  Ações: <code>perdido_marcar</code> (motivo obrigatório) e <code>perdido_estornar</code> (102.11), <code>aceite_dar</code> e <code>aceite_retirar</code> (115.09). No aceite, tipo, multa e juros em branco mantêm os de cada título.<br>Tudo ou nada, até 500 títulos: já baixado ou agrupado em outro título impede (409 com <code>impedem</code>). Em remessa de pagamento: não vira perdido nem troca o tipo. Título fora da visibilidade: 404.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "confirmar": {
+                  "example": "any"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/contas_pagar/{id}/resumo": {
       "get": {
         "description": "",
@@ -39595,6 +39800,107 @@
         "tags": [
           "Financeiro"
         ]
+      }
+    },
+    "/contas_pagar/{id}/anexos": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Anexos do título, sem o conteúdo, e os limites de envio (115.17).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Inclui anexos no título . PDF, JPG, PNG, Word, Excel ou texto; até 5 por envio, 20 por título e 10 MB cada (422 com a lista dos problemas).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/contas_pagar/{id}/anexos/{anexo}": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Conteúdo do anexo (115.17); baixar=1 devolve como download.",
+        "produces": [
+          null
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "anexo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Remove o anexo do título (115.17). O arquivo só é apagado quando nenhum outro registro o usa.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "anexo",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
       }
     },
     "/contas_pagar/{id}/historico": {
