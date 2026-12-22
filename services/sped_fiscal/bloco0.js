@@ -26,6 +26,8 @@ const { cortar, alfanumerico, algarismos, limparTexto } = require('./formatar');
  *         informadas (ID_SPED 0) e fim antes do fim do período, sem sobreposição
  *   0220  unidades usadas nos documentos diferentes da UNID_INV, com o fator do cadastro (unid_prod.FATOR_QTDE) e o
  *         GTIN válido da unidade (o desktop mandava o texto literal "GTIN-13"; defeito 16)
+ *   0300/0305  bens do CIAP citados no G125 (ref.bem, blocoG.js): conta do 0500, centro de custo do 0600 e o nome dele na
+ *         função do bem; 0600 só com os centros desses bens (etapa 4a)
  *   0400  transações citadas (NATUREZA)
  *   0450/0460  textos citados pelos blocos C e D (coletor)
  *   0500  contas do plano contábil citadas no H010 (parte 2c): COD_CTA = código contábil (COD_CONTABIL, o do plano que
@@ -33,7 +35,7 @@ const { cortar, alfanumerico, algarismos, limparTexto } = require('./formatar');
  *         conta (A 01, P 02, L 03, R 04, C 05, demais 09) e DT_ALT = última alteração (ou cadastro). O desktop montava o
  *         0500 do plano financeiro, com o nível igual ao código da conta superior e o código reduzido (defeito 15).
  * Fora desta parte: 0015, 0175 (alterações do participante: sem histórico confiável no banco), 0206, 0210, 0221,
- * 0300/0305 (bloco G, etapa 4) e 0600 (centro de custos: só com o CIAP do bloco G).
+ * COD_PRNC do 0300 (bem principal do componente).
  *
  * Devolve também `unidInv` (COD_ITEM -> UNID_INV do 0200, para o H010) e `contas` (código reduzido -> COD_CTA do 0500).
  */
@@ -366,6 +368,8 @@ async function montar(ctx, ref) {
 	for (const sigla of [...unidades.keys()].sort()) registros.push({ REG: '0190', UNID: sigla, DESCR: unidades.get(sigla) });
 	for (const { r, filhos } of itens) registros.push(r, ...filhos);
 
+	const posicao0300 = registros.length; // 0300/0305 entram aqui, depois de conhecidas as contas do 0500
+
 	// 0400
 	const codNat = [...ref.naturezas].sort((a, b) => a - b);
 	const naturezas = await lerNaturezas(filial, codNat);
@@ -402,6 +406,22 @@ async function montar(ctx, ref) {
 	}
 	linhas0500.sort((a, b) => a.COD_CTA.localeCompare(b.COD_CTA));
 	registros.push(...linhas0500);
+
+	// 0300/0305 (bens do CIAP) e 0600 (centros de custo deles)
+	const bens = [...(ref.bens || new Map()).values()].sort((a, b) => a.codigo.localeCompare(b.codigo, 'pt-BR', { numeric: true }));
+	const centros = new Map();
+	const linhas0300 = [];
+	for (const b of bens) {
+		linhas0300.push({
+			REG: '0300', COD_IND_BEM: b.codigo, IDENT_MERC: b.componente ? '2' : '1', DESCR_ITEM: cortar(b.descricao, 255) || b.codigo, COD_PRNC: '',
+			COD_CTA: contas.get(b.conta) || '', NR_PARC: b.parcelas, _dispensar: ['COD_CTA'], // sem conta o bloco G já bloqueia
+		});
+		if (!b.centro) continue; // idem
+		linhas0300.push({ REG: '0305', COD_CCUS: String(b.centro), FUNC: cortar(b.centroNome, 255) || String(b.centro), VIDA_UTIL: '' });
+		if (!centros.has(b.centro)) centros.set(b.centro, { REG: '0600', DT_ALT: b.centroData && b.centroData <= dtFin ? b.centroData : dtIni, COD_CCUS: String(b.centro), CCUS: cortar(b.centroNome, 60) || String(b.centro) });
+	}
+	registros.splice(posicao0300, 0, ...linhas0300);
+	registros.push(...[...centros.keys()].sort((a, b) => a - b).map((k) => centros.get(k)));
 
 	const unidInv = new Map(itens.map(({ r }) => [r.COD_ITEM, r.UNID_INV]));
 	return { registros, avisos: [...ref.avisos, ...avisos], empresa, unidInv, contas };

@@ -6,7 +6,7 @@ Bancos, API e front **só com dados fictícios**, usados para os prints dos post
 
 | Peça | Onde | Observação |
 |---|---|---|
-| Bancos | `demo_principal`, `demo_publico`, `demo_financeiro`, `demo_xlog`, `demo_producao` (MySQL do container `mysql56`) | mesma estrutura dos `engepad_*` (tabelas, views, triggers e rotinas) |
+| Bancos | `demo_principal`, `demo_publico`, `demo_financeiro`, `demo_xlog`, `demo_producao`, `demo_sped_efd` (MySQL do container `mysql56`) | mesma estrutura dos `engepad_*` (tabelas, views, triggers e rotinas) |
 | API | `http://localhost:3030` (`DB_PREFIX=demo`, rotinas agendadas desligadas por `demo/sem-cron.js`) | log e PID em `$TMPDIR/saxweb-demo/` |
 | Front | `http://localhost:8095` (container `saxweb-demo`) | aponta para a API 3030 |
 | Empresa | **Comercial Exemplo Ltda** — "Exemplo Materiais de Construção", CNPJ 11.222.333/0001-81, Maringá/PR | comércio de materiais de construção e ferragens |

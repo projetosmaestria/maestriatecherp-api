@@ -36736,6 +36736,139 @@
         }
       }
     },
+    "/contas_receber/{id}/juros": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Juros e multa do título em aberto numa data (<code>?data=AAAA-MM-DD</code>, padrão hoje), com o mesmo cálculo da baixa: regra do tipo de recebimento, carência e dias úteis.  Devolve <code>dias_atraso</code>, <code>juros</code>, <code>multa</code>, <code>total</code> e a <code>regra</code>. Não grava nada (102.01).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/contas_receber/{id}/indice/simulacao": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Simula a correção do título em aberto pelo índice financeiro, mês a mês, dos meses posteriores ao vencimento até o mês atual (102.29). Não grava nada. \t\tParâmetro ATUALIZAR_TITULOS_INDICE_FINAN desligado, título sem índice ou já recebido: 409.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/contas_receber/{id}/indice": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Correção pelo índice financeiro gravada na baixa do título recebido, mês a mês (102.30). <code>calculo: null</code> quando a baixa não teve correção. Título em aberto: 409.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/contas_receber/{id}/atualizacao_monetaria": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Prévia da atualização monetária de um título em moeda estrangeira (102.32): <code>moeda</code> (valor na moeda, cotação do título e a última cadastrada),  <code>calculo</code> (cotação, valor novo e diferença) e <code>impedimento</code> (motivo que bloqueia a gravação). <code>?cotacao=</code> calcula com outra cotação. Não grava nada. Título sem moeda: 409.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Atualiza o valor do título pela cotação da moeda (102.32). Corpo: <code>{ cotacao, valor_atual, lancar, conta, plano }</code>. Com <code>lancar: true</code>, a diferença \t\tvira um lançamento na conta (conta liberada ao usuário e plano operacional obrigatórios), na mesma transação. <code>valor_atual</code>: o valor visto na tela; se mudou, 409. \t\tSó título em aberto; recebido, agrupado, descontado ou com boleto registrado no banco: 409.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/contas_receber/{id}/resumo": {
       "get": {
         "description": "",
@@ -41346,6 +41479,58 @@
             "description": "Not Found"
           }
         }
+      }
+    },
+    "/contas_pagar/{id}/atualizacao_monetaria": {
+      "get": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Prévia da atualização monetária de um título em moeda estrangeira (143.08): <code>moeda</code> (valor na moeda, cotação do título e a última cadastrada),  <code>calculo</code> (cotação, valor novo e diferença) e <code>impedimento</code> (motivo que bloqueia a gravação). <code>?cotacao=</code> calcula com outra cotação. Não grava nada. Título sem moeda: 409.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Financeiro"
+        ],
+        "description": "Atualiza o valor do título pela cotação da moeda (143.08). Corpo: <code>{ cotacao, valor_atual, lancar, conta, plano }</code>. Com <code>lancar: true</code>, a diferença \t\tvira um lançamento na conta (conta liberada ao usuário e plano operacional obrigatórios), na mesma transação. <code>valor_atual</code>: o valor visto na tela; se mudou, 409. \t\tSó título em aberto; pago, agrupado ou em remessa de pagamento: 409.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
       }
     },
     "/contas_pagar/{id}/historico": {
@@ -83226,6 +83411,656 @@
         "responses": {
           "200": {
             "description": "OK"
+          }
+        }
+      }
+    },
+    "/contabil_ciap/": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Lista os bens do CIAP (sped_efd.prod_ciap) das empresas liberadas, com as parcelas geradas e já usadas em SPED, o saldo a apropriar e a situação (N sem crédito, P sem parcelas, A apropriando, E encerrado, B baixado); <code>totais</code> soma o filtro. Exige 398.01 (403).<br><br><b>Exemplo</b>: <code>GET /contabil_ciap?filial=1&situacao=A</code>",
+        "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Produto, código do bem, número da nota, chave de acesso ou fornecedor."
+          },
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "description": "Empresa (só as liberadas ao usuário)."
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "type": "string",
+            "description": "N, P, A, E ou B (várias separadas por vírgula)."
+          },
+          {
+            "name": "data_inicial",
+            "in": "query",
+            "type": "string",
+            "description": "Entrada a partir de (AAAA-MM-DD)."
+          },
+          {
+            "name": "data_final",
+            "in": "query",
+            "type": "string",
+            "description": "Entrada até (AAAA-MM-DD)."
+          },
+          {
+            "name": "avancado",
+            "in": "query",
+            "type": "string",
+            "description": "Filtro avançado (JSON), com os campos de GET /contabil_ciap/filtros."
+          },
+          {
+            "name": "colunas",
+            "in": "query",
+            "type": "string",
+            "description": "Colunas escolhidas na grid (catálogo de GET /grid_preferencia/contabil_ciap)."
+          },
+          {
+            "name": "somente_total",
+            "in": "query",
+            "type": "string",
+            "description": "1 = devolve só o total."
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Inclui um bem. Exige 398.02. 422 com todos os problemas; 409 se o item da nota já está no CIAP. Com <code>creditar: S</code>, as parcelas são geradas na hora.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "produto": {
+                  "type": "number",
+                  "example": 10
+                },
+                "nota": {
+                  "type": "number",
+                  "example": 100
+                },
+                "numero_nf": {
+                  "type": "number",
+                  "example": 1234
+                },
+                "chave": {
+                  "type": "string",
+                  "example": ""
+                },
+                "serie": {
+                  "type": "number",
+                  "example": 1
+                },
+                "fornecedor": {
+                  "type": "number",
+                  "example": 5
+                },
+                "data_emissao": {
+                  "type": "string",
+                  "example": "2026-11-03"
+                },
+                "data_entrada": {
+                  "type": "string",
+                  "example": "2026-11-05"
+                },
+                "item": {
+                  "type": "number",
+                  "example": 1
+                },
+                "quantidade": {
+                  "type": "number",
+                  "example": 1
+                },
+                "unidade": {
+                  "type": "string",
+                  "example": "UN"
+                },
+                "valor_icms": {
+                  "type": "number",
+                  "example": 4800
+                },
+                "valor_difal": {
+                  "type": "number",
+                  "example": 0
+                },
+                "total_parcelas": {
+                  "type": "number",
+                  "example": 48
+                },
+                "creditar": {
+                  "type": "string",
+                  "example": "S"
+                },
+                "plano": {
+                  "type": "number",
+                  "example": 20
+                },
+                "centro": {
+                  "type": "number",
+                  "example": 3
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_ciap/filtros": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Campos, operadores, opções das listas e filtros prontos do filtro avançado do CIAP. Exige 398.01.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_ciap/opcoes": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Empresas liberadas ao usuário, para os filtros e o cadastro do CIAP. Exige 398.01, 398.02 ou 398.03.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_ciap/periodo": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "CIAP do mês: parcelas de cada bem com crédito, índice de participação (saídas tributadas mais exportação, divididas pelo total das saídas do espelho fiscal, sem as devoluções) e o crédito que vai para a apuração do ICMS no bloco G e no E111. Exige 399.01 ou 383.01.<br><br><b>Exemplo</b>: <code>GET /contabil_ciap/periodo?filial=1&ano=2026&mes=11</code>",
+        "parameters": [
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "description": "Empresa."
+          },
+          {
+            "name": "ano",
+            "in": "query",
+            "type": "integer",
+            "description": "Ano."
+          },
+          {
+            "name": "mes",
+            "in": "query",
+            "type": "integer",
+            "description": "Mês (1 a 12)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/contabil_ciap/pendentes": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Itens de Patrimônio com ICMS ou diferencial de alíquota, das notas de entrada do espelho fiscal no período, que ainda não estão no CIAP (o que POST /contabil_ciap/sincronizar vai incluir). Exige 398.02.",
+        "parameters": [
+          {
+            "name": "filiais",
+            "in": "query",
+            "type": "string",
+            "description": "Empresas separadas por vírgula."
+          },
+          {
+            "name": "data_inicial",
+            "in": "query",
+            "type": "string",
+            "description": "Entrada a partir de (AAAA-MM-DD)."
+          },
+          {
+            "name": "data_final",
+            "in": "query",
+            "type": "string",
+            "description": "Entrada até (AAAA-MM-DD)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/contabil_ciap/nota/{id}": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Dados e itens de uma nota de compra, para preencher o cadastro do bem. Exige 398.02 ou 398.03; 404 se a nota é de empresa não liberada.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_ciap/{id}": {
+      "get": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Bem do CIAP com as parcelas, a baixa e os avisos do que falta para o SPED Fiscal. Exige 398.01; 404 se não existe ou é de empresa não liberada.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Altera o bem. Exige 398.03. Com parcela já usada em SPED, não muda empresa, produto, nota, item, entrada, valores nem número de parcelas (409).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "centro": {
+                  "type": "number",
+                  "example": 3
+                },
+                "plano": {
+                  "type": "number",
+                  "example": 20
+                },
+                "creditar": {
+                  "type": "string",
+                  "example": "S"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Exclui um ou vários bens (códigos separados por vírgula), tudo ou nada: 409 com os que têm parcela em SPED entregue. Exige 398.04.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_ciap/sincronizar": {
+      "post": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Inclui os bens pendentes do espelho fiscal no período, sem crédito. Exige 398.02.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filiais": {
+                  "type": "array",
+                  "example": [
+                    1
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "data_inicial": {
+                  "type": "string",
+                  "example": "2026-11-01"
+                },
+                "data_final": {
+                  "type": "string",
+                  "example": "2026-11-30"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_ciap/creditar": {
+      "post": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Ativa ou desativa o crédito de um ou vários bens, tudo ou nada (422 com o que falta em cada um). Ao ativar, gera as parcelas de quem não tem. Exige 398.03.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "codigos": {
+                  "type": "array",
+                  "example": [
+                    "abc"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "creditar": {
+                  "type": "string",
+                  "example": "S"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_ciap/parcelas/gerar": {
+      "post": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Gera de novo as parcelas ainda não usadas em SPED: a diferença de centavos fica na última. Um bem exige 399.05; vários, ou <code>todos: true</code> com a empresa (bens com crédito e sem parcelas), 399.06.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "codigos": {
+                  "type": "array",
+                  "example": [
+                    "abc"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_ciap/parcelas/{id}": {
+      "put": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Altera os valores e o tipo de uma parcela ainda não usada em SPED (409 se usada). Exige 399.03.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "valor_icms": {
+                  "type": "number",
+                  "example": 100
+                },
+                "valor_difal": {
+                  "type": "number",
+                  "example": 0
+                },
+                "tipo": {
+                  "type": "string",
+                  "example": "SI"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Exclui uma parcela ainda não usada em SPED (409 se usada). Exige 399.04.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_ciap/parcelas/{id}/duplicar": {
+      "post": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Copia os valores da parcela para a do mês seguinte, criando-a se não existir. Exige 399.02.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_ciap/indice": {
+      "post": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Grava o índice e os totais do mês nas parcelas ainda não usadas. Exige 399.03.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "ano": {
+                  "type": "number",
+                  "example": 2026
+                },
+                "mes": {
+                  "type": "number",
+                  "example": 11
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/contabil_ciap/{id}/baixa": {
+      "post": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Baixa o bem: AT venda ou transferência (exige a nota de saída), PE perda ou OT outra saída. As parcelas seguintes ainda não usadas são retiradas; <code>apropriar: S</code> mantém a do mês da baixa. Exige 399.02.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "tipo": {
+                  "type": "string",
+                  "example": "AT"
+                },
+                "data": {
+                  "type": "string",
+                  "example": "2026-11-20"
+                },
+                "nota": {
+                  "type": "number",
+                  "example": 200
+                },
+                "apropriar": {
+                  "type": "string",
+                  "example": "N"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Contábil - SPED Fiscal"
+        ],
+        "description": "Desfaz a baixa ainda não entregue em SPED e gera de novo as parcelas. Exige 399.04.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
           }
         }
       }

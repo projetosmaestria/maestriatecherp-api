@@ -55,7 +55,7 @@ describe('leiaute (semente e versões)', () => {
 		}
 		expect(def(L021, 'C197', 'IND_BENEFICIO').obrig).toBe('OC');
 		expect(def(L021, 'E111', 'IND_BENEFICIO').obrig).toBe('O');
-		expect(L020.registros.size).toBe(93);
+		expect(L020.registros.size).toBe(98);
 	});
 
 	test('atributos conferidos com o Guia (amostra)', () => {
