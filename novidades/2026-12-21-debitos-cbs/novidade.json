@@ -1,0 +1,9 @@
+{
+  "titulo": "Débitos de CBS: a CBS das suas notas conferida com a Receita",
+  "descricao": "Tela nova que compara a CBS destacada no XML de cada NF-e, NFC-e, CT-e e NFS-e emitida com o débito que a Receita apurou na Apuração Assistida. Cada documento ganha uma situação (Confere, Valor diferente, Falta na Receita, Não emitida pelo SAX, Cancelada no SAX com débito...), e a faixa do período mostra o apurado, o extinto e o saldo devedor segundo a Receita, com atalho para os créditos do mesmo período.\nOnde fica: Contábil e Escrita > Escrita Fiscal > Relatórios > Débitos de CBS.\nOs débitos são buscados todo dia de manhã, com a mesma credencial dos créditos de IBS/CBS, ou na hora pelo botão \"Buscar na Receita\". Divergência explicada pode ser justificada (com registro de quem justificou) e sai das pendências.\nPermissões: 1060.01 (consultar), 1060.02 (buscar na Receita), 1060.03 (justificar) e 1060.04 (relatórios), em Aba Contábil e Escrita > Escrita Fiscal > Relatórios > 1060 - Débitos de CBS.",
+  "modulo": 4,
+  "data_inicio": "2026-12-21",
+  "data_fim": "2027-01-20",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-debitos-de-cbs/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}
