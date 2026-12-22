@@ -249,6 +249,10 @@ porta 3049, subido por `subir.sh`) e com a venda sem conexão ligada; estações
 offline) e `CAIXA-TESTE-04` (não fiscal, série 3), as duas no caixa 1. No SAX Separação, rode com `COMPUTERNAME=CAIXA-TESTE-01`
 para usar a estação de NFC-e. Reexecutável; `node demo/dados/pdv.js --limpar` desfaz.
 
+**Cadastro de CT-e** (`demo/dados/cte_cadastro.js`; tela Vendas > CT-e > Novo CT-e): transações 57 (gera financeiro, filiais 1 e 2) e 58
+(sem financeiro, filial 2), série 36 da filial 1, RNTRC em `param_cte`, regras de CFOP (352, 353 e 932), serviços de frete e regras
+de ICMS (PR → PR 12%, PR → outras com redução, Simples na filial 2), PIS/COFINS e IBS/CBS do CT-e. Pode rodar de novo.
+
 **CT-e pelo SysNF** (`demo/dados/cte_emissao.js`; tela Vendas > CT-e): a filial 2 (Exemplo Londrina) emite CT-e rodoviário pelo
 SysNF em homologação, com a série 57 e o RNTRC fictício, e doze CT-e: 501 e 504 a 506 prontos para transmitir (o 504 com o
 tomador "outros"; o 505 com dois títulos em aberto, que o cancelamento exclui; o 506 com o título recebido, que impede o
@@ -327,6 +331,7 @@ nas 30 telas (só coincidências genéricas: nomes de bancos do catálogo, de es
 | `conciliadora_simulada.js` | simulador da API da Conciliadora (porta 3099), usado pela API demo |
 | `sysnf_simulado.js` | simulador do SysNF (porta 3049): autoriza e cancela a NFC-e do SAX PDV no demo |
 | `receita_cbs_simulada.js` | simulador da API de créditos da CBS da Receita (porta 3086), usado pela tela Créditos de CBS/IBS |
+| `MONITOR_CBS_DEMO=S` (em `subir.sh`) | Monitor da CBS do Acesso restrito sem a Xkey: entra com o apelido e a senha do supervisor do banco demo (`Demonstração` / `Demo@2026`) e mostra a empresa do banco (docs/fiscal/monitor_cbs.md) |
 | `demander_simulado.js` | simulador da exportação de dados da Demander (porta 3083, subido por `subir.sh`): devolve o arquivo dos pedidos (registros 16, 17 e 18) e respeita o token; rotas `/_simulador/*` para incluir, alterar e cancelar pedidos. Usado pela tela Integrações > Demander e por `dados/demander.js` |
 | `sessao.sh`, `sessao.php`, `token.js` | sessão logada no front e JWT dos colaboradores fictícios |
 | `sem-cron.js` | desliga as rotinas agendadas na API demo |

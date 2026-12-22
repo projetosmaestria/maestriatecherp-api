@@ -1,0 +1,13 @@
+{
+  "titulo": "Relatório de rateios",
+  "descricao": "Veja, linha a linha, como os títulos a receber e a pagar foram rateados por plano financeiro, centro de custo, projeto e atividade. Agrupe como preferir, veja o subtotal de cada grupo ou só o resumo, e encontre os títulos em que a soma do rateio não fecha com o valor. Os títulos agrupados em outro ficam de fora, para o valor não contar duas vezes. Exporte em Excel, CSV ou PDF.\nOnde fica: Financeiro > Relatórios gerenciais > Relatório de rateios.\nPermissão: Aba Financeiro > Recebimentos > Lançamentos/baixas > 102 - Geral > Ratear (102.33) mostra os recebimentos; Pagamentos > Ratear (115.21) mostra os pagamentos.",
+  "modulo": 3,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-relatorio-de-rateios/",
+  "imagens": [
+    "1.jpg",
+    "2.jpg",
+    "3.jpg"
+  ]
+}

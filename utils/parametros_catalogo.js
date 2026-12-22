@@ -888,6 +888,13 @@ const REL_PAGAMENTOS_SISTEMA = {
 	EXIBIR_NOME_CLI_FOR: { tipo: 'lista', opcoes: { R: 'Razão social', F: 'Nome fantasia' }, rotulo: 'Nome do fornecedor no relatório de pagamentos', ajuda: 'Qual nome do fornecedor aparece em destaque no relatório de pagamentos do SAX Web (o outro aparece abaixo); na tela, o usuário pode trocar para o outro nome. É o mesmo parâmetro que escolhe o nome do fornecedor no contas a pagar e o do cliente no relatório de recebimentos.' },
 };
 
+// Financeiro > Relatórios gerenciais > Relatório de rateios (_Shared/forms_relatorio/u_relatorioRateios.pas do desktop, que
+// não lê parâmetros: os nomes da empresa e do cliente/fornecedor seguem os outros relatórios gerenciais do SAX Web)
+const REL_RATEIOS_SISTEMA = {
+	EXIBIR_NOME_FILIAL: { ...AUX_SISTEMA.EXIBIR_NOME_FILIAL, ajuda: `${AUX_SISTEMA.EXIBIR_NOME_FILIAL.ajuda} No relatório de rateios do SAX Web (filtro "Empresa", agrupar por empresa e coluna Empresa), as empresas aparecem com este nome.` },
+	EXIBIR_NOME_CLI_FOR: { tipo: 'lista', opcoes: { R: 'Razão social', F: 'Nome fantasia' }, rotulo: 'Nome do cliente e do fornecedor no relatório de rateios', ajuda: 'Qual nome do cliente e do fornecedor aparece em destaque no relatório de rateios do SAX Web (o outro aparece abaixo). É o mesmo parâmetro dos relatórios de recebimentos e de pagamentos.' },
+};
+
 // Contábil: plano contábil (FINANCEIRO/forms_consulta/u_consultaPlanoContabil.pas e o cadastro do plano financeiro do desktop)
 const CONTABIL_SISTEMA = {
 	PLANO_IDENTICO: { ...SN, rotulo: 'Plano contábil idêntico ao plano financeiro', ajuda: 'Com "Sim", o plano contábil é uma cópia do plano financeiro: cada conta incluída ou alterada no plano financeiro (Financeiro > Cadastros > Plano Financeiro no SAX Web, ou no SAX desktop, com o módulo Contábil liberado) é copiada para o plano contábil com o mesmo código reduzido, e as contas dos lotes contábeis são as do plano financeiro. Por isso, no plano contábil (Contábil e Escrita > Cadastros > Plano contábil no SAX Web, e no SAX desktop) os botões Novo, Editar e Excluir ficam bloqueados: a conta é incluída, alterada ou excluída no plano financeiro. Com "Não", o plano contábil é cadastrado à parte, na própria tela, no padrão 00.00.000.000.0000.0000 (uma conta superior para cada nível), sem ligação automática com o plano financeiro.' },
@@ -1149,6 +1156,7 @@ const ASSUNTOS = {
 	ferias: { rotulo: 'Financeiro: controle de férias', icone: 'fa-umbrella-beach', sistema: FERIAS_SISTEMA },
 	relatorio_recebimentos: { rotulo: 'Financeiro: relatório de recebimentos', icone: 'fa-file-invoice-dollar', sistema: REL_RECEBIMENTOS_SISTEMA },
 	relatorio_pagamentos: { rotulo: 'Financeiro: relatório de pagamentos', icone: 'fa-file-invoice', sistema: REL_PAGAMENTOS_SISTEMA },
+	relatorio_rateios: { rotulo: 'Financeiro: relatório de rateios', icone: 'fa-percentage', sistema: REL_RATEIOS_SISTEMA },
 	conciliacao: { rotulo: 'Financeiro: conciliação bancária', icone: 'fa-university', sistema: CONCILIACAO_SISTEMA, empresa: CONCILIACAO_EMPRESA },
 	contabil: { rotulo: 'Contábil: plano contábil', icone: 'fa-sitemap', sistema: CONTABIL_SISTEMA },
 	contabil_lancamentos: { rotulo: 'Contábil: lotes, razão e diário', icone: 'fa-book', sistema: CONTABIL_LANCAMENTOS_SISTEMA },

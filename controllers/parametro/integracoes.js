@@ -207,22 +207,25 @@ module.exports.desativar = async function (req, res) {
 /**
  * GET /integracoes/ativas — para o menu "Integrações": refeitas no SAX Web e ativadas em alguma empresa liberada.
  * Sem permissão própria (o menu mostra o item com o aviso de acesso negado); só nomes e códigos de empresa.
+ * `chaves`: todas as integrações ativas, inclusive as ainda configuradas no SAX desktop (Qive, Precode, Correios...), para o
+ * menu mostrar só as telas das integrações que a empresa usa.
  */
 module.exports.ativas = async function (req, res) {
     try {
         const empresas = await empresasLiberadas(req);
         const codigos = empresas.map((e) => e.codigo);
         const refeitas = catalogo.refeitas();
-        const chaves = refeitas.map((i) => i.chave);
         const [ligadas, registradas] = codigos.length
-            ? await Promise.all([catalogo.ligadas(codigos, chaves), catalogo.registradas(codigos)])
+            ? await Promise.all([catalogo.ligadas(codigos), catalogo.registradas(codigos)])
             : [new Map(), new Map()];
         const data = refeitas.map((i) => ({
             chave: i.chave, nome: i.nome, tela: i.tela, icone: i.icone || 'fa-plug', permissoes: i.permissoes || [],
             empresas: empresas.filter((e) => (ligadas.get(e.codigo) || new Set()).has(i.chave) || (registradas.get(e.codigo) || new Set()).has(i.chave))
                 .map((e) => ({ codigo: e.codigo, nome: e.nome, ligada: (ligadas.get(e.codigo) || new Set()).has(i.chave) })),
         })).filter((i) => i.empresas.length);
-        res.json({ total: data.length, data });
+        const chaves = catalogo.INTEGRACOES.map((i) => i.chave)
+            .filter((c) => codigos.some((e) => (ligadas.get(e) || new Set()).has(c) || (registradas.get(e) || new Set()).has(c)));
+        res.json({ total: data.length, data, chaves });
     } catch (erro) {
         console.error('Loja de integrações (ativas):', erro);
         res.status(500).json({ message: 'Erro ao consultar as integrações ativas.' });
