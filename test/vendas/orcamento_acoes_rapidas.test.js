@@ -49,6 +49,8 @@ jest.mock('../../services/vendas/comissao_motor/pedido_vendedores', () => ({
 	gravarVendedores: jest.fn(async () => ({ criados: 0, trocado: null })), calcularComissao: jest.fn(async () => ({ calculada: false, avisos: [] })), avisoComissao: jest.fn(async () => ''),
 }));
 jest.mock('../../utils/auditoria', () => ({ registrar: jest.fn(async () => {}), logDesktop: jest.fn(async () => {}) }));
+// Bloqueio do cliente (travas do orçamento): coberto em pedido_venda_travas.test.js
+jest.mock('../../services/vendas/bloqueio_venda/conferencia', () => ({ conferirEtapa: jest.fn(async () => ({ bloqueado: false, aviso: false, motivos: [] })) }));
 jest.mock('../../controllers/vendas/pedido_venda_parametros', () => ({
 	visivel: jest.fn(async () => true), validar: jest.fn(async () => {}), preencherPadroes: jest.fn(async () => {}),
 	avisoOrcamentoAberto: jest.fn(async () => ''), regrasTela: jest.fn(async () => ({})), visibilidade: jest.fn(async () => ''),

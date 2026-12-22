@@ -19,6 +19,7 @@ const anexosVenda = require('../../services/vendas/anexos_venda');
 const custoItem = require('../../services/vendas/custo_item_venda');
 const vendedoresPedido = require('../../services/vendas/comissao_motor/pedido_vendedores');
 const previsaoViagem = require('../../services/vendas/previsao_viagem');
+const travas = require('./pedido_venda_travas');
 
 /*
  * Gravação do formulário de Vendas (orçamento, ordem de serviço e pedido) do SAX Web:
@@ -66,6 +67,10 @@ const previsaoViagem = require('../../services/vendas/previsao_viagem');
  * depois das conferências de preço, o CIF rateia o frete no unitário (pro_orca.VALOR_PREVISAO_FRETE_UNITARIO, como o
  * desktop) e FOB/Outro põem o total em VALOR_FRETE, antes dos impostos. Produtos no corpo sem a previsão (aplicativo):
  * o frete embutido sai do unitário lido e a previsão gravada é rateada de novo.
+ *
+ * Travas comerciais (22/12/2026, pedido_venda_travas.js): carteira do vendedor (001.18), validade (`data_validade`, 017.66 e
+ * 017.67), estoque ao gravar e ao finalizar, e bloqueio do cliente ao finalizar (017.21). O que o usuário pode confirmar
+ * volta em 422 { codigo: 'confirmar_travas', confirmacoes } e é mandado de novo em `confirmacoes: [chaves]`.
  */
 
 const P = () => bancoEmpresa.prefixo();
@@ -80,6 +85,8 @@ const CABECALHO = {
 	forma_pagamento_id: ['FORMA_PAGAMENTO', 'codigo'], serie_id: ['SERIE', 'codigo'], transportadora_id: ['TRANSPORTADORA', 'codigo'],
 	intermediador_marketplace_id: ['MARKETPLACE_INTERMEDIADOR_ID', 'codigo'], intermediador_pagamento_id: ['INTERMEDIADOR_PAGAMENTO_ID', 'codigo'],
 	contato: ['CONTATO', 'texto', 100], previsao_entrega: ['PREVISAO_ENTREGA', 'data'],
+	// Validade: só do orçamento (TIPO 1); ausente no novo = cadastro + dias da empresa; mudar exige 017.66 (pedido_venda_travas.js)
+	data_validade: ['DATA_VALIDADE', 'data'],
 	observacoes: ['OBSERVACOES', 'texto', 60000], observacoes2: ['OBSERVACOES2', 'texto', 60000], complemento: ['COMPLEMENTO', 'texto', 255],
 	// Frete e volumes
 	frete: ['FRETE', 'opcao', ['C', 'F', 'T', 'R', 'D', 'S']], valor_frete: ['VALOR_FRETE', 'valor'], valor_seguro: ['VALOR_SEGURO', 'valor'],
@@ -119,7 +126,7 @@ const CAMPOS_CONTRATO = ['inicio_vigencia', 'fim_vigencia', 'periodicidade', 'di
 	'cliente_financeiro_id', 'responsavel_financeiro_id', 'represent_legal', 'cpf_repres', 'rg_repres', 'testemunha_1', 'cpf_test_1', 'rg_test_1',
 	'testemunha_2', 'cpf_test_2', 'rg_test_2'];
 // Campos de cada tipo: OS só na OS, contrato só no contrato
-const camposDoTipo = (os, contrato) => Object.keys(CABECALHO).filter((c) => (os || !CAMPOS_OS.includes(c)) && (contrato || !CAMPOS_CONTRATO.includes(c)));
+const camposDoTipo = (os, contrato) => Object.keys(CABECALHO).filter((c) => (c !== 'data_validade' || (!os && !contrato)) && (os || !CAMPOS_OS.includes(c)) && (contrato || !CAMPOS_CONTRATO.includes(c)));
 const CAMPOS_OS = ['ext_int_os', 'tipo_os', 'tecnico_orcamento_os_id', 'tecnico_execucao_os_id', 'data_inicio', 'hora_inicio', 'data_termino', 'hora_termino', 'cod_prod_os', 'caminho_fotos'];
 // Pedido aprovado: só o que não mexe em valores, itens nem pagamento
 const DADOS_GERAIS = [
@@ -133,7 +140,7 @@ const EXTRAS_ITEM = { peso: ['PESO', 'valor'] };
 
 const ROTULOS = {
 	situacao: 'Situação', cliente: 'Cliente', vendedor: 'Vendedor', filial: 'Empresa', setor: 'Setor de estoque', forma_pagamento: 'Forma de pagamento',
-	previsao_entrega: 'Previsão de entrega', contato: 'Contato', observacoes: 'Observações', total_produtos: 'Total dos produtos',
+	previsao_entrega: 'Previsão de entrega', data_validade: 'Validade', contato: 'Contato', observacoes: 'Observações', total_produtos: 'Total dos produtos',
 	total_servicos: 'Total dos serviços', descontos: 'Descontos', total_geral: 'Total geral', itens: 'Produtos', servicos: 'Serviços', parcelas: 'Parcelas',
 	frete: 'Frete', transportadora: 'Transportadora', cotacao_datafrete: 'Cotação Datafrete', valor_frete_api: 'Frete cotado (Datafrete)', projeto: 'Projeto', atividade: 'Atividade', tipo_os: 'Tipo de OS', tecnicos: 'Técnicos', ext_int_os: 'Local da OS',
 	transacao: 'Transação', consumidor_final: 'Consumidor final', indicador_presenca: 'Indicador de presença', tributos: 'Calcular tributos',
@@ -473,6 +480,7 @@ async function resumoParaLog(codigo, transaction) {
 	const [c] = await consultar(`
 		SELECT c.SITUACAO situacao, c.CLIENTE cliente, TRIM(cl.NOME) cliente_nome, c.VENDEDOR vendedor, c.FILIAL filial, c.SETOR setor,
 		       c.FORMA_PAGAMENTO forma_pagamento, IF(c.PREVISAO_ENTREGA > '1900-01-01', DATE_FORMAT(c.PREVISAO_ENTREGA, '%Y-%m-%d'), NULL) previsao_entrega,
+		       IF(c.DATA_VALIDADE > '1900-01-01', DATE_FORMAT(c.DATA_VALIDADE, '%Y-%m-%d'), NULL) data_validade,
 		       TRIM(c.CONTATO) contato, CAST(c.OBSERVACOES AS CHAR) observacoes, c.TOTAL_PRODUTOS total_produtos, c.TOTAL_SERVICOS total_servicos,
 		       c.DESC_PROD + c.DESC_SERV descontos, c.TOTAL_GERAL total_geral, c.FRETE frete, c.TRANSPORTADORA transportadora,
 		       IFNULL(c.COTACAO_DATAFRETE_ID, '') cotacao_datafrete, IFNULL(c.VALOR_FRETE_API, 0) valor_frete_api,
@@ -500,7 +508,7 @@ async function resumoParaLog(codigo, transaction) {
 	const previsao = (await previsaoViagem.estrutura()).tabelas ? previsaoViagem.textoLog(await previsaoViagem.ler(codigo, transaction)) : '';
 	return {
 		...c, previsao_viagem: previsao || undefined, situacao: SITUACOES[c.situacao] || c.situacao, cliente: `${c.cliente} - ${c.cliente_nome || ''}`.trim(), cliente_nome: undefined,
-		previsao_entrega: dataBr(c.previsao_entrega), total_produtos: numero(c.total_produtos), total_servicos: numero(c.total_servicos),
+		previsao_entrega: dataBr(c.previsao_entrega), data_validade: c.data_validade ? dataBr(c.data_validade) : '', total_produtos: numero(c.total_produtos), total_servicos: numero(c.total_servicos),
 		descontos: numero(c.descontos), total_geral: numero(c.total_geral), valor_frete_api: numero(c.valor_frete_api),
 		transacao: Number(c.transacao) > 0 ? `${c.transacao} - ${c.transacao_nome || ''}`.trim() : 'Sem transação', transacao_nome: undefined,
 		consumidor_final: c.consumidor_final === 'S' ? 'Sim' : 'Não',
@@ -783,7 +791,16 @@ async function incluir(req, res, corpo, { antesDeGravar = null, depoisDeGravar =
 		}
 		const { produtos = [], servicos = [], parcelas = [] } = Object.fromEntries(Object.entries(lerListas(corpo, erros)).map(([k, v]) => [k, v || []]));
 		// Valores iniciais dos parâmetros (cliente, tipo de pedido, tabela, observações, recebimento e validade)
+		const validadeInformada = cab.DATA_VALIDADE;
+		delete cab.DATA_VALIDADE;
 		await regrasVenda.preencherPadroes(req, { cab, parcelas, os, dataCadastro: agora().data, paraLatin1 });
+		const conf = travas.nova(corpo);
+		if (!os && !contrato) await travas.validade(req, { informada: validadeInformada, padrao: cab.DATA_VALIDADE, cadastro: agora().data }, erros);
+		if (validadeInformada !== undefined) cab.DATA_VALIDADE = validadeInformada;
+		if (!contrato) {
+			const recusa = await travas.carteira(req, cab.CLIENTE);
+			if (recusa) erros.push(recusa);
+		}
 		// Tabela do orçamento: a padrão do desktop (cliente → usuário → empresa); outra exige 017.36
 		await precosVenda.conferirTabelaCabecalho(req, { cab, informada: !vazio(corpo.tabela_id) && Number(cab.TABELA_PRECO_ID) > 0 }, erros);
 		await validarCodigos(cab, produtos, servicos, parcelas, erros, true);
@@ -810,6 +827,8 @@ async function incluir(req, res, corpo, { antesDeGravar = null, depoisDeGravar =
 		if (finalizar) erros.push(...await anexosVenda.pendenciaFinalizar({ tipoPedido: cab.TIPO_PEDIDO }));
 		// Produto bloqueado para recálculo de preço não entra (como o desktop; services/precos/bloqueio.js)
 		erros.push(...await servicoPrecos.bloqueio.conferir(produtos.map((p) => p.produto)));
+		if (!os && !contrato) await travas.estoque(req, conf, { filial: cab.FILIAL, setor: cab.SETOR, produtos, finalizar }, erros);
+		if (finalizar && !contrato) await travas.vencido(req, conf, { validade: cab.DATA_VALIDADE, hoje: agora().data }, erros);
 		// Finalizar com pendências: segue até a conferência do pagamento (nada é gravado) para listar todas de uma vez
 		if (erros.length && !finalizar) return erro422(res, erros);
 
@@ -828,10 +847,12 @@ async function incluir(req, res, corpo, { antesDeGravar = null, depoisDeGravar =
 			t = { ...totais(produtos, servicos), TOTAL_GERAL: imp.totalGeral };
 			validarPagamento({ finalizar, os, contrato, produtos, servicos, parcelas, total: t.TOTAL_GERAL, forma: cab.FORMA_PAGAMENTO }, erros);
 			if (contrato) regrasParcelasContrato(parcelas, t.TOTAL_GERAL, regrasDoContrato.proporcional, erros);
+			if (finalizar && !contrato) await travas.bloqueioFinalizar(req, conf, { cab, produtos, servicos, total: t.TOTAL_GERAL }, erros, transaction);
 			if (erros.length) throw Object.assign(new Error('validacao'), { erros });
 			// Desconto máximo do vendedor (parâmetro da empresa): acima dele, finalizar só com autorização
 			descVendedor = await precosVenda.conferirDescontoVendedor(req, { efetivo: cab, produtos, servicos, finalizar, autorizacao: corpo.autorizacao_desconto, transaction });
 			if (descVendedor && descVendedor.precisa) throw Object.assign(new Error('autorizacao'), { autorizacao: descVendedor });
+			if (conf.confirmar.length) throw Object.assign(new Error('confirmar'), { confirmar: true });
 			const id = await inserir('cad_orca', {
 				TIPO: contrato ? '4' : os ? '3' : '1', SITUACAO: finalizar ? 'AI' : 'EA', DATA_CADASTRO: quando.data, HORA_CADASTRO: quando.hora,
 				...(finalizar ? { DATA_PEDIDO: quando.data, HORA_PEDIDO: quando.hora, DATA_APROV: quando.data, HORA_APROV: quando.hora } : {}),
@@ -856,24 +877,27 @@ async function incluir(req, res, corpo, { antesDeGravar = null, depoisDeGravar =
 		}).catch((e) => {
 			if (e.erros) return { erros: e.erros };
 			if (e.autorizacao) return { autorizacao: e.autorizacao };
+			if (e.confirmar) return { confirmar: true };
 			if (e.resposta) return { resposta: e.resposta };
 			throw e;
 		});
 		if (codigo.resposta) return res.status(codigo.resposta.status).json(codigo.resposta.corpo);
 		if (codigo.erros) return erro422(res, codigo.erros, finalizar ? 'finalizar' : 'salvar');
 		if (codigo.autorizacao) return precosVenda.pedirAutorizacao(res, codigo.autorizacao);
+		if (codigo.confirmar) return travas.responder(res, conf);
 		const textosDesc = precosVenda.textosDescontoVendedor(descVendedor);
 		const avisoComissao = await comissaoDoPedido(codigo, finalizar);
 
 		const depois = await resumoParaLog(codigo);
 		await auditoria.registrar(req, {
 			...LOG, rotulos: { ...LOG.rotulos, ...ROTULOS }, entidade: contrato ? 'Contrato' : finalizar ? 'Pedido de venda' : (os ? 'Ordem de serviço' : 'Orçamento de venda'),
-			registroId: codigo, acao: 'I', depois, descricao: `nº ${codigo} incluído pelo ${origem.nome}${textoLiberacoes(liberacoes)}${textosDesc.log}`,
+			registroId: codigo, acao: 'I', depois, descricao: `nº ${codigo} incluído pelo ${origem.nome}${textoLiberacoes(liberacoes)}${textosDesc.log}${travas.textoLog(conf)}`,
 		});
 		const nome = contrato ? 'Contrato' : finalizar ? 'Pedido' : (os ? 'Ordem de serviço' : 'Orçamento');
 		// VERIFICA_ORCAMENTO_ABERTO: só informa os outros orçamentos/pedidos em aberto do cliente
 		const avisoAberto = await regrasVenda.avisoOrcamentoAberto(req, cab.CLIENTE, codigo).catch(() => '');
-		const aviso = [avisoAberto, textosDesc.aviso, avisoComissao].filter(Boolean).join(' ');
+		const avisoCliente = contrato ? '' : await avisoDoCliente(conf, { finalizar, codigo, cab, produtos, servicos, total: t.TOTAL_GERAL });
+		const aviso = [avisoAberto, textosDesc.aviso, avisoComissao, avisoCliente].filter(Boolean).join(' ');
 		res.status(201).json({
 			message: `${nome} ${codigo} ${os && !finalizar ? 'incluída' : 'incluído'}.${aviso ? ` ${aviso}` : ''}`,
 			codigo, situacao: finalizar ? 'AI' : 'EA', total_geral: t.TOTAL_GERAL, aviso, avisos_impostos: avisosImpostos,
@@ -884,6 +908,13 @@ async function incluir(req, res, corpo, { antesDeGravar = null, depoisDeGravar =
 		res.status(500).json({ message: 'Erro ao salvar. Nada foi gravado; os dados continuam na tela.' });
 	}
 };
+
+/** Aviso do bloqueio do cliente depois de gravar: o da finalização ou, só salvando, o da etapa "Finalização do orçamento". */
+async function avisoDoCliente(conf, { finalizar, ...dados }) {
+	if (finalizar) return conf.avisos.join(' ');
+	const motivos = await travas.avisosBloqueio(dados, 'orcamento_fim').catch((e) => { console.error('Aviso do bloqueio do cliente:', e); return []; });
+	return motivos.length ? `Atenção ao cliente: ${motivos.join(' ')}` : '';
+}
 
 /** Comissão do pedido depois da gravação (pedido_vendedores.avisoComissao; só com COMIS_ORC = S, senão nada). */
 function comissaoDoPedido(codigo, pedido) {
@@ -929,7 +960,7 @@ async function alterarOuFinalizar(req, res, { somenteFinalizar = false, atualiza
 	try {
 		const recebido = req.body || {};
 		const corpo = somenteFinalizar
-			? { finalizar: true, autorizacao_desconto: recebido.autorizacao_desconto, versao: recebido.versao }
+			? { finalizar: true, autorizacao_desconto: recebido.autorizacao_desconto, confirmacoes: recebido.confirmacoes, versao: recebido.versao }
 			: recebido;
 		const origem = marcarOrigem(req);
 		const codigo = Number(helper.verificarDecodificarPk(req.params.id)) || 0;
@@ -999,7 +1030,8 @@ async function alterarOuFinalizar(req, res, { somenteFinalizar = false, atualiza
 		// Regras dos parâmetros com o que fica gravado (o enviado sobre o que já estava)
 		const [gravado] = await consultar(`
 			SELECT FILIAL, CLIENTE, CONTATO, FRETE, TRANSPORTADORA, TIPO_PEDIDO, ID_INTERNA, DEPART, IFNULL(ID_PROJETO, 0) ID_PROJETO, IFNULL(ID_ATIVIDADE, 0) ID_ATIVIDADE, TRANSACAO, TABELA_PRECO_ID,
-			       DATE_FORMAT(DATA_CADASTRO, '%Y-%m-%d') DATA_CADASTRO, IF(PREVISAO_ENTREGA > '1900-01-01', DATE_FORMAT(PREVISAO_ENTREGA, '%Y-%m-%d'), NULL) PREVISAO_ENTREGA
+			       DATE_FORMAT(DATA_CADASTRO, '%Y-%m-%d') DATA_CADASTRO, IF(PREVISAO_ENTREGA > '1900-01-01', DATE_FORMAT(PREVISAO_ENTREGA, '%Y-%m-%d'), NULL) PREVISAO_ENTREGA,
+			       IF(DATA_VALIDADE > '1900-01-01', DATE_FORMAT(DATA_VALIDADE, '%Y-%m-%d'), NULL) DATA_VALIDADE, SETOR
 			  FROM ${prin()}.cad_orca WHERE CODIGO = :codigo`, { codigo });
 		// Previsão do corpo conferida, ou a gravada para ratear de novo nos produtos que vieram sem ela
 		let previsao;
@@ -1026,6 +1058,20 @@ async function alterarOuFinalizar(req, res, { somenteFinalizar = false, atualiza
 			efetivo: { ...gravado, ...cab }, codigo, os, contrato, produtos: listas.produtos, servicos: listas.servicos, gravados,
 			clienteMudou: cab.CLIENTE !== undefined && Number(cab.CLIENTE) !== Number(gravado.CLIENTE), somenteGerais: aprovado,
 		}, erros);
+		// Travas comerciais (contrato fica de fora): cliente trocado, validade mudada e, ao finalizar, vencimento e estoque
+		const conf = travas.nova(corpo);
+		if (aberto && !contrato && !atualizacao) {
+			const efetivo = { ...gravado, ...cab };
+			if (cab.CLIENTE !== undefined && Number(cab.CLIENTE) !== Number(gravado.CLIENTE)) {
+				const recusa = await travas.carteira(req, cab.CLIENTE);
+				if (recusa) erros.push(recusa);
+			}
+			await travas.validade(req, { informada: cab.DATA_VALIDADE, padrao: gravado.DATA_VALIDADE, cadastro: gravado.DATA_CADASTRO }, erros);
+			if (finalizar) {
+				await travas.vencido(req, conf, { validade: efetivo.DATA_VALIDADE, hoje: agora().data }, erros);
+				if (!os) await travas.estoque(req, conf, { codigo, filial: efetivo.FILIAL, setor: efetivo.SETOR, produtos: listas.produtos, finalizar }, erros);
+			}
+		}
 		// Anexo obrigatório para finalizar pelo tipo de pedido (uFuncoesGenericasOrcamento.pas 848)
 		if (finalizar && aberto) erros.push(...await anexosVenda.pendenciaFinalizar({ codigo, tipoPedido: cab.TIPO_PEDIDO !== undefined ? cab.TIPO_PEDIDO : gravado.TIPO_PEDIDO }));
 		// Produto bloqueado para recálculo de preço: só os itens que estão entrando (os já gravados continuam, como o desktop)
@@ -1083,6 +1129,8 @@ async function alterarOuFinalizar(req, res, { somenteFinalizar = false, atualiza
 			const parcelas = listas.parcelas || parcelasNovas || gravadas.parcelas;
 			validarPagamento({ finalizar, os, contrato, produtos, servicos, parcelas, total: t.TOTAL_GERAL, forma: cab.FORMA_PAGAMENTO ?? despesas.FORMA_PAGAMENTO }, erros);
 			if (contrato && regrasDoContrato) regrasParcelasContrato(parcelas, t.TOTAL_GERAL, regrasDoContrato.proporcional, erros);
+			const paraBloqueio = { codigo, cab: { ...gravado, ...despesas, VENDEDOR: r.vendedor, TABELA_PRECO_ID: gravadas.tabela, ...cab }, produtos, servicos, total: t.TOTAL_GERAL };
+			if (finalizar && !contrato) await travas.bloqueioFinalizar(req, conf, paraBloqueio, erros, transaction);
 			if (erros.length) return { status: 422 };
 			// Desconto máximo do vendedor (parâmetro da empresa) com todos os itens que ficam: acima dele, finalizar só com
 			// autorização (os itens gravados que não vieram no corpo têm o preço calculado agora)
@@ -1091,6 +1139,7 @@ async function alterarOuFinalizar(req, res, { somenteFinalizar = false, atualiza
 				autorizacao: corpo.autorizacao_desconto, transaction,
 			});
 			if (descVendedor && descVendedor.precisa) return { status: 422, autorizacao: descVendedor };
+			if (conf.confirmar.length) return { status: 422, confirmar: true };
 
 			const valores = { ...cab, ...t, ...imp.cabecalho, QTDE_PARCELAS: parcelas.length };
 			if (cab.CLIENTE && Number(cab.CLIENTE) !== Number(gravadas.cliente)) Object.assign(valores, await enderecoDoCliente(cab.CLIENTE));
@@ -1106,25 +1155,27 @@ async function alterarOuFinalizar(req, res, { somenteFinalizar = false, atualiza
 			const [quem] = await consultar(`SELECT VENDEDOR v, CLIENTE c FROM ${prin()}.cad_orca WHERE CODIGO = :codigo`, { codigo }, transaction);
 			await vendedoresPedido.gravarVendedores(transaction, { codigo, vendedor: quem && quem.v, cliente: quem && quem.c, usuario });
 			if (atualizacao && atualizacao.depoisDeGravar) await atualizacao.depoisDeGravar(transaction);
-			return { status: 200, situacao: finalizar ? 'AI' : 'EA', total_geral: t.TOTAL_GERAL, avisos_impostos: imp.avisos };
+			return { status: 200, situacao: finalizar ? 'AI' : 'EA', total_geral: t.TOTAL_GERAL, avisos_impostos: imp.avisos, paraBloqueio };
 		}).catch((e) => {
 			if (!e.erros) throw e;
 			for (const x of e.erros) if (!erros.includes(x)) erros.push(x);
 			return { status: 422 };
 		});
 		if (resultado.status === 422 && resultado.autorizacao) return precosVenda.pedirAutorizacao(res, resultado.autorizacao);
+		if (resultado.status === 422 && resultado.confirmar) return travas.responder(res, conf);
 		if (resultado.status === 422) return erro422(res, erros, finalizar ? 'finalizar' : 'salvar');
 		if (resultado.status !== 200) return res.status(resultado.status).json(resultado.corpo || { message: resultado.message });
 		const textosDesc = precosVenda.textosDescontoVendedor(descVendedor);
 		// Pedido aprovado edita só dados gerais: itens e parcelas não mudam, a comissão do pedido fica (decisão 8)
 		const avisoComissao = aprovado ? '' : await comissaoDoPedido(codigo, resultado.situacao === 'AI');
-		const aviso = [avisoFrete, textosDesc.aviso, avisoComissao].filter(Boolean).join(' ');
+		const avisoCliente = aprovado || contrato || atualizacao ? '' : await avisoDoCliente(conf, { finalizar, ...resultado.paraBloqueio });
+		const aviso = [avisoFrete, textosDesc.aviso, avisoComissao, avisoCliente].filter(Boolean).join(' ');
 
 		const depois = await resumoParaLog(codigo);
 		await auditoria.registrar(req, {
 			...LOG, rotulos: { ...LOG.rotulos, ...ROTULOS }, entidade: entidade({ ...r, situacao: resultado.situacao, data_pedido: finalizar ? quando.data : r.data_pedido }),
 			registroId: codigo, acao: 'A', antes, depois,
-			descricao: `nº ${codigo}${atualizacao ? `: ${atualizacao.descricao || 'custos e valores atualizados'}` : somenteFinalizar ? ' finalizado (convertido em pedido)' : finalizar ? ' alterado e finalizado' : ''} pelo ${origem.nome}${textoLiberacoes(liberacoes)}${textosDesc.log}`,
+			descricao: `nº ${codigo}${atualizacao ? `: ${atualizacao.descricao || 'custos e valores atualizados'}` : somenteFinalizar ? ' finalizado (convertido em pedido)' : finalizar ? ' alterado e finalizado' : ''} pelo ${origem.nome}${textoLiberacoes(liberacoes)}${textosDesc.log}${travas.textoLog(conf)}`,
 		});
 		// Pedido vindo da Mercos: a alteração vai para a fila (com "Enviar à Mercos as alterações do pedido"; etapa 5)
 		await require('../../services/integracao/mercos/enfileirar').aoAlterarPedido(codigo);
