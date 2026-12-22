@@ -90,6 +90,24 @@ router.get('/conciliacoes/:id', verificarjwt, (req, res) => {
     conciliacao_cartao.itensConciliacao(req, res);
 });
 
+/* GET Histórico do lote */
+router.get('/conciliacoes/:id/historico', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Histórico do lote (gravação e estorno), paginado por offset e limit. Permissões 433.87 e 065.01.` */
+    conciliacao_cartao.historicoConciliacao(req, res);
+});
+
+/* GET Histórico de um pagamento da prévia */
+router.get('/historico', verificarjwt, (req, res) => {
+        /* #swagger.tags = ['Financeiro'] */
+        /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
+        /* #swagger.description = `Histórico de um pagamento: vínculo manual (gravado, trocado, removido) e os lotes em que foi conciliado ou lançado como despesa, paginado por offset e limit. 409 quando o pagamento não está numa prévia guardada nem num lote da empresa. Permissões 433.87 e 065.01.` */
+        /* #swagger.parameters['empresa'] = { in: 'query', type: 'integer', required: true, example: 1 } */
+        /* #swagger.parameters['id'] = { in: 'query', type: 'string', required: true, example: '91400342.00' } */
+    conciliacao_cartao.historico(req, res);
+});
+
 /* POST Estornar lote */
 router.post('/conciliacoes/:id/estornar', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */

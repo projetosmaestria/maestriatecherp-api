@@ -71,6 +71,12 @@ router.put('/:codigo/cartao', verificarjwt, (req, res) => {
 	cartoes.trocarCartao(req, res);
 });
 
+router.get('/:codigo/historico', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Financeiro - Cartões recebidos']
+	   #swagger.description = 'Histórico do lançamento: alterações, conciliações e estornos, vínculos manuais e lotes da XKEY Conciliação, paginado por offset e limit. 404 fora das contas liberadas. Exige 158.01 ou 159.01 e 065.01.' */
+	cartoes.historico(req, res);
+});
+
 router.get('/:codigo', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Financeiro - Cartões recebidos']
 	   #swagger.description = 'Um lançamento com os títulos a receber de origem (<b>lista_titulos</b>), as <b>acoes</b> permitidas ({ pode, motivo }) e se foi conciliado pela XKEY Conciliação. 404 fora das contas liberadas. Exige 158.01 ou 159.01.' */
