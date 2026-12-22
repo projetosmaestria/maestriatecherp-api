@@ -139,6 +139,21 @@ const ROTULOS_SITUACAO = { PENDENTE_VALIDACAO: 'pendente de validação pelo ban
 // Situações que não se resolvem esperando: a conexão precisa ser refeita (Contas movimento > Refazer conexão, acesso restrito)
 const SITUACOES_REFAZER = new Set(['FALHA', 'REVOGADO', 'INATIVO']);
 
+const SITUACAO_FALHA = 'FALHA';
+
+/** Motivo da falha da conexão na conta da TecnoSpeed (GET /account/{hash}, openFinanceErrorMessage); '' sem falha ou se a consulta falhar. */
+async function motivoFalhaConexao(accountHash, cnpj) {
+	try {
+		const json = await chamar('GET', `/account/${encodeURIComponent(accountHash)}`, cnpj);
+		let acc = json && json.accounts !== undefined ? json.accounts : json;
+		if (Array.isArray(acc)) acc = acc[0];
+		return String((acc && (acc.openFinanceErrorMessage || acc.openfinanceErrorMessage)) || '').trim();
+	} catch (e) {
+		console.error('[Open Finance] consulta da conta para o motivo da pendência:', e.message || e);
+		return '';
+	}
+}
+
 function situacaoDaMensagem(msg) {
 	const m = /status\s+atual\s*:?\s*([A-Z][A-Z_]+)/i.exec(String(msg || ''));
 	return m ? m[1].toUpperCase() : null;
@@ -188,7 +203,9 @@ async function registrarSituacaoBanco(conta, resultado, { aposVinculo = false } 
 		} else {
 			const recusa = /REJEIT|RECUS|NEGAD|CANCEL|ERRO|FALH|INATIV|EXPIR|REVOG|BLOQ/.test(situacao);
 			titulo = `Open Finance ${recusa ? 'não liberado' : 'pendente'}: ${nome}`;
-			mensagem = recusa
+			mensagem = resultado.motivoFalha
+				? `A conexão do Open Finance da conta ${nome} falhou na TecnoSpeed: ${resultado.motivoFalha} Ela não volta sozinha: é preciso refazer a conexão (Financeiro > Contas movimento > Open Finance, com o suporte da Xkey) e o titular autorizar de novo no banco.`
+				: recusa
 				? `O banco não liberou o Open Finance da conta ${nome} (situação: ${rotuloSituacao(situacao)}). Confira o vínculo em Financeiro > Contas movimento > Open Finance.`
 				: `O Open Finance da conta ${nome} está ${rotuloSituacao(situacao)}. O SAX Web confere de novo a cada 30 minutos e avisa aqui quando a situação mudar; até lá o extrato não é importado.`;
 			sit = recusa ? 'E' : 'P';
@@ -439,6 +456,18 @@ async function gerarProtocolo(accountHash, cnpj, inicio, fim, { forcar = false }
 		const msg = String(erro.motivoProvedor || erro.message || '');
 		// Banco ainda não liberou a conta (ex.: PENDENTE_VALIDACAO): não gera protocolo; tenta de novo na próxima conferência
 		if (erro.situacaoBanco) {
+			// PENDENTE_VALIDACAO com openFinanceErrorMessage na conta é falha da conexão ("Falha na conexão open finance
+			// informada pela Pluggy", "A conta open finance vinculada é diferente da conta cadastrada"), não espera do banco:
+			// só refazer a conexão resolve (Xkey Chamados, 22/12/2026). Uma consulta da conta, só nessa recusa.
+			if (!SITUACOES_REFAZER.has(erro.situacaoBanco)) {
+				const motivo = await motivoFalhaConexao(hashLimpo, cnpj);
+				if (motivo) {
+					return {
+						ok: false, uniqueId: null, jaAtivo: false, status: 409, situacaoBanco: SITUACAO_FALHA, motivoFalha: motivo,
+						mensagem: `A conexão do Open Finance desta conta falhou na TecnoSpeed (${motivo}) e não volta sozinha: é preciso refazer a conexão e o titular autorizar de novo no banco. Fale com o suporte da Xkey.`,
+					};
+				}
+			}
 			return { ok: false, uniqueId: null, jaAtivo: false, status: 409, situacaoBanco: erro.situacaoBanco, mensagem: erro.message };
 		}
 		// Limite de 6 horas (internalCode 4005) ou protocolo já existente: o protocolo já está ativo. Sem a hora do último

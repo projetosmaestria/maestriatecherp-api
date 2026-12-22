@@ -177,6 +177,18 @@ async function soAtivos(tabela, alias) {
     return (await temColuna(tabela, 'ATIVO')) ? ` AND COALESCE(${alias}.ATIVO, 'S') <> 'N'` : '';
 }
 
+/** Dos produtos informados, os que têm algum roteiro (próprio ou, havendo o script, do grupo), numa consulta só. */
+async function produtosComRoteiro(codigos, opcoes = {}) {
+    const lista = [...new Set((codigos || []).map(Number).filter((c) => c > 0))];
+    if (!lista.length) return new Set();
+    const grupo = (await temRoteiroGrupo())
+        ? ' OR (p.GRUPO > 0 AND EXISTS (SELECT 1 FROM operacoes g WHERE g.COD_PRODUTO = 0 AND g.GRUPO_ID = p.GRUPO))' : '';
+    const linhas = await consultar(
+        `SELECT p.CODIGO c FROM ${bancoEmpresa.banco('publico')}.cad_prod p
+          WHERE p.CODIGO IN (:lista) AND (EXISTS (SELECT 1 FROM operacoes o WHERE o.COD_PRODUTO = p.CODIGO)${grupo})`, { lista }, opcoes);
+    return new Set(linhas.map((l) => Number(l.c)));
+}
+
 /** Etapas do roteiro na ordem de execução (SEQUENCIA, como o desktop), com os nomes de célula, recurso e ferramenta/conjunto. */
 async function etapasDoRoteiro(operacaoId, opcoes = {}) {
     const PUBLICO = bancoEmpresa.banco('publico');
@@ -231,6 +243,6 @@ function hhmmss(total) {
 const segundosSql = (coluna) => `(CAST(SUBSTRING_INDEX(${coluna}, ':', 1) AS UNSIGNED) * 3600 + CAST(SUBSTRING_INDEX(SUBSTRING_INDEX(${coluna}, ':', 2), ':', -1) AS UNSIGNED) * 60 + CAST(IF(LENGTH(${coluna}) - LENGTH(REPLACE(${coluna}, ':', '')) >= 2, SUBSTRING_INDEX(${coluna}, ':', -1), '0') AS UNSIGNED))`;
 
 module.exports = {
-    temColuna, temTipoFerramenta, tipoFerramentaSql, soAtivos, roteiroDoProduto, roteiroProprio, roteirosAplicaveis, escolherRoteiro, ErroRoteiro,
+    temColuna, temTipoFerramenta, tipoFerramentaSql, soAtivos, roteiroDoProduto, roteiroProprio, roteirosAplicaveis, produtosComRoteiro, escolherRoteiro, ErroRoteiro,
     temRoteiroGrupo, grupoNaBase, etapasDoRoteiro, codigoBarrasOperacao, segundos, hhmmss, segundosSql,
 };

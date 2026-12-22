@@ -16634,6 +16634,61 @@
         }
       }
     },
+    "/consulta_cte/lote/conferir": {
+      "get": {
+        "tags": [
+          "Vendas - Consulta CTE"
+        ],
+        "description": "Confere os CT-e marcados antes de uma operação em lote, sem enviar nada: { operacao, prontos, com_pendencia, producao (prontos em ambiente \t de produção), itens: [{ id, numero, serie, empresa, emitente, tomador, situacao, situacao_nome, ambiente, pronto, pendencias }] }. A execução é feita CT-e a CT-e pelas \t rotas individuais (transmitir com lote: true, consultar_sefaz e recuperar_xml). 422 sem ids ou com mais de 100. Exige 033.01, 033.20 e 471.01; para transmitir, \t também 471.02.",
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "required": true,
+            "type": "string",
+            "description": "Códigos separados por vírgula (até 100)"
+          },
+          {
+            "name": "operacao",
+            "in": "query",
+            "required": true,
+            "type": "string",
+            "enum": [
+              "transmitir",
+              "consultar",
+              "recuperar_xml"
+            ]
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/consulta_cte/lote/divergencias": {
+      "get": {
+        "tags": [
+          "Vendas - Consulta CTE"
+        ],
+        "description": "Relação de divergências: dos CT-e marcados e ainda não autorizados, os que não podem ser transmitidos e o motivo de cada um: \t { conferidos, ja_transmitidos (autorizados, denegados ou cancelados), itens: [{ id, numero, serie, emitente, tomador, situacao_nome, pendencias }] }. Exige 033.01, 471.01 e 471.03.",
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "required": true,
+            "type": "string",
+            "description": "Códigos separados por vírgula (até 100)"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/consulta_cte/{id}": {
       "get": {
         "tags": [
@@ -16721,13 +16776,31 @@
         "tags": [
           "Vendas - Consulta CTE"
         ],
-        "description": "Transmite o CT-e pelo SysNF (POST /api/v1/cte/emitir) e grava o resultado em cad_cte e o XML em xml_cte. 200 { situacao: 'A', chave_acesso,  protocolo, ambiente, xml_gravado, email }; em produção, se a empresa envia o CT-e por e-mail ao autorizar, email traz { enviado_para } ou { erro } (senão, null). Erros { message, erros, situacao, codigo }: 409 já transmitido, em transmissão, pendente, empresa sem CT-e no SysNF  (codigo cte_nao_habilitado) ou ambiente divergente; 422 cadastro incompleto ou rejeitado (situacao R) ou denegado (D); 504 sem resposta conclusiva  (situacao P: use consultar_sefaz, nunca transmita de novo); 502/503 falha do SysNF. Exige 033.01 e 033.20.",
+        "description": "Transmite o CT-e pelo SysNF (POST /api/v1/cte/emitir) e grava o resultado em cad_cte e o XML em xml_cte. 200 { situacao: 'A', chave_acesso, \t protocolo, ambiente, xml_gravado, email }; em produção, se a empresa envia o CT-e por e-mail ao autorizar, email traz { enviado_para } ou { erro } (senão, null). Erros { message, erros, situacao, codigo }: 409 já transmitido, em transmissão, pendente, empresa sem CT-e no SysNF \t (codigo cte_nao_habilitado) ou ambiente divergente; 422 cadastro incompleto ou rejeitado (situacao R) ou denegado (D); 504 sem resposta conclusiva \t (situacao P: use consultar_sefaz, nunca transmita de novo); 502/503 falha do SysNF. Corpo opcional { lote: true (transmissão em lote: exige também 471.01 e 471.02 e sai assim no log), email: false \t (não envia o e-mail automático) }. Exige 033.01 e 033.20.",
         "parameters": [
           {
             "name": "id",
             "in": "path",
             "required": true,
             "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": false,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "lote": {
+                  "type": "boolean",
+                  "example": true
+                },
+                "email": {
+                  "type": "boolean",
+                  "example": true
+                }
+              }
+            }
           }
         ],
         "responses": {
@@ -104875,12 +104948,36 @@
         }
       }
     },
+    "/retrabalho/{id}/engenharia": {
+      "get": {
+        "tags": [
+          "PPCP"
+        ],
+        "description": "Engenharia do produto do retrabalho, para escolher de qual item é a OP de retrabalho: { codigo, produto, truncado, itens }. <code>itens</code> vem na ordem da árvore (o produto do retrabalho no nível 0, até 10 níveis): indice, pai (índice do item acima), nivel, produto, descricao, unidade, fracionavel, quantidade (por unidade do item acima), quantidade_total (por unidade do produto do retrabalho), tem_estrutura, tem_roteiro, pode_op e motivo (Sem estrutura, Sem roteiro, Inativo). 422 se o retrabalho não tem produto.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
     "/retrabalho/{id}/gerar_op": {
       "post": {
         "tags": [
           "PPCP"
         ],
-        "description": "Gera a OP de retrabalho pelo serviço oficial de OP (produto do retrabalho, quantidade 1, empresa do retrabalho) e a liga ao registro. Com verificar: true só confere se a OP pode ser criada, sem gravar (200 com pode: true). Recusa: 422 com o motivo em message e a lista em erros (ex.: produto sem roteiro de produção ou sem estrutura, com o caminho do cadastro).",
+        "description": "Gera a OP de retrabalho pelo serviço oficial de OP (quantidade 1, empresa do retrabalho) e a liga ao registro. <code>produto</code> (opcional): o do retrabalho (padrão) ou um subproduto da engenharia dele, em qualquer nível (GET /retrabalho/:id/engenharia); a OP sai só desse item, com o roteiro e a estrutura dele, e produto fora da engenharia responde 422. Com verificar: true só confere se a OP pode ser criada, sem gravar (200 com pode: true). Recusa: 422 com o motivo em message e a lista em erros (ex.: produto sem roteiro de produção ou sem estrutura, com o caminho do cadastro).",
         "parameters": [
           {
             "name": "id",
@@ -104894,6 +104991,10 @@
             "schema": {
               "type": "object",
               "properties": {
+                "produto": {
+                  "type": "number",
+                  "example": 143
+                },
                 "quantidade": {
                   "type": "number",
                   "example": 1

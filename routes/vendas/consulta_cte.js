@@ -17,6 +17,23 @@ router.get('/', verificarjwt, (req, res) => {
 	   cancelamento (todas|canceladas|nao_canceladas), situacoes (A,N,D,R,C; pendentes e transmitidas sempre entram), ordem, offset, limit. Exige 033.01.` */
 	cte.index(req, res);
 });
+router.get('/lote/conferir', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Consulta CTE']
+	   #swagger.description = `Confere os CT-e marcados antes de uma operação em lote, sem enviar nada: { operacao, prontos, com_pendencia, producao (prontos em ambiente
+	   de produção), itens: [{ id, numero, serie, empresa, emitente, tomador, situacao, situacao_nome, ambiente, pronto, pendencias }] }. A execução é feita CT-e a CT-e pelas
+	   rotas individuais (transmitir com lote: true, consultar_sefaz e recuperar_xml). 422 sem ids ou com mais de 100. Exige 033.01, 033.20 e 471.01; para transmitir,
+	   também 471.02.` */
+	/* #swagger.parameters['ids'] = { in: 'query', required: true, type: 'string', description: 'Códigos separados por vírgula (até 100)' } */
+	/* #swagger.parameters['operacao'] = { in: 'query', required: true, type: 'string', enum: ['transmitir', 'consultar', 'recuperar_xml'] } */
+	cte.conferirLote(req, res);
+});
+router.get('/lote/divergencias', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Consulta CTE']
+	   #swagger.description = `Relação de divergências: dos CT-e marcados e ainda não autorizados, os que não podem ser transmitidos e o motivo de cada um:
+	   { conferidos, ja_transmitidos (autorizados, denegados ou cancelados), itens: [{ id, numero, serie, emitente, tomador, situacao_nome, pendencias }] }. Exige 033.01, 471.01 e 471.03.` */
+	/* #swagger.parameters['ids'] = { in: 'query', required: true, type: 'string', description: 'Códigos separados por vírgula (até 100)' } */
+	cte.divergenciasLote(req, res);
+});
 router.get('/:id', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Consulta CTE']
 	   #swagger.description = 'Detalhe do CT-e: transmissão, tomador e partes, serviços, documentos, itens da carga, eventos, parcelas, XML guardados, o que impede excluir, usa_sysnf (a empresa emite CT-e pelo SysNF) e pode. Exige 033.01.' */
@@ -37,7 +54,9 @@ router.post('/:id/transmitir', verificarjwt, (req, res) => {
 	   #swagger.description = `Transmite o CT-e pelo SysNF (POST /api/v1/cte/emitir) e grava o resultado em cad_cte e o XML em xml_cte. 200 { situacao: 'A', chave_acesso,
 	   protocolo, ambiente, xml_gravado, email }; em produção, se a empresa envia o CT-e por e-mail ao autorizar, email traz { enviado_para } ou { erro } (senão, null). Erros { message, erros, situacao, codigo }: 409 já transmitido, em transmissão, pendente, empresa sem CT-e no SysNF
 	   (codigo cte_nao_habilitado) ou ambiente divergente; 422 cadastro incompleto ou rejeitado (situacao R) ou denegado (D); 504 sem resposta conclusiva
-	   (situacao P: use consultar_sefaz, nunca transmita de novo); 502/503 falha do SysNF. Exige 033.01 e 033.20.` */
+	   (situacao P: use consultar_sefaz, nunca transmita de novo); 502/503 falha do SysNF. Corpo opcional { lote: true (transmissão em lote: exige também 471.01 e 471.02 e sai assim no log), email: false
+	   (não envia o e-mail automático) }. Exige 033.01 e 033.20.` */
+	/* #swagger.parameters['body'] = { in: 'body', required: false, schema: { lote: true, email: true } } */
 	cte.transmitir(req, res);
 });
 router.post('/:id/consultar_sefaz', verificarjwt, (req, res) => {
