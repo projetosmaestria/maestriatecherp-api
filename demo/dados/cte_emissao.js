@@ -1,5 +1,5 @@
 // Emissão de CT-e pelo SysNF (Consulta CTE): a filial 2 (Exemplo Londrina, Simples Nacional) emite CT-e rodoviário pelo
-// SysNF (SYSNF_TIPOS com "cte"), com série 57, parâmetros de CT-e (RNTRC) e de NF-e (ambiente de homologação) e seis
+// SysNF (SYSNF_TIPOS com "cte"), com série 57, parâmetros de CT-e (RNTRC) e de NF-e (ambiente de homologação) e sete
 // CT-e fictícios:
 //   - 501 pronto para transmitir (Edificações Vale Norte, Maringá -> Elétrica Faísca, Londrina; NF-e do remetente);
 //   - 502 com pendências (sem produto predominante, sem carga e com a soma dos componentes diferente do total), para a
@@ -7,7 +7,9 @@
 //   - 503 rejeitado antes (motivo gravado), que pode ser transmitido de novo;
 //   - 504 pronto, com o tomador "outros" (Pinturas Arco-Íris, Arapongas);
 //   - 505 pronto, com duas parcelas e os títulos em aberto (o cancelamento os exclui);
-//   - 506 pronto, com o título já recebido (impede o cancelamento).
+//   - 506 pronto, com o título já recebido (impede o cancelamento);
+//   - 507 autorizado antes pelo desktop, sem o XML guardado (impede o e-mail até "Recuperar XML", que pede o arquivo).
+// A filial 2 envia e-mail pelo SMTP de teste (127.0.0.1:2525, sem autenticação: nada sai da máquina).
 // O SysNF da filial 2 é o do endereço PORTA_SYSNF_CTE (padrão: o simulador da porta 3049). Reexecutável: os CT-e são
 // achados pela série e pelo número, a série pelo modelo e os parâmetros pela filial.
 const u = require('./util');
@@ -15,6 +17,7 @@ const u = require('./util');
 const FILIAL = 2;
 const SYSNF_URL = `http://127.0.0.1:${process.env.PORTA_SYSNF_CTE || process.env.PORTA_SYSNF || 3049}`;
 const RNTRC = '45879012';
+const SMTP_TESTE = { HOST_EMAIL: '127.0.0.1', PORTA_EMAIL: 2525, AUTENT_EMAIL: 'N', TLS_FISCAL: 'N', NOME_EMAIL: 'Exemplo Londrina - CT-e' };
 
 /** Chave de acesso de 44 dígitos com o dígito verificador (módulo 11), para os documentos fictícios. */
 function chave(uf, aamm, cnpj, modelo, serie, numero, codigo) {
@@ -77,6 +80,7 @@ async function gerar(ctx) {
   }
   await u.sql(`UPDATE ${T('principal', 'empresas')} SET SYSNF_URL = ?, SYSNF_TIPOS = 'cte', SYSNF_TOKEN_EMITENTE = 'emitente-demo-londrina' WHERE FILIAL = ?`,
     [SYSNF_URL, FILIAL]);
+  await u.sql(`UPDATE ${T('principal', 'empresas')} SET ? WHERE FILIAL = ?`, [SMTP_TESTE, FILIAL]);
   await copiarParametro('param_nfe', { AMBIENTE: 2 });
   await copiarParametro('param_cte', { RNTRC, TIPO_DACTE: 1, VERSAO_CTE: '4.0' });
   const serie = await serieCte();
@@ -118,6 +122,10 @@ async function gerar(ctx) {
       composicao: [['Frete peso', 540]], carga: [[610, 'KG', 'PESO BRUTO']],
       documentos: [{ CHAVE_NFE: chave('41', aamm, '59187242000189', '55', 1, 18471, 31845209), NUMERO_DOC: '18471', TOTAL_NOTA: 7350 }],
       parcelas: [{ valor: 540, dias: 0, recebido: true }] },
+    { numero: 507, dados: { TOTAL_PRESTACAO_SERVICO: 610, TOTAL_RECEBER: 610, TOTAL_CARGA: 8120, PRODUTO_PREDOMINANTE: 'Materiais elétricos', SITUACAO_CTE: 'A',
+      CHAVE_CTE: chave('41', aamm, '07266363000112', '57', 1, 507, 40715523), PROTOCOLO_CTE: 141260000000507, ULT_MOTIVO_CTE: '100 - Autorizado o uso do CT-e' },
+      composicao: [['Frete peso', 610]], carga: [[720, 'KG', 'PESO BRUTO']],
+      documentos: [{ CHAVE_NFE: chave('41', aamm, '59187242000189', '55', 1, 18480, 31845210), NUMERO_DOC: '18480', TOTAL_NOTA: 8120 }] },
   ];
 
   for (const cte of ctes) {

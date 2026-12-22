@@ -3,7 +3,7 @@ const router = express.Router();
 const verificarjwt = require('../../middlewares/verificarjwt');
 const cte = require('../../controllers/vendas/consulta_cte');
 
-/* Venda e Faturamento > Vendas > Consulta CTE (permissões 033 - Faturamento - Consultas). Transmitir, consultar na SEFAZ, DACTE, cancelamento e carta de correção pelo SysNF. */
+/* Venda e Faturamento > Vendas > Consulta CTE (permissões 033 - Faturamento - Consultas). Transmitir, consultar na SEFAZ, DACTE, cancelamento, carta de correção, e-mail e recuperação do XML. */
 
 router.get('/opcoes', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Consulta CTE']
@@ -35,7 +35,7 @@ router.get('/:id/previa_emissao', verificarjwt, (req, res) => {
 router.post('/:id/transmitir', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Consulta CTE']
 	   #swagger.description = `Transmite o CT-e pelo SysNF (POST /api/v1/cte/emitir) e grava o resultado em cad_cte e o XML em xml_cte. 200 { situacao: 'A', chave_acesso,
-	   protocolo, ambiente, xml_gravado }. Erros { message, erros, situacao, codigo }: 409 já transmitido, em transmissão, pendente, empresa sem CT-e no SysNF
+	   protocolo, ambiente, xml_gravado, email }; em produção, se a empresa envia o CT-e por e-mail ao autorizar, email traz { enviado_para } ou { erro } (senão, null). Erros { message, erros, situacao, codigo }: 409 já transmitido, em transmissão, pendente, empresa sem CT-e no SysNF
 	   (codigo cte_nao_habilitado) ou ambiente divergente; 422 cadastro incompleto ou rejeitado (situacao R) ou denegado (D); 504 sem resposta conclusiva
 	   (situacao P: use consultar_sefaz, nunca transmita de novo); 502/503 falha do SysNF. Exige 033.01 e 033.20.` */
 	cte.transmitir(req, res);
@@ -86,6 +86,30 @@ router.get('/:id/carta_correcao/pdf', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Consulta CTE']
 	   #swagger.description = 'Carta de correção mais recente em PDF (inline), gerada pelo SysNF a partir do XML guardado (do SAX Web ou do desktop). 404 sem carta. Exige 033.01 e 033.02.' */
 	cte.pdfCarta(req, res);
+});
+router.get('/:id/email', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Consulta CTE']
+	   #swagger.description = `Prévia do envio por e-mail: { pode, impedimentos, para (e-mail fiscal do tomador ou, sem ele, o do cadastro), do_cadastro_fiscal, tomador,
+	   email_empresa, envio_anterior, remetente, dacte (se o PDF vai junto), ambiente, numero, serie, limites }. Impede: CT-e não autorizado ou cancelado, XML não guardado
+	   ou sem o protocolo e conta de e-mail da empresa incompleta. Exige 033.01 e 033.20.` */
+	cte.previaEmail(req, res);
+});
+router.post('/:id/email', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Consulta CTE']
+	   #swagger.description = `Envia o XML autorizado e o DACTE (se a empresa gera o PDF) pela conta de notas e documentos da empresa e grava a data do envio. Corpo
+	   { para (até 10 e-mails separados por ponto e vírgula), mensagem }. 200 { enviado_para, data_envio, dacte, aviso, assunto }. 409 impedido (erros); 422 e-mail
+	   inválido ou empresa sem conta; 502 o servidor de e-mail recusou (codigo email_recusado). Exige 033.01 e 033.20.` */
+	/* #swagger.parameters['body'] = { in: 'body', required: true, schema: { para: 'fiscal@exemplo.com.br', mensagem: 'Segue o CT-e da coleta.' } } */
+	cte.enviarEmail(req, res);
+});
+router.post('/:id/recuperar_xml', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Consulta CTE']
+	   #swagger.description = `Recupera o XML autorizado do CT-e e guarda no SAX: do arquivo enviado (assinatura conferida), do SysNF ou juntando o protocolo da SEFAZ ao
+	   CT-e assinado. Corpo { arquivo: texto do XML (opcional) }. 200 { gravado, origem (guardado|arquivo|sysnf|sefaz), protocolo, mensagem }. 404 com codigo
+	   xml_nao_encontrado: só o arquivo resolve; 409 CT-e sem resposta da SEFAZ; 422 arquivo de outro CT-e, alterado ou que não é CT-e; 503 a SEFAZ não devolveu o
+	   protocolo. Exige 033.01 e 033.20.` */
+	/* #swagger.parameters['body'] = { in: 'body', required: false, schema: { arquivo: '<cteProc>...</cteProc>' } } */
+	cte.recuperarXml(req, res);
 });
 router.delete('/:id', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Vendas - Consulta CTE']
