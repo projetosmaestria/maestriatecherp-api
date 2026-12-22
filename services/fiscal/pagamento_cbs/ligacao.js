@@ -189,11 +189,10 @@ async function recalcular(ids, t = null) {
 	return mudaram;
 }
 
-/** Depois de uma busca: liga, regrava a situação e avisa. */
+/** Depois de uma busca: liga e regrava a situação (os pendentes entram no resumo diário do painel da CBS). */
 async function processar(ids) {
 	const ligados = await ligarAutomatico(ids);
 	const mudaram = await recalcular(ids);
-	await require('./avisos').avisarPagamentos(ids).catch((e) => console.error('[pagamentos CBS] avisos:', e.message));
 	return { ligados, mudaram };
 }
 
@@ -243,7 +242,6 @@ async function ligarManual(req, id, { darf, titulo }) {
 		await recalcular([p.ID], t);
 	});
 	await registrarLogs(req, logs);
-	await require('./avisos').avisarPagamentos([Number(id)]).catch(() => {});
 	return { antes, depois: await resumo(Number(id)) };
 }
 

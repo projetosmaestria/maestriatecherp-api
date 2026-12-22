@@ -5,6 +5,7 @@
  * Rodar: npx jest test/fiscal/sysnf_nfe_payload.test
  */
 const p = require('../../services/fiscal/sysnf/nfe_payload');
+const notas = require('../../utils/notas_debito_credito');
 
 const CNPJ = '11222333000181';
 const CPF = '52998224725';
@@ -410,6 +411,30 @@ describe('reforma tributária: IBS/CBS, nota de débito e pagamentos antecipados
 		expect(p.conferirDados(d)).toEqual([]);
 		const semIbs = { ...d, itens: [item(), item({ IB_CST: '' })] };
 		expect(p.conferirDados(semIbs).join(' ')).toMatch(/exige o IBS\/CBS calculado em todos os itens \(falta no item 2\)/);
+	});
+	test('todos os tipos de débito e de crédito: finalidade, código e pagamento (só o débito de multa e juros cobra)', () => {
+		const titulo = { TIPO_RECEBIMENTO: '15', VALOR: 10, PARCELA: 1, AGRUP_ORIGEM: 0, DOCUMENTO: '10/1', VENCIMENTO: '2027-02-10' };
+		const conferir = (coluna, tipos, finalidade, campo, outro) => Object.keys(tipos).forEach((tipo, i) => {
+			const d = venda({ nf: { ...venda().nf, [coluna]: tipo }, pagamentos: [titulo], duplicatas: [titulo] });
+			const { corpo } = p.montarCorpo(d);
+			expect(corpo.finalidade).toBe(finalidade);
+			expect(corpo[campo]).toBe(String(i + 1).padStart(2, '0'));
+			expect(corpo[outro]).toBeUndefined();
+			const cobra = coluna === 'TIPO_NOTA_DEBITO' && tipo === 'MULTA_JUROS';
+			expect(corpo.pagamentos).toEqual([cobra ? { tipo: '15', valor: 10 } : { tipo: '90', valor: 0 }]);
+			expect(!!corpo.cobranca).toBe(cobra);
+			expect(p.conferirDados(d)).toEqual([]);
+		});
+		expect(Object.keys(notas.TIPOS_NOTA_DEBITO)).toHaveLength(9);
+		expect(Object.keys(notas.TIPOS_NOTA_CREDITO)).toHaveLength(6);
+		conferir('TIPO_NOTA_DEBITO', notas.TIPOS_NOTA_DEBITO, 6, 'tipo_nota_debito', 'tipo_nota_credito');
+		conferir('TIPO_NOTA_CREDITO', notas.TIPOS_NOTA_CREDITO, 5, 'tipo_nota_credito', 'tipo_nota_debito');
+	});
+	test('nota de crédito sem IBS/CBS, tipo desconhecido e NFC-e são recusados (nunca saem como nota comum)', () => {
+		const com = (nf, extra = {}) => venda({ nf: { ...venda().nf, ...nf }, ...extra });
+		expect(p.conferirDados(com({ TIPO_NOTA_CREDITO: 'RETORNO' }, { itens: [item({ IB_CST: '' })] })).join(' ')).toMatch(/nota de crédito exige o IBS\/CBS/);
+		expect(p.conferirDados(com({ TIPO_NOTA_DEBITO: 'TIPO_NOVO' })).join(' ')).toMatch(/não conhece \(TIPO_NOVO\)/);
+		expect(p.conferirDados(com({ TIPO_NOTA_DEBITO: 'PERDA_ESTOQUE' }, { modelo: '65' })).join(' ')).toMatch(/só existe na NF-e/);
 	});
 	test('venda que abate notas de débito leva as chaves em pagamentos_antecipados; débito sem chave bloqueia', () => {
 		const d = venda({ pagamentosAntecipados: [{ nota: 13, chave: CHAVE, pedido: 166, valor: 120 }] });

@@ -17,12 +17,12 @@ const semCrase = (banco) => String(banco).replace(/`/g, '');
 const DATA = leitura.DATA;
 const cache = bancoEmpresa.porEmpresa(() => ({ tabelas: null }));
 
-/** Tabelas ligadas ao CT-e que o banco tem (cte_eventos e cte_complementar não existem em todos). */
+/** Tabelas ligadas ao CT-e que o banco tem (cte_eventos, cte_complementar e cte_ibscbs não existem em todos). */
 function tabelas() {
 	const c = cache();
 	if (!c.tabelas) {
 		c.tabelas = b.consultar(`SELECT TABLE_NAME AS t FROM information_schema.TABLES WHERE TABLE_SCHEMA = :banco AND TABLE_NAME IN
-			('cte_parcelas', 'cte_documentos_anexos', 'cte_composicao_servico', 'cte_itens_carga', 'cte_complementar', 'cte_eventos', 'xml_cte')`, { banco: semCrase(b.PRI()) })
+			('cte_parcelas', 'cte_documentos_anexos', 'cte_composicao_servico', 'cte_itens_carga', 'cte_complementar', 'cte_eventos', 'xml_cte', 'cte_ibscbs')`, { banco: semCrase(b.PRI()) })
 			.then((l) => new Set(l.map((x) => x.t))).catch((e) => { c.tabelas = null; throw e; });
 	}
 	return c.tabelas;

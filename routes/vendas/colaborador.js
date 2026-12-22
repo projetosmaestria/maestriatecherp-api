@@ -23,9 +23,17 @@ router.get('/:id/resumo', verificarjwt, (req, res) => acoes.resumo(req, res));
 router.post('/:id/senha', verificarjwt, (req, res) => acoes.senha(req, res));
 router.post('/:id/bloquear', verificarjwt, (req, res) => acoes.bloquear(req, res));
 router.post('/:id/desbloquear_senha', verificarjwt, (req, res) => acoes.desbloquearSenha(req, res));
-/* Usuário Xkey: vínculo para o login pelo e-mail e senha da Xkey (003.02, supervisor ou acesso restrito) */
-router.get('/:id/xkey_usuario', verificarjwt, (req, res) => acoes.lerXkeyUsuario(req, res));
-router.put('/:id/xkey_usuario', verificarjwt, (req, res) => acoes.gravarXkeyUsuario(req, res));
+/* Usuário Xkey: vínculo para o login pelo e-mail e senha da Xkey (consulta com a 003.02; alteração só supervisor ou acesso restrito) */
+router.get('/:id/xkey_usuario', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Colaboradores']
+	   #swagger.description = 'Usuário da Xkey vinculado ao colaborador e os usuários da Xkey ligados ao CNPJ da empresa: { disponivel, vinculo, usuarios }. Permissão 003.02 (Funcionários / Indicações, Novo); 403 sem ela, 404 colaborador inexistente.' */
+	acoes.lerXkeyUsuario(req, res);
+});
+router.put('/:id/xkey_usuario', verificarjwt, (req, res) => {
+	/* #swagger.tags = ['Vendas - Colaboradores']
+	   #swagger.description = 'Altera o usuário da Xkey do colaborador, usado no login pela conta Xkey: { xkey_usuario_id } (null ou 0 tira o vínculo). Só supervisor ou acesso restrito (403). 404 colaborador inexistente, 409 usuário já vinculado a outro colaborador, 422 usuário inválido ou fora do CNPJ da empresa.' */
+	acoes.gravarXkeyUsuario(req, res);
+});
 for (const lista of ['filiais', 'setores', 'contas', 'tabelas', 'aprovacao', 'impressao']) {
 	router.get(`/:id/${lista}`, verificarjwt, (req, res) => acoes.lerLista(lista)(req, res));
 	router.put(`/:id/${lista}`, verificarjwt, (req, res) => acoes.gravarLista(lista)(req, res));

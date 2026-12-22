@@ -5,60 +5,18 @@ const { PRI } = require('./estrutura');
 const regras = require('./regras');
 
 /*
- * Avisos no sino de quem consulta os pagamentos (1063.01), decisão 15: busca automática que falhou, mais de 6 dias sem
- * busca e, uma vez por pagamento e motivo (gravado em cbs_pagamento.ALERTAS), título em aberto, sem DARF no SAX, valor
- * diferente, cliente com título a receber em aberto e recolhido e não abatido do fornecedor. Só no ambiente de produção
- * (os dados da produção restrita são fictícios).
+ * Avisos no sino de quem consulta os pagamentos (1063.01), decisão 15: busca automática que falhou e mais de 6 dias sem
+ * busca. Os de atenção de cada pagamento (título em aberto, sem DARF no SAX, valor diferente, cliente com título a
+ * receber em aberto, recolhido e não abatido) saíram do aviso um a um e entram no resumo diário do painel da CBS
+ * (services/fiscal/painel_cbs/alertas.js, decisão 12 de docs/fiscal/painel_cbs.md).
  */
 
 const PERMISSAO = '1063.01';
 const LINK = 'accounting/cbs_payments';
-const TITULOS = {
-	TITULO_EM_ABERTO: 'Pagamentos de CBS: pago na Receita com o título em aberto',
-	SEM_DARF_NO_SAX: 'Pagamentos de CBS: pagamento sem DARF no SAX',
-	VALOR_DIFERENTE: 'Pagamentos de CBS: valor diferente do DARF',
-	CLIENTE_RECEBER_ABERTO: 'Pagamentos de CBS: cliente recolheu a CBS e o título a receber está em aberto',
-	NAO_ABATIDO: 'Pagamentos de CBS: recolhido e não abatido do fornecedor',
-};
-// Texto depois de "O DARF nº X" (um) e de "Os DARFs nº X, Y" (vários)
-const MENSAGENS = {
-	TITULO_EM_ABERTO: ['foi pago segundo a Receita, mas o título no contas a pagar continua em aberto. Confira e baixe o título (o SAX não baixa sozinho).',
-		'foram pagos segundo a Receita, mas os títulos no contas a pagar continuam em aberto. Confira e baixe os títulos (o SAX não baixa sozinho).'],
-	SEM_DARF_NO_SAX: ['foi pago sem um DARF gerado pelo SAX. Ligue o pagamento ao título do contas a pagar ou ao DARF certo.',
-		'foram pagos sem um DARF gerado pelo SAX. Ligue cada pagamento ao título do contas a pagar ou ao DARF certo.'],
-	VALOR_DIFERENTE: ['foi pago com valor diferente do DARF ou do título ligado. Confira o comprovante.', 'foram pagos com valor diferente do DARF ou do título ligado. Confira os comprovantes.'],
-	CLIENTE_RECEBER_ABERTO: ['foi recolhido pelo cliente e o título a receber da nota está em aberto sem o desconto desse valor.',
-		'foram recolhidos por clientes e os títulos a receber das notas estão em aberto sem o desconto desse valor.'],
-	NAO_ABATIDO: ['foi recolhido pela empresa e o valor não foi abatido do título do fornecedor.', 'foram recolhidos pela empresa e o valor não foi abatido dos títulos dos fornecedores.'],
-};
-
 async function avisarQuemConsulta(aviso) {
 	const usuarios = await usuariosComPermissao(PERMISSAO);
 	for (const u of usuarios) await notificacao.criar(u, aviso).catch(() => {});
 	return usuarios.length;
-}
-
-/** Depois de cada busca, ligação e conferência: um aviso por motivo com os pagamentos ainda não avisados por ele. */
-async function avisarPagamentos(ids) {
-	const lista = [...new Set((ids || []).map(Number).filter((n) => n > 0))];
-	if (!lista.length) return 0;
-	const linhas = await b.consultar(`SELECT ID, NUMERO_DARF, SITUACAO, ALERTAS FROM ${PRI}.cbs_pagamento WHERE ID IN (:lista) AND SITUACAO IN (:alerta) AND AMBIENTE = 'PRODUCAO'`,
-		{ lista, alerta: regras.ALERTA });
-	const novos = linhas.filter((l) => !regras.lerAlertas(l.ALERTAS).includes(l.SITUACAO));
-	let avisos = 0;
-	for (const motivo of regras.ALERTA) {
-		const doMotivo = novos.filter((l) => l.SITUACAO === motivo);
-		if (!doMotivo.length) continue;
-		const um = doMotivo.length === 1;
-		const numeros = doMotivo.slice(0, 5).map((l) => l.NUMERO_DARF).join(', ') + (doMotivo.length > 5 ? ` e mais ${doMotivo.length - 5}` : '');
-		await avisarQuemConsulta({
-			tipo: 'AVISO', titulo: TITULOS[motivo], link: LINK, situacao: 'E', registroTabela: 'cbs_pagamento', registroId: um ? Number(doMotivo[0].ID) : null,
-			mensagem: `${um ? 'O DARF nº' : 'Os DARFs nº'} ${numeros} ${MENSAGENS[motivo][um ? 0 : 1]}`,
-		});
-		for (const l of doMotivo) await b.executar(`UPDATE ${PRI}.cbs_pagamento SET ALERTAS = :a WHERE ID = :id`, { a: regras.comAlerta(l.ALERTAS, motivo), id: l.ID });
-		avisos += 1;
-	}
-	return avisos;
 }
 
 /** Rotina diária: raízes com credencial cuja última busca concluída de pagamentos ou de recolhimentos passou de 6 dias. */
@@ -84,4 +42,4 @@ async function avisarLacunas() {
 	return avisados;
 }
 
-module.exports = { avisarQuemConsulta, avisarPagamentos, avisarLacunas, PERMISSAO, LINK };
+module.exports = { avisarQuemConsulta, avisarLacunas, PERMISSAO, LINK };

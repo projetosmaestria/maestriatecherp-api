@@ -26,7 +26,7 @@ jest.mock('../../services/fiscal/sysnf', () => {
 		ErroDocumento,
 		cte: {
 			SITUACOES: { A: 'autorizado', R: 'rejeitado', P: 'pendente' },
-			emitir: jest.fn(), consultar: jest.fn(), dacte: jest.fn(), previa: jest.fn(), usaSysnf: jest.fn(async () => true),
+			emitir: jest.fn(), consultar: jest.fn(), dacte: jest.fn(), previa: jest.fn(), previaContingencia: jest.fn(async () => ({ liberada: true })), usaSysnf: jest.fn(async () => true),
 		},
 		cteEventos: { previaCancelamento: jest.fn(), cancelar: jest.fn(), xmlCancelamento: jest.fn(), previaCarta: jest.fn(), enviarCarta: jest.fn(), pdfCarta: jest.fn() },
 		cteEmail: { previa: jest.fn(), enviar: jest.fn(), enviarAutomatico: jest.fn(async () => null) },
@@ -278,5 +278,32 @@ describe('operações em lote (471)', () => {
 		expect(sysnf.cteEmail.enviarAutomatico).not.toHaveBeenCalled();
 		await ctrl.transmitir({ ...req(), body: { lote: true } }, resposta());
 		expect(sysnf.cteEmail.enviarAutomatico).toHaveBeenCalledWith(321);
+	});
+});
+
+describe('contingência', () => {
+	test('prévia e transmissão exigem 033.20', async () => {
+		helper.verificarPermissao.mockImplementation(async (p) => p !== '033.20');
+		for (const acao of ['previaContingencia', 'transmitir']) {
+			const res = resposta();
+			await ctrl[acao]({ ...req(), body: { contingencia: { justificativa: 'x'.repeat(20) } } }, res);
+			expect(res.statusCode).toBe(403);
+		}
+		expect(sysnf.cte.previaContingencia).not.toHaveBeenCalled();
+		expect(sysnf.cte.emitir).not.toHaveBeenCalled();
+	});
+
+	test('transmitido: a justificativa vai para o serviço e para os logs', async () => {
+		sysnf.cte.emitir.mockResolvedValue({ situacao: 'A', chave_acesso: '4'.repeat(44), protocolo: '141', ambiente: 'homologacao', contingencia: 'SVC-SP' });
+		await ctrl.transmitir({ ...req(), body: { contingencia: { justificativa: 'SEFAZ do estado sem resposta' } } }, resposta());
+		expect(sysnf.cte.emitir).toHaveBeenCalledWith(321, { contingencia: { justificativa: 'SEFAZ do estado sem resposta' } });
+		expect(auditoria.logDesktop.mock.calls[0][2]).toMatch(/EM CONTINGÊNCIA: 1-000000015; AUTORIZADO.*SVC-SP; Justificativa: SEFAZ do estado sem resposta/);
+		expect(auditoria.registrar.mock.calls[0][1].depois.contingencia).toBe('SVC-SP: SEFAZ do estado sem resposta');
+	});
+
+	test.each([[true], [{}], ['sim']])('pedido de contingência sem justificativa (%p) não vira emissão normal', async (contingencia) => {
+		sysnf.cte.emitir.mockResolvedValue({ situacao: 'A' });
+		await ctrl.transmitir({ ...req(), body: { contingencia } }, resposta());
+		expect(sysnf.cte.emitir).toHaveBeenCalledWith(321, { contingencia: { justificativa: '' } });
 	});
 });
