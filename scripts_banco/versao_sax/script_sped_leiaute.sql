@@ -50,7 +50,7 @@ CREATE TABLE IF NOT EXISTS `banco_principal`.`sped_leiaute` (
 
 /***SPED FISCAL: LIMPANDO OS CAMPOS DO LEIAUTE PARA GRAVAR DE NOVO***/
 /***IGNORAR_FALHA***/
-DELETE FROM `banco_principal`.`sped_leiaute` WHERE `REG` IN ('0000', '0001', '0002', '0005', '0100', '0150', '0175', '0190', '0200', '0205', '0220', '0300', '0305', '0400', '0450', '0460', '0500', '0600', '0990', 'B001', 'B990', 'C001', 'C100', 'C101', 'C110', 'C113', 'C120', 'C170', 'C176', 'C190', 'C195', 'C197', 'C500', 'C590', 'C591', 'C990', 'D001', 'D100', 'D190', 'D500', 'D590', 'D990', 'E001', 'E100', 'E110', 'E111', 'E112', 'E113', 'E115', 'E116', 'E200', 'E210', 'E220', 'E230', 'E240', 'E250', 'E300', 'E310', 'E311', 'E312', 'E313', 'E316', 'E500', 'E510', 'E520', 'E990', 'G001', 'G990', 'H001', 'H005', 'H010', 'H020', 'H030', 'H990', 'K001', 'K990', '1001', '1010', '1700', '1710', '1900', '1910', '1920', '1921', '1922', '1923', '1925', '1926', '1990', '9001', '9900', '9990', '9999');
+DELETE FROM `banco_principal`.`sped_leiaute` WHERE `REG` IN ('0000', '0001', '0002', '0005', '0100', '0150', '0175', '0190', '0200', '0205', '0220', '0300', '0305', '0400', '0450', '0460', '0500', '0600', '0990', 'B001', 'B990', 'C001', 'C100', 'C101', 'C110', 'C113', 'C120', 'C170', 'C176', 'C190', 'C195', 'C197', 'C500', 'C590', 'C591', 'C990', 'D001', 'D100', 'D190', 'D500', 'D590', 'D990', 'E001', 'E100', 'E110', 'E111', 'E112', 'E113', 'E115', 'E116', 'E200', 'E210', 'E220', 'E230', 'E240', 'E250', 'E300', 'E310', 'E311', 'E312', 'E313', 'E316', 'E500', 'E510', 'E520', 'E990', 'G001', 'G110', 'G125', 'G126', 'G130', 'G140', 'G990', 'H001', 'H005', 'H010', 'H020', 'H030', 'H990', 'K001', 'K990', '1001', '1010', '1700', '1710', '1900', '1910', '1920', '1921', '1922', '1923', '1925', '1926', '1990', '9001', '9900', '9990', '9999');
 
 /***SPED FISCAL: CAMPOS DO REGISTRO 0000***/
 /***IGNORAR_FALHA***/
@@ -897,232 +897,299 @@ INSERT INTO `banco_principal`.`sped_leiaute` (`REG`, `BLOCO`, `NIVEL`, `REG_PAI`
 ('G001', 'G', 1, '0000', 67, 'ABERTURA DO BLOCO G', 1, 'REG', 'Texto fixo contendo "G001"', 'C', 4, 'S', NULL, 'O', NULL, '020', NULL),
 ('G001', 'G', 1, '0000', 67, 'ABERTURA DO BLOCO G', 2, 'IND_MOV', '1- Bloco sem dados informados', 'C', 1, 'S', NULL, 'O', NULL, '020', NULL);
 
+/***SPED FISCAL: CAMPOS DO REGISTRO G110***/
+/***IGNORAR_FALHA***/
+INSERT INTO `banco_principal`.`sped_leiaute` (`REG`, `BLOCO`, `NIVEL`, `REG_PAI`, `ORDEM_REG`, `REG_DESCRICAO`, `CAMPO_NUM`, `CAMPO`, `DESCRICAO`, `TIPO`, `TAMANHO`, `TAMANHO_FIXO`, `DECIMAIS`, `OBRIGATORIO`, `OBRIGATORIO_SAIDA`, `COD_VER_INI`, `COD_VER_FIM`) VALUES
+('G110', 'G', 2, 'G001', 68, 'ICMS - ATIVO PERMANENTE - CIAP', 1, 'REG', 'Texto fixo contendo "G110"', 'C', 4, 'S', NULL, 'O', NULL, '020', NULL),
+('G110', 'G', 2, 'G001', 68, 'ICMS - ATIVO PERMANENTE - CIAP', 2, 'DT_INI', 'Data inicial a que a apuração se refere', 'N', 8, 'S', NULL, 'O', NULL, '020', NULL),
+('G110', 'G', 2, 'G001', 68, 'ICMS - ATIVO PERMANENTE - CIAP', 3, 'DT_FIN', 'Data final a que a apuração se refere', 'N', 8, 'S', NULL, 'O', NULL, '020', NULL),
+('G110', 'G', 2, 'G001', 68, 'ICMS - ATIVO PERMANENTE - CIAP', 4, 'SALDO_IN_ICMS', 'Saldo inicial de ICMS do CIAP', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL),
+('G110', 'G', 2, 'G001', 68, 'ICMS - ATIVO PERMANENTE - CIAP', 5, 'SOM_PARC', 'Somatório das parcelas de ICMS passível de apropriação de cada bem', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL),
+('G110', 'G', 2, 'G001', 68, 'ICMS - ATIVO PERMANENTE - CIAP', 6, 'VL_TRIB_EXP', 'Valor do somatório das saídas tributadas e saídas para exportação', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL),
+('G110', 'G', 2, 'G001', 68, 'ICMS - ATIVO PERMANENTE - CIAP', 7, 'VL_TOTAL', 'Valor total de saídas', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL),
+('G110', 'G', 2, 'G001', 68, 'ICMS - ATIVO PERMANENTE - CIAP', 8, 'IND_PER_SAI', 'Índice de participação das saídas tributadas e para exportação no valor total de saídas', 'N', NULL, 'N', 8, 'O', NULL, '020', NULL),
+('G110', 'G', 2, 'G001', 68, 'ICMS - ATIVO PERMANENTE - CIAP', 9, 'ICMS_APROP', 'Valor de ICMS a ser apropriado na apuração do ICMS', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL),
+('G110', 'G', 2, 'G001', 68, 'ICMS - ATIVO PERMANENTE - CIAP', 10, 'SOM_ICMS_OC', 'Valor de outros créditos a ser apropriado na apuração do ICMS', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL);
+
+/***SPED FISCAL: CAMPOS DO REGISTRO G125***/
+/***IGNORAR_FALHA***/
+INSERT INTO `banco_principal`.`sped_leiaute` (`REG`, `BLOCO`, `NIVEL`, `REG_PAI`, `ORDEM_REG`, `REG_DESCRICAO`, `CAMPO_NUM`, `CAMPO`, `DESCRICAO`, `TIPO`, `TAMANHO`, `TAMANHO_FIXO`, `DECIMAIS`, `OBRIGATORIO`, `OBRIGATORIO_SAIDA`, `COD_VER_INI`, `COD_VER_FIM`) VALUES
+('G125', 'G', 3, 'G110', 69, 'MOVIMENTAÇÃO DE BEM OU COMPONENTE DO ATIVO IMOBILIZADO', 1, 'REG', 'Texto fixo contendo "G125"', 'C', 4, 'S', NULL, 'O', NULL, '020', NULL),
+('G125', 'G', 3, 'G110', 69, 'MOVIMENTAÇÃO DE BEM OU COMPONENTE DO ATIVO IMOBILIZADO', 2, 'COD_IND_BEM', 'Código individualizado do bem ou componente', 'C', 60, 'N', NULL, 'O', NULL, '020', NULL),
+('G125', 'G', 3, 'G110', 69, 'MOVIMENTAÇÃO DE BEM OU COMPONENTE DO ATIVO IMOBILIZADO', 3, 'DT_MOV', 'Data da movimentação ou do saldo inicial', 'N', 8, 'S', NULL, 'O', NULL, '020', NULL),
+('G125', 'G', 3, 'G110', 69, 'MOVIMENTAÇÃO DE BEM OU COMPONENTE DO ATIVO IMOBILIZADO', 4, 'TIPO_MOV', 'Tipo de movimentação do bem ou componente', 'C', 2, 'S', NULL, 'O', NULL, '020', NULL),
+('G125', 'G', 3, 'G110', 69, 'MOVIMENTAÇÃO DE BEM OU COMPONENTE DO ATIVO IMOBILIZADO', 5, 'VL_IMOB_ICMS_OP', 'Valor do ICMS da operação própria na entrada', 'N', NULL, 'N', 2, 'OC', NULL, '020', NULL),
+('G125', 'G', 3, 'G110', 69, 'MOVIMENTAÇÃO DE BEM OU COMPONENTE DO ATIVO IMOBILIZADO', 6, 'VL_IMOB_ICMS_ST', 'Valor do ICMS da operação por substituição tributária na entrada', 'N', NULL, 'N', 2, 'OC', NULL, '020', NULL),
+('G125', 'G', 3, 'G110', 69, 'MOVIMENTAÇÃO DE BEM OU COMPONENTE DO ATIVO IMOBILIZADO', 7, 'VL_IMOB_ICMS_FRT', 'Valor do ICMS sobre frete na entrada', 'N', NULL, 'N', 2, 'OC', NULL, '020', NULL),
+('G125', 'G', 3, 'G110', 69, 'MOVIMENTAÇÃO DE BEM OU COMPONENTE DO ATIVO IMOBILIZADO', 8, 'VL_IMOB_ICMS_DIF', 'Valor do ICMS - diferencial de alíquota na entrada', 'N', NULL, 'N', 2, 'OC', NULL, '020', NULL),
+('G125', 'G', 3, 'G110', 69, 'MOVIMENTAÇÃO DE BEM OU COMPONENTE DO ATIVO IMOBILIZADO', 9, 'NUM_PARC', 'Número da parcela do ICMS', 'N', 3, 'N', NULL, 'OC', NULL, '020', NULL),
+('G125', 'G', 3, 'G110', 69, 'MOVIMENTAÇÃO DE BEM OU COMPONENTE DO ATIVO IMOBILIZADO', 10, 'VL_PARC_PASS', 'Valor da parcela de ICMS passível de apropriação', 'N', NULL, 'N', 2, 'OC', NULL, '020', NULL);
+
+/***SPED FISCAL: CAMPOS DO REGISTRO G126***/
+/***IGNORAR_FALHA***/
+INSERT INTO `banco_principal`.`sped_leiaute` (`REG`, `BLOCO`, `NIVEL`, `REG_PAI`, `ORDEM_REG`, `REG_DESCRICAO`, `CAMPO_NUM`, `CAMPO`, `DESCRICAO`, `TIPO`, `TAMANHO`, `TAMANHO_FIXO`, `DECIMAIS`, `OBRIGATORIO`, `OBRIGATORIO_SAIDA`, `COD_VER_INI`, `COD_VER_FIM`) VALUES
+('G126', 'G', 4, 'G125', 70, 'OUTROS CRÉDITOS CIAP', 1, 'REG', 'Texto fixo contendo "G126"', 'C', 4, 'S', NULL, 'O', NULL, '020', NULL),
+('G126', 'G', 4, 'G125', 70, 'OUTROS CRÉDITOS CIAP', 2, 'DT_INI', 'Data inicial do período de apuração', 'N', 8, 'S', NULL, 'O', NULL, '020', NULL),
+('G126', 'G', 4, 'G125', 70, 'OUTROS CRÉDITOS CIAP', 3, 'DT_FIM', 'Data final do período de apuração', 'N', 8, 'S', NULL, 'O', NULL, '020', NULL),
+('G126', 'G', 4, 'G125', 70, 'OUTROS CRÉDITOS CIAP', 4, 'NUM_PARC', 'Número da parcela do ICMS', 'N', 3, 'N', NULL, 'O', NULL, '020', NULL),
+('G126', 'G', 4, 'G125', 70, 'OUTROS CRÉDITOS CIAP', 5, 'VL_PARC_PASS', 'Valor da parcela de ICMS passível de apropriação', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL),
+('G126', 'G', 4, 'G125', 70, 'OUTROS CRÉDITOS CIAP', 6, 'VL_TRIB_OC', 'Valor das saídas tributadas e para exportação no período', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL),
+('G126', 'G', 4, 'G125', 70, 'OUTROS CRÉDITOS CIAP', 7, 'VL_TOTAL', 'Valor total de saídas no período', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL),
+('G126', 'G', 4, 'G125', 70, 'OUTROS CRÉDITOS CIAP', 8, 'IND_PER_SAI', 'Índice de participação das saídas tributadas e para exportação', 'N', NULL, 'N', 8, 'O', NULL, '020', NULL),
+('G126', 'G', 4, 'G125', 70, 'OUTROS CRÉDITOS CIAP', 9, 'VL_PARC_APROP', 'Valor de outros créditos de ICMS a ser apropriado', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL);
+
+/***SPED FISCAL: CAMPOS DO REGISTRO G130***/
+/***IGNORAR_FALHA***/
+INSERT INTO `banco_principal`.`sped_leiaute` (`REG`, `BLOCO`, `NIVEL`, `REG_PAI`, `ORDEM_REG`, `REG_DESCRICAO`, `CAMPO_NUM`, `CAMPO`, `DESCRICAO`, `TIPO`, `TAMANHO`, `TAMANHO_FIXO`, `DECIMAIS`, `OBRIGATORIO`, `OBRIGATORIO_SAIDA`, `COD_VER_INI`, `COD_VER_FIM`) VALUES
+('G130', 'G', 4, 'G125', 71, 'IDENTIFICAÇÃO DO DOCUMENTO FISCAL', 1, 'REG', 'Texto fixo contendo "G130"', 'C', 4, 'S', NULL, 'O', NULL, '020', NULL),
+('G130', 'G', 4, 'G125', 71, 'IDENTIFICAÇÃO DO DOCUMENTO FISCAL', 2, 'IND_EMIT', 'Indicador do emitente do documento fiscal', 'C', 1, 'S', NULL, 'O', NULL, '020', NULL),
+('G130', 'G', 4, 'G125', 71, 'IDENTIFICAÇÃO DO DOCUMENTO FISCAL', 3, 'COD_PART', 'Código do participante', 'C', 60, 'N', NULL, 'O', NULL, '020', NULL),
+('G130', 'G', 4, 'G125', 71, 'IDENTIFICAÇÃO DO DOCUMENTO FISCAL', 4, 'COD_MOD', 'Código do modelo de documento fiscal', 'C', 2, 'S', NULL, 'O', NULL, '020', NULL),
+('G130', 'G', 4, 'G125', 71, 'IDENTIFICAÇÃO DO DOCUMENTO FISCAL', 5, 'SERIE', 'Série do documento fiscal', 'C', 3, 'N', NULL, 'OC', NULL, '020', NULL),
+('G130', 'G', 4, 'G125', 71, 'IDENTIFICAÇÃO DO DOCUMENTO FISCAL', 6, 'NUM_DOC', 'Número de documento fiscal', 'N', 9, 'N', NULL, 'O', NULL, '020', NULL),
+('G130', 'G', 4, 'G125', 71, 'IDENTIFICAÇÃO DO DOCUMENTO FISCAL', 7, 'CHV_NFE_CTE', 'Chave do documento fiscal eletrônico', 'N', 44, 'S', NULL, 'OC', NULL, '020', NULL),
+('G130', 'G', 4, 'G125', 71, 'IDENTIFICAÇÃO DO DOCUMENTO FISCAL', 8, 'DT_DOC', 'Data da emissão do documento fiscal', 'N', 8, 'S', NULL, 'O', NULL, '020', NULL),
+('G130', 'G', 4, 'G125', 71, 'IDENTIFICAÇÃO DO DOCUMENTO FISCAL', 9, 'NUM_DA', 'Número do documento de arrecadação estadual, se houver', 'C', NULL, 'N', NULL, 'OC', NULL, '020', NULL);
+
+/***SPED FISCAL: CAMPOS DO REGISTRO G140***/
+/***IGNORAR_FALHA***/
+INSERT INTO `banco_principal`.`sped_leiaute` (`REG`, `BLOCO`, `NIVEL`, `REG_PAI`, `ORDEM_REG`, `REG_DESCRICAO`, `CAMPO_NUM`, `CAMPO`, `DESCRICAO`, `TIPO`, `TAMANHO`, `TAMANHO_FIXO`, `DECIMAIS`, `OBRIGATORIO`, `OBRIGATORIO_SAIDA`, `COD_VER_INI`, `COD_VER_FIM`) VALUES
+('G140', 'G', 5, 'G130', 72, 'IDENTIFICAÇÃO DO ITEM DO DOCUMENTO FISCAL', 1, 'REG', 'Texto fixo contendo "G140"', 'C', 4, 'S', NULL, 'O', NULL, '020', NULL),
+('G140', 'G', 5, 'G130', 72, 'IDENTIFICAÇÃO DO ITEM DO DOCUMENTO FISCAL', 2, 'NUM_ITEM', 'Número sequencial do item no documento fiscal', 'N', 3, 'N', NULL, 'O', NULL, '020', NULL),
+('G140', 'G', 5, 'G130', 72, 'IDENTIFICAÇÃO DO ITEM DO DOCUMENTO FISCAL', 3, 'COD_ITEM', 'Código correspondente do bem no documento fiscal', 'C', 60, 'N', NULL, 'O', NULL, '020', NULL),
+('G140', 'G', 5, 'G130', 72, 'IDENTIFICAÇÃO DO ITEM DO DOCUMENTO FISCAL', 4, 'QTDE', 'Quantidade do item aplicada no bem', 'N', NULL, 'N', 5, 'O', NULL, '020', NULL),
+('G140', 'G', 5, 'G130', 72, 'IDENTIFICAÇÃO DO ITEM DO DOCUMENTO FISCAL', 5, 'UNID', 'Unidade do item constante no documento fiscal de entrada', 'C', 6, 'N', NULL, 'O', NULL, '020', NULL),
+('G140', 'G', 5, 'G130', 72, 'IDENTIFICAÇÃO DO ITEM DO DOCUMENTO FISCAL', 6, 'VL_ICMS_OP_APLICADO', 'ICMS da operação própria na entrada do item', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL),
+('G140', 'G', 5, 'G130', 72, 'IDENTIFICAÇÃO DO ITEM DO DOCUMENTO FISCAL', 7, 'VL_ICMS_ST_APLICADO', 'ICMS ST na entrada do item', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL),
+('G140', 'G', 5, 'G130', 72, 'IDENTIFICAÇÃO DO ITEM DO DOCUMENTO FISCAL', 8, 'VL_ICMS_FRT_APLICADO', 'ICMS sobre frete na entrada do item', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL),
+('G140', 'G', 5, 'G130', 72, 'IDENTIFICAÇÃO DO ITEM DO DOCUMENTO FISCAL', 9, 'VL_ICMS_DIF_APLICADO', 'ICMS diferencial de alíquota na entrada do item', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL);
+
 /***SPED FISCAL: CAMPOS DO REGISTRO G990***/
 /***IGNORAR_FALHA***/
 INSERT INTO `banco_principal`.`sped_leiaute` (`REG`, `BLOCO`, `NIVEL`, `REG_PAI`, `ORDEM_REG`, `REG_DESCRICAO`, `CAMPO_NUM`, `CAMPO`, `DESCRICAO`, `TIPO`, `TAMANHO`, `TAMANHO_FIXO`, `DECIMAIS`, `OBRIGATORIO`, `OBRIGATORIO_SAIDA`, `COD_VER_INI`, `COD_VER_FIM`) VALUES
-('G990', 'G', 1, '0000', 68, 'ENCERRAMENTO DO BLOCO G', 1, 'REG', 'Texto fixo contendo "G990"', 'C', 4, 'S', NULL, 'O', NULL, '020', NULL),
-('G990', 'G', 1, '0000', 68, 'ENCERRAMENTO DO BLOCO G', 2, 'QTD_LIN_G', 'Quantidade total de linhas do Bloco G', 'N', NULL, 'N', NULL, 'O', NULL, '020', NULL);
+('G990', 'G', 1, '0000', 73, 'ENCERRAMENTO DO BLOCO G', 1, 'REG', 'Texto fixo contendo "G990"', 'C', 4, 'S', NULL, 'O', NULL, '020', NULL),
+('G990', 'G', 1, '0000', 73, 'ENCERRAMENTO DO BLOCO G', 2, 'QTD_LIN_G', 'Quantidade total de linhas do Bloco G', 'N', NULL, 'N', NULL, 'O', NULL, '020', NULL);
 
 /***SPED FISCAL: CAMPOS DO REGISTRO H001***/
 /***IGNORAR_FALHA***/
 INSERT INTO `banco_principal`.`sped_leiaute` (`REG`, `BLOCO`, `NIVEL`, `REG_PAI`, `ORDEM_REG`, `REG_DESCRICAO`, `CAMPO_NUM`, `CAMPO`, `DESCRICAO`, `TIPO`, `TAMANHO`, `TAMANHO_FIXO`, `DECIMAIS`, `OBRIGATORIO`, `OBRIGATORIO_SAIDA`, `COD_VER_INI`, `COD_VER_FIM`) VALUES
-('H001', 'H', 1, '0000', 69, 'ABERTURA DO BLOCO H', 1, 'REG', 'Texto fixo contendo "H001"', 'C', 4, 'N', NULL, 'O', NULL, '020', NULL),
-('H001', 'H', 1, '0000', 69, 'ABERTURA DO BLOCO H', 2, 'IND_MOV', 'Indicador de movimento', 'C', 1, 'S', NULL, 'O', NULL, '020', NULL);
+('H001', 'H', 1, '0000', 74, 'ABERTURA DO BLOCO H', 1, 'REG', 'Texto fixo contendo "H001"', 'C', 4, 'N', NULL, 'O', NULL, '020', NULL),
+('H001', 'H', 1, '0000', 74, 'ABERTURA DO BLOCO H', 2, 'IND_MOV', 'Indicador de movimento', 'C', 1, 'S', NULL, 'O', NULL, '020', NULL);
 
 /***SPED FISCAL: CAMPOS DO REGISTRO H005***/
 /***IGNORAR_FALHA***/
 INSERT INTO `banco_principal`.`sped_leiaute` (`REG`, `BLOCO`, `NIVEL`, `REG_PAI`, `ORDEM_REG`, `REG_DESCRICAO`, `CAMPO_NUM`, `CAMPO`, `DESCRICAO`, `TIPO`, `TAMANHO`, `TAMANHO_FIXO`, `DECIMAIS`, `OBRIGATORIO`, `OBRIGATORIO_SAIDA`, `COD_VER_INI`, `COD_VER_FIM`) VALUES
-('H005', 'H', 2, 'H001', 70, 'TOTAIS DO INVENTÁRIO', 1, 'REG', 'Texto fixo contendo "H005"', 'C', 4, 'N', NULL, 'O', NULL, '020', NULL),
-('H005', 'H', 2, 'H001', 70, 'TOTAIS DO INVENTÁRIO', 2, 'DT_INV', 'Data do inventário', 'N', 8, 'S', NULL, 'O', NULL, '020', NULL),
-('H005', 'H', 2, 'H001', 70, 'TOTAIS DO INVENTÁRIO', 3, 'VL_INV', 'Valor total do estoque', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL),
-('H005', 'H', 2, 'H001', 70, 'TOTAIS DO INVENTÁRIO', 4, 'MOT_INV', 'Informe o motivo do Inventário', 'C', 2, 'S', NULL, 'O', NULL, '020', NULL);
+('H005', 'H', 2, 'H001', 75, 'TOTAIS DO INVENTÁRIO', 1, 'REG', 'Texto fixo contendo "H005"', 'C', 4, 'N', NULL, 'O', NULL, '020', NULL),
+('H005', 'H', 2, 'H001', 75, 'TOTAIS DO INVENTÁRIO', 2, 'DT_INV', 'Data do inventário', 'N', 8, 'S', NULL, 'O', NULL, '020', NULL),
+('H005', 'H', 2, 'H001', 75, 'TOTAIS DO INVENTÁRIO', 3, 'VL_INV', 'Valor total do estoque', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL),
+('H005', 'H', 2, 'H001', 75, 'TOTAIS DO INVENTÁRIO', 4, 'MOT_INV', 'Informe o motivo do Inventário', 'C', 2, 'S', NULL, 'O', NULL, '020', NULL);
 
 /***SPED FISCAL: CAMPOS DO REGISTRO H010***/
 /***IGNORAR_FALHA***/
 INSERT INTO `banco_principal`.`sped_leiaute` (`REG`, `BLOCO`, `NIVEL`, `REG_PAI`, `ORDEM_REG`, `REG_DESCRICAO`, `CAMPO_NUM`, `CAMPO`, `DESCRICAO`, `TIPO`, `TAMANHO`, `TAMANHO_FIXO`, `DECIMAIS`, `OBRIGATORIO`, `OBRIGATORIO_SAIDA`, `COD_VER_INI`, `COD_VER_FIM`) VALUES
-('H010', 'H', 3, 'H005', 71, 'INVENTÁRIO', 1, 'REG', 'Texto fixo contendo "H010"', 'C', 4, 'N', NULL, 'O', NULL, '020', NULL),
-('H010', 'H', 3, 'H005', 71, 'INVENTÁRIO', 2, 'COD_ITEM', 'Código do item (campo 02 do Registro 0200)', 'C', 60, 'N', NULL, 'O', NULL, '020', NULL),
-('H010', 'H', 3, 'H005', 71, 'INVENTÁRIO', 3, 'UNID', 'Unidade do item', 'C', 6, 'N', NULL, 'O', NULL, '020', NULL),
-('H010', 'H', 3, 'H005', 71, 'INVENTÁRIO', 4, 'QTD', 'Quantidade do item', 'N', NULL, 'N', 3, 'O', NULL, '020', NULL),
-('H010', 'H', 3, 'H005', 71, 'INVENTÁRIO', 5, 'VL_UNIT', 'Valor unitário do item', 'N', NULL, 'N', 6, 'O', NULL, '020', NULL),
-('H010', 'H', 3, 'H005', 71, 'INVENTÁRIO', 6, 'VL_ITEM', 'Valor do item', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL),
-('H010', 'H', 3, 'H005', 71, 'INVENTÁRIO', 7, 'IND_PROP', 'Indicador de propriedade/posse do item', 'C', 1, 'S', NULL, 'O', NULL, '020', NULL),
-('H010', 'H', 3, 'H005', 71, 'INVENTÁRIO', 8, 'COD_PART', 'Código do participante (campo 02 do Registro 0150)', 'C', 60, 'N', NULL, 'OC', NULL, '020', NULL),
-('H010', 'H', 3, 'H005', 71, 'INVENTÁRIO', 9, 'TXT_COMPL', 'Descrição complementar.', 'C', NULL, 'N', NULL, 'OC', NULL, '020', NULL),
-('H010', 'H', 3, 'H005', 71, 'INVENTÁRIO', 10, 'COD_CTA', 'Código da conta analítica contábil debitada/creditada', 'C', NULL, 'N', NULL, 'OC', NULL, '020', NULL),
-('H010', 'H', 3, 'H005', 71, 'INVENTÁRIO', 11, 'VL_ITEM_IR', 'Valor do item para efeitos do Imposto de Renda.', 'N', NULL, 'N', 2, 'OC', NULL, '020', NULL);
+('H010', 'H', 3, 'H005', 76, 'INVENTÁRIO', 1, 'REG', 'Texto fixo contendo "H010"', 'C', 4, 'N', NULL, 'O', NULL, '020', NULL),
+('H010', 'H', 3, 'H005', 76, 'INVENTÁRIO', 2, 'COD_ITEM', 'Código do item (campo 02 do Registro 0200)', 'C', 60, 'N', NULL, 'O', NULL, '020', NULL),
+('H010', 'H', 3, 'H005', 76, 'INVENTÁRIO', 3, 'UNID', 'Unidade do item', 'C', 6, 'N', NULL, 'O', NULL, '020', NULL),
+('H010', 'H', 3, 'H005', 76, 'INVENTÁRIO', 4, 'QTD', 'Quantidade do item', 'N', NULL, 'N', 3, 'O', NULL, '020', NULL),
+('H010', 'H', 3, 'H005', 76, 'INVENTÁRIO', 5, 'VL_UNIT', 'Valor unitário do item', 'N', NULL, 'N', 6, 'O', NULL, '020', NULL),
+('H010', 'H', 3, 'H005', 76, 'INVENTÁRIO', 6, 'VL_ITEM', 'Valor do item', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL),
+('H010', 'H', 3, 'H005', 76, 'INVENTÁRIO', 7, 'IND_PROP', 'Indicador de propriedade/posse do item', 'C', 1, 'S', NULL, 'O', NULL, '020', NULL),
+('H010', 'H', 3, 'H005', 76, 'INVENTÁRIO', 8, 'COD_PART', 'Código do participante (campo 02 do Registro 0150)', 'C', 60, 'N', NULL, 'OC', NULL, '020', NULL),
+('H010', 'H', 3, 'H005', 76, 'INVENTÁRIO', 9, 'TXT_COMPL', 'Descrição complementar.', 'C', NULL, 'N', NULL, 'OC', NULL, '020', NULL),
+('H010', 'H', 3, 'H005', 76, 'INVENTÁRIO', 10, 'COD_CTA', 'Código da conta analítica contábil debitada/creditada', 'C', NULL, 'N', NULL, 'OC', NULL, '020', NULL),
+('H010', 'H', 3, 'H005', 76, 'INVENTÁRIO', 11, 'VL_ITEM_IR', 'Valor do item para efeitos do Imposto de Renda.', 'N', NULL, 'N', 2, 'OC', NULL, '020', NULL);
 
 /***SPED FISCAL: CAMPOS DO REGISTRO H020***/
 /***IGNORAR_FALHA***/
 INSERT INTO `banco_principal`.`sped_leiaute` (`REG`, `BLOCO`, `NIVEL`, `REG_PAI`, `ORDEM_REG`, `REG_DESCRICAO`, `CAMPO_NUM`, `CAMPO`, `DESCRICAO`, `TIPO`, `TAMANHO`, `TAMANHO_FIXO`, `DECIMAIS`, `OBRIGATORIO`, `OBRIGATORIO_SAIDA`, `COD_VER_INI`, `COD_VER_FIM`) VALUES
-('H020', 'H', 4, 'H010', 72, 'INFORMAÇÃO COMPLEMENTAR DO INVENTÁRIO', 1, 'REG', 'Texto fixo contendo "H020"', 'C', 4, 'N', NULL, 'O', NULL, '020', NULL),
-('H020', 'H', 4, 'H010', 72, 'INFORMAÇÃO COMPLEMENTAR DO INVENTÁRIO', 2, 'CST_ICMS', 'Código da Situação Tributária referente ao ICMS, conforme a Tabela', 'N', 3, 'S', NULL, 'O', NULL, '020', NULL),
-('H020', 'H', 4, 'H010', 72, 'INFORMAÇÃO COMPLEMENTAR DO INVENTÁRIO', 3, 'BC_ICMS', '', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL),
-('H020', 'H', 4, 'H010', 72, 'INFORMAÇÃO COMPLEMENTAR DO INVENTÁRIO', 4, 'VL_ICMS', '', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL);
+('H020', 'H', 4, 'H010', 77, 'INFORMAÇÃO COMPLEMENTAR DO INVENTÁRIO', 1, 'REG', 'Texto fixo contendo "H020"', 'C', 4, 'N', NULL, 'O', NULL, '020', NULL),
+('H020', 'H', 4, 'H010', 77, 'INFORMAÇÃO COMPLEMENTAR DO INVENTÁRIO', 2, 'CST_ICMS', 'Código da Situação Tributária referente ao ICMS, conforme a Tabela', 'N', 3, 'S', NULL, 'O', NULL, '020', NULL),
+('H020', 'H', 4, 'H010', 77, 'INFORMAÇÃO COMPLEMENTAR DO INVENTÁRIO', 3, 'BC_ICMS', '', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL),
+('H020', 'H', 4, 'H010', 77, 'INFORMAÇÃO COMPLEMENTAR DO INVENTÁRIO', 4, 'VL_ICMS', '', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL);
 
 /***SPED FISCAL: CAMPOS DO REGISTRO H030***/
 /***IGNORAR_FALHA***/
 INSERT INTO `banco_principal`.`sped_leiaute` (`REG`, `BLOCO`, `NIVEL`, `REG_PAI`, `ORDEM_REG`, `REG_DESCRICAO`, `CAMPO_NUM`, `CAMPO`, `DESCRICAO`, `TIPO`, `TAMANHO`, `TAMANHO_FIXO`, `DECIMAIS`, `OBRIGATORIO`, `OBRIGATORIO_SAIDA`, `COD_VER_INI`, `COD_VER_FIM`) VALUES
-('H030', 'H', 4, 'H010', 73, 'INFORMAÇÕES COMPLEMENTARES DO INVENTÁRIO DAS MERCADORIAS SUJEITAS AO REGIME DE SUBSTITUIÇÃO TRIBUTÁRIA', 1, 'REG', 'Texto fixo contendo "H030"', 'C', 4, 'N', NULL, 'O', NULL, '020', NULL),
-('H030', 'H', 4, 'H010', 73, 'INFORMAÇÕES COMPLEMENTARES DO INVENTÁRIO DAS MERCADORIAS SUJEITAS AO REGIME DE SUBSTITUIÇÃO TRIBUTÁRIA', 2, 'VL_ICMS_OP', 'Valor médio unitário do ICMS OP', 'N', NULL, 'N', 6, 'O', NULL, '020', NULL),
-('H030', 'H', 4, 'H010', 73, 'INFORMAÇÕES COMPLEMENTARES DO INVENTÁRIO DAS MERCADORIAS SUJEITAS AO REGIME DE SUBSTITUIÇÃO TRIBUTÁRIA', 3, 'VL_BC_ICMS_ST', 'Valor médio unitário da base de cálculo do ICMS ST', 'N', NULL, 'N', 6, 'O', NULL, '020', NULL),
-('H030', 'H', 4, 'H010', 73, 'INFORMAÇÕES COMPLEMENTARES DO INVENTÁRIO DAS MERCADORIAS SUJEITAS AO REGIME DE SUBSTITUIÇÃO TRIBUTÁRIA', 4, 'VL_ICMS_ST', 'Valor médio unitário do ICMS ST', 'N', NULL, 'N', 6, 'O', NULL, '020', NULL),
-('H030', 'H', 4, 'H010', 73, 'INFORMAÇÕES COMPLEMENTARES DO INVENTÁRIO DAS MERCADORIAS SUJEITAS AO REGIME DE SUBSTITUIÇÃO TRIBUTÁRIA', 5, 'VL_FCP', 'Valor médio unitário do FCP', 'N', NULL, 'N', 6, 'O', NULL, '020', NULL);
+('H030', 'H', 4, 'H010', 78, 'INFORMAÇÕES COMPLEMENTARES DO INVENTÁRIO DAS MERCADORIAS SUJEITAS AO REGIME DE SUBSTITUIÇÃO TRIBUTÁRIA', 1, 'REG', 'Texto fixo contendo "H030"', 'C', 4, 'N', NULL, 'O', NULL, '020', NULL),
+('H030', 'H', 4, 'H010', 78, 'INFORMAÇÕES COMPLEMENTARES DO INVENTÁRIO DAS MERCADORIAS SUJEITAS AO REGIME DE SUBSTITUIÇÃO TRIBUTÁRIA', 2, 'VL_ICMS_OP', 'Valor médio unitário do ICMS OP', 'N', NULL, 'N', 6, 'O', NULL, '020', NULL),
+('H030', 'H', 4, 'H010', 78, 'INFORMAÇÕES COMPLEMENTARES DO INVENTÁRIO DAS MERCADORIAS SUJEITAS AO REGIME DE SUBSTITUIÇÃO TRIBUTÁRIA', 3, 'VL_BC_ICMS_ST', 'Valor médio unitário da base de cálculo do ICMS ST', 'N', NULL, 'N', 6, 'O', NULL, '020', NULL),
+('H030', 'H', 4, 'H010', 78, 'INFORMAÇÕES COMPLEMENTARES DO INVENTÁRIO DAS MERCADORIAS SUJEITAS AO REGIME DE SUBSTITUIÇÃO TRIBUTÁRIA', 4, 'VL_ICMS_ST', 'Valor médio unitário do ICMS ST', 'N', NULL, 'N', 6, 'O', NULL, '020', NULL),
+('H030', 'H', 4, 'H010', 78, 'INFORMAÇÕES COMPLEMENTARES DO INVENTÁRIO DAS MERCADORIAS SUJEITAS AO REGIME DE SUBSTITUIÇÃO TRIBUTÁRIA', 5, 'VL_FCP', 'Valor médio unitário do FCP', 'N', NULL, 'N', 6, 'O', NULL, '020', NULL);
 
 /***SPED FISCAL: CAMPOS DO REGISTRO H990***/
 /***IGNORAR_FALHA***/
 INSERT INTO `banco_principal`.`sped_leiaute` (`REG`, `BLOCO`, `NIVEL`, `REG_PAI`, `ORDEM_REG`, `REG_DESCRICAO`, `CAMPO_NUM`, `CAMPO`, `DESCRICAO`, `TIPO`, `TAMANHO`, `TAMANHO_FIXO`, `DECIMAIS`, `OBRIGATORIO`, `OBRIGATORIO_SAIDA`, `COD_VER_INI`, `COD_VER_FIM`) VALUES
-('H990', 'H', 1, '0000', 74, 'ENCERRAMENTO DO BLOCO H', 1, 'REG', 'Texto fixo contendo "H990"', 'C', 4, 'N', NULL, 'O', NULL, '020', NULL),
-('H990', 'H', 1, '0000', 74, 'ENCERRAMENTO DO BLOCO H', 2, 'QTD_LIN_H', 'Quantidade total de linhas do Bloco H', 'N', NULL, 'N', NULL, 'O', NULL, '020', NULL);
+('H990', 'H', 1, '0000', 79, 'ENCERRAMENTO DO BLOCO H', 1, 'REG', 'Texto fixo contendo "H990"', 'C', 4, 'N', NULL, 'O', NULL, '020', NULL),
+('H990', 'H', 1, '0000', 79, 'ENCERRAMENTO DO BLOCO H', 2, 'QTD_LIN_H', 'Quantidade total de linhas do Bloco H', 'N', NULL, 'N', NULL, 'O', NULL, '020', NULL);
 
 /***SPED FISCAL: CAMPOS DO REGISTRO K001***/
 /***IGNORAR_FALHA***/
 INSERT INTO `banco_principal`.`sped_leiaute` (`REG`, `BLOCO`, `NIVEL`, `REG_PAI`, `ORDEM_REG`, `REG_DESCRICAO`, `CAMPO_NUM`, `CAMPO`, `DESCRICAO`, `TIPO`, `TAMANHO`, `TAMANHO_FIXO`, `DECIMAIS`, `OBRIGATORIO`, `OBRIGATORIO_SAIDA`, `COD_VER_INI`, `COD_VER_FIM`) VALUES
-('K001', 'K', 1, '0000', 75, 'ABERTURA DO BLOCO K', 1, 'REG', 'Texto fixo contendo "K001"', 'C', 4, 'N', NULL, 'O', NULL, '020', NULL),
-('K001', 'K', 1, '0000', 75, 'ABERTURA DO BLOCO K', 2, 'IND_MOV', 'Indicador de movimento', 'C', 1, 'S', NULL, 'O', NULL, '020', NULL);
+('K001', 'K', 1, '0000', 80, 'ABERTURA DO BLOCO K', 1, 'REG', 'Texto fixo contendo "K001"', 'C', 4, 'N', NULL, 'O', NULL, '020', NULL),
+('K001', 'K', 1, '0000', 80, 'ABERTURA DO BLOCO K', 2, 'IND_MOV', 'Indicador de movimento', 'C', 1, 'S', NULL, 'O', NULL, '020', NULL);
 
 /***SPED FISCAL: CAMPOS DO REGISTRO K990***/
 /***IGNORAR_FALHA***/
 INSERT INTO `banco_principal`.`sped_leiaute` (`REG`, `BLOCO`, `NIVEL`, `REG_PAI`, `ORDEM_REG`, `REG_DESCRICAO`, `CAMPO_NUM`, `CAMPO`, `DESCRICAO`, `TIPO`, `TAMANHO`, `TAMANHO_FIXO`, `DECIMAIS`, `OBRIGATORIO`, `OBRIGATORIO_SAIDA`, `COD_VER_INI`, `COD_VER_FIM`) VALUES
-('K990', 'K', 1, '0000', 76, 'ENCERRAMENTO DO BLOCO K', 1, 'REG', 'Texto fixo contendo "K990"', 'C', 4, 'N', NULL, 'O', NULL, '020', NULL),
-('K990', 'K', 1, '0000', 76, 'ENCERRAMENTO DO BLOCO K', 2, 'QTD_LIN_K', 'Quantidade total de linhas do Bloco K', 'N', NULL, 'N', NULL, 'O', NULL, '020', NULL);
+('K990', 'K', 1, '0000', 81, 'ENCERRAMENTO DO BLOCO K', 1, 'REG', 'Texto fixo contendo "K990"', 'C', 4, 'N', NULL, 'O', NULL, '020', NULL),
+('K990', 'K', 1, '0000', 81, 'ENCERRAMENTO DO BLOCO K', 2, 'QTD_LIN_K', 'Quantidade total de linhas do Bloco K', 'N', NULL, 'N', NULL, 'O', NULL, '020', NULL);
 
 /***SPED FISCAL: CAMPOS DO REGISTRO 1001***/
 /***IGNORAR_FALHA***/
 INSERT INTO `banco_principal`.`sped_leiaute` (`REG`, `BLOCO`, `NIVEL`, `REG_PAI`, `ORDEM_REG`, `REG_DESCRICAO`, `CAMPO_NUM`, `CAMPO`, `DESCRICAO`, `TIPO`, `TAMANHO`, `TAMANHO_FIXO`, `DECIMAIS`, `OBRIGATORIO`, `OBRIGATORIO_SAIDA`, `COD_VER_INI`, `COD_VER_FIM`) VALUES
-('1001', '1', 1, '0000', 77, 'ABERTURA DO BLOCO 1', 1, 'REG', 'Texto fixo contendo "1001"', 'C', 4, 'N', NULL, 'O', NULL, '020', NULL),
-('1001', '1', 1, '0000', 77, 'ABERTURA DO BLOCO 1', 2, 'IND_MOV', 'Indicador de movimento', 'N', 1, 'S', NULL, 'O', NULL, '020', NULL);
+('1001', '1', 1, '0000', 82, 'ABERTURA DO BLOCO 1', 1, 'REG', 'Texto fixo contendo "1001"', 'C', 4, 'N', NULL, 'O', NULL, '020', NULL),
+('1001', '1', 1, '0000', 82, 'ABERTURA DO BLOCO 1', 2, 'IND_MOV', 'Indicador de movimento', 'N', 1, 'S', NULL, 'O', NULL, '020', NULL);
 
 /***SPED FISCAL: CAMPOS DO REGISTRO 1010***/
 /***IGNORAR_FALHA***/
 INSERT INTO `banco_principal`.`sped_leiaute` (`REG`, `BLOCO`, `NIVEL`, `REG_PAI`, `ORDEM_REG`, `REG_DESCRICAO`, `CAMPO_NUM`, `CAMPO`, `DESCRICAO`, `TIPO`, `TAMANHO`, `TAMANHO_FIXO`, `DECIMAIS`, `OBRIGATORIO`, `OBRIGATORIO_SAIDA`, `COD_VER_INI`, `COD_VER_FIM`) VALUES
-('1010', '1', 2, '1001', 78, 'OBRIGATORIEDADE DE REGISTROS DO BLOCO 1', 1, 'REG', 'Texto fixo contendo "1010"', 'C', 4, 'S', NULL, 'O', NULL, '020', NULL),
-('1010', '1', 2, '1001', 78, 'OBRIGATORIEDADE DE REGISTROS DO BLOCO 1', 2, 'IND_EXP', 'Reg. 1100 - Ocorreu averbação (conclusão) de exportação', 'C', 1, 'S', NULL, 'O', NULL, '020', NULL),
-('1010', '1', 2, '1001', 78, 'OBRIGATORIEDADE DE REGISTROS DO BLOCO 1', 3, 'IND_CCRF', 'Reg 1200 - Existem informações acerca de créditos de', 'C', 1, 'S', NULL, 'O', NULL, '020', NULL),
-('1010', '1', 2, '1001', 78, 'OBRIGATORIEDADE DE REGISTROS DO BLOCO 1', 4, 'IND_COMB', 'Reg. 1300 - É comércio varejista de combustíveis com', 'C', 1, 'S', NULL, 'O', NULL, '020', NULL),
-('1010', '1', 2, '1001', 78, 'OBRIGATORIEDADE DE REGISTROS DO BLOCO 1', 5, 'IND_USINA', 'Reg. 1390 - Usinas de açúcar e/álcool - O', 'C', 1, 'S', NULL, 'O', NULL, '020', NULL),
-('1010', '1', 2, '1001', 78, 'OBRIGATORIEDADE DE REGISTROS DO BLOCO 1', 6, 'IND_VA', 'Reg 1400 - Sendo o registro obrigatório em sua Unidade', 'C', 1, 'S', NULL, 'O', NULL, '020', NULL),
-('1010', '1', 2, '1001', 78, 'OBRIGATORIEDADE DE REGISTROS DO BLOCO 1', 7, 'IND_EE', 'Reg 1500 - A empresa é distribuidora de energia e ocorreu', 'C', 1, 'S', NULL, 'O', NULL, '020', NULL),
-('1010', '1', 2, '1001', 78, 'OBRIGATORIEDADE DE REGISTROS DO BLOCO 1', 8, 'IND_CART', 'Reg 1601 - Realizou vendas com instrumentos', 'C', 1, 'S', NULL, 'O', NULL, '020', NULL),
-('1010', '1', 2, '1001', 78, 'OBRIGATORIEDADE DE REGISTROS DO BLOCO 1', 9, 'IND_FORM', 'Reg. 1700 - Foram emitidos documentos fiscais em papel', 'C', 1, 'S', NULL, 'O', NULL, '020', NULL),
-('1010', '1', 2, '1001', 78, 'OBRIGATORIEDADE DE REGISTROS DO BLOCO 1', 10, 'IND_AER', 'Reg 1800 - A empresa prestou serviços de transporte aéreo', 'C', 1, 'S', NULL, 'O', NULL, '020', NULL),
-('1010', '1', 2, '1001', 78, 'OBRIGATORIEDADE DE REGISTROS DO BLOCO 1', 11, 'IND_GIAF1', 'Reg. 1960 - Possui informações GIAF1?', 'C', 1, 'S', NULL, 'O', NULL, '020', NULL),
-('1010', '1', 2, '1001', 78, 'OBRIGATORIEDADE DE REGISTROS DO BLOCO 1', 12, 'IND_GIAF3', 'Reg. 1970 - Possui informações GIAF3?', 'C', 1, 'S', NULL, 'O', NULL, '020', NULL),
-('1010', '1', 2, '1001', 78, 'OBRIGATORIEDADE DE REGISTROS DO BLOCO 1', 13, 'IND_GIAF4', 'Reg. 1980 - Possui informações GIAF4?', 'C', 1, 'S', NULL, 'O', NULL, '020', NULL),
-('1010', '1', 2, '1001', 78, 'OBRIGATORIEDADE DE REGISTROS DO BLOCO 1', 14, 'IND_REST_RESSARC', 'Reg. 1250 - Possui informações consolidadas de saldos', 'C', 1, 'S', NULL, 'O', NULL, '020', NULL);
+('1010', '1', 2, '1001', 83, 'OBRIGATORIEDADE DE REGISTROS DO BLOCO 1', 1, 'REG', 'Texto fixo contendo "1010"', 'C', 4, 'S', NULL, 'O', NULL, '020', NULL),
+('1010', '1', 2, '1001', 83, 'OBRIGATORIEDADE DE REGISTROS DO BLOCO 1', 2, 'IND_EXP', 'Reg. 1100 - Ocorreu averbação (conclusão) de exportação', 'C', 1, 'S', NULL, 'O', NULL, '020', NULL),
+('1010', '1', 2, '1001', 83, 'OBRIGATORIEDADE DE REGISTROS DO BLOCO 1', 3, 'IND_CCRF', 'Reg 1200 - Existem informações acerca de créditos de', 'C', 1, 'S', NULL, 'O', NULL, '020', NULL),
+('1010', '1', 2, '1001', 83, 'OBRIGATORIEDADE DE REGISTROS DO BLOCO 1', 4, 'IND_COMB', 'Reg. 1300 - É comércio varejista de combustíveis com', 'C', 1, 'S', NULL, 'O', NULL, '020', NULL),
+('1010', '1', 2, '1001', 83, 'OBRIGATORIEDADE DE REGISTROS DO BLOCO 1', 5, 'IND_USINA', 'Reg. 1390 - Usinas de açúcar e/álcool - O', 'C', 1, 'S', NULL, 'O', NULL, '020', NULL),
+('1010', '1', 2, '1001', 83, 'OBRIGATORIEDADE DE REGISTROS DO BLOCO 1', 6, 'IND_VA', 'Reg 1400 - Sendo o registro obrigatório em sua Unidade', 'C', 1, 'S', NULL, 'O', NULL, '020', NULL),
+('1010', '1', 2, '1001', 83, 'OBRIGATORIEDADE DE REGISTROS DO BLOCO 1', 7, 'IND_EE', 'Reg 1500 - A empresa é distribuidora de energia e ocorreu', 'C', 1, 'S', NULL, 'O', NULL, '020', NULL),
+('1010', '1', 2, '1001', 83, 'OBRIGATORIEDADE DE REGISTROS DO BLOCO 1', 8, 'IND_CART', 'Reg 1601 - Realizou vendas com instrumentos', 'C', 1, 'S', NULL, 'O', NULL, '020', NULL),
+('1010', '1', 2, '1001', 83, 'OBRIGATORIEDADE DE REGISTROS DO BLOCO 1', 9, 'IND_FORM', 'Reg. 1700 - Foram emitidos documentos fiscais em papel', 'C', 1, 'S', NULL, 'O', NULL, '020', NULL),
+('1010', '1', 2, '1001', 83, 'OBRIGATORIEDADE DE REGISTROS DO BLOCO 1', 10, 'IND_AER', 'Reg 1800 - A empresa prestou serviços de transporte aéreo', 'C', 1, 'S', NULL, 'O', NULL, '020', NULL),
+('1010', '1', 2, '1001', 83, 'OBRIGATORIEDADE DE REGISTROS DO BLOCO 1', 11, 'IND_GIAF1', 'Reg. 1960 - Possui informações GIAF1?', 'C', 1, 'S', NULL, 'O', NULL, '020', NULL),
+('1010', '1', 2, '1001', 83, 'OBRIGATORIEDADE DE REGISTROS DO BLOCO 1', 12, 'IND_GIAF3', 'Reg. 1970 - Possui informações GIAF3?', 'C', 1, 'S', NULL, 'O', NULL, '020', NULL),
+('1010', '1', 2, '1001', 83, 'OBRIGATORIEDADE DE REGISTROS DO BLOCO 1', 13, 'IND_GIAF4', 'Reg. 1980 - Possui informações GIAF4?', 'C', 1, 'S', NULL, 'O', NULL, '020', NULL),
+('1010', '1', 2, '1001', 83, 'OBRIGATORIEDADE DE REGISTROS DO BLOCO 1', 14, 'IND_REST_RESSARC', 'Reg. 1250 - Possui informações consolidadas de saldos', 'C', 1, 'S', NULL, 'O', NULL, '020', NULL);
 
 /***SPED FISCAL: CAMPOS DO REGISTRO 1700***/
 /***IGNORAR_FALHA***/
 INSERT INTO `banco_principal`.`sped_leiaute` (`REG`, `BLOCO`, `NIVEL`, `REG_PAI`, `ORDEM_REG`, `REG_DESCRICAO`, `CAMPO_NUM`, `CAMPO`, `DESCRICAO`, `TIPO`, `TAMANHO`, `TAMANHO_FIXO`, `DECIMAIS`, `OBRIGATORIO`, `OBRIGATORIO_SAIDA`, `COD_VER_INI`, `COD_VER_FIM`) VALUES
-('1700', '1', 2, '1001', 79, 'DOCUMENTOS FISCAIS UTILIZADOS', 1, 'REG', 'Texto fixo contendo "1700".', 'C', 4, 'N', NULL, 'O', NULL, '020', NULL),
-('1700', '1', 2, '1001', 79, 'DOCUMENTOS FISCAIS UTILIZADOS', 2, 'COD_DISP', 'Código dispositivo autorizado', 'C', 2, 'S', NULL, 'O', NULL, '020', NULL),
-('1700', '1', 2, '1001', 79, 'DOCUMENTOS FISCAIS UTILIZADOS', 3, 'COD_MOD', 'Código do modelo do dispositivo autorizado, conforme a', 'C', 2, 'S', NULL, 'O', NULL, '020', NULL),
-('1700', '1', 2, '1001', 79, 'DOCUMENTOS FISCAIS UTILIZADOS', 4, 'SER', 'Série do dispositivo autorizado', 'C', 4, 'N', NULL, 'OC', NULL, '020', NULL),
-('1700', '1', 2, '1001', 79, 'DOCUMENTOS FISCAIS UTILIZADOS', 5, 'SUB', 'Subsérie do dispositivo autorizado', 'C', 3, 'N', NULL, 'OC', NULL, '020', NULL),
-('1700', '1', 2, '1001', 79, 'DOCUMENTOS FISCAIS UTILIZADOS', 6, 'NUM_DOC_INI', 'Número do dispositivo autorizado (utilizado) inicial', 'N', 12, 'N', NULL, 'O', NULL, '020', NULL),
-('1700', '1', 2, '1001', 79, 'DOCUMENTOS FISCAIS UTILIZADOS', 7, 'NUM_DOC_FIN', 'Número do dispositivo autorizado (utilizado) final', 'N', 12, 'N', NULL, 'O', NULL, '020', NULL),
-('1700', '1', 2, '1001', 79, 'DOCUMENTOS FISCAIS UTILIZADOS', 8, 'NUM_AUT', 'Número da autorização, conforme dispositivo autorizado', 'N', 60, 'N', NULL, 'O', NULL, '020', NULL);
+('1700', '1', 2, '1001', 84, 'DOCUMENTOS FISCAIS UTILIZADOS', 1, 'REG', 'Texto fixo contendo "1700".', 'C', 4, 'N', NULL, 'O', NULL, '020', NULL),
+('1700', '1', 2, '1001', 84, 'DOCUMENTOS FISCAIS UTILIZADOS', 2, 'COD_DISP', 'Código dispositivo autorizado', 'C', 2, 'S', NULL, 'O', NULL, '020', NULL),
+('1700', '1', 2, '1001', 84, 'DOCUMENTOS FISCAIS UTILIZADOS', 3, 'COD_MOD', 'Código do modelo do dispositivo autorizado, conforme a', 'C', 2, 'S', NULL, 'O', NULL, '020', NULL),
+('1700', '1', 2, '1001', 84, 'DOCUMENTOS FISCAIS UTILIZADOS', 4, 'SER', 'Série do dispositivo autorizado', 'C', 4, 'N', NULL, 'OC', NULL, '020', NULL),
+('1700', '1', 2, '1001', 84, 'DOCUMENTOS FISCAIS UTILIZADOS', 5, 'SUB', 'Subsérie do dispositivo autorizado', 'C', 3, 'N', NULL, 'OC', NULL, '020', NULL),
+('1700', '1', 2, '1001', 84, 'DOCUMENTOS FISCAIS UTILIZADOS', 6, 'NUM_DOC_INI', 'Número do dispositivo autorizado (utilizado) inicial', 'N', 12, 'N', NULL, 'O', NULL, '020', NULL),
+('1700', '1', 2, '1001', 84, 'DOCUMENTOS FISCAIS UTILIZADOS', 7, 'NUM_DOC_FIN', 'Número do dispositivo autorizado (utilizado) final', 'N', 12, 'N', NULL, 'O', NULL, '020', NULL),
+('1700', '1', 2, '1001', 84, 'DOCUMENTOS FISCAIS UTILIZADOS', 8, 'NUM_AUT', 'Número da autorização, conforme dispositivo autorizado', 'N', 60, 'N', NULL, 'O', NULL, '020', NULL);
 
 /***SPED FISCAL: CAMPOS DO REGISTRO 1710***/
 /***IGNORAR_FALHA***/
 INSERT INTO `banco_principal`.`sped_leiaute` (`REG`, `BLOCO`, `NIVEL`, `REG_PAI`, `ORDEM_REG`, `REG_DESCRICAO`, `CAMPO_NUM`, `CAMPO`, `DESCRICAO`, `TIPO`, `TAMANHO`, `TAMANHO_FIXO`, `DECIMAIS`, `OBRIGATORIO`, `OBRIGATORIO_SAIDA`, `COD_VER_INI`, `COD_VER_FIM`) VALUES
-('1710', '1', 3, '1700', 80, 'DOCUMENTOS FISCAIS CANCELADOS/INUTILIZADOS', 1, 'REG', 'Texto fixo contendo "1710".', 'C', 4, 'N', NULL, 'O', NULL, '020', NULL),
-('1710', '1', 3, '1700', 80, 'DOCUMENTOS FISCAIS CANCELADOS/INUTILIZADOS', 2, 'NUM_DOC_INI', 'Número do dispositivo autorizado (inutilizado) inicial', 'N', 12, 'N', NULL, 'O', NULL, '020', NULL),
-('1710', '1', 3, '1700', 80, 'DOCUMENTOS FISCAIS CANCELADOS/INUTILIZADOS', 3, 'NUM_DOC_FIN', 'Número do dispositivo autorizado (inutilizado) final', 'N', 12, 'N', NULL, 'O', NULL, '020', NULL);
+('1710', '1', 3, '1700', 85, 'DOCUMENTOS FISCAIS CANCELADOS/INUTILIZADOS', 1, 'REG', 'Texto fixo contendo "1710".', 'C', 4, 'N', NULL, 'O', NULL, '020', NULL),
+('1710', '1', 3, '1700', 85, 'DOCUMENTOS FISCAIS CANCELADOS/INUTILIZADOS', 2, 'NUM_DOC_INI', 'Número do dispositivo autorizado (inutilizado) inicial', 'N', 12, 'N', NULL, 'O', NULL, '020', NULL),
+('1710', '1', 3, '1700', 85, 'DOCUMENTOS FISCAIS CANCELADOS/INUTILIZADOS', 3, 'NUM_DOC_FIN', 'Número do dispositivo autorizado (inutilizado) final', 'N', 12, 'N', NULL, 'O', NULL, '020', NULL);
 
 /***SPED FISCAL: CAMPOS DO REGISTRO 1900***/
 /***IGNORAR_FALHA***/
 INSERT INTO `banco_principal`.`sped_leiaute` (`REG`, `BLOCO`, `NIVEL`, `REG_PAI`, `ORDEM_REG`, `REG_DESCRICAO`, `CAMPO_NUM`, `CAMPO`, `DESCRICAO`, `TIPO`, `TAMANHO`, `TAMANHO_FIXO`, `DECIMAIS`, `OBRIGATORIO`, `OBRIGATORIO_SAIDA`, `COD_VER_INI`, `COD_VER_FIM`) VALUES
-('1900', '1', 2, '1001', 81, 'INDICADOR DE SUB-APURAÇÃO DO ICMS', 1, 'REG', 'Texto fixo contendo "1900"', 'C', 4, 'N', NULL, 'O', NULL, '020', NULL),
-('1900', '1', 2, '1001', 81, 'INDICADOR DE SUB-APURAÇÃO DO ICMS', 2, 'IND_APUR_ICMS', 'Indicador de outra apuração do ICMS', 'C', 1, 'S', NULL, 'O', NULL, '020', NULL),
-('1900', '1', 2, '1001', 81, 'INDICADOR DE SUB-APURAÇÃO DO ICMS', 3, 'DESCR_COMPL_OUT_APUR', 'Descrição complementar de Outra Apuração do', 'C', NULL, 'N', NULL, 'O', NULL, '020', NULL);
+('1900', '1', 2, '1001', 86, 'INDICADOR DE SUB-APURAÇÃO DO ICMS', 1, 'REG', 'Texto fixo contendo "1900"', 'C', 4, 'N', NULL, 'O', NULL, '020', NULL),
+('1900', '1', 2, '1001', 86, 'INDICADOR DE SUB-APURAÇÃO DO ICMS', 2, 'IND_APUR_ICMS', 'Indicador de outra apuração do ICMS', 'C', 1, 'S', NULL, 'O', NULL, '020', NULL),
+('1900', '1', 2, '1001', 86, 'INDICADOR DE SUB-APURAÇÃO DO ICMS', 3, 'DESCR_COMPL_OUT_APUR', 'Descrição complementar de Outra Apuração do', 'C', NULL, 'N', NULL, 'O', NULL, '020', NULL);
 
 /***SPED FISCAL: CAMPOS DO REGISTRO 1910***/
 /***IGNORAR_FALHA***/
 INSERT INTO `banco_principal`.`sped_leiaute` (`REG`, `BLOCO`, `NIVEL`, `REG_PAI`, `ORDEM_REG`, `REG_DESCRICAO`, `CAMPO_NUM`, `CAMPO`, `DESCRICAO`, `TIPO`, `TAMANHO`, `TAMANHO_FIXO`, `DECIMAIS`, `OBRIGATORIO`, `OBRIGATORIO_SAIDA`, `COD_VER_INI`, `COD_VER_FIM`) VALUES
-('1910', '1', 3, '1900', 82, 'PERÍODO DA SUB-APURAÇÃO DO ICMS', 1, 'REG', 'Texto fixo contendo "1910"', 'C', 4, 'N', NULL, 'O', NULL, '020', NULL),
-('1910', '1', 3, '1900', 82, 'PERÍODO DA SUB-APURAÇÃO DO ICMS', 2, 'DT_INI', 'Data inicial da sub-apuração', 'N', 8, 'S', NULL, 'O', NULL, '020', NULL),
-('1910', '1', 3, '1900', 82, 'PERÍODO DA SUB-APURAÇÃO DO ICMS', 3, 'DT_FIN', 'Data final da sub-apuração', 'N', 8, 'S', NULL, 'O', NULL, '020', NULL);
+('1910', '1', 3, '1900', 87, 'PERÍODO DA SUB-APURAÇÃO DO ICMS', 1, 'REG', 'Texto fixo contendo "1910"', 'C', 4, 'N', NULL, 'O', NULL, '020', NULL),
+('1910', '1', 3, '1900', 87, 'PERÍODO DA SUB-APURAÇÃO DO ICMS', 2, 'DT_INI', 'Data inicial da sub-apuração', 'N', 8, 'S', NULL, 'O', NULL, '020', NULL),
+('1910', '1', 3, '1900', 87, 'PERÍODO DA SUB-APURAÇÃO DO ICMS', 3, 'DT_FIN', 'Data final da sub-apuração', 'N', 8, 'S', NULL, 'O', NULL, '020', NULL);
 
 /***SPED FISCAL: CAMPOS DO REGISTRO 1920***/
 /***IGNORAR_FALHA***/
 INSERT INTO `banco_principal`.`sped_leiaute` (`REG`, `BLOCO`, `NIVEL`, `REG_PAI`, `ORDEM_REG`, `REG_DESCRICAO`, `CAMPO_NUM`, `CAMPO`, `DESCRICAO`, `TIPO`, `TAMANHO`, `TAMANHO_FIXO`, `DECIMAIS`, `OBRIGATORIO`, `OBRIGATORIO_SAIDA`, `COD_VER_INI`, `COD_VER_FIM`) VALUES
-('1920', '1', 4, '1910', 83, 'SUB-APURAÇÃO DO ICMS', 1, 'REG', 'Texto fixo contendo "1920"', 'C', 4, 'N', NULL, 'O', NULL, '020', NULL),
-('1920', '1', 4, '1910', 83, 'SUB-APURAÇÃO DO ICMS', 2, 'VL_TOT_TRANSF_DEBITOS_OA', 'Valor total dos débitos por "Saídas e', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL),
-('1920', '1', 4, '1910', 83, 'SUB-APURAÇÃO DO ICMS', 3, 'VL_TOT_AJ_DEBITOS_OA', 'Valor total de "Ajustes a débito"', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL),
-('1920', '1', 4, '1910', 83, 'SUB-APURAÇÃO DO ICMS', 4, 'VL_ESTORNOS_CRED_OA', 'Valor total de Ajustes "Estornos de', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL),
-('1920', '1', 4, '1910', 83, 'SUB-APURAÇÃO DO ICMS', 5, 'VL_TOT_TRANSF_CREDITOS_OA', 'Valor total dos créditos por "Entradas e', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL),
-('1920', '1', 4, '1910', 83, 'SUB-APURAÇÃO DO ICMS', 6, 'VL_TOT_AJ_CREDITOS_OA', 'Valor total de "Ajustes a crédito"', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL),
-('1920', '1', 4, '1910', 83, 'SUB-APURAÇÃO DO ICMS', 7, 'VL_ESTORNOS_DEB_OA', 'Valor total de Ajustes "Estornos de', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL),
-('1920', '1', 4, '1910', 83, 'SUB-APURAÇÃO DO ICMS', 8, 'VL_SLD_CREDOR_ANT_OA', 'Valor total de "Saldo credor do período', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL),
-('1920', '1', 4, '1910', 83, 'SUB-APURAÇÃO DO ICMS', 9, 'VL_SLD_APURADO_OA', 'Valor do saldo devedor apurado', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL),
-('1920', '1', 4, '1910', 83, 'SUB-APURAÇÃO DO ICMS', 10, 'VL_TOT_DED', 'Valor total de "Deduções"', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL),
-('1920', '1', 4, '1910', 83, 'SUB-APURAÇÃO DO ICMS', 11, 'VL_ICMS_RECOLHER_OA', 'Valor total de "ICMS a recolher (09-10)', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL),
-('1920', '1', 4, '1910', 83, 'SUB-APURAÇÃO DO ICMS', 12, 'VL_SLD_CREDOR_TRANSP_OA', 'Valor total de "Saldo credor a transportar', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL),
-('1920', '1', 4, '1910', 83, 'SUB-APURAÇÃO DO ICMS', 13, 'DEB_ESP_OA', 'Valores recolhidos ou a recolher, extra-', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL);
+('1920', '1', 4, '1910', 88, 'SUB-APURAÇÃO DO ICMS', 1, 'REG', 'Texto fixo contendo "1920"', 'C', 4, 'N', NULL, 'O', NULL, '020', NULL),
+('1920', '1', 4, '1910', 88, 'SUB-APURAÇÃO DO ICMS', 2, 'VL_TOT_TRANSF_DEBITOS_OA', 'Valor total dos débitos por "Saídas e', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL),
+('1920', '1', 4, '1910', 88, 'SUB-APURAÇÃO DO ICMS', 3, 'VL_TOT_AJ_DEBITOS_OA', 'Valor total de "Ajustes a débito"', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL),
+('1920', '1', 4, '1910', 88, 'SUB-APURAÇÃO DO ICMS', 4, 'VL_ESTORNOS_CRED_OA', 'Valor total de Ajustes "Estornos de', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL),
+('1920', '1', 4, '1910', 88, 'SUB-APURAÇÃO DO ICMS', 5, 'VL_TOT_TRANSF_CREDITOS_OA', 'Valor total dos créditos por "Entradas e', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL),
+('1920', '1', 4, '1910', 88, 'SUB-APURAÇÃO DO ICMS', 6, 'VL_TOT_AJ_CREDITOS_OA', 'Valor total de "Ajustes a crédito"', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL),
+('1920', '1', 4, '1910', 88, 'SUB-APURAÇÃO DO ICMS', 7, 'VL_ESTORNOS_DEB_OA', 'Valor total de Ajustes "Estornos de', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL),
+('1920', '1', 4, '1910', 88, 'SUB-APURAÇÃO DO ICMS', 8, 'VL_SLD_CREDOR_ANT_OA', 'Valor total de "Saldo credor do período', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL),
+('1920', '1', 4, '1910', 88, 'SUB-APURAÇÃO DO ICMS', 9, 'VL_SLD_APURADO_OA', 'Valor do saldo devedor apurado', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL),
+('1920', '1', 4, '1910', 88, 'SUB-APURAÇÃO DO ICMS', 10, 'VL_TOT_DED', 'Valor total de "Deduções"', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL),
+('1920', '1', 4, '1910', 88, 'SUB-APURAÇÃO DO ICMS', 11, 'VL_ICMS_RECOLHER_OA', 'Valor total de "ICMS a recolher (09-10)', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL),
+('1920', '1', 4, '1910', 88, 'SUB-APURAÇÃO DO ICMS', 12, 'VL_SLD_CREDOR_TRANSP_OA', 'Valor total de "Saldo credor a transportar', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL),
+('1920', '1', 4, '1910', 88, 'SUB-APURAÇÃO DO ICMS', 13, 'DEB_ESP_OA', 'Valores recolhidos ou a recolher, extra-', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL);
 
 /***SPED FISCAL: CAMPOS DO REGISTRO 1921***/
 /***IGNORAR_FALHA***/
 INSERT INTO `banco_principal`.`sped_leiaute` (`REG`, `BLOCO`, `NIVEL`, `REG_PAI`, `ORDEM_REG`, `REG_DESCRICAO`, `CAMPO_NUM`, `CAMPO`, `DESCRICAO`, `TIPO`, `TAMANHO`, `TAMANHO_FIXO`, `DECIMAIS`, `OBRIGATORIO`, `OBRIGATORIO_SAIDA`, `COD_VER_INI`, `COD_VER_FIM`) VALUES
-('1921', '1', 5, '1920', 84, 'AJUSTE/BENEFÍCIO/INCENTIVO DA SUB-APURAÇÃO DO ICMS', 1, 'REG', 'Texto fixo contendo "1921"', 'C', 4, 'N', NULL, 'O', NULL, '020', NULL),
-('1921', '1', 5, '1920', 84, 'AJUSTE/BENEFÍCIO/INCENTIVO DA SUB-APURAÇÃO DO ICMS', 2, 'COD_AJ_APUR', 'Código do ajuste da SUB-APURAÇÃO e dedução,', 'C', 8, 'S', NULL, 'O', NULL, '020', NULL),
-('1921', '1', 5, '1920', 84, 'AJUSTE/BENEFÍCIO/INCENTIVO DA SUB-APURAÇÃO DO ICMS', 3, 'DESCR_COMPL_AJ', 'Descrição complementar do ajuste da apuração.', 'C', NULL, 'N', NULL, 'OC', NULL, '020', NULL),
-('1921', '1', 5, '1920', 84, 'AJUSTE/BENEFÍCIO/INCENTIVO DA SUB-APURAÇÃO DO ICMS', 4, 'VL_AJ_APUR', 'Valor do ajuste da apuração', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL),
-('1921', '1', 5, '1920', 84, 'AJUSTE/BENEFÍCIO/INCENTIVO DA SUB-APURAÇÃO DO ICMS', 5, 'IND_BENEFICIO', 'Indicador de benefício fiscal (repercussão econômica, art. 385, V, da LC 214/2025)', 'N', 1, 'N', NULL, 'O', NULL, '021', NULL);
+('1921', '1', 5, '1920', 89, 'AJUSTE/BENEFÍCIO/INCENTIVO DA SUB-APURAÇÃO DO ICMS', 1, 'REG', 'Texto fixo contendo "1921"', 'C', 4, 'N', NULL, 'O', NULL, '020', NULL),
+('1921', '1', 5, '1920', 89, 'AJUSTE/BENEFÍCIO/INCENTIVO DA SUB-APURAÇÃO DO ICMS', 2, 'COD_AJ_APUR', 'Código do ajuste da SUB-APURAÇÃO e dedução,', 'C', 8, 'S', NULL, 'O', NULL, '020', NULL),
+('1921', '1', 5, '1920', 89, 'AJUSTE/BENEFÍCIO/INCENTIVO DA SUB-APURAÇÃO DO ICMS', 3, 'DESCR_COMPL_AJ', 'Descrição complementar do ajuste da apuração.', 'C', NULL, 'N', NULL, 'OC', NULL, '020', NULL),
+('1921', '1', 5, '1920', 89, 'AJUSTE/BENEFÍCIO/INCENTIVO DA SUB-APURAÇÃO DO ICMS', 4, 'VL_AJ_APUR', 'Valor do ajuste da apuração', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL),
+('1921', '1', 5, '1920', 89, 'AJUSTE/BENEFÍCIO/INCENTIVO DA SUB-APURAÇÃO DO ICMS', 5, 'IND_BENEFICIO', 'Indicador de benefício fiscal (repercussão econômica, art. 385, V, da LC 214/2025)', 'N', 1, 'N', NULL, 'O', NULL, '021', NULL);
 
 /***SPED FISCAL: CAMPOS DO REGISTRO 1922***/
 /***IGNORAR_FALHA***/
 INSERT INTO `banco_principal`.`sped_leiaute` (`REG`, `BLOCO`, `NIVEL`, `REG_PAI`, `ORDEM_REG`, `REG_DESCRICAO`, `CAMPO_NUM`, `CAMPO`, `DESCRICAO`, `TIPO`, `TAMANHO`, `TAMANHO_FIXO`, `DECIMAIS`, `OBRIGATORIO`, `OBRIGATORIO_SAIDA`, `COD_VER_INI`, `COD_VER_FIM`) VALUES
-('1922', '1', 6, '1921', 85, 'INFORMAÇÕES ADICIONAIS DOS AJUSTES DA SUB-APURAÇÃO DO ICMS', 1, 'REG', 'Texto fixo contendo "1922"', 'C', 4, 'N', NULL, 'O', NULL, '020', NULL),
-('1922', '1', 6, '1921', 85, 'INFORMAÇÕES ADICIONAIS DOS AJUSTES DA SUB-APURAÇÃO DO ICMS', 2, 'NUM_DA', 'Número do documento de arrecadação estadual, se houver', 'C', NULL, 'N', NULL, 'OC', NULL, '020', NULL),
-('1922', '1', 6, '1921', 85, 'INFORMAÇÕES ADICIONAIS DOS AJUSTES DA SUB-APURAÇÃO DO ICMS', 3, 'NUM_PROC', 'Número do processo ao qual o ajuste está vinculado, se houver', 'C', 60, 'N', NULL, 'OC', NULL, '020', NULL),
-('1922', '1', 6, '1921', 85, 'INFORMAÇÕES ADICIONAIS DOS AJUSTES DA SUB-APURAÇÃO DO ICMS', 4, 'IND_PROC', 'Indicador da origem do processo', 'C', 1, 'S', NULL, 'OC', NULL, '020', NULL),
-('1922', '1', 6, '1921', 85, 'INFORMAÇÕES ADICIONAIS DOS AJUSTES DA SUB-APURAÇÃO DO ICMS', 5, 'PROC', 'Descrição resumida do processo que embasou o lançamento', 'C', NULL, 'N', NULL, 'OC', NULL, '020', NULL),
-('1922', '1', 6, '1921', 85, 'INFORMAÇÕES ADICIONAIS DOS AJUSTES DA SUB-APURAÇÃO DO ICMS', 6, 'TXT_COMPL', 'Descrição complementar', 'C', NULL, 'N', NULL, 'OC', NULL, '020', NULL);
+('1922', '1', 6, '1921', 90, 'INFORMAÇÕES ADICIONAIS DOS AJUSTES DA SUB-APURAÇÃO DO ICMS', 1, 'REG', 'Texto fixo contendo "1922"', 'C', 4, 'N', NULL, 'O', NULL, '020', NULL),
+('1922', '1', 6, '1921', 90, 'INFORMAÇÕES ADICIONAIS DOS AJUSTES DA SUB-APURAÇÃO DO ICMS', 2, 'NUM_DA', 'Número do documento de arrecadação estadual, se houver', 'C', NULL, 'N', NULL, 'OC', NULL, '020', NULL),
+('1922', '1', 6, '1921', 90, 'INFORMAÇÕES ADICIONAIS DOS AJUSTES DA SUB-APURAÇÃO DO ICMS', 3, 'NUM_PROC', 'Número do processo ao qual o ajuste está vinculado, se houver', 'C', 60, 'N', NULL, 'OC', NULL, '020', NULL),
+('1922', '1', 6, '1921', 90, 'INFORMAÇÕES ADICIONAIS DOS AJUSTES DA SUB-APURAÇÃO DO ICMS', 4, 'IND_PROC', 'Indicador da origem do processo', 'C', 1, 'S', NULL, 'OC', NULL, '020', NULL),
+('1922', '1', 6, '1921', 90, 'INFORMAÇÕES ADICIONAIS DOS AJUSTES DA SUB-APURAÇÃO DO ICMS', 5, 'PROC', 'Descrição resumida do processo que embasou o lançamento', 'C', NULL, 'N', NULL, 'OC', NULL, '020', NULL),
+('1922', '1', 6, '1921', 90, 'INFORMAÇÕES ADICIONAIS DOS AJUSTES DA SUB-APURAÇÃO DO ICMS', 6, 'TXT_COMPL', 'Descrição complementar', 'C', NULL, 'N', NULL, 'OC', NULL, '020', NULL);
 
 /***SPED FISCAL: CAMPOS DO REGISTRO 1923***/
 /***IGNORAR_FALHA***/
 INSERT INTO `banco_principal`.`sped_leiaute` (`REG`, `BLOCO`, `NIVEL`, `REG_PAI`, `ORDEM_REG`, `REG_DESCRICAO`, `CAMPO_NUM`, `CAMPO`, `DESCRICAO`, `TIPO`, `TAMANHO`, `TAMANHO_FIXO`, `DECIMAIS`, `OBRIGATORIO`, `OBRIGATORIO_SAIDA`, `COD_VER_INI`, `COD_VER_FIM`) VALUES
-('1923', '1', 6, '1921', 86, 'INFORMAÇÕES ADICIONAIS DOS AJUSTES DA SUB-APURAÇÃO DO ICMS - IDENTIFICAÇÃO DOS DOCUMENTOS FISCAIS', 1, 'REG', 'Texto fixo contendo "1923"', 'C', 4, 'N', NULL, 'O', NULL, '020', NULL),
-('1923', '1', 6, '1921', 86, 'INFORMAÇÕES ADICIONAIS DOS AJUSTES DA SUB-APURAÇÃO DO ICMS - IDENTIFICAÇÃO DOS DOCUMENTOS FISCAIS', 2, 'COD_PART', 'Código do participante (campo 02 do Registro 0150)', 'C', 60, 'N', NULL, 'O', NULL, '020', NULL),
-('1923', '1', 6, '1921', 86, 'INFORMAÇÕES ADICIONAIS DOS AJUSTES DA SUB-APURAÇÃO DO ICMS - IDENTIFICAÇÃO DOS DOCUMENTOS FISCAIS', 3, 'COD_MOD', 'Código do modelo do documento fiscal, conforme a Tabela 4.1.1', 'C', 2, 'S', NULL, 'O', NULL, '020', NULL),
-('1923', '1', 6, '1921', 86, 'INFORMAÇÕES ADICIONAIS DOS AJUSTES DA SUB-APURAÇÃO DO ICMS - IDENTIFICAÇÃO DOS DOCUMENTOS FISCAIS', 4, 'SER', 'Série do documento fiscal', 'C', 4, 'N', NULL, 'OC', NULL, '020', NULL),
-('1923', '1', 6, '1921', 86, 'INFORMAÇÕES ADICIONAIS DOS AJUSTES DA SUB-APURAÇÃO DO ICMS - IDENTIFICAÇÃO DOS DOCUMENTOS FISCAIS', 5, 'SUB', 'Subsérie do documento fiscal', 'N', 3, 'N', NULL, 'OC', NULL, '020', NULL),
-('1923', '1', 6, '1921', 86, 'INFORMAÇÕES ADICIONAIS DOS AJUSTES DA SUB-APURAÇÃO DO ICMS - IDENTIFICAÇÃO DOS DOCUMENTOS FISCAIS', 6, 'NUM_DOC', 'Número do documento fiscal', 'N', 9, 'N', NULL, 'O', NULL, '020', NULL),
-('1923', '1', 6, '1921', 86, 'INFORMAÇÕES ADICIONAIS DOS AJUSTES DA SUB-APURAÇÃO DO ICMS - IDENTIFICAÇÃO DOS DOCUMENTOS FISCAIS', 7, 'DT_DOC', 'Data da emissão do documento fiscal', 'N', 8, 'S', NULL, 'O', NULL, '020', NULL),
-('1923', '1', 6, '1921', 86, 'INFORMAÇÕES ADICIONAIS DOS AJUSTES DA SUB-APURAÇÃO DO ICMS - IDENTIFICAÇÃO DOS DOCUMENTOS FISCAIS', 8, 'COD_ITEM', 'Código do item (campo 02 do Registro 0200)', 'C', 60, 'N', NULL, 'OC', NULL, '020', NULL),
-('1923', '1', 6, '1921', 86, 'INFORMAÇÕES ADICIONAIS DOS AJUSTES DA SUB-APURAÇÃO DO ICMS - IDENTIFICAÇÃO DOS DOCUMENTOS FISCAIS', 9, 'VL_AJ_ITEM', 'Valor do ajuste para a operação/item', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL),
-('1923', '1', 6, '1921', 86, 'INFORMAÇÕES ADICIONAIS DOS AJUSTES DA SUB-APURAÇÃO DO ICMS - IDENTIFICAÇÃO DOS DOCUMENTOS FISCAIS', 10, 'CHV_DOCE', 'e Chave do Documento Eletrônico', 'C', 44, 'S', NULL, 'OC', NULL, '020', NULL);
+('1923', '1', 6, '1921', 91, 'INFORMAÇÕES ADICIONAIS DOS AJUSTES DA SUB-APURAÇÃO DO ICMS - IDENTIFICAÇÃO DOS DOCUMENTOS FISCAIS', 1, 'REG', 'Texto fixo contendo "1923"', 'C', 4, 'N', NULL, 'O', NULL, '020', NULL),
+('1923', '1', 6, '1921', 91, 'INFORMAÇÕES ADICIONAIS DOS AJUSTES DA SUB-APURAÇÃO DO ICMS - IDENTIFICAÇÃO DOS DOCUMENTOS FISCAIS', 2, 'COD_PART', 'Código do participante (campo 02 do Registro 0150)', 'C', 60, 'N', NULL, 'O', NULL, '020', NULL),
+('1923', '1', 6, '1921', 91, 'INFORMAÇÕES ADICIONAIS DOS AJUSTES DA SUB-APURAÇÃO DO ICMS - IDENTIFICAÇÃO DOS DOCUMENTOS FISCAIS', 3, 'COD_MOD', 'Código do modelo do documento fiscal, conforme a Tabela 4.1.1', 'C', 2, 'S', NULL, 'O', NULL, '020', NULL),
+('1923', '1', 6, '1921', 91, 'INFORMAÇÕES ADICIONAIS DOS AJUSTES DA SUB-APURAÇÃO DO ICMS - IDENTIFICAÇÃO DOS DOCUMENTOS FISCAIS', 4, 'SER', 'Série do documento fiscal', 'C', 4, 'N', NULL, 'OC', NULL, '020', NULL),
+('1923', '1', 6, '1921', 91, 'INFORMAÇÕES ADICIONAIS DOS AJUSTES DA SUB-APURAÇÃO DO ICMS - IDENTIFICAÇÃO DOS DOCUMENTOS FISCAIS', 5, 'SUB', 'Subsérie do documento fiscal', 'N', 3, 'N', NULL, 'OC', NULL, '020', NULL),
+('1923', '1', 6, '1921', 91, 'INFORMAÇÕES ADICIONAIS DOS AJUSTES DA SUB-APURAÇÃO DO ICMS - IDENTIFICAÇÃO DOS DOCUMENTOS FISCAIS', 6, 'NUM_DOC', 'Número do documento fiscal', 'N', 9, 'N', NULL, 'O', NULL, '020', NULL),
+('1923', '1', 6, '1921', 91, 'INFORMAÇÕES ADICIONAIS DOS AJUSTES DA SUB-APURAÇÃO DO ICMS - IDENTIFICAÇÃO DOS DOCUMENTOS FISCAIS', 7, 'DT_DOC', 'Data da emissão do documento fiscal', 'N', 8, 'S', NULL, 'O', NULL, '020', NULL),
+('1923', '1', 6, '1921', 91, 'INFORMAÇÕES ADICIONAIS DOS AJUSTES DA SUB-APURAÇÃO DO ICMS - IDENTIFICAÇÃO DOS DOCUMENTOS FISCAIS', 8, 'COD_ITEM', 'Código do item (campo 02 do Registro 0200)', 'C', 60, 'N', NULL, 'OC', NULL, '020', NULL),
+('1923', '1', 6, '1921', 91, 'INFORMAÇÕES ADICIONAIS DOS AJUSTES DA SUB-APURAÇÃO DO ICMS - IDENTIFICAÇÃO DOS DOCUMENTOS FISCAIS', 9, 'VL_AJ_ITEM', 'Valor do ajuste para a operação/item', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL),
+('1923', '1', 6, '1921', 91, 'INFORMAÇÕES ADICIONAIS DOS AJUSTES DA SUB-APURAÇÃO DO ICMS - IDENTIFICAÇÃO DOS DOCUMENTOS FISCAIS', 10, 'CHV_DOCE', 'e Chave do Documento Eletrônico', 'C', 44, 'S', NULL, 'OC', NULL, '020', NULL);
 
 /***SPED FISCAL: CAMPOS DO REGISTRO 1925***/
 /***IGNORAR_FALHA***/
 INSERT INTO `banco_principal`.`sped_leiaute` (`REG`, `BLOCO`, `NIVEL`, `REG_PAI`, `ORDEM_REG`, `REG_DESCRICAO`, `CAMPO_NUM`, `CAMPO`, `DESCRICAO`, `TIPO`, `TAMANHO`, `TAMANHO_FIXO`, `DECIMAIS`, `OBRIGATORIO`, `OBRIGATORIO_SAIDA`, `COD_VER_INI`, `COD_VER_FIM`) VALUES
-('1925', '1', 5, '1920', 87, 'INFORMAÇÕES ADICIONAIS DA SUB-APURAÇÃO - VALORES DECLARATÓRIOS', 1, 'REG', 'Texto fixo contendo "1925"', 'C', 4, 'N', NULL, 'O', NULL, '020', NULL),
-('1925', '1', 5, '1920', 87, 'INFORMAÇÕES ADICIONAIS DA SUB-APURAÇÃO - VALORES DECLARATÓRIOS', 2, 'COD_INF_ADIC', 'Código da informação adicional conforme tabela a ser', 'C', 8, 'S', NULL, 'O', NULL, '020', NULL),
-('1925', '1', 5, '1920', 87, 'INFORMAÇÕES ADICIONAIS DA SUB-APURAÇÃO - VALORES DECLARATÓRIOS', 3, 'VL_INF_ADIC', 'Valor referente à informação adicional', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL),
-('1925', '1', 5, '1920', 87, 'INFORMAÇÕES ADICIONAIS DA SUB-APURAÇÃO - VALORES DECLARATÓRIOS', 4, 'DESCR_COMPL_AJ', 'Descrição complementar do ajuste', 'C', NULL, 'N', NULL, 'OC', NULL, '020', NULL);
+('1925', '1', 5, '1920', 92, 'INFORMAÇÕES ADICIONAIS DA SUB-APURAÇÃO - VALORES DECLARATÓRIOS', 1, 'REG', 'Texto fixo contendo "1925"', 'C', 4, 'N', NULL, 'O', NULL, '020', NULL),
+('1925', '1', 5, '1920', 92, 'INFORMAÇÕES ADICIONAIS DA SUB-APURAÇÃO - VALORES DECLARATÓRIOS', 2, 'COD_INF_ADIC', 'Código da informação adicional conforme tabela a ser', 'C', 8, 'S', NULL, 'O', NULL, '020', NULL),
+('1925', '1', 5, '1920', 92, 'INFORMAÇÕES ADICIONAIS DA SUB-APURAÇÃO - VALORES DECLARATÓRIOS', 3, 'VL_INF_ADIC', 'Valor referente à informação adicional', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL),
+('1925', '1', 5, '1920', 92, 'INFORMAÇÕES ADICIONAIS DA SUB-APURAÇÃO - VALORES DECLARATÓRIOS', 4, 'DESCR_COMPL_AJ', 'Descrição complementar do ajuste', 'C', NULL, 'N', NULL, 'OC', NULL, '020', NULL);
 
 /***SPED FISCAL: CAMPOS DO REGISTRO 1926***/
 /***IGNORAR_FALHA***/
 INSERT INTO `banco_principal`.`sped_leiaute` (`REG`, `BLOCO`, `NIVEL`, `REG_PAI`, `ORDEM_REG`, `REG_DESCRICAO`, `CAMPO_NUM`, `CAMPO`, `DESCRICAO`, `TIPO`, `TAMANHO`, `TAMANHO_FIXO`, `DECIMAIS`, `OBRIGATORIO`, `OBRIGATORIO_SAIDA`, `COD_VER_INI`, `COD_VER_FIM`) VALUES
-('1926', '1', 5, '1920', 88, 'OBRIGAÇÕES DO ICMS A RECOLHER - OPERAÇÕES REFERENTES À SUB-APURAÇÃO', 1, 'REG', 'Texto fixo contendo "1926"', 'C', 4, 'N', NULL, 'O', NULL, '020', NULL),
-('1926', '1', 5, '1920', 88, 'OBRIGAÇÕES DO ICMS A RECOLHER - OPERAÇÕES REFERENTES À SUB-APURAÇÃO', 2, 'COD_OR', 'Código da obrigação a recolher, conforme a Tabela 5.4', 'C', 3, 'S', NULL, 'O', NULL, '020', NULL),
-('1926', '1', 5, '1920', 88, 'OBRIGAÇÕES DO ICMS A RECOLHER - OPERAÇÕES REFERENTES À SUB-APURAÇÃO', 3, 'VL_OR', 'Valor da obrigação a recolher', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL),
-('1926', '1', 5, '1920', 88, 'OBRIGAÇÕES DO ICMS A RECOLHER - OPERAÇÕES REFERENTES À SUB-APURAÇÃO', 4, 'DT_VCTO', 'Data de vencimento da obrigação', 'N', 8, 'S', NULL, 'O', NULL, '020', NULL),
-('1926', '1', 5, '1920', 88, 'OBRIGAÇÕES DO ICMS A RECOLHER - OPERAÇÕES REFERENTES À SUB-APURAÇÃO', 5, 'COD_REC', 'Código de receita referente à obrigação, próprio da', 'C', NULL, 'N', NULL, 'O', NULL, '020', NULL),
-('1926', '1', 5, '1920', 88, 'OBRIGAÇÕES DO ICMS A RECOLHER - OPERAÇÕES REFERENTES À SUB-APURAÇÃO', 6, 'NUM_PROC', 'Número do processo ou auto de infração ao qual a', 'C', 60, 'N', NULL, 'OC', NULL, '020', NULL),
-('1926', '1', 5, '1920', 88, 'OBRIGAÇÕES DO ICMS A RECOLHER - OPERAÇÕES REFERENTES À SUB-APURAÇÃO', 7, 'IND_PROC', 'Indicador da origem do processo', 'C', 1, 'S', NULL, 'OC', NULL, '020', NULL),
-('1926', '1', 5, '1920', 88, 'OBRIGAÇÕES DO ICMS A RECOLHER - OPERAÇÕES REFERENTES À SUB-APURAÇÃO', 8, 'PROC', 'Descrição resumida do processo que embasou o', 'C', NULL, 'N', NULL, 'OC', NULL, '020', NULL),
-('1926', '1', 5, '1920', 88, 'OBRIGAÇÕES DO ICMS A RECOLHER - OPERAÇÕES REFERENTES À SUB-APURAÇÃO', 9, 'TXT_COMPL', 'Descrição complementar das obrigações a recolher.', 'C', NULL, 'N', NULL, 'OC', NULL, '020', NULL),
-('1926', '1', 5, '1920', 88, 'OBRIGAÇÕES DO ICMS A RECOLHER - OPERAÇÕES REFERENTES À SUB-APURAÇÃO', 10, 'MES_REF', '* Informe o mês de referência no formato "mmaaaa"', 'N', 6, 'S', NULL, 'O', NULL, '020', NULL);
+('1926', '1', 5, '1920', 93, 'OBRIGAÇÕES DO ICMS A RECOLHER - OPERAÇÕES REFERENTES À SUB-APURAÇÃO', 1, 'REG', 'Texto fixo contendo "1926"', 'C', 4, 'N', NULL, 'O', NULL, '020', NULL),
+('1926', '1', 5, '1920', 93, 'OBRIGAÇÕES DO ICMS A RECOLHER - OPERAÇÕES REFERENTES À SUB-APURAÇÃO', 2, 'COD_OR', 'Código da obrigação a recolher, conforme a Tabela 5.4', 'C', 3, 'S', NULL, 'O', NULL, '020', NULL),
+('1926', '1', 5, '1920', 93, 'OBRIGAÇÕES DO ICMS A RECOLHER - OPERAÇÕES REFERENTES À SUB-APURAÇÃO', 3, 'VL_OR', 'Valor da obrigação a recolher', 'N', NULL, 'N', 2, 'O', NULL, '020', NULL),
+('1926', '1', 5, '1920', 93, 'OBRIGAÇÕES DO ICMS A RECOLHER - OPERAÇÕES REFERENTES À SUB-APURAÇÃO', 4, 'DT_VCTO', 'Data de vencimento da obrigação', 'N', 8, 'S', NULL, 'O', NULL, '020', NULL),
+('1926', '1', 5, '1920', 93, 'OBRIGAÇÕES DO ICMS A RECOLHER - OPERAÇÕES REFERENTES À SUB-APURAÇÃO', 5, 'COD_REC', 'Código de receita referente à obrigação, próprio da', 'C', NULL, 'N', NULL, 'O', NULL, '020', NULL),
+('1926', '1', 5, '1920', 93, 'OBRIGAÇÕES DO ICMS A RECOLHER - OPERAÇÕES REFERENTES À SUB-APURAÇÃO', 6, 'NUM_PROC', 'Número do processo ou auto de infração ao qual a', 'C', 60, 'N', NULL, 'OC', NULL, '020', NULL),
+('1926', '1', 5, '1920', 93, 'OBRIGAÇÕES DO ICMS A RECOLHER - OPERAÇÕES REFERENTES À SUB-APURAÇÃO', 7, 'IND_PROC', 'Indicador da origem do processo', 'C', 1, 'S', NULL, 'OC', NULL, '020', NULL),
+('1926', '1', 5, '1920', 93, 'OBRIGAÇÕES DO ICMS A RECOLHER - OPERAÇÕES REFERENTES À SUB-APURAÇÃO', 8, 'PROC', 'Descrição resumida do processo que embasou o', 'C', NULL, 'N', NULL, 'OC', NULL, '020', NULL),
+('1926', '1', 5, '1920', 93, 'OBRIGAÇÕES DO ICMS A RECOLHER - OPERAÇÕES REFERENTES À SUB-APURAÇÃO', 9, 'TXT_COMPL', 'Descrição complementar das obrigações a recolher.', 'C', NULL, 'N', NULL, 'OC', NULL, '020', NULL),
+('1926', '1', 5, '1920', 93, 'OBRIGAÇÕES DO ICMS A RECOLHER - OPERAÇÕES REFERENTES À SUB-APURAÇÃO', 10, 'MES_REF', '* Informe o mês de referência no formato "mmaaaa"', 'N', 6, 'S', NULL, 'O', NULL, '020', NULL);
 
 /***SPED FISCAL: CAMPOS DO REGISTRO 1990***/
 /***IGNORAR_FALHA***/
 INSERT INTO `banco_principal`.`sped_leiaute` (`REG`, `BLOCO`, `NIVEL`, `REG_PAI`, `ORDEM_REG`, `REG_DESCRICAO`, `CAMPO_NUM`, `CAMPO`, `DESCRICAO`, `TIPO`, `TAMANHO`, `TAMANHO_FIXO`, `DECIMAIS`, `OBRIGATORIO`, `OBRIGATORIO_SAIDA`, `COD_VER_INI`, `COD_VER_FIM`) VALUES
-('1990', '1', 1, '0000', 89, 'ENCERRAMENTO DO BLOCO 1', 1, 'REG', 'Texto fixo contendo "1990"', 'C', 4, 'N', NULL, 'O', NULL, '020', NULL),
-('1990', '1', 1, '0000', 89, 'ENCERRAMENTO DO BLOCO 1', 2, 'QTD_LIN_1', 'Quantidade total de linhas do Bloco 1', 'N', NULL, 'N', NULL, 'O', NULL, '020', NULL);
+('1990', '1', 1, '0000', 94, 'ENCERRAMENTO DO BLOCO 1', 1, 'REG', 'Texto fixo contendo "1990"', 'C', 4, 'N', NULL, 'O', NULL, '020', NULL),
+('1990', '1', 1, '0000', 94, 'ENCERRAMENTO DO BLOCO 1', 2, 'QTD_LIN_1', 'Quantidade total de linhas do Bloco 1', 'N', NULL, 'N', NULL, 'O', NULL, '020', NULL);
 
 /***SPED FISCAL: CAMPOS DO REGISTRO 9001***/
 /***IGNORAR_FALHA***/
 INSERT INTO `banco_principal`.`sped_leiaute` (`REG`, `BLOCO`, `NIVEL`, `REG_PAI`, `ORDEM_REG`, `REG_DESCRICAO`, `CAMPO_NUM`, `CAMPO`, `DESCRICAO`, `TIPO`, `TAMANHO`, `TAMANHO_FIXO`, `DECIMAIS`, `OBRIGATORIO`, `OBRIGATORIO_SAIDA`, `COD_VER_INI`, `COD_VER_FIM`) VALUES
-('9001', '9', 1, '0000', 90, 'ABERTURA DO BLOCO 9', 1, 'REG', 'Texto fixo contendo "9001".', 'C', 4, 'N', NULL, 'O', NULL, '020', NULL),
-('9001', '9', 1, '0000', 90, 'ABERTURA DO BLOCO 9', 2, 'IND_MOV', 'Indicador de movimento', 'N', 1, 'S', NULL, 'O', NULL, '020', NULL);
+('9001', '9', 1, '0000', 95, 'ABERTURA DO BLOCO 9', 1, 'REG', 'Texto fixo contendo "9001".', 'C', 4, 'N', NULL, 'O', NULL, '020', NULL),
+('9001', '9', 1, '0000', 95, 'ABERTURA DO BLOCO 9', 2, 'IND_MOV', 'Indicador de movimento', 'N', 1, 'S', NULL, 'O', NULL, '020', NULL);
 
 /***SPED FISCAL: CAMPOS DO REGISTRO 9900***/
 /***IGNORAR_FALHA***/
 INSERT INTO `banco_principal`.`sped_leiaute` (`REG`, `BLOCO`, `NIVEL`, `REG_PAI`, `ORDEM_REG`, `REG_DESCRICAO`, `CAMPO_NUM`, `CAMPO`, `DESCRICAO`, `TIPO`, `TAMANHO`, `TAMANHO_FIXO`, `DECIMAIS`, `OBRIGATORIO`, `OBRIGATORIO_SAIDA`, `COD_VER_INI`, `COD_VER_FIM`) VALUES
-('9900', '9', 2, '9001', 91, 'REGISTROS DO ARQUIVO', 1, 'REG', 'Texto fixo contendo "9900".', 'C', 4, 'N', NULL, 'O', NULL, '020', NULL),
-('9900', '9', 2, '9001', 91, 'REGISTROS DO ARQUIVO', 2, 'REG_BLC', 'Registro que será totalizado no próximo campo.', 'C', 4, 'N', NULL, 'O', NULL, '020', NULL),
-('9900', '9', 2, '9001', 91, 'REGISTROS DO ARQUIVO', 3, 'QTD_REG_BLC', 'Total de registros do tipo informado no campo anterior.', 'N', NULL, 'N', NULL, 'O', NULL, '020', NULL);
+('9900', '9', 2, '9001', 96, 'REGISTROS DO ARQUIVO', 1, 'REG', 'Texto fixo contendo "9900".', 'C', 4, 'N', NULL, 'O', NULL, '020', NULL),
+('9900', '9', 2, '9001', 96, 'REGISTROS DO ARQUIVO', 2, 'REG_BLC', 'Registro que será totalizado no próximo campo.', 'C', 4, 'N', NULL, 'O', NULL, '020', NULL),
+('9900', '9', 2, '9001', 96, 'REGISTROS DO ARQUIVO', 3, 'QTD_REG_BLC', 'Total de registros do tipo informado no campo anterior.', 'N', NULL, 'N', NULL, 'O', NULL, '020', NULL);
 
 /***SPED FISCAL: CAMPOS DO REGISTRO 9990***/
 /***IGNORAR_FALHA***/
 INSERT INTO `banco_principal`.`sped_leiaute` (`REG`, `BLOCO`, `NIVEL`, `REG_PAI`, `ORDEM_REG`, `REG_DESCRICAO`, `CAMPO_NUM`, `CAMPO`, `DESCRICAO`, `TIPO`, `TAMANHO`, `TAMANHO_FIXO`, `DECIMAIS`, `OBRIGATORIO`, `OBRIGATORIO_SAIDA`, `COD_VER_INI`, `COD_VER_FIM`) VALUES
-('9990', '9', 1, '0000', 92, 'ENCERRAMENTO DO BLOCO 9', 1, 'REG', 'Texto fixo contendo "9990".', 'C', 4, 'N', NULL, 'O', NULL, '020', NULL),
-('9990', '9', 1, '0000', 92, 'ENCERRAMENTO DO BLOCO 9', 2, 'QTD_LIN_9', 'Quantidade total de linhas do Bloco 9.', 'N', NULL, 'N', NULL, 'O', NULL, '020', NULL);
+('9990', '9', 1, '0000', 97, 'ENCERRAMENTO DO BLOCO 9', 1, 'REG', 'Texto fixo contendo "9990".', 'C', 4, 'N', NULL, 'O', NULL, '020', NULL),
+('9990', '9', 1, '0000', 97, 'ENCERRAMENTO DO BLOCO 9', 2, 'QTD_LIN_9', 'Quantidade total de linhas do Bloco 9.', 'N', NULL, 'N', NULL, 'O', NULL, '020', NULL);
 
 /***SPED FISCAL: CAMPOS DO REGISTRO 9999***/
 /***IGNORAR_FALHA***/
 INSERT INTO `banco_principal`.`sped_leiaute` (`REG`, `BLOCO`, `NIVEL`, `REG_PAI`, `ORDEM_REG`, `REG_DESCRICAO`, `CAMPO_NUM`, `CAMPO`, `DESCRICAO`, `TIPO`, `TAMANHO`, `TAMANHO_FIXO`, `DECIMAIS`, `OBRIGATORIO`, `OBRIGATORIO_SAIDA`, `COD_VER_INI`, `COD_VER_FIM`) VALUES
-('9999', '9', 0, NULL, 93, 'ENCERRAMENTO DO ARQUIVO DIGITAL', 1, 'REG', 'Texto fixo contendo "9999".', 'C', 4, 'N', NULL, 'O', NULL, '020', NULL),
-('9999', '9', 0, NULL, 93, 'ENCERRAMENTO DO ARQUIVO DIGITAL', 2, 'QTD_LIN', 'Quantidade total de linhas do arquivo digital.', 'N', NULL, 'N', NULL, 'O', NULL, '020', NULL);
+('9999', '9', 0, NULL, 98, 'ENCERRAMENTO DO ARQUIVO DIGITAL', 1, 'REG', 'Texto fixo contendo "9999".', 'C', 4, 'N', NULL, 'O', NULL, '020', NULL),
+('9999', '9', 0, NULL, 98, 'ENCERRAMENTO DO ARQUIVO DIGITAL', 2, 'QTD_LIN', 'Quantidade total de linhas do arquivo digital.', 'N', NULL, 'N', NULL, 'O', NULL, '020', NULL);
