@@ -89255,7 +89255,7 @@
         "tags": [
           "Interno - Monitor da CBS"
         ],
-        "description": "Uso interno da Xkey (header <code>x-chave-monitor</code>). Saúde técnica da integração com a Apuração Assistida da CBS em cada empresa da lista do Acesso restrito, só com dados técnicos </code>. Até 4 empresas lidas por vez, 10 s por empresa, resultado guardado 10 minutos (<code>?atualizar=1</code> lê de novo). A resposta espera até 25 s: o que não terminou segue em segundo plano e vem com <code>em_andamento: true</code> (consulte de novo). Filtros opcionais <code>texto</code> (nome, CNPJ ou prefixo) e <code>situacao</code> (uma ou várias, por vírgula), sem mudar resumo, instabilidade e formatos. 401 sem chave válida (ou depois de a API reiniciar).",
+        "description": "Uso interno da Xkey (header <code>x-chave-monitor</code>). Saúde técnica da integração com a Apuração Assistida da CBS em cada empresa da lista do Acesso restrito, só com dados técnicos </code>. Até 4 empresas lidas por vez, 10 s por empresa, resultado guardado 10 minutos (<code>?atualizar=1</code> lê de novo). A resposta espera até 25 s: o que não terminou segue em segundo plano e vem com <code>em_andamento: true</code> (consulte de novo). Filtros opcionais <code>texto</code> (nome, CNPJ ou prefixo), <code>situacao</code> (uma ou várias, por vírgula) e <code>contratada=N</code> (empresas com alguma raiz sem contrato), sem mudar resumo, instabilidade e formatos. 401 sem chave válida (ou depois de a API reiniciar).",
         "parameters": [
           {
             "name": "atualizar",
@@ -89275,7 +89275,7 @@
         "tags": [
           "Interno - Monitor da CBS"
         ],
-        "description": "Uso interno da Xkey. Lista do monitor em <code>xlsx</code> ou <code>csv</code> (\";\" e BOM), com os filtros <code>texto</code> e <code>situacao</code>; espera a leitura de todas as empresas. Chave no header <code>x-chave-monitor</code> ou em <code>?chave=</code> (download direto pelo navegador). Colunas da fase 3: Apuração CBS contratada, Documentos mês anterior e Documentos mês atual (créditos + débitos da CBS por mês de apuração; número com uma raiz, <code>raiz: n</code> separados por | com várias). 401 sem chave válida; 422 formato inválido.",
+        "description": "Uso interno da Xkey. Lista do monitor em <code>xlsx</code> ou <code>csv</code> (\";\" e BOM), com os filtros <code>texto</code>, <code>situacao</code> e <code>contratada=N</code>; espera a leitura de todas as empresas. Chave no header <code>x-chave-monitor</code> ou em <code>?chave=</code> (download direto pelo navegador). Colunas da fase 3: Apuração CBS contratada, Documentos mês anterior e Documentos mês atual (créditos + débitos da CBS por mês de apuração; número com uma raiz, <code>raiz: n</code> separados por | com várias). 401 sem chave válida; 422 formato inválido.",
         "parameters": [
           {
             "name": "formato",

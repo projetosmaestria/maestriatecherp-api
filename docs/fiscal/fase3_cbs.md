@@ -132,8 +132,9 @@ contador como procurador é gravada por quem tem a função, decisão 8), 1052.0
 (Justificar divergência), 1063.02 e 1063.03 (Ligar e desligar título). Os PDFs dos DARFs já gerados abrem com 1052.01 e
 1060.01, e o e-mail dos alertas no Painel com 1064.01.
 
-O colaborador recebe pelo caminho de sempre: grupo no cadastro do colaborador + "Importar do grupo"
-(`GET /permissoes/importar/:id`). Versão do desktop: `scripts_banco/versao_sax/script_contador_cbs.sql` (**4.4.7.2**),
+O colaborador recebe no SAX Web pelo botão "Aplicar permissões de um grupo" da tela Configurar Permissões
+(front `general/collaborators/permissions`: marca na árvore as permissões do grupo, `GET /grupo_usuario/:id`, e o Salvar
+grava com o log de sempre; o SAX Web não tinha como aplicar um grupo, só o desktop, pelo `GET /permissoes/importar/:id`). Versão do desktop: `scripts_banco/versao_sax/script_contador_cbs.sql` (**4.4.7.3**, id 3501),
 testada com `testar_script_desktop.sh` (duas rodadas sem erro). Aplicado no demo local (`demo_*`) duas vezes: grupo 13
 com as 7 permissões. O demo recriado do zero (`demo/recriar.sh`) não aplica scripts: rode o script de novo para os
 prints.
