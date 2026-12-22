@@ -9,6 +9,7 @@ const { conectar, config, T } = require('./banco/conexao');
 const servico = require('../../services/contabil/ressarcimento_st');
 const consulta = require('../../services/contabil/ressarcimento_st/consulta');
 const adrc = require('../../services/contabil/ressarcimento_st/adrc');
+const { mediasDoEstoque } = require('../../services/contabil/ressarcimento_st/estoque');
 const { validar } = require('../../services/contabil/ressarcimento_st/adrc_validar');
 const { digitoChave } = require('../../services/contabil/espelho_fiscal_auditoria');
 const sped = require('../../services/sped_fiscal/ressarcimentoSt');
@@ -370,12 +371,33 @@ test('ADRC-ST: confere, gera, detecta nota mudada, troca o gerado e só aceita s
 	expect(segundo.valor).toBe(135.65);
 	expect((await adrc.listar(SUP, ap.id)).data.map((x) => x.situacao)).toEqual(['GERADO', 'SUBSTITUIDO']);
 
-	await con.query(`UPDATE ${P('ressarcimento_st_arquivo')} SET SITUACAO = 'VALIDADO', PROTOCOLO = 'P1' WHERE ID = ?`, [segundo.codigo]);
+	// Resposta do portal: só no arquivo mais novo, com recibo e protocolo; o protocolo vai para o mês
+	const informar = (x, corpo) => adrc.informar(SUP, ap.id, x, corpo);
+	const situacoes = async () => (await adrc.listar(SUP, ap.id)).data.map((x) => x.situacao);
+	await expect(informar(segundo.codigo, { situacao: 'ENVIADO' })).rejects.toMatchObject({ tipo: 'invalido' });
+	await expect(informar(segundo.codigo, { situacao: 'VALIDADO', protocolo: ' ' })).rejects.toMatchObject({ tipo: 'invalido' });
+	await expect(informar(segundo.codigo, { situacao: 'SUBSTITUIDO' })).rejects.toMatchObject({ tipo: 'invalido' });
+	await expect(informar(gerado.codigo, { situacao: 'ENVIADO', recibo: 'R1' })).rejects.toMatchObject({ tipo: 'em_uso', message: expect.stringContaining('mais novo') });
+	await expect(adrc.informar(RAFAEL(), ap.id, segundo.codigo, { situacao: 'ENVIADO', recibo: 'R1' })).rejects.toMatchObject({ tipo: 'nao_encontrado' });
+	expect(await informar(segundo.codigo, { situacao: 'ENVIADO', recibo: 'R1' })).toMatchObject({ situacao: 'ENVIADO', recibo: 'R1', protocolo: '' });
+	expect((await adrc.listar(SUP, ap.id))).toMatchObject({ aberta: true, finalidade_sugerida: 'SUBSTITUTO', data: [{ situacao: 'ENVIADO', aceita_retorno: true }, { aceita_retorno: false }] });
+	await informar(segundo.codigo, { situacao: 'GERADO' });
+	expect((await adrc.listar(SUP, ap.id)).data[0]).toMatchObject({ situacao: 'GERADO', recibo: '', desatualizado: false });
+	await informar(segundo.codigo, { situacao: 'VALIDADO', recibo: 'R1', protocolo: 'P1' });
+	expect(await apuracao(ap.id)).toMatchObject({ PROTOCOLO: 'P1' });
 	await expect(adrc.gerar(SUP, ap.id, { finalidade: 'ORIGINAL' })).rejects.toMatchObject({ tipo: 'invalido' });
 	const substituto = await adrc.gerar(SUP, ap.id);
 	expect(substituto).toMatchObject({ finalidade: 'SUBSTITUTO' });
 	expect(substituto.avisos.join(' ')).toMatch(/já tem protocolo/);
-	expect((await adrc.listar(SUP, ap.id)).data.map((x) => x.situacao)).toEqual(['GERADO', 'VALIDADO', 'SUBSTITUIDO']);
+	expect(await situacoes()).toEqual(['GERADO', 'VALIDADO', 'SUBSTITUIDO']);
+	// O substituto aceito toma o lugar do anterior; desfazer devolve o anterior
+	await informar(substituto.codigo, { situacao: 'VALIDADO', protocolo: 'P2' });
+	expect(await situacoes()).toEqual(['VALIDADO', 'SUBSTITUIDO', 'SUBSTITUIDO']);
+	expect((await apuracao(ap.id)).PROTOCOLO).toBe('P2');
+	await informar(substituto.codigo, { situacao: 'REJEITADO' });
+	expect(await situacoes()).toEqual(['REJEITADO', 'VALIDADO', 'SUBSTITUIDO']);
+	expect((await apuracao(ap.id)).PROTOCOLO).toBe('P1');
+	await informar(substituto.codigo, { situacao: 'VALIDADO', protocolo: 'P2' });
 
 	await expect(adrc.ler(SUP, ap.id, 999999)).rejects.toMatchObject({ tipo: 'nao_encontrado' });
 	const [doRs] = await ler(`SELECT ID FROM ${P('ressarcimento_st_apuracao')} WHERE FILIAL = 1 LIMIT 1`);
@@ -389,4 +411,48 @@ test('ADRC-ST: confere, gera, detecta nota mudada, troca o gerado e só aceita s
 	await servico.apurar(SUP, { filial: 2, ano: 2026, mes: 4 });
 	expect((await ler(`SELECT NUMERO_ITEM_XML, CST_NOTA, QUANTIDADE_DEVOLVIDA, VALOR_ICMS FROM ${P('ressarcimento_st_entrada')} WHERE ID = ?`, [antes.ID]))[0]).toMatchObject({ NUMERO_ITEM_XML: 1, CST_NOTA: '60', QUANTIDADE_DEVOLVIDA: '9.0000000', VALOR_ICMS: antes.VALOR_ICMS });
 	await con.query(`UPDATE ${P('ressarcimento_st_apuracao')} SET SITUACAO = 'ABERTA' WHERE ID = ?`, [marco.ID]);
+});
+
+test('PR: fecha com o protocolo do arquivo, guia da compra e valores para o SPED Fiscal', async () => {
+	const [ap] = await ler(`SELECT * FROM ${P('ressarcimento_st_apuracao')} WHERE FILIAL = 2 AND ANO = 2026 AND MES = 10`);
+	await con.query(`UPDATE ${P('ressarcimento_st_apuracao')} SET SITUACAO = 'FECHADA' WHERE FILIAL = 2 AND ID <> ?`, [ap.ID]); // os meses anteriores não são deste teste
+	await servico.apurar(SUP, { filial: 2, ano: 2026, mes: 10 });
+	const SEM = { SITUACAO: 'REJEITADO', PROTOCOLO: null };
+	await con.query(`REPLACE INTO ${P('empresa_parametros')} (empresa_id, ressarcimento_st_saxweb, sped_ajuste_ressarc_st) VALUES (2, 'S', 'PR020211')`);
+	const [aceito] = await ler(`SELECT ID, VALOR_OUTRA_UF valor FROM ${P('ressarcimento_st_arquivo')} WHERE ID_APURACAO = ? AND SITUACAO = 'VALIDADO'`, [ap.ID]);
+	const trocar = (x) => con.query(`UPDATE ${P('ressarcimento_st_arquivo')} SET ? WHERE ID = ?`, [x, aceito.ID]);
+	await trocar(SEM);
+	await expect(servico.fechar(SUP, ap.ID, { protocolo: 'DIGITADO' })).rejects.toMatchObject({ tipo: 'em_uso', message: expect.stringContaining('Falta o protocolo') });
+	// Sem pedir a recuperação: fecha, e o SPED não tem protocolo
+	expect(await servico.fechar(SUP, ap.ID, { sem_protocolo: true })).toMatchObject({ SITUACAO: 'FECHADA', PROTOCOLO: null });
+	expect(await sped.ler(2, 2026, 10)).toMatchObject({ apuracao: { PROTOCOLO: null }, arquivo: null });
+	await servico.reabrir(SUP, ap.ID);
+	await trocar({ SITUACAO: 'VALIDADO', PROTOCOLO: 'P2', VALOR_OUTRA_UF: 1 });
+	await expect(servico.fechar(SUP, ap.ID, {})).rejects.toMatchObject({ tipo: 'em_uso', message: expect.stringContaining('substituto') });
+	await trocar({ VALOR_OUTRA_UF: aceito.valor });
+
+	// Guia: só quando a empresa recolheu o ST; muda o arquivo, não o cálculo
+	const [compra] = await ler(`SELECT E.* FROM ${P('ressarcimento_st_entrada')} E WHERE E.PRODUTO = 700 ORDER BY E.ID LIMIT 1`);
+	const guia = { tipo: 'GNRE', numero: '123', emissao: '2026-10-02', pagamento: '2026-10-02', codigo: '100099', valor: 273 };
+	await expect(servico.guia(SUP, compra.ID, guia)).rejects.toMatchObject({ tipo: 'invalido', message: expect.stringContaining('fornecedor') });
+	await con.query(`UPDATE ${P('ressarcimento_st_entrada')} SET RESPONSAVEL = 'PROPRIO_DECLARANTE' WHERE ID = ?`, [compra.ID]);
+	await expect(servico.guia(SUP, compra.ID, { ...guia, tipo: 'X', numero: '12345678901234567', emissao: '2026-02-30', valor: 0 })).rejects.toMatchObject({ tipo: 'invalido', message: expect.stringMatching(/tipo da guia.*16 algarismos.*emissão.*valor da guia/) });
+	await expect(servico.guia(RAFAEL(), compra.ID, guia)).rejects.toMatchObject({ tipo: 'nao_encontrado' });
+	await servico.guia(SUP, compra.ID, guia);
+	expect((await consulta.compras(SUP, ap.ID, {})).data.find((c) => c.codigo === Number(compra.ID))).toMatchObject({ pede_guia: true, guia });
+
+	expect(await servico.fechar(SUP, ap.ID, {})).toMatchObject({ SITUACAO: 'FECHADA', PROTOCOLO: 'P2' });
+	expect(await sped.ler(2, 2026, 10)).toMatchObject({ apuracao: { PROTOCOLO: 'P2' }, arquivo: { PROTOCOLO: 'P2', VALOR: aceito.valor } });
+	await expect(servico.guia(SUP, compra.ID, guia)).rejects.toMatchObject({ tipo: 'em_uso' });
+	await expect(adrc.informar(SUP, ap.ID, aceito.ID, { situacao: 'REJEITADO' })).rejects.toMatchObject({ tipo: 'em_uso', message: expect.stringContaining('fechado') });
+
+	// H030: médias das compras que cobrem o estoque da véspera; produto sem ST fica fora
+	const medias = await mediasDoEstoque(2, '2026-10-31', [{ produto: 700, quantidade: 15 }, { produto: 999, quantidade: 1 }]);
+	expect([...medias.keys()]).toEqual([700]);
+	expect(medias.get(700)).toMatchObject({ cobre: true, semValor: [], semNenhum: false });
+	const m = medias.get(700);
+	expect([m.icms, m.st, m.base_st].every((v) => v > 0)).toBe(true);
+	expect((await mediasDoEstoque(2, '2026-10-31', [{ produto: 700, quantidade: 5000 }])).get(700).cobre).toBe(false);
+	expect((await mediasDoEstoque(2, '2026-09-30', [{ produto: 700, quantidade: 1 }])).size).toBe(0);
+	await con.query(`DELETE FROM ${P('empresa_parametros')} WHERE empresa_id = 2`);
 });

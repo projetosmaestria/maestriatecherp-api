@@ -181,3 +181,16 @@ test('CST do lançamento sem a origem; alíquota da última compra sem o erro de
 	expect(aliquotaInterna([{ data: '2026-11-01', aliquota_st: 8.8 }])).toBe(8.8);
 	expect(aliquotaInterna([])).toBe(0);
 });
+
+describe('ICMS ST médio do estoque (H030)', () => {
+	const { mediaDasCompras } = require('../../services/contabil/ressarcimento_st/estoque');
+	const compra = (quantidade, icms, st, base, x = {}) => ({ numero: 1, quantidade, valores: { origem: 'NOTA', valor_icms: icms, valor_st: st, base_st: base, valor_fcp_st: 0, ...x } });
+
+	test('média ponderada com 6 casas', () => {
+		expect(mediaDasCompras([compra(10, 120, 153, 1400), compra(20, 100, 50, 1000, { valor_fcp_st: 10 })], true)).toEqual({ icms: 7.333333, base_st: 80, st: 6.766667, fcp: 0.333333, cobre: true, semValor: [], semNenhum: false });
+	});
+	test('compra sem valor fica fora da conta e é apontada', () => {
+		expect(mediaDasCompras([compra(10, 120, 153, 1400), compra(5, 0, 0, 0, { origem: 'PENDENTE' })], false)).toMatchObject({ icms: 12, semValor: [1], semNenhum: false, cobre: false });
+		expect(mediaDasCompras([{ numero: 7, quantidade: 5, valores: null }], true)).toMatchObject({ icms: 0, semValor: [7], semNenhum: true });
+	});
+});

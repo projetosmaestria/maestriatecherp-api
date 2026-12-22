@@ -142,4 +142,4 @@ function valoresPelaCompra({ total, base_reduzida: reduzida, aliquota, valor_fcp
 	return { origem: 'VALOR_COMPRA', responsavel: 'REMETENTE_INDIRETO', base_icms: r2(total), base_st: r2(base), aliquota_st: r2(aliquota), valor_icms: r2((base * n(aliquota)) / 100), valor_st: 0, valor_fcp_st: r2(fcp) };
 }
 
-module.exports = { ALIQUOTA_FECOP, calcular, totaisDoProduto, linhaDaCompra, ratear, casarDevolucoes, valoresPelaCompra, semDebito, r3 };
+module.exports = { ALIQUOTA_FECOP, comprasDoArquivo, calcular, totaisDoProduto, linhaDaCompra, ratear, casarDevolucoes, valoresPelaCompra, semDebito, r3 };

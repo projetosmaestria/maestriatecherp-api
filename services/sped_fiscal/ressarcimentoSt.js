@@ -11,7 +11,8 @@ const { motivoDaSaida } = require('../contabil/ressarcimento_st/regras');
  * (espelho.lerRecuperacao). Vale a apuração FECHADA do mês (SPED > Ressarcimento de ST):
  *   RS  C176 completo em cada item de saída, um por compra usada. O crédito entra pela nota 1.603 da própria empresa (C190),
  *       então não há E111: aqui só se confere o valor. Manual para Escrituração do Ressarcimento ST da Receita Estadual, v4.0.
- *   PR  E111 com o código do parâmetro da empresa e o protocolo do ADRC-ST na descrição.
+ *   PR  E111 com o código do parâmetro da empresa, o valor do arquivo ADRC-ST aceito pela Receita e o protocolo dele na
+ *       descrição. Mês fechado antes de o SAX Web gerar o arquivo usa o valor e o protocolo da apuração.
  *   SC  E111 com o código do parâmetro e o número da AUC no E112 (Portaria SEF 396/2018, art. 13).
  */
 
@@ -40,8 +41,16 @@ async function ler(filial, ano, mes) {
 	}
 	if (!parametros || parametros.saxweb !== 'S') return null;
 	const [apuracao] = await consultar(`SELECT ID, UF, SITUACAO, VALOR_TOTAL, PROTOCOLO FROM ${PRI}.ressarcimento_st_apuracao WHERE FILIAL = :filial AND ANO = :ano AND MES = :mes`, { filial, ano, mes });
-	const saida = { ajusteRs: parametros.ajuste_rs === 'S', apuracao: apuracao || null, linhas: [] };
+	const saida = { ajusteRs: parametros.ajuste_rs === 'S', apuracao: apuracao || null, arquivo: null, linhas: [] };
 	if (!apuracao || apuracao.SITUACAO !== 'FECHADA') return saida;
+	if (apuracao.UF === 'PR') {
+		try {
+			const [arquivo] = await consultar(`SELECT PROTOCOLO, VALOR_OUTRA_UF VALOR FROM ${PRI}.ressarcimento_st_arquivo WHERE ID_APURACAO = :id AND SITUACAO = 'VALIDADO' ORDER BY ID DESC LIMIT 1`, { id: apuracao.ID });
+			saida.arquivo = arquivo || null;
+		} catch (e) {
+			if (!semTabela(e)) throw e; // base sem o script_adrc_st.sql
+		}
+	}
 	saida.linhas = await consultar(`SELECT I.ID_NOTA CHAVE_MVTO_SAI, I.ITEM ITEM_SAI, I.PRODUTO, I.QUANTIDADE QTDE_SAI, I.MOTIVO, DATE_FORMAT(NS.DATA_SAIDA_ENTRADA, '%Y-%m') MES_SAIDA, NS.CANCELADA CANCELADA_SAI, C.QUANTIDADE QTDE, E.ITEM ITEM_ENT, E.QUANTIDADE QTDE_ENT,
 			DATE_FORMAT(E.DATA_ENTRADA, '%Y-%m-%d') DATA_ENTRADA, DATE_FORMAT(N.DATA_EMISSAO, '%Y-%m-%d') DATA_EMISSAO, E.RESPONSAVEL, E.BASE_ICMS, E.BASE_ST, E.ALIQUOTA_ST, E.VALOR_ICMS, E.VALOR_FCP_ST,
 			N.NUMERO_NF NUM_ULT_E, N.CHAVE_NFE CHAVE_ULT_E, N.CLI_FOR CLI_FOR_ULT_E, N.CODIGO_CLI_FOR COD_CLI_FOR_ULT_E, IFNULL(NULLIF(TRIM(S.MOD_SINTEGRA), ''), S.MODELO) MODELO_ULT_E, S.SERIE SERIE_ULT_E,
@@ -113,16 +122,17 @@ function mudancas(st, notas) {
 }
 
 /** E111 do PR e de SC ({ codigo, valor, descricao, processo }), ou null com o problema em `bloqueios`. */
-function montarAjuste({ apuracao, parametros, opcoes, periodo }, avisos, bloqueios) {
+function montarAjuste({ apuracao, arquivo, parametros, opcoes, periodo }, avisos, bloqueios) {
 	const uf = apuracao.UF;
-	const valor = r2(apuracao.VALOR_TOTAL);
+	const valor = r2(arquivo ? arquivo.VALOR : apuracao.VALOR_TOTAL);
 	if (valor <= 0) return null;
 	const falta = (reg, mensagem) => { bloqueios.push({ reg, chave: `ressarcimento de ST ${periodo}`, mensagem }); return null; };
 	const codigo = texto(parametros.ajusteRessarcimentoSt).toUpperCase();
-	const protocolo = texto(apuracao.PROTOCOLO);
+	const protocolo = texto(arquivo ? arquivo.PROTOCOLO : apuracao.PROTOCOLO);
 	if (!codigo) return falta('E111', `Falta o código do ajuste do ressarcimento de ST: informe em ${PARAMETROS}.`);
 	if (codigo.slice(2, 4) !== '02') return falta('E111', `O código ${codigo} do ressarcimento de ST não é de "outros créditos" da apuração do ICMS (${uf} + 02 + 4 algarismos): corrija nos parâmetros da empresa.`);
-	if (!protocolo) return falta('E111', `A apuração do ressarcimento de ST foi fechada sem ${uf === 'SC' ? 'o número da AUC (autorização de utilização de crédito)' : 'o protocolo do ADRC-ST'}: reabra e feche de novo em ${TELA}, informando o número.`);
+	if (!protocolo) return falta('E111', `A apuração do ressarcimento de ST foi fechada sem ${uf === 'SC' ? 'o número da AUC (autorização de utilização de crédito)' : 'o protocolo do ADRC-ST'}: reabra em ${TELA}, informe o número e feche de novo. Se a empresa não vai usar o crédito, desmarque a opção "Ressarcimento de ICMS ST nas saídas".`);
+	if (arquivo && Math.abs(valor - r2(apuracao.VALOR_TOTAL)) > 0.004) return falta('E111', `O arquivo ADRC-ST com protocolo tem R$ ${moeda(valor)} e a apuração, R$ ${moeda(apuracao.VALOR_TOTAL)}: confira em ${TELA}.`);
 	if ((opcoes.ajustesApuracao || []).some((a) => texto(a.codigo).toUpperCase() === codigo)) avisos.push({ reg: 'E111', chave: codigo, mensagem: `o ajuste ${codigo} do ressarcimento de ST também foi digitado nos ajustes da apuração: o crédito pode estar em dobro` });
 	const ajuste = { codigo, valor, descricao: `RESSARCIMENTO DE ICMS ST ${periodo} ${uf === 'SC' ? 'AUC' : 'ADRC-ST PROTOCOLO'} ${protocolo}` };
 	if (uf === 'SC') ajuste.processo = { numProc: protocolo, indProc: '0', proc: 'AUTORIZACAO DE UTILIZACAO DE CREDITO - AUC' };
@@ -159,7 +169,7 @@ function montar(ctx, dados, registrosCD) {
 	const total = r2(apuracao.VALOR_TOTAL);
 	saida.resumo = { uf: apuracao.UF, apuracao: n(apuracao.ID), total, codigoAjuste: null };
 	if (apuracao.UF !== 'RS') {
-		saida.ajuste = montarAjuste({ apuracao, parametros, opcoes, periodo }, avisos, bloqueios);
+		saida.ajuste = montarAjuste({ apuracao, arquivo: st.arquivo, parametros, opcoes, periodo }, avisos, bloqueios);
 		saida.resumo.codigoAjuste = saida.ajuste ? saida.ajuste.codigo : null;
 		return saida;
 	}

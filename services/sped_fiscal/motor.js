@@ -28,7 +28,7 @@ const ressarcimentoSt = require('./ressarcimentoSt');
  *   finalidade, perfil, apuracaoIpi, clasEstabInd, contador, notasServico, regimeST, gerarC176, gerarC101, gerarC120,
  *   documentosReferenciados, creditoPresumido, denegadas, informarPisCofins, saldoCredorAnterior, saldosAnteriores,
  *   ajustesApuracao, informacoesAdicionais, ajustesSt, ajustesDifal, ufsSubstituto, codigosReceita, ajustesIpi,
- *   inventario, motivoInventario, contaInventario, cstInventario, aliquotaInterna, documentosPapel, subApuracoes.
+ *   inventario, inventarioSt, motivoInventario, contaInventario, cstInventario, aliquotaInterna, documentosPapel, subApuracoes.
  * Opcional (testes): ctx.leiaute, ctx.dados (espelho já lido), ctx.parametros, ctx.inventario, ctx.inutilizacoes, ctx.ciap.
  */
 
@@ -90,7 +90,9 @@ async function gerar(ctx) {
 	const automaticos = [g.ajuste, st.ajuste].filter(Boolean);
 	const opcoesE = automaticos.length ? { ...opcoes, ajustesApuracao: [...(opcoes.ajustesApuracao || []), ...automaticos] } : opcoes;
 	const e = blocoE.montar({ dtIni, dtFin, ufPropria, opcoes: opcoesE, parametros, codVer: lay.codVer, beneficios: dados.beneficios || new Map() }, cd);
-	const h = await blocoH.montar({ filial, dtIni, dtFin, opcoes: { ...opcoes, perfil }, parametros, inventario: ctx.inventario }, ref, dados, blocoC.normalizarCst);
+	const h = await blocoH.montar({ filial, dtIni, dtFin, opcoes: { ...opcoes, perfil }, parametros, inventario: ctx.inventario, inventarioSt: ctx.inventarioSt, mediasSt: ctx.mediasSt }, ref, dados, blocoC.normalizarCst);
+	// NPF 3/2020 do PR, art. 6º, § 2º: a recuperação do ST pede o estoque do último dia do mês anterior
+	if (st.ajuste && ufPropria === 'PR' && !opcoes.inventarioSt) h.avisos.push({ reg: 'H005', chave: '', mensagem: 'há recuperação de ST no período e o Paraná pede o estoque do último dia do mês anterior: escolha o inventário em "Inventário dos produtos com ST"' });
 	const um = await bloco1.montar({ filial, dtIni, dtFin, codVer: lay.codVer, opcoes, parametros, beneficios: dados.beneficios || new Map(), inutilizacoes: ctx.inutilizacoes }, cd);
 	const b0 = await bloco0.montar({ ...base, opcoes: { ...opcoes, perfil } }, ref);
 	blocoH.completar(h.registros, b0);

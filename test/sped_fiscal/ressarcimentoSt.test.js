@@ -40,9 +40,9 @@ const venda = (x = {}) => ({
 const apuracao = (x = {}) => ({ ID: 3, UF: 'RS', SITUACAO: 'FECHADA', VALOR_TOTAL: 1800, PROTOCOLO: null, ...x });
 const c1603 = (valor) => ({ REG: 'C190', CST_ICMS: '000', CFOP: '1603', VL_ICMS: valor });
 
-function gerar({ linhas = [linha()], apurado = {}, notas = [venda()], opcoes = {}, parametros = {}, credito = 1800, ajusteRs = false } = {}) {
+function gerar({ linhas = [linha()], apurado = {}, notas = [venda()], opcoes = {}, parametros = {}, credito = 1800, ajusteRs = false, arquivo = null } = {}) {
 	const ap = apurado ? apuracao(apurado) : null;
-	const dados = { empresa: { ESTADO: ap ? ap.UF : 'RS', REGIME_TRIBUT: 'N', LUCRO: 'R' }, notas, ctes: [], creditos: new Map(), beneficios: new Map(), recuperacao: [], ressarcimentoSt: { ajusteRs, apuracao: ap, linhas } };
+	const dados = { empresa: { ESTADO: ap ? ap.UF : 'RS', REGIME_TRIBUT: 'N', LUCRO: 'R' }, notas, ctes: [], creditos: new Map(), beneficios: new Map(), recuperacao: [], ressarcimentoSt: { ajusteRs, apuracao: ap, arquivo, linhas } };
 	const ref = new Referencias();
 	const c = blocoC.montar({ filial: 1, dtIni: '2026-09-01', dtFin: '2026-09-30', codVer: '020', opcoes }, dados, ref);
 	const r = st.montar({ ano: 2026, mes: 9, opcoes, parametros }, dados, credito ? [...c.registros, c1603(credito)] : c.registros);
@@ -181,6 +181,15 @@ describe('PR e SC: E111', () => {
 		const e = apurarE(ajustar('SC', 'SC020061'), 'SC');
 		expect(e.bloqueios).toEqual([]);
 		expect(regs(e.registros, 'E112')).toEqual([expect.objectContaining({ NUM_PROC: '123456', IND_PROC: '0' })]);
+	});
+
+	test('PR: com o arquivo ADRC-ST aceito, valem o valor e o protocolo dele; valor diferente do apurado impede', () => {
+		const pr = (arquivo) => gerar({ apurado: { UF: 'PR', VALOR_TOTAL: '100.50', PROTOCOLO: 'antigo' }, arquivo, parametros: { ajusteRessarcimentoSt: 'PR020211' }, credito: 0 });
+		expect(pr({ VALOR: '100.50', PROTOCOLO: 'P-9' }).ajuste).toMatchObject({ codigo: 'PR020211', valor: 100.5, descricao: 'RESSARCIMENTO DE ICMS ST 09/2026 ADRC-ST PROTOCOLO P-9' });
+		expect(pr(null).ajuste.descricao).toMatch(/antigo$/);
+		const outro = pr({ VALOR: '90.00', PROTOCOLO: 'P-9' });
+		expect(outro.ajuste).toBeNull();
+		expect(textos(outro.bloqueios)).toMatch(/tem R\$ 90,00 e a apuração, R\$ 100,50/);
 	});
 
 	test('PR: venda emitida no mês e com saída em outro avisa, sem impedir; cancelada impede', () => {

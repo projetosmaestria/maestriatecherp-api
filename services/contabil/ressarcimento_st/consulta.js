@@ -195,7 +195,8 @@ async function compras(req, id, q = {}) {
 		LEFT JOIN ${PRI}.mvto_produtos m ON m.CODIGO = en.ID_MVTO ${origens.length ? 'WHERE en.ORIGEM IN (:origens)' : ''}`;
 	const [s] = await b.consultar(`SELECT COUNT(*) total FROM ${from}`, repl);
 	const linhas = await b.consultar(`SELECT ${COMPRA}, en.PRODUTO produto, TRIM(p.DESCRICAO) produto_nome, TRIM(f.RAZAO_SOCIAL) fornecedor, en.QUANTIDADE quantidade, en.QUANTIDADE_DEVOLVIDA quantidade_devolvida, u.quantidade usada, u.itens itens, m.TOTAL total, en.RESPONSAVEL responsavel,
-			en.BASE_ST base_st, en.ALIQUOTA_ST aliquota_st, en.VALOR_ICMS valor_icms, en.VALOR_ST valor_st, en.VALOR_FCP_ST valor_fcp_st
+			en.BASE_ST base_st, en.ALIQUOTA_ST aliquota_st, en.VALOR_ICMS valor_icms, en.VALOR_ST valor_st, en.VALOR_FCP_ST valor_fcp_st,
+			en.TIPO_GUIA guia_tipo, en.NUMERO_GUIA guia_numero, ${dataSql('en.DATA_EMISSAO_GUIA')} guia_emissao, ${dataSql('en.DATA_PAGAMENTO_GUIA')} guia_pagamento, en.CODIGO_ARRECADACAO guia_codigo, en.VALOR_GUIA guia_valor
 		FROM ${from} ORDER BY en.ORIGEM = 'PENDENTE' DESC, p.DESCRICAO, en.DATA_ENTRADA DESC, en.ID${pagina(q, 50)}`, repl);
 	return {
 		total: n(s.total),
@@ -204,6 +205,7 @@ async function compras(req, id, q = {}) {
 			quantidade: n(l.quantidade), quantidade_devolvida: n(l.quantidade_devolvida), usada: n(l.usada), itens: n(l.itens), total: r2(l.total), origem: l.origem, origem_nome: ORIGENS[l.origem], base_st: r2(l.base_st), aliquota_st: r2(l.aliquota_st),
 			valor_icms: r2(l.valor_icms), valor_st: r2(l.valor_st), valor_fcp_st: r2(l.valor_fcp_st),
 			informavel: INFORMAVEIS.includes(l.origem), aceita_valor_compra: a.uf === 'PR' && INFORMAVEIS.includes(l.origem) && l.responsavel === 'REMETENTE_INDIRETO', so_aliquota: l.responsavel !== 'REMETENTE_INDIRETO', // ST destacado ou de guia: a base já é conhecida
+			pede_guia: a.uf === 'PR' && l.responsavel === 'PROPRIO_DECLARANTE', guia: l.guia_numero ? { tipo: l.guia_tipo, numero: l.guia_numero, emissao: l.guia_emissao, pagamento: l.guia_pagamento, codigo: l.guia_codigo, valor: r2(l.guia_valor) } : null,
 		})),
 	};
 }

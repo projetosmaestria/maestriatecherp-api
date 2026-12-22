@@ -9,7 +9,8 @@ const regrasPr = require('./regras_pr');
  * Ressarcimento de ICMS ST: apuração do mês por empresa, sem HTTP (docs/sped_fiscal/ressarcimento_st.md).
  *   apurar    lê as saídas do espelho com direito, atualiza as compras com ST dos produtos e grava o cálculo;
  *   informar  base e alíquota do ST de uma compra sem valor (sem XML);
- *   fechar    trava o mês (sem pendência e atualizado); reabrir desfaz, se o SPED não foi transmitido.
+ *   guia      dados da guia de recolhimento do ST pago pela própria empresa (PR, registro 1115 do ADRC-ST);
+ *   fechar    trava o mês (sem pendência e atualizado; no PR, com o protocolo do ADRC-ST); reabrir desfaz, se o SPED não foi transmitido.
  * O mês é refeito por inteiro numa transação só. Mudar um mês marca os seguintes ainda abertos como desatualizados, e
  * mês seguinte fechado impede a mudança: o saldo dele já foi declarado.
  */
@@ -350,6 +351,38 @@ async function informar(req, idEntrada, corpo = {}) {
 	return saida.depois;
 }
 
+const TIPOS_GUIA = { GNRE: 'GNRE', GR_PR: 'GR-PR' };
+const ROTULOS_GUIA = { TIPO_GUIA: 'Tipo da guia', NUMERO_GUIA: 'Número da guia', DATA_EMISSAO_GUIA: 'Emissão da guia', DATA_PAGAMENTO_GUIA: 'Pagamento da guia', CODIGO_ARRECADACAO: 'Código de arrecadação', VALOR_GUIA: 'Valor da guia' };
+const iso = (v) => (v instanceof Date ? v.toISOString() : String(v ?? '')).slice(0, 10);
+const dataValida = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
+
+/** corpo = { tipo, numero, emissao, pagamento, codigo, valor }: a guia vai no arquivo e não muda o cálculo. */
+async function guia(req, idEntrada, corpo = {}) {
+	const algarismos = (v) => String(v ?? '').replace(/[\s./-]/g, '');
+	const novo = {
+		TIPO_GUIA: String(corpo.tipo || '').trim().toUpperCase(), NUMERO_GUIA: algarismos(corpo.numero), DATA_EMISSAO_GUIA: String(corpo.emissao || ''), DATA_PAGAMENTO_GUIA: String(corpo.pagamento || ''),
+		CODIGO_ARRECADACAO: algarismos(corpo.codigo), VALOR_GUIA: r2(corpo.valor),
+	};
+	const problemas = [
+		!TIPOS_GUIA[novo.TIPO_GUIA] && 'escolha o tipo da guia', !/^\d{1,16}$/.test(novo.NUMERO_GUIA) && 'o número da guia tem até 16 algarismos', !dataValida(novo.DATA_EMISSAO_GUIA) && 'informe a data de emissão',
+		!dataValida(novo.DATA_PAGAMENTO_GUIA) && 'informe a data de pagamento', dataValida(novo.DATA_EMISSAO_GUIA) && dataValida(novo.DATA_PAGAMENTO_GUIA) && novo.DATA_PAGAMENTO_GUIA < novo.DATA_EMISSAO_GUIA && 'o pagamento é anterior à emissão',
+		!/^\d{1,6}$/.test(novo.CODIGO_ARRECADACAO) && 'o código de arrecadação tem até 6 algarismos', !(novo.VALOR_GUIA > 0) && 'informe o valor da guia',
+	].filter(Boolean);
+	if (problemas.length) throw new ErroRessarcimento('invalido', `Confira a guia: ${problemas.join('; ')}.`);
+	const saida = await b.emTransacao(null, async (transaction) => {
+		const [e] = await b.consultar(`SELECT * FROM ${PRI}.ressarcimento_st_entrada WHERE ID = :id FOR UPDATE`, { id: Number(idEntrada) || 0 }, transaction);
+		if (!e || !(await filiais.liberada(req, Number(e.FILIAL)))) throw new ErroRessarcimento('nao_encontrado', 'Compra não encontrada ou de empresa não liberada para você.');
+		const empresa = await leitura.lerEmpresa(Number(e.FILIAL), transaction);
+		if (!empresa || !doAdrc(empresa.uf)) throw new ErroRessarcimento('invalido', 'A guia de recolhimento só é pedida para empresas do Paraná.');
+		if (e.RESPONSAVEL !== 'PROPRIO_DECLARANTE') throw new ErroRessarcimento('invalido', 'O ST desta compra foi recolhido pelo fornecedor: não há guia a informar.');
+		if ((await usadasEmFechada([Number(e.ID)], transaction)).size) throw new ErroRessarcimento('em_uso', 'Esta compra foi usada em um mês fechado. Reabra o mês antes.');
+		await b.executar(`UPDATE ${PRI}.ressarcimento_st_entrada SET ${Object.keys(novo).map((c) => `${c} = :${c}`).join(', ')}, ID_USUARIO = :usuario, DATA_ALTERACAO = :agora WHERE ID = :id`, { ...novo, usuario: usuario(req), agora: new Date(), id: e.ID }, transaction);
+		return { id: Number(e.ID), antes: Object.fromEntries(Object.keys(novo).map((c) => [c, c.startsWith('DATA_') ? (e[c] ? iso(e[c]) : null) : c === 'VALOR_GUIA' ? (e[c] === null ? null : r2(e[c])) : e[c]])) };
+	});
+	await auditoria.registrar(req, { tabela: 'ressarcimento_st_entrada', entidade: 'Compra com ST', registroId: saida.id, acao: 'A', antes: saida.antes, depois: novo, rotulos: ROTULOS_GUIA });
+	return novo;
+}
+
 async function mudarSituacao(req, id, preparar) {
 	const saida = await b.emTransacao(null, async (transaction) => {
 		const [ref] = await b.consultar(`SELECT FILIAL FROM ${PRI}.ressarcimento_st_apuracao WHERE ID = :id`, { id: Number(id) || 0 }, transaction);
@@ -364,13 +397,29 @@ async function mudarSituacao(req, id, preparar) {
 	return saida.depois;
 }
 
-const fechar = (req, id, corpo = {}) => mudarSituacao(req, id, (atual, lista) => {
+/**
+ * PR: o protocolo vem do arquivo aceito pela Receita, com o mesmo valor da apuração. Sem ele, o mês só fecha com
+ * sem_protocolo = true (a empresa não vai pedir a recuperação), e o SPED Fiscal não lança o crédito.
+ */
+async function protocoloDoArquivo(a, corpo, transaction) {
+	if (!(n(a.VALOR_TOTAL) > 0)) return null;
+	const [arquivo] = await b.consultar(`SELECT PROTOCOLO, VALOR_OUTRA_UF valor, VALOR_FECOP fecop FROM ${PRI}.ressarcimento_st_arquivo WHERE ID_APURACAO = :id AND SITUACAO = 'VALIDADO' ORDER BY ID DESC LIMIT 1`, { id: a.ID }, transaction);
+	if (!arquivo) {
+		if (corpo.sem_protocolo === true) return null;
+		throw new ErroRessarcimento('em_uso', 'Falta o protocolo do ADRC-ST. Gere o arquivo, envie no portal da Receita e informe o protocolo antes de fechar.');
+	}
+	if (Math.abs(n(arquivo.valor) - n(a.VALOR_TOTAL)) > 0.004 || Math.abs(n(arquivo.fecop) - n(a.VALOR_FCP_ST)) > 0.004) throw new ErroRessarcimento('em_uso', `O valor apurado mudou depois do arquivo com o protocolo ${arquivo.PROTOCOLO}. Gere e envie um arquivo substituto antes de fechar.`);
+	return arquivo.PROTOCOLO;
+}
+
+const fechar = (req, id, corpo = {}) => mudarSituacao(req, id, async (atual, lista, transaction) => {
 	if (atual.SITUACAO === 'FECHADA') throw new ErroRessarcimento('em_uso', `O mês ${mesAno(atual)} já está fechado.`);
 	if (atual.DESATUALIZADA === 'S') throw new ErroRessarcimento('em_uso', 'Um mês anterior ou uma compra mudou depois desta apuração. Apure de novo antes de fechar.');
 	if (n(atual.PENDENTES) > 0) throw new ErroRessarcimento('em_uso', `Há ${atual.PENDENTES} item(ns) com pendência. Resolva e apure de novo antes de fechar.`);
 	const aberta = lista.find((a) => a.SITUACAO === 'ABERTA' && a.ANO * 100 + a.MES < atual.ANO * 100 + atual.MES);
 	if (aberta) throw new ErroRessarcimento('em_uso', `Feche antes o mês ${mesAno(aberta)}.`);
-	return { SITUACAO: 'FECHADA', PROTOCOLO: String(corpo.protocolo || '').trim().slice(0, 60) || null, ID_USUARIO_FECHAMENTO: usuario(req), DATA_FECHAMENTO: new Date() };
+	const protocolo = doAdrc(atual.UF) ? await protocoloDoArquivo(atual, corpo, transaction) : String(corpo.protocolo || '').trim().slice(0, 60) || null;
+	return { SITUACAO: 'FECHADA', PROTOCOLO: protocolo, ID_USUARIO_FECHAMENTO: usuario(req), DATA_FECHAMENTO: new Date() };
 });
 
 const reabrir = (req, id) => mudarSituacao(req, id, async (atual, lista, transaction) => {
@@ -381,4 +430,4 @@ const reabrir = (req, id) => mudarSituacao(req, id, async (atual, lista, transac
 	return { SITUACAO: 'ABERTA', ID_USUARIO_FECHAMENTO: null, DATA_FECHAMENTO: null };
 });
 
-module.exports = { ErroRessarcimento, avisosDaApuracao, relerMes, doAdrc, apurar, informar, fechar, reabrir, lerMes };
+module.exports = { ErroRessarcimento, avisosDaApuracao, relerMes, doAdrc, apurar, informar, guia, fechar, reabrir, lerMes };

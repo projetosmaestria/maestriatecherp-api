@@ -72,9 +72,16 @@ router.put('/compras/:id', verificarjwt, (req, res) => {
     ressarcimento.informar(req, res);
 });
 
+router.put('/compras/:id/guia', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Contábil - SPED Fiscal'] */
+    /* #swagger.description = `Informa a guia de recolhimento do ST pago pela própria empresa (PR; registro 1115 do ADRC-ST, pedido desde 06/2025). Tipo GNRE ou GR_PR. Não muda o cálculo. Exige 1066.02; 422 se o ST foi recolhido pelo fornecedor ou se falta algum dado; 409 se a compra foi usada em mês fechado.` */
+    /* #swagger.parameters['body'] = { in: 'body', schema: { tipo: 'GNRE', numero: '0000000000000000', emissao: '2026-11-03', pagamento: '2026-11-03', codigo: '100099', valor: 150.5 } } */
+    ressarcimento.guia(req, res);
+});
+
 router.get('/:id/arquivos', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Contábil - SPED Fiscal'] */
-    /* #swagger.description = `Arquivos ADRC-ST gerados para o mês (PR), do mais novo ao mais antigo. <code>desatualizado</code> = o mês foi apurado de novo depois do arquivo; <code>finalidade_sugerida</code> = SUBSTITUTO se a Receita já recebeu um arquivo do mês. Exige 1066.01; 422 se a empresa não é do PR.` */
+    /* #swagger.description = `Arquivos ADRC-ST gerados para o mês (PR), do mais novo ao mais antigo. <code>desatualizado</code> = o mês foi apurado de novo, ou a guia de uma compra mudou, depois do arquivo; <code>aceita_retorno</code> = dá para informar a resposta da Receita; <code>finalidade_sugerida</code> = SUBSTITUTO se a Receita já recebeu um arquivo do mês. Exige 1066.01; 422 se a empresa não é do PR.` */
     ressarcimento.arquivos(req, res);
 });
 
@@ -91,6 +98,13 @@ router.get('/:id/arquivos/:arquivo', verificarjwt, (req, res) => {
     ressarcimento.baixarArquivo(req, res);
 });
 
+router.put('/:id/arquivos/:arquivo', verificarjwt, (req, res) => {
+    /* #swagger.tags = ['Contábil - SPED Fiscal'] */
+    /* #swagger.description = `Informa a resposta do portal da Receita para o arquivo mais novo do mês: ENVIADO (com o recibo), VALIDADO (com o protocolo do ADRC-ST), REJEITADO ou GERADO (desfaz a informação). O protocolo libera o fechamento do mês; o do arquivo substituto toma o lugar do anterior. Exige 1066.03; 409 se o mês está fechado ou se há arquivo mais novo.` */
+    /* #swagger.parameters['body'] = { in: 'body', schema: { situacao: 'VALIDADO', recibo: '', protocolo: '' } } */
+    ressarcimento.informarArquivo(req, res);
+});
+
 router.post('/:id/arquivos', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Contábil - SPED Fiscal'] */
     /* #swagger.description = `Gera e guarda o arquivo ADRC-ST do mês (PR, vendas para outros estados, recuperação em conta gráfica). O gerado antes e não enviado passa a SUBSTITUIDO. Exige 1066.02; 422 com <code>erros</code> se o arquivo não passa nas regras do manual; 409 como na conferência.` */
@@ -100,8 +114,8 @@ router.post('/:id/arquivos', verificarjwt, (req, res) => {
 
 router.post('/:id/fechar', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Contábil - SPED Fiscal'] */
-    /* #swagger.description = `Fecha o mês. Exige 1066.03; 409 se há pendência, se precisa apurar de novo ou se um mês anterior está aberto.` */
-    /* #swagger.parameters['body'] = { in: 'body', schema: { protocolo: '' } } */
+    /* #swagger.description = `Fecha o mês. No PR o protocolo vem do arquivo ADRC-ST aceito pela Receita, com o mesmo valor da apuração; sem ele, só com sem_protocolo = true, e o SPED Fiscal não lança o crédito. Exige 1066.03; 409 se há pendência, se precisa apurar de novo, se um mês anterior está aberto ou se falta o protocolo.` */
+    /* #swagger.parameters['body'] = { in: 'body', schema: { protocolo: '', sem_protocolo: false } } */
     ressarcimento.fechar(req, res);
 });
 

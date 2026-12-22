@@ -12,7 +12,8 @@ const { validar, ALIQUOTAS } = require('./adrc_validar');
 /*
  * Arquivo ADRC-ST do Paraná (docs/sped_fiscal/adrc_st.md): junta os dados das notas da apuração, monta, confere com as
  * regras do manual e guarda. Só sai arquivo sem erro e com o mesmo total da apuração.
- *   conferir  mostra os erros e os avisos, sem gravar;   gerar  grava;   listar e baixar  os arquivos já gerados.
+ *   conferir  mostra os erros e os avisos, sem gravar;   gerar  grava;   listar e baixar  os arquivos já gerados;
+ *   informar  o que o portal da Receita respondeu (recibo, protocolo ou rejeição). O protocolo libera o fechamento do mês.
  * O CST, o CFOP, o número do item e o destinatário vêm do XML da nota; sem ele, do lançamento.
  */
 
@@ -102,6 +103,9 @@ const lerArquivos = (id, transaction) => b.consultar(`SELECT A.ID, A.FINALIDADE,
 
 /** Arquivo que a Receita já recebeu: o próximo do mês tem de ser substituto (regras A07-20 e A07-30). */
 const recebido = (x) => ['ENVIADO', 'VALIDADO'].includes(x.SITUACAO) || (x.SITUACAO === 'SUBSTITUIDO' && !!(x.RECIBO || x.PROTOCOLO));
+
+/** O arquivo gerado não vale mais: o mês foi apurado de novo ou a guia de uma compra dele mudou. */
+const GUIA_MUDOU = (campo) => `(SELECT MAX(E.DATA_ALTERACAO) FROM ${PRI}.ressarcimento_st_entrada E JOIN ${PRI}.ressarcimento_st_consumo C ON C.ID_ENTRADA = E.ID JOIN ${PRI}.ressarcimento_st_item I ON I.ID = C.ID_ITEM WHERE I.ID_APURACAO = ${campo})`;
 
 function escolherFinalidade(pedida, arquivos) {
 	const jaEnviado = arquivos.some(recebido);
@@ -225,14 +229,53 @@ const SITUACOES = { GERADO: 'Gerado', ENVIADO: 'Enviado', VALIDADO: 'Com protoco
 async function listar(req, id) {
 	const a = await lerApuracao(req, id);
 	const arquivos = await lerArquivos(a.ID);
+	const [m] = arquivos.some((x) => x.SITUACAO === 'GERADO') ? await b.consultar(`SELECT ${GUIA_MUDOU(':id')} em`, { id: a.ID }) : [];
+	const mudouEm = Math.max(new Date(a.DATA_APURACAO), m && m.em ? new Date(m.em) : 0);
 	return {
-		finalidade_sugerida: arquivos.some(recebido) ? 'SUBSTITUTO' : 'ORIGINAL',
-		data: arquivos.map((x) => ({
+		aberta: a.SITUACAO === 'ABERTA', finalidade_sugerida: arquivos.some(recebido) ? 'SUBSTITUTO' : 'ORIGINAL',
+		data: arquivos.map((x, i) => ({
 			codigo: n(x.ID), finalidade: x.FINALIDADE, finalidade_nome: FINALIDADES[x.FINALIDADE], situacao: x.SITUACAO, situacao_nome: SITUACOES[x.SITUACAO], recibo: x.RECIBO || '', protocolo: x.PROTOCOLO || '',
 			valor: r2(x.VALOR_OUTRA_UF), valor_fecop: r2(x.VALOR_FECOP), linhas: n(x.QTD_LINHAS), gerado_em: x.GERADO_EM, gerado_por: x.GERADO_POR || '', protocolo_em: x.PROTOCOLO_EM || null,
-			desatualizado: x.SITUACAO === 'GERADO' && (a.DESATUALIZADA === 'S' || new Date(a.DATA_APURACAO) > new Date(x.DATA_GERACAO)),
+			desatualizado: x.SITUACAO === 'GERADO' && (a.DESATUALIZADA === 'S' || mudouEm > new Date(x.DATA_GERACAO)),
+			aceita_retorno: i === 0 && a.SITUACAO === 'ABERTA' && RETORNOS.includes(x.SITUACAO),
 		})),
 	};
+}
+
+/* O que se informa do arquivo mais novo. GERADO desfaz um engano. */
+const RETORNOS = ['GERADO', 'ENVIADO', 'VALIDADO', 'REJEITADO'];
+
+/** corpo = { situacao, recibo, protocolo }: a resposta do portal da Receita para o arquivo mais novo do mês. */
+async function informar(req, id, idArquivo, corpo = {}) {
+	const limpo = (v) => String(v ?? '').trim();
+	const situacao = limpo(corpo.situacao).toUpperCase();
+	const recibo = situacao === 'GERADO' ? '' : limpo(corpo.recibo);
+	const protocolo = situacao === 'VALIDADO' ? limpo(corpo.protocolo) : '';
+	if (!RETORNOS.includes(situacao)) throw new ErroRessarcimento('invalido', 'Escolha a situação do arquivo no portal da Receita.');
+	if (situacao === 'ENVIADO' && !recibo) throw new ErroRessarcimento('invalido', 'Informe o recibo de entrega do arquivo.');
+	if (situacao === 'VALIDADO' && !protocolo) throw new ErroRessarcimento('invalido', 'Informe o protocolo do ADRC-ST.');
+	if (recibo.length > 60 || protocolo.length > 60) throw new ErroRessarcimento('invalido', 'O recibo e o protocolo têm no máximo 60 caracteres.');
+	const saida = await b.emTransacao(null, async (transaction) => {
+		const a = await lerApuracao(req, id, transaction);
+		const arquivos = await lerArquivos(a.ID, transaction);
+		const atual = arquivos.find((x) => n(x.ID) === n(idArquivo));
+		if (!atual) throw new ErroRessarcimento('nao_encontrado', 'Arquivo não encontrado.');
+		if (a.SITUACAO !== 'ABERTA') throw new ErroRessarcimento('em_uso', `O mês ${mesAno(a)} está fechado. Reabra para mudar o protocolo.`);
+		if (atual !== arquivos[0]) throw new ErroRessarcimento('em_uso', 'Há um arquivo mais novo deste mês: informe a resposta dele.');
+		await b.executar(`UPDATE ${PRI}.ressarcimento_st_arquivo SET SITUACAO = :situacao, RECIBO = :recibo, PROTOCOLO = :protocolo, DATA_PROTOCOLO = :data WHERE ID = :id`,
+			{ situacao, recibo: recibo || null, protocolo: protocolo || null, data: protocolo ? new Date() : null, id: atual.ID }, transaction);
+		// O substituto aceito toma o lugar do anterior; se a informação for desfeita, o anterior volta a valer
+		const anterior = arquivos.slice(1).find((x) => x.PROTOCOLO && ['VALIDADO', 'SUBSTITUIDO'].includes(x.SITUACAO));
+		if (anterior) await b.executar(`UPDATE ${PRI}.ressarcimento_st_arquivo SET SITUACAO = :situacao WHERE ID = :id`, { situacao: situacao === 'VALIDADO' ? 'SUBSTITUIDO' : 'VALIDADO', id: anterior.ID }, transaction);
+		await b.executar(`UPDATE ${PRI}.ressarcimento_st_apuracao SET PROTOCOLO = :protocolo WHERE ID = :id`, { protocolo: protocolo || (anterior ? anterior.PROTOCOLO : null), id: a.ID }, transaction);
+		const resumo = (s, r, p) => ({ ARQUIVO: SITUACOES[s], RECIBO: r || null, PROTOCOLO: p || null });
+		return { apuracao: n(a.ID), antes: resumo(atual.SITUACAO, atual.RECIBO, atual.PROTOCOLO), depois: resumo(situacao, recibo, protocolo) };
+	});
+	await auditoria.registrar(req, {
+		tabela: 'ressarcimento_st_apuracao', entidade: 'Ressarcimento de ST', registroId: saida.apuracao, acao: 'A', antes: saida.antes, depois: saida.depois,
+		rotulos: { ARQUIVO: 'Arquivo ADRC-ST', RECIBO: 'Recibo de entrega', PROTOCOLO: 'Protocolo' },
+	});
+	return { situacao, situacao_nome: SITUACOES[situacao], recibo, protocolo };
 }
 
 /** Conteúdo de um arquivo: { nome (sem extensão), texto }. */
@@ -245,4 +288,4 @@ async function ler(req, id, idArquivo) {
 	return { nome: `ADRCST_${cnpj ? cnpj[1] : a.FILIAL}_${String(a.MES).padStart(2, '0')}${a.ANO}_${x.ID}`, texto };
 }
 
-module.exports = { conferir, gerar, listar, ler, cstDoLancamento, aliquotaInterna };
+module.exports = { conferir, gerar, listar, informar, ler, cstDoLancamento, aliquotaInterna };

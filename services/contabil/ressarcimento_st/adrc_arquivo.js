@@ -86,7 +86,7 @@ function registrosDoProduto(p, empresa) {
 	for (const c of compras) {
 		const l = linhaDaCompra(c);
 		registros.push({ REG: '1110', ...documento(c, p.unidade), COD_RESP_RET: RESPONSAVEL[c.responsavel], CNPJ_DEST: empresa.cnpj, UF_DEST: 'PR', QTD_ENTRADA: l.quantidade, VL_UNIT_ITEM: r2(c.unitario), VL_BC_ICMS_ST: l.base, VL_ICMS_SUPORT_ENTR: l.suportado });
-		if (c.guia) registros.push({ REG: '1115', TP_GUIA: TIPO_GUIA[c.guia.tipo], NUM_IDENT: algarismos(c.guia.numero), DT_DOC: c.guia.emissao, DT_PAG: c.guia.pagamento, COD_ARRECAD: algarismos(c.guia.codigo), VL_RECOL: r2(c.guia.valor) });
+		if (c.guia) registros.push({ REG: '1115', TP_GUIA: TIPO_GUIA[c.guia.tipo], NUM_IDENT: algarismos(c.guia.numero).padStart(16, '0'), DT_DOC: c.guia.emissao, DT_PAG: c.guia.pagamento, COD_ARRECAD: algarismos(c.guia.codigo).padStart(6, '0'), VL_RECOL: r2(c.guia.valor) });
 	}
 	const devolvidoNaCompra = (c) => { const l = linhaDaCompra(c); return { quantidade: l.devolvida, base: l.base_devolvida, suportado: l.suportado_devolvido }; };
 	for (const l of linhasDevolvidas(compras, p.devolucoesCompra, devolvidoNaCompra)) {

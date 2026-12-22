@@ -1,8 +1,8 @@
 # ADRC-ST: ressarcimento de ICMS ST no Paraná
 
 Arquivo mensal com que o contribuinte do PR comprova o ICMS ST a recuperar. Complementa `ressarcimento_st.md`.
-Sem chamado: Refatoração. Entregas 1 (banco e cálculo) e 2 (arquivo e validações) prontas em 22/12/2026; faltam 3
-(tela, protocolo, SPED e Bloco H) e 4 (novidade e wiki).
+Sem chamado: Refatoração. Entregas 1 (banco e cálculo), 2 (arquivo e validações) e 3 (tela, protocolo, SPED e
+Bloco H) prontas em 22/12/2026; falta a 4 (novidade e wiki).
 
 ## Decisões (22/12/2026)
 
@@ -38,10 +38,10 @@ Sem chamado: Refatoração. Entregas 1 (banco e cálculo) e 2 (arquivo e valida�
 
 ## Banco (`scripts_banco/script_adrc_st.sql`)
 
-- `ressarcimento_st_entrada`: `QUANTIDADE_DEVOLVIDA`, `NUMERO_ITEM_XML`, `CST_NOTA`, dados da guia (registro 1115,
-  preenchidos na entrega 3) e a origem `VALOR_COMPRA`.
+- `ressarcimento_st_entrada`: `QUANTIDADE_DEVOLVIDA`, `NUMERO_ITEM_XML`, `CST_NOTA`, dados da guia (registro 1115)
+  e a origem `VALOR_COMPRA`.
 - `ressarcimento_st_item`: `QUANTIDADE_DEVOLVIDA`, `ICMS_DESTACADO` e a situação `SEM_ICMS_DESTACADO`.
-- `ressarcimento_st_arquivo`: arquivos gerados (texto compactado); recibo e protocolo entram na entrega 3.
+- `ressarcimento_st_arquivo`: arquivos gerados (texto compactado), com o recibo e o protocolo.
 
 ## Arquivo (`adrc_leiaute.js`, `adrc_arquivo.js`, `adrc_validar.js` e `adrc.js`)
 
@@ -65,7 +65,24 @@ Rotas em `/contabil_ressarcimento_st/:id/arquivos`: listar, conferir (não grava
 **Não testado no portal da Receita.** A regra B14-10 só lista 7, 12, 18, 25 e 29%, e a alíquota geral do PR é 19,5%: testar
 primeiro no ambiente de testes do portal.
 
+## Protocolo e fechamento (`adrc.js` `informar`, `index.js` `fechar`)
+
+- `PUT /:id/arquivos/:arquivo`: resposta do portal, só para o arquivo mais novo e com o mês aberto. ENVIADO pede o recibo,
+  VALIDADO pede o protocolo; REJEITADO e GERADO (desfaz) não pedem nada. O substituto aceito passa o anterior para
+  SUBSTITUIDO; se a resposta for desfeita, o anterior volta a valer.
+- No PR o protocolo não é digitado ao fechar: vem do arquivo VALIDADO, que tem de ter o mesmo valor da apuração. Sem ele, só
+  fecha com `sem_protocolo: true` (a empresa não vai pedir a recuperação) e o SPED não lança o crédito.
+- `PUT /compras/:id/guia`: guia do ST pago pela própria empresa. Não muda o cálculo, mas o arquivo gerado antes dela fica
+  marcado como desatualizado. Na tela, a guia fica em "Compras usadas no cálculo".
+
 ## No SPED Fiscal
+
+O E111 usa o valor e o protocolo do arquivo aceito. Se o valor for diferente do apurado, a geração é impedida.
+
+**Bloco H** (`services/sped_fiscal/blocoH.js`, opção `inventarioSt`): inventário encerrado da **véspera** do período, com
+H005 de motivo 06 e um H030 por item. Entram só os produtos cuja última compra veio com ST. As médias por unidade do H030
+(`services/contabil/ressarcimento_st/estoque.js`) usam as compras que cobrem o estoque, da mais nova para a mais antiga.
+Sai junto com o inventário comum (motivo 01), se houver. Com crédito de ST e sem a opção escolhida, só avisa.
 
 O código é o **PR020211** (art. 6º do Anexo IX, ativo desde 02/10/2017, só com E111). O PR020210, encerrado em 01/08/2026, e
 o PR10000002 são do § 11 do art. 25, outro caso. A venda emitida no mês que saiu no mês seguinte só gera aviso: o débito
@@ -73,8 +90,8 @@ dela está no SPED do mês da saída.
 
 ## A confirmar com o contador
 
-- O Bloco H do mês anterior é exigido quando só há venda para outros estados? A regra A04-20 não distingue; o SAC fala
-  apenas em consumidor final.
+- As contas das médias do H030: não há orientação publicada do PR, foi seguida a mesma forma do ADRC-ST. A NPF 3/2020
+  (art. 6º, § 2º) pede o estoque da véspera sempre que houver pedido de recuperação, inclusive na venda para outros estados.
 - Estorno do crédito quando o cliente devolve, em outro mês, uma venda já recuperada.
 - Venda emitida em um mês com saída no seguinte: em qual SPED lançar o crédito.
 
