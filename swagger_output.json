@@ -69506,6 +69506,476 @@
         ]
       }
     },
+    "/shp_extra/": {
+      "get": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Lista os extras dos boxes do Shopping (cobranças e créditos avulsos) das empresas liberadas ao usuário. <code>totais</code> traz débitos, créditos e o saldo de todos os registros dos filtros. O locatário é o da locação ativa do box na empresa do extra.<br><br>  <b>Exemplo</b>: <code>GET /shp_extra?situacao=A&tipo=C&vencimento_inicio=2027-01-01&vencimento_fim=2027-01-31</code>",
+        "parameters": [
+          {
+            "name": "texto",
+            "in": "query",
+            "type": "string",
+            "description": "Box, serviço, locatário atual, observação, número do extra ou da nota."
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "type": "string",
+            "description": "A (em aberto), O (em ordem de faturamento) ou F (faturado). Vazio = todos.",
+            "example": "A"
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "type": "string",
+            "description": "C (condomínio), P (publicidade) ou M (individual)."
+          },
+          {
+            "name": "deb_cre",
+            "in": "query",
+            "type": "string",
+            "description": "D (débito) ou C (crédito, que abate)."
+          },
+          {
+            "name": "filial",
+            "in": "query",
+            "type": "integer",
+            "description": "Empresa do extra.",
+            "example": 1
+          },
+          {
+            "name": "box",
+            "in": "query",
+            "type": "integer",
+            "description": "Código do box."
+          },
+          {
+            "name": "servico",
+            "in": "query",
+            "type": "integer",
+            "description": "Código do serviço."
+          },
+          {
+            "name": "lote",
+            "in": "query",
+            "type": "integer",
+            "description": "Número do lote."
+          },
+          {
+            "name": "vencimento_inicio",
+            "in": "query",
+            "type": "string",
+            "description": "Vencimento a partir de (AAAA-MM-DD)."
+          },
+          {
+            "name": "vencimento_fim",
+            "in": "query",
+            "type": "string",
+            "description": "Vencimento até (AAAA-MM-DD). Extra sem vencimento não entra."
+          },
+          {
+            "name": "ids",
+            "in": "query",
+            "type": "string",
+            "description": "Só estes extras (números separados por vírgula)."
+          },
+          {
+            "name": "avancado",
+            "in": "query",
+            "type": "string",
+            "description": "Filtro avançado (JSON), com os campos de GET /shp_extra/filtros."
+          },
+          {
+            "name": "somente_total",
+            "in": "query",
+            "type": "string",
+            "description": "1 para devolver só a contagem e os totais."
+          },
+          {
+            "name": "colunas",
+            "in": "query",
+            "type": "string",
+            "description": "Colunas extras da grid (devolvidas como col_<chave>).",
+            "example": "proprietario,data_cadastro"
+          },
+          {
+            "name": "ordem",
+            "in": "query",
+            "type": "string",
+            "description": "Ordenação em JSON: [{&quot;campo&quot;:&quot;vencimento&quot;,&quot;ordem&quot;:&quot;desc&quot;}]."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "type": "integer",
+            "example": 0
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "description": "Padrão 100; -1 para todos.",
+            "example": 100
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Lança um extra em um ou vários boxes, com uma ou mais parcelas (422 com a lista dos problemas). É gravado um registro por box e parcela, com o valor cheio em cada parcela, todos no mesmo lote. <code>tipo</code>: C (condomínio), P (publicidade) ou M (individual). <code>deb_cre</code>: D (débito) ou C (crédito). <code>dia_vencimento</code> vale da 2ª parcela em diante; nos meses mais curtos, vence no último dia. Se já houver lançamento igual em aberto, responde 409 com <code>confirmar: true</code>; para seguir, envie <code>confirmar: 'S'</code>. Exige a permissão 179.02.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "servico": {
+                  "type": "number",
+                  "example": 30
+                },
+                "tipo": {
+                  "type": "string",
+                  "example": "C"
+                },
+                "deb_cre": {
+                  "type": "string",
+                  "example": "D"
+                },
+                "itens": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "box": {
+                        "type": "number",
+                        "example": 26
+                      },
+                      "valor": {
+                        "type": "number",
+                        "example": 91.2
+                      }
+                    }
+                  }
+                },
+                "parcelas": {
+                  "type": "number",
+                  "example": 3
+                },
+                "vencimento": {
+                  "type": "string",
+                  "example": "2027-01-31"
+                },
+                "dia_vencimento": {
+                  "type": "number",
+                  "example": 31
+                },
+                "observacao": {
+                  "type": "string",
+                  "example": ""
+                },
+                "confirmar": {
+                  "type": "string",
+                  "example": ""
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/shp_extra/filtros": {
+      "get": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Campos, operadores e filtros prontos do filtro avançado dos extras do Shopping.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/shp_extra/opcoes": {
+      "get": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Empresas liberadas ao usuário, cada uma com o tipo de cobrança sugerido (<code>tipo_sugerido</code>), e em <code>padrao</code> a empresa do login.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/shp_extra/relatorio": {
+      "get": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Linhas do relatório de extras, com o locatário e o proprietário atuais e os totais de débitos, créditos e saldo. Aceita os mesmos filtros da listagem. Exige a permissão 179.04.",
+        "parameters": [
+          {
+            "name": "modelo",
+            "in": "query",
+            "type": "string",
+            "description": "Ordem das linhas: box, servico, locatario ou proprietario.",
+            "example": "box"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/shp_extra/lote/{lote}": {
+      "get": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Extras de um lote, com os totais, os boxes e quantos já estão em ordem ou faturados (<code>fechados</code>). <code>fora</code> é a quantidade de extras do lote em empresas não liberadas ao usuário.",
+        "parameters": [
+          {
+            "name": "lote",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Exclui o lote inteiro, tudo ou nada: com algum extra em ordem ou faturado, responde 409 com a lista em <code>bloqueados</code>. Exige a permissão 179.05.",
+        "parameters": [
+          {
+            "name": "lote",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/shp_extra/{id}/resumo": {
+      "get": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Resumo do extra para a prévia: contato do locatário atual, números do lote e os dados da nota (nulos sem a permissão 033.01).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
+    "/shp_extra/{id}": {
+      "get": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Retorna o extra. Extra de empresa não liberada ao usuário responde 404.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "null0",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filial": {
+                  "type": "number",
+                  "example": 1
+                },
+                "box": {
+                  "type": "number",
+                  "example": 25
+                },
+                "servico": {
+                  "type": "number",
+                  "example": 30
+                },
+                "tipo": {
+                  "type": "string",
+                  "example": "C"
+                },
+                "deb_cre": {
+                  "type": "string",
+                  "example": "D"
+                },
+                "valor": {
+                  "type": "number",
+                  "example": 86.4
+                },
+                "vencimento": {
+                  "type": "string",
+                  "example": "2027-01-31"
+                },
+                "observacao": {
+                  "type": "string",
+                  "example": ""
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Shopping"
+        ],
+        "description": "Exclui um ou vários extras (números separados por vírgula), tudo ou nada: se algum estiver em ordem ou faturado, responde 409 com a lista em <code>bloqueados</code>. Exige a permissão 179.05.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/box_historico/": {
       "get": {
         "tags": [

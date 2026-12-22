@@ -5,7 +5,8 @@
 //   - locações nas duas empresas, como nos clientes: a empresa 1 cobra o condomínio e a 2, a publicidade. Cobre box com
 //     duas locações (mesmo locatário e locatários diferentes), locação de dois boxes, com o término vencido, inativa, e
 //     box vago e box inativo;
-//   - extras de débito e de crédito, à vista e em parcelas do mesmo lote, ainda não faturados;
+//   - extras de débito e de crédito, à vista e em parcelas do mesmo lote; em aberto, um em ordem, um numa nota, um individual,
+//     um de box vago e um antigo sem vencimento (os dois casos que a tela destaca);
 //   - histórico dos boxes, com uma linha "Adicionado Box" gravada sem o box, como o desktop faz;
 //   - a locação do Box A-04 numa ordem de faturamento (não pode ser excluída nem trocar de empresa) e com dois títulos em
 //     aberto do locatário (inativar pede confirmação).
@@ -136,9 +137,10 @@ async function gerar(ctx) {
     await u.inserir('principal', 'shp_box_ct_receb', [{ ID_CODIGO_IMOVEL: idBox['Box A-04'], TIPO_IMOVEL: 'B', ID_CT_RECEB: titulo, LIG_ID_ORDEM: 9001, LIG_ID_LOCATARIO: faturada.cliente }]);
   }
 
-  // Extras (débito e crédito) ainda não faturados; as três parcelas da água são do mesmo lote
+  // Extras (débito e crédito); as três parcelas da água são do mesmo lote. O lote 5 está na ordem fictícia e o 6, numa nota do demo
+  const [nota] = await u.sql(`SELECT CODIGO FROM ${T('principal', 'cad_nf')} WHERE NUMERO_NF > 0 AND FILIAL = 1 ORDER BY CODIGO DESC LIMIT 1`);
   const extra = (box, serv, valor, tipoFat, dc, vencimento, parcela, lote, obs) => ({
-    LIG_ID_IMOVEL: idBox[box], LIG_ID_SERVICO: serv, VALOR: valor, TIPO_FATURAMENTO: tipoFat, DEB_CRE: dc, TIPO_IMOVEL: 'B', PARCELA: parcela, VENCIMENTO: u.dia(vencimento),
+    LIG_ID_IMOVEL: idBox[box], LIG_ID_SERVICO: serv, VALOR: valor, TIPO_FATURAMENTO: tipoFat, DEB_CRE: dc, TIPO_IMOVEL: 'B', PARCELA: parcela, VENCIMENTO: vencimento === null ? '0000-00-00' : u.dia(vencimento), ID_FATUR: 0, ID_ORDEMFATUR: 0,
     OBSERVACAO: obs, DATA_CADASTRO: u.dia(-5), ID_LOTE: lote, ID_USUARIO: 1, ID_FILIAL: tipoFat === 'P' ? 2 : 1,
   });
   await u.inserir('principal', 'shp_extras', [
@@ -148,6 +150,11 @@ async function gerar(ctx) {
     extra('Box A-02', servico.condominio, 120, 'C', 'C', 15, 1, 2, 'Demo - desconto combinado no condomínio'),
     extra('Box A-04', servico.condominio, 95.3, 'C', 'D', 15, 1, 3, 'Demo - segunda chave do depósito'),
     extra('Box B-01', servico.publicidade, 250, 'P', 'D', 15, 1, 4, 'Demo - campanha de fim de ano'),
+    { ...extra('Box A-04', servico.agua, 132.75, 'C', 'D', -15, 1, 5, 'Demo - consumo de água do mês anterior'), ID_ORDEMFATUR: 9001 },
+    { ...extra('Box A-01', servico.agua, 74.9, 'C', 'D', -45, 1, 6, 'Demo - consumo de água já cobrado'), ID_FATUR: nota ? nota.CODIGO : 0, ID_ORDEMFATUR: nota ? 9000 : 0 },
+    extra('Box B-02', servico.agua, 180, 'M', 'D', 20, 1, 7, 'Demo - reparo no hidrômetro da loja'),
+    extra('Box B-03', servico.condominio, 60, 'C', 'D', 25, 1, 8, 'Demo - limpeza do box vago'),
+    extra('Box A-05', servico.publicidade, 45, 'P', 'D', null, 1, 0, 'Demo - lançamento antigo sem vencimento'),
   ]);
   Object.assign(ctx.contagem, { 'Boxes do Shopping': BOXES.length, 'Locações do Shopping': LOCACOES.length });
 }
