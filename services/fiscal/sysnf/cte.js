@@ -327,6 +327,13 @@ async function tratarErroDeEmissao(e, cab, config, contexto, opcoes) {
 		await marcarPendente(cab, `Número ${int(cab.NUMERO_CTE)} já utilizado no SysNF. Use consultar na SEFAZ.`, chave);
 		throw new ErroDocumento(409, `O número ${int(cab.NUMERO_CTE)} já foi usado no SysNF. Use "Consultar na SEFAZ" antes de transmitir de novo.`, { situacao: 'P', chave_acesso: chaveValida(chave) ? chave : null });
 	}
+	// Recusas do SysNF que garantem que nada foi transmitido (403 tipo_nao_habilitado, 500 assinatura_invalida)
+	if (codigo === 'tipo_nao_habilitado' || codigo === 'assinatura_invalida') {
+		await liberar(cab, contexto.anterior, mensagemDoSysnf(corpo, e) || e.message);
+		throw new ErroDocumento(codigo === 'tipo_nao_habilitado' ? 409 : 502, codigo === 'tipo_nao_habilitado'
+			? 'O emitente não está habilitado para CT-e no SysNF. Em Empresas > Parâmetros da empresa > SysNF, marque CT-e e grave de novo o cadastro do emitente.'
+			: `O SysNF não conseguiu assinar o CT-e (certificado do emitente). Nada foi transmitido. ${mensagemDoSysnf(corpo, e)}`.trim(), { situacao: contexto.anterior, codigo });
+	}
 	if (e.status < 500 && !e.rede) {
 		if (s === 'P' || s === 'D' || s === 'R' || s === 'A') return concluirEmissao(cab, config, corpo, contexto, opcoes);
 		// recusado antes de enviar à SEFAZ (422 xml_fora_do_schema/campo_desconhecido, 409 ambiente_divergente...): nada foi emitido
@@ -357,6 +364,8 @@ async function consultarNaSefaz(config, chave, ambiente, opcoes) {
 	if (cstat === '100') situacao = 'autorizada';
 	if (cstat === '101') situacao = 'cancelada';
 	if (cstat === '217') situacao = 'nao_consta';
+	// sem o bloco sefaz (falha da consulta), vale a situação do topo só se for uma das da SEFAZ
+	if (!situacao && ['autorizada', 'cancelada', 'denegada', 'nao_consta'].includes(texto(d.situacao).toLowerCase()) && d.local === false) situacao = texto(d.situacao).toLowerCase();
 	if (!situacao) situacao = 'desconhecida';
 	return { situacao, cstat, protocolo: so(sefaz.protocolo) || protocoloDe(d), digest: texto(sefaz.digest_value) || digestDe(d), motivo: texto(sefaz.xMotivo || sefaz.mensagem || d.mensagem), local: d.local !== false };
 }

@@ -7,11 +7,13 @@ const relatorio = require('../relatorio_cte/tabelas');
 /** Permissões do desktop usadas pela tela (033 - Faturamento - Consultas). */
 const PERMISSOES = {
 	consultar: '033.01',
+	dacte: '033.02',
+	transmitir: '033.20',
 	excluir_saida: '033.04',
 	excluir_entrada: '033.09',
 	totalizar: '033.22',
 };
-const NOMES_PERMISSOES = { '033.01': 'Consultar', '033.04': 'Excluir (Saída)', '033.09': 'Excluir (Entrada)', '033.22': 'Totalizar Registros' };
+const NOMES_PERMISSOES = { '033.01': 'Consultar', '033.02': '(Re)Imprimir faturamento', '033.20': 'Nota Fiscal Eletrônica (NF-e)', '033.04': 'Excluir (Saída)', '033.09': 'Excluir (Entrada)', '033.22': 'Totalizar Registros' };
 
 /** Situações filtráveis (os checkboxes do desktop); P (pendente) e T (transmitida) entram sempre, como no desktop. */
 const SITUACOES_FILTRO = { A: 'Autorizadas', N: 'Não transmitidas', D: 'Denegadas', R: 'Rejeitadas', C: 'Canceladas' };
