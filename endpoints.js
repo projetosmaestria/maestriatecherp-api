@@ -374,6 +374,8 @@ module.exports = function (app) {
     app.use('/dfe', require('./routes/fiscal/dfe'));
     // Contábil e Escrita > Créditos de CBS/IBS (services/fiscal/credito_ibscbs)
     app.use('/credito_ibscbs', require('./routes/fiscal/credito_ibscbs'));
+    // Contábil e Escrita > Débitos de CBS (services/fiscal/debito_cbs)
+    app.use('/debito_cbs', require('./routes/fiscal/debito_cbs'));
     // Fiscal > Integração SysNF: NFS-e, NFC-e e NF-e (services/fiscal/sysnf)
     app.use('/sysnf', require('./routes/fiscal/sysnf'));
     app.use('/pedidos_venda', require('./routes/vendas/pedidos_venda'));

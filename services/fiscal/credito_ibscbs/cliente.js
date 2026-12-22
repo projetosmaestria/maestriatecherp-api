@@ -74,12 +74,17 @@ async function requisitar(credencial, metodo, caminho, dados, opcoes = {}) {
 	return { r, j: await corpo(r) };
 }
 
-/** Pede o arquivo de créditos. Devolve { tiquete, segundos }. */
-async function solicitarCreditos(credencial, base, opcoes) {
-	const { r, j } = await requisitar(credencial, 'POST', `creditos/${base}`, { urlRetorno: '' }, opcoes);
+/** Pede o arquivo de uma API assíncrona (creditos, debitos). Devolve { tiquete, segundos }. */
+async function solicitar(credencial, api, base, opcoes) {
+	const { r, j } = await requisitar(credencial, 'POST', `${api}/${base}`, { urlRetorno: '' }, opcoes);
 	if (!r.ok || !j.tiqueteSolicitacao) throw erroDaResposta(r, j);
 	return { tiquete: String(j.tiqueteSolicitacao).slice(0, 100), segundos: Number(j.tEASegundos) > 0 ? Number(j.tEASegundos) : null };
 }
+
+/** Pede o arquivo de créditos. Devolve { tiquete, segundos }. */
+const solicitarCreditos = (credencial, base, opcoes) => solicitar(credencial, 'creditos', base, opcoes);
+/** Pede o arquivo de débitos (services/fiscal/debito_cbs). Devolve { tiquete, segundos }. */
+const solicitarDebitos = (credencial, base, opcoes) => solicitar(credencial, 'debitos', base, opcoes);
 
 /** Situação do tíquete: { situacao, codigo, mensagem }. */
 async function situacao(credencial, tiquete, opcoes) {
@@ -102,4 +107,4 @@ async function baixar(credencial, tiquete, opcoes = {}) {
 	return arquivo.text();
 }
 
-module.exports = { token, solicitarCreditos, situacao, baixar, liberado, esquecer: (chave) => tokens.delete(chave), ErroReceita };
+module.exports = { token, solicitarCreditos, solicitarDebitos, situacao, baixar, liberado, esquecer: (chave) => tokens.delete(chave), ErroReceita };

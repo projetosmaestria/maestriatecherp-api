@@ -5,7 +5,9 @@
  *   node demo/receita_cbs_simulada.js [porta]          (padrão 3086; API demo com CBS_URL_API=http://127.0.0.1:3086)
  *
  * Credencial aceita: qualquer ClientId que comece com "demo" e ClientSecret "segredo-demo". O arquivo devolvido vem de
- * RECEITA_CBS_DADOS (JSON { "<raiz>": [apuracao...] }), gravado por demo/dados/creditos_ibscbs.js; sem ele, lista vazia.
+ * RECEITA_CBS_DADOS (JSON { "<raiz>": [apuracao...] } com os créditos, gravado por demo/dados/creditos_ibscbs.js, e
+ * { "debitos": { "<raiz>": [apuracao...] } } com os débitos, gravado por demo/dados/debitos_cbs.js); sem ele, lista vazia.
+ * A cota de 4 solicitações por dia é por API (créditos e débitos), como na Receita.
  */
 const http = require('http');
 const fs = require('fs');
@@ -33,18 +35,20 @@ function criar({ dados = null, segundos = 5, limite = LIMITE_DIA } = {}) {
 			if (arquivo) {
 				const t = tiquetes.get(arquivo[1]);
 				if (!t || url.searchParams.get('assinatura') !== t.assinatura || req.headers.authorization) return responder(403, {});
-				return responder(200, { tiqueteSolicitacao: arquivo[1], ni: t.base, niConsumidor: `${t.base}000191`, geradoEm: new Date().toISOString(), apuracao: lerDados()[t.base] || [] });
+				const dados = lerDados();
+				const lista = t.api === 'debitos' ? (dados.debitos || {})[t.base] : (dados.creditos || dados)[t.base];
+				return responder(200, { tiqueteSolicitacao: arquivo[1], ni: t.base, niConsumidor: `${t.base}000191`, geradoEm: new Date().toISOString(), apuracao: lista || [] });
 			}
-			const m = url.pathname.match(/^\/(?:prr-)?apuracao-cbs\/v2\/(creditos|situacao|download)\/([^/]+)$/);
+			const m = url.pathname.match(/^\/(?:prr-)?apuracao-cbs\/v2\/(creditos|debitos|situacao|download)\/([^/]+)$/);
 			if (!m) return responder(404, { codigoErro: 'NAO_ENCONTRADO', mensagemErro: 'recurso inexistente' });
 			if (req.headers.authorization !== 'Bearer token-demo') return responder(401, { codigoErro: 'NAO_AUTORIZADO', mensagemErro: 'token inválido' });
-			if (m[1] === 'creditos' && req.method === 'POST') {
-				const dia = `${m[2]}|${new Date().toDateString()}`;
+			if ((m[1] === 'creditos' || m[1] === 'debitos') && req.method === 'POST') {
+				const dia = `${m[1]}|${m[2]}|${new Date().toDateString()}`;
 				if ((usos.get(dia) || 0) >= limite) return responder(429, { codigoErro: 'LIMITE', mensagemErro: 'Too many requests' });
 				if (!/^\d{8}$/.test(m[2])) return responder(400, { codigoErro: 'REQUISICAO_INVALIDA', mensagemErro: 'NI inválido' });
 				usos.set(dia, (usos.get(dia) || 0) + 1);
 				const tiquete = `${crypto.randomUUID()}.${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
-				tiquetes.set(tiquete, { base: m[2], pronto: Date.now() + segundos * 1000, assinatura: crypto.randomBytes(8).toString('hex') });
+				tiquetes.set(tiquete, { api: m[1], base: m[2], pronto: Date.now() + segundos * 1000, assinatura: crypto.randomBytes(8).toString('hex') });
 				return responder(201, { tiqueteSolicitacao: tiquete, tEASegundos: segundos || -1 });
 			}
 			const t = tiquetes.get(decodeURIComponent(m[2]));
