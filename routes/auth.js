@@ -49,6 +49,7 @@ router.get('/', verificarjwt, (req, res) => {
 
 /* GET acesso: permissões atuais + supervisor (o SAX Web consulta a cada página, sem depender do login) */
 router.get('/acesso', verificarjwt, (req, res) => {
+	/* #swagger.description = 'Acesso vigente do usuário logado, consultado pelo SAX Web a cada página: <code>{ supervisor (S/N), restrito, acessado_por, permissoes: [códigos], tamanho_fonte, livraria, shopping, modulos: [contratados à parte] }</code>. <b>shopping</b>: módulo Shopping liberado à empresa (true/false; null quando não foi possível conferir).' */
 	auth.acesso(req, res);
 });
 

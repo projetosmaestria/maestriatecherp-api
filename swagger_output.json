@@ -286,7 +286,7 @@
     },
     "/auth/acesso": {
       "get": {
-        "description": "",
+        "description": "Acesso vigente do usuário logado, consultado pelo SAX Web a cada página: <code>{ supervisor (S/N), restrito, acessado_por, permissoes: [códigos], tamanho_fonte, livraria, shopping, modulos: [contratados à parte] }</code>. <b>shopping</b>: módulo Shopping liberado à empresa (true/false; null quando não foi possível conferir).",
         "responses": {
           "200": {
             "description": "OK"
@@ -67268,7 +67268,7 @@
         "tags": [
           "Imobiliária"
         ],
-        "description": "Lista os imóveis (boxes) das empresas liberadas ao usuário, com proprietário principal, locatário atual e valor sugerido.<br><br>  <b>Exemplo</b>: <code>GET /imovel?texto=sala&ativo=S&locacao=N</code>",
+        "description": "Lista os imóveis (boxes) das empresas liberadas ao usuário, com proprietário principal, locatário atual e valor sugerido. Com o módulo Shopping, <code>locacoes</code> traz todas as locações ativas do box (uma por empresa), só das empresas liberadas ao usuário.<br><br>  <b>Exemplo</b>: <code>GET /imovel?texto=sala&ativo=S&locacao=N</code>",
         "parameters": [
           {
             "name": "texto",
@@ -67611,7 +67611,7 @@
         "tags": [
           "Imobiliária"
         ],
-        "description": "Resumo do imóvel para a prévia da listagem. Os blocos de locação (449.01), contrato de administração (448.01) e reajuste (454.01) voltam com <code>bloqueado</code> e a mensagem quando o usuário não tem a permissão.",
+        "description": "Resumo do imóvel para a prévia da listagem. Com o módulo Shopping, <code>locacao.atuais</code> traz as locações ativas do box, uma por empresa, e <code>locacao.outras_empresas</code> a quantidade em empresas não liberadas. Os blocos de locação (449.01 ou, no Shopping, 706.01), contrato de administração (448.01) e reajuste (454.01) voltam com <code>bloqueado</code> e a mensagem quando o usuário não tem a permissão.",
         "parameters": [
           {
             "name": "id",
@@ -67728,7 +67728,7 @@
         "tags": [
           "Imobiliária"
         ],
-        "description": "Ativa ou inativa o imóvel. Imóvel com contrato de locação ativo não é inativado (422). Exige a permissão 445.03.",
+        "description": "Ativa ou inativa o imóvel. Imóvel com contrato de locação ativo não é inativado (422), mesmo que a locação seja de uma empresa não liberada ao usuário. Exige a permissão 445.03 ou 704.03.",
         "parameters": [
           {
             "name": "id",
@@ -67768,7 +67768,7 @@
         "tags": [
           "Imobiliária"
         ],
-        "description": "Retorna o imóvel com proprietários, anexos (sem o conteúdo) e a locação ativa. Imóvel de empresa não liberada ao usuário responde 404.",
+        "description": "Retorna o imóvel com proprietários, anexos (sem o conteúdo) e a locação ativa mais recente (<code>locacao</code>). <code>locacoes</code> traz todas as ativas (no Shopping, uma por empresa) e <code>locacoes_outras_empresas</code>, quantas são de empresas não liberadas ao usuário. Imóvel de empresa não liberada ao usuário responde 404.",
         "parameters": [
           {
             "name": "id",
@@ -84511,7 +84511,7 @@
         "tags": [
           "Fiscal - Créditos de CBS/IBS"
         ],
-        "description": "Credencial da Receita por raiz de CNPJ (sem o segredo). Exige 1052.06.",
+        "description": "Credencial da Receita por raiz de CNPJ (sem o segredo). Com o script_credencial_cbs, cada raiz traz também o último teste \t (teste: { resultado ACEITA|RECUSADA|SEM_RESPOSTA, rotulo, mensagem, em }), a validade (AAAA-MM-DD ou nulo), producao_confirmada_em, \t producao_confirmada_por e o resumo da última validação (validacao: { id, situacao, situacao_rotulo, iniciada_em, concluida_em }). Exige 1052.06.",
         "responses": {
           "default": {
             "description": ""
@@ -84524,7 +84524,7 @@
         "tags": [
           "Fiscal - Créditos de CBS/IBS"
         ],
-        "description": "Grava { client_id, client_secret, ambiente: PRODUCAO|PRODUCAO_RESTRITA, agendado }. Sem client_secret, mantém o gravado. Exige 1052.06.",
+        "description": "Grava { client_id, client_secret, ambiente: PRODUCAO|PRODUCAO_RESTRITA, agendado, confirmar_producao }. Sem client_secret, mantém o gravado. \t Devolve a raiz no formato do GET, com aviso no topo. Com o script_credencial_cbs: credencial nova é testada antes (só o token): recusada pela Receita, \t 422 sem gravar nada (teste no corpo); sem resposta (Receita fora do ar, tempo esgotado ou busca desligada), grava e devolve aviso. Trocar para PRODUCAO \t exige confirmar_producao: true; sem ele, 422 com confirmar_producao: true e o aviso da produção beta em message. Exige 1052.06.",
         "parameters": [
           {
             "name": "base",
@@ -84540,12 +84540,103 @@
         }
       }
     },
+    "/credito_ibscbs/configuracoes/{base}/testar": {
+      "post": {
+        "tags": [
+          "Fiscal - Créditos de CBS/IBS"
+        ],
+        "description": "Testa a credencial da Receita pedindo só o token (não gasta a cota do dia); responde 200 nos três resultados. Corpo opcional \t { client_id, client_secret }: testa sem gravar nada. Sem corpo: testa a credencial gravada e grava o resultado (aparece em Configurar e no Painel da CBS). \t Devolve { resultado ACEITA|RECUSADA|SEM_RESPOSTA, rotulo, mensagem, em, gravada }. 404 empresa não liberada, 409 sem o script_credencial_cbs (sem_script), \t 422 só um dos dois campos ou sem credencial gravada. Exige 1052.06.",
+        "parameters": [
+          {
+            "name": "base",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/credito_ibscbs/configuracoes/{base}/validacao": {
+      "post": {
+        "tags": [
+          "Fiscal - Créditos de CBS/IBS"
+        ],
+        "description": "Valida a integração com a Receita na produção restrita: token, créditos, débitos, pagamentos e recolhimentos (pelas rotinas normais) e \t um DARF de cada tipo (PCONT do período anterior e RAD de uma nota aguardando o fornecedor, se houver), em segundo plano. Devolve { id }. \t Só supervisor ou acesso restrito (403 para os demais, sem permissão própria). 422 fora da produção restrita ou sem credencial gravada; 409 com uma \t validação em andamento na raiz (validacao), com a busca desligada no servidor (desligado) ou sem o script_credencial_cbs (sem_script).",
+        "parameters": [
+          {
+            "name": "base",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Fiscal - Créditos de CBS/IBS"
+        ],
+        "description": "Última validação da integração da raiz: { id, situacao EM_ANDAMENTO|CONCLUIDA|COM_FALHAS, iniciada_em, concluida_em, iniciada_por, \t passos: [{ passo, rotulo, situacao PENDENTE|EM_ANDAMENTO|OK|FALHOU|PULADO, inicio, fim, segundos, estimado_segundos, http, mensagem, tamanho }] } (sem as \t respostas). Nunca validou: { id: null, passos: [] }. Exige 1052.06.",
+        "parameters": [
+          {
+            "name": "base",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/credito_ibscbs/configuracoes/{base}/validacao/{id}/relatorio": {
+      "get": {
+        "tags": [
+          "Fiscal - Créditos de CBS/IBS"
+        ],
+        "description": "Relatório da validação para baixar (JSON com os passos, os tempos e as respostas brutas da Receita, sem token, sem ClientSecret e sem URL assinada; Content-Disposition validacao-cbs-RAIZ-ID.json). 404 de outra raiz. Exige 1052.06.",
+        "parameters": [
+          {
+            "name": "base",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/credito_ibscbs/configuracoes/{base}/credencial": {
       "delete": {
         "tags": [
           "Fiscal - Créditos de CBS/IBS"
         ],
-        "description": "Remove a credencial e desliga a busca diária. Exige 1052.06.",
+        "description": "Remove a credencial e desliga a busca diária (o último teste e a validade saem junto). Devolve a raiz no formato do GET. Exige 1052.06.",
         "parameters": [
           {
             "name": "base",
@@ -87009,6 +87100,38 @@
         }
       }
     },
+    "/pedidos_venda/contratos/carne": {
+      "get": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Carnê de pagamento de até 10 contratos (<code>ids</code> separados por vírgula), do módulo Pedagógico: parcelas com título sem nada pago (vencimento, valor, bônus de pontualidade), aluno, responsável e empresa. <code>sem_parcelas</code> lista os contratos sem parcela em aberto (422 se nenhum tiver). Exige 017.08 (em aberto) ou 019.07 (finalizado).",
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
     "/pedidos_venda/contratos/reajuste/previa": {
       "post": {
         "tags": [
@@ -87135,7 +87258,34 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Aprova o contrato em aberto, como o desktop (continua EA); com CRIAR_PARCELA_APROVAR_CONTRATO = S na empresa gera um título a receber por parcela, sem repetir (409 se já gerados). { plano } = plano financeiro dos títulos. Exige 017.26.",
+        "description": "Aprova o contrato em aberto, como o desktop (continua EA); com CRIAR_PARCELA_APROVAR_CONTRATO = S na empresa gera um título a receber por parcela, sem repetir (409 se já gerados). Com o módulo Pedagógico os títulos saem em <code>/contrato/autorizar</code>. { plano } = plano financeiro dos títulos. Exige 017.26.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          }
+        }
+      }
+    },
+    "/pedidos_venda/{id}/contrato/autorizar": {
+      "post": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Autoriza o pedido de faturamento do contrato em aberto (módulo Pedagógico): vira pedido (AI) e, com CRIAR_PARCELA_APROVAR_CONTRATO = S, gera um título por parcela sem título, com o plano e o centro de custo da condição da parcela; { plano } vale para as parcelas sem condição. Para desfazer, use <code>POST /pedidos_venda/{id}/estornar</code>. Exige 017.11.",
         "parameters": [
           {
             "name": "id",
@@ -87472,7 +87622,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Se alguma empresa liberada ao usuário tem a assinatura eletrônica ligada . Orçamentos e pedidos só mostram o item \"Assinatura eletrônica\" com ela ativa, como o desktop.",
+        "description": "null0",
         "responses": {
           "200": {
             "description": "OK"
@@ -87561,7 +87711,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "null0",
+        "description": "D4Sign: cofres da conta (GET /safes) e as pastas (GET /folders/{cofre}/find) do cofre pedido em ?cofre= ou, sem ele, do cofre padrão da empresa (Integrações > D4Sign) ou do primeiro. Resposta { cofres: [{ uuid, nome }], pastas: [{ uuid, nome }], cofre, pasta, cofre_padrao, pasta_padrao }. 409 sem a D4Sign ativa na empresa do registro. Exige 017.86.",
         "parameters": [
           {
             "name": "id",
@@ -87752,7 +87902,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Estorna um pedido aprovado (AI/AP -> EA) que não tenha nada faturado. <code>motivo</code> obrigatório (\"Motivo do estorno : ...\" em obs_orc, como o desktop). Exige 019.06 e, se já houve separação, 019.31.",
+        "description": "null1",
         "parameters": [
           {
             "name": "id",
@@ -87779,7 +87929,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "null0",
+        "description": "Cancela um pedido aprovado (AI/AP -> CA) sem nada faturado nem separado; grava a data do cancelamento. <code>motivo</code> obrigatório. Exige 019.25.",
         "parameters": [
           {
             "name": "id",
@@ -88046,7 +88196,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Remove uma foto do laudo (o arquivo gravado pelo SAX Web também sai) e renumera as demais. Exige 017.45.",
+        "description": "null0",
         "parameters": [
           {
             "name": "id",
@@ -94382,8 +94532,8 @@
       "post": {
         "description": "",
         "responses": {
-          "default": {
-            "description": ""
+          "403": {
+            "description": "Forbidden"
           }
         },
         "tags": [
@@ -94525,8 +94675,8 @@
       "post": {
         "description": "",
         "responses": {
-          "default": {
-            "description": ""
+          "403": {
+            "description": "Forbidden"
           }
         },
         "tags": [

@@ -3,6 +3,7 @@ const db_principal = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const modulos = require('../../utils/modulos_cliente');
 const parcelasContrato = require('../../services/vendas/contrato_parcelas');
 const titulos = require('../../services/vendas/contrato_titulos');
 const vigencia = require('../../services/vendas/contrato_vigencia');
@@ -27,13 +28,16 @@ const {
  *   GET  /pedidos_venda/:id/contrato/titulos               parcelas com a situação do título
  *   GET  /pedidos_venda/:id/contrato/impressao             017.08/019.07  dados do PDF do contrato
  *   POST /pedidos_venda/:id/contrato/aprovar               017.26  aprova; títulos só com CRIAR_PARCELA_APROVAR_CONTRATO
+ *   POST /pedidos_venda/:id/contrato/autorizar             017.11  Pedagógico: autoriza o pedido de faturamento (AI) e gera os títulos
+ *   GET  /pedidos_venda/contratos/carne?ids=               017.08/019.07  Pedagógico: dados do carnê (parcelas em aberto)
  *   POST /pedidos_venda/:id/contrato/cancelar              019.25  motivo do cadastro, títulos em aberto, multa, CA
  *   POST /pedidos_venda/:id/contrato/adendo                017.12  adendo (CODIGO_ORCAMENTO_PAI), escolhendo o que copiar
  *   POST /pedidos_venda/:id/contrato/renovar               017.85  continuação para a nova vigência
  *   DELETE /pedidos_venda/:ids (pedido_venda.excluir)      017.07  exclusão de contratos tudo ou nada (excluir())
  *
  * Empresa Educação (empresas.SISTEMA = 'E', contrato pedagógico) e contrato com condições de parcelamento por item
- * (condicoes_orcamento) ficam só para consulta: o cadastro deles continua no SAX desktop.
+ * (condicoes_orcamento) ficam só para consulta: o cadastro deles continua no SAX desktop. Exceções, com o módulo
+ * Pedagógico: autorizar o pedido de faturamento, estornar (POST /pedidos_venda/:id/estornar, em pedido_venda.js) e o carnê.
  */
 
 const P = () => bancoEmpresa.prefixo();
@@ -99,16 +103,32 @@ async function parametros(filial) {
 		proporcional: sim((s || {}).PARCELA_PROPORCIONAL_CONTRATO),
 		prazo_aviso: Number((s || {}).PRAZO_AVISO_VENCIMENTO_CONTRATO) || 30,
 		criar_titulos_ao_aprovar: sim(e.CRIAR_PARCELA_APROVAR_CONTRATO),
+		// Com o módulo Pedagógico os títulos saem ao autorizar o pedido de faturamento, não ao aprovar (popAprovarClick)
+		pedagogico: await modulos.ativo('pedagogico'),
 		educacao: String(e.SISTEMA || '').trim().toUpperCase() === 'E',
 	};
+}
+
+// Com o módulo Pedagógico, autorizar, estornar, separar e o carnê valem também para eles
+const MOTIVO_EDUCACAO = 'Contrato de empresa Educação (pedagógico): no SAX Web o cadastro dele só pode ser consultado; a edição continua no SAX desktop.';
+const MOTIVO_CONDICOES = 'Este contrato tem condições de parcelamento por item (cadastradas no SAX desktop): no SAX Web o cadastro dele só pode ser consultado.';
+
+/** Motivo de só consulta de cada linha da listagem (campo somente_consulta), para o menu não oferecer o que a API recusa. */
+async function marcarSomenteConsulta(linhas) {
+	if (!linhas.length) return linhas;
+	const educacao = new Map();
+	for (const f of new Set(linhas.map((l) => Number(l.filial)))) educacao.set(f, (await parametros(f)).educacao);
+	const com = await consultar(`SELECT DISTINCT ORCAMENTO codigo FROM ${PRI()}.condicoes_orcamento WHERE ORCAMENTO IN (:ids)`, { ids: linhas.map((l) => Number(l.codigo)) }).catch(() => []);
+	const condicoes = new Set(com.map((x) => Number(x.codigo)));
+	return linhas.map((l) => ({ ...l, somente_consulta: educacao.get(Number(l.filial)) ? MOTIVO_EDUCACAO : condicoes.has(Number(l.codigo)) ? MOTIVO_CONDICOES : '' }));
 }
 
 /** Motivo de só consulta (empresa Educação ou condições de parcelamento por item) ou ''. */
 async function somenteConsulta(codigo, filial) {
 	const p = await parametros(filial);
-	if (p.educacao) return 'Contrato de empresa Educação (pedagógico): no SAX Web ele só pode ser consultado; o cadastro e as ações continuam no SAX desktop.';
+	if (p.educacao) return MOTIVO_EDUCACAO;
 	const [x] = await consultar(`SELECT COUNT(*) n FROM ${PRI()}.condicoes_orcamento WHERE ORCAMENTO = :codigo`, { codigo }).catch(() => [{ n: 0 }]);
-	if (Number(x && x.n) > 0) return 'Este contrato tem condições de parcelamento por item (cadastradas no SAX desktop): no SAX Web ele só pode ser consultado.';
+	if (Number(x && x.n) > 0) return MOTIVO_CONDICOES;
 	return '';
 }
 
@@ -246,7 +266,8 @@ module.exports.titulos = async function (req, res) {
 /**
  * POST /pedidos_venda/:id/contrato/aprovar { plano } — como o "Aprovar" da consulta do desktop (u_consultacontrato.pas
  * popAprovarClick:1929): o contrato continua em aberto (SITUACAO 'EA'; converter em pedido é o Finalizar) e, com
- * CRIAR_PARCELA_APROVAR_CONTRATO = S na empresa, cada parcela gera o título a receber. Diferente do desktop: confere a
+ * CRIAR_PARCELA_APROVAR_CONTRATO = S na empresa, cada parcela gera o título a receber (com o módulo Pedagógico, só ao
+ * autorizar o pedido de faturamento, como o desktop). Diferente do desktop: confere a
  * situação de origem (só EA), não repete títulos (parcela que já tem título não gera outro; tudo gerado = 409) e grava
  * tudo numa transação, com a observação "Contrato aprovado" e a auditoria.
  */
@@ -271,7 +292,7 @@ module.exports.aprovar = async function (req, res) {
 			const [{ n }] = await consultar(`SELECT COUNT(*) n FROM ${PRI()}.par_orca WHERE ORCAMENTO = :codigo`, { codigo: r.codigo }, transaction);
 			if (!Number(n)) return { status: 422, message: `O contrato ${r.codigo} não tem parcelas: gere as parcelas no cadastro antes de aprovar.` };
 			let gerados = [];
-			if (p.criar_titulos_ao_aprovar) {
+			if (p.criar_titulos_ao_aprovar && !p.pedagogico) {
 				const g = await titulos.gerar(r.codigo, { plano, usuario }, transaction);
 				if (!g.gerados.length) return { status: 409, message: `Os títulos do contrato ${r.codigo} já foram gerados (${g.jaTinham}). Nada foi repetido.` };
 				gerados = g.gerados;
@@ -282,16 +303,133 @@ module.exports.aprovar = async function (req, res) {
 		if (resultado.status !== 200) return res.status(resultado.status).json({ message: resultado.message });
 		await auditoria.registrar(req, {
 			...LOG, rotulos: ROTULOS, entidade: 'Contrato', registroId: r.codigo, acao: 'A',
-			antes: { titulos: '' }, depois: { titulos: resultado.gerados.map((t) => t.documento).join(', ') || 'Não gerados (parâmetro da empresa)' },
+			antes: { titulos: '' }, depois: { titulos: resultado.gerados.map((t) => t.documento).join(', ') || (p.pedagogico ? 'Não gerados (saem ao autorizar o pedido de faturamento)' : 'Não gerados (parâmetro da empresa)') },
 			descricao: `APROVAÇÃO DE CONTRATO - Cód.: ${r.codigo}`,
 		});
 		const msg = resultado.gerados.length
 			? `Contrato ${r.codigo} aprovado: ${resultado.gerados.length} título(s) a receber gerado(s).`
-			: `Contrato ${r.codigo} aprovado. Os títulos não foram gerados: a empresa não está com "Criar parcelas ao aprovar contrato" (Empresas > Parâmetros da empresa > Regras das telas > Contratos).`;
+			: p.pedagogico ? `Contrato ${r.codigo} aprovado. Os títulos a receber são gerados em "Autorizar pedido de faturamento".`
+				: `Contrato ${r.codigo} aprovado. Os títulos não foram gerados: a empresa não está com "Criar parcelas ao aprovar contrato" (Empresas > Parâmetros da empresa > Regras das telas > Contratos).`;
 		res.json({ message: msg, codigo: r.codigo, titulos: resultado.gerados });
 	} catch (erro) {
 		console.error('Erro ao aprovar contrato:', erro);
 		if (!res.headersSent) res.status(500).json({ message: 'Erro ao aprovar o contrato. Nada foi gravado.' });
+	}
+};
+
+/* ---------- autorizar o pedido de faturamento e carnê (módulo Pedagógico) ---------- */
+
+const SEM_PEDAGOGICO = 'Esta ação é do módulo Pedagógico, que não está ativo nesta empresa.';
+
+/**
+ * POST /pedidos_venda/:id/contrato/autorizar { plano } — "Autorizar pedido de faturamento" da consulta do desktop
+ * (u_consultacontrato.pas MenuPedidoFaturamentoClick:2187 e MovPedidoFaturamento:1976): o contrato em aberto vira pedido
+ * (AI, com a data e a hora) e, com CRIAR_PARCELA_APROVAR_CONTRATO = S, cada parcela sem título gera o seu, com o plano e
+ * o centro de custo da condição dela. Vale também para o contrato pedagógico que é só consulta no SAX Web. Diferente do
+ * desktop: exige permissão (017.11 Finalizar), só parte de "em aberto" (o desktop autorizava até reprovado), não repete
+ * títulos e grava tudo numa transação.
+ */
+module.exports.autorizar = async function (req, res) {
+	try {
+		if (!(await pode(PERMISSAO.aprovar, req))) return semPermissao(res, 'autorizar o pedido de faturamento de contratos', PERMISSAO.aprovar);
+		const r = await contratoDaRota(req, res);
+		if (!r) return;
+		const p = await parametros(r.filial);
+		if (!p.pedagogico) return res.status(409).json({ message: SEM_PEDAGOGICO });
+		const plano = parseInt(helper.verificarDecodificarPk((req.body || {}).plano), 10) || 0;
+		if (plano) {
+			const [x] = await consultar(`SELECT 1 ok FROM ${PRI()}.plano_financeiro WHERE CODIGO = :plano`, { plano });
+			if (!x) return erro422(res, [`O plano financeiro ${plano} não existe.`]);
+		}
+		const quando = agora();
+		const usuario = Number(req.userId) || 0;
+		const resultado = await db_principal.transaction(async (transaction) => {
+			const atual = await registroParaAcao(r.codigo, transaction);
+			if (atual.situacao !== 'EA') return { status: 409, message: `Só contrato em aberto pode ser autorizado: o contrato ${r.codigo} está ${String(SITUACOES[atual.situacao] || atual.situacao).toLowerCase()}. Atualize a tela.` };
+			const [{ n }] = await consultar(`SELECT COUNT(*) n FROM ${PRI()}.par_orca WHERE ORCAMENTO = :codigo`, { codigo: r.codigo }, transaction);
+			if (!Number(n)) return { status: 422, message: `O contrato ${r.codigo} não tem parcelas: gere as parcelas no cadastro antes de autorizar.` };
+			const g = p.criar_titulos_ao_aprovar ? await titulos.gerar(r.codigo, { plano, usuario }, transaction) : { gerados: [], jaTinham: 0 };
+			await executar(`UPDATE ${PRI()}.cad_orca SET SITUACAO = 'AI', DATA_PEDIDO = :data, HORA_PEDIDO = :hora WHERE CODIGO = :codigo AND SITUACAO = 'EA'`,
+				{ data: quando.data, hora: quando.hora, codigo: r.codigo }, transaction);
+			await gravarObservacao(r.codigo, usuario, `Pedido de faturamento autorizado pelo SAX Web${g.gerados.length ? ` - ${g.gerados.length} título(s) a receber gerado(s)` : ''}`, quando, transaction);
+			return { status: 200, ...g };
+		});
+		if (resultado.status !== 200) return res.status(resultado.status).json({ message: resultado.message });
+		await auditoria.registrar(req, {
+			...LOG, rotulos: ROTULOS, entidade: 'Contrato', registroId: r.codigo, acao: 'A',
+			antes: { situacao: SITUACOES.EA, data_pedido: dataBr(r.data_pedido), titulos: '' },
+			depois: { situacao: SITUACOES.AI, data_pedido: dataBr(quando.data), titulos: resultado.gerados.map((t) => t.documento).join(', ') || (resultado.jaTinham ? 'Já gerados antes' : 'Não gerados (parâmetro da empresa)') },
+			descricao: `PEDIDO DE FATURAMENTO AUTORIZADO - Contrato: ${r.codigo}`,
+		});
+		const titulosMsg = resultado.gerados.length ? `${resultado.gerados.length} título(s) a receber gerado(s).`
+			: resultado.jaTinham ? 'Os títulos já tinham sido gerados e não foram repetidos.'
+				: 'Os títulos não foram gerados: a empresa não está com "Criar parcelas ao aprovar contrato" (Empresas > Parâmetros da empresa > Regras das telas > Contratos).';
+		res.json({ message: `Pedido de faturamento do contrato ${r.codigo} autorizado. ${titulosMsg}`, codigo: r.codigo, situacao: 'AI', titulos: resultado.gerados });
+	} catch (erro) {
+		console.error('Erro ao autorizar o pedido de faturamento do contrato:', erro);
+		if (!res.headersSent) res.status(500).json({ message: 'Erro ao autorizar o pedido de faturamento. Nada foi gravado.' });
+	}
+};
+
+const LIMITE_CARNE = 10;
+
+/**
+ * GET /pedidos_venda/contratos/carne?ids=1,2 — dados do "Carnê de pagamento" (relatorioCarneAlunos.fr3): os títulos das
+ * parcelas sem nada pago, com aluno, responsável, vencimento, valor e bônus de pontualidade, e a empresa do contrato (o
+ * desktop usava a empresa em que o usuário entrou). Título agrupado em outro fica fora: a cobrança é a do agrupamento.
+ */
+module.exports.carne = async function (req, res) {
+	try {
+		const ids = [...new Set(String(req.query.ids || '').split(',').map((x) => Number(helper.verificarDecodificarPk(x.trim())) || 0).filter((x) => x > 0))];
+		if (!ids.length) return erro422(res, ['Escolha os contratos do carnê.']);
+		if (ids.length > LIMITE_CARNE) return erro422(res, [`Imprima o carnê de até ${LIMITE_CARNE} contratos por vez (foram escolhidos ${ids.length}).`]);
+		if (!(await modulos.ativo('pedagogico'))) return res.status(409).json({ message: SEM_PEDAGOGICO });
+		for (const codigo of ids) {
+			const r = await registroParaAcao(codigo);
+			if (!r || String(r.tipo) !== '4' || !(await podeVer(req, r))) return res.status(404).json({ message: `Contrato ${codigo} não encontrado.` });
+			const consulta = permissaoConsulta(r);
+			if (!(await pode(consulta, req))) return semPermissao(res, 'consultar contratos de venda', consulta);
+			const perm = contratoFinalizado(r) ? ACOES.relatorios_finalizados : ACOES.relatorios;
+			if (!(await pode(perm, req))) return semPermissao(res, 'imprimir o carnê de pagamento dos contratos', perm);
+		}
+		const [cabecalhos, parcelas] = await Promise.all([
+			consultar(`
+				SELECT c.CODIGO codigo, c.FILIAL filial, IF(c.DATA_PEDIDO > '1900-01-01', DATE_FORMAT(c.DATA_PEDIDO, '%Y-%m-%d'), NULL) aprovado,
+				       TRIM(cl.NOME) aluno, TRIM(rf.NOME) responsavel, TRIM(e.RAZAO_SOCIAL) empresa, TRIM(e.CNPJ) empresa_cnpj,
+				       TRIM(e.ENDERECO) empresa_endereco, TRIM(e.NUMERO) empresa_numero, TRIM(e.CIDADE) empresa_cidade, TRIM(e.ESTADO) empresa_uf
+				  FROM ${PRI()}.cad_orca c
+				  LEFT JOIN ${PRI()}.empresas e ON e.FILIAL = c.FILIAL
+				  LEFT JOIN ${PUB()}.cad_clie cl ON cl.CODIGO = c.CLIENTE
+				  LEFT JOIN ${PUB()}.cad_clie rf ON rf.CODIGO = c.CODIGO_RESPONSAVEL_FINANCEIRO
+				 WHERE c.CODIGO IN (:ids)`, { ids }),
+			consultar(`
+				SELECT p.ORCAMENTO contrato, TRIM(t.DOCUMENTO) documento, t.PARCELA parcela, t.VALOR valor, DATE_FORMAT(t.VENCIMENTO, '%Y-%m-%d') vencimento, -- baixas-somente-leitura
+				       t.VALORDESCONTOPONTUALIDADE bonus, TRIM(r.NOME) tipo_recebimento
+				  FROM ${FIN()}.ct_receb t
+				  JOIN ${PRI()}.par_orca p ON p.CODIGO = t.PARCELA_ID
+				  LEFT JOIN ${FIN()}.tip_rece r ON r.CODIGO = t.TIPO_RECEBIMENTO
+				 WHERE p.ORCAMENTO IN (:ids) AND NOT (t.VALOR_PAGO > 0) AND NOT (IFNULL(t.AGRUP_DESTINO, 0) > 0)
+				 ORDER BY p.ORCAMENTO, t.VENCIMENTO, t.PARCELA`, { ids }),
+		]);
+		const contratos = ids.map((codigo) => {
+			const c = cabecalhos.find((x) => Number(x.codigo) === codigo) || { codigo };
+			return {
+				...c,
+				parcelas: parcelas.filter((x) => Number(x.contrato) === codigo).map((x) => {
+					// Total pelo documento (000000123/02-12): a matrícula e as mensalidades têm contagens separadas
+					const doc = /\/(\d+)-(\d+)$/.exec(x.documento || '');
+					return { documento: x.documento, parcela: doc ? Number(doc[1]) : Number(x.parcela), total: doc ? Number(doc[2]) : null, vencimento: x.vencimento, valor: numero(x.valor), bonus: numero(x.bonus), tipo_recebimento: x.tipo_recebimento || '' };
+				}),
+			};
+		});
+		const vazios = contratos.filter((c) => !c.parcelas.length).map((c) => c.codigo);
+		if (vazios.length === contratos.length) {
+			return res.status(422).json({ message: `${vazios.length === 1 ? `O contrato ${vazios[0]} não tem` : 'Os contratos escolhidos não têm'} parcelas em aberto com título a receber. Os títulos são gerados em "Autorizar pedido de faturamento".` });
+		}
+		res.json({ contratos: contratos.filter((c) => c.parcelas.length), sem_parcelas: vazios });
+	} catch (erro) {
+		console.error('Erro ao montar o carnê dos contratos:', erro);
+		if (!res.headersSent) res.status(500).json({ message: 'Erro ao montar o carnê de pagamento.' });
 	}
 };
 
@@ -840,6 +978,7 @@ module.exports.dadosDoContrato = dadosDoContrato;
 module.exports.blocoResumo = blocoResumo;
 module.exports.dadosImpressao = dadosImpressao;
 module.exports.somenteConsulta = somenteConsulta;
+module.exports.marcarSomenteConsulta = marcarSomenteConsulta;
 module.exports.parametros = parametros;
 module.exports.contratoDaRota = contratoDaRota;
 module.exports.excluir = excluir;

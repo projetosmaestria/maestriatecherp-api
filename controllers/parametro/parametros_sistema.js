@@ -12,6 +12,7 @@ const crmParametros = require('../../services/parametro/crm_parametros');
 const notaDebitoParametros = require('../../services/vendas/nota_debito_antecipacao/parametros');
 const pedagogicoParametros = require('../../services/parametro/pedagogico_parametros');
 const documentoParametros = require('../../services/parametro/documento_parametros');
+const modulosCliente = require('../../utils/modulos_cliente');
 const parametrosCadastro = require('../../services/fiscal/darf_cbs/parametros');
 
 /*
@@ -35,6 +36,14 @@ const parametrosCadastro = require('../../services/fiscal/darf_cbs/parametros');
  */
 
 const consultar = (sql, replacements) => principal.query(sql, { replacements, type: QueryTypes.SELECT });
+
+/** Módulos dos assuntos (`modulo` no catálogo) que a empresa não tem liberados. */
+async function modulosDesligados(assuntos) {
+	const nomes = [...new Set(Object.values(assuntos).map((a) => a.modulo).filter(Boolean))];
+	const ligados = await Promise.all(nomes.map((m) => modulosCliente.ativo(m).catch(() => false)));
+	return new Set(nomes.filter((_, i) => !ligados[i]));
+}
+
 const CAMINHO = 'Cadastros &gt; Colaboradores &gt; Busque o Vendedor &gt; Coluna de Ações &gt; Permissões de Acesso &gt; Aba Venda e Faturamento &gt; Supervisor';
 const PERMISSOES = {
 	sistema: { codigo: '076.01', acao: 'alterar os parâmetros do sistema', item: '076 - Parâmetros do sistema &gt; Marcar Acessar (076.01)' },
@@ -167,10 +176,11 @@ function validar(cat, body) {
 			if (!Number.isInteger(v) || v < 0 || v > def.max) { problemas.push(`${def.rotulo}: escolha um tipo de recebimento da lista`); continue; }
 			if (v === 0) v = null;
 		} else if (def.tipo === 'cadastro') {
-			// Código de um cadastro (lista em services/fiscal/darf_cbs/parametros.js, conferido em gravarEmpresa); vazio ou 0 = em branco (NULL)
+			// Código de um cadastro (lista em services/fiscal/darf_cbs/parametros.js, conferido ao gravar); vazio ou 0 = em branco (NULL, ou 0 com
+			// `zero: true`, para a coluna do desktop que não aceita nulo)
 			v = v === null || String(v).trim() === '' ? 0 : Number(v);
 			if (!Number.isInteger(v) || v < 0 || v > def.max) { problemas.push(`${def.rotulo}: escolha um item da lista`); continue; }
-			if (v === 0) v = null;
+			if (v === 0 && !def.zero) v = null;
 		} else if (def.tipo === 'crm_vinculo' || def.tipo === 'ped_vinculo') {
 			// Código de um cadastro do CRM ou do Pedagógico (conferido em gravarEmpresa); vazio ou 0 = em branco (NULL)
 			v = v === null || String(v).trim() === '' ? 0 : Number(v);
@@ -432,11 +442,14 @@ module.exports.index = async function (req, res) {
 		const opcoesRanque = await parametrosRanque.opcoesTransacoes(ranque.ranque_transacoes);
 		// Lista de transações do ranque: as opções vêm do banco (venda e devolução de todas as empresas)
 		const comOpcoes = (lista) => lista.map((c) => (c.tipo === 'transacoes_ranque' ? { ...c, opcoes: opcoesRanque } : c));
+		const valoresSistema = normalizar(SISTEMA, { ...sistema, ...webSistema, ...ranque });
+		// Assunto de um módulo contratado (ex.: Shopping) só com o módulo liberado
+		const semModulo = await modulosDesligados(ASSUNTOS);
 		res.json({
-			assuntos: await pedagogicoParametros.semAssuntoSeAusente(Object.entries(ASSUNTOS).map(([chave, a]) => ({
+			assuntos: await parametrosCadastro.comOpcoes(await pedagogicoParametros.semAssuntoSeAusente(Object.entries(ASSUNTOS).filter(([, a]) => !semModulo.has(a.modulo)).map(([chave, a]) => ({
 				chave, rotulo: a.rotulo, icone: a.icone, sistema: comOpcoes(catalogo(a.sistema || {})), empresa: catalogo(a.empresa || {}),
-			}))),
-			sistema: normalizar(SISTEMA, { ...sistema, ...webSistema, ...ranque }),
+			}))), null, valoresSistema, 'sistema'),
+			sistema: valoresSistema,
 			empresas: empresas.map((e) => ({
 				filial: e.filial, nome: e.nome_fantasia || e.razao_social, razao_social: e.razao_social, cnpj: e.cnpj, ativo: e.ativo,
 				valores: normalizar(EMPRESA, { ...e, ...web(e.filial) }),
@@ -505,6 +518,11 @@ module.exports.gravarSistema = async function (req, res) {
 		}
 		if (problemas.length) return res.status(422).json({ message: problemas.join('; '), erros: problemas });
 		if (!Object.keys(valores).length) return res.status(422).json({ message: 'Nada a gravar.' });
+		// Cadastros (serviço, cliente): o código precisa existir; o que não mudou passa
+		if (Object.keys(valores).some((k) => cat[k].tipo === 'cadastro')) {
+			const errosCadastro = await parametrosCadastro.conferir(cat, valores, null, await parametrosCliente.sistema());
+			if (errosCadastro.length) return res.status(422).json({ message: errosCadastro.join('; '), erros: errosCadastro });
+		}
 		const ler = async () => ({ ...(await parametrosCliente.sistema()), ...(await parametrosWeb.ler(cat)), ...(await parametrosRanque.ler(cat)) });
 		const antes = await ler();
 		if (Object.keys(desktop).length) {

@@ -15,6 +15,11 @@ jest.mock('../../services/fiscal/credito_ibscbs', () => {
 		oficial: { importarIbs: jest.fn(async () => ({ documentos: 1, novosNaLista: 0 })) },
 	};
 });
+// Credencial da CBS (teste ao gravar e confirmação da produção): aqui só repassa para a configuração (testes próprios em credencial_cbs*.test.js)
+jest.mock('../../services/fiscal/credencial_cbs', () => ({
+	gravacao: { gravar: jest.fn((...a) => require('../../services/fiscal/credito_ibscbs').configuracao.gravar(...a)) },
+	tela: { completar: jest.fn(async (l) => l) }, teste: { limpar: jest.fn(async () => 0) },
+}));
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const creditos = require('../../services/fiscal/credito_ibscbs');
