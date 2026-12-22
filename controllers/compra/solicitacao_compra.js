@@ -61,6 +61,7 @@ async function exigir(req, res, chave, acao) {
 }
 const pode = (req, chave) => helper.verificarPermissao(PERMISSAO[chave].codigo, req.userId);
 
+const retrabalhoVinculos = require('../../services/ppcp/retrabalho_vinculos');
 const LOG = { tabela: 'solic_compra', entidade: 'Solicitação de compra', rotulos: regras.ROTULOS_LOG };
 
 const numero = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
@@ -198,6 +199,7 @@ const CAMPOS = () => `
 	NULLIF(TRIM(p.NUM_FABRICANTE), '') AS num_fabricante, p.ATIVO AS produto_ativo, ${SQL_UNIDADE('s.PRODUTO')} AS unidade,
 	s.QUANTIDADE AS quantidade, IF(s.DATA_EXPEC_RECEB > '1900-01-01', DATE_FORMAT(s.DATA_EXPEC_RECEB, '%Y-%m-%d'), NULL) AS data_expec_receb,
 	TRIM(CONVERT(s.OBSERVACAO USING latin1)) AS observacao, s.SITUACAO AS situacao, s.GERACAO AS geracao,
+	s.RETRABALHO_ID AS retrabalho_id, ${retrabalhoVinculos.SQL.texto('s')} AS retrabalho_texto,
 	NULLIF(TRIM(s.MOTIVO_REJEICAO), '') AS motivo_rejeicao, COALESCE(s.LIG_ID_COTACAO, 0) AS cotacao_ligada,
 	COALESCE(${filtrosSolicitacao.SQL.cotacaoItem()}, 0) AS cotacao_item,
 	(SELECT c.SITUACAO FROM ${P()}_principal.cad_cota c WHERE c.CODIGO = COALESCE(NULLIF(s.LIG_ID_COTACAO, 0), ${filtrosSolicitacao.SQL.cotacaoItem()})) AS cotacao_situacao`;
@@ -230,7 +232,7 @@ const CAMPOS_LISTAGEM = () => {
 	NULLIF(TRIM(u.referencia), '') AS referencia, NULLIF(TRIM(u.num_fabricante), '') AS num_fabricante, u.item_ativo AS produto_ativo,
 	${S.unidade()} AS unidade, u.quantidade AS quantidade,
 	IF(u.data_esperada > '1900-01-01', DATE_FORMAT(u.data_esperada, '%Y-%m-%d'), NULL) AS data_expec_receb,
-	TRIM(u.observacao) AS observacao, u.situacao AS situacao, u.geracao AS geracao, NULLIF(TRIM(u.motivo_rejeicao), '') AS motivo_rejeicao,
+	u.retrabalho_id AS retrabalho_id, TRIM(u.observacao) AS observacao, u.situacao AS situacao, u.geracao AS geracao, NULLIF(TRIM(u.motivo_rejeicao), '') AS motivo_rejeicao,
 	${S.cotacaoU()} AS cotacao_num, IF(${S.emCotacaoU()}, 1, 0) AS em_cotacao_sql, u.lig_cotacao AS cotacao_ligada,
 	(SELECT c.SITUACAO FROM ${P()}_principal.cad_cota c WHERE c.CODIGO = ${S.cotacaoU()}) AS cotacao_situacao,
 	IF(u.tipo = 'S', u.escopo, NULL) AS escopo, IF(u.tipo = 'S', u.local_execucao, NULL) AS local_execucao,
@@ -559,7 +561,7 @@ async function produtosPorCodigo(codigos) {
  * Empresa e solicitante do cadastro. Empresa: obrigatória, ativa e liberada. Solicitante: obrigatório e existente;
  * outro que não o usuário exige 343.07 (o "solicitanteAtual" de uma alteração pode continuar sem a permissão).
  */
-async function validarCabecalho(req, corpo, { solicitanteAtual = 0 } = {}) {
+async function validarCabecalho(req, corpo, { solicitanteAtual = 0, retrabalhoAtual = 0 } = {}) {
 	const erros = [];
 	const filial = regras.inteiro(corpo.filial);
 	const solicitante = regras.inteiro(corpo.solicitante);
@@ -580,7 +582,12 @@ async function validarCabecalho(req, corpo, { solicitanteAtual = 0 } = {}) {
 	}
 	let semPermissaoOutro = false;
 	if (colaborador && solicitante !== Number(req.userId) && solicitante !== solicitanteAtual && !(await pode(req, 'outro'))) semPermissaoOutro = true;
-	return { erros, filial, solicitante, empresa, colaborador, semPermissaoOutro };
+	// Retrabalho (opcional, vale para todos os itens da inclusão): fora do corpo (aplicativo), a alteração mantém o gravado
+	const retrabalho = await retrabalhoVinculos.validar(req, corpo.retrabalho_id, { atual: retrabalhoAtual });
+	if (retrabalho.erro) erros.push(retrabalho.erro);
+	const retrabalhoId = retrabalho.valor === undefined ? retrabalhoVinculos.inteiro(retrabalhoAtual) || null : retrabalho.valor;
+	const retrabalhoTexto = ((await retrabalhoVinculos.resumo(retrabalhoId)) || {}).texto || '';
+	return { erros, filial, solicitante, empresa, colaborador, semPermissaoOutro, retrabalho_id: retrabalhoId, retrabalho_texto: retrabalhoTexto };
 }
 
 /**
@@ -633,9 +640,9 @@ async function criar(req, res) {
 			semCadastroCriados = await semCadastroCtrl.inserirSemCadastro(cab, vn.itens, Number(req.userId) || 0, transaction);
 			for (const i of itens) {
 				const [id] = await inserir(`INSERT INTO ${P()}_principal.solic_compra
-					(DATA, FILIAL, SOLICITANTE, PRODUTO, QUANTIDADE, OBSERVACAO, SITUACAO, GERACAO, DATA_EXPEC_RECEB, LIG_ID_COTACAO)
-					VALUES (:data, :filial, :solicitante, :produto, :quantidade, CONVERT(:observacao USING latin1), 'W', 'M', :dataEsperada, 0)`,
-				{ data, filial: cab.filial, solicitante: cab.solicitante, produto: i.produto, quantidade: i.quantidade, observacao: paraLatin1(i.observacao), dataEsperada: i.data_expec_receb }, transaction);
+					(DATA, FILIAL, SOLICITANTE, PRODUTO, QUANTIDADE, OBSERVACAO, SITUACAO, GERACAO, DATA_EXPEC_RECEB, LIG_ID_COTACAO, RETRABALHO_ID)
+					VALUES (:data, :filial, :solicitante, :produto, :quantidade, CONVERT(:observacao USING latin1), 'W', 'M', :dataEsperada, 0, :retrabalho)`,
+				{ retrabalho: cab.retrabalho_id, data, filial: cab.filial, solicitante: cab.solicitante, produto: i.produto, quantidade: i.quantidade, observacao: paraLatin1(i.observacao), dataEsperada: i.data_expec_receb }, transaction);
 				criadas.push({ ...i, codigo: Number(id) });
 			}
 		});
@@ -643,7 +650,7 @@ async function criar(req, res) {
 			const p = produtos.get(c.produto) || {};
 			await auditoria.registrar(req, {
 				...LOG, registroId: c.codigo, acao: 'I',
-				depois: regras.paraLog({ ...c, filial: cab.filial, empresa: cab.empresa.nome, solicitante: cab.solicitante, solicitante_nome: cab.colaborador.nome, descricao: p.descricao, situacao: 'W' }),
+				depois: regras.paraLog({ ...c, filial: cab.filial, empresa: cab.empresa.nome, solicitante: cab.solicitante, solicitante_nome: cab.colaborador.nome, descricao: p.descricao, situacao: 'W', retrabalho_texto: cab.retrabalho_texto }),
 			});
 		}
 		await servicosCtrl.registrarInclusao(req, cab, servicosCriados);
@@ -680,7 +687,7 @@ async function alterar(req, res) {
 		if (bloqueio) return res.status(409).json({ message: bloqueio });
 
 		const corpo = req.body || {};
-		const cab = await validarCabecalho(req, corpo, { solicitanteAtual: Number(antes.solicitante) || 0 });
+		const cab = await validarCabecalho(req, corpo, { solicitanteAtual: Number(antes.solicitante) || 0, retrabalhoAtual: antes.retrabalho_id });
 		if (cab.semPermissaoOutro) return res.status(403).json({ message: mensagemPermissao('fazer solicitações de compra em nome de outro colaborador', PERMISSAO.outro) });
 		const produtos = await produtosPorCodigo([regras.inteiro(corpo.produto)]);
 		const produto = produtos.get(regras.inteiro(corpo.produto)) || null;
@@ -698,8 +705,8 @@ async function alterar(req, res) {
 			const [atual] = await consultar(`SELECT SITUACAO s, COALESCE(LIG_ID_COTACAO, 0) c FROM ${P()}_principal.solic_compra WHERE CODIGO = :codigo FOR UPDATE`, { codigo }, transaction);
 			if (!atual || atual.s !== 'W' || Number(atual.c) > 0) throw Object.assign(new Error('mudou'), { status: 409 });
 			await executar(`UPDATE ${P()}_principal.solic_compra SET FILIAL = :filial, SOLICITANTE = :solicitante, PRODUTO = :produto, QUANTIDADE = :quantidade,
-				OBSERVACAO = CONVERT(:observacao USING latin1), DATA_EXPEC_RECEB = :dataEsperada, GERACAO = 'M' WHERE CODIGO = :codigo`,
-			{ codigo, filial: cab.filial, solicitante: cab.solicitante, produto: i.produto, quantidade: i.quantidade, observacao: paraLatin1(i.observacao), dataEsperada: i.data_expec_receb }, transaction);
+				OBSERVACAO = CONVERT(:observacao USING latin1), DATA_EXPEC_RECEB = :dataEsperada, RETRABALHO_ID = :retrabalho, GERACAO = 'M' WHERE CODIGO = :codigo`,
+			{ codigo, retrabalho: cab.retrabalho_id, filial: cab.filial, solicitante: cab.solicitante, produto: i.produto, quantidade: i.quantidade, observacao: paraLatin1(i.observacao), dataEsperada: i.data_expec_receb }, transaction);
 		}).catch((erro) => {
 			if (erro.status === 409) { mudou = false; return; }
 			throw erro;

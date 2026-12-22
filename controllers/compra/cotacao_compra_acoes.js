@@ -518,6 +518,10 @@ async function gerarOrcamentos(req, res) {
 					await executar(`UPDATE ${p}.solic_servico SET SITUACAO = 'A', LIG_ID_ORCAMENTO = :id, ALTERADO_POR = :usuario, ALTERADO_EM = NOW()
 						WHERE LIG_ID_COTACAO = :codigo AND SERVICO IN (:servicos) AND SITUACAO = 'W'`, { codigo, servicos: servicosGrupo, id, usuario }, transaction);
 				}
+				// Retrabalho das solicitações atendidas (o mesmo em todas) passa para o orçamento gerado
+				const retrabalho = await require('../../services/ppcp/retrabalho_vinculos').propagarParaOrcamento(id,
+					atendidas.filter((s) => s.orcamento === id).map((s) => ({ tipo: s.servico !== undefined ? 'S' : 'P', codigo: s.codigo })), transaction);
+				if (retrabalho) preparado.log.retrabalho = retrabalho.texto;
 				gerados.push({ codigo: id, fornecedor: grupo.fornecedor, nome: grupo.nome, total: preparado.dados.totalGeral, itens: itensGrupo.length, servicos: servicosGrupo.length, preparado });
 			}
 			// Quem já tem orçamento não responde mais pelo link

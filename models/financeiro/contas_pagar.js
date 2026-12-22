@@ -133,6 +133,12 @@ const ContasPagar = database.define("ct_pagar", {
     allowNull: true,
     field: "ID_ATIVIDADE",
   },
+  // Retrabalho vinculado (principal.retrabalho): services/ppcp/retrabalho_vinculos.js
+  retrabalho_id: {
+    type: Sequelize.INTEGER,
+    allowNull: true,
+    field: "RETRABALHO_ID",
+  },
   agrup_destino: {
     type: Sequelize.INTEGER,
     allownull: false,

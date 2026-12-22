@@ -53,6 +53,7 @@ const CAMPOS = () => `
 	n.DESCRICAO AS descricao, n.UNIDADE AS unidade, n.GRUPO AS grupo, ${nomeUtf('TRIM(g.NOME)')} AS grupo_nome, n.ESPECIFICACAO AS especificacao,
 	n.LINK_REFERENCIA AS link_referencia, n.QUANTIDADE AS quantidade,
 	IF(n.DATA_EXPEC_RECEB > '1900-01-01', DATE_FORMAT(n.DATA_EXPEC_RECEB, '%Y-%m-%d'), NULL) AS data_expec_receb, n.OBSERVACAO AS observacao,
+	n.RETRABALHO_ID AS retrabalho_id, ${nomeUtf(require('../../services/ppcp/retrabalho_vinculos').SQL.texto('n'))} AS retrabalho_texto,
 	n.SITUACAO AS situacao, NULLIF(TRIM(n.MOTIVO_REJEICAO), '') AS motivo_rejeicao, n.LIG_ID_COTACAO AS cotacao_ligada,
 	IF(${SQL_EM_COTACAO('n')}, n.LIG_ID_COTACAO, 0) AS cotacao_ativa,
 	(SELECT k.SITUACAO FROM ${PRI()}.cad_cota k WHERE k.CODIGO = n.LIG_ID_COTACAO AND n.LIG_ID_COTACAO > 0) AS cotacao_situacao,
@@ -161,8 +162,9 @@ async function inserirSemCadastro(cab, itens, usuario, transaction) {
 	const criadas = [];
 	for (const i of itens) {
 		const [id] = await inserir(`INSERT INTO ${PRI()}.solic_compra_sem_cadastro (DATA, FILIAL, SOLICITANTE, DESCRICAO, UNIDADE, GRUPO, ESPECIFICACAO, LINK_REFERENCIA,
-				QUANTIDADE, OBSERVACAO, DATA_EXPEC_RECEB, SITUACAO, CRIADO_POR, CRIADO_EM)
-			VALUES (:data, :filial, :solicitante, :descricao, :unidade, :grupo, :especificacao, :link, :quantidade, :observacao, :dataEsperada, 'W', :usuario, :agora)`, {
+				QUANTIDADE, OBSERVACAO, DATA_EXPEC_RECEB, SITUACAO, RETRABALHO_ID, CRIADO_POR, CRIADO_EM)
+			VALUES (:data, :filial, :solicitante, :descricao, :unidade, :grupo, :especificacao, :link, :quantidade, :observacao, :dataEsperada, 'W', :retrabalho, :usuario, :agora)`, {
+			retrabalho: cab.retrabalho_id,
 			data: c.hoje(), filial: cab.filial, solicitante: cab.solicitante, descricao: i.descricao, unidade: i.unidade, grupo: i.grupo, especificacao: i.especificacao,
 			link: i.link_referencia, quantidade: i.quantidade, observacao: i.observacao, dataEsperada: i.data_expec_receb, usuario, agora: agora(),
 		}, transaction);
@@ -177,7 +179,7 @@ async function registrarInclusao(req, cab, criadas) {
 		await auditoria.registrar(req, {
 			...LOG, registroId: s.codigo, acao: 'I',
 			depois: regras.paraLogSolicitacao({
-				...s, filial: cab.filial, empresa: cab.empresa.nome, solicitante: cab.solicitante, solicitante_nome: cab.colaborador.nome, situacao: 'W',
+				...s, filial: cab.filial, empresa: cab.empresa.nome, solicitante: cab.solicitante, solicitante_nome: cab.colaborador.nome, situacao: 'W', retrabalho_texto: cab.retrabalho_texto,
 				anexos: (s.anexos || []).map((a) => ({ nome: a.nome, enviar_fornecedor: a.enviar })),
 			}),
 		});
@@ -272,7 +274,7 @@ async function alterar(req, res) {
 		const bloqueio = bloqueioAlteracao(antes);
 		if (bloqueio) return res.status(409).json({ message: bloqueio });
 		const corpo = req.body || {};
-		const cab = await c.validarCabecalho(req, corpo, { solicitanteAtual: Number(antes.solicitante) || 0 });
+		const cab = await c.validarCabecalho(req, corpo, { solicitanteAtual: Number(antes.solicitante) || 0, retrabalhoAtual: antes.retrabalho_id });
 		if (cab.semPermissaoOutro) return res.status(403).json({ message: c.mensagemPermissao('fazer solicitações de compra em nome de outro colaborador', c.PERMISSAO.outro) });
 		const r = regras.validarSolicitacao(corpo, { hoje: c.hoje(), dataAtual: antes.data_expec_receb || '' });
 		const erros = [...cab.erros, ...r.erros];
@@ -294,8 +296,8 @@ async function alterar(req, res) {
 			if (!atual || atual.s !== 'W' || Number(atual.sc) > 0 || (antes.em_cotacao && Number(atual.k) > 0)) throw Object.assign(new Error('mudou'), { status: 409 });
 			await executar(`UPDATE ${PRI()}.solic_compra_sem_cadastro SET FILIAL = :filial, SOLICITANTE = :solicitante, DESCRICAO = :descricao, UNIDADE = :unidade, GRUPO = :grupo,
 				ESPECIFICACAO = :especificacao, LINK_REFERENCIA = :link, QUANTIDADE = :quantidade, OBSERVACAO = :observacao, DATA_EXPEC_RECEB = :dataEsperada,
-				LIG_ID_COTACAO = IF(:emCotacao, LIG_ID_COTACAO, 0), ALTERADO_POR = :usuario, ALTERADO_EM = :agora WHERE CODIGO = :codigo`, {
-				codigo, filial: cab.filial, solicitante: cab.solicitante, descricao: i.descricao, unidade: i.unidade, grupo: i.grupo, especificacao: i.especificacao,
+				RETRABALHO_ID = :retrabalho, LIG_ID_COTACAO = IF(:emCotacao, LIG_ID_COTACAO, 0), ALTERADO_POR = :usuario, ALTERADO_EM = :agora WHERE CODIGO = :codigo`, {
+				retrabalho: cab.retrabalho_id, codigo, filial: cab.filial, solicitante: cab.solicitante, descricao: i.descricao, unidade: i.unidade, grupo: i.grupo, especificacao: i.especificacao,
 				link: i.link_referencia, quantidade: i.quantidade, observacao: i.observacao, dataEsperada: i.data_expec_receb, emCotacao: antes.em_cotacao ? 1 : 0, usuario, agora: agora(),
 			}, transaction);
 			if (remover.length) await executar(`DELETE FROM ${PRI()}.compra_sem_cadastro_anexo WHERE ORIGEM = 'S' AND ORIGEM_ID = :codigo AND ID IN (:remover)`, { codigo, remover }, transaction);
@@ -348,8 +350,9 @@ async function associar(req, res) {
 		await db_principal.transaction(async (transaction) => {
 			const [atual] = await consultar(`SELECT SITUACAO s, SOLIC_COMPRA sc, LIG_ID_COTACAO k FROM ${PRI()}.solic_compra_sem_cadastro WHERE CODIGO = :codigo FOR UPDATE`, { codigo: s.codigo }, transaction);
 			if (!atual || atual.s !== 'W' || Number(atual.sc) > 0 || (s.em_cotacao && Number(atual.k) > 0)) throw Object.assign(new Error('mudou'), { status: 409 });
-			[nova] = await inserir(`INSERT INTO ${PRI()}.solic_compra (DATA, FILIAL, SOLICITANTE, PRODUTO, QUANTIDADE, OBSERVACAO, SITUACAO, GERACAO, DATA_EXPEC_RECEB, LIG_ID_COTACAO)
-				VALUES (:data, :filial, :solicitante, :produto, :quantidade, CONVERT(:observacao USING latin1), 'W', 'M', :dataEsperada, 0)`, {
+			[nova] = await inserir(`INSERT INTO ${PRI()}.solic_compra (DATA, FILIAL, SOLICITANTE, PRODUTO, QUANTIDADE, OBSERVACAO, SITUACAO, GERACAO, DATA_EXPEC_RECEB, LIG_ID_COTACAO, RETRABALHO_ID)
+				VALUES (:data, :filial, :solicitante, :produto, :quantidade, CONVERT(:observacao USING latin1), 'W', 'M', :dataEsperada, 0, :retrabalho)`, {
+				retrabalho: s.retrabalho_id || null,
 				data: s.data, filial: s.filial, solicitante: s.solicitante, produto: codigo, quantidade: s.quantidade, dataEsperada: s.data_expec_receb || null,
 				observacao: c.paraLatin1(`${regras.texto(s.observacao)} (solicitação sem cadastro ${s.numero}: ${regras.linha(s.descricao)})`).slice(0, 2000),
 			}, transaction);

@@ -177,12 +177,14 @@ function paraLog(s) {
 		observacao: texto(s.observacao),
 		situacao: SITUACOES[s.situacao] || s.situacao || '',
 		motivo_rejeicao: texto(s.motivo_rejeicao),
+		retrabalho: s.retrabalho_texto || '',
 	};
 }
 
 const ROTULOS_LOG = {
 	empresa: 'Empresa', solicitante: 'Solicitante', produto: 'Produto', quantidade: 'Quantidade',
 	data_expec_receb: 'Data esperada', observacao: 'Observação', situacao: 'Situação', motivo_rejeicao: 'Motivo da rejeição',
+	retrabalho: 'Retrabalho',
 };
 
 module.exports = {

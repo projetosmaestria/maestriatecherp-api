@@ -2,6 +2,7 @@ const { QueryTypes } = require('sequelize');
 const db_principal = require('../../databases/sq_principal');
 const { catalogoPublico } = require('../../utils/filtro_avancado');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const retrabalho = require('../../services/ppcp/retrabalho_vinculos');
 
 /*
  * Filtro avançado e colunas da grid da listagem de Compras > Orçamentos (controllers/compra/orcamento_compra.js).
@@ -38,6 +39,9 @@ function campos() {
 		numero_pedido_fornecedor: { rotulo: 'Nº do pedido no fornecedor', grupo: 'Identificação', tipo: 'texto', sql: 'c.NUMERO_PEDIDO_FORNECEDOR' },
 		identificacao_interna: { rotulo: 'Identificação interna', grupo: 'Identificação', tipo: 'texto', sql: 'c.IDENTIFICACAO_INTERNA' },
 		compra_automatica: { rotulo: 'Compra automática', grupo: 'Identificação', tipo: 'sn', sql: "IF(c.COMPRA_AUTOMATICA = 'S', 'S', 'N')" },
+
+		retrabalho: retrabalho.campoFiltro('c'),
+		tem_retrabalho: retrabalho.campoTemRetrabalho('c'),
 
 		// Fornecedor
 		fornecedor: { rotulo: 'Fornecedor', grupo: 'Fornecedor', tipo: 'lista', sql: 'c.FORNECEDOR', busca: { endpoint: '/fornecedor/', titulo: 'Selecionar fornecedor' } },
@@ -112,6 +116,7 @@ function colunas() {
 		conferencia: { rotulo: 'Conferência do recebimento', grupo: 'Identificação', tipo: 'texto', sql: "CASE c.SIT_SEPAR WHEN 'I' THEN 'Conferido' WHEN 'P' THEN 'Conferido em parte' ELSE 'Não conferido' END" },
 		numero_pedido_fornecedor: { rotulo: 'Nº no fornecedor', grupo: 'Identificação', tipo: 'texto', dado: 'numero_pedido_fornecedor', ordem: false },
 		identificacao_interna: { rotulo: 'Identificação interna', grupo: 'Identificação', tipo: 'texto', sql: "NULLIF(TRIM(c.IDENTIFICACAO_INTERNA), '')" },
+		get retrabalho() { return retrabalho.coluna('c'); },
 		fornecedor_documento: { rotulo: 'CNPJ/CPF', grupo: 'Fornecedor', tipo: 'texto', dado: 'fornecedor_documento', ordem: false },
 		fornecedor_cidade: { rotulo: 'Cidade/UF', grupo: 'Fornecedor', tipo: 'texto', sql: "NULLIF(CONCAT_WS('/', NULLIF(TRIM(f.CIDADE), ''), NULLIF(TRIM(f.ESTADO), '')), '')" },
 		contato: { rotulo: 'Contato', grupo: 'Fornecedor', tipo: 'texto', sql: "NULLIF(TRIM(c.CONTATO), '')" },

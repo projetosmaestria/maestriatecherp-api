@@ -24,6 +24,7 @@ const colunasGrid = require('../../utils/colunas_grid');
 const tetoGastos = require("../../services/financeiro/teto_gastos");
 const filtrosPagar = require('./contas_pagar_filtros');
 const acrescimosListagem = require("../../services/financeiro/acrescimos_listagem");
+const retrabalhoVinculos = require("../../services/ppcp/retrabalho_vinculos");
 
 // Permissões do desktop: 115 - Pagamentos - Lançamentos (permissoes_funcoes)
 const PERMISSAO = {
@@ -62,7 +63,7 @@ const LOG = {
     vencimento: "Vencimento", historico: "Histórico", centro_custo: "Plano financeiro", serie: "Série",
     parcela: "Parcela", depart: "Centro de custo", valor_pago: "Valor pago", data_pagamento: "Data do pagamento",
     data_lancamento: "Data de lançamento", desconto: "Desconto", juros: "Juros", tipo_pagamento: "Forma de pagamento",
-    id_projeto: "Projeto", competencia: "Competência", chave_mvto: "Faturamento", liberado_pagamento: "Pagamento aprovado",
+    id_projeto: "Projeto", retrabalho_id: "Retrabalho", competencia: "Competência", chave_mvto: "Faturamento", liberado_pagamento: "Pagamento aprovado",
     perc_mult: "% multa", perc_juros: "% juros", parcial: "Parcial",
   },
   ignorar: ["agrup_destino", "id_atividade", "aprovador_id"],
@@ -95,6 +96,7 @@ async function lerParaLog(codigo, transaction) {
     vencimento: dataOuVazio(titulo.vencimento),
     data_pagamento: dataOuVazio(titulo.data_pagamento),
     data_lancamento: dataOuVazio(titulo.data_lancamento),
+    retrabalho_id: ((await retrabalhoVinculos.resumo(titulo.retrabalho_id, transaction)) || {}).texto || "",
   };
 }
 
@@ -140,6 +142,12 @@ async function validar(dados, inclusao, req = null, atual = null) {
   if (veio("valor") && !(parseFloat(dados.valor) > 0)) erros.push("Informe o valor (maior que zero).");
   if (veio("vencimento") && !dataOuVazio(dados.vencimento)) erros.push("Informe o vencimento.");
   erros.push(...(await codigosInexistentes(dados, veio)));
+  // Retrabalho vinculado: vazio ou 0 = sem retrabalho (null); fora do corpo, fica o gravado
+  if (dados.retrabalho_id !== undefined) {
+    const retrabalho = await retrabalhoVinculos.validar(req, dados.retrabalho_id, { atual: atual && atual.retrabalho_id });
+    dados.retrabalho_id = retrabalho.valor;
+    if (retrabalho.erro) erros.push(retrabalho.erro);
+  }
   return erros;
 }
 
@@ -626,6 +634,7 @@ module.exports.read = async function (req, res) {
       plano_financeiro: plano_financeiro ? plano_financeiro.toJSON() : null,
       centro_custo: centro_custo ? centro_custo.toJSON() : null,
       id_projeto: id_projeto ? id_projeto.toJSON() : null,
+      retrabalho_texto: ((await retrabalhoVinculos.resumo(contas_pagar.retrabalho_id)) || {}).texto || "",
     };
 
     const [completo] = await completarTitulos([contas_pagarCompleto]);
@@ -707,6 +716,7 @@ module.exports.createParcelado = async function (req, res) {
 
     // Dados comuns: as regras do título único, conferidas uma vez com a primeira parcela
     const erros = await validar(lista[0], true, req);
+    if (lista[0].retrabalho_id !== undefined) lista.forEach((p) => { p.retrabalho_id = lista[0].retrabalho_id; });
     const exigeCentro = comum.filial ? (await parametroEmpresa(comum.filial, "CENTRO_CUSTO_OBRIGATORIO")) === "S" : false;
     const centros = [...new Set(lista.map((p) => p.depart).filter((d) => d > 0))];
     const existentes = centros.length
