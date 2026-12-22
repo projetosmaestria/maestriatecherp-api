@@ -2,6 +2,8 @@
  * Créditos de CBS/IBS — rotinas (só com CBS_AGENDADO=S e nunca com SAX_SEM_CRON; em um servidor da API só):
  *   - busca: 05:40, lê as notas dos últimos 60 dias e pede os créditos das empresas com a busca diária ligada;
  *   - conferência: a cada 5 minutos, baixa as buscas que a Receita concluiu.
+ * A falha da busca diária avisa quem consulta os créditos (1052.01); a busca parada há mais de 6 dias é avisada pela
+ * rotina de lacunas dos débitos (debito_cbs/cron.js, 07:30), com os demais alertas da CBS.
  * A chamada à Receita ainda exige CBS_LIBERADO=S (cliente.js). A busca manual funciona sem esta rotina.
  */
 
@@ -26,6 +28,8 @@ async function rodadaBusca() {
 		try { resultados.push({ base: c.base, ...(await require('./receita').solicitar(c.base, { origem: 'AUTOMATICA' })) }); } catch (e) {
 			resultados.push({ base: c.base, erro: e.message });
 			console.error('[créditos CBS] busca diária:', e.message);
+			// Como nos débitos: quem consulta os créditos (1052.01) fica sabendo da falha na hora (painel da CBS, decisão 6)
+			await require('./avisos').avisarQuemConsulta({ tipo: 'AVISO', titulo: 'A busca diária de créditos de CBS falhou', link: require('./avisos').LINK, situacao: 'E', mensagem: `CNPJ ${c.base}: ${e.message}` }).catch(() => {});
 		}
 	}
 	return resultados;

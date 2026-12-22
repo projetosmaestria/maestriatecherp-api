@@ -1,4 +1,5 @@
 const { limparTexto, arredondar5 } = require('./nfse_dps');
+const { tipoDaNota } = require('../../../utils/notas_debito_credito');
 
 /*
  * Corpo de emissão da NFC-e (modelo 65) e da NF-e (modelo 55) para o SysNF, a partir de um faturamento do SAX (cad_nf +
@@ -25,9 +26,8 @@ const CST_PIS_COFINS = {
 const CST_IPI_TRIBUTADO = ['00', '49', '50', '99'];
 const UF_SEM_FCPST = ['SC', 'AC', 'AP', 'CE', 'PA'];
 // IBS/CBS (reforma tributária): CSTs que levam o grupo gIBSCBS com base, alíquotas e valores; os demais (isenção, imunidade...)
-// vão só com CST e classificação. Tipo da nota de débito (transacoes.TIPO_NOTA_DEBITO) → tpNFDebito do SysNF.
+// vão só com CST e classificação.
 const CST_IBSCBS_COM_VALORES = ['000', '200', '221', '222', '510', '515', '550', '830'];
-const TIPO_NOTA_DEBITO = { PAGAMENTO_ANTECIPADO: '06' };
 /** NT 2025.002, regra VB01-10 (SomarIBSCBSNoTotalNota do desktop): o IBS e a CBS só entram no total da nota a partir de 2027. */
 const ibsCbsNoTotal = (ano = new Date().getFullYear()) => ano >= 2027;
 const MARCA_PROD = '(?:»|\\uFFFD)';
@@ -264,9 +264,14 @@ function montarItem(it, ctx) {
 /** tip_rece.TIPO_RECEBIMENTO já guarda o código tPag da NF-e; "<" (dinheiro no cadastro antigo) vale 01. */
 const tipoPagamento = (t) => { const x = texto(t); return x === '<' ? '01' : x.padStart(2, '0'); };
 
+/** Nota que cobra do destinatário: a normal e a de débito de multa e juros; as demais saem com tPag 90 e sem cobrança (NFe.pas). */
+function levaPagamento(nf) {
+	const tipo = tipoDaNota(nf);
+	return tipo ? !!tipo.cobra : finalidade(nf) === '1';
+}
+
 function montarPagamentos(dados, totalNota) {
-	const fin = finalidade(dados.nf);
-	if (dados.modelo === '55' && fin !== '1') return [{ tipo: '90', valor: 0 }];
+	if (dados.modelo === '55' && !levaPagamento(dados.nf)) return [{ tipo: '90', valor: 0 }];
 	const linhas = (dados.pagamentos || []).filter((p) => num(p.VALOR) > 0 || tipoPagamento(p.TIPO_RECEBIMENTO) === '90');
 	if (!linhas.length) return dados.modelo === '65' ? [{ tipo: '01', valor: r2(totalNota) }] : [{ tipo: '90', valor: 0 }];
 	return linhas.map((p) => {
@@ -295,7 +300,7 @@ function pagamentoAVista(dados) {
 }
 
 function montarCobranca(dados) {
-	if (dados.modelo !== '55' || finalidade(dados.nf) !== '1') return null;
+	if (dados.modelo !== '55' || !levaPagamento(dados.nf)) return null;
 	if (pagamentoAVista(dados)) return null;
 	const dups = (dados.duplicatas || []).filter((d) => num(d.VALOR) > 0);
 	if (!dups.length) return null;
@@ -316,11 +321,13 @@ function montarCobranca(dados) {
 const dataIso = (d) => (d instanceof Date ? new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10) : texto(d).slice(0, 10));
 
 /**
- * Finalidade da NF-e a partir da transação: nota de débito (6) quando TIPO_NOTA_DEBITO está preenchido (nfe.js o copia da
- * transação), D devolução (4), L complementar (2), demais normal (1).
+ * Finalidade da NF-e a partir da transação: nota de débito (6) quando TIPO_NOTA_DEBITO está preenchido e de crédito (5) quando
+ * TIPO_NOTA_CREDITO está (nfe.js os copia da transação), D devolução (4), L complementar (2), demais normal (1). Tipo fora da
+ * lista é recusado em conferirDados.
  */
 function finalidade(nf) {
-	if (TIPO_NOTA_DEBITO[texto(nf.TIPO_NOTA_DEBITO).toUpperCase()]) return '6';
+	const tipo = tipoDaNota(nf);
+	if (tipo && !tipo.desconhecido) return tipo.finalidade;
 	const t = texto(nf.TIPO_TRANSACAO);
 	return t === 'D' ? '4' : t === 'L' ? '2' : '1';
 }
@@ -419,13 +426,16 @@ function conferirDados(dados) {
 	if (!cnpjValido(empresa.CNPJ)) e.push('O CNPJ da empresa é inválido.');
 	if (!so(empresa.INSCRICAO)) e.push('A inscrição estadual da empresa não está preenchida.');
 	if (!/^[A-Za-z]{2}$/.test(texto(empresa.ESTADO)) || !(num(empresa.COD_CIDADE_IBGE) > 0)) e.push('A UF e o código IBGE do município da empresa precisam estar preenchidos.');
+	const tipoNota = tipoDaNota(nf);
+	if (tipoNota && tipoNota.desconhecido) e.push(`A transação tem um tipo de nota de ${tipoNota.especie === 'DEBITO' ? 'débito' : 'crédito'} que o SAX Web não conhece (${tipoNota.tipo}): a nota não pode ser emitida.`);
+	else if (tipoNota && modelo !== '55') e.push(`A transação é de nota de ${tipoNota.especie === 'DEBITO' ? 'débito' : 'crédito'} (${tipoNota.descricao}), que só existe na NF-e (modelo 55).`);
 	if (modelo === '55' && !texto(nf.NATUREZA)) e.push('O faturamento não tem a natureza da operação (transação).');
 	if (modelo === '55') {
 		const fin = finalidade(nf);
 		if (['2', '4'].includes(fin) && !(dados.referencias || []).length) e.push(fin === '4' ? 'Devolução exige a nota referenciada (chave de 44 dígitos) no faturamento.' : 'NF-e complementar exige a nota referenciada (chave de 44 dígitos) no faturamento.');
-		if (fin === '6') {
+		if (['5', '6'].includes(fin)) {
 			const sem = dados.itens.map((it, i) => (texto(it.IB_CST) && texto(it.IB_CLASSIFICACAO) ? 0 : i + 1)).filter(Boolean);
-			if (sem.length) e.push(`A nota de débito exige o IBS/CBS calculado em todos os itens (falta no item ${sem.join(', ')}): confira a regra de IBS/CBS da transação.`);
+			if (sem.length) e.push(`A nota de ${fin === '6' ? 'débito' : 'crédito'} exige o IBS/CBS calculado em todos os itens (falta no item ${sem.join(', ')}): confira a regra de IBS/CBS da transação.`);
 		}
 		const semChave = (dados.pagamentosAntecipados || []).filter((x) => so(x.chave).length !== 44);
 		if (fin === '1' && semChave.length) e.push(`A nota de débito de pagamento antecipado ${semChave.map((x) => x.nota).join(', ')} referenciada por esta nota ainda não foi autorizada (sem chave): emita-a antes.`);
@@ -512,7 +522,9 @@ function montarCorpo(dados) {
 	const fin = finalidade(dados.nf);
 	corpo.natureza_operacao = cortar(dados.nf.NATUREZA, 60);
 	corpo.finalidade = Number(fin);
-	if (fin === '6') corpo.tipo_nota_debito = TIPO_NOTA_DEBITO[texto(dados.nf.TIPO_NOTA_DEBITO).toUpperCase()];
+	const tipoNota = tipoDaNota(dados.nf);
+	if (fin === '6') corpo.tipo_nota_debito = tipoNota.codigo; // tpNFDebito
+	if (fin === '5') corpo.tipo_nota_credito = tipoNota.codigo; // tpNFCredito
 	corpo.tipo_operacao = texto(dados.nf.ENT_SAI_TRANSACAO) === '0' ? 0 : 1;
 	const d = montarDestinatario(dados.destinatario, '55');
 	corpo.destinatario = d;
@@ -532,6 +544,6 @@ function montarCorpo(dados) {
 }
 
 module.exports = {
-	CFOP_NFCE, CST_IBSCBS_COM_VALORES, TIPO_NOTA_DEBITO, ibsCbsNoTotal, montarIbsCbs, cpfValido, cnpjValido, gtinValido, crtDaEmpresa, simples, descricaoDoProduto, valoresDoItem, montarIcms, montarPisCofins, montarIpi, montarItem,
+	CFOP_NFCE, CST_IBSCBS_COM_VALORES, ibsCbsNoTotal, montarIbsCbs, cpfValido, cnpjValido, gtinValido, crtDaEmpresa, simples, descricaoDoProduto, valoresDoItem, montarIcms, montarPisCofins, montarIpi, montarItem,
 	montarPagamentos, montarCobranca, montarDestinatario, montarTransporte, informacoesComplementares, finalidade, totais, conferirDados, conferirPagamentos, montarCorpo,
 };

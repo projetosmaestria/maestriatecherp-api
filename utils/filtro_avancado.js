@@ -12,6 +12,8 @@
  *   tipo: texto | numero | data | lista | sn
  *   sql: expressão SQL do campo (ou função (parametro) => expressão, quando o campo tem parâmetro)
  *   semValor: SQL do "sem valor" para listas e textos com regra própria (ex.: "p.MARCA = 0")
+ *   algumTexto: (textos de uma lista ligada ao registro) condicao => SQL do EXISTS; condicao(coluna) dá a comparação. Vale
+ *     "algum dos textos"; "não contém" e "diferente" viram "nenhum deles". Evita o corte do GROUP_CONCAT em listas longas
  *   especiais: operadores próprios do campo, sem valor: { chave: { rotulo, sql } }
  *   normalizar: 'digitos' compara só os dígitos (ex.: NCM com ou sem pontos);
  *               'documento' compara letras e dígitos sem a pontuação (CPF/CNPJ, também o CNPJ alfanumérico)
@@ -134,6 +136,12 @@ function compilar(definicao, catalogo, { permitido = () => true, aceitarPergunta
 			if (campo.normalizar === 'documento') { t = t.toUpperCase().replace(/[^0-9A-Z]/g, ''); e = `UPPER(REPLACE(REPLACE(REPLACE(${expr}, '.', ''), '-', ''), '/', ''))`; }
 			if (!t) throw new ErroFiltro(`Informe o valor de "${campo.rotulo}".`);
 			const like = { contem: `%${escaparLike(t)}%`, nao_contem: `%${escaparLike(t)}%`, comeca: `${escaparLike(t)}%`, termina: `%${escaparLike(t)}` }[operador];
+			if (campo.algumTexto) {
+				const negado = operador === 'nao_contem' || operador === 'diferente';
+				const p = param(operador === 'igual' || operador === 'diferente' ? t : like);
+				const existe = campo.algumTexto((coluna) => (operador === 'igual' || operador === 'diferente' ? `TRIM(${coluna}) = ${p}` : `${coluna} LIKE ${p}`));
+				return `(${negado ? 'NOT ' : ''}${existe})`;
+			}
 			if (operador === 'igual') return `(TRIM(${e}) = ${param(t)})`;
 			if (operador === 'diferente') return `(COALESCE(TRIM(${e}), '') <> ${param(t)})`;
 			if (operador === 'nao_contem') return `(COALESCE(${e}, '') NOT LIKE ${param(like)})`;

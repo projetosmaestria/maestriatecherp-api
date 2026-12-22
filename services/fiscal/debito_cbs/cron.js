@@ -7,7 +7,12 @@
  *   - DARF (services/fiscal/darf_cbs): os pedidos abertos e o "pago segundo a Receita" na conferência de 5 minutos, e os
  *     alertas de vencimento às 08:00;
  *   - pagamentos de CBS (services/fiscal/pagamento_cbs): busca às 06:00 (pagamentos e recolhimentos, cada um na sua
- *     cota), conferência e recálculo das situações a cada 5 minutos e lacunas às 07:30, só com as tabelas do script.
+ *     cota), conferência e recálculo das situações a cada 5 minutos e lacunas às 07:30, só com as tabelas do script;
+ *   - lacunas dos créditos (services/fiscal/credito_ibscbs/avisos.js) junto com as dos débitos, às 07:30;
+ *   - painel da CBS (services/fiscal/painel_cbs/alertas.js, docs/fiscal/painel_cbs.md), só com o script_painel_cbs.sql:
+ *     nova tentativa às 12:00 e às 18:00 das buscas automáticas que falharam hoje (só a API que falhou e com cota);
+ *     às 08:00 o fechamento do período (no dia do parâmetro de cada empresa) e o resumo diário de atenção por usuário;
+ *     na segunda às 08:00 o crédito travado de cada empresa.
  * A chamada à Receita ainda exige CBS_LIBERADO=S (credito_ibscbs/cliente.js). A busca manual funciona sem esta rotina.
  */
 
@@ -17,6 +22,10 @@ const TAREFAS = [
 	{ nome: 'lacunas', quando: '30 7 * * *', rotina: () => rodadaLacunas() },
 	{ nome: 'darf_alertas', quando: '0 8 * * *', rotina: () => require('../darf_cbs/conferencia').rodadaAlertas() },
 	{ nome: 'pagamentos', quando: '0 6 * * *', rotina: () => rodadaPagamentos() },
+	// Painel da CBS: 12:00 e 18:00 (nova tentativa), 08:00 (fechamento e resumo) e segunda 08:00 (crédito travado)
+	{ nome: 'painel_nova_tentativa', quando: '0 12,18 * * *', rotina: () => require('../painel_cbs/alertas').novaTentativa() },
+	{ nome: 'painel_resumo', quando: '0 8 * * *', rotina: () => require('../painel_cbs/alertas').rodadaManha() },
+	{ nome: 'painel_credito_travado', quando: '0 8 * * 1', rotina: () => require('../painel_cbs/alertas').creditoTravado() },
 ];
 let agendadas = [];
 const ocupado = {};
@@ -80,8 +89,10 @@ async function rodadaConferencia() {
 
 async function rodadaLacunas() {
 	const { estrutura } = require('./estrutura');
-	if (!(await estrutura()).tabelas) return 0;
-	const n = await require('./avisos').avisarLacunas();
+	// Créditos primeiro: valem mesmo sem as tabelas dos débitos
+	let n = await require('../credito_ibscbs/avisos').avisarLacunas().catch((e) => { console.error('[créditos CBS] lacunas:', e.message); return 0; });
+	if (!(await estrutura()).tabelas) return n;
+	n += await require('./avisos').avisarLacunas();
 	const pagamentos = require('../pagamento_cbs');
 	if (!(await pagamentos.estrutura.existe())) return n;
 	return n + await pagamentos.avisos.avisarLacunas();

@@ -1,0 +1,42 @@
+# Cadastro de CT-e no SAX Web: levantamento e decisões
+
+Decisões aprovadas em 22/12/2026. Base: SAX desktop, `Forms And Units/VENDAS/form_cadastro/u_cadastroCTE.pas` (cadastro), `Forms And Units/VENDAS/CTe.pas` (transmissão) e `u_consultaCTE.pas` (consulta).
+
+A emissão, o cancelamento, a carta de correção, o e-mail, o XML e a transmissão em lote já são feitos no SAX Web pelo SysNF (`services/fiscal/sysnf/cte*.js`). Incluir e alterar o CT-e continuam no desktop até a etapa 6.1.
+
+## Decisões
+
+1. **Tela**: página única com seções recolhíveis, no molde do MDF-e, aberta pela Consulta CT-e (Novo, Editar, Visualizar).
+2. **Origem**: a partir de nota do SAX, do XML da NF-e ou em branco, com várias notas no mesmo CT-e.
+3. **Tipos**: primeiro o CT-e normal; depois complemento, substituto, subcontratação e redespacho. Anulação fica fora (não existe no leiaute 4.00).
+4. **Modal**: só rodoviário.
+5. **Alteração**: só CT-e não transmitido ou rejeitado, e bloqueada se qualquer parcela foi recebida ou tem boleto registrado.
+6. **Tomador**: o código vem sempre da parte escolhida (remetente, expedidor, recebedor ou destinatário); só "outros" é livre.
+7. **Unidade da carga**: as siglas conhecidas são convertidas (PC, BR, RL → UNIDADE; TO → TON) e as demais pedem a escolha do usuário, também na transmissão.
+8. **Impostos**: calculados na API pelas regras do CT-e, com valor digitado quando não houver regra. Falta criar a escolha das regras de ICMS, PIS/COFINS e IBS/CBS.
+9. **UF de origem da regra**: a do início da prestação (o desktop usa a de envio). **A confirmar com o fiscal.**
+10. **CST**: só os aceitos (00, 20, 40, 41, 51, 90 e Simples Nacional), gravando a redução de base em `PERC_REDUCAO_BC` (na regra, `REDUCAO_BASE_ICMS`).
+11. **Número**: pela série travada, como na nota de saída (`numeroDaSerie` de `services/financeiro/nota_nucleo.js`).
+12. **Financeiro**: parcelas pela forma de pagamento e títulos na mesma transação, quando a transação gera financeiro.
+13. **Permissão**: nova, na faixa 1000+ (reservar no `saxweb-ia`), para incluir e alterar; o script libera para quem tem a 033.20.
+14. **Banco**: chave estrangeira de `cte_ibscbs` para `cad_cte`, com os órfãos recebendo `CTE_ID` nulo antes; índices em `cad_cte` (série + número, chave, data de saída), `cte_parcelas` e `cte_complementar` (`LIG_ID_CTE`).
+
+## Etapas
+
+- **6.1**: banco, regras de imposto e CT-e normal com financeiro.
+- **6.2**: complemento, substituto, subcontratação, redespacho e XML de CT-e.
+- **6.3**: CT-e em lote a partir das notas.
+
+## Correções antecipadas (22/12/2026)
+
+- **Unidade da carga na transmissão** (parte da decisão 7): `unidadeDaCarga` em `services/fiscal/sysnf/cte_payload.js` converte as siglas conhecidas na hora de montar o CT-e, sem mudar o que está gravado. As demais viram pendência com o que fazer. O desktop transmite qualquer unidade fora das seis do leiaute como M3, sem aviso. A quantidade não é convertida, por isso metro, M2, caixa e siglas de sentido incerto não têm equivalência automática. A escolha na tela fica para a etapa 6.1.
+- **IBS/CBS na exclusão**: a exclusão do CT-e apaga também `cte_ibscbs`. A chave estrangeira dessa tabela aponta para `mvto_produtos`, e não para `cad_cte`, então o banco não apagava o registro. A troca da chave e os órfãos antigos ficam para o script da decisão 14.
+
+## Defeitos do desktop que não devem ser copiados
+
+- Ao importar a nota, o tomador é gravado como remetente (0) com o código do destinatário.
+- A alteração confere só a primeira parcela recebida.
+- Os títulos são gravados fora da transação do CT-e.
+- O número é gerado sem trava, e dois usuários podem pegar o mesmo.
+- A redução de base do ICMS nunca é gravada.
+- O substituto exige um CT-e de anulação, que não existe mais no leiaute 4.00.
