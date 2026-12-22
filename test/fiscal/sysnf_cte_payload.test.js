@@ -80,8 +80,8 @@ describe('montarCorpo', () => {
 	});
 
 	test('ICMS: 20 com pRedBC, 40/41/51 no ICMS45, 90 e Simples Nacional (99)', () => {
-		expect(p.montarIcms({ COD_CST: 20, PERC_REDUCAO_BC: 33.33, VALOR_BC_ICMS: 1000, ALIQ_ICMS: 12, VALOR_ICMS: 120 })).toEqual({ ICMS20: { CST: '20', pRedBC: 33.33, vBC: 1000, pICMS: 12, vICMS: 120, cBenef: undefined } });
-		expect(p.montarIcms({ COD_CST: 51, CODIGO_BENEFICIO_FISCAL: 'PR800001' })).toEqual({ ICMS45: { CST: '51', cBenef: 'PR800001' } });
+		expect(p.montarIcms({ COD_CST: 20, PERC_REDUCAO_BC: 33.33, VALOR_BC_ICMS: 1000, ALIQ_ICMS: 12, VALOR_ICMS: 120 })).toEqual({ ICMS20: { CST: '20', pRedBC: 33.33, vBC: 1000, pICMS: 12, vICMS: 120 } });
+		expect(p.montarIcms({ COD_CST: 51, CODIGO_BENEFICIO_FISCAL: 'PR800001' })).toEqual({ ICMS45: { CST: '51', vICMSDeson: 0, cBenef: 'PR800001' } });
 		expect(p.montarIcms({ COD_CST: 90, VALOR_BC_ICMS: 10, ALIQ_ICMS: 7, VALOR_ICMS: 0.7 }).ICMS90).toMatchObject({ CST: '90', vBC: 10, pICMS: 7, vICMS: 0.7 });
 		expect(p.montarIcms({ COD_CST: 99 })).toEqual({ ICMSSN: { CST: '90', indSN: '1' } });
 		expect(p.montarIcms({ COD_CST: 45 })).toBeNull();

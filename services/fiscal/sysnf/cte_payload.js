@@ -82,12 +82,13 @@ function montarParte(p, tagEndereco) {
 function montarIcms(c) {
 	const cst = int(c.COD_CST);
 	const valores = { vBC: r2(c.VALOR_BC_ICMS), pICMS: r2(c.ALIQ_ICMS), vICMS: r2(c.VALOR_ICMS) };
-	const cBenef = texto(c.CODIGO_BENEFICIO_FISCAL) || undefined;
+	// cBenef só vai junto com vICMSDeson (sequência do leiaute 4.00); o SAX não guarda o valor desonerado: 0, como o ACBr do desktop
+	const benef = texto(c.CODIGO_BENEFICIO_FISCAL) ? { vICMSDeson: 0, cBenef: texto(c.CODIGO_BENEFICIO_FISCAL) } : {};
 	switch (cst) {
 		case 0: return { ICMS00: { CST: '00', ...valores } };
-		case 20: return { ICMS20: { CST: '20', pRedBC: r2(c.PERC_REDUCAO_BC), ...valores, cBenef } };
-		case 40: case 41: case 51: return { ICMS45: { CST: String(cst), cBenef } };
-		case 90: return { ICMS90: { CST: '90', pRedBC: num(c.PERC_REDUCAO_BC) > 0 ? r2(c.PERC_REDUCAO_BC) : undefined, ...valores, cBenef } };
+		case 20: return { ICMS20: { CST: '20', pRedBC: r2(c.PERC_REDUCAO_BC), ...valores, ...benef } };
+		case 40: case 41: case 51: return { ICMS45: { CST: String(cst), ...benef } };
+		case 90: return { ICMS90: { CST: '90', pRedBC: num(c.PERC_REDUCAO_BC) > 0 ? r2(c.PERC_REDUCAO_BC) : undefined, ...valores, ...benef } };
 		case 99: return { ICMSSN: { CST: '90', indSN: '1' } };
 		default: return null;
 	}
