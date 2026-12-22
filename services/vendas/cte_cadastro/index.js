@@ -9,9 +9,12 @@
  *   referencia.js CT-e complementado ou substituído e o que a SEFAZ exige dele
  *   consulta.js   opções, empresa, CFOP, partes, nota do SAX, XML, parcelas e o CT-e para alterar
  *   gravacao.js   inclusão e alteração em transação (cad_cte, filhas, parcelas e títulos)
+ *   lote.js       CT-e em lote a partir das notas: configuração, agrupamento e frete (puras)
+ *   lote_notas.js notas sem CT-e, conferência e geração do lote
  *   auditoria.js  resumo do CT-e para o log de alteração
  * A lista, a transmissão, o cancelamento e a exclusão ficam na Consulta CT-e (consulta_cte e fiscal/sysnf).
  */
 module.exports = {
 	tabelas: require('./tabelas'), regras: require('./regras'), impostos: require('./impostos'), consulta: require('./consulta'), gravacao: require('./gravacao'), auditoria: require('./auditoria'),
+	lote: require('./lote'), loteNotas: require('./lote_notas'),
 };

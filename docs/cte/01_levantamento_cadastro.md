@@ -2,7 +2,7 @@
 
 Decisões aprovadas em 22/12/2026. Base: SAX desktop, `Forms And Units/VENDAS/form_cadastro/u_cadastroCTE.pas` (cadastro), `Forms And Units/VENDAS/CTe.pas` (transmissão) e `u_consultaCTE.pas` (consulta).
 
-A emissão, o cancelamento, a carta de correção, o e-mail, o XML e a transmissão em lote já são feitos no SAX Web pelo SysNF (`services/fiscal/sysnf/cte*.js`). Incluir e alterar o CT-e passaram para o SAX Web nas etapas 6.1 e 6.2.
+A emissão, o cancelamento, a carta de correção, o e-mail, o XML e a transmissão em lote já são feitos no SAX Web pelo SysNF (`services/fiscal/sysnf/cte*.js`). Incluir e alterar o CT-e passaram para o SAX Web nas etapas 6.1 a 6.3.
 
 ## Decisões
 
@@ -69,6 +69,28 @@ Só avisam, porque o SAX não tem como conferir: o evento de prestação em desa
 - `vTotDFe` vai sempre (rejeição 365) e, a partir de 2027, soma o IBS e a CBS.
 - Substituto: a chave do original era lida como nota do SAX pelo `LIG_ID_NOTA` e podia sair a chave de outra nota.
 - Subcontratação só com o CT-e anterior sai com o documento em `infOutros`, para não ser rejeitada pela 693.
+
+## Etapa 6.3 entregue (22/12/2026)
+
+CT-e em lote a partir das notas de saída do SAX. O desktop não tem este recurso: lá, cada CT-e é digitado.
+
+- API: `services/vendas/cte_cadastro/lote.js` (regras puras) e `lote_notas.js` (banco); rotas `GET /consulta_cte/cadastro/lote/opcoes`, `GET .../lote/notas`, `POST .../lote/conferir` (simula, sem numerar nem gravar) e `POST .../lote/gerar` (um CT-e por chamada, pela mesma gravação do cadastro). Sem mudança no banco. Permissão 1065.01.
+- Tela: `general/cte_consultation/lote_notas` ("Gerar das notas" na Consulta CT-e). Configuração, notas, conferência com frete e CFOP editáveis, geração um por vez com "Parar" e, no fim, a transmissão em lote que já existia.
+
+### Uso medido nas bases de teste
+
+Quase todo CT-e tem uma nota só, um único serviço e a data da nota. O frete é um percentual da carga (3% a 20%) ou um valor por tonelada. Por isso o padrão é um CT-e por nota, e as formas de frete são percentual da nota, percentual da carga, valor por unidade, valor fixo e total dividido.
+
+### Escolhas
+
+- **Nota repetida**: a nota que está num CT-e não cancelado nem denegado fica fora da lista e é recusada na geração (409), com as notas travadas na transação. No cadastro individual, só avisa: o redespacho e a substituição podem repetir a nota.
+- **Quem paga**: pelo frete da nota (remetente no C e no R, destinatário nos demais). Frete por conta de terceiros pede o cliente.
+- **Juntar notas**: opcional, do mesmo remetente, destinatário, pagador e modalidade de frete.
+- **Unidade fora das do CT-e**: impede a geração, a menos que o usuário escolha a unidade que vai no lugar. A quantidade não é convertida.
+- **CFOP**: escolhido pelos três últimos números; o primeiro sai do percurso.
+- **Parcelas**: forma e tipo do cadastro de quem paga ou os escolhidos no lote. Faltando um deles, o CT-e fica de fora.
+- **Total dividido**: proporcional ao valor da carga, com os centavos no último. Se um CT-e fica de fora, a parte dele não é redistribuída.
+- Só CT-e normal, e série de numeração automática.
 
 ## Correções antecipadas (22/12/2026)
 
