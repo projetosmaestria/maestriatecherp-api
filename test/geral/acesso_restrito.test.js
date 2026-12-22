@@ -67,9 +67,9 @@ describe('Acesso restrito: lista das empresas (app.maestriatech.com.br/maestriae
     });
 
     test('bloqueado por senha errada: 429 com o aviso da MaestriaTech (quanto falta e quem libera)', async () => {
-        fetch.mockResolvedValue(respostaXkey(429, { erro: true, msg: 'Bloqueado por mais 60 minuto(s).' }));
+        fetch.mockResolvedValue(resposta(429, { erro: true, msg: 'Bloqueado por mais 60 minuto(s).' }));
         await expect(acessoRestrito.listarEmpresas('a@b.com', 'x')).rejects.toMatchObject({ status: 429, message: 'Bloqueado por mais 60 minuto(s).' });
-        fetch.mockResolvedValue(respostaXkey(429, { erro: true }));
+        fetch.mockResolvedValue(resposta(429, { erro: true }));
         await expect(acessoRestrito.listarEmpresas('a@b.com', 'x')).rejects.toMatchObject({ status: 429, message: expect.stringContaining('Muitas tentativas') });
     });
 
