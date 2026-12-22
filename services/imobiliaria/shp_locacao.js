@@ -35,6 +35,7 @@ const SEM_DATA = '0000-00-00';
 const MAX_BOXES = 200;
 const MAX_OBSERVACAO = 5000;
 
+/** Código como as buscas devolvem: codificado quando a empresa usa COD_HASHED. */
 const codigoReal = (valor) => Number(helper.verificarDecodificarPk(valor)) || 0;
 const codificar = (c) => helper.verificarCodificarPk(Number(c));
 const consultar = (sql, replacements, transaction) => principal.query(sql, { replacements, type: QueryTypes.SELECT, transaction });
@@ -161,11 +162,12 @@ function montarWhere(q, { permitido, filtroFilial }) {
 	if (q.ativo === 'S' || q.ativo === 'N') { where.push('L.ATIVO = :ativo'); repl.ativo = q.ativo; }
 	if (q.vencida === 'S') where.push(`${SQL.vencida()} = 'S'`);
 	for (const [param, coluna] of [['filial', 'L.ID_FILIAL'], ['locatario', 'L.ID_LOCATARIO']]) {
-		if (parseInt(q[param], 10) > 0) { where.push(`${coluna} = :${param}`); repl[param] = parseInt(q[param], 10); }
+		const valor = param === 'locatario' ? codigoReal(q[param]) : parseInt(q[param], 10);
+		if (valor > 0) { where.push(`${coluna} = :${param}`); repl[param] = valor; }
 	}
-	if (parseInt(q.box, 10) > 0) {
+	if (codigoReal(q.box) > 0) {
 		where.push('EXISTS (SELECT 1 FROM shp_locacoes_box xb WHERE xb.ID_LOCACAO = L.ID_LOCACAO AND xb.ID_BOX = :box)');
-		repl.box = parseInt(q.box, 10);
+		repl.box = codigoReal(q.box);
 	}
 	if (dataIso(q.cadastro_inicio)) { where.push('L.DATA_CADASTRO >= :cadastroInicio'); repl.cadastroInicio = dataIso(q.cadastro_inicio); }
 	if (dataIso(q.cadastro_fim)) { where.push('L.DATA_CADASTRO <= :cadastroFim'); repl.cadastroFim = dataIso(q.cadastro_fim); }
@@ -218,7 +220,7 @@ async function listar(q, { permitido, filtroFilial = '' }) {
 
 function lerBoxes(valor) {
 	const itens = Array.isArray(valor) ? valor : [];
-	return [...new Set(itens.map((b) => parseInt(b && typeof b === 'object' ? b.box : b, 10) || 0).filter((b) => b > 0))];
+	return [...new Set(itens.map((b) => codigoReal(b && typeof b === 'object' ? b.box : b)).filter((b) => b > 0))];
 }
 
 /** Boxes que já estão em outra locação ativa da mesma empresa. */
@@ -246,7 +248,7 @@ async function validar(corpo, { antes = null, liberadas = null, transaction }) {
 	const problemas = [];
 	const dados = {
 		filial: parseInt(c.filial, 10) || 0,
-		locatario: parseInt(c.locatario, 10) || 0,
+		locatario: codigoReal(c.locatario),
 		inicio: dataIso(c.inicio),
 		termino: dataIso(c.termino),
 		agrupar_boleto: c.agrupar_boleto === undefined || c.agrupar_boleto === null || c.agrupar_boleto === '' ? 'S' : sn(c.agrupar_boleto),
