@@ -206,7 +206,11 @@ function criarAnonimizador({ base } = {}) {
 
 /** Caminhos dos campos (apuracao[].creditos[].cbs.apurado...), sem repetir. */
 function campos(json, prefixo = '', saida = new Set()) {
-	if (Array.isArray(json)) { json.forEach((x) => campos(x, `${prefixo}[]`, saida)); return saida; }
+	if (Array.isArray(json)) {
+		if (!json.length) saida.add(`${prefixo}[]`);
+		json.forEach((x) => campos(x, `${prefixo}[]`, saida));
+		return saida;
+	}
 	if (json && typeof json === 'object') {
 		for (const [k, x] of Object.entries(json)) {
 			const c = prefixo ? `${prefixo}.${k}` : k;
