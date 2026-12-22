@@ -1,0 +1,12 @@
+{
+  "titulo": "CT-e: transmissão em contingência",
+  "descricao": "Quando a SEFAZ do estado está parada, o CT-e já pode ser transmitido em contingência pelo SAX Web.\nComo usar: abra o CT-e e clique em \"Contingência\". O sistema mostra se a SEFAZ do estado e a de contingência estão em operação, pede a justificativa e transmite.\nA SEFAZ de contingência certa é escolhida pelo sistema, conforme o estado da empresa. Ela só recebe CT-e depois que a SEFAZ do estado a ativa.\nEm lote: marque \"Transmitir em contingência\" na transmissão em lote e escreva uma justificativa para todos.\nCT-e pendente: consulte na SEFAZ antes. Ele não vai para a contingência, para o mesmo transporte não ser autorizado duas vezes.\nOnde fica: Venda e Faturamento > CT-e.\nPermissões: 033.20 para transmitir e, no lote, também 471.01 e 471.02.",
+  "modulo": 1,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-consulta-de-ct-e/",
+  "imagens": [
+    "1.png",
+    "2.png"
+  ]
+}

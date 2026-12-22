@@ -17,7 +17,8 @@ const sysnf = require('../../services/fiscal/sysnf');
  *   GET    /consulta_cte/:id/xml       XML do CT-e (tipo=carta: o da carta de correção; tipo=cancelamento: o do cancelamento)
  *   DELETE /consulta_cte/:id           exclui o CT-e não transmitido ou rejeitado
  *   GET    /consulta_cte/:id/previa_emissao   pendências do cadastro antes de transmitir (SysNF)
- *   POST   /consulta_cte/:id/transmitir       transmite o CT-e pelo SysNF { lote, email } (opcionais)
+ *   GET    /consulta_cte/:id/contingencia     pendências e situação da SEFAZ da UF e da de contingência (SVC)
+ *   POST   /consulta_cte/:id/transmitir       transmite o CT-e pelo SysNF { lote, email, contingencia: { justificativa } } (opcionais)
  *   POST   /consulta_cte/:id/consultar_sefaz  consulta a situação na SEFAZ e atualiza o CT-e
  *   GET    /consulta_cte/:id/dacte            DACTE em PDF
  *   GET    /consulta_cte/:id/cancelamento     o que impede cancelar e os títulos que serão excluídos
@@ -128,19 +129,28 @@ module.exports.previaEmissao = tela.rota('conferir o CT-e antes de transmitir', 
 	} catch (e) { return responderSysnf(res, e); }
 });
 
+module.exports.previaContingencia = tela.rota('conferir a contingência do CT-e', { exige: 'transmitir', acao: 'transmitir CT-e' }, async (req, res) => {
+	const c = await servico.consulta.lerCte(req.params.id, await contexto(req));
+	try { return res.json(await sysnf.cte.previaContingencia(c.id)); } catch (e) { return responderSysnf(res, e); }
+});
+
 module.exports.transmitir = tela.rota('transmitir o CT-e', { exige: 'transmitir', acao: 'transmitir CT-e' }, async (req, res) => {
 	const corpo = req.body || {};
 	const lote = corpo.lote === true;
 	if (lote && await semPermissaoLote(req, res, [PERMISSOES_LOTE.acessar, PERMISSOES_LOTE.transmitir], 'transmitir CT-e em lote')) return undefined;
-	const titulo = lote ? 'TRANSMISSÃO CTE EM LOTE PELO SYSNF' : 'TRANSMISSÃO DE CT-e PELO SYSNF';
+	// A contingência é sempre um pedido explícito: valor em outro formato não vira emissão normal em silêncio
+	const contingencia = corpo.contingencia === undefined || corpo.contingencia === null || corpo.contingencia === false ? null : { justificativa: String(corpo.contingencia.justificativa ?? '') };
+	const titulo = `${lote ? 'TRANSMISSÃO CTE EM LOTE PELO SYSNF' : 'TRANSMISSÃO DE CT-e PELO SYSNF'}${contingencia ? ' EM CONTINGÊNCIA' : ''}`;
 	const c = await servico.consulta.lerCte(req.params.id, await contexto(req));
 	try {
-		const r = await sysnf.cte.emitir(c.id);
-		await auditoria.logDesktop(req, '5', `${titulo}: ${rotulo(c)}; AUTORIZADO; Chave: ${r.chave_acesso}; Protocolo: ${r.protocolo || ''}; Ambiente: ${r.ambiente === 'producao' ? 'Produção' : 'Homologação'}`);
+		const r = await sysnf.cte.emitir(c.id, contingencia ? { contingencia } : {});
+		const justificativa = contingencia ? contingencia.justificativa.replace(/\s+/g, ' ').trim() : '';
+		await auditoria.logDesktop(req, '5', `${titulo}: ${rotulo(c)}; AUTORIZADO; Chave: ${r.chave_acesso}; Protocolo: ${r.protocolo || ''}; Ambiente: ${r.ambiente === 'producao' ? 'Produção' : 'Homologação'}${contingencia ? `; ${r.contingencia || 'SVC'}; Justificativa: ${justificativa}` : ''}`);
 		await auditoria.registrar(req, {
 			tabela: 'cad_cte', entidade: 'CT-e', registroId: c.id, acao: 'A',
-			antes: { situacao: c.situacao_nome }, depois: { situacao: 'Autorizado', chave: r.chave_acesso, protocolo: r.protocolo || '' },
-			rotulos: { situacao: 'Situação', chave: 'Chave de acesso', protocolo: 'Protocolo' }, descricao: `CT-e ${rotulo(c)} transmitido${lote ? ' em lote' : ''} e autorizado`,
+			antes: { situacao: c.situacao_nome },
+			depois: { situacao: 'Autorizado', chave: r.chave_acesso, protocolo: r.protocolo || '', ...(contingencia ? { contingencia: `${r.contingencia || 'SVC'}: ${justificativa}` } : {}) },
+			rotulos: { situacao: 'Situação', chave: 'Chave de acesso', protocolo: 'Protocolo', contingencia: 'Contingência' }, descricao: `CT-e ${rotulo(c)} transmitido${lote ? ' em lote' : ''}${contingencia ? ' em contingência' : ''} e autorizado`,
 		});
 		// Como o desktop: e-mail ao tomador depois de autorizar, se a empresa usa (a falha não desfaz a autorização) e o lote não desmarcou
 		const email = corpo.email === false ? null : await sysnf.cteEmail.enviarAutomatico(c.id);

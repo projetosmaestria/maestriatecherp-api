@@ -16771,12 +16771,33 @@
         }
       }
     },
+    "/consulta_cte/{id}/contingencia": {
+      "get": {
+        "tags": [
+          "Vendas - Consulta CTE"
+        ],
+        "description": "Confere o CT-e e a situação da SEFAZ antes de transmitir em contingência, sem enviar: { pronto, pendencias, ambiente, numero, serie, \t sefaz: { uf, normal, contingencia: { em_operacao, autorizador (SVC-RS ou SVC-SP, conforme a UF), mensagem, previsao_retorno } }, liberada (a SVC está ativa), \t limites da justificativa }. Com pendências, sefaz vem null. Exige 033.01 e 033.20.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/consulta_cte/{id}/transmitir": {
       "post": {
         "tags": [
           "Vendas - Consulta CTE"
         ],
-        "description": "Transmite o CT-e pelo SysNF (POST /api/v1/cte/emitir) e grava o resultado em cad_cte e o XML em xml_cte. 200 { situacao: 'A', chave_acesso, \t protocolo, ambiente, xml_gravado, email }; em produção, se a empresa envia o CT-e por e-mail ao autorizar, email traz { enviado_para } ou { erro } (senão, null). Erros { message, erros, situacao, codigo }: 409 já transmitido, em transmissão, pendente, empresa sem CT-e no SysNF \t (codigo cte_nao_habilitado) ou ambiente divergente; 422 cadastro incompleto ou rejeitado (situacao R) ou denegado (D); 504 sem resposta conclusiva \t (situacao P: use consultar_sefaz, nunca transmita de novo); 502/503 falha do SysNF. Corpo opcional { lote: true (transmissão em lote: exige também 471.01 e 471.02 e sai assim no log), email: false \t (não envia o e-mail automático) }. Exige 033.01 e 033.20.",
+        "description": "Transmite o CT-e pelo SysNF (POST /api/v1/cte/emitir) e grava o resultado em cad_cte e o XML em xml_cte. 200 { situacao: 'A', chave_acesso, \t protocolo, ambiente, xml_gravado, email }; em produção, se a empresa envia o CT-e por e-mail ao autorizar, email traz { enviado_para } ou { erro } (senão, null). Erros { message, erros, situacao, codigo }: 409 já transmitido, em transmissão, pendente, empresa sem CT-e no SysNF \t (codigo cte_nao_habilitado) ou ambiente divergente; 422 cadastro incompleto ou rejeitado (situacao R) ou denegado (D); 504 sem resposta conclusiva \t (situacao P: use consultar_sefaz, nunca transmita de novo); 502/503 falha do SysNF. Corpo opcional { lote: true (transmissão em lote: exige também 471.01 e 471.02 e sai assim no log), email: false \t (não envia o e-mail automático), contingencia: { justificativa (15 a 250 caracteres) } (transmite na SEFAZ virtual de contingência da UF; 409 svc_indisponivel se ela não está ativa) }. Exige 033.01 e 033.20.",
         "parameters": [
           {
             "name": "id",
@@ -16798,6 +16819,15 @@
                 "email": {
                   "type": "boolean",
                   "example": true
+                },
+                "contingencia": {
+                  "type": "object",
+                  "properties": {
+                    "justificativa": {
+                      "type": "string",
+                      "example": "SEFAZ do estado sem resposta desde as 10h"
+                    }
+                  }
                 }
               }
             }
