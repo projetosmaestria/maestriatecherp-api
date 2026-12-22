@@ -1,0 +1,12 @@
+{
+  "titulo": "Solicitação de compra com prazo automático e aviso de urgência",
+  "descricao": "A data esperada da solicitação de compra agora já vem preenchida com o prazo normal de compra. O sistema soma à data de hoje os dias informados no produto; se o produto não tiver, usa os do grupo; se o grupo também não tiver, usa o padrão da empresa. Você pode mudar a data.\nSe a data escolhida for anterior ao prazo normal, ela fica em vermelho e a solicitação é tratada como urgente: é preciso informar a justificativa. O comprador vê o selo Urgente e a justificativa na lista, e pode filtrar só as urgentes.\nPara usar, preencha o campo Tempo de compra (dias) em Cadastros > Produtos (seção Estoque), em Cadastros > Grupos ou, para toda a empresa, em Parâmetros da empresa > Regras das telas > Solicitações de compra. Sem nenhum deles, a data continua em branco, como antes.\nOnde fica: Compra e Estoque > Compras > Solicitações de compra. Também vale no aplicativo e na Necessidade de compra.",
+  "modulo": 2,
+  "data_inicio": "2026-12-22",
+  "data_fim": "2027-01-21",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-solicitacoes-de-compra/",
+  "imagens": [
+    "1.png",
+    "2.png"
+  ]
+}

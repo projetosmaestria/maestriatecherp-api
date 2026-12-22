@@ -67,9 +67,9 @@ const CAMPOS = {
 	estoque_min: { coluna: 'ESTOQUE_MIN', tipo: 'decimal' },
 	estoque_max: { coluna: 'ESTOQUE_MAX', tipo: 'decimal' },
 	lote_economico: { coluna: 'LOTE_ECONOMICO', tipo: 'decimal' },
-	// Movimenta M.P.T. (mercadoria em poder de terceiros); o produto novo começa pelo parâmetro MPT_PADRAO
 	// Dias necessários para a compra (data esperada das solicitações); vazio grava nulo (usa o do grupo), 0 = no mesmo dia
 	tempo_compra_dias: { coluna: 'TEMPO_COMPRA_DIAS', tipo: 'dias' },
+	// Movimenta M.P.T. (mercadoria em poder de terceiros); o produto novo começa pelo parâmetro MPT_PADRAO
 	mov_saldo: { coluna: 'MOV_SALDO', tipo: 'sn', padrao: 'N' },
 	contr_lote_serie: { coluna: 'CONTR_LOTE_SERIE', tipo: 'sn', padrao: 'N' },
 	// Prazo de validade do lote em dias (o lote de montagem calcula a validade com ele); regras em produto_lote.js
