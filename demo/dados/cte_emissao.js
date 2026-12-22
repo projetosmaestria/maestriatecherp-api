@@ -1,11 +1,13 @@
 // Emissão de CT-e pelo SysNF (Consulta CTE): a filial 2 (Exemplo Londrina, Simples Nacional) emite CT-e rodoviário pelo
-// SysNF (SYSNF_TIPOS com "cte"), com série 57, parâmetros de CT-e (RNTRC) e de NF-e (ambiente de homologação) e quatro
+// SysNF (SYSNF_TIPOS com "cte"), com série 57, parâmetros de CT-e (RNTRC) e de NF-e (ambiente de homologação) e seis
 // CT-e fictícios:
 //   - 501 pronto para transmitir (Edificações Vale Norte, Maringá -> Elétrica Faísca, Londrina; NF-e do remetente);
 //   - 502 com pendências (sem produto predominante, sem carga e com a soma dos componentes diferente do total), para a
 //     mensagem que lista o que falta;
 //   - 503 rejeitado antes (motivo gravado), que pode ser transmitido de novo;
-//   - 504 pronto, com o tomador "outros" (Pinturas Arco-Íris, Arapongas).
+//   - 504 pronto, com o tomador "outros" (Pinturas Arco-Íris, Arapongas);
+//   - 505 pronto, com duas parcelas e os títulos em aberto (o cancelamento os exclui);
+//   - 506 pronto, com o título já recebido (impede o cancelamento).
 // O SysNF da filial 2 é o do endereço PORTA_SYSNF_CTE (padrão: o simulador da porta 3049). Reexecutável: os CT-e são
 // achados pela série e pelo número, a série pelo modelo e os parâmetros pela filial.
 const u = require('./util');
@@ -52,6 +54,21 @@ async function serieCte() {
   return r.insertId;
 }
 
+/** Parcelas do CT-e com o título a receber de cada uma, em aberto ou recebido. */
+async function parcelas(id, numero, cliente, lista) {
+  const [tipo] = await u.sql(`SELECT CODIGO FROM ${u.T('financeiro', 'tip_rece')} ORDER BY CODIGO LIMIT 1`);
+  const tipoRecebimento = tipo ? tipo.CODIGO : 0;
+  for (const [i, { valor, dias, recebido }] of lista.entries()) {
+    const vencimento = u.dia(dias);
+    const titulo = await u.inserir('financeiro', 'ct_receb', [{
+      FILIAL, DOCUMENTO: `CTE-${numero}/${i + 1}`, CLIENTE: cliente, VALOR: valor, VENCIMENTO: vencimento, HISTORICO: `Frete do CT-e ${numero} (demo)`, CENTRO_CUSTO: 0,
+      SERIE: 0, DEPART: 0, VALOR_PAGO: recebido ? valor : 0, DATA_PGTO: recebido ? u.dia(0) : '0000-00-00', TIPO_RECEBIMENTO: tipoRecebimento,
+      COMPETENCIA: `${vencimento.slice(5, 7)}/${vencimento.slice(0, 4)}`, VENDEDOR: 0, DATA_LANCAMENTO: u.dia(0), CHAVE_MVTO: 0, PARCELA: i + 1,
+    }]);
+    await u.inserir('principal', 'cte_parcelas', [{ LIG_ID_CTE: id, LIG_ID_TIPRECE: tipoRecebimento, PARCELA: i + 1, VALOR: valor, DATA_VENCIMENTO: vencimento, LIG_CODIGO_CT_RECEB: titulo }]);
+  }
+}
+
 async function gerar(ctx) {
   const T = u.T;
   if (!(await u.existeTabela('principal', 'cad_cte'))) {
@@ -93,6 +110,14 @@ async function gerar(ctx) {
       OBSERVACOES: 'Carga frágil: não empilhar mais de 3 caixas.' },
       composicao: [['Frete peso', 1300], ['Frete valor', 180]], carga: [[3100, 'KG', 'PESO BRUTO'], [120, 'UNIDADE', 'VOLUMES']],
       documentos: [{ CHAVE_NFE: nfeOutros, NUMERO_DOC: '9311', TOTAL_NOTA: 26300 }] },
+    { numero: 505, dados: { TOTAL_PRESTACAO_SERVICO: 760, TOTAL_RECEBER: 760, TOTAL_CARGA: 12480, PRODUTO_PREDOMINANTE: 'Luminárias' },
+      composicao: [['Frete peso', 760]], carga: [[840, 'KG', 'PESO BRUTO']],
+      documentos: [{ CHAVE_NFE: chave('41', aamm, '59187242000189', '55', 1, 18460, 31845208), NUMERO_DOC: '18460', TOTAL_NOTA: 12480 }],
+      parcelas: [{ valor: 380, dias: 15 }, { valor: 380, dias: 45 }] },
+    { numero: 506, dados: { TOTAL_PRESTACAO_SERVICO: 540, TOTAL_RECEBER: 540, TOTAL_CARGA: 7350, PRODUTO_PREDOMINANTE: 'Cabos elétricos' },
+      composicao: [['Frete peso', 540]], carga: [[610, 'KG', 'PESO BRUTO']],
+      documentos: [{ CHAVE_NFE: chave('41', aamm, '59187242000189', '55', 1, 18471, 31845209), NUMERO_DOC: '18471', TOTAL_NOTA: 7350 }],
+      parcelas: [{ valor: 540, dias: 0, recebido: true }] },
   ];
 
   for (const cte of ctes) {
@@ -110,6 +135,7 @@ async function gerar(ctx) {
       await u.inserir('principal', 'cte_documentos_anexos', cte.documentos.map((d) => ({ LIG_ID_CTE: id, LIG_ID_NOTA: 0, TIPO_DOC: 'NFE',
         DATA_EMISSAO: u.dia(-1), ...d })));
     }
+    if (cte.parcelas) await parcelas(id, cte.numero, base.ID_REMETENTE, cte.parcelas);
     ctx.contagem['CT-e (emissão pelo SysNF)'] = (ctx.contagem['CT-e (emissão pelo SysNF)'] || 0) + 1;
   }
 }

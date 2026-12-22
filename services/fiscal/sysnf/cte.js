@@ -4,11 +4,12 @@ const colunas = require('../../vendas/nota_saida_nucleo/colunas');
 const parametros = require('./parametros');
 const { requisitar, chamadaPermitida } = require('./cliente');
 const payload = require('./cte_payload');
+const cancelado = require('./cte_cancelado');
 const { ErroDocumento, traduzir } = require('./erros');
 
 /*
- * CT-e (modelo 57, só rodoviário) pelo SysNF, etapa 1: prévia, transmitir, consultar a situação na SEFAZ e DACTE (o XML
- * autorizado fica em xml_cte e é baixado pela rota que já existe na Consulta CTE). Segue o desktop (VENDAS/CTe.pas,
+ * CT-e (modelo 57, só rodoviário) pelo SysNF: prévia, transmitir, consultar a situação na SEFAZ e DACTE (o XML autorizado
+ * fica em xml_cte e é baixado pela rota que já existe na Consulta CTE). Cancelamento e carta de correção: cte_eventos.js. Segue o desktop (VENDAS/CTe.pas,
  * RecepcaoCte e consultaSituacaoCTe): número e série vêm do cad_cte, o ambiente é o da param_nfe (1 produção, 2 homologação)
  * e o resultado fica em cad_cte (CHAVE_CTE, PROTOCOLO_CTE, SITUACAO_CTE, AMBIENTE_CTE, EMISSAO_CTE, DIGEST_VALUE_CTE,
  * ULT_MOTIVO_CTE) e xml_cte.XML_CTE. Contrato do SysNF: docs/cte_modelo57.md do SysNF.
@@ -46,7 +47,7 @@ const ehContingencia = (cab) => [4, 5].includes(int(cab.EMISSAO_CTE)) && cab.SIT
 
 async function lerCabecalho(id, t = null) {
 	const [c] = await b.consultar(`SELECT C.ID_CTE, C.LIG_ID_FILIAL AS FILIAL, C.NUMERO_CTE, C.SITUACAO_CTE, C.CHAVE_CTE, C.PROTOCOLO_CTE, C.AMBIENTE_CTE,
-			C.EMISSAO_CTE, C.ULT_MOTIVO_CTE, C.CANCELADA, C.DATA_EMISSAO, S.SERIE AS SERIE_NUM, S.MOD_SINTEGRA AS MODELO_SERIE, S.ORIGEM AS ORIGEM_SERIE,
+			C.EMISSAO_CTE, C.ULT_MOTIVO_CTE, C.CANCELADA, C.DATA_EMISSAO, C.TIPO_CTE, S.SERIE AS SERIE_NUM, S.MOD_SINTEGRA AS MODELO_SERIE, S.ORIGEM AS ORIGEM_SERIE,
 			S.TIPO_IMPR, S.EMISSAO_NFE AS EMISSAO_SERIE
 		FROM ${PRI()}.cad_cte C LEFT JOIN ${PRI()}.series S ON S.CODIGO = C.LIG_ID_SERIE AND S.FILIAL = C.LIG_ID_FILIAL WHERE C.ID_CTE = :id AND C.ID_CTE <> 0`, { id: int(id) }, t);
 	if (!c) throw new ErroDocumento(404, 'CT-e não encontrado.');
@@ -64,6 +65,9 @@ async function lerAmbiente(filial, t = null) {
 	if (!p) throw new ErroDocumento(409, 'A empresa não tem os parâmetros de NF-e (param_nfe), de onde o CT-e tira o ambiente.');
 	return ambienteApi(p.AMBIENTE);
 }
+
+/** Ambiente em que o CT-e foi transmitido (AMBIENTE_CTE) ou, sem ele, o da empresa. */
+const ambienteDoCte = async (cab) => ([1, 2].includes(int(cab.AMBIENTE_CTE)) ? ambienteApi(cab.AMBIENTE_CTE) : lerAmbiente(cab.FILIAL));
 
 const SQL_CLIENTE = () => `SELECT C.CPF AS documento, C.RG AS inscricao, C.NOME AS nome, C.ENDERECO AS endereco, C.NUMERO AS numero, C.COMPLEMENTO AS complemento,
 		C.BAIRRO AS bairro, C.COD_CIDADE_IBGE AS municipio_ibge, COALESCE(M.NOME, C.CIDADE) AS municipio, C.ESTADO AS uf, C.CEP AS cep, C.TELEFONE_COM AS telefone,
@@ -367,7 +371,8 @@ async function consultarNaSefaz(config, chave, ambiente, opcoes) {
 	// sem o bloco sefaz (falha da consulta), vale a situação do topo só se for uma das da SEFAZ
 	if (!situacao && ['autorizada', 'cancelada', 'denegada', 'nao_consta'].includes(texto(d.situacao).toLowerCase()) && d.local === false) situacao = texto(d.situacao).toLowerCase();
 	if (!situacao) situacao = 'desconhecida';
-	return { situacao, cstat, protocolo: so(sefaz.protocolo) || protocoloDe(d), digest: texto(sefaz.digest_value) || digestDe(d), motivo: texto(sefaz.xMotivo || sefaz.mensagem || d.mensagem), local: d.local !== false };
+	const evento = (Array.isArray(sefaz.eventos) ? sefaz.eventos : []).filter((x) => x && texto(x.tipo_evento) === '110111').pop();
+	return { situacao, cstat, protocolo_cancelamento: so(evento && evento.protocolo), protocolo: so(sefaz.protocolo) || protocoloDe(d), digest: texto(sefaz.digest_value) || digestDe(d), motivo: texto(sefaz.xMotivo || sefaz.mensagem || d.mensagem), local: d.local !== false };
 }
 
 async function concluirPelaConsulta(cab, config, chave, contexto, opcoes) {
@@ -384,7 +389,7 @@ async function concluirPelaConsulta(cab, config, chave, contexto, opcoes) {
 
 /**
  * Consulta o CT-e na SEFAZ e atualiza o cad_cte (como o consultaSituacaoCTe do desktop): autorizado completa os dados
- * (inclusive o que ficou T/P), cancelado marca C, denegado marca D e "não consta" (217) libera uma transmissão T/P (R).
+ * (inclusive o que ficou T/P), cancelado marca C e exclui os títulos em aberto (cte_cancelado.js), denegado marca D e "não consta" (217) libera uma transmissão T/P (R).
  * O ambiente da consulta é o gravado no CT-e (AMBIENTE_CTE) ou, sem ele, o da param_nfe.
  */
 async function consultar(id, { http, env } = {}) {
@@ -393,20 +398,21 @@ async function consultar(id, { http, env } = {}) {
 	exigirConfiguracao(config, env);
 	const chave = cab.CHAVE_CTE;
 	if (!chave) throw new ErroDocumento(422, 'O CT-e não tem a chave de acesso: ainda não foi transmitido.', { situacao: cab.SITUACAO_CTE });
-	const ambiente = [1, 2].includes(int(cab.AMBIENTE_CTE)) ? ambienteApi(cab.AMBIENTE_CTE) : await lerAmbiente(cab.FILIAL);
+	const ambiente = await ambienteDoCte(cab);
 	const opcoes = { http, env };
 
 	let r;
 	try { r = await consultarNaSefaz(config, chave, ambiente, opcoes); } catch (e) { throw traduzir(e); }
 	let situacao = cab.SITUACAO_CTE;
 	let atualizado = false;
+	let titulos = {};
 	const motivo = `${r.cstat ? `(${r.cstat}) ` : ''}${r.motivo}`.trim();
 	if (r.situacao === 'autorizada' && situacao !== 'A' && situacao !== 'C') {
 		await gravarAutorizada(cab, { chave, protocolo: r.protocolo, digest: r.digest, ambiente, motivo });
 		await guardarXml(config, cab, chave, opcoes);
 		situacao = 'A'; atualizado = true;
-	} else if (r.situacao === 'cancelada' && situacao !== 'C') {
-		await gravarSituacao(cab, 'C', motivo, { chave_acesso: chave });
+	} else if (r.situacao === 'cancelada' && (situacao !== 'C' || texto(cab.CANCELADA) !== 'S')) {
+		titulos = await cancelado.concluir(cab.ID_CTE, { protocolo: r.protocolo_cancelamento, motivo });
 		situacao = 'C'; atualizado = true;
 	} else if (r.situacao === 'denegada' && situacao !== 'D') {
 		await gravarSituacao(cab, 'D', motivo, { chave_acesso: chave, protocolo: r.protocolo });
@@ -418,7 +424,7 @@ async function consultar(id, { http, env } = {}) {
 	const textos = { autorizada: 'CT-e AUTORIZADO.', cancelada: 'CT-e CANCELADO.', denegada: 'CT-e DENEGADO.', nao_consta: 'A SEFAZ NÃO CONHECE esta chave (o CT-e não foi recebido).', pendente: 'CT-e SEM CONFIRMAÇÃO da SEFAZ até agora.' };
 	return {
 		situacao, situacao_sefaz: r.situacao, mensagem: textos[r.situacao] || `Situação do CT-e na SEFAZ: ${r.situacao}.`, atualizado,
-		chave_acesso: chave, protocolo: r.protocolo || null, cstat: r.cstat || null, motivo: r.motivo || null, ambiente,
+		chave_acesso: chave, protocolo: r.protocolo || null, cstat: r.cstat || null, motivo: r.motivo || null, ambiente, ...titulos,
 	};
 }
 
@@ -468,5 +474,7 @@ async function usaSysnf(filial) {
 module.exports = {
 	SITUACOES, previa, emitir, consultar, dacte, usaSysnf,
 	// internos expostos para teste
-	carregarDados, conferirSituacaoParaEmitir, exigirConfiguracao, consultarNaSefaz, lerCabecalho,
+	carregarDados, conferirSituacaoParaEmitir, exigirConfiguracao, consultarNaSefaz,
+	// usados por cte_eventos.js
+	lerCabecalho, ambienteDoCte, xmlAscii, brasilia,
 };
