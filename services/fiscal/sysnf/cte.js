@@ -46,7 +46,7 @@ const ehContingencia = (cab) => [4, 5].includes(int(cab.EMISSAO_CTE)) && cab.SIT
 // ------------------------------------------------------------------ leitura
 
 async function lerCabecalho(id, t = null) {
-	const [c] = await b.consultar(`SELECT C.ID_CTE, C.LIG_ID_FILIAL AS FILIAL, C.NUMERO_CTE, C.SITUACAO_CTE, C.CHAVE_CTE, C.PROTOCOLO_CTE, C.AMBIENTE_CTE,
+	const [c] = await b.consultar(`SELECT C.ID_CTE, C.LIG_ID_FILIAL AS FILIAL, C.NUMERO_CTE, C.SITUACAO_CTE, C.CHAVE_CTE, C.PROTOCOLO_CTE, C.DIGEST_VALUE_CTE, C.AMBIENTE_CTE,
 			C.EMISSAO_CTE, C.ULT_MOTIVO_CTE, C.CANCELADA, C.DATA_EMISSAO, C.TIPO_CTE, S.SERIE AS SERIE_NUM, S.MOD_SINTEGRA AS MODELO_SERIE, S.ORIGEM AS ORIGEM_SERIE,
 			S.TIPO_IMPR, S.EMISSAO_NFE AS EMISSAO_SERIE
 		FROM ${PRI()}.cad_cte C LEFT JOIN ${PRI()}.series S ON S.CODIGO = C.LIG_ID_SERIE AND S.FILIAL = C.LIG_ID_FILIAL WHERE C.ID_CTE = :id AND C.ID_CTE <> 0`, { id: int(id) }, t);
@@ -372,7 +372,7 @@ async function consultarNaSefaz(config, chave, ambiente, opcoes) {
 	if (!situacao && ['autorizada', 'cancelada', 'denegada', 'nao_consta'].includes(texto(d.situacao).toLowerCase()) && d.local === false) situacao = texto(d.situacao).toLowerCase();
 	if (!situacao) situacao = 'desconhecida';
 	const evento = (Array.isArray(sefaz.eventos) ? sefaz.eventos : []).filter((x) => x && texto(x.tipo_evento) === '110111').pop();
-	return { situacao, cstat, protocolo_cancelamento: so(evento && evento.protocolo), protocolo: so(sefaz.protocolo) || protocoloDe(d), digest: texto(sefaz.digest_value) || digestDe(d), motivo: texto(sefaz.xMotivo || sefaz.mensagem || d.mensagem), local: d.local !== false };
+	return { situacao, cstat, protocolo_cancelamento: so(evento && evento.protocolo), protocolo: so(sefaz.protocolo) || protocoloDe(d), digest: texto(sefaz.digest_value) || digestDe(d), protocolo_xml: texto(sefaz.prot_cte_xml), motivo: texto(sefaz.xMotivo || sefaz.mensagem || d.mensagem), local: d.local !== false };
 }
 
 async function concluirPelaConsulta(cab, config, chave, contexto, opcoes) {
@@ -477,4 +477,6 @@ module.exports = {
 	carregarDados, conferirSituacaoParaEmitir, exigirConfiguracao, consultarNaSefaz,
 	// usados por cte_eventos.js
 	lerCabecalho, ambienteDoCte, xmlAscii, brasilia,
+	// usado por cte_xml.js
+	gravarXml,
 };

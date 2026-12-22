@@ -11,6 +11,7 @@ const statusEmpresa = require('../../services/parametro/status_empresa');
 const crmParametros = require('../../services/parametro/crm_parametros');
 const notaDebitoParametros = require('../../services/vendas/nota_debito_antecipacao/parametros');
 const pedagogicoParametros = require('../../services/parametro/pedagogico_parametros');
+const documentoParametros = require('../../services/parametro/documento_parametros');
 const parametrosCadastro = require('../../services/fiscal/darf_cbs/parametros');
 
 /*
@@ -267,9 +268,11 @@ async function valoresWeb(cat, listaFiliais) {
 	}
 	const crm = await crmParametros.ler(cat, listaFiliais);
 	const pedagogico = await pedagogicoParametros.ler(cat, listaFiliais);
+	const documento = await documentoParametros.ler(cat, listaFiliais);
 	return (filial) => ({
 		...crm(filial),
 		...pedagogico(filial),
+		...documento(filial),
 		...Object.fromEntries(chaves.map((k) => {
 			const l = mapa.get(Number(filial));
 			return [k, l && l[k] !== undefined && l[k] !== null ? l[k] : (cat[k].padrao ?? null)];
@@ -542,7 +545,9 @@ module.exports.gravarEmpresa = async function (req, res) {
 		const crm = Object.fromEntries(Object.entries(valores).filter(([k]) => crmParametros.ehCrm(cat[k])));
 		// Os do Pedagógico vão para pedagogico.parametro (uma linha por empresa)
 		const pedagogico = Object.fromEntries(Object.entries(valores).filter(([k]) => pedagogicoParametros.ehPedagogico(cat[k])));
-		const desktop = Object.fromEntries(Object.entries(valores).filter(([k]) => !ehWeb(cat[k]) && !ehStatusLista(cat[k]) && !crmParametros.ehCrm(cat[k]) && !pedagogicoParametros.ehPedagogico(cat[k])));
+		// Os da NF-e e do CT-e vão para param_nfe e param_cte (uma linha por empresa)
+		const documento = Object.fromEntries(Object.entries(valores).filter(([k]) => documentoParametros.ehDocumento(cat[k])));
+		const desktop = Object.fromEntries(Object.entries(valores).filter(([k]) => !documentoParametros.ehDocumento(cat[k]) && !ehWeb(cat[k]) && !ehStatusLista(cat[k]) && !crmParametros.ehCrm(cat[k]) && !pedagogicoParametros.ehPedagogico(cat[k])));
 		const colunasWeb = await parametrosCliente.colunasExistentes('empresa_parametros', Object.keys(web));
 		Object.keys(desktop).filter((c) => !colunas.includes(c)).forEach((c) => problemas.push(`${cat[c].rotulo}: este parâmetro não existe nesta base`));
 		Object.keys(web).filter((c) => !colunasWeb.includes(c)).forEach((c) => problemas.push(`${cat[c].rotulo}: este parâmetro ainda não existe nesta base (peça ao suporte para aplicar o script do banco)`));
@@ -611,10 +616,12 @@ module.exports.gravarEmpresa = async function (req, res) {
 			if (!(await pedagogicoParametros.existe())) Object.keys(pedagogico).forEach((k) => problemas.push(`${cat[k].rotulo}: este parâmetro não existe nesta base (Pedagógico não instalado)`));
 			else problemas.push(...(await pedagogicoParametros.problemas(cat, pedagogico, antes)));
 		}
+		problemas.push(...(await documentoParametros.problemas(cat, documento)));
 		if (problemas.length) return res.status(422).json({ message: problemas.join('; '), erros: problemas });
 		if (!Object.keys(valores).length) return res.status(422).json({ message: 'Nada a gravar.' });
 		await crmParametros.gravar(cat, crm, filial);
 		await pedagogicoParametros.gravar(cat, pedagogico, filial);
+		await documentoParametros.gravar(cat, documento, filial);
 		// Troca a lista da empresa (o mesmo que o POST /empresa_parametros faz com status_separacao/status_conferencia)
 		for (const [k, v] of Object.entries(listasStatus)) await statusEmpresa.gravar(cat[k].tabela, filial, listaCodigos(v));
 		if (Object.keys(desktop).length) {
