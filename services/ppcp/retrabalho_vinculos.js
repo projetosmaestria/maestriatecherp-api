@@ -98,7 +98,7 @@ async function resumo(codigo, transaction) {
 
 /** Solicitações de compra do retrabalho: produtos (P), serviços (S) e produtos sem cadastro ainda não convertidos (N). */
 async function solicitacoesDe(req, id) {
-	const nomes = { W: 'Aguardando', A: 'Atendida', R: 'Rejeitada' };
+	const nomes = { W: 'Aguardando', C: 'Em compra', A: 'Atendida', R: 'Rejeitada' };
 	const [produtos, servicos, semCadastro] = await Promise.all([
 		consultar(`SELECT s.CODIGO codigo, s.FILIAL filial, DATE_FORMAT(s.DATA, '%Y-%m-%d') data, TRIM(pr.DESCRICAO) descricao, s.QUANTIDADE quantidade, s.SITUACAO situacao
 			FROM ${PRI()}.solic_compra s LEFT JOIN ${PUB()}.cad_prod pr ON pr.CODIGO = s.PRODUTO AND s.PRODUTO > 0
@@ -114,7 +114,10 @@ async function solicitacoesDe(req, id) {
 		tipo, chave: `${tipo}-${s.codigo}`, numero: tipo === 'P' ? String(s.codigo) : `${tipo}-${s.codigo}`, codigo: Number(s.codigo), filial: Number(s.filial), data: s.data,
 		descricao: s.cadastro || s.livre || s.descricao || '', quantidade: Number(s.quantidade) || 0, situacao: s.situacao, situacao_nome: nomes[s.situacao] || s.situacao,
 	});
-	return [...produtos.map(linha('P')), ...servicos.map(linha('S')), ...semCadastro.map(linha('N'))].sort((a, b) => String(b.data).localeCompare(String(a.data)));
+	const lista = [...produtos.map(linha('P')), ...servicos.map(linha('S')), ...semCadastro.map(linha('N'))].sort((a, b) => String(b.data).localeCompare(String(a.data)));
+	// Situação calculada, como na tela de solicitações (a gravada fica "A" já ao ligar com o orçamento)
+	const calculadas = await require('../../controllers/compra/solicitacao_compra').comCalculo(lista);
+	return calculadas.map((s, i) => { const situacao = s.situacao_calculada || lista[i].situacao; return { ...lista[i], situacao, situacao_nome: nomes[situacao] || situacao }; });
 }
 
 /**

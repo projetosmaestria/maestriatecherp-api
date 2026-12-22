@@ -47,14 +47,14 @@ router.get('/produto/:codigo', verificarjwt, (req, res) => {
 router.post('/', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Compras'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Inclui um orçamento em aberto (EA) com itens e parcelas. Corpo: <code>filial, fornecedor, comprador, solicitante, setor, centro_custo, status, data_recebimento, contato, numero_pedido_fornecedor, tipo_frete (S/F/C/T), valor_frete, outras_despesas, forma_pagamento, primeiro_pgto, intervalo_pgto, tipo_recebimento, observacoes, itens: [{ produto, item_unidade, quantidade, unitario, desconto, complemento }], parcelas: [{ vencimento, valor }]</code>. Totais calculados pela API; as parcelas precisam somar o total. Exige 027.02 (Novo). 422 com a lista de problemas.` */
+    /* #swagger.description = `Inclui um orçamento em aberto (EA) com itens e parcelas. Corpo: <code>filial, fornecedor, comprador, solicitante, setor, centro_custo, status, data_recebimento, contato, numero_pedido_fornecedor, tipo_frete (S/F/C/T), valor_frete, outras_despesas, forma_pagamento, primeiro_pgto, intervalo_pgto, tipo_recebimento, observacoes, itens: [{ produto, item_unidade, quantidade, unitario, desconto, complemento }], parcelas: [{ vencimento, valor }]</code>. Totais calculados pela API; as parcelas precisam somar o total. <code>retrabalho_id</code> (opcional) liga o orçamento a um retrabalho (<code>GET /retrabalho/busca</code>): vazio ou nulo = sem retrabalho; 422 se não existir ou for de empresa não liberada. Exige 027.02 (Novo). 422 com a lista de problemas.` */
     orcamentos.criar(req, res);
 });
 
 router.put('/:id', verificarjwt, (req, res) => {
     /* #swagger.tags = ['Compras'] */
     /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-    /* #swagger.description = `Altera um orçamento em aberto (mesmo corpo da inclusão; itens e parcelas são regravados). Exige 027.03 (Alterar). 409 se não estiver mais em aberto; 422 com a lista de problemas.` */
+    /* #swagger.description = `Altera um orçamento em aberto (mesmo corpo da inclusão; itens e parcelas são regravados; sem <code>retrabalho_id</code> no corpo, o vínculo gravado é mantido). Exige 027.03 (Alterar). 409 se não estiver mais em aberto; 422 com a lista de problemas.` */
     orcamentos.alterar(req, res);
 });
 

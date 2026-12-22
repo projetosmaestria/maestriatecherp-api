@@ -106,7 +106,7 @@ router.put('/:id/aprovacao', verificarjwt, (req, res) => {
 router.put('/:id', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-        /* #swagger.description = `Atualiza os campos informados no corpo da requisição para o título de contas a pagar identificado por :id. Regras aplicadas automaticamente: valor_pago nulo é normalizado para 0; id_projeto e depart enviados como string vazia são convertidos para null.` */
+        /* #swagger.description = `Atualiza os campos informados no corpo da requisição para o título de contas a pagar identificado por :id. Regras aplicadas automaticamente: valor_pago nulo é normalizado para 0; id_projeto e depart enviados como string vazia são convertidos para null. <code>retrabalho_id</code> (opcional) liga o título a um retrabalho (<code>GET /retrabalho/busca</code>): vazio ou nulo = sem retrabalho; 422 se não existir ou for de empresa não liberada. Sem ele no corpo, o vínculo gravado é mantido.` */
     contas_pagar.update(req, res);
 });
 
@@ -114,7 +114,7 @@ router.put('/:id', verificarjwt, (req, res) => {
 router.post('/', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-        /* #swagger.description = `Cria um novo título de contas a pagar (tabela contas_pagar). A data de cadastro é preenchida automaticamente com a data atual. Se data_pagamento vier nula, vazia ou igual a 0000-00-00, o campo é removido do corpo antes de gravar; id_projeto e depart enviados como string vazia são convertidos para null.` */
+        /* #swagger.description = `Cria um novo título de contas a pagar (tabela contas_pagar). A data de cadastro é preenchida automaticamente com a data atual. Se data_pagamento vier nula, vazia ou igual a 0000-00-00, o campo é removido do corpo antes de gravar; id_projeto e depart enviados como string vazia são convertidos para null. <code>retrabalho_id</code> (opcional) liga o título a um retrabalho (<code>GET /retrabalho/busca</code>): vazio ou nulo = sem retrabalho; 422 se não existir ou for de empresa não liberada. O valor do título entra no custo do retrabalho.` */
     contas_pagar.create(req, res);
 });
 
@@ -122,7 +122,7 @@ router.post('/', verificarjwt, (req, res) => {
 router.post('/parcelado', verificarjwt, (req, res) => {
         /* #swagger.tags = ['Financeiro'] */
         /* #swagger.security = [{ "apiKeyAuth": [], "tokenApiSax": [] }] */
-        /* #swagger.description = `Cria um pagamento parcelado: os dados comuns (empresa, fornecedor, forma de pagamento, plano financeiro, comprador, projeto, histórico, data de lançamento) em <b>titulo</b> e cada parcela em <b>parcelas</b> (de 2 a 120), com documento, valor, vencimento, competência (MM/AAAA; sem ela, o mês do vencimento) e centro de custo (depart; sem ele, o de titulo). As parcelas são numeradas de 1 a N na ordem enviada. Tudo numa transação: com qualquer erro nada é gravado e a resposta é 422 com a lista, citando a parcela. Exige 115.02.<br><br><b>Exemplo</b>: <code>POST /contas_pagar/parcelado</code> com <code>{ "titulo": { "filial": 1, "fornecedor": 10, "tipo_pagamento": 2, "centro_custo": 5 }, "parcelas": [{ "documento": "NF 1/01-02", "valor": 50, "vencimento": "2026-12-10" }, { "documento": "NF 1/02-02", "valor": 50, "vencimento": "2027-01-10" }] }</code>` */
+        /* #swagger.description = `Cria um pagamento parcelado: os dados comuns (empresa, fornecedor, forma de pagamento, plano financeiro, comprador, projeto, retrabalho, histórico, data de lançamento) em <b>titulo</b> e cada parcela em <b>parcelas</b> (de 2 a 120), com documento, valor, vencimento, competência (MM/AAAA; sem ela, o mês do vencimento) e centro de custo (depart; sem ele, o de titulo). As parcelas são numeradas de 1 a N na ordem enviada. Tudo numa transação: com qualquer erro nada é gravado e a resposta é 422 com a lista, citando a parcela. Exige 115.02.<br><br><b>Exemplo</b>: <code>POST /contas_pagar/parcelado</code> com <code>{ "titulo": { "filial": 1, "fornecedor": 10, "tipo_pagamento": 2, "centro_custo": 5 }, "parcelas": [{ "documento": "NF 1/01-02", "valor": 50, "vencimento": "2026-12-10" }, { "documento": "NF 1/02-02", "valor": 50, "vencimento": "2027-01-10" }] }</code>` */
         /* #swagger.responses[200] = { description: 'Parcelas criadas: { codigos, quantidade, total }.' } */
     contas_pagar.createParcelado(req, res);
 });
