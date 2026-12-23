@@ -60,9 +60,13 @@ describe('exigências da SEFAZ (condição comum)', () => {
 		expect(x.conferirPagamento(base, [])).toEqual([]);
 	});
 
-	test('conta sem banco e agência impede em qualquer quantidade de documentos (chamado 52365)', () => {
+	test('conta sem banco e agência impede só com um único documento; com mais, avisa (chamado 52365)', () => {
 		const pg = [{ numero: 7, parcelas: [{}], banco: null }];
-		expect(x.conferirPagamento({ ...base, emitente: '1', documentos: 3 }, pg)).toEqual([expect.stringMatching(/CT-e 7 está sem banco e agência/)]);
+		const e = { ...base, emitente: '1' };
+		expect(x.conferirPagamento({ ...e, documentos: 1 }, pg)).toEqual([expect.stringMatching(/CT-e 7 está sem banco e agência/)]);
+		expect(x.avisosPagamento({ ...e, documentos: 1 }, pg)).toEqual([]);
+		expect(x.conferirPagamento({ ...e, documentos: 3 }, pg)).toEqual([]);
+		expect(x.avisosPagamento({ ...e, documentos: 3 }, pg)).toEqual([expect.stringMatching(/CT-e 7 não será enviado/)]);
 	});
 
 	test('dados bancários: sem o dígito, banco com 3 a 5 números e agência com até 10', () => {

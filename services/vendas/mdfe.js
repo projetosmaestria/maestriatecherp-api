@@ -6,6 +6,7 @@ const { compilar, sqlComValores, ErroFiltro } = require('../../utils/filtro_avan
 const colunasGrid = require('../../utils/colunas_grid');
 const filtros = require('../../controllers/vendas/mdfe_filtros');
 const t = require('./mdfe_tabelas');
+const { UNIDADES_PESO } = require('./mdfe_cadastro/tabelas');
 const sysnfMdfe = require('../fiscal/sysnf/mdfe');
 
 /*
@@ -280,7 +281,7 @@ async function ler(id, { filialLiberada }) {
 			capacidade: Number(m.reboque_capacidade) || 0, carroceria: nome(t.CARROCERIAS, m.reboque_tipo_carroceria),
 		} : null,
 		carga: {
-			valor: Number(m.total_valor_total_carga) || 0, peso_bruto: Number(m.total_peso_bruto) || 0, unidade_peso: m.total_unidade === '02' ? 'TON' : 'KG',
+			valor: Number(m.total_valor_total_carga) || 0, peso_bruto: Number(m.total_peso_bruto) || 0, unidade_peso: (UNIDADES_PESO[m.total_unidade] || 'Kg').toUpperCase(),
 			quantidade_nfe: Number(m.total_nfe) || 0, quantidade_cte: Number(m.total_cte) || 0,
 			produto: (m.NOME_PRODUTO_PREDOMINANTE || '').trim(), ncm: (m.NCM_PRODUTO_PREDOMINANTE || '').trim(), lacre: (m.numero_lacre || '').trim(),
 			contratante: (m.NOME_CONTRATANTE || '').trim(), contratante_documento: (m.CPF_CNPJ_CONTRATANTE || '').trim(),

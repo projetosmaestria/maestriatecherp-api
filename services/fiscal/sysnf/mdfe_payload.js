@@ -190,6 +190,7 @@ function avisos(d) {
 	const x = paraExigencias(d);
 	if (!exigencias.transporteParaTerceiros(x)) return [];
 	const lista = exigencias.avisosTac(x, { temPagamento: d.pagamentos.some((p) => p.parcelas.length && p.banco) });
+	lista.push(...exigencias.avisosPagamento(x, d.pagamentos));
 	const seguros = lerSeguros(d);
 	if (['1', '3'].includes(texto(m.tipo_emitente)) && (!seguros.length || seguros.some((s) => !s.apolice || !s.averbacao))) {
 		lista.push('O seguro da carga está sem seguradora, apólice ou averbação: a SEFAZ costuma exigir os três do prestador de serviço de transporte.');
