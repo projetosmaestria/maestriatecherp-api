@@ -13,6 +13,7 @@ const lotesEstoque = require('../estoque/lotes');
 const precos = require('../precos');
 const pedidoNaNota = require('../compra/pedido_na_nota');
 const xmlNaNota = require('../compra/xml_nota/gravacao');
+const nfseNaNota = require('../compra/xml_nfse/gravacao');
 const documentoRecebido = require('../compra/documento_recebido/vinculo');
 const tributacaoNota = require('../fiscal/tributacao/nota');
 const { ErroCalculo } = require('../fiscal/tributacao/contexto');
@@ -81,8 +82,8 @@ const PERMISSAO_DATA_EMISSAO = { codigo: '032.02', nome: 'Alterar Data de Emiss�
 
 /** Chave de acesso já lançada em outra nota da empresa (409). */
 class ErroChaveRepetida extends Error {
-    constructor(nota) {
-        super(`A chave da NF-e já foi lançada nesta empresa na nota nº ${nota.NUMERO_NF} (código ${nota.CODIGO}).`);
+    constructor(nota, mensagem = `A chave da NF-e já foi lançada nesta empresa na nota nº ${nota.NUMERO_NF} (código ${nota.CODIGO}).`) {
+        super(mensagem);
         this.status = 409;
     }
 }
@@ -140,8 +141,8 @@ async function existe(Model, codigo, extra = {}) {
 }
 
 /** Lê e valida o corpo; devolve os dados prontos para gravar ou lança ErroValidacao com todos os problemas. */
-async function preparar(corpo, { req, origemApp, xml = null } = {}) {
-    const erros = xml ? [...xml.erros] : [];
+async function preparar(corpo, { req, origemApp, xml = null, nfse = null } = {}) {
+    const erros = [...(xml ? xml.erros : []), ...(nfse ? nfse.erros : [])];
     const filial = inteiro(corpo.filial);
     const serie = inteiro(corpo.serie);
     const transacaoCodigo = inteiro(corpo.transacao);
@@ -425,15 +426,20 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
         throw e.lancada ? new ErroChaveRepetida(e.lancada) : new ErroValidacao([e.message]);
     });
     const importacao = xml ? xml.importacao : null;
-    const dados = await preparar(corpo, { req, origemApp, xml });
+    // NFS-e do prestador: do mesmo jeito, completa o número, a emissão e os impostos dos serviços
+    const nfse = await nfseNaNota.preparar(corpo).catch((e) => {
+        if (!(e instanceof nfseNaNota.ErroXml)) throw e;
+        throw e.lancada ? new ErroChaveRepetida(e.lancada, e.message) : new ErroValidacao([e.message]);
+    });
+    const dados = await preparar(corpo, { req, origemApp, xml, nfse });
     const hoje = hojeLocal();
     // Impostos digitados: transação de impostos digitados (TRANSF_IMPOSTOS = 'S') ou permissão 033.19, como o desktop
-    if ((dados.itens.some((i) => (i.tributosDigitados && !i.tributosXml) || i.ibscbs) || dados.servicos.servicos.some((s) => s.tributosDigitados)) && String(dados.transacao.transf_impostos || '').toUpperCase() !== 'S'
+    if ((dados.itens.some((i) => (i.tributosDigitados && !i.tributosXml) || i.ibscbs) || dados.servicos.servicos.some((s) => s.tributosDigitados && !(nfse && nfse.doXml.has(s.numero)))) && String(dados.transacao.transf_impostos || '').toUpperCase() !== 'S'
         && !(await helper.verificarPermissao(PERMISSAO_TRIBUTOS_DIGITADOS.codigo, usuarioId))) {
         throw new ErroPermissao('digitar os tributos dos itens do faturamento', PERMISSAO_TRIBUTOS_DIGITADOS);
     }
     // Data de emissão diferente de hoje na nota de entrada: 032.02, como o desktop (a do XML não é digitada)
-    if (!importacao && dados.documento.dataEmissao !== hoje.data && String(dados.transacao.ent_sai || '').toUpperCase() === 'E'
+    if (!importacao && !nfse && dados.documento.dataEmissao !== hoje.data && String(dados.transacao.ent_sai || '').toUpperCase() === 'E'
         && !(await helper.verificarPermissao(PERMISSAO_DATA_EMISSAO.codigo, usuarioId))) {
         throw new ErroPermissao('alterar a data de emissão da nota de entrada', PERMISSAO_DATA_EMISSAO);
     }
@@ -476,7 +482,7 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
     // Campos do cabeçalho (o model ignora o que não for coluna de cad_nf)
     const cabecalho = { ...corpo };
     const numeroInformado = corpo.numero_nf;
-    ['codigo', 'itens', 'tributos', 'contas_pagar', 'origem', 'numero_nf', 'composicao_despesas', 'chave_nfe', 'atualizar_custo_medio', 'atualizar_situacao_pedido', 'importacao_xml', 'nota_devolvida', 'servicos', 'retencoes'].forEach((c) => delete cabecalho[c]);
+    ['codigo', 'itens', 'tributos', 'contas_pagar', 'origem', 'numero_nf', 'composicao_despesas', 'chave_nfe', 'atualizar_custo_medio', 'atualizar_situacao_pedido', 'importacao_xml', 'importacao_nfse', 'nota_devolvida', 'servicos', 'retencoes'].forEach((c) => delete cabecalho[c]);
     Object.assign(cabecalho, {
         filial: dados.filial, serie: dados.serie, transacao: dados.transacao.codigo, cli_for: dados.cliFor,
         codigo_cli_for: dados.codigoCliFor, data_cadastro: hoje.data, data_emissao: dados.documento.dataEmissao,
@@ -560,6 +566,11 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
             if (repetida) throw new ErroChaveRepetida(repetida);
         }
 
+        if (nfse) {
+            const lancada = await nfseNaNota.repetida(nfse.importacao, transaction);
+            if (lancada) throw new ErroChaveRepetida(lancada, nfseNaNota.mensagemLancada(lancada));
+        }
+
         // Produtos e unidades novos do XML e o NCM/código de barras do cadastro (antes dos itens e dos impostos)
         if (importacao) {
             await xmlNaNota.criarCadastros(importacao, dados.itens, { transaction, req, usuarioId });
@@ -625,6 +636,12 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
         }
         if (importacao && tributos && Math.abs(arred(tributos.total) - importacao.nota.totais.vNF) >= 0.01) {
             avisos.push(`O total da nota ficou em R$ ${arred(tributos.total).toFixed(2).replace('.', ',')} e o do XML é R$ ${importacao.nota.totais.vNF.toFixed(2).replace('.', ',')}.`);
+        }
+        // Depois dos impostos: o item da lista e o NBS da nota são os do XML
+        if (nfse) {
+            await nfseNaNota.gravarDocumento(nfse.importacao, nf.codigo, transaction);
+            const diferente = tributos ? nfseNaNota.avisoDoTotal(nfse.importacao.nota, tributos.total) : '';
+            avisos.push(...nfse.avisos, ...(diferente ? [diferente] : []));
         }
         if (tributos && dados.geraFinanceiro && dados.parcelas.length) {
             const somaParcelas = arred(dados.parcelas.reduce((s, p) => s + p.valor, 0));
@@ -699,7 +716,7 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
                 throw new ErroValidacao([`Rateio da parcela ${i + 1}: ${e.message}`]);
             }
         }
-        return { receber, creditoCliente, comissoes, rateios, cliente, nf, parcelas, itensGravados: dados.itens.length, servicosGravados: dados.servicos.servicos.length, geraFinanceiro: dados.geraFinanceiro, transacao: dados.transacao, bloqueados, avisos, tributos: tributos ? tributos.totais : null, custos: custos.produtos, chave, pedidos: baixa.pedidos, importacao };
+        return { nfse: Boolean(nfse), receber, creditoCliente, comissoes, rateios, cliente, nf, parcelas, itensGravados: dados.itens.length, servicosGravados: dados.servicos.servicos.length, geraFinanceiro: dados.geraFinanceiro, transacao: dados.transacao, bloqueados, avisos, tributos: tributos ? tributos.totais : null, custos: custos.produtos, chave, pedidos: baixa.pedidos, importacao };
     });
     await nucleoSaida.registrarLogsComissoes(req, gravada.comissoes);
     return gravada;
