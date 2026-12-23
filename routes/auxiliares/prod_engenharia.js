@@ -62,7 +62,12 @@ router.post('/', verificarjwt, exigir('009.03'), (req, res) => {
     prod_engenharia.create(req, res);
 });
 
-/* POST importar */
+/* POST análise da planilha: o que a importação vai criar e substituir, sem gravar */
+router.post('/importar/analisar', verificarjwt, exigir('424.02'), (req, res) => {
+    import_estrutura.analisar(req, res);
+});
+
+/* POST importar: 009.02 para criar produtos e 009.03 para mudar os que já existem são conferidas pelo plano */
 router.post('/importar', verificarjwt, exigir('424.02'), (req, res) => {
     import_estrutura.importar(req, res);
 });

@@ -21,8 +21,6 @@ module.exports.previaExclusao = (req, res) => roteiro.previaExclusao(req, res);
 module.exports.buscasRoteiro = (req, res) => roteiro.buscas(req, res);
 module.exports.proximoRoteiro = (req, res) => roteiro.proximo(req, res);
 module.exports.marcarPadrao = (req, res) => roteiro.marcarPadrao(req, res);
-// Importador de estrutura: grava as etapas no roteiro próprio do produto (nunca no do grupo; sem filtrar por setor)
-module.exports.salvarRoteiroEItens = (produtoId, etapas, req = null) => roteiro.salvarRoteiroEItens(produtoId, etapas, req);
 
 // Consulta e monta os dados completos das operações ativas para o painel estilo Kanban e Lista
 module.exports.painel = async function (req, res) {

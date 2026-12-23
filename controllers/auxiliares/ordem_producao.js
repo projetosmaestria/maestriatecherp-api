@@ -134,10 +134,12 @@ module.exports.gerarOrdemProducao = async function(req, res) {
             // Componentes: estrutura (1º nível) × quantidade, com a quantidade ajustada na árvore; setor informado ou o do roteiro
             const estrutura = produto ? await ProdEngenharia.findAll({ where: { produto }, order: [['seq', 'ASC']], raw: true }) : [];
             const setor = Number(item.setor) || (roteiro ? Number(roteiro.setor) || 0 : 0);
+            // Componente repetido na estrutura: cada linha usa a sua quantidade, na ordem da árvore
+            const ajustados = Array.isArray(item.componentesCustom) ? [...item.componentesCustom] : [];
             const componentes = estrutura.map((comp) => {
                 let q = parseFloat(comp.quantidade || 0) * quantidade;
-                const custom = Array.isArray(item.componentesCustom)
-                    ? item.componentesCustom.find((c) => String(c.subprodutoId) === String(helper.verificarCodificarPk(comp.subproduto))) : null;
+                const posicao = ajustados.findIndex((c) => String(c.subprodutoId) === String(helper.verificarCodificarPk(comp.subproduto)));
+                const custom = posicao >= 0 ? ajustados.splice(posicao, 1)[0] : null;
                 if (custom && typeof custom.quantidade !== 'undefined') q = parseFloat(custom.quantidade);
                 return { produto: comp.subproduto, quantidade: q, setor };
             });

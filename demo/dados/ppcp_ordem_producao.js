@@ -144,7 +144,7 @@ async function gerar(ctx) {
 	return resumo;
 }
 
-module.exports = { gerar };
+module.exports = { gerar, criarPedido };
 
 if (require.main === module) {
 	gerar().then((r) => console.log('Ordens de produção (tela nova):', JSON.stringify(r))).then(() => u.fechar()).catch(async (e) => { console.error(e); await u.fechar(); process.exit(1); });
