@@ -23,7 +23,8 @@ const empresasXkey = require('./empresa_cnpj');
  *   versões com versao_sax >= 1.5.3.0 (o mesmo corte do desktop), em ordem de versão. Em cada banco entram todas as que
  *   ainda não estão em <prefixo>_principal.versao_script_sax (como a caixa "Todas as versões" do desktop).
  * - Execução como o desktop: banco_principal, banco_publico... trocados pelos bancos da empresa; o script é dividido por
- *   ";" (ou pelos marcadores /***TRIGGER***\/ e /***VIEW***\/) e roda comando a comando no <prefixo>_principal; falha em
+ *   ";" (ou pelos marcadores /***TRIGGER***\/ e /***VIEW***\/; procedure, função, gatilho e evento sem o marcador ficam
+ *   inteiros até o END deles) e roda comando a comando no <prefixo>_principal; falha em
  *   comando com /***IGNORAR_FALHA***\/ é registrada e segue; outra falha para aquele banco naquela versão (a versão não
  *   é anotada) e a rotina vai para o próximo banco. Cada versão aplicada é anotada em versao_script_sax do cliente.
  * - Banco sem nenhuma versão anotada (ex.: o demo, gerado do zero) fica de fora: receberia os scripts desde 2015.
@@ -109,18 +110,50 @@ const renomearBancos = (script, prefixo) => String(script).replace(TROCA_BANCOS,
 /**
  * Divide um script SQL por ";" ignorando ";" dentro de strings ('...', "..."), identificadores (`...`) e comentários
  * (/* ... *\/, -- ..., #...), igual ao ZSQLProcessor / separarComandosEspeciais do desktop.
+ * O bloco BEGIN ... END de procedure, função, gatilho ou evento sai inteiro, como um comando só, mesmo que a versão tenha
+ * sido gravada sem /***TRIGGER***\/ e mesmo sem ";" depois do END (versão 4.2.9.3, 23/12/2026).
  */
+const ROTINA = /^CREATE (OR REPLACE )?(DEFINER .*?)?(AGGREGATE )?(PROCEDURE|FUNCTION|TRIGGER|EVENT) /;
 function dividirPorPontoEVirgula(texto) {
 	const partes = [];
 	let atual = '';
 	let estado = 'normal'; // normal | simples | dupla | crase | bloco | linha
+	let cabecalho = ''; // primeiras palavras do comando atual, para saber se é um CREATE PROCEDURE/FUNCTION/TRIGGER/EVENT
+	let nivel = 0; // BEGIN e CASE abertos no bloco
+	let rotulo = ''; // rótulo do BEGIN de fora ("fim: BEGIN ... END fim")
+	const fechar = () => { partes.push(atual); atual = ''; cabecalho = ''; nivel = 0; rotulo = ''; };
 	for (let i = 0; i < texto.length; i += 1) {
 		const ch = texto[i];
 		const prox = texto[i + 1] || '';
 		if (estado === 'normal') {
-			if (ch === ';') {
-				partes.push(atual);
-				atual = '';
+			if (ch === ';' && !nivel) {
+				fechar();
+				continue;
+			}
+			if (/[a-z_]/i.test(ch) && !/[\w$.@]/.test(texto[i - 1] || '')) {
+				const palavra = /^[\w$]+/.exec(texto.slice(i, i + 80))[0];
+				const nome = palavra.toUpperCase();
+				const rotina = ROTINA.test(cabecalho);
+				atual += palavra;
+				i += palavra.length - 1;
+				if (!rotina) {
+					if (cabecalho.length < 200) cabecalho += `${nome} `;
+				} else if (nome === 'BEGIN' || (nome === 'CASE' && nivel)) {
+					if (!nivel) rotulo = (/([\w$]+)`?\s*:\s*$/.exec(atual.slice(0, -palavra.length)) || [])[1] || '';
+					nivel += 1;
+				} else if (nome === 'END' && nivel) {
+					const depois = /^\s+(IF|LOOP|REPEAT|WHILE|CASE)\b/i.exec(texto.slice(i + 1, i + 200));
+					if (depois) { atual += depois[0]; i += depois[0].length; }
+					if (!depois || depois[1].toUpperCase() === 'CASE') nivel -= 1;
+					if (!nivel) {
+						const resto = texto.slice(i + 1);
+						const fim = /^\s*`?([\w$]+)`?/.exec(resto);
+						if (rotulo && fim && fim[1].toUpperCase() === rotulo.toUpperCase()) { atual += fim[0]; i += fim[0].length; }
+						const pontoEVirgula = /^\s*;/.exec(texto.slice(i + 1));
+						if (pontoEVirgula) i += pontoEVirgula[0].length;
+						fechar();
+					}
+				}
 				continue;
 			}
 			if (ch === "'") estado = 'simples';
@@ -174,14 +207,19 @@ function comandos(script) {
 const ignoraFalha = (comando) => comando.includes('/***IGNORAR_FALHA***/');
 
 /**
- * Script que não pode ser dividido por ";": procedure, função, gatilho ou evento (BEGIN ... END tem ";" dentro) sem o
- * marcador /***TRIGGER***\/. Dividido, o bloco vira pedaços que não rodam e a versão para no meio (4.3.5.0, 25/11/2026:
- * gravada à mão sem os marcadores, parou em "DECLARE v_principal..."). Recusado antes de executar qualquer comando.
+ * Script com procedure, função, gatilho ou evento cortado: sem o marcador /***TRIGGER***\/ e com o BEGIN sem o END dele (ou
+ * o contrário), sobra um pedaço que não roda e a versão pararia no meio, com parte dos comandos já aplicada (4.3.5.0,
+ * 25/11/2026). Recusado antes de executar qualquer comando.
  */
-function blocoSemMarcador(script) {
+function blocoCortado(script) {
 	const texto = String(script);
-	if (texto.includes('/***TRIGGER***/')) return false;
-	return /\bCREATE\s+(DEFINER\s*=\s*\S+\s+)?(PROCEDURE|FUNCTION|TRIGGER|EVENT)\b[\s\S]*?\bBEGIN\b/i.test(texto.replace(/\/\*[\s\S]*?\*\//g, ''));
+	if (texto.includes('/***TRIGGER***/') || texto.includes('/***VIEW***/')) return false;
+	const semTextos = (c) => c.replace(/\/\*[\s\S]*?\*\/|--\s.*|#.*|'(?:[^'\\]|\\.|'')*'|"(?:[^"\\]|\\.|"")*"|`[^`]*`/g, ' x ');
+	return comandos(texto).some((c) => {
+		const limpo = semTextos(c).replace(/^[\sx]+(?=\w{2})/, '');
+		if (/^(END|ELSE|ELSEIF|DECLARE|LEAVE|ITERATE|FETCH|SIGNAL)\b/i.test(limpo)) return true;
+		return /^CREATE\b/i.test(limpo) && /\b(PROCEDURE|FUNCTION|TRIGGER|EVENT)\b[\s\S]*\bBEGIN\b/i.test(limpo) && !/\bEND(\s+[\w$]+)?\s*$/i.test(limpo);
+	});
 }
 
 /** Descrição do comando para o resultado: o comentário /***...***\/ dele (como o log do desktop) ou o começo. */
@@ -230,11 +268,11 @@ async function atualizarBanco(servidor, prefixo, scripts, aoAvancar = () => {}) 
 			// Outra estação (desktop) pode ter aplicado a versão enquanto esta rodava: confere de novo, como o desktop
 			const [ja] = await conexao.query('SELECT id FROM versao_script_sax WHERE versao = ? LIMIT 1', [s.versao]);
 			if (ja.length) continue;
-			if (blocoSemMarcador(s.script)) {
+			if (blocoCortado(s.script)) {
 				return {
 					situacao: 'erro', versoes: aplicadas, falhas_ignoradas: falhas,
-					erro: `Versão ${s.versao}: o script tem procedure/função/gatilho (BEGIN ... END) sem o marcador /***TRIGGER***/ e seria cortado nos ";". `
-						+ 'Nada desta versão foi executado. Corrija o cadastro da versão no cadastro central (/***TRIGGER***/ depois de cada comando, como o arquivo de scripts_banco/versao_sax) e atualize de novo.',
+					erro: `Versão ${s.versao}: o script tem procedure/função/gatilho cortado (BEGIN sem o END dele). `
+						+ 'Nada desta versão foi executado. Corrija o cadastro da versão no cadastro central (igual ao arquivo de scripts_banco/versao_sax) e atualize de novo.',
 				};
 			}
 			let falhasVersao = 0;
@@ -731,7 +769,7 @@ module.exports = {
 	// Também usados pelo Backup de banco de dados (services/geral/backup_banco.js)
 	bancoDaEmpresa, chamarApiCliente,
 	_teste: {
-		renomearBancos, comandos, ignoraFalha, titulo, executar, servidorDe, blocoSemMarcador,
+		renomearBancos, comandos, ignoraFalha, titulo, executar, servidorDe, blocoCortado,
 		limpar: () => { tarefa = null; verificacao = null; resultados.clear(); },
 		esperas: (consulta, limite, remota = 0, travadaMs = 30 * 60 * 1000) => { ESPACO_CONSULTA_MS = consulta; ESPERA_LIMITE_MS = limite; ESPERA_REMOTA_MS = remota; TRAVADA_MS = travadaMs; },
 		tarefa: () => tarefa,
