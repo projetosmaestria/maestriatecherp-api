@@ -6,6 +6,7 @@ const filiais = require('../../utils/filiais_usuario');
 const parametrosCliente = require('../../utils/parametros_cliente');
 const auditoria = require('../../utils/auditoria');
 const roteiroServico = require('./roteiro');
+const caracteristicasServico = require('./caracteristicas_producao');
 
 /*
  * Ponto único de criação e alteração da ordem de produção (OP), nos moldes do cadastro de produção do SAX desktop
@@ -24,7 +25,8 @@ const roteiroServico = require('./roteiro');
  * Tabelas: producoes, ajuste_empenho (componentes, ITEM 1..n), operacao_producao (cópia das etapas do roteiro, com
  * OPERACAO = roteiro, CODIGO_OP = etapa e a programação), apontamento (uma linha por operação, PRIORIDADE = ordem,
  * OPERACAO = etapa, COD_BARRAS do desktop) e ped_prod (ITEM = pro_orca.SEQUENCIA, como o desktop, com ambiente e contato
- * do item). Características (carac_prod) e imagens (fotos_producao) ficam para depois (decisões 9 e 10).
+ * do item) e carac_prod (características, por services/ppcp/caracteristicas_producao.js: na OP nova, as do produto; na
+ * alteração, só mudam quando a tela as envia). As imagens (fotos_producao) gravam na hora, por imagens_producao.js.
  *
  * Diferenças do desktop (defeitos não repetidos): componentes escalados pela quantidade sem truncar; previsão = início
  * + soma de (tempo previsto + setup) das etapas, nunca a partir de 30/12/1899; código da OP pelo insertId (o desktop
@@ -163,6 +165,7 @@ function normalizarEntrada(b = {}) {
 			ferramenta_tipo: o.ferramenta_tipo === 'C' ? 'C' : 'F',
 			data_inicio: o.data_inicio || undefined, data_fim: o.data_fim || undefined,
 		})) : undefined,
+		caracteristicas: Array.isArray(b.caracteristicas) ? b.caracteristicas.map((c) => ({ caracteristica: inteiro(c.caracteristica), valor: c.valor })) : undefined,
 		pedidos: Array.isArray(b.pedidos) ? b.pedidos.map((p) => ({
 			pedido: inteiro(p.pedido), item: p.item === null || p.item === undefined || p.item === '' ? null : Number(p.item) || 0,
 			quantidade: p.quantidade === null || p.quantidade === undefined || p.quantidade === '' ? null : numero(p.quantidade),
@@ -352,6 +355,14 @@ function validar(e, d, { origem = 'tela', edicao = false } = {}) {
 	if (observacoes.length > 60000) p('Observações: texto muito longo.');
 	const urgente = e.urgente || (atual ? atual.urgente : 'N') || 'N';
 
+	// Características: as enviadas; sem elas, a OP nova leva as do produto e a alteração não mexe nas gravadas
+	let caracteristicas = atual ? undefined : d.caracteristicasProduto || [];
+	if (e.caracteristicas !== undefined) {
+		const c = caracteristicasServico.validar(e.caracteristicas, d.caracteristicas || new Map(), { comTexto: d.caracteristicasTexto !== false });
+		c.problemas.forEach(p);
+		caracteristicas = c.lista;
+	}
+
 	// Alteração: OP encerrada não muda; com apontamento/separação/movimento, quantidade e componentes ficam travados e
 	// as operações já apontadas não saem, não mudam e não trocam de posição (como o desktop)
 	if (atual) {
@@ -382,7 +393,7 @@ function validar(e, d, { origem = 'tela', edicao = false } = {}) {
 		roteiro: roteiro ? { codigo: Number(roteiro.codigo), numero: Number(roteiro.numero), origem: roteiro.origem, grupo: roteiro.grupo ? roteiro.grupo.nome : '' } : null,
 		codProducao, inicio: inicioData ? formatarDataHora(inicioData) : null, previsao, setorAcabado, responsavel, lote, observacoes, urgente,
 		referencia: d.parametros.codProdProducao === 4 ? (e.referencia || d.referencia || null) : undefined,
-		componentes, operacoes, pedidos,
+		componentes, operacoes, pedidos, caracteristicas,
 	};
 	return { plano, problemas, conflitos, semPermissaoResponsavel };
 }
@@ -617,6 +628,10 @@ async function carregar(e, ctx) {
 
 	const pedidos = await lerPedidos(req, e.pedidos || (atual ? atual.pedidosLista : []), produtoId, ctx.origem, transaction);
 
+	const caracteristicas = await caracteristicasServico.cadastro((e.caracteristicas || []).map((c) => c.caracteristica), transaction);
+	const caracteristicasTexto = e.caracteristicas ? await caracteristicasServico.temTexto() : true;
+	const caracteristicasProduto = !edicao && !e.caracteristicas ? await caracteristicasServico.doProduto(produtoId, transaction) : [];
+
 	const usuario = Number(req && req.userId) || 0;
 	const pode400_12 = await helper.verificarPermissao('400.12', usuario);
 	const responsavelId = e.responsavel || 0;
@@ -638,7 +653,7 @@ async function carregar(e, ctx) {
 		atual, parametros: par, produto, empresa: empresa || null, empresaLiberada: filial ? await filiais.liberada(req, filial) : false, filialPadrao,
 		decimais: empresa && empresa.decimais !== null && empresa.decimais !== undefined ? Number(empresa.decimais) : 3,
 		roteiro, erroRoteiro, roteiros, etapas, etapasRoteiro, estrutura, componentes, setores, recursos, celulas, ferramentas, conjuntos,
-		pedidos, usuario, pode400_12, responsavel: responsavel || null, codigoEmUso, referencia,
+		pedidos, usuario, pode400_12, responsavel: responsavel || null, codigoEmUso, referencia, caracteristicas, caracteristicasTexto, caracteristicasProduto,
 	};
 }
 
@@ -743,6 +758,7 @@ async function criar(plano, { transaction } = {}) {
 		await inserirOperacao(codigo, o, posicao, comTipo, transaction);
 	}
 	await gravarPedidos(codigo, plano.pedidos, transaction);
+	if (plano.caracteristicas && plano.caracteristicas.length) await caracteristicasServico.gravar(codigo, plano.caracteristicas, transaction);
 	return { codigo: Number(codigo), codProducao };
 }
 
@@ -805,6 +821,7 @@ async function alterar(codigo, plano, { transaction } = {}) {
 		}
 	}
 	await gravarPedidos(codigo, plano.pedidos, transaction);
+	if (plano.caracteristicas !== undefined) await caracteristicasServico.gravar(codigo, plano.caracteristicas, transaction);
 	return { codigo: Number(codigo), codProducao: plano.codProducao };
 }
 
@@ -813,7 +830,7 @@ async function alterar(codigo, plano, { transaction } = {}) {
 const ROTULOS = {
 	produto: 'Produto', quantidade: 'Quantidade a produzir', roteiro: 'Roteiro', empresa: 'Empresa', cod_producao: 'Código da produção', inicio: 'Início',
 	previsao: 'Previsão de término', setor_acabado: 'Setor do produto acabado', responsavel: 'Responsável', lote: 'Lote', urgente: 'Urgente',
-	observacoes: 'Observações', componentes: 'Componentes', operacoes: 'Operações', pedidos: 'Pedidos de venda', origem: 'Origem',
+	observacoes: 'Observações', componentes: 'Componentes', operacoes: 'Operações', pedidos: 'Pedidos de venda', caracteristicas: 'Características', origem: 'Origem',
 };
 const dataLog = (t) => (t && String(t) > '1900' ? String(t).slice(0, 16).replace(/^(\d{4})-(\d{2})-(\d{2})/, '$3/$2/$1') : '');
 
@@ -831,6 +848,7 @@ async function registroParaLog(codigo, transaction = null) {
 		FROM ajuste_empenho ae LEFT JOIN ${PUB()}.cad_prod pr ON pr.CODIGO = ae.PRODUTO WHERE ae.PRODUCAO = :codigo ORDER BY ae.ITEM, ae.PRODUTO`, { codigo }, transaction);
 	const ops = await lerOperacoesDaOrdem(codigo, transaction);
 	const peds = await consultar('SELECT PEDIDO pedido, ITEM item, QUANTIDADE quantidade FROM ped_prod WHERE PRODUCAO = :codigo AND PEDIDO > 0 ORDER BY PEDIDO, ITEM', { codigo }, transaction);
+	const caracs = await caracteristicasServico.daOrdem(codigo, transaction);
 	const roteiros = [...new Set(ops.map((o) => o.roteiro).filter(Boolean))];
 	let roteiroTexto = '';
 	if (roteiros.length) {
@@ -846,6 +864,7 @@ async function registroParaLog(codigo, transaction = null) {
 		componentes: comps.map((c) => `${c.produto} ${c.descricao || ''}: ${fmtQtd(c.quantidade)} (setor ${c.setor})`).join('; '),
 		operacoes: ops.map((o, i) => `${i + 1}. ${o.descricao || o.etapa} ${o.tempo}${o.setup !== '00:00:00' ? ` + setup ${o.setup}` : ''}${o.recurso ? ` · recurso ${o.recurso_nome || o.recurso}` : ''}${o.celula ? ` · célula ${o.celula_nome || o.celula}` : ''}`).join('; '),
 		pedidos: peds.map((x) => `Pedido ${x.pedido}${x.item ? ` item ${x.item}` : ''}${x.quantidade !== null ? `: ${fmtQtd(x.quantidade)}` : ''}`).join('; '),
+		caracteristicas: caracs.map((c) => `${c.descricao}: ${caracteristicasServico.descreverValor(c)}`).join('; '),
 	};
 }
 
@@ -985,6 +1004,7 @@ async function preparar({ produto, quantidade, roteiroId, filial }, req) {
 		etapas: etapasRoteiro.map(etapaParaTela),
 		etapas_disponiveis: [...etapas.values()].map((et) => ({ ...etapaParaTela(et), roteiro_numero: (alternativas.find((a) => Number(a.codigo) === et.roteiro) || {}).numero, roteiro_origem: (alternativas.find((a) => Number(a.codigo) === et.roteiro) || {}).origem })),
 		componentes,
+		caracteristicas: await caracteristicasServico.doProduto(produtoId),
 		previsao: datas.previsao,
 	};
 }
@@ -1043,6 +1063,7 @@ async function edicao(id) {
 		responsavel: atual.responsavel, responsavel_nome: extra ? extra.responsavel_nome || '' : '', lote: atual.lote, observacoes: atual.observacoes, urgente: atual.urgente,
 		lote_producao: atual.lote_producao || null, roteiro_id: Number(r && r.r) || 0, travas: atual.travas,
 		componentes: await componentesParaTela(atual.componentesLista, par.indice),
+		caracteristicas: await caracteristicasServico.daOrdem(id),
 		operacoes: atual.operacoesLista.map((o) => ({
 			id: o.id, etapa: o.etapa, roteiro: o.roteiro, descricao: o.descricao, tempo: o.tempo, setup: o.setup, recurso: o.recurso, recurso_nome: o.recurso_nome || '',
 			celula: o.celula, celula_nome: o.celula_nome || '', ferramenta: o.ferramenta, ferramenta_tipo: o.ferramenta_tipo || 'F', ferramenta_nome: o.ferramenta_nome || '',

@@ -8,6 +8,7 @@ const acoes = require("../../controllers/ppcp/ordens_producao_acoes");
 const tagOp = require("../../controllers/ppcp/ordens_producao_tag");
 const filtros = require("../../controllers/ppcp/ordens_producao_filtros");
 const cadastro = require("../../controllers/ppcp/ordens_producao_cadastro");
+const imagens = require("../../controllers/ppcp/ordens_producao_imagens");
 
 // GET ordens de produção (lista simples usada por outras telas)
 router.get('/', verificarjwt, (req, res) => {
@@ -24,6 +25,11 @@ router.get('/preparar', verificarjwt, cadastro.exigirCriarOuAlterar, cadastro.pr
 router.get('/busca_pedidos', verificarjwt, cadastro.exigirCriarOuAlterar, cadastro.buscaPedidos);
 router.get('/busca_etapas', verificarjwt, cadastro.exigirCriarOuAlterar, cadastro.buscaEtapas);
 router.get('/componentes_info', verificarjwt, cadastro.exigirCriarOuAlterar, cadastro.componentesInfo);
+router.get('/busca_caracteristicas', verificarjwt, cadastro.exigirCriarOuAlterar, (req, res) => {
+    /* #swagger.tags = ['PPCP']
+       #swagger.description = 'Características cadastradas, para incluir na ordem de produção (texto, limit, offset). Exige 424.02 ou 424.03.' */
+    imagens.buscaCaracteristicas(req, res);
+});
 router.get('/:id/edicao', verificarjwt, cadastro.exigirCriarOuAlterar, cadastro.edicao);
 
 // Tag RFID da OP (producoes.TAG): consulta pela tag lida e vínculo (a rota fixa vem antes de /:id)
@@ -36,6 +42,39 @@ router.get('/:id/operacoes', verificarjwt, exigir('424.01'), consulta.operacoes)
 router.get('/:id/componentes', verificarjwt, exigir('424.01'), consulta.componentes);
 router.get('/:id/apontamentos', verificarjwt, exigir('424.01'), consulta.apontamentos);
 router.get('/:id/pedidos', verificarjwt, exigir('424.01'), consulta.pedidos);
+
+// Características e imagens da ordem (as características gravam com a ordem; as imagens, na hora)
+router.get('/:id/caracteristicas', verificarjwt, exigir('424.01'), (req, res) => {
+    /* #swagger.tags = ['PPCP']
+       #swagger.description = 'Características da ordem de produção: caracteristica, descricao, unidade, tipo (NUMERO ou TEXTO) e valor. Exige 424.01.' */
+    imagens.caracteristicas(req, res);
+});
+router.get('/:id/imagens', verificarjwt, exigir('424.01'), (req, res) => {
+    /* #swagger.tags = ['PPCP']
+       #swagger.description = 'Relação das imagens da ordem de produção (codigo, seq, descricao, tipo JPG ou PDF, tamanho), sem o conteúdo. Exige 424.01.' */
+    imagens.listar(req, res);
+});
+router.get('/:id/imagens/:foto', verificarjwt, exigir('424.01'), (req, res) => {
+    /* #swagger.tags = ['PPCP']
+       #swagger.description = 'Conteúdo de uma imagem da ordem (JPG ou PDF). <code>?largura=</code> devolve a miniatura da imagem. Exige 424.01.' */
+    imagens.abrir(req, res);
+});
+router.post('/:id/imagens', verificarjwt, exigir(['424.03', '424.02']), (req, res) => {
+    /* #swagger.tags = ['PPCP']
+       #swagger.consumes = ['multipart/form-data']
+       #swagger.description = 'Inclui uma imagem na ordem (campos foto e descricao): JPG, PNG (gravada como JPG) ou PDF, até 5 MB e 10 por ordem. 409 em ordem encerrada ou arquivo repetido. Exige 424.03; com 424.02, só na ordem que o próprio usuário criou na última hora.' */
+    imagens.incluir(req, res);
+});
+router.put('/:id/imagens/:foto', verificarjwt, exigir('424.03'), (req, res) => {
+    /* #swagger.tags = ['PPCP']
+       #swagger.description = 'Altera a descrição de uma imagem da ordem ({ descricao }, até 50 caracteres). Exige 424.03.' */
+    imagens.alterar(req, res);
+});
+router.delete('/:id/imagens/:foto', verificarjwt, exigir('424.03'), (req, res) => {
+    /* #swagger.tags = ['PPCP']
+       #swagger.description = 'Remove uma imagem da ordem e renumera as demais. 409 em ordem encerrada. Exige 424.03.' */
+    imagens.remover(req, res);
+});
 router.get('/:id/ordem_servico', verificarjwt, exigir('424.01'), consulta.ordemServico);
 router.get('/:id/albuns', verificarjwt, exigir('424.01'), consulta.albuns);
 router.get('/:id/encerramento', verificarjwt, exigir('424.06'), require('../../controllers/ppcp/ordens_producao_encerramento').previaHttp);

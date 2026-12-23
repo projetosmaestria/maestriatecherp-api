@@ -31,6 +31,7 @@ async function limpar() {
 	if (ops.length) {
 		// MySQL 5.6: DELETE com apelido exige banco selecionado; a subconsulta evita o apelido
 		await u.sql(`DELETE FROM ${T('producao', 'apontamento_detalhe')} WHERE LIG_ID_OPERACAO IN (SELECT COD_BARRAS FROM ${T('producao', 'apontamento')} WHERE PRODUCAO IN (?))`, [ops]);
+		await u.sql(`DELETE FROM ${T('publico', 'fotos_producao')} WHERE PRODUCAO IN (?)`, [ops]);
 		for (const t of ['ajuste_empenho', 'ped_prod', 'operacao_producao', 'apontamento', 'carac_prod']) await u.sql(`DELETE FROM ${T('producao', t)} WHERE PRODUCAO IN (?)`, [ops]);
 		await u.sql(`DELETE FROM ${T('producao', 'producoes')} WHERE CODIGO IN (?)`, [ops]);
 		await u.sql(`DELETE FROM ${T('xlog', 'log_alteracao')} WHERE TABELA = 'producoes' AND REGISTRO_ID IN (?)`, [ops.map(String)]).catch(() => {});
