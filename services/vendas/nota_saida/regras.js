@@ -52,6 +52,42 @@ const PERMISSOES = {
 	teto: { codigo: '115.22', nome: 'Lançamentos acima do teto de gastos' },
 };
 
+/**
+ * Situação do item (menu Situação da grade no desktop, NF.pas l. 44650-44800; mvto_produtos/mvto_servicos.STATUS). O que
+ * muda em cada uma vem da transação (decisão 5 de 23/12/2026):
+ *   cobra     CUSTO_{X}_{PROD|SERV}: sem ela o item sai com valor zero
+ *   estoque   MOV_ESTOQUE_{X}_PROD: sem ela o produto não mexe no estoque (nem pede lotes)
+ *   comissao  COMIS_{X}_{PROD|SERV}: sem ela o item não gera comissão
+ */
+const SITUACOES = { A: 'Aprovado', C: 'Cortesia', G: 'Garantia', D: 'Repasse direto' };
+const COLUNA_SITUACAO = { C: 'CORTESIA', G: 'GARANTIA', D: 'REPASSE' };
+/** O que a transação faz com o item na situação. tipo: P (produto) ou S (serviço). Pura. */
+function regraSituacao(tr, situacao, tipo) {
+	const nome = COLUNA_SITUACAO[situacao];
+	if (!nome) return { cobra: true, estoque: tipo === 'P', comissao: true };
+	const sufixo = tipo === 'P' ? 'PROD' : 'SERV';
+	const marca = (coluna) => sn(tr && tr[coluna]);
+	return { cobra: marca(`CUSTO_${nome}_${sufixo}`), estoque: tipo === 'P' && marca(`MOV_ESTOQUE_${nome}_PROD`), comissao: marca(`COMIS_${nome}_${sufixo}`) };
+}
+/** Regras das três situações de uma transação, para a tela explicar o efeito antes de aplicar. Pura. */
+function situacoesDaTransacao(tr) {
+	const de = (tipo) => Object.fromEntries(Object.keys(COLUNA_SITUACAO).map((s) => [s, regraSituacao(tr, s, tipo)]));
+	return { produtos: de('P'), servicos: de('S') };
+}
+/** Item com o efeito da situação: o que a transação não cobra fica com unitário e desconto zerados, como no desktop. Pura. */
+function aplicarSituacao(tr, item, tipo) {
+	const regra = regraSituacao(tr, item.situacao, tipo);
+	return { ...item, regraSituacao: regra, ...(regra.cobra ? {} : { unitario: 0, desconto: 0 }) };
+}
+/** Situações diferentes de Aprovado, em texto, para o log de alterações. Pura. */
+function descreverSituacoes(produtos, servicos) {
+	const de = (lista, rotulo) => (lista || []).filter((i) => i.situacao && i.situacao !== 'A').map((i) => `${rotulo} ${i.numero}: ${SITUACOES[i.situacao]}`);
+	return [...de(produtos, 'Item'), ...de(servicos, 'Serviço')].join(' | ');
+}
+const aprovado = (item) => item.situacao === 'A';
+/** Situação do corpo: vazia vale Aprovado; a desconhecida volta como veio, para a conferência recusar. */
+const lerSituacao = (v) => texto(v).toUpperCase() || 'A';
+
 /** Frete pela letra do desktop (C, F, T, R, D, S) ou pelo modFrete da NF-e (0-4, 9). Vazio = null. */
 function letraFrete(v) {
 	if (!informado(v)) return null;
@@ -115,6 +151,7 @@ function normalizar(corpo = {}) {
 			tabela: inteiro(p && p.tabela),
 			ordemCompra: texto(p && p.ordem_compra).slice(0, 15),
 			codigoCliente: texto(p && p.cod_prod_clie).slice(0, 60),
+			situacao: lerSituacao(p && p.situacao),
 			origem: p && p.origem && typeof p.origem === 'object' ? { nota: inteiro(p.origem.nota), item: inteiro(p.origem.item) } : null,
 		})),
 		servicos: (Array.isArray(c.servicos) ? c.servicos : []).map((s, i) => ({
@@ -127,6 +164,7 @@ function normalizar(corpo = {}) {
 			cfop: texto(s && s.cfop),
 			custo: s && informado(s.custo_unitario) ? num(s.custo_unitario) : null,
 			tributos: s && s.tributos !== undefined && s.tributos !== null ? s.tributos : null,
+			situacao: lerSituacao(s && s.situacao),
 		})),
 		// ISS retido pelo tomador sai do total da nota e das parcelas (caixa do cabeçalho no desktop, SUBTR_ISSQN; padrão não)
 		subtrairIss: c.subtrair_iss_retido === true || texto(c.subtrair_iss_retido).toUpperCase() === 'S',
@@ -225,14 +263,15 @@ function parcelasAlteradas(informadas, geradas) {
 	return informadas.some((p, i) => p.vencimento !== geradas[i].vencimento || Math.abs(p.valor - geradas[i].valor) > 0.004);
 }
 
-/** Desconto geral rateado pelo bruto de cada item (o último leva a diferença). Devolve o desconto extra por item. Pura. */
+/** Desconto geral rateado pelo bruto de cada item (o último com valor leva a diferença). Devolve o desconto extra por item. Pura. */
 function ratearDesconto(desconto, brutos) {
 	const total = brutos.reduce((s, v) => s + v, 0);
 	const d = arred(desconto);
 	if (!(d > 0) || !(total > 0)) return brutos.map(() => 0);
 	const partes = brutos.map((v) => arred((d * v) / total));
-	const ultimo = partes.length - 1;
-	partes[ultimo] = arred(d - partes.slice(0, ultimo).reduce((s, v) => s + v, 0));
+	// A sobra de centavos nunca vai para um item sem valor (ex.: cortesia que a transação não cobra)
+	const ultimo = brutos.reduce((achado, v, i) => (v > 0 ? i : achado), 0);
+	partes[ultimo] = arred(d - partes.reduce((s, v, i) => (i === ultimo ? s : s + v), 0));
 	return partes;
 }
 
@@ -300,6 +339,12 @@ function parcelasSemTipo(parcelas, receber) {
 	return (parcelas || []).filter((p) => !(Number(p.tipo) > 0)).map((p, i) => `Parcela ${p.parcela || i + 1} sem tipo de recebimento: o cliente não tem tipo de recebimento padrão, escolha o tipo em Editar parcelas.`);
 }
 
+/** Quantas comissões a nota gerou (sem as de base zero, que o Gerenciador não lista; os valores
+ * ficam lá, com as permissões deles). Pura. */
+function contarComissoes(resultado) {
+	return ((resultado && resultado.notas) || []).filter((n) => n.situacao === 'gerada').reduce((s, n) => s + (n.pagamentos || []).filter((p) => Math.abs(num(p.base)) > 0.01).length, 0);
+}
+
 /** Impostos digitados nos serviços, em texto, para o log de alterações. Pura. */
 function descreverTributosServicos(servicos) {
 	const v = (x) => `${String(x).replace('.', ',')}%`;
@@ -313,6 +358,7 @@ function descreverTributosServicos(servicos) {
 }
 
 module.exports = {
+	SITUACOES, regraSituacao, situacoesDaTransacao, aplicarSituacao, descreverSituacoes, aprovado, contarComissoes,
 	lerHistoricos, historicoDaParcela,
 	parcelasSemTipo, descreverTributosServicos,
 	TIPOS, GERA_CREDITO, CFOPS_DRAWBACK, PERMISSOES, num, inteiro, texto, sn, arred, dataIso, informado, cfopDigitos,

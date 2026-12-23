@@ -16,6 +16,7 @@ const u = require('./util');
 const NOME_MODELO = 'DRE com variáveis digitadas';
 const NOME_MODELO_FILTROS = 'DRE por obra (projetos)';
 const NOME_MODELO_VARIAS = 'DRE com várias variáveis no bloco';
+const NOME_MODELO_MISTO = 'DRE com blocos mistos';
 const mes = (deslocamento) => {
   const d = new Date();
   d.setDate(1);
@@ -88,6 +89,30 @@ async function gerar(ctx) {
       { nome: 'Lucro bruto', tipo: 'formula', sinal: '+', destaque: true, formula: [{ bloco_ordem: 3, operador: '+' }, { bloco_ordem: 4, operador: '-' }] },
     ];
     const r = await u.api('POST', '/dre_modelo', { nome: NOME_MODELO_VARIAS, descricao: 'Receita e deduções compostas por mais de uma variável', ativo: 'S', blocos: blocos.map((b, i) => ({ ordem: i + 1, ...b })) }, { tolerar: true });
+    const codigo = r ? u.idDe(r) : null;
+    if (codigo) {
+      const lista = [];
+      [-3, -2, -1].forEach((d, i) => {
+        lista.push({ variavel_id: devolucoes.codigo, periodo: mes(d), valor: [2150.4, 1890, 3275.65][i] });
+        lista.push({ variavel_id: impostos.codigo, periodo: mes(d), valor: [18420.35, 19876.1, 21304.72][i] });
+        lista.push({ variavel_id: comissoes.codigo, periodo: mes(d), valor: [7310.2, 7985.55, 9120][i] });
+      });
+      await u.api('PUT', `/dre_modelo/${codigo}/valores`, { filial: 0, valores: lista }, { tolerar: true });
+    }
+  }
+
+  // Modelo com contas, variáveis e fórmula no mesmo bloco
+  const [jaMisto] = await u.sql(`SELECT CODIGO codigo FROM ${T('financeiro', 'dre_modelo')} WHERE NOME = ?`, [NOME_MODELO_MISTO]);
+  const doMensal = mensal ? await u.api('GET', `/dre_modelo/${mensal.codigo}`, undefined, { tolerar: true }) : null;
+  const comContas = ((doMensal && doMensal.blocos) || []).filter((b) => b.contas && b.contas.length);
+  if (!jaMisto && comContas.length > 1 && frete && devolucoes && comissoes && impostos && cmv) {
+    const usar = (v, operador = '+') => ({ variavel_id: v.codigo, operador });
+    const blocos = [
+      { nome: 'Receita bruta', tipo: 'misto', sinal: '+', destaque: true, contas: comContas[0].contas, variaveis: [usar(frete), usar(devolucoes, '-')] },
+      { nome: 'Receita líquida', tipo: 'misto', sinal: '+', destaque: true, base_percentual: true, formula: [{ bloco_ordem: 1, operador: '+' }], variaveis: [usar(impostos, '-')] },
+      { nome: 'Resultado operacional', tipo: 'misto', sinal: '+', destaque: true, formula: [{ bloco_ordem: 2, operador: '+' }], contas: comContas[1].contas, variaveis: [usar(cmv, '-'), usar(comissoes, '-')] },
+    ];
+    const r = await u.api('POST', '/dre_modelo', { nome: NOME_MODELO_MISTO, descricao: 'Contas do plano, variáveis e fórmula no mesmo bloco', ativo: 'S', blocos: blocos.map((b, i) => ({ ordem: i + 1, ...b })) }, { tolerar: true });
     const codigo = r ? u.idDe(r) : null;
     if (codigo) {
       const lista = [];

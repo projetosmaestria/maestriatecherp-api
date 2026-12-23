@@ -1,0 +1,9 @@
+{
+  "titulo": "Necessidades de montagem: colunas, filtro avançado e avisos",
+  "descricao": "Escolha as colunas da lista e a ordem delas no botão Colunas, com opções como vendedor, transportadora, cidade/UF, grupo e marca. A planilha exportada sai com as mesmas colunas.\nNo Filtro avançado, combine condições do pedido, do cliente, do produto e da conta, como previsão vencida ou sem previsão de entrega, e salve os filtros que você mais usa. O filtro só esconde linhas: os pedidos escondidos continuam contando no estoque.\nOs selos mostram os pedidos de pronta entrega e os produtos sem composição, e o sistema avisa antes de levar um produto sem composição para o lote. Os botões 90 dias e 1 ano filtram os pedidos mais recentes.\nOnde fica: Compra e Estoque > Montagem > Necessidades de montagem.\nPermissão: 335.01 (Acessar).",
+  "modulo": 2,
+  "data_inicio": "2026-12-23",
+  "data_fim": "2027-01-22",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-necessidades-de-montagem/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

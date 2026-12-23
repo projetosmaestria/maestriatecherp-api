@@ -55,6 +55,10 @@ const TELAS = {
 		const f = require('../integracao/sisecommerce_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
+	commerceplus_pedidos: () => {
+		const f = require('../integracao/commerceplus_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
 	// Parâmetros e Configurações > Integrações > Mercos > Pedidos da Mercos
 	mercos_pedidos: () => {
 		const f = require('../integracao/mercos_pedidos_filtros');
@@ -611,6 +615,11 @@ const TELAS = {
 	},
 	necessidade_compra: () => {
 		const f = require('../compra/necessidade_compra_filtros');
+		return { colunas: f.colunas(), permitido: f.permitido };
+	},
+	// Montagem > Necessidades de montagem
+	necessidade_montagem: () => {
+		const f = require('../compra/necessidade_montagem_filtros');
 		return { colunas: f.colunas(), permitido: f.permitido };
 	},
 	// Vendas > Relatórios gerenciais > Produtos pendentes (nomes de Identificação 1/2 e marca pelos parâmetros)

@@ -175,8 +175,11 @@ async function conferir(n, { req, transaction = null, hoje, notaDebito: pelaAnte
 	const cadProd = await dados.produtos(n.produtos.map((p) => p.produto), transaction);
 	const cadServ = await dados.servicos(n.servicos.map((s) => s.servico), transaction);
 	const produtos = [];
-	for (const p of n.produtos) {
+	for (const doCorpo of n.produtos) {
+		// Cortesia, garantia e repasse direto: valor, estoque e comissão pela transação (regras.regraSituacao)
+		const p = regras.aplicarSituacao(tr, doCorpo, 'P');
 		const rot = `Item ${p.numero}`;
+		if (!regras.SITUACOES[p.situacao]) erros.push(`${rot}: situação inválida (${p.situacao}); use A (aprovado), C (cortesia), G (garantia) ou D (repasse direto).`);
 		if (!p.produto) { erros.push(`${rot}: escolha o produto.`); continue; }
 		const cad = cadProd.get(p.produto);
 		const rotulo = cad ? `${rot} (produto ${p.produto} - ${texto(cad.DESCRICAO)})` : `${rot} (produto ${p.produto})`;
@@ -202,13 +205,15 @@ async function conferir(n, { req, transaction = null, hoje, notaDebito: pelaAnte
 		if (digitado.colunas) erros.push(...conferirTributosDigitados({ rotulo, cst: digitado.colunas.CST, cfop: p.cfop, regime: empresa && empresa.REGIME_TRIBUT }));
 		if (complementar && !digitado.colunas && !(bruto > 0)) erros.push(`${rotulo}: na complementar, informe o valor ou os impostos a complementar.`);
 		produtos.push({
-			...p, cad, rotulo, bruto, movimenta: !complementar && !notaDebito && movimenta(tr, cad), tributosDigitados: digitado.colunas, tributosGrupos: porGrupo.grupos ? tributos : null,
+			...p, cad, rotulo, bruto, movimenta: !complementar && !notaDebito && p.regraSituacao.estoque && movimenta(tr, cad), tributosDigitados: digitado.colunas, tributosGrupos: porGrupo.grupos ? tributos : null,
 			cfop: tributacaoNota.cfopComPonto(p.cfop),
 		});
 	}
 	const servicos = [];
-	for (const s of n.servicos) {
+	for (const doCorpo of n.servicos) {
+		const s = regras.aplicarSituacao(tr, doCorpo, 'S');
 		const rot = `Serviço ${s.numero}`;
+		if (!regras.SITUACOES[s.situacao]) erros.push(`${rot}: situação inválida (${s.situacao}); use A (aprovado), C (cortesia), G (garantia) ou D (repasse direto).`);
 		if (!s.servico) { erros.push(`${rot}: escolha o serviço.`); continue; }
 		const cad = cadServ.get(s.servico);
 		if (!cad) { erros.push(`${rot}: o serviço ${s.servico} não existe.`); continue; }
@@ -296,9 +301,11 @@ async function conferir(n, { req, transaction = null, hoje, notaDebito: pelaAnte
 			else avisos.push(`Produtos com custo médio zero: ${lista}.`);
 		}
 	}
+	// O item sem cobrança pela situação (ex.: cortesia) não passa pelas conferências de preço: o valor zero é o da transação
+	const cobrados = produtos.filter((p) => p.regraSituacao.cobra);
 	// Venda abaixo do custo médio (Parâmetros do sistema PERMITIR_VENDA_ABAIXO_CUSTO; libera 031.22; NF.pas l. 45594)
 	if (!complementar && !devolucaoNota && !notaDebito && texto(par.PERMITIR_VENDA_ABAIXO_CUSTO).toUpperCase() !== 'S') {
-		const abaixo = produtos.filter((p) => {
+		const abaixo = cobrados.filter((p) => {
 			const custo = p.custo !== null ? p.custo / ((p.unid && p.unid.fatorQtde) || 1) : num(p.cad.CUSTO_MEDIO);
 			return custo > 0 && (p.bruto - p.desconto) < arred(custo * p.quantidade * ((p.unid && p.unid.fatorQtde) || 1)) - 0.004;
 		});
@@ -317,7 +324,7 @@ async function conferir(n, { req, transaction = null, hoje, notaDebito: pelaAnte
 			produtos: produtos.map((p) => ({ produto: p.produto, tabela: p.tabela || tabela, itemUnid: p.unid && p.unid.item, fatorVal: p.unid && p.unid.fatorVal })),
 		}, { transaction });
 		const abaixo = [];
-		for (const p of produtos) {
+		for (const p of cobrados) {
 			const r = ctx.produto({ produto: p.produto, tabela: p.tabela || tabela, itemUnid: p.unid && p.unid.item, fatorVal: p.unid && p.unid.fatorVal });
 			p.precoTabela = num(r && r.preco_tabela);
 			const liquido = p.quantidade > 0 ? (p.bruto - p.desconto) / p.quantidade : 0;

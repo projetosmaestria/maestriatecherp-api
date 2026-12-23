@@ -1,4 +1,6 @@
-# Rascunho do post da wiki (não publicado)
+# Texto do post da wiki
+
+Publicado; revisado em 23/12/2026 com as colunas, o filtro avançado e os avisos (reaplicar no post depois do merge).
 
 - Título: **SAX Web: Necessidades de montagem**
 - Slug: `saxweb-necessidades-de-montagem` (o mesmo de `botao_ajuda()` na tela)
@@ -25,9 +27,9 @@ Cada linha é um item de um pedido (o pedido e o número do item, o cliente e a 
 
 | Coluna | O que mostra |
 |---|---|
-| Pedido | Número do pedido, item, ID interna, cliente e a situação (em aberto, faturado em parte ou orçamento); pedidos destacados têm o selo "destacado" |
+| Pedido | Número do pedido, item, ID interna, cliente e a situação (em aberto, faturado em parte ou orçamento); selos "destacado" e "pronta entrega" quando for o caso |
 | Previsão | Previsão de entrega do pedido e a data do pedido |
-| Produto | Descrição, complemento do item, código, referência e o setor do pedido |
+| Produto | Descrição, complemento do item, código, referência e o setor do pedido; selo "sem composição" quando o produto não tem componentes, e "composição do pedido" quando o item tem composição própria |
 | Un. | Unidade do produto (as quantidades estão sempre na unidade principal do produto) |
 | Não faturado | Quanto do item ainda não foi faturado (ou o separado, quando é maior) |
 | Estoque real | Estoque real do produto no setor do pedido, pela fórmula configurada em Parâmetros do sistema |
@@ -37,15 +39,27 @@ Cada linha é um item de um pedido (o pedido e o número do item, o cliente e a 
 | Necessidade | Quanto falta montar para o item; abaixo, o estoque **disponível** para ele |
 | Montar | Quantidade que vai para o lote. Começa com a necessidade e pode ser alterada na própria linha |
 
+**Colunas:** o botão **Colunas** mostra ou esconde colunas e muda a ordem delas. Além das colunas da tabela, você pode
+incluir falta do item, disponível, ID interna, datas do pedido e de cadastro, empresa, setor, vendedor, transportadora,
+pronta entrega, cliente, cidade/UF, código, referência, descrição reduzida, complemento, grupo, subgrupo, marca e tipo
+do produto. A escolha vale só para você, e **Restaurar padrão** volta às colunas de início. Pedido, Produto e Montar
+ficam sempre na lista.
+
 **Filtros** (ficam guardados enquanto a aba estiver aberta; **Limpar** volta ao padrão): busca por pedido, ID interna,
 cliente, produto ou referência; **Setor de origem**; **Pedidos** (em aberto e faturados em parte, só em aberto, só
 faturados em parte ou pedidos e orçamentos); **Empresa** (todas, "(qualquer)" para pedidos sem empresa, ou uma das
-empresas liberadas para você); **Cliente**; **Vendedor**; datas do pedido e de cadastro; e as opções **Considerar
+empresas liberadas para você); **Cliente**; **Vendedor**; datas do pedido e de cadastro, com os botões **90 dias** e **1 ano** para os pedidos mais recentes; e as opções **Considerar
 estoque e montagens** (ligada), **Só produtos acabados** (ligada) e **Só pedidos destacados**.
 
-**Exportar:** planilha Excel (XLSX), CSV e relatório em PDF **por pedido** (cabeçalho com cliente, transportadora e
-previsão) ou **por produto** (os pedidos de cada produto e o total a montar). Com itens marcados, só eles saem; sem
-marcação, todos os itens dos filtros. As quantidades alteradas na coluna Montar entram no arquivo.
+**Filtro avançado:** combine condições com campos do pedido, do cliente, do produto e da conta (por exemplo, "previsão de
+entrega vencida" e "necessidade maior que 10"). A quantidade de itens aparece antes de aplicar, e o filtro pode ser
+salvo só para você ou para todos. O menu ▾ ao lado do botão traz filtros prontos: com necessidade, previsão vencida, sem
+previsão, pronta entrega, produtos sem composição e composição personalizada no pedido.
+
+**Exportar:** planilha Excel (XLSX), CSV e relatório em PDF **por pedido** (cabeçalho com cliente, cidade/UF,
+transportadora e previsão) ou **por produto** (os pedidos de cada produto e o total a montar). Com itens marcados, só eles saem; sem
+marcação, todos os itens dos filtros. As quantidades alteradas na coluna Montar entram no arquivo. O Excel
+e o CSV saem com as colunas da sua lista, sempre com Montar e a quantidade sugerida.
 
 ### Como a necessidade é calculada
 
@@ -56,7 +70,7 @@ marcação, todos os itens dos filtros. As quantidades alteradas na coluna Monta
    contam o mesmo estoque.
 3. **Necessidade** = falta do item − estoque disponível para ele (nunca negativa).
 
-Pedidos que os filtros escondem (outro cliente, outro vendedor, outra data) continuam consumindo o estoque, para a conta
+Pedidos que os filtros escondem (outro cliente, outro vendedor, outra data ou o filtro avançado) continuam consumindo o estoque, para a conta
 não ficar otimista. Sem a opção **Considerar estoque e montagens**, a necessidade é a falta do item.
 
 ### Prévia do item
@@ -74,7 +88,8 @@ pelos itens e Esc para fechar.
    cada um e a quantidade. Revise e clique em **Salvar**.
 
 A composição de cada produto vem da composição personalizada do item do pedido, quando o pedido tem uma; senão, da
-engenharia do produto, multiplicada pela quantidade. Itens com Montar zerado ficam de fora.
+engenharia do produto, multiplicada pela quantidade. Itens com Montar zerado ficam de fora. Se algum
+produto não tem composição, a tela avisa e pergunta se você quer continuar.
 
 ### Acrescentar a um lote aberto
 
@@ -95,6 +110,10 @@ marcados**.
 - **Pedido sem setor**: aparece só com "Todos os setores" e, nele, o estoque não entra na conta.
 - **Já em lote**: o que já foi mandado para lote para o mesmo pedido e item é descontado. Ao gerar o lote, a
   necessidade daquele item cai na próxima consulta (a tela refaz a conta ao abrir).
+- **Produto sem composição**: ao finalizar o lote, o produto montado entra no estoque e nenhum componente sai. Informe a
+  composição no cadastro do produto ou no formulário do lote.
+- **Lote aberto no SAX desktop com "Criar Montagem"**: finalize no próprio desktop. Nesse caso os itens do pedido são
+  trocados pelo produto montado, o que o SAX Web ainda não faz; ele avisa e não grava nada.
 - **Montar** aceita só número inteiro quando a unidade do produto não é fracionável, e no máximo as casas decimais da
   quantidade configuradas na empresa (Empresas > Parâmetros da empresa).
 - **Separação automática**: se a empresa do setor separa automaticamente a composição dos lotes, os componentes sem

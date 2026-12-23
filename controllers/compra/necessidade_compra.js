@@ -74,7 +74,7 @@ function lerFiltros(q = {}) {
 		modo_fornecedor: q.modo_fornecedor === 'produto' ? 'produto' : 'ultimo',
 		grupo: lista(q.grupo),
 		marca: lista(q.marca),
-		tipo: /^\d$/.test(String(q.tipo ?? '')) ? Number(q.tipo) : null,
+		tipo: /^\d{1,2}$/.test(String(q.tipo ?? '')) ? Number(q.tipo) : null,
 		situacao: SITUACOES[q.situacao] ? q.situacao : 'falta',
 		unidade: q.unidade === 'base' ? 'base' : 'compra',
 		...nc.opcoes(q),

@@ -3,6 +3,7 @@ const db_principal = require('../../databases/sq_principal');
 const helper = require('../../utils/helper.util');
 const { catalogoPublico } = require('../../utils/filtro_avancado');
 const bancoEmpresa = require('../../utils/banco_empresa');
+const { TIPOS: TIPOS_PRODUTO } = require('../../utils/produto_tipos'); // cad_prod.TIPO, a lista do cadastro de produtos (0 a 11)
 
 /*
  * Filtro avançado e colunas da grid de Compras > Necessidade de compra (controllers/compra/necessidade_compra.js).
@@ -19,8 +20,6 @@ const consultar = (sql, replacements) => db_principal.query(sql, { type: QueryTy
 // Cadastros > Colaboradores > Configurar Permissões > Venda e Faturamento > Cadastros > Produtos > 009 - Cadastro > Visualizar custos
 const PERMISSAO_CUSTOS = '009.11';
 
-// cad_prod.TIPO (lista do desktop: consumo, montagem, construção/reforma, acabado, revenda)
-const TIPOS_PRODUTO = { 0: 'Consumo', 1: 'Montagem', 2: 'Construção/reforma', 3: 'Acabado', 4: 'Revenda' };
 const ORIGENS_PRAZO = { historico: 'Pelo histórico de entregas', cadastro: 'Do cadastro do fornecedor', sem: 'Sem prazo' };
 
 const calc = (chave) => ({ sql: `calc.${chave}`, valor: (r) => r[chave] });
