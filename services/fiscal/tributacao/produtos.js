@@ -7,6 +7,7 @@ const regraFcp = require('./regras/fcp');
 const regraCofins = require('./regras/cofins');
 const regraCfop = require('./regras/cfop');
 const regraIbsCbs = require('./regras/ibscbs');
+const { regrasComGrupos } = require('./digitados');
 const rateio = require('./calculo/rateio');
 const { calcularItem } = require('./calculo/item');
 const { calcularTotais } = require('./calculo/totais');
@@ -377,6 +378,11 @@ async function calcularProdutos(ctx, itens, opcoes = {}) {
 		regrasItens.push(regras);
 	}
 
+	// Impostos digitados por grupo (digitados.gruposDigitados): por cima da regra do item, só quando a transação calcula tributos
+	lista.forEach((it, i) => {
+		if (it.gruposDigitados && calculaTributos && produtos.get(codigos[i])) regrasItens[i] = regrasComGrupos(regrasItens[i], it.gruposDigitados);
+	});
+
 	// Importação: reajuste do valor pela TEC da regra (antes do rateio das despesas, como o desktop)
 	const reajustes = lista.map((it, i) => {
 		const tec = campo(it, 'tecInformada', 'tec_informada');
@@ -443,7 +449,7 @@ async function calcularProdutos(ctx, itens, opcoes = {}) {
 			ufsFcpDivisorDifal: parametros.ufsFcpDivisorDifal,
 			ibsCbsNaBaseIcms: ibsCbsNaBaseIcms(ctxCalc, parametros.ufsIbsCbsBaseIcms,
 				origens[i].origem && origens[i].origem.dataEmissao ? origens[i].origem.dataEmissao : data),
-			origem: regras.icms && regras.icms.copiadaDaOrigem ? regras.icms.origem : (produto ? produto.origem : ''),
+			origem: regras.icms && (regras.icms.copiadaDaOrigem || regras.icms.digitada) ? regras.icms.origem : (produto ? produto.origem : ''),
 		});
 		for (const a of r.ibscbs.avisos) avisar(`Item ${i + 1}: ${a}`);
 		if (reajustes[i]) r.importacao.reajusteTec = reajustes[i];

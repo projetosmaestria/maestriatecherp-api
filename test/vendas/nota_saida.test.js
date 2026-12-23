@@ -338,6 +338,34 @@ describe('prévia', () => {
 	});
 });
 
+describe('produtos por grupo e histórico das parcelas', () => {
+	const item = (grupos) => corpo({ produtos: [{ produto: 50, quantidade: 1, valor_unitario: 100, tributos: { grupos } }] });
+	test('grupo digitado exige 033.19, não exige CFOP e vai para o cálculo e para a gravação', async () => {
+		mock.empresa.REGIME_TRIBUT = 'N';
+		const c = item({ ipi: { cst: '50', aliquota: 10 } });
+		mock.negadas.add('033.19');
+		expect((await notaSaida.previa(c, { req })).permissoes_faltando.map((p) => p.codigo)).toContain('033.19');
+		mock.negadas.clear();
+		const r = await notaSaida.previa(c, { req });
+		expect(r.erros).toEqual([]);
+		expect(require('../../services/fiscal/tributacao').calcular.mock.calls.pop()[0].produtos[0].tributos).toEqual({ grupos: { ipi: { cst: '50', aliquota: 10 } } });
+		await notaSaida.gravar(c, { req });
+		expect(tributacaoNota.gravarTributos.mock.calls.pop()[1].tributosProdutos.get(1)).toEqual({ grupos: { ipi: { cst: '50', aliquota: 10 } } });
+	});
+	test('grupo inválido e CST do regime normal no Simples entram na lista de problemas', async () => {
+		mock.empresa.REGIME_TRIBUT = 'S';
+		expect((await notaSaida.previa(item({ icms: { cst: '00' } }), { req })).erros.join()).toMatch(/regime normal/);
+		expect((await notaSaida.previa(item({ origem: '9' }), { req })).erros.join()).toMatch(/origem da mercadoria inválida/);
+	});
+	test('histórico vai para o título de cada parcela da forma, sem exigir a 031.19', async () => {
+		mock.negadas.add('031.19');
+		await notaSaida.gravar(corpo({ observacoes: 'Obs da nota', historico_parcelas: { todas: 'Geral', 2: 'Segunda' } }), { req });
+		const p = nucleoSaida.gravarTitulosReceber.mock.calls.pop()[1];
+		expect(p.parcelas.map((x) => x.historico)).toEqual(['Geral', 'Segunda']);
+		expect(p.historico).toBe('Obs da nota');
+	});
+});
+
 describe('tributos digitados (item que não segue a regra fiscal)', () => {
 	const item = (tributos, extra = {}) => corpo({ produtos: [{ produto: 50, quantidade: 1, valor_unitario: 10, tributos, ...extra }] });
 	const errosDe = async (c) => (await notaSaida.previa(c, { req })).erros.join(' | ');

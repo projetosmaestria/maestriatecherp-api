@@ -27,7 +27,7 @@ function entradaDoCalculo(c) {
 	if (c.produtos.length) {
 		entrada.produtos = c.produtos.map((p, i) => {
 			if (p.tributosDigitados) regrasInformadas.set(i, tributacaoNota.regrasDigitadas({ REGRA_ICMS: 0, ...p.tributosDigitados }));
-			return { sequencia: i + 1, produto: p.produto, quantidade: p.quantidade, valor_unitario: p.unitario, valor_produtos: p.bruto, desconto: p.desconto };
+			return { sequencia: i + 1, produto: p.produto, quantidade: p.quantidade, valor_unitario: p.unitario, valor_produtos: p.bruto, desconto: p.desconto, ...(p.tributosGrupos ? { tributos: p.tributosGrupos } : {}) };
 		});
 		const o = c.outrasDespesas;
 		entrada.cabecalho = { frete: arred(n.valorFrete), seguro: arred(n.valorSeguro), outras: o ? arred(o.outras) : 0 };
@@ -44,6 +44,33 @@ function ibsCbsDaTela(x) {
 	if (!x || !(x.cst || x.classificacaoTributaria)) return null;
 	const t = (v) => ({ aliquota: num(v && v.aliquotaEfetiva), valor: num(v && v.valor) });
 	return { cst: texto(x.cst), classificacao: texto(x.classificacaoTributaria), base: num(x.base), ibs_estadual: t(x.ibsEstadual), ibs_municipal: t(x.ibsMunicipal), cbs: t(x.cbs) };
+}
+
+/** Impostos do item no formato em que a tela os digita, para as janelas abrirem com o que está valendo. Pura. */
+function tributosDoItem(it) {
+	const r = it && it.regras;
+	if (!r || !it.icms) return null;
+	const icms = r.icms || {};
+	const st = it.icmsSt || {};
+	const pc = r.cofins || {};
+	const cst = texto(icms.cst || it.icms.cst);
+	return {
+		origem: cst.charAt(0),
+		icms: { cst: cst.slice(1), aliquota: num(it.icms.aliquota), incidencia: num(it.icms.incidencia), aliquota_st: num(st.aliquota), margem_st: num(st.margem), incidencia_st: num(icms.incidenciaSt) },
+		ipi: { cst: texto(it.ipi && it.ipi.cst), aliquota: num(it.ipi && it.ipi.aliquota), tipo: it.ipi && it.ipi.tipoTributacao === 'V' ? 'V' : 'A' },
+		pis_cofins: { cst_pis: texto(pc.cstPis), aliquota_pis: num(pc.aliquotaPis), cst_cofins: texto(pc.cstCofins), aliquota_cofins: num(pc.aliquotaCofins) },
+		aliquota_fcp: num(r.fcp && r.fcp.aliquota),
+	};
+}
+
+/** DIFAL do item para a janela "Cálculo do DIFAL" (null = o item não tem DIFAL). Pura. */
+function difalDaTela(it) {
+	const d = it && it.difal;
+	if (!d || !d.aplica) return null;
+	return {
+		base_icms: num(it.icms && it.icms.base), base: num(d.base), tipo_base: d.tipoBase, aliquota_interna: num(d.aliquotaInterna), aliquota_interestadual: num(d.aliquotaInterestadual),
+		fcp_no_divisor: !!d.fcpNoDivisor, valor: num(d.valor), fcp: { base: num(d.fcp && d.fcp.base), aliquota: num(d.fcp && d.fcp.aliquota), valor: num(d.fcp && d.fcp.valor) },
+	};
 }
 
 async function montar(corpo, { req } = {}) {
@@ -82,6 +109,7 @@ async function montar(corpo, { req } = {}) {
 			// Para as ações do item na tela (etapa 2b): CST do ICMS pela regra e o IBS/CBS calculado (só consulta)
 			cst: texto((it.regras && it.regras.icms && it.regras.icms.cst) || (it.icms && it.icms.cst) || ''),
 			ibscbs: ibsCbsDaTela(it.ibscbs),
+			tributos: tributosDoItem(it), difal: difalDaTela(it),
 		});
 	});
 	erros.push(...regras.conferirDrawback(c.produtos.map((p, i) => ({ numero: p.numero, drawback: p.drawback, cfop: itens[i] && itens[i].cfop }))));
@@ -142,8 +170,8 @@ async function montar(corpo, { req } = {}) {
 		exportacao: c.exportacao, transmitir_automatico: !!(c.tr && regras.sn(c.tr.TRANSMITE_SEFAZ_AUTOMATICAMENTE)),
 		vendedores: c.vendedores, forma_pagamento: c.forma || 0, tabela: c.tabela || 0,
 		itens, servicos: c.servicos.map((s) => ({ numero: s.numero, servico: s.servico, quantidade: s.quantidade, unitario: s.unitario, desconto: s.desconto, total: arred(s.bruto - s.desconto) })),
-		totais, parcelas: parcelas.map((p) => ({ parcela: p.parcela, valor: p.valor, vencimento: p.vencimento, tipo: p.tipo })), credito,
+		totais, parcelas: parcelas.map((p) => ({ parcela: p.parcela, valor: p.valor, vencimento: p.vencimento, tipo: p.tipo, historico: regras.historicoDaParcela(n.historicos, p.parcela) })), credito,
 	};
 }
 
-module.exports = { montar, entradaDoCalculo, ibsCbsDaTela };
+module.exports = { montar, entradaDoCalculo, ibsCbsDaTela, tributosDoItem, difalDaTela };

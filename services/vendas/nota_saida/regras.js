@@ -1,5 +1,6 @@
 const regrasSaida = require('../nota_saida_nucleo/regras');
 const codigos = require('../../fiscal/tributacao/codigos');
+const { paraLatin1 } = require('../../../utils/latin1');
 
 /*
  * Regras puras da nota de saída manual (etapa 2 do faturamento de saída, docs/faturamento_saida/02_nota_saida_manual.md).
@@ -150,6 +151,7 @@ function normalizar(corpo = {}) {
 			tipo: inteiro(p && (p.tipo_recebimento || p.tipo_pagamento)),
 			rateio: p && Array.isArray(p.rateio) ? p.rateio : null,
 		})) : null,
+		historicos: lerHistoricos(c.historico_parcelas),
 		observacoes: texto(c.observacoes),
 		dadosAdicionais: texto(c.dados_adicionais),
 		consumidorFinal: ['S', 'N'].includes(texto(c.consumidor_final).toUpperCase()) ? texto(c.consumidor_final).toUpperCase() : '',
@@ -197,6 +199,20 @@ function parcelasDaForma({ total, forma, base, cobrancaFrete = 0, extras = {}, t
 		parcela: i + 1, valor, vencimento: regrasSaida.somarDias(base, entrada + intervalo * i), tipo,
 	}));
 }
+
+/**
+ * Histórico das parcelas (historico_parcelas do corpo): { todas: texto, "1": texto, ... }. O da parcela prevalece sobre o de
+ * todas; sem nenhum, o título fica com as observações da nota. Fica fora de parcelas[] para valer também nas parcelas da
+ * forma de pagamento, sem virarem digitadas (031.19). Pura.
+ */
+const TAMANHO_HISTORICO = 500;
+function lerHistoricos(v) {
+	const r = {};
+	if (!v || typeof v !== 'object' || Array.isArray(v)) return r;
+	for (const [k, t] of Object.entries(v)) if ((k === 'todas' || /^[1-9]\d{0,2}$/.test(k)) && texto(t)) r[k] = paraLatin1(texto(t)).slice(0, TAMANHO_HISTORICO);
+	return r;
+}
+const historicoDaParcela = (historicos, parcela) => (historicos && (historicos[parcela] || historicos.todas)) || '';
 
 /** As parcelas informadas mudam vencimento ou valor das geradas pela forma? Pura. */
 function parcelasAlteradas(informadas, geradas) {
@@ -280,6 +296,7 @@ function parcelasSemTipo(parcelas, receber) {
 }
 
 module.exports = {
+	lerHistoricos, historicoDaParcela,
 	parcelasSemTipo,
 	TIPOS, GERA_CREDITO, CFOPS_DRAWBACK, PERMISSOES, num, inteiro, texto, sn, arred, dataIso, informado, cfopDigitos,
 	normalizar, conferirTransacao, totalDasParcelas, parcelasDaForma, parcelasAlteradas, ratearDesconto,

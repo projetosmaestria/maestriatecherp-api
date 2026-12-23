@@ -15,6 +15,7 @@ const composicaoDespesa = require('../composicao_despesa');
 const dados = require('./dados');
 const regras = require('./regras');
 const regrasNotaDebito = require('../nota_debito_antecipacao/regras');
+const { gruposDigitados } = require('../../fiscal/tributacao/digitados');
 
 /*
  * Conferência da nota de saída manual antes de gravar (e na prévia): decisão 7 da etapa 2 do faturamento de saída.
@@ -192,12 +193,15 @@ async function conferir(n, { req, transaction = null, hoje, notaDebito: pelaAnte
 		if (p.tributos && !complementar && !notaDebito && !sn(tr && tr.TRANSF_IMPOSTOS)) exigir(PERMISSOES.tributos, 'alterar os tributos dos itens da nota');
 		// Nota de débito: sem ICMS e PIS/COFINS, sempre (o que vier da tela é ignorado); IBS/CBS pela regra fiscal
 		const tributos = notaDebito ? regrasNotaDebito.tributosNotaDebito({ origem: cad.ORIGEM, regime: empresa && empresa.REGIME_TRIBUT }) : p.tributos;
-		const digitado = tributos ? tributacaoNota.colunasDigitadas(tributos, rot) : { colunas: null, erros: [] };
+		const porGrupo = tributos && tributos.grupos ? gruposDigitados(tributos, rot) : { grupos: null, erros: [] };
+		erros.push(...porGrupo.erros);
+		if (porGrupo.grupos && porGrupo.grupos.icms) erros.push(...conferirTributosDigitados({ rotulo, cst: `0${porGrupo.grupos.icms.tratamento}`, cfop: 'regra', regime: empresa && empresa.REGIME_TRIBUT }));
+		const digitado = tributos && !tributos.grupos ? tributacaoNota.colunasDigitadas(tributos, rot) : { colunas: null, erros: [] };
 		erros.push(...digitado.erros);
 		if (digitado.colunas) erros.push(...conferirTributosDigitados({ rotulo, cst: digitado.colunas.CST, cfop: p.cfop, regime: empresa && empresa.REGIME_TRIBUT }));
 		if (complementar && !digitado.colunas && !(bruto > 0)) erros.push(`${rotulo}: na complementar, informe o valor ou os impostos a complementar.`);
 		produtos.push({
-			...p, cad, rotulo, bruto, movimenta: !complementar && !notaDebito && movimenta(tr, cad), tributosDigitados: digitado.colunas,
+			...p, cad, rotulo, bruto, movimenta: !complementar && !notaDebito && movimenta(tr, cad), tributosDigitados: digitado.colunas, tributosGrupos: porGrupo.grupos ? tributos : null,
 			cfop: tributacaoNota.cfopComPonto(p.cfop),
 		});
 	}

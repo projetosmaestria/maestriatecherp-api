@@ -342,12 +342,13 @@ const latin1 = (obj) => Object.fromEntries(Object.entries(obj).map(([k, v]) => [
  * @param {object} opcoes.transaction transação do Sequelize (obrigatória para gravar)
  * @param {boolean} [opcoes.espelho] lê e grava nas tabelas do espelho fiscal (cad_nf_espelho, mvto_*_espelho), usado pelo
  *   recálculo do Espelho fiscal; IBS/CBS não têm espelho e ficam de fora
+ * @param {Map} [opcoes.tributosProdutos] ITEM de mvto_produtos → impostos digitados por grupo ({ grupos }); os demais seguem a regra
  * @param {boolean} [opcoes.somenteCalcular] não grava: devolve em `previsto` as colunas que seriam gravadas (itens,
  *   tributos e cabeçalho) para comparar com o que está na nota
  * @returns {Promise<{ total: number, totais: object, avisos: string[], resultado: object }>}
  * @throws {ErroCalculo} 422 com a lista dos problemas do cálculo
  */
-async function gravarTributos(codigo, { transaction, espelho = false, somenteCalcular = false } = {}) {
+async function gravarTributos(codigo, { transaction, espelho = false, somenteCalcular = false, tributosProdutos = null } = {}) {
 	if (!somenteCalcular) conexao(transaction);
 	const sx = espelho ? '_espelho' : '';
 	const T = { nf: `cad_nf${sx}`, produtos: `mvto_produtos${sx}`, servicos: `mvto_servicos${sx}`, tributos: `mvto_tributos${sx}` };
@@ -370,6 +371,9 @@ async function gravarTributos(codigo, { transaction, espelho = false, somenteCal
 		descontoProdutos: produtos.reduce((s, l) => s + num(l.VALOR_DESCONTO), 0),
 		descontoServicos: servicos.reduce((s, l) => s + num(l.VALOR_DESCONTO), 0),
 	};
+
+	// Produtos com impostos digitados por grupo: por cima da regra, no mesmo cálculo
+	if (tributosProdutos) entrada.produtos.forEach((p, i) => { if (!digitados[i] && tributosProdutos.get(p.sequencia)) p.tributos = tributosProdutos.get(p.sequencia); });
 
 	let r = null;
 	if (produtos.length || servicos.length) {
