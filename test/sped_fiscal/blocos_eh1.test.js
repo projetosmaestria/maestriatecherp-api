@@ -107,6 +107,18 @@ describe('E200 a E250 (ST por UF)', () => {
 	});
 });
 
+describe('FCP das saídas na apuração', () => {
+	test('já está nos débitos pelo C190: o C191 não soma de novo e um aviso pede o ajuste', () => {
+		const c191 = (op, st) => ({ REG: 'C191', VL_FCP_OP: op, VL_FCP_ST: st, VL_FCP_RET: '' });
+		const e = blocoE.montar(CTX, [c100({}), c190('5102', 22), c191(2, ''), c190('5401', 0, { VL_ICMS_ST: 10 }), c191('', 1)]);
+		expect(e.registros.find((r) => r.REG === 'E110').VL_TOT_DEBITOS).toBe(22);
+		const texto = e.avisos.map((a) => a.mensagem).join('\n');
+		expect(texto).toMatch(/incluem R\$ 2,00 de FCP/);
+		expect(texto).toMatch(/inclui R\$ 1,00 de FCP de ST/);
+		expect(blocoE.montar(CTX, [c100({ IND_OPER: '0' }), c190('1102', 14), c191(2, '')]).avisos.some((a) => /FCP/.test(a.mensagem))).toBe(false);
+	});
+});
+
 describe('E300 a E316 (DIFAL/FCP)', () => {
 	test('C101: DIFAL e FCP do destino na UF do destinatário (sem trocar pelo FCP próprio); remetente na UF própria', () => {
 		const cd = [
@@ -302,6 +314,19 @@ describe('motor completo', () => {
 		consultas = [];
 		principal.query.mockReset();
 		principal.query.mockImplementation(async (sql, opcoes) => responder(sql, opcoes));
+	});
+
+	test('FCP: C191 no arquivo sem erros do escritor; leiaute antigo no banco (sem o C191) pede o script', async () => {
+		const ctx = { filial: 1, ano: 2026, mes: 9, parametros: PARAMETROS, opcoes: {} };
+		const dados = () => dadosCom([nota({ itens: [item({ VALOR_FCP: 2 })] })]);
+		const r = await motor.gerar({ ...ctx, leiaute: leiaute.doArquivo('020'), dados: dados() });
+		expect(r.erros).toEqual([]);
+		const ls = r.texto.split('\r\n');
+		expect(ls[ls.findIndex((l) => l.startsWith('|C190|')) + 1]).toBe('|C191|2,00|||');
+		expect(ls.find((l) => l.startsWith('|E110|'))).toMatch(/^\|E110\|0,00\|0,00\|0,00\|0,00\|14,00\|/);
+		const antigo = leiaute.doArquivo('020');
+		antigo.registros.delete('C191');
+		await expect(motor.gerar({ ...ctx, leiaute: antigo, dados: dados() })).rejects.toThrow(/C191.*script_sped_leiaute/);
 	});
 
 	test('arquivo com E, H e 1 sem erros; E110 fecha com o C190; 0500 e H010 com a unidade do 0200; só SELECT', async () => {

@@ -50,8 +50,12 @@ async function saldosAnteriores(filial, ano, mes, opcoes) {
 	const ant = await geracao.anterior(filial, ano, mes).catch(() => null);
 	const s = ant && ant.TOTAIS && ant.TOTAIS.saldos;
 	if (!s) return opcoes;
+	// Apurações em separado (1900): o saldo de cada uma entra na mesma, sem perder o que veio nas opções
+	const sub = { ...(opcoes.subApuracoes || {}) };
+	for (const [ind, valor] of Object.entries(s.subApuracoes || {})) sub[ind] = { saldoCredorAnterior: valor, ...(sub[ind] || {}) };
 	return {
 		...opcoes,
+		...(Object.keys(sub).length ? { subApuracoes: sub } : {}),
 		saldoCredorAnterior: opcoes.saldoCredorAnterior ?? s.icms ?? 0,
 		saldosAnteriores: opcoes.saldosAnteriores || { st: s.st || {}, difal: s.difal || {}, fcp: s.fcp || {}, ipi: s.ipi || 0 },
 		_saldosDaGeracao: ant.ID,

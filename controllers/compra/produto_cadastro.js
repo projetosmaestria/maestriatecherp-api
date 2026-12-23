@@ -22,6 +22,7 @@ const loteCadastro = require('./produto_lote');
 const extensoes = require('../../utils/extensoes_produto');
 // Módulos contratados (empresas_liberacao, como o ModuloBool do desktop): autores do produto só com a Editora
 const modulosCliente = require('../../utils/modulos_cliente');
+const { TIPOS_SPED } = require('../../services/sped_fiscal/tipo_item');
 const editoraAtiva = () => modulosCliente.ativo('editora').catch(() => false);
 
 /*
@@ -63,6 +64,8 @@ const CAMPOS = {
 	origem: { coluna: 'ORIGEM', tipo: 'texto', max: 1 },
 	cest: { coluna: 'CEST', tipo: 'texto', max: 7 },
 	cbenef: { coluna: 'CBENEF_PROD', tipo: 'texto', max: 10 },
+	// Tipo do item no SPED Fiscal; vazio (nulo) = pelo tipo do produto
+	tipo_item_sped: { coluna: 'TIPO_ITEM_SPED', tipo: 'opcao', opcoes: Object.fromEntries(Object.entries(TIPOS_SPED).map(([valor, t]) => [valor, t.nome])) },
 	estoque_min: { coluna: 'ESTOQUE_MIN', tipo: 'decimal' },
 	estoque_max: { coluna: 'ESTOQUE_MAX', tipo: 'decimal' },
 	lote_economico: { coluna: 'LOTE_ECONOMICO', tipo: 'decimal' },
@@ -96,7 +99,7 @@ const ROTULOS = {
 	descricao: 'Descrição', descr_reduz: 'Descrição reduzida', tipo: 'Tipo', ativo: 'Situação', grupo: 'Grupo', subgrupo: 'Subgrupo',
 	marca: 'Marca', categoria: 'Categoria', class_fiscal: 'Classificação fiscal (NCM)', num_fabricante: 'Código de barras',
 	num_original: 'Referência', outro_cod: 'Outro código', produto_sem_gtin: 'Sem GTIN na NF-e', origem: 'Origem', cest: 'CEST',
-	cbenef: 'Código de benefício fiscal', estoque_min: 'Estoque mínimo', estoque_max: 'Estoque máximo', lote_economico: 'Lote econômico',
+	cbenef: 'Código de benefício fiscal', tipo_item_sped: 'Tipo no SPED', estoque_min: 'Estoque mínimo', estoque_max: 'Estoque máximo', lote_economico: 'Lote econômico',
 	mov_saldo: 'Movimenta M.P.T. (mercadoria em poder de terceiros)', contr_lote_serie: 'Controla lote/série', prazo_dias_lote_mont: 'Prazo de validade do lote (dias)', peso: 'Peso', cm_cubico: 'Volume (cm³)', volumes: 'Volumes',
 	garantia: 'Garantia (meses)', msg_produto: 'Mensagem ao vender', observacoes: 'Observação 1', observacoes2: 'Observação 2', observacoes3: 'Observação 3',
 	aplicacao: 'Informação', nivel: 'Nível', usar_desc: 'Ativar desconto máximo', descricao_ecommerce: 'Descrição para e-commerce',
@@ -425,6 +428,9 @@ async function montarProduto(body, atual = null, transaction, regras = null) {
 			let v = texto(valor);
 			if (v.length > c.max) problemas.push(`${rotuloDe(nome)}: até ${c.max} caracteres`);
 			dados[nome] = v;
+		} else if (c.tipo === 'opcao') {
+			dados[nome] = texto(valor) || null;
+			if (dados[nome] && !c.opcoes[dados[nome]]) problemas.push(`${rotuloDe(nome)}: opção inválida`);
 		} else if (c.tipo === 'sn') {
 			dados[nome] = ['S', 'N'].includes(valor) ? valor : c.padrao;
 		} else {
@@ -605,7 +611,7 @@ function paraLog(produto) {
 	const p = {};
 	Object.keys(CAMPOS).forEach((campo) => {
 		const c = CAMPOS[campo];
-		p[campo] = c.tipo === 'sn' ? (produto[campo] === 'S' ? 'Sim' : 'Não') : produto[campo];
+		p[campo] = c.tipo === 'sn' ? (produto[campo] === 'S' ? 'Sim' : 'Não') : c.tipo === 'opcao' ? c.opcoes[produto[campo]] || '' : produto[campo];
 	});
 	p.ativo = produto.ativo === 'N' ? 'Inativo' : 'Ativo';
 	p.tipo = nomeTipo(produto.tipo);

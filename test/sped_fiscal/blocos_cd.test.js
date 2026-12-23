@@ -251,6 +251,61 @@ describe('C110/C113, C120, C176, C195/C197', () => {
 	});
 });
 
+describe('FCP no C100, C170, C190 e C191', () => {
+	const RJ = { empresa: { ESTADO: 'RJ', REGIME_TRIBUT: 'N', LUCRO: 'R' } };
+	const venda = (x = {}, it = {}) => nota({ ORIGEM: 'P', ENT_SAI: 'S', CLI_FOR: 'C', ESTADO_CLI_FOR: 'RJ', CFOP: '5.102', CONSUMIDOR_FINAL: 'S', CONTRIB: 'N', ...x,
+		itens: [item({ CFOP: '5.102', ALIQ_ICMS: 20, VALOR_ICMS: 20, VALOR_FCP: 2, ...it })] });
+
+	test('entrada com crédito: FCP e FCP-ST somados em todos os níveis; o C191 vem logo depois do C190', () => {
+		const r = montarC([nota({ itens: [item({ CST: '010', VALOR_FCP: 2, BASE_SUBST: 150, ALIQ_SUBST: 18, VALOR_SUBST: 9, VALOR_FCPST: 1 }), item({ ITEM: 2 })] })]);
+		expect(regs(r, 'C100')[0]).toMatchObject({ VL_ICMS: 26, VL_ICMS_ST: 10, VL_DOC: 210 });
+		expect(regs(r, 'C170')[0]).toMatchObject({ VL_ICMS: 14, ALIQ_ICMS: 12, VL_ICMS_ST: 10 });
+		expect(regs(r, 'C190').map((x) => [x.CST_ICMS, x.VL_ICMS, x.VL_ICMS_ST])).toEqual([['000', 12, 0], ['010', 14, 10]]);
+		expect(r.registros.map((x) => x.REG).slice(-3)).toEqual(['C190', 'C190', 'C191']);
+		expect(regs(r, 'C191')).toEqual([{ REG: 'C191', VL_FCP_OP: 2, VL_FCP_ST: 1, VL_FCP_RET: '' }]);
+	});
+
+	test('entrada sem crédito: FCP zerado junto com o ICMS, sem C191', () => {
+		const r = montarC([nota({ itens: [item({ VALOR_FCP: 2, CREDITAR_ICMS: 'N' })] })]);
+		expect(regs(r, 'C190')[0]).toMatchObject({ VL_ICMS: 0, ALIQ_ICMS: 0 });
+		expect(regs(r, 'C191')).toHaveLength(0);
+		const regime = montarC([nota({ itens: [item({ CFOP: '1.403', VALOR_FCP: 2 })] })], { regimeST: true });
+		expect(regs(regime, 'C190')[0].VL_ICMS).toBe(0);
+	});
+
+	test('nota própria: interna soma; destino (EC 87/15), SC, CSOSN e item com ST ficam fora', () => {
+		const icms = (n1, extra = RJ) => { const r = montarC([n1], {}, extra); return { icms: regs(r, 'C190')[0].VL_ICMS, c191: regs(r, 'C191').length, r }; };
+		expect(icms(venda())).toMatchObject({ icms: 22, c191: 1 });
+		expect(icms(venda({ MODELO: '65' }))).toMatchObject({ icms: 22, c191: 1 });
+		expect(icms(venda({ CFOP: '6.108', ESTADO_CLI_FOR: 'MG' }, { CFOP: '6.108' }))).toMatchObject({ icms: 20, c191: 0 });
+		expect(icms(venda({ CFOP: '6.102', CONTRIB: 'S' }, { CFOP: '6.102' }))).toMatchObject({ icms: 22, c191: 1 });
+		expect(icms(venda(), { empresa: { ESTADO: 'SC' } })).toMatchObject({ icms: 20, c191: 0 });
+		expect(icms(venda({}, { CST: '0102', VALOR_ICMS: 0, BASE_ICMS: 0 }))).toMatchObject({ icms: 0, c191: 0 });
+		const comSt = icms(venda({ CFOP: '6.401', CONTRIB: 'S' }, { CFOP: '6.401', CST: '010', BASE_SUBST: 150, VALOR_SUBST: 9 }));
+		expect(comSt).toMatchObject({ icms: 20, c191: 0 });
+		expect(comSt.r.avisos.some((a) => /FCP de R\$ 2,00 num item com ST/.test(a.mensagem))).toBe(true);
+	});
+
+	test('saída: CST sem ICMS ou sem ST não leva FCP', () => {
+		const isenta = montarC([venda({}, { CST: '040' })], {}, RJ);
+		expect(regs(isenta, 'C190')[0]).toMatchObject({ VL_ICMS: 0, VL_ICMS_ST: 0 });
+		const semSt = montarC([venda({}, { VALOR_FCP: 0, VALOR_FCPST: 3 })], {}, RJ);
+		expect(regs(semSt, 'C190')[0].VL_ICMS_ST).toBe(0);
+		expect(regs(semSt, 'C191')).toHaveLength(0);
+	});
+
+	test('nota sem itens usa o FCP do cabeçalho; modelo 01 não tem C191', () => {
+		const cab = { TOTAL_NF: 100, BASE_ICMS: 100, VALOR_ICMS: 12, VALOR_FCP: 2 };
+		const r = montarC([nota(cab)]);
+		expect(regs(r, 'C100')[0].VL_ICMS).toBe(14);
+		expect(regs(r, 'C190')[0]).toMatchObject({ VL_ICMS: 14, ALIQ_ICMS: 12 });
+		expect(regs(r, 'C191')).toHaveLength(1);
+		const papel = montarC([nota({ MODELO: '01', CHAVE_NFE: '', itens: [item({ VALOR_FCP: 2 })] })], { notasServico: true });
+		expect(regs(papel, 'C190')[0].VL_ICMS).toBe(14);
+		expect(regs(papel, 'C191')).toHaveLength(0);
+	});
+});
+
 describe('C500, C590 e C591', () => {
 	test('conta de energia (06) lançada como serviço, com a regra de crédito; NF3e (66) com C591 próprio e de ST', () => {
 		const energia = nota({ CODIGO: 20, MODELO: '06', CHAVE_NFE: '', SERIE_CADASTRO: 'U', CFOP: '1.252', TRAT_TRIBUT: '000', PIS_DEST: 5, COFINS_DEST: 20,
@@ -263,7 +318,7 @@ describe('C500, C590 e C591', () => {
 		const chave66 = '41260911222333000181660010000012341000012345';
 		const nf3e = montarC([nota({ CODIGO: 21, MODELO: '66', CHAVE_NFE: chave66, CFOP: '1.252', itens: [item({ CFOP: '1.252', VALOR_FCP: 2, VALOR_FCPST: 1, CREDITAR_ICMSST: 'N' })] })]);
 		expect(regs(nf3e, 'C500')[0]).toMatchObject({ COD_MOD: '66', SER: '001', CHV_DOCE: chave66, FIN_DOCE: '1' });
-		expect(regs(nf3e, 'C591')).toEqual([{ REG: 'C591', VL_FCP_OP: 2, VL_FCP_ST: 0 }]);
+		expect(regs(nf3e, 'C591')).toEqual([{ REG: 'C591', VL_FCP_OP: 2, VL_FCP_ST: '' }]);
 		expect(regs(montarC([nota({ CODIGO: 22, MODELO: '06', ENT_SAI: 'S', CFOP: '5.252' })]), 'C500')).toHaveLength(0);
 	});
 });
