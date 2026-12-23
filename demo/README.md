@@ -250,6 +250,11 @@ uso e consumo sem crédito e com o CFOP fora da transação, com aviso) e quatro
 original do mês gerada pela API e marcada como transmitida (recibo fictício) e um substituto concluído. Reexecutável (não
 duplica). Sozinho, com a API demo no ar: `node demo/dados/sped_fiscal.js` (`DEMO_API` para outra porta).
 
+**SPED PIS/COFINS** (`demo/dados/sped_contribuicoes.js`, depois do SPED Fiscal; `docs/sped_contribuicoes/04_tela.md`): outra pessoa
+jurídica, "Metalúrgica Exemplo" (empresas 31 e 32, lucro real), porque o arquivo junta as empresas da mesma raiz do CNPJ e as
+de 1 a 22 têm regimes diferentes. Dois meses de notas, contas, naturezas, saldo inicial e lançamentos; o primeiro mês sai
+transmitido e o mês passado fica pronto para gerar.
+
 **SAX PDV** (`demo/dados/pdv.js`; frente de caixa do SAX Separação): transação 52 "Venda a consumidor no PDV (NFC-e)" com
 CFOP 5.102, ICMS 19,5 % e PIS/COFINS só para ela; a empresa 1 emitindo NFC-e pelo SysNF simulado (`demo/sysnf_simulado.js`,
 porta 3049, subido por `subir.sh`) e com a venda sem conexão ligada; estações `CAIXA-TESTE-01` (NFC-e, série 2, venda

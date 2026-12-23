@@ -70,7 +70,7 @@ async function verificar(ctx, r) {
 	}
 	for (const b of r.bloqueios) bloqueios.add(b.reg, b.mensagem, b.chave);
 	if (r.resumo.fretesSemCredito.length) {
-		avisos.add('D100', `${r.resumo.fretesSemCredito.length} conhecimento(s) de frete sem PIS/COFINS na nota ficaram de fora: marque os que dão direito a crédito.`);
+		avisos.add('D100', `${r.resumo.fretesSemCredito.length === 1 ? '1 frete sem PIS/COFINS na nota ficou' : `${r.resumo.fretesSemCredito.length} fretes sem PIS/COFINS na nota ficaram`} de fora. Marque os que dão direito a crédito.`);
 	}
 
 	// 4. erros do escritor (o arquivo não passaria no validador)

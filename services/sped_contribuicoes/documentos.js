@@ -95,9 +95,9 @@ function separar(est, ctx) {
 		if (!itens.some((i) => i.tipo !== 'NEUTRO')) {
 			if (MODELOS_D100.includes(nota.MODELO) && nota.ENT_SAI === 'E' && regime !== regras.REGIME.CUMULATIVO) {
 				const marcado = (opcoes.fretes || {})[nota.CODIGO];
-				if (marcado) { grupos.D100.push({ nota, ident, itens: [itemFrete(nota, marcado, ident)] }); continue; }
-				resumo.fretesSemCredito.push({ codigo: Number(nota.CODIGO), filial: Number(empresa.FILIAL), numero: Number(nota.NUMERO_NF), data: isoData(nota.DATA_SAIDA_ENTRADA),
+				(marcado ? resumo.fretesMarcados : resumo.fretesSemCredito).push({ codigo: Number(nota.CODIGO), filial: Number(empresa.FILIAL), numero: Number(nota.NUMERO_NF), data: isoData(nota.DATA_SAIDA_ENTRADA),
 					participante: `${nota.CLI_FOR}${nota.CODIGO_CLI_FOR}`, cfop: primeiroCfop(nota), total: r2(nota.TOTAL_NF), icms: r2(nota.VALOR_ICMS) });
+				if (marcado) { grupos.D100.push({ nota, ident, itens: [itemFrete(nota, marcado, ident)] }); continue; }
 				fora('frete sem PIS/COFINS');
 				continue;
 			}
