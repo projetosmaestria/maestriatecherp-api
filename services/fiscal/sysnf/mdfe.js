@@ -22,7 +22,7 @@ const { ErroDocumento, traduzir } = require('./erros');
  *   - o código numérico é sorteado aqui e a chave é gravada junto com a trava: sem resposta nenhuma (rede, queda do
  *     servidor), a chave a consultar já está no banco;
  *   - o protocolo gravado é sempre o da autorização: o do encerramento ou do cancelamento nunca o substitui.
- * Encerrar, encerrar por XML e cancelar ficam em mdfe_eventos.js.
+ * Encerrar, encerrar por XML e cancelar ficam em mdfe_eventos.js; recuperar o XML, em mdfe_recuperar.js; e os em aberto, em mdfe_abertos.js.
  */
 
 const PRI = () => bancoEmpresa.banco('principal');
@@ -52,7 +52,7 @@ const SEM_ENVIO_5XX = {
 };
 const SEM_CHAVE = 'O MDF-e não tem a chave de acesso: ainda não foi transmitido.';
 
-/** O que a tela pode oferecer para o MDF-e: { pode_transmitir, pode_consultar_sefaz, pode_damdfe, pode_encerrar, pode_cancelar }. Puro. */
+/** O que a tela pode oferecer para o MDF-e: { pode_transmitir, pode_consultar_sefaz, pode_damdfe, pode_encerrar, pode_cancelar, pode_recuperar_xml }. Puro. */
 function acoes({ situacao, cancelada, chave, protocolo }) {
 	const s = cancelada === true || texto(cancelada) === 'S' ? 'C' : texto(situacao) || 'N';
 	const comChave = chaveValida(chave);
@@ -62,6 +62,7 @@ function acoes({ situacao, cancelada, chave, protocolo }) {
 		pode_damdfe: comChave && ['A', 'E', 'C'].includes(s),
 		pode_encerrar: comChave && s === 'A',
 		pode_cancelar: comChave && s === 'A',
+		pode_recuperar_xml: comChave && ['A', 'E', 'C'].includes(s),
 	};
 }
 
@@ -471,7 +472,7 @@ async function consultarNaSefaz(config, chave, ambiente, opcoes) {
 	const deEvento = new Set(eventos.map((x) => so(x.protocolo)).filter(Boolean));
 	const protocolo = [so(sefaz.protocolo), protocoloDe(d)].find((p) => p && !deEvento.has(p)) || '';
 	return {
-		situacao, cstat, protocolo, digest: texto(sefaz.digest_value || d.digest_value), motivo: texto(sefaz.xMotivo || sefaz.mensagem || d.mensagem), recebidoEm: sefaz.data_autorizacao || d.data_autorizacao,
+		situacao, cstat, protocolo, digest_sefaz: texto(sefaz.digest_value), protocolo_xml: texto(sefaz.prot_mdfe_xml), digest: texto(sefaz.digest_value || d.digest_value), motivo: texto(sefaz.xMotivo || sefaz.mensagem || d.mensagem), recebidoEm: sefaz.data_autorizacao || d.data_autorizacao,
 		encerramento: evento(EVENTO.encerramento), cancelamento: evento(EVENTO.cancelamento),
 	};
 }
@@ -630,6 +631,7 @@ module.exports = {
 	SITUACOES, acoes, previa, emitir, consultar, damdfe, usaSysnf,
 	// internos expostos para teste
 	carregarDados, sortearCodigo,
-	// usados pelos eventos (mdfe_eventos.js)
+	// usados por mdfe_eventos.js, mdfe_recuperar.js e mdfe_abertos.js
 	lerCabecalho, lerXml, ambienteDoMdfe, exigirConfiguracao, atualizar, protocoloDoXml, gravarXmlCancelamento, dataHora,
+	lerAmbiente, consultarNaSefaz, gravarXml, xmlAscii,
 };
