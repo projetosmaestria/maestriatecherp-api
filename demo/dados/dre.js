@@ -5,6 +5,8 @@
 //   - base do % marcada no "DRE gerencial mensal";
 //   - variável "Pró-labore" em uso (exclusão bloqueada com 409) e "Bonificações concedidas" sem uso (pode excluir);
 //   - títulos pagos/recebidos com juros e desconto (valor pago diferente do valor: regime de caixa);
+//   - títulos pagos com multa (só no valor pago, como a baixa grava) e o modelo "DRE com resultado financeiro", com as
+//     variáveis de juros, multas e descontos. Precisa de scripts_banco/script_dre_variaveis_juros_multas.sql;
 //   - uma nota de devolução de venda com itens de produto (abatida do CMV);
 //   - Juliana (colaboradora 4, liberada só na empresa 1) com acesso ao DRE (149.01), para o filtro de empresas;
 //   - modelo "DRE por obra (projetos)" com filtros padrão (empresas 1 e 2, projetos 1 a 3, centros de custo Loja e
@@ -17,6 +19,7 @@ const NOME_MODELO = 'DRE com variáveis digitadas';
 const NOME_MODELO_FILTROS = 'DRE por obra (projetos)';
 const NOME_MODELO_VARIAS = 'DRE com várias variáveis no bloco';
 const NOME_MODELO_MISTO = 'DRE com blocos mistos';
+const NOME_MODELO_FINANCEIRO = 'DRE com resultado financeiro';
 const mes = (deslocamento) => {
   const d = new Date();
   d.setDate(1);
@@ -185,6 +188,37 @@ async function gerar(ctx) {
   const [jaTem] = await u.sql(`SELECT COUNT(*) qtd FROM ${T('financeiro', 'ct_pagar')} WHERE DESCONTO > 0 AND VALOR_PAGO > 0 AND VALOR_PAGO <> VALOR`);
   const titulos = jaTem.qtd ? 0 : (await ajustar('ct_pagar', true)) + (await ajustar('ct_receb', true));
 
+  // Títulos pagos com multa nos 3 últimos meses fechados: a baixa soma a multa no valor pago, sem gravar VALOR_MULTA
+  const [jaMulta] = await u.sql(`SELECT COUNT(*) qtd FROM ${T('financeiro', 'ct_pagar')} WHERE VALOR_PAGO > VALOR + IFNULL(JUROS, 0) - IFNULL(DESCONTO, 0) + 0.01`);
+  let multas = 0;
+  if (!jaMulta.qtd) {
+    for (const d of [-3, -2, -1]) {
+      const r = await u.sql(`UPDATE ${T('financeiro', 'ct_pagar')} SET VALOR_PAGO = ROUND(VALOR * 1.02, 2)
+        WHERE DATA_PGTO > '1900-01-01' AND LEFT(VENCIMENTO, 7) = ? AND VALOR_PAGO = VALOR AND VALOR > 1000 AND IFNULL(JUROS, 0) = 0 AND IFNULL(DESCONTO, 0) = 0 ORDER BY CODIGO LIMIT 2`, [mes(d)]);
+      multas += r.affectedRows || 0;
+    }
+  }
+
+  // Modelo com o resultado financeiro calculado pelo sistema (juros, multas e descontos dos títulos)
+  const [jaFinanceiro] = await u.sql(`SELECT CODIGO codigo FROM ${T('financeiro', 'dre_modelo')} WHERE NOME = ?`, [NOME_MODELO_FINANCEIRO]);
+  const doTitulo = {};
+  for (const i of ['juros_recebidos', 'multas_recebidas', 'desconto_recebido', 'juros_pagos', 'multas_pagas', 'desconto_concedido']) doTitulo[i] = await variavel(i);
+  if (Object.values(doTitulo).some((v) => !v)) {
+    ctx.avisos.push('DRE: variáveis de juros, multas e descontos ausentes — aplique scripts_banco/script_dre_variaveis_juros_multas.sql no demo');
+  } else if (!jaFinanceiro) {
+    const somar = (...ids) => ids.map((i) => ({ variavel_id: doTitulo[i].codigo, operador: '+' }));
+    const blocos = [
+      { nome: 'Receita bruta de vendas', tipo: 'contas', sinal: '+', destaque: true, base_percentual: true, contas: await planosDe('01.01') },
+      { nome: 'Despesas com pessoal', tipo: 'contas', sinal: '-', contas: await planosDe('03.01') },
+      { nome: 'Despesas administrativas', tipo: 'contas', sinal: '-', contas: await planosDe('03.02') },
+      { nome: 'Resultado operacional', tipo: 'formula', sinal: '+', destaque: true, formula: [{ bloco_ordem: 1, operador: '+' }, { bloco_ordem: 2, operador: '-' }, { bloco_ordem: 3, operador: '-' }] },
+      { nome: 'Receitas financeiras', tipo: 'variavel', sinal: '+', variaveis: somar('juros_recebidos', 'multas_recebidas', 'desconto_recebido') },
+      { nome: 'Despesas financeiras', tipo: 'variavel', sinal: '-', variaveis: somar('juros_pagos', 'multas_pagas', 'desconto_concedido') },
+      { nome: 'Resultado do período', tipo: 'formula', sinal: '+', destaque: true, formula: [{ bloco_ordem: 4, operador: '+' }, { bloco_ordem: 5, operador: '+' }, { bloco_ordem: 6, operador: '-' }] },
+    ];
+    await u.api('POST', '/dre_modelo', { nome: NOME_MODELO_FINANCEIRO, descricao: 'Juros, multas e descontos dos títulos calculados pelo sistema', ativo: 'S', blocos: blocos.map((b, i) => ({ ordem: i + 1, ...b })) }, { tolerar: true });
+  }
+
   // Devolução de venda (transação de devolução do lado de entrada) com itens de produto: abatida do CMV
   let devolucao = 0;
   const [tx] = await u.sql(`SELECT FILIAL filial, CODIGO codigo FROM ${T('principal', 'transacoes')} WHERE TIPO = 'D' AND ENT_SAI = 'E' AND ATIVA = 'S' ORDER BY FILIAL, CODIGO LIMIT 1`);
@@ -213,7 +247,7 @@ async function gerar(ctx) {
   await u.sql(`INSERT INTO ${T('principal', 'permissoes')} (VENDEDOR, OPCOES) SELECT 4, '149.01' FROM DUAL
     WHERE NOT EXISTS (SELECT 1 FROM ${T('principal', 'permissoes')} WHERE VENDEDOR = 4 AND OPCOES = '149.01')`);
 
-  Object.assign(ctx.contagem, { 'DRE: modelo com filtros padrão': comFiltros, 'DRE: valores digitados': valores, 'DRE: títulos com juros/desconto': titulos, 'DRE: devoluções de venda': devolucao });
+  Object.assign(ctx.contagem, { 'DRE: modelo com filtros padrão': comFiltros, 'DRE: valores digitados': valores, 'DRE: títulos com juros/desconto': titulos, 'DRE: títulos pagos com multa': multas, 'DRE: devoluções de venda': devolucao });
 }
 
 module.exports = { gerar };

@@ -1,0 +1,9 @@
+{
+  "titulo": "Séries: inutilizar a numeração da NF-e e da NFC-e",
+  "descricao": "Agora dá para inutilizar na SEFAZ os números da NF-e e da NFC-e que ficaram sem nota, direto no SAX Web.\nA janela mostra os números sem nota e os já inutilizados. Escolha a faixa inteira ou só uma parte, escreva a justificativa e confirme. Depois de enviado à SEFAZ, não dá para desfazer.\nO XML da inutilização fica guardado e pode ser baixado na mesma janela.\nA empresa precisa ter o SysNF ativo. É preciso também a permissão \"Inutilizar numeração\", em 037 - Séries.\nOnde fica: Venda e Faturamento > Regras de tributação > Séries, no menu ao lado de cada série.",
+  "modulo": 1,
+  "data_inicio": "2026-12-23",
+  "data_fim": "2027-01-22",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-cadastro-de-series/",
+  "imagens": ["1.png", "2.png"]
+}
