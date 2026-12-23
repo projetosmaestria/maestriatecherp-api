@@ -1,5 +1,6 @@
 const { OPCOES_PADRAO } = require('./blocoC');
 const blocoH = require('./blocoH');
+const { DOCUMENTOS, CONHECIMENTOS } = require('./bloco1_informados');
 
 /*
  * SPED Fiscal: catálogo das opções da tela "Gerar SPED Fiscal" (etapa 3), devolvido por GET /contabil_sped_fiscal/opcoes
@@ -10,7 +11,8 @@ const blocoH = require('./blocoH');
  * Tipos: sn (marcar), lista (valores em `valores`), numero, texto, inventario (escolha de um inventário encerrado),
  * contador (dados do contador, opcional: sem eles vale o cadastro da empresa), ajustes (lista de { codigo, descricao,
  * valor }), ufs (lista de siglas), documentos_papel (lista de { codDisp, modelo, serie, numAut }), ajustes_ipi (lista de
- * { indAj: '0' débito | '1' crédito, codigo (3 algarismos), descricao, valor }).
+ * { indAj: '0' débito | '1' crédito, codigo (3 algarismos), descricao, valor }), exportacoes e valores_agregados (listas do
+ * bloco 1: campos em bloco1_informados.js).
  */
 
 const PERFIS = [{ valor: 'A', texto: 'A - completo' }, { valor: 'B', texto: 'B - simplificado' }, { valor: 'C', texto: 'C - simplificado (só valores)' }];
@@ -82,6 +84,10 @@ function catalogo() {
 			explicacao: 'Só nos motivos 02 a 05: CST usado nos itens sem nota no período.' },
 		{ grupo: 'Inventário', chave: 'aliquotaInterna', rotulo: 'Alíquota interna do ICMS (%)', tipo: 'numero', depende: 'inventario',
 			explicacao: 'Só nos motivos 02 a 05: calcula o ICMS dos itens tributados do inventário.' },
+		{ grupo: 'Exportação', chave: 'exportacoes', rotulo: 'Exportações averbadas no mês', tipo: 'exportacoes', documentos: DOCUMENTOS, conhecimentos: CONHECIMENTOS,
+			explicacao: 'Uma linha para cada DU-E com a averbação concluída no mês, com as notas de exportação ligadas a ela (1100/1105). A nota pode ser de um mês anterior.' },
+		{ grupo: 'Valor agregado por município', chave: 'valoresAgregados', rotulo: 'Valores por município', tipo: 'valores_agregados',
+			explicacao: 'Só para a atividade e o estado que pedem o registro 1400, usado no índice de participação dos municípios. O contador informa o código do item, o município e o valor do mês.' },
 		{ grupo: 'Outras informações', chave: 'documentosPapel', rotulo: 'Documentos fiscais em formulário (papel)', tipo: 'documentos_papel',
 			explicacao: 'Notas emitidas em formulário ou impressor autônomo (1700/1710). Notas eletrônicas não entram aqui.' },
 		{ grupo: 'Contador', chave: 'contador', rotulo: 'Contador', tipo: 'contador',
@@ -89,8 +95,11 @@ function catalogo() {
 	];
 }
 
-/** Valores iniciais das opções (motor + parâmetros da empresa). */
-function padroes(parametros = {}) {
+// Informações digitadas para o mês: voltam preenchidas ao gerar o mesmo período de novo
+const DO_PERIODO = ['exportacoes', 'valoresAgregados'];
+
+/** Valores iniciais das opções (motor + parâmetros da empresa + o que foi digitado no último arquivo do período). */
+function padroes(parametros = {}, ultimas = null) {
 	return {
 		...OPCOES_PADRAO,
 		perfil: ['A', 'B', 'C'].includes(String(parametros.perfil || '').toUpperCase()) ? String(parametros.perfil).toUpperCase() : 'A',
@@ -100,7 +109,8 @@ function padroes(parametros = {}) {
 		contaInventario: parametros.contaInventario || null,
 		inventario: null,
 		inventarioSt: null,
-		ajustesApuracao: [], informacoesAdicionais: [], ajustesSt: [], ufsSubstituto: [], ajustesDifal: [], ajustesIpi: [], documentosPapel: [],
+		ajustesApuracao: [], informacoesAdicionais: [], ajustesSt: [], ufsSubstituto: [], ajustesDifal: [], ajustesIpi: [], documentosPapel: [], exportacoes: [], valoresAgregados: [],
+		...Object.fromEntries(DO_PERIODO.filter((k) => Array.isArray(ultimas && ultimas[k])).map((k) => [k, ultimas[k]])),
 	};
 }
 

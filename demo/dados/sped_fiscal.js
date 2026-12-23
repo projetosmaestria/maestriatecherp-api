@@ -7,10 +7,13 @@
 //     cabeçalho recebem o CFOP do primeiro item, no faturamento e no espelho (para não criar diferença no espelho);
 //   - regras de crédito pela API (compra para revenda credita só o ICMS, devolução credita ICMS e ST, uso e
 //     consumo sem crédito; uma alterada, com histórico) e indicadores de benefício pela API (um alterado);
+//   - uma nota de exportação (cliente dos Estados Unidos, para a DU-E do 1100) e uma conta de energia modelo 06 com a classe
+//     de consumo e o tipo de ligação nos parâmetros da empresa;
 //   - gerações pela API: a original do mês, marcada como transmitida, e um substituto concluído.
 // Reexecutável: o que já existe não é gravado de novo (as regras e os indicadores repetidos voltam 409 e são
 // ignorados; com o mês já transmitido e o substituto concluído, não gera outra vez).
 const u = require('./util');
+const { nota, copiar } = require('./ressarcimento_st');
 
 function mesPassado() {
   const [ano, mes] = u.dia(0).split('-').map(Number);
@@ -129,6 +132,47 @@ async function beneficios(ctx) {
   ctx.contagem['Indicadores de benefício do SPED Fiscal'] = (total && total.total) || 0;
 }
 
+/** Nota de exportação e conta de energia do mês, fictícias, sincronizadas no espelho. */
+async function exportacaoEnergia(ctx, ano, mes) {
+  const P = (t) => u.T('principal', t);
+  const C = (t) => u.T('publico', t);
+  const dia = (d) => `${ano}-${String(mes).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  const [modelo] = await u.sql(`SELECT N.CODIGO FROM ${P('cad_nf')} N JOIN ${P('mvto_produtos')} M ON M.CHAVE_MVTO = N.CODIGO AND M.ITEM = 1 AND M.TIPO = 'F'
+    WHERE N.FILIAL = 1 AND N.TRANSACAO = 3 AND N.SITUACAO_NFE = 'A' ORDER BY N.CODIGO LIMIT 1`);
+  if (!modelo) { ctx.avisos.push('SPED Fiscal: falta a venda para fora do estado, modelo da nota de exportação.'); return; }
+  const NOME = 'Harbor Tools Example Inc.';
+  let [cliente] = await u.sql(`SELECT CODIGO FROM ${C('cad_clie')} WHERE NOME = ?`, [NOME]);
+  if (!cliente) {
+    await copiar('publico', 'cad_clie', 'CODIGO = 2', { NOME, APELIDO: 'Harbor Tools', CPF: '', RG: '', ENDERECO: 'Example Avenue', NUMERO: '100', BAIRRO: 'Downtown', CEP: '00000-000', CIDADE: 'Exterior', ESTADO: 'EX',
+      COD_CIDADE_IBGE: 9999999, PAIS: '2496', TELEFONE_COM: '', EMAIL: 'contact@example.com', EMAIL_FISCAL: '', CONTRIB: 'N', ESTRANGEIRO: 'S', HELENA_ID: null,
+      ENDERECO_E: '', NUMERO_E: '', COMPLEMENTO_E: '', BAIRRO_E: '', CIDADE_E: '', ESTADO_E: '', CEP_E: '00000-000' }, 'CODIGO');
+    [cliente] = await u.sql(`SELECT CODIGO FROM ${C('cad_clie')} WHERE NOME = ?`, [NOME]);
+  }
+  const [empresa] = await u.sql(`SELECT CNPJ FROM ${P('empresas')} WHERE FILIAL = 1`);
+  const cnpj = String(empresa.CNPJ).replace(/\D/g, '').padStart(14, '0').slice(-14);
+  const produtos = await u.sql(`SELECT CODIGO FROM ${C('cad_prod')} WHERE CODIGO IN (1, 2) ORDER BY CODIGO`);
+  await nota({ modelo: modelo.CODIGO, transacao: 3, numero: 64001, data: dia(5), cnpj, cabecalho: { CODIGO_CLI_FOR: cliente.CODIGO, ESTADO_CLI_FOR: 'EX', OBSERVACOES: 'Demo exportação' },
+    itens: produtos.map((p, i) => ({ produto: p.CODIGO, quantidade: 40 - i * 15, preco: 180, total: (40 - i * 15) * 180, cst: '041', cfop: '7.102', base: 0, icms: 0, baseSt: 0, st: 0 })) });
+
+  // Conta de energia: série própria, modelo 06, só o cabeçalho (o valor vai como serviço, igual ao lançamento do desktop)
+  let [serie] = await u.sql(`SELECT CODIGO FROM ${P('series')} WHERE FILIAL = 1 AND MODELO = '06'`);
+  if (!serie) {
+    await copiar('principal', 'series', 'FILIAL = 1 AND CODIGO = 33', { NOME: 'EG', SERIE: 'U', MODELO: '06', MOD_SINTEGRA: '06' }, 'CODIGO');
+    [serie] = await u.sql(`SELECT CODIGO FROM ${P('series')} WHERE FILIAL = 1 AND MODELO = '06'`);
+  }
+  const [ja] = await u.sql(`SELECT CODIGO FROM ${P('cad_nf')} WHERE FILIAL = 1 AND SERIE = ? AND NUMERO_NF = 7001`, [serie.CODIGO]);
+  if (!ja) {
+    const [{ prox }] = await u.sql(`SELECT MAX(CODIGO) + 1 prox FROM ${P('cad_nf')}`);
+    await copiar('principal', 'cad_nf', `CODIGO = ${modelo.CODIGO}`, { CODIGO: prox, NUMERO_NF: 7001, SERIE: serie.CODIGO, CHAVE_NFE: '', TRANSACAO: 9, CLI_FOR: 'F', CODIGO_CLI_FOR: 22, ESTADO_CLI_FOR: 'PR', CFOP: '1.253', TRAT_TRIBUT: '90',
+      SITUACAO_NFE: 'N', CANCELADA: 'N', DATA_EMISSAO: dia(10), DATA_SAIDA_ENTRADA: dia(12), DATA_CADASTRO: `${dia(12)} 08:00:00`, BASE_ICMS: 0, VALOR_ICMS: 0, BASE_ICMS_SUB: 0, VALOR_ICMS_SUB: 0,
+      TOTAL_PRODUTOS: 0, TOTAL_SERVICOS: 1864.37, TOTAL_NF: 1864.37, VALOR_FRETE: 0, DESC_PROD: 0, OBSERVACOES: 'Demo conta de energia' });
+  }
+  const [col] = await u.sql(`SELECT COUNT(*) n FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'empresa_parametros' AND COLUMN_NAME = 'sped_energia_classe'`, [`${u.PREFIXO}_principal`]);
+  if (Number(col.n)) await u.sql(`UPDATE ${P('empresa_parametros')} SET sped_energia_classe = 'COMERCIAL', sped_energia_ligacao = 'TRIFASICO' WHERE empresa_id = 1`);
+  else ctx.avisos.push('SPED Fiscal: empresa_parametros sem a classe da energia (rode scripts_banco/script_sped_energia.sql).');
+  await u.api('POST', '/contabil_espelho_fiscal/sincronizar', { filiais: [1], mes: `${ano}-${String(mes).padStart(2, '0')}` }, { tolerar: true });
+}
+
 async function geracoes(ctx, ano, mes) {
   if (!(await u.existeTabela('principal', 'sped_geracao'))) {
     ctx.avisos.push('SPED Fiscal: sem a tabela sped_geracao (rode scripts_banco/script_sped_geracao.sql).');
@@ -166,6 +210,7 @@ async function gerar(ctx) {
     if (!(await u.existeTabela('principal', tabela))) { ctx.avisos.push(`SPED Fiscal: o banco demo não tem a tabela ${tabela}.`); return; }
   }
   const { ano, mes } = mesPassado();
+  await exportacaoEnergia(ctx, ano, mes);
   await cadastros(ctx, ano, mes);
   await creditos(ctx);
   await beneficios(ctx);

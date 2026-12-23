@@ -166,4 +166,4 @@ if (require.main === module) {
   })().then(() => u.fechar()).catch(async (e) => { console.error(e); await u.fechar(); process.exit(1); });
 }
 
-module.exports = { gerar };
+module.exports = { gerar, nota, copiar };

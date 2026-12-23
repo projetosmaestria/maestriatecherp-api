@@ -30,8 +30,9 @@ const ressarcimentoSt = require('./ressarcimentoSt');
  *   finalidade, perfil, apuracaoIpi, clasEstabInd, contador, notasServico, regimeST, gerarC176, gerarC101, gerarC120,
  *   documentosReferenciados, creditoPresumido, denegadas, informarPisCofins, saldoCredorAnterior, saldosAnteriores,
  *   ajustesApuracao, informacoesAdicionais, ajustesSt, ajustesDifal, ufsSubstituto, codigosReceita, ajustesIpi,
- *   inventario, inventarioSt, motivoInventario, contaInventario, cstInventario, aliquotaInterna, documentosPapel, subApuracoes.
- * Opcional (testes): ctx.leiaute, ctx.dados (espelho já lido), ctx.parametros, ctx.inventario, ctx.inutilizacoes, ctx.ciap, ctx.estoque.
+ *   inventario, inventarioSt, motivoInventario, contaInventario, cstInventario, aliquotaInterna, documentosPapel, subApuracoes,
+ *   exportacoes, valoresAgregados.
+ * Opcional (testes): ctx.leiaute, ctx.dados (espelho já lido), ctx.parametros, ctx.inventario, ctx.inutilizacoes, ctx.notasExportacao, ctx.municipios, ctx.ciap, ctx.estoque.
  */
 
 const PRI = bancoEmpresa.banco('principal');
@@ -48,7 +49,7 @@ function periodo(ano, mes) {
 
 // Parâmetros da empresa usados pelo bloco E, H e 1 (utils/parametros_catalogo.js, assunto sped_fiscal)
 const COLUNAS_EMPRESA = ['SPED_E116', 'SPED_E250', 'SPED_E316_DIFAL', 'SPED_E316_FCP', 'SPED_REG1926', 'SPED_PERFIL_EMPRESA'];
-const COLUNAS_PARAMETROS = ['sped_dia_venc_icms', 'sped_dia_venc_st', 'sped_dia_venc_difal', 'sped_cod_or_e116', 'sped_conta_inventario', 'sped_ajuste_ciap', 'sped_ajuste_ressarc_st', 'sped_bloco_k'];
+const COLUNAS_PARAMETROS = ['sped_dia_venc_icms', 'sped_dia_venc_st', 'sped_dia_venc_difal', 'sped_cod_or_e116', 'sped_conta_inventario', 'sped_ajuste_ciap', 'sped_ajuste_ressarc_st', 'sped_bloco_k', 'sped_energia_classe', 'sped_energia_ligacao'];
 
 async function lerParametros(filial) {
 	const parametrosCliente = require('../../utils/parametros_cliente');
@@ -66,6 +67,7 @@ async function lerParametros(filial) {
 		codOrIcms: texto(x.sped_cod_or_e116) || '000', contaInventario: Number(x.sped_conta_inventario) || null,
 		ajusteCiap: texto(x.sped_ajuste_ciap).toUpperCase(), ajusteRessarcimentoSt: texto(x.sped_ajuste_ressarc_st).toUpperCase(),
 		blocoK: texto(x.sped_bloco_k).toUpperCase(),
+		energiaClasse: texto(x.sped_energia_classe).toUpperCase(), energiaLigacao: texto(x.sped_energia_ligacao).toUpperCase(),
 	};
 }
 
@@ -83,7 +85,7 @@ async function gerar(ctx) {
 	const parametros = ctx.parametros || await lerParametros(filial);
 	const perfil = texto(opcoes.perfil || parametros.perfil || 'A').toUpperCase();
 	const ref = new Referencias();
-	const c = blocoC.montar(base, dados, ref);
+	const c = blocoC.montar({ ...base, parametros }, dados, ref);
 	const d = blocoD.montar(base, c.grupos, dados, ref);
 	const cd = [...c.registros, ...d.registros];
 	const ufPropria = texto((dados.empresa || {}).ESTADO).toUpperCase();
@@ -97,7 +99,8 @@ async function gerar(ctx) {
 	const h = await blocoH.montar({ filial, dtIni, dtFin, opcoes: { ...opcoes, perfil }, parametros, inventario: ctx.inventario, inventarioSt: ctx.inventarioSt, mediasSt: ctx.mediasSt }, ref, dados, blocoC.normalizarCst);
 	// NPF 3/2020 do PR, art. 6º, § 2º: a recuperação do ST pede o estoque do último dia do mês anterior
 	if (st.ajuste && ufPropria === 'PR' && !opcoes.inventarioSt) h.avisos.push({ reg: 'H005', chave: '', mensagem: 'há recuperação de ST no período e o Paraná pede o estoque do último dia do mês anterior: escolha o inventário em "Inventário dos produtos com ST"' });
-	const um = await bloco1.montar({ filial, dtIni, dtFin, codVer: lay.codVer, opcoes, parametros, beneficios: dados.beneficios || new Map(), inutilizacoes: ctx.inutilizacoes }, cd);
+	const um = await bloco1.montar({ filial, dtIni, dtFin, ufPropria, codVer: lay.codVer, opcoes, parametros, beneficios: dados.beneficios || new Map(), inutilizacoes: ctx.inutilizacoes, notasExportacao: ctx.notasExportacao, municipios: ctx.municipios }, cd, ref);
+	if (um.registros.some((r) => ['1100', '1400'].includes(r.REG)) && !(lay.registros.has('1100') && lay.registros.has('1400'))) throw new leiaute.ErroLeiaute('O leiaute do SPED Fiscal no banco não tem os registros 1100 e 1400: aplique de novo o scripts_banco/script_sped_leiaute.sql.');
 	const k = await blocoK.montar({ filial, dtIni, dtFin, empresa: dados.empresa || {}, opcoes, parametros, estoque: ctx.estoque }, ref);
 	if (k.registros.length && !(lay.registros.has('K200') && lay.registros.has('K230'))) throw new leiaute.ErroLeiaute('O leiaute do SPED Fiscal no banco não tem o estoque do bloco K: aplique de novo o scripts_banco/script_sped_leiaute.sql.');
 	const b0 = await bloco0.montar({ ...base, opcoes: { ...opcoes, perfil } }, ref);

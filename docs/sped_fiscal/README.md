@@ -23,7 +23,7 @@ ACBrSpedFiscal) para a API e o SAX Web. Sem chamado: Refatoração (migração).
 | 2 | CNPJ alfanumérico: o 0150 fazia `Format('%.14d', StrToInt64(SoNumero(...)))` | Corrigido no desktop (etapa 0) |
 | 3 | `IND_BENEFICIO` (C197, D197, E111, E220, 1921) — obrigatório no E111/E220/1921 e no C197/D197 quando o 3º caractere do código do ajuste não é "9" | Etapa 0: tabela `sped_ajuste_beneficio` (padrão 0) |
 | 4 | K010: o ACBr gera sozinho, mas sempre "0 – simplificado"; o desktop gera K235 (só no leiaute completo) ou só K200/K280 (restrito aos saldos) | Corrigido no desktop: 1 com K230/K235, 2 sem |
-| 5 | `IND_VA = S` no 1010 sem nenhum registro 1400 (o validador recusa) | Etapa 0: indicador sempre N e opção desabilitada; o 1400 fica para a etapa 4 |
+| 5 | `IND_VA = S` no 1010 sem nenhum registro 1400 (o validador recusa) | Etapa 0: indicador sempre N e opção desabilitada; o 1400 informado na tela é da entrega 4 da etapa 4c (`bloco_1.md`) |
 | 6 | 1601 (recebimentos por meio eletrônico) não é gerado; depende da UF | Fora do escopo (decisão 12 do `ciap.md`, 22/12/2026) |
 | 7 | CBS, IBS e IS: em 2026 fora do VL_DOC e do VL_OPR; em 2027 entram no total do documento | Conferir no motor da API (etapa 2) |
 | 8 | Código de situação 09/10 (nota de crédito de redução de valores, Exceção 12 do C100) | Quando o SAX emitir/receber nota de crédito |

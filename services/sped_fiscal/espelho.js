@@ -129,6 +129,18 @@ async function lerIbsCbs(tabela, coluna, ids) {
 	return mapa;
 }
 
+/** Finalidade da NF3e (conta de energia, modelo 66), gravada pelo desktop ao importar o XML. Tabela ausente: nada. */
+async function lerNf3e(codigos) {
+	if (!codigos.length) return new Map();
+	try {
+		const linhas = await consultar(`SELECT ID_FATUR, FIN_DOCe FIN FROM ${PRI}.cad_nf3e WHERE ID_FATUR IN (:codigos) ORDER BY ID`, { codigos });
+		return new Map(linhas.map((l) => [Number(l.ID_FATUR), l.FIN]));
+	} catch (e) {
+		if (!/doesn't exist|não existe|ER_NO_SUCH_TABLE/i.test(String(e.message))) throw e;
+		return new Map();
+	}
+}
+
 async function lerDis(codigos) {
 	const porNota = new Map();
 	for (const lote of lotes(codigos)) {
@@ -235,7 +247,9 @@ async function ler(ctx) {
 	const servicos = await lerServicos(codigos);
 	const dis = await lerDis(codigos);
 	const referenciadas = await lerReferenciadas(codigos);
+	const nf3e = await lerNf3e(notas.filter((x) => String(x.MODELO).trim() === '66').map((x) => Number(x.CODIGO)));
 	for (const nota of notas) {
+		nota.FIN_DOCE = nf3e.get(Number(nota.CODIGO));
 		nota.itens = itens.get(Number(nota.CODIGO)) || [];
 		nota.servicos = servicos.get(Number(nota.CODIGO)) || [];
 		nota.dis = dis.get(Number(nota.CODIGO)) || [];

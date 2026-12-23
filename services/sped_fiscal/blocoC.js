@@ -538,9 +538,13 @@ function montarC176(nota, v, r, ref) {
 	};
 }
 
+// Classe de consumo e tipo de ligação da conta (parâmetros da empresa): só no modelo em papel; o Guia proíbe no 66 e no 76
+const CLASSES_ENERGIA = { COMERCIAL: '01', CONSUMO_PROPRIO: '02', ILUMINACAO_PUBLICA: '03', INDUSTRIAL: '04', PODER_PUBLICO: '05', RESIDENCIAL: '06', RURAL: '07', SERVICO_PUBLICO: '08' };
+const LIGACOES_ENERGIA = { MONOFASICO: '1', BIFASICO: '2', TRIFASICO: '3' };
+
 /** Registros C500 (e filhos) de uma nota de energia, gás, água (06, 28, 29, 66, 76). Só entradas (saídas ficam fora). */
 function montarC500(nota, ctx, dados, ref, avisos, saida) {
-	const { opcoes, dtIni } = ctx;
+	const { opcoes, dtIni, parametros = {} } = ctx;
 	const modelo = nota.MODELO;
 	const eletronico = ['66', '76'].includes(modelo);
 	const chave = algarismos(nota.CHAVE_NFE);
@@ -575,12 +579,15 @@ function montarC500(nota, ctx, dados, ref, avisos, saida) {
 	const vlDoc = r2(vlOpr + (dtIni >= '2027-01-01' ? ibsCbs : 0));
 	const desc = r2(somar(calculados, 'desc') + somar(nota.servicos || [], 'VALOR_DESCONTO'));
 	const pc = opcoes.informarPisCofins !== false;
+	const finalidade = !eletronico ? '' : (['1', '2', '3'].includes(texto(nota.FIN_DOCE)) ? texto(nota.FIN_DOCE) : '1');
+	if (finalidade === '2') avisos.push({ reg: 'C500', chave: `nota ${nota.NUMERO_NF}`, mensagem: 'conta de energia de substituição: complete no validador da Receita os dados da conta substituída' });
 	Object.assign(c500, {
+		COD_CONS: (['06', '28'].includes(modelo) && CLASSES_ENERGIA[parametros.energiaClasse]) || '',
 		VL_DOC: vlDoc, VL_DESC: desc, VL_FORN: r2(vlDoc + desc), VL_SERV_NT: 0, VL_TERC: 0, VL_DA: 0,
 		VL_BC_ICMS: r2(analiticos.reduce((s, g) => s + r2(g.bc), 0)), VL_ICMS: r2(analiticos.reduce((s, g) => s + r2(g.icms), 0)),
 		VL_BC_ICMS_ST: r2(analiticos.reduce((s, g) => s + r2(g.bcSt), 0)), VL_ICMS_ST: r2(analiticos.reduce((s, g) => s + r2(g.st), 0)), COD_INF: '',
-		VL_PIS: pc ? r2(n(nota.PIS_DEST)) : '', VL_COFINS: pc ? r2(n(nota.COFINS_DEST)) : '', TP_LIGACAO: '', COD_GRUPO_TENSAO: '',
-		CHV_DOCE: eletronico && chave.length === 44 ? chave : '', FIN_DOCE: eletronico ? '1' : '', CHV_DOCE_REF: '', IND_DEST: '', COD_MUN_DEST: '', COD_CTA: '',
+		VL_PIS: pc ? r2(n(nota.PIS_DEST)) : '', VL_COFINS: pc ? r2(n(nota.COFINS_DEST)) : '', TP_LIGACAO: (modelo === '06' && LIGACOES_ENERGIA[parametros.energiaLigacao]) || '', COD_GRUPO_TENSAO: '',
+		CHV_DOCE: eletronico && chave.length === 44 ? chave : '', FIN_DOCE: finalidade, CHV_DOCE_REF: '', IND_DEST: '', COD_MUN_DEST: '', COD_CTA: '',
 		COD_MOD_DOC_REF: '', HASH_DOC_REF: '', SER_DOC_REF: '', NUM_DOC_REF: '', MES_DOC_REF: '', ENER_INJET: '', OUTRAS_DED: '',
 	});
 	if (eletronico && chave.length !== 44) avisos.push({ reg: 'C500', chave: `nota ${nota.NUMERO_NF}`, mensagem: `modelo ${modelo} sem a chave de acesso` });

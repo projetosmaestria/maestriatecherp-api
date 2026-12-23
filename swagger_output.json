@@ -85810,7 +85810,7 @@
         "tags": [
           "Contábil"
         ],
-        "description": "Opções da geração do SPED Fiscal: empresas liberadas, período sugerido (mês anterior), versão do leiaute pela data inicial do período, contador da empresa, parâmetros do SPED da empresa (códigos de receita, dias de vencimento, conta do inventário), inventários encerrados, finalidades possíveis (substituto só com original concluída; original bloqueada depois de transmitida), as gerações do período, o catálogo das opções da geração com os valores padrão (opcoes_geracao, padroes), a sincronização do espelho fiscal no período (espelho), os últimos 24 meses com a situação do arquivo (periodos) e se o usuário pode marcar como transmitida (pode_transmitir, 383.03). Permissão 383.01.",
+        "description": "Opções da geração do SPED Fiscal: empresas liberadas, período sugerido (mês anterior), versão do leiaute pela data inicial do período, contador da empresa, parâmetros do SPED da empresa (códigos de receita, dias de vencimento, conta do inventário), inventários encerrados, finalidades possíveis (substituto só com original concluída; original bloqueada depois de transmitida), as gerações do período, o catálogo das opções da geração com os valores padrão (opcoes_geracao, padroes; as exportações e os valores por município voltam com o que foi informado no último arquivo do período), a sincronização do espelho fiscal no período (espelho), as notas de exportação (CFOP 7) dos últimos 12 meses para ligar à DU-E, com o país do cadastro no código do SISCOMEX (notas_exportacao), a UF da empresa (uf), os últimos 24 meses com a situação do arquivo (periodos) e se o usuário pode marcar como transmitida (pode_transmitir, 383.03). Permissão 383.01.",
         "parameters": [
           {
             "name": "filial",
@@ -85906,6 +85906,83 @@
                           "valor": {
                             "type": "number",
                             "example": 10.5
+                          }
+                        }
+                      }
+                    },
+                    "exportacoes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "documento": {
+                            "type": "string",
+                            "example": "2"
+                          },
+                          "numero": {
+                            "type": "string",
+                            "example": "26BR0001234567"
+                          },
+                          "data": {
+                            "type": "string",
+                            "example": "2026-11-06"
+                          },
+                          "natureza": {
+                            "type": "string",
+                            "example": "0"
+                          },
+                          "conhecimento": {
+                            "type": "string",
+                            "example": "BL-9"
+                          },
+                          "dataConhecimento": {
+                            "type": "string",
+                            "example": "2026-11-08"
+                          },
+                          "dataAverbacao": {
+                            "type": "string",
+                            "example": "2026-11-18"
+                          },
+                          "tipoConhecimento": {
+                            "type": "string",
+                            "example": "10"
+                          },
+                          "pais": {
+                            "type": "string",
+                            "example": "249"
+                          },
+                          "notas": {
+                            "type": "array",
+                            "example": [
+                              99393
+                            ],
+                            "items": {
+                              "type": "number"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "valoresAgregados": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "origem": {
+                            "type": "string",
+                            "example": "TABELA"
+                          },
+                          "item": {
+                            "type": "string",
+                            "example": "PRIPM01"
+                          },
+                          "municipio": {
+                            "type": "string",
+                            "example": "4115200"
+                          },
+                          "valor": {
+                            "type": "number",
+                            "example": 1500.5
                           }
                         }
                       }

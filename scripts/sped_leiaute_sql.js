@@ -45,7 +45,7 @@ function gerar(dados = JSON.parse(fs.readFileSync(ARQ_JSON, 'utf8'))) {
 		'--',
 		`-- Fontes: ${dados.fonte}.`,
 		`-- Carga: ${regs.length} registros e ${regs.reduce((t, r) => t + r.campos.length, 0)} campos (blocos 0, B, C, D, E, G, H, 1 e 9; o K com os`,
-		'-- saldos de estoque e a produção). Os campos que só existem a partir do 021 levam COD_VER_INI 021.',
+		'-- saldos de estoque e a produção, o 1 com o 1100, o 1105 e o 1400). Os campos que só existem a partir do 021 levam COD_VER_INI 021.',
 		'--',
 		'-- Impacto no SAX desktop: nenhum (tabelas novas, lidas só pela API). Reexecutável: as versões são atualizadas e os',
 		'-- campos dos registros deste script são apagados e gravados de novo (registros de outros scripts não mudam).',
