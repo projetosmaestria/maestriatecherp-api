@@ -413,8 +413,8 @@ async function gravarTributos(codigo, { transaction, espelho = false, somenteCal
 		descontoServicos: servicos.reduce((s, l) => s + num(l.VALOR_DESCONTO), 0),
 	};
 
-	// Produtos com impostos digitados por grupo: por cima da regra, no mesmo cálculo
-	if (tributosProdutos) entrada.produtos.forEach((p, i) => { if (!digitados[i] && tributosProdutos.get(p.sequencia)) p.tributos = tributosProdutos.get(p.sequencia); });
+	// Produtos com impostos digitados por grupo: por cima da regra, no mesmo cálculo (nota só de serviços vem sem `produtos`)
+	if (tributosProdutos) (entrada.produtos || []).forEach((p, i) => { if (!digitados[i] && tributosProdutos.get(p.sequencia)) p.tributos = tributosProdutos.get(p.sequencia); });
 
 	let r = null;
 	if (produtos.length || servicos.length) {
