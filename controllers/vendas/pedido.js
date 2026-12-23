@@ -87,7 +87,9 @@ module.exports.read = async function(req, res) {
 			codigo:  helper.verificarDecodificarPk(req.params.id),
 			operacoes: req.operacoes,
 			supervisor: req.supervisor,
-			userId: req.userId
+			userId: req.userId,
+			// Gerador de OPs e Importador de estruturas: mesma visibilidade da lista em que o pedido foi escolhido
+			comoNaLista: req.query.tela === 'ppcp' && await helper.verificarPermissao('424.02', req.userId)
 		}
 		let pedido = await PedidoService.details(params)
 		

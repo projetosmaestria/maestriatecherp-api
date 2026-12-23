@@ -15042,6 +15042,11 @@
             "in": "path",
             "required": true,
             "type": "string"
+          },
+          {
+            "name": "tela",
+            "in": "query",
+            "type": "string"
           }
         ],
         "responses": {

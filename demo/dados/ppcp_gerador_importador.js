@@ -55,6 +55,8 @@ async function gerar() {
 	const [modelo] = await u.sql(`SELECT CODIGO c FROM ${T('principal', 'cad_orca')} WHERE TIPO = '1' AND SITUACAO = 'AI' AND ID_INTERNA NOT LIKE 'OPD-%' ORDER BY CODIGO LIMIT 1`);
 	await criarPedido(modelo.c, { marca: 'OPD-201', cliente: 4, filial: 1, situacao: 'AI', tipo: '1', itens: [['PCP-07', 2, null], ['PCP-09', 1, null]] }, ids, 0, null);
 	await criarPedido(modelo.c, { marca: 'OPD-202', cliente: 2, filial: 1, situacao: 'AI', tipo: '1', itens: [['TOT-250', 1, null]] }, ids, 0, null);
+	// O item copiado traz a unidade do pedido modelo
+	await u.sql(`UPDATE ${T('principal', 'pro_orca')} SET UNIDADE = 'UN' WHERE ORCAMENTO IN (SELECT CODIGO FROM ${T('principal', 'cad_orca')} WHERE ID_INTERNA LIKE 'OPD-20%')`);
 	return { pedidos: 2, produtos: PRODUTOS.length };
 }
 

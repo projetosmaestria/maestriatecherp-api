@@ -227,6 +227,8 @@ const erro422 = (res, problemas) => res.status(422).json({ success: false, messa
  * fazer (produtos novos, estruturas e roteiros substituídos, avisos e problemas), sem gravar nada.
  */
 module.exports.analisar = async function(req, res) {
+    /* #swagger.tags = ['PPCP - Importador de estruturas']
+       #swagger.description = 'Confere a planilha da engenharia com o cadastro, sem gravar. Corpo: { pedido_id, produto_pai_id, itens: [{ code (posição 1, 1.1...), name, codigo, material, unit (UN, MM ou M2), qty, operacoes: [{ name, tempo, recurso }] }] }. Responde pode_gravar, problemas, avisos, permissoes (as que faltam ao usuário), linhas, novos (produtos a criar), estruturas e roteiros (situacao igual, criar ou substituir, com antes e depois). Permissão 424.02.' */
     try {
         const plano = await importacao.planejar(await dadosDaImportacao(req));
         res.json({
@@ -258,6 +260,8 @@ module.exports.analisar = async function(req, res) {
  * grava produtos, estruturas e roteiros numa transação só: se algo falhar, nada fica gravado.
  */
 module.exports.importar = async function(req, res) {
+    /* #swagger.tags = ['PPCP - Importador de estruturas']
+       #swagger.description = 'Grava os produtos novos, as estruturas e os roteiros da planilha, tudo ou nada. Mesmo corpo de /prod_engenharia/importar/analisar. A linha 1 é sempre o produto do pedido e o custo médio não muda. Responde produto, produtos_criados, estruturas e roteiros (quantidades) e avisos. Erros: 403 (sem 009.02 para criar produtos ou 009.03 para mudar os cadastrados), 422 (erros da planilha). Permissão 424.02.' */
     try {
         const dados = await dadosDaImportacao(req);
         // O plano é refeito dentro da transação: vale o cadastro de agora, não o da hora da revisão
