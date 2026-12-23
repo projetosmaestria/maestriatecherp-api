@@ -3,6 +3,7 @@
  * 403 com o caminho da permissão (1043.01 a .06), consulta pela 033.20 (só NF-e) e pela 485.01 (só CT-e), empresa não
  * liberada → 404, 422 com a lista, documentos de duas empresas num lote → 422, auditoria da manifestação e da
  * configuração sem a senha, "Buscar agora" em espera → 429 com o horário, e o catálogo das rotas (/dfe).
+ * Lançar a entrada (1043.04 e 032.01): 403 de cada uma, tipo sem consulta → 404 e auditoria só do que foi gravado.
  * Rodar: npx jest test/fiscal/dfe_controller
  */
 jest.mock('../../utils/helper.util', () => ({ ...jest.requireActual('../../utils/helper.util'), verificarPermissao: jest.fn() }));
@@ -31,6 +32,9 @@ jest.mock('../../services/fiscal/dfe', () => {
 	};
 });
 
+jest.mock('../../services/compra/documento_recebido', () => ({ entradaDaNfe: jest.fn(), cte: { conferir: jest.fn(), lancar: jest.fn() } }));
+
+const recebido = require('../../services/compra/documento_recebido');
 const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const filiais = require('../../utils/filiais_usuario');
@@ -88,6 +92,50 @@ describe('permissões', () => {
 		res = resposta();
 		await ctrl.enviarCertificado(req({ params: { filial: '1' } }), res);
 		expect(res.corpo.permissao).toBe('1043.06');
+	});
+});
+
+describe('lançar a entrada', () => {
+	test('exige 1043.04 e também a da nota de entrada (032.01)', async () => {
+		comPermissoes('1043.01');
+		let res = resposta();
+		await ctrl.lancarCte(req({ body: { ids: [1] } }), res);
+		expect(res.statusCode).toBe(403);
+		expect(res.corpo.permissao).toBe('1043.04');
+		comPermissoes('1043.01', '1043.04');
+		for (const acao of ['entrada', 'conferirCte', 'lancarCte']) {
+			res = resposta();
+			await ctrl[acao](req({ params: { id: '1' }, body: { ids: [1] } }), res);
+			expect(res.statusCode).toBe(403);
+			expect(res.corpo.permissao).toBe('032.01');
+		}
+		expect(recebido.entradaDaNfe).not.toHaveBeenCalled();
+		expect(recebido.cte.lancar).not.toHaveBeenCalled();
+	});
+
+	test('quem só consulta NF-e não lança CT-e, e o contrário', async () => {
+		comPermissoes('033.20', '1043.04', '032.01');
+		let res = resposta();
+		await ctrl.conferirCte(req({ body: { ids: [1] } }), res);
+		expect(res.statusCode).toBe(404);
+		comPermissoes('485.01', '1043.04', '032.01');
+		res = resposta();
+		await ctrl.entrada(req({ params: { id: '1' } }), res);
+		expect(res.statusCode).toBe(404);
+	});
+
+	test('auditoria só dos CT-e gravados, com o título quando há', async () => {
+		comPermissoes('1043.01', '1043.04', '032.01');
+		recebido.cte.lancar.mockResolvedValue({ empresa: 1, lancados: 1, resultados: [
+			{ id: 1, numero: '500', ok: true, nota: 900, valor: 150.4, cfop: '2.353', fornecedor: { codigo: 70 }, titulo: { codigo: 31, documento: 'TR-000000500/01-01', valor: '150.40', vencimento: '2027-01-10', fornecedor: 70 } },
+			{ id: 2, numero: '501', ok: false, mensagem: 'A transportadora não está cadastrada.' },
+		] });
+		const res = resposta();
+		await ctrl.lancarCte(req({ body: { ids: [1, 2] } }), res);
+		expect(res.corpo.lancados).toBe(1);
+		const tabelas = auditoria.registrar.mock.calls.map(([, d]) => [d.tabela, d.registroId]);
+		expect(tabelas).toEqual(expect.arrayContaining([['cad_nf', 900], ['ct_pagar', 31]]));
+		expect(tabelas.filter(([t]) => t === 'cad_nf')).toHaveLength(1);
 	});
 });
 
@@ -189,6 +237,6 @@ describe('catálogos', () => {
 		const router = require('../../routes/fiscal/dfe');
 		const rotas = router.stack.map((l) => `${Object.keys(l.route.methods)[0].toUpperCase()} ${l.route.path}`);
 		expect(rotas).toEqual(expect.arrayContaining(['GET /documentos', 'POST /documentos/manifestar', 'GET /documentos/:id', 'POST /documentos/:id/xml_completo',
-			'GET /documentos/:id/danfe', 'PUT /empresas/:filial', 'POST /empresas/:filial/certificado', 'POST /empresas/:filial/testar', 'POST /empresas/:filial/buscar']));
+			'GET /documentos/:id/danfe', 'GET /documentos/:id/entrada', 'POST /documentos/cte/conferir', 'POST /documentos/cte/lancar', 'PUT /empresas/:filial', 'POST /empresas/:filial/certificado', 'POST /empresas/:filial/testar', 'POST /empresas/:filial/buscar']));
 	});
 });

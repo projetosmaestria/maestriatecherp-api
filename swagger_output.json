@@ -91189,6 +91189,156 @@
         }
       }
     },
+    "/dfe/documentos/cte/conferir": {
+      "post": {
+        "tags": [
+          "Fiscal - Documentos fiscais recebidos"
+        ],
+        "description": "Confere os CT-e recebidos antes de lançar como nota de frete (não grava nada): <code>ids</code> (até 50, de uma empresa) e \t <code>dados</code> (transacao, cfop). Devolve <code>opcoes</code> (transações tipo H com as séries de terceiros modelo 57 e os CFOPs, planos, centros de custo, tipos de \t pagamento) e, por documento, valor, CFOP de entrada, fornecedor, <code>erros</code>, <code>avisos</code> e <code>confirmar</code> (frete pago por outra empresa). \t Exige 1043.04 e 032.01.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "ids": {
+                  "type": "array",
+                  "example": [
+                    10,
+                    11
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "dados": {
+                  "type": "object",
+                  "properties": {
+                    "transacao": {
+                      "type": "number",
+                      "example": 12
+                    },
+                    "cfop": {
+                      "type": "string",
+                      "example": "353"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/dfe/documentos/cte/lancar": {
+      "post": {
+        "tags": [
+          "Fiscal - Documentos fiscais recebidos"
+        ],
+        "description": "Lança os CT-e recebidos como nota de entrada de frete, com o contas a pagar quando a transação gera financeiro. Os <code>dados</code> valem para todos; \t <code>cfop</code> é opcional (sem ele vale a relação de CFOP da transação ou o do CT-e) e <code>confirmados</code> traz os ids em que o frete é pago por outra empresa. \t Dados com problema respondem 422 e nada é gravado; depois disso cada CT-e é gravado separado, e <code>resultados</code> diz o que aconteceu com cada um. Exige 1043.04 e 032.01.",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "ids": {
+                  "type": "array",
+                  "example": [
+                    10,
+                    11
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "dados": {
+                  "type": "object",
+                  "properties": {
+                    "transacao": {
+                      "type": "number",
+                      "example": 12
+                    },
+                    "serie": {
+                      "type": "number",
+                      "example": 40
+                    },
+                    "plano": {
+                      "type": "number",
+                      "example": 13
+                    },
+                    "centro_custo": {
+                      "type": "number",
+                      "example": 1
+                    },
+                    "tipo_pagamento": {
+                      "type": "number",
+                      "example": 5
+                    },
+                    "entrada": {
+                      "type": "string",
+                      "example": "2026-12-22"
+                    },
+                    "vencimento": {
+                      "type": "string",
+                      "example": "2027-01-10"
+                    },
+                    "cfop": {
+                      "type": "string",
+                      "example": "353"
+                    }
+                  }
+                },
+                "confirmados": {
+                  "type": "array",
+                  "example": [
+                    11
+                  ],
+                  "items": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "422": {
+            "description": "Dados do lançamento com problema (lista em erros)."
+          }
+        }
+      }
+    },
+    "/dfe/documentos/{id}/entrada": {
+      "get": {
+        "tags": [
+          "Fiscal - Documentos fiscais recebidos"
+        ],
+        "description": "XML completo da NF-e recebida para lançar a nota de entrada (confira em POST /faturamentos/entrada/xml e grave em POST /faturamentos com importacao_xml). Já lançada ou sem o XML completo: 409; cancelada, denegada, desconhecida ou não realizada: 422. Exige 1043.04 e 032.01.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/dfe/documentos/{id}": {
       "get": {
         "tags": [

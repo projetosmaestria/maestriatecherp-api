@@ -364,7 +364,7 @@ async function conferir(corpo, { req }) {
 }
 
 module.exports = {
-	conferir, ErroXml, lerTransacao, notaComAChave, fornecedoresDoDocumento, parametros, classesFiscais,
+	conferir, ErroXml, lerTransacao, relacaoCfop, notaComAChave, fornecedoresDoDocumento, parametros, classesFiscais,
 	// puras (testes)
 	conferirDestinatario, cfopDaEntrada, ligarPedidos, repartirLotes, repartirValores, impedimento, origemDaEntrada, dadosFornecedor, avisosDoItem,
 };

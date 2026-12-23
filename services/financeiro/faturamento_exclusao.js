@@ -10,6 +10,7 @@ const creditoFornecedor = require('./baixa/credito_fornecedor');
 const wms = require('../estoque/wms_nota');
 const precos = require('../precos');
 const pedidoNaNota = require('../compra/pedido_na_nota');
+const documentoRecebido = require('../compra/documento_recebido/vinculo');
 
 /*
  * Exclusão de faturamentos (DELETE /faturamentos/:ids), tudo ou nada.
@@ -42,6 +43,8 @@ const pedidoNaNota = require('../compra/pedido_na_nota');
  * l. 5081-5160) e ao estornar a ordem (OrdensFatur.pas l. 331-360) — services/estoque/wms_nota.js.
  * Custos (22/12/2026, docs/nota_entrada/01_levantamento.md): a nota de entrada que atualizou o custo dos produtos volta o
  * custo de antes, se ele não mudou depois dela (services/precos/nota_entrada.js); se mudou, a nota não é excluída.
+ * Documentos recebidos (22/12/2026, docs/nota_entrada/04_documentos_recebidos.md): a nota de frete (CT-e de terceiros em
+ * transação de entrada) sai com as linhas de mvto_cte, e o documento recebido volta a ficar sem lançamento.
  */
 
 const P = () => bancoEmpresa.prefixo();
@@ -65,7 +68,8 @@ const VINCULOS_NOTA = [
     ['principal', 'fatur_refer', 'REFERENCIADO', 'referenciada por outra nota'],
     ['principal', 'cad_nf', 'NF_DEVOLVIDA', 'devolução lançada para esta nota', "CANCELADA <> 'S'"],
     ['principal', 'contabil_lote_mvto', 'CHAVE_MVTO', 'contabilização'],
-    ['principal', 'mvto_cte', 'CHAVE_MVTO', 'conhecimento de transporte (CT-e)'],
+    // Só o CT-e emitido pela empresa: na nota de frete (entrada) as linhas são apagadas com a nota
+    ['principal', 'mvto_cte', 'CHAVE_MVTO', 'conhecimento de transporte (CT-e)', { saida: true }],
     ['principal', 'cad_mdfe_xml', 'chave_mvto', 'MDF-e'],
     ['principal', 'gnre', 'NOTA_FISCAL_ID', 'GNRE'],
     ['principal', 'num_inut_serie', 'CHAVE_NF', 'inutilização de numeração'],
@@ -151,6 +155,7 @@ async function existentes() {
     return tabelasExistentes;
 }
 
+const ehEntrada = (nota) => String(nota.ent_sai || '').trim().toUpperCase() === 'E';
 const nomeTabela = (banco, tabela) => `${P()}_${banco}.${tabela}`;
 const TABELA_HISTORICO_CUSTO = () => nomeTabela('principal', 'historico_custo_produto').toLowerCase(); // precos-somente-leitura: só confere se a tabela existe
 
@@ -223,7 +228,9 @@ async function motivosDaNota(nota, titulos) {
     }
 
     const vistos = new Set();
-    for (const [banco, tabela, coluna, descricao, extra] of VINCULOS_NOTA) {
+    for (const [banco, tabela, coluna, descricao, condicao] of VINCULOS_NOTA) {
+        if (condicao && condicao.saida && ehEntrada(nota)) continue;
+        const extra = typeof condicao === 'string' ? condicao : '';
         if (vistos.has(descricao) || !tabelas.has(nomeTabela(banco, tabela).toLowerCase())) continue;
         const [linha] = await consultar(
             `SELECT 1 AS achou FROM ${nomeTabela(banco, tabela)} WHERE ${coluna} = :codigo ${extra ? `AND ${extra}` : ''} LIMIT 1`,
@@ -436,9 +443,13 @@ async function excluir(notas, { req } = {}) {
                     { replacements: { codigo: nota.codigo }, transaction }
                 );
             }
-            // XML do fornecedor guardado na importação da nota de entrada
-            if (String(nota.ent_sai || '').trim().toUpperCase() === 'E' && tabelas.has(nomeTabela('principal', 'xml_fatur').toLowerCase())) {
-                await db_principal.query(`DELETE FROM ${P()}_principal.xml_fatur WHERE FATUR = :codigo`, { replacements: { codigo: nota.codigo }, transaction });
+            // XML do fornecedor, linhas do CT-e de frete e o documento recebido que a nota lançou
+            if (ehEntrada(nota)) {
+                for (const [tabela, coluna] of [['xml_fatur', 'FATUR'], ['mvto_cte', 'CHAVE_MVTO']]) {
+                    if (!tabelas.has(nomeTabela('principal', tabela).toLowerCase())) continue;
+                    await db_principal.query(`DELETE FROM ${nomeTabela('principal', tabela)} WHERE ${coluna} = :codigo`, { replacements: { codigo: nota.codigo }, transaction });
+                }
+                await documentoRecebido.soltar(nota.codigo, transaction);
             }
             // Crédito do cliente gerado pela nota (409 se usado numa baixa) e estorno do crédito do fornecedor
             if (tabelas.has(nomeTabela('financeiro', 'cred_clie').toLowerCase())) {

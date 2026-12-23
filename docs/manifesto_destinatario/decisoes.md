@@ -20,7 +20,7 @@ o ajuste do desktop e as decisões tomadas na implementação (para revisão).
 | 10 | Unicidade (EMPRESA, TIPO_NFE, CHAVE_NFE) | `UNQ_NFE_DESTINADAS_EMPRESA_CHAVE`; `CHAVE_NFE` vira índice comum |
 | 11 | Permissão nova 1043 com 6 funções; 033.20/485.01 também consultam | 1043.01 a .06 no script; 033.20 dá acesso às NF-e e 485.01 aos CT-e (só consulta) |
 | 12 | Uma tela "Documentos recebidos" (NF-e e CT-e) no padrão completo + tela "Certificado digital" | `sales/received_documents` e `sales/received_documents/configuracao` |
-| 13 | Lançamento da entrada na etapa 6; até lá "abrir no desktop" e conferência na prévia | Prévia com a conferência do fornecedor e dos produtos (mesma ordem do desktop, reaproveitada das Notas Fiscais Qive); "Lançar pelo SAX desktop" explica o caminho |
+| 13 | Lançamento da entrada na etapa 6; até lá "abrir no desktop" e conferência na prévia | Prévia com a conferência do fornecedor e dos produtos (mesma ordem do desktop, reaproveitada das Notas Fiscais Qive); "Lançar pelo SAX desktop" explicava o caminho até 22/12/2026, quando o lançamento passou para a web ([nota_entrada/04](../nota_entrada/04_documentos_recebidos.md)) |
 | 14 | XML em tabela separada comprimida | `dfe_documento_xml` (gzip). **Alinhado com o desktop**: o procNFe/procCTe também é gravado em `nfe_destinadas.XML`, porque o "Faturar" do desktop exige essa coluna; a listagem da web nunca a lê |
 | 15 | Log da comunicação (30 dias, sem certificado) + auditoria | `xlog.log_dfe` + `utils/auditoria.js` (manifestação, XML completo, configuração e certificado, sem a senha) |
 | 16 | Ambiente próprio da web | `dfe_configuracao.AMBIENTE_WEB` (homologação padrão) |

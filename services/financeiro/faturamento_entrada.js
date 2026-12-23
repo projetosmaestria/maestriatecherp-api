@@ -13,6 +13,7 @@ const lotesEstoque = require('../estoque/lotes');
 const precos = require('../precos');
 const pedidoNaNota = require('../compra/pedido_na_nota');
 const xmlNaNota = require('../compra/xml_nota/gravacao');
+const documentoRecebido = require('../compra/documento_recebido/vinculo');
 const tributacaoNota = require('../fiscal/tributacao/nota');
 const { ErroCalculo } = require('../fiscal/tributacao/contexto');
 const VendNf = require('../../models/financeiro/vend_nf');
@@ -42,6 +43,8 @@ const { chaveValida, dadosDaChave } = require('../../utils/leitura_comprovante')
  * a nota confere o saldo, dá baixa no pedido e avisa o preço diferente (services/compra/pedido_na_nota.js).
  * Entrega 3 (docs/nota_entrada/03_importar_xml.md): importacao_xml traz o XML do fornecedor; itens[].xml_item liga a linha
  * ao item dele, e a API tira do XML os impostos, a chave, o número e a emissão (services/compra/xml_nota/gravacao.js).
+ * Entrega 4 (docs/nota_entrada/04_documentos_recebidos.md): a nota com a chave de um documento recebido marca o documento
+ * como lançado; cancelado, denegado, desconhecido ou não realizado não entra (services/compra/documento_recebido/vinculo.js).
  */
 
 class ErroValidacao extends Error {
@@ -157,6 +160,8 @@ async function preparar(corpo, { req, origemApp, xml = null } = {}) {
 
     const documento = conferirDocumento(corpo, { serie: serieReg, fornecedor, hoje: hojeLocal().data });
     erros.push(...documento.erros);
+    const recusado = documento.chave && filial ? await documentoRecebido.motivoDaChave(documento.chave, filial) : '';
+    if (recusado) erros.push(`${recusado} Confira em Documentos fiscais recebidos.`);
 
     // Itens
     const itensCorpo = Array.isArray(corpo.itens) ? corpo.itens : null;
@@ -496,6 +501,7 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
             await db_principal.query(`UPDATE ${P()}_principal.cad_nf SET CHAVE_NFE = :chave WHERE CODIGO = :codigo`, {
                 type: QueryTypes.UPDATE, replacements: { chave, codigo: nf.codigo }, transaction,
             });
+            await documentoRecebido.ligar({ chave, filial: dados.filial, nota: nf.codigo }, transaction);
         }
 
         // Outras despesas da nota (colunas fora do model) e a composição (desp_fatur)
