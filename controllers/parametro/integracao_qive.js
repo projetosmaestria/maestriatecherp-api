@@ -63,7 +63,7 @@ async function empresaExiste(req) {
 function paraTela(empresaId, c) {
     return {
         empresa_id: Number(empresaId), configurado: !!c, ativo: c && c.ativo ? 'S' : 'N', homologacao: !c || c.homologacao ? 'S' : 'N',
-        api_id_configurado: !!(c && c.apiId), api_key_configurada: !!(c && c.apiKey),
+        api_id_configurado: !!(c && c.apiId), chave_configurada: !!(c && c.apiKey),
     };
 }
 
@@ -72,7 +72,7 @@ function paraLog(t, novas = {}) {
     const chave = (nova, antes) => (nova ? (antes ? 'alterada' : 'configurada') : (antes ? 'configurada' : ''));
     return {
         ativo: t.ativo, homologacao: t.homologacao === 'S' ? 'Homologação' : 'Produção',
-        api_id: chave(novas.apiId, t.api_id_configurado), api_key: chave(novas.apiKey, t.api_key_configurada),
+        api_id: chave(novas.apiId, t.api_id_configurado), api_key: chave(novas.apiKey, t.chave_configurada),
     };
 }
 
@@ -87,7 +87,7 @@ function montarDados(corpo, atual) {
     if (/[^\x21-\x7e]/.test(dados.apiKey)) problemas.push('API KEY inválida (não use espaços nem acentos)');
     if (dados.ativo === 'S') {
         if (!dados.apiId && !atual.api_id_configurado) problemas.push('Para ligar, informe o API ID');
-        if (!dados.apiKey && !atual.api_key_configurada) problemas.push('Para ligar, informe a API KEY');
+        if (!dados.apiKey && !atual.chave_configurada) problemas.push('Para ligar, informe a API KEY');
     }
     return { dados, problemas };
 }

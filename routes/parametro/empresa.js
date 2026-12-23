@@ -181,7 +181,7 @@ router.post('/:id/integracao_datafrete/testar', verificarjwt, (req, res) => {
 /* Integração com a Qive (Parâmetros e Configurações > Integrações > Qive) */
 router.get('/:id/integracao_qive', verificarjwt, (req, res) => {
 	/* #swagger.tags = ['Empresas']
-	   #swagger.description = 'Configuração da Qive (captura de notas fiscais) da empresa: tabela integracao_qive do SAX desktop (1014.01 ou 315.01). O API ID e a API KEY nunca são devolvidos: vêm só api_id_configurado e api_key_configurada.' */
+	   #swagger.description = 'Configuração da Qive (captura de notas fiscais) da empresa: tabela integracao_qive do SAX desktop (1014.01 ou 315.01). O API ID e a API KEY nunca são devolvidos: vêm só api_id_configurado e chave_configurada.' */
 	integracaoQive.obter(req, res);
 });
 router.put('/:id/integracao_qive', verificarjwt, (req, res) => {

@@ -1,6 +1,6 @@
 # Empresas: Receitas SPED, Qive e parâmetros usados pela web
 
-Sem chamado (refatoração). Levantamento de 22/12/2026. **Decisões aguardando aprovação.**
+Sem chamado (refatoração). Levantamento de 22/12/2026. **16 decisões aprovadas e implementadas em 22/12/2026** (no fim).
 
 ## Desktop
 
@@ -27,4 +27,29 @@ ordem de serviço). Os da Precode, MKX, Magento 1, Correios e cartão por arquiv
 ## Regra já existente a respeitar
 
 Empresa com a Qive ativa não pode passar a Distribuição DF-e para a web (`services/fiscal/dfe/configuracao.js`): dois consumidores no mesmo
-CNPJ geram o bloqueio 656. Falta a regra no sentido contrário, ao ligar a Qive.
+CNPJ geram o bloqueio 656. A regra no sentido contrário (ao ligar a Qive) entrou com a tela nova.
+
+## Decisões aprovadas
+
+1. Receitas SPED: "Somar o ICMS ST ao valor do produto" e "Empresa transportadora" em Parâmetros da empresa > Contábil: SPED Fiscal.
+2. Atalho "Receitas SPED Fiscal" no Mais ações de Empresas, já nesse assunto (`parameters/<codigo>?assunto=sped_fiscal`).
+3. Permissões de Empresas: 315.01 e 315.03.
+4. Tela Integrações > Qive no molde da Datafrete.
+5. API ID e API KEY nunca aparecem; em branco, mantêm os atuais.
+6. "Integração automática" não aparece, e o valor gravado é mantido.
+7. Para ligar, as duas chaves são obrigatórias.
+8. "Testar conexão": uma nota recebida hoje, só leitura.
+9. Não liga se a empresa busca documentos na SEFAZ pelo SAX Web (409, bloqueio 656).
+10. Permissões 1014.01/.03/.06 ou, na transição, 315.01/.03.
+11. Qive "refeita" na Loja; os avisos das três telas da Qive levam à tela nova.
+12. Os 8 parâmetros que a web lia e só o desktop gravava. Os 2 de TLS do financeiro ficaram no cadastro da empresa, junto do
+    restante do e-mail do financeiro; os outros 6, em Parâmetros da empresa.
+13. Precode, MKX, Magento 1, Correios e cartão por arquivo ficam para depois.
+14. Sem mudança de banco, de permissão ou de script.
+15. Testes da Qive só com simulador local (`demo/qive_simulado.js`) e chaves fictícias.
+16. Testes, novidade, documentação da API, wiki e artefato na mesma entrega.
+
+## Cuidados
+
+- `MENS_TEC` é blob em latin1 (o desktop grava e lê assim): a web grava em latin1 (`binario: true` no catálogo) e lê latin1 ou UTF-8.
+- A resposta usa `chave_configurada`, e não `api_key_configurada`: `utils/credenciais.js` tira das respostas todo campo `api_key_*`.

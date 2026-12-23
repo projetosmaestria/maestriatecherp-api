@@ -47,7 +47,7 @@ afterAll(() => { delete process.env.QIVE_URL_BASE; });
 describe('consultar', () => {
 	test('nunca devolve as chaves', async () => {
 		const r = await pedir('obter');
-		expect(r.corpo).toEqual({ empresa_id: 1, configurado: true, ativo: 'N', homologacao: 'N', api_id_configurado: true, api_key_configurada: true });
+		expect(r.corpo).toEqual({ empresa_id: 1, configurado: true, ativo: 'N', homologacao: 'N', api_id_configurado: true, chave_configurada: true });
 		expect(JSON.stringify(r.corpo)).not.toMatch(/secret/);
 	});
 	test('sem linha gravada: desligada e em homologação, como o desktop', async () => {
@@ -140,4 +140,10 @@ describe('testar conexão', () => {
 		expect((await pedir('testar')).corpo.motivo).toMatch(/QIVE_LIBERADO/);
 		expect(fetch).not.toHaveBeenCalled();
 	});
+});
+
+test('o filtro de credenciais da API não tira nenhum campo da resposta da tela', () => {
+	const tela = c._teste.paraTela(1, { ativo: true, homologacao: false, apiId: 'a', apiKey: 'k' });
+	const { ehCredencial } = require('../../utils/credenciais');
+	expect(Object.keys(tela).filter((k) => ehCredencial(k))).toEqual([]);
 });
