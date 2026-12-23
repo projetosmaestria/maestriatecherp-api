@@ -1,0 +1,9 @@
+{
+  "titulo": "Nota de saída: ações em vários produtos, unidade de medida e histórico das parcelas",
+  "descricao": "Na nota de saída, marque os produtos na grade e use \"Aplicar aos marcados\", ou \"Aplicar a todos\" sem marcar nenhum, para trocar de uma vez a unidade de medida, o CFOP, a origem, o ICMS, o IPI, o PIS/COFINS e a ordem de compra do cliente.\nA troca de unidade converte a quantidade, o preço, o desconto e o custo. Também pode ser feita num produto só, no menu dele.\nOs tributos digitados valem só para o imposto escolhido; o resto continua pela regra fiscal. \"Voltar à regra fiscal\" desfaz.\n\"Cálculo do DIFAL\", no menu do produto, mostra a conta completa.\nNas parcelas, escreva o histórico de uma ou de todas: ele vai para o título.\nOnde fica: Faturamentos > Nota de saída, em Venda e Faturamento ou no Financeiro.\nPermissão: 033.19 para digitar os tributos.",
+  "modulo": 1,
+  "data_inicio": "2026-12-23",
+  "data_fim": "2027-01-22",
+  "link_wiki": "https://www.xkeysti.com.br/wiki/saxweb-nota-de-saida/",
+  "imagens": ["1.png", "2.png", "3.png"]
+}

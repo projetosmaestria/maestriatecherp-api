@@ -36,7 +36,8 @@ const perdaDestino = require('../../services/ppcp/perda_destino');
  *      (correção de 22/11/2026, docs/ppcp_op/custo_encerramento.md; consumido por utilizado + perdido: decisão 11 de
  *      19/11/2026). O desktop continua com custo × (previsto + perdido) / quantidade da OP;
  *   4. custo médio do produto conforme CALC_CUSTO_MEDIO_ORDEM_PRODUC (ALTERAR_AUTOMATICAMENTE, NAO_ALTERAR ou
- *      PERGUNTAR — a tela pergunta; no encerramento automático, sem pergunta, não altera) + historico_custo_produto;
+ *      PERGUNTAR — a tela pergunta; no encerramento automático, sem pergunta, não altera) + historico_custo_produto; as
+ *      unidades dos encerramentos parciais ainda em estoque entram na média com o custo da OP (correção de 23/12/2026);
  *   5. baixa (PU) de cada componente com utilizado > 0 no setor do componente (utilizado + perdido);
  *   5a. entrada (PED) de cada perda com produto destino (sucata, retalho...) no setor do produto acabado, sem valor
  *      (services/ppcp/perda_destino.js, docs/ppcp_op/perda_produto_destino.md);
@@ -131,6 +132,33 @@ function custoUnitarioAcabado(consumido, entrada) {
 	const total = numero(consumido);
 	if (!(base > 0) || !(numero(entrada && entrada.quantidade) > 0)) return { consumido: arred(total, 5), quantidade: base, unitario: 0 };
 	return { consumido: arred(total, 5), quantidade: base, unitario: arred(total / base, 5) };
+}
+
+/**
+ * O que entrou nos encerramentos parciais desta OP, no setor do produto acabado, e ainda não está no custo médio. O parcial do
+ * SAX Web não muda o custo; o do desktop, com "Alterar automaticamente", muda e grava o histórico: o que já está lá é descontado.
+ */
+async function parciaisSemCusto(op, setor, t) {
+	const [[m], [h], [s]] = await Promise.all([
+		q(`SELECT COALESCE(SUM(QUANTIDADE / IF(COALESCE(FATOR_QTDE, 0) = 0, 1, FATOR_QTDE)), 0) total FROM ${PRI()}.mvto_produtos
+			WHERE CHAVE_MVTO = :id AND TIPO = 'P' AND ENT_SAI = 'E' AND PRODUTO = :produto AND SETOR = :setor AND ENCERRAMENTO_PARCIAL_ID > 0 AND LOTE_MONTAGEM_ID IS NULL`, { id: op.CODIGO, produto: op.PRODUTO, setor }, t),
+		q(`SELECT COALESCE(SUM(QUANTIDADE), 0) total FROM ${PRI()}.historico_custo_produto WHERE ORDEM_PRODUCAO_ID = :id AND PRODUTO_ID = :produto`, { id: op.CODIGO, produto: op.PRODUTO }, t),
+		q(`SELECT COALESCE(SUM(ESTOQUE), 0) total FROM ${PRI()}.prod_setor WHERE PRODUTO = :produto AND SETOR = :setor`, { produto: op.PRODUTO, setor }, t),
+	]);
+	return { quantidade: Math.max(0, arred(numero(m && m.total) - numero(h && h.total))), estoque: numero(s && s.total) };
+}
+
+/**
+ * Custo médio do produto acabado: o estoque de antes da OP pelo custo atual e o que a OP produziu (esta entrada e os parciais
+ * que continuam no estoque) pelo custo dela. O parcial conta até o saldo do setor: o que já saiu não entra na média.
+ */
+function mediaComParciais({ estoqueAntes, diferenca, entrada, parcial, atual, unitario }) {
+	const doParcial = Math.min(Math.max(0, numero(parcial)), Math.max(0, numero(estoqueAntes)));
+	const estoqueAnterior = arred(Math.max(0, numero(estoqueAntes)) - doParcial);
+	const quantidade = arred(numero(entrada) + doParcial);
+	const novoEstoque = Math.max(0, numero(estoqueAntes)) + numero(diferenca);
+	const novo = novoEstoque > 0 ? arred(((estoqueAnterior * numero(atual)) + (quantidade * numero(unitario))) / novoEstoque, 5) : numero(unitario);
+	return { novo, quantidade, estoqueAnterior };
 }
 
 // Balanço de inventário aberto ou encerrado depois de agora (uFuncoesEstoque.pas): serviço compartilhado de estoque
@@ -314,6 +342,7 @@ async function encerrar(producaoId, opcoes = {}) {
 			const movimentos = [];
 			const lotesUsados = [];
 			let custoMedio = null;
+			let acabado = null; // movimento da entrada do produto acabado
 			if (qtdEntrada > 0) {
 				// Movimento e estoque do setor pela rotina única de estoque (services/estoque/movimento.js)
 				const g = await estoque.movimentar({
@@ -323,28 +352,31 @@ async function encerrar(producaoId, opcoes = {}) {
 					documento: { tipo: 'PPCP', chave: id, item: id },
 					...(acabadoControla ? { lotes: listaAcabado.map((l) => ({ ...l, producaoId: id })) } : {}),
 				}, { transaction: t, req, origem: req ? undefined : 'API', filial: op.FILIAL });
-				const diferenca = g.diferenca;
-				const ps = { ESTOQUE: g.saldoAntes };
+				acabado = g;
 				if (g.lotes && g.lotes.length) lotesUsados.push({ tipo: 'acabado', produto: produto.CODIGO, lotes: g.lotes });
-				movimentos.push({ tipo: 'P', produto: produto.CODIGO, setor, quantidade: qtdEntrada, estoque: diferenca });
+				movimentos.push({ tipo: 'P', produto: produto.CODIGO, setor, quantidade: qtdEntrada, estoque: g.diferenca });
+			}
 
-				// 4. custo médio
-				const alterar = p.custoMedio === 'ALTERAR_AUTOMATICAMENTE' || (p.custoMedio !== 'NAO_ALTERAR' && alterarCustoMedio === true);
-				if (alterar) {
-					const estoqueAntes = Math.max(0, numero(ps && ps.ESTOQUE));
-					const novoEstoque = estoqueAntes + diferenca;
-					const [cp] = await q(`SELECT CUSTO_MEDIO, ULT_CUSTO FROM ${PUB()}.cad_prod WHERE CODIGO = :codigo FOR UPDATE`, { codigo: produto.CODIGO }, t);
-					const atual = numero(cp && cp.CUSTO_MEDIO);
-					const novo = novoEstoque > 0 ? arred(((estoqueAntes * atual) + (qtdEntrada * custoParcial)) / novoEstoque, 5) : custoParcial;
+			// 4. custo médio: esta entrada mais o que já entrou nos parciais e ainda não foi considerado no custo (inclusive
+			// quando os parciais já cobriram tudo e não há entrada agora)
+			const alterar = p.custoMedio === 'ALTERAR_AUTOMATICAMENTE' || (p.custoMedio !== 'NAO_ALTERAR' && alterarCustoMedio === true);
+			const parciais = alterar && entrada.parcial > 0 ? await parciaisSemCusto(op, setor, t) : { quantidade: 0, estoque: 0 };
+			if (alterar && (qtdEntrada > 0 || parciais.quantidade > 0)) {
+				const unitario = qtdEntrada > 0 ? custoParcial : arred(custoAcabado.consumido / custoAcabado.quantidade, 5);
+				const estoqueAntes = Math.max(0, acabado ? numero(acabado.saldoAntes) : parciais.estoque);
+				const [cp] = await q(`SELECT CUSTO_MEDIO, ULT_CUSTO FROM ${PUB()}.cad_prod WHERE CODIGO = :codigo FOR UPDATE`, { codigo: produto.CODIGO }, t);
+				const atual = numero(cp && cp.CUSTO_MEDIO);
+				const media = mediaComParciais({ estoqueAntes, diferenca: acabado ? acabado.diferenca : 0, entrada: qtdEntrada, parcial: parciais.quantidade, atual, unitario });
+				if (media.quantidade > 0) {
 					// Custo e histórico do custo pelo serviço único de preços (services/precos)
 					await servicoPrecos.gravarCusto({
-						produto: produto.CODIGO, custoMedio: novo, ultCusto: custoParcial,
+						produto: produto.CODIGO, custoMedio: media.novo, ultCusto: unitario,
 						historico: {
-							DATA: momento.dia, ORDEM_PRODUCAO_ID: id, QUANTIDADE: qtdEntrada, VALOR_UNITARIO: custoParcial, VALOR_CUSTO_ATUAL: custoParcial,
-							VALOR_CUSTO_MEDIO_ATUAL: atual, VALOR_CUSTO_MEDIO_NOVO: novo, ESTOQUE_ATUAL: estoqueAntes,
+							DATA: momento.dia, ORDEM_PRODUCAO_ID: id, QUANTIDADE: media.quantidade, VALOR_UNITARIO: unitario, VALOR_CUSTO_ATUAL: unitario,
+							VALOR_CUSTO_MEDIO_ATUAL: atual, VALOR_CUSTO_MEDIO_NOVO: media.novo, ESTOQUE_ATUAL: media.estoqueAnterior,
 						},
 					}, { transaction: t, origem: 'PR' });
-					custoMedio = { de: atual, para: novo, ultimoDe: numero(cp && cp.ULT_CUSTO), ultimoPara: custoParcial };
+					custoMedio = { de: atual, para: media.novo, ultimoDe: numero(cp && cp.ULT_CUSTO), ultimoPara: unitario };
 				}
 			}
 
@@ -454,4 +486,4 @@ async function encerrarHttp(req, res) {
 	}
 }
 
-module.exports = { encerrar, prever, previaHttp, encerrarHttp, quantidadeEntrada, custoUnitarioAcabado, lerOp, ErroEncerramento, lotesDoComponente };
+module.exports = { encerrar, prever, previaHttp, encerrarHttp, quantidadeEntrada, custoUnitarioAcabado, mediaComParciais, lerOp, ErroEncerramento, lotesDoComponente };

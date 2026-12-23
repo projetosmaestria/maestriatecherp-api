@@ -212,3 +212,20 @@ Primeira entrega das ações do menu do desktop que faltavam na nota de saída (
 - **IBS/CBS:** só consulta, pela regra.
 - **Limites:** `percentual_base` não tem coluna em `mvto_servicos` (o desktop também não guarda): fica gravada a base já calculada. O recálculo do Espelho fiscal volta a usar as regras nos serviços.
 - **Defeito do desktop não copiado:** "PIS/COFINS de todos" altera só a linha atual; na web, "Aplicar a todos" vale para todos.
+
+## Etapa dos produtos e parcelas (23/12/2026)
+
+Ações em vários itens da tela de nota de saída, no lugar das 15 ações do menu dos produtos e das parcelas do desktop (`NF.pas`).
+
+- **Seleção:** a grade tem caixa de seleção; o botão "Aplicar a todos" vira "Aplicar aos marcados".
+- **Unidade de medida:** no item ou em lote (menor número de itens, número de itens igual a 1, padrão de entrada, padrão de saída). Converte quantidade, preço, desconto e custo; o preço calculado é refeito na unidade nova; a distribuição em lotes é refeita. O item sem a unidade pedida, ou que ficaria com quantidade quebrada numa unidade não fracionável, fica como estava e aparece no aviso (o desktop apagava a unidade dele).
+- **CFOP, ordem de compra (xPed) e drawback** em lote. O drawback só aparece na nota de exportação e só vale nos CFOPs 7.127 e 7.211.
+- **Tributos por grupo (033.19):** `produtos[].tributos.grupos = { origem, icms, ipi, pis_cofins }`. Só o grupo digitado troca a regra (código da regra fica zerado nele); DIFAL, FCP, CFOP e IBS/CBS continuam pela regra. "Voltar à regra fiscal" desfaz. A origem digitada muda a alíquota interestadual do DIFAL (4% nas origens 1, 2, 3 e 8), mas não a alíquota do ICMS do item. Num item sem regra de ICMS, digitar só a origem não cria um CST.
+- **Cálculo do DIFAL:** consulta com a conta da prévia (`itens[].difal`).
+- **Histórico das parcelas:** `historico_parcelas = { "todas": "...", "1": "..." }`, até 500 caracteres. Vai para `ct_receb.HISTORICO` (ou o do contas a pagar); sem ele, valem as observações da nota. Fica fora de `parcelas[]` para não exigir a 031.19.
+
+**Corrigido junto:** com a tabela de preços "A do cliente", a tela consultava o preço sem tabela e o item ficava "Sem preço na tabela"; o travessão e as aspas curvas digitados no histórico ou nas observações viravam um caractere de controle no título (`utils/latin1.js`).
+
+**Demo:** `demo/dados/nota_saida_produtos.js` (transação 906, cliente Letícia Prado Martins, produtos 9101 a 9103).
+
+**Faltam:** situação do item e comissões; composição padrão (`comp_nf`) automática; crédito presumido.

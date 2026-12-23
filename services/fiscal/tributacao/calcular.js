@@ -130,7 +130,7 @@ function validarItens(lista, rotulo, chave) {
 		// Impostos digitados do item (só produtos): mesmo formato da nota (digitados.colunasDigitadas)
 		if (chave === 'produto' && it.tributos !== undefined && it.tributos !== null) {
 			if (typeof it.tributos !== 'object') problemas.push(`${n}: tributos inválido (informe um objeto)`);
-			else problemas.push(...digitados.colunasDigitadas(it.tributos, n).erros);
+			else problemas.push(...(it.tributos.grupos ? digitados.gruposDigitados(it.tributos, n) : digitados.colunasDigitadas(it.tributos, n)).erros);
 		}
 		if (chave === 'servico') problemas.push(...digitados.servicoDigitado(it.tributos, n).erros);
 		if (informado(it.sequencia)) {
@@ -429,6 +429,7 @@ async function calcular(entradaRecebida, opcoes = {}) {
 		const itens = listaProdutos.map((it, i) => {
 			const r = itemProduto(it);
 			if (informadas && informadas.has(i)) r.regrasInformadas = informadas.get(i);
+			else if (it && it.tributos && it.tributos.grupos) r.gruposDigitados = digitados.gruposDigitados(it.tributos).grupos;
 			else if (it && it.tributos && typeof it.tributos === 'object') {
 				const { colunas } = digitados.colunasDigitadas(it.tributos);
 				// `calcular`: impostos que continuam pela regra (nota de entrada pelo XML, conforme a transação)
