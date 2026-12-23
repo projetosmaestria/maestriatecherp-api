@@ -90,7 +90,7 @@ function montarAvisos({ origem, proprios, maquinas, semEmpresa, correcoes, inven
 	if (paradas.length) avisos.push(`${paradas.length} produto(s) do tipo Máquina/Ferramenta com estoque ficaram de fora. Se algum for insumo ou mercadoria, informe o "Tipo no SPED" no cadastro dele e apure de novo.`);
 	if (semEmpresa) avisos.push(`${semEmpresa} acerto(s) de mercadoria em poder de terceiros não têm nota nem empresa e ficaram de fora.`);
 	if (origem === 'INVENTARIO') avisos.push(`O estoque próprio é o do inventário ${inventarioCodigo}: confira se ele tem todos os produtos do bloco K.`);
-	if (correcoes) avisos.push(`${correcoes} saldo(s) de meses já transmitidos mudaram depois do envio. Escolha na aba Correções os que vão neste arquivo.`);
+	if (correcoes) avisos.push(`${correcoes} saldo(s) de meses já transmitidos mudaram depois do envio. Escolha, no quadro Correções, os que vão neste arquivo.`);
 	return avisos;
 }
 

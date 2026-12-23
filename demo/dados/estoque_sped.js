@@ -34,7 +34,7 @@ async function transmitir(id, { ano, mes }) {
 async function gerar(ctx) {
   if (!(await u.existeTabela('principal', 'sped_estoque_apuracao'))) return void ctx.avisos.push('Estoque do bloco K: rode scripts_banco/script_sped_bloco_k.sql.');
   await u.sql(`UPDATE ${P('empresa_parametros')} SET sped_bloco_k = 'SALDOS' WHERE empresa_id = 1`);
-  await u.sql(`UPDATE ${u.T('publico', 'cad_prod')} SET TIPO_ITEM_SPED = 'EMBALAGEM' WHERE TIPO = 1 AND TIPO_ITEM_SPED IS NULL ORDER BY CODIGO DESC LIMIT 1`);
+  await u.sql(`UPDATE ${u.T('publico', 'cad_prod')} SET TIPO_ITEM_SPED = 'MERCADORIA_PARA_REVENDA' WHERE CODIGO = 1`);
   await apurar(mesAtras(3), 'INVENTARIO');
   const anterior = await apurar(mesAtras(2), 'MOVIMENTOS');
   if (anterior) {
