@@ -13,6 +13,7 @@
 //   GET  /api/v1/consultar?numero=&serie=&cnpj=       { chave_acesso }
 //   GET  /api/v1/consultar-sefaz?chave=               situação na "SEFAZ" (217 quando não consta)
 //   POST /api/v1/cancelar/:numero                     cancelamento
+//   POST /api/v1/nfe/inutilizar e /api/v1/nfce/inutilizar   inutilização de numeração (homologada, 102; repetida, 563)
 // Controle dos testes:
 //   POST /_simular/configurar { modo: autorizar|rejeitar|pendente, contingencia: true|false (false = rota nova não existe) }
 //   GET  /_simular/estado      notas e chamadas
@@ -70,6 +71,7 @@ function conferirAssinatura(xml) {
 function criar() {
 	const notas = new Map(); // chave → { chave, numero, serie, cnpj, situacao, xml, contingencia }
 	const chamadas = [];
+	const inutilizadas = new Set();
 	const conf = { modo: 'autorizar', contingencia: true };
 	let protocolo = 141260000012345;
 
@@ -101,13 +103,24 @@ function criar() {
 			let m;
 			if (p === '/_simular/configurar') { Object.assign(conf, j); return json(200, conf); }
 			if (p === '/_simular/estado') return json(200, { conf, notas: [...notas.values()].map(({ xml, ...n }) => n), chamadas });
-			if (p === '/_simular/limpar') { notas.clear(); chamadas.length = 0; return json(200, {}); }
+			if (p === '/_simular/limpar') { notas.clear(); inutilizadas.clear(); chamadas.length = 0; return json(200, {}); }
 			if (!req.headers['x-api-key']) return json(401, { sucesso: false, erro: 'X-API-Key ausente' });
 
 			if ((m = p.match(/^\/api\/v1\/emitentes\/(\d+)\/nfce$/))) return json(200, { sucesso: true, ambiente: 'homologacao' });
 			if ((m = p.match(/^\/api\/v1\/emitentes\/(\d+)\/nfce\/contingencia$/))) {
 				if (!conf.contingencia) return json(404, { erro: 'Rota não encontrada', sucesso: false });
 				return json(200, { sucesso: true, ambiente: 'homologacao', tp_amb: '2', uf: 'PR', qrcode_url: QR_URL, url_chave: URL_CHAVE, versao_qrcode: '2', resp_tec: { cnpj: '11222333000181', contato: 'Suporte Demo', email: 'suporte@demo.com.br', fone: '4433334444' } });
+			}
+			if ((m = p.match(/^\/api\/v1\/(nfe|nfce)\/inutilizar$/)) && req.method === 'POST') {
+				if (conf.modo === 'pendente') { res.destroy(); return undefined; }
+				if (conf.modo === 'rejeitar') return json(400, { sucesso: false, codigo: 'inutilizacao_recusada', erro: '241 - Rejeicao: Um numero da faixa ja foi utilizado', cStat: '241' });
+				const nove = (n) => String(n).padStart(9, '0');
+				const id = `ID41${String(j.ano || new Date().getFullYear()).slice(-2)}${j.empresa_cnpj}${m[1] === 'nfe' ? '55' : '65'}${String(j.serie).padStart(3, '0')}${nove(j.numero_inicial)}${nove(j.numero_final)}`;
+				if (inutilizadas.has(id)) return json(400, { sucesso: false, codigo: 'inutilizacao_recusada', erro: '563 - Rejeicao: Ja existe pedido de Inutilizacao com a mesma faixa de inutilizacao', cStat: '563' });
+				inutilizadas.add(id);
+				const nProt = String(protocolo += 1);
+				const xml = `<?xml version="1.0" encoding="UTF-8"?><ProcInutNFe xmlns="${NS_NFE}" versao="4.00"><inutNFe versao="4.00"><infInut Id="${id}"><xJust>${String(j.justificativa || '').replace(/[&<>]/g, ' ')}</xJust></infInut></inutNFe><retInutNFe versao="4.00"><infInut><cStat>102</cStat><nProt>${nProt}</nProt></infInut></retInutNFe></ProcInutNFe>`;
+				return json(200, { sucesso: true, cStat: '102', mensagem: '102 - Inutilizacao de numero homologado', protocolo: nProt, ambiente: 'homologacao', id_inutilizacao: id, xml });
 			}
 			if (p === '/api/v1/emitir' && req.method === 'POST') {
 				const chave = chaveNormal(j.empresa_cnpj || '0', j.serie || 1, j.numero || 1);
