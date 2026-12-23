@@ -15,6 +15,7 @@ const FaturamentoEntrada = require("../../services/financeiro/faturamento_entrad
 const precos = require("../../services/precos");
 const pedidoNaNota = require("../../services/compra/pedido_na_nota");
 const conferenciaXml = require("../../services/compra/xml_nota/conferencia");
+const diferencasXml = require("../../services/compra/xml_nota/diferencas");
 const clienteNaNota = require("../../services/financeiro/nota_entrada_cliente");
 const xmlNaNota = require("../../services/compra/xml_nota/gravacao");
 const ContasPagarService = require("../../services/financeiro/contas_pagar");
@@ -676,6 +677,8 @@ const consultaPedidoNaNota = (consulta) => async function (req, res) {
 };
 /** Confere o XML do fornecedor para a nota de entrada: só leitura, com a permissão da nota (032.01). */
 module.exports.conferirXml = consultaPedidoNaNota((req) => conferenciaXml.conferir(req.body || {}, { req }));
+/** Impostos do XML × regra fiscal, item a item. */
+module.exports.diferencasXml = consultaPedidoNaNota((req) => diferencasXml.diferencas(req.body || {}, { req }));
 module.exports.pedidosCompra = consultaPedidoNaNota(pedidoNaNota.listar);
 module.exports.pedidosCompraItens = consultaPedidoNaNota(pedidoNaNota.itensParaNota);
 /** Itens da nota de saída que o cliente está devolvendo, para a nota de entrada. */

@@ -373,6 +373,7 @@ const latin1 = (obj) => Object.fromEntries(Object.entries(obj).map(([k, v]) => [
  * @param {boolean} [opcoes.espelho] lê e grava nas tabelas do espelho fiscal (cad_nf_espelho, mvto_*_espelho), usado pelo
  *   recálculo do Espelho fiscal; IBS/CBS não têm espelho e ficam de fora
  * @param {Map} [opcoes.tributosProdutos] ITEM de mvto_produtos → impostos digitados por grupo ({ grupos }); os demais seguem a regra
+ * @param {Map} [opcoes.ibscbsProdutos] ITEM de mvto_produtos → IBS/CBS digitado (ibscbs_digitado.js); os demais seguem a regra ou o documento
  * @param {Map} [opcoes.tributosServicos] ITEM de mvto_servicos → impostos digitados no serviço (servico.tributos do corpo);
  *   sem ele, os serviços seguem a regra fiscal
  * @param {object} [opcoes.valoresServicos] `{ inss, irrf }` retidos digitados na nota (R$); sem eles, a alíquota dos parâmetros
@@ -382,7 +383,7 @@ const latin1 = (obj) => Object.fromEntries(Object.entries(obj).map(([k, v]) => [
  * @returns {Promise<{ total: number, totais: object, avisos: string[], resultado: object }>}
  * @throws {ErroCalculo} 422 com a lista dos problemas do cálculo
  */
-async function gravarTributos(codigo, { transaction, espelho = false, somenteCalcular = false, importados = new Map(), tributosServicos = null, tributosProdutos = null, valoresServicos = null } = {}) {
+async function gravarTributos(codigo, { transaction, espelho = false, somenteCalcular = false, importados = new Map(), tributosServicos = null, tributosProdutos = null, ibscbsProdutos = null, valoresServicos = null } = {}) {
 	if (!somenteCalcular) conexao(transaction);
 	const sx = espelho ? '_espelho' : '';
 	const T = { nf: `cad_nf${sx}`, produtos: `mvto_produtos${sx}`, servicos: `mvto_servicos${sx}`, tributos: `mvto_tributos${sx}` };
@@ -417,6 +418,7 @@ async function gravarTributos(codigo, { transaction, espelho = false, somenteCal
 
 	// Produtos com impostos digitados por grupo: por cima da regra, no mesmo cálculo (nota só de serviços vem sem `produtos`)
 	if (tributosProdutos) (entrada.produtos || []).forEach((p, i) => { if (!digitados[i] && tributosProdutos.get(p.sequencia)) p.tributos = tributosProdutos.get(p.sequencia); });
+	if (ibscbsProdutos) (entrada.produtos || []).forEach((p) => { if (ibscbsProdutos.get(p.sequencia)) p.ibscbs = ibscbsProdutos.get(p.sequencia); });
 
 	let r = null;
 	if (produtos.length || servicos.length) {
@@ -463,7 +465,7 @@ async function gravarTributos(codigo, { transaction, espelho = false, somenteCal
 		await gravarTributo(filtrar(linhaTributoServico(it, {
 			chave: num(codigo), item: num(l.ITEM), entSai: entSaiNota, servico: num(l.SERVICO),
 		}), colTrib));
-		if (!espelho && it.ibscbs && num(it.ibscbs.regraId) > 0) {
+		if (!espelho && it.ibscbs && (num(it.ibscbs.regraId) > 0 || texto(it.ibscbs.cst))) {
 			await inserir(transaction, 'mvto_servico_ibscbs', { MOVIMENTO_SERVICO_ID: num(l.CODIGO), ...latin1(pedidoImpostos.linhaIbsCbs(it.ibscbs)) });
 		}
 	}

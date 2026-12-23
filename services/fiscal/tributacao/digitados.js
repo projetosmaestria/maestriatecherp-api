@@ -1,5 +1,6 @@
 const { num } = require('./numero');
 const devolucaoCalc = require('./calculo/devolucao');
+const ibscbsDigitado = require('./ibscbs_digitado');
 
 /*
  * Impostos digitados no item (decisão 3 da etapa 0 do faturamento, 05/12/2026): como no desktop, o item com REGRA_ICMS = 0
@@ -153,10 +154,11 @@ function gruposPelaRegra(grupos) {
 
 /**
  * Impostos digitados no SERVIÇO (servico.tributos do corpo; NF.pas: "Alterar a tributação do ISSQN / do Cofins"). Pura.
- * Os dois grupos são independentes: o que não vier continua pela regra fiscal.
+ * Os grupos são independentes: o que não vier continua pela regra fiscal.
  *   iss: { aliquota, reter (S|N), percentual_base (% do serviço que forma a base; vazio = o do cadastro do cliente) }
  *   pis_cofins: { cst_pis, aliquota_pis, cst_cofins, aliquota_cofins, aliquota_csll, reter (S|N), totaliza_em_csll (S|N) }
- * @returns {{ digitados: { iss: object|null, cofins: object|null }|null, erros: string[] }}
+ *   ibscbs: ver ibscbs_digitado.js (o CST e a classificação são conferidos nas tabelas pelo cálculo)
+ * @returns {{ digitados: { iss: object|null, cofins: object|null, ibscbs?: object }|null, erros: string[] }}
  */
 function servicoDigitado(t, rotulo = 'Serviço') {
 	const erros = [];
@@ -191,8 +193,10 @@ function servicoDigitado(t, rotulo = 'Serviço') {
 		cstCofins: cst(p.cst_cofins, 'da COFINS'), aliquotaCofins: perc(p.aliquota_cofins, 'alíquota da COFINS'),
 		aliquotaCsll: perc(p.aliquota_csll, 'alíquota da CSLL'), reterValor: sim(p.reter), totalizaEmCsll: sim(p.totaliza_em_csll),
 	};
-	if (erros.length || (!iss && !cofins)) return { digitados: null, erros };
-	return { digitados: { iss: iss || null, cofins: cofins || null }, erros };
+	const ibscbs = ibscbsDigitado.ler(t.ibscbs, rotulo);
+	erros.push(...ibscbs.erros);
+	if (erros.length || (!iss && !cofins && !ibscbs.digitado)) return { digitados: null, erros };
+	return { digitados: { iss: iss || null, cofins: cofins || null, ...(ibscbs.digitado ? { ibscbs: ibscbs.digitado } : {}) }, erros };
 }
 
 /**

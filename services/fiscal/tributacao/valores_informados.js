@@ -47,4 +47,4 @@ function aplicarNoItem(item, v) {
 	return r;
 }
 
-module.exports = { aplicarNoItem, CST_IBSCBS };
+module.exports = { aplicarNoItem, CST_IBSCBS, CST_REGULAR };

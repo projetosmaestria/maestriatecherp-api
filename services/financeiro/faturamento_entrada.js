@@ -26,6 +26,8 @@ const clienteNaNota = require('./nota_entrada_cliente');
 const rateio = require('./rateio');
 const servicosNaNota = require('./nota_entrada_servicos');
 const nucleoSaida = require('../vendas/nota_saida_nucleo');
+const ibscbsDigitado = require('../fiscal/tributacao/ibscbs_digitado');
+const textosDoItem = require('./nota_entrada_textos');
 const { chaveValida, dadosDaChave } = require('../../utils/leitura_comprovante');
 
 /*
@@ -227,17 +229,21 @@ async function preparar(corpo, { req, origemApp, xml = null } = {}) {
             const vinculo = pedidoNaNota.lerVinculo(bruto.pedido, `Item ${n}`);
             if (vinculo.erro) erros.push(vinculo.erro);
             const ordem = ordemDeCompra(bruto, `Item ${n}`);
-            erros.push(...ordem.erros);
+            const textos = textosDoItem.ler(bruto, `Item ${n}`);
+            const ibscbs = ibscbsDigitado.ler(bruto.ibscbs, `Item ${n}`);
+            erros.push(...ordem.erros, ...textos.erros, ...ibscbs.erros);
             itens.push({
                 pedido: vinculo.pedido,
                 produto, produtoId, quantidade, unitario, desconto: isNaN(desconto) ? 0 : desconto,
                 total: arred(totalBruto, 2), liquido: arred(liquido, 7), tributosDigitados: digitado.colunas || (tributosXml && tributosXml.colunas), tributosXml: !!tributosXml, doXml,
                 itemOrigem: inteiro(bruto.item_origem) || 0,
-                ...(doXml.x || ordem.colunas ? {
+                ibscbs: ibscbs.digitado ? bruto.ibscbs : null, observacoes: textos.observacoes,
+                ...(doXml.x || ordem.colunas || textos.complemento ? {
                     colunasSeExistirem: {
                         ...(tributosXml ? tributosXml.extras : {}),
                         ...(doXml.x && doXml.x.pedido ? { ORDEM_COMPRA: doXml.x.pedido.slice(0, 15), ITEM_ORDEM_COMPRA: parseInt(doXml.x.item_pedido, 10) || 0 } : {}),
                         ...(ordem.colunas || {}),
+                        ...(textos.complemento ? { COMPLEMENTO: textos.complemento } : {}),
                     },
                 } : {}),
                 // CFOP escolhido na tela (com ponto); sem ele, o da regra do item (services/fiscal/tributacao/nota.js)
@@ -422,7 +428,7 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
     const dados = await preparar(corpo, { req, origemApp, xml });
     const hoje = hojeLocal();
     // Impostos digitados: transação de impostos digitados (TRANSF_IMPOSTOS = 'S') ou permissão 033.19, como o desktop
-    if ((dados.itens.some((i) => i.tributosDigitados && !i.tributosXml) || dados.servicos.servicos.some((s) => s.tributosDigitados)) && String(dados.transacao.transf_impostos || '').toUpperCase() !== 'S'
+    if ((dados.itens.some((i) => (i.tributosDigitados && !i.tributosXml) || i.ibscbs) || dados.servicos.servicos.some((s) => s.tributosDigitados)) && String(dados.transacao.transf_impostos || '').toUpperCase() !== 'S'
         && !(await helper.verificarPermissao(PERMISSAO_TRIBUTOS_DIGITADOS.codigo, usuarioId))) {
         throw new ErroPermissao('digitar os tributos dos itens do faturamento', PERMISSAO_TRIBUTOS_DIGITADOS);
     }
@@ -591,7 +597,7 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
         const lotesGravados = new Map();
         for (let i = 0; i < dados.itens.length; i++) {
             const g = await gravarItem({ nf, item: dados.itens[i], indice: i, transacao: dados.transacao, setor, hoje, transaction, req, filial: dados.filial, casasQtde: dados.itens[i].casasQtde || dados.casasQtde, indiceCusto: dados.indice, fornecedor: dados.cliFor === 'F' ? dados.codigoCliFor : 0, despesas: dados.outrasDespesas ? dados.outrasDespesas.itens[i] : null });
-            avisos.push(...g.avisos);
+            avisos.push(...g.avisos, ...await textosDoItem.gravarObservacoes(nf.codigo, i + 1, dados.itens[i].observacoes, transaction));
             lotesGravados.set(dados.itens[i].numero, g.lotes);
         }
 
@@ -610,7 +616,7 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
         let tributos = null;
         if (dados.itens.length || dados.servicos.servicos.length) {
             try {
-                tributos = await tributacaoNota.gravarTributos(nf.codigo, { transaction, ...servicosNaNota.paraTributos(dados.servicos), ...(importacao ? { importados: xmlNaNota.importados(importacao) } : {}) });
+                tributos = await tributacaoNota.gravarTributos(nf.codigo, { transaction, ...servicosNaNota.paraTributos(dados.servicos), ibscbsProdutos: new Map(dados.itens.flatMap((item, i) => (item.ibscbs ? [[i + 1, item.ibscbs]] : []))), ...(importacao ? { importados: xmlNaNota.importados(importacao) } : {}) });
             } catch (e) {
                 if (!(e instanceof ErroCalculo)) throw e;
                 throw new ErroValidacao((e.detalhes && e.detalhes.length ? e.detalhes : [e.message]).map((d) => `Impostos: ${d}`));
@@ -665,7 +671,7 @@ async function gravar(corpo, { usuarioId, origemApp, req }) {
             if (dados.geraFinanceiro && dados.parcelas.length) {
                 receber = await clienteNaNota.gravarReceber({
                     ...base, historico: String(corpo.observacoes || '').slice(0, 200), projeto: inteiro(dados.parcelas[0].id_projeto) || 0,
-                    parcelas: dados.parcelas.map((p) => ({ parcela: p.parcela, valor: p.valor, vencimento: p.vencimento, tipo_recebimento: clienteNaNota.tipoDaParcela(p, cliente.dest) })),
+                    parcelas: dados.parcelas.map((p) => ({ parcela: p.parcela, valor: p.valor, vencimento: p.vencimento, historico: String(p.historico || '').trim(), tipo_recebimento: clienteNaNota.tipoDaParcela(p, cliente.dest) })),
                 }, transaction);
             }
             const total = arred(numero(nf.total_nf) || 0);

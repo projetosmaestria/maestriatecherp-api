@@ -1,4 +1,5 @@
 const digitados = require('./digitados');
+const ibscbsDigitado = require('./ibscbs_digitado');
 const contexto = require('./contexto');
 const { ErroCalculo } = contexto;
 const { calcularProdutos } = require('./produtos');
@@ -132,6 +133,7 @@ function validarItens(lista, rotulo, chave) {
 			if (typeof it.tributos !== 'object') problemas.push(`${n}: tributos inválido (informe um objeto)`);
 			else problemas.push(...(it.tributos.grupos ? digitados.gruposDigitados(it.tributos, n) : digitados.colunasDigitadas(it.tributos, n)).erros);
 		}
+		if (chave === 'produto') problemas.push(...ibscbsDigitado.ler(it.ibscbs, n).erros);
 		if (chave === 'servico') problemas.push(...digitados.servicoDigitado(it.tributos, n).erros);
 		if (informado(it.sequencia)) {
 			const s = String(it.sequencia);
@@ -244,6 +246,12 @@ function itemServico(it) {
 	const { digitados: tributos } = digitados.servicoDigitado(it.tributos);
 	if (tributos) r.tributosDigitados = tributos;
 	return r;
+}
+
+/** Confere o IBS/CBS digitado nas tabelas; os problemas saem todos juntos (422). */
+async function completarIbsCbs(lista, transaction) {
+	const problemas = await ibscbsDigitado.completar(lista.filter((l) => l.digitado), { transaction });
+	if (problemas.length) throw new ErroCalculo('Não foi possível calcular os impostos', 422, problemas);
 }
 
 /** Cabeçalho de valores (desconto, frete, seguro, outras...) da entrada: só os informados, em número. */
@@ -438,15 +446,20 @@ async function calcular(entradaRecebida, opcoes = {}) {
 				// `calcular`: impostos que continuam pela regra (nota de entrada pelo XML, conforme a transação)
 				if (colunas) r.regrasInformadas = { ...digitados.regrasDigitadas(colunas), buscar: digitados.gruposPelaRegra(it.tributos.calcular) };
 			}
+			const { digitado } = ibscbsDigitado.ler(it && it.ibscbs);
+			if (digitado) r.ibscbsDigitado = digitado;
 			return r;
 		});
+		await completarIbsCbs(itens.map((r, i) => ({ digitado: r.ibscbsDigitado, rotulo: `Produto ${i + 1}` })), transaction);
 		const r = await calcularProdutos(ctx, itens, {
 			...comuns, devolucao, cabecalho: valoresCabecalho(cab), ...(semTributos ? { tributos: false } : {}),
 		});
 		const exatos = opcoes.valoresInformados instanceof Map ? opcoes.valoresInformados
 			: new Map(listaProdutos.map((it, i) => [i, it && it.tributos && it.tributos.valores]).filter(([, v]) => v && typeof v === 'object'));
 		if (exatos.size) {
-			r.itens = r.itens.map((it, i) => (exatos.has(i) ? valoresInformados.aplicarNoItem(it, exatos.get(i)) : it));
+			// O IBS/CBS digitado vale no lugar do IBS/CBS do documento
+			const valores = (i) => (itens[i].ibscbsDigitado ? { ...exatos.get(i), ibscbs: undefined } : exatos.get(i));
+			r.itens = r.itens.map((it, i) => (exatos.has(i) ? valoresInformados.aplicarNoItem(it, valores(i)) : it));
 			const desonerado = [...exatos.values()].some((v) => v.icms && v.icms.desonerado > 0);
 			r.totais = calcularTotais(r.itens, { reterDesoneracao: desonerado || comuns.reterDesoneracao !== false });
 		}
@@ -462,7 +475,9 @@ async function calcular(entradaRecebida, opcoes = {}) {
 			? Object.fromEntries(['iss', 'inss', 'irrf', 'csll'].filter((k) => sn(s.subtrair[k]) !== undefined).map((k) => [k, sn(s.subtrair[k])]))
 			: undefined;
 		const valores = Object.fromEntries(['inss', 'irrf'].filter((k) => s.valores && informado(s.valores[k])).map((k) => [k, lerNumero(s.valores[k])]));
-		const r = await calcularServicos(ctx, listaServicos.map(itemServico), {
+		const itens = listaServicos.map(itemServico);
+		await completarIbsCbs(itens.map((it, i) => ({ digitado: it.tributosDigitados && it.tributosDigitados.ibscbs, rotulo: `Serviço ${i + 1}` })), transaction);
+		const r = await calcularServicos(ctx, itens, {
 			transaction,
 			data,
 			incluirRegras: !!opcoes.incluirRegras,
