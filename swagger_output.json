@@ -92855,7 +92855,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Inclui orçamento (tipo 1) ou ordem de serviço (<code>tipo</code>=3) com <code>produtos</code>, <code>servicos</code> e <code>parcelas</code>, numa transação. Exige 017.05; com <code>finalizar</code>=true já grava aprovado (pedido) e exige 017.11. Usuário = o logado; totais recalculados (desconto geral rateado nos itens, como o desktop) e parcelas conferidas com o total (422 com a lista dos problemas). Endereço de entrega copiado do cliente. <b>Preço de cada produto pelo serviço de preços</b> (POST /pedidos_venda/precos): <code>unitario</code> ausente = o preço do cliente; diferente dele exige 017.61; <code>tabela</code> do item diferente da do orçamento exige 017.36; líquido abaixo do mínimo (desconto máximo do produto/tabela/unidade ou da forma, promoção) exige 017.14 ou <code>liberacao</code> do supervisor (POST /pedidos_venda/liberacao_preco) — 422 com o que passou do limite. <b>Desconto máximo do vendedor</b> (parâmetro da empresa, vale também no PUT): acima dele, <code>finalizar</code> exige <code>autorizacao_desconto</code> (POST /pedidos_venda/autorizacao_desconto) — sem ela, 422 com <code>codigo</code>=autorizacao_desconto e os itens; salvar sem finalizar passa, com o <code>aviso</code>. <b>Impostos calculados pela API</b> (serviço de tributação, na mesma transação; os impostos do corpo são ignorados) e gravados em cad_orca, pro_orca, ser_orca e pro_orca_ibscbs/ser_orca_ibscbs; TOTAL_GERAL pela fórmula do desktop (com ICMS ST, FCP-ST, ICMS recolhido e retenções). Campos fiscais: <code>transacao</code> (código; com a transação padrão da empresa preenchida vale ela — GET /pedidos_venda/transacoes), <code>consumidor_final</code> (S/N; sem ele, o do cliente), <code>indicador_presenca</code> (código da NF-e 0–5 ou 9; gravado no índice do desktop), <code>tributos</code> (N = caixa \"Tributos\" desmarcada: ICMS, IPI, PIS/COFINS, ISS e retenções zerados; IBS/CBS pela regra), <code>subtr_irff</code>/<code>subtr_inss</code>/<code>subtr_issqn</code>/<code>subtr_csll</code>. Transação obrigatória para finalizar. A resposta traz <code>avisos_impostos</code>. <b>CRM</b>: <code>crm</code> (oportunidade), <code>evento</code>, <code>midia</code> e <code>campanha</code> (códigos conferidos, 422 se não existem; ausentes = 0 na inclusão e mantidos na alteração). <b>Unidade do produto</b>: <code>produtos[].unidade</code> (sigla) e/ou <code>produtos[].item_unid</code> precisam ser uma unidade do produto (422; unidade não fracionável só aceita quantidade inteira); o preço e pro_orca saem nessa unidade. Sem ela, a unidade de venda padrão (item novo) ou a gravada.",
+        "description": "Inclui orçamento (tipo 1) ou ordem de serviço (<code>tipo</code>=3) com <code>produtos</code>, <code>servicos</code> e <code>parcelas</code>, numa transação. Exige 017.05; com <code>finalizar</code>=true já grava aprovado (pedido) e exige 017.11. Usuário = o logado; totais recalculados (desconto geral rateado nos itens, como o desktop) e parcelas conferidas com o total (422 com a lista dos problemas). Endereço de entrega copiado do cliente. <b>Preço de cada produto pelo serviço de preços</b> (POST /pedidos_venda/precos): <code>unitario</code> ausente = o preço do cliente; diferente dele exige 017.61; <code>tabela</code> do item diferente da do orçamento exige 017.36; líquido abaixo do mínimo (desconto máximo do produto/tabela/unidade ou da forma, promoção) exige 017.14 ou <code>liberacao</code> do supervisor (POST /pedidos_venda/liberacao_preco) — 422 com o que passou do limite. <b>Desconto máximo do vendedor</b> (parâmetro da empresa, vale também no PUT): acima dele, <code>finalizar</code> exige <code>autorizacao_desconto</code> (POST /pedidos_venda/autorizacao_desconto) — sem ela, 422 com <code>codigo</code>=autorizacao_desconto e os itens; salvar sem finalizar passa, com o <code>aviso</code>. <b>Impostos calculados pela API</b> (serviço de tributação, na mesma transação; os impostos do corpo são ignorados) e gravados em cad_orca, pro_orca, ser_orca e pro_orca_ibscbs/ser_orca_ibscbs; TOTAL_GERAL pela fórmula do desktop (com ICMS ST, FCP-ST, ICMS recolhido e retenções). Campos fiscais: <code>transacao</code> (código; com a transação padrão da empresa preenchida vale ela — GET /pedidos_venda/transacoes), <code>consumidor_final</code> (S/N; sem ele, o do cliente), <code>indicador_presenca</code> (código da NF-e 0–5 ou 9; gravado no índice do desktop), <code>tributos</code> (N = caixa \"Tributos\" desmarcada: ICMS, IPI, PIS/COFINS, ISS e retenções zerados; IBS/CBS pela regra), <code>subtr_irff</code>/<code>subtr_inss</code>/<code>subtr_issqn</code>/<code>subtr_csll</code>. Transação obrigatória para finalizar. A resposta traz <code>avisos_impostos</code>. <b>CRM</b>: <code>crm</code> (oportunidade), <code>evento</code>, <code>midia</code> e <code>campanha</code> (códigos conferidos, 422 se não existem; ausentes = 0 na inclusão e mantidos na alteração). <b>Unidade do produto</b>: <code>produtos[].unidade</code> (sigla) e/ou <code>produtos[].item_unid</code> precisam ser uma unidade do produto (422; unidade não fracionável só aceita quantidade inteira); o preço e pro_orca saem nessa unidade. Sem ela, a unidade de venda padrão (item novo) ou a gravada. Travas comerciais (não valem para contrato): cliente de outro vendedor exige 001.18; <code>data_validade</code> (orçamento) diferente da padrão ou da gravada exige 017.66; finalizar vencido exige 017.67; estoque insuficiente e bloqueio do cliente conforme os parâmetros (liberação 017.21). O que pode ser confirmado volta em 422 <code>codigo</code>=confirmar_travas com <code>confirmacoes</code> [{ chave, titulo, motivos, texto }]; mande de novo com <code>confirmacoes</code>: [\"credito\", \"vencido\", \"estoque\"].",
         "responses": {
           "default": {
             "description": ""
@@ -92901,7 +92901,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Altera um registro. Em aberto (EA, 017.06): cabeçalho, itens (por sequência, sem perder o separado/faturado), serviços e parcelas — lista ausente no corpo fica como está; <code>finalizar</code>=true aprova (017.11). Pedido aprovado (AI/AP, 019.05): só dados gerais (contato, previsão de entrega, observações, frete/transportadora, volumes e veículo), <b>sem recalcular os impostos</b> (trocar o frete devolve <code>aviso</code>). Demais situações: 409. Em aberto, os impostos são recalculados como no POST (a transação gravada é mantida; com a transação padrão da empresa vazia, <code>transacao</code> pode trocá-la).",
+        "description": "Altera um registro. Em aberto (EA, 017.06): cabeçalho, itens (por sequência, sem perder o separado/faturado), serviços e parcelas — lista ausente no corpo fica como está; <code>finalizar</code>=true aprova (017.11). Pedido aprovado (AI/AP, 019.05): só dados gerais (contato, previsão de entrega, observações, frete/transportadora, volumes e veículo), <b>sem recalcular os impostos</b> (trocar o frete devolve <code>aviso</code>). Demais situações: 409. Em aberto, os impostos são recalculados como no POST (a transação gravada é mantida; com a transação padrão da empresa vazia, <code>transacao</code> pode trocá-la). Travas comerciais (não valem para contrato): cliente de outro vendedor exige 001.18; <code>data_validade</code> (orçamento) diferente da padrão ou da gravada exige 017.66; finalizar vencido exige 017.67; estoque insuficiente e bloqueio do cliente conforme os parâmetros (liberação 017.21). O que pode ser confirmado volta em 422 <code>codigo</code>=confirmar_travas com <code>confirmacoes</code> [{ chave, titulo, motivos, texto }]; mande de novo com <code>confirmacoes</code>: [\"credito\", \"vencido\", \"estoque\"].",
         "parameters": [
           {
             "name": "id",
@@ -93085,12 +93085,31 @@
         ]
       }
     },
+    "/pedidos_venda/situacao_cliente": {
+      "get": {
+        "tags": [
+          "Vendas"
+        ],
+        "description": "Situação do cliente escolhido no orçamento ou na OS: ?cliente=&filial=. Resposta: <code>permitido</code> (false quando o cliente é da carteira de outro vendedor e o usuário não tem a 001.18, com o caminho em <code>message</code>) e <code>avisos</code> (motivos do bloqueio de venda, quando a etapa \"Início do orçamento\" está marcada nos parâmetros de bloqueio; só informa). Exige 017.05 ou 017.06.",
+        "responses": {
+          "default": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": [],
+            "tokenApiSax": []
+          }
+        ]
+      }
+    },
     "/pedidos_venda/parametros": {
       "get": {
         "tags": [
           "Vendas"
         ],
-        "description": "Regras dos parâmetros do sistema usadas pelas telas de vendas: <code>motivo_exclusao_reprovacao</code> e <code>motivo_minimo</code> (MOTIVO_EXCLUIR_REPROVAR_ORC), <code>duplicar_desabilitado</code> (DESABILITAR_DUPLICAR_ORCA), <code>visibilidade</code> (PERMISSAO_FILIAL_SETOR), <code>setor_da_empresa</code> (SETOR_ESTOQU_FILIAL_SELECIONADA sem 050.08: busca de setor só da empresa do registro) e <code>projeto_ativo</code> (módulo Projetos liberado). Com <code>?filial=</code>, também <code>projeto_obrigatorio</code> e <code>atividade_obrigatoria</code> da empresa (só no orçamento).",
+        "description": "Regras dos parâmetros do sistema usadas pelas telas de vendas: <code>motivo_exclusao_reprovacao</code> e <code>motivo_minimo</code> (MOTIVO_EXCLUIR_REPROVAR_ORC), <code>duplicar_desabilitado</code> (DESABILITAR_DUPLICAR_ORCA), <code>visibilidade</code> (PERMISSAO_FILIAL_SETOR), <code>setor_da_empresa</code> (SETOR_ESTOQU_FILIAL_SELECIONADA sem 050.08: busca de setor só da empresa do registro) e <code>projeto_ativo</code> (módulo Projetos liberado). Com <code>?filial=</code>, também <code>dias_validade</code> (validade do orçamento novo), <code>projeto_obrigatorio</code> e <code>atividade_obrigatoria</code> da empresa (só no orçamento).",
         "parameters": [
           {
             "name": "filial",
@@ -93754,7 +93773,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "null0",
+        "description": "null1",
         "parameters": [
           {
             "name": "id",
@@ -94634,7 +94653,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "null0",
+        "description": "null1",
         "responses": {
           "200": {
             "description": "OK"
@@ -94860,7 +94879,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "\"Finalizar (converter em pedido)\" de um orçamento, OS ou contrato em aberto (EA -> AI), pela grid ou pela visualização: a mesma rotina do PUT com <code>finalizar</code> (sem mudar o registro), com as mesmas conferências do \"Salvar e finalizar\" — itens, transação, parcelas × total (422 com a lista), regras dos parâmetros, preço mínimo e desconto máximo do vendedor (422 com <code>codigo</code>=autorizacao_desconto; o corpo aceita <code>autorizacao_desconto</code> de POST /pedidos_venda/autorizacao_desconto) — e o recálculo dos impostos. Grava a data/hora do pedido e da aprovação. Exige 017.11 (Finalizar), não a 017.06. 409 fora de \"Em aberto\".",
+        "description": "\"Finalizar (converter em pedido)\" de um orçamento, OS ou contrato em aberto (EA -> AI), pela grid ou pela visualização: a mesma rotina do PUT com <code>finalizar</code> (sem mudar o registro), com as mesmas conferências do \"Salvar e finalizar\" — itens, transação, parcelas × total (422 com a lista), regras dos parâmetros, preço mínimo e desconto máximo do vendedor (422 com <code>codigo</code>=autorizacao_desconto; o corpo aceita <code>autorizacao_desconto</code> de POST /pedidos_venda/autorizacao_desconto) — e o recálculo dos impostos. Travas do orçamento e da OS: cliente bloqueado, validade vencida e falta de estoque (422 com <code>codigo</code>=confirmar_travas e <code>confirmacoes</code> quando o usuário pode confirmar; mande de novo com <code>confirmacoes</code>: [chaves]). Grava a data/hora do pedido e da aprovação. Exige 017.11 (Finalizar), não a 017.06. 409 fora de \"Em aberto\".",
         "parameters": [
           {
             "name": "id",
@@ -94914,7 +94933,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "null1",
+        "description": "null2",
         "parameters": [
           {
             "name": "id",
@@ -95177,7 +95196,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "Descrição de uma foto do laudo { descricao } (até 50 caracteres). Exige 017.45.",
+        "description": "null0",
         "parameters": [
           {
             "name": "id",
@@ -95208,7 +95227,7 @@
         "tags": [
           "Vendas"
         ],
-        "description": "null0",
+        "description": "Remove uma foto do laudo (o arquivo gravado pelo SAX Web também sai) e renumera as demais. Exige 017.45.",
         "parameters": [
           {
             "name": "id",
@@ -99758,6 +99777,18 @@
             "in": "path",
             "required": true,
             "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "confirmacoes": {
+                  "example": "any"
+                }
+              }
+            }
           }
         ],
         "responses": {
