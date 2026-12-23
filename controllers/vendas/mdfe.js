@@ -2,7 +2,7 @@ const helper = require('../../utils/helper.util');
 const auditoria = require('../../utils/auditoria');
 const filiais = require('../../utils/filiais_usuario');
 const mdfes = require('../../services/vendas/mdfe');
-const { mdfe: sysnf, mdfeEventos } = require('../../services/fiscal/sysnf');
+const { mdfe: sysnf, mdfeEventos, mdfeRecuperar, mdfeAbertos } = require('../../services/fiscal/sysnf');
 const filtrosMdfe = require('./mdfe_filtros');
 const { SITUACOES } = require('../../services/vendas/mdfe_tabelas');
 const { QueryTypes } = require('sequelize');
@@ -11,8 +11,8 @@ const principal = require('../../databases/sq_principal');
 /*
  * Consulta de MDF-e (SAX desktop: _Shared/uConsMDFe.pas): só a parte HTTP (permissões, empresas do usuário,
  * resposta e auditoria). As regras ficam em services/vendas/mdfe.js e, na transmissão pelo SysNF, em
- * services/fiscal/sysnf/mdfe.js e mdfe_eventos.js (encerrar e cancelar).
- * Permissões do desktop (033 - Gerenciador de faturamentos): baixar o XML, transmitir, consultar na SEFAZ e
+ * services/fiscal/sysnf/mdfe.js, mdfe_eventos.js (encerrar e cancelar), mdfe_recuperar.js (XML) e mdfe_abertos.js.
+ * Permissões do desktop (033 - Gerenciador de faturamentos): baixar e recuperar o XML, transmitir, consultar na SEFAZ e
  * encerrar (também por XML) exigem a 033.20, o DAMDFE a 033.02, cancelar a 033.03 e excluir a 033.04 e a 033.09, como no desktop.
  */
 
@@ -130,12 +130,65 @@ const codigoReal = (req) => Number(helper.verificarDecodificarPk(req.params.id))
 const rotulo = (m) => `${m.serie_nome || m.serie || ''}-${String(m.numero).padStart(9, '0')}`;
 const ROTULOS_SITUACAO = { situacao: 'Situação', chave: 'Chave de acesso', protocolo: 'Protocolo' };
 
+const comId = (m) => ({ ...m, id: m.id ? helper.verificarCodificarPk(m.id) : null });
+async function abertosDoVeiculo(req, novo) {
+	const r = await mdfeAbertos.doVeiculo(novo, opcoesDoUsuario(req));
+	return { ...r, mdfes: r.mdfes.map(comId) };
+}
+
+/** GET /mdfe/abertos — MDF-e do SAX em aberto que podem fazer a SEFAZ recusar o do veículo (sem permissão própria: é um aviso do cadastro). */
+module.exports.abertos = async function (req, res) {
+	try {
+		const { filial, placa, tipo_emitente, uf_carregamento, uf_descarregamento, ignorar } = req.query;
+		res.json(await abertosDoVeiculo(req, { filial, placa, tipo_emitente, uf_carregamento, uf_descarregamento, ignorar: ignorar ? Number(helper.verificarDecodificarPk(ignorar)) || 0 : 0 }));
+	} catch (erro) {
+		responderSysnf(res, erro, 'conferir os MDF-e em aberto');
+	}
+};
+
+/** GET /mdfe/abertos_sefaz?filial= — MDF-e que a SEFAZ tem em aberto para a empresa, estejam ou não no SAX (exige 033.20). */
+module.exports.abertosSefaz = async function (req, res) {
+	try {
+		if (await barrarSemPermissao(req, res, PERMISSOES.transmitir, 'consultar MDF-e na SEFAZ')) return;
+		const r = await mdfeAbertos.naSefaz(req.query.filial, opcoesDoUsuario(req));
+		await auditoria.logDesktop(req, '5', `CONSULTA DE MDF-e EM ABERTO NA SEFAZ PELO SYSNF: empresa ${r.filial}; ${r.mdfes.length} em aberto; Ambiente: ${nomeAmbiente(r.ambiente)}`);
+		res.json({ ...r, mdfes: r.mdfes.map(comId) });
+	} catch (erro) {
+		responderSysnf(res, erro, 'consultar os MDF-e em aberto na SEFAZ');
+	}
+};
+
+/** POST /mdfe/:id/recuperar_xml { arquivo } — guarda no SAX o XML autorizado (exige 033.20). */
+module.exports.recuperarXml = async function (req, res) {
+	try {
+		if (await barrarSemPermissao(req, res, PERMISSOES.xml, 'recuperar o XML do MDF-e')) return;
+		const m = await lerLiberado(req);
+		const r = await mdfeRecuperar.recuperar(codigoReal(req), { arquivo: (req.body || {}).arquivo });
+		if (r.gravado) {
+			const origem = { arquivo: 'arquivo enviado', sysnf: 'SysNF', sefaz: 'protocolo da SEFAZ' }[r.origem];
+			await auditoria.logDesktop(req, '5', `RECUPERAÇÃO DO XML DE MDF-e: ${rotulo(m)}; Origem: ${origem}; Protocolo: ${r.protocolo || ''}`);
+			await auditoria.registrar(req, {
+				tabela: 'cad_mdfe', entidade: 'MDF-e', registroId: m.codigo, acao: 'A', descricao: `XML do MDF-e ${rotulo(m)} recuperado`,
+				antes: { xml: m.xml.autorizado ? 'Incompleto' : 'Sem XML guardado' }, depois: { xml: `Guardado (${origem})` }, rotulos: { xml: 'XML autorizado' },
+			});
+		}
+		res.json(r);
+	} catch (erro) {
+		responderSysnf(res, erro, 'recuperar o XML do MDF-e');
+	}
+};
+
 /** GET /mdfe/:id/previa_emissao — tudo que falta para transmitir, sem enviar (exige 033.20). */
 module.exports.previaEmissao = async function (req, res) {
 	try {
 		if (await barrarSemPermissao(req, res, PERMISSOES.transmitir, 'transmitir MDF-e')) return;
-		await lerLiberado(req);
-		res.json(await sysnf.previa(codigoReal(req)));
+		const m = await lerLiberado(req);
+		const r = await sysnf.previa(codigoReal(req));
+		// O aviso não pode impedir a transmissão: se a consulta falhar, segue sem ele
+		const abertos = await abertosDoVeiculo(req, {
+			filial: m.filial, placa: m.veiculo.placa, tipo_emitente: m.tipo_emitente, uf_carregamento: m.percurso.carregamento.uf, uf_descarregamento: m.percurso.descarregamento.uf, ignorar: codigoReal(req),
+		}).catch((e) => { if (!(e.status < 500)) console.error('MDF-e: os em aberto não foram conferidos na prévia:', e.message); return null; });
+		res.json({ ...r, abertos });
 	} catch (erro) {
 		responderSysnf(res, erro, 'conferir o MDF-e antes de transmitir');
 	}

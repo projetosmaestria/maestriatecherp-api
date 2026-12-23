@@ -57,15 +57,15 @@ function analisar(xml) {
 	return r;
 }
 
-/** A assinatura confere e cobre o CT-e da chave (qualquer alteração no conteúdo depois de assinado reprova). */
-function assinaturaConfere(xml, chave) {
+/** A assinatura confere e cobre o documento da chave (qualquer alteração no conteúdo depois de assinado reprova). `prefixo`: CTe ou MDFe. */
+function assinaturaConfere(xml, chave, prefixo = 'CTe') {
 	try {
 		const texto = String(xml).replace(/^\uFEFF/, '').trim();
 		const assinatura = primeiro(abrir(texto), 'Signature', NS_ASSINATURA);
 		if (!assinatura) return false;
 		const v = new SignedXml({ getCertFromKeyInfo: SignedXml.getCertFromKeyInfo });
 		v.loadSignature(assinatura);
-		return v.getReferences().some((r) => r.uri === `#CTe${chave}`) && v.checkSignature(texto);
+		return v.getReferences().some((r) => r.uri === `#${prefixo}${chave}`) && v.checkSignature(texto);
 	} catch (e) { return false; }
 }
 

@@ -246,12 +246,14 @@ async function ler(id, { filialLiberada }) {
 		situacao_nome: tela.situacao_nome,
 		cancelada: m.CANCELADA === 'S',
 		erro_gravacao: m.ERRO_GRAV === 'S',
+		tipo_emitente: Number(m.tipo_emitente) || null,
 		pode_excluir: tela.pode_excluir,
 		pode_transmitir: tela.pode_transmitir,
 		pode_consultar_sefaz: tela.pode_consultar_sefaz,
 		pode_damdfe: tela.pode_damdfe,
 		pode_encerrar: tela.pode_encerrar,
 		pode_cancelar: tela.pode_cancelar,
+		pode_recuperar_xml: tela.pode_recuperar_xml,
 		usa_sysnf: await sysnfMdfe.usaSysnf(m.filial),
 		xml: { autorizado: !!(xml[0] && Number(xml[0].autorizado) === 1) && tela.pode_baixar_xml, cancelamento: !!(xml[0] && Number(xml[0].cancelamento) === 1) },
 		transmissao: {
@@ -330,7 +332,7 @@ async function xml(id, tipo, opcoes) {
 		{ codigo: codigoReal(id) });
 	if (!x || !x.xml) {
 		throw new ErroMdfe('sem_xml', cancelamento ? 'Não há XML de cancelamento guardado para este MDF-e.'
-			: 'Não há XML guardado para este MDF-e. Recupere o XML pelo SAX desktop.');
+			: 'Não há XML guardado para este MDF-e. Use "Recuperar XML".');
 	}
 	const base = mdfe.transmissao.chave || `mdfe-${mdfe.numero}`;
 	return { nome: `${base}${cancelamento ? '-procEventoMDFe' : '-mdfe'}.xml`, conteudo: String(x.xml), mdfe };
